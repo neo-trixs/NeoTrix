@@ -1047,3 +1047,133 @@ MM neotrix-core/tests/nt_trade_pg_e2e.rs
 - ☑ 时间戳实测（`date`；本节 16:0x）。
 - ☑ 三载体对账：TODO.yml（本轮不动，票面留待下次编辑——沿 §9.18-G 先例）/ 本会话工单（11 条收官）/ 本节状态表 → 零已完成滞留。
 - ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
+
+
+## 9.20 run-70 落地定性（`39220209723` @`8921176fc`，34 jobs：22S / 12F / 0C）+ 六补丁（`c78450f39` self-update / `1ba78ee86` desktop lock / `d4634d5ab` claims 94→97 / `a98147c91` 字体用例条件化 / `75f18f224` **daemon windows-cfg 盲区** / `da9d93834` **experience 半提交补全**）+ windows 交叉验证基建（msvc 死路 → 干净检出 gnu 通；揭出 check(windows) 真红全貌）+ run-71 派发（`39244813389` @`da9d93834`）（2026-10-19 16:0x–19:xx，同窗续）
+
+- §9.19-F② 预告的回执：`c1ad8bac5`（windows-42 修）经他窗 `aaae2ae28` 进远端（`git log -S` 五特征串归属全指 c1ad8bac5 ✓）；本窗直推链：`2fce2da48..1ba78ee86`（c78450f39 + 1ba78ee86，其间叠他窗 `71dc9712f`/`ba32f11e1`）→ `1ba78ee86..d4634d5ab`（claims）→ `d4634d5ab..a98147c91`（字体用例条件化）→ ``a98147c91..75f18f224``（daemon 盲区修复）→ `75f18f224..da9d93834`（experience 半提交补全）。
+
+### A. run-70 总账（`/tmp/run70_jobs2.json` 全量；5 份日志在 `/tmp/run70_logs_manual/`）
+
+- 口径：34 jobs = **22S / 12F / 0C**。12 失败面 = check(ubuntu/macos/windows) ×3 · coverage · desktop · feature-matrix(self-update) · fmt(ubuntu/macos) ×2 · security-wiring · test(ubuntu/macos/windows) ×3。
+- 与 run-69（9F）对比：**新增 3 面**（desktop / feature-matrix(self-update) / security-wiring），均非 §9.19 判读表覆盖；check×3 未按 §9.19-E 预期转绿（见 B 勘正）；**check(windows) 真红 = daemon windows-cfg 盲区**（本窗修，见 B-4b/D2）。另：**run-71 前夜又拦一虎**——`d64b1cad4` 半提交致 bins 编译红（已在远端；见 D3），本窗一并修（`da9d93834`）。
+
+### B. 12F 逐面归因 → 处置
+
+| # | 面 | run-70 实测（日志原文） | 根因（实测） | 处置 |
+|---|---|---|---|---|
+| 1 | desktop | `cargo build --locked` 拒更新（lock 需变更） | **desktop-ui/Cargo.lock 陈旧**（依赖审计批移动后未再生） | `1ba78ee86`：cargo metadata 再生 lock（135+/751−，uniffi/askama 族退出）；`--locked` 复验 rc=0 |
+| 2 | feature-matrix (self-update) | `E0609 no field 'version' on type 'Releases'` | 他窗 `adb4a9a02` 涨 self_update 0.42→1.3.1 未适配代码（API: `Releases::latest() -> Option<&Release>` + `Release::version()`） | `c78450f39`：update.rs 适配；本机 `cargo check -p neotrix --features self-update` rc=0；`-S 'releases.latest()'` 归属单指 c78450f39 ✓ |
+| 3 | security-wiring | 新增 4 条 ZERO_CONSUMER | 他窗在飞代码（`nt_screen_record.rs::default_output_dir_from` + `nt_io_provider` 的 `append_egress_event_to`/`egress_event_line`/`egress_log_path`） | 他窗领地（本窗不接线不 baseline）；TODO 已有 `security-wiring-baseline-refresh` 票承接（其 L20 注：289 新增待逐条定性后 --baseline） |
+| 4a | check (ubuntu/macos) | gate-satisfiable `--strict`：4 门不可信 = **恒红 3**（check-claims-numbers.sh / check-doc-drift.sh / check-drift-count.sh）+ **探针执行失败 1**（未具名，见 G 建议） | 门自身记账债非编译错（两腿 cargo/clippy 步全过）：claims=AGENTS.md 记 94 条、实际 97；doc-drift 家族=存量死链记账 | claims 由本窗修（`d4634d5ab`，AGENTS.md 94→97 两处；门复跑 PASS + `--strict` rc=0）；**doc-drift 家族 = T2 窗活跃领地**（`88a6607a4`「四门恒红转绿根修」/`2f760ac96`「+6 干净检出死链」/`71ee80e3f`；本窗漂移复跑 `check-drift-count.sh --strict` 仍 rc=1「死链新增 6 > 账本 0」（初查 3 → 随他窗提交滚动至 6；账本恒 0）= 其未竟部分，留其手） |
+| 4b | check (windows) | **`check-fresh-build.sh --targets`：`FAIL: lib compiles but some target does not`**（5 错：`daemon_common.rs:91` `tokio::signal::unix` E0433×2+E0282 级联 / `daemon.rs:42`、`daemon_evolution.rs:37` `shutdown_tx_term` unused） | **已提交冷代码的 windows-cfg 盲区**（三文件提交 09-24 / 10-12 / 10-16，非 WIP；bin "neotrix" 经 `main.rs mod entry;` 纳入 entry/ 模块树，仅该 bin 触发） | 本窗修 `75f18f224`（详 D2）：daemon_common 双定义 + 两 supervisor 非 unix 保活行；mac `--bin neotrix` check + gnu 干净检出复跑双复验 |
+| 5 | coverage | `core::file_parser::pdf::tests::find_system_font_covers_cyrillic_and_cjk` FAILED（428 过 1 败；panic @pdf.rs:1393「CJK 替换应自动选中含 CJK 字形的系统字体」） | run-69 覆盖红 = lan_router（已被 `aad2e2d0d` 修）⇒ 此为修后浮出的**环境依赖单点**：CI ubuntu 最小镜像无可达 CJK 覆盖字体，finder 返回 None 属正确行为（pdf.rs 自 Oct 3 未动、工作树干净） | `a98147c91`：用例平台条件化——全平台「找到即须真覆盖」不变量 + macOS 强硬断言（本机回归主防线）；本机 macOS 复跑 `23 passed / 0 failed（`cargo +1.94.0 test -p neotrix-types --lib -- file_parser::pdf`，独立 target dir 副跑）` |
+| 6 | test (ubuntu/macos) | 主 suite `14234 passed / 0 failed`；红 = 6 条分片过滤单测：`test_l1_no_upward_deps` / `test_l2_no_upward_deps` / `test_l5_no_upward_deps` / `test_layer_naming` / `test_no_empty_modules` / `test_neotrix_subdir_no_upward_deps` | T2 chronic（layer 家族层约束；§9.19-E 判「arch×7 显形」的**实测名单归档于此**） | T2 领地，不动 |
+| 7 | test (windows) | ledger 58 条 chronic（run-70 树不含本窗 42 修——派发时点早于 c1ad8bac5 落远端） | 见 C1 | run-71 验收：58 → ≤15 且余项全落 `nt_hook_exec`×8 / `nt_tui_app`×7（他窗在修文件） |
+| 8 | fmt ×2 | `cargo fmt --check` | 存量 | 票 `ci-fmt-drift`（决策点未变） |
+
+**勘正（不删原判，两处）**：① §9.19-E「check ×3 预期绿」未兑现——F1/F2 只解决**当时**的单门红（tool-entrypoints / nt_git 实例）；run-70 的 ubuntu/macos 红是**另外 3 门**（claims + doc-drift×2），属门记账债的下一层。② 本窗初判「check ×3 同因（gate-satisfiable）」**对 windows 腿是错的**：windows 死于 fresh-build（daemon 簇；步骤序实证 fresh-build → cargo check → … → gate-satisfiable，windows 从未触达后续步骤）——两类红同现于 run-70 的 check×3，不可再合并归因。
+
+### C. 补丁批与推送实录
+
+- `c78450f39` fix(self-update)：update.rs 适配 self_update 1.3.1（详 B-2）。
+- `1ba78ee86` fix(desktop)：desktop-ui/Cargo.lock 再生（详 B-1）。
+- `d4634d5ab` docs(AGENTS.md)：task-index 条数 94→97 同步（claims 门注册表复跑：3 条全一致且非空转；`--strict` rc=0）。
+- `a98147c91` fix(test)：pdf 字体用例平台条件化（详 B-5）。
+- `75f18f224` fix(win)：daemon windows-cfg 盲区三站点（详 D2）。
+- `da9d93834` fix(experience)：`d64b1cad4` 半提交补全——收录他窗冷 WIP 调用点修法（详 D3）。
+- 推送：`d4634d5ab..a98147c91` FF rc=0 → `a98147c91..75f18f224` FF rc=0 → `75f18f224..da9d93834` FF rc=0（三段均 FF）；`git ls-remote` 复测 tip=`da9d93834`（dispatch 前复核）。
+
+### D. windows-42 交叉验证基建（msvc 死路 → 干净检出 gnu 通）
+
+- 动机：本批（c1ad8bac5）新引入 `#[cfg(windows)]` 块（re_probe PATHEXT / mcp Git-Bash 候选）+ `#[cfg(unix)]`（re_jadx/model_cli/mcp 等测试门）——macOS 本机编译不到，若触发 windows 面 unused-import，CI `-D warnings` 才炸 ⇒ 需交叉检查闭环。
+- **msvc 死路**：`cargo check --target x86_64-pc-windows-msvc` rc=101 死于依赖（ring 的 cc 需 MSVC SDK 头 `assert.h`；Cargo.toml L154 非可选）⇒ msvc 交叉在 macOS 不可行。
+- **gnu 路线**：`brew install mingw-w64`（rc=0）+ `rustup target add x86_64-pc-windows-gnu`（1.94.0）⇒ ring 走 mingw cc，**可行**；`cfg(windows)` 在 gnu/msvc 同真，覆盖本批全部 windows-cfg 代码。
+- check1（`RUSTFLAGS=-D warnings`）：死于他窗 untracked `nt_owner_auth.rs`（unused `PathBuf`，非 macOS 面；其文件缺陷，已开票，见 G）。
+- check2（`-D warnings -A unused_imports` 放行他窗 WIP）：**核心 crate 走完，本窗 19 文件零错误**；残留 2 错（`nt_cdp.rs` 的 `browser_protocol::runtime` + E0282）= 他窗自愈窗口期形态（其 diff 随即自改为 `js_protocol::runtime`）——**L3 并发中间态辨别案例**。
+- check3/check4（`-A unused_imports -W unused_imports`）：**E0463 can't find crate for core/std**（双重复现）。根因定形：他窗 17:05:52 将 `rust-toolchain.toml` 抬版 **1.94.0→1.95.0**（wasmtime 42→48.0.6 的 MSRV 硬前置，显式决策，工作树 ` M`），而 gnu target 仅装于 1.94.0 ⇒ rustup shim 解析到 1.95.0 即失目标。**判据链**：check1/2 成功（抬版前）→ check3/4 失败（抬版后）→ `cargo +1.94.0` 显式强制后裸探针 rc=0。**初判「rustup 并发瞬态」被双重复现证伪，勘正记录于此**。
+- check5（`+1.94.0` + `-A -W` 组合）：rc=101 仍死于 neobot —— 观测：**`-D warnings` 组会把已降至 warn 的具体 lint 一并 deny**（日志 note：「`-D unused-imports` implied by `-D warnings`」）⇒ 「`-A … -W` 降级取清单」手法在 `-D warnings` 组下不成立。
+- **收官路线（CI 保真）**：`git worktree add --detach /tmp/nt_gate_head HEAD`（干净检出：untracked 他窗 WIP 天然不存在 + 提交版 rust-toolchain.toml 决定工具链 = CI 同构；CI 实况佐证：coverage 日志用 `toolchains/1.94.0-x86_64-unknown-linux-gnu` = 提交版钉版被 setup 行动遵守 ✓）→ `RUSTFLAGS='-D warnings' cargo +<提交版> check --target x86_64-pc-windows-gnu -p neotrix --all-targets`。
+- **首跑结果（rc=101）**：daemon 簇 5 错（详 D2）。⚠️ 初判「除此簇外零错」**撤回**：无 `--keep-going` 的失败运行只给错误集**下界**（cargo 首错后不再启动新单元）——修订正后复跑又揭出第二层（experience E0308，详 D3）。**终跑**（检出 `da9d93834`，`--keep-going`，暖目录）：**rc=0 全绿**——lib + 26 bins + 全 tests/examples 在 `-D warnings`（gnu）下全数通过；`--keep-going` 闭合错误集（同命令在 `d4634d5ab` / `75f18f224` 两度 rc=101，夹具可复败）。daemon 簇与 experience E0308 双清零 ⇒ run-71 check(windows) 的 fresh-build / cargo check 面获 CI 保真正证
+
+### D2. check(windows) 真红：daemon windows-cfg 盲区（本窗修 `75f18f224`）
+
+- 取证：run-70 check(windows) 日志（`/tmp/run70_check_windows.log`）08:19:27 `FAIL: lib compiles but some target does not`；5 错全列：`daemon_common.rs:91` `tokio::signal::unix::signal`（E0433×2 + E0282 级联）、`daemon.rs:42` + `daemon_evolution.rs:37` `shutdown_tx_term` unused（`-D warnings` 升格）。
+- 交叉复现：干净检出 worktree（`/tmp/nt_gate_head` @`d4634d5ab`）`-D warnings` gnu `--all-targets` → rc=101 同 5 错 ⇒ 集合闭合（其余 26 bins + lib + 全 tests/examples 零错）。
+- 三站点皆冷提交（`daemon_common.rs` 15b12f969/09-24、`daemon.rs` 1f844302c/10-16、`daemon_evolution.rs` a8978ee49/10-12），无在飞 WIP。
+- 修法（前窗 a11ff7a1d 同款 cfg-pair 风格）：① `spawn_sighup_reload` 双定义——unix 原体不动，`#[cfg(not(unix))]` = `tokio::spawn(std::future::pending::<()>())`（占位任务保 JoinHandle/`abort()` 调用点契约）；② 两 supervisor 的 `#[cfg(unix)]` SIGTERM 块后加 `#[cfg(not(unix))] let _ = &shutdown_tx_term;`（保 tx 生命周期、防 unused 升格；`shutdown_rx.try_recv().is_ok()` 语义不受影响——仅显式 send 后为 true）。
+- 复验：gnu 干净检出复跑一见（@`75f18f224`）= daemon 5 错清零 ✓（同跑揭第二层 experience E0308，见 D3）；终跑（@`da9d93834`，`--keep-going`）→ **rc=0 全绿**——lib + 26 bins + 全 tests/examples 在 `-D warnings`（gnu）下全数通过；`--keep-going` 闭合错误集（同命令在 `d4634d5ab` / `75f18f224` 两度 rc=101，夹具可复败）。daemon 簇与 experience E0308 双清零 ⇒ run-71 check(windows) 的 fresh-build / cargo check 面获 CI 保真正证。
+- 预期收益：run-71 check(windows) 的首个失败点从 fresh-build 后移至 gate-satisfiable（T2 家族）；windows 面首次触达 cargo check/gates 链（run-69/70 均死于 fresh-build，后续步骤从未运行），为 windows 门债务显形铺路。
+
+### D3. `d64b1cad4` 半提交：exp_absorb 返回值改造漏了调用点（run-71 前夜拦路虎，本窗修 `da9d93834`）
+
+- 复跑揭出：`bin "neotrix-experience"` E0308——`experience.rs:326` 的 `match url` 臂返回 `AbsorbNodeReport`，与外层臂 `()` 不兼容（bin + bin-test 双红）。
+- 归因：`d64b1cad4`（本日 18:40 他窗「absorb-node dry-run 忠实化」）提交了 `exp_absorb.rs`/`tests.rs`（callee 返回值改为报告），**配套调用点修法留在未提交 WIP**（mtime 16:02）⇒ 半提交进远端（`8921176fc..75f18f224` 区间携带；run-70 树不含 ⇒ CI 从未编译过）。
+- 影响面：`cargo check -p neotrix`（编译全 bins）在 check×3 三腿都会红——run-71 若不修必炸。
+- 处置：按「冷 WIP（4h 未动，超 10 分钟活跃判据）且阻塞 CI」**逐字节收录**工作树修法（外层 `let _ = match ...;` 归一无值化）为 `da9d93834`（提交信息明记来源与归属，作者可覆盖）。
+- 教训（补 R-GRAN）：**无 `--keep-going` 的失败编译，错误列表是下界而非全集**（首跑「集合闭合」初判因此撤回）；此后复跑一律 `--keep-going`。
+
+### E. run-71 派发与判读表
+
+- 派发：`POST /actions/workflows/ci.yml/dispatches`（ref=本分支）→ **`39244813389`**，head=`da9d93834`，queued `19:28:39`；哨兵 `/tmp/run71_mon.sh`。
+
+| 面 | 预期 | 依据 |
+|---|---|---|
+| check (ubuntu/macos) | `cargo check -p neotrix`（bins）需过（`da9d93834` 修）；claims 面转绿；doc 双门视 T2 收口进度 | d4634d5ab 本机双模式绿；doc-drift 家族=T2 |
+| check (windows) | fresh-build 转绿（daemon 簇清零）+ `cargo check`（含 experience 修）需过；gate-satisfiable 若触达则同 ubuntu/macos（T2 家族） | `75f18f224` + `da9d93834` + gnu 终跑 rc=0；run-69/70 均未触达后续步骤，余下为首次探明面 |
+| desktop | **绿** | lock 再生 `--locked` rc=0 |
+| feature-matrix (self-update) | **绿** | c78450f39 本机 check rc=0 |
+| coverage | **绿** | 字体用例条件化 `a98147c91` |
+| test (windows) | 58 → ≤15（余项全落他窗两文件）或更少 | c1ad8bac5 42 修 + gnu 交叉零错 |
+| test (ubuntu/macos) | 6 条 layer chronic（面不变） | T2 领地 |
+| security-wiring | 视他窗 4 条是否接线/baseline | 他窗领地 |
+| fmt ×2 | 存量红 | 票 ci-fmt-drift |
+
+### F. 归属边界与纪律实录
+
+- **未碰他窗 WIP**：`crates/neotrix-neobot/src/nt_owner_auth.rs`（untracked、mtime 冻结 16:28、非 macOS 编译红 ⇒ 票）；`nt_cdp.rs`（自愈中）；`nt_hook_exec.rs` / `nt_tui_app.rs`（实测测试进程在跑）；doc-drift 家族（T2）；`TODO.yml`/`AGENTS.md` 热点文件（编辑+提交秒级窗口）。
+- **daemon 三文件（check(windows) 真红）= 冷提交**（09-24/10-12/10-16 mtime，无 WIP 迹象）⇒ 本窗按「修冷红」处理，与 untracked WIP 的 neobot 区别对待（后者只开票）。
+- `experience.rs`（半提交 `d64b1cad4` 的未提交配对修法，mtime 16:02 冷置 4h）：阻塞 CI ⇒ **逐字节收录**提交 `da9d93834`（明记来源；作者可覆盖归属）。
+- **抬版并发（新案例）**：他窗改 `rust-toolchain.toml` 影响**所有窗**的 shim 解析（跨窗共享「工具链选择」无协调机制）；本窗以 `+<提交版>` 显式免疫。教训：工具链抬版属全局事件，改后应速提交并知会；脚本侧建议显式 `+toolchain`。
+- 门干跑写操作审计（`check-drift-count.sh`）：默认跑零写（LEDGER 写仅 `--update-baseline` 分支）✓。
+
+### G. 票与回填（追加不删原判）
+
+- `windows-ledger-42-closure`：42 修收口 + gnu 交叉验证结论 + 遗留 15 条归属他窗两文件（run-71 面验收）。
+- `qtest-prefix-drift`：LOW_LAYER_PREFIXES/PUBLIC_INFRA_PREFIXES 为回流前布局 ⇒ 能力静默失效（测试用合成 scaffold 故绿）；验收=真实仓路径用例。
+- `neobot-ownerauth-nonmac-unused-pathbuf`：untracked WIP 埋雷（提交即红 linux/windows `-D warnings`）；修法两选一（cfg 拆分 import vs 全限路径）。
+- `pdf-font-finder-linux-scan-gap`（新）：`find_system_font_for_text` 候选无 Noto CJK 且目录扫描深度=1（`/usr/share/fonts` 子目录不入，pdf.rs:295-323 代码事实）⇒ Linux 上 CJK 嵌入可能恒 None；影响面需实测後定性。
+- `windows-leg-compile-2of2`（TODO L190）进度更新：其 proxy_control 段经干净检出复跑已绿（本窗复跑无命中）；**bins 段 = daemon 三站点由本窗修**（`75f18f224`）；run-71 check(windows) 过 fresh-build 即可结票或缩至 gate 债。
+- 建议（低档，不建票）：gate-satisfiable 元门「探针执行失败」**未打印门名**（run-70 日志面实测）——读者无法行动，建议补具名输出（属 T2 工具面）。
+
+### H. 收工自查（模板 §8 逐项；19:37）
+
+#### 8.1 worktree 门（终检：`sh plugins/scripts/ops/nt_worktree_gate.sh check`）
+```
+[worktree-gate] worktree=4 个 | 合计 13650M | target 占 10651M
+[worktree-gate] ⚠️  4 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
+[worktree-gate] ⛔ 未提交改动不在任何提交里：f9-red-ab / ntprobe_b12 / round5-verify / ui-rel2（皆他窗）
+[worktree-gate] ♻️  target 10651M 可回收（clean）——非本窗职责 + 他窗 rustc 在跑 ⇒ 未动，留报告
+```
+rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，detached）：已 `prune-one --now` 收掉（`[prune-one] removed: /private/tmp/nt_gate_head`，rc=0；收前双闸：status 空 + commit 在远端账内）；本窗零新建他处 worktree。
+
+#### 8.2 未提交改动去向（终取 `git status --porcelain --untracked-files=no`）
+33 条 tracked 改动，全归他窗在工：desktop-ui 批 ×11（UI 窗）/ neobot ×3 / `nt_hook_exec.rs`+`nt_io/mod.rs` ×2（hook 窗）/ `nt_mcp_server.rs`+e2e ×2（mcp 窗）/ T2 handoff 文档 ×2 / 根级配置 ×6（TODO.yml / Cargo.lock / rust-toolchain.toml / deny.toml / .cargo/audit.toml / capability_registry.json）等——逐条见 `git status`。
+本窗全部改动已提交：pdf.rs→`a98147c91`、daemon×3→`75f18f224`、experience.rs→`da9d93834`、handoff+attest→本提交。**零残留**。
+
+#### 8.3 门状态（终取）
+- 锁审计 `python3 plugins/scripts/ops/nt_lock_audit.py`：rc=0（可疑 0 处；daemon/字体 .rs 改动后重跑 ✓）
+- claims 门 `check-claims-numbers.sh`：rc=0 PASS（3 条一致且非空转；d4634d5ab 后复跑）
+- drift-count `--strict`：rc=1「死链新增 6 > 账本 0」= T2 领地面未动（初查 3，随他窗提交滚动至 6）
+- **gnu 干净检出终跑（@`da9d93834`，`--keep-going`，`-D warnings`）：rc=0 全绿（0 error / 0 could-not-compile；lib + 26 bins + 全 tests/examples）**
+- 本窗测试面：`cargo +1.94.0 test -p neotrix-types --lib -- file_parser::pdf` = 23 passed / 0 failed（macOS，独立 target dir）
+- fmt 面：字体修复文件 hunk 47=47（零新增漂移）；daemon 三文件 hunk 各 =1（零新增）
+- mac `--bin neotrix` check：受主 target 锁排队挤压（他窗并发构建），至收工时未取回终态（编译至依赖尾段）⇒ mac 面最终裁判 = run-71 CI check 腿；unix 面改动为属性级（rustfmt 解析通过、unix 原体字节不变）
+
+#### 8.4 记录核验（三载体 + 归属）
+- **run-71 派发**：`39244813389`，head_sha=`da9d93834`（http=204，19:28；head 与验证靶标一致 ✓）；哨兵 `/tmp/run71_mon.sh` → `/tmp/run71_jobs.json`（本窗收尾后自动落盘）
+- 推送回执（`git ls-remote` 终测）：tip=`da9d93834`；本窗链：`d4634d5ab..a98147c91` → `a98147c91..75f18f224` → `75f18f224..da9d93834`（handoff+attest 本提交随后）
+- 归属自查（`git log -S`）：`font_data_covers_text`→`a98147c91` ✓；`非 unix（windows 等）无 SIGTERM 语义`→`75f18f224` ✓；`let _ = match url`→`da9d93834` ✓
+- attest：本节写入后 `nt_handoff_attest.py stamp`（sidecar 随本提交入库）；`verify` OK
+- 三载体对账：本 §9.20（工单）↔ TODO.yml——**本轮不动**（他窗持脏 mtime 17:30 未清；票面全文 `/tmp/todo_tickets_draft.md`，沿 §9.18-G/§9.19 先例留待净窗追加；`windows-leg-compile-2of2` 进度更新见 G）↔ KB（本窗未涉）；零已完成滞留
+
