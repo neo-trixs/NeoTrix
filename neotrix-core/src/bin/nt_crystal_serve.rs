@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 
 use neotrix::l1_action::nt_io::universal_model::openai_adapter::OpenAIUniversal;
 use neotrix::l1_action::nt_io::universal_model::traits::UniversalModel;
+use neotrix::l1_action::nt_io::nt_web_tools::{web_act_blocking, web_fetch_text_blocking, WebActHost};
 use neotrix_types::llm_types::{LlmRequest, Message, Role};
 
 use neotrix_gateway::skill_registry::{SkillQuery, SkillRegistry};
@@ -99,29 +100,13 @@ struct CrystalInner {
     file_upstreams: Vec<UpstreamEntry>,
 }
 
-/// CDP 持有槽：引擎 + 常驻会话 id（**会话续存**——连续 web_act op 共享同一页面；
-/// `action:"reset"` 丢弃重建；连接死亡/会话失效自动重建）。
-struct CdpHold {
-    engine: neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine,
-    session_id: String,
-}
-
 /// 晶体状态：RwLock 内层（池 + token + 配置）+ 健康账本（连续失败计数 + 末次失败时刻）。
 struct CrystalState {
     inner: RwLock<CrystalInner>,
     health: Mutex<HashMap<String, (u32, Instant)>>,
-    /// CDP 引擎+常驻会话（懒启动；BrowserEngine 非 Sync → std Mutex 包住，
-    /// blocking 线程内独占使用，绝不在 worker 直接 .await）。
-    cdp: std::sync::Arc<std::sync::Mutex<Option<CdpHold>>>,
-}
-
-fn new_cdp_engine() -> neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine {
-    use neotrix::l1_action::nt_io::nt_io_browser_engine::{BrowserConfig, BrowserEngine};
-    use neotrix::l1_action::nt_io::nt_io_browser_engine::types::BackendKind;
-    BrowserEngine::new(BrowserConfig {
-        backend: BackendKind::Cdp,
-        ..Default::default()
-    })
+    /// 浏览器工具宿主（lib `nt_web_tools::WebActHost`：CDP 引擎+常驻会话，懒启动；
+    /// 内部 std Mutex + 常驻 runtime，blocking 线程内独占使用，绝不在 worker 直接 .await）。
+    cdp: WebActHost,
 }
 
 /// 连续失败达此数即降级（冷却期内排后面）。
@@ -1193,230 +1178,6 @@ async fn run_bash(workspace: &PathBuf, cmd: &str) -> Result<String, String> {
     }
 }
 
-/// 浏览器 op 专用 runtime（进程级单例；多线程：block_on 可被并发 spawn_blocking
-/// 线程安全调用，CDP 任务挂 worker 线程活到进程退出）。
-fn browser_runtime() -> Result<&'static tokio::runtime::Runtime, String> {
-    static RT: std::sync::OnceLock<Result<tokio::runtime::Runtime, String>> =
-        std::sync::OnceLock::new();
-    RT.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("nt-web-act")
-            .enable_all()
-            .build()
-            .map_err(|e| format!("browser runtime: {e}"))
-    })
-    .as_ref()
-    .map_err(|e| e.clone())
-}
-
-/// 真机操控（blocking 外壳）：headless Chrome CDP，**会话续存**语义
-/// （引擎+会话常驻：首个 op 懒建，后续 op 复用同一页面 ⇒ navigate → js →
-/// click → type → text 的 op 序列可编排）。
-/// action: navigate（需 url）| click | type | text | shot | js（脚本放 text）
-/// + reset（丢弃引擎+会话，下一 op 重新拉起）；缺省 text。
-fn web_act_blocking(
-    cdp: &std::sync::Arc<std::sync::Mutex<Option<CdpHold>>>,
-    url: &str,
-    action: &str,
-    selector: &str,
-    text: &str,
-) -> Result<String, String> {
-    use neotrix::l1_action::nt_io::nt_io_browser_engine::types::BrowserAction;
-    let target = url.trim().to_owned();
-    if !target.is_empty() && !(target.starts_with("http://") || target.starts_with("https://")) {
-        return Err(format!("web_act refused (scheme): {target}"));
-    }
-    let action_name = action.trim().to_lowercase();
-    let selector = selector.to_owned();
-    let text = text.to_owned();
-    // 浏览器 op 专用 runtime（进程级常驻）：CDP 连接任务必须活在长命 runtime 上；
-    // 逐 op 新建 runtime 会在 block_on 结束时被 drop、连带杀死连接任务
-    //（2026-10-19 实测：表现为每 op 静默重拉 Chrome + 新页，"续存"名存实亡）。
-    let runtime = browser_runtime()?;
-    runtime.block_on(async move {
-        // 最多两轮：首轮失败若像连接断了（receiver gone/send failed/closed），
-        // 重置引擎（下轮重拉 Chrome）再试一次；仍失败如实返回。
-        let mut last_error: String;
-        for _ in 0..2 {
-            // 借用引擎执行（单次加锁，全程同一 blocking 线程；
-            // guard 不跨 runtime 边界，不包闭包避免借用逃逸）。
-            let attempt: Result<String, String> = async {
-                let mut guard = cdp.lock().map_err(|e| format!("cdp lock: {e}"))?;
-                // 显式重置：丢弃引擎+会话（下一 op 重新拉起）。与其它 op 同一加锁路径。
-                if action_name == "reset" {
-                    *guard = None;
-                    return Ok("reset: engine+session dropped (next op relaunches)".to_owned());
-                }
-                // 会话续存：引擎+会话常驻（首个 op 懒建，后续 op 复用同一页面）。
-                if guard.is_none() {
-                    let engine = new_cdp_engine();
-                    let session_id = engine
-                        .create_session()
-                        .await
-                        .map_err(|e| format!("session: {e:?}"))?;
-                    *guard = Some(CdpHold { engine, session_id });
-                }
-                let Some(hold) = guard.as_ref() else {
-                    return Err("cdp engine missing".to_owned());
-                };
-                let engine = &hold.engine;
-                let session = hold.session_id.clone();
-            if !target.is_empty() {
-                let nav = engine
-                    .execute(&session, BrowserAction::Navigate { url: target.clone() })
-                    .await
-                    .map_err(|e| format!("navigate: {e:?}"))?;
-                if !nav.success {
-                    return Err(nav.error.unwrap_or_else(|| "navigate failed".to_owned()));
-                }
-            }
-            let act = match action_name.as_str() {
-                "navigate" => {
-                    if target.is_empty() {
-                        return Err("navigate needs url".to_owned());
-                    }
-                    // 已在上面执行，直接取正文。
-                    BrowserAction::GetContent
-                }
-                "click" => {
-                    if selector.trim().is_empty() {
-                        return Err("click needs selector".to_owned());
-                    }
-                    BrowserAction::Click { selector: selector.clone() }
-                }
-                "type" => {
-                    if selector.trim().is_empty() {
-                        return Err("type needs selector".to_owned());
-                    }
-                    BrowserAction::Type { selector: selector.clone(), text: text.clone() }
-                }
-                "shot" => BrowserAction::Screenshot,
-                "js" => {
-                    if text.trim().is_empty() {
-                        return Err("js needs script (put it in text)".to_owned());
-                    }
-                    BrowserAction::ExecuteJs { script: text.clone() }
-                }
-                _ => {
-                    if !selector.trim().is_empty() {
-                        BrowserAction::GetText { selector: selector.clone() }
-                    } else {
-                        BrowserAction::GetContent
-                    }
-                }
-            };
-            let result = match engine.execute(&session, act).await {
-                Ok(r) => r,
-                // click 的特殊竞态：neotrix 的 Click 内置 post-click GetContent，
-                // 页面正在跳转时会报 Cannot find context——此时点击本身已生效，
-                // 转部分成功（指引用 text op 重读新页），不算失败。
-                Err(e)
-                    if action_name.as_str() == "click"
-                        && e.to_string().contains("Cannot find context") =>
-                {
-                    return Ok(
-                        "clicked (page navigating; re-read with a text op)".to_owned(),
-                    );
-                }
-                Err(e) => return Err(format!("act: {e:?}")),
-            };
-            if !result.success {
-                return Err(result.error.unwrap_or_else(|| "act failed".to_owned()));
-            }
-            // P1 计数回执：CDP 会话有真实计数才追加（Http 会话为 None，不虚报）
-            let mut out = result.output;
-            if let Some(v) = result.verify.as_ref() {
-                if v.console_errors.is_some() || v.failed_requests.is_some() {
-                    out.push_str(&format!(
-                        "\n[verify] console_errors={} failed_requests={}",
-                        v.console_errors
-                            .map_or_else(|| "-".to_owned(), |n| n.to_string()),
-                        v.failed_requests
-                            .map_or_else(|| "-".to_owned(), |n| n.to_string()),
-                    ));
-                }
-            }
-            Ok(out)
-        }
-        .await;
-        match attempt {
-            Ok(out) => return Ok(out),
-            Err(e) => {
-                let dead = e.contains("receiver is gone")
-                    || e.contains("send failed")
-                    || e.contains("closed")
-                    || e.contains("channel closed")
-                    // 常驻会话失效（引擎重建/过期）：重置槽，下轮连带重建
-                    || e.contains("SessionNotFound");
-                last_error = e;
-                if dead {
-                    // 连接断了：先清掉占着 profile 锁的僵尸 Chrome（chromiumoxide-runner
-                    // 专属 profile，不碰用户正常 Chrome），再重置引擎，下轮重拉。
-                    // best-effort：杀不掉也不挡，下轮照样试。
-                    let _killed: Result<std::process::Output, std::io::Error> =
-                        std::process::Command::new("pkill")
-                            .args(["-f", "chromiumoxide-runner"])
-                            .output();
-                    if let Ok(mut guard) = cdp.lock() {
-                        *guard = None;
-                    }
-                    continue;
-                }
-                return Err(last_error);
-            }
-        }
-        }
-    Err("web_act: no attempt ran".to_owned())
-    })
-}
-/// 网页正文抓取（同步外壳，供 spawn_blocking 调用；Http 后端）。
-/// BrowserEngine 同上，非 Sync，走 blocking + 独立 runtime。
-fn web_fetch_text_blocking(url: &str) -> Result<String, String> {
-    use neotrix::l1_action::nt_io::nt_io_browser_engine::{
-        BrowserConfig, BrowserEngine,
-        types::{BackendKind, BrowserAction},
-    };
-    let target = url.to_owned();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("runtime: {e}"))?;
-    runtime.block_on(async move {
-        let engine = BrowserEngine::new(BrowserConfig {
-            backend: BackendKind::Http,
-            ..Default::default()
-        });
-        let session = engine
-            .create_session()
-            .await
-            .map_err(|e| format!("session: {e:?}"))?;
-        let navigate = tokio::time::timeout(
-            std::time::Duration::from_secs(60),
-            engine.execute(&session, BrowserAction::Navigate { url: target }),
-        )
-        .await
-        .map_err(|_| "navigate timeout 60s".to_owned())?
-        .map_err(|e| format!("navigate: {e:?}"))?;
-        if !navigate.success {
-            return Err(navigate
-                .error
-                .unwrap_or_else(|| "navigate failed".to_owned()));
-        }
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(60),
-            engine.execute(&session, BrowserAction::GetContent),
-        )
-        .await
-        .map_err(|_| "content timeout 60s".to_owned())?
-        .map_err(|e| format!("content: {e:?}"))?;
-        if !result.success {
-            return Err(result.error.unwrap_or_else(|| "fetch failed".to_owned()));
-        }
-        Ok(result.output)
-    })
-}
-
 /// 记忆写回：终态摘要追加进 neotrix 审计流（`audit_neobot_crystal.jsonl`），
 /// 回灌 recall（recall 按 `audit_*.jsonl` glob 扫描尾部）。best-effort，永不挡返回。
 fn write_back_experience(goal: &str, output: &str, model_used: &str, steps: usize) {
@@ -1490,7 +1251,7 @@ async fn run_agent_loop(
     client_memory: &str,
     max_steps: usize,
     workspace: &PathBuf,
-    cdp: &std::sync::Arc<std::sync::Mutex<Option<CdpHold>>>,
+    cdp: &WebActHost,
 ) -> (Vec<serde_json::Value>, String, usize) {
     let mut trace: Vec<serde_json::Value> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
@@ -2214,7 +1975,7 @@ fn real_main() -> Result<(), String> {
             file_upstreams,
         }),
         health: Mutex::new(HashMap::new()),
-        cdp: std::sync::Arc::new(std::sync::Mutex::new(None)),
+        cdp: WebActHost::default(),
     });
     let app = axum::Router::new()
         .route("/v1/models", axum::routing::get(handle_models))

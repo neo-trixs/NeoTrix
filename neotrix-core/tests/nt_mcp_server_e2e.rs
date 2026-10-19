@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 //! `neotrix mcp-server` 真二进制 stdio 端到端（NDJSON JSON-RPC 2.0）。
 //!
-//! 覆盖（「桩狙击」批）：initialize / tools/list（2 工具=冻结契约）/
+//! 覆盖（「桩狙击」批 + 批 XII P2）：initialize / tools/list（5 工具=冻结契约）/
 //! consciousness_status（只读，真执行）/ consciousness_tick（真副作用，真执行）/
-//! 未知方法 -32601 / 未知工具 -32602；通知帧零回帧；EOF 收场 rc=0。
+//! web_act reset（工具级真执行，无 Chrome）/ web_fetch 坏 scheme（isError 帧）/
+//! web_search 空查询（isError 帧）/ 未知方法 -32601 / 未知工具 -32602；
+//! 通知帧零回帧；EOF 收场 rc=0。
 //!
 //! 隔离（诚实）：consciousness KB 根建在 `$HOME` 下（`kb_persistence`），故子
 //! 进程 `HOME` 指向临时目录 —— 不触碰真实用户状态；断言后即删。
@@ -57,10 +59,16 @@ fn mcp_server_full_handshake_and_calls() {
         json!({"jsonrpc": "2.0", "id": 5, "method": "resources/list"}),
         json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
                "params": {"name": "no_such_tool", "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+               "params": {"name": "web_act", "arguments": {"action": "reset"}}}),
+        json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+               "params": {"name": "web_fetch", "arguments": {"url": "ftp://example.com/x"}}}),
+        json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+               "params": {"name": "web_search", "arguments": {"query": ""}}}),
     ];
     let responses = run_server(&frames);
-    // 7 帧中通知帧（无 id）不回帧 ⇒ 恰 6 帧。
-    assert_eq!(responses.len(), 6, "回帧计数：{responses:?}");
+    // 10 帧中通知帧（无 id）不回帧 ⇒ 恰 9 帧。
+    assert_eq!(responses.len(), 9, "回帧计数：{responses:?}");
 
     let init = find(&responses, 1);
     assert_eq!(init["result"]["protocolVersion"], "2024-11-05");
@@ -74,7 +82,16 @@ fn mcp_server_full_handshake_and_calls() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(names, vec!["consciousness_status", "consciousness_tick"]);
+    assert_eq!(
+        names,
+        vec![
+            "consciousness_status",
+            "consciousness_tick",
+            "web_act",
+            "web_fetch",
+            "web_search"
+        ]
+    );
 
     let status = find(&responses, 3);
     assert_eq!(status["result"]["isError"], false);
@@ -100,4 +117,20 @@ fn mcp_server_full_handshake_and_calls() {
 
     assert_eq!(find(&responses, 5)["error"]["code"], -32601);
     assert_eq!(find(&responses, 6)["error"]["code"], -32602);
+
+    // P2 三工具：走工具级 isError 语义（真执行 reset / 两个确定性拒）
+    let wa = find(&responses, 7);
+    assert_eq!(wa["result"]["isError"], false);
+    let text = wa["result"]["content"][0]["text"].as_str().expect("web_act 文本");
+    assert!(text.contains("reset: engine+session dropped"), "text={text}");
+
+    let wf = find(&responses, 8);
+    assert_eq!(wf["result"]["isError"], true);
+    let text = wf["result"]["content"][0]["text"].as_str().expect("web_fetch 文本");
+    assert!(text.contains("refused (scheme)"), "text={text}");
+
+    let ws = find(&responses, 9);
+    assert_eq!(ws["result"]["isError"], true);
+    let text = ws["result"]["content"][0]["text"].as_str().expect("web_search 文本");
+    assert!(text.contains("needs query"), "text={text}");
 }

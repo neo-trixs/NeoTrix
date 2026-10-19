@@ -10,14 +10,20 @@
 //! `tools/list` | `tools/call`；未知方法 -32601、未知工具 -32602、工具级失败
 //! `isError: true`）。stdout 只出协议帧，诊断走 stderr；EOF 即正常收场。
 //!
-//! 工具（2，冻结即契约；e2e 钉名字与计数）：
+//! 工具（5，冻结即契约；e2e 钉名字与计数）：
 //! - `consciousness_status`：只读快照（phi/coherence/加权雾/MARS/治理/分支数）。
 //! - `consciousness_tick`：驱动生长周期（真实副作用：生长并写回 KB；cycles
 //!   默认 1、上限 10 —— 上限在 `consciousness_core::core` 内部，此处不重复）。
+//! - `web_act`：CDP 真机操控（会话续存；navigate/click/type/text/shot/js/reset；
+//!   回执末尾附 `[verify] console_errors/failed_requests`）。
+//! - `web_fetch`：Http 匿名正文抓取（只允许 http/https，scheme 守卫在 lib 内）。
+//! - `web_search`：统一网页搜索（DDG→Wikipedia；空查询工具级拒）。
 //!
-//! 边界（诚实）：本层零业务逻辑——两工具直接复用 `entry/consciousness.rs` 的
-//! `consciousness_view`（与 `neotrix consciousness status|tick --json` 同源，
-//! 消除双面漂移）；`tools/call` 不依赖 `initialize` 会话态（与 neobot 实现一致）。
+//! 边界（诚实）：本层零业务逻辑——意识两工具复用 `entry/consciousness.rs` 的
+//! `consciousness_view`（与 `neotrix consciousness status|tick --json` 同源）；
+//! web 三工具复用 lib `l1_action::nt_io::nt_web_tools`（与 nt-crystal-serve
+//! 同一实现），搜索用 `l2_perception::nt_world::nt_world_search` —— 均消除双面
+//! 漂移；`tools/call` 不依赖 `initialize` 会话态（与 neobot 实现一致）。
 
 use std::io::{BufRead, Write};
 
@@ -26,12 +32,17 @@ use serde_json::{json, Value};
 /// MCP 协议版本：与 neobot 客户端/服务端同一常量（`2024-11-05`，单一来源）。
 use neotrix_neobot::nt_qwen_mm::MCP_PROTOCOL_VERSION;
 
+use neotrix::l1_action::nt_io::nt_web_tools::{
+    web_act_blocking, web_fetch_text_blocking, WebActHost,
+};
+
 /// `neotrix mcp-server` 入口（main.rs 调度：`entry::run_mcp_server()`）。
 pub fn run_mcp_server() {
     serve_stdio();
 }
 
-/// 工具清单（与 nt-core 代理声明的两工具一一对应；冻结面变更需同步改 e2e）。
+/// 工具清单（意识两工具与 nt-core 代理声明对齐；web 三工具与 crystal serve 同源；
+/// 冻结面变更需同步改 e2e）。
 fn tool_catalog() -> Vec<Value> {
     vec![
         json!({
@@ -47,6 +58,42 @@ fn tool_catalog() -> Vec<Value> {
                 "properties": {
                     "cycles": {"type": "number", "description": "生长周期数（默认 1；内核上限 10）"}
                 }
+            }
+        }),
+        json!({
+            "name": "web_act",
+            "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "目标 URL（navigate 必填；其余 op 可省，留空复用当前页）"},
+                    "action": {"type": "string", "description": "navigate|click|type|text|shot|js|reset（缺省 text）"},
+                    "selector": {"type": "string", "description": "CSS 选择器（click/type/text 用）"},
+                    "text": {"type": "string", "description": "输入文本（type）或脚本（js）"}
+                }
+            }
+        }),
+        json!({
+            "name": "web_fetch",
+            "description": "抓取网页正文（Http 后端，匿名请求，无 Chrome）。只允许 http/https。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "目标 URL（http/https）"}
+                },
+                "required": ["url"]
+            }
+        }),
+        json!({
+            "name": "web_search",
+            "description": "网页搜索（统一后端 DDG→Wikipedia，免 key）。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "搜索词"},
+                    "max_results": {"type": "number", "description": "返回条数（默认 5，上限 10）"}
+                },
+                "required": ["query"]
             }
         }),
     ]
@@ -79,29 +126,85 @@ fn handle_frame(frame: &Value) -> Option<Value> {
 }
 
 /// `tools/call`：未知工具 -32602（协议级缺陷）；参数类型不符走宽松默认
-/// （`cycles` 非正整数 ⇒ 1）。两工具响应直接来自 `consciousness_view`
-/// （只读 / 生长），当前无工具级失败态 ⇒ `isError` 恒 false（诚实标注；
-/// 若未来引入失败态，按 neobot 口径给 `isError: true` 内容）。
+/// （`cycles` 非正整数 ⇒ 1）。意识两工具响应来自 `consciousness_view`（只读/
+/// 生长，无工具级失败态 ⇒ isError 恒 false）；web 三工具按 neobot 口径——
+/// **工具级失败 = isError:true 的正常帧**，协议级缺陷（未知工具）才 -32602。
 fn tools_call_result(params: Option<&Value>) -> Result<Value, (i64, String)> {
     let params = params.cloned().unwrap_or(Value::Null);
     let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-    let view = match name {
-        "consciousness_status" => super::consciousness::consciousness_view("status", 1),
+    match name {
+        "web_act" | "web_fetch" | "web_search" => Ok(tool_frame(tool_dispatch(name, &args))),
+        "consciousness_status" => Ok(tool_frame(Ok(
+            super::consciousness::consciousness_view("status", 1).response.to_string(),
+        ))),
         "consciousness_tick" => {
             let cycles = args
                 .get("cycles")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1)
                 .max(1) as usize;
-            super::consciousness::consciousness_view("tick", cycles)
+            Ok(tool_frame(Ok(
+                super::consciousness::consciousness_view("tick", cycles).response.to_string(),
+            )))
         }
-        other => return Err((-32602, format!("unknown tool: {other}"))),
+        other => Err((-32602, format!("unknown tool: {other}"))),
+    }
+}
+
+/// web 三工具的确定性派发（缺参走显式拒；web_act 宿主进程级单例 ⇒ 跨调用
+/// 会话续存，与 crystal serve 的单例语义一致）。
+fn tool_dispatch(name: &str, args: &Value) -> Result<String, String> {
+    let get = |k: &str| {
+        args.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_owned()
     };
-    Ok(json!({
-        "content": [{"type": "text", "text": view.response.to_string()}],
-        "isError": false,
-    }))
+    match name {
+        "web_act" => {
+            static WEB_ACT_HOST: std::sync::OnceLock<WebActHost> = std::sync::OnceLock::new();
+            let host = WEB_ACT_HOST.get_or_init(WebActHost::default);
+            web_act_blocking(
+                host,
+                &get("url"),
+                &get("action"),
+                &get("selector"),
+                &get("text"),
+            )
+        }
+        "web_fetch" => web_fetch_text_blocking(&get("url")),
+        "web_search" => {
+            let query = get("query");
+            if query.is_empty() {
+                return Err("web_search needs query".to_owned());
+            }
+            let count = args
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(5)
+                .clamp(1, 10) as usize;
+            neotrix::l2_perception::nt_world::nt_world_search::WebSearchTool::new()
+                .search(&query, count)
+        }
+        other => Err(format!("unknown tool: {other}")),
+    }
+}
+
+/// 工具结果 → MCP 帧（工具级失败仍是正常 result 帧，isError 标记；对齐 neobot
+/// `nt_trade_mcp` 口径）。
+fn tool_frame(result: Result<String, String>) -> Value {
+    match result {
+        Ok(text) => json!({
+            "content": [{"type": "text", "text": text}],
+            "isError": false,
+        }),
+        Err(e) => json!({
+            "content": [{"type": "text", "text": e}],
+            "isError": true,
+        }),
+    }
 }
 
 /// 主循环：stdin 逐行读 NDJSON，一帧进一帧出；EOF 即正常收场
@@ -160,12 +263,21 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_two_frozen_tools() {
+    fn tools_list_has_five_frozen_tools() {
         let resp = handle_frame(&frame(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#))
             .expect("tools/list must answer");
         let tools = resp["result"]["tools"].as_array().expect("tools array");
         let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, vec!["consciousness_status", "consciousness_tick"]);
+        assert_eq!(
+            names,
+            vec![
+                "consciousness_status",
+                "consciousness_tick",
+                "web_act",
+                "web_fetch",
+                "web_search"
+            ]
+        );
         for t in tools {
             assert_eq!(t["inputSchema"]["type"], "object");
         }
@@ -202,5 +314,38 @@ mod tests {
         ))
         .expect("unknown tool must still answer");
         assert_eq!(resp["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn web_act_reset_is_tool_level_ok() {
+        let resp = handle_frame(&frame(
+            r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"web_act","arguments":{"action":"reset"}}}"#,
+        ))
+        .expect("web_act reset must answer");
+        assert_eq!(resp["result"]["isError"], false);
+        let text = resp["result"]["content"][0]["text"].as_str().expect("文本");
+        assert!(text.contains("reset: engine+session dropped"), "text={text}");
+    }
+
+    #[test]
+    fn web_fetch_bad_scheme_is_tool_level_error() {
+        let resp = handle_frame(&frame(
+            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"web_fetch","arguments":{"url":"ftp://example.com/x"}}}"#,
+        ))
+        .expect("web_fetch must answer");
+        assert_eq!(resp["result"]["isError"], true);
+        let text = resp["result"]["content"][0]["text"].as_str().expect("文本");
+        assert!(text.contains("refused (scheme)"), "text={text}");
+    }
+
+    #[test]
+    fn web_search_empty_query_is_tool_level_error() {
+        let resp = handle_frame(&frame(
+            r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"  "}}}"#,
+        ))
+        .expect("web_search must answer");
+        assert_eq!(resp["result"]["isError"], true);
+        let text = resp["result"]["content"][0]["text"].as_str().expect("文本");
+        assert!(text.contains("needs query"), "text={text}");
     }
 }

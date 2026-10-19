@@ -34,6 +34,7 @@ pub mod universal_browser;
 pub mod nt_io_auth_store;
 /// 自研最小无头浏览器内核（Mock/Http/ChromeHeadless 三后端，真抓取）
 pub mod nt_io_browser_engine;
+pub mod nt_web_tools;
 pub mod nt_io_proxy_server;
 #[cfg(feature = "desktop")]
 pub mod nt_io_desktop;
