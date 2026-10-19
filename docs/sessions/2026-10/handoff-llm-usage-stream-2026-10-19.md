@@ -511,3 +511,86 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
 - 代码/脚本提交：`41175839d`（7 files, +1145/−21）。
 - 本交接与 `.attest` 为同轮第二个提交（仅文档）；提交后若 HEAD 被他窗推进，
   以 `41175839d` 为代码归属锚点。
+
+## 11. 2026-10-19 第四轮：实报成本进账 + 轮转闭环 + necessity 干跑（裁决轮）
+
+> 入口：§11.2 是未决项的**定案表**（含触发条件），§11.5 是仍需真实流量的两项。
+> 不要重做 §11.1；不要因为「没有生产读点」删死路由器（本仓已误判 3 次）。
+
+### 11.1 落地内容（本轮，并行三流）
+
+- **OpenRouter 实报成本进账**（主线程）：`neotrix-types::Usage` 新增
+  `provider_cost_usd: Option<f64>`（加性 + `serde(default)` + None 不序列化 ⇒
+  旧数据零影响）；`free_providers::parse_openai_usage` 解析 `usage.cost`；
+  OpenAI/Gemini/Ollama/Anthropic 显式 `None`（它们响应不含成本）。
+  `CallEvent::usage_reported()` 把「有实报成本」也算已上报。
+  流式尾块若只带 cost 不带 token ⇒ **合并成本但不覆盖已累计 token**。
+- **出口账记账真值**（主线程）：schema 增 `cost_source`
+  (`provider_reported|list_price_estimate|unknown`) / `estimated_cost_usd` /
+  `provider_cost_usd`；`cost_usd` = 最优值（实报 > 牌价估算 > null），
+  未知仍 null（绝不记 $0）。旧行语义不变。
+- **出口账轮转**（主线程）：`NEOTRIX_EGRESS_MAX_BYTES`（默认 64 MiB；`0|off`
+  关闭；畸形值回退默认）；轮转名 `<stem>.<ms>.<pid>.<ext>`（多进程并发互不
+  覆盖，改名失败＝他进程抢转，忽略）；IO 失败只降级 debug。
+- **necessity 干跑**（子代理，单文件）：`SkipVerdict`
+  (`needs_llm|rule_replaceable|needs_review`) + `dry_run_verdict`（响应侧归因）
+  + `prefilter_candidate`/`prefilter_reason`（请求侧：1 条消息 && 0 工具 &&
+  <64 字符）；影子行新增三键，**零行为变更**，enforce 仍未实现。
+- **报表 v2 + 轮转归集**（子代理 + 主线程）：
+  `provider_reported_calls/provider_cost_sum/estimated_cost_sum/list_price_calls/
+  cost_source_unknown_calls`；恒等式
+  `cost_usd_sum = provider_cost_sum + estimated_cost_sum`（billed-only，避免双计）；
+  自动归集 `<stem>.<ms>.<pid>.<ext>` 轮转兄弟（现役缺失时仍可出历史报表），
+  无关文件（如 `egress_new.jsonl`）不吞。
+
+### 11.2 裁决表（未决项定案；⛔ 不要无证据重开）
+
+| 未决项 | 裁决 | 依据 / 触发条件 |
+|---|---|---|
+| `Empty` + 声明过工具 → `NeedsLlm`（非 NeedsReview） | 采纳保守默认 | 工具回合的空正文可能是正常终态；`NeedsReview` 只给「退化且无工具」空响应，避免把正常回合塞进人工队列 |
+| `estimated_cost_sum` 口径 | **只计实际计费通道**（billed-only） | 若把 provider 行上并存的估算也累加，则与 `provider_cost_sum` 双计，恒等式不成立 |
+| 旧账本 numeric `cost_usd` 归入估算通道 | 采纳 | 旧 schema 契约：null=未知、numeric=牌价估算；不归入则今日全 legacy 账本身份不成立 |
+| `cost_source` 标签与数字矛盾 | **数字优先** | 标签是声明、数字是证据；矛盾留在 `delta` 可见，不静默 |
+| 缓存跨 provider 复用 | **暂不修（accepted risk）** | 响应已归一化为 `LlmResponse`；缓存命中不重复计费；裸模型跨 provider 的实际流量未观测到。触发条件：出现跨 provider 内容/工具格式不一致的实测案例，或裸模型多 provider 占比升高 ⇒ 再先选路后查缓存 |
+| necessity enforce | **不做，保持 shadow** | 需真实 gateway 流量测 prefilter 假阳性率（宁可漏判不可错杀）；且响应侧判据不能用于调用前 |
+| 死路由器接线 | **不接** | 会引入第二套路由权威，与 GatewayV2 的 `select_best`/`build_candidate_chain` 冲突；保留并登记（「导出 ≠ 调用」已误判 3 次） |
+| P2 影子数据采集 | 阻塞（环境） | 本环境无 NeoTrix gateway 出口流量 |
+
+### 11.3 证据（2026-10-19 22:4x）
+
+- `cargo check -p neotrix --lib`：**0 error / 0 warning**。
+- 定向 `cargo test -p neotrix --lib -- gateway::`：**161 passed / 0 failed / 9 ignored**
+  （新增：necessity 干跑 4 条、egress 实报优先级、轮转、parse cost；扩展旧 egress 用例）。
+- 全量 lib（cwd=`neotrix-core/`）：**14321 passed / 0 failed / 41 ignored**（69.72s；
+  先前被他窗测试中间态阻塞，修复后重跑）。
+- `nt_egress_report.py --selftest`：**SELFTEST PASS**（含轮转归集三条断言）；
+  `py_compile` rc=0（pycache 重定向仓外）；`check-capability-scripts.sh <file>`：**PASS**。
+- `nt_lock_audit.py`：**0 处可疑**（改 `.rs` 后重跑）。
+- fmt 棘轮：rc=0；新增漂移 2 处均在**他窗文件**
+  （`crates/neotrix-neobot/src/nt_owner_auth.rs`、`crates/nt-jailbreak-detect/src/lib.rs`），
+  本窗文件均在基线内。
+
+### 11.4 阻塞取证（不是本窗缺陷）
+
+- 首次全量 lib 编译红：`crates/neotrix-neobot/src/nt_http_engine.rs:243`
+  `cannot find value OPENUI_PROMPT`。取证：该文件 22:38:14 被他窗修改
+  （`git status` = ` M`，diff 显示新增 `system.push_str(OPENUI_PROMPT)`），
+  22:40:12 常量已补上 ⇒ **并发编辑中间态**，按纪律不碰、重试。
+
+### 11.5 仍未吸收（且为何现在不做）
+
+- **P2 necessity enforce**：等真实 gateway 流量跑 `NEOTRIX_NECESSITY_SHADOW=1`，
+  用 `nt_necessity_report.py --by-model` 看 `prefilter_candidate=true` 的
+  `dry_run_verdict` 分布与假阳性，再评审 kill switch / 回退路径。
+- **P2 影子数据采集**：同上，环境阻塞。
+- **报表发现性**：入口仍只在交接；`.neotrix/task-index.json` 与 `TODO.yml`
+  为他窗活跃 WIP，未改。入口：
+  `python3 plugins/scripts/ops/nt_egress_report.py --by model --since <date>`。
+
+### 11.6 提交与归属
+
+- 代码/脚本提交：`6c94c54a1`（16 files, +1032/−78）；归属自查见 §11.6。
+- 交接与 `.attest`：同轮第二提交（仅文档）。
+- 归属自查：`git show --name-only 6c94c54a1` 恰本窗 16 文件（零他窗路径）；
+  `git log -S 'provider_cost_usd'` / `-S 'prefilter_candidate'` / `-S 'collect_source_files'`
+  均只命中 `6c94c54a1`（`cost_source` 的旧命中在 2026-09 旧文档，与代码无涉）。
