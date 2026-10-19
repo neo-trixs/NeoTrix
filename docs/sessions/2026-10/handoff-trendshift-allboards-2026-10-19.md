@@ -532,6 +532,7 @@ rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-2
 - `--only` 数组列名 + 归属自查：`git log -S 'scraper = "0.27.0"'` 唯一落点 = `fa778b775` ✓。
 - 轮 4 未改 `.rs` ⇒ `nt_lock_audit.py` 沿用轮 3 重跑值（0 可疑）合规；`nt_molt.py --check` 重跑：18 条在账 ✓。
 - 未动他窗 WIP（api_proxy.rs 仅取证）；未新增 worktree；TODO 保持 pending（余 wasmtime 待决 + 上游监控）。
+- **stamp 事故（自查留痕，不删原判）**：首跑漏 `stamp <file>` 文件参数（工具用法：`stamp <file>` / `verify <file>`）⇒ 未留章；且首查退出码被 `| head` 管道掩盖（**L11 复现：管道的 `$?` 是最后一个命令的**）⇒ `aaae2ae28` 提交消息声称「+ attest」而实际未含（该提交 2 文件）。补跑 `stamp <file>` + `verify` OK 后，章随修正提交入库。
 
 ### 20.6 下一批
 - **wasmtime 42→48.0.6/≥49.0.3**：条件 NO-GO（MSRV 硬阻断）——前置 = 抬 `rust-toolchain.toml` 1.94→≥1.95/1.96 **显式决策**（该文件自带警示：改 = 一次需全量 CI 绿的显式决策，⛔ 不要顺手改；与 `ci-clippy-1.99-lint-drift` 耦合）。抬版后 = 1 行 manifest + 1 行工具链 + 0 行代码预期 ⇒ 清 8 块。
