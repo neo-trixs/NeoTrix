@@ -33,8 +33,8 @@ use std::process::{ChildStderr, Stdio};
 use std::time::{Duration, Instant};
 
 use nt_neocode_rules::{
-    effective_timeout_ms, event_has_tool_context, event_timeout_cap_ms,
-    interpolate_env_vars, session_start_launch_skips_mcp, AsyncMode, FireVerdict, HookDecision,
+    effective_timeout_ms, event_has_tool_context, event_timeout_cap_ms, interpolate_env_vars,
+    interpolate_tool_input, session_start_launch_skips_mcp, AsyncMode, FireVerdict, HookDecision,
     HookDelivery, HookEvent, HookFireRow, HookHandlerSpec,
 };
 
@@ -417,6 +417,35 @@ fn run_hook_http(
     }
 }
 
+/// C4b（§D8.13）：`input_json` 树内逐字符串代换 `${tool_input.<key>}`（源＝事件
+/// payload 的 `tool_input` 对象；规则单源＝`nt_neocode_rules::interpolate_tool_input`）。
+/// 任一记号失败即 Err ⇒ 调用方拒发（fail-closed：不留字面量、不静默空串）。
+/// 子集与语义（单级键／不重扫替换文本／非本前缀 `${…}` 原文保留）见规则侧头注。
+fn substitute_tool_input_args(
+    v: &mut serde_json::Value,
+    ev: &serde_json::Value,
+) -> Result<(), String> {
+    match v {
+        serde_json::Value::String(s) => {
+            let new = interpolate_tool_input(s, |k| {
+                ev.get("tool_input")
+                    .and_then(|t| t.get(k))
+                    .and_then(|x| x.as_str())
+                    .map(str::to_string)
+            })?;
+            *s = new;
+            Ok(())
+        }
+        serde_json::Value::Array(items) => items
+            .iter_mut()
+            .try_for_each(|it| substitute_tool_input_args(it, ev)),
+        serde_json::Value::Object(map) => map
+            .values_mut()
+            .try_for_each(|it| substitute_tool_input_args(it, ev)),
+        _ => Ok(()),
+    }
+}
+
 /// mcp_tool 型（§D8.5）：注册表按名解析（未登记＝失败，fail-closed 不猜）；
 /// args＝`input_json`（须为对象）并入顶层 `hook_event`；结果文本按决策解析；
 /// `is_error=true`＝失败路径。
@@ -453,6 +482,11 @@ fn run_hook_mcp(
     };
     let ev: serde_json::Value =
         serde_json::from_str(event_json).unwrap_or_else(|_| serde_json::json!(event_json));
+    // C4b（§D8.13）：代换在 `hook_event` 注入**之前**、只作用于 input_json 值
+    // （`hook_event` 恒为事件原文）；失败＝拒发（fail-closed，不落字面量）。
+    if let Err(e) = substitute_tool_input_args(&mut args, &ev) {
+        return failed(format!("neocode hook：{e}"));
+    }
     if let Some(obj) = args.as_object_mut() {
         obj.insert("hook_event".to_string(), ev);
     }
@@ -1151,6 +1185,75 @@ done
             5000,
         );
         assert_eq!(bad.verdict, FireVerdict::Failed, "非对象拒发");
+    }
+
+    #[test]
+    fn mcp_tool_input_substitution_reaches_args_and_fails_closed() {
+        // C4b（§D8.13）：`${tool_input.<key>}` → payload tool_input 值（含嵌套）；
+        // fail-closed 四态（缺键／未闭合／坏键／事件无 tool_input）＝拒发。
+        // ★ 变异探针：fail-closed 改空串 ⇒ 本测红；删对象递归 ⇒ 嵌套断言红。
+        let dir = tmp_dir("mcp_subst");
+        let script = write_fake_script(&dir);
+        write_mcp_json(
+            &dir,
+            &format!(
+                r#"{{"name":"ops","command":"{}","args":["{}"]}}"#,
+                bash_path(),
+                script
+            ),
+        );
+        let delivery = |input: &str| HookDelivery::McpTool {
+            server: "ops".to_string(),
+            tool: "notify".to_string(),
+            input_json: Some(input.to_string()),
+        };
+        let event = r#"{"event":"PreToolUse","tool":"Run","tool_input":{"goal":"do X"}}"#;
+        let ok = run_hook(
+            &delivery(
+                r#"{"text":"goal=${tool_input.goal}","nested":{"deep":"${tool_input.goal}!"}}"#,
+            ),
+            event,
+            5000,
+            &dir,
+        );
+        assert_eq!(ok.verdict, FireVerdict::Allow, "{ok:?}");
+        let raw = std::fs::read_to_string(dir.join("received.jsonl")).expect("应发送");
+        let call = raw
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .find(|v| v["method"] == "tools/call")
+            .expect("应有 tools/call 帧");
+        assert_eq!(call["params"]["arguments"]["text"], "goal=do X", "{call}");
+        assert_eq!(
+            call["params"]["arguments"]["nested"]["deep"], "do X!",
+            "嵌套对象内记号也须代换：{call}"
+        );
+        // fail-closed 四态：拒发（无新帧）＋Failed 注记。
+        for (input, ev, want) in [
+            (r#"{"t":"${tool_input.nope}"}"#, event, "插值失败"),
+            (r#"{"t":"${tool_input.goal"}"#, event, "未闭合"),
+            (r#"{"t":"${tool_input.a.b}"}"#, event, "非法"),
+            (
+                r#"{"t":"${tool_input.goal}"}"#,
+                r#"{"event":"PreToolUse"}"#,
+                "插值失败",
+            ),
+        ] {
+            let r = run_hook(&delivery(input), ev, 5000, &dir);
+            assert_eq!(r.verdict, FireVerdict::Failed, "{input} 须拒发：{r:?}");
+            assert!(
+                r.note.as_deref().unwrap_or("").contains(want),
+                "{input} 注记应含 {want}：{r:?}"
+            );
+        }
+        let raw2 = std::fs::read_to_string(dir.join("received.jsonl")).unwrap_or_default();
+        assert_eq!(
+            raw2.lines()
+                .filter(|l| l.contains("\"method\":\"tools/call\""))
+                .count(),
+            1,
+            "fail-closed 不得发送：{raw2}"
+        );
     }
 
     // ---- fire_hooks 语义 ----

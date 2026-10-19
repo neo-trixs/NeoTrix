@@ -1060,6 +1060,44 @@ fn managed_only_effective() -> bool {
     neotrix::l1_action::nt_hook_exec::managed_only_from_requirements()
 }
 
+/// hook 面入参上限＝64KiB（C4a 截断律；与 exec 面同数——`nt_hook_exec.rs` 里
+/// command stdout 与 http body 两处 `.take(65536)`）。
+const HOOK_INPUT_CAP_BYTES: usize = 64 * 1024;
+/// 截断尾标（截断不告等于撒谎；机器消费面取稳定短串）。
+const HOOK_INPUT_TRUNC_MARK: &str = "…[truncated]";
+
+/// 入参截断（C4a）：按字节上限截断，**char 边界安全**（回退到最近边界）；未超限原样。
+fn cap_hook_input(s: &str) -> String {
+    if s.len() <= HOOK_INPUT_CAP_BYTES {
+        return s.to_string();
+    }
+    let mut end = HOOK_INPUT_CAP_BYTES - HOOK_INPUT_TRUNC_MARK.len();
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut out = String::with_capacity(end + HOOK_INPUT_TRUNC_MARK.len());
+    out.push_str(&s[..end]);
+    out.push_str(HOOK_INPUT_TRUNC_MARK);
+    out
+}
+
+/// payload 的 `tool_input` 字段（C4a，§D8.13）：对象 `{<键>: <串>}`——
+/// Run→`goal`（goal 原文）；Exec→`prompt`（prompt 或空串）；其余工具→`args`（兜底）。
+/// 值过 [`cap_hook_input`]（截断律）。
+fn tool_input_value(tool: &str, tool_args: &str) -> serde_json::Value {
+    let key = match tool {
+        "Run" => "goal",
+        "Exec" => "prompt",
+        _ => "args",
+    };
+    let mut obj = serde_json::Map::new();
+    obj.insert(
+        key.to_string(),
+        serde_json::Value::String(cap_hook_input(tool_args)),
+    );
+    serde_json::Value::Object(obj)
+}
+
 /// PreToolUse hook 发射（P0-1 门接线：deny 即拒，原因行带 hook 标识；
 /// managed-only 下非托管源（配置文件即 SettingsFile）跳过＋note；
 /// 正则 matcher 跳过数注记，不静默）。
@@ -1068,13 +1106,19 @@ fn managed_only_effective() -> bool {
 /// 未命中＝常规未激活，静默跳过（非异常，不注记）。
 /// `tool_args` 口径：Run＝goal 原文；Exec＝prompt（`--file`/`--pipe` 流不回读，
 /// 传空串——glob 写法面向 prompt 形态，见调用方）。
+/// C4a（§D8.13）：`tool_args` 另以 `tool_input` 对象并入 payload（值过截断律）。
 fn fire_pre_tool_use_hooks(
     tool: &str,
     cfg: &NeocodeConfigFile,
     managed_only: bool,
     tool_args: &str,
 ) -> Result<()> {
-    let event_json = serde_json::json!({"event": "PreToolUse", "tool": tool}).to_string();
+    let event_json = serde_json::json!({
+        "event": "PreToolUse",
+        "tool": tool,
+        "tool_input": tool_input_value(tool, tool_args),
+    })
+    .to_string();
     fire_event_hooks(
         nt_neocode_rules::HookEvent::PreToolUse,
         cfg,
@@ -1084,7 +1128,8 @@ fn fire_pre_tool_use_hooks(
     )
 }
 
-/// PostToolUse hook 发射（v2；委派 spawn 完成点：payload 带工具名＋退出状态）。
+/// PostToolUse hook 发射（v2；委派 spawn 完成点：payload 带工具名＋退出状态＋
+/// `tool_input`（C4a，§D8.13））。
 /// advisory——deny 仅记行不拦（§D8.2 矩阵）；`tool_args` 口径同 Pre（门参同源）。
 fn fire_post_tool_use_hooks(
     tool: &str,
@@ -1097,6 +1142,7 @@ fn fire_post_tool_use_hooks(
         "event": "PostToolUse",
         "tool": tool,
         "exit_code": exit_code,
+        "tool_input": tool_input_value(tool, tool_args),
     })
     .to_string();
     fire_event_hooks(
@@ -3904,6 +3950,96 @@ mod tests {
         assert!(out.is_ok());
         assert!(!mark.is_file(), "matcher=Run 不匹配 Exec 不发射");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_payload_carries_tool_input() {
+        // C4a（§D8.13）：Pre/Post payload 增 `tool_input`——Run→goal／Exec→prompt／
+        // 兜底→args。
+        // ★ 变异探针：改任一键名（如 Exec 的 prompt→input）⇒ 本测红。
+        let dir = std::env::temp_dir().join(format!("nt_ti_payload_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let cap = dir.join("stdin.json");
+        let mk_spec = |event: nt_neocode_rules::HookEvent, matcher: &str| {
+            nt_neocode_rules::HookHandlerSpec {
+                event,
+                matcher: matcher.to_string(),
+                if_rule: None,
+                delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                    "/bin/sh".to_string(),
+                    "-c".to_string(),
+                    format!("cat > {}", cap.display()),
+                ]),
+                timeout_ms: Some(5000),
+                async_mode: nt_neocode_rules::AsyncMode::Sync,
+            }
+        };
+        let read = || -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(&cap).expect("captured")).expect("json")
+        };
+        let mut cfg = gate_cfg(&[], &[], &[]);
+        cfg.hooks
+            .push(mk_spec(nt_neocode_rules::HookEvent::PreToolUse, "Run"));
+        cfg.hooks
+            .push(mk_spec(nt_neocode_rules::HookEvent::PostToolUse, "Exec"));
+        fire_pre_tool_use_hooks("Run", &cfg, false, "do X").expect("pre");
+        assert_eq!(
+            read(),
+            serde_json::json!({
+                "event": "PreToolUse",
+                "tool": "Run",
+                "tool_input": {"goal": "do X"},
+            }),
+            "Pre payload 须含 tool_input.goal（Run）"
+        );
+        let _ = std::fs::remove_file(&cap);
+        fire_post_tool_use_hooks("Exec", &cfg, false, "prompt text", 3).expect("post");
+        assert_eq!(
+            read(),
+            serde_json::json!({
+                "event": "PostToolUse",
+                "tool": "Exec",
+                "exit_code": 3,
+                "tool_input": {"prompt": "prompt text"},
+            }),
+            "Post payload 须含 tool_input.prompt（Exec）＋exit_code"
+        );
+        let _ = std::fs::remove_file(&cap);
+        // 兜底键：未列工具（形状稳定，不静默丢入参）。
+        let mut cfg2 = gate_cfg(&[], &[], &[]);
+        cfg2.hooks
+            .push(mk_spec(nt_neocode_rules::HookEvent::PreToolUse, "Foo"));
+        fire_pre_tool_use_hooks("Foo", &cfg2, false, "raw args").expect("pre-fallback");
+        assert_eq!(
+            read()["tool_input"],
+            serde_json::json!({"args": "raw args"}),
+            "兜底工具键＝args"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_payload_caps_tool_input_at_64kib() {
+        // C4a 截断律：>64KiB 值截断＋尾标（截断不告＝撒谎）；char 边界安全。
+        // ★ 变异探针：删尾标（或按字节硬切不回退边界）⇒ 本测红。
+        assert_eq!(cap_hook_input("short"), "short", "未超限原样（无标记）");
+        let exact = "a".repeat(HOOK_INPUT_CAP_BYTES);
+        assert_eq!(cap_hook_input(&exact), exact, "恰在上限不截");
+        // 65522 是首个截断位（65536−尾标 14 字节）——若落在 € 的第 2 字节须回退。
+        let s = format!("{}{}", "a".repeat(65521), "€".repeat(100));
+        let capped = cap_hook_input(&s);
+        assert_eq!(
+            capped,
+            format!("{}{HOOK_INPUT_TRUNC_MARK}", "a".repeat(65521)),
+            "多字节边界须回退（65522 落在 € 第 2 字节）"
+        );
+        assert!(
+            capped.len() <= HOOK_INPUT_CAP_BYTES,
+            "截断后仍须 ≤64KiB：{}",
+            capped.len()
+        );
     }
 
     #[test]

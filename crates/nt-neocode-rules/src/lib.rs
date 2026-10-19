@@ -151,8 +151,9 @@ pub use nt_neocode_hooks::{
 };
 pub use nt_neocode_hook_run::{
     base_timeout_ms, effective_timeout_ms, event_has_tool_context, event_timeout_cap_ms,
-    is_wired, may_run_untrusted, once_honored_in, session_start_launch_skips_mcp, wired_events,
-    AsyncMode, FireVerdict, HandlerKind, HookFireRow, HookSource, OnFailure,
+    interpolate_tool_input, is_wired, may_run_untrusted, once_honored_in,
+    session_start_launch_skips_mcp, wired_events, AsyncMode, FireVerdict, HandlerKind, HookFireRow,
+    HookSource, OnFailure,
 };
 pub use nt_neocode_skill::{
     bundled_shadowed, normalize_skill_name, resolve_primary, SkillCandidate, SkillScope,

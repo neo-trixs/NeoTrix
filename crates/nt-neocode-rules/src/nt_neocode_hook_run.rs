@@ -149,6 +149,59 @@ pub fn event_has_tool_context(event: HookEvent) -> bool {
     matches!(event, HookEvent::PreToolUse | HookEvent::PostToolUse)
 }
 
+/// `${tool_input.<key>}` 代换（C4 裁决落地 2026-10-19；DESIGN §D8.13；先例 §D8.11）。
+///
+/// 上游语义（claude-code hooks 文档级，零逐字搬运）：mcp_tool 型 handler 的
+/// `input` 支持以**触发工具入参**（payload 的 `tool_input` 对象）代入。
+/// 子集＝**单级键** `[A-Za-z_][A-Za-z0-9_]*`（无嵌套点路径／数组下标；上游示例
+/// 均单级）；替换文本**不再扫描**（防注入递归）；非 `tool_input.` 前缀的
+/// `${…}` 原文保留（env 面不在此代换）。
+///
+/// fail-closed（与 `interpolate_env_vars` 同律：不留字面量、不静默空串）：
+/// `${tool_input.` 未闭合／坏键／`lookup` 无值（键缺或值非字符串）⇒ **Err**。
+/// `lookup` 注入（发射侧＝事件 payload 取键；见 `nt_hook_exec::substitute_tool_input_args`）。
+pub fn interpolate_tool_input(
+    template: &str,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<String, String> {
+    const PREFIX: &str = "${tool_input.";
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find(PREFIX) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + PREFIX.len()..];
+        let Some(end) = after.find('}') else {
+            return Err("`${tool_input.` 未闭合".to_string());
+        };
+        let key = &after[..end];
+        if !is_tool_input_key(key) {
+            return Err(format!(
+                "非法 tool_input 键 `{key}`（仅单级 [A-Za-z_][A-Za-z0-9_]*；无点路径/下标）"
+            ));
+        }
+        let Some(val) = lookup(key) else {
+            return Err(format!(
+                "`${{tool_input.{key}}}` 插值失败：payload tool_input 无此键（或值非字符串）"
+            ));
+        };
+        out.push_str(&val);
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// `tool_input` 单级键文法（`[A-Za-z_][A-Za-z0-9_]*`；与 `is_env_name` 同形，
+/// 各自文法独立演进故不互引）。
+fn is_tool_input_key(s: &str) -> bool {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// 单次 handler 发射的结论（记账行用；与 allowlist 语义分离）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FireVerdict {
@@ -216,6 +269,36 @@ mod tests {
         assert_eq!(base_timeout_ms(HandlerKind::McpTool), 600_000);
         assert_eq!(base_timeout_ms(HandlerKind::Prompt), 30_000);
         assert_eq!(base_timeout_ms(HandlerKind::Agent), 60_000);
+    }
+
+    #[test]
+    fn interpolate_tool_input_substitutes_and_fails_closed() {
+        // ★ 变异探针：lookup 无值改空串（fail-closed 摘除）⇒ 本测与 core
+        //   `mcp_tool_input_substitution_reaches_args_and_fails_closed` 同红。
+        let lookup = |k: &str| match k {
+            "goal" => Some("do X".to_string()),
+            _ => None,
+        };
+        assert_eq!(
+            interpolate_tool_input("a ${tool_input.goal} b", lookup).expect("应代换"),
+            "a do X b"
+        );
+        assert_eq!(
+            interpolate_tool_input("${tool_input.goal}${tool_input.goal}", lookup).expect("多记号"),
+            "do Xdo X",
+            "同串多记号全替换"
+        );
+        assert_eq!(
+            interpolate_tool_input("${VAR} 原样", lookup).expect("非本面不动"),
+            "${VAR} 原样",
+            "env 面 `${{…}}` 不在此代换（原文保留）"
+        );
+        let e = interpolate_tool_input("${tool_input.nope}", lookup).expect_err("键缺须拒");
+        assert!(e.contains("插值失败"), "{e}");
+        let e = interpolate_tool_input("${tool_input.goal", lookup).expect_err("未闭合须拒");
+        assert!(e.contains("未闭合"), "{e}");
+        let e = interpolate_tool_input("${tool_input.a.b}", lookup).expect_err("点路径须拒");
+        assert!(e.contains("非法"), "{e}");
     }
 
     #[test]
