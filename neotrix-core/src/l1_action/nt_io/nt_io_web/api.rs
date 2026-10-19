@@ -5226,6 +5226,108 @@ pub async fn trade_get_replenishment_suggestions(
     .into_response()
 }
 
+/// GET /v1/trade/inventory — 库存台账列表（只读；水位编辑入口的数据面）。
+pub async fn trade_list_inventory(State(state): State<AppState>) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_inventory(false) {
+        Ok(rows) => Json(serde_json::json!({
+            "items": rows,
+            "total": rows.len(),
+        }))
+        .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// 补货水位写入体。
+#[derive(Debug, serde::Deserialize)]
+pub struct SetReorderPointBody {
+    /// 补货触发点（水位）；须有限且 ≥ 0。
+    pub reorder_point: f64,
+}
+
+/// POST /v1/trade/inventory/{product_id}/reorder-point — 人工设置补货水位
+/// （P1-1 建议引擎的触发参数；此前 web 面不可达 ⇒ 非空补货计划的 seed 链断裂）。
+pub async fn trade_set_inventory_reorder_point(
+    State(state): State<AppState>,
+    Path(product_id): Path<String>,
+    Json(body): Json<SetReorderPointBody>,
+) -> axum::response::Response {
+    if !body.reorder_point.is_finite() || body.reorder_point < 0.0 {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "reorder_point 须为有限且 ≥ 0 的数值"})),
+        )
+            .into_response();
+    }
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    match guard.set_inventory_reorder_point(&product_id, body.reorder_point, now) {
+        Ok(Some(inv)) => {
+            let pid = inv.product_id.clone();
+            let mut v = serde_json::json!({ "inventory": inv });
+            attach_audit_warning(
+                &mut v,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "set_reorder_point",
+                    "inventory",
+                    &pid,
+                    Some(serde_json::json!({"reorder_point": body.reorder_point})),
+                ),
+            );
+            Json(v).into_response()
+        }
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("库存不存在: {product_id}")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
 /// GET /v1/trade/procurement/cost-report — 采购成本与应付估算（P2-4 成本归属，纯算不落库）。
 ///
 /// 口径：成本在收货时计提（行 unit_price × received_quantity）；关联付款

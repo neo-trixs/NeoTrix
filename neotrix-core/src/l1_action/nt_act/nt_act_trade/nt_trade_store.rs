@@ -2077,6 +2077,29 @@ impl TradeStore {
         }
         Ok(out)
     }
+
+    /// 人工设置补货水位（P1-1 建议引擎的触发参数；编辑入口）。
+    ///
+    /// 校验：`reorder_point` 须有限且 ≥ 0；行不存在返回 `Ok(None)`（handler 映射 404）。
+    /// 只改水位与 `last_updated`，不动库存量与其他参数（同 receive 的「人工维护值不被覆盖」口径）。
+    pub fn set_inventory_reorder_point(
+        &mut self,
+        product_id: &str,
+        reorder_point: f64,
+        now: u64,
+    ) -> Result<Option<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory>, String> {
+        if !reorder_point.is_finite() || reorder_point < 0.0 {
+            return Err(format!("reorder_point 须为有限且 ≥ 0 的数值: {reorder_point}"));
+        }
+        let mut inv = match self.get_inventory(product_id)? {
+            Some(inv) => inv,
+            None => return Ok(None),
+        };
+        inv.reorder_point = reorder_point;
+        inv.last_updated = now;
+        self.upsert_inventory(&inv)?;
+        Ok(Some(inv))
+    }
 }
 
 /// 贸易域持久层抽象：SQLite（当前生产）与 Postgres（V4 迁移目标）共用接口。
@@ -2969,6 +2992,51 @@ mod tests {
         let row2 = store.get_inventory("P-SEAL-50").expect("查").expect("在");
         assert_eq!(row2.current_stock, 10.0);
         assert_eq!(row2.reorder_point, 3.0);
+    }
+
+    /// P1-1 水位写路径：设置补货点 → 持久化 → 低库存面（建议引擎数据源）可见。
+    #[test]
+    fn set_reorder_point_persists_and_feeds_low_stock() {
+        let mut store = TradeStore::open_memory().expect("store");
+        let now = 1_000u64;
+        store
+            .add_inventory_stock("P-WL-1", "水位阀", None, Some("台".into()), 4.0, now)
+            .expect("建账");
+        // 新行默认水位 0 ⇒ 低库存面不含。
+        assert!(
+            store.list_inventory(true).expect("list").iter().all(|i| i.product_id != "P-WL-1"),
+            "默认水位 0 不应触发低库存"
+        );
+
+        let updated = store
+            .set_inventory_reorder_point("P-WL-1", 8.0, now + 1)
+            .expect("设置")
+            .expect("行存在");
+        assert_eq!(updated.reorder_point, 8.0);
+        assert_eq!(updated.current_stock, 4.0, "改水位不动库存量");
+        assert_eq!(updated.last_updated, now + 1);
+
+        // 4 ≤ 8 ⇒ 低库存面（补货建议数据源）可见。
+        let low = store.list_inventory(true).expect("低库存面");
+        assert!(
+            low.iter().any(|i| i.product_id == "P-WL-1" && i.reorder_point == 8.0),
+            "低库存面应含新水位行: {low:?}"
+        );
+        let row = store.get_inventory("P-WL-1").expect("查").expect("在");
+        assert_eq!(row.reorder_point, 8.0, "落盘复核");
+    }
+
+    /// P1-1 水位写路径：非法值拒绝；缺行返回 None（handler 映射 404）。
+    #[test]
+    fn set_reorder_point_rejects_invalid_and_missing() {
+        let mut store = TradeStore::open_memory().expect("store");
+        assert!(
+            store.set_inventory_reorder_point("NO-SUCH", 5.0, 1).expect("查询不报错").is_none(),
+            "缺行应返回 Ok(None)"
+        );
+        assert!(store.set_inventory_reorder_point("NO-SUCH", -1.0, 1).is_err(), "负数应拒绝");
+        assert!(store.set_inventory_reorder_point("NO-SUCH", f64::NAN, 1).is_err(), "NaN 应拒绝");
+        assert!(store.set_inventory_reorder_point("NO-SUCH", f64::INFINITY, 1).is_err(), "∞ 应拒绝");
     }
 
     /// 库存台账：upsert/get/list（含低库存过滤）。

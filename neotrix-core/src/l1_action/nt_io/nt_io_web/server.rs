@@ -180,6 +180,12 @@ paths:
   /v1/trade/inquiries/{id}/award-to-supplier:
     post:
       summary: Award inquiry to a specific supplier (P2-1)
+  /v1/trade/inventory:
+    get:
+      summary: List inventory ledger rows (stock & water level; read-only)
+  /v1/trade/inventory/{product_id}/reorder-point:
+    post:
+      summary: Set manual reorder water level on an inventory row (P1-1 trigger param)
   /v1/trade/inventory/replenishment:
     get:
       summary: Smart replenishment suggestions (P1-1)
@@ -458,6 +464,12 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/inventory/replenishment",
             get(api::trade_get_replenishment_suggestions),
+        )
+        // P1-1 库存水位编辑：台账列表 + 人工补货点写路径（建议引擎触发参数）。
+        .route("/v1/trade/inventory", get(api::trade_list_inventory))
+        .route(
+            "/v1/trade/inventory/{product_id}/reorder-point",
+            post(api::trade_set_inventory_reorder_point),
         )
         // P2-4 采购成本与应付估算：供应商×币种聚合（收货计提 + 关联付款归属）。
         .route(
@@ -872,6 +884,8 @@ mod tests {
             "/v1/trade/inquiries/{id}/auto-award",
             "/v1/trade/inquiries/{id}/new-round",
             "/v1/trade/inquiries/{id}/award-to-supplier",
+            "/v1/trade/inventory",
+            "/v1/trade/inventory/{product_id}/reorder-point",
             "/v1/trade/inventory/replenishment",
             "/v1/trade/procurement/cost-report",
             "/v1/trade/procurement/auto-pr",
