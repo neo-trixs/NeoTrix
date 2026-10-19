@@ -209,7 +209,10 @@ pub use nt_neocode_status::{
     TpsLevel, TpsRange,
 };
 /// C1 通知路由（CLI/OSC/hooks 三来路的形状 + 路由档位）。
-pub use nt_neocode_notify::{emit_log_line, render_line, valid_notice, Notice, NotifyRoute};
+pub use nt_neocode_notify::{
+    emit_log_line, osc_sequence, render_line, valid_notice, Notice, NotifyRoute, OscNotifyKind,
+    OSC_NOTIFY_BUDGET_BYTES,
+};
 pub use nt_neocode_toolcard::{ToolCard, ToolKind};
 pub use nt_neocode_markdown::{
     classify_fence, is_fence, split_inline, FenceLang, InlinePart, MdSeg, MdStream,

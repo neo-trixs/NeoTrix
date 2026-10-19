@@ -2631,8 +2631,9 @@ fn load_effective_preset() -> (Option<Preset>, Vec<String>, &'static str) {
 /// 权限矩阵展示（E5b）：三预设 × 三档风险全照显 + 当前标记。只读；
 /// 未配置不断言生效值（矩阵全列即答案）。改走 `config set-preset`。
 /// C1 notify CLI：读路由档 → 校验形状 → 按档发。
-/// ⛔ stdout 永远不出通知文本（管道契约）：log 档写 stderr，desktop 档打
-/// OS 命令（本机本地）；silent 档只回显状态行给操作者。
+/// ⛔ 通知**文本**永不进 stdout（管道契约）：log 档写 stderr，desktop 档打
+/// OS 命令（本机本地）；osc 档的**转义序列**仅 TTY 直写 stdout（非 TTY 回退
+/// stderr 行）；silent 档只回显状态行给操作者。
 /// 改名 env 兼容：新名优先，旧名回退（静默 —— 输入侧兼容不污染任何输出面）。
 fn env_compat(new_key: &str, old_key: &str) -> Option<String> {
     std::env::var(new_key).ok().or_else(|| std::env::var(old_key).ok())
@@ -2669,8 +2670,42 @@ fn cmd_notify(title: &str, body: &str, source: &str, target: &str) -> Result<Exi
             launch_desktop_notice(&notice)?;
             println!("desktop（已交 OS 通知）");
         }
+        nt_neocode_rules::NotifyRoute::Osc => {
+            emit_osc_notice(&notice)?;
+        }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// osc 档：仅当 stdout 是 TTY 才把 OSC 序列直写终端（终端弹通知）；
+/// 非 TTY（管道/重定向/CI）**绝不写转义字节** —— 回退 stderr 单行（可观测）。
+/// 方言选择：`NEOCODE_NOTIFY_OSC_KIND`（777 默认 / 9 / bel）；未知名回退 777 并 warning。
+fn emit_osc_notice(notice: &nt_neocode_rules::Notice) -> Result<()> {
+    use std::io::{IsTerminal, Write};
+    if !std::io::stdout().is_terminal() {
+        if let Some(line) = nt_neocode_rules::emit_log_line(notice) {
+            eprintln!("{line}");
+        }
+        println!("osc-非TTY（已回退 stderr 行）");
+        return Ok(());
+    }
+    let (kind, kind_known) = nt_neocode_rules::OscNotifyKind::from_env(
+        env_compat("NEOCODE_NOTIFY_OSC_KIND", "NEOCLI_NOTIFY_OSC_KIND").as_deref(),
+    );
+    if !kind_known {
+        eprintln!("neocode notify：未知 NEOCODE_NOTIFY_OSC_KIND（已按 777 处理）");
+    }
+    match nt_neocode_rules::osc_sequence(kind, notice) {
+        Some(seq) => {
+            let mut out = std::io::stdout().lock();
+            out.write_all(seq.as_bytes())
+                .and_then(|_| out.flush())
+                .map_err(|e| anyhow!("写 OSC 序列失败：{e}"))?;
+            println!("osc（已写终端序列）");
+        }
+        None => println!("osc（未发：标题非法）"),
+    }
+    Ok(())
 }
 
 /// 图片预览（P1-3：`nt_kitty_transmit_png` 首个生产消费者）。
