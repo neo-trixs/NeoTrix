@@ -1319,3 +1319,37 @@ rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，deta
 - **变异探针**：零（本批无变异测试）；`/tmp` 隔离树外的探针未进共享工作树。
 - **归属自查**：见回执头部 `git log -S` 三检（pdf / 两个技能吸收标记）。
 - **交接 stamp**：本文件 + `.attest` 同批提交（`nt_handoff_attest.py stamp`）。
+
+### §9.22-B 勘正与续 —— 待吸收队列二次/三次普查（2026-10-19 22:50–22:56）
+
+**勘正（不删原判）**：B 节首轮普查「队列清零（2 条）」**不完整**——首轮只按固定文件名查（`pending-absorb.json`/`crawl_queue.jsonl`/`kb_*.jsonl`），**漏了 `~/.neotrix/pending/` 目录与 `*.bak`/`*-done` 后缀变体**。二次 `find`（`*pending*`/`absorb*`）+ 三次泛化扫描（任何含 `session_id`+`entries` 的 JSON）补出 **10 个载荷文件**（另 1 重复、1 无正文 audit）。
+
+**二次普查落库（6 文件 27 条 → 25 written，2 条语义去重）**：
+
+| 文件 | session | 条数 | 收据 |
+|---|---|---|---|
+| `pending/cycle-1044.json`（NT-SHIELD 审计加固） | `sess_audit_1044_secure_hardening` | 5 | `smelt_1044_1786369200`（written=5） |
+| `pending/cycle-1096.json`（代码质量审计吸收） | `sess_1096_code_quality_audit_absorption` | 3 | `smelt_1096_1786633740`（written=3） |
+| `pending-absorb.json.bak`（C5 自愈补强） | `sess_c5_selfheal_20260817` | 3 | `smelt_1063_1786945114`（written=3） |
+| `pending-absorb.json.20260817-165330.bak`（P0 能力网链路） | `sess_p0_capability_chain_20260817` | 11 → **9 written** | `smelt_1063_1786945114`（written=9；2 条语义去重） |
+| `pending-absorb-done.json`（债务修复） | `sess_20260825_debt_fix` | 4 | `smelt_1222_1787700000`（written=4） |
+| `pending-absorb_done.json`（panes） | `sess_20260826_panes` | 1 | `smelt_auto_1787736043`（written=1） |
+
+**三次普查落库（4 文件：3 唯一 session 9 条 + 1 重复被幂等门拒）**：
+
+| 文件 | session | 条数 | 收据 |
+|---|---|---|---|
+| `session_1143_d51_gov_repair.json` | `sess_1143_d51_gov_repair` | 3 | `smelt_1143_1786971660`（written=3） |
+| `session_251_self_evolution.json` | `sess_251_self_evolution_capability_audit` | 3 | `smelt_251_1786059000`（written=3） |
+| `session_251b_nt_repair_hardening.json` | `sess_251b_nt_repair_hardening` | 3 | `smelt_251_1786059200`（written=3） |
+| `session_251b_repair_hardening.json` | 同 sid（重复文件） | 0 | **幂等门拒绝**（`已存在于 branch_251_0_7cf18f`）— 门按设计工作 |
+
+**查询实证（`--include-distilled`）**：5 / 3 / 3 / 9 / 4 / 1 / 3 / 3 / 3 match，与 written 数逐一吻合。
+
+**不可吸项**：`audit_pending_sess_argo_ego_lite_20260817.jsonl`（4 条 written 的 audit 哈希，无会话正文；`--session-id pending` = 0 match）⇒ 无内容可吸，保留作证。
+
+**终态**：`~/.neotrix/{pending/,absorb/}` 内仅余 `.consumed-2026-10-19` 后缀；家目录根下 12 个载荷全部改名 consumed；泛化扫描 0 候选。
+
+**观察项 #9（并入 C-#7 族，不单开票）**：REA→RSI 收据键 = `smelt_<cycle>_<ts>`——c5/p0 两会话同 cycle=1063、ts=1786945114 ⇒ 收据键相撞（不阻断落库，查询 3/9 双实证）。
+
+**教训（R-GRAN 同族）**：否定断言「队列已清零」必须用**模式枚举**（`find -name "*pending*"`）而非固定文件名清单；后缀变体（`.bak`/`-done`）与目录形态（`pending/`）是首轮漏面主因。
