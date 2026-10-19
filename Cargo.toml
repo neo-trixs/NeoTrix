@@ -15,6 +15,7 @@ members = [
     "crates/nt-computer-cdp",
     "crates/neotrix-audit",
     "crates/nt-design-tokens",
+    "crates/nt-jailbreak-detect",
 ]
 
 resolver = "2"
@@ -51,6 +52,8 @@ nt-computer-cdp = { version = "0.23.0", path = "crates/nt-computer-cdp" }
 neotrix-audit = { version = "0.23.0", path = "crates/neotrix-audit" }
 nt_core_capability_tree = { version = "0.1.0", path = "crates/nt-core-capability-tree" }
 nt-neocode-rules = { version = "0.23.0", path = "crates/nt-neocode-rules" }
+# 零核心依赖的叶子 crate：core 与 neobot 共用同一份注入判据（2026-10-19）。
+nt-jailbreak-detect = { version = "0.23.0", path = "crates/nt-jailbreak-detect" }
 
 [workspace.lints.clippy]
 # Restriction gates removed from workspace lints 2026-10-08 after N4 diagnosis:

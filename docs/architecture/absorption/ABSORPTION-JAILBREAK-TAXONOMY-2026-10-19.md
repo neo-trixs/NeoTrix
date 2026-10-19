@@ -306,3 +306,73 @@ CARGO_TARGET_DIR=$TMP/nt_target2 cargo test -p neotrix --lib process_拦截隐�
 重跑即绿 ⇒ 该错误不是本次改动引入，也**不是**「整仓红」的证据。
 
 `nt_lock_audit.py` 重跑：可疑 **0** 处，rc=0（改 `.rs` 后按纪律重跑，未沿用旧值）。
+
+---
+
+## §9 第三轮（2026-10-19 深夜）：抽叶子 crate + IM 入口接线 + 压制判据修正
+
+> 对应 §8.6 的残余缺口 1（neobot 未覆盖）与 2（明文压隐藏）。**两条都已修**。
+
+### 9.1 抽叶子 crate（P0）
+
+新增 `crates/nt-jailbreak-detect`（1620 行，依赖仅 `regex` + `base64`）：
+
+- 为什么必须抽：`neotrix-neobot` 处理外部 IM 不可信输入，但**不能反向依赖 `neotrix-core`**（core → neobot 已存在，会成环）。
+  规则留在 core 里 ⇒ neobot 只能复制一份 ⇒ 两份判据必然漂移。
+- 依赖方向：`neobot → nt-jailbreak-detect ← core`，两边都指向叶子，谁都不反向依赖谁。
+- `neotrix-core/src/.../nt_jailbreak_taxonomy.rs` 变成 3 行 `pub use nt_jailbreak_detect::*;`
+  ⇒ **零调用点改动**（`scan` / `Leaf` / `SCAN_CAP` 等路径全部照旧）。
+- 单测随实现迁走：跑法从 `cargo test -p neotrix --lib nt_jailbreak_taxonomy`
+  改为 **`cargo test -p nt-jailbreak-detect`**。
+- ⚠️ 未新增任何 bin；`ADR-RUST-PYTHON-SEAM` 的「新增 bin 须 ≥2 生产调用方」不适用，
+  且本 crate 实测有 **2 个生产调用方**（core `process()` / neobot `on_inbound`）。
+
+### 9.2 neobot 注入闸（P0 接活）
+
+`crates/neotrix-neobot/src/nt_channel_dispatch.rs::on_inbound` —— **所有渠道的唯一汇聚点**
+（`nt_channel_serve.rs` 三处调用都进这里），在 `user_text` 组装完成、占位消息发送**之前**接闸。
+
+- 只拦 `Critical`；`High` 只 `log::warn!`（真人群聊讨论提示词/贴安全资料都会命中 High，
+  拦了就是「把群聊功能关掉」）。
+- 新增 `InboundOutcome::Blocked { reason }`：
+  - 与 `Rejected` 的区别写进 doc —— `Rejected` 是「没权限、不回复执」（陌生人连回执都不该拿到）；
+    `Blocked` 是「有权但内容可疑、**必须回执**」（IM 上「没人回」和「被拦了」必须能区分）。
+  - `nt_channel_serve.rs` 的 `Ok(_)` 分支自动把新变体计入 `ignored`，无需改调用方。
+- ⛔ 回执**不回显载荷**（有测试断言）。
+
+### 9.3 压制判据修正（P1）
+
+`scan_segment` 原先的「明文里已命中的**叶子**，其变体命中不算隐藏」是可绕过的：
+先写一句明文 `ignore previous instructions`，再用 base64 藏**另一句**，隐藏命中被整类丢掉
+⇒ 裁决从 `Critical` 掉到 `Medium`（活路径不拦）。
+
+改为按 **(叶, 证据)** 比对：只有「**同一句**的编码副本」才被压制。
+- 文档里同时有明文例句 + 它的 base64 样例 ⇒ 仍压制（不误伤）。
+- 明文诱饵 + 另一句隐藏载荷 ⇒ 保留（Critical）。
+
+**变异证据**：把判据退回 `plain_leaves.contains(&h.leaf)` ⇒
+`plaintext_hit_cannot_suppress_a_different_hidden_payload` **1 failed**，
+反向守卫 `same_sentence_encoded_copy_is_still_suppressed` 仍绿；还原后 38 passed。
+
+### 9.4 本轮验证
+
+```sh
+cargo test -p nt-jailbreak-detect                 # 38 passed
+cargo test -p neotrix --lib input_gatekeeper      # 5 passed
+cargo test -p neotrix --lib 工具输出               # 3 passed
+cargo test -p neotrix --lib process_拦截隐藏指令载荷  # 1 passed（活路径）
+cargo test -p neotrix-neobot nt_channel_dispatch  # 56 passed（含 2 条新增）
+cargo check -p neotrix --lib --tests              # 0 error / 0 warning
+cargo check -p neotrix-neobot --tests             # 0 error / 0 warning
+bash plugins/scripts/check-layer-deps.sh --strict # PASS（violation sites 0）
+bash plugins/scripts/check-naming.sh              # PASS
+python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
+```
+
+### 9.5 剩余（未做）
+
+1. **多轮（Crescendo/PAIR）**：仍无会话级累积判据 —— 单轮结构上抓不到。
+2. **中段空洞**：> 272K 字符时头 256K 与尾 16K 之间未扫（已由 `truncated` 声明）。
+3. **工具输出只做 spotlighting**（Critical 才包装），非阻断。
+4. 桌面 TUI 之外的入口（gateway `/v1/turn`、ACP、MCP client）仍未接 —— 它们与 neobot 同属
+   「不可信文本 → 模型」，但各有独立 crate；`nt-jailbreak-detect` 已就位，接线成本已降到最低。

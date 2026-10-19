@@ -108,6 +108,9 @@ path = "src/bin/nt_arch_diagram.rs"
 
 [dependencies]
 neotrix-types = { workspace = true }
+# 越狱/注入判据的**唯一实现**（叶子 crate）。core 只是它的一个消费者：
+# 判据必须能被 neobot（IM 不可信输入）复用，放在 core 里则 neobot 拿不到。
+nt-jailbreak-detect = { workspace = true }
 # 终端面板/对齐原语（宽度感知，修中文错位）
 nt-term-viz = { path = "../crates/nt-term-viz" }
 neotrix-sysctl = { workspace = true }

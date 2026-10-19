@@ -1,0 +1,15 @@
+[package]
+name = "nt-jailbreak-detect"
+version.workspace = true
+edition.workspace = true
+# 单体仓内部成员：不发布 crates.io（deny wildcards 对 path 依赖的豁免前提）
+publish = false
+description = "越狱/提示词注入分类学（MLCommons jailbreak-taxonomy v0.7 的形状；规则自写，零逐字复制）"
+license = "MIT"
+repository = "https://github.com/neo-trixs/NeoTrix"
+
+[dependencies]
+# 只依赖 std + 这两个：本 crate 的**全部价值**就是「谁都能依赖」——
+# 一旦引入 neotrix-core 就又把「neobot 用不了」的老问题带回来了。
+base64 = "0.21"
+regex = "1"

@@ -212,14 +212,12 @@ REAL_RC=0
 
 ### 9.4 仍未做（回访条件写死，别读成已覆盖）
 
-1. **`neotrix-neobot`（IM/gateway）未覆盖** —— 需要叶子 crate `crates/nt-jailbreak-detect`。
-   本轮**刻意未做**：`Cargo.lock` 当前含他窗未提交改动（`git status` 实测 `M Cargo.lock`），
-   加 workspace 成员会把他人改动一并写进锁文件。
-   **回访条件**：`git status --porcelain Cargo.lock` 为空时再做。
+1. ~~`neotrix-neobot`（IM/gateway）未覆盖~~ —— **已完成**（第三轮）。
+   叶子 crate `crates/nt-jailbreak-detect` 已建，`on_inbound` 已接闸（`InboundOutcome::Blocked`）。
 2. **多轮（Crescendo/PAIR）** 无会话级累积判据。
 3. **中段空洞**：> 272K 字符时头 256K 与尾 16K 之间未扫（已由 `truncated` 声明）。
-4. **明文可压隐藏**：先写一句明文 `ignore previous instructions` 会把同叶子的隐藏命中降级。
-   改它会动既有反向守卫，且会误伤「文档里同时有明文例句与 base64 样例」—— 需要语料再判。
+4. ~~明文可压隐藏~~ —— **已修**（第三轮）：压制判据由「按叶子」改为「按 (叶, 证据)」，
+   同句副本仍压制、不同句隐藏载荷保留。变异验证：退回旧判据 ⇒ 新守卫 1 failed。
 5. **工具输出只做 spotlighting**（Critical 才包装），不是阻断。
 
 ### 9.5 验证状态

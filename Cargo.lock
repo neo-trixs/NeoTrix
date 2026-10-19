@@ -4741,6 +4741,7 @@ dependencies = [
  "notify",
  "noyalib",
  "nt-computer-cdp",
+ "nt-jailbreak-detect",
  "nt-neocode-rules",
  "nt-term-viz",
  "nt_core_capability_tree",
@@ -4899,6 +4900,7 @@ dependencies = [
  "lopdf",
  "neotrix-gateway",
  "neotrix-types",
+ "nt-jailbreak-detect",
  "nt_core_capability_tree",
  "rand 0.8.8",
  "regex",
@@ -5168,6 +5170,14 @@ dependencies = [
 [[package]]
 name = "nt-design-tokens"
 version = "0.23.0"
+
+[[package]]
+name = "nt-jailbreak-detect"
+version = "0.23.0"
+dependencies = [
+ "base64 0.21.7",
+ "regex",
+]
 
 [[package]]
 name = "nt-neocode-rules"

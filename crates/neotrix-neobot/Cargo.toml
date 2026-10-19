@@ -51,6 +51,9 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 log = "0.4"
 regex = "1"   # nt_governance（从 neotrix-core 搬移，★ 与 core 同版本）
 neotrix-types = { workspace = true }   # nt_governance 的 R09 语言一致性规则要用 is_cjk_wide
+# 越狱/注入判据：与 core 共用**同一份**叶子 crate（不是复制一份规则）。
+# ⛔ 依赖方向：neobot → nt-jailbreak-detect ← core。两边都指向叶子，谁也不反向依赖谁。
+nt-jailbreak-detect = { workspace = true }
 # ⭐ 能力树（2026-10-03 接线）。此前本 crate 与 `neotrix-core` 都不依赖它
 # ⇒ 那套「节点模型 + registry + 成熟度审计」只能被 CLI 读、运行时不消费
 # （实测：全仓仅自身 crate / Cargo.toml / 文档 / 门基线提到它）。
