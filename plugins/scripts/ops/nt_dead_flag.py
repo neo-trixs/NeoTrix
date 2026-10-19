@@ -48,7 +48,12 @@ import re
 import sys
 from pathlib import Path
 
-SKIP_DIRS = {"target", ".git", "node_modules", ".worktrees", "models", "vendor"}
+# ⛔ 2026-10-19：`.backup/` 是 gitignore 的**本地全树备份**目录（实测 46M）。
+#   扫它会双重污染判据：① 每条死字段报两次（真身 + 副本）；
+#   ② 同名声明数翻倍 ⇒「同名多声明 ⇒ 只认本文件读点」规则被触发，
+#      跨文件读点被禁 ⇒ 实测同一棵树从 19 条真新增膨胀到 98 条（含 79 条假阳性）。
+#   备份不是源码，扫描它只会制造误报（并让门在共享工作树上恒红）。
+SKIP_DIRS = {"target", ".git", "node_modules", ".worktrees", "models", "vendor", ".backup"}
 FIELD_RE = re.compile(r"^\s*pub\s+([a-z_][a-z0-9_]*)\s*:\s*bool\b")
 CONFIG_HINT_RE = re.compile(r"\b(Config|Settings|Options|Params|Policy|Params)\b")
 

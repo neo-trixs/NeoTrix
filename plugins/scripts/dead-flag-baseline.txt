@@ -831,3 +831,32 @@ measured | same-concept-sibling-read
 #   no_stall                           neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs:287  写点 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs:319
 #   repair_triggered_this_cycle        neotrix-core/src/l5_cognition/nt_mind/nt_mind/consciousness/panorama_pipeline.rs:33  写点 neotrix-core/src/l5_cognition/nt_mind/nt_mind/consciousness/panorama_pipeline.rs:210
 #   self_referential                   neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/hypercore.rs:45  写点 neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/hypercore.rs:53
+
+# ── 2026-10-19 补登：wrapper 修好后才暴露的 19 条既有债（18 个名字；rolled_back 两名两声明）──
+#   来源：check-dead-config-flag.sh 的 `--root "$ROOT" "$@"` 曾被落在注释里 ⇒
+#         `--strict` 是死通道、CWD≠仓根时 rc=2。修复后 `--strict` 首次真正运行。
+#   口径：干净检出（git archive HEAD）实测「新增 19」；199f35e..HEAD 的提交面
+#         与工作树 WIP 均无新增 `pub *: bool` 字段（git diff 实测 0 条）
+#         ⇒ 这些是门从未运行期间累积的既有债，非本批引入。
+#   分类：serde/uniffi 外部消费者 ⇒ serde-mirror；配置噪声/待人工 ⇒ behavioral
+#         （与既有惯例一致：apple_silicon / allowed 等噪声类均为 behavioral）。
+approved | behavioral
+archived | behavioral
+audio | behavioral
+diff_only | serde-mirror
+frameless | serde-mirror
+fullscreen | serde-mirror
+hidden | serde-mirror
+is_apple_silicon | behavioral
+kitty_ok | behavioral
+maximized | serde-mirror
+pinned | behavioral
+resumed | behavioral
+rolled_back | serde-mirror
+#   ⓘ rolled_back 另有一处声明 `nt_mind/harness/refinement.rs:35`（配置噪声）；
+#     基线按字段名合并登记，故一行覆盖两处（load_baseline 仅取 '|' 前的名字）。
+safe_mode | serde-mirror
+shadow | behavioral
+significance | serde-mirror
+sixel_ok | behavioral
+speculative_decoding | serde-mirror
