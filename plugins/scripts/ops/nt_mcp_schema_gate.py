@@ -45,6 +45,8 @@ def normalize(raw) -> dict:
     ⛔ `_meta` 只放**稳定**元数据（如 ui.resourceUri / visibility）；时间戳/随机 id 会令门 flapping。
     ⛔ resources/list 不在本门覆盖面：server capabilities 目前仅 {"tools":{}}（无 resources 发布面）；
        待 nt_mcp_server 增 resources 能力时，先加 live 帧 + 独立快照面再扩门（勿加恒红检查）。
+    ⚠️ Rust e2e（nt_mcp_server.rs 的 `normalize_tools`）目前仍只留 3 字段；server 一旦发布上述
+       任一字段，须同批扩 Rust 侧（否则 Python 门红而 Rust 测试绿，两侧口径不一）。
     """
     data = raw
     if isinstance(data, dict) and "result" in data:
