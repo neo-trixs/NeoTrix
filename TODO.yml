@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 12
+  total_items: 16
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -106,7 +106,7 @@ items:
     subcommand）+ full_pipeline breaker（测试漏 get_or_create；生产模式见 nt_integration.rs:38）+ security_pipeline
     secret（固件 sk-+32hex 为退役旧格式；现行规则要 T3BlbkFJ 中缀）。T2 步骤原 set -e+for ⇒ 仅 shard 1/4 运行（2–4 与尾部 6 步从未执行；kb/kbl
     三测试因此从未跑过）⇒ 已修：四片全跑+聚合 rc+continue-on-error+job 末 verdict（nt_ci_wiring (U) 同步扩展 verdict 模式，双模式×双态自证）。integration
-    面更大图景与新票见 integration-surface-burndown。windows「0 errors across 0 files」疑团 run-66 未复现（windows 腿绿）。
+    面更大图景与新票见 integration-surface-burndown。windows「0 errors across 0 files」疑团 run-66 未复现（windows 腿绿）。［2026-10-19 run-67 续］check(windows) 死因定位：PyYAML 步 pwsh scriptblock 语义（「{…}」不求值 ⇒ pip 回退链从不执行；已修 b6c76efa1）——「0 errors 疑团」= 该步假成功 + 下游未跑的组合观感；windows 编译错全清单 11 文件已修 10（a11ff7a1d）⇒ 余 proxy_control+bins 移新票 windows-leg-compile-2of2；test(windows) Job verdict ParserError 已修（b6c76efa1）。
 - id: ci-clippy-1.99-lint-drift
   title: CI clippy 工具链漂移（已裁：钉 1.94.0 + 2 条残余 scoped allow；1.99 升级演练 140 条待做）
   status: pending
@@ -186,3 +186,32 @@ items:
   updated: '2026-10-19'
   evidence: ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T6；源：ABSORPTION-USER-BATCH-9-2026-10-19.md §2.4（binary_analyzer
     固定管道；无适配器；⚠️ 90.9k★ 为机构信号非优先级）。验收：适配器契约测试（夹具二进制）+ 不可用时 fail-closed 明示降级。
+- id: windows-leg-compile-2of2
+  title: windows 腿编译续批（2/2）：proxy_control unix-socket 全链 + bins + run-68 残余
+  status: pending
+  priority: high
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'run-67 test(windows) T0 全清单 11 文件 ~30 错；1/2 已修 10 文件（a11ff7a1d，修法矩阵见交接 §9.17-E）。余：l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_control.rs（`use tokio::net::{UnixListener, UnixStream}` 4:18 E0432 + 139:17/164:9/214:26/218:9/224:17 六处 + E0282×5 级联；消费者 proxy_cmd/headless/background_loop/bin/proxy_daemon ⇒ 需 API stub 设计：DaemonMode/ProxyControl/ProxyClient 在非 unix 保留同名签名，unix socket 内部 cfg(unix)）+ bins（check job 的 `cargo check -p neotrix` 无 --lib 会编译 bins：proxy_daemon 等；T0 仅 --lib 故未暴露）。验证路径：本地无 Windows SDK 且 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys 挡交叉编译（§9.17-E 实证）⇒ windows 侧只能 run-68/69 CI 复验。'
+- id: architecture-constraints-ratchet
+  title: architecture_constraints 棘轮债：空模块 14 + L5 上行 7（本机实红实证；自 integration-surface-burndown 拆出）
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: '本机 cargo nextest（2026-10-19）实红：test_no_empty_modules 14 个（<10 行逻辑）—— l2_perception/nt_world/nt_world_model.rs 3 · nt_world/nt_world_code_search.rs 4 · nt_core_e8/nt_e8_fermion.rs 4 · l1_action/nt_io_download.rs 6 · nt_io/nt_io_provider/health/context_budget.rs 4 · nt_io_provider/common/types.rs 3 · nt_io_provider/gateway/stealth_middleware.rs 0 · l6_meta/nt_core_kb_primitives.rs 1 · l6_meta/nt_core_memory_asset.rs 1 · l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness.rs 6 · nt_mind/seal_core/core/brain_mut_view.rs 5 · nt_mind/infrastructure/kronecker_cleanup.rs 1 · nt_core_consciousness_tree/selftest.rs 9 · l4_emotion/nt_memory/nt_memory_kb/nt_memory_schema.rs 3（CI macos @4e19aaf08 报 15 = 快照漂移）；test_l5_no_upward_deps 7 条 —— handlers_consciousness/nt_audit.rs:486 / :860 · seal_core/self_iterating/loop_impl/seal_loop.rs:640 · self_iterating/loop_impl/core.rs:97 · infrastructure/tests/nt_repair_self_heal.rs:166 / :186 · evolution/evolution_daemon.rs:21。定性=真存量债非 CI 环境依赖（本机实红）。修法候选：空模块合并/实现/删（先查消费者——导出≠调用已错过 3 次）；L5 上行改 trait 抽象或经消费方本层 facade 下行（对照 check-layer-deps --strict 棘轮）。'
+- id: cli-errors-hang
+  title: cli_errors::exec_without_prompt_error_on_stderr 挂死（ubuntu 730s / macos 1812s SIGKILL）
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'run-67 实证：macos SLOW 进度条 >900s（/private/tmp/log_test_macos.txt:2856 起每 60s 一行）→ 1812s 被 SIGKILL、连带 test(macos) 整腿判红；ubuntu shard Summary [730.500s]「111 run: 110 passed (1 slow), 1 failed」。本机单跑（cargo test --test cli_errors exec_without_prompt_error_on_stderr）1.47s 绿 ⇒ CI 环境特定（怀疑 nextest/无 tty/管道缓冲差异），非测试逻辑错。修法候选：测试侧 stdin(Stdio::null()) / 产品侧非 tty 快速 fail；同族参照 run-64 coverage-8 里 nt_model_cli::大输出不被误判超时（nt_model_cli.rs:982）。'
+- id: dead-flag-wrapper-args
+  title: check-dead-config-flag.sh wrapper 吞参（--root 未透传 ⇒ --strict 死通道）+ 19 条基线 triage 须同批
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'plugins/scripts/check-dead-config-flag.sh 第 12 行 exec 未带 `--root "$ROOT"`（13–14 行注释错位）⇒ 该门 --strict 死通道；修须与 clean-tip（199f35e）19 条新增同批入 plugins/scripts/dead-flag-baseline.txt，否则 meta-gate Q2 由 0 翻 1（Q2=门 --strict rc 恒红桶）。19 条 = 外部消费者×9：diff_only(nt_core_review_pipeline.rs:50) · frameless(:855) / fullscreen(:853) / hidden(:849) / maximized(:851，均 nt_desktop_shell.rs) · rolled_back(nt_commit_gate.rs:153) · safe_mode(neobot nt_surface.rs:589) · significance(research.rs:136) · speculative_decoding(inference_runtime.rs:68)；配置噪声×2：approved(:143) · rolled_back(harness/refinement.rs:35)；待人工×8：archived(neobot nt_store/mod.rs:46) · audio(neobot nt_screen_record.rs:84) · is_apple_silicon(neobot nt_llama.rs:136) · kitty_ok(:56) · pinned(neobot nt_store/mod.rs:44) · resumed(nt_http.rs:336) · shadow(render/components.rs:742) · sixel_ok(:58)。基线格式 `<字段名> | <分类>`；同批复验清单：clean tip --strict rc=0 · 探针仍 PASS · meta-gate --only Q2=0 且 Q1=0。'
+
