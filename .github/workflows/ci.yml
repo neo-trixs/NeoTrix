@@ -110,7 +110,15 @@ jobs:
       #   已有 yaml 则原样通过（ubuntu 镜像多数如此），缺则装 —— `--user` 与
       #   PEP668 回退链覆盖 apple / toolcache / homebrew 三种 python3 形态。
       - name: "Provision PyYAML if missing (molt gate + meta-gate probe import yaml)"
-        run: python3 -c "import yaml" 2>/dev/null || { python3 -m pip install --user pyyaml 2>/dev/null || python3 -m pip install --break-system-packages pyyaml; }
+        # 2026-10-19（run-67 实证）：原单行是 bash 语法（`2>/dev/null`、`{ ...; }`）。
+        #   Windows runner 默认 pwsh 下 `{ ... }` 是 scriptblock **字面量**（不求值）
+        #   ⇒ pip 回退链从不执行，yaml 缺席会留到下游门才爆（或步骤假成功）。
+        #   ⇒ 显式 shell: bash（三平台一致）；python3 缺席的 runner 回落 python。
+        shell: bash
+        run: |
+          py=python3; command -v python3 >/dev/null 2>&1 || py=python
+          "$py" -c "import yaml" 2>/dev/null && exit 0
+          "$py" -m pip install --user pyyaml 2>/dev/null || "$py" -m pip install --break-system-packages pyyaml
       # Runs FIRST: manifest breakage ("committed manifest names a file git does
       # not have") makes every later step meaningless, and it has shipped green
       # before — apps/neobot-desktop was a workspace member with no Cargo.toml,
@@ -262,6 +270,15 @@ jobs:
       fail-fast: false          # 2026-10-19：同上（test(windows) 先红曾取消 ubuntu/macos）
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+    # 2026-10-19（run-67 实证）：本 job 有 5 步是真 bash 脚本（T2 分片 / parity /
+    #   跨节点门 selftest+real / Job verdict）。Windows 默认 shell 是 pwsh，把
+    #   `[ "${{ steps.t2.outcome }}" = "success" ]` 当类型字面量解析 ⇒
+    #   `ParserError: Missing type name after '['.`（run-67 test(windows) 日志原文）
+    #   ⇒ Job verdict 步在 windows 上**结构性恒败**，T2/parity/gates 同族。
+    #   job 级 bash：windows runner 自带 git-bash，三平台语义一致。
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
