@@ -126,6 +126,7 @@ fn main() {
             set_theme,
             set_policy_mode,
             set_chat_target,
+            probe_chat_target,
             set_panel_width,
             plugins_list,
             provider_save,
@@ -426,6 +427,158 @@ fn project_provider(p: &neotrix_neobot::nt_provider::Provider) -> serde_json::Va
         "model": p.model,
         "enabled": p.enabled,
     })
+}
+
+/// "http(s)://host[:port][/…]" → (host, port)。非 http(s) 一律 None（不猜协议）；
+/// 缺省端口 http=80 / https=443；IPv6 字面量（`[::1]:3000`）也认。
+/// ⛔ 不支持 userinfo（`user:pass@host`）——本仓预设端点无此形态，出现即按未知失败。
+fn split_host_port(base_url: &str) -> Option<(String, u16)> {
+    let (rest, default_port) = if let Some(r) = base_url.strip_prefix("http://") {
+        (r, 80u16)
+    } else if let Some(r) = base_url.strip_prefix("https://") {
+        (r, 443u16)
+    } else {
+        return None;
+    };
+    let authority = rest
+        .split(|c| c == '/' || c == '?' || c == '#')
+        .next()
+        .unwrap_or("");
+    if authority.is_empty() {
+        return None;
+    }
+    if let Some(inner) = authority.strip_prefix('[') {
+        let (host, tail) = inner.split_once(']')?;
+        let port = match tail.strip_prefix(':') {
+            Some(p) => p.parse().ok()?,
+            None => default_port,
+        };
+        return Some((host.to_owned(), port));
+    }
+    match authority.rsplit_once(':') {
+        Some((host, p)) => Some((host.to_owned(), p.parse().ok()?)),
+        None => Some((authority.to_owned(), default_port)),
+    }
+}
+
+/// 连通性探针：TCP connect（400ms 超时）—— 只断言「端口上有东西听」，不发
+/// HTTP 请求（鉴权/模型名归发送面，防探针假阴性）。⚠️ DNS 解析在超时之外。
+fn tcp_reachable(host: &str, port: u16) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let addrs = match (host, port).to_socket_addrs() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    for a in addrs {
+        if TcpStream::connect_timeout(&a, std::time::Duration::from_millis(400)).is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+/// base_url 探针体（provider / env-http 两点共用）。
+fn probe_url(base_url: &str) -> (bool, String) {
+    match split_host_port(base_url) {
+        None => (
+            false,
+            format!("base_url 不是 http(s) 或无法解析：{base_url}"),
+        ),
+        Some((host, port)) => {
+            if tcp_reachable(&host, port) {
+                (true, String::new())
+            } else {
+                (false, format!("{host}:{port} 连接失败（服务未监听或不可达）"))
+            }
+        }
+    }
+}
+
+/// 探针内层（可单测：注入 db_path + 目标；不读全局 prefs、不建库、不改状态）。
+/// 辨析口径与 `resolve_chat_engine` 同源（UI 覆盖 > env）；ok=false ⇔「发送必
+/// 失败」的已知因；ok=true 只代表「本探针未发现障碍」。
+fn probe_chat_target_at(
+    db_path: &std::path::Path,
+    target: &Option<ChatTarget>,
+) -> Result<serde_json::Value, String> {
+    let ok_json =
+        |ok: bool, kind: &str, name: Option<String>, base: Option<String>, detail: String| {
+            serde_json::json!({
+                "ok": ok,
+                "kind": kind,
+                "name": name,
+                "base_url": base,
+                "detail": detail,
+            })
+        };
+    if let Some(ChatTarget::Echo) = target {
+        return Ok(ok_json(true, "echo", None, None, String::new()));
+    }
+    if let Some(ChatTarget::Provider { name }) = target {
+        let found = providers_if_store(db_path)?
+            .into_iter()
+            .find(|p| &p.name == name);
+        return Ok(match found {
+            None => ok_json(
+                false,
+                "provider",
+                Some(name.clone()),
+                None,
+                format!("端点「{name}」不存在（发送会失败）"),
+            ),
+            Some(p) if !p.enabled => ok_json(
+                false,
+                "provider",
+                Some(name.clone()),
+                Some(p.base_url),
+                "端点已停用（发送会失败）".to_owned(),
+            ),
+            Some(p) => {
+                let (ok, detail) = probe_url(&p.base_url);
+                ok_json(ok, "provider", Some(name.clone()), Some(p.base_url), detail)
+            }
+        });
+    }
+    // target = None：跟随 env（与 resolve_chat_engine ② 段同源）。
+    let eng = std::env::var("NEOBOT_ENGINE")
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    Ok(match eng.as_str() {
+        "" | "echo" => ok_json(true, "env", None, None, String::new()),
+        "http" => match neotrix_neobot::HttpEngineConfig::from_env() {
+            Ok((c, _)) => {
+                let (ok, detail) = probe_url(&c.base_url);
+                ok_json(ok, "env", None, Some(c.base_url), detail)
+            }
+            Err(e) => ok_json(false, "env", None, None, e.to_string()),
+        },
+        "opencode" => ok_json(true, "env", None, None, String::new()),
+        other => ok_json(
+            false,
+            "env",
+            None,
+            None,
+            format!("未知 NEOBOT_ENGINE '{other}'（发送会失败）"),
+        ),
+    })
+}
+
+/// 启动期依赖提示（2026-10-19）：聊天目标可达性预检 —— 前端 boot 即调，不健康
+/// 则亮横幅（P0「发送才见错」教训的收口：启动即可见）。领域只读（不建库、不改
+/// 状态、不发 HTTP 请求）；View 遥测照读口惯例入账（缺库零发射由 emit_ui 自兜）。
+#[tauri::command]
+fn probe_chat_target() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let target = prefs_lock().chat_target.clone();
+    let out = probe_chat_target_at(&cfg.db_path(), &target)?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::View,
+        Some("probe_chat_target"),
+    );
+    Ok(out)
 }
 
 /// 纯投影（可单测）：配置快照 + 端点清单（键集固定，前端按此渲染）。
@@ -2069,6 +2222,141 @@ mod tests {
         assert!(!dir.exists(), "连目录都不该建");
     }
 
+    /// 端点解析：端口/路径/IPv6/缺省端口；非 http(s) 一律 None（不猜）。
+    #[test]
+    fn split_host_port_shapes() {
+        assert_eq!(
+            super::split_host_port("http://127.0.0.1:3000/v1"),
+            Some(("127.0.0.1".to_owned(), 3000))
+        );
+        assert_eq!(
+            super::split_host_port("https://api.deepseek.com/v1"),
+            Some(("api.deepseek.com".to_owned(), 443))
+        );
+        assert_eq!(
+            super::split_host_port("http://localhost"),
+            Some(("localhost".to_owned(), 80))
+        );
+        assert_eq!(
+            super::split_host_port("https://[::1]:8443/v1"),
+            Some(("::1".to_owned(), 8443))
+        );
+        assert_eq!(super::split_host_port("bogus://x"), None);
+        assert_eq!(super::split_host_port("http:///v1"), None);
+    }
+
+    /// 死端口/坏 base：必红且 detail 携「连接失败」/不可解析因。
+    #[test]
+    fn probe_url_dead_port_is_red() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = l.local_addr().expect("addr").port();
+        drop(l);
+        let (ok, detail) = super::probe_url(&format!("http://127.0.0.1:{port}/v1"));
+        assert!(!ok, "释放后的端口不该可达：{detail}");
+        assert!(detail.contains("连接失败"), "detail={detail}");
+        let (ok2, _) = super::probe_url("bogus://x");
+        assert!(!ok2, "非 http(s) 必红");
+    }
+
+    /// 探针（启动期依赖提示）三态 + 形状：echo 常绿 / 缺端点与停用诚实红 /
+    /// 活监听真绿。detail 断言关键词（人读文案允许微调）。
+    #[test]
+    fn probe_chat_target_states() {
+        let db = r4c2_db("probe");
+        // echo：零外部依赖 → ok（不发任何请求）。
+        let v = super::probe_chat_target_at(&db, &Some(super::ChatTarget::Echo)).expect("echo");
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["kind"], "echo");
+        assert_eq!(v["detail"], "");
+        // 缺端点：诚实红（预检是提示不是拒发，与 resolve 的 err 形状不同但同因）。
+        let v = super::probe_chat_target_at(
+            &db,
+            &Some(super::ChatTarget::Provider {
+                name: "nope".to_owned(),
+            }),
+        )
+        .expect("nope");
+        assert_eq!(v["ok"], false);
+        assert!(
+            v["detail"].as_str().unwrap_or("").contains("不存在"),
+            "detail={}",
+            v["detail"]
+        );
+        // 存活监听 → 真绿；停用 → 红（停用是「发送必失败」的已知因）。
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = l.local_addr().expect("addr").port();
+        super::provider_save_at(
+            &db,
+            "probe-p".to_owned(),
+            format!("http://127.0.0.1:{port}/v1"),
+            String::new(),
+            "m".to_owned(),
+            true,
+        )
+        .expect("save");
+        let v = super::probe_chat_target_at(
+            &db,
+            &Some(super::ChatTarget::Provider {
+                name: "probe-p".to_owned(),
+            }),
+        )
+        .expect("live");
+        assert_eq!(v["ok"], true, "live: {v}");
+        assert_eq!(v["base_url"], format!("http://127.0.0.1:{port}/v1"));
+        super::provider_set_enabled_at(&db, "probe-p", false).expect("off");
+        let v = super::probe_chat_target_at(
+            &db,
+            &Some(super::ChatTarget::Provider {
+                name: "probe-p".to_owned(),
+            }),
+        )
+        .expect("off");
+        assert_eq!(v["ok"], false);
+        assert!(
+            v["detail"].as_str().unwrap_or("").contains("停用"),
+            "detail={}",
+            v["detail"]
+        );
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// 探针 env 分支：与发送面同源 —— 未知引擎/坏 base 诚实红，活 base 真绿。
+    #[test]
+    fn probe_env_branch_mirrors_send_resolution() {
+        let _env = nt_env_lock();
+        let db = r4c2_db("probe-env");
+        let _restore = EnvRestore::new(&["NEOBOT_ENGINE", "NEOBOT_BASE_URL", "NEOBOT_MODEL"]);
+        std::env::remove_var("NEOBOT_ENGINE");
+        let v = super::probe_chat_target_at(&db, &None).expect("env 缺省");
+        assert_eq!(v["ok"], true, "缺省 echo：{v}");
+        std::env::set_var("NEOBOT_ENGINE", "bogus");
+        let v = super::probe_chat_target_at(&db, &None).expect("bogus");
+        assert_eq!(v["ok"], false);
+        assert!(
+            v["detail"].as_str().unwrap_or("").contains("未知 NEOBOT_ENGINE"),
+            "detail={}",
+            v["detail"]
+        );
+        std::env::set_var("NEOBOT_ENGINE", "http");
+        std::env::remove_var("NEOBOT_BASE_URL");
+        std::env::set_var("NEOBOT_MODEL", "m");
+        // 无 BASE_URL ⇒ 走 DEFAULT_BASE_URL 探测（只断形状，不断可达性 ——
+        // 8000 端口开没开取决于本机环境，断言它会 flake）。
+        let v = super::probe_chat_target_at(&db, &None).expect("http 缺省 base");
+        assert_eq!(v["kind"], "env");
+        std::env::set_var("NEOBOT_BASE_URL", "bogus://x");
+        let v = super::probe_chat_target_at(&db, &None).expect("http 坏 base");
+        assert_eq!(v["ok"], false, "坏 base 必红：{v}");
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = l.local_addr().expect("addr").port();
+        std::env::set_var("NEOBOT_BASE_URL", format!("http://127.0.0.1:{port}/v1"));
+        let v = super::probe_chat_target_at(&db, &None).expect("http 活");
+        assert_eq!(v["ok"], true, "活监听必绿：{v}");
+        // env 还原由 _restore 守卫的 Drop 兜底（panic 也不泄漏；2026-10-19 实测教训：
+        // 断言写错 + 尾部还原 ⇒ bogus 引擎泄漏，毒红并行用例）。
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
     fn r4c2_db(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "nt-r4c2-{}-{}",
@@ -2274,6 +2562,35 @@ mod tests {
         LOCK.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// env 还原守卫（2026-10-19 实测教训）：panic 会跳过测试尾部的还原代码 ⇒
+    /// 泄漏的 env 毒红并行用例（一次断言写错，bogus 引擎毒红过 ui_emission）。
+    /// 恢复必须过 Drop；用法：声明在 `nt_env_lock()` 之后 ⇒ 先还原、后放锁
+    /// （还原也在锁内，零窗口）。
+    struct EnvRestore(Vec<(&'static str, Option<std::ffi::OsString>)>);
+    impl EnvRestore {
+        fn new(names: &[&'static str]) -> Self {
+            Self(names.iter().map(|n| (*n, std::env::var_os(n))).collect())
+        }
+    }
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            for (name, prev) in &self.0 {
+                match prev {
+                    Some(v) => std::env::set_var(*name, v),
+                    None => std::env::remove_var(*name),
+                }
+            }
+        }
+    }
+
+    /// PREFS 静态还原守卫（同 EnvRestore 律：panic 也要还，锁防不了残留）。
+    struct PrefsRestore(super::DesktopPrefs);
+    impl Drop for PrefsRestore {
+        fn drop(&mut self) {
+            *super::prefs_lock() = self.0.clone();
+        }
+    }
+
     /// 流式注册表语义：登记→命中→摘除；打空枪即 false；同 convo 重登记覆盖旧枚。
     #[test]
     fn stop_registry_hit_remove_and_replace() {
@@ -2327,10 +2644,8 @@ mod tests {
         let _env = nt_env_lock();
         let dir = u2_db("engine");
         let parent = dir.parent().expect("parent").to_owned();
-        let prev_engine = std::env::var_os("NEOBOT_ENGINE");
-        let prev_model = std::env::var_os("NEOBOT_MODEL");
-        let prev_base = std::env::var_os("NEOBOT_BASE_URL");
-        let prev_prefs = super::prefs_lock().clone();
+        let _restore = EnvRestore::new(&["NEOBOT_ENGINE", "NEOBOT_MODEL", "NEOBOT_BASE_URL"]);
+        let _prefs_restore = PrefsRestore(super::prefs_lock().clone());
         *super::prefs_lock() = super::DesktopPrefs::default();
         std::env::remove_var("NEOBOT_ENGINE");
         let (cfg_d, eng_d) = super::resolve_chat_engine(&parent, &dir).expect("缺省 echo");
@@ -2360,20 +2675,7 @@ mod tests {
             panel_width: None,
         };
         assert!(super::resolve_chat_engine(&parent, &dir).is_err(), "缺端点即拒");
-        // 还原（PREFS 静态 + env）。
-        *super::prefs_lock() = prev_prefs;
-        match prev_engine {
-            Some(v) => std::env::set_var("NEOBOT_ENGINE", v),
-            None => std::env::remove_var("NEOBOT_ENGINE"),
-        }
-        match prev_model {
-            Some(v) => std::env::set_var("NEOBOT_MODEL", v),
-            None => std::env::remove_var("NEOBOT_MODEL"),
-        }
-        match prev_base {
-            Some(v) => std::env::set_var("NEOBOT_BASE_URL", v),
-            None => std::env::remove_var("NEOBOT_BASE_URL"),
-        }
+        // PREFS/env 还原由守卫 Drop 兜底（panic 也不泄漏；2026-10-19 实测教训）。
         let _ = std::fs::remove_dir_all(&parent);
     }
 

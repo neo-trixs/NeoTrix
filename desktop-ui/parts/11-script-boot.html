@@ -13,6 +13,7 @@ const ACTIONS = [
   { label: "电脑：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop（2026-10-18 并入电脑面）", run: () => { setPanel("computer", true); loadScreenRecordings().catch(() => {}); } },
   { label: "设置：通用 / 模型 / 插件", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
   { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
+  { label: "连通性：目标预检", cli: "读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）", run: () => probeChatTarget(true).catch(() => {}) },
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
 ];
 // 命令面板（含 IME 双锁：合成中 Enter 不执行，D-UI-02 铁律）。
@@ -60,6 +61,9 @@ async function boot() {
   wire("name-btn", () => setPanel("settings", true));
   wire("tasks-refresh", () => { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); });
   wire("settings-refresh", () => loadSettings().catch(() => {}));
+  // 启动期依赖横幅（2026-10-19）：重试=重新探；×=本会话忽略同一目标。
+  wire("target-hint-retry", () => probeChatTarget(true).catch(() => {}));
+  wire("target-hint-x", () => dismissTargetHint());
   // 对话框芯片（2026-10-18）：模型/权限状态就近展示，点开即切（菜单内容开前重建）。
   wire("chip-model", () => toggleChipMenu("model"));
   wire("chip-policy", () => toggleChipMenu("policy"));
@@ -214,6 +218,8 @@ async function boot() {
   await loadSettings().catch(() => {});
   await loadApprovals().catch(() => {});
   await loadScreenRecordings().catch(() => {});
+  // 启动期依赖提示（2026-10-19）：P0「发送才见错」的收口 —— boot 即探，未就绪亮横幅。
+  await probeChatTarget(false).catch(() => {});
   $("ping-out").textContent = "本地 shell 就绪";
 }
 boot();

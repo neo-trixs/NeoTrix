@@ -258,6 +258,27 @@ svg{display:block}
 #chat-status{display:block;text-align:center;font-size:12px;color:var(--panel-muted-2);margin-top:8px}
 #chat-status:empty{display:none}
 
+/* ── 启动期依赖提示（2026-10-19）：聊天目标不可达横幅 ─────────────
+   后端 probe_chat_target（TCP 探针）不健康才现身；重试=重新探，
+   ×=本会话忽略同一目标（换目标/点重试仍可再亮）。 */
+.target-hint{
+  display:flex;align-items:center;gap:10px;margin:0 0 10px;
+  border:1px solid var(--danger);border-radius:12px;background:var(--panel-2);
+  padding:7px 8px 7px 14px;font-size:12px;color:var(--panel-copy);
+}
+.target-hint[hidden]{display:none}
+.target-hint #target-hint-text{flex:1;min-width:0}
+.target-hint-btn{
+  flex:none;border:1px solid var(--panel-line-2);border-radius:999px;
+  padding:3px 12px;font-size:12px;color:var(--panel-copy);background:var(--panel);
+}
+.target-hint-btn:hover{background:var(--row-hover)}
+.target-hint-x{
+  display:grid;place-items:center;width:20px;height:20px;flex:none;
+  border-radius:999px;color:var(--panel-muted-2);
+}
+.target-hint-x:hover{background:var(--row-hover);color:var(--danger)}
+
 /* ── 状态芯片（模型/权限，2026-10-18）：状态就近展示 + 点开即切 ────
    对标主流输入条下方的模型选择器；菜单弹层语汇与侧栏 .sb-menu 同款
    （复用 .menu-row），弹向芯片上方（composer 贴底）。 */
@@ -655,6 +676,13 @@ pre.payload.short{max-height:180px}
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
     </div>
     <div class="composer">
+      <!-- 启动期依赖提示（2026-10-19）：目标预检 (probe_chat_target) 不健康才现身。
+           重试=重新探（force）；×=本会话忽略同一目标。接线见 11-script-boot。 -->
+      <div class="target-hint" id="target-hint" role="status" hidden>
+        <span id="target-hint-text"></span>
+        <button type="button" class="target-hint-btn" id="target-hint-retry">重试</button>
+        <button type="button" class="target-hint-x" id="target-hint-x" aria-label="忽略本提示">×</button>
+      </div>
       <div class="attach-tray" id="attach-tray" hidden></div>
       <div class="input-shell">
         <button class="attach" id="attach-btn" title="附件（本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
@@ -1442,6 +1470,8 @@ async function setChatTarget(kind, name) {
     closeChipMenus();
     toast("模型已切换（下次发送生效）", "success");
     await loadSettings().catch(() => {});
+    // 切了目标就立刻重探：新目标的依赖问题不必等下一次发送（force 语义见 probeChatTarget）。
+    probeChatTarget(true).catch(() => {});
   } catch (e) { toast("切换失败：" + e, "error"); }
 }
 async function setPolicyMode(id) {
@@ -2291,7 +2321,12 @@ function initChat() {
       stopBtn.hidden = true;
       $("top-status").classList.remove("show");
       syncSendBtn();
-      if (p.error) { $("chat-status").textContent = "失败：" + p.error; return; }
+      if (p.error) {
+        $("chat-status").textContent = "失败：" + p.error;
+        // 真实失败时顺手刷新目标预检（把「为什么」亮到眼前；探针自身失败静默）。
+        probeChatTarget(false).catch(() => {});
+        return;
+      }
       activeConvo = p.convo_id;
       await refreshConvoList();
       await loadMessages(p.convo_id).catch(() => {});
@@ -2339,6 +2374,7 @@ function initChat() {
     } catch (e) {
       optimistic.remove();  // 投递失败：乐观行撤回，不谎报已发出
       $("chat-status").textContent = "发送失败：" + e;
+      probeChatTarget(false).catch(() => {});
     }
   };
   window.cancelFlight = async () => {
@@ -2432,6 +2468,31 @@ function initChat() {
 // 原「搜索」面板（web-q / web-url / web-out）连同 initWeb 一并删除。
 // Tauri 命令本体保留（后端能力未动，只是不再有专属手操面板）。
 
+// ── 启动期依赖提示（2026-10-19）──────────────────────────────────
+// 聊天目标可达性预检（读口 probe_chat_target）：目标服务不在时**启动即可见**，
+// 不再等发送失败才报（P0「静默死」教训的收口）。重试 = 重新探（force）；
+// × = 本会话忽略同一目标（切目标或点重试仍会再亮）。
+let targetHintFp = "", targetHintDismissed = "";
+async function probeChatTarget(force) {
+  const box = $("target-hint");
+  if (!box || !invoke) return;
+  let r;
+  try { r = await invoke("probe_chat_target"); }
+  catch (_) { return; }  // 探针自身失败 ≠ 目标坏：静默，不误导
+  targetHintFp = (r.kind || "?") + "|" + (r.name || r.base_url || "");
+  if (r.ok) { box.hidden = true; targetHintDismissed = ""; return; }
+  if (!force && targetHintFp === targetHintDismissed) return;
+  const label = r.kind === "provider" && r.name ? "目标「" + r.name + "」" : "当前聊天目标";
+  $("target-hint-text").textContent = label + "未就绪：" + (r.detail || "预检失败");
+  box.hidden = false;
+}
+function dismissTargetHint() {
+  const box = $("target-hint");
+  if (!box) return;
+  targetHintDismissed = targetHintFp;
+  box.hidden = true;
+}
+
 // S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
 // 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
 const ACTIONS = [
@@ -2447,6 +2508,7 @@ const ACTIONS = [
   { label: "电脑：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop（2026-10-18 并入电脑面）", run: () => { setPanel("computer", true); loadScreenRecordings().catch(() => {}); } },
   { label: "设置：通用 / 模型 / 插件", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
   { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
+  { label: "连通性：目标预检", cli: "读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）", run: () => probeChatTarget(true).catch(() => {}) },
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
 ];
 // 命令面板（含 IME 双锁：合成中 Enter 不执行，D-UI-02 铁律）。
@@ -2494,6 +2556,9 @@ async function boot() {
   wire("name-btn", () => setPanel("settings", true));
   wire("tasks-refresh", () => { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); });
   wire("settings-refresh", () => loadSettings().catch(() => {}));
+  // 启动期依赖横幅（2026-10-19）：重试=重新探；×=本会话忽略同一目标。
+  wire("target-hint-retry", () => probeChatTarget(true).catch(() => {}));
+  wire("target-hint-x", () => dismissTargetHint());
   // 对话框芯片（2026-10-18）：模型/权限状态就近展示，点开即切（菜单内容开前重建）。
   wire("chip-model", () => toggleChipMenu("model"));
   wire("chip-policy", () => toggleChipMenu("policy"));
@@ -2648,6 +2713,8 @@ async function boot() {
   await loadSettings().catch(() => {});
   await loadApprovals().catch(() => {});
   await loadScreenRecordings().catch(() => {});
+  // 启动期依赖提示（2026-10-19）：P0「发送才见错」的收口 —— boot 即探，未就绪亮横幅。
+  await probeChatTarget(false).catch(() => {});
   $("ping-out").textContent = "本地 shell 就绪";
 }
 boot();

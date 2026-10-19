@@ -30,6 +30,13 @@
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
     </div>
     <div class="composer">
+      <!-- 启动期依赖提示（2026-10-19）：目标预检 (probe_chat_target) 不健康才现身。
+           重试=重新探（force）；×=本会话忽略同一目标。接线见 11-script-boot。 -->
+      <div class="target-hint" id="target-hint" role="status" hidden>
+        <span id="target-hint-text"></span>
+        <button type="button" class="target-hint-btn" id="target-hint-retry">重试</button>
+        <button type="button" class="target-hint-x" id="target-hint-x" aria-label="忽略本提示">×</button>
+      </div>
       <div class="attach-tray" id="attach-tray" hidden></div>
       <div class="input-shell">
         <button class="attach" id="attach-btn" title="附件（本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>

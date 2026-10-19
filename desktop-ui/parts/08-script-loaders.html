@@ -225,6 +225,8 @@ async function setChatTarget(kind, name) {
     closeChipMenus();
     toast("模型已切换（下次发送生效）", "success");
     await loadSettings().catch(() => {});
+    // 切了目标就立刻重探：新目标的依赖问题不必等下一次发送（force 语义见 probeChatTarget）。
+    probeChatTarget(true).catch(() => {});
   } catch (e) { toast("切换失败：" + e, "error"); }
 }
 async function setPolicyMode(id) {

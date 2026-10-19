@@ -238,7 +238,12 @@ function initChat() {
       stopBtn.hidden = true;
       $("top-status").classList.remove("show");
       syncSendBtn();
-      if (p.error) { $("chat-status").textContent = "失败：" + p.error; return; }
+      if (p.error) {
+        $("chat-status").textContent = "失败：" + p.error;
+        // 真实失败时顺手刷新目标预检（把「为什么」亮到眼前；探针自身失败静默）。
+        probeChatTarget(false).catch(() => {});
+        return;
+      }
       activeConvo = p.convo_id;
       await refreshConvoList();
       await loadMessages(p.convo_id).catch(() => {});
@@ -286,6 +291,7 @@ function initChat() {
     } catch (e) {
       optimistic.remove();  // 投递失败：乐观行撤回，不谎报已发出
       $("chat-status").textContent = "发送失败：" + e;
+      probeChatTarget(false).catch(() => {});
     }
   };
   window.cancelFlight = async () => {
@@ -378,4 +384,29 @@ function initChat() {
 // （nt_agent 工具环 2452-2453 注册），对话内自动调用即「插件化自动调用」；
 // 原「搜索」面板（web-q / web-url / web-out）连同 initWeb 一并删除。
 // Tauri 命令本体保留（后端能力未动，只是不再有专属手操面板）。
+
+// ── 启动期依赖提示（2026-10-19）──────────────────────────────────
+// 聊天目标可达性预检（读口 probe_chat_target）：目标服务不在时**启动即可见**，
+// 不再等发送失败才报（P0「静默死」教训的收口）。重试 = 重新探（force）；
+// × = 本会话忽略同一目标（切目标或点重试仍会再亮）。
+let targetHintFp = "", targetHintDismissed = "";
+async function probeChatTarget(force) {
+  const box = $("target-hint");
+  if (!box || !invoke) return;
+  let r;
+  try { r = await invoke("probe_chat_target"); }
+  catch (_) { return; }  // 探针自身失败 ≠ 目标坏：静默，不误导
+  targetHintFp = (r.kind || "?") + "|" + (r.name || r.base_url || "");
+  if (r.ok) { box.hidden = true; targetHintDismissed = ""; return; }
+  if (!force && targetHintFp === targetHintDismissed) return;
+  const label = r.kind === "provider" && r.name ? "目标「" + r.name + "」" : "当前聊天目标";
+  $("target-hint-text").textContent = label + "未就绪：" + (r.detail || "预检失败");
+  box.hidden = false;
+}
+function dismissTargetHint() {
+  const box = $("target-hint");
+  if (!box) return;
+  targetHintDismissed = targetHintFp;
+  box.hidden = true;
+}
 
