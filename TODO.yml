@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 20
+  total_items: 19
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -52,7 +52,8 @@ meta:
     【2026-10-19 arch 门批（本窗）】architecture_constraints 7 红面收敛（f95c73ad6：依赖扫描对齐已裁决豁免
     + 命名规则现代化 + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass
     （windows 名下全 PASS 系 find 空列表真空通过，结构上不可能判红）⇒ total_items 22。
-    【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费 5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。'
+    【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费 5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。
+    【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -265,16 +266,6 @@ items:
   evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.2；源：emilkowalski/skills @2d228630（MIT；15 条 SKILL.md）。对照面：plugins/skills/design/
     9 技能（design-audit/ui-skill/design-core/ui-reasoning 已有 animation/easing 命中）。验收：15→目标技能逐条映射表 + ≥1 条规则落进技能正文（附死/活态判据）。
     → 2026-10-19 跟进轮：design-core Step 4 已注入数值表（频率/缓动/时长/弹簧/GPU/即报即停/Block-Approve 输出），commit bfbe6c6e4 ⇒ 验收「≥1 条规则落进技能正文」达成；死/活态判据 = 即报即停触发器对目标代码可机检（`transition` 全属性简写、`scale(0)`、`ease-in` 的 rg 命中即触发例证）。余项 = 15→9 全量映射表。
-- id: skill-tests-coverage
-  title: 技能 tests 扩面（覆盖 1/9 → ≥3；含 /jury 盲评器对照）
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.3；源：juliobsz/skills @f193f674（MIT；tests/ 71 文件；/jury
-    盲评：fresh critic 不看作者材料+重评换新评者防锚定+分数引证据）。前批：ABSORPTION-BATCH-MISC8-2026-10-16 §0 已记信号（awwwards 364★），下游零消费。锚：plugins/skills/SKILL-SPEC.md
-    L15/L66/L84 + 仅 plugins/skills/design/ui-direction/tests 存在。验收：design 家族 ≥3 技能带 tests（prompt+expected
-    对）+ 盲评纪律对照文档。
 - id: decision-provenance-map
   title: 决策图边型增量对照（semantica 复访）：CAUSED/INFLUENCED/PRECEDENT_FOR + 先例检索
   status: pending
