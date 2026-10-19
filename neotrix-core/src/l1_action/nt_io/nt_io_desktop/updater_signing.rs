@@ -368,6 +368,11 @@ pub struct CliInput {
     pub key: Option<KeyInput>,
     pub artifact: Option<ArtifactInput>,
     pub out_dir: Option<String>,
+    /// 受保护注释（`Sign` 用；缺省/空白 ⇒ 回落 `"neotrix release"`）。
+    /// 2026-10-18 加：此前桌面命令**接受**此参数却在签名时整体丢弃（写死注释）
+    /// —— accept-but-drop 是假接线（出现在签名面即撒谎）。
+    #[serde(default)]
+    pub trusted_comment: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -426,7 +431,15 @@ pub fn execute_signing(input: CliInput) -> Result<CliOutput, SigningError> {
                 .ok_or(SigningError::KeyNotFound("签名需要密钥".into()))?;
 
             let version = artifact.hash.clone().unwrap_or_else(|| "dev".into());
-            let sig = UpdaterSigner::sign(&keypair, Path::new(&artifact.path), &version, "neotrix release")?;
+            // 调用方给了受保护注释（trim 后非空）就用；没给/空白回落缺省 ——
+            // 回落口径只写在这一处（CLI / 桌面 / 发布流水线共用 `execute_signing`）。
+            let trusted = input
+                .trusted_comment
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("neotrix release");
+            let sig = UpdaterSigner::sign(&keypair, Path::new(&artifact.path), &version, trusted)?;
 
             Ok(CliOutput {
                 key_id: sig.key_id.clone(),
@@ -545,5 +558,46 @@ mod tests {
         // 旧信封在新版本机器上重放 ⇒ 密码学为真但版本裁决拒绝。
         let d = UpdaterSigner::verify_manifest_envelope(&kp.public_key, manifest, &sig, "2.0.0", "1.2.0").unwrap();
         assert!(matches!(d, UpdateDecision::Reject { .. }), "{d:?}");
+    }
+
+    #[test]
+    fn test_execute_signing_trusted_comment_passthrough() {
+        // 2026-10-18 缺陷回归：桌面命令接受的 trusted_comment 曾被整体丢弃
+        // （签名注释写死 "neotrix release"）—— accept-but-drop 假接线。
+        // 现在：给了就用；没给/空白回落缺省（不把空串写进签名）。
+        let dir = tempdir().unwrap();
+        let artifact = dir.path().join("app.bin");
+        std::fs::write(&artifact, b"payload").unwrap();
+        let kp = UpdaterSigner::keygen("test").unwrap();
+        let kp_path = dir.path().join("kp.json");
+        std::fs::write(&kp_path, serde_json::to_string(&kp).unwrap()).unwrap();
+
+        let mk = |comment: Option<&str>| CliInput {
+            op: SignOp::Sign,
+            key: Some(KeyInput {
+                seed: None,
+                existing: Some(kp_path.to_string_lossy().into_owned()),
+            }),
+            artifact: Some(ArtifactInput {
+                path: artifact.to_string_lossy().into_owned(),
+                hash: Some("1.0.0".into()),
+            }),
+            out_dir: None,
+            trusted_comment: comment.map(str::to_owned),
+        };
+        let out = execute_signing(mk(Some("release 1.0.0 on neotrix"))).unwrap();
+        assert_eq!(
+            out.signature.as_ref().unwrap().trusted_comment,
+            "release 1.0.0 on neotrix",
+            "给了注释必须原样进签名"
+        );
+        for none_case in [None, Some(""), Some("   ")] {
+            let out = execute_signing(mk(none_case)).unwrap();
+            assert_eq!(
+                out.signature.as_ref().unwrap().trusted_comment,
+                "neotrix release",
+                "没给/空白回落缺省：{none_case:?}"
+            );
+        }
     }
 }
