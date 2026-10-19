@@ -123,7 +123,7 @@
 | ifixai-ai/iFixAi | SUT≠Judge 独立判分；mandatory minimum 封顶；seeded-defect fixture | `crates/neotrix-audit/src/` · `check-gate-satisfiable.sh` · `evals/VERIFICATION.md` | 强化 ×3 |
 | K-Dense-AI/scientific-agent-skills | 结构契约门（version/链接）+ 版本一致性 + 安全扫描节奏 | `check-skill-gate.sh` · `nt_skill_synth.py` · `check-claims-numbers.sh` | 强化 ×3（⛔ 勿从旧版回流其内嵌 anthropics 文档技能） |
 
-**矩阵汇总（并入 §3/§4）：强化 67 · 新增 3 · 对照 4 · 零动作 1 · 许可待核 2（anthropics/skills、multica-ai/karpathy-skills：无 LICENSE 文件，只读设计不抄码）。**
+**矩阵汇总（并入 §3/§4）：强化 67 · 新增 3 · 对照 4 · 零动作 1 · 许可待核 0（~~anthropics/skills、multica-ai/karpathy-skills~~ 2026-10-19 复核：四变体全 404 ⇒ 无 LICENSE ⇒ 只取思想/禁抄码；见 LICENSES.md）。**
 
 ---
 
@@ -304,7 +304,7 @@
   - `plugins/skills/design/ui-reasoning/SKILL.md` — 强化 — 已蒸馏含 ui-ux-pro-max 的 7 项目为 10 维推理；缺口=**数据驱动的可搜索目录**（styles.csv/行业规则表）未落，现全为文本判据。
   - `plugins/skills/design/ui-direction/scripts/build_explorer.py` — 强化 — 已有离线可搜索 style explorer 构建器（吸收自 oil-ui）；可升级为目录驱动 + BM25 排序（其 `<project>/MASTER+pages` 层次化沿用我方 design-system 目录）。
   - `plugins/skills/design/design-audit/SKILL.md` — 强化 — D9「行业适配」（fintech≠gaming≠healthcare）可吃其 192 行业规则+反模式表作数据源。
-- **既有登记**：`design-fusion-analysis-2026-09-20.md` P06/P07（BM25 引擎→规划过 `nt_design_bm25.rs`、192 规则→L5_Cognition；**该 .rs 是否已落地未核实**）。
+- **既有登记**：`design-fusion-analysis-2026-09-20.md` P06/P07（BM25 引擎→规划过 `nt_design_bm25.rs`、192 规则→L5_Cognition；**2026-10-19 复核：全仓无该 .rs ⇒ 未落地**（实现类待办，吸收判定已完结））。
 
 ---
 

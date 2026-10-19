@@ -44,6 +44,8 @@
 `NO-LICENSE`，但真相是**我没查到**（GitHub API 限流），不是**它没有**。
 二者处置完全不同，故全部改判为 `UNVERIFIED`。
 
+> **2026-10-19 复核闭环（raw 直读，四文件名变体探测）**：7 条全部落定——`Agent-Reach` = MIT；`jumper` / `claude-mem` = Apache-2.0；`ponytail` / `coucou` = MIT；`AISafetyHot-Hub` = 文字内容 CC BY-NC 4.0（非商用，只取索引结构）；`effectcraft` = **四变体全 404 ⇒ 无 LICENSE 文件**（默认保留所有权利，只取设计）。`repos.csv` 对应行已回写 `#…-VERIFIED-2026-10-19` / `#NO-LICENSE-FILE-DESIGN-ONLY`，`UNVERIFIED-API-RATELIMIT` 归零。
+
 ---
 
 ## 2. 深度分析产物（子代理，均落盘）

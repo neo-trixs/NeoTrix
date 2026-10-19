@@ -52,5 +52,5 @@
 - **零克隆**：取件全部走 raw（README / LICENSE / 共享配置指南）+ api.github.com contents（目录清单）。未 clone、未跑其脚本。
 - **许可真伪**：仅 raw `LICENSE` 实测（MIT / Osaurus, Inc. 2026）；本记录不复制其代码，只吸收设计与公开文档事实（端口 1337 为 README 三处公开互证）。
 - **星标双源**：API `stargazers_count=8055` 与 shields `8.1k`（2026-10-19）一致；fork 数未取（不编造）。
-- **否定断言口径**（R-GRAN）：§1 #3「privacy 零命中」检索域=`crates/neotrix-neobot/src`（`rg -il privacy`，2026-10-19）；#4 沙箱为「本轮未检出」，判决前须开码复核 `nt_dsh_*`；不据此作「机制必然缺失」的总体断言。
+- **否定断言口径**（R-GRAN）：§1 #3「privacy 零命中」检索域=`crates/neotrix-neobot/src`（`rg -il privacy`，2026-10-19）；#4 沙箱为「本轮未检出」，~~判决前须开码复核 `nt_dsh_*`~~（2026-10-19 复核：`nt_dsh_*` = dsh 会话导入/报告/抽检，零写库，**非沙箱** ⇒ 原「语义未核实」解除；仍不据此扩为总体断言）；不据此作「机制必然缺失」的总体断言。
 - **未核实项**：neobot `skills` 面细节（与 osaurus skills／methods 对照留待后续）；osaurus fork 数与 release 版本号（未取，不编造）。

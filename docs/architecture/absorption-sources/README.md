@@ -6,8 +6,8 @@
 
 | 文件 | 内容 | 规模 |
 |---|---|---|
-| `repos.csv` | 全部吸收仓：`repo,source,stars,language,boards` | **483** 行 |
-| `trendshift-boards.csv` | 榜单排名：`board,repo,rank,stars_gained,stars_total` | **436** 行 |
+| `repos.csv` | 全部吸收仓：`repo,source,stars,language,boards` | **1940** 数据行（去重 483 unique；含 1246 census 观测行） |
+| `trendshift-boards.csv` | 榜单排名：`board,repo,rank,stars_gained,stars_total` | **2142** 数据行 |
 | `LICENSES.md` | 许可台账（三类 + 数字陷阱） | — |
 | `PAPERS.md` | 5 篇 arXiv（含 1 篇无关项） | — |
 

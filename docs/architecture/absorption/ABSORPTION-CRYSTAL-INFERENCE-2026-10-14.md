@@ -43,3 +43,5 @@
 2. 驱动级 repair 轮集成测（StubLlm 恒单簇，需 TwoVoice stub；待树绿）。
 3. `premise_necessity` 改用 `nt_intervention_effect`（3 行等价重构，需测试护航，待树绿）。
 4. `verified_reply` 接 TUI/CLI 调用点（消费者待建）。
+
+> **2026-10-19 复核**：#3/#4 已闭环——`nt_awaken_loop.rs:337` 已用 `CrystalKnowledge::nt_intervention_effect`；`nt_tui_app.rs:1588` 已消费 `outcome.verified_reply()`。余 #1（对话层外部阻塞）、#2（TwoVoice stub，待树绿）。
