@@ -158,6 +158,7 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 
 ### 8.2 提交与归属
 
+- **本批提交：`988fc36cb`**（4 文件：`.github/workflows/performance.yml` + `TODO.yml` + 本文件 + `.attest`；`git show --stat 988fc36cb` 可核，无他窗文件被卷入）。
 - 本窗提交路径（`--only` 同批）：`.github/workflows/performance.yml` · `TODO.yml` · 本文件（+ `.attest`）。
 - 提交后自查：`git log -S 'BENCH_TARGETS' -- .github/workflows/performance.yml` 应只命中本批；`git log -S 'ci-residual-failures' -- TODO.yml` 应命中退场批与更早引入批。
 - 代码面（2 行可见性 + 2 行基线）已回滚，**不在本批**。
