@@ -440,7 +440,12 @@ fn error_content(message: &str) -> Value {
 
 /// 主循环：stdin 逐行读 NDJSON，一帧进一帧出；EOF 即正常收场
 /// （客户端收完 `id=2` 回包后关 stdin，即本进程退出信号）。
-pub fn serve_stdio(domain: TradeMcpDomain, cfg: &NeobotConfig) {
+///
+/// ⛔ 名字必须与 `nt_acp::serve_stdio` 区分（2026-10-19）：工具入口门
+/// （`check_tool_entrypoints.py`）对同 crate **同名函数不建反向边**（宁漏不误），
+/// 撞名让 `cmd_acp → serve_stdio → run_prompt_blocking` 反向链解析歧义、
+/// 装载点判不到（run-69 check 双腿 Q2=1 红因）。
+pub fn serve_trade_stdio(domain: TradeMcpDomain, cfg: &NeobotConfig) {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();

@@ -2387,7 +2387,7 @@ fn cmd_acp() -> Result<(), NtBotError> {
 /// 配置读取 best-effort：外部 Agent 可能在 `neobot init` 未跑时拉起本服务器；
 /// 后端基址缺省走 `$NEOTRIX_TRADE_API_BASE`（执行期才需要——工具调用时诚实失败）。
 fn cmd_trade(cmd: TradeMcpCmd) -> Result<(), NtBotError> {
-    use neotrix_neobot::nt_trade_mcp::{serve_stdio, TradeMcpDomain};
+    use neotrix_neobot::nt_trade_mcp::{serve_trade_stdio, TradeMcpDomain};
     let domain = match cmd {
         TradeMcpCmd::PurchaseRequests { stdio: _ } => TradeMcpDomain::PurchaseRequests,
         TradeMcpCmd::Inquiries { stdio: _ } => TradeMcpDomain::Inquiries,
@@ -2404,7 +2404,7 @@ fn cmd_trade(cmd: TradeMcpCmd) -> Result<(), NtBotError> {
             neotrix_neobot::NeobotConfig::default()
         }
     };
-    serve_stdio(domain, &cfg);
+    serve_trade_stdio(domain, &cfg);
     Ok(())
 }
 

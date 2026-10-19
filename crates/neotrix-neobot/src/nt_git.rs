@@ -747,6 +747,11 @@ mod tests {
 
     /// 断 `err` 是 `Denied{rule}` 且 rule 就是 `workspace-jail`
     /// （与 `repo_root` 越界时同一条规则，UI 才能按同一条处理）。
+    ///
+    /// ⛔ 调用点全在 `#[cfg(unix)]` 块内 ⇒ 不加 cfg 时 Windows lib 测试以
+    /// `-D warnings` 报 "function `assert_jail_denied` is never used"
+    /// （run-69 check(windows) 实红）。
+    #[cfg(unix)]
     #[track_caller]
     fn assert_jail_denied(err: &NtBotError, what: &str) {
         match err {

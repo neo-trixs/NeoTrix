@@ -174,9 +174,30 @@ impl LanRouter {
     }
 
     /// 添加排除网段 (如 VPN 接口: "10.8.", "172.16.")
+    ///
+    /// 立即对**已发现**接口生效：原实现只在 `discover_sync()` 里按前缀过滤，
+    /// 加前缀后 `available_ips()` / `rotate_ip()` 仍返回旧表 —— CI Linux/Windows
+    /// 的 `test_exclude_prefix` 恒红即此（runner 上确有 10.x 网段）。
     pub async fn add_exclude_prefix(&self, prefix: &str) {
         if let Ok(mut prefixes) = self.exclude_prefixes.write() {
             prefixes.push(prefix.to_string());
+        }
+        if let Ok(mut ifaces) = self.interfaces.write() {
+            for iface in ifaces.iter_mut() {
+                iface.ips.retain(|ip| !ip.to_string().starts_with(prefix));
+            }
+            ifaces.retain(|i| !i.ips.is_empty());
+        }
+        // current_ip 若落在刚排除的网段，改指剩余首个可用 IP（没有则清空）。
+        let first = self
+            .interfaces
+            .read()
+            .ok()
+            .and_then(|ifs| ifs.first().and_then(|i| i.ips.first()).copied());
+        if let Ok(mut current) = self.current_ip.write() {
+            if matches!(*current, Some(ip) if ip.to_string().starts_with(prefix)) {
+                *current = first;
+            }
         }
     }
 
@@ -543,6 +564,37 @@ mod tests {
         for ip in &ips {
             assert!(!ip.to_string().starts_with("10."));
         }
+    }
+
+    /// 排除前缀必须**即时**生效（环境无关判据）：注入含 10.x 的接口表后加前缀，
+    /// `available_ips()` 不得再含该网段。修复前本用例必红；CI Linux/Windows 的
+    /// `test_exclude_prefix` 恒红是同一缺陷的环境相关表现（runner 上真有 10.x）。
+    #[tokio::test]
+    async fn test_exclude_prefix_applies_immediately() {
+        let router = LanRouter::new();
+        {
+            let mut ifaces = router.interfaces.write().expect("interfaces lock");
+            ifaces.clear();
+            ifaces.push(LocalInterface {
+                name: "nt-test-excl".into(),
+                ips: vec![
+                    "10.1.2.3".parse().expect("ipv4 literal"),
+                    "192.168.7.9".parse().expect("ipv4 literal"),
+                ],
+                mac: None,
+                is_up: true,
+            });
+        }
+        router.add_exclude_prefix("10.").await;
+        let ips = router.available_ips().await;
+        assert!(
+            ips.iter().all(|ip| !ip.to_string().starts_with("10.")),
+            "排除网段仍在可用表: {ips:?}"
+        );
+        assert!(
+            ips.iter().any(|ip| ip.to_string().starts_with("192.168.")),
+            "非排除 IP 被误删: {ips:?}"
+        );
     }
 
     #[tokio::test]
