@@ -10,6 +10,10 @@ use crate::nt_error::NtBotError;
 ///
 /// turn-loop 语义三元组（`executes` / `blocks` / `hold_reason` 是唯一真源，
 /// `nt_agent` 两门只调它们，不复述条件 —— 条件散两处即漂移）：
+/// - **Smart（缺省，2026-10-18 用户指令立）**：后端逐动作路由 —— 规则放行即
+///   执行；规则要问（Ask）转「挂批续行」（人不在场不冻轮，等审批面处置）；
+///   规则拒绝（Deny）才停轮。UI 只留三枚入口（智能 / 全放行 / 全确认），
+///   余档 API / env 仍可达（`grade_list` 全表不缩，只是菜单不再全画）；
 /// - Manual：全 hold 等人工（headless 无审批人 ⇒ 首调用即 Block 停轮，不烧 hop）；
 /// - AcceptEdits：可逆（ReadOnly/Reversible）执行、不可逆 hold 等人工，deny 才停轮；
 /// - Auto：现 Enforce 原样（放行即执行，拒/问即停轮）；
@@ -17,12 +21,13 @@ use crate::nt_error::NtBotError;
 /// - DryRun：影子（记行不执行，永不停轮；R9 计数器的测量位）；
 /// - Enforce：旧名（行为恒等于 Auto；配置文件/环境变量旧值零迁移）。
 ///
-/// Plan 无变体 —— turn-loop 尚无 plan 确认流，变体即“为按钮发明后端”；
-/// UI 五档照画，Plan 置灰并写原因（`grade_list` 末项，D-UI-04 同律）。
+/// Plan：批了即干（门查库内 allow_once 决议 + 消费防重放）；UI 2026-10-18
+/// 收口后不再单列入口（同余档，API/env 可达）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PolicyMode {
     #[default]
+    Smart,
     Enforce,
     DryRun,
     Manual,
@@ -35,6 +40,7 @@ pub enum PolicyMode {
 impl PolicyMode {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Smart => "smart",
             Self::Enforce => "enforce",
             Self::DryRun => "dry_run",
             Self::Manual => "manual",
@@ -48,6 +54,7 @@ impl PolicyMode {
     /// 与 `as_str` 互逆（环境变量/手工改配置的解析口；未知串即 None，不猜）。
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim() {
+            "smart" => Some(Self::Smart),
             "enforce" => Some(Self::Enforce),
             "dry_run" => Some(Self::DryRun),
             "manual" => Some(Self::Manual),
@@ -63,6 +70,10 @@ impl PolicyMode {
     pub fn executes(self, allowed: bool, asked: bool, reversible: bool) -> bool {
         let _ = asked;
         match self {
+            // 智能（缺省）：规则已裁的动作照执行 —— 不再按可逆性二次分叉
+            // （风险由规则门逐动作评过：`reversibility_of` 是超时策略的输入，
+            // 不是 Smart 的第二道门）。要问的动作下游 `blocks` 决定续行。
+            Self::Smart => allowed,
             Self::Bypass => true,
             // Plan：批了即干 —— 门只在“有未消费 allow_once 且逐字一致”时才给
             // Allow，其它一律 Ask；此处 `allowed` 即“已批” ⇒ 执行。
@@ -77,6 +88,12 @@ impl PolicyMode {
     /// P2 加参：调用方仅 `nt_agent` 一处 + 本文件真值表测试同步改。）。
     pub fn blocks(self, allowed: bool, asked: bool, will_execute: bool) -> bool {
         match self {
+            // 智能（缺省）：拒即停；**问不停**（转挂批续行 —— 人不在场时不再
+            // 让整轮冻在等批上；"awaiting approval" 文案与审计行照留）。
+            // shortcut: 挂批目前只留文案+审计，尚未落 finding 进审批收件箱
+            // （完整「挂批→批→消费」环与 Plan 门消费同法）。2026-10-18 立，
+            // 接完整环后回访。
+            Self::Smart => !allowed && !asked,
             // Manual：首个 hold 即停（等人工；继续烧 hop 毫无意义）。
             Self::Manual => !will_execute,
             Self::AcceptEdits => !allowed,
@@ -104,10 +121,12 @@ impl PolicyMode {
         self == Self::Bypass && !allowed
     }
 
-    /// UI 五档位表（D-UI-04：全画出来，不可用的置灰写原因，不撒谎）。
-    /// 后端变体 6 个中的 5 个 + Plan（无变体，available=false）。
+    /// 档位全表（API/快照真源：全画出来，不可用的置灰写原因，不撒谎）。
+    /// 2026-10-18 起 Smart 在首位且为缺省；UI 芯片菜单按用户指令只列三枚
+    /// 入口（智能 / 全放行 / 全确认）——**表不缩**，缩的是呈现面。
     pub fn grade_list() -> Vec<PolicyGrade> {
         vec![
+            PolicyGrade { id: "smart", label: "智能（后端按动作判级）", available: true, reason: "" },
             PolicyGrade { id: "manual", label: "Manual（逐叫确认）", available: true, reason: "" },
             PolicyGrade { id: "accept_edits", label: "AcceptEdits（可逆直行）", available: true, reason: "" },
             PolicyGrade { id: "plan", label: "Plan（先审后干）", available: true, reason: "" },
@@ -249,13 +268,17 @@ impl Default for NeobotConfig {
 
 impl NeobotConfig {
     /// 默认配置: 数据 `~/.neobot`, 工作区 `~/.neobot/workspace`.
+    /// 档位缺省 = `PolicyMode::default()`（2026-10-19 真窗实测修正：本函数是
+    /// CLI/桌面壳的**实际装载基座**（`load_config = from_env → default_local`），
+    /// 此前硬编码 `Enforce` ⇒ 真 app 里「缺省即智能」从未生效（真窗「当前」
+    /// 行显示旧档即此条未改的证据；单测只看 `PolicyMode::default()` 测不出来）。
     pub fn default_local() -> Result<Self, NtBotError> {
         let home = dirs_home().ok_or_else(|| NtBotError::Invalid("cannot locate home dir".to_owned()))?;
         let data_dir = home.join(".neobot");
         Ok(Self {
             workspace_dir: data_dir.join("workspace"),
             data_dir,
-            policy_mode: PolicyMode::Enforce,
+            policy_mode: PolicyMode::default(),
             human_has_control: false,
             max_steps: 8,
             engine: EngineKind::Echo,
@@ -271,6 +294,18 @@ impl NeobotConfig {
 
     /// 环境变量覆盖: `NEOBOT_DATA_DIR` / `NEOBOT_POLICY` / `NEOBOT_ENGINE`.
     pub fn from_env() -> Result<Self, NtBotError> {
+        Self::from_env_inner(true)
+    }
+
+    /// 同 `from_env`，但**不解析引擎键**（`NEOBOT_ENGINE` / `NEOBOT_BASE_URL` / `NEOBOT_MODEL`）。
+    /// 消费方：桌面壳 `resolve_chat_engine` —— UI 显式选择了模型目标时「env 只是
+    /// 没选过时的缺省」：env 引擎键（含坏值，如非法 base_url）不得推翻显式选择，
+    /// 也不该让整轮发送死。其余键（DATA_DIR / POLICY / UI / TRADE）照常解析。
+    pub fn from_env_without_engine() -> Result<Self, NtBotError> {
+        Self::from_env_inner(false)
+    }
+
+    fn from_env_inner(use_engine_env: bool) -> Result<Self, NtBotError> {
         let mut cfg = Self::default_local()?;
         if let Ok(url) = std::env::var("NEOTRIX_TRADE_API_BASE") {
             if !url.trim().is_empty() {
@@ -293,30 +328,32 @@ impl NeobotConfig {
                 NtBotError::Invalid(format!("unknown NEOBOT_UI '{}' (期望 nth/dsh)", ui.trim()))
             })?;
         }
-        if let Ok(engine) = std::env::var("NEOBOT_ENGINE") {
-            let trimmed = engine.trim();
-            if trimmed == "http" {
-                let (http, _) = crate::nt_http_engine::HttpEngineConfig::from_env()?;
-                cfg.engine = EngineKind::Http {
-                    base_url: http.base_url,
-                    model: http.model,
-                };
-            } else if trimmed == "opencode" {
-                let model = std::env::var("NEOBOT_MODEL")
-                    .unwrap_or_default()
-                    .trim()
-                    .to_owned();
-                cfg.engine = EngineKind::Opencode {
-                    model: if model.is_empty() {
-                        crate::nt_engine::DEFAULT_ZEN_MODEL.to_owned()
-                    } else {
-                        model
-                    },
-                };
-            } else if !trimmed.is_empty() && trimmed != "echo" {
-                cfg.engine = EngineKind::Cli {
-                    command: trimmed.to_owned(),
-                };
+        if use_engine_env {
+            if let Ok(engine) = std::env::var("NEOBOT_ENGINE") {
+                let trimmed = engine.trim();
+                if trimmed == "http" {
+                    let (http, _) = crate::nt_http_engine::HttpEngineConfig::from_env()?;
+                    cfg.engine = EngineKind::Http {
+                        base_url: http.base_url,
+                        model: http.model,
+                    };
+                } else if trimmed == "opencode" {
+                    let model = std::env::var("NEOBOT_MODEL")
+                        .unwrap_or_default()
+                        .trim()
+                        .to_owned();
+                    cfg.engine = EngineKind::Opencode {
+                        model: if model.is_empty() {
+                            crate::nt_engine::DEFAULT_ZEN_MODEL.to_owned()
+                        } else {
+                            model
+                        },
+                    };
+                } else if !trimmed.is_empty() && trimmed != "echo" {
+                    cfg.engine = EngineKind::Cli {
+                        command: trimmed.to_owned(),
+                    };
+                }
             }
         }
         cfg.validate()?;
@@ -396,6 +433,16 @@ mod tests {
         assert!(cfg.validate().is_ok());
     }
 
+    /// 真路缺省（2026-10-19 真窗实测修正）：`default_local` 是 CLI/桌面壳的
+    /// **实际装载基座**（`load_config = from_env → default_local`）—— 只测
+    /// `PolicyMode::default()` 盯不住它（本条曾漏，真窗「当前」行显示旧档）。
+    #[test]
+    fn default_local_policy_is_smart() {
+        let cfg = NeobotConfig::default_local().expect("default");
+        assert_eq!(cfg.policy_mode, super::PolicyMode::Smart, "真路缺省即智能");
+        assert_eq!(cfg.policy_mode, super::PolicyMode::default());
+    }
+
     /// F2 梯度真值表（全组合；改语义先改这里，门只消费不复述）。
     #[test]
     fn grade_truth_table() {
@@ -407,6 +454,18 @@ mod tests {
             assert!(!m.executes(false, true, true), "{m:?} 问即不执行");
             assert!(!m.executes(false, false, true), "{m:?} 拒即不执行");
         }
+        // Smart（缺省，2026-10-18 指令）：规则放行即执行；问不冻轮（挂批续行）；
+        // 拒停轮。与 Auto 的唯一行为差 = blocks 的 Ask 分支（Smart 不停轮）。
+        assert!(M::Smart.executes(true, false, true), "智能：放行即执行");
+        assert!(M::Smart.executes(true, false, false), "智能：不按可逆性二次分叉");
+        assert!(!M::Smart.executes(false, true, true), "智能：问即不执行（转挂批）");
+        assert!(!M::Smart.executes(false, false, true), "智能：拒即不执行");
+        assert!(!M::Smart.blocks(false, true, false), "智能：问转挂批不停轮");
+        assert!(M::Smart.blocks(false, false, false), "智能：拒即停轮");
+        assert!(!M::Smart.blocks(true, false, true), "智能：照常执行不停轮");
+        assert_eq!(M::default(), M::Smart, "缺省即智能（2026-10-18 用户指令）");
+        assert_eq!(M::Smart.as_str(), "smart");
+        assert_eq!(M::parse("smart"), Some(M::Smart));
         assert!(!M::Manual.executes(true, false, true), "Manual 全 hold");
         assert!(!M::DryRun.executes(true, false, true), "DryRun 影子");
         assert!(M::AcceptEdits.executes(true, false, true), "可逆直行");
@@ -445,17 +504,18 @@ mod tests {
         assert_eq!(M::Bypass.hold_reason(), None);
         assert_eq!(M::DryRun.hold_reason(), None);
         // parse/as_str 互逆；Plan 已有变体。
-        for m in [M::Enforce, M::DryRun, M::Manual, M::AcceptEdits, M::Auto, M::Bypass, M::Plan] {
+        for m in [M::Smart, M::Enforce, M::DryRun, M::Manual, M::AcceptEdits, M::Auto, M::Bypass, M::Plan] {
             assert_eq!(M::parse(m.as_str()), Some(m), "{m:?} 往返");
         }
         assert_eq!(M::parse("plan"), Some(M::Plan), "Plan 已有变体，可解析");
         assert_eq!(M::parse("ENFORCE"), None, "大小写不猜");
-        // 六档表：6 项，全部可用（Plan 已开放）。
+        // 七档表（2026-10-18 smart 加入后 = 7）：全部可用，Smart 在首位（缺省档）。
         let grades = M::grade_list();
-        eprintln!("DEBUG grades.len() = {}", grades.len());
-        assert_eq!(grades.len(), 6);
+        assert_eq!(grades.len(), 7);
+        assert_eq!(grades[0].id, "smart", "Smart 在首位（缺省档）");
+        assert!(grades[0].available);
         let gray: Vec<_> = grades.iter().filter(|g| !g.available).collect();
-        assert_eq!(gray.len(), 0, "六档全部可用，无置灰");
+        assert_eq!(gray.len(), 0, "七档全部可用，无置灰");
         let plan: Vec<_> = grades.iter().filter(|g| g.id == "plan").collect();
         assert_eq!(plan.len(), 1);
         assert_eq!(plan[0].label, "Plan（先审后干）");

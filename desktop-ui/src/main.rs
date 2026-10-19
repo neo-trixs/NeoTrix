@@ -42,6 +42,7 @@ fn updater_keygen() -> Result<serde_json::Value, String> {
             }),
             artifact: None,
             out_dir: None,
+            trusted_comment: None,
         },
     ).map_err(|e| e.to_string())?;
     serde_json::to_value(&out).map_err(|e| e.to_string())
@@ -68,6 +69,9 @@ fn updater_sign(
                 hash: Some(version.clone()),
             }),
             out_dir: None,
+            // 2026-10-18 修：此前此参数被接受即丢弃（签名写死 "neotrix release"）。
+            // 空串/空白由 crate 侧统一回落缺省（回落口径只住一处）。
+            trusted_comment: Some(trusted_comment),
         },
     ).map_err(|e| e.to_string())?;
     serde_json::to_value(&out).map_err(|e| e.to_string())
@@ -84,6 +88,14 @@ fn main() {
         }
     }
 
+    // 桌面首选项装载（theme/policy/chat 覆盖；真源 `~/.neobot/desktop.json`）。
+    // 读面缺省宽容：坏文件 warn + 缺省，窗口照开（可用性）；写面拒绝覆盖坏文件
+    // （`save_prefs_at`，nt_neocode config.json 同律 —— 不能理解的文件不整体重建）。
+    match neotrix_neobot::load_config() {
+        Ok(cfg) => *prefs_lock() = load_prefs_at(&cfg.data_dir),
+        Err(e) => eprintln!("neobot-desktop: prefs not loaded ({e})"),
+    }
+
     let screen_recorder = ScreenRecorder::new_blocking()
         .map_err(|e| e.to_string())
         .expect("screen recorder init failed");
@@ -91,6 +103,18 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(screen_recorder)
+        // 外观（2026-10-18 起可运行时切换）：用户显式选择（desktop.json）>
+        // NEOBOT_THEME env > 跟随系统 —— `set_theme` 命令与启动走同一 setter。
+        // WKWebView 的 prefers-color-scheme 随窗口 theme 走，前端 CSS 无需分支。
+        .setup(|app| {
+            use tauri::Manager as _;
+            if let Some(win) = app.get_webview_window("main") {
+                let env = std::env::var("NEOBOT_THEME").unwrap_or_default();
+                let pref = prefs_lock().theme.clone();
+                let _ = win.set_theme(theme_to_tauri(&effective_theme(Some(&env), pref.as_deref())));
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_surfaces,
             ping,
@@ -99,6 +123,11 @@ fn main() {
             tasks_recent,
             task_steps,
             settings_snapshot,
+            set_theme,
+            set_policy_mode,
+            set_chat_target,
+            set_panel_width,
+            plugins_list,
             provider_save,
             provider_remove,
             provider_set_enabled,
@@ -113,6 +142,7 @@ fn main() {
             convo_cost,
             plugin_disable,
             plugin_enable,
+            plugin_install,
             convo_pin,
             convo_archive,
             convo_search,
@@ -187,7 +217,7 @@ fn task_steps(task_id: String) -> Result<serde_json::Value, String> {
 fn settings_snapshot() -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let providers = providers_if_store(&cfg.db_path())?;
-    let out = snapshot_from(&cfg, &cfg.data_dir, &providers);
+    let out = snapshot_from(&cfg, &providers, &prefs_lock().clone());
     // S2 遥测发射（best-effort：遥测写失败不得让用户的读失败。
     // actor 恒 "human" —— 桌面壳暂无用户身份体系，编一个就是造假）。
     // ⛔ 先判库存在：读面不建库（R4a/R4c-1 纪律），没库即无遥测，不补。
@@ -202,6 +232,176 @@ fn settings_snapshot() -> Result<serde_json::Value, String> {
         }
     }
     Ok(out)
+}
+
+/// 切换主题（system|light|dark）：窗口即时生效 + 落盘（desktop.json）。
+/// 与启动 setup 同一 setter、同一优先级（用户选择 > NEOBOT_THEME > 跟随系统）。
+#[tauri::command]
+fn set_theme(app: tauri::AppHandle, theme: String) -> Result<serde_json::Value, String> {
+    use tauri::Manager as _;
+    let mode = match theme.trim() {
+        "system" | "light" | "dark" => theme.trim().to_owned(),
+        other => return Err(format!("unknown theme '{other}' (system|light|dark)")),
+    };
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "no main window".to_owned())?;
+    win.set_theme(theme_to_tauri(&mode)).map_err(|e| e.to_string())?;
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    update_prefs(&cfg.data_dir, |p| p.theme = Some(mode.clone()))?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("theme {mode}")),
+    );
+    Ok(serde_json::json!({"theme": mode}))
+}
+
+/// 切换权限档位（下一轮 turn 生效）：档位 id 必须出现在 `grade_list` 且可用
+/// （UI 置灰不是唯一防线 —— 后端同一张表再拦一次，D-UI-04 同律）。
+#[tauri::command]
+fn set_policy_mode(mode: String) -> Result<serde_json::Value, String> {
+    use neotrix_neobot::nt_config::PolicyMode;
+    let m = PolicyMode::parse(&mode).ok_or_else(|| format!("unknown policy mode '{mode}'"))?;
+    match PolicyMode::grade_list().into_iter().find(|g| g.id == m.as_str()) {
+        Some(g) if g.available => {}
+        Some(g) => {
+            return Err(format!("policy mode '{}' unavailable: {}", m.as_str(), g.reason))
+        }
+        None => return Err(format!("policy mode '{}' not in grade list", m.as_str())),
+    }
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let id = m.as_str().to_owned();
+    update_prefs(&cfg.data_dir, |p| p.policy_mode = Some(id.clone()))?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("policy {id}")),
+    );
+    Ok(serde_json::json!({"policy_mode": id}))
+}
+
+/// 切换聊天目标（env|echo|provider）：provider 必须存在且启用（停用端点永不被选，
+/// 与 CLI `run --provider` 同源校验）。下一轮 turn 生效（`resolve_chat_engine`）。
+#[tauri::command]
+fn set_chat_target(kind: String, name: Option<String>) -> Result<serde_json::Value, String> {
+    let target = match kind.trim() {
+        "env" => None,
+        "echo" => Some(ChatTarget::Echo),
+        "provider" => {
+            let n = name.unwrap_or_default().trim().to_owned();
+            if n.is_empty() {
+                return Err("provider name is empty".to_owned());
+            }
+            let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+            let providers = providers_if_store(&cfg.db_path())?;
+            match providers.iter().find(|p| p.name == n) {
+                Some(p) if p.enabled => {}
+                Some(_) => return Err(format!("provider '{n}' is disabled")),
+                None => return Err(format!("no such provider '{n}'")),
+            }
+            Some(ChatTarget::Provider { name: n })
+        }
+        other => return Err(format!("unknown chat target '{other}' (env|echo|provider)")),
+    };
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let label = match &target {
+        None => "env".to_owned(),
+        Some(ChatTarget::Echo) => "echo".to_owned(),
+        Some(ChatTarget::Provider { name }) => format!("provider:{name}"),
+    };
+    let next = target.clone();
+    update_prefs(&cfg.data_dir, |p| p.chat_target = next)?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("chat_target {label}")),
+    );
+    Ok(serde_json::json!({"chat_target": chat_target_json(&target)}))
+}
+
+/// 右栏宽度（拖拽调宽，2026-10-18 用户指令）：前端拖拽时即时改 CSS 变量，
+/// 抬手时调本命令落盘（desktop.json）——窗口即时 + 重启恢复（与主题同律：
+/// 「用户选择 > 缺省」，本次无 env 面）。钳制 260..=1200 与前端同口径，
+/// 越界即钳（不报错：拖拽是连续量，边界外仍应可用）。
+#[tauri::command]
+fn set_panel_width(width: u32) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let w = set_panel_width_at(&cfg.data_dir, width)?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("panel_width {w}")),
+    );
+    Ok(serde_json::json!({"panel_width": w}))
+}
+
+/// 宽度持久化的纯核（命令只负责吞环境；单测喂临时目录，与 `_at` 家族同律）。
+/// 坏 desktop.json 的拒绝语义由 `save_prefs_at` 兜（与主题/档位同一道写面）。
+fn set_panel_width_at(data_dir: &std::path::Path, width: u32) -> Result<u32, String> {
+    let w = width.clamp(260, 1200);
+    update_prefs(data_dir, |p| p.panel_width = Some(w))?;
+    Ok(w)
+}
+
+/// 设置·插件面读口（对标 SettingsOverlay 分区；与 CLI `neobot plugin list` 同源）。
+/// 纯读：目录空即空列（“没装过”不是故障）；坏 manifest 已被 `load_dir` 拒绝隔离，
+/// 此处只出「已加载」与「已隔离」两张清单 —— 恒真值，不编状态。
+#[tauri::command]
+fn plugins_list() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let out = plugins_list_at(&cfg.data_dir);
+    emit_ui(&cfg.data_dir, "settings", neotrix_neobot::nt_store::UiAction::View, Some("plugins"));
+    Ok(out)
+}
+
+/// 纯投影（可单测）：已加载（名/说明/命令/契约代次/调用权威/**契约缺口**）
+/// + 已隔离 + SafeMode。排序与 CLI `plugin list`（`names.sort()`）同律 —— 
+/// `read_dir` 序不稳定，展示面必须定型（rakazo 目录同款：列表有序）。
+fn plugins_list_at(data_dir: &std::path::Path) -> serde_json::Value {
+    let mut loaded = neotrix_neobot::nt_plugins::load_dir(data_dir)
+        .map(|ms| {
+            ms.iter()
+                .map(|m| {
+                    // 「缺覆盖 = unknown 而非 absence」：审计缺口照实上桌
+                    // （blocking 与否分列，数字不得被读成「已验证」）。
+                    let audit = neotrix_neobot::nt_plugins::PluginContract::audit(m);
+                    serde_json::json!({
+                        "name": m.name,
+                        "description": m.description,
+                        "command": m.command,
+                        "schema_version": m.schema_version,
+                        "authority": m.authority.label(),
+                        "complete": audit.is_complete(),
+                        "gaps": audit
+                            .gaps
+                            .iter()
+                            .map(|g| serde_json::json!({
+                                "code": g.code,
+                                "detail": g.detail,
+                                "blocking": g.blocking,
+                            }))
+                            .collect::<Vec<_>>(),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    loaded.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b["name"].as_str().unwrap_or(""))
+    });
+    serde_json::json!({
+        "loaded": loaded,
+        "disabled": neotrix_neobot::nt_plugins::list_disabled(data_dir),
+        "safe_mode": neotrix_neobot::nt_plugins::is_safe_mode(),
+    })
 }
 
 /// 有库才列端点（无库 ⇒ 空 + 前端看 note；open 会建库，读面不建）。
@@ -229,18 +429,36 @@ fn project_provider(p: &neotrix_neobot::nt_provider::Provider) -> serde_json::Va
 }
 
 /// 纯投影（可单测）：配置快照 + 端点清单（键集固定，前端按此渲染）。
+/// 插件清单**不经此面**（2026-10-18 收敛）：设置·插件 tab 走专用 `plugins_list`
+/// （带契约缺口 + View telemetry）；诊断面板走 `diagnostics`（同 CLI 口径）。
+/// 曾短暂并存第三处（2042b5bf7 为 v1 tab 加的 `plugins`/`disabled` 键，其前端已被
+/// 更富的 v2 替换）—— 无人读的载荷键已删，新增插件读面请走 `plugins_list`。
+/// 生效口径（读面与发送面同律，2026-10-18）：用户显式选择 > env > 内置缺省。
 fn snapshot_from(
     cfg: &neotrix_neobot::NeobotConfig,
-    data_dir: &std::path::Path,
     providers: &[neotrix_neobot::nt_provider::Provider],
+    prefs: &DesktopPrefs,
 ) -> serde_json::Value {
-    // 插件清单：manifest 即文件，与库无关，缺目录不报错（与 diagnostics 同口径）。
-    let plugins = neotrix_neobot::nt_plugins::load_dir(data_dir)
-        .map(|ms| ms.iter().map(|m| m.name.clone()).collect::<Vec<_>>())
-        .unwrap_or_default();
-    let disabled = neotrix_neobot::nt_plugins::list_disabled(data_dir);
+    // 覆盖档位解析不出（坏值）即回落 cfg（cfg 已含 NEOBOT_POLICY）—— 不猜。
+    let effective_policy = prefs
+        .policy_mode
+        .as_deref()
+        .and_then(neotrix_neobot::nt_config::PolicyMode::parse)
+        .unwrap_or(cfg.policy_mode);
+    let theme = effective_theme(
+        std::env::var("NEOBOT_THEME").ok().as_deref(),
+        prefs.theme.as_deref(),
+    );
     serde_json::json!({
-        "policy_mode": cfg.policy_mode.as_str(),
+        "policy_mode": effective_policy.as_str(),
+        // UI 显式选择（空串 = 跟随 NEOBOT_POLICY/缺省）；“当前”行据此标注来源。
+        "policy_override": prefs.policy_mode.clone().unwrap_or_default(),
+        // 主题生效值（用户选择 > NEOBOT_THEME > system）。
+        "theme": theme,
+        // 右栏宽度（拖拽持久化；null = 未拖过，前端用 CSS 缺省）。
+        "panel_width": prefs.panel_width,
+        // 聊天目标：env = 跟随 NEOBOT_ENGINE；echo/provider = UI 显式选择。
+        "chat_target": chat_target_json(&prefs.chat_target),
         // F2 五档位表（D-UI-04：全画出来，Plan 置灰写原因；键集固定，见形状门）。
         "policy_grades": neotrix_neobot::nt_config::PolicyMode::grade_list()
             .iter()
@@ -265,8 +483,6 @@ fn snapshot_from(
         },
         "dsh_api_configured": !cfg.dsh_api_url.is_empty(),
         "providers": providers.iter().map(project_provider).collect::<Vec<_>>(),
-        "plugins": plugins,
-        "disabled": disabled,
     })
 }
 
@@ -283,6 +499,139 @@ fn effective_chat_model() -> String {
         }
         "http" => std::env::var("NEOBOT_MODEL").unwrap_or_default().trim().to_owned(),
         _ => String::new(),
+    }
+}
+
+// ── 桌面首选项（2026-10-18）：theme / policy / chat 覆盖。
+// 真源 `~/.neobot/desktop.json`（本壳单写单读）；⛔ 不复用 `config.json`
+// —— 那文件是 `neobot core pair`/`init` 按整份 `NeobotConfig` 覆写的，
+// 塞私键会被下一次覆写整段丢掉（且 CLI 侧无读路径，改它等于造半条链）。
+// 进程级 Mutex 而非 Tauri state：流式发送在子线程跑（`chat_send_stream`），
+// `resolve_chat_engine` 不在 command 上下文，拿不到 `State`。
+// 优先级（三键同律）：用户显式选择 > env > 内置缺省 —— env 是“没选过时的
+// 缺省”，不是“永远压过用户点击”。
+/// 聊天目标覆盖：None = 跟随 NEOBOT_ENGINE env（snapshot 投影为 `{"kind":"env"}`）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ChatTarget {
+    /// 本地回显（零外部依赖；显式选它 = 不看 env）。
+    Echo,
+    /// 具名端点：与 CLI `run --provider` 同源（`build_engine_by_name`）。
+    Provider { name: String },
+}
+
+/// 桌面首选项（serde 缺省宽松：旧文件缺键、未知键多出都不炸）。
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct DesktopPrefs {
+    /// "system" | "light" | "dark"；None = 未选过。
+    theme: Option<String>,
+    /// `PolicyMode::as_str` 之一；None = 跟随 NEOBOT_POLICY/缺省。
+    policy_mode: Option<String>,
+    /// 聊天目标；None = 跟随 NEOBOT_ENGINE。
+    chat_target: Option<ChatTarget>,
+    /// 右栏宽度（CSS px，钳制 260..=1200）；None = 未拖过（前端用 CSS 缺省）。
+    panel_width: Option<u32>,
+}
+
+static PREFS: std::sync::Mutex<DesktopPrefs> = std::sync::Mutex::new(DesktopPrefs {
+    theme: None,
+    policy_mode: None,
+    chat_target: None,
+    panel_width: None,
+});
+
+/// 锁段落（poison 取回内层值：一份坏锁不该让整窗设置永久失效 ——
+/// 这里无跨线程不变量可破：值要么自洽要么是旧值，两者都比 panic 强）。
+fn prefs_lock() -> std::sync::MutexGuard<'static, DesktopPrefs> {
+    match PREFS.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// 主题三态 → Tauri 窗口主题（None = 跟随系统）。
+fn theme_to_tauri(mode: &str) -> Option<tauri::Theme> {
+    match mode {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    }
+}
+
+/// 生效主题：用户显式选择 > env > system（未知串不猜，回落下一级）。
+fn effective_theme(env: Option<&str>, pref: Option<&str>) -> String {
+    let mode = |s: &str| match s.trim() {
+        "dark" => Some("dark"),
+        "light" => Some("light"),
+        "system" => Some("system"),
+        _ => None,
+    };
+    if let Some(m) = pref.and_then(mode) {
+        return m.to_owned();
+    }
+    if let Some(m) = env.and_then(mode) {
+        return m.to_owned();
+    }
+    "system".to_owned()
+}
+
+/// 读首选项（缺文件/坏文件 ⇒ 缺省 + warn；写面自会拒绝覆盖坏文件）。
+fn load_prefs_at(data_dir: &std::path::Path) -> DesktopPrefs {
+    let path = data_dir.join("desktop.json");
+    match std::fs::read_to_string(&path) {
+        Err(_) => DesktopPrefs::default(),
+        Ok(text) => match serde_json::from_str::<DesktopPrefs>(&text) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!(
+                    "neobot-desktop: {} 坏文件（{e}）—— 本次用缺省；改设置会被拒绝（不覆盖坏文件）",
+                    path.display()
+                );
+                DesktopPrefs::default()
+            }
+        },
+    }
+}
+
+/// 写首选项（读-改-写唯一通道）。坏文件拒绝覆盖（nt_neocode config.json 同律：
+/// 不能理解的文件不整体重建 —— 重建等于删用户配置）。
+fn save_prefs_at(data_dir: &std::path::Path, prefs: &DesktopPrefs) -> Result<(), String> {
+    let path = data_dir.join("desktop.json");
+    if path.exists() {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| format!("读 {} 失败：{e}（不动文件）", path.display()))?;
+        serde_json::from_str::<serde_json::Value>(&text)
+            .map_err(|e| format!("{} 坏文件：{e}（拒绝覆盖，请先修好它）", path.display()))?;
+    }
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(prefs).map_err(|e| e.to_string())? + "\n";
+    // 原子写（tmp + rename）：半截文件在下次启动读面就是坏文件。
+    let tmp = data_dir.join("desktop.json.tmp");
+    std::fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+/// 改 + 落盘 + 应用（命令共用）。磁盘优先：`save` 失败即 Err、内存保持旧值 ——
+/// ⛔ 不允许“内存改了盘没落”（下次启动静默回退 = 对用户撒谎）。
+fn update_prefs<F: FnOnce(&mut DesktopPrefs)>(
+    data_dir: &std::path::Path,
+    f: F,
+) -> Result<(), String> {
+    let mut guard = prefs_lock();
+    let mut next = guard.clone();
+    f(&mut next);
+    save_prefs_at(data_dir, &next)?;
+    *guard = next;
+    Ok(())
+}
+
+/// 覆盖投影（snapshot/命令共用）：None → `{"kind":"env"}`（跟随 NEOBOT_ENGINE）。
+fn chat_target_json(t: &Option<ChatTarget>) -> serde_json::Value {
+    match t {
+        None => serde_json::json!({"kind": "env"}),
+        Some(ChatTarget::Echo) => serde_json::json!({"kind": "echo"}),
+        Some(ChatTarget::Provider { name }) => serde_json::json!({"kind": "provider", "name": name}),
     }
 }
 
@@ -413,6 +762,7 @@ fn provider_set_enabled_at(
 fn plugin_disable(name: String) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     neotrix_neobot::nt_plugins::disable_plugin(&cfg.data_dir, &name).map_err(|e| e.to_string())?;
+    emit_ui(&cfg.data_dir, "settings", neotrix_neobot::nt_store::UiAction::Command, Some("plugin_disable"));
     Ok(serde_json::json!({"disabled": name}))
 }
 
@@ -421,7 +771,45 @@ fn plugin_disable(name: String) -> Result<serde_json::Value, String> {
 fn plugin_enable(name: String) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     neotrix_neobot::nt_plugins::enable_plugin(&cfg.data_dir, &name).map_err(|e| e.to_string())?;
+    emit_ui(&cfg.data_dir, "settings", neotrix_neobot::nt_store::UiAction::Command, Some("plugin_enable"));
     Ok(serde_json::json!({"enabled": name}))
+}
+
+/// F1 插件安装（与 CLI `neobot plugin install <file>` 同源；skill 有 install，
+/// 插件此前只有隔离 —— 装与卸对称）。选文件走原生对话框（Rust 侧调用，
+/// 不经 JS 权限面，与 `attachment_add` 同法）；只收 `.json` manifest。
+#[tauri::command]
+async fn plugin_install(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("插件清单", &["json"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("plugin_install: 选择器线程失败: {e}"))?;
+    let Some(fp) = picked else {
+        return Ok(serde_json::json!({"cancelled": true}));
+    };
+    let src = fp
+        .into_path()
+        .map_err(|e| format!("plugin_install: 只接受本机路径: {e}"))?;
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let out = plugin_install_file(&cfg.data_dir, &src)?;
+    emit_ui(&cfg.data_dir, "settings", neotrix_neobot::nt_store::UiAction::Command, Some("plugin_install"));
+    Ok(out)
+}
+
+/// 纯 helper（可单测）：拷贝 manifest 进 `plugins/` 并回报形状。
+/// 拒绝语义由 `nt_plugins::install_plugin` 一处收口（非 .json / 解析失败 /
+/// 重名含隔离区 / 自己装自己），此处不复制第二套判断。
+fn plugin_install_file(
+    data_dir: &std::path::Path,
+    src: &std::path::Path,
+) -> Result<serde_json::Value, String> {
+    let m =
+        neotrix_neobot::nt_plugins::install_plugin(data_dir, src).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"installed": m.name}))
 }
 
 /// 会话钉选/归档（与 CLI `neobot convo pin/archive` 同语义；无此会话即 Err）。
@@ -788,11 +1176,14 @@ fn prepare_convo_at(
     Ok((cid, t))
 }
 
-/// 聊天引擎解析（U2 模型替换：echo 缺省零行为变化；`NEOBOT_ENGINE=http`
-/// 走 HTTP（记忆/技能上下文同 CLI run 口径注入）；`opencode` 走本机 CLI。
-/// 未知值即 Err（静默回落 echo 等于对配置撒谎）。
+/// 聊天引擎解析：用户显式选择（desktop.json：echo/具名端点）> `NEOBOT_ENGINE`
+/// env（echo/http/opencode）> echo 缺省。未知值即 Err（静默回落 echo 等于对配置撒谎）。
+/// `cfg` 口径与读面统一（2026-10-18）：`load_config()`（from_env）—— 曾用
+/// `NeobotConfig::default()`（空 data_dir、恒 Enforce），读面显示 NEOBOT_POLICY/
+/// NEOBOT_DATA_DIR 而发送面从不生效，两面互相撒谎。
 fn resolve_chat_engine(
     data_dir: &std::path::Path,
+    db_path: &std::path::Path,
 ) -> Result<
     (
         neotrix_neobot::NeobotConfig,
@@ -801,7 +1192,33 @@ fn resolve_chat_engine(
     String,
 > {
     use neotrix_neobot::nt_engine::{EngineAdapter, LocalEchoEngine};
-    let cfg = neotrix_neobot::NeobotConfig::default();
+    // ① UI 覆盖（显式选择压 env —— env 只是“没选过时的缺省”）。覆盖存在时，
+    //    env 的**引擎键**（NEOBOT_ENGINE / BASE_URL / MODEL）整体不参与 —— 含
+    //    其坏值：坏 env 不得推翻显式选择，也不该让整轮发送死（2026-10-18 实测：
+    //    NEOBOT_ENGINE=http + 坏 BASE_URL 会把 UI 选的 echo 轮毒掉）。
+    let target = prefs_lock().chat_target.clone();
+    let cfg = match &target {
+        Some(_) => neotrix_neobot::nt_config::NeobotConfig::from_env_without_engine()
+            .map_err(|e| e.to_string())?,
+        None => neotrix_neobot::load_config().map_err(|e| e.to_string())?,
+    };
+    match target {
+        Some(ChatTarget::Echo) => return Ok((cfg, Box::new(LocalEchoEngine))),
+        Some(ChatTarget::Provider { name }) => {
+            let path_str = db_path.to_string_lossy().into_owned();
+            let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+            let memory = neotrix_neobot::nt_memory::memory_for_config(&cfg);
+            // 与 CLI `run --provider` 同源（记忆注入同口径；端点缺失/停用即诚实失败）。
+            return match neotrix_neobot::build_engine_by_name(&store, &name, None, memory)
+                .map_err(|e| e.to_string())?
+            {
+                Some(b) => Ok((cfg, b)),
+                None => Err(format!("no such provider or route group '{name}'")),
+            };
+        }
+        None => {}
+    }
+    // ② 无覆盖 → env 口径（原行为）。
     match std::env::var("NEOBOT_ENGINE").unwrap_or_default().trim() {
         "" | "echo" => Ok((cfg, Box::new(LocalEchoEngine))),
         "http" => {
@@ -849,7 +1266,17 @@ fn finish_turn_at(
     use neotrix_neobot::nt_policy::Actor;
     let path_str = db_path.to_string_lossy().into_owned();
     let data_dir = db_path.parent().unwrap_or(std::path::Path::new(".")).to_owned();
-    let (cfg, engine) = resolve_chat_engine(&data_dir)?;
+    let (mut cfg, engine) = resolve_chat_engine(&data_dir, db_path)?;
+    // UI 权限覆盖（用户显式选择压 NEOBOT_POLICY/缺省）。坏值只忽略 + warn ——
+    // 读不出档位名不该让整轮发送死，回退配置值（与「未知串不猜」同律）。
+    if let Some(mode) = prefs_lock().policy_mode.clone() {
+        match neotrix_neobot::nt_config::PolicyMode::parse(&mode) {
+            Some(p) => cfg.policy_mode = p,
+            None => eprintln!(
+                "neobot-desktop: desktop.json policy_mode '{mode}' 未知 —— 忽略（用配置值）"
+            ),
+        }
+    }
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let mut reply = String::new();
     let status = {
@@ -1554,31 +1981,55 @@ mod tests {
                 enabled: false,
             },
         ];
-        let v = super::snapshot_from(&cfg, &cfg.data_dir, &providers);
+        let v = super::snapshot_from(&cfg, &providers, &super::DesktopPrefs::default());
         // 顶层键集固定（前端按此渲染；加键必须同步改测试）。
         let mut top: Vec<&str> = v.as_object().expect("object").keys().map(|s| s.as_str()).collect();
         top.sort_unstable();
-        assert_eq!(
-            top,
-            vec![
-                "chat_engine",
-                "chat_model",
-                "computer_allow",
-                "computer_hosts",
-                "dsh_api_configured",
-                "disabled",
-                "engine",
-                "extra_deny",
-                "human_has_control",
-                "max_steps",
-                "policy_grades",
-                "policy_mode",
-                "plugins",
-                "providers",
-                "write_budget",
-            ],
-            "顶层键集漂移"
+        // 与声明序无关：期望表也排序后比较 —— 声明表按逻辑分组书写即可。
+        // ⛔ 2026-10-18：此处字面表曾与 `top` 的排序不一致（dsh/disabled 位次）而恒红 ——
+        // `2042b5bf7` 只跑了 `cargo check` 未跑测试就提交 ⇒ 「全绿」是陈旧门记录。
+        // 门记录必须带核实时间戳；改 `.rs` 必须重跑（R-SCAN 教训）。
+        let mut want = vec![
+            "chat_engine",
+            "chat_model",
+            "chat_target",
+            "computer_allow",
+            "computer_hosts",
+            "dsh_api_configured",
+            "engine",
+            "extra_deny",
+            "human_has_control",
+            "max_steps",
+            "panel_width",
+            "policy_grades",
+            "policy_mode",
+            "policy_override",
+            "providers",
+            "theme",
+            "write_budget",
+        ];
+        want.sort_unstable();
+        assert_eq!(top, want, "顶层键集漂移");
+        // 覆盖键语义（2026-10-18）：Prefs 空 ⇒ 跟随配置/环境；显式覆盖 ⇒ 生效可见。
+        assert_eq!(v["policy_mode"], "smart", "缺省档位 = cfg 值（2026-10-18 起缺省即智能）");
+        assert_eq!(v["policy_override"], "", "无 UI 覆盖");
+        assert_eq!(v["chat_target"]["kind"], "env", "无覆盖 = 跟随 env");
+        assert_eq!(v["panel_width"], serde_json::Value::Null, "未拖过 = null（前端用 CSS 缺省）");
+        let v2 = super::snapshot_from(
+            &cfg,
+            &providers,
+            &super::DesktopPrefs {
+                theme: Some("dark".to_owned()),
+                policy_mode: Some("plan".to_owned()),
+                chat_target: Some(super::ChatTarget::Echo),
+                panel_width: Some(520),
+            },
         );
+        assert_eq!(v2["policy_mode"], "plan", "UI 档位覆盖生效");
+        assert_eq!(v2["policy_override"], "plan");
+        assert_eq!(v2["theme"], "dark", "UI 主题覆盖（压 env）");
+        assert_eq!(v2["chat_target"]["kind"], "echo");
+        assert_eq!(v2["panel_width"], 520, "右栏宽度随快照出（拖拽持久化读面）");
         let arr = v["providers"].as_array().expect("providers array");
         assert_eq!(arr.len(), 2);
         // 端点投影键集固定（多一个键即红 —— 密钥字段只能这样进，不能偷加）。
@@ -1812,6 +2263,17 @@ mod tests {
         dir.join("neobot.db")
     }
 
+    /// 进程级 env/PREFS 串行闸（2026-10-18 实测）：env 与 PREFS 静态都是**进程全局**，
+    /// 而测试默认多线程并行 —— `resolve_chat_engine_defaults_refusals_and_ui_override`
+    /// 会在窗口内塞坏 env（NEOBOT_ENGINE=http + 坏 BASE_URL）；任何经
+    /// `resolve_chat_engine` / `load_config` / `settings_snapshot` **读 env** 的用例
+    /// 都必须取同一把锁，否则并行线程会读到别人的中间态（实测 3 例假红：1589/1601/2401）。
+    /// 取锁而非只靠「读写即还」：还回去之前的窗口仍可被并行线程撞上。
+    fn nt_env_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// 流式注册表语义：登记→命中→摘除；打空枪即 false；同 convo 重登记覆盖旧枚。
     #[test]
     fn stop_registry_hit_remove_and_replace() {
@@ -1855,27 +2317,51 @@ mod tests {
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 
-    /// 引擎解析：缺省 echo（零行为变化）；未知值 Err；http 缺模型配置即 Err。
-    /// env 读写即还（本进程仅本用例碰这三个变量）。
+    /// 引擎解析：缺省 echo（零行为变化）；未知值 Err；http 坏 base Err；
+    /// UI 覆盖（desktop.json）压 env 且缺端点诚实失败；覆盖在 ⇒ env 引擎键
+    /// （含坏值）整体不参与（`from_env_without_engine`）。
+    /// env/PREFS 都是进程全局 —— 本用例已取 `nt_env_lock()`，任何经
+    /// resolve/load_config 读 env、或读 PREFS 的并行用例也必须取同一把锁。
     #[test]
-    fn resolve_chat_engine_defaults_and_refusals() {
-        use neotrix_neobot::nt_engine::EngineAdapter as _;
+    fn resolve_chat_engine_defaults_refusals_and_ui_override() {
+        let _env = nt_env_lock();
         let dir = u2_db("engine");
         let parent = dir.parent().expect("parent").to_owned();
         let prev_engine = std::env::var_os("NEOBOT_ENGINE");
         let prev_model = std::env::var_os("NEOBOT_MODEL");
         let prev_base = std::env::var_os("NEOBOT_BASE_URL");
+        let prev_prefs = super::prefs_lock().clone();
+        *super::prefs_lock() = super::DesktopPrefs::default();
         std::env::remove_var("NEOBOT_ENGINE");
-        let (cfg_d, eng_d) = super::resolve_chat_engine(&parent).expect("缺省 echo");
+        let (cfg_d, eng_d) = super::resolve_chat_engine(&parent, &dir).expect("缺省 echo");
         assert_eq!(eng_d.engine_id(), "echo");
         let _ = cfg_d;
         std::env::set_var("NEOBOT_ENGINE", "bogus");
-        assert!(super::resolve_chat_engine(&parent).is_err(), "未知值拒");
+        assert!(super::resolve_chat_engine(&parent, &dir).is_err(), "未知值拒");
         // http 坏 base 即 Err（不断言具体文案，只断失败形状；
         // base 用非法值而非删 MODEL —— 后者在配了 MODEL 的机器上会真连）。
         std::env::set_var("NEOBOT_ENGINE", "http");
         std::env::set_var("NEOBOT_BASE_URL", "bogus://unreachable");
-        assert!(super::resolve_chat_engine(&parent).is_err(), "http 坏 base 拒");
+        assert!(super::resolve_chat_engine(&parent, &dir).is_err(), "http 坏 base 拒");
+        // UI 覆盖①：echo 显式选择压过坏 env（覆盖在 ⇒ env 根本不看）。
+        *super::prefs_lock() = super::DesktopPrefs {
+            theme: None,
+            policy_mode: None,
+            chat_target: Some(super::ChatTarget::Echo),
+            panel_width: None,
+        };
+        let (_, eng_o) = super::resolve_chat_engine(&parent, &dir).expect("echo 覆盖压 env");
+        assert_eq!(eng_o.engine_id(), "echo");
+        // UI 覆盖②：具名端点但库里没有 ⇒ 诚实失败（不是回落 env/echo）。
+        *super::prefs_lock() = super::DesktopPrefs {
+            theme: None,
+            policy_mode: None,
+            chat_target: Some(super::ChatTarget::Provider { name: "nope".to_owned() }),
+            panel_width: None,
+        };
+        assert!(super::resolve_chat_engine(&parent, &dir).is_err(), "缺端点即拒");
+        // 还原（PREFS 静态 + env）。
+        *super::prefs_lock() = prev_prefs;
         match prev_engine {
             Some(v) => std::env::set_var("NEOBOT_ENGINE", v),
             None => std::env::remove_var("NEOBOT_ENGINE"),
@@ -1889,6 +2375,52 @@ mod tests {
             None => std::env::remove_var("NEOBOT_BASE_URL"),
         }
         let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    /// 首选项落盘：缺文件⇒缺省；往返保真；provider 形状；坏文件读缺省、写拒绝覆盖。
+    #[test]
+    fn prefs_roundtrip_and_corrupt_reject() {
+        let dir = std::env::temp_dir().join(format!("nt-prefs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        assert_eq!(super::load_prefs_at(&dir), super::DesktopPrefs::default(), "缺文件⇒缺省");
+        let p = super::DesktopPrefs {
+            theme: Some("dark".to_owned()),
+            policy_mode: Some("plan".to_owned()),
+            chat_target: Some(super::ChatTarget::Provider { name: "zen".to_owned() }),
+            panel_width: Some(480),
+        };
+        super::save_prefs_at(&dir, &p).expect("save");
+        assert_eq!(super::load_prefs_at(&dir), p, "往返保真");
+        // 序列化形状（前端按 kind/name 读；键名漂了前端就瞎）。
+        let text = std::fs::read_to_string(dir.join("desktop.json")).expect("read");
+        let v: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(v["chat_target"]["kind"], "provider");
+        assert_eq!(v["chat_target"]["name"], "zen");
+        // 未知键宽容（前向兼容：新版写的文件旧版读不炸）。
+        std::fs::write(
+            dir.join("desktop.json"),
+            r#"{"theme":"light","future_key":42}"#,
+        )
+        .expect("write");
+        assert_eq!(super::load_prefs_at(&dir).theme.as_deref(), Some("light"));
+        // 坏文件：读 ⇒ 缺省（不炸）；写 ⇒ 拒（不整体重建 —— 重建等于删用户配置）。
+        std::fs::write(dir.join("desktop.json"), "{broken").expect("write");
+        assert_eq!(super::load_prefs_at(&dir), super::DesktopPrefs::default());
+        assert!(super::save_prefs_at(&dir, &p).is_err(), "坏文件必须拒绝覆盖");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 主题优先级：用户选择 > env > system；未知串不猜。
+    #[test]
+    fn effective_theme_priority() {
+        let et = super::effective_theme;
+        assert_eq!(et(None, None), "system");
+        assert_eq!(et(Some("dark"), None), "dark");
+        assert_eq!(et(Some("dark"), Some("light")), "light", "用户选择压 env");
+        assert_eq!(et(Some("bogus"), Some("bogus")), "system", "未知串不猜");
+        assert_eq!(et(Some(""), Some(" dark ")), "dark", "修剪空白");
+        assert_eq!(et(Some("system"), None), "system", "显式 system 也是合法值");
     }
 
     /// prepare 建会话记 user（空文本拒；追发复用会话；用户行先行）。
@@ -1911,6 +2443,7 @@ mod tests {
     /// 追发进同一会话；空文本拒收且不建会话。
     #[test]
     fn chat_send_roundtrip_appends_and_refuses_empty() {
+        let _env = nt_env_lock();
         let db = u2_db("roundtrip");
         let r1 = super::chat_send_at(&db, None, "hello u2", None).expect("首发");
         let cid = r1["convo_id"].as_str().expect("回执带会话");
@@ -1941,6 +2474,7 @@ mod tests {
     /// 缺库路径零发射 —— 发射不得建库）。
     #[test]
     fn ui_emission_lands_for_chat_views_and_send() {
+        let _env = nt_env_lock();
         let dir = u2_db("emission");
         let db = dir.join("neobot.db");
         // 缺库读：零发射且不建库。
@@ -1967,9 +2501,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 右栏宽度持久化（拖拽调宽，2026-10-18）：钳制两端 + 区间内原样 +
+    /// 落盘可回读（重启恢复的读面 = desktop.json，与主题/档位共一道写面）。
+    #[test]
+    fn panel_width_persists_and_clamps() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-panelw-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        assert_eq!(super::set_panel_width_at(&dir, 42).expect("存"), 260, "下限钳制");
+        assert_eq!(super::set_panel_width_at(&dir, 99999).expect("存"), 1200, "上限钳制");
+        assert_eq!(super::set_panel_width_at(&dir, 480).expect("存"), 480, "区间内原样");
+        assert_eq!(super::load_prefs_at(&dir).panel_width, Some(480), "落盘可回读");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// U4 成本读面：缺库空行、坏库 Err、真聚合对得上。
     #[test]
     fn convo_cost_at_missing_empty_and_sums() {
+        let _env = nt_env_lock();
         // 缺库。
         let missing = std::env::temp_dir().join(format!(
             "nt-u4-{}-missing",
@@ -2255,6 +2809,97 @@ mod tests {
         let v = super::attachment_list_at(&dir, &db, "c1").expect("缺库不报错");
         assert!(v["attachments"].as_array().expect("数组").is_empty());
         assert!(!db.exists(), "只读路径不得建库");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 设置·插件面：空目录空列（不造假行）；放 manifest 即出现（契约缺省 fail-closed
+    /// 也照样加载、如实报 0/undeclared）；隔离后从 loaded 消失、进 disabled；恢复回 live。
+    #[test]
+    fn plugins_list_reflects_live_and_disabled() {
+        let dir = attach_tmp("plugins");
+        let v = super::plugins_list_at(&dir);
+        assert!(v["loaded"].as_array().expect("loaded").is_empty(), "空目录空列");
+        assert!(v["disabled"].as_array().expect("disabled").is_empty());
+        let pdir = dir.join("plugins");
+        std::fs::create_dir_all(&pdir).expect("mkdir plugins");
+        std::fs::write(
+            pdir.join("demo-tool.json"),
+            serde_json::json!({
+                "name": "demo-tool",
+                "command": "echo",
+                "description": "demo"
+            })
+            .to_string(),
+        )
+        .expect("write manifest");
+        let v = super::plugins_list_at(&dir);
+        let loaded = v["loaded"].as_array().expect("loaded");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0]["name"].as_str(), Some("demo-tool"));
+        assert_eq!(loaded[0]["schema_version"].as_u64(), Some(0), "缺省代次 fail-closed");
+        assert_eq!(
+            loaded[0]["authority"].as_str(),
+            Some("undeclared(未声明)"),
+            "权威缺省如实报未声明"
+        );
+        // 「缺覆盖 = unknown 而非 absence」：契约缺口必须上桌且 blocking 分列。
+        assert_eq!(loaded[0]["complete"], serde_json::json!(false), "缺省契约不齐");
+        let gaps = loaded[0]["gaps"].as_array().expect("gaps");
+        let codes: Vec<&str> = gaps.iter().filter_map(|g| g["code"].as_str()).collect();
+        assert!(codes.contains(&"no_input_schema"), "未声明 schema 是缺口: {codes:?}");
+        assert!(codes.contains(&"authority_undeclared"), "未声明权威是缺口: {codes:?}");
+        assert!(!codes.contains(&"no_description"), "有 description 不得误报缺口: {codes:?}");
+        assert!(codes.contains(&"unknown_schema_version"), "未知代次要记录: {codes:?}");
+        let blocking = gaps
+            .iter()
+            .filter(|g| g["blocking"] == serde_json::json!(true))
+            .count();
+        assert_eq!(blocking, 2, "blocking 缺口 = no_input_schema + authority_undeclared");
+        neotrix_neobot::nt_plugins::disable_plugin(&dir, "demo-tool").expect("disable");
+        let v = super::plugins_list_at(&dir);
+        assert!(v["loaded"].as_array().expect("loaded").is_empty(), "隔离后不在 live");
+        assert_eq!(v["disabled"].as_array().expect("disabled").len(), 1);
+        neotrix_neobot::nt_plugins::enable_plugin(&dir, "demo-tool").expect("enable");
+        let v = super::plugins_list_at(&dir);
+        assert_eq!(v["loaded"].as_array().expect("loaded").len(), 1, "恢复回 live");
+        // 展示序定型：read_dir 序不稳定，必须按名排序（与 CLI `plugin list` 同律）。
+        std::fs::write(
+            pdir.join("aaa-first.json"),
+            serde_json::json!({"name": "aaa-first", "command": "echo"}).to_string(),
+        )
+        .expect("write sort probe");
+        let v = super::plugins_list_at(&dir);
+        let loaded = v["loaded"].as_array().expect("loaded");
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0]["name"].as_str(), Some("aaa-first"), "按名排序, 与写入序无关");
+        assert_eq!(loaded[1]["name"].as_str(), Some("demo-tool"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 设置·插件安装：源 .json → 拷贝进 `plugins/`；重名（含隔离区）与非 .json
+    /// 拒绝（判断收口在 `nt_plugins::install_plugin`，helper 不复制第二套）；
+    /// 装完立即可被 `plugins_list_at` 看见（通路闭环）。
+    #[test]
+    fn plugin_install_file_copies_and_rejects() {
+        let dir = attach_tmp("plug_install");
+        let src = dir.join("probe-plugin.json");
+        std::fs::write(
+            &src,
+            serde_json::json!({"name": "probe-plugin", "command": "echo"}).to_string(),
+        )
+        .expect("write src");
+        let out = super::plugin_install_file(&dir, &src).expect("install");
+        assert_eq!(out["installed"].as_str(), Some("probe-plugin"));
+        let v = super::plugins_list_at(&dir);
+        assert_eq!(v["loaded"].as_array().expect("loaded").len(), 1, "装完即可见");
+        // 重名拒绝：不静默覆盖（含隔离区同名 —— 先恢复再装，见 nt_plugins 注释）。
+        let err = super::plugin_install_file(&dir, &src).expect_err("duplicate rejected");
+        assert!(err.contains("already installed"), "err: {err}");
+        // 非 .json 拒绝。
+        let txt = dir.join("notes.txt");
+        std::fs::write(&txt, "not a manifest").expect("write txt");
+        let err = super::plugin_install_file(&dir, &txt).expect_err("non-json rejected");
+        assert!(err.contains("not a .json"), "err: {err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

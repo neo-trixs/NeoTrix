@@ -83,10 +83,11 @@ svg{display:block}
 .scroll::-webkit-scrollbar-thumb{background:var(--panel-line-2);border-radius:999px}
 .scroll::-webkit-scrollbar-track{background:transparent}
 
-/* ── 三栏骨架：296 | 1fr | 340（演示网格逐值） ─────────────────────── */
+/* ── 三栏骨架：296 | 1fr | var(--panel-w,340)（演示网格逐值；2026-10-18
+   起右栏可拖拽调宽 —— 变量由 07 的抓手读写，缺省 340 与演示一致） ─────── */
 .frame{
   display:grid;
-  grid-template-columns:296px minmax(0,1fr) 340px;
+  grid-template-columns:296px minmax(0,1fr) var(--panel-w,340px);
   height:100vh;background:var(--panel);
 }
 .frame.panel-collapsed{grid-template-columns:296px minmax(0,1fr)}
@@ -150,7 +151,7 @@ svg{display:block}
 @media (prefers-color-scheme:dark){:root{--bubble-bot:#1c1c1f}}
 
 /* ── 主区 ─────────────────────────────────────────────────────────── */
-.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel)}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);position:relative}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--panel-line);padding:16px 20px}
 .top-left{display:flex;align-items:center;gap:10px;min-width:0}
 .name-btn{display:flex;align-items:center;gap:11px;border-radius:10px;padding:2px 6px;margin-left:-6px;transition:background .15s;min-width:0}
@@ -256,11 +257,49 @@ svg{display:block}
 .composer-note{min-height:0}
 #chat-status{display:block;text-align:center;font-size:12px;color:var(--panel-muted-2);margin-top:8px}
 #chat-status:empty{display:none}
+
+/* ── 状态芯片（模型/权限，2026-10-18）：状态就近展示 + 点开即切 ────
+   对标主流输入条下方的模型选择器；菜单弹层语汇与侧栏 .sb-menu 同款
+   （复用 .menu-row），弹向芯片上方（composer 贴底）。 */
+.composer-chips{display:flex;align-items:center;gap:8px;padding:8px 4px 0}
+.chip-wrap{position:relative;display:inline-flex}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;max-width:250px;
+  border:1px solid var(--panel-line-2);border-radius:999px;background:var(--panel-2);
+  padding:4px 10px;font-size:12px;color:var(--panel-muted);
+  transition:color .15s,border-color .15s,background .15s;
+}
+.chip:hover{color:var(--panel-copy)}
+.chip svg{flex:none;color:var(--panel-muted-2)}
+.chip .chip-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .chip-caret{width:12px;height:12px;margin-left:-1px}
+.chip[aria-expanded="true"]{background:var(--row-active);color:var(--panel-copy);border-color:var(--panel-muted-2)}
+.chip[aria-expanded="true"] svg{color:var(--panel-copy)}
+.chip-menu{
+  position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;min-width:240px;max-width:340px;
+  display:flex;flex-direction:column;gap:1px;padding:6px;
+  border:1px solid var(--panel-line-2);border-radius:12px;background:var(--panel);
+  box-shadow:0 18px 48px rgba(0,0,0,.28);
+}
+.chip-menu[hidden]{display:none}
+.chip-menu .menu-hint{padding:4px 9px 2px;font-size:11px;color:var(--panel-muted-2)}
+.chip-menu .menu-hint + .menu-hint{padding-top:0}
+.chip-menu .menu-row small{margin-left:auto;flex:none;font-size:11px;color:var(--panel-muted-2)}
+.chip-menu .menu-row.active small{color:var(--panel-copy)}
+.chip-menu .menu-row .menu-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-menu .menu-row[disabled]{opacity:.5;cursor:default}
+.chip-menu .menu-row[disabled]:hover{background:none;color:var(--panel-muted)}
+.chip-menu .menu-sep{height:1px;margin:4px 8px;background:var(--panel-line)}
 :root{--panel-edge:#EDEDEA}
 @media (prefers-color-scheme:dark){:root{--panel-edge:#141416}}
 
 /* ── 右栏（演示：padding 17 20 / 左边框 / 底 #0a0a0b） ────────────── */
 .panel{display:flex;flex-direction:column;overflow-y:auto;border-left:1px solid var(--panel-edge);padding:17px 20px;background:var(--panel-2);min-height:0}
+/* ── 右栏拖拽调宽（2026-10-18 用户指令）：抓手挂中栏右缘（跨列界）──
+   z-index 压过中栏内容；hover/拖动时显色；面板收起时隐藏。 */
+.panel-resizer{position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:6;background:transparent;transition:background .15s}
+.panel-resizer:hover,.panel-resizer.dragging{background:var(--panel-line-2)}
+.frame.panel-collapsed .panel-resizer{display:none}
 .pmode{display:none}
 .pmode.active{display:block}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;font-size:13.5px;color:var(--panel-muted)}
@@ -365,14 +404,18 @@ svg{display:block}
 
 /* ── 设置分区（对标 web SettingsOverlay 移动端：横排图标+标签导航、内容卡片化）── */
 .head-nav .panel-title{flex:1;text-align:center}
-.settings-tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--panel-line);position:sticky;top:0;z-index:6;background:var(--panel)}
-.settings-tab{display:flex;align-items:center;gap:6px;border-radius:8px;padding:6px 10px;font-size:13px;color:var(--panel-muted);transition:background .15s,color .15s;white-space:nowrap}
-.settings-tab svg{width:14px;height:14px;color:var(--panel-muted-2)}
+/* 5 分区（2026-10-18 加记忆）：收紧度量让 340px 面板一行放下；
+   overflow-x 仅作窄窗兜底（度量够就永远不滚）。 */
+.settings-tabs{display:flex;gap:2px;padding:8px 10px;border-bottom:1px solid var(--panel-line);position:sticky;top:0;z-index:6;background:var(--panel);overflow-x:auto;scrollbar-width:none}
+.settings-tabs::-webkit-scrollbar{display:none}
+.settings-tab{display:flex;align-items:center;gap:4px;border-radius:8px;padding:5px 5px;font-size:12.5px;color:var(--panel-muted);transition:background .15s,color .15s;white-space:nowrap}
+.settings-tab svg{width:13px;height:13px;color:var(--panel-muted-2)}
 .settings-tab:hover{background:var(--row-hover);color:var(--panel-copy)}
 .settings-tab.active{background:var(--row-active);color:var(--panel-copy)}
 .settings-tab.active svg{color:var(--panel-copy)}
 .settings-sec{padding:12px 16px 24px}
 .settings-sec[hidden]{display:none}
+.settings-sec code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;padding:1px 5px;border-radius:6px;background:var(--row-hover);color:var(--panel-copy)}
 .set-card{border:1px solid var(--panel-line);border-radius:12px;padding:12px;margin-bottom:12px}
 .set-h{font-size:12px;color:var(--panel-muted-2);margin:0 0 6px}
 .set-hint{font-size:12px;line-height:1.5;color:var(--panel-muted-2);margin:0 0 10px}
@@ -382,14 +425,12 @@ svg{display:block}
 .set-label{color:var(--panel-muted);flex:none}
 .set-val{color:var(--panel-copy);text-align:right;overflow-wrap:anywhere}
 .set-val.dim{color:var(--panel-muted-2)}
-.grade-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13.5px;color:var(--panel-copy)}
-.grade-row + .grade-row{border-top:1px solid var(--panel-line)}
-.grade-row.off{color:var(--panel-muted-2)}
-.g-dot{width:7px;height:7px;border-radius:999px;background:var(--panel-muted-2);flex:none}
-.grade-row.on .g-dot{background:var(--success)}
-.set-pill{font-size:11px;color:var(--panel-muted-2);border:1px solid var(--panel-line-2);border-radius:999px;padding:1px 7px;flex:none;margin-left:auto}
-.grade-row.active .set-pill{color:var(--panel-copy);border-color:var(--panel-muted-2)}
-.g-reason{margin-left:auto;font-size:11.5px;color:var(--panel-muted-2);text-align:right}
+/* 速选行（2026-10-18：外观主题三态用；策略梯度已收进对话框芯片，不再占设置面）。 */
+.chip-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip-row button{border:1px solid var(--panel-line-2);border-radius:999px;padding:5px 12px;font-size:12.5px;color:var(--panel-muted);transition:background .15s,color .15s,border-color .15s}
+.chip-row button:hover{background:var(--row-hover);color:var(--panel-copy)}
+.chip-row button.active{background:var(--row-active);color:var(--panel-copy);border-color:var(--panel-muted-2)}
+.chip-row button:disabled{opacity:.5;cursor:default}
 .field.compact{margin-top:12px;font-size:13px;gap:6px}
 .field.compact input{padding:8px 11px;font-size:13.5px;border-radius:9px}
 .mini-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
@@ -460,6 +501,11 @@ svg{display:block}
 .card-state{flex:none;border-radius:999px;padding:3px 10px;font-size:12.5px;background:var(--panel-line-2);color:var(--panel-muted)}
 .card-state.ok{background:rgba(48,162,75,.14);color:var(--success)}
 .card-desc{font-size:13px;color:var(--panel-muted);word-break:break-word}
+.card-gaps{margin-top:2px}
+.card-gaps summary{font-size:12px;color:var(--panel-muted);cursor:pointer;user-select:none}
+.card-gaps .gap-list{margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.5;color:var(--panel-muted)}
+.card-gaps .gap-list li{margin:2px 0;word-break:break-word}
+.card-gaps .gap-list li.blocking{color:var(--danger)}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .btn-row button{display:inline-flex;align-items:center;height:28px;border:1px solid var(--panel-line-2);border-radius:10px;padding:0 10px;font-size:12.8px;color:var(--panel-copy);transition:background .15s}
 .btn-row button:hover{background:var(--row-hover)}
@@ -511,14 +557,14 @@ pre.payload.short{max-height:180px}
 .sb-scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.42)}
 .sb-scrim[hidden]{display:none}
 @media (max-width:1180px){
-  .frame{grid-template-columns:256px minmax(0,1fr) 300px}
+  .frame{grid-template-columns:256px minmax(0,1fr) var(--panel-w,300px)}
   .frame.panel-collapsed{grid-template-columns:256px minmax(0,1fr)}
 }
 @media (max-width:1000px){
   .frame{grid-template-columns:256px minmax(0,1fr)}
   /* collapsed 规则在基础层是 (0,2,0)，会压过这里的 .frame(0,1,0) ⇒ 同特异性显式写回。 */
   .frame.panel-collapsed{grid-template-columns:256px minmax(0,1fr)}
-  .panel{position:fixed;top:0;right:0;bottom:0;width:340px;z-index:40;box-shadow:-24px 0 60px rgba(0,0,0,.45);display:none}
+  .panel{position:fixed;top:0;right:0;bottom:0;width:var(--panel-w,340px);z-index:40;box-shadow:-24px 0 60px rgba(0,0,0,.45);display:none}
   .frame:not(.panel-collapsed) .panel{display:flex}
 }
 @media (max-width:760px){
@@ -548,13 +594,10 @@ pre.payload.short{max-height:180px}
       <div class="sb-menu" id="sb-menu" role="menu" aria-label="工作面板" hidden>
         <button class="menu-row" role="menuitem" data-mode="computer"><span class="nav-ic" data-ic="monitor"></span>电脑</button>
         <div class="menu-sep" role="separator"></div>
-        <button class="menu-row" role="menuitem" data-mode="tasks"><span class="nav-ic" data-ic="tasks"></span>任务</button>
-        <button class="menu-row" role="menuitem" data-mode="approvals"><span class="nav-ic" data-ic="approvals"></span>审批</button>
-        <button class="menu-row" role="menuitem" data-mode="memory"><span class="nav-ic" data-ic="memory"></span>记忆</button>
-        <div class="menu-sep" role="separator"></div>
-        <button class="menu-row" role="menuitem" data-mode="web"><span class="nav-ic" data-ic="web"></span>搜索</button>
-        <button class="menu-row" role="menuitem" data-mode="screenrec"><span class="nav-ic" data-ic="record"></span>录屏</button>
-        <button class="menu-row" role="menuitem" data-mode="diag"><span class="nav-ic" data-ic="diag"></span>诊断</button>
+        <!-- 2026-10-18 面板整合：审批并入任务（同列待批计数）；记忆/诊断收进设置；
+             搜索交回对话（web_search/web_fetch 是 agent 工具，自动调用，无手操面）；
+             录屏并入电脑（录制本就是屏幕动作）。导航从 8 行收到 3 行。 -->
+        <button class="menu-row" role="menuitem" data-mode="tasks"><span class="nav-ic" data-ic="tasks"></span>任务<span class="badge-count" id="nav-approval-count" hidden></span></button>
         <div class="menu-sep" role="separator"></div>
         <button class="menu-row" role="menuitem" data-mode="settings"><span class="nav-ic" data-ic="gear"></span>设置</button>
       </div>
@@ -608,8 +651,22 @@ pre.payload.short{max-height:180px}
         <button class="send" id="chat-send" aria-label="发送" disabled><span data-ic="arrow-up"></span></button>
         <button class="send stop-mode" id="chat-cancel" aria-label="停止" hidden><span data-ic="stop"></span></button>
       </div>
+      <div class="composer-chips">
+        <div class="chip-wrap">
+          <button class="chip" id="chip-model" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-model-menu" title="聊天模型：点开切换（下次发送生效）"><span data-ic="providers"></span><span class="chip-label" id="chip-model-label">模型…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
+          <div class="chip-menu" id="chip-model-menu" role="menu" aria-label="切换聊天模型" hidden></div>
+        </div>
+        <div class="chip-wrap">
+          <button class="chip" id="chip-policy" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-policy-menu" title="权限策略：点开切换（下一轮生效）"><span data-ic="approvals"></span><span class="chip-label" id="chip-policy-label">权限…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
+          <div class="chip-menu" id="chip-policy-menu" role="menu" aria-label="切换权限策略" hidden></div>
+        </div>
+      </div>
       <p class="composer-note"><span id="chat-status"></span></p>
     </div>
+    <!-- 右栏拖拽调宽（2026-10-18 用户指令）：抓手挂中栏右缘（跨列界）；
+         拖时即时改 --panel-w，抬手落盘 desktop.json（set_panel_width），
+         双击复位缺省。收起面板时随 .panel-collapsed 隐藏。 -->
+    <div class="panel-resizer" id="panel-resizer" role="separator" aria-orientation="vertical" title="拖动调整面板宽度（双击复位）"></div>
   </main>
   <aside class="panel" id="panel" aria-label="面板">
     <section class="pmode active" data-mode="computer">
@@ -628,6 +685,17 @@ pre.payload.short{max-height:180px}
       <div class="panel-label">例行</div>
       <div id="routine-list"></div>
       <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
+      <!-- 2026-10-18 整合：录屏曾是独立面板（导航第 6 行），现并入电脑 —— 录制本就是
+           屏幕动作，与「接管控制」同面。ids 原样保留（initScreenRec/loadScreenRecordings 不动）。 -->
+      <div class="panel-label">录屏</div>
+      <div class="btn-row">
+        <button class="primary" id="sr-start">开始录制</button>
+        <button class="danger" id="sr-stop">停止录制</button>
+        <button class="btn-sm" id="sr-refresh" title="刷新录屏列表">刷新</button>
+      </div>
+      <p class="muted" id="sr-status">就绪</p>
+      <p class="muted" id="sr-recording">录制中：否</p>
+      <div id="sr-list"></div>
     </section>
     <section class="pmode" data-mode="routine">
       <div class="panel-head head-nav">
@@ -644,83 +712,24 @@ pre.payload.short{max-height:180px}
     <section class="pmode" data-mode="tasks">
       <div class="panel-head"><span class="panel-title">任务</span>
         <div class="panel-actions">
-          <button class="ghost-icon" id="tasks-refresh" title="刷新" aria-label="刷新任务"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon" id="tasks-refresh" title="刷新任务与审批" aria-label="刷新"><span data-ic="refresh"></span></button>
           <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
         </div>
       </div>
+      <!-- 2026-10-18 整合：审批并入任务 —— 两者同是「等你处置的事」；待批在最上（要动手的优先）。
+           approval-count 徽标保留（同时挂到导航行，队列非空时人不在本页也看得见）。 -->
+      <h3>待审批 <span class="badge-count" id="approval-count"></span></h3>
+      <div id="approvals-box"></div>
+      <h3>最近任务</h3>
       <p class="muted" id="tasks-note"></p>
       <div id="tasks"></div>
       <h3>步骤</h3><ul id="steps"></ul>
     </section>
-    <section class="pmode" data-mode="approvals">
-      <div class="panel-head"><span class="panel-title">审批</span>
-        <div class="panel-actions"><span class="badge-count" id="approval-count"></span>
-          <button class="ghost-icon" id="approvals-refresh" title="刷新" aria-label="刷新审批"><span data-ic="refresh"></span></button>
-          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
-        </div>
-      </div>
-      <div id="approvals-box"></div>
-    </section>
-    <section class="pmode" data-mode="memory">
-      <div class="panel-head"><span class="panel-title">记忆</span>
-        <div class="panel-actions">
-          <button class="ghost-icon" id="memory-refresh" title="刷新" aria-label="刷新记忆"><span data-ic="refresh"></span></button>
-          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
-        </div>
-      </div>
-      <pre class="payload short" id="memory-text"></pre>
-      <div class="row">
-        <input id="memory-input" placeholder="追记一行" aria-label="记忆输入">
-        <button class="btn-sm" id="memory-add">记住</button>
-      </div>
-      <div class="row">
-        <button class="btn-sm" id="memory-undo">撤回一版</button>
-        <button class="btn-sm danger" id="memory-clear">清空</button>
-      </div>
-      <p class="muted" id="memory-status"></p>
-    </section>
-    <section class="pmode" data-mode="diag">
-      <div class="panel-head"><span class="panel-title">诊断</span>
-        <div class="panel-actions">
-          <button class="ghost-icon" id="diag-refresh" title="刷新" aria-label="刷新诊断"><span data-ic="refresh"></span></button>
-          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
-        </div>
-      </div>
-      <div id="diag-box"></div>
-    </section>
-    <section class="pmode" data-mode="web">
-      <div class="panel-head"><span class="panel-title">搜索</span>
-        <div class="panel-actions">
-          <button class="ghost-icon" id="web-clear" title="清空结果" aria-label="清空结果"><span data-ic="trash"></span></button>
-          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
-        </div>
-      </div>
-      <div class="row">
-        <input id="web-q" placeholder="搜索词" aria-label="搜索输入">
-        <button class="btn-sm" id="web-go">搜索</button>
-      </div>
-      <div class="row">
-        <input id="web-url" placeholder="https://…" aria-label="抓取地址">
-        <button class="btn-sm" id="web-fetch-go">抓取</button>
-      </div>
-      <pre class="payload" id="web-out" hidden></pre>
-      <p class="muted" id="web-status">结果会显示在这里（搜索与抓取共用；空输入本地拒）。</p>
-    </section>
-    <section class="pmode" data-mode="screenrec">
-      <div class="panel-head"><span class="panel-title">录屏</span>
-        <div class="panel-actions"><span class="badge-count" id="sr-status-bar"></span>
-          <button class="ghost-icon" id="sr-refresh" title="刷新" aria-label="刷新录屏列表"><span data-ic="refresh"></span></button>
-          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
-        </div>
-      </div>
-      <div class="btn-row">
-        <button class="primary" id="sr-start">开始录制</button>
-        <button class="danger" id="sr-stop">停止录制</button>
-      </div>
-      <p class="muted" id="sr-status">就绪</p>
-      <p class="muted" id="sr-recording">录制中：否</p>
-      <div id="sr-list"></div>
-    </section>
+    <!-- 2026-10-18 整合：搜索 → 交回对话（agent 工具 web_search/web_fetch 自动调用，
+         手动面撤除）；录屏 → 并入电脑 pmode。四段 pmode 在此删除。
+         2026-10-18 二次收口（用户指令）：记忆 / 运行分区撤出设置 —— 信息如需展示
+         走对话流式面（记忆正文本就注入引擎上下文；诊断命令 API/CLI 仍可达）。
+         设置只余三分区：通用 / 模型 / 插件。 -->
     <section class="pmode" data-mode="settings">
       <div class="panel-head"><span class="panel-title">设置</span>
         <div class="panel-actions">
@@ -731,12 +740,11 @@ pre.payload.short{max-height:180px}
       <div class="settings-tabs" role="tablist" aria-label="设置分区">
         <button class="settings-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-sec-general" data-sec="general" tabindex="0"><span data-ic="gear"></span>通用</button>
         <button class="settings-tab" id="settings-tab-models" role="tab" aria-selected="false" aria-controls="settings-sec-models" data-sec="models" tabindex="-1"><span data-ic="providers"></span>模型</button>
-        <button class="settings-tab" id="settings-tab-runtime" role="tab" aria-selected="false" aria-controls="settings-sec-runtime" data-sec="runtime" tabindex="-1"><span data-ic="diag"></span>运行</button>
         <button class="settings-tab" id="settings-tab-plugins" role="tab" aria-selected="false" aria-controls="settings-sec-plugins" data-sec="plugins" tabindex="-1"><span data-ic="plugin"></span>插件</button>
       </div>
       <div class="settings-sec" id="settings-sec-general" role="tabpanel" aria-labelledby="settings-tab-general"></div>
       <div class="settings-sec" id="settings-sec-models" role="tabpanel" aria-labelledby="settings-tab-models" hidden>
-        <p class="set-hint">端点用于工具与路由；聊天引擎的生效模型见「运行」。只存密钥的变量名，不存值。</p>
+        <p class="set-hint">端点供聊天模型芯片（对话框旁）与路由选用；聊天引擎的生效模型见「运行」。只存密钥的变量名，不存值。</p>
         <div id="providers-box"></div>
         <div class="set-card" id="pv-form">
           <div class="set-h">新增 / 覆盖端点</div>
@@ -751,8 +759,14 @@ pre.payload.short{max-height:180px}
           <p class="set-hint tight">同名保存即覆盖；密钥值永不落盘（R4c-2 纪律）。</p>
         </div>
       </div>
-      <div class="settings-sec" id="settings-sec-runtime" role="tabpanel" aria-labelledby="settings-tab-runtime" hidden></div>
-      <div class="settings-sec" id="settings-sec-plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden></div>
+      <div class="settings-sec" id="settings-sec-plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden>
+        <p class="set-hint">声明式插件清单（<code>data_dir/plugins/*.json</code>）：启用 = 可被发现调用；隔离 = 移入 <code>disabled/</code>。契约缺口照实标出（缺省 fail-closed，不替 manifest 说谎）。</p>
+        <div id="plugins-box"></div>
+        <div class="mini-actions">
+          <button class="btn-sm" id="plugin-install">安装插件…（选择 manifest .json）</button>
+        </div>
+        <p class="set-hint tight">安装 = 拷贝 manifest 进 <code>plugins/</code>（与 CLI <code>neobot plugin install</code> 同源）；重名（含隔离区）拒绝，不覆盖。</p>
+      </div>
     </section>
   </aside>
 </div>
@@ -808,7 +822,7 @@ const ICONS = {
   record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
   gear: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
   settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
-  plugin: '<path d="M12 2c3.3 0 6 2.7 6 6v4c0 3.3-2.7 6-6 6h-4v2c0 3.3-2.7 6-6 6H4c-3.3 0-6-2.7-6-6v-4c0-3.3 2.7-6 6-6h4V8c0-3.3 2.7-6 6-6h2z"/>',
+  plugin: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
 };
 function iconSVG(name, size) {
   const body = ICONS[name] || "";
@@ -1071,9 +1085,11 @@ document.addEventListener("click", (e) => {
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 
 // ── 面板模式切换（旧的 view 切换 → 右栏模式；showView 保留为别名）────
+// 2026-10-18 整合后模式收口：computer / routine / tasks / settings（导航 3 行）。
+// approvals 并入 tasks；memory/diag 收进 settings 分区；web 撤除（能力在 agent 工具环）；
+// screenrec 并入 computer。分层器仍按 data-mode 找 .pmode，删掉的模式不会再被选中。
 const PANEL_TITLES = { computer: "电脑", routine: "routine", tasks: "任务",
-  approvals: "审批", memory: "记忆", diag: "诊断",
-  web: "搜索", screenrec: "录屏", settings: "设置" };
+  settings: "设置" };
 let panelMode = "computer";
 // 面板内的名字都跟着当前会话走（演示里是「Inbox Manager’s computer」同款动态标题）
 function activeName() {
@@ -1088,8 +1104,6 @@ let recordingActive = false;
 function applyRecLabels() {
   const pill = $("rec-pill");
   if (pill) pill.hidden = !recordingActive;
-  const bar = $("sr-status-bar");
-  if (bar) bar.textContent = recordingActive ? "录制中" : "";
   const label = $("screen-label");
   if (label) label.textContent = activeName() + " 的屏幕" + (recordingActive ? " · 录制中" : "");
 }
@@ -1104,12 +1118,9 @@ function setPanel(mode, open) {
   for (const b of document.querySelectorAll("#sb-menu .menu-row")) b.classList.toggle("active", b.dataset.mode === panelMode && wantOpen);
   const t = $("panel-title");
   if (t) t.textContent = panelTitleText();
-  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshRecState(); refreshDesk().catch(() => {}); applyRecLabels(); }
-  if (panelMode === "tasks" && wantOpen) loadTasks().catch(() => {});
-  if (panelMode === "memory" && wantOpen) loadMemory().catch(() => {});
-  if (panelMode === "diag" && wantOpen) loadDiag().catch(() => {});
-  if (panelMode === "approvals" && wantOpen) loadApprovals().catch(() => {});
-  if (panelMode === "screenrec" && wantOpen) loadScreenRecordings().catch(() => {});
+  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshRecState(); refreshDesk().catch(() => {}); applyRecLabels(); loadScreenRecordings().catch(() => {}); }
+  // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
+  if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
 }
 function showView(name) { setPanel(name, true); }
@@ -1122,6 +1133,43 @@ function toggleComputerPanel() {
   const collapsed = $("app").classList.contains("panel-collapsed");
   if (!collapsed && panelMode === "computer") { setPanel("computer", false); return; }
   setPanel("computer", true);
+}
+// ── 右栏拖拽调宽（2026-10-18 用户指令）：拖时即时改 CSS 变量 --panel-w，
+// 抬手落盘 desktop.json（set_panel_width，命令算账 + 重启由快照回灌）；
+// 双击复位缺省。宽度 = 视口右缘 - 指针 x（面板贴右）；钳制与后端同口径
+// 260..=1200。注入面只有一处（本文件），08 的 loadSettings 只做回灌。
+const PANEL_W_MIN = 260, PANEL_W_MAX = 1200, PANEL_W_DEFAULT = 340;
+function applyPanelWidth(w) {
+  if (typeof w !== "number" || !isFinite(w)) return;
+  const clamped = Math.min(PANEL_W_MAX, Math.max(PANEL_W_MIN, Math.round(w)));
+  document.documentElement.style.setProperty("--panel-w", clamped + "px");
+}
+function initPanelResizer() {
+  const h = $("panel-resizer");
+  if (!h) return;
+  let dragging = false;
+  const widthAt = (clientX) => window.innerWidth - clientX;
+  const persist = (w) => { if (invoke) invoke("set_panel_width", { width: w }).catch(() => {}); };
+  h.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    h.classList.add("dragging");
+    document.body.style.userSelect = "none";
+    e.preventDefault();
+  });
+  // 监听挂 window：指针离开 8px 抓手后拖动仍连续（不依赖 pointer capture）。
+  window.addEventListener("pointermove", (e) => { if (dragging) applyPanelWidth(widthAt(e.clientX)); });
+  const finish = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    h.classList.remove("dragging");
+    document.body.style.userSelect = "";
+    const w = Math.min(PANEL_W_MAX, Math.max(PANEL_W_MIN, Math.round(widthAt(e.clientX))));
+    applyPanelWidth(w);
+    persist(w);
+  };
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+  h.addEventListener("dblclick", () => { applyPanelWidth(PANEL_W_DEFAULT); persist(PANEL_W_DEFAULT); });
 }
 // ── 窄窗会话抽屉（对标 demo：汉堡开；遮罩 / 关闭钮 / Esc / 选中会话即收）──
 function toggleBots(open) {
@@ -1213,98 +1261,6 @@ async function loadTasks() {
     tu.appendChild(ul);
   }
 }
-async function loadMemory() {
-  const res = await invoke("memory_get");
-  $("memory-text").textContent = res.text || "(空)";
-}
-async function loadDiag() {
-  const d = await invoke("diagnostics");
-  const box = $("diag-box"); box.replaceChildren();
-  const db = d.db || {};
-  box.appendChild(el("p", "库：" + (db.exists ? ("tasks " + db.tasks + " / convos " + db.convos + " / ledger " + db.ledger) : (db.note || "无库"))));
-  const pl = el("p", "插件：" + (((d.plugins || []).join(", ")) || "(无)"));
-  box.appendChild(pl);
-  // SafeMode 可观测：快照如实记本轮是否隔离启动（空列表≠安全态，两事实不可合并）。
-  if ((d.assembly || {}).safe_mode) {
-    const sm = el("p", "⚠️ SafeMode：本轮未读插件目录（NEOBOT_SAFE_MODE=1）");
-    box.appendChild(sm);
-  }
-  // F1 隔离操作： live 插件可隔离，disabled 可恢复（与 CLI 同语义）。
-  for (const name of d.plugins || []) {
-    const row = document.createElement("div"); row.className = "row";
-    row.appendChild(el("span", name));
-    const q = el("button", "隔离"); q.className = "btn-sm danger";
-    q.onclick = async () => {
-      try { await invoke("plugin_disable", { name }); toast("已隔离插件：" + name, "success"); }
-      catch (e) { toast("隔离失败：" + e, "error"); }
-      loadDiag();
-    };
-    row.appendChild(q); box.appendChild(row);
-  }
-  for (const name of d.disabled || []) {
-    const row = document.createElement("div"); row.className = "row";
-    row.appendChild(el("span", name + "（已隔离）"));
-    const back = el("button", "恢复"); back.className = "btn-sm";
-    back.onclick = async () => {
-      try { await invoke("plugin_enable", { name }); toast("已恢复插件：" + name, "success"); }
-      catch (e) { toast("恢复失败：" + e, "error"); }
-      loadDiag();
-    };
-    row.appendChild(back); box.appendChild(row);
-  }
-  const rej = ((d.assembly || {}).rejections) || [];
-  const h = el("h4", "装配拒绝（" + rej.length + "）"); box.appendChild(h);
-  for (const r of rej) box.appendChild(el("p", r.id + ": " + JSON.stringify(r.reason)));
-  const warns = ((d.assembly || {}).contract_warnings) || [];
-  if (warns.length) {
-    box.appendChild(el("h4", "契约缺口（" + warns.length + "）"));
-    for (const w of warns) box.appendChild(el("p", w));
-  }
-}
-function initMemory() {
-  const input = $("memory-input");
-  const add = async () => {
-    if (!input.value.trim()) return;
-    try {
-      const r = await invoke("memory_set", { text: input.value });
-      const msg = r.recorded ? "已记住" : "已在（去重）";
-      $("memory-status").textContent = msg;
-      toast(msg, r.recorded ? "success" : "info");
-      input.value = ""; await loadMemory();
-    } catch (e) { toast("记忆写入失败：" + e, "error"); }
-  };
-  $("memory-add").onclick = add;
-  // 与面板输入框同一 IME 双锁。
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) add();
-  });
-  $("memory-undo").onclick = async () => {
-    try {
-      const r = await invoke("memory_undo");
-      const msg = r.undone ? "已撤回一版" : "无可撤";
-      $("memory-status").textContent = msg;
-      toast(msg, "info");
-      await loadMemory();
-    } catch (e) { toast("撤回失败：" + e, "error"); }
-  };
-  // 破坏性二次确认：第一次武装，第二次执行；超时缴械（不留悬空武装）。
-  let armed = false, armTimer = null;
-  const disarm = () => { armed = false; $("memory-clear").textContent = "清空"; if (armTimer) clearTimeout(armTimer); };
-  $("memory-clear").onclick = async () => {
-    if (!armed) {
-      armed = true; $("memory-clear").textContent = "确认清空？再点执行";
-      armTimer = setTimeout(disarm, 8000);
-      return;
-    }
-    disarm();
-    try {
-      await invoke("memory_clear", { yes: true });
-      $("memory-status").textContent = "已清空";
-      toast("记忆已清空", "success");
-      await loadMemory();
-    } catch (e) { toast("清空失败：" + e, "error"); }
-  };
-}
 // ── 设置（对标 web SettingsOverlay：横排分区导航 + 卡片化内容；只画真实快照）──
 let settingsSection = "general";
 let pvEditingEnabled = true;
@@ -1355,54 +1311,171 @@ function settingsValue(v) {
   if (v === null || v === undefined || v === "") return "—";
   return String(v);
 }
+// ── 对话框芯片（2026-10-18）：模型/权限状态就近展示 + 点开即切。
+// 单一真源：档位标签来自 snap.policy_grades（与设置·通用同表），模型标签来自
+// snap.chat_target + providers（后端投影）。菜单只在开前重建 —— 过期菜单会点出意外。
+let settingsSnap = null; // 最近一次 settings_snapshot（芯片/设置共用同一份读数）
+function policyGradeOf(snap, id) {
+  const grades = (snap && snap.policy_grades) || [];
+  return grades.find((g) => g.id === id) || (id === "enforce" ? grades.find((g) => g.id === "auto") : null);
+}
+function policyShortLabel(snap, id) {
+  const g = policyGradeOf(snap, id);
+  return g ? String(g.label).split("（")[0] : (id || "—");
+}
+function chatTargetLabel(snap) {
+  const t = (snap && snap.chat_target) || { kind: "env" };
+  if (t.kind === "echo") return "本地回显";
+  if (t.kind === "provider") {
+    const p = ((snap && snap.providers) || []).find((x) => x.name === t.name);
+    return t.name + (p && p.model ? " · " + p.model : "");
+  }
+  const eng = String((snap && snap.chat_engine) || "");
+  if (!eng) return "本地回显（env 缺省）";
+  return engineLabel(eng) + ((snap && snap.chat_model) ? " · " + snap.chat_model : "");
+}
+function renderChips(snap) {
+  settingsSnap = snap;
+  const m = $("chip-model-label"); if (m) m.textContent = chatTargetLabel(snap);
+  const p = $("chip-policy-label"); if (p) p.textContent = policyShortLabel(snap, snap.policy_mode);
+}
+function chipMenuRow(label, tail, active, disabled) {
+  const b = document.createElement("button");
+  b.className = "menu-row" + (active ? " active" : "");
+  b.setAttribute("role", "menuitemradio");
+  b.setAttribute("aria-checked", String(!!active));
+  if (disabled) b.disabled = true;
+  const name = el("span", label); name.className = "menu-name";
+  b.appendChild(name);
+  if (tail) { const t = el("small", tail); b.appendChild(t); }
+  return b;
+}
+function buildChipModelMenu(snap) {
+  const menu = $("chip-model-menu"); if (!menu) return;
+  menu.replaceChildren();
+  const t = (snap && snap.chat_target) || { kind: "env" };
+  const head = el("div", "下次发送使用"); head.className = "menu-hint"; menu.appendChild(head);
+  const engNow = String((snap && snap.chat_engine) || "");
+  const envShort = engNow
+    ? (engineLabel(engNow) + ((snap && snap.chat_model) ? " · " + snap.chat_model : ""))
+    : "本地回显";
+  const envRow = chipMenuRow("跟随环境", t.kind === "env" ? "当前" : envShort, t.kind === "env", false);
+  envRow.title = "NEOBOT_ENGINE / NEOBOT_MODEL 口径";
+  envRow.onclick = () => setChatTarget("env", null);
+  menu.appendChild(envRow);
+  const echoRow = chipMenuRow("本地回显（echo）", t.kind === "echo" ? "当前" : "", t.kind === "echo", false);
+  echoRow.onclick = () => setChatTarget("echo", null);
+  menu.appendChild(echoRow);
+  const ps = (snap && snap.providers) || [];
+  if (ps.length) { const sep = el("div", ""); sep.className = "menu-sep"; menu.appendChild(sep); }
+  for (const p of ps) {
+    const active = t.kind === "provider" && t.name === p.name;
+    const row = chipMenuRow(p.name, active ? "当前" : (p.enabled ? (p.model || "模型未定") : "已停用"), active, !p.enabled);
+    if (p.enabled) row.onclick = () => setChatTarget("provider", p.name);
+    else row.title = "端点已停用（设置 → 模型 里可启用）";
+    menu.appendChild(row);
+  }
+  if (!ps.length) { const h = el("div", "端点表为空：设置 → 模型 里添加端点"); h.className = "menu-hint"; menu.appendChild(h); }
+}
+// 权限芯片菜单（2026-10-18 用户指令「机制进化」）：后端逐动作判级，菜单只留三枚
+// 入口 —— 智能（缺省：规则放行即干 / 问转挂批 / 拒即停）、全放行（Bypass）、
+// 全确认（Manual）。其余档位（accept_edits / plan / auto / dry_run / enforce 旧名）
+// API / env 仍可达，只是不再占据菜单（grade_list 全表不缩，缩的是呈现面）。
+function buildChipPolicyMenu(snap) {
+  const menu = $("chip-policy-menu"); if (!menu) return;
+  menu.replaceChildren();
+  const head = el("div", "权限：后端逐动作判级（下一轮生效）"); head.className = "menu-hint"; menu.appendChild(head);
+  const menuIds = ["smart", "bypass", "manual"];
+  for (const g of ((snap && snap.policy_grades) || []).filter((g) => menuIds.includes(g.id))) {
+    const active = g.id === snap.policy_mode;
+    const row = chipMenuRow(g.label, active ? "当前" : (g.available ? "" : (g.reason || "不可用")), active, !g.available);
+    if (g.available) row.onclick = () => setPolicyMode(g.id);
+    else row.title = g.reason || "不可用";
+    menu.appendChild(row);
+  }
+  // 现档不在这三枚内（API/env 设的余档）：照实报一句，不藏也不假装是别的档。
+  if (snap && !menuIds.includes(snap.policy_mode)) {
+    const cur = el("div", "当前档位：" + policyShortLabel(snap, snap.policy_mode) + "（API/env 设置，未列于此菜单）");
+    cur.className = "menu-hint"; menu.appendChild(cur);
+  }
+  const src = el("div", (snap && snap.policy_override) ? "来源：桌面选择（desktop.json）" : "来源：NEOBOT_POLICY / 缺省");
+  src.className = "menu-hint"; menu.appendChild(src);
+}
+function closeChipMenus() {
+  for (const which of ["model", "policy"]) {
+    const b = $("chip-" + which), m = $("chip-" + which + "-menu");
+    if (b) b.setAttribute("aria-expanded", "false");
+    if (m) m.hidden = true;
+  }
+}
+function toggleChipMenu(which) {
+  const btn = $("chip-" + which), menu = $("chip-" + which + "-menu");
+  if (!btn || !menu) return;
+  const want = menu.hidden;
+  closeChipMenus();
+  if (!want) return;
+  const build = which === "model" ? buildChipModelMenu : buildChipPolicyMenu;
+  if (settingsSnap) build(settingsSnap);
+  else invoke("settings_snapshot").then((s) => { renderChips(s); build(s); }).catch(() => {});
+  menu.hidden = false;
+  btn.setAttribute("aria-expanded", "true");
+}
+async function setChatTarget(kind, name) {
+  try {
+    await invoke("set_chat_target", { kind, name: name || null });
+    closeChipMenus();
+    toast("模型已切换（下次发送生效）", "success");
+    await loadSettings().catch(() => {});
+  } catch (e) { toast("切换失败：" + e, "error"); }
+}
+async function setPolicyMode(id) {
+  try {
+    await invoke("set_policy_mode", { mode: id });
+    closeChipMenus();
+    toast("权限档位已切换（下一轮生效）", "success");
+    await loadSettings().catch(() => {});
+  } catch (e) { toast("切换失败：" + e, "error"); }
+}
+async function setTheme(mode) {
+  try {
+    await invoke("set_theme", { theme: mode });
+    toast("主题已切换：" + ({ system: "跟随系统", light: "浅色", dark: "深色" }[mode] || mode), "success");
+    await loadSettings().catch(() => {});
+  } catch (e) { toast("切换失败：" + e, "error"); }
+}
 function renderSettingsGeneral(snap) {
   const box = $("settings-sec-general"); if (!box) return;
   box.replaceChildren();
-  const grades = setCard("权限策略", "工具调用前的审批梯度；不可用档位置灰并写出原因，不在 UI 里假装能点。");
-  for (const g of snap.policy_grades || []) {
-    const row = document.createElement("div");
-    row.className = "grade-row" + (g.available ? " on" : " off");
-    const dot = document.createElement("span"); dot.className = "g-dot"; row.appendChild(dot);
-    row.appendChild(el("span", g.label));
-    const cur = g.id === snap.policy_mode || (snap.policy_mode === "enforce" && g.id === "auto");
-    if (cur) {
-      row.classList.add("active");
-      const p = el("span", "当前"); p.className = "set-pill"; row.appendChild(p);
-    } else if (!g.available) {
-      const r = el("span", g.reason || "不可用"); r.className = "g-reason"; row.appendChild(r);
-    }
-    if (!g.available) row.title = g.reason || "不可用";
-    grades.appendChild(row);
+  // ① 权限策略（2026-10-18 机制进化）：缺省「智能」——后端逐动作判级：规则放行
+  //    的动作直接执行；规则要问的转挂批（人不在场不冻住整轮）；规则拒绝的才停。
+  //    设置里不摆梯度、不放速选 —— 状态与切换都在对话框旁的「权限」芯片
+  //    （三枚入口：智能 / 全放行 / 全确认；下一轮生效），此处只报当前 + 说清去哪切。
+  const pol = setCard("权限策略", "缺省「智能」：后端按规则逐动作判级 —— 放行的直接干、要问的转挂批（不冻住整轮）、拒绝的才停下，全程留审计。要强制总口径（全放行 / 全确认）时点对话框旁的「权限」芯片，下一轮生效。");
+  pol.appendChild(setRow("当前", policyShortLabel(snap, snap.policy_mode) + (snap.policy_override ? "（桌面选择）" : "（缺省 / 环境）")));
+  box.appendChild(pol);
+
+  // ② 外观（2026-10-18 新增）：主题三态。落盘 desktop.json；NEOBOT_THEME 为没选过时的缺省。
+  const ap = setCard("外观", "主题即时生效并记住（~/.neobot/desktop.json）；NEOBOT_THEME 环境变量在没做过选择时生效。");
+  const themeNames = { system: "跟随系统", light: "浅色", dark: "深色" };
+  ap.appendChild(setRow("主题", themeNames[snap.theme] || String(snap.theme || "—")));
+  const trow = document.createElement("div"); trow.className = "chip-row";
+  for (const id of ["system", "light", "dark"]) {
+    const b = document.createElement("button");
+    b.textContent = themeNames[id];
+    if (snap.theme === id) b.classList.add("active");
+    b.onclick = () => setTheme(id);
+    trow.appendChild(b);
   }
-  box.appendChild(grades);
+  ap.appendChild(trow);
+  box.appendChild(ap);
 
   const comp = setCard("电脑访问", "代理能碰哪些电脑 / 主机。");
-  comp.appendChild(setRow("允许操作电脑", snap.computer_allow ? "是" : "否"));
+  // ⛔ 曾写 `snap.computer_allow ? "是" : "否"`：数组恒真 ⇒ 空表（全拒）也显示“是”。
+  comp.appendChild(setRow("允许操作电脑", (snap.computer_allow || []).length ? "是（" + snap.computer_allow.length + " 项）" : "否（全拒）"));
   comp.appendChild(setRow("允许主机", settingsValue(snap.computer_hosts)));
   comp.appendChild(setRow("额外拒绝", settingsValue(snap.extra_deny)));
   comp.appendChild(setRow("人工接管", snap.human_has_control ? "开" : "关"));
   box.appendChild(comp);
-}
-function renderSettingsRuntime(snap) {
-  const box = $("settings-sec-runtime"); if (!box) return;
-  box.replaceChildren();
-  const engine = setCard("引擎", "运行时真值；空 = 缺省 echo。模型随 NEOBOT_ENGINE / NEOBOT_MODEL 生效。");
-  engine.appendChild(setRow("聊天引擎", engineLabel(snap.chat_engine)));
-  engine.appendChild(setRow("聊天模型", snap.chat_model || "引擎缺省 / 不使用", { dim: !snap.chat_model }));
-  engine.appendChild(setRow("配置引擎", engineLabel(snap.engine), { dim: true, title: "NeobotConfig 中的引擎（环境变量未覆盖时）" }));
-  engine.appendChild(setRow("最大步数", String(snap.max_steps ?? "—")));
-  box.appendChild(engine);
-
-  const budget = setCard("写预算", "单次 / 单轮 / 单任务的写盘上限。");
-  const wb = snap.write_budget || {};
-  budget.appendChild(setRow("单次写入", fmtBytes(wb.max_single_write_bytes)));
-  budget.appendChild(setRow("单轮写入", fmtBytes(wb.max_turn_write_bytes)));
-  budget.appendChild(setRow("单任务写入", fmtBytes(wb.max_task_write_bytes)));
-  box.appendChild(budget);
-
-  const env = setCard("环境");
-  env.appendChild(setRow("DSH API", snap.dsh_api_configured ? "已配置" : "未配置", { dim: !snap.dsh_api_configured }));
-  box.appendChild(env);
 }
 function resetProviderForm() {
   for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
@@ -1477,50 +1550,106 @@ function renderSettingsProviders(snap) {
     pb.appendChild(d);
   }
 }
-function renderSettingsPlugins(snap) {
-  const box = $("settings-sec-plugins"); if (!box) return;
-  box.replaceChildren();
-  const plugins = snap.plugins || [];
-  const disabled = snap.disabled || [];
-  const card = setCard("插件隔离", "与 CLI `neobot plugin` 同语义；隔离后插件不再装配，恢复即可重用。缺目录不报错。");
-  if (!plugins.length && !disabled.length) {
-    card.appendChild(el("p", "未发现插件。"));
-    box.appendChild(card);
-    return;
-  }
-  const live = plugins.filter(p => !disabled.includes(p));
-  for (const name of live) {
-    const row = document.createElement("div"); row.className = "row";
-    row.appendChild(el("span", name));
-    const q = el("button", "隔离"); q.className = "btn-sm danger";
-    q.onclick = async () => {
-      try { await invoke("plugin_disable", { name }); toast("已隔离插件：" + name, "success"); }
-      catch (e) { toast("隔离失败：" + e, "error"); }
-      loadSettings();
-    };
-    row.appendChild(q); card.appendChild(row);
-  }
-  for (const name of disabled) {
-    const row = document.createElement("div"); row.className = "row";
-    row.appendChild(el("span", name + "（已隔离）"));
-    const back = el("button", "恢复"); back.className = "btn-sm";
-    back.onclick = async () => {
-      try { await invoke("plugin_enable", { name }); toast("已恢复插件：" + name, "success"); }
-      catch (e) { toast("恢复失败：" + e, "error"); }
-      loadSettings();
-    };
-    row.appendChild(back); card.appendChild(row);
-  }
-  box.appendChild(card);
-}
-
 async function loadSettings() {
   const snap = await invoke("settings_snapshot");
+  renderChips(snap);
   renderSettingsGeneral(snap);
   renderSettingsProviders(snap);
-  renderSettingsRuntime(snap);
-  renderSettingsPlugins(snap);
+  // 右栏宽度回灌（拖拽持久化读面，2026-10-18）：快照带 panel_width（null = 未拖过
+  // ⇒ CSS 缺省）。applyPanelWidth/抓手注入只在 07 一处，这里只回灌。
+  if (typeof snap.panel_width === "number") applyPanelWidth(snap.panel_width);
   setSettingsSection(settingsSection);
+  // 插件面按需装载（2026-10-18）：曾在 loadSettings 里急加载 ⇒ 每次开设置都发一次
+  // view|plugins 遥测（嘴上说没看却记了看）。切到插件 tab（boot 接线）或刷新时
+  // 人本就在插件 tab 才拉。
+  if (settingsSection === "plugins") await renderSettingsPlugins();
+}
+
+// ── 插件面（与 provider 卡同语汇）：已加载 = 名 + 契约代次/权威 + 隔离按钮；
+// 已隔离 = 名 + 恢复按钮。空列画空态；SafeMode 照实提示（不假装读到了）。
+// 命令与 CLI `neobot plugin` 同源（plugin_disable/plugin_enable），零新语义。
+async function renderSettingsPlugins() {
+  const box = $("plugins-box"); if (!box) return;
+  box.replaceChildren();
+  let res;
+  try { res = await invoke("plugins_list"); }
+  catch (e) { box.appendChild(setCard("插件清单读取失败", String(e))); return; }
+  const loaded = res.loaded || [];
+  const disabled = res.disabled || [];
+  if (res.safe_mode) {
+    const sm = el("p", "⚠️ SafeMode：本轮不读插件目录（NEOBOT_SAFE_MODE=1）。");
+    sm.className = "muted"; box.appendChild(sm);
+  }
+  if (!loaded.length && !disabled.length) {
+    box.appendChild(setCard("还没有插件", "把 <name>.json 放进 data_dir/plugins/ 即被发现；与 CLI「neobot plugin」同源。"));
+    return;
+  }
+  const sum = el("p", "已加载 " + loaded.length + " · 已隔离 " + disabled.length);
+  sum.className = "muted"; box.appendChild(sum);
+  for (const p of loaded) {
+    const d = document.createElement("div"); d.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", (p.name || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", p.name));
+    const line = el("div", (p.description || "无说明") + (p.command ? " · " + p.command : ""));
+    line.className = "provider-line"; line.title = line.textContent;
+    hl.appendChild(line);
+    head.appendChild(hl);
+    const st = el("span", "启用"); st.className = "card-state ok";
+    head.appendChild(st);
+    d.appendChild(head);
+    const meta = el("div",
+      "契约代次 " + (p.schema_version || 0) + " · 权威 " + (p.authority || "undeclared") +
+      (p.complete ? " · 契约齐备" : ""));
+    meta.className = "card-desc"; d.appendChild(meta);
+    // 契约缺口照实上桌（「缺覆盖 = unknown 而非 absence」）：默认折叠，
+    // blocking 项红色点名 —— 数字不得被读成「已验证」。
+    const gaps = p.gaps || [];
+    if (gaps.length) {
+      const blocking = gaps.filter((g) => g.blocking).length;
+      const det = document.createElement("details"); det.className = "card-gaps";
+      det.appendChild(el("summary", "契约缺口 " + gaps.length + (blocking ? "（阻断 " + blocking + "）" : "（均不阻断）")));
+      const ul = document.createElement("ul"); ul.className = "gap-list";
+      for (const g of gaps) {
+        const li = el("li", g.code + " — " + g.detail);
+        if (g.blocking) li.className = "blocking";
+        ul.appendChild(li);
+      }
+      det.appendChild(ul); d.appendChild(det);
+    }
+    const row = document.createElement("div"); row.className = "btn-row";
+    const off = el("button", "隔离");
+    off.onclick = async () => {
+      try { await invoke("plugin_disable", { name: p.name }); toast("已隔离插件：" + p.name, "success"); }
+      catch (e) { toast("隔离失败：" + e, "error"); }
+      renderSettingsPlugins();
+    };
+    row.appendChild(off); d.appendChild(row);
+    box.appendChild(d);
+  }
+  for (const name of disabled) {
+    const d = document.createElement("div"); d.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", (name || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", name));
+    const line = el("div", "已隔离（disabled/）"); line.className = "provider-line";
+    hl.appendChild(line); head.appendChild(hl);
+    const st = el("span", "隔离"); st.className = "card-state"; head.appendChild(st);
+    d.appendChild(head);
+    const row = document.createElement("div"); row.className = "btn-row";
+    const on = el("button", "恢复"); on.className = "primary";
+    on.onclick = async () => {
+      try { await invoke("plugin_enable", { name }); toast("已恢复插件：" + name, "success"); }
+      catch (e) { toast("恢复失败：" + e, "error"); }
+      renderSettingsPlugins();
+    };
+    row.appendChild(on); d.appendChild(row);
+    box.appendChild(d);
+  }
 }
 
 async function loadApprovals() {
@@ -1529,6 +1658,13 @@ async function loadApprovals() {
   const items = res.findings || [];
   const cnt = $("approval-count");
   if (cnt) cnt.textContent = items.length ? String(items.length) : "";
+  // 导航行徽标（2026-10-18 合并后）：待批数在侧栏用户菜单的「任务」行也可见 ——
+  // 审批不再是独立 tab，队列非空时必须人不在任务页也看得见（零则收）。
+  const navCnt = $("nav-approval-count");
+  if (navCnt) {
+    navCnt.textContent = items.length ? String(items.length) : "";
+    navCnt.hidden = !items.length;
+  }
   if (!items.length) { box.appendChild(el("p", "队列为空（无待决 finding）。")); return; }
   for (const f of items) {
     // rakazo McpApprovalCard 语汇：badge + headline(title/summary) + description + actions
@@ -2246,40 +2382,11 @@ function initChat() {
     await refreshConvoList();
   };
 }
-// 联网搜索/抓取（与 composer 同一 IME 双锁；busy 态防连击）。
-function initWeb() {
-  const q = $("web-q"), url = $("web-url"), out = $("web-out"), st = $("web-status");
-  let busy = false;
-  // 空结果不摆空盒子（`hidden` 与内容同步，别让面板出现无解释的空框）。
-  const put = (text) => { out.textContent = text; out.hidden = !String(text).trim(); };
-  const search = async () => {
-    if (busy || !q.value.trim()) return;
-    busy = true; st.textContent = "搜索中…";
-    try {
-      const r = await invoke("web_search", { query: q.value, count: 5 });
-      put(r.text); st.textContent = "done";
-    } catch (e) { st.textContent = "失败：" + e; }
-    busy = false;
-  };
-  const fetch = async () => {
-    if (busy || !url.value.trim()) return;
-    busy = true; st.textContent = "抓取中…";
-    try {
-      const r = await invoke("web_fetch", { url: url.value });
-      put(r.text.slice(0, 8000)); st.textContent = "done";
-    } catch (e) { st.textContent = "失败：" + e; }
-    busy = false;
-  };
-  $("web-go").onclick = search;
-  $("web-fetch-go").onclick = fetch;
-  const clr = $("web-clear");
-  if (clr) clr.onclick = () => { put(""); st.textContent = "结果会显示在这里（搜索与抓取共用；空输入本地拒）。"; };
-  const imeEnter = (fn) => (e) => {
-    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) fn();
-  };
-  q.addEventListener("keydown", imeEnter(search));
-  url.addEventListener("keydown", imeEnter(fetch));
-}
+// 联网搜索/抓取（2026-10-18 整合撤除手操面）：web_search / web_fetch 是 agent 工具
+// （nt_agent 工具环 2452-2453 注册），对话内自动调用即「插件化自动调用」；
+// 原「搜索」面板（web-q / web-url / web-out）连同 initWeb 一并删除。
+// Tauri 命令本体保留（后端能力未动，只是不再有专属手操面板）。
+
 // S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
 // 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
 const ACTIONS = [
@@ -2287,17 +2394,13 @@ const ACTIONS = [
   { label: "电脑：接管控制", cli: "UI 接管层；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
   { label: "例行：新建 routine", cli: "写口 routine_register（≥900s / ≤2000 字 / 同名拒）", run: () => { setPanel("routine", true); $("rt-name").focus(); } },
   { label: "例行：刷新清单", cli: "读口 routines_list", run: () => { setPanel("computer", true); loadRoutines().catch(() => {}); } },
-  { label: "任务：刷新最近任务", cli: "读口 tasks_recent（按会话分组展示）", run: () => setPanel("tasks", true) },
+  { label: "任务与审批：刷新", cli: "读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）", run: () => setPanel("tasks", true) },
   { label: "会话：流式发送", cli: "写口 chat_send_stream（事件 chat-delta/chat-done）", run: () => $("chat-input").focus() },
   { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
   { label: "会话：搜消息", cli: "读口 convo_search", run: () => { toggleSearch(true); $("chat-search").focus(); } },
   { label: "会话：刷新列表", cli: "读口 convo_list（含 preview / last_at / task_count）", run: () => refreshConvoList().catch(() => {}) },
-  { label: "面板：记忆", cli: "读口 memory_get；写口 memory_set/undo/clear", run: () => setPanel("memory", true) },
-  { label: "诊断：刷新", cli: "读口 diagnostics（装配+计数+插件清单）", run: () => setPanel("diag", true) },
-  { label: "审批：刷新队列", cli: "读口 approvals_pending", run: () => setPanel("approvals", true) },
-  { label: "搜索：联网", cli: "写口 web_search / web_fetch（空输入本地拒）", run: () => { setPanel("web", true); $("web-q").focus(); } },
-  { label: "录屏：面板", cli: "读口 screen_record_list；写口 screen_record_start/stop", run: () => setPanel("screenrec", true) },
-  { label: "设置：通用 / 模型 / 运行", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
+  { label: "电脑：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop（2026-10-18 并入电脑面）", run: () => { setPanel("computer", true); loadScreenRecordings().catch(() => {}); } },
+  { label: "设置：通用 / 模型 / 插件", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
   { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
 ];
@@ -2344,13 +2447,31 @@ async function boot() {
   wire("panel-toggle", () => toggleComputerPanel());
   // 对标 demo：点左上代理名 = 进设置（demo `name-btn → openSettings`）。
   wire("name-btn", () => setPanel("settings", true));
-  wire("tasks-refresh", () => loadTasks().catch(() => {}));
-  wire("approvals-refresh", () => loadApprovals().catch(() => {}));
-  wire("memory-refresh", () => loadMemory().catch(() => {}));
+  wire("tasks-refresh", () => { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); });
   wire("settings-refresh", () => loadSettings().catch(() => {}));
-  for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => setSettingsSection(b.dataset.sec);
+  // 对话框芯片（2026-10-18）：模型/权限状态就近展示，点开即切（菜单内容开前重建）。
+  wire("chip-model", () => toggleChipMenu("model"));
+  wire("chip-policy", () => toggleChipMenu("policy"));
+  wire("plugin-install", async () => {
+    try {
+      const r = await invoke("plugin_install");
+      if (r && r.cancelled) return;
+      toast("已安装插件：" + (r.installed || ""), "success");
+      renderSettingsPlugins().catch(() => {});
+    } catch (e) { toast("安装失败：" + e, "error"); }
+  });
+  // 分区激活统一入口（2026-10-18）：点选与键盘同路 —— 懒装载必须都走这里，
+  // 否则键盘切到插件分区时对面是空的（旧接线只有鼠标 onclick 装）。
+  // 2026-10-18 用户指令：记忆 / 运行两分区撤出设置（信息如需展示走对话流式面），
+  // 懒装载只剩插件一处。
+  const activateSettingsTab = (b) => {
+    setSettingsSection(b.dataset.sec);
+    // 插件面按需装载（2026-10-18）：曾随 loadSettings 急加载 ⇒ 开设置即发一次
+    // view|plugins 遥测；现在人真切到这个 tab 才拉（远归因见 08 loadSettings 注释）。
+    if (b.dataset.sec === "plugins") renderSettingsPlugins().catch(() => {});
+  };
+  for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => activateSettingsTab(b);
   wire("pv-reset", () => resetProviderForm());
-  wire("diag-refresh", () => loadDiag().catch(() => {}));
   wire("sb-user", () => toggleUserMenu());
   for (const b of document.querySelectorAll("#sb-menu .menu-row")) {
     b.onclick = () => {
@@ -2363,6 +2484,9 @@ async function boot() {
     const t = e.target;
     if (!t || !t.closest) return;
     if (!t.closest("#sb-menu") && !t.closest("#sb-user")) setUserMenu(false);
+    // 芯片菜单同律：点外即收（含点另一枚芯片 —— toggleChipMenu 内先收后开）。
+    if (!t.closest("#chip-model") && !t.closest("#chip-model-menu") &&
+        !t.closest("#chip-policy") && !t.closest("#chip-policy-menu")) closeChipMenus();
   });
   // 用户菜单键盘可达：与 role=menu 匹配（Esc 回焦触发器，方向键/Home/End 移动）。
   document.addEventListener("keydown", (e) => {
@@ -2381,7 +2505,8 @@ async function boot() {
       (e.key === "Home" ? rows[0] : rows[rows.length - 1]).focus();
     }
   });
-  // 设置分区 tab 的键盘语义（role=tablist：←/→ 循环、Home/End 跳转并激活）。
+  // 设置分区 tab 的键盘语义（role=tablist：←/→ 循环、Home/End 跳转并激活；
+  // 2026-10-18：激活统一走 activateSettingsTab —— 键盘切换同样触发懒装载）。
   document.addEventListener("keydown", (e) => {
     const tabs = Array.from(document.querySelectorAll(".settings-tab"));
     const i = tabs.indexOf(document.activeElement);
@@ -2394,7 +2519,7 @@ async function boot() {
     if (n < 0) return;
     e.preventDefault();
     tabs[n].focus();
-    setSettingsSection(tabs[n].dataset.sec);
+    activateSettingsTab(tabs[n]);
   });
   wire("panel-settings", () => setPanel("settings", true));
   for (const b of document.querySelectorAll(".panel-x")) b.onclick = () => togglePanel();
@@ -2442,10 +2567,12 @@ async function boot() {
     } catch (e) { toast("保存失败：" + e, "error"); }
   });
   $("sidebar-search").addEventListener("input", (e) => renderConvoList(e.target.value));
-  // Esc 顺序：先收接管层，再收搜索命中（都不关面板模式 —— 面板不是模态）。
+  // Esc 顺序：先收接管层，再收芯片菜单，再收搜索命中（都不关面板模式 —— 面板不是模态）。
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("takeover").hidden) { closeTakeover(); return; }
+    const cm = $("chip-model-menu"), cp = $("chip-policy-menu");
+    if ((cm && !cm.hidden) || (cp && !cp.hidden)) { closeChipMenus(); return; }
     if (document.querySelector(".sidebar.open")) { toggleBots(false); if ($("bots-toggle")) $("bots-toggle").focus(); return; }
     const hits = $("chat-hits");
     if (hits.classList.contains("open")) { hits.classList.remove("open"); hits.replaceChildren(); }
@@ -2453,7 +2580,7 @@ async function boot() {
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); togglePanel(); }
   });
-  initChat(); initMemory(); initWeb(); initScreenRec(); initRoutines(); initPalette();
+  initChat(); initPanelResizer(); initScreenRec(); initRoutines(); initPalette();
   syncTopbar();
   renderDesktop($("mini-desk"), false);
   setPanel("computer", true);

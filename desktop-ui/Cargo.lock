@@ -4282,6 +4282,7 @@ dependencies = [
  "lru",
  "lz4_flex",
  "md-5 0.10.6",
+ "mio",
  "neotrix-audit",
  "neotrix-consciousness",
  "neotrix-gateway",
