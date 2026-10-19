@@ -671,3 +671,118 @@ gate rc=0
 - ☑ 时间戳实测：本节一切时刻以 `date` 现取（如 09:30:19 CST），不凭印象。
 - ☑ 三载体对账：TODO.yml（8 条在账）/ session 工单（C23 提交、push+派发 已勾；监视/§9.16/清收 收尾中）/ 本交接件（本节）。
 - ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）；run-67 落地追加后再 stamp。
+
+---
+
+## 9.17 run-67 落地定性（`39185326742` @`4e19aaf08`，34 jobs：24S / 10F / 0C）+ 元门双探针双修（`d8b1ec196`）+ ci.yml windows 语义修复（`b6c76efa1`）+ windows 编译批 1/2（`a11ff7a1d`）+ TODO 回填（`80cf03b8a`）（2026-10-19 10:0x–12:2x，同窗续）
+
+### A. run-67 总账（`/private/tmp/run67_jobs_final.json`）
+
+- **24 success / 10 failure / 0 cancelled**（run-66 = 22S/12F/0C）。⛔ 早前 `run67_jobs.json` 为运行中快照（test(macos) 记 `None`）——已弃用，验收以 `_final` 为准。
+- 10 红谱系（逐条定性）：
+
+| # | 红腿 | 定性 | 处置 |
+|---|---|---|---|
+| 1 | check (ubuntu) | 元门双探针 **ubuntu-only 假红**：① dead-config 探针 77,411B>64KiB 管道 SIGPIPE=141（pipefail）；② commit-deletions 探针沙箱 git 无身份 ⇒ idx_del=0 ⇒ PROBE-BROKEN rc=2 | ✅ 双修 `d8b1ec196`（见 B） |
+| 2 | check (macos) | 探针失败 **0**（dead-config Q1=0 @:851 / commit-deletions Q1b=0 @:872 实证）；余红=3 恒红存量 | 存量登记 |
+| 3 | check (windows) | 「Provision PyYAML」步=bash 语法（`2>/dev/null`、`{…;}`）；pwsh 下 `{…}` 是 scriptblock **字面量**（不求值）⇒ pip 回退链从不执行/步骤假成功 | ✅ `shell: bash`（`b6c76efa1`）；T0 旧红授权 windows 编译批 |
+| 4 | test (windows) | 双根因：① T0 smoke = windows 编译失败 ~30 错（11 文件，unix 形态未门控 + `-D warnings` cfg 空转）；② 「Job verdict」步 pwsh `ParserError: Missing type name after '['.` 结构性恒败（C23=`eab5fa55c` 引入、run-67 首跑暴露） | ②✅ `b6c76efa1`；①批 1/2 ✅ `a11ff7a1d`（10 文件）· 2/2 票 |
+| 5 | test (macos) | `cli_errors::exec_without_prompt_error_on_stderr` **挂死**（SLOW >900s → SIGKILL；`/private/tmp/log_test_macos.txt:2856+`）+ arch_constraints 15 空模块 / 7 L5 上行 + full_pipeline 2 条 | 票 `cli-errors-hang` + `architecture-constraints-ratchet` |
+| 6 | test (ubuntu) | 同族挂死（shard Summary `111 run: 110 passed (1 slow), 1 failed` @730.5s） | 同上票（本机单跑 1.47s 绿 ⇒ CI 环境特定） |
+| 7 | fmt (ubuntu/macos) | 存量 2087 文件 / 17,193 处 diff | 存量（`ci-fmt-drift`） |
+| 8 | coverage | 8 条环境依赖（semantic_lookup · refuses_outside_allowlist · detect_player · nt_model_cli::大输出不被误判超时 · nt_re_probe×2 · docker_fallback · rotate_ip） | 存量（`ci-residual-failures`） |
+| 9 | desktop | `check-layout.sh --strict`：**未获理由的根目录项 1 = `rust-toolchain.toml`**（C23 新建漏登记；01:26Z） | ⚙️ 他窗 `464da8c69` 已补白名单行(:61)；现树本机 `--strict` rc=0（41 根项/0 违规）待 run-68 复验 |
+
+- ⚠️ 遗留取证缺口（如实登记）：check(windows) 日志后台拉取两轮失败（并发读到陈旧 jobs 快照）⇒ 「PyYAML 步之后」的直接现场未取得；判据=pwsh scriptblock 语义 + 步内文件形态；run-68 直接观测补证。
+
+### B. 元门双探针根因与双修（`d8b1ec196`，25+/5−，2 文件）
+
+- 根因①：`check-dead-config-flag.sh` 探针 `echo|printf "$out" | grep -qF` 在 `set -o pipefail` 下，haystack **77,411B > 64KiB**（管道容量）⇒ grep 命中即退、printf 收 SIGPIPE=141 ⇒ 管道 rc=141。修：`case` 内建匹配（无子进程无管道）。
+- 根因②：`check-commit-deletions.sh` 沙箱 `git commit` 在无全局身份的 runner 报 `fatal: unable to auto-detect email address` ⇒ idx_del=0 ⇒ 自判 PROBE-BROKEN rc=2。修：探针内 `export GIT_AUTHOR_NAME/EMAIL`（⛔ 不用 `git config --local`——worktree local config 写向共享 `.git/config`，会污染）。
+- 验证：沙箱 ntclone@`4e19aaf08` 双 E2E（**无身份环境 rc=2→0**）；meta-gate `--only` **Q1=0 / Q1b=0**。
+- 推送：`d8b1ec196` 已随他窗 12:04 推送先达 origin（本窗 push 时实测已在远端）。
+- meta-gate 语义（判读用）：Q2=门 `--strict` rc（非零→恒红桶）· Q1=探针 rc（want_rc 取登记表 col4，缺省 0）· Q1b=登记表独有行；无登记探针的门默认跑 `{GATE} --strict` 且 want_rc=1。
+
+### C. 探针清扫批裁定 + 8 门量测
+
+- 8 门输出量测：check-unwrap 342B · silent-failure 524B · doc-claims 1454B(rc=1 存量红) · orphan-dirs 243B · executor-registry 135B · cli-plugin-descriptors 310B · agent-config 1333B · fake-signal 367B —— **全部远低于 64KiB** ⇒ 64KiB 竞态唯一越界者 = dead-config **77,288B**（假红已修）⇒ **清扫批裁定：不需要**；class 留痕（回访条件：任一门量测 >64KiB 或再遇假红）。
+- wrapper 吞参（转票 `dead-flag-wrapper-args`）：`check-dead-config-flag.sh` 第 12 行 exec 未透传 `--root "$ROOT"`（13–14 行注释错位）⇒ `--strict` 死通道；修须与 clean-tip（`199f35e`）**19 条**同批入 `dead-flag-baseline.txt`（只修 wrapper ⇒ meta-gate Q2 翻 1）。19 条清单见票。
+
+### D. ci.yml windows 语义修复（`b6c76efa1`）
+
+- ① test job 级 `defaults.run.shell: bash`（覆盖 verdict/T2 分片/parity/跨节点门 selftest+real 五步）——verdict 步 pwsh `ParserError: Missing type name after '['.`（`[ "${{ … }}" = "success" ]` 被当类型字面量）在 windows 结构性恒败。
+- ② check job「Provision PyYAML」步显式 `shell: bash` + python3 缺席回落 python——原单行 bash 语法在 pwsh 下 `{…}` 不求值 ⇒ pip 回退链从不执行/步骤假成功。
+- 验证：本机 `yaml.safe_load` 通过；windows 侧 run-68 复验。
+
+### E. windows 编译批 1/2（`a11ff7a1d`，10 文件 70+/12−）
+
+- 修法矩阵（run-67 错误码 → 修法）：
+
+| 文件 | run-67 错误 | 修法 |
+|---|---|---|
+| vsa_quantized.rs:137/143 | E0283×4（`gen()` 歧义；windows 依赖图含 encode_unicode 的 `FromIterator<Utf8Char> for Vec<u8>`） | `gen::<u8>()` 显式化 |
+| git_hook.rs:107/121 | E0433×2 `std::os::unix::fs::symlink` | `#[cfg(unix)]` + windows `fs::copy` 回退 |
+| safety.rs:272 | E0433（测试造 symlink） | 测试 `#[cfg(unix)]` |
+| persist_impl.rs:32/40/42 | E0433+E0599×2（PermissionsExt/from_mode） | 3 处 `#[cfg(unix)]` |
+| ip_rotator.rs:99/126/151 | unused×5（cfg 空转参数） | 参数下划线化 + 块内引用同步 |
+| nt_model_cli.rs:962 | unused `super::*`（模块内测试全 unix） | 模块整体 `#[cfg(unix)]` |
+| system_proxy.rs:597 | unused `os`（无 windows 臂） | 补 windows/其余平台断言 |
+| pipeline.rs:9 | unused `stream_http_to_fifo` | 导入 `#[cfg(unix)]`（调用点在 unix 块内） |
+| nt_re_probe.rs:131/133 | E0433+E0599（mode 位） | 分 unix/非 unix 两形态（扩展名白名单） |
+| nt_term_query.rs:38/80/81 | E0432 `mio::unix` + E0599 `as_raw_fd` | 函数+导入整体 `#[cfg(unix)]` + 非 unix `None` stub |
+
+- 验证：`cargo check -p neotrix --lib` rc=0 零新警告；`cargo test -p neotrix --lib` **14190 passed / 1 failed**（唯一红=他窗 WIP `nt_tui_app.rs:3857` vim 测试——其 diff 26 处触 vim/status_line 区域，与批无关）；`nt_lock_audit` **0 可疑**。
+- 交叉编译验证不可行（实证）：本机 rustup 在（`x86_64-pc-windows-msvc` target 已装），但 Cargo.lock 含 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys ⇒ 无 Windows SDK ⇒ **依赖层必挡** ⇒ windows 侧一律 CI（run-68）复验。
+- 余量（票 `windows-leg-compile-2of2`）：`proxy_control.rs`（`UnixListener/UnixStream` 全链 6 处 + E0282×5，需 API stub 设计）+ **bins**（check job `cargo check -p neotrix`（无 --lib）会编译 bins；T0 仅 `--lib` 故未暴露）。
+
+### F. 本机实红线（棘轮增量真值）
+
+- `test_no_empty_modules`（本机实跑）：**14 个空/桩模块**（名单入票）；CI macos @`4e19aaf08` 报 15 = 快照漂移。
+- `test_l5_no_upward_deps`：**7 条**（`handlers_consciousness/nt_audit.rs:486/:860` · `seal_loop.rs:640` · `core.rs:97` · `nt_repair_self_heal.rs:166/:186` · `evolution_daemon.rs:21`——与 B19 余 7 吻合）。
+- 定性：非 CI 环境依赖，**真存量债**（修法候选见票）。
+
+### G. 票与回填（`80cf03b8a`）
+
+- 新票 4：`windows-leg-compile-2of2`（高）· `architecture-constraints-ratchet`（中）· `cli-errors-hang`（中）· `dead-flag-wrapper-args`（中，含 19 条清单）。
+- 回填 2：`ci-residual-failures`（check(windows) PyYAML 定位 + 编译批 1/2 归属）· `integration-surface-burndown`（cli_errors 挂死族 / arch 族拆票交叉引用）。
+- `total_items` 12→16（对本提交时点 16 条为真）。
+- run-68 预期对照：clippy×2（1.94 钉版）沿用 §9.16 绿；check(ubuntu) 探针假红消；check(macos) 探针 Q1/Q1b=0；test(windows) verdict 可执行（T0 编译仍红=预期，2/2 前）；desktop `check-layout` 已归 0 待复验；coverage 8 条环境族续追。
+
+### H. 收工自查（模板 §8 逐项；2026-10-19 12:2x）
+
+#### 8.1 worktree 去向（`nt_worktree_gate.sh check` @12:16 实测，rc=0）
+
+```
+[worktree-gate] repo=/Users/neo/Downloads/neotrix mode=check
+[worktree-gate] ℹ️  **主树**：8 处未提交 | target 32052M（只报告，不影响退出码）
+[worktree-gate]    ⛔ 主树未提交改动**不在任何提交里**（AGENTS.md §1 收工义务）
+[worktree-gate]    提交：git add <显式路径> && git commit --only <同一批>（⛔ 共享 index 下禁 -A）
+[worktree-gate] worktree=0 个 | 合计 0M | target 占 0M
+[worktree-gate] 带未提交改动: 0 个 | 近3h有改动: 0 个
+[worktree-gate] 💾 兜底 patch 存量：18 个 / 26M（超7天未认领 15 个，认领后自行删除）
+GATE-RC=0
+```
+
+#### 8.2 未提交改动去向（快照 12:1x；gate 计 8 处未提交）
+
+| 内容 | 归属 | 去向 |
+|---|---|---|
+| 本窗 4 提交：`d8b1ec196`（探针）· `b6c76efa1`（ci.yml）· `a11ff7a1d`（windows 批）· `80cf03b8a`（TODO 回填） | 本窗 | 前三条已推（`199f35e47..a11ff7a1d`；`d8b1ec196` 随他窗先达）；`80cf03b8a` 已推（`ca23b302b..80cf03b8a`，远端 tip 实测=`80cf03b8a`） |
+| TODO.yml 他窗批：5 票（offline-mermaid-render-eval / motion-taste-merge / skill-tests-coverage / independent-read-protocol / decision-provenance-map）+ context 段落 + 计数 17 | 他窗 | 原样在工作树保留。本窗编辑经「移出（备份 md5 `1119059c…`）→ 从 HEAD 重建仅我版 → molt 16 条 OK → 提交 `80cf03b8a` → 复位（还原 md5 与备份逐字节一致）」手术；另修一处伪影：cli-errors-hang 证据文案（我的字段）对齐 HEAD |
+| `.neotrix/capability_registry.json` · `crates/neotrix-neobot/src/nt_http_engine.rs` · `nt_dialogue_tui.rs` · `nt_tui_app.rs`(+86) · `nt_io_provider/anthropic/anthropic.rs` · `.../openai/openai.rs` · `ABSORPTION-USER-BATCH-10-2026-10-19.md`(新) | 他窗 | 本窗零触碰（他窗活动中的 WIP） |
+
+- ⚠️ 合并态 molt 红（如实登记）：他窗批计数 17 vs 合并后实 **21** ⇒ `molt --check` 现为 **FAIL（R1：头数字撒谎）**；根因=两窗并批；修=`--apply` 一次（他窗接口自愈）。本窗**刻意未改其字段**（WIP 保护）；且 pre-commit 蜕皮门只在「提交包含 TODO.yml」时校验 ⇒ 本窗后续提交不受影响。
+- ⚠️ `meta.context` 本批叙述段未追加（他窗批占位该区）——信息在本节 + 票内。
+
+#### 8.3 门状态
+
+- worktree gate rc=0 · lock 审计 0 · `check-layout --strict` rc=0（41 根项/0 违规）· yaml.safe_load 通过 · molt：合并态红（见 8.2 注，他窗修）· `cargo check --lib` rc=0 / `cargo test --lib` 14190✓。
+- 未跑：`--all-targets`（与他窗构建让位，R-DISK-4）；windows 侧一切（无本机工具链，见 E）。
+
+#### 8.4 记录硬核验
+
+- ☑ 推送实录：`199f35e47..a11ff7a1d`（12:04）+ `ca23b302b..80cf03b8a`（12:2x）；`git ls-remote` 远端 tip=`80cf03b8a0343b0b0ee2d7d72d34c902f28680b0`（实测）。
+- ☑ 归属自查（L9）：`git log -S 'windows-leg-compile-2of2' -- TODO.yml` ⇒ 仅 `80cf03b8a`；ci.yml/nt_term_query 归属复核各落本窗提交。
+- ☑ 时间戳现取（`date`；本节 12:1x–12:2x）。
+- ☑ 三载体对账：TODO.yml（16 条在账 @`80cf03b8a`）/ 本节 / run-68 派发回执（`39197899523` @`ca23b302b`，HTTP 204）。
+- ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
