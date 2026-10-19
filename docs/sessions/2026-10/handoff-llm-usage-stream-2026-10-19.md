@@ -346,3 +346,83 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
   `-S test_response_cache_pin_rejects_absent_entry` 均唯一命中本提交；提交后该文件在
   工作树恢复干净。⚠️ 提交前 HEAD 已被他窗推进两次（`d4634d5ab` → `08fa4ac91`），
   本提交基于 `08fa4ac91`；我方四提交仍在祖先链（`git merge-base --is-ancestor` 逐条验证）。
+
+## 9. 2026-10-19 第二轮：记账真值补强（F2 + usage 全链）
+
+### 9.1 落地内容
+
+- **F2 缓存键补强**（`nt_policy.rs`）：工具身份面改为 `name+description+input_schema`；
+  `provider_params` 排序后全量入键；`image_data` 只入 64 位指纹（原始 base64 不入键）；
+  ⛔ `constraint_json` 刻意不入键（全仓无 provider 转换器消费，入键只会假 miss）。
+  lookahead 预取计数改为只计**真实命中**（hint 键当前无生产者 ⇒ 生产恒 0；旧值是「尝试数」，
+  不可失败的假遥测）。
+- **流式记账真值**（`execution.rs` / `types.rs` / `observability.rs`）：`CallEvent.usage`
+  携带完整分解；流式事件从「受理即报 `success=true` / `tokens=0`」改为「流终了按真值
+  fire 一次」（含中途 Err ⇒ success=false）。出口账新增 `prompt_tokens` /
+  `completion_tokens` / `cache_read_tokens` / `cache_write_tokens` / `cost_usd`。
+- **成本估算**（`pricing.rs`）：`PriceEntry` 新增 `cache_write_per_m`；
+  `estimate_cost_usd_with_cache_write` 做四分解，读/写各自 clamp 到剩余输入（防同一令牌
+  重复计价）；4 参数旧签名保留兼容。
+- **定价表覆盖**：补 19 条付费档 —— Claude 5 / GPT-5 系（含 mini/nano 单列）/
+  Gemini 2.0 / catalog 默认（qwen-max、MiniMax-M2、sonar-pro、grok-4.3）等；
+  来源 = 官方页 + LiteLLM `model_prices_and_context_window.json` 2026-10 快照。
+  `-free` 档覆盖 census 实测前 10 名（全部 free 形态，97% 左右 cache_read）。
+- **provider usage 解析**：Groq / OpenRouter / Cerebras **非流式**改走
+  `parse_openai_usage`（`prompt_tokens_details.cached_tokens` → `prompt_cache_hit_tokens`
+  别名链；此前非流式强制 `cache_read=0`，按 miss 价计 ⇒ 可高估近 10×）。
+  Gemini 补 `thoughtsTokenCount` 计入输出（按输出价计费）、`totalTokenCount` 缺失回退
+  `prompt+completion`。Anthropic 流 `message_stop` 在已发 Tool 终块后不再发第二个带
+  usage 的终块（防求和型消费者双计）。
+- **路由成本项**（`intelligence.rs`）：旧实现把 `provider` 名当 model 查价（付费档恒
+  MISS）；改用 catalog `default_model` 换算，catalog 缺失才回退 provider 名。
+- **P2 影子闸门 + 报表**（前轮）：`NEOTRIX_NECESSITY_SHADOW=1` 开启；
+  `nt_necessity_report.py --selftest` PASS；`NT_NECESSITY_LOG` 独立路径。
+
+### 9.2 审计结论的证实 / 证伪（R-GRAN：先读现场再动手）
+
+- **「`intelligent_router` P0：成本恒 0」** —— 证伪为**生产不可达**：
+  `rg -n intelligent_router` 全仓仅 `gateway/mod.rs` 的字段定义 + 初始化 2 处，
+  无 `.route()` 消费者。仍修了传参错误，防未来接线继承。
+- **「缓存命中回放 usage ⇒ 下游双计」** —— 证伪引用点：`nt_agent_exec.rs:442`
+  走 `provider.complete`（不经 gateway 缓存）；`nt_dispatcher_core` 同样直连 provider。
+  ⇒ **本轮不清零缓存响应的 usage**：gateway 缓存命中本就不 fire `CallEvent`，
+  出口账不会重复计；清零反而会改变 `api_proxy` 回给客户端的 usage 语义。
+- **「ProviderUsageLedger 仅非流式」** —— 证伪：`record_provider_usage` 全仓**仅测试调用**
+  （零生产读点），是未接线规格，不是「流式漏接」。本轮不扩。
+- **「api_proxy `message_start` 无 usage」** —— 结构限制：发 `message_start` 时上游
+  尚未产出 usage（本仓流契约在终块携带）；已在 `message_delta` 回传，保持现状。
+
+### 9.3 证据（本轮）
+
+- 构建：`cargo test -p neotrix --lib --no-run` → `Finished test profile in 1m 44s`，
+  executable `target/debug/deps/neotrix-9c30df19f772d851`（构建锁排队 1485s 后获得）。
+- 定向（**直接执行测试二进制**，`--test-threads=1`，零 cargo 锁）：`pricing::tests` **8/8**；
+  `gemini::tests` **3/3**；`response_cache` **13/13**；`subgrid_semantic` **1/1**；
+  `egress_event_line_carries_usage_and_cost` **1/1**；
+  `meter_stream_usage_reports_ground_truth_event` **1/1**；`terminal_emit` **1/1**；
+  `prefetch_counter_counts_hits_not_attempts` **1/1**；
+  `response_cache_key_covers_image_params_tool_schema` **1/1**；
+  `parse_openai_usage` **2/2**；`dead_stream` **3/3** —— 合计 **35/35**。
+- 全量 lib（cwd=`neotrix-core/`）：**14336 passed / 0 failed / 41 ignored**（68.01s）。
+  注：首跑在仓库根 cwd 下 1 失败（`test_no_orphans_in_core` 断言 cwd 必须是 crate 根）
+  —— 是调用姿势错，非代码缺陷；在 crate 根复跑全绿。
+- `nt_lock_audit.py`：**0 处可疑**（改 `.rs` 后 21:0x 重跑）。
+- 报表脚本：`nt_necessity_report.py --selftest` **PASS**；`nt_llm_census.py --selftest` **PASS**。
+
+### 9.4 环境实录（构建风暴 / 误杀）
+
+- 20:13–20:29 本窗 `cargo test -p neotrix --lib --no-run` 在共享 target 上被 3 个同 crate
+  编译拖入 `STAT=U`（swap 14.7G），25 分钟仅 5:41 CPU；已 kill **本窗** PID 36735/36755。
+- ⚠️ **误杀记录（书面纠正）**：本轮早前停主树构建时误杀他窗 PID 33507 的 R6 链
+  `cargo check -p neotrix`（主树 rustc）。他窗 worktree 构建未动；此后改用
+  `nt_build_lock.sh` 串行排队。
+- 收工时主树仍有 4+ 他窗 `cargo test/check` 并行 —— 这正是「全量构建禁多窗口同跑」
+  被反复违反的现场；本窗不与他窗争抢，排队等待锁。
+
+### 9.5 提交与归属
+
+- 代码/脚本提交：`6d22c5960`（12 files, +1306/−116）。
+- `git show --name-only 6d22c5960` = 本窗 12 个文件，零他窗路径（实测无夹带）。
+- `git log -S 'estimate_cost_usd_with_cache_write'` / `-S 'fn terminal_emit'` 均只命中
+  `6d22c5960` ⇒ 归属自查通过（共享工作树纪律）。
+- 本交接与 `.attest` 为第二个提交（仅文档）。
