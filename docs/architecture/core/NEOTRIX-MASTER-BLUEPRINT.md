@@ -347,9 +347,9 @@ graph TD
     G4 -->|红| STOP
     G5 -->|绿| G6[G6 集成<br/>tests全套+混沌周]
     G5 -->|红| STOP
-    G6 -->|绿| G7[G7 性能<br/>criterion 回退>5%阻断<br/>(P3起卡点)]
+    G6 -->|绿| G7["G7 性能<br/>criterion 回退>5%阻断<br/>(P3起卡点)"]
     G6 -->|红| STOP
-    G7 --> G8[G8 文档<br/>README+ADR+API docs<br/>(P4起卡点)]
+    G7 --> G8["G8 文档<br/>README+ADR+API docs<br/>(P4起卡点)"]
     G8 --> MERGE[合入]
 ```
 
@@ -843,7 +843,7 @@ graph TD
 
 ```mermaid
 graph TD
-    AG[AGENTS.md<br/>指针层(无Dev节)]
+    AG["AGENTS.md<br/>指针层(无Dev节)"]
     STUB[dev-rules.md<br/>桩:解析失败跳过]
     ARC[archive R-P<br/>84子弹免门解析]
     STD[NT-STD 1.0<br/>64条款免门解析]
