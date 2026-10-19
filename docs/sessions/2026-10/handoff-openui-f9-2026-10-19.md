@@ -226,3 +226,30 @@
 - **共享工作树纪律**：11 个 cargo 进程在跑 ⇒ **不碰 `target/`**（8784M 可回收建议留空闲窗）；**未改 .rs**；未碰他窗 WIP（`ABSORPTION-LCU` / `DECISION-PROVENANCE-COMPARE` / neobot / desktop-ui 等）。
 - **提交**：`5bb54a910`（门扩口）· `74fbcab97`（台账清零）· `7f37c8b34`（口径修正）· 本档 §15 + re-stamp。相对 origin 领先 5（含他窗 2：`e94bc787c` / `69ba2a02f`）——**未推（待点名）**。
 - **收工自查（§8 增量）**：改动 = 门×1 / 台账×1 / BATCH-10×1 / 本档 + attest；`--only` + `log -S` 归属自查；无新增 worktree；未改 .rs（锁审计沿用 22:15 rc=0）；worktree gate rc=4 = 他窗 2 个脏 worktree（不碰）。
+
+## 16. 待吸收残量复核更正（严格口径：判定=0，落地≠0）
+
+> **更正 §15「余项 = 全部条件/观察态」的完整性表述**。第二路 absorption 文档 + `repos.csv` 普查（只读，169 文件 / 1940 数据行）与定点核实结论：**「待吸收任务 = 0」仅在「吸收判定 / 许可核验」口径成立**；按「文档明写未完成且无终态、无触发」的严格口径，仍有 **19 行 / 30+ 子项**。原判不删，口径在此修正。
+
+### 16.1 本轮已闭合（`cca5180da`）
+
+- **许可 9 条**：7 条 `LICENSE-UNVERIFIED-API-RATELIMIT` 全部 raw 四变体直读落定（Agent-Reach / ponytail / coucou = MIT；jumper / claude-mem = Apache-2.0；AISafetyHot-Hub = 文字 CC BY-NC 4.0；effectcraft = 无 LICENSE ⇒ 只取设计）；cutter `NEEDS-RULING→DESIGN-ONLY`（`LICENSES.md:65` 既有裁决）；t3code `NOT-READ→VERIFIED`。CSV 未决 token 归零。
+- **文档矛盾 4 处**：BATCH-20 许可待核 2→0；`nt_design_bm25.rs` 复核不存在（未落地）；OSAURUS `nt_dsh_*` 实测为 dsh 会话导入/报告/抽检（非沙箱）⇒ 解除「语义未核实」；CRYSTAL #3/#4 已闭环（`nt_awaken_loop.rs:337` / `nt_tui_app.rs:1588`）。
+- **README 规模**：repos.csv 483→**1940 数据行**（保留去重 483 unique）、boards 436→**2142 数据行**。
+
+### 16.2 仍非 0（按性质分三类，均非「未判定」）
+
+| 类 | 项 | 证据 | 归属/触发 |
+|---|---|---|---|
+| **落地 backlog**（吸收判定已完成） | BATCH-20 六项：`nt_shortcut_debt.py` 待建 / 双轴 code-review 待建 / design-audit critic 环待接线 / design examples+evals 待建 / ui-ux-pro-max 数据目录未落 / diagram geometry 门未落点 | `ABSORPTION-BATCH-20…:94-100,304-340`；文件系统实测均不存在 | 实现类；TODO 当前被他窗占用（15 条工程项，吸收类 0） |
+| **接线 backlog** | CF-SECURITY 三项：CI/pytest 未接 `audit_gate`、`run_status` 未进门、companion 未入 `task-index.json` | `ABSORPTION-CF-SECURITY-AUDIT…:41-43`；`rg audit_gate .github/scripts` 零命中、task-index 无条目 | 已记「R17 后续迭代」；companion 受「新增入口须 ≥2 生产调用方」约束 |
+| **在途/条件** | XERJ AST 精度（`p2a-symregex` 未合入）；OSAURUS skills 对照；GAPFILL decay 接线 / E4 v2 owner；TRAILOFBITS / RUSTRAK / BEEFTV 的「待…面」；TASKLIST B1–B3；GITHUB-SKILL-FORGE 依赖面 intake | `git log p2a-symregex`（`c4ef90c8e`，**NOT merged**）；各档原文 | 他窗 WIP / 前置面未到 / 无 owner ⇒ 不硬接 |
+
+- **历史清单未对账**：`AGENT-ARCH` 待落地 14 项、`ARCH2` 12 项、`MATRIX-20` ~60 intake、`BATCH16-20` 冻结 14 项——抽查部分已落地（如 context-manifest、check-claims-numbers），**不能整体判完成，也不能整体判未完成**；这是「残量无法归零」的主因。
+- **repos.csv 结构**：无独立状态列；1246 行 census 为观测级（`VALUE-TASKS:35` 明示「按需，普查非任务」）；401 行仅榜单标签 + 96 行空 boards 属采集面设计，不计任务。
+
+### 16.3 结论与下轮
+
+- **吸收判定 / 许可核验 = 0**（本轮可客观闭合项已全清）；**落地 / 接线 backlog ≠ 0**（上表三类 + 历史 26 项对账）。
+- 下轮最小可执行集（按影响序）：① A13 三接线（门内可验收）；② A1/A2（两个脚本/技能，各自可单测）；③ A12 评估 `p2a-symregex` 是否合入；④ 历史 26 项逐条对账（只判「已落地/未落地/不适用」，不重开设计）。
+- **未碰**：`TODO.yml`（他窗 WIP，15 条）、`ABSORPTION-OPEN-INTELLIGENT-UI`（他窗 WIP）、`p2a-symregex`（他窗分支）、`target/`（cargo 在跑）。
