@@ -492,34 +492,82 @@ impl SymbolIndex {
     }
 }
 
+/// 正则逐行提取符号（零依赖）。
+/// 覆盖：fn 限定符任意组合（pub(..)/const/async/unsafe/default）+ `extern "ABI"`、泛型/unsafe `impl`、
+/// `macro_rules!`、`static mut`、Python `def`/`async def`；名字统一净化为裸标识符（不再带 `<`/`:` 残渣）。
+/// 排除：行注释与被剥离的块注释（可嵌套、跨行）内容、纯属性行；同行属性前缀剥离后继续判。
+/// 边界（正则路线既定）：嵌套泛型 `impl<T: A<B>>`、字符串字面量里的 `/*`/`//` 字样、Unicode 标识符不保证。
 fn extract_symbols(file: &str, content: &str) -> Vec<SymbolRecord> {
     let fn_re = regex::Regex::new(
-        r"^(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+|unsafe\s+|extern\s+|const\s+)?fn\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+        r#"^(?:pub(?:\s*\([^)]*\))?\s+)?(?:(?:const|async|unsafe|default)\s+)*(?:extern\s+"[^"]*"\s+)?fn\s+([a-zA-Z_][a-zA-Z0-9_]*)"#,
     )
     .expect("valid fn regex");
+    let impl_re = regex::Regex::new(r"^(?:unsafe\s+)?impl(?:<[^>]*>)?\s+([a-zA-Z_][a-zA-Z0-9_]*)")
+        .expect("valid impl regex");
+    let macro_re =
+        regex::Regex::new(r"^macro_rules!\s*([a-zA-Z_][a-zA-Z0-9_]*)").expect("valid macro regex");
     let item_re = regex::Regex::new(
-        r"^(?:pub(?:\s*\([^)]*\))?\s+)?(struct|enum|trait|mod|type|const|static|impl|def)\s+([a-zA-Z_][a-zA-Z0-9_:<>]*)",
+        r"^(?:pub(?:\s*\([^)]*\))?\s+)?(?:unsafe\s+)?(?:async\s+)?(struct|enum|trait|mod|type|const|static|def)\s+(?:mut\s+)?([a-zA-Z_][a-zA-Z0-9_]*)",
     )
     .expect("valid item regex");
     let mut records = Vec::new();
+    let mut block_depth = 0usize; // /* */ 嵌套深度（Rust 块注释可嵌套）
     for (i, raw) in content.lines().enumerate() {
-        let line = raw.trim();
-        if line.starts_with("//") || line.starts_with('#') {
+        // 剥离块注释段（跨行维护深度；本行全程在注释内 ⇒ 剥离后为空）
+        let mut code = String::with_capacity(raw.len());
+        let mut chars = raw.chars().peekable();
+        while let Some(c) = chars.next() {
+            if block_depth > 0 {
+                if c == '*' && chars.peek() == Some(&'/') {
+                    chars.next();
+                    block_depth -= 1;
+                }
+                continue;
+            }
+            if c == '/' && chars.peek() == Some(&'*') {
+                chars.next();
+                block_depth += 1;
+                continue;
+            }
+            code.push(c);
+        }
+        let mut line = code.trim();
+        if line.starts_with("//") {
             continue;
         }
-        let (kind, name): (String, String) =
-            if let Some(cap) = fn_re.captures(line) {
+        // 行首属性前缀剥离：单行 #[derive(..)] pub struct X 不再整行漏掉
+        while line.starts_with("#[") || line.starts_with("#!") {
+            let Some(pos) = line.find(']') else { break };
+            line = line[pos + 1..].trim_start();
+        }
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        // 先窄后宽：fn → impl → macro_rules → item
+        let hit: Option<(String, String)> = if let Some(cap) = fn_re.captures(line) {
+            Some((
+                "fn".to_string(),
+                cap.get(1).map(|m| m.as_str()).unwrap_or("").to_string(),
+            ))
+        } else if let Some(cap) = impl_re.captures(line) {
+            Some((
+                "impl".to_string(),
+                cap.get(1).map(|m| m.as_str()).unwrap_or("").to_string(),
+            ))
+        } else if let Some(cap) = macro_re.captures(line) {
+            Some((
+                "macro".to_string(),
+                cap.get(1).map(|m| m.as_str()).unwrap_or("").to_string(),
+            ))
+        } else {
+            item_re.captures(line).map(|cap| {
                 (
-                    "fn".to_string(),
                     cap.get(1).map(|m| m.as_str()).unwrap_or("").to_string(),
+                    cap.get(2).map(|m| m.as_str()).unwrap_or("").to_string(),
                 )
-            } else if let Some(cap) = item_re.captures(line) {
-                let kind = cap.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
-                let name = cap.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
-                (kind, name)
-            } else {
-                continue;
-            };
+            })
+        };
+        let Some((kind, name)) = hit else { continue };
         if name.is_empty() {
             continue;
         }
@@ -571,6 +619,62 @@ mod tests {
         assert!(records.iter().any(|r| r.name == "World" && r.kind == "struct"));
         assert!(records.iter().any(|r| r.kind == "impl"));
         assert!(!records.iter().any(|r| r.name.is_empty()));
+    }
+
+    #[test]
+    fn test_extract_symbols_qualified_forms_found() {
+        // 真阳性: 限定符组合/泛型 impl/宏/static mut 在册, 名字为净标识符。
+        let content = concat!(
+            "pub(crate) async unsafe fn combo() {}\n",
+            "pub const fn cfn() {}\n",
+            "pub extern \"C\" fn ffi() {}\n",
+            "unsafe impl<T> Send for Foo<T> {}\n",
+            "impl<T: Clone> Bar<T> {}\n",
+            "macro_rules! gen_macro { () => {} }\n",
+            "static mut COUNTER: usize = 0;\n",
+            "pub trait Tr<T: Clone> {}\n",
+            "struct Gen<T>(T);\n",
+            "async def adef():\n",
+        );
+        let recs = extract_symbols("t.rs", content);
+        let has = |k: &str, n: &str| recs.iter().any(|r| r.kind == k && r.name == n);
+        assert!(has("fn", "combo"), "pub(crate) async unsafe fn");
+        assert!(has("fn", "cfn"), "pub const fn");
+        assert!(has("fn", "ffi"), "pub extern \"C\" fn");
+        assert!(has("impl", "Send"), "unsafe impl<T>");
+        assert!(has("impl", "Bar"), "impl<T: Clone>");
+        assert!(has("macro", "gen_macro"), "macro_rules!");
+        assert!(has("static", "COUNTER"), "static mut → 名须为 COUNTER");
+        assert!(has("trait", "Tr"), "泛型 trait 名净化");
+        assert!(has("struct", "Gen"), "泛型 struct 名净化");
+        assert!(has("def", "adef"), "async def (Python)");
+        assert!(!recs.iter().any(|r| r.name == "mut"), "mut 不得成符号名");
+        assert!(!recs.iter().any(|r| r.name.contains('<')), "名字不得含泛型残渣");
+    }
+
+    #[test]
+    fn test_extract_symbols_false_positives_excluded() {
+        // 假阳性: 字面量/注释/块注释内/纯属性行不得成符号; 同行属性前缀剥离后可提取。
+        let content = concat!(
+            "let doc = \"fn in_string();\";\n",
+            "// fn commented() {}\n",
+            "/// fn doc_commented() {}\n",
+            "/* fn in_block_open() {}\n",
+            "fn in_block_body() {}\n",
+            "*/\n",
+            "#[derive(Debug)]\n",
+            "#\n",
+            "fn after_block() {}\n",
+            "#[derive(Debug)] pub struct InlineAttr;\n",
+        );
+        let recs = extract_symbols("t.rs", content);
+        let names: Vec<&str> = recs.iter().map(|r| r.name.as_str()).collect();
+        for fp in ["in_string", "commented", "doc_commented", "in_block_open", "in_block_body"] {
+            assert!(!names.contains(&fp), "假阳性 {fp}: {names:?}");
+        }
+        assert!(names.contains(&"after_block"), "块注释后恢复: {names:?}");
+        assert!(names.contains(&"InlineAttr"), "同行属性剥离后提取: {names:?}");
+        assert_eq!(recs.len(), 2, "仅 2 条真阳性: {names:?}");
     }
 
     #[test]
