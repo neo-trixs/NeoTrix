@@ -222,3 +222,43 @@ gate rc=0
 - 命令面教训（立此存照）：`git commit --only -- <paths> -F -` 会把 `-F` 与 `-` 吃成 pathspec（选项必须放 `--` 之前）——首试 rc=1、零损害（HEAD 未动）、修正参数序后落盘。
 - 余项：T3 注册待发布面出现；T5/T6 未开工（TODO 在账 12 条）。
 - 感知：worktree-gate 兜底 patch 存量 18 个 / 26M（超 7 天未认领 15 个）——非本批产物，留观察。
+
+---
+
+## §13 第三批：USER-BATCH-10 —— andee 图标深吸收 + 七仓熔炼裁决（2026-10-19，同会话续）
+
+> 用户单批指令：吸收 `kuafuai/andee` 的图标特性 + 其余 7 仓熔炼进化。全量细节（钉版/许可/四字段/教训）：`docs/architecture/absorption/ABSORPTION-USER-BATCH-10-2026-10-19.md`。
+
+### 13.1 提交面（--only 显式路径，提交后自查）
+| # | commit | 内容 |
+|---|---|---|
+| H | `6a21fdcce` | andee 图标吸收全链：新 `nt_appicon_android.py`（cap-gate C1–C6 PASS）+ `neotrix-app/android/`（res/ 25 PNG + 2 XML + preview + README）+ `draw_app_icon.py --dump-layers` + app README 更新（32 文件 +605/−44） |
+| I | `639c8ec93` | 记录落盘（117 行）+ TODO 16→21（5 钩子）（2 文件 +154/−3） |
+
+### 13.2 andee 深吸收（技法级干净室）
+- 许可裁断：Apache-2.0 + 附加条款（GitHub 标 NOASSERTION）——A.1(d) 禁「装入出售品」+ A.3 商标不授权 ⇒ ⛔ 禁逐字搬运 ⇒ 干净室重写（依据 = Android 平台公开规范）。
+- 全链：`nt_appicon_android.py`（PEP 723 pillow-only + cairosvg 子进程；`--selftest`/`--check`/`--preview`）→ `android/res/` 25 PNG + 2 XML（366KB，~0.4s）+ 接触表预览（已肉眼核验）。
+- 佐证不变式：`--dump-layers` 主稿 byte 同源（`neotrix-app/master-1024.png` SHA `517bbfd9…0131` 不变）。
+- 诚实边界：仓内暂无 Android 工程 ⇒ 就绪资产（README 如实标注），接入时 `res/` 整树拷入；Windows `.ico` 未做（另立项）。
+
+### 13.3 七仓裁决（URL-only 熔炼，零克隆）
+- pele=提名（路线图降级：Node/JS 缝撞 ADR-RUST-PYTHON-SEAM）· emilkowalski=强化提名（15 技能映射 design 家族）· juliobsz=复访·强化提名（/jury 盲评 + tests 71）· squadra=强化提名（independent-read）· semantica=**前批已深吸收+增量** · traceway=仅登记 · ruflo=复访·仅登记。
+- **当场修正三例**（四字段「对照」栏先接地再判定）：semantica 初稿误判「未吸收」→ 模块头自述 + 5 引用点证伪改判；juliobsz = MISC8 awwwards 前批信号同源（364→401★）；ruflo = mapper 前批收编（`("ruvnet/ruflo","NT-SHIELD","constrain")`）。7 仓里 3 仓带前批痕迹——纯 README 判读会误标「新增」。
+
+### 13.4 KB 落账（R-P79 四元组）
+- absorb-node 8/8 rc=0（`batch_1792382491_*`）；andee 节点 `batch_1792382491_d7a69949653606b4` 挂 `absorbed_capability={branch: icons/android-adaptive, capability: nt_appicon_android, evidence: 6a21fdcce}`（update rc=0 + 读回实证）。
+- URL 必填去重键 ⇒ 批次汇总节点不成目；落账形态 = 8 张 URL 收据 + 记录文件。
+
+### 13.5 验证记录
+- `nt_molt.py --check`：**OK 21 条在账**（items=21 meta=21 解析实证）。
+- 提交前 diff 纯度：TODO.yml 相对 HEAD = 本窗 37+/3-（无他窗混入）；提交后两路径工作面净。
+- log -S 归属自查：`offline-mermaid-render-eval`→`639c8ec93`；`ABSORPTION-USER-BATCH-10`→`6a21fdcce` + `639c8ec93`（预期两处）✓。
+
+### 13.6 共享工作树并发教训（🔴 新雷，立此存照）
+- 事实：本窗编辑 TODO.yml 期间，他窗同文件提交 `80cf03b8a`（run-67 4 新票）先落库；本窗读的基线（12 条）陈旧 ⇒ `total_items` 首写 17（错）。实态 = HEAD 16（12+4）+ 本窗 5 = **21**（提交前修正落 I）。
+- 判据（并入纪律）：① 改共享文件计数前先 `git show HEAD:<file>` 重取基线；② 提交门 = `git diff HEAD -- <file>` **diff 纯度**（只含本窗 hunk）；③ 他窗已入库 ⇒ `--only` 不夹带（实证）；他窗 WIP 未入库 ⇒ 仅 `--only` 不足排除同文件他人 hunk。
+
+### 13.7 收工自查 / 余项
+- 本批 2 提交（H/I）未 push（分支 `feat/multi-agent-absorb-2026-10-08`）。
+- 余项：T3 注册待发布面出现（承接 §12.5）；T5 `experience-session-scope-isolation` / T6 `rea-headless-ghidra-adapter`（条件启动）；T2 余项 `extract_symbols` 正则升级。
+- 临时目录 `absorb-2026-10-19/`（取源）核销后自清（不提交）。
