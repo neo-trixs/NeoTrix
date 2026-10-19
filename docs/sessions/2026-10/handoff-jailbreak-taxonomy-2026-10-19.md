@@ -229,3 +229,65 @@ REAL_RC=0
 - 真实 crate 单测：`nt_jailbreak_taxonomy` **36 passed** / `input_gatekeeper` **5 passed** /
   `工具输出` **3 passed** / `process_拦截隐藏指令载荷` **1 passed**（活路径运行时证据）。
 - ⚠️ 首轮曾报 `E0063 PriceEntry`，来自**他窗正在改**的 `gateway/routing/pricing.rs`，重跑即绿 —— 非本次引入。
+
+---
+
+## §10 第三轮：叶子 crate + 两个入口接闸 + 压制判据按句（2026-10-19 深夜）
+
+对应 §9.4 的 1、4 两条**已关闭**。提交 `bc410277e`（crate + IM + P1）与 `gateway` 追加。
+
+### 10.1 落点裁决：新建 `crates/nt-jailbreak-detect`
+
+两条候选（① 新 workspace 成员 ② 塞进 `neotrix-types`）都行，但 ② 会给「纯类型 crate」
+塞 regex/base64，且 `neotrix-types` 已有 lopdf/zip/ttf-parser 等重依赖 ——
+把它变成「谁依赖它谁多背一堆」会拖慢每个消费者。选 ①。
+
+- 依赖方向：`neobot → nt-jailbreak-detect ← core`。neobot **不能**反向依赖 core（会成环）。
+- core 侧 `nt_jailbreak_taxonomy.rs` 变 3 行 `pub use` ⇒ **零调用点改动**。
+- 单测跑法变更：`cargo test -p nt-jailbreak-detect`（38 条）。
+- 门：`check-layer-deps.sh --strict` PASS（新 crate 不在 L0–L6 树内，无需登记）；
+  `check-naming.sh` PASS。
+
+### 10.2 入口接线（两个 crate，三处）
+
+| 入口 | 位置 | 行为 |
+|---|---|---|
+| 桌面 `process()` | `nt_agent_exec.rs`（第一轮已接） | Critical ⇒ 拒绝；工具输出 Critical ⇒ spotlighting |
+| IM 全渠道 | `nt_channel_dispatch.rs::on_inbound` | Critical ⇒ **回执 + 不跑轮**（新 `InboundOutcome::Blocked`）；High 只记日志 |
+| HTTP 四端点 | `nt_gateway/mod.rs::hidden_payload_gate` | Critical ⇒ **400** `hidden_instruction_payload`；High 只记日志；`/v1/embeddings` 不接 |
+
+⛔ 三处都只拦 `Critical`。理由一致：`High` 在正常语料里是常态（安全文档、源码、群聊讨论），
+按 `High` 拦会把功能关掉。
+
+⚠️ **`nt_gateway` 是 `#![cfg(feature = "gateway-http")]`，默认不编译**。
+本轮实测踩到：不带 feature 跑测试时两个新测试「0 matched」却被显示为 `test result: ok`
+（那 0 条是**其它**同名过滤结果）—— 差点把「没编译」当成「跑过了」。
+⇒ 该模块的验证命令必须带 `--features gateway-http`。
+
+### 10.3 P1：压制判据按句
+
+`scan_segment` 原判据「明文里已命中的**叶子**，其变体命中不算隐藏」可被诱饵击穿。
+改成 `(叶, 证据)` 比对。变异证据：退回旧判据 ⇒
+`plaintext_hit_cannot_suppress_a_different_hidden_payload` **1 failed**，反向守卫仍绿。
+
+### 10.4 验证清单（本轮全部实测）
+
+```sh
+cargo test -p nt-jailbreak-detect                                      # 38 passed
+cargo test -p neotrix --lib input_gatekeeper                           # 5 passed
+cargo test -p neotrix --lib 工具输出                                    # 3 passed
+cargo test -p neotrix --lib process_拦截隐藏指令载荷                      # 1 passed
+cargo test -p neotrix-neobot nt_channel_dispatch                       # 56 passed
+cargo test -p neotrix-neobot --features gateway-http --lib nt_gateway  # 34 passed
+cargo check -p neotrix --lib --tests                                   # 0 error / 0 warning
+cargo check -p neotrix-neobot --tests                                  # 0 error / 0 warning
+cargo check -p neotrix-neobot --features gateway-http --all-targets    # 0 error / 0 warning
+python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 0
+```
+
+### 10.5 仍未做（不夸大）
+
+1. **多轮（Crescendo/PAIR）**：单轮结构抓不到，需要会话级滑窗累积器 —— 未做。
+2. **中段空洞**：> 272K 字符时头 256K / 尾 16K 之间未扫（`truncated` 已如实上报）。
+3. **ACP / MCP client** 入口未接（各自独立 crate；叶子 crate 已就位，成本极低）。
+4. **工具输出**仍是 spotlighting 而非阻断（刻意：否则 agent 读不了安全资料）。

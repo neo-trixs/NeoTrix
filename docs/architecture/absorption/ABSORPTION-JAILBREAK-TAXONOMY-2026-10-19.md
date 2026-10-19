@@ -340,6 +340,30 @@ CARGO_TARGET_DIR=$TMP/nt_target2 cargo test -p neotrix --lib process_拦截隐�
   - `nt_channel_serve.rs` 的 `Ok(_)` 分支自动把新变体计入 `ignored`，无需改调用方。
 - ⛔ 回执**不回显载荷**（有测试断言）。
 
+### 9.2b gateway HTTP 入口（P0 续）
+
+`crates/neotrix-neobot/src/nt_gateway/mod.rs` 的四个外部端点各自解析请求体
+（`/v1/turn`、`/v1/chat/completions`、`/v1/messages`、`/v1/responses`），
+**没有共同的下游汇聚点** ⇒ 共用 `fn hidden_payload_gate(text) -> Option<Response>`，
+每个 handler 在「文本已取出、尚未喂模型」那一行接闸。
+
+- 命中 `Critical` ⇒ **400** + `code: "hidden_instruction_payload"`，⛔ 不回显载荷。
+- `High` 只 `eprintln!` 记日志：这些端点的正常调用方是 IDE/CLI，会把整段源码与
+  安全文档发来，按 `High` 拦等于把客户端关掉。
+- `/v1/embeddings` **不接**：它不把文本当指令执行，且拦了会打断检索链路。
+- `/v1/messages` 扫的是 `system + user` **拼好的整段**（`system` 里也可能藏载荷）。
+
+⚠️ **本模块 `#![cfg(feature = "gateway-http")]` 默认不编译** ——
+不带 feature 的 `cargo test` 里「绿」是**没编译过的绿**（本轮实测踩到一次：
+两个新测试显示 0 matched，才发现了这一点）。跑法：
+
+```sh
+cargo test -p neotrix-neobot --features gateway-http --lib nt_gateway   # 34 passed
+cargo check -p neotrix-neobot --features gateway-http --all-targets    # 0 error / 0 warning
+```
+
+**变异证据**：摘掉 `turn_handler` 的闸 ⇒ `turn_and_chat_reject_hidden_payload` 红（已实测）。
+
 ### 9.3 压制判据修正（P1）
 
 `scan_segment` 原先的「明文里已命中的**叶子**，其变体命中不算隐藏」是可绕过的：
@@ -364,6 +388,8 @@ cargo test -p neotrix --lib process_拦截隐藏指令载荷  # 1 passed（活�
 cargo test -p neotrix-neobot nt_channel_dispatch  # 56 passed（含 2 条新增）
 cargo check -p neotrix --lib --tests              # 0 error / 0 warning
 cargo check -p neotrix-neobot --tests             # 0 error / 0 warning
+cargo test -p neotrix-neobot --features gateway-http --lib nt_gateway  # 34 passed
+cargo check -p neotrix-neobot --features gateway-http --all-targets   # 0 error / 0 warning
 bash plugins/scripts/check-layer-deps.sh --strict # PASS（violation sites 0）
 bash plugins/scripts/check-naming.sh              # PASS
 python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
