@@ -4,9 +4,9 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 8
+  total_items: 15
   conflicts: 0
-  context: 蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+  context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
     · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg
     复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正
@@ -15,76 +15,194 @@ meta:
     1，证据 §9.6 / KB E7）。2026-10-18 实修退场：phase_archive fail-soft（探针前 CRASHED→后 RETURNED (0,0)；生产等价 e2e rc=0；loop
     入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。2026-10-18 用户裁决：supply-chain-evals-verdict=保留（check-layout
     登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。2026-10-18 终局：molt-policy-batch2 逐文件评估 followup/
-    5 件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。2026-10-18 本窗再收 5 条（CI 全量实况首轮定性 + 三类结构缺陷修复轮，证据 handoff §9.12）：
-    cargo-audit-findings-triage（cargo-deny 实测 22 vuln + 9 unmaintained + 5 wildcard；zip 升级被 office_oxide ^8.6 阻塞）· security-wiring-baseline-refresh（基线路径已修 124a8b39f；
-    289 新增待逐条定性后 --baseline）· ci-fmt-drift（全仓 2080 文件无 rustfmt 基线）· test-action-install-url（安装步 404：org 名错 + 仓内无 install.sh）·
-    ci-residual-failures（check(windows)「0 errors across 0 files」疑 .sh rustc-wrapper 不兼容 + nt-core-capability-tree 33 test warnings / 12 clippy lints）。2026-10-18 ci-fix 轮实修（证据 §9.12
-    续）：neotrix-neobot 20 lib + 23 test-cfg lints（含 HEAD 内 4 处重复行、1 处 test 属性丢失重建）、nt-computer-cdp 4 lints、a1-recovery.mjs
-    root 补层（'../..'→'../../..'）、nt_handoff_attest.py REPO 补层（3→4 层 dirname）、docs/sessions/README.md 补 trade-p1 行（他窗 5151a2a8b
-    提交漏刷索引，门实证捕获）。期间门链实况：codemap 本地红=scratch 陈旧（重生即绿，4356 文件）；handoff 门红=上述索引缺行（补行即绿）。
-    新收 1 条：ops-root-drift-census（CI 未触达的同族 root 漂移脚本，≥8 处已列名）。2026-10-18 CI 定性战役收尾（证据 §9.12 续）：
-    security-wiring-baseline-refresh 退场（基线重定 2167，--strict 基线=当前=2167 / 新增 0 实证）⇒ 收 security-wiring-zero-consumer-triage
-    （242 条 ZERO_CONSUMER 逐条 triage + 2 例实锤安全资产零消费）；同轮收 unwrap-97-per-owner-triage（门修复后新可见 97 并入基线
-    429→526；--strict rc=0 + selftest 3/3）；ci-residual-failures 收窄（告警面全清：neotrix 306→0 / neobot 50→0 / capability-tree 19→0
-    与 silent 15→0 / unwrap strict 绿实证；仅余 windows 侧「0 errors across 0 files」疑团）。2026-10-18 census 批一收口：12 活工具根计算修复 + api_contract 死引用/fail-closed（c8d0e0141）+ video-decode 门内 3 处 E0425 修复（cfg 门盲区：批量 clippy 重命名残留，C14）+ doc-claims 登记性例外补注册表 ⇒ ops-root-drift-census 退场（全量普查完成：13 修 + selfcall/symbols 复核自有 + 死目标族 16 处登记待桌面线；证据 C13/C14 + §9.12）。2026-10-18 终段（第五轮吸收 + run-63/64 定性 + C15–C17，证据 §9.14）：ci-residual-failures 换血（windows unix 门 + ubuntu 8 测试清单）+ 新收 ci-clippy-1.99-lint-drift ⇒ total_items 7。
-     【2026-10-19 追加】C23 批（run-66 全腿定性 + 全量枚举，证据 §9.16）：rust-toolchain.toml=1.94.0 钉版 + 2 条残余 scoped allow；
-     rg 双 job 守卫供给 + 元门 portable timeout 三态 + T2 四片聚合（job 末 verdict 唯一出口；nt_ci_wiring (U) 扩展 verdict 模式双模式×双态自证）
-     + nextest/llvm-cov 版本钉死 + test-action 换血（契约门 + 探针三态 + 第二 workflow 假自测修复）+ CLI 化石族实改写 + breaker/secret/xlsx 三处测试修正
-     ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类 A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
+    5 件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。2026-10-18 本窗再收 5 条（CI 全量实况首轮定性 + 三类结构缺陷修复轮，证据 handoff
+    §9.12）： cargo-audit-findings-triage（cargo-deny 实测 22 vuln + 9 unmaintained + 5 wildcard；zip 升级被 office_oxide
+    ^8.6 阻塞）· security-wiring-baseline-refresh（基线路径已修 124a8b39f； 289 新增待逐条定性后 --baseline）· ci-fmt-drift（全仓
+    2080 文件无 rustfmt 基线）· test-action-install-url（安装步 404：org 名错 + 仓内无 install.sh）· ci-residual-failures（check(windows)「0
+    errors across 0 files」疑 .sh rustc-wrapper 不兼容 + nt-core-capability-tree 33 test warnings / 12 clippy
+    lints）。2026-10-18 ci-fix 轮实修（证据 §9.12 续）：neotrix-neobot 20 lib + 23 test-cfg lints（含 HEAD 内 4 处重复行、1
+    处 test 属性丢失重建）、nt-computer-cdp 4 lints、a1-recovery.mjs root 补层（''../..''→''../../..''）、nt_handoff_attest.py
+    REPO 补层（3→4 层 dirname）、docs/sessions/README.md 补 trade-p1 行（他窗 5151a2a8b 提交漏刷索引，门实证捕获）。期间门链实况：codemap
+    本地红=scratch 陈旧（重生即绿，4356 文件）；handoff 门红=上述索引缺行（补行即绿）。 新收 1 条：ops-root-drift-census（CI 未触达的同族 root
+    漂移脚本，≥8 处已列名）。2026-10-18 CI 定性战役收尾（证据 §9.12 续）： security-wiring-baseline-refresh 退场（基线重定 2167，--strict
+    基线=当前=2167 / 新增 0 实证）⇒ 收 security-wiring-zero-consumer-triage （242 条 ZERO_CONSUMER 逐条 triage + 2 例实锤安全资产零消费）；同轮收
+    unwrap-97-per-owner-triage（门修复后新可见 97 并入基线 429→526；--strict rc=0 + selftest 3/3）；ci-residual-failures
+    收窄（告警面全清：neotrix 306→0 / neobot 50→0 / capability-tree 19→0 与 silent 15→0 / unwrap strict 绿实证；仅余 windows
+    侧「0 errors across 0 files」疑团）。2026-10-18 census 批一收口：12 活工具根计算修复 + api_contract 死引用/fail-closed（c8d0e0141）+
+    video-decode 门内 3 处 E0425 修复（cfg 门盲区：批量 clippy 重命名残留，C14）+ doc-claims 登记性例外补注册表 ⇒ ops-root-drift-census
+    退场（全量普查完成：13 修 + selfcall/symbols 复核自有 + 死目标族 16 处登记待桌面线；证据 C13/C14 + §9.12）。2026-10-18 终段（第五轮吸收 +
+    run-63/64 定性 + C15–C17，证据 §9.14）：ci-residual-failures 换血（windows unix 门 + ubuntu 8 测试清单）+ 新收 ci-clippy-1.99-lint-drift
+    ⇒ total_items 7。 【2026-10-19 追加】C23 批（run-66 全腿定性 + 全量枚举，证据 §9.16）：rust-toolchain.toml=1.94.0 钉版 +
+    2 条残余 scoped allow； rg 双 job 守卫供给 + 元门 portable timeout 三态 + T2 四片聚合（job 末 verdict 唯一出口；nt_ci_wiring
+    (U) 扩展 verdict 模式双模式×双态自证） + nextest/llvm-cov 版本钉死 + test-action 换血（契约门 + 探针三态 + 第二 workflow 假自测修复）+
+    CLI 化石族实改写 + breaker/secret/xlsx 三处测试修正 ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类
+    A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
+
+    【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 / Ghidra 适配 / llms 决策（证据
+    ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。'
 items:
-  - id: cargo-audit-findings-triage
-    title: '依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）'
-    status: pending
-    priority: high
-    created: '2026-10-18'
-    updated: '2026-10-18'
-    evidence: 'handoff §9.12；audit run 30（34 vuln/7 unmaintained/2 unsound）；cargo-deny 0.20.2 本地实测；zip 8.6.0→9 被 office_oxide ^8.6 阻塞（cargo update --dry-run 实证）'
-  - id: security-wiring-zero-consumer-triage
-    title: 'security-wiring 242 条 ZERO_CONSUMER 逐条 triage（基线已重定 2167；含 2 例实锤安全资产零消费）'
-    status: pending
-    priority: high
-    created: '2026-10-18'
-    updated: '2026-10-18'
-    evidence: 'handoff §9.12；--strict 实证：基线 2167 / 当前 2167 / 新增 0；实锤 2 例：types…/context/sandbox.rs::check_write（全仓唯一出现=定义处）、updater_signing::verify_update（除注释与测试外无生产调用）'
-  - id: unwrap-97-per-owner-triage
-    title: 'unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）'
-    status: pending
-    priority: medium
-    created: '2026-10-18'
-    updated: '2026-10-19'
-    evidence: 'handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；--strict rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删 −2；--strict rc=0 + selftest 3/3；commit c683de962）；［2026-10-19 核销］原 ⚠️ 簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64 NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理'
-  - id: ci-fmt-drift
-    title: '全仓 rustfmt 基线建立或改判据（fmt job 2080 文件 diff；一次性全仓格式化 vs 只查改动文件）'
-    status: pending
-    priority: medium
-    created: '2026-10-18'
-    updated: '2026-10-18'
-    evidence: 'handoff §9.12；ci run 61（39079150593）fmt(ubuntu) 日志。［2026-10-19 复测（干净检出 @2839b8e25 + 1.94）］2,087 文件 / 17,193 处 diff（run-66 fmt(ubuntu) 仍红 35s 为同债）；rust-toolchain.toml=1.94.0 钉版后此数稳定可复现 ⇒ 决策点收敛为：一次性全仓格式化 vs 只查改动文件（无 rustfmt.toml 格式基线）。'
-  - id: test-action-install-url
-    title: '发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）'
-    status: pending
-    priority: medium
-    created: '2026-10-18'
-    updated: '2026-10-19'
-    evidence: 'handoff §9.12；ci run 61 test-action 日志。［2026-10-19 C23 实修（run-63/64/65/66 定性）］安装步已改两态（NEOTRIX_INSTALL_FROM_SOURCE=1 源码态 / 否则显式 ::error::+exit 1，⛔ 不静默 404）；ci.yml test-action job 改为契约自检（plugins/scripts/check-action-contract.sh，探针三态：活态绿/死链注入红/摘两态标记红）；连带发现并修复第二处假工程：.github/workflows/test-action.yml 全程缺 actions/checkout ⇒ 本地动作从未加载、失败被 continue-on-error 吞 ⇒ 演了两年的假自测（已改：checkout + 契约门 + 两态负路径 outcome=failure 断言）。剩余工作（本票本体）：建 releases 发布通道 + 真 installer，就绪后恢复端到端 `neotrix exec` 用例（需真 LLM key 时挂 secrets）。'
-  - id: ci-residual-failures
-    title: 'run 64 后残余门红取证：windows unix-only API 未 cfg 门（E0433/E0432 族）+ ubuntu 8 条环境依赖测试 + check(windows)「0 errors across 0 files」疑团'
-    status: pending
-    priority: medium
-    created: '2026-10-18'
-    updated: '2026-10-18'
-    evidence: 'handoff §9.14-D；run-64 日志（/tmp/r64_tw.log 等）：windows = mio::unix / tokio::net::UnixListener / Permissions::mode|from_mode / as_raw_fd 未 cfg 门；coverage(ubuntu) 8 失败：nt_core_cache::semantic_lookup_reproducible_on_full_tie · cleaning_engine::refuses_outside_allowlist · nt_media::streaming::detect_player · nt_model_cli::run_capture_regression::大输出不被误判超时 · nt_re_probe::{probe_available_for_real_tool, probe_report_sorted_available_first} · sandbox_entry::docker_fallback_on_missing_docker · lan_router::rotate_ip；告警面已全清（工作区 norun rc=0；neotrix 306→0、neobot 50→0）。［2026-10-19 run-66 全腿定性（§9.16）］22S/12F/0C。check(ubuntu) exit 2 = 镜像无 rg（旧注「ubuntu 镜像自带 rg」被证伪 —— 此前被 fail-fast 连坐从未跑到）；check(macos) 元门 60 不可信 = 26 恒红 + 34 探针**全部 exit=127**（macos-26 无 GNU timeout，127=体检工具缺席）⇒ 已修 portable 三态（timeout→gtimeout→裸跑）并本地低 PATH 复证。test(ubuntu) 6 红逐条归因：2 条 rg 族（已装）+ 2 条陈旧 CLI 测试（kb//kb/kbl —— 产品已删注册表回退，测试断言改写为 rc=2+unrecognized subcommand）+ full_pipeline breaker（测试漏 get_or_create；生产模式见 nt_integration.rs:38）+ security_pipeline secret（固件 sk-+32hex 为退役旧格式；现行规则要 T3BlbkFJ 中缀）。T2 步骤原 set -e+for ⇒ 仅 shard 1/4 运行（2–4 与尾部 6 步从未执行；kb/kbl 三测试因此从未跑过）⇒ 已修：四片全跑+聚合 rc+continue-on-error+job 末 verdict（nt_ci_wiring (U) 同步扩展 verdict 模式，双模式×双态自证）。integration 面更大图景与新票见 integration-surface-burndown。windows「0 errors across 0 files」疑团 run-66 未复现（windows 腿绿）。'
-  - id: ci-clippy-1.99-lint-drift
-    title: 'CI clippy 工具链漂移（已裁：钉 1.94.0 + 2 条残余 scoped allow；1.99 升级演练 140 条待做）'
-    status: pending
-    priority: medium
-    created: '2026-10-18'
-    updated: '2026-10-19'
-    evidence: 'handoff §9.14-D；run-64 clippy(ubuntu) 日志「could not compile neotrix (lib) due to 142 previous errors」；样例 lint：unnecessary_min_or_max（i.saturating_sub(10)）；修法候选：本机升 1.99 + cargo clippy --fix 逐条过；⛔ 不推荐钉 CI 工具链（掩盖漂移）。［2026-10-19 追加·run-66 实测后改判］本机 1.94 实测 rc=0 仅 2 warning（140 条全属 1.95–1.99 新增 lint ⇒ 漂移坐实）；同两条 1.99 亦在列：question_mark@nt_trade_inquiry.rs:206 + redundant_closure@nt_trade_store.rs:1559（后者在他窗禁编区，故经 nt_act_trade/mod.rs 模块级 scoped allow 两条 —— 语义零改动）。决策：钉 rust-toolchain.toml=1.94.0（升级=显式事件；MSRV 依赖面已用 crates.io rust_version 核过：nextest 1.91 / llvm-cov 1.87 均 ≤1.94）。原判「不推荐钉」成立于「本机全绿」前提，前提被实测修正（本机有 2 条残余）后，钉版+清残余是 run-67 可绿的唯一路径。剩余工作=升级演练（装 rustup + 1.99 逐条清 140 条再抬钉版）；分布证据 /tmp/r65_cl.log 与 §9.16。'
-  - id: integration-surface-burndown
-    title: 'integration 红面收敛（enum2 全量枚举 16 bin / 32 测试；T2 聚合修复后全域首次可见）'
-    status: pending
-    priority: high
-    created: '2026-10-19'
-    updated: '2026-10-19'
-    evidence: '证据：/tmp/integ_summary2.log + /tmp/integ_full2.log（cargo test -p neotrix --tests --no-fail-fast @2026-10-19）。【A 已修 10 条（C23 提交）】cli_commands 4（kb//kb/kbl + evidence 化石：回退注册表层已删 ⇒ rc=2+unrecognized subcommand；因原 T2 set -e 只跑 shard 1/4 从未在 CI 见过）· cli_errors 1（invalid_value：改 exec --timeout abc 实证 invalid value）· cli_help 2（34 名实况刷新）· full_pipeline 1（breaker：测试漏 get_or_create）· security_pipeline 1（secret 固件旧格式）· lib 1（xlsx 夹具竞态：!path.exists+原地 save ⇒ 并行半写文件 ⇒ EOCD 错；改原子 rename 发布）。【B 真漂移 19 待修】full_pipeline 3（MIT 变体未合并 2≠1 @:94；working memory recall 0≠1 @:284；consolidation Archive≠Retained @:379）· nt_shield 4（ReqSeverity 序 Critical>High 失败 @:1840；DC-004 对 clean dockerfile 误报 @:1468；refusal probe 未标 @:181；Token 校验放过 xxxxxx @:1056）· phase_integration 2（repo map search_symbol 恒 0 @:784 /:332）· healing_integration 1（趋势→异常误报 @:149）· main_pipeline 1（未路由 analyst @:30）· memory_pipeline 1（TTL 淘汰 None≠Some @:127）· architecture_constraints 7（L1 反向依赖 16 / 全 30 处向上依赖；空模块 15；命名 431 在 1529 棘轮基线内；facade 树 PASS —— 留红禁 ignore 防掩真）。【C flake 3 + bin 级】healing_pipeline SIGSEGV（枚举 signal 11；直跑 ×3 全绿）· t4 跨进程哈希对 2（父曾 0.02s 快败；--nocapture 直跑全链绿 ⇒ 需 worker 失败日志才能定性）· stealth e2e rotation nonperiodic（tokio 嵌套 runtime：Cannot start a runtime from within a runtime，顺序相关）· 同族参照 run-64 coverage 8 条（时间敏感）。【D】seal_drive 单测试 >7min 被 kill（931MB 峰值；进 CI 拖长/挂）⇒ 需定策（拆分/轻量参数/独立 profile）；⛔ kill 是取证动作非阴性断言。【B 批进展 @917e8810f】已修 12/19（4 产品：codebase 整词匹配防假阳性 / compliance Severity 序 Low..Critical / refusal_missing 独立于 any(detected) / 短掩码 fail-closed；8 测试夹具：full_pipeline×3·phase×2·healing·memory TTL·dockerfile·stealth 双修＝嵌套 runtime+interval 配置界）。余 7 条 architecture_constraints 按棘轮留红（禁 ignore 防掩真）。验证 9 组全绿（lib 14185✓ / full_pipeline 10✓ / g3_metrics 2✓ / healing 19✓ / main 8✓ / memory 10✓ / nt_shield 148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与 field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）· seal_drive D 待 run-67 落地后定策。'
+- id: cargo-audit-findings-triage
+  title: 依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）
+  status: pending
+  priority: high
+  created: '2026-10-18'
+  updated: '2026-10-18'
+  evidence: handoff §9.12；audit run 30（34 vuln/7 unmaintained/2 unsound）；cargo-deny 0.20.2 本地实测；zip 8.6.0→9
+    被 office_oxide ^8.6 阻塞（cargo update --dry-run 实证）
+- id: security-wiring-zero-consumer-triage
+  title: security-wiring 242 条 ZERO_CONSUMER 逐条 triage（基线已重定 2167；含 2 例实锤安全资产零消费）
+  status: pending
+  priority: high
+  created: '2026-10-18'
+  updated: '2026-10-18'
+  evidence: handoff §9.12；--strict 实证：基线 2167 / 当前 2167 / 新增 0；实锤 2 例：types…/context/sandbox.rs::check_write（全仓唯一出现=定义处）、updater_signing::verify_update（除注释与测试外无生产调用）
+- id: unwrap-97-per-owner-triage
+  title: unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）
+  status: pending
+  priority: medium
+  created: '2026-10-18'
+  updated: '2026-10-19'
+  evidence: handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；--strict
+    rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删
+    −2；--strict rc=0 + selftest 3/3；commit c683de962）；［2026-10-19 核销］原 ⚠️ 簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64
+    NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理
+- id: ci-fmt-drift
+  title: 全仓 rustfmt 基线建立或改判据（fmt job 2080 文件 diff；一次性全仓格式化 vs 只查改动文件）
+  status: pending
+  priority: medium
+  created: '2026-10-18'
+  updated: '2026-10-18'
+  evidence: handoff §9.12；ci run 61（39079150593）fmt(ubuntu) 日志。［2026-10-19 复测（干净检出 @2839b8e25 + 1.94）］2,087
+    文件 / 17,193 处 diff（run-66 fmt(ubuntu) 仍红 35s 为同债）；rust-toolchain.toml=1.94.0 钉版后此数稳定可复现 ⇒ 决策点收敛为：一次性全仓格式化
+    vs 只查改动文件（无 rustfmt.toml 格式基线）。
+- id: test-action-install-url
+  title: 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）
+  status: pending
+  priority: medium
+  created: '2026-10-18'
+  updated: '2026-10-19'
+  evidence: handoff §9.12；ci run 61 test-action 日志。［2026-10-19 C23 实修（run-63/64/65/66 定性）］安装步已改两态（NEOTRIX_INSTALL_FROM_SOURCE=1
+    源码态 / 否则显式 ::error::+exit 1，⛔ 不静默 404）；ci.yml test-action job 改为契约自检（plugins/scripts/check-action-contract.sh，探针三态：活态绿/死链注入红/摘两态标记红）；连带发现并修复第二处假工程：.github/workflows/test-action.yml
+    全程缺 actions/checkout ⇒ 本地动作从未加载、失败被 continue-on-error 吞 ⇒ 演了两年的假自测（已改：checkout + 契约门 + 两态负路径 outcome=failure
+    断言）。剩余工作（本票本体）：建 releases 发布通道 + 真 installer，就绪后恢复端到端 `neotrix exec` 用例（需真 LLM key 时挂 secrets）。
+- id: ci-residual-failures
+  title: run 64 后残余门红取证：windows unix-only API 未 cfg 门（E0433/E0432 族）+ ubuntu 8 条环境依赖测试 + check(windows)「0
+    errors across 0 files」疑团
+  status: pending
+  priority: medium
+  created: '2026-10-18'
+  updated: '2026-10-18'
+  evidence: handoff §9.14-D；run-64 日志（/tmp/r64_tw.log 等）：windows = mio::unix / tokio::net::UnixListener
+    / Permissions::mode|from_mode / as_raw_fd 未 cfg 门；coverage(ubuntu) 8 失败：nt_core_cache::semantic_lookup_reproducible_on_full_tie
+    · cleaning_engine::refuses_outside_allowlist · nt_media::streaming::detect_player · nt_model_cli::run_capture_regression::大输出不被误判超时
+    · nt_re_probe::{probe_available_for_real_tool, probe_report_sorted_available_first} · sandbox_entry::docker_fallback_on_missing_docker
+    · lan_router::rotate_ip；告警面已全清（工作区 norun rc=0；neotrix 306→0、neobot 50→0）。［2026-10-19 run-66 全腿定性（§9.16）］22S/12F/0C。check(ubuntu)
+    exit 2 = 镜像无 rg（旧注「ubuntu 镜像自带 rg」被证伪 —— 此前被 fail-fast 连坐从未跑到）；check(macos) 元门 60 不可信 = 26 恒红 + 34
+    探针**全部 exit=127**（macos-26 无 GNU timeout，127=体检工具缺席）⇒ 已修 portable 三态（timeout→gtimeout→裸跑）并本地低 PATH
+    复证。test(ubuntu) 6 红逐条归因：2 条 rg 族（已装）+ 2 条陈旧 CLI 测试（kb//kb/kbl —— 产品已删注册表回退，测试断言改写为 rc=2+unrecognized
+    subcommand）+ full_pipeline breaker（测试漏 get_or_create；生产模式见 nt_integration.rs:38）+ security_pipeline
+    secret（固件 sk-+32hex 为退役旧格式；现行规则要 T3BlbkFJ 中缀）。T2 步骤原 set -e+for ⇒ 仅 shard 1/4 运行（2–4 与尾部 6 步从未执行；kb/kbl
+    三测试因此从未跑过）⇒ 已修：四片全跑+聚合 rc+continue-on-error+job 末 verdict（nt_ci_wiring (U) 同步扩展 verdict 模式，双模式×双态自证）。integration
+    面更大图景与新票见 integration-surface-burndown。windows「0 errors across 0 files」疑团 run-66 未复现（windows 腿绿）。
+- id: ci-clippy-1.99-lint-drift
+  title: CI clippy 工具链漂移（已裁：钉 1.94.0 + 2 条残余 scoped allow；1.99 升级演练 140 条待做）
+  status: pending
+  priority: medium
+  created: '2026-10-18'
+  updated: '2026-10-19'
+  evidence: handoff §9.14-D；run-64 clippy(ubuntu) 日志「could not compile neotrix (lib) due to 142 previous
+    errors」；样例 lint：unnecessary_min_or_max（i.saturating_sub(10)）；修法候选：本机升 1.99 + cargo clippy --fix 逐条过；⛔
+    不推荐钉 CI 工具链（掩盖漂移）。［2026-10-19 追加·run-66 实测后改判］本机 1.94 实测 rc=0 仅 2 warning（140 条全属 1.95–1.99 新增 lint
+    ⇒ 漂移坐实）；同两条 1.99 亦在列：question_mark@nt_trade_inquiry.rs:206 + redundant_closure@nt_trade_store.rs:1559（后者在他窗禁编区，故经
+    nt_act_trade/mod.rs 模块级 scoped allow 两条 —— 语义零改动）。决策：钉 rust-toolchain.toml=1.94.0（升级=显式事件；MSRV 依赖面已用
+    crates.io rust_version 核过：nextest 1.91 / llvm-cov 1.87 均 ≤1.94）。原判「不推荐钉」成立于「本机全绿」前提，前提被实测修正（本机有 2
+    条残余）后，钉版+清残余是 run-67 可绿的唯一路径。剩余工作=升级演练（装 rustup + 1.99 逐条清 140 条再抬钉版）；分布证据 /tmp/r65_cl.log 与 §9.16。
+- id: integration-surface-burndown
+  title: integration 红面收敛（enum2 全量枚举 16 bin / 32 测试；T2 聚合修复后全域首次可见）
+  status: pending
+  priority: high
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 证据：/tmp/integ_summary2.log + /tmp/integ_full2.log（cargo test -p neotrix --tests --no-fail-fast
+    @2026-10-19）。【A 已修 10 条（C23 提交）】cli_commands 4（kb//kb/kbl + evidence 化石：回退注册表层已删 ⇒ rc=2+unrecognized
+    subcommand；因原 T2 set -e 只跑 shard 1/4 从未在 CI 见过）· cli_errors 1（invalid_value：改 exec --timeout abc 实证
+    invalid value）· cli_help 2（34 名实况刷新）· full_pipeline 1（breaker：测试漏 get_or_create）· security_pipeline
+    1（secret 固件旧格式）· lib 1（xlsx 夹具竞态：!path.exists+原地 save ⇒ 并行半写文件 ⇒ EOCD 错；改原子 rename 发布）。【B 真漂移 19 待修】full_pipeline
+    3（MIT 变体未合并 2≠1 @:94；working memory recall 0≠1 @:284；consolidation Archive≠Retained @:379）· nt_shield
+    4（ReqSeverity 序 Critical>High 失败 @:1840；DC-004 对 clean dockerfile 误报 @:1468；refusal probe 未标 @:181；Token
+    校验放过 xxxxxx @:1056）· phase_integration 2（repo map search_symbol 恒 0 @:784 /:332）· healing_integration
+    1（趋势→异常误报 @:149）· main_pipeline 1（未路由 analyst @:30）· memory_pipeline 1（TTL 淘汰 None≠Some @:127）· architecture_constraints
+    7（L1 反向依赖 16 / 全 30 处向上依赖；空模块 15；命名 431 在 1529 棘轮基线内；facade 树 PASS —— 留红禁 ignore 防掩真）。【C flake 3 +
+    bin 级】healing_pipeline SIGSEGV（枚举 signal 11；直跑 ×3 全绿）· t4 跨进程哈希对 2（父曾 0.02s 快败；--nocapture 直跑全链绿 ⇒
+    需 worker 失败日志才能定性）· stealth e2e rotation nonperiodic（tokio 嵌套 runtime：Cannot start a runtime from
+    within a runtime，顺序相关）· 同族参照 run-64 coverage 8 条（时间敏感）。【D】seal_drive 单测试 >7min 被 kill（931MB 峰值；进 CI
+    拖长/挂）⇒ 需定策（拆分/轻量参数/独立 profile）；⛔ kill 是取证动作非阴性断言。【B 批进展 @917e8810f】已修 12/19（4 产品：codebase 整词匹配防假阳性
+    / compliance Severity 序 Low..Critical / refusal_missing 独立于 any(detected) / 短掩码 fail-closed；8 测试夹具：full_pipeline×3·phase×2·healing·memory
+    TTL·dockerfile·stealth 双修＝嵌套 runtime+interval 配置界）。余 7 条 architecture_constraints 按棘轮留红（禁 ignore 防掩真）。验证
+    9 组全绿（lib 14185✓ / full_pipeline 10✓ / g3_metrics 2✓ / healing 19✓ / main 8✓ / memory 10✓ / nt_shield
+    148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与
+    field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
+    seal_drive D 待 run-67 落地后定策。
+- id: truncation-honesty-tool-output
+  title: 截断诚实化：tool-output/聚合路径静默头截断补显式标记（后续=查询感知选留，trim-1 型 verbatim+marker）
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §2/D1 + §4/T1；源：ABSORPTION-TRIM1-2026-10-19.md §3 #1/#6
+    + ABSORPTION-XERJ-2026-10-19.md §2B（宁 400 拒绝不静默截断）。锚（2026-10-19 实核）：l1_action/nt_core_llm/mod.rs:87
+    truncate_preserving（head-cut）· 消费 l1_action/nt_io/nt_io_provider/health/context_budget.rs:12（import）·
+    l1_action/nt_core_task_dispatcher/nt_dispatcher_core.rs:955 与 983（调用点）。验收：截断即标记（单测钉死，去标记即见红）+ 未截断路径字节不变（golden）+
+    标记可识别防二次歧义。'
+- id: code-search-ast-extraction
+  title: 代码搜索 AST 面收敛：extract_symbols 正则升级 + AstCodeSearcher（零生产消费者）接线或退役二择一
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §2/D2+D2b + §4/T2；源：ABSORPTION-XERJ-2026-10-19.md §3
+    #2（两 Cargo.toml 无 tree-sitter 实核）。锚：l2_perception/nt_core_code_search.rs:495 extract_symbols（regex，现场重读）·
+    l1_action/nt_act/nt_act_code/ast_searcher.rs 存在但 grep -rln 消费者=1 文件（其自身 mod.rs 注册，无截断枚举）。验收：生产调用点≥1
+    接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。'
+- id: mcp-tool-schema-drift-gate
+  title: MCP 发布面漂移门：tools/list 快照生成机器可读 schema + CI 比对（门须先证明会失败）
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T3；源：ABSORPTION-XERJ-2026-10-19.md §3 #6（mcp-schema
+    类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。验收：--selftest 死/活两态（手写
+    schema 过量/缺失各判红）+ CI 接线；门先本地红一次再绿（变异证据纪律）。'
+- id: token-accounting-truthfulness
+  title: token 记账诚实化：预算路径 char 估算显式化 counted/estimated 二态（可行处接真计数）
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T4；锚：l1_action/nt_io/nt_io_agent_loop/nt_loop_step.rs:151-152
+    注释自认（不能依赖保守 char 估算）；两源独立同判：XERJ §2B（counted, not estimated）+ TRIM1 §3 #5。验收：标注落点清单 + ≥1 行为测试。'
+- id: experience-session-scope-isolation
+  title: experience 查询 session 作用域隔离（cognee-rs 增量候选：--session-id 语义）
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T5；源：ABSORPTION-USER-BATCH-9-2026-10-19.md §2.1（2026-10-19
+    experience --help 实测：无 session 查询隔离；瞬态/永久语义不同）。验收：两 session 同键互不可见夹具；无 session 行为与今兼容。
+- id: rea-headless-ghidra-adapter
+  title: REA 外部引擎适配：headless Ghidra 适配器（条件启动：REA 需反编译级能力时）
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T6；源：ABSORPTION-USER-BATCH-9-2026-10-19.md §2.4（binary_analyzer
+    固定管道；无适配器；⚠️ 90.9k★ 为机构信号非优先级）。验收：适配器契约测试（夹具二进制）+ 不可用时 fail-closed 明示降级。
+- id: repo-llms-txt-decision
+  title: 根 llms.txt 决策：两源同指缺项 vs JEV7 旧判「不跟进」书面调和；若做须同步 check-layout 白名单 + DOCUMENTATION-MAP 交叉校验
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T7；源：ABSORPTION-XERJ-2026-10-19.md §3 #11 + ABSORPTION-USER-BATCH-9-2026-10-19.md
+    §2.6（find 零命中）；旧判：ABSORPTION-BATCH-JEV7-2026-10-16.md §2（「不跟进」对象=方法论包，非根实体——须先调和）；门约束：plugins/scripts/check-layout.sh
+    根文件白名单（加文件即红，须双侧同步）。'

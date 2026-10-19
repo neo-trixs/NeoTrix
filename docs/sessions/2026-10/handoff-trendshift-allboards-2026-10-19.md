@@ -121,3 +121,15 @@ gate rc=0
   引用一律以 5 档文档为准。（共享工作树禁 amend ⇒ 不改写提交信息，以本节更正。）
 - **commit 2（本档 v3 + `.attest`）**：收尾即提；hash 复取：
   `git log --oneline -1 -- docs/sessions/2026-10/handoff-trendshift-allboards-2026-10-19.md`。
+
+## 10 追记 2 —— 吸收价值批（同日第二段）
+
+- **新档**：`docs/architecture/absorption/ABSORPTION-VALUE-TASKS-2026-10-19.md`
+  （URL 价值榨取 → 缺陷 D1–D7（file:line 实核）→ 核心任务 T1–T7 + 回访点表）。
+- **TODO.yml**：8→15 条（`nt_molt.py --check` OK / advisory 0）；`meta.context` 追加【吸收价值批】行；
+  yaml round-trip 语义保真已证（context 前缀保持 + items[0..7] 深度相等，2026-10-19 实测）。
+- **任务速览**：P1 截断诚实化 · P2 AST 面收敛（**新发现 D2b**：`AstCodeSearcher` 零生产消费者，
+  export≠call 再现）· P2 MCP 漂移门 · P2 token 记账二态 · P3 session 隔离 / Ghidra 适配（条件）/
+  llms.txt 决策（含 JEV7 旧判书面调和）。
+- **⛔ 注册表未写**：`capability_registry.json` 他窗在途（判据三连见 §7）⇒ 节点晋升只记于文档 + TODO。
+- **commit 3（本档 §10 + TODO.yml + 价值档，重章）**：hash 复取 `git log --oneline -1 -- TODO.yml`。
