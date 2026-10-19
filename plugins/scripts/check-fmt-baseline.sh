@@ -159,8 +159,11 @@ if [ "$RC" -eq 0 ]; then
 fi
 
 if [ -f "$BASELINE" ]; then BASE="$BASELINE"; else BASE=$(mktemp); : >"$BASE"; fi
-NEW=$(comm -23 "$DRIFT" "$BASE" | grep . || true)
-GONE=$(comm -13 "$DRIFT" "$BASE" | grep . || true)
+# ⚠️ 2026-10-19 修法：comm 对**两侧排序同一性**有强依赖 —— 基线文件在 A 机
+#   sort、CI 在 B 机 sort，跨平台 collation 差异会让 comm 误报（假红/假绿）。
+#   ⇒ 改 grep 集合差（-F 定长 -x 整行 -f 模式文件），对排序零依赖。
+NEW=$(grep -vxF -f "$BASE" "$DRIFT" | grep . || true)
+GONE=$(grep -vxF -f "$DRIFT" "$BASE" | grep . || true)
 N_NEW=$(printf '%s' "$NEW" | grep -c . || true); N_NEW=${N_NEW:-0}
 N_GONE=$(printf '%s' "$GONE" | grep -c . || true); N_GONE=${N_GONE:-0}
 BASE_N=$(grep -c . "$BASE" || true); BASE_N=${BASE_N:-0}
