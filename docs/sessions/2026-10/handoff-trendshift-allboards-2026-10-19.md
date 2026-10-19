@@ -97,6 +97,8 @@ gate rc=0
 
 - gate check exit code：**0**（worktree 0 个；「主树未提交」为报告项，其中本会话部分随 commit 1 清零）。
 - 提交前 cargo xl / check：**☐ 否** —— 理由：**本会话零 `.rs` 改动**（AGENTS.md：只改非 `.rs` 可沿用旧门记录）。
+  - 【2026-10-19 执行批书面更正（不删旧判，见 §11）】上条截至其落笔时点为真；**续批含 `.rs` 改动**（T1/T2）
+    ⇒ 门记录已重跑：`cargo test -p neotrix --lib t1_truncation_honesty` = 5 passed · `nt_lock_audit` = 0 可疑 · `check-layout --strict` = 0。
 - 门红：无（未引入）；他窗残留与本批无关。
 
 ### 8.4 记录硬核验
@@ -133,3 +135,50 @@ gate rc=0
   llms.txt 决策（含 JEV7 旧判书面调和）。
 - **⛔ 注册表未写**：`capability_registry.json` 他窗在途（判据三连见 §7）⇒ 节点晋升只记于文档 + TODO。
 - **commit 3（本档 §10 + TODO.yml + 价值档，重章）**：hash 复取 `git log --oneline -1 -- TODO.yml`。
+
+## 11 追记 3 —— 核心建议执行批 T1/T2/T3/T7（同日第三段）
+
+> 任务源：`docs/architecture/absorption/ABSORPTION-VALUE-TASKS-2026-10-19.md` §4（T1–T7）；本段执行 T1/T2/T3/T7。
+> 提交：A=`a0bea1e2f`（T2）· B=`567dab744`（T1）· C=`464da8c69`（T7）· D=本档（T3 脚本 + TODO 回填；
+> hash 复取 `git log --oneline -1 -- TODO.yml`）。
+> 归属自查：`git log -S` 三记号（`token 子序列结构搜索` / `TRUNCATION_MARKER` / `LLM 可读根入口`）各唯一命中本批，
+> 无他窗混入；三次提交均 `--only` 显式路径，提交后 `show --stat` 与预期一致（A 2 文件 · B 1 文件 · C 4 文件）。
+
+### 11.1 T1 截断诚实化（完，退场）
+- 交付（`neotrix-core/src/l1_action/nt_core_llm/mod.rs`）：`TRUNCATION_MARKER="…[truncated]"`（唯一字面源）+
+  `truncate_prefix_at` + `truncate_preserving` 返型改 `Cow<'_, str>`。规则：截断即标记、标记计入预算
+  （`max−marker−1`）、退化预算只给标记（诚实优先于预算）；未截断 `Borrowed` 字节不变。
+- 调用点（`nt_dispatcher_core.rs:955/983`）**零改动**（`Cow<str>: Display` 编译实证）。
+- 验证：`cargo test -p neotrix --lib t1_truncation_honesty` → **5 passed / cargo_rc=0**；`nt_lock_audit` 0 可疑。
+
+### 11.2 T2 AST 面收敛（侦察完成；裁决待维护者）
+- **无截断枚举**（tracked 全仓）：`AstCodeSearcher` 真实调用 = 0；唯二引用 = 自身 + `nt_act_code/mod.rs:15,28`；
+  无 trait/facade/MCP/CLI/命令面命中；neobot 市场清单无 search 条目 ⇒ 接线 = 净新增功能、无需求证据。
+- 名不副实实锤：实现 = 自定义分词 + token 子序列（无 tree-sitter/syn），非 AST。
+- 落盘：`ast_searcher.rs` 文件头「裁决」块 + `mod.rs:15,28` 行注。**本轮不删公开 API**；二择一待裁决。
+- 未动：`extract_symbols` 正则升级（邻近 integration-surface-burndown，防重复）。
+
+### 11.3 T3 MCP 漂移门（前提证伪 → 机制就绪，待接线）
+- **前提证伪**（无截断枚举）：本仓**无 live MCP 发布面** —— `McpProtocol` 全仓仅自引用（零构造/注册）；
+  `acp.rs` tools/list 硬编码且 `run_stdio` 无启动方；唯一活工具面（neobot 能力市场）为内部面、已有 check-capability-* 族门。
+- 交付：`plugins/scripts/ops/nt_mcp_schema_gate.py`（--dump/--check/--selftest）——**未注册** gate-registry/CI
+  （无 live 源时注册即装饰门）；接线三步写在脚本头。
+- 自证：`--selftest` 端到端（临时快照 → check() → 退出码）：活绿 + 死红四类（缺/多工具 · schema 漂移 · 描述漂移）+
+  JSON-RPC 包装归一化等价；实测输出在案。
+- 触发条件：任一发布面接线（ACP 启动方 / mcp_protocol 注册 / 外部 server 发布）→ 快照入仓 + check-*.sh 壳 + CI 步。
+
+### 11.4 T7 llms.txt（完，退场）
+- 交付：根 `llms.txt`（导览/规范/任务 + Optional；全部链接实测存在；**弃链 `docs/architecture/README.md`**——实测不存在）。
+- 门同步：`check-layout.sh` ALLOW_FILES 行 + `DOCUMENTATION-MAP.md` §1 行（双向交叉校验 0 发散）。
+- AGENTS.md 勘误 ×2（不删旧判写法）：`docs/architecture/{README,CODEBASE-WIKI-2026-09-21}.md` → 真实路径
+  `docs/architecture/misc/{misc,core}/…`。
+- 门实跑：`check-layout --strict` = **rc 0**（顺补 C23 批 `eab5fa55c` 的 `rust-toolchain.toml` 白名单漏项复绿）·
+  `check-path-rewrite-safety` **PASS** · `check-doc-drift` **rc 0** · `check-truth-surface` **rc 0** · `nt_lock_audit` **0 可疑**。
+
+### 11.5 收工自查（本批）
+- worktree-gate `check`：rc=4（**非本批引入**）——`.worktrees/ntprobe_f8` 近 3h 有 `.rs` 改动（他窗在用，⛔ 勿删）；
+  主树未提交以他窗 WIP 为主，本批三提交后仅余本档 + TODO + T3 脚本（随 commit D 清）；**本批未新建 worktree**。
+- `.rs` 改动门记录（AGENTS 纪律，改动后重跑非沿用）：`cargo test --lib t1_truncation_honesty` = 5✓ ·
+  `nt_lock_audit` = 0 可疑。
+- 环境观察：`core.hooksPath` 当前指向 `/var/folders/…/nt-delprobe…/hooks`（他窗临时态，非 `.githooks`）；
+  本批提交 rc=0，权威门=CI（push/PR）。

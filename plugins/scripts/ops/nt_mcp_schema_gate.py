@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""nt_mcp_schema_gate.py — tools/list 快照漂移门【机制就绪 · ⛔ 未接线】（2026-10-19, T3）
+
+模式出处: xerj（schema 自 live tools/list 生成、永不手写、快照入仓、门比对）。
+
+⛔ 现状与接线条件（2026-10-19 侦察，无截断枚举）：
+   本仓**尚无 live MCP 发布面** ⇒ 本门**未注册** gate-registry / CI：
+   - `mcp_protocol::McpProtocol` —— 全仓零构造（仅自测；生产注册表为空）；
+   - `nt_io_neocodex/acp.rs` tools/list —— 硬编码 6 条且 `run_stdio` 无启动方；
+   - 唯一活工具面（neobot 能力市场）为内部能力面，已有 check-capability-* 族门。
+   任一发布面接线时按三步挂载：
+     ① `--dump --snapshot <repo.json> --live <cmd...>` 生成快照入仓；
+     ② 加 `check-*.sh` 壳（须含字面 `--strict`）+ `gate-registry.tsv` 登记行；
+     ③ CI 挂步（先例：check-tool-entrypoints.sh）。
+   在此之前本文件只有 `--selftest` 一个诚实用法 —— 证明机制**可失败**。
+
+用法（`--live` 必须最后给，REMAINDER 吞参数）:
+  python3 nt_mcp_schema_gate.py --selftest
+  python3 nt_mcp_schema_gate.py --dump   --snapshot <file.json> --live <cmd> [args...]
+  python3 nt_mcp_schema_gate.py --check  --snapshot <file.json> --live <cmd> [args...]
+
+退出码: --check 漂移=1 · --selftest 机理不成立=1 · 一致/成功=0 · 用法=2
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import subprocess
+import sys
+
+
+def normalize(raw) -> dict:
+    """tools/list 归一化：{"result":{"tools":[...]}} / {"tools":[...]} / [...] 三形态。
+
+    归一化 = 工具按 name 排序 + 每工具仅保留 name/description/input_schema(或 inputSchema)。
+    ⛔ 未知字段一律丢弃 —— 快照只锁「发布面契约」，不锁实现噪音。
+    """
+    data = raw
+    if isinstance(data, dict) and "result" in data:
+        data = data["result"]
+    if isinstance(data, dict):
+        tools = data.get("tools")
+    elif isinstance(data, list):
+        tools = data
+    else:
+        raise ValueError("无法识别的 tools/list 形态")
+    if not isinstance(tools, list):
+        raise ValueError("tools 不是列表")
+    out = []
+    for t in tools:
+        if not isinstance(t, dict) or "name" not in t:
+            raise ValueError(f"工具条目缺 name: {t!r}")
+        item = {"name": t["name"], "description": t.get("description", "")}
+        schema = t.get("input_schema", t.get("inputSchema"))
+        if schema is not None:
+            item["input_schema"] = schema
+        out.append(item)
+    out.sort(key=lambda x: x["name"])
+    return {"tools": out}
+
+
+def canonical(norm: dict) -> str:
+    return json.dumps(norm, ensure_ascii=False, sort_keys=True, indent=2)
+
+
+def run_live(cmd: list) -> dict:
+    """运行 live 命令，取 stdout 中最后一个可解析的 tools/list JSON。"""
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if p.returncode != 0:
+        raise SystemExit(
+            f"[nt_mcp_schema_gate] live 命令失败 rc={p.returncode}: {p.stderr[:400]}"
+        )
+    text = p.stdout.strip()
+    candidates = [text] + [ln for ln in text.splitlines() if ln.strip()]
+    for c in reversed(candidates):
+        try:
+            return normalize(json.loads(c))
+        except (ValueError, json.JSONDecodeError):
+            continue
+    raise SystemExit("[nt_mcp_schema_gate] live 输出中找不到可解析的 tools/list JSON")
+
+
+def check(snapshot_path: str, live_cmd: list) -> int:
+    with open(snapshot_path, encoding="utf-8") as f:
+        snap = canonical(normalize(json.load(f)))
+    live = canonical(run_live(live_cmd))
+    if snap == live:
+        print("[nt_mcp_schema_gate] ✓ 快照与 live 一致")
+        return 0
+    print("[nt_mcp_schema_gate] ✗ 漂移（snapshot vs live）:")
+    for line in difflib.unified_diff(
+        snap.splitlines(), live.splitlines(),
+        fromfile="snapshot", tofile="live", lineterm="",
+    ):
+        print(line)
+    return 1
+
+
+def dump(snapshot_path: str, live_cmd: list) -> int:
+    norm = run_live(live_cmd)
+    text = canonical(norm)
+    old = None
+    try:
+        with open(snapshot_path, encoding="utf-8") as f:
+            old = f.read()
+    except FileNotFoundError:
+        pass
+    if old == text:
+        print(f"[nt_mcp_schema_gate] = 快照无变化: {snapshot_path}")
+        return 0
+    with open(snapshot_path, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+    verb = "更新" if old is not None else "写入"
+    print(f"[nt_mcp_schema_gate] ✓ 快照已{verb}: {snapshot_path}")
+    return 0
+
+
+def selftest() -> int:
+    """端到端双态自证：活（一致）必须绿、死（三类漂移）必须红。
+
+    走完整链路（临时快照文件 → check() → 退出码），而非只测比较函数 ——
+    门须先证明**自己会失败**（repo 纪律：报 PASS 比报东西更危险）。
+    """
+    import os
+    import tempfile
+
+    base = {
+        "tools": [
+            {
+                "name": "add",
+                "description": "Adds two numbers",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+                    "required": ["a", "b"],
+                },
+            },
+            {"name": "echo", "description": "Echo input", "input_schema": {"type": "object"}},
+        ]
+    }
+
+    def live_cmd_for(obj: dict) -> list:
+        code = "import sys,json; sys.stdout.write(json.dumps(%r))" % (obj,)
+        return [sys.executable, "-c", code]
+
+    def run_check(snapshot_obj: dict, live_obj: dict) -> int:
+        with tempfile.TemporaryDirectory() as td:
+            snap_path = os.path.join(td, "snap.json")
+            with open(snap_path, "w", encoding="utf-8") as f:
+                json.dump(snapshot_obj, f)
+            return check(snap_path, live_cmd_for(live_obj))
+
+    missing = json.loads(json.dumps(base))
+    missing["tools"] = missing["tools"][:1]
+    extra = json.loads(json.dumps(base))
+    extra["tools"].append({"name": "delete_file", "description": "New tool"})
+    drift = json.loads(json.dumps(base))
+    drift["tools"][0]["input_schema"]["required"] = ["a"]
+    renamed = json.loads(json.dumps(base))
+    renamed["tools"][1]["description"] = "Echo."
+
+    cases = [
+        ("live-identical", base, base, 0),
+        ("dead-missing-tool", base, missing, 1),
+        ("dead-extra-tool", base, extra, 1),
+        ("dead-schema-drift", base, drift, 1),
+        ("dead-description-drift", base, renamed, 1),
+    ]
+    failed = 0
+    for name, snap_obj, live_obj, want_rc in cases:
+        rc = run_check(snap_obj, live_obj)
+        ok = rc == want_rc
+        failed += 0 if ok else 1
+        print(f"  [{'PASS' if ok else 'FAIL'}] {name}: rc={rc} want={want_rc}")
+
+    # 归一化视角单查：JSON-RPC 包装形态与裸形态等价（否则门会永远误报漂移）
+    wrapped = {"result": json.loads(json.dumps(base))}
+    norm_ok = canonical(normalize(wrapped)) == canonical(normalize(base))
+    failed += 0 if norm_ok else 1
+    print(f"  [{'PASS' if norm_ok else 'FAIL'}] normalize-jsonrpc-equivalence")
+
+    if failed:
+        print(f"[nt_mcp_schema_gate] ✗ selftest 失败 {failed} 组 —— 门自身机理不成立")
+        return 1
+    print("[nt_mcp_schema_gate] ✓ selftest 通过（活绿 · 死红四类 · 归一化等价）")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--dump", action="store_true")
+    ap.add_argument("--snapshot")
+    ap.add_argument("--live", nargs=argparse.REMAINDER, help="live 命令（必须最后给）")
+    args = ap.parse_args()
+
+    if args.selftest:
+        return selftest()
+    if args.check or args.dump:
+        if not args.snapshot or not args.live:
+            ap.error("--check/--dump 需要 --snapshot <file> 且 --live <cmd...>（--live 最后）")
+        return check(args.snapshot, args.live) if args.check else dump(args.snapshot, args.live)
+    ap.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

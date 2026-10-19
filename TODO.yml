@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 15
+  total_items: 13
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -39,7 +39,10 @@ meta:
     A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
 
     【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 / Ghidra 适配 / llms 决策（证据
-    ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。'
+    ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
+
+    【2026-10-19 执行批（本窗）】T1（567dab744，5 单测绿）与 T7（464da8c69，--strict=0）实修退场；T2 侦察完成（a0bea1e2f，退役/接线待维护者裁决）；
+    T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）
@@ -143,17 +146,6 @@ items:
     148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与
     field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
     seal_drive D 待 run-67 落地后定策。
-- id: truncation-honesty-tool-output
-  title: 截断诚实化：tool-output/聚合路径静默头截断补显式标记（后续=查询感知选留，trim-1 型 verbatim+marker）
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §2/D1 + §4/T1；源：ABSORPTION-TRIM1-2026-10-19.md §3 #1/#6
-    + ABSORPTION-XERJ-2026-10-19.md §2B（宁 400 拒绝不静默截断）。锚（2026-10-19 实核）：l1_action/nt_core_llm/mod.rs:87
-    truncate_preserving（head-cut）· 消费 l1_action/nt_io/nt_io_provider/health/context_budget.rs:12（import）·
-    l1_action/nt_core_task_dispatcher/nt_dispatcher_core.rs:955 与 983（调用点）。验收：截断即标记（单测钉死，去标记即见红）+ 未截断路径字节不变（golden）+
-    标记可识别防二次歧义。'
 - id: code-search-ast-extraction
   title: 代码搜索 AST 面收敛：extract_symbols 正则升级 + AstCodeSearcher（零生产消费者）接线或退役二择一
   status: pending
@@ -163,16 +155,19 @@ items:
   evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §2/D2+D2b + §4/T2；源：ABSORPTION-XERJ-2026-10-19.md §3
     #2（两 Cargo.toml 无 tree-sitter 实核）。锚：l2_perception/nt_core_code_search.rs:495 extract_symbols（regex，现场重读）·
     l1_action/nt_act/nt_act_code/ast_searcher.rs 存在但 grep -rln 消费者=1 文件（其自身 mod.rs 注册，无截断枚举）。验收：生产调用点≥1
-    接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。'
+    接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。【2026-10-19 侦察（无截断枚举）】接线证据=0：真实调用 0，唯二引用=自身
+    +nt_act_code/mod.rs:15,28；无 trait/facade/MCP/CLI 命中；neobot 市场清单无 search 条目 ⇒ 接线=净新增无需求证据。裁决块已落盘（ast_searcher.rs 头 + mod.rs 行注，
+    a0bea1e2f）⇒ 建议退役，待维护者裁决；extract_symbols 正则升级部分未动。'
 - id: mcp-tool-schema-drift-gate
-  title: MCP 发布面漂移门：tools/list 快照生成机器可读 schema + CI 比对（门须先证明会失败）
+  title: MCP 发布面漂移门（机制就绪·待接线）：nt_mcp_schema_gate 已双态自证（活绿/死红四类）；CI 接线待 live 发布面出现
   status: pending
   priority: medium
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T3；源：ABSORPTION-XERJ-2026-10-19.md §3 #6（mcp-schema
-    类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。验收：--selftest 死/活两态（手写
-    schema 过量/缺失各判红）+ CI 接线；门先本地红一次再绿（变异证据纪律）。'
+    类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无 live 发布面（McpProtocol
+    零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
+    （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。'
 - id: token-accounting-truthfulness
   title: token 记账诚实化：预算路径 char 估算显式化 counted/estimated 二态（可行处接真计数）
   status: pending
@@ -197,12 +192,3 @@ items:
   updated: '2026-10-19'
   evidence: ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T6；源：ABSORPTION-USER-BATCH-9-2026-10-19.md §2.4（binary_analyzer
     固定管道；无适配器；⚠️ 90.9k★ 为机构信号非优先级）。验收：适配器契约测试（夹具二进制）+ 不可用时 fail-closed 明示降级。
-- id: repo-llms-txt-decision
-  title: 根 llms.txt 决策：两源同指缺项 vs JEV7 旧判「不跟进」书面调和；若做须同步 check-layout 白名单 + DOCUMENTATION-MAP 交叉校验
-  status: pending
-  priority: low
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T7；源：ABSORPTION-XERJ-2026-10-19.md §3 #11 + ABSORPTION-USER-BATCH-9-2026-10-19.md
-    §2.6（find 零命中）；旧判：ABSORPTION-BATCH-JEV7-2026-10-16.md §2（「不跟进」对象=方法论包，非根实体——须先调和）；门约束：plugins/scripts/check-layout.sh
-    根文件白名单（加文件即红，须双侧同步）。'
