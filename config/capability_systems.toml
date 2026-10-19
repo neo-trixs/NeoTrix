@@ -14,7 +14,7 @@
 #
 # ⇒ 因此本轮**不删任何东西**，而是把「每个能力体系是什么、当前什么处置、
 # 证据在哪」变成**机器可查的台账**，并立一道门守住它：
-#   `scripts/ops/check_capability_inventory.sh`
+#   `plugins/scripts/ops/capability_inventory_gate.py`
 #
 # ## 处置语义（闭集，门会校验）
 #

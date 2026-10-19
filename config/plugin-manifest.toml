@@ -107,7 +107,7 @@ gate_satisfiability_gate = "plugins/scripts/check-gate-satisfiable.sh"
 #   bash scripts/check-cli-plugin-descriptors.sh --strict
 #   bash scripts/check-agent-config.sh
 #   bash scripts/check-gate-satisfiable.sh
-#   python3 scripts/ops/check_capability_inventory.sh
+#   python3 plugins/scripts/ops/capability_inventory_gate.py
 #   bash scripts/check-skill-gate.sh
 # 本清单指针存在性：
 #   test -d neotrix-core/src/l5_cognition/nt_crystal_core/plugins/

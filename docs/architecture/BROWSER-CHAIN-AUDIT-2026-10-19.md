@@ -71,7 +71,7 @@
 | 能力树 326 节点 | `crates/nt-core-capability-tree/src/registry.rs` | `active` |
 | 晶体能力宿主 | `bin/nt_crystal_serve.rs`（`/v1/capabilities/invoke` 真执行） | `active`（d143c462） |
 | neobot 进程注册 | `crates/neotrix-neobot/src/nt_capability_registry.rs` | `active` |
-| 能力体系台账+门 | `config/capability_systems.toml` + `scripts/ops/check_capability_inventory.sh`（20 体系，防新增/防漂移） | — |
+| 能力体系台账+门 | `config/capability_systems.toml` + `plugins/scripts/ops/capability_inventory_gate.py`（20 体系，防新增/防漂移） | — |
 
 ### 阶段 2 — 浏览器控制面（自研，l1_action/nt_io/nt_io_browser_engine/）
 | 节点 | 实现 | 状态 |

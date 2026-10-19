@@ -32,7 +32,7 @@
 | 5 | A Philosophy of Software Design | deep module、接口=caller 所需、复杂度下推、注释记契约 | `improve-architecture/SKILL.md`「Find Deepening Opportunities」（deepening 术语已在）；AGENTS.md §4.2「导出≠调用」+ facade | 对照（已有对应，不重复注入） |
 | 6 | Release It! | timeout/retry/breaker/bulkhead/背压/可观测 | `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/resilience/{nt_circuit_breaker,nt_retry_backoff,nt_policy,nt_detection,nt_resilience_types}.rs`（合计 2,183 行）+ `l1_action/nt_infra/nt_breaker.rs` | 对照（机制在；⚠️ **bulkhead/load-shed 本轮未开码核实**，不判缺） |
 | 7 | The Pragmatic Programmer | 单一权威表示、正交、自动化、破窗、溯源 | AGENTS.md Always-On Core Rules（指针守恒 / 捷径留痕 / 提交 `--only` + `log -S` 归属 / 门纪律） | 对照（已项目化内化，且更锐） |
-| 8 | Clean Code | 名字即意图、命令查询分离、边界外置、测试即生产码 | AGENTS.md（禁 unwrap/expect/panic）+ `docs/standards/RUST-STANDARDS.md`（§17 取证粒度）+ `testing/SKILL.md` | 对照 |
+| 8 | Clean Code | 名字即意图、命令查询分离、边界外置、测试即生产码 | AGENTS.md（禁 unwrap/expect/panic）+ `RUST-STANDARDS.md`（§17 取证粒度）+ `testing/SKILL.md` | 对照 |
 | 9 | Code Complete | 构造质量、控制流可验证、按信任边界校验、小步集成、测量后调优 | `RUST-STANDARDS.md` + `testing/SKILL.md`（边界/错误路径）+ `tdd/SKILL.md` | 对照 |
 | 10 | Domain-Driven Design | ubiquitous language、bounded context、Core Domain | `plugins/skills/docs/domain-language/SKILL.md`（薄派 `CONTEXT.md`）+ `architecture-auditor/domain-modeling/SKILL.md`（term 冲突扫描已在）+ AGENTS.md Shared Language | **强化**（本会话接线，§3.3） |
 | 11 | DDD Distilled | subdomain 分类（Core/Supporting/Generic）、context 关系、tactical 成本门槛 | 同上 | **强化**（并入 §3.3） |

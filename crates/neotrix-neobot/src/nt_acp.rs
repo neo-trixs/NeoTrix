@@ -1,6 +1,6 @@
 //! `nt_acp` —— ACP 最小闭环（H5.2）：stdio JSON-RPC 子进程形态。
 //!
-//! 对应映射表（`docs/architecture/ACP-MAPPING-2026-10-13.md`）：
+//! 对应映射表（`docs/architecture/misc/misc/ACP-MAPPING-2026-10-13.md`）：
 //! `initialize` / `auth/login`（本地信任直通）/ `session/new|load` /
 //! `session/prompt`（内循环真轮，worker 线程）/ `session/cancel`
 //! （StopToken）/ `session/set_model`（grok-build 吸收：同会话换模型，
