@@ -323,10 +323,15 @@ fn main() {
             url,
             dry_run,
             apply_capability,
-        } => match url {
-            Some(url) => exp_absorb::cmd_absorb_node_from_url(&conn, &url, dry_run, apply_capability),
-            None => exp_absorb::cmd_absorb_node(&conn, &input, dry_run, apply_capability),
-        },
+        } => {
+            // 裁决计数经返回值暴露（供测试断言 dry-run 忠实性）；CLI 输出仍由打印负责。
+            let _ = match url {
+                Some(url) => {
+                    exp_absorb::cmd_absorb_node_from_url(&conn, &url, dry_run, apply_capability)
+                }
+                None => exp_absorb::cmd_absorb_node(&conn, &input, dry_run, apply_capability),
+            };
+        }
         Cmd::UpdateNodeMetadata { input, dry_run } => {
             exp_absorb::cmd_update_node_metadata(&conn, &input, dry_run)
         }
