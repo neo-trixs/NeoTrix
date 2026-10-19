@@ -256,7 +256,9 @@ impl ConsciousnessCoreHandle {
         // E2-runtime 全量加载：agents（全局存活表）＋skills（索引一次解析/ tick）。
         // tools：无全局只读入口（需 agent.rs 加 mcp_global_tool_names，见注记），暂空；
         // tasks：无全局 Scheduler 实例，暂空（与 advance_tick 持有点同类问题）。
-        // TODO(E2-next): tools/tasks 全量＋skills 索引缓存（当前每 tick 解析一次 index.json）。
+        // TODO(E2-next): tools/tasks 全量。⚠️ 2026-10-19 勘误：「＋skills 索引缓存（当前每
+        // tick 解析一次 index.json）」已不成立 —— `skill_loader.rs` 进程级索引缓存
+        // （INDEX_CACHE，(路径,mtime,len) 失效判据，2026-10-05 起）已覆盖本路径，勿重造。
         let active_agents: Vec<String> = crate::l1_action::nt_infra::nt_agent_card::agent_card_alive()
             .into_iter()
             .map(|c| c.id)
