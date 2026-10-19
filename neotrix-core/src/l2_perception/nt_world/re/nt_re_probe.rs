@@ -240,14 +240,40 @@ mod tests {
         assert!(!p.is_available(), "不存在工具必须报 Missing（fail-closed）");
     }
 
+    /// 造一个「探测必成功」的假工具：绝对路径 ⇒ 不经 PATH；`--version`
+    /// 打印固定版本行。测试不再假设系统工具支持 `--version`。
+    #[cfg(unix)]
+    fn fake_probe_tool(dir: &std::path::Path) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join("nt-fake-probe-tool");
+        std::fs::write(&p, "#!/bin/sh\necho nt-fake-9.9\n").expect("write fake tool");
+        let mut perm = std::fs::metadata(&p).expect("stat fake tool").permissions();
+        perm.set_mode(0o755);
+        std::fs::set_permissions(&p, perm).expect("chmod fake tool");
+        p
+    }
+
+    #[cfg(unix)]
     #[test]
     fn test_probe_available_for_real_tool() {
-        // 真实探测的**正向**断言（CI 上 `sh` 必然可跑 `--version`）。
-        let p = probe_uncached("sh");
-        assert!(
-            p.is_available(),
-            "sh --version 应成功，实际：{p:?}（若本机 sh 不接受 --version，见下条注释）"
-        );
+        // ⛔ 2026-10-19：原断言假设「CI 上 sh 必然可跑 --version」——**不成立**：
+        // ubuntu 的 /bin/sh 是 dash，`sh --version` 打印 "Illegal option" 且
+        // 退出码 2 ⇒ 真探测器按 fail-closed 报 Missing ⇒ coverage job 恒红。
+        // 改为探测**自建脚本**（绝对路径分支）：与系统工具旗标语义解耦，
+        // macOS/Linux 行为一致，且顺带覆盖 `which` 的绝对路径直探分支。
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let tool = fake_probe_tool(dir.path());
+        let p = probe_uncached(tool.to_str().expect("utf-8 temp path"));
+        assert!(p.is_available(), "自建可执行脚本必须探测为可用：{p:?}");
+        match p {
+            super::ReProbe::Available { version } => {
+                assert!(
+                    version.contains("9.9"),
+                    "版本行应取自 stdout 首行：{version}"
+                );
+            }
+            other => panic!("预期 Available，实际 {other:?}"),
+        }
     }
 
     #[test]
@@ -259,8 +285,15 @@ mod tests {
         assert!(line.contains("AndroidApk"), "结论行必须指明目标：{line}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_probe_report_sorted_available_first() {
+        // ⛔ 2026-10-19：原用 "sh" 作可用项，依赖 `sh --version` 成功 —— dash
+        // 上不成立（见 test_probe_available_for_real_tool 注记）。改用自建脚本
+        // ⇒ 可用性确定，排序断言才真正测到「可用优先」。
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let tool = fake_probe_tool(dir.path());
+        let tool_s = tool.to_str().expect("utf-8 temp path").to_string();
         let mut r = ReRegistry::new();
         r.register(ReCapability::new(
             "__nt_absent__",
@@ -269,13 +302,14 @@ mod tests {
             "无",
         ));
         r.register(ReCapability::new(
-            "sh",
+            &tool_s,
             super::super::nt_re_capability::ReToolKind::HexViewer,
             ReTarget::NativeBinary,
-            "系统自带",
+            "测试脚本",
         ));
         let rows = probe_report(&r);
         assert_eq!(rows.len(), 2);
         assert!(rows[0].1.is_available(), "可用的应排在前：{rows:?}");
+        assert_eq!(rows[0].0, tool_s, "可用项应是自建脚本");
     }
 }

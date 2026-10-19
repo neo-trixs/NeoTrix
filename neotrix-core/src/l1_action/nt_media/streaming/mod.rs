@@ -65,6 +65,7 @@ pub use pipeline::StreamingPipeline;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use super::pipeline::detect_player;
 use super::dl_fs::make_dl_tmp_dir;
     use super::parallel::ParallelDownloader;
@@ -145,9 +146,15 @@ use tokio::fs;
         let _ = fs::remove_file(&test_file).await;
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_detect_player() {
-        assert!(detect_player(None).is_some());
+        // ⛔ 2026-10-19：原断言 `detect_player(None).is_some()` 环境耦合 ——
+        // 要求机器装了 ffplay 或 mpv；CI ubuntu 两者皆无 ⇒ coverage 恒红。
+        // 改测环境无关分支：显式优先项只要可 spawn 就原样返回。
+        // `sh` 在 macOS/Linux 测试环境必然存在；`detect_player` 只看 spawn
+        // 是否成功（不看 `--version` 退出码），故 dash 报错也不影响本断言。
+        assert_eq!(detect_player(Some("sh")), Some("sh"));
     }
 
     #[test]

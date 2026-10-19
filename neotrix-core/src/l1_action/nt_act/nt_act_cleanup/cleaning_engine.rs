@@ -231,7 +231,17 @@ mod tests {
 
     #[test]
     fn test_refuses_outside_allowlist() {
-        let dir = TempDir::new().unwrap();
+        // ⛔ 2026-10-19：原用 `TempDir::new()` 当 home —— Linux 上它落在
+        // `/tmp`，而 `/tmp` 是 `locations::allowed_roots` 的**系统侧白名单**
+        // （按设计可整树删）⇒ 引擎「正确」删了 `home/Documents/secret.txt`，
+        // 测试却断言拒绝 ⇒ CI ubuntu 恒红；macOS 的 TempDir 在 `/var/folders`
+        // （不在白名单）而**偶然**绿 —— 绿色≠有效。
+        // 改用**包目录内**的临时 home：两端都不在任何允许根下，白名单语义一致。
+        let anchor = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let dir = tempfile::Builder::new()
+            .prefix("nt-cleaning-test-")
+            .tempdir_in(anchor)
+            .expect("tempdir in manifest dir");
         let home = dir.path().to_path_buf();
         let docs = home.join("Documents");
         std::fs::create_dir_all(&docs).unwrap();

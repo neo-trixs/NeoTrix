@@ -27,6 +27,11 @@ pub struct Sandbox {
     pub image: String,
     pub memory_limit: String,
     pub work_dir: String,
+    /// docker 可执行文件名（默认 `"docker"`）。抽成字段是为了可注入：
+    /// 测试注入一个不存在的名字即可**确定性**覆盖「docker 缺失 ⇒ 回退本地」
+    /// 分支，不再依赖「跑测试的机器没装 docker」这一环境事实
+    /// （CI ubuntu runner 预装 docker ⇒ 原测试恒红）。
+    pub docker_bin: String,
 }
 
 impl Default for Sandbox {
@@ -36,6 +41,7 @@ impl Default for Sandbox {
             image: "ubuntu:22.04".to_string(),
             memory_limit: "512m".to_string(),
             work_dir: "/tmp/neotrix-sandbox".to_string(),
+            docker_bin: "docker".to_string(),
         }
     }
 }
@@ -173,7 +179,7 @@ impl Sandbox {
         if program.is_empty() {
             return _SandboxResult { stdout: String::new(), stderr: "empty command".into(), exit_code: -1 };
         }
-        let output = std::process::Command::new("docker")
+        let output = std::process::Command::new(&self.docker_bin)
             .args(["run", "--rm", "-i"])
             .arg(format!("--memory={}", self.memory_limit))
             .arg(&self.image)
@@ -194,11 +200,18 @@ impl Sandbox {
                     exit_code,
                 }
             }
-            Err(e) => _SandboxResult {
-                stdout: String::new(),
-                stderr: format!("Docker error: {} (fallback to local)", e),
-                exit_code: 127,
-            },
+            Err(e) => {
+                // ⚠️ 2026-10-19：原实现文案写 "(fallback to local)" 却直接返回
+                // `exit_code: 127` —— 文案与行为不符，调用方拿到的其实是失败。
+                // 按文案修行为：docker 可执行文件不存在（spawn Err）⇒ **真回退**
+                // 本地执行，并在 stderr 留痕（隔离已降级，调用方必须可见）。
+                let mut local = self.exec_local(cmd);
+                local.stderr = format!(
+                    "Docker unavailable ({e}); fell back to local execution\n{}",
+                    local.stderr
+                );
+                local
+            }
         }
     }
 
@@ -248,7 +261,7 @@ impl Sandbox {
         if self.mode != SandboxMode::Docker {
             return Err(L1Error::from("Not in Docker mode"));
         }
-        let output = tokio::process::Command::new("docker")
+        let output = tokio::process::Command::new(&self.docker_bin)
             .args(["pull", &self.image])
             .output()
             .await
@@ -475,10 +488,24 @@ mod tests {
 
     #[test]
     fn test_docker_fallback_on_missing_docker() {
-        let s = Sandbox::with_image(SandboxMode::Docker, "nonexistent:latest");
+        // ⛔ 2026-10-19：原测试跑**真 docker**，断言 `exit_code == 0 || 127`
+        // 实则依赖「CI 没装 docker」这一环境事实 —— ubuntu runner **预装**
+        // docker（`docker run nonexistent:latest` 退出 125）⇒ coverage 恒红；
+        // 而且「127 也算过」放过了「文案说回退、实现没回退」的缺陷。
+        // 改为注入不存在的 docker 可执行文件名 ⇒ 两端确定性走「docker 缺失」
+        // 分支，并断言**真的回退**（执行落到本地：stdout 有 hello、退出码 0）。
+        let mut s = Sandbox::with_image(SandboxMode::Docker, "nonexistent:latest");
+        s.docker_bin = "__nt_absent_docker__".to_string();
         let result = s.exec_docker("echo hello");
-        // Should fallback to local if docker is not available
-        assert!(result.exit_code == 0 || result.exit_code == 127);
+        assert_eq!(result.exit_code, 0, "缺失 docker 应回退本地：{result:?}");
+        assert!(
+            result.stdout.contains("hello"),
+            "回退输出应来自本地执行：{result:?}"
+        );
+        assert!(
+            result.stderr.contains("fell back to local"),
+            "隔离降级必须在 stderr 留痕：{result:?}"
+        );
     }
 
     #[test]

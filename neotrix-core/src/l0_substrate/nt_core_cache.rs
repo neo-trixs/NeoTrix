@@ -262,14 +262,13 @@ impl SemanticCache {
                 best_sim = sim;
                 best_key = Some(key);
             }
-            // 提前退出（吸收 `luckyyyyy/miu2d` `engine-wasm/src/ai_search.rs`
-            // `find_nearest` 的终止证书形状：扫完第 k 环后「未扫描者的下界 ≥ 当前最优」
-            // 即停止）。此处对应的不变量是：`cosine_sim` 末尾 `.clamp(0.0, 1.0)`
-            // ⇒ **1.0 是可达上界**，一旦取到 1.0，未扫描条目在数学上不可能更优，
-            // 故继续扫描纯属浪费。精确重复查询（命中同一条）是常见情形。
-            if best_sim >= 1.0 {
-                break;
-            }
+            // ⛔ 2026-10-19 移除「提前退出」：原优化（吸收 `luckyyyyy/miu2d`
+            // `engine-wasm/src/ai_search.rs` 的 `find_nearest` 终止证书）只对
+            // 「最优相似度」成立，对**并列胜者**不成立 —— 一旦首个命中 1.0 就
+            // break，上面的 key 升序兜底没有机会执行 ⇒ 胜者仍由 HashMap 遍历序
+            // 决定。coverage job（ubuntu）实测两个独立 cache 分别返回 v6 / v5；
+            // 本地 macOS 因浮点舍入未恰好取到 1.0 而偶然绿（绿色≠有效）。
+            // 正确性 > 这点扫描开销：必须扫完所有候选才能确定最小 key。
         }
 
         match best_key {

@@ -184,32 +184,73 @@ impl LanRouter {
     fn discover_sync(&self) {
         let mut interfaces = Vec::new();
 
-        // 尝试从 /sys/class/net 读取 (Linux)
+        // Linux：/sys/class/net 只给**接口名与 MAC**。
+        // ⛔ 2026-10-19 修正：原实现还去读 `<iface>/inet` —— sysfs **没有**这种
+        // IPv4 文件（地址由内核 netlink 持有，不导出到 sysfs），该循环永远为空；
+        // 更糟的是 sysfs 命中后 `interfaces` 非空 ⇒ 下方 ifconfig 兜底永不执行，
+        // 于是 Linux 上 `available_ips()` 恒空、`rotate_ip()` 恒 None
+        // （CI ubuntu 的 test_rotate_ip 恒红即此）。⇒ 名字/MAC 仍走 sysfs，
+        // 地址交给下面的 `ip -o -4 addr`。
         if let Ok(entries) = std::fs::read_dir("/sys/class/net") {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
                 if name == "lo" { continue; }
-                let mut ips = Vec::new();
-                // 尝试读取地址
                 if let Ok(content) = std::fs::read_to_string(format!("/sys/class/net/{}/address", name)) {
-                    let mac = content.trim().to_string();
-                    // 读取 IPv4
-                    if let Ok(ip_path) = std::fs::read_dir(format!("/sys/class/net/{}/inet", name)) {
-                        for ip_entry in ip_path.flatten() {
-                            let _ip_name = ip_entry.file_name().to_string_lossy().to_string();
-                            if let Ok(content) = std::fs::read_to_string(ip_entry.path()) {
-                                if let Ok(ip) = content.trim().parse::<Ipv4Addr>() {
-                                    ips.push(IpAddr::V4(ip));
-                                }
-                            }
-                        }
-                    }
                     interfaces.push(LocalInterface {
                         name,
-                        ips,
-                        mac: Some(mac),
+                        ips: Vec::new(),
+                        mac: Some(content.trim().to_string()),
                         is_up: true,
                     });
+                }
+            }
+        }
+
+        // Linux 地址补全：`ip -o -4 addr show` 每行形如
+        //   `2: eth0    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0`
+        // 用 iproute2 而非 net-tools：CI/最小容器里 ifconfig 常缺，`ip` 在。
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(output) = std::process::Command::new("ip")
+                .args(["-o", "-4", "addr", "show"])
+                .output()
+            {
+                for line in String::from_utf8_lossy(&output.stdout).lines() {
+                    let toks: Vec<&str> = line.split_whitespace().collect();
+                    if toks.len() < 4 || toks[2] != "inet" {
+                        continue;
+                    }
+                    // 接口名可能带 `@peer`（veth 对），取基名与 sysfs 对齐。
+                    let name = toks[1]
+                        .trim_end_matches(':')
+                        .split('@')
+                        .next()
+                        .unwrap_or(toks[1]);
+                    if name == "lo" {
+                        continue;
+                    }
+                    let Ok(ip) = toks[3]
+                        .split('/')
+                        .next()
+                        .unwrap_or(toks[3])
+                        .parse::<Ipv4Addr>()
+                    else {
+                        continue;
+                    };
+                    let ip = IpAddr::V4(ip);
+                    match interfaces.iter_mut().find(|i| i.name == name) {
+                        Some(iface) => {
+                            if !iface.ips.contains(&ip) {
+                                iface.ips.push(ip);
+                            }
+                        }
+                        None => interfaces.push(LocalInterface {
+                            name: name.to_string(),
+                            ips: vec![ip],
+                            mac: None,
+                            is_up: true,
+                        }),
+                    }
                 }
             }
         }
@@ -507,11 +548,54 @@ mod tests {
     #[tokio::test]
     async fn test_rotate_ip() {
         let router = LanRouter::new();
-        let _first = router.current_ip_sync();
         let rotated = router.rotate_ip().await;
-        // rotate_ip 返回当前选择的 IP（可能因随机种子与 first 相同）
-        // 验证至少不 panic
-        assert!(rotated.is_some());
+        let ips = router.available_ips().await;
+        // 环境无关的不变量：有可用 IP ⇔ 能轮转出 IP。
+        // （不假设 CI/开发机一定有非回环网卡；`rotate_ip` 在无 IP 时必须
+        //   优雅返回 None —— 这是本测试的另一半价值。）
+        if ips.is_empty() {
+            assert!(rotated.is_none(), "无可用 IP 时应返回 None，实际 {rotated:?}");
+        } else {
+            assert!(
+                rotated.is_some(),
+                "有 {} 个可用 IP 却未轮转：{ips:?}",
+                ips.len()
+            );
+        }
+    }
+
+    /// 轮转算法本身与网络环境解耦：直接注入接口表 ⇒ 两端确定性。
+    /// （原 `test_rotate_ip` 只断言 `is_some()`，在 Linux 发现链路空转时
+    /// 既测不到算法、又依赖机器网卡 —— 这条补上纯算法判据。）
+    #[tokio::test]
+    async fn test_rotate_ip_with_injected_interfaces() {
+        let router = LanRouter::new();
+        {
+            let mut ifaces = router.interfaces.write().expect("interfaces lock");
+            ifaces.clear();
+            ifaces.push(LocalInterface {
+                name: "nt-test-a".into(),
+                ips: vec!["10.1.2.3".parse().expect("ipv4 literal")],
+                mac: None,
+                is_up: true,
+            });
+            ifaces.push(LocalInterface {
+                name: "nt-test-b".into(),
+                ips: vec!["10.2.2.3".parse().expect("ipv4 literal")],
+                mac: None,
+                is_up: true,
+            });
+        }
+        // current_interface 初始 0 ⇒ 首次轮转到 idx 1，再次回到 idx 0。
+        assert_eq!(
+            router.rotate_ip().await,
+            Some("10.2.2.3".parse().expect("ipv4 literal"))
+        );
+        assert_eq!(
+            router.rotate_ip().await,
+            Some("10.1.2.3".parse().expect("ipv4 literal"))
+        );
+        assert_eq!(router.rotation_count(), 2);
     }
 
     #[tokio::test]

@@ -975,15 +975,20 @@ mod run_capture_regression_tests {
     #[cfg(unix)]
     #[test]
     fn 大输出不被误判超时() {
-        // 生成 > 256 KiB（管道缓冲的 4 倍）⇒ 旧实现必挂
-        let big = "y".repeat(256 * 1024);
-        let script = format!("printf '%s' '{big}'");
+        // 生成 > 256 KiB（管道缓冲的 4 倍）⇒ 旧实现必挂。
+        // ⛔ 2026-10-19：不再把 256 KiB 当 argv 传（原 `printf '%s' '<256KiB>'`）——
+        // Linux 单参数上限 MAX_ARG_STRLEN=128 KiB ⇒ CI 上 `sh -c` 直接
+        // E2BIG（"Argument list too long (os error 7)"），测试根本没跑到管道逻辑。
+        // 改为 shell 内生成同样字节数：yes/head/tr 在 macOS 与 CI ubuntu 均可用，
+        // 输出恰为 262144 个 'y'（tr 把换行替换掉，保持无换行与原断言同形）。
+        let expected = 256 * 1024;
+        let script = "yes y | head -c 262144 | tr '\\n' y".to_string();
         let ask = NtModelCliAsk::new()
             .with_command("/bin/sh")
             .with_argv_template(vec!["-c".to_string(), script])
             .with_timeout(Duration::from_secs(20));
         let got = ask.ask("hi").expect("大输出不应被判超时");
-        assert_eq!(got.text.len(), big.len(), "输出应完整取回（未被截断/误判）");
+        assert_eq!(got.text.len(), expected, "输出应完整取回（未被截断/误判）");
     }
 
     /// 反向护栏：**超时**仍须报「timed out」（⇦ 我第一版替换漏判 `timed_out`
