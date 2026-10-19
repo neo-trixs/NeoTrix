@@ -594,3 +594,14 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
 - 归属自查：`git show --name-only 6c94c54a1` 恰本窗 16 文件（零他窗路径）；
   `git log -S 'provider_cost_usd'` / `-S 'prefilter_candidate'` / `-S 'collect_source_files'`
   均只命中 `6c94c54a1`（`cost_source` 的旧命中在 2026-09 旧文档，与代码无涉）。
+
+### 11.7 经验吸收（收尾轮，2026-10-19）
+
+- `neotrix-experience absorb`：cycle **252**，**7 branches**
+  （rule×4 / defect×1 / pattern×1 / insight×1；域 NT-IO×5、NT-REPAIR、NT-META）。
+  核对：`neotrix-experience list --cycle 252` ⇒ 7 entries；
+  `neotrix-experience route-verify` ⇒ **0 ghost**（133 routes）。
+- 覆盖主题：成本优先序（实报>估算>null）/ 轮转必须与消费端同批 /
+  「他窗并发编辑中间态」取证 / 并行子代理文件边界 / `Usage` 扩字段先量化 /
+  necessity 预筛假阳性 / billed-only 恒等式。
+- KB 落盘（`~/.neotrix/knowledge.db`）不在 git 内；本文件只留入口与判据指针。
