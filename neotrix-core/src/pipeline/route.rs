@@ -42,7 +42,12 @@ impl RouteStage {
         let mut matched = Vec::new();
         let mut agent_id = "general".to_string();
 
-        if lower.contains("code") || lower.contains("implement") || lower.contains("program") || lower.contains("rust") || lower.contains("python") {
+        if contains_word(&lower, "code")
+            || lower.contains("implement")
+            || lower.contains("program")
+            || contains_word(&lower, "rust")
+            || lower.contains("python")
+        {
             matched.push("code_generation".into());
             agent_id = "coder".into();
         }
@@ -106,6 +111,16 @@ impl RouteStage {
     }
 }
 
+/// True when `keyword` appears as a whole word (ASCII alphanumeric/`_`
+/// boundaries). Plain `str::contains` made "codebase" look like a code task
+/// (routing stole "analyze the codebase ..." from the analyst) and "trust"
+/// look like a Rust task.
+fn contains_word(haystack: &str, keyword: &str) -> bool {
+    haystack
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|token| token == keyword)
+}
+
 fn now_nanos() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
@@ -148,6 +163,18 @@ mod tests {
         let result = route_task("analyze this data set for anomalies");
         assert_eq!(result.agent_id, "analyst");
         assert!(result.matched_capabilities.contains(&"analysis".to_string()));
+    }
+
+    #[test]
+    fn test_codebase_is_not_a_code_keyword_match() {
+        // Regression: `contains("code")` matched "codebase" and routed this
+        // analysis task to the coder. Whole-word matching must leave it as
+        // an analysis task.
+        let result = route_task("analyze the codebase for security issues");
+        assert_eq!(result.agent_id, "analyst");
+        assert!(!result
+            .matched_capabilities
+            .contains(&"code_generation".to_string()));
     }
 
     #[test]

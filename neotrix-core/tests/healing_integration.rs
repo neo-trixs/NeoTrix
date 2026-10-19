@@ -145,7 +145,10 @@ fn integration_trend_analysis_to_anomaly_detection() {
     assert_eq!(trend.direction, TrendDirection::Degrading);
 
     let detector = AnomalyDetector::new(20);
-    let result = detector.detect(150.0, &history);
+    // Continue the linear trend (100 + 30 * 0.5 = 115): a point on the trend
+    // is not an anomaly. The old value 150.0 was ~14σ above the baseline and
+    // correctly flagged as Critical — the fixture contradicted its own name.
+    let result = detector.detect(115.0, &history);
     assert!(!result.is_anomaly);
 }
 

@@ -3,18 +3,24 @@
 //! Defines individual compliance requirements with verification methods
 
 /// Severity level for compliance requirements
+///
+/// Variants are ordered Low < Medium < High < Critical so the derived `Ord`
+/// matches severity semantics (Critical sorts highest), matching the sibling
+/// `secret_scanner::finding::Severity` enum. Nothing in the codebase sorts or
+/// compares this type today; the ordering is pinned by `test_severity_ordering`
+/// so a future consumer cannot silently inherit a reversed ranking.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub enum Severity {
-    /// Critical requirements - must be met for compliance
-    Critical,
-    /// High priority requirements - should be met
-    High,
-    /// Medium priority requirements - recommended
-    Medium,
     /// Low priority requirements - optional improvements
     Low,
+    /// Medium priority requirements - recommended
+    Medium,
+    /// High priority requirements - should be met
+    High,
+    /// Critical requirements - must be met for compliance
+    Critical,
 }
 
 impl std::fmt::Display for Severity {
@@ -188,12 +194,13 @@ mod tests {
 
     #[test]
     fn test_severity_ordering() {
-        // Ord is derived from the declaration order, so `Critical` sorts first
-        // (`Critical < High < Medium < Low`). Nothing in the codebase sorts or
-        // compares this enum — weighting goes through explicit matches — so the
-        // assertion pins the derived order rather than a risk ranking.
-        assert!(Severity::Critical < Severity::High);
-        assert!(Severity::High < Severity::Medium);
-        assert!(Severity::Medium < Severity::Low);
+        // Ord is derived from the declaration order. The declaration is
+        // Low..Critical so the ranking matches severity semantics (Critical
+        // highest) — the previous declaration had Critical first, which made
+        // `Severity::Critical < Severity::High` true and contradicted the
+        // integration test `compliance_requirement_severity_ordering`.
+        assert!(Severity::Low < Severity::Medium);
+        assert!(Severity::Medium < Severity::High);
+        assert!(Severity::High < Severity::Critical);
     }
 }

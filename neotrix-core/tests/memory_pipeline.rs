@@ -118,13 +118,15 @@ fn test_cache_ttl_eviction() {
     assert_eq!(cache.get("key1"), Some("value1".to_string()));
     assert_eq!(cache.get("key2"), Some("value2".to_string()));
 
-    // Advance turns to expire key1
-    for _ in 0..5 {
-        let _ = cache.get("key3");
-    }
-
-    assert_eq!(cache.get("key1"), None);
-    assert_eq!(cache.get("key2"), Some("value2".to_string()));
+    // TTL is anchored at insertion, not at last access: key1 was inserted on
+    // turn 1, key2 on turn 2, and the two hits above leave the counter at 4.
+    // Query key2 first — its own `get` advances to turn 5, where age 3 == ttl
+    // is still live — then key1's `get` moves to turn 6, where age 5 > ttl
+    // expires it. The old loop advanced 5 extra turns and expired both keys.
+    let key2 = cache.get("key2");
+    let key1 = cache.get("key1");
+    assert_eq!(key1, None);
+    assert_eq!(key2, Some("value2".to_string()));
 }
 
 #[test]

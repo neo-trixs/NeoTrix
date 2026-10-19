@@ -156,6 +156,12 @@ impl KnowledgeBase {
         } else {
             Connection::open(&db_path).map_err(|e| format!("Failed to open KB: {}", e))?
         };
+        // Multi-process deployments (and the g3 t4 cross-process test) open
+        // the same DB concurrently. SQLite's default busy timeout is 0, so a
+        // concurrent schema initialization can fail with "database is locked".
+        // The field_* paths already set this per call; set it once here so the
+        // open/initialize window is covered too.
+        let _ = conn.busy_timeout(std::time::Duration::from_millis(5_000));
         nt_memory_schema::initialize(&conn)
             .map_err(|e| format!("Failed to initialize KB: {}", e))?;
         if is_memory {

@@ -90,8 +90,14 @@ fn test_entity_extraction_linking_index_query() {
     let orgs = index.search_by_type(EntityType::Org);
     assert!(!orgs.is_empty(), "expected at least 1 org");
 
-    // MIT and full name should merge
-    assert_eq!(orgs.len(), 1, "MIT variants should merge into one entity");
+    // The text names two distinct organizations: Google Inc. and the
+    // Massachusetts Institute of Technology. (There is no literal "MIT"
+    // acronym in this fixture, so this assertion must not claim a merge.)
+    assert_eq!(
+        orgs.len(),
+        2,
+        "expected Google Inc. and Massachusetts Institute of Technology"
+    );
 
     // Entities should have unique IDs
     let ids: Vec<&str> = index.iter().map(|e| e.id.as_str()).collect();
@@ -254,28 +260,32 @@ fn test_triple_memory_store_stats() {
 fn test_working_memory_add_recall_eviction() {
     let mut wm = WorkingMemory::new(3);
 
+    // Explicit recency: id 3 is the least-recently-used entry. An all-zero
+    // tie would make the eviction target implementation-defined (the current
+    // tie-break happens to pick id 1), so pin the inputs instead of relying
+    // on which zero sorts first.
     wm.add(neotrix::l4_emotion::nt_memory::consolidation::working::MemoryRef {
         id: "1".to_string(),
         content: "Rust ownership rules".to_string(),
-        last_recalled_at: 0,
+        last_recalled_at: 3,
         recall_count: 0,
     });
     wm.add(neotrix::l4_emotion::nt_memory::consolidation::working::MemoryRef {
         id: "2".to_string(),
         content: "Tokio async runtime".to_string(),
-        last_recalled_at: 0,
+        last_recalled_at: 2,
         recall_count: 0,
     });
     wm.add(neotrix::l4_emotion::nt_memory::consolidation::working::MemoryRef {
         id: "3".to_string(),
         content: "Error handling with thiserror".to_string(),
-        last_recalled_at: 0,
+        last_recalled_at: 1,
         recall_count: 0,
     });
 
     assert_eq!(wm.len(), 3);
 
-    // Add a 4th item → evicts LRU
+    // Add a 4th item → evicts id 3 (LRU)
     wm.add(neotrix::l4_emotion::nt_memory::consolidation::working::MemoryRef {
         id: "4".to_string(),
         content: "Serde serialization".to_string(),
@@ -345,13 +355,21 @@ fn test_memory_consolidation_pipeline() {
     };
     let consolidator = MemoryConsolidator::new(config);
 
+    // `created_at_turn` holds a Unix timestamp (see `now_turn_ts` and the
+    // unit test `test_old_entry_archived`); 0 means "1970", i.e. ancient.
+    // Use a recent timestamp so the Archive rule does not shadow Retained.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
     let entries = vec![
         // High access → Core
         neotrix::l4_emotion::nt_memory::consolidation::consolidator::ConsolidationMemoryEntry {
             id: "m1".to_string(),
             content: "frequently accessed".to_string(),
             access_count: 10,
-            created_at_turn: 0,
+            created_at_turn: now,
             novelty: 0.8,
         },
         // Low novelty → Pruned
@@ -359,7 +377,7 @@ fn test_memory_consolidation_pipeline() {
             id: "m2".to_string(),
             content: "boring entry".to_string(),
             access_count: 1,
-            created_at_turn: 0,
+            created_at_turn: now,
             novelty: 0.1,
         },
         // Normal → Retained
@@ -367,7 +385,7 @@ fn test_memory_consolidation_pipeline() {
             id: "m3".to_string(),
             content: "normal entry".to_string(),
             access_count: 2,
-            created_at_turn: 0,
+            created_at_turn: now,
             novelty: 0.5,
         },
     ];

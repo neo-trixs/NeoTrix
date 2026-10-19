@@ -328,9 +328,11 @@ fn test_repomap_search_symbol() {
     std::fs::write(&f, "pub fn compute() -> i32 { 42 }\npub fn other() {}").unwrap();
     let mut map = RepoMap::new(&dir);
     map.index_file(&f).unwrap();
-    let results = map.search_symbol("fn compute");
+    // index_file strips the "fn " keyword before storing the symbol name
+    // (see the 2026-09-27 fix in nt_world_repomap), so search by bare name.
+    let results = map.search_symbol("compute");
     assert_eq!(results.len(), 1);
-    assert_eq!(results[0].name, "fn compute");
+    assert_eq!(results[0].name, "compute");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -781,7 +783,7 @@ fn test_cross_module_repo_map_with_tool_contract() {
     std::fs::write(&f, "pub fn search(query: &str) -> Vec<String> { vec![] }").unwrap();
     let mut map = RepoMap::new(&dir);
     map.index_file(&f).unwrap();
-    assert!(map.search_symbol("fn search").len() > 0);
+    assert!(map.search_symbol("search").len() > 0);
 
     // Create a tool contract matching the discovered API
     let contract = ToolContract::new("search", "1.0")

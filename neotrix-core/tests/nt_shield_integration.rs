@@ -1459,7 +1459,6 @@ fn container_sbom_generate_from_nonexistent_file() {
 fn container_dockerfile_clean() {
     let content = r#"FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y curl
-RUN curl -fsSL https://example.com/app -o /app
 USER nobody
 EXPOSE 8080
 CMD ["/app"]

@@ -24,7 +24,15 @@ fn test_stealth_client_direct_works() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async {
         let client = StealthHttpClient::new();
-        let resp = client.fetch("https://example.com").await.unwrap();
+        // 真实网络请求：与 test_full_proxy_stack 同约定 —— 网络不可用时
+        // graceful skip，而不是在 CI/本机的瞬时抖动上 unwrap panic。
+        let resp = match client.fetch("https://example.com").await {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("SKIP (network issue: {})", e);
+                return;
+            }
+        };
         assert_eq!(resp.status, 200);
         assert!(resp.is_html());
     });
@@ -96,12 +104,27 @@ fn test_rotation_coordinator_nonperiodic() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async {
         let coord = RotationCoordinator::new();
-        // 检查间隔在合理范围内
-        let intervals: Vec<_> = (0..10)
-            .map(|_| rt.block_on(coord.next_interval_ms(RotationDomain::TlsFingerprint)))
-            .collect();
+        // `next_interval_ms` is async; await it inside the SAME block_on.
+        // The previous version called `rt.block_on(...)` from inside this
+        // future, which panics with "Cannot start a runtime from within a
+        // runtime".
+        let mut intervals = Vec::new();
+        for _ in 0..10 {
+            intervals.push(coord.next_interval_ms(RotationDomain::TlsFingerprint).await);
+        }
+        // Bounds come from the stealth-net rotation config (defaults:
+        // mean 7.5 s ± 2.5 s, clamped to [min 0.5 s, max 9.0 s]); TlsFingerprint
+        // uses multiplier 1.0. The previous `>= 10_000 ms` assertion could
+        // never hold for any sample (max clamp is 9_000 ms) and was unreachable
+        // until the nested-runtime panic above was fixed.
+        let cfg = neotrix::l3_embodiment::nt_shield::nt_shield_stealth_net::config::load();
+        let min_ms = (cfg.rotation.min_interval_secs * 1000.0) as u64;
+        let max_ms = (cfg.rotation.max_interval_secs * 1000.0) as u64;
         for i in &intervals {
-            assert!(*i >= 10_000, "interval too small: {}", i);
+            assert!(
+                *i >= min_ms && *i <= max_ms,
+                "interval {i} outside configured [{min_ms}, {max_ms}]"
+            );
         }
         // jitter 应产生不同间隔
         let unique: std::collections::HashSet<_> = intervals.into_iter().collect();

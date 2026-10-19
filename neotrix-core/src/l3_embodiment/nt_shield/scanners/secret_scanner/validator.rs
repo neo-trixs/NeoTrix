@@ -71,6 +71,18 @@ impl SecretValidator {
 
     /// Validate a secret finding
     pub fn validate(&self, finding: &SecretFinding) -> ValidationResult {
+        // Phase 0: fully masked value. `mask_value` replaces any value of
+        // 8 chars or fewer with "***", so no evidence survives to validate.
+        // Accepting it (the pre-fix behaviour) let placeholders like "xxxxxx"
+        // through as valid secrets. Fail closed.
+        if finding.masked_value == "***" {
+            return ValidationResult {
+                is_valid: false,
+                validation_method: ValidationMethod::FalsePositiveList,
+                details: "Value too short to validate (fully masked)".to_string(),
+            };
+        }
+
         // Phase 1: false positive list check
         if let Some(result) = self.check_false_positives(finding) {
             return result;
@@ -302,6 +314,19 @@ mod tests {
         );
         let result = validator.validate(&finding);
         assert!(result.is_valid);
+    }
+
+    #[test]
+    fn test_reject_fully_masked_short_value() {
+        let validator = SecretValidator::new();
+        // 6 chars → mask_value returns "***"; there is nothing to validate.
+        let finding = make_finding("Token", "xxxxxx", Severity::Medium, 0.7);
+        let result = validator.validate(&finding);
+        assert!(
+            !result.is_valid,
+            "fully masked (<=8 char) values must not validate"
+        );
+        assert_eq!(result.validation_method, ValidationMethod::FalsePositiveList);
     }
 
     #[test]
