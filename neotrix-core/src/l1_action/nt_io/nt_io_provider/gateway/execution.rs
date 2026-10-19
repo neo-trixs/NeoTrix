@@ -751,8 +751,10 @@ impl GatewayV2 {
 
     /// Execute a streaming LLM call with automatic provider selection and fallback.
     ///
-    /// Note: Real implementation needs — similar to `complete_with_selection` but returns
-    /// a channel receiver for streaming responses. Consider: adding timeout per chunk,
+    /// 记账（2026-10-19 流式记账回填）：返回的 receiver 经 `meter_stream_usage` 泵透传 ——
+    /// 流终了时按非流式同一口径补账（ProviderState 健康/速率、免费池、cost_tracker）。
+    ///
+    /// Note: Real implementation needs — Consider: timeout per chunk,
     /// stream error recovery (reconnect on dropped chunks), and backpressure handling
     /// when the receiver is slow to consume.
     pub async fn stream_complete_with_selection(&self, request: &LlmRequest) -> Result<tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError> {
@@ -778,7 +780,8 @@ impl GatewayV2 {
             match self.call_provider_stream(&name, request).await {
                 Ok(result) => {
                     self.fire_event(&name, true, 0.0, 0, &request.model, AttemptPhase::Normal);
-                    return Ok(result);
+                    // 2026-10-19 流式记账回填：透传不改消费者，泵任务在流终了时补账。
+                    return Ok(self.meter_stream_usage(result, &name, &request.model));
                 }
                 Err(LlmError::RateLimit(_)) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
@@ -806,12 +809,99 @@ impl GatewayV2 {
         self.attempt_aggressive_retry_stream(request).await
     }
 
+    /// 流式记账回填泵（2026-10-19）。
+    ///
+    /// 背景：非流式路径在 `complete_with_selection` 的 Ok/Err 两臂内同步记四账
+    /// （ProviderState 健康/速率限流、免费池、cost_tracker）；流式路径此前直接返回
+    /// provider 的 channel，调用结束后零记账 ⇒ 经 gateway 的流式调用对四账不可见
+    /// （token 记账黑洞）。本方法不改 provider 契约、不改消费者：把 provider 流包一层
+    /// 透传泵，流终了时按非流式同一口径补账。
+    ///
+    /// 口径（与非流式两臂对齐）：
+    /// - 观测到 Err 块 ⇒ 按非流式 Err 口径仅 `record_failure(elapsed)`，不记 usage 账；
+    /// - 否则 ⇒ `record_success(elapsed, tokens)` + 速率限流记录真实 tokens；
+    ///   `is_free` 源 ⇒ 免费池 `record_usage(name, tokens)`；cost_tracker 配置了才记；
+    /// - usage 取**最后一个 `total_tokens > 0` 的块**（流式契约：终块携带累计 usage）；
+    ///   观测不到 usage 时 tokens=0，不臆造（记账诚实化）。
+    /// - 消费者提前弃流（send 失败）⇒ 仍按已观测 usage 补账：token 消耗是既成事实。
+    /// - observer 事件保持现状（调用受理时已 fire 一次）；本泵不重复 fire，防调用计数翻倍。
+    fn meter_stream_usage(
+        &self,
+        inner: tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>,
+        provider_name: &str,
+        model: &str,
+    ) -> tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>> {
+        let states = std::sync::Arc::clone(&self.states);
+        let cost_tracker = std::sync::Arc::clone(&self.cost_tracker);
+        let name = provider_name.to_string();
+        let model = model.to_string();
+        let started = Instant::now();
+        let (tx, rx) = tokio::sync::mpsc::channel(64);
+        tokio::spawn(async move {
+            let mut inner = inner;
+            let mut last_usage: Option<(u32, u32, u32)> = None; // (total, prompt, completion)
+            let mut saw_error = false;
+            while let Some(item) = inner.recv().await {
+                match &item {
+                    Ok(resp) => {
+                        if resp.usage.total_tokens > 0 {
+                            last_usage = Some((
+                                resp.usage.total_tokens,
+                                resp.usage.prompt_tokens,
+                                resp.usage.completion_tokens,
+                            ));
+                        }
+                    }
+                    Err(_) => saw_error = true,
+                }
+                if tx.send(item).await.is_err() {
+                    // 消费者已弃流：不透传剩余块，但继续走尾部补账（见口径）。
+                    break;
+                }
+            }
+            let elapsed = started.elapsed().as_millis() as f64;
+            let (tokens, prompt_tokens, completion_tokens) = last_usage.unwrap_or((0, 0, 0));
+            let mut is_free = false;
+            {
+                let mut states = states.write().unwrap_or_else(|e| {
+                    log::warn!("[gateway] states RwLock poisoned: {}", e);
+                    e.into_inner()
+                });
+                if let Some(state) = states.get_mut(&name) {
+                    if saw_error {
+                        state.record_failure(elapsed);
+                    } else {
+                        state.record_success(elapsed, tokens);
+                        state.rate_limiter.record_usage(tokens as f64);
+                        is_free = state.is_free;
+                    }
+                }
+            }
+            if !saw_error {
+                if is_free {
+                    if let Err(e) = global_free_pool().record_usage(&name, tokens as u64) {
+                        log::warn!("[gateway] stream free pool usage recording failed: {}", e);
+                    }
+                }
+                if let Ok(mut ct) = cost_tracker.write() {
+                    if let Some(ref mut tracker) = *ct {
+                        tracker.record(&model, prompt_tokens.into(), completion_tokens.into());
+                    }
+                }
+            }
+        });
+        rx
+    }
+
     /// Execute a single streaming LLM call to a named provider.
+    ///
+    /// 记账（2026-10-19）：chunk-level telemetry 已接线 —— 调用方
+    /// `stream_complete_with_selection` / `attempt_aggressive_retry_stream` 的出口
+    /// 统一经 `meter_stream_usage` 按块抄表补账。
     ///
     /// Note: Real implementation needs — strips provider prefix from model name,
     /// applies egress privacy guard, then delegates to provider's `stream_complete`.
-    /// Consider: adding streaming-specific middleware hooks, chunk-level telemetry,
-    /// and stream cancellation support.
+    /// Consider: streaming-specific middleware hooks and stream cancellation support.
     async fn call_provider_stream(&self, name: &str, request: &LlmRequest) -> Result<tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError> {
         let provider = self.providers.read().unwrap_or_else(|e| e.into_inner()).get(name).cloned()
             .ok_or_else(|| LlmError::Unknown(format!("Provider '{}' not found", name)))?;
@@ -874,7 +964,8 @@ impl GatewayV2 {
                 Ok(result) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { let saved = set_aggressive.iter().find(|(n, _)| n == name).map(|(_, s)| *s); state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3)); } }
                     self.fire_event(name, true, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry);
-                    return Ok(result);
+                    // 2026-10-19 流式记账回填（激进重试出口同样覆盖，防记账盲区）。
+                    return Ok(self.meter_stream_usage(result, name, &request.model));
                 }
                 Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry); }
             }
@@ -1371,11 +1462,142 @@ fn extract_json_number(json: &str, key: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use crate::l1_action::nt_core_llm::{FinishReason, LlmProvider, Usage};
 
     #[test]
     fn test_is_maintenance_window_detects_empero() {
         assert!(is_maintenance_window("We are switching the free endpoint to new models. retrying in 29m 57s"));
         assert!(!is_maintenance_window("503 Service Unavailable"));
         assert!(!is_maintenance_window("rate limit exceeded"));
+    }
+
+    /// 剧本式假 provider：把预设块序列打进 channel（流式记账测试夹具）。
+    struct ScriptedStreamProvider {
+        script: Vec<Result<LlmResponse, LlmError>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmProvider for ScriptedStreamProvider {
+        fn set_proxy(&mut self, _proxy_url: &str) {}
+
+        fn data_trust(&self) -> crate::l1_action::nt_core_llm::DataTrust {
+            crate::l1_action::nt_core_llm::DataTrust::Trusted
+        }
+
+        async fn complete_raw(&self, _request: &LlmRequest) -> Result<LlmResponse, LlmError> {
+            Err(LlmError::Server("stream-only fixture".to_string()))
+        }
+
+        async fn stream_complete_raw(
+            &self,
+            _request: &LlmRequest,
+        ) -> Result<tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError> {
+            let script = self.script.clone();
+            let (tx, rx) = tokio::sync::mpsc::channel(64);
+            tokio::spawn(async move {
+                for item in script {
+                    if tx.send(item).await.is_err() { return; }
+                }
+            });
+            Ok(rx)
+        }
+    }
+
+    fn usage_chunk(content: &str, total_tokens: u32) -> LlmResponse {
+        LlmResponse {
+            content: content.to_string(),
+            model: "test".to_string(),
+            usage: Usage {
+                prompt_tokens: total_tokens,
+                completion_tokens: 0,
+                total_tokens,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+            finish_reason: FinishReason::Stop,
+            tool_calls: None,
+            reasoning: None,
+        }
+    }
+
+    /// 流终块的累计 usage 必须补进 ProviderState 账（total_calls / total_tokens）。
+    /// 排空 receiver 后断言：`recv()` 返回 None 即泵任务已走完尾部补账（tx 析构同步点）。
+    #[tokio::test]
+    async fn test_gateway_stream_usage_recorded_at_stream_end() {
+        let gw = GatewayV2::new();
+        gw.register_provider(
+            "meter-ok",
+            Arc::new(ScriptedStreamProvider {
+                script: vec![Ok(usage_chunk("a", 0)), Ok(usage_chunk("b", 15))],
+            }),
+            false,
+        );
+        let req = LlmRequest::new("test", "stream please");
+        let mut rx = gw
+            .stream_complete_with_selection(&req)
+            .await
+            .expect("stream should start");
+        let mut contents = Vec::new();
+        while let Some(chunk) = rx.recv().await {
+            contents.push(chunk.expect("chunk should be Ok").content);
+        }
+        assert_eq!(contents, vec!["a".to_string(), "b".to_string()], "泵必须原样透传全部块");
+        let states = gw.states.read().unwrap_or_else(|e| e.into_inner());
+        let st = states.get("meter-ok").expect("provider state must exist");
+        assert_eq!(st.total_calls, 1, "流终了记恰一次调用");
+        assert_eq!(st.total_tokens, 15, "记最后一个非零 usage 块的累计值");
+        assert_eq!(st.total_errors, 0);
+    }
+
+    /// 观测不到 usage ⇒ tokens 记 0，不臆造（记账诚实化）。
+    #[tokio::test]
+    async fn test_gateway_stream_without_usage_records_zero_tokens() {
+        let gw = GatewayV2::new();
+        gw.register_provider(
+            "meter-nousage",
+            Arc::new(ScriptedStreamProvider { script: vec![Ok(usage_chunk("a", 0))] }),
+            false,
+        );
+        let req = LlmRequest::new("test", "no usage stream");
+        let mut rx = gw
+            .stream_complete_with_selection(&req)
+            .await
+            .expect("stream should start");
+        while let Some(_chunk) = rx.recv().await {}
+        let states = gw.states.read().unwrap_or_else(|e| e.into_inner());
+        let st = states.get("meter-nousage").expect("provider state must exist");
+        assert_eq!(st.total_calls, 1);
+        assert_eq!(st.total_tokens, 0, "无 usage 不得臆造 token");
+    }
+
+    /// 流中途 Err 块 ⇒ 按非流式 Err 口径记失败，不记 usage 账。
+    #[tokio::test]
+    async fn test_gateway_stream_mid_stream_error_records_failure() {
+        let gw = GatewayV2::new();
+        gw.register_provider(
+            "meter-err",
+            Arc::new(ScriptedStreamProvider {
+                script: vec![
+                    Ok(usage_chunk("a", 0)),
+                    Err(LlmError::Server("mid-stream boom".to_string())),
+                ],
+            }),
+            false,
+        );
+        let req = LlmRequest::new("test", "broken stream");
+        let mut rx = gw
+            .stream_complete_with_selection(&req)
+            .await
+            .expect("stream should start");
+        let mut received = 0usize;
+        while let Some(_item) = rx.recv().await {
+            received += 1;
+        }
+        assert_eq!(received, 2, "错误块也必须透传给消费者");
+        let states = gw.states.read().unwrap_or_else(|e| e.into_inner());
+        let st = states.get("meter-err").expect("provider state must exist");
+        assert_eq!(st.total_errors, 1, "流中途 Err 必须记失败");
+        assert_eq!(st.total_tokens, 0, "错误路径不记 usage 账");
     }
 }

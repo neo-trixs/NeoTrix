@@ -69,7 +69,10 @@ pub struct GatewayV2 {
     // Arc<dyn LlmProvider> + RwLock 内部可变性: 使 provider 可在 async 调用中安全克隆
     // (不跨 await 持有 guard), 并允许 reconcile_pool_from_catalog 以 &self 注册新源 (自愈接线)。
     providers: RwLock<HashMap<String, Arc<dyn LlmProvider>>>,
-    states: RwLock<HashMap<String, ProviderState>>,
+    /// Arc 包装（2026-10-19 流式记账回填）：泵任务需跨 `tokio::spawn` 持有句柄补账
+    /// （execution.rs `meter_stream_usage`）；裸 `RwLock` 无法 move 进 'static 任务。
+    /// 字段访问语义不变（经 Deref），仅构造处改为 `Arc::new`。
+    states: Arc<RwLock<HashMap<String, ProviderState>>>,
     /// 上次 catalog 补充时间戳 (UNIX 秒) — 节流 reconcile 的 I/O 成本。
     last_reconcile_ts: Mutex<u64>,
     /// 需求驱动自愈开关: 仅生产网关 (create_gateway_async) 置 true。
@@ -79,7 +82,8 @@ pub struct GatewayV2 {
     prefer_free: bool,
     observer: RwLock<Option<CallObserver>>,
     pub tracer: RwLock<Option<ConsoleTracer>>,
-    pub cost_tracker: RwLock<Option<CostTracker>>,
+    /// Arc 包装（2026-10-19 流式记账回填）：同上，泵任务跨 spawn 写 cost_tracker 需要。
+    pub cost_tracker: Arc<RwLock<Option<CostTracker>>>,
     pub recovery: RwLock<RecoveryOrchestrator>,
     pub cache: Mutex<SemanticCache>,
     pub cost_budget_per_query: f64,
@@ -127,14 +131,14 @@ impl GatewayV2 {
     pub fn new() -> Self {
         Self {
             providers: RwLock::new(HashMap::new()),
-            states: RwLock::new(HashMap::new()),
+            states: Arc::new(RwLock::new(HashMap::new())),
             last_reconcile_ts: Mutex::new(0),
             self_heal_reconcile: std::sync::atomic::AtomicBool::new(false),
             default_name: RwLock::new(String::new()),
             prefer_free: false,
             observer: RwLock::new(None),
             tracer: RwLock::new(None),
-            cost_tracker: RwLock::new(None),
+            cost_tracker: Arc::new(RwLock::new(None)),
             recovery: RwLock::new(RecoveryOrchestrator::new(RecoveryConfig::default())),
             cache: Mutex::new(SemanticCache::new(CacheConfig::default())),
             cost_budget_per_query: 0.02,
