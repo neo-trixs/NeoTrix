@@ -538,3 +538,52 @@ rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-2
 - **wasmtime 42→48.0.6/≥49.0.3**：条件 NO-GO（MSRV 硬阻断）——前置 = 抬 `rust-toolchain.toml` 1.94→≥1.95/1.96 **显式决策**（该文件自带警示：改 = 一次需全量 CI 绿的显式决策，⛔ 不要顺手改；与 `ci-clippy-1.99-lint-drift` 耦合）。抬版后 = 1 行 manifest + 1 行工具链 + 0 行代码预期 ⇒ 清 8 块。
 - anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
 - 长尾 6：zim / tun-rs 上游卡死；bincode 全系停维（需换库）；ttf-parser 可迁 skrifa（低优先）。
+
+## 21. 第五轮依赖审计：wasmtime 42.0.2 → 48.0.6 + 钉版 1.95.0（2026-10-19 同会话续）
+
+### 21.1 决策留痕（显式工具链抬版）
+
+- `rust-toolchain.toml` 自带纪律（改 = 一次需全量 CI 绿的显式决策）⇒ 本轮**先获批后执行**：用户裁定 **1.95.0**（非 1.96/1.99）。
+- 依据：wasmtime 48.0.6 MSRV = 1.95；1.95.0 = 满足条件的最小抬升，压缩 CI 漂移面（`ci-clippy-1.99-lint-drift` 保持独立不动）。
+- 执行面：1 行工具链 + 1 行 manifest + lock 再生，**代码 0 行**（侦察预判 = 实证）。
+
+### 21.2 清账与变更面
+
+- deny 48 → **40**（31 vuln + 9 unmaintained + 0 wildcard）；清 8 块：RUSTSEC-2026-0114 / 0222 / 0269 / 0316 / 0327 / 0359 / 0362 / 0363（0359/0362 彻底消失；其余 6 ID = dual-affect wasmtime 41，卡 agent-sandbox 上游）。
+- 提交 `ef1007310`（7 文件：`rust-toolchain.toml` · `neotrix-core/Cargo.toml` · `Cargo.lock` · `deny.toml` · `.cargo/audit.toml` · `TODO.yml` · triage 文档 §1/§5/§9/§12）。
+- 归属自查：`git log -S 'wasmtime = { version = "48.0.6"'` / `-S 'channel = "1.95.0"'` / `-S '第五轮'` 唯一落点均 = `ef1007310` ✓；`git show --stat` = 恰好 7 文件，无夹带。
+- 详细账目：`docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md` §12（含复跑命令）。
+
+### 21.3 验证（双轨：主树含 WIP 仅记录，洁净 worktree 为权威）
+
+**洁净 worktree** `.worktrees/round5-verify` @ `d4634d5ab` + 本轮 3 构建文件（`diff -q` 核对 ✓）：
+
+| 项 | 结果 |
+|---|---|
+| `cargo test -p neotrix --lib` | **14256 passed / 2 failed / 41 ignored**（146.82s）—— 2 失败 = `nt_policy::tests` 两测试（**HEAD@d4634d5ab 既有红态**，引入 `e520913ab`「P2 影子必要性闸门 + F1 语义缓存止血」，与本轮 0 行 .rs 无关）；旧 api_proxy 4 例**全 ok**（`71dc9712f` 转正生效） |
+| `cargo check -p neotrix --features sandbox` | **rc=0**（13m21s 冷编译）—— wasmtime 48.0.6 全 API 面 |
+| `cargo check --all-targets -p neotrix` | **rc=0** |
+| `cargo check -p neotrix --features onnx` | **rc=0**（11m36s）—— 闭合主树 fgates onnx 红的归因 |
+
+**主树并行轨**（含他窗 WIP，记录用）：check1 sandbox rc=0（15m11s，706 单元，零 error/warning）· fgates `FAIL: onnx sandbox`（他窗 `nt_policy.rs` WIP E0308 中途态，18:19-18:25；其后 simd-vsa / wecom-channel 转绿）· deny **40**（wasmtime 42 残留 0）。
+
+### 21.4 并发时序实录（本轮最有价值的教训素材）
+
+- 他窗 `nt_policy.rs` WIP（F5 修复）把主树 `--features sandbox/onnx` 编译打成 E0308 ⇒ 主树 fgates 2 红**不可归因于轮 5**（反证：同命令 17:21 主树 rc=0 + 19:24 洁净树 rc=0 双绿）。**「红 = 先读现场，再归因」在本轮第 4 次成立。**
+- **`4d3623e6b`（19:3x 落库）：ResponseCache F2/F4/F5/F7 硬化** —— 消息面「键维度 / 全 pinned 拒写」正对洁净树那 2 个失败测试；**是否清零未重跑**（其落库晚于洁净树创建 @ `d4634d5ab`）。下一窗若重跑洁净树于 `1a10af94d` 之上，预期 **0 failed**。
+- 他窗期间推送 `0c07ecca9`（19:37:54）；我的 `ef1007310` 为其后快进（push 范围 `0c07ecca9..ef1007310`，rc=0）。
+- **口径纪律复现**：`git diff HEAD -- '*.rs'` 在共享工作树**非空 ≠ 我方改动**（他窗 WIP 全在）；我方改动面**以自报文件清单为准**（本轮 0 行 .rs）。
+
+### 21.5 收工自查
+
+- `--only` zsh 数组列名 7 文件 ✓ · 归属自查三签名 ✓ · 推送 rc=0 ✓
+- 未动他窗 WIP（`nt_policy.rs` / `api_proxy.rs` 等仅取证）；worktree `round5-verify` 用完 → `nt_worktree_gate.sh prune` 收（他窗 3 个自带活动，勿动）
+- `TODO.yml`：标题 / 证据 / 残余裁决同步（**bincode = 轮 6 唯一需决策项**；ttf-parser = 上游卡死修正）
+- `nt_lock_audit.py`：本轮未改 `.rs` ⇒ 按纪律沿用（本会话轮 1–4 重跑值：0 可疑）；门记录核实时间 = 2026-10-19 本会话。
+- stamp：本节落盘后 `nt_handoff_attest.py stamp <file>` → `verify` OK → 随修正提交入库
+
+### 21.6 下一批
+
+- **轮 6（待用户决策）**：bincode 2.0.1 换格式 —— `save.rs` 3 调用点（`:50`/`:61`/`:169`）；兼容策略二选一：JSON + 手写 legacy 解码嗅探（可读旧档）/ 接受断档（旧档弃读）。
+- 顺带卫生（可合并轮 6）：删 `ttf-parser` 死声明（`neotrix-core/Cargo.toml:237`，零引用）+ lopdf 0.42→0.44（deny 计数不变；pdf-inspector（←anydoc）弧仍卡上游）。
+- 监控（全上游）：agent-sandbox 31 · zip-anydoc 3 · zim 3 · tun-rs 1 · ttf-parser 1。
