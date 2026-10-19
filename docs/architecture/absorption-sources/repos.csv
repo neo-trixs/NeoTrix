@@ -1911,3 +1911,8 @@
 "zerx-lab/FluxDown","user-submitted","4730","Rust | Rust 驱动的多协议下载管理器，支持 HTTP/FTP/BitTorrent 磁力链接及 HLS/DASH 流媒体，智能多线程加速与浏览器无缝集成。","absorb-2026-10-19#AGPL-3.0 #analyzed #design-only"
 "caveman-ai/trim-1","user-submitted","157","Go | trim-1: a 1.2 MB model that keeps the lines of a context an AI agent needs","absorb-2026-10-19#Apache-2.0 #analyzed"
 "Tongyi-MAI/OpenGCUA","user-submitted","120","Python/Rust/Swift | An open-source stack for generalist computer-use agents, combining code execution, GUI interaction, and cross-device control. (GH API lang=HTML — see ABSORPTION-USER-BATCH-3-2026-10-19.md §6)","absorb-2026-10-19#Apache-2.0 #analyzed"
+"justrach/nanoui","user-submitted","178","Zig | Desktop apps in Zig, with native UI drawn on the GPU or a web frontend","absorb-2026-10-19#MIT #analyzed"
+"WeZZard/secretary","user-submitted","3","","absorb-2026-10-19#MIT #analyzed"
+"Cookiezisg/Anselm","user-submitted","8","Go | The agentic workflow platform that builds itself. Describe what you need; the AI builds the workflow.","absorb-2026-10-19#Apache-2.0 #analyzed"
+"siddontang/tisona","user-submitted","3","JavaScript | Durable execution for AI agents, powered by Resonate and TiDB.","absorb-2026-10-19#Apache-2.0 #analyzed"
+"chenxiachan/textfold","user-submitted","365","Python | Fold papers, web pages, files, and AI replies into five levels of detail. Zoom from an overview to the original text.","absorb-2026-10-19#Apache-2.0 #analyzed"

@@ -361,3 +361,21 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `Tongyi-MAI/OpenGCUA` | Apache-2.0（raw `LICENSE` 11358B 直读） | B 提名（GCUA 全栈设计参考；未装未试） |
 
 复核明细见 [ABSORPTION-USER-BATCH-3-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-3-2026-10-19.md)（4 源含 orca 复提）。
+
+## 2026-10-19 追加（第三批：UI 生成式熔炼 + 4 复提 URL）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `longbridge/nsh` | Apache-2.0（raw `LICENSE-APACHE`；见 batch-9） | **接线**（布局机制 → F9 OpenUI 围栏；判定自 C 升级） |
+| `justrach/nanoui` | MIT（raw+API 双证） | 可抄码（本轮接线：宽度感知布局同落点） |
+| `openbin-ai/binny` | **AGPL-3.0**（raw 直读） | ⛔ DESIGN-ONLY（设计引用；含「设计再实现」禁） |
+| `WeZZard/secretary` | MIT（raw 直读） | 可抄码面（本轮登记 + 对照） |
+| `Cookiezisg/Anselm` | Apache-2.0（raw+API 双证） | 可抄码面（本轮登记 + 对照） |
+| `siddontang/tisona` | Apache-2.0（raw+API 双证） | 可抄码面（本轮登记 + 对照） |
+| gist `yibie/9c4003cc…`（folders-as-code） | **无 LICENSE 声明**（gist 无许可证机制） | ⛔ DESIGN-ONLY |
+| `chenxiachan/textfold` | Apache-2.0（raw LICENSE 直读 + NOTICE 文件；API 双证） | 可抄码面（本轮 B 提名；格式/锚定纪律为设计参考） |
+| `DietrichGebert/ponytail` / `mattpocock/skills` / `affaan-m/ECC` | MIT（batch-20 已录） | 复提去重，维持 |
+| `bilawalsidhu/gods-eye-view` | NOASSERTION（batch-16 已核：MIT 码 / 数据 NC carve-out） | 复提去重，维持 |
+| `google-research/harness2` / `K-Dense-AI/scientific-agent-skills` | 已录（BATCH-19 / absorb-2026-10-06） | 复提去重，维持 |
+
+判定明细见 [ABSORPTION-UI-GENERATIVE-2026-10-19.md](../absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md)。

@@ -1,0 +1,171 @@
+# UI 生成式熔炼（Generative UI）— 2026-10-19：nsh/nanoui 接线 + 新源登记 + 4 复提去重
+
+> **输入**：14 条用户裸 URL（连续投喂）。**主目标**：迭代 NeoTrix UI 框架，方向 = **Generative UI**（模型输出组件树 → NeoTrix 渲染）。
+> **方法**：URL-only 熔炼（NTS-B10）——零克隆、raw 取证（许可主路径 `raw.githubusercontent.com`）、化为已有优先。
+> **证据级**：§2 机制为 **crate/README 实读 + 本机实跑测试**；§3 为 **README 级（PROSE-ONLY，未克隆未跑其代码）**；§4 为记录对账（复提去重）。
+> **本篇关键增量**：`longbridge/nsh` 于同日 [`ABSORPTION-USER-BATCH-9-2026-10-19.md`](ABSORPTION-USER-BATCH-9-2026-10-19.md) §2.6 曾是 **C（README 级登记）**；本会话深读 crate 级机制并把**布局机制接到生产**（F9 OpenUI 围栏）⇒ 判定从 C **升级为接线**。
+
+---
+
+## §1 源清单与许可（13 条，raw 实测 2026-10-19）
+
+| # | 源 | ★（抓取时点） | 语言 | 许可（raw 实测） | 本轮判定 |
+|---|---|---|---|---|---|
+| 1 | `longbridge/nsh` | 198 | Rust+TSX | Apache-2.0（raw `LICENSE-APACHE` 直读；API 报 NOASSERTION 系文件名——raw 主路径胜） | **接线（F9）** |
+| 2 | `justrach/nanoui` | 178 | Zig | MIT（raw+API 双证） | **接线（F9，同一落点）** |
+| 3 | `openbin-ai/binny` | — | Go | **AGPL-3.0**（raw 直读） | ⛔ 设计级（禁抄码） |
+| 4 | `google-research/harness2` | — | — | Apache-2.0 | **复访**（BATCH-19 维持，§4） |
+| 5 | `WeZZard/secretary` | 3 | (无声明) | MIT（raw 直读） | 登记 + 对照（§3.2） |
+| 6 | `Cookiezisg/Anselm` | 8 | Go | Apache-2.0（raw+API 双证） | 登记 + 对照（§3.3） |
+| 7 | `K-Dense-AI/scientific-agent-skills` | 47701（repos.csv 登记时点） | Python | MIT-DESIGN-ONLY（`absorb-2026-10-06`） | **复访**（§4） |
+| 8 | `siddontang/tisona` | 3 | JavaScript | Apache-2.0（raw+API 双证） | 登记 + 对照（§3.4） |
+| 9 | gist `yibie/9c4003cc2c4e29823bf64804622e004a`（folders-as-code） | — | Markdown | ⛔ **无 LICENSE 声明**（gist 无许可证机制）⇒ DESIGN-ONLY | 登记（§3.5） |
+| 10 | `DietrichGebert/ponytail` | 167275 | JavaScript | MIT | **复提去重**（§4） |
+| 11 | `mattpocock/skills` | 296563 | Shell | MIT | **复提去重**（§4） |
+| 12 | `bilawalsidhu/gods-eye-view` | 58047 | JavaScript | NOASSERTION（batch-16 已核：MIT 码 / 数据 CC-BY-NC-SA carve-out） | **复提去重**（§4） |
+| 13 | `affaan-m/ECC` | 283478 | JavaScript | MIT | **复提去重**（§4） |
+| 14 | `chenxiachan/textfold`（formerly PaperFold） | 365 | Python | Apache-2.0（raw LICENSE 直读 + NOTICE；API 双证） | **B 提名**（§3.6） |
+
+★ 为 API 抓取时点值，**不作吸收优先级信号**（对齐 batch-9 §4.4）；本会话内数分钟内已见漂移（ponytail 167254→167275），此即「快照非真相」实证。
+
+---
+
+## §2 主熔炼：nsh + nanoui 机制 → F9 OpenUI 围栏（本会话唯一取码动作）
+
+### 2.1 外部机制（实读级证据）
+
+**nsh**（crate 实读）：`nsh-core/reactive.rs` = Solid 1.9 式信号图（Signal/Memo/Effect、arena+generation）；`grid.rs` 走 taffy 解析 CSS grid/flex；README 三律：「hot updates that preserve state」「model-readable documentation（llms.txt）」、TSX 运行时可加载**签名包**插件。
+
+**nanoui**（README 实读，Zig）：immediate-mode（view = f(state)，每事件重跑）；「Widgets answer from the previous frame's layout」（布局来自父容器）；flex grow/shrink；**无窗口可测**。
+
+### 2.2 落点矩阵（四字段）
+
+| Source pattern（来源） | 我方落点 (file:line) | 判定 | 消费者/证据 |
+|---|---|---|---|
+| **布局从父容器取宽**（nsh taffy flex/grid；nanoui prev-frame layout） | `nt_openui.rs:115 render_at_width`（Row 列分配 / Text 折行 / Chart 条长缩放 / Card 边框全按 width 算）；`nt_tui_app.rs:3265 transcript_lines(.., width)` 透传，生产调用 `nt_tui_app.rs:3428`（`area.width as usize`） | **接线** | `test_openui_fence_honors_transcript_width`（窄/宽两帧换行数不同）+ `render_at_width_*` ×5 |
+| **模型可读组件文档**（nsh llms.txt / 生成式 `.d.ts`） | 线上格式 = **tagged JSON**（`nt_openui.rs:42` `#[serde(tag="type", rename_all="snake_case")]` —— serde 即规范真源）；`markdown.rs:79 classify_fence` 加 `openui` ⇒ `FenceKind::OpenUi`（`nt_tui_app.rs:3352`） | **接线** | `parse_accepts_tagged_json_tree` + `parse_roundtrips_via_serialize`（序列化往返等价） |
+| **immediate-mode：view = f(state)**（nanoui） | `render_at_width` 纯函数（无状态、无 I/O、无 unsafe）；每帧由转录重算 | **强化（对照）** | 纯函数纪律；`render_at_width_clamps_to_min` |
+| **解析失败不谎画**（我方既有律，F7/F8 同） | 围栏渲染失败 ⇒ **原文回退**（开/收栏 dim、内容 meta——与替换前逐行同律） | **接线** | `test_openui_fence_fallback_keeps_raw_on_bad_json` |
+| **热更新保留状态**（nsh「hot updates that preserve state」） | 📋 路线图：`apply_patch` 未接线（重评条件 = 出现**非追加式** UI 更新消费者；当前唯一消费者 TUI 转录为追加式——见 `nt_openui.rs` 模块文档） | 路线图 | 模块文档 §路线图 |
+| schema_prompt（模型先出 schema 再填） | 📋 路线图（同条件：无生产消费者；重评点写入模块文档） | 路线图 | 同上 |
+| **reactive signal graph**（nsh `reactive.rs`） | TUI 有 repaint 调度（`NtRepaintCause` / `request_repaint`）；细粒度依赖图 = 无对应物 | 对照 | — |
+| **签名 TSX 插件包 + 宿主沙箱**（nsh） | ❌ **拒**：与 `neotrix-neobot::nt_surface::SurfaceKind`（闭合枚举：Sidebar/Conversation/Statusline；宿主只渲染本表声明过的面）+ `assemble_with_plugins`（装配期门）的纪律相反——「插件自绘 UI」不在架构面（同 `nt_desktop_shell.rs:915-934` 对 mygo `ui` 工具包的拒绝先例） | 拒 | `nt_desktop_shell.rs:915,918,934` |
+
+### 2.3 落点文件（3 个 .rs，全部本会话内改 + 实跑验证）
+
+| 文件 | 改动 |
+|---|---|
+| `neotrix-core/src/l1_action/nt_openui.rs` | 150→529 行：serde tagged 真源（`:42`）、`parse`+`OpenUiError`（`:92`）、`MIN_RENDER_WIDTH=8`（`:100`）、`render_at_width`/`wrap_text`/`wrap_line`/`pad_to`（`:115`）；旧 `render` 保留（兼容面，行为被既有测试钉住） |
+| `neotrix-core/src/l1_action/nt_tui_app.rs` | `FenceKind::OpenUi` + `of` 臂；`fenced_block_lines(.., width)`（`:3341`）；`render_openui_ascii(source, width)`（`:3374`）；`transcript_lines(.., width)`（`:3265`）从实录区真宽透传 |
+| `crates/nt-neocode-rules/src/nt_neocode_markdown.rs` | `FenceLang::OpenUi`（`:28`）+ `classify_fence` 分支（`:79`）+ 测试（`:244-245`） |
+
+### 2.4 验证证据（本机实跑 2026-10-19）
+
+| 命令 | 结果 |
+|---|---|
+| `cargo test -p neotrix --lib nt_openui` | **16 passed**（5 旧保留 + 11 新，0 failed） |
+| `cargo test -p neotrix --lib nt_tui_app` | **101 passed**（含 3 新 F9 接线/回退/宽度证明 + mermaid/latex/transcript 全回归） |
+| `cargo test -p nt-neocode-rules`（全量） | **481 passed**（含 2 新 openui 分类断言） |
+| `cargo test -p neotrix --lib`（全量档） | **14232 passed / 1 failed / 41 ignored**；唯一 fail = `gateway::tests::test_egress_observer_jsonl_roundtrip` —— 属**他窗 WIP 中间态**（`gateway/observability.rs` 当时未提交在改），**隔离复跑已过**（`1 passed`）；非本会话改动面 |
+
+F9 接线证明的变异粒度：把 `fenced_block_lines` 的 `FenceKind::OpenUi` 臂摘成恒 `None` ⇒ `test_openui_fence_renders_components_replacing_source` 必红（断言源 JSON 被替换、组件上屏、样式形状）；把 width 透传摘掉 ⇒ `test_openui_fence_honors_transcript_width` 必红。
+
+---
+
+## §3 新源登记矩阵（README 级）
+
+### 3.1 openbin-ai/binny（AGPL-3.0 ⇒ ⛔ 禁抄码，设计引用）
+
+**身份**：自托管自主研究 agent；triage→investigate→draft 循环；预算/检查点/恢复；Docker 沙箱（无网、只读根、降权）；自主模式分级；「既有报告 = 待核主张非事实」。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| 自主模式分级（autonomous/supervised/collaborative） | `l1_action/nt_act/nt_act_autonomy/`（oracle_gate + per_agent：PlanExecuteReflectLoop 全链、TaskPlan/StepStatus） | 强化（对照：我方按门控/编排表达，非模式字符串） |
+| 预算/检查点/恢复 | `neotrix-neobot` `nt_store/nt_store_run_facts.rs`（task_id 口径轮事实整行 upsert；重启可对账）+ 进化 checkpoint（seal 面） | 强化（对照） |
+| Docker 沙箱（无网/只读根/降权） | `l3_embodiment/nt_shield`（策略/护栏面） | 对照（我方为策略面，非容器执行面） |
+| 「既有报告 = 待核主张」 | R-GRAN（取证粒度纪律）+ `nt_store/nt_store_review.rs`（带版本审批队列：作答携用户所见版本、过期即拒、fail-closed） | 强化（独立确认同一纪律） |
+
+### 3.2 WeZZard/secretary（MIT）
+
+**身份**：skills 集合（`skills/`）；`visual-design`（随机字符串作私用灵感种子）；`presentation`（一个量只用一个公式；数字出现处必标公式；修测量不修公式）。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| 「一个量一个公式 + 数值必附口径 + 修测量不修公式」 | `RUST-STANDARDS.md §17.11` R-GRAN-2（数量必须附复跑命令+甄别说明）+ §17.11-5（判据变更后数量变化不得用方向判好坏） | 强化（对照：同一纪律已成正典） |
+| 随机灵感种子（设计发散） | design 技能族（design-language 等） | 对照（本轮无动作） |
+
+### 3.3 Cookiezisg/Anselm（Apache-2.0）
+
+**身份**：自建 agentic workflow 平台；durable execution（节点结果落 SQLite，崩溃后重走复用、副作用不重放）；审批节点挂起运行（持久化）+ 超时；自我构建（AI 建版本化实体）。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| durable execution（节点结果持久 / 崩溃恢复重走） | `nt_store_run_facts.rs`（轮事实持久，同 task_id 整行覆盖；与 ledger **对照而非归一**） | 强化（对照） |
+| 审批挂起（运行等外部决定、重启后仍在） | `nt_store_review.rs`（版本绑定审批队列：重启仍在、作答版本比对、过期即拒） | 强化（与 tisona 两独立源同构确认） |
+| 自我构建工作流（AI 创建版本化实体） | 进化面（seal / 版本化落盘） | 对照 |
+
+### 3.4 siddontang/tisona（Apache-2.0）
+
+**身份**：durable execution for AI agents（Resonate + TiDB）；durable waits（限流→持久等待）；saga 补偿；审批存活于 worker 离线；计划跨重试保留。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| durable waits（等待不占 worker） | `nt_circuit_breaker`（l2 韧性面）/ 重试-退避 | 对照 |
+| saga 补偿（跨步撤销） | **无对应物**（我方无跨步补偿事务面） | 对照（路线图候选；重评条件 = 多步外部副作用工作流出现） |
+| 审批存活于 worker 离线 | `nt_store_review.rs`（内存外持久） | 强化（独立确认，同 §3.3） |
+| 计划跨重试保留 | 轮事实 / 检查点 | 对照 |
+
+### 3.5 gist folders-as-code（⛔ 无许可声明 ⇒ DESIGN-ONLY）
+
+**身份**：目录树即规格；结构操作（移动/重命名）即需求变更；每叶可独立跑（run-per-leaf）；计划本身是产物（树）。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| 树即规格（结构承载语义） | 本仓目录门：`.neotrix/layer-map.json`（层归属真源）+ `plugins/scripts/check-layer-deps.sh`（棘轮：PASS 0 new）+ `check-naming.sh` | 强化（对照：同哲学已是门，非空缺） |
+| 「计划是产物」 | 排期真源（`FINAL-ROADMAP-2026-09-29.md` / `TODO.yml`）+ 吸收记录本身即产物 | 对照 |
+
+### 3.6 chenxiachan/textfold（Apache-2.0）— 五级折叠 + 开放格式
+
+**身份**（README + `docs/format.md` + `ladder.py` 头注实读）：本地优先文档折叠阅读器（Python 3.9+，`textfold/*.py` 模块面：`fold.py`/`ladder.py`/`engine.py`/`llm.py`/`agents.py`…）；**五级保真度** Full→Brief→Key→Takeaway→Topic；「author's words（verbatim）与 model's words（written）**从不混合**」；每条 written 行**必须锚定** `evidence`（full 中句子索引——"A reader can always unfold a written line into the words it came from, and a checker can compare the two"）；`textfold/doc` v0 开放格式（任何程序可读可写；`python3 -m textfold get --json`）；Claude Code mod 一键逐级折叠 **agent 回复**；机读 AI 标记 `ai_generated`+`model`（明示动机 = EU AI Act 50(2)）；token 级锚定 `m` 字段（UI morph：词随缩放滑动而非替换）。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| 「两类文本从不混合」+ 每 written 行 `evidence` 锚定回 full 句索引 | 取证纪律正典化：R-GRAN-2（数量附复跑命令+甄别）+ cite-ledger 技能（URL→编号账本）+ KB 节点引用字段 | 强化（对照：同纪律已成正典；其「格式级不变量」表达为设计参考） |
+| 机读 AI 标记（`ai_generated`/`model`，EU AI Act 50(2)） | `nt_store_run_facts`（engine/model/in/out tokens 轮级持久 = 「哪个模型写的」已可对账） | 强化（对照） |
+| 「agent 花 context 前先取 gist」（上下文经济学） | experience-tree 按需加载（hub 索引 + 分支按需读）+ 指针守恒 | 强化（对照；与 ECC「Optimize the context window」同指） |
+| 五级 ladder 的 UI 面（回复一键逐级折叠；token 锚定 morph） | 📋 路线图：TUI 语义折叠（重评条件 = 出现语义压缩源；当前仅机械 `fold_long_line` 字符折行）；morph 动画面对 TUI 不适用 | 路线图 / 对照 |
+| `textfold/doc` 开放格式（程序互读写） | `nt_openui` tagged JSON（同为开放数据格式：组件树 vs 折叠文档） | 对照（未来联动候选：折叠文档 → openui 展示；**无消费者不动手**） |
+
+⚠️ **名义漂移注**：上游 `ladder.py` 头注与 `docs/format.md` 对 Brief/Key 的 verbatim/written 归属**相反**（PaperFold→TextFold 改名期漂移）——引用以 `format.md`（格式真源）为准；本记录不仲裁其代码面。
+
+---
+
+## §4 复提 URL 去重（6 条，全部命中既有记录，维持原判）
+
+| URL | 既有记录 | 处置 |
+|---|---|---|
+| `harness2` | BATCH-19（2026-10-18，强化 ×3；消费者 `cli.rs:916-918`） | 复提复核：无新增量，维持 |
+| `scientific-agent-skills` | `repos.csv` L533（`absorb-2026-10-06#MIT-DESIGN-ONLY`）+ batch-20（18 条 A 类在册仓清单） | 维持；其「逐技能测试 + security scan」约定对照我方 `l5_cognition/nt_mind/nt_mind_skill_engine/skill_scan.rs`（`SkillQualityScorer` + `evomal_poison_scan`）| 
+| `longbridge/nsh` | batch-9 §2.6（C 登记） | **升级**：crate 级深读 + 布局机制接线（§2） |
+| `ponytail` | batch-20 §0/§1（许可表 + 采样边界）+ AGENTS.md「ponytail Ladder」正典引用 | 去重命中，维持 |
+| `mattpocock/skills` | batch-20 §0/§1 | 去重命中，维持（其 `writing-for-agents`＝「指针的字面措辞决定命中率」与本仓指针守恒同域，对照级） |
+| `gods-eye-view` | batch-16（MIT 码 / 数据 CC-BY-NC-SA carve-out） | 去重命中，维持 |
+| `affaan-m/ECC` | batch-20 §1 许可表 + §2 映射行（强化 ×3：`l6_meta/coordination/skill_evolution.rs` · `nt_core_smart_context.rs` · `plugins/skills/SKILL-SPEC.md`） | 去重命中，维持；其安防面 AgentShield（扫 prompts/hooks/MCP 配置/权限/密钥）对照 `skill_scan.rs`（同上，无本轮动作） |
+
+---
+
+## §5 边界声明（记录真伪）
+
+1. **证据级**：§2 = crate/README 实读 + 本机实跑；§3 = README 级（PROSE-ONLY，未克隆、未运行、未验证自报数字）；§4 = 记录对账。
+2. **许可**：`binny` AGPL-3.0 ⇒ ⛔ 禁抄码（含「设计再实现」；上表为设计引用）；gist 无 LICENSE 声明 ⇒ DESIGN-ONLY；其余以 raw 直读为准。
+3. **数字陷阱**：★ 均为抓取时点值（**本会话内 ponytail 数分钟漂移实证**）；167K/296K/283K 级星数为社群/历史信号，与本仓技术含量/吸收优先级无因果（对齐 batch-9 §4.4；agency-agents 161k★ 已有同类记录）。
+4. **未验项**：nanoui「~0.7MB 零依赖」、tisona「Resonate+TiDB」等自报数字未复现；本记录不引用其数字作能力证据。
+5. **过程注**：本会话一次 `write` 因环境关闭被中断，**落盘未发生**（文件仍为 150 行旧态）——R-P16「编辑后重读验证落盘」在实践中拦截了「以为写了」的假象；另因他窗 WIP 中断（`nt_neocode_config.rs`/`nt_neocode_vim.rs`/`neotrix-neobot` 编译中间态）两次阻塞测试构建——**只报不碰**，等其稳定后复跑成功。
+6. **并发归属注（nsh 双落点）**：同日他窗亦熔炼 `longbridge/nsh`（commit `f8b0588d3` = `nt_ui_contract.py` desktop-ui 契约生成器 + 静态门；`db2d2d90a` = 交接补充十三），其落点 = **契约/纪律面**（UI 契约门、插件未知键上桌）；本会话落点 = **布局/宽度渲染面**（`render_at_width` + F9 围栏）——同源不同机制，互不覆盖；本记录仅声明本会话落点。
+
+## §6 落账
+
+- `repos.csv`：追加 5 行（`justrach/nanoui` / `WeZZard/secretary` / `Cookiezisg/Anselm` / `siddontang/tisona` / `chenxiachan/textfold`，`user-submitted`）；其余 9 条已在册（nsh/binny/harness2/scientific-agent-skills/ponytail/mattpocock/gods-eye-view/ECC + gist 不入 csv）。
+- `LICENSES.md`：追加「2026-10-19 追加（第三批：UI 生成式熔炼）」段（含 5 新源 + 复提 6 条处置）。
+- KB（nodes）：按合并批惯例另行写入（本记录为真源，KB 节点为检索副本）。
+- 本文档：`docs/architecture/absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md`。

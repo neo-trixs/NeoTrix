@@ -9,21 +9,23 @@
 //! ## 熔炼判断
 //!
 //! 本模块**不是 markdown 解析器**：输入是已分块的行事件，只做**终端投影**
-//! （围栏状态机＋行内切分（码/公式）＋围栏语言分类）。mermaid/latex 分类后
-//! 交由渲染层真渲染（F7/F8 文本 tier；失败回退原文），不谎画。着色归渲染层，
-//! 本表只给段形状。
+//! （围栏状态机＋行内切分（码/公式）＋围栏语言分类）。mermaid/latex/openui
+//! 分类后交由渲染层真渲染（F7/F8 文本 tier；F9 OpenUI 组件 tier；
+//! 失败回退原文），不谎画。着色归渲染层，本表只给段形状。
 //!
 //! ## Safety
 //!
 //! 纯数据＋纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
-/// 围栏语言分类（F7/F8 渲染分支在此分流）。
+/// 围栏语言分类（F7/F8/F9 渲染分支在此分流）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FenceLang {
     /// mermaid 图围栏 → Unicode 图渲染（F7）。
     Mermaid,
     /// LaTeX 公式围栏 → Unicode 文本渲染（F8）。
     Latex,
+    /// OpenUI 生成式 UI 围栏 → 组件渲染（F9；体为 tagged JSON 组件树）。
+    OpenUi,
     /// 其他语言（原样代码块）。
     Other(String),
     /// 无标注。
@@ -72,6 +74,9 @@ pub fn classify_fence(line: &str) -> FenceLang {
     }
     if matches!(lang, "latex" | "math" | "tex") {
         return FenceLang::Latex;
+    }
+    if lang == "openui" {
+        return FenceLang::OpenUi;
     }
     if lang.is_empty() {
         return FenceLang::Plain;
@@ -236,6 +241,8 @@ mod tests {
         assert_eq!(classify_fence("```mermaid"), FenceLang::Mermaid);
         assert_eq!(classify_fence("```MERMAID graph"), FenceLang::Mermaid);
         assert_eq!(classify_fence("```latex"), FenceLang::Latex);
+        assert_eq!(classify_fence("```openui"), FenceLang::OpenUi);
+        assert_eq!(classify_fence("```OPENUI"), FenceLang::OpenUi);
         assert_eq!(classify_fence("```"), FenceLang::Plain);
         assert_eq!(
             classify_fence("```rust"),

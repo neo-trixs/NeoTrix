@@ -57,6 +57,7 @@ use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt
 use crate::l1_action::nt_io::nt_io_multimodal_transform::{
     render_latex_ascii, render_latex_inline, render_mermaid_ascii,
 };
+use crate::l1_action::nt_openui::{parse as parse_openui, TerminalUiRenderer};
 use nt_neocode_rules::nt_neocode_agent::{
     builtin_at, builtin_index, effective_steps, invocable_agent, invocable_profiles,
     parse_agent_invocation, primary_next, profile_named, AgentProfile,
@@ -3248,18 +3249,20 @@ fn render_completion_app(
 /// 形状 → 样式映射（F6 接线）：围栏线 `dim`（框线弱化）、围栏内代码行与
 /// 行内码 `meta`（机器内容色系）、其余散文原样。
 ///
-/// F7/F8 文本 tier（2026-10-19）：渲染围栏（mermaid / latex）内容先缓冲，
-/// 闭合时尝试真渲染（`render_mermaid_ascii` / `render_latex_ascii`）——
-/// 成功＝围栏块整体替换为文本图形（开栏 dim ＋ 图行 meta ＋ 收栏 dim）；
-/// 失败＝**原文回退**（与替换前逐行同律，不谎画）。块锚定在**开栏行索引**
-/// 上（scroll 单位＝转录行号，不随替换变形；块内滚动为原子跳过）。行内
-/// `$…$`/`$$…$$` 由 [`MdStream`] 划为 `InlinePart::Math`，`render_latex_inline`
-/// 成功＝转换文（meta），失败＝原样（最大诚实）。未闭合围栏（转录截断）
-/// flush 原文，不替换、不吞行。
+/// F7/F8/F9 文本 tier（2026-10-19）：渲染围栏（mermaid / latex / openui）内容先缓冲，
+/// 闭合时尝试真渲染（`render_mermaid_ascii` / `render_latex_ascii` /
+/// `render_openui_ascii`）——成功＝围栏块整体替换为渲染体（开栏 dim ＋ 体行
+/// meta ＋ 收栏 dim）；失败＝**原文回退**（与替换前逐行同律，不谎画）。块锚定
+/// 在**开栏行索引**上（scroll 单位＝转录行号，不随替换变形；块内滚动为原子
+/// 跳过）。行内 `$…$`/`$$…$$` 由 [`MdStream`] 划为 `InlinePart::Math`，
+/// `render_latex_inline` 成功＝转换文（meta），失败＝原样（最大诚实）。
+/// 未闭合围栏（转录截断）flush 原文，不替换、不吞行。
+///
+/// `width`＝实录区真宽（F9 起透传；mermaid/latex 不消费，为统一签名）。
 ///
 /// shortcut: 每帧 O(全文) 重扫；若长会话重绘成瓶颈，改为按
 /// `transcript.len()` 增量缓存围栏态。回访点：长会话 perf 预算项出现时。
-fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> {
+fn transcript_lines(transcript: &[String], scroll: usize, width: usize) -> Vec<Line<'static>> {
     let mut md = MdStream::new();
     let mut out = Vec::with_capacity(transcript.len().saturating_sub(scroll));
     // F7/F8：渲染围栏缓冲 —— (语言, 开栏行索引, 开栏行原文, 内容行)。
@@ -3281,7 +3284,7 @@ fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> 
                     MdSeg::Fence { .. } => {
                         if let Some((kind, oi, open, buf)) = fenced.take() {
                             if oi >= scroll {
-                                out.extend(fenced_block_lines(kind, &open, &buf, l));
+                                out.extend(fenced_block_lines(kind, &open, &buf, l, width));
                             }
                         }
                     }
@@ -3313,11 +3316,12 @@ fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> 
     out
 }
 
-/// 可渲染围栏语言（F7 mermaid / F8 latex）；其余语言不进缓冲。
+/// 可渲染围栏语言（F7 mermaid / F8 latex / F9 openui）；其余语言不进缓冲。
 #[derive(Clone, Copy)]
 enum FenceKind {
     Mermaid,
     Latex,
+    OpenUi,
 }
 
 impl FenceKind {
@@ -3326,23 +3330,26 @@ impl FenceKind {
         match lang {
             FenceLang::Mermaid => Some(Self::Mermaid),
             FenceLang::Latex => Some(Self::Latex),
+            FenceLang::OpenUi => Some(Self::OpenUi),
             _ => None,
         }
     }
 }
 
-/// F7/F8：渲染围栏块 → 实录行。成功＝开栏 dim ＋ 文本图形（meta）＋收栏 dim；
+/// F7/F8/F9：渲染围栏块 → 实录行。成功＝开栏 dim ＋ 渲染体（meta）＋收栏 dim；
 /// 失败＝原文回退（开/收栏 dim、内容 meta —— 与替换前逐行同律，不谎画）。
 fn fenced_block_lines(
     kind: FenceKind,
     open: &str,
     body: &[String],
     close: &str,
+    width: usize,
 ) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(Span::styled(open.to_string(), theme::dim()))];
     let rendered = match kind {
         FenceKind::Mermaid => render_mermaid_ascii(&body.join("\n")),
         FenceKind::Latex => render_latex_ascii(&body.join("\n")),
+        FenceKind::OpenUi => render_openui_ascii(&body.join("\n"), width),
     };
     match rendered {
         Some(ascii) => lines.extend(
@@ -3357,6 +3364,16 @@ fn fenced_block_lines(
     }
     lines.push(Line::from(Span::styled(close.to_string(), theme::dim())));
     lines
+}
+
+/// F9：OpenUI 围栏体（tagged JSON 组件树）→ 定宽文本；不可解析 ⇒ `None`
+/// （调用方原文回退 —— 不谎画；与 F7/F8 同律）。
+///
+/// 宽度来自实录区真宽（`transcript_lines` 透传）：Row 列分配/折行/条长
+/// 都按它算（nsh/nanoui 的「布局答于父容器宽」同律）。
+fn render_openui_ascii(source: &str, width: usize) -> Option<String> {
+    let component = parse_openui(source).ok()?;
+    Some(TerminalUiRenderer.render_at_width(&component, width))
 }
 
 /// md 段 → ratatui 行（纯函数；配色取 `nt_tui_theme` 语义色）。
@@ -3405,10 +3422,14 @@ fn render_transcript_app(
     area: ratatui::layout::Rect,
     app: &NtTuiApp,
 ) {
-    let items: Vec<ListItem> = transcript_lines(&app.state.transcript, app.state.scroll)
-        .into_iter()
-        .map(ListItem::new)
-        .collect();
+    let items: Vec<ListItem> = transcript_lines(
+        &app.state.transcript,
+        app.state.scroll,
+        area.width as usize,
+    )
+    .into_iter()
+    .map(ListItem::new)
+    .collect();
     let title = transcript_title(&app.state.goal, app.state.scroll, area.width);
     let list = List::new(items).block(Block::default().borders(Borders::ALL).title(title));
     f.render_widget(list, area);
@@ -4454,7 +4475,7 @@ mod tests {
             "```".to_string(),
             "含 `code` 的散文".to_string(),
         ];
-        let lines = transcript_lines(&t, 0);
+        let lines = transcript_lines(&t, 0, 80);
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0].spans[0].style, theme::normal());
         assert_eq!(lines[1].spans[0].style, theme::dim()); // 开栏线
@@ -4472,7 +4493,7 @@ mod tests {
     #[test]
     fn test_transcript_lines_fence_state_spans_skipped_prefix() {
         let t: Vec<String> = vec!["```".to_string(), "a".to_string(), "b".to_string()];
-        let lines = transcript_lines(&t, 2);
+        let lines = transcript_lines(&t, 2, 80);
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].spans[0].style, theme::meta());
     }
@@ -4498,7 +4519,7 @@ mod tests {
             "```".to_string(),
             "后".to_string(),
         ];
-        let lines = transcript_lines(&t, 0);
+        let lines = transcript_lines(&t, 0, 80);
         let text = flat_text(&lines);
         assert!(text.contains("```mermaid"), "开栏行保留：{text}");
         assert!(!text.contains("flowchart TD"), "源语法被替换：{text}");
@@ -4524,7 +4545,7 @@ mod tests {
             "A->>B: hi".to_string(),
             "```".to_string(),
         ];
-        let lines = transcript_lines(&t, 0);
+        let lines = transcript_lines(&t, 0, 80);
         let text = flat_text(&lines);
         assert!(text.contains("sequenceDiagram"), "原文保留：{text}");
         assert!(text.contains("A->>B: hi"), "原文保留：{text}");
@@ -4543,9 +4564,9 @@ mod tests {
             "A --> B".to_string(),
             "```".to_string(),
         ];
-        let text = flat_text(&transcript_lines(&t, 1));
+        let text = flat_text(&transcript_lines(&t, 1, 80));
         assert!(text.contains('▶'), "scroll=1（含开栏）→ 图保留：{text}");
-        let text = flat_text(&transcript_lines(&t, 2));
+        let text = flat_text(&transcript_lines(&t, 2, 80));
         assert!(
             !text.contains('▶') && !text.contains("flowchart"),
             "scroll 越过开栏 → 整块跳过：{text}"
@@ -4555,7 +4576,7 @@ mod tests {
             "flowchart TD".to_string(),
             "A --> B".to_string(),
         ];
-        let text2 = flat_text(&transcript_lines(&t2, 0));
+        let text2 = flat_text(&transcript_lines(&t2, 0, 80));
         assert!(text2.contains("flowchart TD"), "未闭合 flush 原文：{text2}");
     }
 
@@ -4571,7 +4592,7 @@ mod tests {
             "```".to_string(),
             "后".to_string(),
         ];
-        let lines = transcript_lines(&t, 0);
+        let lines = transcript_lines(&t, 0, 80);
         let text = flat_text(&lines);
         assert!(text.contains("```latex"), "开栏行保留：{text}");
         assert!(text.contains("α² + βᵢ = γ"), "转换文上屏：{text}");
@@ -4591,7 +4612,7 @@ mod tests {
             "\\begin{align}x\\end{align}".to_string(),
             "```".to_string(),
         ];
-        let lines = transcript_lines(&t, 0);
+        let lines = transcript_lines(&t, 0, 80);
         let text = flat_text(&lines);
         assert!(text.contains("\\begin{align}"), "原文保留：{text}");
         assert_eq!(lines.len(), 3, "不吞行：{text}");
@@ -4607,15 +4628,15 @@ mod tests {
             "x^2".to_string(),
             "```".to_string(),
         ];
-        let text = flat_text(&transcript_lines(&t, 1));
+        let text = flat_text(&transcript_lines(&t, 1, 80));
         assert!(text.contains("x²"), "scroll=1（含开栏）→ 转换保留：{text}");
-        let text = flat_text(&transcript_lines(&t, 2));
+        let text = flat_text(&transcript_lines(&t, 2, 80));
         assert!(
             !text.contains("x²") && !text.contains("x^2"),
             "整块跳过：{text}"
         );
         let t2: Vec<String> = vec!["```latex".to_string(), "x^2".to_string()];
-        let text2 = flat_text(&transcript_lines(&t2, 0));
+        let text2 = flat_text(&transcript_lines(&t2, 0, 80));
         assert!(text2.contains("x^2"), "未闭合 flush 原文：{text2}");
         assert!(!text2.contains("x²"), "未闭合不转换：{text2}");
     }
@@ -4638,6 +4659,65 @@ mod tests {
         assert_eq!(line.spans.len(), 3, "Math 段仍独立成段");
         assert_eq!(line.spans[1].content.as_ref(), "$\\unknowncmd$");
         assert_eq!(line.spans[1].style, theme::normal(), "回退原样");
+    }
+
+    /// ★ F9 接线证明：openui 围栏真渲染（组件上屏、源 JSON 被替换）。
+    /// 把 `fenced_block_lines` 的 `FenceKind::OpenUi` 臂摘成恒 `None` 即红
+    /// （回退原文，无组件）。
+    #[test]
+    fn test_openui_fence_renders_components_replacing_source() {
+        let t: Vec<String> = vec![
+            "前".to_string(),
+            "```openui".to_string(),
+            r#"{"type":"card","title":"Deals","children":[{"type":"text","content":"hello"}]}"#
+                .to_string(),
+            "```".to_string(),
+            "后".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0, 40);
+        let text = flat_text(&lines);
+        assert!(text.contains("```openui"), "开栏行保留：{text}");
+        assert!(!text.contains("\"type\""), "源 JSON 被替换：{text}");
+        assert!(
+            text.contains("Deals") && text.contains("hello"),
+            "组件上屏：{text}"
+        );
+        // 样式形状：开栏 dim、组件行 meta、收栏 dim。
+        assert_eq!(lines[1].spans[0].style, theme::dim());
+        assert_eq!(lines[2].spans[0].style, theme::meta());
+        assert_eq!(lines[lines.len() - 2].spans[0].style, theme::dim());
+    }
+
+    /// ★ F9 回退证明：不可解析 openui ⇒ 原文回退（不吞行、不上假组件）。
+    #[test]
+    fn test_openui_fence_fallback_keeps_raw_on_bad_json() {
+        let t: Vec<String> = vec![
+            "```openui".to_string(),
+            "not json at all".to_string(),
+            "```".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0, 40);
+        let text = flat_text(&lines);
+        assert!(text.contains("not json at all"), "原文保留：{text}");
+        assert_eq!(lines.len(), 3, "不吞行：{text}");
+    }
+
+    /// ★ F9 宽度感知：围栏渲染吃实录区真宽（同 JSON 窄/宽两帧换行数不同）。
+    /// 把 `transcript_lines` 的 width 透传摘掉（不往下传）即红。
+    #[test]
+    fn test_openui_fence_honors_transcript_width() {
+        let t: Vec<String> = vec![
+            "```openui".to_string(),
+            r#"{"type":"text","content":"alpha beta gamma delta epsilon zeta eta theta"}"#
+                .to_string(),
+            "```".to_string(),
+        ];
+        let narrow = flat_text(&transcript_lines(&t, 0, 24));
+        let wide = flat_text(&transcript_lines(&t, 0, 120));
+        assert!(
+            narrow.lines().count() > wide.lines().count(),
+            "窄帧多行：narrow={narrow:?} wide={wide:?}"
+        );
     }
 
     /// ★ replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
