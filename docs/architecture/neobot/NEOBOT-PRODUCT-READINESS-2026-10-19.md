@@ -94,8 +94,12 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
    `plugins/scripts/ops/nt_ui_contract.py`（契约生成器 + J1/J2/J3/J4/J7/J9 blocking 判据 +
    `--check` 漂移门 + `--selftest` 16 项）+ `desktop-ui/ui-contract.json` + CI 步 + README；
    首跑即抓到并修复真缺陷（`task_steps` 载荷键 `task_id`→`taskId`，`0d9c9f1bb`）。
-   ⛔ **仍缺真窗自动化**：正解 = real-window-probe 配方（`nt_neobot_realprobe.py` 门修复挂账，
-   见交接补充十三 ⑤），不重建 mock harness。
+   ✅ **真窗自动化已落地（2026-10-19 晚，四环 live 全绿 GATE-RC=0）**：`nt_neobot_realprobe.py`
+   R1–R4 = boot 亮横幅 / 重试复隐 / 发送失败重亮 / **任务面详情回归**（种子任务 schema 自适应 +
+   ⌘K「任务」导航 + AX 优先寻行 + ledger `task_steps` 判据（IPC 真达才落行）+ 绿点 Δ 判据）；
+   5 个 AX 模板改手动遍历 `every process` 匹配 unix id（`first process whose unix id` 不可靠）；
+   selftest 夹具 A–G（含 osacompile 真语法校验）**7/7**；task-index 登记（97 条）+ CI desktop
+   job 新步（只接 `--selftest` 形态）。不重建 mock harness（已为 ⛔ 拒绝项）。
 4. 旧遗留续挂：面板 X、Dock 图标、插件 v2 真窗、端点表单真窗、Smart Ask→审批闭环、
    CLI `run --provider` 复验。
 5. ✅ **已解决（2026-10-19 晚，同批提交）**：启动期依赖提示落地。后端读口
@@ -119,7 +123,9 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
    `nearest_known_key` 建议，非阻断）；`nt_screen_record::default_output_dir` 隔离修复
    （honor `NEOBOT_DATA_DIR`，此前隔离实例录屏写进 `~/.neobot` —— 隔离产物逃逸）。
    提交 `b5ffe129f`；`cargo test -p neotrix-neobot --lib` 1154 全绿。
-   ⚠️ 遗留：desktop-ui release 重建 + 真窗复验任务面详情（见交接补充十三 ⑤）。
+   ✅ 2026-10-19 晚完成：desktop-ui release 重建（走**干净检出 worktree** —— 主树被他窗
+   zip2→9 迁移 WIP 阻断，见交接补充十四）+ bundle E2E（`Resources/NeoTrix.icns` +
+   `CFBundleIconFile=NeoTrix.icns` + `com.neotrix.neobot`）+ 任务面详情真窗复验（判据见 #3）。
 
 ## 6. 观察（台账记录，非断言）
 

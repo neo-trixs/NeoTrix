@@ -824,3 +824,58 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
   3. `nt_neobot_realprobe.py` 门修复（进程解析改手动遍历匹配 unix id、`--selftest` 重跑、live R1–R3、
      task-index 登记 + CI selftest 步）—— 本轮未动；是「真窗自动化」缺口的正解路径。
   4. CI 新步首跑（同旧账：推 feature 分支不触发，待 PR/合并）。
+
+## 补充十四（2026-10-19 晚）：三挂账全清 —— 干净检出重建 + bundle E2E + 真窗门 R1–R4 全绿（任务面详情实复验）
+
+### ① 他窗 WIP 阻断主树构建 ⇒ 干净检出 worktree 构建法（可复用配方）
+- 起 desktop-ui 重建时主树红：他窗在做 `neotrix-types` **zip 2→9** 安全升级
+  （RUSTSEC-2026-0367/68/69；`Cargo.toml`+`file_parser/mod.rs` mtime 15:10，`xml.rs` 后随）。
+  实测报错 `E0599 xml.rs:112`（`file.name()` 在新 zip 返 `Result`）。⛔ 按「同文件不同窗并行改」
+  纪律**不碰**他窗 WIP。
+- 配方：`git worktree add --detach .worktrees/ui-relbuild <HEAD>` ⇒
+  `cd .worktrees/ui-relbuild/desktop-ui && tauri build --bundles app --no-sign` ⇒ **9m05s 成功**
+  （sccache 命中面大；`.cargo/config.toml` 随检出可复用）。产物：`target/release/neobot` +
+  `target/release/bundle/macos/neobot.app`（+updater tar.gz；--no-sign 跳过签名，正常）。
+- ⭐ 本窗全部真窗复验都用**干净检出二进制**跑（「数字只信干净检出」从静态面延伸到运行面）。
+- 观察到并记录：检出态 `desktop-ui/Cargo.lock` 是**陈旧的**（缺 bincode/unty/virtue、含 ~470 行
+  死条目）⇒ 任何构建自动补全+GC（差异存 `$T/ui-relbuild-cargo-lock.diff`，53+/470-）。这是主树
+  `desktop-ui/Cargo.lock` 长期显 M 的成因之一（各窗构建产物，非缺陷；本窗未认领不入库）。
+
+### ② bundle E2E（挂账 2 关）✅
+`NeoTrix.icns`(833KB) 在 `Contents/Resources/`；plist `CFBundleIconFile=NeoTrix.icns` /
+`CFBundleIdentifier=com.neotrix.neobot` / 可执行 `neobot`(29MB)。
+
+### ③ realprobe 门修复 + R4 新增（挂账 1/3 关）✅
+- 5 个 AppleScript 模板改**手动遍历** `every process` 匹配 unix id（`first process whose unix id`
+  不可靠），命中 `contents of p` 解引用，找不到 → `NO-PROC` 显式信号。
+- selftest 夹具 F（模板渲染守卫 + **osacompile 真语法校验**）、G（`build_seed_sql` 纯函数 +
+  绿点扫描死/活两态）⇒ **7/7**。
+- **R4 = 任务面详情回归**（taskId 类「IPC 静默死」的常驻守卫）：种子任务（`pragma table_info`
+  自适应列集；`created_at=2099` 排最上）→ ⌘K「任务」导航（ACTIONS 表唯一命中）→ AX 优先寻行
+  （R2/R3 真点击已激活 web AX）+ 坐标阶梯兜底 → **双判据**：ledger `task_steps` 行（Rust 侧
+  真执行才 emit；修前 fail 态=恒 0）+ 步骤区绿点 Δ≥25（--success 双主题色；8px 点 ≈45/样本）。
+- 实测踩坑记录（均已成文档判据）：
+  - R3 失败发送会在任务面**自建一条 failed 任务行**抢首行 ⇒ 种子不置未来时间戳会被点错行
+    （rp-live-2 假红踩中）。
+  - `messages` 列名是 `text` 不是 `content`（软证据查询 Parse error 曾被吞成空串 ⇒ 已修如实回报）。
+  - 隔离实例 AX **交互前**空心（≈3 元素）是常态；真实点击/键盘后激活（实测 3→19→82 元素）。
+    R1 元素级判据在空心时报「元素级不可判 + 旁证=横幅像素面」，不再假 ⛔。
+  - `atomic_click` 在空心 AX 下 System Events `click at` **点击已发生但返回值报错** ⇒ + cliclick
+    兜底 = 双触发（ledger=2）；对幂等 handler 无害，记录在案。
+- **live 三跑**：rp-live-1 三环绿(GATE-RC=0) → rp-live-2 四环但 R4 假红(点错行)→修正 →
+  **rp-live-3 四环 17/17 全绿 GATE-RC=0**（AX 精确 @(1226,272)、ledger=2、绿点 Δ=45、messages=1）。
+- 证据：`$T/rp-live-{1,2,3}/`（report.md + BMP）；probe 一次性 harness：`$T/nt-taskdetail-probe.py`。
+
+### ④ 提交与门记录
+- `ca664981d` 门修复批（脚本 + task-index 96→97 + CI selftest 步，3 文件）。
+- `86b516322` R4 嵌入 + 登记同步（脚本/task-index/ci 注释/desktop-ui README 门表，4 文件）。
+- 文档批（就绪 §5 关账 + 本补充 + stamp）＝本提交。
+- 门：`--selftest` 7/7；live 四环 GATE-RC=0；`nt_find --audit` 97 条 ✅；各提交后 `git log -S`
+  归属自查无他窗混入（全树其余 14 处未提交均属他窗 WIP）。
+
+### ⑤ 收工自查
+- [x] `nt_worktree_gate.sh check` 后按 `prune-one --now` 定向收掉 `.worktrees/ui-relbuild`
+      （PRUNE-RC=0，回血 ~2.7G；`ntprobe_b11` 属他窗未动）。
+- [x] 交接 stamp：本补充落章（改后重 stamp）。
+- 余项：CI 新步首跑（待 PR/合并）；主树 desktop-ui 重建可在 zip9 迁移落定后复跑为**可选项**
+  （干净检出二进制已全绿，非阻塞）。
