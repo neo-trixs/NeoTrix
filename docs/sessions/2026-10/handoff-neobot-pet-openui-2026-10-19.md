@@ -198,6 +198,10 @@
 | `.worktrees/ui-rel2` | 真窗探针构建载体（release neobot + debug CLI） | **暂留**（3.8G）：§5#1 的终验要用它的 release 二进制；跑完立刻 `bash plugins/scripts/ops/nt_worktree_gate.sh prune`（patch 兜底）。其内容全是主树文件的同步副本，**无独有改动** |
 | `p1-hooksnap` / `p2a-symregex` | 他窗 | **不动**（近 3h 有 .rs 改动） |
 
+⚠️ **`nt_worktree_gate.sh check` 现退出码 = 4 —— 读法（别当谜团）**：判据在脚本 144 行 `n_dirty > 0 ⇒ exit 4`，
+且**主树只报告不阻断**（90–105 行）。唯一命中的就是上表 `ui-rel2`（22 处未提交 = 主树已提交件的同步副本，
+主树侧对应改动已在 `173970e44` 入库 ⇒ **无丢失风险**）。⇒ 它会在 §5#1 终验跑完、`prune` 收掉后回到 0。
+
 ### 8.2 未提交改动的去向
 
 | 文件 | 改动内容 | 去向 |
