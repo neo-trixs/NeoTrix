@@ -803,3 +803,53 @@ P49 `managed_only=true 须跳过 hook`；探针树已 prune；脚本 `…/openco
 **下一步**：L9 余量＝`/` 搜索条（文档级）；Wave D 真机五格（环境触发）；hooks 余量（`headers`
 静态＋`${VAR}` 插值＝设计 §D8.4 已记 v2.1 候选；MCP fake 服务器 args 回显补强契机）；他窗 4 条 NEW
 死链待其自理。
+
+### 追加段 24（2026-10-19 · P1-4 修复：`--max-rounds` 透传前提证伪 ⇒ 回退注记＋真机 E2E）
+
+`e2814dcfb`（1 文件 +18/−10）。本段读完 audit P1/P2 余项后对账发现的**活缺陷**：f49c241b2
+（10-17 12:40）把 `run_argv` NeotrixRun 臂由「注记＋忽略」改为「透传 `--max-rounds N`」，
+自标「待树绿验证」且**从未验证**——而 `neotrix run` 根本没有该旗（Wave A 的 `handoff-2026-10-17-wave-a.md`
+把它记为「已有」；audit 闭卷行仍写「注记＋单测锁」——三处记录互斥，对账后以**真机**为准）。
+
+**证伪链（三方）**
+- 真机：`neotrix run "x" --max-rounds 3` → clap `unexpected argument '--max-rounds' found`，**RC=2**
+  （neocode 实发次序 `run <goal> --headless --max-rounds N` 同验）；`neotrix run --help` 无此旗；
+  `Commands::Run`（main.rs:88-152）无 `max_rounds` 字段。
+- 引擎面：`neotrix run` 四分支（prompt→`run_one_shot`／headless REPL／interactive REPL／
+  `run_headless_mode`）全无轮次预算概念（`entry/interactive.rs` 零 `rounds` 命中）；有 rounds 的唯
+  `NtInnerLoop`＝ntcode／TUI 面（`run_tui_session` 唯一调用方＝ntcode.rs:554）⇒ 「透传变真语义」
+  不可能，注记是唯一诚实解。
+- 文面自证：`run_argv` 文档注释与 `BackendShape::NeotrixRun` 枚举注释**都仍写「无对应项」**——
+  唯 f49c241b2 改的函数体＋测试与全链矛盾。
+
+**影响**：NeotrixRun 形态（`--backend` 显式指 neotrix，或 PATH 无 ntcode 时 auto 命中）每次
+`neocode run` 子进程**启动即败**（clap RC=2）。
+
+**修复面**
+- `run_argv` NeotrixRun 臂：恢复注记＋忽略（字节级恢复 f49c241b2 删除的注记文本）；函数文档加
+  「⛔ 勿再改回透传」真机实证留痕（RC=2＋`--help`／源码双证＋指向测试锁）。
+- `run_argv_shapes`：NeotrixRun 两例回退为**断言注记＋argv 不含旗**；Bare 两例原样
+  （ntcode 真 honor，透传保留）。
+
+**验证（隔离面＋探针＋E2E）**
+- 隔离树 `.worktrees/ntprobe_p14`（基线 `70c31653e`＋本 bin 文件）：PS0 bin **72/0**；
+  探针 **M1/M2 全红（ALL_2_RED_OK）**——M1 复刻 f49c241b2 全透传、M2 注记保留＋argv 仍塞旗，
+  每枚恰 1 目标测红（单测运行）＋字节还原（sha `95eede7f…` 三验）＋PS1 **72/0**；树已 prune；
+  脚本 `…/opencode/p14_mutations.py`。失败点＝`["run","g","--headless","--max-rounds","3"] ≠ ["run","g","--headless"]`。
+- **真机 E2E**（假 HOME 隔离）：假后端 `neotrix`（见 `--max-rounds` 即 RC=2，复刻真 clap）→
+  `neocode run --line --max-rounds 3` **RC=0 且打印注记**（旧码此路必 RC=2）；对照＝旧 argv 对
+  **真 neotrix** → RC=2。
+- V 链（主树，构建锁串行）：bin 全量 **72/0**；`check --all-targets -p neotrix` 0；bin 实链 0
+  （target/debug/neocode 22.6MB）；全量 lib **14211p/0f/41i**（较 §23 的 14201 增 10＝他窗新测，全绿）。
+
+**勘误记录**：`handoff-2026-10-17-wave-a.md` 追加 10-19 勘误块（A-2 两行 ✅ 证伪，原判保留）；
+audit P1-4 闭卷行＋详表行同步（收口裁定＝「透传后端**支持**值」的逐形态落地）。
+
+**收工自查**：
+- [x] `--only` 提交（1 文件）＋`git log -S` 归属自查（`曾误信` 探＝唯 `e2814dcfb`）
+- [x] `nt_lock_audit.py`＝0 可疑（2026-10-19 14:14:50 重跑，bin .rs 落地后）
+- [x] 探针零残留（`prune-one` 后 worktree 列表仅主树）
+- [x] R-P16：改后重读三处（文档注释／臂体／测试）＋残留串自查（唯留教训注释）
+
+**下一步**：Wave D 真机五格（环境触发）；hooks 余量（`headers`/`${VAR}`＝设计 §D8.4 v2.1 候选；
+MCP fake args 回显）；L9 `/` 搜索条（文档级）；他窗 4 条 NEW 死链待其自理。

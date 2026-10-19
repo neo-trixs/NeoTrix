@@ -61,3 +61,20 @@
 ## 交接章（新 AGENTS.md 第⑤条）
 
 待 `nt_handoff_attest.py stamp` 留章。
+
+## 10-19 勘误（P1-4 NeotrixRun 透传前提证伪；原判保留）
+
+本文件 A-2 表两行已被证伪，在此书面纠正（不删原判）：
+
+- 「A-2 bin `run_argv` 透传 `--max-rounds N` ✅」——透传仅对 **Bare（ntcode）** 成立；
+  **NeotrixRun**（`neotrix run` 子命令形态）无此旗：2026-10-19 真机实证
+  `neotrix run "x" --max-rounds 3` → clap `unexpected argument`，**RC=2**；`--help` 与
+  `Commands::Run` 源码均无该字段 ⇒ 10-17 起的透传会让子进程**启动即败**。
+- 「A-2 单测 `run_argv_shapes` ✅」——该测当时锁的是透传；现已回退为锁注记
+  （NeotrixRun 两例断言注记＋argv 不含旗），并把「勿再改回透传」写进函数文档。
+- 修复与证据：`e2814dcfb`（隔离树探针 M1/M2 各恰 1 红；假后端 E2E RC=0＋注记打印；
+  旧 argv 对真 neotrix → RC=2）。A-2 核心（`nt_crystal_dialogue.rs` 循环上界＋审计行）
+  不受影响。
+
+归因（不追责）：当时 `cargo test --lib` 因预存编译错误无法全量跑（见本文件「已知限制」），
+「待树绿验证」从未完成——单测锁只证明「改了会红」，不证明「行为对（后端真受理）」。

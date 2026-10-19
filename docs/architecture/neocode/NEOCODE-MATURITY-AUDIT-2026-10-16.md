@@ -23,7 +23,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | P0-1 hooks 引擎 | ✅ v2 关 | DESIGN `dcef31321`＋v1 运行时 `fab64a6b1`＋**v2 `2907c0055`**（HTTP/MCP 投递＋六事件接线＋`if` 扩 PostToolUse＋装载期注记；11 枚变异探针全红＋V 链见交接段 19）＋**v2.1 收口 `dc826e24a`**（`cmd_run`/`cmd_exec` 加 `managed_only` 门参，五站点行为级钉；5 枚探针全红，见交接段 23；27 事件按设计 D8.7 留表） |
 | P1-1 检查点 | ✅ 关 | 存取 `bf87103e7`＋slash 接线（`/checkpoint`／`/resume`＋help 契约） |
 | P1-3 Kitty 发射 | ✅ 关 | `d436c74f3`（`img` 子命令＋真机 163 字节 APC 验证） |
-| P1-4 rounds 语义 | ✅ 本就诚实（注记＋单测锁） | `run_argv_shapes` 在位，零代码 |
+| P1-4 rounds 语义 | ✅ 关（10-19 修复） | 原判「注记＋单测锁」被 f49c241b2（10-17 12:40）误改透传且未验；10-19 实证 `neotrix run` 无此旗（真机 RC=2：`unexpected argument`）⇒ 回退注记 `e2814dcfb`（Bare 透传保留＝ntcode `NtInnerLoop` 真 honor；NeotrixRun 注记锁＋「勿再改回」留痕）；探针 M1/M2 恰 1 红＋E2E RC=0＋注记打印 |
 | P1-5 迁移执行 | ✅ 本就落地（`execute_import` 写库＋map） | 读码核实，零代码 |
 | P2 doom 促触发 | ✅ 关 | `0ed8d05e3`（连击实录 ⚠，只提示不阻断，探针红） |
 
@@ -79,7 +79,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | P1-1 | TUI 状态无落盘（C1 neocode 侧）：`NtTuiApp` 实录＋需求＋定点落盘＋`/resume` | LongHorizon 每轮独立账＋resume；neobot L5 `/checkpoint` 同构（derives＋REPLACE＋路径注入＋help 棘轮） | Tier2（抄 L5 范式） |
 | P1-2 | W3-B11 输入簇：证据门进真输入环（首任务，✅ 2026-10-18 `518b5b6ea`）＋Keymap→TUI 接线（✅ 2026-10-18 `3ceae0614`：typed 表确立，隔离链 V1-V5 全绿）＋L9 vim（✅ 2026-10-19 `0b6f469e7`：v2 路由断层修复＝SLASH_COMMANDS/dispatch/`app_slash` 臂＋`app_key` 前置门＋`toggle_vim` 提取共用；机/门 `fd5d12920`＋`30f179421`） | dsh-TUI 六分支律在真环可测；`/vim` 全键可达（✅ v1+v2；`/` 搜索条除外＝余量）；改键持久往返 | Tier2–3（输入环改动面大，分三批） |
 | P1-3 | Kitty 零发射：`nt_kitty_transmit_png` 生产 0 调用 | 最小闭环二选一：① TUI 预览卡渲染器（backend=Kitty 发射，否则回退卡——回退卡已存在）；② `neocode img show <png>`（读字节→backend 路由→发射／回退，二者单测＋真机各一）。有消费者才算关，R-P79 | Tier2（①需 I6 预览窗联动；②独立可先行） |
-| P1-4 | `--max-rounds` 被后端忽略（有 note 但语义悬空） | 二选一并落文：透传后端支持值，或删旗（删旗需 D11 schema 同步＋漂移门）；不留第三状态 | Tier1 |
+| P1-4 | `--max-rounds` 被后端忽略（有 note 但语义悬空） | 二选一并落文：透传后端支持值，或删旗（删旗需 D11 schema 同步＋漂移门）；不留第三状态。✅ **10-19 收口裁定**：Bare 透传（ntcode 真 honor）；NeotrixRun 注记＋单测锁（透传前提已证伪——`neotrix run` 无此旗，真机 RC=2）＝「透传后端**支持**值」的逐形态落地（`e2814dcfb`） | Tier1 |
 | P1-5 | migrate 执行段（B5 系）：`existing` 传空＋源侧内容枚举未接 | dsh-TUI 确定性律端到端：重导入跳过已存在（UUIDv5 审计）；单测＋一次真仓演练 | Tier2 |
 
 ### P2（补强，按需）
