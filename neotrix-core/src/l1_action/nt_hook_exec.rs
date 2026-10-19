@@ -6,7 +6,7 @@
 //!
 //! - [`run_hook`]：按 [`HookDelivery`] 三型 dispatch（command/http/mcp_tool），
 //!   决策解析三型共用（stdout／body／result 文本**首行** JSON；0 字节＝`Silent`；
-//!   >64KiB 截断后解析）。
+//!   >64KiB 截断后解析；上游决策双形状兼容＝§D8.12）。
 //! - [`fire_hooks`]：一组 spec 的顺序发射——managed-only 信任门、`if` 求值、
 //!   超时（`effective_timeout_ms`；SessionEnd 共享预算 deadline 摊余）、
 //!   SessionStart-at-launch 跳 mcp、async（仅 SessionStart 兑现后台跑）、
@@ -29,7 +29,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{ChildStderr, Stdio};
 use std::time::{Duration, Instant};
 
 use nt_neocode_rules::{
@@ -160,7 +160,7 @@ pub fn row_line(row: &HookFireRow) -> String {
 
 /// 三型 dispatch 执行一次（阻塞；超时上限 `timeout_ms`）。
 ///
-/// - command：argv 直调（无 shell 层），stdin 传事件 JSON，stdout 首行解析；
+/// - command：argv 直调（无 shell 层），stdin 传事件 JSON，stdout 首行解析；exit 2⇒deny（§D8.12）；
 /// - http：POST 事件 JSON（`Content-Type: application/json`；**不跟重定向**）；
 /// - mcp_tool：`<mcp_data_dir>/mcp.json` 按名解析 server，`McpStdioSession` 调工具
 ///   （args＝`input_json` 对象并入 `hook_event`）。
@@ -186,7 +186,10 @@ pub fn run_hook(
 }
 
 /// 决策解析（command stdout／http body／mcp 文本共用）：
-/// 取**首行** trim；空＝`Silent`；JSON `{decision:"allow"|"deny",reason?}`；
+/// 取**首行** trim；空＝`Silent`。接受两形状——本仓 `{decision:"allow"|"deny",reason?}`
+/// 与上游（§D8.12 兼容臂）`hookSpecificOutput.permissionDecision`（allow/deny；
+/// ask/defer 未支持⇒按无裁决注记）／顶层 `"decision":"block"`＋`reason`；
+/// **deny 优先**（上游 precedence deny＞defer＞ask＞allow）。
 /// 未知/坏＝`Silent`＋Failed 结论（v1 语义：坏输出按无裁决继续）。
 fn decision_from_bytes(buf: &[u8]) -> HookRun {
     let text = String::from_utf8_lossy(buf);
@@ -198,35 +201,65 @@ fn decision_from_bytes(buf: &[u8]) -> HookRun {
             note: None,
         };
     }
-    match serde_json::from_str::<serde_json::Value>(first) {
-        Ok(v) => match v.get("decision").and_then(|d| d.as_str()) {
-            Some("allow") => HookRun {
-                decision: HookDecision::Allow,
-                verdict: FireVerdict::Allow,
-                note: None,
-            },
-            Some("deny") => HookRun {
-                decision: HookDecision::Deny {
-                    reason: v
-                        .get("reason")
-                        .and_then(|r| r.as_str())
-                        .unwrap_or("hook denied")
-                        .to_string(),
-                },
-                verdict: FireVerdict::Deny,
-                note: None,
-            },
-            other => HookRun {
+    let v = match serde_json::from_str::<serde_json::Value>(first) {
+        Ok(v) => v,
+        Err(e) => {
+            return HookRun {
                 decision: HookDecision::Silent,
                 verdict: FireVerdict::Failed,
-                note: Some(format!("neocode hook：未知 decision {other:?}，按无裁决继续")),
-            },
-        },
-        Err(e) => HookRun {
-            decision: HookDecision::Silent,
-            verdict: FireVerdict::Failed,
-            note: Some(format!("neocode hook：输出非 JSON，按无裁决继续（{e}）")),
-        },
+                note: Some(format!("neocode hook：输出非 JSON，按无裁决继续（{e}）")),
+            }
+        }
+    };
+    let dec = v.get("decision").and_then(|d| d.as_str());
+    let pd = v
+        .get("hookSpecificOutput")
+        .and_then(|h| h.get("permissionDecision"))
+        .and_then(|d| d.as_str());
+    if dec == Some("deny") || dec == Some("block") || pd == Some("deny") {
+        let reason = if pd == Some("deny") {
+            v.get("hookSpecificOutput")
+                .and_then(|h| h.get("permissionDecisionReason"))
+                .and_then(|r| r.as_str())
+                .unwrap_or("hook denied")
+                .to_string()
+        } else {
+            v.get("reason")
+                .and_then(|r| r.as_str())
+                .unwrap_or("hook denied")
+                .to_string()
+        };
+        return HookRun {
+            decision: HookDecision::Deny { reason },
+            verdict: FireVerdict::Deny,
+            note: None,
+        };
+    }
+    if let Some(p) = pd {
+        if p == "ask" || p == "defer" {
+            return HookRun {
+                decision: HookDecision::Silent,
+                verdict: FireVerdict::Failed,
+                note: Some(format!(
+                    "neocode hook：上游 permissionDecision={p} 未支持，按无裁决继续"
+                )),
+            };
+        }
+    }
+    if dec == Some("allow") || pd == Some("allow") {
+        return HookRun {
+            decision: HookDecision::Allow,
+            verdict: FireVerdict::Allow,
+            note: None,
+        };
+    }
+    HookRun {
+        decision: HookDecision::Silent,
+        verdict: FireVerdict::Failed,
+        note: Some(format!(
+            "neocode hook：未知 decision {:?}，按无裁决继续",
+            dec.or(pd)
+        )),
     }
 }
 
@@ -247,7 +280,22 @@ fn timed_out(note: String) -> HookRun {
     }
 }
 
-/// command 型（v1 `run_hook_command` 迁移，行为逐字保真；结论细化 Failed/Timeout）。
+/// stderr 首非空行（§D8.12 exit 2 兼容臂的 reason 源；全空＝缺省文案）。
+fn stderr_first_line(err: Option<&mut ChildStderr>) -> String {
+    let mut buf = Vec::new();
+    if let Some(e) = err {
+        let _ = e.take(8192).read_to_end(&mut buf);
+    }
+    String::from_utf8_lossy(&buf)
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.trim().to_string())
+        .unwrap_or_else(|| "hook 以 exit 2 阻断（无 stderr 文案）".to_string())
+}
+
+/// command 型（v1 `run_hook_command` 迁移；结论细化 Failed/Timeout。
+/// §D8.12 兼容臂：exit 2＝上游「阻断」⇒ `Deny`（stderr 首非空行作 reason）；
+/// 其余非零：stdout 显式决策照裁决（上游「fields alone decide」），否则无裁决 failed）。
 fn run_hook_command(cmd: &[String], event_json: &str, timeout_ms: u64) -> HookRun {
     if cmd.is_empty() {
         return HookRun {
@@ -260,7 +308,7 @@ fn run_hook_command(cmd: &[String], event_json: &str, timeout_ms: u64) -> HookRu
         .args(&cmd[1..])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
     {
         Ok(c) => c,
@@ -270,6 +318,7 @@ fn run_hook_command(cmd: &[String], event_json: &str, timeout_ms: u64) -> HookRu
         let _ = stdin.write_all(event_json.as_bytes());
     }
     let mut out_taken = child.stdout.take();
+    let mut err_taken = child.stderr.take();
     // 标准库无 wait_timeout（零新增依赖）：5ms 步进轮询，超时即 kill。
     let start = Instant::now();
     let timeout = Duration::from_millis(timeout_ms);
@@ -293,15 +342,31 @@ fn run_hook_command(cmd: &[String], event_json: &str, timeout_ms: u64) -> HookRu
             }
         }
     };
-    if !status.success() {
-        return failed(format!(
-            "neocode hook：非零退出 {}（{status}），按无裁决继续",
-            cmd[0]
-        ));
+    if status.code() == Some(2) {
+        // §D8.12 兼容臂：exit 2＝上游「阻断」⇒ Deny（stderr 首非空行作 reason；
+        // 上游：JSON 仍读但不可覆写阻断——本仓决策面下不读等价）。
+        return HookRun {
+            decision: HookDecision::Deny {
+                reason: stderr_first_line(err_taken.as_mut()),
+            },
+            verdict: FireVerdict::Deny,
+            note: None,
+        };
     }
     let mut buf = Vec::new();
     if let Some(ref mut out) = out_taken {
         let _ = out.take(65536).read_to_end(&mut buf);
+    }
+    if !status.success() {
+        // 上游律：非零（非 2）退出且 stdout 为显式决策 ⇒ 字段裁决（exit code 被忽略）。
+        let parsed = decision_from_bytes(&buf);
+        if parsed.decision != HookDecision::Silent {
+            return parsed;
+        }
+        return failed(format!(
+            "neocode hook：非零退出 {}（{status}），按无裁决继续",
+            cmd[0]
+        ));
     }
     decision_from_bytes(&buf)
 }
@@ -623,6 +688,164 @@ mod tests {
         let to = run_cmd("{}", &["/bin/sleep", "5"], 120);
         assert_eq!(to.verdict, FireVerdict::Timeout);
         assert!(to.note.as_deref().unwrap_or("").contains("超时"));
+    }
+
+    // ---- 上游兼容臂（exit 2／决策双形状，§D8.12）----
+
+    #[test]
+    fn command_exit2_maps_to_deny_with_stderr_reason() {
+        let d = run_cmd(
+            "{}",
+            &["/bin/sh", "-c", "echo blocked-by-t2 >&2; exit 2"],
+            2000,
+        );
+        assert_eq!(
+            d.decision,
+            HookDecision::Deny {
+                reason: "blocked-by-t2".to_string()
+            }
+        );
+        assert_eq!(d.verdict, FireVerdict::Deny);
+    }
+
+    #[test]
+    fn command_exit2_maps_to_deny_default_reason() {
+        let d = run_cmd("{}", &["/bin/sh", "-c", "exit 2"], 2000);
+        assert_eq!(d.verdict, FireVerdict::Deny);
+        match d.decision {
+            HookDecision::Deny { reason } => {
+                assert!(reason.contains("exit 2"), "缺省文案应含 exit 2：{reason}")
+            }
+            other => panic!("exit 2 应映射 Deny，得 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn command_upstream_pretooluse_shape_parsed() {
+        let deny = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no-cc"}}'"#,
+            ],
+            2000,
+        );
+        assert_eq!(
+            deny.decision,
+            HookDecision::Deny {
+                reason: "no-cc".to_string()
+            }
+        );
+        assert_eq!(deny.verdict, FireVerdict::Deny);
+        let allow = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'"#,
+            ],
+            2000,
+        );
+        assert_eq!(allow.decision, HookDecision::Allow);
+        assert_eq!(allow.verdict, FireVerdict::Allow);
+    }
+
+    #[test]
+    fn command_upstream_block_shape_parsed() {
+        let d = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"decision":"block","reason":"stop-it"}'"#,
+            ],
+            2000,
+        );
+        assert_eq!(
+            d.decision,
+            HookDecision::Deny {
+                reason: "stop-it".to_string()
+            }
+        );
+        assert_eq!(d.verdict, FireVerdict::Deny);
+    }
+
+    #[test]
+    fn command_upstream_ask_defer_unsupported() {
+        let ask = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"hookSpecificOutput":{"permissionDecision":"ask","permissionDecisionReason":"pls"}}'"#,
+            ],
+            2000,
+        );
+        assert_eq!(ask.decision, HookDecision::Silent);
+        assert_eq!(ask.verdict, FireVerdict::Failed);
+        assert!(
+            ask.note.as_deref().unwrap_or("").contains("未支持"),
+            "ask 应注记未支持：{:?}",
+            ask.note
+        );
+        let defer = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"hookSpecificOutput":{"permissionDecision":"defer"}}'"#,
+            ],
+            2000,
+        );
+        assert_eq!(defer.verdict, FireVerdict::Failed);
+        assert!(
+            defer.note.as_deref().unwrap_or("").contains("未支持"),
+            "defer 应注记未支持：{:?}",
+            defer.note
+        );
+    }
+
+    /// deny 优先合并（上游 precedence deny＞…＞allow）：同帧 allow＋pd deny ⇒ Deny。
+    #[test]
+    fn command_deny_priority_across_shapes() {
+        let d = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"decision":"allow","hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"d2"}}'"#,
+            ],
+            2000,
+        );
+        assert_eq!(
+            d.decision,
+            HookDecision::Deny {
+                reason: "d2".to_string()
+            }
+        );
+        assert_eq!(d.verdict, FireVerdict::Deny);
+    }
+
+    /// 上游「fields alone decide」：非 0 非 2 退出＋显式决策 JSON ⇒ 照裁决。
+    #[test]
+    fn command_exit1_with_deny_json_still_denies() {
+        let d = run_cmd(
+            "{}",
+            &[
+                "/bin/sh",
+                "-c",
+                r#"printf '%s\n' '{"decision":"deny","reason":"r1"}'; exit 1"#,
+            ],
+            2000,
+        );
+        assert_eq!(
+            d.decision,
+            HookDecision::Deny {
+                reason: "r1".to_string()
+            }
+        );
+        assert_eq!(d.verdict, FireVerdict::Deny);
     }
 
     // ---- http 型 ----
