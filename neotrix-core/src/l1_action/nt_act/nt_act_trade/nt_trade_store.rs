@@ -61,6 +61,12 @@ pub struct TradeStore {
     conn: Arc<Mutex<Connection>>,
 }
 
+/// 版本表（迁移序列第 0 件；`schema_migrations` 记已应用版本）。
+const TRADE_SCHEMA_MIGRATIONS: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    applied_at INTEGER NOT NULL
+);";
+
 /// 基线 schema V1（与 `migrations/001_trade_core.sql` 逐字对等，见
 /// `schema_pg_parity` 测试）。DDL 只用 SQLite/Postgres 双兼容语法。
 const TRADE_SCHEMA_V1: &str = "CREATE TABLE IF NOT EXISTS trade_customers (
@@ -247,8 +253,13 @@ const TRADE_SCHEMA_V9: &str = "CREATE TABLE IF NOT EXISTS trade_supplier_onboard
 CREATE INDEX IF NOT EXISTS idx_onboarding_status ON trade_supplier_onboarding(status);";
 
 /// V10 增量：采购审计日志（P3-3；链式哈希——谁/何时/对哪个实体做了什么，不可篡改）。
+///
+/// 双兼容注：id 不用 `AUTOINCREMENT`（Postgres 无此关键字——2026-10-19 上机实证
+/// `syntax error at or near "AUTOINCREMENT"`）；SQLite 侧 `INTEGER PRIMARY KEY`
+/// 仍自增（rowid 别名）。PG 侧省略 id 的插入需显式给值/改 IDENTITY——属查询层
+/// 差异清单，见 `migrations/README.md`。
 const TRADE_SCHEMA_V10: &str = "CREATE TABLE IF NOT EXISTS trade_audit_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER PRIMARY KEY,
     ts INTEGER NOT NULL,
     actor TEXT NOT NULL,
     action TEXT NOT NULL,
@@ -260,6 +271,25 @@ const TRADE_SCHEMA_V10: &str = "CREATE TABLE IF NOT EXISTS trade_audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_trade_audit_entity ON trade_audit_log(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_trade_audit_ts ON trade_audit_log(ts);";
+
+/// 生产迁移的完整 DDL 序列（应用顺序：`schema_migrations` → V1 → … → V10），
+/// 与 `TradeStore::migrate()` 同源。供 PG 上机测（`tests/nt_trade_pg_e2e.rs`）
+/// 与外部工具（psql 等）按序应用；各件只用 SQLite/Postgres 双兼容语法。
+pub fn trade_migration_ddl() -> [&'static str; 11] {
+    [
+        TRADE_SCHEMA_MIGRATIONS,
+        TRADE_SCHEMA_V1,
+        TRADE_SCHEMA_V2,
+        TRADE_SCHEMA_V3,
+        TRADE_SCHEMA_V4,
+        TRADE_SCHEMA_V5,
+        TRADE_SCHEMA_V6,
+        TRADE_SCHEMA_V7,
+        TRADE_SCHEMA_V8,
+        TRADE_SCHEMA_V9,
+        TRADE_SCHEMA_V10,
+    ]
+}
 
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
@@ -285,13 +315,8 @@ impl TradeStore {
     /// 版本化迁移（幂等）：`schema_migrations` 记版本，V1 基线按需建表。
     fn migrate(&self) -> Result<(), String> {
         let conn = self.conn.lock().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS schema_migrations (
-                version INTEGER PRIMARY KEY,
-                applied_at INTEGER NOT NULL
-            );",
-        )
-        .map_err(|e| format!("migrate version table: {e}"))?;
+        conn.execute_batch(TRADE_SCHEMA_MIGRATIONS)
+            .map_err(|e| format!("migrate version table: {e}"))?;
         if Self::schema_version_locked(&conn)? < TRADE_SCHEMA_VERSION {
             conn.execute_batch(TRADE_SCHEMA_V1)
                 .map_err(|e| format!("migrate trade db: {e}"))?;
@@ -2062,8 +2087,8 @@ impl TradeStore {
 ///   - 审计列 created_at/updated_at/deleted_at（ApeAdmin TimestampMixin/SoftDeleteMixin）
 ///
 /// PgTradeStore trait 始终启用 async_trait（已是依赖），SQLite 侧委托现有方法；
-/// PG 侧实现留为 #[cfg(feature = "postgres")] 桩，当前环境无 sqlx 依赖，
-/// 返回 Err 需要 sqlx 依赖。
+/// PG 侧实现留为 #[cfg(feature = "postgres")] 桩（sqlx 已接线；DDL 已上机验证，
+/// 方法级查询层移植未启动——方言差异清单见 `migrations/README.md`）。
 #[async_trait::async_trait]
 pub trait PgTradeStore: Send + Sync {
     /// 新增或全量覆盖客户档（PG 侧走 trade_customers 表，SQLite 侧委托现有 upsert_customer）。
@@ -2110,7 +2135,8 @@ impl PgTradeStore for TradeStore {
     }
 }
 
-/// PG 后端实现（门控：需 sqlx/tokio-postgres，当前环境不可下载，留为桩）。
+/// PG 后端实现（门控 `postgres`；sqlx 已接线，DDL 已上机验证——方法级实现
+/// 待查询层移植，见 `migrations/README.md`）。
 #[cfg(feature = "postgres")]
 pub struct PgTradeStoreImpl {
     pool: sqlx::PgPool,
@@ -2120,25 +2146,25 @@ pub struct PgTradeStoreImpl {
 #[async_trait::async_trait]
 impl PgTradeStore for PgTradeStoreImpl {
     async fn pg_upsert_customer(&self, _profile_json: &str) -> Result<(), String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
     async fn pg_get_customer(&self, _id: &str) -> Result<Option<String>, String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
     async fn pg_upsert_shipment(&self, _shipment_json: &str) -> Result<(), String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
     async fn pg_get_shipment(&self, _id: &str) -> Result<Option<String>, String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
     async fn pg_add_shipment_event(&self, _event_json: &str) -> Result<(), String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
     async fn pg_record_payment_entry(&self, _proof_json: &str) -> Result<(), String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
     async fn pg_get_payment(&self, _id: &str) -> Result<Option<String>, String> {
-        Err("PG backend not yet implemented: requires sqlx dependency".into())
+        Err("PG backend not yet implemented: query-layer port pending (see migrations/README.md)".into())
     }
 }
 
@@ -2394,6 +2420,25 @@ mod tests {
             norm(&live),
             "PG 迁移文件与 Rust DDL 漂移"
         );
+    }
+
+    /// PG 对等（批 VI 补钉，003 此前只有文件头「对等」宣言、无测试钉死）：
+    /// `migrations/003_purchase_requests.sql` 与 Rust 内 DDL（V4）归一化
+    /// （去注释/空白）后逐字相等；漂移即红。
+    #[test]
+    fn schema_pg_parity_v3() {
+        fn norm(sql: &str) -> String {
+            sql.lines()
+                .map(|l| l.split("--").next().unwrap_or("").trim())
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        let pg = include_str!("../../../../migrations/003_purchase_requests.sql");
+        assert_eq!(norm(pg), norm(TRADE_SCHEMA_V4), "PG 迁移文件与 Rust DDL 漂移");
     }
 
     /// SIM-71：货运事件溯源——建单→事件推导状态→终态拒收→取消语义。
