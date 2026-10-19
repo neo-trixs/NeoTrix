@@ -22,16 +22,24 @@ pub fn run_update(check_only: bool) {
                 .build()
             {
                 Ok(updater) => match updater.get_latest_release() {
-                    Ok(release) => {
+                    Ok(releases) => {
                         println!("{} {}", info("Current version:"), env!("CARGO_PKG_VERSION"));
-                        println!("{} {}", info("Latest version:"), release.version);
-                        if release.version != cargo_crate_version!() {
-                            println!(
-                                "{}",
-                                success("✅ Update available! Run `neotrix update` to install.")
-                            );
-                        } else {
-                            println!("{}", success("✅ You have the latest version."));
+                        // self_update 1.3 起 `get_latest_release()` 返回 `Releases`
+                        // （plural，含 `latest()/all()/is_update_available()`；
+                        // 旧 0.42 的 `release.version` 字段已由 `Release::version()` 取代）。
+                        match releases.latest() {
+                            Some(latest) => {
+                                println!("{} {}", info("Latest version:"), latest.version());
+                                if latest.version() != cargo_crate_version!() {
+                                    println!(
+                                        "{}",
+                                        success("✅ Update available! Run `neotrix update` to install.")
+                                    );
+                                } else {
+                                    println!("{}", success("✅ You have the latest version."));
+                                }
+                            }
+                            None => println!("{}", info("No releases found.")),
                         }
                     }
                     Err(e) => eprintln!("{}: {}", err("Check failed"), e),
