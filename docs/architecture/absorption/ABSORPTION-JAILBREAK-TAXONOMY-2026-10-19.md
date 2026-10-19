@@ -533,6 +533,7 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
 | neobot 工具回灌标注 | **1 passed**（新） |
 | neobot `prompt_guard`（模型侧声明） | **3 passed**（幂等/空提示/原文保留，均断言声明只出现一次） |
 | neobot gateway（`--features gateway-http`） | 34 passed |
+| **整仓 `cargo xl`**（`cargo test -p neotrix --lib`，机器空载） | **14322 passed / 0 failed**（第一轮曾 1 红，归因与修法见交接 §11.7） |
 
 ### 10.7 模型侧声明（2026-10-20 补记）：标注头必须有定义
 

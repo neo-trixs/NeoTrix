@@ -429,7 +429,11 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
   判据：冲突的一方是**新加文本**、另一方是**既有回归**⇒ 让步的必须是我。
 - 顺带修掉两处 rustfmt 空白（只涉及测试代码，`rustfmt --check` 现 CLEAN）。
 
-**第二轮（修复后复跑）**：见下方「复跑结果」一节（未出前⛔ 不得引用为绿）。
+**第二轮（修复后复跑，2026-10-20）**：
+`14322 passed; 0 failed; 41 ignored; finished in 75.40s` ✅
+
+- 14321 → 14322 = 新增的 `test_build_messages_declares_tool_output_as_data`；
+  第一轮的红用例**本轮转绿** ⇒ 措辞修复有效（不是把用例删了/弱化了：用例原文未动）。
 
 **历史记录（不删）**：本轮更早一次尝试**未取得结果** ——
 `sccache: Compile terminated by signal 15` + `error: could not compile neotrix (lib test)`
