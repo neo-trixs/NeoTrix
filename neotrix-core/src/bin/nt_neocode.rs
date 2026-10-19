@@ -451,7 +451,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             bare,
             park_file,
             resume_park,
-        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), park_file.as_deref(), resume_park.as_deref(), &output_format, bare, &load_rules_config(), load_effective_preset().0),
+        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), park_file.as_deref(), resume_park.as_deref(), &output_format, bare, &load_rules_config(), load_effective_preset().0, managed_only_effective()),
         Commands::MigrateList { agent, from } => {
             let kind = parse_agent(&agent)?;
             cmd_migrate_list(kind, from.as_deref())
@@ -499,6 +499,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             &load_rules_config(),
             load_effective_preset().0,
             auto,
+            managed_only_effective(),
         ),
         Commands::Compact {
             turns,
@@ -700,6 +701,7 @@ fn cmd_run(
     bare: bool,
     rules_cfg: &NeocodeConfigFile,
     eff_preset: Option<Preset>,
+    managed_only: bool,
 ) -> Result<ExitCode> {
     if goal.trim().is_empty() {
         return Err(anyhow!("目标不能为空"));
@@ -712,8 +714,8 @@ fn cmd_run(
     }
     // W3-B14：run 门（与 exec 同合成序：预设地基→规则覆盖；spawn 前拦）。
     // run 委派整轮会话（含写）⇒ Plan 下拒；默认 Standard/无规则照常放行。
-    // P0-1：托管令由进程环境读（生产路；单测走门参直传，不碰 HOME）。
-    run_gate_check(rules_cfg, eff_preset, backend, managed_only_effective(), goal)?;
+    // P0-1 v2.1：托管令经门参（调用方由进程环境读；单测直传，不碰 HOME）。
+    run_gate_check(rules_cfg, eff_preset, backend, managed_only, goal)?;
 
     let use_tui = if line {
         false
@@ -841,7 +843,7 @@ fn cmd_run(
         })?;
         let code = status.code().unwrap_or(1);
         // P0-1 v2：PostToolUse（Run 委派完成点；advisory——失败/deny 不拦本轮）。
-        fire_post_tool_use_hooks("Run", rules_cfg, managed_only_effective(), goal, code)?;
+        fire_post_tool_use_hooks("Run", rules_cfg, managed_only, goal, code)?;
         return Ok(ExitCode::from(code as u8));
     }
     let output = child.output().map_err(|e| {
@@ -852,7 +854,7 @@ fn cmd_run(
     })?;
     let code = output.status.code().unwrap_or(1);
     // P0-1 v2：PostToolUse（capture 路径同点；advisory）。
-    fire_post_tool_use_hooks("Run", rules_cfg, managed_only_effective(), goal, code)?;
+    fire_post_tool_use_hooks("Run", rules_cfg, managed_only, goal, code)?;
     let stdout_text = String::from_utf8_lossy(&output.stdout).into_owned();
     // G1 回写：仅续跑 + 行式收拢 + 后端成功 + 结果非空。四条全齐才写库 ——
     // 缺一条都不写（失败轮/空结果进库等于污染会话史）。
@@ -1045,6 +1047,8 @@ fn fire_event_hooks(
 /// B7 托管令生效值（requirements 侧；config display 同律；缺文件即 false）。
 /// P0-1 v2：实现单源在 lib（`nt_hook_exec::managed_only_from_requirements`——
 /// TUI 宿主 ntcode 同读），本函数只作 bin 内别名。
+/// P0-1 v2.1 收口：唯一生产读点＝各命令 dispatch 调用方；`cmd_run`/`cmd_exec`
+/// 一律走 `managed_only` 门参（行为级可钉，单测不碰 HOME）。
 fn managed_only_effective() -> bool {
     neotrix::l1_action::nt_hook_exec::managed_only_from_requirements()
 }
@@ -1217,6 +1221,7 @@ fn cmd_exec(
     rules_cfg: &NeocodeConfigFile,
     eff_preset: Option<Preset>,
     auto: bool,
+    managed_only: bool,
 ) -> Result<ExitCode> {
     if prompt.map(str::trim).unwrap_or("").is_empty() && file.is_none() && !pipe {
         return Err(anyhow!(
@@ -1230,7 +1235,7 @@ fn cmd_exec(
     // W3-B2b：规则门（预设地基＋[rules] 覆盖；非交互 Ask 按拒；Plan 预设拒执行）。
     // 基线 approval-Ask 按现状放行（显式规则 Ask 才拦）——不对称即契约，见单测。
     // 配置由调用方注入（可测性：单测喂合成 cfg，不读真 HOME）。
-    // P0-1：托管令由进程环境读（生产路；单测走门参直传，不碰 HOME）。
+    // P0-1 v2.1：托管令经门参（调用方由进程环境读；单测直传，不碰 HOME）。
     exec_gate_check(
         rules_cfg,
         eff_preset,
@@ -1238,7 +1243,7 @@ fn cmd_exec(
         approval.as_deref(),
         backend,
         auto,
-        managed_only_effective(),
+        managed_only,
         // B-4：Exec 的 if-args 口径＝prompt 原文（--file/--pipe 流不回读，空串）。
         prompt.map(str::trim).unwrap_or(""),
     )?;
@@ -1291,7 +1296,7 @@ fn cmd_exec(
     fire_post_tool_use_hooks(
         "Exec",
         rules_cfg,
-        managed_only_effective(),
+        managed_only,
         prompt.map(str::trim).unwrap_or(""),
         code,
     )?;
@@ -3378,8 +3383,8 @@ mod tests {
         // E3：三选一缺失 ⇒ 用法错误（必须在 spawn 子进程之前拦下，
         // 否则会启动后端空转到超时）。门配置空表（本单测只验三选一）。
         let empty = gate_cfg(&[], &[], &[]);
-        assert!(cmd_exec(None, None, false, false, 60, "neotrix", None, None, &empty, None, false).is_err());
-        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix", None, None, &empty, None, false).is_err());
+        assert!(cmd_exec(None, None, false, false, 60, "neotrix", None, None, &empty, None, false, false).is_err());
+        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix", None, None, &empty, None, false, false).is_err());
     }
 
     #[test]
@@ -3398,6 +3403,7 @@ mod tests {
             None,
             &empty,
             None,
+            false,
             false,
         );
         assert!(r.is_err(), "missing backend must error, not panic");
@@ -3549,7 +3555,7 @@ mod tests {
         // 门配置用空表（本单测只验旗校验；门逻辑另有专测）。
         let empty = gate_cfg(&[], &[], &[]);
         assert!(
-            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", Some("ultra"), None, &empty, None, false)
+            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", Some("ultra"), None, &empty, None, false, false)
                 .is_err()
         );
         assert!(
@@ -3564,6 +3570,7 @@ mod tests {
                 Some("sometimes"),
                 &empty,
                 None,
+                false,
                 false
             )
             .is_err()
@@ -3587,6 +3594,7 @@ mod tests {
             &cfg,
             None,
             false,
+            false,
         )
         .unwrap_err();
         assert!(err.to_string().contains("规则拒绝"), "{err:?}");
@@ -3603,6 +3611,7 @@ mod tests {
             None,
             &cfg,
             None,
+            false,
             false,
         )
         .unwrap_err();
@@ -3874,6 +3883,141 @@ mod tests {
         let err = exec_gate_check(&cfg, None, None, None, "ntcode", false, false, "").unwrap_err();
         assert!(err.to_string().contains("hook-policy"), "{err:?}");
         assert!(exec_gate_check(&cfg, None, None, None, "ntcode", false, true, "").is_ok());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn cmd_exec_sites_honor_gate_param() {
+        // ★ P0-1 v2.1 收口（§19 记账）：cmd_exec 的 Pre/Post 调用点走
+        // `managed_only` 门参——生产由 dispatch 传 `managed_only_effective()`
+        // （唯一读点），本测直传（不碰 HOME）。探针靶：站点把参换回字面
+        // `false` ⇒ managed_only=true 腿红（Post 腿＝标记文件误现；Pre 腿＝误拒）。
+        let dir = std::env::temp_dir().join(format!("nt_exec_param_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let mark = dir.join("fired.txt");
+        let mk = |event: nt_neocode_rules::HookEvent, matcher: &str, body: String| {
+            nt_neocode_rules::HookHandlerSpec {
+                event,
+                matcher: matcher.to_string(),
+                if_rule: None,
+                delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                    "/bin/sh".to_string(),
+                    "-c".to_string(),
+                    body,
+                ]),
+                timeout_ms: Some(5000),
+                async_mode: nt_neocode_rules::AsyncMode::Sync,
+            }
+        };
+        // 无副作用后端＝/usr/bin/true（忽略 argv；恒定 0）。json=true 免预设
+        // 展示（不读 HOME 配置路径）。
+        let run = |cfg: &nt_neocode_rules::NeocodeConfigFile, mo: bool| {
+            cmd_exec(
+                Some("p"), None, false, true, 5, "/usr/bin/true", None, None, cfg, None, false, mo,
+            )
+        };
+        // Post 站：false ⇒ 发射；true ⇒ 跳过。
+        let mut cfg = gate_cfg(&[], &[], &[]);
+        cfg.hooks.push(mk(
+            nt_neocode_rules::HookEvent::PostToolUse,
+            "Exec",
+            format!("printf fired > {}", mark.display()),
+        ));
+        let r = run(&cfg, false);
+        assert!(r.is_ok(), "{r:?}");
+        assert!(mark.is_file(), "Post 站须发射（managed_only=false）");
+        let _ = std::fs::remove_file(&mark);
+        let r = run(&cfg, true);
+        assert!(r.is_ok(), "{r:?}");
+        assert!(!mark.is_file(), "managed_only=true 须跳过 hook（门参须入站）");
+        // Pre 站：false ⇒ hook deny 拒（spawn 前）；true ⇒ 跳过放行。
+        let mut cfg_pre = gate_cfg(&[], &[], &[]);
+        cfg_pre.hooks.push(mk(
+            nt_neocode_rules::HookEvent::PreToolUse,
+            "Exec",
+            r#"printf '%s' '{"decision":"deny","reason":"param-gate"}'"#.to_string(),
+        ));
+        let err = run(&cfg_pre, false).unwrap_err();
+        assert!(err.to_string().contains("param-gate"), "{err:?}");
+        let r = run(&cfg_pre, true);
+        assert!(r.is_ok(), "managed_only=true 跳过 Pre hook：{r:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn cmd_run_sites_honor_gate_param() {
+        // ★ 同收口（run 侧）：Pre 门站（run_gate_check 调用点）＋两 Post 站
+        // （非 capture／capture）全走 `managed_only` 门参。探针靶：任一站点
+        // 换回字面 `false` ⇒ 对应 managed_only=true 腿红。
+        let dir = std::env::temp_dir().join(format!("nt_run_param_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let mark = dir.join("fired.txt");
+        let post_spec = |body: String| nt_neocode_rules::HookHandlerSpec {
+            event: nt_neocode_rules::HookEvent::PostToolUse,
+            matcher: "Run".to_string(),
+            if_rule: None,
+            delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                "/bin/sh".to_string(),
+                "-c".to_string(),
+                body,
+            ]),
+            timeout_ms: Some(5000),
+            async_mode: nt_neocode_rules::AsyncMode::Sync,
+        };
+        let pre_spec = nt_neocode_rules::HookHandlerSpec {
+            event: nt_neocode_rules::HookEvent::PreToolUse,
+            matcher: "Run".to_string(),
+            if_rule: None,
+            delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                "/bin/echo".to_string(),
+                r#"{"decision":"deny","reason":"run-param-gate"}"#.to_string(),
+            ]),
+            timeout_ms: Some(5000),
+            async_mode: nt_neocode_rules::AsyncMode::Sync,
+        };
+        // run 调用夹：line=true 强制行式；bare=true 跳过预设展示（不读 HOME）；
+        // text＝非 capture 站，json＝capture 站（output() 路）。
+        let call = |cfg: &nt_neocode_rules::NeocodeConfigFile, fmt: &str, mo: bool| {
+            cmd_run(
+                "g",
+                true,
+                false,
+                1,
+                "/usr/bin/true",
+                false,
+                None,
+                None,
+                None,
+                fmt,
+                true,
+                cfg,
+                None,
+                mo,
+            )
+        };
+        // Pre 站：false ⇒ hook deny 拒（spawn 前）；true ⇒ 跳过放行。
+        let mut cfg_pre = gate_cfg(&[], &[], &[]);
+        cfg_pre.hooks.push(pre_spec);
+        let err = call(&cfg_pre, "text", false).unwrap_err();
+        assert!(err.to_string().contains("run-param-gate"), "{err:?}");
+        assert!(call(&cfg_pre, "text", true).is_ok(), "true 须跳过 Pre 站");
+        // Post 非 capture 站：两腿。
+        let mut cfg = gate_cfg(&[], &[], &[]);
+        cfg.hooks
+            .push(post_spec(format!("printf fired > {}", mark.display())));
+        assert!(call(&cfg, "text", false).is_ok());
+        assert!(mark.is_file(), "非 capture 站须发射（managed_only=false）");
+        let _ = std::fs::remove_file(&mark);
+        assert!(call(&cfg, "text", true).is_ok());
+        assert!(!mark.is_file(), "非 capture 站须吃门参（true 跳过）");
+        // Post capture 站：两腿。
+        assert!(call(&cfg, "json", false).is_ok());
+        assert!(mark.is_file(), "capture 站须发射（managed_only=false）");
+        let _ = std::fs::remove_file(&mark);
+        assert!(call(&cfg, "json", true).is_ok());
+        assert!(!mark.is_file(), "capture 站须吃门参（true 跳过）");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ── P-OSC11：背景探测 I/O（查询＋COLORFGBG 回退＋认输） ──
