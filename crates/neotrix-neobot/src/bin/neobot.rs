@@ -58,8 +58,9 @@ struct Cli {
 
     /// 单发 print 模式 (Claude/OpenAI CLI 同律): `-p "text"` 带参,
     /// 或 `-p` 无参从 stdin 读. 回答打 stdout; 设了 `NEOBOT_RESULT_PATH`
-    /// 则回执经 JSONL 包络回传 (`nt_cli` 协议). 引擎解析与 `run` 缺省同律
-    /// (echo / 配对灵魂路由); 要指定端点用 `run --provider`.
+    /// 则回执经 JSONL 包络回传 (`nt_cli` 协议). 引擎解析 = echo / 配对灵魂
+    /// 路由（协议叶子确定性：**不随** `NEOBOT_ENGINE`，与 `run` 缺省的 env
+    /// 跟随语义显式分道）; 要指定端点用 `run --provider`.
     #[arg(
         short = 'p',
         long,
@@ -84,9 +85,9 @@ enum Cmd {
         /// 用户输入.
         #[arg(short = 'x', long, default_value = "hello neobot")]
         text: String,
-        /// 引擎: `echo` | 本机命令名 (如 `claude`) | `http` (OpenAI 兼容, 读 NEOBOT_* env).
-        #[arg(long, default_value = "echo")]
-        engine: String,
+        /// 引擎: 缺省跟随 `NEOBOT_ENGINE`（未设 = 灵魂/回显缺省链）| `echo` | 本机命令名 (如 `claude`) | `http` (OpenAI 兼容, 读 NEOBOT_* env).
+        #[arg(long)]
+        engine: Option<String>,
         /// 走注册的第三方端点（覆盖 --engine，key 读其 key_env 变量）.
         #[arg(long)]
         provider: Option<String>,
@@ -659,7 +660,7 @@ enum ProviderCmd {
     Off {
         #[arg(long)] name: String,
     },
-    /// 一键下沉知名端点：neotrix | ollama | lmstudio | deepseek | openai | gemini | qwen | moonshot | zhipu.
+    /// 一键下沉知名端点：neotrix | ollama | lmstudio | osaurus | deepseek | openai | gemini | qwen | moonshot | zhipu.
     Preset { name: String },
 }
 
@@ -903,7 +904,17 @@ fn real_main() -> Result<(), NtBotError> {
             }
         },
         Cmd::Run { title, text, engine, provider, model, convo, stream } => {
-            cmd_run(&title, &text, &engine, provider.as_deref(), model.as_deref(), convo.as_deref(), stream)
+            // `--engine` 缺省 = None（未指定）⇒ 空串进 `resolve_run_engine`：
+            // 该分支先看 env（NEOBOT_ENGINE），再走灵魂/回显缺省链。
+            cmd_run(
+                &title,
+                &text,
+                engine.as_deref().unwrap_or(""),
+                provider.as_deref(),
+                model.as_deref(),
+                convo.as_deref(),
+                stream,
+            )
         }
         Cmd::Task { cmd } => match cmd {
             TaskCmd::List => cmd_task_list(),
@@ -1786,7 +1797,12 @@ fn cmd_run(
         use std::io::Write as _;
         let _ = std::io::stdout().flush();
     };
-    let is_http = provider_name.is_some() || engine_name.trim() == "http";
+    // http 判定（旗标赢语义不变）：provider 路径 | 显式 `--engine http` |
+    // 空串 + env 层（`NEOBOT_ENGINE=http`，`from_env` 装进 cfg.engine）。
+    // ⛔ 显式 echo/cli 即使 env=http 也不算 —— 否则 banner 谎报流式。
+    let is_http = provider_name.is_some()
+        || engine_name.trim() == "http"
+        || (engine_name.trim().is_empty() && matches!(cfg.engine, EngineKind::Http { .. }));
     let status = if stream {
         if is_http {
             println!("--- stream ---");
@@ -1806,6 +1822,18 @@ fn cmd_run(
     };
     println!("neobot run ok: status={} actor={actor_name}", status.as_str());
     Ok(())
+}
+
+/// `NEOBOT_ENGINE` 具名引擎投影（`from_env` 已解析进 `cfg.engine`）：
+/// `http` / `opencode` / 本机命令名；`Echo` ⇒ None（env 未设，交回灵魂/回显缺省链）。
+/// 纯函数（不读 env、不落盘）⇒ 单测锁定；消费方 `resolve_run_engine` 空串分支。
+fn env_engine_name(engine: &EngineKind) -> Option<String> {
+    match engine {
+        EngineKind::Http { .. } => Some("http".to_owned()),
+        EngineKind::Opencode { .. } => Some("opencode".to_owned()),
+        EngineKind::Cli { command } => Some(command.clone()),
+        EngineKind::Echo => None,
+    }
 }
 
 /// `run`/`-p` 共用的引擎解析（**唯一真身**，两条入口不得各抄一份）：
@@ -1833,9 +1861,21 @@ fn resolve_run_engine(
             }
         }
         None if engine_name.trim().is_empty() || engine_name.trim() == "echo" => {
+            // 空串 = 未显式给 `--engine`：env 层（`NEOBOT_ENGINE`，`from_env` 已装进
+            // `cfg.engine`）优先于灵魂/回显缺省链 —— 曾因「空串按 echo 缺省」把 env
+            // 整条吞掉（2026-10-19 实测：`NEOBOT_ENGINE=http neobot run` 落 echo|done）。
+            // ⛔ 显式 `--engine echo`（非空）不受影响：仍按原语义走灵魂链。
+            let env_name = if engine_name.trim().is_empty() {
+                env_engine_name(&cfg.engine)
+            } else {
+                None
+            };
             // 灵魂优先：HTTP 配对且活着 → 核心；CLI 配对（Zen）→ 本机 opencode；
             // 配对但不可用 → 明示回落，不静默。
-            if let Some(http) = neotrix_neobot::core_engine(store)? {
+            if let Some(name) = env_name {
+                eprintln!("neobot: engine from NEOBOT_ENGINE: {name}");
+                resolve_engine(cfg, &name, model_override)?
+            } else if let Some(http) = neotrix_neobot::core_engine(store)? {
                 let memory = neotrix_neobot::nt_memory::memory_for_config(cfg);
                 eprintln!("neobot: soul online, routing via crystal core");
                 Box::new(
@@ -3889,7 +3929,7 @@ fn cmd_provider_preset(name: &str) -> Result<(), NtBotError> {
         .copied()
     else {
         return Err(NtBotError::Invalid(format!(
-            "unknown preset '{name}' (neotrix|ollama|lmstudio|deepseek|openai|gemini|qwen|moonshot|zhipu)"
+            "unknown preset '{name}' (neotrix|ollama|lmstudio|osaurus|deepseek|openai|gemini|qwen|moonshot|zhipu)"
         )));
     };
     cmd_provider_add(name.trim(), base_url, key_env, model)
@@ -4034,6 +4074,45 @@ mod tests {
         let cli = Cli::try_parse_from(["neobot", "-p", "task"]).expect("parses");
         assert_eq!(cli.prompt.as_deref(), Some("task"));
         assert!(cli.cmd.is_none(), "task 被当文本吃掉，不进子命令");
+    }
+
+    #[test]
+    fn run_engine_defaults_to_unspecified() {
+        // 缺省 = None（未指定）⇒ 进入 resolve_run_engine 的空串分支（env 优先）。
+        // 曾因 clap 预填 "echo" 使 env 与显式 echo 不可分（2026-10-19 R3）。
+        let cli = Cli::try_parse_from(["neobot", "run"]).expect("run parses");
+        match cli.cmd {
+            Some(Cmd::Run { engine, .. }) => assert!(engine.is_none(), "缺省不得预填 echo"),
+            other => panic!("expected Run, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn env_engine_name_projects_engine_kind() {
+        // env 层 → resolve_engine 引擎名的唯一投影（2026-10-19 R3：run 曾把
+        // NEOBOT_ENGINE 静默吞成 echo；此投影是修复的分发点）。
+        use super::env_engine_name;
+        use neotrix_neobot::EngineKind as K;
+        assert_eq!(env_engine_name(&K::Echo), None, "env 未设 ⇒ 交回灵魂/回显链");
+        assert_eq!(
+            env_engine_name(&K::Http {
+                base_url: "http://127.0.0.1:1/v1".into(),
+                model: "m".into()
+            })
+            .as_deref(),
+            Some("http")
+        );
+        assert_eq!(
+            env_engine_name(&K::Opencode {
+                model: "opencode/space-bunny-free".into()
+            })
+            .as_deref(),
+            Some("opencode")
+        );
+        assert_eq!(
+            env_engine_name(&K::Cli { command: "claude".into() }).as_deref(),
+            Some("claude")
+        );
     }
 
     #[test]

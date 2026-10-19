@@ -34,6 +34,9 @@ pub const PRESETS: &[(&str, &str, &str, &str)] = &[
     ("neotrix", "http://127.0.0.1:3000/v1", "NEOBOT_API_KEY", NEOTRIX_CORE_MODEL),
     ("ollama", "http://127.0.0.1:11434/v1", "", ""),
     ("lmstudio", "http://127.0.0.1:1234/v1", "", ""),
+    // osaurus：macOS 本机 MLX 推理服务器（OpenAI 兼容，默认 127.0.0.1:1337）。
+    // 吸收记录：docs/architecture/absorption/ABSORPTION-OSAURUS-2026-10-19.md。
+    ("osaurus", "http://127.0.0.1:1337/v1", "", ""),
     ("deepseek", "https://api.deepseek.com/v1", "DEEPSEEK_API_KEY", "deepseek-chat"),
     ("openai", "https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-4o-mini"),
     // 注：anthropic 原生接口非 OpenAI 兼容（x-api-key + /messages），本引擎只说
@@ -387,6 +390,13 @@ mod tests {
         for (name, base, _, _) in PRESETS {
             assert!(provider(name, base).validate().is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn osaurus_preset_present() {
+        // 吸收 2026-10-19：osaurus 本机服务器预设（预设消失或端口漂移即红）。
+        let url = PRESETS.iter().find(|(n, _, _, _)| *n == "osaurus").map(|(_, b, _, _)| *b);
+        assert_eq!(url, Some("http://127.0.0.1:1337/v1"));
     }
 
     #[test]
