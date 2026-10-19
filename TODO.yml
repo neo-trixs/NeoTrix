@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-20'
-  total_items: 14
+  total_items: 13
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -70,8 +70,9 @@ meta:
     疑团已由 b6c76efa1 定位（PyYAML pwsh scriptblock）、windows 编译错 10/11 已修（a11ff7a1d），余 proxy_control+bins 已在
     windows-leg-compile-2of2 ⇒ total_items 15。 【2026-10-19 批 XII 收口（browser 窗）】pdf-font-finder-linux-scan-gap
     退场（46b999e36：候选补 4 条 Noto CJK 发行版路径 + scan_font_files 递归深扫 MAX_DEPTH=6、TTC 多 face/扩展名过滤语义不变；变异 RED「深扫
-    fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。 【2026-10-19/20 收尾窗（benchfix 二轮）】unwrap-97-per-owner-triage 退场：Top-42 修毕（TradeStore 33→fn conn()
-    单一路径（含 3 处既有 map_err 归一）· api.rs 8→match+SERVICE_UNAVAILABLE · neobot screen counter 1→into_inner；基线 528→486；check+test
+    fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。 【2026-10-19/20
+    收尾窗（benchfix 二轮）】unwrap-97-per-owner-triage 退场：Top-42 修毕（TradeStore 33→fn conn() 单一路径（含 3 处既有 map_err
+    归一）· api.rs 8→match+SERVICE_UNAVAILABLE · neobot screen counter 1→into_inner；基线 528→486；check+test
     双绿 14321✓ + neobot 1180✓；--selftest 3/3）+ 余 57 分族保留（内部短锁/CLI/设计豁免，见基线头注与交接 §9）⇒ total_items 13。'
 items:
 - id: cargo-audit-findings-triage
@@ -106,13 +107,12 @@ items:
     3 符号（nt_secrets.rs，sandbox feature）、find_secrets（redaction.rs:132，已被 find_secret_spans 取代）。留用：exec_via_platform
     / redact_preview（同文件生产调用，可去 pub 消噪）/ NtSecretSource。设计位：NtTriggerRule / nt_route_trigger / try_add_rule
     / nt_apply_path_mode。2 条可见性修复曾做后因共享 target 锁（Blocking waiting for file lock 14m+）回滚未提交；删除项须先 --features
-    sandbox 验证。详见 handoff-2026-10-19-benchfix-absorbcleanup §3.4A。［2026-10-19 二轮（收尾窗）］①
-    2 条可见性修复已落地并验证：exec_via_platform 去 pub（nt_shield_sandbox_entry.rs:79）+ redact_preview 去 pub（nt_shield_secret_collector.rs:42），基线删 2 行；验证
-    = cargo check -p neotrix --lib rc=0（两模块非 feature 门控，含于默认编译）+ cargo test -p neotrix --lib 14321 passed。② --strict
-    实况：基线 2153 / 当前 2170 / 新增 25 —— 逐条核为**他窗今日新代码**（nt-jailbreak-detect 6 · gateway/necessity.rs 11 ·
-    execution.rs 1 · nt_policy.rs 2 · observability.rs 2 · verifier.rs 1 · nt_pet.rs 1 · nt_screen_record.rs::default_output_dir_from
-    1），本窗两符号不在其中（rg 复核）；stale 8 条默认不判红。③ 删除项（ApprovalManager / NtSecrets / find_secrets）仍待 sandbox
-    编译窗口。
+    sandbox 验证。详见 handoff-2026-10-19-benchfix-absorbcleanup §3.4A。［2026-10-19 二轮（收尾窗）］① 2 条可见性修复已落地并验证：exec_via_platform
+    去 pub（nt_shield_sandbox_entry.rs:79）+ redact_preview 去 pub（nt_shield_secret_collector.rs:42），基线删 2
+    行；验证 = cargo check -p neotrix --lib rc=0（两模块非 feature 门控，含于默认编译）+ cargo test -p neotrix --lib 14321
+    passed。② --strict 实况：基线 2153 / 当前 2170 / 新增 25 —— 逐条核为**他窗今日新代码**（nt-jailbreak-detect 6 · gateway/necessity.rs
+    11 · execution.rs 1 · nt_policy.rs 2 · observability.rs 2 · verifier.rs 1 · nt_pet.rs 1 · nt_screen_record.rs::default_output_dir_from
+    1），本窗两符号不在其中（rg 复核）；stale 8 条默认不判红。③ 删除项（ApprovalManager / NtSecrets / find_secrets）仍待 sandbox 编译窗口。
 - id: test-action-install-url
   title: 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）
   status: pending
@@ -155,8 +155,12 @@ items:
     bin 级】healing_pipeline SIGSEGV（枚举 signal 11；直跑 ×3 全绿）· t4 跨进程哈希对 2（父曾 0.02s 快败；--nocapture 直跑全链绿 ⇒
     需 worker 失败日志才能定性）· stealth e2e rotation nonperiodic（tokio 嵌套 runtime：Cannot start a runtime from
     within a runtime，顺序相关）· 同族参照 run-64 coverage 8 条（时间敏感）。【D】seal_drive 单测试 >7min 被 kill（931MB 峰值；进 CI
-    拖长/挂）⇒ 需定策（拆分/轻量参数/独立 profile）；⛔ kill 是取证动作非阴性断言。【B 批进展 @917e8810f】已修 12/19（4 产品：codebase 整词匹配防假阳性
-    / compliance Severity 序 Low..Critical / refusal_missing 独立于 any(detected) / 短掩码 fail-closed；8 测试夹具：full_pipeline×3·phase×2·healing·memory
+    拖长/挂）⇒ 需定策（拆分/轻量参数/独立 profile）；⛔ kill 是取证动作非阴性断言。【D 定策 2026-10-20 本窗】按 nextest 分层明文约定（.config/nextest.toml
+    t3 注释「需 env/socket/sleep/权重的测试一律 加 ignore 属性 + 文档注明夜跑命令」）⇒ tests/seal_drive.rs 已加 ignore 属性（`#[ignore
+    = "重（>7min / 931MB 峰值）…"]`） 与文件头定策注（夜跑：cargo nextest run -P t3 --workspace --run-ignored --features
+    network_tests,integration_tests）； lib 层 seal_loop 单测 8+ 处覆盖不丢；实测 `cargo test --test seal_drive` =
+    1 ignored / rc=0。【B 批进展 @917e8810f】已修 12/19（4 产品：codebase 整词匹配防假阳性 / compliance Severity 序 Low..Critical
+    / refusal_missing 独立于 any(detected) / 短掩码 fail-closed；8 测试夹具：full_pipeline×3·phase×2·healing·memory
     TTL·dockerfile·stealth 双修＝嵌套 runtime+interval 配置界）。余 7 条 architecture_constraints 按棘轮留红（禁 ignore 防掩真）。验证
     9 组全绿（lib 14185✓ / full_pipeline 10✓ / g3_metrics 2✓ / healing 19✓ / main 8✓ / memory 10✓ / nt_shield
     148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与
@@ -172,44 +176,21 @@ items:
   evidence: ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T6；源：ABSORPTION-USER-BATCH-9-2026-10-19.md §2.4（binary_analyzer
     固定管道；无适配器；⚠️ 90.9k★ 为机构信号非优先级）。验收：适配器契约测试（夹具二进制）+ 不可用时 fail-closed 明示降级。
 - id: windows-leg-compile-2of2
-  title: windows 腿编译续批（2/2）：proxy_control unix-socket 全链 + bins + run-68 残余
+  title: windows 腿编译验收（2/2）：源码面已收口（proxy_control 0620ab115 + bins 静态净），余 CI windows job 复验
   status: pending
   priority: high
   created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: run-67 test(windows) T0 全清单 11 文件 ~30 错；1/2 已修 10 文件（a11ff7a1d，修法矩阵见交接 §9.17-E）。余：l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_control.rs（`use
+  updated: '2026-10-20'
+  evidence: 【2026-10-20 本窗证据刷新】proxy_control 已修（0620ab115：`#[cfg(unix)]` 收口 + not(unix) 同名签名 stub；cfg
+    反转探针本地验证 + run-69 CI 首验）⇒ 原「余 proxy_control」表述已陈旧；bins 静态面净（nt_desktop.rs:787 已 `#[cfg(unix)]` 门控；其余
+    bin 未发现 unix-only 引用面新证据）。本地无 windows target（rustup 仅 aarch64-apple-darwin；ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys
+    挡交叉，§9.17-E 实证）⇒ 剩余验收唯一路径 = CI windows job。原始侦察账：run-67 test(windows) T0 全清单 11 文件 ~30 错；1/2 已修 10
+    文件（a11ff7a1d，修法矩阵见交接 §9.17-E）。余：l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_control.rs（`use
     tokio::net::{UnixListener, UnixStream}` 4:18 E0432 + 139:17/164:9/214:26/218:9/224:17 六处 + E0282×5
     级联；消费者 proxy_cmd/headless/background_loop/bin/proxy_daemon ⇒ 需 API stub 设计：DaemonMode/ProxyControl/ProxyClient
     在非 unix 保留同名签名，unix socket 内部 cfg(unix)）+ bins（check job 的 `cargo check -p neotrix` 无 --lib 会编译 bins：proxy_daemon
     等；T0 仅 --lib 故未暴露）。验证路径：本地无 Windows SDK 且 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys
     挡交叉编译（§9.17-E 实证）⇒ windows 侧只能 run-68/69 CI 复验。
-- id: architecture-constraints-ratchet
-  title: architecture_constraints 棘轮债：空模块 15 存量 burn-down（余 6 面 2026-10-19 已定性闭合：注释/ALLOW 非依赖 + 命名规则现代化
-    + 门面对齐）
-  status: pending
-  priority: low
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 本机 cargo nextest（2026-10-19）实红：test_no_empty_modules 14 个（<10 行逻辑）—— l2_perception/nt_world/nt_world_model.rs
-    3 · nt_world/nt_world_code_search.rs 4 · nt_core_e8/nt_e8_fermion.rs 4 · l1_action/nt_io_download.rs
-    6 · nt_io/nt_io_provider/health/context_budget.rs 4 · nt_io_provider/common/types.rs 3 · nt_io_provider/gateway/stealth_middleware.rs
-    0 · l6_meta/nt_core_kb_primitives.rs 1 · l6_meta/nt_core_memory_asset.rs 1 · l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness.rs
-    6 · nt_mind/seal_core/core/brain_mut_view.rs 5 · nt_mind/infrastructure/kronecker_cleanup.rs 1 · nt_core_consciousness_tree/selftest.rs
-    9 · l4_emotion/nt_memory/nt_memory_kb/nt_memory_schema.rs 3（CI macos @4e19aaf08 报 15 = 快照漂移）；test_l5_no_upward_deps
-    7 条 —— handlers_consciousness/nt_audit.rs:486 / :860 · seal_core/self_iterating/loop_impl/seal_loop.rs:640
-    · self_iterating/loop_impl/core.rs:97 · infrastructure/tests/nt_repair_self_heal.rs:166 / :186 · evolution/evolution_daemon.rs:21。定性=真存量债非
-    CI 环境依赖（本机实红）。修法候选：空模块合并/实现/删（先查消费者——导出≠调用已错过 3 次）；L5 上行改 trait 抽象或经消费方本层 facade 下行（对照 check-layer-deps
-    --strict 棘轮）。 【二轮补记 2026-10-19（CI run-71 全账 + 修复置）】CI test(ubuntu/macos) 实红 **7 个** architecture_constraints
-    测试。在 68edce7ad 干净检出上全量复现（git archive + find/rg 复刻）， 数字与 CI 逐条吻合：L1 16（6 注释 + 10 行尾 ALLOW 已裁决）· L2
-    1（纯注释）· L3 2（行尾 ALLOW） · L5 7（全注释）· subdir 2（neotrix/mod.rs 合法门面 1 + 注释 1）· naming 433（旧规则=扁平时代 5
-    前缀，实测 543 L1 文件中 433 不合）· empty 15。根因=本测试未同步 check-layer-deps.sh 的 两项已裁决豁免（SIM-27 注释非依赖 + ADJUDICATED-EXEMPT
-    行尾 ALLOW，均 2026-10-09 裁决） ⇒ 同型门规则漂移。修复（tests/architecture_constraints.rs，本窗）——① 依赖扫描对齐 bash 门 豁免（整行注释
-    + 行尾 ALLOW；豁免计数每次打印，L8 抑制器不遮视野）；② naming 规则现代化= 顶层模块根 nt_ 前缀（唯一例外 error_conversions.rs 入白名单，l3/l6
-    有同名同型家族）； ③ neotrix/mod.rs 门面精确豁免（2026-09-30 B 方案回流裁决）；④ empty 转递减棘轮 EMPTY_MODULE_BASELINE=15（同 check-naming.sh
-    / naming-baseline.txt 信任模型；只拦新增，下调需附干净检出重测）。 本机验证：cargo test -p neotrix --test architecture_constraints
-    = 11 passed / 0 failed（含他窗 WIP 主树）； 变异取证 4/4 红（合成 L1 dep / subdir dep / naming / stub 四探针各自判红，注释+ALLOW
-    正控不误伤； 探针已即删）。⚠️ 本修早于 run-72 靶标（68edce7ad），CI 复核须等下一轮 run。收敛后本票余量 = **空模块 15 存量 burn-down**（合并/实现/删；先查消费者）；L5
-    上行 7 面已定性闭合（注释非依赖）。
 - id: arch-gates-windows-vacuous-pass
   title: architecture_constraints 测试在 windows 真空通过（find 解析为 System32 find.exe → 文件列表空 → 结构上不可能判红）；本窗已修（纯
     Rust 遍历 + 空列表守卫），CI 复核待下一轮 run
@@ -275,31 +256,26 @@ items:
     main）。原 workflow 引 9 名，其中 core_bench/vector_ops/seal_loop/real_tasks/capability_c3/memory_c3 六名无目标）；②
     schedule 触发时 `github.event.inputs.sample_size` 为空（workflow_dispatch 的 default 不作用于 schedule）⇒ `--sample-size`
     缺值恒红，已 shell 兜底 `${SAMPLE_SIZE:-10}`；③ 新增 Verify bench targets preflight，活态 rc=0 / 注入 memory_c3 死态
-    rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。⑤ 2026-10-20 07:04（收尾窗补验）：
-    `cargo bench --no-run`（5 目标）rc=101 —— 编译面被他窗在途重构阻断（nt_mind_background_loop/handlers_consciousness
-    拆目录中，E0583/E0599×6，run.rs mtime 与尝试同分钟），⛔ 非名单缺陷；干净树重跑列为残余验证。首次尝试（16:14Z）被环境
-    重启取消，不计。验收限制：`cargo bench --no-run` 在共享 target 锁排队 19m37s（0%
-    CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05 性能回归门（跨机器基线不可比；`make
-    bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini 无 runner
-    属设计（evals/VERIFICATION.md:24）。
+    rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。⑤ 2026-10-20 07:04（收尾窗补验）： `cargo bench --no-run`（5
+    目标）rc=101 —— 编译面被他窗在途重构阻断（nt_mind_background_loop/handlers_consciousness 拆目录中，E0583/E0599×6，run.rs
+    mtime 与尝试同分钟），⛔ 非名单缺陷；干净树重跑列为残余验证。首次尝试（16:14Z）被环境 重启取消，不计。验收限制：`cargo bench --no-run` 在共享 target 锁排队
+    19m37s（0% CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05
+    性能回归门（跨机器基线不可比；`make bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini
+    无 runner 属设计（evals/VERIFICATION.md:24）。
 - id: install-dialog-null-panel-crash
   title: 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（真机证据在册；探针侧已隔离到末尾）
   status: pending
   priority: medium
   created: '2026-10-20'
   updated: '2026-10-20'
-  evidence: 2026-10-20 rp-live-16 实证（证据目录 app.log 原文三行）：点「安装插件…」后 ① `+[NSXPCSharedListener
-    endpointForReply:…]` 报 listener `com.apple.view-bridge`「Connection interrupted」 ⇒ ② `thread 'main'
-    panicked at objc2-app-kit-0.3.2/…/NSOpenPanel.rs:127:5` ——「unexpected NULL returned from +[NSOpenPanel openPanel]」
-    ⇒ ③ `thread 'tokio-rt-worker' panicked at tauri-plugin-dialog-2.8.3/src/lib.rs:694:9` ——「called `Result::unwrap()`
-    on an `Err` value：RecvError」。后果：进程死亡 ⇒ 后续所有断言被连坐成 NO-PROC（**假红**，非真回归）。
-    归因与边界（已核）—— 非本窗改动：`git diff -- desktop-ui/parts/` 对该按钮所在行 **零差异**；崩溃点全在依赖生成码内
-    （本仓无法 catch：main 线程展开即整进程退出）。触发条件＝macOS view-bridge XPC 服务不可用（探针直启裸二进制 +
-    短时多次拉起时最易见；rp-live-14/15 同一步严过 ⇒ 环境相关、非必现）。已做（**仅探针侧**，不改产品行为）：
-    对话框步骤抽为 `run_r6_dialog()` 并移出 R6 主体、置于全跑最末（R8 之后 / `proc.kill()` 之前）+ 新增
-    `app_alive()` / `panic_tail()` 显式归因（死亡时把 app.log 的 panic 行抄进报告）。
-    待裁决（产品侧，二选一或并取）—— (a) 换成非原生选择器（面板内路径输入 + 安装按钮），彻底消掉崩溃面；
-    (b) 保留原生面板但把「面板不可用」包装成 toast 提示不崩（需依赖能返回错误而非 panic，当前 2.8.3 不能 ⇒ 需先评估
-    升级/替换）。
-    验收—— 在可控复现（view-bridge 不可用模拟或重试循环）下点「安装插件…」不再带走进程；且探针 R6-尾 步骤报
-    明确态（opened / app-died + panic 行）而非 NO-PROC 连坐。
+  evidence: 2026-10-20 rp-live-16 实证（证据目录 app.log 原文三行）：点「安装插件…」后 ① `+[NSXPCSharedListener endpointForReply:…]`
+    报 listener `com.apple.view-bridge`「Connection interrupted」 ⇒ ② `thread 'main' panicked at objc2-app-kit-0.3.2/…/NSOpenPanel.rs:127:5`
+    ——「unexpected NULL returned from +[NSOpenPanel openPanel]」 ⇒ ③ `thread 'tokio-rt-worker' panicked
+    at tauri-plugin-dialog-2.8.3/src/lib.rs:694:9` ——「called `Result::unwrap()` on an `Err` value：RecvError」。后果：进程死亡
+    ⇒ 后续所有断言被连坐成 NO-PROC（**假红**，非真回归）。 归因与边界（已核）—— 非本窗改动：`git diff -- desktop-ui/parts/` 对该按钮所在行 **零差异**；崩溃点全在依赖生成码内
+    （本仓无法 catch：main 线程展开即整进程退出）。触发条件＝macOS view-bridge XPC 服务不可用（探针直启裸二进制 + 短时多次拉起时最易见；rp-live-14/15
+    同一步严过 ⇒ 环境相关、非必现）。已做（**仅探针侧**，不改产品行为）： 对话框步骤抽为 `run_r6_dialog()` 并移出 R6 主体、置于全跑最末（R8 之后 / `proc.kill()`
+    之前）+ 新增 `app_alive()` / `panic_tail()` 显式归因（死亡时把 app.log 的 panic 行抄进报告）。 待裁决（产品侧，二选一或并取）—— (a) 换成非原生选择器（面板内路径输入
+    + 安装按钮），彻底消掉崩溃面； (b) 保留原生面板但把「面板不可用」包装成 toast 提示不崩（需依赖能返回错误而非 panic，当前 2.8.3 不能 ⇒ 需先评估 升级/替换）。 验收——
+    在可控复现（view-bridge 不可用模拟或重试循环）下点「安装插件…」不再带走进程；且探针 R6-尾 步骤报 明确态（opened / app-died + panic 行）而非 NO-PROC
+    连坐。

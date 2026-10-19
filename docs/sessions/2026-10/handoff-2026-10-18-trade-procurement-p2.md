@@ -953,3 +953,72 @@
 - 探针纪律：变异探针两次进出（首跑被杀即撤存 /tmp + 还原；续跑批前置自检 pdf.rs=原件）；工作树终态 `rg MUT-PROBE` 空。
 - 未动他窗面：`docs/architecture/absorption/` 他窗 untracked/modified · `.worktrees/ui-rel2` · p2a-symregex · desktop-ui/neobot 等 WIP 均未触碰；`TODO.yml` 仅退本窗条目。
 - 交接 stamp：本 append 后重 stamp（见 `.attest`）。
+
+---
+
+## 22. 批 XIII：遗留清理 + 核心建议执行 + 收尾（2026-10-20 07:0x–07:3x）
+
+对照指令（清理遗留任务 / 吸收熔炼 / 待吸收队列核查 / 核心建议执行 / 并行加速 / 经验吸收收尾）：本批 = 空模块棘轮整票 burn-down + §21.16-2 核心建议落地（MCP 双侧对齐）+ seal_drive 定策（integration-surface D 闭合）+ TODO 蜕皮（1 条退场）+ windows-leg 证据刷新；CI 依赖项与他窗活跃面明示阻塞（§22.7）。
+
+### 22.1 空模块棘轮 burn-down：9→1（整票退场）
+
+判据链：`EMPTY_MODULE_BASELINE` 15（68edce7ad）→ bd95a98e0 re-export 门面识别修正后实存 9 → 本批 9→1。
+
+| 处置 | 对象 | 依据 |
+|---|---|---|
+| 删 | `gateway/stealth_middleware.rs` | 零导出（全仓复核无代码消费） |
+| 删 | `l1_action/nt_io_download.rs` | 全仓零代码消费 + `neotrix-core publish=false`（find/grep 交叉复核） |
+| 收编 | `nt_core_consciousness_tree/selftest.rs` → 模块根（register fn 后） | 逻辑并入，路径不变 |
+| 收编 | `seal_core/core/brain_mut_view.rs` trait → `seal_core/core/mod.rs` | 与 seal_done 同族收进 core 根 |
+| 收编 | `handlers_consciousness.rs`（+`#[path]` 六连）→ `handlers_consciousness/mod.rs` 规范布局 | 模块树路径 `handlers_consciousness::nt_*` 不变 |
+| 重判 | `context_budget.rs` / `nt_world_code_search.rs` / `nt_memory_schema.rs` | rustfmt 多行 `pub use path::{ ... };` 纯门面被误判 stub；`is_reexport_only` 扩口（续行只许路径字符、不得以 `;` 结尾、`{}` 配平归零才计入；防 `}; const X` 夹带） |
+| 受认设备注（余 1） | `src/bin/uniffi-bindgen.rs` | uniffi 约定入口（`uniffi::uniffi_bindgen_main()`），无合并/删除空间 |
+
+**构建教训（新）**：`run.rs` 是**文件模块**，裸 `mod handlers_consciousness;` 会查 `run/` 子目录而非同级目录 ⇒ 首轮构建 E0583 + 5×E0599；修法 = 保留显式 `#[path = "handlers_consciousness/mod.rs"]`（同目录 `#[path = "handlers_*.rs"]` 惯例不变）。基线注释已写明演进链（15→9→1），只许继续下调。
+
+### 22.2 MCP 双侧口径对齐（执行 §21.16-2 核心建议）
+
+- Rust `normalize_tools`（`nt_mcp_server.rs`）由 3 字段扩至 name/description/input_schema + title/output_schema（双别名归一）/annotations/_meta（null 跳过，对齐 Python `is not None`）。
+- 新单测 `normalize_tools_keeps_official_extended_fields`；**结构性发现**：`entry` 只挂 `src/main.rs` ⇒ 该测试属 **bin 目标**，`cargo test --lib` 覆盖不到（L6 教训复现）——验收命令 = `cargo test -p neotrix --bin neotrix nt_mcp_server`（11 passed）。
+- Python 门注记同步（`nt_mcp_schema_gate.py`）；`tools_list_matches_committed_snapshot` 绿（tools/list 输出未变，快照无需重生成）。
+
+### 22.3 seal_drive 定策（integration-surface D 项闭合）
+
+按 `.config/nextest.toml` t3 分层明文约定（需 env/socket/sleep/权重的测试一律 ignore + 文档注明夜跑命令）：`tests/seal_drive.rs` 加 `#[ignore = "重（>7min / 931MB 峰值）：夜跑 t3…"]` + 文件头定策注（夜跑命令在注内）。lib 层 seal_loop 单测 8+ 处覆盖不丢；实测 `--test seal_drive` = 1 ignored / rc=0。
+
+### 22.4 windows-leg 证据刷新（票保留，CI 阻塞）
+
+0620ab115 已修 proxy_control（`#[cfg(unix)]` 收口 + not(unix) 同名签名 stub；cfg 反转探针 + run-69 首验）⇒ 票内「余 proxy_control」文本陈旧，已订正；bins 静态面净（`nt_desktop.rs:787` 已门控）。本地无 windows target（rustup 仅 aarch64-apple-darwin；交叉被 ring/aws-lc-sys 等挡）⇒ 剩余验收唯一路径 = CI windows job。TODO 票 title/evidence 已刷新。
+
+### 22.5 待吸收队列核查
+
+`.neotrix/` 无 pending-absorb 文件（直落制运行中）；absorption-audited.json 5 条为历史记录非队列 ⇒ **无待吸收积压**（承 §21.16-6 / §9.22 结论，本批复核）。
+
+### 22.6 验证矩阵（重型命令全部经 `nt_build_lock.sh --strict`；mem gate OPEN avail=409659）
+
+| 命令 | 结果 |
+|---|---|
+| `cargo test -p neotrix --test architecture_constraints` | **13 passed / 0 failed** rc=0（含 test_no_empty_modules count=1、test_reexport_only_detection 11 断言） |
+| `cargo test -p neotrix --lib` | **14323 passed / 0 failed / 41 ignored** rc=0 |
+| `cargo test -p neotrix --bin neotrix nt_mcp_server` | **11 passed** rc=0 |
+| `cargo test -p neotrix --test seal_drive` | 1 ignored rc=0（按定策） |
+| 变异探针 A（摘除多行支持） | test_no_empty_modules + test_reexport_only_detection **双 FAILED** rc=101 |
+| 变异探针 B（注释扩展字段块） | normalize_tools_keeps_official_extended_fields **FAILED**（left Null / right "number"）rc=101 |
+| 还原后复跑 A/B | 13 passed + 11 passed rc=0（GREEN）；`grep 变异探针` 零残留 |
+| `nt_lock_audit.py` 三面（src / neotrix-types / neotrix-neobot） | 0 可疑 |
+| `nt_molt.py --apply` + `--check` | architecture-constraints-ratchet 退场；**13 条在账** rc=0 |
+
+### 22.7 未动面与阻塞（交接给下一窗）
+
+- **CI 阻塞面**（无 gh CLI / 无 CI 访问）：windows-leg 终验 · arch-gates 下轮 run 复核 · windows-ledger run-71 验收 · cli-clippy 1.99 演练 · fmt sweep · perf bake · test-action 发布通道。均「等 CI」类，非源码面待办。
+- **他窗活跃面（未触碰）**：security-wiring 删除项（ApprovalManager / NtSecrets / find_secrets —— benchfix 窗在该面迭代，须协调后动）· `crates/neotrix-neobot/src/nt_owner_auth.rs`（untracked WIP）· `neotrix-core/tests/nt_trade_pg_e2e.rs`（MM）· `.neotrix/capability_registry.json`（他窗会话产物）。
+- 归属自查：bd8800365（12 文件）/ 12f82ae53（2 文件）各只见本笔路径；`--only` + `git show --stat` 逐笔核。
+
+### 22.8 收工自查（模板 §8）
+
+- 提交链（本批）：`bd8800365`（burn-down+门扩口）→ `12f82ae53`（MCP 双侧对齐）→ 本笔（seal_drive+TODO+§22）。
+- 门（改 .rs 后全量重跑）：`nt_lock_audit` 三面 0 · `nt_molt --check` rc=0（13 条）· architecture_constraints 13/13 · lib 14323✓ · bin mcp 11✓ · seal_drive 1 ignored。
+- 探针纪律：两探针同批植入 → 双 RED（rc=101）→ 即还原（grep 零残留）→ 复跑双 GREEN；探针未在提交窗口内停留。
+- worktree gate（check 实测 rc=4）：worktree=2 个均**他窗活跃**（`/private/tmp/nt_fix75` 脏 1 · `followups-1020` 脏 2，均近 3h 有改动 ⇒ 勿删；target 3.6G 可用 `clean` 回收但两窗在用，暂缓）；主树另有他窗未提交（capreg / nt_trade）不在本批。本窗无新开 worktree ⇒ 无 prune 义务。
+- 未动他窗面：见 §22.7 清单；`TODO.yml` 仅退本窗条目。
+- 交接 stamp：本 append 后重 stamp（见 `.attest`）。

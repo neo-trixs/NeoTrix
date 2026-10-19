@@ -1,10 +1,18 @@
 //! 意识核心预测凝结验证驱动
 //! 运行 SelfIteratingBrain seal_loop 5 轮, 观察 E8 预测模型是否开始凝结
+//!
+//! ⏱️ 2026-10-20 定策（TODO `integration-surface-burndown` D 项）：实测 >7min /
+//! 931MB 峰值、断言仅「至少一轮 reward」且本质是打印观测驱动 ⇒ 按 nextest 分层
+//! 约定（.config/nextest.toml t1/t3 注释「需 env/socket/sleep/权重的测试一律
+//! #[ignore] + 文档注明夜跑命令」）移出常规 t2/本地 `--tests` 全量；夜跑/手动：
+//!   cargo nextest run -P t3 --workspace --run-ignored --features network_tests,integration_tests
+//! 覆盖不丢：lib 层 seal_loop 单测另有 8+ 处（infrastructure/tests/seal.rs 等）。
 #![forbid(unsafe_code)]
 
 use neotrix::SelfIteratingBrain;
 
 #[test]
+#[ignore = "重（>7min / 931MB 峰值）：夜跑 t3（cargo nextest run -P t3 --workspace --run-ignored --features network_tests,integration_tests）；见文件头注"]
 fn test_seal_predictive_condensation() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
