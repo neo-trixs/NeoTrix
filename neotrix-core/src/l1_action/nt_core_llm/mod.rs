@@ -9,6 +9,8 @@ pub use crate::l1_action::nt_io::nt_io_llm::{
     UnifiedLlm, LlmRegistry, LlmProviderType,
 };
 
+use std::borrow::Cow;
+
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 
@@ -83,14 +85,17 @@ pub fn estimate_tokens(text: &str) -> usize {
     (cjk + rest / 4).max(1)
 }
 
-/// Backward-compatible: truncate_preserving helper
-pub fn truncate_preserving(text: &str, max_tokens: usize) -> &str {
-    // 2026-09-27 修复: 原按**字节**切 (`&text[..max_chars]`), 对中文会切在
-    // 多字节字符中间 → 直接 panic (违反禁 panic 铁律)。改为按 char 边界单调回退,
-    // token 口径与 estimate_tokens 一致 (CJK 1 字 1 token, ASCII 4 字符 1 token)。
-    if estimate_tokens(text) <= max_tokens {
-        return text;
-    }
+/// 截断标记 —— 全仓唯一字面源（T1 截断诚实化, 2026-10-19）。
+///
+/// 识别口径：输出**以本串结尾**（`ends_with`）即发生过截断。
+/// ⛔ 不要拼接/改写本串 —— 识别方依赖精确等值。
+pub const TRUNCATION_MARKER: &str = "…[truncated]";
+
+/// 前缀裁剪：返回 `text` 的最长 char 边界前缀，使其内部计数 < `max_tokens`。
+///
+/// 内部计数与 `estimate_tokens` 同口径（CJK 1/char、其余 4/char 向下取整），
+/// 但**不做** `.max(1)` 兜底 ⇒ 预算为 0 时返回空串。仅 `truncate_preserving` 消费。
+fn truncate_prefix_at(text: &str, max_tokens: usize) -> &str {
     let mut cjk = 0usize;
     let mut ascii = 0usize;
     for (i, c) in text.char_indices() {
@@ -104,6 +109,38 @@ pub fn truncate_preserving(text: &str, max_tokens: usize) -> &str {
         }
     }
     text
+}
+
+/// 截断到 `max_tokens`，**永不静默**（T1, 2026-10-19；签名 `&str` → `Cow`）。
+///
+/// 契约：
+/// - 未超预算 ⇒ `Cow::Borrowed(text)`：零拷贝、字节不变。
+/// - 超预算 ⇒ `Cow::Owned(prefix + TRUNCATION_MARKER)`：
+///   ① 输出必以 `TRUNCATION_MARKER` 结尾（截断即标记，`ends_with` 可识别）；
+///   ② `prefix` 是 `text` 的 char 边界前缀（绝不多字节切分、无重排/改写）；
+///   ③ `max_tokens > tokens(标记)` 时 `estimate_tokens(输出) <= max_tokens`
+///      （标记计入预算；拼接整串计数与分段计数之差 ≤ 1 ⇒ 预留 1 个 token 余量）；
+///   ④ 退化 `max_tokens <= tokens(标记)` ⇒ 只返回标记本身
+///      （诚实优先于预算：宁可超预算，不可无标记）。
+///
+/// ⚠️ token 数为 `estimate_tokens` 的保守估算（非真 tokenizer 计数）；
+/// 真计数升级见 TODO `token-accounting-truthfulness`。
+pub fn truncate_preserving(text: &str, max_tokens: usize) -> Cow<'_, str> {
+    // 2026-09-27 修复: 原按**字节**切 (`&text[..max_chars]`), 对中文会切在
+    // 多字节字符中间 → 直接 panic (违反禁 panic 铁律)。改为按 char 边界单调回退,
+    // token 口径与 estimate_tokens 一致 (CJK 1 字 1 token, ASCII 4 字符 1 token)。
+    // 2026-10-19 (T1): 静默截断 → 显式标记; 返回类型 `&str` → `Cow<'_, str>`。
+    if estimate_tokens(text) <= max_tokens {
+        return Cow::Borrowed(text);
+    }
+    let marker_tokens = estimate_tokens(TRUNCATION_MARKER);
+    if max_tokens <= marker_tokens {
+        return Cow::Owned(TRUNCATION_MARKER.to_string());
+    }
+    // 预留 `tokens(标记) + 1`：拼接后整串计数与分段计数之差 ≤ 1
+    // （4/char 向下取整不可加所致），多留 1 使「输出 ≤ max_tokens」严格成立。
+    let head = truncate_prefix_at(text, max_tokens - marker_tokens - 1);
+    Cow::Owned(format!("{}{}", head, TRUNCATION_MARKER))
 }
 
 // ─── Additional backward-compatible stubs ──────────────────────────
@@ -297,4 +334,74 @@ pub fn redact_internals(content: &str) -> String {
 /// Egress privacy guard (stub)
 pub fn egress_privacy_guard(content: &str) -> Result<String, LlmError> {
     Ok(content.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// T1 截断诚实化（2026-10-19）—— 契约钉死
+// 变异证据：去掉 `TRUNCATION_MARKER` 追加（即回到静默截断）⇒ 本组见红。
+// 未截断路径零拷贝（Cow::Borrowed）⇒ 字节不变的 golden 约束。
+// ═══════════════════════════════════════════════════════════════════════════
+#[cfg(test)]
+mod t1_truncation_honesty_tests {
+    use super::*;
+
+    /// 未超预算 ⇒ 零拷贝借出且字节不变。
+    #[test]
+    fn fits_returns_borrowed_byte_identical() {
+        let text = "hello world 你好";
+        let out = truncate_preserving(text, estimate_tokens(text));
+        assert!(matches!(&out, Cow::Borrowed(_)), "未超预算必须零拷贝借出");
+        let s: &str = &out;
+        assert_eq!(s, text);
+    }
+
+    /// 截断发生 ⇒ 必以标记结尾；标记计入预算；前缀逐字节保留。
+    #[test]
+    fn truncation_marked_and_within_budget() {
+        let text = "x".repeat(10_000);
+        let out = truncate_preserving(&text, 100);
+        let s: &str = &out;
+        assert!(s.ends_with(TRUNCATION_MARKER), "截断未标记：静默截断复发");
+        assert!(estimate_tokens(s) <= 100, "标记计入后不得超预算");
+        let head = s.strip_suffix(TRUNCATION_MARKER).expect("尾标记存在");
+        assert!(!head.is_empty(), "预算充裕时不得只剩标记");
+        assert!(text.starts_with(head), "输出前缀必须逐字节是原文前缀");
+    }
+
+    /// 多字节安全：CJK 前缀不得切碎字符（回归 2026-09-27 字节切 panic 修复）。
+    #[test]
+    fn cjk_prefix_never_splits_char() {
+        let text = "中".repeat(50);
+        let out = truncate_preserving(&text, 5);
+        let s: &str = &out;
+        assert!(s.ends_with(TRUNCATION_MARKER));
+        let head = s.strip_suffix(TRUNCATION_MARKER).expect("尾标记存在");
+        assert!(head.chars().all(|c| c == '中'), "前缀只能是完整 CJK 字符");
+        assert!(estimate_tokens(s) <= 5);
+    }
+
+    /// 退化预算（小于标记自身）⇒ 只给标记：宁可超预算，不可无标记。
+    #[test]
+    fn degenerate_budget_returns_marker_only() {
+        let text = "z".repeat(64);
+        let out = truncate_preserving(&text, 2); // tokens(标记)==3 > 2
+        let s: &str = &out;
+        assert_eq!(s, TRUNCATION_MARKER);
+    }
+
+    /// 二次截断：同预算原样借出（幂等）；再缩预算仍单标记结尾、仍守预算。
+    #[test]
+    fn already_marked_input_no_double_marker() {
+        let text = "y".repeat(4096);
+        let once = truncate_preserving(&text, 200);
+        let once_s: &str = &once;
+        assert!(once_s.ends_with(TRUNCATION_MARKER));
+        let same = truncate_preserving(once_s, 200);
+        let same_s: &str = &same;
+        assert_eq!(same_s, once_s, "同预算应原样借出（幂等）");
+        let twice = truncate_preserving(once_s, 100);
+        let twice_s: &str = &twice;
+        assert!(twice_s.ends_with(TRUNCATION_MARKER));
+        assert!(estimate_tokens(twice_s) <= 100);
+    }
 }
