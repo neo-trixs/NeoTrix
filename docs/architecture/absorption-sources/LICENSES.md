@@ -462,3 +462,9 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `thesysdev/open-intelligent-ui` | **MIT**（raw LICENSE 实读，Copyright (c) 2026 Thesys Inc.；API `license=mit` 互证） | 可抄码面（登记 + 对照；评测台形态并入技能测试对照文档） |
 
 判定明细见 [ABSORPTION-ZCODE-UI-PLUGIN-2026-10-19.md](../absorption/ABSORPTION-ZCODE-UI-PLUGIN-2026-10-19.md) · [ABSORPTION-EARSHOT-2026-10-19.md](../absorption/ABSORPTION-EARSHOT-2026-10-19.md) · [ABSORPTION-OPEN-INTELLIGENT-UI-2026-10-19.md](../absorption/ABSORPTION-OPEN-INTELLIGENT-UI-2026-10-19.md)。
+
+### 2026-10-19 追加（用户单源：ciembor/agent-rules-books）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `ciembor/agent-rules-books` | **MIT**（raw `LICENSE` 全文直读，Copyright (c) 2026 Maciej Ciemborowicz；仓库页 License 徽标互证） | 可抄码面（本批零抄码，仅方法论参考 + 技能规则卡改写）；判定明细见 [ABSORPTION-AGENT-RULES-BOOKS-2026-10-19.md](../absorption/ABSORPTION-AGENT-RULES-BOOKS-2026-10-19.md) |

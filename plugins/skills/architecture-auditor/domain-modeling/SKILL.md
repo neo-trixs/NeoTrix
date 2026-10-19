@@ -63,6 +63,13 @@ Propose changes:
 
 If the language change reflects a genuine architecture decision (hard to reverse, surprising, trade-off), write or update an ADR in `docs/adr/`.
 
+## Bounded Context (absorbed 2026-10-19 from `ciembor/agent-rules-books`, MIT)
+
+- Name the bounded context before interpreting a term: one term has one meaning inside a context; the same word in another context may be a different concept.
+- Translate at context boundaries instead of sharing domain classes or leaking foreign language into the local model.
+- Classify subdomains: invest modeling effort in the Core Domain; keep Supporting and Generic subdomains simpler unless their own invariants justify more.
+- Use tactical patterns (identity, value objects, aggregates) only where they protect invariants or meaning — not as ceremony.
+
 ## Output
 
 - Updated CONTEXT.md with precise terms and flagged ambiguities

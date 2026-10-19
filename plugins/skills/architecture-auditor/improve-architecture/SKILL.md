@@ -47,6 +47,14 @@ Systematic approach to rescuing a tangled codebase. Find deepening opportunities
 - **Open/closed**: modules should be open for extension, closed for modification
 - **Dependency inversion**: depend on abstractions, not concretions
 
+## Refactoring Discipline (absorbed 2026-10-19 from `ciembor/agent-rules-books`, MIT)
+
+- Preserve observable behavior; isolate structural edits from behavior, migration, and feature changes.
+- Work in small, buildable, reviewable steps; split a patch when it is too large to reason about locally.
+- Characterize unclear behavior before risky moves; never delete a failing test to finish cleanup.
+- Fix the blocking smell, not every smell in sight; try the simplest named move (rename/extract/inline/move) first.
+- Stop when the requested change is easy, the smell is gone, and further cleanup would be speculative.
+
 ## When To Use
 
 - Starting work on an unfamiliar codebase

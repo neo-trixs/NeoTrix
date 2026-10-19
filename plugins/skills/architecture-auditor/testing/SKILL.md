@@ -110,19 +110,13 @@ Discipline (non-negotiable):
 - A gate that cannot fail is worse than no gate: every new mutation check ships with a live mutant (must go red) and a dead mutant (must stay green) as fixtures.
 - Record all three bins per campaign; silent bins get re-audited, never assumed empty.
 
-## Mutation Triage
+## Legacy Code & Characterization (absorbed 2026-10-19 from `ciembor/agent-rules-books`, MIT)
 
-Surviving mutants get triaged into exactly three bins — no fourth bin exists:
-
-- **Testing gap**: tests never exercised the changed behavior. Fix = add the missing assertion/input.
-- **Equivalent mutant**: the change is behavior-identical on all inputs (e.g. unsigned `!= 0` vs `> 0`). Fix = record equivalence with the boundary proof, change nothing.
-- **Invalid mutant**: the mutation itself is broken — doesn't compile, or hits a branch no test can reach by construction. Fix = discard the mutant, fix the generator rule if it recurs.
-
-Discipline (non-negotiable):
-
-- A survivor is **never** a bug report. Only a reproduced proof-of-concept convicts.
-- A gate that cannot fail is worse than no gate: every new mutation check must ship with a live mutant (must go red) and a dead mutant (must stay green) as fixtures.
-- Record all three bins per campaign; silent bins get re-audited, not assumed empty.
+- Any area without trustworthy tests is legacy code: gain control before improving design.
+- Before editing, state the behavior change and the behavior that must remain; characterize uncertain behavior instead of silently fixing it.
+- Legacy loop: change point → existing protection → characterization test → smallest seam → break the blocking dependency → change behavior → local refactor.
+- Choose the smallest seam that allows sensing or separation; every temporary seam carries a cleanup obligation.
+- Keep behavior changes, structural refactors, and cleanup separate where practical.
 
 ## Integration Points
 

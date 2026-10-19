@@ -1938,3 +1938,4 @@
 "zai-org/ZCode","user-submitted","8000","TypeScript | Z.ai coding agent harness — MCP Apps UI plugins + Gen UI (UI_PLUGIN.md 宿主侧规格吸收)","absorb-2026-10-19#Apache-2.0 #analyzed"
 "Leonxlnx/earshot","user-submitted","1210","Python | Ears for coding agents: let AI hear, review and make sound. CPU-only, CLI+API+MCP.","absorb-2026-10-19#MIT #analyzed"
 "thesysdev/open-intelligent-ui","user-submitted","564","TypeScript | Open-source take on ChatGPT's Intelligent UI: answers stream as interactive UI. Built with OpenUI.","absorb-2026-10-19#MIT #analyzed"
+"ciembor/agent-rules-books","user-submitted","3100","Markdown | AGENTS.md rules & skills distilled from 14 software-engineering books (full/mini/nano; v0.6)","absorb-2026-10-19#MIT #analyzed"
