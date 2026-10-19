@@ -632,6 +632,8 @@ rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-2
 - 未动他窗 WIP；`r6-verify` 用完 `prune-one --now`。
 - `TODO.yml` 六轮更新已随他窗 `94528d073` 入库（内容经 HEAD 核对正确；归属见 §22.4 反向夹带记录）。
 - `nt_lock_audit.py`：本轮改 `.rs` ⇒ 已重跑（结果 0 可疑，见提交前记录）。
+- 提交 `85a9c6cef`（10 文件：7 代码/配置 + triage §13 + handoff §22 + attest）；远端 `origin/feat/multi-agent-absorb-2026-10-08` 已含（`git branch -r --contains 85a9c6cef` 实证；随他窗 `68edce7ad` 推上，未强推）。
+- `r6-verify` 已先核验 6 文件与 `85a9c6cef` 逐文件 hash 一致，再 `reset --hard` + `prune-one --now`（释放 ~3.2G，rc=0）。
 - stamp：本节落盘后 `stamp <file>` → `verify` OK → 随提交入库。
 
 ### 22.6 下一批
