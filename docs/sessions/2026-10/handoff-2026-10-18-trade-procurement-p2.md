@@ -53,12 +53,14 @@
 
 | 任务 | 判据/原因 |
 |---|---|
-| 审计写操作追踪扩展 | 当前覆盖 24 个**采购写端点**；其余写域（CRM/合同/报价/Shipment 生命周期/进化反馈）有枚举证据的排除清单，见本批侦察（commit message 或 §9 补充）。 |
+| 审计写操作追踪扩展 ✅ 批 IV（§14） | 9 条落库写域（客户×3/订单/物流×3/合同/进化）已接线 ⇒ **wired 25→34 / 豁免 16→7**（余 7 条纯计算/预览，结构上不可能写）；e2e want 30→39 全绿。 |
 | 审计过滤前端 | `loadAuditLog()` 目前只拉最近 100 条；API 已支持 entity_type/entity_id/actor 过滤，UI 未接。 |
 | 待办审批前端动作化 | `GET /v1/trade/approvals/pending` 只读；`POST /v1/trade/approvals` 门面已就绪，UI 可加执行按钮。 |
 | TODO.yml `unwrap-97-per-owner-triage` 更新 | 该条 evidence 标注的「唯一真实低风险簇 `nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()`」**已被本批修复**（NaN 加固），triage 时可移除该簇。 |
 | nt_shield 端口 TOCTOU flake | `nt_shield_agentic_scan` 两测试用「bind 探测→释放→重绑」（`interceptor()`）+ 真实 TCP upstream；全量并行下偶发撞端口（本批全量档 1 败已取证为 flaky，isolated 6/6 绿）。建议：retry-on-bind 或端口池 |
 | 真 PG / MCP / 网关真两进程 | 沿 2026-10-17 complete 交接的剩余项，未动。 |
+
+> 2026-10-19 状态注：行 1 由批 IV（§14）完成；行 2/3 已由 §13.1/§13.2 落地（过滤控件 + 动作化按钮；探针复跑 rc=0）；行 4 已由 §13.4 核销；行 5（nt_shield TOCTOU flake）与行 6（真两进程）仍为下批候选。
 
 ## 6. 阻塞点
 
@@ -379,3 +381,35 @@
 - 他窗动态：本批期间落地 `566ba416d`（desktop-ui 设置面）、`e44c6657e`（吸收 yomado docs）、`917e8810f`（B 批 12 条整合红收敛——nt_shield/kb_core/pipeline + 8 测试；**经核对零触碰贸易域**：「t4 busy_timeout」实为 `KnowledgeBase::open` ⇒ 本批 e2e 证据对贸易面继续有效）+ `c902d37d8`（todo 台账）；`b_verify2` 主树 8 目标测试 RC=101（2 红全为其 WIP：`memory_pipeline` / `test_stealth_net_e2e`，与本批无关）。
 - **下批候选**：R9-P1–P4（等 §11.4 条件①–③）· flake 族（B2c `chat_sse` §12.2 升级条款 + nt_shield 端口 TOCTOU §5 行 5）· §5 剩余（审计写域扩展 / 真 PG·MCP·网关两进程）。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§12 时代章 sha=`dab7bd237b7b`）。
+
+## 14. 批 IV：审计写域扩展（客户/订单/物流/合同/进化 ⇒ wired 34）
+
+> §5 行 1 完成。提交 `d3c172602`（4 文件 254+/41−）。
+
+### 14.1 接线（api.rs，9 handler）
+
+- 惯例与既有 24+approvals 一致：业务写成功后、同一把 store 锁内 `audit_or_warn(&mut guard, "api", <action>, <entity_id>, <id>, None)`；失败经 `attach_audit_warning` 并入响应。
+- 清单：`("customer","create",&profile.id)` · `("customer","add_contact",&customer_id)` · `("customer","record_interaction",&customer_id)` · `("order","create",body.id)` · `("shipment","create",&rec.id)` · `("shipment","add_event",&id)` · `("shipment","cancel",&id)` · `("contract","approve",&review.contract_id)` · `("evolution","execute",&deal.id)`。
+- 两处实现细节：① order 的局部 `id` 变量在 uuid 兜底时恒 `""`（生成后未回写）⇒ entity_id 改为从 body 读回；② evolution 的 warning 须循环外 `let mut audit_warning: Option<String> = None` 承接后再 attach。
+
+### 14.2 门（R10）与前端
+
+- `nt_trade_audit_wiring.py`：ALLOWLIST 删 9 条 ⇒ 实测 **写端点 41 / 已接线 34 / 未接线 7（全豁免）→ PASS**；`--selftest` 五向全对。余下 7 条均为纯计算/预览面（无 State 或 `_state` 未用 ⇒ 结构上不可能写）。
+- `frontend.html`：审计 `datalist` 5→10（+customer/order/shipment/contract/evolution）。
+- 前端证据：`node --check`（提取 script）rc=0；§13 同款 `check_frontend.py` 于本批终态复跑 **rc=0（26 handler / 61 id / 8 探针，missing=[]）**。
+
+### 14.3 e2e 扩展（`nt_trade_audit_e2e.rs`，真跑证据）
+
+- 新增驱动块：客户 create→联系人→互动→订单→货运单→事件→取消→合同审批→进化执行；`want` **30→39**（9 新元组全 `api` actor）+ 客户 `entity_id` 过滤恰 3 条断言；测试名 24→33（33=24 链+9 新；wired 34=33+approvals 门面）。
+- **run3（提交前工作树终态）**：`cargo test -p neotrix --test nt_trade_audit_e2e` ⇒ `running 1 test` → `1 passed; 0 failed` **RC=0**（编译 1m39s；命中数 1>0，§11.3 纪律）。
+- 合同审批成功路径构造（读码+实测）：`review_contract` 的 `payment_terms` **同键双形态**（契约字段 `as_str` vs policy 字段 `as_array`）⇒ policy 列表恒空 ⇒ 恒挂 +20 Major；`risk=20<50` 仍批；`decide_proposal(0.8,0.9)`=`Approved`（仅 `<0.5` 才 Rejected）。e2e 体「T/T 30% deposit,…」首段含 `%` ⇒ 定金 0.3 ≥ 默认下限 0 ⇒ 无 Critical。
+- ⚠️ **观察（非本批修复）**：同键 ⇒ 任何合同评审恒带 +20 Major ⇒ `AutoApproved`（置信≥0.9）实际不可达；应拆两键或统一解析，待产品裁决（e2e 注释已留取证）。
+
+### 14.4 收工自查（2026-10-19 10:3x–10:5x）
+
+- 门记录：R10 门 rc=0 PASS（34/7）；`nt_lock_audit.py` 0 可疑 rc=0（全部 `.rs` 编辑后重跑）；层门 `--strict` rc=0；`node --check` rc=0；`check_frontend.py` rc=0；e2e run3 RC=0；`nt_molt.py --check` rc=0（8 条在账）。
+- 提交：`d3c172602`；归属自查 `git log --all -S'"cancel", "shipment"'` = **仅本提交**；提交后 4 文件工作树干净。
+- `nt_worktree_gate.sh check` = **rc=0**（worktree 0 个；兜底 patch 存量 18 个/26M）；主树 3 处未提交 = **他窗 WIP**（`.neotrix/capability_registry.json`、`nt_security_wiring.py`、`security-wiring-baseline.txt`），非本窗债、未触碰。
+- ⚠️ 前端变更仅为 datalist 静态选项追加，未做浏览器实测（与 §13.5 同口径）；DOM 行为不变。
+- 他窗动态：批期 HEAD `62038df83`（trendshift）→ 本窗 `d3c172602`；他窗提交未触碰本批 4 文件。
+- **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§13 时代章 sha=`d0356f604a2d`）。
