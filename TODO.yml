@@ -269,13 +269,16 @@ items:
   status: pending
   priority: low
   created: '2026-10-19'
-  updated: '2026-10-19'
+  updated: '2026-10-20'
   evidence: 2026-10-19 深夜（benchfix 窗）修复：① `BENCH_TARGETS` 单一事实源 = act_c3 memory_bench repair_c3 security_bench
     shield_c3（Cargo.toml 显式 `[[bench]] harness=false` 5 条；未列入 mail_benchmark（stub）与 neotrix_benchmarks（自定义
     main）。原 workflow 引 9 名，其中 core_bench/vector_ops/seal_loop/real_tasks/capability_c3/memory_c3 六名无目标）；②
     schedule 触发时 `github.event.inputs.sample_size` 为空（workflow_dispatch 的 default 不作用于 schedule）⇒ `--sample-size`
     缺值恒红，已 shell 兜底 `${SAMPLE_SIZE:-10}`；③ 新增 Verify bench targets preflight，活态 rc=0 / 注入 memory_c3 死态
-    rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。验收限制：`cargo bench --no-run` 在共享 target 锁排队 19m37s（0%
+    rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。⑤ 2026-10-20 07:04（收尾窗补验）：
+    `cargo bench --no-run`（5 目标）rc=101 —— 编译面被他窗在途重构阻断（nt_mind_background_loop/handlers_consciousness
+    拆目录中，E0583/E0599×6，run.rs mtime 与尝试同分钟），⛔ 非名单缺陷；干净树重跑列为残余验证。首次尝试（16:14Z）被环境
+    重启取消，不计。验收限制：`cargo bench --no-run` 在共享 target 锁排队 19m37s（0%
     CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05 性能回归门（跨机器基线不可比；`make
     bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini 无 runner
     属设计（evals/VERIFICATION.md:24）。

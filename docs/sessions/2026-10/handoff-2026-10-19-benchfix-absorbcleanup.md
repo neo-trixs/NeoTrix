@@ -174,3 +174,74 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 ### 8.4 未完成事项
 
 - bench `--no-run` rc；`cargo check` rc；C6 删除项；unwrap Top 5。
+
+## 9. 续窗记录（2026-10-19 深夜→10-20 凌晨 · unwrap42/shield/motion/fmt/吸收四复核）
+
+### 9.1 本续窗交付（5 笔提交，全部本地未 push）
+
+| 提交 | 内容 | 验证 |
+|---|---|---|
+| `ec5383704` | unwrap Top-42 修毕（4 文件 +132/−123）：TradeStore 33+3 处收敛为单一 helper `conn()`；api.rs 8 处改 match+503（与文件内既有 55 处先例逐字对齐）；neobot ID 计数器 1 处 `into_inner` | unwrap-baseline **528→486**；`--strict` rc=0（0 new/486 known）；`--selftest` 3/3 |
+| `c34b84b2c` | shield 可见性重做（3 文件）：两符号去 pub（`nt_shield_sandbox_entry.rs:79` / `nt_shield_secret_collector.rs:42` + security-wiring 基线删 2 行 ⇒ 2153） | C6 删除项（ApprovalManager/NtSecrets/find_secrets）仍待 `--features sandbox` 编译窗口 |
+| `1f87796bf` | motion 吸收 top-3 注入（2 文件 +7）：design-audit D7/D10 各 +3（break-ui / animation-performance 死·活判据）；design-core Step 4 组件级余项；源按钉版 raw 1:1 重取（emil @`2d228630`） | doc 门三连 rc=0 |
+| `8460db472` | TODO 清账 14→13（unwrap 票退场 + security 二轮回执 + context） | `nt_molt.py --check` rc=0 |
+| `902090a1c` | fmt 提交面清偿（3 文件）—— 见 §9.5 | 门复跑：新增仅剩 untracked WIP 1 条 |
+
+### 9.2 验证账
+
+- `cargo test -p neotrix --lib`：**14321 passed / 0 failed / 41 ignored**；neobot lib **1180 passed / 0 failed**；零 error/warning。
+- `cargo check -p neotrix --lib` rc=0（58s）；`-p neotrix-neobot --lib` rc=0。
+- `nt_lock_audit.py` rc=0 / 0 可疑（fmt 改动后复跑）。
+- 归属自查：`git log -S` 四记号（`Result<std::sync::MutexGuard` / `BENCH_TARGETS` / `Component details` / `Top-42`）全部唯一指向本批；blame 定点（`nt_trade_store.rs:315-318`=ec53837041；`api.rs:1501`=ec53837041）；`git show --stat` 四笔无他窗文件卷入。
+- ⚠️ 以上均为**本窗提交时点**（2026-10-20 00:0x–00:3x）实测；此后主树被他窗重构改红（见 §9.6/§9.8），**非本窗回归**。
+
+### 9.3 吸收队列第四方复核（真空确认）
+
+- 判据：533 个 JSON/JSONL **模式枚举**（⛔ 非固定文件名）+ 阳性对照证明检测器有牙 ⇒ 队列真空为真结论。
+- 已消费文件位置：`~/.neotrix/pending/`（cycle-1044/1096）与 `~/.neotrix/absorb/`（cycle-1143）；仓库侧无 `pending-absorb.json`。
+- 孤儿仅 1 条可行动：OpenUI Plan D 台账（`repos.csv:1940` tag 未升 #wired；§6 四文件未提交）⇒ **他窗义务，本窗未动**。
+
+### 9.4 CI run-73 裁决（本续窗新通道：web_fetch → api.github.com 匿名可读）
+
+- **run-73** = `39267412809` @`34347ff85`：completed / **failure**，三腿失败：
+  ① `check-fmt-baseline.sh --strict`；② CI reference gate；③ `cargo clippy --no-deps -p neotrix --lib` ×2（ubuntu+macos）。
+- 逐腿本地复跑（当前 HEAD）：
+  - **CI-ref**：`check-ci-refs.sh --strict` rc=0 ⇒ 已修复（历史红）。
+  - **fmt**：提交面 2 文件新增漂移（他窗 `560d93ce7` 带入）⇒ 已由 `902090a1c` 清偿；本地余 1 条 untracked WIP。
+  - **clippy**：见 §9.6。
+- **run-74** = `39281307383` @`52c48329d`：completed / **failure**（2026-10-19T17:02Z）。他窗已做逐面验收（`handoff-2026-10-17-phase3-consumer-wiring.md` **§9.24**：34 = 25S/8F/1C）——**与本续窗相关的两面均绿**：`fmt ×2` ✅（漂移 2097 / 基线 2098 / 新增 0，干净树实测）、`test(ubuntu)` ✅；余红为他窗/票面：check×3（meta-gate 已由 `10d6dca29` 修至 `METAGATE_RC=0`；windows 腿 choco 503）、test(macos)（T2 分片 KB 锁 flake，同树 lib 14315 全绿）、test(windows)（choco 503）、clippy×2（票 `ci-clippy-1.99-lint-drift`，冻结窗口）、security-wiring（23 new 他窗资产）、desktop（45m timeout）。⛔ 不重复取证。
+
+### 9.5 fmt 提交面清偿（`902090a1c`）+ 版本口径陷阱
+
+- **陷阱**：本机 PATH 是 brew `rustfmt 1.8.0`，门/CI 口径是钉版 rustup `rustfmt 1.9.0-stable`(@1.95.0) ⇒ 判 fmt 前先 `export PATH="$HOME/.cargo/bin:$PATH"`。
+- 归因：`nt_prompt_guard.rs`、`nt-jailbreak-detect/src/lib.rs` 的 **committed 版**各 1 hunk（非 WIP 噪音，CI 会红）；worktree 版与 HEAD 版逐文件对比过 hunk 数（零新增属本窗）。
+- 处置：钉版 rustfmt 机械重排两文件（--check 复验 0/0）；基线**手动**收缩 1 条（`nt_jailbreak_taxonomy.rs` 已清偿）；⛔ 未用 `--update-baseline` —— 其按当前全树重记，会把 untracked WIP 烘进基线。
+- 本地余红 1 条 = `crates/neotrix-neobot/src/nt_owner_auth.rs`（**untracked**，他窗 WIP，CI 提交面不可见）；⚠️ 该文件提交前必须先 rustfmt，否则 CI fmt 腿立即转红。
+
+### 9.6 bench --no-run 与 clippy 腿（收尾时树红，未取得干净 rc）
+
+- `cargo bench --no-run --bench act_c3 --bench memory_bench --bench repair_c3 --bench security_bench --bench shield_c3`：
+  - 第 1 次（16:14Z 起）编译途中被**环境重启取消**（非完成，无 rc）；
+  - 第 2 次（2026-10-20 07:04 local / 23:04Z）**rc=101** —— 失败根因**不是 bench 名单**：主树当时被他窗**在途重构**改红（`nt_mind_background_loop/handlers_consciousness.rs` 拆目录中：`D` + `??` + `run.rs` mtime 07:06:40 = 尝试同分钟；6 errors E0583/E0599，`handle_second_brain_tick`/`handle_event_bus_event` 未接线）⇒ **他窗编译面阻断，⛔ 未代修**（同文件禁双窗并行）。
+  - 结论：名单真实性的既有双证（`cargo metadata` + preflight 活/死两态）不变；**干净树重跑**列为残余验证（已写入票面）。
+- clippy（ci.yml:783 同命令）：本地**未跑**（树红，跑无意义）；裁定引 run-74：**clippy ×2 红属预期**，票 `ci-clippy-1.99-lint-drift`（冻结窗口，他窗账；§9.24 §D4「勿代修」）。另有 `8f1130ee3`（2026-10-18）双包 `-D warnings` rc=0 的清理底账可查。
+
+### 9.7 未决/交棒核心建议（下一窗按序）
+
+1. **C6 删除窗口（最高优先）**：空窗跑 `cargo check -p neotrix --features sandbox --lib` ⇒ 删 `NtSecrets`/`ApprovalManager`/`find_secrets`（依据 `SECURITY-WIRING-TRIAGE-2026-10-19.md` §C6 18 条：7 删/3 留/8 设计豁免已裁）。
+2. **clippy 腿**：run-74 实红、归票 `ci-clippy-1.99-lint-drift`（冻结窗口，他窗账；⛔ 勿代修）。
+3. **performance 票残余**：bench rc 被在途重构阻断（§9.6）—— 待主树复绿后重跑 `cargo bench --no-run`（5 目标）并把 rc 回填票面。
+4. **fmt**：`nt_owner_auth.rs` 提交前 rustfmt（他窗）；`ci-fmt-drift-sweep` 全量清理仍需冻结窗口。
+5. **run-74 观察**：落地后对照三腿（fmt/clippy/check）判本轮 CI 真实态。
+6. motion **次批** 5 条（`ABSORPTION-USER-BATCH-10-2026-10-19.md` §3 回访条件）—— 条件未到，勿抢跑。
+7. unwrap 余 **57** 分族保留（内部短锁/CLI/设计豁免），基线头注已记，无动作。
+8. 吸收队列保持空；孤儿 OpenUI Plan D 台账归他窗。
+
+### 9.8 收工自查（本续窗）
+
+- **worktree**：`nt_worktree_gate.sh check` rc=4 —— `ui-rel2` 22 脏 + 近 3h 活跃（他窗，⛔ 勿删）；本续窗**未建** worktree，无需 prune。
+- **提交与归属**：5 笔（§9.1），全部 `--only` 显式路径；归属自查见 §9.2；未 push。
+- **TODO 现态**：14 条 —— 本窗退场后 13 条，他窗 `173970e44` 批次新增 `install-dialog-null-panel-crash`（不属本窗）。
+- **门记录**（2026-10-20 00:0x–00:3x 实测）：`nt_lock_audit` rc=0；`check-ci-refs --strict` rc=0；`check-fmt-baseline --strict`（双口径复跑）rc=1 / 新增=1（全属他窗 WIP）；`nt_molt --check` rc=0；`route-verify` 0 ghost / 141 routes。
+- **经验吸收**：`sess_253_benchfix_absorbcleanup` · cycle **253** · **8 条**（rule×2 / pattern×3 / insight×2 / defect×1；域 NT-META×4、NT-REPAIR×2、NT-IO×2）；`list --cycle 253` = 8/8、`route-verify` 0 ghost / 141 routes。
+- **主树状态（收尾时）**：HEAD=`dbe80d009`（他窗约 10 笔新提交）；本窗 5 提交全部仍为 HEAD 祖先。⚠️ 收尾瞬间主树**编译红**（他窗 `handlers_consciousness` 拆目录在途，见 §9.6）—— 待其提交后先 `cargo check -p neotrix --lib` 复绿，再跑 bench/clippy 收残余验证。
