@@ -525,6 +525,21 @@ impl GatewayV2 {
         self.response_cache_enabled
     }
 
+    /// Enable or disable the semantic cache tier of the chat completion path.
+    ///
+    /// ⛔ F1 止血（2026-10-19, D 审计）：**默认关**。该层判据是 64 维字符直方图
+    /// 余弦 ≥0.98，共享大系统提示下不同问题即越过阈值（跨会话/跨模型误命中，
+    /// 实测 30/30，`/tmp/nt_emb_sweep.py` 可复跑）⇒ 只有确认语义层适配当前工作负载
+    /// 才可开启（真语义向量 + model 过滤落地前，开启即为已知风险）。
+    pub fn enable_semantic_cache(&mut self, enabled: bool) {
+        self.semantic_cache_enabled = enabled;
+    }
+
+    /// Check if the semantic cache tier is enabled (default: false).
+    pub fn semantic_cache_enabled(&self) -> bool {
+        self.semantic_cache_enabled
+    }
+
     /// Get the total number of response cache hits.
     ///
     /// Note: Real implementation needs — returns counter from cache.
@@ -775,5 +790,100 @@ mod tests {
         let s = LlmPoolHealth::summarize(&gw, 3);
         assert!(s.contains("LLM pool health"));
         assert!(s.contains("total=0"));
+    }
+
+    // ── ResponseCache 缓存正确性硬化（2026-10-19，F2/F5/F7/F4）───────────
+
+    /// F2（红→绿）：缓存键不含 temperature / role / tool_calls ⇒ 同 prompt 的
+    /// 不同请求撞键，读到对方的响应。
+    #[test]
+    fn test_response_cache_key_covers_temperature_role_tool_calls() {
+        use crate::l1_action::nt_core_llm::{Role, ToolCallInfo};
+
+        let gw = GatewayV2::new();
+
+        // temperature 维：仅参数不同，prompt 完全相同。
+        let mut cold = LlmRequest::new("llm7/m", "hello");
+        cold.temperature = Some(0.0);
+        let mut hot = LlmRequest::new("llm7/m", "hello");
+        hot.temperature = Some(1.0);
+        let k_cold = ResponseCache::key_for_request(&cold.model, &gw.prompt_cache_key(&cold));
+        let k_hot = ResponseCache::key_for_request(&hot.model, &gw.prompt_cache_key(&hot));
+        assert_ne!(k_cold, k_hot, "temperature 不同不得共用缓存键");
+        let mut cache = ResponseCache::new(4);
+        cache.insert(&k_cold, "temp=0 的响应".to_string());
+        assert_eq!(
+            cache.cache(&k_hot),
+            None,
+            "不同 temperature 的请求不得读到对方的缓存响应（撞键）"
+        );
+
+        // role 维：同 content、不同 role。
+        let mut as_user = LlmRequest::new("llm7/m", "hello");
+        as_user.messages = vec![Message::new(Role::User, "hello")];
+        let mut as_system = LlmRequest::new("llm7/m", "hello");
+        as_system.messages = vec![Message::new(Role::System, "hello")];
+        assert_ne!(
+            gw.prompt_cache_key(&as_user),
+            gw.prompt_cache_key(&as_system),
+            "role 不同不得共用缓存键"
+        );
+
+        // 消息内 tool_calls 维：同 role/content，一个带工具调用、一个不带。
+        let mut with_calls = LlmRequest::new("llm7/m", "");
+        with_calls.messages = vec![Message::assistant_with_calls(
+            "",
+            vec![ToolCallInfo {
+                id: "call-1".into(),
+                name: "lookup".into(),
+                arguments: "{\"q\":1}".into(),
+                function: None,
+                call_type: None,
+            }],
+        )];
+        let mut without_calls = LlmRequest::new("llm7/m", "");
+        without_calls.messages = vec![Message::new(Role::Assistant, "")];
+        assert_ne!(
+            gw.prompt_cache_key(&with_calls),
+            gw.prompt_cache_key(&without_calls),
+            "消息内 tool_calls 不同不得共用缓存键"
+        );
+
+        // provider/model 维：已在键里 —— rc 键首段即 model（本仓约定
+        // `{provider}/{model}`，provider 前缀在 model 字符串中）；
+        // exact 层则把 model 作为 namespace 传入 `get_exact`。
+        assert_ne!(
+            ResponseCache::key_for_request("prov-a/m", "fp"),
+            ResponseCache::key_for_request("prov-b/m", "fp"),
+            "provider/model 维必须参与缓存键"
+        );
+    }
+
+    /// F5（红→绿）：容量打满且条目全部 pinned 时 `lru_key == None`，旧代码
+    /// 跳过淘汰却仍执行 `entries.insert` ⇒ 容量不变式被击穿、entries 无界增长。
+    #[test]
+    fn test_response_cache_all_pinned_at_capacity_keeps_capacity_bound() {
+        let mut cache = ResponseCache::new(2);
+        cache.insert("k1", "v1".to_string());
+        cache.insert("k2", "v2".to_string());
+        assert!(cache.pin("k1"));
+        assert!(cache.pin("k2"));
+
+        cache.insert("k3", "v3".to_string());
+        assert_eq!(cache.len(), 2, "全部 pinned 时不得越界写入");
+        assert!(!cache.contains("k3"), "无合格牺牲者时新条目不应被缓存");
+
+        // 解开一个 pin 后必须恢复淘汰能力（k1 是最久未用）。
+        cache.unpin("k1");
+        cache.insert("k3", "v3".to_string());
+        assert_eq!(cache.len(), 2);
+        assert!(!cache.contains("k1"), "被 unpin 的 LRU 条目成为牺牲者");
+        assert_eq!(cache.cache("k2"), Some("v2".to_string()));
+        assert_eq!(cache.cache("k3"), Some("v3".to_string()));
+        assert_eq!(
+            cache.miss_count(),
+            1,
+            "被清（淘汰）条目的查询计入 miss —— F7 的「被清」半边现状已正确"
+        );
     }
 }

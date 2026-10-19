@@ -512,22 +512,32 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
 
 /// 追写一条出口账到指定路径；任何 IO 失败只降级为 debug 日志，绝不影响调用链。
 pub fn append_egress_event_to(path: &std::path::Path, ev: &CallEvent) {
+    let line = egress_event_line(ev, now_ms());
+    append_line_to(path, &line);
+}
+
+/// 当前 UNIX 毫秒（遥测时间戳统一源；时钟异常时回退 0，不 panic）。
+pub(crate) fn now_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+/// 追写一行 JSONL 到指定路径；任何 IO 失败只降级为 debug 日志，绝不影响调用链。
+/// （出口账 / 必要性影子账等所有遥测行共用此落盘纪律。）
+pub(crate) fn append_line_to(path: &std::path::Path, line: &str) {
     use std::io::Write;
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let ts_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let line = egress_event_line(ev, ts_ms);
     match std::fs::OpenOptions::new().create(true).append(true).open(path) {
         Ok(mut f) => {
             if let Err(e) = writeln!(f, "{}", line) {
-                log::debug!("[egress] write {} failed: {}", path.display(), e);
+                log::debug!("[telemetry] write {} failed: {}", path.display(), e);
             }
         }
-        Err(e) => log::debug!("[egress] open {} failed: {}", path.display(), e),
+        Err(e) => log::debug!("[telemetry] open {} failed: {}", path.display(), e),
     }
 }
 

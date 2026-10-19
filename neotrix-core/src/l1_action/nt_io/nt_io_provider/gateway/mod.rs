@@ -15,6 +15,7 @@ pub mod routing;
 pub mod resilience;
 pub mod execution;
 pub mod observability;
+pub mod necessity;
 pub mod types;
 
 #[cfg(test)]
@@ -93,6 +94,10 @@ pub struct GatewayV2 {
     /// G: Response Caching — LRU 响应缓存实例 (默认关闭)
     pub response_cache: Mutex<ResponseCache>,
     response_cache_enabled: bool,
+    /// F1 止血（2026-10-19, D 审计）：语义缓存默认关 — 64 维字符直方图余弦
+    /// ≥0.98 的判据在共享大系统提示下跨问题误命中（实测 30/30，跨会话/跨模型
+    /// 回错答案）；显式 `NEOTRIX_SEMANTIC_CACHE=1` opt-in 才开启。
+    semantic_cache_enabled: bool,
     /// P0-7 lookahead 预取命中累计 (OasisKV, telemetry 消费)。
     response_cache_prefetches: std::sync::atomic::AtomicU64,
     /// G: Response Healing — 畸形 JSON 修复器实例 (默认关闭)
@@ -145,6 +150,7 @@ impl GatewayV2 {
             sub_grids: RwLock::new(HashMap::new()),
             response_cache: Mutex::new(ResponseCache::new(ResponseCache::DEFAULT_CAPACITY)),
             response_cache_enabled: false,
+            semantic_cache_enabled: false,
             response_cache_prefetches: std::sync::atomic::AtomicU64::new(0),
             response_healer: Mutex::new(ResponseHealer::new()),
             response_healer_enabled: false,
@@ -252,6 +258,75 @@ mod tests {
         assert_eq!(v["provider"], "mock-egress");
         assert_eq!(v["success"], true);
         assert_eq!(v["phase"], "normal");
+    }
+
+    /// P2 影子闸门全链：开启 → 成功调用（经 execution.rs 成功臂）→ JSONL 落
+    /// `event=necessity_shadow` 行；关闭后换独立路径不再落账。断言按 provider
+    /// 过滤 + 用「≥1 行」，对同进程其它 env 测试的并发干扰鲁棒
+    /// （NEOTRIX_NECESSITY_* 仅本测试触碰）。
+    #[tokio::test]
+    async fn test_necessity_shadow_jsonl_roundtrip() {
+        let path = std::env::temp_dir()
+            .join(format!("nt_necessity_test_{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        std::env::set_var("NEOTRIX_NECESSITY_LOG", path.as_os_str());
+        std::env::set_var("NEOTRIX_NECESSITY_SHADOW", "1");
+
+        let gw = GatewayV2::new();
+        gw.register_provider("mock-necessity", Arc::new(MockProvider::new("hello")), false);
+        let req = LlmRequest::new("mock-model", "hi");
+        let _ = gw.complete_with_selection(&req).await;
+
+        std::env::remove_var("NEOTRIX_NECESSITY_SHADOW");
+        std::env::remove_var("NEOTRIX_NECESSITY_LOG");
+
+        let body = std::fs::read_to_string(&path).unwrap();
+        let mine: Vec<serde_json::Value> = body
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .filter(|v| v["event"] == "necessity_shadow" && v["provider"] == "mock-necessity")
+            .collect();
+        assert!(!mine.is_empty(), "成功调用应落至少 1 条影子账: {}", body);
+        let v = &mine[0];
+        assert_eq!(v["resp_kind"], "text");
+        assert_eq!(v["msg_count"], 1);
+        assert_eq!(v["tools_declared"], 0);
+        assert_eq!(v["stream"], false);
+
+        // 关闭后不再落账：换独立路径、不设 SHADOW，再跑一次调用 ⇒ 新路径应无影子行。
+        let path2 = std::env::temp_dir()
+            .join(format!("nt_necessity_off_test_{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path2);
+        std::env::set_var("NEOTRIX_NECESSITY_LOG", path2.as_os_str());
+        let gw2 = GatewayV2::new();
+        gw2.register_provider("mock-necessity-2", Arc::new(MockProvider::new("hello")), false);
+        let _ = gw2.complete_with_selection(&req).await;
+        std::env::remove_var("NEOTRIX_NECESSITY_LOG");
+        let off_body = std::fs::read_to_string(&path2).unwrap_or_default();
+        assert!(off_body.trim().is_empty(), "关闭后不应落影子账: {}", off_body);
+
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&path2);
+    }
+
+    /// F1 回归（D 审计 2026-10-19）：共享大前缀 + 不同问题 ⇒ 语义层不得误命中。
+    /// 默认关（止血后）时第二个问题必须走真实补全 —— 本测试同时是「默认关」的
+    /// 结构判据（探针：把 `semantic_cache_enabled` 默认置 true ⇒ 本测试红）。
+    #[tokio::test]
+    async fn test_semantic_cache_cross_question_no_false_hit() {
+        let gw = GatewayV2::new();
+        gw.register_provider("mock-sem", Arc::new(MockProvider::new("答案A")), false);
+        let prefix = "系统提示：你是一个严谨的助手。".repeat(200);
+        let req_a = LlmRequest::new("mock-model", format!("{}问题A：两个加两个等于几？", prefix));
+        let r1 = gw.complete_with_selection(&req_a).await.expect("call1 应成功");
+        assert_ne!(r1.provider, "cache", "首调用不应命中缓存");
+        let req_b = LlmRequest::new("mock-model", format!("{}问题B：请写一首关于秋天的诗。", prefix));
+        let r2 = gw.complete_with_selection(&req_b).await.expect("call2 应成功");
+        assert_ne!(
+            r2.provider, "cache",
+            "不同问题命中语义缓存 ⇒ 跨问题污染（把问题A的答案回给了问题B）"
+        );
     }
 
     #[tokio::test]

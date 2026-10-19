@@ -1007,6 +1007,17 @@ pub async fn create_gateway_async() -> GatewayV2 {
         log::info!("[gateway] response cache enabled (LRU, fingerprint-keyed)");
     }
 
+    // F1 止血 (2026-10-19, D 审计): 语义缓存层默认关闭 —— 64 维字符直方图
+    // 余弦 ≥0.98 的判据在共享大系统提示下跨问题误命中 (30/30 实测), 会把
+    // A 问题的答案回给 B 问题 (跨会话/跨模型)。显式 NEOTRIX_SEMANTIC_CACHE=1 才开。
+    let semantic_enabled = std::env::var("NEOTRIX_SEMANTIC_CACHE")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("on"))
+        .unwrap_or(false);
+    if semantic_enabled {
+        gateway.enable_semantic_cache(true);
+        log::warn!("[gateway] semantic cache ENABLED (opt-in; 字符直方图阈值, 误命中风险见 2026-10-19 审计)");
+    }
+
     // P0 接线 (egress telemetry, 2026-10-19): 逐调用出口账落 JSONL
     // (~/.neotrix/llm_egress.jsonl; NEOTRIX_EGRESS_LOG=0 关闭 / =PATH 改路径) —
     // 「必要性闸门 / 引擎分档」的取证来源，配套 nt_llm_census.py。

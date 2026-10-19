@@ -494,7 +494,9 @@ impl GatewayV2 {
                 }
             }
         }
-        {
+        if self.semantic_cache_enabled {
+            // F1 止血（2026-10-19, D 审计）：默认不进语义层 —— 字符直方图 0.98
+            // 阈值在共享大系统提示下跨问题误命中（30/30 实测）。
             let embedding = text_to_embedding(&self.prompt_text(request));
             if let Ok(mut cache) = self.cache.lock() {
                 if let Some(cached) = cache.get_semantic(&embedding) {
@@ -581,10 +583,17 @@ impl GatewayV2 {
                         if let Some(ref mut tracker) = *ct { tracker.record(&request.model, response.usage.prompt_tokens.into(), response.usage.completion_tokens.into()); }
                     }
                     let response = self.heal_and_cache_response(request, response);
+                    // P2 影子必要性闸门：成功补全后打标（纯观测，绝不改响应）。
+                    super::necessity::note_necessity_shadow(request, &response, &name);
                     self.tag_generation(request, &response, &name, elapsed, token_count, true);
                     if let Ok(mut cache) = self.cache.lock() {
                         if let Ok(serialized) = serde_json::to_string(&response) {
-                            cache.set_with_embedding(&request.model, &prompt_key, serialized, text_to_embedding(&self.prompt_text(request)));
+                            if self.semantic_cache_enabled {
+                                cache.set_with_embedding(&request.model, &prompt_key, serialized, text_to_embedding(&self.prompt_text(request)));
+                            } else {
+                                // F1 止血：只写 exact 层；不向语义索引投毒（同一索引 subgrid 在读）。
+                                cache.set_exact(&request.model, &prompt_key, serialized);
+                            }
                         }
                     }
                     return Ok(SelectionResult { response, provider: name });
@@ -717,10 +726,17 @@ impl GatewayV2 {
                         }
                     }
                     let response = self.heal_and_cache_response(request, response);
+                    // P2 影子必要性闸门：成功补全后打标（纯观测，绝不改响应）。
+                    super::necessity::note_necessity_shadow(request, &response, name);
                     self.tag_generation(request, &response, name, elapsed, token_count, true);
                     if let Ok(mut cache) = self.cache.lock() {
                         if let Ok(serialized) = serde_json::to_string(&response) {
-                            cache.set_with_embedding(&request.model, &self.prompt_cache_key(request), serialized, text_to_embedding(&self.prompt_text(request)));
+                            if self.semantic_cache_enabled {
+                                cache.set_with_embedding(&request.model, &self.prompt_cache_key(request), serialized, text_to_embedding(&self.prompt_text(request)));
+                            } else {
+                                // F1 止血：只写 exact 层（同 normal 出口口径）。
+                                cache.set_exact(&request.model, &self.prompt_cache_key(request), serialized);
+                            }
                         }
                     }
                     return Ok(SelectionResult { response, provider: name.clone() });
@@ -781,7 +797,13 @@ impl GatewayV2 {
                 Ok(result) => {
                     self.fire_event(&name, true, 0.0, 0, &request.model, AttemptPhase::Normal);
                     // 2026-10-19 流式记账回填：透传不改消费者，泵任务在流终了时补账。
-                    return Ok(self.meter_stream_usage(result, &name, &request.model));
+                    // P2 影子闸门：受理时快照（env 只读一次），流终了由泵落账。
+                    return Ok(self.meter_stream_usage(
+                        result,
+                        &name,
+                        &request.model,
+                        super::necessity::shadow_capture(request, true),
+                    ));
                 }
                 Err(LlmError::RateLimit(_)) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
@@ -825,11 +847,14 @@ impl GatewayV2 {
     ///   观测不到 usage 时 tokens=0，不臆造（记账诚实化）。
     /// - 消费者提前弃流（send 失败）⇒ 仍按已观测 usage 补账：token 消耗是既成事实。
     /// - observer 事件保持现状（调用受理时已 fire 一次）；本泵不重复 fire，防调用计数翻倍。
+    /// - P2 影子闸门：流终了按块聚合落一条 `necessity_shadow` 账（仅开关开启时；
+    ///   `shadow_capture` 已在受理时快照，泵内不再读 env）。
     fn meter_stream_usage(
         &self,
         inner: tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>,
         provider_name: &str,
         model: &str,
+        necessity: Option<(super::necessity::NecessityFeatures, std::path::PathBuf)>,
     ) -> tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>> {
         let states = std::sync::Arc::clone(&self.states);
         let cost_tracker = std::sync::Arc::clone(&self.cost_tracker);
@@ -841,6 +866,11 @@ impl GatewayV2 {
             let mut inner = inner;
             let mut last_usage: Option<(u32, u32, u32)> = None; // (total, prompt, completion)
             let mut saw_error = false;
+            // P2 影子闸门聚合（流式按块观测，不重组分片；细节见 necessity.rs）。
+            let mut saw_text = false;
+            let mut saw_tools = false;
+            let mut max_tool_calls = 0usize;
+            let mut stream_content_chars = 0usize;
             while let Some(item) = inner.recv().await {
                 match &item {
                     Ok(resp) => {
@@ -850,6 +880,19 @@ impl GatewayV2 {
                                 resp.usage.prompt_tokens,
                                 resp.usage.completion_tokens,
                             ));
+                        }
+                        // P2 影子聚合（块级 O(chunk) 更新）。
+                        if !resp.content.trim().is_empty() {
+                            saw_text = true;
+                        }
+                        stream_content_chars += resp.content.chars().count();
+                        if let Some(tc) = resp.tool_calls.as_ref() {
+                            if !tc.is_empty() {
+                                saw_tools = true;
+                            }
+                            if tc.len() > max_tool_calls {
+                                max_tool_calls = tc.len();
+                            }
                         }
                     }
                     Err(_) => saw_error = true,
@@ -887,6 +930,18 @@ impl GatewayV2 {
                     if let Some(ref mut tracker) = *ct {
                         tracker.record(&model, prompt_tokens.into(), completion_tokens.into());
                     }
+                }
+                // P2 影子闸门：流终了按聚合口径落一条影子账（IO 失败静默降级）。
+                if let Some((features, path)) = necessity {
+                    super::necessity::note_necessity_shadow_stream(
+                        &path,
+                        &features,
+                        &name,
+                        saw_text,
+                        saw_tools,
+                        max_tool_calls,
+                        stream_content_chars,
+                    );
                 }
             }
         });
@@ -965,7 +1020,13 @@ impl GatewayV2 {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { let saved = set_aggressive.iter().find(|(n, _)| n == name).map(|(_, s)| *s); state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3)); } }
                     self.fire_event(name, true, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry);
                     // 2026-10-19 流式记账回填（激进重试出口同样覆盖，防记账盲区）。
-                    return Ok(self.meter_stream_usage(result, name, &request.model));
+                    // P2 影子闸门：同上（受理时快照）。
+                    return Ok(self.meter_stream_usage(
+                        result,
+                        name,
+                        &request.model,
+                        super::necessity::shadow_capture(request, true),
+                    ));
                 }
                 Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry); }
             }
