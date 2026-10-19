@@ -319,3 +319,63 @@
 - ⚠️ 本批踩坑记录：`plugins/scripts/wait-for-cargo.sh` **无执行位**（`permission denied` rc=126；cargo 直接起跑）——**下次用 `bash <路径>` 调用**。
 - 他窗动态：本批期间落地 `db9cc5b80`（neocode 断言加严）、`5a65365bc`（F7 重落地）、`7af0857ff`（§9.16 交接）；分支发生一次**仅 docs 段重基**：本窗 §11 三码提交哈希**未变**（`3333ecff4`/`677f33830`/`9af07e717`），§11 docs 被重写（`284014ee5`→`4e19aaf08`，C23 `15cd31879`→`eab5fa55c`）。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§11 时代章 sha=`b60a7308cf2b`）。
+
+## 13. 续批 III：审计过滤前端 + 审批动作化 + e2e reject（2026-10-19 09:4x–10:1x）
+
+> 承接 §5 表第 2–4 条（审计过滤前端 / 待办审批前端动作化 / TODO.yml unwrap-97 更新）＋ 门面 reject 的 e2e 补证据（此前仅读码）。**R9-P1–P4 继续冻结**（§11.4 改判条件②「冻结期 ≥1 构建周期」未满足——他窗主树全量测试在跑、HEAD 活跃）。
+
+### 13.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+| # | Commit | 内容 | 规模 |
+|---|---|---|---|
+| 13-A | `2f2730995` | 审计过滤前端 + 审批动作化 + e2e reject 两分支 + TODO 核销 | 3 文件 162+/14− |
+| 13-B | （本提交） | 本节 + attest 重章 | 2 文件 |
+
+- 归属自查（10:06）：`git show --stat 13-A` = 恰 3 文件、零夹带；`git log -S "auditFilterRow"` / `-S "rejectWithReason"` 各 1 命中且**全为 13-A**；提交后 `git diff HEAD -- <三文件>` 空。
+
+### 13.1 审计过滤前端（`frontend.html` +86/−9 · 7 hunks）
+
+- `#auditFilterRow`：actor / entity_type（datalist 5 真值：purchase_request·purchase_inquiry·purchase_order·supplier_onboarding·payment）/ entity_id / limit（1..500）+ 查询/重置。
+- `loadAuditLog` 重写（URLSearchParams）；筛选行**仅审计视图显示**（loadCostReport/loadApprovals 进入时隐藏）。
+- 服务端 filters 回显渲染「筛选（精确）」；空态二分：「无匹配记录」vs「暂无审计记录」；截断标 `N+`。
+- **契约取证（读码，非猜）**：审计查询 `entity_type/entity_id/actor/limit` **精确匹配**（SQL `=?1`；默认 50、clamp 1..=500）——`api.rs:5819+`、`nt_trade_store.rs:1518+`。
+
+### 13.2 审批动作化（同文件）
+
+- `doApproval(entity,id,outcome,extra)` 统一提交 + `confirmApproval`（确认框）+ **`rejectWithReason`**（showPrompt **必填原因**；PR→`note`、准入→`reason`）+ 4 组动作按钮。
+- **`actor:'ui'` 显式入审计**；成功后 reload + `audit_warning` 回显。
+- 门面契约：POST `{entity,id,outcome,actor?,note?,reason?}`（`api.rs:5613+`）。
+- 生产接线：`frontend.html` → `include_str!`（`server.rs:14`）→ `handle_frontend`（:224）→ `route("/")`（:604）。
+
+### 13.3 e2e 补门面 reject 两分支（`nt_trade_audit_e2e.rs` +74/−3 · 5 hunks）
+
+- PR-T3：create → reject（boss3, note）→ 断言 `status=Rejected` + `rejection_reason` 回读。
+- onb4（"Delta Alloys","buyer3"）→ reject（gm3, reason）→ 同断言。
+- want **28→30**；文件头 doc 注释计数同步（PR×3 / 准入×4 / reject×2）。
+- **运行证据（run2）**：`cargo test -p neotrix --test nt_trade_audit_e2e` = `running 1 test` → `1 passed; 0 failed`，**RC=0**——**选中数 1>0**（§11.3 假 PASS 纪律）。
+
+### 13.4 TODO unwrap-97 核销
+
+- `nt_trade_inquiry.rs:200` 的 `partial_cmp(..).unwrap()` 已由 `1fe1c3ddc` 修为 `.unwrap_or(Ordering::Equal)`（现 `:205-209` 含「NaN 安全」注释）⇒ 按 §5 行 4 指引改写 TODO.yml 该条为**核销记录** + `updated: 2026-10-19`；`nt_molt.py --check` rc=0（8 条在账）。
+
+### 13.5 诚实边界
+
+- ⚠️ **UI 行为未做浏览器实测**——证据链 = ① `node --check`（提取 script 27,033 chars）rc=0；② 静态绑定审计（26 handler / 61 element id / 8 探针，`$T/check_frontend.py`）rc=0；③ 服务端契约读码取证（§13.1/§13.2）。**DOM 交互逻辑未经真实浏览器/真两进程验证**。
+- e2e reject 两分支为**真跑证据**（非读码推断）。
+
+### 13.6 环境并发：signal 9 取证（本批最大环境事件）
+
+- **事件**：e2e run1（09:59:44）rustc 被 **SIGKILL**（`sccache: Compile terminated by signal 9`；RC=101；无任何 rustc 诊断输出 ⇒ 击杀形态、非编译错误形态）。
+- **取证链**：① 系统日志 09:55:00–10:00:30 共 27 条 memorystatus 击杀行，**零 rustc、击杀时点（09:59:4x）无任何击杀**（全部为 09:57 时段 idle-exit 小守护进程）⇒ 排除 jetsam；② 本仓 `plugins/scripts/cargo-clean-locks.sh:11` = `pkill -9 -f rustc`（:10 同款 `pkill -9 -f cargo`；入库 `399812d27`）＝标准「清锁」脚本、**无差别击杀全机 rustc**；③ 击杀后 ≈10s 有新 cargo 启动（ps et 反推 ≈09:59:54）。
+- ⇒ **最高匹配解释 = 外部清锁动作顺带击毙**；执行者无法证明（多窗作者同为 openhands、git 元数据分不出窗口）——按纪律**只记机制+时点，不点名**。
+- **处置**：run2 原样重试（10:02）→ **全绿**（§13.3）⇒ 坐实非代码错误、内容未变。
+- ⚠️ **给后续窗口的信号**：多窗并行时 `cargo-clean-locks.sh` 是**破坏性**操作（会杀他窗飞行中的编译）；无证据时优先等锁自解。
+
+### 13.7 环境与收工自查（2026-10-19 09:4x–10:1x）
+
+- 门记录：`nt_lock_audit.py`（e2e `.rs` 改后重跑 + 收工复核）rc=0 可疑 0；`nt_molt.py --check` rc=0（8 条在账 advisory 0）；R10 审计接线门（`check-trade-audit-wiring.sh`）rc=0 PASS；命名门 rc=0（baseline 1533→1529 为他窗改善）；层门 `--strict` rc=0——后两项为批内 09:5x 实测（其间无 .rs 变化）。
+- 静态验证：`node --check` rc=0；`check_frontend.py` rc=0（26/61/8）。
+- `nt_worktree_gate.sh check` = **rc=3**（非本窗债，同 §12.3 形态）：`ntprobe_f7`（脏 0 / 5467M / 近 3h 有活动 ⇒ 勿删）+ 主树 19 处未提交（全他窗 WIP）；worktree「带未提交改动 = 0」；本窗 0 创建 0 删除。
+- 他窗动态：本批期间落地 `566ba416d`（desktop-ui 设置面）、`e44c6657e`（吸收 yomado docs）；`b_verify2` 主树 8 目标测试 RC=101（2 红全为其 WIP：`memory_pipeline` / `test_stealth_net_e2e`，与本批无关）。
+- **下批候选**：R9-P1–P4（等 §11.4 条件①–③）· flake 族（B2c `chat_sse` §12.2 升级条款 + nt_shield 端口 TOCTOU §5 行 5）· §5 剩余（审计写域扩展 / 真 PG·MCP·网关两进程）。
+- **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§12 时代章 sha=`dab7bd237b7b`）。
