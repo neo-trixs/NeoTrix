@@ -70,7 +70,8 @@ mod tests {
         assert_eq!(once, twice, "第二次加固必须原样返回");
         assert_eq!(once.matches(DEFENSE_LINE).count(), 1);
         assert_eq!(
-            once.matches(nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE).count(),
+            once.matches(nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE)
+                .count(),
             1,
             "工具输出声明也必须只出现一次"
         );

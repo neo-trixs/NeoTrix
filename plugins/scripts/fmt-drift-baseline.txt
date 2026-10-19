@@ -1145,7 +1145,6 @@ neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/mod.rs
 neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/output_validator.rs
 neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/policy_engine.rs
 neotrix-core/src/l3_embodiment/nt_shield/guard/input_gatekeeper.rs
-neotrix-core/src/l3_embodiment/nt_shield/guard/nt_jailbreak_taxonomy.rs
 neotrix-core/src/l3_embodiment/nt_shield/guard/output_sentinel.rs
 neotrix-core/src/l3_embodiment/nt_shield/guard/prompt_guardian.rs
 neotrix-core/src/l3_embodiment/nt_shield/http_intercept/mod.rs

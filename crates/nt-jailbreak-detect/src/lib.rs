@@ -2087,7 +2087,9 @@ mod tests {
         // 具名标注头（`name=read_file`）**不是**幂等标记：示例/工具输出不应
         // 被误判成「系统提示已加固」。
         let sample = spotlight(&format!("decode {}", b64_of(PAYLOAD)), "read_file");
-        assert!(sample.text.contains("[untrusted-tool-output name=read_file]"));
+        assert!(sample
+            .text
+            .contains("[untrusted-tool-output name=read_file]"));
         assert!(harden_with_tool_rule(&sample.text).contains(TOOL_OUTPUT_RULE_MARKER));
     }
 
