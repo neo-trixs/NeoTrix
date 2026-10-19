@@ -3,7 +3,7 @@
 
 use rusqlite::{params, Connection};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use super::{DAY, DOMAINS, NS, OBS_BUFFER_ACTIVATION, OBS_BUFFER_RATIO, OBS_TOKEN_BUDGET, REF_TOKEN_BUDGET, SCHEMA_VERSION, TYPES, VERIFY_DEFAULT_DAYS};
 use super::exp_concept::{builtin_extractors, concept_from_branch, extract_concepts, hebb_cooccurrence, run_extractors, text_doc_vector};
 use super::exp_distill::{cmd_distill, immediate_promote_entries};
@@ -692,7 +692,12 @@ pub(crate) fn auto_distill_if_over_threshold(conn: &mut Connection, hub: &mut Va
 /// node id 派生: batch_{ts}_{sha1(url)[:8]} (sha1 仅作存储键派生, 非安全用途)。
 
 
-pub(crate) fn cmd_absorb_node(conn: &Connection, input: &str, dry_run: bool, apply_capability: bool) {
+pub(crate) fn cmd_absorb_node(
+    conn: &Connection,
+    input: &str,
+    dry_run: bool,
+    apply_capability: bool,
+) -> AbsorbNodeReport {
     // 1. 读取输入 (文件或 stdin)
     let raw = if input == "-" {
         let mut buf = String::new();
@@ -706,7 +711,7 @@ pub(crate) fn cmd_absorb_node(conn: &Connection, input: &str, dry_run: bool, app
         })
     };
     let v: Value = serde_json::from_str(&raw).expect("node json is valid JSON");
-    absorb_node_value(conn, v, dry_run, apply_capability);
+    absorb_node_value(conn, v, dry_run, apply_capability)
 }
 
 /// 直接从 URL 生成 `nt_self_forge` 的候选节点并走同一条 absorb_node 路径。
@@ -718,7 +723,7 @@ pub(crate) fn cmd_absorb_node_from_url(
     url: &str,
     dry_run: bool,
     apply_capability: bool,
-) {
+) -> AbsorbNodeReport {
     let v = match neotrix_neobot::nt_self_forge::absorb_node_candidate(url) {
         Ok(v) => v,
         Err(e) => {
@@ -726,10 +731,38 @@ pub(crate) fn cmd_absorb_node_from_url(
             std::process::exit(1);
         }
     };
-    absorb_node_value(conn, v, dry_run, apply_capability);
+    absorb_node_value(conn, v, dry_run, apply_capability)
 }
 
-fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capability: bool) {
+/// absorb-node 一次运行的裁决计数 —— dry-run 与实跑**同构返回**，让
+/// 「试跑预测忠实性」可被测试断言（不是靠读 stdout）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct AbsorbNodeReport {
+    pub(crate) inserted: usize,
+    pub(crate) duplicated: usize,
+    pub(crate) mapped: usize,
+}
+
+/// URL 存在性（规范化后精确匹配）—— **dry-run 与实跑共用的唯一去重判据**。
+///
+/// ⛔ 2026-10-19 实测缺陷：dry-run 曾早退于去重检查之前 ⇒ 恒报 `would_insert`、
+///    `duplicated` 恒 0。同 payload 实测：dry-run「11 inserted, 0 duplicated」
+///    vs 实跑「10 inserted, 1 duplicated」。两分支必须走同一判据，否则试跑是谎报。
+fn url_exists(conn: &Connection, norm_url: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM nodes WHERE url=?1 LIMIT 1",
+        params![norm_url],
+        |_| Ok(true),
+    )
+    .unwrap_or(false)
+}
+
+fn absorb_node_value(
+    conn: &Connection,
+    v: Value,
+    dry_run: bool,
+    apply_capability: bool,
+) -> AbsorbNodeReport {
 
     // 2. 归一化为节点数组 (单对象 → [对象])
     let nodes: Vec<Value> = match v {
@@ -746,6 +779,8 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
     let mut inserted_importance_sum = 0.0f64;
     let mut duplicated = 0usize;
     let mut mapped = 0usize;
+    // dry-run 批内去重集：实跑第一份入 DB 后第二份会查到行 ⇒ 试跑要用同语义
+    let mut dry_seen: HashSet<String> = HashSet::new();
     let now = now_ts();
     // FIX: 使用 main 传入的 conn (已 open_kb 初始化), 不再二次 open KnowledgeBase
     // (二次 open 会 flock + schema_initialize 造成死锁/长时间阻塞)。
@@ -805,8 +840,17 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
         //    (管道按 entry.url 精确匹配, 规范化后传入保证重复 URL 幂等 + 补 hub 边)
         let norm_url = normalize_url(url);
         if dry_run {
-            println!("[absorb-node] would_insert #{}: {}", i, url);
-            inserted += 1;
+            // ⛔ 试跑必须忠实：与实跑查同一判据（url_exists）+ 批内重复集。
+            //    2026-10-19 前此处无条件 would_insert 早退 ⇒ 试跑预测是谎报
+            //    （同 payload: dry-run「11 inserted, 0 duplicated」vs 实跑「10+1 dup」）。
+            let seen = !dry_seen.insert(norm_url.clone());
+            if seen || url_exists(conn, &norm_url) {
+                duplicated += 1;
+                println!("[absorb-node] would_duplicate #{}: {}", i, norm_url);
+            } else {
+                inserted += 1;
+                println!("[absorb-node] would_insert #{}: {}", i, url);
+            }
             continue;
         }
 
@@ -832,15 +876,8 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
                 format!("{:x}", h.finish())
             });
 
-            // 幂等: URL 去重
-            let exists: bool = conn
-                .query_row(
-                    "SELECT 1 FROM nodes WHERE url=?1 LIMIT 1",
-                    params![norm_url],
-                    |_| Ok(true),
-                )
-                .unwrap_or(false);
-            if exists {
+            // 幂等: URL 去重（与 dry-run 共用同一判据 `url_exists` — 两分支同源）
+            if url_exists(conn, &norm_url) {
                 duplicated += 1;
                 let nid: String = conn
                     .query_row(
@@ -1045,6 +1082,12 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
             "[absorb-node] REA→RSI 养料收据 written: {} (written={}, conf={:.2})",
             key, inserted, avg_imp
         );
+    }
+
+    AbsorbNodeReport {
+        inserted,
+        duplicated,
+        mapped,
     }
 }
 

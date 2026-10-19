@@ -110,7 +110,7 @@
     /// $HOME/.neotrix/knowledge.db (不再直写传入 conn) — 旧 node_test_db() 内存库
     /// 恒空且写路径污染生产 KB (失败日志: fresh 库上报 "duplicate ... hub=true")。
     /// 正确语义: HOME 重定向到每测试独立临时目录, 断言 conn 打开同一 KB 文件。
-    /// 本 bin 仅这 4 个测试触碰 HOME: 本地锁串行化防 set_var 进程级竞态
+    /// 本 bin 仅本组测试触碰 HOME: 本地锁串行化防 set_var 进程级竞态
     /// (lib 的 TEST_ENV_LOCK 为 #[cfg(test)], bin 测试不可见; 跨测试进程 env 不共享)。
     fn with_isolated_kb_home(name: &str, f: impl FnOnce(&Connection)) {
         static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -207,6 +207,64 @@
                 .unwrap();
             assert_eq!(fts_count, 1, "FTS also deduplicated");
             std::fs::remove_file(&path).ok();
+        });
+    }
+
+    /// ⭐ 2026-10-19 (F9 吸收批): dry-run 曾早退于去重检查之前 (exp_absorb.rs 旧序)
+    /// ⇒ 恒报 would_insert、duplicated 恒 0 —— 试跑预测是谎报。
+    /// 实测: 同一 payload, dry-run「11 inserted, 0 duplicated」vs 实跑「10 inserted, 1 duplicated」。
+    /// 变异证明: 把 dry-run 分支还原为无条件 `would_insert; inserted += 1; continue`
+    /// ⇒ 本测试红 (① rep.inserted=1, rep.duplicated=0)。
+    #[test]
+    fn test_absorb_node_dry_run_reports_duplicate_faithfully() {
+        with_isolated_kb_home("dry_run_duplicate", |conn| {
+            // ① 库中已有该 URL: dry-run 必须判 duplicate (与实跑同一判据 url_exists)
+            let node = json!({
+                "url": "https://example.github.io/drydup/",
+                "title": "Dry Dup Page",
+                "content": "Dry-run fidelity test node with sufficient content length.",
+                "node_type": "article",
+            });
+            let path = std::env::temp_dir().join(format!("nt_test_drydup_{}.json", std::process::id()));
+            std::fs::write(&path, node.to_string()).unwrap();
+            cmd_absorb_node(conn, path.to_str().unwrap(), false, false); // 实插
+            let rep = cmd_absorb_node(conn, path.to_str().unwrap(), true, false);
+            assert_eq!(rep.inserted, 0, "dry-run on existing URL must not claim would_insert");
+            assert_eq!(rep.duplicated, 1, "dry-run must report would_duplicate");
+            assert_eq!(rep.mapped, 0, "dry-run maps nothing");
+
+            // ② 批内重复 URL (库中不存在): 第一份 would_insert, 第二份 would_duplicate
+            //    —— 与实跑语义一致 (实跑第一份入 DB, 第二份查到行)
+            let node_b = json!({
+                "url": "https://example.github.io/drybatch/",
+                "title": "Dry Batch Page",
+                "content": "Batch-internal duplicate must be caught by dry-run too.",
+                "node_type": "article",
+            });
+            let bpath = std::env::temp_dir().join(format!("nt_test_drybatch_{}.json", std::process::id()));
+            std::fs::write(&bpath, Value::Array(vec![node_b.clone(), node_b]).to_string()).unwrap();
+            let rep_dry = cmd_absorb_node(conn, bpath.to_str().unwrap(), true, false);
+            assert_eq!(
+                (rep_dry.inserted, rep_dry.duplicated),
+                (1, 1),
+                "dry-run must predict intra-batch duplicates like the real run"
+            );
+            let rep_real = cmd_absorb_node(conn, bpath.to_str().unwrap(), false, false);
+            assert_eq!(
+                (rep_real.inserted, rep_real.duplicated),
+                (1, 1),
+                "real run agrees with the dry-run prediction"
+            );
+            let bcount: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM nodes WHERE url='https://example.github.io/drybatch'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(bcount, 1, "exactly one node for the duplicated URL");
+            std::fs::remove_file(&path).ok();
+            std::fs::remove_file(&bpath).ok();
         });
     }
 
