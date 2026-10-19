@@ -1,72 +1,22 @@
-// ── R4c 录屏面：start/stop/list/delete/status（后端已落，UI 此处接线）。
-async function loadScreenRecordings() {
-  const res = await invoke("screen_record_list");
-  const box = $("sr-list"); box.replaceChildren();
-  const items = res.recordings || [];
-  if (!items.length) { box.appendChild(el("p", "暂无录制。")); return; }
-  for (const r of items) {
-    const d = document.createElement("div"); d.className = "card";
-    const head = document.createElement("div"); head.className = "card-header";
-    const badge = el("div", "R"); badge.className = "card-badge";
-    head.appendChild(badge);
-    const hl = document.createElement("div"); hl.className = "card-headline";
-    hl.appendChild(el("div", r.id));
-    hl.appendChild(el("div", (r.duration_ms || 0) + "ms · " + (r.bytes || 0) + " bytes"));
-    head.appendChild(hl);
-    const st = el("span", r.status || "?");
-    st.className = "card-state " + (r.status === "done" ? "ok" : "");
-    head.appendChild(st);
-    d.appendChild(head);
-    const path = el("div", r.path || ""); path.className = "card-desc";
-    d.appendChild(path);
-    const row = document.createElement("div"); row.className = "btn-row";
-    const del = el("button", "删除"); del.className = "danger";
-    del.onclick = async () => {
-      await invoke("screen_record_delete", { id: r.id });
-      await loadScreenRecordings();
-    };
-    row.appendChild(del);
-    d.appendChild(row);
-    box.appendChild(d);
-  }
-}
-function initScreenRec() {
-  $("sr-start").onclick = async () => {
-    $("sr-status").textContent = "录制中…";
-    try {
-      const r = await invoke("screen_record_start");
-      $("sr-status").textContent = "已开始：" + r.id;
-      $("sr-recording").textContent = "录制中：是";
-      toast("录屏已开始：" + r.id, "success");
-      await loadScreenRecordings();
-      refreshRecState();
-    } catch (e) { $("sr-status").textContent = "开始失败：" + e; toast("开始失败：" + e, "error"); }
-  };
-  $("sr-stop").onclick = async () => {
-    $("sr-status").textContent = "停止中…";
-    try {
-      const r = await invoke("screen_record_stop");
-      $("sr-status").textContent = "已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)";
-      $("sr-recording").textContent = "录制中：否";
-      toast("录屏已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)", "success");
-      await loadScreenRecordings();
-      refreshRecState();
-    } catch (e) { $("sr-status").textContent = "停止失败：" + e; toast("停止失败：" + e, "error"); }
-  };
-  $("sr-refresh").onclick = async () => {
-    try {
-      await refreshRecState();
-      await loadScreenRecordings();
-    } catch (e) { $("sr-status").textContent = "刷新失败：" + e; }
-  };
-}
-// 电脑面板的录制指示（真状态，不是装饰）
-async function refreshRecState() {
+// ── 录屏能力（2026-10-19 用户指令）：面板可视化撤除，效果统一落对话流 ──
+// 后端命令保留（screen_record_start/stop/list/delete/status）：CLI / agent 仍可调用；
+// UI 侧只余命令面板入口 + 对话流事件卡（appendFlowEvent，见 10-script-chat），不再占面板一屏。
+async function screenRecordToggle(verb) {
   try {
-    const r = await invoke("screen_record_is_recording");
-    recordingActive = !!r.recording;
-  } catch (_) { /* 探测失败不改状态：宁可不显示，不谎报录制中 */ }
-  applyRecLabels();
+    const r = (verb === "start") ? await invoke("screen_record_start") : await invoke("screen_record_stop");
+    if (verb === "start") {
+      appendFlowEvent("电脑", "录屏开始", r.id || "");
+      toast("录屏已开始：" + (r.id || ""), "success");
+    } else {
+      const dur = r.duration_ms ? " · " + r.duration_ms + "ms" : "";
+      appendFlowEvent("电脑", "录屏停止", (r.id || "") + dur);
+      toast("录屏已停止", "success");
+    }
+    return r;
+  } catch (e) {
+    appendFlowEvent("电脑", "录屏操作失败", String(e));
+    toast("录屏操作失败：" + e, "error");
+  }
 }
 
 // ── 例行（routines_list / routine_register / routine_remove，后端已落）──
@@ -114,6 +64,7 @@ async function loadRoutines() {
       try {
         await invoke("routine_remove", { name: r.name });
         toast("已删除例行：" + r.name, "success");
+        appendFlowEvent("任务", "已删除例行：" + r.name, "");
         await loadRoutines();
       } catch (err) { toast("删除失败：" + err, "error"); }
     };
@@ -152,6 +103,7 @@ function initRoutines() {
     try {
       await invoke("routine_register", { name, intervalSecs: rtFreq, instruction });
       toast("已注册例行：" + name, "success");
+      appendFlowEvent("任务", "已注册例行：" + name, intervalText(rtFreq));
       $("rt-name").value = ""; $("rt-instruction").value = "";
       $("rt-status").textContent = "下限 15 分钟；同名存在即拒（后端判定）。";
       setPanel("computer", true);

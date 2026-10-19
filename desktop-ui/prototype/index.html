@@ -212,6 +212,23 @@ svg{display:block}
   display:flex;flex-direction:column;gap:7px;border-radius:18px;padding:14px 18px;
   background:var(--bubble-bot);color:var(--panel-copy);max-width:min(78%,520px);
 }
+/* 对话流事件卡（2026-10-19 用户指令）：电脑/任务等能力效果统一在对话流可视化。
+   非气泡行：左侧细引线 + 能力标签胶囊，扫读时与消息正文区分；不落库。 */
+.flow-event{
+  align-self:flex-start;max-width:min(78%,520px);display:flex;flex-direction:column;gap:5px;
+  padding:9px 12px;border-left:2px solid var(--panel-line-2);border-radius:0 10px 10px 0;
+  background:var(--panel-2);color:var(--panel-copy);
+}
+.flow-event-head{display:flex;align-items:center;gap:8px}
+.flow-tag{
+  flex:none;border-radius:999px;padding:1.5px 8px;font-size:11.5px;line-height:1.6;
+  background:var(--panel-line);color:var(--panel-muted);
+}
+.flow-tag--computer{background:rgba(70,130,220,.14);color:#5b8fe0}
+.flow-tag--tasks{background:rgba(48,162,75,.14);color:var(--success)}
+.flow-tag--record{background:rgba(214,120,40,.16);color:#d27a3f}
+.flow-event-title{font-size:13.5px;font-weight:500}
+.flow-event-detail{font-size:12.5px;color:var(--panel-muted);word-break:break-all}
 .scroll-bottom{
   position:absolute;right:18px;bottom:14px;display:grid;place-items:center;
   width:32px;height:32px;border-radius:999px;background:var(--panel-line-2);
@@ -627,8 +644,8 @@ pre.payload.short{max-height:180px}
         <button class="menu-row" role="menuitem" data-mode="computer"><span class="nav-ic" data-ic="monitor"></span>电脑</button>
         <div class="menu-sep" role="separator"></div>
         <!-- 2026-10-18 面板整合：审批并入任务（同列待批计数）；记忆/诊断收进设置；
-             搜索交回对话（web_search/web_fetch 是 agent 工具，自动调用，无手操面）；
-             录屏并入电脑（录制本就是屏幕动作）。导航从 8 行收到 3 行。 -->
+             搜索交回对话（web_search/web_fetch 是 agent 工具，自动调用，无手操面）。
+             2026-10-19 用户指令：录屏的功能可视化撤除，效果统一落对话流（电脑标签卡）。 -->
         <button class="menu-row" role="menuitem" data-mode="tasks"><span class="nav-ic" data-ic="tasks"></span>任务<span class="badge-count" id="nav-approval-count" hidden></span></button>
         <div class="menu-sep" role="separator"></div>
         <button class="menu-row" role="menuitem" data-mode="settings"><span class="nav-ic" data-ic="gear"></span>设置</button>
@@ -711,7 +728,6 @@ pre.payload.short{max-height:180px}
     <section class="pmode active" data-mode="computer">
       <div class="panel-head"><span class="panel-title" id="panel-title">电脑</span>
         <div class="panel-actions">
-          <span class="pill" id="rec-pill" hidden><span class="dot"></span>录制中</span>
           <button class="ghost-icon" id="panel-settings" title="设置"><span data-ic="gear"></span></button>
           <button class="ghost-icon panel-x" id="panel-close" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
         </div>
@@ -724,17 +740,9 @@ pre.payload.short{max-height:180px}
       <div class="panel-label">例行</div>
       <div id="routine-list"></div>
       <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
-      <!-- 2026-10-18 整合：录屏曾是独立面板（导航第 6 行），现并入电脑 —— 录制本就是
-           屏幕动作，与「接管控制」同面。ids 原样保留（initScreenRec/loadScreenRecordings 不动）。 -->
-      <div class="panel-label">录屏</div>
-      <div class="btn-row">
-        <button class="primary" id="sr-start">开始录制</button>
-        <button class="danger" id="sr-stop">停止录制</button>
-        <button class="btn-sm" id="sr-refresh" title="刷新录屏列表">刷新</button>
-      </div>
-      <p class="muted" id="sr-status">就绪</p>
-      <p class="muted" id="sr-recording">录制中：否</p>
-      <div id="sr-list"></div>
+      <!-- 2026-10-19 用户指令：录屏的功能可视化撤出面板。能力仍由后端保留
+           （screen_record_* 命令 + 命令面板入口），效果统一在对话流以「电脑」标签卡展示
+           （appendFlowEvent，见 10-script-chat）。 -->
     </section>
     <section class="pmode" data-mode="routine">
       <div class="panel-head head-nav">
@@ -1140,12 +1148,11 @@ function panelTitleText() {
   if (panelMode !== "computer") return PANEL_TITLES[panelMode] || "neobot";
   return activeName() + " 的电脑";
 }
-let recordingActive = false;
-function applyRecLabels() {
-  const pill = $("rec-pill");
-  if (pill) pill.hidden = !recordingActive;
+// 2026-10-19 用户指令：录屏的功能可视化撤出面板（含「录制中」指示）。
+// 这里只维护屏幕标签本身；录屏效果统一落对话流（appendFlowEvent）。
+function applyScreenLabel() {
   const label = $("screen-label");
-  if (label) label.textContent = activeName() + " 的屏幕" + (recordingActive ? " · 录制中" : "");
+  if (label) label.textContent = activeName() + " 的屏幕";
 }
 function setPanel(mode, open) {
   if (mode) panelMode = mode;
@@ -1158,7 +1165,7 @@ function setPanel(mode, open) {
   for (const b of document.querySelectorAll("#sb-menu .menu-row")) b.classList.toggle("active", b.dataset.mode === panelMode && wantOpen);
   const t = $("panel-title");
   if (t) t.textContent = panelTitleText();
-  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshRecState(); refreshDesk().catch(() => {}); applyRecLabels(); loadScreenRecordings().catch(() => {}); }
+  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshDesk().catch(() => {}); applyScreenLabel(); }
   // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
   if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
@@ -1794,75 +1801,25 @@ async function loadApprovals() {
     box.appendChild(d);
   }
 }
-// ── R4c 录屏面：start/stop/list/delete/status（后端已落，UI 此处接线）。
-async function loadScreenRecordings() {
-  const res = await invoke("screen_record_list");
-  const box = $("sr-list"); box.replaceChildren();
-  const items = res.recordings || [];
-  if (!items.length) { box.appendChild(el("p", "暂无录制。")); return; }
-  for (const r of items) {
-    const d = document.createElement("div"); d.className = "card";
-    const head = document.createElement("div"); head.className = "card-header";
-    const badge = el("div", "R"); badge.className = "card-badge";
-    head.appendChild(badge);
-    const hl = document.createElement("div"); hl.className = "card-headline";
-    hl.appendChild(el("div", r.id));
-    hl.appendChild(el("div", (r.duration_ms || 0) + "ms · " + (r.bytes || 0) + " bytes"));
-    head.appendChild(hl);
-    const st = el("span", r.status || "?");
-    st.className = "card-state " + (r.status === "done" ? "ok" : "");
-    head.appendChild(st);
-    d.appendChild(head);
-    const path = el("div", r.path || ""); path.className = "card-desc";
-    d.appendChild(path);
-    const row = document.createElement("div"); row.className = "btn-row";
-    const del = el("button", "删除"); del.className = "danger";
-    del.onclick = async () => {
-      await invoke("screen_record_delete", { id: r.id });
-      await loadScreenRecordings();
-    };
-    row.appendChild(del);
-    d.appendChild(row);
-    box.appendChild(d);
-  }
-}
-function initScreenRec() {
-  $("sr-start").onclick = async () => {
-    $("sr-status").textContent = "录制中…";
-    try {
-      const r = await invoke("screen_record_start");
-      $("sr-status").textContent = "已开始：" + r.id;
-      $("sr-recording").textContent = "录制中：是";
-      toast("录屏已开始：" + r.id, "success");
-      await loadScreenRecordings();
-      refreshRecState();
-    } catch (e) { $("sr-status").textContent = "开始失败：" + e; toast("开始失败：" + e, "error"); }
-  };
-  $("sr-stop").onclick = async () => {
-    $("sr-status").textContent = "停止中…";
-    try {
-      const r = await invoke("screen_record_stop");
-      $("sr-status").textContent = "已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)";
-      $("sr-recording").textContent = "录制中：否";
-      toast("录屏已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)", "success");
-      await loadScreenRecordings();
-      refreshRecState();
-    } catch (e) { $("sr-status").textContent = "停止失败：" + e; toast("停止失败：" + e, "error"); }
-  };
-  $("sr-refresh").onclick = async () => {
-    try {
-      await refreshRecState();
-      await loadScreenRecordings();
-    } catch (e) { $("sr-status").textContent = "刷新失败：" + e; }
-  };
-}
-// 电脑面板的录制指示（真状态，不是装饰）
-async function refreshRecState() {
+// ── 录屏能力（2026-10-19 用户指令）：面板可视化撤除，效果统一落对话流 ──
+// 后端命令保留（screen_record_start/stop/list/delete/status）：CLI / agent 仍可调用；
+// UI 侧只余命令面板入口 + 对话流事件卡（appendFlowEvent，见 10-script-chat），不再占面板一屏。
+async function screenRecordToggle(verb) {
   try {
-    const r = await invoke("screen_record_is_recording");
-    recordingActive = !!r.recording;
-  } catch (_) { /* 探测失败不改状态：宁可不显示，不谎报录制中 */ }
-  applyRecLabels();
+    const r = (verb === "start") ? await invoke("screen_record_start") : await invoke("screen_record_stop");
+    if (verb === "start") {
+      appendFlowEvent("电脑", "录屏开始", r.id || "");
+      toast("录屏已开始：" + (r.id || ""), "success");
+    } else {
+      const dur = r.duration_ms ? " · " + r.duration_ms + "ms" : "";
+      appendFlowEvent("电脑", "录屏停止", (r.id || "") + dur);
+      toast("录屏已停止", "success");
+    }
+    return r;
+  } catch (e) {
+    appendFlowEvent("电脑", "录屏操作失败", String(e));
+    toast("录屏操作失败：" + e, "error");
+  }
 }
 
 // ── 例行（routines_list / routine_register / routine_remove，后端已落）──
@@ -1910,6 +1867,7 @@ async function loadRoutines() {
       try {
         await invoke("routine_remove", { name: r.name });
         toast("已删除例行：" + r.name, "success");
+        appendFlowEvent("任务", "已删除例行：" + r.name, "");
         await loadRoutines();
       } catch (err) { toast("删除失败：" + err, "error"); }
     };
@@ -1948,6 +1906,7 @@ function initRoutines() {
     try {
       await invoke("routine_register", { name, intervalSecs: rtFreq, instruction });
       toast("已注册例行：" + name, "success");
+      appendFlowEvent("任务", "已注册例行：" + name, intervalText(rtFreq));
       $("rt-name").value = ""; $("rt-instruction").value = "";
       $("rt-status").textContent = "下限 15 分钟；同名存在即拒（后端判定）。";
       setPanel("computer", true);
@@ -2152,7 +2111,7 @@ function syncTopbar() {
   if (input) input.placeholder = "给 " + (c ? (c.title || "neobot") : "neobot") + " 发消息…";
   const t = $("panel-title");
   if (t && panelMode === "computer") t.textContent = panelTitleText();
-  applyRecLabels();
+  applyScreenLabel();
 }
 // ── 附件托盘（作曲家 + 号）：本会话库存，与 CLI `neobot attach` 同源 ──
 function fmtSize(n) {
@@ -2186,6 +2145,37 @@ async function refreshAttachTray() {
     chip.appendChild(nm); chip.appendChild(sz); chip.appendChild(x);
     box.appendChild(chip);
   }
+}
+// ── 对话流事件卡（2026-10-19 用户指令）──────────────────────────────
+// 电脑 / 任务等能力的效果统一在对话流可视化（不再各占面板分区）。
+// 标签 = 能力面；卡是本地注记，不落库（刷新线程即散）。
+const FLOW_TAG_CLASS = { "电脑": "computer", "任务": "tasks", "录屏": "record" };
+function appendFlowEvent(tag, title, detail) {
+  const log = $("chat-log");
+  if (!log) return null;
+  const empty = log.querySelector(".empty-thread");
+  if (empty) empty.remove();
+  const row = document.createElement("div");
+  row.className = "flow-event";
+  const head = document.createElement("div");
+  head.className = "flow-event-head";
+  const chip = document.createElement("span");
+  chip.className = "flow-tag flow-tag--" + (FLOW_TAG_CLASS[tag] || "generic");
+  chip.textContent = tag;
+  const t = document.createElement("span");
+  t.className = "flow-event-title";
+  t.textContent = title;
+  head.appendChild(chip); head.appendChild(t);
+  row.appendChild(head);
+  if (detail) {
+    const d = document.createElement("div");
+    d.className = "flow-event-detail";
+    d.textContent = detail;
+    row.appendChild(d);
+  }
+  log.appendChild(row);
+  if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+  return row;
 }
 // 单条消息行（rakazo MessageRow：user 右对齐奶油气泡 / bot 左对齐深底气泡）。
 function appendMessageRow(log, m) {
@@ -2505,7 +2495,8 @@ const ACTIONS = [
   { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
   { label: "会话：搜消息", cli: "读口 convo_search", run: () => { toggleSearch(true); $("chat-search").focus(); } },
   { label: "会话：刷新列表", cli: "读口 convo_list（含 preview / last_at / task_count）", run: () => refreshConvoList().catch(() => {}) },
-  { label: "电脑：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop（2026-10-18 并入电脑面）", run: () => { setPanel("computer", true); loadScreenRecordings().catch(() => {}); } },
+  { label: "电脑：开始录屏", cli: "写口 screen_record_start（2026-10-19：效果落对话流，不占面板）", run: () => screenRecordToggle("start") },
+  { label: "电脑：停止录屏", cli: "写口 screen_record_stop（2026-10-19：效果落对话流，不占面板）", run: () => screenRecordToggle("stop") },
   { label: "设置：通用 / 模型 / 插件", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
   { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
   { label: "连通性：目标预检", cli: "读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）", run: () => probeChatTarget(true).catch(() => {}) },
@@ -2690,7 +2681,7 @@ async function boot() {
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); togglePanel(); }
   });
-  initChat(); initPanelResizer(); initScreenRec(); initRoutines(); initPalette();
+  initChat(); initPanelResizer(); initRoutines(); initPalette();
   syncTopbar();
   renderDesktop($("mini-desk"), false);
   setPanel("computer", true);
@@ -2707,12 +2698,10 @@ async function boot() {
   await refreshConvoList().catch(() => {});
   await loadConvos().catch(() => {});
   await refreshDesk().catch(() => {});
-  refreshRecState();
   loadRoutines().catch(() => {});
   await loadTasks().catch(() => {});
   await loadSettings().catch(() => {});
   await loadApprovals().catch(() => {});
-  await loadScreenRecordings().catch(() => {});
   // 启动期依赖提示（2026-10-19）：P0「发送才见错」的收口 —— boot 即探，未就绪亮横幅。
   await probeChatTarget(false).catch(() => {});
   $("ping-out").textContent = "本地 shell 就绪";

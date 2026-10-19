@@ -65,7 +65,6 @@
     <section class="pmode active" data-mode="computer">
       <div class="panel-head"><span class="panel-title" id="panel-title">电脑</span>
         <div class="panel-actions">
-          <span class="pill" id="rec-pill" hidden><span class="dot"></span>录制中</span>
           <button class="ghost-icon" id="panel-settings" title="设置"><span data-ic="gear"></span></button>
           <button class="ghost-icon panel-x" id="panel-close" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
         </div>
@@ -78,17 +77,9 @@
       <div class="panel-label">例行</div>
       <div id="routine-list"></div>
       <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
-      <!-- 2026-10-18 整合：录屏曾是独立面板（导航第 6 行），现并入电脑 —— 录制本就是
-           屏幕动作，与「接管控制」同面。ids 原样保留（initScreenRec/loadScreenRecordings 不动）。 -->
-      <div class="panel-label">录屏</div>
-      <div class="btn-row">
-        <button class="primary" id="sr-start">开始录制</button>
-        <button class="danger" id="sr-stop">停止录制</button>
-        <button class="btn-sm" id="sr-refresh" title="刷新录屏列表">刷新</button>
-      </div>
-      <p class="muted" id="sr-status">就绪</p>
-      <p class="muted" id="sr-recording">录制中：否</p>
-      <div id="sr-list"></div>
+      <!-- 2026-10-19 用户指令：录屏的功能可视化撤出面板。能力仍由后端保留
+           （screen_record_* 命令 + 命令面板入口），效果统一在对话流以「电脑」标签卡展示
+           （appendFlowEvent，见 10-script-chat）。 -->
     </section>
     <section class="pmode" data-mode="routine">
       <div class="panel-head head-nav">

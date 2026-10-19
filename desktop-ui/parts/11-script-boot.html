@@ -10,7 +10,8 @@ const ACTIONS = [
   { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
   { label: "会话：搜消息", cli: "读口 convo_search", run: () => { toggleSearch(true); $("chat-search").focus(); } },
   { label: "会话：刷新列表", cli: "读口 convo_list（含 preview / last_at / task_count）", run: () => refreshConvoList().catch(() => {}) },
-  { label: "电脑：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop（2026-10-18 并入电脑面）", run: () => { setPanel("computer", true); loadScreenRecordings().catch(() => {}); } },
+  { label: "电脑：开始录屏", cli: "写口 screen_record_start（2026-10-19：效果落对话流，不占面板）", run: () => screenRecordToggle("start") },
+  { label: "电脑：停止录屏", cli: "写口 screen_record_stop（2026-10-19：效果落对话流，不占面板）", run: () => screenRecordToggle("stop") },
   { label: "设置：通用 / 模型 / 插件", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
   { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
   { label: "连通性：目标预检", cli: "读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）", run: () => probeChatTarget(true).catch(() => {}) },
@@ -195,7 +196,7 @@ async function boot() {
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); togglePanel(); }
   });
-  initChat(); initPanelResizer(); initScreenRec(); initRoutines(); initPalette();
+  initChat(); initPanelResizer(); initRoutines(); initPalette();
   syncTopbar();
   renderDesktop($("mini-desk"), false);
   setPanel("computer", true);
@@ -212,12 +213,10 @@ async function boot() {
   await refreshConvoList().catch(() => {});
   await loadConvos().catch(() => {});
   await refreshDesk().catch(() => {});
-  refreshRecState();
   loadRoutines().catch(() => {});
   await loadTasks().catch(() => {});
   await loadSettings().catch(() => {});
   await loadApprovals().catch(() => {});
-  await loadScreenRecordings().catch(() => {});
   // 启动期依赖提示（2026-10-19）：P0「发送才见错」的收口 —— boot 即探，未就绪亮横幅。
   await probeChatTarget(false).catch(() => {});
   $("ping-out").textContent = "本地 shell 就绪";

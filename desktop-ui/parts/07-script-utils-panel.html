@@ -144,12 +144,11 @@ function panelTitleText() {
   if (panelMode !== "computer") return PANEL_TITLES[panelMode] || "neobot";
   return activeName() + " 的电脑";
 }
-let recordingActive = false;
-function applyRecLabels() {
-  const pill = $("rec-pill");
-  if (pill) pill.hidden = !recordingActive;
+// 2026-10-19 用户指令：录屏的功能可视化撤出面板（含「录制中」指示）。
+// 这里只维护屏幕标签本身；录屏效果统一落对话流（appendFlowEvent）。
+function applyScreenLabel() {
   const label = $("screen-label");
-  if (label) label.textContent = activeName() + " 的屏幕" + (recordingActive ? " · 录制中" : "");
+  if (label) label.textContent = activeName() + " 的屏幕";
 }
 function setPanel(mode, open) {
   if (mode) panelMode = mode;
@@ -162,7 +161,7 @@ function setPanel(mode, open) {
   for (const b of document.querySelectorAll("#sb-menu .menu-row")) b.classList.toggle("active", b.dataset.mode === panelMode && wantOpen);
   const t = $("panel-title");
   if (t) t.textContent = panelTitleText();
-  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshRecState(); refreshDesk().catch(() => {}); applyRecLabels(); loadScreenRecordings().catch(() => {}); }
+  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshDesk().catch(() => {}); applyScreenLabel(); }
   // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
   if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});

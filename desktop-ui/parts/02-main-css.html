@@ -63,6 +63,23 @@
   display:flex;flex-direction:column;gap:7px;border-radius:18px;padding:14px 18px;
   background:var(--bubble-bot);color:var(--panel-copy);max-width:min(78%,520px);
 }
+/* 对话流事件卡（2026-10-19 用户指令）：电脑/任务等能力效果统一在对话流可视化。
+   非气泡行：左侧细引线 + 能力标签胶囊，扫读时与消息正文区分；不落库。 */
+.flow-event{
+  align-self:flex-start;max-width:min(78%,520px);display:flex;flex-direction:column;gap:5px;
+  padding:9px 12px;border-left:2px solid var(--panel-line-2);border-radius:0 10px 10px 0;
+  background:var(--panel-2);color:var(--panel-copy);
+}
+.flow-event-head{display:flex;align-items:center;gap:8px}
+.flow-tag{
+  flex:none;border-radius:999px;padding:1.5px 8px;font-size:11.5px;line-height:1.6;
+  background:var(--panel-line);color:var(--panel-muted);
+}
+.flow-tag--computer{background:rgba(70,130,220,.14);color:#5b8fe0}
+.flow-tag--tasks{background:rgba(48,162,75,.14);color:var(--success)}
+.flow-tag--record{background:rgba(214,120,40,.16);color:#d27a3f}
+.flow-event-title{font-size:13.5px;font-weight:500}
+.flow-event-detail{font-size:12.5px;color:var(--panel-muted);word-break:break-all}
 .scroll-bottom{
   position:absolute;right:18px;bottom:14px;display:grid;place-items:center;
   width:32px;height:32px;border-radius:999px;background:var(--panel-line-2);

@@ -69,7 +69,7 @@ function syncTopbar() {
   if (input) input.placeholder = "给 " + (c ? (c.title || "neobot") : "neobot") + " 发消息…";
   const t = $("panel-title");
   if (t && panelMode === "computer") t.textContent = panelTitleText();
-  applyRecLabels();
+  applyScreenLabel();
 }
 // ── 附件托盘（作曲家 + 号）：本会话库存，与 CLI `neobot attach` 同源 ──
 function fmtSize(n) {
@@ -103,6 +103,37 @@ async function refreshAttachTray() {
     chip.appendChild(nm); chip.appendChild(sz); chip.appendChild(x);
     box.appendChild(chip);
   }
+}
+// ── 对话流事件卡（2026-10-19 用户指令）──────────────────────────────
+// 电脑 / 任务等能力的效果统一在对话流可视化（不再各占面板分区）。
+// 标签 = 能力面；卡是本地注记，不落库（刷新线程即散）。
+const FLOW_TAG_CLASS = { "电脑": "computer", "任务": "tasks", "录屏": "record" };
+function appendFlowEvent(tag, title, detail) {
+  const log = $("chat-log");
+  if (!log) return null;
+  const empty = log.querySelector(".empty-thread");
+  if (empty) empty.remove();
+  const row = document.createElement("div");
+  row.className = "flow-event";
+  const head = document.createElement("div");
+  head.className = "flow-event-head";
+  const chip = document.createElement("span");
+  chip.className = "flow-tag flow-tag--" + (FLOW_TAG_CLASS[tag] || "generic");
+  chip.textContent = tag;
+  const t = document.createElement("span");
+  t.className = "flow-event-title";
+  t.textContent = title;
+  head.appendChild(chip); head.appendChild(t);
+  row.appendChild(head);
+  if (detail) {
+    const d = document.createElement("div");
+    d.className = "flow-event-detail";
+    d.textContent = detail;
+    row.appendChild(d);
+  }
+  log.appendChild(row);
+  if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+  return row;
 }
 // 单条消息行（rakazo MessageRow：user 右对齐奶油气泡 / bot 左对齐深底气泡）。
 function appendMessageRow(log, m) {
