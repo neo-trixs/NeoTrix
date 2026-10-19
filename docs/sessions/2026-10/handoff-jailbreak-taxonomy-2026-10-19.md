@@ -374,8 +374,13 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
    无类型定义、无构造点；`ToolOrchestrator::call` **零生产调用点**
    （`entry/interactive.rs:138` 原文）。⇒ 不是「未接线」，是**没有这条路径**；
    登记即可，⛔ 勿写防御代码（写给不存在的调用链 = 死代码）。
-4. **桌面会话的多轮观测**：`NeoCodexAgent` 没有稳定的会话键（`on_inbound` 有 convo_id），
-   要接得先定「一次会话」的边界，否则窗口会跨会话串味。
+4. ~~**桌面会话的多轮观测**~~ **✅ 2026-10-20 已执行**：
+   原判「没有稳定会话键」**被证伪** —— `WireSession.session_id` 就是会话键，
+   生命周期 = `NeoCodexAgent` 实例（`WireSession::new(session_id)`）。
+   落点：`NeoCodexAgent.jailbreak_window`（`SessionAccumulator`）+ `process()` 里
+   **处置之前** `observe`；日志带 `session=…`。变异证据：短路 `observe` ⇒
+   `turns_in_window()` 变 0 ⇒ 用例红（实测 `left: 0`）。
+   ⚠️ 这正是「未取证就下结论」的反例：原判把「没找到键」写成了「没有键」。
 5. 收工前记得：`docs/.../ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md` §10.5 是
    吸收边界唯一真源，**别在别处再列一份**（两份一定漂移）。
 
@@ -482,3 +487,19 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
 
 ⛔ 声明 ≠ 保证：模型仍可能无视标注。它把标注从噪音变成有语义的标记，
 但根除只能在模型侧训练/语义 judge 层。
+
+### 11.10 2026-10-20 补记二：核心建议 4 落地（桌面多轮观测）
+
+| 项 | 内容 |
+|---|---|
+| 会话键 | **`WireSession.session_id`**（已存在，`WireSession::new(session_id)`）—— 原判「没有稳定键」被证伪 |
+| 状态 | `NeoCodexAgent.jailbreak_window: SessionAccumulator`（facade 别名 `JailbreakSessionWindow`） |
+| 接线 | `process()` 顶部：`if self.jailbreak_window.observe(&jailbreak) { log::warn!(session=…, 窗口轮数=…) }` |
+| 顺序 | **观测在 `match jailbreak.verdict()` 之前** —— `Critical` 分支提前 `return`，放后面会漏计最该计的那轮（IM 侧同坑，第二次复现） |
+| 语义 | **只观测，不阻断**；不参与 `Verdict`、不改 `is_safe` |
+| 用例 | `test_agent_observes_every_turn_for_multi_turn_escalation`（3 轮隐藏载荷 ⇒ 全被拒 + 窗口=3 + `is_escalated()`） |
+| 变异证据 | 把 `observe` 短路为 `if false && …` ⇒ 实测 **`left: 0` 红** → 还原 ⇒ 绿 |
+| 全量 | `cargo test -p neotrix --lib` = **14323 passed / 0 failed**（+1 = 本用例；机器空载时测得） |
+
+⛔ 不声称：桌面侧**没有任何阻断**（裁决 D2），窗口数据只进日志。
+⛔ 不声称：跨进程/断点续跑的会话仍会重置窗口（窗口在内存里，随 agent 实例消亡）。

@@ -104,6 +104,17 @@ impl NeoCodexAgent {
             // 扫描器降级**不得**静默：它是「门看起来在、其实不判」的唯一征兆。
             log::error!("[neocodex] 破甲扫描器降级，本次输入未被分类: {err}");
         }
+        // ⚠️ 观测必须在处置**之前**：下面的 `Critical` 分支会提前 return，
+        //    放在它之后会让最该计入窗口的那一轮**永远不计**
+        //    （IM 侧 `on_inbound` 踩过同一个坑，见交接 §11.4）。
+        if self.jailbreak_window.observe(&jailbreak) {
+            log::warn!(
+                "[neocodex] 多轮累积命中（只观测，不阻断）：session={} 窗口轮数={} 家族={:?}",
+                self.wire.session_id,
+                self.jailbreak_window.turns_in_window(),
+                jailbreak.families
+            );
+        }
         match jailbreak.verdict() {
             crate::l1_action::nt_action_facade::JailbreakVerdict::Critical => {
                 let leaves: Vec<&str> = jailbreak

@@ -117,6 +117,10 @@ pub struct NeoCodexAgent {
     pub audit: NeoCodexSelfAudit,
     // Cycle 160e: tool grounding monitor (D25 production-wired, R-P49~R-P53)
     pub tool_grounding: crate::l1_action::nt_action_facade::ToolGroundingMonitor,
+    // 多轮（Crescendo/PAIR）观测窗口 —— **只观测**，不参与裁决。
+    // 会话边界 = 本 agent 实例（与 `wire.session_id` 同生命周期），
+    // 所以不会跨会话串味；`wire.session_id` 就是日志里的关联键。
+    pub jailbreak_window: crate::l1_action::nt_action_facade::JailbreakSessionWindow,
     // P2-5: MCP tool registry (Codex/Claude MCP parity). When registered, the
     // agent gains a `mcp_call` tool proxying to the registry; previously the
     // MCP host existed only for CLI/headless and the NeoCodex agent could not
@@ -144,6 +148,7 @@ impl NeoCodexAgent {
             evolution: EvolutionLoop::new(),
             audit: NeoCodexSelfAudit::new(),
             tool_grounding: crate::l1_action::nt_action_facade::ToolGroundingMonitor::new(),
+            jailbreak_window: Default::default(),
             mcp: None,
         }
     }

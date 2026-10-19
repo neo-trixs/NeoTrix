@@ -533,7 +533,7 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
 | neobot 工具回灌标注 | **1 passed**（新） |
 | neobot `prompt_guard`（模型侧声明） | **3 passed**（幂等/空提示/原文保留，均断言声明只出现一次） |
 | neobot gateway（`--features gateway-http`） | 34 passed |
-| **整仓 `cargo xl`**（`cargo test -p neotrix --lib`，机器空载） | **14322 passed / 0 failed**（第一轮曾 1 红，归因与修法见交接 §11.7） |
+| **整仓 `cargo xl`**（`cargo test -p neotrix --lib`，机器空载） | **14323 passed / 0 failed**（第一轮曾 1 红，归因与修法见交接 §11.7；+1 = 桌面多轮观测用例） |
 
 ### 10.7 模型侧声明（2026-10-20 补记）：标注头必须有定义
 
@@ -560,3 +560,13 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
   教训：**往系统提示里加自由文本 = 往全仓的字符串搜索空间里加噪声**；
   只有全量档能看到它，`cargo xl` 定向跑不出来。
 | 变异 | ACP 闸摘除 ⇒ 红；`s.text`→原文 ⇒ 红（均已还原并复跑绿） |
+
+### 10.8 桌面侧多轮观测（2026-10-20 补记）
+
+- 原判「桌面没有稳定会话键」**错**：`WireSession.session_id` 就是键，生命周期 =
+  `NeoCodexAgent` 实例 ⇒ 不存在「跨会话串味」问题（同一 agent 被复用来跑不同会话
+  是调用方用法错误，不是窗口缺陷）。
+- 落点：`NeoCodexAgent.jailbreak_window` + `process()` **处置之前** `observe`；
+  变异证据见交接 §11.10。
+- 教训：**「我没找到」≠「不存在」**。原判写进 §11.4 时没有 grep 过 `session_id`；
+  下一窗若照做会去「新建会话键」，重复实现一个已在 `wire` 里的机制。

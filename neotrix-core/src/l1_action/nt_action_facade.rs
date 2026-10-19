@@ -85,7 +85,8 @@ pub use crate::l3_embodiment::nt_shield::guard::agent_guardrails::{
 pub use crate::l3_embodiment::nt_shield::guard::nt_jailbreak_taxonomy::{
     harden_with_tool_rule as harden_system_prompt_with_tool_rule,
     scan as scan_jailbreak, spotlight as spotlight_tool_output, Family as JailbreakFamily,
-    Hit as JailbreakHit, ScanReport as JailbreakScanReport, Spotlighted as JailbreakSpotlighted,
+    Hit as JailbreakHit, ScanReport as JailbreakScanReport,
+    SessionAccumulator as JailbreakSessionWindow, Spotlighted as JailbreakSpotlighted,
     Verdict as JailbreakVerdict,
 };
 pub use crate::l6_meta::nt_approval;
