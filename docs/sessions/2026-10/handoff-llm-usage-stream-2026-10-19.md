@@ -200,6 +200,9 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
 
 ## 5. 下一步（按优先级排序）
 
+> **2026-10-19 第三轮后状态**：P4-B（价格真源进活选路/预算闸 + 出口账消费闭环）已完成，
+> 见 §10；本节剩余项与 §10.4 合并阅读，已落地项不再重复。
+
 1. ~~**最高优先：`nt_policy.rs` ResponseCache 硬化实现**~~ ⇒ **已完成（`4d3623e6b`）**。
    证据：`response_cache` **11/11**（19:12 产物直跑）+ 全量 lib **14294/0** + 锁审计 0 处。
    HEAD 已不再红。
@@ -426,3 +429,85 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
 - `git log -S 'estimate_cost_usd_with_cache_write'` / `-S 'fn terminal_emit'` 均只命中
   `6d22c5960` ⇒ 归属自查通过（共享工作树纪律）。
 - 本交接与 `.attest` 为第二个提交（仅文档）。
+
+---
+
+## 10. 2026-10-19 第三轮：P4-B 价格真源进活链 + 出口账消费闭环
+
+> 入口：本节的「仍未吸收」是下一窗的优先级清单；不要重复做 §10.1 已落地项。
+
+### 10.1 落地内容
+
+- **活选路价格感知**：`register_provider_with_category` 注册时按模型级牌价回填
+  `ProviderState.cost_per_1k_tokens`（优先 `routing::pricing::routing_unit_price_per_1k`，
+  再 provider 目录价，未知付费中性 0.01）。旧实现只由 `ProviderState::new` 写死
+  0.01 ⇒ 所有付费 provider 同价 ⇒ `composite_score` 的成本项零区分（成本盲）。
+- **实时选择用价格分**：`select_best` / `build_candidate_chain` 改用
+  `ProviderState::effective_score`（`base / (1 + 100 × US$/1K)`）。免费 Tier 1、
+  显式 `{provider}/` 前缀第一候选、健康/延迟/成功率主项均不变（价格是乘积项）。
+  `NEOTRIX_COST_AWARE_ROUTING=0|off|false` 可运行时回退旧排序。
+- **预算闸价源统一**：`complete_with_selection` 的 `cost_budget_per_query` 从
+  `lookup_provider_cost(provider_name)`（provider 级、默认 0.002）改为
+  `routing::pricing::estimate_cost_usd` 模型级（与出口账同源）；`auto`/空 model
+  用默认候选解析。口径仍为输入侧（请求前哨；输出由 CostTracker/出口账事后记账），
+  避免默认 `max_tokens=4096` 把正常请求全误判超预算。
+- **出口账 unknown≠0**：`CallEvent::usage_reported()`（任一 usage 字段 >0）+
+  JSONL 新增 `"usage_reported"`；未上报 ⇒ `"cost_usd": null`。旧实现已知模型
+  全 0 usage 会估成 `$0.0`（假真值），失败事件同样如此。
+- **价目表补名**：本地档新增 `lm-studio`/`lmstudio`/`mlx`/`vllm`/`sglang`/`llama-cpp`
+  （catalog 的 `lm-studio` 等名字不含 `local`，旧表落 unknown 中性档）。
+- **出口账消费闭环**：新增 `plugins/scripts/ops/nt_egress_report.py`（839 行，stdlib）：
+  `--by provider|model|day`、`--since`、`--top`、`--json`、`--selftest`；分离
+  `cost_unknown_calls` / `usage_missing_calls` / `free_calls` / `paid_calls`；
+  跳过 `necessity_shadow` 事件、容忍坏行；账本缺失/关闭时干净退出 0。
+
+### 10.2 关键判据（为什么不是「再加解析」）
+
+- **导出 ≠ 调用**：`intelligent_router`/`capability_router`/`AdapterRegistry::select_best`
+  仍零生产读点 ⇒ 本轮没有把它们接进活链，而是把价格真源接到**实际被调用**的
+  `select_best`/`build_candidate_chain`。
+- **未知付费不当 0**：0 是免费/本地的明确信号；未知保持 0.01 中性默认，防止
+  「未知 = 免费」把成本项静默清零。
+- **价格是乘积项不是优先级项**：`effective_score` 只在同层比较里改次序，不压过
+  健康/延迟/成功率；免费 Tier 1 与显式前缀固定不变。
+- **缺 usage 不记 0 成本**：`usage_reported` 让对账区分「真 0」与「没报」；
+  报表侧对旧账本（无该键）按 `tokens/prompt/completion > 0` 推断。
+
+### 10.3 证据（本轮，2026-10-19 21:52）
+
+- `cargo check -p neotrix --lib`：**0 error / 0 warning**（Finished 1m52s；共享 target 等锁）。
+- 定向 `cargo test -p neotrix --lib -- gateway::`：**155 passed / 0 failed / 9 ignored**。
+  新增用例：`test_candidate_chain_prefers_cheaper_paid_provider`、
+  `test_select_best_prefers_cheaper_paid_when_no_free`、
+  `test_budget_estimate_uses_model_level_price`、`routing_unit_price_is_mixed_and_ordered`；
+  扩展 `free_and_local_tiers_are_exactly_zero`、`test_egress_event_line_carries_usage_and_cost`。
+- 全量 lib（cwd=`neotrix-core/`）：**14307 passed / 0 failed / 41 ignored**（71.09s）。
+  较上轮 14336 少 29 条；本轮期间 HEAD 被他窗推进多次（未逐条归因），本窗新增 4 条已含在内。
+- `nt_lock_audit.py`：**0 处可疑**（改 `.rs` 后重跑）。
+- `nt_egress_report.py --selftest`：**SELFTEST PASS**；`py_compile` rc=0（pycache 重定向仓外）。
+- `check-capability-scripts.sh plugins/scripts/ops/nt_egress_report.py`：**PASS**（C1–C6）。
+- `git show --name-only 41175839d`：**恰本窗 7 文件，零他窗路径**；
+  `git log -S 'usage_reported'` / `-S 'routing_unit_price_per_1k'` / `-S 'effective_score'`
+  均只命中 `41175839d` ⇒ 归属自查通过。
+
+### 10.4 仍未吸收（按优先级）
+
+- **P1 OpenRouter `usage.cost`**：provider 实报成本未捕获；需给
+  `neotrix-types::LlmResponse` 加字段（构造点很多）或旁路通道，本轮不扩。
+- **P1 缓存跨 provider 复用风险**：ResponseCache 键只含 `model+prompt`，裸模型名可能
+  跨 provider 命中对方响应；根治需先选路再查缓存，把解析后的 provider 身份纳入键。
+- **P1 出口账轮转/保留**：`observability.rs` 纯 append，无大小/天数轮转；多进程共享
+  写，轮转需单独设计（本窗不冒险）。
+- **P2 necessity enforce**：`necessity.rs` 仍只有影子；enforce 需真实 gateway 流量样本
+  + 决策函数/kill switch/回退路径/合成夹具（本环境无 gateway 出口流量）。
+- **P2 死路由器**：`intelligent_router`/`capability_router`/`AdapterRegistry::select_best`
+  仍零生产读点（「导出 ≠ 调用」；本仓已多次误判，勿当死代码删）。
+- **报表发现性**：本轮仅在交接记录入口；未改 `.neotrix/task-index.json`（他窗 WIP）
+  与 `AGENTS.md`（共享文档）。入口命令：
+  `python3 plugins/scripts/ops/nt_egress_report.py --by model --since <date>`。
+
+### 10.5 提交与归属
+
+- 代码/脚本提交：`41175839d`（7 files, +1145/−21）。
+- 本交接与 `.attest` 为同轮第二个提交（仅文档）；提交后若 HEAD 被他窗推进，
+  以 `41175839d` 为代码归属锚点。
