@@ -12,7 +12,6 @@
 //!   - 增量学习: 每次成功编辑都存入 history, 下次可用
 //!   - 回滚安全: git-based 保护, 失败自动回退
 
-pub mod ast_searcher; // ⛔ 未接线（零生产消费者，T2 2026-10-19 裁决见其文件头：退役/接线二择一待裁决）
 pub mod code_writer;
 pub mod edit_history;
 pub mod evolution_loop_provider;
@@ -25,7 +24,6 @@ pub mod semantic_entropy;
 pub mod template_registry;
 pub mod yagni_ladder;
 
-pub use ast_searcher::{AstCodeSearcher, AstQuery, CodeMatch}; // 同上：重导出无调用方（T2 2026-10-19）
 pub use code_writer::{CodeContentEntropy, CodeGenRequest, CodeGenResult, SelfCodeWriter};
 pub use edit_history::EditHistoryTracker;
 pub use pattern_extractor::PatternExtractor;
