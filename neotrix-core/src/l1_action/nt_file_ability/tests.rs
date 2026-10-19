@@ -63,6 +63,13 @@ fn test_replace_placeholder_docx() {
 
 /// 构造多 sheet 测试夹具: sheet1 = "修改版" (表头+数据+公式), sheet2 = "原始"
 fn xlsx_fixture() -> PathBuf {
+    // 2026-10-19 修（enum2 实锤）：原实现「`!path.exists()` 检查 + 原地 save」在
+    //   lib 并行测试下构成竞态 —— 两个测试同时进入时，后者可能看到**半写**的
+    //   prices.xlsx 并直接使用 ⇒ FileAbility::open 报
+    //   InvalidArchive("Could not find EOCD")（test_xlsx_sheet_index_boundaries
+    //   在全量枚举中翻红、单跑绿）。改为「写进程内唯一临时名 + 原子 rename 发布」
+    //   ⇒ 路径要么不存在、要么是完整文件（reader 无半写窗口）。
+    static XLSX_FIXTURE_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("prices.xlsx");
@@ -81,7 +88,12 @@ fn xlsx_fixture() -> PathBuf {
         xw.sheet_set_cell(s1, 3, 1, CellData::Formula("B2+B3".into()));
         xw.sheet_set_cell(s2, 0, 0, CellData::String("备注".into()));
         xw.sheet_set_cell(s2, 1, 0, CellData::String("原始数据".into()));
-        xw.save(&path).expect("save xlsx fixture");
+        let tmp = dir.join(format!(
+            "prices.tmp.{}",
+            XLSX_FIXTURE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        xw.save(&tmp).expect("save xlsx fixture");
+        std::fs::rename(&tmp, &path).expect("publish xlsx fixture");
     }
     path
 }

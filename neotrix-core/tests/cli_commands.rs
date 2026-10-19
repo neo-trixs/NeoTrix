@@ -60,36 +60,43 @@ fn completions_unsupported_shell_errors() {
         .stderr(predicate::str::contains("unsupported shell"));
 }
 
-// ── 智能命令整合: 未知子命令回退到交互式命令注册表 ──
+// ── 未知子命令行为（2026-10-19 按实改写）──
+//
+// 历史注记（勘正，不删原判）：原三测断言 kb//kb/kbl「回退到交互式命令注册表」
+// 并输出 "Knowledge Base"。该回退层**已从产品删除**（main.rs 注释
+// 「cli::commands removed」），现行行为 = clap 未知子命令 ⇒ rc=2 +
+// "unrecognized subcommand" 诊断到 stderr。且这三测试在 CI 的 T2 步骤里
+// **从未运行过**（原 set -e 循环只跑 shard 1/4，直到 run-66 聚合修复才可能
+// 暴露），化石状态无 CI 侧目击。本机全新二进制逐条复验后按实改写。
 
 #[test]
-fn unknown_subcommand_falls_back_to_registry() {
-    // `neotrix kb` → clap 未知子命令 → 回退 registry `/kb`
+fn unknown_subcommand_errors_with_clap_diagnostic() {
+    // `neotrix kb` ⇒ clap 未知子命令（回退层已删）：rc=2 + 诊断到 stderr。
     let mut cmd = Command::cargo_bin("neotrix").unwrap();
     cmd.args(["kb"])
         .assert()
-        .success()
-        .stdout(predicate::str::contains("Knowledge Base"));
+        .code(2)
+        .stderr(predicate::str::contains("unrecognized subcommand"));
 }
 
 #[test]
-fn slash_command_directly_from_cli() {
-    // `neotrix /kb` → 直接斜杠命令
+fn slash_command_errors_outside_interactive_tui() {
+    // `neotrix /kb` 同上（斜杠命令只在交互式 TUI 内有效）。
     let mut cmd = Command::cargo_bin("neotrix").unwrap();
     cmd.args(["/kb"])
         .assert()
-        .success()
-        .stdout(predicate::str::contains("Knowledge Base"));
+        .code(2)
+        .stderr(predicate::str::contains("unrecognized subcommand"));
 }
 
 #[test]
-fn fuzzy_subcommand_matches_registry() {
-    // `neotrix kbl` → 编辑距离模糊匹配 → /kb
+fn fuzzy_subcommand_no_longer_falls_back() {
+    // `neotrix kbl` 同上（原「编辑距离模糊匹配 → /kb」断言随回退层一并退役）。
     let mut cmd = Command::cargo_bin("neotrix").unwrap();
     cmd.args(["kbl"])
         .assert()
-        .success()
-        .stdout(predicate::str::contains("Knowledge Base"));
+        .code(2)
+        .stderr(predicate::str::contains("unrecognized subcommand"));
 }
 
 #[test]
@@ -184,12 +191,15 @@ fn config_help_exits_0() {
 }
 
 #[test]
-fn evidence_help_exits_0() {
+fn evidence_is_not_a_subcommand_exits_2() {
+    // 2026-10-19 按实改写（化石）：`evidence` 已不是子命令（本机全仓复验：
+    // `--help` 段落、guard/consciousness 帮助均无此名；原「回退注册表」层已删）。
+    // 现行行为 = rc=2 + clap 诊断（改名随实，原名 evidence_help_exits_0 已不成立）。
     let mut cmd = Command::cargo_bin("neotrix").unwrap();
     cmd.args(["evidence", "--help"])
         .assert()
-        .success()
-        .stdout(predicate::str::contains("Usage:"));
+        .code(2)
+        .stderr(predicate::str::contains("unrecognized subcommand"));
 }
 
 #[test]

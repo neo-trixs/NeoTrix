@@ -28,6 +28,9 @@ nt_ci_wiring — CI 步骤接线的结构性守门。
   (U) 不可达检测：一个步骤若是 `continue-on-error: true`，或其 `if:` 条件里
       出现永假形态（实测没见过，但留着），则视为**结构上可缺席** ⇒ 判红。
       （GitHub Actions 语义：continue-on-error 的步骤失败不红，等于把门删了。）
+      2026-10-19 扩展「verdict 模式」：若同文件内**后续**步骤引用
+      `${{ steps.<本步 id>.outcome }}`（如 job 末的聚合退出步），失败被显式
+      重挂 ⇒ 不算删门。双向判据见 selftest（无引用红 / 后续引用绿 / 前置引用红）。
 
   (L) 本地↔CI 双向对账：`scripts/ops/` 下所有可执行的门脚本（.mjs / .sh / .py），
       必须至少**一个**出现在某个 workflow 的 run 里，**或**在
@@ -57,6 +60,10 @@ COVERAGE = os.path.join(ROOT, "plugins", "scripts", "ops", "nt_gate_coverage.py"
 _DIST_MARKERS = ("dist", "UI_DIST", "frontendDist", "neobot-ui/dist", "/dist/")
 # `run:` 里出现这些标记 ⇒ 该步骤**产出** dist
 _BUILD_MARKERS = ("vite build", "pnpm run build", "pnpm build", "tsc --noEmit")
+
+# (U) verdict 模式：步骤失败被后续步骤用 outcome 读取的引用形态。
+# yaml 渲染前是字面量 `${{ steps.<id>.outcome }}`（可带空格）。
+_COE_VERDICT_RE = re.compile(r"\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outcome\s*\}\}")
 
 
 def _yaml_steps() -> list[tuple[str, dict]]:
@@ -112,7 +119,9 @@ def _yaml_steps() -> list[tuple[str, dict]]:
                 # (U) 臂读这两键判「结构不可达 / 失败不红」；不回退捕获 ⇒ 该臂在
                 # runner（无 pyyaml）上静默失效（与 (O) 同病）。缩进窗 [6,8]：
                 # ≥6 防误吞 job 级键（惯例 2/4），≤8 防吞 `with:` 的输入键（惯例 10）。
-                mk = re.match(r"(if|continue-on-error)\s*:\s*(.*)$", s)
+                # 2026-10-19：补 `id:` —— (U) 的 verdict 模式（读 `steps.<id>.outcome`）
+                # 需要它；不补则回退模式按「无 id」判红 ⇒ runner 假红。
+                mk = re.match(r"(if|continue-on-error|id)\s*:\s*(.*)$", s)
                 if mk and 6 <= indent <= 8 and cur is not None:
                     cur[mk.group(1)] = mk.group(2).strip()
                     if in_run:
@@ -214,9 +223,30 @@ def check_order(steps: list[tuple[str, dict]]) -> list[str]:
 
 
 def check_unreachable(steps: list[tuple[str, dict]]) -> list[str]:
-    """(U)：continue-on-error 的步骤 = 失败不红 = 结构上可缺席。"""
+    """(U)：continue-on-error 的步骤 = 失败不红 = 结构上可缺席。
+
+    2026-10-19 扩展「verdict 模式」（run-66 实驱动）：同文件内**后续**步骤的
+    run/if 引用 `${{ steps.<本步 id>.outcome }}` ⇒ 失败被显式重挂（典型：job 末
+    「Job verdict」聚合 outcome 后 exit 1）⇒ 失败仍有出口 ⇒ 不算删门。
+    顺序有意判严：引用**在前**的步骤在运行时不可能捕获本步失败（GHA 语义）
+    ⇒ 仍判红（selftest 有此死态）。
+    """
     bad = []
-    for fn, st in steps:
+    # 先收集各文件内所有 outcome 引用出现的位置（顺序语义用）
+    refs_by_file: dict[str, list[tuple[int, set[str]]]] = {}
+    for idx, (fn, st) in enumerate(steps):
+        text = _read(st) + " " + str(st.get("if") or "")
+        ids = {m.group(1) for m in _COE_VERDICT_RE.finditer(text)}
+        if ids:
+            refs_by_file.setdefault(fn, []).append((idx, ids))
+
+    def has_later_ref(fn: str, idx: int, sid: str) -> bool:
+        for ridx, ids in refs_by_file.get(fn, []):
+            if ridx > idx and sid in ids:
+                return True
+        return False
+
+    for idx, (fn, st) in enumerate(steps):
         # ⛔ 只对**门**步骤查 —— 外部 action 的 dry-run（dummy key + 明确
         #   允许失败）是合法 smoke，对它判红是误报。判据面限定在
         #   run 里引用了 scripts/ops/ 或 scripts/check- 的步骤。
@@ -225,6 +255,9 @@ def check_unreachable(steps: list[tuple[str, dict]]) -> list[str]:
             continue
         coe = st.get("continue-on-error")
         if coe is True or str(coe).lower() == "true":
+            sid = str(st.get("id") or "")
+            if sid and has_later_ref(fn, idx, sid):
+                continue  # verdict 模式：失败出口在后续步骤，不是删门
             bad.append(f"  ❌ {fn} /「{st.get('name','(无名)')[:40]}」是门但设了 continue-on-error ⇒ 失败不红，等于删了这道门。")
         c = str(st.get("if") or "")
         if c and re.search(r"\bfalse\b", c) and not re.search(r"\btrue\b", c):
@@ -267,6 +300,27 @@ def selftest():
     # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
     assert callable(main)
     print("selftest ok: L1 smoke (main 可调用)")
+
+    # 2026-10-19：(U) verdict 模式双向自证（新判据必须先证明会失败，R-P16 同族）。
+    #   ⛔ 合成夹具，不依赖 ci.yml 现状（现状会漂移，夹具不会）。
+    coe = {"name": "gate", "id": "g1", "continue-on-error": True,
+           "run": "bash plugins/scripts/ops/nt_worktree_gate.sh"}
+    verdict = {"name": "verdict", "run": '[ "${{ steps.g1.outcome }}" = "success" ] || exit 1'}
+    unrelated = {"name": "echo", "run": "echo hi"}
+    # 死态①：COE 门 + 无任何引用 ⇒ 必须判红（原语义不许被扩展冲掉）
+    r1 = check_unreachable([("wf.yml", dict(coe)), ("wf.yml", dict(unrelated))])
+    assert any("continue-on-error" in x for x in r1), f"死态①未判红（verdict 缺失）: {r1}"
+    # 活态：后续步骤读 steps.g1.outcome ⇒ 失败有出口 ⇒ 不判红
+    r2 = check_unreachable([("wf.yml", dict(coe)), ("wf.yml", dict(verdict))])
+    assert not r2, f"活态被误判红（后续 verdict 引用）: {r2}"
+    # 死态②：引用在 COE 步**之前**（运行时不可能捕获本步）⇒ 必须仍判红
+    r3 = check_unreachable([("wf.yml", dict(verdict)), ("wf.yml", dict(coe))])
+    assert any("continue-on-error" in x for x in r3), f"死态②未判红（前置引用不可捕获）: {r3}"
+    # 死态③：无 id 的 COE 门 ⇒ 无法被引用 ⇒ 必须判红
+    no_id = dict(coe); no_id.pop("id")
+    r4 = check_unreachable([("wf.yml", no_id), ("wf.yml", dict(verdict))])
+    assert any("continue-on-error" in x for x in r4), f"死态③未判红（无 id）: {r4}"
+    print("selftest ok: (U) verdict 模式双向自证（无引用红 / 后续引用绿 / 前置引用红 / 无 id 红）")
 def main() -> int:
     if "--selftest" in sys.argv:
         selftest()

@@ -73,6 +73,19 @@ done
 REG="plugins/scripts/gate-registry.tsv"
 GATE_DIR="plugins/scripts"
 
+# 2026-10-19：portable timeout —— macos-26 runner **没有 GNU timeout**（coreutils
+#   不在镜像包列表）。run-66 check(macos) 实证：本门对 26 道门的 Q2 与 34 个探针的
+#   Q1 结果**全部 exit=127**（127 = `timeout` 命令本身缺失）⇒ 体检工具缺席被伪装成
+#   「门坏/探针失败」，整个体检在 macos 上结构性失效。三态：timeout → gtimeout →
+#   裸跑（降级态：无超时保护，rc=124 分支永不触发）。本机对照：/opt/homebrew/bin
+#   同时有 timeout 与 gtimeout（coreutils 安装），故本地两态都可测。
+if command -v timeout >/dev/null 2>&1; then TO_CMD="timeout"
+elif command -v gtimeout >/dev/null 2>&1; then TO_CMD="gtimeout"
+else TO_CMD=""; fi
+to_run() {  # to_run <secs> <cmd...>：无 timeout 工具时裸跑
+  if [ -n "$TO_CMD" ]; then "$TO_CMD" "$@"; else shift; "$@"; fi
+}
+
 # 列出所有 --strict 门
 GATES=$(for s in "$GATE_DIR"/check-*.sh; do
   [ -f "$s" ] || continue
@@ -120,6 +133,7 @@ fi
 [ -n "$DIRTY" ] && echo "  ⚠️ --allow-dirty：工作树有 $(printf '%s\n' "$DIRTY" | wc -l | tr -d ' ') 项未提交改动，仍继续。"
 echo "  ✓ 前置：工作树干净（探针可安全注入/还原）"
 echo "  超时：Q2 单门 ${GATE_TIMEOUT}s · Q1 单探针 ${PROBE_TIMEOUT}s"
+echo "  超时工具：${TO_CMD:-（无 —— 裸跑降级，无超时保护）}"
 
 # ---------- 读登记表 ----------
 # 列：gate<TAB>class<TAB>probe_cmd<TAB>expect_violation_rc<TAB>note
@@ -182,7 +196,7 @@ for gate in $GATES; do
   #   等于「门跑太慢」被当成「门坏了」的证据 —— 指控错了对象。
   #   实测依据：`timeout` 的退出码 124 在 POSIX 与 coreutils 里是
   #   **保留码**，与门自己的 1/2/3 不冲突，故可安全区分。
-  timeout "$GATE_TIMEOUT" bash "$gate" --strict >/dev/null 2>&1
+  to_run "$GATE_TIMEOUT" bash "$gate" --strict >/dev/null 2>&1
   cur_rc=$?
   case "$cur_rc" in
     0) ;;                                   # 绿 = 正常
@@ -218,7 +232,7 @@ for gate in $GATES; do
   #   ⚠️ 用 `bash -c` 而非直接 eval：让 timeout 能对整棵进程树计时。
   #   ⚠️ timeout 默认发 SIGTERM ⇒ 探针的 `trap cleanup EXIT` **会**跑（实测），
   #     故超时不会留下注入残留；只有 SIGKILL 才会，故前置强制干净树。
-  timeout "$PROBE_TIMEOUT" bash -c "$probe_cmd" >/dev/null 2>&1
+  to_run "$PROBE_TIMEOUT" bash -c "$probe_cmd" >/dev/null 2>&1
   got_rc=$?
   case "$got_rc" in
     "$want_rc") ALWAYS_GREEN_PROVEN=$((ALWAYS_GREEN_PROVEN+1)) ;;
@@ -263,7 +277,7 @@ while IFS= read -r row; do
   [ -n "$r_probe" ] && [ "$r_probe" != "—" ] || r_probe="{GATE} --strict"
   [ -n "$r_want" ] && [ "$r_want" != "—" ] || r_want=1
   r_cmd=${r_probe//\{GATE\}/$r_gate}
-  timeout "$PROBE_TIMEOUT" bash -c "$r_cmd" >/dev/null 2>&1
+  to_run "$PROBE_TIMEOUT" bash -c "$r_cmd" >/dev/null 2>&1
   r_got=$?
   r_name=$(basename "$r_gate")
   case "$r_got" in

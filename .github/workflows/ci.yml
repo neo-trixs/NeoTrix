@@ -88,10 +88,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # 2026-10-18：macOS runner 镜像不含 rg，而 layer-deps / fresh-build / doc-drift
       #   等门缺 rg 即 fail-closed（run-64 check(macos) 实测 `rg (ripgrep) not found
-      #   in PATH` ⇒ exit 2）。ubuntu 镜像自带 rg；windows 形态由 run-65 复核。
-      - name: "Install ripgrep (macOS runner lacks it; several gates fail-closed without rg)"
-        if: runner.os == 'macOS'
-        run: brew install ripgrep
+      #   in PATH` ⇒ exit 2）。⚠️ 2026-10-19 勘正：「ubuntu 镜像自带 rg」为误判 ——
+      #   run-66 check(ubuntu) 同句实证 `rg not found` ⇒ exit 2（该腿此前被 fail-fast
+      #   连坐，从未跑到过此步）。macos-26 与 ubuntu-24.04 两镜像均需装；
+      #   windows 形态由 run-65 复核（本步跳过）。
+      - name: "Install ripgrep (macos-26 & ubuntu-24.04 both lack rg; gates fail-closed)"
+        if: runner.os != 'Windows'
+        run: |
+          if command -v rg >/dev/null 2>&1; then
+            echo "rg present: $(rg --version | head -1)"
+            exit 0
+          fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install ripgrep
+          else
+            sudo apt-get update -qq && sudo apt-get install -y ripgrep
+          fi
       # 2026-10-19：molt 门（check-todo-molt.sh → nt_molt.py）**硬依赖 PyYAML**：
       #   缺 yaml 时 rc=2（本机 PYTHONPATH shim 一比一复现）；macOS runner 的
       #   python3 不带 yaml（同款缺席已由 run-64 desktop 假 ❌ 实证）。守卫式：
@@ -256,23 +268,50 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # 2026-10-19（run-66 实证）：architecture_constraints 集成测试用 rg 扫 import
+      #   （"failed to run rg" ⇒ 2 红）；macos-26 与 ubuntu-24.04 两镜像都不含 rg。
+      #   守卫式：已有则过，缺则装。
+      - name: "Install ripgrep (both images lack rg; integration tests need it)"
+        if: runner.os != 'Windows'
+        run: |
+          if command -v rg >/dev/null 2>&1; then
+            echo "rg present: $(rg --version | head -1)"
+            exit 0
+          fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install ripgrep
+          else
+            sudo apt-get update -qq && sudo apt-get install -y ripgrep
+          fi
       # 2026-10-14 接 T0 烟（EVOLUTION-ARCH H1）：nextest 分层四档的快信号。
       # 为什么放全量 baseline 之前：T0 约秒级（25 个 nt_plugin），先把
       # "是不是连烟都冒不出来"摆出来，再付全量 13.4k 的链接+执行代价。
       # T1/T2 分片与 --strict 基线纪律见 Makefile t1/t2-shard 与 .config/nextest.toml。
-      - name: Install cargo-nextest (test tier runner)
-        run: cargo install cargo-nextest --locked
+      # 2026-10-19：随 rust-toolchain.toml 钉版（1.94.0）同批钉工具版本 —— 工具漂移
+      #   与编译器漂移同类。0.9.146 == 本机实测可用版本（见 .config/nextest.toml 注）；
+      #   MSRV 实测 1.91 ≤ 1.94（crates.io rust_version 字段）。
+      - name: Install cargo-nextest (test tier runner; version-pinned)
+        run: cargo install cargo-nextest --locked --version 0.9.146
       - name: "T0 smoke (nt_plugin, seconds; see Makefile t0)"
         run: cargo nextest run -P t0 -p neotrix --lib nt_plugin
       # 2026-10-14 接 T2 分片（EVOLUTION-ARCH H1）：集成测试按 partition 分片跑，
       # 避免单 job 13.4k 全量链接+执行的分钟级墙钟。SHARD=1/4..4/4 矩阵。
+      # 2026-10-19 再修（run-66 实证）：原 `set -e` + for ⇒ shard 1 失败即中止，
+      #   shard 2-4 与后续 6 步全被屏蔽 —— .config/nextest.toml 自述的「T1/T2 全跑完
+      #   再看 ledger」在**步骤层**从未成立（kb/kbl 三测试因此从未运行过）。
+      #   ⇒ 四片全跑、失败聚合于 rc；本步 continue-on-error，失败出口统一到
+      #   job 末「Job verdict」（见下），ledger 等 6 步恢复无条件执行。
       - name: "T2 integration shard (4-way partition; see Makefile t2-shard)"
+        id: t2
+        continue-on-error: true
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          rc=0
           for i in 1 2 3 4; do
             echo "=== T2 shard $i/4 ==="
-            cargo nextest run -P t2 --workspace --test '*' --partition count:$i/4
+            cargo nextest run -P t2 --workspace --test '*' --partition count:$i/4 || rc=1
           done
+          exit $rc
       # Reports the standing test failures as a countable ledger instead of a
       # bare red line. STRICT as of 2026-09-28: this was advisory because the
       # ledger held 3 failures and a historically flaky filesystem-backed test
@@ -282,9 +321,13 @@ jobs:
       # empty ⇒ any NEW failure FAILs, making "do not introduce failures" a
       # machine-enforced fact rather than a convention.
       - name: "Test suite + failure ledger (strict; baseline is empty)"
+        id: ledger
+        continue-on-error: true
         run: bash plugins/scripts/check-test-baseline.sh --strict
 
       - name: Egress privacy guard regression
+        id: egress
+        continue-on-error: true
         run: cargo test -p neotrix --lib egress_guard -- --nocapture
 
       # 进化实验账本活性（2026-09-29）。
@@ -295,12 +338,16 @@ jobs:
       # ⛔ 本门**不跑 A/B 实验本身**（跑一次 ≈ 数十秒，每次提交都付不划算），
       #   只判「账本是否活着」：有数据行 + **含拒绝记录** + bin 已注册。
       - name: Evolution experiment ledger liveness
+        id: evolution
+        continue-on-error: true
         run: bash plugins/scripts/check-evolution-ledger.sh
 
       # C4（2026-10-14）：parity 门 — 对位信号缺一即拦。
       # 判据：vectors 文件存在 + reference 文件存在 + 格式可解析。
       # ⛔ 不跑 A/B 实验本身（数十秒），只判「parity 资产是否在位」。
       - name: Parity vectors gate
+        id: parity
+        continue-on-error: true
         run: |
           set -euo pipefail
           for f in .neotrix/parity/*.vectors.json; do
@@ -315,6 +362,8 @@ jobs:
       # --selftest 合成夹具（死态×2 必须判红 + 活态判绿）。
       # 已登记 plugins/scripts/gate-registry.tsv（injectable，Q1b 探针=--selftest）。
       - name: "Cross-node evolution gates 1-5 (selftest: dead/live fixtures, no cargo)"
+        id: gates_selftest
+        continue-on-error: true
         run: |
           set -euo pipefail
           for g in event-runtime cas-store ontology goal review-pipeline; do
@@ -322,12 +371,33 @@ jobs:
             bash "plugins/scripts/check-$g.sh" --selftest
           done
       - name: "Cross-node evolution gates 1-5 (real: module invariants)"
+        id: gates_real
+        continue-on-error: true
         run: |
           set -euo pipefail
           for g in event-runtime cas-store ontology goal review-pipeline; do
             echo "=== check-$g ==="
             bash "plugins/scripts/check-$g.sh"
           done
+
+      # 2026-10-19：fail-fast 汇总 —— 上列 7 步已改为 continue-on-error（失败不再
+      #   中止 job），本步是 test job 的**唯一失败出口**（run-66 实证：T2 一步失败
+      #   屏蔽了 ledger/egress/evolution/parity/gates-selftest/gates-real 共 6 步）。
+      #   `outcome` 取原始结果（不受 continue-on-error 影响）；skipped ≠ success ⇒
+      #   前序 setup/T0/cache 类硬失败也会被此步捕获并显式红。
+      - name: "Job verdict (fail-fast off: single failure exit)"
+        if: always()
+        run: |
+          fail=0
+          [ "${{ steps.t2.outcome }}" = "success" ] || { echo "❌ T2 shards"; fail=1; }
+          [ "${{ steps.ledger.outcome }}" = "success" ] || { echo "❌ test ledger"; fail=1; }
+          [ "${{ steps.egress.outcome }}" = "success" ] || { echo "❌ egress guard"; fail=1; }
+          [ "${{ steps.evolution.outcome }}" = "success" ] || { echo "❌ evolution ledger"; fail=1; }
+          [ "${{ steps.parity.outcome }}" = "success" ] || { echo "❌ parity vectors"; fail=1; }
+          [ "${{ steps.gates_selftest.outcome }}" = "success" ] || { echo "❌ cross-node gates selftest"; fail=1; }
+          [ "${{ steps.gates_real.outcome }}" = "success" ] || { echo "❌ cross-node gates real"; fail=1; }
+          if [ "$fail" -eq 0 ]; then echo "✅ test job: 7/7 步全绿"; fi
+          exit "$fail"
 
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
   # 为什么单开一个 job 而不是塞进 `test`：
@@ -571,8 +641,8 @@ jobs:
         with:
           components: clippy, rustfmt, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
-      - name: Install cargo-llvm-cov
-        run: cargo install cargo-llvm-cov --locked
+      - name: Install cargo-llvm-cov (version-pinned)
+        run: cargo install cargo-llvm-cov --locked --version 0.9.1
       - name: Generate coverage
         run: cargo llvm-cov --lcov --output-path lcov.info --lib -p neotrix -p neotrix-types
       # 覆盖率棘轮（2026-10-15 立）：行覆盖只许升不许降。
@@ -736,12 +806,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Test NeoTrix Action
-        uses: ./.github/actions/neotrix-action
-        with:
-          prompt: 'print("hello")'
-          api-key: ${{ secrets.NEOTRIX_TEST_API_KEY || 'mock-key' }}
-          max-budget-usd: '0.01'
+      # 2026-10-19 定性改写（run-63/64/65 实证：本 job 0m06s 恒红）：
+      #   原 job 消费 `uses: ./.github/actions/neotrix-action` ⇒ 动作 Install 步
+      #   curl 一个三重不存在的地址（org、仓、路径皆无；curl 404 单次实证）；
+      #   本仓无任何 GitHub releases、CI 无真实 LLM key ⇒ 端到端 `neotrix exec`
+      #   用例**结构上不可满足**（消费步已删，action.yml 两态安装保留供真实
+      #   使用者走 `NEOTRIX_INSTALL_FROM_SOURCE=1` 源码态）。
+      #   改为可满足的契约自检（结构断言＋安装两态标记＋死链 URL 回归），
+      #   门 = plugins/scripts/check-action-contract.sh（已登记元门，探针三态：
+      #   活态绿 / 死链注入红 / 摘两态标记红；注入全在 mktemp 副本）。
+      #   发布通道就绪后另开单恢复端到端（TODO.yml test-action-install-url）。
+      - name: Action contract self-test (no LLM channel needed)
+        run: bash plugins/scripts/check-action-contract.sh
 
   # 2026-09-27 新增。能力诚实度门：registry 声称的 Constellation 等级是否被
   # 其 metadata 声明的证据支撑。机制 nt_core_capability_tree::maturity_audit()

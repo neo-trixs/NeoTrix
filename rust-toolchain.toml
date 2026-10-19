@@ -1,0 +1,19 @@
+# NeoTrix 工具链钉版（2026-10-19 立，run-66 定性产物）
+#
+# 背景（不是推演）：
+#   - CI 用「最新 stable」（run-66 实测 rustc 1.99.1，setup-rust-toolchain 无
+#     toolchain 输入）而本仓开发/验证面在本机 1.94.0：
+#     clippy 1.95–1.99 新增 lint 使 CI 积累 142 条 deny（run-65/66 双红实证，
+#     /tmp/r65_cl.log 分布归档），同一代码 1.94 下 clippy 仅 2 条残余
+#     （question_mark@nt_trade_inquiry.rs:206 + redundant_closure@nt_trade_store.rs:1559，
+#     两条在 1.99 下同样在列，属共享 lint 而非漂移）。
+#   - 判据：钉版 ≠ 掩盖漂移 —— 版本写入仓库，升级成为**显式事件**；漂移证据
+#     已随交接件归档（docs/sessions/2026-10/handoff-2026-10-17-phase3-consumer-wiring.md §9.16）。
+#   - 升级演练（1.99+ 逐条清 140 条漂移 lint，再抬钉版）见 TODO.yml ci-clippy-1.99-lint-drift。
+#   - 工具面 MSRV 已于 2026-10-19 用 crates.io rust_version 字段核过：
+#     cargo-nextest 0.9.146 (1.91)、cargo-llvm-cov 0.9.1 (1.87)，均 ≤ 1.94 ⇒ 不被钉版卡住。
+#
+# 纪律：改这个文件 = 一次需要全量 CI 绿的显式决策；⛔ 不要顺手改、不要在旁路 PR 里偷抬。
+[toolchain]
+channel = "1.94.0"
+components = ["clippy", "rustfmt"]

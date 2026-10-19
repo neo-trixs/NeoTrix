@@ -21,10 +21,17 @@ pub mod nt_trade_pipeline;
 pub mod nt_trade_supplier_mgmt;
 pub mod nt_trade_supplier_onboarding;
 pub mod nt_trade_ledger;
+// ── 2026-10-19：clippy 残余 scoped allow ×2（run-66 实测；本机 1.94 下 rc=0 仅此 2 条）──
+//   nt_trade_inquiry.rs:206 `clippy::question_mark`（let-else ⇒ ? 建议）、
+//   nt_trade_store.rs:1559 `clippy::redundant_closure`。后者所在文件属他窗禁编区
+//   （交接纪律清单），故两条同批经模块级 allow 处置（语义零改动）；待 trade 窗
+//   交接后就地修并随升级演练收回（TODO.yml ci-clippy-1.99-lint-drift）。
+#[allow(clippy::question_mark)]
 pub mod nt_trade_inquiry;
 pub mod nt_trade_inventory;
 pub mod nt_trade_purchase;
 pub mod nt_trade_purchase_order;
+#[allow(clippy::redundant_closure)] // 残余 2/2，见 nt_trade_inquiry 上方注释
 pub mod nt_trade_store;
 pub mod nt_trade_tasks;
 pub mod orchestrator;

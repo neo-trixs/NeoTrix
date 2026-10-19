@@ -210,6 +210,12 @@ fn test_breaker_registry_per_capability() {
         half_open_max_calls: 2,
     };
     registry = BreakerRegistry::with_config(config);
+    // 2026-10-19 修（run-66 实证 + 本机复现）：`record_result` 对**未注册**的
+    //   capability 是 no-op（breakers.get_mut → if let Some 仅更新已存在），
+    //   而 `allow` 对未知返回 unwrap_or(true) —— 生产用法正是先建后录
+    //   （nt_integration.rs:38 `self.breaker.get_or_create(&card.id)` 再
+    //   record_result）⇒ 原测试漏了建 breaker 这一步，断言必败。
+    registry.get_or_create("capability_a");
     registry.record_result("capability_a", false);
     registry.record_result("capability_a", false);
 

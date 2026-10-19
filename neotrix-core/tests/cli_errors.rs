@@ -64,9 +64,12 @@ fn missing_required_arg_exits_2() {
 
 #[test]
 fn invalid_value_exits_2() {
-    // discover --port 需要数字; 非法值 → clap 解析错误
+    // 2026-10-19 按实改写：原用例打 `discover --port`，但 discover 已被移除 ⇒
+    // 实收 stderr 是 unrecognized subcommand（enum2 实测 2026-10-19）。改用真命令
+    // 的类型化参数：`exec --timeout`（u64）⇒ clap 层 rc=2 +
+    // "invalid value 'abc' for '--timeout <TIMEOUT>'"（本机实测原文）。
     let mut cmd = Command::cargo_bin("neotrix").unwrap();
-    cmd.args(["discover", "--port", "not-a-number"])
+    cmd.args(["exec", "--timeout", "abc", "hi"])
         .assert()
         .code(2)
         .stderr(predicate::str::contains("invalid value"));

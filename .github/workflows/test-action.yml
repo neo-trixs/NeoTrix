@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/actions/neotrix-action/**'
       - '.github/workflows/test-action.yml'
+      - 'plugins/scripts/check-action-contract.sh'
   pull_request:
     paths:
       - '.github/actions/neotrix-action/**'
@@ -16,6 +17,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # 2026-10-19 定性改写。原 job 的三层假象（run-63/64/65 同族）：
+      #   ① **没有 checkout** 就 `uses: ./.github/actions/neotrix-action`
+      #      ⇒ runner 直接报 "Can't find 'action.yml'... did you forget to run
+      #      actions/checkout"，本地动作**从未加载**；
+      #   ② 失败被 continue-on-error 吞掉 ⇒ 作业始终绿；
+      #   ③ Show output 打印 `${{ steps.run.outputs }}`（整个对象当字面量）
+      #      ⇒ 看不出到底发生了什么。演了两年的假自测。
+      # 改写后三段真实断言：
+      #   ① 契约门（composite / inputs.prompt / Install / 两态标记 / 无死链 URL）；
+      #   ② 真实加载复合动作（本步已有 checkout）走**两态负路径**：无
+      #      NEOTRIX_INSTALL_FROM_SOURCE ⇒ Install 步必须显式 `::error::` 失败，
+      #      ⛔ 不得静默 404；断言 outcome=failure，缺一即红；
+      #   ③ 端到端 `neotrix exec` 需真实 LLM key ⇒ 发布通道就绪后另开单
+      #      （TODO.yml test-action-install-url）。
+      - uses: actions/checkout@v4
+
+      - name: Contract gate (structure + dead-link + two-state marker)
+        run: bash plugins/scripts/check-action-contract.sh
+
       - name: Setup dummy repo
         run: |
           mkdir -p /tmp/ntrix-test && cd /tmp/ntrix-test
@@ -28,20 +48,25 @@ jobs:
           EOF
           git add -A && git commit -qm "init"
 
-      - name: Run neotrix-action (dry)
+      # 负路径：不设 NEOTRIX_INSTALL_FROM_SOURCE ⇒ Install 步走 else 分支，
+      # 显式 `::error::` + exit 1（预期失败，故 continue-on-error）。
+      - name: "Action without source-build env (negative path: must fail loud)"
         id: run
         uses: ./.github/actions/neotrix-action
+        continue-on-error: true
         with:
           prompt: 'List the function names in src/lib.rs'
-          api-key: ${{ secrets.NEOTRIX_TEST_API_KEY || 'sk-dummy' }}
+          api-key: 'sk-dummy'
           provider: openai
           max-budget-usd: '0.01'
           working-directory: /tmp/ntrix-test
-        continue-on-error: true
 
-      - name: Show output
+      - name: "Verdict: negative path must be an explicit failure"
         if: always()
         run: |
-          echo "Exit: ${{ steps.run.outcome }}"
-          echo "--- output ---"
-          echo "${{ steps.run.outputs }}"
+          echo "action outcome: ${{ steps.run.outcome }}"
+          if [ "${{ steps.run.outcome }}" != "failure" ]; then
+            echo "⛔ 无 env 时动作竟然成功 —— 两态负路径失效（静默通过），或本地动作未加载。"
+            exit 1
+          fi
+          echo "✅ 负路径显式失败（::error:: 注解与 Install 步日志见上一步）"
