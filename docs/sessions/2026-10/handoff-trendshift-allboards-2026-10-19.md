@@ -640,3 +640,62 @@ rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-2
 
 - **无本地可清项**。仅监控：agent-sandbox 31（wasmtime 41 链）· zip-anydoc 3 · zim 3 · tun-rs 1 · ttf-parser 1（`pdf-inspector←anydoc`）。
 - 若 anydoc 上游升级脱 ttf-parser/zip，或 agent-sandbox 抬 wasmtime 41，再开轮次。
+
+## 23. MCP 漂移门接线（T3 退场）+ 吸收余项批清 + P1/P2 双线（2026-10-19 夜，mcp-gate 窗）
+
+### 23.1 T3 交付：MCP 发布面漂移门全链接线（`60b1c031c`，8 文件 +314/−14）
+
+- 门壳 `plugins/scripts/check-mcp-schema.sh`（`--check/--dump/--selftest`）；**刻意不含元门 Q2 探测关键字** ⇒ 走 injectable/Q1b 探针——真判需已构建二进制，check job 无二进制会恒红（同 cas-store 族先例）。
+- 取样器 `plugins/scripts/ops/nt_mcp_live_frames.sh`（initialize+tools/list 帧、HOME 隔离、`NEOTRIX_MCP_BIN` 覆盖）。
+- 快照 `config/mcp-tools-snapshot.json`（**只经 `--dump` 从 live 生成，永不手写**；5 工具：consciousness_status/tick + web_act/fetch/search）。
+- 元门登记 `gate-registry.tsv`（injectable · `bash {GATE} --selftest` · want_rc=0）；`config/plugin-manifest.toml` gate_count 61→63（含 `24cfaf382` fmt 门欠账 +1）。
+- CI：test job 两步（selftest + real，排 T2 分片之后使二进制在位）；**该两步骤 + verdict 9/9 随他窗 `24cfaf382` 扫入入库**（见 23.5，HEAD 已核对完整）。
+- 测试：bin 单测 `tools_list_matches_committed_snapshot`（归一化镜像 python 侧语义：三字段/名字排序/非空守卫）；e2e 快照比对（`nt_mcp_server_e2e.rs`，T2 必跑点位、3 OS）+ `E2E_HOME_SEQ` 并发临时 HOME 序号竞态修复。
+- 验证：`--check` rc=0 · 变异红证 rc=1（/tmp 副本注入 `evil_probe`，仓内零污染）· 元门单行 `--only mcp-schema` rc=0（Q1b=0 PASS）· `check-plugin-manifest --strict` PASS(28 记录/63 门) · bin 10 passed · e2e 2 passed · `nt_lock_audit` 0 可疑。
+- 勘误 `156869959`：core.rs 陈旧 TODO（skills 索引缓存已在——`skill_loader.rs` 进程级 `INDEX_CACHE`（(路径,mtime,len) 失效，2026-10-05 起）；TTL 方案 no-go）。
+
+### 23.2 吸收余项批清（`ac66164a2`；TODO 18→16，molt OK）
+
+- **T3** MCP 漂移门：✅ 退场（证据 23.1；xerj §6 行 6 待接线→已完成）。
+- **motion-taste-merge**：退场——BATCH-10 §2.2 折叠 **15→9 全量映射表**（15/15 裁决：9 强化并入 / 2 对照 / 4 拒绝；9 条注入落点+死/活判据；15 条源 SKILL.md 全数 raw @2d228630 取回）。
+- **decision-provenance-map**：退场——BATCH-10 §2.5 折叠 **7 行字段级对照** + `PRECEDENT_FOR`/`find_similar_decisions` 当前拒绝（5 条证据：无决策图 / 1 写 0 生产读 / 非 W3C PROV-O / 去重优先 / 收益为零）+ 可机检重评触发 T1–T3 + 落点草图；并更正前批「rg 零命中」口径（小写对应物 `CausedBy`/`Influenced`/`Causes` 实存）。
+- **octomind**：§3 #4 路线图→强化（`52c426330` 装载期脚本快照，审查返修在途）· #6 路线图→**不采纳**（现缓存强于 TTL）· #15 维持（另收 `performance-bench-name-drift`：performance.yml 9 名中 6 名无对应 bench，`cargo bench --no-run` 即 ENOENT，实测）。
+- **Ghidra T6**：维持条件门控（REA 需反编译级能力时重评）；**T1/T4/T5/T7** 前段/他窗已退场。
+
+### 23.3 P1 hook 装载期快照：独立审查 = 2 阻塞 + 3 可延（`52c426330` 暂不可合入）
+
+- **F1（阻塞）**：`is_ours_snapshot`（nt_hook_exec.rs ~:287/:396/:380）只查旁车 `.origin` 不校验 `starts_with(root)` ⇒ **仓内写一个 `<脚本>.origin` 即可永久关掉快照**（fire 回退原路径；`./x.sh`/绝对路径/`hooks/x.sh` 三形态均命中）。
+- **F2（阻塞）**：`argv[1..]` 扩展名白名单把数据文件当脚本（`pytest test_x.py` / `prettier --write a.ts` / `git diff -- ./x.sh` / `chmod +x ./x.sh` 语义静默改变；该分支零测试）。
+- **F3（P2）**：毒路径可预置（建议改内存哨兵）；裸相对缺失脚本（`hooks/x.sh` 无 `./`）漏保护。
+- **F4（P2）**：目录创建 TOCTOU / `&0o7777` 保留 setuid / `fs::copy` 跟 symlink；两处生产接线零测试（R-P79「导出≠接入」再现）。
+- **F5（P2）**：5 条新测 fixture 全 `hook.sh`+shebang ⇒ 摘掉 `has_script_ext` 或 `has_shebang` 任一仍全绿；:1799 恒真断言；:1828 懒建未断言目录不存在。
+- 返修子代理在 `p1-hooksnap`（先 rebase 到 origin 含他窗 C4 `1f47256af`）：修 F1/F2 阻塞 + F3/F4/F5，死态先行；**回执未到**。
+
+### 23.4 P2a/P2b：符号抽取精度修复在途 + tree-sitter no-go
+
+- **P2a 侦察**（`cdc3ad895` 已在基线内——其 commit 自认「字符串内 `/*` 不保证」）：正则 73,852 vs AST 76,191（召回 0.969）；2,536 漏报中 **80%（2,018）= 剥离器自伤**（行注释/字符串内 `/*` 永不闭合；`skill_loader.rs:53` 2 vs 110、`nt_shield_comm.rs:94` 8 vs 50、`bin/nt_crystal_serve.rs:30` 0 vs 74）；489 非 ASCII 名；29 单行 impl；197 误报；4 条 Regex 每文件重编译。消费者：`extract_symbols` 调用点 2、`search_hybrid` 生产调用 0。
+- **裁决**：tree-sitter **no-go**（零依赖可修 80%）；`p2a-symregex` worktree 实施中（剥壳器重写 / OnceLock 缓存 / 单行 impl / 非 ASCII + 死态夹具）。
+- **P2b**：TTL no-go（缓存已强于 TTL；core.rs 勘误 `156869959`）；bench 事实=新票 `performance-bench-name-drift`（另有 4 个 bench 资产未引用、无回归门、critcmp 未装、gaia_mini 无 runner）。
+
+### 23.5 并发/归属实录（本窗最有价值素材）
+
+1. **正向夹带（我被扫入）**：ci.yml 两步骤 + verdict 9/9 被**他窗 `24cfaf382`**（fmt 门批，21:51）扫入；`git log -S check-mcp-schema.sh -- ci.yml` 实证引入点；HEAD 内容核对完整；本窗不重复提交，仅归属注（`60b1c031c` 提交讯息 + xerj §6）。
+2. **反向夹带（我扫他窗）**：`ac66164a2` 的 TODO.yml 含他窗（browser 窗，22:42）`qtest-prefix-drift`/`ci-fmt-drift` 退场 hunk —— 同文件共享工作树，`--only` 不能拆同文件他人 hunk（AGENTS.md 已知）；已在该提交讯息**显式归属说明**，语义未改。
+3. **同票并行竞态**：他窗 22:44:21 落 `docs/architecture/absorption/ABSORPTION-MOTION-TASTE-MAP-2026-10-19.md`（39 行，未追踪，BATCH-12 口径）；本窗 22:45 退票 + 22:46 提交（BATCH-10 §2.2 口径）⇒ **同票双做**。⛔ 未动他窗文件；若其后续提交，需注明两版关系（避免双源）。
+4. **门复核**（提交后）：`check-ci-refs --strict` → **bad refs 0** ✓；`check-truth-surface --strict` 仍红 = 他窗 `neobot/nt_owner_auth` 未追踪（非本窗）；`check-untracked-assets --strict` 剩 3 件 = 他窗 MOTION-TASTE-MAP + neobot swift/rs（非本窗）。⛔ 不为「门绿」动他窗文件。
+5. 变异探针纪律：`evil_probe` 只写 /tmp 副本，仓内零残留；提交前冒烟断言（关键符号必须在 diff 内）通过；`--only` 提交后 `git log -S` 归属自查（唯一引入点=本窗两提交）。
+
+### 23.6 收工自查（待 P1/P2a 回执后定稿）
+
+- [ ] P1 返修回执 → 复核 → cherry-pick `p1-hooksnap`
+- [ ] P2a 回执 → 复核 → cherry-pick `p2a-symregex`
+- [ ] `nt_worktree_gate.sh check` + 两棵自开树 `prune`
+- [ ] 本节定稿后 `nt_handoff_attest.py stamp`（改后重 stamp）
+
+### 23.7 下一批（核心建议）
+
+1. **P1 合入前置**：F1/F2 修毕 + 死态测试（旁车绕过 / 数据文件 argv）留证；两处生产接线加接线级测试（删接线要变红）。
+2. **P2a 合入**：剥壳器/缓存/impl/非 ASCII；验收=修前/后 count 对比 + 死/活夹具 + 无新依赖。
+3. **performance-bench-name-drift**：bench 名对齐或删步（`memory_bench`≠`memory_c3`），加最小回归门（基线棘轮同 fmt 模式）。
+4. **decision-provenance 重评触发器**：T1/T2/T3 任一命中再开（数据模型草图已备 BATCH-10 §2.5）。
+5. **motion 后续**：BATCH-10 §2.2 建议注入 top-3（break-ui→design-audit D7、animation-performance→D10、emil-design-eng→design-core Step 4）——需另开票/窗口，本窗仅留表。
