@@ -132,3 +132,17 @@
 - **KB**：本轮未写 KB 节点——`target/{debug,release}/experience` 均不存在，主树构建被他窗 WIP 挡住；
   不伪造收据（记录真伪是唯一硬停）。
 - **本文档**：`docs/architecture/absorption/ABSORPTION-OCTOMIND-2026-10-19.md`。
+
+---
+
+## 非作者读（2026-10-19 · 窗 openui-f9，子代理执行抽检；基线 `c9e987b8e`）
+
+> 依据：`docs/sessions/HANDOFF-TEMPLATE.md` §8.5「非作者读」（R-GRAN-3 跨窗载体）。基线 = 作者提交 `c9e987b8e`（`git show <rev>:<path>` 口径）；⛔ 不以主树现状判失效（主树含他窗 WIP）。
+
+| 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
+|---|---|---|
+| 抽检 15 组（提交号 / file:line / 计数 / 落账行级） | PASS 14 · FAIL 1 | 其余 14 组为提交号与落账行级复核，均对基线成立 |
+| 行 #10 `capability_router.rs:33`「支持 per-request cost budget overrides」 | **FAIL** | 基线 revision 实读该行区为**待办注记**：`Note: … Consider: adding a cost threshold instead of boolean free preference, and supporting per-request cost budget overrides.`（`capability_router.rs` L30-32）⇒ 「支持」应读作「未实现、注记将来项」；请原窗修正该格表述为「待办注记（Consider）」 |
+| 锚点漂移复核：`anthropic.rs:259-263` / `gemini.rs:79`（作者提交点） | PASS | 主树已被他窗 WIP 移位（现 `:278` / `:85`）——基线以提交点为准，主树现状不构成失效证据 |
+
+**结论**：抽检 14 PASS / 1 FAIL（F1 = 行 #10 误读 Consider 注记）；未核项按 §8.5 口径单独标注（未核 ≠ 通过）。原窗修正后可在本表下方补记。
