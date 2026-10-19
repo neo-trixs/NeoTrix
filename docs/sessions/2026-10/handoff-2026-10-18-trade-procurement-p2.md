@@ -687,3 +687,80 @@
 - 环境：无本窗残留进程（3 个 mcp-server 为 opencode 托管）；证据卷 `/tmp/nt_batch9/`（unit_test.log / e2e_test.log / status+branches 基线+x2 复跑 JSON / opencode.json.prewire.bak）。
 - 提交链：`5b96f38ad`（他窗 desktop-ui）→ 本笔 `ada36d5de`（5 文件，2 新建）；提交前 HEAD 复核、提交后 `--stat`+`-S` 双查通过。
 - 下批候选：① §15.5 审计回收（见 19.5）② `ntprobe_p14/target` 2.0G 待 idle 回收 ③ mcp-server 工具面如需扩展（health/branches 已备于 CLI 但**有意未暴露**）。
+
+## 20. 批 X＋XI：库存水位写路径（§18.4 闭合）+ §15.5 blocking 链修复（2026-10-19 14:3x–15:5x）· 提交 `ff8f60bd3`+`1395a9ac2`
+
+### 20.0 提交台账（三笔）
+
+| # | Commit | 内容 | 规模 |
+|---|---|---|---|
+| 20-A | `ff8f60bd3` | 批 XI：§15.5 blocking 必炸链修复——l2 `run_blocking` 咽喉通道（search×3 + exploration run_cycle 拆分）+ 3 机制测 | 4 文件 +108/−3 |
+| 20-B | `1395a9ac2` | 批 X：库存水位写路径——store `set_reorder_point`（2 单测）+ GET/POST 端点（过审计接线门）+ 路由/OPENAPI/漂移门三同步 + 前端水位面板 + 7 段闭环 e2e | 5 文件 +576 |
+| 20-C | 本笔 | §20 交接 + 浏览器能力链审计文档（camofox 判定）+ re-stamp | 3 文件 |
+
+- 归属自查：两笔均 `git add`＋`git commit --only` 背靠背；提交后 `git show --stat --name-only` 复核＝仅本窗文件；`git log -S` 抽查（`run_blocking` / `set_reorder_point` / `loadInventoryLevels`）命中均本窗提交，未被他人卷走。
+
+### 20.1 批 XI 设计（§15.5 咽喉点策略）
+
+- **不逐文件改 61 处**，只掐两条活链咽喉：
+  - 链① `handle_curiosity`（`tokio::spawn`）→ absorb → `UnifiedSearch::search`/`_search_raw`/`doctor`（`nt_world_search.rs` 891/909/920）⇒ 覆盖其下 12 个 data_source 后端。
+  - 链② SEAL `ExternalKnowledgeAbsorbStage` → `ExplorationEngine::run_cycle`（`nt_world_exploration_engine.rs:130` 拆 wrapper=run_blocking + `run_cycle_inner`）。
+- 新 `l2_perception/nt_world/nt_world_blocking.rs::run_blocking`：判据与 l4 `nt_http.rs:33-43` 同源（MultiThread → `block_in_place`+`exit_runtime`；无 runtime / current_thread → 直执）。
+- 3 机制测：`plain_blocking_request_in_worker_panics`（**判据保真**：裸 reqwest::blocking 在工作线程必 panic，不 panic 即红）＋ wrapped 2 向（request/client 构建均 OK）。
+
+### 20.2 验证波（wave1 → wave2 取证链）
+
+- wave1：`check_lib` 全绿后被**他窗** `neotrix-types` zip 9.x **在途升级**阻断（`xml.rs` 老码撞新 API；⛔ 非本窗文件）⇒ 布防事件驱动 watcher（零 cargo 争用）→ 他窗 15:18:46 自修（`.ok()?.to_string()`）⇒ watcher 基线（15:19:04）晚于修复，**作废撤除**，手动发波2。
+- wave2 全绿（`/tmp/nt_batch10/wave2.log`，15:32–15:37）：`check_types`=0 · `test_blocking` **3/3** · `test_reorder` **2/2** · `test_drift` **1/1** · `test_e2e` **1/1**（水位闭环真路由 7 段）· `bin_build`=0。
+- 二进制 15:37 重出；`include_str!` 前端串核验：`库存水位`×3 / `saveReorderPoint`×2 / `loadInventoryLevels`×3（页面确为新前端）。
+
+### 20.3 批 X 设计（§18.4 缺口闭合）
+
+- **store**：`set_reorder_point(product_id, value)`——拒负值/NaN/缺行；新收货行默认参数全零。
+- **端点**：`GET /v1/trade/inventory` + `POST /v1/trade/inventory/{pid}/reorder-point`（`api.rs:5230/5274`，过审计接线门）；auto-pr 复用 `plan_auto_prs`。
+- **路由三同步**：`server.rs` 路由表 469–472 / OPENAPI 183–188 / 漂移门清单 887–888。
+- **前端**：`库存水位`按钮@295 → `loadInventoryLevels`@767（空态「暂无库存记录（收货入库后自动建账）」）/ `saveReorderPoint`@799 / `previewAutoPr`@723。
+- **e2e**：`neotrix-core/tests/nt_trade_inventory_water_e2e.rs` 7 段闭环（真空态→seed 收货→水位保存→建议翻转→auto-pr 诚实跳→对账）；富参数夹具 qty=20 走**非零计划**真生成。
+
+### 20.4 批 X 验证（静态门）
+
+- 审计接线门 `--selftest` **5/5** ＋ 实跑 42 写端点 / 35 已接线 / 7 豁免 **PASS**。
+- 前端静态门（`/tmp/nt_batch10/check_frontend.py` 复跑）：`node --check` rc=0 · 29,970 chars · handlers 25 missing=[] · ids 47 dangling=[] · native-dialogs 0。
+- `nt_lock_audit.py` 可疑 0 · `check-layer-deps.sh --strict` PASS 0 violations · naming advisory PASS。
+- 漂移门 `openapi_lists_all_trade_routes` **1/1**。
+
+### 20.5 浏览器矩阵 T0–T8（camofox 真机：user `nt_b10`、端口 19362、store 重启清零后 seed）
+
+| # | 动作（真点击/真键盘） | 断言 | 结论 |
+|---|---|---|---|
+| T0 | 开页→采购看板→`库存水位` | DOM「暂无库存记录（收货入库后自动建账）」 | 诚实空态 ✓ |
+| T2 | `补货预览`（写前） | 「无需生成（建议 0 条，跳过 0 条）」 | 基线 0/0 ✓ |
+| T1 | HTTP seed：PO-WL send→confirm→receive 4 | inventory `current_stock=4.0` | 建账 ✓ |
+| T3 | 再点 `库存水位` | 行 WATER-PROD/水位阀/4台/输入 0/保存 | 行渲染 ✓ |
+| T4 | 键盘输 8 → 点 `保存` | 「已保存 WATER-PROD 补货点=8」；重载 value=8；API `reorder_point=8.0` | 写路径 ✓ |
+| T6 | `补货预览`（写后） | 「无需生成（建议 **1** 条，跳过 1 条）」 | **§18.4 触发翻转 ✓** |
+| T7 | `生成采购申请单`→modal→`生成` | 「已生成 0 张采购申请单（跳过 1 条）」；API `skipped:[no_shortage_quantity]`；PR total=0 | 诚实跳 ✓ |
+| T8 | console / errors | count 0 / count 0 | 无 console 错误 ✓ |
+
+- **三面对账**：DOM 文本 ↔ API curl（`reorder_point=8.0`、`suggestions_total=1`、`no_shortage_quantity`、PR 0）↔ 语义（`qty=(0×0+0−4).max(0)=0` ⇒ 计划空＋跳过＝**正确行为**，非缺陷）。截图：`b_t0_empty.png`/`b_t3_row.png`/`b_t4_saved.png`/`b_t7_applied.png`（/tmp/nt_batch10/）。
+- **§18.4 边界闭合判定**：写前 0/0 → 写后 1/1 的 UI 级翻转＝「applyAutoPr 非空计划在 web 面不可达」的**前半（水位写路径）已闭合**；后半（非零计划渲染）由 e2e 富参数夹具（qty=20 真生成）覆盖。
+- seed 留痕：PO 提交 id 被加 `PO-` 前缀（提交 `PO-WL` 得 `PO-PO-WL` ⇒ 改提交 `WL` 得 `PO-WL`）；send/confirm/receive 均 200。
+
+### 20.6 并行审计线（两线）
+
+- **依赖审计**（只读子代理；`/tmp/nt_batch10/audit_triage.md`）：实测 52 诊断（40 ID＋11 unmaintained＋0 wildcard；TODO 记 22/9/5 不可复现）；判决 升12/等27/受1；P0＝wasmtime 42→49、rustls 0.21→0.23.46。⛔ 本窗未动 `Cargo.toml`/`Cargo.lock`（他窗在途整改），报告直接喂其队列。
+- **浏览器能力链审计**（新文档 `docs/architecture/BROWSER-CHAIN-AUDIT-2026-10-19.md`）：8 阶段能力链图＋逐节点 file:line 判据＋camofox 对账表；判定＝代码面替代已毕（`crawl_bridge.rs:421` 棘轮）⇒ **不重建本体**、保留 camofox 作外部独立 oracle；补四节点 P0（晶体 `web_act` 会话续存/动作数组）/P1（`console_errors` 捕获）/P2（MCP 工具面）/P3（多标签/trace）。
+
+### 20.7 诚实边界与遗留
+
+- 新收货行参数三兄弟（avg/lead/safety）**无 web 写路径** ⇒ 浏览器矩阵 auto-pr 必现「已生成 0 张（跳过 1 no_shortage_quantity）」——**系统的正确诚实行为**；参数 web 化＝另立候选。
+- serve 的 trade store 硬编码 `open_memory`（`server.rs:748`）⇒ 重启清零（本矩阵两次 seed 取证）。
+- `crawl_bridge.rs:135-173` 潜伏项保留；§15.5 **17 未定项**保留（见 19.5 / 审计报告）。
+
+### 20.8 收工自查
+
+- 门：`nt_lock_audit.py` 可疑 0 rc=0 · `check-layer-deps.sh --strict` PASS · naming advisory PASS · 审计接线门 5/5＋42/35/7 · 前端静态门 rc=0 · 漂移门 1/1。
+- `nt_worktree_gate.sh check`（收工前）：主树未提交 11 处（本窗在途文件 + 他窗 WIP 混合；本窗面在 20-C 提交后归零）；2 worktree（`ntprobe_b11`/`ui-relbuild`）近 3h 有 .rs 改动 ⇒ **判定他窗在用，未 prune**；worktree target 4419M 走「零风险档」回收留待批量；兜底 patch 18 个/26M。
+- 环境：serve（19362）已停（port free）· camofox tab 已关（tabs 空）· 证据卷 `/tmp/nt_batch10/`（wave2.log · serve2.log · check_frontend.py · seed_po.sh · audit_triage.md · b_t0/t3/t4/t7 截图 · myfiles_hashes.txt）。
+- 提交链：`ff8f60bd3` → `1395a9ac2` → 本笔（20-C）；提交后 `--stat`＋`-S` 双查通过。
+- 下批候选：P0 晶体 `web_act` 会话续存/动作数组 · P1 console 捕获 · P2 MCP 工具面（web_act/web_fetch）· P3 多标签 · §15.5 17 未定项。
