@@ -1041,19 +1041,11 @@ fn apply_enter_line(state: &mut NtTuiState) -> TuiKeyOutcome {
         state.hist_idx = None;
         return TuiKeyOutcome::Continue;
     }
-    // L9 `/vim` 会话级开关：开＝空缓冲（INSERT 态；命令文本本身不进缓冲）；
-    // 关＝回写输入。命令走命令表（永不 steer）。
+    // L9 `/vim` 会话级开关（与 v2 `app_slash` 共用 [`toggle_vim`]）：开＝空
+    // 缓冲（INSERT 态；命令文本本身不进缓冲）；关＝回写输入。命令走命令表
+    //（永不 steer）。
     if line.trim() == "/vim" {
-        if state.vim.is_some() {
-            sync_vim_to_input(state);
-            state.vim = None;
-            state.hist_idx = None;
-        } else {
-            state.vim = Some(VimBuffer::from_text(""));
-            state.input.clear();
-            state.cursor = 0;
-            state.hist_idx = None;
-        }
+        toggle_vim(state);
         return TuiKeyOutcome::Continue;
     }
     // P1-1b `/checkpoint [path]` 存档：缺省写当前目录默认名；成功／失败皆实录留痕。
@@ -1222,6 +1214,20 @@ fn sync_vim_to_input(state: &mut NtTuiState) {
     }
     state.input = lines.join("\n");
     state.cursor = off.min(state.input.chars().count());
+    state.hist_idx = None;
+}
+
+/// L9 `/vim` 会话级开关（v1 `apply_enter_line` 与 v2 `app_slash` 共用）：
+/// 开＝空缓冲（INSERT 态；命令文本本身不进缓冲）；关＝回写输入。
+pub fn toggle_vim(state: &mut NtTuiState) {
+    if state.vim.is_some() {
+        sync_vim_to_input(state);
+        state.vim = None;
+    } else {
+        state.vim = Some(VimBuffer::from_text(""));
+        state.input.clear();
+        state.cursor = 0;
+    }
     state.hist_idx = None;
 }
 

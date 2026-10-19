@@ -28,7 +28,7 @@
 //!   `Mutex` 通道端点，无 unsafe (R-P1)；生产代码无 `unwrap/expect/panic`。
 
 use crate::l1_action::nt_dialogue_tui::{
-    apply_key, demand_row_text, demand_style, NtPicker, NtTuiState, TuiKeyOutcome,
+    apply_key, demand_row_text, demand_style, toggle_vim, NtPicker, NtTuiState, TuiKeyOutcome,
 };
 use crate::l1_action::nt_free_pool::NtFreePoolAsk;
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
@@ -497,6 +497,8 @@ pub enum NtSlash {
     Img,
     /// I6 会话图廊：`/gallery` 开卡并停在首项（←/→ 走全文提及与打开史）。
     Gallery,
+    /// L9 vim 会话级开关（v1 门共用；Esc 归 NORMAL、NORMAL 下 dd/Ctrl+C 清稿）。
+    Vim,
     Unknown,
 }
 
@@ -507,7 +509,7 @@ pub enum NtSlash {
 /// 逐项锁定（漏一即红）；help 文案同步见 `test_help_covers_all_slash_variants`。
 pub const SLASH_COMMANDS: &[&str] = &[
     "/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "/checkpoint", "/resume",
-    "/skills", "/img", "/gallery",
+    "/skills", "/img", "/gallery", "/vim",
 ];
 
 /// 纯函数：`/` 行分发（未知命令回 Unknown，App 层提示）。
@@ -528,6 +530,7 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/skills" => NtSlash::Skills,
         "/img" => NtSlash::Img,
         "/gallery" => NtSlash::Gallery,
+        "/vim" => NtSlash::Vim,
         _ => NtSlash::Unknown,
     }
 }
@@ -1812,6 +1815,16 @@ fn app_key(
             .request_repaint(NtRepaintCause::with_reason("launchpad-key"));
         return false;
     }
+    // L9-A：vim 门前置——vim 开着时可翻译键直达状态机（对齐 v1
+    // `apply_key_inner`：vim 门在 Esc 阶梯之前）。⛔ 无此门即结构性断层：
+    // Esc 被双击回退钟/工作相中断臂抢先（新 app `working_phase`＝true），
+    // Enter 被斜杠截获抢先。前置门与正常键流共用尾逻辑（`app_key_tail`）；
+    // 不可翻译键（Ctrl+O、Alt+P、方向键等）回落下方各臂。
+    // 探针靶：`vim_key_reachable` 恒 false ⇒
+    // test_slash_vim_keys_reach_machine_and_close_writes_back 红。
+    if app.state.vim.is_some() && vim_key_reachable(code, mods) {
+        return app_key_tail(app, rep_tx, code, mods);
+    }
     // T2 双击 Esc＝回退（DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-2）：
     // 仅「双击 ∧ 输入为空 ∧ 可回退」时消费；否则逐字节落回原臂（单击零变更＝
     // 不互吞）。第一击须为非终态臂（清稿/关选择器/取消）才可达；空输入直接
@@ -1893,6 +1906,17 @@ fn app_key(
         }
         return app_slash(app);
     }
+    app_key_tail(app, rep_tx, code, mods)
+}
+
+/// L9-A：v2 键尾——`apply_key` 委派＋生效门同步（正常键流与 vim 前置门
+/// 共用同一实现，防两处尾逻辑漂移）。返回恒 false（v2 键处理不回传退出）。
+fn app_key_tail(
+    app: &mut NtTuiApp,
+    rep_tx: &mpsc::Sender<Vec<NtHumanReply>>,
+    code: KeyCode,
+    mods: KeyModifiers,
+) -> bool {
     match apply_key(&mut app.state, code, mods) {
         TuiKeyOutcome::Pick(m) => app.apply_pick(m),
         TuiKeyOutcome::Finish => {
@@ -1906,6 +1930,22 @@ fn app_key(
     // T9：提为 `sync_agent_gate`——命令板「模式」激活共用（§T9-3）。
     sync_agent_gate(app);
     false
+}
+
+/// L9-A：v1 vim 门（`nt_dialogue_tui::apply_key_vim`）键位映射的镜像——
+/// vim 开着时哪些键交给状态机。⛔ 两处映射须同步（改一处的 match 臂必须
+/// 同时改另一处；漂移会让 v2 侧键被上方模态臂抢先吞掉）。
+fn vim_key_reachable(code: KeyCode, mods: KeyModifiers) -> bool {
+    let ctrl = mods.contains(KeyModifiers::CONTROL);
+    let alt = mods.contains(KeyModifiers::ALT);
+    matches!(
+        (code, ctrl, alt),
+        (KeyCode::Esc, _, _)
+            | (KeyCode::Enter, _, _)
+            | (KeyCode::Backspace, _, _)
+            | (KeyCode::Char('c'), true, _)
+            | (KeyCode::Char(_), false, false)
+    )
 }
 
 /// T4/T9：主 agent 生效门幂等同步（值变才写；空名不写——缺省 build 由门
@@ -2166,6 +2206,12 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
         }
         NtSlash::Gallery => {
             open_gallery(app);
+            false
+        }
+        NtSlash::Vim => {
+            // L9-A：v2 路由（与 v1 门共用 `toggle_vim`）。开＝INSERT 空缓冲，
+            // 关＝回写缓冲内容；INSERT/NORMAL 徽由 status_line 随渲染显示。
+            toggle_vim(&mut app.state);
             false
         }
         NtSlash::Unknown => {
@@ -3609,9 +3655,9 @@ fn help_lines() -> [&'static str; 8] {
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
         "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移 · @名补全",
         "  Ctrl+S 暂存 · Ctrl+O 详情 · F2/Ctrl+B 侧栏 · Alt+Z 缩放 · Alt+P 选模型",
-        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /img /gallery",
+        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /img /gallery /vim",
         "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复 · /img <png> 预览卡 · /gallery 会话图廊（←/→ 切图）",
-        "  /checkpoint 存检查点 · /resume 恢复（替换当前状态）",
+        "  /checkpoint 存检查点 · /resume 恢复（替换当前状态） · /vim 开 vim 模式（Esc 归 NORMAL）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
     ]
 }
@@ -3757,7 +3803,7 @@ mod tests {
         // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
         // 必须同步改本测试（有意识更新，而非静默漂移）。
         let text = help_lines().join("\n");
-        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/img", "/gallery"] {
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/img", "/gallery", "/vim"] {
             assert!(text.contains(token), "help 漏了 {token}");
         }
         assert_eq!(help_lines().len(), 8);
@@ -3793,6 +3839,73 @@ mod tests {
         assert!(!nt_neocode_rules::is_skill_gesture("/", SLASH_COMMANDS));
         assert!(!nt_neocode_rules::is_skill_gesture("/demo!", SLASH_COMMANDS));
         assert!(!nt_neocode_rules::is_skill_gesture("demo", SLASH_COMMANDS));
+    }
+
+    #[test]
+    fn test_slash_vim_opens_gate_in_v2() {
+        // ★ L9-A 接线证明：v2 `/vim` 路由开门（此前 v2 结构性不可达，
+        // audit P1-2「/vim 全键可达」不成立）。摘掉 `NtSlash::Vim` 臂
+        //（落 Unknown）即红（门不开＋「未知命令」提示）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app.state.input = "/vim".to_string();
+        let quit = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        assert!(!quit);
+        assert!(app.state.vim.is_some(), "/vim 必须开门（v2 路由）");
+        assert!(
+            app.state.status_line().contains("VIM:INSERT"),
+            "INSERT 徽，got: {}",
+            app.state.status_line()
+        );
+        assert!(
+            app.state.transcript.iter().all(|l| !l.contains("未知命令")),
+            "不得落 Unknown 臂"
+        );
+    }
+
+    #[test]
+    fn test_slash_vim_keys_reach_machine_and_close_writes_back() {
+        // ★ L9-A 行为级：开门后按键真进 vim 机（打字→Esc→h/x 删字），
+        // 缓冲内打 `/vim`＋Enter 关＝回写缓冲内容（与 v1 门同构语义）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let key = |app: &mut NtTuiApp, code: KeyCode| {
+            app_key(app, &rep_tx, &cancel, code, KeyModifiers::empty(), 0)
+        };
+        app.state.input = "/vim".to_string();
+        key(&mut app, KeyCode::Enter);
+        assert!(app.state.vim.is_some());
+        for c in ['a', 'b', 'c'] {
+            key(&mut app, KeyCode::Char(c));
+        }
+        assert_eq!(app.state.input, "abc", "INSERT 打字回写");
+        key(&mut app, KeyCode::Esc);
+        assert!(app.state.status_line().contains("VIM:NORMAL"));
+        key(&mut app, KeyCode::Char('h'));
+        key(&mut app, KeyCode::Char('x'));
+        assert_eq!(app.state.input, "ac", "NORMAL h/x 删字（机可达）");
+        // 关：dd 清缓冲 → i 回 INSERT → 打 `/vim` → Enter（v2 路由→toggle 关）
+        key(&mut app, KeyCode::Char('d'));
+        key(&mut app, KeyCode::Char('d'));
+        assert_eq!(app.state.input, "", "dd 清稿");
+        key(&mut app, KeyCode::Char('i'));
+        for c in ['/', 'v', 'i', 'm'] {
+            key(&mut app, KeyCode::Char(c));
+        }
+        key(&mut app, KeyCode::Enter);
+        assert!(app.state.vim.is_none(), "/vim 关（v2 路由）");
+        assert_eq!(app.state.input, "/vim", "关＝回写缓冲内容");
     }
 
     /// T5 测试夹具：造一个可注入 brief（真文件在临时目录；测试自清）。
