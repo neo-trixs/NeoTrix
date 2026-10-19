@@ -50,12 +50,12 @@ items:
   evidence: handoff §9.12；audit run 30（34 vuln/7 unmaintained/2 unsound）；cargo-deny 0.20.2 本地实测；zip 8.6.0→9
     被 office_oxide ^8.6 阻塞（cargo update --dry-run 实证）
 - id: security-wiring-zero-consumer-triage
-  title: security-wiring 242 条 ZERO_CONSUMER 逐条 triage（基线已重定 2167；含 2 例实锤安全资产零消费）
-  status: pending
+  title: security-wiring zero-consumer triage——首轮 243 条完成；余量 235 条按 zone 处决（nt_shield 18 高优先）
+  status: in_progress
   priority: high
   created: '2026-10-18'
-  updated: '2026-10-18'
-  evidence: handoff §9.12；--strict 实证：基线 2167 / 当前 2167 / 新增 0；实锤 2 例：types…/context/sandbox.rs::check_write（全仓唯一出现=定义处）、updater_signing::verify_update（除注释与测试外无生产调用）
+  updated: '2026-10-19'
+  evidence: 首轮记录 docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md ⇒ 243 =（7 门盲区误报：ROOTS 缺 desktop-ui/src，26ac2f60a 修复，ZERO 1294→1287 · WIRED_OK 4185→4193：翻转 7 条真消费 desktop-ui/src/main.rs:99/372/1569-1624）+（1 已接线：is_valid_combo ← 3ceae0614 B-4 keymap 闭环，基线清理 171104126）+（235 仍在 ZERO：187 隔离 + 48 提及噪音；crystal_plugins 27=设计性孵化位）；门态：--strict 基线 2158=当前 2158 · 新增 0 · stale 0；--self-test 绿；实锤 2 例仍在（check_write、verify_update）。余量：C 类逐条处决（C6 nt_shield 18 优先）
 - id: unwrap-97-per-owner-triage
   title: unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）
   status: pending
