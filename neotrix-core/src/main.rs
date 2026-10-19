@@ -9,6 +9,7 @@ mod entry;
 
 use clap::{CommandFactory, Parser, Subcommand};
 use entry::*;
+use std::io::IsTerminal;
 // config 模块由 lib 提供 (neotrix::config), 避免与 lib.rs 重复定义。
 
 #[derive(Parser, Debug)]
@@ -904,7 +905,13 @@ fn main() {
             }
             _ => false,
         };
-        if !is_mgmt_prompt {
+        // 2026-10-19（test 双腿挂死根因）：首启向导只在交互式终端跑 —— 向导从
+        // stdin 读选择，而 `read_line` 在 EOF 上返回 Ok(0)（不是 Err），落 `_`
+        // 分支会无限循环（本机假 HOME 实测：10s 刷 147MB / 278 万条 Invalid
+        // selection；CI 无 config 时 `neotrix exec` 挂死 616s+ 被 SIGKILL，
+        // run-67/68 连续两 run 复现，test(ubuntu)+test(macos) 双腿判红）。
+        // 非 tty（CI / 脚本 / 管道）一律跳过向导，交给下游各自报「未配置」错误。
+        if !is_mgmt_prompt && std::io::stdin().is_terminal() {
             entry::run_provider_wizard();
         }
     }

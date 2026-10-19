@@ -51,9 +51,20 @@ pub fn run_provider_wizard() {
         print!("Select provider [1-5]: ");
         let _ = io::stdout().flush();
         let mut input = String::new();
-        if io::stdin().read_line(&mut input).is_err() {
-            eprintln!("Failed to read stdin; using default provider 'opencode'.");
-            break "opencode";
+        // 2026-10-19：EOF 时 `read_line` 返回 Ok(0) 而不是 Err —— 原实现只看
+        // Err，EOF 会落下方 `_` 分支 `continue` 成无限循环（实测 10s 刷 1.4
+        // 亿字节）。两个不可读态都取默认值退出；交互态由调用方 is_terminal
+        // 门（main.rs）保证，本处是纵深防御。
+        match io::stdin().read_line(&mut input) {
+            Ok(0) => {
+                eprintln!("stdin closed (EOF); using default provider 'opencode'.");
+                break "opencode";
+            }
+            Err(_) => {
+                eprintln!("Failed to read stdin; using default provider 'opencode'.");
+                break "opencode";
+            }
+            Ok(_) => {}
         }
         match input.trim() {
             "1" => break "opencode",
