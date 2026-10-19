@@ -391,3 +391,27 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `Cranot/super-hermes` | MIT（2026-10-07 全文核验，Copyright (c) 2026 Cranot） | 机制已接线 neobot-ui（按行数省略）；复提维持 |
 
 判定明细见 [ABSORPTION-UI-GENERATIVE-2026-10-19.md](../absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md)。
+
+### 2026-10-19 追加（第五批：用户补充 5 源——batch-11）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `vieval-dev/vieval` | **MIT**（⚠️ 根 `LICENSE`/`LICENSE.md` raw 双 404；判定靠 npm `package.json` `"license": "MIT"` 权威字段 + README §License 双证） | 可抄码面（**抄码前须复核**：无 LICENSE 文件一手直读） |
+| `i12bp8/decomp.wtf` | MIT（raw `LICENSE` 直读，Copyright (c) 2026 Sam Wolfs） | 可抄码面（本轮登记 + 对照；仓已归档只读 2026-10-15） |
+| `lemma-work/lemma-platform` | **AGPL-3.0**（核心：`lemma-backend`/`lemma-frontend`/`desktop`）+ Apache-2.0（`lemma-stack`/`lemma-cli`/`lemma-python`/`lemma-typescript`/`lemma-skills`/`lemma-pod-bundle`；raw `LICENSE` 直读 + README §Licensing 逐目录） | ⛔ DESIGN-ONLY（AGPL 网络服务传染；禁抄码，含「设计再实现」） |
+| `RockxyApp/Shieldxy` | **AGPL-3.0**（raw `LICENSE` 直读 + README badge） | ⛔ DESIGN-ONLY（禁抄码） |
+| arXiv `2610.16838` | **CC Zero**（arXiv 页面 License 项直读） | 论文（PAPERS.md 登记；评测方法论参考） |
+
+判定明细见 [ABSORPTION-USER-BATCH-11-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-11-2026-10-19.md)。
+
+### 2026-10-19 追加（第六批：用户补充 5 源——batch-12）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `emilkowalski/skills` | **MIT**（raw `LICENSE` 直读 200 + API 双证） | 可抄码面（B 提名：数值表注入 design-core motion 节，§8-1） |
+| `kairunwen/Awesome-Robot-Use-Agent` | **MIT**（raw `LICENSE` 直读 200 + API 双证） | 可抄码面（本轮登记 + 对照） |
+| `TencentCloud/Octop` | **MIT**（raw `LICENSE` 直读 200 + API 双证） | 可抄码面（本轮登记 + 对照） |
+| arXiv `2610.19264` | **arXiv 默认非独占**（`licenses/nonexclusive-distrib/1.0`；⛔ 非 CC） | 仅参考（禁整段转录；比率标注「扫描器自证量」） |
+| `vercel.com/design.md` | 站点内容（无 SPDX 声明） | 仅参考（⛔ 品牌资产/logo 不可取用） |
+
+判定明细见 [ABSORPTION-USER-BATCH-12-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-12-2026-10-19.md)。

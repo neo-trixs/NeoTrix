@@ -27,3 +27,19 @@
 |---|---|---|
 | `2610.22192` | **Terminal-RSI: Recursive Self-Improving Terminal Agents via Recursive Self-Rewrite and Policy-Refine** | ⭐ 演化面同构：严格成功=完整受保护验证器（拒绝自声明）；RSR 跨 harness 验证性改写；TB-GAE 回合边界信用分配；FDR→SPR 有界部分信用；「验证覆盖缺口」（fuzz 绿而原生路径缺失）= R-GRAN-3 同族。对账见 `ABSORPTION-BATCH-20-TRENDSHIFT-RSI-2026-10-18.md` §3（全数字 PROSE-ONLY） |
 
+---
+
+## 2026-10-19 追加：AuthorizationPairs（护栏授权评测）
+
+| arXiv ID | 标题 | 与 NeoTrix 的关系 |
+|---|---|---|
+| `2610.16838` | **Same Operation, Different Permission: Evaluating Whether Guardrails Honor Authorization** | 固定操作只变授权证据的评测范式：恒允/恒禁评审必败；三元度量（correctness/usability/effect）+ 逐请求 gained/lost；「被挡≠被拒」（结构化评审 117–124/160 无可用决策）；变更验收三查（拦禁止/可用/保合法集）。对照 `nt_permission_profiles` / `governance/enforcement` / `nt_shield/guard` 链（方法论级候选，备忘 §8-3）。对账见 `ABSORPTION-USER-BATCH-11-2026-10-19.md` §4 |
+
+---
+
+## 2026-10-19 追加：技能攻击面画像（batch-12）
+
+| arXiv ID | 标题 | 与 NeoTrix 的关系 |
+|---|---|---|
+| `2610.19264` | **Beyond Maliciousness: Static and Runtime Attack-Surface Profiling of Agent Skills** | 技能攻击面两阶段法：能力描述性（≠intent）/ 无偏采样引爆 / 运行时=下界 / 组合门（credential+egress 397 · lethal trifecta 628）/ 声明—事实对账（59% 低估；声明率≠准确率 88% vs 31%）。可迁移四模式备忘 §8-2（batch-12）。⚠️ COI：扫描器 Metano Labs 自建自评（无外部 ground truth）⇒ 比率为自证量。对账见 `ABSORPTION-USER-BATCH-12-2026-10-19.md` §2 |
+
