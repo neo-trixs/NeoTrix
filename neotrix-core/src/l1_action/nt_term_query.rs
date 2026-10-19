@@ -44,10 +44,15 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use mio::unix::SourceFd;
 #[cfg(unix)]
 use mio::{Events, Interest, Poll, Token};
-use nt_neocode_rules::nt_neocode_img_probe::{
-    da1_has_sixel, kitty_reply_ok, pixel_report_dims, term_query_bytes,
-};
-use nt_neocode_rules::nt_neocode_input::{FeedOutcome, InputReassembler, ReplyKind};
+use nt_neocode_rules::nt_neocode_img_probe::{da1_has_sixel, kitty_reply_ok, pixel_report_dims};
+// 2026-10-19（run-68 windows 腿实证）：`term_query_bytes` 与 reassembler 族只被
+// `probe_term_caps`（unix）消费 —— cfg 门包了使用点没包 import ⇒ 非 unix
+// -D warnings 下升 error（unused import）。此处随使用点同门控。
+#[cfg(unix)]
+use nt_neocode_rules::nt_neocode_img_probe::term_query_bytes;
+use nt_neocode_rules::nt_neocode_input::ReplyKind;
+#[cfg(unix)]
+use nt_neocode_rules::nt_neocode_input::{FeedOutcome, InputReassembler};
 
 /// 查询窗长度（毫秒）：本地终端回复通常 <1ms 到达；此窗是「非支持终端
 /// 等多久才放弃」的上界（对齐 doctor OSC11 查询的 ~100ms 先例）。

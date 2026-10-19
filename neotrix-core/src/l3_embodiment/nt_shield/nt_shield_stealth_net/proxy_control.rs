@@ -1,10 +1,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[cfg(unix)]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+#[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::RwLock;
 
 const SOCKET_PATH: &str = "/tmp/neotrix-proxy.sock";
+#[cfg(unix)]
 const ACTIVITY_PORT: u16 = 11080;
 
 #[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
@@ -111,6 +114,7 @@ impl ProxyControl {
     }
 
     /// 启动 Unix socket 控制面服务器
+    #[cfg(unix)]
     pub async fn start_control_server(self: Arc<Self>) -> Result<(), String> {
         let _ = std::fs::remove_file(SOCKET_PATH);
         let listener = UnixListener::bind(SOCKET_PATH)
@@ -134,6 +138,19 @@ impl ProxyControl {
         }
     }
 
+    /// Windows 等无 Unix domain socket 的平台：控制面不可用，明确返回 Err。
+    /// 调用方 proxy_daemon.rs 在 spawn task 中 log 后继续 —— Err 是正确信号。
+    /// 2026-10-19：修 run-68 windows 腿 E0432（UnixListener/UnixStream 导入）
+    /// + 5×E0282（流类型推断级联）。
+    #[cfg(not(unix))]
+    pub async fn start_control_server(self: Arc<Self>) -> Result<(), String> {
+        Err(
+            "proxy control plane requires a Unix domain socket; unavailable on this platform"
+                .to_string(),
+        )
+    }
+
+    #[cfg(unix)]
     async fn handle_connection(self: Arc<Self>, mut stream: UnixStream) -> Result<(), String> {
         let mut buf = vec![0u8; 4096];
         let n = stream.read(&mut buf).await
@@ -166,6 +183,7 @@ impl ProxyControl {
         Ok(())
     }
 
+    #[cfg(unix)]
     async fn handle_status(&self) -> String {
         let mode = self.current_mode().await;
         let idle = self.idle_seconds().await;
@@ -210,6 +228,7 @@ impl ProxyClient {
         }
     }
 
+    #[cfg(unix)]
     async fn send_request(&self, request: &str) -> Result<String, String> {
         let mut stream = UnixStream::connect(&self.socket_path)
             .await
@@ -233,6 +252,16 @@ impl ProxyClient {
             .to_string();
 
         Ok(body)
+    }
+
+    /// not(unix) stub —— 文案引用 `socket_path`，否则该字段在此平台「只写不读」
+    /// 触发 dead_code（-D warnings 即 error）。Err 语义与 unix 版一致。
+    #[cfg(not(unix))]
+    async fn send_request(&self, _request: &str) -> Result<String, String> {
+        Err(format!(
+            "proxy daemon control requires a Unix socket; unavailable on this platform (configured path: {})",
+            self.socket_path
+        ))
     }
 
     /// 获取 daemon 状态 (JSON)
