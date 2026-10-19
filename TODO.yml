@@ -204,9 +204,9 @@ items:
     等；T0 仅 --lib 故未暴露）。验证路径：本地无 Windows SDK 且 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys
     挡交叉编译（§9.17-E 实证）⇒ windows 侧只能 run-68/69 CI 复验。
 - id: architecture-constraints-ratchet
-  title: architecture_constraints 棘轮债：空模块 14 + L5 上行 7（本机实红实证；自 integration-surface-burndown 拆出）
+  title: architecture_constraints 棘轮债：空模块 15 存量 burn-down（余 6 面 2026-10-19 已定性闭合：注释/ALLOW 非依赖 + 命名规则现代化 + 门面对齐）
   status: pending
-  priority: medium
+  priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: 本机 cargo nextest（2026-10-19）实红：test_no_empty_modules 14 个（<10 行逻辑）—— l2_perception/nt_world/nt_world_model.rs
@@ -219,6 +219,21 @@ items:
     · self_iterating/loop_impl/core.rs:97 · infrastructure/tests/nt_repair_self_heal.rs:166 / :186 · evolution/evolution_daemon.rs:21。定性=真存量债非
     CI 环境依赖（本机实红）。修法候选：空模块合并/实现/删（先查消费者——导出≠调用已错过 3 次）；L5 上行改 trait 抽象或经消费方本层 facade 下行（对照 check-layer-deps
     --strict 棘轮）。
+    【二轮补记 2026-10-19（CI run-71 全账 + 修复置）】CI test(ubuntu/macos) 实红 **7 个**
+    architecture_constraints 测试。在 68edce7ad 干净检出上全量复现（git archive + find/rg 复刻），
+    数字与 CI 逐条吻合：L1 16（6 注释 + 10 行尾 ALLOW 已裁决）· L2 1（纯注释）· L3 2（行尾 ALLOW）
+    · L5 7（全注释）· subdir 2（neotrix/mod.rs 合法门面 1 + 注释 1）· naming 433（旧规则=扁平时代
+    5 前缀，实测 543 L1 文件中 433 不合）· empty 15。根因=本测试未同步 check-layer-deps.sh 的
+    两项已裁决豁免（SIM-27 注释非依赖 + ADJUDICATED-EXEMPT 行尾 ALLOW，均 2026-10-09 裁决）
+    ⇒ 同型门规则漂移。修复（tests/architecture_constraints.rs，本窗）——① 依赖扫描对齐 bash 门
+    豁免（整行注释 + 行尾 ALLOW；豁免计数每次打印，L8 抑制器不遮视野）；② naming 规则现代化=
+    顶层模块根 nt_ 前缀（唯一例外 error_conversions.rs 入白名单，l3/l6 有同名同型家族）；
+    ③ neotrix/mod.rs 门面精确豁免（2026-09-30 B 方案回流裁决）；④ empty 转递减棘轮
+    EMPTY_MODULE_BASELINE=15（同 check-naming.sh / naming-baseline.txt 信任模型；只拦新增，下调需附干净检出重测）。
+    本机验证：cargo test -p neotrix --test architecture_constraints = 11 passed / 0 failed（含他窗 WIP 主树）；
+    变异取证 4/4 红（合成 L1 dep / subdir dep / naming / stub 四探针各自判红，注释+ALLOW 正控不误伤；
+    探针已即删）。⚠️ 本修早于 run-72 靶标（68edce7ad），CI 复核须等下一轮 run。收敛后本票余量
+    = **空模块 15 存量 burn-down**（合并/实现/删；先查消费者）；L5 上行 7 面已定性闭合（注释非依赖）。
 
 - id: offline-mermaid-render-eval
   title: 离线 Mermaid 渲染评估（pele 候选）：文档图→SVG 无浏览器管线，受阻 ADR 语言缝

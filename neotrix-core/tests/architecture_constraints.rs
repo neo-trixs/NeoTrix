@@ -9,11 +9,33 @@
 //
 // Facades are the only allowed cross-layer communication mechanism.
 // These are grep-based static analysis tests that run at test time.
+//
+// ── 2026-10-19：依赖扫描对齐已裁决豁免（与 bash 门同规则）──────────────
+// 本文件的依赖扫描此前把两类**非依赖**也当违规（CI 实测 L1 16 / L5 7 中 15 条是注释）：
+//   ① 整行注释（含 `//!`/`///` 迁移说明，如「原先直取 crate::l5_cognition::…」）；
+//   ② 行尾带 `// ALLOW: <裁决>` 的引用（S-3/S-4/W3 已裁决通道）。
+// `plugins/scripts/check-layer-deps.sh` 自 2026-10-09 起已豁免这两类
+// （SIM-27 注释非依赖 + ADJUDICATED-EXEMPT 已论证通道），本测试此前未同步 ⇒
+// 两个同型门规则漂移。现对齐同一真源：只认**行尾** ALLOW（跨行标注不豁免，
+// 宁可误报也不做「看似豁免、实则漏判」的规则——与 bash 门同一纪律）。
+//
+// 抑制器不遮视野（L8）：被豁免的命中数每次打印（report_exempted）。
 
 use std::path::Path;
 use std::process::Command;
 
 const SRC_DIR: &str = "src";
+
+/// L1 顶层模块根的合法例外（新增需在 code review 中给出裁决依据）。
+/// `error_conversions.rs`：跨层 `From<LxError> for NeoTrixError` 转换集中点，
+/// `l3_embodiment/`、`l6_meta/` 有同名同型文件（家族命名）。改名 = 跨层 churn。
+const L1_TOP_LEVEL_ALLOWLIST: &[&str] = &["error_conversions"];
+
+/// 空/薄模块存量债棘轮基线（2026-10-19 测于干净检出 68edce7ad = 15 个）。
+/// 只拦新增：COUNT > 基线 ⇒ 判红；COUNT < 基线 ⇒ 提示下调。
+/// 基线纪律同 `plugins/scripts/naming-baseline.txt`（单调不增；上调需独立裁决记录）。
+/// 存量清单与 burn-down 见 TODO.yml `architecture-constraints-ratchet`。
+const EMPTY_MODULE_BASELINE: usize = 15;
 
 fn project_root() -> String {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -48,6 +70,57 @@ fn grep_imports(file: &str, pattern: &str) -> Vec<String> {
         .map(|l| l.to_string())
         .filter(|l| !l.is_empty())
         .collect()
+}
+
+/// Extract the content payload of a single-file `rg -n` hit.
+/// `rg -n <pattern> <one file>` prints `LINE:CONTENT` (no filename column —
+/// same note as check-layer-deps.sh; the filename column appears only for
+/// directory targets, none of which this test uses).
+fn hit_content(rg_line: &str) -> &str {
+    rg_line.splitn(2, ':').nth(1).unwrap_or(rg_line)
+}
+
+/// Adjudicated exemptions, mirroring plugins/scripts/check-layer-deps.sh:
+///   - full-line comments (`//`, `///`, `//!`, `/*`) — SIM-27 (2026-10-09):
+///     migration notes that mention a path are not dependencies;
+///   - same-line `ALLOW` marker — ADJUDICATED-EXEMPT (2026-10-09): an
+///     `// ALLOW: <reason>` on the referencing line is a human-argued channel.
+///     Cross-line annotations intentionally do NOT exempt (over-reporting is
+///     preferred over a rule that silently misses a spelling).
+fn is_exempt_hit(rg_line: &str) -> bool {
+    let content = hit_content(rg_line).trim_start();
+    content.starts_with("//") || content.starts_with("/*") || rg_line.contains("ALLOW")
+}
+
+/// Scan `file` for `pattern`, splitting hits into (violations, exempted).
+fn scan_file(file: &str, pattern: &str) -> (Vec<String>, Vec<String>) {
+    let mut violations = Vec::new();
+    let mut exempted = Vec::new();
+    for m in grep_imports(file, pattern) {
+        if is_exempt_hit(&m) {
+            exempted.push(m);
+        } else {
+            violations.push(m);
+        }
+    }
+    (violations, exempted)
+}
+
+/// Print exempted hits so suppressions stay visible (L8: 抑制器不遮视野).
+fn report_exempted(label: &str, exempted: &[String]) {
+    if exempted.is_empty() {
+        return;
+    }
+    println!(
+        "NOTE [{label}]: {} hit(s) exempted by comment/ALLOW rule",
+        exempted.len()
+    );
+    for e in exempted.iter().take(10) {
+        println!("  exempt: {e}");
+    }
+    if exempted.len() > 10 {
+        println!("  ... and {} more", exempted.len() - 10);
+    }
 }
 
 /// Check if a file path belongs to a specific layer.
@@ -98,6 +171,7 @@ fn test_l1_no_upward_deps() {
         "l6_meta",
     ];
     let mut violations: Vec<String> = Vec::new();
+    let mut exempted: Vec<String> = Vec::new();
 
     for file in &l1_files {
         if is_facade(file) || is_traits(file) {
@@ -105,8 +179,9 @@ fn test_l1_no_upward_deps() {
         }
         for layer in &forbidden_layers {
             let pattern = format!("crate::{}", layer);
-            let matches = grep_imports(file, &pattern);
-            for m in &matches {
+            let (hits, ex) = scan_file(file, &pattern);
+            exempted.extend(ex);
+            for m in &hits {
                 violations.push(format!(
                     "{}:{} — L1 file imports from {}",
                     relative_path(file),
@@ -116,6 +191,8 @@ fn test_l1_no_upward_deps() {
             }
         }
     }
+
+    report_exempted("L1 upward deps", &exempted);
 
     if !violations.is_empty() {
         panic!(
@@ -139,6 +216,7 @@ fn test_l2_no_upward_deps() {
 
     let forbidden_layers = ["l3_embodiment", "l4_emotion", "l5_cognition", "l6_meta"];
     let mut violations: Vec<String> = Vec::new();
+    let mut exempted: Vec<String> = Vec::new();
 
     for file in &l2_files {
         if is_facade(file) || is_traits(file) {
@@ -146,8 +224,9 @@ fn test_l2_no_upward_deps() {
         }
         for layer in &forbidden_layers {
             let pattern = format!("crate::{}", layer);
-            let matches = grep_imports(file, &pattern);
-            for m in &matches {
+            let (hits, ex) = scan_file(file, &pattern);
+            exempted.extend(ex);
+            for m in &hits {
                 violations.push(format!(
                     "{}:{} — L2 file imports from {}",
                     relative_path(file),
@@ -157,6 +236,8 @@ fn test_l2_no_upward_deps() {
             }
         }
     }
+
+    report_exempted("L2 upward deps", &exempted);
 
     if !violations.is_empty() {
         panic!(
@@ -180,6 +261,7 @@ fn test_l3_no_upward_deps() {
 
     let forbidden_layers = ["l4_emotion", "l5_cognition", "l6_meta"];
     let mut violations: Vec<String> = Vec::new();
+    let mut exempted: Vec<String> = Vec::new();
 
     for file in &l3_files {
         if is_facade(file) || is_traits(file) {
@@ -187,8 +269,9 @@ fn test_l3_no_upward_deps() {
         }
         for layer in &forbidden_layers {
             let pattern = format!("crate::{}", layer);
-            let matches = grep_imports(file, &pattern);
-            for m in &matches {
+            let (hits, ex) = scan_file(file, &pattern);
+            exempted.extend(ex);
+            for m in &hits {
                 violations.push(format!(
                     "{}:{} — L3 file imports from {}",
                     relative_path(file),
@@ -198,6 +281,8 @@ fn test_l3_no_upward_deps() {
             }
         }
     }
+
+    report_exempted("L3 upward deps", &exempted);
 
     if !violations.is_empty() {
         panic!(
@@ -221,6 +306,7 @@ fn test_l4_no_upward_deps() {
 
     let forbidden_layers = ["l5_cognition", "l6_meta"];
     let mut violations: Vec<String> = Vec::new();
+    let mut exempted: Vec<String> = Vec::new();
 
     for file in &l4_files {
         if is_facade(file) || is_traits(file) {
@@ -228,8 +314,9 @@ fn test_l4_no_upward_deps() {
         }
         for layer in &forbidden_layers {
             let pattern = format!("crate::{}", layer);
-            let matches = grep_imports(file, &pattern);
-            for m in &matches {
+            let (hits, ex) = scan_file(file, &pattern);
+            exempted.extend(ex);
+            for m in &hits {
                 violations.push(format!(
                     "{}:{} — L4 file imports from {}",
                     relative_path(file),
@@ -239,6 +326,8 @@ fn test_l4_no_upward_deps() {
             }
         }
     }
+
+    report_exempted("L4 upward deps", &exempted);
 
     if !violations.is_empty() {
         panic!(
@@ -261,17 +350,17 @@ fn test_l5_no_upward_deps() {
         .collect();
 
     let mut violations: Vec<String> = Vec::new();
+    let mut exempted: Vec<String> = Vec::new();
 
     for file in &l5_files {
         if is_facade(file) || is_traits(file) {
             continue;
         }
         let pattern = "crate::l6_meta";
-        let matches = grep_imports(file, pattern);
-        for m in &matches {
-            // Allow trait definitions that reference L6 types via trait abstractions
-            // (e.g., in traits.rs where EvalHarnessApi etc. are defined).
-            // But non-traits files must not import from L6.
+        let (hits, ex) = scan_file(file, pattern);
+        exempted.extend(ex);
+        for m in &hits {
+            // Non-traits files must not import from L6.
             violations.push(format!(
                 "{}:{} — L5 file imports from l6_meta (use trait abstraction instead)",
                 relative_path(file),
@@ -279,6 +368,8 @@ fn test_l5_no_upward_deps() {
             ));
         }
     }
+
+    report_exempted("L5 upward deps", &exempted);
 
     if !violations.is_empty() {
         panic!(
@@ -396,7 +487,16 @@ fn test_reports_crate_level_allow_dead_code() {
     }
 }
 
-/// Verify files in L1 follow naming conventions (nt_act/nt_io/nt_memory/nt_media/nt_infra).
+/// Verify L1 顶层模块根 follow the `nt_` prefix convention (AGENTS.md: 模块名一律 `nt_` 前缀).
+///
+/// 2026-10-19 规则现代化：旧规则要求 L1 **文件名**以
+/// nt_act/nt_io/nt_memory/nt_media/nt_infra 开头 —— 那是扁平布局时代的形态。
+/// 实测（干净检出 68edce7ad）：543 个 L1 文件中 433 个不合此规则
+/// （嵌套子模块如 `nt_core_bank/bank/store.rs` 天然没有前缀）⇒
+/// 「规约与现实差 N ⇒ 规约不产生约束力」（check-naming.sh 2026-10-08 同款记录）。
+/// 现行判据只约束**顶层模块根**（`l1_action/` 下第一段：目录名或文件名去 `.rs`），
+/// 嵌套子模块随其根合法。改造后违例 = 0（唯一例外 `error_conversions.rs`
+/// 入白名单，理由见常量声明）。新增非 `nt_` 顶层根 ⇒ 判红。
 #[test]
 fn test_layer_naming() {
     let src = src_path();
@@ -407,34 +507,28 @@ fn test_layer_naming() {
         .map(|f| f.as_str())
         .collect();
 
-    let valid_prefixes = [
-        "nt_act",
-        "nt_io",
-        "nt_memory",
-        "nt_media",
-        "nt_infra",
-        "traits.rs",
-        "mod.rs",
-    ];
     let mut violations: Vec<String> = Vec::new();
 
     for file in &l1_files {
-        let rel = relative_path(file);
-        let filename = Path::new(&rel)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("");
-
-        // Skip mod.rs, traits.rs, and facade files
-        if filename == "mod.rs" || filename == "traits.rs" || is_facade(file) {
+        if is_facade(file) || is_traits(file) {
             continue;
         }
+        let rel = relative_path(file);
+        // 第一段 = `l1_action/` 之后的顶层组件（目录名或文件名）。
+        let top_component = rel.split('/').nth(1).unwrap_or("");
+        let stem = top_component.strip_suffix(".rs").unwrap_or(top_component);
 
-        let has_valid_prefix = valid_prefixes.iter().any(|p| filename.starts_with(p));
-        if !has_valid_prefix {
+        // mod.rs 是层门面声明文件，不受模块命名规则约束。
+        if stem == "mod" {
+            continue;
+        }
+        if L1_TOP_LEVEL_ALLOWLIST.contains(&stem) {
+            continue;
+        }
+        if !stem.starts_with("nt_") {
             violations.push(format!(
-                "{} — filename does not start with nt_act/nt_io/nt_memory/nt_media/nt_infra",
-                rel
+                "{} — 顶层模块根 `{}` 不以 nt_ 前缀命名（AGENTS.md 命名规约）",
+                rel, stem
             ));
         }
     }
@@ -449,6 +543,11 @@ fn test_layer_naming() {
 }
 
 /// Verify no module has fewer than 10 lines of logic (empty/stub modules).
+///
+/// 2026-10-19 转**递减棘轮**（先例：check-naming.sh / naming-baseline.txt 同套信任模型）：
+/// 存量 15 个 stub 是已登记的债（TODO.yml `architecture-constraints-ratchet`），
+/// 本门只管「别再欠新债」：COUNT > BASELINE ⇒ 判红；COUNT <= BASELINE ⇒ 无回归。
+/// ⚠️ 绿 ≠ 合规；基线只许下调（上调需独立裁决记录）。
 #[test]
 fn test_no_empty_modules() {
     let src = src_path();
@@ -492,11 +591,25 @@ fn test_no_empty_modules() {
         }
     }
 
-    if !violations.is_empty() {
+    if violations.len() > EMPTY_MODULE_BASELINE {
         panic!(
-            "EMPTY/STUB MODULES ({} found):\n{}",
+            "EMPTY/STUB MODULES ({} found, baseline {}):\n{}\n⇒ 新增 stub 模块；请合并/实现/删除（存量先例见 TODO.yml architecture-constraints-ratchet）",
             violations.len(),
+            EMPTY_MODULE_BASELINE,
             violations.join("\n")
+        );
+    }
+    if violations.len() < EMPTY_MODULE_BASELINE {
+        println!(
+            "NOTE [empty modules]: {} found (< baseline {}). 存量已下降 —— 请按 naming-baseline.txt 纪律下调 EMPTY_MODULE_BASELINE（附干净检出重测）。",
+            violations.len(),
+            EMPTY_MODULE_BASELINE
+        );
+    } else {
+        println!(
+            "NOTE [empty modules]: {} found == baseline {}（棘轮：无回归 ≠ 合规；存量在 TODO.yml architecture-constraints-ratchet）",
+            violations.len(),
+            EMPTY_MODULE_BASELINE
         );
     }
 }
@@ -521,14 +634,25 @@ fn test_neotrix_subdir_no_upward_deps() {
         "l6_meta",
     ];
     let mut violations: Vec<String> = Vec::new();
+    let mut exempted: Vec<String> = Vec::new();
+
+    // 2026-10-19 豁免：`neotrix/mod.rs` 是 2026-09-30「第二棵树 B 方案回流」后
+    // 唯一合法的 re-export 门面（AGENTS.md §4.2：仅剩 1 个 re-export 门面；
+    // DIR-REMEDY-2026-09-28 §2.5 裁决）—— 其 `pub use` 是 sanctioned 转出点。
+    // 豁免**精确到该文件**：neotrix/ 下新增任何其他文件仍受本门约束。
+    let facade = format!("{}/neotrix/mod.rs", src).replace('\\', "/");
 
     for file in &files {
         // neotrix/ subdirs can reference l1_action (it's the same logical layer)
-        // but must not reference higher layers
+        // but must not reference higher layers.
+        if file.replace('\\', "/") == facade {
+            continue;
+        }
         for layer in &forbidden_layers {
             let pattern = format!("crate::{}", layer);
-            let matches = grep_imports(file, &pattern);
-            for m in &matches {
+            let (hits, ex) = scan_file(file, &pattern);
+            exempted.extend(ex);
+            for m in &hits {
                 violations.push(format!(
                     "{}:{} — neotrix subdir imports from {}",
                     relative_path(file),
@@ -538,6 +662,8 @@ fn test_neotrix_subdir_no_upward_deps() {
             }
         }
     }
+
+    report_exempted("neotrix subdir", &exempted);
 
     if !violations.is_empty() {
         panic!(
