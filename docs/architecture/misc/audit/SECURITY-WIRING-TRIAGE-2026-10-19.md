@@ -343,6 +343,16 @@ neocode 权限门两件：待查（可能为按需激活）。
 **执行**：删 `crates/neotrix-types/src/core/context/sandbox.rs` + 3 处 re-export + `nt_error.rs` 的 `impl From` + 基线 4 行 + 基线注释追加处决记录；`cargo check -p neotrix-types --all-targets` 通过。
 **复验门态**：`--strict` 基线 2154 = 当前 2154 · 新增 0 · stale 0；`--self-test` 绿；`nt_lock_audit` 0 可疑。
 
+### 处决 2：`updater_signing::verify_update`（B2）——判「待接线」（安装路径未建成，非缺陷）
+
+**判据链**：
+1. 函数语义完整（先验签再防回滚，CVE-2026-95625 重放形态防御）且有测试——不是草稿，是**更新裁决原语**。
+2. 现有更新面：`nt_desktop` 只有 `keygen` + `check-update` 两个命令；`cmd_check_update` 注释明示「构件密码学验证在安装时由 verify_update 执行——此处不断言验过签」⇒ **install/apply 路径尚未建成**（全仓无 download→verify→replace 流水线）。
+3. `entry/update.rs` 的 `neotrix update` 走第三方 `self_update` crate（github backend，特性门 `self-update`）——独立机制、不经我方签名面；接入需清单+公钥装配，属路线图特性而非 triage 修复。
+4. `desktop-ui/src/main.rs:6` 注释声明「更新签名验签 ✅ 已接线」——该文件实无 updater_signing 调用（门全量取证）；属他窗领地（只读），如实记录不径改。
+
+**裁定**：挂起「待接线」（基线条目保留 + 基线注释注明成因）；install/apply 建成时接 `verify_update`。
+
 ## §6 安全高优先清单（跨 zone）
 
 - **C6 nt_shield 18 条**（§5 C6 全列）：human_approval 7 条 · nt_secrets 3 条 · secret_collector 2 条 · skill_router 2 条 · policy/redaction/sandbox_entry 4 条。
