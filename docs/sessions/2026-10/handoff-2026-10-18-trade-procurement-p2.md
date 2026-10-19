@@ -320,7 +320,7 @@
 - 他窗动态：本批期间落地 `db9cc5b80`（neocode 断言加严）、`5a65365bc`（F7 重落地）、`7af0857ff`（§9.16 交接）；分支发生一次**仅 docs 段重基**：本窗 §11 三码提交哈希**未变**（`3333ecff4`/`677f33830`/`9af07e717`），§11 docs 被重写（`284014ee5`→`4e19aaf08`，C23 `15cd31879`→`eab5fa55c`）。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§11 时代章 sha=`b60a7308cf2b`）。
 
-## 13. 续批 III：审计过滤前端 + 审批动作化 + e2e reject（2026-10-19 09:4x–10:1x）
+## 13. 续批 III：审计过滤前端 + 审批动作化 + e2e reject（2026-10-19 09:4x–10:2x）
 
 > 承接 §5 表第 2–4 条（审计过滤前端 / 待办审批前端动作化 / TODO.yml unwrap-97 更新）＋ 门面 reject 的 e2e 补证据（此前仅读码）。**R9-P1–P4 继续冻结**（§11.4 改判条件②「冻结期 ≥1 构建周期」未满足——他窗主树全量测试在跑、HEAD 活跃）。
 
@@ -371,11 +371,11 @@
 - **处置**：run2 原样重试（10:02）→ **全绿**（§13.3）⇒ 坐实非代码错误、内容未变。
 - ⚠️ **给后续窗口的信号**：多窗并行时 `cargo-clean-locks.sh` 是**破坏性**操作（会杀他窗飞行中的编译）；无证据时优先等锁自解。
 
-### 13.7 环境与收工自查（2026-10-19 09:4x–10:1x）
+### 13.7 环境与收工自查（2026-10-19 09:4x–10:2x）
 
 - 门记录：`nt_lock_audit.py`（e2e `.rs` 改后重跑 + 收工复核）rc=0 可疑 0；`nt_molt.py --check` rc=0（8 条在账 advisory 0）；R10 审计接线门（`check-trade-audit-wiring.sh`）rc=0 PASS；命名门 rc=0（baseline 1533→1529 为他窗改善）；层门 `--strict` rc=0——后两项为批内 09:5x 实测（其间无 .rs 变化）。
 - 静态验证：`node --check` rc=0；`check_frontend.py` rc=0（26/61/8）。
-- `nt_worktree_gate.sh check` = **rc=3**（非本窗债，同 §12.3 形态）：`ntprobe_f7`（脏 0 / 5467M / 近 3h 有活动 ⇒ 勿删）+ 主树 19 处未提交（全他窗 WIP）；worktree「带未提交改动 = 0」；本窗 0 创建 0 删除。
-- 他窗动态：本批期间落地 `566ba416d`（desktop-ui 设置面）、`e44c6657e`（吸收 yomado docs）；`b_verify2` 主树 8 目标测试 RC=101（2 红全为其 WIP：`memory_pipeline` / `test_stealth_net_e2e`，与本批无关）。
+- `nt_worktree_gate.sh check` = **rc=3**（非本窗债，同 §12.3 形态）：`ntprobe_f7`（脏 0 / ~5.4G / 近 3h 有活动 ⇒ 勿删）+ 主树未提交 **19 处 → 9 处**（09:4x 首跑 → 10:21 终态复跑；全他窗 WIP，他窗 B 批入链后收敛）；worktree「带未提交改动 = 0」；本窗 0 创建 0 删除。
+- 他窗动态：本批期间落地 `566ba416d`（desktop-ui 设置面）、`e44c6657e`（吸收 yomado docs）、`917e8810f`（B 批 12 条整合红收敛——nt_shield/kb_core/pipeline + 8 测试；**经核对零触碰贸易域**：「t4 busy_timeout」实为 `KnowledgeBase::open` ⇒ 本批 e2e 证据对贸易面继续有效）+ `c902d37d8`（todo 台账）；`b_verify2` 主树 8 目标测试 RC=101（2 红全为其 WIP：`memory_pipeline` / `test_stealth_net_e2e`，与本批无关）。
 - **下批候选**：R9-P1–P4（等 §11.4 条件①–③）· flake 族（B2c `chat_sse` §12.2 升级条款 + nt_shield 端口 TOCTOU §5 行 5）· §5 剩余（审计写域扩展 / 真 PG·MCP·网关两进程）。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§12 时代章 sha=`dab7bd237b7b`）。
