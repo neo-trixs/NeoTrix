@@ -1177,3 +1177,32 @@ rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，deta
 - attest：本节写入后 `nt_handoff_attest.py stamp`（sidecar 随本提交入库）；`verify` OK
 - 三载体对账：本 §9.20（工单）↔ TODO.yml——**本轮不动**（他窗持脏 mtime 17:30 未清；票面全文 `/tmp/todo_tickets_draft.md`，沿 §9.18-G/§9.19 先例留待净窗追加；`windows-leg-compile-2of2` 进度更新见 G）↔ KB（本窗未涉）；零已完成滞留
 
+
+## §9.20 回执 —— run-71 落地验证（`39244813389` @`da9d93834`；2026-10-19 夜）
+
+**总账**：34 jobs = **23S / 11F / 0C**（run-70 对照 22S/12F/0C）。净变化：`self-update` 转绿；`check(windows)` 的 **fresh-build 段转绿**（`75f18f224` daemon/experience 双修**生产验证 ✓**），作业整体仍红于新暴露面（环境面而非编译面）。
+
+**逐面对照（run-71 日志实证 → 归因 / 处置）**：
+
+| 面 | run-71 实证 | 归因 / 处置 |
+|---|---|---|
+| check(windows) | fresh-build 全过；layer-dep 步 `rg (ripgrep) not found in PATH` ⇒ exit 2 | 环境面（runner 缺 rg，旧注「run-65 复核本步跳过」被证伪）；**本窗修 `68edce7ad`**（check/test 两作业各补 choco 步）⇒ run-72 验收 |
+| check(ubuntu/macos) | gate-satisfiable 门红；内部计数 `未登记=0 恒红=2 探针失败=0` | T2 工具面（较 run-70：恒红 3→2、探针 1→0，探针面改善） |
+| coverage | `nt_policy` 响应缓存键测试 ×2（:812 温度 / :873 容量断言）；字体面未复现 | **他窗在飞**（`4d3623e6b` F2/F4/F5/F7 键维度硬化 + 20:03 未提交 WIP；测试源自 `e520913ab`） |
+| desktop | handoff 索引门 `268≠267`（缺 `openui-f9` 行；jailbreak 为后加文件） | **本窗修 `68edce7ad`**（补 openui-f9 + jailbreak 两行；neocode-c1c2-osc 属他窗 untracked，须其提交时同步补行）⇒ run-72 验收 |
+| test(ubuntu/macos) | nt_policy×2（同上）+ `architecture_constraints` 单飞红（`test_no_empty_modules` / `test_l5_no_upward_deps` / `test_l1_no_upward_deps` / `test_layer_naming`） | 他窗热点 + T2 棘轮债（票 `architecture-constraints-ratchet` 在账） |
+| test(windows) | lib 套件 **17 败**：`nt_hook_exec`×8 + `nt_tui_app`×7 + `nt_policy`×2；集成套件 `architecture_constraints::test_reports_crate_level_allow_dead_code` rg NotFound panic | 42 修生效实锤（58→17）：余 8+7=15 全在 windows-ledger-58 既知名单（票 `windows-ledger-42-closure`）；rg panic = `68edce7ad` 修复对象；nt_policy×2 = 他窗 |
+| fmt ×2 | `Diff in` 17303 行，双平台一致 | 存量票 `ci-fmt-drift`（决策点未动） |
+| security-wiring | `新增 11 条发现（PATH_ONLY 6 条弱信号）` | 他窗/票 `security-wiring-zero-consumer-triage` |
+| self-update | **绿 ✓** | 前序修复（`1ba78ee86`）生效 |
+
+**勘正（不删原判）**：H-8.3「mac `--bin neotrix` 未取回终态」→ 终以 **rc=0** 完成（`MAC_BIN_CHECK_RC=0`，65m57s，锁排队后；证据 `/tmp/daemon_fix_mac_check.log`）✓。
+
+**本窗并行落地（均已推送）**：
+- TODO 四票入账 `2c2c6beca`（windows-ledger-42-closure / qtest-prefix-drift / neobot-ownerauth-nonmac-unused-pathbuf / pdf-font-finder-linux-scan-gap）。
+- qtest 前缀修复 `2c24a093f`（选择①：前缀全改 2026-09-30 回流后布局；真仓路径用例×2 含 windows 归一保活回归；本机 **6✓** `/tmp/qtest_fix_test2.log`；锁审计 rc=0 `/tmp/lock_audit_final3.log`）。
+- §9.18-G 递延票面义务清偿 `a4da3a165`：`cli-errors-hang` **退场**（E0 修复=`8bd263329` 首启向导非 tty 死循环，与票面「怀疑无 tty」精准对应）+ burndown 拆分去向补记；molt「21 条在账，无违规」（22→21）。
+- run-71 双面修复 `68edce7ad`：ci.yml 两作业补装 ripgrep（windows）+ sessions 索引补两行。
+- run-72 已派发（靶标=`68edce7ad`；验收面：check(windows) 过 rg 步、desktop 索引门绿、test(windows) 集成 rg 面消）。
+
+**遗留移交**：① `handoff-neocode-c1c2-osc-2026-10-19.md`（他窗 untracked）——提交时须同步补 README 索引行，否则 desktop 门将反向复红；② `nt_policy.rs` 他窗 WIP——coverage/test 三腿红面其验收；③ fmt 17303 行存量（`ci-fmt-drift`）待决策点；④ windows 余 15 chronic（`nt_hook_exec`×8 / `nt_tui_app`×7）票在账。
