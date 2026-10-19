@@ -38,8 +38,13 @@ import sys
 def normalize(raw) -> dict:
     """tools/list 归一化：{"result":{"tools":[...]}} / {"tools":[...]} / [...] 三形态。
 
-    归一化 = 工具按 name 排序 + 每工具仅保留 name/description/input_schema(或 inputSchema)。
-    ⛔ 未知字段一律丢弃 —— 快照只锁「发布面契约」，不锁实现噪音。
+    归一化 = 工具按 name 排序 + 保留**官方 Tool 契约字段**：
+      name / description / input_schema（inputSchema 别名归一）/
+      title / output_schema（outputSchema 别名归一）/ annotations / _meta。
+    其余未知字段仍丢弃（实现噪音）。
+    ⛔ `_meta` 只放**稳定**元数据（如 ui.resourceUri / visibility）；时间戳/随机 id 会令门 flapping。
+    ⛔ resources/list 不在本门覆盖面：server capabilities 目前仅 {"tools":{}}（无 resources 发布面）；
+       待 nt_mcp_server 增 resources 能力时，先加 live 帧 + 独立快照面再扩门（勿加恒红检查）。
     """
     data = raw
     if isinstance(data, dict) and "result" in data:
@@ -60,6 +65,12 @@ def normalize(raw) -> dict:
         schema = t.get("input_schema", t.get("inputSchema"))
         if schema is not None:
             item["input_schema"] = schema
+        out_schema = t.get("outputSchema", t.get("output_schema"))
+        if out_schema is not None:
+            item["output_schema"] = out_schema
+        for key in ("title", "annotations", "_meta"):
+            if key in t:
+                item[key] = t[key]
         out.append(item)
     out.sort(key=lambda x: x["name"])
     return {"tools": out}
@@ -165,12 +176,34 @@ def selftest() -> int:
     renamed = json.loads(json.dumps(base))
     renamed["tools"][1]["description"] = "Echo."
 
+    # 官方 Tool 契约字段（title/outputSchema/annotations/_meta）必须进快照面 ——
+    # 否则发布面新增这些字段时门会静默通过（静默丢字段 = 门形同虚设）。
+    meta_live = json.loads(json.dumps(base))
+    meta_live["tools"][0]["_meta"] = {
+        "ui": {"resourceUri": "ui://x", "visibility": ["user"]}
+    }
+    annotations = json.loads(json.dumps(base))
+    annotations["tools"][1]["annotations"] = {"readOnlyHint": True}
+    annotations_drift = json.loads(json.dumps(annotations))
+    annotations_drift["tools"][1]["annotations"]["readOnlyHint"] = False
+    out_schema = json.loads(json.dumps(base))
+    out_schema["tools"][0]["outputSchema"] = {"type": "object"}
+    out_schema_drift = json.loads(json.dumps(out_schema))
+    out_schema_drift["tools"][0]["outputSchema"] = {"type": "string"}
+    title_drift = json.loads(json.dumps(base))
+    title_drift["tools"][1]["title"] = "Echo Tool"
+
     cases = [
         ("live-identical", base, base, 0),
         ("dead-missing-tool", base, missing, 1),
         ("dead-extra-tool", base, extra, 1),
         ("dead-schema-drift", base, drift, 1),
         ("dead-description-drift", base, renamed, 1),
+        ("live-meta-identical", meta_live, meta_live, 0),
+        ("dead-meta-drift", base, meta_live, 1),
+        ("dead-annotations-drift", annotations, annotations_drift, 1),
+        ("dead-output-schema-drift", out_schema, out_schema_drift, 1),
+        ("dead-title-drift", base, title_drift, 1),
     ]
     failed = 0
     for name, snap_obj, live_obj, want_rc in cases:
@@ -185,10 +218,24 @@ def selftest() -> int:
     failed += 0 if norm_ok else 1
     print(f"  [{'PASS' if norm_ok else 'FAIL'}] normalize-jsonrpc-equivalence")
 
+    # _meta 必须真被保留（两侧同丢会令 live-meta-identical 假绿）
+    meta_kept = "_meta" in canonical(normalize(meta_live))
+    failed += 0 if meta_kept else 1
+    print(f"  [{'PASS' if meta_kept else 'FAIL'}] normalize-keeps-meta")
+
+    # outputSchema / output_schema 别名等价（同 inputSchema：同一语义两种写法不得互判漂移）
+    alias_a = json.loads(json.dumps(base))
+    alias_a["tools"][0]["outputSchema"] = {"type": "object"}
+    alias_b = json.loads(json.dumps(base))
+    alias_b["tools"][0]["output_schema"] = {"type": "object"}
+    alias_ok = canonical(normalize(alias_a)) == canonical(normalize(alias_b))
+    failed += 0 if alias_ok else 1
+    print(f"  [{'PASS' if alias_ok else 'FAIL'}] normalize-output-schema-alias")
+
     if failed:
         print(f"[nt_mcp_schema_gate] ✗ selftest 失败 {failed} 组 —— 门自身机理不成立")
         return 1
-    print("[nt_mcp_schema_gate] ✓ selftest 通过（活绿 · 死红四类 · 归一化等价）")
+    print("[nt_mcp_schema_gate] ✓ selftest 通过（活绿 · 死红十类 · 归一化等价/别名/_meta 保留）")
     return 0
 
 
