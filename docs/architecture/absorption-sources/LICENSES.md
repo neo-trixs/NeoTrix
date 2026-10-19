@@ -235,7 +235,7 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 非恶意抢注，只是无关项目在搜索可见性上胜出。⚠️ 注意真实 openslide 是
 **LGPL-2.1**，此前若按 MIT 记录需更正。
 
-⛔ **未核实故未吸收**：`KKKKhazix/AIHOT`（许可证未核）。
+✅ **2026-10-19 核销（本窗）**：`KKKKhazix/AIHOT` = **MIT**（raw `LICENSE` 实读 + README badge；名字与 Logo 不在商标授权范围）——原「未核实故未吸收」注记作废；登记行见 `repos.csv`（absorb-2026-10-06#MIT-DESIGN-ONLY）。
 ⛔ **未逐仓核验**：`trendshift.io` 榜单 —— 榜单条目本身**不等于**已核实的许可/可移植性。
 
 ⚠️ **本仓 vendored 第三方代码的许可另记**：`apps/neobot-desktop/frontend/`
