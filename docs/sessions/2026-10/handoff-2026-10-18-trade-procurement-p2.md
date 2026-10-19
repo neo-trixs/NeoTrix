@@ -483,7 +483,7 @@
 - **PG（纯桩确认）**：`nt_trade_store.rs:2113-2143` 7 方法全 Err + serve 用 `open_memory`（`server.rs:735-738`）；本机 brew postgresql@16 在跑（`pg_isready` rc=0）、CI 无 PG service ⇒ 下批第一步 B：DDL 上机 + 「DSN 缺失即 skip」集成测。
 - **MCP（默认配置指向不存在 CLI）**：客户端真 stdio、server stub；默认采购配置要 `neobot trade … --stdio`（`nt_mcp_bridge.rs:99-133`），而 `bin/neobot.rs` 无 Trade 枚举 ⇒ 下批修默认配置或落 Trade 子命令。真两进程命令已可用：`neotrix serve --addr` + `NEOTRIX_TRADE_API_BASE=… neobot gateway --addr`。
 - **审计 UI 真浏览器实测**（§13.5 未覆盖项）：camofox / cliclick 已装，可作下批候选。
-- **批 IV 补注**：批 IV 条码件 `d3c172602` 消息括注基准与 sidecar head `26ac2f60a` 不齐，系他窗同期推进（非该批操作失误）；不改写历史，仅此注。
+- **批 IV 补注**：批 IV 落章提交（`b5019c09d`）消息括注「attest 基准 = `d3c172602`」与 sidecar head `26ac2f60a` 不齐（他窗 security-wiring 提交 10:47:32 落于码件 `d3c172602` 10:44:59 之后）⇒ 系他窗同期推进（非该批操作失误）；不改写历史，仅此注。
 
 ### 15.8 环境与收工自查（2026-10-19 11:0x–12:0x）
 
