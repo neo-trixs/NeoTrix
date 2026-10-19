@@ -339,3 +339,5 @@ models/minimind-3/
 models/training/repo_cards.jsonl.bak-20260924-093053
 models/training/smelt/repo_index.json.bak-20260924
 neotrix-core/config/updater_private.pem
+docs/AUTOMATIC-UPDATES.md
+skills/yomado/SKILL.md
