@@ -31,7 +31,7 @@
 //!
 //! `is_granted(convo, name)`：**已存前缀 P 命中查询名 Q ⟺ Q 以 P 开头**
 //! （含 Q == P）。空前缀**永假**（空前缀若能命中就等于「全放行」）。
-//! ⛔ 方向不可反：存 `bash` 命中 `bash` / `bash_exec`，**不**命中 `web_search`。
+//! 方向不可反：存 `bash` 命中 `bash` / `bash_exec`，**不**命中 `web_search`。
 //!
 //! # 撤销
 //!
@@ -42,7 +42,7 @@
 //! # 审计
 //!
 //! 本表只回答「**此刻是否生效**」；「谁批的、何时批的」属事件 ⇒ 归
-//! `audit` / `ledger`（append-only）。⛔ 本表**刻意不加** `revoked_at` 列：
+//! `audit` / `ledger`（append-only）。本表**刻意不加** `revoked_at` 列：
 //! 撤销事件的时间戳属审计面，落两处就会出现两个真相。
 
 use super::NeobotStore;
@@ -65,7 +65,7 @@ pub struct GrantRow {
 }
 
 impl NeobotStore {
-    /// 会话必须存在（⛔ 不留孤儿行：授权永远挂在真实会话上）。
+    /// 会话必须存在（不留孤儿行：授权永远挂在真实会话上）。
     ///
     /// 错误走 `NtBotError::Store`（与 `nt_store_tool_facts` 的
     /// 「no such conversation」同口径 ⇒ 调用方按同一分支处理）。
@@ -202,7 +202,7 @@ impl NeobotStore {
     /// - 查询名前缀为空 ⇒ **恒 `false`**（空前缀若命中就等于「全放行」）。
     /// - 已撤销的授权**不命中**。
     /// - 授权**不跨会话**（只查本会话的生效行）。
-    /// - 会话不存在 ⇒ `Err`（⛔ 调用方须把 `Err` 当**未授权**处理 ⇒ fail-closed；
+    /// - 会话不存在 ⇒ `Err`（调用方须把 `Err` 当**未授权**处理 ⇒ fail-closed；
     ///   不得把「查库失败」说成「已授权」）。
     pub fn is_granted(&self, convo_id: &str, tool_prefix: &str) -> Result<bool, NtBotError> {
         // 先校验会话：会话不存在 ⇒ Err（与其它同 convo_id 的口同口径）。

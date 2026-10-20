@@ -6,7 +6,7 @@
 //!    恢复出问题可原样回滚（备份路径写进报告）。目标库原先不存在 ⇒ 无可备份对象，
 //!    报告里明说（不假装「备份过」）。
 //! ② **不覆盖已有会话**：同 id 会话已在目标库 ⇒ **跳过并计数**，
-//!    报告里说清「跳过 N 条」—— ⛔ 绝不静默丢数据，也绝不拿旧包盖掉新数据。
+//!    报告里说清「跳过 N 条」—— 绝不静默丢数据，也绝不拿旧包盖掉新数据。
 //! ③ **附件随行**：包内附件本体一并落盘；本体缺失 ⇒ 报告里**如实写**
 //!    「附件未恢复：<原因>」，不假装恢复成功。
 //!
@@ -46,7 +46,7 @@ use crate::nt_store::NeobotStore;
 
 /// 恢复报告（CLI 直接打印）。
 ///
-/// ⛔ `notes` 是**兜底说明位**：任何「没做的事」都要在这里说清
+/// `notes` 是**兜底说明位**：任何「没做的事」都要在这里说清
 /// （没恢复的表、缺本体的附件、跨版本差异、跳过的会话……）——
 /// 报告里没写的事，用户就会以为发生了。
 #[derive(Debug, Default)]
@@ -172,7 +172,7 @@ struct Scratch {
 
 impl Scratch {
     fn new(tag: &str) -> Result<Self, NtBotError> {
-        // ⛔ 唯一性必须带**纳秒**：同一个进程里的多次调用（并发跑的多个用例）
+        // 唯一性必须带**纳秒**：同一个进程里的多次调用（并发跑的多个用例）
         //    若只按「秒」取名会共用同一个目录 ⇒ 一个用例的 `Drop` 把另一个
         //    正在用的目录删掉 ⇒ 报「database disk image is malformed」这类
         //    与被测逻辑无关的怪错（同 `nt_testutil` 的教训：固定名 = 互相擦除）。
@@ -716,7 +716,7 @@ fn table_rows(conn: &Connection, sql: &str) -> Result<Vec<HashMap<String, Value>
 
 /// 表里实际存在的列（小写名）。表不存在 ⇒ 空向量（不报错）。
 ///
-/// ⛔ `table` 只接受本文件里的字面量（不是用户输入）⇒ 无注入面。
+/// `table` 只接受本文件里的字面量（不是用户输入）⇒ 无注入面。
 fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String>, NtBotError> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
     let mut cols = Vec::new();

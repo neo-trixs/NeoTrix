@@ -192,7 +192,7 @@ pub fn provider_key_present(provider_name: &str, key_env: &str) -> bool {
 /// - HTTP `Bearer <token>`；
 /// - `key=…` / `token: …` / `password=…` 这类**键值对**。
 ///
-/// ⛔ 这是**启发式**遮蔽，不是密码学 ⇒ 万一漏了一种形态，密钥仍可能落库。
+/// 这是**启发式**遮蔽，不是密码学 ⇒ 万一漏了一种形态，密钥仍可能落库。
 /// shortcut: 靠正则遮蔽而非不落库；回访时机 = 需要「工具输出零落库」的强保证时
 /// （届时改成只存「工具名 + 成功与否 + 输出长度」）。
 pub fn redact_excerpt(text: &str) -> String {
@@ -215,7 +215,7 @@ pub fn redact_excerpt(text: &str) -> String {
         .collect()
     });
     if patterns.len() < 3 {
-        // ⛔ fail-closed：遮蔽规则没装全 ⇒ 整段涂掉（宁可多涂，不漏密钥）。
+        // fail-closed：遮蔽规则没装全 ⇒ 整段涂掉（宁可多涂，不漏密钥）。
         //    （生产代码禁 `expect` ⇒ 这里不能「模式编译失败就崩」）
         return "«redacted»".to_owned();
     }
