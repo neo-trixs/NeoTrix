@@ -177,6 +177,8 @@ fn main() {
             convo_cost,
             plugin_disable,
             plugin_enable,
+            mcp_list,
+            mcp_set_disabled,
             plugin_install,
             convo_pin,
             convo_archive,
@@ -1749,6 +1751,61 @@ fn edit_prepare_at(
         .map(|c| c.title)
         .unwrap_or_default();
     Ok((title, seed, removed))
+}
+
+/// MCP 服务器面板读面：配置（`data_dir/mcp.json`）+ 注册态 + 禁用态。
+///
+/// ⛔ **诚实边界**（面板必须照实说，不能显示成「可用」）：MCP 工具**已注册**进插件表，
+/// 但**逐工具调用未接线**（invoke 走裸 spawn，不是 JSON-RPC）——
+/// 这条 advisory 早就在 `nt_assembly_audit::readiness` 里，本面板只是把它摆到用户眼前。
+#[tauri::command]
+fn mcp_list() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(mcp_list_at(&cfg.data_dir))
+}
+
+fn mcp_list_at(data_dir: &std::path::Path) -> serde_json::Value {
+    let servers = neotrix_neobot::nt_mcp_bridge::load_mcp_servers(data_dir).unwrap_or_default();
+    let registered = neotrix_neobot::nt_plugins::mcp_registered_servers();
+    let patches = neotrix_neobot::nt_plugins::load_patch(data_dir).unwrap_or_default();
+    let items: Vec<serde_json::Value> = servers
+        .iter()
+        .map(|s| {
+            let rid = format!("mcp__{}", s.name);
+            serde_json::json!({
+                "name": s.name,
+                "command": s.command,
+                "args": s.args,
+                "description": s.description,
+                "registered": registered.iter().any(|r| r == &rid),
+                "disabled": neotrix_neobot::nt_plugins::is_disabled(&patches, &rid),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "servers": items,
+        "registered": registered,
+        "note": "MCP 工具已注册进插件表，但逐工具调用尚未接线（invoke 走裸 spawn，非 JSON-RPC）",
+    })
+}
+
+/// 停用/启用一个 MCP server（写 `plugin_patch.json`，键 = 注册名 `mcp__<name>`）。
+///
+/// ⚠️ 语义照实：patch 是**调用期拦截**，不阻止注册、也不影响模型可见性。
+/// ⛔ 隔离法（移文件）对 MCP 不适用（MCP 没有独立 manifest 文件）。
+#[tauri::command]
+fn mcp_set_disabled(name: String, disabled: bool) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let rid = format!("mcp__{name}");
+    neotrix_neobot::nt_plugins::set_disabled(&cfg.data_dir, &rid, disabled)
+        .map_err(|e| e.to_string())?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(if disabled { "mcp_disable" } else { "mcp_enable" }),
+    );
+    Ok(serde_json::json!({"name": name, "disabled": disabled}))
 }
 
 /// U2 取消在飞的轮（同 convo 登记令牌置位；无在飞即 `cancelled: false`）。
@@ -3403,6 +3460,42 @@ mod tests {
             "无此行必须拒"
         );
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// MCP 面板读面：配置里的 server 出现 + 未注册不假装已注册 + 停用写进 patch。
+    #[test]
+    fn mcp_list_reflects_config_and_disable_writes_patch() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-mcp-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(
+            dir.join("mcp.json"),
+            r#"{"servers":[{"name":"demo","command":"/bin/cat","args":[],"description":"mock"}]}"#,
+        )
+        .expect("write");
+        let v = super::mcp_list_at(&dir);
+        let servers = v["servers"].as_array().expect("数组");
+        assert_eq!(servers.len(), 1, "配置里的 server 必须出现：{v}");
+        assert_eq!(servers[0]["name"], "demo");
+        assert_eq!(servers[0]["command"], "/bin/cat");
+        assert_eq!(
+            servers[0]["registered"], false,
+            "没注册就不能显示成已注册：{v}"
+        );
+        assert!(
+            v["note"].as_str().unwrap_or("").contains("尚未接线"),
+            "必须照实说「逐工具调用未接线」：{v}"
+        );
+        // 停用 ⇒ 写 plugin_patch.json（键 = 注册名 mcp__demo）。
+        neotrix_neobot::nt_plugins::set_disabled(&dir, "mcp__demo", true).expect("set");
+        let v2 = super::mcp_list_at(&dir);
+        assert_eq!(v2["servers"][0]["disabled"], true, "停用态要如实显示：{v2}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// U7 发射覆盖：写读操作落遥测行（读 chat 列表/消息、发一轮均有 view/command 行；

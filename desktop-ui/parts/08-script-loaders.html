@@ -355,7 +355,50 @@ async function loadSettings() {
   // 插件面按需装载（2026-10-18）：曾在 loadSettings 里急加载 ⇒ 每次开设置都发一次
   // view|plugins 遥测（嘴上说没看却记了看）。切到插件 tab（boot 接线）或刷新时
   // 人本就在插件 tab 才拉。
-  if (settingsSection === "plugins") await renderSettingsPlugins();
+  if (settingsSection === "plugins") { await renderSettingsPlugins(); await renderSettingsMcp(); }
+}
+
+// ── MCP 面板：配置里的 server + 注册态 + 停用开关。
+// ⛔ 照实说：MCP 工具**已注册**进插件表，但**逐工具调用尚未接线**
+//    （invoke 走裸 spawn，不是 JSON-RPC）—— 这条 advisory 早就在
+//    `nt_assembly_audit::readiness` 里，面板只是把它摆到用户眼前（不假装「可用」）。
+async function renderSettingsMcp() {
+  const box = $("mcp-box"); if (!box) return;
+  box.replaceChildren();
+  let res;
+  try { res = await invoke("mcp_list"); }
+  catch (e) { box.appendChild(setCard("MCP 清单读取失败", String(e))); return; }
+  if (res.note) { const n = el("p", "⚠️ " + res.note); n.className = "muted"; box.appendChild(n); }
+  const servers = res.servers || [];
+  if (!servers.length) {
+    box.appendChild(setCard("没有配置 MCP 服务器",
+      '在 data_dir/mcp.json 写 {"servers":[{"name":"…","command":"…","args":[]}]}；未配置时启动会回退默认采购 MCP。'));
+    return;
+  }
+  for (const s of servers) {
+    const card = document.createElement("div"); card.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-head";
+    const name = el("div", s.name); name.className = "card-headline"; head.appendChild(name);
+    const st = el("span", s.disabled ? "已停用" : (s.registered ? "已注册" : "未注册"));
+    st.className = "card-state" + (s.disabled ? "" : (s.registered ? " ok" : ""));
+    head.appendChild(st);
+    card.appendChild(head);
+    const cmd = (s.command || "") + (s.args && s.args.length ? " " + s.args.join(" ") : "");
+    const desc = el("div", cmd); desc.className = "card-desc"; card.appendChild(desc);
+    if (s.description) { const d = el("div", s.description); d.className = "card-desc"; card.appendChild(d); }
+    const row = document.createElement("div"); row.className = "btn-row";
+    const tgl = el("button", s.disabled ? "启用" : "停用");
+    tgl.onclick = async () => {
+      try {
+        await invoke("mcp_set_disabled", { name: s.name, disabled: !s.disabled });
+        toast(s.disabled ? "已启用 " + s.name : "已停用 " + s.name, "success");
+      } catch (e) { toast("操作失败：" + e, "error"); }
+      renderSettingsMcp();
+    };
+    row.appendChild(tgl);
+    card.appendChild(row);
+    box.appendChild(card);
+  }
 }
 
 // ── 插件面（与 provider 卡同语汇）：已加载 = 名 + 契约代次/权威 + 隔离按钮；

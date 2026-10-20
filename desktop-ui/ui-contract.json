@@ -21,7 +21,7 @@
     },
     {
       "file": "05-main-panel.html",
-      "bytes": 13845
+      "bytes": 14071
     },
     {
       "file": "06-script-avatar.html",
@@ -33,7 +33,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 26492
+      "bytes": 28851
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -54,20 +54,20 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 181150,
-    "ids": 97,
+    "bytes": 183735,
+    "ids": 98,
     "interactive": 49,
     "actions": 16,
-    "invokes": 52,
+    "invokes": 54,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 61,
+    "handlers": 63,
     "findings_blocking": 0,
     "findings_info": 2
   },
   "rust": {
-    "handler_count": 61,
+    "handler_count": 63,
     "commands": [
       "approvals_pending",
       "approve_finding",
@@ -88,6 +88,8 @@
       "deny_finding",
       "diagnostics",
       "get_surfaces",
+      "mcp_list",
+      "mcp_set_disabled",
       "memory_clear",
       "memory_get",
       "memory_set",
@@ -1089,10 +1091,20 @@
       "name_source": "content"
     },
     {
+      "id": "mcp-box",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 161,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
       "id": "takeover",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 163,
+      "line": 166,
       "classes": [
         "stage"
       ],
@@ -1104,7 +1116,7 @@
       "id": "stage-avatar",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 165,
+      "line": 168,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1114,7 +1126,7 @@
       "id": "stage-name",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 165,
+      "line": 168,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1124,7 +1136,7 @@
       "id": "stage-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 167,
+      "line": 170,
       "classes": [
         "btn-sm"
       ],
@@ -1136,7 +1148,7 @@
       "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 168,
+      "line": 171,
       "classes": [
         "btn-sm"
       ],
@@ -1148,7 +1160,7 @@
       "id": "stage-release",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 169,
+      "line": 172,
       "classes": [
         "btn-sm"
       ],
@@ -1160,7 +1172,7 @@
       "id": "stage-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 170,
+      "line": 173,
       "classes": [
         "stage-close"
       ],
@@ -1172,7 +1184,7 @@
       "id": "stage-shot",
       "tag": "img",
       "part": "05-main-panel.html",
-      "line": 175,
+      "line": 178,
       "classes": [
         "stage-shot"
       ],
@@ -1184,7 +1196,7 @@
       "id": "stage-hint",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 175,
+      "line": 178,
       "classes": [
         "stage-hint"
       ],
@@ -1196,7 +1208,7 @@
       "id": "palette-backdrop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 177,
+      "line": 180,
       "classes": [
         "palette-backdrop"
       ],
@@ -1208,7 +1220,7 @@
       "id": "palette",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 177,
+      "line": 180,
       "classes": [
         "palette"
       ],
@@ -1220,7 +1232,7 @@
       "id": "palette-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 178,
+      "line": 181,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1230,7 +1242,7 @@
       "id": "palette-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 179,
+      "line": 182,
       "classes": [
         "palette-list",
         "scroll"
@@ -1243,7 +1255,7 @@
       "id": "toast-container",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 181,
+      "line": 184,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1548,9 +1560,32 @@
       "has_computed": false
     },
     {
+      "cmd": "mcp_list",
+      "part": "08-script-loaders.html",
+      "line": 369,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "mcp_set_disabled",
+      "part": "08-script-loaders.html",
+      "line": 393,
+      "has_args": true,
+      "args_keys": [
+        "name",
+        "disabled"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 368,
+      "line": 411,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1560,7 +1595,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 418,
+      "line": 461,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1572,7 +1607,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 439,
+      "line": 482,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1584,7 +1619,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 449,
+      "line": 492,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -1596,7 +1631,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 498,
+      "line": 541,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1608,7 +1643,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 504,
+      "line": 547,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2072,7 +2107,7 @@
       "blocking": false,
       "detail": "id `palette`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 177
+      "line": 180
     }
   ]
 }
