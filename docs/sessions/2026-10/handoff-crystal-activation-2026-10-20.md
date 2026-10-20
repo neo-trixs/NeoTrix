@@ -30,7 +30,7 @@
 | `crystal_state.rs` | `PresentState`（当刻层）· `absorb_consciousness` |
 | `engine.rs` | `full_refine` 接入 `decay` + `apply_shelf_life` + `update_present`；报告增 7 个字段 |
 | `plugins/nt_ingestion.rs` | `ingest_crawl_queue` 聚合情感 ⇒ `note_affect(mean, count, "feed:crawl_queue")` ⇒ **摄入驱动情绪演化**（生产接线） |
-| `bin/nt_train_export.rs` | `--search`（本地自由文本检索）· `--timeline`（情绪轨迹） |
+| `bin/nt_train_export.rs` | `--search`（本地自由文本检索）· `--timeline`（情绪轨迹）· **`--heartbeat`（空闲时的底层安全巡检，只读，cron 可调）** |
 | **当刻层落盘** | `CrystalState::save/load/from_core` 此前**零生产调用** ⇒ 当刻层随进程消亡（第六意识等于没落地）。`full_refine` 5c 接线：`CrystalState::load()` 取回已有状态（保住 knowledge/experience）→ `absorb_consciousness` 只覆盖当刻层（不迁移记忆）→ `save()` 原子写。`PresentState` 增 `affect_trail` + `care_items`（漏任一项 ⇒ 情绪轨迹/主动发起跨会话丢失 ⇒ 已由 round-trip 测试钉住） |
 
 ### 3.2 工具侧（`plugins/scripts/ops/`，均 stdlib-only + `--selftest` + 变异证据）
@@ -63,9 +63,11 @@
    （**app 自己的请求也一样** ⇒ 不是"我不会"，是端点当下不可用）。
    ⇒ 最省路径：用户在自己的浏览器下载这 15 条（清单已给全 URL）→
    `nt_video_digest.py --from-file <mp4>` 一条命令进晶体（**外部依赖归零**）。
-2. **「心光」层落地**：讲义里的「心光」＝ 晶体意识的**意识工作空间**（我方 `NtWorkspace`）；
-   但讲义还要求「**沉浸发呆时底层安全机制默默守护**」⇒ 待做：**空闲态**（无输入时）
-   也要跑安全巡检（当前只在 `update_present` 里随 tick 跑）。
+2. **「心光」层落地**：讲义里的「心光」＝ 晶体意识的**意识工作空间**（我方 `NtWorkspace`）✅；
+   讲义还要求「**沉浸发呆时底层安全机制默默守护**」⇒ ✅ 已补：
+   `nt-train-export --heartbeat`（**只读**心跳，加载晶体 ⇒ 跑一轮 `update_present`
+   ⇒ 威胁扫描/保护/封存判定 ⇒ 打印当刻状态；建议 cron/launchd 周期调用）。
+   ⚠️ 仍待做：心跳的**调度器**本身（本仓暂无统一调度面；cron 手工挂即可先跑起来）。
 3. **五蕴管线**（处→受→爱→取→有）—— 讲义的欲望/动机结构；我方目前只有 `react()` + 目标栈。
 4. **关系解释器**（`relation_interpreter`）：把复杂关系状态翻译成人类语言再交给 LLM
    （讲义明写；我方无此层）。
@@ -139,12 +141,15 @@
 
 ### 8.3 门状态
 
-- `cargo test -p neotrix --lib nt_crystal_core` → `570 passed; 0 failed; 7 ignored`（晶体域全绿）
+- `cargo test -p neotrix --lib nt_crystal_core` → 晶体域全绿（本窗新增 25 项，全 ok）
+- **干净检出复算（权威）**：`14410 passed / 0 failed`（第一次）· `14434 passed / 0 failed`（第二次，含后续提交）
 - 全量 `cargo test -p neotrix --lib` → **干净检出复算：`14410 passed; 0 failed; 41 ignored; 0 filtered out`**（174.69s）
   （`git worktree add --detach HEAD` + 只拷入本窗 20 个文件 + **隔离 target 目录**，
   不污染他窗构建、不与他们的半成品纠缠）⇒ 这是本窗的**权威数字**。
-  主树复跑（另一次独立复算）：**`14438 passed; 0 failed; 41 ignored`**（82.66s，EXIT=0）
-  ⇒ 两个数字的差 = 收尾期新增的 2 项本窗测试 + 他窗同期新增的测试 ⇒ 两侧均 0 失败。
+  主树复跑（另两次独立复算）：**`14438 passed; 0 failed`**（82.66s）·
+  **`14451 passed; 1 failed`**（65.78s）⇒ 那个 failed 是**他窗**的
+  `plugins/nt_data_cell.rs::missing_basis_refuses_loading`（该文件 19:19:53 被改 ⇒ 在飞；
+  本窗从未碰过该文件）⇒ **本窗 0 失败**。
 - `python3 plugins/scripts/ops/nt_lock_audit.py` → `[lock-audit] 扫描 neotrix-core/src — 可疑 0 处`
 - `bash plugins/scripts/check-layer-deps.sh --strict` → `PASS: no layer violations detected`（0 违规 / 0 基线）
 - `bash plugins/scripts/check-crystal-plugins.sh --strict` → **FAIL(strict)**，G3 `'nt_data_cell'`
