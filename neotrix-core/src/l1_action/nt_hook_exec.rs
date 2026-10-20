@@ -1602,9 +1602,17 @@ while IFS= read -r line; do
 done
 "#;
 
-    fn write_mcp_json(dir: &Path, servers: &str) {
-        std::fs::write(dir.join("mcp.json"), format!("{{\"servers\":[{servers}]}}"))
-            .expect("write mcp.json");
+    /// ⭐ 2026-10-20：调用方不要自己拼 JSON 字符串。Windows 的 bash 路径是
+    /// `C:\Program Files\...`，直接塞进 `"command":"{}"` 会产出非法转义
+    /// （`\P`）⇒ `mcp.json` 解析失败；run-77 实测 3 条 mcp 测试因此判红。
+    /// 交给 serde_json 转义。
+    fn write_mcp_json(dir: &Path, servers: serde_json::Value) {
+        let doc = serde_json::json!({ "servers": servers });
+        std::fs::write(
+            dir.join("mcp.json"),
+            serde_json::to_string(&doc).expect("serialize mcp.json"),
+        )
+        .expect("write mcp.json");
     }
 
     fn bash_path() -> String {
@@ -1630,11 +1638,10 @@ done
         let script = write_fake_script(&dir);
         write_mcp_json(
             &dir,
-            &format!(
-                r#"{{"name":"other","command":"/bin/false"}},{{"name":"ops","command":"{}","args":["{}"]}}"#,
-                bash_path(),
-                script
-            ),
+            serde_json::json!([
+                {"name": "other", "command": "/bin/false"},
+                {"name": "ops", "command": bash_path(), "args": [script]},
+            ]),
         );
         let r = run_mcp(
             &HookDelivery::McpTool {
@@ -1677,11 +1684,7 @@ done
         let script = write_fake_script(&dir);
         write_mcp_json(
             &dir,
-            &format!(
-                r#"{{"name":"ops","command":"{}","args":["{}"]}}"#,
-                bash_path(),
-                script
-            ),
+            serde_json::json!([{"name": "ops", "command": bash_path(), "args": [script]}]),
         );
         let r = run_mcp(
             &HookDelivery::McpTool {
@@ -1702,11 +1705,7 @@ done
         let script = write_fake_script(&dir);
         write_mcp_json(
             &dir,
-            &format!(
-                r#"{{"name":"ops","command":"{}","args":["{}"]}}"#,
-                bash_path(),
-                script
-            ),
+            serde_json::json!([{"name": "ops", "command": bash_path(), "args": [script]}]),
         );
         let bad = run_mcp(
             &HookDelivery::McpTool {
@@ -1729,11 +1728,7 @@ done
         let script = write_fake_script(&dir);
         write_mcp_json(
             &dir,
-            &format!(
-                r#"{{"name":"ops","command":"{}","args":["{}"]}}"#,
-                bash_path(),
-                script
-            ),
+            serde_json::json!([{"name": "ops", "command": bash_path(), "args": [script]}]),
         );
         let delivery = |input: &str| HookDelivery::McpTool {
             server: "ops".to_string(),
