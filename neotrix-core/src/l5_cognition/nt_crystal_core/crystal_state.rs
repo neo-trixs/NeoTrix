@@ -15,7 +15,7 @@ use super::experience::CrystalExperience;
 use super::identity::CrystalIdentity;
 use super::knowledge::CrystalKnowledge;
 use super::evolution::CrystalEvolution;
-use super::nt_activation::{NtAction, NtDisclosure, NtGoal, NtPriors, NtWorkspace};
+use super::nt_activation::{NtAction, NtCare, NtDisclosure, NtGoal, NtPriors, NtWorkspace};
 use super::nt_affect::NtAffectPoint;
 
 /// save() 并发 tmp 序列号 (仿 `super::CrystalCore::save` 的 pid+seq 隔离)
@@ -126,6 +126,11 @@ pub struct PresentState {
     /// **情绪轨迹**（「每个时间点」的情绪状态）。
     #[serde(default)]
     pub affect_trail: Vec<NtAffectPoint>,
+    /// **潜在关怀**（晶体「心里记着、还没处理」的事）—— 主动发起的来源。
+    ///
+    /// ⛔ 不持久化 ⇒ 关怀会随进程消亡 ⇒ 主动发起能力等于没有。
+    #[serde(default)]
+    pub care_items: Vec<NtCare>,
 }
 
 impl Default for PresentState {
@@ -142,6 +147,7 @@ impl Default for PresentState {
             threat_streak: 0,
             disclosure: NtDisclosure::default(),
             affect_trail: Vec::new(),
+            care_items: Vec::new(),
         }
     }
 }
@@ -502,6 +508,7 @@ impl CrystalState {
             threat_streak: cc.state.threat_streak,
             disclosure: cc.state.disclosure,
             affect_trail: cc.state.affect_trail.clone(),
+            care_items: cc.state.care_items.clone(),
         };
         // 迁移记忆
         for (_, memory) in cc.memories {
@@ -529,6 +536,7 @@ impl CrystalState {
         self.present.threat_streak = cc.state.threat_streak;
         self.present.disclosure = cc.state.disclosure;
         self.present.affect_trail = cc.state.affect_trail.clone();
+        self.present.care_items = cc.state.care_items.clone();
     }
 
     /// 保存到磁盘 (R-P0-2: tmp+rename 原子写，旧态轮转为 `.bak` 快照)
