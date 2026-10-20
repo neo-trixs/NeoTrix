@@ -597,7 +597,41 @@ pub fn run_local_turn_cancellable(
     on_step: Option<StepCallback<'_>>,
     stop: Option<&StopToken>,
 ) -> Result<TurnStatus, NtBotError> {
-    run_local_turn_inner(ctx, on_delta, on_step, stop, LeaseHeartbeat::new(), None)
+    run_local_turn_inner(
+        ctx,
+        on_delta,
+        on_step,
+        stop,
+        LeaseHeartbeat::new(),
+        None,
+        &[],
+    )
+}
+
+/// 带**跨轮历史种子**的跑轮入口（桌面聊天多轮上下文用）。
+///
+/// `seed_history` 只作为本轮内环的起始 `history`；它**不会**被写回库
+/// （历史真源是 `messages` 表，由调用方在本轮写入前读好）。空切片与
+/// [`run_local_turn_cancellable`] 逐位等价。
+///
+/// ⛔ **调用方顺序**：先 `store.history_seed(...)`，再写本轮 user；反过来
+/// 会把当前这句话读进历史，模型收到同一句两次。
+pub fn run_local_turn_cancellable_seeded(
+    ctx: &RunContext<'_>,
+    seed_history: &[crate::nt_types::TranscriptItem],
+    on_delta: Option<DeltaCallback<'_>>,
+    on_step: Option<StepCallback<'_>>,
+    stop: Option<&StopToken>,
+) -> Result<TurnStatus, NtBotError> {
+    run_local_turn_inner(
+        ctx,
+        on_delta,
+        on_step,
+        stop,
+        LeaseHeartbeat::new(),
+        None,
+        seed_history,
+    )
 }
 
 /// 带 turn 辅助的跑轮版（H-A steer 盒 / WIRE 抗体：失败捕获·同僚告知·fix 注入）。
@@ -618,7 +652,15 @@ pub fn run_local_turn_cancellable_assisted(
     stop: Option<&StopToken>,
     assist: Option<&crate::nt_turn_assist::TurnAssist>,
 ) -> Result<TurnStatus, NtBotError> {
-    run_local_turn_inner(ctx, on_delta, on_step, stop, LeaseHeartbeat::new(), assist)
+    run_local_turn_inner(
+        ctx,
+        on_delta,
+        on_step,
+        stop,
+        LeaseHeartbeat::new(),
+        assist,
+        &[],
+    )
 }
 
 /// 占位标题（自动命名只动这些；用户手改过的永不动）。
@@ -647,6 +689,7 @@ fn run_local_turn_inner(
     stop: Option<&StopToken>,
     lease: LeaseHeartbeat,
     assist: Option<&crate::nt_turn_assist::TurnAssist>,
+    seed_history: &[crate::nt_types::TranscriptItem],
 ) -> Result<TurnStatus, NtBotError> {
     let store = ctx.store;
     let config = ctx.config;
@@ -764,6 +807,7 @@ fn run_local_turn_inner(
         lease,
         &convo_id,
         assist,
+        seed_history,
     );
     // turn 级错误（落库失败等）记终态 Failed + error 后原错返回，不吞错。
     let (status, stopped_at, _degraded_tools) = match outcome {
@@ -872,6 +916,7 @@ fn run_loop(
     mut lease: LeaseHeartbeat,
     session: &str,
     assist: Option<&crate::nt_turn_assist::TurnAssist>,
+    seed_history: &[crate::nt_types::TranscriptItem],
 ) -> Result<(TurnStatus, Option<usize>, usize), NtBotError> {
     use crate::nt_types::{TranscriptItem, TranscriptRole};
     let store = ctx.store;
@@ -881,7 +926,8 @@ fn run_loop(
     let actor_name = ctx.actor_name;
     let user_text = ctx.user_text;
     let steps = config.max_steps.max(1);
-    let mut history: Vec<TranscriptItem> = Vec::new();
+    // 跨轮历史种子（空 = 旧单轮行为）。只作本轮内环起点，不写回库。
+    let mut history: Vec<TranscriptItem> = seed_history.to_vec();
     let mut current = TurnStatus::Continue;
     // 单轮累计写入（rish 嵌套预算中层）。
     let mut turn_written: usize = 0;
@@ -5685,6 +5731,81 @@ mod tests {
         }
     }
 
+    /// 跨轮历史种子必须真的抵达引擎（桌面多轮上下文的接线锁）。
+    ///
+    /// 变异证据：把 `run_loop` 的 `seed_history.to_vec()` 改回
+    /// `Vec::new()` ⇒ 引擎看到 0 条，本测红；把 seeded 入口传 `&[]`
+    /// ⇒ 同上。空 seed 仍走旧路径（`run_local_turn_cancellable`）。
+    #[test]
+    fn seeded_history_reaches_engine() {
+        use std::sync::{Arc, Mutex};
+        struct SeedProbeEngine {
+            seen: Arc<Mutex<Vec<(usize, String)>>>,
+        }
+        impl crate::nt_engine::EngineAdapter for SeedProbeEngine {
+            fn engine_id(&self) -> &str {
+                "seed-probe"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("seed-probe".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: "ok".to_owned(),
+                    status: crate::nt_types::TurnStatus::Done,
+                    tool_calls: Vec::new(),
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+            fn run_turn_with_history(
+                &self,
+                prompt: &str,
+                history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut seen) = self.seen.lock() {
+                    seen.push((history.len(), prompt.to_owned()));
+                }
+                self.run_turn(prompt, &[])
+            }
+        }
+        // max_steps=2：第 0 跳不会追加「最后一步提醒」，历史条数可精确断言。
+        let (dir, config) = cancel_fixture("seed-history", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = SeedProbeEngine {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        };
+        let ctx = farm_ctx(&store, &config, &engine);
+        let seed = vec![
+            crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::User,
+                content: "第一轮问题".to_owned(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            },
+            crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::Assistant,
+                content: "第一轮回答".to_owned(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            },
+        ];
+        let status =
+            super::run_local_turn_cancellable_seeded(&ctx, &seed, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        let seen = engine.seen.lock().map(|s| s.clone()).unwrap_or_default();
+        assert_eq!(seen.len(), 1, "max_steps=1 应只跑一跳：{seen:?}");
+        assert_eq!(seen[0].0, 2, "引擎必须收到 2 条跨轮历史：{seen:?}");
+        assert_eq!(seen[0].1, "go", "本跳 prompt 仍是当前输入，不重复历史");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// C1（hop 边界）+ C4（中止落库）。
     ///
     /// 钉四件事：① 叫停后**不再发起新的一次模型调用**（引擎只被叫 1 次）；
@@ -6596,7 +6717,7 @@ mod tests {
             }
         };
         let heartbeat = super::LeaseHeartbeat::tuned(std::time::Duration::ZERO, 32);
-        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat, None).expect("run");
+        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat, None, &[]).expect("run");
         let log = seen.lock().map(|log| log.clone()).unwrap_or_default();
         assert!(log.len() >= 2, "至少要看到两跳的租约：{log:?}");
         assert!(
@@ -6637,7 +6758,7 @@ mod tests {
         };
         // cap=1 ⇒ 只有第 0 跳之后续那一次。
         let heartbeat = super::LeaseHeartbeat::tuned(std::time::Duration::ZERO, 1);
-        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat, None).expect("run");
+        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat, None, &[]).expect("run");
         let log = seen.lock().map(|log| log.clone()).unwrap_or_default();
         assert_eq!(log.len(), 3, "三跳都该看到租约：{log:?}");
         assert!(log[1] > log[0], "第一次续租必须发生：{log:?}");

@@ -4,9 +4,10 @@
 //! （默认 `http://127.0.0.1:3000/v1`），在此注册为一个 provider 即可
 //! （`neobot provider preset neotrix` 一键下沉）。
 //!
-//! 安全律（沿 nt_http_engine）：key 只从环境变量读，库里只存
+//! 安全律（沿 nt_http_engine）：key 从环境变量或 macOS 钥匙串读，库里只存
 //! **变量名**（`key_env`），永不落明文密钥；空 `key_env` = 免 key
-//! （本地 Ollama/LM Studio 位）。
+//! （本地 Ollama/LM Studio 位）。GUI 用户可把值写进 macOS 钥匙串
+//! （`nt_secrets`，按 provider 名存取）；读序 = 环境变量优先 → 钥匙串回退。
 
 use std::time::Duration;
 
@@ -97,12 +98,19 @@ impl Provider {
         Ok(())
     }
 
-    /// 环境读 key（空 key_env = 免 key，返回空串）。
+    /// 读 key：环境变量优先（非空），缺失时回退 macOS 钥匙串（按 provider 名）。
+    ///
+    /// 空 key_env 不再直接返回空串 —— 用户可能只把值写进钥匙串。两条都空
+    /// 才返回空串（免 key 的本地端点仍按空 key 工作）。
     pub fn read_key(&self) -> String {
-        if self.key_env.trim().is_empty() {
-            return String::new();
+        if !self.key_env.trim().is_empty() {
+            if let Ok(v) = std::env::var(self.key_env.trim()) {
+                if !v.trim().is_empty() {
+                    return v;
+                }
+            }
         }
-        std::env::var(self.key_env.trim()).unwrap_or_default()
+        crate::nt_secrets::provider_key_get(&self.name).unwrap_or_default()
     }
 
     fn models_url(&self) -> String {
@@ -363,6 +371,17 @@ mod tests {
         assert!(provider("", "http://x/v1").validate().is_err());
         assert!(provider("a", "ftp://x").validate().is_err());
         assert!(provider("ok", "https://x/v1/").validate().is_ok());
+    }
+
+    /// 环境变量优先：已有 export 的 CLI/CI 不因钥匙串接入而改变行为。
+    #[test]
+    fn read_key_prefers_env_over_keychain() {
+        let env_name = format!("NT_PROVIDER_KEY_TEST_{}", std::process::id());
+        std::env::set_var(&env_name, "sk-from-env");
+        let mut p = provider("nt-keychain-fallback-test", "https://x/v1");
+        p.key_env = env_name.clone();
+        assert_eq!(p.read_key(), "sk-from-env");
+        std::env::remove_var(&env_name);
     }
 
     #[test]

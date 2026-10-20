@@ -65,7 +65,7 @@ pub struct CorePair {
 pub struct Attachment {
     pub id: String,
     pub convo_id: String,
-    /// image | video | text | file
+    /// image | video | text | pdf | file
     pub kind: String,
     pub name: String,
     pub path: String,
@@ -81,6 +81,7 @@ pub fn classify_attachment(name: &str) -> &'static str {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "heic" => "image",
         "mp4" | "mov" | "webm" | "mkv" | "m4v" => "video",
         "txt" | "md" | "json" | "csv" | "log" | "rs" | "ts" | "js" | "py" => "text",
+        "pdf" => "pdf",
         _ => "file",
     }
 }

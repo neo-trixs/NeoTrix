@@ -108,8 +108,9 @@ impl Default for RecordConfig {
 /// ffmpeg 可用；泵与 recorder 同生共死。`drop` 时先 `SIGTERM` 再
 /// `SIGKILL` 确保 ffmpeg 进程彻底退出，不留僵尸。
 pub struct ScreenRecorder {
-    /// 常驻 runtime（与泵同生死）。
-    _runtime: tokio::runtime::Runtime,
+    /// 常驻 runtime（与泵同生死）。降级实例可能没有（建 runtime 失败也不该
+    /// 阻断窗口启动 —— `start` 只用阻塞 `Command`，不依赖它）。
+    _runtime: Option<tokio::runtime::Runtime>,
     /// ffmpeg 子进程（`None` = 未启动或已停止）。
     process: Mutex<Option<Child>>,
     /// 录制元数据（`id` → `RecordingEntry`）。
@@ -140,19 +141,40 @@ impl ScreenRecorder {
             which_ffmpeg().map_err(|e| NtBotError::Io(format!("screen_record ffmpeg: {e}")))
         })?;
 
+        // 目录延迟到 start 再建：启动期不该因为「录屏输出目录不可写」把整个
+        // 窗口带走（录屏是可选能力，不是启动前置）。
         let output_dir = default_output_dir()?;
-        std::fs::create_dir_all(&output_dir).map_err(|e| {
-            NtBotError::Io(format!("screen_record output_dir: {e}"))
-        })?;
 
         Ok(Self {
-            _runtime: runtime,
+            _runtime: Some(runtime),
             process: Mutex::new(None),
             entries: Mutex::new(HashMap::new()),
             output_dir,
             ffmpeg_cmd,
             counter: Mutex::new(0),
         })
+    }
+
+    /// 构造一个**降级**录制器：不探测 ffmpeg，`start` 返回可读错误。
+    ///
+    /// 桌面壳在 `new_blocking()` 失败时用它兜底 —— 没装 ffmpeg 的机器仍然
+    /// 能开窗口、聊天、用其他工具；录屏按钮点下去得到一句「未找到 ffmpeg」，
+    /// 而不是进程在 `main` 里 `expect` 崩掉。
+    pub fn new_degraded() -> Self {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok();
+        let output_dir = default_output_dir()
+            .unwrap_or_else(|_| std::env::temp_dir().join("neotrix-screen-recordings"));
+        Self {
+            _runtime: runtime,
+            process: Mutex::new(None),
+            entries: Mutex::new(HashMap::new()),
+            output_dir,
+            ffmpeg_cmd: String::new(),
+            counter: Mutex::new(0),
+        }
     }
 
     /// 开始录制（返回 `RecordingEntry`，`status = Recording`）。
@@ -177,6 +199,14 @@ impl ScreenRecorder {
         if self.process.lock().map_err(|e| NtBotError::Io(e.to_string()))?.is_some() {
             return Err(NtBotError::Io("screen_record: 另一录制已在进行".to_owned()));
         }
+        // 降级实例：没有 ffmpeg 路径 ⇒ 不 spawn、不 panic，给一句能照做的错。
+        if self.ffmpeg_cmd.is_empty() {
+            return Err(NtBotError::Io(
+                "screen_record: 未找到 ffmpeg（录屏已禁用；安装 ffmpeg 后重启 app）".to_owned(),
+            ));
+        }
+        std::fs::create_dir_all(&self.output_dir)
+            .map_err(|e| NtBotError::Io(format!("screen_record output_dir: {e}")))?;
 
         let id = format!(
             "rec_{}_{}",
@@ -405,6 +435,15 @@ mod tests {
     fn which_ffmpeg_not_found_is_error_not_panic() {
         // 不依赖实际 ffmpeg：断言函数要么返回路径，要么返回错误，不得 panic。
         let _ = which_ffmpeg();
+    }
+
+    /// 降级录制器：启动不 panic，点录制得到可读错误（不是 `expect` 崩进程）。
+    #[test]
+    fn degraded_recorder_start_is_error_not_panic() {
+        let r = ScreenRecorder::new_degraded();
+        assert!(!r.is_recording());
+        let err = r.start().expect_err("降级实例必须诚实失败");
+        assert!(err.to_string().contains("ffmpeg"), "错误要能照做：{err}");
     }
 
     /// 2026-10-19 隔离修复：`NEOBOT_DATA_DIR` 必须决定录制落盘处。

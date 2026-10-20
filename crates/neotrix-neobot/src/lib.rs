@@ -30,6 +30,7 @@ pub mod nt_antibody;
 pub mod nt_agent;
 pub mod nt_agent_home;
 pub mod nt_assembly_audit;
+pub mod nt_attachment_context;
 pub mod nt_audit;
 pub mod nt_baseline;
 pub mod nt_cancel;
@@ -124,6 +125,8 @@ pub mod nt_qwen_mm;
 pub mod nt_reply_tag;
 pub mod nt_routine;
 pub mod nt_routing;
+/// 本机密钥存储：macOS 钥匙串（按 provider 名）+ 环境变量回退；DB 不落明文。
+pub mod nt_secrets;
 /// 持久委托契约（durable handoff）：契约 + attempts + 重启恢复，永不自动重跑。
 pub mod nt_handoff;
 /// 声明式 hook 前检（TORCH 四钩子 + hookify 熔炼）：事件域规则表求值，

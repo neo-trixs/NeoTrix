@@ -27,6 +27,7 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::nt_error::NtBotError;
 use crate::nt_store::NeobotStore;
+use crate::nt_types::{TranscriptItem, TranscriptRole};
 
 /// 单条聊天消息。
 #[derive(Debug, Clone, serde::Serialize)]
@@ -172,6 +173,93 @@ impl NeobotStore {
             )
             .optional()?;
         Ok(text)
+    }
+
+    /// 读某会话**最近** `limit` 条消息（时间正序；内部先 `seq DESC` 再反转）。
+    ///
+    /// 与 [`Self::list_messages_page`] 的分工：那是「从头向新翻页」，本函数是
+    /// 「只取尾巴」—— 给 agent 做跨轮历史种子时，把整段转录读进内存再取尾部
+    /// 是纯浪费（长会话尤其）。游标仍用 `seq`（全序见 [`ChatMessage::seq`]）。
+    ///
+    /// `limit` 夹到 `0..=500`：负值会让 SQLite 的 `LIMIT -1` 变成「不限」，
+    /// 调用方的「我只要 40 条」会被悄悄放大成全量。
+    pub fn list_recent_messages(
+        &self,
+        convo_id: &str,
+        limit: i64,
+    ) -> Result<Vec<ChatMessage>, NtBotError> {
+        if self.get_conversation(convo_id)?.is_none() {
+            return Err(NtBotError::Store(format!("no such conversation '{convo_id}'")));
+        }
+        let limit = limit.clamp(0, 500);
+        let mut stmt = self.conn.prepare(
+            "SELECT id,convo_id,role,text,created_at,seq,compaction_head_seq FROM messages
+             WHERE convo_id=?1 ORDER BY seq DESC LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![convo_id, limit], |r| {
+            Ok(ChatMessage {
+                id: r.get("id")?,
+                convo_id: r.get("convo_id")?,
+                role: r.get("role")?,
+                text: r.get("text")?,
+                created_at: r.get("created_at")?,
+                seq: r.get("seq")?,
+                compaction_head_seq: r.get("compaction_head_seq")?,
+            })
+        })?;
+        let mut out = rows.collect::<Result<Vec<_>, _>>()?;
+        out.reverse();
+        Ok(out)
+    }
+
+    /// 跨轮历史种子（agent 用）：最近 `max_items` 条 user/assistant 消息，
+    /// 时间正序；单条最多 `SEED_ITEM_MAX_CHARS`，总量不超过 `max_chars_total`。
+    ///
+    /// ⛔ **调用方必须在本轮 user 落库之前调用**；落库后再调会把当前这句话
+    /// 当成历史，引擎会收到「历史里已有同一句 + 本跳 prompt 再说一遍」。
+    ///
+    /// 只重建 user/assistant 文本：`messages` 表不存 tool_calls/tool_call_id，
+    /// 硬编 tool 行会产生没有配对的孤儿 tool 消息（OpenAI 兼容端点直接 400）。
+    /// 工具调用是**轮内**记忆，跨轮只保留最终文本 —— 与 `run_loop` 的
+    /// `enforce_transcript_budget` 分工不同，后者管轮内。
+    pub fn history_seed(
+        &self,
+        convo_id: &str,
+        max_items: usize,
+        max_chars_total: usize,
+    ) -> Result<Vec<TranscriptItem>, NtBotError> {
+        const SEED_ITEM_MAX_CHARS: usize = 20_000;
+        let max_items = max_items.clamp(1, 200);
+        let mut rows = self.list_recent_messages(convo_id, max_items as i64)?;
+        // `list_recent_messages` 已是正序；从尾巴往前挑，最后再反转。
+        let mut picked: Vec<TranscriptItem> = Vec::with_capacity(rows.len());
+        let mut used = 0usize;
+        while let Some(m) = rows.pop() {
+            let role = match m.role.as_str() {
+                "user" => TranscriptRole::User,
+                "assistant" => TranscriptRole::Assistant,
+                _ => continue,
+            };
+            let cap = SEED_ITEM_MAX_CHARS.min(max_chars_total.saturating_sub(used));
+            if cap == 0 && !picked.is_empty() {
+                break;
+            }
+            let text = truncate_seed_text(&m.text, cap.max(1));
+            let weight = text.chars().count();
+            if !picked.is_empty() && used.saturating_add(weight) > max_chars_total {
+                break;
+            }
+            used = used.saturating_add(weight);
+            picked.push(TranscriptItem {
+                role,
+                content: text,
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            });
+        }
+        picked.reverse();
+        Ok(picked)
     }
 
     /// 全文搜索全部会话的消息（qqcli-rs `search` 同形；FTS5 trigram，中英文子串可查）。
@@ -337,6 +425,18 @@ impl NeobotStore {
             None => Ok(None),
         }
     }
+}
+
+/// 历史种子的单条截断（按**字符**，不按字节；CJK 不会被切成半个字）。
+/// 截断处留一句可见标记 —— 模型看到的是一段被明说截过的历史，而不是
+/// 一句「说到一半就消失」的话。
+fn truncate_seed_text(text: &str, cap: usize) -> String {
+    let mut chars = text.chars();
+    let mut out: String = chars.by_ref().take(cap).collect();
+    if chars.next().is_some() {
+        out.push_str("\n…[history truncated]");
+    }
+    out
 }
 
 #[cfg(test)]
@@ -611,5 +711,44 @@ mod tests {
             Some("m4"),
             "并列 created_at 时 seq 决定最后一条"
         );
+    }
+
+    /// 跨轮历史种子：只取尾巴、正序、只认 user/assistant、超长截断且留标记。
+    ///
+    /// 变异证据：把 `list_recent_messages` 的 `ORDER BY seq DESC` 改成 ASC
+    /// ⇒ 取到最旧 4 条（断言 `u4` 变 `u1` 红）；摘掉 `truncate_seed_text`
+    /// ⇒ 30k 文本原样返回，`chars().count() < 5_100` 红。
+    #[test]
+    fn 历史种子取最近对话并截断() {
+        let s = open();
+        let c = convo_with_member(&s);
+        for i in 1..=6 {
+            s.append_message(&c, if i % 2 == 1 { "user" } else { "assistant" }, &format!("m{i}"))
+                .expect("写");
+        }
+        let seed = s.history_seed(&c, 4, 10_000).expect("种子");
+        assert_eq!(seed.len(), 4, "max_items=4 应只取 4 条：{seed:?}");
+        assert_eq!(seed[0].content, "m3", "必须是最近的连续尾巴，不是最旧开头");
+        assert_eq!(seed[3].content, "m6");
+        assert_eq!(seed[3].role, TranscriptRole::Assistant);
+        // 单条超 20k 字符：截断 + 标记（不能把 30k 原样灌进下一轮）。
+        let big = "字".repeat(30_000);
+        s.append_message(&c, "user", &big).expect("写大消息");
+        let seed = s.history_seed(&c, 4, 5_000).expect("种子");
+        let last = seed.last().expect("至少一条");
+        assert!(last.content.contains("[history truncated]"), "必须留可见截断标记");
+        assert!(last.content.chars().count() < 5_100, "单条上限必须生效");
+    }
+
+    /// `list_recent_messages` 的边界：limit 夹到 0..=500，负值不得变成“不限”。
+    #[test]
+    fn 最近消息limit负值不透传_sqlite() {
+        let s = open();
+        let c = convo_with_member(&s);
+        s.append_message(&c, "user", "a").expect("写");
+        s.append_message(&c, "user", "b").expect("写");
+        assert!(s.list_recent_messages(&c, 0).expect("读").is_empty());
+        assert_eq!(s.list_recent_messages(&c, -1).expect("读").len(), 0);
+        assert_eq!(s.list_recent_messages(&c, 1).expect("读")[0].text, "b");
     }
 }

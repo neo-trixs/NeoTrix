@@ -117,6 +117,7 @@ mod tests {
         assert_eq!(classify_attachment("a.PNG"), "image");
         assert_eq!(classify_attachment("b.mp4"), "video");
         assert_eq!(classify_attachment("c.md"), "text");
+        assert_eq!(classify_attachment("e.pdf"), "pdf");
         assert_eq!(classify_attachment("d.bin"), "file");
         let store = NeobotStore::open(":memory:").expect("open memory db");
         assert!(store
