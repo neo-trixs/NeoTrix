@@ -282,8 +282,8 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 | 项 | 值 |
 |---|---|
-| 本轮提交 | `d91675433`（15 文件，+1894/−20，分支 `feat/multi-agent-absorb-2026-10-08`） |
-| 归属自查 | `git log -S 'nt_meta_harness_surface' -- neotrix-core/src` → 只此一笔；`--name-only` 无他窗文件 |
+| 本轮提交 | `d91675433`（框架接线，15 文件，+1894/−20）· `f1f245e59`（交接实测回填 + 计数 31→36）· **`ee1950ae6`（隧道/反弹 shell 判据 + ThreatCategory 11 类，8 文件，+532/−15）** — 同分支 `feat/multi-agent-absorb-2026-10-08`，**均未 push** |
+| 归属自查 | `git log -S 'nt_meta_harness_surface' -- neotrix-core/src` 与 `git log -S 'tool_abuse_tunnel' --all` 均**只此一笔**；两次 `--name-only` 都无他窗文件 |
 | 前序提交 | `ddafc7060`（框架）· `63240c8fb`（冒烟死夹具）· `765d40e45`（交接补记） |
 
 **状态表**（⛔ 别人别重做）：
