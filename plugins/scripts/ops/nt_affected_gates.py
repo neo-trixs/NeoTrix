@@ -110,13 +110,21 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
             "plugins/scripts/check-forbid-coverage.sh",
             "plugins/scripts/check-silent-failure.sh",
             "plugins/scripts/ops/nt_lock_audit.py",
+            # hooks 事件表一致性（2026-10-20 新增门）：枚举 == 已接线 + 留表白名单，
+            # 防「事件表悄悄变大」。Python 门，成本 ~1s ⇒ 挂在 core 桶不心疼。
+            "plugins/scripts/ops/check-hooks-consistency.py",
         ],
     ),
     # 其余 crate / app —— 单包单测 + 层依赖（跨层引用可能新增）。
     (
         "crate",
         ["crates/*/*", "apps/*/*"],
-        ["cargo:{pkg}", "plugins/scripts/check-layer-deps.sh"],
+        [
+            "cargo:{pkg}",
+            "plugins/scripts/check-layer-deps.sh",
+            # nt-neocode-rules 是 hooks 事件表的定义处 ⇒ crate 改动也要复验该门。
+            "plugins/scripts/ops/check-hooks-consistency.py",
+        ],
     ),
     # 门脚本自身 —— 改了门就要重验它自己（否则门可以悄悄腐化）。
     (
