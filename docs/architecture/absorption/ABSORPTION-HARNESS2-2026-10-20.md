@@ -68,7 +68,7 @@ benchmark adapter）；NeoTrix 的评测器就在仓内，直接搬会带来两�
 
 ```sh
 python3 -m py_compile plugins/scripts/ops/nt_harness.py          # OK
-python3 plugins/scripts/ops/nt_harness.py --selftest             # 21/21 passed
+python3 plugins/scripts/ops/nt_harness.py --selftest             # 22/22 passed
 bash plugins/scripts/check-capability-scripts.sh \
      plugins/scripts/ops/nt_harness.py                           # PASS
 python3 plugins/scripts/ops/nt_harness.py scan --tree . \
@@ -101,7 +101,7 @@ bash plugins/scripts/ops/nt_worktree_gate.sh check            # rc=4
 ### §4.1 每个死夹具都证明会失败
 
 `--selftest` 的 `expect_dead` 要求函数**真的**抛错或返回 1，`expect_live` 要求干净
-输入真的通过。21 条里包含：
+输入真的通过。22 条里包含：
 
 | 夹具 | 证明的判据 |
 |---|---|
@@ -112,6 +112,7 @@ bash plugins/scripts/ops/nt_worktree_gate.sh check            # rc=4
 | `adopt_off_surface` | 候选树混入面外文件即红 |
 | `adopt_forbidden_marker` | harness 文本含评分结论即红 |
 | **`adopt_grader_verdict_in_experience`** | **经验库正文含评分结论即红**（本轮补的缺口） |
+| `adopt_incomplete_tree` | 候选树缺 always-on 文件即红（冒烟发现，见 §4.3） |
 | `select_ratchet` | 低于 baseline 即拒绝 |
 | `scan_cap` | always-on 超帽即红 |
 | `scan_skill_no_description` / `scan_skill_name_mismatch` | skill 契约 |
@@ -124,6 +125,30 @@ bash plugins/scripts/ops/nt_worktree_gate.sh check            # rc=4
    `scan_skill_name_mismatch`（死）两条夹具。
 2. **`EXPERIENCE.md` 未过禁用标记**：原实现只扫 harness 树，但经验库会被**下一个任务**
    读进上下文 ⇒ 评分结论写在 `--evidence` 里就是递答案。补检查 + 死夹具。
+
+### §4.3 真仓冒烟（合成评测器，闭环跑通）
+
+`--selftest` 用的是合成夹具树；本节是**同一批命令在真面 + 真仓根**上的实测：
+
+```sh
+T=$TMP/opencode/harness-smoke
+H() { python3 plugins/scripts/ops/nt_harness.py "$@"; }
+H init --run $T/run --task smoke-1 --domain agent-instructions \
+       --surface .neotrix/harness/neotrix-surface.json --k 1 --baseline 0.5 --root .
+# 7 笔 record ⇒ verify PASS（budget R=4/P=3，frozen_files=6）
+# select：final0 0.8 入选、cand-dom0 因未交付进 dropped
+# adopt：树 = {AGENTS.md, plugins/skills/root/recursive-harness/SKILL.md} ⇒ 采纳
+# status：library=["smoke-1"]；prune 正常
+```
+
+**冒烟当场发现的真缺陷**：`adopt` 要求候选树带上 **always-on 文件**（`AGENTS.md`），
+而文档原先只写「镜像相对路径」⇒ 只交改动的树会被判 `always-on file missing`。
+处置：① 错误信息写清「树必须完整」；② 新增死夹具 `adopt_incomplete_tree`（21→22 条）；
+③ skill/runbook 补上形状与理由。⛔ 这不是放宽判据，是把要求讲清楚。
+
+> ⚠️ 本节冒烟用的 `score` 是**合成值**（0.8/0.4），只为验证链路可跑；
+> **真实计分**（真实评测器数字 + 真实候选）仍未做，见 §7.1。
+
 
 ---
 
@@ -180,9 +205,11 @@ bash plugins/scripts/ops/nt_worktree_gate.sh check            # rc=4
 
 ## §7 诚实缺口（⛔ 勿读成已覆盖）
 
-1. **没有跑过一次真实计分的端到端 loop**：selftest 用合成夹具证明判据；真实域评测
-   （`heldout_eval`）与 `record/select/adopt` 的串联**尚未实跑**。原因：跑一轮要 4k
-   rollouts + 3k sessions 的真实执行记录，伪造账本比不跑更糟。
+1. **没有跑过一次真实计分的端到端 loop**：`--selftest` 用合成夹具证明判据；
+   §4.3 的真仓冒烟证明了**链路**可跑（init→record→verify→select→adopt→status），
+   但那条 run 的 `score` 是合成值。**真实评测器数字 + 真实候选**的 loop 尚未跑。
+   原因：跑一轮要 4k rollouts + 3k sessions 的真实执行记录，伪造账本比不跑更糟。
+   回访条件：有真实域任务要优化 harness 时，先跑 k=1，账本必须真实。
 2. **没有 LLM proposer/selector**：候选编辑与打分选择都由人/agent 做。接 selector 时
    **必须**同时移植候选匿名化（否则偏心不可控）。
 3. **没有并行调度**：`--mode` 只记录，不执行；共享 target 锁下并行构建会互相污染。

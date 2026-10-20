@@ -107,13 +107,17 @@ $H select --run "$R" --candidates candidates.json
 
 ## 5. 采纳与沉淀
 
-候选树必须**镜像仓内相对路径**：
+候选树必须**镜像仓内相对路径**，并且**必须完整**（带上所有 always-on 文件 ——
+模型常读的那些；只带「你改的那个文件」会被判 `always-on file missing`）：
 
 ```
 <candidate-tree>/
-├── AGENTS.md
+├── AGENTS.md                                    # 必须（always-on）
 └── plugins/skills/root/<name>/SKILL.md
 ```
+
+> 为什么不让「只交改动」：库里的条目要能被下一个任务**直接当完整 harness 读**，
+> 而且候选树的常驻字符数必须能重算（半棵树验不了常驻预算）。
 
 ```sh
 $H adopt --run "$R" --task <task-id> --domain security-audit \
@@ -169,7 +173,7 @@ $H scan --tree . --surface "$S" --mode repo --strict
 
 ## 9. 收工检查表
 
-- [ ] `--selftest` → 21/21
+- [ ] `--selftest` → 22/22
 - [ ] `scan --mode repo --strict` → PASS
 - [ ] `status` 的 `R/P` 与 `expected_R/expected_P` 相等
 - [ ] `selection.json.ratchet_ok == true`

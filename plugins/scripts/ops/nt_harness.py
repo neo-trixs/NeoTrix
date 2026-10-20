@@ -350,7 +350,11 @@ def _check_always_on(surface: dict, tree: Path) -> tuple[int, list[str]]:
     for rel in surface["always_on"]:
         p = Path(tree) / rel
         if not p.is_file():
-            problems.append(f"always-on file missing: {rel}")
+            problems.append(
+                f"always-on file missing: {rel} — a harness tree must be COMPLETE: it has to "
+                f"carry every always-on file (they are what the model always reads), not just "
+                f"the file you edited"
+            )
             continue
         total += len(p.read_text(encoding="utf-8", errors="replace"))
     cap = int(surface.get("always_on_max", 12000))
@@ -841,6 +845,20 @@ def _selftest() -> int:
                 run=args.run, task="t1", domain="d1", tree=str(leak_tree),
                 cue="c", lesson="l", evidence="pass_rate=0.9 on held-out",
                 confidence="", why="",
+            )),
+        )
+
+        # 8c) 候选树缺 always-on 文件 ⇒ 必须死（树必须完整，不是「只带你改的那个文件」）
+        partial_tree = root / "partial-tree"
+        (partial_tree / "skills" / "alpha").mkdir(parents=True)
+        (partial_tree / "skills" / "alpha" / "SKILL.md").write_text(
+            "---\nname: alpha\ndescription: does a thing\n---\n", encoding="utf-8"
+        )
+        expect_dead(
+            "adopt_incomplete_tree",
+            lambda: cmd_adopt(types.SimpleNamespace(
+                run=args.run, task="t1", domain="d1", tree=str(partial_tree),
+                cue="c", lesson="l", evidence="e", confidence="", why="",
             )),
         )
 
