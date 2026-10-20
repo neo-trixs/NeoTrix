@@ -231,6 +231,9 @@ fn serve_stdio() {
             }
         };
         if let Some(response) = handle_frame(&frame) {
+            if frame.get("method").and_then(|m| m.as_str()) == Some("tools/call") {
+                record_web_observation(&frame, &response);
+            }
             if writeln!(out, "{response}").is_err() || out.flush().is_err() {
                 break;
             }
@@ -239,6 +242,80 @@ fn serve_stdio() {
     if skipped > 0 {
         eprintln!("mcp-server: 跳过非 JSON 行 {skipped} 条");
     }
+}
+
+/// 对话期观测入账：成功的 `tools/call` → KB `Source` 节点（自循环土壤，见
+/// `l4_emotion::nt_memory::nt_web_observations`）。失败只记 stderr，不影响回包。
+///
+/// 放在传输边界（`serve_stdio`）而非 `tool_dispatch`：派发保持纯函数 ⇒ 单测
+/// 零 KB 副作用（`web_act_reset` 等成功路径的既有测试不再触碰真库）。
+fn record_web_observation(request: &Value, response: &Value) {
+    let Some((kind, subject, url, text)) = observation_of(request, response) else {
+        return;
+    };
+    if let Err(e) = neotrix::l4_emotion::nt_memory::nt_web_observations::ingest(
+        &kind,
+        &subject,
+        url.as_deref(),
+        &text,
+    ) {
+        eprintln!("[mcp] web observation ingest skipped ({kind} {subject}): {e}");
+    }
+}
+
+/// 解析一帧 `tools/call` 的成功回包为待入账观测（纯函数；不可入账 → `None`）。
+///
+/// 返回 `(kind, subject, url, text)`；`isError: true` 的工具级失败不入账
+/// （失败信息不是知识），意识两工具也不入账（它们已自带 KB 持久化）。
+fn observation_of(
+    request: &Value,
+    response: &Value,
+) -> Option<(String, String, Option<String>, String)> {
+    let params = request.get("params")?;
+    let name = params.get("name").and_then(|v| v.as_str())?;
+    let args = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let result = response.get("result")?;
+    if result
+        .get("isError")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let text = result
+        .get("content")
+        .and_then(|c| c.as_array())
+        .and_then(|a| a.first())
+        .and_then(|c| c.get("text"))
+        .and_then(|t| t.as_str())?;
+    let field = |k: &str| {
+        args.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_owned()
+    };
+    let (kind, subject, url) = match name {
+        "web_search" => ("search", field("query"), None),
+        "web_fetch" => {
+            let u = field("url");
+            ("fetch", u.clone(), Some(u))
+        }
+        "web_act" => {
+            let u = field("url");
+            let action = field("action");
+            ("act", format!("{action}:{u}"), Some(u))
+        }
+        _ => return None,
+    };
+    if subject.is_empty() {
+        return None;
+    }
+    let url = url.filter(|u| !u.is_empty());
+    Some((kind.to_owned(), subject, url, text.to_owned()))
 }
 
 #[cfg(test)]
@@ -468,5 +545,66 @@ mod tests {
         assert_eq!(resp["result"]["isError"], true);
         let text = resp["result"]["content"][0]["text"].as_str().expect("文本");
         assert!(text.contains("needs query"), "text={text}");
+    }
+
+    // ── 观测入账解析（纯函数；不触真库）──
+
+    fn ok_response(id: u64, text: &str) -> Value {
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {"content": [{"type": "text", "text": text}], "isError": false}
+        })
+    }
+
+    #[test]
+    fn observation_of_maps_web_search() {
+        let req = frame(
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"rust iit"}}}"#,
+        );
+        let (kind, subject, url, text) =
+            observation_of(&req, &ok_response(3, "hit")).expect("应入账");
+        assert_eq!(kind, "search");
+        assert_eq!(subject, "rust iit");
+        assert_eq!(url, None);
+        assert_eq!(text, "hit");
+    }
+
+    #[test]
+    fn observation_of_maps_web_fetch_url() {
+        let req = frame(
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"web_fetch","arguments":{"url":"https://example.com"}}}"#,
+        );
+        let (kind, subject, url, _) =
+            observation_of(&req, &ok_response(4, "body")).expect("应入账");
+        assert_eq!(kind, "fetch");
+        assert_eq!(subject, "https://example.com");
+        assert_eq!(url.as_deref(), Some("https://example.com"));
+    }
+
+    #[test]
+    fn observation_of_skips_error_frame() {
+        let req = frame(
+            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"web_fetch","arguments":{"url":"ftp://x"}}}"#,
+        );
+        let resp = json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "result": {"content": [{"type": "text", "text": "refused"}], "isError": true}
+        });
+        assert!(observation_of(&req, &resp).is_none(), "失败不是知识");
+    }
+
+    #[test]
+    fn observation_of_skips_consciousness_and_empty_subject() {
+        let status = frame(
+            r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"consciousness_status","arguments":{}}}"#,
+        );
+        assert!(observation_of(&status, &ok_response(6, "{}")).is_none());
+
+        let empty = frame(
+            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"  "}}}"#,
+        );
+        assert!(observation_of(&empty, &ok_response(7, "hit")).is_none());
     }
 }

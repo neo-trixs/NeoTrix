@@ -20,6 +20,7 @@ pub mod nt_memory_pdf_math_translate;
 pub mod nt_memory_yopedia;
 pub mod nt_memory_historian;
 pub mod nt_memory_kb;
+pub mod nt_web_observations;
 pub mod nt_memory_openknowledge;
 pub mod selective_memory;
 pub mod addressable_store;

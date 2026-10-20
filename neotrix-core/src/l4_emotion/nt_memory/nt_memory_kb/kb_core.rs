@@ -25,6 +25,21 @@ use log::warn;
 use super::bm25;
 use log::error;
 
+/// 默认 KB 路径（profile 隔离的**唯一真源**）。
+///
+/// `open(None)` 与「不持 flock 的轻量写入方」（如 MCP 观测入账）共用，
+/// 避免同一路径规则在调用点各抄一份而漂移。约定见 `open` 内注释：
+/// `NEOTRIX_HOME` 优先，否则 `$HOME/.neotrix`。
+pub fn default_db_path() -> PathBuf {
+    let base = std::env::var("NEOTRIX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+            PathBuf::from(home).join(".neotrix")
+        });
+    base.join("knowledge.db")
+}
+
 impl KnowledgeBase {
     /// Shared field initialization for `open()` and `_from_conn()`.
     pub(crate) fn init_fields(
@@ -125,15 +140,7 @@ impl KnowledgeBase {
         // 约定与 brain 侧完全一致：
         //   profile 为空或 "default" ⇒ NEOTRIX_HOME=~/.neotrix ⇒ **路径与旧版完全一致**（零行为变化）
         //   其他 profile              ⇒ ~/.neotrix/profiles/<p>/knowledge.db ⇒ 彼此隔离
-        let db_path = path.unwrap_or_else(|| {
-            let base = std::env::var("NEOTRIX_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| {
-                    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-                    PathBuf::from(home).join(".neotrix")
-                });
-            base.join("knowledge.db")
-        });
+        let db_path = path.unwrap_or_else(default_db_path);
         // profile 目录未必已建（init_brain 只 set_var 不 mkdir），
         // 而 `Connection::open` 不会创建父目录 ⇒ 先补建，否则 open 直接失败。
         if db_path.to_string_lossy() != ":memory:" {

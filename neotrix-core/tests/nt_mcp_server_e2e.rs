@@ -1,15 +1,17 @@
 #![forbid(unsafe_code)]
 //! `neotrix mcp-server` 真二进制 stdio 端到端（NDJSON JSON-RPC 2.0）。
 //!
-//! 覆盖（「桩狙击」批 + 批 XII P2 + 2026-10-19 快照接线）：initialize / tools/list
-//! （5 工具=冻结契约，且与仓内快照 `config/mcp-tools-snapshot.json` 逐字段比对）/
-//! consciousness_status（只读，真执行）/ consciousness_tick（真副作用，真执行）/
-//! web_act reset（工具级真执行，无 Chrome）/ web_fetch 坏 scheme（isError 帧）/
-//! web_search 空查询（isError 帧）/ 未知方法 -32601 / 未知工具 -32602；
-//! 通知帧零回帧；EOF 收场 rc=0。
+//! 覆盖（「桩狙击」批 + 批 XII P2 + 2026-10-19 快照接线 + 2026-10-20 观测入账）：
+//! initialize / tools/list（5 工具=冻结契约，且与仓内快照
+//! `config/mcp-tools-snapshot.json` 逐字段比对）/ consciousness_status（只读，
+//! 真执行）/ consciousness_tick（真副作用，真执行）/ web_act reset（工具级真执行，
+//! 无 Chrome）/ web_fetch 坏 scheme（isError 帧）/ web_search 空查询（isError 帧）
+//! / 未知方法 -32601 / 未知工具 -32602；通知帧零回帧；EOF 收场 rc=0；
+//! **web_act 成功 → KB `nt_mcp_web` 观测节点**（对话能力→自我循环全链条）。
 //!
 //! 隔离（诚实）：consciousness KB 根建在 `$HOME` 下（`kb_persistence`），故子
-//! 进程 `HOME` 指向临时目录 —— 不触碰真实用户状态；断言后即删。
+//! 进程 `HOME` 指向临时目录、并 `env_remove("NEOTRIX_HOME")` —— 不触碰真实
+//! 用户状态；断言后即删。
 //!
 //! 判据来源：`src/entry/nt_mcp_server.rs`（协议语义帧级对齐 neobot
 //! `nt_trade_mcp`）；`src/entry/consciousness.rs::consciousness_view`（响应
@@ -23,25 +25,39 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// 并发测试共享「pid 命名」的同一 HOME 会互相删目录 ⇒ 按序唯一化消竞态）。
 static E2E_HOME_SEQ: AtomicUsize = AtomicUsize::new(0);
 
-/// 起真二进制灌帧 → 关 stdin（EOF）→ 全量收帧；断言 rc=0 收场。
-fn run_server(frames: &[Value]) -> Vec<Value> {
+/// 独占临时 HOME（按序唯一化；调用方负责删除）。
+fn temp_home() -> std::path::PathBuf {
     let home = std::env::temp_dir().join(format!(
         "nt_mcp_e2e_home_{}_{}",
         std::process::id(),
         E2E_HOME_SEQ.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&home).expect("临时 HOME 创建");
+    home
+}
+
+/// 起真二进制灌帧 → 关 stdin（EOF）→ 全量收帧；断言 rc=0 收场。
+fn run_server(frames: &[Value]) -> Vec<Value> {
+    let home = temp_home();
+    let responses = run_server_in(&home, frames);
+    let _ = std::fs::remove_dir_all(&home);
+    responses
+}
+
+/// 同 [`run_server`]，但 HOME 由调用方持有（要在子进程退出后查同一 KB）。
+fn run_server_in(home: &std::path::Path, frames: &[Value]) -> Vec<Value> {
     let payload: String = frames.iter().map(|f| format!("{f}\n")).collect();
     let assert = Command::cargo_bin("neotrix")
         .expect("cargo_bin(neotrix)")
         .arg("mcp-server")
-        .env("HOME", &home)
+        .env("HOME", home)
+        // profile 隔离优先于 HOME（`KnowledgeBase::open(None)`）；不剔除会让
+        // 子进程写到父进程的 NEOTRIX_HOME，污染真库。
+        .env_remove("NEOTRIX_HOME")
         .write_stdin(payload)
         .assert()
         .success(); // EOF 即正常收场 ⇒ rc=0。
-    let stdout =
-        String::from_utf8(assert.get_output().stdout.clone()).expect("stdout 必须 UTF-8");
-    let _ = std::fs::remove_dir_all(&home);
+    let stdout = String::from_utf8(assert.get_output().stdout.clone()).expect("stdout 必须 UTF-8");
     stdout
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -143,6 +159,40 @@ fn mcp_server_full_handshake_and_calls() {
     assert_eq!(ws["result"]["isError"], true);
     let text = ws["result"]["content"][0]["text"].as_str().expect("web_search 文本");
     assert!(text.contains("needs query"), "text={text}");
+}
+
+/// 全链条（handoff §11）：stdio 帧 → `web_act` 成功 → `serve_stdio` 观测入账
+/// → 真 KB 落点。落点节点即下一 tick 的 `soil.kb_node_count` 来源 ⇒ 对话期
+/// web 研究从此对自我循环可见。
+///
+/// 选 `web_act reset` 而非 `web_fetch`：前者无网络、无 Chrome、确定性成功，
+/// 测试不引入外网抖动。
+#[test]
+fn web_act_success_lands_observation_in_kb() {
+    let home = temp_home();
+    let responses = run_server_in(
+        &home,
+        &[json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                 "params": {"name": "web_act", "arguments": {"action": "reset"}}})],
+    );
+    assert_eq!(find(&responses, 1)["result"]["isError"], false);
+
+    let kb_path = home.join(".neotrix").join("knowledge.db");
+    assert!(kb_path.exists(), "子进程未建 KB：{}", kb_path.display());
+    let kb = neotrix::l4_emotion::nt_memory::nt_memory_kb::KnowledgeBase::open(Some(kb_path))
+        .expect("打开子进程 KB");
+    let stats = kb.stats().expect("stats");
+    assert!(
+        stats
+            .by_domain
+            .iter()
+            .any(|(d, n)| d == "nt_mcp_web" && *n >= 1),
+        "观测未入账（domain=nt_mcp_web）：{:?}",
+        stats.by_domain
+    );
+
+    drop(kb); // 先释放 flock 再删目录
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// 发布面契约（xerj 吸收 · 2026-10-19 接线）：tools/list 归一化后必须与仓内快照
