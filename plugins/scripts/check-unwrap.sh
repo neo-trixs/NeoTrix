@@ -86,6 +86,13 @@ if [ "$SELFTEST" = "1" ]; then
   rm "$T/src/prod.rs" "$T/src/misindent.rs" "$T/src/toplevel.rs"
   out2=$(bash "$SELF_ABS" --strict 2>&1); rc=$?
   if [ "$rc" = "0" ] && printf '%s' "$out2" | grep -q "0 new"; then P=$((P + 1)); echo "  ✅ 干净树strict绿"; else F=$((F + 1)); echo "  ❌ 干净树strict绿(rc=$rc)"; fi
+  # ⭐ 2026-10-20 假 Windows 分隔符回归：run-77 Windows check 实测 648 条假 NEW
+  #   （基线键是 '/'，Windows 的 os.walk/relpath 给 '\'）。在同一隔离仓重建
+  #   基线后再强制 Windows 形态：归一化在 ⇒ 0 new；缺归一化 ⇒ 1 new ⇒ 本用例红。
+  printf 'fn w(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/win.rs"
+  bash "$SELF_ABS" --update-baseline >/dev/null 2>&1
+  out3=$(NT_UNWRAP_FAKE_WIN=1 bash "$SELF_ABS" --strict 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out3" | grep -q "0 new"; then P=$((P + 1)); echo "  ✅ 反斜杠路径匹配 '/' 基线（Windows 形态）"; else F=$((F + 1)); echo "  ❌ 反斜杠路径匹配 '/' 基线(rc=$rc)"; fi
   echo "[unwrap] selftest: $P 通过 / $F 失败"
   trap - EXIT; rm -rf "$T"
   [ "$F" = "0" ] && exit 0 || exit 1
@@ -273,6 +280,13 @@ for dirpath, dirnames, filenames in os.walk("."):
             continue
         full = os.path.join(dirpath, fn)
         rel = os.path.relpath(full, ".")
+        # ⭐ 2026-10-20：比较/取键之前先归一到 '/'。Windows 下 os.path.relpath
+        #   产出 '\'，而基线键一律是 '/' ⇒ run-77 实测 648 条**假 NEW**。
+        #   NT_UNWRAP_FAKE_WIN=1 是 --selftest 的形态钩子（见下），
+        #   缺下一行归一化时该用例必红 —— 本机 macOS 无法自然触发。
+        if os.environ.get("NT_UNWRAP_FAKE_WIN") == "1":
+            rel = rel.replace("/", "\\")
+        rel = rel.replace("\\", "/")
         if rel.startswith("..") or not is_production(rel):
             continue
         try:

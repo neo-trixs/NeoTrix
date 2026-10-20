@@ -238,7 +238,11 @@ for root in ROOTS:
             if not fn.endswith(".rs"):
                 continue
             p = os.path.join(dirpath, fn)
-            if TEST_FILE.search(p.replace(os.sep, "/")):
+            # ⭐ 2026-10-20：基线键一律 '/'；Windows 下 os.path.join/os.walk
+            #   产出 '\' ⇒ 若不归一，每个存量站点都会被判成 NEW（与
+            #   check-unwrap 同缺陷类，run-77 Windows check 已实证 648 条）。
+            p = p.replace("\\", "/")
+            if TEST_FILE.search(p):
                 continue
             try:
                 text = open(p, encoding="utf-8", errors="ignore").read()
