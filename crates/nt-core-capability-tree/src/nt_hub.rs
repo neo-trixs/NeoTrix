@@ -116,8 +116,8 @@ impl From<SpineError> for HubError {
 ///    ⇒ 只有**真的被删掉**的能力才会消失；**清单写坏**的那条由
 ///    [`ReloadOutcome::kept`] 单独记账（见下）。
 ///
-/// 换下来的**旧执行器**由 [`ReloadOutcome::superseded`] 带走 ——
-/// 它是回滚的原材料（见 [`crate::nt_rollback`]）。
+/// 换下来的**旧执行器**由本枢纽**压进回滚栈**（见 [`crate::nt_rollback`]）——
+/// 它是回滚的原材料（[`ReloadOutcome::superseded`] 只是给调用方**看**的清单）。
 ///
 /// # 三种结果必须能区分开（2026-10-20 新增 `kept`）
 ///
@@ -129,6 +129,12 @@ impl From<SpineError> for HubError {
 ///
 /// `kept` **不得**混进 `applied` / `superseded`：保留的 id 跑的还是**旧版**
 /// 执行器，把它报成「换上了」就是**撒谎**（调用方会以为新行为已生效）。
+///
+/// # 自动回滚（ADR §6.3「回归指标越线自动 `replace(old)`」）
+///
+/// 本次**换上**之后要做一次体检：新执行器**自报不健康** ⇒ 立刻换回上一版，
+/// 并把这件事记进 [`ReloadOutcome::auto_rolled_back`]。
+/// 判据口径与四条边界见 [`crate::nt_rollback::auto_rollback_unhealthy`]。
 #[derive(Default)]
 pub struct ReloadOutcome {
     /// 成功换上的 id（新登记 + 原地替换，按传入顺序）。
@@ -140,7 +146,15 @@ pub struct ReloadOutcome {
     /// 失败明细 —— 如实上报，不吞任何一条。
     pub failures: Vec<HubFailure>,
     /// 被换下的**旧执行器**（= 可回滚的上一版）。
+    ///
+    /// ⚠️ 本枢纽**已经**把旧执行器压进回滚栈（[`crate::nt_rollback`]）——
+    /// 这份清单是给调用方**看**的（谁被换下了），不是让它再压一遍
+    /// （压两遍 ⇒ 同一版本占两格 ⇒ 回滚栈虚高）。
     pub superseded: Vec<(String, Arc<dyn CapabilityExecutor>)>,
+    /// **自动回滚**记录（本次换上后自报不健康 ⇒ 已换回上一版）。
+    ///
+    /// 空 = 本次没有能力被判不健康（**不是**「没体检」——体检恒做）。
+    pub auto_rolled_back: Vec<crate::nt_rollback::AutoRollback>,
 }
 
 impl std::fmt::Debug for ReloadOutcome {
@@ -156,6 +170,7 @@ impl std::fmt::Debug for ReloadOutcome {
                 "superseded",
                 &self.superseded.iter().map(|(id, _)| id).collect::<Vec<_>>(),
             )
+            .field("auto_rolled_back", &self.auto_rolled_back)
             .finish()
     }
 }
@@ -328,7 +343,8 @@ impl CapabilityHub {
     ///   `neotrix-neobot::nt_capability_hub`）；
     /// - **失败不中断整批**（一个坏插件不该让好插件一起消失），但失败必进
     ///   [`ReloadOutcome::failures`]；
-    /// - 换下来的旧执行器进 [`ReloadOutcome::superseded`] ⇒ 回滚的原材料。
+    /// - 换下来的旧执行器**由本函数压进回滚栈**（[`crate::nt_rollback`]），
+    ///   [`ReloadOutcome::superseded`] 只是给调用方**看**的清单。
     ///
     /// 本函数**不保留**任何 id（等价于 `reload_plugin_entries_keeping(entries, &[])`），
     /// 保留语义是**显式**传入的 —— 避免「默认保活」把「清单被删」也变成保活。
@@ -366,6 +382,18 @@ impl CapabilityHub {
     /// - 本次**保留**的 id ⇒ [`ReloadOutcome::kept`]（跑的是**旧**执行器，
     ///   不进 `applied` / `superseded`）；
     /// - 本次**摘除**的 id ⇒ [`ReloadOutcome::removed`]。
+    ///
+    /// # 自动回滚（ADR §6.3）—— 本函数**自带**这一步
+    ///
+    /// 换上去之后**体检**：新执行器**自报不健康** ⇒ 立刻换回上一版
+    /// ⇒ 记进 [`ReloadOutcome::auto_rolled_back`]。
+    ///
+    /// 为什么**入栈与体检都做在本函数里**（而不是留给调用方）：
+    /// 顺序不变量是「**旧版本先入回滚栈，再体检**」——体检时才知道
+    /// 「上一版」是谁。若入栈由调用方做，两步分居两处 ⇒ 顺序迟早会错
+    /// （一错就变成「自动回滚换回了更老的版本」或「无版本可退」）。
+    /// ⇒ 顺序由本函数一处保证，调用方拿到的 [`ReloadOutcome::superseded`]
+    /// 只是**看**（谁被换下了），不是让它再压一遍。
     pub fn reload_plugin_entries_keeping(
         entries: Vec<PluginCapabilityEntry>,
         keep_ids: &[String],
@@ -380,6 +408,13 @@ impl CapabilityHub {
                     applied_ids.push(id.clone());
                     outcome.applied.push(id.clone());
                     if let Some(old_exec) = old {
+                        // 旧版本**先入回滚栈**（顺序不变量：入栈必须早于体检）。
+                        if let Err(e) = crate::nt_rollback::push_version(&id, old_exec.clone()) {
+                            outcome.failures.push(HubFailure {
+                                id: id.clone(),
+                                reason: format!("旧版本入回滚栈失败: {e}"),
+                            });
+                        }
                         outcome.superseded.push((id, old_exec));
                     }
                 }
@@ -424,7 +459,12 @@ impl CapabilityHub {
             .collect();
         for id in stale {
             match Self::unregister(&id, 0) {
-                Ok(()) => outcome.removed.push(id),
+                Ok(()) => {
+                    // 能力被**彻底移除** ⇒ 清掉它的回滚栈历史（否则已删能力
+                    // 会被回滚复活，且 id 表无上界 ⇒ 内存无界）。
+                    crate::nt_rollback::forget(&id);
+                    outcome.removed.push(id);
+                }
                 Err(e) => outcome.failures.push(HubFailure {
                     id,
                     reason: format!("摘除失败: {e}"),
@@ -441,6 +481,15 @@ impl CapabilityHub {
             if live.iter().any(|l| l == &id) {
                 outcome.kept.push(id);
             }
+        }
+        // ⑥ 换上去之后体检 ⇒ 不健康就换回上一版（ADR §6.3「回归指标越线自动 replace(old)」）。
+        //    只针对**本次换上**的 id（`kept` 跑的还是旧版 ⇒ 不在本次回归里）。
+        match crate::nt_rollback::auto_rollback_unhealthy(&applied_ids) {
+            Ok(records) => outcome.auto_rolled_back = records,
+            Err(e) => outcome.failures.push(HubFailure {
+                id: "<spine>".to_owned(),
+                reason: format!("自动回滚体检失败: {e}"),
+            }),
         }
         outcome
     }
@@ -784,6 +833,37 @@ mod tests {
         )
     }
 
+    /// **可自述健康**的执行器 —— 自动回滚的判据是「自述健康」⇒ 测试必须能自述。
+    struct HealthExec {
+        desc: CapabilityDescriptor,
+        health: crate::spine::CapabilityHealth,
+    }
+
+    impl CapabilityExecutor for HealthExec {
+        fn descriptor(&self) -> CapabilityDescriptor {
+            self.desc.clone()
+        }
+        fn execute(&self, input: Value, _session: &str) -> BoxFuture<'static, Result<Value, String>> {
+            Box::pin(async move { Ok(input) })
+        }
+        fn health(&self) -> crate::spine::CapabilityHealth {
+            self.health.clone()
+        }
+    }
+
+    /// 带版本标记 + 可自述健康的条目。
+    fn entry_v_health(
+        id: &str,
+        version: &str,
+        health: crate::spine::CapabilityHealth,
+    ) -> PluginCapabilityEntry {
+        let desc = CapabilityDescriptor::new(format!("{PLUGIN_NAMESPACE}{id}"), format!("{id}@{version}"));
+        PluginCapabilityEntry::new(
+            desc.clone(),
+            Arc::new(HealthExec { desc, health }),
+        )
+    }
+
     /// 当前活着的版本标记（读脊柱描述 —— 真源口径）。
     fn live_version(id: &str) -> Option<String> {
         crate::spine::global_spine()
@@ -991,6 +1071,82 @@ mod tests {
         assert!(is_plugin_id(&pid("x")));
         assert!(!is_plugin_id("foreign_trade_full_cycle"));
         assert!(!is_plugin_id("pluginx::y"));
+    }
+
+    // ── 自动回滚（ADR §6.3「回归指标越线自动 replace(old)」）─────────────
+
+    /// **热替换自带体检**：新执行器自报不健康 ⇒ 换回上一版（活着的必须是旧版）。
+    ///
+    /// 变异证据：把 `reload_plugin_entries_keeping` 里的体检那一步删掉
+    /// ⇒ 本用例**必须变红**（活着的会停在 "@v2"，且 `auto_rolled_back` 为空）。
+    #[test]
+    fn 热替换_换上后自报不健康则自动换回旧版() {
+        let _g = guard();
+        let p = pid("t_hub_auto_rb");
+        unreg(&p);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_auto_rb", "v1"));
+        assert_eq!(live_version(&p).as_deref(), Some("t_hub_auto_rb@v1"));
+
+        let outcome = CapabilityHub::reload_plugin_entries(vec![entry_v_health(
+            "t_hub_auto_rb",
+            "v2",
+            crate::spine::CapabilityHealth::Unhealthy("探不到二进制".to_owned()),
+        )]);
+        assert!(outcome.failures.is_empty(), "{outcome:?}");
+        assert_eq!(outcome.applied, vec![p.clone()], "{outcome:?}");
+        assert_eq!(
+            outcome.auto_rolled_back.len(),
+            1,
+            "⛔ 不健康的新版本必须被自动回滚: {outcome:?}"
+        );
+        assert_eq!(outcome.auto_rolled_back[0].id, p, "{outcome:?}");
+        assert!(
+            outcome.auto_rolled_back[0].rolled_back,
+            "{outcome:?}"
+        );
+        assert_eq!(
+            live_version(&p).as_deref(),
+            Some("t_hub_auto_rb@v1"),
+            "⛔ 自动回滚后活着的必须是**旧版**"
+        );
+        unreg(&p);
+        crate::nt_rollback::forget(&p);
+    }
+
+    /// **健康 ⇒ 不自动回滚**（活着的仍是新版），且旧版仍留在栈顶 ⇒ 仍可手动回滚。
+    #[test]
+    fn 热替换_健康的能力不被自动回滚且旧版仍可手动回滚() {
+        let _g = guard();
+        let p = pid("t_hub_auto_ok");
+        unreg(&p);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_auto_ok", "v1"));
+
+        let outcome = CapabilityHub::reload_plugin_entries(vec![entry_v_health(
+            "t_hub_auto_ok",
+            "v2",
+            crate::spine::CapabilityHealth::Healthy,
+        )]);
+        assert!(
+            outcome.auto_rolled_back.is_empty(),
+            "⛔ 健康的新版本绝不能被自动回滚: {outcome:?}"
+        );
+        assert_eq!(
+            live_version(&p).as_deref(),
+            Some("t_hub_auto_ok@v2"),
+            "健康 ⇒ 不动（仍是新版本）"
+        );
+        // 旧版仍在回滚栈顶 ⇒ 手动回滚仍可用（自动与手动不冲突）。
+        assert!(
+            crate::nt_rollback::rollback(&p).expect("手动回滚"),
+            "旧版应仍可手动回滚"
+        );
+        assert_eq!(
+            live_version(&p).as_deref(),
+            Some("t_hub_auto_ok@v1"),
+            "手动回滚 ⇒ 回到旧版"
+        );
+        unreg(&p);
+        crate::nt_rollback::forget(&p);
     }
 
     #[test]
