@@ -50,8 +50,8 @@
 `.neotrix/capability-blocking.json`；条件型票据进 `TODO.yml`。下轮普查**先读这三面**，不重扫 169 份档。
 
 - C1 `rea-headless-ghidra-adapter`（`TODO.yml`）— pending/low，触发=REA 需反编译级能力。
-- C2 **p1-hooksnap 合入** — 等他窗返修回执 + 死态测试 + 接线级测试（⛔ 不抢跑）。
-- C3 **p2a-symregex 合入评估** — 分支 tip `c4ef90c8e` 非 HEAD 祖先（`git merge-base --is-ancestor` rc=1）；按 `handoff-trendshift §23.7#2` 验收（修前/后 count 对比 + 死/活夹具 + 无新依赖）后合入。**属他窗在途，本轮不动。**
+- C2 **p1-hooksnap 已合入** — `68e4b79e8`（特性）+ `8fc739e67`（审查 F1–F5 返修）+ `c6f843edf`（接线级双锁，变异两红）；`nt_hook_exec` 38 tests 绿。原「等他窗回执」已由本窗接手完成（origin 已推）。
+- C3 **p2a-symregex 已合入** — `880cd4a06`（词法状态机 + OnceLock）；验收补齐：`c6f843edf` harness（`--ignored`；2,900 文件 / **76,300** 符号；三实锤 110/50/74 = AST 参考值，旧正则 2/8/0）。分支旧 tip `c4ef90c8e` 仅作历史记录。
 - C4–C5 TASKLIST B2（L1 loop checkpoint）/ B4-I2 — 结构性待做，随所在层改造同批。
 - C6 mcp `resources` 面扩口 — 触发=server 具备 resources 能力。
 - C7 `capability-blocking.json` 4 条 trade — 触发=对应 trade 需求。
