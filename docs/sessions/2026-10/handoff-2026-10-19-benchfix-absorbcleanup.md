@@ -470,7 +470,47 @@ CARGO_TARGET_DIR=$T/nt_check cargo check -p neotrix --lib
 | `ApprovalManager` 接线 | ⛔ 待三前提：策略源 / 交互通道 / 存储位 | §10.10 |
 | 11.3 的 3–7（意识树缺陷） | ⛔ 他人文件，未动 | §11.4 |
 
-**副作用留痕（诚实）**：`neotrix-experience absorb` 自动蒸馏时向
-`.neotrix/capability_registry.json` 写入 2 条迭代目标（"意识体觉醒 → meta_cognition"）。
+**副作用留痕（诚实）**：`neotrix-experience absorb` 自动蒸馏时两次各向
+`.neotrix/capability_registry.json` 写入 2 条迭代目标（共 4 条；"意识体觉醒 → meta_cognition"）。
 该文件**含他窗未提交 WIP（+416 行）** ⇒ 本窗既未提交也未回退（回退会毁他窗 WIP）；
-若他窗提交时看到多出的 2 条 promote，来源即本条。
+若他窗提交时看到多出的 promote，来源即本条。
+
+### 11.8 收工自查（§11 轮）
+
+**本窗提交（全部 `--only`，均已 `git log -S` 自查归属；未 push）**
+
+| 提交 | 内容 |
+|---|---|
+| `33e044e55` | token 色登记（允许集 92→94） |
+| `6e6ca15eb` | MCP 观测入账（5 文件 +384 −22，含 e2e） |
+| `a9bc1ac3b` | handoff §11 全链条审计 |
+| `62f92ca22` | §11.7 状态板 + 经验吸收 cycle 2064 |
+| `5a4a420c9` | unwired-spec 基线 191→190（逐文件证据 + 变异自检） |
+| `1d25b4db7` | §11.6/§11.7 实测回填（验证全绿） |
+
+**清理**
+- 验证 worktree `$T/nt_verify_wt` 已 `git worktree remove --force`（删除前逐文件
+  `diff` 与主树相同）＋ `git worktree prune`；临时 target `$T/nt_check`（5.0 GB）已删。
+- `git worktree list` 仅剩 3 个他窗 worktree（`nt_fix75` / `verify1020` / `d3verify1020`），未动。
+
+**门账（本轮实测，改 `.rs` 后复跑）**
+- `check-layer-deps.sh --strict`：PASS / 0 violations
+- `nt_lock_audit.py`：可疑 0
+- `check-silent-failure.sh --strict`：**PASS**（0 new；此前 1 new 的他窗 WIP 已由他窗修掉）
+- `check_tool_entrypoints.py`：rc=0
+- `check_unwired_spec_ratchet.py`：190 = 基线 190，rc=0（变异自检：189 ⇒ FAIL rc=1）
+- `check-token-drift.py`：PASS / 94 色
+- `nt-handoff-hygiene.sh`：**rc=1** —— 他窗 `handoff-harness2-2026-10-20.md`
+  未入 `docs/sessions/README.md`（该文件 mtime 1 分钟前仍在写 ⇒ 不代改）
+- `nt_worktree_gate.sh check`：**rc=4** —— 3 个他窗 worktree，其中 `d3verify1020`
+  带未提交改动且不在任何提交里（禁代删，需其 owner 处理）
+
+**下一窗优先级（未被阻塞的）**
+1. clippy 126 条：需专用窗口 + 内存空闲（本轮已实证并发编译会 OOM signal 9）。
+2. `wiki_page_count` 死输入：结构在 `types.rs`（clean），但唯一生产填充点在
+   `nt_consciousness_tick.rs`（他窗文件）⇒ 解阻条件 = 该文件 owner 停止编辑。
+3. `recent_event_count` / `compliance_execution_count` 改名或补真实来源：同上文件。
+
+**本轮教训（已入 KB cycle 2064，7 条）**
+KB flock 静默跳过 · 共享树验证法 · `git add -N` · 管道吃退出码 ·
+快照字段名不符实 · 同名≠同一符号 · `signal 9` = 并发编译 OOM。
