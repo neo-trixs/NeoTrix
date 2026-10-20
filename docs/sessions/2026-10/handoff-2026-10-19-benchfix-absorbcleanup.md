@@ -279,7 +279,7 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 ### 10.6 交棒优先级（覆盖 §9.7 的 1/3 两条）
 1. **bench rc 回填**票面（本轮重跑结果；再被打断则如实记「未取得」）。
 2. ~~**两套权限模型裁决**（先定统一方向，再动 C6 余项；⛔ 勿直接删 `PermissionMode`）~~ ⇒ **已裁（§10.7）：正交两层，无需统一/删除**；C6 余项 = 审批层接线。
-3. `NtSecrets` 待接线（统一入口）。
+3. ~~`NtSecrets` 待接线（统一入口）~~ ⇒ **已实测不可机械接线（§10.9）**；需先选形态 A（scan-only 构造）或 B（组件访问器）。
 4. ~~`nt_owner_auth.rs` 提交前 rustfmt（他窗）~~ ⇒ **已代清（`3df0666ca`，§10.7）**。
 5. ~~clippy 归票冻结窗口~~ ⇒ **已归因（§10.8）：126 warnings × CI 的 `-D warnings`（非 1.99 漂移单因）**；security-wiring 23 new 属他窗。
 6. ~~run `39340450089` @`c849e66cf` 观察（查询时 in_progress）~~ ⇒ **已终态裁决（§10.7）：29S / 5F**。
@@ -309,3 +309,17 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
   3. **验证口径必须复刻 CI**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib`（⛔ 裸跑 rc=0 是假绿——本轮就是裸跑，126 条 warning 不报错）；
   4. 清完再走 1.99 抬版（票面原方向）。
 - **票面未回填**：`TODO.yml` 含他窗 WIP（见 §10.7），故本节暂为正典；TODO 干净时把本节结论并入 `ci-clippy-1.99-lint-drift`（其 title 的「钉 1.94.0」已过时，现钉 1.95.0）。
+
+### 10.9 `NtSecrets` 接线可行性实测（核心建议 #3 改判：不可机械接线）
+
+- 事实（无截断枚举）：`rg -n 'Vault::new|Vault::with_path|SecretCollector::new|NtSecrets'` 全仓 **16 命中**，其中**生产**仅 2 处 ——
+  - `nt_shield_sandbox/mod.rs:501` `attach_default_vault()`：`Vault::new()` → 存 `Option<Arc<Vault>>`，供 `vault_env()` 注入子进程；
+  - `nt_mcp_scan_secrets.rs:14`：`SecretCollector::new()`（**非** sandbox 门控的 MCP 扫描工具）。
+  其余命中为 `nt_secrets` 自身 + 3 处 `SecretCollector` 测试 + `mod.rs:850` 测试夹具。
+- **阻断 1（构造耦合，行为风险）**：`NtSecrets::new()` 同时构造 `Vault` + `Collector` + `Redactor`。扫描路径不需要 vault；若把 `nt_mcp_scan_secrets` 改走门面，会把「读 vault 主密钥/建 vault 文件」引入**只读扫描**路径（无 `NEOTRIX_VAULT_KEY` 时可能失败）⇒ 回归风险。
+- **阻断 2（字段类型，非最小改）**：沙盒侧字段是 `Option<Arc<Vault>>`，而 `attach_vault(&mut self, Option<Arc<Vault>>)` 是公开 API；改存 `Arc<NtSecrets>` 需给门面加内层访问器或改签名 + 波及 `mod.rs:850` 测试。
+- **裁决（形态待定，本轮不动代码）**：二选一 ——
+  - (A) 给 `NtSecrets` 增 **scan-only 构造**（如 `scan_only()`，不建 vault），再挂 `nt_mcp_scan_secrets`；
+  - (B) 门面加 `vault()` / `collector()` 访问器，沙盒与扫描各自取用组件（门面退化为聚合器）。
+  ⛔ 不建议为「凑消费者」强改 `attach_default_vault`：只增间接层、零行为收益。
+- 状态：`nt_secrets` 门面本身 153 行 + 测试齐全，`cargo check --features sandbox --lib` 本轮 **rc=0**；缺的是**形态决策**，不是代码。
