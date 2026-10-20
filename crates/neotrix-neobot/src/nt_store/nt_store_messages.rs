@@ -328,6 +328,46 @@ impl NeobotStore {
         )?)
     }
 
+    /// **向前**取一页（`seq < before_seq`，即「更早的消息」），按 `seq` 正序返回。
+    ///
+    /// 为什么要有「向前」这一面：`list_messages_page` 只能往后取（`after_seq`），
+    /// 而聊天界面默认要**最新**的一段（尾部）⇒ 首屏必须能「从尾部往回翻」。
+    ///
+    /// ⚠️ 排序仍走 `rowid`（无索引覆盖，见 [`Self::list_messages_page`] 的说明）——
+    /// 本次拿到的是**正确性**不是加速。
+    pub fn list_messages_before(
+        &self,
+        convo_id: &str,
+        before_seq: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<ChatMessage>, NtBotError> {
+        if self.get_conversation(convo_id)?.is_none() {
+            return Err(NtBotError::Store(format!(
+                "no such conversation '{convo_id}'"
+            )));
+        }
+        let limit = limit.clamp(0, i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT id,convo_id,role,text,created_at,seq,compaction_head_seq FROM messages
+             WHERE convo_id=?1 AND (?2 IS NULL OR seq < ?2)
+             ORDER BY seq DESC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![convo_id, before_seq, limit], |r| {
+            Ok(ChatMessage {
+                id: r.get("id")?,
+                convo_id: r.get("convo_id")?,
+                role: r.get("role")?,
+                text: r.get("text")?,
+                created_at: r.get("created_at")?,
+                seq: r.get("seq")?,
+                compaction_head_seq: r.get("compaction_head_seq")?,
+            })
+        })?;
+        let mut out = rows.collect::<Result<Vec<_>, _>>()?;
+        out.reverse();
+        Ok(out)
+    }
+
     /// 全文搜索全部会话的消息（qqcli-rs `search` 同形；FTS5 trigram，中英文子串可查）。
     ///
     /// * 空/全符号 query 即 Err（编不出 MATCH，不猜）。
@@ -524,7 +564,7 @@ mod tests {
         let store = open();
         let cid = store.create_conversation("dm", "regen", &[]).expect("会话");
         let other = store.create_conversation("dm", "other", &[]).expect("会话");
-        let u1 = store.append_message(&cid, "user", "第一句").expect("u1");
+        store.append_message(&cid, "user", "第一句").expect("u1");
         store.append_message(&cid, "assistant", "旧回复").expect("a1");
         let u2 = store.append_message(&cid, "user", "第二句").expect("u2");
         store.append_message(&cid, "assistant", "更旧的回复").expect("a2");
@@ -561,6 +601,34 @@ mod tests {
             .expect("截止种子");
         let texts: Vec<&str> = before.iter().map(|i| i.content.as_str()).collect();
         assert_eq!(texts, vec!["第一句", "第一答"], "截止种子不含当前句：{texts:?}");
+    }
+
+    /// 消息向前分页：默认取**尾部**，往前翻不重不漏。
+    #[test]
+    fn 向前分页取尾部且不重不漏() {
+        let store = open();
+        let cid = store.create_conversation("dm", "page", &[]).expect("会话");
+        for i in 0..10 {
+            store
+                .append_message(&cid, "user", &format!("m{i}"))
+                .expect("写");
+        }
+        // 默认（before_seq=None）⇒ 尾部 3 条。
+        let tail = store.list_messages_before(&cid, None, 3).expect("尾部");
+        let texts: Vec<&str> = tail.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, vec!["m7", "m8", "m9"], "尾部取最新：{texts:?}");
+        // 往前翻：拿 tail 最老一条的 seq 当上界。
+        let oldest = tail[0].seq;
+        let older = store
+            .list_messages_before(&cid, Some(oldest), 3)
+            .expect("更早");
+        let texts: Vec<&str> = older.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, vec!["m4", "m5", "m6"], "往前翻不重不漏：{texts:?}");
+        // limit 夹到 [0,…]：负数不得变成「无限制」。
+        assert!(
+            store.list_messages_before(&cid, None, -1).expect("负数").is_empty(),
+            "负 limit 必须夹成 0（不是无限制）"
+        );
     }
 
     /// 改写用户消息：只许改 user 行、`seq` 不变、空文本拒。

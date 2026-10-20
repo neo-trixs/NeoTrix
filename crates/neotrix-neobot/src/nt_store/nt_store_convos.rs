@@ -97,17 +97,35 @@ impl NeobotStore {
     /// **归档不进主列表**（`archived=0`；归档是“收起来”，不是“删掉”，
     /// 看归档走 `--all`/备份恢复）；**钉选置顶**（`pinned DESC` 在前）。
     pub fn list_conversations(&self) -> Result<Vec<Conversation>, NtBotError> {
-        self.list_conversations_where("c.origin='chat' AND c.archived=0", None)
+        self.list_conversations_where("c.origin='chat' AND c.archived=0", None, None)
     }
 
     /// 全部会话（不过滤 origin；导入 / 备份恢复 / doctor 用）。
     pub fn list_all_conversations(&self) -> Result<Vec<Conversation>, NtBotError> {
-        self.list_conversations_where("1=1", None)
+        self.list_conversations_where("1=1", None, None)
+    }
+
+    /// 全部会话的**分页**版（`limit` + `offset`），排序与全量版逐位一致
+    /// （`pinned DESC, last_active DESC, created_at DESC`）。
+    ///
+    /// 为什么需要：侧栏此前一次性物化**全部**会话（含归档/侧聊）⇒ 会话多了
+    /// 侧栏既慢又长尾。分页后前端按页拉。
+    ///
+    /// ⚠️ `limit` 夹到 [1, 500]（负数会让 SQLite 的 LIMIT 变「无限制」——
+    /// 那会让「我只要 50 条」悄悄变成「全给我」）；`offset` 夹到 [0, …]。
+    pub fn list_all_conversations_page(
+        &self,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Conversation>, NtBotError> {
+        let limit = limit.clamp(1, 500);
+        let offset = offset.clamp(0, i64::MAX);
+        self.list_conversations_where("1=1", None, Some((limit, offset)))
     }
 
     /// 侧聊列表（某母会话下的侧聊；按最后活跃倒序）。
     pub fn list_side_threads(&self, parent_id: &str) -> Result<Vec<Conversation>, NtBotError> {
-        self.list_conversations_where("c.parent_id=?1", Some(parent_id))
+        self.list_conversations_where("c.parent_id=?1", Some(parent_id), None)
     }
 
     /// 会话列举的唯一实现。
@@ -120,7 +138,12 @@ impl NeobotStore {
         &self,
         filter: &str,
         param: Option<&str>,
+        page: Option<(i64, i64)>,
     ) -> Result<Vec<Conversation>, NtBotError> {
+        let tail = match page {
+            Some((limit, offset)) => format!(" LIMIT {limit} OFFSET {offset}"),
+            None => String::new(),
+        };
         let sql = format!(
             "SELECT c.id,c.kind,c.title,c.created_at,c.muted,
                (SELECT COUNT(*) FROM tasks t WHERE t.conversation_id=c.id),
@@ -128,7 +151,7 @@ impl NeobotStore {
                (SELECT COUNT(*) FROM tasks t WHERE t.conversation_id=c.id
                  AND t.created_at > COALESCE((SELECT last_read_at FROM read_marks WHERE convo_id=c.id), c.created_at)),
                c.parent_id, c.origin, c.pinned, c.archived
-              FROM conversations c WHERE {filter} ORDER BY c.pinned DESC, 7 DESC, c.created_at DESC"
+              FROM conversations c WHERE {filter} ORDER BY c.pinned DESC, 7 DESC, c.created_at DESC{tail}"
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let mut out = Vec::new();
@@ -587,6 +610,34 @@ impl NeobotStore {
 mod tests {
     use crate::nt_store::NeobotStore;
     use crate::nt_types::{AgentTask, TaskStatus};
+
+    /// 会话列表分页：不重不漏 + limit 夹取（负数不得变成「无限制」）。
+    #[test]
+    fn 会话列表分页不重不漏() {
+        let store = NeobotStore::open(":memory:").expect("open memory db");
+        for i in 0..7 {
+            store
+                .create_conversation("dm", &format!("c{i}"), &[])
+                .expect("建会话");
+        }
+        let p1 = store.list_all_conversations_page(3, 0).expect("第一页");
+        let p2 = store.list_all_conversations_page(3, 3).expect("第二页");
+        assert_eq!(p1.len(), 3, "第一页 3 条：{p1:?}");
+        assert_eq!(p2.len(), 3, "第二页 3 条：{p2:?}");
+        let ids1: Vec<&str> = p1.iter().map(|c| c.id.as_str()).collect();
+        let ids2: Vec<&str> = p2.iter().map(|c| c.id.as_str()).collect();
+        for id in &ids2 {
+            assert!(!ids1.contains(id), "两页不得重：{id}");
+        }
+        let all = store.list_all_conversations().expect("全量");
+        assert_eq!(all.len(), 7, "全量 7 条：{all:?}");
+        // limit 夹取：负数 → 夹到 1（不是无限制）；上限 500。
+        assert_eq!(
+            store.list_all_conversations_page(-5, 0).expect("负数").len(),
+            1,
+            "负 limit 必须夹成 1（不是无限制）"
+        );
+    }
 
     #[test]
     fn members_owner_and_control_takeover() {

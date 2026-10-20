@@ -1259,9 +1259,80 @@ fn read_tasks_from(
 
 /// U2 会话流读面：会话列表（投影 id/title/unread/muted/pinned/archived；缺库空不建库）。
 #[tauri::command]
-fn convo_list() -> Result<serde_json::Value, String> {
+fn convo_list(limit: Option<u32>, offset: Option<u32>) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
-    Ok(convo_list_at(&cfg.db_path()))
+    match limit {
+        // 分页形态（侧栏用）：多取一条判「还有没有下一页」。
+        Some(l) => Ok(convo_list_page_at(
+            &cfg.db_path(),
+            i64::from(l),
+            offset.map(i64::from).unwrap_or(0),
+        )),
+        // 缺省 = 全量（旧行为，既有调用方不受影响）。
+        None => Ok(convo_list_at(&cfg.db_path())),
+    }
+}
+
+/// 会话列表读面（分页）。
+fn convo_list_page_at(
+    db_path: &std::path::Path,
+    limit: i64,
+    offset: i64,
+) -> serde_json::Value {
+    if !db_path.exists() {
+        return serde_json::json!({"convos": [], "has_more": false, "note": "no store yet"});
+    }
+    let limit = limit.clamp(1, 500);
+    let offset = offset.max(0);
+    let path_str = db_path.to_string_lossy().into_owned();
+    match neotrix_neobot::NeobotStore::open(&path_str) {
+        Ok(store) => {
+            // 多取一条 ⇒ 用它判断「还有没有下一页」。
+            let rows = store
+                .list_all_conversations_page(limit + 1, offset)
+                .unwrap_or_default();
+            let has_more = rows.len() as i64 > limit;
+            let items: Vec<serde_json::Value> = rows
+                .iter()
+                .take(limit as usize)
+                .map(|c| convo_projection(&store, c))
+                .collect();
+            if let Some(dir) = db_path.parent() {
+                emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::View, None);
+            }
+            serde_json::json!({"convos": items, "has_more": has_more, "offset": offset, "limit": limit})
+        }
+        Err(e) => serde_json::json!({"convos": [], "has_more": false, "note": e.to_string()}),
+    }
+}
+
+/// 会话行投影（分页/全量共用一份 ⇒ 键集不会漂）。
+fn convo_projection(
+    store: &neotrix_neobot::NeobotStore,
+    c: &neotrix_neobot::nt_store::Conversation,
+) -> serde_json::Value {
+    // 侧栏预览：最后一条消息的原文（换行压成空格；超 120 字符截断加省略号）。
+    // 预览取不到（无消息/读失败）⇒ 空串，不挡整列 —— 列表是主，预览是注。
+    let preview = store
+        .last_message_snippet(&c.id)
+        .ok()
+        .flatten()
+        .map(|t| {
+            let flat = t.replace(['\n', '\r'], " ");
+            let mut s: String = flat.chars().take(120).collect();
+            if flat.chars().count() > 120 {
+                s.push('…');
+            }
+            s
+        })
+        .unwrap_or_default();
+    serde_json::json!({
+        "id": c.id, "title": c.title,
+        "unread": c.unread, "muted": c.muted,
+        "pinned": c.pinned, "archived": c.archived,
+        "last_at": c.last_active, "task_count": c.task_count,
+        "preview": preview,
+    })
 }
 
 fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
@@ -1275,33 +1346,8 @@ fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
                 if let Some(dir) = db_path.parent() {
                     emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::View, None);
                 }
-                let items: Vec<serde_json::Value> = rows
-                    .iter()
-                    .map(|c| {
-                        // 侧栏预览：最后一条消息的原文（换行压成空格；超 120 字符截断加省略号）。
-                        // 预览取不到（无消息/读失败）⇒ 空串，不挡整列 —— 列表是主，预览是注。
-                        let preview = store
-                            .last_message_snippet(&c.id)
-                            .ok()
-                            .flatten()
-                            .map(|t| {
-                                let flat = t.replace(['\n', '\r'], " ");
-                                let mut s: String = flat.chars().take(120).collect();
-                                if flat.chars().count() > 120 {
-                                    s.push('…');
-                                }
-                                s
-                            })
-                            .unwrap_or_default();
-                        serde_json::json!({
-                            "id": c.id, "title": c.title,
-                            "unread": c.unread, "muted": c.muted,
-                            "pinned": c.pinned, "archived": c.archived,
-                            "last_at": c.last_active, "task_count": c.task_count,
-                            "preview": preview,
-                        })
-                    })
-                    .collect();
+                let items: Vec<serde_json::Value> =
+                    rows.iter().map(|c| convo_projection(&store, c)).collect();
                 serde_json::json!({"convos": items})
             }
             Err(e) => serde_json::json!({"convos": [], "note": e.to_string()}),
@@ -1312,9 +1358,60 @@ fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
 
 /// U2 会话流读面：某会话消息（role/text/seq 正序；无会话即 Err）。
 #[tauri::command]
-fn convo_messages(convo_id: String) -> Result<serde_json::Value, String> {
+fn convo_messages(
+    convo_id: String,
+    before_seq: Option<i64>,
+    limit: Option<u32>,
+) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
-    convo_messages_at(&cfg.db_path(), &convo_id)
+    match limit {
+        // 分页形态：默认取**最新** limit 条（before_seq=None ⇒ 尾部）；
+        // 「加载更早」传上一页最老一条的 seq。
+        Some(l) => convo_messages_page_at(
+            &cfg.db_path(),
+            &convo_id,
+            before_seq,
+            i64::from(l),
+        ),
+        None => convo_messages_at(&cfg.db_path(), &convo_id),
+    }
+}
+
+/// 消息读面（分页，向前翻）。
+fn convo_messages_page_at(
+    db_path: &std::path::Path,
+    convo_id: &str,
+    before_seq: Option<i64>,
+    limit: i64,
+) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Err("no store yet (neobot has not run here)".to_owned());
+    }
+    let limit = limit.clamp(1, 500);
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    // 多取一条 ⇒ 判「还有没有更早的」。
+    let mut rows = store
+        .list_messages_before(convo_id, before_seq, limit + 1)
+        .map_err(|e| e.to_string())?;
+    let has_more = rows.len() as i64 > limit;
+    if has_more {
+        // 列表是**正序**（旧→新）⇒ 多取的那条是**最老**的一条 ⇒ 从头部丢。
+        let extra = rows.len() - limit as usize;
+        rows.drain(..extra);
+    }
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::View, Some(convo_id));
+    }
+    let items: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|m| {
+            serde_json::json!({"id": m.id, "role": m.role, "text": m.text, "seq": m.seq, "at": m.created_at})
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "convo_id": convo_id, "messages": items, "has_more": has_more,
+    }))
 }
 
 fn convo_messages_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_json::Value, String> {
@@ -3459,6 +3556,67 @@ mod tests {
             super::edit_prepare_at(&db, &cid, 99_999, "x").is_err(),
             "无此行必须拒"
         );
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// 分页读面：会话列表分页 + 消息向前分页（has_more 如实、往前往后都不重不漏）。
+    #[test]
+    fn convo_paging_reflects_limits() {
+        let db = u2_db("paging");
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("开库");
+        let mut cids = Vec::new();
+        for i in 0..5 {
+            cids.push(
+                store
+                    .create_conversation("dm", &format!("c{i}"), &[])
+                    .expect("建会话"),
+            );
+        }
+        let page = super::convo_list_page_at(&db, 2, 0);
+        assert_eq!(
+            page["convos"].as_array().expect("数组").len(),
+            2,
+            "一页 2 条：{page}"
+        );
+        assert_eq!(page["has_more"], true, "还有更多：{page}");
+        let page2 = super::convo_list_page_at(&db, 2, 2);
+        let ids1: Vec<&str> = page["convos"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .map(|c| c["id"].as_str().unwrap_or(""))
+            .collect();
+        let ids2: Vec<&str> = page2["convos"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .map(|c| c["id"].as_str().unwrap_or(""))
+            .collect();
+        for id in &ids2 {
+            assert!(!ids1.contains(id), "两页不得重：{id}");
+        }
+
+        let cid = cids[0].clone();
+        for i in 0..5 {
+            store
+                .append_message(&cid, "user", &format!("m{i}"))
+                .expect("写");
+        }
+        let msgs = super::convo_messages_page_at(&db, &cid, None, 2).expect("页");
+        let arr = msgs["messages"].as_array().expect("数组");
+        assert_eq!(arr.len(), 2, "一页 2 条：{msgs}");
+        assert_eq!(arr[1]["text"], "m4", "默认取尾部：{msgs}");
+        assert_eq!(msgs["has_more"], true, "还有更早：{msgs}");
+        let older = super::convo_messages_page_at(
+            &db,
+            &cid,
+            arr[0]["seq"].as_i64(),
+            2,
+        )
+        .expect("更早");
+        // 当前最老是 m3 ⇒ 往前的页是 m1,m2（严格小于 m3，且取其中最新的两条）。
+        assert_eq!(older["messages"][0]["text"], "m1", "往前翻：{older}");
+        assert_eq!(older["messages"][1]["text"], "m2", "往前翻：{older}");
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 

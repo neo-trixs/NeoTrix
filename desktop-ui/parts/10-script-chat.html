@@ -1,4 +1,6 @@
 // ── 会话历史列表（演示 bot-row 语汇：有机头像 38 + 名/时 + 预览行）──
+// 消息面每页条数（首屏取最新一页；「加载更早」再往前翻）。
+const MSG_PAGE = 200;
 let convoListCache = [];
 function renderConvoList(filter = "") {
   const box = $("convo-list");
@@ -41,12 +43,29 @@ function renderConvoList(filter = "") {
     };
     box.appendChild(row);
   }
+  // 还有下一页 ⇒ 底部挂「加载更多会话」（追加式，不丢已渲染的行）。
+  if (convoHasMore) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "list-more";
+    more.textContent = "加载更多会话";
+    more.onclick = async () => { more.disabled = true; await refreshConvoList(true); };
+    box.appendChild(more);
+  }
 }
-async function refreshConvoList() {
+// 侧栏分页：首屏 50 条，「加载更多」再拉一页（追加，不重绘已渲染的）。
+const CONVO_PAGE = 50;
+let convoListOffset = 0;
+let convoHasMore = false;
+async function refreshConvoList(append = false) {
   if (!invoke) return;
   try {
-    const res = await invoke("convo_list");
-    convoListCache = res.convos || [];
+    const offset = append ? convoListOffset : 0;
+    const res = await invoke("convo_list", { limit: CONVO_PAGE, offset: offset });
+    const page = res.convos || [];
+    convoListCache = append ? convoListCache.concat(page) : page;
+    convoListOffset = offset + page.length;
+    convoHasMore = !!res.has_more;
     if (!activeConvo || !convoListCache.some((c) => c.id === activeConvo)) {
       activeConvo = convoListCache.length ? convoListCache[0].id : null;
     }
@@ -237,9 +256,29 @@ async function loadMessages(cid) {
     const marks = ((c.trims ? " · 修剪" + c.trims : "") + (c.degraded ? " · 降级" + c.degraded : ""));
     $("chat-cost").textContent = "$" + Number(c.total_usd).toFixed(4) + " · " + c.turns + " 轮" + unk + marks;
   } catch (e) { $("chat-cost").textContent = ""; }
-  const res = await invoke("convo_messages", { convoId: cid });
+  // 消息面分页：首屏取**最新** 200 条（`before_seq` 缺省 = 尾部）；
+  // 「加载更早」传当前最老一条的 seq 往前翻（追加到顶部，不丢已渲染的行）。
+  const res = await invoke("convo_messages", { convoId: cid, limit: MSG_PAGE });
   const log = $("chat-log"); log.replaceChildren();
   let prevAt = null;
+  if (res.has_more) {
+    const older = document.createElement("button");
+    older.type = "button";
+    older.className = "list-more";
+    older.textContent = "加载更早的消息";
+    older.onclick = async () => {
+      older.disabled = true;
+      const first = (res.messages || [])[0];
+      const before = first && first.seq != null ? first.seq : null;
+      const more = await invoke("convo_messages", { convoId: cid, limit: MSG_PAGE, beforeSeq: before });
+      if (!(more.messages || []).length) { older.remove(); return; }
+      const frag = document.createDocumentFragment();
+      for (const m of more.messages || []) frag.appendChild(appendMessageRow(frag, m));
+      older.remove();
+      log.insertBefore(frag, log.firstChild);
+    };
+    log.appendChild(older);
+  }
   for (const m of res.messages || []) {
     // rakazo time-separators：首条 / 跨天 / ≥15min 插居中分隔符。
     const at = m.at || null;

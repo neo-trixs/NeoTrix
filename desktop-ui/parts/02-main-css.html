@@ -127,6 +127,15 @@
 }
 .edit-box:focus{border-color:var(--panel-line)}
 .edit-bar{gap:6px;padding-top:6px}
+/* 分页：侧栏「加载更多会话」/ 消息面「加载更早的消息」。 */
+.list-more{
+  display:block;width:100%;margin-top:6px;padding:7px 10px;
+  border:1px dashed var(--panel-line-2);border-radius:10px;
+  background:transparent;color:var(--panel-muted);
+  font-size:12px;cursor:pointer;transition:color .15s,border-color .15s;
+}
+.list-more:hover:not(:disabled){color:var(--panel-copy);border-color:var(--panel-line)}
+.list-more:disabled{opacity:.5;cursor:default}
 /* 附件路径行：撤掉 NSOpenPanel（依赖内 NULL panic 面）后的写入口。
    Enter 添加；路径支持 ~/ 展开，必须是绝对路径。 */
 .attach-path{display:flex;align-items:center;gap:8px;padding:0 4px 8px}
