@@ -77,6 +77,22 @@ pub fn rollbackable_ids() -> Vec<String> {
 /// （**不是错误**：调用方如实上报「无版本可退」即可）。
 /// 被换下的当前版本会压回栈顶 ⇒ 回滚可逆（再调一次即前滚）。
 pub fn rollback(id: &str) -> Result<bool, String> {
+    // ⛔ **已不在脊柱里的 id 不得复活**（非作者读 2026-10-20 实证的缺陷）。
+    //
+    // `Spine::replace` 是**无条件 insert** ⇒ 若对「已被摘除的能力」回滚，
+    // 等于把它**重新登记**进脊柱 ⇒ 一个**已经删掉**的插件能力会复活，
+    // 且因 `/invoke` 的准入是「脊柱已登记即允许」⇒ **复活即可被调用**。
+    //
+    // ⇒ 回滚前先问脊柱：这个 id 现在还在吗？不在 ⇒ 清掉它的历史版本，
+    // 如实返回 `Ok(false)`（「无有效版本可退」），**不复活**。
+    match CapabilityHub::contains(id) {
+        Ok(true) => {}
+        Ok(false) => {
+            forget(id);
+            return Ok(false);
+        }
+        Err(e) => return Err(format!("脊柱不可用: {e}")),
+    }
     let previous = {
         let mut guard = store().lock().map_err(|e| format!("回滚栈锁中毒: {e}"))?;
         match guard.get_mut(id) {
@@ -113,10 +129,23 @@ pub fn rollback_all() -> (Vec<String>, Vec<String>) {
 }
 
 /// 丢弃某 id 的全部历史版本（能力被彻底移除时调用 ⇒ 别留悬挂引用）。
+///
+/// ⛔ **生产路径必须调它**：能力被摘除后若不回滚栈清掉，
+/// ① `rollbackable_ids()` 会把**已删能力**算进去（上报数失真），
+/// ② 回滚栈里的 `Arc<dyn CapabilityExecutor>` 永远吊着（id 表无上界 ⇒ 内存无界）。
+/// ③（历史缺陷，已修）`rollback` 走 `Spine::replace` 会**复活**已删能力。
 pub fn forget(id: &str) {
     if let Ok(mut guard) = store().lock() {
         guard.remove(id);
     }
+}
+
+/// 回滚栈里**有多少个 id**（用于上报；已清理 ⇒ 不含已删能力）。
+pub fn tracked_ids() -> usize {
+    store()
+        .lock()
+        .map(|g| g.len())
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -238,5 +267,45 @@ mod tests {
         // 无版本 ⇒ Ok(false)（**不是**错误：如实说「无版本可退」）
         assert_eq!(rollback(id).expect("不应报错"), false);
         // 锁中毒/换回失败才是 Err。
+    }
+
+    /// ⛔ **已从脊柱摘掉的能力不得被回滚「复活」**（非作者读 2026-10-20 实证的缺陷）。
+    ///
+    /// 缺陷链：`Spine::replace` 是**无条件 insert** ⇒ 对不存在的 id 回滚
+    /// 会把它**重新登记** ⇒ 已删除的插件能力复活，且 `/invoke` 准入是
+    /// 「脊柱已登记即允许」⇒ **复活即可被调用**。
+    #[test]
+    fn 已摘除的能力不被回滚复活() {
+        let _g = guard();
+        let id = "plugin::nt_rb_resurrect";
+        forget(id);
+
+        // 登记 v1 → 压栈 → 摘除（模拟「清单里删了」）。
+        let _ = CapabilityHub::replace(entry(id, "v1"));
+        let old = CapabilityHub::replace_executor(entry(id, "v2").executor.clone())
+            .expect("换 v2")
+            .expect("应换下 v1");
+        push_version(id, old).expect("压栈");
+        assert!(CapabilityHub::unregister(id, 0).is_ok(), "摘除应成功");
+        assert!(
+            !CapabilityHub::contains(id).unwrap_or(false),
+            "前置：能力已不在脊柱"
+        );
+
+        // 回滚 ⇒ 必须**不复活**，并如实返回「无有效版本可退」。
+        assert_eq!(
+            rollback(id).expect("不应报错"),
+            false,
+            "⛔ 已摘除的能力不得被回滚复活"
+        );
+        assert!(
+            !CapabilityHub::contains(id).unwrap_or(false),
+            "⛔ 回滚后能力绝不能回到脊柱（复活 ⇒ 可被 /invoke 调用）"
+        );
+        assert_eq!(
+            version_count(id),
+            0,
+            "⛔ 已摘除能力的回滚栈必须被清掉（否则 id 表无上界 ⇒ 内存无界）"
+        );
     }
 }

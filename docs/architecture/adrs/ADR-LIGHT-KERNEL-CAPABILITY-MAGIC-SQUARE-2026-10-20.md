@@ -759,6 +759,32 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >     → 插件侧 `/rollback` 仍可用 ⇒ **两平面互不干扰**。
 > - **仍然未做**：市场清单**没有回滚栈**（插件侧有）—— 热更市场清单后若新清单有错，
 >   只能改回 JSON 再 `/reload`（fail-closed 保证「不会更糟」，但没有「一键退版」）。
+>
+> **P0 实施记录 IV（2026-10-20，接续窗）—— 非作者读实证的缺陷与修复**
+>
+> > 非作者读（复核方：子代理 `review`，基线 `bd147f86c`）对交接件的 4+1 条硬断言
+> > **全部 PASS**（提交归属 / 干净检出下 140 与 7 测 / 变异探针零残留 / HTTP 端点行号 /
+> > `MAX_VERSIONS_PER_ID=8`），但**额外实证出一条真缺陷** —— 本记录即其修复。
+>
+> - **缺陷（Severity::Error）**：`nt_rollback::forget` **生产路径零调用**
+>   ⇒ ① 已从清单删除的能力，其旧版本仍留在回滚栈；② 运维一次
+>   `POST /v1/capabilities/rollback`（`all`）⇒ `Spine::replace` 是**无条件 insert**
+>   ⇒ 该能力被**重新登记** ⇒ **复活**；③ `/invoke` 准入是「脊柱已登记即允许」
+>   ⇒ **复活即可被调用**。④ 回滚栈 id 表**无上界且从不清理** ⇒ 长跑进程内存无界
+>   （此前交接件「内存有界」是**过度断言**：只有「每 id 8 版」这一层有界）。
+> - **修复（三处）**：
+>   1. `nt_crystal_serve.rs::reload_manifest_plugins`：对 `outcome.removed` 里的每个 id
+>      调 `nt_rollback::forget(id)` ⇒ **摘除即回收**（上报数与内存同时有界）；
+>   2. `nt_rollback::rollback`：**回滚前先问脊柱** —— id 已不在脊柱 ⇒
+>      `forget(id)` + 如实 `Ok(false)` ⇒ **绝不复活**（纵深防御，覆盖修复前已入栈的 id）；
+>   3. 文档纠偏：`nt_hub.rs` 与 `nt_crystal_serve.rs` 里「**清单写坏不会打趴整层**」
+>      那句注释**与自家测试相反**（坏清单那条**本身会被摘**，只是**同层其他能力不受牵连**）
+>      ⇒ 已改成与行为一致的措辞，并指向本 ADR 的诚实缺口。
+> - **回归覆盖**：`nt_rollback::tests::已摘除的能力不被回滚复活`（crate 级）+
+>   `nt_crystal_serve::tests::删除能力后回滚不得复活`（宿主级）。
+> - **真机 e2e（修复后）**：删 manifest → `/reload`（`removed:1, rollback_ready:0`）
+>   → `/invoke` 报「能力未上架」→ `/rollback {"all":true}`（`rolled_back:[]`）
+>   → **仍不可调用**（修复前此处会复活并可调用）。
 
 ### P1：声明层（1 周）
 

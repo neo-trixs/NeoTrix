@@ -194,6 +194,15 @@ fn reload_manifest_plugins(data_dir: &std::path::Path) -> Result<PluginReload, S
             failures.push((id.clone(), format!("旧版本入回滚栈失败: {e}")));
         }
     }
+    // 能力被**彻底移除**（清单里删了）⇒ 清掉它的回滚栈历史。
+    //
+    // ⛔ 不清会出两个真问题（非作者读 2026-10-20 实证）：
+    // ① `rollback_ready` 上报数把**已删能力**算进去（失真）；
+    // ② 回滚栈里的 `Arc<dyn CapabilityExecutor>` 永远吊着 ⇒ **内存无界**；
+    // ③（历史缺陷，已在 `nt_rollback::rollback` 里加守卫）回滚会**复活**已删能力。
+    for id in outcome.removed.iter() {
+        nt_core_capability_tree::nt_rollback::forget(id);
+    }
 
     // 名录投影（进程内插件名录）：同源条目，id 与脊柱逐字一致。
     let records = entries.iter().map(manifest_plugin_record).collect();
@@ -990,8 +999,11 @@ async fn handle_capabilities(
 /// **并**热重载市场清单（`config/market-manifest.json`）。
 ///
 /// 语义（2026-10-20 改）：**先换后摘**的事务化热替换 ⇒ 清单没变的 id
-/// 全程可派发（无 fail-closed 窗口）；只有清单里**真被删掉**的能力才消失。
-/// 被换下的旧版本入**回滚栈** ⇒ 可用 `/v1/capabilities/rollback` 换回。
+/// 全程可派发（无 fail-closed 窗口）；只有清单里**不再出现**的能力才消失。
+/// ⚠️ 「不再出现」含**清单写坏**（解析层跳过坏文件 ⇒ 该 id 不在新集合里
+/// ⇒ 被摘）；**同层其他能力不受牵连**，但「坏清单保活」未做（见 ADR §7 诚实缺口）。
+/// 被换下的旧版本入**回滚栈** ⇒ 可用 `/v1/capabilities/rollback` 换回；
+/// 能力被彻底移除时**清掉**其回滚栈历史（否则已删能力会被回滚复活）。
 ///
 /// ⛔ **市场清单热更失败 ⇒ 旧清单原封不动**（fail-closed：不得把「已上架能力」
 /// 悄悄变成「没上架」）；失败原因在响应的 `market.error` 里。
@@ -2716,6 +2728,78 @@ mod tests {
 
         let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
         nt_core_capability_tree::nt_rollback::forget("plugin::t_broken_good");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ⛔ **已删除的能力不得被回滚「复活」**（非作者读 2026-10-20 实证的缺陷，已修）。
+    ///
+    /// 缺陷链：能力被摘（清单删了）⇒ 它的旧版本还留在回滚栈 ⇒
+    /// 运维一次 `/v1/capabilities/rollback`（`all`）⇒ `Spine::replace` 的
+    /// **无条件 insert** 把它**重新登记** ⇒ 复活 ⇒ `/invoke` 准入是
+    /// 「脊柱已登记即允许」⇒ **复活即可被调用**。
+    #[test]
+    fn 删除能力后回滚不得复活() {
+        let _g = plugin_guard();
+        let dir = std::env::temp_dir().join(format!(
+            "nt_crystal_serve_revive_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(&plugins).expect("mkdir plugins");
+        let manifest = plugins.join("echo.json");
+        std::fs::write(
+            &manifest,
+            serde_json::json!({
+                "name": "t_revive_echo",
+                "description": "会消失的能力",
+                "command": "cat",
+                "args": []
+            })
+            .to_string(),
+        )
+        .expect("write manifest");
+
+        let id = "plugin::t_revive_echo";
+        let first = reload_manifest_plugins(&dir).expect("首次装载");
+        assert_eq!(first.applied, 1, "{:?}", first.failures);
+        assert!(
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "能力应在脊柱里"
+        );
+
+        // 删 manifest → reload ⇒ 能力消失，且回滚栈必须被清。
+        std::fs::remove_file(&manifest).expect("remove manifest");
+        let second = reload_manifest_plugins(&dir).expect("删除后 reload");
+        assert_eq!(second.removed, 1, "删除后应摘掉该能力");
+        assert!(
+            !nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "能力应已消失"
+        );
+        assert!(
+            !nt_core_capability_tree::nt_rollback::rollbackable_ids()
+                .iter()
+                .any(|x| x == id),
+            "⛔ 已删能力不许留在回滚栈（上报数失真 + 内存无界 + 可复活）"
+        );
+
+        // 全量回滚 ⇒ 不得复活。
+        let (done, errors) = nt_core_capability_tree::nt_rollback::rollback_all();
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(
+            !done.iter().any(|x| x == id),
+            "⛔ 已删能力不该出现在回滚结果里"
+        );
+        assert!(
+            !nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "⛔ 已删能力绝不能被回滚复活（复活即可被 /invoke 调用）"
+        );
+
+        let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        nt_core_capability_tree::nt_rollback::forget(id);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
