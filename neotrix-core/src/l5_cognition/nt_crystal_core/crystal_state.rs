@@ -9,12 +9,13 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-use super::consciousness::CrystalConsciousness;
+use super::consciousness::{CrystalConsciousness, EmotionalState};
 use super::evolution::GrowthPhase;
 use super::experience::CrystalExperience;
 use super::identity::CrystalIdentity;
 use super::knowledge::CrystalKnowledge;
 use super::evolution::CrystalEvolution;
+use super::nt_activation::{NtAction, NtGoal, NtPriors, NtWorkspace};
 
 /// save() 并发 tmp 序列号 (仿 `super::CrystalCore::save` 的 pid+seq 隔离)
 static STATE_SAVE_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -75,6 +76,57 @@ pub struct CrystalState {
     /// Tool 投影
     #[serde(default)]
     pub tools: Vec<ToolProjection>,
+    /// 当刻状态 —— 第六意识层（2026-10-20 吸收小凌意识系统）
+    ///
+    /// 与上面的 `workspace: Option<WorkspaceProjection>` **同名不同义**：
+    /// 那个是**任务空间**的投影（E2 五实体），这个是**意识工作空间**
+    /// （此刻什么有资格被意识到）。⇒ 故字段名取 `present` 而非 `workspace`。
+    #[serde(default)]
+    pub present: PresentState,
+}
+
+/// 当刻状态 —— 晶体的「此刻」（第六意识层）
+///
+/// 吸收来源：小凌意识系统讲义（激活竞争 + 意识工作空间 + 目标栈 + 情感）。
+/// 此前晶体只有 `attention_focus` / `current_goal` 两个标量，
+/// 且实测**全仓零写入** ⇒ 晶体「有记忆库、没有此刻」。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresentState {
+    /// 意识工作空间（此刻装着什么 + 被拒了多少 + 随眠存量）。
+    #[serde(default)]
+    pub workspace: NtWorkspace,
+    /// 目标栈（承诺序列，队首＝当前目标）。
+    #[serde(default)]
+    pub goal_stack: Vec<NtGoal>,
+    /// 意识水平 0..1。
+    #[serde(default)]
+    pub awareness: f64,
+    /// 先天气质（出生前倾向，非人格结论）。
+    #[serde(default)]
+    pub priors: NtPriors,
+    /// 已放弃目标的留痕（放弃也是主体性的标志 ⇒ 必须可观测）。
+    #[serde(default)]
+    pub abandoned_goals: Vec<String>,
+    /// 上一次行动决策。
+    #[serde(default)]
+    pub last_decision: Option<NtAction>,
+    /// 情感状态（valence / arousal / dominance）。
+    #[serde(default)]
+    pub emotional_state: EmotionalState,
+}
+
+impl Default for PresentState {
+    fn default() -> Self {
+        Self {
+            workspace: NtWorkspace::default(),
+            goal_stack: Vec::new(),
+            awareness: 0.0,
+            priors: NtPriors::default(),
+            abandoned_goals: Vec::new(),
+            last_decision: None,
+            emotional_state: EmotionalState::default(),
+        }
+    }
 }
 
 /// Agent 在任务空间的临时投影
@@ -314,6 +366,7 @@ impl CrystalState {
             skills: Vec::new(),
             tasks: Vec::new(),
             tools: Vec::new(),
+            present: PresentState::default(),
         }
     }
 
@@ -418,11 +471,39 @@ impl CrystalState {
         state.capabilities = cc.capabilities;
         state.attention_focus = cc.state.attention_focus;
         state.current_goal = cc.state.current_goal;
+        // 当刻层（2026-10-20）：此前本函数只搬了 `attention_focus` / `current_goal`
+        // 两个标量，而它们**全仓零写入** ⇒ 晶体状态里从来没有「此刻」。
+        state.present = PresentState {
+            workspace: cc.state.workspace.clone(),
+            goal_stack: cc.state.goal_stack.clone(),
+            awareness: cc.state.awareness,
+            priors: cc.state.priors,
+            abandoned_goals: cc.state.abandoned_goals.clone(),
+            last_decision: cc.state.last_decision.clone(),
+            emotional_state: cc.state.emotional_state.clone(),
+        };
         // 迁移记忆
         for (_, memory) in cc.memories {
             state.remember(&memory.content, &memory.domain);
         }
         state
+    }
+
+    /// 吸收意识的当刻层 —— 把意识的「此刻」并入晶体状态。
+    ///
+    /// 纯覆盖、幂等（重复吸收同一份意识无额外副作用）。
+    /// 用途：跨会话续存 —— 意识被唤醒/炼化后，把当刻层写回晶体状态落盘；
+    /// 下次会话再由 `CrystalConsciousness::restore_present` 读回来。
+    pub fn absorb_consciousness(&mut self, cc: &CrystalConsciousness) {
+        self.attention_focus = cc.state.attention_focus.clone();
+        self.current_goal = cc.state.current_goal.clone();
+        self.present.workspace = cc.state.workspace.clone();
+        self.present.goal_stack = cc.state.goal_stack.clone();
+        self.present.awareness = cc.state.awareness;
+        self.present.priors = cc.state.priors;
+        self.present.abandoned_goals = cc.state.abandoned_goals.clone();
+        self.present.last_decision = cc.state.last_decision.clone();
+        self.present.emotional_state = cc.state.emotional_state.clone();
     }
 
     /// 保存到磁盘 (R-P0-2: tmp+rename 原子写，旧态轮转为 `.bak` 快照)

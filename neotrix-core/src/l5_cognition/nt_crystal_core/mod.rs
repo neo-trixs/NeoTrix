@@ -15,6 +15,7 @@ pub mod experience;
 pub mod evolution;
 pub mod engine;
 pub mod consciousness;  // 晶体意识 — 统一系统
+pub mod nt_activation;  // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
 pub mod cocoons;        // 持久记忆茧 — 跨会话持久化
 pub mod retention_policy; // 策略进化器 — 自我优化记忆管理
 pub mod crystal_state;       // 统一状态空间 — 晶体 = 系统本身
@@ -38,6 +39,7 @@ pub use experience::{CrystalExperience, Episode, Lesson, Solution};
 pub use evolution::{CrystalEvolution, GrowthCycle, CapabilityScores, GrowthPhase};
 pub use engine::CrystalEngine;
 pub use consciousness::*;
+pub use nt_activation::*;
 pub use plugins::nt_ingestion::{IngestionEngine, IngestionReport};
 pub use plugins::nt_ctm::*;
 pub use cocoons::*;

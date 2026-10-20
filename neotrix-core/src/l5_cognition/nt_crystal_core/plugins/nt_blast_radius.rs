@@ -141,6 +141,7 @@ mod tests {
                 confidence: 1.0,
                 importance: 0.5,
                 connections: links.iter().map(|s| s.to_string()).collect(),
+                depth: crate::l5_cognition::nt_crystal_core::MemoryDepth::Active,
                 created_at: 0,
                 last_accessed: 0,
                 access_count: 0,

@@ -1162,4 +1162,292 @@ mod tests {
         assert!(rep.memories > 100_000, "full train must ingest bulk nodes");
         assert_eq!(rep.phase_after, EvolutionPhase::Transcend);
     }
+
+    // ═══════════════════════════════════════════════════════════
+    // 第六意识（2026-10-20 吸收小凌意识系统）—— 激活竞争 / 意识工作空间
+    // ═══════════════════════════════════════════════════════════
+
+    /// 激活评分必须让「目标相关 + 情绪强」的内容压过「无关噪音」。
+    ///
+    /// 讲义：「激活得分越高，越容易进入她的意识」。
+    #[test]
+    fn test_activation_score_prefers_goal_relevant_lesson() {
+        let mut c = CrystalConsciousness::new("Act");
+        let fact = c.remember("杂音事实", MemoryType::Fact, "alpha", 0.5);
+        let lesson = c.remember("目标相关教训", MemoryType::Lesson, "beta", 0.9);
+        c.commit_goal_for("beta", "推进 beta", "测试");
+
+        let f = c.activation_factors_of(&fact).expect("fact must score");
+        let l = c.activation_factors_of(&lesson).expect("lesson must score");
+
+        assert!(
+            l.score() > f.score(),
+            "目标相关教训必须压过无关事实：lesson={} fact={}",
+            l.score(),
+            f.score()
+        );
+        assert_eq!(l.goal_relevance, 1.0, "落在目标域 ⇒ 目标相关因子满值");
+        assert_eq!(f.goal_relevance, 0.0, "不在目标域 ⇒ 目标相关因子为 0");
+    }
+
+    /// 竞争：过阈值的进工作空间，没过的**必须被计数**（不许静默丢弃）。
+    ///
+    /// 同时钉住**确认窗口**：过阈 ≠ 立刻准入，须连续 `ACTIVATION_CONFIRM_TICKS` 拍。
+    #[test]
+    fn test_competition_admits_above_threshold_and_counts_rejected() {
+        let mut c = CrystalConsciousness::new("Comp");
+        c.remember("杂音", MemoryType::Fact, "alpha", 0.5);
+        let hot = c.remember("热点", MemoryType::Lesson, "beta", 0.9);
+        c.commit_goal_for("beta", "推进", "测试");
+
+        // 第 1 拍：过阈但确认窗口未满 ⇒ 不得准入（防单拍抖动）
+        let ws1 = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws1.admitted.is_empty(),
+            "确认窗口未满不得准入，实际={:?}",
+            ws1.admitted
+        );
+        assert_eq!(ws1.rejected, 2, "两条都没进来 ⇒ 都要计数");
+
+        // 第 2 拍：连续过阈达窗口 ⇒ 准入
+        let ws2 = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert_eq!(ws2.admitted, vec![hot], "连续过阈达确认窗口才准入");
+        assert_eq!(ws2.rejected, 1, "杂音仍未进来");
+        assert_eq!(ws2.latent, 0, "无深层种子 ⇒ 随眠存量为 0");
+    }
+
+    /// 随眠：深层种子**不参与**竞争，但会抬升同域内容的「记忆线索」。
+    ///
+    /// 讲义：「它平时不一定表现，但碰到特定条件以后，突然出现」。
+    #[test]
+    fn test_deep_seed_is_latent_not_competing() {
+        let mut c = CrystalConsciousness::new("Seed");
+        let seed = c.remember_with_depth(
+            "说不清的种子",
+            MemoryType::Pattern,
+            "gamma",
+            0.5,
+            MemoryDepth::DeepSeed,
+        );
+        let sibling = c.remember("同域的普通记忆", MemoryType::Fact, "gamma", 0.5);
+
+        // 阈值取 0 ⇒ 所有竞争者都能进 ⇒ 唯一变量是「种子是否参赛」
+        let _ = c.run_competition(0.0, 10); // 第 1 拍：建立连续计数
+        let ws = c.run_competition(0.0, 10);
+        assert!(
+            !ws.admitted.contains(&seed),
+            "深层种子不参与意识工作空间的竞争"
+        );
+        assert!(ws.admitted.contains(&sibling));
+        assert_eq!(ws.latent, 1, "随眠存量必须可观测");
+
+        let f = c.activation_factors_of(&sibling).expect("sibling must score");
+        assert!(
+            f.memory_cue > 0.0,
+            "随眠必须抬升同域内容的记忆线索，实际={}",
+            f.memory_cue
+        );
+    }
+
+    /// 意识工作空间**有界** —— 无界就等于所有记忆都在意识里，等于退回数据库。
+    #[test]
+    fn test_workspace_capacity_is_bounded() {
+        let mut c = CrystalConsciousness::new("Cap");
+        for i in 0..10 {
+            c.remember(&format!("教训 {}", i), MemoryType::Lesson, "z", 0.9);
+        }
+        c.commit_goal_for("z", "推进 z", "测试");
+
+        let _ = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert_eq!(ws.admitted.len(), WORKSPACE_CAPACITY_DEFAULT);
+        assert_eq!(
+            ws.rejected, 3,
+            "10 条过阈值、7 条进空间 ⇒ 3 条被容量挤掉，必须计数"
+        );
+    }
+
+    /// 目标生命周期：承诺 → 放弃 ⇒ **放弃必须留痕**（讲义：放弃也是主体性的标志）。
+    #[test]
+    fn test_update_present_commits_then_abandons_goal_with_trace() {
+        let mut c = CrystalConsciousness::new("Goal");
+        c.remember("矛盾 A", MemoryType::Contradiction, "d", 0.8);
+
+        let action = c.update_present();
+        assert_eq!(c.state.goal_stack.len(), 1, "焦点域有矛盾 ⇒ 必须承诺目标");
+        assert_eq!(c.state.attention_focus.as_deref(), Some("d"));
+        assert_eq!(action.kind, NtActionKind::Resolve, "矛盾优先消歧");
+
+        assert!(c.abandon_goal("测试放弃"));
+        assert!(c.state.goal_stack.is_empty());
+        assert_eq!(c.state.abandoned_goals.len(), 1, "放弃必须留痕");
+        assert!(
+            c.state.abandoned_goals[0].contains("消解"),
+            "留痕内容应含被放弃的目标，实际={}",
+            c.state.abandoned_goals[0]
+        );
+    }
+
+    /// 威胁压倒一切 ⇒ 启动保护机制（讲义：极端情况下持续高伤害）。
+    #[test]
+    fn test_high_threat_sensitivity_triggers_guard() {
+        let mut c = CrystalConsciousness::new("Guard");
+        c.state.priors.threat_sensitivity = 1.0;
+        c.remember("严重矛盾", MemoryType::Contradiction, "risk", 0.8);
+
+        let action = c.decide_next();
+        assert_eq!(action.kind, NtActionKind::Guard);
+        assert!(
+            action.reason.contains("保护机制"),
+            "理由必须可审计，实际={}",
+            action.reason
+        );
+    }
+
+    /// 情感**不是冻结的构造值** —— 体验要能改写它，并按恢复速度向基线回归。
+    #[test]
+    fn test_react_moves_emotion_and_recovers_toward_baseline() {
+        let mut c = CrystalConsciousness::new("Emo");
+        let v0 = c.state.emotional_state.valence;
+
+        c.react(0.5, 0.3, 0.0);
+        let v1 = c.state.emotional_state.valence;
+        let a1 = c.state.emotional_state.arousal;
+
+        assert!(v1 > v0, "情感必须随体验改写，不能冻结在构造值");
+        assert!(v1 <= 0.5, "但要向基线回归");
+        assert!(a1 > 0.5, "正向刺激应抬升唤醒度");
+
+        c.react(-1.0, 0.0, 0.0);
+        assert!(
+            c.state.emotional_state.valence < v1,
+            "负向刺激必须把 valence 压下去"
+        );
+    }
+
+    /// 自我报告要暴露识海四层分布 —— 否则「深层种子」无从观测。
+    #[test]
+    fn test_self_report_exposes_depth_distribution() {
+        let mut c = CrystalConsciousness::new("Report");
+        c.remember_with_depth("当前", MemoryType::Fact, "d1", 0.5, MemoryDepth::Current);
+        c.remember_with_depth("活跃", MemoryType::Fact, "d2", 0.5, MemoryDepth::Active);
+        c.remember_with_depth("世界", MemoryType::Fact, "d3", 0.5, MemoryDepth::SelfWorld);
+        c.remember_with_depth("种子", MemoryType::Pattern, "d4", 0.5, MemoryDepth::DeepSeed);
+
+        let rep = c.self_report();
+        assert_eq!(rep.memory_count, 4);
+        assert_eq!(rep.depth_counts.get("current"), Some(&1));
+        assert_eq!(rep.depth_counts.get("active"), Some(&1));
+        assert_eq!(rep.depth_counts.get("self_world"), Some(&1));
+        assert_eq!(rep.depth_counts.get("deep_seed"), Some(&1));
+        assert_eq!(rep.name, "Report");
+    }
+
+    /// 意识水平：有焦点 + 有目标 ⇒ 必须 > 0。
+    #[test]
+    fn test_awareness_rises_when_present_has_focus() {
+        let mut c = CrystalConsciousness::new("Aware");
+        assert_eq!(c.state.awareness, 0.0, "空意识 ⇒ 意识水平 0");
+        c.remember("矛盾", MemoryType::Contradiction, "d", 0.8);
+        c.update_present();
+        assert!(
+            c.state.awareness > 0.0,
+            "有焦点 + 有目标 ⇒ 意识水平必须 > 0"
+        );
+    }
+
+    /// ⛔ 向后兼容：历史快照**没有** `depth` 字段 ⇒ 缺 `serde(default)` 会让
+    /// 整盘反序列化失败 ⇒ 撞上 `load()` 的 `Err` 分支 ⇒ **静默返回空盘**。
+    #[test]
+    fn test_memory_depth_defaults_for_legacy_snapshots() {
+        let raw = r#"{"id":"M-000001","content":"旧记忆","memory_type":"Fact","domain":"d","strength":1.0,"confidence":0.5,"importance":0.5,"connections":[],"created_at":0,"last_accessed":0,"access_count":0}"#;
+        let m: Memory = serde_json::from_str(raw).expect("legacy memory must still parse");
+        assert_eq!(m.depth, MemoryDepth::Active, "旧记忆缺省落在活跃层");
+    }
+
+    /// ⛔ 向后兼容：历史 `ConsciousnessState` 没有当刻层字段。
+    #[test]
+    fn test_consciousness_state_legacy_json_parses() {
+        let raw = r#"{"attention_focus":null,"current_goal":null,"emotional_state":{"valence":0.0,"arousal":0.5,"dominance":0.5},"arousal":0.5}"#;
+        let st: ConsciousnessState =
+            serde_json::from_str(raw).expect("legacy state must still parse");
+        assert!(st.workspace.admitted.is_empty());
+        assert!(st.goal_stack.is_empty());
+        assert_eq!(st.awareness, 0.0);
+        assert!(st.last_decision.is_none());
+        assert_eq!(st.priors.threat_sensitivity, 0.5, "先天气质缺省值");
+    }
+
+    /// **滞回 + 最小驻留** —— 分数掉到进入阈以下**不等于**立刻被换掉。
+    ///
+    /// 机制来源：Silero VAD 的双阈值（起 0.5 / 落 0.2）+ `min_silence_duration_ms`
+    /// （静音须持续够久才判结束）—— 搬到意识竞争上就是「不抖动的工作空间」。
+    #[test]
+    fn test_activation_hysteresis_prevents_boundary_thrash() {
+        let mut c = CrystalConsciousness::new("Hyst");
+        let f = c.remember("高价值事实", MemoryType::Fact, "b", 0.9);
+        c.commit_goal_for("b", "推进", "测试");
+
+        let _ = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert_eq!(ws.admitted, vec![f.clone()], "先要进来");
+
+        // 制造「低于进入阈、但高于释放阈」的分数：撤掉目标 + 强度归零
+        c.abandon_goal("测试");
+        if let Some(m) = c.memories.get_mut(&f) {
+            m.strength = 0.0;
+        }
+
+        // 第 1 拍低于释放阈：最小驻留未满 ⇒ 仍保留（滞回带）
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws.admitted.contains(&f),
+            "低于释放阈但最小驻留未满 ⇒ 仍应保留，实际={:?}",
+            ws.admitted
+        );
+
+        // 第 2 拍连续低于释放阈 ⇒ 被换出
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            !ws.admitted.contains(&f),
+            "连续两拍低于释放阈 ⇒ 应被换出，实际={:?}",
+            ws.admitted
+        );
+        assert_eq!(ws.evicted, 1, "腾位量必须可观测");
+    }
+
+    /// **保护机制 ⇒ 抢占**：工作空间收缩到只剩最高分项。
+    ///
+    /// 机制来源：小智服务端 `core/handle/abortHandle.py` 的 `clear_queues()`
+    /// —— 打断不是"降低音量"，是**显式抢占**。
+    /// ⛔ 只收缩工作空间，**不删记忆**（保护 ≠ 自我毁灭）。
+    #[test]
+    fn test_guard_preempts_workspace_but_keeps_memories() {
+        let mut c = CrystalConsciousness::new("Pre");
+        c.state.priors.threat_sensitivity = 1.0;
+        c.remember("普通教训", MemoryType::Lesson, "a", 0.9);
+        c.remember("严重矛盾", MemoryType::Contradiction, "b", 0.9);
+        c.commit_goal_for("a", "推进 a", "测试");
+
+        let _ = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws.admitted.len() >= 2,
+            "两条都该在空间内，实际={:?}",
+            ws.admitted
+        );
+
+        let action = c.update_present();
+        assert_eq!(action.kind, NtActionKind::Guard, "高威胁 ⇒ 保护优先");
+        assert_eq!(
+            c.state.workspace.admitted.len(),
+            1,
+            "保护机制 ⇒ 工作空间收缩到只剩最高分项"
+        );
+        assert_eq!(
+            c.memories.len(),
+            2,
+            "⛔ 保护 ≠ 自我毁灭：记忆一条都不能少"
+        );
+    }
 }

@@ -267,6 +267,13 @@ impl CrystalEngine {
         // 4. 巩固：高强度热点永久化
         let consolidated = consciousness.consolidate();
 
+        // 4b. 当刻推进（第六意识）：激活竞争 ⇒ 意识工作空间 ⇒ 行动决策。
+        // 讲义：「并不是所有信息都会被她看到，只有一部分会被激活」。
+        // ⛔ 必须在 consolidate **之后** —— 巩固会改写 `strength`，
+        //    而 `strength` 是激活评分「显著性」因子的输入。
+        let present = consciousness.update_present();
+        let workspace = consciousness.state.workspace.clone();
+
         // 5a. 核心落盘（原子写 + .bak 快照）
         core.save()?;
 
@@ -292,6 +299,12 @@ impl CrystalEngine {
             score_after: evolution.score_after,
             phase_before: awaken.phase_before.unwrap_or(EvolutionPhase::Seed),
             phase_after: awaken.phase_after.unwrap_or(EvolutionPhase::Seed),
+            workspace_size: workspace.admitted.len(),
+            workspace_rejected: workspace.rejected,
+            workspace_latent: workspace.latent,
+            awareness: consciousness.state.awareness,
+            next_action: present.kind.as_str().to_string(),
+            next_reason: present.reason.clone(),
         })
     }
 
@@ -440,6 +453,19 @@ pub struct FullRefineReport {
     pub score_after: f64,
     pub phase_before: EvolutionPhase,
     pub phase_after: EvolutionPhase,
+    // === 第六意识（2026-10-20 吸收小凌意识系统）===
+    /// 意识工作空间此刻装着的条数。
+    pub workspace_size: usize,
+    /// 竞争中被拒的条数（被忽略的量必须可观测）。
+    pub workspace_rejected: usize,
+    /// 随眠存量（深层种子条数）。
+    pub workspace_latent: usize,
+    /// 意识水平 0..1。
+    pub awareness: f64,
+    /// 本轮行动决策（类型）。
+    pub next_action: String,
+    /// 本轮行动决策（理由，可审计）。
+    pub next_reason: String,
 }
 
 /// 输出上下文

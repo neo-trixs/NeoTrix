@@ -6,6 +6,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+use super::nt_activation::{
+    ActivationContext, ActivationFactors, DomainStats, MemoryDepth, NtAction, NtActionKind,
+    NtGoal, NtPriors, NtSelfReport, NtWorkspace, ABANDONED_GOAL_HISTORY_CAP,
+    ACTIVATION_CONFIRM_TICKS, ACTIVATION_MIN_DWELL_TICKS, ACTIVATION_RELEASE_RATIO,
+    ACTIVATION_THRESHOLD_DEFAULT, DEEPEN_MIN_MEMORIES, RECENT_MEMORY_WINDOW,
+    THREAT_GUARD_THRESHOLD, WEAK_STRENGTH_THRESHOLD, WORKSPACE_CAPACITY_DEFAULT,
+};
+
 /// reflect 去重阈值（缺陷 #4 修复）：结论与既有 Pattern 的关键词
 /// Jaccard ≥ 此值则视为重复并丢弃，防模式库注水。
 pub const REFLECT_DUP_JACCARD: f64 = 0.8;
@@ -24,6 +32,14 @@ pub struct Memory {
     #[serde(default = "default_importance")]
     pub importance: f64,
     pub connections: Vec<String>, // 关联的记忆ID
+    /// 识海层位 —— 这条记忆此刻处在「识海四层」的哪一层。
+    ///
+    /// ⚠️ 与 `MemoryType`（内容分类）**正交**：一条 `Pattern` 可以同时是 `DeepSeed`。
+    /// ⚠️ `#[serde(default)]` 是**硬约束**：历史 crystal.json / cocoons.json 都没有该字段，
+    /// 缺 default 会让整盘 `serde_json::from_str` 失败 ⇒ 撞上 `load()` 的 `Err` 分支
+    /// ⇒ **静默返回空盘**（与 cocoons.rs `chains` 字段同源的教训）。
+    #[serde(default)]
+    pub depth: MemoryDepth,
     pub created_at: u64,
     pub last_accessed: u64,
     pub access_count: u32,
@@ -114,21 +130,65 @@ pub struct ConsciousnessIdentity {
     pub values: HashMap<String, f64>,
 }
 
-/// 意识状态
+/// 意识状态 —— 晶体的「此刻」
+///
+/// 2026-10-20（吸收小凌意识系统）：此前本结构体的 `current_goal` /
+/// `emotional_state` / `arousal` **全仓零写入**（情感冻结在构造那一刻），
+/// `attention_focus` 只有插件一处写入 ⇒ 晶体「有记忆库、没有此刻」。
+/// 下面的当刻字段全部带 `#[serde(default)]`（历史快照没有它们，
+/// 缺 default 会让整盘反序列化失败 ⇒ 静默空盘）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConsciousnessState {
     pub attention_focus: Option<String>,  // 当前注意力焦点
     pub current_goal: Option<String>,     // 当前目标
     pub emotional_state: EmotionalState,  // 情感状态
     pub arousal: f64,                     // 唤醒度 0-1
+    /// 第六意识：意识工作空间（此刻装着什么）。
+    #[serde(default)]
+    pub workspace: NtWorkspace,
+    /// 目标栈（承诺序列，队首＝当前目标）。
+    #[serde(default)]
+    pub goal_stack: Vec<NtGoal>,
+    /// 意识水平 0..1（复合指标：注意力×推理深度×记忆多样性×唤醒）。
+    #[serde(default)]
+    pub awareness: f64,
+    /// 上一次行动决策（意识的输出层）。
+    #[serde(default)]
+    pub last_decision: Option<NtAction>,
+    /// 先天气质（出生前倾向，非人格结论）。
+    #[serde(default)]
+    pub priors: NtPriors,
+    /// 已放弃目标的留痕（讲义：**放弃目标也是主体性的标志** ⇒ 必须可观测，
+    /// 而不是悄悄从栈里消失）。上限 `ABANDONED_GOAL_HISTORY_CAP`。
+    #[serde(default)]
+    pub abandoned_goals: Vec<String>,
 }
 
 /// 情感状态
+///
+/// ⚠️ 2026-10-20 起这不再是一块**冻结的构造值**：`react()` 会随体验改写它，
+/// 并按 `priors.recovery_rate` 向基线回归（讲义：恢复速度是先天气质）。
+/// `Default` 的基线 = `valence 0.0 / arousal 0.5 / dominance 0.5`，
+/// 与 `CrystalConsciousness::new()` 的初值一致。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmotionalState {
     pub valence: f64,   // 正负  -1到1
     pub arousal: f64,   // 激活度 0到1
     pub dominance: f64, // 主导度 0到1
+}
+
+impl Default for EmotionalState {
+    /// 基线情感 —— **不是** derive 的全 0：
+    /// 唤醒度与主导度的自然基线是 0.5（半醒半主导），
+    /// 派生默认值会让「静息状态」看起来像「彻底无唤醒」，
+    /// 也会与 `CrystalConsciousness::new()` 的初值不一致。
+    fn default() -> Self {
+        Self {
+            valence: 0.0,
+            arousal: 0.5,
+            dominance: 0.5,
+        }
+    }
 }
 
 /// 进化阶段
@@ -193,6 +253,12 @@ impl CrystalConsciousness {
                     dominance: 0.5,
                 },
                 arousal: 0.5,
+                workspace: NtWorkspace::default(),
+                goal_stack: Vec::new(),
+                awareness: 0.0,
+                last_decision: None,
+                priors: NtPriors::default(),
+                abandoned_goals: Vec::new(),
             },
             tick: 0,
             next_memory_id: 1,
@@ -203,6 +269,24 @@ impl CrystalConsciousness {
 
     /// 记忆 — 统一入口，所有信息都通过这个接口进入意识
     pub fn remember(&mut self, content: impl Into<String>, memory_type: MemoryType, domain: impl Into<String>, confidence: f64) -> String {
+        self.remember_with_depth(
+            content,
+            memory_type,
+            domain,
+            confidence,
+            MemoryDepth::Active,
+        )
+    }
+
+    /// 记忆（带识海层位）—— 统一入口的完整形态。
+    ///
+    /// 讲义四层语义：
+    /// - `Current`：此刻正在经历什么；
+    /// - `Active`：被触发的记忆（默认）；
+    /// - `SelfWorld`：自我/人物/世界模型（是谁、关系、安全）；
+    /// - `DeepSeed`：深层种子（说不清原因但仍在改变反应 —— **随眠**，
+    ///   不参与意识工作空间的竞争，只通过随眠权重抬升同域激活分）。
+    pub fn remember_with_depth(&mut self, content: impl Into<String>, memory_type: MemoryType, domain: impl Into<String>, confidence: f64, depth: MemoryDepth) -> String {
         let id = format!("M-{:06}", self.next_memory_id);
         self.next_memory_id += 1;
 
@@ -218,6 +302,7 @@ impl CrystalConsciousness {
             // 后续被反复访问的记忆在 recall 排序中自然上浮。
             importance: confidence.clamp(0.0, 1.0),
             connections: Vec::new(),
+            depth,
             created_at: now,
             last_accessed: now,
             access_count: 0,
@@ -412,37 +497,617 @@ impl CrystalConsciousness {
         consolidated
     }
 
-    /// 行动建议 — 基于当前状态生成
-    pub fn suggest_action(&self) -> Option<ActionSuggestion> {
-        // 如果没有焦点，建议探索
-        if self.state.attention_focus.is_none() {
-            return Some(ActionSuggestion {
-                action_type: "explore".into(),
-                description: "No current focus. Suggest exploring new domain.".into(),
-                reasoning: "Consciousness has no attention focus. Exploration may yield new memories.".into(),
-                confidence: 0.6,
-                target_memory_ids: Vec::new(),
-            });
-        }
+    // ═══════════════════════════════════════════════════════════
+    // 第六意识 —— 当刻层（2026-10-20 吸收小凌意识系统）
+    //
+    // 下面这一组方法补的是晶体意识此前**结构性缺失**的东西：
+    // 什么有资格进入「当前意识」→ 进入的是什么 → 接下来做什么 → 对自己的报告。
+    // 接入点：`CrystalEngine::full_refine` 每轮调用 `update_present()`。
+    // ═══════════════════════════════════════════════════════════
 
-        // 如果有焦点，建议深化
+    /// 当前情感强度 0..1 —— `|valence|`（好坏有多强）与 `arousal`（有多醒）的合成。
+    ///
+    /// 讲义把「情绪强度」列为激活六因子之一；没有它，情绪性内容无法在竞争中占优。
+    pub fn affect_intensity(&self) -> f64 {
+        let v = self.state.emotional_state.valence.abs().clamp(0.0, 1.0);
+        let a = self.state.emotional_state.arousal.clamp(0.0, 1.0);
+        (0.5 * v + 0.5 * a).clamp(0.0, 1.0)
+    }
+
+    /// 构造激活评分的输入快照（单趟扫描，O(n)）。
+    ///
+    /// 「最近活跃」= `last_accessed` 最新的 `RECENT_MEMORY_WINDOW` 条记忆，
+    /// 它们构成讲义里的「记忆线索」——唤起熟悉感的来源。
+    pub fn activation_context(&self) -> ActivationContext {
+        let goal_domains: HashSet<String> = self
+            .state
+            .goal_stack
+            .iter()
+            .filter_map(|g| g.domain.clone())
+            .collect();
+
+        let mut by_recency: Vec<&Memory> = self.memories.values().collect();
+        by_recency.sort_by(|a, b| b.last_accessed.cmp(&a.last_accessed));
+        let recent_ids: HashSet<String> = by_recency
+            .into_iter()
+            .take(RECENT_MEMORY_WINDOW)
+            .map(|m| m.id.clone())
+            .collect();
+
+        ActivationContext::build(
+            &self.memories,
+            self.state.priors,
+            self.affect_intensity(),
+            goal_domains,
+            recent_ids,
+        )
+    }
+
+    /// 某条记忆此刻的激活六因子（`id` 不存在 ⇒ `None`）。
+    ///
+    /// 公开此方法是刻意的：激活得分必须**可被外部观测**，
+    /// 否则「工作空间里为什么是这几条」无法审计。
+    pub fn activation_factors_of(&self, id: &str) -> Option<ActivationFactors> {
+        let memory = self.memories.get(id)?;
+        Some(self.activation_context().factors(memory))
+    }
+
+    /// 某域的统计快照。
+    pub fn domain_stats(&self, domain: &str) -> DomainStats {
+        let mut stats = DomainStats::default();
+        for m in self.memories.values() {
+            if m.domain != domain {
+                continue;
+            }
+            stats.total += 1;
+            stats.mean_confidence += m.confidence;
+            if m.memory_type == MemoryType::Contradiction {
+                stats.contradictions += 1;
+            }
+            if m.strength < WEAK_STRENGTH_THRESHOLD {
+                stats.weak += 1;
+            }
+            if m.depth == MemoryDepth::DeepSeed {
+                stats.deep_seed += 1;
+            }
+        }
+        if stats.total > 0 {
+            stats.mean_confidence /= stats.total as f64;
+        }
+        stats
+    }
+
+    /// 显著度最高的几个域（域内各记忆激活分求和，降序）。
+    ///
+    /// 深层种子**不参与**（讲义：它平时不一定表现）。
+    pub fn salient_domains(&self, limit: usize) -> Vec<(String, f64)> {
+        let ctx = self.activation_context();
+        let mut acc: HashMap<String, f64> = HashMap::new();
+        for m in self.memories.values() {
+            if !m.depth.competes() {
+                continue;
+            }
+            let score = ctx.factors(m).score();
+            *acc.entry(m.domain.clone()).or_insert(0.0) += score;
+        }
+        let mut ranked: Vec<(String, f64)> = acc.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.truncate(limit);
+        ranked
+    }
+
+    /// 当前有效焦点：显式注意力优先（且该域仍有记忆），否则取显著度最高的域。
+    pub fn focus_domain(&self) -> Option<String> {
         if let Some(focus) = &self.state.attention_focus {
-            let related: Vec<String> = self.memories.values()
-                .filter(|m| m.domain == *focus || m.connections.iter().any(|c| c.starts_with("M-")))
-                .map(|m| m.id.clone())
-                .take(5)
-                .collect();
+            if self.memories.values().any(|m| &m.domain == focus) {
+                return Some(focus.clone());
+            }
+        }
+        self.salient_domains(1).into_iter().next().map(|(d, _)| d)
+    }
 
-            return Some(ActionSuggestion {
-                action_type: "deepen".into(),
-                description: format!("Deepen understanding of domain: {}", focus),
-                reasoning: format!("Domain '{}' has {} related memories. Deepening may yield new patterns.", focus, related.len()),
-                confidence: 0.7,
-                target_memory_ids: related,
-            });
+    /// 激活竞争 —— 决定「什么有资格成为此刻正在经历的东西」。
+    ///
+    /// 讲义原话：「并不是所有信息都会被她看到，只有一部分会被激活……
+    /// 真正进入当前意识的可能只有球过来的」。
+    ///
+    /// - 竞争者：`depth.competes()` 为真的记忆（深层种子**不参赛**）；
+    /// - **准入**：激活分 ≥ `threshold`（高阈）**且连续** `ACTIVATION_CONFIRM_TICKS` 个 tick；
+    /// - **保留**：已在空间内的，掉到 `release_threshold`（低阈 = 高阈 × `ACTIVATION_RELEASE_RATIO`）
+    ///   **且连续** `ACTIVATION_MIN_DWELL_TICKS` 个 tick 才被换掉（**滞回**，防边界抖动）；
+    /// - `rejected`：参赛但没进来的条数（**被忽略的量必须可观测**，不许静默丢弃）；
+    /// - `evicted`：本轮被换出的条数（**腾位**必须可观测）；
+    /// - `latent`：随眠存量（深层种子条数，不参赛但仍在起作用）。
+    ///
+    /// ⚠️ 滞回 + 确认窗口 + 最小驻留三件套的机制来源见
+    /// `nt_activation::ACTIVATION_RELEASE_RATIO` 的注释（Silero VAD 的双阈值与防抖窗口）。
+    pub fn run_competition(&mut self, threshold: f64, capacity: usize) -> NtWorkspace {
+        let release_threshold = threshold * ACTIVATION_RELEASE_RATIO;
+        let ctx = self.activation_context();
+
+        // 上一轮的工作空间（连续计数与驻留判定的依据）
+        let previous = std::mem::take(&mut self.state.workspace);
+
+        // ① 本轮评分
+        let mut scored: Vec<(f64, String)> = Vec::new();
+        let mut latent = 0usize;
+        for m in self.memories.values() {
+            if !m.depth.competes() {
+                latent += 1;
+                continue;
+            }
+            scored.push((ctx.factors(m).score(), m.id.clone()));
+        }
+        let score_of: HashMap<&str, f64> = scored.iter().map(|(s, id)| (id.as_str(), *s)).collect();
+
+        // ② 连续计数更新（滞回带内保持原计数：既不加过阈 streak，也不加释放 streak）
+        let mut streak = previous.streak.clone();
+        let mut release_streak = previous.release_streak.clone();
+        for (score, id) in &scored {
+            if *score >= threshold {
+                *streak.entry(id.clone()).or_insert(0) += 1;
+                release_streak.remove(id);
+            } else if *score < release_threshold {
+                *release_streak.entry(id.clone()).or_insert(0) += 1;
+                streak.remove(id);
+            }
         }
 
-        None
+        // ③ 保留：已在空间内、且未满足「连续低于释放阈」的淘汰条件
+        let mut admitted: Vec<String> = Vec::new();
+        for id in &previous.admitted {
+            if !self.memories.contains_key(id) {
+                continue; // 记忆已不存在 ⇒ 直接淘汰
+            }
+            let score = score_of.get(id.as_str()).copied().unwrap_or(0.0);
+            let below = release_streak.get(id).copied().unwrap_or(0);
+            if score >= release_threshold || below < ACTIVATION_MIN_DWELL_TICKS {
+                admitted.push(id.clone());
+            }
+        }
+
+        // ④ 新入：不在保留集，且连续过阈已达确认窗口
+        let mut newcomers: Vec<(f64, String)> = scored
+            .iter()
+            .filter(|(_, id)| !admitted.contains(id))
+            .filter(|(_, id)| streak.get(id).copied().unwrap_or(0) >= ACTIVATION_CONFIRM_TICKS)
+            .cloned()
+            .collect();
+        newcomers.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        for (_, id) in newcomers {
+            if admitted.len() >= capacity {
+                break;
+            }
+            admitted.push(id);
+        }
+        admitted.truncate(capacity);
+
+        // ⑤ 记账（被忽略的量与腾位量都必须可观测）
+        let admitted_set: HashSet<&str> = admitted.iter().map(|s| s.as_str()).collect();
+        let mut rejected = 0usize;
+        for (_, id) in &scored {
+            if !admitted_set.contains(id.as_str()) {
+                rejected += 1;
+            }
+        }
+        let evicted = previous
+            .admitted
+            .iter()
+            .filter(|id| !admitted_set.contains(id.as_str()))
+            .count();
+
+        // ⑥ 清理已消失记忆的计数
+        streak.retain(|k, _| self.memories.contains_key(k));
+        release_streak.retain(|k, _| self.memories.contains_key(k));
+
+        let workspace = NtWorkspace {
+            admitted,
+            rejected,
+            latent,
+            threshold,
+            release_threshold,
+            streak,
+            release_streak,
+            evicted,
+            tick: self.tick,
+        };
+        self.state.workspace = workspace.clone();
+        workspace
+    }
+
+    /// 承诺一个不绑定领域的目标。
+    pub fn commit_goal(&mut self, goal: &str, reason: &str) -> bool {
+        self.push_goal(goal, None, reason)
+    }
+
+    /// 承诺一个绑定领域的目标（`goal_relevance` 因子由此生效）。
+    pub fn commit_goal_for(&mut self, domain: &str, goal: &str, reason: &str) -> bool {
+        self.push_goal(goal, Some(domain.to_string()), reason)
+    }
+
+    fn push_goal(&mut self, goal: &str, domain: Option<String>, reason: &str) -> bool {
+        let text = goal.trim();
+        if text.is_empty() {
+            return false;
+        }
+        // 同一目标不重复承诺（否则目标栈会被同一件事灌满）。
+        if self.state.goal_stack.iter().any(|g| g.text == text) {
+            return false;
+        }
+        self.state.goal_stack.push(NtGoal::new(
+            text,
+            domain,
+            self.tick,
+            reason,
+        ));
+        self.state.current_goal = self
+            .state
+            .goal_stack
+            .first()
+            .map(|g| g.text.clone());
+        true
+    }
+
+    /// 放弃当前（队首）目标 —— 讲义：「放弃目标也是主体性的标志」。
+    ///
+    /// 放弃的目标**写入 `abandoned_goals` 留痕**，不是悄悄从栈里消失；
+    /// 留痕上限 `ABANDONED_GOAL_HISTORY_CAP`，超出后丢弃最旧的。
+    pub fn abandon_goal(&mut self, reason: &str) -> bool {
+        if self.state.goal_stack.is_empty() {
+            return false;
+        }
+        let mut goal = self.state.goal_stack.remove(0);
+        goal.reason = format!("{} [已放弃: {}]", goal.reason, reason);
+        self.state
+            .abandoned_goals
+            .push(format!("{} —— {}", goal.text, goal.reason));
+        if self.state.abandoned_goals.len() > ABANDONED_GOAL_HISTORY_CAP {
+            self.state.abandoned_goals.remove(0);
+        }
+        self.state.current_goal = self
+            .state
+            .goal_stack
+            .first()
+            .map(|g| g.text.clone());
+        true
+    }
+
+    /// 情感更新 —— 体验改变了情感，而不是情感恒为构造值。
+    ///
+    /// 讲义：「Deep Pattern 影响评价 → 感受 → 欲望/行为 → 新经历 → 更新 Deep Pattern」
+    /// ⇒ 感受必须**是中间变量**，否则这条循环的第二步就是死节点。
+    ///
+    /// 施加偏移后按 `priors.recovery_rate` 向基线回归（讲义：恢复速度是先天气质）。
+    pub fn react(&mut self, valence: f64, arousal: f64, dominance: f64) {
+        let recovery = self.state.priors.recovery_rate.clamp(0.0, 1.0);
+        let e = &mut self.state.emotional_state;
+        e.valence = (e.valence + valence).clamp(-1.0, 1.0);
+        e.arousal = (e.arousal + arousal).clamp(0.0, 1.0);
+        e.dominance = (e.dominance + dominance).clamp(0.0, 1.0);
+        // 向基线回归：valence→0, arousal→0.5, dominance→0.5
+        let k = 0.05 * recovery;
+        e.valence -= e.valence * k;
+        e.arousal += (0.5 - e.arousal) * k;
+        e.dominance += (0.5 - e.dominance) * k;
+        self.state.arousal = e.arousal;
+    }
+
+    /// 决策 —— 意识的输出层（「接下来做什么」）。
+    ///
+    /// 优先级：防御 > 消歧 > 推进目标 > 巩固 > 深化 > 探索。
+    /// 防御排第一的依据是讲义「保护机制」：极端情况下持续高伤害 ⇒
+    /// 警觉/回避/拒绝/沉默/离开，此时其他一切议程都应让位。
+    pub fn decide_next(&self) -> NtAction {
+        let ctx = self.activation_context();
+        let max_threat = self
+            .memories
+            .values()
+            .filter(|m| m.depth.competes())
+            .map(|m| ctx.factors(m).threat)
+            .fold(0.0f64, f64::max);
+
+        let focus = self.focus_domain();
+
+        if max_threat >= THREAT_GUARD_THRESHOLD {
+            return NtAction::new(
+                NtActionKind::Guard,
+                focus,
+                format!(
+                    "威胁因子 {:.2} ≥ 阈值 {:.2} —— 启动保护机制，其余议程让位",
+                    max_threat, THREAT_GUARD_THRESHOLD
+                ),
+                (0.6 + 0.3 * (max_threat - THREAT_GUARD_THRESHOLD).max(0.0)).min(1.0),
+            );
+        }
+
+        let Some(domain) = focus else {
+            return NtAction::new(
+                NtActionKind::Explore,
+                None,
+                "意识工作空间为空 —— 无内容可意识，去探索",
+                0.5,
+            );
+        };
+
+        let stats = self.domain_stats(&domain);
+
+        if stats.contradictions > 0 {
+            return NtAction::new(
+                NtActionKind::Resolve,
+                Some(domain.clone()),
+                format!(
+                    "域 '{}' 有 {} 条未裁决矛盾 —— 消歧优先（矛盾是威胁/失望评价的来源）",
+                    stats.total, stats.contradictions
+                ),
+                0.7,
+            );
+        }
+
+        if self
+            .state
+            .goal_stack
+            .iter()
+            .any(|g| g.domain.as_deref() == Some(domain.as_str()))
+        {
+            return NtAction::new(
+                NtActionKind::Advance,
+                Some(domain.clone()),
+                format!("域 '{}' 有承诺目标 —— 推进目标", domain),
+                0.75,
+            );
+        }
+
+        if stats.weak > 0 && stats.total >= DEEPEN_MIN_MEMORIES {
+            return NtAction::new(
+                NtActionKind::Consolidate,
+                Some(domain.clone()),
+                format!(
+                    "域 '{}' 有 {} 条弱记忆（强度 < {}）—— 先巩固再深化",
+                    stats.total, stats.weak, WEAK_STRENGTH_THRESHOLD
+                ),
+                0.65,
+            );
+        }
+
+        if stats.total >= DEEPEN_MIN_MEMORIES {
+            return NtAction::new(
+                NtActionKind::Deepen,
+                Some(domain.clone()),
+                format!(
+                    "域 '{}' 有 {} 条已巩固记忆 —— 归纳模式",
+                    domain, stats.total
+                ),
+                0.6,
+            );
+        }
+
+        NtAction::new(
+            NtActionKind::Explore,
+            Some(domain.clone()),
+            format!(
+                "域 '{}' 仅 {} 条记忆 —— 材料不足，继续收集",
+                domain, stats.total
+            ),
+            0.55,
+        )
+    }
+
+    /// 意识水平 0..1 —— 复合指标。
+    ///
+    /// 五项：有无注意力落点、推理链深度、记忆跨域多样性、唤醒度、是否有目标。
+    /// 刻意**不给单一指标**：任一维独大都不该被读作「清醒」。
+    fn compute_awareness(&self) -> f64 {
+        let total = self.memories.len();
+        if total == 0 {
+            return 0.0;
+        }
+        let attention = if self.state.attention_focus.is_some() {
+            1.0
+        } else {
+            0.0
+        };
+        let chain_depth = (self.reasoning_chains.len() as f64 / 20.0).min(1.0);
+        let domains: HashSet<&str> = self.memories.values().map(|m| m.domain.as_str()).collect();
+        let diversity = (domains.len() as f64 / total as f64).min(1.0);
+        let arousal = self.state.emotional_state.arousal.clamp(0.0, 1.0);
+        let goal = if self.state.goal_stack.is_empty() {
+            0.0
+        } else {
+            1.0
+        };
+        (0.35 * attention
+            + 0.25 * chain_depth
+            + 0.20 * diversity
+            + 0.10 * arousal
+            + 0.10 * goal)
+            .clamp(0.0, 1.0)
+    }
+
+    /// 域内是否存在待办工作（矛盾或弱记忆）。
+    fn domain_has_pending_work(&self, domain: &str) -> bool {
+        let stats = self.domain_stats(domain);
+        stats.contradictions > 0 || stats.weak > 0
+    }
+
+    /// 生长周期 —— 一次完整的「当刻」推进，返回本轮决策。
+    ///
+    /// 五步（顺序有依赖，不可随意调换）：
+    /// 1. **目标生命周期**：队首目标的域已无待办 ⇒ 自动放弃（留痕）；
+    /// 2. **目标承诺**：无目标时，若焦点域有矛盾/弱记忆才承诺
+    ///    （否则目标栈空转，决策永远 `Advance`）；
+    /// 3. **激活竞争** ⇒ 意识工作空间（此时目标栈已最新，`goal_relevance` 才生效）；
+    /// 4. **注意力落点** = 工作空间首条所属域；焦点切换抬升唤醒度；
+    /// 5. **决策** + 意识水平。
+    ///
+    /// ⚠️ 第 2 步必须在第 3 步之前：先承诺后竞争，`goal_relevance` 因子才有值；
+    /// 反过来则目标永远晚一拍生效。
+    pub fn update_present(&mut self) -> NtAction {
+        self.tick += 1;
+
+        // ① 目标生命周期：完成即放弃
+        if let Some(domain) = self.state.goal_stack.first().and_then(|g| g.domain.clone()) {
+            if !self.domain_has_pending_work(&domain) {
+                self.abandon_goal("目标域已无待办 —— 自动放弃");
+            }
+        }
+
+        // ② 目标承诺：只在有具体活可干时承诺
+        if self.state.goal_stack.is_empty() {
+            if let Some(domain) = self.focus_domain() {
+                let stats = self.domain_stats(&domain);
+                if stats.contradictions > 0 {
+                    self.commit_goal_for(
+                        &domain,
+                        &format!("消解 '{}' 的 {} 条矛盾", domain, stats.contradictions),
+                        "焦点域存在未裁决矛盾",
+                    );
+                } else if stats.weak > 0 && stats.total >= DEEPEN_MIN_MEMORIES {
+                    self.commit_goal_for(
+                        &domain,
+                        &format!("巩固 '{}' 的 {} 条弱记忆", domain, stats.weak),
+                        "焦点域存在待巩固弱记忆",
+                    );
+                }
+            }
+        }
+
+        // ③ 激活竞争 ⇒ 意识工作空间
+        let threshold = self
+            .state
+            .priors
+            .adjust_threshold(ACTIVATION_THRESHOLD_DEFAULT);
+        let workspace = self.run_competition(threshold, WORKSPACE_CAPACITY_DEFAULT);
+
+        // ④ 注意力落点
+        //    优先取工作空间首条所属域（意识到的 ⇒ 注意到的）；
+        //    工作空间尚空（确认窗口未满）⇒ 退到显著度最高的域
+        //    ⇒ **注意力不会"瞎掉"**（否则确认窗口会让第 1 tick 全盲）。
+        let new_focus = workspace
+            .admitted
+            .first()
+            .and_then(|id| self.memories.get(id))
+            .map(|m| m.domain.clone())
+            .or_else(|| self.focus_domain());
+        let switched = new_focus != self.state.attention_focus;
+        if switched && new_focus.is_some() {
+            // 注意力切换 = 新刺激 ⇒ 唤醒度小幅上升
+            self.state.emotional_state.arousal =
+                (self.state.emotional_state.arousal + 0.08).min(1.0);
+            self.state.arousal = self.state.emotional_state.arousal;
+        }
+        self.state.attention_focus = new_focus;
+
+        // ⑤ 意识水平 + 决策
+        self.state.awareness = self.compute_awareness();
+        let action = self.decide_next();
+
+        // ⑥ 保护机制 ⇒ **抢占**：清空工作空间，只留最高分项，其余议程让位。
+        if action.kind == NtActionKind::Guard {
+            self.preempt_for_guard();
+        }
+
+        self.state.last_decision = Some(action.clone());
+        action
+    }
+
+    /// 保护机制触发的**抢占** —— 工作空间收缩到只剩最高分项。
+    ///
+    /// 机制来源：`xinnan-tech/xiaozhi-esp32-server` 的 `core/handle/abortHandle.py`
+    /// （源码实测：打断 = 置 `client_abort` + `clear_queues()` + 停 TTS + 清说话状态）
+    /// —— 打断**不是**"降低音量"，是**显式抢占**：把当前占着通道的东西换掉。
+    ///
+    /// 讲义对应：DefenseLevel 触发时，其余议程让位。
+    /// ⛔ 只收缩**工作空间**（此刻装着什么），不删记忆 —— 保护 ≠ 自我毁灭。
+    fn preempt_for_guard(&mut self) {
+        let ws = &mut self.state.workspace;
+        if ws.admitted.len() <= 1 {
+            return;
+        }
+        let removed = ws.admitted.len() - 1;
+        ws.admitted.truncate(1);
+        ws.evicted += removed;
+        ws.rejected += removed;
+    }
+
+    /// 跨会话续存 —— 把上一轮快照里的「当刻」接回来。
+    ///
+    /// 只填补**空位**，不覆盖当前值：`CrystalState::absorb_consciousness`
+    /// 会先喂身份/记忆，再调本方法接续当刻。
+    pub fn restore_present(
+        &mut self,
+        attention: Option<String>,
+        goals: Vec<NtGoal>,
+        awareness: f64,
+        last_decision: Option<NtAction>,
+        workspace: NtWorkspace,
+        abandoned_goals: Vec<String>,
+    ) {
+        if self.state.goal_stack.is_empty() && !goals.is_empty() {
+            self.state.goal_stack = goals;
+            self.state.current_goal = self.state.goal_stack.first().map(|g| g.text.clone());
+        }
+        if self.state.attention_focus.is_none() {
+            self.state.attention_focus = attention;
+        }
+        if self.state.awareness <= 0.0 {
+            self.state.awareness = awareness;
+        }
+        if self.state.last_decision.is_none() {
+            self.state.last_decision = last_decision;
+        }
+        if self.state.workspace.admitted.is_empty() {
+            self.state.workspace = workspace;
+        }
+        for g in abandoned_goals {
+            if self.state.abandoned_goals.len() >= ABANDONED_GOAL_HISTORY_CAP {
+                break;
+            }
+            if !self.state.abandoned_goals.contains(&g) {
+                self.state.abandoned_goals.push(g);
+            }
+        }
+    }
+
+    /// 自我报告 —— 晶体的自模型（识海第三层「自我/人物/世界模型」的对外投影）。
+    pub fn self_report(&self) -> NtSelfReport {
+        let mut depth_counts: HashMap<String, usize> = HashMap::new();
+        for m in self.memories.values() {
+            *depth_counts
+                .entry(m.depth.as_str().to_string())
+                .or_insert(0) += 1;
+        }
+        NtSelfReport {
+            name: self.identity.name.clone(),
+            phase: format!("{:?}", self.phase),
+            attention: self.state.attention_focus.clone(),
+            goals: self.state.goal_stack.iter().map(|g| g.text.clone()).collect(),
+            valence: self.state.emotional_state.valence,
+            arousal: self.state.emotional_state.arousal,
+            dominance: self.state.emotional_state.dominance,
+            awareness: self.state.awareness,
+            memory_count: self.memories.len(),
+            chain_count: self.reasoning_chains.len(),
+            depth_counts,
+            workspace: self.state.workspace.clone(),
+            next_action: self.state.last_decision.clone(),
+        }
+    }
+
+    /// 行动建议 — 基于当前状态生成。
+    ///
+    /// ⚠️ 2026-10-20 起本函数**委托 `decide_next()`**：此前它的
+    /// `deepen` 分支连「有没有具体活」都不看，且全仓零生产调用。
+    /// 现在它与 `update_present()` 走同一套决策，旧测试契约
+    /// （空意识 ⇒ `"explore"`）保持不变。
+    pub fn suggest_action(&self) -> Option<ActionSuggestion> {
+        let action = self.decide_next();
+        Some(ActionSuggestion {
+            action_type: action.kind.as_str().to_string(),
+            description: action.reason.clone(),
+            reasoning: action.reason.clone(),
+            confidence: action.confidence,
+            target_memory_ids: self.state.workspace.admitted.clone(),
+        })
     }
 
     /// 更新进化阶段：Transcend 要求链>50、连接比>0.6、跨域链≥5、记忆≥200
