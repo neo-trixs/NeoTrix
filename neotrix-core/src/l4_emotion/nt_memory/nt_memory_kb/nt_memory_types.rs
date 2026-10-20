@@ -123,6 +123,21 @@ pub struct KnowledgeStats {
     pub total_clusters: i64,
 }
 
+impl KnowledgeStats {
+    /// 按 `node_type` 字符串取节点数（`by_type` 分桶；缺项记 0）。
+    ///
+    /// 2026-10-20（A1）：意识树 `DataFoundation::wiki_page_count` 需要「wiki 页有多少」，
+    /// 而 `stats()` 已有 `by_type` 分桶 ⇒ 不必新增查询/新表，也不必猜一个 SQL 口径。
+    /// 键名用 `NodeType::as_str()`（`"wiki_page"`），避免硬编码字面量漂移。
+    pub fn count_of_type(&self, node_type: &str) -> u64 {
+        self.by_type
+            .iter()
+            .find(|(t, _)| t.as_str() == node_type)
+            .map(|(_, c)| (*c).max(0) as u64)
+            .unwrap_or(0)
+    }
+}
+
 /// ConversationRecord — 外部对话进化训练数据
 /// 每次 user ↔ LLM 交互的完整记录，供意识核自我进化
 #[derive(Debug, Clone, Serialize, Deserialize)]

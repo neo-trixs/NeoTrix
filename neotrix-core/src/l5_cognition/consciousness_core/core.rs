@@ -57,18 +57,9 @@ pub struct CoreSnapshot {
     /// 注意力来源通道
     #[serde(default = "default_attention_source")]
     pub attention_source: String,
-    /// 最近事件计数
-    #[serde(default)]
-    pub recent_event_count: u64,
-    /// 阴影实例计数
+    /// 阴影实例计数（迷雾浓度 > 0.8 的分支数）
     #[serde(default)]
     pub shadow_instance_count: u64,
-    /// 合规执行计数
-    #[serde(default)]
-    pub compliance_execution_count: u64,
-    /// 宪法门控执行计数
-    #[serde(default)]
-    pub constitution_check_count: u64,
     /// Φ 计算口径标记
     #[serde(default = "default_phi_source_tag")]
     pub phi_source_tag: String,
@@ -438,10 +429,7 @@ pub(crate) fn core_snapshot_from_tree(tree: &ConsciousnessTree) -> CoreSnapshot 
             })
             .collect(),
         attention_source: tree.trunk.attention_source.clone(),
-        recent_event_count: tree.trunk.mars_system1_activations + tree.trunk.mars_bridge_hits,
         shadow_instance_count: tree.branches.values().filter(|b| b.fog.level > 0.8).count() as u64,
-        compliance_execution_count: tree.trunk.governance_constitution_count as u64,
-        constitution_check_count: tree.trunk.mars_system2_iterations,
         phi_source_tag: super::kb_persistence::PHI_SOURCE_TAG_TREE.to_string(),
         phi_trend: Vec::new(),
         coherence_trend: Vec::new(),
@@ -590,7 +578,6 @@ impl SelfTest for ConsciousnessCoreSelfTest {
             governance_fractal_depth: 4,
             weighted_fog_sum: 1.65,
             attention_source: "auto".to_string(),
-            recent_event_count: 9,
             ..CoreSnapshot::default()
         };
         snap.branch_health

@@ -1,7 +1,26 @@
 use super::super::*;
+use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeStats;
+use neotrix_types::knowledge_access::NodeType;
 
 /// GoldStandard 连续未达意识双阈值的升级门限 (tick 数; 默认 600s/tick ≈ 50min 持续无意识)。
 const GOLD_MISS_ESCALATE: usize = 5;
+
+/// KB 统计 → 意识树土壤字段投影（**纯函数**，便于单测断言「真的被接线」）。
+///
+/// 2026-10-20（A1）：`DataFoundation::wiki_page_count` 此前**生产零赋值**（唯一赋值在
+/// 测试夹具）⇒ `DataFoundation::health()` = (nodes+embeddings+wiki+constitution)/4
+/// 固定上限 0.75。数据源用既有 `KnowledgeStats.by_type` 分桶（`"wiki_page"` =
+/// `NodeType::WikiPage`）⇒ 不新增查询、不新增表、不改 KB schema。
+///
+/// 返回 `(kb_node_count, kb_edge_count, crawl_queue_depth, wiki_page_count)`。
+fn soil_from_kb_stats(s: &KnowledgeStats) -> (u64, u64, u64, u64) {
+    (
+        s.total_nodes.max(0) as u64,
+        s.total_edges.max(0) as u64,
+        s.crawl_pending.max(0) as u64,
+        s.count_of_type(NodeType::WikiPage.as_str()),
+    )
+}
 
 impl BackgroundLoopHandle {
     pub(crate) async fn handle_consciousness_tick(&mut self) {
@@ -14,18 +33,12 @@ impl BackgroundLoopHandle {
             }
             Err(_) => (0, 0.0),
         };
-        let (kb_nodes, kb_edges, kb_crawl) = self
+        let (kb_nodes, kb_edges, kb_crawl, kb_wiki_pages) = self
             .kb
             .as_ref()
             .and_then(|kb| kb.stats().ok())
-            .map(|s| {
-                (
-                    s.total_nodes as u64,
-                    s.total_edges as u64,
-                    s.crawl_pending as u64,
-                )
-            })
-            .unwrap_or((0, 0, 0));
+            .map(|s| soil_from_kb_stats(&s))
+            .unwrap_or((0, 0, 0, 0));
         // 记忆知识库养料扩展: embedding 密度 (向量化覆盖) — 独立查询, stats() 不含
         let kb_embeddings = self
             .kb
@@ -75,6 +88,9 @@ impl BackgroundLoopHandle {
             tree.soil.kb_node_count = kb_nodes;
             tree.soil.kb_edge_count = kb_edges;
             tree.soil.crawl_queue_depth = kb_crawl;
+            // A1（2026-10-20）：此前此字段生产零赋值 ⇒ health() 固定 ≤0.75；现由
+            // KB `by_type` 的 wiki_page 分桶供给（见 soil_from_kb_stats 口径注释）。
+            tree.soil.wiki_page_count = kb_wiki_pages;
             tree.soil.embedding_count = kb_embeddings;
             // 养料融合回填: 对话 + 经验 → soil → data_nourishment_factor 调制果实
             tree.soil.conversation_turn_count = conv_turns;
@@ -848,5 +864,54 @@ impl BackgroundLoopHandle {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stats_with_types(pairs: &[(&str, i64)]) -> KnowledgeStats {
+        KnowledgeStats {
+            total_nodes: 10,
+            total_edges: 4,
+            crawl_pending: 2,
+            by_type: pairs
+                .iter()
+                .map(|(t, c)| ((*t).to_string(), *c))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// A1 判据：wiki 页数真的进入土壤投影（此前该字段生产零赋值 ⇒ health ≤ 0.75）。
+    #[test]
+    fn soil_projection_carries_wiki_page_count() {
+        let s = stats_with_types(&[
+            (NodeType::WikiPage.as_str(), 7),
+            (NodeType::Concept.as_str(), 3),
+        ]);
+        let (nodes, edges, crawl, wiki) = soil_from_kb_stats(&s);
+        assert_eq!((nodes, edges, crawl, wiki), (10, 4, 2, 7));
+    }
+
+    /// 无 wiki 页时必须是 0（不能因为缺项而虚报）。
+    #[test]
+    fn soil_projection_wiki_is_zero_when_absent() {
+        let s = stats_with_types(&[(NodeType::Concept.as_str(), 3)]);
+        assert_eq!(soil_from_kb_stats(&s).3, 0);
+    }
+
+    /// 负数计数不得绕回巨大 u64（`as u64` 对负数会回绕 ⇒ 显式夹取）。
+    #[test]
+    fn soil_projection_clamps_negative_counts() {
+        let s = KnowledgeStats {
+            total_nodes: -5,
+            total_edges: -1,
+            crawl_pending: -2,
+            by_type: vec![(NodeType::WikiPage.as_str().to_string(), -3)],
+            ..Default::default()
+        };
+        assert_eq!(soil_from_kb_stats(&s), (0, 0, 0, 0));
     }
 }

@@ -1,8 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
-
-use crate::l5_cognition::l1_facade::KnowledgeBase;
 
 use super::contract::*;
 use super::nodes::*;
@@ -30,9 +27,6 @@ pub struct ConsciousnessTree {
     /// Vulnerability baseline for the "vuln reduction >= 20%" contract criterion.
     /// `None` until first measurement; set on first evaluation.
     pub vuln_baseline: Option<usize>,
-    /// KB handle — when present, the tree loads branch nodes and injects health
-    /// metrics from the shared knowledge base (Session B: task-cog-consciousness).
-    pub kb: Option<Arc<KnowledgeBase>>,
     /// Awakened flag — set by `awaken()` once the 11 branch nodes are loaded.
     /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
     ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
@@ -213,7 +207,11 @@ pub struct CapabilityBranch {
     pub constellation: Constellation,
     /// 迷雾浓度 (CHMA Phase 0) — 节点未被生产验证的程度
     pub fog: FogLevel,
-    /// KB-derived health metrics injected by `inject_kb_health` (Session B).
+    /// KB-derived health metrics — 2026-10-20（A6）**注入器尚不存在**：
+    /// 本仓无 `inject_kb_health` 函数（全仓 `rg -n 'inject_kb_health'` 仅命中本注释），
+    /// 且 `ConsciousnessTree` 原先的 `kb` 句柄字段（恒 `None`、零读点）已删除 ⇒
+    /// 本字段当前恒为 `None`。要接线需同时补「注入器 + 句柄来源」两半，
+    /// 单独填值属于自欺。
     pub kb_health: Option<KbHealthMetrics>,
 }
 

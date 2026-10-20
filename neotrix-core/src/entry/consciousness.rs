@@ -76,12 +76,22 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
                     "weighted_fog_sum": fog,
                 },
                 "attention_source": snap.attention_source,
-                "harness": {
-                    "recent_event_count": snap.recent_event_count,
-                    "shadow_instance_count": snap.shadow_instance_count,
-                    "compliance_execution_count": snap.compliance_execution_count,
-                    "constitution_check_count": snap.constitution_check_count,
+                // 2026-10-20（A2/A3）：删掉 legacy `harness` 块 —— 它的
+                // `recent_event_count` / `compliance_execution_count` /
+                // `constitution_check_count` 三个键**名不符实**（分别是 MARS 激活数
+                // 之和、宪法条数、MARS S2 迭代数），且与 `mars`/`governance` 两块
+                // **完全重复**。真值一律在 `mars`/`governance` 块里。
+                "mars": {
+                    "system1_activations": snap.mars_system1_activations,
+                    "system2_iterations": snap.mars_system2_iterations,
+                    "bridge_hits": snap.mars_bridge_hits,
                 },
+                "governance": {
+                    "compliance": snap.governance_compliance,
+                    "constitution_count": snap.governance_constitution_count,
+                    "fractal_depth": snap.governance_fractal_depth,
+                },
+                "shadow_instance_count": snap.shadow_instance_count,
                 "recursive_harness": recursive_harness.clone(),
             })
         }
@@ -134,12 +144,6 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
                 "resonance_cycle": resonance_cycle,
                 "gwt_resonance_active": snap.gwt_resonance_active,
                 "attention_source": snap.attention_source,
-                "harness": {
-                    "recent_event_count": snap.recent_event_count,
-                    "shadow_instance_count": snap.shadow_instance_count,
-                    "compliance_execution_count": snap.compliance_execution_count,
-                    "constitution_check_count": snap.constitution_check_count,
-                },
                 "branch_count": branch_count,
                 "fruits_eaten": fruits,
                 "weighted_fog_sum": fog,
@@ -155,6 +159,7 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
                     "constitution_count": snap.governance_constitution_count,
                     "fractal_depth": snap.governance_fractal_depth,
                 },
+                "shadow_instance_count": snap.shadow_instance_count,
                 "recursive_harness": recursive_harness,
             })
         }

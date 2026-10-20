@@ -168,9 +168,13 @@ Rust 侧审计口径（与 `audit` 同源，但独立重算，不信任历史报
 （而不是改冻结面让它变绿）。查看当前状态：MCP `consciousness_status` 的
 `recursive_harness` 块（`surface_ok` / `runs` / `completed_runs` / `adopted` / `failures`）。
 
-> 注意区分两个同名物：Rust `nt_mind_eval_harness::EvalHarness` 评的是**模型质量**，
-> `CoreSnapshot.harness` 统计的是它的事件数；本 skill 的 `nt_harness.py` 评的是
-> **agent surface 变更**。⛔ 不要合并，也不要拿 `harness.recent_event_count` 当本框架状态。
+> 注意区分两个同名物：Rust `nt_mind_eval_harness::EvalHarness` 评的是**模型质量**；
+> 本 skill 的 `nt_harness.py` 评的是 **agent surface 变更**。⛔ 不要合并。
+> （2026-10-20 勘误：意识快照里原有的 `harness` 块已**删除** —— 它的
+> `recent_event_count` / `compliance_execution_count` / `constitution_check_count`
+> 三个键**名不符实**，分别装的是 MARS 激活数之和、宪法条数、MARS S2 迭代数，
+> 且与 `mars` / `governance` 两块**完全重复**。真值看 `mars` / `governance`；
+> 本框架状态看 `recursive_harness` 块。）
 
 **域映射**：run 的自由域（如 `security-audit`）经 `--experience-domain` 或内置映射
 落到 `NT-*` 分支（security/shield/jailbreak → `NT-SHIELD`，其余默认 `NT-META`）。
