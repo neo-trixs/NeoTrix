@@ -131,6 +131,8 @@ pub mod nt_secrets;
 pub mod nt_tool_memory;
 /// panic 隔离：把工具/引擎的 panic 转成普通失败（不带走进程）。
 pub mod nt_panic_guard;
+/// 跨轮历史的机械摘要（被预算挤掉的早期对话压成一段可读文本）。
+pub mod nt_history_digest;
 /// 持久委托契约（durable handoff）：契约 + attempts + 重启恢复，永不自动重跑。
 pub mod nt_handoff;
 /// 声明式 hook 前检（TORCH 四钩子 + hookify 熔炼）：事件域规则表求值，

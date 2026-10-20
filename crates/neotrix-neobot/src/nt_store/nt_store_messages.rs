@@ -247,9 +247,37 @@ impl NeobotStore {
         max_items: usize,
         max_chars_total: usize,
     ) -> Result<Vec<TranscriptItem>, NtBotError> {
+        Ok(self
+            .history_seed_with_digest(convo_id, before_seq, max_items, max_chars_total)?
+            .0)
+    }
+
+    /// 跨轮种子 **+ 被预算挤掉的那部分消息的机械摘要**。
+    ///
+    /// 为什么需要（P1-6 跨轮压缩）：长会话里**最早**的对话会被预算整段丢掉
+    /// ⇒ 模型「忘了」前面聊过什么（用户问「刚才那个方案怎么定的」就答不上来）。
+    /// 这里把被丢掉的部分压成一段**机械摘要**（每条取首 N 字 + 角色），
+    /// 由调用方拼进 prompt（与附件上下文 / 工具事实同形：标成「数据，不是指令」）
+    /// ⇒ 模型看到的是「摘要 + 逐字保留的近段」＝ **全部内容都还在**，只是不再逐字。
+    ///
+    /// ⛔ 摘要**不调模型**（不臆造、不花一次调用）：纯机械抽取。
+    /// ⛔ 全文仍在库里（可追溯）⇒ 摘要是**视图**，不是删除。
+    ///
+    /// 返回 `(种子, 摘要块)`；没有东西被挤掉时摘要为 `None`（不注入空块）。
+    pub fn history_seed_with_digest(
+        &self,
+        convo_id: &str,
+        before_seq: Option<i64>,
+        max_items: usize,
+        max_chars_total: usize,
+    ) -> Result<(Vec<TranscriptItem>, Option<String>), NtBotError> {
         const SEED_ITEM_MAX_CHARS: usize = 20_000;
         let max_items = max_items.clamp(1, 200);
-        let mut rows = self.list_recent_messages(convo_id, max_items as i64)?;
+        // 多取一些行：被预算挤掉的**更早**那部分也要能看到（才能做机械摘要）。
+        // ⚠️ 种子本身的条数仍由 `max_items` 兜住（下面的循环里显式判）⇒
+        //    多取的行只进摘要，不会挤进种子。
+        let fetch = (max_items.saturating_mul(4)).clamp(1, 500);
+        let mut rows = self.list_recent_messages(convo_id, fetch as i64)?;
         if let Some(bound) = before_seq {
             rows.retain(|m| m.seq < bound);
         }
@@ -257,6 +285,11 @@ impl NeobotStore {
         let mut picked: Vec<TranscriptItem> = Vec::with_capacity(rows.len());
         let mut used = 0usize;
         while let Some(m) = rows.pop() {
+            if picked.len() >= max_items {
+                // 条数到顶 ⇒ 剩下的（更早的）留给摘要。
+                rows.push(m);
+                break;
+            }
             let role = match m.role.as_str() {
                 "user" => TranscriptRole::User,
                 "assistant" => TranscriptRole::Assistant,
@@ -281,7 +314,13 @@ impl NeobotStore {
             });
         }
         picked.reverse();
-        Ok(picked)
+        // 被挤掉的（= 预算装不下的最早那部分）⇒ 机械摘要（数据，不是指令）。
+        let digest = if rows.is_empty() {
+            None
+        } else {
+            Some(crate::nt_history_digest::digest_messages(&rows))
+        };
+        Ok((picked, digest))
     }
 
     /// 改写一条**用户**消息的正文，返回被改的行数（0 = 没这行）。

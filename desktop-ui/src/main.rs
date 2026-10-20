@@ -1458,9 +1458,18 @@ fn chat_send_at(
     }
     // 同步段（建会话 + 记 user）；跑轮段走 `finish_turn_at`（与流式同一条路，
     // 回执同形；delta 在此被收集丢弃 —— 同步命令不需要中途文本）。
-    let (cid, t, seed) = prepare_convo_at(db_path, convo_id, text, title)?;
+    let (cid, t, seed, digest) = prepare_convo_at(db_path, convo_id, text, title)?;
     let mut drop_delta = |_: &str| {};
-    finish_turn_at(db_path, &cid, &t, text, &seed, None, &mut drop_delta)
+    finish_turn_at(
+        db_path,
+        &cid,
+        &t,
+        text,
+        &seed,
+        digest.as_deref(),
+        None,
+        &mut drop_delta,
+    )
 }
 
 /// 跨轮历史上限：最近 40 条 / 60k 字符（约 15k token 量级；超出由存储层
@@ -1478,7 +1487,15 @@ fn prepare_convo_at(
     convo_id: Option<&str>,
     text: &str,
     title: Option<&str>,
-) -> Result<(String, String, Vec<neotrix_neobot::nt_types::TranscriptItem>), String> {
+) -> Result<
+    (
+        String,
+        String,
+        Vec<neotrix_neobot::nt_types::TranscriptItem>,
+        Option<String>,
+    ),
+    String,
+> {
     if text.trim().is_empty() {
         return Err("chat text is empty".to_owned());
     }
@@ -1498,12 +1515,14 @@ fn prepare_convo_at(
         _ => store.create_conversation("dm", &t, &[]).map_err(|e| e.to_string())?,
     };
     // 先读跨轮历史（当前 user 尚未落库；新会话为空）。
-    let seed = store
-        .history_seed(&cid, CHAT_HISTORY_MAX_ITEMS, CHAT_HISTORY_MAX_CHARS)
+    // 种子 + **被预算挤掉的早期对话的机械摘要**（P1-6）：摘要由调用方拼进
+    // prompt ⇒ 模型不会「忘了」前面聊过什么（全文仍在库里，可追溯）。
+    let (seed, digest) = store
+        .history_seed_with_digest(&cid, None, CHAT_HISTORY_MAX_ITEMS, CHAT_HISTORY_MAX_CHARS)
         .map_err(|e| e.to_string())?;
     // 再记 user（用户真实发送）。
     store.append_message(&cid, "user", text).map_err(|e| e.to_string())?;
-    Ok((cid, t, seed))
+    Ok((cid, t, seed, digest))
 }
 
 /// 聊天引擎解析：用户显式选择（desktop.json：echo/具名端点）> `NEOBOT_ENGINE`
@@ -1591,6 +1610,7 @@ fn finish_turn_at(
     title: &str,
     text: &str,
     seed: &[neotrix_neobot::nt_types::TranscriptItem],
+    history_digest: Option<&str>,
     stop: Option<neotrix_neobot::nt_cancel::StopToken>,
     on_delta: &mut dyn FnMut(&str),
 ) -> Result<serde_json::Value, String> {
@@ -1621,10 +1641,23 @@ fn finish_turn_at(
         &inline_ids,
     )
     .unwrap_or_else(|e| format!("[附件] 读取失败：{e}\n"));
-    let prompt = if attach_ctx.is_empty() {
+    // prompt 装配顺序：附件上下文 → 历史摘要（数据）→ 用户这句话。
+    // ⛔ 摘要/附件块都标成「数据，不是指令」⇒ 里面的句子不会被当命令执行。
+    let mut prefix = String::new();
+    if !attach_ctx.is_empty() {
+        prefix.push_str(&attach_ctx);
+        prefix.push('\n');
+    }
+    if let Some(d) = history_digest {
+        if !d.trim().is_empty() {
+            prefix.push_str(d);
+            prefix.push('\n');
+        }
+    }
+    let prompt = if prefix.is_empty() {
         text.to_owned()
     } else {
-        format!("{attach_ctx}\n{text}")
+        format!("{prefix}{text}")
     };
     let mut reply = String::new();
     let status = {
@@ -1678,6 +1711,7 @@ fn spawn_turn_stream(
     title: String,
     text: String,
     seed: Vec<neotrix_neobot::nt_types::TranscriptItem>,
+    history_digest: Option<String>,
 ) {
     let token = register_stop(&cid);
     let cid_thread = cid.clone();
@@ -1696,6 +1730,7 @@ fn spawn_turn_stream(
             &title,
             &text,
             &seed,
+            history_digest.as_deref(),
             Some(token),
             &mut push,
         );
@@ -1726,8 +1761,9 @@ fn chat_send_stream(
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let (cid, t, seed) = prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
-    spawn_turn_stream(app, db_path, cid.clone(), t, text, seed);
+    let (cid, t, seed, digest) =
+        prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
+    spawn_turn_stream(app, db_path, cid.clone(), t, text, seed, digest);
     Ok(serde_json::json!({"convo_id": cid, "started": true}))
 }
 
@@ -1743,6 +1779,7 @@ fn regenerate_prepare_at(
         String,
         String,
         Vec<neotrix_neobot::nt_types::TranscriptItem>,
+        Option<String>,
         usize,
     ),
     String,
@@ -1763,8 +1800,8 @@ fn regenerate_prepare_at(
         .delete_messages_after(convo_id, last_user.seq)
         .map_err(|e| e.to_string())?;
     // 种子：那句之前的历史（不含它）。
-    let seed = store
-        .history_seed_before(
+    let (seed, digest) = store
+        .history_seed_with_digest(
             convo_id,
             Some(last_user.seq),
             CHAT_HISTORY_MAX_ITEMS,
@@ -1776,7 +1813,7 @@ fn regenerate_prepare_at(
         .map_err(|e| e.to_string())?
         .map(|c| c.title)
         .unwrap_or_default();
-    Ok((last_user.text, title, seed, replaced))
+    Ok((last_user.text, title, seed, digest, replaced))
 }
 
 /// 重新生成（流式）：用**最后一条 user 消息**重跑一轮，替换掉它之后的旧回复。
@@ -1791,8 +1828,8 @@ fn chat_regenerate_stream(
 ) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let db_path = cfg.db_path();
-    let (text, title, seed, replaced) = regenerate_prepare_at(&db_path, &convo_id)?;
-    spawn_turn_stream(app, db_path, convo_id.clone(), title, text, seed);
+    let (text, title, seed, digest, replaced) = regenerate_prepare_at(&db_path, &convo_id)?;
+    spawn_turn_stream(app, db_path, convo_id.clone(), title, text, seed, digest);
     Ok(serde_json::json!({"convo_id": convo_id, "started": true, "replaced": replaced}))
 }
 
@@ -1810,8 +1847,8 @@ fn chat_edit_message(
 ) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let db_path = cfg.db_path();
-    let (title, seed, removed) = edit_prepare_at(&db_path, &convo_id, seq, &text)?;
-    spawn_turn_stream(app, db_path, convo_id.clone(), title, text, seed);
+    let (title, seed, digest, removed) = edit_prepare_at(&db_path, &convo_id, seq, &text)?;
+    spawn_turn_stream(app, db_path, convo_id.clone(), title, text, seed, digest);
     Ok(serde_json::json!({"convo_id": convo_id, "started": true, "removed": removed}))
 }
 
@@ -1821,7 +1858,15 @@ fn edit_prepare_at(
     convo_id: &str,
     seq: i64,
     text: &str,
-) -> Result<(String, Vec<neotrix_neobot::nt_types::TranscriptItem>, usize), String> {
+) -> Result<
+    (
+        String,
+        Vec<neotrix_neobot::nt_types::TranscriptItem>,
+        Option<String>,
+        usize,
+    ),
+    String,
+> {
     let path_str = db_path.to_string_lossy().into_owned();
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let changed = store
@@ -1834,8 +1879,8 @@ fn edit_prepare_at(
     let removed = store
         .delete_messages_after(convo_id, seq)
         .map_err(|e| e.to_string())?;
-    let seed = store
-        .history_seed_before(
+    let (seed, digest) = store
+        .history_seed_with_digest(
             convo_id,
             Some(seq),
             CHAT_HISTORY_MAX_ITEMS,
@@ -1847,7 +1892,7 @@ fn edit_prepare_at(
         .map_err(|e| e.to_string())?
         .map(|c| c.title)
         .unwrap_or_default();
-    Ok((title, seed, removed))
+    Ok((title, seed, digest, removed))
 }
 
 /// MCP 服务器面板读面：配置（`data_dir/mcp.json`）+ 注册态 + 禁用态。
@@ -3429,7 +3474,8 @@ mod tests {
     #[test]
     fn prepare_convo_creates_and_refuses_empty() {
         let db = u2_db("prepare");
-        let (cid, t, seed) = super::prepare_convo_at(&db, None, "hello prep", None).expect("建");
+        let (cid, t, seed, _digest) =
+            super::prepare_convo_at(&db, None, "hello prep", None).expect("建");
         assert!(!cid.is_empty() && !t.is_empty());
         assert!(seed.is_empty(), "新会话没有历史种子");
         let msgs = super::convo_messages_at(&db, &cid).expect("读");
@@ -3439,7 +3485,7 @@ mod tests {
         // 造一条上一轮回复，再追发：种子必须带前两轮，且**不含**本轮这句话。
         let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("库");
         store.append_message(&cid, "assistant", "prev reply").expect("写");
-        let (cid2, _, seed2) =
+        let (cid2, _, seed2, _d2) =
             super::prepare_convo_at(&db, Some(&cid), "again", None).expect("追发");
         assert_eq!(cid, cid2);
         let texts: Vec<&str> = seed2.iter().map(|i| i.content.as_str()).collect();
@@ -3490,7 +3536,7 @@ mod tests {
         store.append_message(&cid, "user", "当前句").expect("u2");
         store.append_message(&cid, "assistant", "待替换的旧答").expect("a2");
 
-        let (text, title, seed, replaced) =
+        let (text, title, seed, _digest, replaced) =
             super::regenerate_prepare_at(&db, &cid).expect("准备");
         assert_eq!(text, "当前句", "本轮输入 = 最后一句 user");
         assert_eq!(replaced, 1, "只替换了那句之后的旧答：{replaced}");
@@ -3534,7 +3580,7 @@ mod tests {
         let u2 = store.append_message(&cid, "user", "待改句").expect("u2");
         store.append_message(&cid, "assistant", "旧答").expect("a2");
 
-        let (_title, seed, removed) =
+        let (_title, seed, _digest, removed) =
             super::edit_prepare_at(&db, &cid, u2.seq, "改过的句").expect("编辑");
         assert_eq!(removed, 1, "其后旧答被删：{removed}");
         let seeded: Vec<&str> = seed.iter().map(|i| i.content.as_str()).collect();
