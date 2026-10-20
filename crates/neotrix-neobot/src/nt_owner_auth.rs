@@ -90,7 +90,10 @@ pub fn require_owner_auth(reason: &str, cache_dir: &Path) -> Result<(), OwnerAut
         .arg(reason)
         .output()
         .map_err(|e| OwnerAuthError::Setup(format!("无法执行 {}：{e}", helper.display())))?;
-    classify_exit(output.status.code(), &String::from_utf8_lossy(&output.stderr))
+    classify_exit(
+        output.status.code(),
+        &String::from_utf8_lossy(&output.stderr),
+    )
 }
 
 /// 取（必要时编译）辅助程序路径 `<cache_dir>/bin/nt_owner_auth`。
@@ -173,7 +176,10 @@ mod tests {
         // None = 未正常退出（疑似信号终止），同样判 Setup。
         match classify_exit(None, "killed") {
             Err(OwnerAuthError::Setup(reason)) => {
-                assert!(reason.contains("无退出码"), "Setup 消息应说明无退出码：{reason}");
+                assert!(
+                    reason.contains("无退出码"),
+                    "Setup 消息应说明无退出码：{reason}"
+                );
             }
             other => panic!("期望 Setup，实得 {other:?}"),
         }

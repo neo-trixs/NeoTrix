@@ -255,7 +255,9 @@ fn test_reexport_only_detection() {
         "//! docs\npub use crate::x::{\n    a, b,\n    c as d,\n};\n"
     ));
     // 反向：多行收尾行夹带逻辑（`};` 后跟 const）
-    assert!(!is_reexport_only("pub use a::{\n    b,\n}; const X: u8 = 1;\n"));
+    assert!(!is_reexport_only(
+        "pub use a::{\n    b,\n}; const X: u8 = 1;\n"
+    ));
     // 反向：单行夹带第二条语句
     assert!(!is_reexport_only("pub use a; pub fn real();\n"));
     // 反向：多行未闭合
