@@ -63,6 +63,7 @@
   - `6b0495a` feat(ops): a rollback rehearsal and a host hardening check
   - `00d1088` feat: CSV in and out, generic checklists, and an outbox for queued messages
   - `d3d966d` feat: a transition can trigger an action, attachments, and per-currency positions
+  - `5fe6af5` feat: masked exports, the product import, contracts with a version chain, and a rate sheet
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -252,6 +253,23 @@
     我改的是事件路径）⇒ 没红；改对位置后立刻红 ⇒ **探针必须打在用例真正走的那条路径上**。
   - **上线演练**：无 VM 路径 **80/80 全绿**（新增 5 项），exit 0；恢复后 `schema_version=16`。
   - **计数**：测试 210 → **250**（domain 169 / store 24 / E2E 28 / 契约门 1 / API unit 8）。
+- [x] **第十五次执行（2026-10-20 晚：导出脱敏 + 商品导入 + 合同版本链 + 汇率表）**：
+  - **导出脱敏**（B10 一半）：默认脱敏（email/phone/姓名），`?redact=false` 需 **admin**
+    （sales ⇒ 403）；**公司名不脱敏**（生意不是个人信息）。
+  - **商品 CSV 导入**（B10 另一半）：按列名匹配（sku/name/unit）、**按 sku upsert**、
+    坏行报行号、`?dry_run=true`。
+  - **合同版本链**（B4 剩余半程）：新领域模块 `contract.rs`（856 行 / 29 测试）——
+    **改价不覆盖旧值**（旧版本进 `contract_revisions`，版本 +1）；**已签署即终态**（409）。
+  - **汇率表 + 合并头寸**（X3 最后一块）：迁移 018 `fx_rates` + API `/v1/fx-rates`；
+    合并**按方向**匹配汇率，**没有可用汇率的币种进 `unconverted`、不进合计、
+    `complete=false`**——**绝不猜汇率**。
+    ⚠️ **子代理抓出我规格里的真 bug**：换算公式在**指数不同**的币种对（JPY→USD）
+    会算成 0 分 ⇒ 改用本仓 `FxSnapshot::convert` 语义（指数参与）✓。
+  - **变异证据（3 条探针，已还原）**：① 版本链不落库 ⇒ E2E 红；② 合并不读汇率 ⇒ 存储单测红；
+    ③ 导入只建不更新 ⇒ E2E 红。⚠️ 探针 ① **第一次没红**：E2E 读的是**响应里的内存态**，
+    没验证落库 ⇒ 补「重新读库」断言后才红（**弱断言的第三个变体**）。
+  - **上线演练**：无 VM 路径 **86/86 全绿**（新增 6 项），exit 0；恢复后 `schema_version=18`。
+  - **计数**：测试 250 → **310**（domain 216 / store 25 / E2E 31 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -365,7 +383,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 50 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d）。。
+- [x] `git cat-file -t` 核 51 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -493,6 +511,18 @@
 | 探针 M（付款不读） | 单跑该存储单测 | **红** |
 | 上线演练（无 VM） | `scripts/go-live-native.sh` | **80/80**，exit **0**（连续两次） |
 
+### 9.2f 第十五次执行追加（`5fe6af5`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **310 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 契约门 + OpenAPI 真解析 | `cargo test -p trade-api --test contract` · `scripts/check-openapi.py` | rc=0（**80 paths**，合法 YAML） |
+| 探针 P（版本链不落库） | 单跑该 E2E | **红**（第一次没红——只读了内存态；补「读库」断言后红） |
+| 探针 R（合并不读汇率） | 单跑该存储单测 | **红** |
+| 探针 O（导入只建不更新） | 单跑该 E2E | **红** |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **86/86**，exit **0**（连续两次） |
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
@@ -503,9 +533,10 @@
 - **k6 负载数字仍不存在**：脚本与判据就位，但**本机未装 k6** ⇒ 没跑过 ⇒ 不填数字。
 - ~~**工作流阶段 ↔ outbox 未挂钩**~~ → **已做**（`d3d966d`，见 §9.2e）：定义里的迁移可点名
   outbox 模板，推进即在同一事务里排队。
-- **合同/附件只有元数据** → **附件已进系统**（元数据 + 本地文件适配器 + 摘要校验）；
-  **仍缺**：**合同版本化**、**对象存储适配器**（现在只有本地文件实现）、附件与工作流动作的挂钩。
-- **导出不脱敏**：B10 的验收口径里写了「导出脱敏」，当前导出是明文 ⇒ **部分完成**。
+- **合同/附件只有元数据** → **已做**：附件（元数据 + 本地文件适配器 + 摘要校验）+
+  **合同版本链**；**仍缺**：**对象存储适配器**（现在只有本地文件实现）、
+  附件与工作流动作的挂钩、合同与报价的自动生成。
+- ~~**导出不脱敏**~~ → **已做**（默认脱敏，关脱敏需 admin）。
 - ~~**主机加固**~~ → **部分**：脚本与判据就位并在本机实跑（macOS ⇒ 多数项 UNKNOWN）；
   **部署机上的实证仍未取**（无公网主机/域名）。
 - **公网 ACME / 异地备份 / 多租户隔离 / 语义化 tag**：仍未做。
