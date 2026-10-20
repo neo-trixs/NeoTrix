@@ -1,7 +1,15 @@
-191
+190
 # 2026-10-18 数真（证据；非新增欠债）：
 #   157 为迁移前旧测值。迁移提交 399812d27（2026-10-14）实测已是 191
 #   （`git grep -c nt-unwired-spec 399812d27 -- crates neotrix-core` 逐文件
 #   对照 HEAD：delta=0，无任何文件增减）⇒ 157 失真；本门在迁移后因
 #   parents[2] 空转（2026-10-17 修复）未暴露差异。191 = 修复后判据下首个
 #   干净检出实测值，且此后无新增。下次收紧/增长请附同款逐文件证据。
+#
+# 2026-10-20 收紧 191 → 190（逐文件证据）：
+#   `git grep -c nt-unwired-spec <rev> -- crates neotrix-core` 逐文件对照
+#   ec6ae3bb7 vs HEAD：唯一差异 = gateway/types.rs 1 → 0，其余 133 文件计数全同。
+#   该标记在 ec6ae3bb7 指向 `CallEvent.success`（"本字段零读点"），
+#   提交 6d22c5960 已给出读点：observability.rs:533（出口 JSONL 记 success）
+#   + intelligence.rs:263（近期成功率）⇒ 规格已接线，标记移除合法。
+#   HEAD 与工作树实测均为 133 文件 / 190 标记（工作树无 WIP 影响计数）。
