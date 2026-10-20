@@ -703,6 +703,11 @@ jobs:
       - name: realprobe gate selftest (fixtures A–F, no GUI)
         run: python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest
 
+      # 真窗 e2e 跑法的**判据自证**（不碰 GUI、不起进程）：空闲判据 / 屏幕锁判据 /
+      # 二进制新鲜度判据三件套。⛔ 真跑不进 CI（要抢前台 + 抢焦点，CI 机器无 GUI）。
+      - name: neobot e2e runner selftest (idle/lock/freshness predicates, no GUI)
+        run: python3 plugins/scripts/ops/nt_neobot_e2e_run.py --selftest
+
       # 顺手把 `neotrix-neobot` 也拉进来：它是**叶子 crate**（无 `neotrix` 依赖）
       #   ⇒ 依赖子树已被上一条编好，几乎不额外花时间，却白拿 479 条测试
       #   —— 而这 479 条此前**从未**在任何 CI 路径上跑过
