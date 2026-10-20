@@ -196,10 +196,11 @@ $H scan --tree . --surface "$S" --mode repo --strict
 | `audit` 报 `latest run: frozen file changed since run` | 被采纳的结果已不可复现（或冻结面被中途替换） | 重跑一轮；⛔ 不要改 `frozen.json` |
 | `audit` 报 `lacks the self-loop experience.json` | 旧格式 / 手工塞进 library 的条目 | 重新 `adopt` |
 | `publish` 报 `neotrix-experience CLI not found` | 未安装 / PATH 不含 | `cargo install --path neotrix-core --bin neotrix-experience` 或 `--experience-cli` |
+| `scan`/`status` 报缺 `--surface`/`--run` 的**用法错（退出 2）** | 参数省略（2026-10-20 前是 traceback 崩溃：空 `--surface` 变 `Path('.')`） | `scan` 省略 `--surface` 会回落仓内 surface；`status` 省略 `--run` 会取 runs_dir 最新 run；其余命令必须给 `--run` |
 
 ## 9. 收工检查表
 
-- [ ] `--selftest` → 31/31
+- [ ] `--selftest` → 36/36
 - [ ] `scan --mode repo --strict` → PASS
 - [ ] `status` 的 `R/P` 与 `expected_R/expected_P` 相等
 - [ ] `selection.json.ratchet_ok == true`

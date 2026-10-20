@@ -231,9 +231,25 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 ### 9.6 构建/测试记录（cargo）
 
-⏳ **待填**（共享 `target/debug/.cargo-lock` 长队，见 9.7）。计划命令：
-`cargo check -p neotrix --lib` → `cargo test -p neotrix --lib nt_core_recursive_harness` →
-`cargo check -p neotrix --bin neotrix`（`entry/consciousness.rs` 属 bin，`--lib` 不覆盖）。
+**Rust 侧探针（无需 cargo 锁）**：把 `nt_core_recursive_harness.rs` 抽出 + 桩化
+`SelfTest`/`ConsciousnessTree`，用 `rustc --test` 直接编（`-L dependency=target/debug/deps`
++ `--extern serde_json/glob/sha2/tempfile`）：**13/13 夹具通过、0 error**。
+探针首跑抓到 2 个真缺陷（都已修）：
+
+| # | 缺陷 | 性质 |
+|---|---|---|
+| A | `string_list_opt("forbidden_markers")` 返回 `Option<Vec<String>>`，却按 `&[String]` 传参 | **编不过**（E0308）。改成「未写时回落到与 `nt_harness.py` 同一份 `DEFAULT_FORBIDDEN_MARKERS`」——顺带补上「没写=这道检查被静默关掉」的口径缺口 |
+| B | `format!("{:x}", h.finalize())` — `GenericArray` 的 `LowerHex` 在本仓 feature 集下**不成立** | **编不过**（E0277）。改为 `map(\|b\| format!("{b:02x}")).collect()`（本仓既有写法） |
+| C | 夹具 `audit_rejects_budget_identity_violation` 按 k=2 生成 8R+6P = 正好满足 4k/3k | **这道门在该夹具下结构上不可能失败**（「报 PASS 却结构上不可能失败」的测试版）。加 `ledger_k` 让 run.json 说 k=2、账本记 k=1 |
+
+> 探针存在的理由：共享 `target/` 排队 20 分钟才拿到锁，且**依赖 crate `neotrix-neobot`
+> 的他窗 WIP 当场编不过**（`could not find nt_secrets`，mtime < 60s 的中间态）⇒
+> 「整仓 cargo 绿」在共享工作树里根本不是可复现的判据。
+
+**cargo 整检**（`cargo check -p neotrix --lib`）：✅ **rc=0**（`Finished dev profile in 1m18s`，
+日志 `$T/opencode/nt_check2.log`）。后续两条也已绿：`cargo test -p neotrix --lib recursive_harness`
+→ **15 passed / 0 failed**；`cargo check -p neotrix --bin neotrix` → **rc=0**（5m42s，
+`entry/consciousness.rs` 属 bin，`--lib` 不覆盖，故单列）。日志 `$T/opencode/nt_test1.log`。
 
 ### 9.7 环境病灶（本轮取证，建议单独立项）
 
@@ -252,9 +268,50 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 ### 9.8 未做（诚实清单）
 
-1. Rust 编译 + 单测（等锁，见 9.6）；
-2. 真实 `publish` 到 KB（`neotrix-experience absorb -`）——要等 Rust 绿；
+1. ~~Rust 编译~~ → 见 §9.9（`cargo check --lib` 已 rc=0；单测/bin 检查在跑）；
+2. 真实 `publish` 到 KB（`neotrix-experience absorb -`）——经验载荷已就绪，见 §9.9 状态表；
 3. 隧道/反弹 shell 判据（P-2-005 + pj R2，同批做）；
 4. `run` 产物**不入库**：`.neotrix/harness/runs/` 已 gitignore——因为 `frozen.json` 钉死的是
    「当时那一刻」的评测器/语料哈希，而评测器会合法演化，提交旧 run 等于给未来留一个必红的门。
+
+### 9.9 提交与状态（实时，供他窗去重）
+
+| 项 | 值 |
+|---|---|
+| 本轮提交 | `d91675433`（15 文件，+1894/−20，分支 `feat/multi-agent-absorb-2026-10-08`） |
+| 归属自查 | `git log -S 'nt_meta_harness_surface' -- neotrix-core/src` → 只此一笔；`--name-only` 无他窗文件 |
+| 前序提交 | `ddafc7060`（框架）· `63240c8fb`（冒烟死夹具）· `765d40e45`（交接补记） |
+
+**状态表**（⛔ 别人别重做）：
+
+| 环节 | 状态 | 证据 |
+|---|---|---|
+| Python 框架 36 条自证 | ✅ | `nt_harness.py --selftest` = 36/36 |
+| 真仓 scan/audit/require-run | ✅ | PASS / `failures: []` / rc=1 |
+| Rust 模块类型+夹具（探针） | ✅ | `rustc --test` 直编：13/13 |
+| Rust `cargo check --lib`（全接线） | ✅ | rc=0，`Finished dev profile in 1m18s`（日志 `$T/opencode/nt_check2.log`） |
+| Rust 单测（`cargo test --lib recursive_harness`） | ✅ | **15 passed / 0 failed**（13 模块夹具 + 2 守卫测试；`test_rc=0`，0.13s） |
+| `cargo check --bin neotrix`（覆盖 `entry/consciousness.rs`） | ✅ | rc=0，`Finished dev profile in 5m42s`（日志 `$T/opencode/nt_test1.log`） |
+| 真 KB `publish`（经验内化） | ✅ | `absorb -` 3 条 NT-META，收据 `smelt_22_1792466654`（见下） |
+| 隧道/反弹 shell 判据 | ⏳ 未做 | 挂 P-2-005 + pj R2 |
+
+**内化到 KB 的经验（`experience.json` 语义，域 `NT-META`）**——吸收本轮的元教训：
+
+1. `rule`：门工具缺参时必须**可读报错**，不许 traceback（崩溃不是红，会让人绕过门）。
+2. `defect`：夹具必须自证会失败——「按 k 生成账本再断言账本不符」= 结构上不可能失败的门。
+3. `insight`：共享 `target/` 下「整仓 cargo 绿」不是可复现判据（他窗 WIP 是中间态）；
+   小模块用 `rustc --test` + `-L dependency=target/debug/deps` 直编探针可在无锁情况下拿到真结论。
+
+**已真跑（2026-10-20 11:24，非 dry-run）**：
+
+```
+$ neotrix-experience absorb - < <3 条 NT-META 经验>.json
+[absorb] 3 entries from harness_selfloop-20261020 (cycle=22)
+[absorb] REA→RSI 养料收据 written: smelt_22_1792466654 (written=3, conf=0.50)
+[distill] 1 条能力模式 + 1 条意识体维度 insight；3 条原始经验标记 distilled
+```
+
+⚠️ **副作用披露**（工具行为，⛔ 非手改）：`absorb` 触发的自动蒸馏往
+`.neotrix/capability_registry.json` 追加了 2 条迭代目标——该文件是**多窗共用的工具生成物**
+（本次 diff 里 504 行绝大多数来自他窗早前的蒸馏），本窗**未提交**它，只在此记录归属。
 
