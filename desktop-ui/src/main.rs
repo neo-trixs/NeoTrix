@@ -172,6 +172,7 @@ fn main() {
             chat_send,
             chat_send_stream,
             chat_regenerate_stream,
+            chat_edit_message,
             chat_cancel,
             convo_cost,
             plugin_disable,
@@ -1567,22 +1568,20 @@ fn finish_turn_at(
 /// 逐 delta 推 `chat-delta` 事件，收尾推 `chat-done`（成功/失败都推 ——
 /// 前端不靠“没消息”猜结果）。取消走 `chat_cancel`（同 convo 登记令牌）。
 /// OpenUI 流式纪律熔炼：错误压到结束（`chat-done` 才结算），中途只追加文本。
-#[tauri::command]
-fn chat_send_stream(
+/// 起一轮**后台**跑轮并把 delta/done 事件发到前端。
+///
+/// 发送 / 重新生成 / 编辑并重跑**共用**这一条路（事件形状、取消令牌、
+/// 收尾口径必须一致 ⇒ 复制三份必然漂移）。
+fn spawn_turn_stream(
     app: tauri::AppHandle,
-    convo_id: Option<String>,
+    db_path: std::path::PathBuf,
+    cid: String,
+    title: String,
     text: String,
-    title: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
-    let db_path = cfg.db_path();
-    if let Some(parent) = db_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let (cid, t, seed) = prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
+    seed: Vec<neotrix_neobot::nt_types::TranscriptItem>,
+) {
     let token = register_stop(&cid);
     let cid_thread = cid.clone();
-    let db_thread = db_path.clone();
     std::thread::spawn(move || {
         let cid_emit = cid_thread.clone();
         let app_emit = app.clone();
@@ -1593,9 +1592,9 @@ fn chat_send_stream(
             );
         };
         let done = finish_turn_at(
-            &db_thread,
+            &db_path,
             &cid_thread,
-            &t,
+            &title,
             &text,
             &seed,
             Some(token),
@@ -1614,6 +1613,22 @@ fn chat_send_stream(
             }
         }
     });
+}
+
+#[tauri::command]
+fn chat_send_stream(
+    app: tauri::AppHandle,
+    convo_id: Option<String>,
+    text: String,
+    title: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let db_path = cfg.db_path();
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let (cid, t, seed) = prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
+    spawn_turn_stream(app, db_path, cid.clone(), t, text, seed);
     Ok(serde_json::json!({"convo_id": cid, "started": true}))
 }
 
@@ -1678,41 +1693,62 @@ fn chat_regenerate_stream(
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let db_path = cfg.db_path();
     let (text, title, seed, replaced) = regenerate_prepare_at(&db_path, &convo_id)?;
-    let token = register_stop(&convo_id);
-    let cid_thread = convo_id.clone();
-    let db_thread = db_path.clone();
-    std::thread::spawn(move || {
-        let cid_emit = cid_thread.clone();
-        let app_emit = app.clone();
-        let mut push = |delta: &str| {
-            let _ = app_emit.emit(
-                "chat-delta",
-                serde_json::json!({"convo_id": cid_emit, "delta": delta}),
-            );
-        };
-        let done = finish_turn_at(
-            &db_thread,
-            &cid_thread,
-            &title,
-            &text,
-            &seed,
-            Some(token),
-            &mut push,
-        );
-        take_stop(&cid_thread);
-        match done {
-            Ok(v) => {
-                let _ = app.emit("chat-done", v);
-            }
-            Err(e) => {
-                let _ = app.emit(
-                    "chat-done",
-                    serde_json::json!({"convo_id": cid_thread, "error": e}),
-                );
-            }
-        }
-    });
+    spawn_turn_stream(app, db_path, convo_id.clone(), title, text, seed);
     Ok(serde_json::json!({"convo_id": convo_id, "started": true, "replaced": replaced}))
+}
+
+/// 编辑用户消息并重跑（流式，与重新生成同一条事件路）。
+///
+/// 语义：改写**那一句 user 消息** ⇒ 它之后的全部消息作废（删）⇒ 用新句重跑一轮。
+/// ⛔ 只许改 user 行（assistant 行是重新生成的产物）。
+/// ⛔ 种子 = 那句**之前**的历史（不含它）—— 同「重新生成」纪律。
+#[tauri::command]
+fn chat_edit_message(
+    app: tauri::AppHandle,
+    convo_id: String,
+    seq: i64,
+    text: String,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let db_path = cfg.db_path();
+    let (title, seed, removed) = edit_prepare_at(&db_path, &convo_id, seq, &text)?;
+    spawn_turn_stream(app, db_path, convo_id.clone(), title, text, seed);
+    Ok(serde_json::json!({"convo_id": convo_id, "started": true, "removed": removed}))
+}
+
+/// 编辑的**准备**（纯 store 逻辑，可单测）：改写该句 → 删掉其后的旧消息 → 取种子。
+fn edit_prepare_at(
+    db_path: &std::path::Path,
+    convo_id: &str,
+    seq: i64,
+    text: &str,
+) -> Result<(String, Vec<neotrix_neobot::nt_types::TranscriptItem>, usize), String> {
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let changed = store
+        .update_user_message_text(convo_id, seq, text)
+        .map_err(|e| e.to_string())?;
+    if changed == 0 {
+        return Err(format!("没有可编辑的用户消息（seq={seq}）"));
+    }
+    // 改了这句 ⇒ 其后的旧消息作废。
+    let removed = store
+        .delete_messages_after(convo_id, seq)
+        .map_err(|e| e.to_string())?;
+    let seed = store
+        .history_seed_before(
+            convo_id,
+            Some(seq),
+            CHAT_HISTORY_MAX_ITEMS,
+            CHAT_HISTORY_MAX_CHARS,
+        )
+        .map_err(|e| e.to_string())?;
+    let title = store
+        .get_conversation(convo_id)
+        .map_err(|e| e.to_string())?
+        .map(|c| c.title)
+        .unwrap_or_default();
+    Ok((title, seed, removed))
 }
 
 /// U2 取消在飞的轮（同 convo 登记令牌置位；无在飞即 `cancelled: false`）。
@@ -3330,6 +3366,41 @@ mod tests {
         assert!(
             super::regenerate_prepare_at(&db, &empty).is_err(),
             "无 user 消息必须拒"
+        );
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// 编辑用户消息：改写该句 + 其后消息作废 + 种子不含该句。
+    #[test]
+    fn edit_rewrites_user_message_and_clears_after() {
+        let db = u2_db("edit");
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("开库");
+        let cid = store.create_conversation("dm", "edit", &[]).expect("会话");
+        store.append_message(&cid, "user", "第一句").expect("u1");
+        let u2 = store.append_message(&cid, "user", "待改句").expect("u2");
+        store.append_message(&cid, "assistant", "旧答").expect("a2");
+
+        let (_title, seed, removed) =
+            super::edit_prepare_at(&db, &cid, u2.seq, "改过的句").expect("编辑");
+        assert_eq!(removed, 1, "其后旧答被删：{removed}");
+        let seeded: Vec<&str> = seed.iter().map(|i| i.content.as_str()).collect();
+        assert_eq!(seeded, vec!["第一句"], "种子不含被改那句：{seeded:?}");
+        let msgs = super::convo_messages_at(&db, &cid).expect("读消息");
+        let texts: Vec<&str> = msgs["messages"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .map(|m| m["text"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(
+            texts,
+            vec!["第一句", "改过的句"],
+            "改写生效、旧答没了：{texts:?}"
+        );
+        // 无此行 / 非 user 行即拒（不许静默成功）。
+        assert!(
+            super::edit_prepare_at(&db, &cid, 99_999, "x").is_err(),
+            "无此行必须拒"
         );
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }

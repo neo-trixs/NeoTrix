@@ -267,6 +267,15 @@ svg{display:block}
 .attach-chip .chip-size{color:var(--panel-muted-2);font-size:11px;flex:none}
 .attach-chip .chip-x{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;color:var(--panel-muted-2);flex:none}
 .attach-chip .chip-x:hover{background:var(--row-hover);color:var(--danger)}
+/* 编辑用户消息：行内输入框（保存后服务端改写该句并重跑）。 */
+.edit-box{
+  width:min(78%,520px);min-height:64px;resize:vertical;
+  border:1px solid var(--panel-line-2);border-radius:12px;
+  background:var(--panel-2);color:var(--panel-copy);
+  padding:10px 12px;font-size:13px;line-height:1.5;outline:0;font-family:inherit;
+}
+.edit-box:focus{border-color:var(--panel-line)}
+.edit-bar{gap:6px;padding-top:6px}
 /* 附件路径行：撤掉 NSOpenPanel（依赖内 NULL panic 面）后的写入口。
    Enter 添加；路径支持 ~/ 展开，必须是绝对路径。 */
 .attach-path{display:flex;align-items:center;gap:8px;padding:0 4px 8px}
@@ -892,6 +901,7 @@ const ICONS = {
   gear: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
   settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
   plugin: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  pencil: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="M15 5l4 4"/>',
 };
 function iconSVG(name, size) {
   const body = ICONS[name] || "";
@@ -2105,6 +2115,16 @@ function appendMessageRow(log, m) {
     else toast("剪贴板不可用", "error");
   };
   actions.appendChild(cp);
+  // 编辑（仅用户消息）：改写那一句 ⇒ 其后回复作废并重跑（服务端做清场）。
+  if (role === "user") {
+    const ed = document.createElement("button");
+    ed.className = "mini-btn edit-btn";
+    ed.title = "编辑这条消息（保存后重跑）";
+    ed.setAttribute("aria-label", "编辑");
+    ed.innerHTML = iconSVG("pencil", 14);
+    ed.onclick = () => { if (window.editUserMessage) window.editUserMessage(m, row); };
+    actions.appendChild(ed);
+  }
   body.appendChild(actions);
   row.appendChild(body);
   log.appendChild(row);
@@ -2253,6 +2273,21 @@ function initChat() {
     // 两路注册全成后才置位：注册失败保持未 done ⇒ 下次发送可重试（曾因先置位⇒首败毒化，症状=静默丢消息）。
     ensureStream.done = true;
   };
+  // 流式行装配（发送 / 重新生成 / 编辑重跑共用一条路）。
+  const mountStreamRow = () => {
+    const row = document.createElement("div");
+    row.className = "msg-row bot"; row.id = "chat-stream";
+    const body = document.createElement("div"); body.className = "msg-body";
+    const bubble = document.createElement("div"); bubble.className = "bubble bot typing";
+    bubble.appendChild(workingIndicator());
+    body.appendChild(bubble); row.appendChild(body);
+    log.appendChild(row);
+    if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+    stopBtn.hidden = false;
+    $("top-status").classList.add("show");
+    syncSendBtn();
+    stopBtn.disabled = false;
+  };
   const send = async () => {
     const text = input.value;
     if (!text.trim() || flightId) return;
@@ -2273,18 +2308,7 @@ function initChat() {
       activeConvo = res.convo_id;
       opsPollStart(res.convo_id);   // 运行期操作流：把 tasks/steps 新行实时挂进对话流
       // 流式行 = rakazo progress 行：气泡先三点，后真文（演示线程无逐条头像）。
-      const row = document.createElement("div");
-      row.className = "msg-row bot"; row.id = "chat-stream";
-      const body = document.createElement("div"); body.className = "msg-body";
-      const bubble = document.createElement("div"); bubble.className = "bubble bot typing";
-      bubble.appendChild(workingIndicator());
-      body.appendChild(bubble); row.appendChild(body);
-      log.appendChild(row);
-      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
-      stopBtn.hidden = false;
-      $("top-status").classList.add("show");
-      syncSendBtn();
-      stopBtn.disabled = false;
+      mountStreamRow();
       $("chat-status").textContent = "流式中…（可取消）";
       syncTopbar();
     } catch (e) {
@@ -2309,23 +2333,59 @@ function initChat() {
       flightId = res.convo_id;
       streamBuf = "";
       opsPollStart(res.convo_id);
-      const row = document.createElement("div");
-      row.className = "msg-row bot"; row.id = "chat-stream";
-      const body = document.createElement("div"); body.className = "msg-body";
-      const bubble = document.createElement("div"); bubble.className = "bubble bot typing";
-      bubble.appendChild(workingIndicator());
-      body.appendChild(bubble); row.appendChild(body);
-      log.appendChild(row);
-      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
-      stopBtn.hidden = false;
-      $("top-status").classList.add("show");
-      syncSendBtn();
-      stopBtn.disabled = false;
+      mountStreamRow();
       $("chat-status").textContent = "重新生成中…（可取消）";
     } catch (e) {
       $("chat-status").textContent = "重新生成失败：" + e;
       await loadMessages(activeConvo).catch(() => {});
     }
+  };
+  // 编辑用户消息：行内改写 → 服务端改写该句并清场 → 用新句重跑（流式同路）。
+  window.editUserMessage = async (m, row) => {
+    if (flightId || !activeConvo) return;
+    const body = row && row.querySelector(".msg-body");
+    const bubble = body && body.querySelector(".bubble");
+    if (!body || !bubble) return;
+    if (body.querySelector(".edit-box")) return;
+    try { await ensureStream(); }
+    catch (e) { $("chat-status").textContent = "编辑失败（事件通道注册）：" + (e?.message || e); return; }
+    const ta = document.createElement("textarea");
+    ta.className = "edit-box";
+    ta.value = m.text || "";
+    const bar = document.createElement("div");
+    bar.className = "msg-actions edit-bar";
+    const save = document.createElement("button");
+    save.className = "mini-btn"; save.textContent = "保存并重跑";
+    const cancel = document.createElement("button");
+    cancel.className = "mini-btn"; cancel.textContent = "取消";
+    bar.appendChild(save); bar.appendChild(cancel);
+    bubble.style.display = "none";
+    body.insertBefore(ta, bubble);
+    body.insertBefore(bar, bubble);
+    ta.focus();
+    const close = () => { ta.remove(); bar.remove(); bubble.style.display = ""; };
+    cancel.onclick = close;
+    save.onclick = async () => {
+      const text = ta.value.trim();
+      if (!text) return toast("内容不能为空", "info");
+      save.disabled = true;
+      try {
+        const res = await invoke("chat_edit_message", { convoId: activeConvo, seq: m.seq, text: text });
+        close();
+        // 服务端已删该句之后的旧回复 ⇒ 屏上先撤（不闪两条）。
+        const rows = log.querySelectorAll(".msg-row.bot");
+        const lastBot = rows[rows.length - 1];
+        if (lastBot) lastBot.remove();
+        flightId = res.convo_id;
+        streamBuf = "";
+        opsPollStart(res.convo_id);
+        mountStreamRow();
+        $("chat-status").textContent = "已改写并重跑…（可取消）";
+      } catch (e) {
+        save.disabled = false;
+        toast("编辑失败：" + e, "error");
+      }
+    };
   };
   window.cancelFlight = async () => {
     if (!flightId) return;

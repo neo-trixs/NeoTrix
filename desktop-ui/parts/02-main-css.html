@@ -118,6 +118,15 @@
 .attach-chip .chip-size{color:var(--panel-muted-2);font-size:11px;flex:none}
 .attach-chip .chip-x{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;color:var(--panel-muted-2);flex:none}
 .attach-chip .chip-x:hover{background:var(--row-hover);color:var(--danger)}
+/* 编辑用户消息：行内输入框（保存后服务端改写该句并重跑）。 */
+.edit-box{
+  width:min(78%,520px);min-height:64px;resize:vertical;
+  border:1px solid var(--panel-line-2);border-radius:12px;
+  background:var(--panel-2);color:var(--panel-copy);
+  padding:10px 12px;font-size:13px;line-height:1.5;outline:0;font-family:inherit;
+}
+.edit-box:focus{border-color:var(--panel-line)}
+.edit-bar{gap:6px;padding-top:6px}
 /* 附件路径行：撤掉 NSOpenPanel（依赖内 NULL panic 面）后的写入口。
    Enter 添加；路径支持 ~/ 展开，必须是绝对路径。 */
 .attach-path{display:flex;align-items:center;gap:8px;padding:0 4px 8px}

@@ -284,6 +284,35 @@ impl NeobotStore {
         Ok(picked)
     }
 
+    /// 改写一条**用户**消息的正文，返回被改的行数（0 = 没这行）。
+    ///
+    /// ⛔ 只许改 `role='user'` 的行：assistant 行是「重新生成」的产物（改了它
+    /// 就会与后续轮次的历史不自洽）⇒ 改 assistant 行的需求走重新生成。
+    /// ⛔ 不改 `seq`（改 seq 会造成重号，破坏游标分页）。
+    ///
+    /// ⚠️ 改写**不删后续行**：调用方（桌面「编辑并重跑」）要自己决定
+    /// 「改了这句之后的消息作废」——见 [`Self::delete_messages_after`]。
+    pub fn update_user_message_text(
+        &self,
+        convo_id: &str,
+        seq: i64,
+        text: &str,
+    ) -> Result<usize, NtBotError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(NtBotError::Invalid("message text is empty".to_owned()));
+        }
+        if text.chars().count() > MESSAGE_MAX_CHARS {
+            return Err(NtBotError::Invalid(format!(
+                "message text exceeds {MESSAGE_MAX_CHARS} chars"
+            )));
+        }
+        Ok(self.conn.execute(
+            "UPDATE messages SET text=?1 WHERE convo_id=?2 AND seq=?3 AND role='user'",
+            params![text, convo_id, seq],
+        )?)
+    }
+
     /// 删掉某条消息**之后**（`seq` 严格大于）的全部消息，返回删除行数。
     ///
     /// 用途（重新生成）：用户那句保留，**它之后**的旧回复（assistant 行）被替换。
@@ -532,6 +561,32 @@ mod tests {
             .expect("截止种子");
         let texts: Vec<&str> = before.iter().map(|i| i.content.as_str()).collect();
         assert_eq!(texts, vec!["第一句", "第一答"], "截止种子不含当前句：{texts:?}");
+    }
+
+    /// 改写用户消息：只许改 user 行、`seq` 不变、空文本拒。
+    #[test]
+    fn 改写只许用户行且序号不变() {
+        let store = open();
+        let cid = store.create_conversation("dm", "edit", &[]).expect("会话");
+        let u1 = store.append_message(&cid, "user", "原句").expect("u1");
+        let a1 = store.append_message(&cid, "assistant", "旧答").expect("a1");
+        assert_eq!(
+            store.update_user_message_text(&cid, u1.seq, "新句").expect("upd"),
+            1,
+            "user 行可改"
+        );
+        assert_eq!(
+            store.update_user_message_text(&cid, a1.seq, "改答").expect("upd"),
+            0,
+            "assistant 行改不动（那是重新生成的事）"
+        );
+        assert!(
+            store.update_user_message_text(&cid, u1.seq, "   ").is_err(),
+            "空文本拒"
+        );
+        let rows = store.list_recent_messages(&cid, 10).expect("list");
+        assert_eq!(rows[0].text, "新句", "新正文已落库");
+        assert_eq!(rows[0].seq, u1.seq, "seq 不得变（游标分页依赖它）");
     }
 
     /// 确定性造出 `created_at` **并列**的一批行（不走 `append_message`，

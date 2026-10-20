@@ -9,7 +9,7 @@
     },
     {
       "file": "02-main-css.html",
-      "bytes": 13188
+      "bytes": 13625
     },
     {
       "file": "03-panel-css.html",
@@ -25,7 +25,7 @@
     },
     {
       "file": "06-script-avatar.html",
-      "bytes": 11092
+      "bytes": 11187
     },
     {
       "file": "07-script-utils-panel.html",
@@ -41,7 +41,7 @@
     },
     {
       "file": "10-script-chat.html",
-      "bytes": 32819
+      "bytes": 34946
     },
     {
       "file": "11-script-genui.html",
@@ -54,20 +54,20 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 178491,
+    "bytes": 181150,
     "ids": 97,
     "interactive": 49,
     "actions": 16,
-    "invokes": 51,
+    "invokes": 52,
     "shortcuts": 2,
     "flow_tags": 3,
-    "dynamic_ids": 2,
-    "handlers": 60,
+    "dynamic_ids": 1,
+    "handlers": 61,
     "findings_blocking": 0,
     "findings_info": 2
   },
   "rust": {
-    "handler_count": 60,
+    "handler_count": 61,
     "commands": [
       "approvals_pending",
       "approve_finding",
@@ -75,6 +75,7 @@
       "attachment_list",
       "attachment_remove",
       "chat_cancel",
+      "chat_edit_message",
       "chat_regenerate_stream",
       "chat_send",
       "chat_send_stream",
@@ -1253,20 +1254,17 @@
     {
       "id": "chat-stream",
       "part": "10-script-chat.html",
-      "line": 373
-    },
-    {
-      "id": "chat-stream",
-      "part": "10-script-chat.html",
-      "line": 409
+      "line": 365
     }
   ],
   "class_refs": [
     "bubble",
+    "edit-box",
     "empty-thread",
     "flow-screen-img",
     "flow-screen-meta",
     "msg-actions",
+    "msg-body",
     "msg-row",
     "panel",
     "panel-x",
@@ -1738,7 +1736,7 @@
     {
       "cmd": "convo_cost",
       "part": "10-script-chat.html",
-      "line": 225,
+      "line": 235,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1750,7 +1748,7 @@
     {
       "cmd": "convo_messages",
       "part": "10-script-chat.html",
-      "line": 230,
+      "line": 240,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1762,7 +1760,7 @@
     {
       "cmd": "chat_send_stream",
       "part": "10-script-chat.html",
-      "line": 366,
+      "line": 391,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -1776,7 +1774,7 @@
     {
       "cmd": "chat_regenerate_stream",
       "part": "10-script-chat.html",
-      "line": 404,
+      "line": 418,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1786,9 +1784,23 @@
       "has_computed": false
     },
     {
+      "cmd": "chat_edit_message",
+      "part": "10-script-chat.html",
+      "line": 459,
+      "has_args": true,
+      "args_keys": [
+        "convoId",
+        "seq",
+        "text"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "chat_cancel",
       "part": "10-script-chat.html",
-      "line": 429,
+      "line": 479,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1800,7 +1812,7 @@
     {
       "cmd": "attachment_add_path",
       "part": "10-script-chat.html",
-      "line": 449,
+      "line": 499,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -1813,7 +1825,7 @@
     {
       "cmd": "convo_search",
       "part": "10-script-chat.html",
-      "line": 484,
+      "line": 534,
       "has_args": true,
       "args_keys": [
         "query",
@@ -1827,7 +1839,7 @@
     {
       "cmd": "convo_pin",
       "part": "10-script-chat.html",
-      "line": 517,
+      "line": 567,
       "has_args": true,
       "args_keys": [
         "id",
@@ -1840,7 +1852,7 @@
     {
       "cmd": "convo_archive",
       "part": "10-script-chat.html",
-      "line": 526,
+      "line": 576,
       "has_args": true,
       "args_keys": [
         "id",
@@ -1853,7 +1865,7 @@
     {
       "cmd": "probe_chat_target",
       "part": "10-script-chat.html",
-      "line": 547,
+      "line": 597,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1863,7 +1875,7 @@
     {
       "cmd": "pet_throw_path",
       "part": "10-script-chat.html",
-      "line": 599,
+      "line": 649,
       "has_args": true,
       "args_keys": [
         "x",
@@ -1881,7 +1893,7 @@
     {
       "cmd": "pet_list",
       "part": "10-script-chat.html",
-      "line": 625,
+      "line": 675,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1891,7 +1903,7 @@
     {
       "cmd": "pet_asset",
       "part": "10-script-chat.html",
-      "line": 627,
+      "line": 677,
       "has_args": true,
       "args_keys": [
         "id"
@@ -1903,7 +1915,7 @@
     {
       "cmd": "pet_pick",
       "part": "10-script-chat.html",
-      "line": 671,
+      "line": 721,
       "has_args": true,
       "args_keys": [
         "weights",
@@ -1916,7 +1928,7 @@
     {
       "cmd": "pet_wander",
       "part": "10-script-chat.html",
-      "line": 673,
+      "line": 723,
       "has_args": true,
       "args_keys": [
         "cx",
