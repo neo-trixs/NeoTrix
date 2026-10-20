@@ -18,7 +18,7 @@
 //! - `complete = surfaces ∧ contracts ∧ capabilities ∧ channels`
 //! - 任何维度有缺口 ⇒ `complete = false`
 //!
-//! **渠道维度的刻意非对称**: 渠道是**可选能力**，零配置渠道是健康状态
+//! ⚠️ **渠道维度的刻意非对称**: 渠道是**可选能力**，零配置渠道是健康状态
 //! （纯 CLI 用法没有 IM 渠道天经地义）⇒ `channels.complete` 只看
 //! 「启用但无适配器」的缺口，**不**把空配置判为缺口。契约则相反：
 //! 能力必须申报，空表 = 不知道。两者都写在判据里，不靠记忆。
@@ -178,7 +178,7 @@ impl AssemblyAudit {
         let registered = crate::nt_capability_registry::node_count();
         let wired = registered.saturating_sub(unwired.len());
         // 反向缺口：`mcp.json` 配了但注册表里没有 ⇒ 桥未接线。
-        // 只读配置与注册表，不做 MCP 握手（那要 spawn 进程，不属于启动审计）。
+        // 只读配置与注册表，⛔ 不做 MCP 握手（那要 spawn 进程，不属于启动审计）。
         let configured_absent = match crate::nt_mcp_bridge::load_mcp_servers(data_dir) {
             Ok(servers) => servers
                 .iter()
@@ -279,7 +279,7 @@ pub fn strict_enabled() -> bool {
 
 /// 取 `Blocking` 级行动项的摘要；无则 `None`。
 ///
-/// `Advisory`（欠债计数）**永不返回** —— 否则一条契约缺口就能锁死启动，
+/// ⛔ `Advisory`（欠债计数）**永不返回** —— 否则一条契约缺口就能锁死启动，
 /// 门恒红、零信号。库只**判定与取证**，`exit`/返回 Err 由各入口自行决定。
 pub fn blocking_summary(actions: &[ReadinessAction]) -> Option<String> {
     let blocking: Vec<&str> = actions
@@ -301,7 +301,7 @@ pub fn blocking_summary(actions: &[ReadinessAction]) -> Option<String> {
 /// `cmd_run` 打印** ⇒ 其余入口的用户看不到后两类。四个来源、四处 stderr、
 /// 没有一条告诉人先做什么。
 ///
-/// 刻意**不含 channels 维度**（它要 `store`，而本函数供装载路径调用时
+/// ⛔ 刻意**不含 channels 维度**（它要 `store`，而本函数供装载路径调用时
 /// 尚未开库）⇒ `cmd_run` 仍跑完整 `AssemblyAudit`，本函数是它的**超集之外
 /// 的补充**而非替代。
 ///
@@ -334,7 +334,7 @@ pub fn readiness(data_dir: &std::path::Path) -> Vec<ReadinessAction> {
         actions.push(ReadinessAction::advisory(format!("补契约缺口 {} 条", gaps.len())));
     }
 
-    // 3) MCP：**逐工具**路径已通（S2：工具面进模型 + 真 JSON-RPC `tools/call`，
+    // 3) MCP：**逐工具**路径已通（S2：工具面进模型 + 真 JSON-RPC `tools/call`；
     //    真机门 `nt_neobot_mcp_e2e.py` 已证 tools/call 真发生）；**服务器级**
     //    manifest（`mcp__<server>`）仍走裸 spawn 且模型面看不见它。
     //    ⇒ advisory 收窄到「**该 server 没有逐工具 schema**」才报（否则是陈旧告警：
