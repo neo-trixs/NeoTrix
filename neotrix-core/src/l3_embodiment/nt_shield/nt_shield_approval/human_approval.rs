@@ -159,6 +159,33 @@ impl ApprovalManager {
         }
     }
 
+    /// 恢复一条**待审**请求（跨进程持久化用；`age` 随 DTO 一并复原 ⇒ 超时判定不被重置）。
+    pub fn restore_pending(&mut self, request: ApprovalRequest) {
+        self.pending_requests.insert(request.id.clone(), request);
+    }
+
+    /// 恢复一条**已完结**请求（跨进程持久化用；见 `approval_store::restore`）。
+    pub fn restore_completed(&mut self, request: ApprovalRequest) {
+        self.completed_requests.push(request);
+    }
+
+    /// 恢复一条**决策**（跨进程持久化用；审计链不得因重启而断）。
+    pub fn restore_decision(
+        &mut self,
+        request_id: String,
+        approver: String,
+        decision: ApprovalStatus,
+        reason: Option<String>,
+    ) {
+        self.decisions.push(ApprovalDecision {
+            request_id,
+            approver,
+            decision,
+            reason,
+            decided_at: Instant::now(),
+        });
+    }
+
     /// 提交审批请求
     pub fn submit_request(&mut self, request: ApprovalRequest) -> Result<String, String> {
         // 检查是否自动批准

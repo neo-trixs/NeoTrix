@@ -208,6 +208,14 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    #[command(
+        name = "approval",
+        about = "Approval channel (human-in-the-loop): request|list|approve|deny|policy"
+    )]
+    Approval {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     #[command(about = "Search the web")]
     Search {
         query: String,
@@ -877,6 +885,7 @@ fn main() {
             | Some(Commands::Web { .. })
             | Some(Commands::Wiki { .. })
             | Some(Commands::Todo { .. })
+            | Some(Commands::Approval { .. })
             | Some(Commands::Bench { .. })
             | Some(Commands::Proxy { .. })
             | Some(Commands::Sandbox { .. })
@@ -1194,6 +1203,12 @@ fn main() {
         Some(Commands::Todo { args }) => {
             // 意图路由收敛：todo status 走 orchestrator 观测；管理命令已迁移
             if let Err(e) = entry::run_todo(args) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some(Commands::Approval { args }) => {
+            if let Err(e) = entry::run_approval(&args) {
                 eprintln!("error: {e}");
                 std::process::exit(1);
             }

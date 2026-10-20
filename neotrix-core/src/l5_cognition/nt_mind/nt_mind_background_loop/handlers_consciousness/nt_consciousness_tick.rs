@@ -149,7 +149,23 @@ impl BackgroundLoopHandle {
                     harness_audit.adopted.len()
                 );
             }
+            // A4（2026-10-20）：后台树跨进程存活 —— 首次 tick 时若树还是全新的
+            // （cycle==0）且 KB 有落盘快照 ⇒ 复原（重启后接着长，不从零开始）。
+            // 惰性而非构造期：构造器不做 KB I/O（避免每个实例都碰真库）。
+            if tree.cycle == 0 {
+                if let Some(restored) = crate::l5_cognition::consciousness_core::kb_persistence::load_background_tree() {
+                    if restored.cycle > 0 {
+                        log::info!("[bg] background tree restored from KB (cycle={})", restored.cycle);
+                        *tree = restored;
+                    }
+                }
+            }
             let growth_report = tree.run_growth_cycle();
+            // A4（2026-10-20）：后台树落盘 ⇒ 600s tick 的 phi/趋势跨进程存活。
+            // 独立键 `consciousness/background_tree`（不与 CORE 树的 `consciousness/core` 抢键）。
+            if let Err(e) = crate::l5_cognition::consciousness_core::kb_persistence::persist_background_tree(tree) {
+                log::warn!("[bg] background tree persist failed: {e}");
+            }
             let contract_status = growth_report
                 .phase6_fulfillment
                 .as_ref()

@@ -32,7 +32,11 @@ pub mod poc_engine;
 pub mod browser_security;
 pub mod redaction;
 pub mod nt_shield_secret_collector;
-#[cfg(feature = "sandbox")]
+/// 统一密钥管理门面（`NtSecrets`）—— **2026-10-20 解除 `sandbox` 门控**：
+/// C6 判定「完整但未接线 ⇒ 待接线」，接线对象是**默认构建**里就存在的
+/// `scan_secrets` 工具（`nt_shield_mcp_security` 本身不门控）⇒ 门控在 `sandbox`
+/// 时门面在默认构建里根本不存在，接线无法被 CI 覆盖。
+/// 依赖代价为零：`vault`（aes-gcm/sha2/rand）本就**非可选依赖**且同样不门控。
 pub mod nt_secrets;
 pub mod nt_shield_skill_router;
 /// 上下文权限边界 — 防止 CPE 攻击

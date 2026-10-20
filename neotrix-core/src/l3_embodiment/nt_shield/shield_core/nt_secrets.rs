@@ -18,7 +18,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::l3_embodiment::l1_facade::L1Result;
+use crate::l3_embodiment::l1_facade::{L1Error, L1Result};
+
+/// `scan_only` 形态下 vault 相关操作的确切错误文案（单一真源，避免多处漂移）。
+const SCAN_ONLY_MSG: &str = "NtSecrets: scan-only 形态无密钥库（存/取/撤不可用）";
 
 use super::nt_shield_secret_collector::{NtSecretHit, NtSecretReport, SecretCollector};
 use super::redaction::{RedactionRiskLevel, Redactor};
@@ -26,7 +29,8 @@ use super::vault::Vault;
 
 /// 统一密钥管理门面。
 pub struct NtSecrets {
-    vault: Vault,
+    /// 密钥库。`scan_only` 形态下为 `None`（只读扫描不需要密钥材料）。
+    vault: Option<Vault>,
     collector: SecretCollector,
     redactor: Redactor,
 }
@@ -35,7 +39,7 @@ impl NtSecrets {
     /// 新建 (默认 vault 路径)。
     pub fn new() -> L1Result<Self> {
         Ok(Self {
-            vault: Vault::new()?,
+            vault: Some(Vault::new()?),
             collector: SecretCollector::new(),
             redactor: Redactor::new(),
         })
@@ -44,30 +48,70 @@ impl NtSecrets {
     /// 测试/隔离构造 (指定 vault 文件)。
     pub fn with_vault_path(path: PathBuf) -> L1Result<Self> {
         Ok(Self {
-            vault: Vault::with_path(path)?,
+            vault: Some(Vault::with_path(path)?),
             collector: SecretCollector::new(),
             redactor: Redactor::new(),
         })
     }
 
+    /// **形态 A：scan-only 构造**（2026-10-20）—— 只装配「检 + 遮」两件，**不建 Vault**。
+    ///
+    /// 为什么需要这一形态（`§10.9` 实测结论「不可机械接线」的正解）：
+    /// `new()` 会连带建 Vault（密钥材料 + 文件落盘 + 密钥派生），把只读扫描路径
+    /// 拖进密钥主路径；而只读扫描（`scan_secrets` 工具）**只需要检 + 遮**。
+    /// 本形态 ⇒ 门面拿到生产消费者，又不产生任何密钥副作用。
+    ///
+    /// 代价：存/取/撤在此形态下**不可用**，调用即返回明确错误
+    /// （⛔ 不静默降级、不假装成功）。
+    pub fn scan_only() -> Self {
+        Self {
+            vault: None,
+            collector: SecretCollector::new(),
+            redactor: Redactor::new(),
+        }
+    }
+
+    /// 是否带密钥库（`scan_only` 形态为 false）。
+    pub fn has_vault(&self) -> bool {
+        self.vault.is_some()
+    }
+
+    /// 取密钥库；`scan_only` 形态 ⇒ 明确错误。
+    fn vault(&self) -> L1Result<&Vault> {
+        self.vault
+            .as_ref()
+            .ok_or_else(|| L1Error::Config(SCAN_ONLY_MSG.to_string()))
+    }
+
     // ── 存 (Vault 即时落盘语义: set/remove 后 save) ──
     pub fn store(&mut self, key: &str, value: &str) -> L1Result<()> {
-        self.vault.set(key, value);
-        self.vault.save()
+        let vault = self
+            .vault
+            .as_mut()
+            .ok_or_else(|| L1Error::Config(SCAN_ONLY_MSG.to_string()))?;
+        vault.set(key, value);
+        vault.save()
     }
     pub fn retrieve(&self, key: &str) -> L1Result<Option<String>> {
-        Ok(self.vault.get(key).map(|s| s.to_string()))
+        Ok(self.vault()?.get(key).map(|s| s.to_string()))
     }
     pub fn revoke(&mut self, key: &str) -> L1Result<()> {
-        self.vault.remove(key);
-        self.vault.save()
+        let vault = self
+            .vault
+            .as_mut()
+            .ok_or_else(|| L1Error::Config(SCAN_ONLY_MSG.to_string()))?;
+        vault.remove(key);
+        vault.save()
     }
     pub fn inventory(&self) -> Vec<String> {
-        self.vault.keys()
+        self.vault.as_ref().map(|v| v.keys()).unwrap_or_default()
     }
     /// 子进程环境注入 (Vault::inject_env, NEOTRIX_VAULT_ 前缀防碰撞)。
+    /// `scan_only` 形态：无可注入内容（注入是「尽力而为」的旁路，故不报错）。
     pub fn inject_env(&self, vars: &mut HashMap<String, String>) {
-        self.vault.inject_env(vars);
+        if let Some(vault) = self.vault.as_ref() {
+            vault.inject_env(vars);
+        }
     }
 
     // ── 检 ──
@@ -113,7 +157,7 @@ mod tests {
         let vault = Vault::with_key(dir.join("v.enc"), &key).expect("隔离 vault");
         (
             NtSecrets {
-                vault,
+                vault: Some(vault),
                 collector: SecretCollector::new(),
                 redactor: Redactor::new(),
             },
@@ -149,5 +193,24 @@ mod tests {
         assert!(red.contains("[REDACTED]"), "须脱敏占位, 实得 {red}");
         assert!(!red.contains("sk-ant-abcdefghij0123456789"), "原文不得残留");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 形态 A（scan-only）判据（2026-10-20 C6 余项）：
+    /// ①无密钥库（不建 Vault ⇒ 无文件/密钥副作用）；②存/取/撤**明确报错**（不静默）；
+    /// ③检 + 遮 仍可用（这正是 scan_secrets 工具需要的两件）。
+    #[test]
+    fn scan_only_form_has_no_vault_but_keeps_scan_and_redact() {
+        let mut s = NtSecrets::scan_only();
+        assert!(!s.has_vault(), "scan-only 形态不得带密钥库");
+        assert!(s.store("k", "v").is_err(), "scan-only 形态存密钥必须报错");
+        assert!(s.retrieve("k").is_err(), "scan-only 形态取密钥必须报错");
+        assert!(s.revoke("k").is_err(), "scan-only 形态撤密钥必须报错");
+        assert!(s.inventory().is_empty(), "scan-only 形态无密钥清单");
+        let mut vars = HashMap::new();
+        s.inject_env(&mut vars);
+        assert!(vars.is_empty(), "scan-only 形态不得注入任何环境变量");
+        // 检 + 遮仍可用
+        assert!(!s.is_safe("token = \"sk-ant-abcdefghij0123456789\""));
+        assert!(s.redact("token = \"sk-ant-abcdefghij0123456789\"").contains("[REDACTED]"));
     }
 }

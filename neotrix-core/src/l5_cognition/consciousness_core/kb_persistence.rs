@@ -5,6 +5,10 @@ use super::core::CoreSnapshot;
 /// KB namespace 与 key
 pub(crate) const NAMESPACE: &str = "consciousness";
 pub(crate) const KEY: &str = "core";
+/// **后台树**快照键（2026-10-20 A4）—— 与 `KEY`（CORE 树）**分开**：
+/// 两者是**两棵不同的树**（CORE 树由 `consciousness_core` 驱动；后台树由
+/// `nt_mind_background_loop` 的 600s tick 驱动）⇒ 共用一个键会互相覆盖。
+pub(crate) const BACKGROUND_KEY: &str = "background_tree";
 
 /// D1 口径标记常量 — NT-CORE 树快照口径
 pub const PHI_SOURCE_TAG_TREE: &str = "tree_snapshot_iit";
@@ -34,6 +38,36 @@ fn open_kb() -> Result<rusqlite::Connection, String> {
     crate::l0_substrate::nt_core_kb_primitives::schema_initialize(&conn)
         .map_err(|e| format!("KB init: {}", e))?;
     Ok(conn)
+}
+
+/// 读**后台树**快照（A4：后台树跨进程存活）。
+pub(crate) fn load_background_snapshot() -> Option<CoreSnapshot> {
+    let conn = open_kb().ok()?;
+    let raw = crate::l0_substrate::nt_core_kb_primitives::kv_get(&conn, NAMESPACE, BACKGROUND_KEY)
+        .ok()??;
+    serde_json::from_str(&raw).ok()
+}
+
+/// 落**后台树**快照（A4）—— 写独立键，不与 CORE 树抢 `KEY`。
+pub(crate) fn persist_background_snapshot(snap: &CoreSnapshot) -> Result<(), String> {
+    let conn = open_kb()?;
+    let json = serde_json::to_string(snap).map_err(|e| format!("background snapshot serialize: {e}"))?;
+    crate::l0_substrate::nt_core_kb_primitives::kv_set(&conn, NAMESPACE, BACKGROUND_KEY, &json)
+}
+
+/// 落**后台树**快照（直接给树，省调用方自己投影）。
+pub(crate) fn persist_background_tree(
+    tree: &crate::l5_cognition::nt_core_consciousness_tree::ConsciousnessTree,
+) -> Result<(), String> {
+    let snap = crate::l5_cognition::consciousness_core::core::core_snapshot_from_tree(tree);
+    persist_background_snapshot(&snap)
+}
+
+/// 从**后台树**快照复原树（A4 的读侧：重启后树接着长，不从零开始）。
+pub(crate) fn load_background_tree(
+) -> Option<crate::l5_cognition::nt_core_consciousness_tree::ConsciousnessTree> {
+    let snap = load_background_snapshot()?;
+    Some(crate::l5_cognition::consciousness_core::core::tree_from_snapshot(&snap))
 }
 
 pub(crate) fn load_snapshot() -> Option<CoreSnapshot> {

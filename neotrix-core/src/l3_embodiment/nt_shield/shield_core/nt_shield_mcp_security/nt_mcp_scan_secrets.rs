@@ -8,11 +8,16 @@ pub(crate) fn scan_secrets_handler(ctx: &_SecurityMcpContext) -> Result<_Securit
     // 遗留3 (自审修复): SecretCollector 生产接线 — target 若为存在的目录/文件路径,
     // 走多层 Collector (env + dir 递归, file:line 定位, 复用 Redactor 正则库)。
     // 此前 SecretCollector 只有测试调用, 属剧场模块; 此处挂入 scan_secrets 工具生产路径。
+    //
+    // 2026-10-20（C6 余项 · NtSecrets 形态 A）：改走**统一门面** `NtSecrets::scan_only()`
+    // —— 门面此前零生产消费者（"导出 ≠ 接入"），现在它是 scan_secrets 的实际入口；
+    // 形态 A 保证**不建 Vault**（只读扫描不需要密钥材料，无文件/密钥副作用），
+    // 扫描行为与原 `SecretCollector` 直调完全一致（门面只做编排）。
     let path = std::path::Path::new(target);
     if !target.is_empty() && path.exists() {
-        use crate::l3_embodiment::nt_shield::shield_core::nt_shield_secret_collector::SecretCollector;
-        let collector = SecretCollector::new();
-        let report = collector.collect(if path.is_dir() { Some(path) } else { None });
+        use crate::l3_embodiment::nt_shield::shield_core::nt_secrets::NtSecrets;
+        let secrets = NtSecrets::scan_only();
+        let report = secrets.audit(if path.is_dir() { Some(path) } else { None });
         let mut findings = Vec::new();
         for hit in &report.hits {
             findings.push(SecurityFinding {

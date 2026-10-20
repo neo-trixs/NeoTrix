@@ -5,6 +5,8 @@ use colored::Colorize;
 
 
 
+mod approval;
+mod approval_store;
 mod clean;
 mod desktop;
 mod nt_doctor;
@@ -52,6 +54,7 @@ pub(crate) use sandbox_features::*;
 pub(crate) use config_keys::*;
 pub(crate) use wallet::*;
 
+pub use approval::run_approval;
 pub use clean::run_clean;
 pub use nt_doctor::run_doctor;
 pub use nt_plugins::run_plugins_list;
