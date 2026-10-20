@@ -57,6 +57,8 @@
   - `d1860cd` feat(workflow): configurable workflow definitions, instances and guards
   - `1df75c1` test: cover the workflow module in the go-live check
   - `4904449` docs: record the hosting decision and the generic workflow module
+  - `2c8b8f4` feat(campaign): promotion plans, plus digest pinning, load script and supply-chain CI
+  - `c14ee93` feat(inquiry): run the inquiry flow on the tenant's workflow definition
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -154,6 +156,25 @@
   - **变异证据（3 条探针，已还原）**：① 不执行守卫 ⇒ E2E 红；② 不校验定义 ⇒ E2E 红；③ 忽略分配策略 ⇒ 存储红。
   - **上线演练**：无 VM 路径 **58/58 全绿**（含工作流模块），exit 0。
   - 计数：测试 128 → **135**（domain 82 / store 23 / E2E 21 / 契约门 1 / API unit 8）。
+- [x] **第十次执行（2026-10-20 晚：SOP 真跑在定义上 + 推广计划 + 供应链固化）**：
+  - **SOP 不再只是「有一份定义」，而是**真的由定义驱动：迁移 011 加
+    `inquiries.workflow_instance_id` 与 `tenant_policies.inquiry_workflow`（默认 `"inquiry"`）；
+    绑定后询盘进来即起流程实例，`decide / assign / follow-up` 按**事件名**推进
+    （`customer_accepted` / `customer_refused` / `allocated` / `registered`），
+    并**在写库之前**用定义里的守卫判一次（要备注 / 要某角色）⇒ 拒绝时**什么都没写**
+    （400 `workflow_note_required` / 403）。**事件名是契约，阶段映射是数据**；未绑定定义的租户零影响。
+  - **业务分类与流程阶段分工**：`status`（筛查规则的业务结论）留领域，`workflow_stage`（租户的流程位置）是数据。
+  - **推广计划模块**（`campaign.rs`，13 测试）：国家/产品/预算（整数分）/状态机/预算不可超支/币种不符即拒。
+  - **供应链固化**：基础镜像**按 digest 固定**（rust/debian/caddy 三条 digest **我逐条向注册表核对过**，
+    非采信子代理转述）；CI 增 `supply-chain` 作业（cargo audit + cyclonedx SBOM 上传）。
+  - **负载基线**：`scripts/k6-load.js`（三档场景）+ BENCHMARK §5 改成真脚本引用；**数字仍未测量**，文档里明写。
+  - **变异证据（3 条探针，已还原）**：① 不判守卫 ⇒ E2E 红（红在「什么都没写」那条断言）；
+    ② 实例不挂到询盘 ⇒ E2E 红；③ 入口不推进阶段 ⇒ E2E 红（`new` ≠ `allocated`）。
+  - **上线演练**：无 VM 路径 **62/62 全绿**（新增 4 项覆盖新能力），**连续两次** exit 0，
+    恢复后 `schema_version=11`，审计链 `rows=30 hashed=25 legacy=5 intact=true`。
+  - **计数**：测试 135 → **150**（domain 96 / store 23 / E2E 22 / 契约门 1 / API unit 8）。
+  - **经验吸收**：cycle `2026-10-20-trade-cut` 41 → **46** 条，新增 5 条（写前守卫 / 事件名契约 /
+    双真源禁忌 / digest 必须自核 / 子代理半成品验收），routes **225**、`route-verify --clean` **0 ghost**。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -195,7 +216,8 @@
 1. **G0 决策闸门（7 条，需用户/产品拍板）**：远端与分支保护、首个试点客户与目标市场、部署形态与定价、内嵌贸易域处置、数据驻留与合规、密钥托管、首发范围。**这些不落，后面全是猜。**
 2. **G1 交付可信度（容器/TLS/备份恢复已真跑通过）**：D1 容器首部署、D3 备份恢复演练、D9 部署后自动冒烟
    **已于 2026-10-20 实跑通过**（验收 20/20，记录 `nt-trade/docs/GO-LIVE-TEST.md`）；
-   余下：**D2 公网 ACME 签发**（演练用内部 CA）、D5 负载基线、D6 镜像 digest/SBOM/audit、D7 主机加固、
+   余下：**D2 公网 ACME 签发**（演练用内部 CA）、~~D5 负载基线~~（脚本与判据已就位，**数字仍未测量**）、
+   ~~D6 镜像 digest/SBOM/audit~~（digest 已按注册表核对固定、CI 增 SBOM 作业，**尚未在 CI 实跑**）、D7 主机加固、
    D8 tag 与回滚实跑、D10 异地加密备份、D11 公网暴露面扫描。
 3. **G2 身份**：users/OIDC + token CRUD/expiry/吊销 + 每用户审计归因；当前只有共享 bootstrap token，不可对外销售。
 4. **G3 数据地基**：Money 整数化、汇率快照、事务与变异探针、幂等、库存台账、三单匹配、审计 outbox/哈希链、分析口径、OpenAPI 从路由派生。
@@ -266,7 +288,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 44 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449）。
+- [x] `git cat-file -t` 核 46 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -297,3 +319,75 @@
   2. §8.4 的 Caddy 命令漏了两个 env — 已补全为可复跑命令。
   3. §3 把 Compose 的 `read_only` 误归到 Dockerfile — 已拆开归属。
 - 已知不能由本件证明的：Docker/Compose 运行、live TLS、restore drill、OIDC/用户身份、跨租户共享 SaaS 隔离。**这些仍是接手者的第一优先级。**
+
+---
+
+## 9. 第十次执行记录（2026-10-20 晚，SOP 跑在定义上）
+
+### 9.1 做了什么
+
+产品仓 `/Users/neo/Downloads/nt-trade`（**46 commits**，工作树干净）新增两个提交：
+
+| commit | 内容 |
+|---|---|
+| `2c8b8f4` | 推广计划模块 `campaign.rs`（729 行 / 13 测试）+ 基础镜像 digest 固定 + `scripts/k6-load.js` + CI `supply-chain` 作业 |
+| `c14ee93` | 询盘流真正跑在工作流定义上（迁移 011 + 领域 `advance_by_event` + 存储接线 + API 传角色 + E2E + 验收 4 项 + 文档） |
+
+**核心变更（`c14ee93`）**：
+
+- 迁移 011：`inquiries.workflow_instance_id`、`tenant_policies.inquiry_workflow`（默认 `"inquiry"`）。
+- 领域：`advance_by_event` / `transition_for_event`（**事件名是契约**，阶段映射是数据）。
+- 存储：入口起流程实例（自动分配属流程的一步）；`decide / assign / follow-up`
+  **先判守卫再写**，写后推进阶段；守卫拒绝 ⇒ 400 `workflow_note_required` / 403，**什么都没写**。
+- API：三个动作把 `context.role` 传进存储层（`requires_role` 才有意义）。
+- 领域 `Inquiry` 新增 `workflow_instance_id` / `workflow_stage` 两个字段（业务分类与流程阶段**不合并**）。
+
+### 9.2 证据（先红后绿）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **150 passed / 0 failed**（domain 96 / store 23 / E2E 22 / 契约门 1 / API unit 8） |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 变异探针 A（去掉写前守卫） | 单跑该 E2E | **红**（红在「什么都没写」的断言：`left=registered right=allocated`） |
+| 变异探针 B（实例不挂到询盘） | 单跑该 E2E | **红**（实例断言） |
+| 变异探针 C（入口不推进阶段） | 单跑该 E2E | **红**（`left=new right=allocated`） |
+| 探针还原 | 还原后复跑 | **绿** |
+| 上线演练（无 VM） | `CADDY_BIN=/private/tmp/nt_caddy_210/caddy bash scripts/go-live-native.sh` | **62/62**，exit **0**，**连续两次** |
+| 恢复后 schema | 同上 | `schema_version=11` |
+| 审计链 | 同上 | `rows=30 hashed=25 legacy=5 intact=true` |
+| 镜像 digest | 注册表 API 逐条核对 | rust/debian/caddy **3/3 MATCH**（自核，非转述） |
+| CI yaml / compose yaml | `python3 -c "import yaml; ..."` | 均可解析 |
+| k6 脚本语法 | `node --check scripts/k6-load.js` | OK |
+
+**探针的取值**（写入经验库 5 条）：
+
+1. 守卫必须**写前**判——否则接口回 4xx 但业务行已提交；
+2. 事件名当契约、阶段映射当数据；
+3. 业务分类与流程阶段别合并成两个真源；
+4. digest 必须自己向注册表核对（第一次 rust 那条还是 SSL 失败，重试才对）；
+5. 子代理被中断会留下半成品（deploy/docs 留存、CI 那步缺失）⇒ 逐个验收。
+
+### 9.3 本窗未做 / 不能由本件证明
+
+- **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
+  `docs/BENCHMARK.md` §5 明写「尚未测量」，不填假数字。
+- **CI 供应链作业未实跑**：`cargo audit` / `cyclonedx` 只在 workflow 里，GitHub Actions 未执行过。
+- **容器路径本轮未跑**：Colima VM 仍会被宿主机内存挤杀；无 VM 路径是本轮的可复现证据路径。
+- **推广计划只在领域层**：`campaign.rs` 有模块与测试，但**未接存储/API**（SOP-NODES 已如实标
+  「domain built (not yet in the store/API)」）。
+- **公网 ACME / 主机加固 / 异地备份 / 多租户隔离**：仍未做。
+
+### 9.4 收工自查（本轮）
+
+- [x] `nt-trade` 工作树干净（`git status --short` 空）；提交用 `--only` + `git log -S` 自查归属
+      （`advance_by_event` 只出现在 `c14ee93`）。
+- [x] 探针全部还原后才提交；`git diff --stat` 只含本窗 15 个文件。
+- [x] NeoTrix 侧本窗只改本交接件（未改任何 NeoTrix `.rs`）；`cargo xl` 不适用于本窗，不声称。
+- [x] 经验吸收：`neotrix-experience absorb`（5 条）+ 5 条 route + `route-verify --clean` → **0 ghost**，
+      cycle 条目 41 → **46**，routes **225**。
+- [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
+- [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
+- [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
+      `19721a1`（`docs: map the company SOP onto system nodes…`）。本轮复核时用
+      `git log --format=%h` 与清单**对差**找出（不是靠印象），现已按仓库实际列出全部 **46** 个，
+      并逐个 `git cat-file -t` 验证为 `commit`（45/45 → 46/46）。
