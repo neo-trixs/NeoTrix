@@ -35,7 +35,7 @@
 | `nt-handoff-hygiene.sh` | **1** | 磁盘 274 篇 ≠ 索引 272；缺 `handoff-harness2-2026-10-20.md`、`handoff-trade-cut-2026-10-20.md`（两文件仍在被写） |
 | `nt_worktree_gate.sh check` | **4** | 3 个他窗 worktree；`d3verify1020` 带未提交改动且不在任何提交里 |
 | `nt_find.py --audit` | 0 | 99 tasks，路径全存在 |
-| `nt_molt.py --check`（TODO 蜕皮制） | — | `TODO.yml` 被他窗改动中，本窗未改 |
+| `nt_molt.py --check`（TODO 蜕皮制） | 0 | OK —— TODO.yml 17 条在账，无违规（advisory 0）；但 `TODO.yml` 本身含他窗未提交改动（+55 行） |
 
 ### 1.3 意识树 7 条发现：文件归属已解阻（重要）
 
