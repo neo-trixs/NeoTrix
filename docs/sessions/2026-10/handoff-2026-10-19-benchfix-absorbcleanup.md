@@ -445,3 +445,22 @@ CARGO_TARGET_DIR=$T/nt_check cargo check -p neotrix --lib
 - 主树 `target/debug/.cargo-lock` 被他窗持有 ⇒ 任何 `cargo test/check` 会 `Blocking waiting for file lock`；必须用**不同 `CARGO_TARGET_DIR`** 或干净 worktree。
 - `nt_verify_wt` 与 `$T/nt_check` 是临时物，收工须 `git worktree remove`，禁手删目录。
 - `nt_build_lock.sh` 被其他窗口用于串行化主 target，本 worktree 验证**不经过它**（独立 target dir，互不阻塞）。
+
+### 11.7 状态板（实时；最近更新 2026-10-20 11:35）
+
+| 项 | 状态 | 证据 / 位置 |
+|---|---|---|
+| token 色登记（`RAKAZO_EVENT_TAG_*`） | ✅ 已提交 `33e044e55` | gate PASS / 允许集 94 / `cargo test -p nt-design-tokens` 9 passed |
+| MCP 观测入账（代码） | ✅ 已提交 `6e6ca15eb` | 5 文件 +384 −22 |
+| MCP 观测入账（验证） | ⏳ 进行中：bin check → 5 例 lib → 4 例 bin → e2e | `$T/wt_verify_chain.log`；首轮 `cargo check --lib` rc=0，当前字节由进行中的 bin check 复验 |
+| handoff §11 全链条审计 | ✅ 已提交 `a9bc1ac3b` | attest digest `8617c0ed1778`（verify OK） |
+| 经验吸收 | ✅ cycle **2064** / 6 分支 | `neotrix-experience list --cycle 2064`；route-verify 0 ghost / 173 routes |
+| clippy 126 条清账 | ⛔ 未开始（需专用窗口 + 主 target 锁空闲） | `docs/architecture/misc/audit/CLIPPY-SWEEP-2026-10-20.md` |
+| `NtSecrets` 接线 | ⛔ 待选形态 A（scan-only 构造）/ B（组件访问器） | §10.9 |
+| `ApprovalManager` 接线 | ⛔ 待三前提：策略源 / 交互通道 / 存储位 | §10.10 |
+| 11.3 的 3–7（意识树缺陷） | ⛔ 他人文件，未动 | §11.4 |
+
+**副作用留痕（诚实）**：`neotrix-experience absorb` 自动蒸馏时向
+`.neotrix/capability_registry.json` 写入 2 条迭代目标（"意识体觉醒 → meta_cognition"）。
+该文件**含他窗未提交 WIP（+416 行）** ⇒ 本窗既未提交也未回退（回退会毁他窗 WIP）；
+若他窗提交时看到多出的 2 条 promote，来源即本条。
