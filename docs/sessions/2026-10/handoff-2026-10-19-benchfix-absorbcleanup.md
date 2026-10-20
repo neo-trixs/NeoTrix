@@ -340,3 +340,11 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - **域白名单实测**：合法域 = `NT-CORE / NT-MIND / NT-MEMORY / NT-WORLD / NT-ACT / NT-IO / NT-SHIELD / NT-META / NT-REPAIR / NT-GOVERNANCE / NT-NEXUS`；⛔ `NT-CI` / `NT-ARCH` 会被整条拒收（打印 `domain must be one of …`）。
 - **route-verify**：**0 ghost / 151 routes**（吸收前 141）。
 - **副作用（记实）**：absorb 自动触发 distill，向 `.neotrix/capability_registry.json` 写 4 条 iteration goals；该文件**同时含他窗未提交 WIP**（`git diff` +416 行，无法逐 hunk 归属）⇒ 本轮**不提交该文件**，归其所属窗口收口。
+
+### 10.12 收工自查（本轮门账）
+
+- `nt_worktree_gate.sh check`：**rc=4** —— 原因 = **2 个他窗 worktree 带未提交改动**（`/private/tmp/nt_fix75` 6 处 · `~/.local/share/opencode/worktree/97488a/verify1020` 5 处），均近 3h 有 `.rs` 改动且其一正在跑 `cargo test` ⇒ **非本窗创建，未动**（R-DISK-5：删前须 patch 兜底）。主树 `target` 61368M 属报告项（不影响退出码）。
+- `nt_lock_audit.py`：**rc=0 / 可疑 0**（本轮动过 `.rs`：`3df0666ca` 的 fmt 代清 2 文件）。
+- `check-silent-failure.sh --strict`：**rc=0 / PASS**（OPEN CONTRACTS 0/34）。
+- `nt-handoff-hygiene.sh`：**PASS**（每次文档提交前复跑，共 4 次全绿）。
+- 本窗提交（本地未 push）：`3df0666ca` fmt 代清 · `819aa26ce` run-75 裁决 + clippy 归因 · `165ebf5c2` §10.9 NtSecrets · `4f89811c5` §10.10 审批层 · `379c1419b` §10.11 吸收。归属自查：`git show --name-only` 逐笔核对 + `git log -S` 唯一命中。
