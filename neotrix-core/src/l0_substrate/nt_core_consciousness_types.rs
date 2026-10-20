@@ -6,10 +6,8 @@
 
 use rand::random;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 // ============================================================
-// CoreSnapshot — 意识核心跨会话快照
 // ============================================================
 
 /// 分支成熟度持久化投影 — maturity 六布尔 + 真实计数 (self_test/module)。
@@ -38,44 +36,6 @@ pub struct FruitRecord {
     pub generation: u64,
 }
 
-/// 意识核心快照 — 可序列化的跨会话状态 (标量集合 + 果实记录, 不序列化整树)。
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CoreSnapshot {
-    pub cycle: u64,
-    pub resonance_cycle: u64,
-    pub phi: f64,
-    pub coherence: f64,
-    pub gwt_resonance_active: bool,
-    pub mars_system1_activations: u64,
-    pub mars_system2_iterations: u64,
-    pub mars_bridge_hits: u64,
-    pub governance_compliance: f64,
-    pub governance_constitution_count: usize,
-    pub governance_fractal_depth: u64,
-    pub weighted_fog_sum: f64,
-    pub branch_health: HashMap<String, f64>,
-    #[serde(default)]
-    pub branch_fog: HashMap<String, f64>,
-    #[serde(default)]
-    pub branch_maturity: HashMap<String, BranchMaturity>,
-    pub fruits: Vec<FruitRecord>,
-    #[serde(default = "default_attention_source")]
-    pub attention_source: String,
-    #[serde(default)]
-    pub recent_event_count: u64,
-    #[serde(default)]
-    pub shadow_instance_count: u64,
-    #[serde(default)]
-    pub compliance_execution_count: u64,
-    #[serde(default)]
-    pub constitution_check_count: u64,
-    #[serde(default = "default_phi_source_tag")]
-    pub phi_source_tag: String,
-    #[serde(default)]
-    pub phi_trend: Vec<f64>,
-    #[serde(default)]
-    pub coherence_trend: Vec<f64>,
-}
 
 fn default_attention_source() -> String {
     "auto".to_string()
@@ -582,13 +542,6 @@ mod tests {
         assert_eq!(fr.quality, 0.0);
     }
 
-    #[test]
-    fn core_snapshot_default() {
-        let cs = CoreSnapshot::default();
-        assert_eq!(cs.cycle, 0);
-        assert_eq!(cs.phi, 0.0);
-        assert!(!cs.gwt_resonance_active);
-    }
 
     #[test]
     fn agent_trajectory_new() {
