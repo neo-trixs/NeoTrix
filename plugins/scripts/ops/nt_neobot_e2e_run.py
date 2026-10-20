@@ -15,8 +15,19 @@
     python3 plugins/scripts/ops/nt_neobot_e2e_run.py --no-wait       # 不等，立即跑（已知会抢焦点）
     python3 plugins/scripts/ops/nt_neobot_e2e_run.py --check-only    # 只查状态（空闲/二进制/屏幕），不跑
     python3 plugins/scripts/ops/nt_neobot_e2e_run.py --selftest     # 夹具自证（不起进程、不碰 GUI）
+    python3 plugins/scripts/ops/nt_neobot_e2e_run.py --json          # 末尾多打一行机器可读摘要
 
-退出码：0 = 探针全过；2 = 未等到空闲（超时）；3 = 备料失败；4 = 探针红。
+退出码（**实测口径**，2026-10-20 校准；旧 docstring 写的「4 = 探针红」是错的，
+探针自己红时返回的是 1，4 从来没出现过）：
+    0 = 探针全过
+    1 = 探针红（断言失败）
+    2 = 未等到空闲（超时）；**或** 探针「测不了」（R0 前置失败 / 桩起不来 ⇒ 不是红）
+    3 = 备料失败（编不出二进制 / 找不到 CLI / 找不到探针本体）
+
+`--json` 摘要行（守门器 `nt_neobot_e2e_watch.py` 靠它判轮次，不靠猜 stdout）：
+    形如 `NT_E2E_JSON {"outcome": "...", "rc": N, "evidence": "...", "detail": "..."}`
+    outcome ∈ pass | probe_red | probe_unmeasurable | idle_timeout | prep_failed | probe_missing
+    —— outcome 用来区分「rc=2 的两种含义」（没等到空闲 vs 探针测不了），二者都该重试。
 """
 from __future__ import annotations
 
@@ -115,10 +126,50 @@ def head_mtime() -> float:
         return 0.0
 
 
+def _worktree_registered(wt: Path) -> bool:
+    """这个路径在 git 里还有 worktree 注册吗（目录被 rmtree 掉了但注册还在也算）。
+
+    路径比较必须**两边都 resolve**：macOS 上 TMPDIR 是 `/var/folders/...`，
+    而 git 记的是解析后的 `/private/var/folders/...`（实测）⇒ 直接比字符串永远不等。
+    """
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(REPO), "worktree", "list", "--porcelain"],
+            capture_output=True, text=True, timeout=60,
+        )
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        target = wt.resolve()
+    except OSError:
+        target = wt
+    for line in r.stdout.splitlines():
+        if not line.startswith("worktree "):
+            continue
+        listed = line[len("worktree "):].strip()
+        if not listed:
+            continue
+        try:
+            same = Path(listed).resolve() == target
+        except OSError:
+            same = listed == str(wt)
+        if same:
+            return True
+    return False
+
+
 def build_debug() -> tuple[Path | None, str]:
     """在**干净检出**里编 debug 二进制（主树可能被他窗在途 WIP 挡住编译）。"""
     wt = Path(os.environ.get("TMPDIR", "/tmp")) / "neobot-e2e-build"
-    if wt.exists():
+    # 上一轮留下的 worktree **注册**必须先摘掉，否则 `worktree add` 会报
+    # "missing but already registered worktree" ⇒ 第二轮起永远备料失败。
+    # 只动本脚本自己的这个临时路径，不碰别人的 worktree（不跑 `worktree prune`，
+    # 那会连带清掉别的窗口还活着的注册）。
+    if wt.exists() or _worktree_registered(wt):
+        subprocess.run(
+            ["git", "-C", str(REPO), "worktree", "remove", "--force", str(wt)],
+            capture_output=True, text=True, timeout=300,
+        )
         shutil.rmtree(wt, ignore_errors=True)
     try:
         r = subprocess.run(
@@ -144,6 +195,40 @@ def build_debug() -> tuple[Path | None, str]:
         return None, f"备料异常：{e}"
 
 
+def _selftest_worktree_registration() -> bool:
+    """夹具：真造一个 worktree 注册，验 `_worktree_registered` 活/死两态都判 True。
+
+    在**临时仓库**里造（不碰主仓的 worktree 列表）：起一个 git 仓库 → 加一个
+    worktree → 判 True → 删目录（只剩注册）→ 再判 True → 收尾摘干净。
+    """
+    global REPO
+    root = Path(os.environ.get("TMPDIR", "/tmp")) / f"nt-e2e-wt-selftest-{int(time.time())}"
+    wt = root / "wt"
+    saved_repo = REPO
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-q", str(root)], capture_output=True, timeout=60)
+        subprocess.run(["git", "-C", str(root), "-c", "user.email=a@b", "-c", "user.name=c",
+                        "commit", "-q", "--allow-empty", "-m", "x"],
+                       capture_output=True, timeout=60)
+        add = subprocess.run(["git", "-C", str(root), "worktree", "add", "--detach", str(wt), "HEAD"],
+                             capture_output=True, text=True, timeout=120)
+        if add.returncode != 0:
+            return False
+        REPO = root
+        alive = _worktree_registered(wt)
+        shutil.rmtree(wt, ignore_errors=True)   # 目录没了，只剩注册
+        dead = _worktree_registered(wt)
+        return alive and dead
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        REPO = saved_repo
+        subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(wt)],
+                       capture_output=True, timeout=120)
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def selftest() -> int:
     """夹具自证：不碰 GUI、不起进程，只验本脚本的判据函数。"""
     checks = []
@@ -160,6 +245,17 @@ def selftest() -> int:
     os.utime(tmp, (0, 0))
     checks.append(("fresh_binary 认旧文件为旧", fresh_binary([tmp], time.time()) is None))
     tmp.unlink(missing_ok=True)
+    # ④ _worktree_registered：拿一个**没注册过**的路径 ⇒ 必须判 False（不能瞎报 True，
+    #    否则会去摘别人的 worktree）。
+    checks.append(("_worktree_registered 对未注册路径判 False",
+                   _worktree_registered(Path(os.environ.get("TMPDIR", "/tmp")) /
+                                        "nt-e2e-selftest-never-registered") is False))
+    # ④b 【活/死两态都要判对】真造一个 worktree 注册 ⇒ 必须判 True；
+    #     再把目录删掉（只剩注册，macOS 上 TMPDIR 是 /var ↔ git 记 /private/var 的
+    #     路径差也在此被覆盖）⇒ 仍必须判 True。判错任一态 ⇒ build_debug 第2轮起
+    #     必然 "worktree add 失败" ⇒ 守门器永远卡在 rc=3 重试。
+    checks.append(("_worktree_registered 活/死两态都判 True",
+                   _selftest_worktree_registration()))
     ok = True
     for name, good in checks:
         print(("✅ " if good else "⛔ ") + name)
@@ -174,14 +270,23 @@ def main() -> int:
     ap.add_argument("--check-only", action="store_true", help="只查状态，不跑探针")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--idle-timeout", type=int, default=WAIT_TIMEOUT_SECS)
+    ap.add_argument("--json", action="store_true",
+                    help="末尾多打一行机器可读摘要（守门器 nt_neobot_e2e_watch.py 靠它判轮次）")
     args = ap.parse_args()
 
     if args.selftest:
         return selftest()
 
+    def finish(rc: int, outcome: str, evidence: str | None = None, detail: str = "") -> int:
+        """收尾：按需打摘要行，再把 rc 原样交出去（rc 语义不变，守门器靠 outcome 消歧）。"""
+        if args.json:
+            payload = {"outcome": outcome, "rc": rc, "evidence": evidence, "detail": detail}
+            print("NT_E2E_JSON " + json.dumps(payload, ensure_ascii=False), flush=True)
+        return rc
+
     if not PROBE.exists():
         print(f"⛔ 找不到探针：{PROBE}")
-        return 3
+        return finish(3, "probe_missing", detail=f"探针不存在：{PROBE}")
 
     locked = screen_locked()
     busy = busy_processes()
@@ -189,7 +294,7 @@ def main() -> int:
     if args.check_only:
         for b in busy[:6]:
             print("  - " + b)
-        return 0
+        return finish(0, "check_only", detail="只查状态")
 
     if not args.no_wait:
         streak = 0
@@ -208,7 +313,8 @@ def main() -> int:
                 time.sleep(IDLE_POLL_SECS)
             if time.time() - t0 > args.idle_timeout:
                 print(f"[e2e] ⛔ 未等到空闲（{int(args.idle_timeout)}s 超时）")
-                return 2
+                return finish(2, "idle_timeout",
+                              detail=f"{int(args.idle_timeout)}s 内没等到空闲窗口")
         print("[e2e] 机器空闲 ⇒ 开始跑")
 
     head = head_mtime()
@@ -222,11 +328,11 @@ def main() -> int:
         app, note = build_debug()
         print("[e2e] " + note)
         if app is None:
-            return 3
+            return finish(3, "prep_failed", detail=note)
         cli = cli or (REPO / "target/debug/neobot")
         if not cli.exists():
             print("⛔ 找不到 neobot CLI")
-            return 3
+            return finish(3, "prep_failed", detail=f"找不到 neobot CLI：{cli}")
 
     evid = Path(os.environ.get("TMPDIR", "/tmp")) / f"rp-live-{int(time.time())}"
     cmd = [
@@ -235,13 +341,35 @@ def main() -> int:
         "--evidence", str(evid),
     ]
     print("[e2e] " + " ".join(cmd))
-    r = subprocess.run(cmd, cwd=str(REPO))
+    # 探针的 stderr 收下来存进证据目录（红了要人看时，异常栈就在那儿），
+    # 同时原样转录到本脚本 stdout（不吞掉现场）。
+    r = subprocess.run(cmd, cwd=str(REPO), stderr=subprocess.PIPE, text=True)
+    if r.stderr:
+        try:
+            (evid / "probe-stderr.txt").write_text(r.stderr, encoding="utf-8")
+        except OSError:
+            pass
+        sys.stderr.write(r.stderr)
+        sys.stderr.flush()
     print(f"[e2e] 探针 rc={r.returncode}；证据目录：{evid}")
     if r.returncode == 0:
         print(f"[e2e] ✅ 全过 ⇒ {evid}")
-    else:
+        return finish(0, "pass", evidence=str(evid), detail="真窗 e2e 全过")
+    if r.returncode == 1:
+        # 探针红（断言失败）。注意：探针未捕获异常退出**也是** 1 ⇒ 同样归「红了，要人看」。
+        # （区分方法见 evidence/probe-stderr.txt：里有 Traceback 就是崩了。）
         print(f"[e2e] ⛔ 红 ⇒ {evid}")
-    return r.returncode
+        crashed = "Traceback" in (r.stderr or "")
+        detail = "探针异常退出（崩了）" if crashed else "探针红（断言失败）"
+        return finish(1, "probe_red", evidence=str(evid), detail=detail)
+    if r.returncode == 2:
+        # 探针「测不了」（R0 前置失败 / 桩起不来 / 截屏环境不对）—— 不是红，可重试。
+        print(f"[e2e] ⛔ 测不了 ⇒ {evid}")
+        return finish(2, "probe_unmeasurable", evidence=str(evid),
+                      detail="探针测不了（前置/环境不满足，不是红）")
+    print(f"[e2e] ⛔ 探针异常退出 rc={r.returncode} ⇒ {evid}")
+    return finish(r.returncode, "probe_crashed", evidence=str(evid),
+                  detail=f"探针异常退出 rc={r.returncode}")
 
 
 if __name__ == "__main__":
