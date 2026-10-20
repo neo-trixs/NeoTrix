@@ -112,6 +112,32 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **E7** | `performance-bench-name-drift` 余 NTS-D05 | CI bake | 名单已对齐 5/5；余 gh-pages bake |
 | **E8** | `arch-gates-windows-vacuous-pass` windows 侧复核 | windows CI 非真空 | 本窗已修（纯 Rust 遍历 + 空列表守卫 + rg fail-loud + 守卫自证），余 CI 复核 |
 
+### 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）
+
+> 来源：6 篇最新 handoff 的「未做」条目（12:0x 读）。**这些是别窗的活**，本清单只做登记，
+> 目的是让下一窗**不重复认领**、也不误以为「没人做」。
+
+| 归属 | 未做条目（摘要） | 可接性 |
+|---|---|---|
+| **llm-usage-stream 窗** | P2 necessity enforce（裁决=保持 shadow，实现未做）· 影子数据采集（环境阻塞）· 报表发现性（未改 task-index/TODO）· neobot TokenUsage 缓存列 · GenerationClassifier/InferenceRouter 启用 · P4 引擎分档+sticky 路由 · §12.6 六项（retrieve 工具注入 / sqlite 持久化 / 代码压缩器 / CacheAligner / 对话主路径出口账 / 真实流量验证） | gateway 域，与本窗 A 组不重叠；接手须与该窗对齐 |
+| **trade-cut 窗** | Docker/Compose 实跑 · live TLS/ACME · restore 演练（本机无 Docker）· 身份层 users/OIDC+token CRUD · 产品纵深 contacts→RFQ→quote→contract→PO · TODO.yml/旧 trade handoff 冻结标记（三载体对账勾选框**未打勾**）· `d3verify1020` 未 prune | 独立仓 `/Users/neo/Downloads/nt-trade`；本窗不代做 |
+| **harness2 窗** | **真实计分端到端 loop**（域 security-audit，机制已冒烟但缺真实数字与候选）· `autotrigger` 未移植 · LLM selector 须同批移植候选匿名化 · 隧道判据只递归一层 `sh -c` · §8.5 非作者读为空 ⇒ **该件未取得「可采信」资格** | 需真实语料/候选，A 组无法替代 |
+| **trade-procurement-p2 窗** | §24.4 干净沙箱 `cargo test` 结果**待回填** · D3 变异探针待绿 · §24.7 新 exp bin CJK 复验 · §24.8 探针二进制待填 · **P0 三项（贸易面未鉴权 / 生产库内存态 / 无限流）只规划未修 ⇒ 该窗结论「当前不具备上线条件」** · D1/D2/D4–D7 未修 · D3/D8 两个 `.rs` 未提交 | 贸易域（`nt_act_trade/*` 正脏）⇒ 归属冲突 |
+| **jailbreak 窗** | 下一窗须新建 `corpus-<新日期>.tsv` 再校准 · 刻意保留 3 项（pos-frag-split 只到 High / pos-leet 仍 Safe / 代码夹具仍 High） | `crates/nt-jailbreak-detect/tests/heldout/*` 正脏 |
+
+### 2.7 跨窗矛盾登记（4 条；书面对齐用，不删原判）
+
+| # | 矛盾 | 证据 | 处置 |
+|---|---|---|---|
+| **M1** | `handoff-llm-usage-stream-2026-10-19.md` 的 **attest 章 TAMPERED**：章 `5016514bd4a5` vs 今 `351ba34878c3` | 该窗 §12 回填改动（+13/−3）后未重 stamp | **该窗收工前重 stamp**；本窗 handoff verify OK（`0cc7718bbabc`→见 §12 后最新章） |
+| **M2** | llm handoff §11.2 裁决「死路由器接线 → **不接**」与现状矛盾 | gateway 14 文件 **+467/−172** 未提交，含新符号 `register_from_unified_pool` / `provider_status` | 交接件未更新；**别按「不接」重复裁决** |
+| **M3** | jailbreak handoff §11.13 日期超前：标「2026-10-21 补记四」 | 对应提交 `8bc334ece` 时间戳 2026-10-20 08:29、文件 mtime 10:02 | 日期勘误（该窗） |
+| **M4** | 本窗 handoff §10.8 的 clippy 数字与全量清单不一致（「89 个文件」实为 87；分布把 `absurd_extreme_comparisons 2` 写成清单中 0 命中的 lint，缺 `unnecessary_min_or_max 3`） | 清单 §7：文件条目 87、条数合计 126 | **已在本窗 handoff §10.8 写勘误**（原判保留） |
+
+> 附：`git worktree list` 的权威读数在 12:05 = 3 个他窗 worktree
+> （`nt_fix75` / `verify1020` / `.worktrees/d3verify1020`）；本窗验证 worktree `nt_verify_wt`
+> 已于 12:0x `git worktree remove` + prune。
+
 ---
 
 ## 3. 建议执行顺序（波次）
@@ -130,7 +156,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 
 ## 4. 反重复规则（本清单的使用方式）
 
-1. 开工前先在本文件「A/B/C/D/E 组」里 grep 任务关键词，确认**没有别的窗口正在做**
+1. 开工前先在本文件「A/B/C/D/E/F 组」里 grep 任务关键词，确认**没有别的窗口正在做**
    （行首加 `▶` 标记进行中，写明 owner 与起始 commit）。
 2. 发现别的窗口在做 ⇒ 不并行；改为在其交接件里追加「已完成/未做」，
    **不删原判**（AGENTS.md 归因被证伪须书面纠正）。

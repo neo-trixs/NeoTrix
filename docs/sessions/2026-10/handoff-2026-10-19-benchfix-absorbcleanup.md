@@ -311,6 +311,18 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - **全量清单（可执行件）**：`docs/architecture/misc/audit/CLIPPY-SWEEP-2026-10-20.md` —— 126 条 `file:line` 清单 + 分布表 + 三批顺序 + 验证口径 + 已知坑（含「裸跑假绿」与反向排序 `Reverse` 坑）。
 - **票面未回填**：`TODO.yml` 含他窗 WIP（见 §10.7），故本节暂为正典；TODO 干净时把本节结论并入 `ci-clippy-1.99-lint-drift`（其 title 的「钉 1.94.0」已过时，现钉 1.95.0）。
 
+> **⛔ 勘误（2026-10-20 12:1x，写在原判之后，不删原判）**：本节两处数字与全量清单
+> `docs/architecture/misc/audit/CLIPPY-SWEEP-2026-10-20.md` 不一致，**以清单为准**：
+> - 「**89** 个文件」⇒ **实为 87**（清单 §7 的文件条目数 87，87 个文件的条数合计 = 126；
+>   复跑命令：`sed -n '/## 7. 全量清单/,$p' <清单> | rg -c '^### '` ⇒ 87）。
+> - 分布里的 `absurd_extreme_comparisons` **2** ⇒ 清单中该 lint **0 命中**；
+>   缺的是 `unnecessary_min_or_max` **3**。清单分布（126）：unnecessary_sort_by 83 ·
+>   collapsible_match 28 · manual_checked_ops 3 · unnecessary_min_or_max 3 ·
+>   useless_conversion 3 · unnecessary_cast 2 · question_mark 1 · nonminimal_bool 1 ·
+>   await_holding_lock 1 · while_let_loop 1。
+> - 「与当前他窗 WIP 重叠 = 0」**已失效**（12:0x 实测：gateway 14 个文件脏）⇒
+>   执行 B1 前必须按清单 §5 重核归属。
+
 ### 10.9 `NtSecrets` 接线可行性实测（核心建议 #3 改判：不可机械接线）
 
 - 事实（无截断枚举）：`rg -n 'Vault::new|Vault::with_path|SecretCollector::new|NtSecrets'` 全仓 **16 命中**，其中**生产**仅 2 处 ——
