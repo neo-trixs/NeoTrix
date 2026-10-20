@@ -193,50 +193,89 @@ impl PluginRegistry {
 
     /// 登记一个插件。`id` 已存在 ⇒ 返回 `Err`，原记录**保留**
     /// （先到先得，静默覆盖等于让后加载的插件顶掉先加载的，热插拔下不可追溯）。
+    ///
+    /// 实现 = 快照成 [`PluginRecord`] 后走 [`PluginRegistry::register_meta`]
+    /// ⇒ trait 只是**构造记录的一条路径**，不是登记的唯一入口。
     pub fn register(&mut self, plugin: &dyn CrystalPlugin) -> Result<(), String> {
-        let id = plugin.plugin_id().to_string();
-        if self.map.contains_key(&id) {
-            return Err(format!("crystal plugin '{id}' already registered"));
-        }
-        self.order.push(id.clone());
-        // 配额台账先行：`id` 随后 move 进 record，此处必须 clone。
         let quota = plugin.tool_quota();
-        self.quota_left.insert(id.clone(), quota);
-        self.map.insert(
-            id.clone(),
-            PluginRecord {
-                id,
-                version: plugin.plugin_version().to_string(),
-                group: plugin.plugin_group().to_string(),
-                apex: plugin.plugin_apex().to_string(),
-                composes_from: plugin
-                    .composes_from()
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-                source_refs: plugin
-                    .source_refs()
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-                speculation_safe: plugin.speculation_safe(),
-                tool_scope: plugin
-                    .tool_scope()
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-                payload_contract: plugin.payload_contract().to_string(),
-                fan_out_safe: plugin.fan_out_safe(),
-                tool_quota: quota,
-                capabilities: plugin
-                    .capabilities()
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-                summary: plugin.summary(),
-            },
-        );
+        let record = PluginRecord {
+            id: plugin.plugin_id().to_string(),
+            version: plugin.plugin_version().to_string(),
+            group: plugin.plugin_group().to_string(),
+            apex: plugin.plugin_apex().to_string(),
+            composes_from: plugin
+                .composes_from()
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            source_refs: plugin
+                .source_refs()
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            speculation_safe: plugin.speculation_safe(),
+            tool_scope: plugin
+                .tool_scope()
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            payload_contract: plugin.payload_contract().to_string(),
+            fan_out_safe: plugin.fan_out_safe(),
+            tool_quota: quota,
+            capabilities: plugin
+                .capabilities()
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            summary: plugin.summary(),
+        };
+        self.register_meta(record)
+    }
+
+    /// 登记一条**已快照**的记录 —— manifest / 桥接插件不必实现 [`CrystalPlugin`]。
+    ///
+    /// 为什么需要它（B1，2026-10-20 晶体热插拔 P0）：trait 的 `plugin_id()` /
+    /// `plugin_version()` 返回 `&'static str` ⇒ manifest 里读来的 `String`
+    /// 无法零泄漏地实现该 trait（要么 `Box::leak` 无界泄漏，要么改签名牵动
+    /// 71 个实现）。⇒ 把「快照记录」独立成登记原语，与 trait 注册同语义：
+    /// id 空 ⇒ `Err`；id 重复 ⇒ `Err` 且原记录保留（先到先得）。
+    pub fn register_meta(&mut self, record: PluginRecord) -> Result<(), String> {
+        if record.id.trim().is_empty() {
+            return Err("crystal plugin record id is empty".to_owned());
+        }
+        if self.map.contains_key(&record.id) {
+            return Err(format!("crystal plugin '{}' already registered", record.id));
+        }
+        self.order.push(record.id.clone());
+        self.quota_left.insert(record.id.clone(), record.tool_quota);
+        self.map.insert(record.id.clone(), record);
         Ok(())
+    }
+
+    /// 把 `prefix` 命名空间下的记录**整体替换**为 `records`（热重载用）。
+    ///
+    /// 摘除无条件：即使新记录全失败，旧记录也不残留 ⇒ 不存在「旧新混装」态。
+    /// 返回失败表（`"<id>: <原因>"`；空 = 全成功），由调用方上报，不静默。
+    pub fn replace_by_prefix(&mut self, prefix: &str, records: Vec<PluginRecord>) -> Vec<String> {
+        let removed: Vec<String> = self
+            .order
+            .iter()
+            .filter(|id| id.starts_with(prefix))
+            .cloned()
+            .collect();
+        for id in &removed {
+            self.map.remove(id);
+            self.quota_left.remove(id);
+        }
+        self.order.retain(|id| !id.starts_with(prefix));
+        let mut failures = Vec::new();
+        for record in records {
+            let id = record.id.clone();
+            if let Err(e) = self.register_meta(record) {
+                failures.push(format!("{id}: {e}"));
+            }
+        }
+        failures
     }
 
     /// 按登记顺序列出全部 id。
@@ -562,9 +601,9 @@ pub fn global_plugin_registry() -> &'static Mutex<PluginRegistry> {
 
 /// 一键登记全部晶体插件（消灭逐站手写数组漂移）。
 ///
-/// 背景：`nt_crystal_serve` 登 2 个、`nt_capabilities` 登 3 个——同一集合两处
+/// 背景：`nt_crystal_serve` 曾登 2 个、`nt_capabilities` 登 3 个——同一集合两处
 /// 手写即漂移（已实证）。本函数是**唯一登记点**：新增插件只改这里一处，
-/// 各进程入口调本函数即可（serve 站因他窗 WIP 待其切换，见交接注记）。
+/// 各进程入口调本函数即可（2026-10-20 P0：serve 已切换，71 个全量上报）。
 /// fail-open：单个失败记入返回表，继续登其余（插件缺席 ≠ 服务不可用）；
 /// 返回空 Vec = 全部登记成功。
 pub fn register_all_crystal_plugins() -> Vec<String> {
@@ -657,6 +696,34 @@ pub fn register_crystal_plugin(plugin: &dyn CrystalPlugin) -> Result<(), String>
         Err(e) => {
             log::warn!("[crystal-plugins] 注册表锁中毒，拒绝登记: {e}");
             Err("crystal plugin registry poisoned".to_string())
+        }
+    }
+}
+
+/// 向全局表登记一条**已快照**的记录（manifest / 桥接插件入口，B1）。
+pub fn register_crystal_plugin_record(record: PluginRecord) -> Result<(), String> {
+    match global_plugin_registry().lock() {
+        Ok(mut reg) => reg.register_meta(record),
+        Err(e) => {
+            log::warn!("[crystal-plugins] 注册表锁中毒，拒绝登记记录: {e}");
+            Err("crystal plugin registry poisoned".to_string())
+        }
+    }
+}
+
+/// 热重载 manifest 插件记录：替换 `plugin::` 命名空间下的全部记录。
+///
+/// 前缀取 [`nt_core_capability_tree::nt_hub::PLUGIN_NAMESPACE`] ——
+/// ❌ 不复制 `"plugin::"` 字面量：两处字面量就是下一处漂移。
+/// 返回失败表（空 = 全成功）；锁中毒 ⇒ 单条失败（fail-closed，不假装已替换）。
+pub fn replace_crystal_plugin_records(records: Vec<PluginRecord>) -> Vec<String> {
+    match global_plugin_registry().lock() {
+        Ok(mut reg) => {
+            reg.replace_by_prefix(nt_core_capability_tree::nt_hub::PLUGIN_NAMESPACE, records)
+        }
+        Err(e) => {
+            log::warn!("[crystal-plugins] 注册表锁中毒，拒绝替换 manifest 记录: {e}");
+            vec![format!("crystal plugin registry poisoned: {e}")]
         }
     }
 }
@@ -1084,6 +1151,56 @@ mod plugin_registry_tests {
             reg.quota_map(),
             vec![("g".to_string(), 100), ("l".to_string(), 20)]
         );
+    }
+
+    // ── B1：快照记录登记原语（manifest 插件不实现 CrystalPlugin） ──────
+
+    fn manifest_record(id: &str, quota: u32) -> PluginRecord {
+        PluginRecord {
+            id: id.to_owned(),
+            version: "manifest-0".to_owned(),
+            group: "integration".to_owned(),
+            apex: "perception".to_owned(),
+            composes_from: Vec::new(),
+            source_refs: Vec::new(),
+            speculation_safe: false,
+            tool_scope: Vec::new(),
+            payload_contract: String::new(),
+            fan_out_safe: false,
+            tool_quota: quota,
+            capabilities: vec![id.to_owned()],
+            summary: "manifest".to_owned(),
+        }
+    }
+
+    #[test]
+    fn register_meta_accepts_snapshot_record_and_rejects_empty_or_dup() {
+        let mut reg = PluginRegistry::new();
+        reg.register_meta(manifest_record("plugin::demo", 7)).unwrap();
+        assert_eq!(reg.ids(), vec!["plugin::demo".to_string()]);
+        // 配额台账与 trait 注册同构
+        assert_eq!(reg.consume_quota("plugin::demo"), Ok(6));
+        // 空 id 拒绝
+        assert!(reg.register_meta(manifest_record("  ", 1)).is_err());
+        // 重复 id 拒绝且原记录保留（先到先得）
+        assert!(reg.register_meta(manifest_record("plugin::demo", 99)).is_err());
+        assert_eq!(reg.get("plugin::demo").map(|r| r.tool_quota), Some(7));
+    }
+
+    #[test]
+    fn replace_by_prefix_swaps_namespace_without_touching_internal() {
+        let mut reg = PluginRegistry::new();
+        reg.register_meta(manifest_record("internal_a", 100)).unwrap();
+        reg.register_meta(manifest_record("plugin::old", 1)).unwrap();
+        let failures = reg.replace_by_prefix("plugin::", vec![manifest_record("plugin::new", 2)]);
+        assert!(failures.is_empty(), "{failures:?}");
+        assert_eq!(
+            reg.ids(),
+            vec!["internal_a".to_string(), "plugin::new".to_string()]
+        );
+        // 旧 plugin:: 记录已摘除（配额台账一并摘除，不留 0 残留）
+        assert!(reg.get("plugin::old").is_none());
+        assert!(reg.consume_quota("plugin::old").is_err());
     }
 
     #[test]

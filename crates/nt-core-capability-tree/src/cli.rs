@@ -484,6 +484,10 @@ impl CapabilityCli {
         // Durable 层: 把完整注册表镜像写入提交的 overlay (capability_overrides.json),
         // 使手动 durable 写入在基础被重新生成后仍生效。overlay 与基础文件同步,
         // 加载时 overlay 节点优先合并 (merge_overlay), 故手动变更永不被覆盖丢弃。
+        // shortcut: overlay 仍是**全量快照**（第二份真相），P0-2026-10-20 未改。
+        //   真 delta 化需改本函数：先加载「无 overlay 的基础」再 diff 出变更集；
+        //   当前 `.neotrix/capability_overrides.json` 被他窗改脏，不能在此改语义。
+        //   回访：能力熵棘轮 P1（`H_basis` 记账落地时一并做），勿只改读侧。
         // 2026-09-30: 原为两处 `let _ =`（create_dir_all + write）后无条件 `Ok(())`。
         // 上方注释承诺「手动变更永不被覆盖丢弃」—— 写失败时 overlay 没落盘，
         // 手动变更在基础重生成后即丢失，而调用方拿到 Ok。**注释的承诺被代码违反。**

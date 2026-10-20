@@ -180,8 +180,24 @@ impl CapabilityHub {
     /// 返回值里 `registered` 与 `failures` 并存才是正常情况 —— 调用方若
     /// 只看 `registered.len()` 就等于把失败藏起来了。
     pub fn discover(source: &dyn PluginCapabilitySource) -> HubReport {
+        Self::discover_with_entries(source).0
+    }
+
+    /// 与 [`CapabilityHub::discover`] 同语义，但**同时返回发现的条目快照**。
+    ///
+    /// 为什么需要（2026-10-20 晶体热插拔 P0）：宿主除了把条目登记进脊柱，
+    /// 还要把同一条目登记进**进程内插件名录**（`PluginRegistry::register_meta`）
+    /// ⇒ 若名录侧再 `source.entries()` 扫一遍，就是同一目录两次解析，两次结果
+    /// 在文件被并发改写时可能不一致。⇒ 一次解析，两个消费方。
+    ///
+    /// 返回的条目**含登记失败者**：它们在脊柱里不可执行，但在名录里仍应可见
+    /// （「装了什么」与「能不能跑」是两码事；失败原因在 `report.failures`）。
+    pub fn discover_with_entries(
+        source: &dyn PluginCapabilitySource,
+    ) -> (HubReport, Vec<PluginCapabilityEntry>) {
+        let entries = source.entries();
         let mut report = HubReport::default();
-        for entry in source.entries() {
+        for entry in entries.iter().cloned() {
             let id = entry.descriptor.id.clone();
             match Self::register(entry) {
                 Ok(()) => report.registered.push(id),
@@ -191,7 +207,7 @@ impl CapabilityHub {
                 }),
             }
         }
-        report
+        (report, entries)
     }
 
     /// 从多个来源发现（顺序即优先级；同 id 后者会撞上 `AlreadyRegistered`）。

@@ -681,20 +681,18 @@ mod read_side_tests {
 ///
 /// **幂等**：已存在的 id 直接跳过，可反复调用。
 pub fn seed_from_market_manifest() -> Result<usize, String> {
-    use nt_core_capability_tree::market::{keys, OFFICE_MANIFEST, TRADE_LICENSE, TRADE_MANIFEST};
+    use nt_core_capability_tree::market::{all_manifest_entries, keys, TRADE_LICENSE};
     use nt_core_capability_tree::node::{CapabilityKind, CapabilityNode};
     let ver = env!("CARGO_PKG_VERSION").to_owned();
     let mut added = 0usize;
-    // 两个清单**同级播种**，各带自己的 LICENSE 串（本仓适配器皆为 NeoTrix Internal）
-    for (manifest, license) in [
-        (TRADE_MANIFEST, TRADE_LICENSE),
-        (OFFICE_MANIFEST, TRADE_LICENSE),
-    ] {
-        for e in manifest {
-            with_registry(|reg| {
-                if reg.nodes.contains_key(e.id) {
-                    return;
-                }
+    // 运行时清单（JSON 优先，编译期 const 回退）是**唯一 id 源**：
+    // ⛔ 不再直接迭代 `TRADE_MANIFEST` —— 那会漏掉 Office 与 JSON-only 新增，
+    //    重演「已上架却报未上架」。
+    for e in all_manifest_entries() {
+        with_registry(|reg| {
+            if reg.nodes.contains_key(e.id) {
+                return;
+            }
             let mut meta = std::collections::HashMap::new();
             meta.insert(
                 keys::VERSION.to_owned(),
@@ -702,7 +700,7 @@ pub fn seed_from_market_manifest() -> Result<usize, String> {
             );
             meta.insert(
                 keys::LICENSE.to_owned(),
-                serde_json::Value::String(license.to_owned()),
+                serde_json::Value::String(TRADE_LICENSE.to_owned()),
             );
             meta.insert(
                 keys::CATEGORY.to_owned(),
@@ -718,8 +716,7 @@ pub fn seed_from_market_manifest() -> Result<usize, String> {
             node.metadata = meta;
             reg.nodes.insert(e.id.to_owned(), node);
             added += 1;
-            })?;
-        }
+        })?;
     }
     Ok(added)
 }

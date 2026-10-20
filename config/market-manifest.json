@@ -1,0 +1,128 @@
+[
+  {
+    "id": "NT-MEMORY::trade::trade_product_spec",
+    "domain": "memory",
+    "category": "trade/product-spec",
+    "description": "贸易产品规格生成（L4 memory 侧）",
+    "executability": "declared_only",
+    "tags": ["trade", "product", "spec"],
+    "input_schema": null
+  },
+  {
+    "id": "NT-MIND::trade::trade_quote_negotiation",
+    "domain": "mind",
+    "category": "trade/quote",
+    "description": "报价谈判",
+    "executability": "executable",
+    "tags": ["trade", "quote", "negotiation"],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "requirement": { "type": "object" },
+        "product_spec": { "type": "object" },
+        "market_env": { "type": "object" }
+      },
+      "required": ["requirement", "product_spec", "market_env"]
+    }
+  },
+  {
+    "id": "NT-MIND::trade::trade_production_logistics",
+    "domain": "mind",
+    "category": "trade/logistics",
+    "description": "生产物流",
+    "executability": "declared_only",
+    "tags": ["trade", "logistics", "production"],
+    "input_schema": null
+  },
+  {
+    "id": "NT-MIND::trade::trade_finance_compliance",
+    "domain": "mind",
+    "category": "trade/finance",
+    "description": "金融合规",
+    "executability": "declared_only",
+    "tags": ["trade", "finance", "compliance"],
+    "input_schema": null
+  },
+  {
+    "id": "NT-MIND::trade::foreign_trade_full_cycle",
+    "domain": "mind",
+    "category": "trade/full-cycle",
+    "description": "外贸全链（⚠️ 当前为阶段脚手架，未含各阶段业务逻辑）",
+    "executability": "scaffold",
+    "tags": ["trade", "full-cycle"],
+    "input_schema": { "type": "object" }
+  },
+  {
+    "id": "NT-ACT::nt_act_trade::trade_kb",
+    "domain": "act",
+    "category": "trade/kb",
+    "description": "外贸知识库确定性查询（价格/报价装配/加价规则/客户/合同/资产；精确 SQL + 溯源，算术在程序不在模型）",
+    "executability": "executable",
+    "tags": ["trade", "kb", "pricing", "quote", "customer", "contract"],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["stats", "price", "quote", "rules", "assets", "customers", "contracts"]
+        },
+        "model": { "type": "string" },
+        "dn": { "type": "string" },
+        "pn": { "type": "string" },
+        "kind": { "type": "string" },
+        "supplier": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "apply": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
+        "keyword": { "type": "string" },
+        "country": { "type": "string" },
+        "customer": { "type": "string" },
+        "grade": { "type": "string" },
+        "salesman": { "type": "string" },
+        "order_no": { "type": "string" },
+        "contract_no": { "type": "string" },
+        "kind_asset": { "type": "string" },
+        "stage": { "type": "string" },
+        "domain": { "type": "string" },
+        "name": { "type": "string" },
+        "include_suspect": { "type": "boolean" },
+        "limit": { "type": "integer" }
+      },
+      "required": ["action"]
+    }
+  },
+  {
+    "id": "NT-ACT::nt_file_ability::office",
+    "domain": "act",
+    "category": "file/office",
+    "description": "Office 原生读写（XLSX/DOCX/CSV 读表/回写/公式求值/占位符替换/审计；单原生后端直通）",
+    "executability": "executable",
+    "tags": ["office", "xlsx", "docx", "csv", "file"],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "xlsx_read",
+            "xlsx_write",
+            "xlsx_edit",
+            "xlsx_eval",
+            "docx_replace",
+            "docx_merge",
+            "doc_info",
+            "doc_inspect",
+            "doc_parse",
+            "csv_read"
+          ]
+        },
+        "path": { "type": "string" }
+      },
+      "required": ["op", "path"]
+    }
+  }
+]

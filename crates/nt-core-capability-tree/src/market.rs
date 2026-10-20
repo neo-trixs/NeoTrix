@@ -28,6 +28,9 @@
 //! 由 `scripts/ops/check_version_sync.py` 持续守护：
 //! 一旦有人解开继承而两边版本分叉，**门立即变红**。
 
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
 /// 市场元数据的**规范键名** —— 本 crate 是唯一定义处。
 ///
 /// ⛔ `neotrix-neobot::nt_capability_market::meta_keys` 必须**引用本处**，
@@ -253,7 +256,172 @@ pub const OFFICE_MANIFEST: &[ManifestEntry] = &[
 ];
 
 
-/// 按 id 查清单条目（**覆盖两个清单**）。
+/// 运行时清单 JSON 的默认相对路径（仓库布局）。
+const RUNTIME_MANIFEST_REL: &str = "config/market-manifest.json";
+
+/// 查找运行时清单：env 显式路径 > cwd > 可执行文件旁 > 源码树（测试/开发）。
+///
+/// ⛔ 找不到**不是错误**：回退编译期 const（fail-safe）。
+fn find_runtime_manifest() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("NT_MARKET_MANIFEST") {
+        let p = p.trim();
+        if !p.is_empty() {
+            return Some(PathBuf::from(p));
+        }
+    }
+    let mut candidates = vec![PathBuf::from(RUNTIME_MANIFEST_REL)];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join(RUNTIME_MANIFEST_REL));
+            candidates.push(dir.join("..").join(RUNTIME_MANIFEST_REL));
+        }
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(RUNTIME_MANIFEST_REL),
+    );
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// 把 JSON 文本解析为清单条目。
+///
+/// 所有字符串都 `Box::leak` 成 `'static`：`ManifestEntry` 是 `Copy` 且字段为
+/// `&'static str`，而运行时外部化必然产生拥有所有权的 `String`。**一次性、
+/// 有界**（清单条数 × 字段数），不是每次调用泄漏 —— 这是保留既有 `Copy`
+/// 契约、避免把 `ManifestEntry` 改成 `String` 牵动 `dispatch.rs` 等全部调用方
+/// 的最小代价。⛔ 不得在热路径（每次 invoke）调用本函数。
+fn parse_manifest_json(text: &str) -> Result<Vec<ManifestEntry>, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("JSON 解析失败: {e}"))?;
+    let array = value
+        .as_array()
+        .ok_or_else(|| "清单根必须是数组".to_owned())?;
+    if array.is_empty() {
+        return Err("清单数组为空（拒绝用空清单覆盖编译期清单）".to_owned());
+    }
+    let mut out = Vec::with_capacity(array.len());
+    for (i, item) in array.iter().enumerate() {
+        let obj = item
+            .as_object()
+            .ok_or_else(|| format!("第 {i} 条不是对象"))?;
+        let id = obj
+            .get("id")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| format!("第 {i} 条 id 必须是非空字符串"))?;
+        let domain_raw = obj
+            .get("domain")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("第 {i} 条 domain 必须是字符串"))?;
+        let domain = crate::node::Domain::parse(domain_raw)
+            .ok_or_else(|| format!("第 {i} 条 domain 未知: {domain_raw:?}"))?;
+        let category = obj
+            .get("category")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("第 {i} 条 category 必须是字符串"))?;
+        let description = obj
+            .get("description")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("第 {i} 条 description 必须是字符串"))?;
+        let executability_raw = obj
+            .get("executability")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("第 {i} 条 executability 必须是字符串"))?;
+        let executability = match executability_raw {
+            "declared_only" => Executability::DeclaredOnly,
+            "executable" => Executability::Executable,
+            "scaffold" => Executability::Scaffold,
+            other => return Err(format!("第 {i} 条 executability 未知: {other:?}")),
+        };
+        let tags_raw = obj
+            .get("tags")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| format!("第 {i} 条 tags 必须是数组"))?;
+        let mut tags: Vec<&'static str> = Vec::with_capacity(tags_raw.len());
+        for (j, t) in tags_raw.iter().enumerate() {
+            let s = t
+                .as_str()
+                .ok_or_else(|| format!("第 {i} 条 tags[{j}] 必须是字符串"))?;
+            tags.push(Box::leak(s.to_owned().into_boxed_str()));
+        }
+        let input_schema_json = match obj.get("input_schema") {
+            Some(serde_json::Value::Null) | None => match obj.get("input_schema_json") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::String(s)) => {
+                    Some(Box::leak(s.clone().into_boxed_str()) as &'static str)
+                }
+                Some(_) => {
+                    return Err(format!("第 {i} 条 input_schema_json 必须是字符串或 null"))
+                }
+            },
+            // 外部化清单优先用**对象**（人读/可 diff），运行时序列化成文本。
+            Some(v) => {
+                let s = serde_json::to_string(v)
+                    .map_err(|e| format!("第 {i} 条 input_schema 序列化失败: {e}"))?;
+                Some(Box::leak(s.into_boxed_str()) as &'static str)
+            }
+        };
+        out.push(ManifestEntry {
+            id: Box::leak(id.to_owned().into_boxed_str()),
+            domain,
+            category: Box::leak(category.to_owned().into_boxed_str()),
+            description: Box::leak(description.to_owned().into_boxed_str()),
+            executability,
+            tags: {
+                let leaked: &'static [&'static str] = Box::leak(tags.into_boxed_slice());
+                leaked
+            },
+            input_schema_json,
+        });
+    }
+    Ok(out)
+}
+
+/// 编译期清单的合并副本（运行时 JSON 缺失/损坏时的回退）。
+fn compiled_manifest_entries() -> &'static [ManifestEntry] {
+    static FALLBACK: OnceLock<&'static [ManifestEntry]> = OnceLock::new();
+    FALLBACK.get_or_init(|| {
+        let mut entries = Vec::with_capacity(TRADE_MANIFEST.len() + OFFICE_MANIFEST.len());
+        entries.extend_from_slice(TRADE_MANIFEST);
+        entries.extend_from_slice(OFFICE_MANIFEST);
+        let leaked: &'static [ManifestEntry] = Box::leak(entries.into_boxed_slice());
+        leaked
+    })
+}
+
+/// 运行时清单（JSON 优先，编译期 const 回退）—— 进程内只解析一次。
+///
+/// 为什么外部化（B5，2026-10-20 P0）：清单是**纯数据**，此前写死在 `const`
+/// 里 ⇒ 增删一条能力要改 Rust + 全量重编。外部化后改 JSON 即可，重编只剩
+/// 真正的代码变更。
+fn runtime_manifest_entries() -> &'static [ManifestEntry] {
+    static RUNTIME: OnceLock<&'static [ManifestEntry]> = OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        let Some(path) = find_runtime_manifest() else {
+            return compiled_manifest_entries();
+        };
+        match std::fs::read_to_string(&path)
+            .map_err(|e| format!("读取失败: {e}"))
+            .and_then(|text| parse_manifest_json(&text))
+        {
+            Ok(entries) => {
+                let leaked: &'static [ManifestEntry] = Box::leak(entries.into_boxed_slice());
+                leaked
+            }
+            Err(e) => {
+                // ⛔ 不静默：坏清单若静默回退，改 JSON 的人会以为生效了。
+                eprintln!(
+                    "[market] 运行时清单 {} 不可用（{e}）⇒ 回退编译期清单；本次改动不生效",
+                    path.display()
+                );
+                compiled_manifest_entries()
+            }
+        }
+    })
+}
+
+/// 按 id 查清单条目（**覆盖两个清单 + 运行时 JSON**）。
 ///
 /// # 为什么需要它（2026-10-08）
 ///
@@ -265,9 +433,9 @@ pub fn manifest_entry(id: &str) -> Option<&'static ManifestEntry> {
     all_manifest_entries().find(|e| e.id == id)
 }
 
-/// **全部清单条目** —— 两侧共读的唯一 id 源（贸易 + Office 双清单并链）。
+/// **全部清单条目** —— 两侧共读的唯一 id 源（运行时 JSON 优先，const 回退）。
 pub fn all_manifest_entries() -> impl Iterator<Item = &'static ManifestEntry> {
-    TRADE_MANIFEST.iter().chain(OFFICE_MANIFEST.iter())
+    runtime_manifest_entries().iter()
 }
 
 /// 全部可上架 id（清单顺序稳定）。
@@ -335,14 +503,14 @@ mod two_manifest_tests {
     }
 
 
-    /// `manifest_ids()` 必须覆盖两个清单（防止又有人只迭代贸易清单）。
-    /// ⛔ 不断言具体条数：条数是快照，加新能力就变；锁的是「覆盖关系」。
+    /// `manifest_ids()` 必须覆盖两个编译期清单（防止又有人只迭代贸易清单）。
+    /// ⛔ 不断言具体条数：运行时 JSON 可以**只改 JSON 新增**能力，条数会变；
+    /// 锁的是「编译期下界 + office 覆盖」，不是快照相等。
     #[test]
     fn ids覆盖两个清单() {
-        assert_eq!(
-            manifest_ids().len(),
-            TRADE_MANIFEST.len() + OFFICE_MANIFEST.len(),
-            "必须同时覆盖两个清单"
+        assert!(
+            manifest_ids().len() >= TRADE_MANIFEST.len() + OFFICE_MANIFEST.len(),
+            "运行时清单不得少于编译期回退清单（否则 JSON 漏条）"
         );
         assert!(
             manifest_ids().contains(&"NT-ACT::nt_file_ability::office"),
@@ -407,5 +575,53 @@ mod two_manifest_tests {
                 );
             }
         }
+    }
+
+    /// 外部化清单（B5）必须**至少覆盖**编译期回退清单，且共有条目逐字段一致。
+    ///
+    /// 允许 JSON 只加不减：新增能力只改 JSON、不重编 Rust；但不得让 JSON
+    /// 漏掉编译期条目（否则文件缺失/损坏回退时能力凭空消失）。
+    #[test]
+    fn json清单是编译期清单的超集() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../config/market-manifest.json");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("缺少 {}（B5 外部化真源）: {e}", path.display()));
+        let parsed = parse_manifest_json(&text).expect("运行时清单必须可解析");
+        for compiled in TRADE_MANIFEST.iter().chain(OFFICE_MANIFEST.iter()) {
+            let hit = parsed
+                .iter()
+                .find(|e| e.id == compiled.id)
+                .unwrap_or_else(|| panic!("JSON 漏掉编译期条目 {}", compiled.id));
+            assert_eq!(hit.domain, compiled.domain, "{} domain 漂移", compiled.id);
+            assert_eq!(hit.category, compiled.category, "{} category 漂移", compiled.id);
+            assert_eq!(
+                hit.description, compiled.description,
+                "{} description 漂移",
+                compiled.id
+            );
+            assert_eq!(
+                hit.executability, compiled.executability,
+                "{} executability 漂移",
+                compiled.id
+            );
+            assert_eq!(hit.tags, compiled.tags, "{} tags 漂移", compiled.id);
+            assert_eq!(
+                hit.input_schema(),
+                compiled.input_schema(),
+                "{} input_schema 语义漂移",
+                compiled.id
+            );
+        }
+    }
+
+    /// 坏清单必须**整份拒绝**（返回 Err 让调用方回退），不得半解析。
+    #[test]
+    fn json清单解析器拒绝空数组与未知域() {
+        assert!(parse_manifest_json("[]").is_err(), "空数组必须拒绝");
+        assert!(parse_manifest_json("{}").is_err(), "根不是数组必须拒绝");
+        let unknown_domain = r#"[{"id":"X::y::z","domain":"nope","category":"c","description":"d","executability":"executable","tags":[]}]"#;
+        let err = parse_manifest_json(unknown_domain).expect_err("未知域必须拒绝");
+        assert!(err.contains("domain"), "{err}");
     }
 }

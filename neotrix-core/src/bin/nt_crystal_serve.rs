@@ -61,6 +61,108 @@ fn env_or(key: &str, default: &str) -> String {
     }
 }
 
+/// 插件清单的数据目录（`<dir>/plugins/*.json`）。
+///
+/// 与 `neobot` 的 `NeobotConfig` 同源：`NEOBOT_DATA_DIR` 优先，否则 `~/.neobot`。
+/// ⛔ 不引 `NeobotConfig` 只为读一个路径：本 bin 不构造完整配置，且
+/// `from_env` 失败时仍要 fail-open 找到目录。
+fn plugin_data_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("NEOBOT_DATA_DIR") {
+        let dir = dir.trim();
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".neobot");
+    }
+    PathBuf::from(".neobot")
+}
+
+/// 已登记能力 id 的**并集**：市场清单 ∪ 脊柱（含 `plugin::` 热插件）。
+///
+/// 锁中毒 ⇒ 只返回市场清单（可见性 fail-open；执行仍由 `spine::dispatch`
+/// fail-closed）。⛔ 不在此处把脊柱 id 当「可执行」—— 可执行性另由
+/// `executability` 判定。
+fn known_capability_ids() -> Vec<String> {
+    let mut ids: Vec<String> = nt_core_capability_tree::market::manifest_ids()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let spine = nt_core_capability_tree::spine::global_spine();
+    if let Ok(guard) = spine.lock() {
+        for id in guard.ids() {
+            if !ids.iter().any(|existing| existing == &id) {
+                ids.push(id);
+            }
+        }
+    }
+    ids
+}
+
+/// 把脊柱发现的一条 manifest 能力投影成进程内插件名录记录。
+///
+/// id 保留 `plugin::` 前缀（与脊柱 id 逐字一致；不另造一套 id）。
+/// 这是 B1 的落点：manifest 插件**不实现** `CrystalPlugin`，走
+/// `register_meta` 快照登记。
+fn manifest_plugin_record(
+    entry: &nt_core_capability_tree::nt_hub::PluginCapabilityEntry,
+) -> neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::PluginRecord {
+    use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::{
+        apex_of_group, PluginRecord,
+    };
+    let d = &entry.descriptor;
+    let group = "integration";
+    PluginRecord {
+        id: d.id.clone(),
+        version: if d.version.trim().is_empty() {
+            "manifest".to_owned()
+        } else {
+            d.version.clone()
+        },
+        group: group.to_owned(),
+        apex: apex_of_group(group).to_owned(),
+        composes_from: Vec::new(),
+        // manifest 是外部子进程能力：来源字段暂不臆造（grounding_gaps advisory）。
+        source_refs: Vec::new(),
+        // 外部子进程可能有副作用 ⇒ 缺省禁投机（安全侧）。
+        speculation_safe: false,
+        tool_scope: Vec::new(),
+        payload_contract: String::new(),
+        fan_out_safe: false,
+        tool_quota: 100,
+        capabilities: vec![d.id.clone()],
+        summary: d.description.clone(),
+    }
+}
+
+/// 从 `data_dir/plugins` 重新发现清单 → 脊柱，并把同源条目投影进插件名录。
+///
+/// 语义：**先摘 `plugin::` 命名空间再重登**（`discover` 是「不覆盖」语义）。
+/// 摘除与重登之间是 fail-closed 窗口：调用返回 `Ok(None)`，不会命中旧执行器。
+/// 返回 `(摘除数, 发现报告, 名录登记失败)`。
+fn reload_manifest_plugins(
+    data_dir: &std::path::Path,
+) -> Result<
+    (
+        usize,
+        nt_core_capability_tree::nt_hub::HubReport,
+        Vec<String>,
+    ),
+    String,
+> {
+    use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::replace_crystal_plugin_records;
+    use neotrix_neobot::nt_capability_hub::{discover_into_spine, ManifestDirSource};
+
+    let removed = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0)
+        .map_err(|e| format!("摘除旧插件能力失败: {e}"))?;
+    let source = ManifestDirSource::under_data_dir(data_dir);
+    let (report, entries) = discover_into_spine(&source);
+    let records = entries.iter().map(manifest_plugin_record).collect();
+    let failures = replace_crystal_plugin_records(records);
+    Ok((removed.len(), report, failures))
+}
+
 /// 本机 `opencode models` 即时表（`opencode/<id>` 行；超时/缺席回空）。
 fn zen_from_cli() -> Vec<String> {
     let output = std::process::Command::new("opencode")
@@ -107,6 +209,9 @@ struct CrystalState {
     /// 浏览器工具宿主（lib `nt_web_tools::WebActHost`：CDP 引擎+常驻会话，懒启动；
     /// 内部 std Mutex + 常驻 runtime，blocking 线程内独占使用，绝不在 worker 直接 .await）。
     cdp: WebActHost,
+    /// 热插件清单的数据目录（`<dir>/plugins/*.json`；默认 `~/.neobot`）。
+    /// `/v1/capabilities/reload` 从这里重新发现 → 脊柱 + 进程内名录。
+    plugin_data_dir: PathBuf,
 }
 
 /// 连续失败达此数即降级（冷却期内排后面）。
@@ -533,20 +638,35 @@ async fn handle_capability_invoke(
         .cloned()
         .unwrap_or_else(|| serde_json::json!({}));
 
-    // 清单查询覆盖**两个**清单（⛔ 不再只认贸易清单 ⇒ 否则认不出 genoffice）
-    let Some(entry) = nt_core_capability_tree::market::manifest_entry(&id) else {
+    // 准入 = 市场清单 **或** 脊柱已登记（含 `plugin::` 热插件）。
+    // ⛔ 此前只认编译期清单 ⇒ 插件明明在脊柱里也被 404（B3）。
+    ensure_trade_dispatchers();
+    let entry = nt_core_capability_tree::market::manifest_entry(&id);
+    let in_spine = match nt_core_capability_tree::nt_hub::CapabilityHub::contains(&id) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                axum::Json(serde_json::json!({
+                    "ok": false, "id": id, "executed": false,
+                    "error": format!("脊柱不可用: {e}"),
+                })),
+            )
+                .into_response()
+        }
+    };
+    if entry.is_none() && !in_spine {
         return (
             StatusCode::NOT_FOUND,
             axum::Json(serde_json::json!({
                 "ok": false, "id": id, "executed": false,
                 "error": format!("能力未上架: {id}"),
-                "known": nt_core_capability_tree::market::manifest_ids(),
+                "known": known_capability_ids(),
             })),
         )
             .into_response();
-    };
+    }
 
-    ensure_trade_dispatchers();
     // S2 迁移（2026-10-09）：`dispatch::dispatch` → `spine::dispatch`（口径统一，非行为变更）。
     // ⛔ 迁移后若 id 只在派发表不在脊柱 ⇒ `Ok(None)`，而下方 `Ok(None)` 臂
     //    **已 fail-closed**（404 + `executed:false`），不会静默成功。
@@ -564,13 +684,17 @@ async fn handle_capability_invoke(
                 .into_response()
         }
         // ⛔ 本进程也没有实现 ⇒ fail-closed，并把清单声称的可执行性如实带回
+        //    （运行时插件没有清单条目 ⇒ 标 `runtime-unregistered`，不冒充可执行）。
         Ok(None) => {
+            let declared = entry
+                .map(|e| format!("{:?}", e.executability))
+                .unwrap_or_else(|| "runtime-unregistered".to_owned());
             return (
                 StatusCode::NOT_FOUND,
                 axum::Json(serde_json::json!({
                     "ok": false, "id": id, "executed": false,
                     "error": "本进程未注册该能力的派发实现",
-                    "declared_executability": format!("{:?}", entry.executability),
+                    "declared_executability": declared,
                 })),
             )
                 .into_response()
@@ -748,7 +872,12 @@ async fn handle_capabilities(
     // ⚠️ 必须**先**幂等注册派发器再统计：否则本进程刚起时 `dispatchable_now`
     //    恒为空（注册只在 invoke 路径里发生）⇒ 上报与事实不符，正是本轮在治的病。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
-    let capability_ids = nt_core_capability_tree::market::manifest_ids();
+    // 能力 id = 市场清单 ∪ 脊柱（`plugin::` 热插件也必须在 ids 里，
+    // 否则「装了却看不见」；dispatchable 再按可执行性过滤）。
+    let mut capability_ids: Vec<String> = nt_core_capability_tree::market::manifest_ids()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     // 晶体插件登记态快照（锁中毒 ⇒ 空列表，调用方看到"暂时查不到"）。
     let crystal_plugins =
         neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids();
@@ -756,7 +885,7 @@ async fn handle_capabilities(
     // （派生的可执行性：未登记/不健康/清单 Scaffold 均降级），不再问 Table
     // 「有没有 fn 指针」——后者不问健康，会把**已挂掉**的能力报成可调。
     let spine = nt_core_capability_tree::spine::global_spine();
-    let dispatchable: Vec<&str> = match spine.lock() {
+    let dispatchable: Vec<String> = match spine.lock() {
         // ⛔ 不用 `expect`：本函数是 HTTP 处理器，锁中毒时 `panic` 会**打挂整个 serve 进程**，
         //    而这条端点的全部价值只是「列一遍可派发能力」。取不到就报空列表 + 记日志，
         //    让调用方看到「暂时查不到」，而不是让整个服务消失。
@@ -764,13 +893,21 @@ async fn handle_capabilities(
             eprintln!("[crystal] 脊柱锁已中毒，本次 /capabilities 上报为空列表");
             Vec::new()
         }
-        Ok(spine_guard) => capability_ids
-            .iter()
-            .copied()
-            .filter(|id| {
-                spine_guard.executability(id) == nt_core_capability_tree::market::Executability::Executable
-            })
-            .collect(),
+        Ok(spine_guard) => {
+            for id in spine_guard.ids() {
+                if !capability_ids.iter().any(|existing| existing == &id) {
+                    capability_ids.push(id);
+                }
+            }
+            capability_ids
+                .iter()
+                .filter(|id| {
+                    spine_guard.executability(id)
+                        == nt_core_capability_tree::market::Executability::Executable
+                })
+                .cloned()
+                .collect()
+        }
     };
     axum::Json(serde_json::json!({
         "model": CRYSTAL_MODEL,
@@ -791,12 +928,60 @@ async fn handle_capabilities(
         },
         "capabilities": {
             "invoke_path": "/v1/capabilities/invoke",
+            "reload_path": "/v1/capabilities/reload",
             "ids": capability_ids,
             "dispatchable_now": dispatchable,
         },
         "pool": { "count": ids.len(), "degraded": degraded },
     }))
     .into_response()
+}
+
+/// `/v1/capabilities/reload`：重新发现 `data_dir/plugins/*.json` → 脊柱 + 名录。
+///
+/// 语义：**先摘 `plugin::` 命名空间再重登**（`discover` 是「不覆盖」语义）。
+/// 摘除与重登之间是 fail-closed 窗口：调用返回 `Ok(None)`，不会命中旧执行器。
+/// ⛔ 市场清单 JSON 不在此重载（`market` 侧 `OnceLock` 进程内只解析一次）；
+///    改市场清单需重启进程。本端点只治**插件热插拔**。
+async fn handle_capabilities_reload(
+    axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
+    headers: HeaderMap,
+) -> axum::response::Response {
+    if !auth_ok(&state, &headers) {
+        return unauthorized();
+    }
+    let dir = state.plugin_data_dir.clone();
+    match tokio::task::spawn_blocking(move || reload_manifest_plugins(&dir)).await {
+        Ok(Ok((removed, report, registry_failures))) => {
+            let clean = report.is_clean();
+            let failures_json: Vec<serde_json::Value> = report
+                .failures
+                .iter()
+                .map(|f| serde_json::json!({ "id": &f.id, "reason": &f.reason }))
+                .collect();
+            axum::Json(serde_json::json!({
+                "ok": clean && registry_failures.is_empty(),
+                "removed": removed,
+                "registered": report.registered,
+                "failures": failures_json,
+                "registry_failures": registry_failures,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(serde_json::json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(serde_json::json!({
+                "ok": false,
+                "error": format!("reload 任务失败: {e}"),
+            })),
+        )
+            .into_response(),
+    }
 }
 
 async fn handle_reload(
@@ -1873,17 +2058,32 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
     let input: serde_json::Value = serde_json::from_str(payload)
         .map_err(|e| format!("参数不是合法 JSON: {e}"))?;
 
-    let entry = nt_core_capability_tree::market::manifest_entry(id)
-        .ok_or_else(|| format!("能力未上架: {id}（已知 {:?}）", nt_core_capability_tree::market::manifest_ids()))?;
-    println!("id={}  可执行性={:?}", entry.id, entry.executability);
-
+    // 准入 = 市场清单 **或** 脊柱已登记（含 `plugin::` 热插件）。
+    // ⛔ 与 HTTP `/v1/capabilities/invoke` 同口径：只认清单会让 CLI 对
+    //    脊柱里明明存在的插件报「未上架」（B3）。
     ensure_trade_dispatchers();
+    let entry = nt_core_capability_tree::market::manifest_entry(id);
+    let in_spine = nt_core_capability_tree::nt_hub::CapabilityHub::contains(id)
+        .map_err(|e| format!("脊柱不可用: {e}"))?;
+    if entry.is_none() && !in_spine {
+        return Err(format!(
+            "能力未上架: {id}（已知 {:?}）",
+            known_capability_ids()
+        ));
+    }
+    match entry {
+        Some(entry) => println!("id={}  可执行性={:?}", entry.id, entry.executability),
+        None => println!("id={id}  运行时能力（脊柱已登记）"),
+    }
+
     let fut = dispatch(id, input, neotrix_neobot::nt_capability_canary::DEFAULT_SESSION)
         .map_err(|e| format!("派发表不可用: {e}"))?;
     let Some(fut) = fut else {
+        let declared = entry
+            .map(|e| format!("{:?}", e.executability))
+            .unwrap_or_else(|| "runtime-unregistered".to_owned());
         return Err(format!(
-            "未注册派发实现（executability={:?}）⇒ fail-closed，无结果可返回",
-            entry.executability
+            "未注册派发实现（executability={declared}）⇒ fail-closed，无结果可返回"
         ));
     };
     let out = block_on_dispatch(fut)?;
@@ -1920,25 +2120,38 @@ fn real_main() -> Result<(), String> {
     if let Some(rest) = cli_capability_call(std::env::args().skip(1).collect()) {
         return rest;
     }
-    // 晶体插件登记（2026-10-09 内核/插件分离）：本进程链接 core，
-    // 在此统一登记可热插拔的晶体插件；`/v1/capabilities` 如实上报登记态。
+    // 晶体插件登记（2026-10-09 内核/插件分离；2026-10-20 P0/B2 全量）：
+    // `register_all_crystal_plugins` 是**唯一登记点**（71 个），⛔ 不在本文件
+    // 手写 2 个 —— 手写数组就是漂移源（serve 2 / nt_capabilities 3 已实证）。
     // 登记失败只记日志不中断启动 —— 插件缺席 ≠ 服务不可用（fail-open 启动，
     // fail-closed 上报：没登记者不在 `crystal_plugins` 里出现）。
     {
-        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::{
-            register_crystal_plugin, CrystalPlugin,
-        };
-        use neotrix::l5_cognition::nt_crystal_core::plugins::{
-            nt_hf_bridge::NtHfBridge, nt_jev_agentjev::NtJevAgentJev,
-        };
-        let plugs: [&dyn CrystalPlugin; 2] = [&NtHfBridge, &NtJevAgentJev];
-        for p in plugs {
-            if let Err(e) = register_crystal_plugin(p) {
-                eprintln!(
-                    "nt_crystal_serve: crystal plugin '{}' 登记跳过: {e}",
-                    p.plugin_id()
-                );
+        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::register_all_crystal_plugins;
+        for failure in register_all_crystal_plugins() {
+            eprintln!("nt_crystal_serve: crystal plugin 登记跳过: {failure}");
+        }
+    }
+    // 热插件清单 → 脊柱 + 进程内名录（P0/B4）。目录不存在 = 空清单，不是错误。
+    let plugin_data_dir = plugin_data_dir();
+    match reload_manifest_plugins(&plugin_data_dir) {
+        Ok((removed, report, registry_failures)) => {
+            eprintln!(
+                "nt_crystal_serve: 插件清单 {} → 摘除 {removed}，登记 {}，失败 {}，名录失败 {}",
+                plugin_data_dir.join("plugins").display(),
+                report.registered_count(),
+                report.failure_count(),
+                registry_failures.len()
+            );
+            for f in &report.failures {
+                eprintln!("nt_crystal_serve: 清单登记失败 {}: {}", f.id, f.reason);
             }
+            for f in &registry_failures {
+                eprintln!("nt_crystal_serve: 名录登记失败 {f}");
+            }
+        }
+        Err(e) => {
+            // 启动 fail-open：清单坏 ≠ 服务不可用；`/capabilities` 会如实报空插件。
+            eprintln!("nt_crystal_serve: 插件清单装载失败（服务继续）: {e}");
         }
     }
     let file_cfg = load_file();
@@ -1976,6 +2189,7 @@ fn real_main() -> Result<(), String> {
         }),
         health: Mutex::new(HashMap::new()),
         cdp: WebActHost::default(),
+        plugin_data_dir,
     });
     let app = axum::Router::new()
         .route("/v1/models", axum::routing::get(handle_models))
@@ -1984,6 +2198,10 @@ fn real_main() -> Result<(), String> {
         .route(
             "/v1/capabilities/invoke",
             axum::routing::post(handle_capability_invoke),
+        )
+        .route(
+            "/v1/capabilities/reload",
+            axum::routing::post(handle_capabilities_reload),
         )
         .route("/v1/agents/run", axum::routing::post(handle_agent_run))
         .route("/v1/admin/reload", axum::routing::post(handle_reload))
@@ -2017,7 +2235,10 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_context_ops, recall_keywords, resolve_workspace, snip, AgentOp};
+    use super::{
+        known_capability_ids, parse_context_ops, recall_keywords, reload_manifest_plugins,
+        resolve_workspace, snip, AgentOp,
+    };
 
     #[test]
     fn snip_truncates_by_chars() {
@@ -2053,5 +2274,89 @@ mod tests {
     fn workspace_jail_blocks_escape() {
         assert!(resolve_workspace("../../etc").is_err());
         assert!(resolve_workspace("").is_ok());
+    }
+
+    /// P0/B1+B4 组合证据：清单 → 脊柱 → 进程内名录 → `/capabilities` id 可见。
+    ///
+    /// 只测单段（如 `discover_into_spine`）会漏掉「名录侧没接」或「ids 不并集」
+    /// 这两类已发生过的断点，故此处跑完整组合。
+    #[test]
+    fn reload_manifest_plugins_wires_spine_and_registry() {
+        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::replace_crystal_plugin_records;
+
+        let dir = std::env::temp_dir().join(format!(
+            "nt_crystal_serve_reload_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(&plugins).expect("mkdir plugins");
+        std::fs::write(
+            plugins.join("echo.json"),
+            serde_json::json!({
+                "name": "t_reload_echo",
+                "description": "回显",
+                "command": "cat",
+                "args": []
+            })
+            .to_string(),
+        )
+        .expect("write manifest");
+
+        let (removed, report, registry_failures) =
+            reload_manifest_plugins(&dir).expect("首次装载");
+        assert_eq!(removed, 0, "首次装载没有旧 plugin:: 可摘");
+        assert!(report.is_clean(), "{report:?}");
+        assert_eq!(report.registered_count(), 1, "{report:?}");
+        assert!(registry_failures.is_empty(), "{registry_failures:?}");
+        let id = "plugin::t_reload_echo";
+        assert!(
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "清单必须进脊柱"
+        );
+        assert!(
+            neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids()
+                .iter()
+                .any(|x| x == id),
+            "清单必须进进程内名录（B1 快照登记）"
+        );
+        assert!(
+            known_capability_ids().iter().any(|x| x == id),
+            "/capabilities 的 ids 必须包含热插件（B4 可见性）"
+        );
+
+        // 第二次 reload：先摘后登，结果仍只有一条（不撞 AlreadyRegistered）。
+        let (removed, report2, registry_failures2) =
+            reload_manifest_plugins(&dir).expect("二次装载");
+        assert_eq!(removed, 1, "第二次应摘掉上一条 plugin::");
+        assert!(report2.is_clean(), "{report2:?}");
+        assert!(registry_failures2.is_empty(), "{registry_failures2:?}");
+
+        // 删掉 manifest → reload → 脊柱与名录都必须降级（不残留旧能力）。
+        std::fs::remove_file(plugins.join("echo.json")).expect("remove manifest");
+        let (removed, report3, registry_failures3) =
+            reload_manifest_plugins(&dir).expect("删除后 reload");
+        assert_eq!(removed, 1, "删除后应摘掉旧 plugin::");
+        assert!(report3.is_clean(), "{report3:?}");
+        assert_eq!(report3.registered_count(), 0, "{report3:?}");
+        assert!(registry_failures3.is_empty(), "{registry_failures3:?}");
+        assert!(
+            !nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "删除 manifest 后脊柱必须查不到"
+        );
+        assert!(
+            !neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids()
+                .iter()
+                .any(|x| x == id),
+            "删除 manifest 后名录必须摘除"
+        );
+
+        // 清场：摘掉测试插件，避免污染同进程其他测试。
+        let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        let _ = replace_crystal_plugin_records(Vec::new());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

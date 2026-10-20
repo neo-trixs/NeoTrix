@@ -1,0 +1,754 @@
+# ADR：轻核基座 × 能力幻方 × 有限生成基（Light Kernel × Capability Magic Square × Finite Generative Basis）
+
+- 状态：**已批准（2026-10-20）· P0 动作 1–5 已实施并验证；动作 6 待独立改造**
+- 日期：2026-10-20
+- 关联：`ADR-HUB-UNIFIED-HOTPLUG-2026-10-13.md` · `ADR-RUST-PYTHON-SEAM-2026-10-15.md` · `ADR-CAPABILITY-SOURCE-OF-TRUTH-2026-10-09.md` · `config/plugin-manifest.toml` · `config/capability_systems.toml`
+- 一句话：**能力表达式可以无限，生成基必须有限。** 把「能力」从编译单元里拿出来，变成有限基（primitive 集 `P` + 生成法则 `L` + 16 格契约骨架）上的**项**；具体能力按需合成、缓存、压缩、淘汰。Rust 只保留公理、类型系统与求值器；能力数量增长，核的熵不增长。
+
+---
+
+## 0. 问题不是「编译慢」，是「能力 = 编译单元」
+
+当前每次地基迭代都要全量 Rust 打包，根因不是 cargo 慢，而是：
+
+> 每新增一个能力，就新增一个 Rust 符号、一个注册点、一个测试、一次链接；
+> 能力数量与编译面**线性耦合** ⇒ 熵随能力数增长，且不可见。
+
+所以本 ADR 的目标不是「让 cargo 更快」，而是**切断这条耦合**：
+
+| 指标 | 现在 | 目标 |
+|---|---|---|
+| 新增一个**派生能力**的默认代价 | 改 Rust + 全量链接 | 一条 recipe / 声明 / 脚本；零 Rust |
+| 新增 primitive kind / 法则 | 改 Rust | 仍改 Rust，但受 ADR + 基预算限流 |
+| 编译面 | 随能力数增长 | 只随**内核端口/法则数**增长 |
+| 能力拓扑 | 平铺的 71 个插件 | 有限生成基 + 4×4 派生格；缺口 = 不可推导的契约类型 |
+| 能力存储 | 每能力一个模块/注册项 | 只存基 `(P, L)`；派生项是 recipe，缓存可淘汰 |
+| 迭代失败代价 | 编译错 / 回归 | 单格/单项回滚，不碰核 |
+| 熵 | 不可度量 | 可计算、可设棘轮（主项 = primitive 数 + 法则数） |
+
+> **不是「能力无限扩张 + 16 格装下」**——那只是把无限熵藏进 16 个桶。
+> 本 ADR 的答案是：**有限基生成无限表达式**；基是 `(P, L)`（primitive + 生成法则），派生能力是基上的项，不进入注册表。
+
+**「不编译」不是「不构建」**：内核改动仍然编译；本 ADR 保证的是**能力迭代不再触发内核编译**，且内核改动被 ADR + 棘轮双重限流。**能力不能无限扩张；核必须提供「生成能力的能力」，把无限回归收敛到有限基本法则。**
+
+---
+
+## 1. 实测证据（2026-10-20，工作树口径）
+
+> ⚠️ 测量台：主工作树（`git status` 58 项未提交，含他窗 WIP）。数字只用于**量级与分类**；立门/立罚须在 `git worktree add --detach HEAD` 的干净检出复跑（R-GRAN / R-SCAN）。
+
+### 1.1 规模
+
+| 对象 | 实测 |
+|---|---|
+| `neotrix-core/src` | 2,557 个 `.rs` / ≈864.9k 行（复跑 864,867） |
+| `nt_crystal_core`（含 plugins） | 101 个 `.rs` / 36,380 行 |
+| 晶体插件目录 | 81 个 `.rs`（73 个顶层插件 + 6 个 modules 插件 + 2 个 `mod.rs`）/ 20,338 行 |
+| 其中顶层插件里 `< 150 行` 的薄插件 | **36 个 / 3,881 行**（占插件行数 19%） |
+| `#[test]` | ≈14.4k 处（复跑 14,423） |
+| `[[bin]]` | 26 个 |
+| `target/` | ≈63 GB（含他窗产物） |
+| sccache | 命中率 ≈25%（422 hit / 1,251 miss，快照） |
+| 文档记录的 clean build | 2m55s–5m14s（同一台共享树，噪声主导，见 `Cargo.toml` 注） |
+| skills | 71 个 `SKILL.md`；`plugins/skills` 下全部 Markdown 127 个 / 10,669 行 |
+| 能力网 | `capability_registry.json` 326 节点 / 43 边；`capability_overrides.json` 327 节点 |
+| 门 / 工具 | `check-*.sh` 63 个（主目录）+ 16 个（probes）= **79**；`plugins/scripts/ops` 197 个（137 py） |
+| 能力体系台账 | **21** 个 `[[system]]`（3 spine / 8 active / 1 bridge-only / 3 dormant / 6 deprecated）；2026-10-08 审计记录 13 套并行表示法、仅 1 条活回路 |
+
+### 1.2 已经存在的「热层零件」
+
+这些不是要新建的，是要**接通**的：
+
+- **技能层**：`plugins/skills/**/SKILL.md` 由 `skill_loader.rs` 读盘，`INDEX_CACHE` 以 `(路径, mtime, len)` 失效，改文件即生效（`skill_loader.rs` 的 `ensure_index` 段）。
+- **外部 CLI 描述符**：`external_cli_plugins.rs` 以目录内 `*.json` 为源，新增/卸载 = 增删文件。
+- **多 op 外部引擎**：`nt_op_plugin.rs` 的 `OpPluginManifest`，一个 JSON = 一个引擎 + 多个具名 op。
+- **能力脊柱**：`nt-core-capability-tree` 的 `Spine` 已支持 `register/unregister/replace`、`executability` 派生、健康降级。
+- **Hub 发现层**：`nt_capability_hub.rs` 的 `ManifestDirSource` + `discover_into_spine`，把插件清单转成 `plugin::<name>` 能力。
+- **KB 数据层**：`nt_core_kb_primitives.rs` 的 `kv_get/kv_set/kv_list` 已是命名空间 KV，天然承载运行时配置与吸收台账。
+- **能力网 JSON**：`.neotrix/capability_registry.json` 已有 326 节点，`registry.rs` 支持 overlay 合并。
+
+### 1.3 五个结构断点（这是「每次都要 Rust 打包」的真正原因）
+
+| # | 断点 | 证据（符号锚点） | 后果 |
+|---|---|---|---|
+| **B1** | 插件契约把元数据钉死为 `&'static str` | `nt_plugin.rs`：`fn plugin_id(&self) -> &'static str`、`fn capabilities(&self) -> Vec<&'static str>` | 数据驱动插件无法实现该 trait（除非 `Box::leak`）；热插件进不了晶体注册表 |
+| **B2** | 注册点分叉 | `nt_crystal_serve.rs` 只登 **2** 个（`NtHfBridge`、`NtJevAgentJev`）；`register_all_crystal_plugins()` 登 **71** 个，仅被 `entry/nt_capabilities.rs` 调用 | `/v1/capabilities` 上报 2 个，CLI 上报 71 个；同一进程两套真相 |
+| **B3** | 调用准入只认编译期清单 | `nt_crystal_serve.rs` 的 `handle_capability_invoke`：先 `market::manifest_entry(&id)`，否则 404 | 即使 Hub 发现了 `plugin::<name>`，HTTP 入口也会拒绝；热能力「可发现不可调用」 |
+| **B4** | Hub 发现无生产调用方 | `discover_into_spine` 只有定义与测试；全仓无生产调用 | 热插件装载在晶体宿主里从未发生（R-P79：导出 ≠ 接入） |
+| **B5** | 清单是 Rust const，overlay 是第二份全量 | `market.rs` 的 `TRADE_MANIFEST` / `OFFICE_MANIFEST` 是 `const`；`capability_overrides.json` 有 327 节点、与主表 **30 个同名节点 body 不同**、`experience_targets` 77 vs 14 | 新增能力必须改 Rust；overlay 不是 delta 而是第二真源，合并结果不可预测 |
+
+> 另有两个「口径」佐证（**已按 2026-10-20 复跑修正**，防止把测试夹具当生产漂移）：
+> - `grep "CrystalPlugin for"` 得 **77** 处，其中 **6** 处是测试夹具（`FakePlugin`、`ComposedPlugin`、`FullContractPlugin`、`GroupedPlugin`、`QuotaPlugin`、`RefdPlugin`）；生产实现 **71** 个，与 `register_all` 的 **71** 项一一对应。⇒ 计数门必须排除测试夹具，否则会误报「未登记」。
+> - `plugins/skills/SKILL.md`（总览页，非可执行 skill）未进 `index.json`：磁盘 71、索引 70。它不是 bug，但说明**热层没有 reconcile 门**。
+
+### 1.4 结论
+
+> **NeoTrix 不缺热层零件，缺的是「热层成为唯一默认路径」的制度与闭环。**
+> 五个断点里，B1/B2/B3/B4/B5 都是**有界 Rust 改动**（预计 1–2 天），
+> 改完后，新增**派生能力**可以完全不碰 `neotrix-core` 的编译单元；只有新增 primitive kind / 法则才需要内核变更（ADR + 基预算）。
+
+---
+
+## 2. 目标基座：双平面 + 一个绑定层
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  能力面（runtime / hot）                                      │
+│  4×4 Capability Magic Square                                  │
+│  skill │ rule/table │ process(CLI/MCP) │ wasm │ (rare) rust   │
+│                                                              │
+│  每个 cell：独立 selftest · 契约 · fallback · 本地状态         │
+├──────────────────────────────────────────────────────────────┤
+│  绑定层（binding / declarative）                              │
+│  CellManifest · JSON Schema · trust tier · receipt · ledger   │
+│  desired-state reconcile · atomic swap · rollback             │
+├──────────────────────────────────────────────────────────────┤
+│  核心面（compile-time / stable）                              │
+│  K0 公理（unsafe 禁令/类型/不变量/审计口径）                   │
+│  K1 端口（9 个稳定 trait，见 §3.2）                            │
+│  K2 宿主（存储/事件/模型/进程/追踪/策略/时钟/配置）            │
+│  K3 可选引擎（重算法、长驻服务；独立 crate，按需链接）         │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**关键分离**：`L0–L6` 是**编译期依赖视图**；幻方是**运行时组合视图**。两者不一一对应，靠绑定层对齐。
+
+- 代码层回答「谁可以 use 谁」；
+- 幻方回答「谁和谁能拼成一条可执行链」；
+- `CellManifest` 回答「这个 cell 用哪些端口、承诺什么契约、失败怎么退」。
+
+> ⛔ 不要把幻方硬塞进 L0–L6：那会把运行时拓扑变成编译期拓扑，正好回到「能力=编译单元」。
+> ⛔ 也不要把内核塞进幻方：内核不是 cell，内核是**棋盘**。
+
+---
+
+## 3. 核心面：只保留不可再降的东西
+
+### 3.1 K0 公理（改动 = 重编译 + ADR）
+
+- `#![forbid(unsafe_code)]`（全仓硬规则；`libloading`/dylib 热载因此**结构上不可用**）
+- 类型与序列化契约（`neotrix-types`）
+- **能力项的类型系统与求值器**（9 条生成法则的 soundness；见 §4.5）
+- 存储完整性 / 并发原语 / 加密与密钥 / 审计 schema
+- 安全门（`nt_shield` 的 guard / sandbox / approval / compliance）
+- 治理常量（`nt_laws`、constitution、quota 上限）
+- 层依赖门与命名门本身
+
+### 3.2 K1 端口（9 个稳定 trait；新增端口 = ADR）
+
+| 端口 | 职责 | 现有承接点 |
+|---|---|---|
+| `Store` | 命名空间 KV / SQLite / 文件 | `nt_core_kb_primitives.rs`、`kb_kv.rs` |
+| `Event` | 发布/订阅、审计事件 | `nt_core_event_bus` |
+| `Model` | LLM/provider 池、重载 | `nt_io_provider`、`nt_crystal_serve` 的 pool |
+| `Tool` | 白名单进程发射、超时、截断 | `nt_tool_runner.rs` |
+| `Dispatch` | 能力注册/替换/调用；term 求值 | `nt-core-capability-tree` 的 `Spine` + term evaluator |
+| `Trace` | receipt、telemetry、canary | `neotrix-audit`、`nt_observability` |
+| `Policy` | 宪法、信任、配额、准入 | `nt_shield`、`nt_approval`、`nt_core_self` |
+| `Clock` | 时间/随机/超时 | `std` + `chrono` |
+| `Config` | desired state、reload | `config/*.toml` + `~/.neotrix` |
+
+**端口契约的硬约束**：
+
+1. 端口只暴露**值类型**与 `Result`，不暴露实现类型。
+2. 端口版本化（`v1`），cell 声明 `requires: ["store.v1"]`。
+3. 端口实现可在 K2 替换（SQLite → Postgres），cell 无感。
+4. 端口**不反向依赖**任何 cell；`core → neobot` 方向不变。
+
+> **生成器在哪一层**：类型检查器与 term 求值器属于 K0（soundness，不可热替换）；合成器（search）可以在 K1/K2 或热能力层，因为它只产生候选，不决定合法性。
+> **端口 vs effect kind**：端口是「cell 如何调用宿主」，effect kind 是「primitive 如何触碰世界」；二者不是同一层，见 §4.5.2。
+
+### 3.3 K2 宿主（可以变，但不该频繁变）
+
+- 存储后端、事件总线、模型网关、进程沙箱、追踪与收据。
+- 这一层的改动应走 feature/配置，不走「加能力」。
+- 允许独立 crate（`nt-kernel-host`），但**不把重依赖塞进每个 cell**。
+
+### 3.4 K3 可选引擎（独立 crate / 独立进程）
+
+- 重算法、长驻服务、需要 SIMD/大内存/特殊 IO 的能力。
+- 例子：本地模型池、OCR、浏览器 CDP、交易引擎。
+- 交付形态二选一：
+  - 独立 crate，只被**需要它的 assembler/bin** 链接；
+  - 独立进程，经 `Tool` 端口调用（热更新友好）。
+- ⛔ 不再把这类引擎的依赖塞进 `neotrix-core` 的默认依赖图。
+
+---
+
+## 4. 能力幻方：4×4 自组装矩阵
+
+### 4.1 坐标
+
+- **行 = 运行时域**：`P` 感知 / `K` 认知 / `A` 行动 / `E` 演化
+- **列 = 运行时职能**：`Q` 获取 / `T` 转化 / `V` 验证 / `G` 治理
+
+```
+            Q 获取        T 转化        V 验证        G 治理
+P 感知   P-Q 摄入      P-T 融合      P-V 图形/事实  P-G 输入安全
+K 认知   K-Q 检索      K-T 推理/记忆  K-V JEV/校准   K-G 前提/政策
+A 行动   A-Q 工具发现  A-T 编排/交易  A-V 执行回执    A-G 审批/配额
+E 演化   E-Q 吸收      E-T 熔炼/训练  E-V 评估闭环    E-G 蜕皮/退役
+```
+
+每一格是**契约类型族**（`dom/cod` 骨架），不是代码文件，也不是「每格一个模块」。具体实现是基上的项（§4.5）；下面列的是现有**后端/实例**：
+
+| 格 | 现有承接（示例） |
+|---|---|
+| P-Q | `nt_ingestion`、`nt_hf_bridge`、`nt_cross_source` |
+| P-T | `nt_multi_graph_memory`、`nt_memory_orchestrator` |
+| P-V | `nt_figure_verify`、`nt_health_probes` |
+| P-G | `nt_shield` 输入门、`nt_jailbreak_detect` |
+| K-Q | `nt_graph_index`、向量索引、KB 查询 |
+| K-T | `nt_premise_selector`、`nt_crystal_task_fusion`、`nt_ctm` |
+| K-V | `nt_jev_calibration`、`nt_arbitrator`、`nt_eval_loop` |
+| K-G | `nt_hook_rules`、`nt_policy_sequence`、`nt_core_self` |
+| A-Q | `external_cli_plugins`、MCP 发现、`nt_discovery_index` |
+| A-T | `nt_orchestrator`、`nt_runbook`、`nt_task_queue`、trade 引擎 |
+| A-V | `nt_session_receipt`、`nt_capability_canary`、`nt_tool_runner` 审计 |
+| A-G | `nt_approval`、`nt_enforce_mode`、quota |
+| E-Q | `nt_crystal_smelter`、`nt_archive_train` |
+| E-T | `nt_self_iterate`、`nt_train_export`、`nt_crystal_renew` |
+| E-V | `nt_eval_loop`、`nt_meta_metrics`、`nt_crystal_core::self_healing` |
+| E-G | `nt_blast_radius`、`nt_coverage_matrix`、退役/回收 |
+
+> 这些落格是**职责投影**，不是新的模块边界，也不是「每格一个模块」。现有文件不搬；先给每个 cell 一个**类型骨架 + 可推导项**，再逐步迁移执行形态。
+
+### 4.2 幻方不变量（可机器校验，不是比喻）
+
+设 `Cells` 为 16 格上的**能力项/后端**集合，`provides(c)` / `requires(c)` 为契约/端口集合。
+
+1. **可执行性**：每格至少 1 个 `executable`（`selftest` 通过 + `health` 健康）。
+2. **可验证性**：每格至少 1 个 `verifier`（或显式指定跨格 verifier）。
+3. **契约闭合**：`∀c, requires(c) ⊆ ⋃_{c'∈Cells} provides(c')`。
+4. **行闭合**：每个域行的必需端口被该行覆盖。
+5. **列闭合**：每个职能列的必需端口被该列覆盖。
+6. **对角线可解析**：至少两条端到端链可解析：
+   - `P-Q → K-T → A-V → E-G`（感知→认知→行动→演化）
+   - `P-G → K-V → A-T → E-Q`（治理→验证→编排→吸收）
+7. **无环 + 跳数预算**：复用 `PluginRegistry::composition_problems` 的环检测与 `hop_walk` 的 8 跳预算。
+8. **生成闭包**：每格的可执行项必须可由有限基 `(P, L)` 推导；格内不得藏「私有 primitive」。
+9. **基预算**：`|P| + |L|` 只减不增；新增 primitive/law 必须附证据、复用数与 ADR。
+10. **缓存有界**：派生项只进 recipe 缓存（TTL/LRU），不进基、不进注册表。
+
+> **「幻和」的工程含义**：不是每格数字相等，而是**每行/每列/每条对角线的闭合分都达到阈值 τ**。
+> 归一化分：`S(cell) = w1*derivability + w2*health + w3*evidence + w4*coverage − w5*cost`。
+> `derivability` = 该格存在预算内可推导的项；有私有 primitive 的格 `S=0`，直到它被推导或该 primitive 被正式纳入基。
+> 空格 = `S=0`，在 dashboard 上直接可见；空格就是下一轮「推导/压缩/吸收」的任务单。
+
+### 4.3 自组装算法（启动与 reload 共用）
+
+```
+scan(manifests)                  # 文件系统 + mtime（复用 skill_loader 的失效判据）
+  → validate(schema/selftest/license/trust)
+  → build_graph(provides/requires)
+  → close(holes/duplicates/cycles/hop_budget)
+  → admit(trust/quota/health)
+  → wire(spine.register | spine.replace)   # 事务化
+  → report(holes, orphans, drift, entropy)
+```
+
+- **失败不静默**：单 cell 失败 → quarantine + 报告；其余继续（fail-open 启动，fail-closed 上报）。
+- **幂等**：同一 manifest 重复 scan 不重复注册；`replace` 只换内容不换 id。
+- **desired vs actual**：每次 scan 对比「文件期望集」与「脊柱实际集」，输出 drift 列表。
+
+### 4.4 「独立自足」与「智能融入」的判据
+
+一个 cell 要同时满足两组判据才准入场：
+
+**A. 独立自足（standalone）**
+
+- `selftest` 可在**不启动基座**的情况下跑通（纯函数/固定夹具）。
+- 有 `fallback`（失败时返回什么、是否 fail-open/closed，必须显式）。
+- 有本地状态边界（不直接写全局 KB；经 `Store` 端口）。
+- 有 `source_refs` / `license` / `evidence`（可追溯）。
+
+**B. 智能融入（integrable）**
+
+- `provides` / `requires` 是端口集合，不是具体类型。
+- 输入/输出有 JSON Schema；schema 不匹配 ⇒ 拒绝，不猜。
+- 声明 `cost` / `latency` / `trust`，供 conductor 选择。
+- 不依赖具体调用方；同一 cell 可被多条链复用。
+
+> **判据一句话**：**能单独跑，才算能力；能被替换，才算模块。**
+
+### 4.5 有限生成基：无限能力表达式，有限基本法则
+
+> 这一节回答本 ADR 的核心问题：**能力不能无限扩张；核必须提供「生成能力的能力」。**
+> 不是「少做能力」，而是「不把派生能力存成基」。
+
+#### 4.5.1 三层区分
+
+| 层 | 内容 | 规模 | 是否存储 |
+|---|---|---|---|
+| **能力空间** `CapabilitySpace` | 所有良类型项（term） | 可无限 | 否；按需生成 |
+| **能力基** `CapabilityBasis = (P, L)` | primitive 集 `P` + 生成法则集 `L` | **有限** | 是；注册表只存这个 |
+| **配方缓存** `RecipeCache` | 已验证的派生项 | 有界 | 是；TTL/LRU 淘汰 |
+
+- `E` = 8 类**世界接口**（固定字母表，内核 effect handler）；`P` 中每个 primitive 要么属于某个 `E` 类，要么是**纯函数**（无世界副作用）。
+- **无限的不是「能力清单」，是「能力表达式」**。清单会熵增，表达式不会——因为表达式由有限字母表和有限语法生成。
+- 这就是「从无限回归到有限的基本能力法则」。
+
+#### 4.5.2 世界接口 `E`（8 类，固定）
+
+| kind | 语义 | 例子 |
+|---|---|---|
+| `Read` | 读外部状态 | 文件、KB、HTTP GET、DB SELECT |
+| `Write` | 写外部状态 | 文件、KB、DB UPSERT |
+| `Call` | 调用模型/工具 | LLM、MCP、外部 CLI |
+| `Emit` | 发事件/消息 | 事件总线、通知 |
+| `Observe` | 读遥测/健康 | metrics、health probe |
+| `Wait` | 等待/定时 | sleep、timeout、retry backoff |
+| `Random` | 随机/采样 | 采样、抖动 |
+| `Clock` | 时间 | now、deadline |
+
+- 一个 **primitive** = `(kind, endpoint, contract)`，是**数据**，不是 Rust 代码；纯函数 primitive 的 `kind=pure`。
+- 新增 primitive 只要落在已有 kind 内 ⇒ **零 Rust 编译**；新增 kind ⇒ 内核变更（ADR）。
+- 内核只实现 8 个 effect handler 的**调度与隔离**，不实现具体 endpoint。
+- `E` 与 §3.2 的 9 个端口不是同一层：端口是「cell 如何调用宿主」，effect kind 是「primitive 如何触碰世界」。一个 `Read` primitive 通常经 `Store`/`Tool` 端口实现；一个 `Call` primitive 经 `Model`/`Tool` 端口。
+
+#### 4.5.3 生成法则 `L`（9 条，固定闭集）
+
+| # | 法则 | 类型规则（简写） | 作用 |
+|---|---|---|---|
+| 1 | `lift` | `A → A`（可细化契约） | 恒等/契约提升 |
+| 2 | `seq` | `t1: A→B, t2: B→C ⇒ seq: A→C` | 顺序组合 |
+| 3 | `par` | `t1: A→B, t2: C→D ⇒ par: (A,C)→(B,D)`，效果不冲突 | 并行积 |
+| 4 | `alt` | `t1,t2: A→B ⇒ alt: A→B`，需选择策略 | 回退/路由 |
+| 5 | `iter` | `t: A→A`，需终止度量与预算 | 有界迭代 |
+| 6 | `bind` | `t: (A,Θ)→B, θ:Θ ⇒ bind: A→B` | 参数化/特化 |
+| 7 | `adapt` | `t: A→B, c: B→B' ⇒ adapt: A→B'` | schema/retry/timeout 适配 |
+| 8 | `guard` | `t: A→B, v: B→Evidence ⇒ guard: A→B` | 验证/证据包装 |
+| 9 | `compress` | `{t_i: A_i→B_i} ⇒ t: (A,Σ)→B` | 反合一/泛化，压缩相似项 |
+
+- **9 条是闭集**：新增法则 = 内核变更 + ADR + 可证明的压缩收益（见 §4.5.5）。
+- `9 条法则` 与 §3.2 的 `9 个端口` 不是同一组东西：端口是宿主服务，法则是项的组合规则；数字相同只是巧合。
+- `iter` 必须带终止度量；`par` 必须声明效果合并策略；`alt` 必须声明选择策略；`guard` 必须产出可验证 evidence。没有这些，项不合法。
+- `compress` 的判据（反合一）：给定 `{t_i}`，求最一般项 `t(θ)` 与替换 `σ_i`，使 `t(σ_i) = t_i`；只有 `|t(θ)| + Σ|σ_i| < Σ|t_i|` 时才接受。这样「相似能力」被压成参数化配方，而不是 N 个新模块。
+
+#### 4.5.4 项语言与合成算法
+
+```
+t ::= p | lift | seq(t,t) | par(t,t) | alt(t,t)
+    | iter(t,n) | bind(t,θ) | adapt(t,c) | guard(t,v) | compress({t_i})
+```
+
+**合成（generative algorithm）**：
+
+```
+synthesize(goal G: A→B, budget, trust):
+  1. typecheck(G)
+  2. backward search from B to A over L, bounded depth
+     cost = description_length(t) + latency(t) + risk(t)
+  3. if found: return (t, proof/evidence)
+  4. if not: return Hole(missing primitive/law)
+```
+
+- 搜索是**类型导向**的，不是文本生成；候选必须通过类型规则。
+- 成本里必须含 **description length**：优先短项，防止「能跑但臃肿」。
+- 找不到 ⇒ 报 `Hole`，不是「加一个模块」。`Hole` 是吸收任务单的输入。
+- 合成器可以在 Rust（快）或 Python（热）；**类型检查器必须在核**（soundness）。
+
+#### 4.5.5 准入规则：什么时候允许「加基」
+
+| 动作 | 条件 | 代价 |
+|---|---|---|
+| **派生项** | 由 `(P,L)` 在预算内合成 | 零；只写 recipe 缓存 |
+| **新 primitive** | ① 预算内不可推导；② ≥2 生产消费者；③ 降低总描述长度，或是不可替代的世界接口；④ 过 §5.1 五问；⑤ ADR + 基预算 | 只改数据/描述符，通常零 Rust |
+| **新 law** | 能**压缩**现有项，且证明 `|P|+|L|+recipes` 下降；类型/终止性可证 | 内核变更 + ADR（最贵） |
+| **新模块** | 不是合法动作；模块只是 primitive 的后端实现 | 不增加能力，只增加实现 |
+
+> **默认拒绝**：「推导不出」不等于「允许加模块」。它只意味着两件事：要么补 primitive（满足上表），要么承认这是一个 `Hole`。
+> **压缩优先**：如果 3 个相似 recipe 能压成 1 个参数化 recipe，就不许加 3 个模块。
+
+#### 4.5.6 示例：一个能力如何「不写 Rust」长出来
+
+目标：`enrich_lead: URL → StoredLead`。
+
+已有 primitive：
+- `http_get: URL → JSON`（`Read`）
+- `extract: (JSON, Schema) → Fields`（`pure`）
+- `score: Fields → Score`（`pure`）
+- `store: (Key, Value) → Ok`（`Write`）
+
+派生项：
+
+```
+seq(http_get,
+    seq(bind(extract, schema),
+        seq(score,
+            bind(store, key))))
+```
+
+- 没有新 Rust、没有新模块；只写一条 recipe（可选缓存）。
+- 若 `extract` 不存在但已有 `extract_generic`：先试 `bind(extract_generic, schema)`；仍失败 ⇒ `Hole(extract)`。
+- 若 `Hole(extract)` 反复出现且 ≥2 消费者 ⇒ 按 §4.5.5 提 primitive，仍通常零 Rust（`kind=Read` 或 `pure` + endpoint + schema）。
+
+#### 4.5.7 与幻方、内核、熵的关系
+
+- **幻方**：16 格是 16 个**契约类型族**，由基生成；不是 16 个桶。同一有限基必须能生成全部 16 格；某格只能靠私有 primitive 存在 ⇒ **基泄漏**。
+- **内核**：内核 = 8 个 effect handler + 9 条求值规则 + 类型检查器 +（可选）合成器。内核表面是 8 个 effect kind + 9 条法则 + 16 个契约族，不是能力数。
+- **熵**：`H_basis = |P| + |L|` 是主棘轮；`H_cache = |recipes|` 有界；派生项再多也不进 `H_basis`。**熵的上界是基的大小，不是能力数。**
+
+---
+
+## 5. 沉积阶梯：每次吸收先问「最低充分层是哪层」
+
+这是「熔炼万物」的核心算法，不是新流程，是把 Ladder 用到能力吸收上。
+**先推导，再压缩，最后才落文件**：
+
+1. **推导**：能否由 `(P, L)` 合成一个项？（零文件，只写 recipe）
+2. **压缩**：能否把已有 N 个相似项压成 1 个参数化 recipe/law？
+3. 只有以上都失败，才走下面的阶梯。
+
+| 阶 | 落点 | 要编译吗 | 典型 | 准入判据 |
+|---|---|---|---|---|
+| **-1** | 推导 | 否 | `seq/bind/adapt/guard` 组合 | 预算内有项 ⇒ 只写 recipe，不新增模块 |
+| **0** | 去重 | 否 | 现有 registry / `nt_find` | 已存在且可用 ⇒ 不新增 |
+| **1** | 知识 | 否 | `SKILL.md`、prompt、playbook | 只需「知道怎么做」 |
+| **2** | 声明 | 否 | JSON/TOML 规则、阈值、路由表、模板 | 行为可用有限词汇表表达 |
+| **3** | 组合 | 否 | 手写 `composes_from` 配方 | 自动合成失败，但已有 cell 能手工拼出来 |
+| **4** | 进程 | 否 | Python stdlib、外部 CLI、MCP | 需要 I/O/状态/独立生命周期 |
+| **5** | 沙箱 | 宿主一次 | WASM component | 不可信第三方代码、需强隔离 |
+| **6** | 内核 | **是** | Rust 端口/引擎/加密/并发 | 只有 1–3 条内核准入成立 |
+
+> **压缩是收尾动作**：每次新增后跑 `compress`；能把相似项归并的，必须归并，否则 `H_basis` 会缓慢上升。
+> **推导是入口动作**：能在基上合成，就不许落任何新文件——只写一条可淘汰的 recipe。
+
+### 5.1 内核准入测试（答不上就不许进 Rust）
+
+> 在问这五问之前，先过 §4.5.5：能推导就不加 primitive；能压缩就不加 recipe；能加 primitive 就不加模块。
+
+1. 是否触及内存/并发/加密/审计口径等**不可降级的不变量**？
+2. 是否在 **<1ms** 热路径上，进程/WASM 开销不可接受？
+3. 是否需要长期独占 OS 资源或全局单例？
+4. 能否用「数据 + 组合」表达而不损失正确性？
+5. 是否有 ≥2 个生产消费者 + 实测成本证据？
+
+> **规则**：第 1–3 任一为「是」才考虑第 6 阶；否则**停在最低充分层**。
+> 第 4 为「能」⇒ 直接降级，不许用 Rust 图省事。
+> 第 5 为「否」⇒ 按 `ADR-RUST-PYTHON-SEAM` §3.2 走 Python。
+> **顺序**：先问「能否推导/压缩」（§4.5.5），再问这五问；满足上述组合条件才允许进第 6 阶。
+
+### 5.2 「熔炼」产物不是代码，是提案
+
+每次外部吸收产出 `CapabilityProposal`：
+
+```json
+{
+  "id": "proposal-2026-10-20-001",
+  "source": "owner/repo@commit",
+  "target_cell": "K-G",
+  "tier": "declarative",
+  "kind": "recipe",
+  "term": "seq(http_get, seq(bind(extract, schema), score))",
+  "basis_refs": ["p.http_get", "p.extract", "p.score", "l.seq", "l.bind"],
+  "artifact": "cells/nt_hook_rules/rules.json",
+  "provides": ["hook.eval.v1"],
+  "requires": ["event.stream.v1"],
+  "contract": {"input": "...", "output": "..."},
+  "selftest": "cells/nt_hook_rules/selftest.json",
+  "evidence": ["read:src/hook.rs", "test:...", "license:MIT"],
+  "expected_gain": "覆盖 K-G 的规则求值缺口",
+  "compression_gain": "3 个相似 recipe → 1 个参数化 recipe；|P|+|L| 不变，recipes -2",
+  "risk": "low",
+  "rollback": "restore previous artifact + spine.replace(old)"
+}
+```
+
+- 提案先落 `.neotrix/proposals/`，**不直接改生产**。
+- 验证通过后由 conductor 提升（promote），记录 ledger 与熵 delta。
+- `kind=recipe` 的提案**不进注册表**，只进 recipe 缓存；`kind=primitive/law` 才改基。
+- 每个提案必须报告 `H_basis` delta；`delta > 0` 需要额外裁决（§4.5.5）。
+- 只有 `tier=kernel` 的提案才允许改 Rust，且必须附 §5.1 的五问答案。
+
+---
+
+## 6. 热更新协议（绑定层）
+
+### 6.1 `CellManifest` 最小字段
+
+```yaml
+schema: nt.cell/v1
+id: nt_hook_rules
+version: 1.4.0
+row: K            # P|K|A|E
+col: G            # Q|T|V|G
+tier: declarative # skill|declarative|process|wasm|kernel
+kind: recipe      # primitive|recipe（law 属于内核，不是 cell）
+trust: first-party
+provides: [hook.eval.v1]
+requires: [event.stream.v1]
+contract:
+  input: schema/hook_eval.in.json
+  output: schema/hook_eval.out.json
+# kind=recipe：
+term: "seq(http_get, seq(bind(extract, schema), score))"
+basis_refs: [p.http_get, p.extract, p.score, l.seq, l.bind]
+# kind=primitive：
+# primitive_kind: read   # read|write|call|emit|observe|wait|random|clock|pure
+entry: cells/nt_hook_rules/rules.json
+selftest: cells/nt_hook_rules/selftest.json
+fallback: allow      # allow|deny|degrade（必须显式）
+cache: {ttl_s: 3600, evict: lru}   # 只有 recipe 需要
+cost: {latency_ms: 1, tokens: 0}
+source_refs: [ABSORPTION-...]
+license: MIT
+```
+
+### 6.2 信任分级（热层的安全边界）
+
+| 级别 | 来源 | 可绑定端口 | 隔离 | 自动提升 |
+|---|---|---|---|---|
+| **T0** | 内核签名 | 全部 | 无（同进程） | 是 |
+| **T1** | 本仓作者 | 只读 + 白名单 | 无（同进程） | 是（需 selftest + review） |
+| **T2** | 社区 | 只读 + 网络白名单 | 子进程 / cwd jail | **否**（需人工/评估） |
+| **T3** | 不可信 | 无 ambient | WASM 沙箱 + 资源限额 | **否** |
+
+依据：Agent Skills 生态的实证综述报告 **26.1% 的社区 skill 含漏洞**（arXiv 2602.12430，2026）；热层必须默认不信任外部产物。
+
+### 6.3 生命周期与原子替换
+
+```
+discovered → verified → admitted → active → draining → retired
+                    ↘ quarantined（失败/回滚）
+```
+
+- **verify**：schema + standalone selftest + contract test +（可选）shadow eval。
+- **admit**：trust/quota/health/许可。
+- **swap**：先构造新执行器 → `Spine::replace`（事务化）→ 旧 `Arc` 保留用于回滚 → canary → drain → retire。
+- **reconcile**：启动 + `/v1/capabilities/reload`（新增）时对比 desired/actual；只应用通过 verify 的差异。
+- **rollback**：保留上一版 artifact 与执行器；回归指标越线自动 `replace(old)`。
+
+> ⛔ 内核**不热更新**。内核改动 = 重新编译 + ADR + 熵预算；这是「轻核」的代价，也是它的边界。
+
+---
+
+## 7. 轻 Rust 构建契约
+
+### 7.1 目标 crate 形态（分阶段，不搞大爆炸）
+
+```
+nt-kernel-api      # 9 个端口 trait + term AST + 契约类型；零重依赖
+nt-kernel-host     # 存储/事件/模型/进程/追踪/策略/配置 + term 求值器
+nt-cell-<family>   # 可选能力 crate（只依赖 kernel-api；独立编译）
+nt-assembler       # 只链接「本次发布需要的」cell + host
+```
+
+- 日常循环：`cargo check -p nt-kernel-api`（秒级）。
+- 能力迭代：不编译；改 manifest / skill / script。
+- 内核迭代：`cargo build -p nt-kernel-host`（受控）。
+- 发布：`nt-assembler` 一次链接。
+- ⛔ 不在本 ADR 立刻拆 crate；先用 feature 门 + 依赖审计把「重依赖」挡在 kernel 外，再逐步抽。
+
+### 7.2 六道棘轮门（每道都要 `--selftest` + 死/活夹具）
+
+| 门 | 判据 | 失败含义 |
+|---|---|---|
+| `check-kernel-surface` | 内核公开符号/端口 vs baseline，只减不增 | 有人把能力塞回内核 |
+| `check-basis` | `P/L` 台账、闭集、只减不增、每个 primitive 有 contract/selftest/evidence | 基被悄悄扩张 |
+| `check-cell-manifest` | schema/selftest/license/trust/source_refs 必填；`kind=recipe` 另需 `term/basis_refs`，`kind=primitive` 另需 `primitive_kind` | 热产物不可追溯 |
+| `check-square-closure` | 16 格、无环、无孤儿、无重复 provides、对角线可解析 | 幻方出现空洞/冲突 |
+| `check-registry-closure` | 每个 `impl CrystalPlugin` / `ManifestPlugin` 已登记；每个 `SKILL.md` 已索引；每个 market 条目有 JSON 孪生 | 又出现 B2/B5 式分叉 |
+| `check-entropy` | `H_basis(t+1) ≤ H_basis(t)` 且 `H_cache ≤ C_max`（首次建 baseline） | 熵增未被发现 |
+
+> 依据 `AGENTS.md`「新门必须先证明自己会失败」：每道门必须有 dead fixture（必须红）与 alive fixture（必须绿），且 `--selftest` 不依赖工作树。
+
+### 7.3 熵公式（可计算、可解释）
+
+```
+H_basis = |P| + |L|              # 主棘轮：primitive 数 + 法则数；只减不增
+H_cache = |recipes|              # 有界：TTL/LRU，不超过 C_max
+H_quality = w1·orphans + w2·duplicates + w3·untested_cells
+          + w4·drift + w5·unregistered
+
+H = w0·H_basis + w1·H_cache + H_quality
+```
+
+- `P`：primitive 集（世界接口 + 纯函数），每个都有 contract/selftest/evidence。
+- `L`：生成法则集（9 条闭集；新增 = 内核变更 + ADR）。
+- `recipes`：派生项缓存；可淘汰，不进注册表。
+- `orphans`：无消费者、无生产调用方的 cell。
+- `duplicates`：同一 `provides` 多份实现且无区分证据。
+- `untested_cells`：无 standalone selftest / 无契约测试。
+- `drift`：desired manifest 集 vs spine 实际集。
+- `unregistered`：有实现但未登记（B2 类；primitive/law 未进基账）。
+
+**目标（P2 后）**：`H_basis` 非增（新增 primitive/law 必须净减或持平 + ADR）；`H_cache ≤ C_max`；`H_quality → 0`；`hot_landing_ratio ≥ 80%`。
+其中 `hot_landing_ratio` = 以 recipe/数据/进程/技能落地的吸收数 / 总吸收数。
+
+---
+
+## 8. 统筹协调：conductor 的五本账
+
+基座不替 cell 干活，基座只做**协调**。conductor 维护五本账：
+
+| 账 | 内容 | 现有承接 |
+|---|---|---|
+| **能力账** | cell → provides/requires/health/cost | `Spine` + `HubReport` |
+| **基账** | `P`/`L` → 证据/复用/ADR/压缩收益 | `capability_systems.toml` + `absorption-audited.json` |
+| **信任账** | cell → trust tier / 许可 / 来源 | `nt_shield` + `nt_approval` + `absorption-audited.json` |
+| **预算账** | cell → quota / token / latency | `PluginRegistry.quota_*` + `nt_conversation_budget` |
+| **回执账** | 每次调用 → 结果/证据/副作用 | `neotrix-audit` + `nt_session_receipt` |
+
+协调规则：
+
+1. **cell 不写全局状态**：经 `Store` 端口写命名空间；经 `Event` 端口发事件。
+2. **重复 provides**：按 `evidence > health > cost` 排序，低分降级为 `DeclaredOnly`。
+3. **未知 requires**：不猜，报 `hole`，进入吸收任务单。
+4. **版本不匹配**：拒绝绑定，列出兼容版本。
+5. **预算耗尽**：`QuotaPressure::Low` → 优雅收尾；`Exhausted` → fail-closed。
+6. **冲突不可自动裁决**：升级为 `proposal`，人工/评估决定（不静默覆盖）。
+7. **派生项不进注册表**：只进 recipe 缓存；注册表只存 `P` 与 `L`。
+8. **合成失败 = Hole**：不自动加模块；`Hole` 进吸收任务单，按 §4.5.5 决定是否补 primitive。
+
+> conductor 还负责 **goal → term** 的合成与 **compress** 的周期调度；合成失败不自动加模块。
+> conductor 的策略应是**数据**（JSON/TOML），不是散落在 Rust 里的 `if`。
+> 现有 `nt_orchestrator` / `nt_arbitrator` 可以复用，但阈值与权重必须外置。
+
+---
+
+## 9. 自迭代补缺陷：把「熔炼」变成闭环
+
+现有零件已经齐了，缺的是统一的 `CapabilityProposal`、生成器与账本：
+
+```
+sense → diagnose → derive → propose → verify → promote → record → compress → rollback
+```
+
+| 阶段 | 输入 | 现有承接 | 产物 |
+|---|---|---|---|
+| sense | telemetry / selftest 失败 / 幻方空格 / drift | `nt_observability`、`nt_meta_metrics`、`nt_health_probes` | 缺口清单 |
+| diagnose | 失败样本 | `nt_failure_diagnosis`、`nt_crystal_core::self_healing` | 根因标签 |
+| derive | 根因 + 目标契约 | 类型检查器 + 合成器（§4.5） | `term` 或 `Hole` |
+| propose | `Hole` + 外部源 | `nt_crystal_smelter`、`nt_core_absorb`、`nt_capability_new.py` | `CapabilityProposal` |
+| verify | 提案 | standalone selftest + `nt_eval_loop` + canary | 通过/拒绝 |
+| promote | 通过提案 | `Spine::replace` + trust gate | 新 recipe / primitive / law |
+| record | 提升结果 | `absorption-audited.json` + `.neotrix/kv` | ledger + 熵 delta |
+| compress | 新增/存量 recipe | `compress` 法则 + 反合一 | 参数化 recipe / 新 law 提案 |
+| rollback | 回归 | 保留的旧执行器 | 自动回滚 |
+
+**关键纪律**：
+
+- **先推导，推导不出才提案**；提案优先 primitive（数据），不优先模块。
+- 吸收**默认不产 Rust**；只有 §5.1 五问通过才升级到 kernel。
+- 每次吸收必须回答「落到哪一格、补了什么 `provides`、缺什么 `requires`、`H_basis` 变化多少」；答不出 = 未完成。
+- 每次 promote 后跑 `compress`；能归并的必须归并，否则不算闭环。
+- 回滚是**一等公民**：没有 rollback 的 hot update 不允许上线。
+- 自迭代本身也要有 `selftest`：用固定的失败样本验证「诊断→推导→提案→验证→回滚」链路。
+
+---
+
+## 10. 迁移路线（按风险从低到高）
+
+### P0：解锁热层（1–2 天，有界 Rust）
+
+| 动作 | 文件锚点 | 验收 |
+|---|---|---|
+| 1. 给注册表加 `register_meta(PluginRecord)`，保留 `register(&dyn CrystalPlugin)` 作为便利层 | `nt_plugin.rs` | 一个 manifest 条目经 `register_meta` 能注册，无需改 71 个 impl |
+| 2. serve 改调 `register_all_crystal_plugins()`（单一登记点） | `nt_crystal_serve.rs` | `/v1/capabilities` 的 `crystal_plugins` 从 2 → 71 |
+| 3. `/invoke` 准入改为「spine 有则允许；`plugin::` 允许；否则查 market」 | `nt_crystal_serve.rs` | `plugin::echo` 可调用 |
+| 4. 启动时 `ManifestDirSource` + `discover_into_spine`；新增 `/v1/capabilities/reload` | `nt_capability_hub.rs`、serve | 加一个 JSON → reload → 可发现；删掉 → 降级 |
+| 5. market 清单外置为 `config/market-manifest.json`（运行时 JSON 优先 + 编译期 const 回退） | `market.rs` | 新增能力不改 Rust 数组 |
+| 6. `capability_overrides.json` 改为**真 delta**（只存差异）或删除 | registry | merge 后与主表一致，无 30 处 body 分叉 |
+
+**P0 的硬验收**（缺一不算）：
+
+- 新增一个 `plugin::<name>`：只写 manifest + 脚本，**不跑 cargo**，`/capabilities` 可见、`/invoke` 可执行。
+- 杀掉脚本：executability 自动降级，不崩服务。
+- 替换脚本：`/reload` 后新行为生效，旧版本可回滚。
+- `cargo test -p neotrix --lib` 绿；新增测试覆盖「发现→调用→降级→回滚」。
+
+> **P0 实施记录（2026-10-20，本窗）**
+>
+> - **动作 1–5 已完成**。验证命令与结果：
+>   - `cargo check -p neotrix --bin nt-crystal-serve` 通过；
+>   - `cargo test -p nt_core_capability_tree --lib` 133 测通过（含 JSON 清单与编译期 const 逐字段一致）；
+>   - `cargo test -p neotrix-neobot --lib nt_capability_hub` 14 测通过（含「清单→脊柱→子进程」端到端、二进制消失立即降级）；
+>   - `cargo test -p neotrix --lib plugin_registry_tests` 28 测通过（含 71 个插件全登记）；
+>   - `cargo test -p neotrix --bin nt-crystal-serve` 5 测通过，其中 `reload_manifest_plugins_wires_spine_and_registry` 覆盖「加 manifest → 脊柱/名录/ids 可见 → 二次 reload → 删 manifest → 脊柱/名录降级」。
+> - **动作 6 未做**：`.neotrix/capability_overrides.json` 被他窗改脏；写入侧真 delta 化需先加载「无 overlay 基础」再 diff，不能只改读侧（按 `updated_at` 跳过旧 overlay 会破坏「基础重生成后手动变更仍生效」的既有承诺）。已按仓规在 `cli.rs::save_registry` 留 `shortcut:`，回访点 P1 `H_basis` 记账。
+> - **硬验收**：
+>   - 「杀脚本/删脚本 → executability 降级」已做：`EngineExecutor::health()` 复核构造时解析到的绝对路径，文件消失/摘执行位后下一次 `/capabilities` 立即降级（`neotrix-neobot` 新测 `二进制消失后健康检查立即降级`），无需 reload。⚠️ 只覆盖文件级消失，不检测「文件在但行为坏」；后者由调用失败暴露。
+>   - 「替换脚本」：执行器每次调用都重新解析并启动该路径，**脚本内容替换即时生效**；manifest（命令/参数）变更需 `/reload`；版本化回滚未做（P1）。
+>   - HTTP `/invoke` 与 hub 层共用 `spine::dispatch`，hub 层子进程调用已由 `neotrix-neobot` 端到端测试覆盖；HTTP 层本次以编译 + serve 组合测试为准。
+
+### P1：声明层（1 周）
+
+- 定义 `CellManifest` schema（含 `kind/term/basis_refs/cache`）+ `DataCell` 通用执行器（闭集动词：filter/score/state/template）。
+- 迁移 10–15 个 `<150 行` 薄插件（`nt_hook_rules`、`nt_policy_sequence`、`nt_threshold_calibrate`、`nt_flow_filter`、`nt_coverage_matrix`、`nt_playbook`、`nt_session_map`、`nt_reading_overlay`、`nt_dashboard_cards`、`nt_identity_set`、`nt_payload_taxonomy`、`nt_bof_surface`、`nt_suite_select`、`nt_cost_estimate`、`nt_op_state`）；**能写成 recipe 的，不新增模块**。
+- 加 `check-cell-manifest` / `check-registry-closure` 两道门。
+
+### P2：幻方 + 有限基（2 周）
+
+- 实现 `P/L` 项 schema、类型检查器、有界合成器、recipe 缓存。
+- 4×4 落格 + resolver + hole report；16 格由基生成，`Hole` = 预算内无项的类型族。
+- conductor 策略外置为数据；dashboard 显示 16 格分数、`H_basis`、`H_cache`、`Hole` 列表。
+- 加 `check-basis`（P/L 台账、闭集、只减不增）/ `check-square-closure` / `check-entropy`。
+
+### P3：沉积（2 周）
+
+- 吸收流水线先 `derive`，再 `propose`；提案产物是 `term`/recipe，不是模块。
+- `compress` 周期运行；能归并的归并，降低 `H_basis` 或 `H_cache`。
+- `H_basis` delta 与 `hot_landing_ratio` 进 CI 报告（先 advisory，后棘轮）。
+
+### P4：沙箱（可选）
+
+- WASM component（WIT）作为 T3 执行层；只在「不可信第三方代码」成为真实需求时启用。
+- 宿主集成一次，之后新增 WASM cell 零 Rust 编译。
+
+---
+
+## 11. 外部依据（只取判据，不抄实现）
+
+| 依据 | 结论 | 对本 ADR 的影响 |
+|---|---|---|
+| Rust 无稳定 ABI；dylib 热载要求同一编译器 + C ABI；`libloading` 需 `unsafe` | dylib 热插拔与 `#![forbid(unsafe_code)]` 冲突 | **排除**动态库方案；热代码走进程/WASM |
+| Wasmtime 49.0.3（2026-10-14）；Component Model 已可用（WASI 版本状态以官方为准） | 强隔离、类型化 WIT、可组合 | T3 沙箱的默认候选；不在 P0–P2 引入 |
+| Agent Skills 规范（agentskills.io；2025 年末开放），progressive disclosure；skill 是过程知识，MCP 是连接 | 技能层是**知识吸收**的天然落点 | 幻方第 1 阶；`skill_loader` 已有 mtime 热失效 |
+| arXiv 2602.12430（2026）综述：26.1% 社区 skill 含漏洞 | 热层默认不可信 | T2/T3 不自动提升；必须 sandbox + receipt |
+| 本仓 `ADR-RUST-PYTHON-SEAM`：Rust 核 / Python stdlib 能力脚本 / Shell 30 行门 | 能力脚本层已确权 | 第 4 阶走 Python，不新增运行时 |
+
+> ⚠️ 外部数字是**引用**，不是本仓实测；引用只用于设计判据，不写进门的断言。
+
+---
+
+## 12. 风险与非目标
+
+### 风险
+
+1. **热层安全**：脚本拥有用户权限；必须 allowlist + cwd jail + env 清洗 + timeout + 输出截断（`nt_tool_runner` 已有），T2/T3 不自动提升。
+2. **数据漂移**：`capability_overrides.json` 目前是第二份全量；P0 必须收敛，否则「合并后是什么」不可预测。
+3. **幻方过度抽象**：不是所有模块都适合做 cell；内核、重引擎、长驻服务留在 K2/K3，不强行入格。
+4. **「不编译」被误读**：内核改动仍要编译；本 ADR 只保证**能力迭代**不触发内核编译。
+5. **热更新掩盖编译错**：`recipe` 有 term 类型检查，但数据/脚本本身没有 Rust 类型检查；必须用 JSON Schema + selftest + contract test 补回，且失败必须可见。
+6. **多窗口共享工作树**：P0 改的是 `nt_plugin.rs`、`nt_crystal_serve.rs`、`market.rs` 等热点文件；开工前必须 `git diff` 确认无他窗 WIP，提交用 `--only` 并 `git log -S` 自查归属。
+7. **基扩张**：每个 primitive 都像小能力，容易悄悄膨胀；必须用 `H_basis` 棘轮 + ADR + 压缩收益挡住。主项不降，就不算迭代成功。
+
+### 非目标
+
+- ⛔ 不是把 NeoTrix 改成微服务；热路径仍在进程内。
+- ⛔ 不是删除 L0–L6；分层仍是编译期依赖的裁决面。
+- ⛔ 不是让所有能力都变 Python；重引擎仍可 Rust，只是**独立 crate/进程**。
+- ⛔ 不是立刻拆 `neotrix-core`；先修五个断点、再谈 crate 边界。
+- ⛔ 不是引入新语言/新运行时；Python/CLI/WASM 都在既有 ADR 或明确的可选层内。
+
+---
+
+## 13. 裁决请求（四条）
+
+1. **是否接受「双平面」**：L0–L6 只做编译期内核；运行时能力全部走幻方 + 绑定层？
+2. **是否接受「有限基原则」**：能力基 `(P, L)` 有限；派生能力是项/recipe，不进注册表；`H_basis = |P| + |L|` 只减不增；新增 primitive/law 须 ADR + 证据 + 复用/压缩收益？
+3. **是否批准 P0 五个断点的有界 Rust 改动**（trait 注册便利层、serve 单一登记、`/invoke` 准入、Hub 接线、market JSON 化）？
+4. **是否接受熵棘轮**：`H_basis(t+1) ≤ H_basis(t)`，内核公开符号只减不增，新增 Rust 能力必须附 §5.1 五问？
+
+> 四条都接受 ⇒ 进入 P0；任一条不接受 ⇒ 本 ADR 保持「提议」，不改共享 `.rs`。
+
+---
+
+## 14. 一句话总结
+
+> **NeoTrix 的最优基座不是「更快的 Rust 构建」，也不是「更多的能力」，而是「用有限基生成能力」。**
+> 内核 = 8 类世界接口 + 9 条生成法则 + 16 格契约骨架 + 类型检查器/求值器；
+> 具体能力 = 基上的项，按需合成、缓存、压缩、淘汰；
+> 吸收 = 先推导，再压缩，最后才提案；只有不可推导且满足五问的才进基。
+> **能力表达式可以无限，生成基必须有限；熵的上界不是能力数，而是 |P| + |L|。**

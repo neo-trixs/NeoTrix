@@ -163,6 +163,9 @@ pub struct EngineExecutor {
     /// ⇒ 上架面会把它降级（而不是「摆上桌却跑不了」）。
     healthy: bool,
     unhealthy_reason: Option<String>,
+    /// 构造时解析到的绝对路径。`health()` 只复核这个路径（一次 `metadata`），
+    /// 不重扫 `PATH` —— 否则 `/capabilities` 会对每个插件做一次 PATH 全扫。
+    resolved: Option<PathBuf>,
 }
 
 impl EngineExecutor {
@@ -173,10 +176,11 @@ impl EngineExecutor {
             engine,
             healthy: true,
             unhealthy_reason: None,
+            resolved: None,
         };
         // 启动即探一次：二进制不在 ⇒ 如实标不健康（`executability` 会据此降级）。
         match me.engine.resolve_binary(name) {
-            Ok(_) => {}
+            Ok(path) => me.resolved = Some(path),
             Err(e) => {
                 me.healthy = false;
                 me.unhealthy_reason = Some(e);
@@ -198,15 +202,24 @@ impl CapabilityExecutor for EngineExecutor {
     }
 
     fn health(&self) -> CapabilityHealth {
-        if self.healthy {
-            CapabilityHealth::Healthy
-        } else {
-            CapabilityHealth::Unhealthy(
+        if !self.healthy {
+            return CapabilityHealth::Unhealthy(
                 self.unhealthy_reason
                     .clone()
                     .unwrap_or_else(|| "未探明原因".to_owned()),
-            )
+            );
         }
+        // 2026-10-20 P0：启动后脚本被删/被摘执行位 ⇒ 立即降级，不等 `/reload`。
+        // 只复核构造时解析到的绝对路径，避免每次 health 重扫 PATH。
+        if let Some(path) = &self.resolved {
+            if !is_executable(path) {
+                return CapabilityHealth::Unhealthy(format!(
+                    "二进制已消失或不可执行: {}",
+                    path.display()
+                ));
+            }
+        }
+        CapabilityHealth::Healthy
     }
 }
 
@@ -473,9 +486,17 @@ impl PluginCapabilitySource for ManifestDirSource {
     }
 }
 
-/// 发现 + 登记到脊柱，返回报告（宿主侧据此如实上报）。
-pub fn discover_into_spine(source: &ManifestDirSource) -> nt_core_capability_tree::nt_hub::HubReport {
-    nt_core_capability_tree::nt_hub::CapabilityHub::discover(source)
+/// 发现 + 登记到脊柱，返回**报告 + 条目快照**（宿主侧据此如实上报）。
+///
+/// 为什么返回条目（2026-10-20 P0）：宿主还要把同一条目登记进进程内插件名录
+/// ⇒ 名录侧复用本次解析结果，不再扫第二遍目录（避免并发改写时两视图不一致）。
+pub fn discover_into_spine(
+    source: &ManifestDirSource,
+) -> (
+    nt_core_capability_tree::nt_hub::HubReport,
+    Vec<nt_core_capability_tree::nt_hub::PluginCapabilityEntry>,
+) {
+    nt_core_capability_tree::nt_hub::CapabilityHub::discover_with_entries(source)
 }
 
 /// 便捷入口：按插件名查已登记能力是否存在（供 HTTP 层回 404）。
@@ -682,6 +703,34 @@ mod tests {
         );
     }
 
+    /// 2026-10-20 P0：脚本在启动后被删 ⇒ `health()` 必须**立即**降级。
+    ///
+    /// 此前只在 `EngineExecutor::new` 探一次，删脚本后 `/capabilities` 仍报
+    /// Executable，直到进程重启；这正是 ADR P0 硬验收里「杀掉脚本」那条。
+    #[cfg(unix)]
+    #[test]
+    fn 二进制消失后健康检查立即降级() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _g = guard();
+        let d = tmpdir("vanish");
+        let script = d.join("echo.sh");
+        std::fs::write(&script, "#!/bin/sh\necho '{}'\n").unwrap_or(());
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap_or(());
+        let m = PluginManifest {
+            name: "t_hub_vanish".to_owned(),
+            command: script.to_string_lossy().into_owned(),
+            ..PluginManifest::default()
+        };
+        let entry = entry_from_single_manifest(&m);
+        assert!(entry.executor.health().is_healthy(), "初始应健康");
+        std::fs::remove_file(&script).unwrap_or(());
+        assert!(
+            !entry.executor.health().is_healthy(),
+            "⛔ 脚本消失后 health 必须立即降级（不能等 reload）"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn 能力id带插件命名空间且schema声明op() {
         let _g = guard();
@@ -790,8 +839,10 @@ mod tests {
         .unwrap_or(());
         let src = ManifestDirSource::new(&d);
 
-        // ① 发现 + 登记
-        let report = nt_core_capability_tree::nt_hub::CapabilityHub::discover(&src);
+        // ① 发现 + 登记（并拿到与脊柱同源的条目快照）
+        let (report, entries) = discover_into_spine(&src);
+        assert_eq!(entries.len(), 1, "一次解析应返回同一条目快照");
+        assert_eq!(entries[0].descriptor.id, "plugin::t_hub_e2e");
         assert!(report.is_clean(), "登记应干净: {report:?}");
         assert_eq!(report.registered_count(), 1, "{report:?}");
         let id = "plugin::t_hub_e2e";
