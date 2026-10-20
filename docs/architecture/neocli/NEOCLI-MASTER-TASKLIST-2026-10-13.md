@@ -8,6 +8,26 @@
 
 ---
 
+---
+
+> ## ⛔ 勘误（2026-10-20 12:1x–14:2x；**原判全部保留**）
+>
+> 本总表定稿于 2026-10-13，**多行已被 10-16～10-19 的提交关闭**，勿再按旧状态排期。
+> 正典：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`；
+> 开放项裁决：`docs/architecture/misc/governance/ADJUDICATION-2026-10-20.md`。
+>
+> | 本表行 | 原文状态 | 今日事实 |
+> |---|---|---|
+> | E2b（compact 执行器待设计） | ▶️ | ✅ 已落 `26528d0aa`（T3） |
+> | E8（keymap bin 接线待树绿） | ▶️ | ✅ 已落 `cd5c30e75`＋`3ceae0614`（B-4） |
+> | E9（trajectory 只读视图 DEFERRED） | ⏸️ | ✅ 已落 `8883d75d3`（T6） |
+> | E10（多 backend P2 远景） | ❓ | ◑ 部分已落 `4e1101f21`＋`8e69e904e`；**effort 仍 open**（裁决 F4） |
+> | N2（skill 消解表 loader 未动） | ▶️ | ✅ 已落 `aa0727e15`（T5） |
+> | E1（session resume/manager BLOCKED） | 🚫 | 仍 BLOCKED（待 NeobotStore 稳定）；P1-1 检查点＋`/resume` 已关 `bf87103e7` |
+> | §1 引用的 H1–H4 | 引用「§3」 | ⛔ **悬空指针**：§3 无 H 行 ⇒ 本表需补行或撤引用 |
+> | E4-map（导入幂等映射表） | ✅ | ✅ 一致（另 `11a173f86` 关了执行段） |
+> | 路线图 §2「刻意未吸 Kitty/Sixel 图像管线（零消费者）」 | 理由成立 | ⛔ 理由**已失效**：Kitty 发射 `d436c74f3`＋I4/I6 画廊已落 ⇒ 该「不吸」结论需改写 |
+
 ## 1. Claude Code CLI 吸收分析（本轮新增，机制级）
 
 > 取源：`docs.anthropic.com/en/claude-code/hooks`＋`/skills` 全文（零克隆）。

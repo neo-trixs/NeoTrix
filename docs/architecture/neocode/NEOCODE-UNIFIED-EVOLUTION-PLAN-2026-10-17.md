@@ -276,3 +276,19 @@ daemon/服务（架构未决策）／web 面板（W5 已裁）／图表渲染器
 4. **Wave A-3**：migrate `existing` 传空 + 源侧内容枚举单测 + 真仓演练 → 提交。
 
 首动作后按 Wave B–D 顺序继续，每波出口门贴 `tail -3` 原样。
+
+---
+
+> ## ⛔ 勘误（2026-10-20 12:1x–14:2x；**原判全部保留**）
+>
+> 本计划定稿于 2026-10-17，其中若干行已被 10-18/10-19 的提交关闭，**勿再当 open 开工**。
+> 复核正典：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`；
+> 开放项裁决：`docs/architecture/misc/governance/ADJUDICATION-2026-10-20.md`。
+>
+> | 本计划位置 | 原文说法 | 今日事实 |
+> |---|---|---|
+> | B-2 | 证据门真环「open／设计性 defer」 | ✅ 已落 `518b5b6ea`（真输入环） |
+> | A-2 | `--max-rounds` 后端 honor（argv 透传＋单测锁） | ⛔ 透传前提已证伪（`neotrix run` 无此旗，RC=2）⇒ 回退注记 `e2814dcfb`（**本计划行未更新**） |
+> | D-5 | 跨进程 TTL 文件宿主「如实 open」 | ✅ 已落 `ab0b3ebdb`（文件宿主）⇒ 本行陈旧 |
+> | §1 N-rules 缺口列 | 仍列「P0-3 预算帽+用量账本」「P1-5 migrate 执行段」「hooks v2」「effort 草稿」 | 前三项 ✅（A-1 `93dac238e`／A-3 `11a173f86`／C-4 `2907c0055`）；**effort 仍 open**（无执行面不接，裁决 F4） |
+> | 里程碑 4.6/4.8+ | D 波次未关；4.8+ 需架构决策 | D 波次余项为**环境类**（真机 5 格）＋**架构未决策**（daemon）⇒ 已由裁决书 N1 裁「不做 daemon」 |
