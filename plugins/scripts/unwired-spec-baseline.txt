@@ -1,4 +1,4 @@
-190
+195
 # 2026-10-18 数真（证据；非新增欠债）：
 #   157 为迁移前旧测值。迁移提交 399812d27（2026-10-14）实测已是 191
 #   （`git grep -c nt-unwired-spec 399812d27 -- crates neotrix-core` 逐文件
@@ -13,3 +13,20 @@
 #   提交 6d22c5960 已给出读点：observability.rs:533（出口 JSONL 记 success）
 #   + intelligence.rs:263（近期成功率）⇒ 规格已接线，标记移除合法。
 #   HEAD 与工作树实测均为 133 文件 / 190 标记（工作树无 WIP 影响计数）。
+#
+# 2026-10-20 显式登记 +5（neocode 域零消费普查，F9）：
+#   基线 190 → 195。判据：域内 401 个唯一名 pub 项做**全仓引用计数**（同文件自用计 0），
+#   零消费者且**文档已声明为能力面**者，按仓内既有惯例标 `nt-unwired-spec`
+#   （⛔ 不要删 —— 删掉即销毁规格），并在此登记（带日期实测 + 勿删理由）。
+#   逐条（file:行 → 项 → 勿删理由）：
+#     neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs:27      AcpNotification
+#         —— ACP 通知面零消费：编辑器接入未挂载（T7「六候选全不挂」裁决后的遗留面）
+#     neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs:125     run_stdio
+#         —— ACP stdio 入口零调用方 ⇒ ClaudeCode 同族「编辑器经 ACP 接入」通道未开
+#     neotrix-core/src/l1_action/nt_io/nt_io_neocodex/subagent.rs:217 run_parallel
+#         —— 子代理并行面零调用方（子会话权限域裁决 N3 尚未落到此面）
+#     crates/nt-neocode-rules/src/nt_neocode_input.rs:392             is_armed
+#         —— armed 状态已实现却无人咨询（DSH-TUI `--armed` 语义只落了状态、未落消费者）
+#     crates/nt-neocode-rules/src/nt_neocode_vim.rs:148               undo_depth
+#         —— 文档承诺的「撤销深度 UI 徽」未实现、测试也未引用 ⇒ 撤销深度不可见
+#   复核命令：`rg -c 'nt-unwired-spec' neotrix-core/src crates --glob '*.rs'` 合计 195。

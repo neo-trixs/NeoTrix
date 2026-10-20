@@ -184,6 +184,25 @@
 | T1–T10 | ✅ 全部落码（`552ab6832`…`3f1c2fe32`），仅留各设计 defer 残差 | `crates/nt-neocode-rules/` |
 | 能力树/技能审计 selftest | ✅ G1=G2=G3=1 | — |
 
+### 3.2.1 域内零消费普查（F9，2026-10-20 代码面实测）
+
+**方法**：域内 401 个**唯一名** `pub` 项（`nt-neocode-rules` 43 文件 ＋ `nt_io_neocodex` 22 文件）
+逐个做**全仓引用计数**（同文件自用计 0）⇒ **396/401 有消费者**（接线率 98.8%）。
+
+**零消费者 5 项**（其中 3 项是**对外能力面** ⇒ 已按仓内惯例标 `nt-unwired-spec` 登记）：
+
+| 项 | 位置 | 性质 | 处置 |
+|---|---|---|---|
+| `AcpNotification` | `nt_io_neocodex/acp.rs:27` | 对外面（ACP 通知） | ⛔ 已标未接线规格 ⇒ **ACP 面全仓零消费**（编辑器接入未挂载，呼应 T7「六候选全不挂」） |
+| `run_stdio` | `nt_io_neocodex/acp.rs:125` | 对外面（ACP stdio 入口） | ⛔ 已标未接线规格 ⇒ **ClaudeCode 同族「编辑器经 ACP 接入」通道未开** |
+| `run_parallel` | `nt_io_neocodex/subagent.rs:217` | 对外面（子代理并行） | ⛔ 已标未接线规格 ⇒ 子会话面未开（裁决 N3「继承式权限」也未落到此面） |
+| `is_armed` | `nt_neocode_input.rs:392` | 状态访问器 | ⛔ 已标未接线规格 ⇒ armed 状态**已实现但无人咨询**（DSH-TUI `--armed` 语义只落了状态） |
+| `undo_depth` | `nt_neocode_vim.rs:148` | UI 徽访问器 | ⛔ 已标未接线规格 ⇒ 文档承诺的「撤销深度 UI 徽」未实现、测试也未引用 |
+
+⇒ 登记方式：`nt-unwired-spec` 标记（⛔ 勿删）＋ `plugins/scripts/unwired-spec-baseline.txt`
+**190 → 195 显式登记**（带日期实测 + 逐条勿删理由）⇒ 未接线面**从隐形变可见**，
+且门账不静默堆积（基线改 194 ⇒ 门红 rc=1，变异自检已证）。
+
 ### 3.3 DSH-TUI 吸收：取了什么 / 明示未取
 
 - **取（3 机制，MIT，零逐字复制、0 clone）**：①碎片输入重组＋**六分支证据门** ⇒ `nt_neocode_input`（713 行/15 测）；

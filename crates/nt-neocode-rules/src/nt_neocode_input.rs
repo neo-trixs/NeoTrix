@@ -389,6 +389,9 @@ impl InputReassembler {
     }
 
     /// 是否武装。
+    /// ⛔ **未接线规格**（nt-unwired-spec）：本方法零读点 ——
+    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    （2026-10-20 F9 零消费普查登记：armed 状态已实现却无人咨询 ⇒ DSH-TUI `--armed` 语义只落了状态、未落消费者）
     pub fn is_armed(&self) -> bool {
         self.armed
     }
