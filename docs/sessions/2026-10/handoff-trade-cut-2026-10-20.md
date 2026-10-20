@@ -45,6 +45,10 @@
   - `56299f1` feat(compliance): fail-closed screening, tamper-evident audit chain, stage ages
   - `1d5b504` test: cover compliance, dashboard and the audit chain in the go-live check
   - `07ac4e7` docs: record the 38-check rehearsal with the audit chain verified
+  - `a777828` feat(landed-cost): tariff engine, settlement and token management
+  - `1535f75` test: cover landed cost, token management and settlement in the go-live check
+  - `6c9cd82` docs: record the landed-cost, settlement and token-management batch
+  - `9b51aa6` docs: record the 44-check rehearsal with landed cost and tokens
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -94,6 +98,19 @@
     ② bootstrap 审计的 actor 必须是**回读的真实 id**（upsert 冲突时保留旧 id）。
   - **上线演练连续两跑 38/38 全绿**（含容器内 `audit verify` ⇒ `intact=true`；build 9–146s · 合计 82–222s）。
   - 计数：测试 75 → **96**（domain 53 / store 19 / E2E 15 / 契约门 1 / API unit 8）。
+- [x] **第六次执行（2026-10-20 晚，批 E = E3 落地成本 / E4 对账 DSO + G2 token 管理）**：
+  - **落地成本引擎**：HS 前缀 + 目的国 → 关税/税/费用，DAP 与 DDP 双价；费率用微单位、金额用最小单位，全程无浮点；
+    **未校准规则拒绝出价**（409 `tariff_not_calibrated`），要估算必须显式声明且被标记 `illustrative`。
+  - **对账 + DSO**：收款带自己的汇率快照；订单级 outstanding 与 DSO（按最老发票账龄）。
+  - **token 管理 API**：admin 才能建/列/吊销；密钥**只显示一次**、只存哈希；吊销即刻生效。
+  - **变异证据（4 条探针，已全部还原）**：① 未校准放行 ⇒ 领域+E2E 双红；
+    ② 对账恒判 settled ⇒ **首跑只在领域红**（存储层聚合又自己判了一遍——与三单匹配同型的重复逻辑）
+    ⇒ 收敛为「领域判定为准、聚合取 AND」后探针端到端红；③ 吊销 token 无效 ⇒ E2E 红；
+    ④ 迁移未注册 ⇒ **新加的门**（每个迁移文件必须注册、版本连续）红。
+  - **顺带抓到两个真问题**：① 迁移 007 曾从注册表丢失 ⇒ 运行期 `no such table`（已加门防复发）；
+    ② 关税规则与付款端点的 actor/路径语义错位（空 actor 触发 FK；付款路径是订单 id 却按发票查）。
+  - **上线演练连续两跑 44/44 全绿**（含 DDP 分解、token 创建/吊销/失效；容器内 `audit verify` ⇒ `intact=true`）。
+  - 计数：测试 96 → **113**（domain 66 / store 20 / E2E 18 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -206,7 +223,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 31 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7）。
+- [x] `git cat-file -t` 核 35 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -222,7 +239,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 24 个后续提交（本窗自查） | `git cat-file -t <hash>` | 31/31 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 28 个后续提交（本窗自查） | `git cat-file -t <hash>` | 35/35 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
