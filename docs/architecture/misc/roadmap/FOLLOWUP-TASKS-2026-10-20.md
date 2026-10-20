@@ -54,6 +54,10 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 
 ## 2. 后续任务清单
 
+> **🖊️ 2026-10-20 自助裁决**：本节原「需用户裁决 / 需他窗 / 需冻结窗口」的开放项已由
+> `docs/architecture/misc/governance/ADJUDICATION-2026-10-20.md` **逐条裁决**（R1–R8 仓库级、
+> N1–N7 neocode 架构级、F1–F10 特性级）⇒ 本节各行**原判保留**，但**执行以裁决书为准**。
+
 ### 2.1 A 组｜可立即执行（文件干净、无需裁决、无需他窗）
 
 > **执行状态（2026-10-20 12:2x 更新）**：A1 / A2 / A3 / A6 已实施（提交见 §5）；A7 已完成**复核**，
