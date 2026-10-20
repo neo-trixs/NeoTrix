@@ -742,9 +742,9 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 
 | 建议 | 落点 | 判据 | 阻塞 / 波次 |
 |---|---|---|---|
-| **建议 2 余 3 条** | `neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs:435/530/1323`（三处降序 `sort_by`） | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**（CI clippy 腿真全绿） | ⛔ 该文件他窗 WIP（+347 行「第六意识层」在途）⇒ 他窗提交后由任一窗按 `sort_by_key(\|b\| Reverse(b.K))` 补 |
+| **建议 2 余条** | `neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs`（降序 `sort_by`；**行号会随他窗改动漂移**，15:1x 复测该文件已从 3 处变 6 处 `sort_by`） | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**（CI clippy 腿真全绿） | ⛔ 15:1x 复测：该文件仍被他窗**活跃编辑**（mmin15=1）⇒ 不代改、不夹带；他窗提交后由任一窗按 `sort_by_key(\|b\| Reverse(b.K))` 补（**先重数当前处数**，行号已漂移） |
 | **建议 3** 四格 | ①D7 deny→描述过滤（`nt_neocode_permission.rs`）②OC-7 主会话 steps 接线 ③N3 子会话权限**继承**（只许收窄不许提权）④F7 serve 注册点（`rg` 空＝注册点真缺） | 每格一条变异探针（删接线即红） | neocode 窗；与建议 2 **串行**（勿并发编译） |
-| **建议 4** | `TODO.yml` 登记 4 条 P0（`DeadCodeFitness` / `ArchLayer` / `content_omitted` / 三套层词汇） | `nt_molt.py --check` rc=0 且 `total_items` 同步 | ⛔ `TODO.yml` 含他窗未提交 WIP ⇒ **不代改**（动了即夹带）；登记模板见裁决书 R5 |
+| **建议 4** ✅ | `TODO.yml` 登记 4 条 P0（`DeadCodeFitness` / `ArchLayer` / `content_omitted` / 三套层词汇） | `nt_molt.py --check` rc=0 且 `total_items` 同步 |✅ **已登记**（`3adcae773`）：4 条各带代码面复核证据（rg 命中数/文件数）+ 修法方向 + **勿删理由**；total_items 26 → 30；`nt_molt.py --check` rc=0。⚠️ 该笔同时含他窗未提交的 TODO.yml WIP（+12 条 headroom/trade/github 票，mmin>20 未再改动）⇒ 按 AGENTS「要么移出工作树要么**说明**」取说明路径，其内容**一字未改** |
 | **建议 5** | 新门：断言 `HookEvent` 枚举数 == 已注册触发点数 ＋ 留表白名单数 | 门自测两态（增枚举即红）＋ 门被 meta 门收录 | neocode 窗；**新门必须先证明自己会失败** |
 | **建议 6** | 真机格 T1-2/T1-3/T1-4/T1-5/T2-3/T6 ＋ 桌面 NSOpenPanel 探针（D3/D4） | 逐项贴命令输出（截图不算） | 环境类（需物理终端/鼠标） |
 | **建议 7** | bench 5 目标 `--no-run` rc | rc=0 | ⛔ 需独立机器/低优先级专用窗；本机 16 GB 与验证构建并发必 OOM（已实证 6 次） |
