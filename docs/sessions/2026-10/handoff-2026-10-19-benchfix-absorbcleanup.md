@@ -323,3 +323,10 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
   - (B) 门面加 `vault()` / `collector()` 访问器，沙盒与扫描各自取用组件（门面退化为聚合器）。
   ⛔ 不建议为「凑消费者」强改 `attach_default_vault`：只增间接层、零行为收益。
 - 状态：`nt_secrets` 门面本身 153 行 + 测试齐全，`cargo check --features sandbox --lib` 本轮 **rc=0**；缺的是**形态决策**，不是代码。
+
+### 10.10 审批层接线（C6 余项）实测：全局零生产调用
+
+- **零调用证据（无截断枚举）**：`ApprovalManager` 全仓命中仅两类 —— 定义（`human_approval.rs` 17 处）与**重导出**（`l6_meta/nt_core_self/mod.rs:69`）。排除定义文件后 **生产调用点 = 0**；`resolve_mode` / `submit_request` 亦无外部调用（`self_ref_code.rs` 的 `submit_request` 是另一类型 `MutationRequest`，**非同一符号**）。
+- **消费者缺位**：`seal/mod.rs:225` `request_approval_for_iteration()` 只用 `ApprovalRequestBuilder` **造请求并返回**；仓内无人接收后评估（`should_continue_with_approval` 仅 `matches!(Approved)`）。
+- **同族命名**：`pub struct ApprovalRequest` 有 **2 个**定义 —— `l6_meta/nt_core_self/nt_human_approval.rs:38` 与 `l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs:11`；`l6 mod.rs` 同时重导出两族（`:69` Manager/Policy/Builder/Decision · `:115` Config/Request/Result/Stats/Status）。
+- **接线所需（非机械）**：① **策略源**（`PermissionMode` 从哪来）；② **交互通道**（无 headless 默认时 `Ask` 会阻断）；③ **存储位**（`seal` 的 `&self` 需 `Mutex<ApprovalManager>` 或注入）。⇒ C6「待接线」维持 pending，**形态决策未定前不动代码**。

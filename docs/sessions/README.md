@@ -253,7 +253,7 @@
 | `handoff-2026-10-17-unified-evolution.md` | Handoff — 跨节点统一进化建议系统（l6_meta/nt_core_self 单源整合） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-wave-a.md` | Handoff — Wave A 纯规则实施（2026-10-17） | 2026-10-17 | 4K |
 | `handoff-2026-10-18-trade-procurement-p2.md` | NeoTrix 会话交接 — 贸易采购 P2 收口 + P3-3 审计日志；E2E 抓出关联反序 bug（2026-10-18） | 2026-10-18 | 8K |
-| `handoff-2026-10-19-benchfix-absorbcleanup.md` | Handoff — 未决裁决 / 吸收清零复核 / bench 名实修复（2026-10-19 深夜） | 2026-10-19 | 32K |
+| `handoff-2026-10-19-benchfix-absorbcleanup.md` | Handoff — 未决裁决 / 吸收清零复核 / bench 名实修复（2026-10-19 深夜） | 2026-10-19 | 33K |
 | `handoff-20260927-final.md` | 交接 · 卡死/内存专项 + 长尾修复（2026-09-27 收口） | 2026-09-27 | 7K |
 | `handoff-20260928-algo-extraction.md` | handoff — 算法萃取 + 目录归档（2026-09-28） | 2026-09-28 | 36K |
 | `handoff-20260928-consolidated.md` | Handoff — 剩余任务汇总（供单窗口统一修复，2026-09-28） | 2026-09-28 | 11K |
