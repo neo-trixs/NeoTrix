@@ -12,6 +12,17 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 4. **可执行/可验证**：每格至少 1 个 `executable`、至少 1 个 `verifier`；
    legacy 后端必须带可追溯 evidence 路径；derived cell 的可执行项必须带
    `basis_refs` 且全部落在 `config/capability-basis.json` 的有限基内。
+4b. **落格凭据必须真实存在**（2026-10-20 补强）：`status=derived` 的格必须
+   至少 1 个 `kind=recipe` 的可执行项，且该可执行项用 `recipe` 字段指向
+   `config/cell-manifests/` 里**真实存在**的 CellManifest，并满足：
+   `provides` 与该格 `provides` **逐字相同**、`row`/`col` 与该格一致、
+   `kind=recipe`、`term=p.pure.kernel`（纯）、`trust=first-party`、
+   `fallback=deny`、`requires` 为空、`basis_refs` 与清单一致、
+   且清单的 `selftest` 夹具文件存在且 `cell` 字段对得上。
+   ⇒ 修掉了一个真实门洞：**改动前**只要把某格改成 `derived` 并随手写一个
+   `kind=recipe` 条目（甚至 id 完全是编的），门就会报 `derived=1` 并 PASS
+   （实测 exit 0）——「derived 计数」当时是**不可证伪**的。现在必须拿得出
+   一份端口逐字对得上、纯、可执行的 recipe 清单当凭据。
 5. **无环**：provider → consumer 依赖图不得有环。
 6. **无孤儿**：恰好一个根（`p_q`），且 16 格都能从根到达、都能到达某个 sink。
 7. **对角线可解析**：两条 ADR 指定的端到端链必须存在，且每条 `via` 端口
@@ -22,10 +33,15 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 
 ## 刻意不查什么
 
-- ⛔ 不执行 backend / selftest / health。静态门只能证明「声明存在 + 端口闭合」，
+- 不执行 backend / selftest / health。静态门只能证明「声明存在 + 端口闭合」，
   不能证明运行时健康；运行证明由 `check_capability_liveness.py` 与 cell runtime 负责。
-- ⛔ 不计算 §4.2 的 `S(cell)` 加权闭合分；本门只做 §7.2 的结构判据。
-- ⛔ 不把 legacy 后端伪装成 derived：当前 16 格全部 legacy，门会如实打印
+- 不判断「recipe 真的实现了该端口的**语义**契约」——那是**语义**判据，静态门
+  判不了；本门能判的是**结构对账**（端口串逐字相同 + 纯 + 坐标一致 +
+  清单/夹具真实存在）。语义对账靠 recipe 自己的 selftest 夹具 + Rust 单测
+  （`nt_data_cell::tests`）承担 ⇒ 「端口对得上」≠「语义也对得上」，后者仍
+  需人/复核方读实现。
+- 不计算 §4.2 的 `S(cell)` 加权闭合分；本门只做 §7.2 的结构判据。
+- 不把 legacy 后端伪装成 derived：当前 16 格全部 legacy，门会如实打印
   `derived=0 legacy=16`，并以 baseline 锁定；新增 legacy 会红，迁移到 recipe 后
   必须显式更新 baseline 才能继续。
 
@@ -36,7 +52,8 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
     python3 plugins/scripts/ops/nt_square_audit.py --json
     python3 plugins/scripts/ops/nt_square_audit.py --selftest
 
-`--selftest` 在临时目录内构造合成幻方，逐类注入 12 种死因；活夹具必须绿。
+`--selftest` 在临时目录内构造合成幻方，逐类注入 26 种死因；
+活夹具必须绿（两个：**全 legacy** + **一格 derived 且带真实纯 recipe 凭据**）。
 """
 
 from __future__ import annotations
@@ -53,6 +70,7 @@ ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_SQUARE = ROOT / "config" / "capability-square.json"
 DEFAULT_BASELINE = ROOT / "config" / "capability-square-baseline.json"
 DEFAULT_BASIS = ROOT / "config" / "capability-basis.json"
+DEFAULT_CELLS = ROOT / "config" / "cell-manifests"
 
 SQUARE_SCHEMA = "nt.square/v1"
 BASELINE_SCHEMA = "nt.square-baseline/v1"
@@ -62,6 +80,13 @@ COLS = ["Q", "T", "V", "G"]
 STATUSES = {"legacy", "derived"}
 EXEC_KINDS = {"legacy", "recipe", "primitive"}
 HOP_BUDGET = 8
+
+# 落格凭据的硬判据（ADR §6.1 CellManifest 最小字段 + ADR §4.2「端口 = 契约」）。
+# 纯 recipe 才能落格：term 必须是这个、trust 必须是 first-party、
+# fallback 必须是 deny、requires 必须为空（纯谓词无外部依赖）。
+PURE_TERM = "p.pure.kernel"
+RECIPE_TRUST = "first-party"
+RECIPE_FALLBACK = "deny"
 
 EXPECTED_DIAGONALS = [
     ("perception-to-evolution", ["p_q", "k_t", "a_v", "e_g"]),
@@ -119,6 +144,209 @@ def _basis_ids(basis: Any, failures: list[str]) -> set[str]:
     return ids
 
 
+def _load_cell_manifests(
+    cells_dir: Path, failures: list[str]
+) -> tuple[dict[str, dict[str, Any]], dict[str, Path]]:
+    """读 `config/cell-manifests/` 下的 CellManifest ⇒ `(id → 清单, id → 路径)`。
+
+    目录不存在 **不** 直接判红：legacy 格不需要 recipe 凭据；只有当真的有
+    derived 格要核实时才由调用方判红（fail-closed，见 `_check_derived_cell`）。
+    跳过 `*.selftest.json`（夹具不是清单；与运行期 `discover_cell_manifests` 同口径）。
+    """
+    manifests: dict[str, dict[str, Any]] = {}
+    paths: dict[str, Path] = {}
+    if not cells_dir.is_dir():
+        return manifests, paths
+    for path in sorted(cells_dir.rglob("*.json")):
+        if path.name.endswith(".selftest.json"):
+            continue
+        try:
+            data = _load_json(path)
+        except (OSError, json.JSONDecodeError) as exc:
+            _fail(failures, f"读取 CellManifest {path} 失败: {exc}")
+            continue
+        if not isinstance(data, dict):
+            _fail(failures, f"CellManifest {path} 顶层必须是 object")
+            continue
+        cid = data.get("id")
+        if not _nonempty_str(cid):
+            _fail(failures, f"CellManifest {path} 缺 id")
+            continue
+        if cid in manifests:
+            _fail(failures, f"CellManifest id 重复: {cid!r}（{paths[cid]} 与 {path}）")
+            continue
+        manifests[cid] = data
+        paths[cid] = path
+    return manifests, paths
+
+
+def _check_derived_cell(
+    cell_id: str,
+    cell: dict[str, Any],
+    manifests: dict[str, dict[str, Any]],
+    manifest_paths: dict[str, Path],
+    cells_dir: Path,
+    root: Path,
+    failures: list[str],
+) -> None:
+    """`status=derived` 的格：**落格凭据必须真实存在且逐字对得上**。
+
+    判据（派生自 ADR §4.2「端口 = 契约」+ §6.1 CellManifest 最小字段）：
+
+    1. 至少 1 个 `kind=recipe` 的可执行项（`kind=primitive` 至今没有运行期
+       ⇒ 不能作落格凭据：导出 ≠ 接入）；
+    2. 该可执行项用 `recipe` 字段指向 `config/cell-manifests/` 里**真实存在**的
+       CellManifest；
+    3. 清单的 `provides` 与该格 `provides` **逐字相同**；
+    4. 清单的 `row`/`col` 与该格一致；
+    5. 清单是**纯** recipe：`kind=recipe`、`term=p.pure.kernel`、
+       `trust=first-party`、`fallback=deny`、`requires` 为空；
+    6. 可执行项的 `basis_refs` 与清单的 `basis_refs` 集合一致；
+    7. 清单的 `selftest` 夹具文件存在、`cell` 字段对得上、`cases` 非空。
+
+    缺任一条 ⇒ 判红：**「derived」必须是可证伪的事实，不是台账上的一个词。**
+    """
+    label = f"cell {cell_id}"
+    executables = cell.get("executables")
+    executables = executables if isinstance(executables, list) else []
+    recipe_execs = [
+        (i, e)
+        for i, e in enumerate(executables)
+        if isinstance(e, dict) and e.get("kind") == "recipe"
+    ]
+    if not recipe_execs:
+        _fail(
+            failures,
+            f"{label}: status=derived 至少需要 1 个 kind=recipe 的可执行项"
+            "（primitive 尚无运行期 ⇒ 不能作落格凭据）",
+        )
+        return
+    if not manifests:
+        _fail(
+            failures,
+            f"{label}: 无法核实落格凭据：CellManifest 目录 {cells_dir} 不可读"
+            "（derived 格必须指向真实存在的清单）",
+        )
+        return
+    cell_provides = cell.get("provides") if isinstance(cell.get("provides"), list) else []
+    for index, executable in recipe_execs:
+        elabel = f"{label}.executables[{index}]"
+        recipe_id = executable.get("recipe")
+        if not _nonempty_str(recipe_id):
+            _fail(
+                failures,
+                f"{elabel}: kind=recipe 必须声明 recipe（CellManifest 的 id）"
+                "——落格凭据必须指名道姓，不许只写一个编号",
+            )
+            continue
+        manifest = manifests.get(recipe_id)
+        if manifest is None:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 在 {cells_dir} 中不存在"
+                "（落格凭据必须真实存在）",
+            )
+            continue
+        manifest_provides = manifest.get("provides")
+        if manifest_provides != cell_provides:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 provides {manifest_provides!r} "
+                f"与格端口 {cell_provides!r} 逐字不一致"
+                f"（清单：{manifest_paths.get(recipe_id)}）"
+                "（端口 = 契约；契约错配 = 调用方拿到错误形状的结果）",
+            )
+        if manifest.get("row") != cell.get("row") or manifest.get("col") != cell.get("col"):
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 row/col "
+                f"({manifest.get('row')!r},{manifest.get('col')!r}) 与格 "
+                f"({cell.get('row')!r},{cell.get('col')!r}) 不一致",
+            )
+        if manifest.get("kind") != "recipe":
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 kind 必须是 recipe"
+                f"，实得 {manifest.get('kind')!r}",
+            )
+        if manifest.get("term") != PURE_TERM:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 term 必须是 {PURE_TERM}"
+                f"（只有纯 recipe 有资格落格），实得 {manifest.get('term')!r}",
+            )
+        if manifest.get("trust") != RECIPE_TRUST:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 trust 必须是 {RECIPE_TRUST}"
+                f"，实得 {manifest.get('trust')!r}",
+            )
+        if manifest.get("fallback") != RECIPE_FALLBACK:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 fallback 必须是 {RECIPE_FALLBACK}"
+                f"，实得 {manifest.get('fallback')!r}",
+            )
+        requires = manifest.get("requires")
+        if requires:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 不得声明 requires"
+                f"（纯谓词无外部依赖），实得 {requires!r}",
+            )
+        exec_refs = executable.get("basis_refs")
+        manifest_refs = manifest.get("basis_refs")
+        if isinstance(exec_refs, list) and isinstance(manifest_refs, list):
+            if set(exec_refs) != set(manifest_refs):
+                _fail(
+                    failures,
+                    f"{elabel}: basis_refs {sorted(exec_refs)} 与 recipe "
+                    f"{recipe_id!r} 的 basis_refs {sorted(manifest_refs)} 不一致",
+                )
+        selftest = manifest.get("selftest")
+        if not _nonempty_str(selftest):
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 未声明 selftest"
+                "（落格凭据必须带可执行夹具）",
+            )
+            continue
+        selftest_path = root / selftest.split("#", 1)[0].strip()
+        if not selftest_path.is_file():
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 selftest 文件不存在: {selftest}",
+            )
+            continue
+        try:
+            fixture = _load_json(selftest_path)
+        except (OSError, json.JSONDecodeError) as exc:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 selftest 夹具读取失败 "
+                f"({selftest}): {exc}",
+            )
+            continue
+        if not isinstance(fixture, dict):
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 selftest 夹具顶层必须是 object",
+            )
+            continue
+        if fixture.get("cell") != recipe_id:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 selftest 夹具 cell 字段 "
+                f"{fixture.get('cell')!r} 与清单 id 不一致",
+            )
+        cases = fixture.get("cases")
+        if not isinstance(cases, list) or not cases:
+            _fail(
+                failures,
+                f"{elabel}: recipe {recipe_id!r} 的 selftest 夹具 cases 必须是非空数组",
+            )
+
+
 def _find_cycle(nodes: list[str], edges: dict[str, list[str]]) -> list[str] | None:
     color: dict[str, int] = {node: 0 for node in nodes}
     stack: list[str] = []
@@ -164,6 +392,9 @@ def validate_square(
     basis: Any,
     root: Path,
     failures: list[str],
+    manifests: dict[str, dict[str, Any]] | None = None,
+    manifest_paths: dict[str, Path] | None = None,
+    cells_dir: Path | None = None,
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "cells": 0,
@@ -316,6 +547,16 @@ def validate_square(
                 for e in executables
             ):
                 _fail(failures, f"{label}: status=derived 至少需要 1 个 recipe/primitive executable")
+            # 落格凭据必须真实存在且逐字对得上（见 `_check_derived_cell` 文档）。
+            _check_derived_cell(
+                cid,
+                cell,
+                manifests if manifests is not None else {},
+                manifest_paths if manifest_paths is not None else {},
+                cells_dir if cells_dir is not None else DEFAULT_CELLS,
+                root,
+                failures,
+            )
         else:
             target = cell.get("migration_target")
             if not _nonempty_str(target):
@@ -473,6 +714,7 @@ def run_validation(
     baseline_path: Path,
     basis_path: Path,
     root: Path,
+    cells_dir: Path | None = None,
 ) -> dict[str, Any]:
     failures: list[str] = []
     try:
@@ -497,8 +739,20 @@ def run_validation(
     except (OSError, json.JSONDecodeError) as exc:
         basis = None
         failures.append(f"读取 basis 失败 ({basis_path}): {exc}")
-    summary = validate_square(square, baseline, basis, root, failures)
+    resolved_cells = cells_dir if cells_dir is not None else DEFAULT_CELLS
+    manifests, manifest_paths = _load_cell_manifests(resolved_cells, failures)
+    summary = validate_square(
+        square,
+        baseline,
+        basis,
+        root,
+        failures,
+        manifests=manifests,
+        manifest_paths=manifest_paths,
+        cells_dir=resolved_cells,
+    )
     summary["failures"] = failures
+    summary["cell_manifests"] = len(manifests)
     return summary
 
 
@@ -624,6 +878,8 @@ def _write_fixture(
     square: dict[str, Any],
     baseline: dict[str, Any],
     basis: dict[str, Any],
+    manifests: dict[str, dict[str, Any]] | None = None,
+    fixtures: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[Path, Path, Path]:
     root.mkdir(parents=True, exist_ok=True)
     (root / "evidence.txt").write_text("ok\n", encoding="utf-8")
@@ -633,7 +889,90 @@ def _write_fixture(
     square_path.write_text(json.dumps(square, ensure_ascii=False), encoding="utf-8")
     baseline_path.write_text(json.dumps(baseline, ensure_ascii=False), encoding="utf-8")
     basis_path.write_text(json.dumps(basis, ensure_ascii=False), encoding="utf-8")
+    cells_dir = root / "cells"
+    cells_dir.mkdir(exist_ok=True)
+    for cid, manifest in (manifests or {}).items():
+        (cells_dir / f"{cid}.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+        )
+    for name, fixture in (fixtures or {}).items():
+        (cells_dir / name).write_text(
+            json.dumps(fixture, ensure_ascii=False), encoding="utf-8"
+        )
     return square_path, baseline_path, basis_path
+
+
+# 合成「落格凭据」：一份纯 recipe 清单 + 它的 selftest 夹具。
+# 端口逐字取自 `FIXTURE_GRAPH["p_g"]`（= 幻方 P-G 的端口）⇒ 活夹具证明
+# 「derived 格 + 真实纯 recipe」是**能**绿的（门不是恒红）。
+FIXTURE_RECIPE_ID = "nt.selftest_guard"
+FIXTURE_RECIPE_SELFTEST = "cells/nt.selftest_guard.selftest.json"
+
+
+def _fixture_recipe_manifest() -> dict[str, Any]:
+    return {
+        "schema": "nt.cell/v1",
+        "id": FIXTURE_RECIPE_ID,
+        "version": "1.0.0",
+        "row": "P",
+        "col": "G",
+        "tier": "declarative",
+        "kind": "recipe",
+        "trust": "first-party",
+        "provides": [FIXTURE_GRAPH["p_g"][1]],
+        "requires": [],
+        "contract": {"input": "Any", "output": "Any"},
+        "selftest": FIXTURE_RECIPE_SELFTEST,
+        "term": PURE_TERM,
+        "basis_refs": ["p.pure.kernel"],
+        "fallback": "deny",
+        "cache": {"ttl_s": 60, "evict": "lru"},
+        "cost": {"latency_ms": 0, "tokens": 0},
+        "source_refs": ["selftest"],
+        "license": "MIT",
+    }
+
+
+def _fixture_recipe_selftest() -> dict[str, Any]:
+    return {
+        "schema": "nt.cell-selftest/v1",
+        "cell": FIXTURE_RECIPE_ID,
+        "cases": [{"name": "allow", "input": {}, "expect": {"match": True}}],
+    }
+
+
+def _fixture_derived_square() -> dict[str, Any]:
+    """把 P-G 改成 derived（带真实 recipe 凭据）⇒ 活夹具的基线形状。"""
+    square = _fixture_square()
+    for cell in square["cells"]:
+        if cell["id"] != "p_g":
+            continue
+        cell["status"] = "derived"
+        cell.pop("migration_target", None)
+        cell["executables"] = [
+            {
+                "id": FIXTURE_RECIPE_ID,
+                "kind": "recipe",
+                "recipe": FIXTURE_RECIPE_ID,
+                "basis_refs": ["p.pure.kernel"],
+                "evidence": "cells/nt.selftest_guard.json",
+            }
+        ]
+        cell["verifiers"] = [
+            {
+                "id": f"{FIXTURE_RECIPE_ID}.selftest",
+                "kind": "recipe",
+                "evidence": FIXTURE_RECIPE_SELFTEST,
+            }
+        ]
+    return square
+
+
+def _fixture_derived_baseline() -> dict[str, Any]:
+    baseline = _fixture_baseline()
+    baseline["legacy_cell_ids"] = [cid for cid in baseline["legacy_cell_ids"] if cid != "p_g"]
+    baseline["derived_cell_ids"] = ["p_g"]
+    return baseline
 
 
 def _selftest_case(
@@ -642,11 +981,22 @@ def _selftest_case(
     mutate_square: Callable[[dict[str, Any]], None] | None = None,
     mutate_baseline: Callable[[dict[str, Any]], None] | None = None,
     mutate_basis: Callable[[dict[str, Any]], None] | None = None,
+    mutate_manifest: Callable[[dict[str, Any]], None] | None = None,
+    mutate_fixture: Callable[[dict[str, Any]], None] | None = None,
+    derived_base: bool = False,
 ) -> bool:
     with tempfile.TemporaryDirectory(prefix="nt_square_selftest_") as tmp:
         root = Path(tmp)
-        square = copy.deepcopy(_fixture_square())
-        baseline = copy.deepcopy(_fixture_baseline())
+        if derived_base:
+            square = copy.deepcopy(_fixture_derived_square())
+            baseline = copy.deepcopy(_fixture_derived_baseline())
+            manifest = _fixture_recipe_manifest()
+            fixture = _fixture_recipe_selftest()
+        else:
+            square = copy.deepcopy(_fixture_square())
+            baseline = copy.deepcopy(_fixture_baseline())
+            manifest = None
+            fixture = None
         basis = copy.deepcopy(_fixture_basis())
         if mutate_square:
             mutate_square(square)
@@ -654,10 +1004,20 @@ def _selftest_case(
             mutate_baseline(baseline)
         if mutate_basis:
             mutate_basis(basis)
-        square_path, baseline_path, basis_path = _write_fixture(
-            root, square, baseline, basis
+        if mutate_manifest and manifest is not None:
+            mutate_manifest(manifest)
+        if mutate_fixture and fixture is not None:
+            mutate_fixture(fixture)
+        manifests = {manifest["id"]: manifest} if manifest is not None else {}
+        fixtures = (
+            {"nt.selftest_guard.selftest.json": fixture} if fixture is not None else {}
         )
-        report = run_validation(square_path, baseline_path, basis_path, root)
+        square_path, baseline_path, basis_path = _write_fixture(
+            root, square, baseline, basis, manifests, fixtures
+        )
+        report = run_validation(
+            square_path, baseline_path, basis_path, root, cells_dir=root / "cells"
+        )
         failures = report["failures"]
         if not failures:
             print(f"[selftest] dead {name}: ⛔ GREEN (expected RED)")
@@ -678,13 +1038,39 @@ def run_selftest() -> int:
         square_path, baseline_path, basis_path = _write_fixture(
             root, _fixture_square(), _fixture_baseline(), _fixture_basis()
         )
-        report = run_validation(square_path, baseline_path, basis_path, root)
+        report = run_validation(
+            square_path, baseline_path, basis_path, root, cells_dir=root / "cells"
+        )
         if report["failures"]:
             print("[selftest] alive: ⛔ RED (expected GREEN)")
             for failure in report["failures"]:
                 print(f"    - {failure}")
             return 1
         print("[selftest] alive: GREEN (expected)")
+
+    # 活夹具之二：**derived 格 + 真实纯 recipe 凭据**必须绿
+    # （证明新判据可满足 ⇒ 门不是恒红；也证明「derived」这条路径真的存在）。
+    with tempfile.TemporaryDirectory(prefix="nt_square_selftest_derived_") as tmp:
+        root = Path(tmp)
+        manifest = _fixture_recipe_manifest()
+        fixture = _fixture_recipe_selftest()
+        square_path, baseline_path, basis_path = _write_fixture(
+            root,
+            _fixture_derived_square(),
+            _fixture_derived_baseline(),
+            _fixture_basis(),
+            {manifest["id"]: manifest},
+            {"nt.selftest_guard.selftest.json": fixture},
+        )
+        report = run_validation(
+            square_path, baseline_path, basis_path, root, cells_dir=root / "cells"
+        )
+        if report["failures"]:
+            print("[selftest] alive-derived: ⛔ RED (expected GREEN)")
+            for failure in report["failures"]:
+                print(f"    - {failure}")
+            return 1
+        print("[selftest] alive-derived: GREEN (expected)")
 
     def missing_cell(square: dict[str, Any]) -> None:
         square["cells"].pop()
@@ -743,6 +1129,57 @@ def run_selftest() -> int:
             {"id": "fixture.verifier", "kind": "recipe", "evidence": "evidence.txt"}
         ]
 
+    # ── 落格凭据（derived cell）判据的死夹具 ──────────────────────────
+    def derived_no_recipe_field(square: dict[str, Any]) -> None:
+        cell = next(c for c in square["cells"] if c["id"] == "p_g")
+        cell["executables"][0].pop("recipe")
+
+    def derived_recipe_missing(square: dict[str, Any]) -> None:
+        cell = next(c for c in square["cells"] if c["id"] == "p_g")
+        cell["executables"][0]["recipe"] = "nt.ghost.recipe"
+
+    def derived_port_mismatch(manifest: dict[str, Any]) -> None:
+        manifest["provides"] = ["flow.match.v1"]
+
+    def derived_rowcol_mismatch(manifest: dict[str, Any]) -> None:
+        manifest["row"] = "K"
+
+    def derived_not_pure(manifest: dict[str, Any]) -> None:
+        manifest["term"] = "p.read.kernel"
+
+    def derived_trust_mismatch(manifest: dict[str, Any]) -> None:
+        manifest["trust"] = "community"
+
+    def derived_fallback_mismatch(manifest: dict[str, Any]) -> None:
+        manifest["fallback"] = "allow"
+
+    def derived_requires_not_empty(manifest: dict[str, Any]) -> None:
+        manifest["requires"] = ["some.port.v1"]
+
+    def derived_basis_refs_mismatch(square: dict[str, Any]) -> None:
+        cell = next(c for c in square["cells"] if c["id"] == "p_g")
+        cell["executables"][0]["basis_refs"] = ["l.seq"]
+
+    def derived_only_primitive(square: dict[str, Any]) -> None:
+        cell = next(c for c in square["cells"] if c["id"] == "p_g")
+        cell["executables"] = [
+            {
+                "id": "nt.selftest_primitive",
+                "kind": "primitive",
+                "basis_refs": ["p.pure.kernel"],
+                "evidence": "evidence.txt",
+            }
+        ]
+
+    def derived_selftest_missing(manifest: dict[str, Any]) -> None:
+        manifest["selftest"] = "cells/nope.selftest.json"
+
+    def derived_selftest_cell_mismatch(fixture: dict[str, Any]) -> None:
+        fixture["cell"] = "nt.somebody_else"
+
+    def derived_selftest_empty_cases(fixture: dict[str, Any]) -> None:
+        fixture["cases"] = []
+
     checks = [
         _selftest_case("missing-cell", "必须恰为 16 格", mutate_square=missing_cell),
         _selftest_case("duplicate-coord", "坐标重复", mutate_square=duplicate_coord),
@@ -761,9 +1198,91 @@ def run_selftest() -> int:
         _selftest_case("missing-verifier", "verifiers 至少 1 项", mutate_square=missing_verifier),
         _selftest_case("hop-budget", "跳数超预算", mutate_square=hop_budget),
         _selftest_case("derived-unknown-basis", "不在有限基中", mutate_square=derived_unknown_basis),
+        # 落格凭据判据（2026-10-20 补强）
+        _selftest_case(
+            "derived-recipe-field-missing",
+            "必须声明 recipe",
+            mutate_square=derived_no_recipe_field,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-manifest-missing",
+            "中不存在",
+            mutate_square=derived_recipe_missing,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-port-mismatch",
+            "逐字不一致",
+            mutate_manifest=derived_port_mismatch,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-rowcol-mismatch",
+            "的 row/col",
+            mutate_manifest=derived_rowcol_mismatch,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-not-pure",
+            "term 必须是 p.pure.kernel",
+            mutate_manifest=derived_not_pure,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-trust-mismatch",
+            "trust 必须是 first-party",
+            mutate_manifest=derived_trust_mismatch,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-fallback-mismatch",
+            "fallback 必须是 deny",
+            mutate_manifest=derived_fallback_mismatch,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-recipe-requires-not-empty",
+            "不得声明 requires",
+            mutate_manifest=derived_requires_not_empty,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-basis-refs-mismatch",
+            "basis_refs",
+            mutate_square=derived_basis_refs_mismatch,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-only-primitive",
+            "至少需要 1 个 kind=recipe",
+            mutate_square=derived_only_primitive,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-selftest-file-missing",
+            "selftest 文件不存在",
+            mutate_manifest=derived_selftest_missing,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-selftest-cell-mismatch",
+            "夹具 cell 字段",
+            mutate_fixture=derived_selftest_cell_mismatch,
+            derived_base=True,
+        ),
+        _selftest_case(
+            "derived-selftest-empty-cases",
+            "cases 必须是非空数组",
+            mutate_fixture=derived_selftest_empty_cases,
+            derived_base=True,
+        ),
     ]
     if all(checks):
-        print(f"[selftest] PASS: {len(checks)} dead fixtures red, 1 alive green")
+        print(
+            f"[selftest] PASS: {len(checks)} dead fixtures red, "
+            "2 alive green (legacy + derived)"
+        )
         return 0
     print("[selftest] FAIL: 至少一个夹具判错（门自身不可信）")
     return 1
@@ -774,6 +1293,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--square", default=str(DEFAULT_SQUARE), help="幻方数据 JSON")
     parser.add_argument("--baseline", default=str(DEFAULT_BASELINE), help="幻方棘轮基线 JSON")
     parser.add_argument("--basis", default=str(DEFAULT_BASIS), help="有限基 JSON")
+    parser.add_argument(
+        "--cells-dir",
+        default=str(DEFAULT_CELLS),
+        help="CellManifest 目录（derived 格的落格凭据在这里核）",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--strict", action="store_true", help="违规 exit 1（默认）")
     group.add_argument("--advisory", action="store_true", help="只报不拦，exit 0")
@@ -785,7 +1309,11 @@ def main(argv: list[str] | None = None) -> int:
         return run_selftest()
 
     report = run_validation(
-        Path(args.square), Path(args.baseline), Path(args.basis), ROOT
+        Path(args.square),
+        Path(args.baseline),
+        Path(args.basis),
+        ROOT,
+        cells_dir=Path(args.cells_dir),
     )
     failures = report["failures"]
     if args.json:
