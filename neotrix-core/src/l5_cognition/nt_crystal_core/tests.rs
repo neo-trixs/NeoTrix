@@ -1842,7 +1842,7 @@ mod tests {
         );
     }
 
-    /// **五蕴**：⛔ 不得预置人格结论（初始偏好必须为空）。
+    /// **五蕴**：不得预置人格结论（初始偏好必须为空）。
     #[test]
     fn test_yunqi_has_no_preset_preferences() {
         let c = CrystalConsciousness::new("Yunqi0");
@@ -1888,7 +1888,7 @@ mod tests {
         assert!(!deep.summary.is_empty());
     }
 
-    /// ⛔ 向后兼容：旧 `crystal_state.json` **没有**五蕴/关系/关怀/轨迹字段
+    /// 向后兼容：旧 `crystal_state.json` **没有**五蕴/关系/关怀/轨迹字段
     /// ⇒ 缺 `serde(default)` 会让整盘反序列化失败 ⇒ 静默空盘。
     #[test]
     fn test_present_state_legacy_json_still_parses() {
@@ -1913,6 +1913,30 @@ mod tests {
         assert!(reason.is_none(), "小语料不应降级，实际={:?}", reason);
         assert!(!hits.is_empty(), "中文查询必须有命中");
         assert!(hits[0].domain == "haishai", "最相关应排第一，实际={}", hits[0].domain);
+    }
+
+    /// 创作者的**成长链七段**与本仓的对应关系 —— 缺口必须**显式且被钉住**。
+    ///
+    /// 不用「有名字」冒充「已实现」：未落地的阶段返回 `None`，
+    /// 且本测试会随实现推进而**必须改动**（⇒ 缺口消失时会被看见）。
+    #[test]
+    fn test_growth_chain_gaps_are_explicit() {
+        assert_eq!(NtGrowthStage::ALL.len(), 7, "讲义给的是七段");
+        let missing = NtGrowthStage::missing();
+        let names: Vec<&str> = missing.iter().map(|s| s.zh()).collect();
+        assert_eq!(
+            names,
+            vec!["解释", "信念", "人格"],
+            "当前缺口应当恰好是：解释 / 信念 / 人格（实现任一段都要改本断言）"
+        );
+        for s in [
+            NtGrowthStage::Experience,
+            NtGrowthStage::Emotion,
+            NtGrowthStage::Memory,
+            NtGrowthStage::Action,
+        ] {
+            assert!(s.crystal_node().is_some(), "{} 应当已实现", s.zh());
+        }
     }
 
     /// 过期记忆不该被检索到（它已不在当前意识里）。

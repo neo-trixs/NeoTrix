@@ -444,6 +444,85 @@ pub const STRENGTH_FLOOR: f64 = 0.01;
 /// 时效性强的记忆由生产者显式给 `semi_life`。
 pub const SHELF_LIFE_DEFAULT_DAYS: u64 = 0;
 
+/// 成长链的七个阶段 —— **创作者自己给出的**（2026-10-20 作品 `7644200236755334386` 实测取到）。
+///
+/// > 我研究了一晚上，从「**经历→解释→情绪→记忆→信念→行为→人格**」一路往下拆，
+/// > 最后列出了400多个问题。
+/// > 但我知道这里面一定还有大量漏洞。
+/// > 心理学、哲学、社会学、人类学、宗教、伦理学、认知科学的朋友，欢迎直接挑错：
+/// > 如果让你从「上帝视角」设计一个人的成长机制，我漏掉了什么？
+///
+/// **本仓只实现了其中四段** ⇒ 缺口是**显式的**（`crystal_node()` 返回 `None`），
+/// 不用「有名字」冒充「已实现」。缺口：**解释 / 信念 / 人格** 三层。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NtGrowthStage {
+    /// 经历 —— 发生了什么。
+    Experience,
+    /// 解释 —— 这对我意味着什么。
+    Interpretation,
+    /// 情绪 —— 我的感受。
+    Emotion,
+    /// 记忆 —— 存下来。
+    Memory,
+    /// 信念 —— 我认为世界是怎样的。
+    Belief,
+    /// 行为 —— 我因此做了什么。
+    Action,
+    /// 人格 —— 长期的那个我。
+    Persona,
+}
+
+impl NtGrowthStage {
+    /// 全部七段（顺序即成长顺序）。
+    pub const ALL: [NtGrowthStage; 7] = [
+        NtGrowthStage::Experience,
+        NtGrowthStage::Interpretation,
+        NtGrowthStage::Emotion,
+        NtGrowthStage::Memory,
+        NtGrowthStage::Belief,
+        NtGrowthStage::Action,
+        NtGrowthStage::Persona,
+    ];
+
+    /// 中文名。
+    pub fn zh(self) -> &'static str {
+        match self {
+            NtGrowthStage::Experience => "经历",
+            NtGrowthStage::Interpretation => "解释",
+            NtGrowthStage::Emotion => "情绪",
+            NtGrowthStage::Memory => "记忆",
+            NtGrowthStage::Belief => "信念",
+            NtGrowthStage::Action => "行为",
+            NtGrowthStage::Persona => "人格",
+        }
+    }
+
+    /// 本仓**已实现**的对应节点；`None` ⇒ **尚未落地**（显式缺口）。
+    ///
+    /// 讲义说「前五识只处理分析发生了什么，不能说『这个人要伤害我』，
+    /// 因为那已经是**解释**」⇒ **解释层是刻意留给上层模型的**，
+    /// 本仓只提供可解释的输入与可审计的落点。
+    pub fn crystal_node(self) -> Option<&'static str> {
+        match self {
+            NtGrowthStage::Experience => Some("remember_with_depth / nt_yunqi::Contact（处）"),
+            NtGrowthStage::Interpretation => None, // 缺口：解释层（讲义：留给上层模型）
+            NtGrowthStage::Emotion => Some("nt_affect::NtAffect + CrystalConsciousness::react"),
+            NtGrowthStage::Memory => Some("Memory + MemoryDepth（识海四层）"),
+            NtGrowthStage::Belief => None, // 缺口：信念层
+            NtGrowthStage::Action => Some("NtAction / decide_next / update_present"),
+            NtGrowthStage::Persona => None, // 缺口：人格层（现只有涌现出来的偏好）
+        }
+    }
+
+    /// 尚未落地的阶段（给「下一步做什么」用）。
+    pub fn missing() -> Vec<NtGrowthStage> {
+        NtGrowthStage::ALL
+            .into_iter()
+            .filter(|s| s.crystal_node().is_none())
+            .collect()
+    }
+}
+
 /// 行动类型 —— 意识的输出（下一步做什么）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NtActionKind {

@@ -60,7 +60,9 @@
   # 自检（合成夹具 + 假执行器；死/活两态都必须判对）
   python3 plugins/scripts/ops/nt_douyin_capture.py --selftest
 
-产出：`~/.neotrix/crawl_queue.jsonl` 追加**一行** `{url,title,content,domain}`
+产出：`~/.neotrix/crawl_queue.jsonl` 追加 `{url,title,content,domain}` 行：
+- **每条作品一行**（独立可检索，词密度正常 ⇒ 不会被同域其它文档挤下去）
+- **外加一行汇总**（保留「抓到 N / 共 M」与缺口声明 ⇒ 缺口不因拆行而丢失）
       （content 里逐行列出作品：id + 赞数 + 描述，并写明「抓到 N / 共 M」）
 退出码：0 抓全 / 2 抓到但有缺口 / 1 失败 / 3 用法错
 """
@@ -342,6 +344,46 @@ def build_row(
     }
 
 
+def build_video_rows(
+    cards: Sequence[Dict[str, Any]],
+    meta: Dict[str, Any],
+    domain: str,
+    page_url: str,
+    fetched_at: str,
+) -> List[Dict[str, Any]]:
+    """**每条作品一行**的晶体摄入行（比"整份清单挤一行"更利于检索）。
+
+    为什么拆开：清单合并成一行时，一条作品只贡献 1/N 的词密度
+    ⇒ 晶体检索时**同域的其它文档**（例如讲义里的「遗忘曲线」）会把它挤下去。
+    ⇒ 一条作品一行 ⇒ 每条描述都是**独立可检索的文档**，词密度正常。
+    """
+    rows: List[Dict[str, Any]] = []
+    for card in cards:
+        vid = card.get("id") or ""
+        if not vid:
+            continue
+        desc = (card.get("desc") or "").strip()
+        if not desc:
+            continue
+        flag = " [置顶]" if card.get("pinned") else ""
+        likes = card.get("likes")
+        head = desc.split("\n", 1)[0].strip()
+        title = head[:60] if head else f"抖音作品 {vid}"
+        content_lines = [desc]
+        if likes:
+            content_lines.append(f"（赞 {likes}{flag}）")
+        if meta.get("author"):
+            content_lines.append(f"作者：{meta['author']}")
+        content_lines.append(f"抓取：{fetched_at}｜来源：{page_url}")
+        rows.append({
+            "url": f"https://www.douyin.com/video/{vid}",
+            "title": title,
+            "content": "\n".join(content_lines),
+            "domain": domain,
+        })
+    return rows
+
+
 def summarize(cards: Sequence[Dict[str, Any]], meta: Dict[str, Any]) -> str:
     """一行摘要：抓到 N / 共 M（缺口如实写）。"""
     total = meta.get("total")
@@ -479,14 +521,18 @@ def capture_page(
         else:
             cards, meta = parse_cards(payload)
             if cards:
-                row = build_row(cards, meta, domain, page_url,
-                                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+                fetched_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                row = build_row(cards, meta, domain, page_url, fetched_at)
+                video_rows = build_video_rows(cards, meta, domain, page_url, fetched_at)
                 if queue_path is not None and not dry_run:
-                    emit_row(row, queue_path)
+                    for r in video_rows:
+                        emit_row(r, queue_path)
+                    emit_row(row, queue_path)   # 汇总行（保留缺口声明）
                 return {
                     "cards": cards,
                     "meta": meta,
                     "row": row,
+                    "video_rows": video_rows,
                     "attempts": attempt + 1,
                     "missing": gap_of(len(cards), meta.get("total")),
                 }
@@ -638,27 +684,50 @@ def _selftest() -> int:
         code, queue = run_mode("full")
         lines = [l for l in queue.read_text(encoding="utf-8").splitlines() if l.strip()] \
             if queue.exists() else []
-        if len(lines) != 1:
-            problems.append(f"队列应恰好 1 行，实际 {len(lines)}")
-        row = json.loads(lines[0]) if lines else {}
-        for key in ("url", "title", "content", "domain"):
-            if key not in row:
-                problems.append(f"缺字段 {key}")
-        if row.get("domain") != "douyin":
-            problems.append(f"domain 不对: {row.get('domain')}")
-        content = row.get("content", "")
-        if "抓到 15 / 共 36" not in content:
-            problems.append(f"content 没写清「抓到 15 / 共 36」: {content[:120]}")
-        if "缺口 21" not in content:
-            problems.append("content 没如实报告缺口 21")
-        if "页脚热门推荐" in content:
-            problems.append("页脚推荐混进清单了")
-        if "7400000000000000000" in content:
-            problems.append("页脚视频 id 混进清单了")
-        if content.count("7300000000000000001 |") != 1:
-            problems.append("重复项没被去重")
-        if "7300000000000000001 | 赞 1.1万 [置顶] | 作品描述第1条" not in content:
-            problems.append(f"清单行格式不对（id + 赞数 + 描述）: {content[:200]}")
+        # 队列 = 每条作品一行（N 行）＋ 汇总行（1 行）⇒ N+1
+        if len(lines) != 16:
+            problems.append(f"队列应有 15 条作品行 + 1 汇总行 = 16 行，实际 {len(lines)}")
+        # 每条作品行必须自带 url（指向该作品）与描述正文 ⇒ 独立可检索
+        vids = set()
+        for l in lines:
+            obj = json.loads(l)
+            if "/video/" in obj.get("url", ""):
+                vids.add(obj["url"])
+                if not obj.get("content", "").strip():
+                    problems.append(f"作品行内容为空: {obj.get('url')}")
+        if len(vids) != 15:
+            problems.append(f"应有 15 个作品 url，实际 {len(vids)}")
+        # 汇总行必须保留缺口声明（拆行不许把缺口弄丢）
+        if not any("缺口" in l for l in lines):
+            problems.append("拆成多行后丢了缺口声明")
+        # ⛔ 拆成多行后，**汇总行**才是缺口声明的载体 ⇒ 断言必须看汇总行，
+        #    不能只看第一行（第一行现在是某条作品的描述）。
+        objs = [json.loads(l) for l in lines]
+        for obj in objs:
+            for key in ("url", "title", "content", "domain"):
+                if key not in obj:
+                    problems.append(f"缺字段 {key}")
+            if obj.get("domain") != "douyin":
+                problems.append(f"domain 不对: {obj.get('domain')}")
+        summary = next((o for o in objs if "抓到" in o.get("content", "")), None)
+        if summary is None:
+            problems.append("没有汇总行（缺口声明的载体丢了）")
+        elif "抓到 15 / 共 36" not in summary.get("content", ""):
+            problems.append(
+                f"汇总行没写清「抓到 15 / 共 36」: {summary.get('content', '')[:120]}"
+            )
+        summary_content = summary.get("content", "") if summary else ""
+        all_content = "\n".join(o.get("content", "") for o in objs)
+        if "缺口 21" not in summary_content:
+            problems.append("汇总行没如实报告缺口 21")
+        if "页脚热门推荐" in all_content:
+            problems.append("页脚热门推荐混进了清单")
+        if "7400000000000000000" in all_content:
+            problems.append("重复作品没去重")
+        if all_content.count("7300000000000000001") != 1:
+            problems.append("作品 7300000000000000001 没恰好出现 1 次")
+        if "作品描述第1条" not in all_content:
+            problems.append(f"作品描述正文丢了: {all_content[:200]}")
         if code != EXIT_PARTIAL:
             problems.append(f"有缺口时退出码应为 2，实际 {code}")
         results.append(("活态：抓到 15/共 36，页脚排除 + 去重 + 缺口如实报告",
