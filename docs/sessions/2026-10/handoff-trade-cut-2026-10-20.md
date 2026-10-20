@@ -27,6 +27,8 @@
   - `b07753f` docs: align roadmap with the platform-side A-F task list
   - `7a7b77a` feat(auth): enforce token expiry, revocation, and last-used tracking
   - `dc9f148` test: build the router from one route table and gate the HTTP contract
+  - `6bf3b52` fix(api): answer unknown paths with the same JSON error envelope
+  - `91029b7` feat(deploy): add release bundle builder and container go-live rehearsal
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -35,6 +37,14 @@
   - **先红后绿实证**：契约门首跑即抓两处真 bug（路径抽取器吞 `/`；小写方法名上线路变成非标准方法→405）。
   - **变异证据（探针已全部还原）**：① 去掉过期过滤 ⇒ store 单测 + E2E 双红；② 文档删一条已服务路由 ⇒ 契约门红；③ 文档加幽灵路由 ⇒ 契约门红。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
+- [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
+  - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
+  - 产出**独立项目源码发布包** `~/Downloads/nt-trade-release-0.1.0`（54 文件 + `BUNDLE-MANIFEST.txt` 逐文件 SHA-256），
+    构建器 `scripts/make-release-bundle.sh`、验收套件 `scripts/go-live-check.sh`、一键演练 `scripts/go-live-run.sh`；
+  - 对发布包真跑上线演练：**build 78s · 验收 20/20 通过 · backup 1s · restore 1s · 合计 151s**；
+    API 容器 UID 10001、只读根、`cap_drop: ALL`、**不发布端口**，Caddy 发布 80/443；记录 `nt-trade/docs/GO-LIVE-TEST.md`。
+  - 演练抓到并修掉的真问题：① 未知路径返回框架空 body（破坏「所有失败同一 JSON 信封」）→ 加 fallback + E2E + 变异验证；
+    ② 演练脚本自身 Compose 命令写成字符串，首跑即挂；③ 验收故意打满限流把后续断言打成 429 → 改为重试等窗口。
 - [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
 - [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、`ROADMAP`（状态快照 + 完整后续任务清单，G0–G9 共 7 组）、4 个 ADR、独立切割 lessons。
 - [x] 部署骨架：Dockerfile（多阶段、UID 10001）+ Compose（`read_only: true`、`cap_drop: ALL`、**API 不 publish 端口**，Caddy 才 80/443）、Caddyfile（Caddy v2.8.4 `caddy validate` 通过）、`.env.example`、smoke/backup/restore 脚本、Makefile、GitHub Actions。
@@ -60,7 +70,10 @@
 **完整清单以 `nt-trade/docs/ROADMAP.md` 为准**（状态快照 + G0–G9 分组任务 + 关键路径/波次 + 反重复规则）。以下只是入口顺序：
 
 1. **G0 决策闸门（7 条，需用户/产品拍板）**：远端与分支保护、首个试点客户与目标市场、部署形态与定价、内嵌贸易域处置、数据驻留与合规、密钥托管、首发范围。**这些不落，后面全是猜。**
-2. **G1 交付可信度（唯一硬阻塞）**：staging 首次部署实测（D1）→ 真实 TLS/ACME（D2）→ 备份恢复演练并记录 RTO/RPO（D3）→ 镜像 digest/SBOM/audit（D6）→ 主机加固（D7）→ 发布流程（D8）→ 部署后自动冒烟（D9）→ 24h soak（D4）→ 负载基线（D5）。本机没有 Docker，`docker build`、Compose 启动、live TLS/ACME 都**未执行**。
+2. **G1 交付可信度（容器/TLS/备份恢复已真跑通过）**：D1 容器首部署、D3 备份恢复演练、D9 部署后自动冒烟
+   **已于 2026-10-20 实跑通过**（验收 20/20，记录 `nt-trade/docs/GO-LIVE-TEST.md`）；
+   余下：**D2 公网 ACME 签发**（演练用内部 CA）、D5 负载基线、D6 镜像 digest/SBOM/audit、D7 主机加固、
+   D8 tag 与回滚实跑、D10 异地加密备份、D11 公网暴露面扫描。
 3. **G2 身份**：users/OIDC + token CRUD/expiry/吊销 + 每用户审计归因；当前只有共享 bootstrap token，不可对外销售。
 4. **G3 数据地基**：Money 整数化、汇率快照、事务与变异探针、幂等、库存台账、三单匹配、审计 outbox/哈希链、分析口径、OpenAPI 从路由派生。
 5. **G4/G5 业务纵深与外贸专属**：contacts → inquiry/RFQ → 报价 PI → 合同 → supplier/PO → 履约 → 收款 → 库存 → 邮件/导入导出/报表；落地成本、合规筛查、多币种对账。
@@ -73,7 +86,8 @@
 
 ## 6. 阻塞点
 
-- **Docker 不可用**：无法在本机执行 `docker build` / `docker compose config` / 容器启动；Caddy 只做了语法验证，没有 live TLS/ACME。
+- ~~**Docker 不可用**~~ → **已解除**（2026-10-20 晚装上 Colima + Docker 29.5.2 + Compose 5.6.0，容器路径已真跑，见 §3）。
+- **仍未覆盖**：公网域名的 ACME 签发（演练用 Caddy 内部 CA）、负载/soak、多主机 HA、异地备份副本。
 - **共享主树未提交**：gate 运行时 49 处；写入本交接件后 50 处（本件自身未跟踪）。本窗不能安全提交他窗 WIP；`TODO.yml` 未改。
 - **gWorktree gate rc=4**：4 个 worktree 带未提交改动，5 个近 3h 活跃；按门禁不 prune。
 - **旧内嵌贸易域仍是 WIP**：`nt_trade_pipeline.rs` / `nt_trade_store.rs` 有他窗未提交改动；产品仓不 copy 它们，迁移前要 owner 确认。
@@ -124,7 +138,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 12 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148）。
+- [x] `git cat-file -t` 核 14 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -140,7 +154,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 5 个后续提交（本窗自查） | `git cat-file -t <hash>` | 12/12 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 7 个后续提交（本窗自查） | `git cat-file -t <hash>` | 14/14 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
