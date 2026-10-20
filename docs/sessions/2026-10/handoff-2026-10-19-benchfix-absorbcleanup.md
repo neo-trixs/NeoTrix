@@ -308,6 +308,7 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
   2. 余下 28 条 `collapsible_match` + 少数手工项（`manual_checked_ops` / `await_holding_lock` / `question_mark`）逐条改；⛔ 不用 `#[allow]` 整片遮盖（单点确需则附理由注释）；
   3. **验证口径必须复刻 CI**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib`（⛔ 裸跑 rc=0 是假绿——本轮就是裸跑，126 条 warning 不报错）；
   4. 清完再走 1.99 抬版（票面原方向）。
+- **全量清单（可执行件）**：`docs/architecture/misc/audit/CLIPPY-SWEEP-2026-10-20.md` —— 126 条 `file:line` 清单 + 分布表 + 三批顺序 + 验证口径 + 已知坑（含「裸跑假绿」与反向排序 `Reverse` 坑）。
 - **票面未回填**：`TODO.yml` 含他窗 WIP（见 §10.7），故本节暂为正典；TODO 干净时把本节结论并入 `ci-clippy-1.99-lint-drift`（其 title 的「钉 1.94.0」已过时，现钉 1.95.0）。
 
 ### 10.9 `NtSecrets` 接线可行性实测（核心建议 #3 改判：不可机械接线）
