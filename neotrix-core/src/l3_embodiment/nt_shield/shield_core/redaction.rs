@@ -127,25 +127,7 @@ impl Redactor {
         result
     }
 
-    /// 查找文本中命中的所有 secret 规则及首次命中位置 (供 Collector 扫描 file:line 定位)
-    /// 返回 (规则名, 命中字节偏移)。PII 不计入 (仅 secret)。
-    pub fn find_secrets(&self, text: &str) -> Vec<(String, usize)> {
-        let mut hits = Vec::new();
-        for (desc, re) in &self.secret_regexes {
-            if let Some(m) = re.find(text) {
-                hits.push((desc.to_string(), m.start()));
-            }
-        }
-        for &p in &self.secret_strs {
-            if let Some(pos) = text.find(p) {
-                hits.push((p.to_string(), pos));
-            }
-        }
-        hits
-    }
-
     /// 命中跨度 (rule, start, end) —— 供 SecretCollector 构造 hash/脱敏/context。
-    /// 不改 find_secrets 签名 (冻结 API)。
     pub fn find_secret_spans(&self, text: &str) -> Vec<(String, usize, usize)> {
         let mut hits = Vec::new();
         for (desc, re) in &self.secret_regexes {

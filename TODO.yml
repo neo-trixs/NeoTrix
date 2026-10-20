@@ -97,7 +97,7 @@ items:
   status: in_progress
   priority: high
   created: '2026-10-18'
-  updated: '2026-10-19'
+  updated: '2026-10-20'
   evidence: 首轮记录 docs/architecture/misc/audit/SECURITY-WIRING-TRIAGE-2026-10-19.md ⇒ 243 =（7 门盲区误报：ROOTS
     缺 desktop-ui/src，26ac2f60a 修复，ZERO 1294→1287 · WIRED_OK 4185→4193：翻转 7 条真消费 desktop-ui/src/main.rs:99/372/1569-1624）+（1
     已接线：is_valid_combo ← 3ceae0614 B-4 keymap 闭环，基线清理 171104126）+（235 仍在 ZERO：187 隔离 + 48 提及噪音；crystal_plugins
@@ -112,7 +112,12 @@ items:
     行；验证 = cargo check -p neotrix --lib rc=0（两模块非 feature 门控，含于默认编译）+ cargo test -p neotrix --lib 14321
     passed。② --strict 实况：基线 2153 / 当前 2170 / 新增 25 —— 逐条核为**他窗今日新代码**（nt-jailbreak-detect 6 · gateway/necessity.rs
     11 · execution.rs 1 · nt_policy.rs 2 · observability.rs 2 · verifier.rs 1 · nt_pet.rs 1 · nt_screen_record.rs::default_output_dir_from
-    1），本窗两符号不在其中（rg 复核）；stale 8 条默认不判红。③ 删除项（ApprovalManager / NtSecrets / find_secrets）仍待 sandbox 编译窗口。
+    1），本窗两符号不在其中（rg 复核）；stale 8 条默认不判红。③ 删除项（ApprovalManager / NtSecrets / find_secrets）仍待 sandbox 编译窗口。④［2026-10-20
+    收尾窗］sandbox 窗口已开（**钉版 1.95** rc=0；⚠️ PATH 用 brew 1.94 ⇒ wasmtime-internal-wit-bindgen 需 1.95，rc=101，与 fmt
+    版本陷阱同族）。**处决**：`find_secrets` 已删（`redaction.rs`，基线同步 −1；默认/sandbox check rc=0；lib 测试 14323
+    passed）。**改判（不删）**：`NtSecrets` 完整门面+测试非草稿（先例 verify_update ⇒ 待接线）、`ApprovalManager` 7 方法删除会级联
+    `PermissionMode` 新 ZERO 判红且 `seal/mod.rs:229/242` 仍用同文件 `ApprovalRequest`/`ApprovalRequestBuilder` ⇒ 均转「待接线」；遗留裁决 =
+    两套权限模型并存（human_approval Ask/Auto/Full vs perm_chain Plan/AcceptEdits/BypassPermissions）。详见 triage §5.1 处决 3 / §9 勘正 4。
 - id: test-action-install-url
   title: 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）
   status: pending
@@ -258,7 +263,7 @@ items:
     缺值恒红，已 shell 兜底 `${SAMPLE_SIZE:-10}`；③ 新增 Verify bench targets preflight，活态 rc=0 / 注入 memory_c3 死态
     rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。⑤ 2026-10-20 07:04（收尾窗补验）： `cargo bench --no-run`（5
     目标）rc=101 —— 编译面被他窗在途重构阻断（nt_mind_background_loop/handlers_consciousness 拆目录中，E0583/E0599×6，run.rs
-    mtime 与尝试同分钟），⛔ 非名单缺陷；干净树重跑列为残余验证。首次尝试（16:14Z）被环境 重启取消，不计。验收限制：`cargo bench --no-run` 在共享 target 锁排队
+    mtime 与尝试同分钟），⛔ 非名单缺陷；干净树重跑列为残余验证。首次尝试（16:14Z）被环境重启取消；第三次（23:39Z）启动后在 criterion 编译阶段再被环境重启 SIGTERM ⇒ **三次均未取得 rc**（名单真实性由 metadata + preflight 双态支撑）。验收限制：`cargo bench --no-run` 在共享 target 锁排队
     19m37s（0% CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05
     性能回归门（跨机器基线不可比；`make bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini
     无 runner 属设计（evals/VERIFICATION.md:24）。

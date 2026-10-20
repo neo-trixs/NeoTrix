@@ -688,7 +688,6 @@ ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/policy.rs::st
 ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/policy.rs::try_add_rule  # L166 (file+path)
 ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/redaction.rs::NtPathMode  # L188 (file+path)
 ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/redaction.rs::_redact_secrets_only  # L119 (name+file+path)
-ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/redaction.rs::find_secrets  # L132 (name+file+path)
 ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/redaction.rs::nt_apply_path_mode  # L198 (file+path)
 ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/redaction.rs::nt_shell_verb_only  # L255 (file+path)
 ZERO_CONSUMER neotrix-core/src/l3_embodiment/nt_shield/shield_core/safety_kernel.rs::_ExecutionTimeGuard  # L462 (name+path+method:_guard_action)

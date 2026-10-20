@@ -245,3 +245,42 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - **门记录**（2026-10-20 00:0x–00:3x 实测）：`nt_lock_audit` rc=0；`check-ci-refs --strict` rc=0；`check-fmt-baseline --strict`（双口径复跑）rc=1 / 新增=1（全属他窗 WIP）；`nt_molt --check` rc=0；`route-verify` 0 ghost / 141 routes。
 - **经验吸收**：`sess_253_benchfix_absorbcleanup` · cycle **253** · **8 条**（rule×2 / pattern×3 / insight×2 / defect×1；域 NT-META×4、NT-REPAIR×2、NT-IO×2）；`list --cycle 253` = 8/8、`route-verify` 0 ghost / 141 routes。
 - **主树状态（收尾时）**：HEAD=`dbe80d009`（他窗约 10 笔新提交）；本窗 5 提交全部仍为 HEAD 祖先。⚠️ 收尾瞬间主树**编译红**（他窗 `handlers_consciousness` 拆目录在途，见 §9.6）—— 待其提交后先 `cargo check -p neotrix --lib` 复绿，再跑 bench/clippy 收残余验证。
+
+## §10 第四轮（2026-10-20 07:2x–08:0x）—— 主树复绿后执行核心建议
+
+### 10.1 阻断解除（§9.6/§9.8 的「树红」已过）
+- 他窗 `nt_mind_background_loop/handlers_consciousness` 拆目录已提交（`bd8800365` / `12f82ae53` / `1f912493f` 一批），该面工作区清零。
+- `cargo check -p neotrix --lib`（钉版 1.95）= **rc=0 / 53s** ⇒ bench/clippy/sandbox 的编译面阻断解除。
+- 全树 WIP 6 处（4 M + 1 MM + 1 ??）全为他窗，未触碰。
+
+### 10.2 交接索引门修复（CI 红腿之一，本窗账）
+- `nt-handoff-hygiene.sh` 原 rc=1：磁盘 272 份 vs 索引 269 条，缺 3 行（本文件 + 他窗 2 份）。
+- `docs/sessions/README.md` 补 3 行（按名排序位）：本文件 / `handoff-neobot-pet-openui-2026-10-19.md` / `handoff-neocode-c1c2-osc-2026-10-19.md` ⇒ 复跑 **rc=0 / PASS**。
+- 中间轮 `39294047463` @`8cbe27ad9` 三条红腿：**silent-failure 与 handoff-index 两条现已本地转绿**；security-wiring 仍红（23 new，全他窗，见 §10.4）。
+
+### 10.3 C6 执行结果（核心建议 #1 兑现）
+- sandbox 窗口：`cargo check -p neotrix --features sandbox --lib` **rc=0 / 59.56s**；⚠️ **必须钉版 1.95** —— PATH 用 brew rustc 1.94 会直接 rc=101（`wasmtime-internal-wit-bindgen@48.0.6 requires rustc 1.95.0`），与 fmt 的 brew/钉版陷阱同族。
+- **已删**：`redaction::find_secrets`（已被 `find_secret_spans` 取代；全仓零引用；基线同步 −1）。验证：默认/sandbox `cargo check` 均 rc=0；`cargo test -p neotrix --lib` **14323 passed / 0 failed**。详见 triage §5.1 处决 3。
+- **改判（旧判不删，见 triage §9 勘正 4）**：
+  - `NtSecrets`（153 行完整门面 + 测试，非草稿；先例 `verify_update` = 完整未接线 ⇒ 待接线）⇒ 保留待接线；
+  - `ApprovalManager` 7 方法 ⇒ 删除会级联 `PermissionMode` 成**新 ZERO 条目（门新增判红）**，且 `seal/mod.rs:229/242` 仍用同文件 `ApprovalRequest`/`ApprovalRequestBuilder` ⇒ 「整机删除」不成立。
+- **遗留裁决（新发现）**：两套权限模型并存 —— `human_approval::PermissionMode`(Ask/Auto/Full) vs `perm_chain::PermissionMode`(Plan/AcceptEdits/BypassPermissions)，同名不同符号；统一方向属特性决策。
+
+### 10.4 验证账（本轮，钉版 1.95）
+- `cargo check --lib`：默认 **rc=0** · `--features sandbox` **rc=0**
+- `cargo test -p neotrix --lib`：**14323 passed / 0 failed / 41 ignored**（76.32s）
+- 门：`nt-handoff-hygiene.sh` **PASS** · `check-silent-failure.sh --strict` **PASS（0 new）** · `nt_security_wiring.py --strict` 基线 **2152** / 当前 **2167** / 新增 **23**（全他窗）
+- bench `--no-run`（5 目标）：**三次尝试均未取得 rc** —— ①16:14Z 编译中环境重启取消；②23:04Z **rc=101**（他窗在途重构阻断，非名单缺陷）；③23:39Z 启动，编译 `criterion` 阶段再被环境重启 SIGTERM。⇒ 名单真实性仍由 `cargo metadata` + preflight 活/死两态支撑；「干净树重跑」保留为残余验证（票面已记）。
+
+### 10.5 本批提交（--only）
+- `docs/sessions/README.md`（索引 +3 行）· triage（处决 3 + 勘正 4）· `TODO.yml`（security-wiring 票 ④）· `redaction.rs`（−18 行）· `security-wiring-baseline.txt`（−1 行）· 本 handoff + attest。
+- 归属自查：`git show --stat` + `git log -S 'find_secret_spans'`（唯一命中本批）。
+
+### 10.6 交棒优先级（覆盖 §9.7 的 1/3 两条）
+1. **bench rc 回填**票面（本轮重跑结果；再被打断则如实记「未取得」）。
+2. **两套权限模型裁决**（先定统一方向，再动 C6 余项；⛔ 勿直接删 `PermissionMode`）。
+3. `NtSecrets` 待接线（统一入口）。
+4. `nt_owner_auth.rs` 提交前 rustfmt（他窗）。
+5. clippy 归票冻结窗口；security-wiring 23 new 属他窗。
+6. run `39340450089` @`c849e66cf` 观察（查询时 in_progress）。
+7. TODO 现 **13** 条（他窗 `1f912493f` 退场一票）。

@@ -353,6 +353,21 @@ neocode 权限门两件：待查（可能为按需激活）。
 
 **裁定**：挂起「待接线」（基线条目保留 + 基线注释注明成因）；install/apply 建成时接 `verify_update`。
 
+### 处决 3：`redaction::find_secrets`（C6）——判死删除（2026-10-20 收尾窗）
+
+**判据链**：
+1. 已被 `find_secret_spans`（同文件，返回 rule+start+end 超集）取代；`find_secrets` 全仓零引用（无截断枚举：`rg -n 'find_secrets' --type rust` = 2 处，均为定义与旧注释；测试/文档零引用）。
+2. 门态与编译：删除后默认 `cargo check -p neotrix --lib` **rc=0**、`--features sandbox --lib` **rc=0**、`cargo test -p neotrix --lib` **14323 passed / 0 failed**（钉版 1.95）。
+3. 基线条目同步删除 ⇒ `--strict`：基线 **2152** · 当前 **2167** · 新增 **23**（逐条为他窗今日资产，与本处决无关）。
+4. 删除同时移除「不改 find_secrets 签名 (冻结 API)」注释 —— 该注是加 spans 时的保守声明，非外部契约（全仓无消费者、无文档引用）。
+
+**裁定**：删除（`redaction.rs`；`security-wiring-baseline.txt` 同步 −1 行）。
+
+**同类两项改判（不删，改为待接线）**：
+- `NtSecrets`（`nt_secrets.rs`，`#[cfg(feature="sandbox")]`）：完整门面（store/retrieve/list/inventory/revoke/scan_workspace + 测试），**非草稿**；先例 `verify_update` = 「完整但未接线 ⇒ 待接线」⇒ 保留，待统一入口接线上游时消费。
+- `ApprovalManager` 7 方法（`human_approval.rs:183/201/285/290/295/303/324`）：删除会**级联** —— `PermissionMode`(Ask/Auto/Full) 仅被 `resolve_mode`/`submit_with_mode` 消费（全仓外部零使用；`perm_chain::PermissionMode` 是同名不同符号）⇒ 删方法会使该 pub enum 变成**新 ZERO 条目 ⇒ 门新增判红**；且 `seal/mod.rs:229/242` 仍用同文件 `ApprovalRequest`/`ApprovalRequestBuilder`（生产路径）⇒「整机删除」不成立。
+- **遗留裁决**：两套权限模型并存（human_approval 的 Ask/Auto/Full vs perm_chain 的 Plan/AcceptEdits/BypassPermissions）——统一或接线属特性决策，非 triage 删除项。
+
 ## §6 安全高优先清单（跨 zone）
 
 - **C6 nt_shield 18 条**（§5 C6 全列）：human_approval 7 条 · nt_secrets 3 条 · secret_collector 2 条 · skill_router 2 条 · policy/redaction/sandbox_entry 4 条。
@@ -384,3 +399,4 @@ python3 plugins/scripts/ops/nt_security_wiring.py --self-test   # 绿
 - 勘正 1（171104126）：stale 误记 `_replenish_budget` → 实为 `is_valid_combo`（stdout/stderr 交错误读）。
 - 勘正 2（本文件）：全量清单机械产物存于 `/private/tmp/triage_243.tsv`（临时目录，随环境清理）；上文 zone 清单为当轮快照，文件路径/行号以门与 `rg` 现查为准。
 - 勘正 3（2026-10-19 同日）：本文件已从旧址 `docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md`（已失效）迁至 `docs/architecture/misc/audit/`（重排后记录落子目录惯例；同目录类比 = `DEADCODE-ADJUDICATION-2026-10-09.md`）；对应引用已同步（门注释 / 基线注释 / TODO）。首例处决（check_write 簇删除，5093b0fa0）记于 §5.1。
+- 勘正 4（2026-10-20 收尾窗）：C6「7 删 / 3 留 / 8 设计」中 **`NtSecrets` 与 `ApprovalManager` 7 方法由「删」改判「待接线」**（理由见 §5.1 处决 3 末段；**旧判不删**）。已执行删除 = `find_secrets`（处决 3）。sandbox 窗口实测：**必须钉版 1.95**（`export PATH="$HOME/.cargo/bin:$PATH"`）——用 PATH 的 brew rustc 1.94 会因 `wasmtime-internal-wit-bindgen@48.0.6 requires rustc 1.95.0` 直接 rc=101（与 fmt 的 brew/钉版陷阱同族）。
