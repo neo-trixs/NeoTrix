@@ -209,7 +209,7 @@ fn timeline_crystal(limit: usize) {
 ///
 /// ⇒ 晶体**不被投喂时**也必须能察觉危险。
 /// 本命令加载晶体 ⇒ 跑一轮 `update_present()`（含威胁扫描 / 保护 / 封存判定）
-/// ⇒ 打印当刻状态。⛔ **只读 + 不落盘**：心跳不该改动晶体，只该观察它。
+/// ⇒ 打印当刻状态。**只读 + 不落盘**：心跳不该改动晶体，只该观察它。
 /// 建议交给 cron / launchd 周期调用（如每 5 分钟一次）。
 fn heartbeat_crystal() {
     let cocoons = CocoonStore::load();

@@ -62,7 +62,7 @@ pub struct Memory {
     pub semi_life: u64,
     /// 讲义的**六个记忆变量**（S 意义 / D 细节 / Z 可解锁 / I 情绪残留 / C 巩固 / Γ 干扰）。
     ///
-    /// ⚠️ 讲义明说「**意义强度和细节完整度必须分开**」⇒ 本仓不再用单一 `strength`
+    /// 讲义明说「**意义强度和细节完整度必须分开**」⇒ 本仓不再用单一 `strength`
     /// 表达全部；`strength` 退化为**兼容派生值**（由 S 与 D 合成）。
     #[serde(default)]
     pub vars: NtMemoryVars,
@@ -71,7 +71,7 @@ pub struct Memory {
     pub evidence_weight: f64,
     /// 本次回忆中**靠推断补出来**的比例 `InferenceAmount` 0..1。
     ///
-    /// ⛔ 讲义：脑补越多，晶体越该怀疑自己的记忆 ⇒ 它**不能**说「我 100% 记得」。
+    /// 讲义：脑补越多，晶体越该怀疑自己的记忆 ⇒ 它**不能**说「我 100% 记得」。
     #[serde(default)]
     pub inferred_ratio: f64,
     /// **情感标注** —— 这条记忆的情绪极性与唤醒度。
@@ -256,12 +256,12 @@ pub struct ConsciousnessState {
     /// 五蕴管线推进**失败**的次数（不阻断记忆写入，但必须留痕）。
     #[serde(default)]
     pub yunqi_failures: u64,
-    /// **信念** —— 由证据涌现的稳定判断（⛔ 无直写接口）。
+    /// **信念** —— 由证据涌现的稳定判断（无直写接口）。
     ///
     /// 讲义成长链七段之一（「经历→解释→情绪→记忆→**信念**→行为→人格」）。
     #[serde(default)]
     pub beliefs: NtBeliefState,
-    /// **人格画像** —— 由偏好+信念+关系**涌现**（⛔ 不是手写人设）。
+    /// **人格画像** —— 由偏好+信念+关系**涌现**（不是手写人设）。
     #[serde(default)]
     pub persona: NtPersonaProfile,
     /// **情绪轨迹** —— 「每个时间点」的情绪状态（讲义：过去塑造现在 ⇒ 情绪是时间序列）。
@@ -429,7 +429,10 @@ impl CrystalConsciousness {
             semi_life: SHELF_LIFE_DEFAULT_DAYS,
             expired: false,
             vars: NtMemoryVars {
-                significance: confidence.clamp(0.0, 1.0),
+                // ⚠️ **意义强度 S ≠ 置信度**：S 是「这件事对我多重要」，
+                //    置信度是「我有多确定」⇒ 新建时 S 取 1.0（否则 strength
+                //    派生值不再是 1.0 ⇒ 与旧模型行为不一致）。
+                significance: 1.0,
                 detail: 1.0,
                 unlockability: 0.5,
                 emotional_residue: 0.0,
@@ -658,7 +661,7 @@ impl CrystalConsciousness {
     pub fn decay(&mut self, rate: f64) {
         let now = timestamp_now();
         for memory in self.memories.values_mut() {
-            // ⚠️ 两个时间基准**不同**（讲义：意义留得住，细节先丢）：
+            // 两个时间基准**不同**（讲义：意义留得住，细节先丢）：
             // - 细节 D：距**上次被想起**（被想起 ⇒ 细节刷新）
             // - 意义 S：距**创建**（意义不因想起而增加）
             let age_recall = now.saturating_sub(memory.last_accessed) as f64 / 86400.0;
@@ -684,7 +687,7 @@ impl CrystalConsciousness {
 
     /// 某条记忆的**重建可信度** `Q_recon`（讲义口径）。
     ///
-    /// ⛔ 讲义：脑补多时**不能**宣称「我 100% 记得」⇒ 晶体的自称置信度有上限。
+    /// 讲义：脑补多时**不能**宣称「我 100% 记得」⇒ 晶体的自称置信度有上限。
     pub fn recall_credence(&self, id: &str) -> Option<NtReconstruction> {
         let m = self.memories.get(id)?;
         Some(NtReconstruction::compute(m.evidence_weight, m.inferred_ratio))
@@ -1128,7 +1131,7 @@ impl CrystalConsciousness {
     /// 记一次**信念事件**（观察到 / 被反例 / 行动过 / 行动失败）。
     ///
     /// 讲义（CBT）：「**信念改情绪**，行为实验验信念」⇒ 信念是情绪的**上游**。
-    /// ⛔ 证据不足时**不建信念**（只进候选表，可观测）⇒ 一次事件造不出信念。
+    /// 证据不足时**不建信念**（只进候选表，可观测）⇒ 一次事件造不出信念。
     pub fn observe_belief(
         &mut self,
         key: &str,
@@ -1153,7 +1156,7 @@ impl CrystalConsciousness {
 
     /// 重算**人格画像** —— 由偏好 + 信念 + 关系 + 当前情感**涌现**。
     ///
-    /// ⛔ 不是手写人设：底层没变 ⇒ 画像不变（`revision` 不动）。
+    /// 不是手写人设：底层没变 ⇒ 画像不变（`revision` 不动）。
     pub fn refresh_persona(&mut self) {
         let beliefs: Vec<NtBeliefView> = self
             .state
