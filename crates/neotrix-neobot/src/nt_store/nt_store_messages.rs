@@ -228,9 +228,31 @@ impl NeobotStore {
         max_items: usize,
         max_chars_total: usize,
     ) -> Result<Vec<TranscriptItem>, NtBotError> {
+        self.history_seed_before(convo_id, None, max_items, max_chars_total)
+    }
+
+    /// 同 [`Self::history_seed`]，但只取 `before_seq` **之前**（严格小于）的消息。
+    ///
+    /// 用途（重新生成）：那句 user 消息**已在库**里，但它这一轮要当作
+    /// 「当前输入」再跑一次 ⇒ 种子必须**不含它**，否则同一句进引擎两遍
+    /// （与「种子必须在 append 之前读」同一条纪律的另一面）。
+    ///
+    /// ⚠️ 过滤发生在 `list_recent_messages` 的 limit **之后** ⇒ 取到的是
+    /// 「最近 N 条里再滤掉 before_seq 之后的」，可能比 N 少几条（可接受：
+    /// 上限本就是近似预算，不是硬配额）。
+    pub fn history_seed_before(
+        &self,
+        convo_id: &str,
+        before_seq: Option<i64>,
+        max_items: usize,
+        max_chars_total: usize,
+    ) -> Result<Vec<TranscriptItem>, NtBotError> {
         const SEED_ITEM_MAX_CHARS: usize = 20_000;
         let max_items = max_items.clamp(1, 200);
         let mut rows = self.list_recent_messages(convo_id, max_items as i64)?;
+        if let Some(bound) = before_seq {
+            rows.retain(|m| m.seq < bound);
+        }
         // `list_recent_messages` 已是正序；从尾巴往前挑，最后再反转。
         let mut picked: Vec<TranscriptItem> = Vec::with_capacity(rows.len());
         let mut used = 0usize;
@@ -260,6 +282,21 @@ impl NeobotStore {
         }
         picked.reverse();
         Ok(picked)
+    }
+
+    /// 删掉某条消息**之后**（`seq` 严格大于）的全部消息，返回删除行数。
+    ///
+    /// 用途（重新生成）：用户那句保留，**它之后**的旧回复（assistant 行）被替换。
+    ///
+    /// ⛔ 只删**同一会话**且 `seq > given` 的行 ⇒ 别的会话不受影响。
+    /// ⚠️ `seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（`rowid` 别名）：
+    /// 删掉最大行再插，新号仍向前（`sqlite_sequence` 保证已发号不回收）
+    /// ⇒ **游标分页不会因删除而错位**。
+    pub fn delete_messages_after(&self, convo_id: &str, seq: i64) -> Result<usize, NtBotError> {
+        Ok(self.conn.execute(
+            "DELETE FROM messages WHERE convo_id=?1 AND seq > ?2",
+            params![convo_id, seq],
+        )?)
     }
 
     /// 全文搜索全部会话的消息（qqcli-rs `search` 同形；FTS5 trigram，中英文子串可查）。
@@ -450,6 +487,51 @@ mod tests {
     fn convo_with_member(store: &NeobotStore) -> String {
         store.upsert_member("neo", "human").expect("成员");
         store.create_conversation("group", "t", &["neo".into()]).expect("会话")
+    }
+
+    /// 重新生成的清场 + 种子边界：锚点行保留，其后被删；种子不含锚点本身。
+    #[test]
+    fn 删除之后的消息_只删本会话且保留锚点行() {
+        let store = open();
+        let cid = store.create_conversation("dm", "regen", &[]).expect("会话");
+        let other = store.create_conversation("dm", "other", &[]).expect("会话");
+        let u1 = store.append_message(&cid, "user", "第一句").expect("u1");
+        store.append_message(&cid, "assistant", "旧回复").expect("a1");
+        let u2 = store.append_message(&cid, "user", "第二句").expect("u2");
+        store.append_message(&cid, "assistant", "更旧的回复").expect("a2");
+        let o1 = store.append_message(&other, "assistant", "别的会话").expect("o1");
+
+        // 以 u2 为锚点：删掉它之后的行（u2 自己保留）。
+        let removed = store.delete_messages_after(&cid, u2.seq).expect("delete");
+        assert_eq!(removed, 1, "只删锚点之后那一行：{removed}");
+        let left = store.list_recent_messages(&cid, 50).expect("list");
+        let texts: Vec<&str> = left.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, vec!["第一句", "旧回复", "第二句"], "锚点行必须留下：{texts:?}");
+        assert!(
+            store.list_recent_messages(&other, 50).expect("list").len() == 1,
+            "别的会话不得被动"
+        );
+        assert!(o1.seq > 0);
+    }
+
+    /// 种子可排除「当前这句」（重新生成：那句已在库里，但要当本轮输入再跑）。
+    #[test]
+    fn 种子可排除当前句() {
+        let store = open();
+        let cid = store.create_conversation("dm", "seed", &[]).expect("会话");
+        store.append_message(&cid, "user", "第一句").expect("u1");
+        store.append_message(&cid, "assistant", "第一答").expect("a1");
+        let u2 = store.append_message(&cid, "user", "当前句").expect("u2");
+
+        let all = store.history_seed(&cid, 40, 60_000).expect("全量种子");
+        let texts: Vec<&str> = all.iter().map(|i| i.content.as_str()).collect();
+        assert_eq!(texts, vec!["第一句", "第一答", "当前句"], "默认含当前句：{texts:?}");
+
+        let before = store
+            .history_seed_before(&cid, Some(u2.seq), 40, 60_000)
+            .expect("截止种子");
+        let texts: Vec<&str> = before.iter().map(|i| i.content.as_str()).collect();
+        assert_eq!(texts, vec!["第一句", "第一答"], "截止种子不含当前句：{texts:?}");
     }
 
     /// 确定性造出 `created_at` **并列**的一批行（不走 `append_message`，

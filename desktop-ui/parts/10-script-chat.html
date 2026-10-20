@@ -243,6 +243,21 @@ async function loadMessages(cid) {
     appendMessageRow(log, m);
   }
   if (!(res.messages || []).length) renderThreadEmpty();
+  // 最后一条 assistant 回复挂「重新生成」（重跑同一句，替换旧回复）。
+  const botRows = log.querySelectorAll(".msg-row.bot");
+  const lastBot = botRows[botRows.length - 1];
+  if (lastBot) {
+    const actions = lastBot.querySelector(".msg-actions");
+    if (actions && !actions.querySelector(".regen-btn")) {
+      const rg = document.createElement("button");
+      rg.className = "mini-btn regen-btn";
+      rg.title = "重新生成这条回复";
+      rg.setAttribute("aria-label", "重新生成");
+      rg.innerHTML = iconSVG("refresh", 14);
+      rg.onclick = () => { if (window.regenerateFlight) window.regenerateFlight(); };
+      actions.appendChild(rg);
+    }
+  }
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
   refreshAttachTray();
 }
@@ -372,6 +387,40 @@ function initChat() {
       optimistic.remove();  // 投递失败：乐观行撤回，不谎报已发出
       $("chat-status").textContent = "发送失败：" + e;
       probeChatTarget(false).catch(() => {});
+    }
+  };
+  // 重新生成：用最后一句 user 重跑（服务端删旧回复 + 流式回新回复）。
+  // 挂到 window：消息行里的按钮在 initChat 之外渲染（loadMessages 是顶层函数）。
+  window.regenerateFlight = async () => {
+    if (flightId || !activeConvo) return;
+    try { await ensureStream(); }
+    catch (e) { $("chat-status").textContent = "重新生成失败（事件通道注册）：" + (e?.message || e); return; }
+    // 旧回复先撤（服务端也会删行；屏上先撤 = 不闪两条）。
+    const rows = log.querySelectorAll(".msg-row.bot");
+    const lastBot = rows[rows.length - 1];
+    if (lastBot) lastBot.remove();
+    $("chat-status").textContent = "重新生成中…";
+    try {
+      const res = await invoke("chat_regenerate_stream", { convoId: activeConvo });
+      flightId = res.convo_id;
+      streamBuf = "";
+      opsPollStart(res.convo_id);
+      const row = document.createElement("div");
+      row.className = "msg-row bot"; row.id = "chat-stream";
+      const body = document.createElement("div"); body.className = "msg-body";
+      const bubble = document.createElement("div"); bubble.className = "bubble bot typing";
+      bubble.appendChild(workingIndicator());
+      body.appendChild(bubble); row.appendChild(body);
+      log.appendChild(row);
+      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+      stopBtn.hidden = false;
+      $("top-status").classList.add("show");
+      syncSendBtn();
+      stopBtn.disabled = false;
+      $("chat-status").textContent = "重新生成中…（可取消）";
+    } catch (e) {
+      $("chat-status").textContent = "重新生成失败：" + e;
+      await loadMessages(activeConvo).catch(() => {});
     }
   };
   window.cancelFlight = async () => {

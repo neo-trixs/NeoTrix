@@ -171,6 +171,7 @@ fn main() {
             convo_messages,
             chat_send,
             chat_send_stream,
+            chat_regenerate_stream,
             chat_cancel,
             convo_cost,
             plugin_disable,
@@ -1614,6 +1615,104 @@ fn chat_send_stream(
         }
     });
     Ok(serde_json::json!({"convo_id": cid, "started": true}))
+}
+
+/// 重新生成的**准备**（纯 store 逻辑，可单测）：
+/// 找最后一条 user 消息 → 清掉它之后的旧回复 → 取「它之前」的历史做种子。
+///
+/// 返回 `(本轮输入, 会话标题, 种子, 被替换的旧行数)`。
+fn regenerate_prepare_at(
+    db_path: &std::path::Path,
+    convo_id: &str,
+) -> Result<
+    (
+        String,
+        String,
+        Vec<neotrix_neobot::nt_types::TranscriptItem>,
+        usize,
+    ),
+    String,
+> {
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let msgs = store
+        .list_recent_messages(convo_id, 500)
+        .map_err(|e| e.to_string())?;
+    let last_user = msgs
+        .iter()
+        .rev()
+        .find(|m| m.role == "user")
+        .cloned()
+        .ok_or_else(|| "本会话还没有用户消息".to_owned())?;
+    // 清场：删掉那句之后的旧回复（那句自己保留）。
+    let replaced = store
+        .delete_messages_after(convo_id, last_user.seq)
+        .map_err(|e| e.to_string())?;
+    // 种子：那句之前的历史（不含它）。
+    let seed = store
+        .history_seed_before(
+            convo_id,
+            Some(last_user.seq),
+            CHAT_HISTORY_MAX_ITEMS,
+            CHAT_HISTORY_MAX_CHARS,
+        )
+        .map_err(|e| e.to_string())?;
+    let title = store
+        .get_conversation(convo_id)
+        .map_err(|e| e.to_string())?
+        .map(|c| c.title)
+        .unwrap_or_default();
+    Ok((last_user.text, title, seed, replaced))
+}
+
+/// 重新生成（流式）：用**最后一条 user 消息**重跑一轮，替换掉它之后的旧回复。
+///
+/// 语义：用户那句**保留**（不重复问一遍）；它之后的 assistant 行被删掉并重跑。
+/// ⛔ 种子 = 那句**之前**的历史（不含它）—— 否则同一句会进引擎两遍
+/// （与「种子必须在 append 之前读」同一条纪律的另一面）。
+#[tauri::command]
+fn chat_regenerate_stream(
+    app: tauri::AppHandle,
+    convo_id: String,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let db_path = cfg.db_path();
+    let (text, title, seed, replaced) = regenerate_prepare_at(&db_path, &convo_id)?;
+    let token = register_stop(&convo_id);
+    let cid_thread = convo_id.clone();
+    let db_thread = db_path.clone();
+    std::thread::spawn(move || {
+        let cid_emit = cid_thread.clone();
+        let app_emit = app.clone();
+        let mut push = |delta: &str| {
+            let _ = app_emit.emit(
+                "chat-delta",
+                serde_json::json!({"convo_id": cid_emit, "delta": delta}),
+            );
+        };
+        let done = finish_turn_at(
+            &db_thread,
+            &cid_thread,
+            &title,
+            &text,
+            &seed,
+            Some(token),
+            &mut push,
+        );
+        take_stop(&cid_thread);
+        match done {
+            Ok(v) => {
+                let _ = app.emit("chat-done", v);
+            }
+            Err(e) => {
+                let _ = app.emit(
+                    "chat-done",
+                    serde_json::json!({"convo_id": cid_thread, "error": e}),
+                );
+            }
+        }
+    });
+    Ok(serde_json::json!({"convo_id": convo_id, "started": true, "replaced": replaced}))
 }
 
 /// U2 取消在飞的轮（同 convo 登记令牌置位；无在飞即 `cancelled: false`）。
@@ -3187,6 +3286,51 @@ mod tests {
         // 空文本拒收。
         assert!(super::chat_send_at(&db, None, "   ", None).is_err(), "空文本拒");
         assert!(super::convo_messages_at(&db, "nope").is_err(), "无会话读即错");
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// 重新生成的准备：旧回复被替换、当前句保留、种子不含当前句。
+    #[test]
+    fn regenerate_replaces_last_reply_and_seeds_before() {
+        let db = u2_db("regen");
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("开库");
+        let cid = store.create_conversation("dm", "regen", &[]).expect("会话");
+        store.append_message(&cid, "user", "第一句").expect("u1");
+        store.append_message(&cid, "assistant", "旧答1").expect("a1");
+        store.append_message(&cid, "user", "当前句").expect("u2");
+        store.append_message(&cid, "assistant", "待替换的旧答").expect("a2");
+
+        let (text, title, seed, replaced) =
+            super::regenerate_prepare_at(&db, &cid).expect("准备");
+        assert_eq!(text, "当前句", "本轮输入 = 最后一句 user");
+        assert_eq!(replaced, 1, "只替换了那句之后的旧答：{replaced}");
+        assert!(!title.is_empty(), "会话标题要带上：{title}");
+        let seeded: Vec<&str> = seed.iter().map(|i| i.content.as_str()).collect();
+        assert_eq!(
+            seeded,
+            vec!["第一句", "旧答1"],
+            "种子只含当前句之前的历史：{seeded:?}"
+        );
+
+        // 库里：当前句还在，旧答没了。
+        let msgs = super::convo_messages_at(&db, &cid).expect("读消息");
+        let texts: Vec<&str> = msgs["messages"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .map(|m| m["text"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(
+            texts,
+            vec!["第一句", "旧答1", "当前句"],
+            "旧答被删、当前句保留：{texts:?}"
+        );
+        // 没有 user 消息的会话即拒（不静默成功）。
+        let empty = store.create_conversation("dm", "empty", &[]).expect("空会话");
+        assert!(
+            super::regenerate_prepare_at(&db, &empty).is_err(),
+            "无 user 消息必须拒"
+        );
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 

@@ -41,7 +41,7 @@
     },
     {
       "file": "10-script-chat.html",
-      "bytes": 30362
+      "bytes": 32819
     },
     {
       "file": "11-script-genui.html",
@@ -54,20 +54,20 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 176034,
+    "bytes": 178491,
     "ids": 97,
     "interactive": 49,
     "actions": 16,
-    "invokes": 50,
+    "invokes": 51,
     "shortcuts": 2,
     "flow_tags": 3,
-    "dynamic_ids": 1,
-    "handlers": 59,
+    "dynamic_ids": 2,
+    "handlers": 60,
     "findings_blocking": 0,
     "findings_info": 2
   },
   "rust": {
-    "handler_count": 59,
+    "handler_count": 60,
     "commands": [
       "approvals_pending",
       "approve_finding",
@@ -75,6 +75,7 @@
       "attachment_list",
       "attachment_remove",
       "chat_cancel",
+      "chat_regenerate_stream",
       "chat_send",
       "chat_send_stream",
       "convo_archive",
@@ -1252,7 +1253,12 @@
     {
       "id": "chat-stream",
       "part": "10-script-chat.html",
-      "line": 358
+      "line": 373
+    },
+    {
+      "id": "chat-stream",
+      "part": "10-script-chat.html",
+      "line": 409
     }
   ],
   "class_refs": [
@@ -1260,9 +1266,12 @@
     "empty-thread",
     "flow-screen-img",
     "flow-screen-meta",
+    "msg-actions",
+    "msg-row",
     "panel",
     "panel-x",
     "pmode",
+    "regen-btn",
     "settings-sec",
     "settings-tab",
     "sidebar",
@@ -1753,7 +1762,7 @@
     {
       "cmd": "chat_send_stream",
       "part": "10-script-chat.html",
-      "line": 351,
+      "line": 366,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -1765,9 +1774,21 @@
       "has_computed": false
     },
     {
+      "cmd": "chat_regenerate_stream",
+      "part": "10-script-chat.html",
+      "line": 404,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "chat_cancel",
       "part": "10-script-chat.html",
-      "line": 380,
+      "line": 429,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1779,7 +1800,7 @@
     {
       "cmd": "attachment_add_path",
       "part": "10-script-chat.html",
-      "line": 400,
+      "line": 449,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -1792,7 +1813,7 @@
     {
       "cmd": "convo_search",
       "part": "10-script-chat.html",
-      "line": 435,
+      "line": 484,
       "has_args": true,
       "args_keys": [
         "query",
@@ -1806,7 +1827,7 @@
     {
       "cmd": "convo_pin",
       "part": "10-script-chat.html",
-      "line": 468,
+      "line": 517,
       "has_args": true,
       "args_keys": [
         "id",
@@ -1819,7 +1840,7 @@
     {
       "cmd": "convo_archive",
       "part": "10-script-chat.html",
-      "line": 477,
+      "line": 526,
       "has_args": true,
       "args_keys": [
         "id",
@@ -1832,7 +1853,7 @@
     {
       "cmd": "probe_chat_target",
       "part": "10-script-chat.html",
-      "line": 498,
+      "line": 547,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1842,7 +1863,7 @@
     {
       "cmd": "pet_throw_path",
       "part": "10-script-chat.html",
-      "line": 550,
+      "line": 599,
       "has_args": true,
       "args_keys": [
         "x",
@@ -1860,7 +1881,7 @@
     {
       "cmd": "pet_list",
       "part": "10-script-chat.html",
-      "line": 576,
+      "line": 625,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1870,7 +1891,7 @@
     {
       "cmd": "pet_asset",
       "part": "10-script-chat.html",
-      "line": 578,
+      "line": 627,
       "has_args": true,
       "args_keys": [
         "id"
@@ -1882,7 +1903,7 @@
     {
       "cmd": "pet_pick",
       "part": "10-script-chat.html",
-      "line": 622,
+      "line": 671,
       "has_args": true,
       "args_keys": [
         "weights",
@@ -1895,7 +1916,7 @@
     {
       "cmd": "pet_wander",
       "part": "10-script-chat.html",
-      "line": 624,
+      "line": 673,
       "has_args": true,
       "args_keys": [
         "cx",
