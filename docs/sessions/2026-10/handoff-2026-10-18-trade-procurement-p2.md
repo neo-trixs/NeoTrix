@@ -1091,3 +1091,120 @@
 | 探针 `--selftest` | 14 项过 |
 | 经验吸收 | cycle 2061 = 10 条；route-verify 0 ghost / 151 routes |
 | 未跑项 | 真机探针（单焦点纪律）· release 二进制（signal 9 环境杀）· linux 交叉检查（target 未装）⇒ 均已在 TODO/本节写明触发条件 |
+
+---
+
+## §24 批 XV：外部成熟产品对标 + 迭代缺陷修复核心建议（2026-10-20）
+
+### 24.1 交付物
+
+- 新文档 `docs/plans/2026-10-20-trade-ecommerce-benchmark-core-recommendations.md`（220 行）
+  - §2 商业成熟产品对标 12 项（其中 4 条**已抓全文**：Shopify Managed Markets / Odoo 三单匹配 / WCO HS / EU IOSS；其余为检索摘要，证据等级已逐条标注）。
+  - §4 进化 E1–E6；§5 缺陷 D1–D8（每条带 `file:line` + 修法 + 验收）；§7 排期批 A–F。
+- 与旧路线图（`2026-10-17-trade-procurement-evolution-roadmap.md`）的关系：旧件是**功能路线**（P0–P4），本件补「商业对标 + 地基缺陷 + 可验收判据」，不替代旧件。
+
+### 24.2 本窗最硬的代码取证（D3 收货非原子）
+
+- `nt_trade_store.rs:1190` `self.upsert_purchase_order(&po)?;` 之后 `:1192-1200` 才 `self.add_inventory_stock(...)?`，**两次写之间无事务**。
+- 失败面：库存写入失败 ⇒ 函数返回 Err，但 PO 已按 `received_qty` 落库；注释写「调用方可重试」，而重试会再次收货 ⇒ **重复入库**。
+- 建议（票面草稿见建议文档 §5 D3）：单事务包 PO 更新 + 库存（审计在 handler 层 `audit_or_warn`，按 P3-3「审计失败不改判」不入本事务）；失败回滚；`BEGIN IMMEDIATE` + `busy_timeout`。
+- → 2026-10-20 本窗已按此实现（单事务 + 回滚测试），**验证状态见 §24.4/§24.5**（未跑绿前不结账）。
+- 反证（防误报，R-SCAN）：审计**不是**缺失 —— `api.rs` `audit_or_warn` **39** 处接线（P3-3，24 个采购写端点）；core HTTP 有 Bearer（`nt_io_web/server.rs:261`）；事件总线有 `idempotency_key`（`event_bus.rs:285`）但 HTTP 层未接（D4 成立）。
+
+### 24.3 其余缺陷摘要（全文见建议文档 §5）
+
+| ID | 一句话 | 关键证据 |
+|---|---|---|
+| D1 | 金额 `f64` / SQLite `REAL` | `nt_trade_store.rs:80/91/126/142/213`；`data_model.rs:265/331` |
+| D2 | 无汇率快照/本位币 | `currency: String`（inquiry 78/99/154；PO 86/107）；全仓 trade 无 `fx_rate` 生产字段 |
+| D3 | 收货非原子 | 见 24.2 |
+| D4 | HTTP 写接口无幂等 | `api.rs` 无 `Idempotency`；event_bus `idempotency_key` 未接 |
+| D5 | 无发票实体/三单匹配 | schema V1–V10 无 `vendor_invoice` |
+| D6 | 审计失败不阻断 | `audit_or_warn` 注释（`api.rs:2895`）「失败只告警不改判」 |
+| D7 | 库存仅余额、无流水/预留 | `trade_inventory`（`nt_trade_store.rs:207+`）；`InventoryEngine` 自注「内存台账」（`nt_trade_inventory.rs:71`） |
+| D8 | 分析口径缺时间 | `days_in_stage: 0 // TODO`（`nt_trade_pipeline.rs:443`） |
+
+### 24.4 全链条审计（本窗，2026-10-20）
+
+权威门清单由 `nt_affected_gates.py`（stdin 喂 5 条变更路径）给出 **11 门**：
+
+| 门 | 结果 |
+|---|---|
+| `cargo test -p neotrix --lib` | ⛔ 共享树**无法通过**：他窗未跟踪 WIP `nt_core_recursive_harness.rs`（mtime 10:22，仍在写）在测试态硬编译错误 **E0603**（`nt_core_consciousness_tree::types::BranchKind` 私有；`pub mod nt_core_recursive_harness;` 声明在其改的 `l5_cognition/mod.rs`）⇒ 改用**干净 worktree** 验证，结果回填 |
+| `check-claims-numbers.sh` | rc=0 advisory（预存：AGENTS.md 97 vs task-index 99，**非本窗**） |
+| `check-doc-claims.sh` | rc=0 PASS |
+| `check-doc-drift.sh` | rc=0（5 条 known deadlink，均 src-tauri 预存） |
+| `check-forbid-coverage.sh` | rc=0 OK |
+| `check-layer-deps.sh --strict` | rc=0 PASS（0 violation） |
+| `check-layout.sh` | rc=0 advisory |
+| `check-orphan-dirs.sh` | rc=0 advisory，但报 **NEW** `handlers_consciousness`（7 .rs）「从未编译」= **假阳性**：`run.rs:16-17` 用 `#[path = "handlers_consciousness/mod.rs"] mod handlers_consciousness;` 收编（commit `bd8800365`，他窗 2026-10-20 结构重构）⇒ 门不识别 `#[path]`，按 R-SCAN 记门缺陷、**不动他窗脚本** |
+| `check-silent-failure.sh` | rc=0 PASS（0 NEW） |
+| `check-unwrap.sh` | rc=0 PASS（0 new；486 known） |
+| `nt_lock_audit.py` | 0 可疑（改 `.rs` 后重跑） |
+
+补充：`check-naming.sh` rc=0（baseline 1530→1526，-4；advisory）；`nt_molt.py --check` OK（15 条）。
+
+结论：**10/11 绿 + 1 门假阳性**；`cargo test --lib` 走干净沙箱，结果回填。⛔ 共享工作树含他窗未提交变更（`git status --porcelain` 22 项 + 他窗未跟踪 harness WIP），数字只信干净检出。
+
+**干净检出验证沙箱**：主树那次 `cargo test --lib`（10:26–10:29）的 E0603 失败**不计入本窗证据**（他窗 WIP 阻塞整个 lib 测试态）。沙箱做法——`git worktree add --detach .worktrees/d3verify1020 542bc53de`（HEAD）→ 拷入 `nt_trade_store.rs`（sha256 前缀 `7118e21dbf08`，两树一致）与 `nt_trade_pipeline.rs` → `CARGO_TARGET_DIR=主 target` 复用依赖跑 `cargo test -p neotrix --lib`。结果：**（待回填）**。
+
+### 24.5 D3/D8 实现（代码已落，验证状态见 §24.4）
+
+**D3 收货原子性**：
+- `receive_purchase_order` 改 `BEGIN IMMEDIATE` + 闭包 + COMMIT/ROLLBACK；读-改-写全在事务内（`nt_trade_store.rs`）。
+- 新增连接级 helper `*_conn`（upsert/get PO、`add_inventory_stock`、upsert/get inventory），公开方法加锁后委托 ⇒ 事务内**不重复加锁**。
+- 新测试 `receive_purchase_order_rolls_back_po_when_inventory_write_fails`：`DROP TABLE trade_inventory` 制造第二写失败；断言 Err + 状态仍 `Confirmed` + `received=0`。判别力：旧实现会留下 `PartiallyReceived/3.0`。
+- ⛔ 未跑绿前不得报 PASS；变异探针（把 `BEGIN` 换成 `SELECT 1`）待在绿后执行并回填。
+
+**D8 `days_in_stage`**：
+- `pipeline_view` 委托 `pipeline_view_at(now)`；`days_in_stage` = 最近一次进入当前阶段的 `stage_history.changed_at`（无历史用 `created_at`）/ 86400。
+- 新测试 `test_pipeline_view_days_in_stage`（进入 3 天 / 无历史 5 天）。
+- 语义：`pipeline_view()` 从恒 0 变为真实天数（API 不变）。
+
+### 24.6 自我循环接线（能力融入）
+
+- **会话吸收**：`target/debug/neotrix-experience absorb /private/tmp/nt_batch13/absorb-trade-d3-d8.json`（session `trade-d3-d8-audit-2026-10-20`, cycle 2062）。
+  - **8/8 条落库**（按 session_id 精确计数 8）；KB `experience` 命名空间 **25,295 → 25,504**。
+  - 自动触发蒸馏：**2 组 / 6 条原始经验标记 distilled**；3 条高信号提升；**4 条迭代目标写入 `.neotrix/capability_registry.json`**。
+  - ⚠️ `.neotrix/capability_registry.json` 同时含他窗未提交 WIP（496 行新增含 NT-REPAIR 等）⇒ **本窗不提交该文件**；4 条目标的 rationale 可在该文件 diff 中查到。
+  - 旧 bin 的 CJK 修复只覆盖 `exp_distill::high_signal_words`（`git show 50304f276` 已证），absorb 路径不受影响；本次 2 组**不作为 CJK 修复已验**的证据（组内可能靠 ASCII token），新 bin 复验见 §24.7。
+- **意识 tick**：`consciousness_tick(cycles=1)` 后 cycle **21→22**，phi **0.618→0.641**，coherence **0.782→0.785**，fruits **214→225**；status 同步为 cycle 22。接线依据：`handlers_consciousness/nt_consciousness_tick.rs:55-82` 每 tick 读 `kv_list("experience")` 作为 `soil.experience_branch_count` 再 `run_growth_cycle()` ⇒ 新经验被下一 tick 消费。
+- ⚠️ 该目录正是 §24.4 假阳性所指的 `#[path]` 收编目录 —— **它确实在编译**，tick 工具实测生效，反证门告警。
+
+### 24.7 exp-distill CJK 复验（新 bin 待跑）
+
+- 现状：旧 bin（07:22，早于 50304f276/07:42）absorb 后自动蒸馏出 2 组（CJK 条目），但组内可能由 ASCII token（git/commit/hunk/WIP）驱动 ⇒ **不能证明 CJK 二元字修复生效**。
+- 待跑：`cargo build -p neotrix --bin neotrix-experience`（root 锁释放后）→ `target/debug/neotrix-experience distill --domain NT-META`（或全库）→ 期望 ≥1 组；记录组数/条目数，与 Python 复刻预测（9 组/56 条）对照。
+
+### 24.8 探针二进制与真机
+
+（待填：本窗已杀 30min 未完成的 desktop-ui debug 构建以让位审计测试；未声称验证）
+
+### 24.9 TODO 账目与收工
+
+| 项 | 结果 |
+|---|---|
+| 本窗文件 | `nt_trade_store.rs`、`nt_trade_pipeline.rs`（D3/D8）· 建议文档 · 上线测试规划 · 本交接 · `TODO.yml` |
+| `nt_molt.py --check` | 新增 `trade-web-launch-blockers` 后待跑（见 §24.10） |
+| `nt_lock_audit.py` | 改 `.rs` 后已重跑，0 可疑（§24.4） |
+| 干净沙箱 | `.worktrees/d3verify1020` 测试进行中；完成后 `prune` 收掉 |
+| 未跑项 | D3 变异探针（待绿）· 新 exp bin CJK 复验（root 锁）· 真机探针（单焦点）· P0 修复（本轮只规划） |
+| 提交 | 规划稿已提交 `1e102898f`（初版 2 文件 / 583 行）+ `fb801b467`（§12 执行清单 + 绑定策略，+91/−2）；代码两 `.rs` 待 D3/D8 验证后再提交；`capability_registry.json` / `desktop-ui/src/main.rs` / 他窗 WIP 不提交；每次 `--only` 后 `git show --stat` + `git log -S` 自查 |
+
+### 24.10 Web 上线测试规划设计（2026-10-20，本窗新增）
+
+**交付**：`docs/plans/2026-10-20-trade-web-launch-test-plan.md`（S0–S6 排期、AUTH/E2E/RECV/MONEY/DUR/PERF/SEC/UI/OBS/MIG 用例表、Go/No-Go、回滚演练）。
+
+**执行清单**：同文件 **§12**（L-01..L-07 上线阻断 / C-01..C-04 契约 / D1–D8 数据地基 / E1–E6 进化 / O-01..O-05 运营 + 关键路径 + S0 命令）。
+
+**结论：当前不具备上线条件。** 代码级取证 3 个 P0：
+
+1. **P0-1 贸易面未鉴权**：`auth_middleware` 只匹配 `/api/`（`server.rs:265`）；贸易面 62 条唯一路径 / 77 条 `.route`（`server.rs:392–612`）；设置 `NEOTRIX_API_TOKEN` 后绑定 `0.0.0.0`（`server.rs:717–719`）⇒ 公网可写客户/合同/收款/PO。控制台 `get/post` 不带 Authorization（`api.rs:1060–1061`）。
+2. **P0-2 生产库内存态**：`TradeStore::open_memory()`（`server.rs:747–748`）⇒ 重启丢全部贸易数据；文件库 `open(path)` + `migrate` 已存在（`nt_trade_store.rs:296–303`）。
+3. **P0-3 无限流**：限流只 `/api/`（`server.rs:291`），默认 300/min。
+
+**P1**：业务链 E2E 缺失（PG e2e 只测 DDL，`#![cfg(feature="postgres")]` 无 DSN 即 skip；`api.rs` 仅 8 个 test）；无 `/health`；`cors_headers` 定义未挂载（死代码）；`/v1/chat/completions`、`/v1/models`、`/ws` 同样不在 token 范围；OpenAPI 门只验字符串（`server.rs:850+`）。
+
+**修法顺序（S0→S1）**：先证明失败（AUTH-01 无 token 访问 `/v1/trade/dashboard` 期望 401 / 现状预计 200；DUR-01 重启持久化；SEC-05 429；OBS-04 `/healthz`），再改 `server.rs` + `api.rs` 内嵌 HTML；控制台加 token 输入（sessionStorage）；`auth`/`rate_limit` 匹配集合扩到 `/v1/trade/`；`NEOTRIX_TRADE_DB` 默认 `~/.neotrix/trade.db` 且 fail-closed；反代 allowlist 只放 `/trade`、`/v1/trade/*`、`/api/*`。
+
+**边界**：本轮只做规划与取证，未改 `server.rs`；D3/D8 干净沙箱测试仍在构建锁队列（§24.4 待回填）；P0 修复需单独构建窗口 + 变异探针。TODO 已新增 `trade-web-launch-blockers`（high）。
