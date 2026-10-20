@@ -687,6 +687,19 @@ sense → diagnose → derive → propose → verify → promote → record → 
 - 替换脚本：`/reload` 后新行为生效，旧版本可回滚。
 - `cargo test -p neotrix --lib` 绿；新增测试覆盖「发现→调用→降级→回滚」。
 
+> **硬验收的当前状态（2026-10-20 收口，实施记录 V–VII 之后）**
+>
+> | 硬验收 | 状态 | 证据 |
+> |---|---|---|
+> | 新增 `plugin::<name>`：只写 manifest + 脚本 | ✅ | `ManifestDirSource` + `/reload`；HTTP e2e（`/capabilities` 可见 + `/invoke` 返回结果） |
+> | 杀掉脚本 ⇒ executability 降级、不崩服务 | ✅ | `EngineExecutor::health()` 复核绝对路径（文件消失/摘执行位 ⇒ 立即降级）；⚠️ 只覆盖**文件级**消失，「文件在但行为坏」由调用失败暴露 |
+> | 替换脚本 ⇒ 新行为生效 | ✅ | 事务化热重载（先换后摘）+ HTTP e2e（v1 → v2 行为切换） |
+> | 替换脚本 ⇒ **旧版本可回滚** | ✅ | 版本化回滚栈 + `POST /v1/capabilities/rollback`（可逆）；HTTP e2e（回滚后回到 v1） |
+> | 测试绿 + 覆盖「发现→调用→降级→回滚」 | ✅（**但全量 `cargo test -p neotrix --lib` 仍红在他窗 WIP**） | 干净检出：capability-tree 198 / neobot hub 20 / serve bin 10 / DataCell 20 全绿；「降级」用例在 neobot 侧，「回滚」在 serve + capability-tree 侧 |
+>
+> ⇒ **四条硬验收均已落生产接线**（不是只有测试）；唯一未绿的是**全工作区**测试档，
+> 原因在他窗在途 WIP（本窗文件不在其报错列表）。
+
 > **P0 实施记录（2026-10-20，本窗）**
 >
 > - **动作 1–5 已完成**。验证命令与结果：
