@@ -326,6 +326,15 @@ jobs:
         run: python3 plugins/scripts/ops/nt_kernel_surface_audit.py --selftest
       - name: "Kernel-surface gate (K1 port set + anchor truth + pub-trait ratchet)"
         run: python3 plugins/scripts/ops/nt_kernel_surface_audit.py --strict
+      # ── hooks 事件表一致性门（2026-10-20 裁决 F5）──────────────────────
+      # 断言 HookEvent 枚举 == 已接线事件 + 留表白名单（设计 §D8.7 的 27 条留表），
+      # 防「事件表悄悄变大」；10 个合成夹具（8 死态判红 / 2 活态判绿）自证会失败。
+      # ⛔ 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
+      #    与上面各门同口径，避免「加了行但没人跑」的假接线。
+      - name: "Hooks-consistency selftest (10 fixtures; 8 dead causes must each go red)"
+        run: python3 plugins/scripts/ops/check-hooks-consistency.py --selftest
+      - name: "Hooks-consistency gate (HookEvent enum == wired events + leave-table list)"
+        run: python3 plugins/scripts/ops/check-hooks-consistency.py --strict
 
   test:
     runs-on: ${{ matrix.os }}
