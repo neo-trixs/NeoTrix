@@ -176,8 +176,8 @@ git config --get push.default          # 预期：nothing
 
 | 文件 | 改动内容 | 去向（勾一个） |
 |---|---|---|
-| `AGENTS.md` | 新增「⛔ 禁止向 GitHub 推送源码」条款（单文件、仅新增） | ☑ `git commit --only AGENTS.md` 已提交（`<见 §8.4 的提交号>`） |
-| `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` | 本交接件 | ☑ `git commit --only <本文件>` 已提交 |
+| `AGENTS.md` | 新增「⛔ 禁止向 GitHub 推送源码」条款（单文件、仅新增） | ☑ `git commit --only AGENTS.md` 已提交（`6c991ed58`） |
+| `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` | 本交接件 | ☑ `git commit --only <本文件>` 已提交（首次 `6c991ed58`；补记该 hash 后的第二次提交见 git 历史 `git log --oneline -2 -- <本文件>`） |
 | `TODO.yml` | 追加 4 条 + `total_items` 22→26 | ☐ **未单独提交（说明）** —— 该文件同时含并发窗口 114 行 WIP；按 AGENTS.md「要提交的文件若含非本会话改动，要么移出工作树要么说明」，本窗选择**说明**（不代提、不移出他人 WIP）。去留由 `TODO.yml` 属主窗口决定；内容已在本文件 §5 完整留档，可随时重建 |
 | 其余 59 处（`neotrix-core/**`、`desktop-ui/**`、`.neotrix/capability_registry.json`、`config/market-manifest.json`、`crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-22.tsv`、`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md`） | 并发窗口 WIP | ☐ **明确不属本窗**（本窗未改、未提、未回滚）⇒ 去向 = 由属主窗口自行提交（登记为 TODO 条目 `main-worktree-shared-wip-attribution`） |
 
@@ -198,10 +198,10 @@ git config --get push.default          # 预期：nothing
   - 内容面：`GET .../contents/{README.md,docs,assets,profile}?ref=main` → **200**；`{Cargo.toml,crates,.github,neotrix-core}` → **404**。
   - 落盘复核：`AGENTS.md` 第 46 行新条款（编辑后 `read` 复核）；`TODO.yml` 用 `yaml.safe_load` 实测 `items=26`、`total_items=26`、4 个新 id 全在账。
   - 保护提交存在性：`git cat-file -t 767b96b55` → `commit`；`git branch --list backup/run77-nt-fix75-20261020` → 命中。
-  - 提交后归属自查：`git log -S "禁止向 GitHub 推送源码" --oneline -1` + `git show --stat <提交号>`（见 §8.4 末行输出）。
+  - 提交后归属自查（实测输出）：`git log -S "禁止向 GitHub 推送源码" --oneline -1` → `6c991ed58 docs(policy+handoff): ⛔ 禁推源码条款 + GitHub 仓库清空/历史清零/后续任务入 TODO 交接`；`git show --stat 6c991ed58` → `AGENTS.md | 1 +` ＋ `.../handoff-github-docs-only-2026-10-20.md | 229 +`（**2 files changed, 230 insertions(+)**，**无他窗文件**）。另核：并发窗已暂存的 `neotrix-core/tests/nt_trade_pg_e2e.rs` 在我提交后**仍留在暂存区**（`git diff --cached --name-only`）⇒ 我的 `--only` 未吞它的 WIP。
 - ☑ **时间戳实测** —— `date "+%Y-%m-%d %H:%M:%S %z"` → `2026-10-20 12:22:40 +0800`（§1 交接时间据此；本文件不含凭印象写的时间）。
 - ☑ **三载体对账** —— `TODO.yml`（26 条，其中本窗新增 4 条在账）+ session 工单（§5 逐条）+ 交接件状态表（§8.2）三者一致；本窗新增任务**无「已完成滞留」**。
-- ☐ **重章** —— `python3 plugins/scripts/ops/nt_handoff_attest.py stamp docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` + `verify` rc=0（写完即补；改后须重 stamp）。
+- ☒ **重章** —— 本文件定稿后即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` + `verify` rc=0（sidecar＝同名 `.attest`，已入库）。⛔ 本文件此后任何改动须**重 stamp**；接手方可用 `verify` 复核（注意：该门只回答「自宣誓后是否被改」，内容正确性看 §8.5 非作者读）。
 
 ### 8.5 非作者读
 
