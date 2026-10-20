@@ -154,6 +154,16 @@ pub const RAKAZO_LIGHT_WARNING: &str = "#B7791F";
 /// rakazo light warning rgb。
 pub const RAKAZO_LIGHT_WARNING_RGB: (u8, u8, u8) = (183, 121, 31);
 
+/// rakazo 对话流事件标签：电脑/屏幕（明暗共用，桌面 UI flow-tag）。
+pub const RAKAZO_EVENT_TAG_COMPUTER: &str = "#5b8fe0";
+/// rakazo 对话流事件标签：电脑/屏幕 rgb。
+pub const RAKAZO_EVENT_TAG_COMPUTER_RGB: (u8, u8, u8) = (91, 143, 224);
+
+/// rakazo 对话流事件标签：记录（明暗共用，桌面 UI flow-tag）。
+pub const RAKAZO_EVENT_TAG_RECORD: &str = "#d27a3f";
+/// rakazo 对话流事件标签：记录 rgb。
+pub const RAKAZO_EVENT_TAG_RECORD_RGB: (u8, u8, u8) = (210, 122, 63);
+
 /// rakazo dark background（primary-foreground 同值）。
 pub const RAKAZO_DARK_BACKGROUND: &str = "#0B0C0E";
 /// rakazo dark background（primary-foreground 同值） rgb。
@@ -485,6 +495,8 @@ pub const ALL_PRIMITIVES: &[&str] = &[
     RAKAZO_LIGHT_LINK,
     RAKAZO_LIGHT_SUCCESS,
     RAKAZO_LIGHT_WARNING,
+    RAKAZO_EVENT_TAG_COMPUTER,
+    RAKAZO_EVENT_TAG_RECORD,
     RAKAZO_DARK_BACKGROUND,
     RAKAZO_DARK_FOREGROUND,
     RAKAZO_DARK_CARD,
@@ -645,6 +657,8 @@ mod tests {
             (RAKAZO_BOT_4, RAKAZO_BOT_4_RGB),
             (RAKAZO_BOT_6, RAKAZO_BOT_6_RGB),
             (RAKAZO_BOT_7, RAKAZO_BOT_7_RGB),
+            (RAKAZO_EVENT_TAG_COMPUTER, RAKAZO_EVENT_TAG_COMPUTER_RGB),
+            (RAKAZO_EVENT_TAG_RECORD, RAKAZO_EVENT_TAG_RECORD_RGB),
         ] {
             let h = hex.strip_prefix('#').expect("hex 形");
             let (r, g, b) = (
@@ -654,6 +668,6 @@ mod tests {
             );
             assert_eq!((r, g, b), rgb, "hex↔rgb 失配：{hex}");
         }
-        assert_eq!(ALL_PRIMITIVES.len(), 92, "加色必须同步此数");
+        assert_eq!(ALL_PRIMITIVES.len(), 94, "加色必须同步此数");
     }
 }
