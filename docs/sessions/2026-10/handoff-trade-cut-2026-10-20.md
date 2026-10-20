@@ -23,9 +23,10 @@
   - `a611f5f` deploy: add container, compose, Caddy, backups, smoke, and CI
   - `bc58ecb` deploy: validate Caddyfile and record the verification boundary
   - `80e4d6a` docs: state the count scope and working-tree boundary
+  - `75bf5d8` docs: add status snapshot and complete follow-up task list
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**22 passed**：domain 4、store 5、API unit 8、real-server E2E 5）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
-- [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、4 个 ADR、独立切割 lessons。
+- [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、`ROADMAP`（状态快照 + 完整后续任务清单，G0–G9 共 7 组）、4 个 ADR、独立切割 lessons。
 - [x] 部署骨架：Dockerfile（多阶段、UID 10001）+ Compose（`read_only: true`、`cap_drop: ALL`、**API 不 publish 端口**，Caddy 才 80/443）、Caddyfile（Caddy v2.8.4 `caddy validate` 通过）、`.env.example`、smoke/backup/restore 脚本、Makefile、GitHub Actions。
 - [x] 经验吸收：cycle `2026-10-20-trade-cut` 现有 7 条 branch；新增计数口径纠正 + 配置校验经验，route 已挂，`route-verify --clean` 清理 0 ghost（177 routes remain）。
 
@@ -33,7 +34,7 @@
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
 |---|---|---|
-| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；8 个提交 | 是（已在 nt-trade 提交） |
+| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；9 个提交 | 是（已在 nt-trade 提交） |
 | `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | 是（NeoTrix 仅此文件） |
 | NeoTrix 内嵌贸易源码 | 本窗未改；旧补丁已回滚 | 否（旧计划冻结） |
 
@@ -46,11 +47,19 @@
 
 ## 5. 下一步（按优先级排序）
 
-1. **在 staging 跑第一次真实部署**：`docker compose ... up -d --build` → 等 health → `scripts/smoke.sh` → 做一次 `backup.sh` / `restore.sh` 演练。本机没有 Docker，`docker build`、Compose 启动、live TLS/ACME 都**未执行**。
-2. **身份层**：先加 users/OIDC + token CRUD/expiry，再谈共享多租户；当前只有共享 bootstrap token。
-3. **产品纵深**：按 `MIGRATION-INVENTORY` 顺序做 contacts → inquiry/RFQ → quote/negotiation（money/FX 用整数 minor units）→ contract → supplier/PO。
-4. **旧计划收尾**：在 owner 确认后，把 `TODO.yml` 与旧 trade handoff（`handoff-2026-10-18-trade-procurement-p2.md` 等）标记为 frozen/superseded；本窗因共享台账未改 TODO。
-5. **d3 worktree**：`.worktrees/d3verify1020` 仍有 2 个贸易文件未提交、近 3h 有活动；`/private/tmp/nt_batch13/wt_lib_test.log` 显示 `14325 passed; 0 failed`、`wt_lib_test_rc=0`。**不要手删**；先确认归属，再走 `nt_worktree_gate.sh prune`。
+**完整清单以 `nt-trade/docs/ROADMAP.md` 为准**（状态快照 + G0–G9 分组任务 + 关键路径/波次 + 反重复规则）。以下只是入口顺序：
+
+1. **G0 决策闸门（7 条，需用户/产品拍板）**：远端与分支保护、首个试点客户与目标市场、部署形态与定价、内嵌贸易域处置、数据驻留与合规、密钥托管、首发范围。**这些不落，后面全是猜。**
+2. **G1 交付可信度（唯一硬阻塞）**：staging 首次部署实测（D1）→ 真实 TLS/ACME（D2）→ 备份恢复演练并记录 RTO/RPO（D3）→ 镜像 digest/SBOM/audit（D6）→ 主机加固（D7）→ 发布流程（D8）→ 部署后自动冒烟（D9）→ 24h soak（D4）→ 负载基线（D5）。本机没有 Docker，`docker build`、Compose 启动、live TLS/ACME 都**未执行**。
+3. **G2 身份**：users/OIDC + token CRUD/expiry/吊销 + 每用户审计归因；当前只有共享 bootstrap token，不可对外销售。
+4. **G3 数据地基**：Money 整数化、汇率快照、事务与变异探针、幂等、库存台账、三单匹配、审计 outbox/哈希链、分析口径、OpenAPI 从路由派生。
+5. **G4/G5 业务纵深与外贸专属**：contacts → inquiry/RFQ → 报价 PI → 合同 → supplier/PO → 履约 → 收款 → 库存 → 邮件/导入导出/报表；落地成本、合规筛查、多币种对账。
+6. **旧计划收尾**：在 owner 确认后，把 `TODO.yml` 与旧 trade handoff（`handoff-2026-10-18-trade-procurement-p2.md` 等）标记为 frozen/superseded；本窗因共享台账未改 TODO。
+7. **d3 worktree**：`.worktrees/d3verify1020` 仍有 2 个贸易文件未提交、近 3h 有活动；`/private/tmp/nt_batch13/wt_lib_test.log` 显示 `14325 passed; 0 failed`、`wt_lib_test_rc=0`。**不要手删**；先确认归属，再走 `nt_worktree_gate.sh prune`。
+
+> ⚠️ 与他窗计划不重复：他窗的 `docs/plans/2026-10-20-trade-web-launch-test-plan.md`（L/C/D/E/O 编号）与
+> `docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md`（平台侧 A–E 组）针对**内嵌路径/平台侧**；
+> 对照表见 `nt-trade/docs/ROADMAP.md` §2（逐条标了本仓「已做/部分/未做」与对应任务 ID）。
 
 ## 6. 阻塞点
 
@@ -104,7 +113,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 8 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a）。
+- [x] `git cat-file -t` 核 9 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -120,7 +129,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ `80e4d6a`（本窗自查） | `git cat-file -t <hash>` | 8/8 `commit` — PASS |
+| 7 个提交（非作者复核时）+ `80e4d6a`/`75bf5d8`（本窗自查） | `git cat-file -t <hash>` | 9/9 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
@@ -128,7 +137,7 @@
 | 22 tests | 测试日志 + 源码 mtime 对照 | 8+5+4+5=22，0 failed — PASS |
 | d3 日志 | `grep 'test result'` | 14325 passed / 0 failed — PASS |
 
-- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。\n- `80e4d6a` 为复核后新增的 docs 提交（只改计数口径/工作树边界），本窗用 `git cat-file -t` 自查为 `commit`；不改变前述 5 项技术断言。
+- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。\n- `80e4d6a` / `75bf5d8` 为复核后新增的 docs 提交（只改计数口径/工作树边界 + 状态快照与任务清单），本窗用 `git cat-file -t` 自查为 `commit`；不改变前述 5 项技术断言。
 - 核验发现并已修正的记录问题（技术断言未变）：
   1. §8.1 曾把 0 dirty 的 `nt_fix75` 写进「脏 worktree」列表 — 已改为门实际打印的 4 条路径。
   2. §8.4 的 Caddy 命令漏了两个 env — 已补全为可复跑命令。
