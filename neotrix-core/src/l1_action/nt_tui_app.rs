@@ -5842,6 +5842,7 @@ mod tests {
         );
         // 越界 fail-closed：None（prompt 门处取最严 Preset::Plan）。
         assert!(NtAgentGate::new(200).profile().is_none());
+    }
 
     /// N3（2026-10-20）：子会话门**只许收窄、不许提权**。
     /// 回归钉：父=plan（Plan）＋ 子=general（FullAccess）⇒ 子门读出的 preset 必须是 Plan。
@@ -5861,16 +5862,31 @@ mod tests {
                 .map(|p| p.preset),
             Some(Preset::Plan)
         );
-        // 上限比子宽（Standard）⇒ 不放宽，仍是 FullAccess
+        // 上限更窄（Standard < FullAccess）⇒ 子被压到 Standard。
+        // ⚠️ 2026-10-20 修正：本断言初版写的是「仍是 FullAccess」，**期望写错** ——
+        // 档序是 `Plan < Standard < FullAccess`（窄 → 宽）⇒ Standard 比 FullAccess **更窄**，
+        // 故「只许收窄」规则下必须压到 Standard。该用例此前是**死用例**（被插进另一个
+        // 测试函数内部 ⇒ Rust 允许嵌套 fn ⇒ 编译过但**从不注册进测试清单**），
+        // 复活后立刻变红 ⇒ 红的是断言，不是实现。
         assert_eq!(
             NtAgentGate::with_cap(child_idx, Preset::Standard)
                 .profile()
                 .map(|p| p.preset),
-            Some(Preset::FullAccess)
+            Some(Preset::Standard)
+        );
+        // 上限比子宽（FullAccess > 子自身 Plan）⇒ **不放宽**，维持子自身档位。
+        let explore_idx = builtin_index("explore").expect("builtin explore");
+        assert_eq!(
+            NtAgentGate::new(explore_idx).profile().map(|p| p.preset),
+            Some(Preset::Plan)
+        );
+        assert_eq!(
+            NtAgentGate::with_cap(explore_idx, Preset::FullAccess)
+                .profile()
+                .map(|p| p.preset),
+            Some(Preset::Plan)
         );
         let _ = parent_idx;
-    }
-
     }
 
     // --- T9：布局与补全四件（DESIGN-NEOCODE-T9-LAYOUT-2026-10-18） ------------
