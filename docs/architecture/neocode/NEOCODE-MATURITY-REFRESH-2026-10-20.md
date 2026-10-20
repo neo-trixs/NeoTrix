@@ -178,7 +178,7 @@
 | P1-5 migrate 执行段 | ✅ `11a173f86` | `nt_neocode_migrate.rs` |
 | 崩溃终态 | ✅ `bdce2feed`＋`2f973795d` | `nt_dialogue_tui.rs` |
 | F7 mermaid / F8 LaTeX | ✅ `db9cc5b80`＋`5a65365bc` / `b72b45d96`＋`139b334c6` | `nt_tui_app.rs:3269-3270` |
-| CC-H2..H6/H10 | ✅ `139d5b2c6`/`bdcce015d`/`698e7f823`/`b411f25e5`/`d054e5fb9` | `nt_neocode_hooks.rs` / `nt_neocode_skill.rs` |
+| CC-H2..H6/H10 | ✅ `139d5b2c6`/`bdcce015d`/`698e7f823`/`b411f25e5`/`d054e5fb9`（注：`139d5b2c6` 标题记「事件 10→**28**」，**当前枚举 33 变体**是其后陆续追加 ⇒ 引用时以枚举实数为准） | `nt_neocode_hooks.rs` / `nt_neocode_skill.rs` |
 | CX-X1 / CX-X2 / CX-X3 | ✅ `29480520e` / 免实现 / `6700a1157` | `nt_neocode_permission.rs:380` |
 | D1–D11 | ✅ 全部（`e7fb7bef0`…`5e16636b5`） | `nt_neocode_permission.rs` / `nt_neocode_agent.rs` / `nt_neocode_config.rs` |
 | T1–T10 | ✅ 全部落码（`552ab6832`…`3f1c2fe32`），仅留各设计 defer 残差 | `crates/nt-neocode-rules/` |
