@@ -212,10 +212,21 @@ impl BackgroundLoopHandle {
             .parent()
             .map(|p| p.join("capability_overrides.json"))
             .unwrap_or_else(|| PathBuf::from("capability_overrides.json"));
-        if let Some(ov) =
-            nt_core_capability_tree::registry::CapabilityTreeRegistry::load_overlay_file(&overlay_path)
-        {
-            registry.merge_overlay(&ov);
+        // ⛔ 必须用**带墓碑**的 loader（`load_overlay_strict`）+ `merge_overlay_with_tombstones`：
+        //   旧的 `load_overlay_file` 按 `RegistryExport` 解析 ⇒ 文件里的
+        //   `deleted_nodes` / `deleted_edges` 被 serde **静默丢弃**
+        //   ⇒ 「删了的节点又复活」。这条路径**后面还会写回注册表**
+        //   （`registry.export()` → 原子落盘）⇒ 墓碑被无视 ⇒ 被删节点
+        //   可能被 `auto_scan` 判成缺陷并**持久化回去**。
+        //   （非作者读 2026-10-20 实测缺陷；与 `nt_dispatch_registry.rs` 同一口径。）
+        //   文件不存在 = 没有 overlay（正常）；文件在但坏 ⇒ 如实告警但不中断装载。
+        if overlay_path.is_file() {
+            match nt_core_capability_tree::registry::CapabilityTreeRegistry::load_overlay_strict(
+                &overlay_path,
+            ) {
+                Ok(ov) => registry.merge_overlay_with_tombstones(&ov),
+                Err(e) => log::warn!("[bg] overlay 读取失败（本次忽略其内容）: {e}"),
+            }
         }
         let mut plans = Vec::new();
 
@@ -288,7 +299,7 @@ impl BackgroundLoopHandle {
                 units.extend(extra);
             }
             // 外部趋势观测 (trendshift.io 榜单 — 弱信号, 非熔炼证据)。
-            // ⛔ 与 rea_smelt 分流: 我们从未逆向这些仓, 只知道它 trending。
+            // 与 rea_smelt 分流: 我们从未逆向这些仓, 只知道它 trending。
             //    置信度在读取端封顶 0.45, 与采集端双重保险。
             if let Some(extra) = kb
                 .and_then(|kb| kb.kv_list("trendshift").ok())
@@ -308,7 +319,7 @@ impl BackgroundLoopHandle {
                 let mut cycle = RsiCycle::default();
                 // ── 经验主动注入 (ECC instinct 系统的 NeoTrix 版本) ──
                 // 读最近一次 kept 报告 → 按 kept_ids 找回对应养料 → 注入本轮。
-                // ⛔ 不按报告里的 confidence 直接注入 (那会伪造证据): 必须回到
+                // 不按报告里的 confidence 直接注入 (那会伪造证据): 必须回到
                 //    原始 KV 重新读, 由 EvidenceTier 封顶, 否则注入环节就成了
                 //    「任意数字直通 kept」的旁路。
                 let mut injected_from_report: Vec<NourishmentUnit> = Vec::new();
@@ -411,7 +422,7 @@ impl BackgroundLoopHandle {
                 // DGM lineage 回填 (与 nt_rsi_cycle bin 同语义)。
                 report.parent_cycle = parent_cycle;
                 // epoch 边界推进: 用哨兵集审计门是否过度接受。
-                // ⚠️ 只在「本轮有 kept/discard 结论」时推进 (deferred 不推进,
+                // 只在「本轮有 kept/discard 结论」时推进 (deferred 不推进,
                 //    否则"养料不够"会被误记成"门过松")。
                 let epoch_reason = if report.discard_reason
                     .as_deref()
