@@ -157,4 +157,63 @@
 
 ## 6. 收工自查（必填）
 
-（收工时回填 §8 模板要求各项）
+### 6.1 worktree 去向
+
+- 本窗**新建 1 个** worktree：`<tmp>/nt_clean_verify2`（干净检出复算用，detached 于
+  `3560e932f` + 本轮补丁）⇒ **已按 `nt_worktree_prune_one.sh <path> --now` 定向回收**
+  （`removed: …`），其独立 `CARGO_TARGET_DIR`（`<tmp>/nt_clean_target2`）亦已删除。
+- ⚠️ 回收前该 worktree 带本轮补丁 ⇒ 闸门先拒（脏闸）⇒ 先 `git checkout --` + 清新增文件
+  再回收（补丁已在仓内提交，无信息丢失）。
+- 其余 worktree **均为他窗所建** ⇒ 本窗**未** prune（⛔ 不手删他窗目录）。
+
+### 6.2 未提交改动的去向
+
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| `crates/nt-core-capability-tree/src/nt_term.rs` | 新模块（项类型检查器） | 已提交 `f719d6fde` |
+| `crates/nt-core-capability-tree/src/{lib.rs,main.rs}` | 模块挂载 + `term-check` 子命令 | 已提交 `f719d6fde` |
+| `crates/nt-core-capability-tree/src/{registry.rs,cli.rs}` | 真 delta + 墓碑 + 两个 CLI 子命令 + 写盘守卫 | 已提交 `1148b51d7` |
+| `crates/neotrix-neobot/src/nt_capability_hub.rs` | 解析层 id 线索 | 已提交 `4b2adc072` |
+| `crates/nt-core-capability-tree/src/nt_hub.rs` | `reload_plugin_entries_keeping` | 已提交 `4b2adc072` |
+| `neotrix-core/src/bin/nt_crystal_serve.rs` | kept 上报 + `register_data_cells_report` | 已提交 `4b2adc072` |
+| `neotrix-core/.../nt_data_cell.rs` | 多 op + `field_match` + `H_cache` 配额 | 已提交 `e823a18a6` |
+| `config/cell-{manifests,selftests}/nt.field_filter.pure.json` | 第二个 recipe + 10 例夹具 | 已提交 `e823a18a6` |
+| `plugins/scripts/ops/nt_basis_audit.py` | 闭集对齐 + 动词交叉核对 + 死夹具 | 已提交 `e823a18a6` |
+| `neotrix-core/.../nt_dispatch_registry.rs` | 墓碑感知读点 | 已提交 `9bb604a48` |
+| `docs/architecture/adrs/ADR-…-2026-10-20.md` | 实施记录 V + 过时表述更新 | 已提交 `9bb604a48` |
+| `docs/sessions/2026-10/handoff-parallel-core-round-2026-10-20.md` | 本文件 | 已提交 `9bb604a48`（盖章另计） |
+
+> **他窗文件（未碰、未提交）**：`crates/nt-core-capability-tree/src/{Cargo.toml,dispatch.rs,
+> evolution.rs,market.rs,node.rs,nt_rollback.rs,nt_verdict.rs,planner.rs,spine.rs}`、
+> `crates/nt-core-capability-tree/tests/spine_planner_e2e.rs`、
+> `crates/neotrix-neobot/src/*`（整 crate）、`neotrix-core/src/l5_cognition/nt_mind/
+> nt_mind_background_loop/handlers_maintenance.rs`（**动作 6 的剩余硬前提**，见 §5）、
+> `.neotrix/capability_registry.json` + `capability_overrides.json`、`TODO.yml` 等。
+
+### 6.3 门状态
+
+| 门 | 结果 |
+|---|---|
+| `cargo test -p nt_core_capability_tree --lib` | ✅ **191 passed / 0 failed**（干净检出；本轮新增 ≈30 测） |
+| `cargo test -p neotrix-neobot --lib nt_capability_hub` | ✅ **20 passed / 0 failed**（干净检出） |
+| `cargo test -p neotrix --bin nt-crystal-serve` | ✅ **10 passed / 0 failed**（干净检出） |
+| `cargo test -p neotrix --lib nt_data_cell` | ✅ **20 passed / 0 failed**（干净检出） |
+| `cargo test -p neotrix --lib`（全量） | ❌ 红在他窗 WIP（`nt_trade_idempotency.rs` 等；本窗文件不在报错列表） |
+| `python3 plugins/scripts/ops/nt_lock_audit.py` | ✅ 可疑 **0** 处 |
+| `nt_basis_audit.py` | ✅ PASS（`recipes=2/128`，含**动词交叉核对**；`--selftest` 23 死夹具红 / 1 活夹具绿） |
+| `nt_square_audit.py` | ✅ PASS（`derived=0` 诚实缺口，16 格闭合） |
+| `nt_registry_audit.py` | ✅ PASS（71/71/71，skills 71/70，market 7/7） |
+| `nt_kernel_surface_audit.py` | ✅ PASS（`new_traits=0` ⇒ 四流都没往锚点文件加 trait） |
+| `check-layer-deps.sh --strict` | ✅ PASS（0 violations） |
+| `check-naming.sh` | ✅ 存量 1528（-2） |
+| `nt_worktree_gate.sh check` | exit=0 |
+
+### 6.4 记录硬核验
+
+- ✅ **关键动作当轮硬验**：提交后 `git cat-file -t <hash>` 逐个实测（5 个提交全部 `commit`）；
+  `git show --stat` 逐个核对文件清单；`git log -S '<流独有符号>'` 归属自查（4 个符号各命中对应提交）。
+- ✅ **时间戳实测**：`date` 现取。
+- ✅ **三载体对账**：TODO.yml **他窗在改** ⇒ 本窗**未动**（⛔ 不碰他窗脏文件）；
+  本窗任务登记在 ADR §7 实施记录 V + 本交接件。
+- ✅ **重章**：`nt_handoff_attest.py stamp` + `verify` rc=0（改动后重章）。
+
