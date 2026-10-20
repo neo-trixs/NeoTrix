@@ -83,7 +83,8 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **B3** | windows 腿编译验收 2/2 | CI windows job 全绿 | 需 CI 环境 |
 | **B4** | windows ledger 42 条修复收口（他窗遗留 15 条） | ledger 逐条闭合 | 需 windows 复验 |
 | **B5** | integration 红面收敛（16 bin / 32 测试：A 类 10 / B 类真漂移 19 / C 类 flake 3 / D 类 SIGSEGV+慢例） | 逐类归零 | 需专用窗口 |
-| **B6** ⏳ | bench 取得真实 rc | bench 进程 rc=0 | **第 6 次（12:4x，干净 worktree + 独立 release target）仍未取得**：编到 582 crate 后被**主动终止**（与验证构建并发时机器仅剩 121 MB free，已实证 3 并发 rustc ⇒ OOM `signal 9`；终止后内存回 6.3 GB、验证构建随即全绿）⇒ **六次均无 rc**；需独立机器/低优先级专用窗口，且**不可与其它构建并发** |
+| **B6** ⏳ | bench 取得真实 rc | bench 进程 rc=0 | **第 7 次（18:30–19:25，干净 worktree + 独立 release target + `nice -n 19`）仍无 rc**：起跑时机器确实静（free 5.1 GB），但 19:17 起他窗同期起编译 ⇒ 并发 rustc=11（**十个全在编 neotrix**）⇒ free 掉到 134 MB ⇒ 19:25 **主动终止**（并发 10→4，保护他窗）。**⇒ 根因是「需全程独占」不是「需择时」**；⛔ `nice -n 19` 只降 CPU 权重、**不降内存** ⇒ 对 OOM 无保护。**正解：专用机 / 独占窗口**（期间其它窗不起编译）。
+> ⛔ 第 6 次（12:4x，干净 worktree + 独立 release target）仍未取得**：编到 582 crate 后被**主动终止**（与验证构建并发时机器仅剩 121 MB free，已实证 3 并发 rustc ⇒ OOM `signal 9`；终止后内存回 6.3 GB、验证构建随即全绿）⇒ **六次均无 rc**；需独立机器/低优先级专用窗口，且**不可与其它构建并发** |
 | **B7** | security-wiring zero-consumer triage 余 235 条（nt_shield 18 高优先） | 每条有 zone 裁决 | 大批量，需专用窗口 |
 | **B8** | `ci-clippy-1.99-lint-drift` 1.99 升级演练 140 条 | 演练后 CI 绿 | **与 B1 口径不同**（B1 = 本地 1.95 的 126 条；B8 = CI 钉版 1.94→1.99 的 140 条） |
 
