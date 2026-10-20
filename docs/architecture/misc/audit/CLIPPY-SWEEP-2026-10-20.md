@@ -372,3 +372,25 @@ bash plugins/scripts/check-fmt-baseline.sh --strict         # 2097 基线不得�
 
 ---
 生成：2026-10-20 · 工具链 `1.95.0 (59807616e 2026-04-14)` · 原始日志为当次临时文件，本文件为稳定副本。
+
+---
+
+> ## 🖊️ 执行状态（2026-10-20 14:2x–15:0x，裁决 R1 两笔）
+>
+> | 批次 | 内容 | 提交 |
+> |---|---|---|
+> | 机器可改批 | `cargo clippy --fix --lib -p neotrix -- --no-deps` ⇒ 43 条（126 → 83），27 文件 | `d32d49aac` |
+> | 人工批 | 76 降序 `sort_by` → `sort_by_key(Reverse)` ＋ 3 `manual_checked_ops` → `checked_div` ＋ 1 冗余括号 ＋ 1 德摩根 ＋ 1 `while let` ＋ 1 `await_holding_lock`（**单点 allow + 理由**）⇒ 83 → 3 | `7d69e70ef` |
+>
+> **验证（干净 worktree）**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**；
+> `cargo test -p neotrix --lib` ⇒ **14395 passed / 0 failed**（41 ignored）⇒ 排序改动未破坏任何依赖次序的测试。
+>
+> **⛔ 未清 3 条**：`neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs`
+> （`recent.sort_by` / `by_recency.sort_by` / `ranked.sort_by` 三处降序）——
+> 该文件在执行时正被他窗 WIP 占用（+347 行「第六意识层」在途，`find -mmin` 命中）
+> ⇒ 按「文件归属约定」**不代改、不夹带**。**CI clippy 腿要真全绿，还差这 3 条**：
+> 他窗提交后由任一窗按同一手法补（`sort_by_key(|b| std::cmp::Reverse(b.K))`）。
+>
+> **语义不变性说明**：降序 `sort_by(|a,b| b.K.cmp(&a.K))` ≡ `sort_by_key(|b| Reverse(b.K))`
+> ——两者皆**稳定**排序、键为纯读取，相等元素相对次序不变；`checked_div(...).unwrap_or(0)`
+> 与原 `if x > 0 { a / x } else { 同值 }` 的除零分支一致 ⇒ 零行为变化、零 panic。

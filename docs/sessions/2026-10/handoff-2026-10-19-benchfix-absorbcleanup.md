@@ -708,6 +708,33 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 
 ---
 
+## §17 建议 2 执行：clippy 126 清账（两笔，126 → 3）
+
+按裁决书 **R1**（`ADJUDICATION-2026-10-20.md`）执行，条件全部满足后才动手：
+单窗专做 · 提交时 **87/87 文件 clean**（实测；唯一例外是执行中途被他窗接手的
+`nt_crystal_core/consciousness.rs`）· 机器可改批与人工批**分两笔提交** ·
+验证一律用 `RUSTFLAGS="-D warnings"`（裸跑 rc=0 是假绿）。
+
+| 批次 | 内容 | 提交 |
+|---|---|---|
+| 机器可改批 | `cargo clippy --fix` ⇒ 43 条（126 → 83），27 文件，+78/−118 | `d32d49aac` |
+| 人工批 | 76 降序 `sort_by` → `sort_by_key(Reverse)` ＋ 3 `manual_checked_ops` → `checked_div` ＋ 1 冗余括号 ＋ 1 德摩根 ＋ 1 `while let` ＋ 1 `await_holding_lock`（**单点 allow + 理由**）⇒ 83 → 3 | `7d69e70ef` |
+
+**验证（干净 worktree @HEAD+本批）**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib`
+⇒ **rc=0**；`cargo test -p neotrix --lib` ⇒ **14395 passed / 0 failed**（41 ignored，66.39s）
+⇒ 76 处排序改动**未破坏任何依赖次序的测试**。
+
+**⛔ 余 3 条**：`nt_crystal_core/consciousness.rs`（三处降序 `sort_by`）—— 执行时该文件
+正被他窗 WIP 占用（+347 行「第六意识层」在途）⇒ 不代改、不夹带。
+⇒ **CI clippy 腿要真全绿还差这 3 条**，他窗提交后按同一手法补即可。
+
+**⛔ 途中的一次自纠（方法论）**：批量改写脚本首版把 `kb`（b 侧表达式）与 `ka`（a 侧表达式）
+直接比较，**漏剥 `a.`/`b.` 前缀** ⇒ 76 处全部被跳过（0 改写）；第二次跑仍错（`kb` 实为
+`b.score` 含前缀）⇒ 第三次剥前缀后才命中 71 处。教训：**批量改写必须先做「匹配数自检」**
+（本窗：可机械改写 71 / 需人工 5），否则会「静默跳过 0 处」而不报错。
+
+---
+
 ## §16 neocode 成熟度复核 + 后续任务总表（2026-10-20 12:1x–14:2x）
 
 **新正典**：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`（233 行）
