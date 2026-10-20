@@ -458,8 +458,8 @@ pub fn idempotency_key_of(req: &Request) -> Option<String> {
 /// - 同 key + **同**请求（method+path+body 哈希相同）⇒ **重放**首次响应；
 /// - 同 key + **异**请求 ⇒ **409**（key 复用但请求不同 ⇒ 拒绝，不静默覆盖）。
 ///
-/// ⛔ 幂等存储故障 ⇒ **fail-closed 503**（放行等于允许重复写 ⇒ 与幂等语义相反）。
-/// ⛔ 只对**贸易面 POST** 生效（GET 天然幂等；其它面不改行为）。
+/// 幂等存储故障 ⇒ **fail-closed 503**（放行等于允许重复写 ⇒ 与幂等语义相反）。
+/// 只对**贸易面 POST** 生效（GET 天然幂等；其它面不改行为）。
 async fn trade_idempotency_middleware(
     axum::extract::State(state): axum::extract::State<AppState>,
     req: Request,
@@ -493,12 +493,13 @@ async fn trade_idempotency_middleware(
         &method, &path, &bytes,
     );
 
-    // 裁决（业务写之前）。
-    match state.trade_idempotency.check(&key, &hash) {
+    // 裁决（业务写之前）—— `reserve` 是**原子占位**，不是只读查：
+    // 只读查 + 事后写回挡不住并发（两个同键请求可同时看到「无记录」⇒ 各建一单）。
+    match state.trade_idempotency.reserve(&key, &hash) {
         Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::Proceed) => {}
         Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::Replay { status, content_type, body }) => {
             // 重放：返回首次响应，并打上重放标记（调用方据此知道「没有新写」）。
-            // ⚠️ `Content-Type` 必须**原样带回**（⛔ 否则 JSON 会被当纯文本发回）。
+            // `Content-Type` 必须**原样带回**（否则 JSON 会被当纯文本发回）。
             let status = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
             let mut resp = Response::builder()
                 .status(status)
@@ -521,6 +522,17 @@ async fn trade_idempotency_middleware(
                 axum::http::HeaderValue::from_static("true"),
             );
             return resp;
+        }
+        Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::InFlight) => {
+            // 同键同参但**另一个请求正在处理** ⇒ 不得再建一单（回 409；客户端可稍后重试）。
+            return (
+                StatusCode::CONFLICT,
+                axum::response::Json(serde_json::json!({
+                    "error": "idempotency_in_flight",
+                    "message": "A request with the same Idempotency-Key is still in progress"
+                })),
+            )
+                .into_response();
         }
         Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::Conflict) => {
             return (
@@ -566,10 +578,12 @@ async fn trade_idempotency_middleware(
                 let text = String::from_utf8_lossy(&b).into_owned();
                 if let Err(e) = state
                     .trade_idempotency
-                    .remember(&key, &hash, status.as_u16(), &content_type, &text)
+                    .complete(&key, &hash, status.as_u16(), &content_type, &text)
                 {
-                    // 记录失败**不改判**本次响应（业务写已成功）⇒ 只记日志。
-                    log::error!("[web] trade idempotency remember failed (key={key}): {e}");
+                    // 落账失败**不改判**本次响应（业务写已成功）⇒ 只记日志。
+                    // 后果：占位仍是 `PENDING` ⇒ 同键重放会得 409（而非重复写）⇒
+                    // **偏保守**（宁可拒一次，不重复建单）。
+                    log::error!("[web] trade idempotency complete failed (key={key}): {e}");
                 }
                 let mut resp = Response::from_parts(resp_parts, axum::body::Body::from(b));
                 resp.headers_mut().insert(
@@ -584,6 +598,10 @@ async fn trade_idempotency_middleware(
             }
         }
     } else {
+        // 业务写**失败** ⇒ 释放占位 ⇒ 同键重试仍有机会成功（失败不缓存）。
+        if let Err(e) = state.trade_idempotency.release(&key) {
+            log::error!("[web] trade idempotency release failed (key={key}): {e}");
+        }
         resp
     }
 }
@@ -1033,7 +1051,7 @@ pub async fn start_server_with(
         ))),
         // 贸易面写请求幂等存储（2026-10-20 建议 8 / D4）：
         //   路径优先级：`NEOTRIX_TRADE_IDEMPOTENCY_DB` > `<NEOTRIX_TRADE_DB>.idem` > 内存库。
-        //   ⛔ 未配 ⇒ **内存库**：跨重启失效 ⇒ 日志**明说**（不静默）。
+        //   未配 ⇒ **内存库**：跨重启失效 ⇒ 日志**明说**（不静默）。
         trade_idempotency: Arc::new({
             let explicit = std::env::var("NEOTRIX_TRADE_IDEMPOTENCY_DB").ok();
             let trade_db = std::env::var("NEOTRIX_TRADE_DB").ok();

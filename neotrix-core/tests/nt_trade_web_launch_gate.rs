@@ -379,3 +379,52 @@ async fn trade_write_without_idempotency_key_is_unchanged() {
         "无 key ⇒ 不加重放标记（行为不变）；raw={raw1}"
     );
 }
+
+/// D4-4：**并发同键 ⇒ 只能建一单**（其余为重放或 `idempotency_in_flight` 的 409）。
+///
+/// 这是 D4 审计判据里的「20 并发同 key ⇒ 只 1 行」：**只读裁决 + 事后写回挡不住并发**
+/// （两个同键请求可同时看到「无记录」⇒ 各建一单）⇒ 必须**原子占位**。
+#[tokio::test]
+async fn trade_write_concurrent_same_key_creates_only_one() {
+    let addr = spawn_core(test_state(Some("t0k"), 300)).await;
+    let body = serde_json::json!({"company_name": "RACE-IDEM", "country": "CN"});
+    let mut tasks = Vec::new();
+    for _ in 0..20 {
+        let addr = addr;
+        let body = body.clone();
+        tasks.push(tokio::spawn(async move {
+            http_post(
+                addr,
+                "/v1/trade/customers",
+                Some("Bearer t0k"),
+                Some("idem-race-key"),
+                &body,
+            )
+            .await
+        }));
+    }
+    let mut wrote = 0usize; // 真正发生业务写的次数（`Idempotent-Replay: false`）
+    let mut replayed = 0usize; // 重放（`Idempotent-Replay: true`）
+    let mut inflight = 0usize; // 并发中被拒（409 idempotency_in_flight）
+    for t in tasks {
+        let (status, raw, _body) = t.await.expect("join");
+        if header_has(&raw, "Idempotent-Replay", "false") {
+            wrote += 1;
+        } else if header_has(&raw, "Idempotent-Replay", "true") {
+            replayed += 1;
+        } else if status == 409 && raw.contains("idempotency_in_flight") {
+            inflight += 1;
+        } else {
+            panic!("意外响应：status={status} raw={raw}");
+        }
+    }
+    assert_eq!(
+        wrote, 1,
+        "并发同键**必须只发生一次业务写**（wrote={wrote} replayed={replayed} inflight={inflight}）"
+    );
+    assert_eq!(
+        wrote + replayed + inflight,
+        20,
+        "20 个请求都要有明确归宿（写/重放/并发拒绝），不得有静默放过"
+    );
+}

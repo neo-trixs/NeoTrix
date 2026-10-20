@@ -10,7 +10,7 @@ use super::nt_affect::{NtAffect, NtAffectPoint, AFFECT_TRAIL_CAP};
 use super::nt_forgetting::{NtMemoryVars, NtReconstruction};
 use super::nt_belief::{NtBeliefChange, NtBeliefEvent, NtBeliefEventKind, NtBeliefState};
 use super::nt_persona::{
-    derive_persona, revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
+    revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
     NtRelationView,
 };
 use super::nt_recall::{NtRecallIndex, NtSearchHit, FTS5_MIN_CORPUS};
