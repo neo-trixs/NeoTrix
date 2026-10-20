@@ -5,7 +5,8 @@
 - 窗口：`harness2`
 - 分支：`feat/multi-agent-absorb-2026-10-08`（**未 push**）
 - 交接时间：`2026-10-20 10:06:53`（`date` 现取）
-- 本批提交：`ddafc70607ce8ef4431470dfcc9760f99d87e283`（`git cat-file -t` → `commit` 实测）
+- 本批提交：`ddafc7060`（框架）+ `63240c8fb`（冒烟发现的修复）
+  （`git cat-file -t ddafc70607ce8ef4431470dfcc9760f99d87e283` / `git cat-file -t 63240c8fb` → `commit` 实测）
 
 ## 2. 目标（一句话）
 
@@ -20,7 +21,7 @@
     （2026-10-14T02:22:49Z，trees API 实测）。
   - `YuJunZhiXue/dsh-purge` = **商业软件许可** ⚠️ —— **原判 MIT 已被证伪**，见 §3.1。
   - `pj` 语料无 LICENSE ⇒ 只取方法论（本批不重做，见 §3.2）。
-- [x] **执行体** `plugins/scripts/ops/nt_harness.py`（1040 行，stdlib-only）
+- [x] **执行体** `plugins/scripts/ops/nt_harness.py`（1058 行，stdlib-only）
   - 命令：`init / record / verify / select / adopt / prune / scan / status / --selftest`
   - 不变量：`R=4k / P=3k`；**先查重复标签再查计数**；冻结输入 sha256；可编辑面白名单；
     棘轮（≥ baseline）；`EXPERIENCE` 三字段非空；禁用标记；always-on 帽；
@@ -36,6 +37,9 @@
   `AGENTS.md` Skill Routing +1 行
 - [x] **吸收账** `docs/architecture/absorption/ABSORPTION-HARNESS2-2026-10-20.md`
   （含 §5 dsh-purge 许可更正 + 覆盖对账、§6 pj 接线、§7 诚实缺口、§8 回访条件）
+- [x] **真仓冒烟**（合成评测器，只为验证链路）：`init → 7×record → verify(PASS) →
+  select → adopt → status → prune` 在真面/真仓根跑通；当场发现「候选树必须完整」
+  这一未写明的要求 ⇒ 改错误信息 + 新增死夹具 `adopt_incomplete_tree`（21→22）。
 
 ### 3.1 dsh-purge 许可更正（⛔ 不删原判）
 
@@ -66,6 +70,7 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
    评测器 `cargo test -p nt-jailbreak-detect --test heldout_eval -- --nocapture`，
    k=1 ⇒ 记 4 条 rollout + 3 条 session，再 `verify`/`select`/`adopt`。
    ⛔ 账本必须真实（伪造比不跑更糟）。跑前先确认机器空载（禁多窗并发全量构建）。
+   机制链路已由本批冒烟证明可跑（合成 score），**缺的只是真实评测数字与真实候选**。
 2. **隧道/反弹 shell 判据**：dsh-purge 的 24 个 skill 名对账后发现的唯一新维度，
    挂到威胁矩阵 P-2-005（工具调用策略修改）下补判据，与 pj 台账 R2 的
    `ThreatCategory` 扩展**同批**做（⛔ 不另立威胁引擎）。
@@ -129,7 +134,8 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 | 门 | 结果 |
 |---|---|
 | `python3 -m py_compile plugins/scripts/ops/nt_harness.py` | OK |
-| `nt_harness.py --selftest` | **21/21 passed** |
+| `nt_harness.py --selftest` | **22/22 passed** |
+| 真仓冒烟（合成 score） | init/record/verify/select/adopt/status/prune 全链路 rc=0；`frozen_files=6`、`R=4/P=3` |
 | `check-capability-scripts.sh nt_harness.py` | PASS |
 | `nt_harness.py scan --mode repo --strict` | **PASS**（`always_on_chars=12023/14000`、`editable_files=86`） |
 | `nt_find.py --audit` | 99 tasks，全部工具路径存在 |
@@ -139,7 +145,7 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 ### 8.4 记录硬核验
 
-- ☑ **关键动作当轮硬验**：`git cat-file -t ddafc7060` → `commit`；
+- ☑ **关键动作当轮硬验**：`git cat-file -t ddafc7060` / `63240c8fb` → `commit`；
   `git show --name-only` 逐条核对 15 个文件**全是本批的**（`git log -S "recursive-harness"` 也命中本提交）。
 - ☑ **时间戳实测**：`date` = `2026-10-20 10:06:53`。
 - ☑ **三载体对账**：本批为**吸收类 + 工具类**，未改 `TODO.yml`（吸收不进任务台账）；
@@ -152,6 +158,6 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 | 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
 |---|---|---|---|---|
-| （待一位非本窗作者补读） | — | — | — | 建议抽检：① `git cat-file -t ddafc7060`；② `nt_harness.py --selftest` 是否真 21/21；③ `corpus-2026-10-22.tsv` 是否仍在工作树未被本批纳入；④ `repos.csv` 的 dsh-purge 行是否已改判 |
+| （待一位非本窗作者补读） | — | — | — | 建议抽检：① `git cat-file -t ddafc7060`；② `nt_harness.py --selftest` 是否真 22/22；③ `corpus-2026-10-22.tsv` 是否仍在工作树未被本批纳入；④ `repos.csv` 的 dsh-purge 行是否已改判 |
 
 > ⛔ 本节为空 = 本件**尚未**取得「可采信」资格（R-GRAN-3 / §8.5 基线）。
