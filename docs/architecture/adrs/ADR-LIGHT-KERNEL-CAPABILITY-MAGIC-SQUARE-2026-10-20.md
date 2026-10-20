@@ -724,9 +724,13 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >   - 动作 6（`capability_overrides.json` 真 delta）**仍未做** —— 三个前提
 >     （预合并基础副本、`merge_overlay` 的删除/tombstone 语义、干净的实时 overlay）
 >     未同时满足；`merge_overlay` 至今只支持**增**节点/边，**删不掉**。
+>     ⏩ **2026-10-20 并行轮进展**：删除/tombstone 语义 + 真 delta **代码侧已做**
+>     （实施记录 V 的 B 流）；**写路径仍不动**（实时 overlay 仍脏）+ 剩两个读点要切。
 >   - 插件「清单写坏 ⇒ 该条能力消失」仍在（解析层跳过坏文件 ⇒ 该 id 不在新集合里
 >     ⇒ 被摘）。**同层其他能力不受牵连**（已由新测固定），但**该条**不会像旧执行器那样
 >     继续服役 —— 要「坏清单保活」需解析层回传失败文件的 id 线索（未做）。
+>     ⏩ **2026-10-20 并行轮进展**：该项**已做**（实施记录 V 的 C 流：写坏 ⇒ 保活旧执行器
+>     + 如实上报 `kept`；文件被删 ⇒ 照常消失）。
 >
 > **P0 实施记录 III（2026-10-20，接续窗）—— 市场清单热重载（两个平面语义对齐）**
 >
@@ -769,6 +773,89 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >     响应新增 `market: {rolled_back, entries, error, rollback_ready}`。
 > - **仍然未做**：市场清单的**回滚栈不跨进程**（与插件侧同，重启即丢）；
 >   插件侧回滚的是**执行器**，市场侧回滚的是**清单**（两者不可互换）。
+>
+> **P1/P2 实施记录 V（2026-10-20，并行轮）—— 四个余项并行推进**
+>
+> > 上一窗（接续窗）把「热层」侧的余项做完（P0 硬验收 + 无 fail-closed 窗口 +
+> > 市场热更/回滚 + 非作者读实证的复活缺陷修复）后，剩下的是 **P1/P2 的真身**。
+> > 本轮**并行**派 4 条互不重叠的流（**文件所有权不交叉**，子代理**不提交**，
+> > 统一由主代理复核 → 干净检出验证 → 提交）：
+> >
+> > | 流 | 目标 | 独占文件 |
+> > |---|---|---|
+> > | A | **项类型检查器**（§4.5.4 的项语言；§4.5.4 明写「类型检查器必须在核」）—— 解析 + 合一 + 描述长度预算 + `Hole` 线索 | `crates/nt-core-capability-tree/src/nt_term.rs`（新）、`lib.rs`、`main.rs` |
+> > | B | **动作 6 的代码侧**：`merge_overlay` 的**删除/tombstone 语义** + **真 delta**（只存差异）+ 应用方向 | `crates/nt-core-capability-tree/src/registry.rs`、`cli.rs` |
+> > | C | **插件「坏清单保活」**：解析层回传失败文件的 **id 线索** ⇒ 写坏的那条**保留旧执行器**（与「文件被删 ⇒ 能力消失」严格区分） | `crates/neotrix-neobot/src/nt_capability_hub.rs`、`crates/nt-core-capability-tree/src/nt_hub.rs`、`neotrix-core/src/bin/nt_crystal_serve.rs` |
+> > | D | **DataCell P1/P2**：多 op pipeline（合取组合 + `field_match` 谓词）、**`H_cache` 运行期配额强制**（值来自基台账）、**第二个 recipe** | `neotrix-core/…/plugins/nt_data_cell.rs`、`config/cell-*`、`plugins/scripts/ops/nt_basis_audit.py` |
+> >
+> > **约束（写进每条派工）**：不改他窗脏文件；⛔ 不碰 `.neotrix/*.json`；
+> > ⛔ 不 `git add/commit`；⛔ 不在 `spine.rs`/`nt_hub.rs` 新增 trait（kernel-surface 门 0 增棘轮）；
+> > ⛔ 不跑 `--all-targets` 全量（共享 target 目录 + 他窗 WIP）。
+> >
+> > **诚实边界**：幻方 `derived` 仍**大概率是 0** —— 迁移一格的前提是
+> > 「recipe 的 `provides` 与该格端口**逐字相同**且 recipe 真的实现了那个契约」，
+> > 当前试点 recipe 的端口（`flow.match.v1`）与 16 格端口不同族 ⇒
+> > **不许为了 `derived>0` 把语义不对的格改成 derived**（那是伪造）。
+>
+> **P1/P2 实施记录 V（2026-10-20，并行轮）—— 四流落地（结果）**
+>
+> - **A 流：项类型检查器（核内）** —— 新模块
+>   `crates/nt-core-capability-tree/src/nt_term.rs`（2,265 行）：
+>   项语言解析（前缀 s-表达式）+ 类型变量**合一**（含 occurs check）+
+>   **规则全部来自基台账的 law `signature`**（检查器**不内联**任何规则）+
+>   描述长度预算（叶子 1 / 内部 1+子项和）+ `Hole` 线索（列出已考察的 primitive）。
+>   - 关键取舍：**`Any` 是不透明具体类型，不是通配**（否则任何 goal 都满足 ⇒
+>     类型检查退化成恒真门，比没有门更危险）。
+>   - **生产接线**：`neotrix-capability term-check --term '<项>' [--goal] [--budget]`
+>     （成功退出码 0 / 失败非 0，失败原因含缺失 primitive 线索）。
+>   - **闭集门（我补的）**：`nt_term::tests::仓内每份CellManifest的项都必须类型正确`
+>     ⇒ 拿**仓里现存的清单**当语料跑一遍（语料坏了门就红）；
+>     **变异探针实证**：喂一份含 `p.nonexistent.kernel` 的清单 ⇒ 门红（已还原）。
+> - **B 流：动作 6 代码侧（真 delta）** ——
+>   `merge_overlay` 保留旧签名（跨 crate 兼容）⇒ 新增 `merge_overlay_with_tombstones`
+>   （**删除语义**：顶层 `deleted_nodes` / `deleted_edges` 墓碑；删节点 ⇒ **级联删边**）；
+>   新增 `compute_delta` / `apply_delta` / `semantically_equal`
+>   ⇒ **核心不变式**：`apply_delta(base, delta(base, overlay)) == merge(base, overlay)`。
+>   - **生产接线**：`neotrix-capability registry-delta --base --overlay [--output]` 与
+>     `registry-apply-delta --base --delta [--output]`（**只读**：绝不写回注册表，
+>     且**拒绝**写实时路径）。
+>   - ⛔ **`save_registry` 仍是全量快照写**（实时 overlay 仍被他窗改脏 ⇒ 不改写路径）。
+> - **C 流：插件「坏清单保活」** —— 解析层回传**失败文件的 id 线索**
+>   （三级：清单 `name` 权威 > 文件名 stem 推断（且目录约定未被证伪）> 不给线索）；
+>   枢纽新增 `reload_plugin_entries_keeping` ⇒ 写坏的那条**保留旧执行器**，
+>   而**文件被删** ⇒ 照常消失（两者严格区分）。
+>   - 响应新增 `kept`（本次保活的 id）+ `bad_manifests[].id_hint`；
+>     变异探针 3 条（去掉 keep 过滤 / 线索恒 None / 宿主不传保留清单 ⇒ 各自见红）。
+>   - ⚠️ 取舍：保活的是**旧执行器**（清单改了要等修好才生效），且
+>     **文件名 ≠ 清单 `name` ⇒ 约定被证伪 ⇒ 不保活**（宁可消失也不复活错的 id）。
+> - **D 流：DataCell P1/P2** ——
+>   **多 op pipeline**（有序 op、同一输入、**合取**、**不短路**
+>   ⇒ 「判不了」不会被前面的 `false` 掩盖）+ 新动词 `field_match`
+>   （6 个比较符，**不是表达式求值**）+ **`H_cache` 运行期配额强制**
+>   （值来自 `config/capability-basis.json`，Rust 里**无硬编码配额**；
+>   超限**整批拒绝**；基台账读不到 ⇒ 拒绝装载）+ **第二个 recipe**
+>   `nt.field_filter.pure`（3 个 op 合取）+ 10 例可执行夹具。
+>   - **闭集一致性不是靠约定**：门 `nt_basis_audit.py` **回读 Rust 常量**
+>     （`PURE_OPS` / `FIELD_CMP_OPS`）逐字比对，不一致 ⇒ 判红（解析不出来也判红）。
+>   - **幻方 `derived` 仍 = 0**（诚实缺口）：两条 recipe 的端口
+>     （`flow.match.v1` / `field.match.v1`）与 16 格端口**逐字不同**
+>     ⇒ 台账**一个字节未改**（不许为了 derived>0 伪造）。
+> - **主代理整合**：serve 侧改用 `register_data_cells_report`（三态：装载/被拒/登记失败）
+>   ⇒ `H_cache` 配额拒绝在启动日志里**看得见**；并补上
+>   `nt_dispatch_registry.rs` 的**墓碑感知读点**（旧的 `load_overlay_file` 会丢墓碑 ⇒
+>   「删了又复活」）—— ⚠️ 另一个读点 `handlers_maintenance.rs` 当时**被他窗在改**
+>   ⇒ ⛔ 未动（**这是动作 6 落地的剩余硬前提**）。
+> - **本轮暴露的台账矛盾（诚实记账，未悄悄改语义）**：
+>   ① `l.compress` 的签名 `{A_i -> B_i} -> ((A, Sigma) -> B)` **自相矛盾**
+>   （结果侧的 `A`/`B` 与族侧不同名 ⇒ 零信息量）⇒ 建议台账改成
+>   `{A_i -> B_i} -> ((A_i, Sigma) -> B_i)`；
+>   ② ADR §4.5.3 要求 `alt`/`adapt`/`compress` 声明策略/契约/收益，
+>   但 §4.5.4 的语法**没有承载它们的槽位**；
+>   ③ `l.par` 的 `requires` 缺「效果合并策略」；
+>   ④ 基里 9 个 primitive 契约全是 `Any -> Any` ⇒ 类型系统只能核**结构**，
+>   核不了数据形状，且 `bind`/`guard` 在当前基上**无 primitive 可用**（如实报 `Hole`）。
+
+
 >
 > **P0 实施记录 IV（2026-10-20，接续窗）—— 非作者读实证的缺陷与修复**
 >

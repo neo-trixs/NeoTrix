@@ -37,10 +37,18 @@ pub fn load_capability_registry() -> Option<nt_core_capability_tree::registry::C
         .parent()
         .map(|p| p.join("capability_overrides.json"))
         .unwrap_or_else(|| std::path::PathBuf::from("capability_overrides.json"));
-    if let Some(ov) =
-        nt_core_capability_tree::registry::CapabilityTreeRegistry::load_overlay_file(&overlay_path)
-    {
-        registry.merge_overlay(&ov);
+    // 必须用**带墓碑**的 loader（`load_overlay_strict`）+ `merge_overlay_with_tombstones`：
+    //   旧的 `load_overlay_file` 按 `RegistryExport` 解析 ⇒ 文件里的
+    //   `deleted_nodes` / `deleted_edges` 被 serde **静默丢弃**
+    //   ⇒ 「删了的节点又复活」（ADR P0 动作 6 的硬前提）。
+    //   文件不存在 = 没有 overlay（正常，不算错）；文件在但坏 ⇒ 如实告警但不中断装载。
+    if overlay_path.is_file() {
+        match nt_core_capability_tree::registry::CapabilityTreeRegistry::load_overlay_strict(
+            &overlay_path,
+        ) {
+            Ok(ov) => registry.merge_overlay_with_tombstones(&ov),
+            Err(e) => log::warn!("[dispatch] overlay 读取失败（本次忽略其内容）: {e}"),
+        }
     }
     Some(registry)
 }
