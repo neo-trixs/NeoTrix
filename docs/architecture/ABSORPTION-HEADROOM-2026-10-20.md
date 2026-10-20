@@ -203,6 +203,12 @@ git log -S 'nt_context_shrink' --oneline --all -- neotrix-core/src .neotrix docs
   **69 passed / 0 failed**，rc=0；含
   `test_egress_event_line_carries_shrink_stats`。过滤词 `egress` 同时命中
   `regression` 系列，69 不是出口账专属条数。
+- overlay 真探针（临时副本，`--registry <tmp>`，避免写回主树）：
+  `get nt_io_provider::context_shrink` **rc=0**，返回节点
+  `provides=[context_shrink, tool_output_compression]`、`constellation=c1unittest`，
+  metadata 已含 `source_code_skip` / `call_provider_traced`；临时副本 327 nodes。
+- 主树全量：`cargo test -p neotrix --lib` **14369 passed / 0 failed / 41 ignored**，
+  rc=0；`cargo check --all-targets -p neotrix` **rc=0**（2m 17s）。
 
 审计判据：① 单测/报表全绿；② 装饰器测试证明 inner provider 看到的是压缩后
 内容；③ 出口账测试证明 `shrink_saved_chars = original - kept` 且旧行不误报；

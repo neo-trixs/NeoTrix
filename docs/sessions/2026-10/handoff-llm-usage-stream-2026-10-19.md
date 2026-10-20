@@ -612,6 +612,10 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
 
 ## 12. 2026-10-20 第五轮：Headroom 上下文压缩 + 对话主路径 + 自我循环反馈
 
+> **收尾交接**：本轮未完成任务（feature 门复跑、agent 路径出口账、真实流量）
+> 已单独整理到 `docs/sessions/2026-10/handoff-headroom-wrapup-2026-10-20.md`；
+> 新对话优先读该文件 §2。
+
 ### 12.1 任务与裁决
 
 吸收 `headroomlabs-ai/headroom`（Apache-2.0，main tree
@@ -628,7 +632,7 @@ provider 无关、化为已有节点、零新建平行模块，并同会话接�
 
 | # | 落点 | 内容 |
 |---|---|---|
-| 1 | `gateway/nt_context_shrink.rs`（新，untracked→待提交） | 配置/JSON 无损表格/有损采样/日志压缩/源码跳过守卫/可恢复存储/15 单测/`ShrinkKind`+`ShrinkStats`/`ShrinkProvider` |
+| 1 | `gateway/nt_context_shrink.rs`（新，已提交 `492eea3c7`） | 配置/JSON 无损表格/有损采样/日志压缩/源码跳过守卫/可恢复存储/15 单测/`ShrinkKind`+`ShrinkStats`/`ShrinkProvider` |
 | 2 | `gateway/execution.rs` | `call_provider_traced` 与 `call_provider_stream` 返回 `(Result, ShrinkStats)`；压缩在隐私闸 + 插件 `pre_request` 之后、provider 之前 |
 | 3 | `nt_io_neocodex/provider.rs` | `to_llm_provider()` 返回 `ShrinkProvider::new(provider, name)`——对话主路径接线 |
 | 4 | `gateway/types.rs` | `CallEvent.shrink: ShrinkStats` |
@@ -676,9 +680,13 @@ provider 无关、化为已有节点、零新建平行模块，并同会话接�
 | 出口账单测 | `cargo test -p neotrix --lib egress -- --test-threads=1`（同上） | **PASS**：`69 passed; 0 failed`，rc=0；其中 `test_egress_event_line_carries_shrink_stats` **ok**。注：过滤词 `egress` 也命中 `regression` 系列，69 不是出口账专属条数 |
 | 报表合成夹具 | `python3 plugins/scripts/ops/nt_egress_report.py --selftest` | **PASS**（本轮已跑） |
 | overlay JSON | `python3 -m json.tool .neotrix/capability_overrides.json` | **通过**（327 nodes / 43 edges；节点唯一） |
-| 全量 lib | `cargo test -p neotrix --lib`（cwd `neotrix-core/`） | 待跑（定向测试通过后） |
+| overlay 真探针 | `cargo run -q -p nt_core_capability_tree --bin neotrix-capability -- --registry <tmp>/capability_registry.json get nt_io_provider::context_shrink` | **PASS**：rc=0，节点可解析；`provides` 两项；临时副本被写回也不污染主树 |
+| 经验吸收 | `neotrix-experience absorb <cycle-253.json>` + `query --session-id ...` + `route-verify` | **PASS**：6 条落盘、6 match、**0 ghost / 177 routes** |
+| 全量 lib | `cargo test -p neotrix --lib`（cwd `neotrix-core/`，build lock） | **PASS**：`14369 passed; 0 failed; 41 ignored`，rc=0，65.89s |
+| 全目标编译 | `cargo check --all-targets -p neotrix`（build lock） | **PASS**：`Finished dev profile in 2m 17s`，rc=0 |
+| feature 门 | `check-feature-gates.sh --quick`（build lock） | **未完成（非失败）**：卡在 `--features desktop` 编译 20+ 分钟，收尾时 SIGKILL 中止；无 `FEATURE_GATES_RC`。复跑与判据见新交接 `handoff-headroom-wrapup-2026-10-20.md` P0-1 |
 | 锁/层/命名门 | `nt_lock_audit.py` / `check-layer-deps.sh --strict` / `check-naming.sh` | **lock 0 处可疑；layer PASS 0 违规；naming advisory 1526 < baseline 1530** |
-| 归属 | `git log -S 'nt_context_shrink' --oneline --all` | 待提交后跑 |
+| 归属 | `git log -S 'nt_context_shrink' --oneline --all`；`git show --name-only 492eea3c7` | **PASS**：唯一命中本提交；11 文件全为本轮内容，无他窗文件 |
 
 > ⛔ 未跑完的项不得在交接里写「通过」。本轮构建受他窗并发影响，命令记录见
 > §12.8；若接手时会话已结束，按本表逐项复跑并把真实输出补在此处。
@@ -706,6 +714,13 @@ provider 无关、化为已有节点、零新建平行模块，并同会话接�
   `experience_targets` WIP）、`TODO.yml`、`crates/neotrix-neobot/**`。
 - 提交前 `git diff <file>` 逐个确认无他窗 WIP；`git commit --only <paths>`；
   提交后 `git log -S` + `git show --name-only` 自查归属。
+- **2026-10-20 已提交**：`492eea3c7`（11 文件，+1849/−37）；`git log -S
+  'nt_context_shrink'` 唯一命中本提交；`git show --name-only` 无他窗文件。
+- **经验吸收**：`neotrix-experience absorb` 落盘 cycle 253 /
+  `sess_headroom_20261020a` **6 条**（rule/pattern/defect/insight 混合）；
+  `query --session-id ... --include-distilled` **6 match**；
+  `route-verify` **0 ghost / 177 routes**。本轮新增缺陷条目
+  `source_code_is_never_log_compressed`（日志压缩误吃源码）。
 - 收工：`nt_worktree_gate.sh check`；本窗未创建 worktree；写交接后
   `python3 plugins/scripts/ops/nt_handoff_attest.py stamp`。
 - push 未执行，等用户明确指示。
