@@ -30,6 +30,11 @@
   - `6bf3b52` fix(api): answer unknown paths with the same JSON error envelope
   - `91029b7` feat(deploy): add release bundle builder and container go-live rehearsal
   - `ea876d5` fix(deploy): cap request bodies at the edge and harden the rehearsal
+  - `163adf4` feat(quotes): integer money, FX snapshots, and idempotent quote writes
+  - `e8af23e` docs: record the money, FX and idempotency foundation
+  - `060bbbe` fix(api): fingerprint idempotency keys with the request path
+  - `bb46e71` fix(scripts): make the go-live idempotency key unique per run
+  - `c4099e3` docs: record the 25-check go-live rehearsal with the quote vertical
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -37,6 +42,19 @@
   - 版本号暴露到 `/v1/auth/me`；`CHANGELOG.md` + `make release` + `make contract`；部署 env 增加 `TRADE_BOOTSTRAP_TOKEN_TTL_SECONDS`。
   - **先红后绿实证**：契约门首跑即抓两处真 bug（路径抽取器吞 `/`；小写方法名上线路变成非标准方法→405）。
   - **变异证据（探针已全部还原）**：① 去掉过期过滤 ⇒ store 单测 + E2E 双红；② 文档删一条已服务路由 ⇒ 契约门红；③ 文档加幽灵路由 ⇒ 契约门红。
+- [x] **第三次执行（2026-10-20 晚，批 A 地基 = D1 金额整数化 / D2 汇率快照 / D3 事务 / D4 幂等）**：
+  - 新增**报价**纵深（`/v1/quotes` 创建/列表/详情/接受），让四项地基落在真实实体上而非死代码；
+  - 金额一律**最小单位整数**（含币种指数 JPY=0 / BHD=3 / 其余 2，half-up 舍入一次），全程无 `f64`；
+  - 汇率**快照**（整数微单位 + `quoted_at`），换汇单次舍入；
+  - 写路径**单事务**（报价 + 审计 + 幂等记录），**幂等** `Idempotency-Key`（同体重放同响应、异体 409）；
+  - 契约门因此变红 → 补 OpenAPI 后转绿（门按设计起作用）。
+  - **变异证据（4 条探针，已全部还原）**：① 去掉 `scaled_mul` 的 half-up 分支 ⇒ **首跑探针没红**，
+    暴露测试盲区（`0.005` 解析期已进位）⇒ 补 `0.07 x 1.5 = 11 分` 用例后探针才红；
+    ② 跳过幂等重放检查 ⇒ 存储单测 + E2E 双红；③ 把审计写改成「出错也提交」⇒ 原子性用例红；
+    ④ 让换汇忽略汇率 ⇒ 汇率用例红。
+  - 计数：测试 26 → **51**（domain 20 / store 12 / E2E 11 / 契约门 1 / API unit 8）。
+  - 部署面随之变化 ⇒ 上线演练**连跑两跑 25/25 全绿**（新增报价/整数金额/幂等重放/幂等冲突/接受报价 5 项检查），
+    build 10–14s · backup 0–2s · restore 3–4s · 合计 92–96s；记录 `nt-trade/docs/GO-LIVE-TEST.md`。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -94,6 +112,8 @@
 
 - ~~**Docker 不可用**~~ → **已解除**（2026-10-20 晚装上 Colima + Docker 29.5.2 + Compose 5.6.0，容器路径已真跑，见 §3）。
 - **仍未覆盖**：公网域名的 ACME 签发（演练用 Caddy 内部 CA）、负载/soak、多主机 HA、异地备份副本。
+- **环境注意**：本机容器运行时是 Colima VM，**VM 挂掉时构建报 `closed pipe`**（看着像 Dockerfile 问题，
+  实则是 daemon 没了）⇒ 先 `docker info`，再 `colima stop && colima delete && colima start`。
 - **共享主树未提交**：gate 运行时 49 处；写入本交接件后 50 处（本件自身未跟踪）。本窗不能安全提交他窗 WIP；`TODO.yml` 未改。
 - **gWorktree gate rc=4**：4 个 worktree 带未提交改动，5 个近 3h 活跃；按门禁不 prune。
 - **旧内嵌贸易域仍是 WIP**：`nt_trade_pipeline.rs` / `nt_trade_store.rs` 有他窗未提交改动；产品仓不 copy 它们，迁移前要 owner 确认。
@@ -144,7 +164,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 15 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5）。
+- [x] `git cat-file -t` 核 20 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -160,7 +180,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 8 个后续提交（本窗自查） | `git cat-file -t <hash>` | 15/15 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 13 个后续提交（本窗自查） | `git cat-file -t <hash>` | 20/20 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
