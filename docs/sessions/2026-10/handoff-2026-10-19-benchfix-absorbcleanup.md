@@ -1027,7 +1027,10 @@ store 侧 WAL/`busy_timeout`（他窗 WIP 文件）；POST 单独更严的写限
   POST 单独更严的写限额。
 - **建议 6 余格**：T6 Kitty 像素渲染（伪终端不发 APC、不栅格化）· 手感三项（物理鼠标/滚轮/剪贴板）·
   T1-3「清输入」臂（需一轮真问答）· T1-2 真实厂商流 · 桌面 NSOpenPanel 探针（D3/D4）。
-- **建议 7 bench**：5 目标 `--no-run` 取 rc（需独立机/低优先级窗；本机与验证构建并发必 OOM，已实证 6+ 次）。
+- **建议 7 bench**：5 目标（`act_c3` / `memory_bench` / `repair_c3` / `security_bench` / `shield_c3`）
+  `--no-run` 取 rc —— **本窗 18:30 已起**（独立 release target ＋ `nice -n 19` ＋ 干净 worktree @ HEAD，
+  起因＝18:29 实测机器转静：并发 rustc=2、free=5.1 GB）⇒ **⏳ 在飞，尚无 rc**；
+  结果回填见 §19.10。前 6 次失败根因是**与验证构建并发 ⇒ OOM `signal 9`**（已实证 6+ 次）。
 - **建议 2 余条**：✅ **本窗已全清**（clippy rc=0）。
 - **跨窗阻断**：HEAD 半提交（19.3b）⇒ 归属他窗，本窗不代提交。
 
@@ -1048,3 +1051,16 @@ store 侧 WAL/`busy_timeout`（他窗 WIP 文件）；POST 单独更严的写限
 避免与他窗争抢 `target/debug/.cargo-lock`；本窗 7 个改动文件逐一 `cp` 进 worktree 后
 再验（删除前逐文件 `diff` 确认字节一致）。
 
+
+---
+
+## §19.10 建议 7 bench 的第 7 次尝试（⏳ 在飞，回填在 rc 出来之后）
+
+| 项 | 值 |
+|---|---|
+| 命令 | `CARGO_TARGET_DIR=<独立> nice -n 19 cargo bench --no-run -p neotrix` |
+| worktree | `nt_wt_bench` @ `07a45f7a6`（**干净检出**，含本窗 5 笔提交） |
+| 目标 | 5 条 `[[bench]] harness=false`：`act_c3` / `memory_bench` / `repair_c3` / `security_bench` / `shield_c3` |
+| 起因 | 18:29 实测机器转静（并发 rustc=2、free=5.1 GB、reclaimable=3.1 GB）⇒ 前 6 次的根因（**与验证构建并发 ⇒ OOM**）此刻不成立 |
+| 状态 | ⏳ **在飞**；rc 未出前**不宣称通过**（前 6 次均「无 rc」：被 OOM `signal 9` 打断或主动终止） |
+| 收工 | 本窗 worktree（`nt_wt_c3` / `nt_wt_n3b`）已 `git worktree remove` + prune；临时 target（7.6 G + 774 M）已删；`nt_wt_bench` 待 rc 出来后按双闸收掉 |
