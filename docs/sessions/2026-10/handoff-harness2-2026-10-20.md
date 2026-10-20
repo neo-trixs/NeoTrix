@@ -162,6 +162,49 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 > ⛔ 本节为空 = 本件**尚未**取得「可采信」资格（R-GRAN-3 / §8.5 基线）。
 
+### 8.6 本轮（隧道判据 + pj R2）收工自查
+
+**worktree**：`nt_worktree_gate.sh check` rc=0（5 个 worktree / 8643M；4 个带未提交改动，
+最近 3h 均有 `.rs` 活动 ⇒ 判定为他窗在用）。**本轮未新建任何 worktree** ⇒ 无 prune 义务，
+一个都没碰（`/tmp/nt_fix75`、`verify1020`、`nt_shrink_verify`、`nt_verify_wt`、
+`.worktrees/d3verify1020` 全部原样保留）。
+
+**未提交改动的去向**：
+
+| 文件 | 归属 | 去向 |
+|---|---|---|
+| 本轮 8 文件（判据 + 枚举 + 文档） | 本窗 | ✅ `ee1950ae6` |
+| 本轮交接 + `.attest` | 本窗 | ✅ `d724bc39f` |
+| `.neotrix/capability_registry.json`（592 行 diff） | **他窗/工具生成物** | ⛔ 未提交，仅披露 |
+| `TODO.yml` / `heldout_eval.rs` / `desktop-ui/*` / `nt_capability_hub.rs` / `nt_hub.rs` / `market.rs` / `handoff-llm-usage-stream-2026-10-19.md` / `handoff-trade-cut-2026-10-20.md` | 他窗 WIP | ⛔ 未触碰 |
+
+**门状态（本轮）**：
+
+| 门 / 检查 | 结果 |
+|---|---|
+| `cargo test -p neotrix --lib agent_guardrails` | **58 passed / 0 failed**（rc=0；含新增 3 条 + 判别力门槛 27 良性/14 恶意） |
+| `cargo test -p neotrix --lib threat_modeler` | **4 passed / 0 failed**（rc=0；含 `new_categories_are_reachable`） |
+| `cargo check -p neotrix --lib` | rc=0（0.36s 缓存命中）；本轮 3 个 `.rs` 文件**零告警** |
+| 探针（`rustc --test` 直编真实函数体） | 4/4（11 反弹 + 6 隧道全拦；18 良性零误报） |
+| `check-skill-gate.sh` | rc=0（advisory only） |
+| `nt_harness.py` 真仓全链路 | init→4R+3P→verify→select(0.92)→adopt→audit(`failures: []`)→publish `[OK]` |
+| `check-layer-deps.sh` / `check-naming.sh` | 本轮**零新 import / 零新文件** ⇒ 未触发（层内同文件改动） |
+
+**记录硬核验**：
+- `git show --name-only ee1950ae6` = 8 个文件，**逐条核对全是本轮的**；
+  `git log -S 'tool_abuse_tunnel' --all` 与 `git log -S 'new_categories_are_reachable' --all`
+  **各只命中这一笔** ⇒ 无夹带他窗内容。
+- 时间戳实测：`date` = `2026-10-20 12:0x`（与 §8.4 的 10:06:53 分属两批，不混记）。
+- 本件 `stamp` + `verify` rc=0（sidecar = 本文件 `.attest`，章号随每次改动重 stamp）。
+
+**经验内化（本轮）**：`neotrix-experience absorb -` 真写 KB **6 条 NT-META**，
+收据 `smelt_22_1792468795 (written=6, conf=0.50)`，session `harness_tunnel-criteria-20261020`；
+复核 `neotrix-experience query --session-id harness_tunnel-criteria-20261020 --limit 6 --json`
+⇒ 6 个 key 全在库（`branch_22_0_0b64a0` / `branch_22_1_b8620f` / `branch_22_2_f0f4c5` /
+`branch_22_3_4b6ad5` / `branch_22_4_0d0e01` / `branch_22_5_4e1ea3`）。
+⚠️ 副作用披露：本次 absorb 的自动蒸馏报「无满足条件 (min_group=3) 的蒸馏组」，
+未触发新的迭代目标追加（`capability_registry.json` 的 592 行 diff 属他窗/先前蒸馏，**本窗未提交**）。
+
 ---
 
 ## 9. 第二轮：全链条审计 + 融入自我循环（用户追加指令）
@@ -271,6 +314,7 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 1. ~~Rust 编译~~ → ✅ 见 §9.9（`check --lib` / 15 单测 / `check --bin` 全绿）；
 2. ~~真实 `publish` 到 KB~~ → ✅ 两条路都真写：① 直接 `absorb -`（3 条元教训，§9.9）；
    ② **harness 自己的 `publish`**（真仓全链路跑到 `[OK] published selfloop-e2e (NT-META)`，§9.10）；
+   ③ 第二轮再投 6 条（隧道判据 + R2 的元教训，收据 `smelt_22_1792468795`，§9.11）；
 3. ~~隧道/反弹 shell 判据（P-2-005 + pj R2）~~ → ✅ 见 §9.10（判据 + 11 类枚举 + 活路径接线）；
 4. `run` 产物**不入库**：`.neotrix/harness/runs/` 已 gitignore——因为 `frozen.json` 钉死的是
    「当时那一刻」的评测器/语料哈希，而评测器会合法演化，提交旧 run 等于给未来留一个必红的门。
@@ -300,6 +344,7 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 | 隧道/反弹 shell 判据 | ✅ | 探针 4/4（11 反弹+6 隧道+18 良性）；`cargo test --lib agent_guardrails` = **58 passed / 0 failed**（含新增 3 条 + 判别力门槛 27/14）；落点 `PolicyEngine::production_default`（§9.10） |
 | pj R2：`ThreatCategory` 8→11 类 | ✅ | `cargo test --lib threat_modeler` = **4 passed / 0 failed**（含 `new_categories_are_reachable`）；全仓无其他穷举 match（§9.10） |
 | 真仓 harness 全链路（publish 非 dry-run） | ✅ | init→4R+3P→verify→select(0.92)→adopt→audit(`failures: []`)→publish `[OK]`；KB key `branch_e2e-selfloop-20261020_0_0fe8fb` |
+| 第二轮经验内化（6 条 NT-META） | ✅ | `absorb -` 6 条，收据 `smelt_22_1792468795`；session `harness_tunnel-criteria-20261020` 的 6 个 key 复核在库（§9.11） |
 
 **内化到 KB 的经验（`experience.json` 语义，域 `NT-META`）**——吸收本轮的元教训：
 
@@ -320,6 +365,33 @@ $ neotrix-experience absorb - < <3 条 NT-META 经验>.json
 ⚠️ **副作用披露**（工具行为，⛔ 非手改）：`absorb` 触发的自动蒸馏往
 `.neotrix/capability_registry.json` 追加了 2 条迭代目标——该文件是**多窗共用的工具生成物**
 （本次 diff 里 504 行绝大多数来自他窗早前的蒸馏），本窗**未提交**它，只在此记录归属。
+
+### 9.11 第二轮经验内化（隧道判据 + pj R2，2026-10-20 12:0x）
+
+**已真跑**（非 dry-run）：
+
+```
+$ neotrix-experience absorb - < <6 条 NT-META 经验>.json
+[absorb] 6 entries from harness_tunnel-criteria-20261020 (cycle=22)
+[absorb] REA→RSI 养料收据 written: smelt_22_1792468795 (written=6, conf=0.50)
+[absorb] observation chunk 0 written: 592 tokens, 6 sources, extracted=3
+[distill] 无满足条件 (min_group=3) 的蒸馏组
+```
+
+**复核在库**：`neotrix-experience query --session-id harness_tunnel-criteria-20261020 --limit 6 --json`
+⇒ 6 条全在（key `branch_22_{0..5}_*`）。本轮入库的 6 条：
+
+| # | type | 教训（一句） |
+|---|---|---|
+| 1 | `rule` | 判据落点要先**证伪**「看起来是接线」的候选（生产调用点 + 零消费者基线 + 活路径形态） |
+| 2 | `rule` | 给 agent 的 shell 判据**不要用关键词包含**——本仓日常 `rg "/dev/tcp/"` 会自我误报；走 shell 结构 |
+| 3 | `defect` | 枚举扩展必须配**可达性**测试，否则「加类别无规则」= 名义覆盖 |
+| 4 | `defect` | `sccache: Compile terminated by signal 9` = 内存被杀（环境），判据：空闲页 < 1GB + 同 target 另一 cargo |
+| 5 | `insight` | 探针与 cargo **各背一半账**：探针拿逻辑结论，cargo 背接线结论 |
+| 6 | `rule` | `adopt` 的 off-surface 逐文件判 ⇒ 候选树只放 `SKILL.md` + `references/`（`PROVENANCE.md` 留在仓里） |
+
+⚠️ 副作用披露：本次自动蒸馏**未**触发新的迭代目标追加（「无满足条件的蒸馏组」）；
+`.neotrix/capability_registry.json` 的 592 行 diff 属他窗/先前蒸馏，**本窗未提交**。
 
 ### 9.10 隧道 / 反弹 shell 判据（P-2-005 + pj R2）与真仓全链路
 
