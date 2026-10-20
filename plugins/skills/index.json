@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generated": "2026-09-29",
+  "generated": "2026-10-20",
   "categories": {
     "architecture-auditor": {
       "description": "持续架构审计+外部探索 agent",
@@ -975,6 +975,37 @@
           "dependencies": [
             "scope-guard"
           ]
+        },
+        "agent-threat-matrix": {
+          "description": "类 Claw 智能体杀伤链威胁矩阵 — 6 阶段 36 威胁 × 仓内控制点对账、防御反推与缺口登记",
+          "tags": [
+            "threat-modeling",
+            "kill-chain",
+            "agent-security",
+            "defense",
+            "atlas"
+          ],
+          "triggers": [
+            "威胁矩阵",
+            "威胁建模",
+            "杀伤链",
+            "agent 安全",
+            "智能体安全",
+            "防御反推",
+            "threat matrix",
+            "kill chain"
+          ],
+          "exclusions": [
+            "单条代码缺陷审计（走 security-audit）",
+            "纯提示注入检测（走 shield/injection-guard）",
+            "合规清单扫描（走 preflight-audit）"
+          ],
+          "output_contract": "威胁建模表（威胁编号 × 状态 × 控制点证据指针）+ 缺口清单",
+          "license": "MIT",
+          "dependencies": [
+            "injection-guard",
+            "scope-guard"
+          ]
         }
       }
     },
@@ -1016,6 +1047,42 @@
           ],
           "output_contract": "findings.json + coverage-ledger.json（双校验器 + audit_gate PASS）→ REPORT.md / FINDINGS-DETAIL.md / NEEDS-VALIDATION.md",
           "license": "MIT"
+        },
+        "binary-protocol-re": {
+          "description": "授权范围内的二进制与移动端协议逆向 — 加固识别与静态还原、Frida 动态取证、协议帧格式推断、可复现客户端与端到端验证",
+          "tags": [
+            "reverse-engineering",
+            "binary",
+            "apk",
+            "protocol",
+            "frida",
+            "hardening"
+          ],
+          "triggers": [
+            "逆向",
+            "APK 逆向",
+            "协议逆向",
+            "加固还原",
+            "脱壳",
+            "Frida",
+            "Ghidra",
+            "so 分析",
+            "抓包",
+            "reverse engineering",
+            "protocol reverse"
+          ],
+          "exclusions": [
+            "源码可得时（走 security-audit）",
+            "未授权目标",
+            "需要交付规避保护的成品",
+            "只问漏洞类型（无需逆向）"
+          ],
+          "output_contract": "五阶段判据 + references on-demand 加载 + 报告含 E1/E2/E3 证据分级",
+          "license": "MIT",
+          "dependencies": [
+            "scope-guard",
+            "security-audit"
+          ]
         }
       }
     }
@@ -1365,6 +1432,18 @@
     "security-audit": {
       "category": "security-audit",
       "file": "security-audit/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "security-audit/binary-protocol-re": {
+      "category": "security-audit",
+      "file": "security-audit/binary-protocol-re/SKILL.md",
+      "description": "\"授权范围内的二进制与移动端协议逆向 — 加固识别与静态还原、Frida 动态取证、协议帧格式推断、可复现客户端与端到端验证\"",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "shield/agent-threat-matrix": {
+      "category": "shield",
+      "file": "shield/agent-threat-matrix/SKILL.md",
+      "description": "\"类 Claw 智能体杀伤链威胁矩阵 — 6 阶段 36 威胁 × 仓内控制点对账、防御反推与缺口登记\"",
       "loader": "neotrix-core::skill_loader::load_skill"
     }
   },
