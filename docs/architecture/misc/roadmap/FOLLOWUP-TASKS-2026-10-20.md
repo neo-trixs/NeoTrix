@@ -64,7 +64,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **A1** ✅ | `wiki_page_count` 死输入接线：意识树 `DataFoundation::wiki_page_count` 生产零赋值 ⇒ `health()` 固定上限 0.75 | ①`rg -c 'wiki_page_count\s*[:=]' neotrix-core/src` 命中生产赋值点（当前仅测试夹具 `nt_core_consciousness_tree.rs:853`）；②新增单测断言 `health()` 四项全可非零 | 结构 `nt_core_consciousness_tree/types.rs:61`；`health()` 四项平均 `types.rs:1049-1058`；唯一生产填充点 `nt_consciousness_tick.rs:75`（只填 kb_node/edge/crawl/embedding）。**数据源已找到**：`KnowledgeStats.by_type: Vec<(String,i64)>`（`nt_memory_types.rs:117`）里 `"wiki_page"` 计数（`NodeType::WikiPage.as_str()=="wiki_page"`，`crates/neotrix-types/src/knowledge_access.rs`）⇒ 在 tick 取 `kb.stats().by_type` 即可。**同名陷阱**：`nt_core_second_brain.rs:15` 的 `BrainSnapshot.wiki_page_count` 有真赋值，但不是同一个类型 |
 | **A2** ✅ | `recent_event_count` 名不符实：恒等于 `mars_system1_activations + mars_bridge_hits` | 字段名与赋值表达式语义一致（改名或补真实来源），并在 `consciousness_status` 输出侧标注口径 | `consciousness_core/core.rs:441` |
 | **A3** ✅ | `compliance_execution_count` 名不符实：恒等于 `governance_constitution_count`（宪法**条数**，非执行次数） | 同上 | `consciousness_core/core.rs:443` |
-| **A4** ⏳ | 后台树不落盘：`persist_snapshot` 仅 CORE 调用 ⇒ 600s 后台树的 phi/趋势不跨进程存活 | ①`rg -n 'persist_snapshot' neotrix-core/src` 出现后台 tick 调用点；②重启进程后 phi 从落盘值恢复（e2e：写 → 重启 → 读） | `consciousness_core/kb_persistence.rs` 已有 conn 注入版 `persist_snapshot_to_conn`（可复用，不新增 schema） |
+| **A4** ✅ | 后台树不落盘：`persist_snapshot` 仅 CORE 调用 ⇒ 600s 后台树的 phi/趋势不跨进程存活 | ①`rg -n 'persist_snapshot' neotrix-core/src` 出现后台 tick 调用点；②重启进程后 phi 从落盘值恢复（e2e：写 → 重启 → 读） | ✅ 已落地（`4b90fec83`）：独立键 `consciousness/background_tree`（**不与 CORE 树的 `consciousness/core` 抢键** —— 那是另一棵树）+ 首次 tick 惰性复原（构造器不做 KB I/O） |
 | **A5** ⏳ | BMonitor→SEAL 果实通道缺失：tick 里 `brain._consciousness_fruits = new_fruits;` 被注释（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上） | tick 后 SEAL 果实计数增长（单测断言前后差） | `nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs` |
 | **A6** ✅ | `tree.kb` 零读取：「树持有 KB」目前只是结构位 | ①`rg -c '\.kb\b' nt_core_consciousness_tree/lifecycle.rs` 命中 > 0（接线）或字段退役（记 API break） | `lifecycle.rs`（实测 0 命中，rg 退出码 1） |
 | **A7** ✅（复核完成） | 五个「只写键」逐键复核：`gold_standard` / `phi_report` / `trends` / `conversation` / `blind_spots` | 每键给出**读点计数**（`rg -c` 无截断）+ 结论：有读点 ⇒ 记接线位置；无读点 ⇒ 标注只写或退役 | 复核口径（**必须先剥注释**）：`kv_set/kv_put` vs `kv_get/kv_list/kv_scan/scan_values` 全枚举 ⇒ **写 47 键 / 读 13 键 / 只写 40 键**；先前的「conversation 有读点」是**注释里的 kv_get** 造成的假读点 ⇒ 原始映射对 conversation 的判断是对的 |
@@ -79,7 +79,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **B3** | windows 腿编译验收 2/2 | CI windows job 全绿 | 需 CI 环境 |
 | **B4** | windows ledger 42 条修复收口（他窗遗留 15 条） | ledger 逐条闭合 | 需 windows 复验 |
 | **B5** | integration 红面收敛（16 bin / 32 测试：A 类 10 / B 类真漂移 19 / C 类 flake 3 / D 类 SIGSEGV+慢例） | 逐类归零 | 需专用窗口 |
-| **B6** | bench 取得真实 rc | bench 进程 rc=0 | **本窗 5 次均未取得 rc，已判定不再重试**（46 分钟两个 rustc 累计 4:52/4:54 CPU ≈2.3% avg，日志自 09:56 零推进）⇒ 需独立机器/低优先级专用窗口 |
+| **B6** ⏳ | bench 取得真实 rc | bench 进程 rc=0 | **第 6 次（12:4x，干净 worktree + 独立 release target）仍未取得**：编到 582 crate 后被**主动终止**（与验证构建并发时机器仅剩 121 MB free，已实证 3 并发 rustc ⇒ OOM `signal 9`；终止后内存回 6.3 GB、验证构建随即全绿）⇒ **六次均无 rc**；需独立机器/低优先级专用窗口，且**不可与其它构建并发** |
 | **B7** | security-wiring zero-consumer triage 余 235 条（nt_shield 18 高优先） | 每条有 zone 裁决 | 大批量，需专用窗口 |
 | **B8** | `ci-clippy-1.99-lint-drift` 1.99 升级演练 140 条 | 演练后 CI 绿 | **与 B1 口径不同**（B1 = 本地 1.95 的 126 条；B8 = CI 钉版 1.94→1.99 的 140 条） |
 
@@ -96,8 +96,8 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 
 | # | 任务 | 需要谁裁决 | 现状 |
 |---|---|---|---|
-| **D1** | `NtSecrets` 接线形态：A（scan-only 构造）/ B（组件访问器） | 用户 | `new()` 耦合 Vault+Collector+Redactor，直接接只读扫描会把 vault 主路径一起拖下水（handoff §10.9） |
-| **D2** | `ApprovalManager` 接线三前提：策略源 / 交互通道 / 存储位 | 用户 | 全局零生产调用（仅定义 + 重导出），三前提缺一不可（handoff §10.10） |
+| **D1** ✅ | `NtSecrets` 接线形态：A（scan-only 构造）/ B（组件访问器） | 用户 | ✅ **已选 A 并落地**（`4b90fec83`）：`NtSecrets::scan_only()` + 接到生产 `scan_secrets` 工具 + 解除 `sandbox` 门控（默认构建即可用、CI 可覆盖） |
+| **D2** ✅ | `ApprovalManager` 接线三前提：策略源 / 交互通道 / 存储位 | 用户 | ✅ **三前提齐备并落地**（`4b90fec83`）：策略源 = KB `approval/policy` · 存储位 = KB `approval/state` · 交互通道 = CLI `neotrix approval request｜list｜approve｜deny｜policy`（L6 ApprovalEngine 仍是动作裁决权威，不是第二套） |
 | **D3** | 附件「+」原生 `NSOpenPanel` 崩溃（与 install-dialog 同源调用面） | 产品 | TODO `attachment-native-dialog-same-crash`（medium），未真机复现 |
 | **D4** | install-dialog 真机探针复跑（选项 a 已实施＝面板内路径输入） | 产品/测试 | TODO `install-dialog-null-panel-crash`（medium），余真机探针 |
 | **D5** | REA headless Ghidra 适配器 | 用户 | TODO `rea-headless-ghidra-adapter`（low，条件启动） |
@@ -141,6 +141,20 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 > 附：`git worktree list` 的权威读数在 12:05 = 3 个他窗 worktree
 > （`nt_fix75` / `verify1020` / `.worktrees/d3verify1020`）；本窗验证 worktree `nt_verify_wt`
 > 已于 12:0x `git worktree remove` + prune。
+
+---
+
+### 2.8 本轮执行状态（2026-10-20 13:5x 更新）
+
+| # | 状态 | 提交 |
+|---|---|---|
+| A1 / A2 / A3 / A6 | ✅ 已落地并验证 | `1036387de` |
+| A4 | ✅ 已落地并验证 | `4b90fec83` |
+| A7 | ✅ 复核完成（结论转 A8） | — |
+| D1（NtSecrets 形态） | ✅ 已选 A 并接线 | `4b90fec83` |
+| D2（ApprovalManager 三前提） | ✅ 已补齐（含 CLI 通道） | `4b90fec83` |
+| A5 / A8 / B1 / E2 | ⬜ 未动（见各条） | — |
+| B6（bench rc） | ⏳ 第 6 次未取得（见 §2.2） | — |
 
 ---
 

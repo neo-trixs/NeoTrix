@@ -647,6 +647,76 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
   **在 MCP `consciousness_status` 载荷里露出**（让写有读者）或**停写**；二选一需先量
   「写放大」的代价（每 tick 一次 JSON 序列化 + KV 写）。
 
+---
+
+## §14 执行轮 II（2026-10-20 12:4x–13:5x）：核心建议 C6 余项 + A4 落地
+
+执行对象 = 「核心建议」清单（§9.7 #1 / §10.6 #2–#3）+ 任务清单 A4。
+本轮落地 **C6 余项 2 条（NtSecrets / ApprovalManager）+ A4**，并重试 **bench（第 6 次）**。
+
+### 14.1 C6 #1a：`NtSecrets` 形态 A + 生产接线（`4b90fec83`）
+
+- **§10.9 的「不可机械接线」正解**：加 `NtSecrets::scan_only()` —— 只装配「检 + 遮」，
+  **不建 Vault**（无密钥材料、无文件副作用）；存/取/撤在此形态**明确报错**（⛔ 不静默）。
+- **接线对象** = 已存在的生产工具 `scan_secrets`（`nt_shield_mcp_security` 工具面，
+  本身不门控）⇒ 门面从「零消费者」变成真实入口（「导出 ≠ 接入」）。
+- **解除 `sandbox` 门控**（`shield_core/mod.rs`）：门控在 `sandbox` 时门面在**默认构建**
+  里根本不存在 ⇒ 接线无法被 CI 覆盖。依赖代价为零（`vault` 的 aes-gcm/sha2/rand 本就
+  **非可选依赖**且同样不门控）。`check-feature-gates.sh --list` rc=0。
+- 测试 3 例：无密钥库 / 存取撤报错 / 检+遮仍可用。
+
+### 14.2 C6 #1b：`ApprovalManager` 三前提 + 人类交互通道（`4b90fec83`）
+
+- C6 判定「7 方法待接线且**不可删**」（删则 `PermissionMode` 变新 ZERO 条目、门判红）。
+  本轮补齐三前提：
+
+  | 前提 | 实现 |
+  |---|---|
+  | 策略源 | KB `kv_store("approval","policy")`，缺失/坏 JSON ⇒ 回落 `ApprovalPolicy::default()` |
+  | 存储位 | KB `kv_store("approval","state")`（待审 + 已完 + 决策） |
+  | 交互通道 | **CLI `neotrix approval request｜list｜approve｜deny｜policy`**（人在终端里提交/查看/裁决） |
+
+- **层归属教训**：适配器首版放在 L3（`nt_shield_approval/approval_store.rs`）⇒ 被
+  `check-layer-deps.sh --strict` 判红（L3 不得引用 L4 的 KB）⇒ 按 AGENTS.md
+  「改跨层引用的唯一合法通道是**消费方自己那层**的 facade」迁到 `entry/approval_store.rs`
+  （entry 只向下消费）⇒ 门复跑 0 violations。
+- **时间语义**：`ApprovalRequest` 用 `Instant`（无 epoch 参照）⇒ DTO 存
+  `age_ms + timeout_ms`，恢复时反推 ⇒ **超时判定不被重置**（重启不会把陈旧请求
+  变成新鲜请求）。
+- **不是第二套审批权威**：L6 `ApprovalEngine`（经 L1 facade）仍是动作裁决权威；
+  本轮只承载 L3 `human_approval` 那一套「请求生命周期 + watching/grace」语义。
+- 测试 3 例：策略往返 / 状态往返 / 复原后仍按原超时判过期。
+
+### 14.3 A4：后台树跨进程存活（`4b90fec83`）
+
+- **缺口**：600s 后台 tick 的 phi/趋势不落盘（`persist_snapshot` 只被 CORE 调用），
+  后台树进程重启即从零开始。
+- **接法**：独立键 `consciousness/background_tree` —— **不与 CORE 树的
+  `consciousness/core` 抢键**（那是**另一棵树**，共键会互相覆盖）；
+  tick 生长后落盘；**首次 tick 惰性复原**（构造器不做 KB I/O，避免每个实例碰真库）。
+- 与本轮 A7 教训一致：**写必须有读** —— 这里的读侧就是下次 tick 的复原。
+
+### 14.4 bench 第 6 次尝试：**仍未取得 rc**（本轮终止）
+
+- 换用「干净 worktree @ `c79c71ec8` + 独立 `CARGO_TARGET_DIR`（release）」重跑
+  `cargo bench --no-run`（5 目标：act_c3 / memory_bench / repair_c3 / security_bench /
+  shield_c3）⇒ 编到 582 个 crate 后被**本窗主动终止**（13:02），原因：与本窗验证构建
+  并发时机器只剩 **121 MB free**（3 个并发 rustc 已实证 OOM `signal 9`）。
+- 终止后内存回到 6.3 GB ⇒ 验证构建随即全绿（**并发编译是本仓 OOM 的主因**）。
+- ⇒ **六次均未取得 bench rc**；结论不变：**bench 需独立机器/低优先级专用窗口**，
+  不可与本仓其它构建并发。
+
+### 14.5 本轮验证（干净 worktree `nt_wt_b` @ `c79c71ec8` + 独立 `CARGO_TARGET_DIR`）
+
+| 项 | 结果 |
+|---|---|
+| `cargo check -p neotrix --lib` | **rc=0** |
+| `cargo check -p neotrix --bin neotrix` | **rc=0** |
+| `cargo test -p neotrix --lib nt_secrets`（形态 A 3 例） | **3 passed** |
+| `cargo test -p neotrix --lib soil_projection`（A1 3 例） | **3 passed** |
+| `cargo test -p neotrix --bin neotrix`（全量 bin 测试） | **69 passed / 0 failed**（含 approval_store 3 例） |
+| 门 | layer-deps **PASS(0 violations)** · lock-audit 0 · silent-failure PASS · entrypoints 0 · unwired 190=基线 · capability-liveness 0 · feature-gates rc=0 |
+
 ### 13.5 本轮验证（干净 worktree `nt_wt_a1` @ `1849ee6e8` + 独立 `CARGO_TARGET_DIR`）
 
 | 项 | 结果 |
