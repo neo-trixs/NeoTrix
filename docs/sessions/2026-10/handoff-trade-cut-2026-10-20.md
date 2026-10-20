@@ -35,6 +35,13 @@
   - `060bbbe` fix(api): fingerprint idempotency keys with the request path
   - `bb46e71` fix(scripts): make the go-live idempotency key unique per run
   - `c4099e3` docs: record the 25-check go-live rehearsal with the quote vertical
+  - `d8d5018` feat(purchasing): stock ledger, receipts, three-way match and proforma invoices
+  - `db36f42` fix(store): group the audit entry so clippy -D warnings is clean
+  - `eb47a6f` fix(scripts): fail fast when the Docker daemon is unreachable
+  - `7ed2dde` fix(api): report the receipt id in the receipt response
+  - `b999f6c` fix(scripts): anchor id extraction on the first key of the response
+  - `fcbc900` fix(scripts): read the match verdict with an ERE grep
+  - `8f9b7d8` docs: record the 33-check go-live rehearsal with purchasing
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -55,6 +62,22 @@
   - 计数：测试 26 → **51**（domain 20 / store 12 / E2E 11 / 契约门 1 / API unit 8）。
   - 部署面随之变化 ⇒ 上线演练**连跑两跑 25/25 全绿**（新增报价/整数金额/幂等重放/幂等冲突/接受报价 5 项检查），
     build 10–14s · backup 0–2s · restore 3–4s · 合计 92–96s；记录 `nt-trade/docs/GO-LIVE-TEST.md`。
+- [x] **第四次执行（2026-10-20 晚，批 B = D5 三单匹配 / D7 库存台账 / D3 收货事务 / E1 报价→PI）**：
+  - 采购侧单据纵深：`products`（sku 租户内唯一）、**只追加的 `stock_ledger`**（余额 = Σ流水）、
+    `purchase_orders` + 行、**收货（订单状态 + 收货单 + 库存流水同事务）**、`vendor_invoices` + 行、
+    **三单匹配**（订单/收货/发票逐产品比对，差异进 exceptions，`allows_payment()` 守门）、
+    **`proforma_invoices`（钉住报价版本，只从已接受且未过期的报价开出）**。
+  - 新增 11 条路由 ⇒ 契约门如期变红 → 补 OpenAPI 后转绿。
+  - **变异证据（4 条探针，已全部还原）**：① 三单匹配恒判 matched ⇒ 领域+存储双红
+    （**首跑探针只在领域红**，查出存储层自己重算 matched 的重复逻辑 ⇒ 收敛为「领域判定为准、多票取 AND」）；
+    ② 余额只算第一条流水 ⇒ 领域两测红；③ 草稿报价可开 PI ⇒ 领域+存储双红；
+    ④ 收货审计失败时提交部分结果 ⇒ 原子性用例红（库存动了 500，期望 0）——旧内嵌域缺陷的形态。
+  - **顺带修掉两个真问题**：① 一个提交带着 clippy `-D warnings` 失败出厂（管道吞掉退出码——**「管道的 `$?` 是最后一个命令的」**）；
+    ② 存储层曾自己重算 `matched`，与领域判定重复。
+  - **上线演练连续两跑 33/33 全绿**（build 10–68s · backup 0–1s · restore 1s · 合计 87–140s；记录跨恢复不变）。
+    演练中修掉 3 个**验收脚本自身**缺陷（贪婪 sed 取到嵌套 id、BSD sed 无 BRE 交替、脚本路径参数）与
+    1 个**响应字段**错误（`receipt_id` 曾填成采购单 id）。
+  - 计数：测试 51 → **75**（domain 37 / store 16 / E2E 13 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -114,6 +137,8 @@
 - **仍未覆盖**：公网域名的 ACME 签发（演练用 Caddy 内部 CA）、负载/soak、多主机 HA、异地备份副本。
 - **环境注意**：本机容器运行时是 Colima VM，**VM 挂掉时构建报 `closed pipe`**（看着像 Dockerfile 问题，
   实则是 daemon 没了）⇒ 先 `docker info`，再 `colima stop && colima delete && colima start`。
+  本轮 VM 两次被杀，根因是**宿主机内存被别窗的 NeoTrix 构建压满**（非本仓问题）；已把 VM 调成 3 CPU / 3 GB，
+  并让演练预检在 daemon 不可达时立刻报错而不是重试构建。
 - **共享主树未提交**：gate 运行时 49 处；写入本交接件后 50 处（本件自身未跟踪）。本窗不能安全提交他窗 WIP；`TODO.yml` 未改。
 - **gWorktree gate rc=4**：4 个 worktree 带未提交改动，5 个近 3h 活跃；按门禁不 prune。
 - **旧内嵌贸易域仍是 WIP**：`nt_trade_pipeline.rs` / `nt_trade_store.rs` 有他窗未提交改动；产品仓不 copy 它们，迁移前要 owner 确认。
@@ -164,7 +189,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 20 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3）。
+- [x] `git cat-file -t` 核 28 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -180,7 +205,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 13 个后续提交（本窗自查） | `git cat-file -t <hash>` | 20/20 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 21 个后续提交（本窗自查） | `git cat-file -t <hash>` | 28/28 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
