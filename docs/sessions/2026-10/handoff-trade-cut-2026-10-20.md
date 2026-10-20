@@ -70,6 +70,7 @@
   - `e3d2f2d` fix(acceptance): the header check could report a present header as missing
   - `eb47acd` feat: the contract, the shipment and the credit form a chain
   - `c0613fa` feat: the FX result of a cross-currency settlement
+  - `878fed7` feat: the console grows a page per entity, and the outbox can deliver
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -342,6 +343,21 @@
     ② 去掉模块的汇率方向守卫 ⇒ **领域用例红**（我自己复核了子代理的「探针会红」声明 ✓）。
   - **上线演练**：无 VM 路径 **96/96 全绿**，exit 0。
   - **计数**：测试 407 → **426**。
+- [x] **第十九次执行（2026-10-21：控制台页面 + 邮件 outbox 的本地投递器）**：
+  - **控制台页面**（子代理，前端三件套）：客户之外，日常实体各一页
+    （**合同** 发/签/改价/取消/过期、**出运** 下一步骤+加单据、**信用证** 开证/审单/交单/
+    不符点（逐条解决）/改单/关单、**outbox** 过滤+标记已发/失败）。
+    **硬约束**（服务端 CSP 逼出来的）：**无内联脚本**、**无内联事件**、**不用 innerHTML**、
+    **无 CDN**、令牌只在 **sessionStorage**。子代理用**真实 headless Chrome** 端到端跑过
+    （自测抓到自己的两个 bug ✓）；我复核了五条禁用模式的 grep（**全空** ✓）、`node --check` ✓、
+    真实例页面含新卡片 ✓、四个列表接口 200 ✓、CSP 严格 ✓。
+  - **邮件 outbox 的本地投递器**：领域加**投递端口 `DeliverySink`** + 纯函数 `render_mail_file`；
+    存储实现**本地 spool 适配器**（消息写成 `.mail` 供本机 MTA 取走 ⇒ **纯本地部署下正确的形状** ✓）；
+    CLI `trade-api outbox drain --dir <spool> --tenant <id>` ⇒ 写文件 + 标记已发 + 审计。
+    ⚠️ **踩到一个真坑**：审计的 actor 必须是**真 token id**（NULL 会让链校验读不出来 ✗）
+    ⇒ 投递由**租户自己的操作令牌**署名。
+  - **变异证据（1 条探针，已还原）**：投递后不标记已发 ⇒ 存储单测红。
+  - **上线演练**：**96/96 全绿** + **outbox 投递入 spool** 一项 ✓；exit 0。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -455,7 +471,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 58 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa）。。
+- [x] `git cat-file -t` 核 59 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa/878fed7）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
