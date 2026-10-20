@@ -264,7 +264,7 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - **改判（旧判不删，见 triage §9 勘正 4）**：
   - `NtSecrets`（153 行完整门面 + 测试，非草稿；先例 `verify_update` = 完整未接线 ⇒ 待接线）⇒ 保留待接线；
   - `ApprovalManager` 7 方法 ⇒ 删除会级联 `PermissionMode` 成**新 ZERO 条目（门新增判红）**，且 `seal/mod.rs:229/242` 仍用同文件 `ApprovalRequest`/`ApprovalRequestBuilder` ⇒ 「整机删除」不成立。
-- **遗留裁决（新发现）**：两套权限模型并存 —— `human_approval::PermissionMode`(Ask/Auto/Full) vs `perm_chain::PermissionMode`(Plan/AcceptEdits/BypassPermissions)，同名不同符号；统一方向属特性决策。
+- **遗留裁决（新发现，第二轮已改判）**：两套权限模型同名不同问题 —— `human_approval::PermissionMode`(Ask/Auto/Full) 回答「要不要问人」，`perm_chain::PermissionMode`(Plan/AcceptEdits/BypassPermissions) 回答「执行面允不允许」⇒ **正交两层，非重复，无需统一/删除**（见 triage §9 勘正 5）；真实缺口 = 审批层未接线。
 
 ### 10.4 验证账（本轮，钉版 1.95）
 - `cargo check --lib`：默认 **rc=0** · `--features sandbox` **rc=0**
@@ -278,9 +278,34 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 
 ### 10.6 交棒优先级（覆盖 §9.7 的 1/3 两条）
 1. **bench rc 回填**票面（本轮重跑结果；再被打断则如实记「未取得」）。
-2. **两套权限模型裁决**（先定统一方向，再动 C6 余项；⛔ 勿直接删 `PermissionMode`）。
+2. ~~**两套权限模型裁决**（先定统一方向，再动 C6 余项；⛔ 勿直接删 `PermissionMode`）~~ ⇒ **已裁（§10.7）：正交两层，无需统一/删除**；C6 余项 = 审批层接线。
 3. `NtSecrets` 待接线（统一入口）。
-4. `nt_owner_auth.rs` 提交前 rustfmt（他窗）。
-5. clippy 归票冻结窗口；security-wiring 23 new 属他窗。
-6. run `39340450089` @`c849e66cf` 观察（查询时 in_progress）。
+4. ~~`nt_owner_auth.rs` 提交前 rustfmt（他窗）~~ ⇒ **已代清（`3df0666ca`，§10.7）**。
+5. ~~clippy 归票冻结窗口~~ ⇒ **已归因（§10.8）：126 warnings × CI 的 `-D warnings`（非 1.99 漂移单因）**；security-wiring 23 new 属他窗。
+6. ~~run `39340450089` @`c849e66cf` 观察（查询时 in_progress）~~ ⇒ **已终态裁决（§10.7）：29S / 5F**。
 7. TODO 现 **13** 条（他窗 `1f912493f` 退场一票）。
+
+### 10.7 第二轮（08:20–09:00）：fmt 代清 + run-75 全面裁决 + 权限模型改判
+
+- **fmt 代清（`3df0666ca`）**：`crates/neotrix-neobot/src/nt_owner_auth.rs`（他窗 `50304f276` 引入，24 行漂移）与 `neotrix-core/tests/architecture_constraints.rs`（他窗 `bd8800365` 引入，11 行漂移）均**已提交、无 WIP、mtime 55 / 75 分钟前** ⇒ 机械 rustfmt（钉版 1.9.0），+11 / −3，零语义。门复跑：漂移 **2097 / 基线 2097 / 新增 0 ⇒ PASS**。
+- **run-75 全面裁决**（`39340450089` @`c849e66cf`，completed / failure，**34 = 29S / 5F**）：
+  - 红 5：`check (windows-latest)` · `test (windows-latest)`（choco / rg 503 存量基建）· `security-wiring`（23 new，全他窗）· `clippy (ubuntu-latest)` · `clippy (macos-latest)`。
+  - 绿 29：fmt ×2 · test ubuntu / macos · coverage（≥73）· feature-matrix ×19 · test-action · capability-truth · desktop 等。
+  - 取证法：check-runs API（`filter=latest&per_page=3` ×12 页）—— 响应形如 `URL: …\nText: {json}\nLinks (0): …`，⛔ 整段 `JSON.parse` 必失败；须切 `Text: ` 到 `\nLinks (`。
+- **clippy 归因坐实**：`rust-toolchain.toml` 现钉 **1.95.0**（2026-10-19 为 wasmtime 48.0.6 MSRV 显式抬版），落在 1.95–1.99 漂移区间 ⇒ CI clippy 承载 ~140 条新 lint。本地 1.95 复跑：首轮 15 min 超时（load 6.0，他窗两个 `cargo test -p neotrix` 并行，未过依赖编译）；第二轮后台（00:57Z 起，进行中）—— 结果见 §10.8。
+- **权限模型改判（自我纠正）**：两套 `PermissionMode` **正交**，非重复 —— 见 triage §9 勘正 5。§10.6 第 2 条作废。
+- **TODO 票面留白（他窗 WIP 阻断）**：`TODO.yml` 当前含他窗未提交 hunk（B 批 19/19 收口记 + 新增票 `attachment-native-dialog-same-crash`，未同步 `meta.total_items`）⇒ 本轮**不改 TODO**（`--only` 无法排除同文件他人 hunk）；`nt_molt --check` 因此 **rc=1**（13 vs 实数 14，他窗在途）。clippy 票的 run-75 证据**暂记本节**，待 TODO 干净时回填。
+- 提交：`3df0666ca`（fmt 代清，2 文件）；文档 commit（triage 勘正 5 + 本节 + README 尺寸 21K → 25K + attest）。
+
+### 10.8 clippy 归因改判（本轮实测，推翻「1.99 漂移」单一叙事）
+
+- **本地 HEAD 实测（钉版 1.95.0，默认 features）**：`cargo clippy --no-deps -p neotrix --lib` **rc=0 / 126 warnings / 10m00s**（后台，00:57:15Z → 01:07:16Z）。
+- **CI 为何红**：`actions-rust-lang/setup-rust-toolchain@v1` **默认 `rustflags: -D warnings`** ⇒ 126 warnings 全变 error。证据：run-75 两条 clippy job 的 check-run annotations（`/check-runs/{id}/annotations`；ubuntu `118360379644` / macos `118360379901`，各 12 条，其中 10 条 `annotation_level=failure`，消息文案即 `consider using sort_by_key` 等 warning 原文）。
+- **分布（126）**：`unnecessary_sort_by`「consider using sort_by_key」**83** · `collapsible_match`「can be collapsed into the outer match」**28** · `manual_checked_ops` 3 · `useless_conversion`（into_iter）3 · `unnecessary_cast` 2 · `absurd_extreme_comparisons` 2 · `while_let_loop` 1 · `nonminimal_bool` 1 · `question_mark` 1 · `await_holding_lock` 1。
+- **文件面**：**89** 个文件（Top：`l5_cognition/nt_core_context_engine.rs` 7 · `l1_action/nt_file_ability/excel/xlsx_fast.rs` 7 · `l0_substrate/nt_core_telemetry.rs` 4）；**与当前他窗 WIP 重叠 = 0**（`git status` 脏文件交集为空）⇒ 具备整批清的条件。
+- **清账路径（交棒，本轮未执行）**：
+  1. `cargo clippy --fix --lib -p neotrix -- --no-deps`（warning 摘要自报 **45** 条可自动落）；
+  2. 余下 28 条 `collapsible_match` + 少数手工项（`manual_checked_ops` / `await_holding_lock` / `question_mark`）逐条改；⛔ 不用 `#[allow]` 整片遮盖（单点确需则附理由注释）；
+  3. **验证口径必须复刻 CI**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib`（⛔ 裸跑 rc=0 是假绿——本轮就是裸跑，126 条 warning 不报错）；
+  4. 清完再走 1.99 抬版（票面原方向）。
+- **票面未回填**：`TODO.yml` 含他窗 WIP（见 §10.7），故本节暂为正典；TODO 干净时把本节结论并入 `ci-clippy-1.99-lint-drift`（其 title 的「钉 1.94.0」已过时，现钉 1.95.0）。
