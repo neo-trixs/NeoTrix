@@ -61,6 +61,7 @@
   - `c14ee93` feat(inquiry): run the inquiry flow on the tenant's workflow definition
   - `a6c3336` feat(campaign): the promotion plan in the system, and a valid OpenAPI document
   - `6b0495a` feat(ops): a rollback rehearsal and a host hardening check
+  - `00d1088` feat: CSV in and out, generic checklists, and an outbox for queued messages
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -209,6 +210,27 @@
     **从主机内部查不到**，如实写成**问运维**。本机实测（macOS）：2 PASS / 1 FAIL / 6 UNKNOWN。
   - 新文档 `docs/HOST-HARDENING.md`（判据、命令、实测、**不能由本件证明的部分**）。
   - **经验吸收**：cycle **52** 条，routes **235**，`route-verify --clean` **0 ghost**。
+- [x] **第十三次执行（2026-10-20 晚：CSV 进出 + 通用检查清单 + 邮件 outbox，三轨道并行）**：
+  - **并行方式**：三个轨道，**文件归属互不重叠**；两个新领域模块由子代理在**各自的仓库副本**
+    （`git archive HEAD` 解包）里开发与自测 ⇒ **不碰共享文件、不抢 cargo 锁**，
+    收工时各拷回**一个**文件。共享文件（`lib.rs` / store / API / 契约 / 文档）由本窗统一接线。
+  - **CSV 进出**：新领域模块 `csv.rs`（RFC 4180，**列数不符即报错并给行号**）+ 导入映射
+    （**按列名匹配**、列序无关、多余列忽略）；API `/v1/export/{customers,quotes,inquiries}.csv`、
+    `POST /v1/import/customers`。导出带 `x-export-rows` 与 `x-export-total`
+    （**被截断的导出必须自己说**）；导入**按（公司, 国家）upsert**（重跑不重复建档）、
+    `?dry_run=true` 先看计划、**坏行报告行号且不拖累好行**。
+  - **通用检查清单**（新领域模块 `checklist.rs`）：**清单形状＝租户模板**（信用证单据集只是
+    其中一份数据）；**required 项 `waived` 算结清、`not_applicable` **不算**结清**（E2E 明确区分）。
+  - **邮件 outbox**（新领域模块 `outbox.rs`）：**模板 + 载荷**＝数据；占位符填不上 ⇒ **整条拒**
+    （不留半封邮件）；无收件人/收件人不像地址 ⇒ 拒；已发送 ⇒ **终态**。
+  - **变异证据（4 条探针，已还原）**：① 导入只建不更新 ⇒ 红；② required 项 not_applicable
+    也算结清 ⇒ 红（E2E + 领域用例）；③ 有洞的消息照发 ⇒ 红（E2E + 领域用例）；
+    ④ 导出不再报总数 ⇒ 红。⚠️ **探针 ④ 第一次没红**：用例里两个数字恰好相等 ⇒ **弱断言**；
+    补强用例（第二个客户 + `?limit=1`）后探针立刻红 ⇒ **弱断言要自己先看出来**。
+  - **上线演练**：无 VM 路径 **75/75 全绿**（新增 9 项），exit 0；恢复后 `schema_version=14`。
+  - **计数**：测试 151 → **210**（domain 152 / store 23 / E2E 26 / 契约门 1 / API unit 8）。
+  - **仍未做**：**工作流阶段 ↔ outbox 的自动挂钩**（这才是「通用动作挂到节点」）；
+    合同与附件的**字节存储**；多币种轧平；LC 清单的**业务模板**（机制已通用，模板要租户给）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -322,7 +344,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 48 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a）。。
+- [x] `git cat-file -t` 核 49 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -424,6 +446,20 @@
 | 主机加固检查 | `scripts/host-hardening-check.sh <data-dir>` | 2 PASS / 1 FAIL / 6 UNKNOWN（本机 macOS，非部署机） |
 | 测试与静态门 | `cargo test --workspace` · clippy `-D warnings` | 151 passed · rc=0 |
 
+### 9.2d 第十三次执行追加（`00d1088`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **210 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 契约门 | `cargo test -p trade-api --test contract` | **rc=0**（66 条路径，文档与路由表一致） |
+| OpenAPI 真解析 | `python3 scripts/check-openapi.py` | **OK**，66 paths，合法 YAML |
+| 探针 G（导入只建不更新） | 单跑该 E2E | **红** |
+| 探针 H（not_applicable 也算结清） | 单跑 E2E + 领域用例 | **红**（两边） |
+| 探针 I（有洞的消息照发） | 单跑 E2E + 领域用例 | **红**（两边） |
+| 探针 J（导出不报总数） | 单跑该 E2E | **第一次没红（弱断言）→ 补强用例后红** |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **75/75**，exit **0**（连续两次） |
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
@@ -432,6 +468,10 @@
 - **容器路径本轮未跑**：Colima VM 仍会被宿主机内存挤杀；无 VM 路径是本轮的可复现证据路径。
 - ~~**推广计划只在领域层**~~ → **已接存储与 API**（`a6c3336`，见 §9.2b）。
 - **k6 负载数字仍不存在**：脚本与判据就位，但**本机未装 k6** ⇒ 没跑过 ⇒ 不填数字。
+- **工作流阶段 ↔ outbox 未挂钩**：outbox 已是系统里的能力（模板 + 队列 + 状态），
+  但**定义里的迁移还不会自动发消息**——那是「通用动作挂到节点」的最后一层，未做。
+- **合同/附件只有元数据**：字节存储方案（本地文件 vs 对象存储适配器）未定 ⇒ B4 未完成。
+- **导出不脱敏**：B10 的验收口径里写了「导出脱敏」，当前导出是明文 ⇒ **部分完成**。
 - ~~**主机加固**~~ → **部分**：脚本与判据就位并在本机实跑（macOS ⇒ 多数项 UNKNOWN）；
   **部署机上的实证仍未取**（无公网主机/域名）。
 - **公网 ACME / 异地备份 / 多租户隔离 / 语义化 tag**：仍未做。
