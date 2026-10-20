@@ -22,6 +22,7 @@
   - `86da575` docs: add deployment architecture, operations, and benchmark baseline
   - `a611f5f` deploy: add container, compose, Caddy, backups, smoke, and CI
   - `bc58ecb` deploy: validate Caddyfile and record the verification boundary
+  - `80e4d6a` docs: state the count scope and working-tree boundary
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**22 passed**：domain 4、store 5、API unit 8、real-server E2E 5）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
 - [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、4 个 ADR、独立切割 lessons。
@@ -32,7 +33,7 @@
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
 |---|---|---|
-| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；7 个提交 | 是（已在 nt-trade 提交） |
+| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；8 个提交 | 是（已在 nt-trade 提交） |
 | `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | 是（NeoTrix 仅此文件） |
 | NeoTrix 内嵌贸易源码 | 本窗未改；旧补丁已回滚 | 否（旧计划冻结） |
 
@@ -89,7 +90,7 @@
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
 | `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | `git add` + `commit --only`；提交 hash 用 `git log -1 --format=%h -- <path>` 取 |
-| `nt-trade/**` | 独立产品仓全部改动 | 已在 nt-trade 提交 7 个 hash（见 §3） |
+| `nt-trade/**` | 独立产品仓全部改动 | 已在 nt-trade 提交 8 个 hash（见 §3） |
 | NeoTrix 内嵌贸易 `.rs` | 本窗未改；L-01/L-02 已回滚 | patch 兜底 `/private/tmp/nt_cut/embedded-L01-L02.patch` |
 | `.neotrix/capability_registry.json` | 他窗 WIP；experience absorb 亦自动写入 | **不提交**；留给能力树 owner |
 | `TODO.yml` 等 | 他窗 WIP；本窗未改 | **不提交**；owner 确认后标记旧计划冻结 |
@@ -103,7 +104,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 7 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb）。
+- [x] `git cat-file -t` 核 8 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -119,7 +120,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交存在 | `git cat-file -t <hash>` ×7 | 全部 `commit` — PASS |
+| 7 个提交（非作者复核时）+ `80e4d6a`（本窗自查） | `git cat-file -t <hash>` | 8/8 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
@@ -127,7 +128,7 @@
 | 22 tests | 测试日志 + 源码 mtime 对照 | 8+5+4+5=22，0 failed — PASS |
 | d3 日志 | `grep 'test result'` | 14325 passed / 0 failed — PASS |
 
-- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。
+- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。\n- `80e4d6a` 为复核后新增的 docs 提交（只改计数口径/工作树边界），本窗用 `git cat-file -t` 自查为 `commit`；不改变前述 5 项技术断言。
 - 核验发现并已修正的记录问题（技术断言未变）：
   1. §8.1 曾把 0 dirty 的 `nt_fix75` 写进「脏 worktree」列表 — 已改为门实际打印的 4 条路径。
   2. §8.4 的 Caddy 命令漏了两个 env — 已补全为可复跑命令。
