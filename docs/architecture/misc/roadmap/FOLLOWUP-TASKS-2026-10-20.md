@@ -1,0 +1,137 @@
+# FOLLOWUP-TASKS-2026-10-20 —— 后续任务清单（项目状态快照 + 分组任务）
+
+> **本文件是 2026-10-20 12:0x 的项目状态快照 + 后续任务清单**，由「对话能力→自循环」窗产出。
+> 任务数据源正典仍是 `TODO.yml`（17 条未完成项）；本文件**不替代**它，而是补上
+> 「本窗实测发现但 TODO.yml 未收录」的缺口（见 §2.3 与 E2）。
+> **写法约定**：每条给出「判据（可机检）」「证据」「归属/阻塞」，避免只有标题无法验收的条目。
+> **纪律**：改 `.rs` 后必须复跑门并更新门账；否定断言须无截断枚举（`rg -c` 计数 + 复跑命令）；
+> 提交一律 `git commit --only` + 提交后 `git log -S` 自查归属；⛔ 永不 push。
+
+---
+
+## 1. 快照（2026-10-20 12:0x，实测）
+
+### 1.1 git 状态
+
+| 项 | 值 | 判读 |
+|---|---|---|
+| 分支 | `feat/multi-agent-absorb-2026-10-08` | 本地领先远端 **75** 笔、落后 **26** 笔 ⇒ **已分叉**（见 E1） |
+| 工作树未提交 | **48** 处 | 分布：desktop-ui 15 · gateway 14 · nt_act_trade+neocodex+其他 l1_action 3 · capability-tree 3 · jailbreak 2 · neobot 2 · 其余单文件 ⇒ **全部属他窗**（gateway / trade / desktop / neobot / capability-tree / jailbreak 窗） |
+| worktree | 3 个他窗（`nt_fix75` / `verify1020` / `d3verify1020`） | 本窗验证 worktree 已 `git worktree remove` + prune |
+| 本窗提交 | `33e044e55` `6e6ca15eb` `a9bc1ac3b` `62f92ca22` `5a4a420c9` `1d25b4db7` `2dc0b40e1` | 全部 `--only`，未 push |
+
+### 1.2 门表（12:0x 复跑）
+
+| 门 | rc | 结论 |
+|---|---|---|
+| `check-layer-deps.sh --strict` | 0 | PASS / 0 violations |
+| `nt_lock_audit.py` | 0 | 可疑 0 |
+| `check-silent-failure.sh --strict` | 0 | PASS / 0 new |
+| `check_tool_entrypoints.py` | 0 | rc=0 |
+| `check_unwired_spec_ratchet.py` | 0 | 190 = 基线 190（变异自检 189 ⇒ FAIL 已证） |
+| `check-token-drift.py` | 0 | PASS / 允许集 94 色 |
+| `check_capability_liveness.py` | 0 | rc=0 |
+| `check_plugin_manifest.py --strict` | 0 | PASS 0 finding（28 records） |
+| `nt-handoff-hygiene.sh` | **1** | 磁盘 274 篇 ≠ 索引 272；缺 `handoff-harness2-2026-10-20.md`、`handoff-trade-cut-2026-10-20.md`（两文件仍在被写） |
+| `nt_worktree_gate.sh check` | **4** | 3 个他窗 worktree；`d3verify1020` 带未提交改动且不在任何提交里 |
+| `nt_find.py --audit` | 0 | 99 tasks，路径全存在 |
+| `nt_molt.py --check`（TODO 蜕皮制） | — | `TODO.yml` 被他窗改动中，本窗未改 |
+
+### 1.3 意识树 7 条发现：文件归属已解阻（重要）
+
+§11.3 记录时（11:2x）以下文件被他窗编辑；**12:0x 复测全部 clean 且 15 分钟内无改动**：
+
+```
+clean  consciousness_core/core.rs            clean  nt_core_consciousness_tree/types.rs
+clean  consciousness_core/kb_persistence.rs  clean  nt_mind_background_loop/.../nt_consciousness_tick.rs
+clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   clean  entry/consciousness.rs
+```
+
+⇒ A 组（§2.1）的 5 条意识树缺陷**现在可执行**（开工前仍须按「文件归属约定」复测
+`git status` + `find -mmin -10`）。
+
+---
+
+## 2. 后续任务清单
+
+### 2.1 A 组｜可立即执行（文件干净、无需裁决、无需他窗）
+
+| # | 任务 | 判据（可机检） | 证据 |
+|---|---|---|---|
+| **A1** | `wiki_page_count` 死输入接线：意识树 `DataFoundation::wiki_page_count` 生产零赋值 ⇒ `health()` 固定上限 0.75 | ①`rg -c 'wiki_page_count\s*[:=]' neotrix-core/src` 命中生产赋值点（当前仅测试夹具 `nt_core_consciousness_tree.rs:853`）；②新增单测断言 `health()` 四项全可非零 | `nt_core_consciousness_tree/types.rs:61`；`types.rs:1049-1058`（`health()` 四项平均）；`nt_consciousness_tick.rs:75`（唯一生产填充点，只填 kb_node/edge/crawl/embedding）；**同名陷阱**：`nt_core_second_brain.rs:15` 的 `BrainSnapshot.wiki_page_count` 有真赋值，不是同一个类型 |
+| **A2** | `recent_event_count` 名不符实：恒等于 `mars_system1_activations + mars_bridge_hits` | 字段名与赋值表达式语义一致（改名或补真实来源），并在 `consciousness_status` 输出侧标注口径 | `consciousness_core/core.rs:441` |
+| **A3** | `compliance_execution_count` 名不符实：恒等于 `governance_constitution_count`（宪法**条数**，非执行次数） | 同上 | `consciousness_core/core.rs:443` |
+| **A4** | 后台树不落盘：`persist_snapshot` 仅 CORE 调用 ⇒ 600s 后台树的 phi/趋势不跨进程存活 | ①`rg -n 'persist_snapshot' neotrix-core/src` 出现后台 tick 调用点；②重启进程后 phi 从落盘值恢复（e2e：写 → 重启 → 读） | `consciousness_core/kb_persistence.rs` 已有 conn 注入版 `persist_snapshot_to_conn`（可复用，不新增 schema） |
+| **A5** | BMonitor→SEAL 果实通道缺失：tick 里 `brain._consciousness_fruits = new_fruits;` 被注释（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上） | tick 后 SEAL 果实计数增长（单测断言前后差） | `nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs` |
+| **A6** | `tree.kb` 零读取：「树持有 KB」目前只是结构位 | ①`rg -c '\.kb\b' nt_core_consciousness_tree/lifecycle.rs` 命中 > 0（接线）或字段退役（记 API break） | `lifecycle.rs`（实测 0 命中，rg 退出码 1） |
+| **A7** | 五个「只写键」逐键复核：`gold_standard` / `phi_report` / `trends` / `conversation` / `blind_spots` | 每键给出**读点计数**（`rg -c` 无截断）+ 结论：有读点 ⇒ 记接线位置；无读点 ⇒ 标注只写或退役 | 测绘结论（本窗未逐键复核）⇒ **A7 的第一步就是复核**，禁止凭映射下结论 |
+
+### 2.2 B 组｜需专用窗口 / 专用资源（本窗资源不足或不应并行）
+
+| # | 任务 | 判据 | 阻塞原因 |
+|---|---|---|---|
+| **B1** | clippy 126 条清账（87 文件） | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ rc=0（**裸跑 clippy rc=0 是假绿**，CI action 默认 `rustflags: -D warnings`） | 需专用窗口 + 内存空闲。本窗实证：3 个并发 rustc 即可把 16 GB 机器压到 ~126 MB free ⇒ rustc 被 `signal 9` 杀（rc=101，**非代码错**） |
+| **B2** | 全树 fmt 存量清理（2098 文件 / 17334 hunk @1.95.0 钉版） | `check-fmt-baseline.sh --strict` 只拦新增；存量需冻结窗口大扫 | 需冻结窗口（他窗在改 48 处） |
+| **B3** | windows 腿编译验收 2/2 | CI windows job 全绿 | 需 CI 环境 |
+| **B4** | windows ledger 42 条修复收口（他窗遗留 15 条） | ledger 逐条闭合 | 需 windows 复验 |
+| **B5** | integration 红面收敛（16 bin / 32 测试：A 类 10 / B 类真漂移 19 / C 类 flake 3 / D 类 SIGSEGV+慢例） | 逐类归零 | 需专用窗口 |
+| **B6** | bench 取得真实 rc | bench 进程 rc=0 | **本窗 5 次均未取得 rc，已判定不再重试**（46 分钟两个 rustc 累计 4:52/4:54 CPU ≈2.3% avg，日志自 09:56 零推进）⇒ 需独立机器/低优先级专用窗口 |
+| **B7** | security-wiring zero-consumer triage 余 235 条（nt_shield 18 高优先） | 每条有 zone 裁决 | 大批量，需专用窗口 |
+| **B8** | `ci-clippy-1.99-lint-drift` 1.99 升级演练 140 条 | 演练后 CI 绿 | **与 B1 口径不同**（B1 = 本地 1.95 的 126 条；B8 = CI 钉版 1.94→1.99 的 140 条） |
+
+### 2.3 C 组｜需他窗配合（文件归属 / 索引）
+
+| # | 任务 | 判据 | 阻塞条件 |
+|---|---|---|---|
+| **C1** | `docs/sessions/README.md` 补 2 条交接索引（`handoff-harness2-2026-10-20.md`、`handoff-trade-cut-2026-10-20.md`） | `nt-handoff-hygiene.sh` rc=0 | 两文件仍在被写（mtime 持续变化）⇒ 等其 owner 提交后再补行，避免索引指向半成品 |
+| **C2** | 他窗 worktree 收口（`d3verify1020` 带未提交改动且不在任何提交里；另 2 个近 3h 有 `.rs` 改动） | `nt_worktree_gate.sh check` rc=0 | 属他窗；⛔ 禁手删/代删（须 `prune` 且先 patch 兜底） |
+| **C3** | 贸易面 P0（金额整数化 / 汇率快照 / 收货原子性 / 幂等；贸易面未鉴权 / 生产库内存态 / 无限流 + E2E 与探活） | 业务链 E2E 绿 | `nt_act_trade/{nt_trade_pipeline,nt_trade_store}.rs`、`tests/nt_trade_pg_e2e.rs` 正被 trade 窗编辑 ⇒ 归属冲突 |
+| **C4** | gateway 窗的 `nt_io_provider/gateway/*` 14 个未提交文件 | — | 同上，不代改 |
+
+### 2.4 D 组｜需用户 / 产品裁决（工程侧无法自行决定）
+
+| # | 任务 | 需要谁裁决 | 现状 |
+|---|---|---|---|
+| **D1** | `NtSecrets` 接线形态：A（scan-only 构造）/ B（组件访问器） | 用户 | `new()` 耦合 Vault+Collector+Redactor，直接接只读扫描会把 vault 主路径一起拖下水（handoff §10.9） |
+| **D2** | `ApprovalManager` 接线三前提：策略源 / 交互通道 / 存储位 | 用户 | 全局零生产调用（仅定义 + 重导出），三前提缺一不可（handoff §10.10） |
+| **D3** | 附件「+」原生 `NSOpenPanel` 崩溃（与 install-dialog 同源调用面） | 产品 | TODO `attachment-native-dialog-same-crash`（medium），未真机复现 |
+| **D4** | install-dialog 真机探针复跑（选项 a 已实施＝面板内路径输入） | 产品/测试 | TODO `install-dialog-null-panel-crash`（medium），余真机探针 |
+| **D5** | REA headless Ghidra 适配器 | 用户 | TODO `rea-headless-ghidra-adapter`（low，条件启动） |
+| **D6** | 分支分叉处置（本地 ahead 75 / behind 26） | 用户 | ⛔ 规则「never push」⇒ 本窗只提请，不执行 rebase/推送 |
+
+### 2.5 E 组｜治理 / 流程（不改功能，但影响判定可信度）
+
+| # | 任务 | 判据 | 说明 |
+|---|---|---|---|
+| **E1** | 分支分叉合并策略 | rebase/merge 后门全绿 | 26 笔远端提交含 Windows 移植根除、meta-gate 修复、run-77 审计等；本地 75 笔含本窗与贸易/harness 批 |
+| **E2** | **TODO.yml 未收录路线文档的 P0**：`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` 的 T0-1 `DeadCodeFitness`（结构上无法失败）/ T0-2 `ArchLayer` 恒 PASS / T0-3 `content_omitted` 零读点+假 UI 承诺 / T0-4 三套层词汇并存 —— 4 条均**未进 TODO.yml** ⇒ 「唯一任务数据源」与路线文档不一致 | ①`rg -c 'DeadCodeFitness\|ArchLayer\|content_omitted' neotrix-core/src crates` 逐项确认仍在；②把 4 条登记进 TODO.yml 或显式裁决关闭 | 12:0x 实测三项仍在代码里（`DeadCodeFitness` 3 文件 / `ArchLayer` 6 文件 / `content_omitted` 8 文件）；⛔ T0-1 所在 `nt_core_arch_fitness.rs` 正被他窗编辑 ⇒ 归属冲突 |
+| **E3** | `cargo-audit-findings-triage` 余量 | 版本锁或显式接受风险 | 余量全为上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser）⇒ 仅监控 |
+| **E4** | `test-action-install-url` 发布通道 | 用户/运维 | GitHub releases + 安装脚本就绪后恢复 test-action 端到端 |
+| **E5** | `exp-distill-cjk-verify` | — | CJK 二元字修复未经真二进制验证（此前用旧 bin ⇒ 蒸馏 0 组） |
+| **E6** | `orphan-dir-gate-path-attr-blindspot` | 门能识别 `#[path]` 收编目录 | `check-orphan-dirs.sh` 把已编译的意识 tick 处理器误报为「从未编译」 |
+| **E7** | `performance-bench-name-drift` 余 NTS-D05 | CI bake | 名单已对齐 5/5；余 gh-pages bake |
+| **E8** | `arch-gates-windows-vacuous-pass` windows 侧复核 | windows CI 非真空 | 本窗已修（纯 Rust 遍历 + 空列表守卫 + rg fail-loud + 守卫自证），余 CI 复核 |
+
+---
+
+## 3. 建议执行顺序（波次）
+
+- **波次 1（无依赖，可立刻起）**：A1 A2 A3 A6 A7 —— 全在 clean 文件，单窗可连做；
+  A1/A2/A3 顺带把「名不符实」类缺陷清零（与本窗 §11.3 记录一一对应）。
+- **波次 2（需一点设计）**：A4（后台树落盘，复用 `persist_snapshot_to_conn`）→ A5（BMonitor→SEAL 通道）。
+- **波次 3（专用窗口）**：B1 clippy 126 → B7 security-wiring 235 → B5 integration。
+- **波次 4（他窗解阻后）**：C1 C2 C3 C4；A 组里 A1 若要动 `nt_consciousness_tick.rs`，
+  开工前必须复测归属（他窗历史上改过该文件）。
+- **波次 5（裁决）**：D1 D2 D3 D4 D6 —— 需用户拍板，工程侧不自行决定。
+- **贯穿（随时）**：E2 先补登记（不依赖任何他窗文件，只写 TODO.yml ⇒ 但 TODO.yml 正被他窗改
+  ⇒ 等其提交后再写，或由用户代写）。
+
+---
+
+## 4. 反重复规则（本清单的使用方式）
+
+1. 开工前先在本文件「A/B/C/D/E 组」里 grep 任务关键词，确认**没有别的窗口正在做**
+   （行首加 `▶` 标记进行中，写明 owner 与起始 commit）。
+2. 发现别的窗口在做 ⇒ 不并行；改为在其交接件里追加「已完成/未做」，
+   **不删原判**（AGENTS.md 归因被证伪须书面纠正）。
+3. 任何「已完成」必须带**可复跑命令 + 实测输出**，禁止只写结论。

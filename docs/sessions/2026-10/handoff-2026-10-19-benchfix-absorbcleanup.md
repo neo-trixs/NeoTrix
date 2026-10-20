@@ -514,3 +514,43 @@ CARGO_TARGET_DIR=$T/nt_check cargo check -p neotrix --lib
 **本轮教训（已入 KB cycle 2064，7 条）**
 KB flock 静默跳过 · 共享树验证法 · `git add -N` · 管道吃退出码 ·
 快照字段名不符实 · 同名≠同一符号 · `signal 9` = 并发编译 OOM。
+
+---
+
+## §12 后续任务清单（2026-10-20 12:0x 状态快照 + 完整清单）
+
+**清单正典（新）**：`docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md`
+—— 状态快照（git/门/TODO 17 条/意识树归属）+ 5 组共 26 条后续任务
+（A 可立即执行 7 · B 需专用窗口 8 · C 需他窗配合 4 · D 需用户裁决 6 · E 治理 8），
+每条附「可机检判据 + 证据位置 + 归属/阻塞」。
+
+**⛔ 勘误 §11.8 的「他窗文件」判断（12:0x 复测推翻，保留原判不删）**：
+§11.8 写「`wiki_page_count` 唯一生产填充点在 `nt_consciousness_tick.rs`（他窗文件）⇒
+解阻条件 = 该文件 owner 停止编辑」——**12:0x 复测该判断已过期**：
+下列 7 个文件**全部 clean 且 15 分钟内无改动**（他窗已提交并收手）：
+
+```
+consciousness_core/core.rs · consciousness_core/kb_persistence.rs
+nt_core_consciousness_tree/{lifecycle.rs,types.rs}
+nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs
+l5_cognition/mod.rs · entry/consciousness.rs
+```
+
+⇒ §11.3 的第 3–7 条（`wiki_page_count` 死输入 / `recent_event_count` 与
+`compliance_execution_count` 名不符实 / 后台树不落盘 / BMonitor→SEAL 果实通道 /
+`tree.kb` 零读取）**现已可执行**，归入清单 A 组。
+（判断依据：`git status --porcelain -- <file>` 全空 + `find <file> -mmin -15` 全 0；
+⚠️ 开工前仍须按「文件归属约定」复测，因他窗历史上改过这些文件。）
+
+**门表快照（12:0x 复跑）**：layer-deps PASS · lock-audit 0 · silent-failure PASS ·
+entrypoints 0 · unwired 190=基线 · token-drift PASS 94 · capability-liveness 0 ·
+plugin-manifest PASS(28) · `nt-handoff-hygiene` **rc=1**（索引缺 2 条，他窗文件仍在写）·
+`nt_worktree_gate` **rc=4**（3 个他窗 worktree）· `nt_find --audit` 99 tasks 全存在。
+
+**分支已分叉**：本地 ahead **75** / behind **26**（远端含 Windows 移植根除、meta-gate
+修复、run-77 审计等 26 笔）⇒ ⛔ 规则 never push，本窗只提请用户裁决合并策略
+（清单 D6/E1）。
+
+**TODO.yml 17 条**（唯一任务数据源，正典）已按 id/status/priority 抄入清单 §2 背景；
+另发现 **路线文档的 4 条 P0 未收录进 TODO.yml**（`DeadCodeFitness` / `ArchLayer` /
+`content_omitted` / 三套层词汇）⇒ 「唯一任务数据源」与路线文档不一致（清单 E2）。
