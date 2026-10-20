@@ -296,6 +296,65 @@
   且本地插件调用走 `nt_plugins::invoke`（裸 spawn，非 JSON-RPC）⇒ 「配了 mcp.json 也用不了」是**结构性**缺口，不是接线遗漏。
 - ⛔ `compaction_head_seq` 仍无生产方（本轮用「每轮机械摘要」替代持久化压缩）。
 
+### 3.16 核心建议执行轮（2026-10-20 下午）：S1 审批闭环 + S2 MCP 真调用 + S4 桌面单测进 CI
+
+> 提交：`fdbfbdeb8`（S1 审批闭环）· `eac79b8ed`（S2 MCP 真调用）· 本条（S4 CI 步 + TODO.yml 登记 + 本档）。
+> 依据：本轮开工前做的**全局盘点**（吸收接线状态 + 全部待办）给出一条硬结论 ——
+> neobot 离 Claude/Codex 那一档差的不是功能数量，而是**两条闭环**：人批了要真放行、MCP 配了要真能调。
+
+**S1 审批闭环（`fdbfbdeb8`）**
+
+- 缺口证据（改前）：`nt_config::blocks()` 的 shortcut 明写「挂批目前只留文案+审计，**尚未落 finding 进审批收件箱**」，
+  而 `approval-finding` 的生产产生点**只有 Plan 档** ⇒ 桌面「审批」面板在默认档**没有产生方**。
+- 修法（`nt_agent::gate`）：`Ask` ⇒ 落 `approval-finding`（稳定 id = `sha256(convo + 工具名 + 参数)` 前 16 位）
+  → 人批（`allow_once`）⇒ **下一轮同一调用真放行**（进程内消费标记 ⇒ 批一次只放行一次，**不发明白名单概念**）
+  → 人已拒绝 ⇒ 明确转 `Deny(human-denied)`（模型不再空等）。
+  ⛔ Plan 档走自己的 `plan_id` 口径（两者分家，避免语义搅乱 —— 这条是实测撞出来的：
+  加了通用环后 `plan_p2_approve_executes_only_inside` 见红）。
+- 桌面：审批卡新增「单条待批调用」渲染（`{name,args,rule}`），不再回落成裸 JSON。
+- 验证：lib 1216/0（2 条闭环测试：落单→批→放行→重放封死 / 拒绝转 Deny）。
+
+**S2 MCP 真调用（`eac79b8ed`）**
+
+- 缺口证据（改前）：`nt_http_engine::tool_schemas` 是**硬编码字面量** ⇒ MCP 工具**不进模型工具面**；
+  且本地插件派发走 `nt_plugins::invoke`（**裸 spawn**，非 JSON-RPC）⇒ 「配了 `mcp.json` 也用不了」是**结构性**缺口。
+- 修法：`nt_mcp_bridge` 新增 `prime_tool_schemas`（`tools/list` 握手 → 进程级缓存）+
+  `call_mcp_tool`（**JSON-RPC `tools/call`**，复用 `nt_qwen_mm::McpStdioSession`）；
+  工具面名字 `mcp__<server>__<tool>`（解析按**第一个** `__` 切）；http 引擎把缓存里的 MCP 工具追加进模型 schema
+  （形状规范化：缺 `type`/`properties` 补骨架）；`nt_agent::execute_tool` 在脊柱派发**之前**拦 MCP 名走 JSON-RPC
+  （用 `wire_name()` 保留原名 —— `as_str()` 对 Unknown 恒为 `"unknown_tool"`，这是实测撞出来的）。
+- 安全姿态：`mcp__*` 在策略层判 **Ask**（外部服务，人批一次才放行 ⇒ 与 S1 接上）；非 `mcp__` 前缀的未知工具**仍永拒**。
+- 接线：CLI `run` 路径握手（会 spawn ⇒ 不放启动段）；桌面启动**后台线程**握手（不挡窗口起；
+  ⛔ 第一轮若握手未完成 ⇒ 那轮看不到 MCP 工具，诚实边界）。
+- 验证：lib 1220/0（4 条新测：工具名往返 / schema 形状规范化 / 路由进 MCP 支路 / 策略判 Ask）；desktop 44/44。
+- ⛔ **未做真机验证**：单测只到「路由进了 MCP 支路」（无此 server 时报 `no such mcp server`），
+  **没有真 MCP server 被调用过一次** ⇒ 已登记为 TODO `neobot-mcp-e2e-verify`。
+
+**S4 桌面单测进 CI**
+
+- 缺口证据：CI 的 desktop job 只 `cargo build --locked`（**能编译**）⇒ 桌面 44 条单测从不在任何 CI 路径上跑
+  （与「neobot library tests 479 条此前从未跑过」同款盲区）。
+- 修法：新增 CI 步 `neobot desktop shell tests (IPC face unit tests)` ⇒ `cd desktop-ui && cargo test --bin neobot`。
+- ⚠️ **门覆盖门（`nt_gate_coverage.py`）当前红 1 条**：`harness-scan` 未接 CI 未登记豁免 ——
+  该门属**他窗**资产（`plugins/scripts/ops/nt_harness.py`，commit d91675433），⛔ 非本窗引入，本窗未动。
+
+**S3 / S5 / S6 的诚实状态（未做，原因在案）**
+
+| 建议 | 状态 | 原因 |
+|---|---|---|
+| S3 真窗 e2e 覆盖本轮 8 项 | ⛔ 未跑 | 单焦点纪律（探针抢焦点打断他窗会话）⇒ 待 GUI 空闲窗口；已登记 TODO `neobot-desktop-realwindow-e2e`（high） |
+| S5 压缩升级（模型摘要 + 持久化 head） | 🟡 半步 | 机械摘要已上（P1-6，`ccd4df55c`）；`compaction_head_seq` 仍无生产方 ⇒ 持久化压缩 + 模型摘要待做（先测「模型是否真需要更细的摘要」再投入） |
+| S6 会话导出/恢复 | 🟡 部分 | `nt_export::export_bundle` **已有 CLI 生产调用方**；缺的是**恢复面**（导入回 data_dir）与桌面入口 |
+
+**不做清单（S7，裁决留痕）**
+
+1. **官方分发 / 公证 / 更新通道** —— 用户已明确「本机自用」，⛔ 不做。
+2. **per-app 持久授权**（P1-4）—— 前置条件是「ADR 显式推翻 `nt_store_ledger.rs` 的『不造 always_allow』裁决」；
+   在 S1 闭环已通、作用域与撤销面定下来之前**保持不做**（无门的白名单是摆设）。已登记 TODO `neobot-per-app-approval`。
+3. **子代理 / 后台任务**（Claude/Codex 有）—— 用户未要求，且与本机单进程形态冲突 ⇒ 本轮不做。
+4. **`review_queue`（面板选择题）与 ledger approval 两套并存** —— 桌面用 ledger、CLI 用 review_queue；
+   本轮**不合并**（属设计裁决，另开单），但**不新增第三套**。
+
 ## 4. 正在改的文件（逐个列）
 
 > **P0 收口轮（2026-10-20 上午～中午）新增并已入库**（§3.12）：
@@ -339,13 +398,13 @@
 | # | 项 | 锚点（本轮实测口径） | 判据（做完怎么算成） |
 |---|---|---|---|
 | P1-1 | **跨轮工具记忆** | ✅ **已落地（`3aad9a6ff`，见 §3.13）**：新表 `convo_tool_facts` + `nt_tool_memory::facts_block` 纯文本注入 + agent 层记录 | 1199/0 绿 + 变异证据两处见红 |
-| P1-2 | **重新生成 / 编辑消息** | 🟡 **一半已落地（`168bacf0e`，见 §3.14）**：重新生成（regenerate）已完成（存储 2 接口 + `chat_regenerate_stream` + UI 按钮 + 41/41 绿）；**编辑用户消息（P1-2b）未做** | 剩余：改写历史行 + 重跑，语义更重 |
-| P1-3 | **会话生命周期与分页** | `nt_store_convos.rs::list_conversations()` 返回全量（无 limit/offset）；桌面 `convo_list` 一次性投影 | 会话列表分页（游标或 limit/offset）+ 归档/删除入口 |
+| P1-2 | **重新生成 / 编辑消息** | ✅ **已落地**（`168bacf0e` 重新生成 + `769876b33` 编辑用户消息，见 §3.14/§3.15） | desktop 44/44 |
+| P1-3 | **会话生命周期与分页** | ✅ **已落地**（`855e4adc1`：存储 2 个分页接口 + 侧栏「加载更多」+ 消息面「加载更早」，见 §3.15） | lib 1208/0 · desktop 44/44 |
 | P1-4 | **per-app 审批** | ⛔ **裁决重定向**（2026-10-20）：先建「挂批→批→消费」闭环（当前**整环不存在**，见 §3.15 诚实边界），再做持久授权；`always_allow` 旧裁决在闭环前**保持**（无门的白名单是摆设） | 闭环判据：桌面发一条会 Ask 的调用 ⇒ 面板出现该条 ⇒ 点允许 ⇒ 下一轮真执行且 ledger 有 decision 行 |
-| P1-5 | **panic 隔离** | 本轮 `rg -n catch_unwind crates/neotrix-neobot/src` **0 命中**（口径：仅该目录，未全仓复核）⇒ 工具 panic 会带走进程 | 工具执行边界有 `catch_unwind` 兜底 ⇒ 面板显示该次失败而非整窗消失（需补变异证据） |
-| P1-6 | **会话压缩** | `messages` 表已有 compaction 头字段（`latest_compaction_head`），但**仓内无生产方**（`history_seed` 也还没用它） | 超阈值自动摘要 + `history_seed` 走压缩头，**摘要可见可追** |
-| P1-7 | **直接多模态** | 附件目前只进**文本/工具提示**（`nt_attachment_context`）；`nt_qwen_mm` 已有本地多模态引擎面，但**图片不进模型请求** | 视觉端点下把图片本体按多模态消息发出（非仅提示） |
-| P1-8 | **MCP 面板** | 桌面 `plugins_list`（`main.rs`）只列本地插件；MCP server 启动时注册进同一张表（`init_mcp_bridge`），**UI 无 MCP 分区/开关** | 设置面能列 MCP server、单独启停、看到工具前缀 `mcp__*` |
+| P1-5 | **panic 隔离** | ✅ **已落地**（`2093583b2`：`nt_panic_guard` 隔离工具/引擎 panic + 顺带修 `nt_policy` 既有 flake，见 §3.15） | lib 1206/0（连跑 4 次全绿）+ 变异证据见红 |
+| P1-6 | **会话压缩** | 🟡 **半步**（`ccd4df55c`：机械摘要已上；`compaction_head_seq` 仍无生产方 ⇒ 持久化压缩 + 模型摘要待做，见 §3.16 S5） | lib 1211/0 · desktop 44/44 |
+| P1-7 | **直接多模态** | ✅ **已落地**（`f3daf5c92`：引擎 trait 补「带本轮用户图像」入口 + http 引擎 user 消息升级成 `[text, image_url]`，见 §3.15） | lib 1210/0 + 变异证据见红 |
+| P1-8 | **MCP 面板** | ✅ **已落地**（`a8bf3d243`：`mcp_list`/`mcp_set_disabled` + 设置面 MCP 区块；S2 又把执行面接通，见 §3.15/§3.16） | desktop 43/43（干净检出 worktree 内验） |
 
 > 纪律：P1 每项**都要带门**（新门先自证会失败，见 AGENTS「新门必须先证明自己会失败」），
 > ⛔ 不要把「导出 ≠ 调用」再犯一遍（接线必须落到生产调用方，见 R-P79）。
