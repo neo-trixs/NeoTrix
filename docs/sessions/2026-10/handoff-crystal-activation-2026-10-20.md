@@ -9,6 +9,9 @@
   - `0a58fb054` feat(crystal): 晶体意识补齐「第六意识」层
   - `ece8815b4` docs(handoff): 交接件（本文件首版）
   - `581a70a8e` feat(crystal): 自持回路 —— 持续摄入 + 情感标注 + 情绪轨迹 + 本地自由文本检索
+  - `9d9abc911` feat(crystal): 当刻层落盘 —— 让「此刻」跨会话存活
+  - `27739f099` test(crystal): 当刻层跨会话存活 + 旧快照向后兼容
+  - `0eafd75f7` fix(crystal): 当刻层补持久化潜在关怀
 
 ## 2. 目标（一句话）
 
@@ -28,6 +31,7 @@
 | `engine.rs` | `full_refine` 接入 `decay` + `apply_shelf_life` + `update_present`；报告增 7 个字段 |
 | `plugins/nt_ingestion.rs` | `ingest_crawl_queue` 聚合情感 ⇒ `note_affect(mean, count, "feed:crawl_queue")` ⇒ **摄入驱动情绪演化**（生产接线） |
 | `bin/nt_train_export.rs` | `--search`（本地自由文本检索）· `--timeline`（情绪轨迹） |
+| **当刻层落盘** | `CrystalState::save/load/from_core` 此前**零生产调用** ⇒ 当刻层随进程消亡（第六意识等于没落地）。`full_refine` 5c 接线：`CrystalState::load()` 取回已有状态（保住 knowledge/experience）→ `absorb_consciousness` 只覆盖当刻层（不迁移记忆）→ `save()` 原子写。`PresentState` 增 `affect_trail` + `care_items`（漏任一项 ⇒ 情绪轨迹/主动发起跨会话丢失 ⇒ 已由 round-trip 测试钉住） |
 
 ### 3.2 工具侧（`plugins/scripts/ops/`，均 stdlib-only + `--selftest` + 变异证据）
 
@@ -131,14 +135,16 @@
 | `docs/architecture/absorption/*`（4 份）+ `docs/architecture/adrs/ADR-CRYSTAL-RECALL-PLUGGABLE-2026-10-20.md` | 吸收记录/复盘/ADR | ☑ 已提交 `0a58fb054` / `581a70a8e` |
 | 本文件 | 交接件 | ☑ 单独提交（见 §8.6） |
 | 其余 46+ 个仓内改动 | **他窗 WIP**（`neobot`、`nt_io_web`、`nt_crystal_serve`、`nt_act_trade`、gateway 路由族、`nt_tui_app`…） | ⛔ **不属于本窗，未碰、未提交** |
+| `nt_crystal_core/consciousness.rs`（工作树里**仍有一处未提交改动**） | **他窗的 clippy 清理**（`sort_by` ⇒ `sort_by_key(Reverse)`，17:15:51 落地，语义等价）⇒ 与本窗同文件并行 | ⛔ **本窗未提交、未回退**（他人 WIP）；已核：本窗提交 `581a70a8e` 里 `sort_by_key` 出现 **0** 次 ⇒ **未夹带** |
 
 ### 8.3 门状态
 
 - `cargo test -p neotrix --lib nt_crystal_core` → `570 passed; 0 failed; 7 ignored`（晶体域全绿）
-- 全量 `cargo test -p neotrix --lib` → 本窗在**共享树被并发改坏**时中断（撞他窗
-  `nt_io_web/server.rs` 的 `E0308` 与 `neobot/nt_agent.rs` 的 `E0384`）；
-  ⇒ 权威数字改用**干净检出**复算（`$TMPDIR/opencode/verify`，隔离 target 目录，
-  不污染他窗构建）—— 结果见 §8.4。
+- 全量 `cargo test -p neotrix --lib` → **干净检出复算：`14410 passed; 0 failed; 41 ignored; 0 filtered out`**（174.69s）
+  （`git worktree add --detach HEAD` + 只拷入本窗 20 个文件 + **隔离 target 目录**，
+  不污染他窗构建、不与他们的半成品纠缠）⇒ 这是本窗的**权威数字**。
+  主树复跑（另一次独立复算）：**`14438 passed; 0 failed; 41 ignored`**（82.66s，EXIT=0）
+  ⇒ 两个数字的差 = 收尾期新增的 2 项本窗测试 + 他窗同期新增的测试 ⇒ 两侧均 0 失败。
 - `python3 plugins/scripts/ops/nt_lock_audit.py` → `[lock-audit] 扫描 neotrix-core/src — 可疑 0 处`
 - `bash plugins/scripts/check-layer-deps.sh --strict` → `PASS: no layer violations detected`（0 违规 / 0 基线）
 - `bash plugins/scripts/check-crystal-plugins.sh --strict` → **FAIL(strict)**，G3 `'nt_data_cell'`
@@ -156,7 +162,11 @@
   晶体语料 **69,840** 条。
 - ☑ 变异证据（两处）：`nt_video_digest.validate_digest` 与 `nt_feed_watch.parse_feed`
   各自被改成"不抛错"⇒ 各自自检变红 ⇒ 两个门**结构上可能失败**。
-- ☐ 干净检出复算：见 §8.6 收尾项（若已跑完，把结果写进这里并重章）。
+- ☑ **干净检出复算**：`14410 passed / 0 failed / 41 ignored`（§8.3）⇒ 本窗权威数字。
+- ☑ **取证 worktree 已收掉**：`$TMPDIR/opencode/verify`（`git worktree remove --force`）
+  + 其 2.4G 隔离 target 目录已删；`f2` venv（101M，机制已从源码取证并入文档）已删。
+  ⇒ 本窗在仓内/临时区**未留任何 worktree**。
+- ⚠️ 共享临时区仍有**他窗**的 worktree（`nt_wt_c3` / `d3verify1020`）⇒ ⛔ 本窗未碰（纪律：不手删他窗 worktree）。
 
 ### 8.5 非作者读
 
@@ -169,11 +179,13 @@
 
 ### 8.6 收尾项（下一窗开工前先做）
 
-1. **干净检出复算**：`$TMPDIR/opencode/verify` 里跑 `CARGO_TARGET_DIR=…/verify-target cargo test -p neotrix --lib`，
-   把 `test result:` 行写回 §8.4，然后**重章**本文件。
-2. **收掉取证 worktree**：`git worktree remove --force $TMPDIR/opencode/verify`（+ `cleanwt` 若还在）。
+1. ~~干净检出复算~~ ✅ 已完成（`14410 passed / 0 failed`，见 §8.3/§8.4）。
+2. ~~收掉取证 worktree~~ ✅ 已完成（verify + cleanwt 均已 `worktree remove --force`；隔离 target 已删）。
 3. **重章**：`python3 plugins/scripts/ops/nt_handoff_attest.py stamp docs/sessions/2026-10/handoff-crystal-activation-2026-10-20.md`
    （本文件此后任何改动都要重新 stamp）。
+4. **下一窗第一件事**：把 §5.1「视频文件批量获取」落地 —— 用户下载那 15 条（URL 全在
+   `docs/architecture/absorption/xiaoling-videos-2026-10-20.json`）⇒
+   `nt_video_digest.py --from-file <mp4>` 一条命令进晶体（外部依赖归零）。
 
 ---
 
