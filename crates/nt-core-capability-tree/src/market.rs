@@ -446,14 +446,19 @@ fn runtime_overlay() -> &'static RwLock<RuntimeOverlay> {
     OVERLAY.get_or_init(|| RwLock::new(RuntimeOverlay::default()))
 }
 
-/// 覆盖层状态：当前清单 + 已热更次数。
+/// 覆盖层状态：当前清单 + 已热更次数 + 历史版本栈。
 #[derive(Debug, Default)]
 struct RuntimeOverlay {
     /// 当前生效的运行时清单（`None` = 未热更 ⇒ 走 `OnceLock` 那一份）。
     entries: Option<&'static [ManifestEntry]>,
     /// 已热更次数（封顶用）。
     reloads: usize,
+    /// 历史版本栈（栈顶最近）⇒ 市场清单的**回滚**材料。
+    history: Vec<&'static [ManifestEntry]>,
 }
+
+/// 市场清单回滚栈深度上限（每份都占一份泄漏 ⇒ 必须有界）。
+pub const MAX_MARKET_HISTORY: usize = 8;
 
 /// 运行时清单热重载次数上限（每次热更泄漏一份解析产物 ⇒ 必须有界）。
 pub const MAX_RUNTIME_RELOADS: usize = 256;
@@ -500,8 +505,52 @@ pub fn reload_runtime_manifest_from(path: &std::path::Path) -> Result<usize, Str
         ));
     }
     guard.reloads += 1;
+    // 旧版本入历史栈 ⇒ 市场清单也有「一键退版」（与插件侧回滚栈对称）。
+    //
+    // ⚠️ 覆盖层还没装过时（进程刚启动、当前生效的是 `OnceLock` 那份），
+    // **必须把那份也入栈** —— 否则第一次热更就没有「上一版」可退
+    // （实测：启动后直接 `/reload` ⇒ `rollback_ready = 0` ⇒ 退不回启动态）。
+    let previous = guard.entries.or_else(|| Some(runtime_manifest_entries()));
+    if let Some(previous) = previous {
+        guard.history.push(previous);
+        while guard.history.len() > MAX_MARKET_HISTORY {
+            guard.history.remove(0);
+        }
+    }
     guard.entries = Some(leaked);
     Ok(leaked.len())
+}
+
+/// **回滚**市场清单到上一版（与插件侧 `/v1/capabilities/rollback` 对称）。
+///
+/// 返回回滚后的条目数。
+///
+/// - `Ok(n)`：已换回上一版（`n` = 该版条目数）。
+/// - `Err(..)`：没有可回滚的版本（**如实报错**，不静默）。
+///
+/// **可逆**：被换下的当前版会压回栈顶 ⇒ 再调一次即前滚。
+pub fn rollback_runtime_manifest() -> Result<usize, String> {
+    let mut guard = runtime_overlay()
+        .write()
+        .map_err(|e| format!("运行时清单覆盖层锁中毒: {e}"))?;
+    let previous = guard
+        .history
+        .pop()
+        .ok_or_else(|| "市场清单没有可回滚的版本".to_owned())?;
+    let current = guard.entries;
+    guard.entries = Some(previous);
+    if let Some(cur) = current {
+        guard.history.push(cur);
+    }
+    Ok(previous.len())
+}
+
+/// 市场清单当前有几版可回滚（上报用）。
+pub fn market_rollback_ready() -> usize {
+    runtime_overlay()
+        .read()
+        .map(|g| g.history.len())
+        .unwrap_or(0)
 }
 
 /// 当前生效的运行时清单（覆盖层优先 ⇒ `OnceLock` 兜底）。
@@ -742,10 +791,15 @@ mod hot_reload_tests {
 
     /// 写一份「基底 + 哨兵」的清单到临时文件，返回路径。
     fn write_manifest_with_sentinel(tag: &str) -> std::path::PathBuf {
+        write_manifest_with_id(tag, SENTINEL_ID)
+    }
+
+    /// 写一份「基底 + 指定 id 哨兵」的清单到临时文件，返回路径。
+    fn write_manifest_with_id(tag: &str, sentinel_id: &str) -> std::path::PathBuf {
         let mut array = repo_manifest_json();
         let items = array.as_array_mut().expect("市场清单根必须是数组");
         items.push(serde_json::json!({
-            "id": SENTINEL_ID,
+            "id": sentinel_id,
             "domain": "mind",
             "category": "trade/hot-reload",
             "description": "热重载哨兵",
@@ -762,14 +816,18 @@ mod hot_reload_tests {
     }
 
     /// 覆盖层当前值（用于还原）。
-    fn snapshot() -> Option<&'static [ManifestEntry]> {
-        runtime_overlay().read().ok().and_then(|g| g.entries)
+    fn snapshot() -> (Option<&'static [ManifestEntry]>, Vec<&'static [ManifestEntry]>) {
+        runtime_overlay()
+            .read()
+            .map(|g| (g.entries, g.history.clone()))
+            .unwrap_or((None, Vec::new()))
     }
 
     /// 还原覆盖层（测试必须清理 ⇒ 不留悬挂状态给同进程其他用例）。
-    fn restore(prev: Option<&'static [ManifestEntry]>) {
+    fn restore(prev: (Option<&'static [ManifestEntry]>, Vec<&'static [ManifestEntry]>)) {
         if let Ok(mut guard) = runtime_overlay().write() {
-            guard.entries = prev;
+            guard.entries = prev.0;
+            guard.history = prev.1;
         }
     }
 
@@ -821,5 +879,80 @@ mod hot_reload_tests {
         restore(prev);
         let _ = std::fs::remove_file(&good);
         let _ = std::fs::remove_file(&broken);
+    }
+
+    /// 市场清单**可回滚**（与插件侧回滚栈对称）：换回上一版，且**可逆**。
+    #[test]
+    fn 市场清单热重载可回滚() {        let _g = test_guard();
+        let prev = snapshot();
+        let id_a = "NT-TRADE::nt_market_rb::probe_a";
+        let id_b = "NT-TRADE::nt_market_rb::probe_b";
+
+        // v1（含 A）→ v2（含 B，替掉 A）
+        let v1 = write_manifest_with_id("rb_v1", id_a);
+        reload_runtime_manifest_from(&v1).expect("装 v1");
+        assert!(manifest_entry(id_a).is_some(), "v1 应含 A");
+        let v2 = write_manifest_with_id("rb_v2", id_b);
+        reload_runtime_manifest_from(&v2).expect("装 v2");
+        assert!(manifest_entry(id_b).is_some(), "v2 应含 B");
+        assert!(manifest_entry(id_a).is_none(), "v2 不该含 A");
+
+        // 回滚 ⇒ 换回 v1（A 回来，B 消失）
+        let n = rollback_runtime_manifest().expect("回滚应有版本可退");
+        assert!(n >= 7, "回滚后条目数应覆盖编译期清单，实得 {n}");
+        assert!(manifest_entry(id_a).is_some(), "⛔ 回滚后应换回 v1");
+        assert!(manifest_entry(id_b).is_none(), "⛔ 回滚后不该还有 v2");
+
+        // 可逆：再回滚一次 ⇒ 前滚回 v2。
+        rollback_runtime_manifest().expect("再退一次");
+        assert!(manifest_entry(id_b).is_some(), "⛔ 回滚应可逆（再退一次即前滚）");
+
+        restore(prev);
+        let _ = std::fs::remove_file(&v1);
+        let _ = std::fs::remove_file(&v2);
+    }
+
+    /// 没有历史版本时**如实报错**（不静默成功）。
+    #[test]
+    fn 市场清单无版本可退时如实报错() {
+        let _g = test_guard();
+        // 清空历史（仅本测试期间）。
+        {
+            let mut guard = runtime_overlay().write().expect("锁");
+            guard.history.clear();
+        }
+        let err = rollback_runtime_manifest().expect_err("无版本必须报错");
+        assert!(err.contains("可回滚"), "{err}");
+    }
+
+    /// **首次**热更也必须有「上一版」可退（否则退不回启动态）。
+    ///
+    /// 缺陷（实测 2026-10-20 HTTP e2e）：进程刚启动时覆盖层是空的
+    /// （当前生效的是 `OnceLock` 那份）⇒ 第一次 `/reload` 若只把**覆盖层里的**
+    /// 旧值入栈 ⇒ 栈是空的 ⇒ `rollback_ready = 0` ⇒ **退不回启动态**。
+    #[test]
+    fn 首次热更也有上一版可退() {
+        let _g = test_guard();
+        let prev = snapshot();
+        // 模拟「进程刚启动、还没热更过」。
+        {
+            let mut guard = runtime_overlay().write().expect("锁");
+            guard.entries = None;
+            guard.history.clear();
+        }
+        let path = write_manifest_with_sentinel("first");
+        reload_runtime_manifest_from(&path).expect("首次热更");
+        assert!(
+            market_rollback_ready() >= 1,
+            "⛔ 首次热更也必须有上一版可退（否则退不回启动态）"
+        );
+        // 退一次 ⇒ 换回启动态（`OnceLock` 那份 ⇒ 哨兵不在其中）。
+        rollback_runtime_manifest().expect("应能退一次");
+        assert!(
+            manifest_entry(SENTINEL_ID).is_none(),
+            "⛔ 退回应换回启动态（哨兵不该还在）"
+        );
+        restore(prev);
+        let _ = std::fs::remove_file(&path);
     }
 }

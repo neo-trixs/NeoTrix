@@ -1079,15 +1079,17 @@ async fn handle_capabilities_reload(
     }
 }
 
-/// `/v1/capabilities/rollback`：把插件能力换回**上一版**。
+/// `/v1/capabilities/rollback`：把能力换回**上一版**。
 ///
 /// 入参（body 可空）：
-/// - `{"id": "plugin::foo"}` —— 回滚指定能力；
-/// - `{"all": true}` 或空 body —— 回滚**全部**可回滚能力。
+/// - `{"id": "plugin::foo"}` —— 回滚指定插件能力；
+/// - `{"all": true}` 或空 body —— 回滚**全部**可回滚插件能力；
+/// - `{"scope": "market"}` —— 回滚**市场清单**（`config/market-manifest.json`）一版。
 ///
 /// 语义：回滚栈里存的是**热替换时换下来的旧执行器**；换回走
 /// `Spine::replace`（事务化）⇒ 换回期间该能力**始终有执行器**。
 /// 被换下的当前版本压回栈顶 ⇒ **回滚可逆**（再调一次即前滚）。
+/// ⛔ **已从脊柱摘掉的能力不得被复活**（守卫在 `nt_rollback::rollback` 里）。
 async fn handle_capabilities_rollback(
     axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
     headers: HeaderMap,
@@ -1096,7 +1098,7 @@ async fn handle_capabilities_rollback(
     if !auth_ok(&state, &headers) {
         return unauthorized();
     }
-    // 入参解析：空 body ⇒ 全部回滚；否则要 `id` 或 `all`。
+    // 入参解析：空 body ⇒ 全部回滚；否则要 `id` / `all` / `scope`。
     let trimmed = body.trim();
     let parsed: Option<serde_json::Value> = if trimmed.is_empty() {
         None
@@ -1124,9 +1126,23 @@ async fn handle_capabilities_rollback(
         .and_then(|v| v.get("id"))
         .and_then(|x| x.as_str())
         .map(str::to_owned);
+    // `scope=market` ⇒ 回滚市场清单（与插件侧是**两套独立的版本栈**）。
+    let scope = parsed
+        .as_ref()
+        .and_then(|v| v.get("scope"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("plugin")
+        .to_owned();
 
     let outcome = tokio::task::spawn_blocking(move || {
-        match (&target_id, want_all) {
+        if scope == "market" {
+            let market = match nt_core_capability_tree::market::rollback_runtime_manifest() {
+                Ok(n) => (Some(n), None),
+                Err(e) => (None, Some(e)),
+            };
+            return ((Vec::new(), Vec::new()), market);
+        }
+        let plugins = match (&target_id, want_all) {
             (Some(id), _) => match nt_core_capability_tree::nt_rollback::rollback(id) {
                 Ok(true) => (vec![id.clone()], Vec::new()),
                 Ok(false) => (Vec::new(), vec![format!("{id}: 无可回滚版本")]),
@@ -1138,20 +1154,42 @@ async fn handle_capabilities_rollback(
             }
             (None, false) => (
                 Vec::new(),
-                vec!["入参需含 `id` 或 `all:true`".to_owned()],
+                vec!["入参需含 `id`、`all:true` 或 `scope:market`".to_owned()],
             ),
-        }
+        };
+        (plugins, (None, None))
     })
     .await;
 
     match outcome {
-        Ok((done, errors)) => axum::Json(serde_json::json!({
-            "ok": errors.is_empty(),
-            "rolled_back": done,
-            "errors": errors,
-            "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
-        }))
-        .into_response(),
+        Ok(((done, errors), market)) => {
+            let (market_rolled_back, market_entries, market_error) = match market {
+                (Some(n), None) => (true, n, serde_json::Value::Null),
+                (None, Some(e)) => (
+                    false,
+                    nt_core_capability_tree::market::manifest_ids().len(),
+                    serde_json::Value::String(e),
+                ),
+                _ => (
+                    false,
+                    nt_core_capability_tree::market::manifest_ids().len(),
+                    serde_json::Value::Null,
+                ),
+            };
+            axum::Json(serde_json::json!({
+                "ok": errors.is_empty() && market_error.is_null(),
+                "rolled_back": done,
+                "errors": errors,
+                "market": {
+                    "rolled_back": market_rolled_back,
+                    "entries": market_entries,
+                    "error": market_error,
+                    "rollback_ready": nt_core_capability_tree::market::market_rollback_ready(),
+                },
+                "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
+            }))
+            .into_response()
+        }
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             axum::Json(serde_json::json!({

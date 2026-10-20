@@ -757,8 +757,18 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >     ⇒ 不用重启；→ 写坏 JSON → `/reload`（`ok:false`，`market.error` 有原因）
 >     → **旧清单仍在生效**（未被换回编译期清单）⇒ fail-closed 成立；
 >     → 插件侧 `/rollback` 仍可用 ⇒ **两平面互不干扰**。
-> - **仍然未做**：市场清单**没有回滚栈**（插件侧有）—— 热更市场清单后若新清单有错，
->   只能改回 JSON 再 `/reload`（fail-closed 保证「不会更糟」，但没有「一键退版」）。
+> - **市场清单回滚**（实施记录 III 的补齐，同批接上）：
+>   - 覆盖层加**历史栈**（深度上限 `MAX_MARKET_HISTORY = 8`）
+>     ⇒ `rollback_runtime_manifest()` 换回上一版；被换下的当前版压回栈顶
+>     ⇒ **回滚可逆**（再退一次即前滚）；无版本可退 ⇒ **如实报错**。
+>   - **首次热更也必须有「上一版」**：进程刚启动时覆盖层是空的（当前生效的是
+>     `OnceLock` 那份）⇒ 第一次热更必须**把启动态也入栈**，否则
+>     `rollback_ready = 0` ⇒ **退不回启动态**（该缺陷由 HTTP e2e 实测发现并修）。
+>   - HTTP：`POST /v1/capabilities/rollback` 加 `scope` 字段 ——
+>     `{"scope":"market"}` 回滚市场清单（与插件侧是**两套独立的版本栈**）；
+>     响应新增 `market: {rolled_back, entries, error, rollback_ready}`。
+> - **仍然未做**：市场清单的**回滚栈不跨进程**（与插件侧同，重启即丢）；
+>   插件侧回滚的是**执行器**，市场侧回滚的是**清单**（两者不可互换）。
 >
 > **P0 实施记录 IV（2026-10-20，接续窗）—— 非作者读实证的缺陷与修复**
 >
