@@ -244,6 +244,28 @@
 - **接线面**：注入/记录都在 **agent 层** ⇒ 桌面（`convo_id = Some`）自动受益；
   ⛔ CLI `neobot run`（`convo_id = None`）**不产生**工具事实（无会话键）——边界写在代码注释里。
 
+### 3.14 P1-2a 落地（2026-10-20 下午）：重新生成（regenerate）
+
+> 提交 `168bacf0e`（5 件：`nt_store/nt_store_messages.rs` · `desktop-ui/src/main.rs` ·
+> `desktop-ui/parts/10-script-chat.html` · `prototype/index.html` · `ui-contract.json`）。
+
+- **语义**：用**最后一条 user 消息**重跑一轮，替换掉它之后的旧回复；用户那句**保留**（不重复问一遍）。
+- **存储层两条新接口**（`nt_store_messages.rs`）：
+  - `delete_messages_after(convo_id, seq)` —— 只删**本会话**且 `seq >` 锚点的行；返回删除行数。
+    ⚠️ `seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（`rowid` 别名）⇒ 删最大行再插，新号仍向前
+    （`sqlite_sequence` 保证已发号不回收）⇒ **游标分页不会因删除错位**。
+  - `history_seed_before(convo_id, before_seq, …)` —— 种子可**排除当前句**（重新生成时那句已在库里，
+    要当本轮输入再跑 ⇒ 同一句不得进引擎两遍；与「种子必须在 append 之前读」是同一条纪律的两面）。
+- **桌面接线**：`chat_regenerate_stream`（流式，同 `chat_send_stream` 的事件通道）+
+  `regenerate_prepare_at`（纯 store 逻辑，**可单测**）；最后一条 assistant 消息挂「重新生成」按钮
+  （`window.regenerateFlight` —— 按钮在 `loadMessages` 里渲染，而流式状态在 `initChat` 闭包里，故走 window 桥）。
+- **验证**：`cargo test -p neotrix-neobot --lib` **1201 / 0**（新增 2 条：清场只删本会话且保留锚点行 / 种子可排除当前句）；
+  `cargo test --bin neobot` **41 / 41**（新增 `regenerate_replaces_last_reply_and_seeds_before`：
+  旧答被删、当前句保留、种子只含当前句之前的历史、无 user 消息即拒）；
+  `nt_ui_contract.py --check --strict` **PASS**（invokes=51）。
+- **边界**：⛔ 只做「重新生成」，**没做「编辑用户消息」**（P1-2b：那要改写历史行 + 重跑，语义更重）；
+  ⛔ 真窗未跑（GUI 单焦点纪律，见 §5#1）。
+
 ## 4. 正在改的文件（逐个列）
 
 > **P0 收口轮（2026-10-20 上午～中午）新增并已入库**（§3.12）：
@@ -287,7 +309,7 @@
 | # | 项 | 锚点（本轮实测口径） | 判据（做完怎么算成） |
 |---|---|---|---|
 | P1-1 | **跨轮工具记忆** | ✅ **已落地（`3aad9a6ff`，见 §3.13）**：新表 `convo_tool_facts` + `nt_tool_memory::facts_block` 纯文本注入 + agent 层记录 | 1199/0 绿 + 变异证据两处见红 |
-| P1-2 | **重新生成 / 编辑消息** | 存储层只有 `append_message`（`nt_store/nt_store_messages.rs`），**无 update/delete** ⇒ 改一句要新方法 | `chat_regenerate` / `chat_edit` 两条 IPC + 存储层原子改写 + 单测 |
+| P1-2 | **重新生成 / 编辑消息** | 🟡 **一半已落地（`168bacf0e`，见 §3.14）**：重新生成（regenerate）已完成（存储 2 接口 + `chat_regenerate_stream` + UI 按钮 + 41/41 绿）；**编辑用户消息（P1-2b）未做** | 剩余：改写历史行 + 重跑，语义更重 |
 | P1-3 | **会话生命周期与分页** | `nt_store_convos.rs::list_conversations()` 返回全量（无 limit/offset）；桌面 `convo_list` 一次性投影 | 会话列表分页（游标或 limit/offset）+ 归档/删除入口 |
 | P1-4 | **per-app 审批** | 审批面已有 `decide_at`（桌面 `approvals_pending` + `decide`），但授权粒度是「一次一动作」 | 授权按应用/命令前缀记住，跨轮复用；UI 能查看/撤销既有授权 |
 | P1-5 | **panic 隔离** | 本轮 `rg -n catch_unwind crates/neotrix-neobot/src` **0 命中**（口径：仅该目录，未全仓复核）⇒ 工具 panic 会带走进程 | 工具执行边界有 `catch_unwind` 兜底 ⇒ 面板显示该次失败而非整窗消失（需补变异证据） |
