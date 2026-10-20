@@ -29,7 +29,7 @@
 //! 一旦有人解开继承而两边版本分叉，**门立即变红**。
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 /// 市场元数据的**规范键名** —— 本 crate 是唯一定义处。
 ///
@@ -395,6 +395,10 @@ fn compiled_manifest_entries() -> &'static [ManifestEntry] {
 /// 为什么外部化（B5，2026-10-20 P0）：清单是**纯数据**，此前写死在 `const`
 /// 里 ⇒ 增删一条能力要改 Rust + 全量重编。外部化后改 JSON 即可，重编只剩
 /// 真正的代码变更。
+///
+/// ⚠️ 本函数是**一次性**解析（`OnceLock`）；热更走
+/// [`reload_runtime_manifest`]（覆盖层），两者分工：
+/// `OnceLock` = 首次兜底（读一次，永久有效）；覆盖层 = 可替换的当前值。
 fn runtime_manifest_entries() -> &'static [ManifestEntry] {
     static RUNTIME: OnceLock<&'static [ManifestEntry]> = OnceLock::new();
     RUNTIME.get_or_init(|| {
@@ -421,6 +425,97 @@ fn runtime_manifest_entries() -> &'static [ManifestEntry] {
     })
 }
 
+/// 运行时清单的**热更覆盖层**。
+///
+/// # 为什么需要它（ADR P0 动作 5 的补齐，2026-10-20）
+///
+/// `runtime_manifest_entries` 是 `OnceLock` ⇒ **进程内只解析一次**
+/// ⇒ 改 `config/market-manifest.json` 必须重启进程。
+/// 而同一批改造里**插件侧已经热更**（`/v1/capabilities/reload`）
+/// ⇒ **两个平面的热更语义不一致**（市场侧仍是「改了要重启」）。
+///
+/// # 有界性（诚实的代价）
+///
+/// [`ManifestEntry`] 的字段是 `&'static str`（见其定义处的取舍说明），
+/// 而运行时外部化必然产生拥有所有权的 `String` ⇒ 解析一次泄漏一份
+/// （`Box::leak`）。热更**每次**都重新解析 ⇒ 每次泄漏一份。
+/// ⇒ 用 [`MAX_RUNTIME_RELOADS`] 给热更次数封顶（超出即报错，提示重启进程），
+/// 保证**长跑进程的泄漏有界**。
+fn runtime_overlay() -> &'static RwLock<RuntimeOverlay> {
+    static OVERLAY: OnceLock<RwLock<RuntimeOverlay>> = OnceLock::new();
+    OVERLAY.get_or_init(|| RwLock::new(RuntimeOverlay::default()))
+}
+
+/// 覆盖层状态：当前清单 + 已热更次数。
+#[derive(Debug, Default)]
+struct RuntimeOverlay {
+    /// 当前生效的运行时清单（`None` = 未热更 ⇒ 走 `OnceLock` 那一份）。
+    entries: Option<&'static [ManifestEntry]>,
+    /// 已热更次数（封顶用）。
+    reloads: usize,
+}
+
+/// 运行时清单热重载次数上限（每次热更泄漏一份解析产物 ⇒ 必须有界）。
+pub const MAX_RUNTIME_RELOADS: usize = 256;
+
+/// **热重载**运行时清单（`config/market-manifest.json` 或 `NT_MARKET_MANIFEST`）。
+///
+/// 返回生效条目数。
+///
+/// - `Ok(n)`：`n > 0` = 已装入 n 条运行时清单；**`n == 0` = 没有运行时清单文件**
+///   （继续用编译期清单，**不是错误** —— 文件缺失是合法部署形态）。
+/// - `Err(..)`：文件在但**读不了 / 解析不了 / 条目非法** ⇒ **保持旧清单不动**。
+///
+/// # 失败语义（fail-closed）
+///
+/// ⛔ 绝不「热更失败 ⇒ 换成编译期清单」—— 那会把「已上架能力」悄悄变成
+/// 「没上架」，是比不热更更坏的结果。
+///
+/// # 有界
+///
+/// 每次热更都会泄漏一份解析产物（见 [`runtime_overlay`] 的说明）⇒
+/// 超过 [`MAX_RUNTIME_RELOADS`] 次即拒绝（提示重启进程）。
+pub fn reload_runtime_manifest() -> Result<usize, String> {
+    let Some(path) = find_runtime_manifest() else {
+        // 没有运行时清单文件 ⇒ 继续用编译期清单（合法部署形态，不是错误）。
+        return Ok(0);
+    };
+    reload_runtime_manifest_from(&path)
+}
+
+/// 从**指定路径**热重载运行时清单（[`reload_runtime_manifest`] 的可测内核）。
+///
+/// 拆开是为了让测试不必改全局环境变量（`NT_MARKET_MANIFEST`）——
+/// 环境变量是**进程级全局**，多测并行时会互相踩。
+pub fn reload_runtime_manifest_from(path: &std::path::Path) -> Result<usize, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("读取失败: {e}"))?;
+    let entries = parse_manifest_json(&text)?;
+    let leaked: &'static [ManifestEntry] = Box::leak(entries.into_boxed_slice());
+    let mut guard = runtime_overlay()
+        .write()
+        .map_err(|e| format!("运行时清单覆盖层锁中毒: {e}"))?;
+    if guard.reloads >= MAX_RUNTIME_RELOADS {
+        return Err(format!(
+            "运行时清单热重载次数已达上限（{MAX_RUNTIME_RELOADS}）⇒ 请重启进程（每次热更会泄漏一份解析产物）"
+        ));
+    }
+    guard.reloads += 1;
+    guard.entries = Some(leaked);
+    Ok(leaked.len())
+}
+
+/// 当前生效的运行时清单（覆盖层优先 ⇒ `OnceLock` 兜底）。
+fn effective_runtime_manifest() -> &'static [ManifestEntry] {
+    match runtime_overlay().read() {
+        Ok(guard) => match guard.entries {
+            Some(entries) => entries,
+            None => runtime_manifest_entries(),
+        },
+        // 锁中毒 ⇒ 退回一次性解析那份（fail-safe：宁可旧清单，不可空清单）。
+        Err(_) => runtime_manifest_entries(),
+    }
+}
+
 /// 按 id 查清单条目（**覆盖两个清单 + 运行时 JSON**）。
 ///
 /// # 为什么需要它（2026-10-08）
@@ -434,8 +529,10 @@ pub fn manifest_entry(id: &str) -> Option<&'static ManifestEntry> {
 }
 
 /// **全部清单条目** —— 两侧共读的唯一 id 源（运行时 JSON 优先，const 回退）。
+///
+/// ⚠️ 热更后取的是**覆盖层**那份（[`reload_runtime_manifest`]）。
 pub fn all_manifest_entries() -> impl Iterator<Item = &'static ManifestEntry> {
-    runtime_manifest_entries().iter()
+    effective_runtime_manifest().iter()
 }
 
 /// 全部可上架 id（清单顺序稳定）。
@@ -623,5 +720,106 @@ mod two_manifest_tests {
         let unknown_domain = r#"[{"id":"X::y::z","domain":"nope","category":"c","description":"d","executability":"executable","tags":[]}]"#;
         let err = parse_manifest_json(unknown_domain).expect_err("未知域必须拒绝");
         assert!(err.contains("domain"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod hot_reload_tests {
+    use super::*;
+    use crate::dispatch::test_guard;
+
+    /// 哨兵 id（形态合规：`域::模块::实例`；tags 含领域词 ⇒ 不破「每条都要有检索标签」）。
+    const SENTINEL_ID: &str = "NT-TRADE::nt_market_hot_reload::probe";
+
+    /// 仓内市场清单 JSON（编译期清单的超集）—— 测试的基底。
+    fn repo_manifest_json() -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../config/market-manifest.json");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("缺少 {}: {e}", path.display()));
+        serde_json::from_str(&text).expect("市场清单 JSON 必须可解析")
+    }
+
+    /// 写一份「基底 + 哨兵」的清单到临时文件，返回路径。
+    fn write_manifest_with_sentinel(tag: &str) -> std::path::PathBuf {
+        let mut array = repo_manifest_json();
+        let items = array.as_array_mut().expect("市场清单根必须是数组");
+        items.push(serde_json::json!({
+            "id": SENTINEL_ID,
+            "domain": "mind",
+            "category": "trade/hot-reload",
+            "description": "热重载哨兵",
+            "executability": "declared_only",
+            "tags": ["trade", "hot-reload"]
+        }));
+        let path = std::env::temp_dir().join(format!(
+            "nt_market_hot_reload_{tag}_{}.json",
+            std::process::id()
+        ));
+        std::fs::write(&path, serde_json::to_string_pretty(&array).expect("序列化"))
+            .expect("写临时清单");
+        path
+    }
+
+    /// 覆盖层当前值（用于还原）。
+    fn snapshot() -> Option<&'static [ManifestEntry]> {
+        runtime_overlay().read().ok().and_then(|g| g.entries)
+    }
+
+    /// 还原覆盖层（测试必须清理 ⇒ 不留悬挂状态给同进程其他用例）。
+    fn restore(prev: Option<&'static [ManifestEntry]>) {
+        if let Ok(mut guard) = runtime_overlay().write() {
+            guard.entries = prev;
+        }
+    }
+
+    /// 热重载后新条目**立即可见**（不用重启进程）。
+    #[test]
+    fn 热重载后新条目可见() {
+        let _g = test_guard();
+        let prev = snapshot();
+        let path = write_manifest_with_sentinel("ok");
+        let n = reload_runtime_manifest_from(&path).expect("热重载应成功");
+        assert!(n >= 7, "条目数应至少覆盖编译期清单，实得 {n}");
+        assert!(
+            manifest_entry(SENTINEL_ID).is_some(),
+            "⛔ 热重载后新条目必须立即可见（否则改了 JSON 仍要重启 = 没热更）"
+        );
+        // 旧的编译期条目仍在（JSON 是超集 ⇒ 不许把老能力弄丢）。
+        assert!(
+            manifest_entry("NT-ACT::nt_file_ability::office").is_some(),
+            "⛔ 热重载不许弄丢编译期条目"
+        );
+        restore(prev);
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            manifest_entry(SENTINEL_ID).is_none(),
+            "还原后哨兵应消失（测试必须清理全局状态）"
+        );
+    }
+
+    /// 热重载**失败** ⇒ 旧清单**原封不动**（fail-closed：不得把「已上架」变成「没上架」）。
+    #[test]
+    fn 热重载失败保持旧清单() {
+        let _g = test_guard();
+        let prev = snapshot();
+        let good = write_manifest_with_sentinel("keep");
+        reload_runtime_manifest_from(&good).expect("先装一份可用的");
+
+        let broken = std::env::temp_dir().join(format!(
+            "nt_market_hot_reload_broken_{}.json",
+            std::process::id()
+        ));
+        std::fs::write(&broken, "{ 这不是 JSON").expect("写坏清单");
+        let err = reload_runtime_manifest_from(&broken).expect_err("坏清单必须报错");
+        assert!(!err.is_empty(), "错误必须带原因");
+
+        assert!(
+            manifest_entry(SENTINEL_ID).is_some(),
+            "⛔ 热更失败必须保持旧清单（不得悄悄换成编译期清单）"
+        );
+        restore(prev);
+        let _ = std::fs::remove_file(&good);
+        let _ = std::fs::remove_file(&broken);
     }
 }

@@ -724,12 +724,41 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >   - 动作 6（`capability_overrides.json` 真 delta）**仍未做** —— 三个前提
 >     （预合并基础副本、`merge_overlay` 的删除/tombstone 语义、干净的实时 overlay）
 >     未同时满足；`merge_overlay` 至今只支持**增**节点/边，**删不掉**。
->   - **市场清单热重载仍未做**：`market.rs` 的运行时清单是 `OnceLock`，进程内只解析一次
->     ⇒ 改 `config/market-manifest.json` 仍需重启进程（插件侧已热更，市场侧未热更，
->     **两个平面语义不一致**）。
 >   - 插件「清单写坏 ⇒ 该条能力消失」仍在（解析层跳过坏文件 ⇒ 该 id 不在新集合里
 >     ⇒ 被摘）。**同层其他能力不受牵连**（已由新测固定），但**该条**不会像旧执行器那样
 >     继续服役 —— 要「坏清单保活」需解析层回传失败文件的 id 线索（未做）。
+>
+> **P0 实施记录 III（2026-10-20，接续窗）—— 市场清单热重载（两个平面语义对齐）**
+>
+> - **问题**：市场清单的运行时 JSON 是 `OnceLock`（进程内只解析一次）
+>   ⇒ 改 `config/market-manifest.json` **必须重启进程**；而同一批改造里
+>   **插件侧已热更** ⇒ **两个平面的热更语义不一致**（ADR 实施记录 II 的诚实缺口之一）。
+> - **做法**（`crates/nt-core-capability-tree/src/market.rs`）：
+>   - 新增**覆盖层** `runtime_overlay()`（`RwLock<Option<&'static [ManifestEntry]>>`）
+>     ⇒ `all_manifest_entries()` 读「覆盖层优先、`OnceLock` 兜底」；
+>   - `reload_runtime_manifest()` / `reload_runtime_manifest_from(path)`：
+>     解析 → 装入覆盖层 ⇒ **改 JSON 即生效，不用重启**；
+>   - **fail-closed**：文件在但读不了/解析不了/条目非法 ⇒ `Err` 且**旧清单原封不动**
+>     （⛔ 绝不「热更失败 ⇒ 换回编译期清单」—— 那会把「已上架能力」悄悄变成「没上架」）；
+>   - **有界**：`ManifestEntry` 字段是 `&'static str`（运行时外部化靠 `Box::leak`）
+>     ⇒ 每次热更泄漏一份解析产物 ⇒ 用 `MAX_RUNTIME_RELOADS = 256` 封顶
+>     （超出即报错并提示重启进程）⇒ **长跑进程的泄漏有界**；
+>   - **无运行时清单文件** ⇒ `Ok(0)`（合法部署形态，继续用编译期清单，**不是错误**）。
+> - **接线**：`POST /v1/capabilities/reload` 现在**同时**热更插件清单与市场清单
+>   （同一端点 ⇒ 两平面语义一致），响应新增 `market: {reloaded, entries, error}`；
+>   插件侧失败与市场侧失败**分别如实上报**（`ok` 要求两者都干净）。
+> - **验证（2026-10-20 实测）**：
+>   - `cargo test -p nt_core_capability_tree --lib` → **142 passed / 0 failed**
+>     （新增 2 测：热重载后新条目可见 / 热重载失败保持旧清单）；
+>   - `cargo test -p neotrix --bin nt-crystal-serve` → **7 passed / 0 failed**；
+>   - **HTTP 端到端**（真起服务，`NT_MARKET_MANIFEST` 指向临时清单）：
+>     启动即见 JSON 里的哨兵 → 改 JSON → `/reload`
+>     （`market:{reloaded:true, entries:8, error:null}`）→ **新哨兵可见、旧哨兵消失**
+>     ⇒ 不用重启；→ 写坏 JSON → `/reload`（`ok:false`，`market.error` 有原因）
+>     → **旧清单仍在生效**（未被换回编译期清单）⇒ fail-closed 成立；
+>     → 插件侧 `/rollback` 仍可用 ⇒ **两平面互不干扰**。
+> - **仍然未做**：市场清单**没有回滚栈**（插件侧有）—— 热更市场清单后若新清单有错，
+>   只能改回 JSON 再 `/reload`（fail-closed 保证「不会更糟」，但没有「一键退版」）。
 
 ### P1：声明层（1 周）
 

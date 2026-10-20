@@ -986,13 +986,15 @@ async fn handle_capabilities(
     .into_response()
 }
 
-/// `/v1/capabilities/reload`：重新发现 `data_dir/plugins/*.json` → 脊柱 + 名录。
+/// `/v1/capabilities/reload`：重新发现 `data_dir/plugins/*.json` → 脊柱 + 名录，
+/// **并**热重载市场清单（`config/market-manifest.json`）。
 ///
 /// 语义（2026-10-20 改）：**先换后摘**的事务化热替换 ⇒ 清单没变的 id
 /// 全程可派发（无 fail-closed 窗口）；只有清单里**真被删掉**的能力才消失。
 /// 被换下的旧版本入**回滚栈** ⇒ 可用 `/v1/capabilities/rollback` 换回。
-/// ⛔ 市场清单 JSON 不在此重载（`market` 侧 `OnceLock` 进程内只解析一次）；
-///    改市场清单需重启进程。本端点只治**插件热插拔**。
+///
+/// ⛔ **市场清单热更失败 ⇒ 旧清单原封不动**（fail-closed：不得把「已上架能力」
+/// 悄悄变成「没上架」）；失败原因在响应的 `market.error` 里。
 async fn handle_capabilities_reload(
     axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
     headers: HeaderMap,
@@ -1001,8 +1003,16 @@ async fn handle_capabilities_reload(
         return unauthorized();
     }
     let dir = state.plugin_data_dir.clone();
-    match tokio::task::spawn_blocking(move || reload_manifest_plugins(&dir)).await {
-        Ok(Ok(reload)) => {
+    // 插件清单 + 市场清单**同一个端点**热更 ⇒ 两个平面语义一致
+    // （此前插件侧已热更、市场侧仍要重启进程）。
+    let outcome = tokio::task::spawn_blocking(move || {
+        let plugins = reload_manifest_plugins(&dir)?;
+        let market = nt_core_capability_tree::market::reload_runtime_manifest();
+        Ok::<_, String>((plugins, market))
+    })
+    .await;
+    match outcome {
+        Ok(Ok((reload, market))) => {
             let failures_json: Vec<serde_json::Value> = reload
                 .failures
                 .iter()
@@ -1013,10 +1023,18 @@ async fn handle_capabilities_reload(
                 .iter()
                 .map(|(name, reason)| serde_json::json!({ "file": name, "reason": reason }))
                 .collect();
+            let (market_entries, market_error) = match &market {
+                Ok(n) => (*n, serde_json::Value::Null),
+                Err(e) => (
+                    nt_core_capability_tree::market::manifest_ids().len(),
+                    serde_json::Value::String(e.clone()),
+                ),
+            };
             axum::Json(serde_json::json!({
                 "ok": reload.failures.is_empty()
                     && reload.registry_failures.is_empty()
-                    && reload.bad_manifests.is_empty(),
+                    && reload.bad_manifests.is_empty()
+                    && market.is_ok(),
                 "applied": reload.applied,
                 "removed": reload.removed,
                 "superseded": reload.superseded,
@@ -1024,6 +1042,12 @@ async fn handle_capabilities_reload(
                 "failures": failures_json,
                 "registry_failures": reload.registry_failures,
                 "bad_manifests": bad_json,
+                // `entries == 0` = 没有运行时清单文件（继续用编译期清单，不是错误）。
+                "market": {
+                    "reloaded": market.is_ok() && market_entries > 0,
+                    "entries": market_entries,
+                    "error": market_error,
+                },
             }))
             .into_response()
         }
