@@ -348,7 +348,7 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - `nt_lock_audit.py`：**rc=0 / 可疑 0**（本轮动过 `.rs`：`3df0666ca` 的 fmt 代清 2 文件）。
 - `check-silent-failure.sh --strict`：**rc=0 / PASS**（OPEN CONTRACTS 0/34）。
 - `nt-handoff-hygiene.sh`：**PASS**（每次文档提交前复跑，共 4 次全绿）。
-- 本窗提交（本地未 push）：`3df0666ca` fmt 代清 · `819aa26ce` run-75 裁决 + clippy 归因 · `165ebf5c2` §10.9 NtSecrets · `4f89811c5` §10.10 审批层 · `379c1419b` §10.11 吸收。归属自查：`git show --name-only` 逐笔核对 + `git log -S` 唯一命中。
+- 本窗提交（本地未 push，共 **10** 笔）：`3df0666ca` fmt 代清 · `819aa26ce` run-75 裁决 + clippy 归因 · `165ebf5c2` §10.9 NtSecrets · `4f89811c5` §10.10 审批层 · `379c1419b` §10.11 吸收 · `3c2c0c3ff` §10.12 门账 · `757165da7` CLIPPY-SWEEP 清单 · `1b04ffdf9` §10.13 勘误 · `c6bd50bd5` clippy 批 1 条数 · `c9318e078` §10.13 二次勘误 + §10.13a。其间他窗提交 `6822706d1`（pj 语料熔炼）插入，非本窗。归属自查：`git show --name-only` 逐笔核对 + `git log -S` 唯一命中。
 
 ### 10.13 环境事件：bench 第 4 次在 `neotrix` release 编译阶段 45 分钟近乎零推进
 
