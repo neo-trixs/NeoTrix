@@ -57,6 +57,33 @@ def busy_processes() -> list[str]:
     return out
 
 
+# 前台若是这些 ⇒ 大概率有人（或他窗的 agent）在键盘上 ⇒ 真窗探针会抢他的焦点。
+KEYBOARD_APPS = {
+    "terminal", "iterm", "iterm2", "alacritty", "kitty", "wezterm",
+    "visual studio code", "cursor", "zed", "sublime text", "sublime_text",
+    "code", "codex", "windsurf", "nova", "lazygit", "htop",
+}
+
+
+def frontmost_app() -> str:
+    """前台应用名（小写，空串 = 取不到）。"""
+    try:
+        r = subprocess.run(
+            ["osascript", "-e",
+             'tell application "System Events" to get name of first application process whose frontmost is true'],
+            capture_output=True, text=True, timeout=20,
+        )
+        return r.stdout.strip().lower()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def keyboard_busy() -> bool:
+    """前台是终端/编辑器 ⇒ 有人在键盘上 ⇒ 别抢焦点。"""
+    app = frontmost_app()
+    return any(app == k or app.startswith(k) for k in KEYBOARD_APPS)
+
+
 def screen_locked() -> bool:
     try:
         r = subprocess.run(
@@ -124,6 +151,8 @@ def selftest() -> int:
     checks.append(("busy_processes 可调用", isinstance(busy_processes(), list)))
     # ② screen_locked 返回布尔
     checks.append(("screen_locked 返回 bool", isinstance(screen_locked(), bool)))
+    checks.append(("frontmost_app 返回 str", isinstance(frontmost_app(), str)))
+    checks.append(("keyboard_busy 返回 bool", isinstance(keyboard_busy(), bool)))
     # ③ fresh_binary：给一个刚 touch 的文件 ⇒ 必须被认作「新」
     tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "neobot-e2e-selftest.bin"
     tmp.write_bytes(b"x")
@@ -168,12 +197,13 @@ def main() -> int:
         while streak < IDLE_STREAK:
             busy = busy_processes()
             locked = screen_locked()
-            if not busy and not locked:
+            kb = keyboard_busy()
+            if not busy and not locked and not kb:
                 streak += 1
                 print(f"[e2e] 空闲 {streak}/{IDLE_STREAK}（{int(time.time()-t0)}s）")
             else:
                 streak = 0
-                print(f"[e2e] 忙（{len(busy)} 构建 / 锁={locked}），继续等…")
+                print(f"[e2e] 忙（{len(busy)} 构建 / 锁={locked} / 键盘={frontmost_app() or '?'}），继续等…")
             if streak < IDLE_STREAK:
                 time.sleep(IDLE_POLL_SECS)
             if time.time() - t0 > args.idle_timeout:
