@@ -60,6 +60,7 @@
   - `2c8b8f4` feat(campaign): promotion plans, plus digest pinning, load script and supply-chain CI
   - `c14ee93` feat(inquiry): run the inquiry flow on the tenant's workflow definition
   - `a6c3336` feat(campaign): the promotion plan in the system, and a valid OpenAPI document
+  - `6b0495a` feat(ops): a rollback rehearsal and a host hardening check
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -193,6 +194,21 @@
   - **计数**：测试 150 → **151**（domain 96 / store 23 / E2E 23 / 契约门 1 / API unit 8）。
   - **环境事实**：本机 **crates.io 不可达**（`SSL connect error`）⇒ 依赖集冻结；
     故 YAML 门走 Python + PyYAML（演练机与 CI runner 自带），而不是给 Rust 加依赖。
+- [x] **第十二次执行（2026-10-20 晚：回滚演练 + 主机加固检查）**：
+  - **回滚演练**（`scripts/rollback-drill.sh`）：schema 只往前走 ⇒ 回滚 = **旧二进制跑新库**；
+    用 `git archive <commit>` 取**旧版自己的源码**构建，起旧版接管同一个库，查数据还在、
+    审计链还成立，再前滚一次；判据 **≤15 分钟**。**实测 1 秒**。
+    **运维手里的回滚单元是发布包不是 commit**（包没有 VCS 历史）⇒ 演练同时接受「目录」，
+    两条路径各 **7/7** 通过。
+  - **演练自己抓到弱断言**：`audit verify` 漏了 `TRADE_DB` ⇒ 读到**另一个空库** ⇒
+    `rows=0 … intact=true`（空洞地绿）。修法两条：补库路径 + **断言拒绝空链**；
+    探针（故意去掉库路径）⇒ 演练红（`a vacuous pass`）。
+  - **主机加固检查**（`scripts/host-hardening-check.sh`）：监听端口（只有 22/80/443 或回环）、
+    SSH 口令/root 登录、自动安全更新、防火墙、数据目录与库文件权限。
+    **跑不了的检查报 `UNKNOWN`，绝不报 PASS**；「磁盘加密」「密钥在主机外」这类
+    **从主机内部查不到**，如实写成**问运维**。本机实测（macOS）：2 PASS / 1 FAIL / 6 UNKNOWN。
+  - 新文档 `docs/HOST-HARDENING.md`（判据、命令、实测、**不能由本件证明的部分**）。
+  - **经验吸收**：cycle **52** 条，routes **235**，`route-verify --clean` **0 ghost**。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -306,7 +322,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 47 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336）。。
+- [x] `git cat-file -t` 核 48 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -398,6 +414,16 @@
 | 恢复后 schema | 同上 | `schema_version=12` |
 | 审计链 | 同上 | `rows=31 hashed=26 legacy=5 intact=true` |
 
+### 9.2c 第十二次执行追加（`6b0495a`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 回滚演练（仓库路径） | `scripts/rollback-drill.sh` | **7/7**，回滚 **1s**（判据 900s） |
+| 回滚演练（**发布包路径**，运维真实流程） | `cd <bundle> && scripts/rollback-drill.sh <old-bundle>` | **7/7**，回滚 **1s** |
+| 探针（去掉库路径） | 同上 | **红**：`the chain is empty … a vacuous pass`（rc=1） |
+| 主机加固检查 | `scripts/host-hardening-check.sh <data-dir>` | 2 PASS / 1 FAIL / 6 UNKNOWN（本机 macOS，非部署机） |
+| 测试与静态门 | `cargo test --workspace` · clippy `-D warnings` | 151 passed · rc=0 |
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
@@ -406,7 +432,9 @@
 - **容器路径本轮未跑**：Colima VM 仍会被宿主机内存挤杀；无 VM 路径是本轮的可复现证据路径。
 - ~~**推广计划只在领域层**~~ → **已接存储与 API**（`a6c3336`，见 §9.2b）。
 - **k6 负载数字仍不存在**：脚本与判据就位，但**本机未装 k6** ⇒ 没跑过 ⇒ 不填数字。
-- **公网 ACME / 主机加固 / 异地备份 / 多租户隔离**：仍未做。
+- ~~**主机加固**~~ → **部分**：脚本与判据就位并在本机实跑（macOS ⇒ 多数项 UNKNOWN）；
+  **部署机上的实证仍未取**（无公网主机/域名）。
+- **公网 ACME / 异地备份 / 多租户隔离 / 语义化 tag**：仍未做。
 
 ### 9.4 收工自查（本轮）
 
@@ -414,8 +442,8 @@
       （`advance_by_event` 只出现在 `c14ee93`；`campaigns` 只出现在 `a6c3336`）。
 - [x] 探针全部还原后才提交；`git diff --stat` 只含本窗 15 个文件。
 - [x] NeoTrix 侧本窗只改本交接件（未改任何 NeoTrix `.rs`）；`cargo xl` 不适用于本窗，不声称。
-- [x] 经验吸收：`neotrix-experience absorb`（5 条）+ 5 条 route + `route-verify --clean` → **0 ghost**，
-      cycle 条目 41 → **46**，routes **225**。
+- [x] 经验吸收：`neotrix-experience absorb`（本轮共 **11** 条，分三批）+ 11 条 route +
+      `route-verify --clean` → **0 ghost**，cycle 条目 41 → **52**，routes **235**。
 - [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
 - [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
