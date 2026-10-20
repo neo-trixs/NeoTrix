@@ -8,7 +8,7 @@
 //! - 存储位：KB `kv_store("approval","state")`
 //! - 交互通道：**本命令**（人在终端里 submit / list / approve / deny）
 //!
-//! ⛔ **不是第二套审批权威**：L6 `ApprovalEngine`（经 L1 facade）仍是动作裁决权威；
+//! **不是第二套审批权威**：L6 `ApprovalEngine`（经 L1 facade）仍是动作裁决权威；
 //! 本命令只承载 L3 `human_approval` 那一套「请求生命周期 + watching/grace」语义。
 //!
 //! 用法：
@@ -18,6 +18,9 @@
 //! neotrix approval approve <id> [--approver <name>] [--reason <text>]
 //! neotrix approval deny    <id> [--approver <name>] [--reason <text>]
 //! neotrix approval policy
+//! neotrix approval policy set [--auto-approve-below low|medium|high|critical]
+//!                             [--timeout <秒>] [--required-approvers <n>]
+//!                             [--approver <name>]...
 //! ```
 
 use super::approval_store;
@@ -31,7 +34,10 @@ const USAGE: &str = "用法:
   neotrix approval list
   neotrix approval approve <id> [--approver <name>] [--reason <text>]
   neotrix approval deny    <id> [--approver <name>] [--reason <text>]
-  neotrix approval policy";
+  neotrix approval policy
+  neotrix approval policy set [--auto-approve-below low|medium|high|critical]
+                              [--timeout <秒>] [--required-approvers <n>]
+                              [--approver <name>]...";
 
 fn open_kb() -> Result<KnowledgeBase, String> {
     KnowledgeBase::open(None).map_err(|e| format!("KB 打开失败: {e}"))
@@ -51,6 +57,25 @@ fn flag(args: &[String], name: &str) -> Option<String> {
         i += 1;
     }
     None
+}
+
+/// 取**所有**同名 flag 的值（`--approver a --approver b` ⇒ 两个值）。
+fn flags_all(args: &[String], name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if let Some(v) = a.strip_prefix(&format!("--{name}=")) {
+            out.push(v.to_string());
+        } else if a == &format!("--{name}") {
+            if let Some(v) = args.get(i + 1) {
+                out.push(v.clone());
+                i += 1;
+            }
+        }
+        i += 1;
+    }
+    out
 }
 
 fn positionals(args: &[String]) -> Vec<String> {
@@ -92,7 +117,7 @@ pub fn run_approval(args: &[String]) -> Result<(), String> {
         "list" => cmd_list(),
         "approve" => cmd_decide(&args[1..], ApprovalStatus::Approved),
         "deny" => cmd_decide(&args[1..], ApprovalStatus::Rejected),
-        "policy" => cmd_policy(),
+        "policy" => cmd_policy(&args[1..]),
         other => Err(format!("未知子命令 `{other}`\n{USAGE}")),
     }
 }
@@ -196,7 +221,10 @@ fn cmd_decide(args: &[String], verdict: ApprovalStatus) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_policy() -> Result<(), String> {
+fn cmd_policy(args: &[String]) -> Result<(), String> {
+    if args.first().map(|s| s.as_str()) == Some("set") {
+        return cmd_policy_set(&args[1..]);
+    }
     let kb = open_kb()?;
     let policy = approval_store::load_policy(&kb);
     println!("审批策略（来源 KB approval/policy，缺失即默认）：");
@@ -204,6 +232,56 @@ fn cmd_policy() -> Result<(), String> {
     println!("  超时: {} 秒", policy.timeout.as_secs());
     println!("  需要审批人数: {}", policy.required_approvers);
     println!("  可用审批人: {}", policy.available_approvers.join(", "));
+    Ok(())
+}
+
+/// **写**审批策略到 KB `approval/policy`。
+///
+/// ⚠️ 2026-10-20 补：此前策略**只有读路径**（`load_policy`）⇒ `save_policy` 只被测试调用
+/// ⇒ 生产里 KB 的 `approval/policy` **永远写不进去** ⇒ 「策略源」这一前提只落了**一半**
+/// （读得到、但读到的永远是默认）⇒ **假接线**。本命令补上写路径，并**回读验证**。
+fn cmd_policy_set(args: &[String]) -> Result<(), String> {
+    let kb = open_kb()?;
+    let mut policy = approval_store::load_policy(&kb);
+    let mut touched = false;
+    if let Some(v) = flag(args, "auto-approve-below") {
+        policy.auto_approve_below = risk_from_arg(&v);
+        touched = true;
+    }
+    if let Some(v) = flag(args, "timeout") {
+        let secs: u64 = v
+            .trim()
+            .parse()
+            .map_err(|_| format!("--timeout 须为秒数（整数），实得 `{v}`"))?;
+        policy.timeout = std::time::Duration::from_secs(secs);
+        touched = true;
+    }
+    if let Some(v) = flag(args, "required-approvers") {
+        let n: usize = v
+            .trim()
+            .parse()
+            .map_err(|_| format!("--required-approvers 须为非负整数，实得 `{v}`"))?;
+        policy.required_approvers = n;
+        touched = true;
+    }
+    let approvers = flags_all(args, "approver");
+    if !approvers.is_empty() {
+        policy.available_approvers = approvers;
+        touched = true;
+    }
+    if !touched {
+        return Err(format!(
+            "未给出任何要改的字段（--auto-approve-below / --timeout / --required-approvers / --approver）\n{USAGE}"
+        ));
+    }
+    approval_store::save_policy(&kb, &policy)?;
+    // 回读验证：写路径必须**真能被读回来** ⇒ 落账闭环（否则又是一条假接线）。
+    let back = approval_store::load_policy(&kb);
+    println!("已保存审批策略到 KB approval/policy，回读：");
+    println!("  自动批准阈值: {:?}", back.auto_approve_below);
+    println!("  超时: {} 秒", back.timeout.as_secs());
+    println!("  需要审批人数: {}", back.required_approvers);
+    println!("  可用审批人: {}", back.available_approvers.join(", "));
     Ok(())
 }
 
