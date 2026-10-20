@@ -290,6 +290,18 @@ impl CrystalEngine {
         let mut cocoons = super::cocoons::CocoonStore::load();
         cocoons.sync_from_consciousness(consciousness);
         cocoons.save()?;
+
+        // 5c. **当刻层落盘**（统一状态空间）—— 让「此刻」跨会话存活。
+        // ⛔ 此前 `CrystalState::save/load/from_core` **零生产调用** ⇒
+        //    当刻层（工作空间/目标栈/情绪轨迹/封存态）随进程消亡。
+        //    这里用 `load()` 取回已有状态（保住已积累的 knowledge/experience），
+        //    再只覆盖**当刻层**（`absorb_consciousness` 不迁移记忆 ⇒ 零额外开销）。
+        let mut state = super::crystal_state::CrystalState::load();
+        if state.identity.name.is_empty() {
+            state.identity = super::crystal_state::CrystalState::new(&consciousness.identity.name).identity;
+        }
+        state.absorb_consciousness(consciousness);
+        state.save()?;
         let cocoon_memories = cocoons
             .cocoons
             .values()

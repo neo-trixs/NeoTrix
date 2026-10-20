@@ -16,6 +16,7 @@ use super::identity::CrystalIdentity;
 use super::knowledge::CrystalKnowledge;
 use super::evolution::CrystalEvolution;
 use super::nt_activation::{NtAction, NtDisclosure, NtGoal, NtPriors, NtWorkspace};
+use super::nt_affect::NtAffectPoint;
 
 /// save() 并发 tmp 序列号 (仿 `super::CrystalCore::save` 的 pid+seq 隔离)
 static STATE_SAVE_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -122,6 +123,9 @@ pub struct PresentState {
     /// 披露策略（对内/对外两套口径；⛔ 对外不得说谎）。
     #[serde(default)]
     pub disclosure: NtDisclosure,
+    /// **情绪轨迹**（「每个时间点」的情绪状态）。
+    #[serde(default)]
+    pub affect_trail: Vec<NtAffectPoint>,
 }
 
 impl Default for PresentState {
@@ -137,6 +141,7 @@ impl Default for PresentState {
             sealed: false,
             threat_streak: 0,
             disclosure: NtDisclosure::default(),
+            affect_trail: Vec::new(),
         }
     }
 }
@@ -496,6 +501,7 @@ impl CrystalState {
             sealed: cc.state.sealed,
             threat_streak: cc.state.threat_streak,
             disclosure: cc.state.disclosure,
+            affect_trail: cc.state.affect_trail.clone(),
         };
         // 迁移记忆
         for (_, memory) in cc.memories {
@@ -522,6 +528,7 @@ impl CrystalState {
         self.present.sealed = cc.state.sealed;
         self.present.threat_streak = cc.state.threat_streak;
         self.present.disclosure = cc.state.disclosure;
+        self.present.affect_trail = cc.state.affect_trail.clone();
     }
 
     /// 保存到磁盘 (R-P0-2: tmp+rename 原子写，旧态轮转为 `.bak` 快照)
