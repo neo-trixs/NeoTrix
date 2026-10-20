@@ -1,0 +1,943 @@
+#!/usr/bin/env python3
+"""有限生成基棘轮门 —— `check-basis` + `check-cell-manifest` + `check-entropy`（2026-10-20）
+
+## 为什么有这道门
+
+ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md`
+§4.5（有限生成基）/ §6.1（CellManifest）/ §7.2（棘轮门）/ §7.3（熵公式）。
+
+核心判据：**能力表达式可以无限，生成基必须有限。**
+`H_basis = |P| + |L|`，只允许通过 ADR + 显式更新 baseline 来改变集合；
+任何派生能力只能写 recipe（`CellManifest.kind=recipe`），⛔ 不进基。
+
+## 本门查什么（以及刻意不查什么）
+
+1. **基闭集**：`effect_kinds` 恰为 8 类世界接口；`laws` 恰为 9 条生成法则。
+2. **primitive 四要素**：`id/kind/endpoint/contract/selftest/evidence/status` 必填；
+   `kind ∈ effect_kinds ∪ {pure}`；`status=kernel` ⇒ endpoint 以 `kernel.` 开头；
+   `status=endpoint` ⇒ `consumers` 至少 2 个；`evidence` 路径必须存在。
+3. **棘轮**：当前 primitive/law/effect_kind 集合必须与 baseline **逐项一致**，
+   且 `H_basis` 不得增、不得降而不更新 baseline（降也要显式锁定收益）。
+   ⛔ 换元（删一个加一个、H 不变）同样判红 —— 基的语义变了。
+4. **CellManifest schema**（存在 `config/cell-manifests/` 时）：
+   `schema/id/version/row/col/tier/kind/trust/provides/requires/contract/
+   selftest/fallback/cost/source_refs/license` 必填；
+   `kind=recipe` 另需 `term/basis_refs/cache`；`kind=primitive` 另需
+   `primitive_kind/entry`。
+5. **引用闭包**：recipe 的 `term` 中所有 `p.*`/`l.*` token（或裸
+   primitive/law 名，如 `seq` → `l.seq`）必须与 `basis_refs` 双向一致，
+   且每个 ref 都在基里。`H_cache = recipe 数 ≤ cache.max_recipes`。
+6. **provides 去重**：同一 `provides` 不得被两个 cell 声明（无区分证据的重复）。
+
+⛔ **不做的**：不实现完整 term 类型检查器（P2，soundness 必须在核）；
+不执行 cell 的 `selftest`（P1 的 DataCell 执行器尚未落地）；
+不读 `.neotrix/capability_registry.json`（那是能力账，不是基账）。
+本门只保证「声明可追溯、引用不悬空、基不偷偷扩张」，不冒充执行证明。
+
+## 用法
+
+    python3 plugins/scripts/ops/nt_basis_audit.py                 # 默认 strict（违规 exit 1）
+    python3 plugins/scripts/ops/nt_basis_audit.py --advisory      # 只报不拦（探索用）
+    python3 plugins/scripts/ops/nt_basis_audit.py --json          # 机器可读
+    python3 plugins/scripts/ops/nt_basis_audit.py --selftest      # 合成死/活夹具自证
+
+`--selftest` 不依赖工作树：在 `tempfile.TemporaryDirectory()` 内注入
+重复 primitive / 未知 law / 未知 kind / evidence 缺失 / H_basis 增 /
+baseline 换元 / recipe 悬空 ref / 缺 license / provides 重复 /
+H_cache 超限 / primitive_kind 未知，逐类必须判红；活夹具必须判绿。
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_BASIS = ROOT / "config" / "capability-basis.json"
+DEFAULT_BASELINE = ROOT / "config" / "capability-basis-baseline.json"
+DEFAULT_CELLS = ROOT / "config" / "cell-manifests"
+
+BASIS_SCHEMA = "nt.basis/v1"
+BASELINE_SCHEMA = "nt.basis-baseline/v1"
+CELL_SCHEMA = "nt.cell/v1"
+
+REQUIRED_EFFECT_KINDS = [
+    "read",
+    "write",
+    "call",
+    "emit",
+    "observe",
+    "wait",
+    "random",
+    "clock",
+]
+REQUIRED_LAWS = [
+    "l.lift",
+    "l.seq",
+    "l.par",
+    "l.alt",
+    "l.iter",
+    "l.bind",
+    "l.adapt",
+    "l.guard",
+    "l.compress",
+]
+ROWS = {"P", "K", "A", "E"}
+COLS = {"Q", "T", "V", "G"}
+TIERS = {"skill", "declarative", "process", "wasm", "kernel"}
+KINDS = {"primitive", "recipe"}
+TRUSTS = {"first-party", "community", "untrusted"}
+FALLBACKS = {"allow", "deny", "degrade"}
+EVICTS = {"lru", "ttl"}
+IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
+
+
+# ── 基础工具 ──────────────────────────────────────────────────────────────
+
+
+def _nonempty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_num(value: Any) -> bool:
+    return (_is_int(value) or isinstance(value, float)) and not isinstance(value, bool)
+
+
+def _fail(failures: list[str], message: str) -> None:
+    failures.append(message)
+
+
+def _load_json(path: Path) -> Any:
+    with path.open(encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _str_list(value: Any) -> bool:
+    return isinstance(value, list) and all(_nonempty_str(item) for item in value)
+
+
+def _dups(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item in seen and item not in out:
+            out.append(item)
+        seen.add(item)
+    return out
+
+
+def _term_refs(term: str, view: dict[str, Any]) -> set[str]:
+    """把 term 里的引用归一化为 `p.*`/`l.*` id。
+
+    ADR §6.1 的 term 示例写 `seq(http_get, ...)`，而 basis_refs 写
+    `l.seq`/`p.http_get`。因此裸 law/primitive 名按基里的 id 映射；
+    类型/变量名（如 `schema`、`sigma`）忽略。未知的裸名不会在这里被
+    当成引用 —— 悬空引用应写成带前缀的 `p.ghost`，由 unknown 检查抓。
+    """
+    prim_names = {
+        pid[2:]: pid for pid in view.get("primitive_ids", []) if pid.startswith("p.")
+    }
+    law_names = {
+        lid[2:]: lid for lid in view.get("law_ids", []) if lid.startswith("l.")
+    }
+    refs: set[str] = set()
+    for token in IDENT_RE.findall(term):
+        if token.startswith("p.") or token.startswith("l."):
+            refs.add(token)
+        elif token in law_names:
+            refs.add(law_names[token])
+        elif token in prim_names:
+            refs.add(prim_names[token])
+    return refs
+
+
+# ── 基校验 ────────────────────────────────────────────────────────────────
+
+
+def validate_basis_doc(basis: Any, root: Path, failures: list[str]) -> dict[str, Any]:
+    """校验基文档，返回后续校验需要的视图（即使有失败也尽量返回可用部分）。"""
+    view: dict[str, Any] = {
+        "effect_ids": set(),
+        "primitive_ids": [],
+        "law_ids": [],
+        "cache": {},
+        "h_basis": 0,
+        "primitives": 0,
+        "laws": 0,
+    }
+    if not isinstance(basis, dict):
+        _fail(failures, "basis 顶层必须是 object")
+        return view
+    if basis.get("schema") != BASIS_SCHEMA:
+        _fail(failures, f"basis.schema 必须是 {BASIS_SCHEMA}，实得 {basis.get('schema')!r}")
+
+    # effect kinds：固定 8 类
+    kinds = basis.get("effect_kinds")
+    if not isinstance(kinds, list):
+        _fail(failures, "basis.effect_kinds 必须是 array")
+        kinds = []
+    kind_ids: list[str] = []
+    for i, item in enumerate(kinds):
+        label = f"effect_kinds[{i}]"
+        if not isinstance(item, dict):
+            _fail(failures, f"{label} 必须是 object")
+            continue
+        kid = item.get("id")
+        if not _nonempty_str(kid):
+            _fail(failures, f"{label}.id 必填且非空")
+            continue
+        if not _nonempty_str(item.get("semantics")):
+            _fail(failures, f"{label}.semantics 必填且非空")
+        kind_ids.append(kid)
+    if len(kind_ids) != 8 or set(kind_ids) != set(REQUIRED_EFFECT_KINDS):
+        _fail(
+            failures,
+            "effect_kinds 必须恰为 8 类闭集 "
+            f"{REQUIRED_EFFECT_KINDS}，实得 {kind_ids}",
+        )
+    dup_kinds = _dups(kind_ids)
+    if dup_kinds:
+        _fail(failures, f"effect_kinds id 重复: {dup_kinds}")
+    view["effect_ids"] = set(kind_ids)
+    allowed_kinds = set(kind_ids) | {"pure"}
+
+    # primitives
+    prims = basis.get("primitives")
+    if not isinstance(prims, list) or not prims:
+        _fail(failures, "basis.primitives 必须是非空 array")
+        prims = []
+    prim_ids: list[str] = []
+    for i, item in enumerate(prims):
+        label = f"primitives[{i}]"
+        if not isinstance(item, dict):
+            _fail(failures, f"{label} 必须是 object")
+            continue
+        pid = item.get("id")
+        if not _nonempty_str(pid):
+            _fail(failures, f"{label}.id 必填且非空")
+            continue
+        prim_ids.append(pid)
+        kind = item.get("kind")
+        if kind not in allowed_kinds:
+            _fail(failures, f"{label}.kind 不在 effect_kinds/pure 中: {kind!r}")
+        endpoint = item.get("endpoint")
+        if not _nonempty_str(endpoint):
+            _fail(failures, f"{label}.endpoint 必填且非空")
+        contract = item.get("contract")
+        if not isinstance(contract, dict):
+            _fail(failures, f"{label}.contract 必须是 object")
+        else:
+            if not _nonempty_str(contract.get("input")):
+                _fail(failures, f"{label}.contract.input 必填且非空")
+            if not _nonempty_str(contract.get("output")):
+                _fail(failures, f"{label}.contract.output 必填且非空")
+        if not _nonempty_str(item.get("selftest")):
+            _fail(failures, f"{label}.selftest 必填且非空")
+        evidence = item.get("evidence")
+        if not _str_list(evidence) or not evidence:
+            _fail(failures, f"{label}.evidence 必须是非空路径数组")
+        else:
+            for ev in evidence:
+                rel = ev.split("#", 1)[0]
+                if not (root / rel).exists():
+                    _fail(failures, f"{label}.evidence 路径不存在: {rel}")
+        status = item.get("status")
+        if status not in {"kernel", "endpoint"}:
+            _fail(failures, f"{label}.status 必须是 kernel|endpoint，实得 {status!r}")
+        elif status == "kernel" and _nonempty_str(endpoint) and not endpoint.startswith("kernel."):
+            _fail(failures, f"{label}.endpoint 对 status=kernel 必须以内核前缀 kernel. 开头")
+        elif status == "endpoint":
+            consumers = item.get("consumers")
+            if not _str_list(consumers) or len(consumers) < 2:
+                _fail(failures, f"{label}.consumers 对 status=endpoint 必须至少 2 个生产消费者")
+        cost = item.get("cost")
+        if cost is not None:
+            if not isinstance(cost, dict):
+                _fail(failures, f"{label}.cost 必须是 object")
+            else:
+                for key in ("latency_ms", "tokens"):
+                    if not _is_num(cost.get(key)) or cost.get(key, -1) < 0:
+                        _fail(failures, f"{label}.cost.{key} 必须是非负数")
+    dup_prims = _dups(prim_ids)
+    if dup_prims:
+        _fail(failures, f"primitive id 重复: {dup_prims}")
+    view["primitive_ids"] = prim_ids
+
+    # laws：固定 9 条闭集
+    laws = basis.get("laws")
+    if not isinstance(laws, list):
+        _fail(failures, "basis.laws 必须是 array")
+        laws = []
+    law_ids: list[str] = []
+    for i, item in enumerate(laws):
+        label = f"laws[{i}]"
+        if not isinstance(item, dict):
+            _fail(failures, f"{label} 必须是 object")
+            continue
+        lid = item.get("id")
+        if not _nonempty_str(lid):
+            _fail(failures, f"{label}.id 必填且非空")
+            continue
+        law_ids.append(lid)
+        if not _nonempty_str(item.get("signature")):
+            _fail(failures, f"{label}.signature 必填且非空")
+        if not _str_list(item.get("requires")):
+            _fail(failures, f"{label}.requires 必须是字符串数组")
+        if item.get("status") != "kernel":
+            _fail(failures, f"{label}.status 必须是 kernel")
+    if len(law_ids) != 9 or set(law_ids) != set(REQUIRED_LAWS):
+        _fail(
+            failures,
+            "laws 必须恰为 9 条闭集 "
+            f"{REQUIRED_LAWS}，实得 {law_ids}",
+        )
+    dup_laws = _dups(law_ids)
+    if dup_laws:
+        _fail(failures, f"law id 重复: {dup_laws}")
+    view["law_ids"] = law_ids
+
+    # cache
+    cache = basis.get("cache")
+    if not isinstance(cache, dict):
+        _fail(failures, "basis.cache 必须是 object")
+        cache = {}
+    max_recipes = cache.get("max_recipes")
+    if not _is_int(max_recipes) or max_recipes <= 0:
+        _fail(failures, "basis.cache.max_recipes 必须是正整数")
+        max_recipes = 0
+    default_ttl = cache.get("default_ttl_s")
+    max_ttl = cache.get("max_ttl_s")
+    if not _is_int(default_ttl) or default_ttl <= 0:
+        _fail(failures, "basis.cache.default_ttl_s 必须是正整数")
+    if not _is_int(max_ttl) or max_ttl <= 0:
+        _fail(failures, "basis.cache.max_ttl_s 必须是正整数")
+    if _is_int(default_ttl) and _is_int(max_ttl) and default_ttl > max_ttl:
+        _fail(failures, "basis.cache.default_ttl_s 不得大于 max_ttl_s")
+    if cache.get("evict") not in EVICTS:
+        _fail(failures, f"basis.cache.evict 必须是 {sorted(EVICTS)} 之一")
+    view["cache"] = cache
+
+    view["primitives"] = len(prim_ids)
+    view["laws"] = len(law_ids)
+    view["h_basis"] = len(prim_ids) + len(law_ids)
+    return view
+
+
+def validate_baseline(baseline: Any, view: dict[str, Any], failures: list[str]) -> None:
+    if not isinstance(baseline, dict):
+        _fail(failures, "baseline 顶层必须是 object")
+        return
+    if baseline.get("schema") != BASELINE_SCHEMA:
+        _fail(failures, f"baseline.schema 必须是 {BASELINE_SCHEMA}，实得 {baseline.get('schema')!r}")
+    base_h = baseline.get("h_basis")
+    if not _is_int(base_h):
+        _fail(failures, "baseline.h_basis 必须是整数")
+        base_h = -1
+    if view["h_basis"] > base_h:
+        _fail(
+            failures,
+            f"H_basis 扩张: {view['h_basis']} > baseline {base_h}"
+            "（新增 primitive/law 需 ADR + 更新 baseline）",
+        )
+    elif view["h_basis"] < base_h:
+        _fail(
+            failures,
+            f"H_basis 下降: {view['h_basis']} < baseline {base_h}"
+            "（降基也要显式更新 baseline 锁定收益）",
+        )
+    for field, current in (
+        ("effect_kind_ids", view["effect_ids"]),
+        ("primitive_ids", view["primitive_ids"]),
+        ("law_ids", view["law_ids"]),
+    ):
+        saved = baseline.get(field)
+        if not _str_list(saved):
+            _fail(failures, f"baseline.{field} 必须是字符串数组")
+            continue
+        saved_set = set(saved)
+        current_set = set(current)
+        if saved_set != current_set:
+            plus = sorted(current_set - saved_set)
+            minus = sorted(saved_set - current_set)
+            _fail(failures, f"{field} 与 baseline 不一致: +{plus} -{minus}")
+        if len(saved) != len(saved_set):
+            _fail(failures, f"baseline.{field} 含重复项")
+
+
+# ── CellManifest 校验 ─────────────────────────────────────────────────────
+
+
+def validate_cell(
+    cell: Any,
+    path: Path,
+    view: dict[str, Any],
+    failures: list[str],
+) -> dict[str, Any] | None:
+    label = str(path)
+    if not isinstance(cell, dict):
+        _fail(failures, f"{label}: 顶层必须是 object")
+        return None
+    cid = cell.get("id")
+    if not _nonempty_str(cid):
+        _fail(failures, f"{label}: id 必填且非空")
+        return None
+    label = f"{path} (id={cid})"
+    if cell.get("schema") != CELL_SCHEMA:
+        _fail(failures, f"{label}: schema 必须是 {CELL_SCHEMA}，实得 {cell.get('schema')!r}")
+    if not _nonempty_str(cell.get("version")):
+        _fail(failures, f"{label}: version 必填且非空")
+    if cell.get("row") not in ROWS:
+        _fail(failures, f"{label}: row 必须是 {sorted(ROWS)} 之一")
+    if cell.get("col") not in COLS:
+        _fail(failures, f"{label}: col 必须是 {sorted(COLS)} 之一")
+    if cell.get("tier") not in TIERS:
+        _fail(failures, f"{label}: tier 必须是 {sorted(TIERS)} 之一")
+    kind = cell.get("kind")
+    if kind not in KINDS:
+        _fail(failures, f"{label}: kind 必须是 {sorted(KINDS)} 之一")
+    if cell.get("trust") not in TRUSTS:
+        _fail(failures, f"{label}: trust 必须是 {sorted(TRUSTS)} 之一")
+    if cell.get("fallback") not in FALLBACKS:
+        _fail(failures, f"{label}: fallback 必须是 {sorted(FALLBACKS)} 之一（必须显式）")
+    if not _str_list(cell.get("provides")) or not cell.get("provides"):
+        _fail(failures, f"{label}: provides 必须是非空字符串数组")
+    if not _str_list(cell.get("requires")):
+        _fail(failures, f"{label}: requires 必须是字符串数组")
+    contract = cell.get("contract")
+    if not isinstance(contract, dict):
+        _fail(failures, f"{label}: contract 必须是 object")
+    else:
+        if not _nonempty_str(contract.get("input")):
+            _fail(failures, f"{label}: contract.input 必填且非空")
+        if not _nonempty_str(contract.get("output")):
+            _fail(failures, f"{label}: contract.output 必填且非空")
+    if not _nonempty_str(cell.get("selftest")):
+        _fail(failures, f"{label}: selftest 必填且非空")
+    if not _str_list(cell.get("source_refs")) or not cell.get("source_refs"):
+        _fail(failures, f"{label}: source_refs 必须是非空字符串数组")
+    if not _nonempty_str(cell.get("license")):
+        _fail(failures, f"{label}: license 必填且非空")
+
+    cost = cell.get("cost")
+    if not isinstance(cost, dict):
+        _fail(failures, f"{label}: cost 必须是 object")
+    else:
+        for key in ("latency_ms", "tokens"):
+            if not _is_num(cost.get(key)) or cost.get(key, -1) < 0:
+                _fail(failures, f"{label}: cost.{key} 必须是非负数")
+
+    cache = cell.get("cache")
+    cache_cfg = view.get("cache") or {}
+    max_ttl = cache_cfg.get("max_ttl_s")
+    if kind == "recipe" and not isinstance(cache, dict):
+        _fail(failures, f"{label}: kind=recipe 必须声明 cache")
+    if cache is not None:
+        if not isinstance(cache, dict):
+            _fail(failures, f"{label}: cache 必须是 object")
+        else:
+            ttl = cache.get("ttl_s")
+            if not _is_int(ttl) or ttl <= 0:
+                _fail(failures, f"{label}: cache.ttl_s 必须是正整数")
+            elif _is_int(max_ttl) and ttl > max_ttl:
+                _fail(failures, f"{label}: cache.ttl_s 超过基的 max_ttl_s ({ttl} > {max_ttl})")
+            if cache.get("evict") not in EVICTS:
+                _fail(failures, f"{label}: cache.evict 必须是 {sorted(EVICTS)} 之一")
+
+    basis_ids = set(view.get("primitive_ids", [])) | set(view.get("law_ids", []))
+    effect_ids = set(view.get("effect_ids", []))
+    if kind == "recipe":
+        term = cell.get("term")
+        if not _nonempty_str(term):
+            _fail(failures, f"{label}: kind=recipe 必须声明非空 term")
+            term = ""
+        refs = cell.get("basis_refs")
+        if not _str_list(refs) or not refs:
+            _fail(failures, f"{label}: kind=recipe 必须声明非空 basis_refs")
+            refs = []
+        ref_set = set(refs)
+        token_set = _term_refs(term, view)
+        if token_set != ref_set:
+            _fail(
+                failures,
+                f"{label}: term token 与 basis_refs 不一致: "
+                f"term-only={sorted(token_set - ref_set)} refs-only={sorted(ref_set - token_set)}",
+            )
+        unknown = sorted(ref_set - basis_ids)
+        if unknown:
+            _fail(failures, f"{label}: basis_ref 不在基中: {unknown}")
+        if "primitive_kind" in cell:
+            _fail(failures, f"{label}: kind=recipe 不得声明 primitive_kind")
+        entry = cell.get("entry")
+        if entry is not None and not _nonempty_str(entry):
+            _fail(failures, f"{label}: entry 若声明必须非空")
+    elif kind == "primitive":
+        primitive_kind = cell.get("primitive_kind")
+        if primitive_kind not in effect_ids | {"pure"}:
+            _fail(
+                failures,
+                f"{label}: primitive_kind 不在 effect_kinds/pure 中: {primitive_kind!r}",
+            )
+        if not _nonempty_str(cell.get("entry")):
+            _fail(failures, f"{label}: kind=primitive 必须声明非空 entry")
+        if _nonempty_str(cell.get("term")):
+            _fail(failures, f"{label}: kind=primitive 不得声明 term")
+        refs = cell.get("basis_refs")
+        if refs is not None:
+            if not _str_list(refs):
+                _fail(failures, f"{label}: basis_refs 必须是字符串数组")
+            else:
+                unknown = sorted(set(refs) - basis_ids)
+                if unknown:
+                    _fail(failures, f"{label}: basis_ref 不在基中: {unknown}")
+    else:
+        return None
+
+    provides = cell.get("provides")
+    return {
+        "id": cid,
+        "kind": kind,
+        "provides": list(provides) if isinstance(provides, list) else [],
+    }
+
+
+def validate_cells(cells_dir: Path, view: dict[str, Any], failures: list[str]) -> dict[str, Any]:
+    summary = {
+        "present": cells_dir.is_dir(),
+        "files": 0,
+        "recipes": 0,
+        "primitives": 0,
+        "ids": [],
+        "provides": [],
+    }
+    if not cells_dir.is_dir():
+        return summary
+    files = sorted(cells_dir.rglob("*.json"))
+    summary["files"] = len(files)
+    for path in files:
+        try:
+            cell = _load_json(path)
+        except (OSError, json.JSONDecodeError) as exc:
+            _fail(failures, f"{path}: 读取/解析失败: {exc}")
+            continue
+        info = validate_cell(cell, path, view, failures)
+        if info is None:
+            continue
+        summary["ids"].append(info["id"])
+        summary["provides"].extend(info["provides"])
+        if info["kind"] == "recipe":
+            summary["recipes"] += 1
+        elif info["kind"] == "primitive":
+            summary["primitives"] += 1
+    dup_ids = _dups(summary["ids"])
+    if dup_ids:
+        _fail(failures, f"cell id 重复: {dup_ids}")
+    seen: dict[str, str] = {}
+    for provide in summary["provides"]:
+        if provide in seen:
+            _fail(
+                failures,
+                f"provides 重复: {provide!r} 同时被 {seen[provide]} 与另一个 cell 声明",
+            )
+        else:
+            seen[provide] = "cell"
+    max_recipes = (view.get("cache") or {}).get("max_recipes")
+    if _is_int(max_recipes) and summary["recipes"] > max_recipes:
+        _fail(
+            failures,
+            f"H_cache 超限: {summary['recipes']} > max_recipes {max_recipes}",
+        )
+    return summary
+
+
+def run_validation(
+    basis_path: Path,
+    baseline_path: Path,
+    cells_dir: Path,
+    root: Path,
+) -> dict[str, Any]:
+    failures: list[str] = []
+    try:
+        basis = _load_json(basis_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        return {
+            "failures": [f"读取 basis 失败 ({basis_path}): {exc}"],
+            "h_basis": 0,
+            "baseline_h_basis": 0,
+            "effect_kinds": 0,
+            "primitives": 0,
+            "laws": 0,
+            "h_cache": 0,
+            "max_recipes": 0,
+            "cells": {"present": cells_dir.is_dir(), "files": 0, "recipes": 0, "primitives": 0},
+        }
+    try:
+        baseline = _load_json(baseline_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        baseline = None
+        failures.append(f"读取 baseline 失败 ({baseline_path}): {exc}")
+
+    view = validate_basis_doc(basis, root, failures)
+    if baseline is None:
+        base_h = -1
+    else:
+        validate_baseline(baseline, view, failures)
+        base_h = baseline.get("h_basis", -1) if isinstance(baseline, dict) else -1
+    cells = validate_cells(cells_dir, view, failures)
+    return {
+        "failures": failures,
+        "h_basis": view["h_basis"],
+        "baseline_h_basis": base_h,
+        "effect_kinds": len(view["effect_ids"]),
+        "primitives": view["primitives"],
+        "laws": view["laws"],
+        "h_cache": cells["recipes"],
+        "max_recipes": (view.get("cache") or {}).get("max_recipes", 0),
+        "cells": {
+            "present": cells["present"],
+            "files": cells["files"],
+            "recipes": cells["recipes"],
+            "primitives": cells["primitives"],
+        },
+    }
+
+
+# ── selftest：合成死/活夹具 ───────────────────────────────────────────────
+
+
+def _base_basis() -> dict[str, Any]:
+    """最小合成基：1 个 primitive + 9 条 law；不依赖真实工作树。"""
+    return {
+        "schema": BASIS_SCHEMA,
+        "version": "selftest",
+        "effect_kinds": [
+            {"id": kid, "semantics": "synthetic"} for kid in REQUIRED_EFFECT_KINDS
+        ],
+        "primitives": [
+            {
+                "id": "p.read.kernel",
+                "kind": "read",
+                "endpoint": "kernel.read",
+                "contract": {"input": "Any", "output": "Any"},
+                "selftest": "kernel.effect.read",
+                "evidence": ["evidence.txt"],
+                "status": "kernel",
+                "cost": {"latency_ms": 0, "tokens": 0},
+            }
+        ],
+        "laws": [
+            {
+                "id": lid,
+                "signature": "A -> A",
+                "requires": [],
+                "status": "kernel",
+            }
+            for lid in REQUIRED_LAWS
+        ],
+        "cache": {
+            "max_recipes": 4,
+            "default_ttl_s": 60,
+            "max_ttl_s": 3600,
+            "evict": "lru",
+        },
+    }
+
+
+def _base_baseline() -> dict[str, Any]:
+    return {
+        "schema": BASELINE_SCHEMA,
+        "updated": "selftest",
+        "h_basis": 10,
+        "effect_kind_ids": list(REQUIRED_EFFECT_KINDS),
+        "primitive_ids": ["p.read.kernel"],
+        "law_ids": list(REQUIRED_LAWS),
+    }
+
+
+def _recipe_cell(cell_id: str, provide: str) -> dict[str, Any]:
+    return {
+        "schema": CELL_SCHEMA,
+        "id": cell_id,
+        "version": "1.0.0",
+        "row": "K",
+        "col": "G",
+        "tier": "declarative",
+        "kind": "recipe",
+        "trust": "first-party",
+        "provides": [provide],
+        "requires": ["read.v1"],
+        "contract": {"input": "Any", "output": "Any"},
+        "selftest": "selftest.json",
+        "term": "seq(p.read.kernel, p.read.kernel)",
+        "basis_refs": ["l.seq", "p.read.kernel"],
+        "fallback": "deny",
+        "cache": {"ttl_s": 60, "evict": "lru"},
+        "cost": {"latency_ms": 1, "tokens": 0},
+        "source_refs": ["ADR-2026-10-20"],
+        "license": "MIT",
+    }
+
+
+def _primitive_cell(cell_id: str, provide: str) -> dict[str, Any]:
+    return {
+        "schema": CELL_SCHEMA,
+        "id": cell_id,
+        "version": "1.0.0",
+        "row": "P",
+        "col": "Q",
+        "tier": "declarative",
+        "kind": "primitive",
+        "trust": "first-party",
+        "provides": [provide],
+        "requires": [],
+        "contract": {"input": "Any", "output": "Any"},
+        "selftest": "selftest.json",
+        "primitive_kind": "read",
+        "entry": "entry.json",
+        "fallback": "deny",
+        "cost": {"latency_ms": 1, "tokens": 0},
+        "source_refs": ["ADR-2026-10-20"],
+        "license": "MIT",
+    }
+
+
+def _base_cells() -> list[dict[str, Any]]:
+    return [
+        _recipe_cell("nt_selftest_recipe", "selftest.recipe.v1"),
+        _primitive_cell("nt_selftest_primitive", "selftest.primitive.v1"),
+    ]
+
+
+def _write_fixture(
+    root: Path,
+    basis: dict[str, Any],
+    baseline: dict[str, Any],
+    cells: list[dict[str, Any]],
+) -> tuple[Path, Path, Path]:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "evidence.txt").write_text("ok\n", encoding="utf-8")
+    basis_path = root / "basis.json"
+    baseline_path = root / "baseline.json"
+    cells_dir = root / "cells"
+    cells_dir.mkdir(exist_ok=True)
+    basis_path.write_text(json.dumps(basis, ensure_ascii=False), encoding="utf-8")
+    baseline_path.write_text(json.dumps(baseline, ensure_ascii=False), encoding="utf-8")
+    for idx, cell in enumerate(cells):
+        (cells_dir / f"cell_{idx}.json").write_text(
+            json.dumps(cell, ensure_ascii=False), encoding="utf-8"
+        )
+    return basis_path, baseline_path, cells_dir
+
+
+def _selftest_case(
+    name: str,
+    expect: str,
+    mutate_basis: Callable[[dict[str, Any]], None] | None = None,
+    mutate_baseline: Callable[[dict[str, Any]], None] | None = None,
+    mutate_cells: Callable[[list[dict[str, Any]]], None] | None = None,
+) -> bool:
+    with tempfile.TemporaryDirectory(prefix="nt_basis_selftest_") as tmp:
+        root = Path(tmp)
+        basis = copy.deepcopy(_base_basis())
+        baseline = copy.deepcopy(_base_baseline())
+        cells = copy.deepcopy(_base_cells())
+        if mutate_basis:
+            mutate_basis(basis)
+        if mutate_baseline:
+            mutate_baseline(baseline)
+        if mutate_cells:
+            mutate_cells(cells)
+        basis_path, baseline_path, cells_dir = _write_fixture(root, basis, baseline, cells)
+        report = run_validation(basis_path, baseline_path, cells_dir, root)
+        failures = report["failures"]
+        if not failures:
+            print(f"[selftest] dead {name}: ⛔ GREEN (expected RED)")
+            return False
+        joined = "\n".join(failures)
+        if expect not in joined:
+            print(f"[selftest] dead {name}: ⛔ RED but wrong reason (missing {expect!r})")
+            for failure in failures:
+                print(f"    - {failure}")
+            return False
+        print(f"[selftest] dead {name}: RED (expected)")
+        return True
+
+
+def run_selftest() -> int:
+    with tempfile.TemporaryDirectory(prefix="nt_basis_selftest_live_") as tmp:
+        root = Path(tmp)
+        basis_path, baseline_path, cells_dir = _write_fixture(
+            root, _base_basis(), _base_baseline(), _base_cells()
+        )
+        report = run_validation(basis_path, baseline_path, cells_dir, root)
+        if report["failures"]:
+            print("[selftest] alive: ⛔ RED (expected GREEN)")
+            for failure in report["failures"]:
+                print(f"    - {failure}")
+            return 1
+        print("[selftest] alive: GREEN (expected)")
+
+    def duplicate_primitive(basis: dict[str, Any]) -> None:
+        basis["primitives"].append(copy.deepcopy(basis["primitives"][0]))
+
+    def unknown_law(basis: dict[str, Any]) -> None:
+        basis["laws"].append(
+            {"id": "l.ghost", "signature": "A -> A", "requires": [], "status": "kernel"}
+        )
+
+    def unknown_kind(basis: dict[str, Any]) -> None:
+        basis["primitives"][0]["kind"] = "network"
+
+    def missing_evidence(basis: dict[str, Any]) -> None:
+        basis["primitives"][0]["evidence"] = ["no_such_evidence_xyz.txt"]
+
+    def basis_expansion(basis: dict[str, Any]) -> None:
+        basis["primitives"].append(
+            {
+                "id": "p.write.kernel",
+                "kind": "write",
+                "endpoint": "kernel.write",
+                "contract": {"input": "Any", "output": "Any"},
+                "selftest": "kernel.effect.write",
+                "evidence": ["evidence.txt"],
+                "status": "kernel",
+                "cost": {"latency_ms": 0, "tokens": 0},
+            }
+        )
+
+    def baseline_swap(baseline: dict[str, Any]) -> None:
+        baseline["primitive_ids"] = ["p.ghost"]
+
+    def unknown_basis_ref(cells: list[dict[str, Any]]) -> None:
+        cells[0]["term"] = "seq(p.read.kernel, p.ghost)"
+        cells[0]["basis_refs"] = ["l.seq", "p.read.kernel", "p.ghost"]
+
+    def missing_license(cells: list[dict[str, Any]]) -> None:
+        cells[0].pop("license", None)
+
+    def duplicate_provides(cells: list[dict[str, Any]]) -> None:
+        cells[1]["provides"] = list(cells[0]["provides"])
+
+    def cache_overflow(basis: dict[str, Any], cells: list[dict[str, Any]]) -> None:
+        basis["cache"]["max_recipes"] = 1
+        cells.append(_recipe_cell("nt_selftest_recipe_2", "selftest.recipe.v2"))
+
+    def unknown_primitive_kind(cells: list[dict[str, Any]]) -> None:
+        cells[1]["primitive_kind"] = "network"
+
+    checks = [
+        _selftest_case("duplicate-primitive", "primitive id 重复", mutate_basis=duplicate_primitive),
+        _selftest_case("unknown-law", "laws 必须恰为 9 条闭集", mutate_basis=unknown_law),
+        _selftest_case("unknown-kind", "kind 不在 effect_kinds/pure 中", mutate_basis=unknown_kind),
+        _selftest_case("missing-evidence", "evidence 路径不存在", mutate_basis=missing_evidence),
+        _selftest_case("basis-expansion", "H_basis 扩张", mutate_basis=basis_expansion),
+        _selftest_case("baseline-swap", "primitive_ids 与 baseline 不一致", mutate_baseline=baseline_swap),
+        _selftest_case("recipe-unknown-ref", "basis_ref 不在基中", mutate_cells=unknown_basis_ref),
+        _selftest_case("missing-license", "license 必填且非空", mutate_cells=missing_license),
+        _selftest_case("duplicate-provides", "provides 重复", mutate_cells=duplicate_provides),
+        _selftest_case(
+            "unknown-primitive-kind",
+            "primitive_kind 不在 effect_kinds/pure 中",
+            mutate_cells=unknown_primitive_kind,
+        ),
+    ]
+    # cache overflow 需要同时改 basis 与 cells，单独跑。
+    with tempfile.TemporaryDirectory(prefix="nt_basis_selftest_cache_") as tmp:
+        root = Path(tmp)
+        basis = copy.deepcopy(_base_basis())
+        cells = copy.deepcopy(_base_cells())
+        cache_overflow(basis, cells)
+        basis_path, baseline_path, cells_dir = _write_fixture(
+            root, basis, copy.deepcopy(_base_baseline()), cells
+        )
+        report = run_validation(basis_path, baseline_path, cells_dir, root)
+        if not any("H_cache 超限" in item for item in report["failures"]):
+            print("[selftest] dead cache-overflow: ⛔ GREEN/wrong (expected H_cache 超限)")
+            checks.append(False)
+        else:
+            print("[selftest] dead cache-overflow: RED (expected)")
+            checks.append(True)
+
+    if all(checks):
+        print(f"[selftest] PASS: {len(checks)} dead fixtures red, 1 alive green")
+        return 0
+    print("[selftest] FAIL: 至少一个夹具判错（门自身不可信）")
+    return 1
+
+
+# ── CLI ───────────────────────────────────────────────────────────────────
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="有限生成基 + CellManifest 棘轮门")
+    parser.add_argument("--basis", default=str(DEFAULT_BASIS), help="基台账 JSON")
+    parser.add_argument("--baseline", default=str(DEFAULT_BASELINE), help="棘轮基线 JSON")
+    parser.add_argument("--cells", default=str(DEFAULT_CELLS), help="CellManifest 目录（可不存在）")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--strict", action="store_true", help="违规 exit 1（默认）")
+    group.add_argument("--advisory", action="store_true", help="只报不拦，exit 0")
+    parser.add_argument("--json", action="store_true", help="输出机器可读 JSON")
+    parser.add_argument("--selftest", action="store_true", help="合成死/活夹具自证")
+    args = parser.parse_args(argv)
+
+    if args.selftest:
+        return run_selftest()
+
+    report = run_validation(
+        Path(args.basis), Path(args.baseline), Path(args.cells), ROOT
+    )
+    failures = report["failures"]
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": not failures,
+                    **report,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(
+            "[basis] "
+            f"effect_kinds={report['effect_kinds']} "
+            f"primitives={report['primitives']} "
+            f"laws={report['laws']} "
+            f"H_basis={report['h_basis']} "
+            f"baseline={report['baseline_h_basis']}"
+        )
+        cells = report["cells"]
+        cells_label = (
+            f"{cells['files']} files ({cells['recipes']} recipes, "
+            f"{cells['primitives']} primitives)"
+            if cells["present"]
+            else "absent (P1 迁移未开始；允许)"
+        )
+        print(
+            f"[basis] cache: recipes={report['h_cache']}/{report['max_recipes']}; "
+            f"cell_manifests={cells_label}"
+        )
+        if failures:
+            print(f"[basis] FAIL ({len(failures)})")
+            for failure in failures:
+                print(f"  - {failure}")
+        else:
+            print("[basis] PASS: 基集合与 baseline 一致，H_basis 未增")
+
+    if failures and not args.advisory:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

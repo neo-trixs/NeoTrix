@@ -299,6 +299,16 @@ jobs:
       - name: "Plugin-manifest gate (PluginRecord.loader resolvable; C1-C4)"
         run: python3 plugins/scripts/ops/check_plugin_manifest.py --strict
 
+      # ── 有限生成基棘轮门（2026-10-20 ADR §4.5/§7.3）──────────────────
+      # 非空性由 --selftest 承担：合成夹具注入 11 类违规（重复 primitive /
+      # 未知 law / 未知 kind / evidence 缺失 / H_basis 增 / baseline 换元 /
+      # recipe 悬空 ref / 缺 license / provides 重复 / H_cache 超限 /
+      # primitive_kind 未知），必须逐类判红；活夹具判绿。
+      - name: "Capability-basis selftest (synthetic dead/live fixtures must self-prove)"
+        run: python3 plugins/scripts/ops/nt_basis_audit.py --selftest
+      - name: "Capability-basis gate (H_basis ratchet + CellManifest reference closure)"
+        run: python3 plugins/scripts/ops/nt_basis_audit.py --strict
+
   test:
     runs-on: ${{ matrix.os }}
     strategy:

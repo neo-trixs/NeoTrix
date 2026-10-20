@@ -552,6 +552,8 @@ nt-assembler       # 只链接「本次发布需要的」cell + host
 | `check-entropy` | `H_basis(t+1) ≤ H_basis(t)` 且 `H_cache ≤ C_max`（首次建 baseline） | 熵增未被发现 |
 
 > 依据 `AGENTS.md`「新门必须先证明自己会失败」：每道门必须有 dead fixture（必须红）与 alive fixture（必须绿），且 `--selftest` 不依赖工作树。
+>
+> **2026-10-20 P1 实施（数据面）**：`plugins/scripts/ops/nt_basis_audit.py` 已落地 `check-basis` + `check-cell-manifest` + `check-entropy` 的可执行子集：基闭集（8 effect kinds / 9 laws）、primitive 四要素、`H_basis` 集合级棘轮、CellManifest schema/引用闭包、`H_cache` 上限。`--selftest` = 11 类死夹具 + 1 活夹具；CI `check` job 显式跑 selftest + `--strict`。⛔ 尚未做：生产 cell 迁移、DataCell 执行器、完整 term 类型检查器；`config/cell-manifests/` 缺失时门显式报 absent，不伪造 recipe。
 
 ### 7.3 熵公式（可计算、可解释）
 

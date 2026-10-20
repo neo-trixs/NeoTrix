@@ -1,0 +1,171 @@
+{
+  "schema": "nt.basis/v1",
+  "version": "1",
+  "updated": "2026-10-20",
+  "adr": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md",
+  "note": "P 的种子 = 8 个内核 effect handler + 1 个 pure handler；endpoint primitive 后续按 ADR §4.5.5 追加。H_basis = |P| + |L| = 9 + 9 = 18。改本文件必须同步改 baseline，并留下 ADR/理由。",
+  "effect_kinds": [
+    { "id": "read", "semantics": "读外部状态（文件、KB、HTTP GET、DB SELECT）" },
+    { "id": "write", "semantics": "写外部状态（文件、KB、DB UPSERT）" },
+    { "id": "call", "semantics": "调用模型/工具（LLM、MCP、外部 CLI）" },
+    { "id": "emit", "semantics": "发事件/消息（事件总线、通知）" },
+    { "id": "observe", "semantics": "读遥测/健康（metrics、health probe）" },
+    { "id": "wait", "semantics": "等待/定时（sleep、timeout、retry backoff）" },
+    { "id": "random", "semantics": "随机/采样（采样、抖动）" },
+    { "id": "clock", "semantics": "时间（now、deadline）" }
+  ],
+  "primitives": [
+    {
+      "id": "p.read.kernel",
+      "kind": "read",
+      "endpoint": "kernel.read",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.read",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.write.kernel",
+      "kind": "write",
+      "endpoint": "kernel.write",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.write",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.call.kernel",
+      "kind": "call",
+      "endpoint": "kernel.call",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.call",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.emit.kernel",
+      "kind": "emit",
+      "endpoint": "kernel.emit",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.emit",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.observe.kernel",
+      "kind": "observe",
+      "endpoint": "kernel.observe",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.observe",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.wait.kernel",
+      "kind": "wait",
+      "endpoint": "kernel.wait",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.wait",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.random.kernel",
+      "kind": "random",
+      "endpoint": "kernel.random",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.random",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.clock.kernel",
+      "kind": "clock",
+      "endpoint": "kernel.clock",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.clock",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.2"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    },
+    {
+      "id": "p.pure.kernel",
+      "kind": "pure",
+      "endpoint": "kernel.pure",
+      "contract": { "input": "Any", "output": "Any" },
+      "selftest": "kernel.effect.pure",
+      "evidence": ["docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.5.1"],
+      "status": "kernel",
+      "cost": { "latency_ms": 0, "tokens": 0 }
+    }
+  ],
+  "laws": [
+    {
+      "id": "l.lift",
+      "signature": "A -> A",
+      "requires": [],
+      "status": "kernel"
+    },
+    {
+      "id": "l.seq",
+      "signature": "(A -> B, B -> C) -> (A -> C)",
+      "requires": [],
+      "status": "kernel"
+    },
+    {
+      "id": "l.par",
+      "signature": "(A -> B, C -> D) -> ((A, C) -> (B, D))",
+      "requires": ["effect_non_conflict"],
+      "status": "kernel"
+    },
+    {
+      "id": "l.alt",
+      "signature": "(A -> B, A -> B) -> (A -> B)",
+      "requires": ["selection_policy"],
+      "status": "kernel"
+    },
+    {
+      "id": "l.iter",
+      "signature": "(A -> A) -> (A -> A)",
+      "requires": ["termination_measure", "budget"],
+      "status": "kernel"
+    },
+    {
+      "id": "l.bind",
+      "signature": "((A, Theta) -> B, Theta) -> (A -> B)",
+      "requires": ["substitution"],
+      "status": "kernel"
+    },
+    {
+      "id": "l.adapt",
+      "signature": "(A -> B, B -> B') -> (A -> B')",
+      "requires": ["adapter_contract"],
+      "status": "kernel"
+    },
+    {
+      "id": "l.guard",
+      "signature": "(A -> B, B -> Evidence) -> (A -> B)",
+      "requires": ["evidence"],
+      "status": "kernel"
+    },
+    {
+      "id": "l.compress",
+      "signature": "{A_i -> B_i} -> ((A, Sigma) -> B)",
+      "requires": ["anti_unification", "description_length_gain"],
+      "status": "kernel"
+    }
+  ],
+  "cache": {
+    "max_recipes": 128,
+    "default_ttl_s": 3600,
+    "max_ttl_s": 86400,
+    "evict": "lru"
+  }
+}

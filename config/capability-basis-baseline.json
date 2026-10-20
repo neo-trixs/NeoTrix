@@ -1,0 +1,30 @@
+{
+  "schema": "nt.basis-baseline/v1",
+  "updated": "2026-10-20",
+  "adr": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md",
+  "note": "棘轮基线：H_basis = |P| + |L|。只允许通过 ADR + 显式更新本文件来改变集合；门会逐项比对 effect_kind_ids/primitive_ids/law_ids，换元也会红。",
+  "h_basis": 18,
+  "effect_kind_ids": ["read", "write", "call", "emit", "observe", "wait", "random", "clock"],
+  "primitive_ids": [
+    "p.read.kernel",
+    "p.write.kernel",
+    "p.call.kernel",
+    "p.emit.kernel",
+    "p.observe.kernel",
+    "p.wait.kernel",
+    "p.random.kernel",
+    "p.clock.kernel",
+    "p.pure.kernel"
+  ],
+  "law_ids": [
+    "l.lift",
+    "l.seq",
+    "l.par",
+    "l.alt",
+    "l.iter",
+    "l.bind",
+    "l.adapt",
+    "l.guard",
+    "l.compress"
+  ]
+}

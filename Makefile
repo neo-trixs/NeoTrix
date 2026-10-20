@@ -344,6 +344,15 @@ adr-landing:
 adr-landing-probe:
 	bash plugins/scripts/probes/nt_adr_landing.sh
 
+# 有限生成基棘轮 (2026-10-20 ADR §4.5/§7.3)：
+# H_basis = |P| + |L| 只减不增；CellManifest schema/引用闭包同门。
+# --selftest 用合成死/活夹具自证（不依赖工作树）。
+basis-audit:
+	python3 plugins/scripts/ops/nt_basis_audit.py --strict
+
+basis-audit-selftest:
+	python3 plugins/scripts/ops/nt_basis_audit.py --selftest
+
 # 两道门一起验（探针在前：先证明门非空，再真判）
 memory-gates: capability-liveness-probe capability-liveness adr-landing-probe adr-landing
 
@@ -467,7 +476,7 @@ cli-plugin-descriptors-strict:
 cli-plugin-descriptors-self-test:
 	bash plugins/scripts/check-cli-plugin-descriptors.sh --self-test
 
-.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe memory-gates wt-clean wt-clean-dry
+.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe basis-audit basis-audit-selftest memory-gates wt-clean wt-clean-dry
 
 # 进化实验账本活性门（防「造了没人跑」）
 evolution-gate:
