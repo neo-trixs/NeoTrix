@@ -136,31 +136,77 @@ fn manifest_plugin_record(
     }
 }
 
+/// 一次插件热重载的结果（供 HTTP 层**如实**上报）。
+struct PluginReload {
+    /// 换上的 id 数（新登记 + 原地替换）。
+    applied: usize,
+    /// 摘掉的旧 id 数（清单里已消失）。
+    removed: usize,
+    /// 被换下、已入回滚栈的旧版本数。
+    superseded: usize,
+    /// 失败明细（`id` + 原因）。
+    failures: Vec<(String, String)>,
+    /// 名录登记失败。
+    registry_failures: Vec<String>,
+    /// **解析不了**的清单文件（`文件名` + 原因）—— 写坏 JSON 时必须看得见。
+    bad_manifests: Vec<(String, String)>,
+}
+
 /// 从 `data_dir/plugins` 重新发现清单 → 脊柱，并把同源条目投影进插件名录。
 ///
-/// 语义：**先摘 `plugin::` 命名空间再重登**（`discover` 是「不覆盖」语义）。
-/// 摘除与重登之间是 fail-closed 窗口：调用返回 `Ok(None)`，不会命中旧执行器。
-/// 返回 `(摘除数, 发现报告, 名录登记失败)`。
-fn reload_manifest_plugins(
-    data_dir: &std::path::Path,
-) -> Result<
-    (
-        usize,
-        nt_core_capability_tree::nt_hub::HubReport,
-        Vec<String>,
-    ),
-    String,
-> {
+/// 语义（2026-10-20 改）：**先换后摘**（事务化热替换）。
+/// 旧语义是「先摘 `plugin::` 命名空间再重登」（因为 `register` 不覆盖）
+/// ⇒ 摘除与重登之间是 **fail-closed 窗口**：调用返回 `Ok(None)`；
+/// **清单写坏的那一次 reload 会把整层插件打趴下**。
+/// 现语义：逐条 `replace`（清单没变的 id **全程可派发**），
+/// 只摘「新集合里已不存在」的 id ⇒ 只有**真被删掉**的能力才会消失。
+///
+/// 换下来的旧执行器进**回滚栈** ⇒ `/v1/capabilities/rollback` 可换回上一版。
+fn reload_manifest_plugins(data_dir: &std::path::Path) -> Result<PluginReload, String> {
     use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::replace_crystal_plugin_records;
-    use neotrix_neobot::nt_capability_hub::{discover_into_spine, ManifestDirSource};
+    use neotrix_neobot::nt_capability_hub::ManifestDirSource;
+    use nt_core_capability_tree::nt_hub::{CapabilityHub, PluginCapabilitySource};
 
-    let removed = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0)
-        .map_err(|e| format!("摘除旧插件能力失败: {e}"))?;
     let source = ManifestDirSource::under_data_dir(data_dir);
-    let (report, entries) = discover_into_spine(&source);
+    // 解析一次，两个消费方（脊柱 + 名录）共用同一份快照（不扫第二遍目录）。
+    let entries = source.entries();
+    // 解析不了的清单文件（如实上报，不只进日志）。
+    let bad_manifests: Vec<(String, String)> = source
+        .scan_report()
+        .into_iter()
+        .filter_map(|(name, r)| match r {
+            Err(reason) => Some((name, reason)),
+            Ok(_) => None,
+        })
+        .collect();
+
+    // 事务化热替换：先换后摘 ⇒ 无 fail-closed 窗口。
+    let outcome = CapabilityHub::reload_plugin_entries(entries.clone());
+
+    // 被换下的旧版本 → 回滚栈（旧版本可回滚，ADR P0 硬验收）。
+    let mut failures: Vec<(String, String)> = outcome
+        .failures
+        .iter()
+        .map(|f| (f.id.clone(), f.reason.clone()))
+        .collect();
+    for (id, old) in outcome.superseded.iter() {
+        if let Err(e) = nt_core_capability_tree::nt_rollback::push_version(id, old.clone()) {
+            failures.push((id.clone(), format!("旧版本入回滚栈失败: {e}")));
+        }
+    }
+
+    // 名录投影（进程内插件名录）：同源条目，id 与脊柱逐字一致。
     let records = entries.iter().map(manifest_plugin_record).collect();
-    let failures = replace_crystal_plugin_records(records);
-    Ok((removed.len(), report, failures))
+    let registry_failures = replace_crystal_plugin_records(records);
+
+    Ok(PluginReload {
+        applied: outcome.applied.len(),
+        removed: outcome.removed.len(),
+        superseded: outcome.superseded.len(),
+        failures,
+        registry_failures,
+        bad_manifests,
+    })
 }
 
 /// 本机 `opencode models` 即时表（`opencode/<id>` 行；超时/缺席回空）。
@@ -929,6 +975,9 @@ async fn handle_capabilities(
         "capabilities": {
             "invoke_path": "/v1/capabilities/invoke",
             "reload_path": "/v1/capabilities/reload",
+            "rollback_path": "/v1/capabilities/rollback",
+            // 有几项能力存着上一版（可回滚）。
+            "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
             "ids": capability_ids,
             "dispatchable_now": dispatchable,
         },
@@ -939,8 +988,9 @@ async fn handle_capabilities(
 
 /// `/v1/capabilities/reload`：重新发现 `data_dir/plugins/*.json` → 脊柱 + 名录。
 ///
-/// 语义：**先摘 `plugin::` 命名空间再重登**（`discover` 是「不覆盖」语义）。
-/// 摘除与重登之间是 fail-closed 窗口：调用返回 `Ok(None)`，不会命中旧执行器。
+/// 语义（2026-10-20 改）：**先换后摘**的事务化热替换 ⇒ 清单没变的 id
+/// 全程可派发（无 fail-closed 窗口）；只有清单里**真被删掉**的能力才消失。
+/// 被换下的旧版本入**回滚栈** ⇒ 可用 `/v1/capabilities/rollback` 换回。
 /// ⛔ 市场清单 JSON 不在此重载（`market` 侧 `OnceLock` 进程内只解析一次）；
 ///    改市场清单需重启进程。本端点只治**插件热插拔**。
 async fn handle_capabilities_reload(
@@ -952,19 +1002,28 @@ async fn handle_capabilities_reload(
     }
     let dir = state.plugin_data_dir.clone();
     match tokio::task::spawn_blocking(move || reload_manifest_plugins(&dir)).await {
-        Ok(Ok((removed, report, registry_failures))) => {
-            let clean = report.is_clean();
-            let failures_json: Vec<serde_json::Value> = report
+        Ok(Ok(reload)) => {
+            let failures_json: Vec<serde_json::Value> = reload
                 .failures
                 .iter()
-                .map(|f| serde_json::json!({ "id": &f.id, "reason": &f.reason }))
+                .map(|(id, reason)| serde_json::json!({ "id": id, "reason": reason }))
+                .collect();
+            let bad_json: Vec<serde_json::Value> = reload
+                .bad_manifests
+                .iter()
+                .map(|(name, reason)| serde_json::json!({ "file": name, "reason": reason }))
                 .collect();
             axum::Json(serde_json::json!({
-                "ok": clean && registry_failures.is_empty(),
-                "removed": removed,
-                "registered": report.registered,
+                "ok": reload.failures.is_empty()
+                    && reload.registry_failures.is_empty()
+                    && reload.bad_manifests.is_empty(),
+                "applied": reload.applied,
+                "removed": reload.removed,
+                "superseded": reload.superseded,
+                "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
                 "failures": failures_json,
-                "registry_failures": registry_failures,
+                "registry_failures": reload.registry_failures,
+                "bad_manifests": bad_json,
             }))
             .into_response()
         }
@@ -978,6 +1037,90 @@ async fn handle_capabilities_reload(
             axum::Json(serde_json::json!({
                 "ok": false,
                 "error": format!("reload 任务失败: {e}"),
+            })),
+        )
+            .into_response(),
+    }
+}
+
+/// `/v1/capabilities/rollback`：把插件能力换回**上一版**。
+///
+/// 入参（body 可空）：
+/// - `{"id": "plugin::foo"}` —— 回滚指定能力；
+/// - `{"all": true}` 或空 body —— 回滚**全部**可回滚能力。
+///
+/// 语义：回滚栈里存的是**热替换时换下来的旧执行器**；换回走
+/// `Spine::replace`（事务化）⇒ 换回期间该能力**始终有执行器**。
+/// 被换下的当前版本压回栈顶 ⇒ **回滚可逆**（再调一次即前滚）。
+async fn handle_capabilities_rollback(
+    axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
+    headers: HeaderMap,
+    body: String,
+) -> axum::response::Response {
+    if !auth_ok(&state, &headers) {
+        return unauthorized();
+    }
+    // 入参解析：空 body ⇒ 全部回滚；否则要 `id` 或 `all`。
+    let trimmed = body.trim();
+    let parsed: Option<serde_json::Value> = if trimmed.is_empty() {
+        None
+    } else {
+        match serde_json::from_str::<serde_json::Value>(trimmed) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    axum::Json(serde_json::json!({
+                        "ok": false,
+                        "error": format!("body 不是合法 JSON: {e}"),
+                    })),
+                )
+                    .into_response()
+            }
+        }
+    };
+    let want_all = match &parsed {
+        None => true,
+        Some(v) => v.get("all").and_then(|x| x.as_bool()).unwrap_or(false),
+    };
+    let target_id = parsed
+        .as_ref()
+        .and_then(|v| v.get("id"))
+        .and_then(|x| x.as_str())
+        .map(str::to_owned);
+
+    let outcome = tokio::task::spawn_blocking(move || {
+        match (&target_id, want_all) {
+            (Some(id), _) => match nt_core_capability_tree::nt_rollback::rollback(id) {
+                Ok(true) => (vec![id.clone()], Vec::new()),
+                Ok(false) => (Vec::new(), vec![format!("{id}: 无可回滚版本")]),
+                Err(e) => (Vec::new(), vec![format!("{id}: {e}")]),
+            },
+            (None, true) => {
+                let (done, errors) = nt_core_capability_tree::nt_rollback::rollback_all();
+                (done, errors)
+            }
+            (None, false) => (
+                Vec::new(),
+                vec!["入参需含 `id` 或 `all:true`".to_owned()],
+            ),
+        }
+    })
+    .await;
+
+    match outcome {
+        Ok((done, errors)) => axum::Json(serde_json::json!({
+            "ok": errors.is_empty(),
+            "rolled_back": done,
+            "errors": errors,
+            "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(serde_json::json!({
+                "ok": false,
+                "error": format!("回滚任务失败: {e}"),
             })),
         )
             .into_response(),
@@ -2147,18 +2290,23 @@ fn real_main() -> Result<(), String> {
     // 热插件清单 → 脊柱 + 进程内名录（P0/B4）。目录不存在 = 空清单，不是错误。
     let plugin_data_dir = plugin_data_dir();
     match reload_manifest_plugins(&plugin_data_dir) {
-        Ok((removed, report, registry_failures)) => {
+        Ok(reload) => {
             eprintln!(
-                "nt_crystal_serve: 插件清单 {} → 摘除 {removed}，登记 {}，失败 {}，名录失败 {}",
+                "nt_crystal_serve: 插件清单 {} → 换上 {}，摘除 {}，旧版入栈 {}，失败 {}，名录失败 {}",
                 plugin_data_dir.join("plugins").display(),
-                report.registered_count(),
-                report.failure_count(),
-                registry_failures.len()
+                reload.applied,
+                reload.removed,
+                reload.superseded,
+                reload.failures.len(),
+                reload.registry_failures.len()
             );
-            for f in &report.failures {
-                eprintln!("nt_crystal_serve: 清单登记失败 {}: {}", f.id, f.reason);
+            for (id, reason) in &reload.failures {
+                eprintln!("nt_crystal_serve: 清单登记失败 {id}: {reason}");
             }
-            for f in &registry_failures {
+            for (name, reason) in &reload.bad_manifests {
+                eprintln!("nt_crystal_serve: 清单解析失败 {name}: {reason}");
+            }
+            for f in &reload.registry_failures {
                 eprintln!("nt_crystal_serve: 名录登记失败 {f}");
             }
         }
@@ -2239,6 +2387,10 @@ fn real_main() -> Result<(), String> {
             "/v1/capabilities/reload",
             axum::routing::post(handle_capabilities_reload),
         )
+        .route(
+            "/v1/capabilities/rollback",
+            axum::routing::post(handle_capabilities_rollback),
+        )
         .route("/v1/agents/run", axum::routing::post(handle_agent_run))
         .route("/v1/admin/reload", axum::routing::post(handle_reload))
         .route("/healthz", axum::routing::get(handle_health))
@@ -2275,6 +2427,22 @@ mod tests {
         known_capability_ids, parse_context_ops, recall_keywords, reload_manifest_plugins,
         resolve_workspace, snip, AgentOp,
     };
+
+    /// 测试间**串行化**插件命名空间的串行化守卫。
+    ///
+    /// 为什么需要（实测 2026-10-20）：`reload_manifest_plugins` 会摘掉
+    /// 「不在本次清单里」的 `plugin::` id —— 而脊柱是**进程级全局**。
+    /// ⇒ 同进程里两个 reload 用例并行时，A 的清单会把 B 刚登记的能力摘掉
+    /// （表现为「superseded = 0」「removed = 1」这类看着像实现 bug 的现象）。
+    ///
+    /// 仓内同款守卫在 `nt_core_capability_tree::dispatch::test_guard`
+    /// （`#[cfg(test)]`，跨 crate 不可见）⇒ 此处自备一把。
+    fn plugin_guard() -> std::sync::MutexGuard<'static, ()> {
+        static G: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+        G.get_or_init(|| std::sync::Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
 
     #[test]
     fn snip_truncates_by_chars() {
@@ -2316,10 +2484,15 @@ mod tests {
     ///
     /// 只测单段（如 `discover_into_spine`）会漏掉「名录侧没接」或「ids 不并集」
     /// 这两类已发生过的断点，故此处跑完整组合。
+    ///
+    /// ⚠️ 语义已改（2026-10-20）：reload 从「先摘后登」改成「**先换后摘**」
+    /// ⇒ 二次 reload **不再**把上一条 `plugin::` 摘掉（`removed == 0`），
+    /// 而是原地替换（`superseded == 1`，旧版入回滚栈）。
     #[test]
     fn reload_manifest_plugins_wires_spine_and_registry() {
         use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::replace_crystal_plugin_records;
 
+        let _g = plugin_guard();
         let dir = std::env::temp_dir().join(format!(
             "nt_crystal_serve_reload_{}_{}",
             std::process::id(),
@@ -2334,7 +2507,7 @@ mod tests {
             plugins.join("echo.json"),
             serde_json::json!({
                 "name": "t_reload_echo",
-                "description": "回显",
+                "description": "回显 v1",
                 "command": "cat",
                 "args": []
             })
@@ -2342,12 +2515,12 @@ mod tests {
         )
         .expect("write manifest");
 
-        let (removed, report, registry_failures) =
-            reload_manifest_plugins(&dir).expect("首次装载");
-        assert_eq!(removed, 0, "首次装载没有旧 plugin:: 可摘");
-        assert!(report.is_clean(), "{report:?}");
-        assert_eq!(report.registered_count(), 1, "{report:?}");
-        assert!(registry_failures.is_empty(), "{registry_failures:?}");
+        let first = reload_manifest_plugins(&dir).expect("首次装载");
+        assert_eq!(first.applied, 1, "首次装载应换上 1 条");
+        assert_eq!(first.removed, 0, "首次装载没有旧 plugin:: 可摘");
+        assert!(first.failures.is_empty(), "{:?}", first.failures);
+        assert!(first.registry_failures.is_empty(), "{:?}", first.registry_failures);
+        assert!(first.bad_manifests.is_empty(), "{:?}", first.bad_manifests);
         let id = "plugin::t_reload_echo";
         assert!(
             nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
@@ -2364,21 +2537,24 @@ mod tests {
             "/capabilities 的 ids 必须包含热插件（B4 可见性）"
         );
 
-        // 第二次 reload：先摘后登，结果仍只有一条（不撞 AlreadyRegistered）。
-        let (removed, report2, registry_failures2) =
-            reload_manifest_plugins(&dir).expect("二次装载");
-        assert_eq!(removed, 1, "第二次应摘掉上一条 plugin::");
-        assert!(report2.is_clean(), "{report2:?}");
-        assert!(registry_failures2.is_empty(), "{registry_failures2:?}");
+        // 第二次 reload（清单未变）：**原地替换**，不摘除 ⇒ 无 fail-closed 窗口。
+        let second = reload_manifest_plugins(&dir).expect("二次装载");
+        assert_eq!(second.applied, 1, "清单未变也应换上 1 条（原地替换）");
+        assert_eq!(
+            second.removed, 0,
+            "⛔ 清单没变的 plugin:: 绝不能被摘（旧语义会先摘后登 ⇒ 空窗）"
+        );
+        assert_eq!(second.superseded, 1, "旧版本应入回滚栈");
+        assert!(second.failures.is_empty(), "{:?}", second.failures);
+        assert!(second.registry_failures.is_empty(), "{:?}", second.registry_failures);
 
         // 删掉 manifest → reload → 脊柱与名录都必须降级（不残留旧能力）。
         std::fs::remove_file(plugins.join("echo.json")).expect("remove manifest");
-        let (removed, report3, registry_failures3) =
-            reload_manifest_plugins(&dir).expect("删除后 reload");
-        assert_eq!(removed, 1, "删除后应摘掉旧 plugin::");
-        assert!(report3.is_clean(), "{report3:?}");
-        assert_eq!(report3.registered_count(), 0, "{report3:?}");
-        assert!(registry_failures3.is_empty(), "{registry_failures3:?}");
+        let third = reload_manifest_plugins(&dir).expect("删除后 reload");
+        assert_eq!(third.removed, 1, "删除后应摘掉旧 plugin::");
+        assert_eq!(third.applied, 0, "没有清单 ⇒ 没有可换的");
+        assert!(third.failures.is_empty(), "{:?}", third.failures);
+        assert!(third.registry_failures.is_empty(), "{:?}", third.registry_failures);
         assert!(
             !nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
             "删除 manifest 后脊柱必须查不到"
@@ -2392,7 +2568,130 @@ mod tests {
 
         // 清场：摘掉测试插件，避免污染同进程其他测试。
         let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        nt_core_capability_tree::nt_rollback::forget(id);
         let _ = replace_crystal_plugin_records(Vec::new());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ADR P0 硬验收：「替换脚本：`/reload` 后新行为生效，**旧版本可回滚**」。
+    ///
+    /// 观测口径：脊柱描述里的 `description` 来自清单 ⇒ 改清单 = 换版本；
+    /// 回滚后描述应**回到旧版本**（且回滚**可逆**：再回滚一次即前滚）。
+    #[test]
+    fn reload_then_rollback_restores_previous_version() {
+        let _g = plugin_guard();
+        let dir = std::env::temp_dir().join(format!(
+            "nt_crystal_serve_rollback_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(&plugins).expect("mkdir plugins");
+        let manifest = plugins.join("echo.json");
+        let write_manifest = |desc: &str| {
+            std::fs::write(
+                &manifest,
+                serde_json::json!({
+                    "name": "t_rb_echo",
+                    "description": desc,
+                    "command": "cat",
+                    "args": []
+                })
+                .to_string(),
+            )
+            .expect("write manifest");
+        };
+        let live_desc = || {
+            nt_core_capability_tree::spine::global_spine()
+                .lock()
+                .ok()
+                .and_then(|g| g.descriptor("plugin::t_rb_echo"))
+                .map(|d| d.description)
+        };
+
+        write_manifest("版本一");
+        let first = reload_manifest_plugins(&dir).expect("首次装载");
+        assert_eq!(first.applied, 1, "{:?}", first.failures);
+        assert_eq!(live_desc().as_deref(), Some("版本一"));
+
+        // 换清单 → reload ⇒ 新版本生效，旧版本入回滚栈。
+        write_manifest("版本二");
+        let second = reload_manifest_plugins(&dir).expect("二次装载");
+        assert_eq!(second.applied, 1, "{:?}", second.failures);
+        assert_eq!(second.superseded, 1, "旧版本必须入回滚栈");
+        assert_eq!(live_desc().as_deref(), Some("版本二"), "新版本应生效");
+        assert!(
+            nt_core_capability_tree::nt_rollback::rollbackable_ids()
+                .iter()
+                .any(|x| x == "plugin::t_rb_echo"),
+            "回滚栈里必须有这条能力"
+        );
+
+        // 回滚 ⇒ 换回版本一。
+        assert!(
+            nt_core_capability_tree::nt_rollback::rollback("plugin::t_rb_echo").expect("回滚"),
+            "回滚应成功"
+        );
+        assert_eq!(live_desc().as_deref(), Some("版本一"), "回滚后应换回旧版本");
+
+        // 回滚可逆：再来一次 ⇒ 前滚回版本二。
+        assert!(
+            nt_core_capability_tree::nt_rollback::rollback("plugin::t_rb_echo").expect("前滚"),
+            "前滚应成功"
+        );
+        assert_eq!(live_desc().as_deref(), Some("版本二"), "回滚应可逆");
+
+        // 清场。
+        let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        nt_core_capability_tree::nt_rollback::forget("plugin::t_rb_echo");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 写坏的清单必须**看得见**（进 `bad_manifests`），且不许连累同层能力。
+    #[test]
+    fn reload_reports_broken_manifest_without_killing_others() {
+        let _g = plugin_guard();
+        let dir = std::env::temp_dir().join(format!(
+            "nt_crystal_serve_broken_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(&plugins).expect("mkdir plugins");
+        std::fs::write(
+            plugins.join("good.json"),
+            serde_json::json!({
+                "name": "t_broken_good",
+                "description": "好的",
+                "command": "cat",
+                "args": []
+            })
+            .to_string(),
+        )
+        .expect("write manifest");
+        std::fs::write(plugins.join("bad.json"), "{ 不是合法 JSON").expect("write bad manifest");
+
+        let reload = reload_manifest_plugins(&dir).expect("装载");
+        assert_eq!(reload.applied, 1, "好的一条应换上: {:?}", reload.failures);
+        assert!(
+            reload.bad_manifests.len() == 1,
+            "坏清单必须被如实上报: {:?}",
+            reload.bad_manifests
+        );
+        assert!(
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains("plugin::t_broken_good")
+                .unwrap_or(false),
+            "⛔ 一条坏清单不许连累同层其他能力"
+        );
+
+        let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        nt_core_capability_tree::nt_rollback::forget("plugin::t_broken_good");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

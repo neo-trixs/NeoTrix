@@ -9,6 +9,7 @@
 pub mod dispatch; // 能力派发端口（core 注册 / neobot 消费）
 pub mod spine; // 能力脊柱：运行时能力唯一真源（可拔可换 + executability 派生）
 pub mod nt_hub; // 能力枢纽：统一热插拔编排层（无状态；只定义插件来源 trait）
+pub mod nt_rollback; // 版本化回滚栈：热替换保留上一版执行器，可原子换回
 pub mod planner; // 能力面投影与组合：能力→tool schema、随用随调相关性、链路自我组合
 pub mod market; // 能力市场清单（纯数据，两侧共读）
 pub mod epistemic;
@@ -35,7 +36,7 @@ pub use spine::{
 };
 pub use nt_hub::{
     is_plugin_id, CapabilityHub, HubError, HubFailure, HubReport, PluginCapabilityEntry,
-    PluginCapabilitySource, PLUGIN_NAMESPACE,
+    PluginCapabilitySource, ReloadOutcome, PLUGIN_NAMESPACE,
 };
 
 /// **别名模块**：`nt_core_capability_tree::hub` → 真身 `nt_hub`。

@@ -684,6 +684,52 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >   - 「杀脚本/删脚本 → executability 降级」已做：`EngineExecutor::health()` 复核构造时解析到的绝对路径，文件消失/摘执行位后下一次 `/capabilities` 立即降级（`neotrix-neobot` 新测 `二进制消失后健康检查立即降级`），无需 reload。⚠️ 只覆盖文件级消失，不检测「文件在但行为坏」；后者由调用失败暴露。
 >   - 「替换脚本」：执行器每次调用都重新解析并启动该路径，**脚本内容替换即时生效**；manifest（命令/参数）变更需 `/reload`；版本化回滚未做（P1）。
 >   - HTTP `/invoke` 与 hub 层共用 `spine::dispatch`，hub 层子进程调用已由 `neotrix-neobot` 端到端测试覆盖；HTTP 层本次以编译 + serve 组合测试为准。
+>
+> **P0 实施记录 II（2026-10-20，接续窗）—— 「旧版本可回滚」+「无 fail-closed 窗口」**
+>
+> - **热重载语义改写：先摘后登 → 先换后摘（事务化）**。
+>   - 旧语义（`unregister_namespace(0)` + `register`）因 `register` 不覆盖，
+>     只能在重登前先摘 ⇒ **摘与登之间是 fail-closed 窗口**（`Ok(None)`），
+>     且**清单写坏的那一次 reload 会把整层插件打趴下**。
+>   - 新语义（`CapabilityHub::reload_plugin_entries`，`nt_hub.rs`）：逐条
+>     `Spine::replace`（单次 `BTreeMap::insert`，不可能中途失败）⇒ 清单没变的 id
+>     **全程有执行器**；只摘「新集合里已不存在」的 `plugin::` id ⇒ 只有**真被删掉**
+>     的能力才消失。旧执行器由 `ReloadOutcome::superseded` 交出。
+>   - **变异证据**（探针已还原，`rg MUTATION-PROBE` 零命中）：把实现改回「先摘后登」
+>     后，新测 `热替换_未变能力全程有执行器_不产生空窗` 与 `热替换_不误伤非插件能力`
+>     **双双见红**（`removed` 里出现了本该留下的 id）⇒ 该测不是空转。
+> - **版本化回滚栈**（新模块 `crates/nt-core-capability-tree/src/nt_rollback.rs`）：
+>   热替换时把旧执行器压栈（每 id 上限 8 版 ⇒ 长跑进程内存有界）；
+>   `rollback(id)` 走 `Spine::replace` 换回上一版，**被换下的当前版压回栈顶**
+>   ⇒ 回滚**可逆**（再调一次即前滚）。锁中毒 / 换回失败一律 `Err`（fail-closed）。
+> - **HTTP 面**：`POST /v1/capabilities/rollback`（`{"id":…}` 或 `{"all":true}` 或空 body）
+>   新端点；`/v1/capabilities` 上报 `rollback_path` 与 `rollback_ready`；
+>   `/reload` 的响应改为如实字段（`applied/removed/superseded/failures/
+>   registry_failures/bad_manifests`）—— **解析不了的清单文件也进 `bad_manifests`**，
+>   不再只落日志。
+> - **验证（2026-10-20 实测）**：
+>   - `cargo test -p nt_core_capability_tree --lib` → **140 passed / 0 failed**
+>     （新增 7 测：3 测事务化热替换 + 4 测回滚栈）；
+>   - `cargo test -p neotrix --bin nt-crystal-serve` → **7 passed / 0 failed**
+>     （新增 2 测：`reload_then_rollback_restores_previous_version`、
+>     `reload_reports_broken_manifest_without_killing_others`）；
+>   - **HTTP 端到端**（真起 `nt-crystal-serve`，独立 `CRYSTAL_CONFIG` 免 token）：
+>     `/v1/capabilities` 可见热插件 → `/invoke` 返回 `{"k":"v"}`（v1 行为）
+>     → 改清单 → `/reload`（`applied=1, removed=0, superseded=1, rollback_ready=1`）
+>     → `/invoke` 返回 `{"v":2}`（v2 行为）→ `/rollback`
+>     （`rolled_back=["plugin::e2e_echo"]`）→ `/invoke` **回到** `{"k":"v"}`
+>     → 塞一个坏 JSON → `/reload` 如实报 `bad_manifests` 且**好能力仍可调**。
+>     ⇒ HTTP `/invoke` 层首次有真机证据（此前只有 hub 层端到端）。
+> - **诚实缺口（未做）**：
+>   - 动作 6（`capability_overrides.json` 真 delta）**仍未做** —— 三个前提
+>     （预合并基础副本、`merge_overlay` 的删除/tombstone 语义、干净的实时 overlay）
+>     未同时满足；`merge_overlay` 至今只支持**增**节点/边，**删不掉**。
+>   - **市场清单热重载仍未做**：`market.rs` 的运行时清单是 `OnceLock`，进程内只解析一次
+>     ⇒ 改 `config/market-manifest.json` 仍需重启进程（插件侧已热更，市场侧未热更，
+>     **两个平面语义不一致**）。
+>   - 插件「清单写坏 ⇒ 该条能力消失」仍在（解析层跳过坏文件 ⇒ 该 id 不在新集合里
+>     ⇒ 被摘）。**同层其他能力不受牵连**（已由新测固定），但**该条**不会像旧执行器那样
+>     继续服役 —— 要「坏清单保活」需解析层回传失败文件的 id 线索（未做）。
 
 ### P1：声明层（1 周）
 

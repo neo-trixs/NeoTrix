@@ -94,6 +94,53 @@ impl From<SpineError> for HubError {
 
 // ─── 来源 ────────────────────────────────────────────────────────────────
 
+/// 一批插件能力**事务化热替换**的结果。
+///
+/// # 为什么要有这个结构（2026-10-20 ADR P0 硬验收）
+///
+/// 此前宿主侧的热重载语义是「**先摘 `plugin::` 命名空间，再重新登记**」
+/// （因为 `register` 是「不覆盖」语义，只能先摘）。
+/// ⇒ 摘除与重登之间存在一个 **fail-closed 窗口**：此刻调用命中不到任何
+/// 执行器，返回 `Ok(None)`；**清单写坏的那一次 reload 会把整层插件打趴下**，
+/// 直到人把 JSON 改对为止。
+///
+/// 本结构承载「**先换后摘**」的事务语义：
+///
+/// 1. **换**：逐条 `replace`（单次 `BTreeMap::insert`，不可能中途失败）
+///    ⇒ 清单没变的 id **始终有执行器**，不存在空窗；
+/// 2. **摘**：只摘「新集合里已不存在」的 `plugin::` id
+///    ⇒ 只有**真的被删掉**的能力才会消失。
+///
+/// 换下来的**旧执行器**由 [`ReloadOutcome::superseded`] 带走 ——
+/// 它是回滚的原材料（见 [`crate::nt_rollback`]）。
+#[derive(Default)]
+pub struct ReloadOutcome {
+    /// 成功换上的 id（新登记 + 原地替换，按传入顺序）。
+    pub applied: Vec<String>,
+    /// 被摘掉的旧 id（新集合里已不存在）。
+    pub removed: Vec<String>,
+    /// 失败明细 —— 如实上报，不吞任何一条。
+    pub failures: Vec<HubFailure>,
+    /// 被换下的**旧执行器**（= 可回滚的上一版）。
+    pub superseded: Vec<(String, Arc<dyn CapabilityExecutor>)>,
+}
+
+impl std::fmt::Debug for ReloadOutcome {
+    /// 手写 `Debug`：`Arc<dyn CapabilityExecutor>` 没有 `Debug` 实现，
+    /// 而这份结果要进日志与测试断言 —— 只打 id，**不打执行器**。
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReloadOutcome")
+            .field("applied", &self.applied)
+            .field("removed", &self.removed)
+            .field("failures", &self.failures)
+            .field(
+                "superseded",
+                &self.superseded.iter().map(|(id, _)| id).collect::<Vec<_>>(),
+            )
+            .finish()
+    }
+}
+
 /// 一条待登记能力：描述 + 执行器（执行器可带状态，这是插件的硬需求）。
 #[derive(Clone)]
 pub struct PluginCapabilityEntry {
@@ -233,6 +280,76 @@ impl CapabilityHub {
         crate::spine::with_spine(|s| s.replace(entry.executor))
             .map_err(HubError::from)?
             .map_err(HubError::from)
+    }
+
+    /// **只换执行器**、不动描述的原地替换（回滚路径用）。
+    ///
+    /// 与 [`CapabilityHub::replace`] 的区别：后者要求调用方重新构造
+    /// `PluginCapabilityEntry`（描述 + 执行器），而回滚手里只有**上一版的
+    /// 执行器** ⇒ 描述必须沿用旧执行器自带的 `descriptor()`
+    /// （`Spine::replace` 以执行器自述的 id 为准 ⇒ 天然一致）。
+    pub fn replace_executor(
+        exec: Arc<dyn CapabilityExecutor>,
+    ) -> Result<Option<Arc<dyn CapabilityExecutor>>, HubError> {
+        crate::spine::with_spine(|s| s.replace(exec))
+            .map_err(HubError::from)?
+            .map_err(HubError::from)
+    }
+
+    /// **事务化热替换**一批插件能力：**先换后摘**（无 fail-closed 窗口）。
+    ///
+    /// 语义见 [`ReloadOutcome`] 的模块注释。要点：
+    ///
+    /// - **换**：`replace` 逐条进行 ⇒ 清单没变的 id **全程可派发**；
+    /// - **摘**：只摘「新集合里已不存在」的 `plugin::` id
+    ///   ⇒ **清单写坏不会打趴整层**（写坏的那条被解析层跳过 ⇒ 旧执行器留着）；
+    /// - **失败不中断整批**（一个坏插件不该让好插件一起消失），但失败必进
+    ///   [`ReloadOutcome::failures`]；
+    /// - 换下来的旧执行器进 [`ReloadOutcome::superseded`] ⇒ 回滚的原材料。
+    pub fn reload_plugin_entries(entries: Vec<PluginCapabilityEntry>) -> ReloadOutcome {
+        let mut outcome = ReloadOutcome::default();
+        let mut applied_ids: Vec<String> = Vec::with_capacity(entries.len());
+        // ① 换 —— 新登记或原地替换；单条失败不中断整批。
+        for entry in entries {
+            let id = entry.descriptor.id.clone();
+            match Self::replace(entry) {
+                Ok(old) => {
+                    applied_ids.push(id.clone());
+                    outcome.applied.push(id.clone());
+                    if let Some(old_exec) = old {
+                        outcome.superseded.push((id, old_exec));
+                    }
+                }
+                Err(e) => outcome.failures.push(HubFailure {
+                    id,
+                    reason: format!("热替换失败: {e}"),
+                }),
+            }
+        }
+        // ② 摘 —— 只有这一步才让能力消失（新集合里已不存在的 plugin::）。
+        let stale: Vec<String> = match crate::spine::with_spine(|s| s.ids()) {
+            Ok(ids) => ids
+                .into_iter()
+                .filter(|id| is_plugin_id(id) && !applied_ids.iter().any(|a| a == id))
+                .collect(),
+            Err(e) => {
+                outcome.failures.push(HubFailure {
+                    id: "<spine>".to_owned(),
+                    reason: format!("读取脊柱 id 失败: {e}"),
+                });
+                Vec::new()
+            }
+        };
+        for id in stale {
+            match Self::unregister(&id, 0) {
+                Ok(()) => outcome.removed.push(id),
+                Err(e) => outcome.failures.push(HubFailure {
+                    id,
+                    reason: format!("摘除失败: {e}"),
+                }),
+            }
+        }
+        outcome
     }
 
     /// 拔除单条能力（热插拔的「拔」）。`drain_ms = 0` 表示不等在途调用。
@@ -561,6 +678,115 @@ mod tests {
             .any(|d| d.id == other));
         unreg(&id);
         unreg(other);
+    }
+
+    // ── 事务化热替换（先换后摘）────────────────────────────────────────
+
+    /// 带版本标记的回显条目（描述里带版本 ⇒ 可观测「当前活着的是哪一版」）。
+    fn echo_entry_v(id: &str, version: &str) -> PluginCapabilityEntry {
+        let desc = CapabilityDescriptor::new(format!("{PLUGIN_NAMESPACE}{id}"), format!("{id}@{version}"));
+        PluginCapabilityEntry::new(
+            desc.clone(),
+            Arc::new(EchoExec { desc }),
+        )
+    }
+
+    /// 当前活着的版本标记（读脊柱描述 —— 真源口径）。
+    fn live_version(id: &str) -> Option<String> {
+        crate::spine::global_spine()
+            .lock()
+            .ok()
+            .and_then(|g| g.descriptor(id))
+            .map(|d| d.description)
+    }
+
+    #[test]
+    fn 热替换_未变能力全程有执行器_不产生空窗() {
+        let _g = guard();
+        let a = pid("t_hub_tx_a");
+        let b = pid("t_hub_tx_b");
+        unreg(&a);
+        unreg(&b);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_a", "v1"));
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_b", "v1"));
+        assert_eq!(live_version(&a).as_deref(), Some("t_hub_tx_a@v1"));
+
+        // 热替换：新集合里 a 升到 v2，b 不见了。
+        let outcome = CapabilityHub::reload_plugin_entries(vec![echo_entry_v("t_hub_tx_a", "v2")]);
+        assert!(outcome.failures.is_empty(), "{outcome:?}");
+        assert_eq!(outcome.applied, vec![a.clone()], "a 应被换上");
+        assert_eq!(
+            outcome.removed,
+            vec![b.clone()],
+            "只有消失的 b 才该被摘"
+        );
+        assert!(
+            !outcome.removed.contains(&a),
+            "⛔ 清单没变的 a 绝不能进 removed（旧语义会先摘后登 ⇒ 空窗）"
+        );
+        assert_eq!(
+            live_version(&a).as_deref(),
+            Some("t_hub_tx_a@v2"),
+            "换完应是新版本"
+        );
+        assert_eq!(
+            outcome.superseded.len(),
+            1,
+            "被换下的旧执行器要交出去（回滚的原材料）: {outcome:?}"
+        );
+        assert_eq!(outcome.superseded.first().map(|(id, _)| id.as_str()), Some(a.as_str()));
+        assert!(
+            !CapabilityHub::contains(&b).unwrap_or(false),
+            "⛔ 消失的能力必须真的消失"
+        );
+        unreg(&a);
+    }
+
+    #[test]
+    fn 热替换_不误伤非插件能力() {
+        let _g = guard();
+        let native = "t_hub_tx_native";
+        unreg(native);
+        let _ = CapabilityHub::register(PluginCapabilityEntry::new(
+            CapabilityDescriptor::new(native, "原生能力"),
+            Arc::new(EchoExec {
+                desc: CapabilityDescriptor::new(native, "原生能力"),
+            }),
+        ));
+        let p = pid("t_hub_tx_plugin");
+        unreg(&p);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_plugin", "v1"));
+
+        let outcome = CapabilityHub::reload_plugin_entries(vec![echo_entry_v("t_hub_tx_plugin", "v2")]);
+        assert!(outcome.removed.is_empty(), "{outcome:?}");
+        assert!(
+            CapabilityHub::contains(native).unwrap_or(false),
+            "⛔ 热替换绝不能摘非 plugin:: 能力"
+        );
+        unreg(native);
+        unreg(&p);
+    }
+
+    #[test]
+    fn 热替换_清单写坏不会打趴整层() {
+        let _g = guard();
+        let p = pid("t_hub_tx_broken");
+        unreg(&p);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_broken", "v1"));
+        // 解析层跳过坏清单 ⇒ 新集合里没有它 ⇒ 它被当成「消失」而摘掉。
+        // ⛔ 但**同层其他**能力必须毫发无损。
+        let q = pid("t_hub_tx_ok");
+        unreg(&q);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_ok", "v1"));
+        let outcome = CapabilityHub::reload_plugin_entries(vec![echo_entry_v("t_hub_tx_ok", "v2")]);
+        assert!(outcome.removed.contains(&p), "坏掉的那条应被摘: {outcome:?}");
+        assert_eq!(
+            live_version(&q).as_deref(),
+            Some("t_hub_tx_ok@v2"),
+            "⛔ 一条坏清单不许连累同层其他能力"
+        );
+        unreg(&p);
+        unreg(&q);
     }
 
     #[test]
