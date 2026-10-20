@@ -28,7 +28,7 @@
 | `while_let_loop` | 1 | 是 |
 ## 3. 三批执行（建议顺序）
 
-**批 1 — 机器可改（约 45 条；warning 摘要自报）**
+**批 1 — 机器可改（条数以 `--fix` 后 `git diff --stat` 为准；本清单不预估）**
 
 ```sh
 export PATH="$HOME/.cargo/bin:$PATH"
