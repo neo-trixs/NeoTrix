@@ -1041,12 +1041,12 @@ mod tests {
         // ② 生产接线（抗并行污染）：**自己这一格至少 +1**。
         //    ⛔ 不能用「恰好 +1」的等值断言：全局计数器是进程级的，
         //    并行用例会搬动它 ⇒ 那是本用例长期随机红的根因（2026-10-20 实测）。
-        let (a0, d0, k0) = super::policy_decision_counts();
+        let (a0, _d0, _k0) = super::policy_decision_counts();
         assert!(matches!(
             evaluate_policy(&ctx(ToolName::SetTurnStatus)),
             PolicyDecision::Allow
         ));
-        let (a1, d1, k1) = super::policy_decision_counts();
+        let (a1, _d1, k1) = super::policy_decision_counts();
         assert!(a1 >= a0 + 1, "Allow 必须计数：{a0} -> {a1}");
         let c = PolicyContext { command: Some("rm foo".into()), ..ctx(ToolName::Bash) };
         assert!(matches!(evaluate_policy(&c), PolicyDecision::Ask { .. }));
@@ -1056,7 +1056,7 @@ mod tests {
             evaluate_policy(&ctx(ToolName::Unknown("nope".into()))),
             PolicyDecision::Deny { .. }
         ));
-        let (a3, d3, k3) = super::policy_decision_counts();
+        let (_a3, d3, k3) = super::policy_decision_counts();
         assert!(d3 >= d2 + 1, "Deny 必须计数：{d2} -> {d3}");
         let _ = (a2, d2, k3);
     }

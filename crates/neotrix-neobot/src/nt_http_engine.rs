@@ -223,6 +223,21 @@ impl HttpEngine {
         stream: bool,
         shape: &crate::nt_engine::CallerShape,
     ) -> serde_json::Value {
+        self.chat_body_with_images(prompt, history, stream, shape, &[])
+    }
+
+    /// 请求体装配（**带本轮用户图像**）。
+    ///
+    /// 图像只挂在**最后那条 user 消息**上（`content` 升级成数组）⇒ 与 OpenAI
+    /// 兼容端点的多模态形状一致；无图像时形状与旧实现逐字节相同。
+    fn chat_body_with_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        stream: bool,
+        shape: &crate::nt_engine::CallerShape,
+        images: &[crate::nt_types::ImagePart],
+    ) -> serde_json::Value {
         let mut messages = Vec::with_capacity(history.len() + 2);
         let mut system = SYSTEM_PROMPT.to_owned();
         if self.vision_capable() {
@@ -278,7 +293,20 @@ impl HttpEngine {
         // prompt 为空 = 工具续跑（末条不是 user，整段已在历史里）⇒ 不补空 user，
         // 否则会给模型硬塞一条空消息，比不问更糟。
         if !prompt.is_empty() {
-            messages.push(serde_json::json!({"role": "user", "content": prompt}));
+            if images.is_empty() {
+                messages.push(serde_json::json!({"role": "user", "content": prompt}));
+            } else {
+                // ⛔ 只在**有图**时升级成数组（无图路径逐字节不变）。
+                let mut parts: Vec<serde_json::Value> = Vec::with_capacity(images.len() + 1);
+                parts.push(serde_json::json!({"type": "text", "text": prompt}));
+                for image in images {
+                    parts.push(serde_json::json!({
+                        "type": "image_url",
+                        "image_url": {"url": image.data_url()},
+                    }));
+                }
+                messages.push(serde_json::json!({"role": "user", "content": parts}));
+            }
         }
         let mut body = serde_json::json!({
             "model": self.config.model,
@@ -356,12 +384,25 @@ impl HttpEngine {
         on_delta: &mut dyn FnMut(&str),
         stop: Option<&crate::nt_cancel::StopToken>,
     ) -> Result<EngineTurn, NtBotError> {
+        self.stream_with_body_and_images(prompt, history, shape, on_delta, stop, &[])
+    }
+
+    /// 流式请求体（**带本轮用户图像**）。
+    fn stream_with_body_and_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+        images: &[crate::nt_types::ImagePart],
+    ) -> Result<EngineTurn, NtBotError> {
         use std::io::BufRead as _;
         // 入口预查：已置旗即不建连（省一次建连 + 可单测）。
         if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
             return Err(NtBotError::Cancelled("http stream cancelled before connect".to_owned()));
         }
-        let body = self.chat_body(prompt, history, true, shape);
+        let body = self.chat_body_with_images(prompt, history, true, shape, images);
         let timeout = Duration::from_secs(self.config.timeout_secs);
         let mut request = ureq::post(&self.chat_url()).timeout(timeout);
         if !self.api_key.trim().is_empty() {
@@ -1266,6 +1307,59 @@ impl EngineAdapter for HttpEngine {
         )
     }
 
+    /// 本轮用户图像 ⇒ 末条 user 消息升级成多模态数组（见 `chat_body_with_images`）。
+    fn run_turn_with_history_and_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        images: &[crate::nt_types::ImagePart],
+    ) -> Result<EngineTurn, NtBotError> {
+        let body = self.chat_body_with_images(
+            prompt,
+            history,
+            false,
+            &crate::nt_engine::CallerShape::default(),
+            images,
+        );
+        let value = self.post_json(&self.chat_url(), &body)?;
+        parse_chat_turn(&self.config.model, value)
+    }
+
+    /// 可取消版 + 本轮用户图像（保留「建连前查停止旗」预检）。
+    fn run_turn_with_history_cancellable_and_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        images: &[crate::nt_types::ImagePart],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+            return Err(NtBotError::Cancelled(
+                "http turn cancelled before connect".to_owned(),
+            ));
+        }
+        self.run_turn_with_history_and_images(prompt, history, images)
+    }
+
+    /// 流式版 + 本轮用户图像。
+    fn run_turn_stream_cancellable_with_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        images: &[crate::nt_types::ImagePart],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.stream_with_body_and_images(
+            prompt,
+            history,
+            &crate::nt_engine::CallerShape::default(),
+            on_delta,
+            stop,
+            images,
+        )
+    }
+
     /// GAP-2 B2：塑形流式逐行查旗（与无塑形同源，只换 `shape`）。
     fn run_turn_stream_shaped_cancellable(
         &self,
@@ -1445,6 +1539,36 @@ mod tests {
         let t = super::transcript_message(&tool);
         assert_eq!(t["tool_call_id"], "c9");
         assert_eq!(t["role"], "tool");
+    }
+
+    /// P1-7 直接多模态：带图时**末条 user 消息**升级成多模态数组；
+    /// 无图时形状与旧实现逐字节相同（字符串 content）。
+    #[test]
+    fn chat_body_带图时用户消息升级成多模态数组() {
+        let engine = HttpEngine::for_listing_with_base("http://127.0.0.1:9");
+        let shape = crate::nt_engine::CallerShape::default();
+        let plain = engine.chat_body("看这张图", &[], false, &shape);
+        assert!(
+            plain["messages"][1]["content"].is_string(),
+            "无图时 content 必须是字符串：{plain}"
+        );
+        let img = crate::nt_types::ImagePart {
+            media_type: "image/png".to_owned(),
+            base64: "aGk=".to_owned(),
+        };
+        let with = engine.chat_body_with_images("看这张图", &[], false, &shape, &[img]);
+        let content = &with["messages"][1]["content"];
+        assert!(content.is_array(), "带图时 content 必须是数组：{with}");
+        assert_eq!(content[0]["type"], "text", "文本段在前：{with}");
+        assert_eq!(content[0]["text"], "看这张图");
+        assert_eq!(content[1]["type"], "image_url", "图像段：{with}");
+        assert!(
+            content[1]["image_url"]["url"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("data:image/png;base64,"),
+            "图像段必须是 data URL：{with}"
+        );
     }
 
     /// GAP-1 附带账收敛锁（引擎侧接线）：null 参数转发出必须是 `"{}"`，

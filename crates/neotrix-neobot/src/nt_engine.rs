@@ -52,6 +52,50 @@ pub trait EngineAdapter {
     }
     fn probe(&self) -> Result<String, NtBotError>;
     fn run_turn(&self, prompt: &str, inbox: &[String]) -> Result<EngineTurn, NtBotError>;
+    /// 带历史 **+ 本轮用户图像** 的多跳入口（默认忽略图像 ⇒ 旧引擎零改动）。
+    ///
+    /// 为什么加这条：图片此前只有一条进模型的路（`read_image` 工具 ⇒ Tool 行）。
+    /// 「用户直接贴图」这条最常见的路此前**不通**（`transcript_message` 的 User 行
+    /// 恒为纯字符串）⇒ 视觉端点下用户贴的图模型看不见。
+    /// ⇒ 图像走**本轮 user 消息**（不是 transcript 行）⇒ 不产生孤儿 tool 消息。
+    fn run_turn_with_history_and_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        images: &[crate::nt_types::ImagePart],
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = images;
+        self.run_turn_with_history(prompt, history)
+    }
+
+    /// 可取消版 + 本轮用户图像（默认忽略图像 ⇒ 旧引擎零改动）。
+    ///
+    /// ⚠️ 之所以**另立**一条而不是复用非可取消版：可取消入口带
+    /// 「建连前查停止旗」的预检（见 http 引擎）—— 直接改调非可取消版会**丢掉取消语义**。
+    fn run_turn_with_history_cancellable_and_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        images: &[crate::nt_types::ImagePart],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = images;
+        self.run_turn_with_history_cancellable(prompt, history, stop)
+    }
+
+    /// 流式版 + 本轮用户图像（默认忽略图像 ⇒ 旧引擎零改动）。
+    fn run_turn_stream_cancellable_with_images(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        images: &[crate::nt_types::ImagePart],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = images;
+        self.run_turn_stream_cancellable(prompt, history, on_delta, stop)
+    }
+
     /// 带历史的多跳入口 — 默认忽略历史 (Echo/CLI 保持原语义).
     fn run_turn_with_history(
         &self,

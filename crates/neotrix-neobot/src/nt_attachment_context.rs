@@ -185,6 +185,51 @@ fn inline_pending(
     ));
 }
 
+/// 本会话**待处理**的图片附件 ⇒ 真多模态部件（`ImagePart`）。
+///
+/// 为什么需要（P1-7 直接多模态）：此前图片附件只产生「工具提示」
+/// （「看内容请调用 `read_image(path=…)`」）⇒ 视觉端点下用户贴的图模型**看不见**
+/// （除非模型自己决定调工具）。这里把图**本体**作为多模态部件交给本轮 user 消息。
+///
+/// 口径：
+/// - **只取待处理的**（自上一条 assistant 之后新增的）⇒ 不每轮重复塞图；
+/// - **非视觉引擎直接空**（`vision_capable=false` ⇒ 引擎根本送不了图）⇒ 不假绿；
+/// - 读图失败（图太大/格式不认识/源没了）⇒ **跳过**该张，不挡整轮。
+pub fn pending_image_parts(
+    store: &crate::nt_store::NeobotStore,
+    convo_id: &str,
+    workspace: &Path,
+    vision_capable: bool,
+) -> Result<Vec<crate::nt_types::ImagePart>, NtBotError> {
+    if !vision_capable {
+        return Ok(Vec::new());
+    }
+    let attachments = store.list_attachments(convo_id)?;
+    if attachments.is_empty() {
+        return Ok(Vec::new());
+    }
+    let recent = store.list_recent_messages(convo_id, 40).unwrap_or_default();
+    let last_assistant_at = recent
+        .iter()
+        .rev()
+        .find(|m| m.role == "assistant")
+        .map(|m| m.created_at.as_str());
+    let pending = pending_attachment_ids(&attachments, last_assistant_at);
+    let mut out = Vec::new();
+    for att in attachments
+        .iter()
+        .filter(|a| a.kind == "image" && pending.contains(&a.id))
+    {
+        let Ok(rel) = materialize(att, workspace) else {
+            continue;
+        };
+        if let Ok((part, _kind)) = crate::nt_vision::load_image(workspace, &rel) {
+            out.push(part);
+        }
+    }
+    Ok(out)
+}
+
 /// 把附件复制到工作区镜像目录，返回相对路径。
 ///
 /// 幂等：目标已存在且大小一致即复用；源文件不在但镜像还在也复用（历史附件

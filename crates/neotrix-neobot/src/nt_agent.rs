@@ -937,6 +937,19 @@ fn run_loop(
         _ => ctx.user_text.to_owned(),
     };
     let user_text: &str = &user_text_owned;
+    // P1-7 直接多模态：本轮**待处理**的图片附件 ⇒ 真多模态部件（不是工具提示）。
+    // ⛔ 非视觉引擎 ⇒ 空（引擎送不了图，不假绿）；⛔ 读图失败 ⇒ 跳过该张，不挡整轮。
+    // ⚠️ 轮**开始**算一次：轮内多次跳共用同一批图（不每跳重算）。
+    let user_images: Vec<crate::nt_types::ImagePart> = match ctx.convo_id {
+        Some(cid) => crate::nt_attachment_context::pending_image_parts(
+            store,
+            cid,
+            &config.workspace_dir,
+            engine.vision_capable(),
+        )
+        .unwrap_or_default(),
+        None => Vec::new(),
+    };
     let steps = config.max_steps.max(1);
     // 跨轮历史种子（空 = 旧单轮行为）。只作本轮内环起点，不写回库。
     let mut history: Vec<TranscriptItem> = seed_history.to_vec();
@@ -1042,7 +1055,13 @@ fn run_loop(
                 // P1-5 panic 隔离：引擎适配器（含插件/外部引擎）panic ⇒ 轮级 Err
                 // （桌面显示「失败：…」），而不是整进程死。
                 match crate::nt_panic_guard::guard("engine", || {
-                    engine.run_turn_stream_cancellable(user_text, &history, &mut **callback, Some(stop))
+                    engine.run_turn_stream_cancellable_with_images(
+                        user_text,
+                        &history,
+                        &user_images,
+                        &mut **callback,
+                        Some(stop),
+                    )
                 }) {
                     Ok(turn) => turn,
                     Err(crate::nt_error::NtBotError::Cancelled(_)) => {
@@ -1054,7 +1073,12 @@ fn run_loop(
             }
             None => {
                 match crate::nt_panic_guard::guard("engine", || {
-                    engine.run_turn_with_history_cancellable(user_text, &history, Some(stop))
+                    engine.run_turn_with_history_cancellable_and_images(
+                        user_text,
+                        &history,
+                        &user_images,
+                        Some(stop),
+                    )
                 }) {
                     Ok(turn) => turn,
                     Err(crate::nt_error::NtBotError::Cancelled(_)) => {
@@ -5953,6 +5977,113 @@ mod tests {
             first.ends_with("刚才那个纪要说了什么"),
             "当前问题必须在最后（事实块是前置上下文）：{first}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// P1-7 直接多模态：待处理的**图片附件** ⇒ 真多模态部件抵达引擎。
+    ///
+    /// 变异证据：把 `run_loop` 里的 `pending_image_parts` 调用改成 `Vec::new()`
+    /// ⇒ 引擎收到 0 张图 ⇒ 本测红（此前图片只进「工具提示」，模型看不见）。
+    #[test]
+    fn pending_image_attachment_reaches_engine_as_multimodal() {
+        use std::sync::{Arc, Mutex};
+        struct VisionProbe {
+            seen: Arc<Mutex<Vec<crate::nt_types::ImagePart>>>,
+        }
+        impl crate::nt_engine::EngineAdapter for VisionProbe {
+            fn engine_id(&self) -> &str {
+                "vision-probe"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("vision-probe".to_owned())
+            }
+            /// 本引擎能送图（否则 `pending_image_parts` 按口径直接给空）。
+            fn vision_capable(&self) -> bool {
+                true
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: "ok".to_owned(),
+                    status: crate::nt_types::TurnStatus::Done,
+                    tool_calls: Vec::new(),
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+            fn run_turn_with_history_and_images(
+                &self,
+                prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+                images: &[crate::nt_types::ImagePart],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.record(images);
+                self.run_turn(prompt, &[])
+            }
+            fn run_turn_with_history_cancellable_and_images(
+                &self,
+                prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+                images: &[crate::nt_types::ImagePart],
+                _stop: Option<&crate::nt_cancel::StopToken>,
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.record(images);
+                self.run_turn(prompt, &[])
+            }
+        }
+        impl VisionProbe {
+            fn record(&self, images: &[crate::nt_types::ImagePart]) {
+                if let Ok(mut seen) = self.seen.lock() {
+                    seen.extend_from_slice(images);
+                }
+            }
+        }
+
+        // 1x1 透明 PNG（魔数合法 ⇒ nt_vision 认它）。
+        const PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+            0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+            0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+            0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+            0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        let (dir, config) = cancel_fixture("img-mm", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "img", &[]).expect("convo");
+        let src = dir.join("pic.png");
+        std::fs::write(&src, PNG).expect("写 png");
+        store
+            .add_attachment(
+                &cid,
+                "image",
+                "pic.png",
+                &src.to_string_lossy(),
+                PNG.len() as i64,
+            )
+            .expect("附件登记");
+        let engine = VisionProbe {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "bot",
+            title: "img",
+            user_text: "看这张图",
+            convo_id: Some(&cid),
+            hop_timeout_secs: None,
+        };
+        let status = super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        let seen = engine.seen.lock().map(|v| v.clone()).unwrap_or_default();
+        assert_eq!(seen.len(), 1, "图片必须抵达引擎：{seen:?}");
+        assert_eq!(seen[0].media_type, "image/png", "媒体类型要对：{seen:?}");
+        assert!(!seen[0].base64.is_empty(), "图像本体不能空：{seen:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
