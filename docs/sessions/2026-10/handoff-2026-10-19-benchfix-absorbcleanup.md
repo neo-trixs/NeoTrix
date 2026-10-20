@@ -1062,5 +1062,23 @@ store 侧 WAL/`busy_timeout`（他窗 WIP 文件）；POST 单独更严的写限
 | worktree | `nt_wt_bench` @ `07a45f7a6`（**干净检出**，含本窗 5 笔提交） |
 | 目标 | 5 条 `[[bench]] harness=false`：`act_c3` / `memory_bench` / `repair_c3` / `security_bench` / `shield_c3` |
 | 起因 | 18:29 实测机器转静（并发 rustc=2、free=5.1 GB、reclaimable=3.1 GB）⇒ 前 6 次的根因（**与验证构建并发 ⇒ OOM**）此刻不成立 |
-| 状态 | ⏳ **在飞**；rc 未出前**不宣称通过**（前 6 次均「无 rc」：被 OOM `signal 9` 打断或主动终止） |
-| 收工 | 本窗 worktree（`nt_wt_c3` / `nt_wt_n3b`）已 `git worktree remove` + prune；临时 target（7.6 G + 774 M）已删；`nt_wt_bench` 待 rc 出来后按双闸收掉 |
+| 状态 | ⛔ **第 7 次仍无 rc** —— 18:30 起跑，19:25 **主动终止**（详见下方） |
+| 收工 | 本窗 worktree（`nt_wt_c3` / `nt_wt_n3b` / `nt_wt_bench`）已 `git worktree remove` + prune；临时 target（7.6 G + 774 M + bench target）已删 |
+
+**第 7 次的结果（⛔ 无 rc，根因与前 6 次不同）**
+
+| 时点 | 事实 |
+|---|---|
+| 18:29 起跑 | 机器**确实转静**（并发 rustc=2、free=5.1 GB）⇒ 起跑条件成立 |
+| 19:17 | 并发 rustc 涨到 **11**，且 **10 个全在编 `neotrix`**（他窗同期起编译）⇒ free 掉到 **134 MB** |
+| 19:24 | 仍 10 个 rustc 全在编 `neotrix` ⇒ 本窗 bench 自己占了 **6 个**（release 模式更重） |
+| 19:25 | **主动终止**本窗 bench（`kill -9` 其 6 个 rustc）⇒ 并发 rustc 从 10 降到 4 ⇒ **保护他窗构建** |
+
+⇒ **结论（比「再来一次」更有价值）**：
+1. bench 的前置条件不是「起跑时机器静」，而是**「整个过程独占」** ⇒
+   本机 16 GB 下 `neotrix` release 编译自身就吃掉数 GB ⇒ **必须**是一个**独占窗口**
+   （期间其它窗不许起编译），否则任何时刻他窗一起跑就回到 OOM 边缘。
+2. ⛔ **`nice -n 19` 只降 CPU 权重，不降内存占用** ⇒ 对 OOM 无保护作用（实测我的 6 个 rustc 仍占 ~3 GB）。
+3. ⇒ 建议 7 的正解：**专用机 / 独占窗口**，不是「找准时机」。
+4. ⇒ 顺手得到的可复用判据：**监控 `并发 rustc` 数 + `free` MB**，两者同向恶化且 `free < 200 MB`
+   ⇒ 立即终止**自己**的长构建（宁可不达标，不拿他窗的活儿赌）。
