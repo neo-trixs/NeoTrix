@@ -349,3 +349,15 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - `check-silent-failure.sh --strict`：**rc=0 / PASS**（OPEN CONTRACTS 0/34）。
 - `nt-handoff-hygiene.sh`：**PASS**（每次文档提交前复跑，共 4 次全绿）。
 - 本窗提交（本地未 push）：`3df0666ca` fmt 代清 · `819aa26ce` run-75 裁决 + clippy 归因 · `165ebf5c2` §10.9 NtSecrets · `4f89811c5` §10.10 审批层 · `379c1419b` §10.11 吸收。归属自查：`git show --name-only` 逐笔核对 + `git log -S` 唯一命中。
+
+### 10.13 环境事件：bench 第 4 次在 `neotrix` release 编译阶段挂起（rustc 子进程 U 态）
+
+- **现象**：bench 第 4 次（`01:09:34Z` 起）日志停在 `Compiling neotrix v0.23.0`，**45 分钟无推进**。
+- **实测证据**（2026-10-20 09:55–10:00 CST）：
+  - `ps -o state,%cpu,etime` 显示**真正的 `rustc --crate-name neotrix` 子进程处于 `U`（uninterruptible wait）**，平均 CPU 4.9–8.8%、elapsed 46 分钟 ⇒ **不是「编译慢」的 CPU-bound 形态**；
+  - `sccache … rustc` 包装进程 0.0% CPU **不构成证据**（客户端本来就在等子进程）；`sccache` 服务端 PID 36596 存活 14 分（晚于我的 46 分）是事实，但与挂起**无已证因果**；
+  - 磁盘 `/System/Volumes/Data` 余 **76 GiB**（82% used）、`target/` 60 G ⇒ 排除写满；
+  - 同时刻 3 个他窗的 `sccache` **包装**进程 0%（`verify1020` 34:40 · `desktop-ui/target` 8:30 · 主 `target` debug 5:37）——同为等待态，**不能**当作「全局 wedge」证据。
+- **原判（书面证伪，保留）**：09:57 CST 曾写「sccache 服务端 wedge / 非编译慢」。**证伪点**：① 客户端 0% 是包装进程常态；② 服务端重启与挂起无因果证据；③ 真实可观察事实只有「rustc 子进程 U 态 46 分钟」。**新判：根因未定**（U 态可来自内核 I/O / 内存映射等待），只确认「进程无法推进」。
+- **处置**：只杀本窗 bench6 进程树（`15699/15705/16041/16042/16049/16050`，含一个 PPID=1 的孤儿 rustc；U 态下 SIGTERM/SIGKILL 不立即生效，脱离等待后才消亡）；**未停共享 sccache 服务端**（会连带他窗编译失败）。第 5 次改 `RUSTC_WRAPPER= cargo bench --no-run …` 直连 rustc 重跑（结果见 §10.14）。
+- **给下一窗**：复现时**判据是 `ps -o state,%cpu,etime` 看真实 rustc 子进程**，⛔ 不是包装进程的 CPU%；先查 `df -h` 与有无 PPID=1 孤儿 rustc 抢同一 `--out-dir`；`sccache --stop-server` 只在能证明 IPC 阻塞时用。
