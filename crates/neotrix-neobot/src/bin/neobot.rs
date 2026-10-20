@@ -20,6 +20,8 @@
 //! neobot member add alice --kind human
 //! neobot control take --holder alice
 //! neobot policy drill         # fail-closed 演练
+//! neobot export [--out P]     # 一键备份（db+附件+MEMORY.md+config.json → 单 zip）
+//! neobot restore <bundle>     # 恢复备份包（先备份 · 不覆盖已有会话 · 附件随行）
 //! neobot completions bash     # 生成 shell 补全
 //! ```
 
@@ -240,6 +242,11 @@ enum Cmd {
         /// 输出路径（缺省 `<data_dir>/backups/neobot-<时间>.zip`）.
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// 恢复备份包（把包里的会话面恢复进数据目录：先备份、不覆盖已有会话、附件随行）.
+    Restore {
+        /// 备份包路径（`neobot export` 产出的 zip）.
+        bundle: PathBuf,
     },
     /// 能力市场：上架清单 / 从未被调用 / 金丝雀触发情况.
     Capability {
@@ -925,6 +932,7 @@ fn real_main() -> Result<(), NtBotError> {
             hop_timeout_secs,
         ),
         Cmd::Export { out } => cmd_export(out.as_deref()),
+        Cmd::Restore { bundle } => cmd_restore(&bundle),
         Cmd::Plugin { cmd } => match cmd {
             PluginCmd::List => cmd_plugin_list(),
             PluginCmd::Disable { name } => cmd_plugin_disable(&name),
@@ -1592,6 +1600,29 @@ fn cmd_export(out: Option<&std::path::Path>) -> Result<(), NtBotError> {
     // 用户自由内容警告（dsh-market 同律：备份可能含用户粘贴的密钥，自查后再传）。
     if report.user_content {
         println!("neobot export 注意：包内含 MEMORY.md/附件（你自己写的内容），转交前请自查是否粘贴过密钥");
+    }
+    Ok(())
+}
+
+/// 恢复导出包（`neobot export` 的另一半）：把包里的会话面恢复进数据目录。
+///
+/// 三条硬约定（与 `nt_restore` 模块头同源）：**先备份**再写 · **不覆盖**已有会话
+/// （同 id 跳过并计数）· **附件随行**（本体缺失就在报告里如实写）。
+fn cmd_restore(bundle: &std::path::Path) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_restore::restore_bundle;
+    let cfg = load_config()?;
+    let report = restore_bundle(&cfg.data_dir, bundle)?;
+    println!(
+        "neobot restore ok: {} → {}",
+        bundle.to_string_lossy(),
+        report.summary()
+    );
+    if let Some(bak) = report.backup_path.as_deref() {
+        println!("恢复前已备份：{bak}");
+    }
+    // 没做的事逐条说明（notes 是兜底说明位：报告里没写的事，用户会以为发生了）。
+    for note in &report.notes {
+        println!("· {note}");
     }
     Ok(())
 }

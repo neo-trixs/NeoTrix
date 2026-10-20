@@ -1571,7 +1571,7 @@ mod tests {
     ///
     /// 变异证据：去掉 `tool_schemas` 里的 MCP 追加段 ⇒ 本测红。
     #[test]
-    fn tool_schemas_含MCP工具() {
+    fn tool_schemas_含_mcp_工具() {
         use super::tool_schemas;
         crate::nt_mcp_bridge::__set_cached_tool_schemas(vec![crate::nt_mcp_bridge::McpToolSchema {
             server: "demo".to_owned(),
@@ -1602,6 +1602,9 @@ mod tests {
             .expect("裸 schema 工具也要在");
         assert_eq!(bare["function"]["parameters"]["type"], "object");
         assert!(bare["function"]["parameters"]["properties"].is_object());
+        // ⛔ 清空进程级缓存：缓存是**全局**的 ⇒ 留着会污染同进程后续用例
+        //    （实测：契约覆盖门会因「缓存里的假 MCP 工具无静态契约」而红）。
+        crate::nt_mcp_bridge::__set_cached_tool_schemas(Vec::new());
     }
 
     /// P1-7 直接多模态：带图时**末条 user 消息**升级成多模态数组；
@@ -3104,6 +3107,11 @@ mod tests {
             assert!(!names.is_empty(), "供给表非空");
             for n in &names {
                 if n == "capability_invoke" {
+                    continue;
+                }
+                // MCP 工具是**运行时握手**来的（按 server 变化）⇒ 不在静态契约表内
+                // （契约表覆盖的是编译进壳的固定工具面）。⛔ 别给动态工具编静态契约。
+                if n.starts_with("mcp__") {
                     continue;
                 }
                 let c = crate::nt_contract_registry::lookup(n)

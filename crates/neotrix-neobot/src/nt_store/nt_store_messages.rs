@@ -264,6 +264,20 @@ impl NeobotStore {
     /// ⛔ 全文仍在库里（可追溯）⇒ 摘要是**视图**，不是删除。
     ///
     /// 返回 `(种子, 摘要块)`；没有东西被挤掉时摘要为 `None`（不注入空块）。
+    ///
+    /// # 压缩头接线（持久化摘要，2026-10-20）
+    ///
+    /// 会话里若已有**压缩头**（= 最近一次持久化压缩盖在摘要行上的
+    /// `compaction_head_seq`，写侧见 `nt_compaction::maybe_persist_compaction`），
+    /// 本函数口径**变**成：
+    ///
+    /// - 种子 = **摘要行正文（作为第一条）** + 「head 之后的普通消息」；
+    /// - head 之前的历史**不再进种子**（它们已由摘要行代表）；
+    /// - **不再**为更早的旧消息另压一份摘要 ⇒ 同一段历史不会被注入两遍。
+    ///
+    /// 没有压缩头时 ⇒ 维持原口径（预算挤掉的 ⇒ 机械摘要块）。
+    /// ⛔ 旧口径（无压缩头）仍然是**每轮重算**的 ⇒ 同一段历史被摘 N 次；
+    ///    压缩头就是为消灭这件事而存在的。
     pub fn history_seed_with_digest(
         &self,
         convo_id: &str,
@@ -273,19 +287,62 @@ impl NeobotStore {
     ) -> Result<(Vec<TranscriptItem>, Option<String>), NtBotError> {
         const SEED_ITEM_MAX_CHARS: usize = 20_000;
         let max_items = max_items.clamp(1, 200);
-        // 多取一些行：被预算挤掉的**更早**那部分也要能看到（才能做机械摘要）。
-        // ⚠️ 种子本身的条数仍由 `max_items` 兜住（下面的循环里显式判）⇒
-        //    多取的行只进摘要，不会挤进种子。
-        let fetch = (max_items.saturating_mul(4)).clamp(1, 500);
-        let mut rows = self.list_recent_messages(convo_id, fetch as i64)?;
-        if let Some(bound) = before_seq {
-            rows.retain(|m| m.seq < bound);
-        }
+        // ── 压缩头（持久化摘要）读侧 ─────────────────────────────
+        // 「压缩头」= 最近一次压缩留下的摘要行（`compaction_head_seq` 非 NULL 的
+        // 最新那行）。它代表「head 之前」那段历史 ⇒ 种子里只放它一次。
+        //
+        // ⛔ 重新生成（`before_seq` 边界）之前发生的压缩**不在本轮时间线内**
+        //    ⇒ 摘要行 seq >= 边界时不用它（那一轮的历史还没被压缩过）。
+        let summary_row = self
+            .latest_compaction_summary(convo_id)?
+            .filter(|s| before_seq.is_none_or(|b| s.seq < b));
+        let head = summary_row.as_ref().and_then(|s| s.compaction_head_seq);
+
+        let mut rows: Vec<ChatMessage> = match head {
+            Some(h) => {
+                // 有压缩头 ⇒ 只看 head 之后的行（更早的历史已由摘要代表）。
+                // ⚠️ 这里**不限条数**：head 之后到最新之间的行必须全在，
+                //    否则「中间那段」既不在种子、也不在摘要里 ⇒ 静默丢内容。
+                let mut all = self.list_messages_page(convo_id, Some(h - 1), i64::MAX)?;
+                if let Some(bound) = before_seq {
+                    all.retain(|m| m.seq < bound);
+                }
+                all
+            }
+            None => {
+                // 多取一些行：被预算挤掉的**更早**那部分也要能看到（才能做机械摘要）。
+                // ⚠️ 种子本身的条数仍由 `max_items` 兜住（下面的循环里显式判）⇒
+                //    多取的行只进摘要，不会挤进种子。
+                let fetch = (max_items.saturating_mul(4)).clamp(1, 500);
+                let mut r = self.list_recent_messages(convo_id, fetch as i64)?;
+                if let Some(bound) = before_seq {
+                    r.retain(|m| m.seq < bound);
+                }
+                r
+            }
+        };
+        // 摘要行是**视图**（不是内容）⇒ 从普通行里剔掉；最新那条单独作第一条种子项。
+        // ⚠️ 旧摘要行也剔掉：它们代表的内容已由最新那条摘要覆盖 ⇒ 留着会重复注入。
+        rows.retain(|m| m.compaction_head_seq.is_none());
+
         // `list_recent_messages` 已是正序；从尾巴往前挑，最后再反转。
-        let mut picked: Vec<TranscriptItem> = Vec::with_capacity(rows.len());
+        let mut ordinary: Vec<TranscriptItem> = Vec::with_capacity(rows.len());
         let mut used = 0usize;
+        // 摘要行占**字符预算**（它要进 prompt）但**不占 `max_items` 名额**
+        // （`max_items` 一直表示「多少条对话消息」；摘要不是对话消息）。
+        let mut picked: Vec<TranscriptItem> = Vec::with_capacity(rows.len() + 1);
+        if let Some(s) = summary_row.as_ref() {
+            picked.push(TranscriptItem {
+                role: TranscriptRole::Assistant,
+                content: s.text.clone(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            });
+            used = used.saturating_add(s.text.chars().count());
+        }
         while let Some(m) = rows.pop() {
-            if picked.len() >= max_items {
+            if ordinary.len() >= max_items {
                 // 条数到顶 ⇒ 剩下的（更早的）留给摘要。
                 rows.push(m);
                 break;
@@ -295,17 +352,24 @@ impl NeobotStore {
                 "assistant" => TranscriptRole::Assistant,
                 _ => continue,
             };
-            let cap = SEED_ITEM_MAX_CHARS.min(max_chars_total.saturating_sub(used));
-            if cap == 0 && !picked.is_empty() {
+            // ⚠️ 第一条普通消息的额度**不看**摘要已占的字符：最新的那条必须
+            //    进种子（与旧口径同：预算不够也保它）。其余行才与摘要抢预算。
+            let base = if ordinary.is_empty() {
+                max_chars_total
+            } else {
+                max_chars_total.saturating_sub(used)
+            };
+            let cap = SEED_ITEM_MAX_CHARS.min(base);
+            if cap == 0 && !ordinary.is_empty() {
                 break;
             }
             let text = truncate_seed_text(&m.text, cap.max(1));
             let weight = text.chars().count();
-            if !picked.is_empty() && used.saturating_add(weight) > max_chars_total {
+            if !ordinary.is_empty() && used.saturating_add(weight) > max_chars_total {
                 break;
             }
             used = used.saturating_add(weight);
-            picked.push(TranscriptItem {
+            ordinary.push(TranscriptItem {
                 role,
                 content: text,
                 tool_calls: Vec::new(),
@@ -313,8 +377,12 @@ impl NeobotStore {
                 image: None,
             });
         }
-        picked.reverse();
+        ordinary.reverse();
+        // 摘要项留在**最前**（它代表更早的历史）⇒ 拼在普通项之前，不参与反转。
+        picked.extend(ordinary);
         // 被挤掉的（= 预算装不下的最早那部分）⇒ 机械摘要（数据，不是指令）。
+        // ⚠️ 有压缩头时这里挤掉的**只是 head 之后**那段 ⇒ 与摘要行代表的
+        //    「head 之前」**不重叠** ⇒ 同一段历史不会被注入两遍。
         let digest = if rows.is_empty() {
             None
         } else {
@@ -569,6 +637,63 @@ impl NeobotStore {
             Some(Err(e)) => Err(e.into()),
             None => Ok(None),
         }
+    }
+
+    /// 读某会话**最近一条压缩摘要行**（整行）。
+    ///
+    /// 为什么要有它（整行而不只是 head seq）：读侧要把摘要**正文**放进种子
+    /// （`history_seed_with_digest`）⇒ 光有 `head_seq` 拿不到正文。
+    /// 「最近」= `seq` 最大那行（`seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`
+    /// 的 rowid 别名 ⇒ 全序，见 [`ChatMessage::seq`]）。
+    ///
+    /// ⛔ 只认 `compaction_head_seq IS NOT NULL` 的行：普通消息恒为 NULL
+    ///    ⇒ 不会被误当成摘要。stamp 失败（写库中断）的行也因此**不会**被读成摘要。
+    pub fn latest_compaction_summary(
+        &self,
+        convo_id: &str,
+    ) -> Result<Option<ChatMessage>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id,convo_id,role,text,created_at,seq,compaction_head_seq FROM messages
+             WHERE convo_id=?1 AND compaction_head_seq IS NOT NULL
+             ORDER BY seq DESC LIMIT 1",
+        )?;
+        let mut rows = stmt.query_map(params![convo_id], |r| {
+            Ok(ChatMessage {
+                id: r.get("id")?,
+                convo_id: r.get("convo_id")?,
+                role: r.get("role")?,
+                text: r.get("text")?,
+                created_at: r.get("created_at")?,
+                seq: r.get("seq")?,
+                compaction_head_seq: r.get("compaction_head_seq")?,
+            })
+        })?;
+        match rows.next() {
+            Some(Ok(row)) => Ok(Some(row)),
+            Some(Err(e)) => Err(e.into()),
+            None => Ok(None),
+        }
+    }
+
+    /// 数「原始消息」在 `seq < bound` 之前有多少条（**排除**摘要视图行）。
+    ///
+    /// 「原始消息」= `compaction_head_seq IS NULL` 的行 ⇒ 只有真实对话。
+    /// 摘要行是**视图**（同一段历史的另一种表示）⇒ 数它会把内容数两遍。
+    ///
+    /// 用途：压缩写侧要报「压掉了多少条」（`nt_compaction` 的回执）⇒ 走
+    /// `COUNT(*)` 而不是把整段读进内存数。
+    pub fn count_original_messages_before(
+        &self,
+        convo_id: &str,
+        bound: i64,
+    ) -> Result<i64, NtBotError> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM messages
+             WHERE convo_id=?1 AND seq < ?2 AND compaction_head_seq IS NULL",
+            params![convo_id, bound],
+            |r| r.get(0),
+        )?;
+        Ok(n)
     }
 }
 

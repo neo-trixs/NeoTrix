@@ -2169,7 +2169,7 @@ fn gate(
     // （`matches!` 只做瞬时借用，`decision` 的移动发生在之后，无借用冲突。）
     let escalate = matches!(decision, PolicyDecision::Allow)
         && matches!(&call.name, crate::nt_types::ToolName::Plugin(name) if is_consequential_plugin(name));
-    let (decision, rule) = if escalate {
+    let (mut decision, mut rule) = if escalate {
         (
             PolicyDecision::Ask {
                 rule: "consequential-tool".to_string(),
@@ -2180,6 +2180,22 @@ fn gate(
     } else {
         (decision, rule)
     };
+    // ── P1-4 会话级授权：命中「工具 + 命令首词」前缀 ⇒ 直接放行（不再问）──
+    //
+    // 口径：键 = `工具名[ 命令首词]`（例：`bash git`）⇒ 授权「bash git」只放行
+    // 这一类，⛔ 不会放行整个 bash（前缀匹配的方向见 nt_store_grants 的模块头）。
+    // ⛔ 查库失败（会话不存在/库坏）⇒ **当未授权**（fail-closed）。
+    let mut grant_tag: Option<String> = None;
+    if matches!(decision, PolicyDecision::Ask { .. }) {
+        let key = grant_key(call);
+        if store.is_granted(convo_id, &key).unwrap_or(false) {
+            decision = PolicyDecision::Allow;
+            // 放行 ⇒ **清掉拒因**（审计行的 rule 列与决策必须自洽：
+            // 「已放行」与「拒因」同存会被读成「决议与执行对不上」）。
+            rule = None;
+            grant_tag = Some(format!("grant={key}"));
+        }
+    }
     // ── S1 审批闭环：Ask ⇒ 落 finding（人可见）+ 查已有批准（人批过就放行）──
     //
     // 为什么（2026-10-20）：此前 Ask 在 headless 下「只留文案+审计」，
@@ -2256,12 +2272,36 @@ fn gate(
     } else {
         (decision, None)
     };
-    let tag = match (plan_tag, approval_tag) {
-        (Some(p), Some(a)) => Some(format!("{p}; {a}")),
-        (Some(p), None) => Some(p),
-        (None, a) => a,
+    let mut tag_parts: Vec<String> = Vec::new();
+    for part in [plan_tag, grant_tag, approval_tag] {
+        if let Some(p) = part {
+            tag_parts.push(p);
+        }
+    }
+    let tag = if tag_parts.is_empty() {
+        None
+    } else {
+        Some(tag_parts.join("; "))
     };
     Ok((decision, rule, tag))
+}
+
+/// 授权键（= 可被「记住」的最小单位）：`工具名[ 命令首词]`。
+///
+/// 口径（与 `nt_store_grants` 的前缀匹配同向）：存「bash git」只放行
+/// `bash git …` 这一类，⛔ 不会放行整个 bash ⇒ 授权粒度不失控。
+fn grant_key(call: &crate::nt_types::ToolCall) -> String {
+    let name = call.name.wire_name();
+    let cmd = call
+        .args
+        .get("command")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    match cmd.split_whitespace().next() {
+        Some(first) if !first.is_empty() => format!("{name} {first}"),
+        _ => name.to_owned(),
+    }
 }
 
 /// 审批 finding 的**稳定 id**：同一会话 + 同一调用（名 + 参数）⇒ 同一个 id。
@@ -6111,6 +6151,57 @@ mod tests {
         assert!(
             first.ends_with("刚才那个纪要说了什么"),
             "当前问题必须在最后（事实块是前置上下文）：{first}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// P1-4 会话级授权：授权「bash touch」⇒ 同类调用**不再问**（直接放行）。
+    ///
+    /// 变异证据：① 去掉 gate 里的 `is_granted` 查表 ⇒ 本测红（回到 Ask）；
+    /// ② 授权粒度写成整个 `bash` ⇒ 「bash rm -rf」也会放行 ⇒ 粒度测试红。
+    #[test]
+    fn session_grant_allows_same_prefix_without_asking() {
+        let (dir, config) = cancel_fixture("grant", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "grant", &[]).expect("会话");
+        let call = crate::nt_types::ToolCall {
+            id: "c-g".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo.txt"}),
+        };
+        // 未授权 ⇒ Ask（既有语义不变）。
+        let (d0, _r0, _t0) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0).expect("gate");
+        assert!(
+            matches!(d0, crate::nt_policy::PolicyDecision::Ask { .. }),
+            "未授权必须问：{d0:?}"
+        );
+        // 授权「bash touch」⇒ 同类调用直接放行。
+        store
+            .grant_tool_prefix(&cid, "bash touch")
+            .expect("授予");
+        let (d1, r1, t1) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0).expect("gate");
+        assert!(
+            matches!(d1, crate::nt_policy::PolicyDecision::Allow),
+            "授权后必须放行：{d1:?}"
+        );
+        assert!(r1.is_none(), "放行不得带拒因（审计自洽）：{r1:?}");
+        assert!(
+            t1.unwrap_or_default().contains("grant=bash touch"),
+            "审计标签要标出是授权放行"
+        );
+        // 粒度：另一个命令前缀**不**被这条授权放行。
+        let other = crate::nt_types::ToolCall {
+            id: "c-g2".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "rm -rf /tmp/zz"}),
+        };
+        let (d2, _r2, _t2) = super::gate(&config, crate::nt_policy::Actor::Bot, &other, &store, &cid, 0)
+            .expect("gate");
+        assert!(
+            !matches!(d2, crate::nt_policy::PolicyDecision::Allow),
+            "授权不得跨前缀放行：{d2:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

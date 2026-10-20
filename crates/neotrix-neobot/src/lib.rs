@@ -133,6 +133,10 @@ pub mod nt_tool_memory;
 pub mod nt_panic_guard;
 /// 跨轮历史的机械摘要（被预算挤掉的早期对话压成一段可读文本）。
 pub mod nt_history_digest;
+/// 持久化跨轮压缩：把最早的对话压成**摘要行**并盖上压缩头（`compaction_head_seq`）。
+pub mod nt_compaction;
+/// 会话恢复面：把导出包恢复进 data_dir（不覆盖已有会话 + 先备份）。
+pub mod nt_restore;
 /// 持久委托契约（durable handoff）：契约 + attempts + 重启恢复，永不自动重跑。
 pub mod nt_handoff;
 /// 声明式 hook 前检（TORCH 四钩子 + hookify 熔炼）：事件域规则表求值，
@@ -286,8 +290,8 @@ pub use nt_surface::{
 };
 pub use nt_store::{
     classify_attachment, sanitize_filename, Attachment, BotRow, ChannelRow, Conversation, CorePair,
-    FileChange, FileChangeView, LedgerActorSum, LedgerEntry, LedgerSum, NeobotStore, PathTally,
-    PendingDelivery, QuotaLimit, QuotaWindow, ATTACH_MAX_BYTES, CLAIM_TTL_SECS,
+    FileChange, FileChangeView, GrantRow, LedgerActorSum, LedgerEntry, LedgerSum, NeobotStore,
+    PathTally, PendingDelivery, QuotaLimit, QuotaWindow, ATTACH_MAX_BYTES, CLAIM_TTL_SECS,
 };
 pub use nt_types::{
     AgentTask, TaskStatus, TokenUsage, ToolCall, ToolName, ToolResult, TranscriptItem,

@@ -500,6 +500,22 @@ impl NeobotStore {
                 tasks_used INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL);
+              -- 会话级「窄作用域授权」：本会话内某一类工具调用以后不再每次问人
+              -- （可撤销 · 可见 · 默认关；裁决见
+              --  docs/architecture/adrs/ADR-neobot-scoped-grants-2026-10-20.md）。
+              -- ⛔ 作用域只有两维：会话 + 工具名前缀 —— 没有跨会话、没有「按用户/
+              --    按主机」、没有永久永真（既往裁决「不造泛白名单」仍成立）。
+              -- ⛔ 撤销**不删行**（revoked=1）⇒ 「当初批过」仍是事实，可见可查。
+              CREATE TABLE IF NOT EXISTS convo_grants(
+                id TEXT PRIMARY KEY, convo_id TEXT NOT NULL, tool_prefix TEXT NOT NULL,
+                created_at TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+              -- 生效授权唯一：同会话 + 同前缀最多一条（撤销后可以再授权 ⇒ 部分索引
+              -- 只约束 revoked=0 的行；并发插入由它挡住 ⇒ 幂等语义不靠运气）。
+              CREATE UNIQUE INDEX IF NOT EXISTS convo_grants_active
+                ON convo_grants(convo_id, tool_prefix) WHERE revoked=0;
+              -- 读口索引：按会话列出（含已撤销）/ 按会话查生效授权。
+              CREATE INDEX IF NOT EXISTS convo_grants_convo
+                ON convo_grants(convo_id, created_at);
             CREATE TABLE IF NOT EXISTS channels(
               id TEXT PRIMARY KEY, title TEXT NOT NULL,
               enabled INTEGER NOT NULL DEFAULT 1,
@@ -854,6 +870,10 @@ pub use nt_store_channels::{
 mod nt_store_convos;
 mod nt_store_files;
 pub use nt_store_files::{sanitize_filename, ATTACH_MAX_BYTES};
+mod nt_store_grants;
+/// 重导出：授权行是具名结构（模块私有 ⇒ 调用点写不出该类型），
+/// 拿位置性元组就等于把列序写进业务代码（同 `ToolFact` 的理由）。
+pub use nt_store_grants::GrantRow;
 mod nt_store_handoff;
 mod nt_store_ledger;
 /// 重导出：审批队列 UI 读 `ApprovalFinding` 具名行（模块私有 ⇒ 必须从此出）。
