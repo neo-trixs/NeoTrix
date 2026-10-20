@@ -61,8 +61,10 @@ function genuiApprovals(b) {
     head.appendChild(hl);
     d.appendChild(head);
     let expanded = false;
+    let grantKey = "";   // agent 写在 finding 详情里的授权键（前端**不自造**）
     try {
       const detail = JSON.parse(f.detail || "");
+      if (detail && detail.grant_key) grantKey = String(detail.grant_key);
       if (detail && Array.isArray(detail.calls)) {
         expanded = true;
         d.appendChild(el("div", "plan " + (detail.plan_id || f.finding_id) + " · " + detail.calls.length + " 条调用"));
@@ -100,7 +102,19 @@ function genuiApprovals(b) {
       catch (e) { toast("拒绝失败：" + e, "error"); }
       refreshPanelGenui().catch(() => {});
     };
-    row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    row.appendChild(ok); row.appendChild(no);
+    // 「记住这一类」：授权键由 agent 写进 finding 详情 ⇒ 这里只转交，不自造。
+    if (grantKey) {
+      const gr = el("button", "记住这一类");
+      gr.title = "以后同类调用（" + grantKey + "）不再询问（可在设置里撤销）";
+      gr.onclick = async () => {
+        try { await invoke("grant_from_finding", { findingId: f.finding_id }); toast("已记住：" + grantKey, "success"); }
+        catch (e) { toast("记住失败：" + e, "error"); }
+        refreshPanelGenui().catch(() => {});
+      };
+      row.appendChild(gr);
+    }
+    d.appendChild(row);
     sec.appendChild(d);
   }
   return sec;

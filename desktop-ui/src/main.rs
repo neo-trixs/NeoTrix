@@ -196,6 +196,9 @@ fn main() {
             plugin_enable,
             mcp_list,
             mcp_set_disabled,
+            grant_from_finding,
+            grants_list,
+            grant_revoke,
             plugin_install,
             convo_pin,
             convo_archive,
@@ -1976,6 +1979,109 @@ fn mcp_set_disabled(name: String, disabled: bool) -> Result<serde_json::Value, S
     Ok(serde_json::json!({"name": name, "disabled": disabled}))
 }
 
+/// 从一条**待批 finding** 记住「这一类」。
+///
+/// ⛔ 授权键**不由前端传**：键写在 finding 详情里（agent 侧算的 `grant_key`）⇒
+/// 前端只能授予「这条待批调用自己要求的那一类」，不能借这个口自造宽前缀。
+#[tauri::command]
+fn grant_from_finding(finding_id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    grant_from_finding_at(&cfg.db_path(), &finding_id)
+}
+
+fn grant_from_finding_at(
+    db_path: &std::path::Path,
+    finding_id: &str,
+) -> Result<serde_json::Value, String> {
+    let store = open_store_at(db_path)?;
+    let findings = store.approval_findings(200).map_err(|e| e.to_string())?;
+    let f = findings
+        .into_iter()
+        .find(|f| f.finding_id == finding_id)
+        .ok_or_else(|| format!("no such finding '{finding_id}'"))?;
+    let detail: serde_json::Value =
+        serde_json::from_str(&f.detail).map_err(|e| format!("finding detail 不是 JSON：{e}"))?;
+    let key = detail
+        .get("grant_key")
+        .and_then(|k| k.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_owned();
+    if key.is_empty() {
+        return Err("该待批项没有可授权的键（只能单次批准）".to_owned());
+    }
+    let convo = detail
+        .get("convo")
+        .and_then(|c| c.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let id = store
+        .grant_tool_prefix(&convo, &key)
+        .map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(
+            dir,
+            "settings",
+            neotrix_neobot::nt_store::UiAction::Command,
+            Some("grant_from_finding"),
+        );
+    }
+    Ok(serde_json::json!({"granted": id, "key": key, "convo": convo}))
+}
+
+/// 本会话**已记住**的授权（按时间正序；含已撤销的，便于看历史）。
+#[tauri::command]
+fn grants_list(convo_id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(grants_list_at(&cfg.db_path(), &convo_id))
+}
+
+fn grants_list_at(db_path: &std::path::Path, convo_id: &str) -> serde_json::Value {
+    let store = match open_store_at(db_path) {
+        Ok(s) => s,
+        Err(e) => return serde_json::json!({"grants": [], "note": e}),
+    };
+    match store.list_grants(convo_id) {
+        Ok(rows) => {
+            let items: Vec<serde_json::Value> = rows
+                .iter()
+                .map(|g| {
+                    serde_json::json!({
+                        "id": g.id, "tool_prefix": g.tool_prefix,
+                        "created_at": g.created_at, "revoked": g.revoked,
+                    })
+                })
+                .collect();
+            serde_json::json!({"grants": items})
+        }
+        Err(e) => serde_json::json!({"grants": [], "note": e.to_string()}),
+    }
+}
+
+/// 撤销一条授权（撤销后同类调用**立即回到询问**）。
+#[tauri::command]
+fn grant_revoke(grant_id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    grant_revoke_at(&cfg.db_path(), &grant_id)
+}
+
+fn grant_revoke_at(
+    db_path: &std::path::Path,
+    grant_id: &str,
+) -> Result<serde_json::Value, String> {
+    let store = open_store_at(db_path)?;
+    let revoked = store.revoke_grant(grant_id).map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(
+            dir,
+            "settings",
+            neotrix_neobot::nt_store::UiAction::Command,
+            Some("grant_revoke"),
+        );
+    }
+    Ok(serde_json::json!({"revoked": revoked, "id": grant_id}))
+}
+
 /// U2 取消在飞的轮（同 convo 登记令牌置位；无在飞即 `cancelled: false`）。
 #[tauri::command]
 fn chat_cancel(convo_id: String) -> Result<serde_json::Value, String> {
@@ -3689,6 +3795,47 @@ mod tests {
         // 当前最老是 m3 ⇒ 往前的页是 m1,m2（严格小于 m3，且取其中最新的两条）。
         assert_eq!(older["messages"][0]["text"], "m1", "往前翻：{older}");
         assert_eq!(older["messages"][1]["text"], "m2", "往前翻：{older}");
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// 授权面：键**只能**来自 finding 详情（前端不能自造宽前缀）+ 可撤销。
+    #[test]
+    fn grant_from_finding_uses_agent_key_and_is_revocable() {
+        let db = u2_db("grantui");
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("开库");
+        let cid = store.create_conversation("dm", "gu", &[]).expect("会话");
+        // 一条带 grant_key 的待批 finding（键 = agent 算的「工具名 + 命令首词」）。
+        let detail = serde_json::json!({
+            "convo": cid, "name": "bash", "args": {"command": "git status"},
+            "rule": "bash-needs-approval", "grant_key": "bash git",
+        });
+        store
+            .record_approval_finding("f-1", "high", &detail.to_string())
+            .expect("记 finding");
+        let v = super::grant_from_finding_at(&db, "f-1").expect("授权");
+        assert_eq!(v["key"], "bash git", "键必须来自 finding 详情：{v}");
+        assert_eq!(v["convo"], cid);
+        let list = super::grants_list_at(&db, &cid);
+        let grants = list["grants"].as_array().expect("数组");
+        assert_eq!(grants.len(), 1, "授权行已落库：{list}");
+        assert_eq!(grants[0]["tool_prefix"], "bash git");
+        assert_eq!(grants[0]["revoked"], false);
+        // 无 grant_key 的 finding ⇒ 明确拒（不能借这个口自造前缀）。
+        store
+            .record_approval_finding("f-2", "high", r#"{"convo":"x","name":"bash"}"#)
+            .expect("记 finding2");
+        assert!(
+            super::grant_from_finding_at(&db, "f-2").is_err(),
+            "没有键的 finding 必须拒"
+        );
+        // 撤销 ⇒ 立即回到「未授权」（列表里仍可见，带 revoked）。
+        let gid = v["granted"].as_str().expect("id");
+        let rv = super::grant_revoke_at(&db, gid).expect("撤销");
+        assert_eq!(rv["revoked"], true, "撤销要生效：{rv}");
+        let list2 = super::grants_list_at(&db, &cid);
+        let g2 = list2["grants"].as_array().expect("数组");
+        assert_eq!(g2.len(), 1, "撤销不删行（留痕）：{list2}");
+        assert_eq!(g2[0]["revoked"], true, "撤销态要如实显示：{list2}");
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 

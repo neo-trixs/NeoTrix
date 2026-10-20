@@ -511,8 +511,10 @@ async function loadApprovals() {
     // P3 行内展开：plan 明细 JSON（plan_id/convo/calls）逐条渲染调用名+参数；
     // 非 plan 细节（旧行/它源）原样 <pre> 回落 —— 渲染失败永不丢信息。
     let expanded = false;
+    let grantKey = "";   // agent 写在 finding 详情里的授权键（前端**不自造**）
     try {
       const detail = JSON.parse(f.detail || "");
+      if (detail && detail.grant_key) grantKey = String(detail.grant_key);
       if (detail && Array.isArray(detail.calls)) {
         expanded = true;
         d.appendChild(el("div", "plan " + (detail.plan_id || f.finding_id)
@@ -557,8 +559,52 @@ async function loadApprovals() {
         catch (e) { toast("拒绝失败：" + e, "error"); }
         loadApprovals();
       };
-      row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+      row.appendChild(ok); row.appendChild(no);
+      // 「记住这一类」：授权键由 agent 写进 finding 详情 ⇒ 这里只转交，不自造。
+      if (grantKey) {
+        const gr = el("button", "记住这一类");
+        gr.title = "以后同类调用（" + grantKey + "）不再询问（可在下方撤销）";
+        gr.onclick = async () => {
+          try { await invoke("grant_from_finding", { findingId: f.finding_id }); toast("已记住：" + grantKey, "success"); }
+          catch (e) { toast("记住失败：" + e, "error"); }
+          loadApprovals();
+        };
+        row.appendChild(gr);
+      }
+      d.appendChild(row);
     }
     box.appendChild(d);
+  }
+  await renderGrants(box);
+}
+
+// 本会话**已记住**的授权（可撤销）。作用域 = 当前会话（ADR 口径：不跨会话）。
+async function renderGrants(box) {
+  const cid = activeConvo;
+  if (!cid) return;
+  let res;
+  try { res = await invoke("grants_list", { convoId: cid }); }
+  catch (e) { return; }
+  const rows = (res.grants || []).filter((g) => !g.revoked);
+  const sec = el("div", ""); sec.className = "set-h";
+  sec.textContent = "本会话已记住的授权 " + rows.length;
+  box.appendChild(sec);
+  if (!rows.length) {
+    const hint = el("p", "还没有。批准待批调用时点「记住这一类」，以后同类调用（同一会话）不再询问。");
+    hint.className = "set-hint";
+    box.appendChild(hint);
+    return;
+  }
+  for (const g of rows) {
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(el("code", g.tool_prefix));
+    const rm = el("button", "撤销"); rm.className = "mini-btn";
+    rm.onclick = async () => {
+      try { await invoke("grant_revoke", { grantId: g.id }); toast("已撤销：" + g.tool_prefix, "info"); }
+      catch (e) { toast("撤销失败：" + e, "error"); }
+      loadApprovals();
+    };
+    row.appendChild(rm);
+    box.appendChild(row);
   }
 }

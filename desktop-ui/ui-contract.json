@@ -33,7 +33,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 29385
+      "bytes": 31405
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -45,7 +45,7 @@
     },
     {
       "file": "11-script-genui.html",
-      "bytes": 14492
+      "bytes": 15251
     },
     {
       "file": "12-script-boot.html",
@@ -54,20 +54,20 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 187211,
+    "bytes": 189990,
     "ids": 98,
     "interactive": 49,
     "actions": 16,
-    "invokes": 55,
+    "invokes": 59,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 63,
+    "handlers": 66,
     "findings_blocking": 0,
     "findings_info": 2
   },
   "rust": {
-    "handler_count": 63,
+    "handler_count": 66,
     "commands": [
       "approvals_pending",
       "approve_finding",
@@ -88,6 +88,9 @@
       "deny_finding",
       "diagnostics",
       "get_surfaces",
+      "grant_from_finding",
+      "grant_revoke",
+      "grants_list",
       "mcp_list",
       "mcp_set_disabled",
       "memory_clear",
@@ -1631,7 +1634,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 550,
+      "line": 552,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1643,10 +1646,46 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 556,
+      "line": 558,
       "has_args": true,
       "args_keys": [
         "findingId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "grant_from_finding",
+      "part": "08-script-loaders.html",
+      "line": 568,
+      "has_args": true,
+      "args_keys": [
+        "findingId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "grants_list",
+      "part": "08-script-loaders.html",
+      "line": 586,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "grant_revoke",
+      "part": "08-script-loaders.html",
+      "line": 603,
+      "has_args": true,
+      "args_keys": [
+        "grantId"
       ],
       "args_parsed": true,
       "has_spread": false,
@@ -2011,7 +2050,7 @@
     {
       "cmd": "approve_finding",
       "part": "11-script-genui.html",
-      "line": 93,
+      "line": 95,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2023,7 +2062,19 @@
     {
       "cmd": "deny_finding",
       "part": "11-script-genui.html",
-      "line": 99,
+      "line": 101,
+      "has_args": true,
+      "args_keys": [
+        "findingId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "grant_from_finding",
+      "part": "11-script-genui.html",
+      "line": 111,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2035,7 +2086,7 @@
     {
       "cmd": "open_local_terminal",
       "part": "11-script-genui.html",
-      "line": 254,
+      "line": 268,
       "has_args": true,
       "args_keys": [
         "cwd"
@@ -2047,7 +2098,7 @@
     {
       "cmd": "screen_snapshot",
       "part": "11-script-genui.html",
-      "line": 271,
+      "line": 285,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,

@@ -2258,6 +2258,9 @@ fn gate(
                         "convo": convo_id,
                         "name": call.name.as_str(),
                         "args": call.args,
+                        // 可被「记住这一类」授权的键（agent 侧算 ⇒ 前端不能自造；
+                        // 与 nt_store_grants 的前缀口径同源，见 ADR §3.3）。
+                        "grant_key": grant_key(call),
                         "rule": rule,
                     });
                     let _ = store.record_approval_finding(
