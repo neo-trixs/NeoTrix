@@ -94,28 +94,24 @@ fn read_shared_strings<R: Read + std::io::Seek>(
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(quick_xml::events::Event::Start(ref e))
-            | Ok(quick_xml::events::Event::Empty(ref e)) => {
-                if e.name().as_ref() == b"t" {
+            | Ok(quick_xml::events::Event::Empty(ref e))
+                if e.name().as_ref() == b"t" => {
                     in_t = true;
                     current.clear();
                 }
-            }
-            Ok(quick_xml::events::Event::Text(ref t)) => {
-                if in_t {
+            Ok(quick_xml::events::Event::Text(ref t))
+                if in_t => {
                     current.push_str(&String::from_utf8_lossy(&t.clone().into_inner()));
                 }
-            }
-            Ok(quick_xml::events::Event::CData(ref t)) => {
-                if in_t {
+            Ok(quick_xml::events::Event::CData(ref t))
+                if in_t => {
                     current.push_str(&String::from_utf8_lossy(t.as_ref()));
                 }
-            }
-            Ok(quick_xml::events::Event::End(ref e)) => {
-                if e.name().as_ref() == b"t" && in_t {
+            Ok(quick_xml::events::Event::End(ref e))
+                if e.name().as_ref() == b"t" && in_t => {
                     strings.push(std::mem::take(&mut current));
                     in_t = false;
                 }
-            }
             Ok(quick_xml::events::Event::Eof) => break,
             Err(_) => break,
             _ => {}
@@ -191,16 +187,14 @@ fn read_sheet<R: Read + std::io::Seek>(
                 }
                 _ => {}
             },
-            Ok(quick_xml::events::Event::Text(ref t)) => {
-                if in_v {
+            Ok(quick_xml::events::Event::Text(ref t))
+                if in_v => {
                     current_value.push_str(&String::from_utf8_lossy(&t.clone().into_inner()));
                 }
-            }
-            Ok(quick_xml::events::Event::CData(ref t)) => {
-                if in_v {
+            Ok(quick_xml::events::Event::CData(ref t))
+                if in_v => {
                     current_value.push_str(&String::from_utf8_lossy(t.as_ref()));
                 }
-            }
             Ok(quick_xml::events::Event::End(ref e)) => {
                 match e.name().as_ref() {
                     b"v" => {
@@ -220,11 +214,10 @@ fn read_sheet<R: Read + std::io::Seek>(
                         }
                         in_c = false;
                     }
-                    b"row" => {
-                        if !current_row.is_empty() {
+                    b"row"
+                        if !current_row.is_empty() => {
                             grid.push(std::mem::take(&mut current_row));
                         }
-                    }
                     _ => {}
                 }
             }

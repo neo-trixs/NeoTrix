@@ -349,7 +349,7 @@ impl _SkillRetriever {
 
         // 合并分数
         let mut results = Vec::new();
-        for ((name, bi_score), rerank_score) in top_candidates.into_iter().zip(rerank_scores.into_iter()) {
+        for ((name, bi_score), rerank_score) in top_candidates.into_iter().zip(rerank_scores) {
             let combined = (0.7 * bi_score + 0.3 * rerank_score) as f64;
             if combined >= query.min_score {
                 let emb = self.embeddings.lock().unwrap_or_else(|e| e.into_inner()).get(&name).cloned();

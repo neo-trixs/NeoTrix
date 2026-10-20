@@ -42,16 +42,14 @@ impl SearchNormalizer {
         let mut normalized: Vec<Quality> = qualities.to_vec();
         // 根据源的能力调整
         match source {
-            "kugou" => {
-                if !normalized.contains(&Quality::Flac) {
+            "kugou"
+                if !normalized.contains(&Quality::Flac) => {
                     normalized.push(Quality::Flac);
                 }
-            }
-            "kuwo" => {
-                if !normalized.contains(&Quality::Flac24bit) {
+            "kuwo"
+                if !normalized.contains(&Quality::Flac24bit) => {
                     normalized.push(Quality::Flac24bit);
                 }
-            }
             _ => {}
         }
         normalized.sort_by_key(|b| std::cmp::Reverse(b.bitrate()));

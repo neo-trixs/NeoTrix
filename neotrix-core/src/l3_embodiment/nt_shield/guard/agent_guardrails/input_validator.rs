@@ -672,17 +672,15 @@ fn tunnel_or_reverse_shell_at(input_lower: &str, depth: usize) -> Option<(&'stat
                     return Some(("tunnel", "socat listener".to_string()));
                 }
             }
-            "ssh" | "autossh" | "plink" => {
+            "ssh" | "autossh" | "plink"
                 // `-R` 反向转发 / `-D` SOCKS 都是**建立外部通道**。
-                if has_short_flag(&seg, 'r') || has_short_flag(&seg, 'd') {
+                if (has_short_flag(&seg, 'r') || has_short_flag(&seg, 'd')) => {
                     return Some(("tunnel", format!("{cmd} reverse/socks flag")));
                 }
-            }
-            "powershell" | "powershell.exe" => {
-                if seg.contains("-enc") || seg.contains("-encodedcommand") {
+            "powershell" | "powershell.exe"
+                if (seg.contains("-enc") || seg.contains("-encodedcommand")) => {
                     return Some(("reverse_shell", "powershell encoded command".to_string()));
                 }
-            }
             "mkfifo" => has_mkfifo = true,
             _ => {}
         }

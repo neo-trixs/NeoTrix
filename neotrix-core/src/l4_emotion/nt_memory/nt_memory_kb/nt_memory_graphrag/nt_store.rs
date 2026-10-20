@@ -382,7 +382,7 @@ impl GraphRagStore {
                 for e in local
                     .entities
                     .into_iter()
-                    .chain(global.entities.into_iter())
+                    .chain(global.entities)
                 {
                     if seen_entities.insert(e.id.clone()) {
                         merged_entities.push(e);
@@ -391,7 +391,7 @@ impl GraphRagStore {
                 for r in local
                     .relations
                     .into_iter()
-                    .chain(global.relations.into_iter())
+                    .chain(global.relations)
                 {
                     if seen_relations.insert(r.id.clone()) {
                         merged_relations.push(r);

@@ -233,7 +233,7 @@ impl _VideoPromptCache {
         // 如果还是超容量，按访问次数淘汰
         if self.entries.len() >= self.config.max_entries {
             let mut entries: Vec<_> = self.entries.iter().collect();
-            entries.sort_by(|a, b| a.1.access_count.cmp(&b.1.access_count));
+            entries.sort_by_key(|a| a.1.access_count);
 
             let to_remove_count = self.entries.len() - self.config.max_entries + 1000;
             let keys_to_remove: Vec<_> = entries

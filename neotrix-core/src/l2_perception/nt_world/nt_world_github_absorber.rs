@@ -678,7 +678,7 @@ impl GitHubAbsorber {
             .cloned()
             .collect();
 
-        candidates.sort_by(|a, b| a.path.len().cmp(&b.path.len()));
+        candidates.sort_by_key(|a| a.path.len());
         candidates.truncate(30);
         candidates
     }

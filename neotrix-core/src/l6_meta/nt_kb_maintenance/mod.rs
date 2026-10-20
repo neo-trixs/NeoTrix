@@ -191,7 +191,7 @@ fn step_archive_empty_content(
         params![now_secs()],
     )?;
     tx.commit()?;
-    report.archived_empty_nodes = affected as usize;
+    report.archived_empty_nodes = affected;
     Ok(())
 }
 
@@ -267,7 +267,7 @@ fn step_dedup_urls(
         params![now_secs()],
     )?;
     tx.commit()?;
-    report.deduped_urls = affected as usize;
+    report.deduped_urls = affected;
     Ok(())
 }
 

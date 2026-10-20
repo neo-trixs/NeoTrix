@@ -64,11 +64,10 @@ impl ResponseParser {
         reply: &mut Vec<String>,
     ) {
         match obj {
-            serde_json::Value::String(s) => {
-                if !s.is_empty() {
+            serde_json::Value::String(s)
+                if !s.is_empty() => {
                     reply.push(s.clone());
                 }
-            }
             serde_json::Value::Array(arr) => {
                 for item in arr {
                     Self::extract_from_json(item, _thinking, reply);

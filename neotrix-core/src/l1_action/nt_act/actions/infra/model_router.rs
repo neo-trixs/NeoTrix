@@ -277,7 +277,7 @@ impl ModelRouter {
             })
             .collect();
 
-        candidates.sort_by(|a, b| a.2.order_number.cmp(&b.2.order_number));
+        candidates.sort_by_key(|a| a.2.order_number);
 
         candidates
             .first()

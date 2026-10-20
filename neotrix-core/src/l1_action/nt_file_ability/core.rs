@@ -531,13 +531,12 @@ impl FileAbility {
             let chunk_size =
                 u32::from_le_bytes(data[pos + 4..pos + 8].try_into().unwrap_or([0; 4])) as usize;
             match &data[pos..pos + 4] {
-                b"fmt " if byte_rate == 0 => {
-                    if pos + 16 + 8 <= data.len() {
+                b"fmt " if byte_rate == 0
+                    && pos + 16 + 8 <= data.len() => {
                         byte_rate = u32::from_le_bytes(
                             data[pos + 16..pos + 20].try_into().unwrap_or([0; 4]),
                         );
                     }
-                }
                 b"data" => {
                     data_len =
                         u32::from_le_bytes(data[pos + 4..pos + 8].try_into().unwrap_or([0; 4]));

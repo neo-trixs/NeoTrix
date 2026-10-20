@@ -439,11 +439,10 @@ fn parse_feed(xml: &str, source_id: &str) -> Result<Vec<SubscriptionItem>, Strin
                         "content" => content.push_str(&text),
                         "pubdate" => pub_date.push_str(&text),
                         "category" => tags.push(text),
-                        "id" if is_atom => {
-                            if link.is_empty() {
+                        "id" if is_atom
+                            && link.is_empty() => {
                                 link = text;
                             }
-                        }
                         _ => {}
                     }
                 }

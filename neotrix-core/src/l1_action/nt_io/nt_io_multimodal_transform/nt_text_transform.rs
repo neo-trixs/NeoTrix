@@ -742,11 +742,7 @@ pub fn render_latex_inline(raw: &str) -> Option<String> {
     let t = raw.trim();
     let inner = if let Some(x) = t.strip_prefix("$$").and_then(|r| r.strip_suffix("$$")) {
         x
-    } else if let Some(x) = t.strip_prefix('$').and_then(|r| r.strip_suffix('$')) {
-        x
-    } else {
-        return None;
-    };
+    } else { t.strip_prefix('$').and_then(|r| r.strip_suffix('$'))? };
     let out = render_latex_ascii(inner)?;
     if out.contains('\n') {
         return None;

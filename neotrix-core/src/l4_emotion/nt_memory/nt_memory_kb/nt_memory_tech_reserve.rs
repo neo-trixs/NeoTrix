@@ -448,7 +448,7 @@ impl TechReserveStore {
             }
         }
 
-        gaps.sort_by(|a, b| a.priority.cmp(&b.priority));
+        gaps.sort_by_key(|a| a.priority);
         gaps
     }
 

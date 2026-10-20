@@ -94,11 +94,10 @@ fn extract_docx_paragraphs(xml: &[u8]) -> (Vec<String>, bool) {
                     }
                 }
             }
-            Ok(Event::Text(t)) => {
-                if in_body && in_paragraph {
+            Ok(Event::Text(t))
+                if in_body && in_paragraph => {
                     cur.push_str(&String::from_utf8_lossy(&t));
                 }
-            }
             Ok(Event::Empty(e)) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 if in_body && in_paragraph {

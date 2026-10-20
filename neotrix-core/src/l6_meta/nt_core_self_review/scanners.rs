@@ -641,7 +641,7 @@ pub fn count_pub_fn_without_goal_doc(dir: &Path) -> usize {
                     continue;
                 }
                 let mut has_goal = false;
-                for j in (0.max(i.saturating_sub(10)))..i {
+                for j in i.saturating_sub(10)..i {
                     let d = lines[j].trim();
                     if d.starts_with("///") {
                         if d.contains("Returns")

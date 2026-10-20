@@ -144,7 +144,7 @@ impl MultiRegionScheduler {
                 candidates.sort_by(|a, b| a.latency_ms.partial_cmp(&b.latency_ms).unwrap_or(std::cmp::Ordering::Equal));
             }
             RegionalStrategy::CostFirst => {
-                candidates.sort_by(|a, b| a.cost_tier.cmp(&b.cost_tier));
+                candidates.sort_by_key(|a| a.cost_tier);
             }
             RegionalStrategy::AvailabilityFirst => {
                 candidates.sort_by(|a, b| b.availability_percent.partial_cmp(&a.availability_percent).unwrap_or(std::cmp::Ordering::Equal));

@@ -688,7 +688,7 @@ fn shrink_log(content: &str, config: ShrinkConfig) -> Option<String> {
         important += 1;
         priority
             .entry(idx)
-            .and_modify(|existing| *existing = (*existing).min(0))
+            .and_modify(|existing| *existing = 0)
             .or_insert(0);
         let start = idx.saturating_sub(2);
         let end = (idx + 3).min(lines.len());

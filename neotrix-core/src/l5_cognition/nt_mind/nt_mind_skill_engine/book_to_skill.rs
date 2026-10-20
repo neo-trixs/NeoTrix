@@ -258,7 +258,7 @@ impl BookToSkill {
     pub fn discover_candidates(&self, input: &BookInput) -> Vec<_SkillCandidate> {
         self.normalize(input)
             .iter()
-            .take(self.max_candidates.max(0))
+            .take(self.max_candidates)
             .map(|ch| _SkillCandidate {
                 name: clean_chapter_title(&ch.title),
                 source_chapters: vec![ch.order],

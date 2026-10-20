@@ -179,7 +179,7 @@ impl NtArchiveTrain {
             out.push((d, c));
         }
         // 小域先行、bulk 垫底：精华先炼，大 bulk 放最后
-        out.sort_by(|a, b| a.1.cmp(&b.1));
+        out.sort_by_key(|a| a.1);
         Ok(out)
     }
 

@@ -531,8 +531,8 @@ impl LlmProvider for AnthropicProvider {
                                 Ok(v) => {
                                     usage_accum.observe(&v);
                                     match v["type"].as_str() {
-                                        Some("content_block_start") => {
-                                            if v["content_block"]["type"].as_str() == Some("tool_use") {
+                                        Some("content_block_start")
+                                            if v["content_block"]["type"].as_str() == Some("tool_use") => {
                                                 in_tool_block = true;
                                                 current_tool_input.clear();
                                                 let id = v["content_block"]["id"].as_str().unwrap_or("").to_string();
@@ -547,7 +547,6 @@ impl LlmProvider for AnthropicProvider {
                                                     call_type: Some("function".to_string()),
                                                 });
                                             }
-                                        }
                                         Some("content_block_delta") => {
                                             if in_tool_block && v["delta"]["type"].as_str() == Some("input_json_delta") {
                                                 if let Some(partial) = v["delta"]["partial_json"].as_str() {
@@ -564,8 +563,8 @@ impl LlmProvider for AnthropicProvider {
                                                 })).await;
                                             }
                                         }
-                                        Some("content_block_stop") => {
-                                            if in_tool_block {
+                                        Some("content_block_stop")
+                                            if in_tool_block => {
                                                 // Finalize the current tool call with accumulated input
                                                 if let Some(last) = tool_calls.last_mut() {
                                                     if let Some(ref mut f) = last.function {
@@ -575,12 +574,11 @@ impl LlmProvider for AnthropicProvider {
                                                 in_tool_block = false;
                                                 current_tool_input.clear();
                                             }
-                                        }
-                                        Some("message_delta") => {
+                                        Some("message_delta")
                                             // Final message — emit tool_calls if any
                                             // （usage 已收齐：输入侧来自 message_start，
                                             //   output 来自本事件 usage.output_tokens）
-                                            if !tool_calls.is_empty() {
+                                            if !tool_calls.is_empty() => {
                                                 let _ = tx.send(Ok(LlmResponse {
                                                     content: String::new(),
                                                     model: model_name.clone(),
@@ -592,7 +590,6 @@ impl LlmProvider for AnthropicProvider {
                                                 usage_emitted = true;
                                                 tool_calls.clear();
                                             }
-                                        }
                                         Some("message_stop") => {
                                             // 终块决策见 terminal_emit：
                                             // ⛔ 已发过带 usage 的终块 ⇒ None（防求和方双计）。

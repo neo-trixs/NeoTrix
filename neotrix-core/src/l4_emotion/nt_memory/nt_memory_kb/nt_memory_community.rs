@@ -565,7 +565,7 @@ impl CommunityDetector {
             })
             .collect();
 
-        communities.sort_by(|a, b| a.id.0.cmp(&b.id.0));
+        communities.sort_by_key(|a| a.id.0);
 
         // Link parent-child between current level and previous
         if level > 0 && !hierarchy.levels.is_empty() {

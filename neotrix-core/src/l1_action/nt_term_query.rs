@@ -222,16 +222,14 @@ pub(crate) fn resolve(
     let mut area_px = None;
     for (kind, seq) in records {
         match kind {
-            ReplyKind::PrimaryDeviceAttributes => {
-                if da1_has_sixel(seq) {
+            ReplyKind::PrimaryDeviceAttributes
+                if da1_has_sixel(seq) => {
                     sixel_ok = true;
                 }
-            }
-            ReplyKind::KittyGraphicsReply => {
-                if kitty_reply_ok(seq) {
+            ReplyKind::KittyGraphicsReply
+                if kitty_reply_ok(seq) => {
                     kitty_ok = true;
                 }
-            }
             ReplyKind::CellPixels => {
                 if let Some(dims) = pixel_report_dims(seq) {
                     cell_px = Some(dims);

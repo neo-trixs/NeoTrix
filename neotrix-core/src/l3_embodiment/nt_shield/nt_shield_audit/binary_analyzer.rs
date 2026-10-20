@@ -140,25 +140,19 @@ impl BinaryAnalyzer {
 
     fn extract_entry_point(data: &[u8], format: BinaryFormat) -> u64 {
         match format {
-            BinaryFormat::ELF32 => {
-                if data.len() >= 28 {
+            BinaryFormat::ELF32
+                if data.len() >= 28 => {
                     u32::from_le_bytes([data[24], data[25], data[26], data[27]]) as u64
-                } else {
-                    0
                 }
-            }
-            BinaryFormat::ELF64 => {
-                if data.len() >= 32 {
+            BinaryFormat::ELF64
+                if data.len() >= 32 => {
                     u64::from_le_bytes([
                         data[24], data[25], data[26], data[27], data[28], data[29], data[30],
                         data[31],
                     ])
-                } else {
-                    0
                 }
-            }
-            BinaryFormat::PE32 | BinaryFormat::PE64 => {
-                if data.len() >= 0x40 {
+            BinaryFormat::PE32 | BinaryFormat::PE64
+                if data.len() >= 0x40 => {
                     let off = u32::from_le_bytes([data[0x3C], data[0x3D], data[0x3E], data[0x3F]])
                         as usize;
                     let opt = off + 24;
@@ -172,10 +166,7 @@ impl BinaryAnalyzer {
                     } else {
                         0
                     }
-                } else {
-                    0
                 }
-            }
             _ => 0,
         }
     }

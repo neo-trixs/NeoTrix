@@ -328,8 +328,8 @@ impl ContextEngine {
             let trimmed = line.trim();
 
             match ext {
-                "rs" => {
-                    if trimmed.starts_with("pub fn ") || trimmed.starts_with("fn ") {
+                "rs"
+                    if (trimmed.starts_with("pub fn ") || trimmed.starts_with("fn ")) => {
                         let name = trimmed
                             .split_whitespace()
                             .nth(2)
@@ -349,9 +349,8 @@ impl ContextEngine {
                             is_public: trimmed.starts_with("pub fn"),
                         });
                     }
-                }
-                "ts" | "js" => {
-                    if trimmed.starts_with("function ") || trimmed.starts_with("export function ") {
+                "ts" | "js"
+                    if (trimmed.starts_with("function ") || trimmed.starts_with("export function ")) => {
                         let name = trimmed
                             .split_whitespace()
                             .nth(1)
@@ -371,7 +370,6 @@ impl ContextEngine {
                             is_public: trimmed.starts_with("export"),
                         });
                     }
-                }
                 _ => {}
             }
         }
@@ -503,17 +501,16 @@ impl ContextEngine {
             let trimmed = line.trim();
 
             match ext {
-                "rs" => {
-                    if trimmed.starts_with("use ") {
+                "rs"
+                    if trimmed.starts_with("use ") => {
                         let module = trimmed
                             .trim_start_matches("use ")
                             .trim_end_matches(';')
                             .to_string();
                         imports.push(module);
                     }
-                }
-                "ts" | "js" => {
-                    if trimmed.starts_with("import ") {
+                "ts" | "js"
+                    if trimmed.starts_with("import ") => {
                         let module = trimmed
                             .trim_start_matches("import ")
                             .split("from")
@@ -527,9 +524,8 @@ impl ContextEngine {
                             imports.push(module);
                         }
                     }
-                }
-                "py" => {
-                    if trimmed.starts_with("import ") || trimmed.starts_with("from ") {
+                "py"
+                    if (trimmed.starts_with("import ") || trimmed.starts_with("from ")) => {
                         let module = trimmed
                             .trim_start_matches("import ")
                             .trim_start_matches("from ")
@@ -541,7 +537,6 @@ impl ContextEngine {
                             imports.push(module);
                         }
                     }
-                }
                 _ => {}
             }
         }
@@ -557,22 +552,20 @@ impl ContextEngine {
             let trimmed = line.trim();
 
             match ext {
-                "rs" => {
-                    if trimmed.starts_with("pub ") {
+                "rs"
+                    if trimmed.starts_with("pub ") => {
                         if let Some(name) = trimmed.split_whitespace().nth(2) {
                             let name = name.split('(').next().unwrap_or(name).to_string();
                             exports.push(name);
                         }
                     }
-                }
-                "ts" | "js" => {
-                    if trimmed.starts_with("export ") {
+                "ts" | "js"
+                    if trimmed.starts_with("export ") => {
                         if let Some(name) = trimmed.split_whitespace().nth(1) {
                             let name = name.split('(').next().unwrap_or(name).to_string();
                             exports.push(name);
                         }
                     }
-                }
                 _ => {}
             }
         }
