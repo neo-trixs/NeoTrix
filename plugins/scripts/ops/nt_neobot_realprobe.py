@@ -773,6 +773,9 @@ def run_r4(proc, db, win, wid, evid, rec):
 
 # ─────────────────── R5–R8：面板 / 插件 v2 / 端点表单 / 审批闭环（2026-10-19 增） ───────────────────
 
+# S3 新增：探针用的假 MCP server 名（面板可见性断言用）。
+MCP_PROBE_SERVER = "probe-echo"
+
 R6_PLUGIN_NAME = "r6probe"
 # PluginManifest 必填 = name + command（nt_plugins.rs「PluginManifest」字段区，无 serde default）；
 # 缺 description/input_schema/authority + schema_version=0 ⇒ 应出 4 缺口（含 2 阻断）。
@@ -822,6 +825,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TOOL_CALL = __TOOL_CALL_JSON__
 PORT = int(sys.argv[1])
+BODIES_PATH = sys.argv[2] if len(sys.argv) > 2 else ""
 count = 0
 
 class H(BaseHTTPRequestHandler):
@@ -837,7 +841,14 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         global count
         n = int(self.headers.get("Content-Length") or 0)
-        self.rfile.read(n)
+        raw = self.rfile.read(n)
+        # S3 断言 oracle：把**收到的请求体**逐行落盘（跨轮工具事实/多模态
+        # 部件都只能从「模型实际收到的请求」里看，DB 与 UI 都看不到）。
+        try:
+            with open(BODIES_PATH, "ab") as fh:
+                fh.write(raw + b"\\n")
+        except Exception:
+            pass
         count += 1
         if count == 1:
             self._send(TOOL_CALL)
@@ -866,8 +877,10 @@ class ModelStub:
         self.log = open(logpath, "wb")
         self.script = Path(logpath).parent / f"model-stub-{port}.py"
         self.script.write_text(stub_source(), encoding="utf-8")
+        # 请求体落盘路径（与桩日志同目录）⇒ 主窗可用它断言「模型实际收到了什么」。
+        self.bodies = Path(logpath).parent / f"model-stub-{port}.bodies.jsonl"
         self.proc = subprocess.Popen(
-            [sys.executable, str(self.script), str(port)],
+            [sys.executable, str(self.script), str(port), str(self.bodies)],
             stdout=self.log, stderr=self.log, start_new_session=True,
         )
 
@@ -914,6 +927,28 @@ def cli_round(cli, tmpd, port, convo_id, evid, tag):
     })
     r = sh([str(cli), "run", "-x", "go", "--convo", convo_id], timeout=180, env=env)
     (Path(evid) / f"r8-{tag}.log").write_text(
+        f"rc={r.returncode}\n--- stdout ---\n{r.stdout}\n--- stderr ---\n{r.stderr}\n",
+        encoding="utf-8")
+    return r
+
+
+def cli_round_smart(cli, tmpd, port, convo_id, evid, tag):
+    """R9 一轮：**默认策略**（不设 NEOBOT_POLICY）的 CLI 轮。
+
+    ⚠️ 为什么不用 `cli_round`（它写死 plan 策略）：plan 档下工具调用**被挂起**
+    （等人工批准）⇒ 工具**不执行** ⇒ 工具事实**不产生** ⇒ 跨轮记忆断言无从谈起。
+    ⇒ R9 用默认（智能）档：桩首 POST 的 `bash echo …` 属只读白名单 ⇒ 真执行。
+    """
+    env = cli_env(tmpd)
+    env.update({
+        "NEOBOT_ENGINE": "http",
+        "NEOBOT_BASE_URL": f"http://127.0.0.1:{port}/v1",
+        "NEOBOT_MODEL": "stub-model",
+        "NEOBOT_ACTOR": "human",
+    })
+    env.pop("NEOBOT_POLICY", None)
+    r = sh([str(cli), "run", "-x", "go", "--convo", convo_id], timeout=180, env=env)
+    (Path(evid) / f"r9-{tag}.log").write_text(
         f"rc={r.returncode}\n--- stdout ---\n{r.stdout}\n--- stderr ---\n{r.stderr}\n",
         encoding="utf-8")
     return r
@@ -1030,6 +1065,24 @@ def seed_plugin(tmpd, rec):
     rec.step("R6 种子插件（最小合法 manifest）", True, f"{p} ← {R6_SEED}")
 
 
+def seed_mcp(tmpd, rec):
+    """种一个**假** MCP server（面板可读面用）。
+
+    ⚠️ 命令用 `/usr/bin/true`：桌面启动会后台握手 MCP 工具面（会 spawn）⇒
+    用 true 让握手**秒失败**（工具面为空），但**注册**仍发生 ⇒ 面板显示
+    「已注册」+ server 名。不留孤儿进程、不真握手。
+    """
+    p = Path(tmpd) / "mcp.json"
+    body = json.dumps({"servers": [{
+        "name": MCP_PROBE_SERVER,
+        "command": "/usr/bin/true",
+        "args": [],
+        "description": "探针用假 MCP server（不真握手）",
+    }]}, ensure_ascii=False, indent=2)
+    p.write_text(body, encoding="utf-8")
+    rec.step("R6 种子 MCP server（假命令，注册即可见）", True, f"{p} ← {body[:80]}…")
+
+
 def run_r6(pid, wid, evid, rec, tmpd):
     """R6：插件 tab 卡渲染 + 缺口展开 + 隔离/恢复往返（安装面见 run_r6_install）。"""
     evid = Path(evid)
@@ -1045,6 +1098,22 @@ def run_r6(pid, wid, evid, rec, tmpd):
     rec.step("R6 卡片渲染（名 + 计数行）", bool(name_el and sum_el),
              f"『{R6_PLUGIN_NAME}』={'有' if name_el else '无'}；『已加载 1 · 已隔离 0』={'有' if sum_el else '无'}")
     if not (name_el and sum_el):
+        return False
+    # S3：MCP 面板可见性（本轮新增面）—— 设置面「插件」tab 里必须有 MCP 区块，
+    # 且种下的 server 名可见（注册态由桌面启动时的 init_mcp_bridge 决定）。
+    # ⚠️ MCP 区块是**异步**渲染（renderSettingsMcp 是 async invoke）⇒ 断言前
+    #    先等它出现（AX 快照紧跟开 tab 可能还没到）。
+    def _mcp_ready():
+        els = ax_elements_ext(pid)
+        return els if (find_any(els, "MCP 服务器") and find_any(els, MCP_PROBE_SERVER)) else None
+
+    ax = wait_until(_mcp_ready, 3.0, 0.6) or ax
+    mcp_head = find_any(ax, "MCP 服务器")
+    mcp_name = find_any(ax, MCP_PROBE_SERVER)
+    rec.step("R6 MCP 面板（MCP 区块 + server 行可见）", bool(mcp_head and mcp_name),
+             f"『MCP 服务器』={'有' if mcp_head else '无'}；『{MCP_PROBE_SERVER}』="
+             f"{'有' if mcp_name else '无'}")
+    if not (mcp_head and mcp_name):
         return False
     det = find_any(ax, "契约缺口")
     if not det:
@@ -1741,6 +1810,8 @@ def run_live(args):
             print(f"\n⇒ R8 会话建不出来（run --convo 需已存在 id）；证据：{evid}")
             return 1
         rec.step("R8 会话创建（convo group）", True, f"convo={r8_convo}")
+        # S3：先种 MCP server（桌面启动时 init_mcp_bridge 注册 ⇒ 面板可见）。
+        seed_mcp(tmpd, rec)
         stub1 = ModelStub(pick_free_port_avoid(port), evid / "stub-round1.log")
         if not stub1.wait_up(8):
             rec.step("R8 桩（round1）", False, f":{stub1.port} 起不来")
@@ -2068,6 +2139,54 @@ def run_live(args):
         ok_r2 = run_r8_round2(cli, tmpd, stub2.port, r8_convo, evid, rec, db, r8_fid)
         stub2.kill()
         if not ok_r2:
+            rec.report()
+            return 1
+
+        # ── R9 跨轮工具记忆（2026-10-20 新增）──
+        #    判据两段：① 工具**真执行** ⇒ DB 里有工具事实行；
+        #    ② 下一轮的**请求体**带事实块 ⇒ 模型真的「记得」上一轮做过什么。
+        #    oracle：DB（convo_tool_facts）+ 桩落盘的请求体（DB 与 UI 都看不到请求）。
+        r9_convo, why9 = create_convo(cli, tmpd, "r9facts")
+        if not r9_convo:
+            rec.step("R9 建会话", False, f"建会话失败：{why9}")
+            rec.report()
+            return 1
+        stub_r9a = ModelStub(pick_free_port_avoid(port), evid / "stub-r9a.log")
+        if not stub_r9a.wait_up(8):
+            rec.step("R9 桩（a）", False, f":{stub_r9a.port} 起不来")
+            rec.report()
+            return 2
+        cli_round_smart(cli, tmpd, stub_r9a.port, r9_convo, evid, "roundA")
+        stub_r9a.kill()
+        facts_n = 0
+        try:
+            # ⛔ convo_id 来自应用生成的 UUID（不是用户输入）⇒ 拼进 SQL 无注入面。
+            fr = sh(
+                ["sqlite3", str(db),
+                 f"select count(*) from convo_tool_facts where convo_id='{r9_convo}';"],
+                timeout=10)
+            facts_n = int((fr.stdout or "0").strip() or 0)
+        except Exception as e:  # noqa: BLE001
+            rec.step("R9 事实行查询", True, f"查询失败（口径不适用）：{e}")
+        rec.step("R9 工具事实入库（工具真执行）", facts_n >= 1, f"convo_tool_facts 行数={facts_n}")
+        stub_r9b = ModelStub(pick_free_port_avoid(port), evid / "stub-r9b.log")
+        if not stub_r9b.wait_up(8):
+            rec.step("R9 桩（b）", False, f":{stub_r9b.port} 起不来")
+            rec.report()
+            return 2
+        cli_round_smart(cli, tmpd, stub_r9b.port, r9_convo, evid, "roundB")
+        stub_r9b.kill()
+        bodies_hit = []
+        for sp in (getattr(stub_r9b, "bodies", None),):
+            if not sp or not Path(sp).exists():
+                continue
+            for line in Path(sp).read_text(encoding="utf-8", errors="replace").splitlines():
+                if "早前几轮的工具事实" in line:
+                    bodies_hit.append(sp)
+                    break
+        rec.step("R9 跨轮工具记忆：下一轮请求带事实块", bool(bodies_hit),
+                 f"命中请求体文件={bodies_hit or '（无）'}（桩落盘 oracle）")
+        if facts_n < 1 or not bodies_hit:
             rec.report()
             return 1
 
