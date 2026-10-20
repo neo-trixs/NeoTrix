@@ -24,7 +24,17 @@
   - `bc58ecb` deploy: validate Caddyfile and record the verification boundary
   - `80e4d6a` docs: state the count scope and working-tree boundary
   - `75bf5d8` docs: add status snapshot and complete follow-up task list
-- [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**22 passed**：domain 4、store 5、API unit 8、real-server E2E 5）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
+  - `b07753f` docs: align roadmap with the platform-side A-F task list
+  - `7a7b77a` feat(auth): enforce token expiry, revocation, and last-used tracking
+  - `dc9f148` test: build the router from one route table and gate the HTTP contract
+- [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
+- [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
+  - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
+  - 路由表单一真源（`routes::route_table()`，宏把方法名与 handler 绑死）+ 契约门 `tests/contract.rs`（表 ↔ OpenAPI 文档 ↔ 活服务三方双向）；
+  - 版本号暴露到 `/v1/auth/me`；`CHANGELOG.md` + `make release` + `make contract`；部署 env 增加 `TRADE_BOOTSTRAP_TOKEN_TTL_SECONDS`。
+  - **先红后绿实证**：契约门首跑即抓两处真 bug（路径抽取器吞 `/`；小写方法名上线路变成非标准方法→405）。
+  - **变异证据（探针已全部还原）**：① 去掉过期过滤 ⇒ store 单测 + E2E 双红；② 文档删一条已服务路由 ⇒ 契约门红；③ 文档加幽灵路由 ⇒ 契约门红。
+- [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
 - [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、`ROADMAP`（状态快照 + 完整后续任务清单，G0–G9 共 7 组）、4 个 ADR、独立切割 lessons。
 - [x] 部署骨架：Dockerfile（多阶段、UID 10001）+ Compose（`read_only: true`、`cap_drop: ALL`、**API 不 publish 端口**，Caddy 才 80/443）、Caddyfile（Caddy v2.8.4 `caddy validate` 通过）、`.env.example`、smoke/backup/restore 脚本、Makefile、GitHub Actions。
@@ -74,6 +84,7 @@
 - 读 `docs/DEPLOYMENT.md` 的 “Validation status” 再动手：不要把 Caddy 语法通过当成部署通过。
 - 不要从 NeoTrix 内嵌树整包搬代码；按 `docs/MIGRATION-INVENTORY.md` 的 keep/drop/rewrite 表和依赖切割清单做。
 - 不要提交 `.neotrix/capability_registry.json`、`TODO.yml`、`desktop-ui/src/main.rs` 等他窗 WIP。
+- ⛔ **不要把 `nt-trade` 源码推到 GitHub**（2026-10-20 用户指令，硬规）：该仓只本地开发，`push.default=nothing`；需要服务端副本时走自建 GitLab/Gitea 或内网镜像。
 - `/private/tmp/nt_cut/embedded-L01-L02.patch` 是临时参考；若要长期保留，复制到受控归档。
 - `nt-trade` 只有本地提交，没有 remote/push；需要时先决定远端与发布 tag。
 
@@ -113,7 +124,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 9 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8）。
+- [x] `git cat-file -t` 核 12 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -129,7 +140,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ `80e4d6a`/`75bf5d8`（本窗自查） | `git cat-file -t <hash>` | 9/9 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 5 个后续提交（本窗自查） | `git cat-file -t <hash>` | 12/12 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
@@ -137,7 +148,8 @@
 | 22 tests | 测试日志 + 源码 mtime 对照 | 8+5+4+5=22，0 failed — PASS |
 | d3 日志 | `grep 'test result'` | 14325 passed / 0 failed — PASS |
 
-- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。\n- `80e4d6a` / `75bf5d8` 为复核后新增的 docs 提交（只改计数口径/工作树边界 + 状态快照与任务清单），本窗用 `git cat-file -t` 自查为 `commit`；不改变前述 5 项技术断言。
+- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。
+- `80e4d6a` / `75bf5d8` 为复核后新增的 docs 提交（只改计数口径/工作树边界 + 状态快照与任务清单），本窗用 `git cat-file -t` 自查为 `commit`；不改变前述 5 项技术断言。
 - 核验发现并已修正的记录问题（技术断言未变）：
   1. §8.1 曾把 0 dirty 的 `nt_fix75` 写进「脏 worktree」列表 — 已改为门实际打印的 4 条路径。
   2. §8.4 的 Caddy 命令漏了两个 env — 已补全为可复跑命令。
