@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-20'
-  total_items: 32
+  total_items: 35
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -512,3 +512,39 @@ items:
     现状：CI 的 desktop job 只做 `cargo build --locked`（能编译）+ 契约门 + realprobe --selftest； 桌面壳的**单测**已在本轮补进 CI（`cargo
     test --bin neobot`）。⛔ 用户已明确「不做官方发布渠道、本机自用」 ⇒ 本条**不阻塞**当前目标；回访条件 = 将来需要给别的机器装一份（自用也可走本地构建配方）。 验收（若将来要做）：CI
     产出可安装的 .app 产物并留档。
+
+- id: trade-d1-minor-columns
+  title: 贸易 D1 金额整数化落库 —— 双写过渡（REAL 列旁加 *_minor INTEGER），⛔ 阻塞于 nt_trade_store.rs 他窗 WIP
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 纯逻辑面已落地（commit 4ef20ef04，Money{minor:i64,exponent:u8} ＋ 十进制 half-up 解析，⛔零 f64，16 测）；
+    落库面待做：九张表的金额列加 *_minor INTEGER ＋ 写路径双写 ＋ 读路径优先 minor ＋ 对账 SQL 差异=0。
+    ⛔ 前置：migrate() 现版只在 schema_version<10 时整段重跑 V1..V10 且只记一个版本号 ⇒ SQLite 无 ADD COLUMN IF NOT EXISTS
+    ⇒ V11 的 ALTER TABLE 重复执行会报 duplicate column ⇒ 必须先改成**逐版本记账**（含 PG 对等门与 migrations/001..003）。
+    验收：cargo test -p neotrix --lib nt_act_trade 绿 ＋ 对账差异=0 ＋ TRADE_PG_DSN 下 nt_trade_pg_e2e 表清单扩列后绿。
+    施工单：docs/plans/2026-10-20-trade-persistence-layer-plan.md。
+
+- id: trade-d2-fx-snapshot-columns
+  title: 贸易 D2 汇率快照落库 —— PO/报价/付款三表各加快照列，结算与退款引用快照而非现查
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 纯逻辑面已落地（commit b9f78df3c，FxSnapshot{rate_minor(1e-6),base_currency,quoted_at,source} ＋ i128 half-up 换算，15 测）。
+    ⛔ 仓内**无外部汇率源** ⇒ rate 只能来自调用方 ⇒ FxSource 须区分 Manual/Api；报价快照要**复制进 PO**（不重查汇率），
+    付款与退款**引用快照**。落库面（列 ＋ 写路径 ＋ 读路径）待 nt_trade_store.rs clean 后按施工单做。
+    验收：单测「落库后改市场汇率，读回快照仍为旧值」＋ 结算/退款带快照不现查。
+
+- id: trade-idempotency-same-transaction
+  title: 贸易 D4 幂等 —— 消除「业务写成功、remember 之前崩溃」的重放窗口期（幂等表并入贸易库或 in-flight 状态机）
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: HTTP 幂等已落地并全绿（commit b9f78df3c 存储层 ＋ 92af1a84f HTTP 层；判据：同键同体重放/异体 409/无键行为不变/
+    存储故障 fail-closed 503；--test nt_trade_web_launch_gate 7 passed）。⛔ **已知缺口**：裁决与业务写**不在同一事务**
+    ⇒ 进程若在「业务写成功、remember 之前」崩溃，重放**仍会再建一单**。两条候选：A 幂等表并入贸易库走同一事务；
+    B 引入 in-flight(PENDING) 占位状态机（重放遇 PENDING ⇒ 409/425 而非重复写），但需处理崩溃后的悬挂行。
+    施工单与方案对比：docs/plans/2026-10-20-trade-persistence-layer-plan.md。
