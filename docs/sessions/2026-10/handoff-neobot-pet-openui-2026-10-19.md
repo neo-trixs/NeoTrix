@@ -155,7 +155,78 @@
     重新可用，下次真实 `absorb` tick 即会扫（9 组 / 49 条）。手跑命令：`neotrix-experience distill`（先 `--dry-run` 看数）。
     ⛔ 未在本窗手工落盘的理由：它会把 49 条原文标 `distilled` 降权（`query` 默认过滤），属**语义性**全局变更，交给既有自动路径更可回溯。
 
+### 3.12 P0 收口轮（2026-10-20 上午～中午）：应用内密钥 + 撤 NSOpenPanel + 本地自用构建
+
+> 本节三条提交全部**已入库**（`2dc3a89d8` 库侧 / `246ad43bf` 桌面 / `48e85889c` 生成物），
+> 归属自查 `git log -S` 0 命中他窗标志物；他窗 WIP（`.neotrix/capability_registry.json`、
+> `crates/nt-jailbreak-detect/**`、`neotrix-core/**` 若干）**未动**。
+
+**① 应用内密钥存储（用户新令：GUI 必须能自己写密钥）**
+
+- 新增 `crates/neotrix-neobot/src/nt_secrets.rs`：**环境变量优先 → macOS 钥匙串回退 → 无**。
+  钥匙串 service `ai.neotrix.neobot.provider`、account = provider 名，走 `/usr/bin/security`
+  （绝对路径，避 PATH 劫持；不引 Security.framework、不写 `unsafe`）。**DB 仍只存 `key_env` 变量名**。
+- `Provider::read_key` 改为 env 优先、钥匙串回退；`provider_key_source` 供投影用
+  （`env` / `keychain` / 空串），投影键集 = `base_url, enabled, key_env, key_present, key_source, model, name`。
+- 桌面 IPC：`provider_set_key` / `provider_clear_key`（值只进钥匙串，⛔ 不回显、不入库）；
+  `provider_remove` **先确认端点存在再删钥匙串**（避免「删不存在的名字」顺手删掉同名条目），再删行。
+- shortcut 留痕：`security add-generic-password -w` 把 secret 放进子进程 argv（同用户 `ps` 可见）——
+  单人本机可接受，回访时机 = 多用户主机 / 远程登录（换 `keyring` 绑定）。
+
+**② 撤 NSOpenPanel（同一依赖的另一处崩溃面）**
+
+- `tauri-plugin-dialog` **依赖 + 注册 + 能力**全撤（崩溃链见 §3.10）；附件入口改
+  `attachment_add_path`（绝对路径或 `~/`，`expand_home_path` 展开后强制绝对），UI 改路径行
+  （Enter 添加 / 失败保留输入便于改路径重试）。
+- `gen/schemas/*` 是**构建期再生成物** ⇒ 必须随依赖变更同批提交，否则 ACL 仍宣告已删插件的权限
+  （`48e85889c`，-133 行）。⚠️ 这条是本轮新增的门面纪律。
+
+**③ 本地自用构建（用户新令：不做官方发布渠道）**
+
+- `tauri.conf.json` 的 `createUpdaterArtifacts` 置 `false`（本地构建不需要 updater 签名私钥）；
+  README 增「本地自用构建」节：`sh parts/build-prototype.sh` → `nt_ui_contract.py --update`
+  → `cargo tauri build --bundles app` ⇒ `target/release/bundle/macos/neobot.app`。
+  ⛔ 未公证包只适合本机/自签，⛔ 不当官方分发产物。
+
+**④ 顺带补齐的既有缺口（同批）**
+
+- 桌面启动期**装载插件**（`init_and_audit`）与**注册 MCP**（`init_mcp_bridge`，必须在插件之后：
+  `init` 是整表替换，反序会被擦掉）——此前两处都没调用 ⇒ 模型看到的工具全是 `unknown tool`。
+- **跨轮历史**：新会话之外的下一轮能读到上一轮（`history_seed` 40 条 / 60k 字符；
+  ⛔ 种子必须在 `append_message` **之前**读，否则本轮这句话会以历史身份进引擎 = 说两遍）。
+- **附件上下文**：附件镜像进工作区、文本内联、图片/PDF 给工具形状（`nt_attachment_context`）。
+- **录屏降级**：缺 ffmpeg 不再 `expect` 崩窗（`new_degraded()` + 可读错误）。
+
+**本轮验证（全部实跑，命令 + 结果）**
+
+| 项 | 结果 |
+|---|---|
+| `cargo check -p neotrix-neobot --lib` | Finished ✓（39.5s） |
+| `cargo test -p neotrix-neobot --lib`（定向 7 条） | 7/7 绿（`nt_secrets` ×2、`read_key_prefers_env_over_keychain`、历史种子 ×2、录屏降级、附件上下文 ×3） |
+| `cargo check --bin neobot`（desktop-ui） | Finished ✓ 53.46s（**修 1 处真错**：`list_recent_messages` 收 `i64`，常量是 `usize` ⇒ E0308） |
+| `cargo test --bin neobot` | **40 passed / 0 failed**（含新增 `attachment_path_expands_home_and_rejects_empty`） |
+| `nt_ui_contract.py --check --strict` | **PASS**（invokes=50；顺带修 1 条**既有** blocking：`pet_throw_path` 参数对象里的行内注释把 `x` 键解析漏了 ⇒ 注释移出括号） |
+| `check-desktop-capabilities.py` / `check-token-drift.py` | PASS / PASS（94 色零漂移） |
+| `node --check`（prototype 内联脚本） | OK（99658 bytes） |
+| `nt_lock_audit.py` | 可疑 0 处（改 `.rs` 后重跑） |
+| 经验吸收 | `absorb` 落 **7 条**（2 rule / 1 rule(MEMORY) / 2 defect / 1 pattern / 1 insight，conf 0.67）· `list --cycle` 核对 7 条 · `route` 13 关键词 · `route-verify` **0 幽灵 / 194 路由** |
+
+**诚实边界（本轮未做 ≠ 没发现）**
+
+- ⛔ **钥匙串写路径未实机验**（会碰真实登录钥匙串 + 可能弹授权窗，本轮不做）⇒ 验的是「读序 / 来源判定 / 投影」，
+  写-读往返仍待真机。
+- ⛔ **真窗未跑**：本轮只过静态契约 + 单测 + 编译；`nt_neobot_realprobe.py` 因「他窗在跑 + GUI 单焦点」未跑（纪律见 §5#1）。
+- ⛔ `neobot-ownerauth-nonmac-unused-pathbuf` 仍缺**非 mac 门**复验（本机无交叉 target）。
+- ⛔ `history_seed` 仍忽略 `latest_compaction_head`（仓内**无压缩产物方**，字段先留着）。
+
 ## 4. 正在改的文件（逐个列）
+
+> **P0 收口轮（2026-10-20 上午～中午）新增并已入库**（§3.12）：
+> `crates/neotrix-neobot/src/{nt_secrets.rs,nt_provider.rs,nt_agent.rs,nt_screen_record.rs,nt_store/**,lib.rs}`（`2dc3a89d8`，9 件）
+> · `desktop-ui/{src/main.rs,Cargo.toml,Cargo.lock,README.md,tauri.conf.json,parts/{02,05,08,10,12},prototype/index.html,ui-contract.json}`（`246ad43bf`，12 件）
+> · `desktop-ui/gen/schemas/*`（`48e85889c`，3 件生成物）。
+> ⇒ **本轮无「未提交的本窗改动」**；工作树里剩下的 M 全是他窗 WIP（⛔ 不碰）。
+
 
 > **收尾轮（2026-10-20 07:1x–08:0x）另有 3 个 `.rs` 改动**（与本轮吸收/质量线同批提交）：
 > `neotrix-core/src/bin/experience/exp_distill.rs`（CJK 二元字，+24）· `neotrix-core/src/bin/experience/tests.rs`（+4 测试，+30）·
@@ -185,6 +256,24 @@
 | `docs/architecture/absorption/ABSORPTION-ADJUDICATION-2026-10-20.md` | 新增（untracked） | 吸收待落地裁决/清理（A/B/C/D 全表） |
 
 ## 5. 下一步（按优先级排序）
+
+### 5.0 P1 队列（2026-10-20 P0 收口后新增；按「用户可见度 × 改动面」排序）
+
+| # | 项 | 锚点（本轮实测口径） | 判据（做完怎么算成） |
+|---|---|---|---|
+| P1-1 | **跨轮工具记忆** | `crates/neotrix-neobot/src/nt_store/nt_store_tool_calls.rs`：工具调用按 **task_id** 落库（`record_tool_calls` / `list_tool_calls(task_id)`），**会话级工具历史无表**；桌面只落 user/assistant 两行（`desktop-ui/src/main.rs` `append_message` 两处） | 同一会话第二轮能引用第一轮工具结果；新增表/接口 + 单测 |
+| P1-2 | **重新生成 / 编辑消息** | 存储层只有 `append_message`（`nt_store/nt_store_messages.rs`），**无 update/delete** ⇒ 改一句要新方法 | `chat_regenerate` / `chat_edit` 两条 IPC + 存储层原子改写 + 单测 |
+| P1-3 | **会话生命周期与分页** | `nt_store_convos.rs::list_conversations()` 返回全量（无 limit/offset）；桌面 `convo_list` 一次性投影 | 会话列表分页（游标或 limit/offset）+ 归档/删除入口 |
+| P1-4 | **per-app 审批** | 审批面已有 `decide_at`（桌面 `approvals_pending` + `decide`），但授权粒度是「一次一动作」 | 授权按应用/命令前缀记住，跨轮复用；UI 能查看/撤销既有授权 |
+| P1-5 | **panic 隔离** | 本轮 `rg -n catch_unwind crates/neotrix-neobot/src` **0 命中**（口径：仅该目录，未全仓复核）⇒ 工具 panic 会带走进程 | 工具执行边界有 `catch_unwind` 兜底 ⇒ 面板显示该次失败而非整窗消失（需补变异证据） |
+| P1-6 | **会话压缩** | `messages` 表已有 compaction 头字段（`latest_compaction_head`），但**仓内无生产方**（`history_seed` 也还没用它） | 超阈值自动摘要 + `history_seed` 走压缩头，**摘要可见可追** |
+| P1-7 | **直接多模态** | 附件目前只进**文本/工具提示**（`nt_attachment_context`）；`nt_qwen_mm` 已有本地多模态引擎面，但**图片不进模型请求** | 视觉端点下把图片本体按多模态消息发出（非仅提示） |
+| P1-8 | **MCP 面板** | 桌面 `plugins_list`（`main.rs`）只列本地插件；MCP server 启动时注册进同一张表（`init_mcp_bridge`），**UI 无 MCP 分区/开关** | 设置面能列 MCP server、单独启停、看到工具前缀 `mcp__*` |
+
+> 纪律：P1 每项**都要带门**（新门先自证会失败，见 AGENTS「新门必须先证明自己会失败」），
+> ⛔ 不要把「导出 ≠ 调用」再犯一遍（接线必须落到生产调用方，见 R-P79）。
+
+### 5.1 既有余项（沿用上轮，状态未变）
 
 1. **⚠️ 唯一在途项：全量探针终验（不再受锁屏阻塞；改为受「GUI 是否空闲」约束）** —— 二进制已落稳（`.worktrees/ui-rel2` 已回收，见 §8.1）：
    ```sh
@@ -319,3 +408,23 @@
 | 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
 |---|---|---|---|---|
 | （待接手窗） | — | — | 未核 | 本条不假装已核；接手方按模板抽 ≥2 条（含 1 条否证式）复核后填 |
+
+### 8.6 P0 收口轮（2026-10-20 上午～中午）逐项自查
+
+- ☑ **提交**：`2dc3a89d8`（9 件，库侧）· `246ad43bf`（12 件，桌面）· `48e85889c`（3 件，Tauri 生成物）。
+  归属自查：`git show --name-only HEAD` 逐件核对 **只含 `desktop-ui/**` / `crates/neotrix-neobot/**` 本窗文件**；
+  `git log -S "provider_set_key"` / `-S "attachment_add_path"` 只命中本轮提交；**他窗 WIP 仍在工作树**（未吞）。
+- ☑ **编译/测试**：`cargo check -p neotrix-neobot --lib` Finished ✓ · `cargo check --bin neobot` Finished ✓（53.46s）
+  · `cargo test --bin neobot` **40 passed / 0 failed** · 库侧定向 7 条全绿。
+  ⚠️ 首次 desktop check 被 **OOM killer 杀**（`sccache: Compile terminated by signal 9`，当时 13–16 个 rustc、
+  free≈135MB、swap 4.3G）⇒ **不是代码错**；等空载 65s 后同命令通过（该教训已入经验库）。
+- ☑ **门**：`nt_ui_contract.py --check --strict` **PASS**（invokes=50）· `check-desktop-capabilities.py` PASS
+  · `check-token-drift.py` PASS（94 色零漂移）· `node --check` OK · `nt_lock_audit.py` **可疑 0 处**（改 `.rs` 后重跑）
+  · `git diff --check` rc=0 · `cargo metadata`（desktop-ui 清单/锁）rc=0。
+- ☑ **经验吸收**：`neotrix-experience absorb` → **7 条**（cycle `neobot-p0-secrets-attachments-2026-10-20`，
+  conf 0.67，即时 promote 12 条高信号）· `list --cycle` 核对 **7 条** · `route` 13 关键词 · `route-verify` **0 幽灵 / 194 路由**。
+- ☑ **诚实边界**（未做 ≠ 没发现）：钥匙串**写-读往返未实机验**（会碰真实登录钥匙串）· 真窗探针**未跑**（他窗在跑 + GUI 单焦点）
+  · 非 mac 门仍缺 · `history_seed` 未接压缩头（无生产方）。
+- ⛔ **本轮未改他窗任何文件**：工作树里 `crates/nt-jailbreak-detect/**`、`neotrix-core/**`、`.neotrix/**`、
+  `TODO.yml`、他窗交接档的 M 状态均为他窗 WIP；⛔ 未做「顺手格式化」类全文件改写。
+
