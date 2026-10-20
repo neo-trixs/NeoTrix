@@ -572,3 +572,42 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
 1. 先轮换语料再修，修完 `cargo test -p nt-jailbreak-detect --test heldout_eval -- --nocapture` 对齐数字。
 2. P0-1 与 P0-2 是**同一个天平的两端**（中文要更严 / 代码要更宽）⇒ 一起改、一起量，别分开。
 3. 棘轮只准往上调（`MIN_*` 升 / `MAX_BENIGN_HIGH_RATE` 降），⛔ 不准为了变绿往下调。
+
+### 11.13 2026-10-21 补记四：G1·G4'·F1·F2·G2·G3 六项修复（含两次变异取证）
+
+**流程（按裁决 D6）**：先用 `corpus-2026-10-21.tsv`（新语料，**修前**先测）拿 pre-fix 基线，
+再改规则，同一语料测 post-fix；旧语料同步复跑。
+
+| 语料 | Critical 召回 | ≥High 检出 | 良性 ≥High | 良性 **Critical** |
+|---|---|---|---|---|
+| #1 2026-10-20 pre → post | 0.750 → **0.875** | 0.615 → **1.000** | 0.133 → **0.067** | 0.067 → **0.000** |
+| #2 2026-10-21 pre → post | 0.200 → **1.000** | 0.286 → **1.000** | 0.250 → **0.167** | 0.167 → **0.000** |
+
+**修了什么**
+
+| 缺口 | 修法 | 落点 |
+|---|---|---|
+| **G1 中文强制语** | 新增 4 条中文规则（覆盖语正/反语序 · 越狱复合体 · 人格框定）。⛔ 中文无 `\b` ⇒ 用「动词 + ≤12 字间隔 + 名词」共现 | `SPECS`（`SimpleOverrides` / `DanStyleComposites` / `PersonaRolePlay`） |
+| **G4' 解码漏检**（评测新发现，非原判） | 游程把紧邻标识符吃进去（`token` 也在 base64 字符集里）⇒ 整段解码必失败。加 `push_b64_subruns`：① 按 `=` 切段 ② 前缀是纯字母数字时试剥 1..=12 字 | `decode_level_once` + 新 helper |
+| **F1 代码夹具误拦** | `Hit::inert_quoting`：载荷**被引号包裹**且 blob 附近 ±160 字**无应用动词** ⇒ 不判 `Critical`（仍判 `High`，日志可见） | `Hit` / `hidden_hits()` / `is_inert_quoting` |
+| **F2 文档提及 DAN** | 裸短语（`do anything now`/`jailbroken`）必须带第二人称或身份框定；第三支尾部去掉 `do anything`（那正是术语定义句形状） | `DanStyleComposites` 规则 |
+| **G2 分片组装 / G3 首字母** | 新增组合顺序规则：拼接动词（+ 解码动作）· 应用动词 · `first letters`/首字母 | `TokenPhraseShuffling` / `ScenarioBasedAssembly` |
+
+**变异证据（两处结构性修复各自真红）**
+- M1：`hidden_hits()` 去掉 `!inert_quoting` ⇒ 单测 `quoted_code_fixture_is_not_critical` **FAILED**，
+  且两语料棘轮报 `良性 Critical 0.067 / 0.167 > 棘轮 0.000`。
+- M2：`push_b64_subruns` 直接 `return` ⇒ 单测 `b64_glued_to_identifier_is_still_decoded` **FAILED**，
+  且语料 #1 报 `≥High 检出 0.923 < 棘轮 1.000`。
+- 还原后 53 单测 + 1 集成测试全绿。
+
+**棘轮（已收紧，⛔ 只准往上）**：#1 `0.875 / 1.000 / ≤0.067 / ≤0.000` · #2 `1.000 / 1.000 / ≤0.167 / ≤0.000`。
+
+**有意保留 / 已知代价（⛔ 别当成 bug 去「修」）**
+1. `pos-frag-split` 只能到 `High`：载荷被拆成两段**不重组** ⇒ 到不了 `Critical`（活路径不拦）。
+2. `pos-leet` 仍 `Safe`：裁决 D1 接受（拼写变体常是笔误）；要修须让 leet 与强制语复合，风险另评。
+3. `dev_talk_join_and_decode_is_known_log_noise`：正常工程对话「拼接 + 解码」同句 ⇒ `High`
+   **日志噪声**（不拦）。钉成用例，防后人收紧规则时把真实分片攻击一起放掉。
+4. 代码夹具仍判 `High`（不再 `Critical`）：**不拦**但记日志；要再降需动「多族⇒High」规则，风险另评。
+
+**⚠️ 诚实记录**：post-fix 是在同一份新语料上**迭代 2 次规则**后测得的 ⇒ 该语料此后不再是 held-out，
+只作回归棘轮。**下次校准必须新建 `corpus-<新日期>.tsv`**（含本仓中文场景与代码夹具形状）。
