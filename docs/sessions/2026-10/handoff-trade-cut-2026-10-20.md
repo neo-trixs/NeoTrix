@@ -51,6 +51,9 @@
   - `9b51aa6` docs: record the 44-check rehearsal with landed cost and tokens
   - `6097a9d` feat(inquiry): the company SOP's inquiry flow and a VM-free go-live rehearsal
   - `c84de54` docs: record the final VM-free go-live rehearsal
+  - `18f2b08` feat(sales): inquiry-to-customer conversion, contacts, quote revisions and discount approval
+  - `370b424` test: cover the sales front in the go-live check
+  - `d61c6a5` docs: record the closed sales front, revisions and discount approval
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -128,6 +131,17 @@
     ③ 演练把 `TRADE_DB` 漏给 CLI 子命令 ⇒ 备份了另一个空库而演练仍判绿（**弱断言**）⇒ 已改为
     比对恢复前后记录数；④ Caddy 2.8 的 `request_body` 给 502 而非 413 ⇒ 演练现在卡版本。
   - 计数：测试 113 → **123**（domain 74 / store 21 / E2E 19 / 契约门 1 / API unit 8）。
+- [x] **第八次执行（2026-10-20 晚：销售前端闭环 + 报价改单与折扣审批）**：
+  - **询盘 → 客户 + 首个联系人**（`POST /v1/inquiries/{id}/convert`）；**报价回指询盘**
+    （`quotes.source_inquiry_id`）；**询盘跟单回指报价**；联系人（`/v1/customers/{id}/contacts`）。
+  - **报价改单**：旧值进 `quote_revisions`、版本 +1、已接受的报价回到 draft、无理由拒绝。
+  - **折扣审批**：超过租户阈值（默认 10%）⇒ `pending_approval`，admin 才能批/否。
+  - **变异证据（2 条探针，已还原）**：① 忽略审批阈值 ⇒ E2E 红；② 改单不升版本 ⇒ E2E 红。
+  - **顺带抓到三个真问题**：① `quotes.status` 的 CHECK 不含新状态，而 SQLite **不能 ALTER CHECK**
+    ⇒ 迁移 009 重建表并搬数据；② 批量替换只改了 5 处报价 SELECT 中的 1 处 ⇒ `17 values for 21 columns`；
+    ③ 同一 mapper 被 5 条查询共用（列序已写进注释）。
+  - **上线演练**：无 VM 路径 **53/53 全绿**（含销售前端闭环），exit 0。
+  - 计数：测试 123 → **128**（domain 77 / store 22 / E2E 20 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -240,7 +254,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 38 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/c84de54）。
+- [x] `git cat-file -t` 核 41 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/c84de54/18f2b08/370b424/d61c6a5）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -256,7 +270,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 31 个后续提交（本窗自查） | `git cat-file -t <hash>` | 38/38 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 34 个后续提交（本窗自查） | `git cat-file -t <hash>` | 41/41 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
