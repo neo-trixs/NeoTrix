@@ -2,7 +2,7 @@
   "schema": "nt.basis-baseline/v1",
   "updated": "2026-10-20",
   "adr": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md",
-  "note": "棘轮基线：H_basis = |P| + |L|。只允许通过 ADR + 显式更新本文件来改变集合；门会逐项比对 effect_kind_ids/primitive_ids/law_ids，换元也会红。",
+  "note": "棘轮基线：H_basis = |P| + |L|。只允许通过 ADR + 显式更新本文件来改变集合；门会逐项比对 effect_kind_ids/primitive_ids/law_ids，换元也会红。【2026-10-20 v2 修订】本轮台账改动只涉及 laws 的 signature/requires（l.compress 签名统一族参数、l.par 补 effect_merge_policy）+ note 记账，**primitive/law 集合未增未删** ⇒ h_basis 仍为 18、primitive_ids/law_ids 原样 ⇒ 本文件除本 note 外无需改动。⛔ 已知缺口（如实记账）：本 baseline 只钉**集合**（ids + h_basis），**不钉每条 law 的 signature/requires** ⇒ law 的语义漂移（改签名、改 requires）**不触发棘轮**，只能靠类型检查器（crates/nt-core-capability-tree/src/nt_term.rs）与 ADR 复核发现；要把它变成可检判据需另加签名指纹（超出本轮边界）。",
   "h_basis": 18,
   "effect_kind_ids": ["read", "write", "call", "emit", "observe", "wait", "random", "clock"],
   "primitive_ids": [

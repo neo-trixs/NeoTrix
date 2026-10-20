@@ -312,17 +312,18 @@ scan(manifests)                  # 文件系统 + mtime（复用 skill_loader �
 |---|---|---|---|
 | 1 | `lift` | `A → A`（可细化契约） | 恒等/契约提升 |
 | 2 | `seq` | `t1: A→B, t2: B→C ⇒ seq: A→C` | 顺序组合 |
-| 3 | `par` | `t1: A→B, t2: C→D ⇒ par: (A,C)→(B,D)`，效果不冲突 | 并行积 |
+| 3 | `par` | `t1: A→B, t2: C→D ⇒ par: (A,C)→(B,D)`，效果不冲突，**需声明效果合并策略** | 并行积 |
 | 4 | `alt` | `t1,t2: A→B ⇒ alt: A→B`，需选择策略 | 回退/路由 |
 | 5 | `iter` | `t: A→A`，需终止度量与预算 | 有界迭代 |
 | 6 | `bind` | `t: (A,Θ)→B, θ:Θ ⇒ bind: A→B` | 参数化/特化 |
 | 7 | `adapt` | `t: A→B, c: B→B' ⇒ adapt: A→B'` | schema/retry/timeout 适配 |
 | 8 | `guard` | `t: A→B, v: B→Evidence ⇒ guard: A→B` | 验证/证据包装 |
-| 9 | `compress` | `{t_i: A_i→B_i} ⇒ t: (A,Σ)→B` | 反合一/泛化，压缩相似项 |
+| 9 | `compress` | `{t_i: A_i→B_i} ⇒ t: (A_i,Σ)→B_i`（结果与族**同名**：族统一后的输入 + 自由压缩轴 Σ → 族统一后的输出） | 反合一/泛化，压缩相似项 |
 
 - **9 条是闭集**：新增法则 = 内核变更 + ADR + 可证明的压缩收益（见 §4.5.5）。
 - `9 条法则` 与 §3.2 的 `9 个端口` 不是同一组东西：端口是宿主服务，法则是项的组合规则；数字相同只是巧合。
 - `iter` 必须带终止度量；`par` 必须声明效果合并策略；`alt` 必须声明选择策略；`guard` 必须产出可验证 evidence。没有这些，项不合法。
+- **这些声明的落点（2026-10-20 修订）**：§4.5.4 的项语法 `par(t,t)` / `alt(t,t)` / `adapt(t,c)` / `compress({t_i})` **没有承载它们的槽位** ⇒ 本 ADR **不改项语法**（改它要改 ADR + 基预算 + 检查器，超出该轮边界）⇒ 改为**在基台账 `laws[].requires` 里逐条记名**（`l.par` 的 `effect_merge_policy`、`l.alt` 的 `selection_policy`、`l.adapt` 的 `adapter_contract`、`l.compress` 的 `description_length_gain`），由核内类型检查器**如实列入** `TypeReport.notes` 的「未核验前置」⇒ **既不静默忽略，也不假装已核验**。
 - `compress` 的判据（反合一）：给定 `{t_i}`，求最一般项 `t(θ)` 与替换 `σ_i`，使 `t(σ_i) = t_i`；只有 `|t(θ)| + Σ|σ_i| < Σ|t_i|` 时才接受。这样「相似能力」被压成参数化配方，而不是 N 个新模块。
 
 #### 4.5.4 项语言与合成算法
@@ -347,6 +348,21 @@ synthesize(goal G: A→B, budget, trust):
 - 成本里必须含 **description length**：优先短项，防止「能跑但臃肿」。
 - 找不到 ⇒ 报 `Hole`，不是「加一个模块」。`Hole` 是吸收任务单的输入。
 - 合成器可以在 Rust（快）或 Python（热）；**类型检查器必须在核**（soundness）。
+
+**⚠️ 本语法没有承载「策略/契约/收益」的槽位（2026-10-20 修订，如实记账）**：
+
+§4.5.3 要求「`par` 声明效果合并策略」「`alt` 声明选择策略」「`adapt` 声明适配契约」
+「`compress` 证明描述长度增益」，但上面的语法里**没有任何位置**放这些声明
+（`par(t,t)` / `alt(t,t)` / `adapt(t,c)` / `compress({t_i})` 只有项，没有槽位）。
+
+- **本轮不改本语法**：改它 = 改 ADR + 动基预算（`H_basis` 棘轮）+ 改核内检查器
+  ⇒ 超出 2026-10-20 这一轮的任务边界（那一轮只做「台账与 ADR 对账」）。
+- **改用记账机制**：这些声明记在基台账 `laws[].requires` 里（见 §4.5.3 的落点说明），
+  由核内类型检查器 `crates/nt-core-capability-tree/src/nt_term.rs` **如实列入**
+  `TypeReport.notes` 的「未核验前置」⇒ **不静默忽略，也不假装已核验**。
+- **后续（未做）**：若要真正「核验」这些声明，必须给项语法加槽位
+  （如 `alt(t,t,policy)` / `adapt(t,c)` 的 `c` 携带契约 / `compress({t_i}, proof)`），
+  届时需另开 ADR 修订 + 更新基预算 + 同步检查器与门。
 
 #### 4.5.5 准入规则：什么时候允许「加基」
 
@@ -854,7 +870,109 @@ sense → diagnose → derive → propose → verify → promote → record → 
 >   ③ `l.par` 的 `requires` 缺「效果合并策略」；
 >   ④ 基里 9 个 primitive 契约全是 `Any -> Any` ⇒ 类型系统只能核**结构**，
 >   核不了数据形状，且 `bind`/`guard` 在当前基上**无 primitive 可用**（如实报 `Hole`）。
-
+>
+> **实施记录 VI（2026-10-20，本窗）—— 台账与 ADR 对账：四条矛盾逐条落账**
+>
+> > 上一条记录列了 4 条「台账自身的矛盾」。本轮**只做台账 ⇄ ADR 对账**
+> > （台账 + 核内类型检查器 + 本 ADR 的修订记录），**不改项语法、不扩基**。
+> >
+> > | 矛盾 | 处置 | 落点 |
+> > |---|---|---|
+> > | ① `l.compress` 签名自相矛盾 | **改台账**：`{A_i -> B_i} -> ((A, Sigma) -> B)` ⇒ `{A_i -> B_i} -> ((A_i, Sigma) -> B_i)`（族统一后的输入 + 自由压缩轴 ⇒ 族统一后的输出）；**检查器加形状门**：结果侧不引用族变量 ⇒ 拒（旧的「按语义手工构造结果」的偏离写法删除） | `config/capability-basis.json` 的 `laws[l.compress].signature`；`nt_term.rs::check_family_result` |
+> > | ② `par` 缺效果合并策略 | **改台账**：`l.par.requires` 补 `effect_merge_policy`；检查器**如实列入未核验前置**（`TypeReport.notes`），不静默忽略 | `config/capability-basis.json` 的 `laws[l.par].requires` |
+> > | ③ §4.5.3 的声明要求 vs §4.5.4 的语法无槽位 | **只记账**：在台账 `laws[].requires` 里记成**未核验前置**（`l.alt`/`l.adapt`/`l.compress` 三条已在台账里，本轮补齐 `l.par` 一条）；**⛔ 不改 §4.5.4 的项语法**（改它要改 ADR + 动基预算 + 改检查器，超出本轮边界 ⇒ 见 §4.5.4 新增的「语法没有承载槽位」说明） | 本 ADR §4.5.3（落点说明）+ §4.5.4（诚实缺口） |
+> > | ④ 9 个 primitive 契约全是 `Any -> Any` | **只记账，不扩基**：ADR §4.5.5 要求新 primitive「≥2 个生产消费者」，而仓内仅有的两个生产 recipe 的 `term` 都是 `p.pure.kernel`（**没有用 `bind`/`guard`** ⇒ 新 primitive 的生产消费者数 = 0）⇒ **不满足准入条件 ⇒ 不新增**，在台账 `note` 写明「`bind`/`guard` 暂不可用（缺二元组 / 产出 Evidence 的 primitive）」 | `config/capability-basis.json` 的 `note` |
+> >
+> > - **熵影响**：`H_basis = |P| + |L| = 9 + 9 = 18`（**未变** ⇒ 棘轮 baseline 只需改 `note`，`h_basis`/`primitive_ids`/`law_ids` 原样）。
+> >   ⚠️ 已知缺口（如实记账）：baseline 只钉**集合**（ids + h_basis），**不钉每条 law 的
+> >   `signature`/`requires`** ⇒ 本轮改签名与 requires **不触发棘轮**（只能靠检查器与
+> >   本 ADR 复核发现）；要变成可检判据需另加签名指纹（未做）。
+> > - **检查器改动**（`crates/nt-core-capability-tree/src/nt_term.rs`，唯一改动文件）：
+> >   ① 族参数的结果类型改由**基里声明的结果**给出（不再手工构造）⇒ 删掉原来的
+> >      「偏离说明」；② 新增 `check_family_result`：结果必须是
+> >      `(族元素的输入, 自由轴) -> 族元素的输出`（比的是 **alpha-改名后的变量身份**，
+> >      不是合一后的类型 ⇒ 否则会把自相矛盾的签名放过）；
+> >   ③ **闭集单一真源**：`LAW_CLOSURE` 改为 `(算子名, 元数)` 表并成为 `build_app`
+> >      的**唯一分派依据**（原先 `LAW_CLOSURE` 与 `build_app` 的 `match` 各写一份 ⇒
+> >      改一处忘另一处 ⇒ 闭集漂移且无人会红）；
+> >   ④ 模块文档补**口径 ④**：`bind` 的第二操作数若是**基外名字** ⇒ 被当成不透明
+> >      占位符 ⇒ **该处不产生类型错误** ⇒ 纪律 1 的「fail-closed」**不是无条件成立**
+> >      （如实披露，不包装成无条件成立）；且该放宽现在**运行时可见**（进
+> >      `TypeReport::notes`）；
+> >   ⑤ `unenforced_requires` 的措辞补「台账只记了名字，没有可机械核验的声明」。
+> > - **新增测试（5 个）**：`闭集与基里的law集合逐项一致`（含变异证据：基少一条 /
+> >   多一条 / 换元都判红）、`par的效果合并策略前置必须如实列出`、
+> >   `compress的结果必须由族参数决定`（含变异证据：旧签名必须被拒）、
+> >   `台账里每条requires要么被核验要么被如实列出`、
+> >   `bind的基外占位符必须如实披露`。
+> > - **验证（2026-10-20 实测）**：`cargo test -p nt_core_capability_tree --lib`
+> >   → **198 passed / 0 failed**（改前 193 ⇒ +5）；`python3
+> >   plugins/scripts/ops/nt_basis_audit.py` → **PASS**（`H_basis=18 baseline=18`）；
+> >   `python3 plugins/scripts/ops/nt_basis_audit.py --selftest` → **PASS: 23 dead
+> >   fixtures red, 1 alive green**；`nt_lock_audit.py` → **可疑 0 处**。
+> > - ⚠️ **格式债（如实记账，非本轮引入）**：`nt_term.rs` 在 **HEAD（`f719d6fde`）**
+> >   就有 **48 处** `rustfmt --check` 违规（CI 的 `cargo fmt --all -- --check`
+> >   job 因此**在我改之前就是红的**）⇒ 本轮**只把新增代码修到 fmt 干净**
+> >   （改后仍是 **48 处** ⇒ **本轮未新增任何格式违规**）；那 48 处是上一窗的债，
+> >   建议由主代理在收尾时统一跑一次 `cargo fmt`（不要由本窗顺手动 ⇒ 免得
+> >   把无关文件的格式变更卷进本轮 diff）。
+> > - **⛔ 诚实缺口（本轮未做）**：① §4.5.4 的项语法仍无策略/契约/收益槽位（只记账，
+> >   未核验）；② `bind`/`guard` 仍无 primitive 可用（只记账，未扩基）；
+> >   ③ baseline 仍不钉 law 的签名/requires（语义漂移不触发棘轮）；
+> >   ④ `l.par` 的 `effect_merge_policy` 只记名、未核验（台账没给可机械核验的声明）；
+> >   ⑤ 9 个 primitive 的契约仍是 `Any -> Any`（类型系统仍只能核结构）。
+>
+> **P1/P2 实施记录 VII（2026-10-20，并行轮 II）—— 非作者读复核 + 幻方落格证否**
+>
+> > **非作者读复核**（子代理 `review`，只读 + 沙箱变异）：18 条硬断言 **16 PASS**；
+> > 复核方**额外实证 6 条缺陷**（1 High / 2 Medium / 2 Warning / 1 Info）。处置：
+> >
+> > - #1（High，写盘守卫只护「当前 `--registry` 指向的文件」⇒ 改指就能覆盖现场注册表）
+> >   **已修**：禁止集加**与配置无关的现场固定路径**（从 CWD/可执行文件向上找含
+> >   `.neotrix/` 的祖先目录），同样按「同一个文件」判；补回归测试（改指仍被拒 +
+> >   现场文件大小不变）。
+> > - #3（Medium，**墓碑没有落盘路径**：任何写命令都会把 `deleted_nodes`/`deleted_edges`
+> >   静默抹掉）**已修**：写 overlay 时把旧 overlay 的墓碑原样带上（节点/边仍是全量快照）+
+> >   回归测试。
+> > - #2（Medium，**第三个 overlay 读点**仍用旧 loader ⇒ 墓碑在那条路径被无视，
+> >   而该路径**会写回**注册表）**已修**（他窗在该文件的改动 settle 后补上）；
+> >   改后仓内**再无生产调用点**用旧 loader。
+> > - #4（Warning，门在交叉核对失败时仍打印「与门逐字一致」）**已修**（摘要行按 failures 措辞）。
+> > - #5（Warning，`bind` 第二操作数在「名字不在基里」时被当成不透明占位符 ⇒ 永不产生
+> >   类型错误，而模块文档把 fail-closed 写成无条件成立）⇒ **已如实披露**（实施记录 VI）。
+> > - #6（Info，法则闭集在三处各写一份）**部分接受**：Rust 侧两份合并为一处；
+> >   ⚠️ **Python 门那一份是有意的棘轮**（冻结 9 条、增删必红）⇒ **不改成「从 Rust 读」**
+> >   ——那会**放松**棘轮（Rust 加一条 law，门就跟着放行）。
+> >
+> > **幻方落格：16 格逐格证否 ⇒ `derived` 仍 = 0**（但从「没人试过」变成「有据可查」）。
+> > 四条根因（逐格可证）：
+> > ① **端口族逐字无交集**（决定性）：运行期可产出端口只有 `flow.match.v1` /
+> >   `field.match.v1` / `flow.field.match.v1`；16 格端口是 `perception.*`/`cognition.*`/
+> >   `action.*`/`evolution.*` ⇒ 命中 **0/16**；
+> > ② **契约形状不匹配**：16 格里只有 3 格是判定型，但真实后端契约**没有一个**是
+> >   「纯谓词合取 → `{match:bool}`」；
+> > ③ **纯度互斥**：11 格需 Read/Write/Call/Emit/Observe 或跨调用状态；
+> > ④ **结构张力**：纯 recipe 的 `requires` 必须为空，而幻方**只有 `p_q` 的 requires 为空**
+> >   （唯一根），而 p_q 的契约恰需 Write ⇒ 纯性与拓扑互斥。
+> >
+> > **门补强（把「假落格」变成结构性不可能）**：`nt_square_audit.py` 新增 derived 落格凭据对账
+> > （真实存在的 CellManifest + 端口逐字相同 + 坐标一致 + 纯 + selftest 夹具非空）。
+> > **变异证据**：伪造 derived 格 ⇒ 补强前门 PASS、**补强后 FAIL**（exit=1）。
+>
+> **开放问题（待 ADR 所有者裁决；本窗不擅自决定）**
+>
+> 1. **格端口 ↔ recipe 端口的投影规则**（ADR §4.1/§6.1 需增补）：
+>    recipe 的 `provides` 到底是「格端口」还是「实例端口」？若两者同一套命名，
+>    §6.1 的示例（`nt_hook_rules`, K-G, `provides: [hook.eval.v1]`）需改成
+>    `cognition.policy.v1`；若是两套，需给出**投影规则**。
+>    ⇒ **这是 16 格无一可落格的根因**（端口族零交集）。
+> 2. **P-G 契约收窄**（落第一格的前置）：把 P-G 从「内容级安全（注入/凭据/jailbreak）」
+>    收窄为「声明式准入策略（policy-as-data）」，并允许幻方格 **hybrid**
+>    （derived + 保留 legacy 可执行项 + `coverage` 字段）⇒ 需 ADR §4.1/§4.2 修订 +
+>    幻方 schema v2。⚠️ 不收窄就落格 ⇒「derived ⇒ 不得保留 legacy executable」
+>    会把内容安全**从台账上抹掉** = **谎报覆盖度**。
+> 3. **格级 `requires` vs recipe 级 `requires`**：格级是**计划**（拓扑），
+>    recipe 级是**实际接线**（纯 recipe 必须为空）⇒ 二者语义需在 ADR 里写清。
 
 >
 > **P0 实施记录 IV（2026-10-20，接续窗）—— 非作者读实证的缺陷与修复**

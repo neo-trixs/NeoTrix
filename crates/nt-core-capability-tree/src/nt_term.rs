@@ -20,16 +20,19 @@
 //!
 //! # 三条硬纪律
 //!
-//! 1. **fail-closed**：未知 primitive / 未知 law / 类型不匹配 / 参数个数不对 /
-//!    `par` 效果冲突 / 超预算 ⇒ 一律 `Err`，**绝不**「类型检查失败就当通过」。
+//! 1. **fail-closed（有一处刻意放宽，已在口径 ④ 完整披露）**：未知 primitive /
+//!    未知 law / 类型不匹配 / 参数个数不对 / `par` 效果冲突 / 超预算 ⇒ 一律
+//!    `Err`，**绝不**「类型检查失败就当通过」。
 //!    一个恒真的类型检查器比没有检查器更危险（它会让人以为「有门」）。
+//!    唯一例外：`bind` 的**第二**操作数若是**基里没有的名字** ⇒ 被当成
+//!    **不透明替换占位符**（自由变量）⇒ 该处**不产生类型错误**。
 //! 2. **基是唯一真源**：类型规则来自基里 law 的 `signature` 串，
 //!    primitive 的签名来自它的 `contract`；本模块**不内联**任何一条规则。
 //! 3. **错误必须能定位**：每条错误都带「哪个子项 / 哪条 law / 期望什么 / 实际什么」，
 //!    并在可能时给出 `Hole` 线索（ADR §4.5.4：`Hole(missing primitive/law)` 是
 //!    吸收任务单的输入）。
 //!
-//! # 口径上的三个刻意选择（复核请看这里）
+//! # 口径上的四个刻意选择（复核请看这里）
 //!
 //! ## ① `Any` 是**不透明具体类型**，不是通配
 //!
@@ -73,19 +76,48 @@
 //! | 其余两两 | | 纯观察/幂等类可安全并行 |
 //! | `pure` × 任意 | | 无世界副作用 |
 
+//! ## ④ `bind` 第二操作数的「不透明占位符」放宽（如实披露，**这是记账不是缺陷**）
+//!
+//! `bind(t, θ)` 的第二操作数按 ADR §4.5.3 是**替换项** `θ:Θ`。本实现分两种：
+//!
+//! - 名字**在基里**（primitive / 裸法则）⇒ 照常推断其签名，参与合一；
+//! - 名字**不在基里**（如 `schema`）⇒ 当成**不透明占位符**：给一个自由变量
+//!   （`Theta_n`），**不产生任何约束，也不伪造约束**。
+//!
+//! **代价（如实记账）**：第二种情况下 `bind` 的类型检查**永远不会失败**
+//! ——占位符可以与任何类型合一 ⇒ `bind` 这一处**不是 fail-closed**。
+//! 纪律 1 里「fail-closed」**不是无条件成立**，就因为这一处；本模块
+//! **不**把它包装成无条件成立（那才是危险项）：
+//! ① 放宽只影响 `bind` 的**第二**操作数（第一操作数的契约仍严格核）；
+//! ② **运行时可见**：用到占位符时报告的 [`TypeReport::notes`] 里会**如实列出**
+//!    （不静默）；③ 真正的修法是让台账声明「替换项必须是某个具体契约」——
+//!    那要动基预算（`H_basis` 棘轮），超出本轮边界（见下方「已知缺口」）。
+//!
 //! # 已知缺口（如实记账，不隐藏）
 //!
 //! - ADR §4.5.3 要求「`alt` 必须声明选择策略」「`adapt` 必须声明适配契约」
-//!   「`compress` 必须证明描述长度增益」，但 §4.5.4 的项语法
-//!   `alt(t,t)` / `adapt(t,c)` / `compress({t_i})` **没有对应的策略槽位**
-//!   ⇒ 本检查器**无法核验**这些声明。
-//!   ⇒ 处理方式：**不拒绝**（否则这两条法则在当前语法下不可用），
+//!   「`compress` 必须证明描述长度增益」「`par` 必须声明效果合并策略」，但
+//!   §4.5.4 的项语法 `alt(t,t)` / `adapt(t,c)` / `compress({t_i})` / `par(t,t)`
+//!   **没有对应的策略槽位** ⇒ 本检查器**无法核验**这些声明。
+//!   ⇒ 处理方式：**不拒绝**（否则这几条法则在当前语法下不可用），
 //!   而是在 [`TypeReport::notes`] 里**如实列出未核验的 `requires`**。
-//! - 基台账里 `l.compress` 的签名写作 `{A_i -> B_i} -> ((A, Sigma) -> B)`，
-//!   其结果侧的 `A`/`B` 与族侧的 `A_i`/`B_i` **不同名** ⇒ 按字面推，
-//!   结果会是一组与实际签名无关的自由变量（毫无信息量）。
-//!   ⇒ 本实现按**语义**取结果：`(族统一后的输入, 自由压缩轴 Sigma) -> 族统一后的输出`，
-//!   并在此显式记账（不静默改语义）。
+//!   ⇒ 台账侧对应记录（2026-10-20 补记）：`l.alt` 的 `selection_policy`、
+//!   `l.adapt` 的 `adapter_contract`、`l.compress` 的 `description_length_gain`、
+//!   `l.par` 的 `effect_merge_policy`。
+//! - 基台账里 9 个 primitive 的契约全是 `Any -> Any` ⇒ 类型系统只能核验
+//!   **结构**（参数个数 / 元组形状 / 效果冲突 / 预算），核不了数据形状；
+//!   且 `bind`（要求操作数是 `(A, Θ) -> B`）与 `guard`（要求验证器产出
+//!   `Evidence`）在当前基上**没有可用 primitive** ⇒ 检查器如实报 `Hole`，
+//!   不放宽判据去「让它通过」（口径 ①）。
+//!   ⛔ 本轮**未新增 primitive**：ADR §4.5.5 要求「≥2 个生产消费者」，而仓内
+//!   仅有的两个生产 recipe 的 `term` 都是 `p.pure.kernel`（没有用 `bind`/`guard`
+//!   ⇒ 新 primitive 的生产消费者数为 0）⇒ 不满足准入条件 ⇒ 只在台账 `note`
+//!   里记账。
+//! - `l.compress` 的签名在 2026-10-20 之前写作 `{A_i -> B_i} -> ((A, Sigma) -> B)`
+//!   （结果侧与族侧**不同名** ⇒ 按字面推，结果是一组与族无关的自由变量 = 零信息量）
+//!   ⇒ 台账已改为 `{A_i -> B_i} -> ((A_i, Sigma) -> B_i)`，且本检查器**拒绝**
+//!   结果侧与族侧不同名的族签名（见 `check_family_result`）⇒ 旧形状会红，
+//!   不会被「按语义手工构造结果」悄悄放过。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -322,10 +354,7 @@ impl<'a> TypeParser<'a> {
                             self.bump();
                             Ok(Ty::Tuple(items))
                         }
-                        _ => Err(format!(
-                            "偏移 {}: 类型串里 '(' 没有闭合",
-                            self.peek_pos()
-                        )),
+                        _ => Err(format!("偏移 {}: 类型串里 '(' 没有闭合", self.peek_pos())),
                     }
                 } else {
                     match self.peek().cloned() {
@@ -334,10 +363,7 @@ impl<'a> TypeParser<'a> {
                             // 单元素括号 ⇒ 就是那个元素本身（`(A -> C)` 是箭头，不是元组）。
                             Ok(first)
                         }
-                        _ => Err(format!(
-                            "偏移 {}: 类型串里 '(' 没有闭合",
-                            self.peek_pos()
-                        )),
+                        _ => Err(format!("偏移 {}: 类型串里 '(' 没有闭合", self.peek_pos())),
                     }
                 }
             }
@@ -363,7 +389,12 @@ fn parse_ty(text: &str, mode: TyMode, concrete: &BTreeSet<String>) -> Result<Ty,
     if toks.is_empty() {
         return Err("类型串为空".to_owned());
     }
-    let mut p = TypeParser { toks: &toks, i: 0, mode, concrete };
+    let mut p = TypeParser {
+        toks: &toks,
+        i: 0,
+        mode,
+        concrete,
+    };
     let ty = p.parse_arrow()?;
     if p.i != toks.len() {
         return Err(format!("偏移 {}: 类型串后面有多余内容", p.peek_pos()));
@@ -409,7 +440,9 @@ impl Subst {
     /// 绑定变量（带 occurs check ⇒ 不会造出无穷类型）。
     fn bind(&mut self, name: &str, ty: &Ty) -> Result<(), String> {
         if self.occurs(name, ty) {
-            return Err(format!("类型变量 `{name}` 不能与包含自身的类型合一（occurs check）"));
+            return Err(format!(
+                "类型变量 `{name}` 不能与包含自身的类型合一（occurs check）"
+            ));
         }
         self.map.insert(name.to_owned(), ty.clone());
         Ok(())
@@ -452,12 +485,8 @@ fn unify(a: &Ty, b: &Ty, s: &mut Subst) -> Result<(), String> {
             Ok(())
         }
         (Ty::Family(x), Ty::Family(y)) => unify(x, y, s),
-        (Ty::Arrow(..), Ty::Tuple(_)) => {
-            Err(format!("函数类型 `{ra}` 与元组类型 `{rb}` 不匹配"))
-        }
-        (Ty::Tuple(_), Ty::Arrow(..)) => {
-            Err(format!("元组类型 `{ra}` 与函数类型 `{rb}` 不匹配"))
-        }
+        (Ty::Arrow(..), Ty::Tuple(_)) => Err(format!("函数类型 `{ra}` 与元组类型 `{rb}` 不匹配")),
+        (Ty::Tuple(_), Ty::Arrow(..)) => Err(format!("元组类型 `{ra}` 与函数类型 `{rb}` 不匹配")),
         (Ty::Con(x), other) => Err(format!("具体类型 `{x}` 与 `{other}` 不匹配")),
         (other, Ty::Con(y)) => Err(format!("`{other}` 与具体类型 `{y}` 不匹配")),
         (Ty::Family(x), other) => Err(format!("族类型 `{{{x}}}` 与 `{other}` 不匹配")),
@@ -560,9 +589,17 @@ impl Basis {
                     message: format!("law `{}` 的 signature 必须非空（它是类型规则来源）", l.id),
                 });
             }
-            laws.push(Law { id: l.id, signature: l.signature, requires: l.requires });
+            laws.push(Law {
+                id: l.id,
+                signature: l.signature,
+                requires: l.requires,
+            });
         }
-        Ok(Basis { primitives, laws, effect_kinds })
+        Ok(Basis {
+            primitives,
+            laws,
+            effect_kinds,
+        })
     }
 
     /// 从磁盘载入基（默认路径 + `NT_CAPABILITY_BASIS` 覆盖）。
@@ -660,6 +697,38 @@ fn collect_concrete(ty: &Ty, out: &mut BTreeSet<String>) {
         }
         Ty::Family(t) => collect_concrete(t, out),
     }
+}
+
+/// 收集类型树里的**全部变量名**。
+///
+/// 用途：核验「族参数的结果类型是否由族参数决定」——
+/// 比的是**变量身份**（alpha-改名后的名字），不是合一后的类型
+/// （合一会把自由变量绑上去 ⇒ 用合一后的类型比较会把
+/// 「结果与族无关」这种自相矛盾的签名放过）。
+fn collect_vars(ty: &Ty, out: &mut BTreeSet<String>) {
+    match ty {
+        Ty::Var(n) => {
+            out.insert(n.clone());
+        }
+        Ty::Con(_) => {}
+        Ty::Arrow(a, b) => {
+            collect_vars(a, out);
+            collect_vars(b, out);
+        }
+        Ty::Tuple(xs) => {
+            for x in xs {
+                collect_vars(x, out);
+            }
+        }
+        Ty::Family(t) => collect_vars(t, out),
+    }
+}
+
+/// 类型树里的全部变量名（集合）。
+fn ty_vars(ty: &Ty) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    collect_vars(ty, &mut out);
+    out
 }
 
 /// 基文件的默认相对路径（仓库布局）。
@@ -988,7 +1057,7 @@ impl TermParser {
             return Ok(Term::Name(name));
         }
         self.bump(); // '('
-        // `iter(t, n)`：第二个参数是整数，不是项 ⇒ 单独处理。
+                     // `iter(t, n)`：第二个参数是整数，不是项 ⇒ 单独处理。
         if name == "iter" {
             let t = self.parse_term()?;
             self.expect_comma()?;
@@ -1031,6 +1100,8 @@ impl TermParser {
 }
 
 /// 由算子名与实参构造项（ADR §4.5.4 的项语法：操作数个数是**语法**的一部分）。
+///
+/// **闭集与元数的唯一真源 = [`LAW_CLOSURE]`**（不在表里 ⇒ `UnknownLaw`）。
 fn build_app(name: &str, pos: usize, mut args: Vec<Term>) -> Result<Term, TermError> {
     fn arity(name: &str, expected: usize, got: usize, pos: usize) -> TermError {
         TermError::Syntax {
@@ -1040,84 +1111,114 @@ fn build_app(name: &str, pos: usize, mut args: Vec<Term>) -> Result<Term, TermEr
             ),
         }
     }
-    match name {
-        "lift" => {
-            if args.len() != 1 {
-                return Err(arity(name, 1, args.len(), pos));
-            }
-            Ok(Term::Lift(Box::new(args.remove(0))))
+    // ① 闭集先查（唯一真源）：不在闭集 ⇒ 未知 law（fail-closed）。
+    let Some((_, min_arity)) = LAW_CLOSURE.iter().find(|(n, _)| *n == name) else {
+        return Err(TermError::UnknownLaw {
+            name: name.to_owned(),
+            known: law_closure_names(),
+        });
+    };
+    let min_arity = *min_arity;
+    // ② 元数先查（与具体构造无关）：`compress` 是**下限**（≥2 才构成反合一）。
+    if name == "compress" {
+        if args.len() < min_arity {
+            return Err(TermError::Syntax {
+                pos,
+                message: format!(
+                    "law `compress` 至少需要 {min_arity} 个子项（反合一才有意义），实得 {}",
+                    args.len()
+                ),
+            });
         }
+    } else if args.len() != min_arity {
+        return Err(arity(name, min_arity, args.len(), pos));
+    }
+    match name {
+        "lift" => Ok(Term::Lift(Box::new(args.remove(0)))),
         "seq" => {
-            if args.len() != 2 {
-                return Err(arity(name, 2, args.len(), pos));
-            }
             let b = args.remove(1);
             let a = args.remove(0);
             Ok(Term::Seq(Box::new(a), Box::new(b)))
         }
         "par" => {
-            if args.len() != 2 {
-                return Err(arity(name, 2, args.len(), pos));
-            }
             let b = args.remove(1);
             let a = args.remove(0);
             Ok(Term::Par(Box::new(a), Box::new(b)))
         }
         "alt" => {
-            if args.len() != 2 {
-                return Err(arity(name, 2, args.len(), pos));
-            }
             let b = args.remove(1);
             let a = args.remove(0);
             Ok(Term::Alt(Box::new(a), Box::new(b)))
         }
+        "iter" => {
+            // `iter(t, n)` 的 `n` 是次数**字面量** ⇒ 由解析器单独处理（见
+            // `TermParser::parse_term`）⇒ 走到这里说明解析器与本表脱节。
+            Err(TermError::Syntax {
+                pos,
+                message: "内部不变式被破坏：`iter` 由解析器单独处理，不该进 build_app".to_owned(),
+            })
+        }
         "bind" => {
-            if args.len() != 2 {
-                return Err(arity(name, 2, args.len(), pos));
-            }
             let b = args.remove(1);
             let a = args.remove(0);
             Ok(Term::Bind(Box::new(a), Box::new(b)))
         }
         "adapt" => {
-            if args.len() != 2 {
-                return Err(arity(name, 2, args.len(), pos));
-            }
             let b = args.remove(1);
             let a = args.remove(0);
             Ok(Term::Adapt(Box::new(a), Box::new(b)))
         }
         "guard" => {
-            if args.len() != 2 {
-                return Err(arity(name, 2, args.len(), pos));
-            }
             let b = args.remove(1);
             let a = args.remove(0);
             Ok(Term::Guard(Box::new(a), Box::new(b)))
         }
-        "compress" => {
-            if args.len() < 2 {
-                return Err(TermError::Syntax {
-                    pos,
-                    message: format!(
-                        "law `compress` 至少需要 2 个子项（反合一才有意义），实得 {}",
-                        args.len()
-                    ),
-                });
-            }
-            Ok(Term::Compress(args))
-        }
-        other => Err(TermError::UnknownLaw {
-            name: other.to_owned(),
-            known: LAW_CLOSURE.iter().map(|s| s.to_string()).collect(),
+        "compress" => Ok(Term::Compress(args)),
+        other => Err(TermError::Syntax {
+            pos,
+            message: format!(
+                "内部不变式被破坏：闭集里的 `{other}` 在 build_app 没有构造分支 \
+                 （LAW_CLOSURE 与 match 不同步）"
+            ),
         }),
     }
 }
 
-/// 项语言的法则闭集（ADR §4.5.3 的 9 条）。
-const LAW_CLOSURE: [&str; 9] = [
-    "lift", "seq", "par", "alt", "iter", "bind", "adapt", "guard", "compress",
+/// 项语言的法则闭集（ADR §4.5.3 的 9 条）—— **唯一真源**。
+///
+/// 每项 = `(算子名, 项参数个数)`：
+/// - `build_app` **先查这张表**（不在表里 ⇒ `UnknownLaw`，fail-closed）；
+/// - 元数也由这张表给出 ⇒ 「算子存在」与「算子要几个参数」不会各写一份。
+///
+/// 曾经这里有**两份名单**（本常量 + `build_app` 的 `match` 分支）
+/// ⇒ 改一处忘另一处 ⇒ 闭集与真源悄悄漂移（ADR §4.5.3 的「9 条是闭集」被破坏，
+/// 且没有任何东西会红）。现在：
+/// - `build_app` 的 `match` 必须覆盖本表的每一项；漏覆盖时它报
+///   「内部不变式被破坏」而不是静默放过；
+/// - 测试 `闭集与基里的law集合逐项一致` 把 **本表 ⇄ 解析器 ⇄ 基里的 law id**
+///   三方逐项钉死（基少一条 / 多一条都红）。
+///
+/// 注：`iter` 的项参数是 1（`iter(t, n)` 的 `n` 是次数**字面量**，不是项）
+/// ⇒ 由解析器单独处理，不进 `build_app` 的 `match`。
+const LAW_CLOSURE: [(&str, usize); 9] = [
+    ("lift", 1),
+    ("seq", 2),
+    ("par", 2),
+    ("alt", 2),
+    ("iter", 1),
+    ("bind", 2),
+    ("adapt", 2),
+    ("guard", 2),
+    ("compress", 2),
 ];
+
+/// 闭集里的算子名（错误消息用）。
+fn law_closure_names() -> Vec<String> {
+    LAW_CLOSURE
+        .iter()
+        .map(|(name, _)| (*name).to_owned())
+        .collect()
+}
 
 /// 解析项文本（前缀 s-表达式）。
 ///
@@ -1126,9 +1227,16 @@ const LAW_CLOSURE: [&str; 9] = [
 pub fn parse_term(text: &str) -> Result<Term, TermError> {
     let toks = lex_terms(text)?;
     if toks.is_empty() {
-        return Err(TermError::Syntax { pos: 0, message: "项文本为空".to_owned() });
+        return Err(TermError::Syntax {
+            pos: 0,
+            message: "项文本为空".to_owned(),
+        });
     }
-    let mut p = TermParser { toks, i: 0, len: text.len() };
+    let mut p = TermParser {
+        toks,
+        i: 0,
+        len: text.len(),
+    };
     let term = p.parse_term()?;
     if p.i != p.toks.len() {
         return Err(TermError::Syntax {
@@ -1168,7 +1276,12 @@ pub enum TermError {
     /// law 的签名串解析不了。
     LawSignature { law: String, message: String },
     /// 参数个数不对。
-    Arity { law: String, expected: usize, got: usize, path: String },
+    Arity {
+        law: String,
+        expected: usize,
+        got: usize,
+        path: String,
+    },
     /// 类型不匹配。
     TypeMismatch {
         path: String,
@@ -1178,7 +1291,10 @@ pub enum TermError {
         hole: Option<HoleHint>,
     },
     /// `par` 的两个分支效果冲突。
-    EffectConflict { path: String, pairs: Vec<(String, String)> },
+    EffectConflict {
+        path: String,
+        pairs: Vec<(String, String)>,
+    },
     /// 迭代次数非法。
     IterationBound { path: String, count: u32 },
     /// 描述长度超预算。
@@ -1195,7 +1311,11 @@ impl std::fmt::Display for TermError {
             Self::UnknownPrimitive { name, known } => write!(
                 f,
                 "未知 primitive `{name}`；基内 primitive：{}",
-                if known.is_empty() { "（无）".to_owned() } else { known.join(", ") }
+                if known.is_empty() {
+                    "（无）".to_owned()
+                } else {
+                    known.join(", ")
+                }
             ),
             Self::UnknownLaw { name, known } => write!(
                 f,
@@ -1206,15 +1326,30 @@ impl std::fmt::Display for TermError {
             Self::LawMissing { law, known } => write!(
                 f,
                 "基内缺少 law `{law}`；基内 law：{}",
-                if known.is_empty() { "（无）".to_owned() } else { known.join(", ") }
+                if known.is_empty() {
+                    "（无）".to_owned()
+                } else {
+                    known.join(", ")
+                }
             ),
             Self::LawSignature { law, message } => {
                 write!(f, "law `{law}` 的签名串解析失败：{message}")
             }
-            Self::Arity { law, expected, got, path } => {
+            Self::Arity {
+                law,
+                expected,
+                got,
+                path,
+            } => {
                 write!(f, "{path}：law `{law}` 需要 {expected} 个参数，实得 {got}")
             }
-            Self::TypeMismatch { path, expected, actual, note, hole } => {
+            Self::TypeMismatch {
+                path,
+                expected,
+                actual,
+                note,
+                hole,
+            } => {
                 write!(
                     f,
                     "{path}：类型不匹配 —— 期望 {expected}，实际 {actual}{note}"
@@ -1229,8 +1364,7 @@ impl std::fmt::Display for TermError {
                 Ok(())
             }
             Self::EffectConflict { path, pairs } => {
-                let detail: Vec<String> =
-                    pairs.iter().map(|(a, b)| format!("{a} × {b}")).collect();
+                let detail: Vec<String> = pairs.iter().map(|(a, b)| format!("{a} × {b}")).collect();
                 write!(
                     f,
                     "{path}：par 的两个分支效果冲突 —— {}（并行执行的结果会依赖调度次序）",
@@ -1242,7 +1376,10 @@ impl std::fmt::Display for TermError {
                 "{path}：iter 的迭代次数必须 ≥ 1（实得 {count}；0 不构成有界迭代 ⇒ 无终止度量）"
             ),
             Self::OverBudget { length, budget } => {
-                write!(f, "描述长度 {length} 超出预算 {budget}（ADR §4.5.4：成本里必须含描述长度）")
+                write!(
+                    f,
+                    "描述长度 {length} 超出预算 {budget}（ADR §4.5.4：成本里必须含描述长度）"
+                )
             }
             Self::GoalSyntax { message } => write!(f, "期望签名解析失败：{message}"),
         }
@@ -1275,7 +1412,11 @@ impl std::fmt::Display for TypeReport {
         writeln!(f, "term-check: OK")?;
         writeln!(f, "  项: {}", self.term)?;
         writeln!(f, "  推断签名: {}", self.signature)?;
-        writeln!(f, "  描述长度: {} / 预算 {}", self.description_length, self.budget)?;
+        writeln!(
+            f,
+            "  描述长度: {} / 预算 {}",
+            self.description_length, self.budget
+        )?;
         if !self.effects.is_empty() {
             writeln!(f, "  效果种类: {}", self.effects.join(", "))?;
         }
@@ -1310,6 +1451,10 @@ struct Ctx<'a> {
     subst: Subst,
     fresh: u32,
     used_laws: BTreeSet<String>,
+    /// **放宽点的运行时披露**（口径 ④）：`bind` 的第二操作数若是基外名字，
+    /// 它被当成不透明占位符 ⇒ 该处不产生类型约束 ⇒ 必须**在报告里如实写出**
+    /// （不静默）。
+    placeholders: Vec<String>,
 }
 
 impl<'a> Ctx<'a> {
@@ -1343,6 +1488,7 @@ pub fn typecheck_term(
         subst: Subst::default(),
         fresh: 0,
         used_laws: BTreeSet::new(),
+        placeholders: Vec::new(),
     };
     let sig = infer(term, &mut ctx, "项")?;
     let sig = ctx.subst.resolve(&sig);
@@ -1366,7 +1512,9 @@ pub fn typecheck_term(
     }
 
     let effects: Vec<String> = effect_kinds(term, basis).into_iter().collect();
-    let notes = unenforced_requires(basis, &ctx.used_laws);
+    let mut notes = unenforced_requires(basis, &ctx.used_laws);
+    // 口径 ④ 的放宽点也进 notes ⇒ 运行时可见（不静默）。
+    notes.extend(ctx.placeholders.iter().cloned());
     Ok(TypeReport {
         term: term.render(),
         signature: sig.to_string(),
@@ -1392,12 +1540,11 @@ pub fn check_term_text(
 fn infer(t: &Term, ctx: &mut Ctx<'_>, path: &str) -> Result<Ty, TermError> {
     match t {
         Term::Name(name) => {
-            let resolved = resolve_name(ctx.basis, name).ok_or_else(|| {
-                TermError::UnknownPrimitive {
+            let resolved =
+                resolve_name(ctx.basis, name).ok_or_else(|| TermError::UnknownPrimitive {
                     name: name.clone(),
                     known: ctx.basis.primitive_ids(),
-                }
-            })?;
+                })?;
             match resolved {
                 NameRef::Prim(p) => {
                     let concrete = BTreeSet::new();
@@ -1411,26 +1558,27 @@ fn infer(t: &Term, ctx: &mut Ctx<'_>, path: &str) -> Result<Ty, TermError> {
                                 hole: None,
                             }
                         })?;
-                    let output = parse_ty(&p.output, TyMode::Contract, &concrete).map_err(
-                        |message| TermError::TypeMismatch {
-                            path: path.to_owned(),
-                            expected: format!("primitive `{}` 的契约可解析", p.id),
-                            actual: format!("`{}`", p.output),
-                            note: format!("（{message}）"),
-                            hole: None,
-                        },
-                    )?;
+                    let output =
+                        parse_ty(&p.output, TyMode::Contract, &concrete).map_err(|message| {
+                            TermError::TypeMismatch {
+                                path: path.to_owned(),
+                                expected: format!("primitive `{}` 的契约可解析", p.id),
+                                actual: format!("`{}`", p.output),
+                                note: format!("（{message}）"),
+                                hole: None,
+                            }
+                        })?;
                     Ok(Ty::Arrow(Box::new(input), Box::new(output)))
                 }
                 NameRef::Law(law) => {
                     // 未饱和的法则项：签名 = 法则自身签名（如裸 `lift` ⇒ `?A -> ?A`）。
                     ctx.used_laws.insert(law.id.clone());
-                    parse_ty(&law.signature, TyMode::LawVars, &BTreeSet::new()).map_err(
-                        |message| TermError::LawSignature {
+                    parse_ty(&law.signature, TyMode::LawVars, &BTreeSet::new()).map_err(|message| {
+                        TermError::LawSignature {
                             law: law.id.clone(),
                             message,
-                        },
-                    )
+                        }
+                    })
                 }
             }
         }
@@ -1457,7 +1605,10 @@ fn infer(t: &Term, ctx: &mut Ctx<'_>, path: &str) -> Result<Ty, TermError> {
         }
         Term::Iter(a, n) => {
             if *n < 1 {
-                return Err(TermError::IterationBound { path: path.to_owned(), count: *n });
+                return Err(TermError::IterationBound {
+                    path: path.to_owned(),
+                    count: *n,
+                });
             }
             let sa = infer(a, ctx, &format!("{path}·被迭代项"))?;
             apply_law(ctx, "l.iter", &[sa], path)
@@ -1468,8 +1619,18 @@ fn infer(t: &Term, ctx: &mut Ctx<'_>, path: &str) -> Result<Ty, TermError> {
             //  · 若是项 ⇒ 其签名参与合一；
             //  · 若是基里没有的名字 ⇒ 不透明占位符，类型未知 ⇒ 给一个自由
             //    变量（不产生任何约束，也不伪造约束）。
+            //    口径 ④：这一处**不是 fail-closed** ⇒ 报告里必须如实写出。
             let sb = match b.as_ref() {
-                Term::Name(n) if resolve_name(ctx.basis, n).is_none() => ctx.fresh_var("Theta"),
+                Term::Name(n) if resolve_name(ctx.basis, n).is_none() => {
+                    let var = ctx.fresh_var("Theta");
+                    ctx.placeholders.push(format!(
+                        "`bind` 的第 2 个参数 `{n}` 不在基里 ⇒ 当作**不透明替换占位符**\
+                         （自由变量 `{}`）⇒ 该处不产生任何类型约束\
+                         （口径 ④：`bind` 的这一处不是 fail-closed）",
+                        var
+                    ));
+                    var
+                }
                 other => infer(other, ctx, &format!("{path}·第 2 个参数"))?,
             };
             apply_law(ctx, "l.bind", &[sa, sb], path)
@@ -1522,11 +1683,7 @@ fn rename_vars(ty: &Ty, map: &mut BTreeMap<String, String>, counter: &mut u32) -
             Box::new(rename_vars(a, map, counter)),
             Box::new(rename_vars(b, map, counter)),
         ),
-        Ty::Tuple(xs) => Ty::Tuple(
-            xs.iter()
-                .map(|x| rename_vars(x, map, counter))
-                .collect(),
-        ),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| rename_vars(x, map, counter)).collect()),
         Ty::Family(t) => Ty::Family(Box::new(rename_vars(t, map, counter))),
     }
 }
@@ -1546,19 +1703,20 @@ fn rename_vars(ty: &Ty, map: &mut BTreeMap<String, String>, counter: &mut u32) -
 /// (A -> B, B -> Evidence) -> (A -> B)  （guard：证据包装）
 /// {A_i -> B_i} -> ((A, Sigma) -> B)     （compress：反合一，族参数）
 /// ```
-fn apply_law(
-    ctx: &mut Ctx<'_>,
-    law_id: &str,
-    args: &[Ty],
-    path: &str,
-) -> Result<Ty, TermError> {
+fn apply_law(ctx: &mut Ctx<'_>, law_id: &str, args: &[Ty], path: &str) -> Result<Ty, TermError> {
     ctx.used_laws.insert(law_id.to_owned());
-    let law = ctx.basis.law_by_id(law_id).ok_or_else(|| TermError::LawMissing {
-        law: law_id.to_owned(),
-        known: ctx.basis.law_ids(),
-    })?;
+    let law = ctx
+        .basis
+        .law_by_id(law_id)
+        .ok_or_else(|| TermError::LawMissing {
+            law: law_id.to_owned(),
+            known: ctx.basis.law_ids(),
+        })?;
     let sig = parse_ty(&law.signature, TyMode::LawVars, &BTreeSet::new()).map_err(|message| {
-        TermError::LawSignature { law: law.id.clone(), message }
+        TermError::LawSignature {
+            law: law.id.clone(),
+            message,
+        }
     })?;
     // **必须 alpha-改名**：law 签名里的 `A`/`B`/`C` 是**该次应用专属**的形参。
     // 若共用同一个代换表，`lift` 的 `A`（= `Any -> Any`）会污染 `seq` 的 `A`
@@ -1576,9 +1734,14 @@ fn apply_law(
     };
 
     match arg_ty {
-        // 族参数（compress）：所有实参必须与族元素类型合一
-        // ⇒ 全体同签名（反合一的前提）。
+        // 族参数（compress）：结果类型必须**由族元素类型直接构造** ⇒ 先核 law
+        // 自身的形状（不依赖实参）⇒ 自相矛盾的族签名在此被拒（fail-closed）。
         Ty::Family(elem) => {
+            check_family_result(&elem, &res_ty).map_err(|message| TermError::LawSignature {
+                law: law.id.clone(),
+                message,
+            })?;
+            // 所有实参必须与族元素类型合一 ⇒ 全体同签名（反合一的前提）。
             for (i, a) in args.iter().enumerate() {
                 if let Err(reason) = unify(&elem, a, &mut ctx.subst) {
                     return Err(TermError::TypeMismatch {
@@ -1595,26 +1758,9 @@ fn apply_law(
                     });
                 }
             }
-            let unified = ctx.subst.resolve(&elem);
-            let (input, output) = match unified {
-                Ty::Arrow(a, b) => (*a, *b),
-                other => {
-                    return Err(TermError::LawSignature {
-                        law: law.id.clone(),
-                        message: format!("族元素的类型不是函数类型（实得 `{other}`）"),
-                    })
-                }
-            };
-            // 偏离说明（记账）：基里 `l.compress` 的签名写作
-            //    `{A_i -> B_i} -> ((A, Sigma) -> B)`，其结果侧的 `A`/`B` 与
-            //    族侧的 `A_i`/`B_i` **不同名** ⇒ 按字面推，结果会是一组与
-            //    实际签名无关的自由变量。故此处按**语义**取结果：
-            //    `(族统一后的输入, 自由压缩轴 Sigma) -> 族统一后的输出`。
-            let sigma = ctx.fresh_var("Sigma");
-            Ok(Ty::Arrow(
-                Box::new(Ty::Tuple(vec![input, sigma])),
-                Box::new(output),
-            ))
+            // 结果取**基里声明的结果类型**（alpha-改名后）⇒ 合一代换自动把族
+            // 参数绑成实参类型；自由压缩轴保持自由（未被任何合一约束）。
+            Ok(ctx.subst.resolve(&res_ty))
         }
         Ty::Tuple(xs) => {
             if args.len() != xs.len() {
@@ -1662,6 +1808,72 @@ fn apply_law(
     }
 }
 
+/// 核验「族参数」的结果类型（`l.compress` 的类型规则形状）。
+///
+/// 语义：`compress` 吃一族**同签名**的项，产出「同型输入 + 一个自由压缩轴 → 同型输出」
+/// ⇒ 结果类型必须**由族元素类型直接构造**：
+/// - 结果是函数类型；
+/// - 结果的输入是二元组 `(族元素的输入, 自由压缩轴)`；
+/// - 结果的输出与族元素的输出**逐字同一个类型**（变量身份相同）。
+///
+/// 比的是**alpha-改名后的类型**（变量身份），**不是**合一后的类型：
+/// 合一会把自由变量绑上去 ⇒ 用合一后的类型比较，会把「结果侧与族侧不同名」
+/// 这种自相矛盾的签名放过（实测：旧签名 `{A_i -> B_i} -> ((A, Sigma) -> B)`
+/// 在合一后「看起来能对上」⇒ 结果与族无关 = 零信息量）。
+/// ⇒ 本函数是台账里 `l.compress` 签名的**形状门**：旧签名会红。
+fn check_family_result(elem: &Ty, res: &Ty) -> Result<(), String> {
+    let (elem_in, elem_out) = match elem {
+        Ty::Arrow(a, b) => (a.as_ref(), b.as_ref()),
+        other => return Err(format!("族元素的类型不是函数类型（实得 `{other}`）")),
+    };
+    let (res_in, res_out) = match res {
+        Ty::Arrow(a, b) => (a.as_ref(), b.as_ref()),
+        other => return Err(format!("族参数的结果类型不是函数类型（实得 `{other}`）")),
+    };
+    let items = match res_in {
+        Ty::Tuple(xs) => xs.as_slice(),
+        other => {
+            return Err(format!(
+                "族参数的结果输入必须是二元组（族元素的输入 + 自由压缩轴），实得 `{other}`"
+            ))
+        }
+    };
+    if items.len() != 2 {
+        return Err(format!(
+            "族参数的结果输入必须恰有 2 个分量（族元素的输入 + 自由压缩轴），实得 {}",
+            items.len()
+        ));
+    }
+    if &items[0] != elem_in {
+        return Err(format!(
+            "族参数的结果输入侧（`{}`）与族元素的输入侧（`{}`）不是同一个类型 \
+             ⇒ 结果与族无关（零信息量）",
+            items[0], elem_in
+        ));
+    }
+    if res_out != elem_out {
+        return Err(format!(
+            "族参数的结果输出侧（`{}`）与族元素的输出侧（`{}`）不是同一个类型 \
+             ⇒ 结果与族无关（零信息量）",
+            res_out, elem_out
+        ));
+    }
+    let elem_vars = ty_vars(elem);
+    match &items[1] {
+        Ty::Var(name) => {
+            if elem_vars.contains(name) {
+                return Err(format!(
+                    "自由压缩轴 `{name}` 与族元素的变量同名 ⇒ 它不是「额外的」轴"
+                ));
+            }
+        }
+        other => {
+            return Err(format!("自由压缩轴必须是类型变量（实得 `{}`）", other));
+        }
+    }
+    Ok(())
+}
+
 /// law 前置条件失败时的 `Hole` 线索（缺什么形状的 primitive）。
 fn law_hole_hint(basis: &Basis, law: &Law, expected: &Ty, actual: &Ty) -> Option<HoleHint> {
     let required = match law.id.as_str() {
@@ -1673,7 +1885,10 @@ fn law_hole_hint(basis: &Basis, law: &Law, expected: &Ty, actual: &Ty) -> Option
             "接受二元组输入的 primitive（`{}` 的第一参数要求 `(A, Θ) -> B`，实得 `{}`）",
             law.id, actual
         ),
-        _ => format!("契约形如 `{expected}` 的 primitive（`{}` 要求 `{expected}`）", law.id),
+        _ => format!(
+            "契约形如 `{expected}` 的 primitive（`{}` 要求 `{expected}`）",
+            law.id
+        ),
     };
     Some(HoleHint {
         required,
@@ -1762,12 +1977,7 @@ fn effects_conflict(a: &str, b: &str) -> bool {
 }
 
 /// `par` 的两个分支效果冲突检查。
-fn check_effect_conflict(
-    a: &Term,
-    b: &Term,
-    ctx: &Ctx<'_>,
-    path: &str,
-) -> Result<(), TermError> {
+fn check_effect_conflict(a: &Term, b: &Term, ctx: &Ctx<'_>, path: &str) -> Result<(), TermError> {
     let left = effect_kinds(a, ctx.basis);
     let right = effect_kinds(b, ctx.basis);
     let mut pairs = Vec::new();
@@ -1781,7 +1991,10 @@ fn check_effect_conflict(
     if pairs.is_empty() {
         Ok(())
     } else {
-        Err(TermError::EffectConflict { path: path.to_owned(), pairs })
+        Err(TermError::EffectConflict {
+            path: path.to_owned(),
+            pairs,
+        })
     }
 }
 
@@ -1806,14 +2019,17 @@ fn enforced_requires(law_id: &str) -> &'static [&'static str] {
 fn unenforced_requires(basis: &Basis, used: &BTreeSet<String>) -> Vec<String> {
     let mut out = Vec::new();
     for id in used {
-        let Some(law) = basis.law_by_id(id) else { continue };
+        let Some(law) = basis.law_by_id(id) else {
+            continue;
+        };
         let enforced = enforced_requires(id);
         for req in &law.requires {
             if enforced.contains(&req.as_str()) {
                 continue;
             }
             out.push(format!(
-                "`{id}` 的前置条件 `{req}` 未能核验（ADR §4.5.4 的项语法没有承载它的槽位）"
+                "`{id}` 的前置条件 `{req}` 未能核验（ADR §4.5.4 的项语法没有承载它的槽位；\
+                 台账只记了名字，没有可机械核验的声明）"
             ));
         }
     }
@@ -1881,7 +2097,11 @@ mod tests {
                 },
             ],
             laws: vec![
-                Law { id: "l.lift".to_owned(), signature: "A -> A".to_owned(), requires: vec![] },
+                Law {
+                    id: "l.lift".to_owned(),
+                    signature: "A -> A".to_owned(),
+                    requires: vec![],
+                },
                 Law {
                     id: "l.seq".to_owned(),
                     signature: "(A -> B, B -> C) -> (A -> C)".to_owned(),
@@ -1890,7 +2110,10 @@ mod tests {
                 Law {
                     id: "l.par".to_owned(),
                     signature: "(A -> B, C -> D) -> ((A, C) -> (B, D))".to_owned(),
-                    requires: vec!["effect_non_conflict".to_owned()],
+                    requires: vec![
+                        "effect_non_conflict".to_owned(),
+                        "effect_merge_policy".to_owned(),
+                    ],
                 },
                 Law {
                     id: "l.alt".to_owned(),
@@ -1919,8 +2142,12 @@ mod tests {
                 },
                 Law {
                     id: "l.compress".to_owned(),
-                    signature: "{A_i -> B_i} -> ((A, Sigma) -> B)".to_owned(),
-                    requires: vec!["anti_unification".to_owned(), "description_length_gain".to_owned()],
+                    // 与仓内台账同形（2026-10-20 修订：结果侧必须**引用族参数**）。
+                    signature: "{A_i -> B_i} -> ((A_i, Sigma) -> B_i)".to_owned(),
+                    requires: vec![
+                        "anti_unification".to_owned(),
+                        "description_length_gain".to_owned(),
+                    ],
                 },
             ],
             effect_kinds: vec![
@@ -1978,20 +2205,25 @@ mod tests {
     #[test]
     fn 未知primitive报错() {
         let basis = real_basis();
-        let err = check_term_text(&basis, "p.ghost.kernel", None, 64).expect_err("未知 primitive 必须报错");
+        let err = check_term_text(&basis, "p.ghost.kernel", None, 64)
+            .expect_err("未知 primitive 必须报错");
         assert!(
             matches!(&err, TermError::UnknownPrimitive { name, .. } if name == "p.ghost.kernel"),
             "实得 {err:?}"
         );
         let text = err.to_string();
         assert!(text.contains("未知 primitive"), "{text}");
-        assert!(text.contains("p.pure.kernel"), "错误里应列出基内已知的 primitive：{text}");
+        assert!(
+            text.contains("p.pure.kernel"),
+            "错误里应列出基内已知的 primitive：{text}"
+        );
     }
 
     #[test]
     fn 未知law报错() {
         let basis = real_basis();
-        let err = check_term_text(&basis, "foo(p.pure.kernel)", None, 64).expect_err("未知 law 必须报错");
+        let err =
+            check_term_text(&basis, "foo(p.pure.kernel)", None, 64).expect_err("未知 law 必须报错");
         assert!(
             matches!(&err, TermError::UnknownLaw { name, .. } if name == "foo"),
             "实得 {err:?}"
@@ -2007,7 +2239,10 @@ mod tests {
         // 期望签名带元组，而 primitive 的契约是 `Any -> Any`（`Any` 不是通配）。
         let err = check_term_text(&basis, "p.pure.kernel", Some("A -> (B, C)"), 64)
             .expect_err("类型不匹配必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
         let text = err.to_string();
         assert!(text.contains("期望"), "{text}");
         assert!(text.contains("实际"), "{text}");
@@ -2031,7 +2266,10 @@ mod tests {
         // 写 × 读 ⇒ 读写竞态（口径 ③）。
         let err = check_term_text(&basis, "par(p.write.kernel, p.read.kernel)", None, 64)
             .expect_err("效果冲突必须报错");
-        assert!(matches!(&err, TermError::EffectConflict { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::EffectConflict { .. }),
+            "实得 {err:?}"
+        );
         let text = err.to_string();
         assert!(text.contains("效果冲突"), "{text}");
         assert!(text.contains("write"), "{text}");
@@ -2043,15 +2281,20 @@ mod tests {
         let basis = real_basis();
         let report = check_term_text(&basis, "par(p.read.kernel, p.pure.kernel)", None, 64)
             .expect("读 × 纯不得冲突");
-        assert!(report.signature.contains('('), "par 的结果应是元组签名：{}", report.signature);
+        assert!(
+            report.signature.contains('('),
+            "par 的结果应是元组签名：{}",
+            report.signature
+        );
     }
 
     #[test]
     fn 超预算报错() {
         let basis = real_basis();
-        let err = check_term_text(&basis, "p.pure.kernel", None, 0)
-            .expect_err("超预算必须报错");
-        assert!(matches!(&err, TermError::OverBudget { length, budget } if *length == 1 && *budget == 0));
+        let err = check_term_text(&basis, "p.pure.kernel", None, 0).expect_err("超预算必须报错");
+        assert!(
+            matches!(&err, TermError::OverBudget { length, budget } if *length == 1 && *budget == 0)
+        );
         let text = err.to_string();
         assert!(text.contains("描述长度"), "{text}");
         assert!(text.contains("预算"), "{text}");
@@ -2097,48 +2340,64 @@ mod tests {
         // int.read : Int -> Text ；bool.read : Bool -> Int ⇒ 接不上
         let err = check_term_text(&basis, "seq(p.int.read, p.bool.read)", None, 64)
             .expect_err("接不上必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
     }
 
     #[test]
     fn alt要求同签名() {
         let basis = typed_basis();
-        let ok = check_term_text(&basis, "alt(p.int.read, p.int.read)", Some("Int -> Text"), 64)
-            .expect("同签名 alt 必须通过");
+        let ok = check_term_text(
+            &basis,
+            "alt(p.int.read, p.int.read)",
+            Some("Int -> Text"),
+            64,
+        )
+        .expect("同签名 alt 必须通过");
         assert_eq!(ok.signature, "Int -> Text");
         let err = check_term_text(&basis, "alt(p.int.read, p.text.write)", None, 64)
             .expect_err("异签名 alt 必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
     }
 
     #[test]
     fn iter要求输入输出同型() {
         let basis = typed_basis();
         // 同型（Int -> Int）⇒ 可迭代
-        let ok = check_term_text(&basis, "iter(p.loop.read, 3)", None, 64)
-            .expect("同型迭代必须通过");
+        let ok =
+            check_term_text(&basis, "iter(p.loop.read, 3)", None, 64).expect("同型迭代必须通过");
         assert_eq!(ok.signature, "Int -> Int");
         // 非同型（Int -> Text）⇒ 无终止度量 ⇒ 报错
         let err = check_term_text(&basis, "iter(p.int.read, 3)", None, 64)
             .expect_err("非同型迭代必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
     }
 
     #[test]
     fn compress要求各子项同签名() {
         let basis = typed_basis();
-        let ok = check_term_text(
-            &basis,
-            "compress(p.int.read, p.int.read)",
-            None,
-            64,
-        )
-        .expect("同签名 compress 必须通过");
-        assert!(ok.signature.contains("Sigma"), "compress 的结果应带自由压缩轴：{}", ok.signature);
+        let ok = check_term_text(&basis, "compress(p.int.read, p.int.read)", None, 64)
+            .expect("同签名 compress 必须通过");
+        assert!(
+            ok.signature.contains("Sigma"),
+            "compress 的结果应带自由压缩轴：{}",
+            ok.signature
+        );
 
         let err = check_term_text(&basis, "compress(p.int.read, p.text.write)", None, 64)
             .expect_err("异签名 compress 必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
         let text = err.to_string();
         assert!(text.contains("同签名"), "{text}");
     }
@@ -2152,7 +2411,10 @@ mod tests {
         // 产出 Bool 的验证器不是证据 ⇒ 报错并给 Hole 线索。
         let err = check_term_text(&basis, "guard(p.int.read, p.text.write)", None, 64)
             .expect_err("非 Evidence 验证器必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
         assert!(err.to_string().contains("Evidence"), "{}", err);
     }
 
@@ -2166,7 +2428,10 @@ mod tests {
         // 非二元组契约 ⇒ 报错 + Hole 线索
         let err = check_term_text(&basis, "bind(p.int.read, schema)", None, 64)
             .expect_err("非二元组契约必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
         assert!(err.to_string().contains("Hole"), "{}", err);
     }
 
@@ -2178,7 +2443,10 @@ mod tests {
         assert_eq!(ok.signature, "Int -> Bool");
         let err = check_term_text(&basis, "adapt(p.int.read, p.bool.read)", None, 64)
             .expect_err("接不上必须报错");
-        assert!(matches!(&err, TermError::TypeMismatch { .. }), "实得 {err:?}");
+        assert!(
+            matches!(&err, TermError::TypeMismatch { .. }),
+            "实得 {err:?}"
+        );
     }
 
     // ── 基加载 ──────────────────────────────────────────────────────
@@ -2194,10 +2462,8 @@ mod tests {
 
     #[test]
     fn 基文件损坏时报错() {
-        let broken = std::env::temp_dir().join(format!(
-            "nt_term_broken_basis_{}.json",
-            std::process::id()
-        ));
+        let broken =
+            std::env::temp_dir().join(format!("nt_term_broken_basis_{}.json", std::process::id()));
         std::fs::write(&broken, "{ 这不是 JSON").expect("写坏基");
         let err = Basis::load_from(&broken).expect_err("坏基必须报错");
         assert!(matches!(&err, TermError::BasisLoad { .. }), "实得 {err:?}");
@@ -2258,9 +2524,187 @@ mod tests {
         let report = check_term_text(&basis, "lift", None, 64).expect("裸 lift 必须是合法项");
         assert_eq!(report.signature, "?A -> ?A");
         // 而 `lift(t)` 是对 t 施加提升 ⇒ 签名 = t 的签名。
-        let applied = check_term_text(&basis, "lift(p.pure.kernel)", None, 64)
-            .expect("lift(t) 必须通过");
+        let applied =
+            check_term_text(&basis, "lift(p.pure.kernel)", None, 64).expect("lift(t) 必须通过");
         assert_eq!(applied.signature, "Any -> Any");
+    }
+
+    /// **闭集里某个算子的最小合法样例项**（用于「解析器认识它」这条判据）。
+    fn closure_sample_term(name: &str, arity: usize) -> String {
+        match name {
+            // `iter(t, n)` 的 `n` 是次数字面量，不是项 ⇒ 由解析器单独处理。
+            "iter" => "iter(p.pure.kernel, 1)".to_owned(),
+            _ => {
+                let args: Vec<&str> = std::iter::repeat("p.pure.kernel").take(arity).collect();
+                format!("{name}({})", args.join(", "))
+            }
+        }
+    }
+
+    /// **闭集 ⇄ 解析器 ⇄ 基**：三方是否逐项一致（少一条 / 多一条都要红）。
+    ///
+    /// 为什么要有这道判据：`LAW_CLOSURE` 与 `build_app` 的分派曾经各写一份
+    /// ⇒ 改一处忘另一处 ⇒ 闭集漂移（ADR §4.5.3 的「9 条是闭集」被破坏，
+    /// 而没有任何东西会红）。现在三方由同一判据钉死。
+    fn closure_matches_basis(basis: &Basis) -> Result<(), String> {
+        // ① law id 集合逐项一致（基多一条 / 少一条都红）。
+        let basis_ids: BTreeSet<String> = basis.laws.iter().map(|l| l.id.clone()).collect();
+        let closure_ids: BTreeSet<String> = LAW_CLOSURE
+            .iter()
+            .map(|(name, _)| format!("l.{name}"))
+            .collect();
+        if basis_ids != closure_ids {
+            let extra: Vec<&String> = basis_ids.difference(&closure_ids).collect();
+            let missing: Vec<&String> = closure_ids.difference(&basis_ids).collect();
+            return Err(format!(
+                "闭集与基里的 law id 集合不一致：基多出 {extra:?}，闭集多出 {missing:?}"
+            ));
+        }
+        // ② 裸名一致（`l.foo` ⇒ `foo`）⇒ 换元（改 id 但名字还在）也红。
+        for law in &basis.laws {
+            let bare = law.id.strip_prefix("l.").unwrap_or(&law.id);
+            if !LAW_CLOSURE.iter().any(|(name, _)| *name == bare) {
+                return Err(format!("基里的 law `{}` 不在闭集里", law.id));
+            }
+        }
+        // ③ 闭集里的每个算子都能被**解析器**接受（闭集与项语法没脱节）。
+        for (name, arity) in LAW_CLOSURE.iter() {
+            let text = closure_sample_term(name, *arity);
+            if let Err(e) = parse_term(&text) {
+                return Err(format!("闭集里的 `{name}` 无法被解析器接受（{text}）：{e}"));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn 闭集与基里的law集合逐项一致() {
+        let basis = real_basis();
+        closure_matches_basis(&basis).expect("闭集 ⇄ 解析器 ⇄ 基 必须逐项一致");
+        // 变异证据：判据本身必须会红（否则这道门是空转）。
+        let mut fewer = basis.clone();
+        fewer.laws.retain(|l| l.id != "l.seq");
+        assert!(
+            closure_matches_basis(&fewer).is_err(),
+            "基里少一条 law 必须判红"
+        );
+        let mut more = basis.clone();
+        more.laws.push(Law {
+            id: "l.ghost".to_owned(),
+            signature: "A -> A".to_owned(),
+            requires: vec![],
+        });
+        assert!(
+            closure_matches_basis(&more).is_err(),
+            "基里多一条 law 必须判红"
+        );
+        let mut renamed = basis.clone();
+        if let Some(law) = renamed.laws.iter_mut().find(|l| l.id == "l.alt") {
+            law.id = "l.alt2".to_owned();
+        }
+        assert!(
+            closure_matches_basis(&renamed).is_err(),
+            "law id 换元必须判红"
+        );
+    }
+
+    #[test]
+    fn par的效果合并策略前置必须如实列出() {
+        let basis = real_basis();
+        // ADR §4.5.3 明写「`par` 必须声明效果合并策略」⇒ 台账里必须有这条
+        // requires ⇒ 检查器必须**如实列入未核验前置**（不得静默忽略）。
+        let law = basis.law_by_id("l.par").expect("基里必须有 l.par");
+        assert!(
+            law.requires.iter().any(|r| r == "effect_merge_policy"),
+            "台账里 l.par 缺 `effect_merge_policy`：{:?}",
+            law.requires
+        );
+        let report = check_term_text(&basis, "par(p.read.kernel, p.pure.kernel)", None, 64)
+            .expect("par 必须通过");
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|n| n.contains("effect_merge_policy")),
+            "效果合并策略必须如实列入未核验前置：{:?}",
+            report.notes
+        );
+    }
+
+    #[test]
+    fn compress的结果必须由族参数决定() {
+        let basis = typed_basis();
+        let ok = check_term_text(&basis, "compress(p.int.read, p.int.read)", None, 64)
+            .expect("同签名 compress 必须通过");
+        // 结果 = (族统一后的输入, 自由压缩轴) -> 族统一后的输出。
+        assert!(ok.signature.contains("Sigma"), "实得 {}", ok.signature);
+        assert!(ok.signature.contains("Int"), "实得 {}", ok.signature);
+        assert!(ok.signature.contains("Text"), "实得 {}", ok.signature);
+
+        // 变异证据：**旧的自相矛盾签名**（结果侧 `A`/`B` 与族侧 `A_i`/`B_i`
+        // 不同名 ⇒ 结果与族无关 = 零信息量）必须被拒 ⇒ 证明这道门不是空转。
+        let mut broken = typed_basis();
+        if let Some(law) = broken.laws.iter_mut().find(|l| l.id == "l.compress") {
+            law.signature = "{A_i -> B_i} -> ((A, Sigma) -> B)".to_owned();
+        }
+        let err = check_term_text(&broken, "compress(p.int.read, p.int.read)", None, 64)
+            .expect_err("结果侧与族侧不同名的族签名必须被拒");
+        assert!(
+            matches!(&err, TermError::LawSignature { .. }),
+            "实得 {err:?}"
+        );
+        let text = err.to_string();
+        assert!(text.contains("零信息量"), "{text}");
+    }
+
+    #[test]
+    fn 台账里每条requires要么被核验要么被如实列出() {
+        // 用带具体类型的基（能真正用上 bind/guard）；其 requires 与仓内台账一致。
+        let basis = typed_basis();
+        let cases: [(&str, &str); 9] = [
+            ("l.lift", "lift(p.int.read)"),
+            ("l.seq", "seq(p.int.read, p.text.write)"),
+            ("l.par", "par(p.int.read, p.bool.read)"),
+            ("l.alt", "alt(p.int.read, p.int.read)"),
+            ("l.iter", "iter(p.loop.read, 2)"),
+            ("l.bind", "bind(p.pair.read, schema)"),
+            ("l.adapt", "adapt(p.int.read, p.text.write)"),
+            ("l.guard", "guard(p.int.read, p.ev.produce)"),
+            ("l.compress", "compress(p.int.read, p.int.read)"),
+        ];
+        for (law_id, text) in cases {
+            let report = check_term_text(&basis, text, None, 64)
+                .unwrap_or_else(|e| panic!("{law_id} 的样例项 `{text}` 应当合法: {e}"));
+            let law = basis.law_by_id(law_id).expect("样例 law 必须存在");
+            let enforced = enforced_requires(law_id);
+            for req in &law.requires {
+                if enforced.contains(&req.as_str()) {
+                    continue;
+                }
+                assert!(
+                    report.notes.iter().any(|n| n.contains(req.as_str())),
+                    "{law_id} 的未核验前置 `{req}` 必须出现在 notes 里（不得静默忽略）：{:?}",
+                    report.notes
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bind的基外占位符必须如实披露() {
+        // 口径 ④：`bind` 的第二操作数若是基外名字 ⇒ 不透明占位符 ⇒
+        // 该处**不产生类型错误** ⇒ 必须**在报告里如实写出**（不静默）。
+        let basis = typed_basis();
+        let report = check_term_text(&basis, "bind(p.pair.read, schema)", None, 64)
+            .expect("基外占位符不产生类型错误");
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|n| n.contains("不透明替换占位符") && n.contains("schema")),
+            "口径 ④ 的放宽点必须在报告里如实写出：{:?}",
+            report.notes
+        );
     }
 
     /// **闭集门（生产接线）**：仓里**每一份** CellManifest 的 `term` 必须
@@ -2287,11 +2731,15 @@ mod tests {
         // （拿一份坏清单喂它）—— 正例语料永远是仓内那份。
         let dir = match std::env::var_os("NT_CELL_MANIFESTS") {
             Some(d) => std::path::PathBuf::from(d),
-            None => std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../config/cell-manifests"),
+            None => {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/cell-manifests")
+            }
         };
         if !dir.is_dir() {
-            eprintln!("[nt_term] 跳过：没有 {}（本 checkout 无 cell 清单）", dir.display());
+            eprintln!(
+                "[nt_term] 跳过：没有 {}（本 checkout 无 cell 清单）",
+                dir.display()
+            );
             return;
         }
         let mut checked = 0usize;

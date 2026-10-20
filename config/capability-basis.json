@@ -1,9 +1,9 @@
 {
   "schema": "nt.basis/v1",
-  "version": "1",
+  "version": "2",
   "updated": "2026-10-20",
   "adr": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md",
-  "note": "P 的种子 = 8 个内核 effect handler + 1 个 pure handler；endpoint primitive 后续按 ADR §4.5.5 追加。H_basis = |P| + |L| = 9 + 9 = 18。改本文件必须同步改 baseline，并留下 ADR/理由。",
+  "note": "P 的种子 = 8 个内核 effect handler + 1 个 pure handler；endpoint primitive 后续按 ADR §4.5.5 追加。H_basis = |P| + |L| = 9 + 9 = 18（v2 修订未增删 primitive/law ⇒ H_basis 不变，仍为 18）。改本文件必须同步改 baseline，并留下 ADR/理由。【v2 修订记录 2026-10-20，对账 ADR §4.5.3/§4.5.4，修订见 ADR §7 实施记录 VI】① l.compress 的签名由 `{A_i -> B_i} -> ((A, Sigma) -> B)` 改为 `{A_i -> B_i} -> ((A_i, Sigma) -> B_i)`：原写法结果侧的 A/B 与族侧的 A_i/B_i 不同名 ⇒ 按字面推结果是一组与族无关的自由变量（零信息量）；检查器现在**拒绝**结果侧与族侧不同名的族签名。② l.par.requires 补 `effect_merge_policy`（ADR §4.5.3「par 必须声明效果合并策略」原先在台账里没有落点）。③ ADR §4.5.3 要求 alt 声明选择策略、adapt 声明适配契约、compress 证明描述长度增益，但 §4.5.4 的项语法 alt(t,t)/adapt(t,c)/compress({t_i}) **没有承载它们的槽位** ⇒ 这三项记在各自 requires 里（`selection_policy`/`adapter_contract`/`description_length_gain`），一律视为**未核验前置**，由检查器如实列入 TypeReport.notes；⛔ 改项语法要改 ADR + 基预算 + 检查器，超出本轮边界。④ 9 个 primitive 的契约仍是 Any -> Any ⇒ 类型系统只能核结构、核不了数据形状；且 bind（要二元组输入）与 guard（要产出 Evidence）在当前基上**没有任何 primitive 可用** ⇒ 检查器如实报 Hole。⛔ 本轮**未新增 primitive**：ADR §4.5.5 要求「≥2 个生产消费者」，而仓内仅有的两个生产 recipe 的 term 都是 `p.pure.kernel`（没有用 bind/guard ⇒ 新 primitive 的生产消费者数为 0）⇒ 不满足准入条件 ⇒ 只记账，不扩基。",
   "effect_kinds": [
     { "id": "read", "semantics": "读外部状态（文件、KB、HTTP GET、DB SELECT）" },
     { "id": "write", "semantics": "写外部状态（文件、KB、DB UPSERT）" },
@@ -122,7 +122,7 @@
     {
       "id": "l.par",
       "signature": "(A -> B, C -> D) -> ((A, C) -> (B, D))",
-      "requires": ["effect_non_conflict"],
+      "requires": ["effect_non_conflict", "effect_merge_policy"],
       "status": "kernel"
     },
     {
@@ -157,7 +157,7 @@
     },
     {
       "id": "l.compress",
-      "signature": "{A_i -> B_i} -> ((A, Sigma) -> B)",
+      "signature": "{A_i -> B_i} -> ((A_i, Sigma) -> B_i)",
       "requires": ["anti_unification", "description_length_gain"],
       "status": "kernel"
     }
