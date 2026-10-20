@@ -1,4 +1,5 @@
 use clap::Parser;
+use nt_core_capability_tree::nt_synth::{self, SynthOptions, SynthOutcome};
 use nt_core_capability_tree::nt_term::{self, Basis};
 use nt_core_capability_tree::CapabilityCli;
 
@@ -29,14 +30,114 @@ struct TermCheckCli {
 }
 
 fn main() {
-    // `term-check` 在本文件接管；其余子命令原样走 `CapabilityCli`（行为不变）。
+    // `term-check` / `synthesize` 在本文件接管；其余子命令原样走 `CapabilityCli`（行为不变）。
     if let Some(argv) = term_check_argv() {
         std::process::exit(run_term_check(argv));
+    }
+    if let Some(argv) = synthesize_argv() {
+        std::process::exit(run_synthesize(argv));
     }
     let cli = CapabilityCli::parse();
     if let Err(e) = cli.run() {
         eprintln!("Error: {}", e);
         std::process::exit(1);
+    }
+}
+
+/// `synthesize` 子命令的参数。
+///
+/// 与 `TermCheckCli` **分开定义**：`cli.rs` 是他窗 WIP ⇒ 子命令解析放在本文件，
+/// 既不动既有子命令的行为，又让合成器有**生产入口**
+/// （R-P79：导出 ≠ 接入，只有测试不算接线）。
+#[derive(Parser, Debug)]
+#[command(name = "neotrix-capability synthesize", about = "能力项合成（ADR §4.5.4）")]
+struct SynthCli {
+    /// 子命令名（固定 `synthesize`；由 `main` 分派进来，故不参与语义）
+    #[arg(value_name = "SUBCOMMAND", default_value = "synthesize", hide = true)]
+    subcommand: String,
+
+    /// 目标签名（如 `Any -> Any`、`Int -> Bool`）
+    #[arg(long)]
+    goal: String,
+
+    /// 描述长度预算（ADR §4.5.4：成本里必须含 description length）
+    #[arg(long, default_value_t = 64)]
+    budget: usize,
+
+    /// 反向搜索的最大深度（law 应用层数）
+    #[arg(long, default_value_t = 3)]
+    max_depth: usize,
+
+    /// 信任级别（ADR 伪码的 `trust`；本轮只记账，不据此调整搜索范围）
+    #[arg(long, default_value = "")]
+    trust: String,
+}
+
+/// 判定本次调用是不是 `synthesize`（返回完整 argv 供子解析器使用）。
+fn synthesize_argv() -> Option<Vec<String>> {
+    let argv: Vec<String> = std::env::args().collect();
+    if argv.len() < 2 {
+        return None;
+    }
+    let mut i = 1usize;
+    while i < argv.len() {
+        let arg = argv[i].clone();
+        if arg == "--registry" || arg == "--cycle" {
+            i += 2;
+            continue;
+        }
+        if arg.starts_with("--registry=") || arg.starts_with("--cycle=") {
+            i += 1;
+            continue;
+        }
+        if arg.starts_with('-') {
+            i += 1;
+            continue;
+        }
+        if arg == "synthesize" {
+            return Some(argv);
+        }
+        return None;
+    }
+    None
+}
+
+/// 跑 `synthesize`：找到项退出码 0；`Hole`（合不出来）退出码 1
+/// （fail-closed：调用方不许把「合不出来」当成功）。
+fn run_synthesize(argv: Vec<String>) -> i32 {
+    let cli = match SynthCli::try_parse_from(&argv) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("synthesize: 参数错误: {e}");
+            return 2;
+        }
+    };
+    let basis = match Basis::load() {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("synthesize: FAIL\n  原因: {e}");
+            return 1;
+        }
+    };
+    let opts = SynthOptions {
+        budget: cli.budget,
+        max_depth: cli.max_depth,
+        trust: cli.trust,
+        ..SynthOptions::default()
+    };
+    match nt_synth::synthesize(&basis, &cli.goal, &opts) {
+        Ok(SynthOutcome::Found(sol)) => {
+            print!("{sol}");
+            0
+        }
+        Ok(SynthOutcome::Hole(hole)) => {
+            eprint!("{hole}");
+            1
+        }
+        Err(e) => {
+            eprintln!("synthesize: FAIL\n  原因: {e}");
+            1
+        }
     }
 }
 

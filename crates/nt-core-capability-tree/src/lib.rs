@@ -11,6 +11,7 @@ pub mod spine; // 能力脊柱：运行时能力唯一真源（可拔可换 + ex
 pub mod nt_hub; // 能力枢纽：统一热插拔编排层（无状态；只定义插件来源 trait）
 pub mod nt_rollback; // 版本化回滚栈：热替换保留上一版执行器，可原子换回
 pub mod nt_term; // 项语言与类型检查器（ADR §4.5.4/§4.5.5：soundness 必须在核）
+pub mod nt_synth; // 合成器 + Hole 报告（ADR §4.5.4：反向搜索 / 找不到 ⇒ Hole）
 pub mod planner; // 能力面投影与组合：能力→tool schema、随用随调相关性、链路自我组合
 pub mod market; // 能力市场清单（纯数据，两侧共读）
 pub mod epistemic;
@@ -42,6 +43,11 @@ pub use nt_hub::{
 pub use nt_term::{
     check_term_text, description_length, parse_term, typecheck_term, Basis, HoleHint, Law,
     Primitive, Term, TermError, TypeReport,
+};
+pub use nt_synth::{
+    synthesize, synthesize_all, synthesize_all_with_ledger, synthesize_with_ledger,
+    CostBreakdown, CostLedger, Examined, ExaminedRole, Gap, HoleReport, LedgerEntry, SynthError,
+    SynthOptions, SynthOutcome, SynthSolution, Verdict,
 };
 
 /// **别名模块**：`nt_core_capability_tree::hub` → 真身 `nt_hub`。
