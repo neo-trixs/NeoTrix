@@ -409,6 +409,39 @@ mod tests {
             store.latest_compaction_head(&cid).expect("头").is_none(),
             "不该有压缩头"
         );
+        // 不存在的会话 ⇒ 报错（不是「压不出东西」的 None）。
+        assert!(
+            maybe_persist_compaction(&store, "no-such-convo", 2, 1000).is_err(),
+            "缺会话必须报错"
+        );
+    }
+
+    /// 重新生成（`before_seq` 边界）早于摘要行 ⇒ 那一轮的历史还没被压缩过
+    /// ⇒ 种子**不带**摘要（否则把「未来」的压缩塞回过去）。
+    #[test]
+    fn 重新生成边界早于摘要行时不用摘要() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        let anchor = store
+            .append_message(&cid, "user", "锚点")
+            .expect("写锚点");
+        maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应压");
+
+        let seed = store
+            .history_seed_before(&cid, Some(anchor.seq), 40, 60_000)
+            .expect("种子");
+        assert!(
+            seed.iter().all(|i| !i.content.starts_with("[历史摘要]")),
+            "锚点之前不该带摘要：{seed:?}"
+        );
+        assert_eq!(seed.len(), 10, "锚点之前的 10 条逐字保留：{seed:?}");
+        assert!(
+            !seed.iter().any(|i| i.content == "锚点"),
+            "锚点本身不在种子里（它是本轮输入）：{seed:?}"
+        );
     }
 
     /// ⛔ 不删原文：压缩只**加**一条视图行，10 条原始消息一条不少。
