@@ -566,14 +566,12 @@ pub fn pdf_image_stats(pdf_path: &Path) -> Result<PdfImageStats> {
         Ok(true) // 继续遍历
     })?;
 
-    let avg_image_size = if image_count > 0 {
-        (
-            (total_width / image_count) as u32,
-            (total_height / image_count) as u32,
-        )
-    } else {
-        (0, 0)
-    };
+    // 除零 ⇒ (0,0)，与原 if/else 同语义；改 checked_div 形式
+    // （clippy::manual_checked_ops），零 panic。
+    let avg_image_size = (
+        total_width.checked_div(image_count).unwrap_or(0) as u32,
+        total_height.checked_div(image_count).unwrap_or(0) as u32,
+    );
 
     Ok(PdfImageStats {
         total_images: total_images as usize,

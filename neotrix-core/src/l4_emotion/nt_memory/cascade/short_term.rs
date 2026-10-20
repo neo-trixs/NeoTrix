@@ -94,7 +94,7 @@ impl ShortTermStore {
     /// Return all entries sorted by last_accessed descending.
     pub fn all_by_recency(&self) -> Vec<&ShortTermEntry> {
         let mut items: Vec<&ShortTermEntry> = self.entries.values().collect();
-        items.sort_by(|a, b| b.last_accessed.cmp(&a.last_accessed));
+        items.sort_by_key(|b| std::cmp::Reverse(b.last_accessed));
         items
     }
 

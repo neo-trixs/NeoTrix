@@ -128,7 +128,7 @@ impl CacheDetector {
                 last_modified: get_last_modified(&path), safe_to_clean: entry.safe_to_clean,
             })
         }).collect();
-        caches.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+        caches.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
         caches
     }
 

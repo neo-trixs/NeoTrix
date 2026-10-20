@@ -653,7 +653,7 @@ impl MultipleHypothesisEvaluator {
             .collect();
 
         // Sort by score descending, filter by confidence, take top K
-        fits.sort_by(|a, b| b.score.cmp(&a.score));
+        fits.sort_by_key(|b| std::cmp::Reverse(b.score));
         fits.retain(|f| f.confidence >= self.min_confidence);
         fits.truncate(self.k);
         fits

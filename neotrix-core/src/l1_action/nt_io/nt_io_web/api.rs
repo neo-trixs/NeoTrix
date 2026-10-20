@@ -619,7 +619,7 @@ fn read_dir_inner(
             children,
         });
     }
-    nodes.sort_by(|a, b| b.is_dir.cmp(&a.is_dir));
+    nodes.sort_by_key(|b| std::cmp::Reverse(b.is_dir));
     Ok(nodes)
 }
 

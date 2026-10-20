@@ -622,7 +622,7 @@ impl _DesignTokenExtractor {
             an.partial_cmp(&bn).unwrap_or(std::cmp::Ordering::Equal)
         });
         tokens.spacings.dedup();
-        tokens.named_colors.sort_by(|a, b| b.1.cmp(&a.1));
+        tokens.named_colors.sort_by_key(|b| std::cmp::Reverse(b.1));
     }
 
     /// 简单可统计性: 令牌计数摘要。

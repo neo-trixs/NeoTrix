@@ -86,7 +86,7 @@ impl TradeRouter {
     /// If no rule matches, the fallback worker is returned.
     pub fn route(&self, task_type: &str, payload: &serde_json::Value) -> String {
         let mut candidates: Vec<&RouteRule> = self.routes.iter().collect();
-        candidates.sort_by(|a, b| b.priority.cmp(&a.priority));
+        candidates.sort_by_key(|b| std::cmp::Reverse(b.priority));
 
         for rule in &candidates {
             if rule.condition.matches(task_type, payload) {

@@ -172,7 +172,7 @@ impl HttpInterceptProxy {
     pub async fn add_rule(&self, rule: InterceptRule) {
         let mut rules = self.rules.lock().await;
         rules.push(rule);
-        rules.sort_by(|a, b| b.priority.cmp(&a.priority));
+        rules.sort_by_key(|b| std::cmp::Reverse(b.priority));
     }
 
     /// Remove an interception rule by ID.

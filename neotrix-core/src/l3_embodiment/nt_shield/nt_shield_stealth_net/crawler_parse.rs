@@ -96,7 +96,7 @@ pub fn extract_keywords(body: &str, title: &str) -> Vec<String> {
     let mut words: Vec<(usize, String)> = freq.into_iter()
         .map(|(k, v)| (v, k))
         .collect();
-    words.sort_by(|a, b| b.0.cmp(&a.0));
+    words.sort_by_key(|b| std::cmp::Reverse(b.0));
     words.truncate(20);
     words.into_iter().map(|(_, w)| w).collect()
 }

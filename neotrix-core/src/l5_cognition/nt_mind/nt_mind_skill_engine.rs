@@ -149,7 +149,7 @@ impl SkillEngine {
             tree.entry(s.category.clone()).or_default().push(s);
         }
         for v in tree.values_mut() {
-            v.sort_by(|a, b| b.priority.cmp(&a.priority));
+            v.sort_by_key(|b| std::cmp::Reverse(b.priority));
         }
         tree
     }
@@ -364,7 +364,7 @@ impl SkillEngine {
                     })
             })
             .collect();
-        report.sort_by(|a, b| b.activations.cmp(&a.activations));
+        report.sort_by_key(|b| std::cmp::Reverse(b.activations));
         report
     }
 

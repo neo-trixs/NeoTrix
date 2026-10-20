@@ -72,7 +72,7 @@ impl KnowledgeAging {
         });
 
         if self.entries.len() > self.max_entries {
-            self.entries.sort_by(|a, b| b.last_accessed_at.cmp(&a.last_accessed_at));
+            self.entries.sort_by_key(|b| std::cmp::Reverse(b.last_accessed_at));
             self.entries.truncate(self.max_entries);
         }
     }

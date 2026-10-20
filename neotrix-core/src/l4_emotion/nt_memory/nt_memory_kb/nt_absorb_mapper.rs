@@ -421,7 +421,7 @@ pub fn map_source_core(
             best_score = score;
             best = Some((name, domain));
             let mut sorted = hits.clone();
-            sorted.sort_by(|a, b| b.1.cmp(&a.1));
+            sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
             best_kws = sorted
                 .iter()
                 .filter(|(_, h)| *h > 0)

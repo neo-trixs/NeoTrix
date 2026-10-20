@@ -94,11 +94,12 @@ impl ChunkPlanner {
             .config
             .max_chars_per_chunk
             .saturating_sub(header_chars + 100); // 100 for formatting
-        let rows_per_chunk = if avg_row_chars > 0 {
-            (available_chars / avg_row_chars).max(1)
-        } else {
-            rows.len()
-        };
+        // 除零 ⇒ 走 rows.len() 分支（原语义），max(1) 保底不变；
+        // 改 checked_div 形式（clippy::manual_checked_ops）。
+        let rows_per_chunk = available_chars
+            .checked_div(avg_row_chars)
+            .map(|v| v.max(1))
+            .unwrap_or(rows.len());
 
         // 分块
         let mut chunks = Vec::new();

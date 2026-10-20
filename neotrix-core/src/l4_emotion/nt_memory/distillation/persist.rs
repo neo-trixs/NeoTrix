@@ -87,7 +87,7 @@ impl SessionPersistence {
                 }
             }
         }
-        infos.sort_by(|a, b| b.saved_at.cmp(&a.saved_at));
+        infos.sort_by_key(|b| std::cmp::Reverse(b.saved_at));
         infos
     }
 

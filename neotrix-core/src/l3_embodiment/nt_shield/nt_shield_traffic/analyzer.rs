@@ -334,7 +334,7 @@ impl TrafficAnalyzer {
             })
             .collect();
 
-        summaries.sort_by(|a, b| b.request_count.cmp(&a.request_count));
+        summaries.sort_by_key(|b| std::cmp::Reverse(b.request_count));
         summaries
     }
 
@@ -348,7 +348,7 @@ impl TrafficAnalyzer {
             }
         }
         let mut result: Vec<_> = map.into_iter().collect();
-        result.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+        result.sort_by_key(|b| std::cmp::Reverse(b.1.len()));
         result
     }
 
@@ -375,7 +375,7 @@ impl TrafficAnalyzer {
             .into_iter()
             .map(|(k, (sent, recv))| (k, sent, recv))
             .collect();
-        result.sort_by(|a, b| (b.1 + b.2).cmp(&(a.1 + a.2)));
+        result.sort_by_key(|b| std::cmp::Reverse(b.1 + b.2));
         result
     }
 

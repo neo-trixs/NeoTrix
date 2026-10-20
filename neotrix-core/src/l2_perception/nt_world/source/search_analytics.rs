@@ -61,7 +61,7 @@ impl SearchAnalytics {
             *counts.entry(record.query.clone()).or_insert(0) += 1;
         }
         let mut pairs: Vec<(String, usize)> = counts.into_iter().collect();
-        pairs.sort_by(|a, b| b.1.cmp(&a.1));
+        pairs.sort_by_key(|b| std::cmp::Reverse(b.1));
         pairs.into_iter().take(limit).collect()
     }
 

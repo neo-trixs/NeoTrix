@@ -297,7 +297,7 @@ impl SalespersonProfiler {
         }
 
         let mut sorted: Vec<(String, u32)> = lang_counts.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
 
         let primary = sorted.first().map(|(l, _)| l.clone()).unwrap_or_default();
         let secondary: Vec<String> = sorted[1..].iter().map(|(l, _)| l.clone()).collect();
@@ -622,7 +622,7 @@ impl SalespersonProfiler {
             })
             .collect();
 
-        top.sort_by(|a, b| b.interaction_count.cmp(&a.interaction_count));
+        top.sort_by_key(|b| std::cmp::Reverse(b.interaction_count));
         top.truncate(10);
         top
     }
@@ -795,7 +795,7 @@ fn extract_common_phrases(messages: &[String]) -> Vec<String> {
     }
 
     let mut phrases: Vec<(String, u32)> = word_counts.into_iter().collect();
-    phrases.sort_by(|a, b| b.1.cmp(&a.1));
+    phrases.sort_by_key(|b| std::cmp::Reverse(b.1));
     phrases.into_iter().take(5).map(|(p, _)| p).collect()
 }
 

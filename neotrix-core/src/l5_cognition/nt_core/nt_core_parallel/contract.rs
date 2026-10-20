@@ -245,7 +245,7 @@ impl TaskContractWarden {
     /// 列出全部契约
     pub fn list(&self) -> Vec<TaskContract> {
         let mut all: Vec<TaskContract> = self.contracts.values().cloned().collect();
-        all.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        all.sort_by_key(|b| std::cmp::Reverse(b.created_at));
         all
     }
 

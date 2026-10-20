@@ -358,7 +358,7 @@ impl ValueLearningEngine {
                 obs.push(o);
             }
         }
-        obs.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        obs.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         Ok(obs)
     }
 }

@@ -116,7 +116,7 @@ impl ApiRegistry {
             *auths.entry(key.to_string()).or_insert(0) += 1;
         }
         let mut sorted: Vec<(String, usize)> = auths.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
         (n, https, sorted.into_iter().take(3).collect())
     }
 }

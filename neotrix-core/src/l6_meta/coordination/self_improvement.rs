@@ -428,7 +428,7 @@ impl SelfImprovementLoop {
         }
 
         // 按优先级排序
-        plans.sort_by(|a, b| b.priority.cmp(&a.priority));
+        plans.sort_by_key(|b| std::cmp::Reverse(b.priority));
 
         self.plans.extend(plans.clone());
         plans

@@ -200,7 +200,7 @@ impl _TemplateTagRegistry {
     /// filtering for recent usage patterns.
     pub(crate) fn _find_most_used_templates(&self, limit: usize) -> Vec<&SkillTemplate> {
         let mut templates: Vec<&SkillTemplate> = self.templates.values().collect();
-        templates.sort_by(|a, b| b.usage_count.cmp(&a.usage_count));
+        templates.sort_by_key(|b| std::cmp::Reverse(b.usage_count));
         templates.into_iter().take(limit).collect()
     }
     
@@ -310,7 +310,7 @@ impl _TemplateTagRegistry {
     /// filtering for recent usage patterns.
     fn find_most_used_tags(&self, limit: usize) -> Vec<(String, u32)> {
         let mut tags: Vec<&_TemplateTag> = self.tags.values().collect();
-        tags.sort_by(|a, b| b.usage_count.cmp(&a.usage_count));
+        tags.sort_by_key(|b| std::cmp::Reverse(b.usage_count));
         tags.into_iter()
             .take(limit)
             .map(|t| (t.id.clone(), t.usage_count))

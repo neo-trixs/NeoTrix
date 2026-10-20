@@ -276,7 +276,7 @@ impl PredictiveNetworkMonitor {
             }
         }
 
-        endpoint_predictions.sort_by(|a, b| (b.1 as u8).cmp(&(a.1 as u8)));
+        endpoint_predictions.sort_by_key(|b| std::cmp::Reverse(b.1 as u8));
 
         PredictiveSummary {
             global_prediction: worst.1,

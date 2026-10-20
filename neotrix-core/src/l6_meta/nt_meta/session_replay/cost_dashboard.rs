@@ -92,7 +92,7 @@ impl CostDashboard {
             }
         }
         let mut result: Vec<ModelBreakdown> = map.into_values().collect();
-        result.sort_by(|a, b| b.api_calls.cmp(&a.api_calls));
+        result.sort_by_key(|b| std::cmp::Reverse(b.api_calls));
         result
     }
 
@@ -109,7 +109,7 @@ impl CostDashboard {
             }
         }
         let mut result: Vec<AgentBreakdown> = map.into_values().collect();
-        result.sort_by(|a, b| b.api_calls.cmp(&a.api_calls));
+        result.sort_by_key(|b| std::cmp::Reverse(b.api_calls));
         result
     }
 

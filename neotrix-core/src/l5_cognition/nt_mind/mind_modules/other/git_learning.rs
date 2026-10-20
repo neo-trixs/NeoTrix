@@ -268,7 +268,7 @@ impl _GitLearningEngine {
                 risk_level: if count > 10 { "high".into() } else if count > 5 { "medium".into() } else { "low".into() },
             })
             .collect();
-        hotspots.sort_by(|a, b| b.change_frequency.cmp(&a.change_frequency));
+        hotspots.sort_by_key(|b| std::cmp::Reverse(b.change_frequency));
 
         // 生成趋势
         let trends = self.patterns.iter().map(|p| Trend {

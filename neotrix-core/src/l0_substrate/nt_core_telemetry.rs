@@ -177,7 +177,7 @@ impl TelemetryStore {
             Ok(m) => m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             Err(_) => return vec![],
         };
-        result.sort_by(|a, b| b.1.count.cmp(&a.1.count));
+        result.sort_by_key(|b| std::cmp::Reverse(b.1.count));
         result
     }
 
@@ -223,7 +223,7 @@ impl TelemetryStore {
             }
         }
         let mut result: Vec<_> = agg.into_iter().collect();
-        result.sort_by(|a, b| b.1.count.cmp(&a.1.count));
+        result.sort_by_key(|b| std::cmp::Reverse(b.1.count));
         result
     }
 
@@ -895,7 +895,7 @@ impl AgentBehaviorMap {
         match self.tool_frequencies.lock() {
             Ok(freqs) => {
                 let mut pairs: Vec<_> = freqs.iter().map(|(k, v)| (k.clone(), *v)).collect();
-                pairs.sort_by(|a, b| b.1.cmp(&a.1));
+                pairs.sort_by_key(|b| std::cmp::Reverse(b.1));
                 pairs.truncate(n);
                 pairs
             }
@@ -1020,7 +1020,7 @@ impl ProviderUsageLedger {
         match self.entries.lock() {
             Ok(entries) => {
                 let mut records: Vec<ProviderUsageRecord> = entries.values().cloned().collect();
-                records.sort_by(|a, b| b.request_count.cmp(&a.request_count));
+                records.sort_by_key(|b| std::cmp::Reverse(b.request_count));
                 records
             }
             Err(_) => vec![],

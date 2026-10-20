@@ -33,7 +33,7 @@ impl CertTransparency {
                         let mut certs: Vec<CertEntry> = entries.iter()
                             .filter_map(|e| parse_cert_entry(e, domain))
                             .collect();
-                        certs.sort_by(|a, b| b.not_before.cmp(&a.not_before));
+                        certs.sort_by_key(|b| std::cmp::Reverse(b.not_before));
                         certs.dedup_by(|a, b| a.subdomain == b.subdomain && a.issuer == b.issuer);
                         certs
                     }

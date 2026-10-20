@@ -294,7 +294,7 @@ impl OpenSpaceEvolveStage {
 
     pub(crate) fn _most_frequent_patterns(&self, n: usize) -> Vec<&_CapturedPatternRecord> {
         let mut sorted: Vec<&_CapturedPatternRecord> = self.captured_patterns.iter().collect();
-        sorted.sort_by(|a, b| b.frequency.cmp(&a.frequency));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.frequency));
         sorted.into_iter().take(n).collect()
     }
 }

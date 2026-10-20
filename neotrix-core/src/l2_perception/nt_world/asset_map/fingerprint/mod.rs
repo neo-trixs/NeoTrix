@@ -157,7 +157,7 @@ impl FingerprintEngine {
         }
 
         // 去重并按置信度排序
-        all_results.sort_by(|a, b| b.confidence.cmp(&a.confidence));
+        all_results.sort_by_key(|b| std::cmp::Reverse(b.confidence));
         all_results.dedup_by_key(|r| r.rule_id.clone());
 
         all_results

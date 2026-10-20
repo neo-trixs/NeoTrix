@@ -85,7 +85,7 @@ impl SkillCostLedger {
             .iter()
             .map(|(k, v)| (k.clone(), *v, self.calls.get(k).copied().unwrap_or(0)))
             .collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|b| std::cmp::Reverse(b.1));
         v.truncate(n);
         v
     }

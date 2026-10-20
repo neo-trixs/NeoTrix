@@ -1596,11 +1596,9 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
                     expected: "SHT_SYMTAB or SHT_DYNSYM",
                 });
             }
-            linked_symbol_count = if linked.entry_size == 0 {
-                0
-            } else {
-                (linked.size / linked.entry_size) as usize
-            };
+            // 除零语义与原 if/else 同（entry_size==0 ⇒ 0），改 checked_div 形式
+            // （clippy::manual_checked_ops）；语义等价，零 panic。
+            linked_symbol_count = linked.size.checked_div(linked.entry_size).unwrap_or(0) as usize;
         }
         let has_addend = header.section_type == SHT_RELA;
         for entry_index in 0..count {

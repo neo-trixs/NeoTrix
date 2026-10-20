@@ -136,7 +136,7 @@ impl SystemScanner {
             .flat_map(|sp| self.scan_directory(sp))
             .collect();
         let mut sorted = results;
-        sorted.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
         sorted
     }
 

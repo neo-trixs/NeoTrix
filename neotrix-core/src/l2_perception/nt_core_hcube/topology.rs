@@ -105,7 +105,7 @@ impl PersistentHomology {
             let scale = scale_max * (s as f64) / (steps as f64);
             let (beta_0, edges, triangles) = betti_0_1(&dists, n, scale);
             let beta_1 = (edges + beta_0).saturating_sub(n);
-            let beta_2 = (triangles / 4);
+            let beta_2 = triangles / 4;
             curves.push((
                 scale,
                 BettiNumbers {

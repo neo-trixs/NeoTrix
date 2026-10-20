@@ -51,7 +51,7 @@ impl LargeFileFinder {
             .flat_map(|p| self.scan_dir(p))
             .collect();
         let mut sorted = results;
-        sorted.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
         sorted
     }
 

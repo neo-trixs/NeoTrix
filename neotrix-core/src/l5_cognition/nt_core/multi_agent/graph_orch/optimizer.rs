@@ -60,10 +60,7 @@ impl DagOptimizer {
         //   （残留下来的节点落在同一 depth，被误判为「可并行」）。
         //
         // 修法：**每合并一对就重算候选**，而不是把候选表当快照用。
-        loop {
-            let Some((from_id, to_id)) = Self::find_merge_candidates(dag).into_iter().next() else {
-                break;
-            };
+        while let Some((from_id, to_id)) = Self::find_merge_candidates(dag).into_iter().next() {
             Self::merge_pair(dag, &from_id, &to_id)?;
         }
         Ok(())

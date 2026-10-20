@@ -155,7 +155,7 @@ impl PeerStore {
     /// 按质量评分排序获取节点
     pub fn _peers_by_quality(&self) -> Vec<&Peer> {
         let mut peers: Vec<&Peer> = self.peers.values().collect();
-        peers.sort_by(|a, b| b.quality_score.cmp(&a.quality_score));
+        peers.sort_by_key(|b| std::cmp::Reverse(b.quality_score));
         peers
     }
 

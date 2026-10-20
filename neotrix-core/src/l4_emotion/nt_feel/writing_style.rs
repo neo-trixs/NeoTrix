@@ -340,7 +340,7 @@ impl WritingStyleAnalyzer {
         }
 
         let mut sorted: Vec<(String, u32)> = counts.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
 
         for (pattern, count) in sorted {
             if count >= 2 {
@@ -366,7 +366,7 @@ impl WritingStyleAnalyzer {
         }
 
         let mut sorted: Vec<(String, u32)> = counts.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
 
         sorted
             .into_iter()
@@ -803,7 +803,7 @@ fn extract_phrase_frequencies(chunks: &[String]) -> Vec<(String, u32)> {
     }
 
     let mut sorted: Vec<(String, u32)> = phrase_counts.into_iter().collect();
-    sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
     sorted.into_iter().take(10).collect()
 }
 

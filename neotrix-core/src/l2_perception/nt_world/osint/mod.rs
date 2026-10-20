@@ -116,7 +116,7 @@ pub fn should_run_source(gate: &SourceGate, target: &OsintTarget) -> bool {
 /// GWT 集成 — 基于 priority 的智能调度
 pub fn sorted_modules_by_priority() -> Vec<SourceGate> {
     let mut gates = source_gates();
-    gates.sort_by(|a, b| b.priority.cmp(&a.priority));
+    gates.sort_by_key(|b| std::cmp::Reverse(b.priority));
     gates
 }
 

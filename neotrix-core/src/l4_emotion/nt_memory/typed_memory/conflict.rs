@@ -98,7 +98,7 @@ impl ConflictResolver {
     }
 
     fn resolve_latest_wins(&self, _key: String, entries: &mut [TypedMemoryEntry]) -> Resolution {
-        entries.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        entries.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         let winner = &entries[0];
         let losers = &entries[1..];
         Resolution {

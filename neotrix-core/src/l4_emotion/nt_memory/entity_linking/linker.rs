@@ -81,7 +81,7 @@ impl EntityLinker {
         let mut merged: Vec<Entity> = Vec::new();
 
         // Sort by mention count descending to use the most-mentioned as the base
-        entities.sort_by(|a, b| b.mentions.len().cmp(&a.mentions.len()));
+        entities.sort_by_key(|b| std::cmp::Reverse(b.mentions.len()));
 
         for entity in entities {
             // Try to find an existing merged entity to append to

@@ -510,7 +510,7 @@ impl _DeliberationEngine {
                 .values()
                 .cloned(),
         );
-        sessions.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+        sessions.sort_by_key(|b| std::cmp::Reverse(b.started_at));
         sessions
     }
 }

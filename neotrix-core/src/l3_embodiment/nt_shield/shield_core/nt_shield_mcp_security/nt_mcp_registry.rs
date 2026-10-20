@@ -211,7 +211,7 @@ impl SecurityMcpToolRegistry {
             *tool_counts.entry(record.tool_name.clone()).or_default() += 1;
         }
         let mut top_tools: Vec<(String, usize)> = tool_counts.into_iter().collect();
-        top_tools.sort_by(|a, b| b.1.cmp(&a.1));
+        top_tools.sort_by_key(|b| std::cmp::Reverse(b.1));
         let top_tools = top_tools.into_iter().take(10).collect();
 
         let last_scan = self.scan_history.last().map(|r| r.timestamp);

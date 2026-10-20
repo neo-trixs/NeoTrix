@@ -167,7 +167,7 @@ impl ScopeFrontier {
         if self.queue.is_empty() {
             return None;
         }
-        self.queue.sort_by(|a, b| b.0.cmp(&a.0));
+        self.queue.sort_by_key(|b| std::cmp::Reverse(b.0));
         Some(self.queue.remove(0).1)
     }
 

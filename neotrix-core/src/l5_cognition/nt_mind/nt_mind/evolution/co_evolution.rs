@@ -352,7 +352,7 @@ impl CoEvolutionLoop {
             .iter()
             .filter(|m| m.task_type == task_type && m.is_success())
             .collect();
-        hits.sort_by(|a, b| b.ts.cmp(&a.ts));
+        hits.sort_by_key(|b| std::cmp::Reverse(b.ts));
         hits.truncate(k);
         hits
     }
@@ -365,7 +365,7 @@ impl CoEvolutionLoop {
             .iter()
             .filter(|m| m.task_type == task_type && !m.is_success())
             .collect();
-        hits.sort_by(|a, b| b.ts.cmp(&a.ts));
+        hits.sort_by_key(|b| std::cmp::Reverse(b.ts));
         hits.truncate(k);
         hits
     }

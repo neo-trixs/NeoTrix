@@ -258,7 +258,7 @@ impl _DeltaDetector {
                 _CorrelatedSignal { keyword: kw, source_count: count, entries, confidence }
             })
             .collect();
-        signals.sort_by(|a, b| b.source_count.cmp(&a.source_count));
+        signals.sort_by_key(|b| std::cmp::Reverse(b.source_count));
         signals
     }
 

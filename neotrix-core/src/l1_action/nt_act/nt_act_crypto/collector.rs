@@ -78,7 +78,7 @@ impl CryptoCollector {
 
     pub(crate) fn _recent_earnings(&self, limit: usize) -> Vec<&CryptoEarnings> {
         let mut sorted: Vec<_> = self.earnings.iter().collect();
-        sorted.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         sorted.into_iter().take(limit).collect()
     }
 

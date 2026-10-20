@@ -69,7 +69,7 @@ pub fn web_act_blocking(
     text: &str,
 ) -> Result<String, String> {
     let target = url.trim().to_owned();
-    if !target.is_empty() && !(target.starts_with("http://") || target.starts_with("https://")) {
+    if !(target.is_empty() || target.starts_with("http://") || target.starts_with("https://")) {
         return Err(format!("web_act refused (scheme): {target}"));
     }
     let action_name = action.trim().to_lowercase();
@@ -80,6 +80,17 @@ pub fn web_act_blocking(
     // 逐 op 新建 runtime 会随 block_on 结束被 drop、连带杀死连接任务
     //（2026-10-19 实测：表现为每 op 静默重拉 Chrome + 新页，"续存"名存实亡）。
     let runtime = browser_runtime()?;
+    // ⛔ `clippy::await_holding_lock`（**单点**豁免，附理由，非整片遮盖）：
+    // 这里的 `hold_slot` 锁**故意**跨 await 持有 —— 目的是把「引擎+会话」的取出与
+    // CDP 调用**串成一次 op**（2026-10-19 实测：跨 op 断锁会让会话续存失效、
+    // 每 op 静默重拉 Chrome）。风险面已逐条核过：
+    //   ① 锁是 **op 级**的：每个 op 在自己的调用线程上 `block_on`，持锁者必是另一个
+    //      调用线程 ⇒ 不存在「同一线程持锁又重入」的自死锁；
+    //   ② 被 await 的路径（CDP 会话/引擎）不重入本锁；
+    //   ③ future 非 Send（MutexGuard !Send）⇒ 不会被 spawn 到 runtime worker 上
+    //      跨线程迁移，运行时不会在 worker 间搬它。
+    // ⇒ 保留 std::sync::Mutex 语义（换成 tokio Mutex 会改「一次 op 一把锁」的边界）。
+    #[allow(clippy::await_holding_lock)]
     runtime.block_on(async move {
         // 最多两轮：首轮失败若像连接断了（receiver gone/send failed/closed），
         // 重置引擎（下轮重拉 Chrome）再试一次；仍失败如实返回。

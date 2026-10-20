@@ -104,7 +104,7 @@ pub fn resolve_mentions(input: &str, cwd: &Path) -> (String, Vec<MentionResult>)
     }
 
     // Apply replacements in reverse position order to keep byte offsets valid
-    pending.sort_by(|a, b| b.0.cmp(&a.0));
+    pending.sort_by_key(|b| std::cmp::Reverse(b.0));
     let mut modified = input.to_string();
     for (start, end, repl, result) in pending {
         modified.replace_range(start..end, &repl);

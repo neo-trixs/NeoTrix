@@ -132,7 +132,7 @@ impl MetaHarnessOptimizer {
             return n;
         }
         let mut ranked = self.candidates.clone();
-        ranked.sort_by(|a, b| b.covers.len().cmp(&a.covers.len()));
+        ranked.sort_by_key(|b| std::cmp::Reverse(b.covers.len()));
         ranked.truncate(k);
         let removed = self.candidates.len() - ranked.len();
         for c in self.candidates.iter().skip(ranked.len()) {

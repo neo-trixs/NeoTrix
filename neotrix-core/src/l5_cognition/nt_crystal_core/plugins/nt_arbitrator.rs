@@ -156,7 +156,7 @@ impl DeterministicArbitrator {
         ];
 
         // 按优先级排序
-        rules.sort_by(|a, b| b.priority.cmp(&a.priority));
+        rules.sort_by_key(|b| std::cmp::Reverse(b.priority));
 
         Self {
             rules,
@@ -237,7 +237,7 @@ impl DeterministicArbitrator {
     /// 添加自定义规则
     pub fn add_rule(&mut self, rule: ArbitrationRule) {
         self.rules.push(rule);
-        self.rules.sort_by(|a, b| b.priority.cmp(&a.priority));
+        self.rules.sort_by_key(|b| std::cmp::Reverse(b.priority));
     }
 
     /// 获取决策统计

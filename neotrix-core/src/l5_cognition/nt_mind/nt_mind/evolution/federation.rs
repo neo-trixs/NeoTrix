@@ -508,7 +508,7 @@ impl SharedDreamingSync {
             .into_iter()
             .filter(|(_, c)| *c >= min_frequency)
             .collect();
-        themes.sort_by(|a, b| b.1.cmp(&a.1));
+        themes.sort_by_key(|b| std::cmp::Reverse(b.1));
         themes
     }
 

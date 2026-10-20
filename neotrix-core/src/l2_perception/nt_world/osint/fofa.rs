@@ -442,7 +442,7 @@ fn extract_service_fingerprints(assets: &[_FofaAsset]) -> Vec<_ServiceFingerprin
             count: *count,
         })
         .collect();
-    fps.sort_by(|a, b| b.count.cmp(&a.count));
+    fps.sort_by_key(|b| std::cmp::Reverse(b.count));
     fps
 }
 

@@ -247,7 +247,7 @@ impl VisionBridge {
 
         // Dominant colors: take top-4 by frequency.
         let mut hist: Vec<([u8; 3], u32)> = color_hist.into_iter().collect();
-        hist.sort_by(|a, b| b.1.cmp(&a.1));
+        hist.sort_by_key(|b| std::cmp::Reverse(b.1));
         let dominant_colors: Vec<[u8; 3]> = hist
             .iter()
             .take(4)

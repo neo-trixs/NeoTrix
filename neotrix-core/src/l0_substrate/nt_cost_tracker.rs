@@ -287,7 +287,7 @@ impl CostTracker {
 
     pub fn list_agent_accounts(&self) -> Vec<AgentCostAccount> {
         let mut accounts: Vec<_> = self.agent_accounts.values().cloned().collect();
-        accounts.sort_by(|a, b| b.last_active.cmp(&a.last_active));
+        accounts.sort_by_key(|b| std::cmp::Reverse(b.last_active));
         accounts
     }
 

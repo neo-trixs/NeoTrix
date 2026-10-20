@@ -234,7 +234,7 @@ impl CheckpointStore {
     /// List all checkpoint summaries, ordered by timestamp descending.
     pub fn list(&self) -> Vec<&CheckpointSummary> {
         let mut entries: Vec<&CheckpointSummary> = self.index.values().collect();
-        entries.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        entries.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         entries
     }
 
@@ -351,7 +351,7 @@ impl CheckpointStore {
             .values()
             .filter(|s| s.session_id == session_id)
             .collect();
-        found.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        found.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         found
     }
 
@@ -362,7 +362,7 @@ impl CheckpointStore {
             .values()
             .filter(|s| s.agent_id == agent_id)
             .collect();
-        found.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        found.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         found
     }
 

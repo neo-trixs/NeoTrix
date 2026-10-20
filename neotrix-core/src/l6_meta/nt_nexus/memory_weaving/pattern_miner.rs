@@ -175,7 +175,7 @@ impl PatternMiner {
         }
 
         let mut result: Vec<Pattern> = seen.into_values().collect();
-        result.sort_by(|a, b| b.frequency.cmp(&a.frequency));
+        result.sort_by_key(|b| std::cmp::Reverse(b.frequency));
         result
     }
 

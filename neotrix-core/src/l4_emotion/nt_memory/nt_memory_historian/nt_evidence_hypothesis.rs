@@ -305,7 +305,7 @@ impl AuditTrail {
 
     pub fn recent(&self, n: usize) -> Vec<&AuditEntry> {
         let mut sorted: Vec<&AuditEntry> = self.entries.iter().collect();
-        sorted.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        sorted.sort_by_key(|b| std::cmp::Reverse(b.timestamp));
         sorted.into_iter().take(n).collect()
     }
 }

@@ -184,7 +184,7 @@ impl InputManager {
     /// 添加映射上下文（自动按优先级降序排序）
     pub fn add_context(&mut self, ctx: InputMappingContext) {
         self.contexts.push(ctx);
-        self.contexts.sort_by(|a, b| b.priority.cmp(&a.priority));
+        self.contexts.sort_by_key(|b| std::cmp::Reverse(b.priority));
     }
 
     /// 移除映射上下文
