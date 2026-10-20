@@ -10,6 +10,9 @@
 //! - 熔炼：`cargo run -p neotrix --bin nt-train-export -- --refine`
 //!   （knowledge.db experience → 晶体 episodes → evolve → crystal.json + cocoons 落盘；
 //!   opencode 蒸馏行入库后跑此模式即完成“蒸馏到晶体核心”）
+//! - 心跳：`cargo run -p neotrix --bin nt-train-export -- --heartbeat`
+//!   （**空闲时的底层安全巡检**：讲义「就算她沉浸发呆，底层还有安全机制默默守护」；
+//!   只读不落盘，建议 cron/launchd 周期调用）
 //! - 情绪轨迹：`cargo run -p neotrix --bin nt-train-export -- --timeline`
 //!   （打印晶体「每个时间点」的情绪状态：valence / arousal / 摄入条数 / 来源）
 //! - 检索：`cargo run -p neotrix --bin nt-train-export -- --search "意识 激活得分"`
@@ -199,6 +202,39 @@ fn timeline_crystal(limit: usize) {
     );
 }
 
+/// **心跳**模式：空闲时的底层安全巡检。
+///
+/// 讲义（2026-10-20 全量 ASR 转写，#心光）：
+/// > 「就算她沉浸发呆，底层还有安全机制默默守护。」
+///
+/// ⇒ 晶体**不被投喂时**也必须能察觉危险。
+/// 本命令加载晶体 ⇒ 跑一轮 `update_present()`（含威胁扫描 / 保护 / 封存判定）
+/// ⇒ 打印当刻状态。⛔ **只读 + 不落盘**：心跳不该改动晶体，只该观察它。
+/// 建议交给 cron / launchd 周期调用（如每 5 分钟一次）。
+fn heartbeat_crystal() {
+    let cocoons = CocoonStore::load();
+    let mut consciousness = CrystalConsciousness::new("Heartbeat");
+    cocoons.sync_to_consciousness(&mut consciousness);
+    let action = consciousness.update_present();
+    let r = consciousness.self_report();
+    let out = serde_json::json!({
+        "action": action.kind.as_str(),
+        "reason": action.reason,
+        "sealed": r.sealed,
+        "awareness": r.awareness,
+        "valence": r.valence,
+        "arousal": r.arousal,
+        "control_level": r.control_level,
+        "attention": r.attention,
+        "workspace": r.workspace.admitted.len(),
+        "workspace_rejected": r.workspace.rejected,
+        "workspace_expired": r.workspace.expired,
+        "care_items": r.care_items,
+        "memories": r.memory_count,
+    });
+    println!("{}", out);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     // 熔炼模式优先：蒸馏行入库后，一键炼入晶体核心（不碰导出逻辑）
@@ -219,6 +255,11 @@ fn main() {
             .and_then(|w| w[1].parse().ok())
             .unwrap_or(10usize);
         search_crystal(&query, limit);
+        return;
+    }
+    // 心跳模式：空闲时的底层安全巡检（只读，不落盘）
+    if args.iter().any(|a| a == "--heartbeat") {
+        heartbeat_crystal();
         return;
     }
     // 情绪轨迹模式：打印「每个时间点」的情绪状态
