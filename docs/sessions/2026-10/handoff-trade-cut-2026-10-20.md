@@ -62,6 +62,7 @@
   - `a6c3336` feat(campaign): the promotion plan in the system, and a valid OpenAPI document
   - `6b0495a` feat(ops): a rollback rehearsal and a host hardening check
   - `00d1088` feat: CSV in and out, generic checklists, and an outbox for queued messages
+  - `d3d966d` feat: a transition can trigger an action, attachments, and per-currency positions
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -231,6 +232,26 @@
   - **计数**：测试 151 → **210**（domain 152 / store 23 / E2E 26 / 契约门 1 / API unit 8）。
   - **仍未做**：**工作流阶段 ↔ outbox 的自动挂钩**（这才是「通用动作挂到节点」）；
     合同与附件的**字节存储**；多币种轧平；LC 清单的**业务模板**（机制已通用，模板要租户给）。
+- [x] **第十四次执行（2026-10-20 晚：工作流挂上动作 + 附件 + 多币种头寸）**：
+  - **工作流 → 动作**（「通用动作挂到节点」这层补上）：迁移 015 给 `workflow_transitions` 加
+    `action_template`；定义里的迁移**点名一个 outbox 模板**，实例推进过该迁移时**在同一事务里**
+    把消息排队（模板+载荷＝数据，**无任何 per-flow 代码**）。
+    **fail closed**：迁移点名的模板租户没有 ⇒ **推进被拒**（404）；没人可通知 ⇒ 不排队但
+    **审计写明** `workflow.action.skipped`。
+  - **附件（B4）**：新领域模块 `attachment.rs`（654 行 / 20 测试）——**文件名是名字不是路径**
+    （带分隔符/`..`/控制字符拒）、大小上限、SHA-256 必填小写化、**领域端口 `AttachmentStore`**
+    （存哪是部署的事）；存储层实现**本地文件适配器**；API 元数据登记 → 内容上传 → 内容读取；
+    **内容必须与元数据一致（长度+摘要），否则什么都不写**。
+  - **多币种头寸（X3 另一半）**：新领域模块 `currency_position.rs`（691 行 / 17 测试）——
+    **币种之间绝不轧差**（轧差要汇率，这个报告刻意没有），逐币种头寸，`balanced` 当且仅当
+    每个币种未结清为 0；DSO＝按金额加权账龄（整数）。
+  - **抓到并修掉一个真错误**：第一版把**销售侧发票**（proforma）与**采购侧付款**混进同一头寸
+    ⇒ 语义错误；改为**只取采购侧**（供应商发票 vs 付款），并用存储层单测的真实数据钉住。
+  - **变异证据（3 条探针，已还原）**：① 动作不排队 ⇒ E2E 红；② 内容不校验摘要 ⇒ E2E 红；
+    ③ 付款不读 ⇒ 存储单测红。⚠️ **探针 ① 第一次打错调用点**（E2E 走 to_stage 路径，
+    我改的是事件路径）⇒ 没红；改对位置后立刻红 ⇒ **探针必须打在用例真正走的那条路径上**。
+  - **上线演练**：无 VM 路径 **80/80 全绿**（新增 5 项），exit 0；恢复后 `schema_version=16`。
+  - **计数**：测试 210 → **250**（domain 169 / store 24 / E2E 28 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -344,7 +365,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 49 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088）。。
+- [x] `git cat-file -t` 核 50 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -460,6 +481,18 @@
 | 探针 J（导出不报总数） | 单跑该 E2E | **第一次没红（弱断言）→ 补强用例后红** |
 | 上线演练（无 VM） | `scripts/go-live-native.sh` | **75/75**，exit **0**（连续两次） |
 
+### 9.2e 第十四次执行追加（`d3d966d`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **250 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 契约门 + OpenAPI 真解析 | `cargo test -p trade-api --test contract` · `scripts/check-openapi.py` | rc=0（**70 paths**，合法 YAML） |
+| 探针 K（动作不排队） | 单跑该 E2E | **红**（第一次打错调用点 → 改对后红） |
+| 探针 L（内容不校验摘要） | 单跑该 E2E | **红**（200 vs 400） |
+| 探针 M（付款不读） | 单跑该存储单测 | **红** |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **80/80**，exit **0**（连续两次） |
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
@@ -468,9 +501,10 @@
 - **容器路径本轮未跑**：Colima VM 仍会被宿主机内存挤杀；无 VM 路径是本轮的可复现证据路径。
 - ~~**推广计划只在领域层**~~ → **已接存储与 API**（`a6c3336`，见 §9.2b）。
 - **k6 负载数字仍不存在**：脚本与判据就位，但**本机未装 k6** ⇒ 没跑过 ⇒ 不填数字。
-- **工作流阶段 ↔ outbox 未挂钩**：outbox 已是系统里的能力（模板 + 队列 + 状态），
-  但**定义里的迁移还不会自动发消息**——那是「通用动作挂到节点」的最后一层，未做。
-- **合同/附件只有元数据**：字节存储方案（本地文件 vs 对象存储适配器）未定 ⇒ B4 未完成。
+- ~~**工作流阶段 ↔ outbox 未挂钩**~~ → **已做**（`d3d966d`，见 §9.2e）：定义里的迁移可点名
+  outbox 模板，推进即在同一事务里排队。
+- **合同/附件只有元数据** → **附件已进系统**（元数据 + 本地文件适配器 + 摘要校验）；
+  **仍缺**：**合同版本化**、**对象存储适配器**（现在只有本地文件实现）、附件与工作流动作的挂钩。
 - **导出不脱敏**：B10 的验收口径里写了「导出脱敏」，当前导出是明文 ⇒ **部分完成**。
 - ~~**主机加固**~~ → **部分**：脚本与判据就位并在本机实跑（macOS ⇒ 多数项 UNKNOWN）；
   **部署机上的实证仍未取**（无公网主机/域名）。
