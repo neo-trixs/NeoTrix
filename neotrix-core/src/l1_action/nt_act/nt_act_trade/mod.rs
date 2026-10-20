@@ -13,6 +13,7 @@ pub mod full_cycle;
 pub mod message;
 pub mod mock_adapters;
 pub mod nt_trade_audit;
+pub mod nt_trade_money;
 pub mod nt_trade_crm;
 pub mod nt_trade_dashboard;
 pub mod nt_trade_documents;
