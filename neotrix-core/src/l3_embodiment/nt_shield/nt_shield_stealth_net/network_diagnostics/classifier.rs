@@ -150,10 +150,10 @@ pub fn recommendation_for(cause: &ConnectionFailureRootCause) -> Option<&'static
             Some("VPN TUN cold-start: run scripts/tor-warmup.sh first")
         }
         ConnectionFailureRootCause::HttpServiceUnavailable => {
-            Some("Provider HTTP 503 — switch to opencode/deepseek-v4-flash-free")
+            Some("Provider HTTP 503 — switch to opencode/minimax-m3.1-flash-free")
         }
         ConnectionFailureRootCause::ProviderTooSlow { .. } => {
-            Some("Provider >10s TTFB — set opencode/deepseek-v4-flash-free as default")
+            Some("Provider >10s TTFB — set opencode/minimax-m3.1-flash-free as default")
         }
         ConnectionFailureRootCause::DnsResolutionFailed => {
             Some("DNS failure — check VPN or run scripts/tor-warmup.sh")
@@ -171,5 +171,34 @@ pub fn recommendation_for(cause: &ConnectionFailureRootCause) -> Option<&'static
             Some("Connection reset — VPN unstable or rate limit")
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 建议文案里的免费模型名必须是在役档（2026-10-20 实测现役免费档 10 个）。
+    /// 旧文案指向已下架的 `deepseek-v4-flash-free` ⇒ 用户照做仍然失败。
+    #[test]
+    fn test_recommendations_reference_live_free_model() {
+        let rec_503 = recommendation_for(&ConnectionFailureRootCause::HttpServiceUnavailable)
+            .expect("503 必须有建议");
+        let rec_slow = recommendation_for(&ConnectionFailureRootCause::ProviderTooSlow {
+            ttfb: Duration::from_secs(12),
+        })
+        .expect("慢响应必须有建议");
+        for rec in [rec_503, rec_slow] {
+            assert!(
+                rec.contains("minimax-m3.1-flash-free"),
+                "建议应指向在役免费档，实际: {}",
+                rec
+            );
+            assert!(
+                !rec.contains("deepseek-v4-flash-free"),
+                "已下架模型不得出现在建议里: {}",
+                rec
+            );
+        }
     }
 }

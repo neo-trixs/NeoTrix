@@ -437,19 +437,33 @@ impl FreeModelCatalog {
         out
     }
 
-    /// OpenCode Zen 免费模型静态回退清单 (2026-08-28 实测 `/v1/models` 免费层全量)。
+    /// OpenCode Zen 免费模型静态回退清单。
+    ///
+    /// 2026-10-20 重测（匿名 `GET https://opencode.ai/zen/v1/models` ⇒ HTTP 200 / 85 个模型，
+    /// 免费层筛出 10 个；`opencode models` 客户端视角同为 10 个，仅差 nemotron-3-ultra-free
+    /// ↔ jev-1.13-free 互换）。本清单镜像**同一匿名端点**的返回集 ⇒ 断网回退时与在线发现一致。
+    ///
+    /// 旧清单（2026-08-28 快照）已漂移：含已下架的 mimo-v2.5-free（ntcode.rs 2026-10-08
+    /// 已记过一次同类下架）/ muse-spark-1.2-contributor-free / laguna-s-2.1-free，
+    /// 且**缺** minimax-m3.1-flash-free / deepseek-v4.1-flash-free 等现役档。
+    ///
+    /// ⛔ 匿名**推理**（`POST /zen/v1/chat/completions`，仅注入 `x-opencode-client` 头）
+    /// 2026-10-20 实测 **403 FreeTierError**（"free tier can only be used from within
+    /// OpenCode"；minimax-m3.1-flash-free / deepseek-v4.1-flash-free / big-pickle 各测 1 次）
+    /// ⇒ 本清单只保证**发现与登记**，推理需在 OpenCode 客户端内进行或改用带 key 的通道。
     fn opencode_zen_free_fallback() -> Vec<FreeModelEntry> {
         let base = "https://opencode.ai/zen/v1";
         let ids: &[(&str, &str)] = &[
             ("big-pickle", "Big Pickle (OpenCode, anonymous)"),
-            ("deepseek-v4-flash-free", "DeepSeek V4 Flash Free (OpenCode, anonymous)"),
-            ("muse-spark-1.2-contributor-free", "Muse Spark 1.2 Contributor Free (OpenCode, anonymous)"),
-            ("mimo-v2.5-free", "MiMo V2.5 Free (OpenCode, anonymous)"),
-            ("hy3-free", "Hy3 Free (OpenCode, anonymous)"),
-            ("ling-3.0-flash-fin-free", "Ling 3.0 Flash Fin Free (OpenCode, anonymous)"),
-            ("nemotron-3-ultra-free", "Nemotron 3 Ultra Free (OpenCode, anonymous)"),
+            ("beam-free", "Beam Free (OpenCode, anonymous)"),
+            ("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash Free (OpenCode, anonymous)"),
+            ("glm-5.3-flash-free", "GLM 5.3 Flash Free (OpenCode, anonymous)"),
+            ("jev-1.13-free", "Jev 1.13 Free (OpenCode, anonymous)"),
+            ("longcat-2.5-preview-free", "LongCat 2.5 Preview Free (OpenCode, anonymous)"),
+            ("mimo-v2.6-flash-free", "MiMo V2.6 Flash Free (OpenCode, anonymous)"),
+            ("minimax-m3.1-flash-free", "MiniMax M3.1 Flash Free (OpenCode, anonymous)"),
             ("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning Free (OpenCode, anonymous)"),
-            ("laguna-s-2.1-free", "Laguna S 2.1 Free (OpenCode, anonymous)"),
+            ("nemotron-3.5-super-vl-free", "Nemotron 3.5 Super VL Free (OpenCode, anonymous)"),
         ];
         ids.iter()
             .map(|(id, name)| FreeModelEntry {
@@ -673,6 +687,11 @@ impl FreeModelCatalog {
 
     fn classify_tier(name: &str) -> String {
         let c = name.to_lowercase();
+        // 归一化分隔符: 展示名用空格（"MiniMax M3.1 Flash Free"），模型 id 用连字符/下划线
+        // （"minimax-m3.1-flash-free"）⇒ 只按连字符匹配会**漏掉展示名**。
+        // 2026-10-20 实测: "MiniMax M3.1 Flash Free" 因分隔符不匹配落到默认 t1-standard
+        // （⇒ 路由低估能力）；旧分支 `minimax-m2` 同样对展示名失效（等于死分支）。
+        let cn = c.replace(['-', ' ', '_'], "");
         // t4-frontier: May 2026 frontier models
         if c.contains("claude") || c.contains("deepseek") || c.contains("gpt-5")
             || c.contains("gemini-2.5") || c.contains("kimi") || c.contains("glm-5")
@@ -685,6 +704,11 @@ impl FreeModelCatalog {
             || c.contains("command-a")
             || (c.contains("gemma") && c.contains("4"))
             || c.contains("minimax-m2")
+            || cn.contains("minimaxm2")
+            // 2026-10-20：minimax-m3.1-flash-free（1M ctx 免费档）同族沿用 t3 档，
+            // 否则落到默认 t1-standard ⇒ 高估/低估能力都会误导路由。
+            || c.contains("minimax-m3")
+            || cn.contains("minimaxm3")
         {
             return "t3-powerful".into();
         }
@@ -751,5 +775,60 @@ mod tests {
             !reachable.iter().any(|e| e.provider == "b"),
             "无效主机应被剔除"
         );
+    }
+
+    /// opencode-zen 免费档漂移棘轮（2026-10-20 实测：匿名 GET /zen/v1/models 免费层 10 个）。
+    ///
+    /// 旧静态清单（2026-08-28 快照）含已下架档并缺现役档 ⇒ 离线回退时池子内容与在线发现不一致。
+    #[test]
+    fn test_opencode_zen_fallback_matches_measured_free_tier() {
+        let entries = FreeModelCatalog::opencode_zen_free_fallback();
+        let ids: Vec<&str> = entries.iter().map(|e| e.model_id.as_str()).collect();
+        for want in [
+            "minimax-m3.1-flash-free",
+            "deepseek-v4.1-flash-free",
+            "glm-5.3-flash-free",
+            "mimo-v2.6-flash-free",
+            "longcat-2.5-preview-free",
+        ] {
+            assert!(ids.contains(&want), "现役免费档缺 {}（2026-10-20 实测在列）", want);
+        }
+        for gone in [
+            "mimo-v2.5-free",
+            "deepseek-v4-flash-free",
+            "laguna-s-2.1-free",
+            "muse-spark-1.2-contributor-free",
+            "hy3-free",
+        ] {
+            assert!(!ids.contains(&gone), "{} 已下架，不得留在静态回退清单", gone);
+        }
+        // 免费层命名约定（与在线发现的过滤规则同口径）：`-free` 后缀或 big-pickle
+        for id in &ids {
+            assert!(
+                id.ends_with("-free") || *id == "big-pickle",
+                "非免费档命名进入免费池: {}",
+                id
+            );
+        }
+    }
+
+    /// minimax-m3.1 必须落 t3 档：默认分支会把未知名字判成 t1-standard ⇒ 路由低估能力。
+    ///
+    /// 两种形态都要覆盖：**展示名**（"MiniMax M3.1 Flash Free"，空格）与
+    /// **模型 id**（"minimax-m3.1-flash-free"，连字符）—— 只按连字符匹配会漏掉展示名
+    /// （2026-10-20 首版改动的单测即栽在这里：实测落 t1-standard）。
+    #[test]
+    fn test_classify_tier_maps_minimax_m3_to_powerful() {
+        assert_eq!(FreeModelCatalog::classify_tier("MiniMax M3.1 Flash Free"), "t3-powerful");
+        assert_eq!(
+            FreeModelCatalog::classify_tier("MiniMax M3.1 Flash Free (OpenCode, anonymous)"),
+            "t3-powerful"
+        );
+        assert_eq!(
+            FreeModelCatalog::classify_tier("minimax-m3.1-flash-free"),
+            "t3-powerful"
+        );
+        assert_eq!(FreeModelCatalog::classify_tier("MiniMax M2.5"), "t3-powerful");
+        assert_eq!(FreeModelCatalog::classify_tier("DeepSeek V4.1 Flash Free"), "t4-frontier");
     }
 }

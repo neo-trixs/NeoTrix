@@ -160,17 +160,19 @@ impl ModelDiscovery {
 
         // 如果用户明确配置了 NEOTRIX_ZEN_URL 或者我们检测到可用
         if std::env::var("NEOTRIX_ZEN_URL").is_ok() {
+            // 2026-10-20 实测现役免费档：deepseek-v4-flash-free 已下架 ⇒ 换默认模型。
+            // minimax-m3.1-flash-free = 1M ctx + 图像/视频输入（deepseek-v4.1-flash-free 仅 200K）。
             models.push(DiscoveredModel {
                 provider_id: "neotrix-zen".into(),
-                model_id: "deepseek-v4-flash-free".into(),
-                display_name: "DeepSeek V4 Flash Free".into(),
+                model_id: "minimax-m3.1-flash-free".into(),
+                display_name: "MiniMax M3.1 Flash Free".into(),
                 provider_type: LlmProviderType::OpenAI,
                 base_url: neotrix_base.clone(),
                 requires_api_key: false,
                 api_key_env: None,
                 source: ModelSource::BuiltinFree,
                 is_free: true,
-                tier: "t2-balanced".into(),
+                tier: "t3-powerful".into(),
             });
         }
 

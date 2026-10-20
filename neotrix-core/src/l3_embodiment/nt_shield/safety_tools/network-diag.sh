@@ -172,7 +172,7 @@ if [ "$xiaohuxing_result" = "FAIL" ]; then
   echo "  • Upstream bug: vercel/ai handle-fetch-error.ts marks ALL errors retryable"
   echo ""
   printf "${C_GRN}FIX:${C_RST}\n"
-  echo "  ✓ Set default model to 'opencode/deepseek-v4-flash-free' in opencode.jsonc"
+  echo "  ✓ Set default model to 'opencode/minimax-m3.1-flash-free' in opencode.jsonc"
   echo "  ✓ Remove xiaohuxing from opencode config or set as non-default"
   echo ""
 fi

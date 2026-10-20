@@ -308,9 +308,13 @@ impl ModelSource for CloudFreeSource {
         ]);
 
         // OpenCode Zen 免费
+        // 2026-10-20 实测现役免费档（`opencode models` + 匿名 GET /zen/v1/models）：
+        // 旧条目 mimo-v2.5-free 已下架（ntcode.rs 2026-10-08 已记过同类下架）、
+        // deepseek-v4-flash-free 亦不在现役列表 ⇒ 两条都换成实测在列的现役档。
         entries.extend([
-            UnifiedModelEntry::cloud_free("opencode-zen", "mimo-v2.5-free", "MiMo V2.5 Free (OpenCode)", "https://opencode.ai/zen/v1", "t4-frontier", false, None, LlmProviderType::OpenCodeZen),
-            UnifiedModelEntry::cloud_free("opencode-zen", "deepseek-v4-flash-free", "DeepSeek V4 Flash Free (OpenCode)", "https://opencode.ai/zen/v1", "t3-powerful", false, None, LlmProviderType::OpenCodeZen),
+            UnifiedModelEntry::cloud_free("opencode-zen", "minimax-m3.1-flash-free", "MiniMax M3.1 Flash Free (OpenCode)", "https://opencode.ai/zen/v1", "t3-powerful", false, None, LlmProviderType::OpenCodeZen),
+            UnifiedModelEntry::cloud_free("opencode-zen", "deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash Free (OpenCode)", "https://opencode.ai/zen/v1", "t4-frontier", false, None, LlmProviderType::OpenCodeZen),
+            UnifiedModelEntry::cloud_free("opencode-zen", "mimo-v2.6-flash-free", "MiMo V2.6 Flash Free (OpenCode)", "https://opencode.ai/zen/v1", "t4-frontier", false, None, LlmProviderType::OpenCodeZen),
         ]);
 
         entries
@@ -534,6 +538,25 @@ impl Default for UnifiedModelPool {
     // `model_search_dirs()`，本模块顶部没有引入 ⇒ `cargo test` 编译不过
     // (E0425 + 后续 E0282)。补上导入，与 `:214` 保持同一真源。
     use crate::l1_action::nt_io::nt_io_provider::llama::llama_process::model_search_dirs;
+
+    /// opencode-zen 云端免费档漂移棘轮（2026-10-20 实测）。
+    ///
+    /// 池里留一个已下架的 model_id ⇒ 路由会挑一个必然 404/下架的模型去调用。
+    #[test]
+    fn test_cloud_free_source_lists_current_opencode_zen_models() {
+        let entries = CloudFreeSource::new().discover();
+        let ids: Vec<&str> = entries.iter().map(|e| e.model_id.as_str()).collect();
+        for want in [
+            "minimax-m3.1-flash-free",
+            "deepseek-v4.1-flash-free",
+            "mimo-v2.6-flash-free",
+        ] {
+            assert!(ids.contains(&want), "云端免费池缺现役档 {}", want);
+        }
+        for gone in ["mimo-v2.5-free", "deepseek-v4-flash-free"] {
+            assert!(!ids.contains(&gone), "{} 已下架，不得留在云端免费池", gone);
+        }
+    }
 
 
     /// 回归锁: `prefix_chars` 按**字符**切, 不按字节。

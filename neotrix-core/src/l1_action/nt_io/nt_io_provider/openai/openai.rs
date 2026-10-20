@@ -24,7 +24,14 @@ impl OpenAiProvider {
         self
     }
 
-    /// OpenCode Zen 匿名模式: 无 API key 时由网关注入客户端头, 实现零 key 调用免费模型。
+    /// OpenCode Zen 匿名模式: 无 API key 时由网关注入客户端头, 尝试零 key 调用免费模型。
+    ///
+    /// ⚠️ 2026-10-20 实测（3 个免费档模型各 1 次，POST `https://opencode.ai/zen/v1/chat/completions`）:
+    /// 注入 `x-opencode-client` / `x-opencode-project` / `User-Agent` 三个头后仍返回
+    /// **403 `FreeTierError`**（"OpenCode's free tier can only be used from within OpenCode"），
+    /// 对 minimax-m3.1-flash-free / deepseek-v4.1-flash-free / big-pickle 均如此
+    /// ⇒ 客户端头**不再**等于授权，此模式对免费档当前不可用（发现端点 `/zen/v1/models` 仍 200）。
+    /// 403 落在 `LlmError::Unknown` ⇒ `should_fallback() == true` ⇒ 保留此行为（可回退到别的 provider）。
     pub fn with_zen_anonymous(mut self, v: bool) -> Self {
         self.zen_anonymous = v;
         self
@@ -126,7 +133,9 @@ impl LlmProvider for OpenAiProvider {
         // keyless provider（api.airforce 等）：无 API key 时发送占位 token
         // （api.airforce 接受任意 Bearer token，空 header 反而被拒为 Missing Authorization）
         if self.zen_anonymous && self.api_key.is_empty() {
-            // OpenCode Zen 匿名模式: 不带 Authorization, 注入客户端头授权免费调用
+            // OpenCode Zen 匿名模式: 不带 Authorization, 只注入客户端头。
+            // ⚠️ 2026-10-20 实测: 免费档模型仍返回 403 FreeTierError（头 ≠ 授权）⇒
+            // 403 落 `LlmError::Unknown` ⇒ `should_fallback() == true` ⇒ 网关会回退到别的 provider。
             request_builder = request_builder
                 .header("x-opencode-client", "opencode")
                 .header("x-opencode-project", "default")
@@ -201,7 +210,8 @@ impl LlmProvider for OpenAiProvider {
             // keyless provider（api.airforce 等）：无 key 时发送占位 token，
             // 空 header 反而被服务端拒为 Missing Authorization
             if zen_anon && api_key.is_empty() {
-                // OpenCode Zen 匿名模式: 不带 Authorization, 注入客户端头
+                // OpenCode Zen 匿名模式: 不带 Authorization, 只注入客户端头。
+                // ⚠️ 2026-10-20 实测: 免费档模型仍返回 403 FreeTierError（头 ≠ 授权）。
                 req = req
                     .header("x-opencode-client", "opencode")
                     .header("x-opencode-project", "default")

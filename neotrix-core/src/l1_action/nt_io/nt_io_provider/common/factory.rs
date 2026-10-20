@@ -1101,7 +1101,14 @@ pub async fn create_gateway_async() -> GatewayV2 {
     register_if!("SILICONFLOW_API_KEY", "siliconflow", LlmProviderType::SiliconFlow, true);
     register_if!("ZAI_API_KEY", "zai", LlmProviderType::ZAI, true);
     register_if!("DEEPSEEK_API_KEY", "deepseek-free", LlmProviderType::DeepSeekFree, true);
-    // opencode-zen: 匿名可用 (零 key 调免费模型), 始终注册 (有 key 走鉴权, 无 key 走匿名)
+    // opencode-zen: 始终注册 (有 key 走鉴权, 无 key 走匿名)。
+    // ⚠️ 2026-10-20 实测纠正: 旧注释「匿名可用 (零 key 调免费模型)」**已不成立** ——
+    // 注入 x-opencode-client / x-opencode-project / User-Agent 三头后,
+    // POST https://opencode.ai/zen/v1/chat/completions 对免费档模型
+    // (minimax-m3.1-flash-free / deepseek-v4.1-flash-free / big-pickle 各 1 次) 仍返回
+    // 403 FreeTierError("free tier can only be used from within OpenCode")。
+    // 匿名**发现**端点 GET /zen/v1/models 仍 200 ⇒ 目录/入池不受影响, 推理需在客户端内或带 key。
+    // 行为保持不变: 403 → LlmError::Unknown → should_fallback() ⇒ 网关回退到别的 provider。
     {
         let provider = create_provider_from_type(LlmProviderType::OpenCodeZen, None);
         gateway.register_provider_with_category("opencode-zen", provider, true, ProviderCategory::Cloud);
@@ -1179,7 +1186,8 @@ pub async fn create_gateway_async() -> GatewayV2 {
     // 2026-08-06 走代理实测:
     //   llm7(api.llm7.io)           ✅ 匿名可用 (已在上面注册)
     //   kilo(api.kilocode.ai)       ❌ HTML 404 端点已死 → 不注册
-    //   opencode-zen(opencode.ai)   ✅ 匿名可用 (零 key, 注入 x-opencode-client 头) → 已注册
+    //   opencode-zen(opencode.ai)   ⚠️ 2026-10-20 实测: 匿名**推理** 403 FreeTierError
+    //     (客户端头 ≠ 授权; 匿名 /zen/v1/models 发现仍 200) → 已注册但推理需带 key/在客户端内
     //   ovh(modelscope/freetheai)   ❌ DNS 不可达 (fake-ip 未命中) → 不注册
     // 结论: 当前真 keyless 仅 llm7 + pollinations(匿名层已关, 探测项)。
 

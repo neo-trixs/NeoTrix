@@ -629,12 +629,32 @@ pub static PROVIDER_CATALOG: &[ProviderInfo] = &[
         display_name: "OpenCode Zen",
         category: ProviderCategory::Cloud,
         base_url: "https://opencode.ai/zen/v1",
-        default_model: "deepseek-v4-flash-free",
+        // 2026-10-20 实测现役免费档（`opencode models` + 匿名 GET /zen/v1/models，HTTP 200）：
+        //   beam-free / big-pickle / deepseek-v4.1-flash-free / glm-5.3-flash-free /
+        //   jev-1.13-free / longcat-2.5-preview-free / mimo-v2.6-flash-free /
+        //   minimax-m3.1-flash-free / nemotron-3.5-lightning-free / nemotron-3.5-super-vl-free
+        // 旧默认 `deepseek-v4-flash-free` **已下架**（不在现役免费档内）⇒ 默认改取窗口最大的
+        // minimax-m3.1-flash-free（1M ctx；DS V4.1 Flash Free 只有 200K，实测其上下文墙把
+        // 本机会话压缩率顶到 2.37 次/100 调用，见 handoff-2026-10-minimax-vs-deepseek-2026-10-20.md）。
+        default_model: "minimax-m3.1-flash-free",
         api_key_env: None,
         is_free: true,
-        models: &["deepseek-v4-flash-free", "deepseek-v4-flash"],
+        models: &[
+            "minimax-m3.1-flash-free",
+            "deepseek-v4.1-flash-free",
+            "glm-5.3-flash-free",
+            "mimo-v2.6-flash-free",
+            "longcat-2.5-preview-free",
+            "nemotron-3.5-lightning-free",
+            "nemotron-3.5-super-vl-free",
+            "jev-1.13-free",
+            "beam-free",
+            "big-pickle",
+        ],
         security_profile: CommunicationProfile::Open,
-        capabilities: ProviderCapabilities::text_only(128_000),
+        // 默认模型能力画像：minimax-m3.1-flash-free = 1M ctx + 图像/视频输入 + 工具调用。
+        // 旧值 text_only(128_000) 窗口与模态**双错**（免费档普遍 200K–1M，且默认模型支持视觉）。
+        capabilities: ProviderCapabilities::with_vision(1_000_000, 0.0),
     },
     ProviderInfo {
         name: "ovh",
@@ -893,6 +913,51 @@ mod tests {
             // Every provider must have streaming
             assert!(p.capabilities.streaming, "provider {} missing streaming capability", p.name);
         }
+    }
+
+    /// opencode-zen 目录漂移棘轮（2026-10-20 实测现役免费档）。
+    ///
+    /// 旧默认 `deepseek-v4-flash-free` 已下架 ⇒ 静默指向一个不存在的模型 = 运行时才发现的错。
+    /// 本测试把「默认模型必须属于现役免费档」钉住；免费档变动时先改本测试再改目录。
+    #[test]
+    fn test_opencode_zen_default_model_is_current_free_model() {
+        let zen = PROVIDER_CATALOG
+            .iter()
+            .find(|p| p.name == "opencode-zen")
+            .expect("opencode-zen 必须存在于 PROVIDER_CATALOG");
+        // 2026-10-20 实测 `opencode models` + 匿名 GET /zen/v1/models 的免费档集合
+        const CURRENT_FREE: &[&str] = &[
+            "beam-free",
+            "big-pickle",
+            "deepseek-v4.1-flash-free",
+            "glm-5.3-flash-free",
+            "jev-1.13-free",
+            "longcat-2.5-preview-free",
+            "mimo-v2.6-flash-free",
+            "minimax-m3.1-flash-free",
+            "nemotron-3.5-lightning-free",
+            "nemotron-3.5-super-vl-free",
+        ];
+        assert!(
+            CURRENT_FREE.contains(&zen.default_model),
+            "opencode-zen 默认模型 `{}` 不在 2026-10-20 实测的现役免费档内（可能已下架）",
+            zen.default_model
+        );
+        // 目录里的模型清单不得含已下架的旧免费档
+        assert!(
+            !zen.models.contains(&"deepseek-v4-flash-free"),
+            "deepseek-v4-flash-free 已下架，不得留在 opencode-zen 模型清单里"
+        );
+        assert!(
+            !zen.models.contains(&"mimo-v2.5-free"),
+            "mimo-v2.5-free 已下架（见 ntcode.rs 2026-10-08 记录），不得留在清单里"
+        );
+        // 默认模型能力画像必须与实测一致：1M 窗口 + 视觉
+        assert!(
+            zen.capabilities.context_window >= 1_000_000,
+            "opencode-zen 默认模型窗口应为 1M，实测旧值 128K 会把长上下文任务误判为不满足"
+        );
+        assert!(zen.capabilities.vision, "默认模型 minimax-m3.1-flash-free 支持图像/视频输入");
     }
 }
 

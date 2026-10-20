@@ -34,7 +34,9 @@ pub struct CoTConfig {
 impl Default for CoTConfig {
     fn default() -> Self {
         Self {
-            model: "deepseek-v4-flash-free".to_string(),
+            // 2026-10-20 实测：旧默认 `deepseek-v4-flash-free` 已下架（不在现役免费档内）。
+            // 换 minimax-m3.1-flash-free（1M ctx 免费档，支持图像/视频输入）。
+            model: "minimax-m3.1-flash-free".to_string(),
             thinking_budget: Some(2048),
             temperature: Some(0.3),
             max_tokens: 8192,
@@ -318,6 +320,11 @@ mod tests {
         let config = CoTConfig::default();
         assert_eq!(config.thinking_budget, Some(2048));
         assert!(config.structured_output);
+        // 漂移棘轮：默认模型必须是在役免费档（2026-10-20 实测）。
+        assert_eq!(
+            config.model, "minimax-m3.1-flash-free",
+            "CoT 默认模型应指向在役免费档（旧值 deepseek-v4-flash-free 已下架）"
+        );
     }
 
     #[test]
