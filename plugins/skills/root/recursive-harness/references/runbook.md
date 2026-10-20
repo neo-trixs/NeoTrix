@@ -191,7 +191,7 @@ $H scan --tree . --surface "$S" --mode repo --strict
 | `verify` 报 `budget identity violated` | 少记/多记 | 对齐 `4k/3k`；检查 `status` 的 `R/expected_R` |
 | `verify` 报 `frozen input changed` | 语料或评测器被改 | 等改动提交后**重新 init**；旧 run 的结论作废 |
 | `select` 返回 1 | 棘轮拒绝 | 候选确实更差；继续改，不要下调 baseline |
-| `adopt` 报 `off-surface file` | 候选树里混入日志/`target/`/`.git` | 只打包 harness 组件 |
+| `adopt` 报 `off-surface file` | 候选树里混入日志/`target/`/`.git` | 只打包 harness 组件。⚠️ **2026-10-20 实测**：`<skill>/PROVENANCE.md` 也属 off-surface（`editable` 只含 `SKILL.md` / `references/**`）⇒ 候选树只放 `SKILL.md` + `references/`，署名文件留在仓里 |
 | `scan --strict` 报 `not named in always-on text` | skill 未接线路由 | 在 `AGENTS.md` 加一行（并确认没超帽） |
 | `audit` 报 `latest run: frozen file changed since run` | 被采纳的结果已不可复现（或冻结面被中途替换） | 重跑一轮；⛔ 不要改 `frozen.json` |
 | `audit` 报 `lacks the self-loop experience.json` | 旧格式 / 手工塞进 library 的条目 | 重新 `adopt` |

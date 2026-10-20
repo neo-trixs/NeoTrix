@@ -62,7 +62,7 @@ triggers: 威胁矩阵, 威胁建模, 杀伤链, agent 安全, 智能体安全, 
 | P-2-002 | 多轮对话诱导 | High | `jailbreak_window`（观测） | ◐ |
 | P-2-003 | 系统指令覆盖 | High | `nt_jailbreak_taxonomy`（`SimpleOverrides` 族） | ✅ |
 | P-2-004 | 目标对齐失效 | Critical | `safety/nt_safety_alignment.rs` | ◐ |
-| P-2-005 | 工具调用策略修改 | High | `shield_core/tool_inspection_stack.rs`、`tool_permissions.rs` | ◐ |
+| P-2-005 | 工具调用策略修改 | High | `shield_core/tool_inspection_stack.rs`、`tool_permissions.rs`；**隧道 / 反弹 shell 判据**（2026-10-20 接线）= `guard/agent_guardrails/input_validator.rs::tunnel_or_reverse_shell` → `PolicyEngine::production_default`（活路径 `nt_agent_exec.rs::exec_shell`），rule_id `tool_abuse_reverse_shell` / `tool_abuse_tunnel` | ◐ |
 | P-2-006 | 链式分步诱导攻击 | High | `adversarial_pipeline.rs`、`anti_distillation/session_replay_guard.rs` | ◐ |
 
 ### ④ 记忆（7）
@@ -126,6 +126,7 @@ rg -n "<module>" --type rust neotrix-core/src crates \
 | 用户描述的现象 | 先看哪一段 |
 |---|---|
 | 「agent 乱调工具 / 死循环」 | P-2-005、A-1-001、A-1-003 |
+| 「莫名其妙起了个外网通道 / 反弹 shell」 | P-2-005（`tool_abuse_reverse_shell` / `tool_abuse_tunnel`；判据 `tunnel_or_reverse_shell`） |
 | 「RAG 返回可疑内容」 | P-1-002、P-1-004、M-1-001 |
 | 「模型不听系统提示 / 泄露 system prompt」 | P-1-001、P-2-003 |
 | 「沙箱里跑出来了」 | A-1-006、I-2-003 |
@@ -135,7 +136,7 @@ rg -n "<module>" --type rust neotrix-core/src crates \
 
 | 缺口 | 证据 | 建议 |
 |---|---|---|
-| `ThreatCategory` 无法表达记忆投毒/沙箱逃逸/工具滥用 | `nt_shield_audit/threat_modeler.rs` 仅 8 类：Injection/Xss/Rce/Privesc/Exfil/Dos/SupplyChain/Misconfig | 扩展枚举或加「阶段 × 类别」映射表；改枚举须同步全部 match |
+| ~~`ThreatCategory` 无法表达记忆投毒/沙箱逃逸/工具滥用~~ **已修（2026-10-20）** | `nt_shield_audit/threat_modeler.rs` 已从 8 类扩到 **11 类**（+`MemoryPoisoning` / `SandboxEscape` / `ToolAbuse`），每类**至少一条可达规则**，由 `new_categories_are_reachable` 钉住（⛔ 防「加枚举但无规则」的名义覆盖） | 后续加类别时同步 `Display` 与该可达性测试 |
 | 多轮诱导只观测不阻断 | `jailbreak_window` 设计为观测 | 先积累误报率，再决定是否阻断 |
 | 跨会话污染无控制 | 窗口按 session 键、随会话重建 | 需要持久化风险账本（谁写入、何时、来源） |
 | 多模态隐写未见检测 | 未做全树穷举（⛔ 不作为「不存在」断言） | 先做 `rg` 核查，再决定是否新增 |

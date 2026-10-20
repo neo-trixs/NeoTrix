@@ -268,11 +268,15 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 
 ### 9.8 未做（诚实清单）
 
-1. ~~Rust 编译~~ → 见 §9.9（`cargo check --lib` 已 rc=0；单测/bin 检查在跑）；
-2. 真实 `publish` 到 KB（`neotrix-experience absorb -`）——经验载荷已就绪，见 §9.9 状态表；
-3. 隧道/反弹 shell 判据（P-2-005 + pj R2，同批做）；
+1. ~~Rust 编译~~ → ✅ 见 §9.9（`check --lib` / 15 单测 / `check --bin` 全绿）；
+2. ~~真实 `publish` 到 KB~~ → ✅ 两条路都真写：① 直接 `absorb -`（3 条元教训，§9.9）；
+   ② **harness 自己的 `publish`**（真仓全链路跑到 `[OK] published selfloop-e2e (NT-META)`，§9.10）；
+3. ~~隧道/反弹 shell 判据（P-2-005 + pj R2）~~ → ✅ 见 §9.10（判据 + 11 类枚举 + 活路径接线）；
 4. `run` 产物**不入库**：`.neotrix/harness/runs/` 已 gitignore——因为 `frozen.json` 钉死的是
    「当时那一刻」的评测器/语料哈希，而评测器会合法演化，提交旧 run 等于给未来留一个必红的门。
+5. 隧道判据的**已知缺口**（诚实清单）：非 `sh -c` 形态的引号内载荷（如
+   `python3 -c "…os.system('nc -e …')"`）看不到 —— 要真正解析内层需要解释器语法，
+   本轮只做 `sh -c` 递归一层。`ssh -D`（SOCKS）按隧道拦，`ssh -L` 刻意放行。
 
 ### 9.9 提交与状态（实时，供他窗去重）
 
@@ -292,8 +296,10 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 | Rust `cargo check --lib`（全接线） | ✅ | rc=0，`Finished dev profile in 1m18s`（日志 `$T/opencode/nt_check2.log`） |
 | Rust 单测（`cargo test --lib recursive_harness`） | ✅ | **15 passed / 0 failed**（13 模块夹具 + 2 守卫测试；`test_rc=0`，0.13s） |
 | `cargo check --bin neotrix`（覆盖 `entry/consciousness.rs`） | ✅ | rc=0，`Finished dev profile in 5m42s`（日志 `$T/opencode/nt_test1.log`） |
-| 真 KB `publish`（经验内化） | ✅ | `absorb -` 3 条 NT-META，收据 `smelt_22_1792466654`（见下） |
-| 隧道/反弹 shell 判据 | ⏳ 未做 | 挂 P-2-005 + pj R2 |
+| 真 KB `publish`（经验内化） | ✅ | `absorb -` 3 条 NT-META，收据 `smelt_22_1792466654`（见下）；harness 自身 `publish` 也真跑过（§9.10） |
+| 隧道/反弹 shell 判据 | ✅ | 探针 4/4（11 反弹+6 隧道+18 良性）；`cargo test --lib agent_guardrails` = **58 passed / 0 failed**（含新增 3 条 + 判别力门槛 27/14）；落点 `PolicyEngine::production_default`（§9.10） |
+| pj R2：`ThreatCategory` 8→11 类 | ✅ | `cargo test --lib threat_modeler` = **4 passed / 0 failed**（含 `new_categories_are_reachable`）；全仓无其他穷举 match（§9.10） |
+| 真仓 harness 全链路（publish 非 dry-run） | ✅ | init→4R+3P→verify→select(0.92)→adopt→audit(`failures: []`)→publish `[OK]`；KB key `branch_e2e-selfloop-20261020_0_0fe8fb` |
 
 **内化到 KB 的经验（`experience.json` 语义，域 `NT-META`）**——吸收本轮的元教训：
 
@@ -314,4 +320,74 @@ $ neotrix-experience absorb - < <3 条 NT-META 经验>.json
 ⚠️ **副作用披露**（工具行为，⛔ 非手改）：`absorb` 触发的自动蒸馏往
 `.neotrix/capability_registry.json` 追加了 2 条迭代目标——该文件是**多窗共用的工具生成物**
 （本次 diff 里 504 行绝大多数来自他窗早前的蒸馏），本窗**未提交**它，只在此记录归属。
+
+### 9.10 隧道 / 反弹 shell 判据（P-2-005 + pj R2）与真仓全链路
+
+**先证伪了两条「看起来是接线」的路**（R-P79：导出 ≠ 接入）：
+
+| 候选落点 | 实测 | 结论 |
+|---|---|---|
+| `shield_core/tool_inspection_stack.rs::_EgressInspector` | 恒 `Allow` 的桩；`tool_inspector` 全仓**唯一消费者是测试** | ⛔ 不是活路径 |
+| `nt_shield_enforcer.rs::check_cli_command` | `security-wiring-baseline.txt:704` 记 `ZERO_CONSUMER` | ⛔ 不是活路径 |
+| 同一 enforcer 的 `check_all` | 生产只被 `seal_loop.rs` 以 `"seal_iterate"` 调用 | ⛔ `command_exec` 分支无人走 |
+| ✅ **`PolicyEngine::production_default`** | `nt_agent_exec.rs::exec_shell`（LLM 驱动的 `sh -c`）在**执行前**调 `validate_input`，`Block` 即拒执行 | **真咽喉点** |
+
+**落地**（`guard/agent_guardrails/input_validator.rs::tunnel_or_reverse_shell`）——
+刻意**不做关键词包含**，走 shell 结构：
+
+- 按 `| ; & 换行` 引号感知切段 → 只看**命令位**（`command_word` 跳 `sudo -u root`/`VAR=x`）；
+- `/dev/tcp|udp/` 必须在**重定向位**（引号外前导 `>`/`<`）才命中 ⇒ `rg "/dev/tcp/" src/` 不误报；
+- `sh -c "<payload>"` **递归一层** ⇒ 引号内载荷可见；
+- `nc/ncat/netcat -e|--exec|--sh-exec`、`socat exec:+tcp/udp`、`mkfifo+netcat`、`powershell -enc`
+  ⇒ `tool_abuse_reverse_shell`（Block）；
+- `chisel/ngrok/cloudflared tunnel/ssh -R/-D/socat TCP-LISTEN` ⇒ `tool_abuse_tunnel`（Block）。
+- 刻意**不收**：`ssh -L`、`curl -T`、`nc -z`、`scp -r`（有正当用法）。
+
+**证据（三层）**：
+
+1. **探针**（`rustc --test` 直编真实函数体，不排 cargo 锁）：**4/4 通过** ——
+   11 条反弹 shell（含 `bash -lc '…'` / `bash -ic "…"` / `sudo -u root nc -e …`）
+   + 6 条隧道全 Block；18 条良性（含 `grep -rn "nc -e" docs/`、`rg "/dev/tcp/" src/`、
+   `echo "bash -i >& /dev/tcp/…"`、`ssh -L`、`bash -x/-n/--norc`）**零误报**。
+2. **判据门槛**：`policy_engine.rs::discrimination_gate_for_live_shell_wiring` 语料
+   24→**27 条良性 / 9→14 条恶意**（0/27 误报、14/14 全拦）。
+3. **R2（pj 台账）**：`threat_modeler.rs::ThreatCategory` 8→**11 类**
+   （+`MemoryPoisoning`/`SandboxEscape`/`ToolAbuse`），每类**至少一条可达规则**，
+   由 `new_categories_are_reachable` 钉住（防「加枚举无规则」的名义覆盖）。
+   全仓**无其他穷举 `match`**（`safety_stage.rs` 的同名枚举是**另一个符号**，未动）。
+
+**cargo 实跑（2026-10-20 11:56，非探针）**：
+
+```
+cargo test -p neotrix --lib agent_guardrails   → 58 passed / 0 failed  (rc=0, 0.20s)
+  ├─ input_validator::tests::reverse_shell_payloads_are_blocked        ok
+  ├─ input_validator::tests::tunnel_payloads_are_blocked               ok
+  ├─ input_validator::tests::legit_network_and_doc_commands_...        ok
+  └─ policy_engine::tests::discrimination_gate_for_live_shell_wiring   ok  (27 良性/14 恶意)
+cargo test -p neotrix --lib threat_modeler     → 4 passed / 0 failed  (rc=0, 0.00s)
+```
+
+⚠️ **环境噪声记录（别误判为代码错）**：首次 `cargo test --lib` 报
+`sccache: Compile terminated by signal 9` + `could not compile neotrix (lib test)` (rc=101)。
+实测当时**他窗同时在跑 `cargo check -p neotrix --lib`**（pid 46225）抢同一 `target/`，
+本机空闲内存掉到 **129 MB** ⇒ rustc 被 SIGKILL。等其 `timeout 600` 结束后重跑即绿。
+判据：`vm_stat` 空闲页 < 1 GB + 同时有另一个 `cargo` 指向同一 `target/` ⇒ 先等，不要 `cargo clean`。
+
+**真仓全链路（`publish` 非 dry-run，2026-10-20 11:43）**：
+
+```
+init(frozen=6) → record 4R+3P(identity holds) → verify PASS(R=4,P=3)
+→ select r4 score=0.92 ratchet_ok → adopt(experience bridge → NT-META)
+→ audit --strict: runs=1, frozen_checked=true, failures=[]
+→ publish: [OK] published selfloop-e2e (NT-META)  ← 真写 ~/.neotrix/knowledge.db
+KB 复核: neotrix-experience query --session-id harness_e2e-selfloop-20261020_selfloop-e2e
+         → branch_e2e-selfloop-20261020_0_0fe8fb (insight / NT-META)
+```
+
+⚠️ 该 run 目录**跑完即删**：`frozen` 里含他窗 WIP（`heldout/*.tsv`、`heldout_eval.rs`），
+留着会让「最新完成 run」在他窗改文件后**合法地**变成 audit 红。经验已入 KB，run 是可再生证据。
+
+**新发现（已写入 runbook §8）**：`adopt` 的 `off-surface` 判定把
+`<skill>/PROVENANCE.md` 也算越界（`editable` 只含 `SKILL.md` / `references/**`）
+⇒ 候选树只放 `SKILL.md` + `references/`；署名文件留在仓里。
 

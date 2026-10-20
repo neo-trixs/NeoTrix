@@ -127,7 +127,13 @@ URL-only/本地源同构、化为已有优先、无 LICENSE 只取方法论、�
 
 ## 8. 未做 / 边界（⛔ 勿声称已做）
 
-- 未改任何 Rust 代码（`ThreatCategory` 扩展是 R2 的下一轮任务）。
+- ~未改任何 Rust 代码（`ThreatCategory` 扩展是 R2 的下一轮任务）。~
+  **2026-10-20 勘误（R2 已落地，原判不删）**：同日下一轮已扩展 `ThreatCategory` 8→11 类
+  （+`MemoryPoisoning`/`SandboxEscape`/`ToolAbuse`，每类有可达规则，测试
+  `new_categories_are_reachable`），并把**隧道/反弹 shell 判据**接到活路径
+  （`input_validator.rs::tunnel_or_reverse_shell` → `PolicyEngine::production_default`
+  ← `nt_agent_exec.rs::exec_shell`）。据此「矩阵只是建模工具」一条仅对 36 项**编号**
+  成立：P-2-005 的隧道子项已是运行时判定。
 - 未复制任何来源脚本/正文；未吸收任何载荷/样本/会话数据。
 - 未验证 30 个 `◐` 控制点的生产接线（本会话只做「文件存在 + 文件头声明」级取证）。
 - 未对 `api-security` 做全文比对（只抽样 SKILL.md 前 50 行 + 目录结构）。
