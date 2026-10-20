@@ -1927,7 +1927,8 @@ fn edit_prepare_at(
 /// MCP 服务器面板读面：配置（`data_dir/mcp.json`）+ 注册态 + 禁用态。
 ///
 /// ⛔ **诚实边界**（面板必须照实说，不能显示成「可用」）：MCP 工具**已注册**进插件表，
-/// 但**逐工具调用未接线**（invoke 走裸 spawn，不是 JSON-RPC）——
+/// 但**服务器级** invoke 仍走裸 spawn（非 JSON-RPC，模型面看不见它）——
+/// 逐工具路径已通（`mcp__<server>__<tool>` 走真 JSON-RPC `tools/call`，见 nt_neobot_mcp_e2e.py）——
 /// 这条 advisory 早就在 `nt_assembly_audit::readiness` 里，本面板只是把它摆到用户眼前。
 #[tauri::command]
 fn mcp_list() -> Result<serde_json::Value, String> {
@@ -1956,7 +1957,7 @@ fn mcp_list_at(data_dir: &std::path::Path) -> serde_json::Value {
     serde_json::json!({
         "servers": items,
         "registered": registered,
-        "note": "MCP 工具已注册进插件表，但逐工具调用尚未接线（invoke 走裸 spawn，非 JSON-RPC）",
+        "note": "MCP 逐工具调用已接通（真 JSON-RPC tools/call）；服务器级 invoke 仍走裸 spawn，模型面只见逐工具",
     })
 }
 
@@ -3865,8 +3866,8 @@ mod tests {
             "没注册就不能显示成已注册：{v}"
         );
         assert!(
-            v["note"].as_str().unwrap_or("").contains("尚未接线"),
-            "必须照实说「逐工具调用未接线」：{v}"
+            v["note"].as_str().unwrap_or("").contains("逐工具调用已接通"),
+            "必须照实说「逐工具已通 / 服务器级仍裸 spawn」：{v}"
         );
         // 停用 ⇒ 写 plugin_patch.json（键 = 注册名 mcp__demo）。
         neotrix_neobot::nt_plugins::set_disabled(&dir, "mcp__demo", true).expect("set");

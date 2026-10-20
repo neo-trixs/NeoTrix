@@ -22,17 +22,32 @@
 //! ⛔ **幂等**：同一 (会话, 同一 head 区间) 不重复落摘要行 —— 落之前先看
 //!    `latest_compaction_head`，已覆盖到不早于本次算出的 head ⇒ 直接不压。
 //!
+//! # 写侧：一步落库（没有「先插后盖」的窗口）
+//!
+//! 摘要正文与它的压缩头在**同一条 INSERT** 里落库
+//! （存储层 `append_compaction_summary`）⇒ **不存在**「插成功但盖头失败」的
+//! 中间态 ⇒ **无头孤儿行**（`compaction_head_seq IS NULL` 的 assistant 行，
+//! 读侧不认它是摘要 ⇒ 它退化成一条普通消息）从根上不出现。
+//!
+//! # 旧摘要行的清算（只增不清 ⇒ 库里单调增长）
+//!
+//! 每次压缩成功后**清算**掉上一轮的旧摘要行（存储层
+//! `purge_stale_compaction_summaries`）⇒ 库里始终只留**最新一条**摘要行。
+//! ⛔ 只删**视图行**（带头的摘要行）⇒ **原始消息一条不动**（摘要是视图，
+//!    原文是内容的真身）。
+//!
 //! # 诚实边界（v1）
 //!
 //! - ⛔ **不调模型**：摘要仍是机械摘录（角色 + 时间 + 首 160 字，见
 //!   `nt_history_digest`）⇒ 不臆造、不花一次调用；代价是它**不是**语义摘要。
 //! - ⛔ **不删原文**：被压掉的原文仍在 `messages` 表 ⇒ 摘要是**视图**不是删除。
+//!   ⚠️ 但**摘要行本身**会被清算（下一条）：清的是**视图行**，不是原文。
 //! - ⚠️ **摘要只能代表最早的约 25 条**（`DIGEST_MAX_CHARS = 4000` 的硬上限，
 //!   撞上限时摘要自带「其余内容仍在会话记录里」提示）⇒ 更早/更长的内容
 //!   **留在库里但不在 prompt 里**。与旧的每轮机械摘要是同一条边界。
-//! - ⚠️ **摘要行会累积**：每次压缩多一行（旧的摘要行作废但**不删**；读侧按
-//!   「最新那行」取，旧行不进种子 ⇒ 不重复注入）。清理是将来的一步
-//!   （当前存储层没有单行删除口，只有 `delete_messages_after`）。
+//! - ✅ **摘要行不会累积**：每次压缩成功后清算旧摘要行 ⇒ 库里只留最新一条。
+//!   ⚠️ 清算是 **best-effort**：失败**不挡压缩**（旧摘要行只是冗余视图，
+//!   读侧仍只取最新那条 ⇒ 不重复注入）⇒ 极端情况下库里会短暂留两条摘要行。
 //! - ⚠️ **写库失败不得让本轮失败**：本函数把错误**返回**给调用方
 //!   （`Err`），由调用方 best-effort 处理 ⇒ 压缩是**锦上添花**，不是本轮的前提。
 //! - ⚠️ **摘要行会顶一下会话的 `last_active`**（`append_message` 联动）⇒
@@ -88,6 +103,13 @@ pub struct CompactionReceipt {
     pub digest_chars: usize,
     /// 逐字保留（不进摘要）的消息条数。
     pub kept_messages: usize,
+    /// 本次压缩**清掉**的作废旧摘要行条数（债②的清算量）。
+    ///
+    /// - 0 = 此前没有旧摘要行（首次压缩），或清算失败（best-effort，不上抛）。
+    /// - \>0 = 旧摘要行被删掉了 ⇒ 库里只剩最新那一条摘要行。
+    ///
+    /// ⛔ 被清掉的是**视图行**：它们代表的**原文仍在库里**（一条不少）。
+    pub purged_summaries: usize,
 }
 
 /// 判定「历史超出预算」时，把**最早**的一段压成机械摘要并**落库**，
@@ -110,13 +132,19 @@ pub struct CompactionReceipt {
 /// - 已有压缩头 `e` 且 `e >= head_seq` ⇒ **不压**（已覆盖到不早于本次的 head；
 ///   再压只会把 head 往回挪 ⇒ 丢掉「上次压过、这次还想压」的那段）。
 /// - 已有压缩头 `e` 且 `e < head_seq` ⇒ 压一次新的：正文**从会话开头**重算
-///   （覆盖 `[0, head_seq)` 的全部原始消息）⇒ 旧摘要被**取代**（读侧只取
-///   最新那条）⇒ 不重复注入、也不漏内容。
+///   （覆盖 `[0, head_seq)` 的全部原始消息）⇒ 旧摘要被**取代**：新摘要落库后
+///   **旧摘要行被清算掉**（只删视图行，原文不动）⇒ 库里只留最新那条
+///   ⇒ 不重复注入、也不漏内容。
 ///
 /// # 失败语义
 ///
-/// 写库失败 ⇒ 返回 `Err`（**不**在本函数里吞掉）⇒ 由调用方 best-effort 处理；
-/// 本函数**不会**让调用方那一轮失败。
+/// - **摘要写入失败** ⇒ 返回 `Err`（**不**在本函数里吞掉）⇒ 由调用方
+///   best-effort 处理；本函数**不会**让调用方那一轮失败。
+///   ⛔ 写入是**一步**的 ⇒ 失败时库里**不留半行**（没有「插进来但没头」的
+///   孤儿形态）。
+/// - **旧摘要清算失败** ⇒ **不**返回 `Err`（只往 stderr 留一行）⇒ 摘要已经
+///   成功落库了，清算只是「把冗余视图删掉」⇒ 不该因此判本轮失败；
+///   代价是库里暂时留两条摘要行（读侧仍只取最新那条 ⇒ 不重复注入）。
 pub fn maybe_persist_compaction(
     store: &NeobotStore,
     convo_id: &str,
@@ -168,19 +196,28 @@ pub fn maybe_persist_compaction(
     if already_covered(existing_head, head_seq) {
         return Ok(None);
     }
-    // ⑧ 落库：摘要作为**一条 assistant 消息行**（正文即 `nt_history_digest` 的块）。
-    let row = store.append_message(convo_id, "assistant", &digest)?;
-    // ⑨ 盖 head（head = 第一条保留消息的 seq）。
-    //    ⚠️ stamp 失败 ⇒ 这行成了「无头的摘要正文」⇒ 读侧不会把它当摘要
-    //    （`latest_compaction_summary` 只认 `compaction_head_seq IS NOT NULL`）
-    //    ⇒ 它会退化成一条普通 assistant 消息留在库里。
-    //    这里**报错**而不是假装成功：调用方 best-effort 处理即可（不删行）。
-    if !store.stamp_compaction_head(&row.id, head_seq)? {
-        return Err(NtBotError::Store(format!(
-            "compaction stamp failed for summary row '{}'",
-            row.id
-        )));
-    }
+    // ⑧ 落库：**一步写入** —— 摘要正文与压缩头在**同一条 INSERT** 里落库
+    //    （存储层 `append_compaction_summary`）。
+    //    ⛔ 旧口径是「append + stamp」两步 ⇒ 中途失败会留下一行
+    //    `compaction_head_seq IS NULL` 的 assistant 行（**无头孤儿**）⇒
+    //    读侧不认它是摘要 ⇒ 它退化成一条普通消息（还会被下一次摘要当成
+    //    原文摘进去）。现在**没有 stamp 这一步** ⇒ 该形态不再可能发生。
+    let row = store.append_compaction_summary(convo_id, &digest, head_seq)?;
+    // ⑨ 清算**作废的**旧摘要行（债②：只增不清 ⇒ 库里单调增长）。
+    //    ⛔ 只删视图行（带头的摘要行）⇒ 原始消息一条不动。
+    //    ⚠️ best-effort：清算失败**不挡压缩**（摘要已经成功落库了）⇒
+    //    此时库里会短暂留两条摘要行，读侧只取最新那条 ⇒ 不重复注入。
+    let purged_summaries = match store.purge_stale_compaction_summaries(convo_id, &row.id) {
+        Ok(n) => n,
+        Err(e) => {
+            // shortcut: 清算失败只留痕、不上抛 —— 旧摘要行是**冗余视图**不是内容，
+            //   读侧按「最新那行」取 ⇒ 语义不坏。
+            //   何时回访：若清算反复失败（磁盘满 / 库只读），应把它升级成
+            //   调用方可观测的告警（当前只有 stderr 一行）。
+            eprintln!("[nt_compaction] 旧摘要行清算失败（不影响本次压缩）: {e}");
+            0
+        }
+    };
     Ok(Some(CompactionReceipt {
         summary_message_id: row.id,
         summary_seq: row.seq,
@@ -188,6 +225,7 @@ pub fn maybe_persist_compaction(
         compacted_messages: compacted,
         digest_chars: digest.chars().count(),
         kept_messages: retained.len(),
+        purged_summaries,
     }))
 }
 
@@ -495,5 +533,248 @@ mod tests {
         assert_eq!(seed.len(), 3, "摘要 + 2 条近段：{seed:?}");
         assert_eq!(seed[1].content, "新消息 10");
         assert_eq!(seed[2].content, "新消息 11");
+    }
+
+    // ── 债①：摘要行 + stamp 的两段式写 ⇒ 中途失败留「无头孤儿」 ──────────
+    //
+    // 修法：压缩路径改走**一步写入**（`append_compaction_summary`）⇒
+    // 「插进来但没盖上头」的中间态**不再可能发生**。
+
+    /// 债①（压缩路径）：**一次落库**后那行自带压缩头 ⇒ 库里**零无头孤儿**。
+    ///
+    /// 变异证据：把压缩路径改回「append + stamp」两步 ⇒ stamp 失败即留下
+    /// `compaction_head_seq IS NULL` 的 assistant 行 ⇒ 本测试的「零孤儿」
+    /// 断言红（读侧不认它是摘要 ⇒ 它退化成一条普通消息）。
+    #[test]
+    fn 压缩落库后摘要行自带头且没有无头孤儿() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        let receipt = maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应当发生压缩");
+
+        let all = store.list_messages(&cid).expect("读");
+        let summaries: Vec<&ChatMessage> = all
+            .iter()
+            .filter(|m| m.text.starts_with("[历史摘要]"))
+            .collect();
+        assert_eq!(summaries.len(), 1, "恰好一条摘要行：{summaries:?}");
+        // ① 那行**自带**压缩头（一次调用落库，不需要再 stamp）。
+        assert_eq!(
+            summaries[0].compaction_head_seq,
+            Some(receipt.head_seq),
+            "摘要行自带头"
+        );
+        assert_eq!(summaries[0].id, receipt.summary_message_id);
+        // ② **零无头孤儿**：任何带摘要正文的行都必带头。
+        let headless = all
+            .iter()
+            .filter(|m| m.text.starts_with("[历史摘要]") && m.compaction_head_seq.is_none())
+            .count();
+        assert_eq!(headless, 0, "不得留下无头的摘要行");
+        // ③ 读侧认它是摘要（读侧只认 `compaction_head_seq IS NOT NULL`）。
+        let latest = store
+            .latest_compaction_summary(&cid)
+            .expect("读摘要")
+            .expect("有摘要行");
+        assert_eq!(latest.id, receipt.summary_message_id);
+        assert_eq!(
+            store.latest_compaction_head(&cid).expect("读头"),
+            Some(receipt.head_seq)
+        );
+    }
+
+    /// 债①（**结构性**证据）：压缩路径**全程不对 `messages` 做 UPDATE**
+    /// ⇒ 「先插后盖」的第二步**不可能存在** ⇒ 无头孤儿从根上不出现。
+    ///
+    /// 变异证据（真会红）：把压缩路径改回「`append_message` + `stamp_compaction_head`」
+    /// ⇒ 那条 stamp UPDATE 撞上拦截触发器 ⇒ ABORT ⇒ 压缩**报错** ⇒ 本测试红。
+    /// （这比「断言库里没有孤儿行」强：happy path 下两种实现的库内容**一样**，
+    ///   只有**结构**不同 ⇒ 只有「禁掉第二步」才抓得住。）
+    #[test]
+    fn 压缩路径全程不对消息行做update() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        store
+            .exec_sql_for_test(
+                "CREATE TRIGGER block_messages_update BEFORE UPDATE ON messages
+                 BEGIN SELECT RAISE(ABORT, 'UPDATE on messages is blocked by test'); END;",
+            )
+            .expect("装拦截触发器");
+
+        // 压缩照样成功 ⇒ 它只做了 INSERT（摘要行自带头），**没有任何第二步写**。
+        let receipt = maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩（不该被 UPDATE 拦截打断）")
+            .expect("应压");
+        assert_eq!(
+            store.latest_compaction_head(&cid).expect("读头"),
+            Some(receipt.head_seq),
+            "压缩头照常落库"
+        );
+        let all = store.list_messages(&cid).expect("读");
+        assert_eq!(
+            all.iter()
+                .filter(|m| m.text.starts_with("[历史摘要]") && m.compaction_head_seq.is_none())
+                .count(),
+            0,
+            "无头孤儿行不可能存在"
+        );
+    }
+
+    // ── 债②：摘要行只增不清 ⇒ 每次压缩多一行，库里单调增长 ──────────────
+    //
+    // 修法：压缩成功后清算旧摘要行（只删视图行 ⇒ 原始消息一条不动）。
+
+    /// 债②（压缩路径）：连压两次 ⇒ **旧摘要行被清掉**（只剩最新一条），
+    /// 而**原始消息一条不少**。
+    #[test]
+    fn 连压两次旧摘要行被清掉且原文一条不少() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        let first = maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("第一次应压");
+        // 新来两条 ⇒ 保留段右移 ⇒ head 前移 ⇒ 该再压一次（否则幂等早退）。
+        store.append_message(&cid, "user", "新消息 10").expect("写");
+        store.append_message(&cid, "user", "新消息 11").expect("写");
+        let second = maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应再压");
+        assert!(
+            second.head_seq > first.head_seq,
+            "新 head 必须更靠后：{first:?} {second:?}"
+        );
+
+        let all = store.list_messages(&cid).expect("读");
+        // ① 摘要行只剩**最新**那条（旧的被清掉 ⇒ 库里不再单调增长）。
+        let summaries: Vec<&ChatMessage> = all
+            .iter()
+            .filter(|m| m.text.starts_with("[历史摘要]"))
+            .collect();
+        assert_eq!(summaries.len(), 1, "库里只该留最新一条摘要行：{summaries:?}");
+        assert_eq!(summaries[0].id, second.summary_message_id);
+        assert_eq!(summaries[0].compaction_head_seq, Some(second.head_seq));
+        assert_eq!(
+            second.purged_summaries, 1,
+            "第二次压缩应清掉 1 条旧摘要：{second:?}"
+        );
+        // ② **原文一条不少**（12 条 = 10 + 2）。
+        let originals: Vec<&str> = all
+            .iter()
+            .filter(|m| m.compaction_head_seq.is_none())
+            .map(|m| m.text.as_str())
+            .collect();
+        assert_eq!(originals.len(), 12, "12 条原文都得在：{originals:?}");
+        assert_eq!(originals[0], "消息 0");
+        assert_eq!(originals[11], "新消息 11");
+    }
+
+    /// 债②（清算**只删视图行**）：普通 user/assistant 行的条数与正文不变。
+    #[test]
+    fn 清算只删视图行普通消息条数与正文不变() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        let before: Vec<(String, String)> = store
+            .list_messages(&cid)
+            .expect("读")
+            .iter()
+            .filter(|m| m.compaction_head_seq.is_none())
+            .map(|m| (m.role.clone(), m.text.clone()))
+            .collect();
+        maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应压");
+        store.append_message(&cid, "user", "新消息 10").expect("写");
+        store.append_message(&cid, "assistant", "新答 11").expect("写");
+        maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应再压");
+
+        let after: Vec<(String, String)> = store
+            .list_messages(&cid)
+            .expect("读")
+            .iter()
+            .filter(|m| m.compaction_head_seq.is_none())
+            .map(|m| (m.role.clone(), m.text.clone()))
+            .collect();
+        // ① 原有原文**逐字不变**（只在尾部多了新写的两条）。
+        assert_eq!(
+            &after[..before.len()],
+            &before[..],
+            "原有原文必须逐字不变"
+        );
+        assert_eq!(after.len(), before.len() + 2, "只多了新写的两条：{after:?}");
+        // ② 角色分布不变（user/assistant 都在 ⇒ 清算没把哪类行吃掉）。
+        assert_eq!(after.iter().filter(|(r, _)| r == "user").count(), 11);
+        assert_eq!(after.iter().filter(|(r, _)| r == "assistant").count(), 1);
+    }
+
+    /// 幂等语义**不回退**：已有头覆盖到本次 head ⇒ 不压、不写第二行，
+    /// 且**不清掉唯一那条摘要**（清算不能把压缩成果误删）。
+    #[test]
+    fn 已有头覆盖时不产生第二条摘要行也不误删唯一摘要() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        let first = maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应压");
+        let rows_after_first = store.list_messages(&cid).expect("读").len();
+
+        // ① 同样参数再压一次 ⇒ 幂等早退（None）。
+        let second = maybe_persist_compaction(&store, &cid, 2, 1000).expect("压缩");
+        assert!(second.is_none(), "已有头覆盖时不应再压：{second:?}");
+        assert_eq!(
+            store.list_messages(&cid).expect("读").len(),
+            rows_after_first,
+            "行数不得变"
+        );
+        // ② 摘要行仍然**只有一条**，且**还在**（清算没把唯一那条删掉）。
+        let all = store.list_messages(&cid).expect("读");
+        let summaries: Vec<&ChatMessage> = all
+            .iter()
+            .filter(|m| m.text.starts_with("[历史摘要]"))
+            .collect();
+        assert_eq!(summaries.len(), 1, "唯一那条摘要必须还在：{summaries:?}");
+        assert_eq!(summaries[0].id, first.summary_message_id);
+        // ③ 压缩头不变（幂等语义不回退）。
+        assert_eq!(
+            store.latest_compaction_head(&cid).expect("读头"),
+            Some(first.head_seq)
+        );
+    }
+
+    /// 清算后**读侧仍只注入一条摘要**（旧摘要被清 ⇒ 不会双份注入）。
+    #[test]
+    fn 两次压缩后读侧仍只注入一条摘要() {
+        let store = open();
+        let cid = convo(&store);
+        fill(&store, &cid, 10);
+        maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应压");
+        store.append_message(&cid, "user", "新消息 10").expect("写");
+        store.append_message(&cid, "user", "新消息 11").expect("写");
+        maybe_persist_compaction(&store, &cid, 2, 1000)
+            .expect("压缩")
+            .expect("应再压");
+
+        let (seed, digest) = store
+            .history_seed_with_digest(&cid, None, 40, 60_000)
+            .expect("种子");
+        let hits = seed
+            .iter()
+            .filter(|i| i.content.starts_with("[历史摘要]"))
+            .count();
+        assert_eq!(hits, 1, "摘要只能注入一次：{seed:?}");
+        assert_eq!(seed.len(), 3, "摘要 + 2 条近段：{seed:?}");
+        assert!(
+            digest.is_none(),
+            "有压缩头时不再另压一份：{digest:?}"
+        );
     }
 }

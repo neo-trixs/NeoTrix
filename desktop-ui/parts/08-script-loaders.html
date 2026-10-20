@@ -359,7 +359,8 @@ async function loadSettings() {
 }
 
 // ── MCP 面板：配置里的 server + 注册态 + 停用开关。
-// ⛔ 照实说：MCP 工具**已注册**进插件表，但**逐工具调用尚未接线**
+// ⛔ 照实说：MCP 逐工具调用**已接通**（真 JSON-RPC tools/call）；
+// 但**服务器级** invoke 仍走裸 spawn，模型面只见逐工具
 //    （invoke 走裸 spawn，不是 JSON-RPC）—— 这条 advisory 早就在
 //    `nt_assembly_audit::readiness` 里，面板只是把它摆到用户眼前（不假装「可用」）。
 async function renderSettingsMcp() {

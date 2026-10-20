@@ -50,9 +50,12 @@ pub struct ChatMessage {
     ///    ② `ALTER … DEFAULT 0` 会让**全部历史行 seq=0** ⇒ 存量数据上分页第一页就捞光、之后再捞不到。
     ///    `seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（`rowid` 别名，
     ///    2026-10-15 建表/迁移落定；此前此处写“全 crate 对 messages 零 DELETE”，
-    ///    那是旧实现 —— 删会话不清消息 ⇒ 孤儿行堆积。现唯一删除路径是
-    ///    删会话级联（`delete_conversation`），单行删除入口依然不存在；
-    ///    `sqlite_sequence` 保证**已发号永不回收**（删掉最大行再插，新号仍向前）。
+    ///    那是旧实现 —— 删会话不清消息 ⇒ 孤儿行堆积。
+    ///    现删除路径有两类：删会话级联（`delete_conversation`）与
+    ///    **摘要视图行的定点清算**（`purge_stale_compaction_summaries`，
+    ///    2026-10-20 债②）⇒ 只删带头的视图行，**原始消息一条不动**；
+    ///    `sqlite_sequence` 保证**已发号永不回收**（删掉最大行再插，新号仍向前）
+    ///    ⇒ 清算摘要行**不会**造成 seq 重号。
     ///    `UPDATE` 有 2 处（`mark_latest_delivery` 改
     ///    platform_msg_id/delivery_status、`stamp_compaction_head` 改
     ///    compaction_head_seq），但 **UPDATE 不改 seq** ⇒ 仍无重号来源。
@@ -120,6 +123,97 @@ impl NeobotStore {
             seq,
             compaction_head_seq: None,
         })
+    }
+
+    /// **原子**写入一条 compaction 摘要行：摘要正文与压缩头（`compaction_head_seq`）
+    /// 在**同一条 INSERT** 里落库。返回落库行（含自己发到的 `seq` 与 `id`）。
+    ///
+    /// # 为什么必须「一步」（债①：两段式写会留下无头孤儿）
+    ///
+    /// 旧口径是 `append_message`（插行）+ `stamp_compaction_head`（盖头）**两步**。
+    /// ⛔ 两步之间有窗口：插行成功、盖头失败 ⇒ 留下一行
+    ///    `compaction_head_seq IS NULL` 的 assistant 行 ⇒ 读侧
+    ///    （`latest_compaction_summary` / `latest_compaction_head` 只认
+    ///    `compaction_head_seq IS NOT NULL`）**不认它是摘要** ⇒ 它退化成一条
+    ///    普通消息留在库里（还会被下一次摘要当成原文摘进去 ⇒ 摘要正文里
+    ///    混进「上一次的摘要」）。
+    ///
+    /// 本函数把两步合成**一条 INSERT** ⇒ **不存在「已插入但没有头」的中间态**：
+    /// 要么这行带着头落库，要么整条 INSERT 失败（库里没有这行）。
+    ///
+    /// # 语义
+    ///
+    /// - `role` 固定 `assistant`（摘要就是模型侧的历史**视图**）。
+    /// - `text` 去空 + 限长 `MESSAGE_MAX_CHARS`（与 [`Self::append_message`] 同口径）。
+    /// - `head_seq` 必须为**正**：`seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`
+    ///   （从 1 起）⇒ 0/负数不对应任何真实行 ⇒ 拒（否则会盖出一个指向虚空的头）。
+    /// - `seq` 仍由 SQLite 自己发号（`last_insert_rowid`）⇒ **永不可重用**。
+    /// - `delivery_status` 走列默认值（与 `append_message` 同款）。
+    ///
+    /// # 失败语义
+    ///
+    /// - 会话不存在 ⇒ `Err(Store)`（与 `append_message` 同款：往黑洞里写）。
+    /// - 正文空/超长、`head_seq` 非正 ⇒ `Err(Invalid)`。
+    /// - SQLite 写失败 ⇒ `Err(Store)`，**库里不留半行**（单条 INSERT 的原子性）。
+    pub fn append_compaction_summary(
+        &self,
+        convo_id: &str,
+        text: &str,
+        head_seq: i64,
+    ) -> Result<ChatMessage, NtBotError> {
+        if self.get_conversation(convo_id)?.is_none() {
+            return Err(NtBotError::Store(format!("no such conversation '{convo_id}'")));
+        }
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(NtBotError::Invalid("message text is empty".to_owned()));
+        }
+        if text.chars().count() > MESSAGE_MAX_CHARS {
+            return Err(NtBotError::Invalid(format!(
+                "message text exceeds {MESSAGE_MAX_CHARS} chars"
+            )));
+        }
+        if head_seq <= 0 {
+            return Err(NtBotError::Invalid(format!(
+                "compaction head_seq must be positive (got {head_seq})"
+            )));
+        }
+        let now = chrono::Utc::now().to_rfc3339();
+        let id = uuid::Uuid::new_v4().to_string();
+        // ⛔ 一次 INSERT 同时带上 `compaction_head_seq` ⇒ 「插进来」与「盖上头」
+        //    是**同一个原子动作** ⇒ 没有「插成功但没头」的中间态（债①的根因）。
+        self.conn.execute(
+            "INSERT INTO messages(id,convo_id,role,text,created_at,compaction_head_seq)
+             VALUES(?1,?2,'assistant',?3,?4,?5)",
+            params![id, convo_id, text, now, head_seq],
+        )?;
+        // `last_insert_rowid` 读的是**本连接**最后一次 INSERT 的 rowid
+        //    ⇒ 不需要 `MAX(seq)+1` 那种「先读后写」的两步（与 `append_message` 同理）。
+        let seq = self.conn.last_insert_rowid();
+        self.touch_conversation(convo_id)?;
+        Ok(ChatMessage {
+            id,
+            convo_id: convo_id.to_owned(),
+            role: "assistant".to_owned(),
+            text: text.to_owned(),
+            created_at: now,
+            seq,
+            compaction_head_seq: Some(head_seq),
+        })
+    }
+
+    /// **测试口**：在本存储层连接上执行一段 SQL（**仅 `cfg(test)` 下存在**）。
+    ///
+    /// 用途：让**上层模块的测试**（如 `nt_compaction`）能对本连接装触发器 ——
+    /// 例如拦下对 `messages` 的 UPDATE ⇒ 由此**证明**压缩路径**没有第二步写**
+    /// （即「先插后盖」的第二步不可能存在 ⇒ 债①的孤儿形态不可能发生）。
+    ///
+    /// ⛔ 生产构建里**根本没有**这个方法（`#[cfg(test)]`）⇒ 不扩生产面。
+    /// ⛔ 只许测试用：任何生产代码调用它都会在生产构建里编译失败（这是刻意的）。
+    #[cfg(test)]
+    pub(crate) fn exec_sql_for_test(&self, sql: &str) -> Result<(), NtBotError> {
+        self.conn.execute_batch(sql)?;
+        Ok(())
     }
 
     /// 记该会话**最新一条**消息的投递态与平台 message_id
@@ -614,12 +708,81 @@ impl NeobotStore {
     ///
     /// 不更新别的行——head 是「这条摘要之后从 seq=head 起算」的说法，
     /// 让摘要行自己携带即可；读侧用 `latest_compaction_head` 找最后一次。
+    ///
+    /// ⚠️ **压缩路径已不再用它**（2026-10-20 债①）：`nt_compaction` 改走
+    ///    [`Self::append_compaction_summary`]（一条 INSERT 同时写正文与头）
+    ///    ⇒ 没有「插成功、盖头失败」的中间态。本方法**保留**给其它用途
+    ///    （例如给**已有**的历史行补头），但它**不是**压缩路径的一环 ——
+    ///    谁用它，谁就得自己承担「两段式写」的窗口。
     pub fn stamp_compaction_head(&self, message_id: &str, head_seq: i64) -> Result<bool, NtBotError> {
         let changed = self.conn.execute(
             "UPDATE messages SET compaction_head_seq=?2 WHERE id=?1",
             params![message_id, head_seq],
         )?;
         Ok(changed > 0)
+    }
+
+    /// 清算该会话里**作废的**压缩摘要行，返回被删的行数（0 = 无旧行可清）。
+    ///
+    /// # 债②：摘要行只增不清 ⇒ 库里单调增长
+    ///
+    /// 每压一次多一行摘要（旧行**作废但不删**）⇒ 长会话的 `messages` 表里
+    /// 摘要行单调增长。读侧只取「最新那行」⇒ **内容上无害**，但库里是死重。
+    /// 本方法把「作废」变成「删掉」⇒ 库里始终只留**最新一条**摘要行。
+    ///
+    /// # 语义（⛔ 只删视图行）
+    ///
+    /// - 只删 `compaction_head_seq IS NOT NULL` 的行（= **带头的摘要视图行**）。
+    /// - ⛔ **绝不删原始消息**（`compaction_head_seq IS NULL` 的 user/assistant 行）：
+    ///   摘要是**视图**，原文是**内容的真身** ⇒ 删视图不伤内容。
+    /// - 只删**本会话**的行（别的会话的摘要不受影响）。
+    /// - `keep_message_id` = **要保留**的那行（通常是刚写入的新摘要）。
+    /// - 删的是**行**，不是内容 ⇒ 被删摘要代表的原文仍在库里（可追溯）。
+    ///
+    /// # 失败语义
+    ///
+    /// - `keep_message_id` 不存在 / 不属于本会话 / 不带压缩头 ⇒ **不动任何行**
+    ///   （返回 `Ok(0)`）—— 宁可不清算，也不把「唯一的摘要」删掉
+    ///   （那会让读侧退回「无头口径」，白丢一次压缩）。
+    /// - SQLite 写失败 ⇒ `Err(Store)`；调用方按 best-effort 处理
+    ///   （压缩已经成功落库了，清算失败**不该**挡它）。
+    ///
+    /// # ⚠️ 并发边界（诚实记录）
+    ///
+    /// 本口按「除指定那行外**全删**」执行 ⇒ 若**两个进程同时**压缩同一会话
+    /// （A 先写摘要、B 后写摘要），先到的清算会把**后写的** B 也删掉
+    /// （极端情况下两条被对方各删一次 ⇒ 会话退回「无头口径」）。
+    /// 代价 = **丢一次压缩**（原文仍在库里，读侧退回每轮机械摘要），
+    /// **不丢内容**。当前压缩只有一个生产触发点（desktop 聊天入口，同进程），
+    /// 故未做加锁；真要并发化时，本口须改成「只删比保留行**更旧**的」。
+    pub fn purge_stale_compaction_summaries(
+        &self,
+        convo_id: &str,
+        keep_message_id: &str,
+    ) -> Result<usize, NtBotError> {
+        // ⛔ 先确认「要保留的那行」确实存在、属于本会话、且**带头** ——
+        //    否则「保留 id 写错」会变成「把唯一的摘要也删掉」。
+        let keep_is_summary: bool = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM messages
+                 WHERE id=?1 AND convo_id=?2 AND compaction_head_seq IS NOT NULL",
+                params![keep_message_id, convo_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .is_some();
+        if !keep_is_summary {
+            return Ok(0);
+        }
+        // ⛔ DELETE 的 WHERE 里**必须**带 `compaction_head_seq IS NOT NULL`：
+        //    原始消息（NULL）无论 keep_id 写错与否都不得被删（视图 ≠ 内容）。
+        let removed = self.conn.execute(
+            "DELETE FROM messages
+             WHERE convo_id=?1 AND compaction_head_seq IS NOT NULL AND id<>?2",
+            params![convo_id, keep_message_id],
+        )?;
+        Ok(removed)
     }
 
     /// 读某会话最近一次 compaction 摘要行的 head seq。
@@ -961,6 +1124,222 @@ mod tests {
         assert_eq!(s.latest_compaction_head(&c).expect("read"), Some(summary.seq));
         let all = s.list_messages(&c).expect("读");
         assert_eq!(all[1].compaction_head_seq, Some(summary.seq));
+    }
+
+    /// 债①：**原子写**摘要行 —— 一次 INSERT 同时写正文与压缩头。
+    ///
+    /// ⛔ 本测试**用触发器把「先插后盖」的第二步物理禁掉** ⇒ 「插进来但
+    /// 没盖上头」的中间态**不可能发生**（这正是债①要消灭的东西）。
+    ///
+    /// 变异证据（真会红）：把实现改回「`append_message` + `stamp_compaction_head`」
+    /// 两步 ⇒ 那条 stamp UPDATE 撞上拦截触发器 ⇒ ABORT ⇒
+    /// `append_compaction_summary` 报错 ⇒ 本测试红。
+    #[test]
+    fn 原子写摘要行自带压缩头且全程不update() {
+        let s = open();
+        let c = convo_with_member(&s);
+        s.append_message(&c, "user", "第一句").expect("写");
+        let original = s.append_message(&c, "assistant", "第二句").expect("写");
+        // ⛔ 拦下一切对 `messages` 的 UPDATE ⇒ 「先插后盖」的第二步**不可能成功**。
+        s.conn
+            .execute_batch(
+                "CREATE TRIGGER block_messages_update BEFORE UPDATE ON messages
+                 BEGIN SELECT RAISE(ABORT, 'UPDATE on messages is blocked by test'); END;",
+            )
+            .expect("装拦截触发器");
+
+        let row = s
+            .append_compaction_summary(&c, "[历史摘要] 压过的历史", original.seq)
+            .expect("原子写（不该有任何 UPDATE 步骤）");
+        // ① 一次调用后那行**自带**压缩头（不需要再 stamp）。
+        assert_eq!(row.compaction_head_seq, Some(original.seq));
+        let raw: Option<i64> = s
+            .conn
+            .query_row(
+                "SELECT compaction_head_seq FROM messages WHERE id=?1",
+                params![row.id],
+                |r| r.get(0),
+            )
+            .expect("直读列");
+        assert_eq!(raw, Some(original.seq), "列里当场就是有头的");
+        // ② 读侧认它是摘要（`latest_compaction_summary` 只认非 NULL 的头）。
+        let latest = s.latest_compaction_summary(&c).expect("读摘要").expect("有摘要行");
+        assert_eq!(latest.id, row.id);
+        assert_eq!(s.latest_compaction_head(&c).expect("读头"), Some(original.seq));
+        // ③ 库里**没有**无头孤儿：带摘要正文的行必带头。
+        let headless: i64 = s
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM messages
+                 WHERE compaction_head_seq IS NULL AND text LIKE '[历史摘要]%'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("数孤儿");
+        assert_eq!(headless, 0, "不得留下无头的摘要行");
+        // ④ 参数校验：空正文 / 非正 head_seq / 不存在的会话 ⇒ 拒。
+        assert!(
+            s.append_compaction_summary(&c, "   ", original.seq).is_err(),
+            "空正文拒"
+        );
+        assert!(
+            s.append_compaction_summary(&c, "x", 0).is_err(),
+            "head_seq 必须为正（0 不对应任何真实行）"
+        );
+        assert!(
+            s.append_compaction_summary("ghost", "x", 1).is_err(),
+            "缺会话拒"
+        );
+    }
+
+    /// 债②：清算旧摘要行 —— **只删视图行**，原始消息一条不少。
+    #[test]
+    fn 清算只删带头的摘要行不动原始消息() {
+        let s = open();
+        let c = convo_with_member(&s);
+        for i in 0..3 {
+            s.append_message(&c, "user", &format!("原文 {i}")).expect("写");
+        }
+        let first = s
+            .append_compaction_summary(&c, "[历史摘要] 第一次", 2)
+            .expect("写摘要");
+        let second = s
+            .append_compaction_summary(&c, "[历史摘要] 第二次", 3)
+            .expect("写摘要");
+
+        let removed = s.purge_stale_compaction_summaries(&c, &second.id).expect("清算");
+        assert_eq!(removed, 1, "只清掉旧的那条：{removed}");
+        let all = s.list_messages(&c).expect("读");
+        // ① 原始消息一条不少、正文逐字不变。
+        let originals: Vec<&str> = all
+            .iter()
+            .filter(|m| m.compaction_head_seq.is_none())
+            .map(|m| m.text.as_str())
+            .collect();
+        assert_eq!(
+            originals,
+            vec!["原文 0", "原文 1", "原文 2"],
+            "原文一条不少：{originals:?}"
+        );
+        // ② 只剩**最新**那条摘要行（且它带头）。
+        let summaries: Vec<&ChatMessage> = all
+            .iter()
+            .filter(|m| m.compaction_head_seq.is_some())
+            .collect();
+        assert_eq!(summaries.len(), 1, "只留一条摘要行：{summaries:?}");
+        assert_eq!(summaries[0].id, second.id);
+        assert_eq!(summaries[0].compaction_head_seq, Some(3));
+        // ③ 被清掉的那条确实不在库里了。
+        assert!(
+            !all.iter().any(|m| m.id == first.id),
+            "旧摘要行已被清掉"
+        );
+        // ④ **别的会话不受影响**（清算只限本会话）。
+        let other = s.create_conversation("dm", "别的", &[]).expect("会话");
+        let o = s
+            .append_compaction_summary(&other, "[历史摘要] 别处", 1)
+            .expect("写");
+        assert_eq!(
+            s.purge_stale_compaction_summaries(&c, &second.id).expect("清算"),
+            0,
+            "本会话已无旧摘要可清"
+        );
+        assert!(
+            s.list_messages(&other).expect("读").iter().any(|m| m.id == o.id),
+            "别的会话的摘要行不得被动"
+        );
+    }
+
+    /// 清算的**保守语义**：要保留的那行不存在 / 不带头 ⇒ **不动任何行**。
+    ///
+    /// 为什么要这条：若「保留 id 写错」也照删，调用方一次笔误就能把
+    /// 「唯一的摘要」删掉 ⇒ 读侧退回「无头口径」⇒ 白丢一次压缩。
+    #[test]
+    fn 清算保留行无效时不动任何行() {
+        let s = open();
+        let c = convo_with_member(&s);
+        let original = s.append_message(&c, "user", "原文").expect("写");
+        let summary = s
+            .append_compaction_summary(&c, "[历史摘要] 唯一", original.seq)
+            .expect("写摘要");
+
+        // ① 保留一个**不带头**的行（普通消息）⇒ 不许删摘要。
+        assert_eq!(
+            s.purge_stale_compaction_summaries(&c, &original.id).expect("清算"),
+            0,
+            "保留行不带头 ⇒ 不许清"
+        );
+        // ② 保留一个**不存在**的 id ⇒ 不许删摘要。
+        assert_eq!(
+            s.purge_stale_compaction_summaries(&c, "no-such-id").expect("清算"),
+            0,
+            "保留行不存在 ⇒ 不许清"
+        );
+        // ③ 摘要行还在，压缩头还在。
+        let all = s.list_messages(&c).expect("读");
+        assert!(
+            all.iter().any(|m| m.id == summary.id),
+            "摘要行不得被误删"
+        );
+        assert_eq!(
+            s.latest_compaction_head(&c).expect("读头"),
+            Some(original.seq)
+        );
+    }
+
+    /// 清算走的是 DELETE ⇒ **FTS 索引必须同步**（否则搜索还能搜到已删的摘要行）。
+    ///
+    /// ⛔ 只查 `search_messages` 不足以证「索引清了」：那张表是**外部内容表**
+    /// （`content='messages'`），搜出来的 rowid 若在底表已被删，JOIN 会落空
+    /// ⇒ 结果也是空 ⇒ **假清**。所以这里直接查**索引层**的条目数。
+    #[test]
+    fn 清算后全文索引同步不再命中被删摘要行() {
+        let s = open();
+        let c = convo_with_member(&s);
+        let original = s.append_message(&c, "user", "原文").expect("写");
+        let first = s
+            .append_compaction_summary(&c, "[历史摘要] 旧摘要 独特词", original.seq)
+            .expect("写摘要");
+        let second = s
+            .append_compaction_summary(&c, "[历史摘要] 新摘要", original.seq)
+            .expect("写摘要");
+        // 前提：旧摘要在索引里能搜到（否则本测试等于没测）。
+        assert!(
+            !s.search_messages("独特词", None, 20).expect("搜").is_empty(),
+            "前提：旧摘要可搜"
+        );
+        let removed = s.purge_stale_compaction_summaries(&c, &second.id).expect("清算");
+        assert_eq!(removed, 1);
+        // ① 搜索面不再命中被删的那行。
+        assert!(
+            s.search_messages("独特词", None, 20).expect("搜").is_empty(),
+            "被删的摘要行不该还能搜到"
+        );
+        // ② **索引层**也没有它的条目了（不是「搜出来 JOIN 不到」那种假清）。
+        let idx: i64 = s
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM messages_fts WHERE messages_fts MATCH ?1",
+                params!["\"独特词\""],
+                |r| r.get(0),
+            )
+            .expect("查索引");
+        assert_eq!(idx, 0, "FTS 索引条目也必须被清掉");
+        // ③ 保留的那条仍在索引里（清算不该误伤新摘要）。
+        assert!(
+            !s.search_messages("新摘要", None, 20).expect("搜").is_empty(),
+            "保留的摘要行仍应可搜"
+        );
+        // ④ 被清掉的那行在底表里也没了（不是只清了索引）。
+        let left = s.list_messages(&c).expect("读");
+        assert!(
+            !left.iter().any(|m| m.id == first.id),
+            "被清掉的摘要行不该还在底表"
+        );
+        assert!(
+            left.iter().any(|m| m.id == second.id),
+            "保留的摘要行还在"
+        );
     }
 
     #[test]

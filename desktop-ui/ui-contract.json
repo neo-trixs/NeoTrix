@@ -33,7 +33,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 31405
+      "bytes": 31470
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -54,7 +54,7 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 189990,
+    "bytes": 190055,
     "ids": 98,
     "interactive": 49,
     "actions": 16,
@@ -1565,7 +1565,7 @@
     {
       "cmd": "mcp_list",
       "part": "08-script-loaders.html",
-      "line": 369,
+      "line": 370,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1575,7 +1575,7 @@
     {
       "cmd": "mcp_set_disabled",
       "part": "08-script-loaders.html",
-      "line": 393,
+      "line": 394,
       "has_args": true,
       "args_keys": [
         "name",
@@ -1588,7 +1588,7 @@
     {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 411,
+      "line": 412,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1598,7 +1598,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 461,
+      "line": 462,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1610,7 +1610,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 482,
+      "line": 483,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1622,7 +1622,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 492,
+      "line": 493,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -1634,7 +1634,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 552,
+      "line": 553,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1646,7 +1646,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 558,
+      "line": 559,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1658,7 +1658,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "08-script-loaders.html",
-      "line": 568,
+      "line": 569,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1670,7 +1670,7 @@
     {
       "cmd": "grants_list",
       "part": "08-script-loaders.html",
-      "line": 586,
+      "line": 587,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1682,7 +1682,7 @@
     {
       "cmd": "grant_revoke",
       "part": "08-script-loaders.html",
-      "line": 603,
+      "line": 604,
       "has_args": true,
       "args_keys": [
         "grantId"
