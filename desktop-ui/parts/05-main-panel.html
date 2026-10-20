@@ -146,7 +146,8 @@
         <p class="set-hint">插件来自 <code>data_dir/plugins/*.json</code>；隔离 = 移入 <code>disabled/</code>（可恢复）。</p>
         <div id="plugins-box"></div>
         <div class="mini-actions">
-          <button class="btn-sm" id="plugin-install">安装插件…（选择 manifest .json）</button>
+          <input id="plugin-install-path" placeholder="插件 manifest .json 路径" aria-label="插件 manifest 路径">
+          <button class="btn-sm" id="plugin-install">安装插件</button>
         </div>
         <p class="set-hint tight">安装 = 把 manifest 拷进 <code>plugins/</code>；重名拒绝，不覆盖。</p>
       </div>

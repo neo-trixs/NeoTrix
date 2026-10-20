@@ -13,7 +13,7 @@
     },
     {
       "file": "03-panel-css.html",
-      "bytes": 13043
+      "bytes": 13139
     },
     {
       "file": "04-avatar-css-sidebar.html",
@@ -21,7 +21,7 @@
     },
     {
       "file": "05-main-panel.html",
-      "bytes": 13031
+      "bytes": 13123
     },
     {
       "file": "06-script-avatar.html",
@@ -49,14 +49,14 @@
     },
     {
       "file": "12-script-boot.html",
-      "bytes": 12693
+      "bytes": 12959
     }
   ],
   "totals": {
     "parts": 12,
-    "bytes": 171767,
-    "ids": 91,
-    "interactive": 44,
+    "bytes": 172221,
+    "ids": 92,
+    "interactive": 45,
     "actions": 16,
     "invokes": 48,
     "shortcuts": 2,
@@ -1007,10 +1007,20 @@
       "name_source": "none"
     },
     {
+      "id": "plugin-install-path",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 149,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
       "id": "plugin-install",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 149,
+      "line": 150,
       "classes": [
         "btn-sm"
       ],
@@ -1022,7 +1032,7 @@
       "id": "takeover",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 156,
+      "line": 157,
       "classes": [
         "stage"
       ],
@@ -1034,7 +1044,7 @@
       "id": "stage-avatar",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 158,
+      "line": 159,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1044,7 +1054,7 @@
       "id": "stage-name",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 158,
+      "line": 159,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1052,18 +1062,6 @@
     },
     {
       "id": "stage-refresh",
-      "tag": "button",
-      "part": "05-main-panel.html",
-      "line": 160,
-      "classes": [
-        "btn-sm"
-      ],
-      "interactive": true,
-      "named": true,
-      "name_source": "title"
-    },
-    {
-      "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 161,
@@ -1075,10 +1073,22 @@
       "name_source": "title"
     },
     {
-      "id": "stage-release",
+      "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 162,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "stage-release",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 163,
       "classes": [
         "btn-sm"
       ],
@@ -1090,7 +1100,7 @@
       "id": "stage-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 163,
+      "line": 164,
       "classes": [
         "stage-close"
       ],
@@ -1102,7 +1112,7 @@
       "id": "stage-shot",
       "tag": "img",
       "part": "05-main-panel.html",
-      "line": 168,
+      "line": 169,
       "classes": [
         "stage-shot"
       ],
@@ -1114,7 +1124,7 @@
       "id": "stage-hint",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 168,
+      "line": 169,
       "classes": [
         "stage-hint"
       ],
@@ -1126,7 +1136,7 @@
       "id": "palette-backdrop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 170,
+      "line": 171,
       "classes": [
         "palette-backdrop"
       ],
@@ -1138,7 +1148,7 @@
       "id": "palette",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 170,
+      "line": 171,
       "classes": [
         "palette"
       ],
@@ -1150,7 +1160,7 @@
       "id": "palette-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 171,
+      "line": 172,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1160,7 +1170,7 @@
       "id": "palette-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 172,
+      "line": 173,
       "classes": [
         "palette-list",
         "scroll"
@@ -1173,7 +1183,7 @@
       "id": "toast-container",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 174,
+      "line": 175,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1323,7 +1333,7 @@
     {
       "combo": "mod+\\\\",
       "part": "12-script-boot.html",
-      "line": 172
+      "line": 175
     }
   ],
   "flow_tags": [
@@ -1899,9 +1909,11 @@
     {
       "cmd": "plugin_install",
       "part": "12-script-boot.html",
-      "line": 79,
-      "has_args": false,
-      "args_keys": [],
+      "line": 83,
+      "has_args": true,
+      "args_keys": [
+        "path"
+      ],
       "args_parsed": true,
       "has_spread": false,
       "has_computed": false
@@ -1909,7 +1921,7 @@
     {
       "cmd": "provider_save",
       "part": "12-script-boot.html",
-      "line": 151,
+      "line": 154,
       "has_args": true,
       "args_keys": [
         "name",
@@ -1942,7 +1954,7 @@
       "blocking": false,
       "detail": "id `palette`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 170
+      "line": 171
     },
     {
       "code": "ipc_arg_missing",

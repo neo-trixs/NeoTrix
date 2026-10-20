@@ -777,6 +777,9 @@ R6_PLUGIN_NAME = "r6probe"
 # PluginManifest 必填 = name + command（nt_plugins.rs「PluginManifest」字段区，无 serde default）；
 # 缺 description/input_schema/authority + schema_version=0 ⇒ 应出 4 缺口（含 2 阻断）。
 R6_SEED = json.dumps({"name": R6_PLUGIN_NAME, "command": "/usr/bin/true"}, ensure_ascii=False)
+# R6-尾（面板内路径安装）的新 manifest：与种子不同名（种子已装 ⇒ 重名会走拒绝分支），
+# 用来验「填空路径 → invoke 真装成功」全链。
+R6_TAIL_SEED = json.dumps({"name": "r6tail-plug", "command": "/usr/bin/true"}, ensure_ascii=False)
 
 # 端点卡「删除」钮中心相对本卡『密钥 …』文本行 y 的偏移（pt=px/scale 同尺度）：
 # 实测自**真渲染**（rp-live-13 双卡一致：596-549=47 / 740-693=47；CSS 粗推 35 偏低）⇒
@@ -1028,7 +1031,7 @@ def seed_plugin(tmpd, rec):
 
 
 def run_r6(pid, wid, evid, rec, tmpd):
-    """R6：插件 tab 卡渲染 + 缺口展开 + 隔离/恢复往返 + 安装对话框弹出/取消。"""
+    """R6：插件 tab 卡渲染 + 缺口展开 + 隔离/恢复往返（安装面见 run_r6_install）。"""
     evid = Path(evid)
     if settings_tab(pid, "插件", rec, "R6") is None:
         return False
@@ -1089,45 +1092,64 @@ def run_r6(pid, wid, evid, rec, tmpd):
     return True
 
 
-def run_r6_dialog(pid, wid, evid, rec):
-    """R6-尾：安装对话框弹出 + Esc 取消。⛔ **必须放在全跑最后**。
+def run_r6_install(pid, wid, evid, rec, tmpd):
+    """R6-尾：安装插件面 —— **面板内路径输入 + 按钮**（原生 NSOpenPanel 已撤）。
 
-    2026-10-20 rp-live-16 实证：这一步走 macOS 原生 NSOpenPanel（view-bridge XPC），
-    当该 XPC 不可用时 app **整进程死亡**（`app.log` 原文：
-    `+[NSXPCSharedListener …] listener 'com.apple.view-bridge': Connection interrupted` →
-    `objc2-app-kit … NSOpenPanel.rs:127: unexpected NULL returned from +[NSOpenPanel openPanel]` →
-    `tauri-plugin-dialog … unwrap() on Err: RecvError`）⇒ 老序里它跑在 R7/R8 **之前**，
-    会把后面所有断言连坐成 `NO-PROC`（假红）。故：隔离到末尾 + **显式 app 死亡归因**。
+    2026-10-20 产品侧修复（TODO `install-dialog-null-panel-crash` 选项 a）：
+    安装按钮不再拉起 macOS 原生 NSOpenPanel —— 该面板在 view-bridge XPC 不可用
+    时返回 NULL，objc2 生成码 panic 带走进程（rp-live-16 实证：`unexpected NULL
+    returned from +[NSOpenPanel openPanel]` → 整进程死亡，后续断言连坐成 NO-PROC）。
+    现在：空输入点按钮 = 本地拒绝（toast，不崩）；填路径点按钮 = invoke(plugin_install, path)。
 
-    NSOpenPanel 以 **sheet** 挂主窗（2026-10-19 rp-live-6 截图 + r6inst-diag 实证：
-    sheet 开时 `count of windows` 恒 1 ⇒ 旧判据失效；模态期间 `entire contents` 枚举阻塞
-    ⇒ 只走 sheet 轻通道）。验到「弹出 + Esc 取消」即止。
+    断言：① 空输入点击后 app 存活 + **无 sheet**（崩溃面除根）；② 填一份新
+    manifest 路径再点，app 仍存活且无 sheet（走真 invoke 链，成功安装）。
+    仍保留在全跑末尾（历史顺序，已无带走进程之虞）。
     """
+    evid = Path(evid)
     s0 = ax_sheet_count(pid)
+    if settings_tab(pid, "插件", rec, "R6-尾") is None:
+        rec.step("R6-尾 设置·插件 tab", False, "tab 激活失败")
+        return False
     inst = find_btn(ax_elements_ext(pid), "安装插件")
     if not inst:
         alive = app_alive(pid)
         rec.step("R6-尾 安装按钮（AX）", False,
-                 f"未找到『安装插件…』；app_alive={alive}"
+                 f"未找到『安装插件』；app_alive={alive}"
                  + (f"；panic: {panic_tail(evid)}" if alive is False else ""))
         return False
     res = click_el(pid, inst)
-    opened = wait_until(lambda: (ax_sheet_count(pid) or 0) > (s0 or 0), 20, 0.8) is not None
-    s_open = ax_sheet_count(pid)
-    shot_of(wid, evid / "10-plugin-install-dialog.bmp")
-    if not opened and app_alive(pid) is False:
+    # ① 空输入：本地拒绝，绝不能弹 sheet / 死进程
+    opened = wait_until(lambda: (ax_sheet_count(pid) or 0) > (s0 or 0), 10, 0.8) is not None
+    shot_of(wid, evid / "10-plugin-install-inline.bmp")
+    alive = app_alive(pid)
+    rec.step("R6-尾 空输入点击 = 本地拒绝（无 sheet / app 存活）", bool(alive and not opened),
+             f"click={res}; sheets {s0}→{ax_sheet_count(pid)}; opened={opened}; app_alive={alive}")
+    if not alive:
         pt = panic_tail(evid)
-        rec.step("R6-尾 安装对话框（sheet 1↔0）", False,
-                 f"click={res}; sheets {s0}→{s_open}；**app 进程已死**（原生化面板 XPC 不可用）"
-                 + (f"；panic: {pt}" if pt else "；app.log 无 panic 行（按现场再判）"))
+        rec.step("R6-尾 panic 归因", False, f"panic: {pt}" if pt else "app.log 无 panic 行")
         return False
-    rec.step("R6-尾 安装对话框（sheet 1↔0）", bool(opened),
-             f"click={res}; sheets {s0}→{s_open}")
-    esc = osa_keys(pid, "key code 53")
-    closed = wait_until(lambda: ax_sheet_count(pid) == (s0 if s0 is not None else 0), 20, 0.8) is not None
-    rec.step("R6-尾 对话框取消（Esc → sheet 归零）", bool(closed),
-             f"esc={esc}; sheets →{ax_sheet_count(pid)}")
-    return bool(opened and closed)
+    if opened:
+        return False
+    # ② 填路径 → 再点：真 invoke 链（新 manifest ⇒ 安装成功、列表刷新）
+    ax = ax_elements_ext(pid)
+    field = next((e for e in ax if e["role"] == "AXTextField"
+                  and str(e.get("ph") or "").startswith("插件 manifest")), None)
+    if field is None:
+        rec.step("R6-尾 路径输入框（按 placeholder 定位）", False,
+                 "未找到『插件 manifest … 路径』输入框")
+        return False
+    fixture = Path(tmpd) / "r6tail-manifest.json"
+    fixture.write_text(R6_TAIL_SEED, encoding="utf-8")
+    typed = fill_field(pid, field, str(fixture))
+    inst2 = find_btn(ax_elements_ext(pid), "安装插件")
+    res2 = click_el(pid, inst2) if inst2 else "NO-BTN"
+    time.sleep(1.2)
+    alive2 = app_alive(pid)
+    opened2 = (ax_sheet_count(pid) or 0) > (s0 or 0)
+    rec.step("R6-尾 填路径点击（真 invoke / 无 sheet / app 存活）",
+             bool(inst2 and alive2 and not opened2),
+             f"typed={typed}; click={res2}; sheets={ax_sheet_count(pid)}; app_alive={alive2}")
+    return bool(inst2 and alive2 and not opened2)
 
 
 def fill_field(pid, field, value):
@@ -2015,7 +2037,7 @@ def run_live(args):
             rec.report()
             return 1
 
-        # ── R6 插件面 v2（种子已在启动前落；对话框已抽到 run_r6_dialog）──
+        # ── R6 插件面 v2（种子已在启动前落；安装面末步见 run_r6_install）──
         if not run_r6(proc.proc.pid, wid, evid, rec, tmpd):
             rec.report()
             return 1
@@ -2030,8 +2052,8 @@ def run_live(args):
             rec.report()
             return 1
 
-        # ── R6-尾：安装对话框（⛔ 必须最后 —— 见 run_r6_dialog 头注：XPC 不可用时带走 app）──
-        if not run_r6_dialog(proc.proc.pid, wid, evid, rec):
+        # ── R6-尾：安装面（面板内路径输入；原生 sheet 面已撤 —— 见 run_r6_install 头注）──
+        if not run_r6_install(proc.proc.pid, wid, evid, rec, tmpd):
             rec.report()
             return 1
 
@@ -2164,6 +2186,11 @@ def selftest():
         seed = json.loads(R6_SEED)
         assert set(seed) == {"name", "command"}, seed
         assert seed.get("name") == R6_PLUGIN_NAME and seed.get("command"), seed
+        n += 1
+        # H2) R6-尾 面板内路径安装的新 manifest（与种子不同名 ⇒ 不会撞重名拒绝分支）
+        tail = json.loads(R6_TAIL_SEED)
+        assert set(tail) == {"name", "command"}, tail
+        assert tail.get("name") and tail["name"] != R6_PLUGIN_NAME and tail.get("command"), tail
         n += 1
         # I) R8 桩契约：tool_calls 形状（OpenAI 兼容）+ 桩源码 compile+eval 双验
         #    （eval 抓「语法合法但运行即炸」类：null/true 残渣会在此 NameError）

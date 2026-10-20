@@ -916,24 +916,17 @@ fn plugin_enable(name: String) -> Result<serde_json::Value, String> {
 }
 
 /// F1 插件安装（与 CLI `neobot plugin install <file>` 同源；skill 有 install，
-/// 插件此前只有隔离 —— 装与卸对称）。选文件走原生对话框（Rust 侧调用，
-/// 不经 JS 权限面，与 `attachment_add` 同法）；只收 `.json` manifest。
+/// 插件此前只有隔离 —— 装与卸对称）。路径经**面板内输入框**传入
+/// （2026-10-20 撤原生对话框：NSOpenPanel 在 macOS view-bridge XPC 不可用时
+/// 返回 NULL，objc2 生成码直接 panic 带走进程且本仓无法 catch —— rp-live-16
+/// 实证，见 TODO `install-dialog-null-panel-crash`，此即票内选项 a）；
+/// 只收 `.json` manifest（拒绝语义仍由 `nt_plugins::install_plugin` 一处收口）。
 #[tauri::command]
-async fn plugin_install(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .add_filter("插件清单", &["json"])
-            .blocking_pick_file()
-    })
-    .await
-    .map_err(|e| format!("plugin_install: 选择器线程失败: {e}"))?;
-    let Some(fp) = picked else {
-        return Ok(serde_json::json!({"cancelled": true}));
-    };
-    let src = fp
-        .into_path()
-        .map_err(|e| format!("plugin_install: 只接受本机路径: {e}"))?;
+fn plugin_install(path: String) -> Result<serde_json::Value, String> {
+    let src = std::path::PathBuf::from(path.trim());
+    if src.as_os_str().is_empty() {
+        return Err("plugin_install: 路径为空（请填 manifest .json 的完整路径）".to_owned());
+    }
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let out = plugin_install_file(&cfg.data_dir, &src)?;
     emit_ui(&cfg.data_dir, "settings", neotrix_neobot::nt_store::UiAction::Command, Some("plugin_install"));
@@ -3474,6 +3467,15 @@ mod tests {
         let err = super::plugin_install_file(&dir, &txt).expect_err("non-json rejected");
         assert!(err.contains("not a .json"), "err: {err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 面板内路径安装的空输入守卫（2026-10-20 撤原生对话框）：空白路径必须在
+    /// **触盘前**拒绝。变异证据：删掉 `is_empty` 分支 ⇒ 本测试红（落到 load_config
+    /// 后错误串不再是「路径为空」）。
+    #[test]
+    fn plugin_install_rejects_blank_path() {
+        let err = super::plugin_install("   \t".to_owned()).expect_err("blank rejected");
+        assert!(err.contains("路径为空"), "err: {err}");
     }
 
     /// 围栏提取（2026-10-19 生成式面板）：基本/无围栏/未闭合/多围栏取最后。

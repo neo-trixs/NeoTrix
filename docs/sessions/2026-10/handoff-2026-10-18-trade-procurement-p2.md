@@ -1022,3 +1022,72 @@
 - worktree gate（check 实测 rc=4）：worktree=2 个均**他窗活跃**（`/private/tmp/nt_fix75` 脏 1 · `followups-1020` 脏 2，均近 3h 有改动 ⇒ 勿删；target 3.6G 可用 `clean` 回收但两窗在用，暂缓）；主树另有他窗未提交（capreg / nt_trade）不在本批。本窗无新开 worktree ⇒ 无 prune 义务。
 - 未动他窗面：见 §22.7 清单；`TODO.yml` 仅退本窗条目。
 - 交接 stamp：本 append 后重 stamp（见 `.attest`）。
+
+## 23. 批 XIV：安装对话框崩溃面产品侧收口（选项 a）+ TODO 账目校准（2026-10-20 08:3x–10:0x）
+
+### 23.1 裁决与落地
+
+`install-dialog-null-panel-crash` 票内两选项 ⇒ 采 **(a)**（撤原生面板，彻底消崩溃面）；(b) 不可行（tauri-plugin-dialog 2.8.3 在 main 线程 `unwrap` RecvError，本仓无法 catch；main 线程展开跨 FFI 即整进程退出）。改动 7 文件：
+
+| 文件 | 改动 |
+|---|---|
+| `desktop-ui/src/main.rs` | `plugin_install(app: AppHandle)` → `fn plugin_install(path)`；空路径守卫（触盘前拒绝）；`plugin_install_file` helper 不动 |
+| `desktop-ui/parts/05-main-panel.html` | 输入 `#plugin-install-path` + 按钮（文案「安装插件」） |
+| `desktop-ui/parts/03-panel-css.html` | `.mini-actions input` 样式（与 `.field input` 同语汇） |
+| `desktop-ui/parts/12-script-boot.html` | `invoke("plugin_install", { path })` + 空值前置拒绝 |
+| `desktop-ui/prototype/index.html` | `build-prototype.sh` 重拼产物（172376B） |
+| `desktop-ui/ui-contract.json` | `--update` 重生成（`args_keys: ["path"]`） |
+| `plugins/scripts/ops/nt_neobot_realprobe.py` | `run_r6_dialog` → `run_r6_install`（空输入=本地拒绝/无 sheet/app 存活；填新 manifest `R6_TAIL_SEED` 走真 invoke）+ selftest H2 |
+
+### 23.2 验证矩阵
+
+| 项 | 结果 |
+|---|---|
+| `cargo check --all-targets`（desktop-ui 独立 workspace） | rc=0 |
+| `cargo test plugin_install` | **2 passed**（含新增 `plugin_install_rejects_blank_path`） |
+| 变异探针：删 `is_empty` 守卫 | `plugin_install_rejects_blank_path` **FAILED** rc=101（日志 `mutA.log`） |
+| 还原后复跑 | 2 passed rc=0；`cmp` 与预变异副本一致（探针零残留） |
+| `nt_ui_contract.py --update/--check` | PASS；`--selftest` 21/21 |
+| 探针 `--selftest` | 14 项过（含新增 H2 夹具） |
+| `nt_lock_audit.py desktop-ui/src` | 0 可疑 |
+| `build-prototype.sh` | 重拼两次（改 CSS 后二次）；内嵌核验待 release 二进制 |
+| release 构建（探针二进制） | **未成**：`sccache: Compile terminated by signal 9` ⇒ `release2_rc=101`（环境资源杀进程，非代码错；release 产物仍 10-19 14:13 旧版） |
+| 真机探针复跑 | **未跑**（他窗在用机 ⇒ 按 `handoff-neobot-pet-openui-2026-10-19.md` §5 单焦点纪律推迟，不冒充已验） |
+
+### 23.3 关键教训（已落 KB cycle 2061）
+
+- ⭐ `frontendDist=./prototype` 是 `parts/*.html` 的**拼装产物**，而 `tauri-build` 只 `rerun-if-changed tauri.conf.json + capabilities`，**不追踪 prototype 内容** ⇒ 改 parts 不重拼 = 静默发旧 UI（本次险些让探针撞回已修崩溃面）。判据见 `desktop-ui/target/release/build/neobot-*/output`。
+- 探针步骤与产品实现**耦合**：产品改后必须同步改探针判据（否则下一跑假红/误判），且新 fixture 要登记进 `--selftest`。
+- 后台重型构建被外层超时 `Terminated: 15` 时，先查 `nt_build_lock.sh --status` + 进程现场，再决定续跑；release 构建在共享机并发下不可当同步步骤。
+
+### 23.4 TODO 账目
+
+- `integration-surface-burndown`：B 批 **19/19 收口**（余 7 条 arch 已由 f95c73ad6 + bd8800365/12f82ae53/1f912493f 全转绿；architecture_constraints 13/13）；D 已定策落地；余仅 healing SIGSEGV（环境相关，本地不可定性）。
+- `install-dialog-null-panel-crash`：代码面收口（选项 a），余真机探针复跑 ⇒ **留账**。
+- 新增 `attachment-native-dialog-same-crash`：`attachment_add` 仍用同一原生调用面（L1932/L1936-1938），未复现，需产品侧裁决。
+- `neobot-ownerauth-nonmac-unused-pathbuf`：他窗 50304f276 已按票内修法落地（L30 `use std::path::Path;` + `#[cfg(target_os="macos")] PathBuf`）；交叉检查见 §23.6。
+
+### 23.5 经验吸收（收尾）
+
+- `neotrix-experience absorb` cycle **2061**：10 条（list 核对 10；`route-verify` 0 ghost / 151 routes）。
+- 自动蒸馏 **0 组**：所用二进制建于 07:22，**早于**他窗 50304f276（07:42，CJK 二元字修复）⇒ 该结果来自旧实现，不能用于判定修复效果；重编 `neotrix-experience` 后复验（已立 TODO）。
+
+### 23.6 `neobot-ownerauth-nonmac-unused-pathbuf` 退场（交叉检查实证）
+
+- 他窗 50304f276（07:42）已入 HEAD，内容与票内修法逐字一致：`crates/neotrix-neobot/src/nt_owner_auth.rs` L30 `use std::path::Path;` + `#[cfg(target_os = "macos")] use std::path::PathBuf;`。
+- 判别检查（票面验收的「非 macOS 平台 -D warnings」）：`RUSTFLAGS="-D warnings" CARGO_BUILD_JOBS=2 cargo check -p neotrix-neobot --target x86_64-pc-windows-gnu` ⇒ **rc=0**（1m19s；日志 `/private/tmp/nt_batch13/win_check2.log`）。
+- ⚠️ 前提坑：本机 PATH 默认 `/opt/homebrew/bin/rustc 1.94.0`（无 windows target std ⇒ 首次尝试 `E0463 can't find crate for 'core'`）；仓库 `rust-toolchain.toml` 钉 **1.95.0**（`~/.cargo/bin` rustup 代理），其 windows-gnu std 已装（59 件）⇒ 交叉检查必须 `PATH="$HOME/.cargo/bin:$PATH"`。
+- 非 macOS 分支在 linux/windows 共用同一 cfg 谓词 ⇒ windows 面覆盖 linux 面；本机无 linux target（rustup 仅 aarch64-apple-darwin + x86_64-pc-windows-gnu）⇒ linux 终验归 CI。
+- 退场：TODO 14 条在账（13 − 本票 + `attachment-native-dialog-same-crash` + `exp-distill-cjk-verify`），`nt_molt.py --check` OK。
+
+### 23.7 收工自查
+
+| 项 | 结果 |
+|---|---|
+| `nt_worktree_gate.sh check` | rc=4（主树未提交=本批，提交后复跑；他窗 worktree 2 个活跃 `nt_fix75`/`verify1020` ⇒ 勿删） |
+| `nt_lock_audit.py desktop-ui/src` | 0 可疑（改 `.rs` 后已重跑） |
+| `nt_molt.py --check` | OK —— 14 条在账 |
+| `nt_ui_contract.py --check` / `--selftest` | PASS / 21/21 |
+| 探针 `--selftest` | 14 项过 |
+| 经验吸收 | cycle 2061 = 10 条；route-verify 0 ghost / 151 routes |
+| 未跑项 | 真机探针（单焦点纪律）· release 二进制（signal 9 环境杀）· linux 交叉检查（target 未装）⇒ 均已在 TODO/本节写明触发条件 |

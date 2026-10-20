@@ -75,9 +75,12 @@ async function boot() {
   // 2026-10-19 用户指令：权限芯片撤除（权限 = 后端逐动作智能判级，无选择面）。
   wire("chip-model", () => toggleChipMenu());
   wire("plugin-install", async () => {
+    const box = $("plugin-install-path");
+    const path = ((box && box.value) || "").trim();
+    if (!path) { toast("请先填 manifest .json 的完整路径", "error"); return; }
     try {
-      const r = await invoke("plugin_install");
-      if (r && r.cancelled) return;
+      // 路径面板内输入（2026-10-20 撤原生对话框：NSOpenPanel NULL → panic 带走进程）。
+      const r = await invoke("plugin_install", { path });
       toast("已安装插件：" + (r.installed || ""), "success");
       renderSettingsPlugins().catch(() => {});
     } catch (e) { toast("安装失败：" + e, "error"); }

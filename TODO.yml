@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-20'
-  total_items: 13
+  total_items: 14
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -166,11 +166,13 @@ items:
     network_tests,integration_tests）； lib 层 seal_loop 单测 8+ 处覆盖不丢；实测 `cargo test --test seal_drive` =
     1 ignored / rc=0。【B 批进展 @917e8810f】已修 12/19（4 产品：codebase 整词匹配防假阳性 / compliance Severity 序 Low..Critical
     / refusal_missing 独立于 any(detected) / 短掩码 fail-closed；8 测试夹具：full_pipeline×3·phase×2·healing·memory
-    TTL·dockerfile·stealth 双修＝嵌套 runtime+interval 配置界）。余 7 条 architecture_constraints 按棘轮留红（禁 ignore 防掩真）。验证
+    TTL·dockerfile·stealth 双修＝嵌套 runtime+interval 配置界）。余 7 条 architecture_constraints 按棘轮留红（禁 ignore 防掩真）——【已收口
+    2026-10-20】f95c73ad6（7 红面）+ bd8800365/12f82ae53/1f912493f（空模块基线 15→1 + 门扩口 + MCP 双侧）全转绿 ⇒ B
+    批 19/19；architecture_constraints 13/13 PASS（见交接 §22）。验证
     9 组全绿（lib 14185✓ / full_pipeline 10✓ / g3_metrics 2✓ / healing 19✓ / main 8✓ / memory 10✓ / nt_shield
     148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与
-    field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
-    seal_drive D 待 run-67 落地后定策。 【拆分去向 2026-10-19 补记】architecture-constraints-ratchet（空模块 14 + L5 上行 7
+    field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关，本地不可定性）；
+    seal_drive D 已按 nextest t3 约定定策并落地（1f912493f，见上【D 定策】）。 【拆分去向 2026-10-19 补记】architecture-constraints-ratchet（空模块 14 + L5 上行 7
     棘轮债）与 cli-errors-hang（test 双腿挂死）自本票拆出为独立票（cli-errors-hang 已修复退场：8bd263329）。
 - id: rea-headless-ghidra-adapter
   title: REA 外部引擎适配：headless Ghidra 适配器（条件启动：REA 需反编译级能力时）
@@ -237,18 +239,6 @@ items:
     编译 复核=干净检出 gnu 复跑（@da9d93834，--keep-going）rc=0：c1ad8bac5 19 文件零错；msvc 交叉被 ring/cc 无 SDK 阻断。同树另二系统性红因已另修：daemon
     簇 75f18f224 / experience 半提交 da9d93834。遗留 15 条 = nt_hook_exec×8 + nt_tui_app×7（他窗在修文件内，进程实证）。run-71
     windows 面验收：58 → ≤15 且余项全部 落入他窗两文件；否则逐条归因。另记中途自踩：arch_fitness 首版 4 反斜杠非法 char literal 被 R-P16 复读抓出（反斜杠字面量须显式构串）。
-- id: neobot-ownerauth-nonmac-unused-pathbuf
-  title: nt_owner_auth.rs 非 macOS 平台 unused PathBuf（-D warnings 下 linux+windows check 双红潜伏）
-  status: pending
-  priority: high
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: '本窗 gnu 交叉检查（cargo check --target x86_64-pc-windows-gnu --all-targets -D warnings）在依赖面抓到：crates/neotrix-neobot/src/nt_owner_auth.rs:30
-    unused import（PathBuf 唯一用途在 L97-98 #[cfg(target_os = "macos")] ensure_helper 返回型； L135 非 mac 桩不带）。root
-    `neotrix` 依赖 neobot（根 Cargo.toml L49）且 CI check 命令为 `cargo check -p neotrix`（ci.yml L132-133）⇒ 该文件一经提交，linux/windows
-    两个 check job 在 -D warnings 下均红；macOS 本地不可见。⚠️ 抓到时该文件为他窗 untracked WIP（mtime 16:28），本窗未动；若已随他窗提交而仍未修，可直接修：L30
-    改 `use std::path::Path;` + `#[cfg(target_os = "macos")] use std::path::PathBuf;`。 验收：linux/windows
-    目标 `cargo check -p neotrix` 过 + 本机 cargo xl 绿。'
 - id: performance-bench-name-drift
   title: performance.yml bench 名单已对齐 5/5（显式 [[bench]]）+ schedule 空 sample_size 恒红已修；余 NTS-D05 CI bake（gh-pages
     数据面 + 1 周观察）
@@ -268,7 +258,7 @@ items:
     性能回归门（跨机器基线不可比；`make bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini
     无 runner 属设计（evals/VERIFICATION.md:24）。
 - id: install-dialog-null-panel-crash
-  title: 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（真机证据在册；探针侧已隔离到末尾）
+  title: 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（选项 a 已实施=面板内路径输入；余真机探针复跑）
   status: pending
   priority: medium
   created: '2026-10-20'
@@ -283,4 +273,34 @@ items:
     之前）+ 新增 `app_alive()` / `panic_tail()` 显式归因（死亡时把 app.log 的 panic 行抄进报告）。 待裁决（产品侧，二选一或并取）—— (a) 换成非原生选择器（面板内路径输入
     + 安装按钮），彻底消掉崩溃面； (b) 保留原生面板但把「面板不可用」包装成 toast 提示不崩（需依赖能返回错误而非 panic，当前 2.8.3 不能 ⇒ 需先评估 升级/替换）。 验收——
     在可控复现（view-bridge 不可用模拟或重试循环）下点「安装插件…」不再带走进程；且探针 R6-尾 步骤报 明确态（opened / app-died + panic 行）而非 NO-PROC
-    连坐。
+    连坐。 2026-10-20 本窗实施（选项 a，代码 + 探针同批）：① Rust `plugin_install` 撤原生对话框改参数（desktop-ui/src/main.rs:925
+    `fn plugin_install(path)` 改收字符串路径入参（原 `AppHandle` 撤）；空路径守卫 + 单测 `plugin_install_rejects_blank_path`）——变异证据：删守卫 ⇒ 该测试 FAILED
+    rc=101 / 还原 ⇒ 2 tests 绿；② 前端 05-main-panel.html:149-150 面板内输入 `plugin-install-path` + 按钮（03-panel-css.html
+    `.mini-actions input` 与 .field 同语汇），12-script-boot.html:83 `invoke("plugin_install", {path})`；③ parts→prototype 重拼
+    （`sh desktop-ui/parts/build-prototype.sh`）+ ui-contract `--update/--check` PASS（`args_keys:["path"]`；selftest 21/21）⇒
+    `cargo check --all-targets` rc=0、`cargo test plugin_install` 2 passed；④ 探针 `run_r6_dialog`→`run_r6_install`：空输入点击=本地拒绝（无
+    sheet + app 存活）+ 填新 manifest（`R6_TAIL_SEED`）走真 invoke；`--selftest` 14 项过（含新增 H2 夹具）。余：真机探针复跑 ——
+    按他窗交接的单焦点纪律（真窗探针 raise/真鼠标/粘贴会打断他窗会话），本轮他窗在用机 ⇒ 未硬跑；release 重建见交接 §23。
+- id: attachment-native-dialog-same-crash
+  title: 附件「+」仍走同一原生 NSOpenPanel（与 install-dialog 票同源调用面；未真机复现）—— 产品侧裁决
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 修 install-dialog 时复核：`desktop-ui/src/main.rs` 的 `attachment_add`（L1932）仍调
+    `app.dialog().file().blocking_pick_file()`（L1936-1938），与 `plugin_install` 修复前**同一调用面**。崩溃机制同源（view-bridge
+    XPC 不可用 ⇒ NSOpenPanel 返回 NULL ⇒ objc2 生成码 panic 带走进程，本仓无法 catch），但**未在真机复现**——rp-live-16
+    是经安装按钮触发的。⛔ 未照搬「面板内路径输入」：给附件手打路径的 UX 明显差于文件选择器 ⇒ 需产品侧裁决（候选：① 接受风险 +
+    探针不触该按钮；② 升级/替换 tauri-plugin-dialog 到能返回错误而非 panic 的版本后再兜；③ 附件改面板内路径 + 拖拽）。验收同
+    install-dialog 票：可控复现下点「+」不带走进程。
+- id: exp-distill-cjk-verify
+  title: 50304f276 的 exp_distill CJK 二元字修复未经真二进制验证（本窗吸收用旧 bin ⇒ 蒸馏 0 组）
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 本窗收尾吸收实测——`target/debug/neotrix-experience`（mtime 07:22）自动蒸馏报「无满足条件
+    (min_group=3) 的蒸馏组」（839 条未蒸馏分支 ≥ 阈值 60 已触发），但该二进制**早于**他窗修复提交 50304f276（07:42，CJK
+    二元字扩词）⇒ 结果来自旧实现，不能判定修复效果。验收——重编 `cargo build -p neotrix --bin neotrix-experience` 后跑
+    `distill`（或再 absorb 触发自动蒸馏），期望 ≥1 组（该提交 Python 复刻预测 9 组/56 条）；若仍 0 组 ⇒ 修复无效，回炉。
+    ⛔ 不要再拿旧 bin 的 0 组当「修复无效」证据（反之亦然）。
