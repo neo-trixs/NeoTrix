@@ -42,6 +42,9 @@
   - `b999f6c` fix(scripts): anchor id extraction on the first key of the response
   - `fcbc900` fix(scripts): read the match verdict with an ERE grep
   - `8f9b7d8` docs: record the 33-check go-live rehearsal with purchasing
+  - `56299f1` feat(compliance): fail-closed screening, tamper-evident audit chain, stage ages
+  - `1d5b504` test: cover compliance, dashboard and the audit chain in the go-live check
+  - `07ac4e7` docs: record the 38-check rehearsal with the audit chain verified
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -78,6 +81,19 @@
     演练中修掉 3 个**验收脚本自身**缺陷（贪婪 sed 取到嵌套 id、BSD sed 无 BRE 交替、脚本路径参数）与
     1 个**响应字段**错误（`receipt_id` 曾填成采购单 id）。
   - 计数：测试 51 → **75**（domain 37 / store 16 / E2E 13 / 契约门 1 / API unit 8）。
+- [x] **第五次执行（2026-10-20 晚，批 C/D = D6 审计可靠性 / E5 合规筛查 / D8 状态迁移）**：
+  - **审计哈希链**：`prev_hash`/`entry_hash` 串联同租户审计行，内容改动与中间缺行可检出；
+    新增 `trade-api audit verify --tenant <id>` 命令（容器内演练会实跑并判 `intact`）；
+    凭据安装（bootstrap token）本身也进链。
+  - **合规筛查 fail-closed**：名单命中 ⇒ **不写业务数据**，但写「拦截决定」；唯一放行通道是
+    带理由与操作人的豁免（可审计）；名称比对忽略大小写/空格/标点。
+  - **状态迁移表 + `days_in_stage` + 看板**（`/v1/dashboard`）：阶段停留时间由迁移日志算。
+  - **变异证据（3 条探针，已全部还原）**：① 审计链不写 ⇒ 篡改检测用例红；② 筛查恒不阻断 ⇒ 合规用例红；
+    ③ 不读迁移日志 ⇒ 阶段停留用例红。
+  - **顺带抓到两个真问题**：① 审计行 actor 填了库里不存在的 id ⇒ **外键约束**当场打回（单测读不出来）；
+    ② bootstrap 审计的 actor 必须是**回读的真实 id**（upsert 冲突时保留旧 id）。
+  - **上线演练连续两跑 38/38 全绿**（含容器内 `audit verify` ⇒ `intact=true`；build 9–146s · 合计 82–222s）。
+  - 计数：测试 75 → **96**（domain 53 / store 19 / E2E 15 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -137,8 +153,9 @@
 - **仍未覆盖**：公网域名的 ACME 签发（演练用 Caddy 内部 CA）、负载/soak、多主机 HA、异地备份副本。
 - **环境注意**：本机容器运行时是 Colima VM，**VM 挂掉时构建报 `closed pipe`**（看着像 Dockerfile 问题，
   实则是 daemon 没了）⇒ 先 `docker info`，再 `colima stop && colima delete && colima start`。
-  本轮 VM 两次被杀，根因是**宿主机内存被别窗的 NeoTrix 构建压满**（非本仓问题）；已把 VM 调成 3 CPU / 3 GB，
-  并让演练预检在 daemon 不可达时立刻报错而不是重试构建。
+  本轮 VM 先后被杀三次，根因是**宿主机内存被别窗的 NeoTrix 构建压满**（非本仓问题）；已把 VM 调成 2 CPU / 2 GB
+  并预拉基础镜像；演练预检在 daemon 不可达时立刻报「the Docker daemon is unreachable」而不是重试构建
+  （该改动当场见效：一次失败从「误导的 closed pipe」变成 1 秒内的可执行提示）。
 - **共享主树未提交**：gate 运行时 49 处；写入本交接件后 50 处（本件自身未跟踪）。本窗不能安全提交他窗 WIP；`TODO.yml` 未改。
 - **gWorktree gate rc=4**：4 个 worktree 带未提交改动，5 个近 3h 活跃；按门禁不 prune。
 - **旧内嵌贸易域仍是 WIP**：`nt_trade_pipeline.rs` / `nt_trade_store.rs` 有他窗未提交改动；产品仓不 copy 它们，迁移前要 owner 确认。
@@ -189,7 +206,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 28 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8）。
+- [x] `git cat-file -t` 核 31 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -205,7 +222,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 21 个后续提交（本窗自查） | `git cat-file -t <hash>` | 28/28 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 24 个后续提交（本窗自查） | `git cat-file -t <hash>` | 31/31 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
