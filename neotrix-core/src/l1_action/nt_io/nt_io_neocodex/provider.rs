@@ -259,7 +259,11 @@ impl ProviderCatalog {
         }
     }
 
-    /// Create a LlmProvider from real layer (if matching provider type)
+    /// Create a LlmProvider from real layer (if matching provider type).
+    ///
+    /// 返回的 provider 外面套了 `ShrinkProvider`：对话主路径不经过
+    /// `GatewayV2::call_provider`，必须在这里挂「隐私闸 → 上下文压缩」，
+    /// 否则大工具输出会原样发给模型（见 `gateway::nt_context_shrink`）。
     pub fn to_llm_provider(&self) -> Option<Arc<dyn crate::l1_action::nt_io::nt_io_provider::LlmProvider>> {
         let info = self.providers.get(self.active)?;
         let provider_type = Self::provider_type_of(&info.name)?;
@@ -271,7 +275,14 @@ impl ProviderCatalog {
                 .ok()
                 .or_else(|| std::env::var("NEOTRIX_API_KEY").ok());
         }
-        Some(crate::l1_action::nt_io::nt_io_provider::create_provider(config))
+        let provider = crate::l1_action::nt_io::nt_io_provider::create_provider(config);
+        let wrapped: Arc<dyn crate::l1_action::nt_io::nt_io_provider::LlmProvider> = Arc::new(
+            crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_shrink::ShrinkProvider::new(
+                provider,
+                info.name.clone(),
+            ),
+        );
+        Some(wrapped)
     }
 }
 

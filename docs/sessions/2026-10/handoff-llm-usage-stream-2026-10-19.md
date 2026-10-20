@@ -609,3 +609,126 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
   「他窗并发编辑中间态」取证 / 并行子代理文件边界 / `Usage` 扩字段先量化 /
   necessity 预筛假阳性 / billed-only 恒等式。
 - KB 落盘（`~/.neotrix/knowledge.db`）不在 git 内；本文件只留入口与判据指针。
+
+## 12. 2026-10-20 第五轮：Headroom 上下文压缩 + 对话主路径 + 自我循环反馈
+
+### 12.1 任务与裁决
+
+吸收 `headroomlabs-ai/headroom`（Apache-2.0，main tree
+`fbf7bc3278c11975299b9bd0a2ecf200dfd25a05`）的出口上下文压缩机制，要求
+provider 无关、化为已有节点、零新建平行模块，并同会话接到生产路径（R-P79）。
+
+**关键发现（决定接线位置）**：`NeoCodexAgent` 的 `react_loop` /
+`stream_react_loop` 通过 `ProviderCatalog::to_llm_provider()` 直连 provider，
+**不经过 `GatewayV2::call_provider`**。因此只把压缩接在 gateway 上，对话主路径
+吃不到；本轮在 `to_llm_provider` 返回处加 `ShrinkProvider` 装饰器，并顺带补上
+该路径原先缺失的 `egress_privacy_guard`。
+
+### 12.2 落地清单
+
+| # | 落点 | 内容 |
+|---|---|---|
+| 1 | `gateway/nt_context_shrink.rs`（新，untracked→待提交） | 配置/JSON 无损表格/有损采样/日志压缩/源码跳过守卫/可恢复存储/15 单测/`ShrinkKind`+`ShrinkStats`/`ShrinkProvider` |
+| 2 | `gateway/execution.rs` | `call_provider_traced` 与 `call_provider_stream` 返回 `(Result, ShrinkStats)`；压缩在隐私闸 + 插件 `pre_request` 之后、provider 之前 |
+| 3 | `nt_io_neocodex/provider.rs` | `to_llm_provider()` 返回 `ShrinkProvider::new(provider, name)`——对话主路径接线 |
+| 4 | `gateway/types.rs` | `CallEvent.shrink: ShrinkStats` |
+| 5 | `gateway/observability.rs` | JSONL 追加 `shrink_kind/messages/original_chars/kept_chars/saved_chars`；新增出口账单测 |
+| 6 | `plugins/scripts/ops/nt_egress_report.py` | 聚合 `context shrink:` 行；旧行缺席按「未上报」；selftest 覆盖 3 行已上报 + 5 行旧账 |
+| 7 | `.neotrix/capability_overrides.json` | 节点 `nt_io_provider::context_shrink`（`provides: [context_shrink, tool_output_compression]`，`constellation: c1unittest`，`wiring_evidence` 指向两条路径） |
+| 8 | `docs/architecture/ABSORPTION-HEADROOM-2026-10-20.md` | 吸收账 + 安全顺序 + 自我循环三面 + 审计复跑入口 |
+
+### 12.3 安全顺序与配置
+
+- 非流式：`egress_privacy_guard` → 插件 `pre_request` → `shrink_request_with_stats`
+  → `provider.complete`。
+- 流式：`egress_privacy_guard` → `shrink_request_with_stats` → `provider.stream_complete`
+  （流式路径本就没有 `pre_request` 钩子，非本轮引入）。
+- 对话主路径：`ShrinkProvider::prepare` 自己先调 `egress_privacy_guard`，再压缩；
+  ⛔ 不让压缩先于隐私扫描。
+- 默认开；`NEOTRIX_CONTEXT_SHRINK=0|off|false|no` 关；
+  `NEOTRIX_CONTEXT_SHRINK_MIN_CHARS` 默认 4096（下限 512）。
+- 只压 `Role::Tool` 且 `content.len() >= min_chars`；system/assistant/user 不动。
+- 合法 JSON 只走 JSON 路径；无 ≥8 项同构数组或无 ≥30% 节省 ⇒ 原样返回。
+- 非 JSON 内容先过 `looks_like_code`（行首关键字/行尾 `{` `;` `}`/diff 标记
+  ≥50%）；命中直接跳过。无 CodeCompressor 时跳过源码，避免日志路径把
+  中间行压掉、而自动取回尚未接线。
+- 可恢复存储：SHA-256 前 24 hex、128 条、30 min 空闲 TTL、单条 4 MiB、
+  总量 64 MiB；仅进程内，重启失效。
+
+### 12.4 反馈面（「融入自我循环」的判据）
+
+| 面 | 状态 | 证据 |
+|---|---|---|
+| 对话主路径实际调用 | 已接 | `ProviderCatalog::to_llm_provider` → `ShrinkProvider`；`nt_agent_exec.rs` 的 `react_loop`/`stream_react_loop` 与 `nt_agent_interaction.rs` 都经过该工厂 |
+| 装饰器行为 | 单测 | `shrink_provider_compresses_tool_output_before_inner_provider`：inner provider 只看到压缩后内容 |
+| 出口账 | 已接 | `CallEvent.shrink` + JSONL 五键；`test_egress_event_line_carries_shrink_stats` |
+| 报表 | 已接 | `nt_egress_report.py --selftest` PASS；旧行未上报，不误报 0 节省 |
+| 能力图 | 已接 | overlay 节点可被 `by_provides("context_shrink")` 发现；不虚报 C3 |
+| 意识任务路由 | 未接（有意） | `CAPABILITY_ROUTES` 无压缩关键词；节点无执行器，硬加路由会造幽灵任务 |
+| 进程级 `register_node` | 未接（有意） | 该账本按 `register_node` 播种，gateway 子步骤今天不这么建模；接入会把每次请求算一次调用 |
+
+### 12.5 全链条审计（命令与结果）
+
+| 检查 | 命令 | 结果 |
+|---|---|---|
+| 编译 | `cargo check -p neotrix --lib`（HEAD `c49f961aa` 干净检出 + 本轮 6 文件，独立 target） | **PASS**：`Finished dev profile in 6m 26s`，rc=0；主树含他窗 `l5_cognition/nt_core_recursive_harness.rs` WIP，**不作地面真值** |
+| 压缩/装饰器单测 | `cargo test -p neotrix --lib nt_context_shrink -- --test-threads=1`（干净检出 `c49f961aa` + 6 文件，独立 target） | **PASS**：`15 passed; 0 failed`，rc=0；编译 `Finished test profile in 13m 45s`，运行 0.09s。含 `source_code_is_never_log_compressed` |
+| 出口账单测 | `cargo test -p neotrix --lib egress -- --test-threads=1`（同上） | **PASS**：`69 passed; 0 failed`，rc=0；其中 `test_egress_event_line_carries_shrink_stats` **ok**。注：过滤词 `egress` 也命中 `regression` 系列，69 不是出口账专属条数 |
+| 报表合成夹具 | `python3 plugins/scripts/ops/nt_egress_report.py --selftest` | **PASS**（本轮已跑） |
+| overlay JSON | `python3 -m json.tool .neotrix/capability_overrides.json` | **通过**（327 nodes / 43 edges；节点唯一） |
+| 全量 lib | `cargo test -p neotrix --lib`（cwd `neotrix-core/`） | 待跑（定向测试通过后） |
+| 锁/层/命名门 | `nt_lock_audit.py` / `check-layer-deps.sh --strict` / `check-naming.sh` | **lock 0 处可疑；layer PASS 0 违规；naming advisory 1526 < baseline 1530** |
+| 归属 | `git log -S 'nt_context_shrink' --oneline --all` | 待提交后跑 |
+
+> ⛔ 未跑完的项不得在交接里写「通过」。本轮构建受他窗并发影响，命令记录见
+> §12.8；若接手时会话已结束，按本表逐项复跑并把真实输出补在此处。
+
+### 12.6 未做 / 触发条件
+
+1. **自动 `neotrix_retrieve` 工具注入**：marker 只带 `id=`，调用方需显式
+   `retrieve(id)`；未把取回做成模型可调工具。
+2. **sqlite 持久化**：当前进程内存储，重启即失效。
+3. **代码/文本专用压缩器**：只做 JSON + 日志；不吸收 CodeCompressor/Kompress。
+4. **CacheAligner**：只检测不改写，无消费者。
+5. **对话主路径的出口账**：`ShrinkProvider` 不持有 `CallEvent` 观察者；
+   出口账压缩字段目前只覆盖 `GatewayV2` 路径。触发条件：把 agent 的
+   `WireEvent`/observer 传入装饰器，且确定每次 `react_loop` 事件的归属口径。
+6. **真实流量验证**：本环境不经 NeoTrix gateway，无法测真实节省率与
+   retrieval 需求。
+
+### 12.7 提交与收工
+
+- 待提交文件：`gateway/nt_context_shrink.rs`、`gateway/execution.rs`、
+  `gateway/mod.rs`、`gateway/types.rs`、`gateway/observability.rs`、
+  `nt_io_neocodex/provider.rs`、`plugins/scripts/ops/nt_egress_report.py`、
+  `.neotrix/capability_overrides.json`、吸收账、本交接 + `.attest`。
+- **不提交**：`.neotrix/capability_registry.json`（他窗 +496 行
+  `experience_targets` WIP）、`TODO.yml`、`crates/neotrix-neobot/**`。
+- 提交前 `git diff <file>` 逐个确认无他窗 WIP；`git commit --only <paths>`；
+  提交后 `git log -S` + `git show --name-only` 自查归属。
+- 收工：`nt_worktree_gate.sh check`；本窗未创建 worktree；写交接后
+  `python3 plugins/scripts/ops/nt_handoff_attest.py stamp`。
+- push 未执行，等用户明确指示。
+
+### 12.8 构建阻塞记录（2026-10-20）
+
+- 10:15 启动的定向测试在 sccache 队列 10 分钟无输出（`cargo test -p neotrix
+  --lib nt_context_shrink`，PID 8946），已 kill 释放 `.cargo-lock`；该次产物
+  不含后续新增测试，不能作为证据。
+- 10:52 启动的 `cargo check -p neotrix --lib` 输出
+  `Blocking waiting for file lock on build directory`；主 `target/debug/.cargo-lock`
+  同时被 `cargo test -p neotrix`（他窗 32131/92394）与 `cargo check`（50028）
+  打开，`nt_build_lock.sh --strict` 被他窗 92378 持有。已 kill 本窗等待进程。
+- 10:55 主工作树 `cargo check` 报错落在
+  `l5_cognition/nt_core_recursive_harness.rs`（**他窗未跟踪 WIP**，且
+  `l5_cognition/mod.rs` 已声明它）。该文件不在本轮文件列表，**不动**；
+  主树因此不能作为编译地面真值。
+- 11:02 用 `git worktree add --detach` 在 HEAD `c49f961aa` 建立干净检出，
+  只叠加本轮 6 个 Rust 文件，独立 target 跑
+  `cargo check -p neotrix --lib`：**Finished `dev` profile in 6m 26s，rc=0**。
+- 11:09 同 worktree 跑定向测试；11:23 链接完成：
+  - `nt_context_shrink`：**15 passed / 0 failed**，rc=0（编译 13m 45s，运行 0.09s）
+  - `egress`：**69 passed / 0 failed**，rc=0，含
+    `test_egress_event_line_carries_shrink_stats`（过滤词同时命中 `regression`）
+- 结论：**编译与定向测试均已通过**。全量 lib / `--all-targets` 与能力图
+  overlay 真探针在提交后补跑，结果见 §12.5。

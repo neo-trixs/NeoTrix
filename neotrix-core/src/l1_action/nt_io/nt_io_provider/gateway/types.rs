@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use super::nt_context_shrink::ShrinkStats;
 use super::GatewayV2;
 use crate::l1_action::nt_core_llm::{LlmError, LlmRequest, Usage};
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::lookup_provider;
@@ -226,6 +227,11 @@ pub struct CallEvent {
     /// 原生 prompt 即含缓存。因此 `estimate_cost_usd(model, prompt, cache_read,
     /// completion)` 可直接消费，不会把缓存命中双计。
     pub usage: Usage,
+    /// 本次调用出口上下文压缩的字符账；未压缩/关闭时为 `Default`。
+    ///
+    /// 口径：只统计实际被替换的 `Role::Tool` 消息，字符数用 `chars().count()`
+    ///（不是 UTF-8 字节）；发生在隐私闸之后，故是「脱敏后出口节省」。
+    pub shrink: ShrinkStats,
 }
 
 impl CallEvent {

@@ -15,7 +15,13 @@
      # 2026-10-19 新增键（旧行缺席；向后兼容，见下文两节）：
      "estimated_cost_usd":<number|null>,  # 牌价估算（模型未知/未报用量 ⇒ null）
      "provider_cost_usd":<number|null>,   # 供应商账单实值（当前 = OpenRouter usage.cost）
-     "cost_source":"provider_reported"|"list_price_estimate"|"unknown"}
+     "cost_source":"provider_reported"|"list_price_estimate"|"unknown",
+     # 2026-10-20 新增键（旧行缺席 ⇒ 按「未上报」而非「节省 0」处理）：
+     "shrink_kind":"none|json|log|mixed",
+     "shrink_messages":<int>,             # 实际被替换的 Role::Tool 消息数
+     "shrink_original_chars":<int>,       # Unicode 标量数（chars().count()），非 UTF-8 字节
+     "shrink_kept_chars":<int>,
+     "shrink_saved_chars":<int>}          # = original - kept（Rust 端派生）
 
 路径：`NEOTRIX_EGRESS_LOG`（`0`/`off` 关闭）优先，否则
 `~/.neotrix/llm_egress.jsonl`。同一文件还可能混有 `necessity.rs` 的
@@ -212,6 +218,12 @@ def _new_stats():
         "estimated_cost_sum": 0.0,
         "list_price_calls": 0,
         "cost_source_unknown_calls": 0,
+        # 出口上下文压缩：reported 是分母（旧行无 shrink_* 键 ⇒ 未上报）。
+        "shrink_reported_calls": 0,
+        "shrink_calls": 0,
+        "shrink_saved_chars": 0,
+        "shrink_original_chars": 0,
+        "shrink_kept_chars": 0,
     }
 
 
@@ -266,6 +278,21 @@ def _add_event(stats, ev, ts):
         # 估算通道计费额：新行取 estimated_cost_usd；旧行数字 cost_usd 即估算
         stats["estimated_cost_sum"] += estimate if estimate is not None else cost
 
+    # —— 出口压缩字符账：只有带 shrink_* 键的行算「已上报」；
+    #    旧行缺席 ⇒ 分母只含新行，不能把历史账误报成 0 节省。——
+    if any(str(key).startswith("shrink_") for key in ev):
+        stats["shrink_reported_calls"] += 1
+        original = _int_field(ev.get("shrink_original_chars"))
+        kept = _int_field(ev.get("shrink_kept_chars"))
+        saved = _int_field(ev.get("shrink_saved_chars"))
+        if saved == 0 and original >= kept:
+            saved = original - kept
+        stats["shrink_original_chars"] += original
+        stats["shrink_kept_chars"] += kept
+        stats["shrink_saved_chars"] += saved
+        if saved > 0:
+            stats["shrink_calls"] += 1
+
 
 def _p95(latencies):
     """nearest-rank p95（空集 → 0，不除零）。"""
@@ -278,6 +305,8 @@ def _p95(latencies):
 
 def _finalize(stats):
     calls = stats["calls"]
+    shrink_saved = stats["shrink_saved_chars"]
+    shrink_original = stats["shrink_original_chars"]
     return {
         "calls": calls,
         "successes": stats["successes"],
@@ -299,6 +328,16 @@ def _finalize(stats):
         "estimated_cost_sum": round(stats["estimated_cost_sum"], 6),
         "list_price_calls": stats["list_price_calls"],
         "cost_source_unknown_calls": stats["cost_source_unknown_calls"],
+        "shrink_reported_calls": stats["shrink_reported_calls"],
+        "shrink_calls": stats["shrink_calls"],
+        "shrink_saved_chars": shrink_saved,
+        "shrink_original_chars": shrink_original,
+        "shrink_kept_chars": stats["shrink_kept_chars"],
+        "shrink_saved_pct": (
+            round(shrink_saved / shrink_original * 100.0, 1)
+            if shrink_original
+            else 0.0
+        ),
     }
 
 
@@ -462,6 +501,12 @@ def print_table(res):
         f" = provider+estimate="
         f"{t['provider_cost_sum'] + t['estimated_cost_sum']:.6f}"
         f" (delta={split_delta:.6f})"
+    )
+    print(
+        f"  context shrink: reported={t['shrink_reported_calls']}"
+        f" calls={t['shrink_calls']} saved_chars={t['shrink_saved_chars']}"
+        f" (orig={t['shrink_original_chars']} kept={t['shrink_kept_chars']}"
+        f" pct={t['shrink_saved_pct']:.1f}%)"
     )
     if not res["groups"]:
         print("  (no calls)")
@@ -644,7 +689,13 @@ def selftest():
 
     lines = [
         # alpha/m-fast — D0：5 calls（1 免费 / 1 付费 / 1 null cost / 2 用量未知）
-        _mk(BASE),  # A1: cost 0 + usage 推断 true ⇒ free
+        _mk(
+            BASE,
+            shrink_kind="json",
+            shrink_original_chars=1000,
+            shrink_kept_chars=400,
+            shrink_saved_chars=600,
+        ),  # A1: cost 0 + usage 推断 true ⇒ free；带压缩账
         "not-json {",  # malformed
         _mk(
             BASE + 1_000,
@@ -667,7 +718,11 @@ def selftest():
             cache_read_tokens=0,
             cost_usd=None,
             usage_reported=True,
-        ),  # A3: null cost（未知牌价，不是免费）
+            shrink_kind="none",
+            shrink_original_chars=0,
+            shrink_kept_chars=0,
+            shrink_saved_chars=0,
+        ),  # A3: null cost（未知牌价，不是免费）；已上报但未压缩
         # beta/m-pro — D1：2 calls 在窗口内
         _mk(
             BASE + DAY_MS,
@@ -679,7 +734,11 @@ def selftest():
             completion_tokens=5,
             cache_read_tokens=0,
             cost_usd=0.01,
-        ),  # B1: paid
+            shrink_kind="log",
+            shrink_original_chars=500,
+            shrink_kept_chars=100,
+            shrink_saved_chars=400,
+        ),  # B1: paid；带压缩账
         json.dumps(
             {
                 "ts": BASE + 500,
@@ -780,6 +839,17 @@ def selftest():
             + t["cost_source_unknown_calls"],
             t["calls"],
         )
+        chk("all_shrink_reported", t["shrink_reported_calls"], 3)
+        chk("all_shrink_calls", t["shrink_calls"], 2)
+        chk("all_shrink_saved", t["shrink_saved_chars"], 1000)
+        chk("all_shrink_original", t["shrink_original_chars"], 1500)
+        chk("all_shrink_kept", t["shrink_kept_chars"], 500)
+        chk("all_shrink_pct", t["shrink_saved_pct"], 66.7)
+        chk(
+            "all_shrink_legacy_unreported",
+            t["calls"] - t["shrink_reported_calls"],
+            5,
+        )
 
         # 表格路径冒烟：新增 cost split / identity 行与 src 列必须真的渲染
         import contextlib
@@ -794,9 +864,10 @@ def selftest():
             (
                 "cost split:" in rendered,
                 "cost identity:" in rendered,
+                "context shrink:" in rendered,
                 "src=p/l/u" in rendered,
             ),
-            (True, True, True),
+            (True, True, True, True),
         )
 
         # —— --by model（默认）：beta/m-pro 成本更高排前 ——

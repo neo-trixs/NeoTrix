@@ -20231,6 +20231,43 @@
         "sockets": []
       },
       "updated_at": "1970-01-01T00:00:00Z"
+    },
+    {
+      "constellation": "c1unittest",
+      "created_at": "2026-10-20T00:00:00Z",
+      "dependents": [],
+      "deprecated": false,
+      "deprecated_reason": null,
+      "domain": "io",
+      "evolution_log": [],
+      "id": "nt_io_provider::context_shrink",
+      "kind": "skill",
+      "layer": "l1composite",
+      "metadata": {
+        "fallback_chain": [
+          "json_table_fold",
+          "head_tail_sampling",
+          "error_preserve",
+          "source_code_skip",
+          "identity_passthrough"
+        ],
+        "input_schema": "LlmRequest { messages: [{ role: Role::Tool, content: String }] }",
+        "output_schema": "Cow<LlmRequest>: borrowed when unchanged; owned with content-hash marker when shrunk",
+        "wiring_evidence": "gateway/execution.rs call_provider_traced + call_provider_stream (privacy guard then shrink); nt_io_neocodex/provider.rs to_llm_provider -> ShrinkProvider (agent path)"
+      },
+      "provides": [
+        "context_shrink",
+        "tool_output_compression"
+      ],
+      "requires": [],
+      "rune_sockets": [],
+      "runeword_config": {
+        "last_promotion_level": "c0compile",
+        "runeword": "",
+        "scry_enabled": false,
+        "sockets": []
+      },
+      "updated_at": "2026-10-20T00:00:00Z"
     }
   ]
 }

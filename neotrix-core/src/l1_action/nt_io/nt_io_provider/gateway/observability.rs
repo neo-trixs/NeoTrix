@@ -537,6 +537,13 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
         "completion_tokens": ev.usage.completion_tokens,
         "cache_read_tokens": ev.usage.cache_read_tokens,
         "cache_write_tokens": ev.usage.cache_write_tokens,
+        // 出口压缩字符账（Unicode 标量数；仅实际被替换的 Role::Tool 消息）。
+        // 旧账行没有这些键 ⇒ 报告端必须按「未上报」而非「节省 0」处理。
+        "shrink_kind": ev.shrink.kind.as_str(),
+        "shrink_messages": ev.shrink.messages,
+        "shrink_original_chars": ev.shrink.original_chars,
+        "shrink_kept_chars": ev.shrink.kept_chars,
+        "shrink_saved_chars": ev.shrink.saved_chars(),
         // provider 是否实际上报 usage（false ⇒ cost_usd 必为 null）。
         "usage_reported": usage_reported,
         // P4 记账真值：`cost_usd` = 最优值（实报优先，估算兜底）；`cost_source`
@@ -654,6 +661,9 @@ pub fn install_egress_observer(gateway: &super::GatewayV2) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_shrink::{
+        ShrinkKind, ShrinkStats,
+    };
 
     struct TestPlugin {
         name: String,
@@ -787,6 +797,7 @@ mod tests {
             tokens: 1_200_000,
             model: "deepseek-chat".into(),
             attempt_phase: AttemptPhase::Normal,
+            shrink: ShrinkStats::default(),
             usage: Usage {
                 prompt_tokens: 1_000_000,
                 completion_tokens: 200_000,
@@ -843,6 +854,34 @@ mod tests {
         assert_eq!(v3["cost_source"], "unknown");
     }
 
+    /// 2026-10-20：出口压缩字符账必须进 JSONL，且 `saved` 为派生值。
+    #[test]
+    fn test_egress_event_line_carries_shrink_stats() {
+        use crate::l1_action::nt_core_llm::Usage;
+
+        let ev = CallEvent {
+            provider_name: "deepseek".into(),
+            success: true,
+            latency_ms: 12.0,
+            tokens: 100,
+            model: "deepseek-chat".into(),
+            attempt_phase: AttemptPhase::Normal,
+            usage: Usage::default(),
+            shrink: ShrinkStats {
+                kind: ShrinkKind::Json,
+                messages: 2,
+                original_chars: 1_000,
+                kept_chars: 400,
+            },
+        };
+        let v: serde_json::Value = serde_json::from_str(&egress_event_line(&ev, 42)).unwrap();
+        assert_eq!(v["shrink_kind"], "json");
+        assert_eq!(v["shrink_messages"], 2);
+        assert_eq!(v["shrink_original_chars"], 1_000);
+        assert_eq!(v["shrink_kept_chars"], 400);
+        assert_eq!(v["shrink_saved_chars"], 600);
+    }
+
     /// 2026-10-19 记账真值轮：provider 实报成本（OpenRouter `usage.cost`）
     /// **优先于**牌价估算 —— 即使模型不在牌价表内也必须记实报值。
     #[test]
@@ -856,6 +895,7 @@ mod tests {
             tokens: 150,
             model: "vendor/unpriced-model:free".into(),
             attempt_phase: AttemptPhase::Normal,
+            shrink: ShrinkStats::default(),
             usage: Usage {
                 prompt_tokens: 100,
                 completion_tokens: 50,

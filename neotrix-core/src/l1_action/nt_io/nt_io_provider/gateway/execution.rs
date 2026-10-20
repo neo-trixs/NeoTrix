@@ -17,6 +17,7 @@ use crate::l1_action::nt_io::nt_io_provider::common::privacy_guard::{egress_priv
 use crate::l1_action::nt_io::nt_io_provider::gateway::types::{AttemptPhase, ProviderState};
 use crate::l1_action::nt_io::nt_io_provider::gateway::resilience::ResponseCache;
 use crate::l1_action::nt_io::nt_io_provider::gateway::CallEvent;
+use crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_shrink::ShrinkStats;
 use crate::l1_action::nt_io::nt_io_provider::common::factory::LlmProviderType;
 use crate::l1_action::nt_io::nt_io_provider::routing::provider_swap::ProviderSwapManager;
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{CommunicationProfile, ProviderCategory};
@@ -304,13 +305,30 @@ impl GatewayV2 {
     ///   Consider adding: request timeout enforcement, response validation,
     ///   and provider-specific header injection.
     pub(crate) async fn call_provider(&self, name: &str, request: &LlmRequest) -> Result<LlmResponse, LlmError> {
+        self.call_provider_traced(name, request).await.0
+    }
+
+    /// 同 `call_provider`，但同时返回本次出口压缩账（供 `fire_event` 写入出口账）。
+    ///
+    /// 早退路径（provider 不存在 / 隐私闸 / 插件中止）返回 `ShrinkStats::default()`；
+    /// provider 调用失败但压缩已发生时仍保留压缩账（可由 `success=false` 区分）。
+    async fn call_provider_traced(
+        &self,
+        name: &str,
+        request: &LlmRequest,
+    ) -> (Result<LlmResponse, LlmError>, ShrinkStats) {
         let provider = {
             let guard = self.providers.read().unwrap_or_else(|e| e.into_inner());
             guard.get(name).cloned().or_else(|| {
                 name.split('/').next().and_then(|p| guard.get(p).cloned())
             })
-        }
-        .ok_or_else(|| LlmError::Unknown(format!("Provider '{}' not found", name)))?;
+        };
+        let Some(provider) = provider else {
+            return (
+                Err(LlmError::Unknown(format!("Provider '{}' not found", name))),
+                ShrinkStats::default(),
+            );
+        };
 
         let stripped = request.model.strip_prefix(&format!("{}/", name)).map(|m| m.to_string()).or_else(|| {
             if name.contains('/') && request.model.starts_with(&format!("{}/", name)) {
@@ -361,7 +379,7 @@ impl GatewayV2 {
             tokio::time::sleep(std::time::Duration::from_millis(gate_wait)).await;
         }
         if let Err(reason) = egress_privacy_guard(&mut req, trust_from_name(name), name) {
-            return Err(LlmError::InvalidRequest(reason));
+            return (Err(LlmError::InvalidRequest(reason)), ShrinkStats::default());
         }
         if let Ok(plugins) = self.plugin_manager.read() {
             let mut ctx = super::observability::RequestContext {
@@ -375,10 +393,14 @@ impl GatewayV2 {
                 timestamp: std::time::Instant::now(),
             };
             if let Err(e) = plugins._run_pre_request(&mut ctx) {
-                return Err(LlmError::Unknown(format!("Plugin pre_request aborted: {:?}", e)));
+                return (
+                    Err(LlmError::Unknown(format!("Plugin pre_request aborted: {:?}", e))),
+                    ShrinkStats::default(),
+                );
             }
         }
-        let result = provider.complete(&req).await;
+        let (shrunk, shrink) = super::nt_context_shrink::shrink_request_with_stats(&req);
+        let result = provider.complete(shrunk.as_ref()).await;
         match &result {
             Ok(response) => {
                 if let Ok(plugins) = self.plugin_manager.read() {
@@ -431,7 +453,7 @@ impl GatewayV2 {
             }
         }
         let _ = gate_wait;
-        result
+        (result, shrink)
     }
 
     /// Execute a single LLM call to a named provider with full middleware stack.
@@ -564,7 +586,7 @@ impl GatewayV2 {
                     if !state.rate_limiter.allow_request(20.0) { continue; }
                 }
             }
-            let result = self.call_provider(&name, request).await;
+            let (result, shrink) = self.call_provider_traced(&name, request).await;
             let elapsed = start.elapsed().as_millis() as f64;
             match result {
                 Ok(response) => {
@@ -576,7 +598,7 @@ impl GatewayV2 {
                             state.rate_limiter.record_usage(token_count as f64);
                         }
                     }
-                    self.fire_event(&name, true, elapsed, token_count, &request.model, AttemptPhase::Normal, response.usage);
+                    self.fire_event(&name, true, elapsed, token_count, &request.model, AttemptPhase::Normal, response.usage, shrink);
                     if let Ok(guard) = self.tracer.read() {
                         if let Some(tracer) = guard.as_ref() {
                             if let Some(span) = telemetry_span.take() { tracer.end_span(span); }
@@ -629,7 +651,7 @@ impl GatewayV2 {
                             }
                         }
                     }
-                    self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal, Usage::default());
+                    self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
                     if matches!(err, LlmError::Authentication(_) | LlmError::InvalidRequest(_)) {
                         fatal_error = Some(err);
                         break;
@@ -714,7 +736,7 @@ impl GatewayV2 {
                 }
             }
             let start = Instant::now();
-            let result = self.call_provider(name, request).await;
+            let (result, shrink) = self.call_provider_traced(name, request).await;
             let elapsed = start.elapsed().as_millis() as f64;
             match result {
                 Ok(response) => {
@@ -727,7 +749,7 @@ impl GatewayV2 {
                             state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3));
                         }
                     }
-                    self.fire_event(name, true, elapsed, token_count, &request.model, AttemptPhase::AggressiveRetry, response.usage);
+                    self.fire_event(name, true, elapsed, token_count, &request.model, AttemptPhase::AggressiveRetry, response.usage, shrink);
                     {
                         let states = self.states.read().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() });
                         if let Some(state) = states.get(name) {
@@ -763,7 +785,7 @@ impl GatewayV2 {
                             state.circuit_breaker.set_half_open_max_probes(3);
                         }
                     }
-                    self.fire_event(name, false, elapsed, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default());
+                    self.fire_event(name, false, elapsed, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default(), shrink);
                 }
             }
         }
@@ -806,7 +828,8 @@ impl GatewayV2 {
                     if !state.rate_limiter.allow_request(20.0) { continue; }
                 }
             }
-            match self.call_provider_stream(&name, request).await {
+            let (result, shrink) = self.call_provider_stream(&name, request).await;
+            match result {
                 Ok(result) => {
                     // 流式事件不在受理时 fire：此刻 success/tokens 均未知（旧实现
                     // 恒报 success=true、tokens=0，流后来失败也不改）。改由
@@ -819,16 +842,17 @@ impl GatewayV2 {
                         &request.model,
                         super::necessity::shadow_capture(request, true),
                         AttemptPhase::Normal,
+                        shrink,
                     ));
                 }
                 Err(LlmError::RateLimit(_)) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default());
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
                     continue;
                 }
                 Err(err @ (LlmError::Authentication(_) | LlmError::InvalidRequest(_))) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default());
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
                     return Err(err);
                 }
                 Err(err) => {
@@ -839,7 +863,7 @@ impl GatewayV2 {
                         });
                     }
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { if is_model_unavailable(&err_msg) { state.lock_model(&request.model, 1800); } state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default());
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
                     if used_names.len() >= 3 { break; }
                 }
             }
@@ -874,6 +898,7 @@ impl GatewayV2 {
         model: &str,
         necessity: Option<(super::necessity::NecessityFeatures, std::path::PathBuf)>,
         phase: AttemptPhase,
+        shrink: ShrinkStats,
     ) -> tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>> {
         let states = std::sync::Arc::clone(&self.states);
         let cost_tracker = std::sync::Arc::clone(&self.cost_tracker);
@@ -980,6 +1005,7 @@ impl GatewayV2 {
                     model,
                     attempt_phase: phase,
                     usage,
+                    shrink,
                 });
             }
         });
@@ -995,9 +1021,26 @@ impl GatewayV2 {
     /// Note: Real implementation needs — strips provider prefix from model name,
     /// applies egress privacy guard, then delegates to provider's `stream_complete`.
     /// Consider: streaming-specific middleware hooks and stream cancellation support.
-    async fn call_provider_stream(&self, name: &str, request: &LlmRequest) -> Result<tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError> {
-        let provider = self.providers.read().unwrap_or_else(|e| e.into_inner()).get(name).cloned()
-            .ok_or_else(|| LlmError::Unknown(format!("Provider '{}' not found", name)))?;
+    async fn call_provider_stream(
+        &self,
+        name: &str,
+        request: &LlmRequest,
+    ) -> (
+        Result<tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError>,
+        ShrinkStats,
+    ) {
+        let provider = self
+            .providers
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .cloned();
+        let Some(provider) = provider else {
+            return (
+                Err(LlmError::Unknown(format!("Provider '{}' not found", name))),
+                ShrinkStats::default(),
+            );
+        };
         let stripped = request.model.strip_prefix(&format!("{}/", name)).map(|m| m.to_string()).or_else(|| {
             if name.contains('/') { request.model.split_once('/').map(|(_, rest)| rest.to_string()) } else { None }
         });
@@ -1011,9 +1054,11 @@ impl GatewayV2 {
                 });
         } else if let Some(m) = stripped { req.model = m; }
         if let Err(reason) = egress_privacy_guard(&mut req, trust_from_name(name), name) {
-            return Err(LlmError::InvalidRequest(reason));
+            return (Err(LlmError::InvalidRequest(reason)), ShrinkStats::default());
         }
-        provider.stream_complete(&req).await
+        // 同 `call_provider`：隐私闸之后再做出口压缩。
+        let (shrunk, shrink) = super::nt_context_shrink::shrink_request_with_stats(&req);
+        (provider.stream_complete(shrunk.as_ref()).await, shrink)
     }
 
     /// Describe an image using a vision-capable LLM provider.
@@ -1053,7 +1098,8 @@ impl GatewayV2 {
         { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); for (name, _) in &set_aggressive { if let Some(state) = states.get_mut(name) { state.circuit_breaker.set_half_open_max_probes(5); state.circuit_breaker.cooldown_reset(); } } }
         for name in &provider_names {
             { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { if !state.rate_limiter.allow_request(10.0) { continue; } } }
-            match self.call_provider_stream(name, request).await {
+            let (result, shrink) = self.call_provider_stream(name, request).await;
+            match result {
                 Ok(result) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { let saved = set_aggressive.iter().find(|(n, _)| n == name).map(|(_, s)| *s); state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3)); } }
                     // 流式事件不在受理时 fire（见正常出口同款注释）：终了按真值补。
@@ -1065,9 +1111,10 @@ impl GatewayV2 {
                         &request.model,
                         super::necessity::shadow_capture(request, true),
                         AttemptPhase::AggressiveRetry,
+                        shrink,
                     ));
                 }
-                Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default()); }
+                Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default(), shrink); }
             }
         }
         { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); for (name, saved) in &set_aggressive { if let Some(state) = states.get_mut(name) { state.circuit_breaker.set_half_open_max_probes(*saved); } } }
@@ -1100,10 +1147,29 @@ impl GatewayV2 {
     /// Note: Real implementation needs — fires to observer if registered. Consider:
     /// adding structured event logging, EventBus integration, and batched event
     /// flushing for high-throughput scenarios.
-    fn fire_event(&self, provider_name: &str, success: bool, latency_ms: f64, tokens: u32, model: &str, phase: AttemptPhase, usage: Usage) {
+    fn fire_event(
+        &self,
+        provider_name: &str,
+        success: bool,
+        latency_ms: f64,
+        tokens: u32,
+        model: &str,
+        phase: AttemptPhase,
+        usage: Usage,
+        shrink: ShrinkStats,
+    ) {
         if let Ok(guard) = self.observer.read() {
             if let Some(ref obs) = *guard {
-                obs(CallEvent { provider_name: provider_name.to_string(), success, latency_ms, tokens, model: model.to_string(), attempt_phase: phase, usage });
+                obs(CallEvent {
+                    provider_name: provider_name.to_string(),
+                    success,
+                    latency_ms,
+                    tokens,
+                    model: model.to_string(),
+                    attempt_phase: phase,
+                    usage,
+                    shrink,
+                });
             }
         }
     }
