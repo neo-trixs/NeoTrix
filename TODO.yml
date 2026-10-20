@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-20'
-  total_items: 33
+  total_items: 32
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -512,13 +512,3 @@ items:
     现状：CI 的 desktop job 只做 `cargo build --locked`（能编译）+ 契约门 + realprobe --selftest； 桌面壳的**单测**已在本轮补进 CI（`cargo
     test --bin neobot`）。⛔ 用户已明确「不做官方发布渠道、本机自用」 ⇒ 本条**不阻塞**当前目标；回访条件 = 将来需要给别的机器装一份（自用也可走本地构建配方）。 验收（若将来要做）：CI
     产出可安装的 .app 产物并留档。
-- id: neobot-grant-ui-button
-  title: neobot 授权面 UI 缺口 —— 存储层与消费点已就绪，但「记住这一类」按钮尚未接（用户只能逐次批准）
-  status: pending
-  priority: medium
-  created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 P1-4 落地（提交 6463bc7e4）：`nt_store_grants`（convo_grants 表 + grant/list/revoke/is_granted）
-    与**消费点**（`nt_agent::gate` 命中前缀 ⇒ 直接放行，并清拒因保审计自洽）已就绪；ADR `docs/architecture/adrs/ADR-neobot-scoped-grants-2026-10-20.md`
-    采纳**窄作用域**（会话 × 工具名+命令首词前缀、 可撤销、可见、默认关、不跨会话），并**限定**（不推翻）既往「⛔ 无 always_allow」裁决。 ⛔ **UI 未接**：审批卡上只有「单次批准/拒绝」，没有「记住这一类（授予）」与「查看/撤销既有授权」两个动作
-    ⇒ 功能对用户**不可见**（只能靠手写库）。验收：审批卡上点「记住这一类」⇒ 下一条同类调用不再询问； 设置面可列出该会话的授权并撤销（撤销后立即回到询问）。
