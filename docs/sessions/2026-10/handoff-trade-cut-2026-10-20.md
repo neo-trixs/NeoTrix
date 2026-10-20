@@ -49,6 +49,8 @@
   - `1535f75` test: cover landed cost, token management and settlement in the go-live check
   - `6c9cd82` docs: record the landed-cost, settlement and token-management batch
   - `9b51aa6` docs: record the 44-check rehearsal with landed cost and tokens
+  - `6097a9d` feat(inquiry): the company SOP's inquiry flow and a VM-free go-live rehearsal
+  - `c84de54` docs: record the final VM-free go-live rehearsal
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -111,6 +113,21 @@
     ② 关税规则与付款端点的 actor/路径语义错位（空 actor 触发 FK；付款路径是订单 id 却按发票查）。
   - **上线演练连续两跑 44/44 全绿**（含 DDP 分解、token 创建/吊销/失效；容器内 `audit verify` ⇒ `intact=true`）。
   - 计数：测试 96 → **113**（domain 66 / store 20 / E2E 18 / 契约门 1 / API unit 8）。
+- [x] **第七次执行（2026-10-20 晚：按公司《电商SOP.docx》补齐询盘侧 + 无 VM 演练）**：
+  - SOP 五步落成系统节点（对照表 `nt-trade/docs/SOP-NODES.md`）：询盘接收 → 有效性判定
+    （无效/争议/有效，**规则是数据不是代码**）→ 争议先问客户 → 分配（区域→渠道→轮转）→ 登记
+    （时间/国家/渠道/业务员/区域）→ 跟单登记（报价或未报价原因）→ **月度核对报告**（含
+    「已分配但没登记」的清单，正是 SOP 点名的痛点）。
+  - **无 VM 演练** `scripts/go-live-native.sh`：同一发布包、同一 Caddyfile、同一套验收，直接跑
+    release 二进制 + 本机 Caddy（≥2.10）。起因：macOS 的容器运行时是 Linux VM，宿主机被别窗
+    构建压满时 VM 被杀 ⇒ 构建报 `closed pipe`（像构建错，实为 daemon 没了）。VM 已停。
+  - **证据**：无 VM 路径 **44/44 全绿**（验收 44 项 + 备份含数据 2 客户 + 恢复后数据仍在 +
+    审计链 `rows=16 hashed=12 legacy=4 intact=true`）；容器路径此前已连续两跑 44/44。
+  - **探针/演练抓到的真问题（已修）**：① 行映射**列索引错位一格**（status 读了 rule_hits、
+    assigned_to 读了 allocated_at）⇒ 询盘列表空/报 NULL；② `ON CONFLICT` 缺唯一索引（第二次犯）；
+    ③ 演练把 `TRADE_DB` 漏给 CLI 子命令 ⇒ 备份了另一个空库而演练仍判绿（**弱断言**）⇒ 已改为
+    比对恢复前后记录数；④ Caddy 2.8 的 `request_body` 给 502 而非 413 ⇒ 演练现在卡版本。
+  - 计数：测试 113 → **123**（domain 74 / store 21 / E2E 19 / 契约门 1 / API unit 8）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -223,7 +240,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 35 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6）。
+- [x] `git cat-file -t` 核 38 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/c84de54）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -239,7 +256,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 28 个后续提交（本窗自查） | `git cat-file -t <hash>` | 35/35 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 31 个后续提交（本窗自查） | `git cat-file -t <hash>` | 38/38 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
