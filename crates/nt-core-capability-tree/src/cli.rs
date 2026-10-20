@@ -9,6 +9,40 @@ use serde_json;
 use std::fs;
 use std::path::PathBuf;
 
+/// **现场文件**（`.neotrix/` 下的实时注册表与 overlay）—— 仓根锚定，**与 `--registry` 无关**。
+///
+/// 为什么不能只护「当前 `--registry` 指向的那个文件」（非作者读 2026-10-20 实测缺陷）：
+/// 守卫原本的禁止集 = `[self.registry, self.overlay_path()]`，而**两者都从
+/// `--registry` 推导** ⇒ 调用方把 `--registry` 改指到别处（CLI 明确支持的选项）
+/// ⇒ `--output` 指向 `.neotrix/capability_registry.json` **畅通无阻**
+/// ⇒ 同一场事故（把实时注册表覆盖成 delta）可以重演。
+///
+/// ⇒ 禁止集必须包含**与配置无关的现场固定路径**：从 CWD / 可执行文件位置向上找
+/// 最近的、含 `.neotrix/` 的祖先目录。
+fn live_site_paths() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            roots.push(dir.to_path_buf());
+        }
+    }
+    let mut out = Vec::new();
+    for root in roots {
+        for anc in root.ancestors() {
+            let dir = anc.join(".neotrix");
+            if dir.is_dir() {
+                out.push(dir.join("capability_registry.json"));
+                out.push(dir.join("capability_overrides.json"));
+                break;
+            }
+        }
+    }
+    out
+}
+
 /// 两个路径是否指向**同一个文件**（规范化 + 绝对化后比较）。
 ///
 /// 为什么要「同一个文件」而不是「同一个字符串」（2026-10-20 实测事故）：
@@ -563,7 +597,10 @@ impl CapabilityCli {
             println!("{text}");
             return Ok(());
         };
-        let forbidden = [self.registry.clone(), self.overlay_path()];
+        let forbidden: Vec<PathBuf> = std::iter::once(self.registry.clone())
+            .chain(std::iter::once(self.overlay_path()))
+            .chain(live_site_paths())
+            .collect();
         if forbidden.iter().any(|p| same_path(p, path)) {
             return Err(format!(
                 "拒绝把{label}写到实时文件 {}（那是别窗在改的现场；请显式给别的路径）",
@@ -707,10 +744,12 @@ impl CapabilityCli {
         // Durable 层: 把完整注册表镜像写入提交的 overlay (capability_overrides.json),
         // 使手动 durable 写入在基础被重新生成后仍生效。overlay 与基础文件同步,
         // 加载时 overlay 节点优先合并 (merge_overlay), 故手动变更永不被覆盖丢弃。
-        // shortcut: overlay 仍是**全量快照**（第二份真相），P0-2026-10-20 未改。
+        // shortcut: overlay 的**节点/边**仍是**全量快照**（第二份真相），P0-2026-10-20 未改。
         //   真 delta 化需改本函数：先加载「无 overlay 的基础」再 diff 出变更集；
         //   当前 `.neotrix/capability_overrides.json` 被他窗改脏，不能在此改语义。
         //   回访：能力熵棘轮 P1（`H_basis` 记账落地时一并做），勿只改读侧。
+        //   ⚠️ 但**墓碑已跨写命令存活**（2026-10-20 并行轮补）：写 overlay 时把旧
+        //   overlay 的 `deleted_nodes`/`deleted_edges` 原样带上 ⇒ 写命令不再抹掉删除记录。
         // 2026-09-30: 原为两处 `let _ =`（create_dir_all + write）后无条件 `Ok(())`。
         // 上方注释承诺「手动变更永不被覆盖丢弃」—— 写失败时 overlay 没落盘，
         // 手动变更在基础重生成后即丢失，而调用方拿到 Ok。**注释的承诺被代码违反。**
@@ -720,7 +759,31 @@ impl CapabilityCli {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("overlay 目录不可用 {}: {e}", parent.display()))?;
         }
-        fs::write(&overlay, &content)
+        // **墓碑必须跨写命令存活**（非作者读 2026-10-20 实测缺陷）：
+        // overlay 的落盘形状是 `RegistryExport`（装不下墓碑）⇒ 任何写命令
+        // （bud/link/graft/scan --apply/…）都会把 `deleted_nodes`/`deleted_edges`
+        // **静默抹掉** ⇒ 墓碑机制等于「只能手改 JSON、下一条写命令就擦掉」。
+        // ⇒ 写 overlay 时把**旧 overlay 里的墓碑原样带上去**（节点/边仍是全量快照）。
+        let overlay_content = match CapabilityTreeRegistry::load_overlay_strict(&overlay) {
+            Ok(old) if !old.deleted_nodes.is_empty() || !old.deleted_edges.is_empty() => {
+                let mut value: serde_json::Value = serde_json::from_str(&content)
+                    .map_err(|e| format!("overlay 内容不可解析: {e}"))?;
+                if let Some(obj) = value.as_object_mut() {
+                    obj.insert(
+                        "deleted_nodes".to_owned(),
+                        serde_json::to_value(&old.deleted_nodes)?,
+                    );
+                    obj.insert(
+                        "deleted_edges".to_owned(),
+                        serde_json::to_value(&old.deleted_edges)?,
+                    );
+                }
+                Self::canonical_json(&value)?
+            }
+            // 没有旧 overlay / 旧 overlay 里没有墓碑 ⇒ 照旧写全量快照。
+            _ => content.clone(),
+        };
+        fs::write(&overlay, &overlay_content)
             .map_err(|e| format!("overlay 落盘失败 {}: {e}", overlay.display()))?;
         Ok(())
     }
@@ -1777,7 +1840,7 @@ mod registry_roundtrip_tests {
 
 #[cfg(test)]
 mod mature_candidates_tests {
-    use super::{CapabilityCli, Commands};
+    use super::{live_site_paths, CapabilityCli, Commands};
     use crate::node::{CapabilityNode, Domain, EvolutionLogEntry, EvolutionOp};
     use crate::registry::CapabilityTreeRegistry;
     use std::path::PathBuf;
@@ -1841,7 +1904,7 @@ mod mature_candidates_tests {
 
 #[cfg(test)]
 mod delta_cli_tests {
-    use super::{CapabilityCli, Commands};
+    use super::{live_site_paths, CapabilityCli, Commands};
     use crate::node::{CapabilityNode, Domain};
     use crate::registry::{CapabilityTreeRegistry, RegistryOverlay};
     use std::path::PathBuf;
@@ -1913,6 +1976,99 @@ mod delta_cli_tests {
         cli.write_readonly_output(Some(&ok_path), "{}", "delta")
             .expect("普通路径应允许写");
         assert!(ok_path.exists(), "普通路径应写出");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **回归测试**：`--registry` **改指别处**时，「拒绝写现场」守卫**仍要生效**。
+    ///
+    /// 事故根因之二（非作者读 2026-10-20 实测）：守卫的禁止集原本**全从
+    /// `--registry` 推导** ⇒ 改指 `--registry` 就能把现场注册表覆盖掉。
+    /// ⇒ 禁止集必须额外包含**与配置无关的现场固定路径**（仓根 `.neotrix/`）。
+    #[test]
+    fn 只读命令_改指registry也拒绝写现场文件() {
+        let dir = 临时目录("guard2");
+        // 现场路径（仓根 `.neotrix/`）—— 若本 checkout 找不到仓根 ⇒ 跳过并说明。
+        let live = live_site_paths();
+        let Some(live_registry) = live
+            .iter()
+            .find(|p: &&PathBuf| p.ends_with("capability_registry.json"))
+            .cloned()
+        else {
+            eprintln!("[guard2] 跳过：本 checkout 找不到仓根 .neotrix/（现场路径无从推导）");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        };
+        let before = std::fs::metadata(&live_registry).ok().map(|m| m.len());
+        // `--registry` 改指到**别处**（模拟绕过）。
+        let cli = CapabilityCli {
+            command: Commands::Stats,
+            registry: dir.join("elsewhere.json"),
+            cycle: "test".into(),
+        };
+        let err = cli
+            .write_readonly_output(Some(&live_registry), "{}", "delta")
+            .expect_err("改指 --registry 也必须拒绝写现场文件");
+        assert!(err.to_string().contains("拒绝"), "{err}");
+        assert_eq!(
+            std::fs::metadata(&live_registry).ok().map(|m| m.len()),
+            before,
+            "⛔ 现场文件必须一字未动"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ⛔ **回归测试**：写命令**不许抹掉墓碑**（删除记录必须跨写命令存活）。
+    ///
+    /// 缺陷（非作者读 2026-10-20 实测）：overlay 的落盘形状是 `RegistryExport`
+    /// （装不下墓碑）⇒ 任何写命令都会把 `deleted_nodes`/`deleted_edges` 静默抹掉
+    /// ⇒ 墓碑机制等于「只能手改 JSON，下一条写命令就擦掉」。
+    #[test]
+    fn 写命令不抹掉overlay里的墓碑() {
+        let dir = 临时目录("tomb");
+        let registry_path = dir.join("capability_registry.json");
+        let overlay_path = dir.join("capability_overrides.json");
+        // 夹具：一个基础注册表 + 一个带墓碑的 overlay。
+        let mut reg = 基础注册表();
+        std::fs::write(
+            &registry_path,
+            serde_json::to_string_pretty(&reg.export()).expect("序列化基础"),
+        )
+        .expect("写基础");
+        std::fs::write(
+            &overlay_path,
+            serde_json::to_string_pretty(&serde_json::json!({
+                "nodes": [],
+                "edges": [],
+                "deleted_nodes": ["p1"],
+                "deleted_edges": [["p2", "p1"]],
+            }))
+            .expect("序列化 overlay"),
+        )
+        .expect("写 overlay");
+
+        let cli = CapabilityCli {
+            command: Commands::Stats,
+            registry: registry_path.clone(),
+            cycle: "test".into(),
+        };
+        // 触发一次写回（等价于 `bud`/`scan --apply` 之后的落盘路径）。
+        cli.save_registry(&reg).expect("写回应成功");
+
+        // 墓碑必须还在。
+        let after: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&overlay_path).expect("读回 overlay"),
+        )
+        .expect("overlay 仍可解析");
+        assert_eq!(
+            after.get("deleted_nodes").and_then(|v| v.as_array()).map(|a| a.len()),
+            Some(1),
+            "⛔ 写命令不许抹掉 deleted_nodes（墓碑跨写命令必须存活）"
+        );
+        assert_eq!(
+            after.get("deleted_edges").and_then(|v| v.as_array()).map(|a| a.len()),
+            Some(1),
+            "⛔ 写命令不许抹掉 deleted_edges"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

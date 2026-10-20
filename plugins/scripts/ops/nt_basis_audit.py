@@ -1322,9 +1322,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         cross = report.get("verb_cross_check") or {}
         if cross.get("checked"):
+            # ⛔ 摘要行**不许在失败时说「逐字一致」**（非作者读 2026-10-20 实测缺陷）：
+            # 交叉核对失败时 `checked` 仍为 True ⇒ 摘要行会打印「与门逐字一致」，
+            # 紧接着又打印 FAIL ⇒ 同一屏里自相矛盾。
+            # ⇒ 一致才写「逐字一致」；否则写「**不一致**」（门本身的判定一直是对的，
+            #    撒谎的是这行摘要）。
+            consistent = not any(
+                "不一致" in failure for failure in failures
+            )
+            verdict = "与门逐字一致" if consistent else "**与门不一致**"
             print(
                 "[basis] verb cross-check: 运行期 PURE_OPS="
-                f"{cross.get('runtime_ops')} FIELD_CMP_OPS={cross.get('runtime_cmps')}（与门逐字一致）"
+                f"{cross.get('runtime_ops')} FIELD_CMP_OPS={cross.get('runtime_cmps')}（{verdict}）"
             )
         elif cross.get("note"):
             print(f"[basis] verb cross-check: {cross['note']}")
