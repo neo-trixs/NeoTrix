@@ -1796,6 +1796,14 @@ fn cmd_run(
     // `init` 生产调用方为零是本仓已记录缺陷（nt_surface.rs 段头 #2）, 此处收口。
     // 契约缺口与装载失败都**不杀 run**: 打日志继续, 与 nt_surface 错误隔离同律。
     load_plugins_reporting_gaps(&cfg.data_dir);
+    // S2 真调用：握手 MCP 工具面（`tools/list`）—— 此前 MCP 工具**不进模型
+    // schema** ⇒ 模型看不见、配了也用不了。⛔ 会 spawn 进程 ⇒ 只在**真正要跑轮**
+    // 的路径上做（不放启动段）；单个 server 失败不挡本轮。
+    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(&cfg.data_dir, 5_000) {
+        Ok(n) if n > 0 => eprintln!("neobot: mcp tool schemas primed: {n}"),
+        Ok(_) => {}
+        Err(e) => eprintln!("neobot: mcp tool schema priming failed ({e})"),
+    }
     let store = open_store(&cfg)?;
     // 持久委托的重启恢复（2026-10-12）: 上次进程被杀时 claimed-未完成的 attempt
     // ⇒ 记失败 + 退回排队，⛔ **永不自动重跑**（自动重跑会把「可能已执行一半」的

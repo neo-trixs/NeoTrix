@@ -895,7 +895,32 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
             "path": {"type": "string", "description": "workspace 内相对路径（topic=files 时必填）"},
         }, "required": ["topic"]},
     }}));
+    // S2 真调用：MCP 工具**进模型 schema** —— 此前 MCP 只注册不暴露，
+    // 模型看不见 ⇒ 配了 `mcp.json` 也用不了（结构性缺口，不是接线遗漏）。
+    // ⛔ 形状规范化：MCP 的入参 schema 不保证是 OpenAI 的 parameters 形状
+    //    （缺 type/properties 会让部分端点 400）⇒ 补齐最小骨架。
+    for m in crate::nt_mcp_bridge::mcp_tool_schemas() {
+        let mut params = m.input_schema.clone();
+        if !params.is_object() {
+            params = serde_json::json!({"type": "object", "properties": {}});
+        } else {
+            if params.get("type").is_none() {
+                params["type"] = serde_json::json!("object");
+            }
+            if params.get("properties").is_none() {
+                params["properties"] = serde_json::json!({});
+            }
+        }
+        tools.push(serde_json::json!({"type": "function", "function": {
+            "name": crate::nt_mcp_bridge::mcp_tool_name(&m.server, &m.tool),
+            "description": m.description,
+            "parameters": params,
+        }}));
+    }
+
+
     tools
+
 }
 
 /// 非流式 chat → EngineTurn. 有 tool_calls 即 Continue (执行后再回填).
@@ -1539,6 +1564,44 @@ mod tests {
         let t = super::transcript_message(&tool);
         assert_eq!(t["tool_call_id"], "c9");
         assert_eq!(t["role"], "tool");
+    }
+
+    /// S2 真调用：MCP 工具必须**出现在模型 schema 里**（此前只注册不暴露 ⇒
+    /// 模型看不见 ⇒ 配了 `mcp.json` 也用不了）。
+    ///
+    /// 变异证据：去掉 `tool_schemas` 里的 MCP 追加段 ⇒ 本测红。
+    #[test]
+    fn tool_schemas_含MCP工具() {
+        use super::tool_schemas;
+        crate::nt_mcp_bridge::__set_cached_tool_schemas(vec![crate::nt_mcp_bridge::McpToolSchema {
+            server: "demo".to_owned(),
+            tool: "echo".to_owned(),
+            description: "回声".to_owned(),
+            input_schema: serde_json::json!({"type": "object", "properties": {"text": {"type": "string"}}}),
+        }]);
+        let names: Vec<String> = tool_schemas(false, false)
+            .iter()
+            .filter_map(|v| v.get("function")?.get("name")?.as_str().map(str::to_owned))
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "mcp__demo__echo"),
+            "MCP 工具必须进模型 schema：{names:?}"
+        );
+        // 形状规范化：缺 type/properties 的 schema 要补骨架（否则部分端点 400）。
+        crate::nt_mcp_bridge::__set_cached_tool_schemas(vec![crate::nt_mcp_bridge::McpToolSchema {
+            server: "demo".to_owned(),
+            tool: "bare".to_owned(),
+            description: "裸 schema".to_owned(),
+            input_schema: serde_json::json!({}),
+        }]);
+        let tools = tool_schemas(false, false);
+        let bare = tools
+            .iter()
+            .find(|v| v.get("function").and_then(|f| f.get("name")).and_then(|n| n.as_str())
+                == Some("mcp__demo__bare"))
+            .expect("裸 schema 工具也要在");
+        assert_eq!(bare["function"]["parameters"]["type"], "object");
+        assert!(bare["function"]["parameters"]["properties"].is_object());
     }
 
     /// P1-7 直接多模态：带图时**末条 user 消息**升级成多模态数组；

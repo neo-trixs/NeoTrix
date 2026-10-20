@@ -2357,6 +2357,26 @@ fn execute_tool(
     sink: &crate::nt_changes::ChangeSink<'_>,
     stop: &StopToken,
 ) -> Result<ToolOutcome, NtBotError> {
+    // S2 真调用：MCP 工具走 **JSON-RPC `tools/call`**（不是裸 spawn）。
+    // ⛔ 必须在脊柱派发**之前**拦：MCP 工具不在 `TOOL_ROUTES` 里，落进去会被
+    //    判成「未知工具」。⛔ 也必须在策略放行之后（策略对 `mcp__*` 判 Ask，
+    //    人批一次才到这里 —— 外部服务默认要人点头）。
+    // ⚠️ 用 `wire_name()`（保留原名）而非 `as_str()`（Unknown 恒为 "unknown_tool"）。
+    if let Some((server, tool)) = crate::nt_mcp_bridge::split_mcp_tool_name(call.name.wire_name()) {
+        let out = crate::nt_mcp_bridge::call_mcp_tool(
+            &config.data_dir,
+            &server,
+            &tool,
+            &call.args,
+            crate::nt_mcp_bridge::MCP_CALL_TIMEOUT_MS,
+        )?;
+        return Ok(ToolResult {
+            ok: true,
+            output: out,
+            truncated: false,
+        }
+        .into());
+    }
     // NTH-A2 (2026-10-11): 派遣走单一脊柱。契约检查 + 权威标注在脊柱内完成，
     // 执行语义不变（strangler-fig: 包装不替换）。
     let routes = TOOL_ROUTES.get_or_init(build_builtin_routes);
@@ -6091,6 +6111,41 @@ mod tests {
         assert!(
             first.ends_with("刚才那个纪要说了什么"),
             "当前问题必须在最后（事实块是前置上下文）：{first}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// S2 真调用：MCP 工具名 ⇒ 走 **JSON-RPC `tools/call`** 路（不是裸 spawn、
+    /// 也不是「未知工具」）。
+    ///
+    /// 判据用「无此 server」的错误形状来证明**路由真的进了 MCP 支路**
+    /// （若落在插件派发支路 ⇒ 错误会是 unknown tool / 插件不存在）。
+    #[test]
+    fn mcp_tool_name_routes_to_mcp_path() {
+        let (dir, config) = cancel_fixture("mcp-route", 2);
+        let store = NeobotStore::open(":memory:").expect("store");
+        let call = crate::nt_types::ToolCall {
+            id: "c-mcp".to_owned(),
+            name: crate::nt_types::ToolName::parse("mcp__nope__echo"),
+            args: serde_json::json!({"text": "hi"}),
+        };
+        let err = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect_err("没有这个 mcp server 必须报错")
+        .to_string();
+        assert!(
+            err.contains("no such mcp server"),
+            "★ 必须走 MCP 支路（JSON-RPC），不是插件派发：{err}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

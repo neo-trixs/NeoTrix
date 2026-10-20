@@ -278,6 +278,13 @@ fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人�
         // 在执行器（`execute_trade_call` 的 `match_route`），未知路径直接拒绝；
         // 写操作（approve）由 core 复核门把守 —— 与上条同位置、同律。
         ToolName::TradeCall => PolicyDecision::Allow,
+        // S2 真调用：MCP 工具（`mcp__<server>__<tool>`）不是「未知工具」——
+        // 它是**外部服务**的调用 ⇒ 判 Ask（人批一次才放行，S1 闭环承接）。
+        // ⛔ fail-closed：非 `mcp__` 前缀的未知工具仍永拒（不动既有纪律）。
+        ToolName::Unknown(raw) if raw.starts_with("mcp__") => ask(
+            "mcp-external-service",
+            "MCP 工具调用外部服务，需要人批一次",
+        ),
         ToolName::Unknown(raw) => deny("unknown-tool", &format!("unknown tool '{raw}'")),
         ToolName::Plugin(raw) => deny("plugin-not-allowed", &format!("plugin '{raw}' not in allowlist")),
         ToolName::Bash | ToolName::ComputerAct => {
@@ -554,6 +561,23 @@ mod tests {
     ///
     /// 【锁的形状】对**每一种**逃逸命令，都同时测「不带 path」与
     /// 「带一个无害 path」两种形态 —— 后者是修复前漏掉的那一种。
+    /// S2 真调用：MCP 工具（`mcp__<server>__<tool>`）判 **Ask**（外部服务，
+    /// 人批一次才放行 ⇒ 与 S1 审批闭环接上）。
+    /// ⛔ 非 `mcp__` 前缀的未知工具仍永拒（fail-closed 纪律不动）。
+    #[test]
+    fn mcp_工具判问_其它未知工具仍拒() {
+        let mcp = super::evaluate_policy(&ctx(ToolName::Unknown("mcp__demo__echo".into())));
+        assert!(
+            matches!(mcp, PolicyDecision::Ask { .. }),
+            "MCP 工具必须问人：{mcp:?}"
+        );
+        let other = super::evaluate_policy(&ctx(ToolName::Unknown("wat".into())));
+        assert!(
+            matches!(other, PolicyDecision::Deny { .. }),
+            "非 MCP 的未知工具仍永拒：{other:?}"
+        );
+    }
+
     #[test]
     fn extra_path_param_must_not_skip_bash_escape_check() {
         for cmd in [

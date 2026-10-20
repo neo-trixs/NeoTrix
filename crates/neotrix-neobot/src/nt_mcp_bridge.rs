@@ -185,6 +185,114 @@ pub fn list_server_tools(
     session.list_tools()
 }
 
+/// MCP 单次调用的超时（毫秒）。与 `list_server_tools` 的默认同量级。
+pub const MCP_CALL_TIMEOUT_MS: u64 = 20_000;
+
+/// 一个 MCP 工具的**模型面**描述（server + tool + 入参 schema）。
+///
+/// 为什么需要（S2 真调用）：此前 MCP 只「注册进插件表」，模型**看不见**其工具
+/// （`nt_http_engine::tool_schemas` 是硬编码字面量）⇒ 配了 `mcp.json` 也用不了。
+#[derive(Debug, Clone)]
+pub struct McpToolSchema {
+    pub server: String,
+    pub tool: String,
+    pub description: String,
+    pub input_schema: serde_json::Value,
+}
+
+/// 进程级缓存（MCP 工具面；启动时握手一次，模型请求时读）。
+fn schema_cache() -> &'static std::sync::Mutex<Vec<McpToolSchema>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<McpToolSchema>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// MCP 工具的模型面名字：`mcp__<server>__<tool>`。
+///
+/// ⛔ 名字里用**双**下划线分隔 server 与 tool（server 名本身不得含 `__`；
+/// 解析侧按**第一个** `__` 切分 ⇒ server 名含 `__` 时不可用，登记时即拒）。
+pub fn mcp_tool_name(server: &str, tool: &str) -> String {
+    format!("mcp__{server}__{tool}")
+}
+
+/// 解析 `mcp__<server>__<tool>` ⇒ `(server, tool)`；不是 MCP 工具名 ⇒ `None`。
+pub fn split_mcp_tool_name(name: &str) -> Option<(String, String)> {
+    let rest = name.strip_prefix("mcp__")?;
+    let (server, tool) = rest.split_once("__")?;
+    if server.is_empty() || tool.is_empty() {
+        return None;
+    }
+    Some((server.to_owned(), tool.to_owned()))
+}
+
+/// 拉取并缓存 MCP 工具面（每个 server 一次 `tools/list` 握手）。
+///
+/// ⚠️ 会**spawn 进程** ⇒ 不许进启动路径的同步段（CLI 早已明令「启动期不做
+/// tools/list」）；调用方应在**后台线程**或首轮前调它。
+/// ⛔ 单个 server 失败**不挡**其它 server（一个坏 MCP 不该让全部工具消失）。
+pub fn prime_tool_schemas(data_dir: &Path, timeout_ms: u64) -> Result<usize, NtBotError> {
+    let servers = load_mcp_servers(data_dir)?;
+    let mut out: Vec<McpToolSchema> = Vec::new();
+    for spec in &servers {
+        let Ok(tools) = list_server_tools(spec, timeout_ms) else {
+            continue;
+        };
+        for t in tools {
+            out.push(McpToolSchema {
+                server: spec.name.clone(),
+                tool: t.name.clone(),
+                description: t.description.clone(),
+                input_schema: t.input_schema.clone(),
+            });
+        }
+    }
+    let n = out.len();
+    if let Ok(mut cache) = schema_cache().lock() {
+        *cache = out;
+    }
+    Ok(n)
+}
+
+/// 缓存的 MCP 工具面（模型 schema 装配用；未握手过 = 空）。
+pub fn mcp_tool_schemas() -> Vec<McpToolSchema> {
+    schema_cache()
+        .lock()
+        .map(|c| c.clone())
+        .unwrap_or_default()
+}
+
+/// 仅测试用：直接注入工具面缓存（避免测试里 spawn 真实 MCP 进程）。
+#[cfg(test)]
+pub fn __set_cached_tool_schemas(tools: Vec<McpToolSchema>) {
+    if let Ok(mut cache) = schema_cache().lock() {
+        *cache = tools;
+    }
+}
+
+/// 调一个 MCP 工具：**JSON-RPC `tools/call`**（不是裸 spawn）。
+///
+/// 与本地插件派发的区别：插件是「把 args 喂给进程」，MCP 是「按协议握手 +
+/// `tools/call` + 解 `content` 块」⇒ 结果形状不同（文本/图像块）。
+pub fn call_mcp_tool(
+    data_dir: &Path,
+    server: &str,
+    tool: &str,
+    args: &serde_json::Value,
+    timeout_ms: u64,
+) -> Result<String, NtBotError> {
+    let servers = load_mcp_servers(data_dir)?;
+    let spec = servers
+        .iter()
+        .find(|s| s.name == server)
+        .ok_or_else(|| NtBotError::Invalid(format!("no such mcp server '{server}'")))?;
+    let session = McpStdioSession::new(spec.command.clone(), spec.args.clone())
+        .with_timeout_ms(timeout_ms);
+    let result = session
+        .call_tool(tool, args)
+        .map_err(|e| NtBotError::Invalid(format!("mcp call failed: {e}")))?;
+    Ok(result.text)
+}
+
 /// 工具清单指纹（B1：清单钉死第一步；熔炼 codex#53837/MCP 漂移类问题）。
 ///
 /// 确定性 FNV-1a：先按（名/说明/序列化后 schema）排序再喂入，与进程随机数、
@@ -745,5 +853,22 @@ for line in sys.stdin:
         let args = serde_json::json!({"hello": "world"});
         let out = crate::nt_plugins::invoke(&found, &args, &tmp).expect("invoke");
         assert_eq!(out, serde_json::to_string(&args).unwrap());
+    }
+}
+
+#[cfg(test)]
+mod mcp_tool_face_tests {
+    use super::*;
+
+    #[test]
+    fn 工具名往返可解析() {
+        let name = mcp_tool_name("demo", "echo");
+        assert_eq!(name, "mcp__demo__echo");
+        let (server, tool) = split_mcp_tool_name(&name).expect("可解析");
+        assert_eq!(server, "demo");
+        assert_eq!(tool, "echo");
+        assert!(split_mcp_tool_name("bash").is_none(), "非 MCP 名不得误判");
+        assert!(split_mcp_tool_name("mcp__demo").is_none(), "缺 tool 段不得误判");
+        assert!(split_mcp_tool_name("mcp____x").is_none(), "空 server 不得误判");
     }
 }

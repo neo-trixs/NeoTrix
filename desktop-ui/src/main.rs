@@ -117,6 +117,23 @@ fn main() {
                 Ok(_) => {}
                 Err(e) => eprintln!("neobot-desktop: mcp bridge not loaded ({e})"),
             }
+            // S2 真调用：握手 MCP 工具面（`tools/list`）⇒ MCP 工具进模型 schema。
+            // ⛔ 会 spawn 进程 ⇒ 放**后台线程**（窗口先开，工具面随后就位；
+            //    第一轮若握手未完成 ⇒ 那轮看不到 MCP 工具，诚实边界）。
+            {
+                let data_dir = cfg.data_dir.clone();
+                std::thread::spawn(move || {
+                    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(&data_dir, 5_000) {
+                        Ok(n) if n > 0 => {
+                            eprintln!("neobot-desktop: mcp tool schemas primed: {n}")
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            eprintln!("neobot-desktop: mcp tool schema priming failed ({e})")
+                        }
+                    }
+                });
+            }
         }
         Err(e) => eprintln!("neobot-desktop: prefs not loaded ({e})"),
     }
