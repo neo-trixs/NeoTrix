@@ -84,7 +84,7 @@ description = "SKILL.md 技能定义；主代码 skill_loader/skill_registry 加
 registry = "plugins/skills/"         # 目录即注册表
 manifest = "plugins/skills/index.json"   # 唯一技能清单（version/categories/skill_index/triggers/dependencies）
 enumeration = "find skills -name SKILL.md"
-count = 67                   # 实测 2026-10-19（security-audit 入库 66→67；同日早先 real-window-probe 65→66；10-18 晚为 65）
+count = 71                   # 实测 2026-10-20（10-19 为 67；10-18 晚为 65）——C5 快照漂移门复跑后按实测更新
 gate = "plugins/scripts/check-skill-gate.sh"
 consumer = "neotrix-core/src/skill_loader.rs + skill_registry.rs"
 
