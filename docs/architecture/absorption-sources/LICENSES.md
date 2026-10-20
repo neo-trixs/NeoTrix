@@ -422,10 +422,27 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 
 | 源 | SPDX/结果 | 处置 |
 |---|---|---|
-| `YuJunZhiXue/dsh-purge` | **MIT**（⚠️ 默认分支是 **`master`**；`raw…/master/LICENSE` 首行直读 `MIT License`。猜成 `main` 会直 404 —— 分支名猜错会把「MIT」误判成「无许可」） | 只取工程机制；⛔ 红队/越狱载荷**明确不吸收** |
+| `YuJunZhiXue/dsh-purge` | **MIT**（⚠️ 默认分支是 **`master`**；`raw…/master/LICENSE` 首行直读 `MIT License`。猜成 `main` 会直 404 —— 分支名猜错会把「MIT」误判成「无许可」）**⚠️ 2026-10-20 复读已换证为商业许可，见本节末「更正」** | 只取工程机制；⛔ 红队/越狱载荷**明确不吸收** |
 | `mlcommons/jailbreak-taxonomy` | **CC-BY-4.0**（⚠️ GitHub API `license.spdx_id` = **`NOASSERTION`**，不构成否定证据；以 `raw…/main/LICENSE` 正文首行 `Creative Commons Attribution 4.0 International Public License` 为准） | 只取分类形状（4 族/8 类/18 叶）；代码内保留 `ABSORPTION_SOURCE_URL` / `SOURCE_LICENSE` 署名常量 |
 
 判定明细见 [ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md](../absorption/ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md)。
+
+#### 2026-10-20 更正（dsh-purge 换证：MIT → 商业许可）
+
+**不删原判**：2026-10-19 读到的确实是 `MIT License`。2026-10-20 复读同一路径
+（`raw…/master/LICENSE`，默认分支仍为 `master`）得到 **`dsh-purge 商业软件许可`**，
+正文明确写「本软件不是开源软件。当前分支也不是 MIT。」
+
+| 项 | 内容 |
+|---|---|
+| 现行许可 | 专有商业许可（All rights reserved）；禁止复制/修改/再分发/公开源码 |
+| 旧 MIT 适用范围 | 「换成本许可之前、曾经以 MIT 发布的 Git tag 和 tarball」 |
+| 署名要求 | 「借用名称、思路、代码或提示词，必须署名并标明本仓库」 |
+| 本仓处置 | ⛔ 零代码复制；仅保留一处**思路署名**（`ATTACK_SCAN_CAP` 的 ReDoS 长度封顶，见 `crates/nt-jailbreak-detect/src/lib.rs` 注释） |
+| 复核命令 | `curl -sS https://raw.githubusercontent.com/YuJunZhiXue/dsh-purge/master/LICENSE \| head -3` |
+
+**教训**：许可记录必须带核实时间。上游在两次读取之间可以换证；读到旧记录时先复读
+raw LICENSE，再决定能不能抄码。
 
 ### 2026-10-19 追加（第七批：用户补充——openbao）
 

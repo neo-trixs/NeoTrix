@@ -17,6 +17,10 @@
 - [x] **取源与许可核实**（零 clone，全走 `raw.githubusercontent.com`）
   - `YuJunZhiXue/dsh-purge` = **MIT**。⚠️ 默认分支是 **`master`**，
     `main` 直 404（猜分支名会把 MIT 误判成「无许可」）。
+    - ⚠️ **2026-10-20 复读更正（不删原判）**：同一路径现已返回**商业软件许可**
+      （正文「本软件不是开源软件。当前分支也不是 MIT。」），旧 MIT 仅适用于换证前的
+      tag/tarball。本仓零代码复制，仅保留一处思路署名。详见
+      `ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md §1.1`。
   - `mlcommons/jailbreak-taxonomy` = **CC-BY-4.0**。⚠️ GitHub API
     `license.spdx_id` 返回 **`NOASSERTION`**，以 raw LICENSE 正文为准。
 - [x] **新建分类器**

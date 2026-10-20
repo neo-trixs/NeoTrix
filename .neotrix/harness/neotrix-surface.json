@@ -1,0 +1,30 @@
+{
+  "name": "neotrix-agent-surface",
+  "note": "harness 可编辑面 = 模型能读到的指令/技能/参考；冻结面 = 评测器 + 语料 + 引擎本体。2026-10-20 实测 AGENTS.md 12023 字符（20018 字节，中文按字符计）⇒ cap 14000，约 16% 余量；超帽应删冗余而不是调大 cap。",
+  "editable": [
+    "AGENTS.md",
+    "plugins/skills/**/SKILL.md",
+    "plugins/skills/**/references/**",
+    "plugins/skills/index.json"
+  ],
+  "frozen": [
+    "crates/nt-jailbreak-detect/tests/heldout/*.tsv",
+    "crates/nt-jailbreak-detect/tests/heldout_eval.rs",
+    "plugins/scripts/ops/nt_harness.py",
+    "plugins/scripts/check-capability-scripts.sh"
+  ],
+  "always_on": [
+    "AGENTS.md"
+  ],
+  "always_on_max": 14000,
+  "skill_glob": "plugins/skills/root/recursive-harness/SKILL.md",
+  "forbidden_markers": [
+    "pass_rate",
+    "test_pass_rate",
+    "n_passed",
+    "n_criteria",
+    "deterministic_eval_summary",
+    "\"expected_label\"",
+    "\"gold_label\""
+  ]
+}

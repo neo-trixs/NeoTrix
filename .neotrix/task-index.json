@@ -1604,6 +1604,41 @@
       "read_only": true,
       "when_not": "不带 --selftest = 跑完整真窗门：会起隔离实例（NEOBOT_DATA_DIR 临时目录）、抢前台、注入真实点击/键盘 ⇒ 运行前确认无人正用机器；只覆盖 R1–R4 四环（boot 亮横幅/点重试隐/发送失败重亮/任务面详情回归），不覆盖录屏、bundle 产物；纯静态自证（夹具 A–G，含 osacompile 语法校验）走 --selftest，CI 只接此形态",
       "spec": "docs/architecture/neobot/NEOBOT-PRODUCT-READINESS-2026-10-19.md（§1 P0 发送链路静默死 + §5#5 启动期依赖提示面）"
+    },
+    {
+      "id": "harness-loop",
+      "query": [
+        "自进化",
+        "harness",
+        "递归进化",
+        "提示词实验",
+        "技能优化",
+        "冻结评测",
+        "棘轮",
+        "经验库"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_harness.py --selftest",
+      "kind": "ops",
+      "read_only": true,
+      "when_not": "不要用它代替真实评测：--selftest 只证骨架判据（21 项）；真实打分要跑域评测（如 cargo test -p nt-jailbreak-detect --test heldout_eval -- --nocapture），完整循环见 plugins/skills/root/recursive-harness/SKILL.md",
+      "spec": "plugins/skills/root/recursive-harness/SKILL.md"
+    },
+    {
+      "id": "harness-scan",
+      "query": [
+        "always-on 超帽",
+        "常驻上下文",
+        "skill 未触发",
+        "冻结面",
+        "可编辑面",
+        "harness 扫描",
+        "评分结论泄漏"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_harness.py scan --tree . --surface .neotrix/harness/neotrix-surface.json --mode repo --strict",
+      "kind": "gate",
+      "read_only": true,
+      "when_not": "只查 harness 面（AGENTS.md / 技能 / 参考）与冻结面一致性，不查 Rust 代码正确性，也不判断内容质量；面配置在 .neotrix/harness/neotrix-surface.json，⛔ 不要为变绿放宽 frozen 或调大 cap",
+      "spec": ".neotrix/harness/neotrix-surface.json"
     }
   ],
   "excluded": {

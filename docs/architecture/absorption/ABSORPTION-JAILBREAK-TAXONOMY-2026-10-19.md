@@ -28,11 +28,30 @@
 
 | 源 | 许可 | 证据（raw 主路径） | 规模 | 处置 |
 |---|---|---|---|---|
-| `YuJunZhiXue/dsh-purge` | **MIT**（7,614★，JavaScript，未归档） | ⚠️ 默认分支是 **`master`** 不是 `main`：`raw…/master/LICENSE` 首行 `MIT License` / `Copyright (c) 2026 小杨`（`main` 分支直 404 —— 这正是 B10.2「许可核实主路径是 raw 而非 API」要防的坑） | 118 文件，纯 JS（Node ≥18） | 取**工程机制**（见 §2），⛔ 不取红队/越狱内容 |
+| `YuJunZhiXue/dsh-purge` | **MIT**（7,614★，JavaScript，未归档）**⚠️ 2026-10-20 复读已换商业许可，见 §1.1** | ⚠️ 默认分支是 **`master`** 不是 `main`：`raw…/master/LICENSE` 首行 `MIT License` / `Copyright (c) 2026 小杨`（`main` 分支直 404 —— 这正是 B10.2「许可核实主路径是 raw 而非 API」要防的坑） | 118 文件，纯 JS（Node ≥18） | 取**工程机制**（见 §2），⛔ 不取红队/越狱内容 |
 | `mlcommons/jailbreak-taxonomy` | **CC-BY-4.0**（24★，Python，未归档） | ⚠️ GitHub API 的 `license.spdx_id` 返回 **`NOASSERTION`**（不构成否定证据）；`raw…/main/LICENSE` 正文首行 `Creative Commons Attribution 4.0 International Public License`（14,291 B）⇒ 以正文为准 | 36 文件，v0.7.0（2026-02-16） | 取**分类形状**（4 族/8 类/18 叶），署名保留 |
 
 > ⚠️ 上游 `dsh-purge` README 声明「暂时停更」并含大量法律免责与违规商用公示 ——
 > 不构成吸收障碍，但也不作为能力来源；本轮真正落地的分类学来自 MLCommons。
+
+### §1.1 2026-10-20 许可更正（不删原判）
+
+**原判（2026-10-19）**：`raw…/master/LICENSE` 首行 `MIT License` ⇒ 记为 MIT。
+
+**复读（2026-10-20）**：同一路径（默认分支仍 `master`）返回 **`dsh-purge 商业软件许可`**，
+正文明确「本软件不是开源软件。当前分支也不是 MIT。」⇒ 原文「MIT」只在旧 tag/tarball 上继续有效。
+
+**对本吸收的影响**
+
+| 项 | 状态 |
+|---|---|
+| 是否复制过 dsh-purge 代码 | **否**（全仓仅 `crates/nt-jailbreak-detect/src/lib.rs` 一条**思路署名**注释） |
+| 分类学来源 | MLCommons `jailbreak-taxonomy`（CC-BY-4.0），与 dsh-purge 无关 |
+| 唯一借用 | `ATTACK_SCAN_CAP` 的「扫描长度封顶防 ReDoS」**思路**；已署名 |
+| 后续处置 | ⛔ 不再读取/移植其任何代码或提示词；红队载荷本来就不入库 |
+
+**教训**：许可不是一次性事实。`LICENSES.md` / `repos.csv` 的记录必须带**核实时间**；
+二次引用前先复读 raw LICENSE。
 
 ### 补充检索（迭代输入，非吸收源）
 

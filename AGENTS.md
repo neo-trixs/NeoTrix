@@ -18,6 +18,7 @@
 | 找「该跑哪个脚本」 | `make find QUERY="死锁"` / `nt_find.py <意图>`（97 条，每条带「何时别用」） | Key Locations |
 | 删 worktree / 收工 | `nt_worktree_gate.sh prune`，**禁手删目录** | Always-On Core Rules |
 | 接外部技术 | 同会话接到生产可用，否则不算做完 | Always-On Core Rules |
+| 做 harness 自进化实验 | `recursive-harness` skill + `nt_harness.py`（冻结评测·棘轮·经验库） | `plugins/skills/root/recursive-harness/SKILL.md` |
 | 扫出告警 | **先读现场证实/证伪**，再决定动不动 | Always-On Core Rules |
 | 关窗口前 | 收工义务 3 步 | Always-On Core Rules |
 

@@ -860,6 +860,36 @@
             "external-absorption"
           ]
         },
+        "recursive-harness": {
+          "description": "递归 harness 自进化循环 — 冻结评测 + R=4k/P=3k 账本 + 棘轮选择 + 按域经验库；把「改提示词/技能」变成可判定实验",
+          "tags": [
+            "harness",
+            "self-evolution",
+            "evaluation",
+            "ratchet",
+            "experience-library"
+          ],
+          "triggers": [
+            "自进化",
+            "harness",
+            "递归进化",
+            "提示词实验",
+            "技能优化",
+            "冻结评测",
+            "棘轮"
+          ],
+          "exclusions": [
+            "单条 bug 修复（有明确对错）",
+            "没有可复跑评测、只能靠读代码判断的改动",
+            "一次性脚本/临时调试",
+            "纯文档措辞修订（无行为变化）"
+          ],
+          "output_contract": "run.json + ledger.jsonl + frozen.json + selection.json + library/<domain>/harnesses/<task>/{harness/,EXPERIENCE.md}；退出码 0 通过 / 1 违规 / 2 用法错",
+          "license": "Apache-2.0",
+          "dependencies": [
+            "self-iteration-agent"
+          ]
+        },
         "design-patrol": {
           "description": "设计能力自动巡检 — 依赖环/孤岛/跨层违规/扁平缺陷/冗余/配置缺失 6规则检测",
           "tags": [
@@ -1412,6 +1442,12 @@
     "self-iteration-agent/conversation-as-os": {
       "category": "root",
       "file": "self-iteration-agent/conversation-as-os/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "root/recursive-harness": {
+      "category": "root",
+      "file": "root/recursive-harness/SKILL.md",
+      "description": "递归 harness 自进化循环 — 冻结评测 + R=4k/P=3k 账本 + 棘轮选择 + 按域经验库；把「改提示词/技能」变成可判定实验",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "shield/scope-guard": {
