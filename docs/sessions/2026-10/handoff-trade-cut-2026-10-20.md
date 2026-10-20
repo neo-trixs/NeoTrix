@@ -66,6 +66,7 @@
   - `5fe6af5` feat: masked exports, the product import, contracts with a version chain, and a rate sheet
   - `60d9b83` feat: an action carries the subject's documents, a configurable attachment store, contracts from quotes, and the watchlist import
   - `4be166b` fix(edge): the oversized-body limit must belong to the edge alone
+  - `da51e3b` feat: letters of credit, shipments, and a decision on the company dimension
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -297,6 +298,22 @@
     ⇒ 客户端**确定性 413** ✓。关系（`TRADE_MAX_BODY_BYTES` 必须**大于**边缘的 `max_size`）
     写进 `docs/DEPLOYMENT.md` 与安全基线。
   - 修后**连续两跑 88/88**，该项两跑都绿 ✓。
+- [x] **第十七次执行（2026-10-21：信用证流程 + 出运实体 + 公司维度决策）**：
+  - **信用证（LC）**：新领域模块（子代理，1486 行 / 43 测试）+ 存储/接口（主窗）——
+    开证 → 审单 → **不符点** → 改单 → **交单** → 关单；
+    **交单必须带齐信用证要求的全部单据**（缺哪几项会点名）；
+    **纸面留痕**：不符点与改单各自存表，**不覆盖**。
+  - **出运（shipment）**：新领域模块（子代理，1030 行 / 30 测试 + 9 条变异探针全红）——
+    起运国/目的国/运输方式（租户自己的词）/单据/毛净重/件数/ETD-ETA；
+    **毛重不得小于净重、ETA 不得早于 ETD、起运≠目的**；状态机
+    draft→booked→loading→in_transit→arrived→delivered。
+  - **ADR-0006**：「公司」是**业务标签，不是第二隔离边界**；唯一边界仍是 `tenant_id`；
+    真要多租户的**触发条件**写死在 ADR 里（互不可见的多公司 / 对外计费），
+    先写新 ADR 再动代码 ⇒ 避免「以后再说」变成永远不做。
+  - **变异证据（3 条探针，已还原）**：① 交单不校验单据齐全 ⇒ E2E 红（200 vs 409）；
+    ② 不符点不落库 ⇒ E2E 红（**读库**断言）；③ 出运单据不落库 ⇒ E2E 红。
+  - **上线演练**：无 VM 路径 **92/92 全绿**（新增 4 项），exit 0；恢复后 `schema_version=20`。
+  - **计数**：测试 332 → **407**。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -410,7 +427,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 53 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b）。。
+- [x] `git cat-file -t` 核 54 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -570,6 +587,18 @@
 | 修前 | 连续两次演练 | 第一次 88/88，**第二次 87/1（超大 body 拿到 502）** |
 | 修后 | 连续两次演练 | **88/88 / 88/88**，该项两跑都 413 ✓ |
 | 测试 + 静态门 | `cargo test --workspace` · clippy | 332 passed · rc=0 |
+
+### 9.2i 第十七次执行追加（`da51e3b`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **407 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 契约门 + OpenAPI 真解析 | `cargo test -p trade-api --test contract` · `scripts/check-openapi.py` | rc=0（**96 paths**，合法 YAML） |
+| 探针 V（交单不校验单据） | 单跑该 E2E | **红**（200 vs 409） |
+| 探针 X（不符点不落库） | 单跑该 E2E | **红**（读库断言） |
+| 探针 W（出运单据不落库） | 单跑该 E2E | **红** |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **92/92**，exit **0**（连续两次） |
 
 ### 9.3 本窗未做 / 不能由本件证明
 
