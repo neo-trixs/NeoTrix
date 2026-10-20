@@ -2180,7 +2180,122 @@ fn gate(
     } else {
         (decision, rule)
     };
-    Ok((decision, rule, plan_tag))
+    // ── S1 审批闭环：Ask ⇒ 落 finding（人可见）+ 查已有批准（人批过就放行）──
+    //
+    // 为什么（2026-10-20）：此前 Ask 在 headless 下「只留文案+审计」，
+    // **不进审批收件箱**（`nt_config::blocks()` 里的 shortcut 记录）⇒ 桌面
+    // 「审批」面板在默认档**没有产生方**，人批了也没地方批 ⇒ 整环缺失。
+    //
+    // ⛔ 作用域：**单次**（`allow_once`）+ 进程内消费标记 ⇒ 批一次只放行一次
+    //    （与 Plan 档同法，见 `consumed_plans`）。
+    // ⛔ **不发明「白名单」概念**（`nt_store_ledger.rs` 的既往裁决仍成立）：
+    //    这里只做「人批了这一条 ⇒ 这一条放行」。
+    // ⛔ 人已**拒绝** ⇒ 明确转 Deny（模型看到「被拒」，不再空等批准）。
+    // ⛔ Plan 档**不走**本段：它有自己的 plan_id 消费口径（整 plan 一次批）。
+    //    两者都处理会生出第二条 finding，并把「批 plan」的语义搅乱。
+    let (decision, approval_tag) = if plan_tag.is_none()
+        && matches!(decision, PolicyDecision::Ask { .. })
+    {
+        let finding_id = approval_call_id(convo_id, &call.name, &call.args);
+        let verdict = store
+            .approval_decision_for(&finding_id)
+            .ok()
+            .flatten()
+            .map(|d| d.verdict)
+            .unwrap_or_default();
+        match verdict.as_str() {
+            "allow_once" => {
+                let key = format!("{finding_id}\x00{}", call.name.as_str());
+                let spent = consumed_approvals()
+                    .lock()
+                    .map(|m| m.contains(&key))
+                    .unwrap_or(false);
+                if spent {
+                    (
+                        PolicyDecision::Ask {
+                            rule: "approval-consumed".to_string(),
+                            reason: "批准已消费，不重放".to_string(),
+                        },
+                        Some(format!("approval={finding_id} replay-held")),
+                    )
+                } else {
+                    if let Ok(mut m) = consumed_approvals().lock() {
+                        m.insert(key);
+                    }
+                    (
+                        PolicyDecision::Allow,
+                        Some(format!("approval={finding_id} consumed")),
+                    )
+                }
+            }
+            "deny" => (
+                PolicyDecision::Deny {
+                    rule: "human-denied".to_string(),
+                    reason: "人已明确拒绝这次调用".to_string(),
+                },
+                Some(format!("approval={finding_id} denied")),
+            ),
+            _ => {
+                // 还没人批 ⇒ 落 finding（幂等：同 id 已有就不重复落）。
+                if !approval_finding_exists(store, &finding_id) {
+                    let detail = serde_json::json!({
+                        "convo": convo_id,
+                        "name": call.name.as_str(),
+                        "args": call.args,
+                        "rule": rule,
+                    });
+                    let _ = store.record_approval_finding(
+                        &finding_id,
+                        "high",
+                        &detail.to_string(),
+                    );
+                }
+                (decision, Some(format!("approval={finding_id} awaiting")))
+            }
+        }
+    } else {
+        (decision, None)
+    };
+    let tag = match (plan_tag, approval_tag) {
+        (Some(p), Some(a)) => Some(format!("{p}; {a}")),
+        (Some(p), None) => Some(p),
+        (None, a) => a,
+    };
+    Ok((decision, rule, tag))
+}
+
+/// 审批 finding 的**稳定 id**：同一会话 + 同一调用（名 + 参数）⇒ 同一个 id。
+///
+/// 为什么稳定：人批的是「这一条调用」；下一轮模型再要同一条调用时，
+/// 同一个 id 才能把「批」对上（否则每次都是新的一条 ⇒ 永远批不完）。
+/// hop **不参身份**（同 Plan 档 `nt_plan_id` 的口径：跳数会变，调用不会）。
+/// ⚠️ 调用名用 `{:?}` 而非 `as_str`：`Plugin("bash")` 与 `Bash` 的 as_str 都是
+/// "bash"，混记会丢「谁调的」这层信息（与同调用去重键同因）。
+fn approval_call_id(
+    convo_id: &str,
+    name: &crate::nt_types::ToolName,
+    args: &serde_json::Value,
+) -> String {
+    let canonical = serde_json::json!({"name": format!("{name:?}"), "args": args});
+    let input = format!("{convo_id}{canonical}");
+    let mut hasher = Sha256::new();
+    hasher.update(input.as_bytes());
+    format!("{:x}", hasher.finalize())[..16].to_string()
+}
+
+/// 批准消费标记（进程级；重启即清 —— 与 Plan 档同口径「批一次只放行一次」）。
+fn consumed_approvals() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static CONSUMED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    CONSUMED.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
+/// 该 finding 是否已落过（幂等：不重复塞同一个待批项）。
+fn approval_finding_exists(store: &NeobotStore, finding_id: &str) -> bool {
+    store
+        .approval_findings(200)
+        .map(|rows| rows.iter().any(|f| f.finding_id == finding_id))
+        .unwrap_or(false)
 }
 
 /// `set_turn_status` 的 reason（status/reason/next_step 三件套；
@@ -5977,6 +6092,99 @@ mod tests {
             first.ends_with("刚才那个纪要说了什么"),
             "当前问题必须在最后（事实块是前置上下文）：{first}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// S1 审批闭环：Ask ⇒ 落 finding（人可见）→ 人批 ⇒ 放行一次 → 再来即重放封死。
+    ///
+    /// 变异证据：① 去掉 `gate` 里的 finding 落库 ⇒ 断言「面板看得到」红；
+    /// ② 去掉「已批 ⇒ Allow」⇒ 断言「批了就放行」红。
+    #[test]
+    fn approval_loop_ask_finding_approve_once_then_replay_held() {
+        let (dir, config) = cancel_fixture("approval-loop", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "appr", &[]).expect("会话");
+        let call = crate::nt_types::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo.txt"}),
+        };
+        let finding_id = super::approval_call_id(&cid, &call.name, &call.args);
+
+        // ① 第一次：策略判 Ask ⇒ 落 finding（人可见），调用**不执行**。
+        let (decision, _rule, tag) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        assert!(
+            matches!(decision, crate::nt_policy::PolicyDecision::Ask { .. }),
+            "越权 bash 必须 Ask：{decision:?}"
+        );
+        let findings = store.approval_findings(50).expect("findings");
+        assert!(
+            findings.iter().any(|f| f.finding_id == finding_id),
+            "Ask 必须落审批单（人看不到就等于没批）：{findings:?}"
+        );
+        assert!(
+            tag.unwrap_or_default().contains("awaiting"),
+            "审计标签要说明在等人批"
+        );
+
+        // ② 人批了（allow_once）⇒ 下一次同一条调用**放行**。
+        store
+            .record_approval_decision(&finding_id, "allow_once", "human", "批了")
+            .expect("记批准");
+        let (decision2, _rule2, tag2) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        assert!(
+            matches!(decision2, crate::nt_policy::PolicyDecision::Allow),
+            "批了就必须放行：{decision2:?}"
+        );
+        assert!(
+            tag2.unwrap_or_default().contains("consumed"),
+            "审计标签要标「已消费」"
+        );
+
+        // ③ 批一次只放行一次 ⇒ 再来必须重放封死（不变成永久白名单）。
+        let (decision3, _rule3, tag3) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        assert!(
+            matches!(decision3, crate::nt_policy::PolicyDecision::Ask { .. }),
+            "批准不得变成永久放行：{decision3:?}"
+        );
+        assert!(
+            tag3.unwrap_or_default().contains("replay-held"),
+            "重放要被显式标记"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// S1 审批闭环：人**拒绝** ⇒ 明确转 Deny（模型看到「被拒」，不再空等）。
+    #[test]
+    fn approval_loop_deny_becomes_deny() {
+        let (dir, config) = cancel_fixture("approval-deny", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "appr", &[]).expect("会话");
+        let call = crate::nt_types::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo2.txt"}),
+        };
+        let finding_id = super::approval_call_id(&cid, &call.name, &call.args);
+        store
+            .record_approval_decision(&finding_id, "deny", "human", "不许")
+            .expect("记拒绝");
+        let (decision, _rule, tag) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        match decision {
+            crate::nt_policy::PolicyDecision::Deny { rule, .. } => {
+                assert_eq!(rule, "human-denied", "拒绝要如实标因：{rule}");
+            }
+            other => panic!("拒绝后必须是 Deny：{other:?}"),
+        }
+        assert!(tag.unwrap_or_default().contains("denied"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

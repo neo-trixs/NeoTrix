@@ -72,6 +72,15 @@ function genuiApprovals(b) {
           row.appendChild(el("span", JSON.stringify((c && c.args) || {})));
           d.appendChild(row);
         }
+      } else if (detail && detail.name) {
+        // S1 审批闭环的单条待批调用：{convo,name,args,rule} ⇒ 渲染成「调用名 + 参数」。
+        expanded = true;
+        d.appendChild(el("div", "待批调用 · " + detail.name
+          + (detail.rule ? "（" + detail.rule + "）" : "")));
+        const row = document.createElement("div"); row.className = "row";
+        row.appendChild(el("code", detail.name));
+        row.appendChild(el("span", JSON.stringify(detail.args || {})));
+        d.appendChild(row);
       }
     } catch (_) { /* 非 JSON 即原文回落 */ }
     if (!expanded) {

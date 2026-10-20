@@ -33,7 +33,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 28851
+      "bytes": 29385
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -45,7 +45,7 @@
     },
     {
       "file": "11-script-genui.html",
-      "bytes": 13958
+      "bytes": 14492
     },
     {
       "file": "12-script-boot.html",
@@ -54,7 +54,7 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 186143,
+    "bytes": 187211,
     "ids": 98,
     "interactive": 49,
     "actions": 16,
@@ -1631,7 +1631,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 541,
+      "line": 550,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1643,7 +1643,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 547,
+      "line": 556,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2011,7 +2011,7 @@
     {
       "cmd": "approve_finding",
       "part": "11-script-genui.html",
-      "line": 84,
+      "line": 93,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2023,7 +2023,7 @@
     {
       "cmd": "deny_finding",
       "part": "11-script-genui.html",
-      "line": 90,
+      "line": 99,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2035,7 +2035,7 @@
     {
       "cmd": "open_local_terminal",
       "part": "11-script-genui.html",
-      "line": 245,
+      "line": 254,
       "has_args": true,
       "args_keys": [
         "cwd"
@@ -2047,7 +2047,7 @@
     {
       "cmd": "screen_snapshot",
       "part": "11-script-genui.html",
-      "line": 262,
+      "line": 271,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
