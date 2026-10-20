@@ -266,6 +266,36 @@
 - **边界**：⛔ 只做「重新生成」，**没做「编辑用户消息」**（P1-2b：那要改写历史行 + 重跑，语义更重）；
   ⛔ 真窗未跑（GUI 单焦点纪律，见 §5#1）。
 
+### 3.15 P1 批次收口（2026-10-20 下午）：P1-1/2a/2b/3/5/6/7/8 全部落地
+
+> 提交：`3aad9a6ff`（跨轮工具记忆）· `168bacf0e`（重新生成）· `769876b33`（编辑用户消息）
+> · `855e4adc1`（分页）· `2093583b2`（panic 隔离 + 修既有 flake）· `f3daf5c92`（直接多模态）
+> · `a8bf3d243`（MCP 面板）· `ccd4df55c`（跨轮压缩）。
+> ⛔ **P1-4（per-app 授权）未做** —— 裁决重定向为「先建审批闭环」，理由见 §5.0 裁决 1。
+
+| 项 | 落点 | 验证 |
+|---|---|---|
+| P1-1 跨轮工具记忆 | `convo_tool_facts` 表 + `nt_tool_memory::facts_block` 纯文本注入 + agent 层记录 + 落库前脱敏 | lib 1199/0；变异证据两处见红 |
+| P1-2a 重新生成 | `delete_messages_after` + `history_seed_before` + `chat_regenerate_stream` + UI 按钮 | desktop 41/41 |
+| P1-2b 编辑用户消息 | `update_user_message_text`（只许 user 行、seq 不变）+ `chat_edit_message` + 行内编辑框 | desktop 42/42 |
+| P1-3 分页 | `list_all_conversations_page` + `list_messages_before` + 侧栏「加载更多」+ 消息面「加载更早」 | lib 1208/0；desktop 44/44 |
+| P1-5 panic 隔离 | `nt_panic_guard`（工具/引擎 panic ⇒ 普通失败）+ `nt_secrets` 去 expect + **修 `nt_policy` 既有 flake** | lib 1206/0（连跑 4 次全绿）；变异证据见红 |
+| P1-6 跨轮压缩 | `nt_history_digest` 机械摘要（不调模型、不删数据）+ prompt 装配「附件→摘要→用户句」 | lib 1211/0；desktop 44/44 |
+| P1-7 直接多模态 | 引擎 trait 补「带本轮用户图像」入口 + http 引擎 user 消息升级成 `[text, image_url]` + `pending_image_parts` | lib 1210/0；变异证据见红 |
+| P1-8 MCP 面板 | `mcp_list` / `mcp_set_disabled`（`plugin_patch.json`）+ 设置面板 MCP 区块（照实说「逐工具调用未接线」） | desktop 43/43（干净检出 worktree 内验） |
+
+**本轮顺手修的既有缺陷**：`nt_policy::decision_counters_track_all_three_outcomes` 长期随机红（约 1/3）——
+根因是**全局计数器被并行用例搬动** ⇒ 改成「纯映射确定性断言 + 生产接线至少 +1」。
+
+**本轮诚实边界**：
+- ⛔ 真窗 e2e **未跑**（本轮 8 项功能只有单测/契约证据）；`nt_neobot_realprobe.py --selftest` 绿（14/13 夹具）。
+- ⛔ 桌面 crate 的 44 条单测**未进 CI**（CI 只 `cargo build --locked` 桌面壳）⇒ 桌面回归无自动信号。
+- ⛔ **审批闭环不存在**：代码里 `nt_config::blocks()` 的 shortcut 明写「挂批目前只留文案+审计，尚未落 finding 进审批收件箱」，
+  而 `approval-finding` 的生产产生点只有 **Plan 档** ⇒ 桌面「审批」面板在默认档位下**没有产生方**。
+- ⛔ **MCP 执行面未通**：MCP 工具**不进模型 tool schema**（`nt_http_engine::tool_schemas` 是硬编码字面量），
+  且本地插件调用走 `nt_plugins::invoke`（裸 spawn，非 JSON-RPC）⇒ 「配了 mcp.json 也用不了」是**结构性**缺口，不是接线遗漏。
+- ⛔ `compaction_head_seq` 仍无生产方（本轮用「每轮机械摘要」替代持久化压缩）。
+
 ## 4. 正在改的文件（逐个列）
 
 > **P0 收口轮（2026-10-20 上午～中午）新增并已入库**（§3.12）：
@@ -311,7 +341,7 @@
 | P1-1 | **跨轮工具记忆** | ✅ **已落地（`3aad9a6ff`，见 §3.13）**：新表 `convo_tool_facts` + `nt_tool_memory::facts_block` 纯文本注入 + agent 层记录 | 1199/0 绿 + 变异证据两处见红 |
 | P1-2 | **重新生成 / 编辑消息** | 🟡 **一半已落地（`168bacf0e`，见 §3.14）**：重新生成（regenerate）已完成（存储 2 接口 + `chat_regenerate_stream` + UI 按钮 + 41/41 绿）；**编辑用户消息（P1-2b）未做** | 剩余：改写历史行 + 重跑，语义更重 |
 | P1-3 | **会话生命周期与分页** | `nt_store_convos.rs::list_conversations()` 返回全量（无 limit/offset）；桌面 `convo_list` 一次性投影 | 会话列表分页（游标或 limit/offset）+ 归档/删除入口 |
-| P1-4 | **per-app 审批** | 审批面已有 `decide_at`（桌面 `approvals_pending` + `decide`），但授权粒度是「一次一动作」 | 授权按应用/命令前缀记住，跨轮复用；UI 能查看/撤销既有授权 |
+| P1-4 | **per-app 审批** | ⛔ **裁决重定向**（2026-10-20）：先建「挂批→批→消费」闭环（当前**整环不存在**，见 §3.15 诚实边界），再做持久授权；`always_allow` 旧裁决在闭环前**保持**（无门的白名单是摆设） | 闭环判据：桌面发一条会 Ask 的调用 ⇒ 面板出现该条 ⇒ 点允许 ⇒ 下一轮真执行且 ledger 有 decision 行 |
 | P1-5 | **panic 隔离** | 本轮 `rg -n catch_unwind crates/neotrix-neobot/src` **0 命中**（口径：仅该目录，未全仓复核）⇒ 工具 panic 会带走进程 | 工具执行边界有 `catch_unwind` 兜底 ⇒ 面板显示该次失败而非整窗消失（需补变异证据） |
 | P1-6 | **会话压缩** | `messages` 表已有 compaction 头字段（`latest_compaction_head`），但**仓内无生产方**（`history_seed` 也还没用它） | 超阈值自动摘要 + `history_seed` 走压缩头，**摘要可见可追** |
 | P1-7 | **直接多模态** | 附件目前只进**文本/工具提示**（`nt_attachment_context`）；`nt_qwen_mm` 已有本地多模态引擎面，但**图片不进模型请求** | 视觉端点下把图片本体按多模态消息发出（非仅提示） |
