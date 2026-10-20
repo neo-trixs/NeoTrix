@@ -65,10 +65,10 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **A2** ✅ | `recent_event_count` 名不符实：恒等于 `mars_system1_activations + mars_bridge_hits` | 字段名与赋值表达式语义一致（改名或补真实来源），并在 `consciousness_status` 输出侧标注口径 | `consciousness_core/core.rs:441` |
 | **A3** ✅ | `compliance_execution_count` 名不符实：恒等于 `governance_constitution_count`（宪法**条数**，非执行次数） | 同上 | `consciousness_core/core.rs:443` |
 | **A4** ✅ | 后台树不落盘：`persist_snapshot` 仅 CORE 调用 ⇒ 600s 后台树的 phi/趋势不跨进程存活 | ①`rg -n 'persist_snapshot' neotrix-core/src` 出现后台 tick 调用点；②重启进程后 phi 从落盘值恢复（e2e：写 → 重启 → 读） | ✅ 已落地（`4b90fec83`）：独立键 `consciousness/background_tree`（**不与 CORE 树的 `consciousness/core` 抢键** —— 那是另一棵树）+ 首次 tick 惰性复原（构造器不做 KB I/O） |
-| **A5** ⏳ | BMonitor→SEAL 果实通道缺失：tick 里 `brain._consciousness_fruits = new_fruits;` 被注释（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上） | tick 后 SEAL 果实计数增长（单测断言前后差） | `nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs` |
+| **A5** ✅ | BMonitor→SEAL 果实通道缺失：tick 里 `brain._consciousness_fruits = new_fruits;` 被注释（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上） | tick 后 SEAL 果实计数增长（单测断言前后差） | `nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs` |
 | **A6** ✅ | `tree.kb` 零读取：「树持有 KB」目前只是结构位 | ①`rg -c '\.kb\b' nt_core_consciousness_tree/lifecycle.rs` 命中 > 0（接线）或字段退役（记 API break） | `lifecycle.rs`（实测 0 命中，rg 退出码 1） |
 | **A7** ✅（复核完成） | 五个「只写键」逐键复核：`gold_standard` / `phi_report` / `trends` / `conversation` / `blind_spots` | 每键给出**读点计数**（`rg -c` 无截断）+ 结论：有读点 ⇒ 记接线位置；无读点 ⇒ 标注只写或退役 | 复核口径（**必须先剥注释**）：`kv_set/kv_put` vs `kv_get/kv_list/kv_scan/scan_values` 全枚举 ⇒ **写 47 键 / 读 13 键 / 只写 40 键**；先前的「conversation 有读点」是**注释里的 kv_get** 造成的假读点 ⇒ 原始映射对 conversation 的判断是对的 |
-| **A8** ⬜（A7 转出） | **只写键逐个处置**（写而无人读 ⇒ 要么接读点、要么停写、要么标注）。意识域候选：`gold_standard`（`nt_awareness.rs:91`）· `phi_report`（`:73`）· `trends`（`:102`）· `blind_spots`（`:136`）· `intra_reflection`（`:169`）· `write_guard_audit`（`nt_audit.rs:371`）· `experience`（`nt_core_rule_memory.rs:1067`）· `rule`（`consciousness_bridge.rs:304`）· `conversation`（`:117`） | 每键一条结论文档化（接线位置 / 停写 / 只读标注） | ⚠️ **判据警告**：字面量匹配会**高估**「只写」——全仓有 **96 处动态键**调用（键非字面量，如 `kv_get(conn,"consciousness",branch_key)`、`kv_get(&conn,ns,"hub")`），它们可能读回上述任意键 ⇒ **下结论前必须逐键核动态读点**，否则就是「用字面量 grep 下整体断言」 |
+| **A8** ✅（复核+接线） | **只写键逐个处置**（写而无人读 ⇒ 要么接读点、要么停写、要么标注）。意识域候选：`gold_standard`（`nt_awareness.rs:91`）· `phi_report`（`:73`）· `trends`（`:102`）· `blind_spots`（`:136`）· `intra_reflection`（`:169`）· `write_guard_audit`（`nt_audit.rs:371`）· `experience`（`nt_core_rule_memory.rs:1067`）· `rule`（`consciousness_bridge.rs:304`）· `conversation`（`:117`） | 每键一条结论文档化（接线位置 / 停写 / 只读标注） | ⚠️ **判据警告**：字面量匹配会**高估**「只写」——全仓有 **96 处动态键**调用（键非字面量，如 `kv_get(conn,"consciousness",branch_key)`、`kv_get(&conn,ns,"hub")`），它们可能读回上述任意键 ⇒ **下结论前必须逐键核动态读点**，否则就是「用字面量 grep 下整体断言」。✅ 已落地：`experience` / `rule` **改判不是只写键**（namespace 整体有读者）；真正值无人读的是 **7 个**（phi_report · gold_standard · trends · blind_spots · intra_reflection · conversation · write_guard_audit）⇒ 已由 MCP `consciousness_status` 的 **`awareness` 块**消费（给读者，不是停写） |
 
 ### 2.2 B 组｜需专用窗口 / 专用资源（本窗资源不足或不应并行）
 
@@ -153,7 +153,10 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | A7 | ✅ 复核完成（结论转 A8） | — |
 | D1（NtSecrets 形态） | ✅ 已选 A 并接线 | `4b90fec83` |
 | D2（ApprovalManager 三前提） | ✅ 已补齐（含 CLI 通道） | `4b90fec83` |
-| A5 / A8 / B1 / E2 | ⬜ 未动（见各条） | — |
+| A5 | ✅ 已落地并验证 | `624f8459c`（果实真进 SEAL brain；注入失败不推进游标） |
+| A8 | ✅ 复核 + 接线（7 键给读者） | `624f8459c`（MCP 载荷新增 `awareness` 块） |
+| B1 / B2 / B3–B5 / B7 / B8 | ⛔ **明令「勿代修/需冻结窗口」**（§9.7 #2/#4、§9.7 #6 条件未到） | — |
+| E2 | ⛔ 阻塞：TODO.yml 仍含他窗未提交 WIP（不代改、不夹带） | — |
 | B6（bench rc） | ⏳ 第 6 次未取得（见 §2.2） | — |
 
 ---

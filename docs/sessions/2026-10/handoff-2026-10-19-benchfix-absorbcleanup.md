@@ -706,6 +706,56 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 - ⇒ **六次均未取得 bench rc**；结论不变：**bench 需独立机器/低优先级专用窗口**，
   不可与本仓其它构建并发。
 
+---
+
+## §15 执行轮 III（2026-10-20 13:5x–）：A5 + A8 落地（任务清单 A 组收尾）
+
+### 15.1 A5 ✅ BMonitor→SEAL 果实通道：**其实不需要"通道"**
+
+- **事实复核（推翻原判）**：`_consciousness_fruits` 字段在 **SEAL 自己的 brain** 上
+  （`l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/loop_impl/core.rs:174`，`pub(crate)`），
+  而背景环持有的**正是同一个 brain**（`BackgroundLoop::brain: Arc<RwLock<SelfIteratingBrain>>`，
+  `nt_mind_background_loop/mod.rs:65`）⇒ **直接写即可，不需要跨模块通道**。
+  此前那行被注释的理由（「field not available on BMonitor — using tree.fruits directly」）
+  **已过期**：BMonitor ≠ SEAL brain，但背景环手里有后者。
+- **落法**：tick 里 `self.brain.try_write()` → `brain._consciousness_fruits.extend(new_fruits)`。
+- **失败不丢果实**：注入失败（锁占用）**不推进** `last_consumed_fruit_cycle` ⇒ 下一 tick
+  重带这批果实（宁可重复一次，也不静默丢）。
+- **消费侧不变**：`pipeline/nt_wrapper_stages.rs:258`
+  `ProcessStage::extract_from_consciousness_tree(&brain._consciousness_fruits)` → `:269` `clear()`
+  ⇒ 不会无界增长。
+
+### 15.3 本轮验证（干净 worktree `nt_wt_c` @ `b2468cf0c` + 独立 `CARGO_TARGET_DIR`）
+
+| 项 | 结果 |
+|---|---|
+| `cargo check -p neotrix --lib` | **rc=0** |
+| `cargo check -p neotrix --bin neotrix` | **rc=0** |
+| `cargo test -p neotrix --lib consciousness_core` | **45 passed / 0 failed** |
+| `cargo test -p neotrix --lib soil_projection` | **3 passed / 0 failed** |
+| `cargo test -p neotrix --bin neotrix` | **69 passed / 0 failed** |
+| `cargo test -p neotrix --test nt_mcp_server_e2e` | **3 passed / 0 failed** |
+| 门 | layer-deps **PASS(0 violations)** · lock-audit 0 · silent-failure PASS · entrypoints 0 · unwired 190=基线 · capability-liveness 0 |
+
+### 15.2 A8 ✅「写而值无人读」的 7 键：给它们**真实读者**（不是停写）
+
+- **复核口径（三重）**：去注释后的字面量匹配 + 动态键读点 + **按命名空间的整扫**。
+  ⇒ 原候选表有两处误判，已改判：
+  - `experience`（`nt_core_rule_memory.rs:1067`）⇒ **不是**只写键：整个 namespace 被
+    `kv_list("experience")`（`kb_kv.rs:32`）、`nt_absorb_mapper.rs:221`、`cad_absorb.rs:26` 读。
+  - `rule`（`consciousness_bridge.rs:304`）⇒ **不是**只写键：`NS_RULE` 有读者
+    （`nt_core_rule_memory.rs:29`）。
+  - 真正「**值**无人读」的是 **7 个**：`phi_report` / `gold_standard` / `trends` /
+    `blind_spots` / `intra_reflection` / `conversation`（awareness handler 每 tick 写）
+    + `write_guard_audit`（audit handler）—— 唯一按命名空间整扫的 `galaxy_hygiene:237`
+    **只挑「hub 形状」的值**（`v.get("hub") / v.get("identity")`）⇒ 这些键的值一直没人读。
+- **修法（给读者，不是停写）**：`kb_persistence::load_awareness_reports()` 读这 7 键
+  → MCP `consciousness_status` 载荷新增 **`awareness` 块** ⇒ 每 tick 的写有了真实消费者
+  （与本轮 A4「写必须有读」同一判据）。
+- **附带修说谎注释**：`nt_core_consciousness_tree/types.rs` 的
+  「对话养料 — background_loop 每 tick 从 KB `kv_get("consciousness","conversation")` 回填」
+  **不实**（实际读的是 `kb.get_evolution_history(200)`，另一条 API）⇒ 改为真实口径。
+
 ### 14.5 本轮验证（干净 worktree `nt_wt_b` @ `c79c71ec8` + 独立 `CARGO_TARGET_DIR`）
 
 | 项 | 结果 |
