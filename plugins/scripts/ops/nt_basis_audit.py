@@ -814,6 +814,9 @@ def run_selftest() -> int:
             }
         )
 
+    def basis_decrease(basis: dict[str, Any]) -> None:
+        basis["laws"].pop()
+
     def baseline_swap(baseline: dict[str, Any]) -> None:
         baseline["primitive_ids"] = ["p.ghost"]
 
@@ -840,6 +843,7 @@ def run_selftest() -> int:
         _selftest_case("unknown-kind", "kind 不在 effect_kinds/pure 中", mutate_basis=unknown_kind),
         _selftest_case("missing-evidence", "evidence 路径不存在", mutate_basis=missing_evidence),
         _selftest_case("basis-expansion", "H_basis 扩张", mutate_basis=basis_expansion),
+        _selftest_case("basis-decrease", "H_basis 下降", mutate_basis=basis_decrease),
         _selftest_case("baseline-swap", "primitive_ids 与 baseline 不一致", mutate_baseline=baseline_swap),
         _selftest_case("recipe-unknown-ref", "basis_ref 不在基中", mutate_cells=unknown_basis_ref),
         _selftest_case("missing-license", "license 必填且非空", mutate_cells=missing_license),
