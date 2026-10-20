@@ -294,6 +294,11 @@ impl NtRepaintScheduler {
 /// （`Preset::Plan`，fail-closed）。
 pub struct NtAgentGate {
     idx: AtomicU8,
+    /// 权限上限（裁决 N3，2026-10-20）：子会话**只许收窄、不许提权**。
+    ///
+    /// `Some(parent_preset)` ⇒ 本门下画像的 preset 不得宽于它（`profile()` 只做收窄，
+    /// 不会把子画像放宽）。`None`＝无上限（主会话路径，行为不变）。
+    cap: Option<Preset>,
 }
 
 impl NtAgentGate {
@@ -301,6 +306,15 @@ impl NtAgentGate {
     pub fn new(idx: u8) -> Self {
         Self {
             idx: AtomicU8::new(idx),
+            cap: None,
+        }
+    }
+
+    /// 建门并带**权限上限**（子会话继承父会话档位时用；见结构体注）。
+    pub fn with_cap(idx: u8, cap: Preset) -> Self {
+        Self {
+            idx: AtomicU8::new(idx),
+            cap: Some(cap),
         }
     }
 
@@ -315,8 +329,14 @@ impl NtAgentGate {
     }
 
     /// 读生效画像；越界 ⇒ `None`（调用方 fail-closed）。
+    ///
+    /// 带上限时**只收窄不放宽**（`narrowed_to`）：子画像本来更宽 ⇒ 被压到上限档。
     pub fn profile(&self) -> Option<AgentProfile> {
-        builtin_at(self.get())
+        let mut p = builtin_at(self.get())?;
+        if let Some(cap) = self.cap {
+            p.preset = p.preset.narrowed_to(cap);
+        }
+        Some(p)
     }
 }
 
@@ -1561,6 +1581,10 @@ pub fn run_tui_session(
     // `NtInnerLoop`＋自己的通道与画像门；无 sink＝流式不并网，见 §T4-7-1）。
     let spawner_ask = ask.clone();
     let spawner_ev = ev_tx.clone();
+    // N3（2026-10-20）：子会话**只许收窄、不许提权** —— 此前子门直接用**子画像自己的
+    // 下标**（`builtin_index(profile.name)`）⇒ 父=plan ＋ 子=general(FullAccess) 时
+    // **子比父宽**（真实提权路径）。现把**父会话当前生效档位**作为子门的上限。
+    let spawner_parent_gate = agent_gate.clone();
     let agent_spawner: NtAgentSpawner =
         Box::new(move |profile: &AgentProfile, goal_text: &str| {
             let (child_rep_tx, child_rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
@@ -1568,9 +1592,12 @@ pub fn run_tui_session(
             let name = profile.name.to_string();
             let goal_owned = goal_text.to_string();
             let steps_cap = effective_steps(profile, max_rounds);
-            let child_gate = Arc::new(NtAgentGate::new(
-                builtin_index(profile.name).unwrap_or(0),
-            ));
+            let child_idx = builtin_index(profile.name).unwrap_or(0);
+            // 父门读不到画像（越界/未接线）⇒ **不设上限**（保持旧行为，不引入新阻塞）。
+            let child_gate = Arc::new(match spawner_parent_gate.profile() {
+                Some(parent) => NtAgentGate::with_cap(child_idx, parent.preset),
+                None => NtAgentGate::new(child_idx),
+            });
             let child_ask = spawner_ask.clone();
             let child_ev = spawner_ev.clone();
             let child_name = name.clone();
@@ -5815,6 +5842,35 @@ mod tests {
         );
         // 越界 fail-closed：None（prompt 门处取最严 Preset::Plan）。
         assert!(NtAgentGate::new(200).profile().is_none());
+
+    /// N3（2026-10-20）：子会话门**只许收窄、不许提权**。
+    /// 回归钉：父=plan（Plan）＋ 子=general（FullAccess）⇒ 子门读出的 preset 必须是 Plan。
+    #[test]
+    fn child_gate_cannot_widen_beyond_parent_preset() {
+        let parent_idx = builtin_index("plan").expect("builtin plan");
+        let child_idx = builtin_index("general").expect("builtin general");
+        // 子画像本身是 FullAccess
+        assert_eq!(
+            NtAgentGate::new(child_idx).profile().map(|p| p.preset),
+            Some(Preset::FullAccess)
+        );
+        // 带父上限（Plan）⇒ 子门被压到 Plan（**提权被拒**）
+        assert_eq!(
+            NtAgentGate::with_cap(child_idx, Preset::Plan)
+                .profile()
+                .map(|p| p.preset),
+            Some(Preset::Plan)
+        );
+        // 上限比子宽（Standard）⇒ 不放宽，仍是 FullAccess
+        assert_eq!(
+            NtAgentGate::with_cap(child_idx, Preset::Standard)
+                .profile()
+                .map(|p| p.preset),
+            Some(Preset::FullAccess)
+        );
+        let _ = parent_idx;
+    }
+
     }
 
     // --- T9：布局与补全四件（DESIGN-NEOCODE-T9-LAYOUT-2026-10-18） ------------

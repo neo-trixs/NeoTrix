@@ -42,6 +42,28 @@ pub enum Preset {
 }
 
 impl Preset {
+    /// 权限宽窄序（**窄 → 宽**）：`Plan` < `Standard` < `FullAccess`。
+    ///
+    /// 2026-10-20（裁决 N3）：子会话**只许收窄、不许提权** ⇒ 需要一个可比较的序。
+    pub fn rank(self) -> u8 {
+        match self {
+            Preset::Plan => 0,
+            Preset::Standard => 1,
+            Preset::FullAccess => 2,
+        }
+    }
+
+    /// 收窄到不超过 `parent` 的档（**只许收窄**）。
+    ///
+    /// 规则：子档已不比父宽 ⇒ 原样返回；否则降到父档（父=Plan ⇒ 子必 Plan）。
+    pub fn narrowed_to(self, parent: Self) -> Self {
+        if self.rank() <= parent.rank() {
+            self
+        } else {
+            parent
+        }
+    }
+
     /// 稳定键（供配置面读写）。
     pub fn key(self) -> &'static str {
         match self {
@@ -555,6 +577,30 @@ pub fn gate_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preset_rank_orders_narrow_to_wide() {
+        use super::Preset;
+        assert!(Preset::Plan.rank() < Preset::Standard.rank());
+        assert!(Preset::Standard.rank() < Preset::FullAccess.rank());
+    }
+
+    #[test]
+    fn preset_narrowed_to_only_narrows_never_widens() {
+        use super::Preset;
+        // 子不比父宽 ⇒ 原样
+        assert_eq!(Preset::Plan.narrowed_to(Preset::Standard), Preset::Plan);
+        assert_eq!(
+            Preset::Standard.narrowed_to(Preset::FullAccess),
+            Preset::Standard
+        );
+        // 子比父宽 ⇒ 降到父档（**提权被拒**）
+        assert_eq!(
+            Preset::FullAccess.narrowed_to(Preset::Standard),
+            Preset::Standard
+        );
+        assert_eq!(Preset::FullAccess.narrowed_to(Preset::Plan), Preset::Plan);
+    }
+
     use super::*;
 
     // ── 预设 ───────────────────────────────────────────────────────────
