@@ -159,7 +159,7 @@
 | | 文档陈旧路径 | DSH 交付物 `l1_action/nt_neocli/*` 已于 10-18 全删（T10 `3f1c2fe32`） | S | 文档仍列 ⇒ 现役入口＝`nt-neocode` |
 | **F 上游余量** | dsh-TUI interaction | 上游 913 行「剩余 ~240 行」未续取 | M | 融合任务清单 §6 |
 | | Z-props ×3 | 指令上限 / SSRF / scheduling | — | PROPOSED，未拍板 |
-| | P2-1 | serve 注册点不一致（`rg` 空） | M | OPEN |
+| | P2-1 | serve 注册点不一致（`rg` 空） | M | ✅ **已关**（`1264a0dd9`，2026-10-20 12:20）—— `nt_crystal_serve.rs::real_main` 已调 `register_all_crystal_plugins()`；`nt_registry_audit.py` PASS（impls=71 registered=71 declared=71 files=71）⇒ **原判「OPEN」已过期** |
 | | Phase 3c | `nt_tui_app` ALLOW | M | DESIGN-ONLY（不可验证故不动码） |
 | | Phase 4 | 删死代码 | M | DEFERRED（需全树绿＋all-targets） |
 

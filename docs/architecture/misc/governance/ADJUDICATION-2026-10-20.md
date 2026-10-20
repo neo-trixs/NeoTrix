@@ -95,3 +95,14 @@ CC-H7/H8 之外的 skill 家族扩张 · `visible_tools` 零消费者硬接。
   `NEOCODE-MATURITY-REFRESH-2026-10-20.md` §3.1 A/C/E 组 · 各源 handoff 的「未做」行。
 - **复审机制**：每条都有触发器；触发即重开该条并**书面记推翻理由**（不静默沿用、不删原判）。
 - 本篇不产生代码；建议 1（勘误）可由任一窗立刻执行，建议 2 需单窗专做，其余按波次推进。
+
+---
+
+> ## ⛔ 勘误（2026-10-20 15:1x–15:3x；**原判全部保留**，此处为更新判）
+>
+> | 条目 | 原判 | 更新判（证据） |
+> |---|---|---|
+> | **F7** serve 注册点 | 「**做**（S：`rg` 空＝注册点真缺）」 | ✅ **已关** —— `1264a0dd9`（2026-10-20 12:20，早于本裁决书 14:23 ⇒ 本书该判**陈旧**）：`nt_crystal_serve.rs::real_main` 已调 `register_all_crystal_plugins()`（唯一登记点 71 个），`/v1/capabilities` 读同一进程注册表；门 `nt_registry_audit.py` ⇒ PASS（impls=71 registered=71 declared=71 files=71）。**勿动 serve 代码**（capability 面近 5 笔提交，他窗在动） |
+> | **D7** 描述过滤（deny 即隐藏） | 「**做**（M：helper 已落，缺消费）」 | ⛔ **改判为「不接线（记账）」** —— 复核：`visible_tools` helper 已在 `nt_neocode_agent.rs:198-203`，但**生产零消费者**；更关键：**缺 deny 源**（`PermissionSystem::set()` 零调用方；配置 `[rules] deny` 用 Claude 名 `Bash`/`Exec`，与 agent 侧小写名**不同名空间**）⇒ 只加 retain 是**假接线**（永不命中）。按本裁决书自己的「不做清单：零消费者硬接」⇒ 维持不接线，登记为已知未接线面（后续要接须**先有 deny 源 + 单一真源映射表**） |
+> | **OC-7** steps 上限 | 「**做**（M：画像字段已在，执行面未接）」 | ◐ **改判为「表已接，主会话待动态 cap（记账）」** —— 复核：画像表**已被读**（`nt_tui_app.rs` 的 `effective_steps(profile, max_rounds)`，**子会话**已用；`steps` 的唯一生产读点＝子会话）；主会话轮数在 L5 `NtInnerLoop`（构造期取 `max_rounds`，轮循环按其上界）⇒ **静态接线无效**（构造时门恒 0）；要真接需 L5 动态 cap（量级 M，且须先给某画像非 None `steps` 才有可观察语义） |
+> | **建议 3 剩余** | 四格全做 | ⇒ 只剩 **N3（子会话权限继承）** 值得做（**真提权路径**：父=plan ＋ 子=general(FullAccess) ⇒ 子比父宽）⇒ 已实施（`Preset::rank`/`narrowed_to` ＋ `NtAgentGate::with_cap` ＋ 回归钉） |
