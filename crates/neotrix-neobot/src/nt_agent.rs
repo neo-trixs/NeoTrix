@@ -1039,7 +1039,11 @@ fn run_loop(
         // 未开始的半截输出不落账（`?` 之前无 ledger/facts 写）。
         let turn = match on_delta.as_mut() {
             Some(callback) => {
-                match engine.run_turn_stream_cancellable(user_text, &history, &mut **callback, Some(stop)) {
+                // P1-5 panic 隔离：引擎适配器（含插件/外部引擎）panic ⇒ 轮级 Err
+                // （桌面显示「失败：…」），而不是整进程死。
+                match crate::nt_panic_guard::guard("engine", || {
+                    engine.run_turn_stream_cancellable(user_text, &history, &mut **callback, Some(stop))
+                }) {
                     Ok(turn) => turn,
                     Err(crate::nt_error::NtBotError::Cancelled(_)) => {
                         stopped_at = Some(usize::from(n));
@@ -1049,7 +1053,9 @@ fn run_loop(
                 }
             }
             None => {
-                match engine.run_turn_with_history_cancellable(user_text, &history, Some(stop)) {
+                match crate::nt_panic_guard::guard("engine", || {
+                    engine.run_turn_with_history_cancellable(user_text, &history, Some(stop))
+                }) {
                     Ok(turn) => turn,
                     Err(crate::nt_error::NtBotError::Cancelled(_)) => {
                         stopped_at = Some(usize::from(n));
@@ -1298,7 +1304,13 @@ fn run_loop(
                     truncated: false,
                 })
             } else if will_execute {
-                let raw = execute_tool(config, engine, call, &mut turn_written, &sink, stop);
+                // P1-5 panic 隔离：工具链上仍有可达的 panic 面（索引/裸切片/expect），
+                // 而 run_loop 之上没有 unwind 边界 ⇒ 一次 panic 带走整个进程。
+                // ⛔ 隔离**不改语义**：panic ⇒ `Err` ⇒ 既有失败路径把它变成
+                // 模型看得见的 `tool error: …`（可换路），不是整轮崩。
+                let raw = crate::nt_panic_guard::guard("tool", || {
+                    execute_tool(config, engine, call, &mut turn_written, &sink, stop)
+                });
                 // NTH-A3 权威传播: 执行点把脊柱标注的取得边界落入证据缓冲
                 // （core 会话结束钩子 pull 走，写进 evidence_ledger）。
                 // 只记**真实执行**（dry-run / 被拒不进本分支 ⇒ 不冒充观察）。
@@ -5941,6 +5953,48 @@ mod tests {
             first.ends_with("刚才那个纪要说了什么"),
             "当前问题必须在最后（事实块是前置上下文）：{first}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// P1-5 panic 隔离接线锁：**引擎 panic** ⇒ 轮级 `Err`（不是进程死）。
+    ///
+    /// 变异证据：去掉 `run_loop` 里的 `nt_panic_guard::guard("engine", …)`
+    /// ⇒ 本测的 panic 会**直接把测试进程带走**（红，且是「进程崩」式红 ——
+    /// 那正是产品端的故障形态）。
+    #[test]
+    fn engine_panic_becomes_turn_error_not_process_death() {
+        struct PanicEngine;
+        impl crate::nt_engine::EngineAdapter for PanicEngine {
+            fn engine_id(&self) -> &str {
+                "panic-engine"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("panic-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                panic!("engine boom");
+            }
+            fn run_turn_with_history(
+                &self,
+                prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.run_turn(prompt, &[])
+            }
+        }
+        let (dir, config) = cancel_fixture("panic-engine", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = PanicEngine;
+        let ctx = farm_ctx(&store, &config, &engine);
+        let err = super::run_local_turn_cancellable(&ctx, None, None, None)
+            .expect_err("引擎 panic 必须转成轮级 Err");
+        let text = err.to_string();
+        assert!(text.contains("panicked"), "错误要说清是 panic：{text}");
+        assert!(text.contains("engine boom"), "panic 原文要能被看见：{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

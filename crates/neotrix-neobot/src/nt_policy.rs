@@ -97,12 +97,33 @@ fn ask(rule: &str, reason: &str) -> PolicyDecision {
 /// 任何判定语义；读数用 `policy_decision_counts()`（累计值，进程级）。
 pub fn evaluate_policy(ctx: &PolicyContext) -> PolicyDecision {
     let decision = evaluate_policy_inner(ctx);
-    match &decision {
-        PolicyDecision::Allow => POLICY_ALLOW_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        PolicyDecision::Deny { .. } => POLICY_DENY_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        PolicyDecision::Ask { .. } => POLICY_ASK_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-    };
+    let (a, d, k) = counter_delta(&decision);
+    use std::sync::atomic::Ordering::Relaxed;
+    if a > 0 {
+        POLICY_ALLOW_COUNT.fetch_add(a, Relaxed);
+    }
+    if d > 0 {
+        POLICY_DENY_COUNT.fetch_add(d, Relaxed);
+    }
+    if k > 0 {
+        POLICY_ASK_COUNT.fetch_add(k, Relaxed);
+    }
     decision
+}
+
+/// 决策 ⇒ 计数增量 `(allow, deny, ask)`（**纯函数**）。
+///
+/// 为什么单列：全局计数器是**进程级**的，而 `cargo test` 并行跑 ⇒ 别的用例
+/// 会在我们两次读数之间搬动计数 ⇒ 「恰好各 +1」的等值断言是**结构性的 flake**
+/// （2026-10-20 实测：`nt_policy::tests::decision_counters_track_all_three_outcomes`
+/// 约 1/3 概率随机红，理由是并行用例多 bump 了一格 deny）。
+/// ⇒ 映射逻辑放这里做**确定性**断言，生产接线（全局计数器）另用「至少 +1」断言。
+fn counter_delta(decision: &PolicyDecision) -> (u64, u64, u64) {
+    match decision {
+        PolicyDecision::Allow => (1, 0, 0),
+        PolicyDecision::Deny { .. } => (0, 1, 0),
+        PolicyDecision::Ask { .. } => (0, 0, 1),
+    }
 }
 
 static POLICY_ALLOW_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1001,22 +1022,43 @@ mod tests {
     /// 非原子（e.g. Cell）⇒ 编译直接红（`&` 方法里可变借用）。
     #[test]
     fn decision_counters_track_all_three_outcomes() {
+        // ① 纯映射（确定性）：三态各只 +1 自己那一格。
+        assert_eq!(super::counter_delta(&PolicyDecision::Allow), (1, 0, 0));
+        assert_eq!(
+            super::counter_delta(&PolicyDecision::Deny {
+                rule: "r".to_owned(),
+                reason: "x".to_owned()
+            }),
+            (0, 1, 0)
+        );
+        assert_eq!(
+            super::counter_delta(&PolicyDecision::Ask {
+                rule: "r".to_owned(),
+                reason: "x".to_owned()
+            }),
+            (0, 0, 1)
+        );
+        // ② 生产接线（抗并行污染）：**自己这一格至少 +1**。
+        //    ⛔ 不能用「恰好 +1」的等值断言：全局计数器是进程级的，
+        //    并行用例会搬动它 ⇒ 那是本用例长期随机红的根因（2026-10-20 实测）。
         let (a0, d0, k0) = super::policy_decision_counts();
-        // Allow：纯协议工具放行。
         assert!(matches!(
             evaluate_policy(&ctx(ToolName::SetTurnStatus)),
             PolicyDecision::Allow
         ));
-        // Deny：未知工具兜底拒。
+        let (a1, d1, k1) = super::policy_decision_counts();
+        assert!(a1 >= a0 + 1, "Allow 必须计数：{a0} -> {a1}");
+        let c = PolicyContext { command: Some("rm foo".into()), ..ctx(ToolName::Bash) };
+        assert!(matches!(evaluate_policy(&c), PolicyDecision::Ask { .. }));
+        let (a2, d2, k2) = super::policy_decision_counts();
+        assert!(k2 >= k1 + 1, "Ask 必须计数：{k1} -> {k2}");
         assert!(matches!(
             evaluate_policy(&ctx(ToolName::Unknown("nope".into()))),
             PolicyDecision::Deny { .. }
         ));
-        // Ask：bash 非 allowlist（⑦默认问）。
-        let c = PolicyContext { command: Some("rm foo".into()), ..ctx(ToolName::Bash) };
-        assert!(matches!(evaluate_policy(&c), PolicyDecision::Ask { .. }));
-        let (a1, d1, k1) = super::policy_decision_counts();
-        assert_eq!((a1 - a0, d1 - d0, k1 - k0), (1, 1, 1), "三态差值必须各 +1");
+        let (a3, d3, k3) = super::policy_decision_counts();
+        assert!(d3 >= d2 + 1, "Deny 必须计数：{d2} -> {d3}");
+        let _ = (a2, d2, k3);
     }
 
     /// ⑦ bash 默认问：allowlist 内放行，其余 Ask，越狱针仍优先拒。

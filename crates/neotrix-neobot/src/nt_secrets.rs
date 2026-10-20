@@ -198,28 +198,29 @@ pub fn provider_key_present(provider_name: &str, key_env: &str) -> bool {
 pub fn redact_excerpt(text: &str) -> String {
     use regex::Regex;
     use std::sync::OnceLock;
+    /// 三个常量模式（模式常量 ⇒ 编译结果恒定；`redact_excerpt_涂掉密钥形态且不动普通文本`
+    /// 这条测试会在「模式装不全」时变红 ⇒ 兜底路径不会被静默走到）。
+    const SK: &str = r"(?i)\bsk-[A-Za-z0-9_\-]{8,}";
+    const BEARER: &str = r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}";
+    const KV: &str = r#"(?i)\b(api[_-]?key|access[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*"?[^\s"',;]{4,}"?"#;
     static PATTERNS: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
     let patterns = PATTERNS.get_or_init(|| {
-        vec![
-            (
-                Regex::new(r"(?i)\bsk-[A-Za-z0-9_\-]{8,}").expect("sk 模式"),
-                "«redacted»",
-            ),
-            (
-                Regex::new(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}").expect("bearer 模式"),
-                "Bearer «redacted»",
-            ),
-            (
-                Regex::new(
-                    r#"(?i)\b(api[_-]?key|access[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*"?[^\s"',;]{4,}"?"#,
-                )
-                .expect("键值对模式"),
-                "$1=«redacted»",
-            ),
+        [
+            (SK, "«redacted»"),
+            (BEARER, "Bearer «redacted»"),
+            (KV, "$1=«redacted»"),
         ]
+        .into_iter()
+        .filter_map(|(p, repl)| Regex::new(p).ok().map(|re| (re, repl)))
+        .collect()
     });
+    if patterns.len() < 3 {
+        // ⛔ fail-closed：遮蔽规则没装全 ⇒ 整段涂掉（宁可多涂，不漏密钥）。
+        //    （生产代码禁 `expect` ⇒ 这里不能「模式编译失败就崩」）
+        return "«redacted»".to_owned();
+    }
     let mut out = text.to_owned();
-    for (re, repl) in patterns {
+    for (re, repl) in patterns.iter() {
         out = re.replace_all(&out, *repl).into_owned();
     }
     out
