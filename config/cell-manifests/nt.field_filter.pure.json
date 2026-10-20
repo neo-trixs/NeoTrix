@@ -1,0 +1,47 @@
+{
+  "schema": "nt.cell/v1",
+  "id": "nt.field_filter.pure",
+  "version": "1.0.0",
+  "row": "P",
+  "col": "G",
+  "tier": "declarative",
+  "kind": "recipe",
+  "trust": "first-party",
+  "provides": ["field.match.v1"],
+  "requires": [],
+  "contract": {
+    "input": "FieldBag { env: String, region: String, replicas: Number }",
+    "output": "MatchVerdict { match: bool }"
+  },
+  "selftest": "config/cell-selftests/nt.field_filter.pure.json",
+  "term": "p.pure.kernel",
+  "basis_refs": ["p.pure.kernel"],
+  "pipeline": [
+    {
+      "op": "field_match",
+      "field": "env",
+      "cmp": "equals",
+      "value": "prod"
+    },
+    {
+      "op": "field_match",
+      "field": "region",
+      "cmp": "in",
+      "value": ["cn-east", "sg-east"]
+    },
+    {
+      "op": "field_match",
+      "field": "replicas",
+      "cmp": "gte",
+      "value": 2
+    }
+  ],
+  "fallback": "deny",
+  "cache": {"ttl_s": 60, "evict": "lru"},
+  "cost": {"latency_ms": 0, "tokens": 0},
+  "source_refs": [
+    "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#6.1",
+    "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_data_cell.rs"
+  ],
+  "license": "MIT"
+}

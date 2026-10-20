@@ -1,7 +1,8 @@
-//! DataCell 运行时 —— 有限基 recipe 的首个真执行器（2026-10-20 P1 试点）。
+//! DataCell 运行时 —— 有限基 recipe 的执行器（2026-10-20 P1 试点；P2 补多 op / 配额 / 第二 recipe）。
 //!
 //! ADR：[`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md`]
-//! §6.1（CellManifest）/ §7.2（`check-cell-manifest`）。
+//! §6.1（CellManifest）/ §4.5.7（熵：`H_basis` 主棘轮，`H_cache = |recipes|` 有界）/
+//! §7.2（`check-cell-manifest` / `check-entropy`）。
 //!
 //! ## 为什么需要它
 //!
@@ -10,32 +11,72 @@
 //! **`term = p.pure.kernel` + 封闭 `pipeline` 动词** 真的接进脊柱：
 //! 清单是数据，执行是代码，两者同源可对账。
 //!
-//! ## 首个配方：`nt.flow_filter.pure`
+//! ## pipeline 的组合语义：合取（AND）
 //!
-//! - 复用既有纯谓词 [`super::nt_flow_filter::nt_flow_matches`]（不抄第二份匹配逻辑）；
-//! - 输入 `{port, proto, host}`，输出 `{match: bool}`；
-//! - `p.pure.kernel` 是基里**已有的** pure primitive ⇒ `H_basis` 不增；
-//! - 端口 `flow.match.v1` 是**新契约**，但它是 recipe 的产物，不是新 primitive。
+//! - `pipeline` 是**有序的 op 列表**，每个 op 是**纯谓词**（无副作用、可重放）；
+//! - 所有 op 作用在**同一个输入对象**上（不是流水线的上下传递 —— 没有中间态）；
+//! - 结果**合取**：全部为真 ⇒ `{"match": true}`；**确定**任一为假 ⇒ `{"match": false}`；
+//! - **任一 op 无法判定 ⇒ `Err`**（fail-closed）：把「判不了」说成「不匹配」
+//!   就是冒充「已判过」；只有**确定**为假才允许返回 `match: false`。
+//!   ⇒ 求值**不短路**：即使前面已有假 op，后面的 op 仍要跑完，
+//!   否则「后面的 op 缺字段」会被前面的假掩盖成 `false`。
+//!
+//! ## 动词闭集（纯，闭集，不得随意扩）
+//!
+//! | 动词 | 语义 | 端口 |
+//! |---|---|---|
+//! | `flow_match` | 复用既有纯谓词：port/proto/host 三元组 | `flow.match.v1` |
+//! | `field_match` | 输入对象**某字段**的谓词（`equals`/`in`/`gte`/`lte`/`prefix`/`exists`） | `field.match.v1` |
+//!
+//! 混用两种动词 ⇒ 端口 `flow.field.match.v1`（端口由动词集合唯一决定，见
+//! [`port_for_verbs`]）。
+//!
+//! **闭集纪律**：Python 门 [`plugins/scripts/ops/nt_basis_audit.py`] 与本模块的
+//! [`PURE_OPS`] / [`FIELD_CMP_OPS`] **必须逐字一致**（门会**回读本文件的常量**做交叉
+//! 核对，解析不出来即判红）：清单写新动词而运行时悄悄忽略 ⇒ 假 recipe；
+//! 运行时多认一个动词而门不认 ⇒ 门形同虚设。
+//!
+//! ## `H_cache` 配额（运行期强制，不是台账上的死数字）
+//!
+//! `cache.max_recipes` / `cache.max_ttl_s` 的**唯一来源**是
+//! `config/capability-basis.json`（路径可用环境变量 `NT_CAPABILITY_BASIS` 覆盖）。
+//! - 超配额 ⇒ **整批拒绝装载**（fail-closed），错误里带**具体数字**；
+//! - `cache.ttl_s > max_ttl_s` ⇒ **拒绝该清单**（`Err` 带原因）；
+//! - 基台账读不到 ⇒ **拒绝装载**（不拿硬编码默认值悄悄兜底 —— 那会让
+//!   「配额闸门」在没人注意时变成永远绿灯）。
 //!
 //! ## fail-closed
 //!
-//! 清单缺字段 / 未知 `pipeline.op` / 非 `p.pure.kernel` / 缺 cache /
-//! 输入类型不对 ⇒ 一律 `Err`，绝不返回 `{"match": false}` 冒充「已判过」。
+//! 清单缺字段 / 未知 `pipeline.op` / 未知 op 参数 / 非 `p.pure.kernel` /
+//! 缺 cache / TTL 超限 / 输入类型不对 / 输入缺字段 ⇒ 一律 `Err`，
+//! 绝不返回 `{"match": false}` 冒充「已判过」。
 //!
 //! ## 已知捷径
 //!
-//! `shortcut: 试点不做 memoization` —— `flow_match` 是 O(1) 纯谓词，缓存只会
-//! 增加锁与失效面；清单里的 `cache` 目前是**声明**（schema/H_cache 对账用），
+//! `shortcut: 试点不做 memoization` —— 纯谓词是 O(1)，缓存只会增加锁与失效面；
+//! 清单里的 `cache` 目前是**声明 + 配额闸门**（`ttl_s`/`max_recipes` 已被强制），
 //! 等出现昂贵/非纯 recipe 时再把缓存接到执行路径。
+//!
+//! ## 诚实缺口（不要当成「已完成」）
+//!
+//! - **幻方仍无格子长出来**：两条 recipe 的端口是 `flow.match.v1` / `field.match.v1`，
+//!   与幻方 16 格的端口（`perception.*` / `cognition.*` / `action.*` / `evolution.*`）
+//!   **逐字不同** ⇒ 幻方台账的 `derived` 仍为 0（16 格全是 legacy）。
+//!   要让一格变 `derived`，前提是「某条 recipe 的 provides 与该格 provides 逐字相同
+//!   **且**它真的实现了那个端口的契约」—— 本轮两条 recipe 都不满足 ⇒ **不改台账**。
+//! - **没有 term 类型检查器**：本模块只认 `term = p.pure.kernel` + 封闭动词，
+//!   `seq`/`bind`/`guard` 等法则的项语言检查仍未做（ADR §7.2 的 P2 项）。
+//! - **`requires` 不支持**：纯 recipe 不得声明外部依赖；跨 recipe 组合未实现。
 //!
 //! 注册面：脊柱 id 用 `data-cell::` 前缀（与 `plugin::` 分开，`/reload` 摘
 //! `plugin::` 时不会误摘 DataCell）；插件名录用同一前缀整体替换。
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use nt_core_capability_tree::dispatch::BoxFuture;
 use nt_core_capability_tree::spine::{
@@ -51,10 +92,35 @@ pub const CELL_SCHEMA: &str = "nt.cell/v1";
 pub const PURE_TERM: &str = "p.pure.kernel";
 /// `flow_match` 动词产出的契约端口。
 pub const FLOW_MATCH_PORT: &str = "flow.match.v1";
+/// `field_match` 动词产出的契约端口。
+pub const FIELD_MATCH_PORT: &str = "field.match.v1";
+/// 两种动词混用时的契约端口。
+pub const FLOW_FIELD_MATCH_PORT: &str = "flow.field.match.v1";
 /// 脊柱/名录的 DataCell 命名空间（与 `plugin::` 分开，reload 不互摘）。
 pub const DATA_CELL_NAMESPACE: &str = "data-cell::";
 /// 默认清单目录（相对仓库根；宿主可用 `NT_CELL_MANIFESTS` 覆盖）。
 pub const DEFAULT_CELL_DIR: &str = "config/cell-manifests";
+/// 基台账相对路径（相对仓库根）。
+pub const DEFAULT_BASIS_REL: &str = "config/capability-basis.json";
+/// 基台账路径覆盖环境变量（显式指定 ⇒ 不再回退其它候选，避免掩盖操作者的错）。
+pub const BASIS_ENV: &str = "NT_CAPABILITY_BASIS";
+
+/// 纯 pipeline **动词闭集**（与 `nt_basis_audit.py` 的 `PURE_OPS` 必须逐字一致）。
+///
+/// 任何一侧新增动词都必须**同时**改另一侧并写明理由；否则要么门放行假 recipe，
+/// 要么运行期多认一个门看不见的动词（门形同虚设）。
+pub const PURE_OPS: &[&str] = &["field_match", "flow_match"];
+
+/// `field_match` 的**比较符闭集**（与 `nt_basis_audit.py` 的 `FIELD_CMP_OPS` 必须逐字一致）。
+///
+/// `field_match` 只是**字段谓词**，不是「任意表达式求值」：没有算术、没有函数调用、
+/// 没有正则 —— 有界的比较符集合才可能让门与运行时保持一致。
+pub const FIELD_CMP_OPS: &[&str] = &["equals", "exists", "gte", "in", "lte", "prefix"];
+
+/// `flow_match` op 允许的参数键（三个维度都必须显式写出来，空数组 = 该维不限）。
+const FLOW_MATCH_KEYS: [&str; 3] = ["ports", "protos", "host_prefixes"];
+/// `field_match` op 允许的参数键。
+const FIELD_MATCH_KEYS: [&str; 3] = ["field", "cmp", "value"];
 
 #[derive(Debug, Clone, Deserialize)]
 struct CellContract {
@@ -74,15 +140,15 @@ struct CellCost {
     tokens: f64,
 }
 
+/// 一个 pipeline op 的**原始**形状。
+///
+/// 参数不做 serde 强类型 ⇒ 因为**不同动词的参数集不同**；统一在这里收，
+/// 由 [`build_step`] 按动词逐个校验 ⇒ **未知参数 ⇒ `Err`**（不被悄悄忽略）。
 #[derive(Debug, Clone, Deserialize)]
 struct PipelineOp {
     op: String,
-    #[serde(default)]
-    ports: Vec<u16>,
-    #[serde(default)]
-    protos: Vec<String>,
-    #[serde(default)]
-    host_prefixes: Vec<String>,
+    #[serde(flatten)]
+    params: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -112,17 +178,553 @@ struct CellManifest {
     license: String,
 }
 
-/// 一个可执行的纯 recipe：清单 + 预编译 descriptor + 谓词。
+/// `field_match` 的比较符（闭集，见 [`FIELD_CMP_OPS`]）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FieldCmp {
+    Equals,
+    Exists,
+    Gte,
+    In,
+    Lte,
+    Prefix,
+}
+
+impl FieldCmp {
+    fn parse(raw: &str) -> Result<Self, String> {
+        match raw {
+            "equals" => Ok(Self::Equals),
+            "exists" => Ok(Self::Exists),
+            "gte" => Ok(Self::Gte),
+            "in" => Ok(Self::In),
+            "lte" => Ok(Self::Lte),
+            "prefix" => Ok(Self::Prefix),
+            other => Err(format!(
+                "未知 field_match.cmp={other:?}（闭集只有 {FIELD_CMP_OPS:?}）"
+            )),
+        }
+    }
+
+    /// 闭集名的稳定写法（错误信息里用）。
+    fn name(self) -> &'static str {
+        match self {
+            Self::Equals => "equals",
+            Self::Exists => "exists",
+            Self::Gte => "gte",
+            Self::In => "in",
+            Self::Lte => "lte",
+            Self::Prefix => "prefix",
+        }
+    }
+}
+
+/// 一个字段谓词（`field_match` 的已校验形态）。
+#[derive(Debug, Clone)]
+struct FieldPredicate {
+    field: String,
+    cmp: FieldCmp,
+    /// `exists` 没有比较值 ⇒ `None`。
+    value: Option<Value>,
+}
+
+/// pipeline 的一个步骤（已校验、已编译的纯谓词）。
+#[derive(Debug, Clone)]
+enum PipelineStep {
+    Flow(NtFlowPredicate),
+    Field(FieldPredicate),
+}
+
+/// `H_cache` 配额（**唯一来源** = `config/capability-basis.json` 的 `cache` 段）。
+#[derive(Debug, Clone)]
+pub struct CacheLimits {
+    /// 最多可同时装载的 recipe 数（`H_cache` 上界）。
+    pub max_recipes: usize,
+    /// 单个 recipe 的 `cache.ttl_s` 上界。
+    pub max_ttl_s: u64,
+    /// 淘汰策略（运行期只实现 `lru`）。
+    pub evict: String,
+}
+
+/// 清单发现结果（成功 + 被拒 + 原因）。
+#[derive(Debug, Clone, Default)]
+pub struct CellDiscovery {
+    /// 通过全部校验的清单。
+    pub cells: Vec<DataCell>,
+    /// 被拒的清单数。
+    pub rejected: usize,
+    /// 每条失败原因（可读）。
+    pub failures: Vec<String>,
+}
+
+/// 装载报告（`register_data_cells` 的如实上报）。
+#[derive(Debug, Clone, Default)]
+pub struct CellLoadReport {
+    /// 真正进入脊柱的 DataCell 数。
+    pub loaded: usize,
+    /// 被拒的清单数（校验失败 / 配额整批拒绝）。
+    pub rejected: usize,
+    /// 脊柱登记失败的清单数。
+    pub failed: usize,
+    /// 每条失败原因（可读，含具体数字）。
+    pub failures: Vec<String>,
+}
+
+/// 一个可执行的纯 recipe：清单 + 预编译 descriptor + 谓词步骤。
 #[derive(Debug, Clone)]
 pub struct DataCell {
     manifest: CellManifest,
     descriptor: CapabilityDescriptor,
-    predicate: NtFlowPredicate,
+    /// 全部 pipeline 步骤（合取）。
+    steps: Vec<PipelineStep>,
+    /// 输入允许的字段集合（= 步骤引用的字段并集）。
+    allowed_input_keys: BTreeSet<String>,
+}
+
+/// 端口由**动词集合**唯一决定（清单不能自称别的端口）。
+///
+/// 为什么必须绑定：端口是契约，契约错配 = 调用方拿到错误形状的结果。
+/// 让清单自由声明端口 ⇒ 「清单写 A、执行给 B」这种假 recipe 就能混进来。
+fn port_for_verbs(verbs: &BTreeSet<String>) -> Result<&'static str, String> {
+    let port = if verbs.contains("flow_match") && verbs.contains("field_match") {
+        FLOW_FIELD_MATCH_PORT
+    } else if verbs.contains("flow_match") {
+        FLOW_MATCH_PORT
+    } else if verbs.contains("field_match") {
+        FIELD_MATCH_PORT
+    } else {
+        return Err("pipeline 未声明任何已知动词".to_owned());
+    };
+    Ok(port)
+}
+
+/// JSON 值的「类型名」（用于「类型不符」的 fail-closed 判定）。
+fn json_kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+/// 标量 = 非数组非对象（`equals`/`in` 的比较值只能是标量）。
+fn is_scalar(value: &Value) -> bool {
+    !matches!(value, Value::Array(_) | Value::Object(_))
+}
+
+/// JSON 等价（数字按数值比较，`1` 与 `1.0` 等价；其余按类型严格比较）。
+fn values_equal(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) => match (a.as_f64(), b.as_f64()) {
+            (Some(x), Some(y)) => x == y,
+            _ => a == b,
+        },
+        _ => left == right,
+    }
+}
+
+impl FieldPredicate {
+    /// 对输入对象求值；**无法判定 ⇒ `Err`**（不返回 `false` 蒙混）。
+    fn evaluate(&self, object: &Map<String, Value>) -> Result<bool, String> {
+        let raw = object.get(&self.field).ok_or_else(|| {
+            format!(
+                "input 缺字段 {:?}（field_match 要求字段存在；缺字段不是「不匹配」而是「判不了」）",
+                self.field
+            )
+        })?;
+        match self.cmp {
+            // `exists` = 「该字段必须存在」的存在性守卫；键不在 ⇒ 上面的 `ok_or_else`
+            // 已经 fail-closed ⇒ 这里只可能为真。
+            FieldCmp::Exists => Ok(true),
+            FieldCmp::Equals => {
+                let expected = self
+                    .value
+                    .as_ref()
+                    .ok_or_else(|| "field_match cmp=equals 缺 value（清单损坏）".to_owned())?;
+                if json_kind(raw) != json_kind(expected) {
+                    return Err(format!(
+                        "input.{} 类型不符（清单要求 {}，实得 {}）",
+                        self.field,
+                        json_kind(expected),
+                        json_kind(raw)
+                    ));
+                }
+                Ok(values_equal(raw, expected))
+            }
+            FieldCmp::In => {
+                let expected = self
+                    .value
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "field_match cmp=in 缺 value（清单损坏）".to_owned())?;
+                let kind = expected.first().map(json_kind).unwrap_or("null");
+                if json_kind(raw) != kind {
+                    return Err(format!(
+                        "input.{} 类型不符（清单要求 {} 之一，实得 {}）",
+                        self.field,
+                        kind,
+                        json_kind(raw)
+                    ));
+                }
+                Ok(expected.iter().any(|item| values_equal(item, raw)))
+            }
+            FieldCmp::Gte | FieldCmp::Lte => {
+                let expected = self
+                    .value
+                    .as_ref()
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| "field_match 缺数值 value（清单损坏）".to_owned())?;
+                let actual = raw.as_f64().ok_or_else(|| {
+                    format!(
+                        "input.{} 必须是数字（比较符 {}）",
+                        self.field,
+                        self.cmp.name()
+                    )
+                })?;
+                Ok(if self.cmp == FieldCmp::Gte {
+                    actual >= expected
+                } else {
+                    actual <= expected
+                })
+            }
+            FieldCmp::Prefix => {
+                let expected = self.value.as_ref().and_then(Value::as_str).ok_or_else(|| {
+                    "field_match cmp=prefix 缺字符串 value（清单损坏）".to_owned()
+                })?;
+                let actual = raw
+                    .as_str()
+                    .ok_or_else(|| format!("input.{} 必须是字符串（比较符 prefix）", self.field))?;
+                // 大小写敏感：`prefix` 是精确的前缀谓词（与 `flow_match` 的
+                // 主机前缀大小写不敏感语义不同 ⇒ 这里显式写死并写进文档）。
+                Ok(actual.starts_with(expected))
+            }
+        }
+    }
+}
+
+impl PipelineStep {
+    fn evaluate(&self, object: &Map<String, Value>) -> Result<bool, String> {
+        match self {
+            Self::Flow(predicate) => {
+                let port = object
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| "input.port 必须是 0..65535 的整数".to_owned())?;
+                let port = u16::try_from(port)
+                    .map_err(|_| "input.port 超出 u16 范围（0..65535）".to_owned())?;
+                let proto = object
+                    .get("proto")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "input.proto 必须是字符串".to_owned())?;
+                let host = object
+                    .get("host")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "input.host 必须是字符串".to_owned())?;
+                Ok(nt_flow_matches(port, proto, host, predicate))
+            }
+            Self::Field(field) => field.evaluate(object),
+        }
+    }
+}
+
+/// 拒绝 op 里的未知参数（清单多写一个键 ⇒ 拒绝，不「悄悄忽略」）。
+fn reject_unknown_params(
+    op: &PipelineOp,
+    allowed: &[&str],
+    cell_id: &str,
+    index: usize,
+) -> Result<(), String> {
+    let extra: Vec<&str> = op
+        .params
+        .keys()
+        .filter(|key| !allowed.contains(&key.as_str()))
+        .map(String::as_str)
+        .collect();
+    if extra.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "DataCell {cell_id} pipeline[{index}]（op={}）含未知参数: {:?}（允许 {:?}）",
+        op.op, extra, allowed
+    ))
+}
+
+/// 校验并编译 `field_match` 的比较值形状（装载期 ⇒ 清单坏在装载期暴露，不在运行期）。
+fn validate_field_value(cmp: FieldCmp, value: Option<&Value>) -> Result<(), String> {
+    match cmp {
+        FieldCmp::Exists => {
+            if value.is_some() {
+                return Err("field_match cmp=exists 不得带 value 参数".to_owned());
+            }
+            Ok(())
+        }
+        FieldCmp::Equals => {
+            let value =
+                value.ok_or_else(|| "field_match cmp=equals 必须带 value 参数".to_owned())?;
+            if !is_scalar(value) {
+                return Err(
+                    "field_match cmp=equals 的 value 必须是标量（字符串/数字/布尔/null）"
+                        .to_owned(),
+                );
+            }
+            Ok(())
+        }
+        FieldCmp::In => {
+            let value = value.ok_or_else(|| "field_match cmp=in 必须带 value 参数".to_owned())?;
+            let items = value
+                .as_array()
+                .ok_or_else(|| "field_match cmp=in 的 value 必须是数组".to_owned())?;
+            if items.is_empty() {
+                return Err("field_match cmp=in 的 value 数组不得为空".to_owned());
+            }
+            if !items.iter().all(is_scalar) {
+                return Err("field_match cmp=in 的 value 数组元素必须是标量".to_owned());
+            }
+            let kinds: BTreeSet<&str> = items.iter().map(json_kind).collect();
+            if kinds.len() > 1 {
+                return Err("field_match cmp=in 的 value 数组元素类型必须一致".to_owned());
+            }
+            Ok(())
+        }
+        FieldCmp::Gte | FieldCmp::Lte => {
+            let value =
+                value.ok_or_else(|| format!("field_match cmp={} 必须带 value 参数", cmp.name()))?;
+            if !value.is_number() {
+                return Err(format!(
+                    "field_match cmp={} 的 value 必须是数字",
+                    cmp.name()
+                ));
+            }
+            Ok(())
+        }
+        FieldCmp::Prefix => {
+            let value =
+                value.ok_or_else(|| "field_match cmp=prefix 必须带 value 参数".to_owned())?;
+            if !value.is_string() {
+                return Err("field_match cmp=prefix 的 value 必须是字符串".to_owned());
+            }
+            Ok(())
+        }
+    }
+}
+
+/// 按动词编译一个 pipeline op；**未知动词 / 未知参数 ⇒ `Err`**。
+fn build_step(op: &PipelineOp, cell_id: &str, index: usize) -> Result<PipelineStep, String> {
+    match op.op.as_str() {
+        "flow_match" => {
+            reject_unknown_params(op, &FLOW_MATCH_KEYS, cell_id, index)?;
+            let ports = op
+                .params
+                .get("ports")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）必须声明 ports（整数数组）"
+                    )
+                })?;
+            let mut port_list = Vec::with_capacity(ports.len());
+            for item in ports {
+                let raw = item.as_u64().ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）ports 必须是 0..65535 的整数"
+                    )
+                })?;
+                let port = u16::try_from(raw).map_err(|_| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）ports 必须是 0..65535 的整数"
+                    )
+                })?;
+                port_list.push(port);
+            }
+            let protos = op
+                .params
+                .get("protos")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）必须声明 protos（字符串数组）"
+                    )
+                })?;
+            let mut proto_list = Vec::with_capacity(protos.len());
+            for item in protos {
+                let text = item.as_str().ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）protos 必须是字符串数组"
+                    )
+                })?;
+                proto_list.push(text.to_owned());
+            }
+            let host_prefixes = op
+                .params
+                .get("host_prefixes")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）必须声明 host_prefixes（字符串数组）"
+                    )
+                })?;
+            let mut host_list = Vec::with_capacity(host_prefixes.len());
+            for item in host_prefixes {
+                let text = item.as_str().ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（flow_match）host_prefixes 必须是字符串数组"
+                    )
+                })?;
+                host_list.push(text.to_owned());
+            }
+            Ok(PipelineStep::Flow(NtFlowPredicate {
+                ports: port_list,
+                protos: proto_list,
+                host_prefixes: host_list,
+            }))
+        }
+        "field_match" => {
+            reject_unknown_params(op, &FIELD_MATCH_KEYS, cell_id, index)?;
+            let field = op
+                .params
+                .get("field")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（field_match）必须声明非空 field"
+                    )
+                })?;
+            let cmp_raw = op
+                .params
+                .get("cmp")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（field_match）必须声明 cmp（闭集 {FIELD_CMP_OPS:?}）"
+                    )
+                })?;
+            let cmp = FieldCmp::parse(cmp_raw)
+                .map_err(|e| format!("DataCell {cell_id} pipeline[{index}]（field_match）{e}"))?;
+            let value = op.params.get("value");
+            validate_field_value(cmp, value)
+                .map_err(|e| format!("DataCell {cell_id} pipeline[{index}]（field_match）{e}"))?;
+            Ok(PipelineStep::Field(FieldPredicate {
+                field: field.to_owned(),
+                cmp,
+                value: value.cloned(),
+            }))
+        }
+        other => Err(format!(
+            "DataCell {cell_id} pipeline[{index}] 未知 pipeline.op={other:?}（闭集只有 {PURE_OPS:?}）"
+        )),
+    }
+}
+
+/// 定位基台账文件。
+///
+/// 顺序：`NT_CAPABILITY_BASIS`（显式覆盖）→ cwd → 可执行文件旁 → 源码树。
+/// 显式覆盖**不回退**：覆盖写错路径时必须报错，不能悄悄换个源继续跑。
+fn find_capability_basis() -> Option<PathBuf> {
+    if let Some(raw) = std::env::var_os(BASIS_ENV) {
+        let trimmed = raw.to_string_lossy().trim().to_owned();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    let mut candidates = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join(DEFAULT_BASIS_REL));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            candidates.push(parent.join(DEFAULT_BASIS_REL));
+            candidates.push(parent.join("../").join(DEFAULT_BASIS_REL));
+            candidates.push(parent.join("../../").join(DEFAULT_BASIS_REL));
+        }
+    }
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    candidates.push(manifest_dir.join("../").join(DEFAULT_BASIS_REL));
+    candidates.push(manifest_dir.join("../../").join(DEFAULT_BASIS_REL));
+    candidates.push(manifest_dir.join("../../../").join(DEFAULT_BASIS_REL));
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+/// 从指定路径读基台账的 `cache` 段 → 配额（**读不到 ⇒ `Err`**，不兜底默认值）。
+pub fn load_cache_limits_from(path: &Path) -> Result<CacheLimits, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("读取基台账 {} 失败: {e}", path.display()))?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("解析基台账 {} 失败: {e}", path.display()))?;
+    let cache = value
+        .get("cache")
+        .and_then(Value::as_object)
+        .ok_or_else(|| format!("基台账 {} 缺 cache 段", path.display()))?;
+    let max_recipes = cache
+        .get("max_recipes")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| {
+            format!(
+                "基台账 {} 的 cache.max_recipes 必须是正整数",
+                path.display()
+            )
+        })?;
+    let max_ttl_s = cache
+        .get("max_ttl_s")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| format!("基台账 {} 的 cache.max_ttl_s 必须是正整数", path.display()))?;
+    let evict = cache
+        .get("evict")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .ok_or_else(|| format!("基台账 {} 的 cache.evict 必填且非空", path.display()))?;
+    if max_recipes == 0 {
+        return Err(format!(
+            "基台账 {} 的 cache.max_recipes 必须大于 0",
+            path.display()
+        ));
+    }
+    if max_ttl_s == 0 {
+        return Err(format!(
+            "基台账 {} 的 cache.max_ttl_s 必须大于 0",
+            path.display()
+        ));
+    }
+    if evict != "lru" {
+        return Err(format!(
+            "基台账 {} 的 cache.evict={evict:?}，本运行期只实现 evict=lru",
+            path.display()
+        ));
+    }
+    Ok(CacheLimits {
+        max_recipes: max_recipes as usize,
+        max_ttl_s,
+        evict: evict.to_owned(),
+    })
+}
+
+/// 读基台账 → 配额（**唯一来源**；读不到 ⇒ `Err`）。
+pub fn load_cache_limits() -> Result<CacheLimits, String> {
+    let path = find_capability_basis()
+        .ok_or_else(|| format!("找不到基台账（{DEFAULT_BASIS_REL}；可用 {BASIS_ENV} 指定路径）"))?;
+    load_cache_limits_from(&path)
+}
+
+/// `H_cache` 配额判定：已装载 + 本次将装载 > 上界 ⇒ 拒绝（带具体数字）。
+fn check_cache_quota(already: usize, incoming: usize, limits: &CacheLimits) -> Result<(), String> {
+    let total = already + incoming;
+    if total > limits.max_recipes {
+        return Err(format!(
+            "H_cache 配额超限：已装载 {already} + 本次将装载 {incoming} = {total} > max_recipes {}（来源 {DEFAULT_BASIS_REL}）",
+            limits.max_recipes
+        ));
+    }
+    Ok(())
 }
 
 impl DataCell {
     /// 从已反序列化的清单构造；所有策略检查在此集中（执行路径不再猜）。
-    fn from_manifest(manifest: CellManifest) -> Result<Self, String> {
+    ///
+    /// `limits` 是 `H_cache` 配额（来自基台账）⇒ **TTL 超限在此拒绝**。
+    fn from_manifest(manifest: CellManifest, limits: &CacheLimits) -> Result<Self, String> {
         if manifest.schema != CELL_SCHEMA {
             return Err(format!(
                 "CellManifest.schema 必须是 {CELL_SCHEMA}，实得 {:?}",
@@ -143,7 +745,7 @@ impl DataCell {
         }
         if manifest.term.as_deref() != Some(PURE_TERM) {
             return Err(format!(
-                "DataCell 试点只接受 term={PURE_TERM}，实得 {:?}",
+                "DataCell 只接受 term={PURE_TERM}，实得 {:?}",
                 manifest.term
             ));
         }
@@ -153,44 +755,41 @@ impl DataCell {
                 manifest.id, manifest.basis_refs
             ));
         }
-        if manifest.provides != [FLOW_MATCH_PORT.to_owned()] {
-            return Err(format!(
-                "flow_match recipe 的 provides 必须恰为 [{FLOW_MATCH_PORT}]，实得 {:?}",
-                manifest.provides
-            ));
-        }
         if !manifest.requires.is_empty() {
             return Err(format!(
-                "纯 recipe {} 不得声明 requires（试点的 flow_match 无外部依赖）",
+                "纯 recipe {} 不得声明 requires（纯谓词无外部依赖，运行时未实现依赖解析）",
                 manifest.id
             ));
         }
         if manifest.row != "P" || manifest.col != "G" {
             return Err(format!(
-                "flow_match recipe 只登记在 P-G（输入安全），实得 {}-{}",
+                "纯 recipe 只登记在 P-G（输入安全），实得 {}-{}",
                 manifest.row, manifest.col
             ));
         }
         if manifest.tier != "declarative" {
             return Err(format!(
-                "试点 recipe 的 tier 必须是 declarative，实得 {:?}",
+                "纯 recipe 的 tier 必须是 declarative，实得 {:?}",
                 manifest.tier
             ));
         }
         if manifest.trust != "first-party" {
             return Err(format!(
-                "试点 recipe 的 trust 必须是 first-party，实得 {:?}",
+                "纯 recipe 的 trust 必须是 first-party，实得 {:?}",
                 manifest.trust
             ));
         }
         if manifest.fallback != "deny" {
             return Err(format!(
-                "试点 recipe 的 fallback 必须是 deny，实得 {:?}",
+                "纯 recipe 的 fallback 必须是 deny，实得 {:?}",
                 manifest.fallback
             ));
         }
         if manifest.contract.input.trim().is_empty() || manifest.contract.output.trim().is_empty() {
-            return Err(format!("CellManifest {} contract 输入/输出不得为空", manifest.id));
+            return Err(format!(
+                "CellManifest {} contract 输入/输出不得为空",
+                manifest.id
+            ));
         }
         if manifest.selftest.trim().is_empty() {
             return Err(format!("CellManifest {} selftest 不得为空", manifest.id));
@@ -214,46 +813,80 @@ impl DataCell {
                 manifest.id, cache.ttl_s, cache.evict
             ));
         }
-        if manifest.pipeline.len() != 1 {
+        if cache.ttl_s > limits.max_ttl_s {
             return Err(format!(
-                "DataCell {} 试点只支持恰好 1 个 pipeline op，实得 {}",
-                manifest.id,
-                manifest.pipeline.len()
+                "CellManifest {} cache.ttl_s={} 超过基的 max_ttl_s={}（来源 {DEFAULT_BASIS_REL}）",
+                manifest.id, cache.ttl_s, limits.max_ttl_s
             ));
         }
-        let op = &manifest.pipeline[0];
-        if op.op != "flow_match" {
+        if manifest.pipeline.is_empty() {
             return Err(format!(
-                "DataCell {} 未知 pipeline.op={:?}（试点闭集只有 flow_match）",
-                manifest.id, op.op
+                "DataCell {} 的 pipeline 至少要有 1 个 op（空 pipeline 没有可执行语义）",
+                manifest.id
             ));
         }
-        let predicate = NtFlowPredicate {
-            ports: op.ports.clone(),
-            protos: op.protos.clone(),
-            host_prefixes: op.host_prefixes.clone(),
-        };
+        let mut steps = Vec::with_capacity(manifest.pipeline.len());
+        let mut verbs: BTreeSet<String> = BTreeSet::new();
+        for (index, op) in manifest.pipeline.iter().enumerate() {
+            let step = build_step(op, &manifest.id, index)?;
+            verbs.insert(op.op.clone());
+            steps.push(step);
+        }
+        let expected_port = port_for_verbs(&verbs)?;
+        if manifest.provides.len() != 1 || manifest.provides[0] != expected_port {
+            return Err(format!(
+                "DataCell {} 的 provides 必须恰为 [{expected_port}]（由 pipeline 动词集合 {verbs:?} 决定），实得 {:?}",
+                manifest.id, manifest.provides
+            ));
+        }
+
+        // 输入契约：步骤引用的字段并集（flow 三元组 + field_match 的字段）。
+        let mut properties = Map::new();
+        let mut required: BTreeSet<String> = BTreeSet::new();
+        let mut allowed_input_keys: BTreeSet<String> = BTreeSet::new();
+        for step in &steps {
+            match step {
+                PipelineStep::Flow(_) => {
+                    properties.insert(
+                        "port".to_owned(),
+                        json!({"type": "integer", "minimum": 0, "maximum": 65535}),
+                    );
+                    properties.insert("proto".to_owned(), json!({"type": "string"}));
+                    properties.insert("host".to_owned(), json!({"type": "string"}));
+                    for key in ["port", "proto", "host"] {
+                        required.insert(key.to_owned());
+                        allowed_input_keys.insert(key.to_owned());
+                    }
+                }
+                PipelineStep::Field(field) => {
+                    properties.insert(field.field.clone(), json!({}));
+                    required.insert(field.field.clone());
+                    allowed_input_keys.insert(field.field.clone());
+                }
+            }
+        }
+        let input_schema = json!({
+            "type": "object",
+            "required": required.iter().cloned().collect::<Vec<String>>(),
+            "properties": Value::Object(properties),
+            "additionalProperties": false
+        });
+
+        let mut tags: Vec<&str> = vec!["cell", "recipe", "pure"];
+        tags.extend(verbs.iter().map(String::as_str));
+        let verb_label = verbs.iter().cloned().collect::<Vec<String>>().join("+");
         let mut descriptor = CapabilityDescriptor::new(
             format!("{DATA_CELL_NAMESPACE}{}", manifest.id),
             format!(
-                "DataCell recipe {} ({}-{}, pure pipeline: flow_match)",
+                "DataCell recipe {} ({}-{}, pure pipeline: {verb_label})",
                 manifest.id, manifest.row, manifest.col
             ),
         )
         .with_category("capability-cell")
         .with_version(manifest.version.clone())
         .with_license(manifest.license.clone())
-        .with_tags(&["cell", "recipe", "pure", "flow_match"])
-        .with_input_schema(json!({
-            "type": "object",
-            "required": ["port", "proto", "host"],
-            "properties": {
-                "port": {"type": "integer", "minimum": 0, "maximum": 65535},
-                "proto": {"type": "string"},
-                "host": {"type": "string"}
-            },
-            "additionalProperties": false
-        }));
+        .with_tags(&tags)
+        .with_input_schema(input_schema);
         descriptor.output_schema = Some(json!({
             "type": "object",
             "required": ["match"],
@@ -265,15 +898,24 @@ impl DataCell {
         Ok(Self {
             manifest,
             descriptor,
-            predicate,
+            steps,
+            allowed_input_keys,
         })
     }
 
     /// 从 JSON 文本构造（清单文件 / 测试夹具共用）。
+    ///
+    /// 配额来自基台账；基台账读不到 ⇒ `Err`（不兜底）。
     pub fn from_json_str(text: &str) -> Result<Self, String> {
-        let manifest: CellManifest = serde_json::from_str(text)
-            .map_err(|e| format!("CellManifest 反序列化失败: {e}"))?;
-        Self::from_manifest(manifest)
+        let limits = load_cache_limits()?;
+        Self::from_json_str_with_limits(text, &limits)
+    }
+
+    /// 从 JSON 文本构造（显式给定配额；装载路径与测试用）。
+    pub fn from_json_str_with_limits(text: &str, limits: &CacheLimits) -> Result<Self, String> {
+        let manifest: CellManifest =
+            serde_json::from_str(text).map_err(|e| format!("CellManifest 反序列化失败: {e}"))?;
+        Self::from_manifest(manifest, limits)
     }
 
     /// 清单 id（不含 `data-cell::` 前缀）。
@@ -288,37 +930,55 @@ impl DataCell {
 
     /// 同步求值；`execute` 只是把它包成 `BoxFuture`。
     ///
-    /// 入参必须严格是 `{port: u64, proto: str, host: str}`；缺项/类型错
-    /// ⇒ `Err`（fail-closed，不把「没判」冒充成 `match:false`）。
+    /// 输入字段集合由 pipeline 决定（flow 三元组 + field_match 的字段）；
+    /// 缺项/类型错 ⇒ `Err`（fail-closed，不把「没判」冒充成 `match:false`）。
     pub fn evaluate(&self, input: &Value) -> Result<Value, String> {
         let object = input
             .as_object()
             .ok_or_else(|| "input 必须是对象".to_owned())?;
-        if object
-            .keys()
-            .any(|key| !matches!(key.as_str(), "port" | "proto" | "host"))
-        {
-            return Err("input 含未知字段（只允许 port/proto/host）".to_owned());
+        for key in object.keys() {
+            if !self.allowed_input_keys.contains(key.as_str()) {
+                return Err(format!(
+                    "input 含未知字段 {key:?}（只允许 {:?}）",
+                    self.allowed_input_keys
+                ));
+            }
         }
-        let port = object
-            .get("port")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| "input.port 必须是 0..65535 的整数".to_owned())?;
-        let port = u16::try_from(port)
-            .map_err(|_| "input.port 超出 u16 范围（0..65535）".to_owned())?;
-        let proto = object
-            .get("proto")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "input.proto 必须是字符串".to_owned())?;
-        let host = object
-            .get("host")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "input.host 必须是字符串".to_owned())?;
-        let matched = nt_flow_matches(port, proto, host, &self.predicate);
+        // 合取求值：**不短路**（短路会让后面 op 的「判不了」被前面的假掩盖）。
+        let mut matched = true;
+        let mut errors: Vec<String> = Vec::new();
+        for (index, step) in self.steps.iter().enumerate() {
+            match step.evaluate(object) {
+                Ok(true) => {}
+                Ok(false) => matched = false,
+                Err(e) => errors.push(format!("pipeline[{index}] {e}")),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(format!(
+                "pipeline 无法判定（fail-closed）: {}",
+                errors.join("; ")
+            ));
+        }
         Ok(json!({ "match": matched }))
     }
 
     fn to_plugin_record(&self) -> PluginRecord {
+        let verbs: BTreeSet<&str> = self
+            .steps
+            .iter()
+            .map(|step| match step {
+                PipelineStep::Flow(_) => "flow_match",
+                PipelineStep::Field(_) => "field_match",
+            })
+            .collect();
+        let payload_contract = if verbs.contains("flow_match") && verbs.contains("field_match") {
+            "flow.field.verdict.v1".to_owned()
+        } else if verbs.contains("flow_match") {
+            "flow.verdict.v1".to_owned()
+        } else {
+            "field.verdict.v1".to_owned()
+        };
         PluginRecord {
             id: self.descriptor.id.clone(),
             version: self.manifest.version.clone(),
@@ -328,7 +988,7 @@ impl DataCell {
             source_refs: self.manifest.source_refs.clone(),
             speculation_safe: true,
             tool_scope: Vec::new(),
-            payload_contract: "flow.verdict.v1".to_owned(),
+            payload_contract,
             fan_out_safe: true,
             tool_quota: 20,
             capabilities: self.manifest.provides.clone(),
@@ -355,11 +1015,20 @@ impl CapabilityExecutor for DataCell {
     }
 }
 
-/// 读取并校验单个清单文件。
+/// 读取并校验单个清单文件（配额来自基台账）。
 pub fn load_cell_manifest(path: &Path) -> Result<DataCell, String> {
+    let limits = load_cache_limits()?;
+    load_cell_manifest_with_limits(path, &limits)
+}
+
+/// 读取并校验单个清单文件（显式给定配额）。
+pub fn load_cell_manifest_with_limits(
+    path: &Path,
+    limits: &CacheLimits,
+) -> Result<DataCell, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("读取 CellManifest {} 失败: {e}", path.display()))?;
-    DataCell::from_json_str(&text)
+    DataCell::from_json_str_with_limits(&text, limits)
         .map_err(|e| format!("CellManifest {} 无效: {e}", path.display()))
 }
 
@@ -368,20 +1037,35 @@ pub fn load_cell_manifest(path: &Path) -> Result<DataCell, String> {
 /// 跳过 `*.selftest.json`（测试夹具不是清单）；本仓把夹具放在
 /// `config/cell-selftests/`，此过滤是第二道保险。
 pub fn discover_cell_manifests(dir: &Path) -> (Vec<DataCell>, Vec<String>) {
-    let mut cells = Vec::new();
-    let mut failures = Vec::new();
+    let discovery = match load_cache_limits() {
+        Ok(limits) => discover_cell_manifests_with_limits(dir, &limits),
+        Err(e) => CellDiscovery {
+            cells: Vec::new(),
+            rejected: count_manifest_files(dir),
+            failures: vec![format!("基台账不可用 ⇒ 拒绝装载任何 recipe: {e}")],
+        },
+    };
+    (discovery.cells, discovery.failures)
+}
+
+/// 扫描目录内清单（显式给定配额）。
+pub fn discover_cell_manifests_with_limits(dir: &Path, limits: &CacheLimits) -> CellDiscovery {
+    let mut discovery = CellDiscovery::default();
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) => {
-            failures.push(format!("读取 CellManifest 目录 {} 失败: {e}", dir.display()));
-            return (cells, failures);
+            discovery.failures.push(format!(
+                "读取 CellManifest 目录 {} 失败: {e}",
+                dir.display()
+            ));
+            return discovery;
         }
     };
     let mut paths: Vec<PathBuf> = entries
         .filter_map(|entry| match entry {
             Ok(entry) => Some(entry.path()),
             Err(e) => {
-                failures.push(format!("读取目录项失败: {e}"));
+                discovery.failures.push(format!("读取目录项失败: {e}"));
                 None
             }
         })
@@ -396,20 +1080,87 @@ pub fn discover_cell_manifests(dir: &Path) -> (Vec<DataCell>, Vec<String>) {
         .collect();
     paths.sort();
     for path in paths {
-        match load_cell_manifest(&path) {
-            Ok(cell) => cells.push(cell),
-            Err(e) => failures.push(e),
+        match load_cell_manifest_with_limits(&path, limits) {
+            Ok(cell) => discovery.cells.push(cell),
+            Err(e) => {
+                discovery.rejected += 1;
+                discovery.failures.push(e);
+            }
         }
     }
-    (cells, failures)
+    discovery
 }
 
-/// 把目录内全部 DataCell 接进脊柱 + 插件名录。
+/// 目录内的清单文件数（用于「基台账不可用 ⇒ 全部拒绝」时如实上报）。
+fn count_manifest_files(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.is_file())
+        .filter(|path| path.extension().and_then(|s| s.to_str()) == Some("json"))
+        .filter(|path| {
+            !path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|name| name.ends_with(".selftest.json"))
+        })
+        .count()
+}
+
+/// 脊柱里已装载、且**不会**被本次装载替换掉的 DataCell 数。
 ///
-/// 返回 `(spine 登记数, 失败表)`。先摘 `data-cell::` 旧项再登记 ⇒
-/// 删除清单后不会留下幽灵能力；摘除与重登之间是 fail-closed 窗口。
-pub fn register_data_cells(dir: &Path) -> (usize, Vec<String>) {
-    let (cells, mut failures) = discover_cell_manifests(dir);
+/// 为什么不算「将被替换的」：reload 会把同一批 recipe 再装一遍，若把被替换的
+/// 也算进「已装载」，则 `max_recipes` 等于清单数时**每次 reload 都会自我否决**。
+fn count_live_data_cells_excluding(incoming: &[DataCell]) -> usize {
+    let incoming_ids: BTreeSet<&str> = incoming.iter().map(|cell| cell.manifest_id()).collect();
+    let Ok(spine) = global_spine().lock() else {
+        return 0;
+    };
+    spine
+        .ids()
+        .into_iter()
+        .filter(|id| id.starts_with(DATA_CELL_NAMESPACE))
+        .filter(|id| !incoming_ids.contains(id.trim_start_matches(DATA_CELL_NAMESPACE)))
+        .count()
+}
+
+/// 把目录内全部 DataCell 接进脊柱 + 插件名录（如实上报）。
+///
+/// 配额闸门在这里**真的强制**：`已装载 + 本次将装载 > max_recipes` ⇒
+/// **整批拒绝**（fail-closed，不装一半）。
+pub fn register_data_cells_report(dir: &Path) -> CellLoadReport {
+    let limits = match load_cache_limits() {
+        Ok(limits) => limits,
+        Err(e) => {
+            return CellLoadReport {
+                loaded: 0,
+                rejected: count_manifest_files(dir),
+                failed: 0,
+                failures: vec![format!("基台账不可用 ⇒ 拒绝装载任何 recipe: {e}")],
+            };
+        }
+    };
+    register_data_cells_with_limits(dir, &limits)
+}
+
+/// 把目录内全部 DataCell 接进脊柱 + 插件名录（显式给定配额）。
+pub fn register_data_cells_with_limits(dir: &Path, limits: &CacheLimits) -> CellLoadReport {
+    let mut report = CellLoadReport::default();
+    let discovery = discover_cell_manifests_with_limits(dir, limits);
+    report.rejected += discovery.rejected;
+    report.failures.extend(discovery.failures);
+
+    let incoming = discovery.cells.len();
+    let already = count_live_data_cells_excluding(&discovery.cells);
+    if let Err(e) = check_cache_quota(already, incoming, limits) {
+        // 整批拒绝：fail-closed（不装一半 ⇒ 不会出现「半个真相」的缓存）。
+        report.rejected += incoming;
+        report.failures.push(e);
+        return report;
+    }
+
     if let Ok(mut spine) = global_spine().lock() {
         let stale: Vec<String> = spine
             .ids()
@@ -418,34 +1169,60 @@ pub fn register_data_cells(dir: &Path) -> (usize, Vec<String>) {
             .collect();
         for id in stale {
             if let Err(e) = spine.unregister(&id, 0) {
-                failures.push(format!("摘除旧 DataCell {id} 失败: {e}"));
+                report
+                    .failures
+                    .push(format!("摘除旧 DataCell {id} 失败: {e}"));
             }
         }
     } else {
-        failures.push("脊柱锁中毒，无法摘除旧 DataCell".to_owned());
+        report
+            .failures
+            .push("脊柱锁中毒，无法摘除旧 DataCell".to_owned());
     }
 
     let mut records = Vec::new();
-    let mut loaded = 0usize;
-    for cell in &cells {
+    for cell in &discovery.cells {
         let id = cell.id().to_owned();
         let exec: Arc<dyn CapabilityExecutor> = Arc::new(cell.clone());
         match with_spine(|spine| spine.replace(exec)) {
-            // ⛔ 只有真正进了脊柱才写名录：否则名录会声称一个执行面没有的能力，
+            // 只有真正进了脊柱才写名录：否则名录会声称一个执行面没有的能力，
             //    正是 ADR 里 `unregistered`/`drift` 要消灭的反向形态。
             Ok(Ok(_old)) => {
-                loaded += 1;
+                report.loaded += 1;
                 records.push(cell.to_plugin_record());
             }
-            Ok(Err(e)) => failures.push(format!("DataCell {id} 脊柱登记失败: {e}")),
-            Err(e) => failures.push(format!("DataCell {id} 脊柱不可用: {e}")),
+            Ok(Err(e)) => {
+                report.failed += 1;
+                report
+                    .failures
+                    .push(format!("DataCell {id} 脊柱登记失败: {e}"));
+            }
+            Err(e) => {
+                report.failed += 1;
+                report
+                    .failures
+                    .push(format!("DataCell {id} 脊柱不可用: {e}"));
+            }
         }
     }
-    failures.extend(replace_crystal_plugin_records_for(
+    report.failures.extend(replace_crystal_plugin_records_for(
         DATA_CELL_NAMESPACE,
         records,
     ));
-    (loaded, failures)
+    report
+}
+
+/// 把目录内全部 DataCell 接进脊柱 + 插件名录。
+///
+/// 返回 `(spine 登记数, 失败表)`。先摘 `data-cell::` 旧项再登记 ⇒
+/// 删除清单后不会留下幽灵能力；摘除与重登之间是 fail-closed 窗口。
+///
+/// 本函数**保留二元组签名**（`nt_crystal_serve.rs` 在用，且有并行任务在改那个
+/// 文件）；需要「已装载 / 拒绝 / 失败」三态明细的调用方请用
+/// [`register_data_cells_report`]。
+pub fn register_data_cells(dir: &Path) -> (usize, Vec<String>) {
+    let report = register_data_cells_report(dir);
+    (report.loaded, report.failures)
 }
 
 /// 解析清单目录：`NT_CELL_MANIFESTS` → cwd → 可执行文件旁 → 源码树。
@@ -469,7 +1246,11 @@ pub fn cell_manifest_dir() -> Option<PathBuf> {
             candidates.push(parent.join("../../").join(DEFAULT_CELL_DIR));
         }
     }
-    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../").join(DEFAULT_CELL_DIR));
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../")
+            .join(DEFAULT_CELL_DIR),
+    );
     candidates.into_iter().find(|path| path.is_dir())
 }
 
@@ -482,35 +1263,62 @@ mod tests {
         include_str!("../../../../../config/cell-manifests/nt.flow_filter.pure.json");
     const SELFTEST: &str =
         include_str!("../../../../../config/cell-selftests/nt.flow_filter.pure.json");
+    const FIELD_MANIFEST: &str =
+        include_str!("../../../../../config/cell-manifests/nt.field_filter.pure.json");
+    const FIELD_SELFTEST: &str =
+        include_str!("../../../../../config/cell-selftests/nt.field_filter.pure.json");
+
+    /// 测试用的宽松配额（真实配额由基台账决定，这里显式给）。
+    fn test_limits() -> CacheLimits {
+        CacheLimits {
+            max_recipes: 128,
+            max_ttl_s: 86_400,
+            evict: "lru".to_owned(),
+        }
+    }
+
+    /// 在 **JSON 层**改清单（不用字符串替换 ⇒ 不会被排版漂移骗过）。
+    fn mutate_manifest(text: &str, edit: impl FnOnce(&mut Value)) -> String {
+        let mut value: Value = match serde_json::from_str(text) {
+            Ok(value) => value,
+            Err(e) => panic!("清单应是合法 JSON: {e}"),
+        };
+        edit(&mut value);
+        match serde_json::to_string(&value) {
+            Ok(text) => text,
+            Err(e) => panic!("清单应可序列化: {e}"),
+        }
+    }
 
     fn cell() -> DataCell {
-        match DataCell::from_json_str(MANIFEST) {
+        match DataCell::from_json_str_with_limits(MANIFEST, &test_limits()) {
             Ok(cell) => cell,
             Err(e) => panic!("仓库内 CellManifest 应可构造: {e}"),
         }
     }
 
-    #[test]
-    fn manifest_parses_and_uses_data_cell_namespace() {
-        let cell = cell();
-        assert_eq!(cell.manifest_id(), "nt.flow_filter.pure");
-        assert_eq!(cell.id(), "data-cell::nt.flow_filter.pure");
-        assert_eq!(cell.descriptor().category, "capability-cell");
-        assert_eq!(cell.health(), CapabilityHealth::Healthy);
+    fn field_cell() -> DataCell {
+        match DataCell::from_json_str_with_limits(FIELD_MANIFEST, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("仓库内 field CellManifest 应可构造: {e}"),
+        }
     }
 
-    #[test]
-    fn selftest_fixture_cases_match_runtime() {
-        let cell = cell();
-        let fixture: Value = match serde_json::from_str(SELFTEST) {
+    /// 夹具与运行期对账：夹具里的每个 case 都必须在运行期得到同样的结果。
+    fn assert_fixture_matches_runtime(manifest: &str, selftest: &str, label: &str) {
+        let cell = match DataCell::from_json_str_with_limits(manifest, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("{label} CellManifest 应可构造: {e}"),
+        };
+        let fixture: Value = match serde_json::from_str(selftest) {
             Ok(value) => value,
-            Err(e) => panic!("selftest 夹具必须是合法 JSON: {e}"),
+            Err(e) => panic!("{label} selftest 夹具必须是合法 JSON: {e}"),
         };
         let cases = match fixture.get("cases").and_then(Value::as_array) {
             Some(cases) => cases,
-            None => panic!("selftest 夹具缺少 cases 数组"),
+            None => panic!("{label} selftest 夹具缺少 cases 数组"),
         };
-        assert!(!cases.is_empty(), "selftest 不能为空");
+        assert!(!cases.is_empty(), "{label} selftest 不能为空");
         for case in cases {
             let name = case
                 .get("name")
@@ -531,6 +1339,26 @@ mod tests {
     }
 
     #[test]
+    fn manifest_parses_and_uses_data_cell_namespace() {
+        let cell = cell();
+        assert_eq!(cell.manifest_id(), "nt.flow_filter.pure");
+        assert_eq!(cell.id(), "data-cell::nt.flow_filter.pure");
+        assert_eq!(cell.descriptor().category, "capability-cell");
+        assert_eq!(cell.health(), CapabilityHealth::Healthy);
+    }
+
+    #[test]
+    fn selftest_fixture_cases_match_runtime() {
+        assert_fixture_matches_runtime(MANIFEST, SELFTEST, "flow_filter");
+    }
+
+    /// 第二个 recipe 的夹具走**同一套**对账（不许新 recipe 走另一条路）。
+    #[test]
+    fn 第二配方夹具与运行期一致() {
+        assert_fixture_matches_runtime(FIELD_MANIFEST, FIELD_SELFTEST, "field_filter");
+    }
+
+    #[test]
     fn spine_register_and_execute() {
         let mut spine = Spine::new();
         if let Err(e) = spine.register(Arc::new(cell())) {
@@ -548,20 +1376,156 @@ mod tests {
 
     #[test]
     fn unknown_pipeline_op_is_rejected() {
-        let bad = MANIFEST.replace("\"flow_match\"", "\"shell_exec\"");
-        assert!(DataCell::from_json_str(&bad).is_err());
+        let bad = mutate_manifest(MANIFEST, |value| {
+            value["pipeline"][0]["op"] = json!("shell_exec");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// 未知参数必须被拒（不被「悄悄忽略」⇒ 否则清单写什么都不影响执行）。
+    #[test]
+    fn 未知op参数被拒() {
+        let bad = mutate_manifest(MANIFEST, |value| {
+            value["pipeline"][0]["exec"] = json!("rm -rf /");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// 多 op 合取：全部为真 ⇒ match=true。
+    #[test]
+    fn 多op合取_全部为真() {
+        let cell = field_cell();
+        let result = cell.evaluate(&json!({
+            "env": "prod",
+            "region": "cn-east",
+            "replicas": 4
+        }));
+        assert_eq!(result, Ok(json!({"match": true})));
+    }
+
+    /// 多 op 合取：任一为假 ⇒ match=false（**确定**为假才返回 false）。
+    #[test]
+    fn 多op合取_任一为假() {
+        let cell = field_cell();
+        let result = cell.evaluate(&json!({
+            "env": "dev",
+            "region": "cn-east",
+            "replicas": 4
+        }));
+        assert_eq!(result, Ok(json!({"match": false})));
+        let result = cell.evaluate(&json!({
+            "env": "prod",
+            "region": "us-west",
+            "replicas": 4
+        }));
+        assert_eq!(result, Ok(json!({"match": false})));
+    }
+
+    /// 缺字段 ⇒ fail-closed（不是 match=false）。
+    #[test]
+    fn 缺字段_fail_closed() {
+        let cell = field_cell();
+        assert!(cell
+            .evaluate(&json!({"env": "prod", "replicas": 4}))
+            .is_err());
+    }
+
+    /// 类型不符 ⇒ fail-closed。
+    #[test]
+    fn 字段类型不符_fail_closed() {
+        let cell = field_cell();
+        assert!(cell
+            .evaluate(&json!({"env": "prod", "region": "cn-east", "replicas": "4"}))
+            .is_err());
+        assert!(cell
+            .evaluate(&json!({"env": 7, "region": "cn-east", "replicas": 4}))
+            .is_err());
+    }
+
+    /// `equals` 的类型不符（清单要字符串、输入给数字）⇒ fail-closed。
+    #[test]
+    fn equals类型不符_fail_closed() {
+        let manifest = r#"{
+            "schema": "nt.cell/v1",
+            "id": "nt.test.equals",
+            "version": "1.0.0",
+            "row": "P",
+            "col": "G",
+            "tier": "declarative",
+            "kind": "recipe",
+            "trust": "first-party",
+            "provides": ["field.match.v1"],
+            "requires": [],
+            "contract": {"input": "Any", "output": "Any"},
+            "selftest": "x.json",
+            "term": "p.pure.kernel",
+            "basis_refs": ["p.pure.kernel"],
+            "pipeline": [
+                {"op": "field_match", "field": "env", "cmp": "equals", "value": "prod"}
+            ],
+            "fallback": "deny",
+            "cache": {"ttl_s": 60, "evict": "lru"},
+            "cost": {"latency_ms": 0, "tokens": 0},
+            "source_refs": ["test"],
+            "license": "MIT"
+        }"#;
+        let cell = match DataCell::from_json_str_with_limits(manifest, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("测试清单应可构造: {e}"),
+        };
+        assert_eq!(
+            cell.evaluate(&json!({"env": "prod"})),
+            Ok(json!({"match": true}))
+        );
+        assert!(cell.evaluate(&json!({"env": 7})).is_err());
+    }
+
+    /// 未知比较符 ⇒ 拒绝（比较符也是闭集）。
+    #[test]
+    fn 未知比较符被拒() {
+        let bad = mutate_manifest(FIELD_MANIFEST, |value| {
+            value["pipeline"][0]["cmp"] = json!("regex");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// `field_match` 不得带未知参数；`exists` 不得带 value。
+    #[test]
+    fn field_match参数形状被拒() {
+        let bad = mutate_manifest(FIELD_MANIFEST, |value| {
+            value["pipeline"][0]["mode"] = json!("lenient");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        let bad = mutate_manifest(FIELD_MANIFEST, |value| {
+            value["pipeline"][0]["cmp"] = json!("exists");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// 端口必须与动词集合一致（清单不能自称别的端口）。
+    #[test]
+    fn 端口必须与动词集合一致() {
+        let bad = mutate_manifest(FIELD_MANIFEST, |value| {
+            value["provides"] = json!(["flow.match.v1"]);
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
     }
 
     #[test]
     fn non_pure_term_is_rejected() {
-        let bad = MANIFEST.replace("p.pure.kernel", "p.read.kernel");
-        assert!(DataCell::from_json_str(&bad).is_err());
+        let bad = mutate_manifest(MANIFEST, |value| {
+            value["term"] = json!("p.read.kernel");
+            value["basis_refs"] = json!(["p.read.kernel"]);
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
     }
 
     #[test]
     fn invalid_inputs_fail_closed() {
         let cell = cell();
-        assert!(cell.evaluate(&json!({"proto": "tcp", "host": "example.com"})).is_err());
+        assert!(cell
+            .evaluate(&json!({"proto": "tcp", "host": "example.com"}))
+            .is_err());
         assert!(cell
             .evaluate(&json!({"port": 70000, "proto": "tcp", "host": "example.com"}))
             .is_err());
@@ -575,5 +1539,81 @@ mod tests {
             .evaluate(&json!({"port": 80, "proto": "tcp", "host": "example.com", "extra": true}))
             .is_err());
         assert!(cell.evaluate(&json!(["not", "an", "object"])).is_err());
+    }
+
+    /// TTL 超基上限 ⇒ 拒绝该清单（带具体数字）。
+    #[test]
+    fn ttl超基上限被拒() {
+        let limits = CacheLimits {
+            max_recipes: 128,
+            max_ttl_s: 30,
+            evict: "lru".to_owned(),
+        };
+        let err = match DataCell::from_json_str_with_limits(MANIFEST, &limits) {
+            Ok(_) => panic!("ttl_s=60 超过 max_ttl_s=30 应被拒"),
+            Err(e) => e,
+        };
+        assert!(err.contains("max_ttl_s"), "错误信息应带具体数字: {err}");
+    }
+
+    /// `H_cache` 配额：已装载 + 本次将装载 > max_recipes ⇒ 拒绝装载。
+    #[test]
+    fn recipe数量超配额被拒() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt_data_cell_quota_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("应能建临时目录");
+        for index in 0..2 {
+            let text = MANIFEST.replace("nt.flow_filter.pure", &format!("nt.quota.{index}"));
+            std::fs::write(dir.join(format!("quota_{index}.json")), text).expect("应能写临时清单");
+        }
+        let limits = CacheLimits {
+            max_recipes: 1,
+            max_ttl_s: 86_400,
+            evict: "lru".to_owned(),
+        };
+        let report = register_data_cells_with_limits(&dir, &limits);
+        assert_eq!(report.loaded, 0, "超配额时不得装载任何一个");
+        assert_eq!(report.rejected, 2, "两份清单都应被拒");
+        assert!(
+            report.failures.iter().any(|f| f.contains("max_recipes")),
+            "失败原因应带配额数字: {:?}",
+            report.failures
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 基台账读不到 ⇒ 拒绝装载（不拿硬编码默认值兜底）。
+    #[test]
+    fn 基台账缺失拒绝装载() {
+        let missing = std::env::temp_dir()
+            .join("nt_data_cell_missing_dir_2026")
+            .join("capability-basis.json");
+        assert!(load_cache_limits_from(&missing).is_err());
+        let err = match load_cache_limits_from(&missing) {
+            Ok(_) => panic!("基台账缺失时应报错"),
+            Err(e) => e,
+        };
+        assert!(
+            err.contains("capability-basis.json"),
+            "错误应指向基台账: {err}"
+        );
+    }
+
+    /// 基台账可读 ⇒ 拿到真实配额（`H_cache` 上界来自台账，不是硬编码）。
+    #[test]
+    fn 基台账配额可读() {
+        let limits = match load_cache_limits() {
+            Ok(limits) => limits,
+            Err(e) => panic!("仓库内基台账应可读: {e}"),
+        };
+        assert!(limits.max_recipes > 0);
+        assert!(limits.max_ttl_s > 0);
+        assert_eq!(limits.evict, "lru");
     }
 }

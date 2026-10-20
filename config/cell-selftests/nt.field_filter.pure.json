@@ -1,0 +1,56 @@
+{
+  "schema": "nt.cell-selftest/v1",
+  "cell": "nt.field_filter.pure",
+  "cases": [
+    {
+      "name": "all-true-prod-cn-east-four-replicas",
+      "input": {"env": "prod", "region": "cn-east", "replicas": 4},
+      "expect": {"match": true}
+    },
+    {
+      "name": "all-true-prod-sg-east-two-replicas",
+      "input": {"env": "prod", "region": "sg-east", "replicas": 2},
+      "expect": {"match": true}
+    },
+    {
+      "name": "all-false-env-not-prod",
+      "input": {"env": "dev", "region": "cn-east", "replicas": 4},
+      "expect": {"match": false}
+    },
+    {
+      "name": "partial-region-outside-set",
+      "input": {"env": "prod", "region": "us-west", "replicas": 4},
+      "expect": {"match": false}
+    },
+    {
+      "name": "partial-replicas-below-threshold",
+      "input": {"env": "prod", "region": "cn-east", "replicas": 1},
+      "expect": {"match": false}
+    },
+    {
+      "name": "missing-region-fails-closed",
+      "input": {"env": "prod", "replicas": 4},
+      "expect_error": true
+    },
+    {
+      "name": "missing-replicas-fails-closed",
+      "input": {"env": "prod", "region": "cn-east"},
+      "expect_error": true
+    },
+    {
+      "name": "type-mismatch-replicas-string-fails-closed",
+      "input": {"env": "prod", "region": "cn-east", "replicas": "4"},
+      "expect_error": true
+    },
+    {
+      "name": "type-mismatch-env-number-fails-closed",
+      "input": {"env": 7, "region": "cn-east", "replicas": 4},
+      "expect_error": true
+    },
+    {
+      "name": "unknown-field-fails-closed",
+      "input": {"env": "prod", "region": "cn-east", "replicas": 4, "extra": true},
+      "expect_error": true
+    }
+  ]
+}

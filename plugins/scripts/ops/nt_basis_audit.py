@@ -8,7 +8,7 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 
 核心判据：**能力表达式可以无限，生成基必须有限。**
 `H_basis = |P| + |L|`，只允许通过 ADR + 显式更新 baseline 来改变集合；
-任何派生能力只能写 recipe（`CellManifest.kind=recipe`），⛔ 不进基。
+任何派生能力只能写 recipe（`CellManifest.kind=recipe`），不进基。
 
 ## 本门查什么（以及刻意不查什么）
 
@@ -18,7 +18,7 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
    `status=endpoint` ⇒ `consumers` 至少 2 个；`evidence` 路径必须存在。
 3. **棘轮**：当前 primitive/law/effect_kind 集合必须与 baseline **逐项一致**，
    且 `H_basis` 不得增、不得降而不更新 baseline（降也要显式锁定收益）。
-   ⛔ 换元（删一个加一个、H 不变）同样判红 —— 基的语义变了。
+   换元（删一个加一个、H 不变）同样判红 —— 基的语义变了。
 4. **CellManifest schema**（存在 `config/cell-manifests/` 时）：
    `schema/id/version/row/col/tier/kind/trust/provides/requires/contract/
    selftest/fallback/cost/source_refs/license` 必填；
@@ -28,12 +28,17 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
    primitive/law 名，如 `seq` → `l.seq`）必须与 `basis_refs` 双向一致，
    且每个 ref 都在基里。`H_cache = recipe 数 ≤ cache.max_recipes`。
 6. **可执行 pipeline（`term=p.pure.kernel`）**：必须声明非空 `pipeline`，
-   `op` 只能取 `PURE_OPS`（当前 `flow_match`），且 `ports`/`protos`/
-   `host_prefixes` 类型与端口范围合法。⛔ 不允许「清单写新 op、运行时
-   悄悄忽略」——新增动词必须同时改 Rust 执行器与本门。
-7. **provides 去重**：同一 `provides` 不得被两个 cell 声明（无区分证据的重复）。
+   `op` 只能取 `PURE_OPS`（当前 `field_match` / `flow_match`），且**每个动词的
+   参数集固定**（`flow_match`: `ports`/`protos`/`host_prefixes`；
+   `field_match`: `field`/`cmp`/`value`）、参数值形状合法。不允许「清单写新
+   op、运行时悄悄忽略」——新增动词必须**同时**改 Rust 执行器与本门。
+   本门会**回读 Rust 源文件的 `PURE_OPS`/`FIELD_CMP_OPS` 常量**做逐字交叉核对
+   （解析不出来即判红 ⇒ 闭集漂移不会被静默放过）。
+7. **provides 去重**：同一 `provides` 不得被两个 cell 声明（无区分证据的重复）；
+   纯 recipe 的 `provides` 必须**由 pipeline 动词集合唯一决定**（端口 = 契约，
+   契约错配 = 调用方拿到错误形状的结果）。
 
-⛔ **不做的**：不实现完整 term 类型检查器（P2，soundness 必须在核）；
+**不做的**：不实现完整 term 类型检查器（P2，soundness 必须在核）；
 不执行 cell 的 `selftest`（执行证明由 Rust 单测
 `nt_data_cell::tests` 承担；本门只保证 schema/引用闭包）；
 不读 `.neotrix/capability_registry.json`（那是能力账，不是基账）。
@@ -50,7 +55,9 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 重复 primitive / 未知 law / 未知 kind / evidence 缺失 / H_basis 增 /
 baseline 换元 / recipe 悬空 ref / 缺 license / provides 重复 /
 H_cache 超限 / primitive_kind 未知 / `p.pure.kernel` 缺 pipeline /
-未知 pipeline op，共 14 类必须判红；活夹具必须判绿。
+未知 pipeline op / 未知 op 参数 / 未知比较符 / 比较值缺失 / 比较值类型错 /
+`exists` 带 value / 端口与动词不一致 / 纯 recipe 声明 requires /
+纯 recipe 用 evict≠lru，共 22 类必须判红；活夹具必须判绿。
 """
 
 from __future__ import annotations
@@ -68,6 +75,16 @@ ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_BASIS = ROOT / "config" / "capability-basis.json"
 DEFAULT_BASELINE = ROOT / "config" / "capability-basis-baseline.json"
 DEFAULT_CELLS = ROOT / "config" / "cell-manifests"
+# Rust 运行时的闭集常量所在文件（门回读它做交叉核对）。
+RUNTIME_VERB_SOURCE = (
+    ROOT
+    / "neotrix-core"
+    / "src"
+    / "l5_cognition"
+    / "nt_crystal_core"
+    / "plugins"
+    / "nt_data_cell.rs"
+)
 
 BASIS_SCHEMA = "nt.basis/v1"
 BASELINE_SCHEMA = "nt.basis-baseline/v1"
@@ -102,9 +119,29 @@ TRUSTS = {"first-party", "community", "untrusted"}
 FALLBACKS = {"allow", "deny", "degrade"}
 EVICTS = {"lru", "ttl"}
 # `term=p.pure.kernel` 的封闭 pipeline 动词集：新增动词必须同时改运行时与门，
-# ⛔ 不允许“清单写一个新 op、运行时悄悄忽略”的假 recipe。
-PURE_OPS = {"flow_match"}
-PURE_PIPELINE_KEYS = {"op", "ports", "protos", "host_prefixes"}
+# 不允许“清单写一个新 op、运行时悄悄忽略”的假 recipe。
+PURE_OPS = {"field_match", "flow_match"}
+# `field_match` 的封闭比较符集（不是表达式求值器：只有有界的谓词才能让门与
+# 运行时保持一致）。
+FIELD_CMP_OPS = {"equals", "exists", "gte", "in", "lte", "prefix"}
+# 每个动词允许的参数键（未知键 ⇒ 判红；`op` 是动词名本身，不是参数）。
+PURE_PIPELINE_KEYS: dict[str, set[str]] = {
+    "flow_match": {"op", "ports", "protos", "host_prefixes"},
+    "field_match": {"op", "field", "cmp", "value"},
+}
+# 端口由**动词集合**唯一决定（清单不能自称别的端口）。
+PURE_PORTS: dict[frozenset[str], str] = {
+    frozenset({"flow_match"}): "flow.match.v1",
+    frozenset({"field_match"}): "field.match.v1",
+    frozenset({"flow_match", "field_match"}): "flow.field.match.v1",
+}
+# Rust 运行时的闭集常量（回读做交叉核对 ⇒ 两边不许悄悄漂移）。
+RUNTIME_CONST_PATTERNS = {
+    "PURE_OPS": re.compile(r"pub const PURE_OPS: &\[&str\] = &\[(?P<body>[^\]]*)\];"),
+    "FIELD_CMP_OPS": re.compile(
+        r"pub const FIELD_CMP_OPS: &\[&str\] = &\[(?P<body>[^\]]*)\];"
+    ),
+}
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 
 
@@ -134,6 +171,26 @@ def _load_json(path: Path) -> Any:
 
 def _str_list(value: Any) -> bool:
     return isinstance(value, list) and all(_nonempty_str(item) for item in value)
+
+
+def _is_scalar(value: Any) -> bool:
+    """标量 = 非数组非对象（`equals`/`in` 的比较值只能是标量）。"""
+    return value is None or isinstance(value, (str, bool, int, float))
+
+
+def _json_kind(value: Any) -> str:
+    """值的类型名（与 Rust 侧 `json_kind` 同口径 ⇒ 类型不符的判定两边一致）。"""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    return "object"
 
 
 def _dups(items: list[str]) -> list[str]:
@@ -486,6 +543,21 @@ def validate_cell(
         if unknown:
             _fail(failures, f"{label}: basis_ref 不在基中: {unknown}")
         if term == "p.pure.kernel":
+            # 纯 recipe 不得声明外部依赖（运行期未实现依赖解析 ⇒ 声明了就是
+            # 「清单说有、运行时没有」）。
+            if cell.get("requires"):
+                _fail(
+                    failures,
+                    f"{label}: term=p.pure.kernel 的纯 recipe 不得声明 requires"
+                    "（运行时未实现依赖解析）",
+                )
+            # 运行期只实现 LRU 淘汰 ⇒ 纯 recipe 的 evict 必须是 lru。
+            if isinstance(cache, dict) and cache.get("evict") != "lru":
+                _fail(
+                    failures,
+                    f"{label}: term=p.pure.kernel 的 cache.evict 必须是 lru"
+                    f"（运行期只实现 LRU），实得 {cache.get('evict')!r}",
+                )
             pipeline = cell.get("pipeline")
             if not isinstance(pipeline, list) or not pipeline:
                 _fail(
@@ -494,14 +566,12 @@ def validate_cell(
                     "（否则只是声明、没有可执行动词）",
                 )
             else:
+                verbs: set[str] = set()
                 for i, op in enumerate(pipeline):
                     olabel = f"{label}.pipeline[{i}]"
                     if not isinstance(op, dict):
                         _fail(failures, f"{olabel} 必须是 object")
                         continue
-                    extra = sorted(set(op) - PURE_PIPELINE_KEYS)
-                    if extra:
-                        _fail(failures, f"{olabel} 含未知参数: {extra}")
                     name = op.get("op")
                     if name not in PURE_OPS:
                         _fail(
@@ -509,15 +579,91 @@ def validate_cell(
                             f"{olabel}.op 必须是 {sorted(PURE_OPS)} 之一，实得 {name!r}",
                         )
                         continue
-                    ports = op.get("ports")
-                    if not isinstance(ports, list) or not all(
-                        _is_int(port) and 0 <= port <= 65535 for port in ports
-                    ):
-                        _fail(failures, f"{olabel}.ports 必须是 0..65535 整数数组")
-                    if not _str_list(op.get("protos")):
-                        _fail(failures, f"{olabel}.protos 必须是字符串数组")
-                    if not _str_list(op.get("host_prefixes")):
-                        _fail(failures, f"{olabel}.host_prefixes 必须是字符串数组")
+                    extra = sorted(set(op) - PURE_PIPELINE_KEYS[name])
+                    if extra:
+                        _fail(failures, f"{olabel} 含未知参数: {extra}")
+                    verbs.add(name)
+                    if name == "flow_match":
+                        ports = op.get("ports")
+                        if not isinstance(ports, list) or not all(
+                            _is_int(port) and 0 <= port <= 65535 for port in ports
+                        ):
+                            _fail(failures, f"{olabel}.ports 必须是 0..65535 整数数组")
+                        if not _str_list(op.get("protos")):
+                            _fail(failures, f"{olabel}.protos 必须是字符串数组")
+                        if not _str_list(op.get("host_prefixes")):
+                            _fail(failures, f"{olabel}.host_prefixes 必须是字符串数组")
+                    else:
+                        if not _nonempty_str(op.get("field")):
+                            _fail(failures, f"{olabel}.field 必填且非空")
+                        cmp_name = op.get("cmp")
+                        if cmp_name not in FIELD_CMP_OPS:
+                            _fail(
+                                failures,
+                                f"{olabel}.cmp 必须是 {sorted(FIELD_CMP_OPS)} 之一，"
+                                f"实得 {cmp_name!r}",
+                            )
+                            continue
+                        has_value = "value" in op
+                        value = op.get("value")
+                        if cmp_name == "exists":
+                            if has_value:
+                                _fail(failures, f"{olabel} cmp=exists 不得带 value 参数")
+                            continue
+                        if not has_value:
+                            _fail(failures, f"{olabel} cmp={cmp_name} 必须带 value 参数")
+                            continue
+                        if cmp_name == "equals":
+                            if not _is_scalar(value):
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp=equals 的 value 必须是标量"
+                                    "（字符串/数字/布尔/null）",
+                                )
+                        elif cmp_name == "in":
+                            if not isinstance(value, list) or not value:
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp=in 的 value 必须是非空数组",
+                                )
+                            elif not all(_is_scalar(item) for item in value):
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp=in 的 value 数组元素必须是标量",
+                                )
+                            elif len({_json_kind(item) for item in value}) > 1:
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp=in 的 value 数组元素类型必须一致",
+                                )
+                        elif cmp_name in {"gte", "lte"}:
+                            if not _is_num(value):
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp={cmp_name} 的 value 必须是数字",
+                                )
+                        elif cmp_name == "prefix":
+                            if not isinstance(value, str):
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp=prefix 的 value 必须是字符串",
+                                )
+                if verbs:
+                    expected_port = PURE_PORTS.get(frozenset(verbs))
+                    if expected_port is None:
+                        _fail(
+                            failures,
+                            f"{label}: pipeline 动词组合 {sorted(verbs)} 没有对应端口",
+                        )
+                    else:
+                        provides = cell.get("provides")
+                        if provides != [expected_port]:
+                            _fail(
+                                failures,
+                                f"{label}: provides 必须恰为 [{expected_port}]"
+                                f"（由 pipeline 动词集合 {sorted(verbs)} 决定），"
+                                f"实得 {provides!r}",
+                            )
         if "primitive_kind" in cell:
             _fail(failures, f"{label}: kind=recipe 不得声明 primitive_kind")
         entry = cell.get("entry")
@@ -602,11 +748,61 @@ def validate_cells(cells_dir: Path, view: dict[str, Any], failures: list[str]) -
     return summary
 
 
+def cross_check_runtime_verbs(failures: list[str]) -> dict[str, Any]:
+    """回读 Rust 运行时的闭集常量 ⇒ 门与运行时必须**逐字一致**。
+
+    ## 为什么要有这道交叉核对
+
+    「闭集」最容易死在**两边各写一份**上：门认 `flow_match`、运行时不认 ⇒
+    门放行假 recipe；运行期多认一个门看不见的动词 ⇒ 门形同虚设。
+    光靠「两边都写死」是**约定**不是**保证**；这里把约定变成**可执行判据**：
+    直接读 Rust 源文件里的常量，解析不出来 ⇒ 判红（静默漂移不被放过）。
+    """
+    report: dict[str, Any] = {"checked": False, "runtime_ops": [], "runtime_cmps": []}
+    if not RUNTIME_VERB_SOURCE.is_file():
+        # 源码不在（如裁剪检出）⇒ 不做判断，但**必须显式说明**（不许静默跳过）。
+        report["note"] = f"运行期源码不在（{RUNTIME_VERB_SOURCE}）⇒ 未做闭集交叉核对"
+        return report
+    try:
+        text = RUNTIME_VERB_SOURCE.read_text(encoding="utf-8")
+    except OSError as exc:
+        _fail(failures, f"读取运行期源码失败 ({RUNTIME_VERB_SOURCE}): {exc}")
+        return report
+    runtime: dict[str, set[str]] = {}
+    for name, pattern in RUNTIME_CONST_PATTERNS.items():
+        match = pattern.search(text)
+        if match is None:
+            _fail(
+                failures,
+                f"无法从 {RUNTIME_VERB_SOURCE} 解析 {name} 常量"
+                "（闭集漂移将无法被发现 ⇒ 判红）",
+            )
+            return report
+        runtime[name] = set(re.findall(r'"([^"]+)"', match.group("body")))
+    report["checked"] = True
+    report["runtime_ops"] = sorted(runtime["PURE_OPS"])
+    report["runtime_cmps"] = sorted(runtime["FIELD_CMP_OPS"])
+    if runtime["PURE_OPS"] != PURE_OPS:
+        _fail(
+            failures,
+            f"运行期 PURE_OPS 与门不一致: 运行期={sorted(runtime['PURE_OPS'])} "
+            f"门={sorted(PURE_OPS)}（新增动词必须同时改两边）",
+        )
+    if runtime["FIELD_CMP_OPS"] != FIELD_CMP_OPS:
+        _fail(
+            failures,
+            f"运行期 FIELD_CMP_OPS 与门不一致: 运行期={sorted(runtime['FIELD_CMP_OPS'])} "
+            f"门={sorted(FIELD_CMP_OPS)}（新增比较符必须同时改两边）",
+        )
+    return report
+
+
 def run_validation(
     basis_path: Path,
     baseline_path: Path,
     cells_dir: Path,
     root: Path,
+    check_runtime_verbs: bool = False,
 ) -> dict[str, Any]:
     failures: list[str] = []
     try:
@@ -636,8 +832,12 @@ def run_validation(
         validate_baseline(baseline, view, failures)
         base_h = baseline.get("h_basis", -1) if isinstance(baseline, dict) else -1
     cells = validate_cells(cells_dir, view, failures)
+    verb_cross_check: dict[str, Any] = {"checked": False}
+    if check_runtime_verbs:
+        verb_cross_check = cross_check_runtime_verbs(failures)
     return {
         "failures": failures,
+        "verb_cross_check": verb_cross_check,
         "h_basis": view["h_basis"],
         "baseline_h_basis": base_h,
         "effect_kinds": len(view["effect_ids"]),
@@ -675,7 +875,17 @@ def _base_basis() -> dict[str, Any]:
                 "evidence": ["evidence.txt"],
                 "status": "kernel",
                 "cost": {"latency_ms": 0, "tokens": 0},
-            }
+            },
+            {
+                "id": "p.pure.kernel",
+                "kind": "pure",
+                "endpoint": "kernel.pure",
+                "contract": {"input": "Any", "output": "Any"},
+                "selftest": "kernel.effect.pure",
+                "evidence": ["evidence.txt"],
+                "status": "kernel",
+                "cost": {"latency_ms": 0, "tokens": 0},
+            },
         ],
         "laws": [
             {
@@ -699,9 +909,9 @@ def _base_baseline() -> dict[str, Any]:
     return {
         "schema": BASELINE_SCHEMA,
         "updated": "selftest",
-        "h_basis": 10,
+        "h_basis": 11,
         "effect_kind_ids": list(REQUIRED_EFFECT_KINDS),
-        "primitive_ids": ["p.read.kernel"],
+        "primitive_ids": ["p.read.kernel", "p.pure.kernel"],
         "law_ids": list(REQUIRED_LAWS),
     }
 
@@ -753,10 +963,40 @@ def _primitive_cell(cell_id: str, provide: str) -> dict[str, Any]:
     }
 
 
+def _pure_recipe_cell(cell_id: str) -> dict[str, Any]:
+    """合成纯 recipe（多 op 合取 + field_match）⇒ 活夹具也走新判据。"""
+    return {
+        "schema": CELL_SCHEMA,
+        "id": cell_id,
+        "version": "1.0.0",
+        "row": "P",
+        "col": "G",
+        "tier": "declarative",
+        "kind": "recipe",
+        "trust": "first-party",
+        "provides": ["field.match.v1"],
+        "requires": [],
+        "contract": {"input": "Any", "output": "Any"},
+        "selftest": "selftest.json",
+        "term": "p.pure.kernel",
+        "basis_refs": ["p.pure.kernel"],
+        "pipeline": [
+            {"op": "field_match", "field": "env", "cmp": "equals", "value": "prod"},
+            {"op": "field_match", "field": "region", "cmp": "in", "value": ["cn-east", "sg-east"]},
+        ],
+        "fallback": "deny",
+        "cache": {"ttl_s": 60, "evict": "lru"},
+        "cost": {"latency_ms": 0, "tokens": 0},
+        "source_refs": ["ADR-2026-10-20"],
+        "license": "MIT",
+    }
+
+
 def _base_cells() -> list[dict[str, Any]]:
     return [
         _recipe_cell("nt_selftest_recipe", "selftest.recipe.v1"),
         _primitive_cell("nt_selftest_primitive", "selftest.primitive.v1"),
+        _pure_recipe_cell("nt_selftest_pure_recipe"),
     ]
 
 
@@ -890,6 +1130,43 @@ def run_selftest() -> int:
         cells[0]["basis_refs"] = ["p.pure.kernel"]
         cells[0]["pipeline"] = [{"op": "shell_exec"}]
 
+    def pure_unknown_pipeline_param(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0]["mode"] = "lenient"
+
+    def pure_unknown_field_cmp(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0]["cmp"] = "regex"
+
+    def pure_field_missing_value(cells: list[dict[str, Any]]) -> None:
+        del cells[2]["pipeline"][0]["value"]
+
+    def pure_field_exists_with_value(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0] = {
+            "op": "field_match",
+            "field": "env",
+            "cmp": "exists",
+            "value": "prod",
+        }
+
+    def pure_field_value_type(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0] = {
+            "op": "field_match",
+            "field": "env",
+            "cmp": "gte",
+            "value": "prod",
+        }
+
+    def pure_field_in_mixed_kinds(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][1]["value"] = ["cn-east", 3]
+
+    def pure_port_verb_mismatch(cells: list[dict[str, Any]]) -> None:
+        cells[2]["provides"] = ["flow.match.v1"]
+
+    def pure_requires_not_empty(cells: list[dict[str, Any]]) -> None:
+        cells[2]["requires"] = ["read.v1"]
+
+    def pure_evict_not_lru(cells: list[dict[str, Any]]) -> None:
+        cells[2]["cache"] = {"ttl_s": 60, "evict": "ttl"}
+
     checks = [
         _selftest_case("duplicate-primitive", "primitive id 重复", mutate_basis=duplicate_primitive),
         _selftest_case("unknown-law", "laws 必须恰为 9 条闭集", mutate_basis=unknown_law),
@@ -915,6 +1192,51 @@ def run_selftest() -> int:
             "pure-unknown-pipeline-op",
             "pipeline[0].op 必须是",
             mutate_cells=pure_unknown_pipeline_op,
+        ),
+        _selftest_case(
+            "pure-unknown-pipeline-param",
+            "含未知参数",
+            mutate_cells=pure_unknown_pipeline_param,
+        ),
+        _selftest_case(
+            "pure-unknown-field-cmp",
+            ".cmp 必须是",
+            mutate_cells=pure_unknown_field_cmp,
+        ),
+        _selftest_case(
+            "pure-field-missing-value",
+            "必须带 value 参数",
+            mutate_cells=pure_field_missing_value,
+        ),
+        _selftest_case(
+            "pure-field-exists-with-value",
+            "不得带 value 参数",
+            mutate_cells=pure_field_exists_with_value,
+        ),
+        _selftest_case(
+            "pure-field-value-type",
+            "的 value 必须是数字",
+            mutate_cells=pure_field_value_type,
+        ),
+        _selftest_case(
+            "pure-field-in-mixed-kinds",
+            "元素类型必须一致",
+            mutate_cells=pure_field_in_mixed_kinds,
+        ),
+        _selftest_case(
+            "pure-port-verb-mismatch",
+            "provides 必须恰为",
+            mutate_cells=pure_port_verb_mismatch,
+        ),
+        _selftest_case(
+            "pure-requires-not-empty",
+            "不得声明 requires",
+            mutate_cells=pure_requires_not_empty,
+        ),
+        _selftest_case(
+            "pure-evict-not-lru",
+            "cache.evict 必须是 lru",
+            mutate_cells=pure_evict_not_lru,
         ),
     ]
     # cache overflow 需要同时改 basis 与 cells，单独跑。
@@ -960,7 +1282,11 @@ def main(argv: list[str] | None = None) -> int:
         return run_selftest()
 
     report = run_validation(
-        Path(args.basis), Path(args.baseline), Path(args.cells), ROOT
+        Path(args.basis),
+        Path(args.baseline),
+        Path(args.cells),
+        ROOT,
+        check_runtime_verbs=True,
     )
     failures = report["failures"]
     if args.json:
@@ -994,6 +1320,14 @@ def main(argv: list[str] | None = None) -> int:
             f"[basis] cache: recipes={report['h_cache']}/{report['max_recipes']}; "
             f"cell_manifests={cells_label}"
         )
+        cross = report.get("verb_cross_check") or {}
+        if cross.get("checked"):
+            print(
+                "[basis] verb cross-check: 运行期 PURE_OPS="
+                f"{cross.get('runtime_ops')} FIELD_CMP_OPS={cross.get('runtime_cmps')}（与门逐字一致）"
+            )
+        elif cross.get("note"):
+            print(f"[basis] verb cross-check: {cross['note']}")
         if failures:
             print(f"[basis] FAIL ({len(failures)})")
             for failure in failures:
