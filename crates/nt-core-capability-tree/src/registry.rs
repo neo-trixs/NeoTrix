@@ -97,7 +97,7 @@ impl CapabilityTreeRegistry {
     /// **索引一直存在，只是没有任何 API 暴露它** ⇒ **死索引**。
     ///
     /// 返回全部命中的 id（一个标签可能由多个节点提供，
-    /// ⛔ 不擅自挑一个 —— 挑谁是**策略问题**，不该藏在取数函数里）。
+    /// 不擅自挑一个 —— 挑谁是**策略问题**，不该藏在取数函数里）。
     pub fn nodes_providing(&self, capability_tag: &str) -> Vec<String> {
         let mut v = self.provides_index.get(capability_tag).cloned().unwrap_or_default();
         // 排序 ⇒ 输出确定（本 crate 一贯的确定性纪律）
@@ -261,7 +261,7 @@ impl CapabilityTreeRegistry {
 
     /// 删除节点 (仅允许无依赖者时)
     pub fn remove(&mut self, id: &str) -> Result<CapabilityNode, RegistryError> {
-        // ⛔⛔ **先校验、后改动**（2026-10-08 修状态损坏）。
+        // **先校验、后改动**（2026-10-08 修状态损坏）。
         //
         // 原实现先 `self.nodes.shift_remove(id)` 再因 `dependents` 非空早退
         // `Err(CircularDependency)` ⇒ **失败后节点已从 `nodes` 消失**，
@@ -590,24 +590,77 @@ impl CapabilityTreeRegistry {
     /// - overlay 边 → 两端存在且不存在时补加依赖 (link/graft 的边)。
     /// - 注意: 不合并 experience_targets — 该区由 distill/auto-evolve 生成,
     ///   不属于手动 durable 写入, 合并会随 load→save 循环无限累积重复。
+    ///
+    /// 本函数**不认识墓碑**：`RegistryExport` 的形状被 `neotrix-core` 的
+    /// struct literal 锁定 (`skill_tree.rs` 直接 `RegistryExport { nodes, edges,
+    /// experience_targets }`) ⇒ **不能给它加字段** ⇒ 旧签名里没有删除位。
+    ///   带删除语义的新路径见 `merge_overlay_with_tombstones`。
+    ///   本函数保留旧签名是**兼容性义务**（`neotrix-core` 两处读点依赖它），
+    ///   行为与 2026-10-20 之前**逐字一致**（回归锁见测试
+    ///   `无删除标记的overlay_合并结果与旧行为逐字一致`）。
     pub fn merge_overlay(&mut self, o: &RegistryExport) {
+        let overlay = RegistryOverlay {
+            nodes: o.nodes.clone(),
+            edges: o.edges.clone(),
+            deleted_nodes: Vec::new(),
+            deleted_edges: Vec::new(),
+        };
+        self.merge_overlay_with_tombstones(&overlay);
+    }
+
+    /// 覆盖层合并（**含删除语义**）。
+    ///
+    /// ## 删除标记格式（2026-10-20 定案）
+    ///
+    /// overlay 文件顶层的两个列表：
+    ///
+    /// ```json
+    /// { "nodes": [...], "edges": [...],
+    ///   "deleted_nodes": ["some::node::id"],
+    ///   "deleted_edges": [["from::id", "to::id"]] }
+    /// ```
+    ///
+    /// **为什么用顶层列表，而不是给元素加 `"deleted": true` 标记**：
+    /// - `RegistryExport` 加不了字段（见 `merge_overlay` 的兼容性说明），
+    ///   而**边是 `(String, String)` 元组 —— 元素级标记在边上无处安放**；
+    /// - 顶层列表对节点/边**对称**，且人工 review 时
+    ///   「加了什么 / 改了什么 / 删了什么」三段一眼可分；
+    /// - 墓碑只携带 id / 端点，不需要伪造节点内容 ⇒ 与节点本体解耦。
+    ///
+    /// ## 挂边处理：删节点 ⇒ **级联删除它的所有关联边（双向）**
+    ///
+    /// 理由：注册表的自洽不变式要求 `requires` 全部可解析；留着指向已删节点的边
+    /// 会造出**永远解析不了**的悬空依赖（每次加载刷警告、拓扑排序失真、
+    /// `validate_dependencies` 的告警从此变成噪音）。
+    /// 另一条路是「有 dependents 就报错」—— 但那让删除语义对**最常见的节点**
+    /// （有下游依赖者）直接不可用，等于没有删除。
+    /// ⇒ 选级联删除，并把悬空引用一并清理（消费者的 `requires`、
+    ///   被依赖者的 `dependents`、各索引）。
+    ///
+    /// ## 顺序（幂等性依赖它）
+    ///
+    /// 节点 → 边 → 删边 → 删节点。删除阶段在后 ⇒ 同一 id 同时出现在
+    /// `nodes` 与 `deleted_nodes` 时**墓碑优先**（不会「删了又复活」）。
+    pub fn merge_overlay_with_tombstones(&mut self, o: &RegistryOverlay) {
+        // 墓碑过滤集：**逐字**用 overlay 的 deleted_nodes（不看它当前是否存在）。
+        //
+        // 为什么不能用「当前存在的那些」：过滤集若随注册表状态变化，
+        // 同一份 overlay 合并两次就会得到**不同的 requires** ⇒ 幂等性破。
+        // 逐字搬运 ⇒ 合并结果只取决于 overlay 本身。
+        let tombstones: Vec<String> = o.deleted_nodes.clone();
+        // ① 节点：同名节点覆盖基础的 durable 字段；新节点直接注册。
         for node in &o.nodes {
             if let Some(existing) = self.nodes.get_mut(&node.id) {
-                existing.constellation = node.constellation;
-                existing.layer = node.layer;
-                existing.provides = node.provides.clone();
-                existing.requires = node.requires.clone();
-                existing.rune_sockets = node.rune_sockets.clone();
-                existing.metadata = node.metadata.clone();
-                existing.deprecated = node.deprecated;
-                existing.deprecated_reason = node.deprecated_reason.clone();
-                existing.updated_at = node.updated_at;
+                apply_overlay_fields(existing, node, &tombstones);
             } else {
                 let _ = self.register(node.clone());
             }
         }
+        // ② 边：两端都在且该依赖尚未存在时补加（link/graft 的边）。
         for (from, to) in &o.edges {
             if self.nodes.contains_key(from) && self.nodes.contains_key(to) {
+                // 判据用 `requires`（不是 DAG 边）—— 与 2026-10-20 之前的旧实现
+                // 逐字一致（历史上存在「requires 里有、DAG 里没有」的节点）。
                 let already = self
                     .nodes
                     .get(from)
@@ -618,13 +671,145 @@ impl CapabilityTreeRegistry {
                 }
             }
         }
+        // ③ 墓碑：删边。
+        for (from, to) in &o.deleted_edges {
+            self.remove_all_edges_between(from, to);
+        }
+        // ④ 墓碑：删节点（连带其所有关联边）。
+        for id in &o.deleted_nodes {
+            self.remove_node_cascade(id);
+        }
     }
 
     /// 读取 overlay 文件 (`.neotrix/capability_overrides.json`)。
     /// 缺失/解析失败 → None (容忍: overlay 是可选的持久化层)。
+    ///
+    /// 本函数**不认识墓碑**：它按 `RegistryExport` 解析 ⇒ 文件里的
+    ///   `deleted_nodes` / `deleted_edges` 会被 serde 静默丢弃。
+    ///   要尊重删除语义请用 `load_overlay_strict`。
+    ///   （保留旧签名是 `neotrix-core` 两处读点的兼容性义务。）
     pub fn load_overlay_file(path: &std::path::Path) -> Option<RegistryExport> {
         let json = std::fs::read_to_string(path).ok()?;
         serde_json::from_str(&json).ok()
+    }
+
+    /// 读取 overlay 文件（**含墓碑**）—— 严格：缺文件 / 坏 JSON ⇒ Err（不静默）。
+    ///
+    /// 与 `load_overlay_file` 的差别只有一处：**不丢墓碑 + 不吞错误**。
+    ///
+    /// 额外守卫：文件必须至少含一个已知键（`nodes` / `edges` / 墓碑之一）
+    /// ⇒ 空/截断的文件**不被静默当成「没有手动改动」** ——
+    /// 那会让 durable 写入无声消失（比报错更坏）。
+    pub fn load_overlay_strict(path: &std::path::Path) -> Result<RegistryOverlay, String> {
+        let json = std::fs::read_to_string(path)
+            .map_err(|e| format!("读 overlay 失败 {}: {e}", path.display()))?;
+        let value: serde_json::Value = serde_json::from_str(&json)
+            .map_err(|e| format!("overlay 解析失败 {}: {e}", path.display()))?;
+        let known = ["nodes", "edges", "deleted_nodes", "deleted_edges"];
+        let has_known = value
+            .as_object()
+            .map(|o| known.iter().any(|k| o.contains_key(*k)))
+            .unwrap_or(false);
+        if !has_known {
+            return Err(format!(
+                "overlay 文件 {} 既无 nodes/edges 也无墓碑 ⇒ 疑似空/损坏，拒绝静默当空",
+                path.display()
+            ));
+        }
+        serde_json::from_value::<RegistryOverlay>(value)
+            .map_err(|e| format!("overlay 解析失败 {}: {e}", path.display()))
+    }
+
+    /// 边是否存在（DAG 判据）。
+    pub fn has_edge(&self, from: &str, to: &str) -> bool {
+        match (self.node_indices.get(from), self.node_indices.get(to)) {
+            (Some(&f), Some(&t)) => self.dag.find_edge(f, t).is_some(),
+            _ => false,
+        }
+    }
+
+    /// 删除一条边（from → to），并同步清理两端的 `requires` / `dependents`。
+    /// 返回被删掉的边数（0 = 该边不存在 ⇒ 空操作）。
+    ///
+    /// **为什么要返回计数**：真 delta 只该记录**真正生效**的墓碑 ——
+    /// 对不存在的边写墓碑是空操作，进 delta 只会让它虚胖。
+    pub fn remove_all_edges_between(&mut self, from: &str, to: &str) -> usize {
+        let (Some(&f), Some(&t)) = (self.node_indices.get(from), self.node_indices.get(to)) else {
+            return 0;
+        };
+        // 先收集再删（petgraph 的边迭代借用 self.dag）。
+        let edge_ids: Vec<petgraph::graph::EdgeIndex> = self
+            .dag
+            .edges_directed(f, Direction::Outgoing)
+            .filter(|e| e.target() == t)
+            .map(|e| e.id())
+            .collect();
+        for e in &edge_ids {
+            self.dag.remove_edge(*e);
+        }
+        if let Some(node) = self.nodes.get_mut(from) {
+            node.requires.retain(|r| r != to);
+        }
+        if let Some(node) = self.nodes.get_mut(to) {
+            node.dependents.retain(|d| d != from);
+        }
+        edge_ids.len()
+    }
+
+    /// 删除节点并**级联删除它的所有关联边（双向）**。
+    /// 返回 true = 节点确实存在并被删除（false = 空操作，保证幂等）。
+    ///
+    /// 与既有 `remove` 的差别：`remove` 遇到有 dependents 的节点会**报错**
+    /// （保护「不能删还有人依赖的节点」）；本方法是 overlay 墓碑的执行器，
+    /// 语义是「人工明确要删」⇒ 级联清理，不报错。
+    pub fn remove_node_cascade(&mut self, id: &str) -> bool {
+        let Some(idx) = self.node_indices.get(id).copied() else {
+            return false;
+        };
+        // 先摘边（收集时避免与后续可变借用冲突）。
+        let mut outgoing: Vec<String> = Vec::new();
+        let mut incoming: Vec<String> = Vec::new();
+        for e in self.dag.edges_directed(idx, Direction::Outgoing) {
+            outgoing.push(self.dag[e.target()].clone());
+        }
+        for e in self.dag.edges_directed(idx, Direction::Incoming) {
+            incoming.push(self.dag[e.source()].clone());
+        }
+        for to in &outgoing {
+            self.remove_all_edges_between(id, to);
+        }
+        for from in &incoming {
+            self.remove_all_edges_between(from, id);
+        }
+
+        let Some(node) = self.nodes.shift_remove(id) else {
+            return false;
+        };
+        self.dag.remove_node(idx);
+        self.node_indices.remove(id);
+
+        // 索引清理（与 `remove` 同口径 ⇒ 删干净，不留幽灵）。
+        if let Some(v) = self.domain_index.get_mut(&node.domain) {
+            v.retain(|x| x != id);
+        }
+        if let Some(v) = self.layer_index.get_mut(&node.layer) {
+            v.retain(|x| x != id);
+        }
+        if let Some(v) = self.constellation_index.get_mut(&(node.constellation as u8)) {
+            v.retain(|x| x != id);
+        }
+        for tag in &node.provides {
+            if let Some(v) = self.provides_index.get_mut(tag) {
+                v.retain(|x| x != id);
+            }
+        }
+        // 依赖者的 dependents 清理（历史遗留的「requires 有、DAG 无」也要清）。
+        for req in &node.requires {
+            if let Some(dep) = self.nodes.get_mut(req) {
+                dep.dependents.retain(|d| d != id);
+            }
+        }
+        true
     }
 
     /// 经验目标 → 演化计划 (断链 #2 修复: 后台自动消费 experience_targets)。
@@ -943,6 +1128,332 @@ pub struct RegistryExport {
 }
 
 // ============================================================================
+// overlay / delta —— 「只存差异」的载体 (2026-10-20, ADR P0 动作 6)
+// ============================================================================
+
+/// overlay 文件的完整形态：注册表项 + **删除墓碑**。
+///
+/// ## 为什么不把墓碑塞进 `RegistryExport`
+///
+/// `RegistryExport` 的字段集被**跨 crate 锁定**：`neotrix-core` 的
+/// `skill_tree.rs` 用 struct literal 直接构造它
+/// （`RegistryExport { nodes, edges, experience_targets }`）⇒ **加字段即打断
+/// 跨 crate 编译** ⇒ 墓碑只能落在**新类型**上。
+///
+/// ## 形状
+///
+/// ```json
+/// { "nodes": [...], "edges": [...],
+///   "deleted_nodes": ["id"], "deleted_edges": [["from", "to"]] }
+/// ```
+///
+/// `nodes` / `edges` 允许省略（默认空）⇒ 纯墓碑文件也合法；
+/// 老 overlay 文件（无墓碑键）**原样可读**（向后兼容）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RegistryOverlay {
+    /// overlay 里的节点（相对基础可能是新增或覆盖）。
+    #[serde(default)]
+    pub nodes: Vec<CapabilityNode>,
+    /// overlay 里的边。
+    #[serde(default)]
+    pub edges: Vec<(String, String)>,
+    /// 墓碑：待删除的节点 id。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_nodes: Vec<String>,
+    /// 墓碑：待删除的边 (from, to)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_edges: Vec<(String, String)>,
+}
+
+/// **真 delta** —— 只存「相对**无 overlay 的基础注册表**」的差异。
+///
+/// ## 与 overlay 的区别只是「装了什么」，不是「什么格式」
+///
+/// - overlay：装着人工改动的**全量**（今天的 `.neotrix/capability_overrides.json`）；
+/// - delta：只装**差异**（新增/变更的节点与边 + 删除墓碑），
+///   **未改动的项一律不进** ⇒ 文件小、可 review、可手改。
+///
+/// 两者字段同构 ⇒ delta 可以直接当作 overlay 喂给
+/// `merge_overlay_with_tombstones`（见 `apply_delta`）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistryDelta {
+    /// 格式标识：人工 review 时一眼看出「这是差异集，不是全量快照」。
+    #[serde(default = "RegistryDelta::default_schema")]
+    pub schema: String,
+    /// 新增或**变更**的节点（未改动的节点一律不进）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<CapabilityNode>,
+    /// 新增的边（已存在的边不进）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<(String, String)>,
+    /// 墓碑：被删除的节点 id。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_nodes: Vec<String>,
+    /// 墓碑：被删除的边 (from, to)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_edges: Vec<(String, String)>,
+}
+
+impl RegistryDelta {
+    /// delta 文件的 schema 标识。
+    pub fn default_schema() -> String {
+        "nt.capability.delta/v1".to_string()
+    }
+
+    /// 该 delta 是否为空（无任何差异）—— 空 delta 是「合法但无信息」，
+    /// 调用方据此决定「不必写盘」。
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+            && self.edges.is_empty()
+            && self.deleted_nodes.is_empty()
+            && self.deleted_edges.is_empty()
+    }
+}
+
+impl Default for RegistryDelta {
+    fn default() -> Self {
+        Self {
+            schema: Self::default_schema(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            deleted_nodes: Vec::new(),
+            deleted_edges: Vec::new(),
+        }
+    }
+}
+
+impl From<&RegistryDelta> for RegistryOverlay {
+    fn from(d: &RegistryDelta) -> Self {
+        Self {
+            nodes: d.nodes.clone(),
+            edges: d.edges.clone(),
+            deleted_nodes: d.deleted_nodes.clone(),
+            deleted_edges: d.deleted_edges.clone(),
+        }
+    }
+}
+
+impl From<&RegistryOverlay> for RegistryDelta {
+    /// **形状转换，不是 diff**：把一份 overlay 原样装进 delta 容器。
+    /// 真正的 diff 请用 `compute_delta`。
+    fn from(o: &RegistryOverlay) -> Self {
+        Self {
+            schema: Self::default_schema(),
+            nodes: o.nodes.clone(),
+            edges: o.edges.clone(),
+            deleted_nodes: o.deleted_nodes.clone(),
+            deleted_edges: o.deleted_edges.clone(),
+        }
+    }
+}
+
+/// overlay 覆盖既有节点时会被改写的字段集合（= `merge_overlay` 的语义边界）。
+///
+/// **单一事实源**：合并与 diff 共用这一份清单 ⇒ 「什么算改动」只有一个答案，
+/// 不会出现「合并改了 A、diff 却按 B 判」这种说不清的漂移。
+///
+/// ## `tombstones` 为什么参与 `requires` 的覆盖
+///
+/// overlay 的节点条目带的是「写 overlay 那一刻」的 requires 快照。若同一份
+/// overlay 还说「删掉 X」，那 X 就**不该**再出现在 requires 里 —— 否则合并后
+/// 会留下**永远解析不了**的悬空依赖（注册表的自洽不变式要求 requires 全解析）。
+///
+/// 只过滤「overlay 明确说要删的 id」，**不动**其它引用：
+///   注册表里有 30 条指向树外的 requires（外部组件名），它们不是节点，删不得。
+fn apply_overlay_fields(
+    existing: &mut CapabilityNode,
+    incoming: &CapabilityNode,
+    tombstones: &[String],
+) {
+    existing.constellation = incoming.constellation;
+    existing.layer = incoming.layer;
+    existing.provides = incoming.provides.clone();
+    existing.requires = filtered_requires(incoming, tombstones);
+    existing.rune_sockets = incoming.rune_sockets.clone();
+    existing.metadata = incoming.metadata.clone();
+    existing.deprecated = incoming.deprecated;
+    existing.deprecated_reason = incoming.deprecated_reason.clone();
+    existing.updated_at = incoming.updated_at;
+}
+
+/// 过滤掉「本次被删」的节点引用（墓碑过滤集）。
+fn filtered_requires(incoming: &CapabilityNode, tombstones: &[String]) -> Vec<String> {
+    if tombstones.is_empty() {
+        return incoming.requires.clone();
+    }
+    incoming
+        .requires
+        .iter()
+        .filter(|r| !tombstones.contains(r))
+        .cloned()
+        .collect()
+}
+
+/// 判断 overlay 的节点相对基础节点**是否有语义改动**。
+///
+/// **`updated_at` 被排除在判据之外**（易变时间戳，不是语义）。
+/// 理由有二：
+/// ① base 与 overlay 是两个文件，各自写入的时刻不同 ⇒ 同一节点的
+///    `updated_at` 天然不同。若把它算进差异，delta 会退化成全量
+///    （每个节点都「变了」）⇒ 真 delta 的意义当场归零；
+/// ② 更硬的证据：`add_dependent`（合并时补依赖边会调用它）**自己盖时间戳**
+///    （`node.rs`: `self.updated_at = chrono::Utc::now()`）
+///    ⇒ **同一份输入合并两次，输出必然差一个 `updated_at`**
+///    ⇒ 它在构造上就不是合并语义的一部分。
+/// ⇒ 等价判定（`semantically_equal`）用**同一条边界**，否则不变式会说谎。
+fn overlay_fields_differ(
+    existing: &CapabilityNode,
+    incoming: &CapabilityNode,
+    tombstones: &[String],
+) -> bool {
+    existing.constellation != incoming.constellation
+        || existing.layer != incoming.layer
+        || existing.provides != incoming.provides
+        || existing.requires != filtered_requires(incoming, tombstones)
+        || existing.rune_sockets != incoming.rune_sockets
+        || existing.metadata != incoming.metadata
+        || existing.deprecated != incoming.deprecated
+        || existing.deprecated_reason != incoming.deprecated_reason
+}
+
+/// 计算**真 delta**：给定「无 overlay 的基础注册表」与「人工改动 overlay」，
+/// 算出只含差异的 delta。
+///
+/// ## 语义
+///
+/// - 新增/变更的节点与边（相对 base）→ 进 `nodes` / `edges`；
+/// - 被删除的节点与边 → 进 `deleted_nodes` / `deleted_edges`（墓碑）；
+/// - **未改动的项一律不进**（这是「真 delta」的全部意义）。
+///
+/// ## 实现要点：算 delta 的过程**就是**一次合并的模拟
+///
+/// 本函数在 base 的克隆上**按合并的同一顺序**跑一遍（节点 → 边 → 删边 → 删节点），
+/// 只把**真正生效**的操作记进 delta。于是
+/// `apply_delta(base, compute_delta(base, overlay))` 与
+/// `merge_overlay_with_tombstones(base, overlay)` **逐操作同序** ⇒ 结果等价。
+///
+/// ## 已知的边界差异：`updated_at`
+///
+/// 未改动的节点不进 delta ⇒ 合并后它的 `updated_at` 取 overlay 的值，
+/// 而 `apply_delta` 后取 base 的值 ⇒ 两者仅在 `updated_at` 上不同。
+/// 这是**有意为之**（见 `overlay_fields_differ` 的说明），
+/// 语义等价判定 `semantically_equal` 同样忽略该字段。
+pub fn compute_delta(
+    base: &CapabilityTreeRegistry,
+    overlay: &RegistryOverlay,
+) -> RegistryDelta {
+    let mut delta = RegistryDelta::default();
+    let mut sim = base.clone();
+    // 墓碑过滤集：与合并**逐字一致**（见 `merge_overlay_with_tombstones`）。
+    let tombstones: Vec<String> = overlay.deleted_nodes.clone();
+
+    // ① 节点：变更的（字段真不同）与新增的才进 delta。
+    for node in &overlay.nodes {
+        let differs = sim
+            .nodes
+            .get(&node.id)
+            .map(|existing| overlay_fields_differ(existing, node, &tombstones))
+            .unwrap_or(false);
+        if differs {
+            if let Some(existing) = sim.nodes.get_mut(&node.id) {
+                apply_overlay_fields(existing, node, &tombstones);
+            }
+            delta.nodes.push(node.clone());
+        } else if !sim.nodes.contains_key(&node.id) {
+            // 新节点：注册成功才算生效（注册失败 = 合并里也没有它）。
+            if sim.register(node.clone()).is_ok() {
+                delta.nodes.push(node.clone());
+            }
+        }
+    }
+
+    // ② 边：只有真正补上的依赖才进 delta。
+    for (from, to) in &overlay.edges {
+        if sim.nodes.contains_key(from) && sim.nodes.contains_key(to) {
+            let already = sim
+                .nodes
+                .get(from)
+                .map(|n| n.requires.contains(to))
+                .unwrap_or(false);
+            if !already && sim.add_dependency(from, to).is_ok() {
+                delta.edges.push((from.clone(), to.clone()));
+            }
+        }
+    }
+
+    // ③ 墓碑：删边（只有真的存在过的边才进 delta —— 边的墓碑没有第二重语义）。
+    for (from, to) in &overlay.deleted_edges {
+        if sim.remove_all_edges_between(from, to) > 0 {
+            delta.deleted_edges.push((from.clone(), to.clone()));
+        }
+    }
+
+    // ④ 墓碑：删节点。
+    for id in &overlay.deleted_nodes {
+        sim.remove_node_cascade(id);
+    }
+    // ⑤ 节点墓碑**逐字**进 delta（哪怕它当前不存在）。
+    //
+    // 为什么不全量记「真生效的」：节点墓碑在合并里**兼职 requires 过滤集**
+    // （见 `apply_overlay_fields`）⇒ 过滤集必须逐字一致，否则
+    // 「合并」与「应用 delta」算出的 requires 会分叉 ⇒ 核心不变式破。
+    // 代价：delta 里可能带一个当前不存在的墓碑（空操作）—— 这是**有意的**，
+    // 因为它携带的是「过滤集」这份信息。
+    delta.deleted_nodes = overlay.deleted_nodes.clone();
+
+    delta
+}
+
+/// 应用 delta：base + delta ⇒ 合并后的注册表。
+///
+/// **不变式**：`apply_delta(base, compute_delta(base, overlay))`
+/// 与 `merge_overlay_with_tombstones(base, overlay)` **语义等价**
+/// （见 `semantically_equal`；差异只在未改动节点的 `updated_at`）。
+///
+/// 实现上 delta 与 overlay **同构** ⇒ 应用 delta 就是「把 delta 当 overlay 合并」。
+pub fn apply_delta(
+    base: &CapabilityTreeRegistry,
+    delta: &RegistryDelta,
+) -> CapabilityTreeRegistry {
+    let overlay = RegistryOverlay::from(delta);
+    let mut merged = base.clone();
+    merged.merge_overlay_with_tombstones(&overlay);
+    merged
+}
+
+/// 语义等价判定：**忽略 `updated_at`**（易变时间戳，不是语义）。
+///
+/// 为什么需要它：base 与 overlay 是两个文件，写入时刻不同 ⇒ 同一节点的
+/// `updated_at` 天然不同。把它算进等价判定会让「合并 vs 应用 delta」
+/// 永远不等 ⇒ 不变式形同虚设。
+pub fn semantically_equal(a: &CapabilityTreeRegistry, b: &CapabilityTreeRegistry) -> bool {
+    semantic_snapshot(a) == semantic_snapshot(b)
+}
+
+/// 语义快照：节点按 id 归一（去 `updated_at`）+ 边排序。
+///
+/// 归一化的原因：两个注册表的**插入顺序**可以不同（节点集合相同但顺序不同）
+/// ⇒ 直接比数组会误判为不等。
+fn semantic_snapshot(reg: &CapabilityTreeRegistry) -> serde_json::Value {
+    let export = reg.export();
+    let mut nodes = serde_json::Map::new();
+    for node in &export.nodes {
+        let mut value = serde_json::to_value(node).unwrap_or(serde_json::Value::Null);
+        if let Some(obj) = value.as_object_mut() {
+            obj.remove("updated_at");
+        }
+        nodes.insert(node.id.clone(), value);
+    }
+    let mut edges: Vec<String> = export
+        .edges
+        .iter()
+        .map(|(from, to)| format!("{from}\u{1f}{to}"))
+        .collect();
+    edges.sort();
+    serde_json::json!({ "nodes": nodes, "edges": edges })
+}
+
+// ============================================================================
 // 老 schema 迁移（v1.0.0 domains 形 → nodes 形）。
 // 背景：CLI 写路径要求 RegistryExport（含 nodes），但落盘的
 // .neotrix/capability_registry.json 仍是老形
@@ -1123,7 +1634,7 @@ mod tests {
     fn remove被拒时注册表保持一致() {
         let mut reg = build_test_registry();
         let id = "p1";
-        // ⛔ 必须走 `add_dependency`：它才做**双向同步**（`dependents` + `requires`）。
+        // 必须走 `add_dependency`：它才做**双向同步**（`dependents` + `requires`）。
         // 直接写 `node.requires` 不会回填 `dependents`（build_test_registry 就是
         // 这么写的），那样 `p1.dependents` 为空、删除根本不会被拒 ⇒ 测不到本 bug。
         reg.add_dependency("c1", id)
@@ -1439,5 +1950,418 @@ mod tests {
         assert!(reg.maturity_audit().is_empty(), "demote 后必须 0 虚标");
         // 合法节点未被降级
         assert_eq!(reg.nodes["mind::ok"].constellation, ConstellationLevel::C2IntegrationTest);
+    }
+}
+
+// ============================================================================
+// 真 delta / 墓碑语义 —— ADR P0 动作 6 的代码侧 (2026-10-20)
+// ============================================================================
+
+#[cfg(test)]
+mod delta_tests {
+    use super::*;
+    use crate::node::CapabilityNode;
+
+    /// 基础注册表夹具：4 节点 / 2 边，`dependents` 已同步。
+    ///
+    /// 为什么显式 `add_dependency`：`register` 只建 DAG 边、**不**回填
+    /// `dependents` ⇒ 不显式补一次，`dependents` 就是空的 ⇒ 级联删除的
+    /// 「消费者 references 清理」测不到。
+    fn 基础注册表() -> CapabilityTreeRegistry {
+        let mut reg = CapabilityTreeRegistry::new();
+        reg.register(CapabilityNode::new_primitive(
+            "p1".into(),
+            Domain::Core,
+            vec!["read".into()],
+        ))
+        .unwrap();
+        reg.register(CapabilityNode::new_primitive(
+            "p2".into(),
+            Domain::Core,
+            vec!["bash".into()],
+        ))
+        .unwrap();
+        let mut c1 = CapabilityNode::new_primitive("c1".into(), Domain::Core, vec!["grep".into()]);
+        c1.requires = vec!["p1".into()];
+        reg.register(c1).unwrap();
+        reg.add_dependency("c1", "p1").unwrap();
+        let mut c2 = CapabilityNode::new_primitive("c2".into(), Domain::Core, vec!["web".into()]);
+        c2.requires = vec!["c1".into()];
+        reg.register(c2).unwrap();
+        reg.add_dependency("c2", "c1").unwrap();
+        reg
+    }
+
+    /// 人工改动夹具：改 1 个既有节点 + 加 1 个新节点 + 加 1 条边
+    /// + 删 1 个节点 + 删 1 条边。
+    fn 人工改动() -> RegistryOverlay {
+        let base = 基础注册表();
+        let mut changed = base.get("c1").cloned().unwrap();
+        changed.constellation = ConstellationLevel::C2IntegrationTest;
+        changed.metadata.insert("manual".into(), serde_json::json!("yes"));
+        RegistryOverlay {
+            nodes: vec![
+                changed,
+                CapabilityNode::new_primitive("n_new".into(), Domain::Core, vec!["fresh".into()]),
+            ],
+            edges: vec![("c2".into(), "p2".into())],
+            deleted_nodes: vec!["p1".into()],
+            deleted_edges: vec![("c2".into(), "c1".into())],
+        }
+    }
+
+    /// 2026-10-20 之前的 `merge_overlay` 实现（**逐字复刻**）—— 回归锁的对照物。
+    ///
+    /// 为什么在测试里复刻而不是只断言「新旧相等」：只断言相等无法区分
+    /// 「新实现正确」与「两边一起错」；有了独立复刻的对照物，
+    /// 任何对合并语义的意外改动都会让本测见红。
+    fn 旧式合并(reg: &mut CapabilityTreeRegistry, o: &RegistryExport) {
+        for node in &o.nodes {
+            if let Some(existing) = reg.nodes.get_mut(&node.id) {
+                existing.constellation = node.constellation;
+                existing.layer = node.layer;
+                existing.provides = node.provides.clone();
+                existing.requires = node.requires.clone();
+                existing.rune_sockets = node.rune_sockets.clone();
+                existing.metadata = node.metadata.clone();
+                existing.deprecated = node.deprecated;
+                existing.deprecated_reason = node.deprecated_reason.clone();
+                existing.updated_at = node.updated_at;
+            } else {
+                let _ = reg.register(node.clone());
+            }
+        }
+        for (from, to) in &o.edges {
+            if reg.nodes.contains_key(from) && reg.nodes.contains_key(to) {
+                let already = reg
+                    .nodes
+                    .get(from)
+                    .map(|n| n.requires.contains(to))
+                    .unwrap_or(false);
+                if !already {
+                    let _ = reg.add_dependency(from, to);
+                }
+            }
+        }
+    }
+
+    /// 比较两个注册表：**除 `updated_at` 外逐字一致**（节点按 id 对齐、边按集合对齐）。
+    ///
+    /// 走 JSON 值比较而不是逐字段 `==`：`EvolutionLogEntry` / `RunewordConfig`
+    /// 没有 `PartialEq`，而 JSON 值比较天然覆盖全部字段，且对象 key 序无关。
+    ///
+    /// ## 为什么必须排除 `updated_at`（实测证据，不是偏好）
+    ///
+    /// `add_dependent`（合并时补依赖边会调用它）在 `node.rs` 里写着
+    /// `self.updated_at = chrono::Utc::now()` ⇒ **同一份输入合并两次，
+    /// 被依赖节点的 `updated_at` 必然不同**（实测相差 ~30µs）。
+    /// ⇒ `updated_at` 在构造上就**不是合并语义的一部分**，
+    ///   拿它做「逐字一致」的判据 = 拿噪声当判据。
+    fn 除时间戳外逐字相同(a: &CapabilityTreeRegistry, b: &CapabilityTreeRegistry) -> bool {
+        let ea = a.export();
+        let eb = b.export();
+        if ea.nodes.len() != eb.nodes.len() {
+            return false;
+        }
+        // 节点按 id 对齐（插入顺序可以不同）。
+        for na in &ea.nodes {
+            let Some(nb) = eb.nodes.iter().find(|n| n.id == na.id) else {
+                return false;
+            };
+            let mut va = serde_json::to_value(na).unwrap();
+            let mut vb = serde_json::to_value(nb).unwrap();
+            if let Some(obj) = va.as_object_mut() {
+                obj.remove("updated_at");
+            }
+            if let Some(obj) = vb.as_object_mut() {
+                obj.remove("updated_at");
+            }
+            if va != vb {
+                return false;
+            }
+        }
+        let mut ea_edges = ea.edges.clone();
+        let mut eb_edges = eb.edges.clone();
+        ea_edges.sort();
+        eb_edges.sort();
+        ea_edges == eb_edges
+    }
+
+    /// **回归锁**：不带删除标记的 overlay ⇒ 合并结果与旧行为**一致**
+    /// （除 `updated_at` 外逐字一致 —— 理由见 `除时间戳外逐字相同` 的说明）。
+    ///
+    /// 这是「向后兼容」的硬判据：老 overlay 文件继续可用，且合并结果
+    /// 除时间戳外一个字节都不许变（否则历史 durable 写入的语义会漂移）。
+    #[test]
+    fn 无删除标记的overlay_合并结果与旧行为逐字一致() {
+        let base = 基础注册表();
+        let mut changed = base.get("c1").cloned().unwrap();
+        changed.constellation = ConstellationLevel::C2IntegrationTest;
+        changed.metadata.insert("manual".into(), serde_json::json!("yes"));
+        changed.provides = vec!["grep".into(), "ripgrep".into()];
+        changed.deprecated_reason = Some("手工标注".into());
+        let overlay = RegistryExport {
+            nodes: vec![
+                changed,
+                CapabilityNode::new_primitive("n_new".into(), Domain::Core, vec!["fresh".into()]),
+            ],
+            edges: vec![("c2".into(), "p2".into())],
+            experience_targets: vec![],
+        };
+
+        let mut 旧 = base.clone();
+        旧式合并(&mut 旧, &overlay);
+        let mut 新 = base.clone();
+        新.merge_overlay(&overlay);
+
+        assert!(
+            除时间戳外逐字相同(&旧, &新),
+            "★ 无删除标记的 overlay 合并结果必须与 2026-10-20 之前的实现一致（除 updated_at）"
+        );
+        // 顺带钉住「合并确实干了事」（避免两版都没干活而相等）。
+        assert_eq!(
+            新.get("c1").unwrap().constellation,
+            ConstellationLevel::C2IntegrationTest
+        );
+        assert!(新.get("n_new").is_some(), "新节点应被注册");
+        assert!(新.has_edge("c2", "p2"), "新边应被补上");
+    }
+
+    /// 删除节点 ⇒ 合并结果里**确实不在**，且**挂边被级联清理**。
+    #[test]
+    fn 删除节点_合并后确实不在且关联边被级联清理() {
+        let base = 基础注册表();
+        let mut merged = base.clone();
+        merged.merge_overlay_with_tombstones(&RegistryOverlay {
+            nodes: vec![],
+            edges: vec![],
+            deleted_nodes: vec!["c1".into()],
+            deleted_edges: vec![],
+        });
+
+        assert!(merged.get("c1").is_none(), "★ 被删节点必须真的不在");
+        // 挂边：c1→p1 与 c2→c1 都没了（级联）。
+        assert!(!merged.has_edge("c1", "p1"), "★ 被删节点的出边必须级联删除");
+        assert!(!merged.has_edge("c2", "c1"), "★ 被删节点的入边必须级联删除");
+        // 悬空引用清理：消费者的 requires 里不能再有被删节点。
+        let c2 = merged.get("c2").unwrap();
+        assert!(
+            !c2.requires.iter().any(|r| r == "c1"),
+            "★ 消费者 requires 里的悬空引用必须清掉: {:?}",
+            c2.requires
+        );
+        // 索引同步清理。
+        assert!(
+            !merged.nodes_providing("grep").iter().any(|id| id == "c1"),
+            "★ provides 索引必须同步清理"
+        );
+        assert!(!merged.node_indices.contains_key("c1"), "★ DAG 索引必须清理");
+        // 被依赖者仍在（删的是 c1，不是 p1）。
+        assert!(merged.get("p1").is_some());
+    }
+
+    /// 删除边 ⇒ 合并结果里**确实不在**（且两端的字段同步清理）。
+    #[test]
+    fn 删除边_合并后确实不在() {
+        let base = 基础注册表();
+        let mut merged = base.clone();
+        merged.merge_overlay_with_tombstones(&RegistryOverlay {
+            nodes: vec![],
+            edges: vec![],
+            deleted_nodes: vec![],
+            deleted_edges: vec![("c2".into(), "c1".into())],
+        });
+
+        assert!(!merged.has_edge("c2", "c1"), "★ 被删边必须真的不在");
+        assert!(merged.get("c1").is_some(), "删边不得连带删节点");
+        assert!(
+            !merged.get("c2").unwrap().requires.iter().any(|r| r == "c1"),
+            "★ 消费者的 requires 必须同步清理"
+        );
+        assert!(
+            !merged.get("c1").unwrap().dependents.iter().any(|d| d == "c2"),
+            "★ 被依赖者的 dependents 必须同步清理"
+        );
+    }
+
+    /// **核心不变式**：`apply_delta(base, delta(base, overlay))` 与
+    /// `merge(base, overlay)` **语义等价**。
+    #[test]
+    fn 真delta_应用后与合并等价() {
+        let base = 基础注册表();
+        let overlay = 人工改动();
+
+        let mut merged = base.clone();
+        merged.merge_overlay_with_tombstones(&overlay);
+
+        let delta = compute_delta(&base, &overlay);
+        let applied = apply_delta(&base, &delta);
+
+        assert!(
+            semantically_equal(&merged, &applied),
+            "★ apply_delta(base, compute_delta(base, overlay)) 必须与 merge(base, overlay) 等价"
+        );
+        // 顺带确认合并真的产生了差异（否则「都相等」是空转）。
+        assert!(merged.get("p1").is_none(), "合并后 p1 应已被删");
+        assert!(merged.get("n_new").is_some(), "合并后新节点应存在");
+        assert!(!merged.has_edge("c2", "c1"), "合并后被删边应不在");
+    }
+
+    /// **最小性**：未改动的项**一律不进 delta**。
+    #[test]
+    fn 真delta_未改动项不进delta() {
+        let base = 基础注册表();
+        let overlay = 人工改动();
+        let delta = compute_delta(&base, &overlay);
+
+        assert_eq!(
+            delta.nodes.len(),
+            2,
+            "★ delta 只该含「变更的 c1」+「新增的 n_new」，实得 {:?}",
+            delta.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()
+        );
+        assert_eq!(delta.edges.len(), 1, "★ 只该含新增的那条边");
+        assert_eq!(delta.deleted_nodes.len(), 1, "★ 只该含被删的那个节点");
+        assert_eq!(delta.deleted_edges.len(), 1, "★ 只该含被删的那条边");
+        // 未改动的节点（p2 / c2）不得进 delta。
+        let ids: Vec<&str> = delta.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert!(!ids.contains(&"p2"), "未改动节点不得进 delta: {ids:?}");
+        assert!(!ids.contains(&"c2"), "未改动节点不得进 delta: {ids:?}");
+        // 被删节点 p1 的**连带边**（c1→p1）不进 delta —— 级联是删节点的
+        // 派生效果，apply 时会重新级联 ⇒ 记它就是让 delta 虚胖。
+        assert!(
+            !delta
+                .deleted_edges
+                .iter()
+                .any(|(f, t)| f == "c1" && t == "p1"),
+            "★ 级联删除的派生边不得进 delta"
+        );
+    }
+
+    /// **幂等**：重复应用同一 overlay / 同一 delta，结果不变。
+    #[test]
+    fn 合并幂等_重复应用同一overlay结果不变() {
+        let base = 基础注册表();
+        let overlay = 人工改动();
+
+        let mut 一次 = base.clone();
+        一次.merge_overlay_with_tombstones(&overlay);
+        let mut 两次 = 一次.clone();
+        两次.merge_overlay_with_tombstones(&overlay);
+        assert!(
+            semantically_equal(&一次, &两次),
+            "★ merge(base, merge(base, overlay)) 必须等于 merge(base, overlay)"
+        );
+
+        // 再叠一次同一份 delta 也必须不变（delta 可重复应用）。
+        let delta = compute_delta(&base, &overlay);
+        let mut 三次 = 一次.clone();
+        三次.merge_overlay_with_tombstones(&RegistryOverlay::from(&delta));
+        assert!(
+            semantically_equal(&一次, &三次),
+            "★ 重复应用同一 delta 结果必须不变"
+        );
+    }
+
+    /// delta 必须能**序列化/反序列化**，且往返后仍可应用出同一结果。
+    #[test]
+    fn 真delta_序列化往返后可再应用() {
+        let base = 基础注册表();
+        let overlay = 人工改动();
+        let delta = compute_delta(&base, &overlay);
+
+        let text = serde_json::to_string_pretty(&delta).unwrap();
+        let 往返: RegistryDelta = serde_json::from_str(&text).unwrap();
+        assert_eq!(往返.schema, delta.schema, "schema 必须往返保持");
+        assert_eq!(往返.nodes.len(), delta.nodes.len());
+        assert_eq!(往返.edges.len(), delta.edges.len());
+        assert_eq!(往返.deleted_nodes, delta.deleted_nodes);
+        assert_eq!(往返.deleted_edges, delta.deleted_edges);
+
+        let mut 合并 = base.clone();
+        合并.merge_overlay_with_tombstones(&overlay);
+        let 应用 = apply_delta(&base, &往返);
+        assert!(
+            semantically_equal(&合并, &应用),
+            "★ 往返后的 delta 必须能应用出同一结果"
+        );
+    }
+
+    /// 墓碑与 overlay 里的旧 `requires` 冲突时 ⇒ **墓碑赢**（不留悬空引用）。
+    ///
+    /// 这条不是洁癖：注册表的自洽不变式要求 `requires` 全部可解析；
+    /// 留一条指向已删节点的 `requires` ⇒ 每次加载刷永久警告、拓扑排序失真。
+    #[test]
+    fn 墓碑优先于overlay里的旧requires() {
+        let base = 基础注册表();
+        let mut changed = base.get("c1").cloned().unwrap();
+        // overlay 写于删除之前 ⇒ 它的 requires 快照里还有 p1。
+        changed.requires = vec!["p1".into()];
+        let overlay = RegistryOverlay {
+            nodes: vec![changed],
+            edges: vec![],
+            deleted_nodes: vec!["p1".into()],
+            deleted_edges: vec![],
+        };
+        let mut merged = base.clone();
+        merged.merge_overlay_with_tombstones(&overlay);
+
+        assert!(merged.get("p1").is_none(), "p1 应被删");
+        assert!(
+            !merged.get("c1").unwrap().requires.iter().any(|r| r == "p1"),
+            "★ 被删节点的引用不得留在 requires 里（悬空依赖）"
+        );
+        // 幂等：再合并同一份 overlay，结果不变。
+        let mut 二次 = merged.clone();
+        二次.merge_overlay_with_tombstones(&overlay);
+        assert!(
+            semantically_equal(&merged, &二次),
+            "★ 重复合并同一份 overlay 结果必须不变"
+        );
+    }
+
+    /// 节点墓碑**逐字**搬运、边墓碑**只记真生效的** —— 两者的差别有理由。
+    #[test]
+    fn 真delta_节点墓碑逐字搬运_边墓碑只记真生效的() {
+        let base = 基础注册表();
+        let overlay = RegistryOverlay {
+            nodes: vec![],
+            edges: vec![],
+            // 这个节点当前不存在（墓碑是空操作）
+            deleted_nodes: vec!["不存在的节点".into()],
+            // 这条边当前也不存在
+            deleted_edges: vec![("c2".into(), "p2".into())],
+        };
+        let delta = compute_delta(&base, &overlay);
+        assert_eq!(
+            delta.deleted_nodes,
+            vec!["不存在的节点".to_string()],
+            "★ 节点墓碑必须逐字搬运（它兼任 requires 过滤集，漏一个就分叉）"
+        );
+        assert!(
+            delta.deleted_edges.is_empty(),
+            "★ 不存在的边的墓碑不必进 delta（空操作）"
+        );
+    }
+
+    /// **向后兼容**：老 overlay 文件（`RegistryExport` 形、无墓碑键）仍可读。
+    #[test]
+    fn 老overlay文件_无墓碑键仍可解析并合并() {
+        let base = 基础注册表();
+        let 老文件 = serde_json::json!({
+            "nodes": [{
+                "id": "p1", "domain": "core", "layer": "l0primitive",
+                "constellation": "c0compile", "provides": ["read"], "requires": []
+            }],
+            "edges": [],
+            "experience_targets": []
+        });
+        let overlay: RegistryOverlay = serde_json::from_value(老文件).unwrap();
+        assert!(overlay.deleted_nodes.is_empty(), "老文件不该有墓碑");
+        assert_eq!(overlay.nodes.len(), 1);
+
+        let mut merged = base.clone();
+        merged.merge_overlay_with_tombstones(&overlay);
+        assert_eq!(merged.get("p1").unwrap().provides, vec!["read".to_string()]);
     }
 }

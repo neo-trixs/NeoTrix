@@ -9,6 +9,32 @@ use serde_json;
 use std::fs;
 use std::path::PathBuf;
 
+/// 两个路径是否指向**同一个文件**（规范化 + 绝对化后比较）。
+///
+/// 为什么要「同一个文件」而不是「同一个字符串」（2026-10-20 实测事故）：
+/// 实时注册表路径在 CLI 里是**相对**的（`.neotrix/capability_registry.json`），
+/// 而调用方给的往往是**绝对**路径 ⇒ 字符串比较不相等 ⇒ 「拒绝写实时路径」
+/// 的守卫**形同虚设** ⇒ 一次 e2e 把实时注册表覆盖成了 delta（已按 HEAD 恢复，
+/// 事故记在交接件里）。
+///
+/// 口径：两边都先 `canonicalize`（解析符号链接与 `..`；文件不存在时退回
+/// 「绝对化」的结果）⇒ 相对/绝对/带 `..`/带符号链接的写法都能判成同一个文件。
+fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+    fn resolve(p: &std::path::Path) -> std::path::PathBuf {
+        if let Ok(c) = std::fs::canonicalize(p) {
+            return c;
+        }
+        if p.is_absolute() {
+            return p.to_path_buf();
+        }
+        match std::env::current_dir() {
+            Ok(cwd) => cwd.join(p),
+            Err(_) => p.to_path_buf(),
+        }
+    }
+    resolve(a) == resolve(b)
+}
+
 #[derive(Parser)]
 #[command(name = "neotrix-capability", version, about = "NeoTrix Capability Tree CLI")]
 pub struct CapabilityCli {
@@ -26,6 +52,37 @@ pub struct CapabilityCli {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// 真 delta：算「基础副本 ↔ overlay」的**差异**（ADR P0 动作 6）。
+    ///
+    /// **只读命令**：绝不写回注册表（`run()` 尾部的 `save_registry` 必须跳过）。
+    /// 输出路径**必须显式给**；且**拒绝**写到实时注册表/overlay 路径。
+    RegistryDelta {
+        /// 基础注册表文件（**不含 overlay** 的那份）
+        #[arg(long)]
+        base: std::path::PathBuf,
+        /// overlay 文件（人工改动）
+        #[arg(long)]
+        overlay: std::path::PathBuf,
+        /// delta 输出路径（省略则打印到 stdout）
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
+    },
+
+    /// 真 delta：把 delta **应用**到基础副本（产出合并后的注册表导出）。
+    ///
+    /// 同 [`Commands::RegistryDelta`]：只读 + 拒绝写实时路径。
+    RegistryApplyDelta {
+        /// 基础注册表文件
+        #[arg(long)]
+        base: std::path::PathBuf,
+        /// delta 文件（`registry-delta` 的产物）
+        #[arg(long)]
+        delta: std::path::PathBuf,
+        /// 输出路径（省略则打印到 stdout）
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
+    },
+
     /// 显示能力树 (ASCII/Mermaid)
     Tree {
         /// 输出格式
@@ -254,6 +311,20 @@ impl CapabilityCli {
         let mut registry = self.load_registry()?;
 
         match &self.command {
+            Commands::RegistryDelta { base, overlay, output } => {
+                let delta = self.registry_delta(base, overlay)?;
+                let text = serde_json::to_string_pretty(&delta)?;
+                self.write_readonly_output(output.as_deref(), &text, "delta")?;
+                // 只读：绝不落盘注册表（尾部 `save_registry` 一律跳过）。
+                return Ok(());
+            }
+            Commands::RegistryApplyDelta { base, delta, output } => {
+                let merged = self.registry_apply_delta(base, delta)?;
+                let text = serde_json::to_string_pretty(&merged)?;
+                self.write_readonly_output(output.as_deref(), &text, "合并结果")?;
+                // 只读：绝不落盘注册表。
+                return Ok(());
+            }
             Commands::Tree { format, domain, layer, constellation } => {
                 self.cmd_tree(&registry, format, domain, layer, constellation)?;
             }
@@ -272,7 +343,7 @@ impl CapabilityCli {
             Commands::MatureCandidates { apply, max_to, skip_contested } => {
                 self.cmd_mature_candidates(&mut registry, *apply, max_to, *skip_contested)?;
                 if !apply {
-                    // ⛔ 只读模式跳过尾部 save_registry (audit-maturity 只读也重写
+                    // 只读模式跳过尾部 save_registry (audit-maturity 只读也重写
                     // 文件是既有行为, 本命令不学)。并发写者存在时只读命令碰文件
                     // 即制造半截写竞态 ⇒ dry-run 绝不落盘。
                     return Ok(());
@@ -314,7 +385,7 @@ impl CapabilityCli {
             Commands::AuditMaturity { apply, strict } => {
                 self.cmd_audit_maturity(&mut registry, *apply, *strict)?;
                 if !apply {
-                    // ⛔ 只读跳过尾部 save_registry (与 MatureCandidates 同理)。
+                    // 只读跳过尾部 save_registry (与 MatureCandidates 同理)。
                     // 2026-10-13 修: 此前只读也重写文件, 并发写者存在时制造
                     // 半截写竞态; 且重写 bump mtime, 污染"文件是否被改过"的判断。
                     return Ok(());
@@ -332,31 +403,14 @@ impl CapabilityCli {
     fn load_registry(&self) -> Result<CapabilityTreeRegistry, Box<dyn std::error::Error>> {
         if self.registry.exists() {
             let content = fs::read_to_string(&self.registry)?;
-            let mut reg = CapabilityTreeRegistry::new();
-            match serde_json::from_str::<crate::registry::RegistryExport>(&content) {
+            let mut reg = match serde_json::from_str::<crate::registry::RegistryExport>(&content) {
                 Ok(export) => {
                     // 两阶段加载: 先全量注册 (延迟依赖警告, 允许前向声明),
                     // 再统一 validate_dependencies — 消除 JSON 数组顺序导致的误报。
-                    reg.set_defer_dep_warnings(true);
-                    for node in export.nodes {
-                        reg.register(node).map_err(|e| format!("Failed to register node: {}", e))?;
-                    }
-                    reg.validate_dependencies();
-                    for (from, to) in export.edges {
-                        // 外部消费者容错: 边的端点可能不在注册表中 (如 nt_io_neocodex::build_request 等外部模块)
-                        // 这些是外部消费者引用, 非树内依赖, 跳过并警告而非阻塞加载
-                        if !reg.nodes.contains_key(&from) || !reg.nodes.contains_key(&to) {
-                            eprintln!("[capability_tree] skip edge {} -> {} (external consumer, not in registry)", from, to);
-                            continue;
-                        }
-                        reg.add_dependency(&from, &to).map_err(|e| format!("Failed to add edge: {}", e))?;
-                    }
-                    reg.set_defer_dep_warnings(false);
-                    // 保留经验驱动迭代目标 (distill 蒸馏写入, scan --apply 消费)
-                    reg.experience_targets = export.experience_targets;
+                    Self::registry_from_export(&export)?
                 }
                 Err(parse_err) => {
-                    // ⛔⛔ 2026-10-06 P0：**只在文件确实是老 schema 时**才允许走迁移。
+                    // 2026-10-06 P0：**只在文件确实是老 schema 时**才允许走迁移。
                     //
                     // 原代码是 `Err(_)` ⇒ **任何**解析失败都被当成「老 schema」。
                     // 实测后果：已提交的新-schema 文件因缺 `kind` 解析失败 ⇒
@@ -380,7 +434,7 @@ impl CapabilityCli {
                     }
                     // 老 schema 文件（domains 形，无 nodes）：内存迁移。
                     // 先落一次性备份，下一次写命令 save_registry 即转正新 schema。
-                    reg = CapabilityTreeRegistry::migrate_legacy(&content).map_err(|e| {
+                    let legacy = CapabilityTreeRegistry::migrate_legacy(&content).map_err(|e| {
                         format!("registry 既非新 schema 也非老 schema: {e}")
                     })?;
                     let bak = self.registry.with_extension("json.bak-legacy");
@@ -389,28 +443,197 @@ impl CapabilityCli {
                     }
                     eprintln!(
                         "[capability_tree] 老 schema 已内存迁移（{} 节点，{} 经验目标），备份 {:?}，下次写入转正",
-                        reg.nodes.len(),
-                        reg.experience_targets.len(),
+                        legacy.nodes.len(),
+                        legacy.experience_targets.len(),
                         bak
                     );
+                    legacy
                 }
-            }
+            };
             // Durable 覆盖层: 合并提交的 overlay, 使手动写入在基础重新生成后仍生效。
-            if let Some(ov) = CapabilityTreeRegistry::load_overlay_file(&self.overlay_path()) {
-                reg.merge_overlay(&ov);
+            //
+            // 用**带墓碑**的 loader（`load_overlay_strict`）而不是旧的
+            //   `load_overlay_file`：后者按 `RegistryExport` 解析 ⇒ 文件里的
+            //   `deleted_nodes` / `deleted_edges` 会被 serde 静默丢弃
+            //   ⇒ 「删了的节点又复活」。CLI 是 overlay 的**写者**，
+            //   读侧不认删除就会把删除抹掉。
+            if let Ok(ov) = CapabilityTreeRegistry::load_overlay_strict(&self.overlay_path()) {
+                reg.merge_overlay_with_tombstones(&ov);
             }
             // 架构演进路线图 18 模块批量注册 (R-P100) — 幂等
             let _ = crate::roadmap::register_from_default_path(&mut reg);
             Ok(reg)
         } else {
             let mut reg = CapabilityTreeRegistry::new();
-            if let Some(ov) = CapabilityTreeRegistry::load_overlay_file(&self.overlay_path()) {
-                reg.merge_overlay(&ov);
+            if let Ok(ov) = CapabilityTreeRegistry::load_overlay_strict(&self.overlay_path()) {
+                reg.merge_overlay_with_tombstones(&ov);
             }
             // 架构演进路线图 18 模块批量注册 (R-P100) — 幂等
             let _ = crate::roadmap::register_from_default_path(&mut reg);
             Ok(reg)
         }
+    }
+
+    /// 从导出的 JSON 形态构建注册表。
+    ///
+    /// 语义与 `load_registry` 的新 schema 分支**逐字一致**（抽出来是为了让
+    /// 「读文件」只有一个实现 ⇒ 基础副本与正常加载不会漂移）：
+    /// - 两阶段加载：先全量注册（延迟依赖警告，允许前向声明），
+    ///   再统一 `validate_dependencies` —— 消除 JSON 数组顺序导致的误报；
+    /// - 边的端点不在注册表里 ⇒ 跳过并警告（外部消费者引用，非树内依赖）；
+    /// - 保留 `experience_targets`（distill 蒸馏写入，scan --apply 消费）。
+    fn registry_from_export(
+        export: &crate::registry::RegistryExport,
+    ) -> Result<CapabilityTreeRegistry, Box<dyn std::error::Error>> {
+        let mut reg = CapabilityTreeRegistry::new();
+        reg.set_defer_dep_warnings(true);
+        for node in &export.nodes {
+            reg.register(node.clone()).map_err(|e| format!("Failed to register node: {}", e))?;
+        }
+        reg.validate_dependencies();
+        for (from, to) in &export.edges {
+            if !reg.nodes.contains_key(from) || !reg.nodes.contains_key(to) {
+                eprintln!("[capability_tree] skip edge {} -> {} (external consumer, not in registry)", from, to);
+                continue;
+            }
+            reg.add_dependency(from, to).map_err(|e| format!("Failed to add edge: {}", e))?;
+        }
+        reg.set_defer_dep_warnings(false);
+        reg.experience_targets = export.experience_targets.clone();
+        Ok(reg)
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // 真 delta (ADR P0 动作 6) —— 显式读写路径
+    //
+    // **本组函数不写任何文件**：只读调用方显式给出的路径。
+    //   `.neotrix/capability_registry.json` 与 `.neotrix/capability_overrides.json`
+    //   是别窗在改的实时文件 ⇒ 这里既不读默认路径、也不写默认路径。
+    //   「要不要落盘」由调用方（主代理接的 CLI 子命令）显式决定。
+    // ─────────────────────────────────────────────────────────────────
+
+    /// 计算**真 delta**：读 base 文件 + overlay 文件 ⇒ 只含差异的 delta。
+    ///
+    /// 语义：
+    /// - base = 「**无 overlay 的基础注册表**」（不做 roadmap 注入、不合并 overlay）；
+    /// - overlay = 人工改动（可含墓碑 `deleted_nodes` / `deleted_edges`）；
+    /// - 返回的 delta **只含差异**：未改动的节点/边一律不进 ⇒ 文件小、可 review、可手改。
+    ///
+    /// 缺文件 / 坏 JSON ⇒ `Err`（不静默）。
+    pub fn registry_delta(
+        &self,
+        base_path: &std::path::Path,
+        overlay_path: &std::path::Path,
+    ) -> Result<crate::registry::RegistryDelta, String> {
+        let base = Self::read_base_registry(base_path)?;
+        let overlay = Self::read_overlay_file(overlay_path)?;
+        Ok(crate::registry::compute_delta(&base, &overlay))
+    }
+
+    /// 应用 delta：读 base 文件 + delta 文件 ⇒ 合并后的注册表导出。
+    ///
+    /// 缺文件 / 坏 JSON ⇒ `Err`（不静默）。**不写盘**。
+    pub fn registry_apply_delta(
+        &self,
+        base_path: &std::path::Path,
+        delta_path: &std::path::Path,
+    ) -> Result<crate::registry::RegistryExport, String> {
+        let base = Self::read_base_registry(base_path)?;
+        let delta = Self::read_delta_file(delta_path)?;
+        Ok(crate::registry::apply_delta(&base, &delta).export())
+    }
+
+    /// 把只读命令的产出写到**显式**路径（省略则打印到 stdout）。
+    ///
+    /// **拒绝**写到实时注册表 / overlay 路径：那两个文件是他窗在改的
+    /// 实时文件 ⇒ 本命令是「算差异」，不是「改现场」。
+    ///
+    /// **比较必须按「同一个文件」判，不能按字符串判**（2026-10-20 实测事故）：
+    ///   实时路径在 `self.registry` 里是**相对**的（`.neotrix/capability_registry.json`），
+    ///   而调用方给的是**绝对**路径 ⇒ 字符串比较不相等 ⇒ 守卫失效 ⇒
+    ///   **把实时注册表覆盖成了 delta**（已按 HEAD 恢复，事故记在交接件里）。
+    /// ⇒ 这里用「规范化（canonicalize）+ 绝对化」后再比。
+    fn write_readonly_output(
+        &self,
+        output: Option<&std::path::Path>,
+        text: &str,
+        label: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(path) = output else {
+            println!("{text}");
+            return Ok(());
+        };
+        let forbidden = [self.registry.clone(), self.overlay_path()];
+        if forbidden.iter().any(|p| same_path(p, path)) {
+            return Err(format!(
+                "拒绝把{label}写到实时文件 {}（那是别窗在改的现场；请显式给别的路径）",
+                path.display()
+            )
+            .into());
+        }
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        fs::write(path, text)?;
+        eprintln!("{label} 已写出: {}", path.display());
+        Ok(())
+    }
+
+    /// 读「无 overlay 的基础注册表」文件（严格：缺文件/坏 JSON ⇒ Err）。
+    ///
+    /// 与 `load_registry` 的差别：**不做 roadmap 注入、不合并 overlay** ——
+    /// 「基础」的定义就是「合并 overlay **之前**的那份」（ADR §7.2 阻塞条件 ①）。
+    fn read_base_registry(path: &std::path::Path) -> Result<CapabilityTreeRegistry, String> {
+        let content = fs::read_to_string(path)
+            .map_err(|e| format!("读注册表失败 {}: {e}", path.display()))?;
+        match serde_json::from_str::<crate::registry::RegistryExport>(&content) {
+            Ok(export) => Self::registry_from_export(&export).map_err(|e| e.to_string()),
+            Err(parse_err) => {
+                // 老 schema（domains 形）仍可读 —— 但**只在结构上确实是老 schema**
+                // 时才迁移；否则坏文件会被迁成空注册表 ⇒ 静默销毁数据
+                // （判据与 load_registry 同一条：`looks_like_legacy_schema`）。
+                if !Self::looks_like_legacy_schema(&content) {
+                    return Err(format!(
+                        "注册表解析失败 {}: {parse_err}（非老 schema ⇒ 拒绝迁移）",
+                        path.display()
+                    ));
+                }
+                CapabilityTreeRegistry::migrate_legacy(&content)
+                    .map_err(|e| format!("老 schema 迁移失败 {}: {e}", path.display()))
+            }
+        }
+    }
+
+    /// 读 overlay 文件（含墓碑；严格：缺文件/坏 JSON ⇒ Err）。
+    ///
+    /// 老 overlay 文件（`RegistryExport` 形、无墓碑键）**原样可读** ⇒ 向后兼容。
+    fn read_overlay_file(
+        path: &std::path::Path,
+    ) -> Result<crate::registry::RegistryOverlay, String> {
+        CapabilityTreeRegistry::load_overlay_strict(path)
+    }
+
+    /// 读 delta 文件（严格：缺文件/坏 JSON ⇒ Err）。
+    fn read_delta_file(path: &std::path::Path) -> Result<crate::registry::RegistryDelta, String> {
+        let content = fs::read_to_string(path)
+            .map_err(|e| format!("读 delta 失败 {}: {e}", path.display()))?;
+        let value: serde_json::Value = serde_json::from_str(&content)
+            .map_err(|e| format!("delta 解析失败 {}: {e}", path.display()))?;
+        let known = ["schema", "nodes", "edges", "deleted_nodes", "deleted_edges"];
+        let has_known = value
+            .as_object()
+            .map(|o| known.iter().any(|k| o.contains_key(*k)))
+            .unwrap_or(false);
+        if !has_known {
+            return Err(format!(
+                "delta 文件 {} 内容不识别 ⇒ 拒绝静默当空 delta",
+                path.display()
+            ));
+        }
+        serde_json::from_value::<crate::registry::RegistryDelta>(value)
+            .map_err(|e| format!("delta 解析失败 {}: {e}", path.display()))
     }
 
     /// 覆盖层路径 — 与注册表同目录的 `capability_overrides.json` (提交进 git,
@@ -452,7 +675,7 @@ impl CapabilityCli {
     ///
     /// 数组元素顺序是数据本身（`requires`/`depends_on` 有语义），排序会
     /// 改变内容。对象 key 无序 ⇒ 排序是恒等变换。
-    /// ⛔ **判别「是不是老 schema」的唯一入口**（抽成函数是为了可测）。
+    /// **判别「是不是老 schema」的唯一入口**（抽成函数是为了可测）。
     ///
     /// ## 为什么必须抽出来
     ///
@@ -586,7 +809,7 @@ impl CapabilityCli {
             by_domain.entry(n.domain).or_default().push(n);
         }
 
-        // ⚠️ 2026-10-02 修正（**顺序不确定** + **硬编码框线字符**）：
+        // 2026-10-02 修正（**顺序不确定** + **硬编码框线字符**）：
         //
         // ① 原代码 `for (domain, nodes) in by_domain` 直接遍历 **HashMap**
         //    ⇒ **输出顺序不确定** ⇒ 同一命令两次运行结果不同
@@ -779,7 +1002,7 @@ impl CapabilityCli {
         })?;
         let (eligible, blocked) = EvolutionEngine::new(&mut *registry).mature_candidates();
         // QuorumForge 熔炼: 每候选跑加权裁决, 按 (band 秩, mass 降序) 展示优先级。
-        // ⛔ 只影响展示顺序, 不改变 apply 语义 (门 + max-to 说了算)。
+        // 只影响展示顺序, 不改变 apply 语义 (门 + max-to 说了算)。
         let policy = crate::nt_verdict::VerdictPolicy::default();
         let mut ranked: Vec<(String, String, String, crate::nt_verdict::Verdict)> = eligible
             .into_iter()
@@ -1334,7 +1557,7 @@ mod canonical_json_tests {
     /// 迭代顺序，而 Rust 的 `HashMap` 每进程重新播种 ⇒ **同一输入 5 次
     /// 写盘产出 5 个不同文件**（实测 5 个互不相同的 md5）。
     ///
-    /// ⛔ 因此本 crate 若将来启用 `preserve_order`，本修复会**静默失效**
+    /// 因此本 crate 若将来启用 `preserve_order`，本修复会**静默失效**
     ///   ⇒ 唯一能抓住它的是 `scripts/ops/neobot-check-registry-determinism.sh`
     ///   （跨进程跑真二进制并比对 md5）—— 单进程测试**抓不到**这个缺陷，
     ///   因为同一进程内 HashMap 迭代序是稳定的。
@@ -1432,7 +1655,7 @@ mod registry_roundtrip_tests {
     /// **真实已提交注册表：解析 + 往返零丢失。**
     ///
     /// P0 的**最忠实**回归锁 —— 直接吃出事的那份文件。
-    /// ⛔ 文件不存在则跳过：单测不该依赖工作区布局。
+    /// 文件不存在则跳过：单测不该依赖工作区布局。
     #[test]
     fn 真实注册表文件_解析并往返零丢失() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1467,7 +1690,7 @@ mod registry_roundtrip_tests {
     /// 修法不是删数据（那是丢架构意图），而是显式分流到 `external_requires`
     /// ⇒ 于是本不变式可成立，`validate_dependencies` 恢复为**有意义**的信号。
     ///
-    /// ⛔ 本用例**只**校验 `requires`（树内）；`external_requires` 按定义
+    /// 本用例**只**校验 `requires`（树内）；`external_requires` 按定义
     ///   指向树外，**不要求**可解析 —— 那正是它存在的理由。
     #[test]
     fn 真实注册表requires全部可解析() {
@@ -1595,7 +1818,7 @@ mod mature_candidates_tests {
 
     #[test]
     fn skip_contested_applies_consensus_only() {
-        // ⛔ 默认 (不跳): 门过即全升, 含 contested。
+        // 默认 (不跳): 门过即全升, 含 contested。
         let mut reg = CapabilityTreeRegistry::new();
         reg.register(node_a()).unwrap();
         reg.register(node_b()).unwrap();
@@ -1611,3 +1834,269 @@ mod mature_candidates_tests {
         assert_eq!(level_of(&reg2, "t::b"), "c0compile", "contested 须被跳过");
     }
 }
+
+// ============================================================================
+// 真 delta 的 CLI 显式路径 (ADR P0 动作 6, 2026-10-20)
+// ============================================================================
+
+#[cfg(test)]
+mod delta_cli_tests {
+    use super::{CapabilityCli, Commands};
+    use crate::node::{CapabilityNode, Domain};
+    use crate::registry::{CapabilityTreeRegistry, RegistryOverlay};
+    use std::path::PathBuf;
+
+    /// 临时目录夹具 —— **绝不碰仓内真实文件**。
+    ///
+    /// `.neotrix/capability_registry.json` 与 `.neotrix/capability_overrides.json`
+    /// 是**别窗在改的实时文件** ⇒ 本组测试一律在系统临时目录里造夹具。
+    fn 临时目录(标签: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nt-cap-delta-{标签}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("临时目录应可创建");
+        dir
+    }
+
+    fn cli() -> CapabilityCli {
+        CapabilityCli {
+            command: Commands::Stats,
+            registry: PathBuf::from("/tmp/nt-mc-delta-test.json"),
+            cycle: "test".into(),
+        }
+    }
+
+    /// **回归测试**：只读命令**不得**写到实时注册表/overlay 路径。
+    ///
+    /// 事故记录（2026-10-20）：守卫原先按**字符串**比较路径，而 CLI 里的
+    /// 实时路径是**相对**的（`.neotrix/capability_registry.json`）、调用方给的是
+    /// **绝对**路径 ⇒ 守卫失效 ⇒ 一次 e2e 把实时注册表覆盖成了 delta。
+    /// ⇒ 这里必须覆盖「相对 vs 绝对」这一对。
+    #[test]
+    fn 只读命令_拒绝写实时注册表与overlay路径() {
+        let dir = 临时目录("guard");
+        let live = dir.join("capability_registry.json");
+        std::fs::write(&live, "{}").expect("写夹具");
+        let cli = CapabilityCli {
+            command: Commands::Stats,
+            registry: live.clone(),
+            cycle: "test".into(),
+        };
+        // ① 同路径（绝对）⇒ 必须拒
+        let err = cli
+            .write_readonly_output(Some(&live), "{}", "delta")
+            .expect_err("必须拒绝写实时注册表");
+        assert!(err.to_string().contains("拒绝"), "{err}");
+        // ② overlay 路径（= 实时路径同目录下的 overrides）⇒ 必须拒
+        let overlay = live.parent().expect("父目录").join("capability_overrides.json");
+        let err = cli
+            .write_readonly_output(Some(&overlay), "{}", "delta")
+            .expect_err("必须拒绝写实时 overlay");
+        assert!(err.to_string().contains("拒绝"), "{err}");
+        // ③ **相对 vs 绝对**（事故根因）⇒ 仍必须拒
+        let rel = PathBuf::from("relative_registry_probe.json");
+        let cwd = std::env::current_dir().expect("cwd");
+        let abs = cwd.join(&rel);
+        let cli_rel = CapabilityCli {
+            command: Commands::Stats,
+            registry: rel.clone(),
+            cycle: "test".into(),
+        };
+        let err = cli_rel
+            .write_readonly_output(Some(&abs), "{}", "delta")
+            .expect_err("相对实时路径 + 绝对输出 ⇒ 同样必须拒");
+        assert!(err.to_string().contains("拒绝"), "{err}");
+        assert!(
+            !abs.exists(),
+            "⛔ 守卫必须真的拦住（文件不该被创建）"
+        );
+        // ④ 普通路径 ⇒ 允许写
+        let ok_path = dir.join("out.json");
+        cli.write_readonly_output(Some(&ok_path), "{}", "delta")
+            .expect("普通路径应允许写");
+        assert!(ok_path.exists(), "普通路径应写出");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 基础注册表夹具：3 节点 / 1 边。
+    fn 基础注册表() -> CapabilityTreeRegistry {
+        let mut reg = CapabilityTreeRegistry::new();
+        reg.register(CapabilityNode::new_primitive(
+            "p1".into(),
+            Domain::Core,
+            vec!["read".into()],
+        ))
+        .unwrap();
+        reg.register(CapabilityNode::new_primitive(
+            "p2".into(),
+            Domain::Core,
+            vec!["bash".into()],
+        ))
+        .unwrap();
+        let mut c1 = CapabilityNode::new_primitive("c1".into(), Domain::Core, vec!["grep".into()]);
+        c1.requires = vec!["p1".into()];
+        reg.register(c1).unwrap();
+        reg.add_dependency("c1", "p1").unwrap();
+        reg
+    }
+
+    /// 人工改动：改 c1 + 加 n_new + 删 p1。
+    fn 人工改动(基础: &CapabilityTreeRegistry) -> RegistryOverlay {
+        let mut changed = 基础.get("c1").cloned().unwrap();
+        changed.constellation = crate::node::ConstellationLevel::C2IntegrationTest;
+        RegistryOverlay {
+            nodes: vec![
+                changed,
+                CapabilityNode::new_primitive("n_new".into(), Domain::Core, vec!["fresh".into()]),
+            ],
+            edges: vec![],
+            deleted_nodes: vec!["p1".into()],
+            deleted_edges: vec![],
+        }
+    }
+
+    /// CLI 显式路径端到端：base 文件 + overlay 文件 ⇒ delta ⇒ 应用回来。
+    #[test]
+    fn 真delta_cli_临时目录夹具_只含差异且能应用() {
+        let dir = 临时目录("e2e");
+        let 基础 = 基础注册表();
+        let base_path = dir.join("base.json");
+        let overlay_path = dir.join("overlay.json");
+        std::fs::write(&base_path, serde_json::to_string_pretty(&基础.export()).unwrap()).unwrap();
+        std::fs::write(
+            &overlay_path,
+            serde_json::to_string_pretty(&人工改动(&基础)).unwrap(),
+        )
+        .unwrap();
+
+        let delta = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect("应能算出 delta");
+        // 最小性：基础里 3 个节点，只「改了 c1 + 加了 n_new」进 delta。
+        assert_eq!(delta.nodes.len(), 2, "★ delta 只该含变更与新增的节点");
+        assert_eq!(delta.deleted_nodes.len(), 1, "★ delta 只该含被删的节点");
+        assert_eq!(delta.deleted_edges.len(), 0);
+        let ids: Vec<&str> = delta.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert!(!ids.contains(&"p2"), "未改动节点不得进 delta: {ids:?}");
+
+        // 把 delta 落盘 → 应用回来 ⇒ 合并结果正确。
+        let delta_path = dir.join("delta.json");
+        std::fs::write(&delta_path, serde_json::to_string_pretty(&delta).unwrap()).unwrap();
+        let merged = cli()
+            .registry_apply_delta(&base_path, &delta_path)
+            .expect("应能应用 delta");
+        assert!(merged.nodes.iter().any(|n| n.id == "n_new"), "新节点应在");
+        assert!(!merged.nodes.iter().any(|n| n.id == "p1"), "被删节点应不在");
+        assert!(
+            !merged
+                .edges
+                .iter()
+                .any(|(f, t)| f == "c1" && t == "p1"),
+            "★ 级联边应随之消失"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// CLI 文件路径算出的 delta ⇒ 应用结果必须与**内存合并**一致
+    /// （钉住「读文件」与「内存里合并」不会漂移）。
+    #[test]
+    fn 真delta_cli_文件路径与内存合并结果一致() {
+        let dir = 临时目录("parity");
+        let 基础 = 基础注册表();
+        let overlay = 人工改动(&基础);
+        let base_path = dir.join("base.json");
+        let overlay_path = dir.join("overlay.json");
+        std::fs::write(&base_path, serde_json::to_string_pretty(&基础.export()).unwrap()).unwrap();
+        std::fs::write(&overlay_path, serde_json::to_string_pretty(&overlay).unwrap()).unwrap();
+
+        let delta = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect("应能算出 delta");
+        let 内存合并 = crate::registry::apply_delta(&基础, &delta).export();
+        let 文件合并 = cli()
+            .registry_apply_delta(&base_path, &overlay_path)
+            .expect("delta 文件本身也是合法 overlay");
+
+        assert_eq!(
+            内存合并.nodes.len(),
+            文件合并.nodes.len(),
+            "★ 文件路径与内存路径的合并结果必须一致"
+        );
+        let 内存ids: Vec<&str> = 内存合并.nodes.iter().map(|n| n.id.as_str()).collect();
+        let 文件ids: Vec<&str> = 文件合并.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(内存ids, 文件ids, "★ 节点集合必须一致");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 缺文件 / 坏 JSON ⇒ **Err**（不静默）。
+    #[test]
+    fn 真delta_cli_缺文件或坏JSON_返回Err() {
+        let dir = 临时目录("err");
+        let base_path = dir.join("base.json");
+        let overlay_path = dir.join("overlay.json");
+
+        // ① base 文件缺失。
+        let err = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect_err("缺 base 文件必须 Err");
+        assert!(!err.is_empty(), "错误信息不得为空");
+
+        // ② base 是坏 JSON。
+        std::fs::write(&base_path, "{ 这不是 JSON").unwrap();
+        let err = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect_err("坏 base JSON 必须 Err");
+        assert!(!err.is_empty());
+
+        // ③ overlay 是坏 JSON。
+        std::fs::write(&base_path, serde_json::to_string(&基础注册表().export()).unwrap()).unwrap();
+        std::fs::write(&overlay_path, "{ 坏").unwrap();
+        let err = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect_err("坏 overlay JSON 必须 Err");
+        assert!(!err.is_empty());
+
+        // ④ overlay 文件缺失。
+        std::fs::remove_file(&overlay_path).ok();
+        let err = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect_err("缺 overlay 文件必须 Err");
+        assert!(!err.is_empty());
+
+        // ⑤ apply 侧缺 delta 文件。
+        let err = cli()
+            .registry_apply_delta(&base_path, &dir.join("no-delta.json"))
+            .expect_err("缺 delta 文件必须 Err");
+        assert!(!err.is_empty());
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 老式 overlay 文件（`RegistryExport` 形、无墓碑键）⇒ CLI 仍能读。
+    #[test]
+    fn 真delta_cli_老式overlay文件仍可算delta() {
+        let dir = 临时目录("legacy");
+        let 基础 = 基础注册表();
+        let base_path = dir.join("base.json");
+        let overlay_path = dir.join("overlay.json");
+        std::fs::write(&base_path, serde_json::to_string_pretty(&基础.export()).unwrap()).unwrap();
+        // 老形：RegistryExport（带 experience_targets，无墓碑键）。
+        let 老 = crate::registry::RegistryExport {
+            nodes: vec![CapabilityNode::new_primitive(
+                "n_legacy".into(),
+                Domain::Core,
+                vec!["legacy".into()],
+            )],
+            edges: vec![],
+            experience_targets: vec![],
+        };
+        std::fs::write(&overlay_path, serde_json::to_string_pretty(&老).unwrap()).unwrap();
+
+        let delta = cli()
+            .registry_delta(&base_path, &overlay_path)
+            .expect("老式 overlay 文件应可读");
+        assert_eq!(delta.nodes.len(), 1, "老式 overlay 的节点应进 delta");
+        assert_eq!(delta.deleted_nodes.len(), 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
