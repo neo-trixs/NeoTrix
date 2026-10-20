@@ -255,27 +255,128 @@ pub async fn not_found_handler() -> impl IntoResponse {
     )
 }
 
+/// 贸易面路径前缀（2026-10-20 裁决 R7：上线三阻断之「贸易面未鉴权 / 无限流」）。
+pub const TRADE_PATH_PREFIX: &str = "/v1/trade/";
+
+/// 是否属**受保护**路径（需鉴权 + 计入限流）。
+///
+/// `/api/*` 一律受保护；贸易面 `/v1/trade/*` 一律受保护（**旧口径只认 `/api/` ⇒ 贸易面裸奔**）。
+pub fn is_protected_path(path: &str) -> bool {
+    path.starts_with("/api/") || path.starts_with(TRADE_PATH_PREFIX)
+}
+
+/// 贸易面鉴权裁决（纯函数 ⇒ 可单测；中间件只做 HTTP 形状转换）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TradeAuth {
+    /// 放行。
+    Allow,
+    /// token 缺失或错误 ⇒ 401。
+    Unauthorized,
+    /// **未配置** token ⇒ 503（fail-closed：贸易面不许「忘配即裸奔」）。
+    NotConfigured,
+}
+
+/// 贸易面鉴权裁决：`expected` = 已配置 token（`None` = 未配置），`provided` = 调用方带来的 token。
+pub fn trade_auth_decision(expected: Option<&str>, provided: &str) -> TradeAuth {
+    match expected {
+        Some(exp) if provided == exp => TradeAuth::Allow,
+        Some(_) => TradeAuth::Unauthorized,
+        None => TradeAuth::NotConfigured,
+    }
+}
+
+/// 限流作用域（纯函数）：`/v1/trade/*` ⇒ 贸易面**独立**窗；`/api/*` ⇒ 全局窗；其余 ⇒ 不限流。
+pub fn rate_limit_scope(path: &str) -> Option<&'static str> {
+    if path.starts_with(TRADE_PATH_PREFIX) {
+        Some("trade")
+    } else if path.starts_with("/api/") {
+        Some("api")
+    } else {
+        None
+    }
+}
+
+/// 贸易库模式（纯函数）：文件库（生产） vs 内存库（本地开发）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TradeDbMode {
+    /// 持久库（`NEOTRIX_TRADE_DB` 指向文件）。
+    File(String),
+    /// 内存库（**数据不落盘**，仅限本地开发）。
+    Memory,
+}
+
+/// 贸易库模式判定：`env_value` = `NEOTRIX_TRADE_DB` 的值（`None`/空白 ⇒ 内存库）。
+pub fn trade_db_mode(env_value: Option<&str>) -> TradeDbMode {
+    match env_value.map(str::trim) {
+        Some(p) if !p.is_empty() => TradeDbMode::File(p.to_string()),
+        _ => TradeDbMode::Memory,
+    }
+}
+
+/// 对（合并后的）完整 router 套鉴权层。
+///
+/// ⛔ **生产与测试必须走同一个入口** —— 2026-10-20 实测教训：本窗第一版端到端判据
+/// 直接用 `build_router(state)` 起服 ⇒ **拿到 200**（鉴权层根本没挂上）⇒
+/// 差点把「假绿」当成「阻断已闭」。⇒ 故把「套鉴权层」抽成公开函数，
+/// 生产（`start_server_with`）与判据测试**共用**，杜绝「测试自己接线、生产没接」。
+///
+/// 必须在 merge（KB/EWHR 路由）**之后**套用 —— axum 的 `route_layer` 只作用于
+/// 当前 router 的路由，先套再 merge 会导致 merge 进来的路由无鉴权（C-1 修复）。
+pub fn apply_auth_layer(app: axum::Router, state: AppState) -> axum::Router {
+    app.route_layer(middleware::from_fn_with_state(state, auth_middleware))
+}
+
 /// API Token 认证中间件 (F1)。
 /// 只保护 `/api/*` 路径 — `/` (前端 UI)、`/openapi.yaml`、`/chat`、`/ws` 保持公开。
 /// 未配置 NEOTRIX_API_TOKEN 时直接放行 (本地开发默认开放, 不破坏现有 API 消费者)。
+///
+/// ⛔ 2026-10-20（裁决 R7）：**贸易面 `/v1/trade/*` 不再走「未配置即放行」** ——
+/// 它是业务数据面（客户/报价/订单/付款），fail-closed：未配 token ⇒ 503，配错 ⇒ 401。
 async fn auth_middleware(
     axum::extract::State(state): axum::extract::State<AppState>,
     req: Request,
     next: Next,
 ) -> Response {
-    if req.uri().path().starts_with("/api/") {
+    let path = req.uri().path();
+    let provided_token = req
+        .headers()
+        .get("Authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .strip_prefix("Bearer ")
+        .unwrap_or("");
+    if path.starts_with("/api/") {
         if let Some(expected) = &state.api_token {
-            let auth_header = req
-                .headers()
-                .get("Authorization")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("");
-            let provided = auth_header.strip_prefix("Bearer ").unwrap_or("");
-            if provided != expected {
+            if provided_token != expected {
                 return (StatusCode::UNAUTHORIZED, axum::response::Json(serde_json::json!({
                     "error": "unauthorized",
                     "message": "Invalid or missing API token. Provide via Authorization: Bearer <token>"
                 }))).into_response();
+            }
+        }
+    } else if path.starts_with(TRADE_PATH_PREFIX) {
+        // 2026-10-20（裁决 R7：上线三阻断之「贸易面未鉴权」）：
+        // 贸易面此前**完全绕过鉴权**（旧判定只认 `/api/`）⇒ 未鉴权即可读写客户/报价/订单。
+        // 本分支 **fail-closed**：未配置 token ⇒ 503（拒），配了 token 而没带/带错 ⇒ 401。
+        // ⛔ 不与 `/api/` 的「未配置 token 即放行」同律 —— 贸易面是**业务数据面**，
+        // 「忘配 token ⇒ 裸奔」不能算本地开发模式。
+        match trade_auth_decision(state.api_token.as_deref(), provided_token) {
+            TradeAuth::Allow => {}
+            TradeAuth::Unauthorized => {
+                return (StatusCode::UNAUTHORIZED, axum::response::Json(serde_json::json!({
+                    "error": "unauthorized",
+                    "message": "Trade API requires Authorization: Bearer <token>"
+                }))).into_response();
+            }
+            TradeAuth::NotConfigured => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    axum::response::Json(serde_json::json!({
+                        "error": "trade_api_not_configured",
+                        "message": "Trade API is disabled: configure NEOTRIX_API_TOKEN to enable /v1/trade/*"
+                    })),
+                )
+                    .into_response();
             }
         }
     }
@@ -289,21 +390,28 @@ async fn rate_limit_middleware(
     req: Request,
     next: Next,
 ) -> Response {
-    if req.uri().path().starts_with("/api/") {
-        let allowed = state
-            .rate_limiter
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .allow();
+    let path = req.uri().path();
+    // 贸易面独立窗（2026-10-20 裁决 R7：上线三阻断之「无限流」）：
+    // 旧口径只对 `/api/` 计数 ⇒ 贸易面**无限流**。
+    let scope = rate_limit_scope(path);
+    let (limiter, label) = match scope {
+        Some("trade") => (&state.trade_rate_limiter, "trade"),
+        Some(_) => (&state.rate_limiter, "api"),
+        None => (&state.rate_limiter, ""), // 非受保护路径：不限流（保持旧行为）
+    };
+    if !label.is_empty() {
+        let allowed = limiter.lock().unwrap_or_else(|e| e.into_inner()).allow();
         if !allowed {
-            return (
-                StatusCode::TOO_MANY_REQUESTS,
-                axum::response::Json(serde_json::json!({
-                    "error": "rate_limited",
-                    "message": "Too many requests, please retry later"
-                })),
-            )
-                .into_response();
+            // 429 带 `Retry-After`（固定窗 60s ⇒ 告诉对端何时再试）
+            let mut resp = axum::response::Json(serde_json::json!({
+                "error": "rate_limited",
+                "message": "Too many requests, please retry later",
+                "scope": label,
+            }))
+            .into_response();
+            resp.headers_mut()
+                .insert("retry-after", axum::http::HeaderValue::from_static("60"));
+            return (StatusCode::TOO_MANY_REQUESTS, resp).into_response();
         }
     }
     next.run(req).await
@@ -738,16 +846,43 @@ pub async fn start_server_with(
         agent_start_time: Arc::new(Mutex::new(None)),
         api_token,
         rate_limiter: Arc::new(Mutex::new(super::RateWindow::new(300))),
+        // 贸易面独立限流（2026-10-20 裁决 R7）；默认 120/分钟，可用
+        // `NEOTRIX_TRADE_RATE_LIMIT_PER_MIN` 覆盖（0 = 关闭该面限流）。
+        trade_rate_limiter: Arc::new(Mutex::new(super::RateWindow::new(
+            std::env::var("NEOTRIX_TRADE_RATE_LIMIT_PER_MIN")
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(120),
+        ))),
         digital_human: Arc::new(Mutex::new(
             crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline::new(
                 crate::l1_action::nt_io::nt_io_digital_human::PersonaConfig::default(),
             ),
         )),
         gateway: None,
-        trade_store: Some(Arc::new(Mutex::new(
-            crate::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore::open_memory()
-                .expect("trade store open"),
-        ))),
+        // 贸易库模式（2026-10-20 裁决 R7：上线三阻断之「生产库内存态」）：
+        //   `NEOTRIX_TRADE_DB` 指向文件 ⇒ **持久库**（生产默认必须显式配置）；
+        //   未配置 ⇒ 内存库（本地开发），**并在日志里说清当前是哪种**（不静默）。
+        // ⛔ WAL / busy_timeout 属 store 侧（该文件他窗 WIP 中）⇒ 本轮只改「用哪个库」，
+        //    pragma 部分留待 store 侧提交后由下一窗补（清单 C3 备注）。
+        trade_store: Some(Arc::new(Mutex::new({
+            match trade_db_mode(std::env::var("NEOTRIX_TRADE_DB").ok().as_deref()) {
+                TradeDbMode::File(p) => {
+                    log::info!("[web] trade store: file-backed DB at {p}");
+                    crate::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore::open(
+                        &std::path::PathBuf::from(p),
+                    )
+                    .expect("trade store open (file)")
+                }
+                TradeDbMode::Memory => {
+                    log::warn!(
+                        "[web] trade store: IN-MEMORY (NEOTRIX_TRADE_DB unset) — 数据不落盘，仅限本地开发"
+                    );
+                    crate::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore::open_memory()
+                        .expect("trade store open (memory)")
+                }
+            }
+        }))),
     };
 
     // Initialize LLM gateway and store in state
@@ -773,10 +908,7 @@ pub async fn start_server_with(
     // Auth middleware on ALL API routes (含 merge 进来的 KB/EWHR 路由)。
     // 必须在 merge 之后套用——axum 的 route_layer 只作用于当前 router 的路由，
     // 先套再 merge 会导致 KB/EWHR 路由无鉴权（C-1 修复）。
-    app = app.route_layer(middleware::from_fn_with_state(
-        state.clone(),
-        auth_middleware,
-    ));
+    app = apply_auth_layer(app, state.clone());
 
     let addr = format!("{}:{}", bind_host, port);
     let listener = match tokio::net::TcpListener::bind(&addr).await {
@@ -811,6 +943,67 @@ mod tests {
                 crate::l1_action::nt_io::nt_io_digital_human::PersonaConfig::default(),
             ),
         )
+    }
+
+    // --- 2026-10-20 裁决 R7：贸易面三个上线阻断的**决策层**单测 ---
+
+    /// AUTH-01：贸易面**未配 token ⇒ fail-closed**（503），不是「忘配即裸奔」。
+    #[test]
+    fn trade_auth_fail_closed_without_token() {
+        assert_eq!(
+            trade_auth_decision(None, ""),
+            TradeAuth::NotConfigured,
+            "未配置 token ⇒ 贸易面必须拒（503），不得放行"
+        );
+        assert_eq!(
+            trade_auth_decision(None, "any-token"),
+            TradeAuth::NotConfigured,
+            "未配置 token 时即便带了 token 也拒（无对照目标 ⇒ 不猜）"
+        );
+    }
+
+    /// AUTH-02：配了 token ⇒ 对则放行、错则 401。
+    #[test]
+    fn trade_auth_rejects_wrong_token() {
+        assert_eq!(trade_auth_decision(Some("t0k"), "t0k"), TradeAuth::Allow);
+        assert_eq!(trade_auth_decision(Some("t0k"), "wrong"), TradeAuth::Unauthorized);
+        assert_eq!(trade_auth_decision(Some("t0k"), ""), TradeAuth::Unauthorized);
+    }
+
+    /// 路径判定：`/api/` 与 `/v1/trade/` 都受保护；前端/`/ws` 不受保护。
+    #[test]
+    fn protected_paths_cover_trade_surface() {
+        assert!(is_protected_path("/api/brain/stats"));
+        assert!(is_protected_path("/v1/trade/dashboard"));
+        assert!(is_protected_path("/v1/trade/purchase-orders"));
+        assert!(!is_protected_path("/"));
+        assert!(!is_protected_path("/ws"));
+        assert!(!is_protected_path("/openapi.yaml"));
+    }
+
+    /// SEC-05：贸易面**独立**限流作用域（不与 `/api/` 互相挤占）。
+    #[test]
+    fn rate_limit_scope_separates_trade_from_api() {
+        assert_eq!(rate_limit_scope("/v1/trade/dashboard"), Some("trade"));
+        assert_eq!(rate_limit_scope("/api/brain/stats"), Some("api"));
+        assert_eq!(rate_limit_scope("/"), None);
+        assert_eq!(rate_limit_scope("/ws"), None);
+    }
+
+    /// DUR-01：贸易库模式（文件库 ⇒ 持久；未配/空白 ⇒ 内存且**日志明说**）。
+    #[test]
+    fn trade_db_mode_defaults_to_memory_only_when_unset() {
+        assert_eq!(
+            trade_db_mode(Some("/tmp/trade.db")),
+            TradeDbMode::File("/tmp/trade.db".to_string())
+        );
+        assert_eq!(trade_db_mode(None), TradeDbMode::Memory);
+        assert_eq!(trade_db_mode(Some("   ")), TradeDbMode::Memory);
+        assert_eq!(
+            trade_db_mode(Some("  /tmp/x.db  ")),
+            TradeDbMode::File("/tmp/x.db".to_string()),
+            "两端空白应被裁掉"
+        );
     }
 
     /// C2: 生产消费者 handle_ws_text — 情感化回复 + 关系推进 + 跨消息连续。

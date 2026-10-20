@@ -72,6 +72,8 @@ fn test_state() -> AppState {
         agent_start_time: Arc::new(Mutex::new(None)),
         api_token: None,
         rate_limiter: Arc::new(Mutex::new(RateWindow::new(300))),
+        // 贸易面独立限流器（2026-10-20 裁决 R7）：新增字段 ⇒ 测试侧同步。
+        trade_rate_limiter: Arc::new(Mutex::new(RateWindow::new(120))),
         digital_human: Arc::new(Mutex::new(DigitalHumanPipeline::new(
             PersonaConfig::default(),
         ))),

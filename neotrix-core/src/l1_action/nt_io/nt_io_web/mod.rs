@@ -125,6 +125,9 @@ pub struct AppState {
     pub agent_start_time: Arc<Mutex<Option<std::time::Instant>>>,
     pub api_token: Option<String>,
     pub rate_limiter: Arc<Mutex<RateWindow>>,
+    /// 贸易面（`/v1/trade/*`）**独立**限流器（2026-10-20 裁决 R7：上线三阻断之「无限流」）。
+    /// 与 `/api/*` 的全局窗分开计数 ⇒ 贸易面流量不与其它面互相挤占，且可单独收紧。
+    pub trade_rate_limiter: Arc<Mutex<RateWindow>>,
     /// 数字人管线 — /ws 文本消息经其情感化回复 (affective interface 生产消费者, R-P36)。
     pub digital_human:
         Arc<Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline>>,
