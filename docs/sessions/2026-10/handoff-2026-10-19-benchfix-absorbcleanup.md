@@ -368,3 +368,80 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - 实测（macOS 26 / 本机）：`yes > /dev/null` → `R` / 96% CPU；`sleep 5` → `S` / 0%；**健康编译中的 rustc → `R` 与 `U` 交替 / 27–36% 平均**。
 - ⇒ **单次 `ps` state 不能判卡死**（`U` 在正常 I/O/rlib 写入时也出现）；判据 = **avg %CPU 累计 × 日志是否长期零新行 × 同配置健康进程的参照值**。
 - 首次判据若只写「U 态=卡死」，会误杀正在 link/写 rlib 的正常编译 —— 本窗已踩一次（§10.13 勘误 2）。
+
+### 10.14 bench 第 5 次：46 分钟 avg ≈2.3% CPU（异常停滞）→ 已终止，五次均未取得 rc
+
+- **命令**：`RUSTC_WRAPPER= cargo bench --no-run --bench act_c3 --bench memory_bench --bench repair_c3 --bench security_bench --bench shield_c3`（直连，绕 sccache）。
+- **时间线**：`01:55:44Z` 起，3 分钟内两个 rustc 子进程 avg **27–36%**（§10.13 已记）；到 `02:43:15Z` 终止前，两者累计 CPU 仅 **4:52 / 4:54**（≈ avg **2.3%**），日志自 09:56（本地）起零新行，停在 `Compiling neotrix v0.23.0`。
+- **同刻环境**：全机 **8 个** rustc 并发（他窗 `cargo test --lib` / `--bin neocode` 等）；他窗 PID 61475 的 rustc 也在编译 `neotrix` lib（elapsed 42 分钟）、持有 `target/debug/.cargo-lock` ⇒ 本窗并行 `cargo test` 只能 `Blocking waiting for file lock`。**归因**：不是 sccache（已直连）、不是磁盘（§10.13 已排除）；**观测强相关 = 共享工作区并发构建摊薄 CPU**，但按 §10.13a 口径，「根因」仍记为**未定**（无单独复现）。
+- **处置**：`kill` 本 bench 树（`48610/49260/49292`），**rc=143**。⇒ **五次尝试均未取得 bench rc**（第 1–4 次见 §10.8/§10.13）。⛔ 不再重试第 6 次：同一环境重放期望收益为零，先让共享工作区空下来。
+
+## §11 对话能力 → 自我循环：全链条审计与断链修复（2026-10-20）
+
+### 11.1 五工具链路表（`entry/nt_mcp_server.rs`；`tools/list` 冻结 5 项）
+
+| 工具 | 派发 | 实现 | 修复前持久化 | 修复后 |
+|---|---|---|---|---|
+| `consciousness_status` | `tools_call_result` → `consciousness_view("status")` | `entry/consciousness.rs` + CORE 快照 | 只读 | 不变 |
+| `consciousness_tick` | 同上，`("tick", cycles)` | CORE 生长 + `persist_snapshot` → KB `consciousness/core` | **直接落盘** | 不变 |
+| `web_search` | `tool_dispatch` → `WebSearchTool::search` | `l2_perception/nt_world/nt_world_search.rs` | **零** | `nt_web_observations::ingest` → KB `Source` 节点 |
+| `web_fetch` | `web_fetch_text_blocking` | `l1_action/nt_io/nt_web_tools.rs` | **零** | 同上 |
+| `web_act` | `web_act_blocking`（CDP 单例） | 同上 | **零** | 同上 |
+
+### 11.2 修复：断在哪、接到哪
+
+- **断点**：`web_*` 的成功结果只作为 `content[0].text` 回给模型，派发不写任何存储 ⇒ 对话期研究对自循环**完全不可见**。（背景环的 web 研究走 `nt_capability_compose::absorb_research_findings`，只在好奇心触发时走，与对话工具是两条路。）
+- **接法**（新增 `l4_emotion/nt_memory/nt_web_observations.rs`）：成功的 `tools/call` → `ingest(kind, subject, url, text)` → **原生 `rusqlite::Connection`** 写 `nodes`（+FTS）：`insert_or_get_node(title="web:<kind>:<subject>", NodeType::Source, snippet ≤4096 chars, url, domain="nt_mcp_web")`。
+- **入账点在传输边界** `serve_stdio`（不是 `tool_dispatch`）：派发保持纯函数 ⇒ 既有单测（含 `web_act_reset` 成功路径）**零 KB 副作用**。
+- **自循环通道**（复用，未加字段）：下一 tick `kb.stats().total_nodes` → `tree.soil.kb_node_count` → `DataFoundation::data_nourishment_factor`（`lifecycle.rs`，KB 项 = `(nodes/1000).min(0.5)`）→ 果实 `quality = base_quality * data_nourishment`。
+- **量级诚实**：单条观测 ≈ **+0.001** 养料因子；本接线的价值是「可见」而非「即时增幅」，显著效果需观测累积。
+- **去重**：`insert_or_get_node` URL 优先、否则 `(title, type)` 复用 ⇒ 同 query/url 不膨胀。
+- **为何不用 `kb.write_memory_entry`**：daemon 长期持有 KB 跨进程 flock 时，`kb_locks::lock_before_write` 有界重试后返回 `KB exclusive lock unavailable`，写入被**静默跳过** ⇒ 观测在真实部署里会永久丢失（本地单进程测试看不出来）。改用**与 CORE 快照落盘同一先例**（`consciousness_core/kb_persistence.rs::open_kb`：原生连接 + `busy_timeout(5s)` + `schema_initialize`），跨进程并发交给 SQLite 自身文件锁串行化。只落主库 `nodes`（+FTS），不走 SVAF/GraphRAG/版本链 —— 观测节点是**证据存根**，不是知识提炼产物。
+- **路径单点**：`KnowledgeBase::open(None)` 里内联的 profile 路径规则抽成 `kb_core::default_db_path()`（`NEOTRIX_HOME` 优先，否则 `$HOME/.neotrix`；`open` 与本模块共用）⇒ 不再有第二份拷贝漂移。
+
+### 11.3 审计发现（未修；文件正被他窗占用，见 11.4）
+
+1. **`recent_event_count` 名不符实**：`core.rs` 里恒等于 `mars_system1_activations + mars_bridge_hits`（MARS 事件），不是「最近事件」。
+2. **`compliance_execution_count` 名不符实**：恒等于 `governance_constitution_count`（宪法条数），不是「执行次数」。
+3. **`wiki_page_count` 是死输入**：生产代码零赋值（全仓仅测试夹具 `nt_core_consciousness_tree.rs` 赋值），`DataFoundation::health()` 因此固定缺 1/4。
+4. **后台树果实不流入 SEAL**：`nt_consciousness_tick.rs` 里 `brain._consciousness_fruits = new_fruits;` 被注释，注释理由成立（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上）⇒ 需要 BMonitor→SEAL 的显式通道（跨模块）。
+5. **后台树不落盘**：`persist_snapshot` 只被 CORE 调用（`consciousness_core/core.rs`）；600s 后台树的 phi/趋势不跨进程存活。
+6. **`tree.kb` 在树模块零读取**：`lifecycle.rs` 无 `.kb` 命中（grep 全量 0）⇒「树持有 KB」目前只是结构位。
+7. **只写键**（测绘结论，子代理只读、本窗未逐键复核）：`gold_standard` / `phi_report` / `trends` / `conversation` / `blind_spots`。
+
+### 11.4 本窗边界（为什么 11.3 的 3–7 不顺手修）
+
+- `consciousness_core/core.rs`、`nt_consciousness_tick.rs`、`entry/consciousness.rs`、`l5_cognition/mod.rs` 在 2026-10-20 上午**正被他窗编辑**（`find -mmin -20` 命中；diff = recursive-harness 内化 51 行）⇒ 按「文件归属约定」不碰。
+- 本窗只动 3 个干净文件：`crates/nt-design-tokens/src/nt_color.rs`、`neotrix-core/src/entry/nt_mcp_server.rs`、`l4_emotion/nt_memory/{mod.rs,nt_web_observations.rs}`。
+
+### 11.5 验证（本轮实测）
+
+- `check-token-drift.py`：**PASS / 允许集 94 色 / 生产表面零漂移**（新增 `RAKAZO_EVENT_TAG_COMPUTER #5b8fe0` / `RAKAZO_EVENT_TAG_RECORD #d27a3f`；与 `ALL_PRIMITIVES`、hex↔rgb 表同步，92→94）。
+- `check-layer-deps.sh --strict`：**PASS / 0 violations**（新模块只消费同层 `nt_memory_kb`）。
+- `nt_lock_audit.py`：**0 可疑**。
+- `check_capability_liveness.py`：**rc=0**。
+- `check_unwired_spec_ratchet.py`：**190**（基线 191，可收紧 1）。
+- `check-silent-failure.sh --strict`：**1 new**，位置 `nt_io_neocodex/provider.rs:274` = **他窗 WIP**（`find -mmin -20` 命中）⇒ 非本窗引入；本窗新增代码零命中。
+- 单测：`nt_web_observations` 5 例（截断/标题/首写/去重/domain）+ `nt_mcp_server` 观测解析 4 例（search/fetch/error/空 subject）。**执行结果见 11.6**。
+
+### 11.6 构建/测试结果
+
+**环境**：主工作树含他窗未跟踪文件 `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs`（自身类型错，`&[String]` vs `&Option<Vec<String>>`）⇒ 主树 lib 不可编译。故验证在**干净 worktree** 做：
+
+```sh
+git worktree add --detach $T/nt_verify_wt c49f961aa   # 本窗改动拷入（5 文件 + 1 新增）
+CARGO_TARGET_DIR=$T/nt_check cargo check -p neotrix --lib
+```
+
+| 项 | 结果 |
+|---|---|
+| `cargo check -p neotrix --lib`（干净 worktree，含本窗全部改动） | **rc=0**（18m18s，冷 target） |
+| `cargo check -p neotrix --bin neotrix` | 进行中 |
+| `cargo test -p neotrix --lib nt_web_observations`（5 例） | 进行中 |
+| `cargo test -p neotrix --bin neotrix observation_of`（4 例） | 进行中 |
+| `cargo test -p neotrix --test nt_mcp_server_e2e web_act_success_lands_observation_in_kb` | 进行中 |
+
+**注意（复跑必读）**：
+- 主树 `target/debug/.cargo-lock` 被他窗持有 ⇒ 任何 `cargo test/check` 会 `Blocking waiting for file lock`；必须用**不同 `CARGO_TARGET_DIR`** 或干净 worktree。
+- `nt_verify_wt` 与 `$T/nt_check` 是临时物，收工须 `git worktree remove`，禁手删目录。
+- `nt_build_lock.sh` 被其他窗口用于串行化主 target，本 worktree 验证**不经过它**（独立 target dir，互不阻塞）。
