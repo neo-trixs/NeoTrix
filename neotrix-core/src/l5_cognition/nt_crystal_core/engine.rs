@@ -276,6 +276,14 @@ impl CrystalEngine {
         consciousness.decay(DECAY_RATE_PER_DAY);
         let expired = consciousness.apply_shelf_life();
 
+        // 4b'. **摄入驱动情绪**（讲义闭环第一段：内容 ⇒ 评价 ⇒ 感受）。
+        //     本轮材料的聚合情感 ⇒ 情绪轨迹落一个点 ⇒ 「每个时间点」可回看。
+        //     ⛔ 必须在**竞争之前**：`affect_intensity` 是激活六因子的输入之一。
+        let (agg_affect, agg_items) = consciousness.aggregate_affect();
+        if agg_items > 0 {
+            consciousness.note_affect(agg_affect, agg_items, "refine");
+        }
+
         // 4b. 当刻推进（第六意识）：激活竞争 ⇒ 意识工作空间 ⇒ 行动决策。
         // 讲义：「并不是所有信息都会被她看到，只有一部分会被激活」。
         // ⛔ 必须在 consolidate **之后** —— 巩固会改写 `strength`，

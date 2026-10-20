@@ -514,7 +514,9 @@ impl CrystalConsciousness {
     /// 层级有别）。由觉醒循环按节奏调用，无需外部 LLM。
     pub fn reflect(&mut self, recent_n: usize) -> Option<String> {
         let mut recent: Vec<&Memory> = self.memories.values().collect();
-        recent.sort_by(|a, b| b.last_accessed.cmp(&a.last_accessed));
+        // clippy::unnecessary_sort_by（2026-10-20 收尾批）：降序 `sort_by` ⇒ `sort_by_key(Reverse)`。
+        // 语义不变：两者皆稳定排序、键为纯读取，相等元素相对次序不变（`last_accessed: u64` 是 Ord）。
+        recent.sort_by_key(|m| std::cmp::Reverse(m.last_accessed));
         let premises: Vec<String> = recent
             .into_iter()
             .take(recent_n.max(2))
@@ -725,7 +727,8 @@ impl CrystalConsciousness {
             .collect();
 
         let mut by_recency: Vec<&Memory> = self.memories.values().collect();
-        by_recency.sort_by(|a, b| b.last_accessed.cmp(&a.last_accessed));
+        // clippy::unnecessary_sort_by（同上）：降序 `sort_by` ⇒ `sort_by_key(Reverse)`。
+        by_recency.sort_by_key(|m| std::cmp::Reverse(m.last_accessed));
         let recent_ids: HashSet<String> = by_recency
             .into_iter()
             .take(RECENT_MEMORY_WINDOW)
@@ -1015,9 +1018,14 @@ impl CrystalConsciousness {
     pub fn note_affect(&mut self, affect: NtAffect, items: usize, source: &str) -> NtAffectPoint {
         // 情感状态微调：摄入的情绪按条数加权，但**有上限**（不能一条就把心情带跑）
         let weight = 0.12 * (1.0 + (items as f64).min(20.0) / 20.0);
+        let recovery = self.state.priors.recovery_rate.clamp(0.0, 1.0);
         let e = &mut self.state.emotional_state;
         e.valence = (e.valence + affect.valence * weight).clamp(-1.0, 1.0);
         e.arousal = (e.arousal + affect.arousal * weight * 0.6).clamp(0.0, 1.0);
+        // 回归基线：情绪**不能**被单批内容永久钉住（讲义：恢复速度是先天气质）
+        let k = 0.05 * recovery;
+        e.valence -= e.valence * k;
+        e.arousal += (0.5 - e.arousal) * k;
         self.state.arousal = e.arousal;
 
         let point = NtAffectPoint {
@@ -1038,6 +1046,30 @@ impl CrystalConsciousness {
     /// 情绪轨迹（按时间升序）。
     pub fn affect_trail(&self) -> &[NtAffectPoint] {
         &self.state.affect_trail
+    }
+
+    /// 全库的**聚合情感**（活跃记忆的均值）—— 晶体此刻「读到的东西」整体是什么情绪。
+    ///
+    /// 用于 `full_refine` 每轮落一个情绪轨迹点 ⇒ 「每个时间点」可回看。
+    /// ⛔ 过期记忆不计入（它们已不在当前意识里）。
+    pub fn aggregate_affect(&self) -> (NtAffect, usize) {
+        let mut sum = NtAffect::default();
+        let mut n = 0usize;
+        for m in self.memories.values() {
+            if m.expired {
+                continue;
+            }
+            sum.valence += m.affect.valence;
+            sum.arousal += m.affect.arousal;
+            n += 1;
+        }
+        if n == 0 {
+            return (NtAffect::default(), 0);
+        }
+        (
+            NtAffect::new(sum.valence / n as f64, sum.arousal / n as f64),
+            n,
+        )
     }
 
     /// 决策 —— 意识的输出层（「接下来做什么」）。
@@ -1774,7 +1806,9 @@ impl CrystalConsciousness {
             }
         }
         let mut ranked: Vec<(String, usize)> = freq.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.cmp(&a.1));
+        // clippy::unnecessary_sort_by（2026-10-20 收尾批）：降序 `sort_by` ⇒ `sort_by_key(Reverse)`。
+        // 语义不变：皆稳定排序、键为纯读取（`usize` 是 `Ord`）。
+        ranked.sort_by_key(|x| std::cmp::Reverse(x.1));
         ranked.into_iter().take(5).map(|(w, _)| w).collect()
     }
 

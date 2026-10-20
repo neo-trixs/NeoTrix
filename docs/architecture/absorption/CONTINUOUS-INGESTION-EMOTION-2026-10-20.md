@@ -73,9 +73,22 @@
 | `affect_trail()` | `consciousness.rs` | 按时间升序读回 |
 | `--timeline` | `nt-train-export` | 打印每个时间点的 valence/arousal/条数/来源 |
 
-**生产接线**：`IngestionEngine::ingest_crawl_queue` 在摄入完一批后
-⇒ 聚合该批情感 ⇒ `note_affect(mean, count, "feed:crawl_queue")`
-⇒ 晶体的情感状态**随它读到的东西**演化，且**可按时间点回看**。
+**生产接线（两条，都已落地）**：
+
+1. `IngestionEngine::ingest_crawl_queue` 摄入完一批后
+   ⇒ 聚合该批情感 ⇒ `note_affect(mean, count, "feed:crawl_queue")`。
+2. ⭐ `CrystalEngine::full_refine` 每轮炼化时
+   ⇒ `aggregate_affect()`（全库活跃记忆的均值）⇒ `note_affect(agg, n, "refine")`
+   ⇒ **每轮晶体炼化都落一个情绪轨迹点**（讲义闭环第一段的**常驻**入口）。
+   ⛔ 必须在**激活竞争之前**：`affect_intensity` 是激活六因子的输入之一。
+
+**情绪不被单批内容永久钉住**：`note_affect` 里带**基线回归**
+（`k = 0.05 × priors.recovery_rate`）⇒ 讲义的「恢复速度是先天气质」。
+
+**跨会话存活**：`PresentState.affect_trail` + `care_items` 随当刻层落盘
+（`full_refine` 5c ⇒ `CrystalState::save`）⇒ 轨迹与关怀不会随进程消亡。
+⚠️ 本窗因此补了**两处漏项**（`affect_trail` / `care_items`）——
+漏任一项 ⇒ 该能力跨会话丢失 ⇒ 已由 round-trip 测试钉住。
 
 > ⭐ 讲义闭环的「第一段」落地了：
 > Deep Pattern 影响评价 → **感受** → 欲望/行为 → 新经历 → 更新 Deep Pattern。
