@@ -563,7 +563,10 @@
   `NEOBOT_VISION=1`（否则按模型名猜「非视觉」⇒ 图按口径跳过）。
 - **S3-b 持久化守门器（已入库，**在跑**）**：`plugins/scripts/ops/nt_neobot_e2e_watch.py`
   ⇒ 循环调用守门跑法：rc=2（没等到空闲）就睡一轮再挂；rc=0 停；rc=1（探针红）/rc=3 停给人看。
-  锁文件记 pid ⇒ 人工收手有出口；selftest 22/22。**当前有一实例在后台等空闲窗口**，
+  锁文件记 pid ⇒ 人工收手有出口；selftest 22/22。**当前有一实例在后台等空闲窗口**（pid 见 `pgrep -f nt_neobot_e2e_watch`），
+  守门器依赖的 runner 两处真缺陷已修并入库（`b3528e5dc`）：① `build_debug` 只删目录不摘 git worktree 注册
+  ⇒ 第 2 轮起必然备料失败；② macOS 路径比较恒不等（git 记 `/private/var`、TMPDIR 是 `/var`）⇒ 两边都 `resolve()`。
+  runner 另加 `--json` 摘要行（守门器靠它判轮次，不靠猜 stdout）。
   机器一闲下来就会自动跑真窗 e2e 并留证据目录（`$TMPDIR/rp-live-<ts>/`）。
 - **S3-c 真 MCP server 门（已完成，见 §3.19）**：`nt_neobot_mcp_e2e.py` 实测全绿。
 - **装饰符号「待裁决」已关闭**：`docs/architecture/decision/DECISION-decor-noise-semantic-trio-2026-10-20.md`
