@@ -436,26 +436,36 @@ CARGO_TARGET_DIR=$T/nt_check cargo check -p neotrix --lib
 | 项 | 结果 |
 |---|---|
 | `cargo check -p neotrix --lib`（干净 worktree，含本窗全部改动） | **rc=0**（18m18s，冷 target） |
-| `cargo check -p neotrix --bin neotrix` | 进行中 |
-| `cargo test -p neotrix --lib nt_web_observations`（5 例） | 进行中 |
-| `cargo test -p neotrix --bin neotrix observation_of`（4 例） | 进行中 |
-| `cargo test -p neotrix --test nt_mcp_server_e2e web_act_success_lands_observation_in_kb` | 进行中 |
+| `cargo check -p neotrix --bin neotrix` | **rc=0** |
+| `cargo test -p neotrix --lib nt_web_observations`（5 例） | **5 passed / 0 failed**（rc=0，11:57:51） |
+| `cargo test -p neotrix --bin neotrix observation_of`（4 例） | **4 passed / 0 failed**（rc=0，0.00s） |
+| `cargo test -p neotrix --test nt_mcp_server_e2e web_act_success_lands_observation_in_kb` | **1 passed / 0 failed**（rc=0，2.01s） |
+
+**首轮 lib test 曾 rc=101（非代码错）**：`sccache: Compile terminated by signal 9` ——
+同时有 3 个他窗 rustc（RSS 0.77/1.16/1.25 GB）在编，16 GB 机器只剩 ~126 MB free
+⇒ macOS 杀进程。他窗停下后 8.2 GB free，同命令复跑 **5 passed**。⇒ 判据：
+`signal 9` 先查并发编译内存，别当代码缺陷改。
+
+**e2e 断言内容**（真二进制全链条）：stdio 帧 `web_act{"action":"reset"}` →
+`isError=false` → `serve_stdio` 观测入账 → 子进程退出后父进程打开同一 KB，
+`stats().by_domain` 含 `nt_mcp_web` 且计数 ≥1。
 
 **注意（复跑必读）**：
 - 主树 `target/debug/.cargo-lock` 被他窗持有 ⇒ 任何 `cargo test/check` 会 `Blocking waiting for file lock`；必须用**不同 `CARGO_TARGET_DIR`** 或干净 worktree。
 - `nt_verify_wt` 与 `$T/nt_check` 是临时物，收工须 `git worktree remove`，禁手删目录。
 - `nt_build_lock.sh` 被其他窗口用于串行化主 target，本 worktree 验证**不经过它**（独立 target dir，互不阻塞）。
 
-### 11.7 状态板（实时；最近更新 2026-10-20 11:35）
+### 11.7 状态板（实时；最近更新 2026-10-20 12:00）
 
 | 项 | 状态 | 证据 / 位置 |
 |---|---|---|
 | token 色登记（`RAKAZO_EVENT_TAG_*`） | ✅ 已提交 `33e044e55` | gate PASS / 允许集 94 / `cargo test -p nt-design-tokens` 9 passed |
 | MCP 观测入账（代码） | ✅ 已提交 `6e6ca15eb` | 5 文件 +384 −22 |
-| MCP 观测入账（验证） | ⏳ 进行中：bin check → 5 例 lib → 4 例 bin → e2e | `$T/wt_verify_chain.log`；首轮 `cargo check --lib` rc=0，当前字节由进行中的 bin check 复验 |
-| handoff §11 全链条审计 | ✅ 已提交 `a9bc1ac3b` | attest digest `8617c0ed1778`（verify OK） |
+| MCP 观测入账（验证） | ✅ **全绿**：lib check rc=0 · bin check rc=0 · 5+4 单测 passed · e2e 1 passed | §11.6（首轮 lib test 的 signal 9 是并发 OOM，非代码错） |
+| handoff §11 全链条审计 | ✅ 已提交 `a9bc1ac3b` | attest digest `8617c0ed1778`（随后 §11.6/§11.7 回填会重 stamp） |
 | 经验吸收 | ✅ cycle **2064** / 6 分支 | `neotrix-experience list --cycle 2064`；route-verify 0 ghost / 173 routes |
-| clippy 126 条清账 | ⛔ 未开始（需专用窗口 + 主 target 锁空闲） | `docs/architecture/misc/audit/CLIPPY-SWEEP-2026-10-20.md` |
+| unwired-spec 基线 | ✅ 已收紧 191→190 并提交 `5a4a420c9` | 逐文件证据 + 变异自检（189 ⇒ FAIL rc=1；190 ⇒ PASS rc=0） |
+| clippy 126 条清账 | ⛔ 未开始（需专用窗口 + 内存空闲） | `docs/architecture/misc/audit/CLIPPY-SWEEP-2026-10-20.md` |
 | `NtSecrets` 接线 | ⛔ 待选形态 A（scan-only 构造）/ B（组件访问器） | §10.9 |
 | `ApprovalManager` 接线 | ⛔ 待三前提：策略源 / 交互通道 / 存储位 | §10.10 |
 | 11.3 的 3–7（意识树缺陷） | ⛔ 他人文件，未动 | §11.4 |
