@@ -221,13 +221,13 @@ fn negated_before(text: &str, pos: usize, negations: &[&str]) -> bool {
 
 /// 取向前 `n` 个**字符**对应的字节偏移（中文按字符数，勿用字节数切）。
 fn window_bytes(text: &str, pos: usize) -> usize {
-    let mut count = 0usize;
     let mut idx = pos;
-    for ch in text[..pos].chars().rev() {
+    // clippy::needless_range_loop（2026-10-20 收尾批）：计数器 ⇒ `enumerate()`。
+    // 语义不变：原 `count` 从 0 起、逐次 +1、越阈即 break ⇒ `enumerate()` 的序号等价。
+    for (count, ch) in text[..pos].chars().rev().enumerate() {
         if count >= NEG_WINDOW {
             break;
         }
-        count += 1;
         idx -= ch.len_utf8();
     }
     pos - idx
