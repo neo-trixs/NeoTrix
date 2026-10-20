@@ -924,7 +924,19 @@ fn run_loop(
     let engine = ctx.engine;
     let actor = ctx.actor;
     let actor_name = ctx.actor_name;
-    let user_text = ctx.user_text;
+    // 跨轮工具记忆（2026-10-20 P1-1）：本会话**早前几轮**的工具事实（工具名 +
+    // 成功与否 + 脱敏摘要）拼成纯文本块，注入本轮 prompt。
+    //
+    // ⛔ 为什么走文本而不是 transcript：`messages` 表不存 tool_calls/tool_call_id
+    // ⇒ 硬编 tool 行会产生没有配对的孤儿 tool 消息（OpenAI 兼容端点直接 400）。
+    // ⇒ 事实只走**纯文本**通道（与附件上下文同形），不动 transcript 形状。
+    // ⛔ 本轮不注入：这里在轮**开始**取事实 ⇒ 本轮刚跑的工具不在块里。
+    let facts = crate::nt_tool_memory::facts_block(store, ctx.convo_id);
+    let user_text_owned = match facts {
+        Some(block) if !block.is_empty() => format!("{block}\n{}", ctx.user_text),
+        _ => ctx.user_text.to_owned(),
+    };
+    let user_text: &str = &user_text_owned;
     let steps = config.max_steps.max(1);
     // 跨轮历史种子（空 = 旧单轮行为）。只作本轮内环起点，不写回库。
     let mut history: Vec<TranscriptItem> = seed_history.to_vec();
@@ -1382,6 +1394,21 @@ fn run_loop(
                 };
                 ToolOutcome::from(ToolResult { ok: false, output, truncated: false })
             };
+            // 跨轮工具记忆（2026-10-20 P1-1）：**真执行**的调用留一条事实
+            // （成功与否都留 —— 失败也是事实，下轮别再踩同一个坑）。
+            // ⛔ 只记真发生的：dry-run / 被拒不进这个分支（证据纪律同 `record_tool_evidence`）。
+            // ⛔ 键用 `{:?}` 而非 `as_str`：`Plugin("bash")` 与 `Bash` 的 as_str
+            // 都是 "bash"，混记会丢「谁调的」这层信息。
+            if will_execute {
+                if let Some(cid) = ctx.convo_id {
+                    let _ = store.record_tool_fact(
+                        cid,
+                        &format!("{:?}", call.name),
+                        outcome.result.ok,
+                        &outcome.result.output,
+                    );
+                }
+            }
             // T7：真实执行且 ok ⇒ 入表（失败不入：重跑可能翻盘，见上）。
             if will_execute && outcome.result.ok {
                 seen_calls.insert(dup_key, outcome.result.output.clone());
@@ -5803,6 +5830,117 @@ mod tests {
         assert_eq!(seen.len(), 1, "max_steps=1 应只跑一跳：{seen:?}");
         assert_eq!(seen[0].0, 2, "引擎必须收到 2 条跨轮历史：{seen:?}");
         assert_eq!(seen[0].1, "go", "本跳 prompt 仍是当前输入，不重复历史");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 跨轮工具记忆接线锁（2026-10-20 P1-1）。
+    ///
+    /// 判据链（两段都要真发生，缺一段即红）：
+    /// ① 真跑一次 `read_file` ⇒ 库里落一条**工具事实**（工具名 + 成功与否 + 摘要）；
+    /// ② 同一会话的**下一轮**，引擎收到的 prompt 里带着这条事实
+    ///    ⇒ 模型能回忆上一轮做过什么（此前工具输出只活在轮内）。
+    ///
+    /// 变异证据：① 去掉 `run_loop` 里的记录钩子 ⇒ ① 断；② 去掉 facts 注入 ⇒ ② 断。
+    #[test]
+    fn tool_facts_cross_turn_reach_next_prompt() {
+        struct PromptProbe {
+            seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+        }
+        impl crate::nt_engine::EngineAdapter for PromptProbe {
+            fn engine_id(&self) -> &str {
+                "prompt-probe"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("prompt-probe".to_owned())
+            }
+            fn run_turn(
+                &self,
+                prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut seen) = self.seen.lock() {
+                    seen.push(prompt.to_owned());
+                }
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: "ok".to_owned(),
+                    status: crate::nt_types::TurnStatus::Done,
+                    tool_calls: Vec::new(),
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+            fn run_turn_with_history(
+                &self,
+                prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.run_turn(prompt, &[])
+            }
+        }
+
+        let (dir, config) = cancel_fixture("tool-facts", 3);
+        std::fs::write(
+            config.workspace_dir.join("memo.txt"),
+            "会议纪要：发布窗口定在周四",
+        )
+        .expect("write");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "facts", &[]).expect("convo");
+
+        // ── 第一轮：真读一次文件 ──
+        let engine = ReadPathEngine::new("memo.txt");
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "bot",
+            title: "facts",
+            user_text: "读一下 memo",
+            convo_id: Some(&cid),
+            hop_timeout_secs: None,
+        };
+        let status = super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+
+        let facts = store.recent_tool_facts(&cid, 10).expect("facts");
+        assert_eq!(facts.len(), 1, "真执行的工具必须留事实：{facts:?}");
+        assert!(facts[0].tool.contains("ReadFile"), "{facts:?}");
+        assert!(
+            facts[0].excerpt.contains("发布窗口"),
+            "摘要要带内容：{facts:?}"
+        );
+
+        // ── 第二轮：prompt 必须带上一轮的事实 ──
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let probe = PromptProbe { seen: seen.clone() };
+        let ctx2 = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &probe,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "bot",
+            title: "facts",
+            user_text: "刚才那个纪要说了什么",
+            convo_id: Some(&cid),
+            hop_timeout_secs: None,
+        };
+        let status2 = super::run_local_turn_cancellable(&ctx2, None, None, None).expect("run2");
+        assert_eq!(status2, crate::nt_types::TurnStatus::Done);
+        let prompts = seen.lock().map(|v| v.clone()).unwrap_or_default();
+        let first = prompts.first().expect("引擎被叫过");
+        assert!(
+            first.contains("ReadFile"),
+            "下一轮 prompt 缺工具事实：{first}"
+        );
+        assert!(
+            first.contains("发布窗口"),
+            "下一轮 prompt 缺事实内容：{first}"
+        );
+        assert!(
+            first.ends_with("刚才那个纪要说了什么"),
+            "当前问题必须在最后（事实块是前置上下文）：{first}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

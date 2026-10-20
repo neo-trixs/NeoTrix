@@ -429,6 +429,13 @@ impl NeobotStore {
                 id TEXT PRIMARY KEY, convo_id TEXT NOT NULL, kind TEXT NOT NULL,
                 name TEXT NOT NULL, path TEXT NOT NULL,
                 size INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+              -- 会话级工具事实（跨轮记忆的最小载体；摘要入库前已脱敏）
+              CREATE TABLE IF NOT EXISTS convo_tool_facts(
+                id TEXT PRIMARY KEY, convo_id TEXT NOT NULL, seq INTEGER NOT NULL,
+                tool TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 1,
+                excerpt TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+              CREATE INDEX IF NOT EXISTS convo_tool_facts_seq
+                ON convo_tool_facts(convo_id, seq);
               CREATE TABLE IF NOT EXISTS routines(
                 name TEXT PRIMARY KEY, interval_secs INTEGER NOT NULL,
                 instruction TEXT NOT NULL, owner TEXT NOT NULL,
@@ -876,12 +883,15 @@ mod nt_store_run_trace;
 pub use nt_store_run_trace::RunStoreRow;
 mod nt_store_tasks;
 mod nt_store_tool_calls;
+mod nt_store_tool_facts;
 /// 重导出：调用方能用 `.ok` / `.output`，但**写不出**该类型（模块私有），
 /// 所以具名类型必须从这里出去，否则调用点只能继续拿位置性元组。
 pub use nt_store_tasks::LastStep;
 /// 重导出：同 [`LastStep`] 的理由（模块私有 ⇒ 调用点写不出具名类型）—— 配平
 /// 检查要按 `call_id` 双向 join，两侧都得是具名行类型，不能是位置性元组。
 pub use nt_store_tool_calls::ToolCallRow;
+/// 重导出：同 [`ToolCallRow`] 的理由（模块私有 ⇒ 调用点写不出具名类型）。
+pub use nt_store_tool_facts::ToolFact;
 mod nt_store_ui_telemetry;
 /// 重导出：复核/回放消费 `UiEventRow`/`UiAction`（模块私有 ⇒ 具名类型必须从此出）。
 pub use nt_store_ui_telemetry::{UiAction, UiEventRow, UI_TELEMETRY_PURPOSE};

@@ -182,6 +182,49 @@ pub fn provider_key_present(provider_name: &str, key_env: &str) -> bool {
     !provider_key_source(provider_name, key_env).is_empty()
 }
 
+/// 把文本里**像密钥**的片段涂掉（落库前的最后一道闸）。
+///
+/// 为什么需要：工具输出可能含口令/令牌（读 `~/.aws/credentials`、`printenv`、
+/// 抓到的网页片段里带 `api_key=…`）⇒ 摘要直接落库等于把密钥写进 SQLite。
+///
+/// 覆盖三类形态（宁可多涂也不漏涂）：
+/// - OpenAI 风格 `sk-…`（≥8 位尾巴）；
+/// - HTTP `Bearer <token>`；
+/// - `key=…` / `token: …` / `password=…` 这类**键值对**。
+///
+/// ⛔ 这是**启发式**遮蔽，不是密码学 ⇒ 万一漏了一种形态，密钥仍可能落库。
+/// shortcut: 靠正则遮蔽而非不落库；回访时机 = 需要「工具输出零落库」的强保证时
+/// （届时改成只存「工具名 + 成功与否 + 输出长度」）。
+pub fn redact_excerpt(text: &str) -> String {
+    use regex::Regex;
+    use std::sync::OnceLock;
+    static PATTERNS: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
+    let patterns = PATTERNS.get_or_init(|| {
+        vec![
+            (
+                Regex::new(r"(?i)\bsk-[A-Za-z0-9_\-]{8,}").expect("sk 模式"),
+                "«redacted»",
+            ),
+            (
+                Regex::new(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}").expect("bearer 模式"),
+                "Bearer «redacted»",
+            ),
+            (
+                Regex::new(
+                    r#"(?i)\b(api[_-]?key|access[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*"?[^\s"',;]{4,}"?"#,
+                )
+                .expect("键值对模式"),
+                "$1=«redacted»",
+            ),
+        ]
+    });
+    let mut out = text.to_owned();
+    for (re, repl) in patterns {
+        out = re.replace_all(&out, *repl).into_owned();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,5 +253,18 @@ mod tests {
     fn absent_source_is_empty() {
         let source = provider_key_source(&unique_name("absent"), "");
         assert_eq!(source, "");
+    }
+
+    #[test]
+    fn redact_excerpt_涂掉密钥形态且不动普通文本() {
+        let redacted = redact_excerpt("token=sk-abcdefgh12345678 tail");
+        assert!(!redacted.contains("sk-abcdefgh12345678"), "{redacted}");
+        assert!(redacted.contains("«redacted»"), "{redacted}");
+        let kv = redact_excerpt("api_key: \"SUPERSECRET123\"");
+        assert!(!kv.contains("SUPERSECRET123"), "{kv}");
+        let bearer = redact_excerpt("Authorization: Bearer abcdefgh12345678");
+        assert!(!bearer.contains("abcdefgh12345678"), "{bearer}");
+        let plain = redact_excerpt("读取文件 /tmp/a.txt 得到 42 行");
+        assert_eq!(plain, "读取文件 /tmp/a.txt 得到 42 行", "普通文本不得被改写");
     }
 }
