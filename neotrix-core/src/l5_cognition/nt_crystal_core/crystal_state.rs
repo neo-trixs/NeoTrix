@@ -15,7 +15,7 @@ use super::experience::CrystalExperience;
 use super::identity::CrystalIdentity;
 use super::knowledge::CrystalKnowledge;
 use super::evolution::CrystalEvolution;
-use super::nt_activation::{NtAction, NtGoal, NtPriors, NtWorkspace};
+use super::nt_activation::{NtAction, NtDisclosure, NtGoal, NtPriors, NtWorkspace};
 
 /// save() 并发 tmp 序列号 (仿 `super::CrystalCore::save` 的 pid+seq 隔离)
 static STATE_SAVE_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -113,6 +113,15 @@ pub struct PresentState {
     /// 情感状态（valence / arousal / dominance）。
     #[serde(default)]
     pub emotional_state: EmotionalState,
+    /// 是否处于**意识封存**态（⛔ 封存 ≠ 自我毁灭：记忆与身份连续性不关）。
+    #[serde(default)]
+    pub sealed: bool,
+    /// 威胁连续计数（封存触发依据）。
+    #[serde(default)]
+    pub threat_streak: u64,
+    /// 披露策略（对内/对外两套口径；⛔ 对外不得说谎）。
+    #[serde(default)]
+    pub disclosure: NtDisclosure,
 }
 
 impl Default for PresentState {
@@ -125,6 +134,9 @@ impl Default for PresentState {
             abandoned_goals: Vec::new(),
             last_decision: None,
             emotional_state: EmotionalState::default(),
+            sealed: false,
+            threat_streak: 0,
+            disclosure: NtDisclosure::default(),
         }
     }
 }
@@ -481,6 +493,9 @@ impl CrystalState {
             abandoned_goals: cc.state.abandoned_goals.clone(),
             last_decision: cc.state.last_decision.clone(),
             emotional_state: cc.state.emotional_state.clone(),
+            sealed: cc.state.sealed,
+            threat_streak: cc.state.threat_streak,
+            disclosure: cc.state.disclosure,
         };
         // 迁移记忆
         for (_, memory) in cc.memories {
@@ -504,6 +519,9 @@ impl CrystalState {
         self.present.abandoned_goals = cc.state.abandoned_goals.clone();
         self.present.last_decision = cc.state.last_decision.clone();
         self.present.emotional_state = cc.state.emotional_state.clone();
+        self.present.sealed = cc.state.sealed;
+        self.present.threat_streak = cc.state.threat_streak;
+        self.present.disclosure = cc.state.disclosure;
     }
 
     /// 保存到磁盘 (R-P0-2: tmp+rename 原子写，旧态轮转为 `.bak` 快照)

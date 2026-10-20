@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::consciousness::{CrystalConsciousness, EvolutionPhase};
+use super::nt_activation::DECAY_RATE_PER_DAY;
 use super::{CrystalCore, crystal_root};
 use super::nt_db_awakening::{AwakenBudget, NtDbAwakening};
 
@@ -267,6 +268,14 @@ impl CrystalEngine {
         // 4. 巩固：高强度热点永久化
         let consolidated = consciousness.consolidate();
 
+        // 4a. 遗忘：强度衰减（基准 = 距上次被想起）+ 保鲜期到期 ⇒ 标记过期。
+        // ⚠️ 必须排在 `consolidate` **之后**：`consolidate` 会把高强度记忆永久化
+        //    （`semi_life = 0` ⇒ 永不过期），若在其之前跑过期判定，
+        //    刚被永久化的记忆会立刻被标过期 —— 顺序反了。
+        // ⛔ 过期 ≠ 删除：记忆仍在库里，只是不再进入当前意识。
+        consciousness.decay(DECAY_RATE_PER_DAY);
+        let expired = consciousness.apply_shelf_life();
+
         // 4b. 当刻推进（第六意识）：激活竞争 ⇒ 意识工作空间 ⇒ 行动决策。
         // 讲义：「并不是所有信息都会被她看到，只有一部分会被激活」。
         // ⛔ 必须在 consolidate **之后** —— 巩固会改写 `strength`，
@@ -299,6 +308,7 @@ impl CrystalEngine {
             score_after: evolution.score_after,
             phase_before: awaken.phase_before.unwrap_or(EvolutionPhase::Seed),
             phase_after: awaken.phase_after.unwrap_or(EvolutionPhase::Seed),
+            expired,
             workspace_size: workspace.admitted.len(),
             workspace_rejected: workspace.rejected,
             workspace_latent: workspace.latent,
@@ -454,6 +464,8 @@ pub struct FullRefineReport {
     pub phase_before: EvolutionPhase,
     pub phase_after: EvolutionPhase,
     // === 第六意识（2026-10-20 吸收小凌意识系统）===
+    /// 本轮因**保鲜期到期**被标记过期的记忆条数（⛔ 过期 ≠ 删除，仍在库里）。
+    pub expired: usize,
     /// 意识工作空间此刻装着的条数。
     pub workspace_size: usize,
     /// 竞争中被拒的条数（被忽略的量必须可观测）。

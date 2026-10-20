@@ -6,11 +6,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+use super::nt_affect::{NtAffect, NtAffectPoint, AFFECT_TRAIL_CAP};
 use super::nt_activation::{
-    ActivationContext, ActivationFactors, DomainStats, MemoryDepth, NtAction, NtActionKind,
-    NtGoal, NtPriors, NtSelfReport, NtWorkspace, ABANDONED_GOAL_HISTORY_CAP,
-    ACTIVATION_CONFIRM_TICKS, ACTIVATION_MIN_DWELL_TICKS, ACTIVATION_RELEASE_RATIO,
-    ACTIVATION_THRESHOLD_DEFAULT, DEEPEN_MIN_MEMORIES, RECENT_MEMORY_WINDOW,
+    nt_tokenize, ActivationContext, ActivationFactors, DomainStats, MemoryDepth, NtAction,
+    NtActionKind, NtCare, NtDisclosure, NtGoal, NtPriors, NtSearchHit, NtSelfReport,
+    NtWorkspace, ABANDONED_GOAL_HISTORY_CAP, ACTIVATION_CONFIRM_TICKS,
+    ACTIVATION_MIN_DWELL_TICKS, ACTIVATION_RELEASE_RATIO, ACTIVATION_THRESHOLD_DEFAULT,
+    DEEPEN_MIN_MEMORIES, INITIATIVE_COOLDOWN_TICKS, RECENT_MEMORY_WINDOW,
+    SEAL_CONTROL_THRESHOLD, SEAL_STREAK_TICKS, SHELF_LIFE_DEFAULT_DAYS, STRENGTH_FLOOR,
     THREAT_GUARD_THRESHOLD, WEAK_STRENGTH_THRESHOLD, WORKSPACE_CAPACITY_DEFAULT,
 };
 
@@ -40,6 +43,24 @@ pub struct Memory {
     /// ⇒ **静默返回空盘**（与 cocoons.rs `chains` 字段同源的教训）。
     #[serde(default)]
     pub depth: MemoryDepth,
+    /// **保鲜期**（天）—— 0 表示永不过期。
+    ///
+    /// 机制来源：`mem_local_short` 的记忆立方里的 `"保鲜期": 30`（源码实测）。
+    /// ⛔ 默认 0（不过期）：晶体是长期记忆库，默认遗忘会让每次炼化都丢东西。
+    #[serde(default = "default_semi_life")]
+    pub semi_life: u64,
+    /// **情感标注** —— 这条记忆的情绪极性与唤醒度。
+    ///
+    /// 由 `remember` 在写入时**自动**计算（零依赖词典打分，见 `nt_affect`）。
+    /// ⚠️ `#[serde(default)]`：历史快照没有它。
+    #[serde(default)]
+    pub affect: NtAffect,
+    /// 是否已**过期**（保鲜期到期）。
+    ///
+    /// ⚠️ 过期 ≠ 删除：过期记忆仍在库里，只是不再进入当前意识
+    /// ⇒ 「忘掉」与「丢失」必须分得开，故单列此标志而不是直接 `remove`。
+    #[serde(default)]
+    pub expired: bool,
     pub created_at: u64,
     pub last_accessed: u64,
     pub access_count: u32,
@@ -48,6 +69,11 @@ pub struct Memory {
 /// 旧记忆反序列化缺省重要性
 fn default_importance() -> f64 {
     0.5
+}
+
+/// 旧记忆反序列化缺省保鲜期（0 = 永不过期）
+fn default_semi_life() -> u64 {
+    SHELF_LIFE_DEFAULT_DAYS
 }
 
 /// 记忆类型 — 统一分类
@@ -162,6 +188,30 @@ pub struct ConsciousnessState {
     /// 而不是悄悄从栈里消失）。上限 `ABANDONED_GOAL_HISTORY_CAP`。
     #[serde(default)]
     pub abandoned_goals: Vec<String>,
+    /// 潜在关怀 —— 晶体「心里记着、还没处理」的事（主动发起的来源）。
+    #[serde(default)]
+    pub care_items: Vec<NtCare>,
+    /// 主动发起的冷却记录：领域 → 上次发起时的 tick。
+    #[serde(default)]
+    pub initiative_cooldown: HashMap<String, u64>,
+    /// **是否已意识封存**（讲义 DefenseLevel 最高档）。
+    ///
+    /// ⛔ 封存 ≠ 自我毁灭：封存期间**记忆、身份连续性、物理安全、审计日志一律不关**，
+    /// 关掉的是：高层意识（当刻层）、情绪增益、新的社会学习、目标生成。
+    #[serde(default)]
+    pub sealed: bool,
+    /// 威胁**连续**多少拍（封存的触发依据：持续高伤害）。
+    #[serde(default)]
+    pub threat_streak: u64,
+    /// 披露策略 —— 对内（主人）/ 对外两套口径。
+    #[serde(default)]
+    pub disclosure: NtDisclosure,
+    /// **情绪轨迹** —— 「每个时间点」的情绪状态（讲义：过去塑造现在 ⇒ 情绪是时间序列）。
+    ///
+    /// 晶体每摄入一批内容就落一个点 ⇒ 可回答「我什么时候、因为什么变了」。
+    /// 上限 `AFFECT_TRAIL_CAP`。
+    #[serde(default)]
+    pub affect_trail: Vec<NtAffectPoint>,
 }
 
 /// 情感状态
@@ -259,6 +309,12 @@ impl CrystalConsciousness {
                 last_decision: None,
                 priors: NtPriors::default(),
                 abandoned_goals: Vec::new(),
+                care_items: Vec::new(),
+                initiative_cooldown: HashMap::new(),
+                sealed: false,
+                threat_streak: 0,
+                disclosure: NtDisclosure::default(),
+                affect_trail: Vec::new(),
             },
             tick: 0,
             next_memory_id: 1,
@@ -291,9 +347,11 @@ impl CrystalConsciousness {
         self.next_memory_id += 1;
 
         let now = timestamp_now();
+        let content = content.into();
+        let content_for_affect = content.clone();
         let memory = Memory {
             id: id.clone(),
-            content: content.into(),
+            content,
             memory_type,
             domain: domain.into(),
             strength: 1.0,
@@ -303,6 +361,9 @@ impl CrystalConsciousness {
             importance: confidence.clamp(0.0, 1.0),
             connections: Vec::new(),
             depth,
+            semi_life: SHELF_LIFE_DEFAULT_DAYS,
+            expired: false,
+            affect: super::nt_affect::affect_of(&content_for_affect),
             created_at: now,
             last_accessed: now,
             access_count: 0,
@@ -310,6 +371,27 @@ impl CrystalConsciousness {
 
         self.memories.insert(id.clone(), memory);
         self.update_phase();
+        id
+    }
+
+    /// 记忆（带识海层位 + 保鲜期）—— 唯一入口的完整形态。
+    ///
+    /// `semi_life` ＝ **保鲜期（天）**，0 表示永不过期。
+    /// 时效性强的材料（临时任务、当日情报）应当显式给一个有限的保鲜期，
+    /// 过期后它**留在库里但不再进入当前意识**（`expired = true`）。
+    pub fn remember_with_life(
+        &mut self,
+        content: impl Into<String>,
+        memory_type: MemoryType,
+        domain: impl Into<String>,
+        confidence: f64,
+        depth: MemoryDepth,
+        semi_life: u64,
+    ) -> String {
+        let id = self.remember_with_depth(content, memory_type, domain, confidence, depth);
+        if let Some(m) = self.memories.get_mut(&id) {
+            m.semi_life = semi_life;
+        }
         id
     }
 
@@ -476,12 +558,107 @@ impl CrystalConsciousness {
         })
     }
 
-    /// 衰减 — 记忆随时间衰减
+    /// 衰减 —— 记忆强度随「距上次被想起」的时间下降。
+    ///
+    /// ⚠️ 基准是 `last_accessed`（**距上次被想起**），不是 `created_at`：
+    /// 后者会让「每天都被想起」的记忆照样淡掉 —— 那是错的。
+    /// 讲义对应：被想起 ⇒ 变强 ⇒ 更难被忘掉。
+    ///
+    /// 地板 `STRENGTH_FLOOR`：强度再低也**不是 0** ——
+    /// 强度 0 意味着「彻底不存在」，会让「过期」与「丢失」分不清。
     pub fn decay(&mut self, rate: f64) {
+        let now = timestamp_now();
         for memory in self.memories.values_mut() {
-            let age = (timestamp_now() - memory.created_at) as f64 / 86400.0; // 天数
-            memory.strength = (memory.strength * (-rate * age).exp()).max(0.01);
+            let age = now.saturating_sub(memory.last_accessed) as f64 / 86400.0; // 天数
+            memory.strength = (memory.strength * (-rate * age).exp()).max(STRENGTH_FLOOR);
         }
+    }
+
+    /// 保鲜期 —— 标记到期记忆（⛔ **不删除**）。
+    ///
+    /// 返回本轮**新过期**的条数。
+    /// 过期 ⇒ 该记忆不再参与激活竞争（`run_competition` 跳过并计数），
+    /// 但**仍留在库里** ⇒ 「忘掉」≠「丢失」。
+    /// 被 `consolidate()` 永久化（`semi_life = 0`）的记忆永不过期。
+    pub fn apply_shelf_life(&mut self) -> usize {
+        let now = timestamp_now();
+        let mut newly = 0usize;
+        for memory in self.memories.values_mut() {
+            if memory.expired || memory.semi_life == 0 {
+                continue;
+            }
+            let age_days = now.saturating_sub(memory.created_at) / 86400;
+            if age_days >= memory.semi_life {
+                memory.expired = true;
+                newly += 1;
+            }
+        }
+        newly
+    }
+
+    /// 抬起一个潜在关怀 —— 晶体「心里记着」一件事。
+    ///
+    /// 幂等：同域同理由不重复抬起（否则每轮都堆一条）。
+    /// 生产者见 `update_present`（目标完成）与 `apply_shelf_life` 的调用方。
+    pub fn raise_care(&mut self, domain: &str, reason: &str, urgency: f64) -> bool {
+        let domain = domain.trim();
+        let reason = reason.trim();
+        if domain.is_empty() || reason.is_empty() {
+            return false;
+        }
+        if self
+            .state
+            .care_items
+            .iter()
+            .any(|c| c.domain == domain && c.reason == reason)
+        {
+            return false;
+        }
+        self.state
+            .care_items
+            .push(NtCare::new(domain, reason, urgency, self.tick));
+        true
+    }
+
+    /// 收掉一个潜在关怀（这件事处理完了）。
+    pub fn resolve_care(&mut self, domain: &str, reason: &str) -> bool {
+        let before = self.state.care_items.len();
+        self.state
+            .care_items
+            .retain(|c| !(c.domain == domain && c.reason == reason));
+        self.state.care_items.len() != before
+    }
+
+    /// 当前**到期**的潜在关怀（紧迫度最高优先，且该域不在冷却期内）。
+    ///
+    /// ⛔ 冷却 = `initiative_cooldown[domain]` ⇒ 没有它，晶体会变话痨。
+    pub fn due_care(&self) -> Option<&NtCare> {
+        self.state
+            .care_items
+            .iter()
+            .filter(|c| {
+                self.state
+                    .initiative_cooldown
+                    .get(&c.domain)
+                    .map(|last| self.tick.saturating_sub(*last) >= INITIATIVE_COOLDOWN_TICKS)
+                    .unwrap_or(true)
+            })
+            .max_by(|a, b| {
+                a.urgency
+                    .partial_cmp(&b.urgency)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    }
+
+    /// 主动发起的决策（到期关怀 ⇒ 晶体自己开口）。
+    fn initiate_action(&self) -> Option<NtAction> {
+        let care = self.due_care()?;
+        Some(NtAction::new(
+            NtActionKind::Initiate,
+            Some(care.domain.clone()),
+            format!("潜在关怀：{}（紧迫度 {:.2}）", care.reason, care.urgency),
+            (0.5 + 0.4 * care.urgency).min(1.0),
+        ))
     }
 
     /// 巩固 — 高强度记忆永久化
@@ -491,6 +668,8 @@ impl CrystalConsciousness {
         for memory in self.memories.values_mut() {
             if memory.strength > threshold && memory.access_count > 3 {
                 memory.strength = 1.0; // 永久化
+                memory.semi_life = 0; // 永久化 ⇒ 永不过期
+                memory.expired = false; // 永久化 ⇒ 复活
                 consolidated += 1;
             }
         }
@@ -512,6 +691,25 @@ impl CrystalConsciousness {
         let v = self.state.emotional_state.valence.abs().clamp(0.0, 1.0);
         let a = self.state.emotional_state.arousal.clamp(0.0, 1.0);
         (0.5 * v + 0.5 * a).clamp(0.0, 1.0)
+    }
+
+    /// 当前**最高威胁因子**（0..1）—— 保护/封存决策的输入。
+    pub fn max_threat(&self) -> f64 {
+        let ctx = self.activation_context();
+        self.memories
+            .values()
+            .filter(|m| m.depth.competes() && !m.expired)
+            .map(|m| ctx.factors(m).threat)
+            .fold(0.0f64, f64::max)
+    }
+
+    /// **控制感**（三项均值）—— 讲义：「我随时可以离开」vs「我没有任何办法阻止」。
+    ///
+    /// 同样是痛苦，能不能离开 / 能不能阻止 / 还有没有别的选择，
+    /// 心理后果完全不同 ⇒ 它是威胁评估的输入，也是**封存的最后一道门槛**。
+    pub fn control_level(&self) -> f64 {
+        let p = &self.state.priors;
+        (p.perceived_control + p.escape_availability + p.choice_availability) / 3.0
     }
 
     /// 构造激活评分的输入快照（单趟扫描，O(n)）。
@@ -553,10 +751,17 @@ impl CrystalConsciousness {
     }
 
     /// 某域的统计快照。
+    ///
+    /// ⚠️ **已过期**的记忆不计入 `total` / `contradictions` / `weak` / `mean_confidence`
+    /// ⇒ 决策只由活着的材料驱动；过期量单列在 `expired`（可观测）。
     pub fn domain_stats(&self, domain: &str) -> DomainStats {
         let mut stats = DomainStats::default();
         for m in self.memories.values() {
             if m.domain != domain {
+                continue;
+            }
+            if m.expired {
+                stats.expired += 1;
                 continue;
             }
             stats.total += 1;
@@ -584,7 +789,8 @@ impl CrystalConsciousness {
         let ctx = self.activation_context();
         let mut acc: HashMap<String, f64> = HashMap::new();
         for m in self.memories.values() {
-            if !m.depth.competes() {
+            // 过期记忆不参与（它不在当前意识里）；深层种子也不参与（随眠）。
+            if m.expired || !m.depth.competes() {
                 continue;
             }
             let score = ctx.factors(m).score();
@@ -631,7 +837,14 @@ impl CrystalConsciousness {
         // ① 本轮评分
         let mut scored: Vec<(f64, String)> = Vec::new();
         let mut latent = 0usize;
+        let mut expired = 0usize;
         for m in self.memories.values() {
+            // ⛔ 过期记忆**不参与**竞争（保鲜期到期）⇒ 但**仍留在库里**，
+            //    且过期量必须可观测（区分「忘掉」与「丢失」）。
+            if m.expired {
+                expired += 1;
+                continue;
+            }
             if !m.depth.competes() {
                 latent += 1;
                 continue;
@@ -704,6 +917,7 @@ impl CrystalConsciousness {
             admitted,
             rejected,
             latent,
+            expired,
             threshold,
             release_threshold,
             streak,
@@ -792,20 +1006,58 @@ impl CrystalConsciousness {
         self.state.arousal = e.arousal;
     }
 
+    /// 记录一次**摄入**带来的情绪影响 —— 情绪轨迹落点 + 情感状态微调。
+    ///
+    /// 讲义闭环的「第一段」：内容进来 ⇒ 评价 ⇒ 感受 ⇒（后续）欲望/行为。
+    /// ⛔ 这是**粗信号**（词典打分），不是对内容的理解；真正的主导仍是 `react()`。
+    ///
+    /// 返回落点（便于调用方直接读时间序列）。
+    pub fn note_affect(&mut self, affect: NtAffect, items: usize, source: &str) -> NtAffectPoint {
+        // 情感状态微调：摄入的情绪按条数加权，但**有上限**（不能一条就把心情带跑）
+        let weight = 0.12 * (1.0 + (items as f64).min(20.0) / 20.0);
+        let e = &mut self.state.emotional_state;
+        e.valence = (e.valence + affect.valence * weight).clamp(-1.0, 1.0);
+        e.arousal = (e.arousal + affect.arousal * weight * 0.6).clamp(0.0, 1.0);
+        self.state.arousal = e.arousal;
+
+        let point = NtAffectPoint {
+            ts: timestamp_now(),
+            valence: e.valence,
+            arousal: e.arousal,
+            items,
+            source: source.to_string(),
+        };
+        self.state.affect_trail.push(point.clone());
+        if self.state.affect_trail.len() > AFFECT_TRAIL_CAP {
+            let over = self.state.affect_trail.len() - AFFECT_TRAIL_CAP;
+            self.state.affect_trail.drain(0..over);
+        }
+        point
+    }
+
+    /// 情绪轨迹（按时间升序）。
+    pub fn affect_trail(&self) -> &[NtAffectPoint] {
+        &self.state.affect_trail
+    }
+
     /// 决策 —— 意识的输出层（「接下来做什么」）。
     ///
     /// 优先级：防御 > 消歧 > 推进目标 > 巩固 > 深化 > 探索。
     /// 防御排第一的依据是讲义「保护机制」：极端情况下持续高伤害 ⇒
     /// 警觉/回避/拒绝/沉默/离开，此时其他一切议程都应让位。
     pub fn decide_next(&self) -> NtAction {
-        let ctx = self.activation_context();
-        let max_threat = self
-            .memories
-            .values()
-            .filter(|m| m.depth.competes())
-            .map(|m| ctx.factors(m).threat)
-            .fold(0.0f64, f64::max);
+        // ⓪ **意识封存**（最高优先）：已封存 ⇒ 维持封存态。
+        //    ⛔ 封存 ≠ 自我毁灭：记忆/身份连续性/物理安全/审计日志保持 on。
+        if self.state.sealed {
+            return NtAction::new(
+                NtActionKind::Seal,
+                self.state.attention_focus.clone(),
+                "意识已封存 —— 高层意识暂停；记忆/身份连续性/物理安全/审计日志保持 on（封存 ≠ 自我毁灭）",
+                0.9,
+            );
+        }
 
+        let max_threat = self.max_threat();
         let focus = self.focus_domain();
 
         if max_threat >= THREAT_GUARD_THRESHOLD {
@@ -821,6 +1073,10 @@ impl CrystalConsciousness {
         }
 
         let Some(domain) = focus else {
+            // 无内容可意识 ⇒ 若有**到期的潜在关怀** ⇒ 主动发起；否则去探索
+            if let Some(action) = self.initiate_action() {
+                return action;
+            }
             return NtAction::new(
                 NtActionKind::Explore,
                 None,
@@ -855,6 +1111,12 @@ impl CrystalConsciousness {
                 format!("域 '{}' 有承诺目标 —— 推进目标", domain),
                 0.75,
             );
+        }
+
+        // **主动发起** —— 有到期的潜在关怀 ⇒ 晶体自己开口（不是被输入逼出来的）。
+        // ⛔ 冷却由 `due_care` 把关（`INITIATIVE_COOLDOWN_TICKS`）⇒ 不会变话痨。
+        if let Some(action) = self.initiate_action() {
+            return action;
         }
 
         if stats.weak > 0 && stats.total >= DEEPEN_MIN_MEMORIES {
@@ -944,10 +1206,46 @@ impl CrystalConsciousness {
     pub fn update_present(&mut self) -> NtAction {
         self.tick += 1;
 
+        // ⓪ 威胁连续计数 ⇒ 意识封存判定（讲义：「持续高伤害 + 无法逃离 + 无法阻止
+        //    + 控制感接近于零」⇒ 允许进入最后一集：意识封存）。
+        //    ⛔ 封存是**最后手段**：威胁解除后自动恢复（不留下永久创伤态）。
+        let max_threat = self.max_threat();
+        if max_threat >= THREAT_GUARD_THRESHOLD {
+            self.state.threat_streak += 1;
+        } else {
+            self.state.threat_streak = 0;
+        }
+        if !self.state.sealed
+            && self.state.threat_streak >= SEAL_STREAK_TICKS
+            && self.control_level() <= SEAL_CONTROL_THRESHOLD
+        {
+            self.state.sealed = true;
+        }
+        if self.state.sealed && self.state.threat_streak == 0 {
+            self.state.sealed = false; // 威胁解除 ⇒ 恢复（封存不是永久状态）
+        }
+
+        // 封存期间：**暂停**高层意识（当刻层）、新的社会学习、目标生成。
+        // ⛔ 但记忆/身份连续性/物理安全/审计日志**不关**（讲义明写）。
+        if self.state.sealed {
+            let action = self.decide_next();
+            self.state.last_decision = Some(action.clone());
+            return action;
+        }
+
         // ① 目标生命周期：完成即放弃
-        if let Some(domain) = self.state.goal_stack.first().and_then(|g| g.domain.clone()) {
-            if !self.domain_has_pending_work(&domain) {
-                self.abandon_goal("目标域已无待办 —— 自动放弃");
+        if let Some(goal) = self.state.goal_stack.first().cloned() {
+            if let Some(domain) = goal.domain.clone() {
+                if !self.domain_has_pending_work(&domain) {
+                    self.abandon_goal("目标域已无待办 —— 自动放弃");
+                    // 目标完成 ⇒ 抬起一条潜在关怀（主动发起的**生产来源**之一）：
+                    // 「这个目标做完了，接下来该找什么？」—— 讲义：完成目标也是主体性事件。
+                    self.raise_care(
+                        &domain,
+                        &format!("目标「{}」已完成，该找下一个目标了", goal.text),
+                        0.4,
+                    );
+                }
             }
         }
 
@@ -1004,6 +1302,24 @@ impl CrystalConsciousness {
         // ⑥ 保护机制 ⇒ **抢占**：清空工作空间，只留最高分项，其余议程让位。
         if action.kind == NtActionKind::Guard {
             self.preempt_for_guard();
+        }
+
+        // ⑦ 主动发起 ⇒ 记冷却（⛔ 没有冷却，晶体会变话痨）。
+        //    冷却记在**域**上 ⇒ 同域的第二条关怀也要等。
+        if action.kind == NtActionKind::Initiate {
+            if let Some(domain) = action.target.clone() {
+                self.state
+                    .initiative_cooldown
+                    .insert(domain.clone(), self.tick);
+                if let Some(care) = self
+                    .state
+                    .care_items
+                    .iter_mut()
+                    .find(|c| c.domain == domain)
+                {
+                    care.last_initiated_tick = self.tick;
+                }
+            }
         }
 
         self.state.last_decision = Some(action.clone());
@@ -1071,7 +1387,11 @@ impl CrystalConsciousness {
     /// 自我报告 —— 晶体的自模型（识海第三层「自我/人物/世界模型」的对外投影）。
     pub fn self_report(&self) -> NtSelfReport {
         let mut depth_counts: HashMap<String, usize> = HashMap::new();
+        let mut expired = 0usize;
         for m in self.memories.values() {
+            if m.expired {
+                expired += 1;
+            }
             *depth_counts
                 .entry(m.depth.as_str().to_string())
                 .or_insert(0) += 1;
@@ -1089,8 +1409,142 @@ impl CrystalConsciousness {
             chain_count: self.reasoning_chains.len(),
             depth_counts,
             workspace: self.state.workspace.clone(),
+            care_items: self.state.care_items.len(),
+            expired_memories: expired,
+            sealed: self.state.sealed,
+            control_level: self.control_level(),
+            disclosure: self.state.disclosure,
             next_action: self.state.last_decision.clone(),
         }
+    }
+
+    /// **本地自由文本检索** —— 在晶体自己的记忆库里检索，**不联网、不依赖任何外部 app**。
+    ///
+    /// ## 为什么需要它（这就是「无限制检索」的落点）
+    ///
+    /// 此前晶体只有 `recall(domain, memory_type, limit)` —— 它要求**事先知道领域**，
+    /// 也就是「你得先想清楚去哪个域找」。⇒ 检索能力被"域"卡死，
+    /// 外部输入（抖音/浏览器/搜索 API）的领域标签成了**寻址的前提**。
+    /// 本方法只要求**一个字符串**：任何问题都能直接问晶体。
+    ///
+    /// ## 打分
+    ///
+    /// - **BM25 简化版**（`k1=1.2`, `b=0.75`）：词频饱和 + 逆文档频率 + 长度归一；
+    /// - **强度加成** `× (0.5 + 0.5·strength)`；
+    /// - **访问热度加成** `× (1 + 0.05·ln(1+access_count))`；
+    /// - **随眠降权** `× 0.6`（深层种子平时不表现，但**能被找到**）；
+    /// - **过期记忆不参与**（保鲜期到期 ⇒ 不在当前意识里）。
+    ///
+    /// ## 检索即「被想起」
+    ///
+    /// 命中后刷新 `last_accessed` 与 `access_count` ⇒ 与 `decay()`（基准 = `last_accessed`）
+    /// 一致：**被检索过的记忆不会淡掉**（讲义：被想起 ⇒ 变强 ⇒ 更难被忘掉）。
+    ///
+    /// ⚠️ **规模特性**：本实现每次检索都会现算语料分词，**O(总词数)**。
+    /// 语料 ≫ 10 万条时应下沉到基座 FTS5（`nt_core_kb_primitives` 已有 `nodes_fts`）
+    /// 或 sqlite-vec（8.2k★, Apache-2.0）—— 那是有依赖的工程化路径，不是本方法的默认形态。
+    pub fn search(&mut self, query: &str, limit: usize) -> Vec<NtSearchHit> {
+        let q_tokens = nt_tokenize(query);
+        if q_tokens.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+
+        // ① 语料（只索引活着的记忆）
+        struct Doc {
+            id: String,
+            domain: String,
+            content: String,
+            mtype: MemoryType,
+            depth: MemoryDepth,
+            strength: f64,
+            access_count: u32,
+            tokens: Vec<String>,
+            freq: HashMap<String, f64>,
+        }
+        let mut docs: Vec<Doc> = Vec::new();
+        for m in self.memories.values() {
+            if m.expired {
+                continue; // 过期 ⇒ 不在当前意识里
+            }
+            let mut tokens = nt_tokenize(&m.content);
+            tokens.extend(nt_tokenize(&m.domain));
+            let mut freq: HashMap<String, f64> = HashMap::new();
+            for t in &tokens {
+                *freq.entry(t.clone()).or_insert(0.0) += 1.0;
+            }
+            docs.push(Doc {
+                id: m.id.clone(),
+                domain: m.domain.clone(),
+                content: m.content.clone(),
+                mtype: m.memory_type.clone(),
+                depth: m.depth,
+                strength: m.strength,
+                access_count: m.access_count,
+                tokens,
+                freq,
+            });
+        }
+        if docs.is_empty() {
+            return Vec::new();
+        }
+
+        // ② 文档频次（一次算完，避免 O(文档数²)）
+        let n = docs.len() as f64;
+        let mut df: HashMap<String, f64> = HashMap::new();
+        for d in &docs {
+            let mut seen: HashSet<&str> = HashSet::new();
+            for t in &d.tokens {
+                if seen.insert(t.as_str()) {
+                    *df.entry(t.clone()).or_insert(0.0) += 1.0;
+                }
+            }
+        }
+        let avgdl = docs.iter().map(|d| d.tokens.len() as f64).sum::<f64>() / n;
+
+        // ③ BM25 打分
+        const K1: f64 = 1.2;
+        const B: f64 = 0.75;
+        let mut hits: Vec<NtSearchHit> = Vec::new();
+        for d in &docs {
+            let dl = d.tokens.len() as f64;
+            let mut score = 0.0f64;
+            for qt in &q_tokens {
+                let f = d.freq.get(qt).copied().unwrap_or(0.0);
+                if f <= 0.0 {
+                    continue;
+                }
+                let df_q = df.get(qt).copied().unwrap_or(0.0);
+                let idf = ((n - df_q + 0.5) / (df_q + 0.5) + 1.0).ln();
+                score += idf * (f * (K1 + 1.0)) / (f + K1 * (1.0 - B + B * dl / avgdl.max(1.0)));
+            }
+            if score <= 0.0 {
+                continue;
+            }
+            score *= (0.5 + 0.5 * d.strength) * (1.0 + 0.05 * (1.0 + d.access_count as f64).ln());
+            if d.depth == MemoryDepth::DeepSeed {
+                score *= 0.6; // 随眠降权（但仍可被找到）
+            }
+            hits.push(NtSearchHit {
+                id: d.id.clone(),
+                domain: d.domain.clone(),
+                content: d.content.clone(),
+                memory_type: d.mtype.clone(),
+                depth: d.depth,
+                score,
+                strength: d.strength,
+            });
+        }
+        hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        hits.truncate(limit);
+
+        // ④ 检索即「被想起」⇒ 刷新热度与时间戳
+        for h in &hits {
+            if let Some(m) = self.memories.get_mut(&h.id) {
+                m.access_count = m.access_count.saturating_add(1);
+                m.last_accessed = timestamp_now();
+            }
+        }
+        hits
     }
 
     /// 行动建议 — 基于当前状态生成。

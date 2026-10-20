@@ -129,6 +129,8 @@ impl IngestionEngine {
         };
 
         let mut count = 0;
+        // 情绪轨迹：这一批摄入内容的**聚合情感**（⇒ 情绪随输入演化，且可按时间点回看）
+        let mut agg = crate::l5_cognition::nt_crystal_core::nt_affect::NtAffect::default();
         for line in content.lines().take(100) { // 限制每次最多100条
             if let Ok(item) = serde_json::from_str::<serde_json::Value>(line) {
                 let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
@@ -138,10 +140,23 @@ impl IngestionEngine {
 
                 if !text.is_empty() {
                     let content = format!("[{}] {}", url, if title.is_empty() { text } else { title });
+                    // 单条情感（供聚合；`remember` 内部也会给每条记忆打标注）
+                    let one = crate::l5_cognition::nt_crystal_core::nt_affect::score_affect(&content);
+                    agg.valence += one.valence;
+                    agg.arousal += one.arousal;
                     consciousness.remember(content, MemoryType::Fact, domain, 0.5);
                     count += 1;
                 }
             }
+        }
+
+        if count > 0 {
+            let n = count as f64;
+            let mean = crate::l5_cognition::nt_crystal_core::nt_affect::NtAffect::new(
+                agg.valence / n,
+                agg.arousal / n,
+            );
+            consciousness.note_affect(mean, count, "feed:crawl_queue");
         }
 
         count

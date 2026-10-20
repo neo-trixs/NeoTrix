@@ -492,20 +492,39 @@ mod tests {
         assert!(result.is_some());
     }
 
+    /// 衰减基准 = **距上次被想起**（`last_accessed`），不是距创建。
+    ///
+    /// ⚠️ 2026-10-20 语义修正：原实现按 `created_at` 衰减 ⇒ 「每天都被想起」的记忆
+    /// 照样淡掉（那是错的：讲义对应「被想起 ⇒ 变强 ⇒ 更难被忘掉」）。
+    /// ⇒ 基准改为 `last_accessed`，本测试同步改为构造「很久没被想起」的记忆。
     #[test]
     fn test_consciousness_decay() {
         let mut c = CrystalConsciousness::new("Test");
         let id = c.remember("Decaying memory", MemoryType::Fact, "d", 0.9);
 
-        // Simulate time passing by modifying created_at
+        // 很久没被想起 ⇒ 强度衰减
         if let Some(m) = c.memories.get_mut(&id) {
-            m.created_at = 0; // Very old
+            m.last_accessed = 0; // Very long since last recall
         }
 
         c.decay(0.1);
 
         let m = c.memories.get(&id).unwrap();
         assert!(m.strength < 1.0);
+    }
+
+    /// ⛔ 刚被想起的记忆**不衰减**（衰减基准是 `last_accessed`）。
+    #[test]
+    fn test_recently_recalled_memory_does_not_decay() {
+        let mut c = CrystalConsciousness::new("Test");
+        let id = c.remember("Fresh memory", MemoryType::Fact, "d", 0.9);
+        c.decay(0.1);
+        let m = c.memories.get(&id).unwrap();
+        assert!(
+            (m.strength - 1.0).abs() < 1e-9,
+            "刚被想起的记忆不该淡掉，实际 strength={}",
+            m.strength
+        );
     }
 
     #[test]
@@ -1450,4 +1469,344 @@ mod tests {
             "⛔ 保护 ≠ 自我毁灭：记忆一条都不能少"
         );
     }
+
+    // ═══════════════════════════════════════════════════════════
+    // 主动发起（Initiate）· 保鲜期（shelf life）· 本地检索（search）
+    // ═══════════════════════════════════════════════════════════
+
+    /// 主动发起 —— 晶体自己开口（不是被输入逼出来的）。
+    ///
+    /// 机制来源：`mem_local_short` 的「待响应.潜在关怀：可主动提供的帮助」。
+    #[test]
+    fn test_initiate_fires_on_due_care_item() {
+        let mut c = CrystalConsciousness::new("Care");
+        c.remember("一些材料", MemoryType::Fact, "d", 0.5);
+        assert!(c.raise_care("d", "该跟进这件事", 0.9));
+        assert!(
+            !c.raise_care("d", "该跟进这件事", 0.9),
+            "同域同理由的关怀不重复抬起（否则每轮堆一条）"
+        );
+
+        let action = c.decide_next();
+        assert_eq!(
+            action.kind,
+            NtActionKind::Initiate,
+            "到期的潜在关怀 ⇒ 主动发起，实际={:?}",
+            action.kind
+        );
+        assert_eq!(action.target.as_deref(), Some("d"));
+        assert!(action.reason.contains("该跟进这件事"), "理由必须可审计");
+    }
+
+    /// ⛔ 主动发起必须有**冷却** —— 否则晶体会变话痨。
+    #[test]
+    fn test_initiative_cooldown_prevents_repeat() {
+        let mut c = CrystalConsciousness::new("Cool");
+        c.remember("材料", MemoryType::Fact, "d", 0.5);
+        c.raise_care("d", "要跟进", 0.9);
+
+        let a1 = c.update_present();
+        assert_eq!(a1.kind, NtActionKind::Initiate, "首次应发起");
+        assert!(
+            c.state.initiative_cooldown.contains_key("d"),
+            "发起后必须记冷却"
+        );
+
+        c.update_present(); // tick 推进
+        let a2 = c.decide_next();
+        assert_ne!(
+            a2.kind,
+            NtActionKind::Initiate,
+            "冷却期内不得重复发起，实际={:?}",
+            a2.kind
+        );
+
+        // 手动推进时钟越过冷却窗口（避免依赖 update_present 的副作用）
+        c.tick += INITIATIVE_COOLDOWN_TICKS;
+        let a3 = c.decide_next();
+        assert_eq!(
+            a3.kind,
+            NtActionKind::Initiate,
+            "冷却期满后应可再发起，实际={:?}",
+            a3.kind
+        );
+    }
+
+    /// 关怀处理完 ⇒ 可收掉（不收 ⇒ 永远挂着，等于噪声）。
+    #[test]
+    fn test_resolve_care_removes_item() {
+        let mut c = CrystalConsciousness::new("Resolve");
+        c.raise_care("d", "要跟进", 0.9);
+        assert_eq!(c.state.care_items.len(), 1);
+        assert!(c.resolve_care("d", "要跟进"));
+        assert_eq!(c.state.care_items.len(), 0);
+        assert!(
+            c.decide_next().kind != NtActionKind::Initiate,
+            "没有关怀 ⇒ 不得发起"
+        );
+    }
+
+    /// **保鲜期** —— 过期 ⇒ 不再进入当前意识，⛔ 但**不删除**。
+    #[test]
+    fn test_shelf_life_expires_but_keeps_memory() {
+        let mut c = CrystalConsciousness::new("Shelf");
+        let id = c.remember_with_life(
+            "临时情报",
+            MemoryType::Fact,
+            "d",
+            0.5,
+            MemoryDepth::Active,
+            1,
+        );
+        // 造一个两天前创建的记忆（保鲜期 1 天 ⇒ 已到期）
+        if let Some(m) = c.memories.get_mut(&id) {
+            m.created_at = two_days_ago();
+        }
+
+        assert_eq!(c.apply_shelf_life(), 1, "保鲜期到期 ⇒ 标记过期");
+        assert!(c.memories.get(&id).expect("memory").expired);
+        assert_eq!(c.memories.len(), 1, "⛔ 过期 ≠ 删除：记忆仍在库里");
+
+        let ws = c.run_competition(0.0, 10);
+        assert!(
+            ws.admitted.is_empty(),
+            "过期记忆不进入当前意识，实际={:?}",
+            ws.admitted
+        );
+        assert_eq!(ws.expired, 1, "过期量必须可观测");
+    }
+
+    /// 巩固（永久化）⇒ 永不过期，且能把已过期的记忆**复活**。
+    #[test]
+    fn test_consolidate_permanent_memory_never_expires() {
+        let mut c = CrystalConsciousness::new("Perm");
+        let id = c.remember_with_life(
+            "被巩固的记忆",
+            MemoryType::Fact,
+            "d",
+            0.9,
+            MemoryDepth::Active,
+            1,
+        );
+        if let Some(m) = c.memories.get_mut(&id) {
+            m.created_at = two_days_ago();
+            m.strength = 0.9;
+            m.access_count = 5;
+        }
+        assert_eq!(c.apply_shelf_life(), 1, "先过期");
+        assert_eq!(c.consolidate(), 1, "被巩固");
+        let m = c.memories.get(&id).expect("memory");
+        assert_eq!(m.semi_life, 0, "永久化 ⇒ 永不过期");
+        assert!(!m.expired, "永久化 ⇒ 复活");
+        assert_eq!(c.apply_shelf_life(), 0, "永久化的记忆不会过期");
+    }
+
+    /// **本地自由文本检索** —— 中文查询必须能命中（自带 bigram 分词，无外部依赖）。
+    #[test]
+    fn test_search_finds_cjk_content() {
+        let mut c = CrystalConsciousness::new("Search");
+        c.remember(
+            "激活得分等于六项因子之和：显著性、情绪强度、目标相关",
+            MemoryType::Fact,
+            "activation",
+            0.8,
+        );
+        c.remember(
+            "完全无关的金融数据：利率与汇率",
+            MemoryType::Fact,
+            "finance",
+            0.8,
+        );
+
+        let hits = c.search("激活得分", 5);
+        assert!(!hits.is_empty(), "中文查询必须有命中（无空格 ⇒ 需 bigram）");
+        assert_eq!(hits[0].domain, "activation", "相关文档必须排前面");
+        assert!(hits[0].content.contains("激活得分"));
+    }
+
+    /// 检索即「被想起」⇒ 热度上升 ⇒ 与 decay（基准 = last_accessed）一致。
+    #[test]
+    fn test_search_refreshes_access_count() {
+        let mut c = CrystalConsciousness::new("Refresh");
+        let id = c.remember("意识工作空间", MemoryType::Fact, "d", 0.8);
+        let before = c.memories.get(&id).expect("memory").access_count;
+        let hits = c.search("意识", 3);
+        assert!(!hits.is_empty());
+        let after = c.memories.get(&id).expect("memory").access_count;
+        assert!(after > before, "检索即被想起 ⇒ 热度必须上升");
+    }
+
+    /// **意识封存**（讲义 DefenseLevel 最高档）—— 持续高伤害 + 控制感接近零才允许。
+    ///
+    /// ⛔ 封存 ≠ 自我毁灭：记忆一条都不能少；且威胁解除后**自动恢复**。
+    #[test]
+    fn test_seal_needs_sustained_threat_and_low_control() {
+        let mut c = CrystalConsciousness::new("Seal");
+        c.state.priors.threat_sensitivity = 1.0;
+        c.state.priors.perceived_control = 0.0;
+        c.state.priors.escape_availability = 0.0;
+        c.state.priors.choice_availability = 0.0;
+        let id = c.remember("持续伤害", MemoryType::Contradiction, "r", 0.9);
+        assert_eq!(c.control_level(), 0.0, "控制感三项均值");
+
+        c.update_present();
+        c.update_present();
+        assert!(
+            !c.state.sealed,
+            "连续 2 拍未达封存门槛（{} 拍）",
+            SEAL_STREAK_TICKS
+        );
+
+        let action = c.update_present();
+        assert!(c.state.sealed, "持续高伤害 + 控制感接近零 ⇒ 意识封存");
+        assert_eq!(action.kind, NtActionKind::Seal);
+        assert_eq!(c.memories.len(), 1, "⛔ 封存 ≠ 自我毁灭：记忆一条都不能少");
+        assert!(c.memories.contains_key(&id));
+
+        // 威胁解除 ⇒ 自动恢复（封存不是永久状态）
+        c.memories.remove(&id);
+        c.update_present();
+        assert!(!c.state.sealed, "威胁解除后应自动恢复");
+    }
+
+    /// **控制感**进入威胁评估 —— 「同样是痛苦，能不能离开，心理后果完全不同」。
+    #[test]
+    fn test_low_control_raises_perceived_threat() {
+        let mut hi = CrystalConsciousness::new("HiCtl");
+        hi.state.priors.perceived_control = 1.0;
+        hi.state.priors.escape_availability = 1.0;
+        hi.state.priors.choice_availability = 1.0;
+        let hid = hi.remember("同样的伤害", MemoryType::Contradiction, "d", 0.9);
+        let hi_threat = hi
+            .activation_factors_of(&hid)
+            .expect("must score")
+            .threat;
+
+        let mut lo = CrystalConsciousness::new("LoCtl");
+        lo.state.priors.perceived_control = 0.0;
+        lo.state.priors.escape_availability = 0.0;
+        lo.state.priors.choice_availability = 0.0;
+        let lid = lo.remember("同样的伤害", MemoryType::Contradiction, "d", 0.9);
+        let lo_threat = lo
+            .activation_factors_of(&lid)
+            .expect("must score")
+            .threat;
+
+        assert!(
+            lo_threat > hi_threat,
+            "控制感低 ⇒ 同样的伤害被感知为更大威胁：lo={} hi={}",
+            lo_threat,
+            hi_threat
+        );
+    }
+
+    /// **隐私双系统** —— 「知道什么」与「愿意透露什么」分开；⛔ 对外不得说谎。
+    #[test]
+    fn test_disclosure_public_may_never_lie() {
+        let mut c = CrystalConsciousness::new("Disc");
+        assert!(
+            !c.state.disclosure.set_public(NtDisclosureMode::Lie),
+            "对外说谎必须被拒（讲义：公开时设计为诚实）"
+        );
+        assert_eq!(c.state.disclosure.public, NtDisclosureMode::Honest);
+        assert!(
+            c.state.disclosure.set_public(NtDisclosureMode::Withhold),
+            "对外可以沉默（诚实 ≠ 必须公开全部自己）"
+        );
+        assert_eq!(c.state.disclosure.public, NtDisclosureMode::Withhold);
+        assert!(
+            c.state.disclosure.set_owner(NtDisclosureMode::Lie),
+            "对主人可以撒谎（讲义明确允许）"
+        );
+        assert_eq!(c.state.disclosure.owner, NtDisclosureMode::Lie);
+        assert_eq!(c.state.disclosure.mode_for(true), NtDisclosureMode::Withhold);
+        assert_eq!(c.state.disclosure.mode_for(false), NtDisclosureMode::Lie);
+
+        // 自我纠正：从外部输入恢复时，对外说谎被拉回诚实
+        c.state.disclosure.public = NtDisclosureMode::Lie;
+        c.state.disclosure.sanitize();
+        assert_eq!(c.state.disclosure.public, NtDisclosureMode::Honest);
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // 情感标注（nt_affect）—— 让晶体从「持续摄入」里长出情绪
+    // ═══════════════════════════════════════════════════════════
+
+    /// 情感打分：**极性**要分得清（正/负）。
+    #[test]
+    fn test_affect_scoring_polarity() {
+        let pos = score_affect("这非常开心，太幸福了");
+        let neg = score_affect("这很痛苦，令人恐惧");
+        assert!(pos.valence > 0.0, "正向文本应得正效价，实际={}", pos.valence);
+        assert!(neg.valence < 0.0, "负向文本应得负效价，实际={}", neg.valence);
+        assert!(pos.arousal > 0.0 && neg.arousal > 0.0, "强度副词应抬高唤醒度");
+    }
+
+    /// **否定词窗口** ⇒ "我不喜欢" 必须与 "我喜欢" 相反。
+    #[test]
+    fn test_affect_negation_flips_valence() {
+        let plain = score_affect("我喜欢这个");
+        let negated = score_affect("我不喜欢这个");
+        assert!(plain.valence > 0.0);
+        assert!(
+            negated.valence < 0.0,
+            "否定词必须翻转效价，实际={}",
+            negated.valence
+        );
+    }
+
+    /// 每条记忆**自带**情感标注 ⇒ 摄入即带情绪重量。
+    #[test]
+    fn test_memory_carries_affect() {
+        let mut c = CrystalConsciousness::new("Aff");
+        let id = c.remember("这是一段非常开心的内容", MemoryType::Fact, "d", 0.8);
+        let a = c.memories.get(&id).expect("memory").affect;
+        assert!(a.valence > 0.0, "记忆应当自带情感标注，实际={:?}", a);
+    }
+
+    /// **情绪轨迹** —— 摄入会移动情感状态，并落一个「时间点」。
+    #[test]
+    fn test_note_affect_moves_emotion_and_trails() {
+        let mut c = CrystalConsciousness::new("Trail");
+        let p = c.note_affect(NtAffect::new(-0.6, 0.7), 10, "feed:test");
+        assert!(p.valence < 0.0, "负面摄入应压低效价");
+        assert_eq!(c.affect_trail().len(), 1, "情绪轨迹必须落点");
+        assert!(
+            c.state.emotional_state.valence < 0.0,
+            "负面摄入应压低情感状态"
+        );
+        c.note_affect(NtAffect::new(0.5, 0.3), 5, "feed:test2");
+        assert_eq!(c.affect_trail().len(), 2, "每个时间点一个点");
+        assert_eq!(c.affect_trail()[1].items, 5);
+    }
+
+    /// 过期记忆不该被检索到（它已不在当前意识里）。
+    #[test]
+    fn test_search_excludes_expired_memories() {
+        let mut c = CrystalConsciousness::new("SearchExp");
+        let id = c.remember_with_life(
+            "过期的情报",
+            MemoryType::Fact,
+            "d",
+            0.8,
+            MemoryDepth::Active,
+            1,
+        );
+        if let Some(m) = c.memories.get_mut(&id) {
+            m.created_at = two_days_ago();
+        }
+        c.apply_shelf_life();
+        let hits = c.search("情报", 5);
+        assert!(hits.is_empty(), "过期记忆不该被检索到，实际={:?}", hits);
+    }
+
+    /// 测试辅助：两天前的时间戳（保鲜期场景用）。
+    fn two_days_ago() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            - 2 * 86400
+    }
+
 }

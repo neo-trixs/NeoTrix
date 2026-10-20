@@ -10,6 +10,11 @@
 //! - 熔炼：`cargo run -p neotrix --bin nt-train-export -- --refine`
 //!   （knowledge.db experience → 晶体 episodes → evolve → crystal.json + cocoons 落盘；
 //!   opencode 蒸馏行入库后跑此模式即完成“蒸馏到晶体核心”）
+//! - 情绪轨迹：`cargo run -p neotrix --bin nt-train-export -- --timeline`
+//!   （打印晶体「每个时间点」的情绪状态：valence / arousal / 摄入条数 / 来源）
+//! - 检索：`cargo run -p neotrix --bin nt-train-export -- --search "意识 激活得分"`
+//!   （**本地自由文本检索**晶体记忆：不联网、不依赖任何外部 app；
+//!   输出 JSONL，每行一个命中，便于脚本消费）
 //!
 //! 产出到 `models/training/`：
 //! - pretrain.jsonl（全部记忆 → {"text": ...}）
@@ -135,11 +140,95 @@ fn refine_crystal() {
     }
 }
 
+/// 检索模式：本地自由文本检索晶体记忆（**不联网、不依赖任何外部 app**）。
+///
+/// 语料 = 落盘的 cocoons（`sync_to_consciousness`）⇒ 检索面 = 晶体**自己知道的全部**，
+/// 而不是某次外部采集的快照。
+/// 输出 JSONL（每行一个命中）⇒ 可直接被脚本/`jq` 消费。
+fn search_crystal(query: &str, limit: usize) {
+    let cocoons = CocoonStore::load();
+    let mut consciousness = CrystalConsciousness::new("Search");
+    cocoons.sync_to_consciousness(&mut consciousness);
+    eprintln!(
+        "[search] corpus={} memories  query={:?}  limit={}",
+        consciousness.memories.len(),
+        query,
+        limit
+    );
+    let hits = consciousness.search(query, limit);
+    for h in &hits {
+        let line = serde_json::json!({
+            "id": h.id,
+            "domain": h.domain,
+            "score": h.score,
+            "strength": h.strength,
+            "depth": h.depth.as_str(),
+            "memory_type": format!("{:?}", h.memory_type),
+            "content": h.content,
+        });
+        println!("{}", line);
+    }
+    eprintln!("[search] {} hits", hits.len());
+}
+
+/// 情绪轨迹模式：打印晶体「每个时间点」的情绪状态。
+///
+/// 讲义：情绪不是静态值，是**时间序列**（Deep Pattern 闭环 ⇒ 过去塑造现在）。
+/// ⇒ 晶体每次摄入一批内容就落一个点，这里按时间升序打印。
+fn timeline_crystal(limit: usize) {
+    let cocoons = CocoonStore::load();
+    let mut consciousness = CrystalConsciousness::new("Timeline");
+    cocoons.sync_to_consciousness(&mut consciousness);
+    let trail = consciousness.affect_trail();
+    eprintln!(
+        "[timeline] {} points (cap {})",
+        trail.len(),
+        neotrix::l5_cognition::nt_crystal_core::AFFECT_TRAIL_CAP
+    );
+    let start = trail.len().saturating_sub(limit);
+    for p in &trail[start..] {
+        println!(
+            "{}  valence={:+.3}  arousal={:.3}  items={}  source={}",
+            p.ts, p.valence, p.arousal, p.items, p.source
+        );
+    }
+    let r = consciousness.self_report();
+    eprintln!(
+        "[timeline] now: valence={:+.3} arousal={:.3} memories={}",
+        r.valence, r.arousal, r.memory_count
+    );
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     // 熔炼模式优先：蒸馏行入库后，一键炼入晶体核心（不碰导出逻辑）
     if args.iter().any(|a| a == "--refine") {
         refine_crystal();
+        return;
+    }
+    // 检索模式优先：本地自由文本检索（不联网）
+    if let Some(pos) = args.iter().position(|a| a == "--search") {
+        let query = args.get(pos + 1).cloned().unwrap_or_default();
+        if query.is_empty() {
+            eprintln!("[search] usage: --search <query> [--limit N]");
+            std::process::exit(2);
+        }
+        let limit = args
+            .windows(2)
+            .find(|w| w[0] == "--limit")
+            .and_then(|w| w[1].parse().ok())
+            .unwrap_or(10usize);
+        search_crystal(&query, limit);
+        return;
+    }
+    // 情绪轨迹模式：打印「每个时间点」的情绪状态
+    if args.iter().any(|a| a == "--timeline") {
+        let limit = args
+            .windows(2)
+            .find(|w| w[0] == "--limit")
+            .and_then(|w| w[1].parse().ok())
+            .unwrap_or(50usize);
+        timeline_crystal(limit);
         return;
     }
     // 入库模式优先：不碰导出逻辑
