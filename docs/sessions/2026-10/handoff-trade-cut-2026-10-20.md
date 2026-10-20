@@ -59,6 +59,7 @@
   - `4904449` docs: record the hosting decision and the generic workflow module
   - `2c8b8f4` feat(campaign): promotion plans, plus digest pinning, load script and supply-chain CI
   - `c14ee93` feat(inquiry): run the inquiry flow on the tenant's workflow definition
+  - `a6c3336` feat(campaign): the promotion plan in the system, and a valid OpenAPI document
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -175,6 +176,23 @@
   - **计数**：测试 135 → **150**（domain 96 / store 23 / E2E 22 / 契约门 1 / API unit 8）。
   - **经验吸收**：cycle `2026-10-20-trade-cut` 41 → **46** 条，新增 5 条（写前守卫 / 事件名契约 /
     双真源禁忌 / digest 必须自核 / 子代理半成品验收），routes **225**、`route-verify --clean` **0 ghost**。
+- [x] **第十一次执行（2026-10-20 晚：推广计划上线 + 契约文档的 YAML 真解析）**：
+  - **推广计划不再是孤岛**：迁移 012 建 `campaigns`（国家/产品/预算（整数分）/物料状态/状态机），
+    `inquiries.source_campaign_id` 连起**推广 → 询盘**；API `/v1/campaigns`（增查）、
+    `/v1/campaigns/{id}`、`/start`、`/pause`、`/finish`、`/spend`；
+    超预算 ⇒ **409 且什么都没写**；已结束的推广不能重启；询盘指向不存在的推广 ⇒ 404。
+    ⇒ **SOP 第 1 步（电商推广）从「只有领域模块」变成「系统里能跑」**。
+  - **顺带抓到一个真缺陷：发布的 OpenAPI 文档从来就不是合法 YAML**
+    （`description: "true" when the response was replayed…`）。契约门是**手写行扫描器**——
+    它能比路径，比不了 YAML ⇒ 这错活了很多轮。修法：引号整句；加 `scripts/check-openapi.py`
+    （**真 YAML 解析器**）+ CI `contract` 作业 + 演练一项检查（跑不了报 **SKIP**，绝不记 PASS）。
+  - **变异证据（3 条探针，已还原）**：① 不校验预算 ⇒ E2E 红（200 vs 409）；
+    ② 询盘不记住推广 ⇒ E2E 红（`source_campaign_id` 为 null）；③ 文档故意写坏 ⇒ YAML 门红（rc=1）。
+  - **上线演练**：无 VM 路径 **66/66 全绿**（新增 4 项），**连续两次** exit 0；
+    恢复后 `schema_version=12`；审计链 `rows=31 hashed=26 legacy=5 intact=true`。
+  - **计数**：测试 150 → **151**（domain 96 / store 23 / E2E 23 / 契约门 1 / API unit 8）。
+  - **环境事实**：本机 **crates.io 不可达**（`SSL connect error`）⇒ 依赖集冻结；
+    故 YAML 门走 Python + PyYAML（演练机与 CI runner 自带），而不是给 Rust 加依赖。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -288,7 +306,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 46 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93）。。
+- [x] `git cat-file -t` 核 47 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -367,20 +385,33 @@
 4. digest 必须自己向注册表核对（第一次 rust 那条还是 SSL 失败，重试才对）；
 5. 子代理被中断会留下半成品（deploy/docs 留存、CI 那步缺失）⇒ 逐个验收。
 
+### 9.2b 第十一次执行追加（`a6c3336`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **151 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 探针 D（不校验预算） | 单跑该 E2E | **红**（`left=200 right=409`） |
+| 探针 E（询盘不记住推广） | 单跑该 E2E | **红**（`source_campaign_id` 为 null） |
+| 探针 F（文档故意写坏） | `python3 scripts/check-openapi.py` | **rc=1**（报出行号与错因） |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **66/66**，exit **0**，**连续两次** |
+| 恢复后 schema | 同上 | `schema_version=12` |
+| 审计链 | 同上 | `rows=31 hashed=26 legacy=5 intact=true` |
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
   `docs/BENCHMARK.md` §5 明写「尚未测量」，不填假数字。
 - **CI 供应链作业未实跑**：`cargo audit` / `cyclonedx` 只在 workflow 里，GitHub Actions 未执行过。
 - **容器路径本轮未跑**：Colima VM 仍会被宿主机内存挤杀；无 VM 路径是本轮的可复现证据路径。
-- **推广计划只在领域层**：`campaign.rs` 有模块与测试，但**未接存储/API**（SOP-NODES 已如实标
-  「domain built (not yet in the store/API)」）。
+- ~~**推广计划只在领域层**~~ → **已接存储与 API**（`a6c3336`，见 §9.2b）。
+- **k6 负载数字仍不存在**：脚本与判据就位，但**本机未装 k6** ⇒ 没跑过 ⇒ 不填数字。
 - **公网 ACME / 主机加固 / 异地备份 / 多租户隔离**：仍未做。
 
 ### 9.4 收工自查（本轮）
 
 - [x] `nt-trade` 工作树干净（`git status --short` 空）；提交用 `--only` + `git log -S` 自查归属
-      （`advance_by_event` 只出现在 `c14ee93`）。
+      （`advance_by_event` 只出现在 `c14ee93`；`campaigns` 只出现在 `a6c3336`）。
 - [x] 探针全部还原后才提交；`git diff --stat` 只含本窗 15 个文件。
 - [x] NeoTrix 侧本窗只改本交接件（未改任何 NeoTrix `.rs`）；`cargo xl` 不适用于本窗，不声称。
 - [x] 经验吸收：`neotrix-experience absorb`（5 条）+ 5 条 route + `route-verify --clean` → **0 ghost**，
@@ -390,4 +421,4 @@
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
       `19721a1`（`docs: map the company SOP onto system nodes…`）。本轮复核时用
       `git log --format=%h` 与清单**对差**找出（不是靠印象），现已按仓库实际列出全部 **46** 个，
-      并逐个 `git cat-file -t` 验证为 `commit`（45/45 → 46/46）。
+      并逐个 `git cat-file -t` 验证为 `commit`（45/45 → 46/46 → 47/47）。
