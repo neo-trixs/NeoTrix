@@ -279,10 +279,15 @@ neotrix-core/src/l3_embodiment/nt_shield/safety_tools/network-diag.sh
 - 定向单测（本窗 6 条）⇒ **6 passed / 0 failed**。
 - 全量 `cargo test -p neotrix --lib`（= `cargo xl`）⇒ **14377 passed / 0 failed / 41 ignored**。
 - 变异探针（见 §8.4）⇒ 3 条棘轮**全红**（期望值），探针 worktree 已 `prune-one` 收掉。
-- 探针跑完后**又起了一次全量 `cargo xl` 复跑**（探针把共享 target 目录写成了探针产物，
-  主树需重编）：2026-10-20 收工时该复跑**仍在编译**（他窗 `cargo bench --no-run` 同抢 CPU，
-  已跑 21 分钟）⇒ 本文档记录的 `14377 passed / 0 failed` 是**探针前、同一份源码**那次的结果；
-  复跑结果若与它不同，以复跑为准（接手者可复跑核对，源码未变）。
+- ⚠️ **探针跑完后的那次全量复跑失败了 —— 失败原因是资源，不是代码**：
+  2026-10-20 收工时复跑 `cargo test -p neotrix --lib`，与**他窗** `cargo bench --no-run`
+  同抢 CPU/内存 ⇒ `sccache: Compile terminated by signal 9`（rustc 被 **OOM killer** 杀）
+  ⇒ `error: could not compile 'neotrix' (lib test)`。
+  这是 AGENTS.md「⛔ 禁多窗口同时跑 `--all-targets`/`--test` 全量构建」那条硬规的**实证**。
+  ⇒ 本文档记录的 `14377 passed / 0 failed` 是**探针前、同一份源码**那次完整跑出的结果
+  （源码此后未变：变动的只有 `tor-warmup.sh` 的重试次数与本文件）；
+  接手者若要复核，请在**无他窗 cargo** 时复跑 `cargo xl`。
+  ⛔ **不要**把这次 signal 9 读成「代码编译不过」—— 定向 6/6 与探针 3 红都证明编译与断言正常。
 - 分层门数字**只信干净检出**——本次在主树跑（主树含他窗 39 处脏文件），
   本窗改的 6 个 `.rs` 不涉及跨层引用 ⇒ 该 PASS 只对本窗成立，不作全仓结论。
 
@@ -307,7 +312,8 @@ neotrix-core/src/l3_embodiment/nt_shield/safety_tools/network-diag.sh
   收尾 `nt_worktree_gate.sh prune-one .worktrees/probe-m3-20261020 --now` ⇒
   `[prune-one] removed: ...`；主树 `git diff --stat` 始终是 10 文件 +278/−31（与探针前一致）。
 - **无 push**：本窗**未执行任何 `git push`**（AGENTS.md 2026-10-20 新硬规：⛔ 禁止向 GitHub 推送源码；
-  本窗改动全是 Rust 源码 ⇒ 连 docs 也不能随本次提交推上去）。改动只落**本地分支**。
+  本窗改动全是 Rust 源码 ⇒ 连 docs 也不能随本次提交推上去）。改动只落**本地分支**
+  `feat/multi-agent-absorb-2026-10-08`（该分支 upstream 已按 AGENTS.md 解除，**不可推**）。
 
 ### 8.5 非作者读
 
