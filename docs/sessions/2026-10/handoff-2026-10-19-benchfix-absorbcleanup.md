@@ -1127,6 +1127,15 @@ D4-2 同 key 异体 ⇒ **409** + `idempotency_key_conflict`；D4-3 无 key ⇒ 
 写路径/读路径（结算与退款引用快照而非现查）· `FxSource::Api` 的真实接入（**仓内无外部汇率源**
 ⇒ 现阶段 rate 只能来自调用方）。
 
+### 20.2b 本轮**第三轮**验证（干净 worktree `nt_wt_d4` @ 当前 HEAD + 独立 target）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 幂等存储层（含 20 线程并发占位） | `cargo test -p neotrix --lib nt_trade_idempotency` | **21 passed** |
+| web 域 | `cargo test -p neotrix --lib nt_io_web` | **28 passed** |
+| **端到端判据**（含 D4-4 并发只建一单） | `cargo test -p neotrix --test nt_trade_web_launch_gate` | **8 passed** |
+| **clippy** | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` | **rc=0** |
+
 ### 20.3 本轮验证（干净 worktree `nt_wt_d4` @ `2ade595ad` + 独立 target）
 
 | 项 | 命令 | 结果 |
@@ -1137,6 +1146,28 @@ D4-2 同 key 异体 ⇒ **409** + `idempotency_key_conflict`；D4-3 无 key ⇒ 
 | **端到端判据**（含 3 条新 D4） | `cargo test -p neotrix --test nt_trade_web_launch_gate` | **7 passed** |
 | 贸易 e2e 三套 | `--test nt_trade_dual_e2e --test nt_trade_audit_e2e --test nt_trade_inventory_water_e2e` | **全绿**（rc=0） |
 | **clippy** | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` | **rc=0** |
+
+### 20.3b ⛔ 本窗自查抓到的**并发洞**：幂等只读裁决 + 事后写回 ⇒ 同键并发**会建两单**
+
+施工单子会话读码时指出（X3）：本窗第一版幂等是「**只读** `check` ⇒ 放行 ⇒ 业务写 ⇒ **事后** `remember`」
+⇒ ⛔ **两个同键并发请求可同时看到「无记录」⇒ 各建一单** —— 比「崩溃窗口期」更严重
+（D4 审计判据明写「20 并发同 key ⇒ 只 1 行，**需 DB 唯一约束，非应用层判重**」）。
+
+⇒ **结构性修法**（`nt_trade_idempotency.rs` + 中间件）：
+
+| API | 语义 |
+|---|---|
+| `reserve(key, hash)` | **原子占位**：`INSERT OR IGNORE`（UNIQUE 主键）⇒ 插入成功者即持有者 ⇒ `Proceed`；键已存在 ⇒ 同哈希+`COMPLETED` ⇒ `Replay`；同哈希+`PENDING` ⇒ **`InFlight`**（并发中，不得再写）；异哈希 ⇒ `Conflict` |
+| `complete(key, hash, status, ct, body)` | 业务写**成功后**把占位更新为 `COMPLETED`（`WHERE key=? AND request_hash=?` ⇒ 不误完成别人的占位） |
+| `release(key)` | 业务写**失败**时删掉 `PENDING` 行 ⇒ **重试仍有机会成功**（失败不缓存）；⛔ 只删 `PENDING` ⇒ 不误删已完成的行 |
+
+⇒ 中间件：`InFlight` ⇒ **409 `idempotency_in_flight`**（客户端稍后重试）· 失败路径 ⇒ `release` ·
+存储故障 ⇒ 仍 **fail-closed 503**。
+⇒ 判据新增 **D4-4**：20 个并发同键 POST ⇒ **恰好 1 次业务写**（`Idempotent-Replay: false` 计数 = 1），
+其余必须明确落在「重放」或「并发拒绝」，⛔ 不许静默放过。
+
+⇒ **元教训**：**「只读判重 + 事后写回」不是幂等** ⇒ 幂等的**占位**必须是**原子的**
+（DB 唯一约束 ＋ 插入即占位），否则并发一冲就破。
 
 ### 20.4 ⛔ 本轮顺手抓到并修掉的**另一条假接线**（C6 的「策略源」只落了读的那一半）
 
@@ -1177,6 +1208,32 @@ CI 门在编 `bin "neotrix"` 时报两条 dead_code：`approval_store::save_poli
 
 ⚠️ **归属说明**：`neotrix-core/tests/nt_trade_dual_e2e.rs` 随 `--only` 带入了**他窗** 2 行
 emoji 剥离（纯注释）⇒ 按「要么移出工作树要么说明」**说明**之。
+
+### 20.5b 建议 7（bench）：**第 8 次尝试首次取得 rc = 101**（此前 7 次均「无 rc」被 OOM 打断）
+
+**手法（相对第 7 次的关键改进）**：`cargo bench --no-run -j 1 -p neotrix` ＋ `nice -n 19`
+＋ 独立 release target ＋ 干净 worktree ⇒ **单作业编译**，内存峰值 ~2.1–3.2 GB
+⇒ **不再需要「独占整机」**，可与他窗共存（这是第 7 次失败的直接解药：默认并行会同时起
+6–10 个 rustc，全在编 `neotrix` ⇒ free 掉到 134 MB ⇒ OOM）。
+⇒ **可复用结论**：⛔ `nice` **不降内存**（只降 CPU 权重）；✅ **`-j 1` 才降**（单 rustc 峰值 ~2–3 GB）。
+
+**结果（诚实）**：**rc = 101** ⇒ 失败点是 **package 的 bin**（不是 bench 目标）：
+
+```
+error[E0308]: mismatched types
+  --> neotrix-core/src/bin/shanhai_link.rs:32:42
+   |   let total_edges = shanhai_edge_count(&conn).unwrap_or(0);
+   |                       ------------------ expected `rusqlite::Connection`, found `Connection`
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+```
+
+⇒ 事实：**bench 目标本身已编出**（`release/deps` 里 15 个 bench 产物）⇒ 失败发生在**编 bin**这一步。
+⇒ ⛔ 该 bin（`neotrix-core/src/bin/shanhai_link.rs` ＋ `nt_memory_shanhai/linking.rs`）**与本窗改动无关**
+（本窗只动 `nt_act_trade/*` 与 `nt_io_web/*`）⇒ 归属别的域。
+⇒ **下一窗的两步正解**（勿在本窗猜改：根因「为何出现两个 rusqlite 实例」未定位）：
+① `cargo bench --no-run --benches`（**只编 bench 目标、跳过 bins**）⇒ 隔离「bench 目标本身能否编过」；
+② 单独立一条修 `shanhai_link` bin 的 rusqlite 类型不匹配（登记在 TODO.yml）。
+⇒ ⛔ 诚实标注：**建议 7 尚未关闭**（取得 rc 是进展，但 rc≠0）。
 
 ### 20.6 本轮**未**做（诚实交棒）
 

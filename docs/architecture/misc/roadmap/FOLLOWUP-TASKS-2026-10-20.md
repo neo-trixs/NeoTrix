@@ -83,7 +83,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **B3** | windows 腿编译验收 2/2 | CI windows job 全绿 | 需 CI 环境 |
 | **B4** | windows ledger 42 条修复收口（他窗遗留 15 条） | ledger 逐条闭合 | 需 windows 复验 |
 | **B5** | integration 红面收敛（16 bin / 32 测试：A 类 10 / B 类真漂移 19 / C 类 flake 3 / D 类 SIGSEGV+慢例） | 逐类归零 | 需专用窗口 |
-| **B6** ⏳ | bench 取得真实 rc | bench 进程 rc=0 | **第 7 次（18:30–19:25，干净 worktree + 独立 release target + `nice -n 19`）仍无 rc**：起跑时机器确实静（free 5.1 GB），但 19:17 起他窗同期起编译 ⇒ 并发 rustc=11（**十个全在编 neotrix**）⇒ free 掉到 134 MB ⇒ 19:25 **主动终止**（并发 10→4，保护他窗）。**⇒ 根因是「需全程独占」不是「需择时」**；⛔ `nice -n 19` 只降 CPU 权重、**不降内存** ⇒ 对 OOM 无保护。**正解：专用机 / 独占窗口**（期间其它窗不起编译）。
+| **B6** ⏳ | bench 取得真实 rc | bench 进程 rc=0 | **第 8 次（20:13–22:40）首次取得 rc=101**（此前 7 次均无 rc）⇒ 手法改成 `cargo bench --no-run -j 1` ＋ `nice -n 19` ＋ 独立 release target ＋ 干净 worktree ⇒ **单作业编译、内存峰值 ~2–3 GB ⇒ 不再需要独占整机**（第 7 次失败根因＝默认并行同时起 6–10 个 rustc 全在编 neotrix ⇒ free 134 MB ⇒ OOM）。⛔ **失败点是 package 的 bin**（`neotrix-shanhai-link`：`shanhai_edge_count(&conn)` 期望 `rusqlite::Connection` 实得 `Connection`，rustc 提示依赖图有多个 rusqlite 实例）⇒ **bench 目标本身已编出**（release/deps 15 个 bench 产物）⇒ 与本窗改动无关。**下一步**：`cargo bench --no-run --benches`（只编 bench 目标、跳过 bins）＋ 单独立一条修该 bin。⇒ ⛔ 建议 7 **尚未关闭**（取得 rc 是进展，rc≠0） **第 7 次（18:30–19:25，干净 worktree + 独立 release target + `nice -n 19`）仍无 rc**：起跑时机器确实静（free 5.1 GB），但 19:17 起他窗同期起编译 ⇒ 并发 rustc=11（**十个全在编 neotrix**）⇒ free 掉到 134 MB ⇒ 19:25 **主动终止**（并发 10→4，保护他窗）。**⇒ 根因是「需全程独占」不是「需择时」**；⛔ `nice -n 19` 只降 CPU 权重、**不降内存** ⇒ 对 OOM 无保护。**正解：专用机 / 独占窗口**（期间其它窗不起编译）。
 > ⛔ 第 6 次（12:4x，干净 worktree + 独立 release target）仍未取得**：编到 582 crate 后被**主动终止**（与验证构建并发时机器仅剩 121 MB free，已实证 3 并发 rustc ⇒ OOM `signal 9`；终止后内存回 6.3 GB、验证构建随即全绿）⇒ **六次均无 rc**；需独立机器/低优先级专用窗口，且**不可与其它构建并发** |
 | **B7** | security-wiring zero-consumer triage 余 235 条（nt_shield 18 高优先） | 每条有 zone 裁决 | 大批量，需专用窗口 |
 | **B8** | `ci-clippy-1.99-lint-drift` 1.99 升级演练 140 条 | 演练后 CI 绿 | **与 B1 口径不同**（B1 = 本地 1.95 的 126 条；B8 = CI 钉版 1.94→1.99 的 140 条） |
@@ -113,7 +113,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | # | 任务 | 判据 | 说明 |
 |---|---|---|---|
 | **E1** | ~~分支分叉合并策略~~ ⇒ **已作废（12:2x 实测）**：远端实况只有 `main`/`gh-pages`（docs-only 仓，`git ls-remote --heads origin`）；`origin/feat/multi-agent-absorb-2026-10-08` 是**陈旧本地追踪 ref**，不是真实远端分支；本地分支按新硬规**只作本地开发、不推** ⇒ 合并/推送议题自动消失 | `git ls-remote --heads origin` 仅两条 refs；`push.default=nothing` | 2026-10-20 用户硬规：GitHub 端只保留项目介绍内容，⛔ 禁止推送源码 |
-| **E2** | **TODO.yml 未收录路线文档的 P0**：`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` 的 T0-1 `DeadCodeFitness`（结构上无法失败）/ T0-2 `ArchLayer` 恒 PASS / T0-3 `content_omitted` 零读点+假 UI 承诺 / T0-4 三套层词汇并存 —— 4 条均**未进 TODO.yml** ⇒ 「唯一任务数据源」与路线文档不一致 | ①`rg -c 'DeadCodeFitness\|ArchLayer\|content_omitted' neotrix-core/src crates` 逐项确认仍在；②把 4 条登记进 TODO.yml 或显式裁决关闭 | 12:0x 实测三项仍在代码里（`DeadCodeFitness` 3 文件 / `ArchLayer` 6 文件 / `content_omitted` 8 文件）；⛔ T0-1 所在 `nt_core_arch_fitness.rs` 正被他窗编辑 ⇒ 归属冲突 |
+| **E2** | **TODO.yml 未收录路线文档的 P0**：`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` 的 T0-1 `DeadCodeFitness`（结构上无法失败）/ T0-2 `ArchLayer` 恒 PASS / T0-3 `content_omitted` 零读点+假 UI 承诺 / T0-4 三套层词汇并存 —— 4 条均**未进 TODO.yml** ⇒ 「唯一任务数据源」与路线文档不一致 | ①`rg -c 'DeadCodeFitness\|ArchLayer\|content_omitted' neotrix-core/src crates` 逐项确认仍在；②把 4 条登记进 TODO.yml 或显式裁决关闭 | ✅ **2026-10-20 已执行并复核**：4 条已登记（`3adcae773`），本窗再按**变异探针 + 实测**复核 ⇒ **T0-1 / T0-2 已修**（`82fc2c11d` / `d539e8d3e` + `235cacce8`；探针注入合成违规 ⇒ 专测真转红）⇒ **两条已退场**（35→33，`nt_molt.py --check` rc=0）；**T0-3 / T0-4 仍开**（T0-3 前提已变：UI 树 2026-10-18 整体删除；T0-4 影响面实测 2480 个 .rs，比路线文档记的 1071 大）⇒ 证据已刷新 |
 | **E3** | `cargo-audit-findings-triage` 余量 | 版本锁或显式接受风险 | 余量全为上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser）⇒ 仅监控 |
 | **E4** | `test-action-install-url` 发布通道 | 用户/运维 | GitHub releases + 安装脚本就绪后恢复 test-action 端到端 |
 | **E5** | `exp-distill-cjk-verify` | — | CJK 二元字修复未经真二进制验证（此前用旧 bin ⇒ 蒸馏 0 组） |
@@ -168,7 +168,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | A5 | ✅ 已落地并验证 | `624f8459c`（果实真进 SEAL brain；注入失败不推进游标） |
 | A8 | ✅ 复核 + 接线（7 键给读者） | `624f8459c`（MCP 载荷新增 `awareness` 块） |
 | B1 / B2 / B3–B5 / B7 / B8 | ⛔ **明令「勿代修/需冻结窗口」**（§9.7 #2/#4、§9.7 #6 条件未到） | — |
-| E2 | ⛔ 阻塞：TODO.yml 仍含他窗未提交 WIP（不代改、不夹带） | — |
+| E2 | ✅ 已解除（2026-10-20：TODO.yml 干净 ⇒ 登记完成 + 复核两条退场） | — |
 | B6（bench rc） | ⏳ 第 6 次未取得（见 §2.2） | — |
 
 ### 2.9 并行执行轮状态（2026-10-20 16:0x–18:3x 更新）
@@ -197,8 +197,8 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 - **波次 4（他窗解阻后）**：C1 C2 C3 C4；A 组里 A1 若要动 `nt_consciousness_tick.rs`，
   开工前必须复测归属（他窗历史上改过该文件）。
 - **波次 5（裁决）**：D1 D2 D3 D4 D6 —— 需用户拍板，工程侧不自行决定。
-- **贯穿（随时）**：E2 先补登记（不依赖任何他窗文件，只写 TODO.yml ⇒ 但 TODO.yml 正被他窗改
-  ⇒ 等其提交后再写，或由用户代写）。
+- **贯穿（随时）**：~~E2 先补登记~~ ✅ **2026-10-20 已完成**（TODO.yml 当时干净 ⇒
+  4 条已登记 + 按变异探针复核 ⇒ T0-1/T0-2 已修并退场，T0-3/T0-4 仍开且证据已刷新）。
 
 ---
 

@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-20'
-  total_items: 35
+  total_items: 34
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -38,6 +38,7 @@ meta:
     CLI 化石族实改写 + breaker/secret/xlsx 三处测试修正 ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类
     A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
 
+    【2026-10-20 修裁判复核批】按 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 复核 4 条 P0（变异探针 + 实测，非读代码推断）：T0-1 DeadCodeFitness **已修**（82fc2c11d 裁定 1A：`.passed` 被断言 + 专测 `arch_fitness_dead_code_result_is_consumed`；本窗变异探针注入合成违规 ⇒ 该测试真转红）；T0-2 ArchLayer **已修**（d539e8d3e 裁定 ②B 层词汇归一 + 235cacce8 裁定 5C 报告层不报绿灯谎 + 递归进层目录 + `REAL_DIRS` 真实目录名 + 回归护栏）⇒ **两条退场**（35→33，证据在路线文档 §2 裁决表 + 上述 commit）。T0-3 content_omitted **仍开但前提已变**：原证据链的 UI 树（apps/neobot-desktop/neobot-ui）已于 2026-10-18 整体删除 ⇒ 现状是「写端在、UI 端整棵树没了」；2026-10-07 交接件声称的「渲染+i18n+轨迹门（已变异验证）」**不在树里** ⇒ 该声称不可采信；假承诺仍在 nt_store_changes.rs:8。T0-4 三套层词汇 **仍开**（词表 A 已与目录名归一，但旧名仍在注释/历史路径；`l0-l6` 前缀面实测 2480 个 .rs，比路线文档记的 1071 大）。
     【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 / Ghidra 适配 / llms 决策（证据
     ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
 
@@ -445,34 +446,13 @@ items:
     他窗文件（AGENTS.md 同文件不两窗并行改 + `--only` 无法排除同文件他人 hunk）。验收——① 属主窗口自行 `git commit --only <其文件>` 或整批提交；②
     提交后 `git log -S` 自查归属；③ `sh plugins/scripts/ops/nt_worktree_gate.sh check` 的「未提交改动不在任何提交里」清单归零；④ 本窗追加的
     TODO 条目 若被回滚，按 `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` §5 重建。
-- id: judge-deadcode-fitness-structural-vacuous
-  title: 「修裁判」P0-1 —— DeadCodeFitness 结构上不可能失败（恒真 ⇒ 门给不出任何判红）
-  status: pending
-  priority: high
-  created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 代码面复核（`rg -c 'DeadCodeFitness' neotrix-core/src crates` = 9 命中 / 3 文件： l5_cognition/nt_core_arch_fitness.rs、l6_meta/healing/nt_core_self_test.rs、
-    l6_meta/healing/nt_core_self_test_integration.rs）——来源 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07
-    §2 T0-1「结构上无法失败」；本窗只登记不裁决（`nt_core_arch_fitness.rs` 正有他窗 WIP ⇒ 改它必冲突）。 修法方向——让该判据**能被证伪**（给一条真能判红的输入），并按「新门先证明自己会失败」补
-    `--selftest` 两态。 ⛔ 勿删理由：这是「报 PASS 却结构上不可能失败」家族的**第一实例**，删条目即删掉待修证据。
-- id: judge-archlayer-always-pass
-  title: 「修裁判」P0-2 —— ArchLayer 分层检查恒报 PASS（层门对 l6_meta/l3 等面无实质判红能力）
-  status: pending
-  priority: high
-  created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 代码面复核（`rg -c 'ArchLayer'` = 44 命中 / 4 文件，含 plugins/scripts/check-arch-rules.sh、plugins/scripts/probes/check-arch-rules.sh、
-    l6_meta/coordination/nt_arch_rules.rs、l6_meta/nt_core_self_review/tests.rs）——来源同份路线文档 §2 T0-2。 与既有门的关系：`check-layer-deps.sh
-    --strict` 现为 PASS / 0 violations（本窗 15:0x 复跑 rc=0）， 但那是**另一道**门（层依赖）；本条指的是 ArchLayer **自带的分层检查**恒
-    PASS。 修法方向——给该检查一条真违规输入证明它会红 + `--selftest` 两态。 ⛔ 勿删理由：与 T0-1 同族（裁判自身不可失败）；删条目即让「恒 PASS」重新隐形。
 - id: judge-content-omitted-zero-consumer
   title: 「修裁判」P0-3 —— content_omitted 跨语言零读点 + 假 UI 承诺（显示"已省略"但无人消费该信号）
   status: pending
   priority: medium
   created: '2026-10-20'
   updated: '2026-10-20'
-  evidence: 2026-10-20 代码面复核（`rg -c 'content_omitted'` = 21 命中 / 4 文件： crates/neotrix-neobot/src/nt_changes.rs、nt_run_trace.rs、nt_store/mod.rs、nt_store/nt_store_changes.rs）——
-    来源同份路线文档 §2 T0-3。危害：对外声称「内容已省略/已脱敏」而实际无消费方 ⇒ 承诺与实现脱节。 修法方向——要么接一个真读点（能消费该标志的调用方），要么把该标志从对外文案里去掉。 ⛔
+  evidence: 2026-10-20 复核（**前提已变**）：原证据链的 UI 端 `apps/neobot-desktop/neobot-ui/src/neobot-root.tsx` 所属整棵树已于 2026-10-18 删除（`apps/` 不存在，全仓无 `neobot-ui/`）⇒ 现状是「写端在、UI 端整棵树没了」。`rg -c 'content_omitted' --glob '*.tsx' --glob '*.ts'` = 0 命中。⚠️ 2026-10-07 交接件声称的「渲染 + i18n 两语 + 轨迹门断言（已变异验证）」**不在树里** ⇒ 该声称不可采信。**仍存的假承诺**：`crates/neotrix-neobot/src/nt_store/nt_store_changes.rs:8` 仍写「UI 据此说…」而当前无任何 UI 消费。写端仍在：`rg -l content_omitted --glob '*.rs' crates/ neotrix-core/` = nt_changes.rs、nt_run_trace.rs、nt_store/mod.rs、nt_store/nt_store_changes.rs。来源同份路线文档 §2 T0-3。危害：对外声称「内容已省略/已脱敏」而实际无消费方 ⇒ 承诺与实现脱节。**完成定义需按新前提重定**（新增候选：桌面端 `desktop-ui/` 是否重建该渲染面？）。 修法方向——要么接一个真读点（能消费该标志的调用方），要么把该标志从对外文案里去掉。 ⛔
     勿删理由：属「说谎承诺」族，与本仓已登记的「名不符实计数字段」同族（本窗 12:4x 刚清过一批）。
 - id: judge-three-layer-vocabulary-conflict
   title: 「修裁判」P0-4 —— 三套层词汇并存且互斥（l0–l6 前缀 vs role 字段 vs 其它命名面），跨域错位的裁决面
@@ -480,7 +460,7 @@ items:
   priority: medium
   created: '2026-10-20'
   updated: '2026-10-20'
-  evidence: 2026-10-20 复核：来源同份路线文档 §2 T0-4 与 §4 T2-2（影响面：1071 个 .rs 文件名含 l[0-6]_ 前缀）。 裁决性质＝**架构决策**（保留哪一套、其它如何映射），不是纯重构
+  evidence: 2026-10-20 复核：来源同份路线文档 §2 T0-4 与 §4 T2-2。⚠️ **影响面修正**：路线文档记「1071 个 .rs 文件名含 l[0-6]_ 前缀」，实测 `find neotrix-core/src crates -name '*.rs' | rg -c '/l[0-6]_'` = **2480** ⇒ 比记的**大 2.3 倍**（以实测为准）。**已缩小但未清**：词表 A 已与目录名归一（`REAL_DIRS` 改为真实目录名，d539e8d3e 裁定 ②B ⇒ T0-2 顺带修掉一处「同名不同义」），但旧名（`l1_body_impl`/`l2_world_impl`/`::act::` 等）仍在注释与历史路径里出现（如 `nt_core_guard_chain.rs:10`）⇒ 词汇冲突面缩小但未清。 裁决性质＝**架构决策**（保留哪一套、其它如何映射），不是纯重构
     ⇒ 需用户/架构裁决后再排期。 ⛔ 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。
 - id: neobot-mcp-e2e-verify
   title: neobot MCP 真调用的端到端验证 —— 代码已通（工具进 schema + JSON-RPC tools/call），但**没跑过真 MCP server**
@@ -548,3 +528,19 @@ items:
     ⇒ 进程若在「业务写成功、remember 之前」崩溃，重放**仍会再建一单**。两条候选：A 幂等表并入贸易库走同一事务；
     B 引入 in-flight(PENDING) 占位状态机（重放遇 PENDING ⇒ 409/425 而非重复写），但需处理崩溃后的悬挂行。
     施工单与方案对比：docs/plans/2026-10-20-trade-persistence-layer-plan.md。
+
+- id: bench-bin-rusqlite-type-mismatch
+  title: bin neotrix-shanhai-link 编译不过 —— rusqlite 类型不匹配（expected rusqlite::Connection, found Connection）
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 20:13–22:40 实测：cargo bench --no-run -j 1 -neotrix ⇒ **rc=101**（建议 7 首次取得 rc，此前 7 次均被
+    OOM 打断）。失败点 = package 的 **bin** neotrix-shanhai-link（neotrix-core/src/bin/shanhai_link.rs:32：
+    shanhai_edge_count(&conn) 期望 rusqlite::Connection、实得 Connection；rustc 提示「依赖图里有多个不同版本的
+    rusqlite」）。**bench 目标本身已编出**（release/deps 15 个 bench 产物）⇒ 失败在编 bin 这一步。
+    ⛔ 根因「为何出现两个 rusqlite 实例」**未定位**（Cargo.toml 只有一处 rusqlite=0.31，Cargo.lock 也只有一条 0.31.0）
+    ⇒ 勿猜改，先复现再修。修法候选：bin 改用 lib 导出的连接类型/工厂，或统一走 neotrix-neobot 的 rusqlite 面。
+    ⛔ 连带：cargo bench --no-run（不带 --benches）会编 bins ⇒ 该 bin 不修，bench 腿永远红。
+    验收：cargo check -p neotrix --bin neotrix-shanhai-link rc=0 ＋ cargo bench --no-run --benches rc=0。
+    证据：docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md §20.5b。
