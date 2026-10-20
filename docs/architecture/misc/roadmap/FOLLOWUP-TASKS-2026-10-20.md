@@ -78,7 +78,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 
 | # | 任务 | 判据 | 阻塞原因 |
 |---|---|---|---|
-| **B1** | clippy 126 条清账（87 文件） | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ rc=0（**裸跑 clippy rc=0 是假绿**，CI action 默认 `rustflags: -D warnings`） | 需专用窗口 + 内存空闲。本窗实证：3 个并发 rustc 即可把 16 GB 机器压到 ~126 MB free ⇒ rustc 被 `signal 9` 杀（rc=101，**非代码错**） |
+| **B1** ✅ | clippy 126 条清账（87 文件） | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ rc=0（**裸跑 clippy rc=0 是假绿**，CI action 默认 `rustflags: -D warnings`） | **已执行**（`d32d49aac` 机器批 + `7d69e70ef` 人工批）：126 → **3**；lib 14395 passed； 余 3 条在 `nt_crystal_core/consciousness.rs`（他窗 WIP ⇒ 不代改）。⛔ 接手陷阱：其中 **`partial_cmp` 的两处不能机械改**（`partial_cmp+Equal` 的 NaN 语义 ≠ `Reverse(f64)` 的全序）⇒ 人工选 `total_cmp` 或带理由 allow |
 | **B2** | 全树 fmt 存量清理（2098 文件 / 17334 hunk @1.95.0 钉版） | `check-fmt-baseline.sh --strict` 只拦新增；存量需冻结窗口大扫 | 需冻结窗口（他窗在改 48 处） |
 | **B3** | windows 腿编译验收 2/2 | CI windows job 全绿 | 需 CI 环境 |
 | **B4** | windows ledger 42 条修复收口（他窗遗留 15 条） | ledger 逐条闭合 | 需 windows 复验 |
@@ -93,7 +93,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 |---|---|---|---|
 | **C1** | `docs/sessions/README.md` 补 2 条交接索引（`handoff-harness2-2026-10-20.md`、`handoff-trade-cut-2026-10-20.md`） | `nt-handoff-hygiene.sh` rc=0 | 两文件仍在被写（mtime 持续变化）⇒ 等其 owner 提交后再补行，避免索引指向半成品 |
 | **C2** | 他窗 worktree 收口（`d3verify1020` 带未提交改动且不在任何提交里；另 2 个近 3h 有 `.rs` 改动） | `nt_worktree_gate.sh check` rc=0 | 属他窗；⛔ 禁手删/代删（须 `prune` 且先 patch 兜底） |
-| **C3** | 贸易面 P0（金额整数化 / 汇率快照 / 收货原子性 / 幂等；贸易面未鉴权 / 生产库内存态 / 无限流 + E2E 与探活） | 业务链 E2E 绿 | `nt_act_trade/{nt_trade_pipeline,nt_trade_store}.rs`、`tests/nt_trade_pg_e2e.rs` 正被 trade 窗编辑 ⇒ 归属冲突 |
+| **C3** ◑ | 贸易面 P0（金额整数化 / 汇率快照 / 收货原子性 / 幂等；贸易面未鉴权 / 生产库内存态 / 无限流 + E2E 与探活） | 业务链 E2E 绿 | **2026-10-20 15:5x 复核：贸易窗已自己关掉 3 条** —— **D3 收货原子性**（`receive_purchase_order` 改 `BEGIN IMMEDIATE` 包读-改-写、失败整体 ROLLBACK，并抽 `upsert_purchase_order_conn` 免重复加锁）· **D7 库存水位**（`reorder_point` 写路径＋端点）· **D8 days_in_stage**（`pipeline_view_at(now)` 注入时钟可单测） ⇒ **仍 open**：D1 金额整数化（金额仍 f64/REAL）· D2 汇率快照（`fx_rate` 字段在但 PO 不落快照）· D4 幂等接 HTTP（`idempotency_key` 类型在 `event_bus.rs` 但未接 HTTP 路径）· D5 vendor_invoice（零命中） ＋ 三个上线阻断；`nt_act_trade/{nt_trade_pipeline,nt_trade_store}.rs`、`tests/nt_trade_pg_e2e.rs` 正被贸易窗改（其 WIP 含 D3/D7/D8）⇒ **等其提交后**由新窗口接手余下 D1/D2/D4/D5（勿重做 D3/D7/D8） |
 | **C4** | gateway 窗的 `nt_io_provider/gateway/*` 14 个未提交文件 | — | 同上，不代改 |
 
 ### 2.4 D 组｜需用户 / 产品裁决（工程侧无法自行决定）
