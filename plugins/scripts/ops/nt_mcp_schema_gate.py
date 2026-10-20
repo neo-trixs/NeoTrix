@@ -34,6 +34,15 @@ import json
 import subprocess
 import sys
 
+# Windows 控制台默认编码是 cp1252（GitHub windows runner 实测），本脚本输出
+# ✓/✗/中文会在 print 时抛 UnicodeEncodeError ⇒ 门在 Windows 上"崩"而非判红。
+# 统一把 stdout/stderr 切 UTF-8（Python < 3.7 无 reconfigure 则忽略）。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
 
 def normalize(raw) -> dict:
     """tools/list 归一化：{"result":{"tools":[...]}} / {"tools":[...]} / [...] 三形态。

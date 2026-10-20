@@ -115,6 +115,20 @@ fn is_separator(c: char) -> bool {
         )
 }
 
+/// Windows 盘符冒号（`C:\...` / `C:/...`）是**路径成分**，不是词界。
+///
+/// ⛔ 只用 `is_separator(':')` 会把 `C:\dir\a.png` 切成 `C` + `\dir\a.png`，
+/// 后者按当前盘根解析 ⇒ 引用失效（run-76 实测：Windows 上 7 条 TUI 画廊/peek 测试红）。
+/// 判据收紧到「token 首字符＝ ASCII 字母 + 紧随 `:` + 其后是路径分隔符」，
+/// 避免把普通 `注意:foo.png` 这类中文冒号语境并进同一 token。
+fn is_drive_colon(chars: &[char], i: usize, tok_start: usize) -> bool {
+    chars[i] == ':'
+        && i == tok_start + 1
+        && chars[tok_start].is_ascii_alphabetic()
+        && i + 1 < chars.len()
+        && matches!(chars[i + 1], '\\' | '/')
+}
+
 /// 路径形判定（扩展名白名单，大小写不敏感；`logo.PNG` 命中）。
 ///
 /// 严格形（不做修剪——修剪归 [`refs_in_text`]）：无空白、有 `.` 且扩展名在
@@ -174,7 +188,7 @@ pub fn refs_in_text(text: &str) -> Vec<ImageRef> {
             continue;
         }
         let ws = i;
-        while i < n && !is_separator(chars[i]) {
+        while i < n && (!is_separator(chars[i]) || is_drive_colon(&chars, i, ws)) {
             i += 1;
         }
         let mut we = i;
@@ -579,5 +593,19 @@ mod tests {
         // 判别序＝合并序（Draft < Transcript < Session）
         assert!(GallerySource::Draft < GallerySource::Transcript);
         assert!(GallerySource::Transcript < GallerySource::Session);
+    }
+
+    /// run-76 Windows 实证：盘符冒号不得当词界（否则 7 条 TUI 画廊/peek 测试红）。
+    #[test]
+    fn windows_drive_letter_path_is_one_ref() {
+        let text = r"看看 C:\Users\me\a.png 这张";
+        let refs = refs_in_text(text);
+        assert_eq!(refs.len(), 1, "盘符路径应为一个引用");
+        assert_eq!(ref_text(text, refs[0]), r"C:\Users\me\a.png");
+        // 正控：普通冒号仍是词界（不得把中文上下文并进路径）。
+        let zh = "注意:foo.png";
+        let r = refs_in_text(zh);
+        assert_eq!(r.len(), 1);
+        assert_eq!(ref_text(zh, r[0]), "foo.png");
     }
 }

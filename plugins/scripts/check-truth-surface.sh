@@ -163,6 +163,15 @@ python3 - "$CUR" <<'PY' 2>/dev/null
 import os, re, sys
 out = open(sys.argv[1], 'a')
 
+def canon(p):
+    """跨平台规范形：normpath 后再统一成正斜杠。
+
+    ⛔ 只 normpath 不够：Windows 下它产出 `dir\\sub\\a.rs`，而基线文件与
+    `git ls-files` 全是正斜杠 ⇒ comm 逐字节比较会「假 NEW + 假 resolved」。
+    本函数的输出必须与基线同形（run-76 17 条假 resolved 即此形态造成）。
+    """
+    return os.path.normpath(p).replace(os.sep, '/')
+
 def crate_roots():
     roots = []
     for d in sorted(os.listdir('crates')) if os.path.isdir('crates') else []:
@@ -208,7 +217,12 @@ def mods_of(f):
         for c in (f'{d}/{n}.rs', f'{d}/{n}/mod.rs',
                   f'{d}/{stem}/{n}.rs', f'{d}/{stem}/{n}/mod.rs'):
             if os.path.exists(c):
-                res.append(c)
+                # 2026-10-20：**必须 canon（normpath + 正斜杠）**。Windows 下
+                # f'{d}/{n}.rs' 是 `dir\sub/child.rs` 混形，而 on_disk 用另一形态；
+                # 直接 append(c) 会让可达集与磁盘集字符串不等 ⇒ 全树误报
+                # UNREACHABLE（run-76 check(windows) 实测 2851 条）。
+                # 且输出必须与基线同形（正斜杠），否则 comm 会假 NEW + 假 resolved。
+                res.append(canon(c))
                 break
     # 2026-09-29 修：`[^\n]*?` 只允许 `#[path = "..."]` 与 `mod NAME` **同行**。
     # 实际代码常写成：
@@ -222,13 +236,13 @@ def mods_of(f):
         t = m.group(1)
         for c in (f'{d}/{t}', f'{stem}/{t}', t):
             if os.path.exists(c):
-                res.append(os.path.normpath(c))
+                res.append(canon(c))
                 break
     for m in re.finditer(r'include!\s*\(\s*"([^"]+)"', src):
         t = m.group(1)
         for c in (f'{d}/{t}', f'{stem}/{t}'):
             if os.path.exists(c):
-                res.append(os.path.normpath(c))
+                res.append(canon(c))
                 break
     return res
 
@@ -237,6 +251,9 @@ for src in crate_roots():
     seen, frontier = set(), target_roots(src)
     while frontier:
         f = frontier.pop()
+        # 2026-10-20：入口（target_roots）与 mods_of 的后代统一成 canon 形态，
+        # 否则 Windows 下 `dir/sub/file` 与 `dir\sub\file` 两形并存 ⇒ 假 UNREACHABLE。
+        f = canon(f)
         if f in seen or not os.path.exists(f):
             continue
         seen.add(f)
@@ -248,7 +265,7 @@ for src in crate_roots():
     for dp, dn, fn in os.walk(src):
         for f in fn:
             if f.endswith('.rs'):
-                on_disk.add(os.path.normpath(os.path.join(dp, f)))
+                on_disk.add(canon(os.path.join(dp, f)))
 
 for u in sorted(on_disk - reachable):
     out.write(f'UNREACHABLE {u}\n')

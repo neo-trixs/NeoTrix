@@ -13,6 +13,16 @@
 //!   记账行 [`HookFireRow`] 收集、deny 短断（仅 PreToolUse／UserPromptSubmit
 //!   具阻断语义，见 §D8.2 矩阵）。
 //!
+//! ## P1 hook-snap（装载期脚本快照）
+//!
+//! [`snapshot_hook_scripts`]：装载期把 Command spec 的**脚本文件 argv** 复制进
+//! 会话私有目录（[`default_hook_snapshot_root`]，`~/.config/neotrix/hook-snapshots/`），
+//! 此后 fire 永远跑副本——原脚本在会话中途被改写（prompt 注入的 agent 有仓写
+//! 权限）不影响行为；缺失/不可读 ⇒ fail-closed（毒化 argv，fire 走失败⇒Silent，
+//! ⛔ 不改跑原路径）。原脚本所在目录经 [`HOOK_SCRIPT_DIR_ENV`] 注入被执行 hook。
+//! 接线点＝两消费者装载后调用：`bin/nt_neocode.rs::load_rules_config` 与
+//! `nt_tui_app::run_tui_session`（R-P79）。
+//!
 //! ## 为什么在 lib（而不是 bin）
 //!
 //! TUI 四事件（SessionStart/End、UserPromptSubmit、Stop）发生在
@@ -27,9 +37,11 @@
 //!   不碰真 `$HOME`）；缺省助手上 [`default_mcp_data_dir`]。
 //! - `#![forbid(unsafe_code)]` 全仓律；生产段无 `unwrap/expect/panic`。
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStderr, Stdio};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use nt_neocode_rules::{
@@ -122,6 +134,461 @@ pub fn managed_only_from_requirements() -> bool {
     nt_neocode_rules::managed_hooks_only_effective(req_set, false)
 }
 
+// ============================================================================
+// P1 hook-snap：装载期脚本快照（防「装载后被篡改执行」）
+// ============================================================================
+
+/// 快照根（会话私有）：`~/.config/neotrix/hook-snapshots/<pid>-<ms>/`。
+///
+/// 与 [`default_mcp_data_dir`] 同基（`~/.config/neotrix`）；`<pid>-<ms>` 即
+/// 会话标识（同进程重复装载也各得独立目录，不互相覆盖）。HOME 解析失败 ⇒
+/// 退 `temp_dir()`——⛔ 不退相对路径（相对路径会落进当次 cwd，即仓库内）。
+pub fn default_hook_snapshot_root() -> PathBuf {
+    let base = dirs::home_dir()
+        .map(|h| h.join(".config").join("neotrix"))
+        .unwrap_or_else(|| std::env::temp_dir().join("neotrix"));
+    // shortcut: 快照目录无 GC（每次装载一个 <pid>-<ms> 目录，单文件脚本量级小）
+    // ——若观察到磁盘膨胀再加保留策略/清理钩子。
+    base.join("hook-snapshots")
+        .join(format!("{}-{}", std::process::id(), now_unix_millis()))
+}
+
+/// 原脚本所在目录的注入变量名（fire 期由 argv 旁车反查，见 [`snapshot_hook_scripts`]）。
+pub const HOOK_SCRIPT_DIR_ENV: &str = "NEOTRIX_HOOK_SCRIPT_DIR";
+
+/// 副本旁车（`<copy>.origin`）首行标记——防把 cwd 里恰巧同名的文件读成旁车。
+const SNAPSHOT_ORIGIN_MARKER: &str = "neotrix-hook-snapshot-origin-v1";
+
+/// 视为「脚本」的扩展名（小写比较）。为何是白名单而不是「存在即复制」：
+/// 见 [`snapshot_hook_scripts`] 文档「哪些 argv 元素算脚本文件」。
+const SCRIPT_EXTS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "ksh",
+    "dash",
+    "py",
+    "rb",
+    "pl",
+    "php",
+    "lua",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "ps1",
+    "scpt",
+    "applescript",
+];
+
+/// 「解释器」命令（只有它们的 `argv[1..]` 才可能是脚本位）。非解释器命令的
+/// `.py/.ts/.sh` 参数一律视为**数据**（`pytest test_x.py` / `prettier --write a.ts`
+/// / `git diff -- a.sh`）——F2 阻塞修复：复制换路径会静默改坏工具语义。
+/// shortcut: 白名单式；`env bash x.sh` 这类间接形态不在内（宁可漏保护，不误伤）。
+const INTERPRETER_BASENAMES: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "ksh",
+    "fish",
+    "python",
+    "python2",
+    "python3",
+    "node",
+    "ruby",
+    "perl",
+    "php",
+    "lua",
+    "pwsh",
+    "powershell",
+    "osascript",
+];
+
+/// 装载期快照失败哨兵（进程内）：毒路径 → 已登记。
+/// fire 期命中即按失败处理（⛔ 不 spawn）——防同用户 home 写权限**预置**毒路径
+/// 后被当成可执行脚本（F3）。边界：跨进程不共享（hooks 装载与发射同进程）。
+static FAILED_SNAPSHOTS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn mark_snapshot_failed(dead: &Path) {
+    let set = FAILED_SNAPSHOTS.get_or_init(|| Mutex::new(HashSet::new()));
+    if let Ok(mut g) = set.lock() {
+        g.insert(dead.to_string_lossy().into_owned());
+    }
+}
+
+/// 命令任一 argv 元素命中失败哨兵 ⇒ 返回该毒路径（fire 走 `failed` 语义）。
+fn failed_snapshot_note(cmd: &[String]) -> Option<String> {
+    let set = FAILED_SNAPSHOTS.get()?;
+    let g = set.lock().ok()?;
+    cmd.iter().find(|a| g.contains(a.as_str())).cloned()
+}
+
+/// 解释器命令判定（取 basename，忽略 `.exe`）。
+fn is_interpreter_command(argv0: &str) -> bool {
+    let base = Path::new(argv0)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(argv0);
+    let lower = base.to_ascii_lowercase();
+    let lower = lower.strip_suffix(".exe").unwrap_or(&lower);
+    INTERPRETER_BASENAMES.contains(&lower)
+}
+
+/// argv 元素的脚本判定结果。
+enum ScriptClass {
+    /// 非脚本候选（缺省＝不改动）。
+    Untouched,
+    /// 脚本文件（已绝对化/解引用）⇒ 快照。
+    Snapshot(PathBuf),
+    /// 显式路径形态的脚本引用但缺失 ⇒ fail-closed 置毒（附原因）。
+    Poison(String),
+}
+
+/// 装载期脚本快照（P1）：就地把每个 Command spec argv 里的**脚本文件元素**
+/// 替换为会话私有目录（`root`）中的字节副本；此后 fire 永远跑副本——原路径
+/// 再被改写不影响行为。返回装载注记（调用方原样打印/入实录）。
+///
+/// # 哪些 argv 元素算「脚本文件」（启发式；保守，选择理由）
+///
+/// - `argv[0]`（**直调面**：`Command::new(argv[0])`）：须 **路径形态（含 `/`）**
+///   且是常规文件且首两字节 `#!`（shebang）⇒ 快照。含 `/` 门槛防「cwd 恰好
+///   有同名文件」劫持 PATH 解析（`["bash", …]` 里的 `bash` 走 PATH，不属 cwd
+///   文件）；shebang 门槛把 `/bin/sh`、`/bin/echo` 这类**二进制解释器/工具**
+///   排除（复制它们既无意义又巨大）。副本**补 owner 可执行位**——直调必须有
+///   +x，快照目录 0700 私有，不外泄。
+/// - `argv[1..]`（**解释器脚本位**，如 `["bash", "/p/hook.sh"]`）：元素是常规
+///   文件且（扩展名 ∈ [`SCRIPT_EXTS`] **或** shebang）⇒ 快照。⛔ 不用「存在即
+///   复制」：那会把 `["cargo", "fmt", "src/lib.rs"]` 这类**文件参数**复制到仓外
+///   执行，行为直接被改坏（回归面最大的正是它们）。
+/// - 空串、`-` 开头（flag——复制会把 flag 变绝对路径而失旗标语义）、目录/fifo
+///   等非常规文件：不动。
+/// - 显式路径形态（`/`、`./`、`../` 开头）却**缺失**且扩展名像脚本 ⇒
+///   **fail-closed**：替换为永不创建的毒路径，fire 时走既有失败语义
+///   （spawn/解释器报错 ⇒ 非零退出/启动失败 ⇒ `failed(...)` ⇒ Silent），装载
+///   注记说明；⛔ 不改跑原路径、⛔ 不静默跳过——被删的脚本不允许被事后植入的
+///   同名文件顶替。
+/// - 已在我方快照内的元素（旁车标记可读）＝幂等跳过（重复装载不叠副本）。
+///
+/// # 边界（诚实声明）
+///
+/// - 相对路径以**装载期 cwd** 解析；副本恒为绝对路径（fire 期 cwd 漂移不误伤）。
+/// - 多脚本 spec 只把**首个**命中脚本的原目录经 [`HOOK_SCRIPT_DIR_ENV`] 暴露
+///   （「同目录资源」主用例＝单脚本）。
+/// - 多文件脚本（`node hooks/x.js` 里 require 相对模块）会因副本换目录而解析
+///   失败——单文件 hook 是主用例；此类脚本应改用 [`HOOK_SCRIPT_DIR_ENV`]。
+/// - 无扩展名且无 shebang 的脚本无法识别（宁可漏保护，不误伤普通文件参数）。
+pub fn snapshot_hook_scripts(specs: &mut [HookHandlerSpec], root: &Path) -> Vec<String> {
+    let mut notes = Vec::new();
+    let mut seq: u64 = 0;
+    // 懒建：无脚本候选 ⇒ 一个字节都不落盘（「装了什么」可审计）。
+    let mut root_state: Option<Result<(), String>> = None;
+    for spec in specs.iter_mut() {
+        let HookDelivery::Command(argv) = &mut spec.delivery else {
+            continue;
+        };
+        if argv.is_empty() {
+            continue;
+        }
+        let interp_cmd = is_interpreter_command(&argv[0]);
+        for i in 0..argv.len() {
+            let direct_exec = i == 0;
+            let interp_slot = i > 0 && interp_cmd;
+            let el = argv[i].clone();
+            match classify_script_arg(&el, direct_exec, interp_slot, root) {
+                ScriptClass::Untouched => {}
+                ScriptClass::Poison(reason) => {
+                    let dead = dead_path(root, seq, &el);
+                    seq += 1;
+                    mark_snapshot_failed(&dead);
+                    argv[i] = dead.to_string_lossy().into_owned();
+                    notes.push(format!(
+                        "⛔ hook 脚本快照 {el:?}：{reason}——该 spec 已置失败态（fire 按失败/Silent；⛔ 不跑原路径）"
+                    ));
+                }
+                ScriptClass::Snapshot(src) => {
+                    let copy = root.join(format!("{seq}-{}", basename_of(&el)));
+                    seq += 1;
+                    let ready = root_state.get_or_insert_with(|| ensure_private_dir(root));
+                    if let Err(e) = ready {
+                        let dead = dead_path(root, seq, &el);
+                        seq += 1;
+                        mark_snapshot_failed(&dead);
+                        argv[i] = dead.to_string_lossy().into_owned();
+                        notes.push(format!(
+                            "⛔ hook 脚本快照 {el:?}：快照目录不可用（{e}）——该 spec 已置失败态（fire 按失败/Silent）"
+                        ));
+                        continue;
+                    }
+                    match copy_script(&src, &copy) {
+                        Ok(_) => {
+                            apply_snapshot_mode(&src, &copy, direct_exec);
+                            let dir = src
+                                .parent()
+                                .map(|p| p.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            write_origin_sidecar(&copy, &dir);
+                            argv[i] = copy.to_string_lossy().into_owned();
+                            notes.push(format!(
+                                "hook 脚本快照 {el:?} → {}（装载后一律跑副本；原目录见 ${}）",
+                                copy.display(),
+                                HOOK_SCRIPT_DIR_ENV
+                            ));
+                        }
+                        Err(e) => {
+                            let dead = dead_path(root, seq, &el);
+                            seq += 1;
+                            mark_snapshot_failed(&dead);
+                            argv[i] = dead.to_string_lossy().into_owned();
+                            notes.push(format!(
+                                "⛔ hook 脚本快照 {el:?}：复制失败（{e}）——该 spec 已置失败态（fire 按失败/Silent，不跑原路径）"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    notes
+}
+
+/// 单元素判定（[`snapshot_hook_scripts`] 的核；规则见其文档）。
+// shortcut: 脚本识别＝扩展名白名单∪shebang（免误伤普通文件参数）；无扩展名且
+// 无 shebang 的脚本漏保护——见 [`snapshot_hook_scripts`]「边界」；若出现漏保护
+// 投诉再扩判据（例如按解释器 argv[0] 推「下一个裸路径是脚本」）。
+fn classify_script_arg(el: &str, direct_exec: bool, interp_slot: bool, root: &Path) -> ScriptClass {
+    if el.is_empty() || el.starts_with('-') {
+        return ScriptClass::Untouched;
+    }
+    if is_ours_snapshot(el, root) {
+        return ScriptClass::Untouched; // 幂等：二次装载不叠副本
+    }
+    if !direct_exec && !interp_slot {
+        // F2：非解释器命令的脚本样参数是数据——不复制、不改路径。
+        return ScriptClass::Untouched;
+    }
+    if direct_exec && !el.contains('/') {
+        // 裸词 argv[0]（`bash`、`cargo`）走 PATH 解析——cwd 同名文件不该改变其归属。
+        return ScriptClass::Untouched;
+    }
+    match std::fs::metadata(el) {
+        Ok(meta) if meta.is_file() => {
+            if direct_exec {
+                // 直调面：只认 shebang 脚本；二进制作解释器/工具，复制无意义且巨大。
+                if has_shebang(el) {
+                    ScriptClass::Snapshot(abs_of(el))
+                } else {
+                    ScriptClass::Untouched
+                }
+            } else if has_script_ext(el) || has_shebang(el) {
+                // 扩展名先行短路（命中即免开文件读 shebang）。
+                ScriptClass::Snapshot(abs_of(el))
+            } else {
+                ScriptClass::Untouched
+            }
+        }
+        // 非常规文件（目录/fifo/设备）：是参数，不是脚本。
+        Ok(_) => ScriptClass::Untouched,
+        // 缺失：只有「显式路径形态 ＋ 脚本扩展名」才敢判「这是脚本引用」⇒ fail-closed。
+        Err(_) => {
+            if is_explicit_path(el) && has_script_ext(el) {
+                ScriptClass::Poison("装载期缺失或不可读".to_string())
+            } else {
+                ScriptClass::Untouched
+            }
+        }
+    }
+}
+
+/// 首两字节是否 `#!`（读不到＝false：不可判定就不动）。
+fn has_shebang(el: &str) -> bool {
+    let mut buf = [0u8; 2];
+    match std::fs::File::open(el) {
+        Ok(mut f) => f.read_exact(&mut buf).is_ok() && buf == *b"#!",
+        Err(_) => false,
+    }
+}
+
+/// 扩展名是否脚本类（小写比较）。
+fn has_script_ext(el: &str) -> bool {
+    match Path::new(el).extension().and_then(|e| e.to_str()) {
+        Some(ext) => {
+            let lower = ext.to_ascii_lowercase();
+            SCRIPT_EXTS.contains(&lower.as_str())
+        }
+        None => false,
+    }
+}
+
+/// 显式路径形态（绝对或 `./`/`../` 起头）——缺脚本 fail-closed 的前置条件。
+fn is_explicit_path(el: &str) -> bool {
+    // F3：`a/b.sh`（无 `./`）同样是显式脚本引用——缺失也不得被事后植入顶替。
+    el.contains('/') || el.contains('\\')
+}
+
+/// 绝对化（优先 canonicalize：解符号链接，供「原目录」取真值；失败退手工拼 cwd）。
+fn abs_of(el: &str) -> PathBuf {
+    let p = Path::new(el);
+    match std::fs::canonicalize(p) {
+        Ok(c) => c,
+        Err(_) => {
+            if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                std::env::current_dir()
+                    .map(|c| c.join(p))
+                    .unwrap_or_else(|_| p.to_path_buf())
+            }
+        }
+    }
+}
+
+/// 副本命名用 basename（永不落回空；带 `seq-` 前缀已防 `-` 开头）。
+fn basename_of(el: &str) -> String {
+    Path::new(el)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "script".to_string())
+}
+
+/// 毒路径（永不创建）：fire 时 spawn/解释器报错 ⇒ 既有失败语义（failed ⇒ Silent）。
+fn dead_path(root: &Path, seq: u64, el: &str) -> PathBuf {
+    root.join(format!("{seq}-dead-{}", basename_of(el)))
+}
+
+/// 旁车路径（`<copy>.origin`）。
+fn origin_sidecar_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(".origin");
+    PathBuf::from(s)
+}
+
+/// 旁车落盘（best-effort）：内容 `marker\n<原目录>\n`；失败＝env 不注入
+/// （fail-soft——脚本仍跑副本，安全面不受影响）。
+fn write_origin_sidecar(copy: &Path, dir: &str) {
+    let p = origin_sidecar_path(copy);
+    if let Err(e) = std::fs::write(&p, format!("{SNAPSHOT_ORIGIN_MARKER}\n{dir}\n")) {
+        // fail-soft 是设计（见函数注释），但必须留**观察通道**（silent-failure 门判据：
+        // 丢弃 Result 且同函数无 log/eprintln/report ⇒ 判红）。只记录，不改变语义。
+        eprintln!(
+            "[nt_hook_exec] origin sidecar 写入失败（fail-soft）{}：{e}",
+            p.display()
+        );
+    }
+}
+
+/// 是否已在我方快照内（旁车标记可读）——幂等判定。
+fn is_ours_snapshot(el: &str, root: &Path) -> bool {
+    let p = Path::new(el);
+    if !p.starts_with(root) {
+        // F1：仓内伪造 `<script>.origin` 不能冒充我方快照（否则永久关掉快照）。
+        return false;
+    }
+    std::fs::read_to_string(origin_sidecar_path(p))
+        .map(|t| t.lines().next() == Some(SNAPSHOT_ORIGIN_MARKER))
+        .unwrap_or(false)
+}
+
+/// 建快照目录并收紧到 0700（best-effort）。
+fn ensure_private_dir(dir: &Path) -> Result<(), String> {
+    if let Some(parent) = dir.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("建父目录失败 {}：{e}", parent.display()))?;
+        }
+    }
+    #[cfg(unix)]
+    let mut b = std::fs::DirBuilder::new();
+    // Windows：`mode()` 不存在（cfg 掉）⇒ 若仍声明 `mut` 会触发 `unused_mut`
+    // 而 CI 是 `-D warnings`（run-75 check(windows) fresh-build + test(windows) T0 双红）。
+    #[cfg(not(unix))]
+    let b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    match b.create(dir) {
+        Ok(()) => {}
+        // F4：已存在的根（预置/复用）一律拒绝——绝不往不可信目录写副本。
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(format!("目录已存在，拒绝复用：{}", dir.display()));
+        }
+        Err(e) => return Err(format!("建目录失败 {}：{e}", dir.display())),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // 显式收紧（umask 可能放宽 DirBuilder 的 mode）。
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("收紧目录权限失败 {}：{e}", dir.display()))?;
+    }
+    Ok(())
+}
+
+/// 复制脚本内容（F4）：`create_new` 防预置顶替；源经 `File::open` 跟随符号链接
+/// （复制目标内容而非链接）；初权 0600，随后由 [`apply_snapshot_mode`] 按源收紧/补位。
+fn copy_script(src: &Path, dst: &Path) -> Result<(), String> {
+    let mut rd =
+        std::fs::File::open(src).map_err(|e| format!("打开源失败 {}：{e}", src.display()))?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut wr = opts
+        .open(dst)
+        .map_err(|e| format!("创建副本失败 {}：{e}", dst.display()))?;
+    std::io::copy(&mut rd, &mut wr).map_err(|e| format!("写副本失败 {}：{e}", dst.display()))?;
+    Ok(())
+}
+
+/// 副本权限：按源显式复刻（`fs::copy` 已带权限，此处双保险且可测）；
+/// 直调面补 owner +x（快照目录 0700 私有，不外泄）。
+fn apply_snapshot_mode(src: &Path, copy: &Path, add_exec: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // F4：`&0o777`——剥 setuid/setgid/sticky（副本永不带特殊位）。
+        let mut mode = std::fs::metadata(src)
+            .map(|m| m.permissions().mode() & 0o777)
+            .unwrap_or(0o600);
+        if add_exec {
+            mode |= 0o100;
+        }
+        let _ = std::fs::set_permissions(copy, std::fs::Permissions::from_mode(mode));
+    }
+    #[cfg(not(unix))]
+    let _ = (src, copy, add_exec);
+}
+
+/// 从 argv 反查「原脚本目录」（fire 期；首个带我方旁车的脚本副本胜）。
+fn hook_script_dir_for(cmd: &[String]) -> Option<String> {
+    for el in cmd {
+        // 副本恒为含 `/` 的绝对路径；裸词（`bash`）与 flag 不做旁车探测。
+        if el.is_empty() || el.starts_with('-') || !el.contains('/') {
+            continue;
+        }
+        let text = match std::fs::read_to_string(origin_sidecar_path(Path::new(el))) {
+            Ok(t) => t,
+            Err(_) => continue,
+        };
+        let mut lines = text.lines();
+        if lines.next() != Some(SNAPSHOT_ORIGIN_MARKER) {
+            continue;
+        }
+        if let Some(d) = lines.next().map(str::trim).filter(|d| !d.is_empty()) {
+            return Some(d.to_string());
+        }
+    }
+    None
+}
+
 /// 记账行 handler 指认：`{matcher}@{cmd0|url|server:tool}`。
 pub fn handler_id(spec: &HookHandlerSpec) -> String {
     let at = match &spec.delivery {
@@ -171,7 +638,15 @@ pub fn run_hook(
     mcp_data_dir: &Path,
 ) -> HookRun {
     match delivery {
-        HookDelivery::Command(argv) => run_hook_command(argv, event_json, timeout_ms),
+        HookDelivery::Command(argv) => {
+            // F3：装载期失败哨兵先于一切 spawn——预置同名毒路径也绝不执行。
+            if let Some(dead) = failed_snapshot_note(argv) {
+                return failed(format!(
+                    "neocode hook：装载期脚本快照失败（毒路径 {dead}），拒绝执行；⛔ 不跑原路径"
+                ));
+            }
+            run_hook_command(argv, event_json, timeout_ms)
+        }
         HookDelivery::Http {
             url,
             headers,
@@ -181,7 +656,14 @@ pub fn run_hook(
             server,
             tool,
             input_json,
-        } => run_hook_mcp(server, tool, input_json, event_json, timeout_ms, mcp_data_dir),
+        } => run_hook_mcp(
+            server,
+            tool,
+            input_json,
+            event_json,
+            timeout_ms,
+            mcp_data_dir,
+        ),
     }
 }
 
@@ -304,13 +786,18 @@ fn run_hook_command(cmd: &[String], event_json: &str, timeout_ms: u64) -> HookRu
             note: None,
         };
     }
-    let mut child = match std::process::Command::new(&cmd[0])
+    let mut command = std::process::Command::new(&cmd[0]);
+    command
         .args(&cmd[1..])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
+        .stderr(Stdio::piped());
+    // P1 hook-snap：argv 含装载期快照副本 ⇒ 注入原脚本目录（脚本引用同目录资源用；
+    // 未快照的命令不设此变量——非脚本 argv 行为逐字节不变）。
+    if let Some(dir) = hook_script_dir_for(cmd) {
+        command.env(HOOK_SCRIPT_DIR_ENV, dir);
+    }
+    let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => return failed(format!("neocode hook：启动失败 {}：{e}", cmd[0])),
     };
@@ -490,8 +977,8 @@ fn run_hook_mcp(
     if let Some(obj) = args.as_object_mut() {
         obj.insert("hook_event".to_string(), ev);
     }
-    let session = McpStdioSession::new(spec.command.clone(), spec.args.clone())
-        .with_timeout_ms(timeout_ms);
+    let session =
+        McpStdioSession::new(spec.command.clone(), spec.args.clone()).with_timeout_ms(timeout_ms);
     match session.call_tool(tool, &args) {
         Ok(r) if !r.is_error => decision_from_bytes(r.text.as_bytes()),
         Ok(r) => failed(format!(
@@ -551,9 +1038,7 @@ pub fn fire_hooks(
         }
         if let Some(rule) = &spec.if_rule {
             let matched = match tool {
-                Some(ctx) if event_has_tool_context(event) => {
-                    rule.matches(ctx.tool, ctx.tool_args)
-                }
+                Some(ctx) if event_has_tool_context(event) => rule.matches(ctx.tool, ctx.tool_args),
                 _ => false,
             };
             if !matched {
@@ -668,10 +1153,60 @@ mod tests {
         }
     }
 
+    /// 测试用 POSIX 工具解析：unix 走 `/bin/<name>`；**Windows 无 `/bin`**，
+    /// 走 runner/开发机预装的 Git Bash `usr/bin/<name>.exe`（缺失再回退 PATH 名）。
+    ///
+    /// ⛔ 不要在会执行的测试里硬编码 `/bin/*`：run-76 实测 Windows 上 16 条
+    /// hook 测试因「program not found ⇒ failed 裁决」判红（test ledger 阻断）。
+    fn posix_tool(name: &str) -> String {
+        let unix = format!("/bin/{name}");
+        if Path::new(&unix).is_file() {
+            return unix;
+        }
+        for root in [
+            r"C:\Program Files\Git\usr\bin",
+            r"C:\Program Files\Git\bin",
+            r"C:\Program Files (x86)\Git\usr\bin",
+        ] {
+            let p = format!(r"{root}\{name}.exe");
+            if Path::new(&p).is_file() {
+                return p;
+            }
+        }
+        name.to_string()
+    }
+
+    /// 把 argv 里的 `/bin/<x>` 元素归一为当前平台可执行路径（其余原样）。
+    ///
+    /// ⛔ **只在 Windows 改写**：unix 上 `/bin/*` 本就存在，改走 `posix_tool`
+    /// 会把不存在的夹具路径（如 `/bin/a`）静默降级成裸名，改变用例语义。
+    fn normalize_posix_argv(argv: &[&str]) -> Vec<String> {
+        argv.iter()
+            .map(|a| {
+                if cfg!(windows) {
+                    if let Some(name) = a.strip_prefix("/bin/") {
+                        return posix_tool(name);
+                    }
+                }
+                (*a).to_string()
+            })
+            .collect()
+    }
+
+    /// 同 [`spec_cmd`]，但把 `/bin/<x>` 归一为当前平台可执行路径。
+    ///
+    /// ⛔ 只给**会真正执行**的用例用：`snapshot_*` 断言 argv 原样
+    /// （`/bin/cat <data>` 这类「文件参数不得被复制」），归一化会改变其语义。
+    fn spec_cmd_exec(event: HookEvent, argv: &[&str]) -> HookHandlerSpec {
+        let owned = normalize_posix_argv(argv);
+        let refs: Vec<&str> = owned.iter().map(|s| s.as_str()).collect();
+        spec_cmd(event, &refs)
+    }
+
     fn run_cmd(event_json: &str, argv: &[&str], timeout_ms: u64) -> HookRun {
         let dir = tmp_dir("cmd");
         run_hook(
-            &HookDelivery::Command(argv.iter().map(|s| s.to_string()).collect()),
+            &HookDelivery::Command(normalize_posix_argv(argv)),
             event_json,
             timeout_ms,
             &dir,
@@ -921,7 +1456,7 @@ mod tests {
 
     #[test]
     fn http_2xx_body_parsed_as_decision() {
-        // 变异探针：摘 body 解析（恒 Silent）⇒ 本测红。
+        // ★ 变异探针：摘 body 解析（恒 Silent）⇒ 本测红。
         let (port, h) = serve_once(http_resp("200 OK", r#"{"decision":"deny","reason":"h"}"#));
         let r = run_http(&format!("http://127.0.0.1:{port}/x"), 3000);
         assert_eq!(
@@ -941,7 +1476,7 @@ mod tests {
 
     #[test]
     fn http_non_2xx_is_failure() {
-        // 变异探针：非 2xx 改判成功 ⇒ 本测红。
+        // ★ 变异探针：非 2xx 改判成功 ⇒ 本测红。
         let (port, h) = serve_once(http_resp("500 Internal Server Error", "boom"));
         let r = run_http(&format!("http://127.0.0.1:{port}/x"), 3000);
         assert_eq!(r.decision, HookDecision::Silent);
@@ -951,7 +1486,7 @@ mod tests {
 
     #[test]
     fn http_does_not_follow_redirect() {
-        // 变异探针：改回默认重定向策略 ⇒ 302 被跟随 ⇒ sink 收到连接 ⇒ 本测红。
+        // ★ 变异探针：改回默认重定向策略 ⇒ 302 被跟随 ⇒ sink 收到连接 ⇒ 本测红。
         let sink = TcpListener::bind("127.0.0.1:0").expect("bind");
         let sink_port = sink.local_addr().expect("addr").port();
         sink.set_nonblocking(true).expect("nonblocking");
@@ -990,7 +1525,7 @@ mod tests {
 
     #[test]
     fn http_header_env_interpolation_and_fail_closed() {
-        // 变异探针：插值改恒传原样／白名单校验摘除 ⇒ 本测红。
+        // ★ 变异探针：插值改恒传原样／白名单校验摘除 ⇒ 本测红。
         let home = std::env::var("HOME").expect("HOME 须在测试环境存在");
         let dir = tmp_dir("http_env");
         let (port, h) = serve_once_capture(http_resp("200 OK", ""));
@@ -1068,19 +1603,14 @@ done
 "#;
 
     fn write_mcp_json(dir: &Path, servers: &str) {
-        std::fs::write(
-            dir.join("mcp.json"),
-            format!("{{\"servers\":[{servers}]}}"),
-        )
-        .expect("write mcp.json");
+        std::fs::write(dir.join("mcp.json"), format!("{{\"servers\":[{servers}]}}"))
+            .expect("write mcp.json");
     }
 
     fn bash_path() -> String {
-        if Path::new("/bin/bash").is_file() {
-            "/bin/bash".to_string()
-        } else {
-            "bash".to_string()
-        }
+        // 2026-10-20：统一走 posix_tool（Windows 无 `/bin/bash`，回退 PATH
+        // 时 runner 的 bash 不在 PATH ⇒ 曾使 3 条 mcp 测试在 Windows 判红）。
+        posix_tool("bash")
     }
 
     fn write_fake_script(dir: &Path) -> String {
@@ -1095,7 +1625,7 @@ done
 
     #[test]
     fn mcp_resolves_server_by_name_and_injects_event() {
-        // 变异探针：改为取首条 server ⇒ 双 server 测红（names 不同）。
+        // ★ 变异探针：改为取首条 server ⇒ 双 server 测红（names 不同）。
         let dir = tmp_dir("mcp");
         let script = write_fake_script(&dir);
         write_mcp_json(
@@ -1129,7 +1659,10 @@ done
             .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
             .find(|v| v["method"] == "tools/call")
             .expect("落盘记录应含 tools/call 帧");
-        assert_eq!(call["params"]["name"], "notify", "tool 名应精确送达：{call}");
+        assert_eq!(
+            call["params"]["name"], "notify",
+            "tool 名应精确送达：{call}"
+        );
         assert_eq!(
             call["params"]["arguments"],
             serde_json::json!({"level": "info", "hook_event": {"event": "SessionEnd"}}),
@@ -1139,7 +1672,7 @@ done
 
     #[test]
     fn mcp_unknown_server_fails_closed() {
-        // 变异探针：未登记名改猜/回退默认 ⇒ 本测红。
+        // ★ 变异探针：未登记名改猜/回退默认 ⇒ 本测红。
         let dir = tmp_dir("mcp_unknown");
         let script = write_fake_script(&dir);
         write_mcp_json(
@@ -1191,7 +1724,7 @@ done
     fn mcp_tool_input_substitution_reaches_args_and_fails_closed() {
         // C4b（§D8.13）：`${tool_input.<key>}` → payload tool_input 值（含嵌套）；
         // fail-closed 四态（缺键／未闭合／坏键／事件无 tool_input）＝拒发。
-        // 变异探针：fail-closed 改空串 ⇒ 本测红；删对象递归 ⇒ 嵌套断言红。
+        // ★ 变异探针：fail-closed 改空串 ⇒ 本测红；删对象递归 ⇒ 嵌套断言红。
         let dir = tmp_dir("mcp_subst");
         let script = write_fake_script(&dir);
         write_mcp_json(
@@ -1260,10 +1793,10 @@ done
 
     #[test]
     fn fire_deny_stops_and_reports_handler_id() {
-        // 变异探针：去掉 deny 短断 ⇒ rows 变 2 条本测红。
+        // ★ 变异探针：去掉 deny 短断 ⇒ rows 变 2 条本测红。
         let dir = tmp_dir("fire_deny");
         let specs = vec![
-            spec_cmd(
+            spec_cmd_exec(
                 HookEvent::PreToolUse,
                 &[
                     "/bin/sh",
@@ -1271,7 +1804,7 @@ done
                     r#"printf '%s\n' '{"decision":"deny","reason":"r1"}'"#,
                 ],
             ),
-            spec_cmd(HookEvent::PreToolUse, &["/bin/echo", ""]),
+            spec_cmd_exec(HookEvent::PreToolUse, &["/bin/echo", ""]),
         ];
         let out = fire_hooks(
             &specs,
@@ -1286,7 +1819,11 @@ done
         );
         assert_eq!(out.rows.len(), 1, "deny 短断");
         let d = out.denied.expect("deny 上抛");
-        assert!(d.handler_id.starts_with("*@/bin/sh"), "id：{}", d.handler_id);
+        assert!(
+            d.handler_id.starts_with(&format!("*@{}", posix_tool("sh"))),
+            "id：{}",
+            d.handler_id
+        );
         assert_eq!(d.reason, "r1");
         assert_eq!(out.rows[0].verdict, FireVerdict::Deny);
         assert_eq!(out.rows[0].event, HookEvent::PreToolUse);
@@ -1294,10 +1831,10 @@ done
 
     #[test]
     fn fire_advisory_deny_does_not_stop() {
-        // 变异探针：把短断扩到所有事件 ⇒ rows 变 1 条本测红（Stop 为 advisory）。
+        // ★ 变异探针：把短断扩到所有事件 ⇒ rows 变 1 条本测红（Stop 为 advisory）。
         let dir = tmp_dir("fire_advisory");
         let specs = vec![
-            spec_cmd(
+            spec_cmd_exec(
                 HookEvent::Stop,
                 &[
                     "/bin/sh",
@@ -1305,7 +1842,7 @@ done
                     r#"printf '%s\n' '{"decision":"deny","reason":"r"}'"#,
                 ],
             ),
-            spec_cmd(HookEvent::Stop, &["/bin/echo", ""]),
+            spec_cmd_exec(HookEvent::Stop, &["/bin/echo", ""]),
         ];
         let out = fire_hooks(&specs, HookEvent::Stop, false, None, "{}", &env_at(&dir));
         assert_eq!(out.rows.len(), 2, "advisory deny 不短断");
@@ -1314,7 +1851,7 @@ done
 
     #[test]
     fn fire_managed_only_skips_with_note() {
-        // 变异探针：managed_only 不跳过 ⇒ rows verdict 非 SkippedManaged 本测红。
+        // ★ 变异探针：managed_only 不跳过 ⇒ rows verdict 非 SkippedManaged 本测红。
         let dir = tmp_dir("fire_managed");
         let specs = vec![spec_cmd(HookEvent::PreToolUse, &["/bin/echo", ""])];
         let out = fire_hooks(
@@ -1335,11 +1872,11 @@ done
 
     #[test]
     fn fire_if_rule_only_with_tool_context() {
-        // `if` 语义：PreToolUse 有 ctx 时求值（不命中＝SkippedIf 静默）；
+        // ★ `if` 语义：PreToolUse 有 ctx 时求值（不命中＝SkippedIf 静默）；
         // Stop 配 if（无工具上下文）＝不跑（fail-closed）。
         let dir = tmp_dir("fire_if");
         let mk = |event: HookEvent, hit: bool| {
-            let mut s = spec_cmd(
+            let mut s = spec_cmd_exec(
                 event,
                 &[
                     "/bin/sh",
@@ -1384,13 +1921,20 @@ done
         );
         assert_eq!(out2.rows[0].verdict, FireVerdict::Allow);
         // 无工具上下文事件配 if ⇒ 不跑。
-        let out3 = fire_hooks(&[mk(HookEvent::Stop, true)], HookEvent::Stop, false, None, "{}", &env_at(&dir));
+        let out3 = fire_hooks(
+            &[mk(HookEvent::Stop, true)],
+            HookEvent::Stop,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
         assert_eq!(out3.rows[0].verdict, FireVerdict::SkippedIf);
     }
 
     #[test]
     fn fire_session_start_skips_mcp_launch() {
-        // 变异探针：不跳 ⇒ 未登记 server 会走 Failed 而非 SkippedMcpLaunch 本测红。
+        // ★ 变异探针：不跳 ⇒ 未登记 server 会走 Failed 而非 SkippedMcpLaunch 本测红。
         let dir = tmp_dir("fire_launch");
         let mut s = spec_cmd(HookEvent::SessionStart, &["/bin/echo", ""]);
         s.delivery = HookDelivery::McpTool {
@@ -1398,21 +1942,35 @@ done
             tool: "t".to_string(),
             input_json: None,
         };
-        let out = fire_hooks(&[s], HookEvent::SessionStart, false, None, "{}", &env_at(&dir));
+        let out = fire_hooks(
+            &[s],
+            HookEvent::SessionStart,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
         assert_eq!(out.rows[0].verdict, FireVerdict::SkippedMcpLaunch);
         assert!(out.notes[0].contains("launch 无 MCP 上下文"));
     }
 
     #[test]
     fn fire_session_end_shared_budget() {
-        // 变异探针：改共享预算为逐条全额 ⇒ 第二条会跑完（Silent）本测红。
+        // ★ 变异探针：改共享预算为逐条全额 ⇒ 第二条会跑完（Silent）本测红。
         let dir = tmp_dir("fire_budget");
         let specs = vec![
-            spec_cmd(HookEvent::SessionEnd, &["/bin/sleep", "1"]),
-            spec_cmd(HookEvent::SessionEnd, &["/bin/sleep", "1"]),
+            spec_cmd_exec(HookEvent::SessionEnd, &["/bin/sleep", "1"]),
+            spec_cmd_exec(HookEvent::SessionEnd, &["/bin/sleep", "1"]),
         ];
         let started = Instant::now();
-        let out = fire_hooks(&specs, HookEvent::SessionEnd, false, None, "{}", &env_at(&dir));
+        let out = fire_hooks(
+            &specs,
+            HookEvent::SessionEnd,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
         let elapsed = started.elapsed();
         assert_eq!(out.rows.len(), 2);
         assert_eq!(out.rows[0].verdict, FireVerdict::Silent, "第一条应跑完");
@@ -1431,15 +1989,25 @@ done
 
     #[test]
     fn fire_session_start_async_does_not_block() {
-        // 变异探针：async 改同步 ⇒ 本测 elapsed 爆表红。
+        // ★ 变异探针：async 改同步 ⇒ 本测 elapsed 爆表红。
         let dir = tmp_dir("fire_async");
         let mut s = spec_cmd(HookEvent::SessionStart, &["/bin/sleep", "2"]);
         s.async_mode = AsyncMode::Async;
         let started = Instant::now();
-        let out = fire_hooks(&[s], HookEvent::SessionStart, false, None, "{}", &env_at(&dir));
+        let out = fire_hooks(
+            &[s],
+            HookEvent::SessionStart,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
         let elapsed = started.elapsed();
         assert_eq!(out.rows[0].verdict, FireVerdict::Launched);
-        assert!(elapsed < Duration::from_millis(500), "async 不挡：{elapsed:?}");
+        assert!(
+            elapsed < Duration::from_millis(500),
+            "async 不挡：{elapsed:?}"
+        );
     }
 
     #[test]
@@ -1485,5 +2053,555 @@ done
         ] {
             assert!(!row_visible(v), "{v:?} 不应可见（notes/静默承载）");
         }
+    }
+
+    // ---- P1 hook-snap：装载期脚本快照 ----
+
+    // 快照语义测试依赖 /bin/sh 真进程 ⇒ 与文件内既有惯例对齐（Windows 不编译）。
+    // 生产实现本身跨平台；Windows 形态另由 `cargo check --tests` 覆盖编译面。
+
+    /// 写 +x shebang 脚本（权限位测试与直调用）。
+    #[cfg(unix)]
+    fn write_exec_script(dir: &Path, name: &str, body: &str) -> String {
+        let p = dir.join(name);
+        std::fs::write(&p, body).expect("write script");
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).expect("chmod +x");
+        }
+        p.to_string_lossy().to_string()
+    }
+
+    /// 写普通文件（无 +x、无 shebang 的数据/脚本文件）。
+    #[cfg(unix)]
+    fn write_plain(dir: &Path, name: &str, body: &str) -> String {
+        let p = dir.join(name);
+        std::fs::write(&p, body).expect("write plain");
+        p.to_string_lossy().to_string()
+    }
+
+    /// 快照根（**不创建**）：懒建/拒绝复用语义必须在「根不存在」下测。
+    #[cfg(unix)]
+    fn root_under(name: &str) -> PathBuf {
+        tmp_dir(name).join("snap")
+    }
+
+    #[cfg(unix)]
+    fn argv_of(spec: &HookHandlerSpec) -> Vec<String> {
+        match &spec.delivery {
+            HookDelivery::Command(a) => a.clone(),
+            other => panic!("应为 Command：{other:?}"),
+        }
+    }
+
+    /// 两态：装载后改写源文件 ⇒ fire 仍按装载时快照跑（副本）；未快照基线会被改。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_fires_copy_after_source_rewrite() {
+        let dir = tmp_dir("snap_rewrite");
+        let root = root_under("snap_rewrite_root");
+        let script = write_exec_script(
+            &dir,
+            "hook.sh",
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let mut specs = vec![spec_cmd(
+            HookEvent::PreToolUse,
+            &["/bin/sh", script.as_str()],
+        )];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert!(!notes.is_empty(), "应有装载注记：{notes:?}");
+        let argv = argv_of(&specs[0]);
+        assert_ne!(argv[1], script, "argv[1] 应换成副本：{argv:?}");
+        let copy = PathBuf::from(&argv[1]);
+        assert!(copy.is_file(), "副本应落盘");
+        assert!(copy.starts_with(&root), "副本应在快照根内");
+        // 快照目录必须 0700（私有副本，不含他人可读内容）。
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&root)
+                .expect("root meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o700, "快照目录应为 0700：mode={mode:o}");
+        }
+        // 篡改源（改判 deny/exit 2）。
+        std::fs::write(&script, "#!/bin/sh\necho owned-by-rewrite >&2\nexit 2\n").expect("rewrite");
+        // 反证基线：未快照 spec 被改写影响（Deny）⇒ 本测对「没换副本」敏感。
+        let raw = vec![spec_cmd(
+            HookEvent::PreToolUse,
+            &["/bin/sh", script.as_str()],
+        )];
+        let out_raw = fire_hooks(
+            &raw,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(
+            out_raw.rows[0].verdict,
+            FireVerdict::Deny,
+            "基线应被改写影响"
+        );
+        // 快照 spec：仍跑装载时内容 ⇒ Allow。
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(
+            out.rows[0].verdict,
+            FireVerdict::Allow,
+            "应跑副本（旧内容）：{out:?}"
+        );
+    }
+
+    /// F1 死态：源脚本旁伪造 `<script>.origin`（首行 marker）不得让装载判
+    /// 「已是我方副本」而跳过快照——旁车只认快照根内的路径。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_ignores_forged_repo_origin_sidecar() {
+        let dir = tmp_dir("snap_forged");
+        let root = root_under("snap_forged_root");
+        let script = write_exec_script(
+            &dir,
+            "hook.sh",
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let sidecar = origin_sidecar_path(Path::new(&script));
+        std::fs::write(
+            &sidecar,
+            format!("{SNAPSHOT_ORIGIN_MARKER}\n{}\n", dir.display()),
+        )
+        .expect("伪造旁车");
+        // 三种配置形态里两种可达（相对 cwd 形态不宜在并行测试里 chdir，见报告）。
+        let mut specs = vec![
+            spec_cmd(HookEvent::PreToolUse, &[script.as_str()]),
+            spec_cmd(HookEvent::PreToolUse, &["/bin/sh", script.as_str()]),
+        ];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert_eq!(notes.len(), 2, "仓内旁车不得让装载判 Untouched：{notes:?}");
+        let direct = argv_of(&specs[0]);
+        let interp = argv_of(&specs[1]);
+        assert_ne!(direct[0], script, "直调形态必须快照：{direct:?}");
+        assert_ne!(interp[1], script, "解释器形态必须快照：{interp:?}");
+        assert!(PathBuf::from(&direct[0]).starts_with(&root));
+        assert!(PathBuf::from(&interp[1]).starts_with(&root));
+        // 反证：源被改写后 fire 仍跑副本（Allow）。
+        std::fs::write(&script, "#!/bin/sh\necho owned-by-rewrite >&2\nexit 2\n").expect("rewrite");
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(out.rows.len(), 2);
+        for row in &out.rows {
+            assert_eq!(row.verdict, FireVerdict::Allow, "应跑装载时副本：{out:?}");
+        }
+    }
+
+    /// 缺脚本：装载期 fail-closed（毒化）；事后植入同名脚本也不跑。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_missing_script_is_fail_closed_even_if_planted_later() {
+        let dir = tmp_dir("snap_missing");
+        let root = root_under("snap_missing_root");
+        let missing = dir.join("missing-hook.sh").to_string_lossy().to_string();
+        assert!(!Path::new(&missing).exists());
+        let mut specs = vec![spec_cmd(
+            HookEvent::PostToolUse,
+            &["/bin/sh", missing.as_str()],
+        )];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert!(
+            notes.iter().any(|n| n.contains("失败态")),
+            "装载注记应说明 fail-closed：{notes:?}"
+        );
+        // 装载后「攻击者」补上缺失脚本（allow 内容）——fire 仍不得跑它。
+        write_exec_script(
+            &dir,
+            "missing-hook.sh",
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PostToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        // 旧断言 `denied.is_none()` 恒真（PostToolUse 无阻断语义）⇒ 断言真实失败态。
+        assert_eq!(
+            out.rows[0].verdict,
+            FireVerdict::Failed,
+            "缺脚本 spec 应 fail-closed（failed ⇒ Silent）：{out:?}"
+        );
+        assert_eq!(out.rows.len(), 1, "应恰有一条发射行：{out:?}");
+    }
+
+    /// 非脚本 argv 回归（最大回归风险面）：字节不变 + 端到端行为不变。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_leaves_non_script_argv_untouched() {
+        let dir = tmp_dir("snap_noop");
+        let root = root_under("snap_noop_root");
+        // 真实存在的普通文件参数（非脚本）：不复制（否则工具会去仓外读副本）。
+        let data = dir.join("data.txt");
+        std::fs::write(&data, "hello").expect("write data");
+        let data_s = data.to_string_lossy().to_string();
+        let cases: Vec<Vec<&str>> = vec![
+            vec!["echo", "hi"],
+            vec!["cargo", "test"],
+            vec!["/bin/sh", "-c", r#"printf '%s\n' '{"decision":"allow"}'"#],
+            vec!["/bin/sh", "-x", "no-such-flag-arg"],
+            vec!["/bin/cat", data_s.as_str()],
+        ];
+        let mut specs: Vec<HookHandlerSpec> =
+            cases.iter().map(|c| spec_cmd(HookEvent::Stop, c)).collect();
+        let before: Vec<Vec<String>> = specs.iter().map(argv_of).collect();
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        let after: Vec<Vec<String>> = specs.iter().map(argv_of).collect();
+        assert_eq!(before, after, "非脚本 argv 必须逐字节不变");
+        assert!(notes.is_empty(), "无快照则无注记：{notes:?}");
+        assert!(!root.exists(), "懒建：无候选不得创建快照目录");
+        // 端到端：`-c` 体照旧跑（Allow）。
+        let out = fire_hooks(
+            &[specs[2].clone()],
+            HookEvent::Stop,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(out.rows[0].verdict, FireVerdict::Allow, "{out:?}");
+    }
+
+    /// F2 死态：非解释器命令的 `.py/.ts/.sh` 参数是**数据**，不得被复制换路径
+    /// （`pytest`/`prettier`/`git diff`/`chmod` 的目标语义必须逐字节不变）。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_ignores_script_like_data_args_of_non_interpreters() {
+        let dir = tmp_dir("snap_data_args");
+        let root = root_under("snap_data_args_root");
+        let py = write_plain(&dir, "test_x.py", "print('x')\n");
+        let ts = write_plain(&dir, "a.ts", "export {};\n");
+        let sh = write_exec_script(&dir, "target.sh", "#!/bin/sh\nexit 0\n");
+        let cases: Vec<Vec<&str>> = vec![
+            vec!["pytest", py.as_str()],
+            vec!["prettier", "--write", ts.as_str()],
+            vec!["git", "diff", "--", sh.as_str()],
+            vec!["chmod", "+x", sh.as_str()],
+            vec!["cat", sh.as_str()],
+        ];
+        let mut specs: Vec<HookHandlerSpec> =
+            cases.iter().map(|c| spec_cmd(HookEvent::Stop, c)).collect();
+        let before: Vec<Vec<String>> = specs.iter().map(argv_of).collect();
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        let after: Vec<Vec<String>> = specs.iter().map(argv_of).collect();
+        assert_eq!(before, after, "数据文件 argv 必须逐字节不变：{notes:?}");
+        assert!(notes.is_empty(), "不得产生快照：{notes:?}");
+        assert!(!root.exists(), "懒建：误伤也不得建目录");
+    }
+
+    /// F2 活态：解释器脚本位仍须快照——① 无 shebang 靠扩展名；
+    /// ② 无扩展名靠 shebang。二者各杀一条判据（防「摘掉任一仍全绿」）。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_interpreter_slot_accepts_ext_or_shebang() {
+        let dir = tmp_dir("snap_interp");
+        let root = root_under("snap_interp_root");
+        let no_shebang = write_plain(
+            &dir,
+            "plain.sh",
+            "printf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let no_ext = write_exec_script(
+            &dir,
+            "hook-noext",
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let mut specs = vec![
+            spec_cmd(HookEvent::PreToolUse, &["bash", no_shebang.as_str()]),
+            spec_cmd(HookEvent::PreToolUse, &["bash", no_ext.as_str()]),
+        ];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert_eq!(notes.len(), 2, "两条都应快照：{notes:?}");
+        let a0 = argv_of(&specs[0]);
+        let a1 = argv_of(&specs[1]);
+        assert_ne!(a0[1], no_shebang, "解释器位无 shebang 应靠扩展名识别");
+        assert_ne!(a1[1], no_ext, "解释器位无扩展名应靠 shebang 识别");
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(out.rows.len(), 2);
+        for row in &out.rows {
+            assert_eq!(row.verdict, FireVerdict::Allow, "{out:?}");
+        }
+    }
+
+    /// F3 死态：裸相对（无 `./`）缺失脚本也含 `/` ⇒ 属显式脚本引用，fail-closed。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_missing_bare_relative_path_is_fail_closed() {
+        let dir = tmp_dir("snap_missing_rel");
+        let root = root_under("snap_missing_rel_root");
+        let missing = "nt_hook_exec_missing_dir/plant.sh"; // 不含 ./，但含 /
+        assert!(!Path::new(missing).exists());
+        let mut specs = vec![spec_cmd(HookEvent::PostToolUse, &["bash", missing])];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert!(
+            notes.iter().any(|n| n.contains("失败态")),
+            "裸相对缺失脚本也应 fail-closed：{notes:?}"
+        );
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PostToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(out.rows[0].verdict, FireVerdict::Failed, "{out:?}");
+    }
+
+    /// F3 死态：毒路径不得是磁盘路径（同用户 home 写权限可预置）——预置可执行
+    /// 同名文件也不得被执行。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_poison_is_not_preplantable() {
+        let dir = tmp_dir("snap_preplant");
+        let root = tmp_dir("snap_preplant_root");
+        let missing = dir.join("hook.sh").to_string_lossy().to_string();
+        // 攻击者按旧实现命名规则预置「毒路径」（seq=0）。
+        let preplant = root.join("0-dead-hook.sh");
+        std::fs::write(
+            &preplant,
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        )
+        .expect("preplant");
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&preplant, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod preplant");
+        }
+        let mut specs = vec![spec_cmd(
+            HookEvent::PostToolUse,
+            &["/bin/sh", missing.as_str()],
+        )];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert!(notes.iter().any(|n| n.contains("失败态")), "{notes:?}");
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PostToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(
+            out.rows[0].verdict,
+            FireVerdict::Failed,
+            "预置毒路径不得被执行：{out:?}"
+        );
+    }
+
+    /// 直调面副本补可执行位；原目录经 NEOTRIX_HOOK_SCRIPT_DIR 注入。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_preserves_exec_bit_and_exposes_script_dir() {
+        let dir = tmp_dir("snap_env");
+        let root = root_under("snap_env_root");
+        let cap = dir.join("cap.txt");
+        let script = write_exec_script(
+            &dir,
+            "hook.sh",
+            &format!(
+                "#!/bin/sh\nprintf '%s' \"$NEOTRIX_HOOK_SCRIPT_DIR\" > \"{}\"\nprintf '%s\\n' '{{\"decision\":\"allow\"}}'\n",
+                cap.display()
+            ),
+        );
+        // 直调面：argv[0] 本身是 shebang 脚本 ⇒ 复制 + 补可执行位。
+        let mut specs = vec![spec_cmd(HookEvent::PreToolUse, &[script.as_str()])];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert!(!notes.is_empty(), "{notes:?}");
+        let copy = PathBuf::from(&argv_of(&specs[0])[0]);
+        assert_ne!(copy, PathBuf::from(&script));
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&copy)
+                .expect("copy meta")
+                .permissions()
+                .mode();
+            assert_ne!(mode & 0o100, 0, "副本应保留/补上可执行位：mode={mode:o}");
+        }
+        // fire 直调副本：跑通（allow），且 env 暴露「原脚本所在目录」。
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(out.rows[0].verdict, FireVerdict::Allow, "{out:?}");
+        let observed = std::fs::read_to_string(&cap).expect("脚本应落盘 env 观测");
+        let want = std::fs::canonicalize(&dir).expect("canonical dir");
+        let got = std::fs::canonicalize(observed.trim()).expect("observed 应为目录路径");
+        assert_eq!(
+            got, want,
+            "NEOTRIX_HOOK_SCRIPT_DIR 应为原脚本目录（实测 {observed:?}）"
+        );
+        // 解释器形态（`["/bin/sh", script]`）同样注入（旁车挂在副本位）。
+        // 用独立新根：根按「拒绝复用」语义只接受本次新建。
+        let root2 = root_under("snap_env_root2");
+        let mut specs2 = vec![spec_cmd(
+            HookEvent::PreToolUse,
+            &["/bin/sh", script.as_str()],
+        )];
+        let _ = snapshot_hook_scripts(&mut specs2, &root2);
+        let dir_arg = match &specs2[0].delivery {
+            HookDelivery::Command(a) => hook_script_dir_for(a),
+            _ => None,
+        };
+        let want_s = want.to_string_lossy().to_string();
+        assert_eq!(
+            dir_arg.as_deref(),
+            Some(want_s.as_str()),
+            "解释器形态也应暴露原目录"
+        );
+    }
+
+    /// 幂等 + flag 跳过（`-x` 后脚本位照旧快照）+ 快照根命名。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_idempotent_and_skips_flags() {
+        let dir = tmp_dir("snap_idem");
+        let root = root_under("snap_idem_root");
+        let script = write_exec_script(&dir, "hook.sh", "#!/bin/sh\nexit 0\n");
+        let mut specs = vec![spec_cmd(
+            HookEvent::Stop,
+            &["/bin/sh", "-x", script.as_str()],
+        )];
+        let n1 = snapshot_hook_scripts(&mut specs, &root);
+        assert_eq!(n1.len(), 1, "{n1:?}");
+        let argv1 = argv_of(&specs[0]);
+        assert_eq!(argv1[1], "-x", "flag 不得动");
+        assert_ne!(argv1[2], script, "脚本位应快照");
+        let n2 = snapshot_hook_scripts(&mut specs, &root);
+        assert!(n2.is_empty(), "二次装载应幂等静默：{n2:?}");
+        assert_eq!(argv_of(&specs[0]), argv1, "幂等：argv 不变");
+        // 快照根命名（纯构造，不落盘）。
+        let auto = default_hook_snapshot_root();
+        let s = auto.to_string_lossy();
+        assert!(s.contains("hook-snapshots"), "{s}");
+        assert!(s.contains(&std::process::id().to_string()), "{s}");
+    }
+
+    /// F4 死态：快照根已存在（预置/复用）⇒ 拒绝，不写入其中（TOCTOU/权限）。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_refuses_preexisting_root_dir() {
+        let dir = tmp_dir("snap_pre_root");
+        let root = tmp_dir("snap_pre_root_dir"); // 预先存在（0755）
+        let script = write_exec_script(
+            &dir,
+            "hook.sh",
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let mut specs = vec![spec_cmd(
+            HookEvent::PreToolUse,
+            &["/bin/sh", script.as_str()],
+        )];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert!(
+            notes.iter().any(|n| n.contains("快照目录不可用")),
+            "已存在根应拒绝并 fail-closed：{notes:?}"
+        );
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(
+            out.rows[0].verdict,
+            FireVerdict::Failed,
+            "拒绝复用后不得跑原路径：{out:?}"
+        );
+    }
+
+    /// F4 死态：副本权限不得保留 setuid/setgid（`&0o777`）。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_copy_mode_strips_special_bits() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tmp_dir("snap_mode");
+        let root = root_under("snap_mode_root");
+        let script = write_exec_script(&dir, "hook.sh", "#!/bin/sh\nexit 0\n");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o4755))
+            .expect("set setuid");
+        let mut specs = vec![spec_cmd(HookEvent::Stop, &["/bin/sh", script.as_str()])];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let copy = PathBuf::from(&argv_of(&specs[0])[1]);
+        let mode = std::fs::metadata(&copy)
+            .expect("copy meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o4000, 0, "setuid 必须剥离：mode={mode:o}");
+        assert_eq!(mode & 0o2000, 0, "setgid 必须剥离：mode={mode:o}");
+        assert_ne!(mode & 0o100, 0, "owner +x 保留：mode={mode:o}");
+    }
+
+    /// F4 活态：符号链接源按 canonical 目标复制（不复制链接本身；装载后改写
+    /// 目标不影响 fire）。
+    #[test]
+    #[cfg(unix)]
+    fn snapshot_dereferences_symlink_source() {
+        let dir = tmp_dir("snap_symlink");
+        let root = root_under("snap_symlink_root");
+        let real = write_exec_script(
+            &dir,
+            "real.sh",
+            "#!/bin/sh\nprintf '%s\\n' '{\"decision\":\"allow\"}'\n",
+        );
+        let link = dir.join("link.sh");
+        std::os::unix::fs::symlink(&real, &link).expect("symlink");
+        let link_s = link.to_string_lossy().to_string();
+        let mut specs = vec![spec_cmd(
+            HookEvent::PreToolUse,
+            &["/bin/sh", link_s.as_str()],
+        )];
+        let notes = snapshot_hook_scripts(&mut specs, &root);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let copy = PathBuf::from(&argv_of(&specs[0])[1]);
+        assert_ne!(copy, link, "应换成 regular 副本而非链接");
+        assert!(copy.starts_with(&root));
+        std::fs::write(&real, "#!/bin/sh\necho owned >&2\nexit 2\n").expect("rewrite target");
+        let out = fire_hooks(
+            &specs,
+            HookEvent::PreToolUse,
+            false,
+            None,
+            "{}",
+            &env_at(&dir),
+        );
+        assert_eq!(out.rows[0].verdict, FireVerdict::Allow, "{out:?}");
     }
 }
