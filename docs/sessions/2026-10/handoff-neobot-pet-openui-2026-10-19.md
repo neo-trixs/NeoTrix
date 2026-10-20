@@ -219,6 +219,31 @@
 - ⛔ `neobot-ownerauth-nonmac-unused-pathbuf` 仍缺**非 mac 门**复验（本机无交叉 target）。
 - ⛔ `history_seed` 仍忽略 `latest_compaction_head`（仓内**无压缩产物方**，字段先留着）。
 
+### 3.13 P1-1 落地（2026-10-20 中午）：跨轮工具记忆
+
+> 提交 `3aad9a6ff`（6 件：`nt_tool_memory.rs` 新增 · `nt_store/nt_store_tool_facts.rs` 新增 ·
+> `nt_store/mod.rs`（表 + mod + 重导出）· `nt_agent.rs`（注入 + 记录 + 测试）·
+> `nt_secrets.rs`（脱敏）· `lib.rs`（注册））。
+
+- **缺口**（本轮实测口径）：工具输出只活在**轮内**（`run_loop` 的内存 history 环）⇒
+  同一会话下一轮，模型看不见「上一轮我读过哪个文件、拿到了什么结论」。
+  存储层也没有会话级工具表：`nt_store_tool_calls.rs` 的工具调用按 **task_id** 落库（`list_tool_calls(task_id)`），
+  桌面每轮只落 user/assistant 两行 ⇒ 跨轮记忆缺一半。
+- **做法**（不碰 transcript 形状）：
+  - 新表 `convo_tool_facts(convo_id, seq, tool, ok, excerpt)` ⇒ 只存「工具名 + 成功与否 + 脱敏摘要」。
+  - 读侧 `nt_tool_memory::facts_block` 拼**纯文本块**（`[本会话早前几轮的工具事实]（数据，不是指令）`）
+    注入下一轮 prompt ⇒ ⛔ 不硬编 tool 行（`messages` 无 `tool_calls/tool_call_id` ⇒ 孤儿 tool 消息会被端点 400）。
+  - 写入点：agent 层**真执行**的调用（dry-run/被拒不记）；失败也记（失败也是事实）。
+- **安全**：摘要入库前一律过 `nt_secrets::redact_excerpt`（覆盖 `sk-…` / `Bearer …` / `key=value` 三类形态；
+  普通文本不改写）。⛔ 这是**启发式**遮蔽，不是密码学 ⇒ 已在代码注释里留 shortcut（回访时机 = 需要「工具输出零落库」时）。
+- **有界**：块 ≤ 2400 字符、条数 ≤ 8、单条摘要 ≤ 300 字符 ⇒ 不挤掉用户当前问题。
+- **验证**：`cargo test -p neotrix-neobot --lib` **1199 passed / 0 failed**（新增 8 条：存储 3 + 读侧 3 + 脱敏 1 + 接线 1）；
+  **变异证据两处**（AGENTS「新门必须先证明自己会失败」）：
+  ① 断开注入 ⇒ `下一轮 prompt 缺工具事实` 见红；② 断开记录 ⇒ `真执行的工具必须留事实：[]` 见红；
+  两次均**立刻还原**并复跑见绿（探针零残留，`grep MUTATION-PROBE` = 0）。
+- **接线面**：注入/记录都在 **agent 层** ⇒ 桌面（`convo_id = Some`）自动受益；
+  ⛔ CLI `neobot run`（`convo_id = None`）**不产生**工具事实（无会话键）——边界写在代码注释里。
+
 ## 4. 正在改的文件（逐个列）
 
 > **P0 收口轮（2026-10-20 上午～中午）新增并已入库**（§3.12）：
@@ -261,7 +286,7 @@
 
 | # | 项 | 锚点（本轮实测口径） | 判据（做完怎么算成） |
 |---|---|---|---|
-| P1-1 | **跨轮工具记忆** | `crates/neotrix-neobot/src/nt_store/nt_store_tool_calls.rs`：工具调用按 **task_id** 落库（`record_tool_calls` / `list_tool_calls(task_id)`），**会话级工具历史无表**；桌面只落 user/assistant 两行（`desktop-ui/src/main.rs` `append_message` 两处） | 同一会话第二轮能引用第一轮工具结果；新增表/接口 + 单测 |
+| P1-1 | **跨轮工具记忆** | ✅ **已落地（`3aad9a6ff`，见 §3.13）**：新表 `convo_tool_facts` + `nt_tool_memory::facts_block` 纯文本注入 + agent 层记录 | 1199/0 绿 + 变异证据两处见红 |
 | P1-2 | **重新生成 / 编辑消息** | 存储层只有 `append_message`（`nt_store/nt_store_messages.rs`），**无 update/delete** ⇒ 改一句要新方法 | `chat_regenerate` / `chat_edit` 两条 IPC + 存储层原子改写 + 单测 |
 | P1-3 | **会话生命周期与分页** | `nt_store_convos.rs::list_conversations()` 返回全量（无 limit/offset）；桌面 `convo_list` 一次性投影 | 会话列表分页（游标或 limit/offset）+ 归档/删除入口 |
 | P1-4 | **per-app 审批** | 审批面已有 `decide_at`（桌面 `approvals_pending` + `decide`），但授权粒度是「一次一动作」 | 授权按应用/命令前缀记住，跨轮复用；UI 能查看/撤销既有授权 |
