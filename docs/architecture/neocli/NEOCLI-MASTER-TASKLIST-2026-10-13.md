@@ -28,6 +28,7 @@
 > | E4-map（导入幂等映射表） | ✅ | ✅ 一致（另 `11a173f86` 关了执行段） |
 > | 路线图 §2「刻意未吸 Kitty/Sixel 图像管线（零消费者）」 | 理由成立 | ⛔ 理由**已失效**：Kitty 发射 `d436c74f3`＋I4/I6 画廊已落 ⇒ 该「不吸」结论需改写 |
 
+
 ## 1. Claude Code CLI 吸收分析（本轮新增，机制级）
 
 > 取源：`docs.anthropic.com/en/claude-code/hooks`＋`/skills` 全文（零克隆）。

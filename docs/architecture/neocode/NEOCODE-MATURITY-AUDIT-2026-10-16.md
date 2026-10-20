@@ -5,6 +5,25 @@
 > `bin 49`／`dialogue 34`／`crystal 28`／`skill_loader 33`（2026-10-16 台账值）。
 > 评分 1–5：1 缺位／2 展示级／3 可用（有缺口）／4 强／5 对标领先。
 
+---
+
+> ## ⛔ 勘误（2026-10-20 12:1x–14:2x，代码面复核；**原判全部保留**）
+>
+> 本审计的**快照日是 2026-10-16**；下列单元格已被后续提交关闭，**勿再当缺口开工**。
+> 复核正典：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`（今日 ≈4.0/5）；
+> 开放项的逐条裁决：`docs/architecture/misc/governance/ADJUDICATION-2026-10-20.md`。
+>
+> | 本审计位置 | 原文说法 | 今日事实 |
+> |---|---|---|
+> | §1 D1／D6 缺口列 | 「session-TTL **跨进程宿主**」缺 | ✅ 已落 `ab0b3ebdb`（`nt_dialogue_tui.rs` 的 `ApprovalFile`/`sweep_approved`/`with_approval_file`，测试含跨进程用例） |
+> | §1 D2 缺口列 | 「崩溃终态记录无」 | ✅ 已落 `bdce2feed`＋`2f973795d` |
+> | §1 D4 缺口列 | 「F8 占位（LaTeX→Unicode，defer）」 | ✅ 已落 `b72b45d96`＋`139b334c6`（占位退役） |
+> | §2 对标矩阵「差」列 | 仍列 P0-3／P1-1／P1-2／P1-3／P2-doom 为缺口 | 五项均已关（见本审计 §0 落账表：P0-3 `04ffce277`、P1-1 `bf87103e7`、P1-2 `518b5b6ea`/`3ceae0614`、P1-3 `d436c74f3`、doom `0ed8d05e3`）⇒ **§2 是 10-16 快照** |
+> | §3 P2 段 | 「doom 促触发」「T4-2 真机五格未做」「其余 DESIGN 未开码」 | doom ✅ `0ed8d05e3`；T4-2 ✅（TTY 矩阵 10-16）；B11/崩溃终态 ✅（§0 落账） |
+> | §1 D1 缺口列 | 「模型评审员」 | 仍 open（trade 窗已记，不判劣）——**这一条未过期** |
+> | §1 D4／D7 缺口列 | Sixel 编码器／daemon／消息分支 | **仍 open**（Sixel 仅探测；域内零 daemon；fork 不建）⇒ 已由裁决书 N1/N2/F6 裁「不做/维持 defer」 |
+
+
 ## 0. 核心结论（一句话）
 
 **neocode 综合 3.7／5（2026-10-16 深夜连补后；审计时 3.0）：门控与路由层强，
@@ -135,21 +154,3 @@ Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃�
 - 否定断言（T2-2 无剪贴板路径、零发射、零调用方）均用无截断枚举，R-GRAN 合规。
 - 数字皆快照＋日期；干净检出可复跑（`cargo test -p nt-neocode-rules --lib` 今测 413）。
 - 引用外部量化（dscode 995★／dsh 4.3k★／OpenCode 213k★／Pi 731★／kitty spec／terminfo 二分）只用其机制与分类，不用其性能数字（PROSE-ONLY 纪律）。
-
----
-
-> ## ⛔ 勘误（2026-10-20 12:1x–14:2x，代码面复核；**原判全部保留**）
->
-> 本审计的**快照日是 2026-10-16**；下列单元格已被后续提交关闭，**勿再当缺口开工**。
-> 复核正典：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`（今日 ≈4.0/5）；
-> 开放项的逐条裁决：`docs/architecture/misc/governance/ADJUDICATION-2026-10-20.md`。
->
-> | 本审计位置 | 原文说法 | 今日事实 |
-> |---|---|---|
-> | §1 D1／D6 缺口列 | 「session-TTL **跨进程宿主**」缺 | ✅ 已落 `ab0b3ebdb`（`nt_dialogue_tui.rs` 的 `ApprovalFile`/`sweep_approved`/`with_approval_file`，测试含跨进程用例） |
-> | §1 D2 缺口列 | 「崩溃终态记录无」 | ✅ 已落 `bdce2feed`＋`2f973795d` |
-> | §1 D4 缺口列 | 「F8 占位（LaTeX→Unicode，defer）」 | ✅ 已落 `b72b45d96`＋`139b334c6`（占位退役） |
-> | §2 对标矩阵「差」列 | 仍列 P0-3／P1-1／P1-2／P1-3／P2-doom 为缺口 | 五项均已关（见本审计 §0 落账表：P0-3 `04ffce277`、P1-1 `bf87103e7`、P1-2 `518b5b6ea`/`3ceae0614`、P1-3 `d436c74f3`、doom `0ed8d05e3`）⇒ **§2 是 10-16 快照** |
-> | §3 P2 段 | 「doom 促触发」「T4-2 真机五格未做」「其余 DESIGN 未开码」 | doom ✅ `0ed8d05e3`；T4-2 ✅（TTY 矩阵 10-16）；B11/崩溃终态 ✅（§0 落账） |
-> | §1 D1 缺口列 | 「模型评审员」 | 仍 open（trade 窗已记，不判劣）——**这一条未过期** |
-> | §1 D4／D7 缺口列 | Sixel 编码器／daemon／消息分支 | **仍 open**（Sixel 仅探测；域内零 daemon；fork 不建）⇒ 已由裁决书 N1/N2/F6 裁「不做/维持 defer」 |
