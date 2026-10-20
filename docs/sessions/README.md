@@ -416,6 +416,7 @@
 | `handoff-t-r4b4-chat-2026-10-15.md` | Handoff：T-R4b-4 CLI 聊天伴侣 + clamp 下沉 + hub 闸立（2026-10-15，主授权） | 2026-10-15 | 3K |
 | `handoff-test-debt-20260928.md` | Handoff — 剩余三笔债（含精确诊断，2026-09-28） | 2026-09-28 | 8K |
 | `handoff-to-browser-window.md` | 喊话 browser 窗口：三处调用点缺参，请补齐（owner 明确不让我代修） | ? | 2K |
+| `handoff-trade-cut-2026-10-20.md` | Handoff — 外贸电商切割为独立可部署产品（nt-trade 9 提交）+ 部署架构/基准/安全/Runbook + 4 ADR（2026-10-20） | 2026-10-20 | 11K |
 | `handoff-trade-store-2026-10-16.md` | Handoff：trade+store 实施 + 吸收档落账（2026-10-16 晚） | 2026-10-16 | 3K |
 | `handoff-trendshift-absorb-2026-10-09.md` | Handoff — trendshift 吸收 + 能力真源 S1–S4 收敛（2026-10-09） | 2026-10-09 | 10K |
 | `handoff-trendshift-allboards-2026-10-19.md` | Handoff：trendshift 全榜 + 用户批次熔炼（opencode 窗口，2026-10-19） | 2026-10-19 | 57K |
