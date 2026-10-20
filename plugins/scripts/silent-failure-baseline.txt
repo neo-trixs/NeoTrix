@@ -44,6 +44,6 @@ neotrix-core/src/l5_cognition/nt_mind/evolution/autofixer.rs:55	std::fs::write(&
 neotrix-core/src/l1_action/nt_io/nt_io_user_avatar.rs:607	std::fs::write(dir.join(""), &json);	save_* 返回 ()，从不声称成功；读侧 load_* 用 exists+ok+unwrap_or_default 三重降级；同文件测试模块存在（round-trip 可验证）	2026-09-30 人工读现场：读写两侧已核实；文件与 HEAD 一致（他窗未实际改动，M 标记为 stale stat）
 neotrix-core/src/l1_action/nt_io/nt_io_user_avatar.rs:626	std::fs::write(dir.join(""), &json);	save_* 返回 ()，从不声称成功；读侧 load_* 用 exists+ok+unwrap_or_default 三重降级；同文件测试模块存在（round-trip 可验证）	2026-09-30 人工读现场：读写两侧已核实；文件与 HEAD 一致（他窗未实际改动，M 标记为 stale stat）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rule_api.rs:60	std::fs::write(dir.join(RULES_API_PORT_FILE), port.to_string());	端口文件写；读侧 read_port 返回 Option，缺失即重绑；无成功声称	2026-09-30 人工读现场：读写两侧已核实
-neotrix-core/src/bin/nt_train_export.rs:39	std::fs::write(dir.join(STATE_FILE), ts.to_string());	幂等重导出设计的时间戳；过期 ts 只导致重做，不导致错误结论	2026-10-20 行号平移（他窗在该文件上方插入 3 行）后重登记；理由沿用原记录（2026-09-30 人工读现场：读写两侧已核实）
+neotrix-core/src/bin/nt_train_export.rs:41	std::fs::write(dir.join(STATE_FILE), ts.to_string());	幂等重导出设计的时间戳；过期 ts 只导致重做，不导致错误结论	2026-10-20 15:5x 行号再平移（他窗又插 2 行）后重登记；理由沿用原记录
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/provider.rs:258	std::fs::write(path, text);	write-only 标记文件（~/.neocodex/provider.json）；仓内无读取方；无成功声称	2026-09-30 rg 确认仓内无读取方
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs:144	writeln!(out, "", json);	stdout 协议写；失败语义 = 对端已死（此时丢失无意义）；从不声称送达回执	2026-10-20 行号平移（本窗在同文件加 nt-unwired-spec 标记 +6 行）后重登记；理由沿用原记录
