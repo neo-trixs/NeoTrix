@@ -28,7 +28,8 @@
 | D | **DataCell P1/P2**：多 op pipeline（合取 + `field_match`）、`H_cache` 运行期配额强制、第二个 recipe | `neotrix-core/…/plugins/nt_data_cell.rs`、`config/cell-*`、`plugins/scripts/ops/nt_basis_audit.py` | ✅ `e823a18a6` |
 | E | **基台账 ⇄ ADR 对账**（4 条自相矛盾） | `config/capability-basis.json` + baseline、`nt_term.rs`、ADR | ✅ `90e0b809c` |
 | F | **幻方第一格**：诚实落格或**逐格证否** | `config/capability-square*`、`plugins/scripts/ops/nt_square_audit.py` | ✅ 证否 + 门补强 `6bfe83d09` |
-| G | **合成器 + Hole 报告**（ADR §4.5.4 的 `synthesize`） | `crates/nt-core-capability-tree/src/nt_synth.rs`（新） | ⏳ 在途 |
+| G | **合成器 + Hole 报告**（ADR §4.5.4 的 `synthesize`） | `crates/nt-core-capability-tree/src/nt_synth.rs`（新） | ✅ `497f36bc5`（+ 我接的 `lib.rs`/`main.rs` 接线） |
+| H | **ADR §6.3 自动回滚**（换上后体检 ⇒ 不健康就换回上一版） | `nt_rollback.rs`、`nt_hub.rs`、`nt_crystal_serve.rs` | ✅ `c106b2bb7` |
 
 ### 3.1 每条派工的硬约束（写进了 prompt）
 
@@ -157,6 +158,60 @@
 
 
 
+### G 流：合成器 + Hole 报告（ADR §4.5.4 的 `synthesize`）
+
+- **落点**：新模块 `crates/nt-core-capability-tree/src/nt_synth.rs`（2,576 行）+
+  `lib.rs` 挂载 + `main.rs` 的 `synthesize` 子命令（**我**接的线，代理按纪律没碰这两个文件）。
+- **算法**：需求 = 一个函数签名；**反向代入**（把 law 的结果签名与需求合一 ⇒ 得到代换 ⇒
+  代换回参数侧 ⇒ 每条参数变成子需求 ⇒ 递归合成；变量沿组合共享，冲突即丢弃）。
+- **类型不合的候选直接丢弃**（绝不「检查失败就当通过」）；收口时每个候选项
+  **再过核内 `typecheck_term`** ⇒ 核内是唯一权威。
+- **成本三项**（ADR 原文）：`description_length`（核内口径）+ `latency`（台账
+  `cost.latency_ms`）+ `risk`（效果种类权重 pure 0 → write 4，按种类去重求和）；
+  台账数字**不在 Rust 里硬编码**（`CostLedger` 单独投影 + 一道门防漂移）。
+- **最优解**排序 `(总成本, 描述长度, 项文本)` ⇒ 成本相同取**更短**的。
+- **Hole 报告**：7 类缺口 + 已考察清单（带 scope）+ 边界 + 结论；
+  **区分「不可达」与「预算不足」**（深度用经验判据：加一层再搜一遍）；
+  ⛔ 全程**不含「建议加一个模块」**。
+- **生产接线**：`neotrix-capability synthesize --goal 'A -> B'`
+  ⇒ 找到退出 0 / **Hole 退出 1**（fail-closed）/ 运行期错误另计。
+  实测：`--goal 'Any -> Any'` ⇒ 退出 0（`p.pure.kernel`，描述长度 1，总成本 1）；
+  `--goal 'Any -> Evidence'` ⇒ 退出 1 + 完整 Hole 报告（4 类缺口 + 20 条已考察）。
+- **诚实缺口**：`trust` 未参与决策（ADR 未定义语义）；`bind`/`guard` 合不出来（报缺口）；
+  `compress` 只做类型级拼装（无收益证明）；类型族多态未实现；**无分支限界**
+  （撞展开上限时不再保证最优）；深度判据是经验判据**不是证明**。
+
+### H 流：ADR §6.3 自动回滚（换上后体检）
+
+- **落点**：`nt_rollback.rs`（`auto_rollback_unhealthy` + `AutoRollback` 证据结构）+
+  `nt_hub.rs`（换上之后第 ⑥ 步体检）+ `nt_crystal_serve.rs`（响应字段 + 日志）。
+- **判据**：执行器**自述健康**（`CapabilityExecutor::health()`）—— 脊柱级健康真源，
+  不新造指标体系（另起失败率/延迟要新增采集面且无可测阈值）。
+- **四条边界**：只针对**本次换上**的 id · 换回**上一版** · **不递归** · 健康则不动
+  （旧版仍在栈顶 ⇒ 手动回滚仍可用）。
+- **顺序不变量**「旧版本先入栈、再体检」由**枢纽**一处保证（入栈从调用方上移，
+  避免压两遍）；能力被摘除时**谁入栈谁清栈**。
+- **如实上报**：`/reload` 响应新增 `auto_rolled_back` + `auto_rollback_details`；
+  **不参与 `ok`**（reload 成功 ≠ 能力健康）。
+- **有意偏离（已论证）**：自动回滚后**不**把换回的那版压回栈顶 —— 回滚栈的不变量是
+  「栈里的版本都比当前活着的版本老」；压回会让手动回滚变成幂等无操作（永远回不到
+  更老的版本），且「不递归」会**结构上不可证伪**。
+- **测试 7 新测 + 3 变异探针**（去掉体检 / 改成递归 / 忽略调用方名单 ⇒ 各自判红）。
+- **已知缺口**：体检只发生在**换上那一刻**（「延迟后才坏」不会自动换回）；
+  自报健康 = 执行器自己说的；并发 reload 会互相干扰（回滚栈是进程级全局）。
+
+## 4.9 并行三轮的净结果
+
+| 维度 | 变化 |
+|---|---|
+| `H_basis` | **18 → 18**（未扩基：ADR §4.5.5 的「≥2 生产消费者」不满足 ⇒ 只记账） |
+| `H_cache` | 1 → **2** recipe / 128（配额**运行期强制**了，不再只是台账） |
+| 幻方 `derived` | **0 → 0**（但从「没人试过」变成「**逐格证否**」，且门被补强成假落格结构性不可能） |
+| 能力树 crate 的测试 | 133 → **220 passed**（干净检出复算） |
+| 晶体宿主 bin 的测试 | 5 → **12 passed**（干净检出复算） |
+| 门 | basis / square / registry / kernel-surface 全 PASS；`--selftest` 23 + 26 死夹具全红、1 + 2 活夹具全绿 |
+
+
 ## 4.5 ⛔ 事故记录（本窗自己造成，已恢复，**不删原判**）
 
 **事故**：接线 B 流的 `registry-delta` 子命令后做 e2e，用
@@ -213,7 +268,7 @@
   `registry-delta` ⇒ 326 节点的 base + 一个删除 overlay ⇒ delta **只含 1 条墓碑**
   （0 节点 / 0 边）⇒「真 delta = 只存差异」在真实数据上成立；
   `registry-apply-delta` ⇒ 应用后 325 节点（被删的确实不在了）。
-- **复核后的缺陷修复**（提交 `732d5ea9a` + 见 §9.2）：
+- **复核后的缺陷修复**（提交 `732d5ea9a` + `8d128244e` + 见 §6.2）：
   - 写盘守卫补**与配置无关的现场路径**（`live_site_paths()`：从 CWD/可执行文件向上找
     含 `.neotrix/` 的祖先）⇒ **改指 `--registry` 也不能覆盖现场**（附回归测试）。
   - **墓碑跨写命令存活**：`save_registry` 写 overlay 时把旧 overlay 的
@@ -226,9 +281,9 @@
 
 
 
-## 9. 非作者读（复核方：子代理 `review`，2026-10-20）
+## 6. 非作者读（复核方：子代理 `review`，2026-10-20）
 
-### 9.1 裁决：18 条硬断言 **16 PASS + 2 条措辞修正**
+### 6.1 裁决：18 条硬断言 **16 PASS + 2 条措辞修正**
 
 | 断言 | 裁决 | 关键证据（复核方给的） |
 |---|---|---|
@@ -239,7 +294,7 @@
 | 17（事故恢复数字） | **PASS** | registry 326/43 与 HEAD **逐字相同**（只有 `experience_targets` 15→22）；overrides 327/43，mtime `11:30:14` 未变 |
 | 18（守卫拒写实时路径） | **PASS**（但守卫**不完整** ⇒ 缺陷 #1） | 默认 `--registry` 下两条命令都 `exit=1`，md5/mtime/size 前后一致 |
 
-### 9.2 复核发现的 6 条缺陷与处置
+### 6.2 复核发现的 6 条缺陷与处置
 
 | # | 严重度 | 缺陷 | 处置 |
 |---|---|---|---|
@@ -250,7 +305,7 @@
 | 5 | Warning | `bind` 第二操作数在「名字不在基里」时被当成不透明占位符 ⇒ 永不产生类型错误，而模块文档把 fail-closed 写成无条件成立 | ⏳ 交给 E 流（`nt_term.rs` 归属 E）：在「刻意选择」清单里加第 ④ 条如实披露 |
 | 6 | Info | 法则闭集在三处各写一份 | 🟡 **部分接受**：Rust 侧两份（`LAW_CLOSURE` / `build_app`）合并（E 流做）；**Python 门那一份是有意的棘轮**（冻结 9 条、增删必红）⇒ **不改成「从 Rust 读」**（那会**放松**棘轮：Rust 加一条 law 门就跟着放行） |
 
-### 9.3 复核的总体判断（原文要点）
+### 6.3 复核的总体判断（原文要点）
 
 > 四条流的核心机制都**站得住**……**主要风险不在四流内部，而在「四流与既有代码的接缝」**：
 > 「删了不复活」目前只在**一条读路径 + 一个默认配置**下成立。
@@ -258,16 +313,20 @@
 ⇒ 本窗的处置：接缝三条（#1/#2/#3）里两条已修，一条因他窗在改而**如实留作硬前提**。
 
 
-### 6.1 worktree 去向
+## 7. 收工自查（必填）
 
-- 本窗**新建 1 个** worktree：`<tmp>/nt_clean_verify2`（干净检出复算用，detached 于
-  `3560e932f` + 本轮补丁）⇒ **已按 `nt_worktree_prune_one.sh <path> --now` 定向回收**
-  （`removed: …`），其独立 `CARGO_TARGET_DIR`（`<tmp>/nt_clean_target2`）亦已删除。
-- ⚠️ 回收前该 worktree 带本轮补丁 ⇒ 闸门先拒（脏闸）⇒ 先 `git checkout --` + 清新增文件
+### 7.1 worktree 去向
+
+- 本窗**新建 2 个** worktree（都在系统临时目录，非仓内）：
+  `<tmp>/nt_clean_verify2`（并行轮二批复算）与 `<tmp>/nt_final_verify`（最终复算），
+  均为 `git worktree add --detach` 的**干净检出** ⇒ **均已按
+  `nt_worktree_prune_one.sh <path> --now` 定向回收**（`removed: …`），
+  其独立 `CARGO_TARGET_DIR`（`nt_clean_target2` / `nt_final_target`）亦已删除。
+- ⚠️ 回收前带本窗补丁 ⇒ 闸门先拒（脏闸）⇒ 先 `git checkout --` + 清新增文件
   再回收（补丁已在仓内提交，无信息丢失）。
 - 其余 worktree **均为他窗所建** ⇒ 本窗**未** prune（⛔ 不手删他窗目录）。
 
-### 6.2 未提交改动的去向
+### 7.2 未提交改动的去向
 
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
@@ -284,8 +343,13 @@
 | `config/capability-basis.json` + baseline | 台账 v2（`l.compress` 签名 / `l.par` 前置 / requires 记账） | 已提交 `90e0b809c` |
 | `neotrix-core/.../nt_dispatch_registry.rs` | 墓碑感知读点 | 已提交 `9bb604a48` |
 | `neotrix-core/.../handlers_maintenance.rs` | 第三个 overlay 读点改墓碑感知 | 已提交 `8d128244e`（含他窗 3 行注释改动，已说明） |
-| `docs/architecture/adrs/ADR-…-2026-10-20.md` | 实施记录 V / VI / VII + 开放问题 | 已提交 `9bb604a48` / `90e0b809c` |
-| `docs/sessions/2026-10/handoff-parallel-core-round-2026-10-20.md` | 本文件 | 已提交（见 §8.6） |
+| `crates/nt-core-capability-tree/src/nt_synth.rs` | 新模块（合成器 + Hole 报告） | 已提交 `497f36bc5` |
+| `crates/nt-core-capability-tree/src/{lib.rs,main.rs}` | `nt_synth` 挂载 + `synthesize` 子命令 | 已提交 `497f36bc5` |
+| `crates/nt-core-capability-tree/src/nt_rollback.rs` | 自动回滚原语（`auto_rollback_unhealthy`） | 已提交 `c106b2bb7` |
+| `crates/nt-core-capability-tree/src/nt_hub.rs` | 换上后体检（⑥ 步）+ 入栈上移 | 已提交 `c106b2bb7` |
+| `neotrix-core/src/bin/nt_crystal_serve.rs` | `auto_rolled_back` 上报 + 日志 | 已提交 `c106b2bb7` |
+| `docs/architecture/adrs/ADR-…-2026-10-20.md` | 实施记录 V / VI / VII / VIII + 硬验收状态表 + 开放问题 | 已提交 `9bb604a48` / `90e0b809c` / `233dafb58` |
+| `docs/sessions/2026-10/handoff-parallel-core-round-2026-10-20.md` | 本文件 | 已提交（见 §7.4） |
 
 > **他窗文件（未碰、未提交）**：`crates/nt-core-capability-tree/src/{Cargo.toml,dispatch.rs,
 > evolution.rs,market.rs,node.rs,nt_rollback.rs,nt_verdict.rs,planner.rs,spine.rs}`、
@@ -294,25 +358,25 @@
 > nt_mind_background_loop/handlers_maintenance.rs`（**动作 6 的剩余硬前提**，见 §5）、
 > `.neotrix/capability_registry.json` + `capability_overrides.json`、`TODO.yml` 等。
 
-### 6.3 门状态
+### 7.3 门状态
 
 | 门 | 结果 |
 |---|---|
-| `cargo test -p nt_core_capability_tree --lib` | ✅ **191 passed / 0 failed**（干净检出；本轮新增 ≈30 测） |
+| `cargo test -p nt_core_capability_tree --lib` | ✅ **220 passed / 0 failed**（**干净检出**复算；本轮累计新增 ≈87 测） |
 | `cargo test -p neotrix-neobot --lib nt_capability_hub` | ✅ **20 passed / 0 failed**（干净检出） |
-| `cargo test -p neotrix --bin nt-crystal-serve` | ✅ **10 passed / 0 failed**（干净检出） |
+| `cargo test -p neotrix --bin nt-crystal-serve` | ✅ **12 passed / 0 failed**（干净检出） |
 | `cargo test -p neotrix --lib nt_data_cell` | ✅ **20 passed / 0 failed**（干净检出） |
 | `cargo test -p neotrix --lib`（全量） | ❌ 红在他窗 WIP（`nt_trade_idempotency.rs` 等；本窗文件不在报错列表） |
 | `python3 plugins/scripts/ops/nt_lock_audit.py` | ✅ 可疑 **0** 处 |
 | `nt_basis_audit.py` | ✅ PASS（`recipes=2/128`，含**动词交叉核对**；`--selftest` 23 死夹具红 / 1 活夹具绿） |
-| `nt_square_audit.py` | ✅ PASS（`derived=0` 诚实缺口，16 格闭合） |
+| `nt_square_audit.py` | ✅ PASS（`derived=0` 诚实缺口 + **落格凭据对账**；`--selftest` 26 死 / 2 活） |
 | `nt_registry_audit.py` | ✅ PASS（71/71/71，skills 71/70，market 7/7） |
-| `nt_kernel_surface_audit.py` | ✅ PASS（`new_traits=0` ⇒ 四流都没往锚点文件加 trait） |
+| `nt_kernel_surface_audit.py` | ✅ PASS（`new_traits=0` ⇒ 八流都没往锚点文件加 trait） |
 | `check-layer-deps.sh --strict` | ✅ PASS（0 violations） |
 | `check-naming.sh` | ✅ 存量 1528（-2） |
 | `nt_worktree_gate.sh check` | exit=0 |
 
-### 6.4 记录硬核验
+### 7.4 记录硬核验
 
 - ✅ **关键动作当轮硬验**：提交后 `git cat-file -t <hash>` 逐个实测（5 个提交全部 `commit`）；
   `git show --stat` 逐个核对文件清单；`git log -S '<流独有符号>'` 归属自查（4 个符号各命中对应提交）。
