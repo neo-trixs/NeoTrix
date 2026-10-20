@@ -1,0 +1,135 @@
+# Handoff — trade product cut to standalone repo (2026-10-20)
+
+## 1. 会话标识
+
+- 窗口：opencode `ses_ebd6c711dffelJu91UO4nNZE46`
+- NeoTrix 分支：`feat/multi-agent-absorb-2026-10-08`（HEAD `492eea3c7`）
+- 交接时间：2026-10-20 11:50 CST
+
+## 2. 目标（一句话）
+
+把外贸电商贸易域从 NeoTrix 内嵌模块切成**独立、可部署、零 `neotrix-*` 运行时依赖**的产品仓，并补齐部署架构、文档、容器/TLS/备份/恢复骨架和真实 HTTP 验证。
+
+## 3. 已完成
+
+- [x] 审计旧内嵌贸易域：`neotrix-core/src/l1_action/nt_act/nt_act_trade/`，78 个 `.rs` / 44,239 行（43 个顶层 `.rs` / 29,236 行；其余在 `capabilities/`、`extractors/`、`nt_trade_kb/`、`tests/`、`workers/`）。先前「78 文件 / 29,236 行」混了文件数与顶层行数，已在 `nt-trade/docs/MIGRATION-INVENTORY.md` 纠正。
+- [x] 保存内嵌 L-01/L-02 补丁到 `/private/tmp/nt_cut/embedded-L01-L02.patch`，并回滚 NeoTrix 的 `server.rs` / `api.rs` / `daemon_common.rs` / `main.rs`。**本窗未在 NeoTrix 留下贸易源码改动。**
+- [x] 新独立仓 `/Users/neo/Downloads/nt-trade`，本地提交：
+  - `110adb6` feat: standalone trade platform vertical slice
+  - `272df82` docs: record standalone cut lessons
+  - `bc0b8ae` test: add real-server auth, tenant, and rate-limit e2e
+  - `9bb90da` test: fail fast when the e2e server is not ready
+  - `86da575` docs: add deployment architecture, operations, and benchmark baseline
+  - `a611f5f` deploy: add container, compose, Caddy, backups, smoke, and CI
+  - `bc58ecb` deploy: validate Caddyfile and record the verification boundary
+- [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**22 passed**：domain 4、store 5、API unit 8、real-server E2E 5）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
+- [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
+- [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、4 个 ADR、独立切割 lessons。
+- [x] 部署骨架：Dockerfile（多阶段、UID 10001）+ Compose（`read_only: true`、`cap_drop: ALL`、**API 不 publish 端口**，Caddy 才 80/443）、Caddyfile（Caddy v2.8.4 `caddy validate` 通过）、`.env.example`、smoke/backup/restore 脚本、Makefile、GitHub Actions。
+- [x] 经验吸收：cycle `2026-10-20-trade-cut` 现有 7 条 branch；新增计数口径纠正 + 配置校验经验，route 已挂，`route-verify --clean` 清理 0 ghost（177 routes remain）。
+
+## 4. 正在改的文件（关键！逐个列）
+
+| 文件完整路径 | 改到什么程度 | 是否可独立提交 |
+|---|---|---|
+| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；7 个提交 | 是（已在 nt-trade 提交） |
+| `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | 是（NeoTrix 仅此文件） |
+| NeoTrix 内嵌贸易源码 | 本窗未改；旧补丁已回滚 | 否（旧计划冻结） |
+
+**明确不属于本窗、未提交的共享 WIP**（不要当成本窗成果）：
+
+- `neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rs`
+- `neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rs`
+- `.neotrix/capability_registry.json`（experience absorb 会自动写；本窗吸收也触发了写入，但它此前已被他窗修改）
+- `TODO.yml`、`desktop-ui/*`、`crates/neotrix-neobot/*`、`crates/nt-core-capability-tree/*` 等他窗 WIP
+
+## 5. 下一步（按优先级排序）
+
+1. **在 staging 跑第一次真实部署**：`docker compose ... up -d --build` → 等 health → `scripts/smoke.sh` → 做一次 `backup.sh` / `restore.sh` 演练。本机没有 Docker，`docker build`、Compose 启动、live TLS/ACME 都**未执行**。
+2. **身份层**：先加 users/OIDC + token CRUD/expiry，再谈共享多租户；当前只有共享 bootstrap token。
+3. **产品纵深**：按 `MIGRATION-INVENTORY` 顺序做 contacts → inquiry/RFQ → quote/negotiation（money/FX 用整数 minor units）→ contract → supplier/PO。
+4. **旧计划收尾**：在 owner 确认后，把 `TODO.yml` 与旧 trade handoff（`handoff-2026-10-18-trade-procurement-p2.md` 等）标记为 frozen/superseded；本窗因共享台账未改 TODO。
+5. **d3 worktree**：`.worktrees/d3verify1020` 仍有 2 个贸易文件未提交、近 3h 有活动；`/private/tmp/nt_batch13/wt_lib_test.log` 显示 `14325 passed; 0 failed`、`wt_lib_test_rc=0`。**不要手删**；先确认归属，再走 `nt_worktree_gate.sh prune`。
+
+## 6. 阻塞点
+
+- **Docker 不可用**：无法在本机执行 `docker build` / `docker compose config` / 容器启动；Caddy 只做了语法验证，没有 live TLS/ACME。
+- **共享主树未提交**：gate 运行时 49 处；写入本交接件后 50 处（本件自身未跟踪）。本窗不能安全提交他窗 WIP；`TODO.yml` 未改。
+- **gWorktree gate rc=4**：4 个 worktree 带未提交改动，5 个近 3h 活跃；按门禁不 prune。
+- **旧内嵌贸易域仍是 WIP**：`nt_trade_pipeline.rs` / `nt_trade_store.rs` 有他窗未提交改动；产品仓不 copy 它们，迁移前要 owner 确认。
+
+## 7. 给接手会话的话
+
+- 先读本件，再 `cd /Users/neo/Downloads/nt-trade && git log --oneline -7 && git status --short`；独立仓应是干净的。
+- 读 `docs/DEPLOYMENT.md` 的 “Validation status” 再动手：不要把 Caddy 语法通过当成部署通过。
+- 不要从 NeoTrix 内嵌树整包搬代码；按 `docs/MIGRATION-INVENTORY.md` 的 keep/drop/rewrite 表和依赖切割清单做。
+- 不要提交 `.neotrix/capability_registry.json`、`TODO.yml`、`desktop-ui/src/main.rs` 等他窗 WIP。
+- `/private/tmp/nt_cut/embedded-L01-L02.patch` 是临时参考；若要长期保留，复制到受控归档。
+- `nt-trade` 只有本地提交，没有 remote/push；需要时先决定远端与发布 tag。
+
+## 8. 收工自查
+
+### 8.1 worktree 去向
+
+`sh plugins/scripts/ops/nt_worktree_gate.sh check` → **rc=4**（4 个 worktree 脏，5 个近 3h 活跃；gate 运行时主树 49 处未提交，写入本件后 50）。以下为逐字脏路径行（摘要，非完整表头）：
+
+```text
+⛔ /private/var/folders/jr/dt_13j7x24l1ny74bk23dp080000gn/T/opencode/nt_shrink_verify
+⛔ /private/var/folders/jr/dt_13j7x24l1ny74bk23dp080000gn/T/opencode/nt_verify_wt
+⛔ /Users/neo/.local/share/opencode/worktree/97488a/verify1020
+⛔ /Users/neo/Downloads/neotrix/.worktrees/d3verify1020
+```
+
+`/private/tmp/nt_fix75` 为 **0 dirty**，不在脏列表中；不要把它当成待抢救 worktree。
+
+本会话**新建** worktree：无。既有 `.worktrees/d3verify1020` 不归本窗收；因 dirty + 近 3h 活动，**未 prune**，移交后确认。
+
+### 8.2 未提交改动的去向
+
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | `git add` + `commit --only`；提交 hash 用 `git log -1 --format=%h -- <path>` 取 |
+| `nt-trade/**` | 独立产品仓全部改动 | 已在 nt-trade 提交 7 个 hash（见 §3） |
+| NeoTrix 内嵌贸易 `.rs` | 本窗未改；L-01/L-02 已回滚 | patch 兜底 `/private/tmp/nt_cut/embedded-L01-L02.patch` |
+| `.neotrix/capability_registry.json` | 他窗 WIP；experience absorb 亦自动写入 | **不提交**；留给能力树 owner |
+| `TODO.yml` 等 | 他窗 WIP；本窗未改 | **不提交**；owner 确认后标记旧计划冻结 |
+
+### 8.3 门状态
+
+- worktree gate exit code：`4`（原因见 §8.1；非本窗新增 trade 源码导致）。
+- NeoTrix `cargo xl`：**未跑**（本窗未改 NeoTrix `.rs`）；`nt-trade` 跑了 `cargo test --workspace`（22 passed）、clippy、release build。
+- 分层/命名门：本窗未改 NeoTrix 代码，未跑；不声称绿。
+- `nt_lock_audit.py`：本窗未改 NeoTrix `.rs`，未重跑；不沿用旧值作为本窗证据。
+
+### 8.4 记录硬核验
+
+- [x] `git cat-file -t` 核 7 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb）。
+- [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
+- [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
+- [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
+  `TRADE_DOMAIN=trade.example.com TRADE_ACME_EMAIL=ops@example.com /private/tmp/nt_caddy_validate/caddy validate --config deploy/Caddyfile --adapter caddyfile`
+  → `Valid configuration`（缺 env 会退出 1；命令必须带这两个 env 才可复跑）。
+- [ ] 三载体对账：`TODO.yml` 未更新（共享 WIP）；旧 trade handoff 未改；本件为唯一新增交接。**未达「零已完成滞留」**，接手需 owner 确认后收尾。
+- [x] 重章：已执行 `stamp` + `verify`（最终 digest 见同名 `.attest` sidecar；本件之后若有改动须重章）。
+
+### 8.5 非作者读
+
+- 状态：**可采信（非作者只读核验 + 缺陷修复复核均 PASS，2026-10-20；会话 `ses_ea8905909ffe0fergXsR1RSdq5`）**。
+- 硬断言核验（命令均为只读；详细输出留在核验会话）：
+
+| 断言 | 命令 | 结果 |
+|---|---|---|
+| 7 个提交存在 | `git cat-file -t <hash>` ×7 | 全部 `commit` — PASS |
+| `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
+| 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
+| Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
+| 零 `neotrix` 依赖 | `cargo tree -p trade-api \| grep -i neotrix`、`grep -ci neotrix Cargo.lock` | 0 — PASS |
+| 22 tests | 测试日志 + 源码 mtime 对照 | 8+5+4+5=22，0 failed — PASS |
+| d3 日志 | `grep 'test result'` | 14325 passed / 0 failed — PASS |
+
+- 复核：§8.1 脏 worktree 列表、§8.4 Caddy 可复跑命令、§3 Dockerfile/Compose 归属三处修复全部 PASS；无新增假断言；非作者结论 **「可采信」**。
+- 核验发现并已修正的记录问题（技术断言未变）：
+  1. §8.1 曾把 0 dirty 的 `nt_fix75` 写进「脏 worktree」列表 — 已改为门实际打印的 4 条路径。
+  2. §8.4 的 Caddy 命令漏了两个 env — 已补全为可复跑命令。
+  3. §3 把 Compose 的 `read_only` 误归到 Dockerfile — 已拆开归属。
+- 已知不能由本件证明的：Docker/Compose 运行、live TLS、restore drill、OIDC/用户身份、跨租户共享 SaaS 隔离。**这些仍是接手者的第一优先级。**
