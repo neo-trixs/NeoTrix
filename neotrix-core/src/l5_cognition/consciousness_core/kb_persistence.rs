@@ -40,6 +40,42 @@ fn open_kb() -> Result<rusqlite::Connection, String> {
     Ok(conn)
 }
 
+/// 意识域「写了但值无人读」的键清单（2026-10-20 A8）。
+///
+/// 背景：awareness/audit handler 每 tick 往 `"consciousness"` 命名空间写这些键，
+/// 但**全仓无值消费者** —— 唯一按命名空间整扫的 `galaxy_hygiene` 只挑「hub 形状」
+/// 的值（`v.get("hub") / v.get("identity")`）⇒ 这些键的**值**一直没人读。
+/// 本常量 + [`load_awareness_reports`] 给它们**真实读者**（MCP `consciousness_status`
+/// 的 `awareness` 块）⇒ 写不再是无消费者的空转。
+pub(crate) const AWARENESS_KEYS: [&str; 7] = [
+    "phi_report",
+    "gold_standard",
+    "trends",
+    "blind_spots",
+    "intra_reflection",
+    "conversation",
+    "write_guard_audit",
+];
+
+/// 读意识域报告（值 → 已解析 JSON；不存在/坏 JSON 的键直接略过）。
+pub(crate) fn load_awareness_reports() -> Vec<(String, serde_json::Value)> {
+    let Ok(conn) = open_kb() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for key in AWARENESS_KEYS {
+        let Ok(Some(raw)) = crate::l0_substrate::nt_core_kb_primitives::kv_get(
+            &conn, NAMESPACE, key,
+        ) else {
+            continue;
+        };
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            out.push((key.to_string(), v));
+        }
+    }
+    out
+}
+
 /// 读**后台树**快照（A4：后台树跨进程存活）。
 pub(crate) fn load_background_snapshot() -> Option<CoreSnapshot> {
     let conn = open_kb().ok()?;

@@ -61,7 +61,10 @@ pub struct DataFoundation {
     pub constitution_absorption_rules: usize,
     pub constitution_last_loaded: u64,
     pub constitution_source_hash: String,
-    /// 对话养料 — background_loop 每 tick 从 KB kv_get("consciousness","conversation") 回填。
+    /// 对话养料 — background_loop 每 tick 从 KB 回填。
+    /// ⛔ 勘误（2026-10-20 A8）：**不是**从 `kv_get("consciousness","conversation")` 回填 ——
+    /// 实际读的是 `kb.get_evolution_history(200)`（另一条 API）；那个 kv 键此前
+    /// 只写不读，现已由 MCP `consciousness_status` 的 `awareness` 块消费。
     /// 反映真实对话 awareness (turn 数 / 质量), 参与 data_nourishment_factor 调制果实。
     pub conversation_turn_count: u64,
     pub conversation_quality: f64,

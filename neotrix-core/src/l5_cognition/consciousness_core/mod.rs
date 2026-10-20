@@ -18,3 +18,12 @@ pub use self::core::*;
 pub use self::kb_persistence::*;
 pub use self::dispatch::*;
 pub use self::external_closure::*;
+
+/// 读意识域报告（`phi_report` / `gold_standard` / `trends` / `blind_spots` /
+/// `intra_reflection` / `conversation` / `write_guard_audit`）—— 已解析 JSON。
+///
+/// 2026-10-20（A8）：这 7 个键此前**每 tick 被写、但值无人读** ⇒ 现由 MCP
+/// `consciousness_status` 的 `awareness` 块消费（写有读者）。
+pub fn awareness_reports() -> Vec<(String, serde_json::Value)> {
+    kb_persistence::load_awareness_reports()
+}

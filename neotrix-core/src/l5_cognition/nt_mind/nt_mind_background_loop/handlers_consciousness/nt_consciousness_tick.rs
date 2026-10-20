@@ -260,7 +260,14 @@ impl BackgroundLoopHandle {
             // H1 修复: 增量注入 — 树内 fruits 从不清理, 全量克隆会让历史果实每 tick
             // 重新注入 SEAL (pipeline.rs:901 只清 brain 副本), 同一 trace 反复进
             // process buffer → 学习被重复污染。只注入 produced_at_cycle 比上次更新的果实。
-            // _consciousness_fruits field not available on BMonitor — using tree.fruits directly
+            // A5（2026-10-20）：果实**真的**进 SEAL —— 字段 `_consciousness_fruits` 在
+            // **SEAL 自己的 brain** 上（`seal_core/self_iterating/loop_impl/core.rs`，`pub(crate)`），
+            // 而背景环持有的正是同一个 brain（`BackgroundLoop::brain: Arc<RwLock<SelfIteratingBrain>>`）
+            // ⇒ 直接写入即可，**不需要跨模块通道**。此前那行被注释，是因为当时手上只有
+            // BMonitor（不是 SEAL brain）——注释理由已过期。
+            // 消费侧：`pipeline/nt_wrapper_stages.rs` 的
+            // `ProcessStage::extract_from_consciousness_tree(&brain._consciousness_fruits)`，
+            // 消费后即 `clear()` ⇒ 不会无界增长。
             {
                 let new_fruits: Vec<_> = tree
                     .fruits
@@ -274,10 +281,23 @@ impl BackgroundLoopHandle {
                         .map(|f| f.produced_at_cycle)
                         .max()
                         .unwrap_or(0);
-                    // brain._consciousness_fruits = new_fruits;
-                    self.last_consumed_fruit_cycle = max_cycle;
-                    log::debug!("[bg] consciousness_tree: injected {} new fruits (cycle > {}), last_consumed={}",
-                        new_fruits.len(), self.last_consumed_fruit_cycle, max_cycle);
+                    // ⛔ 注入失败**不推进** last_consumed_fruit_cycle ⇒ 下一 tick 会带上
+                    // 这批果实重来（宁可重复一次，也不可静默丢果实）。
+                    let n = new_fruits.len();
+                    match self.brain.try_write() {
+                        Ok(mut brain) => {
+                            brain._consciousness_fruits.extend(new_fruits);
+                            self.last_consumed_fruit_cycle = max_cycle;
+                            log::debug!("[bg] consciousness_tree: injected {} new fruits into SEAL brain (cycle > {}), last_consumed={}",
+                                n, self.last_consumed_fruit_cycle, max_cycle);
+                        }
+                        Err(_) => {
+                            log::warn!(
+                                "[bg] SEAL brain 锁占用，本 tick {} 果实未注入（不推进游标，下 tick 重试）",
+                                n
+                            );
+                        }
+                    }
                 }
             }
         }

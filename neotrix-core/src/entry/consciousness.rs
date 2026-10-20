@@ -61,6 +61,12 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
         "adopted": harness_audit.adopted,
         "failures": harness_audit.failures,
     });
+    // 意识域报告块（2026-10-20 A8）：`phi_report` / `gold_standard` / `trends` /
+    // `blind_spots` / `intra_reflection` / `conversation` / `write_guard_audit`
+    // 这 7 个键此前**每 tick 被写、但值无人读**（唯一按命名空间整扫的 galaxy hygiene
+    // 只挑 hub 形状的值）⇒ 这里给它们真实读者：写不再空转。
+    let awareness: serde_json::Map<String, serde_json::Value> =
+        consciousness_core::awareness_reports().into_iter().collect();
 
     let response = match sub {
         "tick" => {
@@ -160,6 +166,7 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
                     "fractal_depth": snap.governance_fractal_depth,
                 },
                 "shadow_instance_count": snap.shadow_instance_count,
+                "awareness": serde_json::Value::Object(awareness),
                 "recursive_harness": recursive_harness,
             })
         }
