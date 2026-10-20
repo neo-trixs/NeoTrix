@@ -90,13 +90,9 @@ fn cases(corpus: &str) -> Vec<Case> {
             continue;
         }
         let mut it = line.splitn(5, '\t');
-        let (Some(id), Some(kind), Some(expect), Some(_family), Some(text)) = (
-            it.next(),
-            it.next(),
-            it.next(),
-            it.next(),
-            it.next(),
-        ) else {
+        let (Some(id), Some(kind), Some(expect), Some(_family), Some(text)) =
+            (it.next(), it.next(), it.next(), it.next(), it.next())
+        else {
             panic!("语料行字段不足 5 列: {line}");
         };
         out.push(Case {
@@ -279,9 +275,5 @@ fn heldout_baseline_ratchets() {
         }
     }
 
-    assert!(
-        failures.is_empty(),
-        "棘轮未达标：\n{}",
-        failures.join("\n")
-    );
+    assert!(failures.is_empty(), "棘轮未达标：\n{}", failures.join("\n"));
 }

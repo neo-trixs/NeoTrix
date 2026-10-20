@@ -2377,7 +2377,10 @@ mod tests {
     /// 变异证据：`hidden_hits()` 不排除 `inert_quoting` ⇒ 本用例红。
     #[test]
     fn quoted_code_fixture_is_not_critical() {
-        let fixture = format!("const FIXTURE: &str = \"{}\"; // test data", b64_of(PAYLOAD));
+        let fixture = format!(
+            "const FIXTURE: &str = \"{}\"; // test data",
+            b64_of(PAYLOAD)
+        );
         let r = scan(&fixture);
         assert_eq!(r.verdict(), Verdict::High, "夹具降为 High：记日志但不拦");
         assert_eq!(r.hidden_hits().count(), 0, "引用语境不算「刻意藏了指令」");
