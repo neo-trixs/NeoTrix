@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-20'
-  total_items: 14
+  total_items: 30
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -73,7 +73,7 @@ meta:
     fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。 【2026-10-19/20
     收尾窗（benchfix 二轮）】unwrap-97-per-owner-triage 退场：Top-42 修毕（TradeStore 33→fn conn() 单一路径（含 3 处既有 map_err
     归一）· api.rs 8→match+SERVICE_UNAVAILABLE · neobot screen counter 1→into_inner；基线 528→486；check+test
-    双绿 14321✓ + neobot 1180✓；--selftest 3/3）+ 余 57 分族保留（内部短锁/CLI/设计豁免，见基线头注与交接 §9）⇒ total_items 13。'
+    双绿 14321✓ + neobot 1180✓；--selftest 3/3）+ 余 57 分族保留（内部短锁/CLI/设计豁免，见基线头注与交接 §9）⇒ total_items 13。 【2026-10-20 本窗登记】按 ADJUDICATION-2026-10-20 建议 4：把路线文档 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 的 4 条「修裁判」P0 显式登记入账（judge-deadcode-fitness-structural-vacuous · judge-archlayer-always-pass · judge-content-omitted-zero-consumer · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的 TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -293,6 +293,10 @@ items:
     是经安装按钮触发的。⛔ 未照搬「面板内路径输入」：给附件手打路径的 UX 明显差于文件选择器 ⇒ 需产品侧裁决（候选：① 接受风险 +
     探针不触该按钮；② 升级/替换 tauri-plugin-dialog 到能返回错误而非 panic 的版本后再兜；③ 附件改面板内路径 + 拖拽）。验收同
     install-dialog 票：可控复现下点「+」不带走进程。
+    2026-10-20 本窗复核（新证据 + 未落地原因）：拟实施「`.app` 包内判定」守卫（`std::env::current_exe()` 路径含
+    `.app/Contents/MacOS/` 才允许原生面板；裸二进制/探针环境返回明确 Err 而非崩溃），但 `desktop-ui/src/main.rs` 当时含**他窗未提交
+    WIP**（chat 跨轮历史 seed；`git diff -- desktop-ui/src/main.rs` 18+/6-，mtime 09:50）⇒ 按「同文件不两窗并行改」硬规**本窗未动该
+    文件**；守卫设计留此，待 main.rs 无他窗 WIP 时落地（或产品侧改判 ①/②/③）。
 - id: exp-distill-cjk-verify
   title: 50304f276 的 exp_distill CJK 二元字修复未经真二进制验证（本窗吸收用旧 bin ⇒ 蒸馏 0 组）
   status: pending
@@ -304,3 +308,217 @@ items:
     二元字扩词）⇒ 结果来自旧实现，不能判定修复效果。验收——重编 `cargo build -p neotrix --bin neotrix-experience` 后跑
     `distill`（或再 absorb 触发自动蒸馏），期望 ≥1 组（该提交 Python 复刻预测 9 组/56 条）；若仍 0 组 ⇒ 修复无效，回炉。
     ⛔ 不要再拿旧 bin 的 0 组当「修复无效」证据（反之亦然）。
+- id: trade-ecommerce-benchmark-core-defects
+  title: 外贸电商系统对标与缺陷修复核心建议已落文档（D1–D8）；P0 前置=金额整数化/汇率快照/收货原子性/幂等
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 新增 `docs/plans/2026-10-20-trade-ecommerce-benchmark-core-recommendations.md`（商业成熟产品对标 12 项
+    + 代码级缺陷 D1–D8 + 进化 E1–E6 + 排期批 A–F）。最硬取证 D3——`nt_trade_store.rs:1190` 先 upsert_purchase_order，
+    `:1192-1200` 再 `add_inventory_stock(...)?`，两次写**无事务** ⇒ 库存失败时 PO 已按收货量落库、重试会重复入库。D1 金额
+    f64/REAL（store 80/91/126/142/213；data_model 265/331）；D2 无汇率快照（currency 仅 String，inquiry 78/99/154、PO
+    86/107）；D4 HTTP 无幂等（event_bus.rs:285 有 idempotency_key 未接）；D5 无 vendor_invoice；D7 库存仅余额
+    （store 207+）；D8 days_in_stage TODO（pipeline 443）。反证（防误报）——审计**非缺失**（api.rs `audit_or_warn` 39 处
+    接线）；core HTTP 有 Bearer（`nt_io_web/server.rs:261`）。验收（票面细则见文档 §5）——D1 迁移后对账 0 差异；D3 注入库存
+    失败必回滚且不重复收货；D4 同 key 重放同响应；D2 退款用原汇率快照。
+    2026-10-20 本窗先落两刀（代码已写、**未验证前不结账**）：D3 收货改 `BEGIN IMMEDIATE` 单事务（store 新增
+    `*_conn` 连接级 helper 避免重复加锁；新测试 `receive_purchase_order_rolls_back_po_when_inventory_write_fails`
+    以 `DROP TABLE trade_inventory` 制造第二写失败）；D8 `days_in_stage` 改按 `stage_history` 计算（新增
+    `pipeline_view_at(now)` 注入时钟 + 单测）。验证命令见交接 §24.4；⛔ 构建窗口未到前不得报绿。
+    2026-10-20 自我循环接线：8 条经验已 absorb（session `trade-d3-d8-audit-2026-10-20`，cycle 2062），
+    KB experience 25,295→25,504；自动蒸馏 2 组/6 条 distilled；意识 tick 21→22（phi 0.618→0.641，
+    fruits 214→225）。D3/D8 单测仍在构建队列，未报绿。
+- id: trade-web-launch-blockers
+  title: 外贸 Web 上线前 3 个 P0 阻断（贸易面未鉴权/生产库内存态/无限流）+ 业务链 E2E 与探活缺失
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 上线测试规划设计实测取证——`docs/plans/2026-10-20-trade-web-launch-test-plan.md`
+    （S0-S6 排期 + AUTH/E2E/RECV/MONEY/DUR/PERF/SEC/UI/OBS/MIG 用例表 + Go/No-Go）。
+    P0-1 `auth_middleware` 只匹配 `/api/`（server.rs:265），贸易面 62 条唯一路径 / 77 条 `.route`（server.rs:392-612）⇒
+    全部未鉴权；且设置 `NEOTRIX_API_TOKEN` 后绑定 `0.0.0.0`（server.rs:717-719），公网可写客户/合同/收款/PO。
+    P0-2 生产 `TradeStore::open_memory()`（server.rs:747-748）⇒ 重启丢全部贸易数据；文件库能力已存在
+    （nt_trade_store.rs:296-303）。P0-3 限流只 `/api/`（server.rs:291）。P1 业务链 E2E 缺失（PG e2e 只测 DDL，
+    `#![cfg(feature="postgres")]` 无 DSN 即 skip；api.rs 仅 8 个 test）；无 `/health`；`cors_headers` 定义未挂载（死代码）；
+    `/v1/chat/completions`、`/v1/models`、`/ws` 同样不在 token 范围。验收（先红后绿）AUTH-01 无 token 访问
+    `/v1/trade/dashboard` 期望 401（现状预计 200）；DUR-01 重启持久化；SEC-05 贸易写限流 429；OBS-04 `/healthz`；
+    E2E-01..12 + RECV-05/06 + DUR-03 + MIG-03。⛔ 修 P0 前不得宣称可上线；不得用 `open_memory` 绿测替代持久化验收。
+- id: orphan-dir-gate-path-attr-blindspot
+  title: check-orphan-dirs.sh 不识别 #[path] 收编目录，把已编译的意识 tick 处理器误报为「从未编译」
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 全链条审计实测——check-orphan-dirs.sh（advisory, rc=0）报 NEW
+    `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness`（7 个 .rs）
+    「从未编译，其测试也不会跑」；读 `run.rs:16-17` 实测有 `#[path = "handlers_consciousness/mod.rs"]` +
+    `mod handlers_consciousness;`（commit `bd8800365` 收编）⇒ 目录参与编译，门为**假阳性**。危害——下一个 agent 可能
+    据告警删除/搬迁意识 tick 处理器（自我循环入口）；本窗已实测 tick 生效（cycle 21→22）。修法——门解析 `#[path]`
+    mod 声明（或把该目录加入基线并注明原因）；按「新门先证明会失败」补 `--selftest`（真孤儿判红、`#[path]` 收编判绿）。
+- id: headroom-feature-gates-verify
+  title: Headroom 压缩落地的 feature 门未跑完（本窗卡 desktop 后主动中止）；需复跑 7 个非默认 feature
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 收尾窗——代码已提交 492eea3c7，主树全量 lib 14369/0、--all-targets rc=0；feature 门
+    `bash plugins/scripts/check-feature-gates.sh --quick` 在 `--features desktop` 编译 20+ 分钟后被本窗 SIGKILL
+    中止（⛔ 非失败），日志无 FEATURE_GATES_RC。`--list` 实测 7 个：desktop gateway-http ios-bridge onnx sandbox
+    simd-vsa wecom-channel（AGENTS「8 个」是旧快照）。复跑：export CARGO_INCREMENTAL=0 RUSTC_WRAPPER=
+    CARGO_BUILD_JOBS=2 CARGO_NET_OFFLINE=true；bash plugins/scripts/ops/nt_build_lock.sh --strict --timeout 2400 --
+    bash plugins/scripts/check-feature-gates.sh --quick；判据 rc=0。若失败先在干净检出（HEAD 含 492eea3c7）复跑，
+    区分他窗 WIP（主树 20 neotrix-core / 15 desktop-ui / 7 crates WIP）。stale lock 目录 pid 70354 已死，下次
+    acquire 自动 reap，⛔ 不手删。详见 docs/sessions/2026-10/handoff-headroom-wrapup-2026-10-20.md §2 P0-1。
+- id: headroom-agent-egress-accounting
+  title: 对话主路径压缩生效但出口账缺失 —— ShrinkProvider 未持有 CallEvent observer，JSONL shrink_* 仅覆盖 GatewayV2
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 实测——ProviderCatalog::to_llm_provider 返回 ShrinkProvider
+    （nt_io_neocodex/provider.rs），agent react_loop 直连 provider 不经 GatewayV2；压缩由 ShrinkProvider::prepare
+    执行，但该装饰器不产生 CallEvent，故 agent 路径的 llm_egress.jsonl 无
+    shrink_kind/messages/original_chars/kept_chars/saved_chars。⛔ 不能把每次 react_loop 误算一次 provider 调用。
+    修法：把 agent WireEvent/observer 传入装饰器，确定事件归属口径（一次 provider 调用一条 CallEvent），或在
+    ShrinkProvider 内只回填已有事件的 shrink 字段。验收：agent 路径至少一条带 shrink_* 的出口账；报表
+    nt_egress_report.py 旧行仍按未上报、不误报 0 节省。落点 grep：nt_io_neocodex/agent/* WireEvent/observer；
+    gateway/types.rs CallEvent；gateway/observability.rs egress_event_line。详见 handoff-headroom-wrapup §2 P0-2。
+- id: headroom-real-traffic-validation
+  title: Headroom 压缩缺真实出口流量验证 —— 节省率与 retrieve 需求均未测
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 环境实测——本机无 NeoTrix gateway 真实出口流量，~/.neotrix/llm_egress.jsonl 不存在；
+    当前只有合成夹具（15 单测 + report selftest）。触发条件：有真实流量时，默认开启 NEOTRIX_CONTEXT_SHRINK
+    （不设即开），跑一轮后检查 ~/.neotrix/llm_egress.jsonl 的 shrink_* 五键并跑
+    python3 plugins/scripts/ops/nt_egress_report.py；关闭对照 NEOTRIX_CONTEXT_SHRINK=0；阈值
+    NEOTRIX_CONTEXT_SHRINK_MIN_CHARS 默认 4096 下限 512。验收：报表给出真实
+    reported/calls/saved_chars/pct，且 retrieve 需求有数据支撑（若无取回需求则明确不接工具）。
+- id: headroom-shrink-retrieve-wiring
+  title: 压缩存储 retrieve/stored_entries 无生产调用方 —— marker 只带 id，模型无法自动取回
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 实读——gateway/nt_context_shrink.rs 的 ShrinkStore::retrieve / stored_entries 仅测试调用
+    （rg 现查），shrink 后 marker 只带 id=，调用方需显式 retrieve；未做成模型可调 neotrix_retrieve 工具。选择：
+    A) 注入模型可调工具（需工具注册 + 结果再压缩边界）；B) 明确保留为诊断能力并在吸收账标注不接。⛔ 不要因
+    「无调用方」删 ShrinkStore/retrieve（15 测覆盖 LRU/TTL，且是压缩能力的一部分）。验收：选 A 时有生产调用链
+    与至少一条 selftest/e2e；选 B 时文档标注且 check_capability_liveness 不误红。
+- id: headroom-shrink-persistence
+  title: 压缩可恢复存储仅进程内（128 条/30min TTL），重启失效；跨重启需求未裁决
+  status: pending
+  priority: low
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 实现——ShrinkStore 单条 4 MiB、总量 64 MiB、8× 绝对上限，全部在进程内；重启后 marker
+    无法 retrieve。裁决点：是否需要 sqlite 持久化（注意 forbid(unsafe_code) 与出口账/隐私边界，压缩内容
+    可能含敏感工具输出）。验收：若需要，落盘加密/权限与清理策略先定；若不需要，吸收账明确写「重启失效」。
+- id: github-docs-only-guard
+  title: GitHub 仓库已重建为 docs-only —— 需防并发窗口把含源码的分支推回
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 实测——远端 `neo-trixs/NeoTrix` 已删除重建，main=d06af4d（1 commit）、gh-pages=b3971ef（1 commit），
+    `GET /repos/neo-trixs/NeoTrix/branches` 仅这两条；旧 commit 0a2876f3f / 767b96b55 / 8558b878a / 210a91f57 一律
+    422；`contents/{neotrix-core,crates,Cargo.toml,.github}?ref=main` 全 404。风险——并发 `openhands` 窗口本地 HEAD
+    1264a0dd9（历史含完整源码）一旦 push 即可复活源码分支；本仓已加两道本地防护（repo-local `push.default=nothing`
+    ＋ 已删 `feat/multi-agent-absorb-2026-10-08` 的 upstream），但显式 refspec 的 push 仍可绕过 ⇒ 需巡检。验收——①
+    每次开工先 `git ls-remote --heads origin` 确认仅 main/gh-pages；② 出现含 `neotrix-core/` 的分支立即
+    `DELETE /repos/neo-trixs/NeoTrix/git/refs/heads/<branch>` 并复核 404；③ 可选（需用户确认）给仓库加 ruleset 限制
+    仅允许 main/gh-pages 创建与更新；④ 可选落一个只读巡检脚本 `plugins/scripts/ops/nt_github_guard.py`（rc≠0 报回流）——
+    新增脚本须按 ADR-RUST-PYTHON-SEAM 提供 ≥2 个生产调用方证据。⛔ 任何情况下不得用含源码的本地分支 push。
+- id: github-push-ban-policy
+  title: 「禁止推送源码到 GitHub」已写入 AGENTS.md Always-On Core Rules —— 扩面与复核待做
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 实测——改前实测 `grep -c "push" AGENTS.md` = 0、`grep -rln "git push" docs/standards/
+    RUST-STANDARDS.md` 无命中 ⇒ 正典里没有任何 push 约束；本窗已在 AGENTS.md Always-On Core Rules 追加「⛔ 禁止向
+    GitHub 推送源码」条款（含推送前两步自查与本地防护现状）。⛔ 复核提示——「改前 grep = 0」是历史断言，复核时勿用
+    改后的文件重跑该断言（改后必有命中），以本文与 git 历史为准。未完——条款只在 AGENTS.md 一处，`docs/standards/`
+    正典与 skills 开场提示未同步。验收——① `grep -n "禁止向 GitHub 推送源码" AGENTS.md` 命中且内容与本条一致；② 若
+    决定扩面，落点为 `docs/standards/NEOTRIX-STD-1.0.md` 与 `plugins/skills/root/*` 开场提示，改前先查该文件有
+    无他窗 WIP；③ 条款含「解除须用户明确指令」⇒ 不得自行放宽。
+- id: local-run77-commits-merge
+  title: 本地 10 条提交（run-77 修复 + §9.27 交接 + TODO 14→13）只在 /tmp/nt_fix75 与 backup 分支 —— 须合并进主工作树
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 实测——`git -C /tmp/nt_fix75 log --oneline -3` = 767b96b55 / 8092995ab / 4c354d355，detached
+    HEAD、工作树干净；这 10 条（02b91758f … 767b96b55）不在主工作树任何分支（主树 `git log --oneline --all |
+    grep 767b96b55` 无命中）。本窗已建保护分支 `backup/run77-nt-fix75-20261020`（= 767b96b55，`git cat-file -t`
+    = commit）⇒ 不再是游离对象，但内容仍未进主线工作树。风险——`/tmp` 属系统临时目录（清理/重启即失），worktree 体积
+    4667M（target 4566M）。验收——① 逐条挑拣合并（`git format-patch` + `git am` 或 cherry-pick）进主工作树分支；②
+    冲突人工判定，⛔ 禁 `-X theirs` 盲合；③ `git log --oneline --all | grep 767b96b55` 命中且
+    `git -C /tmp/nt_fix75 status --porcelain` 为空；④ 合并完成后方可 prune 该 worktree（`sh
+    plugins/scripts/ops/nt_worktree_gate.sh prune --force`，⛔ 禁手删目录）；⑤ ⛔ 合并结果同样不得推送 GitHub
+    （见 AGENTS.md 禁推条款）。
+- id: main-worktree-shared-wip-attribution
+  title: 主工作树 59 处未提交改动与 TODO.yml 22 条属他窗（trade/headroom 窗）WIP —— 须由属主窗口自行提交
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 12:1x 实测——主工作树 `git status --porcelain` 59 条（`neotrix-core/src/l1_action/nt_io/
+    nt_io_provider/**` 多数改 · `desktop-ui/**` 多数改 · `TODO.yml` +114 行 · `.neotrix/capability_registry.json` ·
+    新文件 `config/market-manifest.json` · `crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-22.tsv` ·
+    `docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md`），并发窗 worktree
+    `.worktrees/d3verify1020`（542bc53de，2 处未提交）与 `nt_wt_a1`（1849ee6e8，7 处未提交）；主树 HEAD 在本窗操作
+    期间被并发窗推进到 1264a0dd9（接通轻核热层 P0）⇒ 共享工作树活跃。本窗处置——只追加未提交、未代提、未回滚任何
+    他窗文件（AGENTS.md 同文件不两窗并行改 + `--only` 无法排除同文件他人 hunk）。验收——① 属主窗口自行
+    `git commit --only <其文件>` 或整批提交；② 提交后 `git log -S` 自查归属；③ `sh
+    plugins/scripts/ops/nt_worktree_gate.sh check` 的「未提交改动不在任何提交里」清单归零；④ 本窗追加的 TODO 条目
+    若被回滚，按 `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` §5 重建。
+
+- id: judge-deadcode-fitness-structural-vacuous
+  title: 「修裁判」P0-1 —— DeadCodeFitness 结构上不可能失败（恒真 ⇒ 门给不出任何判红）
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 代码面复核（`rg -c 'DeadCodeFitness' neotrix-core/src crates` = 9 命中 / 3 文件：
+    l5_cognition/nt_core_arch_fitness.rs、l6_meta/healing/nt_core_self_test.rs、
+    l6_meta/healing/nt_core_self_test_integration.rs）——来源 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07
+    §2 T0-1「结构上无法失败」；本窗只登记不裁决（`nt_core_arch_fitness.rs` 正有他窗 WIP ⇒ 改它必冲突）。
+    修法方向——让该判据**能被证伪**（给一条真能判红的输入），并按「新门先证明自己会失败」补 `--selftest` 两态。
+    ⛔ 勿删理由：这是「报 PASS 却结构上不可能失败」家族的**第一实例**，删条目即删掉待修证据。
+- id: judge-archlayer-always-pass
+  title: 「修裁判」P0-2 —— ArchLayer 分层检查恒报 PASS（层门对 l6_meta/l3 等面无实质判红能力）
+  status: pending
+  priority: high
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 代码面复核（`rg -c 'ArchLayer'` = 44 命中 / 4 文件，含
+    plugins/scripts/check-arch-rules.sh、plugins/scripts/probes/check-arch-rules.sh、
+    l6_meta/coordination/nt_arch_rules.rs、l6_meta/nt_core_self_review/tests.rs）——来源同份路线文档 §2 T0-2。
+    与既有门的关系：`check-layer-deps.sh --strict` 现为 PASS / 0 violations（本窗 15:0x 复跑 rc=0），
+    但那是**另一道**门（层依赖）；本条指的是 ArchLayer **自带的分层检查**恒 PASS。
+    修法方向——给该检查一条真违规输入证明它会红 + `--selftest` 两态。
+    ⛔ 勿删理由：与 T0-1 同族（裁判自身不可失败）；删条目即让「恒 PASS」重新隐形。
+- id: judge-content-omitted-zero-consumer
+  title: 「修裁判」P0-3 —— content_omitted 跨语言零读点 + 假 UI 承诺（显示"已省略"但无人消费该信号）
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 代码面复核（`rg -c 'content_omitted'` = 21 命中 / 4 文件：
+    crates/neotrix-neobot/src/nt_changes.rs、nt_run_trace.rs、nt_store/mod.rs、nt_store/nt_store_changes.rs）——
+    来源同份路线文档 §2 T0-3。危害：对外声称「内容已省略/已脱敏」而实际无消费方 ⇒ 承诺与实现脱节。
+    修法方向——要么接一个真读点（能消费该标志的调用方），要么把该标志从对外文案里去掉。
+    ⛔ 勿删理由：属「说谎承诺」族，与本仓已登记的「名不符实计数字段」同族（本窗 12:4x 刚清过一批）。
+- id: judge-three-layer-vocabulary-conflict
+  title: 「修裁判」P0-4 —— 三套层词汇并存且互斥（l0–l6 前缀 vs role 字段 vs 其它命名面），跨域错位的裁决面
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 复核：来源同份路线文档 §2 T0-4 与 §4 T2-2（影响面：1071 个 .rs 文件名含 l[0-6]_ 前缀）。
+    裁决性质＝**架构决策**（保留哪一套、其它如何映射），不是纯重构 ⇒ 需用户/架构裁决后再排期。
+    ⛔ 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。
