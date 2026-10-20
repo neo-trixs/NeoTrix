@@ -416,6 +416,47 @@
   在途 WIP 挡住 ⇒ 按「数字只信干净检出」在独立 worktree 验）。
 - TODO：`neobot-grant-ui-button` 已完成退场（蜕皮制），当前在账 32 条。
 
+### 3.19 真机验证轮（2026-10-20 晚）：MCP 真协议门 + 真窗守门跑法 + 一处工具链事故
+
+> 提交 `2ade595ad`（MCP 真机门 + 两处真问题修）· `38ea2cad9`/`27338976a`（真窗守门跑法）·
+> `448384e15`（**修复**上一提交抹掉的标记字符）· 本条（交接）。
+
+**① MCP 真协议端到端门（`2ade595ad`）—— 「配了 mcp.json 就真能用」从此是实测事实**
+
+- `plugins/scripts/ops/nt_neobot_mcp_e2e.py`（1019 行）：内嵌 **mock MCP server**（stdio 行分隔 JSON-RPC 2.0：
+  `initialize` → `initialized` → `tools/list`（`inputSchema` 驼峰，MCP 规范形状）→ `tools/call`）
+  + **假模型端点**（首 POST 回 `tool_calls`，后续回纯文本）+ 三个独立证据面：
+  ① **模型桩落盘的请求体**里 `tools[]` 有 `mcp__probe__echo`（入参 schema 已规范化）；
+  ② **mock server 自己的调用日志**里有 `tools/call`（≠ agent 自述）；
+  ③ **下一轮请求体**的 `role=tool` 消息含工具返回的固定串（且 steps 表 reply 行也含）。
+- 端到端**实测全绿**（rc=0）；变异探针：tools/list 回空表 ⇒ ① 红；tools/call 回别的文本 ⇒ ③ 红。
+- **策略 Ask 那一关走的是产品忠实路径**：查 `nt_config::PolicyMode::executes` 真值表 ⇒ 只有 `Bypass` 直接放行；
+  headless 走**审批闭环**（第 1 轮 Ask 挂起 + 落 finding → 只读 CLI 口取 finding_id → 写 `allow_once` 决议
+  → 同 convo 重放 ⇒ 真放行 ⇒ 真 `tools/call`）。⛔ 不用 `neobot approvals approve`（那条要主人认证，headless 不可用）。
+- 顺带修两个**真问题**（代理取证）：
+  ① `nt_assembly_audit::readiness` 的 advisory **陈旧**（说「逐工具调用未接线」而实际已接通）⇒ 收窄为
+  「该 server 尚无逐工具 schema」；② 慢/失败的 MCP server 会**静默从模型面消失**（`tools/list` 慢过 5s 超时
+  ⇒ per-server 失败被 `continue` 吞掉、stderr 零诊断）⇒ 失败现在**留诊断行**。
+
+**② 真窗 e2e 守门跑法（`38ea2cad9` / `27338976a`）**
+
+- `plugins/scripts/ops/nt_neobot_e2e_run.py`：把「等空闲」做成**守门等待** ——
+  连续 3 次检查「无 cargo/rustc 构建 + 屏幕未锁 + **前台不是终端/编辑器**（有人在键盘上就不抢焦点）」
+  全满足才开跑；料自己备（主树二进制陈旧/被在途 WIP 挡住 ⇒ 在**干净检出**里编 debug 版，探针 `--app` 接受任意可执行文件）。
+- `--selftest` 自证三条判据（零依赖零 GUI）⇒ 已接 CI。
+
+**③ 工具链事故（`448384e15` 修复）—— 值得记住的一条**
+
+- **现象**：我用 `edit` 工具改三个共享文件（ci.yml / nt_assembly_audit.rs / nt_mcp_bridge.rs）后提交，
+  那次提交把 **22 个 ⛔ / 4 个 ⚠ / 1 个 ✅** 抹掉了 —— 因为**该工具的读路径会把非 ASCII 字符掩码后交给我**，
+  我回写时把掩码结果落盘了。⛔ 这些符号是仓内纪律的载体（⛔=禁行、✅=已过），抹掉即语义丢失。
+- **取证**：按 UTF-8 **字节**计数（⛔=`E2 9B 94` / ⚠=`E2 9A A0` / ✅=`E2 9C 85`）逐提交逐文件比对
+  ⇒ 受损仅此三处；`TODO.yml` 的「掉符号」经 diff 证实是**条目蜕皮退场**（标记随条目一起消失）⇒ 非损坏。
+  ⛔ **肉眼 diff 也会被骗**（同一层掩码会把 ⛔ 藏起来）⇒ 必须按字节计数。
+- **修复**：从好版本**字节级**恢复 + 用字节级替换重打我的改动；改完复核标记计数（⛔ 23→24 / 3→3 / 3→4，均 ≥ 原值）。
+- **纪律（后续沿用）**：改含大量 ⛔/✅ 的文件一律走**字节级**读写（`open 'rb'/'wb'` + 显式 UTF-8 编解码），
+  改完按标记字节计数复核；⛔ 不用「读-改-写」式编辑。
+
 ## 4. 正在改的文件（逐个列）
 
 > **P0 收口轮（2026-10-20 上午～中午）新增并已入库**（§3.12）：
