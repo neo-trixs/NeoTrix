@@ -56,7 +56,8 @@
 2. `/trade` 页面保持公开（页面本身无数据）；控制台顶部加 token 输入，存 `sessionStorage`，`get/post` 统一加 `Authorization: Bearer <token>`；401 时显示输入提示而非静默空表。
 3. 401 统一 JSON + `WWW-Authenticate: Bearer`；token 比较改常量时间（`subtle` 若已在依赖树，否则记录为 P2）。
 4. 启动日志明确打印：`bind=… auth=/api,/v1/trade token=on|off trade_db=…`。
-5. 反向代理层再加一层 allowlist（只放 `/trade`、`/v1/trade/*`、`/api/*`），把 `/v1/chat/*`、`/ws` 排除在公网之外。
+5. **绑定策略改为显式**：默认 `127.0.0.1`；仅当显式 `NEOTRIX_BIND=0.0.0.0`（或 `--addr` host）时才对外；token 存在**不再**自动绑定 `0.0.0.0`；启动日志对「对外绑定」打 WARN。
+6. 反向代理层再加一层 allowlist（只放 `/trade`、`/v1/trade/*`、`/api/*`），把 `/v1/chat/*`、`/ws` 排除在公网之外。
 
 **验收**：AUTH-01/02/03/05/06 全绿；其中 **AUTH-01 必须先证明当前会失败**（无 token 访问 `/v1/trade/dashboard` 期望 401，现状预计 200），再改代码转绿。
 **工期/风险**：0.5–1d；仅 `server.rs` + `api.rs` 内嵌 HTML，低风险。
@@ -143,6 +144,7 @@ D3 已有单测（`receive_purchase_order_rolls_back_po_when_inventory_write_fai
 | AUTH-06 | P0 | token on | 控制台无/错 token 点「刷新看板」 | 页面显示 401 提示，不空白 | Playwright |
 | AUTH-07 | P1 | token on | 空 Bearer、大小写 `bearer`、多 Authorization 头 | 统一 401，不 500 | Rust |
 | AUTH-08 | P1 | token on | OPTIONS `/v1/trade/customers` | 204/200（若启用 CORS）；首期同源可 405，记录契约 | curl |
+| AUTH-10 | P0 | token on + 未显式 bind | 仅回环可连；显式 `NEOTRIX_BIND=0.0.0.0` 才对外；启动日志 WARN | Rust/ss |
 | SEC-01 | P1 | 单租户 | 用 A 的 id 查 B 的资源 | 首期 N/A（单租户）；多租户前必须补 | 手工 |
 | SEC-02 | P1 | — | `name_keyword=' OR 1=1--` | 200 空集/正常，不 500、不泄露 SQL | Rust |
 | SEC-03 | P1 | — | 客户名 `<script>alert(1)</script>` → 控制台展示 | `esc()` 转义；`showTo` 的「HTTP 前缀 + JSON」不引入未转义 HTML | Playwright |
@@ -349,7 +351,94 @@ D3 已有单测（`receive_purchase_order_rolls_back_po_when_inventory_write_fai
 
 ---
 
-## 12. 与既有文档的关系
+## 12. 核心建议执行实施清单（按依赖排序）
+
+> 用法：每项完成必须在 TODO/交接留「先红后绿」证据；⛔「代码已写」不算完成，只认判据转绿 + 干净检出复跑。
+> 顺序：上线阻断 **L** → 契约 **C** → 数据地基 **D** → 进化 **E** → 运营 **O**。ID 可直接搬进 TODO/issue。
+
+### 12.1 第一批：上线阻断（S0–S1，约 3–4 人日）
+
+| ID | 动作（文件/接口） | 验收（先红后绿） | 依赖 |
+|---|---|---|---|
+| L-01 | 鉴权覆盖 `/v1/trade/*`：抽 `requires_auth`；控制台 token 输入 + `Authorization`（`server.rs` / `api.rs`） | AUTH-01 无 token **401**（当前预计 200）、AUTH-02/03/05/06；predicate 单测 | — |
+| L-02 | 绑定策略显式化：默认回环，`NEOTRIX_BIND` 才对外；token 不再隐含 `0.0.0.0`（`server.rs`） | AUTH-10；启动日志 bind/WARN | — |
+| L-03 | 持久化：`NEOTRIX_TRADE_DB` → `TradeStore::open`；WAL/busy_timeout；失败 fail-closed（`server.rs`） | DUR-01 重启数据在；DUR-02 迁移幂等；DUR-04 只读拒绝启动 | — |
+| L-04 | 限流覆盖 `/v1/trade`：POST 60/min；429 + `Retry-After`（`server.rs`） | SEC-05；20 并发正常流量不误伤 | L-01 |
+| L-05 | `/healthz` + `/readyz`（DB 检查）；启动日志（`server.rs`） | OBS-04；DB 故障 503 | L-03 |
+| L-06 | 反代：TLS/HSTS/安全头 + allowlist（只放 `/trade`、`/v1/trade/*`、`/api/*`） | 外网扫描仅允许路径；`/v1/chat/*`、`/ws` 不可达 | L-02 |
+| L-07 | 测试骨架：`trade_web_smoke.sh` + `nt_trade_web_e2e.rs`（spawn 二进制 + 临时库） | smoke 当前对 AUTH-01 红；L-01/L-03 后转绿；E2E 骨架可编译 | — |
+
+### 12.2 第二批：契约与业务链（S2，2–3 人日）
+
+| ID | 动作（文件/接口） | 验收（先红后绿） | 依赖 |
+|---|---|---|---|
+| C-01 | 12 条业务链 E2E（询价→报价→合同→PO→收货→付款→发货→结算），每步 DB 断言（`tests/nt_trade_web_e2e.rs`） | E2E-01..12 全绿；审计链 verify OK | L-01/L-03/L-07 |
+| C-02 | OpenAPI 门从路由表派生（双向集合 + 方法）；CONTRACT-01/02 | 删/加路由必红；62 条路径无空 404 | C-01 |
+| C-03 | 统一错误 JSON；无 SQL/路径泄露；输入校验 | SEC-02/08；4xx 结构化 | L-01 |
+| C-04 | 审计/日志：每写 +1；请求日志脱敏 | OBS-01/02；SEC-07 | C-01 |
+
+### 12.3 第三批：数据正确性地基（批 A–C）
+
+| ID | 动作（文件/接口） | 验收（先红后绿） | 依赖 |
+|---|---|---|---|
+| D1 | 金额整数化（分）：报价/合同/PO/付款字段 + 迁移 + 回填 + 对账查询 | MONEY-01/05；0 差异；金额路径无 `f64` | C-01 |
+| D2 | 汇率快照：合同确认时落 `fx_rate_snapshot`；付款/退款引用快照 id | MONEY-02/03；退款原汇率 | D1 |
+| D3 | 收货事务验证：干净检出单测 + 变异探针 + HTTP RECV-05/06 | RECV-05 回滚；20 并发 0 不一致；探针红→绿 | C-01 |
+| D4 | 幂等：`Idempotency-Key` + 表 + 重放/冲突/TTL/并发 | IDEM-01..04；RECV-06 | D3 |
+| D5 | 三单匹配：`vendor_invoice` + PO/收货/发票匹配；不符阻断付款 | 未收货不付款；差异可解释 | D1/D3 |
+| D7 | 库存台账：movements 表；余额=流水和；回填/对账 | E2E-07；余额=ledger；0 差异 | D3 |
+| D6 | 审计可靠性：哈希链/outbox 与业务同事务；verify/篡改测试 | E2E-09；篡改必红；无静默丢审计 | D3/D5 |
+| D8 | 分析口径验证：`pipeline_view_at` + dashboard KPI 测试 | E2E-12；D8 单测 | — |
+
+### 12.4 第四批：进化能力（批 B–F）
+
+| ID | 动作（文件/接口） | 验收（先红后绿） | 依赖 |
+|---|---|---|---|
+| E1 | 报价→PI 生命周期：版本/过期/审批/转单守卫 | 过期报价不可转单；版本可追溯 | D1/D2 |
+| E2 | 履约中台：部分出运/收货、里程碑、异常队列 | 部分履约余额正确；异常可追踪 | D5/D7 |
+| E3 | 落地成本/HS/Incoterms：运费/保险/关税拆分，DDP 可解释 | 成本分解可解释；Incoterms 规则 | D1 |
+| E4 | 资金/对账：多币种轧平、LC 检查清单、DSO | 多币种 0 差异；DSO 一致 | D2/D5 |
+| E5 | 合规筛查 fail-closed：制裁/出口管制；命中阻断；人工复核留痕 | 命中必阻断；无绕过；审计 | D6 |
+| E6 | 智能建议：比价/补货/异常；建议可回放；不越权写 | 建议有依据；未批准不执行 | E1/E2 |
+
+### 12.5 第五批：上线运营（S4–S6）
+
+| ID | 动作（文件/接口） | 验收（先红后绿） | 依赖 |
+|---|---|---|---|
+| O-01 | staging：seed、HTTPS、反代、固定域名、PII 脱敏 | staging 冒烟绿；外部只达允许路径 | L-06 |
+| O-02 | 负载/性能：k6/oha；读 p95<200ms、写 p95<500ms（staging 校准） | PERF-01..05；20 并发无锁死 | C-01 |
+| O-03 | 备份/恢复 + 回滚演练：`.backup`、旧二进制、<15min | DUR-03/MIG-03；RPO 记录 | L-03 |
+| O-04 | 24h soak + Go/No-Go 逐项签字 | 5xx<0.1%；无 OOM/锁死；Go | O-01..O-03 |
+| O-05 | runbook/值班/告警：探活、5xx、锁、磁盘、审计断链 | 告警可触发；回滚负责人明确 | O-04 |
+
+### 12.6 关键路径与并行
+
+- **关键路径**：L-01 → L-02 → L-03 → L-07 → C-01 → D3 → D1 → D2 → D4 → D5/D7 → D6 → E1/E2 → O-03 → O-04。
+- **可并行**：L-04/L-05（L-01 后）· C-02/C-03/C-04（C-01 后）· E3/E5（D1/D6 后）· O-02（C-01 后）。
+- **明确不做**：消费者商城/购物车、支付网关直连、多租户/RBAC 全套、首期 PG 生产化、移动 App。
+
+### 12.7 S0 起手命令（证据模板）
+
+```sh
+# 隔离环境；当前未修 L-02 时 token 会绑 0.0.0.0，勿在不可信网络跑
+DB=$(mktemp -d)/trade.db
+NEOTRIX_API_TOKEN=test NEOTRIX_TRADE_DB="$DB" \
+  target/debug/neotrix serve --addr 127.0.0.1:3100 &
+# 1) AUTH-01：修复前预计 200，修复后必须 401
+curl -s -o /dev/null -w 'no-token=%{http_code}\n' http://127.0.0.1:3100/v1/trade/dashboard
+# 2) AUTH-03：正确 token 必须 200
+curl -s -o /dev/null -w 'token=%{http_code}\n' -H 'Authorization: Bearer test' http://127.0.0.1:3100/v1/trade/dashboard
+# 3) OBS-04：修复前 404，修复后 200
+curl -s -o /dev/null -w 'health=%{http_code}\n' http://127.0.0.1:3100/healthz
+# 4) 记录后 kill；重启同 DB 验证 DUR-01
+kill %1
+```
+
+> ⛔ 若当前二进制不存在/过期，先在干净 worktree 构建；不要在主工作树跑全量 `cargo test`。所有输出（HTTP 码、日志、DB 路径）贴进交接/TODO。
+
+---
+
+## 13. 与既有文档的关系
 
 - 本文承接 `2026-10-20-trade-ecommerce-benchmark-core-recommendations.md` 的 §5（D1–D8）与 §7（批 A–F），只新增**上线测试设计与门禁**，不改业务语义。
 - D3/D8 代码已落，干净 worktree 的全量 lib 验证待构建锁释放后回填；本文不把「已写代码」记作「已验证」。
