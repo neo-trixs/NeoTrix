@@ -64,7 +64,7 @@ fn env_or(key: &str, default: &str) -> String {
 /// 插件清单的数据目录（`<dir>/plugins/*.json`）。
 ///
 /// 与 `neobot` 的 `NeobotConfig` 同源：`NEOBOT_DATA_DIR` 优先，否则 `~/.neobot`。
-/// ⛔ 不引 `NeobotConfig` 只为读一个路径：本 bin 不构造完整配置，且
+/// 不引 `NeobotConfig` 只为读一个路径：本 bin 不构造完整配置，且
 /// `from_env` 失败时仍要 fail-open 找到目录。
 fn plugin_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("NEOBOT_DATA_DIR") {
@@ -82,7 +82,7 @@ fn plugin_data_dir() -> PathBuf {
 /// 已登记能力 id 的**并集**：市场清单 ∪ 脊柱（含 `plugin::` 热插件）。
 ///
 /// 锁中毒 ⇒ 只返回市场清单（可见性 fail-open；执行仍由 `spine::dispatch`
-/// fail-closed）。⛔ 不在此处把脊柱 id 当「可执行」—— 可执行性另由
+/// fail-closed）。不在此处把脊柱 id 当「可执行」—— 可执行性另由
 /// `executability` 判定。
 fn known_capability_ids() -> Vec<String> {
     let mut ids: Vec<String> = nt_core_capability_tree::market::manifest_ids()
@@ -106,12 +106,11 @@ fn known_capability_ids() -> Vec<String> {
 /// 这是 B1 的落点：manifest 插件**不实现** `CrystalPlugin`，走
 /// `register_meta` 快照登记。
 fn manifest_plugin_record(
-    entry: &nt_core_capability_tree::nt_hub::PluginCapabilityEntry,
+    d: &nt_core_capability_tree::spine::CapabilityDescriptor,
 ) -> neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::PluginRecord {
     use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::{
         apex_of_group, PluginRecord,
     };
-    let d = &entry.descriptor;
     let group = "integration";
     PluginRecord {
         id: d.id.clone(),
@@ -136,20 +135,40 @@ fn manifest_plugin_record(
     }
 }
 
+/// 一条**解析不了**的清单（文件名 + 原因 + id 线索）。
+///
+/// 2026-10-20 新增 `id_hint`：宿主据此决定「这条能力**要不要保活**」。
+/// `id_hint = None` = **无法确定**这个文件对应哪个能力 id
+/// ⇒ **不保活**（fail-closed：保活一个猜错的 id = 复活别人的能力）。
+#[derive(Debug)]
+struct BadManifest {
+    /// 清单文件名。
+    file: String,
+    /// 人读原因（解析错误原文）。
+    reason: String,
+    /// 该文件**可能**对应的能力 id（`plugin::<name>`）；无法确定为 `None`。
+    id_hint: Option<String>,
+}
+
 /// 一次插件热重载的结果（供 HTTP 层**如实**上报）。
+#[derive(Debug)]
 struct PluginReload {
-    /// 换上的 id 数（新登记 + 原地替换）。
+    /// 换上的 id 数（新登记 + 原地替换）—— 跑的是**新**执行器。
     applied: usize,
-    /// 摘掉的旧 id 数（清单里已消失）。
+    /// 摘掉的旧 id 数（清单里已消失）—— 能力**真的没了**。
     removed: usize,
+    /// **本次保留**的 id（清单写坏 ⇒ 旧执行器继续服役）—— 跑的是**旧**执行器。
+    ///
+    /// 与 `applied` 严格区分：保留 ≠ 换新（新的没换上，还是旧的在跑）。
+    kept: Vec<String>,
     /// 被换下、已入回滚栈的旧版本数。
     superseded: usize,
     /// 失败明细（`id` + 原因）。
     failures: Vec<(String, String)>,
     /// 名录登记失败。
     registry_failures: Vec<String>,
-    /// **解析不了**的清单文件（`文件名` + 原因）—— 写坏 JSON 时必须看得见。
-    bad_manifests: Vec<(String, String)>,
+    /// **解析不了**的清单文件（`文件名` + 原因 + id 线索）—— 写坏 JSON 时必须看得见。
+    bad_manifests: Vec<BadManifest>,
 }
 
 /// 从 `data_dir/plugins` 重新发现清单 → 脊柱，并把同源条目投影进插件名录。
@@ -161,6 +180,16 @@ struct PluginReload {
 /// 现语义：逐条 `replace`（清单没变的 id **全程可派发**），
 /// 只摘「新集合里已不存在」的 id ⇒ 只有**真被删掉**的能力才会消失。
 ///
+/// ## 2026-10-20 追加：「清单写坏 ⇒ 该能力保活」
+///
+/// 解析层跳过**写坏**的清单 ⇒ 该 id 不在新集合里 ⇒ 若不额外处理，它会被
+/// 当成「已删除」而摘掉 ⇒ **一次编辑事故就能打掉正在服役的能力**。
+/// ⇒ 解析层回传「坏文件 ⇒ id 线索」⇒ 本函数把它当**保留清单**交给枢纽
+/// ⇒ 旧执行器继续服役，并在响应里**如实**上报（`kept` + `bad_manifests`）。
+///
+/// **「文件被删掉」必须照常消失**：被删的文件不在目录里 ⇒ 解析层**不给**
+/// 线索 ⇒ 它不进保留清单 ⇒ 照常被摘。⇒ 「写坏」与「删掉」是两条不同的路径。
+///
 /// 换下来的旧执行器进**回滚栈** ⇒ `/v1/capabilities/rollback` 可换回上一版。
 fn reload_manifest_plugins(data_dir: &std::path::Path) -> Result<PluginReload, String> {
     use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::replace_crystal_plugin_records;
@@ -170,18 +199,26 @@ fn reload_manifest_plugins(data_dir: &std::path::Path) -> Result<PluginReload, S
     let source = ManifestDirSource::under_data_dir(data_dir);
     // 解析一次，两个消费方（脊柱 + 名录）共用同一份快照（不扫第二遍目录）。
     let entries = source.entries();
-    // 解析不了的清单文件（如实上报，不只进日志）。
-    let bad_manifests: Vec<(String, String)> = source
-        .scan_report()
-        .into_iter()
-        .filter_map(|(name, r)| match r {
-            Err(reason) => Some((name, reason)),
-            Ok(_) => None,
-        })
-        .collect();
+    // 逐文件扫描结果：解析不了的清单（如实上报，不只进日志）
+    // + **保留清单**（写坏 ⇒ 旧执行器继续服役）。
+    let mut bad_manifests: Vec<BadManifest> = Vec::new();
+    let mut keep_ids: Vec<String> = Vec::new();
+    for row in source.scan_report() {
+        if let Err(reason) = row.result {
+            if let Some(id) = row.name_hint.clone() {
+                keep_ids.push(id);
+            }
+            bad_manifests.push(BadManifest {
+                file: row.file,
+                reason,
+                id_hint: row.name_hint,
+            });
+        }
+    }
 
-    // 事务化热替换：先换后摘 ⇒ 无 fail-closed 窗口。
-    let outcome = CapabilityHub::reload_plugin_entries(entries.clone());
+    // 事务化热替换：先换后摘 ⇒ 无 fail-closed 窗口；
+    // `keep_ids` 里的 id **不进** stale 摘除名单 ⇒ 写坏的那条**保活**。
+    let outcome = CapabilityHub::reload_plugin_entries_keeping(entries.clone(), &keep_ids);
 
     // 被换下的旧版本 → 回滚栈（旧版本可回滚，ADR P0 硬验收）。
     let mut failures: Vec<(String, String)> = outcome
@@ -196,7 +233,7 @@ fn reload_manifest_plugins(data_dir: &std::path::Path) -> Result<PluginReload, S
     }
     // 能力被**彻底移除**（清单里删了）⇒ 清掉它的回滚栈历史。
     //
-    // ⛔ 不清会出两个真问题（非作者读 2026-10-20 实证）：
+    // 不清会出两个真问题（非作者读 2026-10-20 实证）：
     // ① `rollback_ready` 上报数把**已删能力**算进去（失真）；
     // ② 回滚栈里的 `Arc<dyn CapabilityExecutor>` 永远吊着 ⇒ **内存无界**；
     // ③（历史缺陷，已在 `nt_rollback::rollback` 里加守卫）回滚会**复活**已删能力。
@@ -205,12 +242,28 @@ fn reload_manifest_plugins(data_dir: &std::path::Path) -> Result<PluginReload, S
     }
 
     // 名录投影（进程内插件名录）：同源条目，id 与脊柱逐字一致。
-    let records = entries.iter().map(manifest_plugin_record).collect();
+    //
+    // **被保留的能力也要留在名录里**：它还在服役（脊柱里仍有执行器），
+    //    名录里却查不到 ⇒ 上报与事实不符（`/capabilities` 的 `crystal_plugins`
+    //    会漏掉它）。⇒ 用脊柱里的描述补一条记录（脊柱是唯一真源）。
+    let mut records: Vec<_> = entries
+        .iter()
+        .map(|e| manifest_plugin_record(&e.descriptor))
+        .collect();
+    if !outcome.kept.is_empty() {
+        let descs = CapabilityHub::descriptors().unwrap_or_default();
+        for id in outcome.kept.iter() {
+            if let Some(d) = descs.iter().find(|d| &d.id == id) {
+                records.push(manifest_plugin_record(d));
+            }
+        }
+    }
     let registry_failures = replace_crystal_plugin_records(records);
 
     Ok(PluginReload {
         applied: outcome.applied.len(),
         removed: outcome.removed.len(),
+        kept: outcome.kept,
         superseded: outcome.superseded.len(),
         failures,
         registry_failures,
@@ -662,7 +715,7 @@ async fn handle_health(
 ///
 /// 契约：`{ "id": "<tree id>", "input": <任意 JSON> }`
 /// ⇒ `{ ok, id, executed, output | error }`。
-/// ⛔ 失败一律 `ok:false` 并给出**分类原因**；绝不以空结果冒充成功
+/// 失败一律 `ok:false` 并给出**分类原因**；绝不以空结果冒充成功
 ///   （与 `run_capability_call` 的 fail-closed 一致）。
 async fn handle_capability_invoke(
     axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
@@ -694,7 +747,7 @@ async fn handle_capability_invoke(
         .unwrap_or_else(|| serde_json::json!({}));
 
     // 准入 = 市场清单 **或** 脊柱已登记（含 `plugin::` 热插件）。
-    // ⛔ 此前只认编译期清单 ⇒ 插件明明在脊柱里也被 404（B3）。
+    // 此前只认编译期清单 ⇒ 插件明明在脊柱里也被 404（B3）。
     ensure_trade_dispatchers();
     let entry = nt_core_capability_tree::market::manifest_entry(&id);
     let in_spine = match nt_core_capability_tree::nt_hub::CapabilityHub::contains(&id) {
@@ -723,7 +776,7 @@ async fn handle_capability_invoke(
     }
 
     // S2 迁移（2026-10-09）：`dispatch::dispatch` → `spine::dispatch`（口径统一，非行为变更）。
-    // ⛔ 迁移后若 id 只在派发表不在脊柱 ⇒ `Ok(None)`，而下方 `Ok(None)` 臂
+    // 迁移后若 id 只在派发表不在脊柱 ⇒ `Ok(None)`，而下方 `Ok(None)` 臂
     //    **已 fail-closed**（404 + `executed:false`），不会静默成功。
     let dispatched = nt_core_capability_tree::spine::dispatch(
         &id,
@@ -738,7 +791,7 @@ async fn handle_capability_invoke(
             )
                 .into_response()
         }
-        // ⛔ 本进程也没有实现 ⇒ fail-closed，并把清单声称的可执行性如实带回
+        // 本进程也没有实现 ⇒ fail-closed，并把清单声称的可执行性如实带回
         //    （运行时插件没有清单条目 ⇒ 标 `runtime-unregistered`，不冒充可执行）。
         Ok(None) => {
             let declared = entry
@@ -757,10 +810,10 @@ async fn handle_capability_invoke(
         Ok(Some(f)) => f,
     };
 
-    // ⛔⛔ 这里**不能**用 `block_on_dispatch`：本 handler 已在 axum 的 tokio
+    // 这里**不能**用 `block_on_dispatch`：本 handler 已在 axum 的 tokio
     //    runtime 内，`block_on` 会 panic（`Cannot start a runtime from within a
     //    runtime`），既有实现正是因此直接返回
-    //    「已在 async runtime 内，⛔ 不能 block_on」⇒ 端点形同虚设。
+    //    「已在 async runtime 内，不能 block_on」⇒ 端点形同虚设。
     //    ⇒ 异步宿主就该**直接 await**（`DispatchFn` 的 future 是 `Send`）。
     //    顺带加真实超时，避免一个卡死能力挂住整个 HTTP 连接。
     const CAPABILITY_INVOKE_TIMEOUT_MS: u64 = 120_000;
@@ -919,12 +972,12 @@ async fn handle_capabilities(
     }
     let (ids, degraded) = state.pool_view();
     let memory_read = neotrix_memory_available();
-    // ⛔ `hot_reload` 的真实含义（2026-10-08 修正）：它**只**重载 LLM provider 池
+    // `hot_reload` 的真实含义（2026-10-08 修正）：它**只**重载 LLM provider 池
     //    （`handle_reload` 走 `load_file` + `build_pool`），**不**重载能力/插件。
     //    此前此处笼统写 `true`，会被读成「能力插件也能热插拔」——那是假的。
     //    ⇒ 拆成两个字段，各自说清边界。
     //
-    // ⚠️ 必须**先**幂等注册派发器再统计：否则本进程刚起时 `dispatchable_now`
+    // 必须**先**幂等注册派发器再统计：否则本进程刚起时 `dispatchable_now`
     //    恒为空（注册只在 invoke 路径里发生）⇒ 上报与事实不符，正是本轮在治的病。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     // 能力 id = 市场清单 ∪ 脊柱（`plugin::` 热插件也必须在 ids 里，
@@ -941,7 +994,7 @@ async fn handle_capabilities(
     // 「有没有 fn 指针」——后者不问健康，会把**已挂掉**的能力报成可调。
     let spine = nt_core_capability_tree::spine::global_spine();
     let dispatchable: Vec<String> = match spine.lock() {
-        // ⛔ 不用 `expect`：本函数是 HTTP 处理器，锁中毒时 `panic` 会**打挂整个 serve 进程**，
+        // 不用 `expect`：本函数是 HTTP 处理器，锁中毒时 `panic` 会**打挂整个 serve 进程**，
         //    而这条端点的全部价值只是「列一遍可派发能力」。取不到就报空列表 + 记日志，
         //    让调用方看到「暂时查不到」，而不是让整个服务消失。
         Err(_) => {
@@ -1000,12 +1053,15 @@ async fn handle_capabilities(
 ///
 /// 语义（2026-10-20 改）：**先换后摘**的事务化热替换 ⇒ 清单没变的 id
 /// 全程可派发（无 fail-closed 窗口）；只有清单里**不再出现**的能力才消失。
-/// ⚠️ 「不再出现」含**清单写坏**（解析层跳过坏文件 ⇒ 该 id 不在新集合里
-/// ⇒ 被摘）；**同层其他能力不受牵连**，但「坏清单保活」未做（见 ADR §7 诚实缺口）。
+/// 「不再出现」分两种，**处置不同**（2026-10-20 追加）：
+/// - **清单写坏**（解析层跳过坏文件）⇒ 该 id **保活**（旧执行器继续服役）
+///   ⇒ 响应 `kept` 如实列出被保住的 id，`bad_manifests` 给出文件与原因；
+/// - **清单被删了**（文件不在目录里 ⇒ 没有线索）⇒ 该 id **照常消失**
+///   ⇒ 响应 `removed` 如实列出。
 /// 被换下的旧版本入**回滚栈** ⇒ 可用 `/v1/capabilities/rollback` 换回；
 /// 能力被彻底移除时**清掉**其回滚栈历史（否则已删能力会被回滚复活）。
 ///
-/// ⛔ **市场清单热更失败 ⇒ 旧清单原封不动**（fail-closed：不得把「已上架能力」
+/// **市场清单热更失败 ⇒ 旧清单原封不动**（fail-closed：不得把「已上架能力」
 /// 悄悄变成「没上架」）；失败原因在响应的 `market.error` 里。
 async fn handle_capabilities_reload(
     axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
@@ -1033,7 +1089,12 @@ async fn handle_capabilities_reload(
             let bad_json: Vec<serde_json::Value> = reload
                 .bad_manifests
                 .iter()
-                .map(|(name, reason)| serde_json::json!({ "file": name, "reason": reason }))
+                .map(|b| serde_json::json!({
+                    "file": b.file,
+                    "reason": b.reason,
+                    // 该文件**可能**对应哪个 id；`null` = 无法确定 ⇒ **未保活**。
+                    "id_hint": b.id_hint,
+                }))
                 .collect();
             let (market_entries, market_error) = match &market {
                 Ok(n) => (*n, serde_json::Value::Null),
@@ -1047,8 +1108,13 @@ async fn handle_capabilities_reload(
                     && reload.registry_failures.is_empty()
                     && reload.bad_manifests.is_empty()
                     && market.is_ok(),
+                // 本次**换上**的 id 数（跑的是新执行器）。
                 "applied": reload.applied,
+                // 本次**摘除**的 id 数（清单被删了 ⇒ 能力真的没了）。
                 "removed": reload.removed,
+                // 本次**保留**的 id（清单写坏 ⇒ 旧执行器继续服役；跑的是旧版）。
+                // 与 `applied` 严格区分：保留 ≠ 换新。
+                "kept": reload.kept,
                 "superseded": reload.superseded,
                 "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
                 "failures": failures_json,
@@ -1089,7 +1155,7 @@ async fn handle_capabilities_reload(
 /// 语义：回滚栈里存的是**热替换时换下来的旧执行器**；换回走
 /// `Spine::replace`（事务化）⇒ 换回期间该能力**始终有执行器**。
 /// 被换下的当前版本压回栈顶 ⇒ **回滚可逆**（再调一次即前滚）。
-/// ⛔ **已从脊柱摘掉的能力不得被复活**（守卫在 `nt_rollback::rollback` 里）。
+/// **已从脊柱摘掉的能力不得被复活**（守卫在 `nt_rollback::rollback` 里）。
 async fn handle_capabilities_rollback(
     axum::extract::State(state): axum::extract::State<Arc<CrystalState>>,
     headers: HeaderMap,
@@ -1608,7 +1674,7 @@ fn write_back_experience(goal: &str, output: &str, model_used: &str, steps: usiz
         "steps": steps,
     });
     let path = std::path::PathBuf::from(format!("{home}/.neotrix/audit_neobot_crystal.jsonl"));
-    // ⚠️ 此处原有**三处**静默失败叠加（本轮 `.ok()` 分诊 + opener 放宽后发现）：
+    // 此处原有**三处**静默失败叠加（本轮 `.ok()` 分诊 + opener 放宽后发现）：
     //   ① `if let Ok(..)` 打开失败 ⇒ 审计记录**静默跳过**
     //   ② `let _written` 把写入错误**丢弃**
     //   ③ `unwrap_or_default()` 序列化失败 ⇒ 写出**空串**，
@@ -1637,7 +1703,7 @@ fn write_back_experience(goal: &str, output: &str, model_used: &str, steps: usiz
 /// → coordinator 只读规划 → web_search/web_fetch → workspace 读写/bash
 /// （越狱拒绝进 trace）。单步失败只进 trace 不中断；`max_steps` 耗尽即停。
 ///
-/// ⛔ 本循环**故意不**复用 `NtCrystalTaskLoop`（2026-10-10 定）：
+/// 本循环**故意不**复用 `NtCrystalTaskLoop`（2026-10-10 定）：
 /// 三条任务循环分属三个信任级，不可合并（合并即制造越权执行）：
 ///
 /// - `ntcode` / TUI → `NtCrystalTaskLoop`：用户在键盘前，FullAuto 可行，
@@ -2265,7 +2331,7 @@ fn cli_capability_call(args: Vec<String>) -> Option<Result<(), String>> {
     Some(run_capability_call(&id, &payload))
 }
 
-/// 真实调用一个已上架能力，并把**失败按类打印**（⛔ 绝不以空结果冒充成功）。
+/// 真实调用一个已上架能力，并把**失败按类打印**（绝不以空结果冒充成功）。
 fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
     // S4（2026-10-09）：派发实现改道脊柱单存储，`dispatch::dispatch` 已迁入
     // `spine::dispatch`（签名不变：id/input/session → Result<Option<future>>）。
@@ -2276,18 +2342,28 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
         .map_err(|e| format!("参数不是合法 JSON: {e}"))?;
 
     // 准入 = 市场清单 **或** 脊柱已登记（含 `plugin::` 热插件）。
-    // ⛔ 与 HTTP `/v1/capabilities/invoke` 同口径：只认清单会让 CLI 对
+    // 与 HTTP `/v1/capabilities/invoke` 同口径：只认清单会让 CLI 对
     //    脊柱里明明存在的插件报「未上架」（B3）。
     ensure_trade_dispatchers();
     // DataCell 不在市场清单、走 `data-cell::` 命名空间；CLI 路径同样要装载，
     // 否则会出现「HTTP 能调、CLI 说未上架」的第二套口径。
     {
         use neotrix::l5_cognition::nt_crystal_core::plugins::nt_data_cell::{
-            cell_manifest_dir, register_data_cells,
+            cell_manifest_dir, register_data_cells_report,
         };
         if let Some(dir) = cell_manifest_dir() {
-            let (_, failures) = register_data_cells(&dir);
-            for failure in failures {
+            // 三态如实上报（2026-10-20 并行轮）：`loaded` / `rejected`（校验失败或
+            // `H_cache` 配额整批拒绝）/ `failed`（脊柱登记失败）—— 旧二元组口径
+            // 把「被拒」与「登记失败」混在一起，看不出配额是否在拦人。
+            let report = register_data_cells_report(&dir);
+            eprintln!(
+                "nt_crystal_serve: DataCell 清单 {} → 装载 {}，被拒 {}，登记失败 {}",
+                dir.display(),
+                report.loaded,
+                report.rejected,
+                report.failed
+            );
+            for failure in &report.failures {
                 eprintln!("nt_crystal_serve: DataCell 登记失败 {failure}");
             }
         }
@@ -2323,7 +2399,7 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
 
 /// 在**同步**上下文里 drive 派发 future。
 ///
-/// ⛔ 已在 tokio runtime 内则**拒绝**：此时 `block_on` 会 panic
+/// 已在 tokio runtime 内则**拒绝**：此时 `block_on` 会 panic
 /// （`Cannot start a runtime from within a runtime`）。
 fn block_on_dispatch<T>(
     fut: std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'static>>,
@@ -2340,7 +2416,7 @@ fn block_on_dispatch<T>(
 }
 
 fn real_main() -> Result<(), String> {
-    // ⭐ 进程外**真实调用**能力（P0.6 的正确落点）。
+    // 进程外**真实调用**能力（P0.6 的正确落点）。
     //
     //为什么落在这里而不是 `neobot` CLI：`neotrix-neobot` 的依赖里**没有 core**
     //（方向是 `core -> neotrix-neobot`）⇒ 那个二进制内**不存在**任何派发实现。
@@ -2351,7 +2427,7 @@ fn real_main() -> Result<(), String> {
         return rest;
     }
     // 晶体插件登记（2026-10-09 内核/插件分离；2026-10-20 P0/B2 全量）：
-    // `register_all_crystal_plugins` 是**唯一登记点**（71 个），⛔ 不在本文件
+    // `register_all_crystal_plugins` 是**唯一登记点**（71 个），不在本文件
     // 手写 2 个 —— 手写数组就是漂移源（serve 2 / nt_capabilities 3 已实证）。
     // 登记失败只记日志不中断启动 —— 插件缺席 ≠ 服务不可用（fail-open 启动，
     // fail-closed 上报：没登记者不在 `crystal_plugins` 里出现）。
@@ -2366,9 +2442,10 @@ fn real_main() -> Result<(), String> {
     match reload_manifest_plugins(&plugin_data_dir) {
         Ok(reload) => {
             eprintln!(
-                "nt_crystal_serve: 插件清单 {} → 换上 {}，摘除 {}，旧版入栈 {}，失败 {}，名录失败 {}",
+                "nt_crystal_serve: 插件清单 {} → 换上 {}，保留 {}，摘除 {}，旧版入栈 {}，失败 {}，名录失败 {}",
                 plugin_data_dir.join("plugins").display(),
                 reload.applied,
+                reload.kept.len(),
                 reload.removed,
                 reload.superseded,
                 reload.failures.len(),
@@ -2377,8 +2454,22 @@ fn real_main() -> Result<(), String> {
             for (id, reason) in &reload.failures {
                 eprintln!("nt_crystal_serve: 清单登记失败 {id}: {reason}");
             }
-            for (name, reason) in &reload.bad_manifests {
-                eprintln!("nt_crystal_serve: 清单解析失败 {name}: {reason}");
+            for b in &reload.bad_manifests {
+                // 「保留」= 清单写坏 ⇒ 旧执行器继续服役；`id_hint = None` ⇒
+                // 无法确定该保哪条 ⇒ **不保活**（fail-closed）。
+                match &b.id_hint {
+                    Some(id) => eprintln!(
+                        "nt_crystal_serve: 清单解析失败 {}（线索 {id}）: {}",
+                        b.file, b.reason
+                    ),
+                    None => eprintln!(
+                        "nt_crystal_serve: 清单解析失败 {}（无法确定 id ⇒ 未保活）: {}",
+                        b.file, b.reason
+                    ),
+                }
+            }
+            for id in &reload.kept {
+                eprintln!("nt_crystal_serve: 清单写坏 ⇒ 保留旧执行器 {id}");
             }
             for f in &reload.registry_failures {
                 eprintln!("nt_crystal_serve: 名录登记失败 {f}");
@@ -2393,17 +2484,19 @@ fn real_main() -> Result<(), String> {
     // 清单是数据、执行器是同模块 Rust；两者同源，避免“schema 绿了但没人执行”。
     {
         use neotrix::l5_cognition::nt_crystal_core::plugins::nt_data_cell::{
-            cell_manifest_dir, register_data_cells,
+            cell_manifest_dir, register_data_cells_report,
         };
         match cell_manifest_dir() {
             Some(dir) => {
-                let (loaded, failures) = register_data_cells(&dir);
+                let report = register_data_cells_report(&dir);
                 eprintln!(
-                    "nt_crystal_serve: DataCell 清单 {} → 脊柱登记 {loaded}，失败 {}",
+                    "nt_crystal_serve: DataCell 清单 {} → 装载 {}，被拒 {}，登记失败 {}",
                     dir.display(),
-                    failures.len()
+                    report.loaded,
+                    report.rejected,
+                    report.failed
                 );
-                for failure in failures {
+                for failure in &report.failures {
                     eprintln!("nt_crystal_serve: DataCell 登记失败 {failure}");
                 }
             }
@@ -2559,7 +2652,7 @@ mod tests {
     /// 只测单段（如 `discover_into_spine`）会漏掉「名录侧没接」或「ids 不并集」
     /// 这两类已发生过的断点，故此处跑完整组合。
     ///
-    /// ⚠️ 语义已改（2026-10-20）：reload 从「先摘后登」改成「**先换后摘**」
+    /// 语义已改（2026-10-20）：reload 从「先摘后登」改成「**先换后摘**」
     /// ⇒ 二次 reload **不再**把上一条 `plugin::` 摘掉（`removed == 0`），
     /// 而是原地替换（`superseded == 1`，旧版入回滚栈）。
     #[test]
@@ -2769,7 +2862,180 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// ⛔ **已删除的能力不得被回滚「复活」**（非作者读 2026-10-20 实证的缺陷，已修）。
+    /// 单次 poll 的极简 executor（`EngineExecutor::execute` 内部是**阻塞**调用
+    /// —— 同步等子进程 ⇒ 一次 poll 即跑完）。
+    ///
+    /// 用 `Waker::noop()`（Rust 1.85 稳定）而非手写 `RawWaker` ——
+    /// 后者需 `unsafe`，会被 `#![forbid(unsafe_code)]` 正确拦下
+    /// （与 `neotrix-neobot` 侧同款）。
+    fn block_on<T>(fut: nt_core_capability_tree::dispatch::BoxFuture<'static, T>) -> T {
+        let mut fut = fut;
+        let waker = std::task::Waker::noop();
+        let mut cx = std::task::Context::from_waker(waker);
+        match fut.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(v) => v,
+            std::task::Poll::Pending => {
+                panic!("测试 executor 只 poll 一次；被测 future 竟然 Pending")
+            }
+        }
+    }
+
+    /// **对照判据**：清单**写坏** ⇒ 该能力**保活**（旧执行器继续服役），
+    /// 且响应里**如实**列出被保住的 id。
+    ///
+    /// 为什么文件名必须与清单里的 `name` 一致（`t_keep_echo.json` /
+    /// `name = t_keep_echo`）：解析层对「JSON 语法坏」的文件**只能**靠
+    /// 文件名推断 id ⇒ 它用「目录内『文件名 stem == 清单 name』这条约定
+    /// 是否被证伪」来判定可信度。文件名与 `name` 不一致 ⇒ 约定被证伪 ⇒
+    /// **不给线索 ⇒ 不保活**（fail-closed，见 `neotrix-neobot` 同名用例）。
+    #[test]
+    fn 清单写坏时能力保活且如实上报() {
+        let _g = plugin_guard();
+        let dir = std::env::temp_dir().join(format!(
+            "nt_crystal_serve_keep_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(&plugins).expect("mkdir plugins");
+        let manifest = plugins.join("t_keep_echo.json");
+        std::fs::write(
+            &manifest,
+            serde_json::json!({
+                "name": "t_keep_echo",
+                "description": "保活 v1",
+                "command": "cat",
+                "args": []
+            })
+            .to_string(),
+        )
+        .expect("write manifest");
+
+        let id = "plugin::t_keep_echo";
+        let first = reload_manifest_plugins(&dir).expect("首次装载");
+        assert_eq!(first.applied, 1, "{:?}", first.failures);
+        assert!(first.kept.is_empty(), "首次装载没有保活项: {:?}", first.kept);
+        assert!(
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "清单必须进脊柱"
+        );
+
+        // 写坏清单（模拟「正在编辑，JSON 少个逗号」）⇒ reload。
+        std::fs::write(&manifest, "{ 不是合法 JSON").expect("break manifest");
+        let second = reload_manifest_plugins(&dir).expect("坏清单后 reload");
+        assert_eq!(second.bad_manifests.len(), 1, "坏清单必须被如实上报: {:?}", second.bad_manifests);
+        assert_eq!(
+            second.bad_manifests[0].file, "t_keep_echo.json",
+            "坏清单要报出是哪个文件: {:?}",
+            second.bad_manifests
+        );
+        assert_eq!(
+            second.kept,
+            vec![id.to_owned()],
+            "⛔ 清单写坏 ⇒ 该能力必须**保活**（旧执行器继续服役）: {:?}",
+            second.kept
+        );
+        assert_eq!(second.removed, 0, "写坏不是删除 ⇒ 不该有任何摘除: {:?}", second);
+        assert!(
+            second.applied == 0,
+            "⛔ 保留 ≠ 换新：写坏的清单没换上任何东西: {:?}",
+            second
+        );
+        assert!(
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "⛔ 写坏的清单不许把正在服役的能力摘掉"
+        );
+        // 仍**可调用**（跑的是旧执行器，不是「标记还在」）。
+        let fut = nt_core_capability_tree::nt_hub::CapabilityHub::invoke_required(
+            id,
+            serde_json::json!({"op": "run", "args": {"k": "v"}}),
+            "test:reload-keep",
+        )
+        .expect("保活的能力必须仍能派发");
+        let out = block_on(fut).expect("cat 应回显");
+        assert_eq!(out["k"], "v", "保活的能力必须仍能真的跑起来");
+        // 名录里也必须还在（上报与事实相符）。
+        assert!(
+            neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids()
+                .iter()
+                .any(|x| x == id),
+            "⛔ 保活的能力必须仍在进程内名录里（否则上报与事实不符）"
+        );
+
+        // 清场。
+        let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        nt_core_capability_tree::nt_rollback::forget(id);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **对照判据（另一半）**：清单**被删掉** ⇒ 该能力**照常消失**。
+    ///
+    /// 与上一个用例构成一对：写坏 ⇒ 保活；删掉 ⇒ 消失。
+    /// ⇒ 「写坏」与「删掉」必须走**两条不同的路径**。
+    #[test]
+    fn 清单删掉时能力消失() {
+        let _g = plugin_guard();
+        let dir = std::env::temp_dir().join(format!(
+            "nt_crystal_serve_gone_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(&plugins).expect("mkdir plugins");
+        let manifest = plugins.join("t_gone_echo.json");
+        std::fs::write(
+            &manifest,
+            serde_json::json!({
+                "name": "t_gone_echo",
+                "description": "会消失的能力",
+                "command": "cat",
+                "args": []
+            })
+            .to_string(),
+        )
+        .expect("write manifest");
+
+        let id = "plugin::t_gone_echo";
+        let first = reload_manifest_plugins(&dir).expect("首次装载");
+        assert_eq!(first.applied, 1, "{:?}", first.failures);
+        assert!(
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "能力应在脊柱里"
+        );
+
+        // 删掉清单（**不是**写坏）⇒ reload。
+        std::fs::remove_file(&manifest).expect("remove manifest");
+        let second = reload_manifest_plugins(&dir).expect("删除后 reload");
+        assert_eq!(second.removed, 1, "清单被删 ⇒ 该能力必须被摘: {:?}", second);
+        assert!(
+            second.kept.is_empty(),
+            "⛔ 文件被删 ⇒ 没有线索 ⇒ 不许保活（否则删了还赖着）: {:?}",
+            second.kept
+        );
+        assert!(
+            !nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
+            "⛔ 清单被删 ⇒ 能力必须消失"
+        );
+        assert!(
+            !neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids()
+                .iter()
+                .any(|x| x == id),
+            "清单被删 ⇒ 名录里也必须摘除"
+        );
+
+        // 清场。
+        let _ = nt_core_capability_tree::nt_hub::CapabilityHub::unregister_namespace(0);
+        nt_core_capability_tree::nt_rollback::forget(id);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **已删除的能力不得被回滚「复活」**（非作者读 2026-10-20 实证的缺陷，已修）。
     ///
     /// 缺陷链：能力被摘（清单删了）⇒ 它的旧版本还留在回滚栈 ⇒
     /// 运维一次 `/v1/capabilities/rollback`（`all`）⇒ `Spine::replace` 的

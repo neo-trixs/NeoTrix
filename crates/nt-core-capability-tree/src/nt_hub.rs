@@ -8,7 +8,7 @@
 //! | 谁提供插件？ | `PluginCapabilitySource` 实现者 | 本模块**不认识**任何具体插件格式 |
 //! | 谁调能力？ | 本模块 [`CapabilityHub::invoke`] | 薄薄一层门面，**不缓存**任何状态 |
 //!
-//! ⛔ **本模块不持有状态**。它每次都问脊柱 ⇒ 于是「Hub 里说有、
+//! **本模块不持有状态**。它每次都问脊柱 ⇒ 于是「Hub 里说有、
 //! 脊柱里没有」这种不一致**在结构上不可能出现**。
 //! 历史上正是这种不一致让「已上架但调不动」成为常态（见 spine 模块头取证）。
 //!
@@ -31,7 +31,11 @@
 //!   但失败**一定**出现在报告里 ⇒ 调用方能如实知道少了谁。
 //! - 调未登记能力 ⇒ [`CapabilityHub::invoke`] 返回 `Ok(None)`，
 //!   [`CapabilityHub::invoke_required`] 返回 `Err(NotRegistered)`。
-//!   ⛔ 绝**不**退化成 `Ok(json!({}))` —— 那会把「没实现」伪装成「执行成功」。
+//!   绝**不**退化成 `Ok(json!({}))` —— 那会把「没实现」伪装成「执行成功」。
+//! - 热重载时「**清单写坏**」与「**清单被删**」是**两条不同的路径**（2026-10-20）：
+//!   写坏 ⇒ 该 id 进保留清单 ⇒ **旧执行器继续服役**（[`ReloadOutcome::kept`]）；
+//!   被删 ⇒ 解析层不给线索 ⇒ 照常摘除（[`ReloadOutcome::removed`]）。
+//!   保活一个**错的** id = 复活别人 ⇒ 线索拿不准时**不给**（fail-closed）。
 
 use std::sync::Arc;
 
@@ -108,17 +112,31 @@ impl From<SpineError> for HubError {
 ///
 /// 1. **换**：逐条 `replace`（单次 `BTreeMap::insert`，不可能中途失败）
 ///    ⇒ 清单没变的 id **始终有执行器**，不存在空窗；
-/// 2. **摘**：只摘「新集合里已不存在」的 `plugin::` id
-///    ⇒ 只有**真的被删掉**的能力才会消失。
+/// 2. **摘**：只摘「新集合里已不存在、且**未被要求保留**」的 `plugin::` id
+///    ⇒ 只有**真的被删掉**的能力才会消失；**清单写坏**的那条由
+///    [`ReloadOutcome::kept`] 单独记账（见下）。
 ///
 /// 换下来的**旧执行器**由 [`ReloadOutcome::superseded`] 带走 ——
 /// 它是回滚的原材料（见 [`crate::nt_rollback`]）。
+///
+/// # 三种结果必须能区分开（2026-10-20 新增 `kept`）
+///
+/// | 字段 | 含义 | 跑的是谁 |
+/// |---|---|---|
+/// | [`ReloadOutcome::applied`] | **本次换上** | 新执行器 |
+/// | [`ReloadOutcome::kept`] | **本次保留**（清单写坏 ⇒ 旧执行器继续服役） | **旧**执行器 |
+/// | [`ReloadOutcome::removed`] | **本次摘除**（清单被删了） | 无（能力消失）|
+///
+/// `kept` **不得**混进 `applied` / `superseded`：保留的 id 跑的还是**旧版**
+/// 执行器，把它报成「换上了」就是**撒谎**（调用方会以为新行为已生效）。
 #[derive(Default)]
 pub struct ReloadOutcome {
     /// 成功换上的 id（新登记 + 原地替换，按传入顺序）。
     pub applied: Vec<String>,
-    /// 被摘掉的旧 id（新集合里已不存在）。
+    /// 被摘掉的旧 id（新集合里已不存在、且未被要求保留）。
     pub removed: Vec<String>,
+    /// **本次保留**的 id（清单写坏 ⇒ 旧执行器继续服役；**不在** `applied` 里）。
+    pub kept: Vec<String>,
     /// 失败明细 —— 如实上报，不吞任何一条。
     pub failures: Vec<HubFailure>,
     /// 被换下的**旧执行器**（= 可回滚的上一版）。
@@ -132,6 +150,7 @@ impl std::fmt::Debug for ReloadOutcome {
         f.debug_struct("ReloadOutcome")
             .field("applied", &self.applied)
             .field("removed", &self.removed)
+            .field("kept", &self.kept)
             .field("failures", &self.failures)
             .field(
                 "superseded",
@@ -303,13 +322,54 @@ impl CapabilityHub {
     /// - **换**：`replace` 逐条进行 ⇒ 清单没变的 id **全程可派发**；
     /// - **摘**：只摘「新集合里已不存在」的 `plugin::` id
     ///   ⇒ **同层其他能力不受牵连**（一条坏清单不会连累整层）；
-    ///   ⚠️ 但**坏清单那条本身会被摘掉**（解析层没回传失败文件的 id ⇒
-    ///   它不在新集合里 ⇒ 视同「已删除」）。要「坏清单保活」需解析层回传
-    ///   id 线索 —— 未做，见交接件 §3.1 的诚实缺口；
+    ///   **坏清单那条本身**（解析层跳过 ⇒ 不在新集合里）**会被摘掉** ——
+    ///   要「坏清单保活」请用 [`CapabilityHub::reload_plugin_entries_keeping`]
+    ///   把「坏文件 ⇒ id 线索」传进来（线索的推断规则与局限见
+    ///   `neotrix-neobot::nt_capability_hub`）；
     /// - **失败不中断整批**（一个坏插件不该让好插件一起消失），但失败必进
     ///   [`ReloadOutcome::failures`]；
     /// - 换下来的旧执行器进 [`ReloadOutcome::superseded`] ⇒ 回滚的原材料。
+    ///
+    /// 本函数**不保留**任何 id（等价于 `reload_plugin_entries_keeping(entries, &[])`），
+    /// 保留语义是**显式**传入的 —— 避免「默认保活」把「清单被删」也变成保活。
     pub fn reload_plugin_entries(entries: Vec<PluginCapabilityEntry>) -> ReloadOutcome {
+        Self::reload_plugin_entries_keeping(entries, &[])
+    }
+
+    /// 同 [`CapabilityHub::reload_plugin_entries`]，但额外接受一份**保留清单**。
+    ///
+    /// # 保留语义（2026-10-20：「清单写坏 ≠ 能力被删」）
+    ///
+    /// `keep_ids` 里的 id **不进** stale 摘除名单 ⇒ 即使本次清单里没有它们，
+    /// **旧执行器继续服役**（该能力不消失）。
+    ///
+    /// 为什么需要：解析层会跳过**写坏**的清单（如 JSON 少个逗号，正在编辑中）
+    /// ⇒ 该 id 不在新集合里 ⇒ 旧语义下被当成「已删除」而摘掉
+    /// ⇒ **一次编辑事故就能把正在服役的能力打掉**。
+    /// ⇒ 宿主把「坏文件 ⇒ id 线索」传进来 ⇒ 旧执行器继续服役，
+    /// 同时响应里如实上报（哪个文件坏了、为什么、哪条被保住了）。
+    ///
+    /// **「文件被删掉」必须照常消失**：被删的文件根本不在目录里 ⇒
+    /// 解析层不会为它产生线索 ⇒ 它**不在** `keep_ids` ⇒ 照常进 stale 名单。
+    /// ⇒ 「写坏」与「删掉」因此是**两条不同的路径**。
+    ///
+    /// # 保留清单必须可信
+    ///
+    /// 保活一个**错的** id = 复活一个不该在的能力（= 复活别人）。
+    /// ⇒ 线索的推断规则与**局限**定义在 `neotrix-neobot::nt_capability_hub`
+    /// （文件名 stem 推断 + 目录内「文件名↔id 一一对应」约定的自校验）；
+    /// 拿不准时**不给线索** ⇒ 该 id 照常按「消失」处理（fail-closed）。
+    ///
+    /// # 报告口径
+    ///
+    /// - 本次**换上**的 id ⇒ [`ReloadOutcome::applied`]（跑的是新执行器）；
+    /// - 本次**保留**的 id ⇒ [`ReloadOutcome::kept`]（跑的是**旧**执行器，
+    ///   不进 `applied` / `superseded`）；
+    /// - 本次**摘除**的 id ⇒ [`ReloadOutcome::removed`]。
+    pub fn reload_plugin_entries_keeping(
+        entries: Vec<PluginCapabilityEntry>,
+        keep_ids: &[String],
+    ) -> ReloadOutcome {
         let mut outcome = ReloadOutcome::default();
         let mut applied_ids: Vec<String> = Vec::with_capacity(entries.len());
         // ① 换 —— 新登记或原地替换；单条失败不中断整批。
@@ -329,12 +389,21 @@ impl CapabilityHub {
                 }),
             }
         }
-        // ② 摘 —— 只有这一步才让能力消失（新集合里已不存在的 plugin::）。
-        let stale: Vec<String> = match crate::spine::with_spine(|s| s.ids()) {
-            Ok(ids) => ids
-                .into_iter()
-                .filter(|id| is_plugin_id(id) && !applied_ids.iter().any(|a| a == id))
-                .collect(),
+        // ② 保留清单 —— 只认 `plugin::` 命名空间（非插件 id 不受本函数影响）。
+        //    去重但**保持调用方顺序**（报告要可 diff）。
+        let mut keep_order: Vec<String> = Vec::new();
+        let mut keep_set: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for id in keep_ids {
+            if !is_plugin_id(id) {
+                continue;
+            }
+            if keep_set.insert(id.clone()) {
+                keep_order.push(id.clone());
+            }
+        }
+        // ③ 脊柱当前 id 快照（取一次）：stale 判定与保留报告共用。
+        let live: Vec<String> = match crate::spine::with_spine(|s| s.ids()) {
+            Ok(ids) => ids,
             Err(e) => {
                 outcome.failures.push(HubFailure {
                     id: "<spine>".to_owned(),
@@ -343,6 +412,16 @@ impl CapabilityHub {
                 Vec::new()
             }
         };
+        // ④ 摘 —— 只有这一步才让能力消失（新集合里已不存在、且未被要求保留的 plugin::）。
+        let stale: Vec<String> = live
+            .iter()
+            .filter(|id| {
+                is_plugin_id(id)
+                    && !applied_ids.iter().any(|a| a == *id)
+                    && !keep_set.contains(*id)
+            })
+            .cloned()
+            .collect();
         for id in stale {
             match Self::unregister(&id, 0) {
                 Ok(()) => outcome.removed.push(id),
@@ -352,12 +431,23 @@ impl CapabilityHub {
                 }),
             }
         }
+        // ⑤ 保留报告 —— 只报「本次没换上、且此刻仍在脊柱里」的保留 id。
+        //    保留 ≠ 换新：跑的还是旧执行器，故不进 `applied` / `superseded`。
+        for id in keep_order {
+            if applied_ids.iter().any(|a| a == &id) {
+                // 本次已经换上新版本 ⇒ 它不是「保留」的那条。
+                continue;
+            }
+            if live.iter().any(|l| l == &id) {
+                outcome.kept.push(id);
+            }
+        }
         outcome
     }
 
     /// 拔除单条能力（热插拔的「拔」）。`drain_ms = 0` 表示不等在途调用。
     ///
-    /// ⛔ 内层 `SpineError::NotFound` **必须**回传：写成
+    /// 内层 `SpineError::NotFound` **必须**回传：写成
     ///    `with_spine(..)?; Ok(())` 会只处理外层锁投毒、把「id 不存在」
     ///    静默吞成成功 ⇒ 拔除调用方再也分不清「拔掉了」和「本来就没有」。
     ///    （本模块的 `拔除后立即不可派发` 用例就是为此而设。）
@@ -370,7 +460,7 @@ impl CapabilityHub {
 
     /// 拔除**整个插件命名空间**（拔一个外部引擎的所有 op 能力）。
     ///
-    /// 返回被拔掉的 id 列表。⛔ 未登记任何插件时返回空列表而非报错 ——
+    /// 返回被拔掉的 id 列表。未登记任何插件时返回空列表而非报错 ——
     /// 「本来就没有」不是错误。
     pub fn unregister_namespace(drain_ms: u64) -> Result<Vec<String>, HubError> {
         let ids: Vec<String> = crate::spine::with_spine(|s| {
@@ -436,7 +526,7 @@ mod tests {
     use crate::dispatch::test_guard;
     use crate::spine::{CapabilityDescriptor, SpineExecutor};
 
-    /// ⛔ 本模块所有用例都碰**全局脊柱** ⇒ 必须持这把守卫串行化。
+    /// 本模块所有用例都碰**全局脊柱** ⇒ 必须持这把守卫串行化。
     ///
     /// 教训（实测）：`unregister_namespace` 会拔掉脊柱上**全部** `plugin::`
     /// 条目。并行跑时它会把兄弟用例刚登记的能力连带清掉 ⇒ 表现为
@@ -538,9 +628,9 @@ mod tests {
         unreg(&id);
     }
 
-    // ── ⛔ 变异证据 1：逐条隔离 ──────────────────────────────────────────
+    // ── 变异证据 1：逐条隔离 ──────────────────────────────────────────
 
-    /// ⛔ 变异证据：把 `discover` 改成「首条失败即整体中断」⇒ 本用例**必须变红**。
+    /// 变异证据：把 `discover` 改成「首条失败即整体中断」⇒ 本用例**必须变红**。
     ///
     /// 判据：`failures` 里那一条**之后**的 good 能力必须仍然被登记。
     #[test]
@@ -570,9 +660,9 @@ mod tests {
         unreg(&good);
     }
 
-    // ── ⛔ 变异证据 2：未登记 fail-closed ────────────────────────────────
+    // ── 变异证据 2：未登记 fail-closed ────────────────────────────────
 
-    /// ⛔ 变异证据：把 `invoke` 的 `Ok(None)` 退化成 `Ok(Some(空 JSON 成功))`
+    /// 变异证据：把 `invoke` 的 `Ok(None)` 退化成 `Ok(Some(空 JSON 成功))`
     /// ⇒ 本用例**必须变红**（`invoke` 断言 None + `invoke_required` 断言 Err）。
     #[test]
     fn 未登记能力不伪装成成功() {
@@ -594,9 +684,9 @@ mod tests {
         );
     }
 
-    // ── ⛔ 变异证据 3：拔除即失效 ────────────────────────────────────────
+    // ── 变异证据 3：拔除即失效 ────────────────────────────────────────
 
-    /// ⛔ 变异证据：让 `unregister` 变成空操作 ⇒ 本用例**必须变红**。
+    /// 变异证据：让 `unregister` 变成空操作 ⇒ 本用例**必须变红**。
     #[test]
     fn 拔除后立即不可派发() {
         let _g = guard();
@@ -615,9 +705,9 @@ mod tests {
         ));
     }
 
-    // ── ⛔ 变异证据 4：命名空间拔除只碰插件 ──────────────────────────────
+    // ── 变异证据 4：命名空间拔除只碰插件 ──────────────────────────────
 
-    /// ⛔ 变异证据：让 `unregister_namespace` 连非插件能力一起拔
+    /// 变异证据：让 `unregister_namespace` 连非插件能力一起拔
     /// ⇒ 本用例**必须变红**（原生能力必须在事后仍存在）。
     #[test]
     fn 命名空间拔除不误伤原生能力() {
@@ -770,6 +860,12 @@ mod tests {
         unreg(&p);
     }
 
+    /// 无保留清单时：解析层跳过坏清单 ⇒ 新集合里没有它 ⇒ 它被当成「消失」而摘掉。
+    /// 但**同层其他**能力必须毫发无损。
+    ///
+    /// 本用例固定的是「**没有**保留清单」时的行为（默认 fail-closed：
+    /// 没人明确说「保活」⇒ 不保活）。「写坏 ⇒ 保活」由
+    /// [`热替换_保留清单里的id不被摘除且仍可派发`] 固定。
     #[test]
     fn 热替换_清单写坏不会打趴整层() {
         let _g = guard();
@@ -777,7 +873,7 @@ mod tests {
         unreg(&p);
         let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_broken", "v1"));
         // 解析层跳过坏清单 ⇒ 新集合里没有它 ⇒ 它被当成「消失」而摘掉。
-        // ⛔ 但**同层其他**能力必须毫发无损。
+        // 但**同层其他**能力必须毫发无损。
         let q = pid("t_hub_tx_ok");
         unreg(&q);
         let _ = CapabilityHub::replace(echo_entry_v("t_hub_tx_ok", "v1"));
@@ -790,6 +886,103 @@ mod tests {
         );
         unreg(&p);
         unreg(&q);
+    }
+
+    /// **保留清单**里的 id：不被摘除、**仍可派发**，且跑的还是**旧**版本。
+    ///
+    /// 这是「清单写坏 ≠ 能力被删」的落点：解析层跳过坏文件 ⇒ 该 id 不在
+    /// 新集合里 ⇒ 若不显式保留，它会被当成「已删除」而摘掉。
+    #[test]
+    fn 热替换_保留清单里的id不被摘除且仍可派发() {
+        let _g = guard();
+        let p = pid("t_hub_keep_a");
+        unreg(&p);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_keep_a", "v1"));
+        assert_eq!(live_version(&p).as_deref(), Some("t_hub_keep_a@v1"));
+
+        // 本次清单里没有它（解析层跳过了写坏的文件）⇒ 只有「保留清单」能救它。
+        let outcome = CapabilityHub::reload_plugin_entries_keeping(vec![], &[p.clone()]);
+        assert!(outcome.failures.is_empty(), "{outcome:?}");
+        assert!(
+            outcome.removed.is_empty(),
+            "⛔ 保留清单里的 id 绝不能被摘: {outcome:?}"
+        );
+        assert_eq!(
+            outcome.kept,
+            vec![p.clone()],
+            "⛔ 必须如实报告「本次保留」: {outcome:?}"
+        );
+        assert!(
+            !outcome.applied.contains(&p),
+            "⛔ 保留 ≠ 换新：它不在 applied 里: {outcome:?}"
+        );
+        assert!(
+            !outcome.superseded.iter().any(|(id, _)| id == &p),
+            "⛔ 保留的 id 没有新版本 ⇒ 不该有 superseded: {outcome:?}"
+        );
+        assert!(
+            CapabilityHub::contains(&p).unwrap_or(false),
+            "⛔ 保留的能力必须仍在脊柱里"
+        );
+        assert_eq!(
+            live_version(&p).as_deref(),
+            Some("t_hub_keep_a@v1"),
+            "⛔ 保留 ⇒ 跑的还是**旧**版本（不是新版本）"
+        );
+        // 仍可派发（不是「标记还在」）。
+        let fut = CapabilityHub::invoke_required(&p, serde_json::json!({"k": 1}), "s")
+            .expect("保留的能力必须仍能派发");
+        let out = block_on(fut).expect("echo 应成功");
+        assert_eq!(out["k"], 1);
+        unreg(&p);
+    }
+
+    /// **不在**保留清单的 id 照常被摘（保留不是「全都留下」）。
+    #[test]
+    fn 热替换_不在保留清单的id照常被摘() {
+        let _g = guard();
+        let keep = pid("t_hub_keep_b");
+        let gone = pid("t_hub_keep_c");
+        unreg(&keep);
+        unreg(&gone);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_keep_b", "v1"));
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_keep_c", "v1"));
+
+        let outcome = CapabilityHub::reload_plugin_entries_keeping(vec![], &[keep.clone()]);
+        assert_eq!(outcome.kept, vec![keep.clone()], "{outcome:?}");
+        assert_eq!(
+            outcome.removed,
+            vec![gone.clone()],
+            "⛔ 没被点名保留的 id 必须照常被摘: {outcome:?}"
+        );
+        assert!(
+            CapabilityHub::contains(&keep).unwrap_or(false),
+            "⛔ 被保留的必须还在"
+        );
+        assert!(
+            !CapabilityHub::contains(&gone).unwrap_or(false),
+            "⛔ 没被保留的必须消失"
+        );
+        unreg(&keep);
+    }
+
+    /// 保留清单里的 id **本次换上了**（同名文件被修好）⇒ 它算「换上」，
+    /// **不算**「保留」（保活的是旧版，而这里跑的是新版 ⇒ 报错就是撒谎）。
+    #[test]
+    fn 热替换_本次换上来的id不算保留() {
+        let _g = guard();
+        let p = pid("t_hub_keep_d");
+        unreg(&p);
+        let _ = CapabilityHub::replace(echo_entry_v("t_hub_keep_d", "v1"));
+        let outcome =
+            CapabilityHub::reload_plugin_entries_keeping(vec![echo_entry_v("t_hub_keep_d", "v2")], &[p.clone()]);
+        assert_eq!(outcome.applied, vec![p.clone()], "{outcome:?}");
+        assert!(
+            outcome.kept.is_empty(),
+            "⛔ 换上的不得再被报成「保留」（那是谎报版本）: {outcome:?}"
+        );
+        assert_eq!(live_version(&p).as_deref(), Some("t_hub_keep_d@v2"));
+        unreg(&p);
     }
 
     #[test]
