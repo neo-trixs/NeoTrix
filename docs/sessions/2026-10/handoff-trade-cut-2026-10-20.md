@@ -58,7 +58,7 @@
 7. **d3 worktree**：`.worktrees/d3verify1020` 仍有 2 个贸易文件未提交、近 3h 有活动；`/private/tmp/nt_batch13/wt_lib_test.log` 显示 `14325 passed; 0 failed`、`wt_lib_test_rc=0`。**不要手删**；先确认归属，再走 `nt_worktree_gate.sh prune`。
 
 > ⚠️ 与他窗计划不重复：他窗的 `docs/plans/2026-10-20-trade-web-launch-test-plan.md`（L/C/D/E/O 编号）与
-> `docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md`（平台侧 A–E 组）针对**内嵌路径/平台侧**；
+> `docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md`（平台侧 A–F 组 33 条）针对**内嵌路径/平台侧**；
 > 对照表见 `nt-trade/docs/ROADMAP.md` §2（逐条标了本仓「已做/部分/未做」与对应任务 ID）。
 
 ## 6. 阻塞点
