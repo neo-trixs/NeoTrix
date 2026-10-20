@@ -130,7 +130,8 @@ $H adopt --run "$R" --task <task-id> --domain security-audit \
 
 - 三字段任一为空 ⇒ 拒绝。
 - `evidence` **不得**含评分结论标记（字面量清单以 `.neotrix/harness/neotrix-surface.json` 为唯一源；库会被下一个任务读）。
-- 生成 `library/<domain>/harnesses/<task>/{harness/,EXPERIENCE.md}` 并重建 `INDEX.md`。
+- 生成 `library/<domain>/harnesses/<task>/{harness/,EXPERIENCE.md,experience.json}` 并重建 `INDEX.md`。
+- `experience.json` 是**自我循环桥**：`schema=1`、`session_id=harness_<run>_<task>`、`domain∈NT-*`、entries 含 content+evidence。`adopt` 自动生成；手工塞进 library 的旧条目会在 `audit` 报红。
 
 ## 6. 下一个任务前：剪枝
 
@@ -139,6 +140,28 @@ $H prune --run "$R" --domain security-audit --keep <task-id>
 ```
 
 只保留**当前及更早**的任务条目，防「未来任务」的经验泄漏进当前任务。
+
+## 6.5 全链条审计 + 接进自我循环
+
+```sh
+# 一次重算：surface 静态面 + 每个 run 的账本/棘轮 + 最新完成 run 的冻结哈希 + 经验桥
+$H audit --root . --strict --require-run
+
+# 经验桥 → KB experience 命名空间（Rust `neotrix-experience absorb -` 是唯一写入源）
+$H publish --run "$R" --dry-run     # 先看会写什么（不碰 KB）
+$H publish --run "$R"               # 真写；重复 publish 由 session_id 幂等拒绝
+```
+
+然后：
+
+```sh
+# MCP：看 recursive_harness.surface_ok / runs / completed_runs / adopted / failures
+# consciousness_status -> 下一次 consciousness_tick 会把采纳能力同步进 NT-META 分支
+```
+
+Rust 侧（`nt_core_recursive_harness.rs`）**每个 tick** 都会独立重算同一组不变量，
+红则压低 NT-META 健康、且**不内化**。⛔ 不要为了让自检变绿去改 `frozen.json`；
+正确修法是重跑一轮。
 
 ## 7. 真实评测怎么接
 
@@ -170,12 +193,17 @@ $H scan --tree . --surface "$S" --mode repo --strict
 | `select` 返回 1 | 棘轮拒绝 | 候选确实更差；继续改，不要下调 baseline |
 | `adopt` 报 `off-surface file` | 候选树里混入日志/`target/`/`.git` | 只打包 harness 组件 |
 | `scan --strict` 报 `not named in always-on text` | skill 未接线路由 | 在 `AGENTS.md` 加一行（并确认没超帽） |
+| `audit` 报 `latest run: frozen file changed since run` | 被采纳的结果已不可复现（或冻结面被中途替换） | 重跑一轮；⛔ 不要改 `frozen.json` |
+| `audit` 报 `lacks the self-loop experience.json` | 旧格式 / 手工塞进 library 的条目 | 重新 `adopt` |
+| `publish` 报 `neotrix-experience CLI not found` | 未安装 / PATH 不含 | `cargo install --path neotrix-core --bin neotrix-experience` 或 `--experience-cli` |
 
 ## 9. 收工检查表
 
-- [ ] `--selftest` → 22/22
+- [ ] `--selftest` → 31/31
 - [ ] `scan --mode repo --strict` → PASS
 - [ ] `status` 的 `R/P` 与 `expected_R/expected_P` 相等
 - [ ] `selection.json.ratchet_ok == true`
+- [ ] `audit --root . --strict --require-run` → `failures: []`
+- [ ] `publish --dry-run` 能看到每个采纳条目的 `NT-*` 载荷
 - [ ] `EXPERIENCE.md` 三字段有可核对证据
 - [ ] 没有为过测改冻结语料 / 评测器 / 引擎

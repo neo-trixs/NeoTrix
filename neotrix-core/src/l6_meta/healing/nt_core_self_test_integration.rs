@@ -380,6 +380,11 @@ pub fn register_lightweight_modules(registry: &mut SelfTestRegistry) {
     registry.register(Box::new(
         crate::l6_meta::nt_nexus::cross_session_memory::CrossSessionMemorySelfTest,
     ));
+    // recursive-harness 产物的自我循环审计（NT-META 分支）：每个意识 tick 都重算
+    // frozen 面哈希 / 账本恒等式 / 棘轮 / 经验桥，红则压低 Meta 分支健康并进迷雾。
+    registry.register(Box::new(
+        crate::l5_cognition::nt_core_recursive_harness::HarnessSurfaceSelfTest::discover(),
+    ));
 }
 
 /// 轻量 SelfTest 运行器 (纯内存检测件, 无网络/无 cargo/无全仓扫描) — 供意识核心
@@ -692,6 +697,31 @@ mod tests {
                 prefix
             );
         }
+    }
+
+    #[test]
+    fn test_arch_fitness_table_includes_recursive_harness() {
+        // 后台架构审计走 register_absorbed_modules -> arch_fitness_tests。
+        // 这里只查表（不 run_all，避免把 DeadCode/PanicDensity 的全仓扫描拖进单测）。
+        let tests = crate::l5_cognition::nt_core_arch_fitness::arch_fitness_tests();
+        assert!(
+            tests.iter().any(|t| t.name() == "nt_meta_harness_surface"),
+            "arch_fitness_tests missing nt_meta_harness_surface; got {:?}",
+            tests.iter().map(|t| t.name()).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_lightweight_registers_recursive_harness_audit() {
+        // 2026-10-20: recursive-harness 产物审计必须每个意识 tick 都跑。
+        // 这道守卫只证明「接线还在」；「门会失败」由 nt_core_recursive_harness 的
+        // 死夹具（篡改冻结/棘轮拒绝/缺经验桥）证明 —— 两者缺一不可。
+        let results = run_lightweight_self_tests();
+        assert!(
+            results.iter().any(|r| r.name == "nt_meta_harness_surface"),
+            "lightweight registry missing nt_meta_harness_surface; got {:?}",
+            results.iter().map(|r| r.name.as_str()).collect::<Vec<_>>()
+        );
     }
 
     #[test]

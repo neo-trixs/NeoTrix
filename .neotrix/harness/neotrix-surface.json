@@ -1,6 +1,6 @@
 {
   "name": "neotrix-agent-surface",
-  "note": "harness 可编辑面 = 模型能读到的指令/技能/参考；冻结面 = 评测器 + 语料 + 引擎本体。2026-10-20 实测 AGENTS.md 12023 字符（20018 字节，中文按字符计）⇒ cap 14000，约 16% 余量；超帽应删冗余而不是调大 cap。",
+  "note": "harness 可编辑面 = 模型能读到的指令/技能/参考；冻结面 = 评测器 + 语料 + 引擎本体。2026-10-20 实测 AGENTS.md 12077 字符（约 20k 字节，中文按字符计）⇒ cap 14000，约 14% 余量；超帽应删冗余而不是调大 cap。",
   "editable": [
     "AGENTS.md",
     "plugins/skills/**/SKILL.md",
@@ -17,6 +17,7 @@
     "AGENTS.md"
   ],
   "always_on_max": 14000,
+  "runs_dir": ".neotrix/harness/runs",
   "skill_glob": "plugins/skills/root/recursive-harness/SKILL.md",
   "forbidden_markers": [
     "pass_rate",

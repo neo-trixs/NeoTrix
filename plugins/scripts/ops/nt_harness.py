@@ -30,12 +30,17 @@ Harness² 的判据：模型的**权重不变**，变的是模型外面的 harne
   nt_harness.py record  --run DIR --kind rollout|session --label L [--usd F] [--cached] [--attempts N]
   nt_harness.py verify  --run DIR [--strict]
   nt_harness.py select  --run DIR --candidates FILE [--baseline F]
-  nt_harness.py adopt   --run DIR --task ID --domain NAME --tree DIR --cue S --lesson S --evidence S [--confidence S]
+  nt_harness.py adopt   --run DIR --task ID --domain NAME --tree DIR --cue S --lesson S --evidence S [--confidence S] [--experience-domain NT-*] [--cycle N]
   nt_harness.py prune   --run DIR --domain NAME --keep TASK [--keep TASK ...]
-  nt_harness.py scan    --tree DIR --surface FILE [--strict]
-  nt_harness.py status  --run DIR
+  nt_harness.py audit   --root DIR [--surface FILE] [--runs-dir DIR] [--strict] [--require-run]
+  nt_harness.py publish --run DIR [--domain NAME] [--experience-cli PATH] [--dry-run]
+  nt_harness.py scan    --tree DIR [--surface FILE] [--mode repo|bundle] [--strict]
+  nt_harness.py status  [--run DIR | --root DIR]
   nt_harness.py --selftest
   nt_harness.py --help
+
+`--surface` 省略时回落到 `<root>/.neotrix/harness/neotrix-surface.json`；
+`status` 省略 `--run` 时取该仓 runs_dir 里最新的 run。缺 `--run` 的命令报用法错（退出 2）。
 
 退出码：0 通过 / 1 违规 / 2 用法错。
 """
@@ -47,12 +52,16 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
+
+# 这些命令的语义要求显式指定 run 目录（`scan`/`status`/`audit` 有各自回落规则）。
+REQUIRE_RUN = ("init", "record", "verify", "select", "adopt", "prune", "publish")
 
 DEFAULT_MARKERS = (
     "pass_rate",
@@ -68,6 +77,31 @@ TEXT_SUFFIXES = {
     ".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".yaml", ".yml",
     ".html", ".py", ".sh", ".toml", ".ini", ".js", ".mjs", ".rs",
 }
+
+# 经验桥（自我循环）：adopt 必须同时产出 `experience.json`，供
+# `neotrix-experience absorb -` 写入 KB `experience` 命名空间；Rust 侧
+# `nt_core_recursive_harness` 审计该载荷并把采纳能力同步进 NT-META 分支。
+EXPERIENCE_SCHEMA = 1
+NT_DOMAINS = (
+    "NT-CORE", "NT-MIND", "NT-MEMORY", "NT-WORLD", "NT-ACT", "NT-IO",
+    "NT-SHIELD", "NT-META", "NT-REPAIR", "NT-GOVERNANCE", "NT-NEXUS",
+)
+EXPERIENCE_TYPES = ("pattern", "rule", "defect", "insight", "cycle", "artifact")
+
+# 自由域 → 能力网分支（未命中则 NT-META：harness 治理的是元认知指令面）。
+# 短词（io/act）只按整词匹配：`agent-instructions` 曾因子串 "io" 被误映射成 NT-IO。
+_DOMAIN_HINTS = (
+    ("security", "NT-SHIELD"), ("shield", "NT-SHIELD"), ("jailbreak", "NT-SHIELD"),
+    ("memory", "NT-MEMORY"), ("recall", "NT-MEMORY"),
+    ("world", "NT-WORLD"), ("search", "NT-WORLD"),
+    ("repair", "NT-REPAIR"), ("heal", "NT-REPAIR"),
+    ("govern", "NT-GOVERNANCE"), ("policy", "NT-GOVERNANCE"),
+    ("nexus", "NT-NEXUS"), ("session", "NT-NEXUS"),
+    ("instruct", "NT-META"), ("harness", "NT-META"), ("meta", "NT-META"),
+    ("mind", "NT-MIND"), ("reason", "NT-MIND"),
+    ("tool", "NT-ACT"), ("act", "NT-ACT"),
+    ("file", "NT-IO"), ("io", "NT-IO"),
+)
 
 
 class HarnessError(RuntimeError):
@@ -179,6 +213,38 @@ def _resolve(root: Path, pattern: str) -> list[Path]:
 
 # ─── surface / 账本不变量 ──────────────────────────────────────────────────
 
+DEFAULT_SURFACE_REL = ".neotrix/harness/neotrix-surface.json"
+
+
+def resolve_surface_path(raw: str, root: Path) -> Path:
+    """`--surface` 省略时回落到 `<root>/.neotrix/harness/neotrix-surface.json`。
+
+    2026-10-20 实测：空串会变成 `Path("") == Path(".")`，把目录当文件读，
+    直接抛 `IsADirectoryError`（不是门在报错，是工具崩了）⇒ 这里显式分流：
+    目录/不存在都给出可读的 HarnessError。
+    """
+    path = Path(raw) if raw else root / DEFAULT_SURFACE_REL
+    if path.is_dir():
+        raise HarnessError(f"--surface must point to a file, got a directory: {path}")
+    if not path.is_file():
+        raise HarnessError(
+            f"surface not found: {path} (pass --surface FILE; default is {DEFAULT_SURFACE_REL})"
+        )
+    return path
+
+
+def runs_dir_for(root: Path, explicit: str = "") -> Path:
+    """run 目录解析：显式 `--runs-dir` > surface.runs_dir > 仓内默认。"""
+    if explicit:
+        return Path(explicit)
+    try:
+        surface = load_surface(resolve_surface_path("", root))
+        rel = surface.get("runs_dir") or ".neotrix/harness/runs"
+    except HarnessError:
+        rel = ".neotrix/harness/runs"
+    return root / rel
+
+
 def load_surface(path: Path) -> dict:
     s = _read_json(path)
     if not isinstance(s, dict):
@@ -245,9 +311,9 @@ def check_ledger(entries: list[dict], k: int) -> dict:
 
 def cmd_init(args) -> int:
     run = Path(args.run)
-    surface_path = Path(args.surface)
-    surface = load_surface(surface_path)
     root = Path(args.root or ".").resolve()
+    surface_path = resolve_surface_path(getattr(args, "surface", ""), root)
+    surface = load_surface(surface_path)
 
     # 冻结集零命中 = 这道门结构上不可能失败 ⇒ 直接拒绝
     frozen = {}
@@ -456,6 +522,93 @@ def cmd_verify(args) -> int:
 
 # ─── select / adopt ───────────────────────────────────────────────────────
 
+def resolve_experience_domain(domain: str, override: str = "") -> str:
+    """把 run 的自由域（如 `security-audit`）映射到能力网 `NT-*` 分支。
+
+    `--experience-domain` 显式覆盖优先；非法值直接拒绝（不静默降级）。
+    """
+    if override:
+        d = override.strip().upper()
+        if d not in NT_DOMAINS:
+            raise HarnessError(
+                f"--experience-domain must be one of {list(NT_DOMAINS)}, got {override!r}"
+            )
+        return d
+    d = domain.strip().upper().replace("_", "-")
+    if d in NT_DOMAINS:
+        return d
+    low = domain.lower()
+    tokens = set(re.findall(r"[a-z0-9]+", low))
+    for needle, branch in _DOMAIN_HINTS:
+        if needle in tokens or (len(needle) >= 5 and needle in low):
+            return branch
+    return "NT-META"
+
+
+def build_experience_payload(run: Path, task: str, domain: str, cue: str,
+                             lesson: str, evidence: str,
+                             experience_domain: str = "", cycle: str = "") -> dict:
+    """adopt 产出的经验桥载荷（`neotrix-experience absorb -` 的 session schema）。
+
+    只写可执行判据/证据，不写评分结论（库会被下一个任务读到）。
+    `session_id` 由 run 目录名 + task 稳定派生 ⇒ 重复 publish 被幂等门禁拒绝。
+    """
+    run_json = _read_json(run / "run.json")
+    branch = resolve_experience_domain(domain, experience_domain)
+    slug = task.replace("/", "__")
+    session_id = f"harness_{run.name}_{slug}"
+    content = (
+        f"Adopted harness `{task}` (domain `{domain}`): {lesson.strip()}. "
+        f"Trigger: {cue.strip()}."
+    )
+    return {
+        "schema": EXPERIENCE_SCHEMA,
+        "session_id": session_id,
+        "cycle": (cycle or str(run_json.get("cycle") or run.name)),
+        "ts": int(datetime.now(timezone.utc).timestamp()),
+        "domain": branch,
+        "entries": [{
+            "type": "insight",
+            "domain": branch,
+            "content": content,
+            "evidence": evidence.strip(),
+            "source": "experiment",
+            "verified_by": "recursive-harness adopt",
+            "importance": 0.7,
+        }],
+    }
+
+
+def validate_experience_payload(payload: dict, surface: dict) -> None:
+    """载荷自检：与 Rust `nt_core_recursive_harness` 的审计口径一致。"""
+    if payload.get("schema") != EXPERIENCE_SCHEMA:
+        raise HarnessError(f"experience.json schema must be {EXPERIENCE_SCHEMA}")
+    if not str(payload.get("session_id") or "").strip():
+        raise HarnessError("experience.json needs a non-empty session_id")
+    dom = str(payload.get("domain") or "")
+    if dom not in NT_DOMAINS:
+        raise HarnessError(f"experience.json domain must be NT-*, got {dom!r}")
+    entries = payload.get("entries")
+    if not isinstance(entries, list) or not entries:
+        raise HarnessError("experience.json needs a non-empty entries[]")
+    for i, e in enumerate(entries):
+        if not str(e.get("content") or "").strip():
+            raise HarnessError(f"experience entry #{i} has empty content")
+        if not str(e.get("evidence") or "").strip():
+            raise HarnessError(f"experience entry #{i} has no evidence (a rumour)")
+        if e.get("type") not in EXPERIENCE_TYPES:
+            raise HarnessError(f"experience entry #{i} type must be one of {list(EXPERIENCE_TYPES)}")
+        if e.get("domain") not in NT_DOMAINS:
+            raise HarnessError(f"experience entry #{i} domain must be NT-*")
+    body = json.dumps(payload, ensure_ascii=False)
+    for marker in surface.get("forbidden_markers", []):
+        if marker in body:
+            raise HarnessError(
+                f"forbidden marker {marker!r} in experience.json — the KB experience is "
+                f"read by the next task; cite a command or file hash instead of a verdict"
+            )
+
+
 def cmd_select(args) -> int:
     run = Path(args.run)
     run_json = _read_json(run / "run.json")
@@ -577,8 +730,19 @@ def cmd_adopt(args) -> int:
             )
     (entry / "EXPERIENCE.md").write_text(body + "\n", encoding="utf-8")
 
+    # 经验桥：adopt 必须同时落一份可被 `neotrix-experience absorb -` 消费的载荷，
+    # 否则 harness 的采纳只停留在目录里，意识核心永远学不到（R-P79：导出 ≠ 接入）。
+    payload = build_experience_payload(
+        run, args.task, args.domain, args.cue, args.lesson, args.evidence,
+        experience_domain=getattr(args, "experience_domain", "") or "",
+        cycle=getattr(args, "cycle", "") or "",
+    )
+    validate_experience_payload(payload, surface)
+    _write_json(entry / "experience.json", payload)
+
     _rebuild_index(run / "library" / domain_dir, args.domain)
-    print(f"[OK] adopted {args.task} -> {entry}")
+    print(f"[OK] adopted {args.task} -> {entry} "
+          f"(experience bridge -> {payload['domain']} {payload['session_id']})")
     return EXIT_OK
 
 
@@ -628,6 +792,232 @@ def cmd_prune(args) -> int:
     return EXIT_OK
 
 
+# ─── audit / publish（自我循环接线）────────────────────────────────────────
+
+def _audit_surface(root: Path, surface: dict) -> list[str]:
+    failures: list[str] = []
+    for key in ("editable", "frozen", "always_on"):
+        val = surface.get(key)
+        if not isinstance(val, list) or not val:
+            failures.append(f"surface.{key} must be a non-empty list")
+    for pat in surface.get("frozen", []):
+        if not _resolve(root, pat):
+            failures.append(f"frozen glob matched no file: {pat!r}")
+    cap = int(surface.get("always_on_max", 12000))
+    for rel in surface.get("always_on", []):
+        p = root / rel
+        if not p.is_file():
+            failures.append(f"always_on {rel} missing")
+            continue
+        n = len(p.read_text(encoding="utf-8"))
+        if n > cap:
+            failures.append(f"always_on {rel} is {n} chars > cap {cap}")
+    return failures
+
+
+def _audit_run(root: Path, run_dir: Path, markers: list[str]) -> dict:
+    """单 run 审计：内部一致性 + 经验桥 + （调用方决定）冻结哈希。"""
+    out = {"run": run_dir.name, "failures": [], "warnings": [], "adopted": [], "completed": False}
+    try:
+        run_json = _read_json(run_dir / "run.json")
+    except HarnessError as exc:
+        out["failures"].append(str(exc))
+        return out
+    try:
+        k = int(run_json.get("k", 0))
+    except (TypeError, ValueError):
+        k = 0
+    if k < 1:
+        out["failures"].append(f"run {run_dir.name}: k must be >= 1")
+        return out
+    try:
+        entries = _read_jsonl(run_dir / "ledger.jsonl")
+        check_ledger(entries, k)
+    except HarnessError as exc:
+        out["failures"].append(f"run {run_dir.name}: {exc}")
+
+    sel_path = run_dir / "selection.json"
+    out["completed"] = sel_path.is_file()
+    if out["completed"]:
+        try:
+            sel = _read_json(sel_path)
+            if sel.get("ratchet_ok") is not True:
+                out["failures"].append(
+                    f"run {run_dir.name}: selection.ratchet_ok != true — "
+                    f"a rejected candidate must not be adopted"
+                )
+            score = sel.get("score")
+            if not isinstance(score, (int, float)) or isinstance(score, bool):
+                out["failures"].append(f"run {run_dir.name}: selection.score missing/not numeric")
+        except HarnessError as exc:
+            out["failures"].append(str(exc))
+    else:
+        out["warnings"].append(f"run {run_dir.name}: no selection.json yet (in progress)")
+
+    for domain_dir in sorted((run_dir / "library").glob("*")):
+        if not domain_dir.is_dir():
+            continue
+        for entry in sorted((domain_dir / "harnesses").glob("*")):
+            if not entry.is_dir():
+                continue
+            slug = entry.name
+            exp = entry / "EXPERIENCE.md"
+            if not exp.is_file():
+                out["failures"].append(f"run {run_dir.name}: adopted {slug} lacks EXPERIENCE.md")
+            else:
+                body = exp.read_text(encoding="utf-8")
+                for marker in markers:
+                    if marker in body:
+                        out["failures"].append(
+                            f"run {run_dir.name}: adopted {slug} EXPERIENCE.md contains "
+                            f"forbidden marker {marker!r}"
+                        )
+            bridge = entry / "experience.json"
+            if not bridge.is_file():
+                out["failures"].append(
+                    f"run {run_dir.name}: adopted {slug} lacks the self-loop experience.json"
+                )
+            else:
+                try:
+                    payload = _read_json(bridge)
+                    validate_experience_payload(
+                        payload, {"forbidden_markers": markers}
+                    )
+                except HarnessError as exc:
+                    out["failures"].append(f"run {run_dir.name}: adopted {slug}: {exc}")
+            out["adopted"].append(slug)
+    return out
+
+
+def cmd_audit(args) -> int:
+    """全链条审计：surface → runs（账本/棘轮/经验桥）→ 最新 run 的冻结哈希。
+
+    `--strict` 把报告变成门（失败退出 1）；`--require-run` 要求至少一个已完成 run，
+    防止「没有 run 所以永远绿」的结构性空门。
+    """
+    root = Path(getattr(args, "root", "") or ".").resolve()
+    surface_path = Path(
+        getattr(args, "surface", "") or root / ".neotrix/harness/neotrix-surface.json"
+    )
+    surface = load_surface(surface_path)
+    surface_failures = _audit_surface(root, surface)
+    failures = list(surface_failures)
+    warnings: list[str] = []
+
+    runs_rel = (
+        getattr(args, "runs_dir", "")
+        or surface.get("runs_dir")
+        or ".neotrix/harness/runs"
+    )
+    runs_dir = root / runs_rel
+    run_dirs = sorted(p for p in runs_dir.glob("*") if p.is_dir()) if runs_dir.is_dir() else []
+    runs = [_audit_run(root, d, surface.get("forbidden_markers", [])) for d in run_dirs]
+    for r in runs:
+        failures.extend(r["failures"])
+        warnings.extend(r["warnings"])
+
+    completed = [r for r in runs if r["completed"]]
+    if not completed and getattr(args, "require_run", False):
+        failures.append("no completed harness run (selection.json absent) while --require-run")
+
+    frozen_checked = False
+    if completed:
+        # 与 Rust 侧同口径：只复核最新完成 run 的冻结哈希（历史 run 的失配是 surface 演化）。
+        def _selected_at(r: dict) -> str:
+            try:
+                return str(_read_json(runs_dir / r["run"] / "selection.json").get("selected_at", ""))
+            except HarnessError:
+                return ""
+
+        latest = max(completed, key=lambda r: (_selected_at(r), r["run"]))
+        frozen_path = runs_dir / latest["run"] / "frozen.json"
+        try:
+            frozen = _read_json(frozen_path)
+        except HarnessError as exc:
+            failures.append(f"latest run: {exc}")
+            frozen = {}
+        if not isinstance(frozen, dict) or not frozen:
+            failures.append(
+                "latest run: frozen.json is empty — verification would be structurally unfailable"
+            )
+        else:
+            frozen_checked = True
+            for rel, want in frozen.items():
+                p = root / rel
+                if not p.is_file():
+                    failures.append(f"latest run: frozen file missing: {rel}")
+                elif _sha256(p) != want:
+                    failures.append(f"latest run: frozen file changed since run: {rel}")
+
+    adopted = sorted({name for r in runs for name in r["adopted"]})
+    report = {
+        "surface": str(surface_path),
+        "root": str(root),
+        "surface_ok": not surface_failures,
+        "runs": len(runs),
+        "completed_runs": len(completed),
+        "frozen_checked": frozen_checked,
+        "adopted": adopted,
+        "warnings": warnings,
+        "failures": failures,
+    }
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if failures:
+        for f in failures:
+            print(f"[FAIL] {f}", file=sys.stderr)
+        return EXIT_FAIL if getattr(args, "strict", False) else EXIT_OK
+    return EXIT_OK
+
+
+def cmd_publish(args) -> int:
+    """把已采纳 harness 的 `experience.json` 送进 KB experience 命名空间。
+
+    走已安装的 `neotrix-experience absorb -`（Rust 单一写入源）——本脚本不复制
+    SQLite schema，只做协议搬运。重复 publish 由 absorb 的 session_id 幂等门禁拒绝。
+    """
+    run = Path(args.run)
+    surface = _read_json(run / "surface.json")
+    want_domain = getattr(args, "domain", "") or ""
+    targets = []
+    for path in sorted((run / "library").glob("*/harnesses/*/experience.json")):
+        if want_domain and path.parents[2].name != re.sub(r"\s*[/\\]\s*", "__", want_domain).strip():
+            continue
+        payload = _read_json(path)
+        validate_experience_payload(payload, surface)
+        targets.append((path, payload))
+    if not targets:
+        raise HarnessError(
+            f"no adopted experience.json under {run / 'library'} — run `adopt` first"
+        )
+
+    if getattr(args, "dry_run", False):
+        for path, payload in targets:
+            print(f"[DRY] {path} -> {payload['domain']} {payload['session_id']}")
+        return EXIT_OK
+
+    cli = getattr(args, "experience_cli", "") or shutil.which("neotrix-experience")
+    if not cli:
+        raise HarnessError(
+            "neotrix-experience CLI not found (install it or pass --experience-cli)"
+        )
+    for path, payload in targets:
+        proc = subprocess.run(
+            [cli, "absorb", "-"],
+            input=json.dumps(payload, ensure_ascii=False),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise HarnessError(
+                f"absorb failed for {path}: rc={proc.returncode} "
+                f"stdout={proc.stdout.strip()!r} stderr={proc.stderr.strip()!r}"
+            )
+        out = (proc.stdout or "").strip()
+        print(f"[OK] published {path.parent.name} ({payload['domain']}): {out.splitlines()[-1] if out else 'absorbed'}")
+    return EXIT_OK
+
+
 # ─── scan / status ────────────────────────────────────────────────────────
 
 def _scan_repo(surface: dict, root: Path) -> tuple[list[str], int, int]:
@@ -656,8 +1046,8 @@ def _scan_repo(surface: dict, root: Path) -> tuple[list[str], int, int]:
 
 
 def cmd_scan(args) -> int:
-    surface = load_surface(Path(args.surface))
-    tree = Path(args.tree)
+    tree = Path(getattr(args, "tree", "") or ".").resolve()
+    surface = load_surface(resolve_surface_path(getattr(args, "surface", ""), tree))
     mode = getattr(args, "mode", "bundle")
     if mode == "repo":
         problems, total, n_files = _scan_repo(surface, tree)
@@ -687,7 +1077,18 @@ def cmd_scan(args) -> int:
 
 
 def cmd_status(args) -> int:
-    run = Path(args.run)
+    run_raw = (getattr(args, "run", "") or "").strip()
+    if run_raw:
+        run = Path(run_raw)
+    else:
+        # 2026-10-20：`status` 曾直接读 `args.run`，省略该参数即 AttributeError。
+        # 现在回落到「该仓 runs_dir 里最新的一个 run」——没有 run 才是可读的失败。
+        root = Path(getattr(args, "root", "") or ".").resolve()
+        runs_dir = runs_dir_for(root, getattr(args, "runs_dir", ""))
+        candidates = sorted(p for p in runs_dir.glob("*") if p.is_dir()) if runs_dir.is_dir() else []
+        if not candidates:
+            raise HarnessError(f"no run found under {runs_dir} (pass --run DIR)")
+        run = candidates[-1]
     run_json = _read_json(run / "run.json")
     entries = _read_jsonl(run / "ledger.jsonl")
     rollouts = [e for e in entries if e.get("kind") == "rollout"]
@@ -949,6 +1350,111 @@ def _selftest() -> int:
         checks.append(("index_built", idx.is_file() and "frozen corpus" in idx.read_text(encoding="utf-8"),
                        f"index={idx}"))
 
+        bridge = root / "run" / "library" / "d1" / "harnesses" / "t1" / "experience.json"
+        bridge_payload = _read_json(bridge) if bridge.is_file() else {}
+        checks.append((
+            "adopt_writes_experience_bridge",
+            bridge_payload.get("schema") == EXPERIENCE_SCHEMA
+            and bridge_payload.get("domain") == "NT-META"
+            and bool(bridge_payload.get("entries")),
+            f"bridge={bridge} domain={bridge_payload.get('domain')}",
+        ))
+        checks.append((
+            "experience_domain_mapping",
+            resolve_experience_domain("security-audit") == "NT-SHIELD"
+            and resolve_experience_domain("NT-CORE") == "NT-CORE"
+            and resolve_experience_domain("agent-instructions") == "NT-META"
+            and resolve_experience_domain("unknown-domain") == "NT-META",
+            "security-audit->NT-SHIELD, NT-CORE->NT-CORE, agent-instructions->NT-META, unknown->NT-META",
+        ))
+
+        # 15) 全链条 audit：合法 run 活；冻结篡改/棘轮拒绝/泄漏标记/缺经验桥必须死。
+        aroot = root / "audit-root"
+        (aroot / ".neotrix" / "harness").mkdir(parents=True)
+        (aroot / "AGENTS.md").write_text("Use skill `alpha`.\n", encoding="utf-8")
+        (aroot / "eval.tsv").write_text("q\ta\n", encoding="utf-8")
+        _write_json(aroot / ".neotrix" / "harness" / "neotrix-surface.json", {
+            "name": "audit-fixture",
+            "editable": ["AGENTS.md"],
+            "frozen": ["eval.tsv"],
+            "always_on": ["AGENTS.md"],
+            "always_on_max": 200,
+            "forbidden_markers": ["pass_rate"],
+            "runs_dir": ".neotrix/harness/runs",
+        })
+        arun = aroot / ".neotrix" / "harness" / "runs" / "r1"
+        entry = arun / "library" / "NT-META" / "harnesses" / "task-a"
+        entry.mkdir(parents=True)
+        _write_json(arun / "surface.json", _read_json(
+            aroot / ".neotrix" / "harness" / "neotrix-surface.json"
+        ))
+        _write_json(arun / "run.json", {"task": "task-a", "domain": "d1", "k": 1, "mode": "agg"})
+        for i in range(4):
+            _append_jsonl(arun / "ledger.jsonl", {"kind": "rollout", "label": f"r{i}"})
+        for i in range(3):
+            _append_jsonl(arun / "ledger.jsonl", {"kind": "session", "label": f"s{i}"})
+        _write_json(arun / "frozen.json", {"eval.tsv": _sha256(aroot / "eval.tsv")})
+        _write_json(arun / "selection.json", {
+            "chosen": "c", "score": 0.9, "baseline": 0.8,
+            "ratchet_ok": True, "selected_at": "2026-10-20T00:00:00Z",
+        })
+        (entry / "EXPERIENCE.md").write_text("- cue: audit fixture\n", encoding="utf-8")
+        _write_json(entry / "experience.json", build_experience_payload(
+            arun, "task-a", "d1", "audit fixture", "pin frozen inputs", "sha256",
+        ))
+        audit_args = types.SimpleNamespace(
+            cmd="audit", root=str(aroot), surface="", runs_dir="", strict=True, require_run=True,
+        )
+        expect_live("audit_valid", lambda: cmd_audit(audit_args))
+
+        (aroot / "eval.tsv").write_text("q\ta\tb\n", encoding="utf-8")
+        expect_dead("audit_frozen_changed", lambda: cmd_audit(audit_args))
+        (aroot / "eval.tsv").write_text("q\ta\n", encoding="utf-8")
+
+        sel_ok = {"chosen": "c", "score": 0.9, "baseline": 0.8,
+                  "ratchet_ok": False, "selected_at": "2026-10-20T00:00:00Z"}
+        _write_json(arun / "selection.json", sel_ok)
+        expect_dead("audit_ratchet_rejected", lambda: cmd_audit(audit_args))
+        sel_ok["ratchet_ok"] = True
+        _write_json(arun / "selection.json", sel_ok)
+
+        (entry / "EXPERIENCE.md").write_text("pass_rate=1.0\n", encoding="utf-8")
+        expect_dead("audit_library_marker", lambda: cmd_audit(audit_args))
+        (entry / "EXPERIENCE.md").write_text("- cue: audit fixture\n", encoding="utf-8")
+
+        (entry / "experience.json").unlink()
+        expect_dead("audit_missing_experience_bridge", lambda: cmd_audit(audit_args))
+        _write_json(entry / "experience.json", build_experience_payload(
+            arun, "task-a", "d1", "audit fixture", "pin frozen inputs", "sha256",
+        ))
+
+        expect_live("publish_dry_run", lambda: cmd_publish(types.SimpleNamespace(
+            run=str(arun), domain="", experience_cli="", dry_run=True,
+        )))
+
+        # 16) scan/status 的缺参回落（2026-10-20 实测：空 --surface 曾把 '.' 当文件读
+        # 抛 IsADirectoryError；省略 --run 曾 AttributeError —— 都是崩溃，不是门）
+        expect_live("scan_repo_default_surface", lambda: cmd_scan(types.SimpleNamespace(
+            cmd="scan", tree=str(aroot), surface="", mode="repo", strict=True,
+        )))
+        expect_live("status_discovers_latest_run", lambda: cmd_status(types.SimpleNamespace(
+            cmd="status", run="", root=str(aroot), runs_dir="",
+        )))
+        bare = aroot / "bare-tree"
+        bare.mkdir()
+        expect_dead("scan_surface_missing", lambda: cmd_scan(types.SimpleNamespace(
+            cmd="scan", tree=str(bare), surface="", mode="repo", strict=True,
+        )))
+        expect_dead("scan_surface_is_dir", lambda: cmd_scan(types.SimpleNamespace(
+            cmd="scan", tree=str(aroot), surface=str(aroot), mode="repo", strict=True,
+        )))
+
+        shutil.rmtree(arun)
+        expect_dead("audit_require_run", lambda: cmd_audit(audit_args))
+        expect_dead("status_no_run", lambda: cmd_status(types.SimpleNamespace(
+            cmd="status", run="", root=str(bare), runs_dir="",
+        )))
+
         # 14) 空冻结集 ⇒ init 必须死（否则门不可能失败）
         surface_bad = dict(surface)
         surface_bad["frozen"] = ["nope/*.tsv"]
@@ -990,6 +1496,14 @@ def _parse(argv: list[str]):
             args["strict"] = True
             i += 1
             continue
+        if tok == "--dry-run":
+            args["dry_run"] = True
+            i += 1
+            continue
+        if tok == "--require-run":
+            args["require_run"] = True
+            i += 1
+            continue
         if tok.startswith("--"):
             key = tok[2:].replace("-", "_")
             if i + 1 >= len(argv):
@@ -1011,8 +1525,11 @@ def _ns(d: dict):
     import types
 
     defaults = {
-        "k": 1, "mode": "agg", "baseline": None, "root": None, "usd": 0,
+        "k": 1, "mode": "agg", "baseline": None, "root": "", "usd": 0,
         "cached": False, "attempts": 1, "confidence": "", "why": "", "strict": False,
+        "experience_domain": "", "cycle": "", "experience_cli": "", "dry_run": False,
+        "require_run": False, "runs_dir": "", "surface": "", "domain": "",
+        "run": "", "tree": ".",
     }
     merged = dict(defaults)
     merged.update(d)
@@ -1034,6 +1551,12 @@ def main(argv: list[str]) -> int:
         print_usage()
         return EXIT_OK
     args = _ns(parsed)
+    # 需要 `--run` 的命令缺参时给出可读的用法错 —— 省略后 `Path("") == Path(".")`
+    # 会去读当前目录，报出来的错与真实原因无关（2026-10-20 实测）。
+    if args.cmd in REQUIRE_RUN and not (args.run or "").strip():
+        print(f"[FAIL] {args.cmd} needs --run DIR", file=sys.stderr)
+        print_usage()
+        return EXIT_USAGE
     try:
         return {
             "init": cmd_init,
@@ -1042,6 +1565,8 @@ def main(argv: list[str]) -> int:
             "select": cmd_select,
             "adopt": cmd_adopt,
             "prune": cmd_prune,
+            "audit": cmd_audit,
+            "publish": cmd_publish,
             "scan": cmd_scan,
             "status": cmd_status,
         }[args.cmd](args)

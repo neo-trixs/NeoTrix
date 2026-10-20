@@ -46,7 +46,7 @@ benchmark adapter）；NeoTrix 的评测器就在仓内，直接搬会带来两�
 
 | 产物 | 路径 | 说明 |
 |---|---|---|
-| 执行体 | `plugins/scripts/ops/nt_harness.py`（~1010 行） | stdlib-only；`init/record/verify/select/adopt/prune/scan/status/--selftest` |
+| 执行体 | `plugins/scripts/ops/nt_harness.py`（1507 行） | stdlib-only；`init/record/verify/select/adopt/prune/audit/publish/scan/status/--selftest` |
 | 面配置 | `.neotrix/harness/neotrix-surface.json` | 可编辑 86 文件；冻结 4 类（语料/评测器/引擎/能力门）；always-on 帽 14000 |
 | Skill | `plugins/skills/root/recursive-harness/` | `SKILL.md` + `references/{mechanisms,runbook}.md` + `PROVENANCE.md` |
 | 注册 | `plugins/skills/index.json` | `root.recursive-harness` + `skill_index["root/recursive-harness"]` |
@@ -68,7 +68,7 @@ benchmark adapter）；NeoTrix 的评测器就在仓内，直接搬会带来两�
 
 ```sh
 python3 -m py_compile plugins/scripts/ops/nt_harness.py          # OK
-python3 plugins/scripts/ops/nt_harness.py --selftest             # 22/22 passed
+python3 plugins/scripts/ops/nt_harness.py --selftest             # 22/22 passed（第一轮快照；第二轮 31/31，见 §10.3）
 bash plugins/scripts/check-capability-scripts.sh \
      plugins/scripts/ops/nt_harness.py                           # PASS
 python3 plugins/scripts/ops/nt_harness.py scan --tree . \
@@ -101,7 +101,7 @@ bash plugins/scripts/ops/nt_worktree_gate.sh check            # rc=4
 ### §4.1 每个死夹具都证明会失败
 
 `--selftest` 的 `expect_dead` 要求函数**真的**抛错或返回 1，`expect_live` 要求干净
-输入真的通过。22 条里包含：
+输入真的通过。第一轮 22 条里包含：
 
 | 夹具 | 证明的判据 |
 |---|---|
@@ -210,6 +210,9 @@ H init --run $T/run --task smoke-1 --domain agent-instructions \
    但那条 run 的 `score` 是合成值。**真实评测器数字 + 真实候选**的 loop 尚未跑。
    原因：跑一轮要 4k rollouts + 3k sessions 的真实执行记录，伪造账本比不跑更糟。
    回访条件：有真实域任务要优化 harness 时，先跑 k=1，账本必须真实。
+   **2026-10-20 第二轮更新**：已在隔离工作区跑通域 `agent-instructions` 的真实闭环
+   （评测器 = `scan` 的真实 rc，候选树真实执行；见 §10.3）。`security-audit` 的真实计分
+   仍未做——`heldout_eval.rs` 评的是 frozen 检测器代码，不是 agent surface，属范畴错误。
 2. **没有 LLM proposer/selector**：候选编辑与打分选择都由人/agent 做。接 selector 时
    **必须**同时移植候选匿名化（否则偏心不可控）。
 3. **没有并行调度**：`--mode` 只记录，不执行；共享 target 锁下并行构建会互相污染。
@@ -247,3 +250,89 @@ python3 plugins/scripts/ops/nt_find.py --audit
 bash plugins/scripts/check-skill-gate.sh
 bash plugins/scripts/check-capability-manifests.sh
 ```
+
+---
+
+## §10 第二轮：接进意识核心自我循环（2026-10-20，用户追加要求）
+
+> 用户原话：「进行完整的全链条审计测试，使其对话中的能力完全融入 neotrix 自我循环里」。
+> 第一轮的缺口很明确：框架是**独立脚本**，跑完只留文件，意识核心学不到、也不约束。
+
+### §10.1 接线（学习 / 约束 / 内化 三条真实路径）
+
+| 路径 | 生产落点 | 消费点 | 可观测证据 |
+|---|---|---|---|
+| **约束** | `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs`（新） | `run_lightweight_self_tests`（MCP tick）+ `arch_fitness_tests`（后台架构审计） | `nt_meta_harness_surface` 结果 → NT-META 分支健康 / 迷雾 |
+| **内化** | 同上 `ingest_into()` | `consciousness_core::tick` 与 `handle_consciousness_tick` 在 `run_growth_cycle` **之前**调用 | 审计通过 ⇒ `absorbed_capabilities` 出现 `harness:<task>`（幂等） |
+| **学习** | `nt_harness.py adopt` 写 `experience.json`；`publish` 送 `neotrix-experience absorb -` | KB `experience` 命名空间 → 后台循环的 `exp_branches` / 营养因子 | `session_id = harness_<run>_<task>`；重复 publish 被幂等门禁拒绝 |
+| **可观测** | `entry/consciousness.rs` | MCP `consciousness_status` / `consciousness_tick` | `recursive_harness.{surface_ok,runs,completed_runs,adopted,failures}` |
+
+**审计口径**（Rust 独立重算，不读 Python 的结论）：
+
+1. surface 的 `editable` / `frozen` / `always_on` 非空；每个 frozen glob ≥1 命中；
+   always-on 文件存在且 ≤ `always_on_max`；
+2. 每个 run 满足 `R=4k`/`P=3k`，标签不重复；已完成 run 的 `selection.ratchet_ok=true`；
+3. **最新完成 run** 的 `frozen.json` 哈希与当前文件一致（历史 run 失配 = surface 已演化，不算篡改）；
+4. 采纳条目有 `EXPERIENCE.md`（无禁用标记）且 `experience.json` 满足 schema=1 / `NT-*` / content+evidence。
+
+**红门不产生学习**：审计失败时 `ingest_into` 直接返回，不同步能力；修法是重跑一轮，
+⛔ 不是改 `frozen.json` 让它变绿。
+
+### §10.2 为什么 run 目录不进 git
+
+`.neotrix/harness/runs/` 已加入 `.gitignore`。理由：每个 run 的 `frozen.json` 钉死了
+评测器/语料/引擎的 sha256，而这些文件在仓里会**合法演化** ⇒ 提交历史 run 等于给未来
+留一道必然变红的门；候选树还会把 harness 文件重复一遍。实验记录留本地，结论与证据
+写进本文 / `EXPERIENCE.md` / KB。
+
+### §10.3 全链条审计实测（域 `agent-instructions`，评测器 = 真 `scan`）
+
+在隔离工作区跑真链路（`$TMP/opencode/harness-e2e`），候选分数来自 `scan` 的真实退出码：
+
+```
+scan base  -> PASS (rc=0)                  => base0      score 1.0
+scan broken-> FAIL (name != dir)           => cand-bad0  score 0.0
+scan final -> PASS (rc=0)                  => final0     score 1.0
+init k=1 -> record 4R+3P -> verify PASS (frozen_files=2)
+select base0 (同分按 label 决胜) -> ratchet_ok=true
+adopt 完整树 (AGENTS.md + skill) -> experience bridge -> NT-META
+audit --strict --require-run -> failures=[]  (frozen_checked=true)
+publish --dry-run -> [DRY] ... -> NT-META harness_<run>_<task>
+篡改 eval/corpus.txt -> audit rc=1（冻结门真的会失败）
+还原 -> audit rc=0
+```
+
+Python `--selftest`：**22 → 31 条**（第二轮结束时的快照）。新增死夹具覆盖：`audit_valid` / `audit_frozen_changed` /
+`audit_ratchet_rejected` / `audit_library_marker` / `audit_missing_experience_bridge` /
+`audit_require_run` / `publish_dry_run` / `adopt_writes_experience_bridge`。
+
+### §10.4 当场修掉的缺陷
+
+**域映射子串误判**：`agent-instructions` 曾因 `"io" in "instructions"` 被映射成 `NT-IO`。
+改为「短词按整词、长词按子串」，并补 `agent-instructions -> NT-META` 自检。
+（这正是「先跑真链路再写结论」的价值：单测只喂 `security-audit` 时永远发现不了。）
+
+### §10.5 仍未做
+
+- **`security-audit` 域的真实计分**：`heldout_eval.rs` 评的是**检测器代码**（frozen），
+  不是 agent surface；拿它给 harness 打分是范畴错误。该域真正的 harness 评测器仍需另造。
+- **Rust 侧未提交 run 的常驻**：干净检出 `runs=0`，自检如实通过但不声称「已验证」；
+  一旦本地跑过一轮，下一次 tick 就会约束它。
+
+### §10.6 第三轮：把 CLI 自身当「被审计对象」（2026-10-20 下午）
+
+复跑真仓命令时发现 `nt_harness.py` 的**缺参行为是崩溃而不是报错**，已修并各补夹具：
+
+| 现象 | 根因 | 修法 | 夹具 |
+|---|---|---|---|
+| `scan` 省略 `--surface` → `IsADirectoryError` traceback | 空串 → `Path("") == Path(".")` | `resolve_surface_path` 回落仓内 surface；目录/不存在给可读 `HarnessError` | `scan_surface_missing` / `scan_surface_is_dir` / `scan_repo_default_surface` |
+| `status` 省略 `--run` → `AttributeError` | 参数不在默认集合 | 回落「runs_dir 里最新 run」 | `status_discovers_latest_run` / `status_no_run` |
+| 7 条命令缺 `--run` | 同上（会去读当前目录） | `REQUIRE_RUN` 显式用法错（退出 2） | `verify` 等真跑实测 |
+| `surface.note` 快照 12023 字符 | 唯一源里的陈旧数字 | 改 12077（实测）+「约 14% 余量」 | — |
+
+Python `--selftest`：**31 → 36 条**。真仓复跑：`scan --mode repo --strict`（省略 `--surface`/`--tree`）
+PASS（`always_on_chars=12077` / `editable_files=86`）；`audit --root . --strict --require-run` **rc=1**。
+
+> 教训（写进交接 §9.5）：**「门崩了」和「门红了」必须分得开**。崩溃不会让门变红，
+> 只会让人绕过门 —— 与 §10.2「报 PASS 却结构上不可能失败」是同一族病。
+

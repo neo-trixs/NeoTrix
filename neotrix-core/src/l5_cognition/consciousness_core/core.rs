@@ -226,6 +226,23 @@ impl ConsciousnessCoreHandle {
             crate::l5_cognition::l1_facade::run_lightweight_self_tests();
         self.tree
             .set_branch_health_from_self_tests(&selftest_results);
+        // recursive-harness → 自我循环（生产内化）：审计 frozen 面/账本/棘轮/经验桥，
+        // 通过则把已采纳 harness 同步为 NT-META 能力，供本轮成长周期真实消费。
+        let harness_audit = crate::l5_cognition::nt_core_recursive_harness::ingest_into(
+            &mut self.tree,
+            &crate::l5_cognition::nt_core_recursive_harness::HarnessAuditProbe::discover(),
+        );
+        if !harness_audit.ok() {
+            log::warn!(
+                "[consciousness-tick] recursive-harness audit red: {}",
+                harness_audit.summary()
+            );
+        } else if !harness_audit.adopted.is_empty() {
+            log::info!(
+                "[consciousness-tick] recursive-harness ingested {} adopted capability(ies)",
+                harness_audit.adopted.len()
+            );
+        }
         {
             let bridge = crate::l5_cognition::nt_core::capability::consciousness_bridge::bridge();
             if let crate::l5_cognition::nt_core::capability::consciousness_bridge::QuickVerdict::Warn(msg) = bridge.pre_tick_check(base_cycle) {

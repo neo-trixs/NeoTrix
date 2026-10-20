@@ -376,3 +376,9 @@ apps/neobot-desktop/frontend/dist/
 # ⇒ 仓 `tauri dev/build` 时自动再生，入库只留陈旧副本。
 apps/neobot-desktop/gen/schemas/
 neotrix-core/config/updater_private.pem
+
+# .neotrix/harness/runs/ —— recursive-harness 实验记录（2026-10-20）
+# 每个 run 的 frozen.json 钉死了评测器/语料/引擎的 sha256；这些文件在仓里会合法演化，
+# 提交历史 run 等于给未来留一道「必然变红」的门（且候选树会重复一遍 harness 文件）。
+# 实验记录只留本地，结论/证据写进 docs/architecture/absorption/ 与 experience.json。
+/.neotrix/harness/runs/

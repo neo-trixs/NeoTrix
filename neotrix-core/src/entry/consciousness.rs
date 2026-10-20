@@ -49,6 +49,19 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
     let fog_live = consciousness_core::current_fog_sum();
     let branch_count = branch_health.len();
 
+    // recursive-harness 产物审计（只读）：把「自我进化闭环」的当前状态暴露到
+    // status/tick，使 MCP 侧能看见 runs/采纳/失败，而不是只信 skill 自述。
+    let harness_audit = neotrix::l5_cognition::nt_core_recursive_harness::HarnessAuditProbe::discover()
+        .audit();
+    let recursive_harness = serde_json::json!({
+        "surface_ok": harness_audit.surface_ok,
+        "skipped": harness_audit.skipped,
+        "runs": harness_audit.runs,
+        "completed_runs": harness_audit.completed_runs,
+        "adopted": harness_audit.adopted,
+        "failures": harness_audit.failures,
+    });
+
     let response = match sub {
         "tick" => {
             serde_json::json!({
@@ -69,6 +82,7 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
                     "compliance_execution_count": snap.compliance_execution_count,
                     "constitution_check_count": snap.constitution_check_count,
                 },
+                "recursive_harness": recursive_harness.clone(),
             })
         }
         "health" => {
@@ -140,7 +154,8 @@ pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
                     "compliance": snap.governance_compliance,
                     "constitution_count": snap.governance_constitution_count,
                     "fractal_depth": snap.governance_fractal_depth,
-                }
+                },
+                "recursive_harness": recursive_harness,
             })
         }
     };

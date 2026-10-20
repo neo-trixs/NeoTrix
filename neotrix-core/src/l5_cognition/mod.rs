@@ -59,6 +59,7 @@ pub mod nt_core_sae;
 pub mod nt_core_sae_bridge;
 pub mod nt_core_arch_diagram;
 pub mod nt_core_arch_fitness;
+pub mod nt_core_recursive_harness;
 pub mod nt_core_aura;
 
 // ============================================================================

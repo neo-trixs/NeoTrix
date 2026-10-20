@@ -697,6 +697,9 @@ pub fn arch_fitness_tests() -> Vec<Box<dyn SelfTest>> {
         Box::new(DeadCodeFitness),
         Box::new(PanicDensityFitness::default()),
         Box::new(ConfidenceLabelFitness),
+        // recursive-harness 产物审计（frozen 面/账本恒等式/棘轮/经验桥）——
+        // 与架构 fitness 同层同表，结果经 run_all 进入分支健康。
+        Box::new(crate::l5_cognition::nt_core_recursive_harness::HarnessSurfaceSelfTest::discover()),
     ]
 }
 

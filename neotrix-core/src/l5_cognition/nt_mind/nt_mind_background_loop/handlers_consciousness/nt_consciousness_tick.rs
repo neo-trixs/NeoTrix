@@ -116,6 +116,23 @@ impl BackgroundLoopHandle {
             tree.trunk.workspace_size = crate::l5_cognition::nt_core_gwt::resonance::MODULE_COUNT;
             // Branch health is now set from SelfTest results in handle_architecture_audit
             // No simulated fallback here — real data or neutral 0.5 from set_branch_health_from_self_tests
+            // recursive-harness → 自我循环（生产内化）：本轮成长前先审计 harness 产物，
+            // 通过则把采纳的 harness 同步进 NT-META 能力（红门不产生学习）。
+            let harness_audit = crate::l5_cognition::nt_core_recursive_harness::ingest_into(
+                tree,
+                &crate::l5_cognition::nt_core_recursive_harness::HarnessAuditProbe::discover(),
+            );
+            if !harness_audit.ok() {
+                log::warn!(
+                    "[bg] recursive-harness audit red: {}",
+                    harness_audit.summary()
+                );
+            } else if !harness_audit.adopted.is_empty() {
+                log::info!(
+                    "[bg] recursive-harness ingested {} adopted capability(ies)",
+                    harness_audit.adopted.len()
+                );
+            }
             let growth_report = tree.run_growth_cycle();
             let contract_status = growth_report
                 .phase6_fulfillment

@@ -161,3 +161,100 @@ pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它
 | （待一位非本窗作者补读） | — | — | — | 建议抽检：① `git cat-file -t ddafc7060`；② `nt_harness.py --selftest` 是否真 22/22；③ `corpus-2026-10-22.tsv` 是否仍在工作树未被本批纳入；④ `repos.csv` 的 dsh-purge 行是否已改判 |
 
 > ⛔ 本节为空 = 本件**尚未**取得「可采信」资格（R-GRAN-3 / §8.5 基线）。
+
+---
+
+## 9. 第二轮：全链条审计 + 融入自我循环（用户追加指令）
+
+> 原话：「进行完整的全链条审计测试，使其对话中的能力完全融入 neotrix 自我循环里」。
+> 判据：**不是再写一个独立脚本**，而是让 harness 产物进入 `consciousness_tick` /
+> `run_growth_cycle` 的真实决策路径，并对这条路径做端到端审计。
+
+### 9.1 接线（改了哪些文件）
+
+| 文件 | 作用 |
+|---|---|
+| `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs`（新增 ~977 行） | 审计探针 `HarnessAuditProbe`（`new` / `discover` / `require_run`）+ 内化 `ingest_into` + 自检 `HarnessSurfaceSelfTest`（名 `nt_meta_harness_surface`）；12 个夹具 |
+| `l5_cognition/mod.rs` | 注册模块 |
+| `l5_cognition/nt_core_arch_fitness.rs` | `arch_fitness_tests()` 加同一自检（架构审计表） |
+| `l6_meta/healing/nt_core_self_test_integration.rs` | 轻量注册表加同一自检 + 2 个守卫测试（接线还在 + 架构表含它） |
+| `l5_cognition/consciousness_core/core.rs` | MCP `tick`：`set_branch_health_from_self_tests` 之后 `ingest_into` |
+| `.../handlers_consciousness/nt_consciousness_tick.rs` | 后台循环：`run_growth_cycle` **之前** `ingest_into` |
+| `entry/consciousness.rs` | status/tick 响应新增 `recursive_harness` JSON 块（surface_ok/skipped/runs/completed_runs/adopted/failures） |
+| `plugins/scripts/ops/nt_harness.py` | 新增 `audit` / `publish` 子命令 + 经验桥（`adopt` 自动写 `experience.json`）+ CLI 回落修复 |
+| `.neotrix/harness/neotrix-surface.json` | 加 `runs_dir`；`note` 里的 AGENTS.md 字符快照 12023→12077（实测） |
+| `.gitignore` | `/.neotrix/harness/runs/`（理由见 9.4） |
+| `recursive-harness/SKILL.md` + `references/runbook.md` | §5.5 自我循环接线 / §6.5 audit+publish / 不变量表 / 红牌 |
+
+### 9.2 审计口径（不变量，Python 与 Rust 同口径）
+
+1. surface 的 `editable`/`frozen`/`always_on` 三列表非空；**每个 frozen glob 至少命中 1 个真实文件**（空冻结集 = 结构上不可能失败的门）；
+2. always-on 文件存在且字符数 ≤ `always_on_max`；
+3. 每个 run 账本 `R=4k / P=3k`，且**先查 label 重复再查计数**（重名会静默覆盖）；
+4. 已完成 run 的 `selection.json.ratchet_ok=true`（被棘轮拒绝的候选不得被采纳）；
+5. **最新完成的 run** 的 `frozen.json` 哈希与当前文件一致（历史 run 失配 = surface 已演化，不算篡改）；
+6. 采纳条目：`EXPERIENCE.md` 无禁用标记 + `experience.json` `schema=1` / 域 `NT-*` / 每条 `content`+`evidence` 非空（防传闻库）。
+
+### 9.3 融入自我循环的语义
+
+- 审计通过 ⇒ `harness:<slug>` 作为能力同步进 `NT-META` 分支的 `absorbed_capabilities`（经
+  `sync_absorbed_capabilities_from_kb`），随后 `run_growth_cycle` 真实消费；
+- **红门不学习**：`ingest_into` 在 `!ok()` 时直接返回（有夹具 `failed_audit_does_not_ingest`）；
+- 干净检出 `runs=0` ⇒ 自检**如实通过但不声称已验证**（`HarnessAudit` 里 `skipped`/`runs` 都如实上报）；
+  显式 root 缺 surface 必红（`strict_root`），只有自动发现失败才 `skipped`（安装到无仓环境不误红）。
+
+### 9.4 实测证据（本轮真跑）
+
+| 命令 | 结果 |
+|---|---|
+| `python3 plugins/scripts/ops/nt_harness.py --selftest` | **36/36 passed**（原 31 + 新增 5 条 CLI 回落夹具） |
+| `... scan --mode repo --strict`（**省略** `--surface`/`--tree`） | PASS：`always_on_chars=12077` / `max=14000` / `editable_files=86` |
+| `... audit --root . --strict` | `surface_ok=true`、`runs=0`、`failures=[]`（如实报「没有 run」） |
+| `... audit --root . --strict --require-run` | **rc=1**（证明这道空门会失败） |
+| 隔离工作区 `$T/opencode/harness-e2e` 全链路 | `init k=1` → 4R+3P → `verify` PASS → `select`（ratchet_ok）→ `adopt`（写经验桥）→ `audit --strict --require-run` `failures: []` → `publish --dry-run` 打出目标域 `NT-META` |
+| 同上：篡改 `eval/corpus.txt` | `audit` **rc=1**（`frozen file changed since run`）；还原后 rc=0 |
+| `bash plugins/scripts/check-capability-scripts.sh plugins/scripts/ops/nt_harness.py` | rc=0 PASS（注意：不带路径前缀会报 C1「须位于 plugins/scripts/ops/」——**误报**，见 9.7） |
+| `python3 plugins/scripts/ops/nt_find.py --audit` | 99 tasks，全部工具路径存在 |
+| `python3 -m py_compile` | OK |
+
+### 9.5 本轮修掉的真实缺陷（都是「工具崩溃 / 快照漂移」类）
+
+| # | 现象（改前） | 根因 | 修法 + 夹具 |
+|---|---|---|---|
+| 1 | `scan`（省略 `--surface`）直接 `IsADirectoryError` traceback | 空串 → `Path("") == Path(".")`，把目录当文件读 | `resolve_surface_path` 回落 `<root>/.neotrix/harness/neotrix-surface.json`，目录/不存在给可读 HarnessError；夹具 `scan_surface_missing` / `scan_surface_is_dir` / `scan_repo_default_surface` |
+| 2 | `status`（省略 `--run`）`AttributeError: 'run'` | 该参数不在默认集合里 | `status` 回落「该仓 runs_dir 里最新的 run」，没有 run 才是可读失败；夹具 `status_discovers_latest_run` / `status_no_run` |
+| 3 | `init/record/verify/select/adopt/prune/publish` 缺 `--run` | 同上，会去读当前目录 | `REQUIRE_RUN` 集合显式报用法错（退出 2） |
+| 4 | `surface.note` 写「AGENTS.md 12023 字符」 | 唯一源里的**快照**漂移（实测已 12077） | 改成 12077 + 「约 14% 余量」 |
+
+> 教训：**「门崩了」和「门红了」必须分得开**。上面 1–3 都是拿 traceback 当反馈，
+> 真实原因被埋在 `pathlib` 里；这类缺陷不会让门变红，只会让人绕过门。
+
+### 9.6 构建/测试记录（cargo）
+
+⏳ **待填**（共享 `target/debug/.cargo-lock` 长队，见 9.7）。计划命令：
+`cargo check -p neotrix --lib` → `cargo test -p neotrix --lib nt_core_recursive_harness` →
+`cargo check -p neotrix --bin neotrix`（`entry/consciousness.rs` 属 bin，`--lib` 不覆盖）。
+
+### 9.7 环境病灶（本轮取证，建议单独立项）
+
+- **事实**（`lsof target/debug/.cargo-lock` + `ps`，2026-10-20 11:02–11:11 实测）：
+  1 个 holder（他窗 `cargo test`，已 30+ 分钟）+ **2 个 waiter**（本窗 + 他窗）在共享
+  `target/` 上排队；同时机器上有 **5 个并发 whole-crate `rustc --crate-name neotrix`**
+  （3 个是他窗各自独立 target dir 的构建）⇒ 16GB 机 swap 一度 26GB used。
+- **孤儿**：4 个 whole-crate rustc **PPID=1**（父 cargo 已被杀，rustc 仍在跑）——
+  `kill -9` 后 `vm.swapusage` 从 26.0G used → 17.6G（**回收 8.6G**）。
+- **判据缺失**：`nt_mem_gate.sh` 只是「报内存」，AGENTS.md §2 的「禁多窗并发全量构建」是散文纪律；
+  **杀掉构建不会杀掉它的 rustc 孤儿**，孤儿会继续吃内存并拖慢所有人的门。
+- **建议**：① 收工/开工前 `ps -eo pid,ppid,stat | awk '$2==1 && /rustc/'` 上报；
+  ② 把「PPID=1 的 rustc」纳入 `nt_mem_gate.sh` 的判定；③ 杀构建时用进程组（`kill -- -PGID`）。
+- 影响本窗：`cargo check` 排队 16 分钟未获锁 ⇒ **本轮的 Rust 侧结论只能标「未验证」**，
+  不得因为「改的是小接线」就默认它编译得过。
+
+### 9.8 未做（诚实清单）
+
+1. Rust 编译 + 单测（等锁，见 9.6）；
+2. 真实 `publish` 到 KB（`neotrix-experience absorb -`）——要等 Rust 绿；
+3. 隧道/反弹 shell 判据（P-2-005 + pj R2，同批做）；
+4. `run` 产物**不入库**：`.neotrix/harness/runs/` 已 gitignore——因为 `frozen.json` 钉死的是
+   「当时那一刻」的评测器/语料哈希，而评测器会合法演化，提交旧 run 等于给未来留一个必红的门。
+
