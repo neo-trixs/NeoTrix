@@ -508,9 +508,9 @@ impl NtGrowthStage {
             NtGrowthStage::Interpretation => None, // 缺口：解释层（讲义：留给上层模型）
             NtGrowthStage::Emotion => Some("nt_affect::NtAffect + CrystalConsciousness::react"),
             NtGrowthStage::Memory => Some("Memory + MemoryDepth（识海四层）"),
-            NtGrowthStage::Belief => None, // 缺口：信念层
+            NtGrowthStage::Belief => Some("nt_belief::NtBeliefState（证据涌现）"),
             NtGrowthStage::Action => Some("NtAction / decide_next / update_present"),
-            NtGrowthStage::Persona => None, // 缺口：人格层（现只有涌现出来的偏好）
+            NtGrowthStage::Persona => Some("nt_persona::derive_persona（偏好+信念+关系涌现）"),
         }
     }
 
@@ -765,6 +765,10 @@ pub struct NtSelfReport {
     pub disclosure: NtDisclosure,
     /// 五蕴欲望管线的自述（偏好**涌现**出来的，不是预置人格）。
     pub yunqi: String,
+    /// 信念自述（由证据涌现）。
+    pub beliefs: String,
+    /// 人格画像自述（由偏好+信念+关系涌现，⛔ 不是人设）。
+    pub persona: String,
     /// 关系解释（人类语言；分层披露 ⇒ 深度不够时不说重结论）。
     pub relations: Vec<String>,
     /// 下一步行动。

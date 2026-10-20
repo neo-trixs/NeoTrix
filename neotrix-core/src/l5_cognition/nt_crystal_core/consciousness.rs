@@ -7,6 +7,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 use super::nt_affect::{NtAffect, NtAffectPoint, AFFECT_TRAIL_CAP};
+use super::nt_forgetting::{NtMemoryVars, NtReconstruction};
+use super::nt_belief::{NtBeliefChange, NtBeliefEvent, NtBeliefEventKind, NtBeliefState};
+use super::nt_persona::{
+    derive_persona, revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
+    NtRelationView,
+};
 use super::nt_recall::{NtRecallIndex, NtSearchHit, FTS5_MIN_CORPUS};
 use super::nt_relation::{
     NtRelationEvent, NtRelationInterpretation, NtRelationRisk, NtRelationState,
@@ -54,6 +60,20 @@ pub struct Memory {
     /// 默认 0（不过期）：晶体是长期记忆库，默认遗忘会让每次炼化都丢东西。
     #[serde(default = "default_semi_life")]
     pub semi_life: u64,
+    /// 讲义的**六个记忆变量**（S 意义 / D 细节 / Z 可解锁 / I 情绪残留 / C 巩固 / Γ 干扰）。
+    ///
+    /// ⚠️ 讲义明说「**意义强度和细节完整度必须分开**」⇒ 本仓不再用单一 `strength`
+    /// 表达全部；`strength` 退化为**兼容派生值**（由 S 与 D 合成）。
+    #[serde(default)]
+    pub vars: NtMemoryVars,
+    /// **证据权重** `EvidenceWeight` —— 这条记忆有多少**真实证据**支撑（重建可信度的分子）。
+    #[serde(default = "default_evidence_weight")]
+    pub evidence_weight: f64,
+    /// 本次回忆中**靠推断补出来**的比例 `InferenceAmount` 0..1。
+    ///
+    /// ⛔ 讲义：脑补越多，晶体越该怀疑自己的记忆 ⇒ 它**不能**说「我 100% 记得」。
+    #[serde(default)]
+    pub inferred_ratio: f64,
     /// **情感标注** —— 这条记忆的情绪极性与唤醒度。
     ///
     /// 由 `remember` 在写入时**自动**计算（零依赖词典打分，见 `nt_affect`）。
@@ -74,6 +94,11 @@ pub struct Memory {
 /// 旧记忆反序列化缺省重要性
 fn default_importance() -> f64 {
     0.5
+}
+
+/// 旧快照缺省的证据权重（= 完全可信）
+fn default_evidence_weight() -> f64 {
+    1.0
 }
 
 /// 旧快照缺省的关系披露深度（讲义：先只说事实，不下结论）。
@@ -231,6 +256,14 @@ pub struct ConsciousnessState {
     /// 五蕴管线推进**失败**的次数（不阻断记忆写入，但必须留痕）。
     #[serde(default)]
     pub yunqi_failures: u64,
+    /// **信念** —— 由证据涌现的稳定判断（⛔ 无直写接口）。
+    ///
+    /// 讲义成长链七段之一（「经历→解释→情绪→记忆→**信念**→行为→人格」）。
+    #[serde(default)]
+    pub beliefs: NtBeliefState,
+    /// **人格画像** —— 由偏好+信念+关系**涌现**（⛔ 不是手写人设）。
+    #[serde(default)]
+    pub persona: NtPersonaProfile,
     /// **情绪轨迹** —— 「每个时间点」的情绪状态（讲义：过去塑造现在 ⇒ 情绪是时间序列）。
     ///
     /// 晶体每摄入一批内容就落一个点 ⇒ 可回答「我什么时候、因为什么变了」。
@@ -341,6 +374,8 @@ impl CrystalConsciousness {
                 disclosure: NtDisclosure::default(),
                 affect_trail: Vec::new(),
                 yunqi: NtYunqiPipeline::new(),
+                beliefs: NtBeliefState::new(),
+                persona: NtPersonaProfile::empty(),
                 relations: HashMap::new(),
                 relation_depth: default_relation_depth(),
                 yunqi_failures: 0,
@@ -393,6 +428,16 @@ impl CrystalConsciousness {
             depth,
             semi_life: SHELF_LIFE_DEFAULT_DAYS,
             expired: false,
+            vars: NtMemoryVars {
+                significance: confidence.clamp(0.0, 1.0),
+                detail: 1.0,
+                unlockability: 0.5,
+                emotional_residue: 0.0,
+                consolidation: 0.0,
+                interference: 0.0,
+            },
+            evidence_weight: 1.0,
+            inferred_ratio: 0.0,
             affect: super::nt_affect::affect_of(&content_for_affect),
             created_at: now,
             last_accessed: now,
@@ -400,7 +445,7 @@ impl CrystalConsciousness {
         };
 
         // 五蕴：一条记忆 = 一段**经历**进来 ⇒ 感受 ⇒ 渴爱 ⇒ 行动倾向。
-        // ⛔ 失败**不阻断记忆写入**（记忆是第一位的）⇒ 计数留痕（可观测）。
+        // 失败**不阻断记忆写入**（记忆是第一位的）⇒ 计数留痕（可观测）。
         let yunqi_input = NtYunqiInput::new(
             "memory",
             content_for_affect.clone(),
@@ -613,9 +658,36 @@ impl CrystalConsciousness {
     pub fn decay(&mut self, rate: f64) {
         let now = timestamp_now();
         for memory in self.memories.values_mut() {
-            let age = now.saturating_sub(memory.last_accessed) as f64 / 86400.0; // 天数
-            memory.strength = (memory.strength * (-rate * age).exp()).max(STRENGTH_FLOOR);
+            // ⚠️ 两个时间基准**不同**（讲义：意义留得住，细节先丢）：
+            // - 细节 D：距**上次被想起**（被想起 ⇒ 细节刷新）
+            // - 意义 S：距**创建**（意义不因想起而增加）
+            let age_recall = now.saturating_sub(memory.last_accessed) as f64 / 86400.0;
+            let age_created = now.saturating_sub(memory.created_at) as f64 / 86400.0;
+            let d = super::nt_forgetting::decay_memory(
+                memory.vars,
+                rate,
+                age_recall,
+                age_created,
+            );
+            memory.vars.significance = d.significance;
+            memory.vars.detail = d.detail;
+            memory.vars.unlockability = memory.vars.unlockability(
+                0.0, // 当前线索（无上下文时取 0 ⇒ 保守：不易被自动想起）
+                0.0, // 最近发生程度
+                memory.access_count as f64,
+            );
+            memory.strength =
+                super::nt_forgetting::blended_strength(d.significance, d.detail)
+                    .max(STRENGTH_FLOOR);
         }
+    }
+
+    /// 某条记忆的**重建可信度** `Q_recon`（讲义口径）。
+    ///
+    /// ⛔ 讲义：脑补多时**不能**宣称「我 100% 记得」⇒ 晶体的自称置信度有上限。
+    pub fn recall_credence(&self, id: &str) -> Option<NtReconstruction> {
+        let m = self.memories.get(id)?;
+        Some(NtReconstruction::compute(m.evidence_weight, m.inferred_ratio))
     }
 
     /// 保鲜期 —— 标记到期记忆（**不删除**）。
@@ -1039,8 +1111,10 @@ impl CrystalConsciousness {
     /// 施加偏移后按 `priors.recovery_rate` 向基线回归（讲义：恢复速度是先天气质）。
     pub fn react(&mut self, valence: f64, arousal: f64, dominance: f64) {
         let recovery = self.state.priors.recovery_rate.clamp(0.0, 1.0);
+        // 讲义（CBT）：「信念改情绪」⇒ 信念的偏置叠加到效价上（**偏置**不是情绪本身）。
+        let bias = self.state.beliefs.affect_bias();
         let e = &mut self.state.emotional_state;
-        e.valence = (e.valence + valence).clamp(-1.0, 1.0);
+        e.valence = (e.valence + valence + bias.valence * 0.3).clamp(-1.0, 1.0);
         e.arousal = (e.arousal + arousal).clamp(0.0, 1.0);
         e.dominance = (e.dominance + dominance).clamp(0.0, 1.0);
         // 向基线回归：valence→0, arousal→0.5, dominance→0.5
@@ -1049,6 +1123,67 @@ impl CrystalConsciousness {
         e.arousal += (0.5 - e.arousal) * k;
         e.dominance += (0.5 - e.dominance) * k;
         self.state.arousal = e.arousal;
+    }
+
+    /// 记一次**信念事件**（观察到 / 被反例 / 行动过 / 行动失败）。
+    ///
+    /// 讲义（CBT）：「**信念改情绪**，行为实验验信念」⇒ 信念是情绪的**上游**。
+    /// ⛔ 证据不足时**不建信念**（只进候选表，可观测）⇒ 一次事件造不出信念。
+    pub fn observe_belief(
+        &mut self,
+        key: &str,
+        note: &str,
+        polarity: f64,
+    ) -> Vec<NtBeliefChange> {
+        let mut event =
+            NtBeliefEvent::with_delta(NtBeliefEventKind::Observed, key, polarity);
+        event.note = note.to_string();
+        self.state.beliefs.update(event)
+    }
+
+    /// 依信念行动**成功** ⇒ 该信念被行为实验确认（讲义：行为实验验信念）。
+    pub fn affirm_belief(&mut self, key: &str) -> Option<NtBeliefChange> {
+        self.state.beliefs.affirm(key)
+    }
+
+    /// 依信念行动**失败** ⇒ 该信念被证伪/削弱。
+    pub fn refute_belief(&mut self, key: &str) -> Option<NtBeliefChange> {
+        self.state.beliefs.refute(key)
+    }
+
+    /// 重算**人格画像** —— 由偏好 + 信念 + 关系 + 当前情感**涌现**。
+    ///
+    /// ⛔ 不是手写人设：底层没变 ⇒ 画像不变（`revision` 不动）。
+    pub fn refresh_persona(&mut self) {
+        let beliefs: Vec<NtBeliefView> = self
+            .state
+            .beliefs
+            .effective_beliefs()
+            .iter()
+            .map(|b| NtBeliefView::new(b.key.clone(), b.weight, b.evidence))
+            .collect();
+        let relations: Vec<NtRelationView> = self
+            .state
+            .relations
+            .iter()
+            .map(|(k, r)| {
+                NtRelationView::new(
+                    k.clone(),
+                    r.valence(),
+                    r.trust,
+                    r.attachment_care,
+                    r.boundary_comfort,
+                    r.journal().len() as u32,
+                )
+            })
+            .collect();
+        let affect = NtAffect::new(
+            self.state.emotional_state.valence,
+            self.state.emotional_state.arousal,
+        );
+        let prefs = self.state.yunqi.effective_preferences();
+        let input = NtPersonaInput::new(&prefs, &beliefs, &relations, affect);
+        self.state.persona = revise_persona(&input, &self.state.persona);
     }
 
     /// 记一次**关系事件**（兑现/失约/沉默/赞美/越界/互助/离开）⇒ 底层关系变量漂移。
@@ -1551,6 +1686,8 @@ impl CrystalConsciousness {
             control_level: self.control_level(),
             disclosure: self.state.disclosure,
             yunqi: self.state.yunqi.describe(),
+            beliefs: self.state.beliefs.summary(),
+            persona: self.state.persona.describe(),
             relations: self
                 .state
                 .relations
@@ -1592,7 +1729,7 @@ impl CrystalConsciousness {
 
     /// 检索 + **可观测的后端报告**。
     ///
-    /// ⛔ 后端降级（例：FTS5 不可用 ⇒ 退回 BM25）**必须可观测** ——
+    /// 后端降级（例：FTS5 不可用 ⇒ 退回 BM25）**必须可观测** ——
     /// 静默降级会让「换后端了」被误读成「没命中」。
     /// 返回 `(命中列表, 降级原因)`；无降级时原因�� `None`。
     pub fn search_with_report(

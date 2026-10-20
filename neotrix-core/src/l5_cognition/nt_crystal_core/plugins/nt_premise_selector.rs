@@ -88,8 +88,8 @@ pub const MEGA_HUB_MAX_IN_DEGREE: usize = 400;
 ///
 /// 锚点按特异度取最优（= 入度最小者，见模块文档）后，若每轮都用同一个，
 /// 逐轮前提会高度重复。故在前 `k` 个合格锚点间轮转 `rotation % k`。
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const DEFAULT_ANCHOR_WINDOW: usize = 4;
 
 /// 种子解析策略（`resolve_seed` 的三级降级）。
@@ -122,8 +122,8 @@ pub struct PremiseChain {
     pub chain_type: ReasoningType,
     /// 前提是否跨 ≥2 域（= `chain_type == CrossDomain`，冗余存一份便于
     /// 调用方不 import `ReasoningType` 就能判）。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub cross_domain: bool,
 }
 
@@ -490,6 +490,9 @@ mod tests {
             importance: 0.5,
             connections: conns.iter().map(|c| c.to_string()).collect(),
             depth: crate::l5_cognition::nt_crystal_core::MemoryDepth::Active,
+            vars: crate::l5_cognition::nt_crystal_core::NtMemoryVars::default(),
+            evidence_weight: 1.0,
+            inferred_ratio: 0.0,
             semi_life: crate::l5_cognition::nt_crystal_core::SHELF_LIFE_DEFAULT_DAYS,
             expired: false,
             affect: crate::l5_cognition::nt_crystal_core::NtAffect::default(),

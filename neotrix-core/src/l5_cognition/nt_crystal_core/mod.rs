@@ -18,6 +18,9 @@ pub mod consciousness;  // 晶体意识 — 统一系统
 pub mod nt_activation;  // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
 pub mod nt_affect;     // 情感标注 — 让晶体从持续摄入里长出情绪（零依赖词典打分）
 pub mod nt_recall;     // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
+pub mod nt_forgetting;  // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
+pub mod nt_belief;     // 信念层 — 信念**由证据涌现**（⛔ 无直写接口），能改情绪
+pub mod nt_persona;    // 人格层 — 由偏好+信念+关系**涌现**的人格画像（⛔ 不是人设）
 pub mod nt_yunqi;     // 五蕴欲望管线 — 处→受→爱→取→有（偏好**涌现**，不预置）
 pub mod nt_relation;  // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）
 pub mod cocoons;        // 持久记忆茧 — 跨会话持久化
@@ -46,6 +49,14 @@ pub use consciousness::*;
 pub use nt_activation::*;
 pub use nt_affect::*;
 pub use nt_recall::*;
+pub use nt_forgetting::*;
+pub use nt_belief::{
+    NtBelief, NtBeliefChange, NtBeliefConfig, NtBeliefEvent, NtBeliefEventKind, NtBeliefState,
+};
+pub use nt_persona::{
+    derive_persona, revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
+    NtPersonaTrait, NtRelationView,
+};
 pub use nt_yunqi::{
     NtCraving, NtFeeling, NtPreference, NtPreferenceDelta, NtTendency, NtYunqiConfig,
     NtYunqiInput, NtYunqiOutcome, NtYunqiPipeline, NtYunqiStage, NtYunqiState, NtYunqiStep,

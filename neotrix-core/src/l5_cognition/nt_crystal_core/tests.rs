@@ -1926,8 +1926,8 @@ mod tests {
         let names: Vec<&str> = missing.iter().map(|s| s.zh()).collect();
         assert_eq!(
             names,
-            vec!["解释", "信念", "人格"],
-            "当前缺口应当恰好是：解释 / 信念 / 人格（实现任一段都要改本断言）"
+            vec!["解释"],
+            "当前缺口应当恰好是：解释（实现任一段都要改本断言）"
         );
         for s in [
             NtGrowthStage::Experience,
@@ -1937,6 +1937,85 @@ mod tests {
         ] {
             assert!(s.crystal_node().is_some(), "{} 应当已实现", s.zh());
         }
+    }
+
+    /// **信念 → 情绪**（讲义 CBT：「信念改情绪，行为实验验信念」）。
+    #[test]
+    fn test_belief_drives_emotion_and_is_action_verifiable() {
+        let mut c = CrystalConsciousness::new("Bel");
+        // 证据不足 ⇒ 不该凭空造出信念
+        c.observe_belief("k", "看到一次", 1.0);
+        assert!(
+            c.state.beliefs.beliefs().is_empty(),
+            "⛔ 一次观察不足以建立信念"
+        );
+        // 反复观察 ⇒ 信念成立
+        for _ in 0..4 {
+            c.observe_belief("k", "又看到一次", 1.0);
+        }
+        assert!(!c.state.beliefs.beliefs().is_empty(), "证据够了 ⇒ 信念成立");
+        let before = c.state.emotional_state.valence;
+        c.react(0.0, 0.0, 0.0);
+        assert!(
+            c.state.emotional_state.valence > before,
+            "正信念应把情绪往正推（信念改情绪），before={} after={}",
+            before,
+            c.state.emotional_state.valence
+        );
+        // 行为实验：确认 / 证伪
+        assert!(c.affirm_belief("k").is_some(), " affirm 应产生可解释变化");
+        assert!(c.refute_belief("k").is_some(), " refute 应产生可解释变化");
+    }
+
+    /// **人格由底层涌现** —— 偏好/信念/关系变了，人格才变；且**不预置**。
+    #[test]
+    fn test_persona_emerges_and_is_not_preset() {
+        let mut c = CrystalConsciousness::new("Persona");
+        c.refresh_persona();
+        assert!(
+            c.state.persona.is_empty(),
+            "⛔ 没有人格预置：没经历 ⇒ 没画像"
+        );
+        assert!(
+            c.state.persona.confidence < 0.1,
+            "证据不足 ⇒ 置信度必须低，实际={}",
+            c.state.persona.confidence
+        );
+        // 造出偏好 ⇒ 人格才可能浮现
+        for _ in 0..6 {
+            c.remember("温暖的午后阳光，舒服", MemoryType::Fact, "warmth", 0.9);
+        }
+        c.refresh_persona();
+        assert!(
+            !c.state.persona.describe().is_empty(),
+            "人格自述必须可读"
+        );
+    }
+
+    /// **遗忘模型** —— 意义(S) 与 细节(D) 必须**分开衰减**（讲义：必须分开）。
+    #[test]
+    fn test_forgetting_separates_significance_and_detail() {
+        let mut c = CrystalConsciousness::new("Forget");
+        let id = c.remember("重要的、但细节会丢的记忆", MemoryType::Fact, "d", 0.9);
+        // 造一个很久没被想起、且干扰很强的记忆
+        let long_ago = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            - 400 * 86400;
+        if let Some(m) = c.memories.get_mut(&id) {
+            m.last_accessed = long_ago;
+            m.created_at = long_ago;
+            m.vars.interference = 0.8;
+        }
+        c.decay(0.05);
+        let m = c.memories.get(&id).expect("memory");
+        assert!(
+            m.vars.detail < m.vars.significance,
+            "细节应比意义衰减更快：detail={} significance={}",
+            m.vars.detail,
+            m.vars.significance
+        );
     }
 
     /// 过期记忆不该被检索到（它已不在当前意识里）。

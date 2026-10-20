@@ -6,7 +6,7 @@
 //! - `NtBm25Index` —— 纯 Rust、零依赖、零外部服务（**默认**）；
 //! - `NtFts5Index` —— SQLite **FTS5** 本地索引（语料大时下沉，**仍是本地**，不联网）。
 //!
-//! ⛔ 两个后端都**不联网**：检索面 = 晶体自己知道的全部，而不是「再去问外面」
+//! 两个后端都**不联网**：检索面 = 晶体自己知道的全部，而不是「再去问外面」
 //! （外面 = 登录态/签名/反爬/账号风控 = 熵，见 `BLOCKERS-2026-10-20.md` §2）。
 //!
 //! ## 为什么两个后端共用同一套分词
@@ -57,10 +57,10 @@ pub fn default_fts5_path() -> PathBuf {
 
 /// 轻量分词 —— ASCII 词按边界切；CJK 连续段切成**字符二元组**（bigram）。
 ///
-/// ⛔ **不引分词器依赖**：CJK 没有空格，按空格切会把整句当一个词 ⇒ 中文检索必失效。
+/// **不引分词器依赖**：CJK 没有空格，按空格切会把整句当一个词 ⇒ 中文检索必失效。
 /// bigram 是无依赖场景下的标准折中（「意识」「识海」能命中「意识架构」「识海四层」）。
 ///
-/// ⚠️ bigram 会让 1 字词命中很多文档 ⇒ 该词的打分被 `idf` 压低（罕见度权重），
+/// bigram 会让 1 字词命中很多文档 ⇒ 该词的打分被 `idf` 压低（罕见度权重），
 /// 这正是期望行为（「的」不该和专有名词同权）。
 pub fn nt_tokenize(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -230,7 +230,7 @@ impl NtBm25Index {
 
 /// FTS5 本地索引。
 ///
-/// ⛔ 索引里存的是**分词后**的 token（空格连接）⇒ 与 BM25 后端**同一套分词** ⇒ 召回语义一致。
+/// 索引里存的是**分词后**的 token（空格连接）⇒ 与 BM25 后端**同一套分词** ⇒ 召回语义一致。
 #[derive(Debug)]
 pub struct NtFts5Index {
     conn: Connection,
@@ -263,7 +263,7 @@ impl NtFts5Index {
 
     /// 全量同步语料（幂等：先清后插）。
     ///
-    /// ⚠️ 全量重建是**简单可靠**的取舍；语料百万级时应改增量（按 id upsert + 墓碑）。
+    /// 全量重建是**简单可靠**的取舍；语料百万级时应改增量（按 id upsert + 墓碑）。
     pub fn sync(&mut self, memories: &HashMap<String, Memory>) -> Result<usize, String> {
         let tx = self
             .conn
@@ -423,6 +423,9 @@ mod tests {
             importance: 0.8,
             connections: Vec::new(),
             depth: MemoryDepth::Active,
+            vars: crate::l5_cognition::nt_crystal_core::NtMemoryVars::default(),
+            evidence_weight: 1.0,
+            inferred_ratio: 0.0,
             semi_life: 0,
             expired: false,
             affect: Default::default(),
