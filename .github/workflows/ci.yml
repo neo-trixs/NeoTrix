@@ -300,14 +300,32 @@ jobs:
         run: python3 plugins/scripts/ops/check_plugin_manifest.py --strict
 
       # ── 有限生成基棘轮门（2026-10-20 ADR §4.5/§7.3）──────────────────
-      # 非空性由 --selftest 承担：合成夹具注入 12 类违规（重复 primitive /
+      # 非空性由 --selftest 承担：合成夹具注入 14 类违规（重复 primitive /
       # 未知 law / 未知 kind / evidence 缺失 / H_basis 增 / H_basis 降 /
       # baseline 换元 / recipe 悬空 ref / 缺 license / provides 重复 /
-      # H_cache 超限 / primitive_kind 未知），必须逐类判红；活夹具判绿。
+      # H_cache 超限 / primitive_kind 未知 / pure recipe 缺 pipeline /
+      # pure recipe 未知 pipeline op），必须逐类判红；活夹具判绿。
       - name: "Capability-basis selftest (synthetic dead/live fixtures must self-prove)"
         run: python3 plugins/scripts/ops/nt_basis_audit.py --selftest
       - name: "Capability-basis gate (H_basis ratchet + CellManifest reference closure)"
         run: python3 plugins/scripts/ops/nt_basis_audit.py --strict
+
+      # ── 幻方 / 注册闭包 / 内核表面棘轮门（2026-10-20 ADR §7.2）────────
+      # 每道都先 selftest 再真判；三组合成夹具分别覆盖 13 / 9 / 11 类死因。
+      # ⛔ 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
+      #    与 check_plugin_manifest.py 同口径，避免“加了行但没人跑”的假接线。
+      - name: "Magic-square selftest (16 cells; 13 dead causes must each go red)"
+        run: python3 plugins/scripts/ops/nt_square_audit.py --selftest
+      - name: "Magic-square gate (16 coords/contract closure/acyclic/orphans/diagonals)"
+        run: python3 plugins/scripts/ops/nt_square_audit.py --strict
+      - name: "Registry-closure selftest (CrystalPlugin/SKILL/market twins; 9 dead causes)"
+        run: python3 plugins/scripts/ops/nt_registry_audit.py --selftest
+      - name: "Registry-closure gate (impl<->registration / SKILL index / market JSON twin)"
+        run: python3 plugins/scripts/ops/nt_registry_audit.py --strict
+      - name: "Kernel-surface selftest (9 ports; 11 dead causes must each go red)"
+        run: python3 plugins/scripts/ops/nt_kernel_surface_audit.py --selftest
+      - name: "Kernel-surface gate (K1 port set + anchor truth + pub-trait ratchet)"
+        run: python3 plugins/scripts/ops/nt_kernel_surface_audit.py --strict
 
   test:
     runs-on: ${{ matrix.os }}

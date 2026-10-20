@@ -711,21 +711,31 @@ pub fn register_crystal_plugin_record(record: PluginRecord) -> Result<(), String
     }
 }
 
+/// 热重载某命名空间下的插件记录（按前缀整体替换）。
+///
+/// 供 manifest（`plugin::`）与 DataCell（`data-cell::`）两个独立命名空间共用；
+/// ⛔ 不把前缀写死成 `"plugin::"`，否则第二处字面量就是下一处漂移。
+/// 返回失败表（空 = 全成功）；锁中毒 ⇒ 单条失败（fail-closed，不假装已替换）。
+pub fn replace_crystal_plugin_records_for(prefix: &str, records: Vec<PluginRecord>) -> Vec<String> {
+    match global_plugin_registry().lock() {
+        Ok(mut reg) => reg.replace_by_prefix(prefix, records),
+        Err(e) => {
+            log::warn!("[crystal-plugins] 注册表锁中毒，拒绝替换 {prefix} 记录: {e}");
+            vec![format!("crystal plugin registry poisoned: {e}")]
+        }
+    }
+}
+
 /// 热重载 manifest 插件记录：替换 `plugin::` 命名空间下的全部记录。
 ///
 /// 前缀取 [`nt_core_capability_tree::nt_hub::PLUGIN_NAMESPACE`] ——
 /// ❌ 不复制 `"plugin::"` 字面量：两处字面量就是下一处漂移。
 /// 返回失败表（空 = 全成功）；锁中毒 ⇒ 单条失败（fail-closed，不假装已替换）。
 pub fn replace_crystal_plugin_records(records: Vec<PluginRecord>) -> Vec<String> {
-    match global_plugin_registry().lock() {
-        Ok(mut reg) => {
-            reg.replace_by_prefix(nt_core_capability_tree::nt_hub::PLUGIN_NAMESPACE, records)
-        }
-        Err(e) => {
-            log::warn!("[crystal-plugins] 注册表锁中毒，拒绝替换 manifest 记录: {e}");
-            vec![format!("crystal plugin registry poisoned: {e}")]
-        }
-    }
+    replace_crystal_plugin_records_for(
+        nt_core_capability_tree::nt_hub::PLUGIN_NAMESPACE,
+        records,
+    )
 }
 
 /// 全局表 id 快照（锁中毒 ⇒ 空列表 + warn，调用方看到"暂时查不到"）。

@@ -353,6 +353,26 @@ basis-audit:
 basis-audit-selftest:
 	python3 plugins/scripts/ops/nt_basis_audit.py --selftest
 
+# 能力幻方 / 注册闭包 / 内核表面三道棘轮 (2026-10-20 ADR §7.2)：
+# 每道都先 --selftest 证明会失败，再 --strict 真判；纯 Python、无 cargo。
+square-audit:
+	python3 plugins/scripts/ops/nt_square_audit.py --strict
+
+square-audit-selftest:
+	python3 plugins/scripts/ops/nt_square_audit.py --selftest
+
+registry-audit:
+	python3 plugins/scripts/ops/nt_registry_audit.py --strict
+
+registry-audit-selftest:
+	python3 plugins/scripts/ops/nt_registry_audit.py --selftest
+
+kernel-surface-audit:
+	python3 plugins/scripts/ops/nt_kernel_surface_audit.py --strict
+
+kernel-surface-audit-selftest:
+	python3 plugins/scripts/ops/nt_kernel_surface_audit.py --selftest
+
 # 两道门一起验（探针在前：先证明门非空，再真判）
 memory-gates: capability-liveness-probe capability-liveness adr-landing-probe adr-landing
 
@@ -476,7 +496,7 @@ cli-plugin-descriptors-strict:
 cli-plugin-descriptors-self-test:
 	bash plugins/scripts/check-cli-plugin-descriptors.sh --self-test
 
-.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe basis-audit basis-audit-selftest memory-gates wt-clean wt-clean-dry
+.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe basis-audit basis-audit-selftest square-audit square-audit-selftest registry-audit registry-audit-selftest kernel-surface-audit kernel-surface-audit-selftest memory-gates wt-clean wt-clean-dry
 
 # 进化实验账本活性门（防「造了没人跑」）
 evolution-gate:

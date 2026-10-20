@@ -2062,6 +2062,19 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
     // ⛔ 与 HTTP `/v1/capabilities/invoke` 同口径：只认清单会让 CLI 对
     //    脊柱里明明存在的插件报「未上架」（B3）。
     ensure_trade_dispatchers();
+    // DataCell 不在市场清单、走 `data-cell::` 命名空间；CLI 路径同样要装载，
+    // 否则会出现「HTTP 能调、CLI 说未上架」的第二套口径。
+    {
+        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_data_cell::{
+            cell_manifest_dir, register_data_cells,
+        };
+        if let Some(dir) = cell_manifest_dir() {
+            let (_, failures) = register_data_cells(&dir);
+            for failure in failures {
+                eprintln!("nt_crystal_serve: DataCell 登记失败 {failure}");
+            }
+        }
+    }
     let entry = nt_core_capability_tree::market::manifest_entry(id);
     let in_spine = nt_core_capability_tree::nt_hub::CapabilityHub::contains(id)
         .map_err(|e| format!("脊柱不可用: {e}"))?;
@@ -2152,6 +2165,29 @@ fn real_main() -> Result<(), String> {
         Err(e) => {
             // 启动 fail-open：清单坏 ≠ 服务不可用；`/capabilities` 会如实报空插件。
             eprintln!("nt_crystal_serve: 插件清单装载失败（服务继续）: {e}");
+        }
+    }
+    // DataCell recipe → 脊柱 + 名录（P1 试点，2026-10-20）。
+    // 清单是数据、执行器是同模块 Rust；两者同源，避免“schema 绿了但没人执行”。
+    {
+        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_data_cell::{
+            cell_manifest_dir, register_data_cells,
+        };
+        match cell_manifest_dir() {
+            Some(dir) => {
+                let (loaded, failures) = register_data_cells(&dir);
+                eprintln!(
+                    "nt_crystal_serve: DataCell 清单 {} → 脊柱登记 {loaded}，失败 {}",
+                    dir.display(),
+                    failures.len()
+                );
+                for failure in failures {
+                    eprintln!("nt_crystal_serve: DataCell 登记失败 {failure}");
+                }
+            }
+            None => eprintln!(
+                "nt_crystal_serve: 未找到 config/cell-manifests（DataCell recipe 未装载；服务继续）"
+            ),
         }
     }
     let file_cfg = load_file();

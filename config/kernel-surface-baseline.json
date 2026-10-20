@@ -1,0 +1,58 @@
+{
+  "schema": "nt.kernel-surface-baseline/v1",
+  "updated": "2026-10-20",
+  "port_ids": [
+    "store",
+    "event",
+    "model",
+    "tool",
+    "dispatch",
+    "trace",
+    "policy",
+    "clock",
+    "config"
+  ],
+  "traits": {
+    "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs": ["KvStore"],
+    "neotrix-core/src/l0_substrate/nt_core_traits.rs": [
+      "AbsorbTextScanner",
+      "AgentExecutor",
+      "BrainHandle",
+      "BrainProvider",
+      "CapabilityNode",
+      "EngineProvider",
+      "KnowledgeSink",
+      "MemoryProvider",
+      "NetworkPolicy",
+      "PropagationGuardLike",
+      "ReceiptEmitter",
+      "SecretScanner",
+      "SecurityAudit",
+      "SecurityCheckRegistry",
+      "SessionProvider",
+      "SkillRunner"
+    ],
+    "neotrix-core/src/l0_substrate/nt_core_event_bus.rs": [
+      "ActorHandler",
+      "ActorMessage"
+    ],
+    "neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/model_pool.rs": [
+      "ModelSource"
+    ],
+    "neotrix-core/src/l3_embodiment/nt_shield/shield_core/tool_inspection_stack.rs": [
+      "ToolInspector"
+    ],
+    "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_tool_runner.rs": [],
+    "crates/nt-core-capability-tree/src/spine.rs": ["CapabilityExecutor"],
+    "crates/nt-core-capability-tree/src/nt_hub.rs": ["PluginCapabilitySource"],
+    "neotrix-core/src/l0_substrate/nt_core_span.rs": ["Tracer"],
+    "neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/input_validator.rs": [
+      "InputValidator"
+    ],
+    "neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/output_validator.rs": [
+      "OutputValidator"
+    ],
+    "neotrix-core/src/l0_substrate/nt_core_platform/config.rs": ["Configurable"],
+    "neotrix-core/src/config.rs": []
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": "nt.cell/v1",
+  "id": "nt.flow_filter.pure",
+  "version": "1.0.0",
+  "row": "P",
+  "col": "G",
+  "tier": "declarative",
+  "kind": "recipe",
+  "trust": "first-party",
+  "provides": ["flow.match.v1"],
+  "requires": [],
+  "contract": {
+    "input": "FlowTuple { port: u16, proto: String, host: String }",
+    "output": "FlowVerdict { match: bool }"
+  },
+  "selftest": "config/cell-selftests/nt.flow_filter.pure.json",
+  "term": "p.pure.kernel",
+  "basis_refs": ["p.pure.kernel"],
+  "pipeline": [
+    {
+      "op": "flow_match",
+      "ports": [80, 443],
+      "protos": ["tcp", "https"],
+      "host_prefixes": ["example.com"]
+    }
+  ],
+  "fallback": "deny",
+  "cache": {"ttl_s": 60, "evict": "lru"},
+  "cost": {"latency_ms": 0, "tokens": 0},
+  "source_refs": [
+    "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#6.1",
+    "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_flow_filter.rs"
+  ],
+  "license": "MIT"
+}

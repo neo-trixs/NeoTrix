@@ -27,10 +27,15 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 5. **引用闭包**：recipe 的 `term` 中所有 `p.*`/`l.*` token（或裸
    primitive/law 名，如 `seq` → `l.seq`）必须与 `basis_refs` 双向一致，
    且每个 ref 都在基里。`H_cache = recipe 数 ≤ cache.max_recipes`。
-6. **provides 去重**：同一 `provides` 不得被两个 cell 声明（无区分证据的重复）。
+6. **可执行 pipeline（`term=p.pure.kernel`）**：必须声明非空 `pipeline`，
+   `op` 只能取 `PURE_OPS`（当前 `flow_match`），且 `ports`/`protos`/
+   `host_prefixes` 类型与端口范围合法。⛔ 不允许「清单写新 op、运行时
+   悄悄忽略」——新增动词必须同时改 Rust 执行器与本门。
+7. **provides 去重**：同一 `provides` 不得被两个 cell 声明（无区分证据的重复）。
 
 ⛔ **不做的**：不实现完整 term 类型检查器（P2，soundness 必须在核）；
-不执行 cell 的 `selftest`（P1 的 DataCell 执行器尚未落地）；
+不执行 cell 的 `selftest`（执行证明由 Rust 单测
+`nt_data_cell::tests` 承担；本门只保证 schema/引用闭包）；
 不读 `.neotrix/capability_registry.json`（那是能力账，不是基账）。
 本门只保证「声明可追溯、引用不悬空、基不偷偷扩张」，不冒充执行证明。
 
@@ -44,7 +49,8 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 `--selftest` 不依赖工作树：在 `tempfile.TemporaryDirectory()` 内注入
 重复 primitive / 未知 law / 未知 kind / evidence 缺失 / H_basis 增 /
 baseline 换元 / recipe 悬空 ref / 缺 license / provides 重复 /
-H_cache 超限 / primitive_kind 未知，逐类必须判红；活夹具必须判绿。
+H_cache 超限 / primitive_kind 未知 / `p.pure.kernel` 缺 pipeline /
+未知 pipeline op，共 14 类必须判红；活夹具必须判绿。
 """
 
 from __future__ import annotations
@@ -95,6 +101,10 @@ KINDS = {"primitive", "recipe"}
 TRUSTS = {"first-party", "community", "untrusted"}
 FALLBACKS = {"allow", "deny", "degrade"}
 EVICTS = {"lru", "ttl"}
+# `term=p.pure.kernel` 的封闭 pipeline 动词集：新增动词必须同时改运行时与门，
+# ⛔ 不允许“清单写一个新 op、运行时悄悄忽略”的假 recipe。
+PURE_OPS = {"flow_match"}
+PURE_PIPELINE_KEYS = {"op", "ports", "protos", "host_prefixes"}
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 
 
@@ -475,6 +485,39 @@ def validate_cell(
         unknown = sorted(ref_set - basis_ids)
         if unknown:
             _fail(failures, f"{label}: basis_ref 不在基中: {unknown}")
+        if term == "p.pure.kernel":
+            pipeline = cell.get("pipeline")
+            if not isinstance(pipeline, list) or not pipeline:
+                _fail(
+                    failures,
+                    f"{label}: term=p.pure.kernel 必须声明非空 pipeline"
+                    "（否则只是声明、没有可执行动词）",
+                )
+            else:
+                for i, op in enumerate(pipeline):
+                    olabel = f"{label}.pipeline[{i}]"
+                    if not isinstance(op, dict):
+                        _fail(failures, f"{olabel} 必须是 object")
+                        continue
+                    extra = sorted(set(op) - PURE_PIPELINE_KEYS)
+                    if extra:
+                        _fail(failures, f"{olabel} 含未知参数: {extra}")
+                    name = op.get("op")
+                    if name not in PURE_OPS:
+                        _fail(
+                            failures,
+                            f"{olabel}.op 必须是 {sorted(PURE_OPS)} 之一，实得 {name!r}",
+                        )
+                        continue
+                    ports = op.get("ports")
+                    if not isinstance(ports, list) or not all(
+                        _is_int(port) and 0 <= port <= 65535 for port in ports
+                    ):
+                        _fail(failures, f"{olabel}.ports 必须是 0..65535 整数数组")
+                    if not _str_list(op.get("protos")):
+                        _fail(failures, f"{olabel}.protos 必须是字符串数组")
+                    if not _str_list(op.get("host_prefixes")):
+                        _fail(failures, f"{olabel}.host_prefixes 必须是字符串数组")
         if "primitive_kind" in cell:
             _fail(failures, f"{label}: kind=recipe 不得声明 primitive_kind")
         entry = cell.get("entry")
@@ -837,6 +880,16 @@ def run_selftest() -> int:
     def unknown_primitive_kind(cells: list[dict[str, Any]]) -> None:
         cells[1]["primitive_kind"] = "network"
 
+    def pure_missing_pipeline(cells: list[dict[str, Any]]) -> None:
+        cells[0]["term"] = "p.pure.kernel"
+        cells[0]["basis_refs"] = ["p.pure.kernel"]
+        cells[0].pop("pipeline", None)
+
+    def pure_unknown_pipeline_op(cells: list[dict[str, Any]]) -> None:
+        cells[0]["term"] = "p.pure.kernel"
+        cells[0]["basis_refs"] = ["p.pure.kernel"]
+        cells[0]["pipeline"] = [{"op": "shell_exec"}]
+
     checks = [
         _selftest_case("duplicate-primitive", "primitive id 重复", mutate_basis=duplicate_primitive),
         _selftest_case("unknown-law", "laws 必须恰为 9 条闭集", mutate_basis=unknown_law),
@@ -852,6 +905,16 @@ def run_selftest() -> int:
             "unknown-primitive-kind",
             "primitive_kind 不在 effect_kinds/pure 中",
             mutate_cells=unknown_primitive_kind,
+        ),
+        _selftest_case(
+            "pure-missing-pipeline",
+            "term=p.pure.kernel 必须声明非空 pipeline",
+            mutate_cells=pure_missing_pipeline,
+        ),
+        _selftest_case(
+            "pure-unknown-pipeline-op",
+            "pipeline[0].op 必须是",
+            mutate_cells=pure_unknown_pipeline_op,
         ),
     ]
     # cache overflow 需要同时改 basis 与 cells，单独跑。

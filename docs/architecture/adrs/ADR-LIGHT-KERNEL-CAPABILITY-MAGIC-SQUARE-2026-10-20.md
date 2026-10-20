@@ -553,7 +553,18 @@ nt-assembler       # 只链接「本次发布需要的」cell + host
 
 > 依据 `AGENTS.md`「新门必须先证明自己会失败」：每道门必须有 dead fixture（必须红）与 alive fixture（必须绿），且 `--selftest` 不依赖工作树。
 >
-> **2026-10-20 P1 实施（数据面）**：`plugins/scripts/ops/nt_basis_audit.py` 已落地 `check-basis` + `check-cell-manifest` + `check-entropy` 的可执行子集：基闭集（8 effect kinds / 9 laws）、primitive 四要素、`H_basis` 集合级棘轮、CellManifest schema/引用闭包、`H_cache` 上限。`--selftest` = 12 类死夹具 + 1 活夹具；CI `check` job 显式跑 selftest + `--strict`。⛔ 尚未做：生产 cell 迁移、DataCell 执行器、完整 term 类型检查器；`config/cell-manifests/` 缺失时门显式报 absent，不伪造 recipe。
+> **2026-10-20 P1 实施（数据面）**：`plugins/scripts/ops/nt_basis_audit.py` 已落地 `check-basis` + `check-cell-manifest` + `check-entropy` 的可执行子集：基闭集（8 effect kinds / 9 laws）、primitive 四要素、`H_basis` 集合级棘轮、CellManifest schema/引用闭包、`H_cache` 上限。`p.pure.kernel` recipe 另查**封闭 pipeline 动词**（当前仅 `flow_match`），防止「清单写 op、运行时忽略」的假 recipe。`--selftest` = 14 类死夹具 + 1 活夹具；CI `check` job 显式跑 selftest + `--strict`。
+>
+> **2026-10-20 P1 首个 DataCell（同一会话）**：`config/cell-manifests/nt.flow_filter.pure.json` + `nt_data_cell.rs` 把 `p.pure.kernel` 的 `flow_match` 接进脊柱（id `data-cell::nt.flow_filter.pure`，输入 `{port,proto,host}` → `{match}`）。执行复用既有纯谓词 `nt_flow_matches`，不新增 primitive/law ⇒ `H_basis` 保持 18。`nt-crystal-serve` 启动与 `capability-call` CLI 均装载；清单坏/未知 op/输入类型错/未知字段一律 fail-closed。生产级完整执行器（多 op、缓存、类型检查）仍未做。
+>
+> ⛔ **P0 action 6（overrides 真 delta）仍被阻塞，未改写路径**：`crates/nt-core-capability-tree/src/cli.rs::save_registry` 仍把**合并快照**同时写入 base 与 `capability_overrides.json`（代码内已标 shortcut）。安全改法须同时满足三项：① CLI 保留 `merge_overlay` **之前**的 base clone 并传给 `save_registry`（否则只能拿落盘 base 猜 diff）；② `merge_overlay` 增加删除/边删除语义或 tombstone（当前只能加节点/边，delta 无法表达删项）；③ `.neotrix/capability_overrides.json` 的他窗 WIP 清干净。②未做前改 ① 会产生「删了又复活」的静默漂移，故本轮只留判据、不碰 live overlay 与写路径。
+>
+> **2026-10-20 P1 实施（结构面，同一会话）**：其余三道门已落地并接入 CI：
+> - `plugins/scripts/ops/nt_square_audit.py`：16 格坐标/契约闭合/无环/唯一根/可达 sink/两条 ADR 对角线/8 跳预算/legacy 状态棘轮。`--selftest` = 13 类死夹具 + 1 活夹具；当前如实报告 `derived=0 legacy=16`（新增 legacy 会红）。
+> - `plugins/scripts/ops/nt_registry_audit.py`：71 个 `impl CrystalPlugin` ↔ `register_all_crystal_plugins()` 唯一登记数组逐项一致；71 个 `SKILL.md` ↔ `skill_index`（顶层导航页为显式例外）；编译期 market 7 条 ↔ JSON 孪生。`--selftest` = 9 类死夹具 + 1 活夹具。
+> - `plugins/scripts/ops/nt_kernel_surface_audit.py`：K1 九端口闭集、anchor 真实、声明 trait 存在、anchor 文件 `pub trait` 只减不增。`--selftest` = 11 类死夹具 + 1 活夹具；当前 `materialized=7 module-only=1 external=1`（tool 尚未抽 trait，clock 由宿主承接），缺口显式报告、不伪装成 9/9。
+>
+> ⛔ 尚未做：生产 cell 全量迁移、DataCell 多 op/缓存/完整 term 类型检查器（首个 `flow_match` 试点已落地）；`config/cell-manifests/` 缺失时门显式报 absent，不伪造 recipe。`check-square-closure` 的 `derived=0` 与 `check-kernel-surface` 的 `materialized<9` 是**已锁定的诚实缺口**，不是通过判据。
 
 ### 7.3 熵公式（可计算、可解释）
 

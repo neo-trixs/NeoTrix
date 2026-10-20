@@ -1,0 +1,109 @@
+{
+  "schema": "nt.kernel-surface/v1",
+  "version": "2026-10-20",
+  "ports": [
+    {
+      "id": "store",
+      "name": "Store",
+      "version": "v1",
+      "responsibility": "命名空间 KV / SQLite / 文件；只暴露值类型与 Result",
+      "status": "materialized",
+      "anchors": [
+        "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs",
+        "neotrix-core/src/l0_substrate/nt_core_traits.rs"
+      ],
+      "traits": ["KvStore", "MemoryProvider"]
+    },
+    {
+      "id": "event",
+      "name": "Event",
+      "version": "v1",
+      "responsibility": "发布/订阅、审计事件；端口不反向依赖任何 cell",
+      "status": "materialized",
+      "anchors": ["neotrix-core/src/l0_substrate/nt_core_event_bus.rs"],
+      "traits": ["ActorMessage", "ActorHandler"]
+    },
+    {
+      "id": "model",
+      "name": "Model",
+      "version": "v1",
+      "responsibility": "LLM/provider 池、重载；值类型 + Result",
+      "status": "materialized",
+      "anchors": [
+        "neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/model_pool.rs"
+      ],
+      "traits": ["ModelSource"]
+    },
+    {
+      "id": "tool",
+      "name": "Tool",
+      "version": "v1",
+      "responsibility": "白名单进程发射、超时、截断；当前为模块承接，尚无统一 trait",
+      "status": "module-only",
+      "anchors": [
+        "neotrix-core/src/l3_embodiment/nt_shield/shield_core/tool_inspection_stack.rs",
+        "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_tool_runner.rs"
+      ],
+      "traits": []
+    },
+    {
+      "id": "dispatch",
+      "name": "Dispatch",
+      "version": "v1",
+      "responsibility": "能力注册/替换/调用；term 求值",
+      "status": "materialized",
+      "anchors": [
+        "crates/nt-core-capability-tree/src/spine.rs",
+        "crates/nt-core-capability-tree/src/nt_hub.rs"
+      ],
+      "traits": ["CapabilityExecutor", "PluginCapabilitySource"]
+    },
+    {
+      "id": "trace",
+      "name": "Trace",
+      "version": "v1",
+      "responsibility": "receipt、telemetry、canary",
+      "status": "materialized",
+      "anchors": [
+        "neotrix-core/src/l0_substrate/nt_core_span.rs",
+        "neotrix-core/src/l0_substrate/nt_core_traits.rs"
+      ],
+      "traits": ["Tracer", "ReceiptEmitter"]
+    },
+    {
+      "id": "policy",
+      "name": "Policy",
+      "version": "v1",
+      "responsibility": "宪法、信任、配额、准入",
+      "status": "materialized",
+      "anchors": [
+        "neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/input_validator.rs",
+        "neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/output_validator.rs",
+        "neotrix-core/src/l0_substrate/nt_core_traits.rs"
+      ],
+      "traits": ["InputValidator", "OutputValidator", "NetworkPolicy"]
+    },
+    {
+      "id": "clock",
+      "name": "Clock",
+      "version": "v1",
+      "responsibility": "时间/随机/超时；由 std + chrono 承接，无仓内 trait",
+      "status": "external",
+      "anchors": [],
+      "traits": [],
+      "evidence": "std::time + chrono（外部宿主）"
+    },
+    {
+      "id": "config",
+      "name": "Config",
+      "version": "v1",
+      "responsibility": "desired state、reload",
+      "status": "materialized",
+      "anchors": [
+        "neotrix-core/src/l0_substrate/nt_core_platform/config.rs",
+        "neotrix-core/src/config.rs"
+      ],
+      "traits": ["Configurable"]
+    }
+  ]
+}

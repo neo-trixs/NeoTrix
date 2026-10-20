@@ -1,0 +1,532 @@
+{
+  "schema": "nt.square/v1",
+  "version": "2026-10-20",
+  "rows": ["P", "K", "A", "E"],
+  "cols": ["Q", "T", "V", "G"],
+  "diagonals": [
+    {
+      "id": "perception-to-evolution",
+      "cells": ["p_q", "k_t", "a_v", "e_g"],
+      "via": [
+        "perception.ingest.v1",
+        "cognition.reason.v1",
+        "action.receipt.v1"
+      ]
+    },
+    {
+      "id": "guard-to-absorption",
+      "cells": ["p_g", "k_v", "a_t", "e_q"],
+      "via": [
+        "perception.guard.v1",
+        "cognition.calibrate.v1",
+        "action.orchestrate.v1"
+      ]
+    }
+  ],
+  "cells": [
+    {
+      "id": "p_q",
+      "label": "P-Q",
+      "row": "P",
+      "col": "Q",
+      "status": "legacy",
+      "provides": ["perception.ingest.v1"],
+      "requires": [],
+      "executables": [
+        {
+          "id": "nt_ingestion",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_ingestion",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_cross_source",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_cross_source",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_ingestion.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_ingestion.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/p_q.json"
+    },
+    {
+      "id": "p_t",
+      "label": "P-T",
+      "row": "P",
+      "col": "T",
+      "status": "legacy",
+      "provides": ["perception.fuse.v1"],
+      "requires": ["perception.ingest.v1"],
+      "executables": [
+        {
+          "id": "nt_multi_graph_memory",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_multi_graph_memory",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_memory_orchestrator",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_memory_orchestrator",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_multi_graph_memory.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_multi_graph_memory.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/p_t.json"
+    },
+    {
+      "id": "p_v",
+      "label": "P-V",
+      "row": "P",
+      "col": "V",
+      "status": "legacy",
+      "provides": ["perception.verify.v1"],
+      "requires": ["perception.fuse.v1"],
+      "executables": [
+        {
+          "id": "nt_figure_verify",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_figure_verify",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_health_probes",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_health_probes",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_figure_verify.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_figure_verify.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/p_v.json"
+    },
+    {
+      "id": "p_g",
+      "label": "P-G",
+      "row": "P",
+      "col": "G",
+      "status": "legacy",
+      "provides": ["perception.guard.v1"],
+      "requires": ["perception.verify.v1"],
+      "executables": [
+        {
+          "id": "nt_shield.input_gate",
+          "kind": "legacy",
+          "backend": "neotrix-core::l3_embodiment::nt_shield::guard",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_jailbreak_detect",
+          "kind": "legacy",
+          "backend": "crates/nt-jailbreak-detect",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_shield.input_gate.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/input_validator.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/p_g.json"
+    },
+    {
+      "id": "k_q",
+      "label": "K-Q",
+      "row": "K",
+      "col": "Q",
+      "status": "legacy",
+      "provides": ["cognition.retrieve.v1"],
+      "requires": ["perception.ingest.v1"],
+      "executables": [
+        {
+          "id": "nt_graph_index",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_graph_index",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_graph_index.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_graph_index.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/k_q.json"
+    },
+    {
+      "id": "k_t",
+      "label": "K-T",
+      "row": "K",
+      "col": "T",
+      "status": "legacy",
+      "provides": ["cognition.reason.v1"],
+      "requires": [
+        "perception.ingest.v1",
+        "perception.fuse.v1",
+        "cognition.retrieve.v1"
+      ],
+      "executables": [
+        {
+          "id": "nt_premise_selector",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_premise_selector",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_ctm",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_ctm",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_premise_selector.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_premise_selector.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/k_t.json"
+    },
+    {
+      "id": "k_v",
+      "label": "K-V",
+      "row": "K",
+      "col": "V",
+      "status": "legacy",
+      "provides": ["cognition.calibrate.v1"],
+      "requires": [
+        "perception.guard.v1",
+        "cognition.retrieve.v1",
+        "cognition.reason.v1"
+      ],
+      "executables": [
+        {
+          "id": "nt_jev_calibration",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_jev_calibration",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_arbitrator",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_arbitrator",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_jev_calibration.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_jev_calibration.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/k_v.json"
+    },
+    {
+      "id": "k_g",
+      "label": "K-G",
+      "row": "K",
+      "col": "G",
+      "status": "legacy",
+      "provides": ["cognition.policy.v1"],
+      "requires": ["perception.guard.v1", "cognition.calibrate.v1"],
+      "executables": [
+        {
+          "id": "nt_hook_rules",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_hook_rules",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_policy_sequence",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_policy_sequence",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_hook_rules.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_hook_rules.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/k_g.json"
+    },
+    {
+      "id": "a_q",
+      "label": "A-Q",
+      "row": "A",
+      "col": "Q",
+      "status": "legacy",
+      "provides": ["action.discover.v1"],
+      "requires": ["cognition.retrieve.v1"],
+      "executables": [
+        {
+          "id": "nt_discovery_index",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_discovery_index",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "external_cli_plugins",
+          "kind": "legacy",
+          "backend": "neotrix-core::l1_action::nt_act::nt_act_dev_tools::external_cli_plugins",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_discovery_index.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_discovery_index.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/a_q.json"
+    },
+    {
+      "id": "a_t",
+      "label": "A-T",
+      "row": "A",
+      "col": "T",
+      "status": "legacy",
+      "provides": ["action.orchestrate.v1"],
+      "requires": [
+        "action.discover.v1",
+        "cognition.reason.v1",
+        "cognition.calibrate.v1"
+      ],
+      "executables": [
+        {
+          "id": "nt_orchestrator",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_orchestrator",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_runbook",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_runbook",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_orchestrator.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_orchestrator.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/a_t.json"
+    },
+    {
+      "id": "a_v",
+      "label": "A-V",
+      "row": "A",
+      "col": "V",
+      "status": "legacy",
+      "provides": ["action.receipt.v1"],
+      "requires": [
+        "cognition.reason.v1",
+        "cognition.calibrate.v1",
+        "action.orchestrate.v1"
+      ],
+      "executables": [
+        {
+          "id": "nt_session_receipt",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_session_receipt",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_tool_runner.audit",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_tool_runner",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_session_receipt.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_session_receipt.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/a_v.json"
+    },
+    {
+      "id": "a_g",
+      "label": "A-G",
+      "row": "A",
+      "col": "G",
+      "status": "legacy",
+      "provides": ["action.approve.v1"],
+      "requires": ["action.receipt.v1", "cognition.policy.v1"],
+      "executables": [
+        {
+          "id": "nt_approval",
+          "kind": "legacy",
+          "backend": "neotrix-core::l6_meta::nt_approval",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_enforce_mode",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_enforce_mode",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_approval.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l6_meta/nt_approval.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/a_g.json"
+    },
+    {
+      "id": "e_q",
+      "label": "E-Q",
+      "row": "E",
+      "col": "Q",
+      "status": "legacy",
+      "provides": ["evolution.absorb.v1"],
+      "requires": ["action.orchestrate.v1"],
+      "executables": [
+        {
+          "id": "nt_archive_train",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_archive_train",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_archive_train.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_archive_train.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/e_q.json"
+    },
+    {
+      "id": "e_t",
+      "label": "E-T",
+      "row": "E",
+      "col": "T",
+      "status": "legacy",
+      "provides": ["evolution.smelt.v1"],
+      "requires": ["evolution.absorb.v1", "action.orchestrate.v1"],
+      "executables": [
+        {
+          "id": "nt_self_iterate",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_self_iterate",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_train_export",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_train_export",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_self_iterate.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_self_iterate.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/e_t.json"
+    },
+    {
+      "id": "e_v",
+      "label": "E-V",
+      "row": "E",
+      "col": "V",
+      "status": "legacy",
+      "provides": ["evolution.evaluate.v1"],
+      "requires": ["evolution.smelt.v1", "action.receipt.v1"],
+      "executables": [
+        {
+          "id": "nt_eval_loop",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_eval_loop",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_meta_metrics",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_meta_metrics",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_eval_loop.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_eval_loop.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/e_v.json"
+    },
+    {
+      "id": "e_g",
+      "label": "E-G",
+      "row": "E",
+      "col": "G",
+      "status": "legacy",
+      "provides": ["evolution.retire.v1"],
+      "requires": [
+        "evolution.evaluate.v1",
+        "action.receipt.v1",
+        "cognition.policy.v1"
+      ],
+      "executables": [
+        {
+          "id": "nt_blast_radius",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_blast_radius",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt_coverage_matrix",
+          "kind": "legacy",
+          "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_coverage_matrix",
+          "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        }
+      ],
+      "verifiers": [
+        {
+          "id": "nt_blast_radius.selftest",
+          "kind": "legacy",
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_blast_radius.rs"
+        }
+      ],
+      "migration_target": "config/cell-manifests/e_g.json"
+    }
+  ]
+}

@@ -81,6 +81,7 @@ pub mod nt_jsonrpc;
 pub mod nt_resume_journal;
 pub mod nt_skill_loader;
 pub mod nt_flow_filter;
+pub mod nt_data_cell;
 pub mod nt_reading_session;
 pub mod nt_identity_set;
 pub mod nt_suite_select;

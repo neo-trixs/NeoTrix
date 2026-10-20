@@ -1,0 +1,51 @@
+{
+  "schema": "nt.cell-selftest/v1",
+  "cell": "nt.flow_filter.pure",
+  "cases": [
+    {
+      "name": "https-443-example-subdomain",
+      "input": {"port": 443, "proto": "https", "host": "a.example.com"},
+      "expect": {"match": true}
+    },
+    {
+      "name": "tcp-80-example-subdomain",
+      "input": {"port": 80, "proto": "tcp", "host": "api.example.com"},
+      "expect": {"match": true}
+    },
+    {
+      "name": "port-outside-predicate",
+      "input": {"port": 22, "proto": "tcp", "host": "a.example.com"},
+      "expect": {"match": false}
+    },
+    {
+      "name": "proto-outside-predicate",
+      "input": {"port": 443, "proto": "http", "host": "a.example.com"},
+      "expect": {"match": false}
+    },
+    {
+      "name": "host-outside-predicate",
+      "input": {"port": 443, "proto": "https", "host": "other.com"},
+      "expect": {"match": false}
+    },
+    {
+      "name": "case-insensitive-proto-and-exact-host",
+      "input": {"port": 443, "proto": "HTTPS", "host": "example.com"},
+      "expect": {"match": true}
+    },
+    {
+      "name": "extra-field-fails-closed",
+      "input": {"port": 80, "proto": "tcp", "host": "example.com", "extra": true},
+      "expect_error": true
+    },
+    {
+      "name": "missing-port-fails-closed",
+      "input": {"proto": "tcp", "host": "example.com"},
+      "expect_error": true
+    },
+    {
+      "name": "non-string-proto-fails-closed",
+      "input": {"port": 80, "proto": 80, "host": "example.com"},
+      "expect_error": true
+    }
+  ]
+}

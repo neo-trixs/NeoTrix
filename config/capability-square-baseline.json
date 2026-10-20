@@ -1,0 +1,41 @@
+{
+  "schema": "nt.square-baseline/v1",
+  "updated": "2026-10-20",
+  "cell_ids": [
+    "p_q",
+    "p_t",
+    "p_v",
+    "p_g",
+    "k_q",
+    "k_t",
+    "k_v",
+    "k_g",
+    "a_q",
+    "a_t",
+    "a_v",
+    "a_g",
+    "e_q",
+    "e_t",
+    "e_v",
+    "e_g"
+  ],
+  "legacy_cell_ids": [
+    "p_q",
+    "p_t",
+    "p_v",
+    "p_g",
+    "k_q",
+    "k_t",
+    "k_v",
+    "k_g",
+    "a_q",
+    "a_t",
+    "a_v",
+    "a_g",
+    "e_q",
+    "e_t",
+    "e_v",
+    "e_g"
+  ],
+  "derived_cell_ids": []
+}
