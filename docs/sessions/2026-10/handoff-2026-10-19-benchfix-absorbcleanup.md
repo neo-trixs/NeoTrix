@@ -735,6 +735,31 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 
 ---
 
+## §18 剩余核心建议队列（交棒；2026-10-20 15:1x 实测状态）
+
+裁决书 `ADJUDICATION-2026-10-20.md` 的 9 条建议，已执行 3 条（建议 1 / 2 / 9 的 F9+R8），
+余下按「阻塞类型」分列，**每条带落点与判据**（下一窗可直接接）。
+
+| 建议 | 落点 | 判据 | 阻塞 / 波次 |
+|---|---|---|---|
+| **建议 2 余 3 条** | `neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs:435/530/1323`（三处降序 `sort_by`） | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**（CI clippy 腿真全绿） | ⛔ 该文件他窗 WIP（+347 行「第六意识层」在途）⇒ 他窗提交后由任一窗按 `sort_by_key(\|b\| Reverse(b.K))` 补 |
+| **建议 3** 四格 | ①D7 deny→描述过滤（`nt_neocode_permission.rs`）②OC-7 主会话 steps 接线 ③N3 子会话权限**继承**（只许收窄不许提权）④F7 serve 注册点（`rg` 空＝注册点真缺） | 每格一条变异探针（删接线即红） | neocode 窗；与建议 2 **串行**（勿并发编译） |
+| **建议 4** | `TODO.yml` 登记 4 条 P0（`DeadCodeFitness` / `ArchLayer` / `content_omitted` / 三套层词汇） | `nt_molt.py --check` rc=0 且 `total_items` 同步 | ⛔ `TODO.yml` 含他窗未提交 WIP ⇒ **不代改**（动了即夹带）；登记模板见裁决书 R5 |
+| **建议 5** | 新门：断言 `HookEvent` 枚举数 == 已注册触发点数 ＋ 留表白名单数 | 门自测两态（增枚举即红）＋ 门被 meta 门收录 | neocode 窗；**新门必须先证明自己会失败** |
+| **建议 6** | 真机格 T1-2/T1-3/T1-4/T1-5/T2-3/T6 ＋ 桌面 NSOpenPanel 探针（D3/D4） | 逐项贴命令输出（截图不算） | 环境类（需物理终端/鼠标） |
+| **建议 7** | bench 5 目标 `--no-run` rc | rc=0 | ⛔ 需独立机器/低优先级专用窗；本机 16 GB 与验证构建并发必 OOM（已实证 6 次） |
+| **建议 8** | 贸易上线前 P0 前置（金额整数化/汇率快照/收货原子性/幂等） | 业务链 E2E 绿 ＋ 三缺口闭合 | 贸易窗收敛后**新窗口**接手（`nt_trade_*` 正脏） |
+
+**本轮新增教训（已入 KB cycle 2067 之外的补充，写在这里）**
+- **批量改写必须先做「匹配数自检」**：本窗脚本首版漏剥 `a.`/`b.` 前缀 ⇒ 76 处**静默跳过**
+  （0 改写、无报错）；第三版才命中 71 处。⇒ 任何脚本化批量改动，先打印
+  「可机械改 N / 需人工 M」再动手，N=0 即停。
+- **基线是行号键 ⇒ 行号平移会产生假 NEW**：clippy 改写与 `nt-unwired-spec` 标记都动了行号 ⇒
+  `check-silent-failure` 把既有站点判成「2 new」；`--update-baseline` 会**清空「勿删理由」**
+  ⇒ 必须手工把理由文本补回（理由缺失时门报 `OPEN CONTRACTS 2/34`）。
+
+---
+
 ## §16 neocode 成熟度复核 + 后续任务总表（2026-10-20 12:1x–14:2x）
 
 **新正典**：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`（233 行）
