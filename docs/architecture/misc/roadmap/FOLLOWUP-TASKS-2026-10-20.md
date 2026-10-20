@@ -15,7 +15,7 @@
 
 | 项 | 值 | 判读 |
 |---|---|---|
-| 分支 | `feat/multi-agent-absorb-2026-10-08` | 本地领先远端 **75** 笔、落后 **26** 笔 ⇒ **已分叉**（见 E1） |
+| 分支 | `feat/multi-agent-absorb-2026-10-08` | **本地开发分支，不推**（2026-10-20 用户硬规：GitHub 端只保留 docs-only 内容）。远端实况 `git ls-remote --heads origin` = `main`(d06af4d) + `gh-pages`(b3971ef)；`origin/feat/...` 是**陈旧本地追踪 ref**（远端分支已删）⇒ 勿据它谈「分叉合并」 |
 | 工作树未提交 | **48** 处 | 分布：desktop-ui 15 · gateway 14 · nt_act_trade+neocodex+其他 l1_action 3 · capability-tree 3 · jailbreak 2 · neobot 2 · 其余单文件 ⇒ **全部属他窗**（gateway / trade / desktop / neobot / capability-tree / jailbreak 窗） |
 | worktree | 3 个他窗（`nt_fix75` / `verify1020` / `d3verify1020`） | 本窗验证 worktree 已 `git worktree remove` + prune |
 | 本窗提交 | `33e044e55` `6e6ca15eb` `a9bc1ac3b` `62f92ca22` `5a4a420c9` `1d25b4db7` `2dc0b40e1` | 全部 `--only`，未 push |
@@ -56,15 +56,19 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 
 ### 2.1 A 组｜可立即执行（文件干净、无需裁决、无需他窗）
 
+> **执行状态（2026-10-20 12:2x 更新）**：A1 / A2 / A3 / A6 已实施（提交见 §5）；A7 已完成**复核**，
+> 结论转为 A8；A4 / A5 未动（见各条）。
+
 | # | 任务 | 判据（可机检） | 证据 |
 |---|---|---|---|
-| **A1** | `wiki_page_count` 死输入接线：意识树 `DataFoundation::wiki_page_count` 生产零赋值 ⇒ `health()` 固定上限 0.75 | ①`rg -c 'wiki_page_count\s*[:=]' neotrix-core/src` 命中生产赋值点（当前仅测试夹具 `nt_core_consciousness_tree.rs:853`）；②新增单测断言 `health()` 四项全可非零 | 结构 `nt_core_consciousness_tree/types.rs:61`；`health()` 四项平均 `types.rs:1049-1058`；唯一生产填充点 `nt_consciousness_tick.rs:75`（只填 kb_node/edge/crawl/embedding）。**数据源已找到**：`KnowledgeStats.by_type: Vec<(String,i64)>`（`nt_memory_types.rs:117`）里 `"wiki_page"` 计数（`NodeType::WikiPage.as_str()=="wiki_page"`，`crates/neotrix-types/src/knowledge_access.rs`）⇒ 在 tick 取 `kb.stats().by_type` 即可。**同名陷阱**：`nt_core_second_brain.rs:15` 的 `BrainSnapshot.wiki_page_count` 有真赋值，但不是同一个类型 |
-| **A2** | `recent_event_count` 名不符实：恒等于 `mars_system1_activations + mars_bridge_hits` | 字段名与赋值表达式语义一致（改名或补真实来源），并在 `consciousness_status` 输出侧标注口径 | `consciousness_core/core.rs:441` |
-| **A3** | `compliance_execution_count` 名不符实：恒等于 `governance_constitution_count`（宪法**条数**，非执行次数） | 同上 | `consciousness_core/core.rs:443` |
-| **A4** | 后台树不落盘：`persist_snapshot` 仅 CORE 调用 ⇒ 600s 后台树的 phi/趋势不跨进程存活 | ①`rg -n 'persist_snapshot' neotrix-core/src` 出现后台 tick 调用点；②重启进程后 phi 从落盘值恢复（e2e：写 → 重启 → 读） | `consciousness_core/kb_persistence.rs` 已有 conn 注入版 `persist_snapshot_to_conn`（可复用，不新增 schema） |
-| **A5** | BMonitor→SEAL 果实通道缺失：tick 里 `brain._consciousness_fruits = new_fruits;` 被注释（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上） | tick 后 SEAL 果实计数增长（单测断言前后差） | `nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs` |
-| **A6** | `tree.kb` 零读取：「树持有 KB」目前只是结构位 | ①`rg -c '\.kb\b' nt_core_consciousness_tree/lifecycle.rs` 命中 > 0（接线）或字段退役（记 API break） | `lifecycle.rs`（实测 0 命中，rg 退出码 1） |
-| **A7** | 五个「只写键」逐键复核：`gold_standard` / `phi_report` / `trends` / `conversation` / `blind_spots` | 每键给出**读点计数**（`rg -c` 无截断）+ 结论：有读点 ⇒ 记接线位置；无读点 ⇒ 标注只写或退役 | 测绘结论（本窗未逐键复核）⇒ **A7 的第一步就是复核**，禁止凭映射下结论 |
+| **A1** ✅ | `wiki_page_count` 死输入接线：意识树 `DataFoundation::wiki_page_count` 生产零赋值 ⇒ `health()` 固定上限 0.75 | ①`rg -c 'wiki_page_count\s*[:=]' neotrix-core/src` 命中生产赋值点（当前仅测试夹具 `nt_core_consciousness_tree.rs:853`）；②新增单测断言 `health()` 四项全可非零 | 结构 `nt_core_consciousness_tree/types.rs:61`；`health()` 四项平均 `types.rs:1049-1058`；唯一生产填充点 `nt_consciousness_tick.rs:75`（只填 kb_node/edge/crawl/embedding）。**数据源已找到**：`KnowledgeStats.by_type: Vec<(String,i64)>`（`nt_memory_types.rs:117`）里 `"wiki_page"` 计数（`NodeType::WikiPage.as_str()=="wiki_page"`，`crates/neotrix-types/src/knowledge_access.rs`）⇒ 在 tick 取 `kb.stats().by_type` 即可。**同名陷阱**：`nt_core_second_brain.rs:15` 的 `BrainSnapshot.wiki_page_count` 有真赋值，但不是同一个类型 |
+| **A2** ✅ | `recent_event_count` 名不符实：恒等于 `mars_system1_activations + mars_bridge_hits` | 字段名与赋值表达式语义一致（改名或补真实来源），并在 `consciousness_status` 输出侧标注口径 | `consciousness_core/core.rs:441` |
+| **A3** ✅ | `compliance_execution_count` 名不符实：恒等于 `governance_constitution_count`（宪法**条数**，非执行次数） | 同上 | `consciousness_core/core.rs:443` |
+| **A4** ⏳ | 后台树不落盘：`persist_snapshot` 仅 CORE 调用 ⇒ 600s 后台树的 phi/趋势不跨进程存活 | ①`rg -n 'persist_snapshot' neotrix-core/src` 出现后台 tick 调用点；②重启进程后 phi 从落盘值恢复（e2e：写 → 重启 → 读） | `consciousness_core/kb_persistence.rs` 已有 conn 注入版 `persist_snapshot_to_conn`（可复用，不新增 schema） |
+| **A5** ⏳ | BMonitor→SEAL 果实通道缺失：tick 里 `brain._consciousness_fruits = new_fruits;` 被注释（BMonitor 无该字段，字段在 SEAL `self_iterating` brain 上） | tick 后 SEAL 果实计数增长（单测断言前后差） | `nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs` |
+| **A6** ✅ | `tree.kb` 零读取：「树持有 KB」目前只是结构位 | ①`rg -c '\.kb\b' nt_core_consciousness_tree/lifecycle.rs` 命中 > 0（接线）或字段退役（记 API break） | `lifecycle.rs`（实测 0 命中，rg 退出码 1） |
+| **A7** ✅（复核完成） | 五个「只写键」逐键复核：`gold_standard` / `phi_report` / `trends` / `conversation` / `blind_spots` | 每键给出**读点计数**（`rg -c` 无截断）+ 结论：有读点 ⇒ 记接线位置；无读点 ⇒ 标注只写或退役 | 复核口径（**必须先剥注释**）：`kv_set/kv_put` vs `kv_get/kv_list/kv_scan/scan_values` 全枚举 ⇒ **写 47 键 / 读 13 键 / 只写 40 键**；先前的「conversation 有读点」是**注释里的 kv_get** 造成的假读点 ⇒ 原始映射对 conversation 的判断是对的 |
+| **A8** ⬜（A7 转出） | **只写键逐个处置**（写而无人读 ⇒ 要么接读点、要么停写、要么标注）。意识域候选：`gold_standard`（`nt_awareness.rs:91`）· `phi_report`（`:73`）· `trends`（`:102`）· `blind_spots`（`:136`）· `intra_reflection`（`:169`）· `write_guard_audit`（`nt_audit.rs:371`）· `experience`（`nt_core_rule_memory.rs:1067`）· `rule`（`consciousness_bridge.rs:304`）· `conversation`（`:117`） | 每键一条结论文档化（接线位置 / 停写 / 只读标注） | ⚠️ **判据警告**：字面量匹配会**高估**「只写」——全仓有 **96 处动态键**调用（键非字面量，如 `kv_get(conn,"consciousness",branch_key)`、`kv_get(&conn,ns,"hub")`），它们可能读回上述任意键 ⇒ **下结论前必须逐键核动态读点**，否则就是「用字面量 grep 下整体断言」 |
 
 ### 2.2 B 组｜需专用窗口 / 专用资源（本窗资源不足或不应并行）
 
@@ -97,13 +101,13 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **D3** | 附件「+」原生 `NSOpenPanel` 崩溃（与 install-dialog 同源调用面） | 产品 | TODO `attachment-native-dialog-same-crash`（medium），未真机复现 |
 | **D4** | install-dialog 真机探针复跑（选项 a 已实施＝面板内路径输入） | 产品/测试 | TODO `install-dialog-null-panel-crash`（medium），余真机探针 |
 | **D5** | REA headless Ghidra 适配器 | 用户 | TODO `rea-headless-ghidra-adapter`（low，条件启动） |
-| **D6** | 分支分叉处置（本地 ahead 75 / behind 26） | 用户 | ⛔ 规则「never push」⇒ 本窗只提请，不执行 rebase/推送 |
+| **D6** | ⛔ **本地分支只作本地开发（2026-10-20 用户硬规：禁止向 GitHub 推源码）** —— 远端仅 `main`(d06af4d) 与 `gh-pages`(b3971ef)（docs-only 仓）；本地 `feat/multi-agent-absorb-2026-10-08` 历史含完整源码 ⇒ **不推** | `git ls-remote --heads origin` 只含 `main`/`gh-pages`；`push.default=nothing`；该分支无 upstream | 已在 12:2x 实测落地（repo-local `push.default=nothing` + 已删 upstream）；`origin/feat/...` 是**陈旧本地追踪 ref**（远端分支已删），勿据它谈「分叉合并」 |
 
 ### 2.5 E 组｜治理 / 流程（不改功能，但影响判定可信度）
 
 | # | 任务 | 判据 | 说明 |
 |---|---|---|---|
-| **E1** | 分支分叉合并策略 | rebase/merge 后门全绿 | 26 笔远端提交含 Windows 移植根除、meta-gate 修复、run-77 审计等；本地 75 笔含本窗与贸易/harness 批 |
+| **E1** | ~~分支分叉合并策略~~ ⇒ **已作废（12:2x 实测）**：远端实况只有 `main`/`gh-pages`（docs-only 仓，`git ls-remote --heads origin`）；`origin/feat/multi-agent-absorb-2026-10-08` 是**陈旧本地追踪 ref**，不是真实远端分支；本地分支按新硬规**只作本地开发、不推** ⇒ 合并/推送议题自动消失 | `git ls-remote --heads origin` 仅两条 refs；`push.default=nothing` | 2026-10-20 用户硬规：GitHub 端只保留项目介绍内容，⛔ 禁止推送源码 |
 | **E2** | **TODO.yml 未收录路线文档的 P0**：`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` 的 T0-1 `DeadCodeFitness`（结构上无法失败）/ T0-2 `ArchLayer` 恒 PASS / T0-3 `content_omitted` 零读点+假 UI 承诺 / T0-4 三套层词汇并存 —— 4 条均**未进 TODO.yml** ⇒ 「唯一任务数据源」与路线文档不一致 | ①`rg -c 'DeadCodeFitness\|ArchLayer\|content_omitted' neotrix-core/src crates` 逐项确认仍在；②把 4 条登记进 TODO.yml 或显式裁决关闭 | 12:0x 实测三项仍在代码里（`DeadCodeFitness` 3 文件 / `ArchLayer` 6 文件 / `content_omitted` 8 文件）；⛔ T0-1 所在 `nt_core_arch_fitness.rs` 正被他窗编辑 ⇒ 归属冲突 |
 | **E3** | `cargo-audit-findings-triage` 余量 | 版本锁或显式接受风险 | 余量全为上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser）⇒ 仅监控 |
 | **E4** | `test-action-install-url` 发布通道 | 用户/运维 | GitHub releases + 安装脚本就绪后恢复 test-action 端到端 |

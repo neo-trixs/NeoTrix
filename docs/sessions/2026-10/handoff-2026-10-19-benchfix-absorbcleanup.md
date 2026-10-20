@@ -564,6 +564,103 @@ plugin-manifest PASS(28) · `nt-handoff-hygiene` **rc=1**（索引缺 2 条，�
 修复、run-77 审计等 26 笔）⇒ ⛔ 规则 never push，本窗只提请用户裁决合并策略
 （清单 D6/E1）。
 
+> **⛔ 勘误（12:2x 实测推翻上面这句）**：「远端 26 笔」是**陈旧本地追踪 ref**
+> `origin/feat/multi-agent-absorb-2026-10-08` 的假象。真实远端
+> `git ls-remote --heads origin` **只有** `main`(d06af4d) 与 `gh-pages`(b3971ef)
+> —— GitHub 端已按 2026-10-20 用户硬规改为**只保留项目介绍内容**（docs-only 仓），
+> 本地分支**只作本地开发、禁止 push**（repo-local `push.default=nothing` +
+> 该分支 upstream 已删）⇒ **分叉/合并议题自动消失**，不是待裁决项。原判保留不删。
+
 **TODO.yml 17 条**（唯一任务数据源，正典）已按 id/status/priority 抄入清单 §2 背景；
 另发现 **路线文档的 4 条 P0 未收录进 TODO.yml**（`DeadCodeFitness` / `ArchLayer` /
 `content_omitted` / 三套层词汇）⇒ 「唯一任务数据源」与路线文档不一致（清单 E2）。
+
+---
+
+## §13 执行轮（2026-10-20 12:2x–12:5x）：A 组落地（A1/A2/A3/A6 + A7 复核）
+
+执行对象 = §12 指向的清单 `docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md` 的
+A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
+
+### 13.1 A1 ✅ `wiki_page_count` 死输入接线
+
+- **缺口**：`DataFoundation::wiki_page_count` 生产零赋值（唯一赋值在测试夹具
+  `nt_core_consciousness_tree.rs:853`）⇒ `health()` = (nodes+embeddings+wiki+constitution)/4
+  固定上限 **0.75**。
+- **接法**：`KnowledgeStats::count_of_type(node_type)` 新方法（`nt_memory_types.rs`）
+  → 意识 tick 用 `soil_from_kb_stats()`（**纯函数**）从 `kb.stats().by_type` 取
+  `"wiki_page"` 分桶（`NodeType::WikiPage.as_str()`）→ 写 `tree.soil.wiki_page_count`。
+- **零新增**：不新增查询、不新增表、不改 KB schema、不新增依赖。
+- **顺带修**：`total_nodes/total_edges/crawl_pending` 原来直接 `as u64`（负数会回绕成巨大值）
+  ⇒ 改为 `.max(0)` 夹取。
+- **测试**：tick 文件新增 3 例（wiki 计数进土壤 / 缺项记 0 / 负数夹取）。
+
+### 13.2 A2/A3 ✅ 三个「名不符实」计数字段：**删而不改名**（含决策依据）
+
+- **事实**：快照里**已有**真值字段 —— `mars_system1_activations` / `mars_system2_iterations` /
+  `mars_bridge_hits` / `governance_constitution_count`。而 `recent_event_count`（= S1+桥接）·
+  `compliance_execution_count`（= 宪法条数）· `constitution_check_count`（= S2 迭代）
+  三个键**既名不符实、又与真值字段完全重复**，且挂在 mislabeled 的 `harness` 块里。
+- **决策**：**删除**三个字段（Rust 快照 + MCP 载荷），**不是改名**。依据：
+  ①仓内**零消费者**（`rg -n 'recent_event_count|compliance_execution_count|constitution_check_count'`
+     无截断枚举 ⇒ 只剩 l0 平行死类型 + 注释）；②真值已在载荷的 `mars` / `governance` 块里
+  （`entry/consciousness.rs` status 载荷 148–157 行），删除**不丢信息**；
+  ③「改名」会造出第四个重复字段 ⇒ 与「冗余清理」方向相反。
+- **载荷变更**：`harness` 块整体删除；`shadow_instance_count`（唯一真值：迷雾>0.8 的分支数）
+  提到顶层；`tick` 载荷补 `mars` / `governance` 两块（此前只有 status 有 ⇒ 顺带补齐口径）。
+- **兼容性**：三个旧字段都是 `#[serde(default)]`，删除后**旧快照反序列化不受影响**
+  （serde 忽略未知键；新键缺省即 0，下个 tick 即恢复）。
+- **同步**：`plugins/skills/root/recursive-harness/SKILL.md` 里「`CoreSnapshot.harness` 统计的是
+  它的事件数」这句**本身就是假的**（该块装的是 MARS/治理计数）⇒ 已改为勘误说明，
+  并保留「⛔ 不要把两个同名 harness 合并」的告诫。
+
+### 13.3 A6 ✅ `tree.kb` 死字段退役
+
+- **事实**：`ConsciousnessTree.kb: Option<Arc<KnowledgeBase>>` 只有一处赋值
+  （`lifecycle.rs` 构造器 `kb: None`），**零读点**（`rg -c '\.kb\b'` 在树模块 = 0）；
+  它的文档却宣称「when present, the tree loads branch nodes and injects health metrics」
+  —— 全仓**不存在** `inject_kb_health` 函数（`rg -n 'inject_kb_health'` 只命中注释）。
+- **处置**：删除该字段（含随之无用的 `Arc` / `KnowledgeBase` import 与构造器初始化）；
+  `Branch.kb_health` 字段保留但**改注释说实话**（注入器尚不存在，单独填值属自欺）。
+- **未做（转记）**：`l0_substrate/nt_core_consciousness_types.rs` 里的**平行死类型**
+  `CoreSnapshot` 仍带同样三个说谎字段名 —— 该类型生产零使用（只导出 `IITPhiCalculator`），
+  属独立清理项（清单 E 组候选），本窗不半清理。
+
+### 13.4 A7 ✅ 只写键逐键复核（结论 + 方法论勘误）
+
+- **口径**：`kv_set/kv_put` 与 `kv_get/kv_list/kv_scan/scan_values` **全枚举，且先剥注释** ⇒
+  **写 47 键 / 读 13 键 / 字面量只写 40 键**。
+- **⛔ 方法论勘误（对我在 §11.3 写的「只写键」映射的修正）**：
+  - 先前映射把 `conversation` 列为「只写键」—— **是对的**；中途我曾据一次
+    「读 1」改判为「不是只写键」，那次读点**来自注释里的 `kv_get`**（`types.rs:64`
+    的文档注释）⇒ **假读点**。教训：**grep 计数必须先剥注释**，否则注释里的示例代码
+    会伪造读点（与「裸 grep 不构成证据」同族，但更隐蔽）。
+  - 第二个警告：**字面量匹配会高估「只写」** —— 全仓有 **96 处动态键**调用
+    （键非字面量，如 `kv_get(conn,"consciousness",branch_key)`、`kv_get(&conn,ns,"hub")`），
+    它们可能读回上述任意键 ⇒ 「只写」结论**必须逐键核动态读点**后才成立。
+- **意识域只写候选 9 个**（转 A8 逐个处置）：`gold_standard`（`nt_awareness.rs:91`）·
+  `phi_report`（`:73`）· `trends`（`:102`）· `blind_spots`（`:136`）· `intra_reflection`（`:169`）·
+  `conversation`（`:117`）· `write_guard_audit`（`nt_audit.rs:371`）·
+  `experience`（`nt_core_rule_memory.rs:1067`）· `rule`（`consciousness_bridge.rs:304`）。
+- **处置方向（待定）**：这 5 个 awareness 报告键（phi_report / gold_standard / trends /
+  blind_spots / intra_reflection）每 tick 写一次却无 Rust 读点 ⇒ 候选处置 =
+  **在 MCP `consciousness_status` 载荷里露出**（让写有读者）或**停写**；二选一需先量
+  「写放大」的代价（每 tick 一次 JSON 序列化 + KV 写）。
+
+### 13.5 本轮验证（干净 worktree `nt_wt_a1` @ `1849ee6e8` + 独立 `CARGO_TARGET_DIR`）
+
+| 项 | 结果 |
+|---|---|
+| `cargo check -p neotrix --lib` | **rc=0** |
+| `cargo check -p neotrix --bin neotrix` | **rc=0**（载荷改动后 entry 仍编译） |
+| `cargo test -p neotrix --lib soil_projection`（A1 新增 3 例） | **3 passed / 0 failed** |
+| `cargo test -p neotrix --bin neotrix`（全量 bin 测试） | **66 passed / 0 failed** |
+| `cargo test -p neotrix --lib consciousness_core`（删字段后的快照往返） | **45 passed / 0 failed** |
+| `cargo test -p neotrix --test nt_mcp_server_e2e`（真二进制全链路） | **3 passed / 0 failed** |
+| 门（改 `.rs` 后复跑） | layer-deps PASS · lock-audit 0 · silent-failure PASS · entrypoints 0 · unwired 190=基线 · token-drift PASS 94 · capability-liveness 0 |
+
+**验证方法**（沿用 §11.6 口径）：主树含他窗未提交文件 ⇒ 只在**干净 worktree**
+（`git worktree add --detach` @ `1849ee6e8`）里跑，且用**独立 `CARGO_TARGET_DIR`**，
+避免与他窗争抢 `target/debug/.cargo-lock`；本窗 7 个改动文件逐一 `cp` 进 worktree 后
+再验（删除前逐文件 `diff` 确认字节一致）。
+
