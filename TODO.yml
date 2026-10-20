@@ -482,16 +482,6 @@ items:
   updated: '2026-10-20'
   evidence: 2026-10-20 复核：来源同份路线文档 §2 T0-4 与 §4 T2-2（影响面：1071 个 .rs 文件名含 l[0-6]_ 前缀）。 裁决性质＝**架构决策**（保留哪一套、其它如何映射），不是纯重构
     ⇒ 需用户/架构裁决后再排期。 ⛔ 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。
-- id: neobot-per-app-approval
-  title: neobot per-app 授权（P1-4）—— 「人批了这一条」的闭环已通，但**跨调用记住授权**尚未裁决
-  status: pending
-  priority: medium
-  created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 审批闭环（S1，提交 fdbfbdeb8）落地后仍余的半步：`nt_agent::gate` 的批准消费是 **单次**（`allow_once` + 进程内消费标记
-    ⇒ 批一次只放行一次，刻意不做成永久放行）。要「按应用/命令前缀记住」 需**新增持久授权表**。⛔ 既往裁决仍在：crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs
-    的 `ApprovalDecision` 文档明写「⛔ 无 always_allow（本仓无会话白名单语义，造一个白名单概念去配 UI 等于为按钮发明后端）」。 ⇒ 本条的**前置条件**是：①
-    写 ADR 显式推翻/限定该裁决；② 授权作用域（按会话 or 跨会话）与撤销面先定。 验收：桌面有一条待批调用 ⇒ 批准 ⇒ 同一前缀的第二次调用**不再**询问，且设置面可查看/撤销既有授权。
 - id: neobot-mcp-e2e-verify
   title: neobot MCP 真调用的端到端验证 —— 代码已通（工具进 schema + JSON-RPC tools/call），但**没跑过真 MCP server**
   status: pending
@@ -522,3 +512,13 @@ items:
     现状：CI 的 desktop job 只做 `cargo build --locked`（能编译）+ 契约门 + realprobe --selftest； 桌面壳的**单测**已在本轮补进 CI（`cargo
     test --bin neobot`）。⛔ 用户已明确「不做官方发布渠道、本机自用」 ⇒ 本条**不阻塞**当前目标；回访条件 = 将来需要给别的机器装一份（自用也可走本地构建配方）。 验收（若将来要做）：CI
     产出可安装的 .app 产物并留档。
+- id: neobot-grant-ui-button
+  title: neobot 授权面 UI 缺口 —— 存储层与消费点已就绪，但「记住这一类」按钮尚未接（用户只能逐次批准）
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 P1-4 落地（提交 6463bc7e4）：`nt_store_grants`（convo_grants 表 + grant/list/revoke/is_granted）
+    与**消费点**（`nt_agent::gate` 命中前缀 ⇒ 直接放行，并清拒因保审计自洽）已就绪；ADR `docs/architecture/adrs/ADR-neobot-scoped-grants-2026-10-20.md`
+    采纳**窄作用域**（会话 × 工具名+命令首词前缀、 可撤销、可见、默认关、不跨会话），并**限定**（不推翻）既往「⛔ 无 always_allow」裁决。 ⛔ **UI 未接**：审批卡上只有「单次批准/拒绝」，没有「记住这一类（授予）」与「查看/撤销既有授权」两个动作
+    ⇒ 功能对用户**不可见**（只能靠手写库）。验收：审批卡上点「记住这一类」⇒ 下一条同类调用不再询问； 设置面可列出该会话的授权并撤销（撤销后立即回到询问）。
