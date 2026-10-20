@@ -1780,6 +1780,45 @@ mod tests {
         assert_eq!(c.affect_trail()[1].items, 5);
     }
 
+    /// **当刻层跨会话存活** —— 意识工作空间/目标栈/情绪轨迹/封存态必须能被序列化带走。
+    ///
+    /// ⛔ 背景：本窗之前 `CrystalState::save` **零生产调用** ⇒ 当刻层随进程消亡。
+    #[test]
+    fn test_present_layer_round_trips_through_crystal_state() {
+        let mut c = CrystalConsciousness::new("Persist");
+        c.remember("材料", MemoryType::Fact, "d", 0.6);
+        c.raise_care("d", "要跟进", 0.8);
+        c.note_affect(NtAffect::new(-0.4, 0.5), 3, "feed:test");
+        c.update_present();
+
+        let mut state = CrystalState::new("Persist");
+        state.absorb_consciousness(&c);
+        let json = serde_json::to_string(&state).expect("serialize");
+        let back: CrystalState = serde_json::from_str(&json).expect("deserialize");
+
+        assert_eq!(back.present.affect_trail.len(), 1, "情绪轨迹必须带过去");
+        assert_eq!(back.present.care_items.len(), 1, "潜在关怀必须带过去");
+        assert_eq!(back.present.care_items[0].domain, "d");
+        assert_eq!(back.present.affect_trail[0].items, 3);
+        assert!(!back.present.sealed);
+    }
+
+    /// ⛔ 向后兼容：旧 `crystal_state.json` **没有**当刻层的新字段
+    /// ⇒ 缺 `serde(default)` 会让整盘反序列化失败 ⇒ 静默空盘。
+    #[test]
+    fn test_present_state_legacy_json_parses() {
+        let raw = r#"{"workspace":{"admitted":["M-000001"],"rejected":2,"latent":0,"threshold":1.25,"tick":3},"goal_stack":[],"awareness":0.5,"priors":{"threat_sensitivity":0.5,"novelty_attraction":0.5,"curiosity":0.5,"autonomy_drive":0.5,"uncertainty_tolerance":0.5,"recovery_rate":0.5},"abandoned_goals":[]}"#;
+        let st: PresentState =
+            serde_json::from_str(raw).expect("legacy present state must still parse");
+        assert_eq!(st.workspace.admitted.len(), 1);
+        assert_eq!(st.workspace.rejected, 2);
+        assert!(!st.sealed, "旧快照没有封存态 ⇒ 缺省 false");
+        assert_eq!(st.priors.perceived_control, 0.5, "先天气质缺省 0.5");
+        assert!(st.care_items.is_empty());
+        assert!(st.affect_trail.is_empty());
+        assert_eq!(st.disclosure.public, NtDisclosureMode::Honest, "披露缺省对外诚实");
+    }
+
     /// 过期记忆不该被检索到（它已不在当前意识里）。
     #[test]
     fn test_search_excludes_expired_memories() {

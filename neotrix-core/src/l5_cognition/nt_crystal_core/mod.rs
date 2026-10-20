@@ -42,6 +42,7 @@ pub use engine::CrystalEngine;
 pub use consciousness::*;
 pub use nt_activation::*;
 pub use nt_affect::*;
+pub use crystal_state::{CrystalState, PresentState};
 pub use plugins::nt_ingestion::{IngestionEngine, IngestionReport};
 pub use plugins::nt_ctm::*;
 pub use cocoons::*;
