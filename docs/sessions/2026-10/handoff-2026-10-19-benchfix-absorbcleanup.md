@@ -708,6 +708,32 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 
 ---
 
+## §16 neocode 成熟度复核 + 后续任务总表（2026-10-20 12:1x–14:2x）
+
+**新正典**：`docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md`（233 行）
+—— 对 `NEOCODE-MATURITY-AUDIT-2026-10-16.md`（3.7/5）的**代码面复核**，
+并把散在 6 份文档的 neocode 待办汇成一张总表。
+
+- **今日评分 ≈ 4.0／5**（10-16 为 3.7）：D1/D3/D4/D5/D6 = 4，D2/D7 = 3。
+- **代码面基线**：`nt_io_neocodex` 22 文件/5,422 行/69 测；`nt-neocode-rules` 43 文件/16,676 行/**489 测**；
+  bin `nt_neocode.rs` 4,515 行/21 子命令；TUI 宿主 `nt_tui_app.rs` 6,537 行/13 slash；
+  **合计 67 文件/33,150 行/558 测**；域内 `nt-unwired-spec` **仅 2 处**（全仓 190）；
+  10-14 起 7 天 **108 笔**提交。
+- **⛔ 3 条「以为 open 其实已落」的坑（本窗实测）**：①Ask **跨进程** TTL 宿主已落
+  （`ab0b3ebdb`，`nt_dialogue_tui.rs` 的 `ApprovalFile`/`sweep_approved`）⇒ 审计 D1/D6 缺口陈述过期；
+  ②崩溃终态已落（`bdce2feed`）⇒ D2 缺口陈述过期；③F8 LaTeX 已落（`b72b45d96`）⇒ D4 缺口陈述过期。
+- **方法论教训（本窗自纠）**：先用 grep 判「两级求值/external_directory/agent 画像/沙箱矩阵 未见对位」
+  ⇒ **四条全错**（都已在 `nt_neocode_permission.rs` / `nt_neocode_agent.rs` 落地：D3/D4/D6/CX-X1）。
+  ⇒ **「grep 未见」≠ 缺失**：必须与落账表对账才能下否定断言。
+- **与竞品对照**：规则面/门控面/渲染面已与 ClaudeCode·Codex·OpenCode 公开形状**持平或领先**
+  （hooks 事件**表 33/33 齐 CC**、Kitty 真发射、画廊、mermaid+LaTeX 文本 tier、14 端终端分级）；
+  差距集中在三类**非「加功能」可关**的项：①事件「有表无触发」（hooks 27/33 留表）
+  ②架构未决策（daemon/服务形态、消息分支 fork、子会话权限域）③环境与背书（真机格、done 背书门）。
+- **总表**：§3.1 真正还开着（按可动手性分 A–F 六组）· §3.2 **已关但文档仍写 open**（防重复修复清单）
+  · §3.3 DSH-TUI 取了什么/明示未取。
+
+---
+
 ## §15 执行轮 III（2026-10-20 13:5x–）：A5 + A8 落地（任务清单 A 组收尾）
 
 ### 15.1 A5 ✅ BMonitor→SEAL 果实通道：**其实不需要"通道"**
