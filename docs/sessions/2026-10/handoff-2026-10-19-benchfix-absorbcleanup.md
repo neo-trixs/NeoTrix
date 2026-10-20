@@ -845,6 +845,192 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 | `cargo test -p neotrix --bin neotrix`（全量 bin 测试） | **69 passed / 0 failed**（含 approval_store 3 例） |
 | 门 | layer-deps **PASS(0 violations)** · lock-audit 0 · silent-failure PASS · entrypoints 0 · unwired 190=基线 · capability-liveness 0 · feature-gates rc=0 |
 
+---
+
+## §19 并行执行轮（2026-10-20 16:0x–16:2x）：建议 8 三阻断 + D1 货币类型 + 一个「死用例」自证
+
+### 19.1 建议 8：贸易面**三个上线阻断**（`nt_io_web/server.rs`，clean 文件）
+
+| 阻断 | 修法 | 判据 |
+|---|---|---|
+| 贸易面未鉴权 | 旧判定只认 `/api/` ⇒ `/v1/trade/*`（109 条路由里的一大片）**完全绕过鉴权**。新增 `/v1/trade/` 分支：**fail-closed** —— 未配置 token ⇒ 503（`trade_api_not_configured`），配了而没带/带错 ⇒ 401 | AUTH-01「无 token 打 `/v1/trade/dashboard` ⇒ 401/503」，须**先红后绿** |
+| 生产库内存态 | `TradeStore::open_memory()` 硬编码 ⇒ 改 `NEOTRIX_TRADE_DB` 指向文件时用**持久库**（`TradeStore::open(&Path)`），未配置仍走内存但**日志明说**（「不静默」） | DUR-01 重启后数据在 / DUR-02 迁移幂等 |
+| 无限流 | 旧口径只对 `/api/` 计数（全局 300/分）⇒ 贸易面无限流。新增**贸易面独立限流器** `trade_rate_limiter`（`NEOTRIX_TRADE_RATE_LIMIT_PER_MIN`，默认 120/分），429 带 **`Retry-After: 60`** 与 `scope` 字段 | SEC-05 超阈 429 / 阈下不误伤；20 并发正常流量不误伤 |
+
+⛔ **未做（诚实标注）**：store 侧 WAL / `busy_timeout`（`nt_trade_store.rs` 他窗 WIP 中）·
+「POST 单独更严的写限额」（现为全贸易面统一 120/分）· 三条阻断的**端到端 HTTP 用例**
+（本窗只落实现，用例待机器空闲时补，见 19.4）。
+
+### 19.2 D1 金额整数化的纯逻辑面（新增 `nt_act_trade/nt_trade_money.rs`）
+
+`Money{minor:i64, exponent:u8}` ＋ `MoneyCurrency`（USD/EUR/CNY/JPY/KRW/GBP/Other）：
+**十进制字符串逐位解析、half-up 舍入、⛔ 禁 f64×100**（`0.1*100=10.000000000000002`；
+`1.005_f64` 本身已偏）· `to_major_string` 往返 · `checked_add/sub`（溢出 ⇒ Err）·
+未知币种**显式可区分**（`is_known`/`try_exponent` + 严格口 Err）· 16 条单测。
+命名避让：`Currency` 已被 `unified_types` 占用 ⇒ 用 `MoneyCurrency`。
+⛔ **未做**：DDL 双写列（V11，须等 store 干净）· 结构体 `*_minor` 字段（HTTP 契约零变化）·
+与既有 f64 金额面的迁移（独立任务）。
+
+### 19.3 ⛔ 本窗自证的一个「死用例」（值得单独记）
+
+N3 的回归钉 `child_gate_cannot_widen_beyond_parent_preset` **入库后 filter 匹配 0 条** ——
+原因：插入时用「找下一个 `}`」定位，**把新 fn 插进了另一个测试函数内部**；Rust 允许
+嵌套 fn ⇒ **仍能编译**，但嵌套 fn **不会注册进测试清单** ⇒ **用例是死的**（最坏的假门）。
+修法：补回外层函数闭合括号，并用 `cargo test --lib -- --list` **核对用例真在清单里**。
+⇒ 纪律：**任何「新增测试」都必须用 `--list` 证明它被注册**；「编译过」不等于「会跑」。
+
+### 19.3b ⛔ 跨窗事实（他窗须知）：**当前 HEAD 编译不过**（半提交的 crystal 改造）
+
+本窗在干净 worktree（`nt_wt_c3` @ `ffe451e42`）验本窗改动时，lib 编译报：
+
+```
+error[E0609]: no field `care_items` on type `...`
+   --> neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs:1817
+```
+
+**实测事实**（无截断枚举）：
+- `consciousness.rs` @ HEAD：`care_items` **10 处**（已提交）；
+- `crystal_state.rs` @ HEAD：`care_items` **0 处**；
+- 主树（**未提交** WIP）`crystal_state.rs`：`care_items` **4 处**（+9 行，新增该字段）。
+
+⇒ 即：**字段的「加」侧留在工作树未提交，「用」侧已提交** ⇒ HEAD 处于**半提交**状态，
+**任何以 HEAD 为基线的干净 worktree 都编译不过**（不止本窗受影响）。
+⇒ **本窗的应对**：验证 worktree 改为**镜像主树全部 30 个脏 `.rs`**（含他窗 WIP）
+⇒ 验的是「主树当前状态」，**不是纯 HEAD** ⇒ 该口径已如实写进本节 19.7。
+⇒ **给该窗的建议**：把 `crystal_state.rs` 那 9 行提交（或回退 `consciousness.rs` 的 10 处），
+否则 HEAD 一直红。
+
+### 19.3c ⛔ 第二个「假绿/假红」陷阱：**鉴权层没挂在测试用的那个 router 上**
+
+本窗的三个上线阻断，端到端判据（新增 `neotrix-core/tests/nt_trade_web_launch_gate.rs`）
+第一次跑：**2 passed / 2 failed**，且失败得莫名其妙 —— 打 `/v1/trade/dashboard`
+拿到的是 **200 + 完整看板 JSON**，不是预期的 503/401。
+
+**根因**：`auth_middleware` **不在 `build_router` 里套用**，而在 `start_server_with`
+里、**merge（KB/EWHR 路由）之后**套 `route_layer`（axum 语义：先套再 merge ⇒ merge 进来的路由无鉴权）。
+判据测试直接调 `build_router(state)` ⇒ **鉴权层根本没挂上** ⇒ 阻断在「测试视角」里看起来没生效。
+
+⇒ **这正是「假绿」**：中间件逻辑（`trade_auth_decision`）是对的，但**接线点不在同一处**
+⇒ 「测的是 A、生产跑的是 B」。
+
+**修法（结构性的，不是绕过）**：把「套鉴权层」抽成公开入口
+`server::apply_auth_layer(app, state)`，**生产与判据测试共用同一函数**
+⇒ 杜绝「测试自己接线、生产没接」；并把这条写进测试文件头注释。
+
+⇒ **纪律**：
+1. 端到端判据**必须走生产的接线点**；若生产接线在别处 ⇒ **抽公共函数**，⛔ 别在测试里重画一遍。
+2. 「端到端拿到意外 2xx」的第一嫌疑不是「阻断没实现」，而是**「没挂上」**——
+   先查「生产在哪里套这层」，再查「测试起的是不是同一个 router」。
+
+### 19.3d 建议 2 余条：**3 条全可机械改**（前次的「partial_cmp 不能机械改」判断作废）
+
+本窗 clippy 实测（`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib`）：
+
+| 处 | 原写法 | 处理 |
+|---|---|---|
+| `consciousness.rs` `reflect()` | `recent.sort_by(|a,b| b.last_accessed.cmp(&a.last_accessed))` | `sort_by_key(|m| Reverse(m.last_accessed))`（`u64: Ord`） |
+| `consciousness.rs` `activation_context()` | 同上 | 同上 |
+| `consciousness.rs` 关键词排序 | `ranked.sort_by(|a,b| b.1.cmp(&a.1))`（`usize`） | `sort_by_key(|x| Reverse(x.1))` |
+| `nt_affect.rs` `window_bytes()` | `count` 手工计数器 | `for (count, ch) in …enumerate()` |
+
+⛔ **前次判断作废**：曾担心 `ranked.sort_by(\|a,b\| b.1.partial_cmp(&a.1)…)`（**f64**）
+不能机械改（`partial_cmp`+`Equal` ≠ `Reverse(f64)`，NaN 语义）⇒ **实测 clippy 并不报这一处**
+（`partial_cmp` 不触发 `unnecessary_sort_by`）⇒ **该处保持原样**，零风险。
+⇒ 教训：**「clippy 会报什么」要实测，不要从 lint 名推**（`unnecessary_sort_by`
+只认 `Ord::cmp` 形态，不认 `partial_cmp`）。
+
+### 19.4 ⛔⛔ 本窗最值钱的发现：**一个「编译通过但从不执行」的测试**（N3 回归钉）
+
+**现象**：`cargo test -p neotrix --lib child_gate_cannot_widen` ⇒ **0 passed / 14435 filtered out**
+⇒ filter 匹配 0 条 ⇒ 用例**不在测试清单里**。
+
+**根因**：本窗插入该用例时用「找下一个 `}`」定位，**把新 `fn` 插进了另一个测试函数内部**；
+Rust **允许函数内嵌套 `fn`** ⇒ **编译通过**（本窗的 `cargo check --lib` rc=0 就是绿的），
+但**嵌套 `fn` 不会注册进测试清单** ⇒ **用例是死的**（最坏的假门：看着有保护，实际没有）。
+
+**复活后立刻变红**（`rc_n3=101`，`1 failed`）：
+```
+assertion `left == right` failed
+  left: Some(Standard)
+ right: Some(FullAccess)
+```
+⇒ 红的是**我的断言写错**，不是实现错：档序是 `Plan < Standard < FullAccess`（窄 → 宽），
+`Standard` 比 `FullAccess` **更窄** ⇒「只许收窄」规则下必须压到 `Standard`，
+我却断言「上限更窄 ⇒ 仍是 FullAccess」。实现是对的，断言反了 ⇒ 改断言（并补「上限比子宽 ⇒ 不放宽」的正例：
+子=explore(Plan) + cap=FullAccess ⇒ 仍 Plan）。
+
+**⇒ 纪律（建议写进 `RUST-STANDARDS.md §17.11`）**：
+1. **任何新增测试都必须用 `cargo test --lib -- --list` 证明它真被注册**；「编译过」≠「会跑」。
+2. 插入到既有测试模块时，**⛔ 禁止用「找下一个 `}`」定位**（会插进函数体内）；
+   改用**行锚点**（如 `#[test]
+    fn <已知用例名>`）或追加到模块末尾。
+3. 「filter 匹配 0 条」是**死用例**的信号，**不是**「用例不存在」——两者都要查。
+
+### 19.5 三个上线阻断 ⇒ 抽成**纯决策函数** ＋ 5 条单测
+
+`nt_io_web/server.rs` 的三个阻断此前只有中间件里的内联判断 ⇒ **不可单测**。
+本轮抽成纯函数（中间件只做 HTTP 形状转换）：
+`is_protected_path` · `trade_auth_decision`（`Allow`/`Unauthorized`/`NotConfigured`）·
+`rate_limit_scope`（`/v1/trade/*` ⇒ 独立窗 `trade`；`/api/*` ⇒ `api`；其余 ⇒ 不限流）·
+`trade_db_mode`（`File`/`Memory`）＋ 5 条单测（AUTH-01 未配 token ⇒ fail-closed ·
+AUTH-02 错 token ⇒ 401 · 路径判定 · 限流作用域分离 · 库模式）。
+⛔ **仍未做**：端到端 HTTP 用例（`AppState` 需 `Box<dyn BrainProvider>` 实现，仓内无通用 mock ⇒ 成本高）；
+store 侧 WAL/`busy_timeout`（他窗 WIP 文件）；POST 单独更严的写限额（现为全贸易面统一 120/分）。
+
+### 19.6 建议 2 余条：`consciousness.rs` 已解锁
+
+他窗已提交 ⇒ 文件 clean ⇒ 本窗补 2 处降序 `sort_by` ⇒ `sort_by_key(|m| Reverse(m.last_accessed))`
+（`last_accessed: u64` 是 `Ord` ⇒ **可机械改**，语义不变：皆稳定排序、键为纯读取）。
+⛔ 第 3 处 `ranked.sort_by(|a,b| b.1.partial_cmp(&a.1).unwrap_or(Equal))` 是 **f64** ⇒
+`Reverse(f64)` **不是 `Ord`** ⇒ **不能机械改**（NaN 语义：`partial_cmp`+`Equal` ≠ `total_cmp`）⇒
+待 clippy 实测建议后人工选 `total_cmp`（带理由注释）或单点 `allow`。
+
+### 19.7 验证（干净 worktree `nt_wt_c3` + 独立 target；**口径见 19.3b**）
+
+⚠️ **口径**：HEAD 当时处于**半提交**状态（19.3b）⇒ 干净 HEAD 编译不过 ⇒
+本窗验证 worktree **镜像主树全部脏 `.rs`**（含他窗 WIP），并**还原 `crates/`**
+（他窗 `nt_capability_hub.rs` 的 WIP 破了 `nt-crystal-serve` bin ⇒ 集成测试编不出来）。
+⇒ 验的是「主树当前状态」，**不是纯 HEAD** —— 该口径已如实登记，不冒充干净检出。
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| lib 编译 | `cargo check -p neotrix --lib` | **rc=0** |
+| N3 回归钉 | `cargo test -p neotrix --lib child_gate_cannot_widen` | **1 passed**（此前 0 passed ⇒ 死用例复活） |
+| D1 货币类型 | `cargo test -p neotrix --lib nt_trade_money` | **16 passed** |
+| web 域（含 5 条新单测） | `cargo test -p neotrix --lib nt_io_web` | **26 passed** |
+| 三阻断端到端判据 | `cargo test -p neotrix --test nt_trade_web_launch_gate` | **4 passed** |
+| 贸易 e2e 三套（AppState 新字段回归） | `--test nt_trade_dual_e2e --test nt_trade_audit_e2e --test nt_trade_inventory_water_e2e` | **全绿**（2/1 passed） |
+| crystal 域（排序语义回归） | `cargo test -p neotrix --lib nt_crystal_core` | **572 passed**（7 ignored） |
+| **clippy 全清** | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` | **rc=0** |
+
+### 19.8 提交账（全部本地，⛔ 未 push）
+
+| 提交 | 内容 |
+|---|---|
+| `f0597e48d` | TTY 伪终端探针（建议 6：8 个真机格降级为「本机可机证」） |
+| `f379d1444` | **建议 8 三个上线阻断**（贸易面鉴权 fail-closed + 持久库 + 独立限流）＋ 端到端判据 |
+| `4ef20ef04` | **D1 金额整数化的纯逻辑面**（`nt_trade_money.rs`，16 测） |
+| `75aabdb88` | **N3 回归钉复活**（死用例 ⇒ 真跑 ⇒ 断言修正） |
+| `019a80173` | **clippy 末条**（`nt_affect.rs` 循环计数器） |
+| 他窗 `4d0466aae` | 连带带入本窗 `consciousness.rs` 的 3 处 `sort_by_key(Reverse)`（**归属自查已记**） |
+
+⚠️ **归属自查**（`git log -S`）：本窗对 `consciousness.rs` 的 3 处改动**被他窗提交
+`4d0466aae` 连带入库**（共享工作树「谁先提交谁带走全部」的已知后果）⇒
+⇒ 本窗**未**再单独提交该文件（它已 clean）；下轮若需追溯，看 `4d0466aae` 的 diff。
+
+### 19.9 本窗**未**做（诚实交棒）
+
+- **建议 8 余项**：D1 的 DDL 双写列（V11，须等 `nt_trade_store.rs` 他窗 WIP 收敛）·
+  D2 汇率快照（三表落快照；仓内**无外部汇率源** ⇒ rate 只能来自调用方，`fx_source` 记 manual/api）·
+  D4 幂等接 HTTP（`event_bus` 的幂等是**进程内内存**不可复用 ⇒ 需落库去重表 + `Idempotency-Key` 头）·
+  D5 vendor_invoice（**审计原判 P1 非 P0** ⇒ 可后置）· store 侧 WAL/`busy_timeout` ·
+  POST 单独更严的写限额。
+- **建议 6 余格**：T6 Kitty 像素渲染（伪终端不发 APC、不栅格化）· 手感三项（物理鼠标/滚轮/剪贴板）·
+  T1-3「清输入」臂（需一轮真问答）· T1-2 真实厂商流 · 桌面 NSOpenPanel 探针（D3/D4）。
+- **建议 7 bench**：5 目标 `--no-run` 取 rc（需独立机/低优先级窗；本机与验证构建并发必 OOM，已实证 6+ 次）。
+- **建议 2 余条**：✅ **本窗已全清**（clippy rc=0）。
+- **跨窗阻断**：HEAD 半提交（19.3b）⇒ 归属他窗，本窗不代提交。
+
 ### 13.5 本轮验证（干净 worktree `nt_wt_a1` @ `1849ee6e8` + 独立 `CARGO_TARGET_DIR`）
 
 | 项 | 结果 |

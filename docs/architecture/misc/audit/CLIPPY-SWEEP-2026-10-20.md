@@ -385,6 +385,12 @@ bash plugins/scripts/check-fmt-baseline.sh --strict         # 2097 基线不得�
 > **验证（干净 worktree）**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**；
 > `cargo test -p neotrix --lib` ⇒ **14395 passed / 0 failed**（41 ignored）⇒ 排序改动未破坏任何依赖次序的测试。
 >
+> **✅ 已清（2026-10-20 18:0x）**：余下 3 条（`consciousness.rs` 的 3 处降序 `sort_by`）
+> 由本窗按同一手法补（`sort_by_key(|x| Reverse(x.K))`），其中 2 处随他窗提交 `4d0466aae` 连带入库；
+> 另 1 条 `nt_affect.rs` 循环计数器（`019a80173`）。
+> **终态验证**：`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**。
+>
+> ⛔ **原记录（保留，不删）**：
 > **⛔ 未清 3 条**：`neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs`
 > （`recent.sort_by` / `by_recency.sort_by` / `ranked.sort_by` 三处降序）——
 > 该文件在执行时正被他窗 WIP 占用（+347 行「第六意识层」在途，`find -mmin` 命中）

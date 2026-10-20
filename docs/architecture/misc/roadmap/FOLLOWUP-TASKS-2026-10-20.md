@@ -93,7 +93,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 |---|---|---|---|
 | **C1** | `docs/sessions/README.md` 补 2 条交接索引（`handoff-harness2-2026-10-20.md`、`handoff-trade-cut-2026-10-20.md`） | `nt-handoff-hygiene.sh` rc=0 | 两文件仍在被写（mtime 持续变化）⇒ 等其 owner 提交后再补行，避免索引指向半成品 |
 | **C2** | 他窗 worktree 收口（`d3verify1020` 带未提交改动且不在任何提交里；另 2 个近 3h 有 `.rs` 改动） | `nt_worktree_gate.sh check` rc=0 | 属他窗；⛔ 禁手删/代删（须 `prune` 且先 patch 兜底） |
-| **C3** ◑ | 贸易面 P0（金额整数化 / 汇率快照 / 收货原子性 / 幂等；贸易面未鉴权 / 生产库内存态 / 无限流 + E2E 与探活） | 业务链 E2E 绿 | **2026-10-20 15:5x 复核：贸易窗已自己关掉 3 条** —— **D3 收货原子性**（`receive_purchase_order` 改 `BEGIN IMMEDIATE` 包读-改-写、失败整体 ROLLBACK，并抽 `upsert_purchase_order_conn` 免重复加锁）· **D7 库存水位**（`reorder_point` 写路径＋端点）· **D8 days_in_stage**（`pipeline_view_at(now)` 注入时钟可单测） ⇒ **仍 open**：D1 金额整数化（金额仍 f64/REAL）· D2 汇率快照（`fx_rate` 字段在但 PO 不落快照）· D4 幂等接 HTTP（`idempotency_key` 类型在 `event_bus.rs` 但未接 HTTP 路径）· D5 vendor_invoice（零命中） ＋ 三个上线阻断；`nt_act_trade/{nt_trade_pipeline,nt_trade_store}.rs`、`tests/nt_trade_pg_e2e.rs` 正被贸易窗改（其 WIP 含 D3/D7/D8）⇒ **等其提交后**由新窗口接手余下 D1/D2/D4/D5（勿重做 D3/D7/D8） |
+| **C3** ◑◑ | 贸易面 P0（金额整数化 / 汇率快照 / 收货原子性 / 幂等；贸易面未鉴权 / 生产库内存态 / 无限流 + E2E 与探活） | **本窗（16:1x–16:4x）**：①**三个上线阻断已实装**（`nt_io_web/server.rs`，clean 文件）—— 贸易面鉴权 **fail-closed**（未配 token ⇒ 503，token 错 ⇒ 401；旧口径只认 `/api/` ⇒ `/v1/trade/*` 曾完全裸奔）· 贸易库改 `NEOTRIX_TRADE_DB` 文件库（未配仍内存但**日志明说**）· 贸易面**独立限流器**（默认 120/分，429 带 `Retry-After: 60`）；②**D1 纯逻辑面已落地**（新增 `nt_act_trade/nt_trade_money.rs`：`Money{minor:i64,exponent:u8}` ＋ 十进制字符串 half-up 解析、⛔禁 f64×100、16 条单测）。**仍 open**：D1 的 DDL 双写列（V11，须等 store 干净）· D2 汇率快照（三表落快照）· D4 幂等接 HTTP（`Idempotency-Key` 头＋落库去重表；`event_bus` 的幂等是**进程内内存**不可复用）· D5 vendor_invoice（**审计原判 P1 非 P0**，可后置）· 三个阻断的**端到端 HTTP 用例** · store 侧 WAL/busy_timeout | 业务链 E2E 绿 + 三阻断各一条「先红后绿」用例 | ⛔ `nt_trade_store.rs` / `nt_trade_pipeline.rs` 仍被贸易窗改（其 WIP 含 D3/D7/D8）⇒ 涉 store 的部分等其提交 | **2026-10-20 15:5x 复核：贸易窗已自己关掉 3 条** —— **D3 收货原子性**（`receive_purchase_order` 改 `BEGIN IMMEDIATE` 包读-改-写、失败整体 ROLLBACK，并抽 `upsert_purchase_order_conn` 免重复加锁）· **D7 库存水位**（`reorder_point` 写路径＋端点）· **D8 days_in_stage**（`pipeline_view_at(now)` 注入时钟可单测） ⇒ **仍 open**：D1 金额整数化（金额仍 f64/REAL）· D2 汇率快照（`fx_rate` 字段在但 PO 不落快照）· D4 幂等接 HTTP（`idempotency_key` 类型在 `event_bus.rs` 但未接 HTTP 路径）· D5 vendor_invoice（零命中） ＋ 三个上线阻断；`nt_act_trade/{nt_trade_pipeline,nt_trade_store}.rs`、`tests/nt_trade_pg_e2e.rs` 正被贸易窗改（其 WIP 含 D3/D7/D8）⇒ **等其提交后**由新窗口接手余下 D1/D2/D4/D5（勿重做 D3/D7/D8） |
 | **C4** | gateway 窗的 `nt_io_provider/gateway/*` 14 个未提交文件 | — | 同上，不代改 |
 
 ### 2.4 D 组｜需用户 / 产品裁决（工程侧无法自行决定）
@@ -133,6 +133,13 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | **trade-procurement-p2 窗** | §24.4 干净沙箱 `cargo test` 结果**待回填** · D3 变异探针待绿 · §24.7 新 exp bin CJK 复验 · §24.8 探针二进制待填 · **P0 三项（贸易面未鉴权 / 生产库内存态 / 无限流）只规划未修 ⇒ 该窗结论「当前不具备上线条件」** · D1/D2/D4–D7 未修 · D3/D8 两个 `.rs` 未提交 | 贸易域（`nt_act_trade/*` 正脏）⇒ 归属冲突 |
 | **jailbreak 窗** | 下一窗须新建 `corpus-<新日期>.tsv` 再校准 · 刻意保留 3 项（pos-frag-split 只到 High / pos-leet 仍 Safe / 代码夹具仍 High） | `crates/nt-jailbreak-detect/tests/heldout/*` 正脏 |
 
+### 2.6b ⛔ 跨窗阻断登记（2026-10-20 17:2x 实测）：**HEAD 编译不过**
+
+`consciousness.rs` @ HEAD 用 `care_items`（10 处）但 `crystal_state.rs` @ HEAD **无该字段**（0 处），
+主树未提交 WIP 里才有（4 处）⇒ **「加」侧未提交、「用」侧已提交 ⇒ HEAD 半提交**。
+⇒ 任何以 HEAD 为基线的干净 worktree 都编译不过 ⇒ **本窗验证改为镜像主树全部脏 `.rs`**。
+⇒ 归属：他窗（crystal 域）。⛔ 本窗**不代提交**（文件归属约定）。
+
 ### 2.7 跨窗矛盾登记（4 条；书面对齐用，不删原判）
 
 | # | 矛盾 | 证据 | 处置 |
@@ -162,6 +169,18 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | B1 / B2 / B3–B5 / B7 / B8 | ⛔ **明令「勿代修/需冻结窗口」**（§9.7 #2/#4、§9.7 #6 条件未到） | — |
 | E2 | ⛔ 阻塞：TODO.yml 仍含他窗未提交 WIP（不代改、不夹带） | — |
 | B6（bench rc） | ⏳ 第 6 次未取得（见 §2.2） | — |
+
+### 2.9 并行执行轮状态（2026-10-20 16:0x–18:3x 更新）
+
+| # | 状态 | 提交 / 证据 |
+|---|---|---|
+| **建议 2 余条**（clippy 末 3 条） | ✅ **全清**（`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` ⇒ **rc=0**） | `019a80173`（`nt_affect.rs`）＋ 他窗 `4d0466aae` 连带带入 `consciousness.rs` 3 处 |
+| **建议 3 / N3 回归钉** | ✅ **真跑绿**（原为**死用例**：嵌在别的 fn 里 ⇒ 从不执行 ⇒ 复活后红的是**断言**，已修正） | `75aabdb88`（`cargo test --lib child_gate_cannot_widen` ⇒ 1 passed） |
+| **建议 6 真机格** | ◑ **多数格降级为「本机可机证」**：新增 `plugins/scripts/ops/nt_tty_pseudo_probe.py`（pty 定序喂键，8 探针 ≈26s，`--selftest` 9 夹具全绿） | `f0597e48d` |
+| **建议 8 三阻断** | ✅ **已闭**（贸易面鉴权 fail-closed 503/401 + `NEOTRIX_TRADE_DB` 持久库 + 贸易面独立限流 429/`Retry-After`）＋ **端到端判据 4 passed** | `f379d1444` |
+| **建议 8 / D1 金额整数化** | ◑ **纯逻辑面已落地**（`Money{minor:i64,exponent:u8}`，字符串 half-up、⛔零 f64，16 测） | `4ef20ef04` |
+| **建议 8 / D2·D4·D5** | ⛔ open：D2 汇率快照（仓内无外部汇率源）· D4 幂等（`event_bus` 幂等是进程内内存 ⇒ 需落库）· D5（**审计原判 P1 非 P0**，可后置） | — |
+| ⛔ **跨窗阻断** | **HEAD 半提交**：`consciousness.rs` @ HEAD 用 `care_items`（10 处）但 `crystal_state.rs` @ HEAD 无该字段（0 处），主树未提交 WIP 里才有 ⇒ **任何以 HEAD 为基线的干净 worktree 都编译不过** | 归属他窗（crystal 域），本窗**不代提交**；本窗验证改为**镜像主树脏 `.rs`** |
 
 ---
 
