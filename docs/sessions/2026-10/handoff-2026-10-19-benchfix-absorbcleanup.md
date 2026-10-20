@@ -330,3 +330,13 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 - **消费者缺位**：`seal/mod.rs:225` `request_approval_for_iteration()` 只用 `ApprovalRequestBuilder` **造请求并返回**；仓内无人接收后评估（`should_continue_with_approval` 仅 `matches!(Approved)`）。
 - **同族命名**：`pub struct ApprovalRequest` 有 **2 个**定义 —— `l6_meta/nt_core_self/nt_human_approval.rs:38` 与 `l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs:11`；`l6 mod.rs` 同时重导出两族（`:69` Manager/Policy/Builder/Decision · `:115` Config/Request/Result/Stats/Status）。
 - **接线所需（非机械）**：① **策略源**（`PermissionMode` 从哪来）；② **交互通道**（无 headless 默认时 `Ask` 会阻断）；③ **存储位**（`seal` 的 `&self` 需 `Mutex<ApprovalManager>` 或注入）。⇒ C6「待接线」维持 pending，**形态决策未定前不动代码**。
+
+### 10.11 吸收熔炼（cycle 2062 / 2063：8 条落盘）
+
+- **队列**：`~/.neotrix/pending/` 与 `~/.neotrix/absorb/` 均无待吸收（仅 `.consumed`）。
+- **落盘 8 条**（两轮；首轮 4 条被 domain 白名单拒收后改域补投）：
+  - cycle **2062**（`sess_1792459027_d338c329`）：fmt 代清判据（NT-REPAIR）· ApprovalManager 零调用 ≠ 死代码（NT-GOVERNANCE）· 共享 TODO 不并改（NT-META）· 改判保留旧判（NT-META）。
+  - cycle **2063**（`sess_1792459039_07e769cb`）：CI clippy 真因 `-D warnings`（NT-REPAIR）· check-runs 全腿取数法（NT-REPAIR）· 同名类型不表重复（NT-CORE）· 待接线先测形态（NT-SHIELD）。
+- **域白名单实测**：合法域 = `NT-CORE / NT-MIND / NT-MEMORY / NT-WORLD / NT-ACT / NT-IO / NT-SHIELD / NT-META / NT-REPAIR / NT-GOVERNANCE / NT-NEXUS`；⛔ `NT-CI` / `NT-ARCH` 会被整条拒收（打印 `domain must be one of …`）。
+- **route-verify**：**0 ghost / 151 routes**（吸收前 141）。
+- **副作用（记实）**：absorb 自动触发 distill，向 `.neotrix/capability_registry.json` 写 4 条 iteration goals；该文件**同时含他窗未提交 WIP**（`git diff` +416 行，无法逐 hunk 归属）⇒ 本轮**不提交该文件**，归其所属窗口收口。
