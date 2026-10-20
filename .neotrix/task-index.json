@@ -1318,13 +1318,16 @@
         "incremental 膨胀",
         "target 清理",
         "收尾卫生",
-        "索引漏了"
+        "索引漏了",
+        "宣誓失效",
+        "attest 未重签",
+        "逐份核验"
       ],
       "tool": "bash plugins/scripts/ops/nt-handoff-hygiene.sh",
       "kind": "gate",
       "read_only": true,
-      "when_not": "不要用它判「交接文档写得对不对」——它只判**索引与磁盘是否逐份对齐**、缺陷单一入口是否存在，以及**报告**项（incremental 体积、遗留备份、未提交数）。⛔ 判据 3/4/5 是报告项不当阻断：共享树上他窗 WIP 与瞬时文件（如某窗口探针留下的 `TODO.md.probe.bak`，实测几秒内就消失）是常态，硬阻断会让门被关掉。⚠️ 也不要拿它替代人工「梳理」——它保证的是**一致性**，不是内容质量。另：清 target 用 `rm -rf target/debug/incremental` 而**不是** `cargo clean`（实测前者回收 14.1G、代价 10.17s 且只重编 workspace crate；后者会丢掉全部依赖产物）。",
-      "spec": "plugins/scripts/ops/nt-handoff-hygiene.sh 顶部文档（含 2026-10-06 建门动机：该请求被提三遍，且人工盘点连续两轮漏掉「自己刚写的交接」）"
+      "when_not": "不要用它判「交接文档写得对不对」——它只判**索引与磁盘是否逐份对齐**、缺陷单一入口是否存在、**交接宣誓是否与正文/HEAD 一致（判据 6）**，以及**报告**项（incremental 体积、遗留备份、未提交数）。⛔ 判据 3/4/5 是报告项不当阻断：共享树上他窗 WIP 与瞬时文件（如某窗口探针留下的 `TODO.md.probe.bak`，实测几秒内就消失）是常态，硬阻断会让门被关掉。⚠️ 判据 6 只答「自宣誓后文件/HEAD 关系是否仍成立」；4 份存量失效记于 `plugins/scripts/ops/handoff-attest-baseline.txt`（不代原作者重签）。⚠️ 也不要拿它替代人工「梳理」——它保证的是**一致性**，不是内容质量。另：清 target 用 `rm -rf target/debug/incremental` 而**不是** `cargo clean`（实测前者回收 14.1G、代价 10.17s 且只重编 workspace crate；后者会丢掉全部依赖产物）。",
+      "spec": "plugins/scripts/ops/nt-handoff-hygiene.sh 顶部文档（含 2026-10-06 建门动机：该请求被提三遍，且人工盘点连续两轮漏掉「自己刚写的交接」；2026-10-20 吸收 orbi-build/orbi 补判据 6：记录必须机器核验 + 三态 --selftest）"
     },
     {
       "id": "no-star-noise",
@@ -1558,7 +1561,7 @@
       "tool": "python3 plugins/scripts/ops/nt_handoff_attest.py verify <file>",
       "kind": "gate",
       "read_only": true,
-      "when_not": "不用它判交接内容对错 —— 只答自宣誓后是否被改；内容对错走人工复核",
+      "when_not": "不用它判交接内容对错 —— 只答自宣誓后是否被改；内容对错走人工复核。⛔ 单文件核验工具；批量/CI 口径走 `nt-handoff-hygiene.sh` 判据 6（逐份 verify + 4 条存量基线棘轮 + 三态 --selftest）",
       "spec": "docs/architecture/ABSORPTION-BATCH-SKG-2026-10-16.md §1 交接行"
     },
     {

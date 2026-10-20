@@ -161,6 +161,21 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
         ["plugins/scripts/*", "plugins/scripts/*/*"],
         ["SELF", "plugins/scripts/check-ci-refs.sh"],
     ),
+    # 交接文档 —— 索引对齐 + 宣誓核验（.attest 与正文/HEAD 一致）。
+    # 2026-10-20 审计发现：docs/sessions/* 此前只命中 docs 规则，改交接或重签
+    # 竟不会触发交接卫生门 ⇒ 收工义务在「受影响门」视图里是隐形的。
+    (
+        "handoff",
+        ["docs/sessions/*", "docs/sessions/*/*"],
+        ["plugins/scripts/ops/nt-handoff-hygiene.sh"],
+    ),
+    # 任务源 —— 蜕皮门必须重验（完成却不退场的条目会让门静默腐化）。
+    # 同一审计发现：TODO.yml 曾未映射（--strict 实测 exit 3）。
+    (
+        "todo",
+        ["TODO.yml"],
+        ["plugins/scripts/check-todo-molt.sh"],
+    ),
     # 文档 —— 声明类门（数字漂移 / 链接漂移）。
     (
         "docs",

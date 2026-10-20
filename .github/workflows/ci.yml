@@ -182,6 +182,11 @@ jobs:
       # itself is tracked in TODO.md and is NOT resolved.
       - name: Layer dependency check (blocks NEW violations; debt is baselined)
         run: bash plugins/scripts/check-layer-deps.sh --strict
+      # 2026-10-20 全链审计发现：该门 ROOT 自 `plugins/` 迁移后少一层（落成
+      # `<repo>/plugins`），四文件全 MISSING-FILE ⇒ 自 2026-10-10 起一直假红；
+      # 且没有任何 CI/Make 消费 ⇒ 修好也等于没修（R-P79）。此处修根并接线。
+      - name: "Capability proxy line-A contract (A1–A5: server ⇔ client ⇔ model-visible surface)"
+        run: bash plugins/scripts/check-capability-proxy-gate.sh --strict
       - name: "Truth-surface gate (ratchet: blocks NEW 0-byte .rs / undeclared test modules / tracked build artifacts)"
         run: bash plugins/scripts/check-truth-surface.sh --strict
       - name: "Untracked-asset gate (R-EXIST-1 — a clean clone must contain every real asset)"

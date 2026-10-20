@@ -17,10 +17,17 @@
 #
 # 本脚本只用 rg/test/[ 等只读命令，**无任何写操作**（R-SCAN-4：新门先审后跑）。
 #
-# Usage: bash scripts/check-capability-proxy-gate.sh
+# Usage: bash scripts/check-capability-proxy-gate.sh [--strict]
+#   --strict 与默认行为相同（门本身违规即 exit 1）；提供该字面量是为了
+#   被 check-gate-satisfiable.sh 的发现口径看见（只收含 `--strict` 的 check-*.sh）。
 set -u
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+case "${1:-}" in
+  ""|--strict) ;;
+  *) printf 'usage: %s [--strict]\n' "$0" >&2; exit 2 ;;
+esac
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FAIL=0
 
 say() { printf '%s\n' "$1"; }
