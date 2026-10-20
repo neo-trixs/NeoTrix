@@ -44,8 +44,13 @@
         <button type="button" class="target-hint-x" id="target-hint-x" aria-label="忽略本提示">×</button>
       </div>
       <div class="attach-tray" id="attach-tray" hidden></div>
+      <div class="attach-path" id="attach-path" hidden>
+        <input id="attach-path-input" placeholder="本机绝对路径，或 ~/…；Enter 添加" aria-label="附件路径" autocomplete="off" spellcheck="false">
+        <button class="btn-sm" id="attach-path-add">添加</button>
+        <button class="ghost-icon" id="attach-path-x" title="收起" aria-label="收起附件路径"><span data-ic="x"></span></button>
+      </div>
       <div class="input-shell">
-        <button class="attach" id="attach-btn" title="附件（本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
+        <button class="attach" id="attach-btn" title="附件（路径输入，本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
         <textarea id="chat-input" rows="1" placeholder="给 neobot 发消息…" aria-label="消息输入"></textarea>
         <button class="send" id="chat-send" aria-label="发送" disabled><span data-ic="arrow-up"></span></button>
         <button class="send stop-mode" id="chat-cancel" aria-label="停止" hidden><span data-ic="stop"></span></button>
@@ -133,13 +138,14 @@
           <div class="set-h">新增 / 覆盖端点</div>
           <label class="field compact">名称<input id="pv-name" placeholder="zen" maxlength="48" autocomplete="off"></label>
           <label class="field compact">Base URL<input id="pv-url" placeholder="https://…/v1" autocomplete="off"></label>
-          <label class="field compact">密钥变量名<input id="pv-key" placeholder="NEOBOT_API_KEY" autocomplete="off"></label>
+          <label class="field compact">密钥变量名<input id="pv-key" placeholder="NEOBOT_API_KEY（可留空）" autocomplete="off"></label>
+          <label class="field compact">API Key（写入钥匙串）<input id="pv-secret" type="password" placeholder="留空不改；值只进 macOS 钥匙串" autocomplete="new-password" spellcheck="false"></label>
           <label class="field compact">模型<input id="pv-model" placeholder="opencode/space-bunny-free" autocomplete="off"></label>
           <div class="mini-actions">
             <button class="btn-sm" id="pv-save">保存端点</button>
             <button class="btn-sm" id="pv-reset" hidden>取消编辑</button>
           </div>
-          <p class="set-hint tight">同名覆盖；密钥值不落盘。</p>
+          <p class="set-hint tight">同名覆盖；数据库只存变量名，密钥值可写 macOS 钥匙串。</p>
         </div>
       </div>
       <div class="settings-sec" id="settings-sec-plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden>

@@ -16,8 +16,8 @@ neotrix-neobot = { path = "../crates/neotrix-neobot" }
 nt-computer-cdp = { version = "0.23.0", path = "../crates/nt-computer-cdp" }
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-updater = "2"
-# 原生文件选择器（附件 + 号）：Rust 侧 `app.dialog()` 调用，不开放 JS 权限面。
-tauri-plugin-dialog = "2"
+# 原 `tauri-plugin-dialog`（NSOpenPanel）已撤：该面板在 view-bridge XPC
+# 不可用时 NULL panic（TODO install-dialog-null-panel-crash）；附件/插件都改路径输入。
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 屏幕快照 → data URI（2026-10-19 生成式面板：真屏替代演示画）

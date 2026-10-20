@@ -223,7 +223,8 @@ function renderSettingsGeneral(snap) {
   box.appendChild(hint);
 }
 function resetProviderForm() {
-  for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
+  for (const id of ["pv-name", "pv-url", "pv-key", "pv-secret", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
+  const secret = $("pv-secret"); if (secret) secret.placeholder = "留空不改；值只进 macOS 钥匙串";
   pvEditingEnabled = true;
   const save = $("pv-save"); if (save) save.textContent = "保存端点";
   const reset = $("pv-reset"); if (reset) reset.hidden = true;
@@ -232,6 +233,10 @@ function fillProviderForm(p) {
   $("pv-name").value = p.name || "";
   $("pv-url").value = p.base_url || "";
   $("pv-key").value = p.key_env || "";
+  $("pv-secret").value = "";
+  $("pv-secret").placeholder = p.key_source === "keychain"
+    ? "已存钥匙串；留空不改，填新值覆盖"
+    : "留空不改；值只进 macOS 钥匙串";
   $("pv-model").value = p.model || "";
   pvEditingEnabled = !!p.enabled;
   const save = $("pv-save"); if (save) save.textContent = "覆盖保存";
@@ -263,8 +268,12 @@ function renderSettingsProviders(snap) {
     st.className = "card-state" + (p.enabled ? " ok" : "");
     head.appendChild(st);
     d.appendChild(head);
-    const key = el("div", "密钥 " + (p.key_present ? "在位" : "缺失")
-      + (p.key_env ? "（变量 " + p.key_env + "）" : "（未设变量名）"));
+    const src = p.key_source === "keychain"
+      ? "（钥匙串）"
+      : p.key_source === "env"
+        ? "（变量 " + (p.key_env || "?") + "）"
+        : "（未设）";
+    const key = el("div", "密钥 " + (p.key_present ? "在位" : "缺失") + src);
     key.className = "card-desc"; d.appendChild(key);
     const row = document.createElement("div"); row.className = "btn-row";
     const tgl = el("button", p.enabled ? "停用" : "启用");
@@ -275,6 +284,12 @@ function renderSettingsProviders(snap) {
     };
     const edit = el("button", "编辑");
     edit.onclick = () => fillProviderForm(p);
+    const clear = el("button", "清除密钥");
+    clear.onclick = async () => {
+      try { await invoke("provider_clear_key", { name: p.name }); toast("已清除钥匙串密钥：" + p.name, "success"); }
+      catch (e) { toast("清除密钥失败：" + e, "error"); }
+      loadSettings();
+    };
     const del = el("button", "删除"); del.className = "danger";
     let armed = false, armedTimer = null;
     del.onclick = async () => {
@@ -291,7 +306,9 @@ function renderSettingsProviders(snap) {
       } catch (e) { toast("删除失败：" + e, "error"); }
       loadSettings();
     };
-    row.appendChild(tgl); row.appendChild(edit); row.appendChild(del); d.appendChild(row);
+    row.appendChild(tgl); row.appendChild(edit);
+    if (p.key_source === "keychain") row.appendChild(clear);
+    row.appendChild(del); d.appendChild(row);
     pb.appendChild(d);
   }
 }

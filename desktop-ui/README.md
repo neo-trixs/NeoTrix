@@ -40,3 +40,19 @@ parts/*.html ──(build-prototype.sh 按文件名字典序拼接)──► pro
 动作表（label+cli+run）、39 处 invoke（命令+载荷键）、快捷键、流事件标签（电脑/任务/录屏）、
 真源命令清单、findings（含修法）。生成器与判据：`plugins/scripts/ops/nt_ui_contract.py`
 （`--selftest` 16 条合成夹具自证能失败）。
+
+## 本地自用构建（不走官方发布渠道）
+
+无需 Apple Developer ID / 公证 / 更新端点：
+
+```sh
+cd desktop-ui
+sh parts/build-prototype.sh
+python3 ../plugins/scripts/ops/nt_ui_contract.py --update
+cargo tauri build --bundles app
+# 产物：target/release/bundle/macos/neobot.app
+```
+
+- `tauri.conf.json` 的 `createUpdaterArtifacts` 已置 `false`：本地构建不需要 updater 签名私钥。
+- 本机自用直接 `open target/release/bundle/macos/neobot.app`；未公证的包只适合本机/自签场景，⛔ 不要当官方分发产物。
+- 需要 `cargo-tauri`（`cargo install tauri-cli --version '^2'`）；UI 改动仍先过 `nt_ui_contract.py --check --strict`。

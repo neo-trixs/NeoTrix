@@ -267,6 +267,17 @@ svg{display:block}
 .attach-chip .chip-size{color:var(--panel-muted-2);font-size:11px;flex:none}
 .attach-chip .chip-x{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;color:var(--panel-muted-2);flex:none}
 .attach-chip .chip-x:hover{background:var(--row-hover);color:var(--danger)}
+/* 附件路径行：撤掉 NSOpenPanel（依赖内 NULL panic 面）后的写入口。
+   Enter 添加；路径支持 ~/ 展开，必须是绝对路径。 */
+.attach-path{display:flex;align-items:center;gap:8px;padding:0 4px 8px}
+.attach-path[hidden]{display:none}
+.attach-path input{
+  flex:1;min-width:0;border:1px solid var(--panel-line-2);border-radius:999px;
+  background:var(--panel-2);color:var(--panel-copy);padding:7px 12px;
+  font-size:12px;outline:0;
+}
+.attach-path input:focus{border-color:var(--panel-line)}
+.attach-path .btn-sm{flex:none}
 .input-shell{
   display:flex;align-items:flex-end;gap:12px;border:1px solid var(--panel-line-2);
   border-radius:999px;background:var(--shell-bg);padding:8px 10px 8px 16px;
@@ -709,8 +720,13 @@ pre.payload.short{max-height:180px}
         <button type="button" class="target-hint-x" id="target-hint-x" aria-label="忽略本提示">×</button>
       </div>
       <div class="attach-tray" id="attach-tray" hidden></div>
+      <div class="attach-path" id="attach-path" hidden>
+        <input id="attach-path-input" placeholder="本机绝对路径，或 ~/…；Enter 添加" aria-label="附件路径" autocomplete="off" spellcheck="false">
+        <button class="btn-sm" id="attach-path-add">添加</button>
+        <button class="ghost-icon" id="attach-path-x" title="收起" aria-label="收起附件路径"><span data-ic="x"></span></button>
+      </div>
       <div class="input-shell">
-        <button class="attach" id="attach-btn" title="附件（本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
+        <button class="attach" id="attach-btn" title="附件（路径输入，本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
         <textarea id="chat-input" rows="1" placeholder="给 neobot 发消息…" aria-label="消息输入"></textarea>
         <button class="send" id="chat-send" aria-label="发送" disabled><span data-ic="arrow-up"></span></button>
         <button class="send stop-mode" id="chat-cancel" aria-label="停止" hidden><span data-ic="stop"></span></button>
@@ -798,13 +814,14 @@ pre.payload.short{max-height:180px}
           <div class="set-h">新增 / 覆盖端点</div>
           <label class="field compact">名称<input id="pv-name" placeholder="zen" maxlength="48" autocomplete="off"></label>
           <label class="field compact">Base URL<input id="pv-url" placeholder="https://…/v1" autocomplete="off"></label>
-          <label class="field compact">密钥变量名<input id="pv-key" placeholder="NEOBOT_API_KEY" autocomplete="off"></label>
+          <label class="field compact">密钥变量名<input id="pv-key" placeholder="NEOBOT_API_KEY（可留空）" autocomplete="off"></label>
+          <label class="field compact">API Key（写入钥匙串）<input id="pv-secret" type="password" placeholder="留空不改；值只进 macOS 钥匙串" autocomplete="new-password" spellcheck="false"></label>
           <label class="field compact">模型<input id="pv-model" placeholder="opencode/space-bunny-free" autocomplete="off"></label>
           <div class="mini-actions">
             <button class="btn-sm" id="pv-save">保存端点</button>
             <button class="btn-sm" id="pv-reset" hidden>取消编辑</button>
           </div>
-          <p class="set-hint tight">同名覆盖；密钥值不落盘。</p>
+          <p class="set-hint tight">同名覆盖；数据库只存变量名，密钥值可写 macOS 钥匙串。</p>
         </div>
       </div>
       <div class="settings-sec" id="settings-sec-plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden>
@@ -1451,7 +1468,8 @@ function renderSettingsGeneral(snap) {
   box.appendChild(hint);
 }
 function resetProviderForm() {
-  for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
+  for (const id of ["pv-name", "pv-url", "pv-key", "pv-secret", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
+  const secret = $("pv-secret"); if (secret) secret.placeholder = "留空不改；值只进 macOS 钥匙串";
   pvEditingEnabled = true;
   const save = $("pv-save"); if (save) save.textContent = "保存端点";
   const reset = $("pv-reset"); if (reset) reset.hidden = true;
@@ -1460,6 +1478,10 @@ function fillProviderForm(p) {
   $("pv-name").value = p.name || "";
   $("pv-url").value = p.base_url || "";
   $("pv-key").value = p.key_env || "";
+  $("pv-secret").value = "";
+  $("pv-secret").placeholder = p.key_source === "keychain"
+    ? "已存钥匙串；留空不改，填新值覆盖"
+    : "留空不改；值只进 macOS 钥匙串";
   $("pv-model").value = p.model || "";
   pvEditingEnabled = !!p.enabled;
   const save = $("pv-save"); if (save) save.textContent = "覆盖保存";
@@ -1491,8 +1513,12 @@ function renderSettingsProviders(snap) {
     st.className = "card-state" + (p.enabled ? " ok" : "");
     head.appendChild(st);
     d.appendChild(head);
-    const key = el("div", "密钥 " + (p.key_present ? "在位" : "缺失")
-      + (p.key_env ? "（变量 " + p.key_env + "）" : "（未设变量名）"));
+    const src = p.key_source === "keychain"
+      ? "（钥匙串）"
+      : p.key_source === "env"
+        ? "（变量 " + (p.key_env || "?") + "）"
+        : "（未设）";
+    const key = el("div", "密钥 " + (p.key_present ? "在位" : "缺失") + src);
     key.className = "card-desc"; d.appendChild(key);
     const row = document.createElement("div"); row.className = "btn-row";
     const tgl = el("button", p.enabled ? "停用" : "启用");
@@ -1503,6 +1529,12 @@ function renderSettingsProviders(snap) {
     };
     const edit = el("button", "编辑");
     edit.onclick = () => fillProviderForm(p);
+    const clear = el("button", "清除密钥");
+    clear.onclick = async () => {
+      try { await invoke("provider_clear_key", { name: p.name }); toast("已清除钥匙串密钥：" + p.name, "success"); }
+      catch (e) { toast("清除密钥失败：" + e, "error"); }
+      loadSettings();
+    };
     const del = el("button", "删除"); del.className = "danger";
     let armed = false, armedTimer = null;
     del.onclick = async () => {
@@ -1519,7 +1551,9 @@ function renderSettingsProviders(snap) {
       } catch (e) { toast("删除失败：" + e, "error"); }
       loadSettings();
     };
-    row.appendChild(tgl); row.appendChild(edit); row.appendChild(del); d.appendChild(row);
+    row.appendChild(tgl); row.appendChild(edit);
+    if (p.key_source === "keychain") row.appendChild(clear);
+    row.appendChild(del); d.appendChild(row);
     pb.appendChild(d);
   }
 }
@@ -2260,10 +2294,14 @@ function initChat() {
       send();
     }
   });
-  $("attach-btn").onclick = async () => {
+  // 附件走路径输入，不走 NSOpenPanel（依赖内 NULL panic 面；插件安装已同改）。
+  // 路径支持 ~/ 展开；后端要求绝对路径。失败保留输入，便于改路径重试。
+  async function addAttachmentByPath(raw) {
+    const path = (raw || "").trim();
+    if (!path) return toast("先填附件路径", "info");
     if (!invoke) return toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
     try {
-      const r = await invoke("attachment_add", { convoId: activeConvo || null });
+      const r = await invoke("attachment_add_path", { convoId: activeConvo || null, path });
       if (r.cancelled) return;
       if (r.convo_id && r.convo_id !== activeConvo) {
         // 空库时后端按文件名建了会话：切过去并载入（空线程 + 新托盘）。
@@ -2273,9 +2311,26 @@ function initChat() {
         await loadMessages(activeConvo).catch(() => {});
       }
       await refreshAttachTray();
+      $("attach-path-input").value = "";
+      $("attach-path").hidden = true;
       toast("已附加 " + r.name, "success");
     } catch (e) { toast("附件失败：" + e, "error"); }
+  }
+  $("attach-btn").onclick = () => {
+    if (!invoke) return toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
+    const row = $("attach-path");
+    if (!row) return;
+    const show = row.hidden;
+    row.hidden = !show;
+    if (show) $("attach-path-input").focus();
   };
+  $("attach-path-add").onclick = () => addAttachmentByPath($("attach-path-input").value);
+  $("attach-path-input").addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter") { e.preventDefault(); addAttachmentByPath(e.target.value); }
+    if (e.key === "Escape") { e.preventDefault(); $("attach-path").hidden = true; }
+  });
+  $("attach-path-x").onclick = () => { $("attach-path").hidden = true; $("attach-btn").focus(); };
   $("chat-search-toggle").onclick = () => toggleSearch();
   const doSearch = async () => {
     const q = $("chat-search").value;
@@ -2395,8 +2450,8 @@ async function petThrow() {
   if (!p || !invoke || pet.trail.length < 2) return;
   let r;
   try {
+    // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
     r = await invoke("pet_throw_path", {
-      // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
       x: pet.x, y: pet.y,
       trail: pet.trail.slice(-40), w: p.w, h: p.h, size: PET_SIZE, allow: 8,
     });
@@ -2948,12 +3003,23 @@ async function boot() {
     $("chat-input").focus();
   });
   wire("pv-save", async () => {
+    const name = $("pv-name").value.trim();
+    const secret = $("pv-secret").value;
     try {
       await invoke("provider_save", {
-        name: $("pv-name").value, baseUrl: $("pv-url").value,
+        name, baseUrl: $("pv-url").value,
         keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: pvEditingEnabled,
       });
-      toast("已保存端点：" + $("pv-name").value, "success");
+      if (secret) {
+        // 端点先落库，密钥后写钥匙串；写失败不回滚端点，但明确告知用户重试。
+        try { await invoke("provider_set_key", { name, key: secret }); }
+        catch (e) {
+          toast("端点已保存，但密钥写入钥匙串失败：" + e, "error");
+          loadSettings();
+          return;
+        }
+      }
+      toast("已保存端点：" + name, "success");
       resetProviderForm();
       loadSettings();
     } catch (e) { toast("保存失败：" + e, "error"); }

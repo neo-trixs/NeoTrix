@@ -150,12 +150,23 @@ async function boot() {
     $("chat-input").focus();
   });
   wire("pv-save", async () => {
+    const name = $("pv-name").value.trim();
+    const secret = $("pv-secret").value;
     try {
       await invoke("provider_save", {
-        name: $("pv-name").value, baseUrl: $("pv-url").value,
+        name, baseUrl: $("pv-url").value,
         keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: pvEditingEnabled,
       });
-      toast("已保存端点：" + $("pv-name").value, "success");
+      if (secret) {
+        // 端点先落库，密钥后写钥匙串；写失败不回滚端点，但明确告知用户重试。
+        try { await invoke("provider_set_key", { name, key: secret }); }
+        catch (e) {
+          toast("端点已保存，但密钥写入钥匙串失败：" + e, "error");
+          loadSettings();
+          return;
+        }
+      }
+      toast("已保存端点：" + name, "success");
       resetProviderForm();
       loadSettings();
     } catch (e) { toast("保存失败：" + e, "error"); }

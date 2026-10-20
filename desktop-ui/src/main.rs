@@ -7,7 +7,6 @@
 #![forbid(unsafe_code)]
 
 use tauri::Emitter as _;
-use tauri_plugin_dialog::DialogExt as _;
 
 use neotrix_neobot::nt_screen_record::ScreenRecorder;
 
@@ -92,16 +91,47 @@ fn main() {
     // 读面缺省宽容：坏文件 warn + 缺省，窗口照开（可用性）；写面拒绝覆盖坏文件
     // （`save_prefs_at`，nt_neocode config.json 同律 —— 不能理解的文件不整体重建）。
     match neotrix_neobot::load_config() {
-        Ok(cfg) => *prefs_lock() = load_prefs_at(&cfg.data_dir),
+        Ok(cfg) => {
+            *prefs_lock() = load_prefs_at(&cfg.data_dir);
+            // 插件装载契约（`nt_agent::run_local_turn_cancellable` 文档）：
+            // 该函数族**不自动装载**，调用方必须先 init。桌面壳此前从未调用
+            // ⇒ 模型看到的插件工具全是 `unknown tool`。启动装一次即可
+            // （`init` 是整表替换，⛔ 不可逐轮调用，否则会擦掉程序化注册）。
+            match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
+                Ok(gaps) if !gaps.is_empty() => {
+                    eprintln!(
+                        "neobot-desktop: plugins loaded with {} gap(s): {}",
+                        gaps.len(),
+                        gaps.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+                    );
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("neobot-desktop: plugins not loaded ({e})"),
+            }
+            // MCP 与本地插件同表：`init_and_audit` 是整表替换，MCP 必须**之后**
+            // 注册，否则会被目录装载擦掉。CLI 的 `load_plugins_reporting_gaps`
+            // 早已按此顺序接线；桌面此前漏了这一步 ⇒ 用户配了 mcp.json 也看不到
+            // 任何 `mcp__*` 工具（只读 manifest，不 spawn，启动开销可忽略）。
+            match neotrix_neobot::nt_mcp_bridge::init_mcp_bridge(&cfg.data_dir) {
+                Ok(n) if n > 0 => eprintln!("neobot-desktop: mcp servers registered: {n}"),
+                Ok(_) => {}
+                Err(e) => eprintln!("neobot-desktop: mcp bridge not loaded ({e})"),
+            }
+        }
         Err(e) => eprintln!("neobot-desktop: prefs not loaded ({e})"),
     }
 
-    let screen_recorder = ScreenRecorder::new_blocking()
-        .map_err(|e| e.to_string())
-        .expect("screen recorder init failed");
+    // 录屏是可选能力：缺 ffmpeg / 输出目录不可写时降级，不阻断窗口启动。
+    // 旧实现在这里 `expect` —— 没装 ffmpeg 的机器双击即崩，连聊天都进不去。
+    let screen_recorder = match ScreenRecorder::new_blocking() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("neobot-desktop: screen recorder unavailable ({e}); recording disabled");
+            ScreenRecorder::new_degraded()
+        }
+    };
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .manage(screen_recorder)
         // 外观（2026-10-18 起可运行时切换）：用户显式选择（desktop.json）>
         // NEOBOT_THEME env > 跟随系统 —— `set_theme` 命令与启动走同一 setter。
@@ -129,6 +159,8 @@ fn main() {
             set_panel_width,
             plugins_list,
             provider_save,
+            provider_set_key,
+            provider_clear_key,
             provider_remove,
             provider_set_enabled,
             approvals_pending,
@@ -164,7 +196,7 @@ fn main() {
             routines_list,
             routine_register,
             routine_remove,
-            attachment_add,
+            attachment_add_path,
             attachment_list,
             attachment_remove,
             pet_list,
@@ -409,13 +441,15 @@ fn providers_if_store(
     store.list_providers().map_err(|e| e.to_string())
 }
 
-/// 纯投影（可单测）：端点密钥只出名与在位，永不出值。
+/// 投影：端点密钥只出**来源 + 在位**，永不出值。
 fn project_provider(p: &neotrix_neobot::nt_provider::Provider) -> serde_json::Value {
+    let key_source = neotrix_neobot::nt_secrets::provider_key_source(&p.name, &p.key_env);
     serde_json::json!({
         "name": p.name,
         "base_url": p.base_url,
         "key_env": p.key_env,
-        "key_present": !p.key_env.is_empty() && std::env::var_os(&p.key_env).is_some(),
+        "key_source": key_source,
+        "key_present": !key_source.is_empty(),
         "model": p.model,
         "enabled": p.enabled,
     })
@@ -848,10 +882,60 @@ fn provider_save_at(
     Ok(())
 }
 
+/// 把密钥写进 macOS 钥匙串（按 provider 名）。值不落库、不回显。
+#[tauri::command]
+fn provider_set_key(name: String, key: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let store = open_store_at(&cfg.db_path())?;
+    let p = store
+        .get_provider(&name)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("no such provider '{name}'"))?;
+    neotrix_neobot::nt_secrets::provider_key_set(&p.name, key.trim())
+        .map_err(|e| e.to_string())?;
+    // 事件只记操作 + 名，⛔ 不记 key。
+    let _ = store.log_ui_event(
+        "human",
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("provider_set_key {name}")),
+    );
+    Ok(project_provider(&p))
+}
+
+/// 清除该 provider 的钥匙串密钥（环境变量密钥不受影响）。
+#[tauri::command]
+fn provider_clear_key(name: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let store = open_store_at(&cfg.db_path())?;
+    let p = store
+        .get_provider(&name)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("no such provider '{name}'"))?;
+    neotrix_neobot::nt_secrets::provider_key_delete(&p.name).map_err(|e| e.to_string())?;
+    let _ = store.log_ui_event(
+        "human",
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("provider_clear_key {name}")),
+    );
+    Ok(project_provider(&p))
+}
+
 /// 删除端点（无此名即 Err，不静默成功）。
+///
+/// 先删钥匙串再删行：DB 删除失败时 provider 还在但密钥已无（安全侧），
+/// 不会留下“行没了、密钥还在”的孤儿。
 #[tauri::command]
 fn provider_remove(name: String) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    // 先确认端点存在，避免「删不存在的名字」顺手删掉同名钥匙串条目。
+    let store = open_store_at(&cfg.db_path())?;
+    store
+        .get_provider(&name)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("no such provider '{name}'"))?;
+    neotrix_neobot::nt_secrets::provider_key_delete(&name).map_err(|e| e.to_string())?;
     provider_remove_at(&cfg.db_path(), &name)?;
     Ok(serde_json::json!({"removed": name}))
 }
@@ -1273,19 +1357,27 @@ fn chat_send_at(
     }
     // 同步段（建会话 + 记 user）；跑轮段走 `finish_turn_at`（与流式同一条路，
     // 回执同形；delta 在此被收集丢弃 —— 同步命令不需要中途文本）。
-    let (cid, t) = prepare_convo_at(db_path, convo_id, text, title)?;
+    let (cid, t, seed) = prepare_convo_at(db_path, convo_id, text, title)?;
     let mut drop_delta = |_: &str| {};
-    finish_turn_at(db_path, &cid, &t, text, None, &mut drop_delta)
+    finish_turn_at(db_path, &cid, &t, text, &seed, None, &mut drop_delta)
 }
 
+/// 跨轮历史上限：最近 40 条 / 60k 字符（约 15k token 量级；超出由存储层
+/// 从最旧一侧截，并留 `[history truncated]` 可见标记）。
+const CHAT_HISTORY_MAX_ITEMS: usize = 40;
+const CHAT_HISTORY_MAX_CHARS: usize = 60_000;
+
 /// 建会话 + 记 user（同步快段；流式命令先调它拿 cid 再起线程跑轮）。
-/// 返回 `(cid, title)`；空文本即 Err（跑轮前拦，不建空会话）。
+/// 返回 `(cid, title, seed)`；空文本即 Err（跑轮前拦，不建空会话）。
+///
+/// ⛔ `seed` 必须在 `append_message` **之前**读：否则本轮这句话会以
+/// 「历史」身份再进一次引擎（同一句被说两遍）。新会话自然得到空种子。
 fn prepare_convo_at(
     db_path: &std::path::Path,
     convo_id: Option<&str>,
     text: &str,
     title: Option<&str>,
-) -> Result<(String, String), String> {
+) -> Result<(String, String, Vec<neotrix_neobot::nt_types::TranscriptItem>), String> {
     if text.trim().is_empty() {
         return Err("chat text is empty".to_owned());
     }
@@ -1304,9 +1396,13 @@ fn prepare_convo_at(
         Some(id) if !id.trim().is_empty() => id.trim().to_owned(),
         _ => store.create_conversation("dm", &t, &[]).map_err(|e| e.to_string())?,
     };
-    // 先记 user（用户真实发送）。
+    // 先读跨轮历史（当前 user 尚未落库；新会话为空）。
+    let seed = store
+        .history_seed(&cid, CHAT_HISTORY_MAX_ITEMS, CHAT_HISTORY_MAX_CHARS)
+        .map_err(|e| e.to_string())?;
+    // 再记 user（用户真实发送）。
     store.append_message(&cid, "user", text).map_err(|e| e.to_string())?;
-    Ok((cid, t))
+    Ok((cid, t, seed))
 }
 
 /// 聊天引擎解析：用户显式选择（desktop.json：echo/具名端点）> `NEOBOT_ENGINE`
@@ -1393,6 +1489,7 @@ fn finish_turn_at(
     cid: &str,
     title: &str,
     text: &str,
+    seed: &[neotrix_neobot::nt_types::TranscriptItem],
     stop: Option<neotrix_neobot::nt_cancel::StopToken>,
     on_delta: &mut dyn FnMut(&str),
 ) -> Result<serde_json::Value, String> {
@@ -1403,22 +1500,52 @@ fn finish_turn_at(
     // 2026-10-19 用户指令：权限恒为智能（后端逐动作判级）—— 旧的 desktop.json
     // 用户覆盖不再读取（选择面已撤除）；env NEOBOT_POLICY 已并入 cfg。
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    // 附件 → 工作区镜像 + 提示块。目录每轮都带（跨轮可回读），正文只内联
+    // 「最后一条 assistant 之后新增」的文本；图片/PDF 给工具调用形状。
+    let attachments = store.list_attachments(cid).unwrap_or_default();
+    let recent = store
+        .list_recent_messages(cid, CHAT_HISTORY_MAX_ITEMS as i64)
+        .unwrap_or_default();
+    let last_assistant_at = recent
+        .iter()
+        .rev()
+        .find(|m| m.role == "assistant")
+        .map(|m| m.created_at.as_str());
+    let inline_ids =
+        neotrix_neobot::nt_attachment_context::pending_attachment_ids(&attachments, last_assistant_at);
+    let attach_ctx = neotrix_neobot::nt_attachment_context::build_context(
+        &attachments,
+        &cfg.workspace_dir,
+        engine.vision_capable(),
+        &inline_ids,
+    )
+    .unwrap_or_else(|e| format!("[附件] 读取失败：{e}\n"));
+    let prompt = if attach_ctx.is_empty() {
+        text.to_owned()
+    } else {
+        format!("{attach_ctx}\n{text}")
+    };
     let mut reply = String::new();
     let status = {
         let mut tap = |delta: &str| {
             reply.push_str(delta);
             on_delta(delta);
         };
-        neotrix_neobot::nt_agent::run_local_turn_stream_as_with_stop(
+        let ctx = neotrix_neobot::nt_agent::RunContext::new(
             &store,
             &cfg,
             engine.as_ref(),
             Actor::Person,
             "desktop",
             title,
-            text,
+            &prompt,
             Some(cid),
-            &mut tap,
+        );
+        let tap_ref: &mut dyn FnMut(&str) = &mut tap;
+        neotrix_neobot::nt_agent::run_local_turn_cancellable_seeded(
+            &ctx,
+            seed,
+            Some(tap_ref),
             None,
             stop.as_ref(),
         )
@@ -1451,7 +1578,7 @@ fn chat_send_stream(
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let (cid, t) = prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
+    let (cid, t, seed) = prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
     let token = register_stop(&cid);
     let cid_thread = cid.clone();
     let db_thread = db_path.clone();
@@ -1469,6 +1596,7 @@ fn chat_send_stream(
             &cid_thread,
             &t,
             &text,
+            &seed,
             Some(token),
             &mut push,
         );
@@ -1926,26 +2054,35 @@ fn openui_fence_in(text: &str) -> Option<String> {
 }
 
 // ── 附件（作曲家 + 号）：与 CLI `neobot attach` 同源语义 ──
-// 选文件走原生对话框（tauri-plugin-dialog，Rust 侧调用，不经 JS 权限面）；
+// 走**路径输入**，不走 NSOpenPanel：`tauri-plugin-dialog` 的 macOS 原生面板
+// 在 view-bridge XPC 不可用时会 NULL panic（TODO `install-dialog-null-panel-crash`，
+// 同一依赖的插件安装已改路径输入）。附件入口也撤掉该崩溃面。
 // 本体拷进 `<data_dir>/attachments/`，行落 `attachments` 表（convo 外键）。
 #[tauri::command]
-async fn attachment_add(
-    app: tauri::AppHandle,
+fn attachment_add_path(
     convo_id: Option<String>,
+    path: String,
 ) -> Result<serde_json::Value, String> {
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog().file().blocking_pick_file()
-    })
-    .await
-    .map_err(|e| format!("attachment_add: 选择器线程失败: {e}"))?;
-    let Some(fp) = picked else {
-        return Ok(serde_json::json!({"cancelled": true}));
-    };
-    let src = fp
-        .into_path()
-        .map_err(|e| format!("attachment_add: 只接受本机路径: {e}"))?;
+    let src = expand_home_path(path.trim())?;
+    if !src.is_absolute() {
+        return Err("attachment_add_path: 请填绝对路径（或以 ~/ 开头）".to_owned());
+    }
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     attachment_add_file(&cfg.data_dir, &cfg.db_path(), convo_id.as_deref(), &src)
+}
+
+/// 展开 `~/...`；其余原样返回。纯 helper（可单测）。
+fn expand_home_path(raw: &str) -> Result<std::path::PathBuf, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("attachment_add_path: 路径为空".to_owned());
+    }
+    if let Some(rest) = raw.strip_prefix("~/") {
+        let home = std::env::var_os("HOME")
+            .ok_or_else(|| "attachment_add_path: 读不到 HOME".to_owned())?;
+        return Ok(std::path::PathBuf::from(home).join(rest));
+    }
+    Ok(std::path::PathBuf::from(raw))
 }
 
 /// 纯 helper（可单测）：校验 → 落盘 → 登行。`convo_id` 缺省按文件名建会话
@@ -1956,12 +2093,12 @@ fn attachment_add_file(
     convo_id: Option<&str>,
     src: &std::path::Path,
 ) -> Result<serde_json::Value, String> {
-    let meta = std::fs::metadata(src).map_err(|e| format!("attachment_add: 读不到源文件: {e}"))?;
+    let meta = std::fs::metadata(src).map_err(|e| format!("attachment_add_path: 读不到源文件: {e}"))?;
     if !meta.is_file() {
-        return Err(format!("attachment_add: 不是文件: {}", src.display()));
+        return Err(format!("attachment_add_path: 不是文件: {}", src.display()));
     }
     if meta.len() > neotrix_neobot::ATTACH_MAX_BYTES {
-        return Err(format!("attachment_add: 超过 50MB（{} 字节）", meta.len()));
+        return Err(format!("attachment_add_path: 超过 50MB（{} 字节）", meta.len()));
     }
     let raw = src.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let safe = neotrix_neobot::sanitize_filename(raw);
@@ -1976,7 +2113,7 @@ fn attachment_add_file(
             let title: String = safe.chars().take(24).collect();
             store
                 .create_conversation("dm", &title, &[])
-                .map_err(|e| format!("attachment_add: 建会话失败: {e}"))?
+                .map_err(|e| format!("attachment_add_path: 建会话失败: {e}"))?
         }
     };
     let dest_dir = data_dir.join("attachments");
@@ -1986,15 +2123,15 @@ fn attachment_add_file(
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let dest = dest_dir.join(format!("{nanos}-{safe}"));
-    std::fs::copy(src, &dest).map_err(|e| format!("attachment_add: 拷贝失败: {e}"))?;
+    std::fs::copy(src, &dest).map_err(|e| format!("attachment_add_path: 拷贝失败: {e}"))?;
     let id = store
         .add_attachment(&cid, &kind, &safe, &dest.to_string_lossy(), meta.len() as i64)
-        .map_err(|e| format!("attachment_add: 入库失败: {e}"))?;
+        .map_err(|e| format!("attachment_add_path: 入库失败: {e}"))?;
     emit_ui(
         data_dir,
         "files",
         neotrix_neobot::nt_store::UiAction::Command,
-        Some("attachment_add"),
+        Some("attachment_add_path"),
     );
     Ok(serde_json::json!({
         "id": id, "convo_id": cid, "name": safe, "kind": kind, "size": meta.len(),
@@ -2457,11 +2594,21 @@ mod tests {
         pk.sort_unstable();
         assert_eq!(
             pk,
-            vec!["base_url", "enabled", "key_env", "key_present", "model", "name"],
+            vec![
+                "base_url",
+                "enabled",
+                "key_env",
+                "key_present",
+                "key_source",
+                "model",
+                "name"
+            ],
             "端点投影键集漂移"
         );
         assert_eq!(arr[0]["key_present"], true, "PATH 恒在位");
+        assert_eq!(arr[0]["key_source"], "env", "环境变量来源");
         assert_eq!(arr[1]["key_present"], false, "臆造变量必不在位");
+        assert_eq!(arr[1]["key_source"], "", "无来源");
         // 无密钥外泄：输出全文不含 PATH 的值。
         let path_val = std::env::var("PATH").expect("测试进程恒有 PATH");
         let out = serde_json::to_string(&v).expect("序列化");
@@ -2993,14 +3140,21 @@ mod tests {
     #[test]
     fn prepare_convo_creates_and_refuses_empty() {
         let db = u2_db("prepare");
-        let (cid, t) = super::prepare_convo_at(&db, None, "hello prep", None).expect("建");
+        let (cid, t, seed) = super::prepare_convo_at(&db, None, "hello prep", None).expect("建");
         assert!(!cid.is_empty() && !t.is_empty());
+        assert!(seed.is_empty(), "新会话没有历史种子");
         let msgs = super::convo_messages_at(&db, &cid).expect("读");
         let roles: Vec<&str> = msgs["messages"].as_array().expect("数组").iter()
             .map(|m| m["role"].as_str().unwrap_or("?")).collect();
         assert_eq!(roles, vec!["user"], "跑轮前只有 user 行");
-        let (cid2, _) = super::prepare_convo_at(&db, Some(&cid), "again", None).expect("追发");
+        // 造一条上一轮回复，再追发：种子必须带前两轮，且**不含**本轮这句话。
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("库");
+        store.append_message(&cid, "assistant", "prev reply").expect("写");
+        let (cid2, _, seed2) =
+            super::prepare_convo_at(&db, Some(&cid), "again", None).expect("追发");
         assert_eq!(cid, cid2);
+        let texts: Vec<&str> = seed2.iter().map(|i| i.content.as_str()).collect();
+        assert_eq!(texts, vec!["hello prep", "prev reply"], "种子按时间正序且不含当前句");
         assert!(super::prepare_convo_at(&db, None, "   ", None).is_err(), "空文本拒");
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
@@ -3317,6 +3471,25 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("mkdir");
         dir
+    }
+
+    /// 路径入口：`~/` 展开；空串拒；相对路径由命令层拒（helper 只做展开）。
+    #[test]
+    fn attachment_path_expands_home_and_rejects_empty() {
+        let home = std::env::var_os("HOME").expect("测试进程恒有 HOME");
+        assert_eq!(
+            super::expand_home_path("  ~/a/b.txt  ").expect("展开"),
+            std::path::PathBuf::from(home).join("a/b.txt")
+        );
+        assert_eq!(
+            super::expand_home_path("/tmp/x").expect("绝对路径原样"),
+            std::path::PathBuf::from("/tmp/x")
+        );
+        assert_eq!(
+            super::expand_home_path("rel/x").expect("相对路径原样"),
+            std::path::PathBuf::from("rel/x")
+        );
+        assert!(super::expand_home_path("   ").is_err(), "空路径必须拒");
     }
 
     /// 附件往返：净化名 + 类型 + 拷贝落盘 + 外键拒 + 目录拒 + 50MB 上限 + 删除。

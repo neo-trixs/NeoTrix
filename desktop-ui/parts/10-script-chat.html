@@ -390,10 +390,14 @@ function initChat() {
       send();
     }
   });
-  $("attach-btn").onclick = async () => {
+  // 附件走路径输入，不走 NSOpenPanel（依赖内 NULL panic 面；插件安装已同改）。
+  // 路径支持 ~/ 展开；后端要求绝对路径。失败保留输入，便于改路径重试。
+  async function addAttachmentByPath(raw) {
+    const path = (raw || "").trim();
+    if (!path) return toast("先填附件路径", "info");
     if (!invoke) return toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
     try {
-      const r = await invoke("attachment_add", { convoId: activeConvo || null });
+      const r = await invoke("attachment_add_path", { convoId: activeConvo || null, path });
       if (r.cancelled) return;
       if (r.convo_id && r.convo_id !== activeConvo) {
         // 空库时后端按文件名建了会话：切过去并载入（空线程 + 新托盘）。
@@ -403,9 +407,26 @@ function initChat() {
         await loadMessages(activeConvo).catch(() => {});
       }
       await refreshAttachTray();
+      $("attach-path-input").value = "";
+      $("attach-path").hidden = true;
       toast("已附加 " + r.name, "success");
     } catch (e) { toast("附件失败：" + e, "error"); }
+  }
+  $("attach-btn").onclick = () => {
+    if (!invoke) return toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
+    const row = $("attach-path");
+    if (!row) return;
+    const show = row.hidden;
+    row.hidden = !show;
+    if (show) $("attach-path-input").focus();
   };
+  $("attach-path-add").onclick = () => addAttachmentByPath($("attach-path-input").value);
+  $("attach-path-input").addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter") { e.preventDefault(); addAttachmentByPath(e.target.value); }
+    if (e.key === "Escape") { e.preventDefault(); $("attach-path").hidden = true; }
+  });
+  $("attach-path-x").onclick = () => { $("attach-path").hidden = true; $("attach-btn").focus(); };
   $("chat-search-toggle").onclick = () => toggleSearch();
   const doSearch = async () => {
     const q = $("chat-search").value;
@@ -525,8 +546,8 @@ async function petThrow() {
   if (!p || !invoke || pet.trail.length < 2) return;
   let r;
   try {
+    // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
     r = await invoke("pet_throw_path", {
-      // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
       x: pet.x, y: pet.y,
       trail: pet.trail.slice(-40), w: p.w, h: p.h, size: PET_SIZE, allow: 8,
     });

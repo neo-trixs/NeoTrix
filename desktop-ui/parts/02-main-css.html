@@ -118,6 +118,17 @@
 .attach-chip .chip-size{color:var(--panel-muted-2);font-size:11px;flex:none}
 .attach-chip .chip-x{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;color:var(--panel-muted-2);flex:none}
 .attach-chip .chip-x:hover{background:var(--row-hover);color:var(--danger)}
+/* 附件路径行：撤掉 NSOpenPanel（依赖内 NULL panic 面）后的写入口。
+   Enter 添加；路径支持 ~/ 展开，必须是绝对路径。 */
+.attach-path{display:flex;align-items:center;gap:8px;padding:0 4px 8px}
+.attach-path[hidden]{display:none}
+.attach-path input{
+  flex:1;min-width:0;border:1px solid var(--panel-line-2);border-radius:999px;
+  background:var(--panel-2);color:var(--panel-copy);padding:7px 12px;
+  font-size:12px;outline:0;
+}
+.attach-path input:focus{border-color:var(--panel-line)}
+.attach-path .btn-sm{flex:none}
 .input-shell{
   display:flex;align-items:flex-end;gap:12px;border:1px solid var(--panel-line-2);
   border-radius:999px;background:var(--shell-bg);padding:8px 10px 8px 16px;
