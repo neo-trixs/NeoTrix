@@ -864,7 +864,10 @@ A 组。本轮 **落地 4 条 + 复核 1 条 + 转出 1 条**。
 ### 19.2 D1 金额整数化的纯逻辑面（新增 `nt_act_trade/nt_trade_money.rs`）
 
 `Money{minor:i64, exponent:u8}` ＋ `MoneyCurrency`（USD/EUR/CNY/JPY/KRW/GBP/Other）：
-**十进制字符串逐位解析、half-up 舍入、⛔ 禁 f64×100**（`0.1*100=10.000000000000002`；
+**十进制字符串逐位解析、half-up 舍入、⛔ 禁 f64×100**（实测反证：`0.07*100=7.000000000000001`、
+`0.29*100=28.999999999999996`、`1.005*100=100.49999999999999` ⇒ `round()` 得 100 而非 101；
+⚠️ 初版写的 `0.1*100=10.000000000000002` **不成立**（实测恰为 10.0）⇒ 已订正，见 `nt_trade_money.rs` 文件头；
+
 `1.005_f64` 本身已偏）· `to_major_string` 往返 · `checked_add/sub`（溢出 ⇒ Err）·
 未知币种**显式可区分**（`is_known`/`try_exponent` + 严格口 Err）· 16 条单测。
 命名避让：`Currency` 已被 `unified_types` 占用 ⇒ 用 `MoneyCurrency`。
@@ -1082,3 +1085,93 @@ store 侧 WAL/`busy_timeout`（他窗 WIP 文件）；POST 单独更严的写限
 3. ⇒ 建议 7 的正解：**专用机 / 独占窗口**，不是「找准时机」。
 4. ⇒ 顺手得到的可复用判据：**监控 `并发 rustc` 数 + `free` MB**，两者同向恶化且 `free < 200 MB`
    ⇒ 立即终止**自己**的长构建（宁可不达标，不拿他窗的活儿赌）。
+
+---
+
+## §20 第二轮并行：建议 8 的 **D4 幂等接 HTTP** ＋ **D2 汇率快照纯逻辑面**（2026-10-20 19:4x）
+
+### 20.1 D4 幂等接 HTTP（**可完全落地**：全部落在 clean 文件，⛔ 不碰 `nt_trade_store.rs`）
+
+**问题**：贸易面 HTTP **完全没有幂等** —— 同一 `POST /v1/trade/purchase-orders` 重放会**再建一单**。
+`event_bus.rs` 里的 `idempotency_key` / `publish_once` 是**进程内内存去重**（不落库、不跨重启）
+⇒ **不可复用**于 HTTP（本窗实测确认：它只有内存表 + 「空 key 拒绝」语义）。
+
+**做法（分三层，各层职责单一）**：
+1. **存储与裁决层**（新增 `nt_act_trade/nt_trade_idempotency.rs`）：
+   落库表 `trade_idempotency_keys(key PK, request_hash, status, response_body, created_at)`
+   ＋ `IdempotencyDecision{Proceed | Replay{status,body} | Conflict}` ＋ `request_hash`（SHA-256 hex）。
+   ⛔ 空 key / 空 hash ⇒ `Err`（空 key 会让所有无 key 请求互相冲突）。
+2. **HTTP 层**（`nt_io_web/server.rs` 新增 `trade_idempotency_middleware`）：
+   只对**贸易面 POST** 生效；无 `Idempotency-Key` ⇒ **完全放行**（行为不变）；
+   同 key + 同哈希 ⇒ **重放**首次响应（带 `Idempotent-Replay: true`）；
+   同 key + 异哈希 ⇒ **409**（不静默覆盖）；存储故障 ⇒ **fail-closed 503**（放行等于允许重复写）。
+   **只缓存 2xx**（失败不缓存 ⇒ 重试仍有机会成功）。
+3. **接线**：`build_router` 里 `.layer(...)`，层序在**限流之后**（先限流，再判幂等）。
+   幂等库路径：`NEOTRIX_TRADE_IDEMPOTENCY_DB` > `<NEOTRIX_TRADE_DB>.idem`（**兄弟文件** ⇒ 生产持久，
+   且**不改**贸易库 schema ⇒ 无需等 `nt_trade_store.rs`）> 内存库（**日志明说**不持久）。
+
+**与审计层的关系（刻意分层，不是同一层）**：幂等在**业务写之前**拦截（重放 ⇒ 无新写 ⇒ 也无新审计）；
+`audit_or_warn` 在**业务写之后**追加 ⇒ 二者前后相继，⛔ 不合并。
+
+**判据**（`neotrix-core/tests/nt_trade_web_launch_gate.rs` 新增 3 条）：
+D4-1 同 key 同体 ⇒ 两次响应体**完全相同**（客户 id 是 uuid ⇒ 若真写了两次必不同）＋ 第二次带重放标记；
+D4-2 同 key 异体 ⇒ **409** + `idempotency_key_conflict`；D4-3 无 key ⇒ 行为不变（**不加重放标记**）。
+
+### 20.2 D2 汇率快照的**纯逻辑面**（新增 `nt_act_trade/nt_trade_fx.rs`）
+
+`FxSnapshot{rate_minor: i64(1e-6 微单位), base_currency, quoted_at, source: FxSource{Manual,Api}}`
+＋ `capture`（十进制字符串 half-up，⛔ 零 f64）＋ `rate_string`（固定 6 位往返）＋
+`convert_minor`（**i128 中间量 + 整数除法 + half-up**，溢出 ⇒ Err）＋ 15 条单测。
+
+⛔ **未做（后续独立任务）**：PO/报价/付款**三表**的快照列（须等 `nt_trade_store.rs` 他窗 WIP 收敛）·
+写路径/读路径（结算与退款引用快照而非现查）· `FxSource::Api` 的真实接入（**仓内无外部汇率源**
+⇒ 现阶段 rate 只能来自调用方）。
+
+### 20.3 本轮验证（干净 worktree `nt_wt_d4` @ `2ade595ad` + 独立 target）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| D4 存储层 | `cargo test -p neotrix --lib nt_trade_idempotency` | **17 passed** |
+| D2 汇率层 | `cargo test -p neotrix --lib nt_trade_fx` | **15 passed** |
+| web 域（含 2 条幂等纯函数单测） | `cargo test -p neotrix --lib nt_io_web` | **28 passed** |
+| **端到端判据**（含 3 条新 D4） | `cargo test -p neotrix --test nt_trade_web_launch_gate` | **7 passed** |
+| 贸易 e2e 三套 | `--test nt_trade_dual_e2e --test nt_trade_audit_e2e --test nt_trade_inventory_water_e2e` | **全绿**（rc=0） |
+| **clippy** | `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p neotrix --lib` | **rc=0** |
+
+### 20.4 ⛔ 本轮顺手抓到并修掉的**另一条假接线**（C6 的「策略源」只落了读的那一半）
+
+CI 门在编 `bin "neotrix"` 时报两条 dead_code：`approval_store::save_policy` 与
+`PolicyDto::from_policy` **never used** ⇒ 追查发现：C6 的「策略源 = KB `approval/policy`」
+**只有读路径**（`load_policy`）⇒ 生产里那个键**永远写不进去** ⇒ 读到的**永远是默认策略**
+⇒ 「三前提齐备」的说法**只对了一半**（读得到、但读到的永远是默认）。
+⇒ 本轮补 `neotrix approval policy set`（写路径 ＋ **回读验证** ⇒ 落账闭环）⇒ dead_code 消失。
+
+⇒ **方法论**：**dead_code 告警不是噪声，是「声明了但没人用」的免费探测器** ——
+本仓的 `nt-unwired-spec` 门只扫部分层，`entry/` 不在其中 ⇒ 这条假接线**躲过了那道门**，
+却被 `cargo clippy -D warnings` 当场抓住。⇒ 结论：**dead_code 告警要当线索查，不要当噪声消**。
+
+### 20.5 提交账（全部本地，⛔ 未 push）
+
+| 提交 | 内容 |
+|---|---|
+| `b9f78df3c` | **D2 汇率快照**（`nt_trade_fx.rs`）＋ **D4 幂等存储**（`nt_trade_idempotency.rs`）＋ 两处模块声明 |
+| `0cfadf642` | **订正 D1 货币文件头的数值反证**（初版写的 `0.1*100=10.000000000000002` **不成立** ⇒ 换成实测为真的反证） |
+| `92af1a84f` | **D4 幂等接 HTTP**（中间件 ＋ 幂等库路径 ＋ 3 条端到端判据） |
+| `4f5f2ff48` | **补上审批策略的写路径**（C6 假接线修复，`policy set` ＋ 回读验证） |
+
+⚠️ **归属说明**：`neotrix-core/tests/nt_trade_dual_e2e.rs` 随 `--only` 带入了**他窗** 2 行
+emoji 剥离（纯注释）⇒ 按「要么移出工作树要么说明」**说明**之。
+
+### 20.6 本轮**未**做（诚实交棒）
+
+- **建议 8 的落库面**（全部卡在 `nt_trade_store.rs` 他窗 WIP）：D1 的 `*_minor` 列（V11）＋
+  `trade_migration_ddl()` 的**逐版本记账**改造（现版只在 `schema_version < 10` 时整段重跑 V1..V10
+  ⇒ 重复 `ALTER TABLE` 会报 duplicate column）· D2 的 PO/报价/付款**三表**快照列与读写路径 ·
+  D4 的幂等表与业务表**同事务**（消除「写成功、remember 前崩溃」的重放窗口期）· D5（**审计原判 P1 非 P0**）。
+- **D2 的 `FxSource::Api` 真实接入**：仓内**无外部汇率源** ⇒ 现阶段 rate 只能来自调用方。
+- **建议 6 余格**（需物理硬件）：T6 Kitty 像素 · 手感三项 · T1-3 清输入臂 · 桌面 NSOpenPanel。
+- **建议 7 bench**：**第 8 次尝试**（20:13 起，`-j 1` 单作业 ＋ `nice -n 19`）——
+  上一轮教训是「并发 rustc 全在编 neotrix ⇒ free 134MB ⇒ OOM」⇒ 本轮改**单作业**编译，
+  内存峰值远低于默认并行 ⇒ **可与其它窗共存**（不再要求独占）。⏳ **在飞，rc 未出前不宣称通过**。
+- **KB 经验吸收**：本轮未走 `neotrix-experience`（需重编 CLI，机器内存吃紧）⇒ 教训已落本文档。
+
