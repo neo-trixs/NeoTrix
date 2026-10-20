@@ -377,7 +377,7 @@ D3 已有单测（`receive_purchase_order_rolls_back_po_when_inventory_write_fai
 | C-03 | 统一错误 JSON；无 SQL/路径泄露；输入校验 | SEC-02/08；4xx 结构化 | L-01 |
 | C-04 | 审计/日志：每写 +1；请求日志脱敏 | OBS-01/02；SEC-07 | C-01 |
 
-### 12.3 第三批：数据正确性地基（批 A–C）
+### 12.3 第三批：数据正确性地基（批 A–D）
 
 | ID | 动作（文件/接口） | 验收（先红后绿） | 依赖 |
 |---|---|---|---|
@@ -435,6 +435,7 @@ kill %1
 ```
 
 > ⛔ 若当前二进制不存在/过期，先在干净 worktree 构建；不要在主工作树跑全量 `cargo test`。所有输出（HTTP 码、日志、DB 路径）贴进交接/TODO。
+> 注：L-03 之前 `NEOTRIX_TRADE_DB` 尚未被读取，DUR-01 必红；AUTH-01/OBS-04 可直接用于 S0。
 
 ---
 
