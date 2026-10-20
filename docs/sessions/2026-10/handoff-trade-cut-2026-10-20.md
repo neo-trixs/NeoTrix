@@ -68,6 +68,8 @@
   - `4be166b` fix(edge): the oversized-body limit must belong to the edge alone
   - `da51e3b` feat: letters of credit, shipments, and a decision on the company dimension
   - `e3d2f2d` fix(acceptance): the header check could report a present header as missing
+  - `eb47acd` feat: the contract, the shipment and the credit form a chain
+  - `c0613fa` feat: the FX result of a cross-currency settlement
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -322,6 +324,24 @@
     ⇒ **把存在的头报成缺失**（假阴性；因为写是分块的 ⇒ 间歇出现 ⇒ 像产品缺陷）。
   - 修法：头匹配改**无管道的 shell 模式**（两边都小写）。修后**连续三跑 92/92** ✓。
   - 教训：**判据工具自己也会间歇性出错**；两跑不一致时**先查工具**（≠ 只查产品）。
+- [x] **第十八次执行（2026-10-21：合同→出运→信用证的串联 + 汇兑结算 + 控制台页面）**：
+  - **串联**（`eb47acd`）：`POST /v1/shipments/from-contract`（客户与合同关联取自合同）、
+    `POST /v1/letters-of-credit/from-contract`（**金额与币种取自合同**）、
+    `POST /v1/letters-of-credit/{id}/present-from-shipment`（**出运的单据种类就是交单内容**，
+    齐不齐仍由信用证判，缺项照旧点名）⇒ 三个实体从**孤岛**变成**一条链**。
+  - **汇兑结算**（`c0613fa`）：子代理的领域模块（17 测试）+ 主窗接线 ⇒
+    `GET /v1/fx-settlements` 给出跨币种收付的**汇兑损益**。
+    **顺带补上一个「接口做不到」的洞**：付款接口原本只允许用**发票币种**付款
+    ⇒ 跨币种付不了 ⇒ 汇兑报表永远是空的（孤岛陷阱）⇒ 现在付款可带**自己用的汇率**。
+    取值规则：**付款自带的汇率优先，租户汇率表兜底**——**不拿别的汇率替代**（那是猜）。
+    ⚠️ 探针抓到并修掉一个真 bug：**方向不对的汇率会让整张报表报错**
+    ⇒ 现在逐笔列 `unsettled` + 原因 ✓。
+  - **控制台页面**：子代理因**网络/供应商错误**挂了（不是代码问题）⇒ 已重开一轨（范围收窄到
+    合同/出运/信用证/outbox 四类日常实体）。**交付状态见本节末尾的说明**。
+  - **变异证据（2 条探针，已还原）**：① 交单不从出运收集单据 ⇒ E2E 红（409 vs 200）；
+    ② 去掉模块的汇率方向守卫 ⇒ **领域用例红**（我自己复核了子代理的「探针会红」声明 ✓）。
+  - **上线演练**：无 VM 路径 **96/96 全绿**，exit 0。
+  - **计数**：测试 407 → **426**。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -435,7 +455,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 55 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d）。。
+- [x] `git cat-file -t` 核 58 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -607,6 +627,17 @@
 | 探针 X（不符点不落库） | 单跑该 E2E | **红**（读库断言） |
 | 探针 W（出运单据不落库） | 单跑该 E2E | **红** |
 | 上线演练（无 VM） | `scripts/go-live-native.sh` | **92/92**，exit **0**（连续两次） |
+
+### 9.2j 第十八次执行追加
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **426 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 契约门 + OpenAPI 真解析 | `cargo test -p trade-api --test contract` · `scripts/check-openapi.py` | rc=0（**100 paths**，合法 YAML） |
+| 探针 Y（交单不收集出运单据） | 单跑该 E2E | **红**（409 vs 200） |
+| 探针 Z（去掉汇率方向守卫） | 单跑领域用例 | **红**（子代理声明已复核 ✓） |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **96/96**，exit **0**（连续两次） |
 
 ### 9.3 本窗未做 / 不能由本件证明
 
