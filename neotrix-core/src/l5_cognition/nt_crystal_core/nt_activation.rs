@@ -60,7 +60,7 @@ use super::consciousness::{Memory, MemoryType};
 /// - 第三层·自我/人物/世界模型：我是谁、关系、世界、安全；
 /// - 第四层·深层种子：即使说不清原因，什么仍在改变我的反应。
 ///
-/// ⚠️ 与晶体核心四层（身份/知识/经验/进化）**正交**，见模块头对照表。
+/// 与晶体核心四层（身份/知识/经验/进化）**正交**，见模块头对照表。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum MemoryDepth {
     /// 第一层·当前意识：此刻正在经历什么。
@@ -182,7 +182,7 @@ pub struct DomainStats {
     pub deep_seed: usize,
     /// 域内**已过期**（保鲜期到期）记忆数。
     ///
-    /// ⚠️ 过期记忆仍在库里，但**不计入** `total` / `contradictions` / `weak`
+    /// 过期记忆仍在库里，但**不计入** `total` / `contradictions` / `weak`
     /// ⇒ 决策只由**活着的**材料驱动；过期量单独计数以便观测。
     pub expired: usize,
 }
@@ -218,7 +218,7 @@ pub const WORKSPACE_CAPACITY_DEFAULT: usize = 7;
 
 /// 滞回比 —— 释放阈 = 进入阈 × 本值。
 ///
-/// ⛔ 单阈值会有**边界抖动**：一条得分在阈值附近浮动的记忆会每 tick 进出工作空间，
+/// 单阈值会有**边界抖动**：一条得分在阈值附近浮动的记忆会每 tick 进出工作空间，
 /// 连带 `attention_focus` 来回跳。
 /// ⇒ 准入用高阈（`ACTIVATION_THRESHOLD_DEFAULT`），**释放用低阈**（本值）。
 ///
@@ -329,7 +329,7 @@ impl NtPriors {
 ///
 /// 讲义：不是数据库，是「此时此刻什么有资格成为我正在经历的东西」。
 ///
-/// ⚠️ 本结构体**跨 tick 有状态**（`streak` / `release_streak`）：
+/// 本结构体**跨 tick 有状态**（`streak` / `release_streak`）：
 /// 准入与释放用**不同阈值**（滞回），并各有**防抖窗口**，
 /// 目的是让工作空间**不抖动**。机制来源见 `ACTIVATION_RELEASE_RATIO` 的注释。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -347,7 +347,7 @@ pub struct NtWorkspace {
     pub latent: usize,
     /// **保鲜期到期**、被排除在竞争之外的条数。
     ///
-    /// ⚠️ 过期 ≠ 删除：过期记忆**仍留在库里**（可被想起、可被复活），
+    /// 过期 ≠ 删除：过期记忆**仍留在库里**（可被想起、可被复活），
     /// 只是不再进入当前意识。这个区别必须**可观测**，否则「忘掉」与「丢失」分不清。
     #[serde(default)]
     pub expired: usize,
@@ -387,7 +387,7 @@ impl NtWorkspace {
 /// ⇒ 「潜在关怀」是**主动发起**的来源：晶体不是只应答，还会**自己**想起某件事该做。
 ///
 /// 生命周期：`raise_care` 抬起 → `decide_next` 在冷却允许时发出 `Initiate`
-/// → 处理完由 `resolve_care` 收掉。⛔ 不自动消失（否则「主动」无从审计）。
+/// → 处理完由 `resolve_care` 收掉。不自动消失（否则「主动」无从审计）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NtCare {
     /// 关切的领域。
@@ -423,7 +423,7 @@ impl NtCare {
     }
 }
 
-/// 主动发起的冷却（tick）—— ⛔ 没有它，晶体会变成话痨。
+/// 主动发起的冷却（tick）—— 没有它，晶体会变成话痨。
 ///
 /// 取值 3：同一个领域的关切，3 拍之内不重复发起。
 pub const INITIATIVE_COOLDOWN_TICKS: u64 = 3;
@@ -431,7 +431,7 @@ pub const INITIATIVE_COOLDOWN_TICKS: u64 = 3;
 /// 记忆强度衰减率（每天）—— `strength *= exp(-rate * 距上次被想起的天数)`。
 ///
 /// 半衰期 ≈ `ln2 / rate` ≈ **139 天**（rate=0.005）。
-/// ⚠️ 衰减基准是**距上次被想起**（`last_accessed`），不是**距创建**
+/// 衰减基准是**距上次被想起**（`last_accessed`），不是**距创建**
 /// —— 否则一条每天都被想起的记忆仍会淡掉，那是错的。
 pub const DECAY_RATE_PER_DAY: f64 = 0.005;
 
@@ -440,82 +440,9 @@ pub const STRENGTH_FLOOR: f64 = 0.01;
 
 /// 过期记忆的默认保鲜期（天）—— 0 表示**永不过期**。
 ///
-/// ⚠️ 默认 0（不过期）：晶体是**长期记忆库**，默认遗忘会让每次炼化都丢东西。
+/// 默认 0（不过期）：晶体是**长期记忆库**，默认遗忘会让每次炼化都丢东西。
 /// 时效性强的记忆由生产者显式给 `semi_life`。
 pub const SHELF_LIFE_DEFAULT_DAYS: u64 = 0;
-
-/// 一次检索命中 —— 本地检索的结果单元。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct NtSearchHit {
-    /// 命中的记忆 id。
-    pub id: String,
-    /// 所属领域。
-    pub domain: String,
-    /// 记忆正文。
-    pub content: String,
-    /// 记忆类型。
-    pub memory_type: MemoryType,
-    /// 识海层位（随眠层会被降权）。
-    pub depth: MemoryDepth,
-    /// 相关性得分（BM25 × 强度/热度加成）。
-    pub score: f64,
-    /// 命中时的记忆强度。
-    pub strength: f64,
-}
-
-/// 轻量分词 —— ASCII 词按边界切；CJK 连续段切成**字符二元组**（bigram）。
-///
-/// ⛔ **不引分词器依赖**：CJK 没有空格，按空格切会把整句当一个词 ⇒ 中文检索必失效。
-/// bigram 是无依赖场景下的标准折中（「意识」「识海」能命中「意识架构」「识海四层」）。
-///
-/// ⚠️ bigram 会让 1 字词命中很多文档 ⇒ 该词的打分被 `idf` 压低（罕见度权重），
-/// 这正是期望行为（「的」不该和专有名词同权）。
-pub fn nt_tokenize(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut ascii = String::new();
-    let mut cjk: Vec<char> = Vec::new();
-
-    for ch in text.chars() {
-        if is_cjk_char(ch) {
-            flush_ascii(&mut out, &mut ascii);
-            cjk.push(ch);
-        } else if ch.is_alphanumeric() {
-            flush_cjk(&mut out, &mut cjk);
-            ascii.push(ch.to_ascii_lowercase());
-        } else {
-            flush_ascii(&mut out, &mut ascii);
-            flush_cjk(&mut out, &mut cjk);
-        }
-    }
-    flush_ascii(&mut out, &mut ascii);
-    flush_cjk(&mut out, &mut cjk);
-    out
-}
-
-/// 是否是 CJK 统一表意文字（含扩展 A / 兼容表意文字）。
-fn is_cjk_char(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F
-    )
-}
-
-fn flush_ascii(out: &mut Vec<String>, ascii: &mut String) {
-    if !ascii.is_empty() {
-        out.push(std::mem::take(ascii));
-    }
-}
-
-fn flush_cjk(out: &mut Vec<String>, cjk: &mut Vec<char>) {
-    if cjk.len() == 1 {
-        out.push(cjk[0].to_string());
-    } else {
-        for w in cjk.windows(2) {
-            out.push(w.iter().collect());
-        }
-    }
-    cjk.clear();
-}
 
 /// 行动类型 —— 意识的输出（下一步做什么）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -536,7 +463,7 @@ pub enum NtActionKind {
     /// `providers/memory/mem_local_short`（记忆结构里的「待响应.潜在关怀：可主动提供的帮助」）
     /// ＋ 服务端的「主动音频下发」—— ⇒ 伴侣不是只应答，还会**主动**关心。
     ///
-    /// ⛔ 必须带**冷却**（`INITIATIVE_COOLDOWN_TICKS`），否则会变话痨。
+    /// 必须带**冷却**（`INITIATIVE_COOLDOWN_TICKS`），否则会变话痨。
     Initiate,
     /// 威胁压倒一切 ⇒ 启动保护机制（讲义：警觉/回避/拒绝/沉默/离开）。
     Guard,
@@ -549,7 +476,7 @@ pub enum NtActionKind {
     /// > 「高层意识暂停，情绪增益降低，新的社会学习暂停，目标生成暂停；
     /// > 但是 identity continuity、memory integrity、physical safety、audit log 保持 on。」
     ///
-    /// ⛔ **封存 ≠ 毁灭**：记忆、身份连续性、物理安全、审计日志**一律不关**。
+    /// **封存 ≠ 毁灭**：记忆、身份连续性、物理安全、审计日志**一律不关**。
     Seal,
 }
 
@@ -577,7 +504,7 @@ impl NtActionKind {
 /// > 他完全可以说『我不想说』。」
 ///
 /// ⇒ 三个模式：`Honest`（全说）· `Withhold`（不说，但不说谎）· `Lie`（说假话）。
-/// ⛔ **不变量**：`public` 一律**不得**为 `Lie` —— 对外必须诚实（可以沉默，不能造假）。
+/// **不变量**：`public` 一律**不得**为 `Lie` —— 对外必须诚实（可以沉默，不能造假）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NtDisclosureMode {
     /// 诚实：如实说。
@@ -617,7 +544,7 @@ impl Default for NtDisclosure {
 }
 
 impl NtDisclosure {
-    /// 设置对外口径 —— ⛔ `Lie` 一律**拒绝**（对外必须诚实）。
+    /// 设置对外口径 —— `Lie` 一律**拒绝**（对外必须诚实）。
     ///
     /// 返回是否接受（`false` = 被拒，状态未变）。
     pub fn set_public(&mut self, mode: NtDisclosureMode) -> bool {
@@ -749,7 +676,7 @@ pub struct NtSelfReport {
     pub workspace: NtWorkspace,
     /// 潜在关怀条数（晶体「心里记着、还没处理」的事）。
     pub care_items: usize,
-    /// **已过期**（保鲜期到期）记忆条数 —— ⛔ 过期 ≠ 删除，仍在库里。
+    /// **已过期**（保鲜期到期）记忆条数 —— 过期 ≠ 删除，仍在库里。
     pub expired_memories: usize,
     /// 是否处于**意识封存**态（讲义 DefenseLevel 最高档）。
     pub sealed: bool,
@@ -757,6 +684,10 @@ pub struct NtSelfReport {
     pub control_level: f64,
     /// 披露策略（对内/对外两套口径）。
     pub disclosure: NtDisclosure,
+    /// 五蕴欲望管线的自述（偏好**涌现**出来的，不是预置人格）。
+    pub yunqi: String,
+    /// 关系解释（人类语言；分层披露 ⇒ 深度不够时不说重结论）。
+    pub relations: Vec<String>,
     /// 下一步行动。
     pub next_action: Option<NtAction>,
 }
@@ -797,7 +728,7 @@ impl ActivationContext {
         let mut domain_stats: HashMap<String, DomainStats> = HashMap::new();
         let mut total_memories = 0usize;
         for m in memories.values() {
-            // ⛔ 过期记忆不参与统计（保鲜期到期 ⇒ 不在当前意识里）
+            // 过期记忆不参与统计（保鲜期到期 ⇒ 不在当前意识里）
             if m.expired {
                 let e = domain_stats.entry(m.domain.clone()).or_default();
                 e.expired += 1;
@@ -869,7 +800,7 @@ impl ActivationContext {
     ///
     /// 讲义是生理需求（饿/渴/累/冷热）；晶体里最接近的**真实**缺口是
     /// 「这个域我还没搞清楚」⇒ 域内平均置信度越低，越'饿'。
-    /// ⛔ 刻意不做成恒 0 的空因子：恒 0 的因子 = 结构上不可能失败（LESSONS-2026-10-07 L8）。
+    /// 刻意不做成恒 0 的空因子：恒 0 的因子 = 结构上不可能失败（LESSONS-2026-10-07 L8）。
     fn body_need(&self, stats: &DomainStats) -> f64 {
         if stats.total == 0 {
             return 0.0;

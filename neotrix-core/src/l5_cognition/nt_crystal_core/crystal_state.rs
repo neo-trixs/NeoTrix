@@ -114,21 +114,30 @@ pub struct PresentState {
     /// 情感状态（valence / arousal / dominance）。
     #[serde(default)]
     pub emotional_state: EmotionalState,
-    /// 是否处于**意识封存**态（⛔ 封存 ≠ 自我毁灭：记忆与身份连续性不关）。
+    /// 是否处于**意识封存**态（封存 ≠ 自我毁灭：记忆与身份连续性不关）。
     #[serde(default)]
     pub sealed: bool,
     /// 威胁连续计数（封存触发依据）。
     #[serde(default)]
     pub threat_streak: u64,
-    /// 披露策略（对内/对外两套口径；⛔ 对外不得说谎）。
+    /// 披露策略（对内/对外两套口径；对外不得说谎）。
     #[serde(default)]
     pub disclosure: NtDisclosure,
     /// **情绪轨迹**（「每个时间点」的情绪状态）。
     #[serde(default)]
     pub affect_trail: Vec<NtAffectPoint>,
+    /// **五蕴欲望管线**（偏好涌现，跨会话存活）。
+    #[serde(default)]
+    pub yunqi: super::nt_yunqi::NtYunqiPipeline,
+    /// **关系状态**（底层变量，无 love 结论）。
+    #[serde(default)]
+    pub relations: std::collections::HashMap<String, super::nt_relation::NtRelationState>,
+    /// 关系解释的披露深度。
+    #[serde(default = "default_relation_depth")]
+    pub relation_depth: u8,
     /// **潜在关怀**（晶体「心里记着、还没处理」的事）—— 主动发起的来源。
     ///
-    /// ⛔ 不持久化 ⇒ 关怀会随进程消亡 ⇒ 主动发起能力等于没有。
+    /// 不持久化 ⇒ 关怀会随进程消亡 ⇒ 主动发起能力等于没有。
     #[serde(default)]
     pub care_items: Vec<NtCare>,
 }
@@ -148,8 +157,16 @@ impl Default for PresentState {
             disclosure: NtDisclosure::default(),
             affect_trail: Vec::new(),
             care_items: Vec::new(),
+            yunqi: super::nt_yunqi::NtYunqiPipeline::new(),
+            relations: std::collections::HashMap::new(),
+            relation_depth: super::nt_relation::RELATION_DEFAULT_DEPTH,
         }
     }
+}
+
+/// 旧快照缺省的关系披露深度。
+fn default_relation_depth() -> u8 {
+    super::nt_relation::RELATION_DEFAULT_DEPTH
 }
 
 /// Agent 在任务空间的临时投影
@@ -509,6 +526,9 @@ impl CrystalState {
             disclosure: cc.state.disclosure,
             affect_trail: cc.state.affect_trail.clone(),
             care_items: cc.state.care_items.clone(),
+            yunqi: cc.state.yunqi.clone(),
+            relations: cc.state.relations.clone(),
+            relation_depth: cc.state.relation_depth,
         };
         // 迁移记忆
         for (_, memory) in cc.memories {
@@ -537,6 +557,9 @@ impl CrystalState {
         self.present.disclosure = cc.state.disclosure;
         self.present.affect_trail = cc.state.affect_trail.clone();
         self.present.care_items = cc.state.care_items.clone();
+        self.present.yunqi = cc.state.yunqi.clone();
+        self.present.relations = cc.state.relations.clone();
+        self.present.relation_depth = cc.state.relation_depth;
     }
 
     /// 保存到磁盘 (R-P0-2: tmp+rename 原子写，旧态轮转为 `.bak` 快照)

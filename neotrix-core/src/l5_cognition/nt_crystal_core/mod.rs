@@ -17,6 +17,9 @@ pub mod engine;
 pub mod consciousness;  // 晶体意识 — 统一系统
 pub mod nt_activation;  // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
 pub mod nt_affect;     // 情感标注 — 让晶体从持续摄入里长出情绪（零依赖词典打分）
+pub mod nt_recall;     // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
+pub mod nt_yunqi;     // 五蕴欲望管线 — 处→受→爱→取→有（偏好**涌现**，不预置）
+pub mod nt_relation;  // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）
 pub mod cocoons;        // 持久记忆茧 — 跨会话持久化
 pub mod retention_policy; // 策略进化器 — 自我优化记忆管理
 pub mod crystal_state;       // 统一状态空间 — 晶体 = 系统本身
@@ -42,6 +45,15 @@ pub use engine::CrystalEngine;
 pub use consciousness::*;
 pub use nt_activation::*;
 pub use nt_affect::*;
+pub use nt_recall::*;
+pub use nt_yunqi::{
+    NtCraving, NtFeeling, NtPreference, NtPreferenceDelta, NtTendency, NtYunqiConfig,
+    NtYunqiInput, NtYunqiOutcome, NtYunqiPipeline, NtYunqiStage, NtYunqiState, NtYunqiStep,
+};
+pub use nt_relation::{
+    NtRelationChange, NtRelationError, NtRelationEvent, NtRelationEventKind, NtRelationFacet,
+    NtRelationInterpretation, NtRelationRisk, NtRelationState, NtRelationVariable,
+};
 pub use crystal_state::{CrystalState, PresentState};
 pub use plugins::nt_ingestion::{IngestionEngine, IngestionReport};
 pub use plugins::nt_ctm::*;

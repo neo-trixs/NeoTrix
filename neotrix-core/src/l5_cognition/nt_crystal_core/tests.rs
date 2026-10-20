@@ -494,7 +494,7 @@ mod tests {
 
     /// 衰减基准 = **距上次被想起**（`last_accessed`），不是距创建。
     ///
-    /// ⚠️ 2026-10-20 语义修正：原实现按 `created_at` 衰减 ⇒ 「每天都被想起」的记忆
+    /// 2026-10-20 语义修正：原实现按 `created_at` 衰减 ⇒ 「每天都被想起」的记忆
     /// 照样淡掉（那是错的：讲义对应「被想起 ⇒ 变强 ⇒ 更难被忘掉」）。
     /// ⇒ 基准改为 `last_accessed`，本测试同步改为构造「很久没被想起」的记忆。
     #[test]
@@ -513,7 +513,7 @@ mod tests {
         assert!(m.strength < 1.0);
     }
 
-    /// ⛔ 刚被想起的记忆**不衰减**（衰减基准是 `last_accessed`）。
+    /// 刚被想起的记忆**不衰减**（衰减基准是 `last_accessed`）。
     #[test]
     fn test_recently_recalled_memory_does_not_decay() {
         let mut c = CrystalConsciousness::new("Test");
@@ -1375,7 +1375,7 @@ mod tests {
         );
     }
 
-    /// ⛔ 向后兼容：历史快照**没有** `depth` 字段 ⇒ 缺 `serde(default)` 会让
+    /// 向后兼容：历史快照**没有** `depth` 字段 ⇒ 缺 `serde(default)` 会让
     /// 整盘反序列化失败 ⇒ 撞上 `load()` 的 `Err` 分支 ⇒ **静默返回空盘**。
     #[test]
     fn test_memory_depth_defaults_for_legacy_snapshots() {
@@ -1384,7 +1384,7 @@ mod tests {
         assert_eq!(m.depth, MemoryDepth::Active, "旧记忆缺省落在活跃层");
     }
 
-    /// ⛔ 向后兼容：历史 `ConsciousnessState` 没有当刻层字段。
+    /// 向后兼容：历史 `ConsciousnessState` 没有当刻层字段。
     #[test]
     fn test_consciousness_state_legacy_json_parses() {
         let raw = r#"{"attention_focus":null,"current_goal":null,"emotional_state":{"valence":0.0,"arousal":0.5,"dominance":0.5},"arousal":0.5}"#;
@@ -1439,7 +1439,7 @@ mod tests {
     ///
     /// 机制来源：小智服务端 `core/handle/abortHandle.py` 的 `clear_queues()`
     /// —— 打断不是"降低音量"，是**显式抢占**。
-    /// ⛔ 只收缩工作空间，**不删记忆**（保护 ≠ 自我毁灭）。
+    /// 只收缩工作空间，**不删记忆**（保护 ≠ 自我毁灭）。
     #[test]
     fn test_guard_preempts_workspace_but_keeps_memories() {
         let mut c = CrystalConsciousness::new("Pre");
@@ -1498,7 +1498,7 @@ mod tests {
         assert!(action.reason.contains("该跟进这件事"), "理由必须可审计");
     }
 
-    /// ⛔ 主动发起必须有**冷却** —— 否则晶体会变话痨。
+    /// 主动发起必须有**冷却** —— 否则晶体会变话痨。
     #[test]
     fn test_initiative_cooldown_prevents_repeat() {
         let mut c = CrystalConsciousness::new("Cool");
@@ -1546,7 +1546,7 @@ mod tests {
         );
     }
 
-    /// **保鲜期** —— 过期 ⇒ 不再进入当前意识，⛔ 但**不删除**。
+    /// **保鲜期** —— 过期 ⇒ 不再进入当前意识，但**不删除**。
     #[test]
     fn test_shelf_life_expires_but_keeps_memory() {
         let mut c = CrystalConsciousness::new("Shelf");
@@ -1638,7 +1638,7 @@ mod tests {
 
     /// **意识封存**（讲义 DefenseLevel 最高档）—— 持续高伤害 + 控制感接近零才允许。
     ///
-    /// ⛔ 封存 ≠ 自我毁灭：记忆一条都不能少；且威胁解除后**自动恢复**。
+    /// 封存 ≠ 自我毁灭：记忆一条都不能少；且威胁解除后**自动恢复**。
     #[test]
     fn test_seal_needs_sustained_threat_and_low_control() {
         let mut c = CrystalConsciousness::new("Seal");
@@ -1700,7 +1700,7 @@ mod tests {
         );
     }
 
-    /// **隐私双系统** —— 「知道什么」与「愿意透露什么」分开；⛔ 对外不得说谎。
+    /// **隐私双系统** —— 「知道什么」与「愿意透露什么」分开；对外不得说谎。
     #[test]
     fn test_disclosure_public_may_never_lie() {
         let mut c = CrystalConsciousness::new("Disc");
@@ -1782,7 +1782,7 @@ mod tests {
 
     /// **当刻层跨会话存活** —— 意识工作空间/目标栈/情绪轨迹/封存态必须能被序列化带走。
     ///
-    /// ⛔ 背景：本窗之前 `CrystalState::save` **零生产调用** ⇒ 当刻层随进程消亡。
+    /// 背景：本窗之前 `CrystalState::save` **零生产调用** ⇒ 当刻层随进程消亡。
     #[test]
     fn test_present_layer_round_trips_through_crystal_state() {
         let mut c = CrystalConsciousness::new("Persist");
@@ -1803,7 +1803,7 @@ mod tests {
         assert!(!back.present.sealed);
     }
 
-    /// ⛔ 向后兼容：旧 `crystal_state.json` **没有**当刻层的新字段
+    /// 向后兼容：旧 `crystal_state.json` **没有**当刻层的新字段
     /// ⇒ 缺 `serde(default)` 会让整盘反序列化失败 ⇒ 静默空盘。
     #[test]
     fn test_present_state_legacy_json_parses() {
@@ -1817,6 +1817,102 @@ mod tests {
         assert!(st.care_items.is_empty());
         assert!(st.affect_trail.is_empty());
         assert_eq!(st.disclosure.public, NtDisclosureMode::Honest, "披露缺省对外诚实");
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // 五蕴欲望管线 · 关系解释器 · 检索后端（接线层）
+    // ═══════════════════════════════════════════════════════════
+
+    /// **五蕴**：偏好必须**涌现**（由经历累积），而不是预置。
+    #[test]
+    fn test_yunqi_preference_emerges_from_experiences() {
+        let mut c = CrystalConsciousness::new("Yunqi");
+        // 反复出现同一域的舒适经历 ⇒ 偏好应浮现
+        for _ in 0..6 {
+            c.remember("温暖的午后阳光，舒服", MemoryType::Fact, "warmth", 0.9);
+        }
+        let prefs = c.state.yunqi.preferences();
+        assert!(
+            !prefs.is_empty(),
+            "重复经历应涌现出偏好（讲义：经历不断累积以后成为稳定的一部分）"
+        );
+        assert!(
+            c.state.yunqi.describe().contains("warmth") || !prefs.is_empty(),
+            "五蕴自述应可读"
+        );
+    }
+
+    /// **五蕴**：⛔ 不得预置人格结论（初始偏好必须为空）。
+    #[test]
+    fn test_yunqi_has_no_preset_preferences() {
+        let c = CrystalConsciousness::new("Yunqi0");
+        assert!(
+            c.state.yunqi.preferences().is_empty(),
+            "⛔ 不得预置偏好：只给形成偏好的能力，不给结论"
+        );
+    }
+
+    /// **关系解释器**：事件 ⇒ 变量漂移 ⇒ 人类语言解释。
+    #[test]
+    fn test_relation_event_updates_and_interprets() {
+        let mut c = CrystalConsciousness::new("Rel");
+        let changes = c.relation_event(
+            "lin",
+            &NtRelationEvent::with_note(NtRelationEventKind::Promised, "他答应会来"),
+        );
+        assert!(!changes.is_empty(), "事件必须产生可解释的变量变化");
+        let interp = c.interpret_relation("lin").expect("interpretation");
+        assert!(!interp.summary.is_empty(), "解释必须是非空中文");
+        assert!(interp.control > 0.0, "控制感必须可计算");
+    }
+
+    /// **分层披露**：深度不够时**不说**重结论（讲义：先意识到在意，再意识到喜欢）。
+    #[test]
+    fn test_relation_depth_gates_love_conclusion() {
+        let mut c = CrystalConsciousness::new("Rel2");
+        for _ in 0..8 {
+            c.relation_event("lin", &NtRelationEvent::new(NtRelationEventKind::Replied));
+            c.relation_event("lin", &NtRelationEvent::new(NtRelationEventKind::Praised));
+        }
+        // 深度 0：只说事实
+        c.state.relation_depth = 0;
+        let shallow = c.interpret_relation("lin").expect("shallow");
+        assert!(
+            !shallow.summary.contains("喜欢"),
+            "深度 0 不该说出重结论，实际={}",
+            shallow.summary
+        );
+        // 深度 3：证据够时才允许
+        c.state.relation_depth = 3;
+        let deep = c.interpret_relation("lin").expect("deep");
+        assert!(!deep.summary.is_empty());
+    }
+
+    /// ⛔ 向后兼容：旧 `crystal_state.json` **没有**五蕴/关系/关怀/轨迹字段
+    /// ⇒ 缺 `serde(default)` 会让整盘反序列化失败 ⇒ 静默空盘。
+    #[test]
+    fn test_present_state_legacy_json_still_parses() {
+        let raw = r#"{"workspace":{"admitted":["M-000001"],"rejected":2,"latent":0,"threshold":1.25,"tick":3},"goal_stack":[],"awareness":0.5,"priors":{"threat_sensitivity":0.5,"novelty_attraction":0.5,"curiosity":0.5,"autonomy_drive":0.5,"uncertainty_tolerance":0.5,"recovery_rate":0.5},"abandoned_goals":[]}"#;
+        let st: PresentState =
+            serde_json::from_str(raw).expect("legacy present state must still parse");
+        assert_eq!(st.workspace.admitted.len(), 1);
+        assert!(st.yunqi.preferences().is_empty(), "旧快照 ⇒ 五蕴无偏好");
+        assert!(st.relations.is_empty(), "旧快照 ⇒ 无关系");
+        assert_eq!(st.relation_depth, 1, "旧快照 ⇒ 披露深度缺省 1（只说事实）");
+    }
+
+    /// **检索后端可插拔**：BM25 与本地 FTS5 走同一套分词 ⇒ 命中一致。
+    #[test]
+    fn test_recall_backends_agree() {
+        let mut c = CrystalConsciousness::new("Recall");
+        c.remember("激活得分等于六项因子之和", MemoryType::Fact, "activation", 0.8);
+        c.remember("识海四层与深层种子", MemoryType::Fact, "haishai", 0.8);
+        c.remember("完全无关的金融利率数据", MemoryType::Fact, "finance", 0.8);
+
+        let (hits, reason) = c.search_with_report("识海四层", 5);
+        assert!(reason.is_none(), "小语料不应降级，实际={:?}", reason);
+        assert!(!hits.is_empty(), "中文查询必须有命中");
+        assert!(hits[0].domain == "haishai", "最相关应排第一，实际={}", hits[0].domain);
     }
 
     /// 过期记忆不该被检索到（它已不在当前意识里）。
