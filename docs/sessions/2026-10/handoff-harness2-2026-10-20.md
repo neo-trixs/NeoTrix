@@ -1,0 +1,157 @@
+# handoff-harness2-2026-10-20
+
+## 1. 会话标识
+
+- 窗口：`harness2`
+- 分支：`feat/multi-agent-absorb-2026-10-08`（**未 push**）
+- 交接时间：`2026-10-20 10:06:53`（`date` 现取）
+- 本批提交：`ddafc70607ce8ef4431470dfcc9760f99d87e283`（`git cat-file -t` → `commit` 实测）
+
+## 2. 目标（一句话）
+
+把用户给的 `https://github.com/google-research/harness2` 熔炼为 NeoTrix 的
+**可自我进化能力框架**（不动模型权重，只动 harness，且裁判不下场）；
+同批把 `/Users/neo/Downloads/pj` 与 `YuJunZhiXue/dsh-purge` 接进这个框架。
+
+## 3. 已完成
+
+- [x] **取源与许可**（零 clone，全走 `raw.githubusercontent.com`）
+  - `google-research/harness2` = **Apache-2.0**，commit `1cfe254e8d25b15f37048c3730134686abe60335`
+    （2026-10-14T02:22:49Z，trees API 实测）。
+  - `YuJunZhiXue/dsh-purge` = **商业软件许可** ⚠️ —— **原判 MIT 已被证伪**，见 §3.1。
+  - `pj` 语料无 LICENSE ⇒ 只取方法论（本批不重做，见 §3.2）。
+- [x] **执行体** `plugins/scripts/ops/nt_harness.py`（1040 行，stdlib-only）
+  - 命令：`init / record / verify / select / adopt / prune / scan / status / --selftest`
+  - 不变量：`R=4k / P=3k`；**先查重复标签再查计数**；冻结输入 sha256；可编辑面白名单；
+    棘轮（≥ baseline）；`EXPERIENCE` 三字段非空；禁用标记；always-on 帽；
+    skill frontmatter + 「被 always-on 点名」；**冻结 glob 零命中即失败**。
+- [x] **面配置** `.neotrix/harness/neotrix-surface.json`
+  - editable：`AGENTS.md`、`plugins/skills/**/SKILL.md`、`**/references/**`、`index.json`（实测 86 文件）
+  - frozen：heldout 语料 + `heldout_eval.rs` + `nt_harness.py` + `check-capability-scripts.sh`
+  - `always_on_max = 14000`（`AGENTS.md` 实测 **12023 字符** / 20018 字节）
+- [x] **skill** `plugins/skills/root/recursive-harness/`
+  `SKILL.md` + `references/mechanisms.md` + `references/runbook.md` + `PROVENANCE.md`
+- [x] **注册三处**：`plugins/skills/index.json`（含 `exclusions`/`output_contract`/`license`）、
+  `.neotrix/task-index.json`（`harness-loop` + `harness-scan`，97→99）、
+  `AGENTS.md` Skill Routing +1 行
+- [x] **吸收账** `docs/architecture/absorption/ABSORPTION-HARNESS2-2026-10-20.md`
+  （含 §5 dsh-purge 许可更正 + 覆盖对账、§6 pj 接线、§7 诚实缺口、§8 回访条件）
+
+### 3.1 dsh-purge 许可更正（⛔ 不删原判）
+
+- 2026-10-19 读到 `MIT License`；**2026-10-20 复读**同一 `master` 分支得到
+  `dsh-purge 商业软件许可`，正文「本软件不是开源软件。当前分支也不是 MIT。」
+- 已四处同步更正：`LICENSES.md`（新增更正节）、`repos.csv`（证据列
+  `#MIT-then #recheck-2026-10-20#proprietary #absorbed-ideas-only`）、
+  `ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md §1.1`、原交接 §3。
+- 全仓**零代码复制**（只有一条署名思路注释）；复读命令见吸收账 §5.1。
+
+### 3.2 pj：接成「域 + 判据」，不重做吸收
+
+pj 吸收已于本会话早前完成并提交（`6822706d1`）。本批只把它接成框架输入：
+`binary-protocol-re` / `agent-threat-matrix` = 域 `security-audit` 的判据来源；
+`tests/heldout/*.tsv` + `heldout_eval.rs` = 该域的**真实评测器（frozen）**。
+⚠️ 工作树里 `corpus-2026-10-22.tsv` 与 `heldout_eval.rs` 的改动**是他窗 WIP**，
+本批一个字节都没碰。
+
+## 4. 正在改的文件
+
+无。**全部改动已提交**（`ddafc7060`）。工作树剩下的 18 处未提交 + 4 个未跟踪文件
+全部属于他窗（`capability_registry.json`、`TODO.yml`、`gateway/*`、`nt_trade_*`、
+`heldout_eval.rs`、`corpus-2026-10-22.tsv` 等），本会话未触碰。
+
+## 5. 下一步（按优先级）
+
+1. **跑一次真实计分的端到端 loop**（吸收账 §7.1 的缺口）：域 `security-audit`，
+   评测器 `cargo test -p nt-jailbreak-detect --test heldout_eval -- --nocapture`，
+   k=1 ⇒ 记 4 条 rollout + 3 条 session，再 `verify`/`select`/`adopt`。
+   ⛔ 账本必须真实（伪造比不跑更糟）。跑前先确认机器空载（禁多窗并发全量构建）。
+2. **隧道/反弹 shell 判据**：dsh-purge 的 24 个 skill 名对账后发现的唯一新维度，
+   挂到威胁矩阵 P-2-005（工具调用策略修改）下补判据，与 pj 台账 R2 的
+   `ThreatCategory` 扩展**同批**做（⛔ 不另立威胁引擎）。
+3. **`autotrigger`**（上游机制，本批未移植）：若要，需单人工作树 + diff 审阅，
+   因为它会自动改 `AGENTS.md`。
+4. 若接 LLM selector：**必须同时**移植候选匿名化。
+
+## 6. 阻塞点
+
+无。⚠️ 但共享工作树长期多窗并发（本轮实测 2 个 worktree 近 3h 有 `.rs` 活动、
+主树 18 处未提交）⇒ 任何「整仓绿/红」的结论都要在**干净检出**或**机器空载**时取。
+
+## 7. 给接手会话的话
+
+- **恢复**：读本文件 → `git log --oneline -1`（应为 `ddafc7060`）→ `git status --short`。
+- **本框架怎么用**：`plugins/skills/root/recursive-harness/SKILL.md`（何时用/不用 +
+  不变量表 + 最短闭环）；命令细节在 `references/runbook.md`。
+- **⛔ 不要做的事**：
+  1. 不要把评测器/语料/引擎加进可编辑面（= 运动员兼裁判）；
+  2. 不要为让 `scan` 变绿而调大 `always_on_max` 或删 frozen 项；
+  3. 不要改 `crates/nt-jailbreak-detect/tests/heldout/*.tsv` 的内容（冻结纪律）；
+  4. 不要「顺手修」他窗 WIP（`heldout_eval.rs` / `corpus-2026-10-22.tsv` /
+     `gateway/*` / `nt_trade_*`）。
+- **风险提示**：`docs/architecture/absorption-sources/{LICENSES.md,repos.csv}` 是
+  append 密集的共享文件，改前先 `git diff <file>` 确认无他窗 WIP。
+- **扫描器是字面量匹配**：文档里写禁用标记的字面量会被自己的门拦下——
+  本批踩过一次，改为指向 `neotrix-surface.json` 这个唯一源。
+
+## 8. 收工自查
+
+### 8.1 worktree 去向
+
+```
+[worktree-gate] repo=/Users/neo/Downloads/neotrix mode=check
+------------------------------------------------------------
+路径 | HEAD | 分支 | 脏 | 体积 | target | 近3h活动
+--------------------------------------------------------------------------
+/private/tmp/nt_fix75 | a84fa6298 | HEAD | 0 | 2665M | 2592M | YES
+/Users/neo/.local/share/opencode/worktree/97488a/verify1020 | 2958bdf9b | HEAD | 6 | 3086M | 3014M | YES
+[worktree-gate] ⚠️  2 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
+[worktree-gate] ⛔ 1 个 worktree 的未提交改动**不在任何提交里**：verify1020
+```
+`RC=4`（如实：有他窗未提交改动）。**本会话未新建任何 worktree** ⇒ 无 prune 义务；
+两个 worktree 均非本会话所建、且近 3h 活跃 ⇒ 一个都没碰。
+
+### 8.2 未提交改动的去向
+
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| 本批 15 个文件（见 `git show --name-only ddafc7060`） | 框架 + skill + 注册 + 更正 | ✅ 已提交 `ddafc7060` |
+| `heldout_eval.rs` / `corpus-2026-10-22.tsv` | 他窗 WIP | ⛔ 未触碰（保留在原处，归属他窗） |
+| `capability_registry.json` / `TODO.yml` / `gateway/*` / `nt_trade_*` / `desktop-ui` | 他窗 WIP | ⛔ 未触碰 |
+
+### 8.3 门状态
+
+- `nt_worktree_gate.sh check` exit code：**4**（他窗未提交改动；非本会话引入）。
+- 提交前 `cargo xl` / `cargo check`：**未跑** —— 本批**零 `.rs` 改动**（全部是
+  Python/Markdown/JSON）。因此也未触发 `nt_lock_audit.py` 的重跑义务。
+- 实跑过的门（输出见吸收账 §4）：
+
+| 门 | 结果 |
+|---|---|
+| `python3 -m py_compile plugins/scripts/ops/nt_harness.py` | OK |
+| `nt_harness.py --selftest` | **21/21 passed** |
+| `check-capability-scripts.sh nt_harness.py` | PASS |
+| `nt_harness.py scan --mode repo --strict` | **PASS**（`always_on_chars=12023/14000`、`editable_files=86`） |
+| `nt_find.py --audit` | 99 tasks，全部工具路径存在 |
+| `check-skill-gate.sh` | 62 skills / **7** three-part complete（本批 +1）/ 55 findings（−1）；本 skill 无 finding |
+| `check-capability-manifests.sh` | checked=70 fails=0 warns=**39**（−1）；本 skill 无 warn |
+| `check-naming.sh` | advisory：存量 1530 → 1526（**未**下调 baseline 文件，需干净检出重测） |
+
+### 8.4 记录硬核验
+
+- ☑ **关键动作当轮硬验**：`git cat-file -t ddafc7060` → `commit`；
+  `git show --name-only` 逐条核对 15 个文件**全是本批的**（`git log -S "recursive-harness"` 也命中本提交）。
+- ☑ **时间戳实测**：`date` = `2026-10-20 10:06:53`。
+- ☑ **三载体对账**：本批为**吸收类 + 工具类**，未改 `TODO.yml`（吸收不进任务台账）；
+  载体 = 本文件 + 吸收账 + `.neotrix/task-index.json` 两条，三处互相指向。
+- ☑ **重章**：本文件 `stamp` + `verify` 均 rc=0（sidecar = 本文件 `.attest`），
+  且原 `handoff-jailbreak-taxonomy-2026-10-19.md` 因被本批更正**已重 stamp**
+  （旧章会显示 TAMPERED，那是正确行为）。
+
+### 8.5 非作者读
+
+| 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
+|---|---|---|---|---|
+| （待一位非本窗作者补读） | — | — | — | 建议抽检：① `git cat-file -t ddafc7060`；② `nt_harness.py --selftest` 是否真 21/21；③ `corpus-2026-10-22.tsv` 是否仍在工作树未被本批纳入；④ `repos.csv` 的 dsh-purge 行是否已改判 |
+
+> ⛔ 本节为空 = 本件**尚未**取得「可采信」资格（R-GRAN-3 / §8.5 基线）。
