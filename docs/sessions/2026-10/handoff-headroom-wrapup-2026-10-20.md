@@ -59,6 +59,13 @@ Headroom 压缩层已吸收、接到网关与对话主路径、提交并通过�
 
 ## 2. 未完成任务（新对话逐项收口）
 
+> **TODO 状态（2026-10-20 收尾）**：以下 5 条已写入 `TODO.yml`（工作树），
+> id 前缀 `headroom-`；`python3 plugins/scripts/ops/nt_molt.py --check` 实测
+> **22 条在账、0 违规**。⚠️ 该文件同时含**他窗 3 条未提交 WIP**
+> （trade-ecommerce / trade-web-launch / orphan-dir-gate），按共享工作树纪律
+> **本窗未提交 `TODO.yml`**（`--only` 会连带他窗 hunk）。新对话接手时先
+> `git diff TODO.yml` 确认归属；他窗提交后，这 5 条会一并入库。
+
 ### P0-1 feature 门（未跑完，**不是失败**）
 
 - 本窗启动 `bash plugins/scripts/check-feature-gates.sh --quick` 后，
@@ -148,6 +155,8 @@ Headroom 压缩层已吸收、接到网关与对话主路径、提交并通过�
   routing/necessity/resilience 等）、`desktop-ui` 15、`crates` 7、`docs` 3、
   `config` 1、`TODO.yml`、`.neotrix` 1。
 - 后台 feature 门进程已 SIGKILL；build lock 目录残留，下次 acquire 自动回收。
+- `TODO.yml`：工作树 22 条（他窗 3 + 本窗 5），HEAD 仍 14 条；本窗**未提交**，
+  原因见 §2 提示。`nt_molt --check` rc=0。
 - 本交接与吸收账的文档尾巴由收尾提交入库；提交后用
   `git log -S 'handoff-headroom-wrapup'` 核对归属。
 
@@ -171,6 +180,8 @@ Headroom 压缩层已吸收、接到网关与对话主路径、提交并通过�
 - [x] 主树全量 lib / `--all-targets` 实测 rc=0。
 - [x] 定向 15/15、出口账单测、overlay 探针、经验 6 条均实测。
 - [x] feature 门**未完成**已如实标注，未写通过。
+- [x] 5 条后续任务已写入 `TODO.yml`（工作树），`nt_molt --check` 22 条 OK；
+      因他窗 WIP 未提交，原因与接手方式见 §2。
 - [x] 验证 worktree/target 已回收；未 push。
 - [ ] 新对话：feature 门复跑（P0-1）。
 - [ ] 新对话：agent 路径出口账（P0-2）。
