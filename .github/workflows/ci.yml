@@ -45,7 +45,7 @@ jobs:
   # （父 guard/mod.rs 只声明了另外三个子模块）—— 那是全仓唯一的
   # rm -rf / sudo / curl|sh 破坏性命令检测实现。
   #
-  # ⚠️ 本步当前是 **--audit（只报告，不判红）**：棘轮基线
+  # 本步当前是 **--audit（只报告，不判红）**：棘轮基线
   # 「造了资产但没人调用」棘轮门。纯文本分析，**不需要 cargo**，
   # 故排在需要 cargo 的 check 之前快速失败。
   #
@@ -93,7 +93,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # 2026-10-18：macOS runner 镜像不含 rg，而 layer-deps / fresh-build / doc-drift
       #   等门缺 rg 即 fail-closed（run-64 check(macos) 实测 `rg (ripgrep) not found
-      #   in PATH` ⇒ exit 2）。⚠️ 2026-10-19 勘正：「ubuntu 镜像自带 rg」为误判 ——
+      #   in PATH` ⇒ exit 2）。2026-10-19 勘正：「ubuntu 镜像自带 rg」为误判 ——
       #   run-66 check(ubuntu) 同句实证 `rg not found` ⇒ exit 2（该腿此前被 fail-fast
       #   连坐，从未跑到过此步）。macos-26 与 ubuntu-24.04 两镜像均需装；
       #   windows 形态由 run-65 复核（本步跳过）。
@@ -122,7 +122,7 @@ jobs:
           rg --version
       # 2026-10-19：molt 门（check-todo-molt.sh → nt_molt.py）**硬依赖 PyYAML**：
       #   缺 yaml 时 rc=2（本机 PYTHONPATH shim 一比一复现）；macOS runner 的
-      #   python3 不带 yaml（同款缺席已由 run-64 desktop 假 ❌ 实证）。守卫式：
+      #   python3 不带 yaml（同款缺席已由 run-64 desktop 假 实证）。守卫式：
       #   已有 yaml 则原样通过（ubuntu 镜像多数如此），缺则装 —— `--user` 与
       #   PEP668 回退链覆盖 apple / toolcache / homebrew 三种 python3 形态。
       - name: "Provision PyYAML if missing (molt gate + meta-gate probe import yaml)"
@@ -179,7 +179,7 @@ jobs:
       # 且其 condition #1「上游 LICENSE 与 LICENSE.details 逐字保留」正是由本门
       # 强制 ⇒ 门与条件互为担保，具备阻断资格。
       #
-      # ⚠ 到 2026-12-01 该例外到期：若无人重审重签，本门会重新变红并阻断 CI ——
+      # 到 2026-12-01 该例外到期：若无人重审重签，本门会重新变红并阻断 CI ——
       #   **这是设计意图**（强制重审），不是故障。
       - name: "License/provenance gate (signed exception; re-review due 2026-12-01)"
         run: bash plugins/scripts/check-license.sh
@@ -244,10 +244,10 @@ jobs:
       #   ⇒ **它不查数字**。而「文档里写着 82 条」在变成 83 条后仍是「82 条」，
       #   门不会响，而数字恰是 agent 最常直接采信的东西。
       # 立门实测依据：**同一场会话内踩了 4 次陈旧数字** ——
-      #   AGENTS.md 75→79→82 / ROADMAP「下一步仍是 A3」而 A3 已 ✅ /
+      #   AGENTS.md 75→79→82 / ROADMAP「下一步仍是 A3」而 A3 已 /
       #   FEATURE-MAP N-4 ⬜ 而 visible_to_model 已接生产 /
       #   gate-registry「恒红 NEW 5」而实测 24。
-      # 纯文本提取（正则 + 整数比较），⛔ 不执行被检查的任何命令
+      # 纯文本提取（正则 + 整数比较），不执行被检查的任何命令
       #   （R-SCAN-4：check-disk.sh 初版把反引号示例当命令跑，删掉 115.2 GiB）。
       # 防空转双判据：注册表非空 + 每条 pattern 必须真命中
       #   （命中不到 = 断言已失去意义，**判红**；否则「文档删掉那句话」会让门静默变绿）。
@@ -273,7 +273,7 @@ jobs:
       # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
       # 只跑门的话，「门是空的」与「仓是干净的」输出同样是绿。
       #
-      # ⛔ 这两道门**刻意不进 `plugins/scripts/gate-registry.tsv`**（实测 2026-10-12）：
+      # 这两道门**刻意不进 `plugins/scripts/gate-registry.tsv`**（实测 2026-10-12）：
       #   元门 `check-gate-satisfiable.sh` 的发现口径是
       #   `plugins/scripts/check-*.sh` 且文件含字面 `--strict`，再用 `bash <gate> --strict` 探测。
       #   本仓这两道门是 `plugins/scripts/ops/*.py`、无 `--strict` ⇒
@@ -292,7 +292,7 @@ jobs:
       # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
       # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
       # source 不可解析 / skill loader 锚点不存在），必须逐类判红。
-      # ⛔ 与上方同 job 同理：登记类留给元门支持 .py 门之后（见 plugins/scripts/probes/ 约定），
+      # 与上方同 job 同理：登记类留给元门支持 .py 门之后（见 plugins/scripts/probes/ 约定），
       #    故此处只跑门本身，不改 gate-registry.tsv（避免给一个不被消费的表加行）。
       - name: "Plugin-manifest selftest (3 violation classes must each go red)"
         run: python3 plugins/scripts/ops/check_plugin_manifest.py --selftest
@@ -312,7 +312,7 @@ jobs:
 
       # ── 幻方 / 注册闭包 / 内核表面棘轮门（2026-10-20 ADR §7.2）────────
       # 每道都先 selftest 再真判；三组合成夹具分别覆盖 13 / 9 / 11 类死因。
-      # ⛔ 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
+      # 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
       #    与 check_plugin_manifest.py 同口径，避免“加了行但没人跑”的假接线。
       - name: "Magic-square selftest (16 cells; 13 dead causes must each go red)"
         run: python3 plugins/scripts/ops/nt_square_audit.py --selftest
@@ -329,7 +329,7 @@ jobs:
       # ── hooks 事件表一致性门（2026-10-20 裁决 F5）──────────────────────
       # 断言 HookEvent 枚举 == 已接线事件 + 留表白名单（设计 §D8.7 的 27 条留表），
       # 防「事件表悄悄变大」；10 个合成夹具（8 死态判红 / 2 活态判绿）自证会失败。
-      # ⛔ 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
+      # 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
       #    与上面各门同口径，避免「加了行但没人跑」的假接线。
       - name: "Hooks-consistency selftest (10 fixtures; 8 dead causes must each go red)"
         run: python3 plugins/scripts/ops/check-hooks-consistency.py --selftest
@@ -441,7 +441,7 @@ jobs:
       # （Preregistration / Veto / judge_ab / Ledger，27 测试，实测能 ACCEPT
       # 也能三路 REJECT），却既不在 Makefile 也不在 CI ⇒ 没有任何门会跑它。
       # 先补 Makefile 再补这里；两处都缺就等于没接线。
-      # ⛔ 本门**不跑 A/B 实验本身**（跑一次 ≈ 数十秒，每次提交都付不划算），
+      # 本门**不跑 A/B 实验本身**（跑一次 ≈ 数十秒，每次提交都付不划算），
       #   只判「账本是否活着」：有数据行 + **含拒绝记录** + bin 已注册。
       - name: Evolution experiment ledger liveness
         id: evolution
@@ -450,7 +450,7 @@ jobs:
 
       # C4（2026-10-14）：parity 门 — 对位信号缺一即拦。
       # 判据：vectors 文件存在 + reference 文件存在 + 格式可解析。
-      # ⛔ 不跑 A/B 实验本身（数十秒），只判「parity 资产是否在位」。
+      # 不跑 A/B 实验本身（数十秒），只判「parity 资产是否在位」。
       - name: Parity vectors gate
         id: parity
         continue-on-error: true
@@ -536,7 +536,7 @@ jobs:
     # 起因：`d006aff7d`（2026-10-10「退役 Tauri 旧码」）删掉整个
     # `apps/neobot-desktop/`（19,935 行），而这些步骤仍指向
     # `apps/neobot-desktop/neobot-ui/{src,dist}` ⇒ 全部 ENOENT。
-    # ⛔ 连带后果（**当时未被发现**）：`check-ci-refs.sh --strict` 是**阻断步**
+    # 连带后果（**当时未被发现**）：`check-ci-refs.sh --strict` 是**阻断步**
     #   （ci.yml 的 check job），它判「CI 步骤指向 git 未跟踪的路径」
     #   ⇒ 自 `d006aff7d` 起 CI 主干在这一步恒红。
     # 判定方法：**逐个实跑**看退出码，不用「脚本里提到该路径」来推断
@@ -545,7 +545,7 @@ jobs:
     # 被删门的新家：UI 已迁到独立仓 `/Users/neo/Downloads/Neo/neobot`
     #   （`apps/neobot-desktop/frontend/`，该仓无 CI ⇒ 迁门另开单）。
     # 详见 docs/architecture/ABSORPTION-DREAM-2026-10-12.md §9。
-    # ⛔ 本 job **未整删**：仍活着的通用门（孤儿目录、能力市场、能力注册表确定性、
+    # 本 job **未整删**：仍活着的通用门（孤儿目录、能力市场、能力注册表确定性、
     #   handoff 一致性、装饰星噪声、executor 注册表、CI 接线结构、layout 等）在此。
     # 为什么只跑 macOS：`neobot-desktop` 依赖 `tauri`（**未关默认 feature**）
     #   ⇒ 默认带 `wry` ⇒ Linux 侧要 `webkit2gtk-4.1` 等系统库
@@ -572,11 +572,11 @@ jobs:
       #   ⇒ **不加这一步，本 job 必红**。
       #   顺带白拿前端类型门：`neobot-ui/package.json:8` 的 build 就是
       #   `tsc --noEmit && vite build` ⇒ 这一步同时给 1,241 行 TS 上了类型检查。
-      #   ⛔ `beforeBuildCommand` **不会**被 `cargo test` 触发（那是 `tauri build` CLI 的事）。
+      #   `beforeBuildCommand` **不会**被 `cargo test` 触发（那是 `tauri build` CLI 的事）。
       # 刻意**不用** `pnpm/action-setup` 与 `actions/setup-node`：
       #   仓里的 `provenance/external-inputs.json` 要求每个第三方 action 登记
       #   **sha256 + commit**（供应链 pin），而 GitHub API 配额已 0/60 ⇒ 我无法取到真值。
-      #   ⛔ 更不能伪造 ⇒ `check-ci-refs.sh --strict` 会红（它当场抓到了我）。
+      #   更不能伪造 ⇒ `check-ci-refs.sh --strict` 会红（它当场抓到了我）。
       #   ⇒ 改用**runner 自带 Node** + `npm i -g pnpm`，**不新增任何第三方依赖**。
       #   ⓰ 代价：Node/pnpm 版本不再由 workflow 钉死 ⇒ 用下面那步把**实际版本打进日志**，
       #   免得「用的什么版本」只能靠猜（这是 R-SCAN-3 的同一条纪律）。
@@ -619,10 +619,10 @@ jobs:
       # dot 文件入扫描、账本机制移除 —— 改了 4 次却没有任何自动信号。
       # ⇒ **「改得最多的门最不在 CI 上跑」是最坏的组合**：改动越 untested 越危险。
       #
-      # ⓘ 它读工作区文件系统（含 `git check-ignore`），⛔ 不需要 build。
+      # ⓘ 它读工作区文件系统（含 `git check-ignore`），不需要 build。
       #   实测 rc=0 / <1s ⇒ 时长可忽略。
-      # ⚠️ 排在 Build frontend 之后不影响它，但放在一起便于阅读；
-      #   ⛔ 它**不**依赖 dist，将来若前移也安全。
+      # 排在 Build frontend 之后不影响它，但放在一起便于阅读；
+      #   它**不**依赖 dist，将来若前移也安全。
       - name: Gate — check-layout (根目录布局：白名单须带理由/dot 文件入视野)
         run: bash plugins/scripts/check-layout.sh --strict
 
@@ -648,13 +648,13 @@ jobs:
       # 本门直接对 workflow YAML 做三条结构性判据（可证伪）：
       #   (O) 读 neobot-ui/dist 的步骤必须在 build 之后 —— **精确信号**是
       #       门脚本是否调用 `requireFreshDist(`/`neobotDistFresh(`（16 道门统一走它）。
-      #       ⛔ 不匹配裸 "dist" 子串：那会把 nt_neobot_ui_wiring（容忍性读）、
+      #       不匹配裸 "dist" 子串：那会把 nt_neobot_ui_wiring（容忍性读）、
       #       nt_feature_viability（只扫不读）、nt_security_wiring（为别的原因 exit 1）
       #       全部误判 —— 本轮这三类都误报过，已按实测收紧。
       #   (U) 门步骤若设 continue-on-error / if:恒假 ⇒ 结构上不可达 ⇒ 判红。
       #   (L) 本地 ops 门 ↔ CI 双向对账（只报告缺口，不判红）。
       #
-      # ⛔ 本门**不**验证「门在真实 runner 上绿」—— 那是 CI 的事。
+      # 本门**不**验证「门在真实 runner 上绿」—— 那是 CI 的事。
       - name: Gate — nt_ci_wiring (CI 步骤接线结构：build 排序 / 不可达 / 覆盖对账)
         run: python3 plugins/scripts/ops/nt_ci_wiring.py
       # `neobot-desktop`（Tauri 桌面）已随 d006aff7d（2026-10-10）退役，产品线切
@@ -666,7 +666,7 @@ jobs:
       #   ⏭ 后继产品**已在仓内落地**：`desktop-ui/`（2026-10-19 起 = neobot
       #   桌面壳 0.1.0，R1 改名；独立 workspace）⇒ 按原注释承诺在此另开新步。
       #
-      #   ⛔ 本步防的两类**静默**（都不是假设——前者此前零 CI 覆盖，后者当日复发）：
+      #   本步防的两类**静默**（都不是假设——前者此前零 CI 覆盖，后者当日复发）：
       #     ① 独立 workspace 无 CI ⇒ 编译腐烂无人编；
       #     ② *capabilities ACL 空表*：无 `desktop-ui/capabilities/default.json`
       #        ⇒ tauri-build 生成 `gen/schemas/capabilities.json` = `{}` ⇒
@@ -684,7 +684,7 @@ jobs:
       # 桌面壳**自己的单测**（IPC 面：命令注册 / 投影 / 审批闭环 / 分页 / 多模态 /
       # MCP 面板 / 密钥读写…）—— 此前本 job 只 `cargo build --locked`（**能编译**）
       # ⇒ 桌面单测从不在任何 CI 路径上跑（与「neobot library tests 479 条此前
-      # 从未跑过」同款盲区）。⛔ 不引第三方 action；用 runner 自带 toolchain。
+      # 从未跑过」同款盲区）。不引第三方 action；用 runner 自带 toolchain。
       - name: neobot desktop shell tests (IPC face unit tests)
         run: |
           set -euo pipefail
@@ -704,13 +704,13 @@ jobs:
         run: python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest
 
       # 真窗 e2e 跑法的**判据自证**（不碰 GUI、不起进程）：空闲判据 / 屏幕锁判据 /
-      # 二进制新鲜度判据三件套。⛔ 真跑不进 CI（要抢前台 + 抢焦点，CI 机器无 GUI）。
+      # 二进制新鲜度判据三件套。真跑不进 CI（要抢前台 + 抢焦点，CI 机器无 GUI）。
       - name: neobot e2e runner selftest (idle/lock/freshness predicates, no GUI)
         run: python3 plugins/scripts/ops/nt_neobot_e2e_run.py --selftest
 
       # MCP 真机门的**夹具自证**（不起 MCP server、不跑模型）：mock server 的
       # 握手形状 / 模型桩落盘 / allow_once 决议形状 / finding_id 派生口径。
-      # ⛔ 端到端不进 CI（要真起 MCP server + 真模型调用）。
+      # 端到端不进 CI（要真起 MCP server + 真模型调用）。
       - name: neobot MCP e2e selftest (mock server + stub fixtures, no MCP spawn)
         run: python3 plugins/scripts/ops/nt_neobot_mcp_e2e.py --selftest
 
@@ -779,27 +779,36 @@ jobs:
       - name: Handoff index consistency + unbounded-file report
         run: bash plugins/scripts/ops/nt-handoff-hygiene.sh
 
-      # 注释星号噪声门（2026-10-06 新增）
-      # 只挡**新增**：一次清理（4526→285）当天就被证明不够 ——
-      # 紧随的 4 个提交又新增 21 行带 的注释。
-      # 只看 `+` 行里 `//` 之后的部分 ⇒ **不误判字符串字面量**
-      # （实测 51 处 在 `assert_eq!` 消息里，那是内容不是注释）。
-      - name: No decorative star in newly added comments
+      # 注释装饰符号门（2026-10-06 新增；2026-10-20 重写）
+      #
+      # 建门动机：一次清理（4526→285）当天就被证明不够 —— 紧随的 4 个提交
+      # 又新增 21 行带装饰符号的注释 ⇒ 没有门就永远还债。
+      #
+      # 2026-10-20 重写（旧实现有**两个结构缺陷**，都会「报 PASS 却判不到」）：
+      #   ① 口径只覆盖 .rs：本仓还有 .py/.sh/.mjs，合计 1880 处装饰符号在射程外。
+      #   ② 判据是 diff 的 `+` 行 ⇒ CI 的干净检出上 diff 为空 ⇒ **恒绿**，
+      #      结构上不可能判红（实测：干净 worktree 上旧门输出 PASS rc=0）。
+      # 新实现 = 全树扫描（不是 diff），判据交给 nt_decor_noise.py：
+      #   按语言精确定位注释区 ⇒ **字符串字面量里的符号一律不误判**
+      #   （2924 个 .rs 全量交叉校验，字符串字面量违规 0）。
+      # 存量用**棘轮清单**记（decor-noise-baseline.txt）：登记过的文件不再判红，
+      # 但**超过登记数**即判红 ⇒ 清单不会变成永久遮蔽罩。
+      - name: No decorative symbols in code comments
         run: bash plugins/scripts/ops/nt-no-star-noise.sh
 
       # 2026-10-08：外部 CLI descriptor 探活门（TODO.md F3）接 **--self-test**。
       #
-      # ⛔⛔ **为什么只接 self-test、绝不接 live 探活**：
+      # **为什么只接 self-test、绝不接 live 探活**：
       #   live 形态要读 $HOME/.config/neotrix/plugins（等价 NEOTRIX_PLUGINS_DIR）
       #   ⇒ **CI runner 上那个目录根本不存在**（仓里零文件往 HOME 写）
       #   ⇒ 接进 CI 就是「报 PASS 却结构上不可能失败」的空门（L8）：
       #   它永远走 C7 分支绿着，而**一条 descriptor 都没验过**。
-      #   ⛔ 若哪天真要在 CI 验 descriptor，只能把夹具**随仓入库**并用
+      #   若哪天真要在 CI 验 descriptor，只能把夹具**随仓入库**并用
       #     NEOTRIX_PLUGINS_DIR 指过去 —— 那是另一次有判断的改动。
       #
       # ⓘ self-test 形态：12 条注入式断言（7 条负向 + 1 条正例对照 + C6/C7/--list
       #   + 2 条真源漂移哨兵），夹具只落 tempfile.mkdtemp() 的系统临时目录，
-      #   ⛔ 不碰 HOME、不落仓库、不需要 cargo。实测 <1s。
+      #   不碰 HOME、不落仓库、不需要 cargo。实测 <1s。
       # ⓘ 它验证的是**门本身**：判据抽取（从 external_cli_plugins.rs 的 struct
       #   正则抽字段集/必填集/类型）与 C1-C8 全部能在注入下变红。
       - name: Gate — check-cli-plugin-descriptors self-test (injected negative fixtures, no cargo)
@@ -819,7 +828,7 @@ jobs:
         run: cargo llvm-cov --lcov --output-path lcov.info --lib -p neotrix -p neotrix-types
       # 覆盖率棘轮（2026-10-15 立）：行覆盖只许升不许降。
       # 基线 74.25%（2026-10-15 实测，neotrix + neotrix-types lib）。
-      # ⛔ 写 74 会红：llvm-cov 0.9.1 的比较在 74.25 处判失败
+      # 写 74 会红：llvm-cov 0.9.1 的比较在 74.25 处判失败
       # （73 过 / 74 挂，实测钉边界），故取**实测验证过最紧的 73**。
       # 抬棘轮 = 改这个数字（须附实测，先钉边界再写值）。
       - name: Coverage ratchet (lines >= 73)
