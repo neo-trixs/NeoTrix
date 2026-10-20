@@ -6,7 +6,7 @@
 //!   正确 token ⇒ 放行（不 401/503）。同时钉住 `/api/*` 的旧行为**不变**（未配 token 仍放行）。
 //! - **SEC-05** 贸易面**独立**限流：超阈 ⇒ 429 且带 `Retry-After`。
 //!
-//! ⛔ **DUR-01（生产库内存态）不在本文件**：库模式由 `NEOTRIX_TRADE_DB` 在**生产构造**
+//! **DUR-01（生产库内存态）不在本文件**：库模式由 `NEOTRIX_TRADE_DB` 在**生产构造**
 //! （`start_server_with`）里读，本文件自建 `AppState` ⇒ 读不到该 env ⇒ 该条由
 //! `nt_io_web::server` 的纯函数单测（`trade_db_mode`）覆盖，**不假装这里能测**。
 //!
@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use neotrix::l0_substrate::nt_core_substrate_types::{AbsorptionRecord, KnowledgeSource};
 use neotrix::l0_substrate::nt_core_traits::{BrainProvider, SealResult};
 use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore;
+use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore;
 use neotrix::l1_action::nt_core_bank::bank::ReasoningBank;
 use neotrix::l1_action::nt_io::nt_io_digital_human::{DigitalHumanPipeline, PersonaConfig};
 use neotrix::l1_action::nt_io::nt_io_web::server::{apply_auth_layer, build_router};
@@ -73,6 +74,9 @@ fn test_state(api_token: Option<&str>, trade_rate_limit: u64) -> AppState {
         api_token: api_token.map(|t| t.to_string()),
         rate_limiter: Arc::new(Mutex::new(RateWindow::new(300))),
         trade_rate_limiter: Arc::new(Mutex::new(RateWindow::new(trade_rate_limit))),
+        trade_idempotency: Arc::new(
+            IdempotencyStore::open_memory().expect("idempotency store"),
+        ),
         digital_human: Arc::new(Mutex::new(DigitalHumanPipeline::new(
             PersonaConfig::default(),
         ))),
@@ -90,7 +94,7 @@ async fn spawn_core(state: AppState) -> std::net::SocketAddr {
         .expect("core bind");
     let addr = listener.local_addr().expect("core addr");
     tokio::spawn(async move {
-        // ⚠️ 必须走**生产的同一接线点**（`apply_auth_layer`）：本文件第一版直接用
+        // 必须走**生产的同一接线点**（`apply_auth_layer`）：本文件第一版直接用
         // `build_router(state)` ⇒ 鉴权层根本没挂 ⇒ 实测拿到 200（假绿）。
         let app = apply_auth_layer(build_router(state.clone()), state);
         axum::serve(listener, app).await.expect("core serve");
@@ -145,6 +149,69 @@ async fn http_get(
     let json: serde_json::Value =
         serde_json::from_slice(&buf[start..]).unwrap_or(serde_json::Value::Null);
     (status, text, json)
+}
+
+/// 裸 HTTP/1.1 POST（JSON 体；可带 `Authorization` 与 `Idempotency-Key`）。
+///
+/// 返回 `(状态码, 响应头原文, JSON 体)`。
+async fn http_post(
+    addr: std::net::SocketAddr,
+    path: &str,
+    auth: Option<&str>,
+    idem_key: Option<&str>,
+    body: &serde_json::Value,
+) -> (u16, String, serde_json::Value) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let body_bytes = body.to_string();
+    let mut req = format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+    if let Some(a) = auth {
+        req.push_str(&format!("Authorization: {a}\r\n"));
+    }
+    if let Some(k) = idem_key {
+        req.push_str(&format!("Idempotency-Key: {k}\r\n"));
+    }
+    req.push_str(&format!(
+        "Content-Length: {}\r\nContent-Type: application/json\r\n",
+        body_bytes.len()
+    ));
+    req.push_str("\r\n");
+    let mut stream = tokio::net::TcpStream::connect(addr)
+        .await
+        .expect("connect");
+    stream.write_all(req.as_bytes()).await.expect("write head");
+    stream
+        .write_all(body_bytes.as_bytes())
+        .await
+        .expect("write body");
+    let mut buf = Vec::new();
+    tokio::time::timeout(std::time::Duration::from_secs(10), stream.read_to_end(&mut buf))
+        .await
+        .expect("read timeout")
+        .expect("read");
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    let status: u16 = text
+        .lines()
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("0")
+        .parse()
+        .unwrap_or(0);
+    let start = buf
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|i| i + 4)
+        .unwrap_or(buf.len());
+    let json: serde_json::Value =
+        serde_json::from_slice(&buf[start..]).unwrap_or(serde_json::Value::Null);
+    (status, text, json)
+}
+
+/// 响应头里是否含 `name: value`（大小写不敏感）。
+fn header_has(raw: &str, name: &str, value: &str) -> bool {
+    raw.to_ascii_lowercase()
+        .contains(&format!("{}: {}", name.to_ascii_lowercase(), value.to_ascii_lowercase()))
 }
 
 /// AUTH-01a：贸易面**未配置 token ⇒ fail-closed（503）**。
@@ -222,5 +289,93 @@ async fn trade_surface_rate_limit_returns_429_with_retry_after() {
         body.get("scope").and_then(|v| v.as_str()),
         Some("trade"),
         "429 须标出限流作用域（trade vs api）⇒ 便于排障；body={body}"
+    );
+}
+
+/// D4-1：同 key + **同**请求 ⇒ 第二次**重放**首次响应（不产生第二次业务写）。
+///
+/// 判据强度：两次响应体**完全相同**（客户 id 是 uuid ⇒ 若真写了两次，两次 id 必不同）。
+#[tokio::test]
+async fn trade_write_is_idempotent_for_same_key_and_body() {
+    let addr = spawn_core(test_state(Some("t0k"), 300)).await;
+    let body = serde_json::json!({"company_name": "ACME-IDEM", "country": "CN"});
+
+    let (s1, raw1, b1) = http_post(
+        addr,
+        "/v1/trade/customers",
+        Some("Bearer t0k"),
+        Some("idem-key-1"),
+        &body,
+    )
+    .await;
+    assert!(s1 == 200 || s1 == 201, "首次应成功；实得 {s1} body={b1}");
+    assert!(
+        header_has(&raw1, "Idempotent-Replay", "false"),
+        "首次不是重放（应带 Idempotent-Replay: false）；raw={raw1}"
+    );
+
+    let (s2, raw2, b2) = http_post(
+        addr,
+        "/v1/trade/customers",
+        Some("Bearer t0k"),
+        Some("idem-key-1"),
+        &body,
+    )
+    .await;
+    assert_eq!(s2, s1, "重放应与首次同状态；实得 {s2}");
+    assert_eq!(b1, b2, "重放必须返回**首次**的响应体（不得产生第二个 uuid）");
+    assert!(
+        header_has(&raw2, "Idempotent-Replay", "true"),
+        "第二次应标记为重放；raw={raw2}"
+    );
+}
+
+/// D4-2：同 key + **异**请求 ⇒ 409（key 复用但载荷不同 ⇒ 拒绝，不静默覆盖）。
+#[tokio::test]
+async fn trade_write_conflicts_on_same_key_different_body() {
+    let addr = spawn_core(test_state(Some("t0k"), 300)).await;
+    let (s1, _raw, b1) = http_post(
+        addr,
+        "/v1/trade/customers",
+        Some("Bearer t0k"),
+        Some("idem-key-2"),
+        &serde_json::json!({"company_name": "A", "country": "CN"}),
+    )
+    .await;
+    assert!(s1 == 200 || s1 == 201, "首次应成功；实得 {s1} body={b1}");
+
+    let (s2, _raw, b2) = http_post(
+        addr,
+        "/v1/trade/customers",
+        Some("Bearer t0k"),
+        Some("idem-key-2"),
+        &serde_json::json!({"company_name": "B", "country": "CN"}),
+    )
+    .await;
+    assert_eq!(s2, 409, "同 key 异载荷 ⇒ 409；实得 {s2} body={b2}");
+    assert_eq!(
+        b2.get("error").and_then(|v| v.as_str()),
+        Some("idempotency_key_conflict"),
+        "409 须带可判别 error 码；body={b2}"
+    );
+}
+
+/// D4-3：**无** `Idempotency-Key` ⇒ 行为**完全不变**（不阻断、不加重放标记）。
+#[tokio::test]
+async fn trade_write_without_idempotency_key_is_unchanged() {
+    let addr = spawn_core(test_state(Some("t0k"), 300)).await;
+    let body = serde_json::json!({"company_name": "NO-IDEM", "country": "CN"});
+    let (s1, raw1, _b1) = http_post(
+        addr,
+        "/v1/trade/customers",
+        Some("Bearer t0k"),
+        None,
+        &body,
+    )
+    .await;
+    assert!(s1 == 200 || s1 == 201, "无 key 请求应照常成功；实得 {s1}");
+    assert!(
+        !raw1.to_ascii_lowercase().contains("idempotent-replay"),
+        "无 key ⇒ 不加重放标记（行为不变）；raw={raw1}"
     );
 }

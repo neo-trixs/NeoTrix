@@ -7,9 +7,9 @@
 //! 落 core 实现：建档→查档→加联系人→查重→review→approve（执行落 Won 商机，
 //! 重放幂等）→拒批 422→管道/看板。
 //!
-//! ⛔ core→neobot 是允许的单向（neotrix-core 依赖 neotrix-neobot），
+//! core→neobot 是允许的单向（neotrix-core 依赖 neotrix-neobot），
 //! 反向（neobot 测 core）才是环——故此测试只能住 core 侧。
-//! ⛔ dashboard 引擎当前 store-blind（只断 200 + 键存在，不断商机反射）；
+//! dashboard 引擎当前 store-blind（只断 200 + 键存在，不断商机反射）；
 //! 管道视图按条计数（不保阶段），只断 `total_deals`。
 
 use std::sync::atomic::AtomicU64;
@@ -24,6 +24,7 @@ use neotrix::l1_action::nt_io::nt_io_web::{
 };
 use neotrix::l1_action::nt_io::nt_io_web::server::build_router;
 use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore;
+use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore;
 use neotrix::l2_perception::nt_world::l1_facade::CapabilityVector;
 
 /// 测试桩脑：贸易 HTTP 链不经过推理，三个方法全给零值。
@@ -74,6 +75,9 @@ fn test_state() -> AppState {
         rate_limiter: Arc::new(Mutex::new(RateWindow::new(300))),
         // 贸易面独立限流器（2026-10-20 裁决 R7）：新增字段 ⇒ 测试侧同步。
         trade_rate_limiter: Arc::new(Mutex::new(RateWindow::new(120))),
+        trade_idempotency: Arc::new(
+            IdempotencyStore::open_memory().expect("idempotency store"),
+        ),
         digital_human: Arc::new(Mutex::new(DigitalHumanPipeline::new(
             PersonaConfig::default(),
         ))),

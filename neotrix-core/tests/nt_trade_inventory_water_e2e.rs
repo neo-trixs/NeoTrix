@@ -20,6 +20,7 @@ use neotrix::l0_substrate::nt_core_substrate_types::{AbsorptionRecord, Knowledge
 use neotrix::l0_substrate::nt_core_traits::{BrainProvider, SealResult};
 use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory;
 use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore;
+use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore;
 use neotrix::l1_action::nt_core_bank::bank::ReasoningBank;
 use neotrix::l1_action::nt_io::nt_io_digital_human::{DigitalHumanPipeline, PersonaConfig};
 use neotrix::l1_action::nt_io::nt_io_web::server::build_router;
@@ -73,6 +74,9 @@ fn test_state(store: Arc<Mutex<TradeStore>>) -> AppState {
         rate_limiter: Arc::new(Mutex::new(RateWindow::new(300))),
         // 贸易面独立限流器（2026-10-20 裁决 R7）：新增字段 ⇒ 测试侧同步。
         trade_rate_limiter: Arc::new(Mutex::new(RateWindow::new(120))),
+        trade_idempotency: Arc::new(
+            IdempotencyStore::open_memory().expect("idempotency store"),
+        ),
         digital_human: Arc::new(Mutex::new(DigitalHumanPipeline::new(
             PersonaConfig::default(),
         ))),

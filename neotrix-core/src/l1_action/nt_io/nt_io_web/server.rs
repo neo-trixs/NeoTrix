@@ -313,9 +313,25 @@ pub fn trade_db_mode(env_value: Option<&str>) -> TradeDbMode {
     }
 }
 
+/// 幂等库路径解析（纯函数）：显式 `NEOTRIX_TRADE_IDEMPOTENCY_DB` 优先；
+/// 否则由 `NEOTRIX_TRADE_DB` 派生**兄弟文件** `<贸易库>.idem`（⇒ 生产持久，且**不改**贸易库 schema）；
+/// 两者都没配 ⇒ `None`（⇒ 内存库 + 日志明说「不持久」）。
+pub fn idempotency_db_path(
+    explicit: Option<&str>,
+    trade_db: Option<&str>,
+) -> Option<String> {
+    if let Some(p) = explicit.map(str::trim).filter(|p| !p.is_empty()) {
+        return Some(p.to_string());
+    }
+    trade_db
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| format!("{p}.idem"))
+}
+
 /// 对（合并后的）完整 router 套鉴权层。
 ///
-/// ⛔ **生产与测试必须走同一个入口** —— 2026-10-20 实测教训：本窗第一版端到端判据
+/// **生产与测试必须走同一个入口** —— 2026-10-20 实测教训：本窗第一版端到端判据
 /// 直接用 `build_router(state)` 起服 ⇒ **拿到 200**（鉴权层根本没挂上）⇒
 /// 差点把「假绿」当成「阻断已闭」。⇒ 故把「套鉴权层」抽成公开函数，
 /// 生产（`start_server_with`）与判据测试**共用**，杜绝「测试自己接线、生产没接」。
@@ -330,7 +346,7 @@ pub fn apply_auth_layer(app: axum::Router, state: AppState) -> axum::Router {
 /// 只保护 `/api/*` 路径 — `/` (前端 UI)、`/openapi.yaml`、`/chat`、`/ws` 保持公开。
 /// 未配置 NEOTRIX_API_TOKEN 时直接放行 (本地开发默认开放, 不破坏现有 API 消费者)。
 ///
-/// ⛔ 2026-10-20（裁决 R7）：**贸易面 `/v1/trade/*` 不再走「未配置即放行」** ——
+/// 2026-10-20（裁决 R7）：**贸易面 `/v1/trade/*` 不再走「未配置即放行」** ——
 /// 它是业务数据面（客户/报价/订单/付款），fail-closed：未配 token ⇒ 503，配错 ⇒ 401。
 async fn auth_middleware(
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -358,7 +374,7 @@ async fn auth_middleware(
         // 2026-10-20（裁决 R7：上线三阻断之「贸易面未鉴权」）：
         // 贸易面此前**完全绕过鉴权**（旧判定只认 `/api/`）⇒ 未鉴权即可读写客户/报价/订单。
         // 本分支 **fail-closed**：未配置 token ⇒ 503（拒），配了 token 而没带/带错 ⇒ 401。
-        // ⛔ 不与 `/api/` 的「未配置 token 即放行」同律 —— 贸易面是**业务数据面**，
+        // 不与 `/api/` 的「未配置 token 即放行」同律 —— 贸易面是**业务数据面**，
         // 「忘配 token ⇒ 裸奔」不能算本地开发模式。
         match trade_auth_decision(state.api_token.as_deref(), provided_token) {
             TradeAuth::Allow => {}
@@ -415,6 +431,161 @@ async fn rate_limit_middleware(
         }
     }
     next.run(req).await
+}
+
+/// 幂等键头名（HTTP 惯例；`Idempotency-Key`）。
+pub const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
+/// 幂等重放标记头（响应里出现 ⇒ 本次是**重放**，未产生新的业务写）。
+pub const IDEMPOTENT_REPLAY_HEADER: &str = "Idempotent-Replay";
+/// 幂等中间件允许缓冲的请求体上限（1 MiB）—— 缓冲只为算请求哈希 + 转发。
+const IDEMPOTENCY_MAX_BODY: usize = 1024 * 1024;
+
+/// 幂等键是否值得处理（空/空白 ⇒ 不处理，**行为不变**）。
+pub fn idempotency_key_of(req: &Request) -> Option<String> {
+    req.headers()
+        .get(IDEMPOTENCY_KEY_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// 贸易面**写请求**的幂等中间件（2026-10-20 建议 8 / D4）。
+///
+/// **语义（与 `audit_or_warn` 是前后两层，不是同一层）**：
+/// - 幂等裁决发生在**业务写之前**（拦截层）：重放 ⇒ **不产生第二次业务写**，
+///   也不产生第二条审计（审计是业务写成功后的追加层）；
+/// - 无 `Idempotency-Key` 头 ⇒ **完全放行**（行为不变，不阻断既有消费者）；
+/// - 同 key + **同**请求（method+path+body 哈希相同）⇒ **重放**首次响应；
+/// - 同 key + **异**请求 ⇒ **409**（key 复用但请求不同 ⇒ 拒绝，不静默覆盖）。
+///
+/// ⛔ 幂等存储故障 ⇒ **fail-closed 503**（放行等于允许重复写 ⇒ 与幂等语义相反）。
+/// ⛔ 只对**贸易面 POST** 生效（GET 天然幂等；其它面不改行为）。
+async fn trade_idempotency_middleware(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let path = req.uri().path().to_string();
+    let method = req.method().as_str().to_string();
+    if !path.starts_with(TRADE_PATH_PREFIX) || method != "POST" {
+        return next.run(req).await;
+    }
+    let Some(key) = idempotency_key_of(&req) else {
+        return next.run(req).await;
+    };
+
+    // 缓冲请求体（只为算哈希 + 转发；转发时用同一份字节，不丢 body）。
+    let (parts, body) = req.into_parts();
+    let bytes = match axum::body::to_bytes(body, IDEMPOTENCY_MAX_BODY).await {
+        Ok(b) => b,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::response::Json(serde_json::json!({
+                    "error": "idempotency_body_unreadable",
+                    "message": format!("cannot buffer request body for idempotency: {e}")
+                })),
+            )
+                .into_response();
+        }
+    };
+    let hash = crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::request_hash(
+        &method, &path, &bytes,
+    );
+
+    // 裁决（业务写之前）。
+    match state.trade_idempotency.check(&key, &hash) {
+        Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::Proceed) => {}
+        Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::Replay { status, content_type, body }) => {
+            // 重放：返回首次响应，并打上重放标记（调用方据此知道「没有新写」）。
+            // ⚠️ `Content-Type` 必须**原样带回**（⛔ 否则 JSON 会被当纯文本发回）。
+            let status = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
+            let mut resp = Response::builder()
+                .status(status)
+                .header(axum::http::header::CONTENT_TYPE, content_type.clone())
+                .body(axum::body::Body::from(body))
+                .unwrap_or_else(|e| {
+                    // 构造失败（理论上不可达：status/content-type 均来自库内受控值）
+                    // ⇒ **不 panic**：降级为 500。
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        axum::response::Json(serde_json::json!({
+                            "error": "idempotency_replay_build_failed",
+                            "message": e.to_string()
+                        })),
+                    )
+                        .into_response()
+                });
+            resp.headers_mut().insert(
+                IDEMPOTENT_REPLAY_HEADER,
+                axum::http::HeaderValue::from_static("true"),
+            );
+            return resp;
+        }
+        Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyDecision::Conflict) => {
+            return (
+                StatusCode::CONFLICT,
+                axum::response::Json(serde_json::json!({
+                    "error": "idempotency_key_conflict",
+                    "message": "Idempotency-Key was already used with a different request payload"
+                })),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            // fail-closed：存储故障时放行等于允许重复写。
+            log::error!("[web] trade idempotency store unavailable: {e}");
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                axum::response::Json(serde_json::json!({
+                    "error": "idempotency_unavailable",
+                    "message": "idempotency store unavailable; request refused to avoid duplicate writes"
+                })),
+            )
+                .into_response();
+        }
+    }
+
+    // 放行：把缓冲的 body 装回请求。
+    let req = Request::from_parts(parts, axum::body::Body::from(bytes));
+    let resp = next.run(req).await;
+
+    // 只记录**成功**响应（2xx）—— 失败不缓存 ⇒ 重试仍有机会成功。
+    let status = resp.status();
+    if status.is_success() {
+        let (resp_parts, resp_body) = resp.into_parts();
+        // 记下 `Content-Type`（重放时原样带回 ⇒ JSON 不会被降级成纯文本）。
+        let content_type = resp_parts
+            .headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/json")
+            .to_string();
+        match axum::body::to_bytes(resp_body, IDEMPOTENCY_MAX_BODY).await {
+            Ok(b) => {
+                let text = String::from_utf8_lossy(&b).into_owned();
+                if let Err(e) = state
+                    .trade_idempotency
+                    .remember(&key, &hash, status.as_u16(), &content_type, &text)
+                {
+                    // 记录失败**不改判**本次响应（业务写已成功）⇒ 只记日志。
+                    log::error!("[web] trade idempotency remember failed (key={key}): {e}");
+                }
+                let mut resp = Response::from_parts(resp_parts, axum::body::Body::from(b));
+                resp.headers_mut().insert(
+                    IDEMPOTENT_REPLAY_HEADER,
+                    axum::http::HeaderValue::from_static("false"),
+                );
+                resp
+            }
+            Err(e) => {
+                log::error!("[web] trade idempotency response buffer failed: {e}");
+                Response::from_parts(resp_parts, axum::body::Body::empty())
+            }
+        }
+    } else {
+        resp
+    }
 }
 
 pub fn build_router(state: AppState) -> Router {
@@ -734,6 +905,12 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             rate_limit_middleware,
         ))
+        // 贸易面写请求幂等（2026-10-20 建议 8 / D4）：层序在限流**之后** ⇒
+        // 先限流（挡住洪水），再判幂等（业务写之前）。
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            trade_idempotency_middleware,
+        ))
         .with_state(state)
 }
 
@@ -854,6 +1031,29 @@ pub async fn start_server_with(
                 .and_then(|v| v.trim().parse::<u64>().ok())
                 .unwrap_or(120),
         ))),
+        // 贸易面写请求幂等存储（2026-10-20 建议 8 / D4）：
+        //   路径优先级：`NEOTRIX_TRADE_IDEMPOTENCY_DB` > `<NEOTRIX_TRADE_DB>.idem` > 内存库。
+        //   ⛔ 未配 ⇒ **内存库**：跨重启失效 ⇒ 日志**明说**（不静默）。
+        trade_idempotency: Arc::new({
+            let explicit = std::env::var("NEOTRIX_TRADE_IDEMPOTENCY_DB").ok();
+            let trade_db = std::env::var("NEOTRIX_TRADE_DB").ok();
+            match idempotency_db_path(explicit.as_deref(), trade_db.as_deref()) {
+                Some(p) => {
+                    log::info!("[web] trade idempotency store: file-backed at {p}");
+                    crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore::open(
+                        &std::path::PathBuf::from(p),
+                    )
+                    .expect("trade idempotency store open (file)")
+                }
+                None => {
+                    log::warn!(
+                        "[web] trade idempotency store: IN-MEMORY (NEOTRIX_TRADE_IDEMPOTENCY_DB / NEOTRIX_TRADE_DB 未配) — 重启后幂等键失效"
+                    );
+                    crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore::open_memory()
+                        .expect("trade idempotency store open (memory)")
+                }
+            }
+        }),
         digital_human: Arc::new(Mutex::new(
             crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline::new(
                 crate::l1_action::nt_io::nt_io_digital_human::PersonaConfig::default(),
@@ -863,7 +1063,7 @@ pub async fn start_server_with(
         // 贸易库模式（2026-10-20 裁决 R7：上线三阻断之「生产库内存态」）：
         //   `NEOTRIX_TRADE_DB` 指向文件 ⇒ **持久库**（生产默认必须显式配置）；
         //   未配置 ⇒ 内存库（本地开发），**并在日志里说清当前是哪种**（不静默）。
-        // ⛔ WAL / busy_timeout 属 store 侧（该文件他窗 WIP 中）⇒ 本轮只改「用哪个库」，
+        // WAL / busy_timeout 属 store 侧（该文件他窗 WIP 中）⇒ 本轮只改「用哪个库」，
         //    pragma 部分留待 store 侧提交后由下一窗补（清单 C3 备注）。
         trade_store: Some(Arc::new(Mutex::new({
             match trade_db_mode(std::env::var("NEOTRIX_TRADE_DB").ok().as_deref()) {
@@ -1003,6 +1203,57 @@ mod tests {
             trade_db_mode(Some("  /tmp/x.db  ")),
             TradeDbMode::File("/tmp/x.db".to_string()),
             "两端空白应被裁掉"
+        );
+    }
+
+    /// D4-0：幂等库路径解析（纯函数）：显式 > 派生兄弟文件 > 内存（None）。
+    #[test]
+    fn idempotency_db_path_priority() {
+        assert_eq!(
+            idempotency_db_path(Some("/a/idem.db"), Some("/a/trade.db")),
+            Some("/a/idem.db".to_string()),
+            "显式路径优先"
+        );
+        assert_eq!(
+            idempotency_db_path(None, Some("/a/trade.db")),
+            Some("/a/trade.db.idem".to_string()),
+            "未显式配置 ⇒ 派生兄弟文件（不改贸易库 schema）"
+        );
+        assert_eq!(
+            idempotency_db_path(Some("  "), Some("/a/trade.db")),
+            Some("/a/trade.db.idem".to_string()),
+            "空白显式值当未配"
+        );
+        assert_eq!(
+            idempotency_db_path(None, None),
+            None,
+            "都没配 ⇒ 内存库（None）"
+        );
+    }
+
+    /// D4-0b：幂等键取值（空/空白 ⇒ None ⇒ **行为不变**，不阻断）。
+    #[test]
+    fn idempotency_key_of_rejects_blank() {
+        let req = Request::builder()
+            .uri("/v1/trade/customers")
+            .body(axum::body::Body::empty())
+            .expect("build request");
+        assert_eq!(idempotency_key_of(&req), None, "无头 ⇒ None");
+        let req = Request::builder()
+            .uri("/v1/trade/customers")
+            .header(IDEMPOTENCY_KEY_HEADER, "   ")
+            .body(axum::body::Body::empty())
+            .expect("build request");
+        assert_eq!(idempotency_key_of(&req), None, "空白键 ⇒ None（不阻断）");
+        let req = Request::builder()
+            .uri("/v1/trade/customers")
+            .header(IDEMPOTENCY_KEY_HEADER, " k1 ")
+            .body(axum::body::Body::empty())
+            .expect("build request");
+        assert_eq!(
+            idempotency_key_of(&req),
+            Some("k1".to_string()),
+            "键应裁掉两端空白"
         );
     }
 
