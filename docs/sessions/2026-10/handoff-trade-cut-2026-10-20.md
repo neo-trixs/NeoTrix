@@ -29,6 +29,7 @@
   - `dc9f148` test: build the router from one route table and gate the HTTP contract
   - `6bf3b52` fix(api): answer unknown paths with the same JSON error envelope
   - `91029b7` feat(deploy): add release bundle builder and container go-live rehearsal
+  - `ea876d5` fix(deploy): cap request bodies at the edge and harden the rehearsal
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
   - token 生命周期（`expires_at`、`revoke_token`、`last_used_at`，migration 002）；过期/吊销 token 一律 401；
@@ -41,10 +42,15 @@
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
   - 产出**独立项目源码发布包** `~/Downloads/nt-trade-release-0.1.0`（54 文件 + `BUNDLE-MANIFEST.txt` 逐文件 SHA-256），
     构建器 `scripts/make-release-bundle.sh`、验收套件 `scripts/go-live-check.sh`、一键演练 `scripts/go-live-run.sh`；
-  - 对发布包真跑上线演练：**build 78s · 验收 20/20 通过 · backup 1s · restore 1s · 合计 151s**；
-    API 容器 UID 10001、只读根、`cap_drop: ALL`、**不发布端口**，Caddy 发布 80/443；记录 `nt-trade/docs/GO-LIVE-TEST.md`。
+  - 对发布包真跑上线演练（**连续两跑绿**）：build 9–12s · 验收 **20/20 通过** · backup 1s · restore 4–6s ·
+    合计 91–103s；API 容器 UID 10001、只读根、`cap_drop: ALL`、**不发布端口**，Caddy 发布 80/443；
+    发布包 53 个文件逐个 SHA-256 校验通过；记录 `nt-trade/docs/GO-LIVE-TEST.md`。
   - 演练抓到并修掉的真问题：① 未知路径返回框架空 body（破坏「所有失败同一 JSON 信封」）→ 加 fallback + E2E + 变异验证；
-    ② 演练脚本自身 Compose 命令写成字符串，首跑即挂；③ 验收故意打满限流把后续断言打成 429 → 改为重试等窗口。
+    ② 演练脚本自身 Compose 命令写成字符串，首跑即挂；③ 验收故意打满限流把后续断言打成 429 → 改为重试等窗口；
+    ④ **超大 body 间歇性 502**（上游提前 413 断连 ⇒ 代理把 upstream reset 变成 502，Caddy 日志 `broken pipe` 取证）
+    → 限额前移到边缘层（Caddy `request_body`，需 Caddy≥2.10，镜像升到 `caddy:2.10-alpine`）；
+    ⑤ 绑定挂载的 Caddyfile 改了**不会**重建容器（旧配置继续服务）→ 演练用 `--force-recreate` + 断言「运行镜像 == 刚构建镜像」；
+    ⑥ 就绪只看容器 health 会漏「端点还没监听」→ 改为等 `/healthz` 真正应答。
 - [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
 - [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、`ROADMAP`（状态快照 + 完整后续任务清单，G0–G9 共 7 组）、4 个 ADR、独立切割 lessons。
 - [x] 部署骨架：Dockerfile（多阶段、UID 10001）+ Compose（`read_only: true`、`cap_drop: ALL`、**API 不 publish 端口**，Caddy 才 80/443）、Caddyfile（Caddy v2.8.4 `caddy validate` 通过）、`.env.example`、smoke/backup/restore 脚本、Makefile、GitHub Actions。
@@ -138,7 +144,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 14 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7）。
+- [x] `git cat-file -t` 核 15 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5）。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
@@ -154,7 +160,7 @@
 
 | 断言 | 命令 | 结果 |
 |---|---|---|
-| 7 个提交（非作者复核时）+ 7 个后续提交（本窗自查） | `git cat-file -t <hash>` | 14/14 `commit` — PASS |
+| 7 个提交（非作者复核时）+ 8 个后续提交（本窗自查） | `git cat-file -t <hash>` | 15/15 `commit` — PASS |
 | `nt-trade` 工作树干净 | `git status --short` | 空 — PASS |
 | 78 `.rs` / 44,239 行；顶层 43 / 29,236 | `find ... \| wc -l` 等 | 数字一致 — PASS |
 | Caddyfile 合法 | 带 `TRADE_DOMAIN`/`TRADE_ACME_EMAIL` 的 `caddy validate` | `Valid configuration` — PASS |
