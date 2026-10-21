@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 111
+  total_items: 113
   conflicts: 0
   context: '2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1253,6 +1253,21 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: 2026-10-21 接入 `nt_game/nt_generator` 时按「深度优先于广度」只做 3 个**完整可玩**内核（每个都有纯度门 6 项全绿 + 单测）：`BoardDuel`（占据）/ `MergePuzzle`（滑动合并）/ `CardDuel`（抽取抉择，私有手牌 ⇒ 信息隐藏有实证场）。上游 `gamedev-skills/awesome-gamedev-agent-skills` 的 genre 面是 9 个（platformer · roguelike · rpg · fps-shooter · tower-defense · card-game · visual-novel · survival-crafting · puzzle）⇒ **多数未覆盖**。这是**有意取舍**，不是漏做：内核是「转移函数形态」，题材（西部/太空/侦探）不该进内核。后续要做的不是「加 genre」，而是**按需加内核**（例如塔防需要「波次 + 路径 + 建造」这一族新内核），且每个新内核都要自带纯度门 6 项与单测。触发条件：出现真实需求要生成某类游戏时，按需加对应内核，不预先铺开。
+- id: mcp-snapshot-regenerate-after-game-tools
+  title: MCP 发布面加了 game_generate / game_play 后，冻结面快照 config/mcp-tools-snapshot.json 尚未由 live 二进制重生（两处快照比对测试当前是红的）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21「游戏生成器能力吸收」窗把 MCP 发布面从 5 工具改成 7 工具（新增 `game_generate` / `game_play`，派发经 `GameToolRegistry`）。仓内快照 `config/mcp-tools-snapshot.json` **只许**由 `plugins/scripts/check-mcp-schema.sh --dump` 从 live 二进制重生（门自己的纪律：手写快照 = 把门变成自我循环）⇒ 本窗**没有拿到 live 二进制**（机器进入交换抖动：swap 21.5/23.5 GB、load 峰值 52、并发 4 个 neotrix crate 编译，本窗 rustc 30 分钟只拿到 2 分 18 秒 CPU）⇒ 快照保持 5 工具的旧值。⇒ **当前两处红**（都只差快照这一个文件）：`neotrix-core/src/entry/nt_mcp_server.rs` 的 lib 单测 `tools_list_matches_committed_snapshot` ＋ `neotrix-core/tests/nt_mcp_server_e2e.rs` 的 e2e 同名测试。**完成定义（两条命令，机器空闲时跑）**：① 先构建二进制（干净树，避免主工作树的他窗 WIP）：`cd <干净检出> && CARGO_TARGET_DIR=<独占目录> cargo build -p neotrix --bin neotrix` ② 回主工作树执行 `NEOTRIX_MCP_BIN=<上一步的 target/debug/neotrix> bash plugins/scripts/check-mcp-schema.sh --dump` ⇒ 再 `--check` 必须 rc=0 ③ 复跑 `cargo test -p neotrix --lib tools_list_matches_committed_snapshot` 与 `cargo test -p neotrix --test nt_mcp_server_e2e` 全绿 ④ 快照随提交入库（**不许手写**）。⛔ 不要用「手拼一份看起来对的 JSON」绕过 —— 那等于把冻结面门变成自我循环。**分支未推远端**（repo-local `push.default=nothing` ＋ 无 upstream）⇒ 该红不会触发 CI。"
+- id: game-generator-clean-tree-integration-verify
+  title: nt_game/nt_generator 的仓内集成验证（整个 neotrix crate 编译 + cargo xl 全量）尚未在本机完成 —— 只有离仓 harness 证据
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21「游戏生成器能力吸收」窗的验证只做到**离仓 harness**：`/private/var/…/opencode/nt_game_harness` 里 68 tests 全绿（含 10 条本窗新增回归测试），且台架里的 `env.rs` / `framework.rs` 与仓内**逐字节相同**（`diff -q` 实测）⇒ 我的模块是对着**真实的 `NtGameEnv` 契约**编译的。但**整个 neotrix crate 的集成编译**、`cargo test -p neotrix --lib` 全量、以及 e2e 都**没跑完**：机器同期有 13+ cargo / 18 rustc 并发、swap 用到 21.5/23.5 GB、load 峰值 52 ⇒ 本窗的构建被环境杀掉 5 次（详见 `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` §8.6）。⇒ **残留风险**：模块内部与 trait 的契合度已被 harness 覆盖，但 `nt_game/mcp.rs` 的新工具与 `entry/nt_mcp_server.rs` 的发布面接线**未在仓内编译验证**（`game_tool_description` 取注册表描述、`game_play` 改走会话管理层这两处）。**完成定义**：① 干净检出（`git worktree add --detach HEAD`）+ 独占 `CARGO_TARGET_DIR` ② `cargo check -p neotrix --lib` 0 error ③ `bash plugins/scripts/ops/nt_test_lib.sh --shards 6`（**只链接一次**，避开本机链接期 SIGKILL 这个主要失败点；CI 承担全量）全绿 ④ `cargo build -p neotrix --bin neotrix` 出二进制（顺带解掉 `mcp-snapshot-regenerate-after-game-tools`）⑤ 任何红都要先判「本窗引入 / 他窗 WIP / 既有失败」再动代码。**别在共享机器上硬扛全量**（见 `docs/architecture/lessons/LESSONS-2026-10-21-swap-thrash-frozen-surface-and-independent-review.md` L2）。"
+
 - id: capability-tree-market-manifest-drift
   title: nt-core-capability-tree 的 market 清单测试在**干净检出 @HEAD 上就是红的**（既存失败，非本窗引入）
   status: pending

@@ -2,12 +2,18 @@
 //!
 //! Tools:
 //! - `game_list` — list available games with constellation/skill info
-//! - `game_create` — create game session with config
+//! - `game_create` — create game session with config (built-in name **or** a generated `spec`)
 //! - `game_step` — execute one game action
 //! - `game_observe` — get current game state (text)
 //! - `game_legal_actions` — get available actions
 //! - `game_train` — start training loop
 //! - `game_metrics` — get training metrics
+//! - `game_generate` — turn a natural-language brief into a playable game
+//!   (spec + PLAN.md + logic-purity report)
+//! - `game_play` — play a generated (or given) game headlessly from an action list
+//!
+//! `game_generate` / `game_play` 是 2026-10-21 接入的**生成式游戏**能力
+//! （熔炼 `gamedev-skills/awesome-gamedev-agent-skills`，Apache-2.0）。
 
 use std::collections::HashMap;
 
@@ -19,6 +25,9 @@ use super::builtin::hex_tictactoe::HexTicTacToe;
 use super::env::NtGameEnv;
 use super::framework::{Action, StepResult};
 use super::hex_crucible::{HexCrucible, HexCrucibleConfig};
+use super::nt_generator::{
+    generate_from_route, GameRouter, GameSpec, HostFingerprint, SpecGame,
+};
 
 // ═══════════════════════════════════════════════════════════════════
 // GameSession — holds mutable state across MCP calls
@@ -163,11 +172,35 @@ impl GameTool for GameCreateTool {
     }
 
     fn execute(&self, args: Value) -> Result<Value, String> {
+        let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+
+        // 生成式游戏：直接吃一份 GameSpec（`game_generate` 的产物）。
+        if args.get("spec").is_some() {
+            let (spec, _route) = spec_from_args(&args)?;
+            let env = SpecGame::new(spec.clone(), seed).map_err(|e| e.to_string())?;
+            let session = GameSession::new(spec.name.clone(), Box::new(env), seed);
+            let legal: Vec<Value> = session
+                .legal_actions()
+                .iter()
+                .map(|a| serde_json::json!({"kind": a.kind, "params": a.params}))
+                .collect();
+            return Ok(serde_json::json!({
+                "game_name": spec.name,
+                "generated": true,
+                "spec": spec,
+                "turn": session.turn,
+                "observation": session.observe(),
+                "legal_actions": legal,
+                "is_terminal": session.is_terminal(),
+                "state": session.state,
+                "hint": "MCP 工具无状态：这里回吐的是一次开局快照；连续走子用 game_play（无头推演），进程内多步会话用 GameSessionManager::create_generated_session",
+            }));
+        }
+
         let game_name = args["game_name"]
             .as_str()
             .ok_or("missing game_name")?
             .to_string();
-        let seed = args["seed"].as_u64().unwrap_or(42);
 
         let env: Box<dyn NtGameEnv> = match game_name.as_str() {
             "HexCrucible" => {
@@ -178,7 +211,7 @@ impl GameTool for GameCreateTool {
             "2048" => Box::new(Game2048::new(seed)),
             other => {
                 return Err(format!(
-                    "Unknown game: {}. Available: HexCrucible, HexTicTacToe, 2048",
+                    "Unknown game: {}. Available: HexCrucible, HexTicTacToe, 2048 (或传 spec 玩生成的游戏)",
                     other
                 ));
             }
@@ -397,6 +430,127 @@ impl GameTool for GameMetricsTool {
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// 生成式游戏（2026-10-21 接入）
+// ═══════════════════════════════════════════════════════════════════
+
+/// 把 brief 变成规格（路由层）。
+fn route_from_args(args: &Value) -> Result<super::nt_generator::RouteOutcome, String> {
+    let brief = args
+        .get("brief")
+        .and_then(|v| v.as_str())
+        .ok_or("missing brief")?;
+    let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+    Ok(GameRouter::route_with(&HostFingerprint::new(brief), seed))
+}
+
+/// 从参数里取规格：优先用显式 `spec`，否则用 `brief` 走路由。
+fn spec_from_args(args: &Value) -> Result<(GameSpec, super::nt_generator::RouteOutcome), String> {
+    if let Some(raw) = args.get("spec") {
+        let spec: GameSpec = serde_json::from_value(raw.clone())
+            .map_err(|e| format!("invalid spec: {e}"))?;
+        spec.validate().map_err(|e| e.to_string())?;
+        let route = GameRouter::route(&HostFingerprint::new(spec.name.clone()));
+        return Ok((spec, route));
+    }
+    let route = route_from_args(args)?;
+    Ok((route.spec.clone(), route))
+}
+
+// ─── game_generate ───
+
+struct GameGenerateTool;
+
+impl GameTool for GameGenerateTool {
+    fn name(&self) -> &str {
+        "game_generate"
+    }
+
+    fn description(&self) -> &str {
+        "把一句自然语言 brief 变成可玩的游戏：返回 GameSpec（唯一真源）、PLAN.md 计划书与逻辑纯度门报告（确定性/无墙钟/可复现/非法动作不改状态/信息隐藏）"
+    }
+
+    fn execute(&self, args: Value) -> Result<Value, String> {
+        let route = route_from_args(&args)?;
+        let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+        let game = generate_from_route(route.clone(), seed).map_err(|e| e.to_string())?;
+        let env = game.env();
+        let legal: Vec<Value> = env
+            .legal_actions()
+            .iter()
+            .map(|a| serde_json::json!({"kind": a.kind, "params": a.params}))
+            .collect();
+        Ok(serde_json::json!({
+            "spec": game.spec,
+            "plan_markdown": game.plan.to_markdown(),
+            "purity": game.purity.to_json(),
+            "evidence": route.evidence,
+            "notes": route.notes,
+            "legal_actions": legal,
+            "initial_observation": env.get_text_state(env.current_player()),
+            "rules": env.get_game_rules(),
+        }))
+    }
+}
+
+// ─── game_play ───
+
+struct GamePlayTool;
+
+impl GameTool for GamePlayTool {
+    fn name(&self) -> &str {
+        "game_play"
+    }
+
+    fn description(&self) -> &str {
+        "无头推演一局游戏：按动作序列走，返回逐步观测、终局与最终状态（spec 与 brief 二选一）"
+    }
+
+    fn execute(&self, args: Value) -> Result<Value, String> {
+        let (spec, _route) = spec_from_args(&args)?;
+        let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+        // 走**会话管理层**而不是自己 new 一个 env：`GameSessionManager::create_generated_session`
+        // 是「生成 → 开局 → 走子」的唯一入口（与 `game_step` 同一套会话机制，单一真源）。
+        let mut mgr = GameSessionManager::new();
+        let session_id = mgr.create_generated_session(&spec, seed)?;
+        let actions = args
+            .get("actions")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let mut steps: Vec<Value> = Vec::new();
+        for raw in &actions {
+            let kind = raw
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let params = raw.get("params").cloned().unwrap_or(Value::Null);
+            let r = mgr.step(&session_id, &kind, params)?;
+            steps.push(serde_json::json!({
+                "observation": r.get("observation").cloned().unwrap_or(Value::Null),
+                "reward": r.get("reward").cloned().unwrap_or(Value::Null),
+                "done": r.get("done").cloned().unwrap_or(Value::Null),
+                "turn": r.get("turn").cloned().unwrap_or(Value::Null),
+                "info": r.get("info").cloned().unwrap_or(Value::Null),
+            }));
+        }
+        let final_state = mgr.observe(&session_id)?;
+        let outcome = mgr
+            .get_session(&session_id)
+            .and_then(|s| s.env.outcome())
+            .map(|o| serde_json::to_value(o).unwrap_or(Value::Null));
+        Ok(serde_json::json!({
+            "spec": spec,
+            "session_id": session_id,
+            "steps": steps,
+            "is_terminal": final_state.get("is_terminal").cloned().unwrap_or(Value::Null),
+            "outcome": outcome,
+            "final_state": final_state,
+        }))
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // GameToolRegistry — holds HashMap of tool_name → execute fn
 // ═══════════════════════════════════════════════════════════════════
 
@@ -418,6 +572,8 @@ impl GameToolRegistry {
             Box::new(GameLegalActionsTool),
             Box::new(GameTrainTool),
             Box::new(GameMetricsTool::new(metrics)),
+            Box::new(GameGenerateTool),
+            Box::new(GamePlayTool),
         ];
 
         for tool in entries {
@@ -499,6 +655,25 @@ impl GameSessionManager {
         let id = format!("session_{}", self.next_id);
         self.next_id += 1;
         let session = GameSession::new(game_name.to_string(), env, seed);
+        self.sessions.insert(id.clone(), session);
+        Ok(id)
+    }
+
+    /// 用一份**生成的规格**开一局。
+    ///
+    /// 链路：`game_generate` 产出 `GameSpec` → 本方法开会话 → `step` / `observe` /
+    /// `legal_actions` 推进。发布面 `game_play` 走的正是这条路径（这是**进程内** API，
+    /// 调用方自己持有 manager；MCP 工具本身无状态，回吐的是一次开局快照）。
+    pub fn create_generated_session(
+        &mut self,
+        spec: &GameSpec,
+        seed: u64,
+    ) -> Result<String, String> {
+        spec.validate().map_err(|e| e.to_string())?;
+        let env = SpecGame::new(spec.clone(), seed).map_err(|e| e.to_string())?;
+        let id = format!("session_{}", self.next_id);
+        self.next_id += 1;
+        let session = GameSession::new(spec.name.clone(), Box::new(env), seed);
         self.sessions.insert(id.clone(), session);
         Ok(id)
     }

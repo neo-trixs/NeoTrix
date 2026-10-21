@@ -10,7 +10,7 @@
 //! `tools/list` | `tools/call`；未知方法 -32601、未知工具 -32602、工具级失败
 //! `isError: true`）。stdout 只出协议帧，诊断走 stderr；EOF 即正常收场。
 //!
-//! 工具（5，冻结即契约；e2e 钉名字与计数）：
+//! 工具（7，冻结即契约；e2e 钉名字与计数）：
 //! - `consciousness_status`：只读快照（phi/coherence/加权雾/MARS/治理/分支数）。
 //! - `consciousness_tick`：驱动生长周期（真实副作用：生长并写回 KB；cycles
 //!   默认 1、上限 10 —— 上限在 `consciousness_core::core` 内部，此处不重复）。
@@ -19,6 +19,8 @@
 //!   `[verify] console_errors/failed_requests`）。
 //! - `web_fetch`：Http 匿名正文抓取（只允许 http/https，scheme 守卫在 lib 内）。
 //! - `web_search`：统一网页搜索（DDG→Wikipedia；空查询工具级拒）。
+//! - `game_generate`：把一句自然语言 brief 变成可玩游戏（规格 + 计划书 + 逻辑纯度报告）。
+//! - `game_play`：无头推演一局（按动作序列走，返回逐步观测与终局）。
 //!
 //! 边界（诚实）：本层零业务逻辑——意识两工具复用 `entry/consciousness.rs` 的
 //! `consciousness_view`（与 `neotrix consciousness status|tick --json` 同源）；
@@ -40,6 +42,25 @@ use neotrix::l1_action::nt_io::nt_web_tools::{
 /// `neotrix mcp-server` 入口（main.rs 调度：`entry::run_mcp_server()`）。
 pub fn run_mcp_server() {
     serve_stdio();
+}
+
+/// 游戏工具的描述 —— **从 `GameToolRegistry` 取**（执行侧那一份文本）。
+///
+/// 目录与执行两侧各写一遍描述就是两处文本 ⇒ 迟早漂移。描述既然能取，就不复制。
+/// 取不到时返回显式占位（不留空串，避免「看起来有描述、其实是空」）。
+fn game_tool_description(name: &str) -> String {
+    use neotrix::l5_cognition::nt_mind::nt_game::GameToolRegistry;
+    let registry = GameToolRegistry::new();
+    registry
+        .definitions()
+        .into_iter()
+        .find(|d| d.get("name").and_then(|v| v.as_str()) == Some(name))
+        .and_then(|d| {
+            d.get("description")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| format!("{name}（注册表里没有这个工具的描述）"))
 }
 
 /// 工具清单（意识两工具与 nt-core 代理声明对齐；web 三工具与 crystal serve 同源；
@@ -97,6 +118,35 @@ fn tool_catalog() -> Vec<Value> {
                 "required": ["query"]
             }
         }),
+        json!({
+            "name": "game_generate",
+            "description": game_tool_description("game_generate"),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "brief": {"type": "string", "description": "游戏需求原文（如「做一个 4x4 的 2048 合并游戏」）"},
+                    "seed": {"type": "number", "description": "随机种子（默认 42；同种子必得同局）"}
+                },
+                "required": ["brief"]
+            }
+        }),
+        json!({
+            "name": "game_play",
+            "description": game_tool_description("game_play"),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "brief": {"type": "string", "description": "游戏需求原文（与 spec 二选一）"},
+                    "spec": {"type": "object", "description": "GameSpec（与 brief 二选一；game_generate 的产物）"},
+                    "seed": {"type": "number", "description": "随机种子（默认 42）"},
+                    "actions": {
+                        "type": "array",
+                        "description": "动作序列，每项 {kind, params}",
+                        "items": {"type": "object"}
+                    }
+                }
+            }
+        }),
     ]
 }
 
@@ -136,6 +186,7 @@ fn tools_call_result(params: Option<&Value>) -> Result<Value, (i64, String)> {
     let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
     match name {
         "web_act" | "web_fetch" | "web_search" => Ok(tool_frame(tool_dispatch(name, &args))),
+        "game_generate" | "game_play" => Ok(tool_frame(game_dispatch(name, &args))),
         "consciousness_status" => Ok(tool_frame(Ok(
             super::consciousness::consciousness_view("status", 1).response.to_string(),
         ))),
@@ -191,6 +242,21 @@ fn tool_dispatch(name: &str, args: &Value) -> Result<String, String> {
         }
         other => Err(format!("unknown tool: {other}")),
     }
+}
+
+/// 游戏两工具的确定性派发。
+///
+/// 走 `nt_game` 的 `GameToolRegistry`（**执行**侧单一真源：工具名、实现、参数语义
+/// 只有一份）⇒ 进程内调用方与发布面执行的是同一段代码。
+/// 诚实边界：`tools/list` 的**目录与 schema** 仍在本文件的 `tool_catalog()` 里手写
+/// （注册表那边只出 name/description）⇒ 目录与执行两侧仍是两处文本，
+/// 漂移风险靠 `config/mcp-tools-snapshot.json` 冻结面 + e2e 名单比对来兜，
+/// **不是**「结构上不可能漂移」。
+fn game_dispatch(name: &str, args: &Value) -> Result<String, String> {
+    use neotrix::l5_cognition::nt_mind::nt_game::GameToolRegistry;
+    let registry = GameToolRegistry::new();
+    let value = registry.execute(name, args)?;
+    serde_json::to_string(&value).map_err(|e| e.to_string())
 }
 
 /// 工具结果 → MCP 帧（工具级失败仍是正常 result 帧，isError 标记；对齐 neobot
@@ -341,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_five_frozen_tools() {
+    fn tools_list_has_seven_published_tools() {
         let resp = handle_frame(&frame(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#))
             .expect("tools/list must answer");
         let tools = resp["result"]["tools"].as_array().expect("tools array");
@@ -353,7 +419,9 @@ mod tests {
                 "consciousness_tick",
                 "web_act",
                 "web_fetch",
-                "web_search"
+                "web_search",
+                "game_generate",
+                "game_play"
             ]
         );
         for t in tools {

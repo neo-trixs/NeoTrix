@@ -2,7 +2,7 @@
 //! `neotrix mcp-server` 真二进制 stdio 端到端（NDJSON JSON-RPC 2.0）。
 //!
 //! 覆盖（「桩狙击」批 + 批 XII P2 + 2026-10-19 快照接线 + 2026-10-20 观测入账）：
-//! initialize / tools/list（5 工具=冻结契约，且与仓内快照
+//! initialize / tools/list（7 工具=冻结契约，且与仓内快照
 //! `config/mcp-tools-snapshot.json` 逐字段比对）/ consciousness_status（只读，
 //! 真执行）/ consciousness_tick（真副作用，真执行）/ web_act reset（工具级真执行，
 //! 无 Chrome）/ web_fetch 坏 scheme（isError 帧）/ web_search 空查询（isError 帧）
@@ -115,7 +115,9 @@ fn mcp_server_full_handshake_and_calls() {
             "consciousness_tick",
             "web_act",
             "web_fetch",
-            "web_search"
+            "web_search",
+            "game_generate",
+            "game_play"
         ]
     );
 

@@ -69,7 +69,6 @@ docs/architecture/absorption/ABSORPTION-EARSHOT-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-EFFICIENTTHINK-ANTISTALL-2026-10-15.md
 docs/architecture/absorption/ABSORPTION-EXTERNAL-2026-09-27.md
 docs/architecture/absorption/ABSORPTION-GAME-SKILLS.md
-docs/architecture/absorption/ABSORPTION-GAMEDEV-SKILLS-2026-10-21.md
 docs/architecture/absorption/ABSORPTION-GAPFILL-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-GITHUB-SKILL-FORGE-2026-10-07.md
 docs/architecture/absorption/ABSORPTION-GLEAM-OTP-2026-10-16.md
