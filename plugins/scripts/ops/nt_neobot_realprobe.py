@@ -13,7 +13,7 @@ NEOBOT-PRODUCT-READINESS-2026-10-19 §1 P0（发送链路整条静默死）与�
   R1 boot 亮：隔离实例启动 ⇒ 窗口出现 + 遥测(probe_chat_target)=1 + 红扫横幅在（目标端口死）
   R2 重试隐：起假监听(:port) ⇒ 点【重试】 ⇒ 横幅消失 + 遥测=2；杀监听
   R3 发送失败重亮：点输入域（AX 真身优先/像素回退）⇒ 剪贴板粘贴自检文本 ⇒ Enter ⇒
-  横幅重亮 + 遥测=3。⚠️ 判字用 AX value 回读（主题无关；暗像素仅旁证），≤3 次尝试梯
+  横幅重亮 + 遥测=3。判字用 AX value 回读（主题无关；暗像素仅旁证），≤3 次尝试梯
   —— 首击常被「窗口激活」吞掉（live-4 试1 0→0、试2 0→232 实证）。
   R4 任务面详情：种子任务（schema 自适应 sqlite）⇒ ⌘K「任务」⇒ 点任务行 ⇒
      ledger 出现 task_steps 行（IPC 真达 Rust）+ 步骤绿点渲染（回归 taskId 类「IPC 静默死」；
@@ -52,13 +52,13 @@ NEOBOT-PRODUCT-READINESS-2026-10-19 §1 P0（发送链路整条静默死）与�
   旧模板单 try 包裹 click+stringify，成功点击却报 CLICK-ERR ⇒ cliclick 兜底二次点击，
   live R5 曾因此「收起后又被重开」）。
   CLICK-ERR 现在**只**代表点击确实没发生 ⇒ cliclick 兜底（先 raise+verify）不会双重触发。
-  ⛔ 不盲点：拿不到自证就不当作数，宁可判红。
+  不盲点：拿不到自证就不当作数，宁可判红。
 
 ## 用法 / 退出码
   python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest   # 纯函数夹具（CI 接线形态）
   python3 plugins/scripts/ops/nt_neobot_realprobe.py              # live 真窗八环（需 Aqua 会话）
     --cli <path>    R8 用的 neobot CLI（缺省 target/debug/neobot；缺失 ⇒ 测不了退出 2）
-  退出码：0 全过 / 1 真红（产品级） / 2 测不了（前置不满足，⛔ 不当作通过）
+  退出码：0 全过 / 1 真红（产品级） / 2 测不了（前置不满足，不当作通过）
 
 ## 登记
   .neotrix/task-index.json id=nt-neobot-realprobe；CI desktop job 仅接 --selftest
@@ -79,7 +79,7 @@ import tempfile
 import time
 from pathlib import Path
 
-try:  # 真滚轮（CGEvent）：无 CoreGraphics（非 mac / 缺库）⇒ None，调用方自行降级，⛔ 不假绿
+try:  # 真滚轮（CGEvent）：无 CoreGraphics（非 mac / 缺库）⇒ None，调用方自行降级，不假绿
     import ctypes
     import ctypes.util
 
@@ -297,11 +297,11 @@ def build_winlist(dest):
     return str(dest)
 
 
-# ⚠️ 配方铁律（2026-10-19 实测）：必须先把 `entire contents` 存进变量再遍历。
+# 配方铁律（2026-10-19 实测）：必须先把 `entire contents` 存进变量再遍历。
 # 写成 `repeat with e in (entire contents of w)` 内联式会静默返回空表（<=1s、无报错），
 # 而且不是稳定性问题——变量式连测 2/2 成功（total=90/91），内联式 3/3 失败。
-# ⚠️ 铁律（2026-10-19 真窗实测）：以 `unix id` 匹配目标进程一律手动遍历 `every process`；
-# ⛔ 不用 `first process whose unix id is N`（该 whose 形式实测不可靠）。
+# 铁律（2026-10-19 真窗实测）：以 `unix id` 匹配目标进程一律手动遍历 `every process`；
+# 不用 `first process whose unix id is N`（该 whose 形式实测不可靠）。
 # 命中后 `contents of p` 解引用再 `tell targetProc`；找不到 → 返回 "NO-PROC"。
 OSACOMPILE = Path("/usr/bin/osacompile")
 
@@ -376,7 +376,7 @@ def ax_elements(pid):
 
 
 # R5–R8 用扩展角色面（含 value/placeholder）：与 AX_ENUM_TPL 同构，加角色 + 两字段。
-# ⛔ 旧模板不动（selftest F 校验它；加法不换血）。
+# 旧模板不动（selftest F 校验它；加法不换血）。
 AX_ENUM_EXT_TPL = """with timeout of 90 seconds
 tell application "System Events"
 """ + _FIND_PROC_TPL + """  tell targetProc
@@ -510,7 +510,7 @@ def ax_sheet_count(pid):
     """主窗挂载的 sheet 数。2026-10-19 实证（rp-live-6 截图 + r6inst-diag）：
     NSOpenPanel（安装对话框）以 **sheet** 呈现 ⇒ `count of windows` 恒 1
     （旧判据「窗口数 +1」对 sheet 结构性失效，且 Esc 后「复原」是伪阳）；
-    sheet 通道 1↔0 干净。⚠️ 模态面板开着时 entire contents 类枚举会阻塞
+    sheet 通道 1↔0 干净。模态面板开着时 entire contents 类枚举会阻塞
     （ax_elements_ext 实测卡 211s）⇒ 模态期间只用本轻通道。"""
     out = osa(AX_SHEETCNT_TPL.format(pid=int(pid)), timeout=25)
     try:
@@ -568,7 +568,7 @@ tell application "System Events"
   end try
 end tell
 end timeout"""
-# ⚠ 2026-10-19 修复（live R5 失败归因）：旧模板把 `(hit as string)` 与 `click at` 放在
+# 2026-10-19 修复（live R5 失败归因）：旧模板把 `(hit as string)` 与 `click at` 放在
 # 同一个 try 里 —— 点击**已发生**但字符串化报错时返回 CLICK-ERR，atomic_click 会再补一发
 # cliclick（双执行器：第一击收起面板、第二击落在右移后的显示器钮 → 面板又被重开）。
 # 现在字符串化单独 try：CLICK-ERR ⟹ 点击确实没发生，cliclick 兜底不再可能双重触发。
@@ -609,7 +609,7 @@ def click_el(pid, el):
     """webview 元素点击 = cliclick 真鼠标优先（2026-10-19 对照实验实证）：
     System Events `click at` 对部分 WebKit 元素是 **no-op**（空 textarea 点击后焦点
     不动、role=tab 的 radio 等）；cliclick 同坐标有效（AXFocusedUIElement 真变）。
-    ⛔ 不动 R2/R4/R5 —— 那些 click at 已有 live 绿灯证据（破坏即回退）。"""
+    不动 R2/R4/R5 —— 那些 click at 已有 live 绿灯证据（破坏即回退）。"""
     x, y = center(el)
     if CLICLICK and osa_raise(pid) == "OK":
         sh([CLICLICK, f"c:{int(x)},{int(y)}"], timeout=10)
@@ -640,7 +640,7 @@ def build_seed_sql(t_cols, s_cols):
     """按运行时 schema 列集生成种子 SQL（steps 两行：ok=1 绿 + ok=0 红）。
     纯函数 ⇒ 夹具 G 自证。列表外的列一律不出现（防 schema 漂移时猜错列）。"""
     now = "2099-01-01T00:00:00Z"  # 排最上（list_tasks: created_at DESC）
-    #  ⚠️ R3 的失败发送会在任务面自建一条 failed 任务行 ⇒ 种子的未来时间戳保证它排最上，
+    #  R3 的失败发送会在任务面自建一条 failed 任务行 ⇒ 种子的未来时间戳保证它排最上，
     tv = {"id": f"'{SEED_TASK_ID}'", "title": f"'{SEED_TASK_TITLE}'", "status": "'done'",
           "created_at": f"'{now}'", "updated_at": f"'{now}'", "attempts": "0",
           "visibility": "'team'", "conversation_id": "NULL"}
@@ -674,7 +674,7 @@ def success_green_cnt(shot):
 
 def nav_palette(pid, word):
     """⌘K → 粘贴词 → Enter（palette 按 label+cli 过滤，Enter 执行首条命中）。
-    ⛔ 用词必须唯一命中目标动作（selftest 夹具 K 从真源 12-script-boot.html 核）。"""
+    用词必须唯一命中目标动作（selftest 夹具 K 从真源 12-script-boot.html 核）。"""
     osa_raise(pid)
     osa_keys(pid, 'keystroke "k" using command down')
     time.sleep(0.7)
@@ -721,7 +721,7 @@ def run_r4(proc, db, win, wid, evid, rec):
     hit = False
     # ① AX 精确寻行（R2/R3 的真实点击已激活 web AX，实测 3→77 元素）：按种子标题找
     #    AXButton ⇒ 中心点。② 兜底 = 坐标阶梯（面板左缘+70pt；首行 ≈ 窗顶+230pt）。
-    # ⚠️ 种子 created_at=2099 必须排最上：否则点击命中 R3 自建的 failed 任务行（无步骤），
+    # 种子 created_at=2099 必须排最上：否则点击命中 R3 自建的 failed 任务行（无步骤），
     #    绿点判据假红（2026-10-19 实测踩中）。
     ax = ax_elements(pid)
     ax_btn = next((e for e in ax if e["role"] == "AXButton"
@@ -864,7 +864,7 @@ HTTPServer(("127.0.0.1", PORT), H).serve_forever()
 
 def stub_source():
     """渲染桩源码（纯函数 ⇒ selftest 夹具 I 可 compile()+eval 双验）。
-    ⚠️ 必须嵌 **Python 字面量**（repr）——嵌 json.dumps 产物会带 null/true
+    必须嵌 **Python 字面量**（repr）——嵌 json.dumps 产物会带 null/true
     （语法合法但运行即 NameError，2026-10-19 实测踩中：compile 绿 ≠ 运行绿）。"""
     return STUB_PY.replace("__TOOL_CALL_JSON__", repr(STUB_JSON))
 
@@ -916,7 +916,7 @@ def cli_env(tmpd):
 
 def cli_round(cli, tmpd, port, convo_id, evid, tag):
     """R8 一轮：`neobot run -x go --convo <id>`（plan 策略 + http 引擎指桩）。
-    ⚠️ --convo 传**已存在的会话 id**（run 不做按名解析；缺省才自动建群）。"""
+    --convo 传**已存在的会话 id**（run 不做按名解析；缺省才自动建群）。"""
     env = cli_env(tmpd)
     env.update({
         "NEOBOT_ENGINE": "http",
@@ -935,7 +935,7 @@ def cli_round(cli, tmpd, port, convo_id, evid, tag):
 def cli_round_smart(cli, tmpd, port, convo_id, evid, tag):
     """R9 一轮：**默认策略**（不设 NEOBOT_POLICY）的 CLI 轮。
 
-    ⚠️ 为什么不用 `cli_round`（它写死 plan 策略）：plan 档下工具调用**被挂起**
+    为什么不用 `cli_round`（它写死 plan 策略）：plan 档下工具调用**被挂起**
     （等人工批准）⇒ 工具**不执行** ⇒ 工具事实**不产生** ⇒ 跨轮记忆断言无从谈起。
     ⇒ R9 用默认（智能）档：桩首 POST 的 `bash echo …` 属只读白名单 ⇒ 真执行。
     """
@@ -1019,7 +1019,7 @@ def run_r5(pid, wid, evid, rec):
 
 def find_settings_tab(axs, word):
     """设置分区 tab 定位（2026-10-19 实证：tab=AXRadioButton，title/desc 精确含词）。
-    ⛔ 不用 text_of 广匹配 AXButton：作曲家的「模型…」芯片钮也含『模型』，
+    不用 text_of 广匹配 AXButton：作曲家的「模型…」芯片钮也含『模型』，
     DOM 序在设置面板之前 ⇒ 会把 R7 的 tab 点击打到芯片菜单上。"""
     exact = next((e for e in axs if e["role"] == "AXRadioButton"
                   and word in (e["title"], e["desc"])), None)
@@ -1031,7 +1031,7 @@ def find_settings_tab(axs, word):
 
 def settings_tab(pid, word, rec, tag):
     """⌘K「设置」→ 点分区 tab（通用/模型/插件）。返回 click 自证或 None。
-    ⚠️ live 实测（2026-10-19 R6 第 3 跑）：点击偶发不生效（aria-selected 仍 false；
+    live 实测（2026-10-19 R6 第 3 跑）：点击偶发不生效（aria-selected 仍 false；
     diag 同法成功）⇒ 以 value==true 回读判激活，≤3 次尝试梯（与 R3 同律）。"""
     nav_palette(pid, "设置")
     time.sleep(1.5)
@@ -1068,7 +1068,7 @@ def seed_plugin(tmpd, rec):
 def seed_mcp(tmpd, rec):
     """种一个**假** MCP server（面板可读面用）。
 
-    ⚠️ 命令用 `/usr/bin/true`：桌面启动会后台握手 MCP 工具面（会 spawn）⇒
+    命令用 `/usr/bin/true`：桌面启动会后台握手 MCP 工具面（会 spawn）⇒
     用 true 让握手**秒失败**（工具面为空），但**注册**仍发生 ⇒ 面板显示
     「已注册」+ server 名。不留孤儿进程、不真握手。
     """
@@ -1101,13 +1101,19 @@ def run_r6(pid, wid, evid, rec, tmpd):
         return False
     # S3：MCP 面板可见性（本轮新增面）—— 设置面「插件」tab 里必须有 MCP 区块，
     # 且种下的 server 名可见（注册态由桌面启动时的 init_mcp_bridge 决定）。
-    # ⚠️ MCP 区块是**异步**渲染（renderSettingsMcp 是 async invoke）⇒ 断言前
+    # MCP 区块是**异步**渲染（renderSettingsMcp 是 async invoke）⇒ 断言前
     #    先等它出现（AX 快照紧跟开 tab 可能还没到）。
     def _mcp_ready():
         els = ax_elements_ext(pid)
         return els if (find_any(els, "MCP 服务器") and find_any(els, MCP_PROBE_SERVER)) else None
 
     ax = wait_until(_mcp_ready, 3.0, 0.6) or ax
+    # MCP server 行来自**异步** invoke（mcp_list）=> 开 tab 后立刻取 AX 可能还没渲染
+    # => 这里**等**它出现（上限 6s），否则会把「时序」误判成「缺陷」。
+    mcp_deadline = time.time() + 6.0
+    while time.time() < mcp_deadline and not find_any(ax, MCP_PROBE_SERVER):
+        time.sleep(0.5)
+        ax = ax_elements_ext(pid)
     mcp_head = find_any(ax, "MCP 服务器")
     mcp_name = find_any(ax, MCP_PROBE_SERVER)
     rec.step("R6 MCP 面板（MCP 区块 + server 行可见）", bool(mcp_head and mcp_name),
@@ -1223,7 +1229,7 @@ def run_r6_install(pid, wid, evid, rec, tmpd):
 
 def fill_field(pid, field, value):
     """点字段 → Cmd+A 全选 → 粘贴值（真键击事件流）。返回自证串。
-    ⚠️ 2026-10-19 对照实验（r3-repro2 [C]/[D]）：System Events `click at` 对
+    2026-10-19 对照实验（r3-repro2 [C]/[D]）：System Events `click at` 对
     WebKit textarea 可能 no-op（焦点不动、粘贴落别处）；cliclick 真鼠标同坐标有效
     ⇒ 主执行器 cliclick（人类等价物）。Cmd+A 保证幂等（清既有内容再粘）。"""
     osc = osa_raise(pid)
@@ -1272,7 +1278,7 @@ def in_window(e, rect):
 def cg_scroll(dy, dx=0):
     """真滚轮事件（像素单位）。**负 dy = 向下滚**（内容上移），正 = 向上滚。
     无 CoreGraphics ⇒ None（调用方自行降级，不假绿）。
-    ⚠️ cliclick 的 `w:` 是「等待毫秒」不是滚轮（`cliclick -h` 实测）——
+    cliclick 的 `w:` 是「等待毫秒」不是滚轮（`cliclick -h` 实测）——
     2026-10-19 前一直写 `w:0,600` 当滚轮用 ⇒ 探针从未滚动过（rp-live-12 诊断）。"""
     if _CG is None:
         return None
@@ -1412,7 +1418,7 @@ def run_r7(pid, wid, evid, rec, db):
             click_el(pid, tab)
             time.sleep(1.2)
         ax3 = ax_elements_ext(pid)
-    # 锚点取**本卡 URL 文本**（AX 几何正确）；⛔ 不用 find_any(R7_NAME) —— rp-live-13 实测
+    # 锚点取**本卡 URL 文本**（AX 几何正确）；不用 find_any(R7_NAME) —— rp-live-13 实测
     # 它先命中「可以调用的模型」区的模型行按钮（'r7probe r7/stub-model'），锚到别处。
     card_el = next((e for e in ax3 if R7_URL in text_of(e)), None)
     rec.step("R7 列表出现 r7probe（AX）", bool(card_el),
@@ -1679,7 +1685,7 @@ class Rec:
 def parse_locked(ioreg_out):
     """纯函数（selftest 夹具 M 自证）：`ioreg -n Root -d1` 文本 → True/False/None（None=没这个键）。
 
-    ⚠️ 只认 `CGSSessionScreenIsLocked`=Yes/No 这对键值；键缺失一律 None（⛔ 不得把「查不到」当「没锁」）。
+    只认 `CGSSessionScreenIsLocked`=Yes/No 这对键值；键缺失一律 None（不得把「查不到」当「没锁」）。
     """
     if not ioreg_out or "CGSSessionScreenIsLocked" not in ioreg_out:
         return None
@@ -1703,7 +1709,7 @@ def session_locked():
 
 
 def preflight(app, cli, evid):
-    """返回 (ok, why)。⛔ 任何不满足 = 测不了（退出 2），不当作通过。"""
+    """返回 (ok, why)。任何不满足 = 测不了（退出 2），不当作通过。"""
     if not Path(app).exists():
         return False, f"二进制不存在：{app}（先 cargo build -p neobot-desktop? 检查 desktop-ui）"
     if not (Path(cli).is_file() and os.access(str(cli), os.X_OK)):
@@ -1747,7 +1753,7 @@ def app_alive(pid):
 
 
 def panic_tail(evid, n=2):
-    """`app.log` 里的 panic 行（app 死亡归因用；无则 ''）。⛔ 只抄现场，不猜。"""
+    """`app.log` 里的 panic 行（app 死亡归因用；无则 ''）。只抄现场，不猜。"""
     p = Path(evid) / "app.log"
     if not p.exists():
         return ""
@@ -1771,7 +1777,7 @@ def run_live(args):
     evid = Path(args.evidence) if args.evidence else Path(tempfile.mkdtemp(prefix="nt-realprobe-"))
     rec = Rec(evid)
     tmpd = Path(tempfile.mkdtemp(prefix="nt-realprobe-data-"))
-    # ⚠️ emit_ui 守卫「缺库零发射」（main.rs：db.exists() 检查，读口不得催生库）⇒
+    # emit_ui 守卫「缺库零发射」（main.rs：db.exists() 检查，读口不得催生库）⇒
     # 全新隔离目录必须先有库文件，否则三环的遥测面全空。空文件即可：
     # NeobotStore::open 会幂等 migrate 建 schema（nt_store/mod.rs:241-251 实测）。
     (tmpd / "neobot.db").touch()
@@ -1909,7 +1915,7 @@ def run_live(args):
                      f"AX 元素 {len(ax)} 个；TA={'有' if has_ta else '无'}；地标={'有' if has_landmark else '无'}")
 
         scale = shot.w / win["w"] if win["w"] else 2.0
-        # ⚠️ 旧版此处预取 `ta`：R2 前 AX 空心 ⇒ 恒 None，R3 因此走像素回退且首击被
+        # 旧版此处预取 `ta`：R2 前 AX 空心 ⇒ 恒 None，R3 因此走像素回退且首击被
         # 窗口激活吞掉（live-4/5 实证）⇒ 已删除；R3 改为交互后重新枚举
         # （`r3_ta_now()`），AX value 回读判字。
 
@@ -1988,7 +1994,7 @@ def run_live(args):
             return next((e for e in axs if e["role"] == "AXTextArea"), None)
 
         # 点击目标：AX 真身（R2 后树已激活）优先；像素回退。
-        # ⚠️ 2026-10-19 live 实测（live-4/live-5 对账）：首击常被「窗口激活」吞掉
+        # 2026-10-19 live 实测（live-4/live-5 对账）：首击常被「窗口激活」吞掉
         # （live-4 试1 0→0、试2 才 0→232）⇒ 判据改 AX value 回读（**主题无关**：
         # 暗色主题下暗像素判字不可靠），尝试梯 ≤3（每梯 = 点击 + 粘贴 + 回读）。
         t_el = r3_ta_now()
@@ -2010,7 +2016,7 @@ def run_live(args):
         typed_ok = False
         r3_detail = ""
         for attempt in range(1, 4):
-            # ⚠️ 2026-10-19 对照实验（r3-repro2.py，A/B/C/D 四组）：
+            # 2026-10-19 对照实验（r3-repro2.py，A/B/C/D 四组）：
             #  System Events `click at` 对 WebKit 空 textarea 是 **no-op**（点击后焦点
             #  仍留在搜索框、粘贴进搜索框）——cliclick 真鼠标**同坐标**则 focus+粘贴
             #  成功（AXFocusedUIElement=AXTextArea、value 命中）。⇒ R3 主执行器改
@@ -2090,7 +2096,7 @@ def run_live(args):
 
         # 软证据：消息行是否落库（失败轮口径，不作断言）
         try:
-            # ⚠️ 列名是 text 不是 content（2026-10-19 实测踩中：Parse error 被吞成空串）
+            # 列名是 text 不是 content（2026-10-19 实测踩中：Parse error 被吞成空串）
             r = sh(["sqlite3", str(db), "select count(*) from messages where text like 'gate 自检%';"], timeout=10)
             rec.step("R3 软证据：messages 落库", True,
                      f"like rows={r.stdout.strip() or '（空）'} rc={r.returncode}"
@@ -2160,7 +2166,7 @@ def run_live(args):
         stub_r9a.kill()
         facts_n = 0
         try:
-            # ⛔ convo_id 来自应用生成的 UUID（不是用户输入）⇒ 拼进 SQL 无注入面。
+            # convo_id 来自应用生成的 UUID（不是用户输入）⇒ 拼进 SQL 无注入面。
             fr = sh(
                 ["sqlite3", str(db),
                  f"select count(*) from convo_tool_facts where convo_id='{r9_convo}';"],
@@ -2369,7 +2375,7 @@ def selftest():
         assert not red_clusters(Shot.load(pL), 400, 150, 700, 240), "灰带不得计红"
         assert not red_clusters(Shot.load(pL), 400, 245, 700, 290), "浅粉不得伪阳"
         n += 1
-        # M) 锁屏位解析（纯函数）：Yes 活态 / No 死态 / **无此键 → None**（⛔ 不得当「没锁」）
+        # M) 锁屏位解析（纯函数）：Yes 活态 / No 死态 / **无此键 → None**（不得当「没锁」）
         #    —— 夹具证 R0 前置门有牙：真锁屏字符串取自 2026-10-20 实机 `ioreg -n Root -d1`。
         locked_s = ('{"IOConsoleUsers" = ({"kCGSSessionOnConsoleKey"=Yes,"kCGSessionUserNameKey"="neo",'
                     '"CGSSessionScreenLockedTime"=1792429483,"CGSSessionScreenIsLocked"=Yes,'
