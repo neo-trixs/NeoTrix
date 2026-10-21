@@ -21,7 +21,7 @@
 use rusqlite::params;
 
 use crate::nt_error::NtBotError;
-use crate::nt_store::{FileChange, NeobotStore, PathTally};
+use crate::nt_store::{FileChange, FileChangeView, NeobotStore, PathTally};
 
 impl NeobotStore {
     /// 记一笔改动。`before`/`after` 传 `None` 即不存内容。
