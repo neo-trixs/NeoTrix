@@ -123,6 +123,28 @@
 //!   ⇒ 「最优解」的保证只在**枚举完整**时成立（撞上展开上限时不再保证最优）。
 //! - **`l.lift` 不剪枝**（它不改变签名 ⇒ 对最优解无用，但本实现仍会枚举它
 //!   ⇒ 候选列表里会出现 `lift(...)` 形态的更长项）。
+//!
+//! # 切片落格链（幻方台账 → 目标 → `implements`）
+//!
+//! 本模块除「给一个目标签名」外，还多一条入口：
+//! [`synthesize_slice`] —— 目标**来自幻方台账的切片契约**（`contract.slices`），
+//! 产物**自带机器生成的 `implements` 声明**（契约端口取自格，切片 id 取自切片）。
+//! 口径与取舍见本文件「幻方台账 → 切片目标 → `implements` 声明」一节。
+//!
+//! 这条链上的**已知缺口（如实记账）**：
+//!
+//! - **投影是名字级的**：契约串的**字段结构不被解析**
+//!   （项语言里没有记录类型）⇒ 同名不同形的记录会被当成同一个类型
+//!   ⇒ **语义等价仍需人读**（静态可核的只有结构）。
+//! - **核内那一关在切片类型名上更松**：核内 Goal 语境把「基里没声明过的名字」
+//!   当变量 ⇒ 切片契约投影出来的两个类型名在核内不是具体类型
+//!   ⇒ 收紧由**本模块**的搜索判据承担（更严 ⇒ 只可能少找，不可能放进非法项）。
+//! - **机器生成的是清单的「项 + 契约 + implements + 坐标」这一层**：
+//!   `pipeline`（真正的行为）、`selftest`、`fallback`、`cache`、`cost`、
+//!   `source_refs`、`license` 与**实例端口** `provides` **都不是合成器能产的**。
+//! - **落格声明 ≠ 语义等价**：机器生成的 `implements` 只声明
+//!   「这个实现被指派为这个切片的覆盖者」⇒ 该实现**是否真的实现了该切片的行为**
+//!   由 recipe 的 selftest + 单测 + 人读负责（ADR §4.8 已知缺口 ③ 同款）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -371,6 +393,13 @@ pub struct SynthSolution {
 impl std::fmt::Display for SynthSolution {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "synthesize: OK")?;
+        self.write_detail(f)
+    }
+}
+
+impl SynthSolution {
+    /// 报告正文（不含 `synthesize: OK` 抬头）——切片视角的包装层要复用它。
+    pub fn write_detail(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "  项: {}", self.term)?;
         writeln!(f, "  推断签名: {}", self.signature)?;
         writeln!(f, "  成本: {}", self.cost)?;
@@ -599,6 +628,13 @@ pub struct HoleReport {
 impl std::fmt::Display for HoleReport {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "synthesize: HOLE")?;
+        self.write_detail(f)
+    }
+}
+
+impl HoleReport {
+    /// 报告正文（不含 `synthesize: HOLE` 抬头）——切片视角的包装层要复用它。
+    pub fn write_detail(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "  目标签名: {} ({} -> {})", self.goal_text, self.goal_input, self.goal_output)?;
         writeln!(f, "  结论: {}", self.verdict)?;
         writeln!(f, "  边界: 描述长度预算 {}，最大深度 {}", self.budget, self.max_depth)?;
@@ -651,6 +687,16 @@ pub enum SynthError {
     GoalSyntax { message: String },
     /// 成本台账加载失败。
     LedgerLoad { path: String, message: String },
+    /// **幻方台账**加载失败（读不到 / 解析不了 / schema 不对）。
+    SquareLoad { path: String, message: String },
+    /// 格或切片不存在（**不静默跳过**：调用方必须知道它引用的落格目标没有定义）。
+    SliceNotFound { cell_id: String, slice_id: String, message: String },
+    /// 切片被台账标成**不可由 recipe 覆盖**（`recipeable: false`）。
+    SliceNotRecipeable { cell_id: String, slice_id: String },
+    /// 切片契约串**投影不出**目标签名（⇒ 本模块不臆造类型名）。
+    SliceContract { cell_id: String, slice_id: String, message: String },
+    /// 调用方显式给的目标与切片契约**不一致**。
+    GoalMismatch { cell_id: String, slice_id: String, message: String },
 }
 
 impl std::fmt::Display for SynthError {
@@ -658,6 +704,25 @@ impl std::fmt::Display for SynthError {
         match self {
             SynthError::GoalSyntax { message } => write!(f, "目标签名解析失败：{message}"),
             SynthError::LedgerLoad { path, message } => write!(f, "成本台账加载失败（{path}）：{message}"),
+            SynthError::SquareLoad { path, message } => {
+                write!(f, "幻方台账加载失败（{path}）：{message}")
+            }
+            SynthError::SliceNotFound { cell_id, slice_id, message } => write!(
+                f,
+                "幻方台账里没有 `{cell_id}` 的切片 `{slice_id}`：{message}"
+            ),
+            SynthError::SliceNotRecipeable { cell_id, slice_id } => write!(
+                f,
+                "切片 `{cell_id}/{slice_id}` 被台账标成 `recipeable: false` ⇒ 不许由 recipe 认领"
+            ),
+            SynthError::SliceContract { cell_id, slice_id, message } => write!(
+                f,
+                "切片 `{cell_id}/{slice_id}` 的契约串投影不出目标签名：{message}"
+            ),
+            SynthError::GoalMismatch { cell_id, slice_id, message } => write!(
+                f,
+                "给定目标与切片 `{cell_id}/{slice_id}` 的契约不一致：{message}"
+            ),
         }
     }
 }
@@ -1730,7 +1795,8 @@ pub fn synthesize_with_ledger(
     if let Some(best) = solutions.into_iter().next() {
         return Ok(SynthOutcome::Found(best));
     }
-    Ok(SynthOutcome::Hole(build_hole_report(basis, ledger, goal, opts)))
+    let no_extra = BTreeSet::new();
+    Ok(SynthOutcome::Hole(build_hole_report(basis, ledger, goal, &no_extra, opts)))
 }
 
 /// **合成并列出全部候选**（按成本排序）：第一个即最优解。
@@ -1753,7 +1819,22 @@ pub fn synthesize_all_with_ledger(
     goal: &str,
     opts: &SynthOptions,
 ) -> Result<Vec<SynthSolution>, SynthError> {
-    Ok(run_search(basis, ledger, goal, opts, opts.max_depth, true)?.solutions)
+    let no_extra = BTreeSet::new();
+    Ok(run_search(basis, ledger, goal, &no_extra, opts, opts.max_depth, true)?.solutions)
+}
+
+/// **目标语境下的具体类型名集合** = 基里声明过的 ∪ 目标自己声明的。
+///
+/// 为什么需要「目标自己声明的」这一项：Goal 语境下，基里**没出现过**的名字
+/// 按**类型变量**处理（核内的既有口径）⇒ 一个切片契约里的类型名
+/// （如 `AdmissionVerdict`）若不显式声明成具体类型，目标就会退化成
+/// 「任意函数」⇒ 什么项都「合得上」⇒ **假通过**。
+/// ⇒ 由切片投影把这两个名字显式声明为具体类型（**只影响找不找得到**，
+/// 不影响收不收进来 —— 核内那一关仍然是唯一权威）。
+fn goal_concrete(basis: &Basis, extra: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut out = basis.concrete_type_names();
+    out.extend(extra.iter().cloned());
+    out
 }
 
 /// 一次搜索的完整结果（候选 + 轨迹 + 缺口 + 边界命中情况）。
@@ -1778,11 +1859,12 @@ fn run_search(
     basis: &Basis,
     ledger: &CostLedger,
     goal: &str,
+    extra_concrete: &BTreeSet<String>,
     opts: &SynthOptions,
     depth: usize,
     record: bool,
 ) -> Result<RunResult, SynthError> {
-    let concrete = basis.concrete_type_names();
+    let concrete = goal_concrete(basis, extra_concrete);
     let goal_ty = parse_goal(goal, &concrete)?;
     let mut ctx = Ctx::new(basis, ledger, opts);
     // 与目标无关的缺口也要报出来（否则 `guard`/`bind` 的缺口会随目标消失）。
@@ -1862,15 +1944,16 @@ fn build_hole_report(
     basis: &Basis,
     ledger: &CostLedger,
     goal: &str,
+    extra_concrete: &BTreeSet<String>,
     opts: &SynthOptions,
 ) -> HoleReport {
-    let concrete = basis.concrete_type_names();
+    let concrete = goal_concrete(basis, extra_concrete);
     let goal_ty = parse_goal(goal, &concrete).unwrap_or_else(|_| Ty::Arrow(
         Box::new(Ty::Var("A".to_owned())),
         Box::new(Ty::Var("B".to_owned())),
     ));
     // 主搜索（拿轨迹与缺口）。
-    let primary = run_search(basis, ledger, goal, opts, opts.max_depth, true)
+    let primary = run_search(basis, ledger, goal, extra_concrete, opts, opts.max_depth, true)
         .unwrap_or_else(|_| RunResult {
             solutions: Vec::new(),
             trace: Vec::new(),
@@ -1935,7 +2018,7 @@ fn build_hole_report(
     let prunes = primary.prunes.clone();
 
     // 加一层深度再搜一遍（经验判据：深度上限切没切到真解）。
-    let deeper = run_search(basis, ledger, goal, opts, opts.max_depth + 1, false);
+    let deeper = run_search(basis, ledger, goal, extra_concrete, opts, opts.max_depth + 1, false);
     let deeper_hit = match &deeper {
         Ok(r) => !r.solutions.is_empty(),
         Err(_) => false,
@@ -2004,6 +2087,895 @@ fn build_hole_report(
         verdict,
         notes,
     }
+}
+
+// ─── 幻方台账 → 切片目标 → `implements` 声明（落格链） ───────────────────
+//
+// 「派生项真的从基长出来」这条链此前断在**目标**上：合成器只接受手写的
+// `A -> B`，而幻方台账（`nt.square/v2`）已经把契约写成**具名切片**
+// （`contract.slices`：`id`/`input`/`output`/`recipeable`）⇒ 合成器不知道
+// 自己合出来的项实现了哪个切片 ⇒ 落格时 `implements` 仍要人补。
+//
+// 本节把两头接上：
+//   ① **目标**来自切片的契约串（口径见 [`head_type_name`]）；
+//   ② **产物**自带 `implements` 声明（契约端口来自格，切片 id 来自被选中的切片）。
+//
+// # 口径：「切片契约串 → 合成目标」
+//
+// 契约串是**人写的记录型描述**（`AdmissionVerdict { admitted: bool }`），
+// **不是**类型表达式 ⇒ 解析它需要一套「记录类型」子语言（字段名 + 字段类型 +
+// 泛型 `List<Violation>`），而项语言里**没有**这个概念 ⇒ 解析了也无处安放
+// ⇒ **解析即臆造**。
+//
+// ⇒ 本节采用的口径是**名字级投影**：
+//
+// > 契约串 ⇒ 取它的**头部类型名**（`AdmissionVerdict { … }` ⇒ `AdmissionVerdict`）；
+// > 字段结构**不被解析**（不被理解 ⇒ 不被声称理解）。
+//
+// **为什么不是「由切片 id 决定目标」**：那会让目标与契约**脱钩** ——
+// 同一个 id 在台账里换了契约串，目标却不变 ⇒ 台账改了契约、合成器却按旧目标
+// 给出项 ⇒ 落格声明与真实契约不符（谎报覆盖度）。名字级投影至少让目标
+// **跟着契约串走**（契约串改 ⇒ 目标改 ⇒ 不一致会被发现）。
+//
+// **名字级投影的已知损失（如实记账）**：项语言是**按名字**判类型的 ⇒
+// 同名不同形的记录会被当成同一个类型。仓内已有一例：切片
+// `input_length_admission` 的输入是 `InputAdmission { text: String, max_length: Number }`，
+// 而 recipe `nt.input_length_gate.pure` 自己的契约输入是 `InputAdmission { text: String }`
+// —— **名字相同、字段不同** ⇒ 名字级投影分不出它们 ⇒ **语义仍需人读**。
+//
+// # 为什么契约串里的类型名必须按**具体类型**处理
+//
+// Goal 语境（核内既有口径）：基里**没出现过**的名字按**类型变量**处理 ⇒
+// `AdmissionVerdict` 会被当成变量 ⇒ 目标退化成「任意函数」⇒
+// `p.pure.kernel`（`Any -> Any`）也算「合得上」⇒ **假通过**。
+// ⇒ 本节把切片契约投影出来的两个名字**显式声明为具体类型**
+// （[`goal_concrete`]）⇒ 基里没有能产出它的 primitive 时，如实报 `Hole`。
+
+/// 幻方台账的默认相对路径（与核内 `find_basis` 同一套候选顺序）。
+const SQUARE_REL: &str = "config/capability-square.json";
+
+/// 幻方台账的 schema（契约切片的语义由它定义 ⇒ 别的 schema 不猜）。
+const SQUARE_SCHEMA: &str = "nt.square/v2";
+
+/// 台账里的一个**契约切片**（ADR §4.8 裁决二）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SliceSpec {
+    /// 切片 id（如 `input_length_admission`）。
+    pub id: String,
+    /// 输入契约串（**人写的描述**，如 `AdmissionVerdict { admitted: bool }`）。
+    pub input: String,
+    /// 输出契约串。
+    pub output: String,
+    /// 该切片能否由 recipe 覆盖（`false` ⇒ 由 legacy 承担）。
+    pub recipeable: bool,
+}
+
+/// **覆盖分区**的一条（切片 → recipe 或 legacy；ADR §4.8 裁决二）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoverageEntry {
+    /// 被认领的切片 id。
+    pub slice: String,
+    /// 认领它的 recipe 清单 id（若有）。
+    pub recipe: Option<String>,
+    /// 承担它的 legacy 可执行项 id（若有）。
+    pub legacy: Option<String>,
+}
+
+/// 幻方的一格（只投影本模块需要的字段）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellSpec {
+    /// 格 id（如 `p_g`）。
+    pub id: String,
+    /// 行坐标（`P`/`K`/`A`/`E`）。
+    pub row: String,
+    /// 列坐标（`Q`/`T`/`V`/`G`）。
+    pub col: String,
+    /// **契约端口**（ADR §4.8 裁决一：由幻方台账唯一定义，不随实现变）。
+    pub contract_port: String,
+    /// 契约切片（legacy 格还没有契约 ⇒ 为空）。
+    pub slices: Vec<SliceSpec>,
+    /// 覆盖分区。
+    pub coverage: Vec<CoverageEntry>,
+}
+
+/// **幻方台账**（只投影格 / 切片 / 覆盖；其余字段忽略）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SquareLedger {
+    /// 16 格（顺序 = 台账里的顺序）。
+    pub cells: Vec<CellSpec>,
+}
+
+impl SquareLedger {
+    /// 从指定路径载入幻方台账。
+    ///
+    /// **读不到 / 解析不了 / schema 不对 ⇒ `Err`**：绝不静默用空台账
+    /// （空台账会让「切片不存在」看起来像「台账是空的」⇒ 谎报覆盖度）。
+    pub fn load_from(path: &Path) -> Result<SquareLedger, SynthError> {
+        let text = std::fs::read_to_string(path).map_err(|e| SynthError::SquareLoad {
+            path: path.display().to_string(),
+            message: format!("读取失败: {e}"),
+        })?;
+        let doc: SquareDoc = serde_json::from_str(&text).map_err(|e| SynthError::SquareLoad {
+            path: path.display().to_string(),
+            message: format!("JSON 解析失败: {e}"),
+        })?;
+        if doc.schema != SQUARE_SCHEMA {
+            return Err(SynthError::SquareLoad {
+                path: path.display().to_string(),
+                message: format!("台账 schema 必须是 {SQUARE_SCHEMA}，实得 {:?}", doc.schema),
+            });
+        }
+        let mut cells: Vec<CellSpec> = Vec::with_capacity(doc.cells.len());
+        for c in doc.cells {
+            if c.id.trim().is_empty() {
+                return Err(SynthError::SquareLoad {
+                    path: path.display().to_string(),
+                    message: "格 id 必须非空".to_owned(),
+                });
+            }
+            if cells.iter().any(|x| x.id == c.id) {
+                return Err(SynthError::SquareLoad {
+                    path: path.display().to_string(),
+                    message: format!("格 id 重复: `{}`", c.id),
+                });
+            }
+            // **契约端口必须唯一**：机器生成 `implements` 需要它逐字确定
+            // （ADR §4.8 裁决二：`implements.contract` 逐字等于格的 `provides`）。
+            // 多于一个 ⇒ 无法确定该引用哪个 ⇒ 报错，不猜。
+            let contract_port = match c.provides.len() {
+                0 => String::new(),
+                1 => c.provides[0].clone(),
+                n => {
+                    return Err(SynthError::SquareLoad {
+                        path: path.display().to_string(),
+                        message: format!(
+                            "格 `{}` 的契约端口必须唯一（实得 {n} 个：{}）⇒ 机器生成 implements 无从下手",
+                            c.id,
+                            c.provides.join(", ")
+                        ),
+                    })
+                }
+            };
+            let mut slices: Vec<SliceSpec> = Vec::new();
+            for s in c.contract.map(|x| x.slices).unwrap_or_default() {
+                if s.id.trim().is_empty() {
+                    return Err(SynthError::SquareLoad {
+                        path: path.display().to_string(),
+                        message: format!("格 `{}` 的切片 id 必须非空", c.id),
+                    });
+                }
+                if slices.iter().any(|x: &SliceSpec| x.id == s.id) {
+                    return Err(SynthError::SquareLoad {
+                        path: path.display().to_string(),
+                        message: format!("格 `{}` 的切片 id 重复: `{}`", c.id, s.id),
+                    });
+                }
+                slices.push(SliceSpec {
+                    id: s.id,
+                    input: s.input,
+                    output: s.output,
+                    recipeable: s.recipeable,
+                });
+            }
+            let coverage = c
+                .coverage
+                .into_iter()
+                .map(|e| CoverageEntry { slice: e.slice, recipe: e.recipe, legacy: e.legacy })
+                .collect();
+            cells.push(CellSpec {
+                id: c.id,
+                row: c.row,
+                col: c.col,
+                contract_port,
+                slices,
+                coverage,
+            });
+        }
+        Ok(SquareLedger { cells })
+    }
+
+    /// 从仓内默认位置载入（`NT_CAPABILITY_SQUARE` 可覆盖路径）。
+    pub fn load() -> Result<SquareLedger, SynthError> {
+        let Some(path) = find_square_path() else {
+            return Err(SynthError::SquareLoad {
+                path: SQUARE_REL.to_owned(),
+                message: format!(
+                    "找不到幻方台账文件（已找：{SQUARE_REL}、可执行文件旁、源码树 ../../{SQUARE_REL}）；\
+                     可用环境变量 NT_CAPABILITY_SQUARE 指定绝对路径"
+                ),
+            });
+        };
+        SquareLedger::load_from(&path)
+    }
+
+    /// 按 id 取格。
+    pub fn cell(&self, id: &str) -> Option<&CellSpec> {
+        self.cells.iter().find(|c| c.id == id)
+    }
+
+    /// 按「格 id + 切片 id」取切片。
+    pub fn slice(&self, cell_id: &str, slice_id: &str) -> Option<(&CellSpec, &SliceSpec)> {
+        let cell = self.cell(cell_id)?;
+        let slice = cell.slices.iter().find(|s| s.id == slice_id)?;
+        Some((cell, slice))
+    }
+
+    /// 某切片的覆盖分区条目（谁认领了它）。
+    pub fn coverage_of(&self, cell_id: &str, slice_id: &str) -> Option<&CoverageEntry> {
+        let cell = self.cell(cell_id)?;
+        cell.coverage.iter().find(|e| e.slice == slice_id)
+    }
+}
+
+/// 查找幻方台账文件：env 显式路径 > cwd > 可执行文件旁 > 源码树。
+fn find_square_path() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("NT_CAPABILITY_SQUARE") {
+        let p = p.trim();
+        if !p.is_empty() {
+            return Some(PathBuf::from(p));
+        }
+    }
+    let mut candidates = vec![PathBuf::from(SQUARE_REL)];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join(SQUARE_REL));
+            candidates.push(dir.join("..").join(SQUARE_REL));
+        }
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(SQUARE_REL),
+    );
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// 台账文档（只取格 / 契约 / 覆盖；其余字段忽略）。
+#[derive(Debug, Deserialize)]
+struct SquareDoc {
+    #[serde(default)]
+    schema: String,
+    #[serde(default)]
+    cells: Vec<CellDoc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CellDoc {
+    id: String,
+    #[serde(default)]
+    row: String,
+    #[serde(default)]
+    col: String,
+    #[serde(default)]
+    provides: Vec<String>,
+    #[serde(default)]
+    contract: Option<CellContractDoc>,
+    #[serde(default)]
+    coverage: Vec<CoverageDoc>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct CellContractDoc {
+    #[serde(default)]
+    slices: Vec<SliceDoc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SliceDoc {
+    id: String,
+    #[serde(default)]
+    input: String,
+    #[serde(default)]
+    output: String,
+    #[serde(default)]
+    recipeable: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct CoverageDoc {
+    slice: String,
+    #[serde(default)]
+    recipe: Option<String>,
+    #[serde(default)]
+    legacy: Option<String>,
+}
+
+/// **投影口径**：契约串 → 合成目标签名。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Projection {
+    /// 契约串的**头部类型名**（记录型描述 `Name { … }` ⇒ `Name`；字段不解析）。
+    HeadTypeName,
+    /// 调用方显式给定（契约串投影不出类型名时的唯一出路；一致性由本模块校验）。
+    CallerProvided,
+}
+
+impl std::fmt::Display for Projection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Projection::HeadTypeName => write!(f, "契约串的头部类型名（名字级）"),
+            Projection::CallerProvided => write!(f, "调用方显式给定（已与契约串逐字核对）"),
+        }
+    }
+}
+
+/// **切片目标**：契约 → 合成目标的投影结果（**名字级**）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SliceGoal {
+    /// 格 id。
+    pub cell_id: String,
+    /// 切片 id。
+    pub slice_id: String,
+    /// 契约端口（= 格的 `provides[0]`；`implements.contract` 逐字取它）。
+    pub contract_port: String,
+    /// 投影口径。
+    pub projection: Projection,
+    /// 目标签名串（如 `InputAdmission -> AdmissionVerdict`）。
+    pub goal_text: String,
+    /// 输入契约串原文（留证：字段结构**未被解析**）。
+    pub contract_input: String,
+    /// 输出契约串原文。
+    pub contract_output: String,
+    /// 目标里**按具体类型处理**的名字（基里没声明过的也在内）。
+    pub concrete_names: BTreeSet<String>,
+    /// 如实披露（投影的损失、一致性是否核过）。
+    pub notes: Vec<String>,
+}
+
+impl SliceGoal {
+    /// 目标签名串（切片视角的「目标」）。
+    pub fn goal_text(&self) -> &str {
+        &self.goal_text
+    }
+}
+
+/// **`implements` 声明**（ADR §4.8 裁决二：recipe 侧声明「我实现哪个契约端口的哪个切片」）。
+///
+/// **机器生成**：契约端口来自**格**（`provides[0]`），切片 id 来自**被选中的切片**
+/// ⇒ 落格时不再需要人抄这两个值。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Implements {
+    /// 契约端口（逐字等于格的 `provides[0]`）。
+    pub contract: String,
+    /// 切片 id。
+    pub slice: String,
+}
+
+impl Implements {
+    /// **单行** JSON 片段（可直接粘进 recipe 清单的 `implements` 字段）。
+    ///
+    /// 为什么是单行：落格时人要把它**照抄**进清单 ⇒ 越短越不容易抄错；
+    /// 逐字可核性由「解析回同一份对象」保证（不是靠排版）。
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\"contract\": {}, \"slice\": {}}}",
+            json_string(&self.contract),
+            json_string(&self.slice)
+        )
+    }
+}
+
+/// **可直接落进 recipe 清单的机器生成部分**。
+///
+/// 为什么只有一部分：清单里 `pipeline`（真正的行为）、`selftest`、`fallback`、
+/// `cache`、`cost`、`source_refs`、`license`、`id`、`version`、`trust`、
+/// `provides`（**实例端口**，运行期按动词集合派生）**都不是合成器能产的**
+/// ⇒ 机器生成只覆盖「项 + 契约 + implements + 坐标」这一层。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestDraft {
+    /// `implements` 声明。
+    pub implements: Implements,
+    /// 项（核内规范化文本 ⇒ 与清单 `term` 字段同形，可直接落）。
+    pub term: String,
+    /// 用到的基元素（primitive + law；与 ADR §6.1 示例同形）。
+    pub basis_refs: Vec<String>,
+    /// 契约串（输入侧，原文）。
+    pub contract_input: String,
+    /// 契约串（输出侧，原文）。
+    pub contract_output: String,
+    /// 格的行坐标。
+    pub row: String,
+    /// 格的列坐标。
+    pub col: String,
+}
+
+impl ManifestDraft {
+    /// 清单片段（JSON 对象；只含机器能生成的字段）。
+    pub fn to_json(&self) -> String {
+        let refs = self
+            .basis_refs
+            .iter()
+            .map(|r| json_string(r))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "{{\n  \"implements\": {},\n  \"term\": {},\n  \"basis_refs\": [{}],\n  \
+             \"contract\": {{\n    \"input\": {},\n    \"output\": {}\n  }},\n  \"row\": {},\n  \"col\": {}\n}}",
+            self.implements.to_json(),
+            json_string(&self.term),
+            refs,
+            json_string(&self.contract_input),
+            json_string(&self.contract_output),
+            json_string(&self.row),
+            json_string(&self.col),
+        )
+    }
+}
+
+/// JSON 字符串字面量（最小转义；不引新依赖）。
+fn json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// **合成成功（切片视角）**：项 + 机器生成的 `implements` + 清单片段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SliceSolution {
+    /// 目标（契约 → 签名的投影结果）。
+    pub goal: SliceGoal,
+    /// 合成出的项与证据。
+    pub solution: SynthSolution,
+    /// **机器生成**的 `implements` 声明。
+    pub implements: Implements,
+    /// 可直接落进 recipe 清单的机器生成部分。
+    pub draft: ManifestDraft,
+    /// 该切片当前由谁覆盖（`coverage` 分区；已有覆盖 ⇒ 别再叠一个）。
+    pub covered_by: Option<String>,
+}
+
+impl std::fmt::Display for SliceSolution {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "synthesize: OK（切片投影）")?;
+        writeln!(
+            f,
+            "  格: {}（{}-{}）  契约端口: {}",
+            self.goal.cell_id, self.draft.row, self.draft.col, self.goal.contract_port
+        )?;
+        writeln!(f, "  切片: {}", self.goal.slice_id)?;
+        writeln!(
+            f,
+            "  目标签名: {}（投影口径：{}）",
+            self.goal.goal_text, self.goal.projection
+        )?;
+        self.solution.write_detail(f)?;
+        writeln!(f, "  implements: {}", self.implements.to_json())?;
+        if let Some(c) = &self.covered_by {
+            writeln!(f, "  注: 该切片当前由 `{c}` 覆盖（⇒ 别再叠一个实现）")?;
+        }
+        writeln!(f, "  清单片段: {}", self.draft.to_json())?;
+        for n in &self.goal.notes {
+            writeln!(f, "  注: {n}")?;
+        }
+        Ok(())
+    }
+}
+
+/// **合成失败（切片视角）**：缺口 + 「这个切片缺什么」。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SliceHole {
+    /// 目标（契约 → 签名的投影结果）。
+    pub goal: SliceGoal,
+    /// 合成器的原始缺口报告。
+    pub report: HoleReport,
+    /// 该切片当前由谁覆盖。
+    pub covered_by: Option<String>,
+}
+
+impl std::fmt::Display for SliceHole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "synthesize: HOLE（切片投影）")?;
+        writeln!(
+            f,
+            "  格: {}  契约端口: {}",
+            self.goal.cell_id, self.goal.contract_port
+        )?;
+        writeln!(f, "  切片: {}", self.goal.slice_id)?;
+        writeln!(
+            f,
+            "  目标签名: {}（投影口径：{}）",
+            self.goal.goal_text, self.goal.projection
+        )?;
+        writeln!(f, "  契约串: 输入 = `{}`", self.goal.contract_input)?;
+        writeln!(f, "          输出 = `{}`", self.goal.contract_output)?;
+        if self.report.gaps.is_empty() {
+            writeln!(f, "  这个切片缺什么: （无归类缺口）")?;
+        } else {
+            writeln!(f, "  这个切片缺什么:")?;
+            for g in &self.report.gaps {
+                writeln!(f, "    · {}", slice_gap_phrase(g))?;
+            }
+        }
+        if let Some(c) = &self.covered_by {
+            writeln!(f, "  注: 该切片当前由 `{c}` 覆盖")?;
+        }
+        self.report.write_detail(f)?;
+        for n in &self.goal.notes {
+            writeln!(f, "  注: {n}")?;
+        }
+        Ok(())
+    }
+}
+
+/// 把一条缺口翻译成**切片视角**的一句话。
+///
+/// **为什么不新增 `Gap` 类别**：既有七类已经覆盖切片视角的全部缺口
+/// （缺产出者 / 缺输入方 / 缺连接 / 缺二元组 / 缺 Evidence / 缺替换项 / 缺一族），
+/// 切片身份由 [`SliceHole`] 携带 ⇒ 新增类别只会让类别表膨胀而不增加信息。
+fn slice_gap_phrase(gap: &Gap) -> String {
+    match gap {
+        Gap::MissingProducer { ty, .. } => {
+            format!("缺一个能产出 `{ty}` 的 primitive（这个切片的输出侧没人接）")
+        }
+        Gap::MissingInput { ty, .. } => {
+            format!("缺一个能接受 `{ty}` 输入的 primitive（这个切片的输入侧没人接）")
+        }
+        Gap::MissingLaw { from, to, .. } => {
+            format!("缺一条能把 `{from}` 连到 `{to}` 的 law（两端都有能力，缺的是连接）")
+        }
+        Gap::MissingTupleInput { ty, .. } => {
+            format!("缺二元组输入的 primitive（需要 `{ty}`）")
+        }
+        Gap::MissingEvidenceProducer { ty, .. } => {
+            format!("缺产出 `{ty}` 的 primitive（`guard` 的前提）")
+        }
+        Gap::MissingSubstitution { law, .. } => {
+            format!("`{law}` 需要调用方提供替换项（基里产不出「值」）")
+        }
+        Gap::MissingFamily { signature, .. } => {
+            format!("缺一族同签名的项（至少两个不同项）：`{signature}`")
+        }
+    }
+}
+
+/// **切片合成**的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SliceOutcome {
+    /// 找到了项（附机器生成的 `implements`）。
+    Found(SliceSolution),
+    /// 没找到（附「这个切片缺什么」）。
+    Hole(SliceHole),
+}
+
+impl std::fmt::Display for SliceOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SliceOutcome::Found(s) => write!(f, "{s}"),
+            SliceOutcome::Hole(h) => write!(f, "{h}"),
+        }
+    }
+}
+
+/// **按切片合成**（生产入口）：目标来自切片的契约串，`implements` 机器生成。
+///
+/// - `square`：幻方台账（`nt.square/v2`）。
+/// - `cell_id` / `slice_id`：要落格的格与切片。
+/// - 返回 [`SliceOutcome::Found`]（项 + 机器生成的 `implements` + 清单片段）
+///   或 [`SliceOutcome::Hole`]（这个切片缺什么）。
+/// - 台账读不到 / 格或切片不存在 / 切片不可由 recipe 覆盖 / 契约串投影不出类型名
+///   ⇒ **运行期错误**（`Err`），**不静默跳过**（跳过 = 谎报覆盖度）。
+pub fn synthesize_slice(
+    basis: &Basis,
+    ledger: &CostLedger,
+    square: &SquareLedger,
+    cell_id: &str,
+    slice_id: &str,
+    opts: &SynthOptions,
+) -> Result<SliceOutcome, SynthError> {
+    synthesize_slice_inner(basis, ledger, square, cell_id, slice_id, None, opts)
+}
+
+/// **按切片合成（目标由调用方显式给定）**。
+///
+/// 什么时候用：契约串**投影不出**头部类型名时（如 `&str (untrusted text) - …`
+/// 或 `ScanReport { … } + verdict() -> …`）⇒ 本模块**不臆造**类型名 ⇒
+/// 由调用方给出目标签名，本模块只负责**校验一致性**
+/// （给定的目标两端必须逐字等于切片契约串的头部类型名 —— 若契约串投影得出来；
+/// 投影不出来时**如实披露「一致性未核」**，不假装核过）。
+pub fn synthesize_slice_with_goal(
+    basis: &Basis,
+    ledger: &CostLedger,
+    square: &SquareLedger,
+    cell_id: &str,
+    slice_id: &str,
+    goal_text: &str,
+    opts: &SynthOptions,
+) -> Result<SliceOutcome, SynthError> {
+    synthesize_slice_inner(basis, ledger, square, cell_id, slice_id, Some(goal_text), opts)
+}
+
+/// 切片合成的共同实现（目标来源二选一，其余步骤一致）。
+fn synthesize_slice_inner(
+    basis: &Basis,
+    ledger: &CostLedger,
+    square: &SquareLedger,
+    cell_id: &str,
+    slice_id: &str,
+    goal_override: Option<&str>,
+    opts: &SynthOptions,
+) -> Result<SliceOutcome, SynthError> {
+    let (cell, slice) = square.slice(cell_id, slice_id).ok_or_else(|| {
+        let message = match square.cell(cell_id) {
+            Some(c) => {
+                let ids: Vec<&str> = c.slices.iter().map(|s| s.id.as_str()).collect();
+                if ids.is_empty() {
+                    format!("格 `{cell_id}` 存在，但它还没有声明任何契约切片")
+                } else {
+                    format!("格 `{cell_id}` 的切片有：{}", ids.join(", "))
+                }
+            }
+            None => format!("台账里没有格 `{cell_id}`"),
+        };
+        SynthError::SliceNotFound {
+            cell_id: cell_id.to_owned(),
+            slice_id: slice_id.to_owned(),
+            message,
+        }
+    })?;
+    // `recipeable: false` 的切片**不许**由 recipe 认领（ADR §4.8 裁决二/四：
+    // 纯谓词覆盖不了的那类切片必须诚实留在 legacy）⇒ 先拒，再谈合成。
+    if !slice.recipeable {
+        return Err(SynthError::SliceNotRecipeable {
+            cell_id: cell_id.to_owned(),
+            slice_id: slice_id.to_owned(),
+        });
+    }
+    let goal = match goal_override {
+        Some(text) => caller_goal(cell, slice, text)?,
+        None => derive_slice_goal(cell, slice)?,
+    };
+    let covered_by = square
+        .coverage_of(cell_id, slice_id)
+        .and_then(|e| e.recipe.clone().or_else(|| e.legacy.clone()));
+
+    // 目标里的两个类型名按**具体类型**处理（否则 Goal 语境把它们当变量 ⇒
+    // 目标退化成「任意函数」⇒ 假通过）。
+    let outcome = synthesize_concrete(basis, ledger, &goal.goal_text, &goal.concrete_names, opts)?;
+    match outcome {
+        SynthOutcome::Found(sol) => {
+            let implements = Implements {
+                contract: cell.contract_port.clone(),
+                slice: slice.id.clone(),
+            };
+            let draft = ManifestDraft {
+                implements: implements.clone(),
+                term: sol.term.clone(),
+                basis_refs: merged_basis_refs(&sol),
+                contract_input: slice.input.clone(),
+                contract_output: slice.output.clone(),
+                row: cell.row.clone(),
+                col: cell.col.clone(),
+            };
+            Ok(SliceOutcome::Found(SliceSolution {
+                goal,
+                solution: sol,
+                implements,
+                draft,
+                covered_by,
+            }))
+        }
+        SynthOutcome::Hole(report) => Ok(SliceOutcome::Hole(SliceHole {
+            goal,
+            report,
+            covered_by,
+        })),
+    }
+}
+
+/// 合成（目标的具体类型名由调用方追加）。
+fn synthesize_concrete(
+    basis: &Basis,
+    ledger: &CostLedger,
+    goal: &str,
+    concrete: &BTreeSet<String>,
+    opts: &SynthOptions,
+) -> Result<SynthOutcome, SynthError> {
+    let solutions = run_search(basis, ledger, goal, concrete, opts, opts.max_depth, true)?.solutions;
+    if let Some(best) = solutions.into_iter().next() {
+        return Ok(SynthOutcome::Found(best));
+    }
+    Ok(SynthOutcome::Hole(build_hole_report(
+        basis, ledger, goal, concrete, opts,
+    )))
+}
+
+/// 契约串 → 头部类型名（**名字级投影**；字段结构不解析）。
+///
+/// 口径（唯一且可测）：
+/// - 整串是一个标识符 ⇒ 它就是头部类型名；
+/// - 整串形如 `Name { … }`（花括号配平、其后**没有别的内容**）⇒ `Name`；
+/// - 其余（`&str (untrusted text) - …`、`ScanReport { … } + verdict() -> …`、
+///   空串、括号不配平……）⇒ **投影失败**（返回 `None`）⇒ 调用方必须报错
+///   或显式给定目标，**不许**在这里编一个类型名。
+fn head_type_name(text: &str) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let bytes = t.as_bytes();
+    let first = bytes[0];
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return None;
+    }
+    let mut end = 1usize;
+    while end < bytes.len() {
+        let c = bytes[end];
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'\'' {
+            end += 1;
+        } else {
+            break;
+        }
+    }
+    let name = t[..end].to_owned();
+    let rest = t[end..].trim();
+    if rest.is_empty() {
+        return Some(name);
+    }
+    if !rest.starts_with('{') || !rest.ends_with('}') || !braces_balanced(rest) {
+        return None;
+    }
+    Some(name)
+}
+
+/// 花括号是否配平（记录型描述的边界检查）。
+fn braces_balanced(text: &str) -> bool {
+    let mut depth: i32 = 0;
+    for c in text.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
+/// 由切片契约派生目标（**名字级投影**）。
+fn derive_slice_goal(cell: &CellSpec, slice: &SliceSpec) -> Result<SliceGoal, SynthError> {
+    let input_head = head_type_name(&slice.input).ok_or_else(|| SynthError::SliceContract {
+        cell_id: cell.id.clone(),
+        slice_id: slice.id.clone(),
+        message: format!(
+            "输入契约串投影不出头部类型名：`{}`（本模块不臆造类型名 ⇒ 请改台账的契约串，\
+             或由调用方显式给定目标签名）",
+            slice.input
+        ),
+    })?;
+    let output_head = head_type_name(&slice.output).ok_or_else(|| SynthError::SliceContract {
+        cell_id: cell.id.clone(),
+        slice_id: slice.id.clone(),
+        message: format!(
+            "输出契约串投影不出头部类型名：`{}`（本模块不臆造类型名 ⇒ 请改台账的契约串，\
+             或由调用方显式给定目标签名）",
+            slice.output
+        ),
+    })?;
+    // 头部名必须是项语言里的合法类型名（否则核内那一关根本解析不了它）。
+    let empty = BTreeSet::new();
+    for name in [&input_head, &output_head] {
+        let ok = matches!(parse_ty(name, Mode::Contract, &empty), Ok(Ty::Con(ref n)) if n == name);
+        if !ok {
+            return Err(SynthError::SliceContract {
+                cell_id: cell.id.clone(),
+                slice_id: slice.id.clone(),
+                message: format!("头部类型名 `{name}` 不是项语言里的合法类型名"),
+            });
+        }
+    }
+    let mut concrete = BTreeSet::new();
+    concrete.insert(input_head.clone());
+    concrete.insert(output_head.clone());
+    Ok(SliceGoal {
+        cell_id: cell.id.clone(),
+        slice_id: slice.id.clone(),
+        contract_port: cell.contract_port.clone(),
+        projection: Projection::HeadTypeName,
+        goal_text: format!("{input_head} -> {output_head}"),
+        contract_input: slice.input.clone(),
+        contract_output: slice.output.clone(),
+        concrete_names: concrete,
+        notes: vec![
+            "目标由**契约串的头部类型名**投影而来（记录型描述的字段结构**未被解析** ⇒ 投影是名字级的）"
+                .to_owned(),
+            "这两个类型名按**具体类型**参与搜索（否则 Goal 语境会把基里没声明过的名字当变量 ⇒ 假通过）"
+                .to_owned(),
+        ],
+    })
+}
+
+/// 由调用方显式给定的目标（并**校验**与切片契约的一致性）。
+fn caller_goal(cell: &CellSpec, slice: &SliceSpec, text: &str) -> Result<SliceGoal, SynthError> {
+    // 显式目标里的名字一律按**具体类型**解析（调用方给的是类型名，不是形参）。
+    let empty = BTreeSet::new();
+    let ty = parse_ty(text, Mode::Contract, &empty).map_err(|message| SynthError::GoalSyntax {
+        message: format!("显式目标签名 `{text}` 解析失败: {message}"),
+    })?;
+    let mut concrete = BTreeSet::new();
+    collect_con_names(&ty, &mut concrete);
+    let Ty::Arrow(input, output) = ty else {
+        return Err(SynthError::GoalSyntax {
+            message: format!("显式目标签名必须是函数类型 `A -> B`，实得 `{ty}`"),
+        });
+    };
+    let mut notes: Vec<String> = Vec::new();
+    match (head_type_name(&slice.input), head_type_name(&slice.output)) {
+        (Some(in_head), Some(out_head)) => {
+            if *input != Ty::Con(in_head.clone()) || *output != Ty::Con(out_head.clone()) {
+                return Err(SynthError::GoalMismatch {
+                    cell_id: cell.id.clone(),
+                    slice_id: slice.id.clone(),
+                    message: format!(
+                        "给定目标 `{text}` 与切片契约不一致（契约串投影出的目标是 `{in_head} -> {out_head}`）"
+                    ),
+                });
+            }
+            notes.push("显式目标与切片契约的**头部类型名**逐字相符（一致性已核）".to_owned());
+        }
+        _ => {
+            notes.push(
+                "⚠️ 契约串投影不出头部类型名 ⇒ 显式目标与切片契约的一致性**未核**（只记账，不假装核过）"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(SliceGoal {
+        cell_id: cell.id.clone(),
+        slice_id: slice.id.clone(),
+        contract_port: cell.contract_port.clone(),
+        projection: Projection::CallerProvided,
+        goal_text: text.to_owned(),
+        contract_input: slice.input.clone(),
+        contract_output: slice.output.clone(),
+        concrete_names: concrete,
+        notes,
+    })
+}
+
+/// 收集类型树里的具体类型名。
+fn collect_con_names(ty: &Ty, out: &mut BTreeSet<String>) {
+    match ty {
+        Ty::Con(n) => {
+            out.insert(n.clone());
+        }
+        Ty::Var(_) => {}
+        Ty::Arrow(a, b) => {
+            collect_con_names(a, out);
+            collect_con_names(b, out);
+        }
+        Ty::Tuple(xs) => {
+            for x in xs {
+                collect_con_names(x, out);
+            }
+        }
+        Ty::Family(t) => collect_con_names(t, out),
+    }
+}
+
+/// 清单 `basis_refs` 用的基元素清单（primitive + law；与 ADR §6.1 示例同形）。
+fn merged_basis_refs(sol: &SynthSolution) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in sol.primitives.iter().chain(sol.laws.iter()) {
+        if !out.contains(r) {
+            out.push(r.clone());
+        }
+    }
+    out
 }
 
 // ─── 测试 ────────────────────────────────────────────────────────────────
@@ -2572,5 +3544,585 @@ mod tests {
         let err = corpus_gate(&dir, &basis, &ledger).expect_err("坏清单必须判红");
         assert!(!err.is_empty(), "错误消息不得为空");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ─── 切片目标 / `implements` 落格链 ───────────────────────────────────
+
+    /// **真实幻方台账**（仓内真源，schema v2）。
+    fn real_square() -> SquareLedger {
+        SquareLedger::load().expect("仓内必须存在 config/capability-square.json")
+    }
+
+    /// 仓内 cell 清单目录（环境变量优先，与既有语料门同一口径）。
+    fn manifest_dir() -> PathBuf {
+        match std::env::var_os("NT_CELL_MANIFESTS") {
+            Some(d) => PathBuf::from(d),
+            None => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cell-manifests"),
+        }
+    }
+
+    /// 造一个**内存台账**（变体测试用：仓内台账是只读真源，不能改）。
+    fn synth_square(cell_id: &str, port: &str, slices: Vec<SliceSpec>) -> SquareLedger {
+        SquareLedger {
+            cells: vec![CellSpec {
+                id: cell_id.to_owned(),
+                row: "P".to_owned(),
+                col: "G".to_owned(),
+                contract_port: port.to_owned(),
+                slices,
+                coverage: Vec::new(),
+            }],
+        }
+    }
+
+    fn slice_spec(id: &str, input: &str, output: &str, recipeable: bool) -> SliceSpec {
+        SliceSpec {
+            id: id.to_owned(),
+            input: input.to_owned(),
+            output: output.to_owned(),
+            recipeable,
+        }
+    }
+
+    /// 基里有没有能产出该具体类型的 primitive（测试用的「诚实性判据」）。
+    fn basis_has_producer(basis: &Basis, ty: &str) -> bool {
+        let empty = BTreeSet::new();
+        basis.primitives.iter().any(|p| {
+            match parse_ty(&p.output, Mode::Contract, &empty) {
+                Ok(out) => {
+                    let mut s = Subst::default();
+                    unify(&out, &Ty::Con(ty.to_owned()), &mut s).is_ok()
+                }
+                Err(_) => false,
+            }
+        })
+    }
+
+    /// 头部类型名的口径是**唯一且可测**的（投影不出来就不许猜）。
+    #[test]
+    fn 头部类型名的口径是唯一的() {
+        assert_eq!(
+            head_type_name("AdmissionVerdict { admitted: bool }"),
+            Some("AdmissionVerdict".to_owned()),
+            "记录型描述取头部类型名"
+        );
+        assert_eq!(head_type_name("Any"), Some("Any".to_owned()), "裸标识符就是类型名");
+        assert_eq!(
+            head_type_name("  MatchVerdict { match: bool }  "),
+            Some("MatchVerdict".to_owned()),
+            "首尾空白不算内容"
+        );
+        // 后面还有别的内容 ⇒ 投影不出来（不猜哪一段是类型名）。
+        assert_eq!(
+            head_type_name("ScanReport { hits: Vec<Hit> } + verdict() -> Verdict"),
+            None,
+            "带尾巴的描述投影不出来"
+        );
+        // 非标识符开头 ⇒ 投影不出来（仓内真实存在这种契约串）。
+        assert_eq!(head_type_name("&str (untrusted text) - nt_x::scan(input: &str)"), None);
+        // 花括号不配平 ⇒ 投影不出来。
+        assert_eq!(head_type_name("Foo { bar: String"), None);
+        // 空串 ⇒ 投影不出来。
+        assert_eq!(head_type_name("   "), None);
+    }
+
+    /// 切片契约能投影成目标签名（**名字级**），契约端口取自格。
+    ///
+    /// ⚠️ 期望值**从台账现读**（不写死类型名）：台账里的契约串是**别的窗口**
+    /// 也会改的活数据 ⇒ 写死类型名会让本测试在台账演进时假红。
+    #[test]
+    fn 切片契约能投影成目标签名() {
+        let square = real_square();
+        let (cell, slice) = square
+            .slice("p_g", "input_length_admission")
+            .expect("仓内必须有这个切片");
+        assert!(!cell.contract_port.is_empty(), "契约端口必须非空");
+        let goal = derive_slice_goal(cell, slice).expect("契约串必须投影得出");
+        // 期望值由**契约串自己**推出（口径 = 头部类型名）。
+        let in_head = head_type_name(&slice.input).expect("输入契约串必须投影得出");
+        let out_head = head_type_name(&slice.output).expect("输出契约串必须投影得出");
+        assert_eq!(goal.projection, Projection::HeadTypeName);
+        assert_eq!(goal.goal_text, format!("{in_head} -> {out_head}"));
+        assert!(goal.concrete_names.contains(&in_head));
+        assert!(goal.concrete_names.contains(&out_head));
+        assert_eq!(goal.contract_port, cell.contract_port);
+        // 字段结构**没有被解析**（契约串原文留着 ⇒ 投影的损失可见）。
+        assert_eq!(goal.contract_input, slice.input);
+        assert_eq!(goal.contract_output, slice.output);
+    }
+
+    /// 契约串投影不出类型名 ⇒ **运行期错误**（不许臆造，不许静默跳过）。
+    #[test]
+    fn 契约串投影不出类型名时不臆造() {
+        let square = synth_square(
+            "t_x",
+            "perception.test.v1",
+            vec![slice_spec(
+                "prose_slice",
+                "&str (untrusted text) - nt_x::scan(input: &str)",
+                "ScanReport { hits: Vec<Hit> }",
+                true,
+            )],
+        );
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let err = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "t_x",
+            "prose_slice",
+            &SynthOptions::default(),
+        )
+        .expect_err("投影不出就必须报错");
+        assert!(matches!(err, SynthError::SliceContract { .. }), "实得 {err:?}");
+    }
+
+    /// 格或切片不存在 ⇒ 运行期错误（**不静默跳过**）。
+    #[test]
+    fn 格或切片不存在时报运行期错误() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = real_square();
+        let err = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "p_g",
+            "no_such_slice",
+            &SynthOptions::default(),
+        )
+        .expect_err("不存在的切片必须报错");
+        assert!(matches!(err, SynthError::SliceNotFound { .. }), "实得 {err:?}");
+        let err2 = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "no_such_cell",
+            "input_length_admission",
+            &SynthOptions::default(),
+        )
+        .expect_err("不存在的格必须报错");
+        assert!(matches!(err2, SynthError::SliceNotFound { .. }), "实得 {err2:?}");
+    }
+
+    /// `recipeable: false` 的切片**不许**由 recipe 认领 ⇒ 合成器先拒。
+    #[test]
+    fn 不可由recipe覆盖的切片被拒绝() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = real_square();
+        let err = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "p_g",
+            "content_security",
+            &SynthOptions::default(),
+        )
+        .expect_err("recipeable=false 的切片必须被拒");
+        assert!(matches!(err, SynthError::SliceNotRecipeable { .. }), "实得 {err:?}");
+    }
+
+    /// 合成成功 ⇒ **机器生成** `implements` + 可落清单的片段。
+    #[test]
+    fn 合成成功时直接产出implements声明() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        // `Any -> Any` 是当前基里唯一能被合成的签名（9 个 primitive 全是它）。
+        let square = synth_square(
+            "t_z",
+            "perception.test.v1",
+            vec![slice_spec("any_slice", "Any", "Any", true)],
+        );
+        let outcome = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "t_z",
+            "any_slice",
+            &SynthOptions::default(),
+        )
+        .expect("投影与合成都不该报运行期错误");
+        let SliceOutcome::Found(sol) = outcome else {
+            panic!("`Any -> Any` 在当前基上必须可达");
+        };
+        assert_eq!(
+            sol.implements,
+            Implements {
+                contract: "perception.test.v1".to_owned(),
+                slice: "any_slice".to_owned()
+            },
+            "implements 必须由「格 + 切片」机器生成"
+        );
+        assert_eq!(sol.draft.term, "p.pure.kernel");
+        assert_eq!(sol.draft.basis_refs, vec!["p.pure.kernel".to_owned()]);
+        assert_eq!(sol.draft.row, "P");
+        assert_eq!(sol.draft.col, "G");
+        // 清单片段必须是合法 JSON，且 `implements` 与声明逐字相符。
+        let parsed: serde_json::Value =
+            serde_json::from_str(&sol.draft.to_json()).expect("清单片段必须是合法 JSON");
+        let im = parsed.get("implements").expect("片段必须含 implements");
+        assert_eq!(im.get("contract").and_then(|v| v.as_str()), Some("perception.test.v1"));
+        assert_eq!(im.get("slice").and_then(|v| v.as_str()), Some("any_slice"));
+    }
+
+    /// **机器生成的 `implements` 必须与仓内已落地 recipe 手写的逐字相符**
+    /// （⇒ 机器生成与人写同形 ⇒ 落格时不必再抄）。
+    #[test]
+    fn 机器生成的implements与仓内手写值逐字相符() {
+        let square = real_square();
+        let (cell, slice) = square
+            .slice("p_g", "input_length_admission")
+            .expect("仓内必须有这个切片");
+        let generated = Implements {
+            contract: cell.contract_port.clone(),
+            slice: slice.id.clone(),
+        };
+        let path = manifest_dir().join("nt.input_length_gate.pure.json");
+        let text = std::fs::read_to_string(&path).expect("仓内清单必须存在");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("清单必须是 JSON");
+        let declared = value.get("implements").expect("清单必须声明 implements");
+        assert_eq!(
+            declared.get("contract").and_then(|v| v.as_str()),
+            Some(generated.contract.as_str()),
+            "契约端口必须逐字相符"
+        );
+        assert_eq!(
+            declared.get("slice").and_then(|v| v.as_str()),
+            Some(generated.slice.as_str()),
+            "切片 id 必须逐字相符"
+        );
+        // 机器生成的 JSON 片段能被解析回同一份声明（逐字可核）。
+        let parsed: serde_json::Value =
+            serde_json::from_str(&generated.to_json()).expect("片段必须是合法 JSON");
+        assert_eq!(parsed, *declared);
+    }
+
+    /// **切片视角的 `Hole`**：基里若没有任何 primitive 产出该切片的输出类型
+    /// ⇒ 必须**如实报 Hole**，并点名这个切片缺什么（不许拿 `Any -> Any` 冒充）。
+    ///
+    /// ⚠️ 期望值**从台账现读**：输出类型名由契约串投影得出（台账是活数据）。
+    #[test]
+    fn 切片契约在当前基上如实报Hole() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = real_square();
+        let outcome = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "p_g",
+            "input_length_admission",
+            &SynthOptions::default(),
+        )
+        .expect("投影必须成功");
+        // 判据跟着基与台账走（任一变了，结论跟着变 ⇒ 测试不会假红）。
+        let (_, slice) = square
+            .slice("p_g", "input_length_admission")
+            .expect("仓内必须有这个切片");
+        let out_head = head_type_name(&slice.output).expect("输出契约串必须投影得出");
+        let has_producer = basis_has_producer(&basis, &out_head);
+        match outcome {
+            SliceOutcome::Hole(hole) => {
+                assert!(!has_producer, "基里若有产出者，报 Hole 就是谎报");
+                assert!(
+                    hole.report.gaps.iter().any(|g| matches!(g, Gap::MissingProducer { ty, .. } if *ty == out_head)),
+                    "必须指名道姓说出缺什么（期望 `{out_head}`）：{:?}",
+                    hole.report.gaps
+                );
+                // 切片视角：报告要点名切片、契约端口，并给出「这个切片缺什么」。
+                let text = hole.to_string();
+                assert!(text.contains("input_length_admission"), "{text}");
+                assert!(text.contains("perception.guard.v1"), "{text}");
+                assert!(text.contains("这个切片缺什么"), "{text}");
+            }
+            SliceOutcome::Found(sol) => {
+                assert!(has_producer, "基里没有产出者却给出项 ⇒ 假通过");
+                assert_eq!(sol.solution.signature, sol.goal.goal_text);
+            }
+        }
+    }
+
+    /// **变体**：仓里**没有任何 primitive 能产出**的类型 ⇒ 必须报 `Hole`（不是通过）。
+    #[test]
+    fn 仓里没有任何primitive能产出的类型必须报Hole() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = synth_square(
+            "t_y",
+            "perception.phantom.v1",
+            vec![slice_spec(
+                "phantom_slice",
+                "PhantomInput { text: String }",
+                "PhantomVerdict { admitted: bool }",
+                true,
+            )],
+        );
+        let outcome = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "t_y",
+            "phantom_slice",
+            &SynthOptions::default(),
+        )
+        .expect("投影必须成功（契约串是记录型）");
+        let SliceOutcome::Hole(hole) = outcome else {
+            panic!("仓里没有任何 primitive 能产出 `PhantomVerdict` ⇒ 必须报 Hole，不许通过");
+        };
+        eprintln!("=== SCRATCH HOLE REPORT ===\n{hole}");
+        let sq2 = synth_square("t_w2", "perception.live.v1", vec![slice_spec("live_slice", "Any", "Any", true)]);
+        let o2 = synthesize_slice(&basis, &ledger, &sq2, "t_w2", "live_slice", &SynthOptions::default()).expect("x");
+        if let SliceOutcome::Found(f) = o2 { eprintln!("=== SCRATCH FOUND REPORT ===\n{f}"); }
+        assert!(
+            hole.report.gaps.iter().any(|g| matches!(g, Gap::MissingProducer { ty, .. } if ty == "PhantomVerdict")),
+            "缺口必须点名 `PhantomVerdict`：{:?}",
+            hole.report.gaps
+        );
+        assert_eq!(hole.report.verdict, Verdict::Unreachable);
+    }
+
+    /// **对照夹具**：有产出者的切片必须给出项（⇒ 上一条不是「恒 Hole」的空门）。
+    #[test]
+    fn 有产出者的切片必须给出项() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = synth_square(
+            "t_w",
+            "perception.live.v1",
+            vec![slice_spec("live_slice", "Any", "Any", true)],
+        );
+        let outcome = synthesize_slice(
+            &basis,
+            &ledger,
+            &square,
+            "t_w",
+            "live_slice",
+            &SynthOptions::default(),
+        )
+        .expect("合成不该报运行期错误");
+        let SliceOutcome::Found(sol) = outcome else {
+            panic!("`Any -> Any` 在当前基上必须可达：{outcome:?}");
+        };
+        assert_eq!(sol.solution.signature, "Any -> Any");
+        assert_eq!(sol.goal.goal_text, "Any -> Any");
+    }
+
+    /// **切片语料门**的结论（可核对：真跑了几份、哪几份没有台账背书）。
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct SliceCorpusReport {
+        /// 真正跑了切片合成的清单数。
+        checked: usize,
+        /// 台账里**还没声明**对应切片的清单（**不判红**，但必须喊出来）。
+        unbacked: Vec<String>,
+    }
+
+    /// **切片语料门**：仓内已落地 recipe（带 `implements` 的那些）⇒ 用它的切片契约
+    /// 当目标跑合成 ⇒ 要么给出项（类型正确 + 描述长度不超预算），
+    /// 要么**如实报 Hole**（不许「通过」）。
+    ///
+    /// **判红的范围（为什么不是「一切不一致都判红」）**：
+    /// - `implements` 缺字段 / 契约端口与切片**不配对** / 切片 id 在多格里出现
+    ///   ⇒ **判红**（这些是清单与台账之间的真实矛盾）；
+    /// - 切片 id **台账里还没声明** ⇒ **不判红，但必须喊出来**
+    ///   （台账↔清单的对账归 `nt_square_audit.py` 那道门；共享工作树里
+    ///   「清单先落、台账后补」是常态 ⇒ 在这里判红只会制造假红）。
+    fn slice_corpus_gate(
+        dir: &Path,
+        basis: &Basis,
+        ledger: &CostLedger,
+        square: &SquareLedger,
+    ) -> Result<SliceCorpusReport, String> {
+        let opts = SynthOptions::default();
+        let mut checked = 0usize;
+        let mut unbacked: Vec<String> = Vec::new();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map_err(|e| format!("读 cell 清单目录失败: {e}"))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+            .collect();
+        files.sort();
+        for path in files {
+            let text = std::fs::read_to_string(&path)
+                .map_err(|e| format!("读 {} 失败: {e}", path.display()))?;
+            let value: serde_json::Value = serde_json::from_str(&text)
+                .map_err(|e| format!("解析 {} 失败: {e}", path.display()))?;
+            let Some(implements) = value.get("implements") else { continue; };
+            let contract = implements
+                .get("contract")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| format!("⛔ {} 的 implements 缺 contract", path.display()))?;
+            let slice_id = implements
+                .get("slice")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| format!("⛔ {} 的 implements 缺 slice", path.display()))?;
+            // 切片 id 由台账里的**哪一格**声明 ⇒ 那一格的契约端口必须与清单逐字相符。
+            let owners: Vec<&CellSpec> = square
+                .cells
+                .iter()
+                .filter(|c| c.slices.iter().any(|s| s.id == slice_id))
+                .collect();
+            match owners.len() {
+                0 => {
+                    unbacked.push(format!(
+                        "{}: 切片 `{slice_id}` 台账里还没声明（无台账背书 ⇒ 本门不判它）",
+                        path.display()
+                    ));
+                    continue;
+                }
+                1 => {
+                    let owner = owners[0];
+                    if owner.contract_port != contract {
+                        return Err(format!(
+                            "⛔ {} 声明的契约端口 `{contract}` 与切片 `{slice_id}` 所属格 `{}` 的端口 `{}` 不配对",
+                            path.display(),
+                            owner.id,
+                            owner.contract_port
+                        ));
+                    }
+                }
+                n => {
+                    return Err(format!(
+                        "⛔ {} 的切片 `{slice_id}` 在幻方台账的 {n} 格里都出现（implements 必须逐字可核 ⇒ 端口需消歧）",
+                        path.display()
+                    ));
+                }
+            }
+            let cell = owners[0];
+            let outcome = synthesize_slice(basis, ledger, square, &cell.id, slice_id, &opts)
+                .map_err(|e| format!("⛔ {} 的切片 `{slice_id}` 合成报错: {e}", path.display()))?;
+            match outcome {
+                SliceOutcome::Found(sol) => {
+                    if sol.solution.signature != sol.goal.goal_text {
+                        return Err(format!(
+                            "⛔ {} 合成出的项类型 `{}` 与切片契约 `{}` 不符",
+                            path.display(),
+                            sol.solution.signature,
+                            sol.goal.goal_text
+                        ));
+                    }
+                    if sol.solution.cost.description_length > opts.budget {
+                        return Err(format!(
+                            "⛔ {} 合成出的项描述长度 {} 超预算 {}",
+                            path.display(),
+                            sol.solution.cost.description_length,
+                            opts.budget
+                        ));
+                    }
+                    let declared = Implements {
+                        contract: contract.to_owned(),
+                        slice: slice_id.to_owned(),
+                    };
+                    if sol.implements != declared {
+                        return Err(format!(
+                            "⛔ {} 机器生成的 implements 与清单里手写的值不符",
+                            path.display()
+                        ));
+                    }
+                }
+                SliceOutcome::Hole(hole) => {
+                    if hole.report.gaps.is_empty() {
+                        return Err(format!(
+                            "⛔ {} 的切片 `{slice_id}` 报了 Hole 却没给缺口",
+                            path.display()
+                        ));
+                    }
+                }
+            }
+            checked += 1;
+        }
+        if checked == 0 {
+            return Err(
+                "⛔ 一份带 implements 的清单都没能跑切片合成（语料为空 ⇒ 门形同虚设）".to_owned(),
+            );
+        }
+        for u in &unbacked {
+            eprintln!("[nt_synth] 切片语料门跳过（台账未声明该切片）：{u}");
+        }
+        Ok(SliceCorpusReport { checked, unbacked })
+    }
+
+    #[test]
+    fn 仓内每份带implements的清单都能对着切片契约合成() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = real_square();
+        let dir = manifest_dir();
+        if !dir.is_dir() {
+            eprintln!("[nt_synth] 跳过：没有 {}（本 checkout 无 cell 清单）", dir.display());
+            return;
+        }
+        let report = slice_corpus_gate(&dir, &basis, &ledger, &square)
+            .expect("仓内带 implements 的清单必须能对着切片契约合成（或如实报 Hole）");
+        eprintln!(
+            "[nt_synth] 已对 {} 份带 implements 的清单跑过切片合成（无台账背书 {} 份）",
+            report.checked,
+            report.unbacked.len()
+        );
+    }
+
+    /// **变异证据**：切片语料门对坏清单必须判红（否则这道门是空转）。
+    #[test]
+    fn 切片语料门对坏清单必须判红() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = real_square();
+        let dir = std::env::temp_dir().join(format!("nt_synth_bad_slice_corpus_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("建临时语料目录");
+        // 坏清单 1：`implements` 缺 `slice` 字段（声明残缺 ⇒ 不可核）。
+        let missing = serde_json::json!({
+            "schema": "nt.cell/v1",
+            "id": "nt.bad.missing_slice",
+            "implements": {"contract": "perception.guard.v1"}
+        });
+        std::fs::write(
+            dir.join("nt.bad_missing.json"),
+            serde_json::to_string_pretty(&missing).expect("序列化"),
+        )
+        .expect("写坏清单");
+        // 坏清单 2：契约端口与切片**不配对**（切片属于 `perception.guard.v1`，
+        // 清单却声明 `cognition.policy.v1` ⇒ 落格声明是假的）。
+        let mismatched = serde_json::json!({
+            "schema": "nt.cell/v1",
+            "id": "nt.bad.mismatched",
+            "implements": {"contract": "cognition.policy.v1", "slice": "input_length_admission"}
+        });
+        std::fs::write(
+            dir.join("nt.bad_mismatched.json"),
+            serde_json::to_string_pretty(&mismatched).expect("序列化"),
+        )
+        .expect("写坏清单");
+
+        let err = slice_corpus_gate(&dir, &basis, &ledger, &square).expect_err("坏清单必须判红");
+        assert!(!err.is_empty(), "错误消息不得为空");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 显式目标与切片契约**不一致** ⇒ 报错（合成器只负责校验一致性）。
+    #[test]
+    fn 显式目标与切片契约不一致时报错() {
+        let basis = real_basis();
+        let ledger = real_ledger();
+        let square = real_square();
+        let err = synthesize_slice_with_goal(
+            &basis,
+            &ledger,
+            &square,
+            "p_g",
+            "input_length_admission",
+            "Foo -> Bar",
+            &SynthOptions::default(),
+        )
+        .expect_err("不一致的目标必须报错");
+        assert!(matches!(err, SynthError::GoalMismatch { .. }), "实得 {err:?}");
+    }
+
+    /// 幻方台账读不到 ⇒ 运行期错误（不静默用空台账）。
+    #[test]
+    fn 幻方台账读不到时报运行期错误() {
+        let err = SquareLedger::load_from(Path::new("/nonexistent/capability-square.json"))
+            .expect_err("台账读不到必须报错");
+        assert!(matches!(err, SynthError::SquareLoad { .. }), "实得 {err:?}");
     }
 }
