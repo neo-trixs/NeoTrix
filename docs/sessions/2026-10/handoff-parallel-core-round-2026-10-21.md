@@ -59,11 +59,22 @@
 
 ## 5. 下一步（按优先级排序）
 
-1. **反射门 8 条机器判据收口**：当前 PASS 1 / FAIL 7 ⇒ 逐条修；缺口落在别窗在途文件上的，**只报不代改**。修完把 CI 那一步的 `continue-on-error: true` 去掉改成阻断。
-2. **P4/P8 的第二层接线**：解释目前只在 `explain_action()` 里**可用**，`self_report` 还没挂解释；人格层目前只进 `reason` 与有界置信度，**不参与优先级裁决**（保守取舍，要不要更强由用户/ADR 定）。
-3. **索引新鲜度门接运行时**：目前只在本地跑；应挂到摄入调度面（`nt_ingest_loop.py`）每轮末尾，陈旧时触发一次全量兜底。
-4. **`derived` 仍为 0**：K-G 的另一半（内容级安全 / 家族分类）**纯谓词表达不了** ⇒ 需新 recipe 族或新闭集动词 ⇒ ADR 级议题，未擅自决定。
-5. **`core.hooksPath` 指向已不存在的临时目录** ⇒ 提交时门**根本没跑**（已知问题，见 `handoff-2026-10-05-authorization-audit-and-inert-defenses.md`）⇒ 本窗改为**手工跑门并把结果写进交接件**；共享工作树上恢复 `core.hooksPath` 会立刻挡住别窗提交 ⇒ 未擅自改全局配置。
+> **本轮（16:00 之后）已把后续任务与核心建议全部登记进 `TODO.yml`（131 条在账，
+> `nt_molt.py --check` OK）** ⇒ 下表「台账 id」列即接手方的入口。
+
+| # | 事项 | 台账 id | 本轮进展 |
+|---|---|---|---|
+| 1 | **反射门 8 条机器判据收口** | `reflex-gate-full-green-then-block` | R3 已由本窗修到 PASS（`5c6b2d4ce`）⇒ 现 **PASS 5 / FAIL 3**；R1/R5 红点在别窗在途文档、R6 是存量装饰符号债（`decor-noise-r6-stock-debt`）⇒ 8/8 全绿前，CI 那一步**保持** `continue-on-error: true` |
+| 2 | **P4/P8 的第二层接线** | （未登记，见下注） | 解释目前只在 `explain_action()` 里**可用**，`self_report` 还没挂解释；人格层目前只进 `reason` 与有界置信度，**不参与优先级裁决**（保守取舍，要不要更强由用户/ADR 定） |
+| 3 | **索引新鲜度门接运行时** | （别窗在途，不重复登记） | 已核实别窗正在 `nt_ingest_loop.py` 里做（四态 ＋ 独立失败类 ＋ 冷却抑制 ＋ 复用既有入口）⇒ 本窗**不重复实现** |
+| 4 | **`derived` 仍为 0** | （既有 ADR 已裁决，不重复登记） | 裁决四 ＋ §4.8 ＋ K-G hybrid 记录已写明「不靠收窄契约造 derived」⇒ 再开条件＝格端口与 recipe `provides` 逐字相同 |
+| 5 | **`core.hooksPath` 指向已不存在的临时目录** | （已有条目，不重复登记） | 提交时门**根本没跑** ⇒ 本窗改手工跑门并把结果写进交接件；共享工作树上恢复它会立刻挡住别窗提交 ⇒ 未擅自改全局配置 |
+| 6 | **核心建议 A：门判的数据必须与真正被读的那份同源** | `gate-data-sameness-selfcheck` | 本轮已修一处假保证（撤回 `--staged` 版归属门）⇒ 剩下的是把这条判据**推广到仓内所有 index/工作树类门** |
+| 7 | **核心建议 B：接线类判据要能指出可达条件** | `wired-criterion-reachability-condition` | 本轮已修 R3 的一处假接线 ⇒ 剩下的是把「可达条件 ＋ 变异探针」写进 R3 判据 |
+
+> 注：第 2 项「P4/P8 第二层接线」**未登记进 TODO** —— 它是**取舍**（保守 vs 更强），
+> 属用户/ADR 裁决范围 ⇒ 按「不擅自决定」留在此表，等裁决后再入台账。
+
 
 ## 6. 阻塞点
 
@@ -284,6 +295,9 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
 | `630589f94` | `docs(lessons)` L10「有调用点 ≠ 那条路径会被走到」 | 归属门 rc=0 |
 | `c6ac414ae` | `docs(handoff)` 本交接件 §9/§10 ＋ 重新 stamp | 归属门 rc=0（2 文件：md ＋ attest） |
 | `fe22e1119` | `feat(crystal)` R3 生产接线 ＋ 假接线修复（5 个 .rs） | 归属门 rc=0（declared=5、commit_files=5、undeclared=0） |
+| `b06802942` | `docs(todo)` 登记 LayerFS 吸收带来的 2 条延期缺口 | 生存检查：两条在 HEAD 各 1 条 |
+| `a629afc84` | `docs(todo)` 登记后续任务 2 条 ＋ 核心建议 2 条（并把同族证据追加进既有条目 `full-lib-green-evidence`） | 生存检查：4 条在 HEAD 各 1 条；`nt_molt.py --check` ⇒ 131 条在账 |
+| `31c05781d` | `docs(lessons)` L11（长构建交 cron ＋ 自 expiry ＋「跑不完」要写成「跑不完」）＋ L12（撞名时比谁的设计更强 ⇒ 该让位就让位） | 归属门 rc=0 |
 
 ### 9.11 复算的**诚实状态**（不是「已验」）
 
@@ -294,10 +308,15 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   `launchctl submit` 作业**全部被杀**，一次编译（`neotrix` 大 crate，机器负载 30+ 时
   需 30~60 分钟）永远跑不完 ⇒ 改用**cron 拉起**（与别窗 `nt_build_runner.sh` 同模式）：
   - 入口：`$TMPDIR/opencode/nt_r3_verify_runner.sh`（幂等闸：已有同 target 的 cargo
-    在跑就退出；完成闸：出结果后不再重编）。
-  - cron 行：`* * * * * /bin/zsh $TMPDIR/opencode/nt_r3_verify_runner.sh`。
-  - 日志：`$TMPDIR/opencode/nt_r3_verify.log`；完成标记：`$TMPDIR/opencode/nt_r3_verify.done`。
-  - ⛔ **收工时必须删掉这条 cron 行**（本窗自建，不留给下个窗口）。
+    在跑就退出；完成闸：出结果后不再重编；另带 2h 自 expiry）。
+  - **收工状态（2026-10-21 本窗已执行）**：cron 行**已删**（`crontab -l | grep -v
+    nt_r3_verify | crontab -`）⇒ 机器上**不再有本窗的全局痕迹**；
+    复算作业**已主动停止**（单 job 也只拿到 ~8~9% CPU，继续跑只会占着机器）。
+  - 留证：`$TMPDIR/opencode/nt_r3_verify_stopped.log`（停机时的日志）、
+    `$TMPDIR/opencode/nt_r3_verify_linkfail.log`（首次链接 SIGKILL 的日志）。
+  - **要重跑时**：`bash plugins/scripts/ops/nt_test_lib.sh`（单 job、关增量、
+    `--test-threads=1`）＋ **机器空闲时**（内存余量 >30%）⇒ 链接才不会被杀；
+    或直接看 CI（ci.yml 的 test job 跑 `cargo test --lib -p neotrix`）。
 - 手工类型审计（已做，结论：应能编译）：`from_consciousness` 全仓**仅 1 个调用点**
   （签名从值改引用不破别人）· `save(&self)` 用 UFCS 调用合法 · `CrystalState::exists()`
   新名无冲突 · 新增字段的 `capabilities/attention_focus/current_goal` 类型均为 `Clone`
@@ -311,9 +330,9 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
     `nt_reflex_gate.py` 的 `R3_TARGETS`）⇒ 「改签名不破别人」成立。
   - `FullRefineReport` 的字面量构造点：`rg -F 'FullRefineReport {'` ⇒ 仅 `engine.rs` 一处
     ⇒ 新增两个字段不漏改别处。
-- ⇒ **接手方第一件事**：读 `$TMPDIR/opencode/nt_r3_verify.log` 末行
-  （`EXIT=0` ⇒ `cargo test -p neotrix --lib nt_crystal_core` 的结果在紧邻的
-  `test result:` 行）⇒ 若非 0，按日志里的失败用例修（改动应只在晶体域 5 个文件里）。
+- ⇒ **接手方第一件事**：**看 CI**（ci.yml 的 test job 跑 `cargo test --lib -p neotrix`）
+  ⇒ 那里是全量绿的权威证据；本窗的复算**已主动停止**（见下）⇒ 不要再等
+  `$TMPDIR/opencode/nt_r3_verify.log` 的结果（作业已停、日志是停机快照）。
 - **已取得的一条硬证据（本轮实测）**：第一次复算**没有出现任何 `error[E…]`**
   ⇒ rustc 的**类型检查阶段已通过**（整 crate）⇒ **本窗 5 个文件的类型改动可编译**；
   随后的失败是 `process didn't exit successfully` ＋ `error: could not compile`，
@@ -328,28 +347,26 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   ⇒ 按 AGENTS.md「**CI 承担全量**（ci.yml 的 test job 已跑 `cargo test --lib -p neotrix`）
   ⇒ 本机不必硬扛全量」，**本窗以「类型检查已过 ＋ 单测交 CI」收口**，不把「跑不完」
   说成「跑过」。
-  - 验证作业**自带 2 小时自 expiry**：超过 2h 仍未出结果 ⇒ runner 主动删掉**自己那条
-    cron 行** ⇒ 不留永久全局痕迹。
-  - 产物路径：日志 `$TMPDIR/opencode/nt_r3_verify.log`、完成标记
-    `$TMPDIR/opencode/nt_r3_verify.done`、起算时间 `$TMPDIR/opencode/nt_r3_verify.start`。
-  - ⛔ **本窗遗留的全局痕迹**（必须由接手方清）：`crontab` 里那行
-    `* * * * * /bin/zsh $TMPDIR/opencode/nt_r3_verify_runner.sh`（自 expiry 会删，
-    但**别等它**：接手方读完日志后请直接 `crontab -l | grep -v nt_r3_verify | crontab -`）。
-  - ⛔ **遗留的 worktree ＋ target**（本窗自建，验证用）：`$TMPDIR/nt_r3_verify2`
-    （干净检出 `f51f26687` ＋ 本窗 5 个文件）＋ `$TMPDIR/nt_r3_target`（约 2 G 构建产物）。
-    清理口径（⛔ 不手删 worktree）：先 `git -C $TMPDIR/nt_r3_verify2 checkout -- .`
-    还原那 5 个文件（内容与主树一致，无丢失）⇒ 再
-    `sh plugins/scripts/ops/nt_worktree_prune_one.sh "$TMPDIR/nt_r3_verify2" --now`
-    ⇒ 产物目录 `$TMPDIR/nt_r3_target` 可直接删（纯构建产物）。
+  - **收工处置（已完成，2026-10-21）**：复算作业**已停止**（`pkill` ＋ cron 行已删）
+    ⇒ 机器上**不留本窗的全局痕迹**；`$TMPDIR/nt_r3_verify2` 已**还原并按门回收**
+    （`git checkout -- .` ⇒ `nt_worktree_prune_one.sh --now`）；`$TMPDIR/nt_r3_target`
+    （2.5 G 纯构建产物）**已删** ⇒ **本窗自建的东西已全部清空**。
+  - 留证（只读、不占空间）：`$TMPDIR/opencode/nt_r3_verify_stopped.log`、
+    `$TMPDIR/opencode/nt_r3_verify_linkfail.log`、runner 脚本
+    `$TMPDIR/opencode/nt_r3_verify_runner.sh`（**不再有 cron 行指向它**）。
 
 ## 10. 本轮 worktree 与清理
 
 | 名称 | 位置 | 用途 | 去向 |
 |---|---|---|---|
-| `nt_r3_verify` | `$TMPDIR/nt_r3_verify` | 干净检出 `907b43ad3`（发现 HEAD 坏） | 走 `nt_worktree_gate.sh prune-one` 收 |
-| `nt_r3_verify2` | `$TMPDIR/nt_r3_verify2` | 干净检出 `f51f26687` ＋ 本窗 4 文件 | 同上 |
-| `nt_r3_target` | `$TMPDIR/nt_r3_target` | 隔离 target（1.7 G） | 随 worktree 一起清 |
+| `nt_r3_verify` | `$TMPDIR/nt_r3_verify` | 干净检出 `907b43ad3`（发现 HEAD 坏） | **已回收**（还原文件 ⇒ `nt_worktree_prune_one.sh --now`） |
+| `nt_r3_verify2` | `$TMPDIR/nt_r3_verify2` | 干净检出 `f51f26687` ＋ 本窗 5 文件 | **已回收**（同上，收工时执行） |
+| `nt_r3_target` | `$TMPDIR/nt_r3_target` | 隔离 target（峰值 2.5 G） | **已删**（纯构建产物） |
 
-⛔ 手删目录禁止；`nt_pet_verify*` 等是别窗的，不碰。
+⇒ **本窗自建的 worktree / target / cron 行已全部清空**（cron 行 0、worktree 0、产物 0）⇒
+机器上**不留本窗的全局痕迹**。
+⛔ 手删目录禁止（本窗走的是门：`nt_worktree_prune_one.sh`）；`nt_pet_verify*` /
+`nt_r3_fp` / `nt_cache_verify` 等是别窗的，**不碰**。
+
 
 
