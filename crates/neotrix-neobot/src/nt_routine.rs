@@ -7,11 +7,27 @@
 //! - 15min 地板（模型哄不住地板）。
 //! - 10 连败自停（此处记 error 列 + 审计）。
 //! - 最多 20 个启用例行、指令 2000 字上限。
+//! - 租约式可恢复（2026-10-21）：后台例行带**租约 + 执行记录** ⇒ worker 中途
+//!   崩溃后重跑**不重复执行**同一轮；租约到期可接管（不会永久锁死）。
 //!
 //! 不取：cron 表达式（无 cron 依赖，用 interval_secs）、channel 通知、
 //! 多租户 owner（owner 为自由串，单机座位）。
+//!
+//! 租约这一节的已知缺口（写在这里，免得下一个读代码的人以为它更完备）：
+//! - **手动单发不取租约**：[`fire_routine`] 是裸执行（CLI `routine fire` 走它）
+//!   ⇒ 人为在 daemon 跑的同时手动 fire，仍可能与 daemon 重复执行同一轮。
+//! - **过期接管本身允许重复**：租约到期后的接管会重跑这一轮（否则崩溃就把
+//!   它永久锁死）⇒ 「不重复执行」的保证只在租约有效期内成立。
+//! - **turn 跑完、标记未写的窗口**：完成标记与排期推进不是原子的 ⇒ 崩在两者
+//!   之间时该轮可能再跑一次（记录会留在文件里：已跑完但没标完成）。
+//! - **单文件无跨进程锁**：租约文件是「读-改-写」，两个 worker 同时取租约可能
+//!   互相覆盖 ⇒ 同机多 worker 仍要靠 [`DaemonGuard`] 的 pidfile 挡住。
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
 use crate::nt_config::NeobotConfig;
 use crate::nt_engine::EngineAdapter;
@@ -64,6 +80,11 @@ pub fn read_firing(text: &str) -> Option<String> {
 
 /// 跑一次到期 firing：取例行 → 帧包装 → 走一轮本地 turn → 落结果。
 /// 返回 `(TurnStatus, 是否本次致禁用)`。
+///
+/// **这是裸执行**（不取租约）：后台 worker 走 [`fire_routine_leased`] /
+/// [`sweep_routines`]（那两条带租约）。手动单发（CLI `routine fire`）刻意保持
+/// 裸执行 —— 人明确要现在跑一次，不该被「上一轮已完成」的记录挡住；代价是它与
+/// daemon 并发时仍可能重复执行（已知缺口，见模块文档末段）。
 pub fn fire_routine(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -71,6 +92,14 @@ pub fn fire_routine(
     name: &str,
     now_epoch: i64,
 ) -> Result<(TurnStatus, bool), NtBotError> {
+    let routine = load_routine(store, name)?;
+    let status = run_routine_turn(store, config, engine, &routine)?;
+    let disabled = record_routine_result(store, &routine.name, now_epoch, status)?;
+    Ok((status, disabled))
+}
+
+/// 取例行（不存在 / 已禁用 ⇒ Err；错误文案与旧实现逐字一致）。
+fn load_routine(store: &NeobotStore, name: &str) -> Result<Routine, NtBotError> {
     let routine = store
         .list_routines()?
         .into_iter()
@@ -79,10 +108,23 @@ pub fn fire_routine(
     if routine.disabled != 0 {
         return Err(NtBotError::Store(format!("routine '{name}' is switched off")));
     }
+    Ok(routine)
+}
+
+/// 跑一轮本地 turn（帧包装 → 会话 → turn），**不**落结果。
+///
+/// 落结果的时机由调用方决定（租约版要先写完成标记再推排期，见
+/// [`fire_routine_leased`]）。
+fn run_routine_turn(
+    store: &NeobotStore,
+    config: &NeobotConfig,
+    engine: &dyn EngineAdapter,
+    routine: &Routine,
+) -> Result<TurnStatus, NtBotError> {
     let framed = frame_firing(&routine.instruction);
-    let title = format!("routine: {name}");
+    let title = format!("routine: {}", routine.name);
     // 例行归属稳定会话（同名 routine 共用 `routine:<name>` 群组，不刷屏）。
-    let convo_title = format!("routine:{name}");
+    let convo_title = format!("routine:{}", routine.name);
     let convo_id = match store
         .list_conversations()?
         .into_iter()
@@ -91,16 +133,26 @@ pub fn fire_routine(
         Some(c) => c.id,
         None => store.create_conversation("group", &convo_title, &[])?,
     };
-    let status = crate::nt_agent::run_local_turn_as(
+    crate::nt_agent::run_local_turn_as(
         store,
         config,
         engine,
         crate::nt_policy::Actor::Routine,
-        &routine_actor(name),
+        &routine_actor(&routine.name),
         &title,
         &framed,
         Some(&convo_id),
-    )?;
+    )
+}
+
+/// 落一次 firing 结果：成功清零失败数 / 失败 +1（疲劳律），并推排期。
+/// 返回「这次是否因此被禁用」。
+fn record_routine_result(
+    store: &NeobotStore,
+    name: &str,
+    now_epoch: i64,
+    status: TurnStatus,
+) -> Result<bool, NtBotError> {
     let ok = status == TurnStatus::Done;
     let error = if ok {
         None
@@ -113,11 +165,14 @@ pub fn fire_routine(
         .into_iter()
         .find(|r| r.name == name)
         .ok_or_else(|| NtBotError::Store(format!("routine '{name}' vanished")))?;
-    Ok((status, after.disabled != 0))
+    Ok(after.disabled != 0)
 }
 
 /// sweep 一次：取出到期例行逐个 fire，返回 `(fired, disabled_now)` 明细。
 /// engine 失败（spawn 不起等）记一次失败，不中断后续例行。
+///
+/// **租约**：走 [`fire_routine_leased`] ⇒ 崩溃残留的租约会挡住同一轮重跑
+/// （不重复执行），被跳过的例行**不进**返回表（它这一轮没执行，也不记失败）。
 /// **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
 /// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
 /// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「不要逐轮装载」的理由）。
@@ -128,9 +183,17 @@ pub fn sweep_routines(
     now_epoch: i64,
 ) -> Result<Vec<(String, TurnStatus, bool)>, NtBotError> {
     let mut out = Vec::new();
+    let holder = default_lease_holder();
     for routine in store.due_routines(now_epoch)? {
-        match fire_routine(store, config, engine, &routine.name, now_epoch) {
-            Ok((status, disabled)) => out.push((routine.name, status, disabled)),
+        match fire_routine_leased(store, config, engine, &routine.name, now_epoch, &holder) {
+            Ok(RoutineFireOutcome::Ran { status, disabled }) => {
+                out.push((routine.name, status, disabled));
+            }
+            Ok(RoutineFireOutcome::Skipped { reason }) => {
+                // 跳过 = 这一轮**没执行**（别人在跑 / 已完成 / 记录读不出来）
+                // ⇒ 不记失败、不进结果表（否则会把「没跑」误报成「跑挂了」）。
+                log::info!("routine '{}' skipped this round: {reason:?}", routine.name);
+            }
             Err(err) => {
                 let msg = err.to_string();
                 // engine 起不来也记一次失败（疲劳律照转），不中断后续例行。
@@ -362,14 +425,434 @@ pub fn run_routine_daemon(
     }
 }
 
+// ── 租约式可恢复（2026-10-21）────────────────────────────────────────────
+//
+// 缺口（TODO 条目 `neobot-background-lease-recovery`）：后台例行没有「租约式
+// 可恢复」—— worker 中途崩溃后重跑，**同一轮可能被执行两遍**。
+// 根因：例行排期（`next_run_at`）只在 `record_routine_run` 里推进，而那一步在
+// turn **之后** ⇒ 崩在 turn 与 record 之间时排期没动，重跑必然重做这一轮。
+//
+// 这里补两件东西（OpenMuse「SQL 租约 + 中断标记」的单机文件版）：
+// - **租约**（`<data_dir>/routine-lease.json`）：这一轮归谁跑、跑到什么时候为止。
+//   租约**有到期语义** ⇒ worker 崩了不会把这一轮永久锁死（到期后可接管）。
+// - **执行记录**（同一文件里的完成标记）：这一轮**确认跑完** ⇒ 绝不重跑。
+//
+// 两条纪律：
+// - **时间一律从参数进**（`now`），判定函数是**纯函数** ⇒ 可单测，不依赖墙上时钟。
+// - **保守方向**：记录读不出来（文件损坏）⇒ 这一轮**不跑**（宁可停一轮，
+//   也不重复执行）；反过来「读不出来就当没有租约」正是重复执行的来源。
+
+/// 租约文件名（放在 data_dir 下，与 daemon pidfile 同级）。
+pub const ROUTINE_LEASE_FILE: &str = "routine-lease.json";
+
+/// 租约窗口秒（30min）。
+///
+/// 取 30min 的理由：turn 可能跑很久（模型调用 + 工具），窗口太短会**中途**
+/// 过期被别人接管 ⇒ 反而制造重复执行。代价：崩溃后最多 30min 内不重跑
+/// （到期即可接管 ⇒ 不会永久锁死）。
+pub const ROUTINE_LEASE_SECS: i64 = 30 * 60;
+
+/// 租约文件格式版本（改结构时 +1；缺字段按默认读，兼容旧文件）。
+pub const ROUTINE_LEASE_VERSION: u32 = 1;
+
+/// 一个任务槽位的租约 + 执行记录（一条 = 一个槽位）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutineLeaseEntry {
+    /// 任务标识（槽位 id）：`routine:<name>#<slot_epoch>`。
+    #[serde(default)]
+    pub task: String,
+    /// 租约持有者（`pid:<n>` 或调用方给的 id）；释放后为空。
+    #[serde(default)]
+    pub holder: Option<String>,
+    /// 租约到期时间（epoch 秒）。
+    #[serde(default)]
+    pub expires_at: i64,
+    /// 本次尝试开始时间（epoch 秒）。
+    #[serde(default)]
+    pub started_at: i64,
+    /// 该槽位累计尝试次数（每次取租约 +1；接管算一次新尝试）。
+    #[serde(default)]
+    pub attempts: i64,
+    /// 完成标记（epoch 秒）：有值 = 这一轮**确认跑完** ⇒ 不再重跑。
+    #[serde(default)]
+    pub completed_at: Option<i64>,
+    /// 完成那次是否成功（`completed_at` 为空时无意义）。
+    #[serde(default)]
+    pub ok: Option<bool>,
+    /// 完成那次的错误说明（成功时为空）。
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// 租约文件（一文件多任务；`entries` 按任务 id 索引）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutineLeaseFile {
+    /// 格式版本。
+    #[serde(default)]
+    pub version: u32,
+    /// 任务 id → 租约 / 执行记录。
+    #[serde(default)]
+    pub entries: BTreeMap<String, RoutineLeaseEntry>,
+}
+
+/// 租约判定（纯函数 [`lease_decision`] 的产物）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaseDecision {
+    /// 没有记录 ⇒ 可以取租约并执行。
+    Fresh,
+    /// 已有完成标记 ⇒ 这一轮**不重复执行**。
+    Completed,
+    /// 租约仍有效（别人在跑，或上次崩溃但租约还没到期）⇒ 现在不执行。
+    Held,
+    /// 租约已到期 ⇒ 可以**接管**重跑（不会永久锁死）。
+    Expired,
+}
+
+/// 租约是否已到期（**纯函数**：时间从参数进，不取墙上时钟）。
+///
+/// 边界语义：有效期是 `[started_at, expires_at)` ⇒ `now == expires_at`
+/// 判为**已到期**（到期那一刻起租约不再有效）。
+pub fn lease_expired(expires_at: i64, now: i64) -> bool {
+    now >= expires_at
+}
+
+/// 对已有记录做判定（**纯函数**：时间从参数进，不取墙上时钟）。
+///
+/// 判定顺序（先到先判）：
+/// 1. 有完成标记 ⇒ `Completed`（这一轮跑过了 ⇒ 不重复执行）；
+/// 2. 租约已到期 ⇒ `Expired`（可接管重跑）；
+/// 3. 其余 ⇒ `Held`（现在不执行）。
+pub fn lease_decision(entry: Option<&RoutineLeaseEntry>, now: i64) -> LeaseDecision {
+    match entry {
+        None => LeaseDecision::Fresh,
+        Some(entry) => {
+            if entry.completed_at.is_some() {
+                LeaseDecision::Completed
+            } else if lease_expired(entry.expires_at, now) {
+                LeaseDecision::Expired
+            } else {
+                LeaseDecision::Held
+            }
+        }
+    }
+}
+
+/// 任务槽位 id：`<name>#<slot_epoch>`（`slot_epoch` = 这一轮的排期时刻）。
+///
+/// 用「例行名 + 该轮排期时刻」当身份：排期每轮推进 ⇒ 下一轮是新槽位（正常
+/// 重复执行），而同一轮的重跑是同一槽位（⇒ 被完成标记/租约挡住）。
+pub fn routine_slot_id(name: &str, slot_epoch: i64) -> String {
+    format!("routine:{name}#{slot_epoch}")
+}
+
+/// 租约文件路径（`<data_dir>/routine-lease.json`）。
+pub fn routine_lease_path(data_dir: &Path) -> PathBuf {
+    data_dir.join(ROUTINE_LEASE_FILE)
+}
+
+/// 默认租约持有者标识（同机多 worker 靠它区分）。
+pub fn default_lease_holder() -> String {
+    format!("pid:{}", std::process::id())
+}
+
+/// 读租约文件。
+///
+/// 文件不存在 ⇒ 空文件（首次运行）。文件损坏 ⇒ `Err`（**不**当成空）：
+/// 记录读不出来时若当「没有租约」，下一次就会重复执行 —— 保守方向是停一轮。
+pub fn read_lease_file(path: &Path) -> Result<RoutineLeaseFile, NtBotError> {
+    let raw = match std::fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(empty_lease_file()),
+        Err(err) => return Err(NtBotError::Io(format!("read lease file: {err}"))),
+    };
+    if raw.trim().is_empty() {
+        return Ok(empty_lease_file());
+    }
+    let mut file: RoutineLeaseFile = serde_json::from_str(&raw)
+        .map_err(|err| NtBotError::Codec(format!("lease file parse: {err}")))?;
+    if file.version == 0 {
+        file.version = ROUTINE_LEASE_VERSION;
+    }
+    Ok(file)
+}
+
+/// 写租约文件（**原子**：先写同目录临时文件再 rename）。
+///
+/// 原子写是为了让「worker 崩在写文件中间」不会留下半截 JSON —— 半截 JSON
+/// 读出来是损坏，而损坏 ⇒ 保守跳过（可用性受损，但不会重复执行）。
+pub fn write_lease_file(path: &Path, file: &RoutineLeaseFile) -> Result<(), NtBotError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let body = serde_json::to_string_pretty(file)?;
+    let mut tmp_name = path.as_os_str().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = PathBuf::from(tmp_name);
+    std::fs::write(&tmp, body.as_bytes())?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// 空租约文件（首次运行时的内容）。
+fn empty_lease_file() -> RoutineLeaseFile {
+    RoutineLeaseFile {
+        version: ROUTINE_LEASE_VERSION,
+        entries: BTreeMap::new(),
+    }
+}
+
+/// 取租约（写盘）。
+///
+/// 判定 `Fresh` / `Expired` ⇒ 记一次尝试（`attempts+1`、写持有者与到期时间）
+/// 并落盘，返回该判定。
+/// 判定 `Held` / `Completed` ⇒ **不动文件**，返回该判定（调用方据此跳过）。
+pub fn lease_acquire(
+    path: &Path,
+    task: &str,
+    holder: &str,
+    now: i64,
+    ttl_secs: i64,
+) -> Result<LeaseDecision, NtBotError> {
+    let mut file = read_lease_file(path)?;
+    let decision = lease_decision(file.entries.get(task), now);
+    match decision {
+        LeaseDecision::Held | LeaseDecision::Completed => return Ok(decision),
+        LeaseDecision::Fresh | LeaseDecision::Expired => {}
+    }
+    let ttl = ttl_secs.max(1);
+    let entry = file
+        .entries
+        .entry(task.to_owned())
+        .or_insert_with(|| RoutineLeaseEntry {
+            task: task.to_owned(),
+            holder: None,
+            expires_at: 0,
+            started_at: now,
+            attempts: 0,
+            completed_at: None,
+            ok: None,
+            error: None,
+        });
+    entry.task = task.to_owned();
+    entry.holder = Some(holder.to_owned());
+    entry.expires_at = now.saturating_add(ttl);
+    entry.started_at = now;
+    entry.attempts = entry.attempts.saturating_add(1);
+    // 接管 = 新的一次尝试 ⇒ 旧的完成标记不该留着（否则「接管重跑」会被读成
+    // 「已完成」）。判定里 `Completed` 优先，正常路径这里本来就是空的。
+    entry.completed_at = None;
+    entry.ok = None;
+    entry.error = None;
+    prune_lease_entries(&mut file);
+    write_lease_file(path, &file)?;
+    Ok(decision)
+}
+
+/// 写完成标记 + 释放租约（写盘）。
+///
+/// 释放的是「持有权」，**不是**「记录」：完成标记留在文件里 ⇒ 这一轮之后任何
+/// 重跑都能看到「已跑完」⇒ 不重复执行。
+pub fn lease_complete(
+    path: &Path,
+    task: &str,
+    now: i64,
+    ok: bool,
+    error: Option<&str>,
+) -> Result<(), NtBotError> {
+    let mut file = read_lease_file(path)?;
+    let entry = file
+        .entries
+        .entry(task.to_owned())
+        .or_insert_with(|| RoutineLeaseEntry {
+            task: task.to_owned(),
+            holder: None,
+            expires_at: 0,
+            started_at: now,
+            attempts: 0,
+            completed_at: None,
+            ok: None,
+            error: None,
+        });
+    entry.task = task.to_owned();
+    entry.completed_at = Some(now);
+    entry.ok = Some(ok);
+    entry.error = error.map(str::to_owned);
+    // 释放：持有者清空 + 租约立即到期（不再挡住别人）。
+    entry.holder = None;
+    entry.expires_at = now;
+    prune_lease_entries(&mut file);
+    write_lease_file(path, &file)?;
+    Ok(())
+}
+
+/// 释放租约但**不**写完成标记（这次尝试没跑成 ⇒ 下一轮可以接管重跑）。
+pub fn lease_release(path: &Path, task: &str, now: i64) -> Result<(), NtBotError> {
+    let mut file = read_lease_file(path)?;
+    let Some(entry) = file.entries.get_mut(task) else {
+        return Ok(());
+    };
+    entry.holder = None;
+    entry.expires_at = now;
+    prune_lease_entries(&mut file);
+    write_lease_file(path, &file)?;
+    Ok(())
+}
+
+/// 读一条记录（没有 ⇒ None）。
+fn read_lease_entry(path: &Path, task: &str) -> Result<Option<RoutineLeaseEntry>, NtBotError> {
+    Ok(read_lease_file(path)?.entries.get(task).cloned())
+}
+
+/// 任务 id 里的例行名（`routine:<name>#<epoch>` ⇒ `<name>`；不是本格式 ⇒ None）。
+fn routine_name_of_task(task: &str) -> Option<&str> {
+    let rest = task.strip_prefix("routine:")?;
+    let (name, _epoch) = rest.rsplit_once('#')?;
+    Some(name)
+}
+
+/// 任务 id 里的槽位时刻（解析失败 ⇒ None）。
+fn slot_epoch_of_task(task: &str) -> Option<i64> {
+    let rest = task.strip_prefix("routine:")?;
+    let (_name, epoch) = rest.rsplit_once('#')?;
+    epoch.parse::<i64>().ok()
+}
+
+/// 修剪记录：每个例行只留**最新**那一槽。
+///
+/// 为什么只留最新：例行每轮推进排期 ⇒ 旧槽位不会再被问到；而旧槽位一定**跑完
+/// 过**（排期只在 `record_routine_run` 里推进，那步在完成标记之后）⇒ 丢掉它不会
+/// 丢「这一轮跑过」的证据。不修剪则文件随例行频率无限增长。
+fn prune_lease_entries(file: &mut RoutineLeaseFile) {
+    let mut newest: BTreeMap<String, i64> = BTreeMap::new();
+    for task in file.entries.keys() {
+        let (Some(name), Some(epoch)) = (routine_name_of_task(task), slot_epoch_of_task(task)) else {
+            continue;
+        };
+        let best = newest.entry(name.to_owned()).or_insert(epoch);
+        if epoch > *best {
+            *best = epoch;
+        }
+    }
+    file.entries.retain(|task, _| {
+        match (routine_name_of_task(task), slot_epoch_of_task(task)) {
+            (Some(name), Some(epoch)) => newest
+                .get(name)
+                .map(|best| *best == epoch)
+                .unwrap_or(false),
+            _ => false,
+        }
+    });
+}
+
+/// 一次 firing 的结果（租约口径）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoutineFireOutcome {
+    /// 真跑了（这一轮的 turn 状态 + 是否因此被禁用）。
+    Ran {
+        /// turn 结束状态。
+        status: TurnStatus,
+        /// 是否因这次结果被禁用（疲劳律）。
+        disabled: bool,
+    },
+    /// 没跑（跳过）：带原因。
+    Skipped {
+        /// 跳过原因。
+        reason: RoutineSkipReason,
+    },
+}
+
+/// 跳过原因（**不是失败**：这一轮没有执行）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoutineSkipReason {
+    /// 租约仍有效（别的 worker 在跑，或上次崩溃但租约还没到期）。
+    LeaseHeld,
+    /// 这一轮已完成过（不重复执行）。
+    AlreadyCompleted,
+    /// 租约记录读不出来（文件损坏等）⇒ 保守跳过（不重复执行优先）。
+    LeaseUnreadable,
+}
+
+/// 租约口径的一次 firing（后台 worker 走这条）。
+///
+/// 与 [`fire_routine`] 的差别：
+/// - 先取租约：判定「别人在跑」或「这一轮已完成」⇒ **不执行**，给出原因；
+/// - 执行完**先写完成标记**、**后推排期**：崩在两者之间时，重跑看到
+///   「已完成」⇒ 不重复执行（且会把排期推前，不卡死）。
+pub fn fire_routine_leased(
+    store: &NeobotStore,
+    config: &NeobotConfig,
+    engine: &dyn EngineAdapter,
+    name: &str,
+    now_epoch: i64,
+    holder: &str,
+) -> Result<RoutineFireOutcome, NtBotError> {
+    let routine = load_routine(store, name)?;
+    let task = routine_slot_id(&routine.name, routine.next_run_at);
+    let path = routine_lease_path(&config.data_dir);
+    let decision = match lease_acquire(&path, &task, holder, now_epoch, ROUTINE_LEASE_SECS) {
+        Ok(decision) => decision,
+        Err(err) => {
+            // 记录读不出来 ⇒ 保守不执行（重复执行比停一轮更糟）。
+            log::error!("routine lease unreadable for '{name}': {err}; skipping this round");
+            return Ok(RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::LeaseUnreadable,
+            });
+        }
+    };
+    match decision {
+        LeaseDecision::Held => {
+            return Ok(RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::LeaseHeld,
+            });
+        }
+        LeaseDecision::Completed => {
+            // 这一轮确认跑完过 ⇒ 不重复执行。但排期要推前：否则这一轮永远占着
+            // 「到期」位，例行再也不跑。落库口径与当初那次一致（成功清零失败数 /
+            // 失败 +1），免得疲劳律被绕过。
+            let entry = read_lease_entry(&path, &task)?;
+            let ok = entry.as_ref().and_then(|e| e.ok).unwrap_or(false);
+            let error = entry.as_ref().and_then(|e| e.error.clone());
+            store.record_routine_run(&routine.name, now_epoch, ok, error.as_deref())?;
+            return Ok(RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::AlreadyCompleted,
+            });
+        }
+        LeaseDecision::Fresh | LeaseDecision::Expired => {}
+    }
+    let status = match run_routine_turn(store, config, engine, &routine) {
+        Ok(status) => status,
+        Err(err) => {
+            // 没跑成 ⇒ 释放租约（不写完成标记）⇒ 下一轮可以接管重跑。
+            let _ = lease_release(&path, &task, now_epoch);
+            return Err(err);
+        }
+    };
+    let ok = status == TurnStatus::Done;
+    let error = if ok {
+        None
+    } else {
+        Some(format!("turn ended as {}", status.as_str()))
+    };
+    // 完成标记**先写**、排期**后推**：崩在两者之间时，重跑看到「已完成」
+    // ⇒ 不重复执行（见上面的 Completed 分支：排期会被推前，不卡死）。
+    lease_complete(&path, &task, now_epoch, ok, error.as_deref())?;
+    let disabled = record_routine_result(store, &routine.name, now_epoch, status)?;
+    Ok(RoutineFireOutcome::Ran { status, disabled })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        effective_poll_secs, frame_firing, read_firing, routine_daemon_health,
-        routine_daemon_tick, DaemonGuard, DaemonHealth, DaemonState, DAEMON_FAIL_LIMIT,
-        DAEMON_MIN_POLL_SECS,
+        effective_poll_secs, fire_routine_leased, frame_firing, lease_acquire, lease_complete,
+        lease_decision, lease_expired, read_firing, read_lease_file, routine_daemon_health,
+        routine_daemon_tick, routine_lease_path, routine_slot_id, sweep_routines, DaemonGuard,
+        DaemonHealth, DaemonState, LeaseDecision, RoutineFireOutcome, RoutineLeaseEntry,
+        RoutineSkipReason, DAEMON_FAIL_LIMIT, DAEMON_MIN_POLL_SECS, ROUTINE_LEASE_SECS,
     };
     use crate::nt_error::NtBotError;
+    use crate::nt_types::TurnStatus;
 
     #[test]
     fn firing_frame_roundtrip() {
@@ -387,6 +870,13 @@ mod tests {
     fn cfg_and_store() -> (crate::nt_config::NeobotConfig, crate::nt_store::NeobotStore) {
         let dir = crate::nt_testutil::temp_dir("routine-daemon-test");
         let _ = std::fs::remove_dir_all(&dir);
+        cfg_and_store_in(dir)
+    }
+
+    /// 在给定目录上造夹具（`data_dir` / `workspace_dir` 都在该目录下）。
+    fn cfg_and_store_in(
+        dir: std::path::PathBuf,
+    ) -> (crate::nt_config::NeobotConfig, crate::nt_store::NeobotStore) {
         let config = crate::nt_config::NeobotConfig {
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -404,6 +894,26 @@ mod tests {
         };
         let store = crate::nt_store::NeobotStore::open(":memory:").expect("open");
         (config, store)
+    }
+
+    /// 租约组用例专用夹具：**每个用例一个独立目录**（进程内原子计数器唯一化）。
+    ///
+    /// 为什么不直接用 `cfg_and_store()`：它靠 `nt_testutil::temp_dir` 的
+    /// 「进程号 + 纳秒」唯一化，而实测本机时钟粒度下并行线程会拿到**同一个
+    /// 纳秒** ⇒ 两个用例共用一个 `data_dir` ⇒ 租约文件互相污染（实测：一个
+    /// 用例写下的 `{ not json` 让另一条用例读到解析错误；一个用例的活租约让
+    /// 另一条用例判定成「别人在跑」）。⇒ 目录名里加原子计数器，进程内必不重复。
+    fn lease_fixture(
+        tag: &str,
+    ) -> (crate::nt_config::NeobotConfig, crate::nt_store::NeobotStore) {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "neobot-routine-lease-test-{}-{seq}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        cfg_and_store_in(dir)
     }
 
     /// **回归钉子：陈旧 pidfile 必须可抢占**。
@@ -561,5 +1071,293 @@ fn idle_tick_does_not_clear_failure_count() {
         assert_eq!(routine_daemon_health(&state), DaemonHealth::Ok);
         let state = DaemonState { fails: DAEMON_FAIL_LIMIT };
         assert_eq!(routine_daemon_health(&state), DaemonHealth::Degraded);
+    }
+
+    // ── 租约式可恢复（2026-10-21）────────────────────────────────────────
+    //
+    // 验收判据：worker 中途崩溃后重跑 ⇒ 同一轮**不重复执行**（有执行记录可核）。
+    // 下面 5 条语义各有钉子，外加「租约记录损坏 ⇒ 保守跳过」这条安全向。
+
+    /// 计数引擎：数「真跑了几轮」（租约语义唯一可信的可观测面 —— 库里的
+    /// `last_run_at` 推不动「跑没跑」这件事）。
+    struct CountingEngine {
+        calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl CountingEngine {
+        fn new() -> Self {
+            Self {
+                calls: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            }
+        }
+
+        fn calls(&self) -> usize {
+            self.calls.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl crate::nt_engine::EngineAdapter for CountingEngine {
+        fn engine_id(&self) -> &str {
+            "counting"
+        }
+
+        fn probe(&self) -> Result<String, NtBotError> {
+            Ok("counting ready".to_owned())
+        }
+
+        fn run_turn(
+            &self,
+            prompt: &str,
+            _inbox: &[String],
+        ) -> Result<crate::nt_engine::EngineTurn, NtBotError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(crate::nt_engine::EngineTurn {
+                assistant_text: format!("neobot(counting): {prompt}"),
+                status: TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: None,
+                side_effects: Vec::new(),
+            })
+        }
+    }
+
+    /// 语义①：正常执行 ⇒ 写完成标记 + 释放租约。
+    #[test]
+    fn completed_run_writes_marker_and_releases_lease() {
+        let (config, store) = lease_fixture("marker");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1000, "w1").expect("fire");
+        assert_eq!(
+            out,
+            RoutineFireOutcome::Ran {
+                status: TurnStatus::Done,
+                disabled: false
+            }
+        );
+        assert_eq!(engine.calls(), 1, "正常执行只跑一轮");
+        let path = routine_lease_path(&config.data_dir);
+        let file = read_lease_file(&path).expect("read lease file");
+        let entry = file
+            .entries
+            .get(&routine_slot_id("daily", 1000))
+            .expect("槽位记录必须在");
+        assert_eq!(entry.completed_at, Some(1000), "完成标记必须写盘");
+        assert_eq!(entry.ok, Some(true), "完成标记要带成功与否");
+        assert!(entry.holder.is_none(), "完成即释放租约（持有者清空）");
+        assert!(
+            lease_expired(entry.expires_at, 1000),
+            "释放后的租约不再有效（不挡下一轮的新槽位）"
+        );
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// 语义②：worker 崩溃（租约没释放）后重跑 ⇒ 同一轮**不重复执行**。
+    ///
+    /// 崩溃现场 = 「租约已取、没写完成标记、没释放」；这里用 `lease_acquire`
+    /// 直接造出这个状态（它写的正是崩溃后留在盘上的东西）。
+    #[test]
+    fn crashed_worker_lease_blocks_duplicate_execution() {
+        let (config, store) = lease_fixture("crash");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let path = routine_lease_path(&config.data_dir);
+        let task = routine_slot_id("daily", 1000);
+        let decision = lease_acquire(&path, &task, "w1", 1000, ROUTINE_LEASE_SECS).expect("acquire");
+        assert_eq!(decision, LeaseDecision::Fresh);
+        // 崩溃现场：租约仍在（未释放），没有完成标记。
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1100, "w2").expect("fire");
+        assert_eq!(
+            out,
+            RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::LeaseHeld
+            }
+        );
+        assert_eq!(engine.calls(), 0, "崩溃后重跑不得重复执行同一轮");
+        // 后台 sweep（daemon 走的路）同样被挡住。
+        let fired = sweep_routines(&store, &config, &engine, 1200).expect("sweep");
+        assert!(fired.is_empty(), "sweep 也不该重复执行");
+        assert_eq!(engine.calls(), 0);
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// 语义③：租约到期 ⇒ 允许接管重跑（不会把这一轮永久锁死）。
+    #[test]
+    fn expired_lease_is_taken_over() {
+        let (config, store) = lease_fixture("expired");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let path = routine_lease_path(&config.data_dir);
+        let task = routine_slot_id("daily", 1000);
+        // w1 取租约后崩溃，租约只活 60s。
+        lease_acquire(&path, &task, "w1", 1000, 60).expect("acquire");
+        // 到期后 w2 接管：这一轮**允许**重跑（否则崩溃就永久锁死了）。
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1060, "w2").expect("fire");
+        assert_eq!(
+            out,
+            RoutineFireOutcome::Ran {
+                status: TurnStatus::Done,
+                disabled: false
+            }
+        );
+        assert_eq!(engine.calls(), 1, "到期后允许接管重跑");
+        let file = read_lease_file(&path).expect("read lease file");
+        let entry = file.entries.get(&task).expect("槽位记录必须在");
+        assert_eq!(entry.attempts, 2, "接管算第二次尝试（可核）");
+        assert_eq!(entry.completed_at, Some(1060), "接管者写自己的完成标记");
+        assert!(entry.holder.is_none(), "完成后释放租约");
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// 语义④：过期判定是**纯函数**，边界钉死（未过期 / 恰好到期 / 刚过期）。
+    #[test]
+    fn lease_expiry_boundary_is_pinned() {
+        // 未过期
+        assert!(!lease_expired(1000, 999));
+        // 恰好到期 ⇒ 判为已到期（有效期是 [started_at, expires_at)）
+        assert!(lease_expired(1000, 1000));
+        // 刚过期
+        assert!(lease_expired(1000, 1001));
+        // 判定函数本身（不碰墙上时钟，只吃参数）
+        let running = RoutineLeaseEntry {
+            task: routine_slot_id("daily", 1000),
+            holder: Some("w1".to_owned()),
+            expires_at: 1000,
+            started_at: 900,
+            attempts: 1,
+            completed_at: None,
+            ok: None,
+            error: None,
+        };
+        assert_eq!(lease_decision(None, 1000), LeaseDecision::Fresh);
+        assert_eq!(
+            lease_decision(Some(&running), 999),
+            LeaseDecision::Held,
+            "租约没到期 ⇒ 别人在跑"
+        );
+        assert_eq!(
+            lease_decision(Some(&running), 1000),
+            LeaseDecision::Expired,
+            "恰好到期 ⇒ 可接管"
+        );
+        let mut done = running.clone();
+        done.completed_at = Some(950);
+        done.ok = Some(true);
+        assert_eq!(
+            lease_decision(Some(&done), 999_999),
+            LeaseDecision::Completed,
+            "完成标记优先于一切（含租约到期）：这一轮跑过了 ⇒ 不重复执行"
+        );
+    }
+
+    /// 语义⑤（变异钉子）：这一轮已完成过 ⇒ 重跑**不执行**。
+    ///
+    /// 变异探针：把 `fire_routine_leased` 里的 `Completed` 分支去掉（让它照跑）
+    /// ⇒ 本测试必须红（引擎会被调起来 ⇒ `calls` 不为 0）。
+    #[test]
+    fn completed_slot_is_not_executed_again() {
+        let (config, store) = lease_fixture("completed");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let path = routine_lease_path(&config.data_dir);
+        let task = routine_slot_id("daily", 1000);
+        lease_acquire(&path, &task, "w1", 1000, ROUTINE_LEASE_SECS).expect("acquire");
+        lease_complete(&path, &task, 1000, true, None).expect("complete");
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1000, "w2").expect("fire");
+        assert_eq!(
+            out,
+            RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::AlreadyCompleted
+            }
+        );
+        assert_eq!(engine.calls(), 0, "已完成的一轮不得重复执行");
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// 语义⑥：完成标记已写、排期还没推（崩在两者之间）⇒ 不重复执行，且排期推前。
+    ///
+    /// 不推前的话，这一轮会永远占着「到期」位 ⇒ 例行再也不跑（可用性坑）。
+    #[test]
+    fn completed_slot_pushes_schedule_forward() {
+        let (config, store) = lease_fixture("schedule");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let path = routine_lease_path(&config.data_dir);
+        let task = routine_slot_id("daily", 1000);
+        lease_acquire(&path, &task, "w1", 1000, ROUTINE_LEASE_SECS).expect("acquire");
+        lease_complete(&path, &task, 1000, true, None).expect("complete");
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1000, "w2").expect("fire");
+        assert_eq!(
+            out,
+            RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::AlreadyCompleted
+            }
+        );
+        assert_eq!(engine.calls(), 0);
+        let routine = store
+            .list_routines()
+            .expect("list")
+            .into_iter()
+            .find(|r| r.name == "daily")
+            .expect("routine");
+        assert!(
+            routine.next_run_at > 1000,
+            "排期必须推前（否则这一轮永远占着到期位，例行再也不跑）"
+        );
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// 语义⑦：后台 sweep（daemon 走的生产路）受租约保护。
+    #[test]
+    fn sweep_after_crash_does_not_repeat_execution() {
+        let (config, store) = lease_fixture("sweep");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let path = routine_lease_path(&config.data_dir);
+        let task = routine_slot_id("daily", 1000);
+        lease_acquire(&path, &task, "w1", 1000, ROUTINE_LEASE_SECS).expect("acquire");
+        let engine = CountingEngine::new();
+        // 崩溃残留的租约没到期 ⇒ sweep 不执行。
+        let fired = sweep_routines(&store, &config, &engine, 1100).expect("sweep");
+        assert!(fired.is_empty(), "崩溃后 sweep 不得重复执行");
+        assert_eq!(engine.calls(), 0);
+        // 到期后 sweep 接管重跑（不永久锁死）。
+        let fired = sweep_routines(&store, &config, &engine, 1000 + ROUTINE_LEASE_SECS)
+            .expect("sweep after expiry");
+        assert_eq!(fired.len(), 1, "租约到期后 sweep 接管重跑");
+        assert_eq!(engine.calls(), 1);
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// 语义⑧：租约记录读不出来（文件损坏）⇒ 保守跳过（宁可停一轮，不重复执行）。
+    #[test]
+    fn corrupt_lease_file_skips_instead_of_running() {
+        let (config, store) = lease_fixture("corrupt");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        std::fs::create_dir_all(&config.data_dir).expect("mkdir");
+        std::fs::write(routine_lease_path(&config.data_dir), "{ not json").expect("seed corrupt");
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1000, "w1").expect("fire");
+        assert_eq!(
+            out,
+            RoutineFireOutcome::Skipped {
+                reason: RoutineSkipReason::LeaseUnreadable
+            }
+        );
+        assert_eq!(engine.calls(), 0, "记录读不出来时不许执行（保守方向）");
+        let _ = std::fs::remove_dir_all(&config.data_dir);
     }
 }
