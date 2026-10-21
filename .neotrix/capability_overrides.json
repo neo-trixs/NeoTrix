@@ -307,7 +307,7 @@
       ],
       "id": "nt_file_ability::tables::xlsx_read",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -347,7 +347,7 @@
       ],
       "id": "nt_file_ability::xlsx_fast::read_xlsx_fast",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -384,7 +384,7 @@
       ],
       "id": "nt_file_ability::xlsx_parser::parse_xlsx",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -423,7 +423,7 @@
       ],
       "id": "nt_file_ability::merge::merge_tables_with_mode",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -461,7 +461,7 @@
       ],
       "id": "nt_file_ability::template_engine::ColumnMap::detect",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -498,7 +498,7 @@
       ],
       "id": "nt_file_ability::config_parser::ConfigFields::parse",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -535,7 +535,7 @@
       ],
       "id": "nt_file_ability::path_metadata::PathMetadata::from_path",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -572,7 +572,7 @@
       ],
       "id": "nt_file_ability::table_presenter::TablePresenter",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -611,7 +611,7 @@
       ],
       "id": "nt_file_ability::chunk_planner::ChunkPlanner",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -648,7 +648,7 @@
       ],
       "id": "nt_file_ability::excel_tool_schema::parse_excel_schema",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -687,7 +687,7 @@
       ],
       "id": "nt_file_ability::excel_capability::ExcelCapability",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -729,7 +729,7 @@
       ],
       "id": "nt_file_ability::pdf_edit::pdfedit",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -768,7 +768,7 @@
       ],
       "id": "nt_file_ability::pdf_icon_enhance::PdfIconEnhancer",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -806,7 +806,7 @@
       ],
       "id": "nt_file_ability::pdf_image_extract::XObjectImageIterator",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -845,7 +845,7 @@
       ],
       "id": "nt_file_ability::helpers::merge_pdfs",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -891,7 +891,7 @@
       ],
       "id": "nt_file_ability::image_super_resolution::ImageSuperResolver",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1",
@@ -935,7 +935,7 @@
       ],
       "id": "nt_file_ability::merge_docx::merge_docx",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -974,7 +974,7 @@
       ],
       "id": "nt_file_ability::doc_parse::anyparse",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -1013,7 +1013,7 @@
       ],
       "id": "nt_file_ability::visual::route_prompt",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -1051,7 +1051,7 @@
       ],
       "id": "nt_file_ability::grounding::validate_tokens",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -1098,7 +1098,7 @@
       ],
       "id": "nt_file_ability::ocr::OcrEngine",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1",
@@ -1141,7 +1141,7 @@
       ],
       "id": "nt_file_ability::format_route::route_format",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -1179,7 +1179,7 @@
       ],
       "id": "nt_file_ability::structured::read_write",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -1218,7 +1218,7 @@
       ],
       "id": "nt_file_ability::encoding::detect_encoding",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "legacy_domain": "nt_file_ability",
         "migrated_from": "legacy-domains-v1"
@@ -1298,7 +1298,7 @@
       ],
       "id": "nt_core_parallel::intent_isolation",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "absorbed_from": "chAng-L19/codex-redteam-mode, MDX-Tom/gpt-5.6-instruct",
         "evidence_gated": "passed",
@@ -1380,7 +1380,7 @@
       ],
       "id": "nt_core_parallel::atomic_decomposition",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "absorbed_from": "MDX-Tom/gpt-5.6-instruct, dongshuyan/Awesome-Prompts",
         "evidence_gated": "passed",
@@ -1455,7 +1455,7 @@
       ],
       "id": "nt_mind_cleanup::disk_cleanup_engine",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -1562,7 +1562,7 @@
       ],
       "id": "nt_file_ability::unified_file_ops",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -1691,7 +1691,7 @@
       ],
       "id": "nt_core_parallel::dpp_diversity",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "gate_note": "D16 gate: wiring evidence not yet audited; future C3+ promotion requires evidence_gated=passed"
@@ -1773,7 +1773,7 @@
       ],
       "id": "nt_io_hotreload::revertible_effects",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -1861,7 +1861,7 @@
       ],
       "id": "nt_io_multimodal_transform::intent_aware_vision",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -1988,7 +1988,7 @@
       ],
       "id": "nt_mind_skill_engine::progressive_disclosure",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2083,7 +2083,7 @@
       ],
       "id": "nt_memory_curation::fidelity_ledger",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2222,7 +2222,7 @@
       ],
       "id": "nt_core_absorb::incremental_merge",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2310,7 +2310,7 @@
       ],
       "id": "nt_memory_visibility::visibility_gate",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2406,7 +2406,7 @@
       ],
       "id": "nt_memory_provenance::decision_trail",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2516,7 +2516,7 @@
       ],
       "id": "nt_world_code_search::hybrid_symbol_search",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2641,7 +2641,7 @@
       ],
       "id": "nt_mind_distiller::reversible_distill",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2731,7 +2731,7 @@
       ],
       "id": "nt_mind_skill_engine::complementarity_attribution",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2839,7 +2839,7 @@
       ],
       "id": "nt_memory_kb::experience_triplet_pool",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -2971,7 +2971,7 @@
       ],
       "id": "nt_memory_kb::retrieval_self_evolution",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3096,7 +3096,7 @@
       ],
       "id": "nt_memory_historian::temporal_context_graph",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3198,7 +3198,7 @@
       ],
       "id": "nt_mind_guard::mape_validation_gate",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3303,7 +3303,7 @@
       ],
       "id": "nt_mind_evolution_loop::independent_auditor_gate",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3399,7 +3399,7 @@
       ],
       "id": "nt_mind_background_loop::loop_ready_scoring",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3493,7 +3493,7 @@
       ],
       "id": "nt_mind_background_loop::path_denylist_gate",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3601,7 +3601,7 @@
       ],
       "id": "nt_io_provider::provider_reliability_suite",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3696,7 +3696,7 @@
       ],
       "id": "nt_mind_distiller::verbalized_sampling",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3796,7 +3796,7 @@
       ],
       "id": "nt_mind_eval_harness::ap_acc_compliance_gate",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -3897,7 +3897,7 @@
       ],
       "id": "nt_shield_agentic_scan::poc_verification_gate",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4004,7 +4004,7 @@
       ],
       "id": "nt_io_provider::market_re_evaluation_daemon",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4103,7 +4103,7 @@
       ],
       "id": "nt_shield_sandbox::credential_vault_injection",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4187,7 +4187,7 @@
       ],
       "id": "nt_io_output_style::output_governor",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4268,7 +4268,7 @@
       ],
       "id": "nt_agent_mcp_gateway::governed_mcp",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4353,7 +4353,7 @@
       ],
       "id": "nt_io_multimodal_transform::diagram_rendering",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4437,7 +4437,7 @@
       ],
       "id": "nt_memory_provenance::signed_provenance",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4562,7 +4562,7 @@
       ],
       "id": "nt_mind_evolution_loop::rst_flywheel",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4638,7 +4638,7 @@
       ],
       "id": "nt_core_parallel::staged_shared_context",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4726,7 +4726,7 @@
       ],
       "id": "nt_world_video_pipeline::checkpoint_resume",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -4815,7 +4815,7 @@
       ],
       "id": "nt_mind_autofixer::gauntlet_gate",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4898,7 +4898,7 @@
       ],
       "id": "nt_io_provider::expert_cache_pin_prefetch",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -4989,7 +4989,7 @@
       ],
       "id": "nt_mind_autofixer::healer_registry",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5088,7 +5088,7 @@
       ],
       "id": "nt_world_absorber::api_registry_meta",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -5171,7 +5171,7 @@
       ],
       "id": "nt_world_scrape::design_token_extractor",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5255,7 +5255,7 @@
       ],
       "id": "nt_memory_kb::temporal_audit_ledger",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5349,7 +5349,7 @@
       ],
       "id": "nt_world_video_pipeline::video_production_chain",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -5439,7 +5439,7 @@
       ],
       "id": "nt_world_video_pipeline::asset_enricher",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -5554,7 +5554,7 @@
       ],
       "id": "nt_shield_audit::reasoning_trace_guard",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5633,7 +5633,7 @@
       ],
       "id": "nt_mind_eval_harness::hda_attribution",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5713,7 +5713,7 @@
       ],
       "id": "nt_core_gwt::mode_router",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5801,7 +5801,7 @@
       ],
       "id": "nt_agent_orchestrator::arbiter_mediation",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5882,7 +5882,7 @@
       ],
       "id": "nt_core_hcube::latent_recurrent",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -5962,7 +5962,7 @@
       ],
       "id": "nt_memory_kb::kv_cache_memory",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6066,7 +6066,7 @@
       ],
       "id": "nt_mind_evolution_loop::meta_harness_opt",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6153,7 +6153,7 @@
       ],
       "id": "nt_act_orchestrator::harness_scaffold",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6241,7 +6241,7 @@
       ],
       "id": "nt_mind_eval_harness::self_verifiable_reward",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6319,7 +6319,7 @@
       ],
       "id": "nt_world_scrape::fit_extraction",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6399,7 +6399,7 @@
       ],
       "id": "nt_world_crawl::async_resilient",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6479,7 +6479,7 @@
       ],
       "id": "nt_world_browse_auto::agentic_browse",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6558,7 +6558,7 @@
       ],
       "id": "nt_shield_traffic::tls_fingerprint",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6654,7 +6654,7 @@
       ],
       "id": "nt_world_osint::sweep_delta",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6733,7 +6733,7 @@
       ],
       "id": "nt_memory_kb::guard_mutation",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6824,7 +6824,7 @@
       ],
       "id": "nt_memory_kb::retrieval_matrix",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6903,7 +6903,7 @@
       ],
       "id": "nt_memory_kb::single_file_memory",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -6982,7 +6982,7 @@
       ],
       "id": "nt_io_multimodal_transform::vision_preprocess",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7062,7 +7062,7 @@
       ],
       "id": "nt_io_multimodal_transform::cpu_tts",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7151,7 +7151,7 @@
       ],
       "id": "nt_act_code::yagni_ladder",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7239,7 +7239,7 @@
       ],
       "id": "nt_world_absorber::metadata_aggregate",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -7326,7 +7326,7 @@
       ],
       "id": "nt_world_video_pipeline::media_sniff",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -7413,7 +7413,7 @@
       ],
       "id": "nt_mind_skill_engine::prompt_assets",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7500,7 +7500,7 @@
       ],
       "id": "nt_shield_sandbox::device_sandbox",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7578,7 +7578,7 @@
       ],
       "id": "nt_agent_orchestrator::expert_team_diff",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7672,7 +7672,7 @@
       ],
       "id": "nt_agent_mcp_gateway::programmatic_tool_calling",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7760,7 +7760,7 @@
       ],
       "id": "nt_shield_sandbox::egress_control",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7854,7 +7854,7 @@
       ],
       "id": "nt_core_hcube::bayesian_experiment_design",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -7947,7 +7947,7 @@
       ],
       "id": "nt_mind_eval_harness::small_scale_method",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8061,7 +8061,7 @@
       ],
       "id": "nt_world_search::ordered_backend_router",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8152,7 +8152,7 @@
       ],
       "id": "nt_io_provider::response_cache",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8250,7 +8250,7 @@
       ],
       "id": "nt_mind_autofixer::autofixer",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8339,7 +8339,7 @@
       ],
       "id": "nt_world_code_search::symbol_index",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8452,7 +8452,7 @@
       ],
       "id": "nt_world_absorber::unified_absorber",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -8540,7 +8540,7 @@
       ],
       "id": "nt_memory_kb::signed_provenance",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8637,7 +8637,7 @@
       ],
       "id": "nt_world_video_pipeline::video_chain_runner",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "degrade_reason": "D2 audit: zero production consumers (Dark Forest)",
         "evidence_gated": "passed",
@@ -8725,7 +8725,7 @@
       ],
       "id": "nt_world_scrape::request_scraper",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8813,7 +8813,7 @@
       ],
       "id": "nt_world_video_pipeline::video_pipeline",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8900,7 +8900,7 @@
       ],
       "id": "nt_io_unified::command_bridge",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -8987,7 +8987,7 @@
       ],
       "id": "nt_shield_sentry::untrusted_data_fence",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9071,7 +9071,7 @@
       ],
       "id": "nt_mind_skill_engine::revertible_effects",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9156,7 +9156,7 @@
       ],
       "id": "nt_mind_skill_engine::fiber_lifecycle",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9241,7 +9241,7 @@
       ],
       "id": "nt_act_orchestrator::task_state_dag",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9326,7 +9326,7 @@
       ],
       "id": "nt_core_scheduler::event_driven_claim",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9418,7 +9418,7 @@
       ],
       "id": "nt_io_provider::account_pool",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9504,7 +9504,7 @@
       ],
       "id": "nt_memory_kb::spill_storage",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9597,7 +9597,7 @@
       ],
       "id": "nt_mind_eval_harness::oracle_ladder",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9685,7 +9685,7 @@
       ],
       "id": "core::nt_core_self::affective_interface",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9772,7 +9772,7 @@
       ],
       "id": "nt_io_digital_human::pipeline",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9871,7 +9871,7 @@
       ],
       "id": "nt_mind_seal_core::affective_reward_context",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -9926,7 +9926,7 @@
       ],
       "id": "exp::nt-mind::vector_storage",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "in_memory_store",
@@ -9984,7 +9984,7 @@
       ],
       "id": "exp::nt-meta::consciousness_tree",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "stage loop advance",
@@ -10034,7 +10034,7 @@
       ],
       "id": "exp::nt-core::build_hygiene",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "force_cargo_clean (structural change)",
@@ -10083,7 +10083,7 @@
       ],
       "id": "exp::nt-core::performance_concurrency",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "serial_execution (unknown profile)",
@@ -10140,7 +10140,7 @@
       ],
       "id": "exp::nt-meta::meta_cognition",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "pattern_mining",
@@ -10190,7 +10190,7 @@
       ],
       "id": "exp::nt-memory::tool_routing",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "semantic classifier matches tool capability_tags -> high confidence route",
@@ -10240,7 +10240,7 @@
       ],
       "id": "exp::nt-meta::tool_routing",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "resonance_route",
@@ -10290,7 +10290,7 @@
       ],
       "id": "exp::nt-meta::frontend_ui",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "declarative render",
@@ -10340,7 +10340,7 @@
       ],
       "id": "exp::nt-act::root_cause_method",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "causal-chain 5-whys analysis",
@@ -10390,7 +10390,7 @@
       ],
       "id": "exp::nt-world::tool_routing",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "semantic intent-tool matching",
@@ -10440,7 +10440,7 @@
       ],
       "id": "exp::nt-io::frontend_ui",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "pattern_aware_ui",
@@ -10491,7 +10491,7 @@
       ],
       "id": "exp::nt-core::tool_routing",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "nearest_capability_match",
@@ -10540,7 +10540,7 @@
       ],
       "id": "exp::nt-core::frontend_ui",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "system_template (no tokens)",
@@ -10589,7 +10589,7 @@
       ],
       "id": "exp::nt-io::skill_crystallize",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "full_crystallization",
@@ -10639,7 +10639,7 @@
       ],
       "id": "exp::nt-governance::frontend_ui",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "live_governance_report",
@@ -10689,7 +10689,7 @@
       ],
       "id": "exp::nt-governance::performance_concurrency",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "live_concurrency_audit",
@@ -10739,7 +10739,7 @@
       ],
       "id": "exp::nt-memory::hybrid_retrieval",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "dense + sparse -> Reciprocal Rank Fusion weighted blend",
@@ -10789,7 +10789,7 @@
       ],
       "id": "exp::nt-world::failure_recovery",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "match known failure pattern",
@@ -10839,7 +10839,7 @@
       ],
       "id": "exp::nt-world::schema_migration",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "auto-generate migration script",
@@ -10889,7 +10889,7 @@
       ],
       "id": "exp::nt-io::root_cause_method",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "full_rca_analysis",
@@ -10940,7 +10940,7 @@
       ],
       "id": "exp::nt-mind::build_hygiene",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "error_cluster",
@@ -10990,7 +10990,7 @@
       ],
       "id": "exp::nt-io::build_hygiene",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "live_cargo_check",
@@ -11041,7 +11041,7 @@
       ],
       "id": "exp::nt-meta::skill_crystallize",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "pattern_dedup",
@@ -11091,7 +11091,7 @@
       ],
       "id": "exp::nt-memory::architecture_decision",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "score options against weighted criteria -> pick max",
@@ -11141,7 +11141,7 @@
       ],
       "id": "exp::nt-mind::security_governance",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "policy_eval (deny-wins)",
@@ -11191,7 +11191,7 @@
       ],
       "id": "exp::nt-meta::performance_concurrency",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "hotspot_priority",
@@ -11241,7 +11241,7 @@
       ],
       "id": "exp::nt-core::architecture_decision",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "status_quo (high risk options)",
@@ -11290,7 +11290,7 @@
       ],
       "id": "exp::nt-meta::e8",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "hexagram_lookup",
@@ -11340,7 +11340,7 @@
       ],
       "id": "exp::nt-mind::tdd",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "red_first",
@@ -11398,7 +11398,7 @@
       ],
       "id": "exp::nt-memory::performance_concurrency",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "empirical benchmark trace -> fit model, identify bottleneck stage",
@@ -11448,7 +11448,7 @@
       ],
       "id": "exp::nt-core::content_extraction",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "markitdown_text_norm (no selectors)",
@@ -11497,7 +11497,7 @@
       ],
       "id": "exp::nt-mind::skill_crystallize",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "fallback_chain": [
           "pattern_dedup",
@@ -11579,7 +11579,7 @@
       ],
       "id": "nt_nexus_memory::cross_session_link_store",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -11666,7 +11666,7 @@
       ],
       "id": "nt_nexus_weave::session_continuity_bootstrap",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -11753,7 +11753,7 @@
       ],
       "id": "nt_nexus_weave::pattern_connect",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -11840,7 +11840,7 @@
       ],
       "id": "nt_nexus_bridge::gap_bridge",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -11927,7 +11927,7 @@
       ],
       "id": "nt_nexus_graph::graph_curator",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12014,7 +12014,7 @@
       ],
       "id": "nt_governance::constitution_compliance",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12102,7 +12102,7 @@
       ],
       "id": "nt_governance::guard_chain_gate",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12190,7 +12190,7 @@
       ],
       "id": "nt_governance::mcp_policy_gate",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12279,7 +12279,7 @@
       ],
       "id": "nt_governance::policy_drift_detector",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12368,7 +12368,7 @@
       ],
       "id": "nt_repair_health_monitor",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12456,7 +12456,7 @@
       ],
       "id": "nt_repair_causal_trace",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12543,7 +12543,7 @@
       ],
       "id": "nt_mind_repair::repair_plan",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "design_note": "契约完备 (input/output/fallback 已定义), 无实现代码; 与 autofixer/pipeline 部分重叠待融合, 非死代码",
         "evidence_gated": "passed",
@@ -12639,7 +12639,7 @@
       ],
       "id": "nt_mind_repair::autofixer",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12726,7 +12726,7 @@
       ],
       "id": "nt_mind_repair::recovery_verify",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "design_note": "契约完备 (input/output/fallback 已定义), 无实现代码; 与 autofixer/pipeline 部分重叠待融合, 非死代码",
         "evidence_gated": "passed",
@@ -12801,7 +12801,7 @@
       ],
       "id": "nt_core_telemetry::anomaly_detection",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12883,7 +12883,7 @@
       ],
       "id": "nt_core_retrieval::code_graph_mcp",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -12977,7 +12977,7 @@
       ],
       "id": "nt_shield::nt_shield_coh_guard",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13065,7 +13065,7 @@
       ],
       "id": "nt_memory::nt_memory_untrusted_fence",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13153,7 +13153,7 @@
       ],
       "id": "nt_memory::nt_memory_quality_rank",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13243,7 +13243,7 @@
       ],
       "id": "nt_core_self::multi_signal_eval",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13339,7 +13339,7 @@
       ],
       "id": "nt_world_absorber::constrained_selection",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13427,7 +13427,7 @@
       ],
       "id": "nt_memory::nt_memory_sft_extract_templates",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13515,7 +13515,7 @@
       ],
       "id": "nt_memory::nt_memory_run_manifest",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13603,7 +13603,7 @@
       ],
       "id": "nt_memory::nt_memory_embed_binding",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13690,7 +13690,7 @@
       ],
       "id": "nt_core::nt_core_eml_primitive",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13778,7 +13778,7 @@
       ],
       "id": "nt_mind::nt_mind_symbolic_regression",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13865,7 +13865,7 @@
       ],
       "id": "nt_mind::nt_mind_eval_shadow_review",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -13952,7 +13952,7 @@
       ],
       "id": "nt_io_provider::lookahead_prefetch",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14040,7 +14040,7 @@
       ],
       "id": "nt_io::host_cred_exec_split",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14145,7 +14145,7 @@
       ],
       "id": "nt_mind_skill_engine::skill_quality_gate",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14252,7 +14252,7 @@
       ],
       "id": "nt_agent_protocol::secure_discovery",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14350,7 +14350,7 @@
       ],
       "id": "nt_io_desktop::build_ladder",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14448,7 +14448,7 @@
       ],
       "id": "nt_io_desktop::updater_signing",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "design_note": "契约完备 (input/output/fallback 已定义), 无实现代码; 与 autofixer/pipeline 部分重叠待融合, 非死代码",
         "evidence_gated": "passed",
@@ -14504,7 +14504,7 @@
       ],
       "id": "exp::nt-mind::performance_concurrency",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "contract_deferred": true,
         "fallback_chain": [
@@ -14555,7 +14555,7 @@
       ],
       "id": "exp::nt-world::skill_crystallize",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "contract_deferred": true,
         "fallback_chain": [
@@ -14606,7 +14606,7 @@
       ],
       "id": "exp::nt-meta::build_hygiene",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "contract_deferred": true,
         "fallback_chain": [
@@ -14689,7 +14689,7 @@
       ],
       "id": "nt_act_code::recipe_refactor",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14776,7 +14776,7 @@
       ],
       "id": "nt_shield::policy_monotonic_invariant",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14870,7 +14870,7 @@
       ],
       "id": "nt_mind_evolution_loop::checkpoint_reanchor",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -14959,7 +14959,7 @@
       ],
       "id": "nt_shield_stealth_net::proxy_pool",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -15069,7 +15069,7 @@
       ],
       "id": "nt_core_meta::metacognition_loop",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "contract_deferred": true,
         "evidence_gated": "passed",
@@ -15157,7 +15157,7 @@
       ],
       "id": "nt_core_meta::self_model",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true,
         "evidence_gated": "passed",
@@ -15253,7 +15253,7 @@
       ],
       "id": "nt_core_meta::evolution_planner",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true,
         "evidence_gated": "passed",
@@ -15301,7 +15301,7 @@
       ],
       "id": "nt_mind_skill_engine::flow_router",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -15342,7 +15342,7 @@
       ],
       "id": "nt_core_self::domain_modeling_discipline",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15382,7 +15382,7 @@
       ],
       "id": "nt_act::tdd_vertical_slices",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15422,7 +15422,7 @@
       ],
       "id": "nt_mind_skill_engine::phase_boundary_manager",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15464,7 +15464,7 @@
       ],
       "id": "nt_io::skill_invocation_protocol",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15510,7 +15510,7 @@
       ],
       "id": "nt_world_crawl::ordered_backend_router",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -15550,7 +15550,7 @@
       ],
       "id": "nt_memory_knowledge_graph::experience_memory",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15591,7 +15591,7 @@
       ],
       "id": "nt_shield_approval::confirmation_gate",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15631,7 +15631,7 @@
       ],
       "id": "nt_world_crawl::dom_extractor",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15669,7 +15669,7 @@
       ],
       "id": "nt_governance::skill_validator",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -15709,7 +15709,7 @@
       ],
       "id": "nt_io::plugin_marketplace",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "contract_deferred": true
       },
@@ -15749,7 +15749,7 @@
       ],
       "id": "nt_shield_audit::rationalization_rejector",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15797,7 +15797,7 @@
       ],
       "id": "nt_shield_audit::recon_phase",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -15841,7 +15841,7 @@
       ],
       "id": "nt_shield_audit::hunt_phase",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "contract_deferred": true
       },
@@ -15882,7 +15882,7 @@
       ],
       "id": "nt_shield_audit::validate_phase",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -15925,7 +15925,7 @@
       ],
       "id": "nt_shield_audit::attack_class_registry",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -15965,7 +15965,7 @@
       ],
       "id": "nt_memory_knowledge_graph::audit_memory",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -16008,7 +16008,7 @@
       ],
       "id": "nt_io::stencil_registry",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -16048,7 +16048,7 @@
       ],
       "id": "nt_io::architecture_templates",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -16088,7 +16088,7 @@
       ],
       "id": "nt_io::template_library",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -16128,7 +16128,7 @@
       ],
       "id": "nt_mind_repair::skill_improver",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -16170,7 +16170,7 @@
       ],
       "id": "nt_io::plantuml_emitter",
       "kind": "skill",
-      "layer": "l2orchestrator",
+      "layer": "orchestrator",
       "metadata": {
         "contract_deferred": true
       },
@@ -16210,7 +16210,7 @@
       ],
       "id": "nt_io::document_exporter",
       "kind": "skill",
-      "layer": "l3domainservice",
+      "layer": "domainservice",
       "metadata": {
         "contract_deferred": true
       },
@@ -16250,7 +16250,7 @@
       ],
       "id": "nt_repair::hanzi_video",
       "kind": "skill",
-      "layer": "l8autonomic",
+      "layer": "autonomic",
       "metadata": {},
       "provides": [
         "hanzi_chaizi_video",
@@ -16285,7 +16285,7 @@
       ],
       "id": "nt_shield::skill_doctor",
       "kind": "skill",
-      "layer": "l8autonomic",
+      "layer": "autonomic",
       "metadata": {},
       "provides": [
         "skill_health_check",
@@ -16320,7 +16320,7 @@
       ],
       "id": "nt_core::gencad",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "cad_image_retrieval"
@@ -16354,7 +16354,7 @@
       ],
       "id": "nt_core::design_extract",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "design_pattern_extract"
@@ -16388,7 +16388,7 @@
       ],
       "id": "nt_memory::pdf_math_translate",
       "kind": "skill",
-      "layer": "l3memory",
+      "layer": "memory",
       "metadata": {},
       "provides": [
         "pdf_translate",
@@ -16423,7 +16423,7 @@
       ],
       "id": "nt_memory::babeldoc",
       "kind": "skill",
-      "layer": "l3memory",
+      "layer": "memory",
       "metadata": {},
       "provides": [
         "doc_translate",
@@ -16458,7 +16458,7 @@
       ],
       "id": "nt_mind::recuris",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "recurrent_working_memory"
@@ -16492,7 +16492,7 @@
       ],
       "id": "nt_mind::bpco",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "best_practice_critic"
@@ -16526,7 +16526,7 @@
       ],
       "id": "nt_mind::wordpecker",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "nlp_processing",
@@ -16561,7 +16561,7 @@
       ],
       "id": "nt_io::ai_image_prompts",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "ai_image_prompt_gen"
@@ -16595,7 +16595,7 @@
       ],
       "id": "nt_io::promo_bgm",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "bgm_promo_skill"
@@ -16629,7 +16629,7 @@
       ],
       "id": "nt_io::excalidraw",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "diagram_render"
@@ -16663,7 +16663,7 @@
       ],
       "id": "nt_io::hermes_quota",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "hermes_quota",
@@ -16698,7 +16698,7 @@
       ],
       "id": "nt_io::hermes_community",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "hermes_plugins",
@@ -16733,7 +16733,7 @@
       ],
       "id": "nt_io::eli5",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "eli5_explain"
@@ -16767,7 +16767,7 @@
       ],
       "id": "nt_io::show_me",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "interactive_viz"
@@ -16801,7 +16801,7 @@
       ],
       "id": "nt_io::unslop",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {},
       "provides": [
         "writing_dedup",
@@ -16836,7 +16836,7 @@
       ],
       "id": "nt_act::loop_engine",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "dag_eval_loop",
@@ -16871,7 +16871,7 @@
       ],
       "id": "nt_act::soulmate",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "model_routing",
@@ -16906,7 +16906,7 @@
       ],
       "id": "nt_act::squad",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "multi_agent_sqlite",
@@ -16941,7 +16941,7 @@
       ],
       "id": "nt_act::frontier_agent",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "agent_team",
@@ -16976,7 +16976,7 @@
       ],
       "id": "nt_act::thinkrail",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "thought_rail",
@@ -17011,7 +17011,7 @@
       ],
       "id": "nt_act::rustdesk",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "remote_desktop",
@@ -17046,7 +17046,7 @@
       ],
       "id": "nt_act::agentiker_plan",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "plan_follow",
@@ -17081,7 +17081,7 @@
       ],
       "id": "nt_act::agentiker_code_intel",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "code_intel",
@@ -17116,7 +17116,7 @@
       ],
       "id": "nt_act::hermeskill",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "hermes_skill_node"
@@ -17150,7 +17150,7 @@
       ],
       "id": "nt_world::watercrawl",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "web_crawl",
@@ -17185,7 +17185,7 @@
       ],
       "id": "nt_world::monitor",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "site_change_detect",
@@ -17220,7 +17220,7 @@
       ],
       "id": "nt_world::ods",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "ods_parse",
@@ -17255,7 +17255,7 @@
       ],
       "id": "nt_world::pindo",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "pindo_monitor",
@@ -17298,7 +17298,7 @@
       ],
       "id": "nt_governance::human_oversight",
       "kind": "skill",
-      "layer": "l5conscious",
+      "layer": "conscious",
       "metadata": {
         "wiring_note": "设计级 affordance（arXiv:2608.23642 吸收）：无监督规则结构、无 enforcement hook。原 HumanOversightSelfTest 无条件返回 'not wired' 且被 arch-fitness-exempt 压制，2026-10-07 删除（commit 6788d003）—— 它是永久红占位壳，不是可烧焦检验：接线真实规则不会让它转绿，只能重写。故本节点没有 wiring_evidence（⛔ 假的 file:line 比没有更糟）。依据：neotrix-core/src/l6_meta/coordination/nt_governance/mod.rs 的 2026-10-07 小节。"
       },
@@ -17335,7 +17335,7 @@
       ],
       "id": "nt_mind::yoyobook",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "self_evolution_lesson_extract",
@@ -17370,7 +17370,7 @@
       ],
       "id": "nt_mind::yoyo_gasp_site",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "gasp_vault_mapping",
@@ -17415,7 +17415,7 @@
       ],
       "id": "nt_mind::yoyo_gasp",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "self_evolution",
@@ -17460,7 +17460,7 @@
       ],
       "id": "nt_mind::yoyo_evolve",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "stage_machine",
@@ -17505,7 +17505,7 @@
       ],
       "id": "nt_mind::gasp",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "gasp_schema",
@@ -17545,7 +17545,7 @@
       ],
       "id": "nt_memory::yopedia",
       "kind": "skill",
-      "layer": "l3memory",
+      "layer": "memory",
       "metadata": {
         "evidence_gated": "passed",
         "kb_mapping": "entry -> KnowledgeNode(NodeType::WikiPage)",
@@ -17595,7 +17595,7 @@
       ],
       "id": "nt_memory::graphify",
       "kind": "skill",
-      "layer": "l3memory",
+      "layer": "memory",
       "metadata": {
         "evidence_gated": "passed",
         "kb_mapping": "entity -> KnowledgeNode(NodeType::Concept); relation -> KnowledgeEdge",
@@ -17644,7 +17644,7 @@
       ],
       "id": "nt_core::doop",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "pointer_analysis",
@@ -17679,7 +17679,7 @@
       ],
       "id": "nt_core::simplify",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "codebase_simplification",
@@ -17714,7 +17714,7 @@
       ],
       "id": "nt_core::blueprint",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "planning",
@@ -17749,7 +17749,7 @@
       ],
       "id": "nt_core::three_scope_map",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "three_scope_reasoning",
@@ -17784,7 +17784,7 @@
       ],
       "id": "nt_shield::cybersec_projects",
       "kind": "skill",
-      "layer": "l8autonomic",
+      "layer": "autonomic",
       "metadata": {},
       "provides": [
         "security_catalog",
@@ -17819,7 +17819,7 @@
       ],
       "id": "nt_shield::openrung",
       "kind": "skill",
-      "layer": "l8autonomic",
+      "layer": "autonomic",
       "metadata": {},
       "provides": [
         "stealth_relay",
@@ -17855,7 +17855,7 @@
       ],
       "id": "nt_world::osint_arsenal",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "osint_source_index",
@@ -17891,7 +17891,7 @@
       ],
       "id": "nt_world::myip",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "ip_probe_self",
@@ -17927,7 +17927,7 @@
       ],
       "id": "nt_act::openbot",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "agent_runtime",
@@ -17963,7 +17963,7 @@
       ],
       "id": "nt_act::openexecutive",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "task_delegation",
@@ -17999,7 +17999,7 @@
       ],
       "id": "nt_act::omni_route",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "request_routing",
@@ -18035,7 +18035,7 @@
       ],
       "id": "nt_act::cashclaw",
       "kind": "skill",
-      "layer": "l6self",
+      "layer": "self",
       "metadata": {},
       "provides": [
         "autonomous_work_agent",
@@ -18070,7 +18070,7 @@
       ],
       "id": "nt_mind::rsi_exam",
       "kind": "skill",
-      "layer": "l4cognition",
+      "layer": "cognition",
       "metadata": {},
       "provides": [
         "rsi_benchmark",
@@ -18105,7 +18105,7 @@
       ],
       "id": "nt_io::pi_agent_desktop",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -18152,7 +18152,7 @@
       ],
       "id": "nt_io::video_shotcraft",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -18198,7 +18198,7 @@
       ],
       "id": "nt_io::cozyclay",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -18253,7 +18253,7 @@
       ],
       "id": "nt_io::generative_media_skills",
       "kind": "skill",
-      "layer": "l7capability",
+      "layer": "capability",
       "metadata": {
         "evidence_gated": "passed",
         "fallback_chain": [
@@ -18300,7 +18300,7 @@
       ],
       "id": "nt_world::dsh_explore",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "research_corpus_explore",
@@ -18335,7 +18335,7 @@
       ],
       "id": "nt_world::agent_reach",
       "kind": "skill",
-      "layer": "l2world",
+      "layer": "world",
       "metadata": {},
       "provides": [
         "agent_internet_access",
@@ -18370,7 +18370,7 @@
       ],
       "id": "nt_act_seo::web_presence",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -18407,7 +18407,7 @@
       ],
       "id": "nt_act_embodiment::actuator_coupling",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -18444,7 +18444,7 @@
       ],
       "id": "nt_world_model::self_world_model",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true
       },
@@ -18482,7 +18482,7 @@
       ],
       "id": "nt_io_mail",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "contract_deferred": true,
         "wiring_evidence": "nt_io_messaging.rs:21-24 use super::nt_io_mail::{SmtpClient, ImapClient}"
@@ -18523,7 +18523,7 @@
       ],
       "id": "nt_io_messaging::EmailProvider",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "contract_deferred": true,
         "wiring_evidence": "nt_io_messaging.rs:234 EmailProvider struct, L1Capability + MessagingProvider impl"
@@ -18559,7 +18559,7 @@
       ],
       "id": "nt_memory::add_only_writes",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -18596,7 +18596,7 @@
       ],
       "id": "nt_memory::hybrid_retrieval",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -18633,7 +18633,7 @@
       ],
       "id": "nt_memory::admission_control",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -18669,7 +18669,7 @@
       ],
       "id": "nt_memory::decay_forgetting",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -18705,7 +18705,7 @@
       ],
       "id": "nt_act::nt_act_typed_agent",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -18741,7 +18741,7 @@
       ],
       "id": "nt_act::provider_abstraction",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -18777,7 +18777,7 @@
       ],
       "id": "nt_world::temporal_kg",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L2Perception",
         "contract_deferred": true,
@@ -18813,7 +18813,7 @@
       ],
       "id": "nt_shield::guard::agent_guardrails",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L3Embodiment",
         "contract_deferred": true,
@@ -18849,7 +18849,7 @@
       ],
       "id": "nt_shield::compliance",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L3Embodiment",
         "contract_deferred": true,
@@ -18885,7 +18885,7 @@
       ],
       "id": "nt_feel::cognitive_bridge",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L4Emotion",
         "contract_deferred": true,
@@ -18918,7 +18918,7 @@
       "evolution_log": [],
       "id": "nt_core::nt_state_graph",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -18949,7 +18949,7 @@
       "evolution_log": [],
       "id": "nt_core::multi_agent",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -18985,7 +18985,7 @@
       ],
       "id": "nt_mind::self_improvement",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -19018,7 +19018,7 @@
       "evolution_log": [],
       "id": "nt_meta::otel_bridge",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19049,7 +19049,7 @@
       "evolution_log": [],
       "id": "nt_meta::eval_engine",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19080,7 +19080,7 @@
       "evolution_log": [],
       "id": "nt_meta::session_replay",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19111,7 +19111,7 @@
       "evolution_log": [],
       "id": "nt_meta::gwt_router",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19145,7 +19145,7 @@
       ],
       "id": "nt_nexus::memory_weaving",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19181,7 +19181,7 @@
       ],
       "id": "nt_repair::diagnostic_chain",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19217,7 +19217,7 @@
       ],
       "id": "nt_memory::entity_linking",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -19253,7 +19253,7 @@
       ],
       "id": "nt_memory::consolidation",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -19289,7 +19289,7 @@
       ],
       "id": "nt_memory::distillation",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -19322,7 +19322,7 @@
       "evolution_log": [],
       "id": "nt_act::mcp_protocol",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L1Action",
         "contract_deferred": true,
@@ -19357,7 +19357,7 @@
       ],
       "id": "nt_world::rag_pipeline",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L2Perception",
         "contract_deferred": true,
@@ -19392,7 +19392,7 @@
       ],
       "id": "nt_world::osint::social_search",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L2Perception",
         "contract_deferred": true,
@@ -19427,7 +19427,7 @@
       ],
       "id": "nt_world::osint::automation",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L2Perception",
         "contract_deferred": true,
@@ -19462,7 +19462,7 @@
       ],
       "id": "nt_world::osint::harvest",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L2Perception",
         "contract_deferred": true,
@@ -19497,7 +19497,7 @@
       ],
       "id": "nt_world::osint::ad_graph",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L2Perception",
         "contract_deferred": true,
@@ -19532,7 +19532,7 @@
       ],
       "id": "nt_shield::scanners::llm_scanner",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L3Embodiment",
         "contract_deferred": true,
@@ -19567,7 +19567,7 @@
       ],
       "id": "nt_shield::scanners::red_team",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L3Embodiment",
         "contract_deferred": true,
@@ -19602,7 +19602,7 @@
       ],
       "id": "nt_shield::scanners::secret_scanner",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L3Embodiment",
         "contract_deferred": true,
@@ -19637,7 +19637,7 @@
       ],
       "id": "nt_shield::scanners::container_scan",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L3Embodiment",
         "contract_deferred": true,
@@ -19669,7 +19669,7 @@
       "evolution_log": [],
       "id": "nt_core::multi_agent::coordinator",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -19701,7 +19701,7 @@
       "evolution_log": [],
       "id": "nt_core::multi_agent::graph_orch",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -19733,7 +19733,7 @@
       "evolution_log": [],
       "id": "nt_mind::decision_engine",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -19765,7 +19765,7 @@
       "evolution_log": [],
       "id": "nt_mind::skill_chain",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L5Cognition",
         "contract_deferred": true,
@@ -19797,7 +19797,7 @@
       "evolution_log": [],
       "id": "nt_meta::otel_bridge::prompt_manager",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19829,7 +19829,7 @@
       "evolution_log": [],
       "id": "nt_meta::session_replay::context_router",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19861,7 +19861,7 @@
       "evolution_log": [],
       "id": "healing::self_healing",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19893,7 +19893,7 @@
       "evolution_log": [],
       "id": "healing::predictive_maintenance",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19925,7 +19925,7 @@
       "evolution_log": [],
       "id": "governance::enforcement",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "consciousness_layer": "L6Meta",
         "contract_deferred": true,
@@ -19964,7 +19964,7 @@
       ],
       "id": "nt_judge::fast_policy",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {},
       "provides": [
         "fast_policy",
@@ -19999,7 +19999,7 @@
       ],
       "id": "nt_agent_eval::score_eval",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {},
       "provides": [
         "score_eval",
@@ -20034,7 +20034,7 @@
       ],
       "id": "nt_reexplore::measure",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {},
       "provides": [
         "reexplore_measure"
@@ -20073,7 +20073,7 @@
       ],
       "id": "neobot::nt_routing::quota_mode",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
@@ -20109,7 +20109,7 @@
       ],
       "id": "neobot::nt_channel_wecom",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
@@ -20145,7 +20145,7 @@
       ],
       "id": "nt_nexus::checkpoint::resume_verdict",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {},
       "provides": [
         "resume_verdict"
@@ -20179,7 +20179,7 @@
       ],
       "id": "neobot::nt_llama::ssd_offload",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
@@ -20215,7 +20215,7 @@
       ],
       "id": "neobot::nt_agent_home",
       "kind": "skill",
-      "layer": "l0primitive",
+      "layer": "primitive",
       "metadata": {
         "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
@@ -20242,7 +20242,7 @@
       "evolution_log": [],
       "id": "nt_io_provider::context_shrink",
       "kind": "skill",
-      "layer": "l1composite",
+      "layer": "composite",
       "metadata": {
         "fallback_chain": [
           "json_table_fold",
@@ -20251,13 +20251,14 @@
           "source_code_skip",
           "identity_passthrough"
         ],
-        "input_schema": "LlmRequest { messages: [{ role: Role::Tool, content: String }] }",
+        "input_schema": "LlmRequest { messages: [{ role: Role, content: String }], tools: [Tool] }",
         "output_schema": "Cow<LlmRequest>: borrowed when unchanged; owned with content-hash marker when shrunk",
-        "wiring_evidence": "gateway/execution.rs call_provider_traced + call_provider_stream (privacy guard then shrink); nt_io_neocodex/provider.rs to_llm_provider -> ShrinkProvider (agent path)"
+        "wiring_evidence": "gateway/execution.rs call_provider_traced + call_provider_stream (privacy guard then shrink; composition_of on the sent request); nt_io_neocodex/provider.rs to_llm_provider -> ShrinkProvider (agent path); gateway/observability.rs egress_event_line ctx_composition (chars + provider-anchored tokens)"
       },
       "provides": [
         "context_shrink",
-        "tool_output_compression"
+        "tool_output_compression",
+        "context_composition"
       ],
       "requires": [],
       "rune_sockets": [],

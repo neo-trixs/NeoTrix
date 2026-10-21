@@ -42,7 +42,7 @@
 - 缺席 ⇒ 任一 `tokens` / `prompt_tokens` / `completion_tokens` > 0 视为
   true，否则视为**未知**（不是 0）。缓存字段不参与推断。
 `cost_usd: null` 表示计费值全无（provider 未报且牌价未知），计入
-`cost_unknown_calls`，⛔ 不是免费；`cost_usd: 0.0` 且 `usage_reported=true`
+`cost_unknown_calls`，不是免费；`cost_usd: 0.0` 且 `usage_reported=true`
 才是 `free_calls`。`cost_usd_sum` 只累加非 null 值（全未知 ⇒ 0.0，须与
 计数器合读）。因此 `calls` 不一定等于 `free + paid`：还有「cost=0 但用量
 未知」与「cost=null」两类，分别落在 `usage_missing_calls` /
@@ -72,7 +72,7 @@
 - **恒等式** `cost_usd_sum == provider_cost_sum + estimated_cost_sum`：
   对 producer 一致行精确成立；自相矛盾行（如 `cost_usd` 与拆分值不符、或
   provider 有值而 `cost_usd` 为 null）留下残差 —— 表内 cost identity 行的
-  `delta` 如实显示，⛔ 不隐藏。
+  `delta` 如实显示，不隐藏。
 - 来源计数器三源互斥、**全覆盖**：恒有
   `calls == provider_reported_calls + list_price_calls + cost_source_unknown_calls`。
 - `cost_source` 裁决（**数字是证据、标签是声称**）：显式键仅在「不被数值
@@ -198,6 +198,23 @@ def _group_label(ev, ts, by):
     return _text_field(ev.get("model"))
 
 
+# 上下文组成带（顺序与 Rust 侧 nt_context_composition::BANDS 一致）。
+CTX_BANDS = ("system", "tools", "user", "assistant", "tool")
+
+
+def _fmt_ctx(d):
+    """组成带紧凑打印：system=100,tools=200,..."""
+    return ",".join(f"{band}={d.get(band, 0)}" for band in CTX_BANDS)
+
+
+def _ctx_shares(tokens):
+    """各带 token 占比（%）；无锚定数据时全 0。"""
+    total = sum(tokens.values())
+    if not total:
+        return {band: 0.0 for band in CTX_BANDS}
+    return {band: round(tokens[band] * 100.0 / total, 1) for band in CTX_BANDS}
+
+
 def _new_stats():
     return {
         "calls": 0,
@@ -224,6 +241,12 @@ def _new_stats():
         "shrink_saved_chars": 0,
         "shrink_original_chars": 0,
         "shrink_kept_chars": 0,
+        # 上下文组成账（吸收 dsh-context 的组成分带）：reported 是分母
+        # （旧行无 ctx_composition 键 ⇒ 未上报，不按 0 算）。
+        "ctx_reported_calls": 0,
+        "ctx_anchored_calls": 0,
+        "ctx_chars": {band: 0 for band in CTX_BANDS},
+        "ctx_tokens": {band: 0 for band in CTX_BANDS},
     }
 
 
@@ -293,6 +316,20 @@ def _add_event(stats, ev, ts):
         if saved > 0:
             stats["shrink_calls"] += 1
 
+    # —— 上下文组成账：只有带 ctx_composition 键的行算「已上报」。——
+    comp = ev.get("ctx_composition")
+    if isinstance(comp, dict):
+        stats["ctx_reported_calls"] += 1
+        chars = comp.get("chars")
+        if isinstance(chars, dict):
+            for band in CTX_BANDS:
+                stats["ctx_chars"][band] += _int_field(chars.get(band))
+        tokens = comp.get("tokens")
+        if isinstance(tokens, list) and len(tokens) == len(CTX_BANDS):
+            stats["ctx_anchored_calls"] += 1
+            for band, value in zip(CTX_BANDS, tokens):
+                stats["ctx_tokens"][band] += _int_field(value)
+
 
 def _p95(latencies):
     """nearest-rank p95（空集 → 0，不除零）。"""
@@ -338,6 +375,11 @@ def _finalize(stats):
             if shrink_original
             else 0.0
         ),
+        "ctx_reported_calls": stats["ctx_reported_calls"],
+        "ctx_anchored_calls": stats["ctx_anchored_calls"],
+        "ctx_chars": stats["ctx_chars"],
+        "ctx_tokens": stats["ctx_tokens"],
+        "ctx_shares_pct": _ctx_shares(stats["ctx_tokens"]),
     }
 
 
@@ -501,6 +543,12 @@ def print_table(res):
         f" = provider+estimate="
         f"{t['provider_cost_sum'] + t['estimated_cost_sum']:.6f}"
         f" (delta={split_delta:.6f})"
+    )
+    print(
+        f"  context composition: reported={t['ctx_reported_calls']}"
+        f" anchored={t['ctx_anchored_calls']}"
+        f" tokens={_fmt_ctx(t['ctx_tokens'])}"
+        f" shares={_fmt_ctx(t['ctx_shares_pct'])}"
     )
     print(
         f"  context shrink: reported={t['shrink_reported_calls']}"
@@ -695,7 +743,20 @@ def selftest():
             shrink_original_chars=1000,
             shrink_kept_chars=400,
             shrink_saved_chars=600,
-        ),  # A1: cost 0 + usage 推断 true ⇒ free；带压缩账
+            ctx_composition={
+                "source": "provider_anchored",
+                "anchor_prompt_tokens": 1000,
+                "chars": {
+                    "system": 100,
+                    "tools": 200,
+                    "user": 300,
+                    "assistant": 100,
+                    "tool": 300,
+                    "total": 1000,
+                },
+                "tokens": [100, 200, 300, 100, 300],
+            },
+        ),  # A1: cost 0 + usage 推断 true ⇒ free；带压缩账 + 组成账（provider 锚定）
         "not-json {",  # malformed
         _mk(
             BASE + 1_000,
@@ -738,7 +799,20 @@ def selftest():
             shrink_original_chars=500,
             shrink_kept_chars=100,
             shrink_saved_chars=400,
-        ),  # B1: paid；带压缩账
+            ctx_composition={
+                "source": "chars_only",
+                "anchor_prompt_tokens": None,
+                "chars": {
+                    "system": 50,
+                    "tools": 50,
+                    "user": 100,
+                    "assistant": 0,
+                    "tool": 0,
+                    "total": 200,
+                },
+                "tokens": None,
+            },
+        ),  # B1: paid；带压缩账 + 组成账（只有字符，未锚定）
         json.dumps(
             {
                 "ts": BASE + 500,
@@ -850,6 +924,16 @@ def selftest():
             t["calls"] - t["shrink_reported_calls"],
             5,
         )
+
+        # 上下文组成账：只有带 ctx_composition 键的行算「已上报」；
+        # 旧行（无该键）不得被当成 0 组成。
+        chk("all_ctx_reported", t["ctx_reported_calls"], 2)
+        chk("all_ctx_anchored", t["ctx_anchored_calls"], 1)
+        chk("all_ctx_legacy_unreported", t["calls"] - t["ctx_reported_calls"], 6)
+        chk("all_ctx_system_tokens", t["ctx_tokens"]["system"], 100)
+        chk("all_ctx_user_tokens", t["ctx_tokens"]["user"], 300)
+        chk("all_ctx_system_chars", t["ctx_chars"]["system"], 150)
+        chk("all_ctx_shares_system", t["ctx_shares_pct"]["system"], 10.0)
 
         # 表格路径冒烟：新增 cost split / identity 行与 src 列必须真的渲染
         import contextlib

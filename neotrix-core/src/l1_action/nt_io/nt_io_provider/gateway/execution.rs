@@ -17,7 +17,9 @@ use crate::l1_action::nt_io::nt_io_provider::common::privacy_guard::{egress_priv
 use crate::l1_action::nt_io::nt_io_provider::gateway::types::{AttemptPhase, ProviderState};
 use crate::l1_action::nt_io::nt_io_provider::gateway::resilience::ResponseCache;
 use crate::l1_action::nt_io::nt_io_provider::gateway::CallEvent;
-use crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_shrink::ShrinkStats;
+use crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_composition::{
+    composition_of, CallContext, CompositionReport,
+};
 use crate::l1_action::nt_io::nt_io_provider::common::factory::LlmProviderType;
 use crate::l1_action::nt_io::nt_io_provider::routing::provider_swap::ProviderSwapManager;
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{CommunicationProfile, ProviderCategory};
@@ -308,15 +310,16 @@ impl GatewayV2 {
         self.call_provider_traced(name, request).await.0
     }
 
-    /// 同 `call_provider`，但同时返回本次出口压缩账（供 `fire_event` 写入出口账）。
+    /// 同 `call_provider`，但同时返回本次出口的上下文账（压缩账 + 组成账，
+    /// 供 `fire_event` 写入出口账）。
     ///
-    /// 早退路径（provider 不存在 / 隐私闸 / 插件中止）返回 `ShrinkStats::default()`；
-    /// provider 调用失败但压缩已发生时仍保留压缩账（可由 `success=false` 区分）。
+    /// 早退路径（provider 不存在 / 隐私闸 / 插件中止）返回 `CallContext::default()`；
+    /// provider 调用失败但压缩/组成已发生时仍保留该账（可由 `success=false` 区分）。
     async fn call_provider_traced(
         &self,
         name: &str,
         request: &LlmRequest,
-    ) -> (Result<LlmResponse, LlmError>, ShrinkStats) {
+    ) -> (Result<LlmResponse, LlmError>, CallContext) {
         let provider = {
             let guard = self.providers.read().unwrap_or_else(|e| e.into_inner());
             guard.get(name).cloned().or_else(|| {
@@ -326,7 +329,7 @@ impl GatewayV2 {
         let Some(provider) = provider else {
             return (
                 Err(LlmError::Unknown(format!("Provider '{}' not found", name))),
-                ShrinkStats::default(),
+                CallContext::default(),
             );
         };
 
@@ -379,7 +382,7 @@ impl GatewayV2 {
             tokio::time::sleep(std::time::Duration::from_millis(gate_wait)).await;
         }
         if let Err(reason) = egress_privacy_guard(&mut req, trust_from_name(name), name) {
-            return (Err(LlmError::InvalidRequest(reason)), ShrinkStats::default());
+            return (Err(LlmError::InvalidRequest(reason)), CallContext::default());
         }
         if let Ok(plugins) = self.plugin_manager.read() {
             let mut ctx = super::observability::RequestContext {
@@ -395,11 +398,13 @@ impl GatewayV2 {
             if let Err(e) = plugins._run_pre_request(&mut ctx) {
                 return (
                     Err(LlmError::Unknown(format!("Plugin pre_request aborted: {:?}", e))),
-                    ShrinkStats::default(),
+                    CallContext::default(),
                 );
             }
         }
         let (shrunk, shrink) = super::nt_context_shrink::shrink_request_with_stats(&req);
+        // 组成账按**实际发出**的请求统计（压缩之后），不是压缩前的原始请求。
+        let composition = composition_of(shrunk.as_ref());
         let result = provider.complete(shrunk.as_ref()).await;
         match &result {
             Ok(response) => {
@@ -453,7 +458,7 @@ impl GatewayV2 {
             }
         }
         let _ = gate_wait;
-        (result, shrink)
+        (result, CallContext::new(shrink, composition))
     }
 
     /// Execute a single LLM call to a named provider with full middleware stack.
@@ -586,7 +591,7 @@ impl GatewayV2 {
                     if !state.rate_limiter.allow_request(20.0) { continue; }
                 }
             }
-            let (result, shrink) = self.call_provider_traced(&name, request).await;
+            let (result, callctx) = self.call_provider_traced(&name, request).await;
             let elapsed = start.elapsed().as_millis() as f64;
             match result {
                 Ok(response) => {
@@ -598,7 +603,7 @@ impl GatewayV2 {
                             state.rate_limiter.record_usage(token_count as f64);
                         }
                     }
-                    self.fire_event(&name, true, elapsed, token_count, &request.model, AttemptPhase::Normal, response.usage, shrink);
+                    self.fire_event(&name, true, elapsed, token_count, &request.model, AttemptPhase::Normal, response.usage, callctx);
                     if let Ok(guard) = self.tracer.read() {
                         if let Some(tracer) = guard.as_ref() {
                             if let Some(span) = telemetry_span.take() { tracer.end_span(span); }
@@ -651,7 +656,7 @@ impl GatewayV2 {
                             }
                         }
                     }
-                    self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
+                    self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal, Usage::default(), callctx);
                     if matches!(err, LlmError::Authentication(_) | LlmError::InvalidRequest(_)) {
                         fatal_error = Some(err);
                         break;
@@ -736,7 +741,7 @@ impl GatewayV2 {
                 }
             }
             let start = Instant::now();
-            let (result, shrink) = self.call_provider_traced(name, request).await;
+            let (result, callctx) = self.call_provider_traced(name, request).await;
             let elapsed = start.elapsed().as_millis() as f64;
             match result {
                 Ok(response) => {
@@ -749,7 +754,7 @@ impl GatewayV2 {
                             state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3));
                         }
                     }
-                    self.fire_event(name, true, elapsed, token_count, &request.model, AttemptPhase::AggressiveRetry, response.usage, shrink);
+                    self.fire_event(name, true, elapsed, token_count, &request.model, AttemptPhase::AggressiveRetry, response.usage, callctx);
                     {
                         let states = self.states.read().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() });
                         if let Some(state) = states.get(name) {
@@ -785,7 +790,7 @@ impl GatewayV2 {
                             state.circuit_breaker.set_half_open_max_probes(3);
                         }
                     }
-                    self.fire_event(name, false, elapsed, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default(), shrink);
+                    self.fire_event(name, false, elapsed, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default(), callctx);
                 }
             }
         }
@@ -828,7 +833,7 @@ impl GatewayV2 {
                     if !state.rate_limiter.allow_request(20.0) { continue; }
                 }
             }
-            let (result, shrink) = self.call_provider_stream(&name, request).await;
+            let (result, callctx) = self.call_provider_stream(&name, request).await;
             match result {
                 Ok(result) => {
                     // 流式事件不在受理时 fire：此刻 success/tokens 均未知（旧实现
@@ -842,17 +847,17 @@ impl GatewayV2 {
                         &request.model,
                         super::necessity::shadow_capture(request, true),
                         AttemptPhase::Normal,
-                        shrink,
+                        callctx,
                     ));
                 }
                 Err(LlmError::RateLimit(_)) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), callctx);
                     continue;
                 }
                 Err(err @ (LlmError::Authentication(_) | LlmError::InvalidRequest(_))) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), callctx);
                     return Err(err);
                 }
                 Err(err) => {
@@ -863,7 +868,7 @@ impl GatewayV2 {
                         });
                     }
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { if is_model_unavailable(&err_msg) { state.lock_model(&request.model, 1800); } state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), shrink);
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default(), callctx);
                     if used_names.len() >= 3 { break; }
                 }
             }
@@ -898,7 +903,7 @@ impl GatewayV2 {
         model: &str,
         necessity: Option<(super::necessity::NecessityFeatures, std::path::PathBuf)>,
         phase: AttemptPhase,
-        shrink: ShrinkStats,
+        ctx: CallContext,
     ) -> tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>> {
         let states = std::sync::Arc::clone(&self.states);
         let cost_tracker = std::sync::Arc::clone(&self.cost_tracker);
@@ -1005,7 +1010,8 @@ impl GatewayV2 {
                     model,
                     attempt_phase: phase,
                     usage,
-                    shrink,
+                    shrink: ctx.shrink,
+                    composition: CompositionReport::build(ctx.composition, usage.prompt_tokens),
                 });
             }
         });
@@ -1027,7 +1033,7 @@ impl GatewayV2 {
         request: &LlmRequest,
     ) -> (
         Result<tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError>,
-        ShrinkStats,
+        CallContext,
     ) {
         let provider = self
             .providers
@@ -1038,7 +1044,7 @@ impl GatewayV2 {
         let Some(provider) = provider else {
             return (
                 Err(LlmError::Unknown(format!("Provider '{}' not found", name))),
-                ShrinkStats::default(),
+                CallContext::default(),
             );
         };
         let stripped = request.model.strip_prefix(&format!("{}/", name)).map(|m| m.to_string()).or_else(|| {
@@ -1054,11 +1060,16 @@ impl GatewayV2 {
                 });
         } else if let Some(m) = stripped { req.model = m; }
         if let Err(reason) = egress_privacy_guard(&mut req, trust_from_name(name), name) {
-            return (Err(LlmError::InvalidRequest(reason)), ShrinkStats::default());
+            return (Err(LlmError::InvalidRequest(reason)), CallContext::default());
         }
         // 同 `call_provider`：隐私闸之后再做出口压缩。
         let (shrunk, shrink) = super::nt_context_shrink::shrink_request_with_stats(&req);
-        (provider.stream_complete(shrunk.as_ref()).await, shrink)
+        // 组成账按实际发出的请求统计（压缩之后）。
+        let composition = composition_of(shrunk.as_ref());
+        (
+            provider.stream_complete(shrunk.as_ref()).await,
+            CallContext::new(shrink, composition),
+        )
     }
 
     /// Describe an image using a vision-capable LLM provider.
@@ -1098,7 +1109,7 @@ impl GatewayV2 {
         { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); for (name, _) in &set_aggressive { if let Some(state) = states.get_mut(name) { state.circuit_breaker.set_half_open_max_probes(5); state.circuit_breaker.cooldown_reset(); } } }
         for name in &provider_names {
             { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { if !state.rate_limiter.allow_request(10.0) { continue; } } }
-            let (result, shrink) = self.call_provider_stream(name, request).await;
+            let (result, callctx) = self.call_provider_stream(name, request).await;
             match result {
                 Ok(result) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { let saved = set_aggressive.iter().find(|(n, _)| n == name).map(|(_, s)| *s); state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3)); } }
@@ -1111,10 +1122,10 @@ impl GatewayV2 {
                         &request.model,
                         super::necessity::shadow_capture(request, true),
                         AttemptPhase::AggressiveRetry,
-                        shrink,
+                        callctx,
                     ));
                 }
-                Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default(), shrink); }
+                Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default(), callctx); }
             }
         }
         { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); for (name, saved) in &set_aggressive { if let Some(state) = states.get_mut(name) { state.circuit_breaker.set_half_open_max_probes(*saved); } } }
@@ -1156,10 +1167,11 @@ impl GatewayV2 {
         model: &str,
         phase: AttemptPhase,
         usage: Usage,
-        shrink: ShrinkStats,
+        ctx: CallContext,
     ) {
         if let Ok(guard) = self.observer.read() {
             if let Some(ref obs) = *guard {
+                let composition = CompositionReport::build(ctx.composition, usage.prompt_tokens);
                 obs(CallEvent {
                     provider_name: provider_name.to_string(),
                     success,
@@ -1168,7 +1180,8 @@ impl GatewayV2 {
                     model: model.to_string(),
                     attempt_phase: phase,
                     usage,
-                    shrink,
+                    shrink: ctx.shrink,
+                    composition,
                 });
             }
         }

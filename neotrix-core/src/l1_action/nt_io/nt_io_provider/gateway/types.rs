@@ -5,6 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use super::nt_context_shrink::ShrinkStats;
+use super::nt_context_composition::CompositionReport;
 use super::GatewayV2;
 use crate::l1_action::nt_core_llm::{LlmError, LlmRequest, Usage};
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::lookup_provider;
@@ -232,6 +233,13 @@ pub struct CallEvent {
     /// 口径：只统计实际被替换的 `Role::Tool` 消息，字符数用 `chars().count()`
     ///（不是 UTF-8 字节）；发生在隐私闸之后，故是「脱敏后出口节省」。
     pub shrink: ShrinkStats,
+    /// 本次调用**实际发出**的上下文组成账（吸收 dsh-context 的组成分带与比例锚定）。
+    ///
+    /// 口径：统计隐私闸与压缩**之后**的请求；`chars` 是各带字符数（`tools` 带是
+    /// 工具 schema），`tokens` 是按字符占比锚定到 `usage.prompt_tokens` 的每带
+    /// token（余数落最大带，各带之和 = provider 实报 prompt tokens）。
+    /// `tokens = None` ⇒ provider 未报 prompt tokens，此时只有字符账。
+    pub composition: CompositionReport,
 }
 
 impl CallEvent {

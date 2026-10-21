@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 55
+  total_items: 60
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -816,3 +816,64 @@ items:
     窗口改（未提交 WIP）** ⇒ 按文件归属约定本窗不代改 ⇒ 下一窗在对方提交后接手。
     复审触发条件：产品决定支持用户自定义 base_url ⇒ 必须连同本条一起上；若永远只支持受控列表 ⇒ 可降级为
     「文档写清 ＋ 一条断言」。
+- id: crystal-core-test-crate-path-break
+  title: HEAD 上 nt_crystal_core/tests.rs 在 crate 内用 `neotrix::` 外部路径 ⇒ 全仓 lib 测试编译红（属主：crystal 域）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测——`cargo test -p neotrix --lib` 编译失败：
+    `neotrix-core/src/l5_cognition/nt_crystal_core/tests.rs:2078` 报 E0433
+    `use of unresolved module or unlinked crate neotrix`（crate 内部单测里用了外部 crate 路径）。
+    提交方为 `26ed8fbe3`（fix(crystal) — 跨茧重号导致检索结果不稳定），属已提交状态 ⇒ 阻断全仓 lib 测试。
+    修法：改为 `use crate::l5_cognition::nt_crystal_core::cocoons::CocoonStore;`。
+    2026-10-21 复核：属主**已在自己工作树改好该行但未提交**（HEAD 仍错）⇒ 本条只需盯他提交，
+    提交后本条即可退场；本窗**未改**该文件（并发公约：别人在写不接手），
+    验证时在独立 worktree 里本地改那一行取得本窗测试证据。
+    验收：`cargo test -p neotrix --lib` 编译通过（无 E0433）。
+- id: trendshift-context-event-ledger
+  title: 上下文事件账（compaction/prune/inject/model/mode + turn/step 归因）未建 —— 当前无消费者故 design-only
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 吸收 dsh-context（Apache-2.0，raw 实测）时取到的机制：其
+    `src/shared/types.ts` 的 `ContextEventRecord`（kind：compaction|prune|inject|model|mode，带 tokens/count/
+    sub/name 与 fromTurn/fromStep→toTurn/toStep 归因）。我方现状：只有压缩账（shrink_*）与组成账
+    （ctx_composition），**没有**「窗口为什么变小/谁注入了什么」的事件账。按 2026-10-09/10-12 教训
+    （无消费者不硬接 ⇒ 只会造新的零读点），本轮记 design-only。触发条件：出现「窗口为什么变小」
+    的产品需求，或 exit/summary 机制落地后再接线。落点：l1_action/nt_io/nt_io_provider/gateway/ 出口账侧。
+    证据：docs/architecture/absorption/ABSORPTION-TRENDSHIFT-2026-10-21.md §2-C。
+- id: trendshift-agentrun-workflow-dsl
+  title: agentrun 的闭集词汇表 + 「图即文档」工作流 DSL 未接（Apache-2.0，可取码）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 吸收 Parcha-ai/agentrun（Apache-2.0，raw 实测）：17 类节点闭集词汇表（验证器与文档
+    共用常量）、图即文档 + JSON Pointer 执行路径 + MAX_DEPTH=128、决策回执 DecisionReceipt +
+    rederiveDecision 不调模型重算。我方现状：l1_action/nt_act/actions/core/nt_act_workflow.rs 是 Rust
+    结构体直建，无文档/schema 层、无图与深度上限。design-only（触发：工作流需要图语义/深度上限时）。
+    证据：notes/absorption-ts-2026-10-21/subagent-A.md；ABSORPTION-TRENDSHIFT-2026-10-21.md §2-B。
+- id: trendshift-quorumforge-adjudication
+  title: 多 agent 证据裁决层（加权投票/弃权/四档判定）未接；前置问题是 aggregation 零生产调用方
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 吸收 StoopwenpueNq/QuorumForge（MIT，raw 实测）：polarity=(S−C)/mass、弃权零权重 +
+    confidence clamp、四档 Consensus/Contested/Split/Unsupported（0.66/0.34/1e-9）、词法归一化聚簇。
+    我方现状：l5_cognition/nt_core/multi_agent/aggregation.rs 仅字符串 plurality 且**全仓零生产调用方**
+    ⇒ 按纪律先「强化聚合层本身」再谈裁决层，不新建零读点。触发条件：aggregation 出现生产调用方。
+    证据：notes/absorption-ts-2026-10-21/subagent-A.md。
+- id: trendshift-axuse-element-ref-diff
+  title: 浏览器元素级 ref 身份 + 差分（axuse）未接 —— 许可为 PolyForm Noncommercial，禁抄码只能 clean-room
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 吸收 ctoldigital/axuse：raw LICENSE 全文实读 = **PolyForm Noncommercial 1.0.0**
+    （非 OSI）⇒ ⛔ 禁复制源码，只能 clean-room 复现机制：元素 ref 注册表（插入不重编号）、动作时实时解引用、
+    state_id 陈旧守卫（STALE_STATE→reobserve）、逐 ref 差分 + 文本多重集差分 + 成本决策回退全量。
+    我方现状：l1_action/nt_io/nt_io_browser_engine/nt_snapshot.rs 是扁平文本表，无 diff、无元素身份。
+    design-only。证据：notes/absorption-ts-2026-10-21/subagent-A.md。

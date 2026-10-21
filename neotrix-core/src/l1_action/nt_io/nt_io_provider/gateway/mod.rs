@@ -17,6 +17,7 @@ pub mod execution;
 pub mod observability;
 pub mod necessity;
 pub mod nt_context_shrink;
+pub mod nt_context_composition;
 pub mod types;
 
 #[cfg(test)]
@@ -1757,7 +1758,7 @@ mod provider_reliability_tests {
         let (tx, rx) = tokio::sync::mpsc::channel(8);
         let mut out = gw.meter_stream_usage(
             rx, "prov", "deepseek-chat", None, AttemptPhase::Normal,
-            super::nt_context_shrink::ShrinkStats::default(),
+            super::nt_context_composition::CallContext::default(),
         );
         tokio::spawn(async move {
             let usage = Usage {

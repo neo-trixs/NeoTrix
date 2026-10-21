@@ -544,6 +544,25 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
         "shrink_original_chars": ev.shrink.original_chars,
         "shrink_kept_chars": ev.shrink.kept_chars,
         "shrink_saved_chars": ev.shrink.saved_chars(),
+        // 上下文组成账（吸收 dsh-context 的组成分带 + 比例锚定）。
+        // `chars` 是各带字符数（tools 带 = 工具 schema）；`tokens` 是按字符占比
+        // 锚定到 provider 实报 prompt_tokens 的每带份额（顺序 system/tools/user/
+        // assistant/tool，各带之和 = prompt_tokens；余数落最大带）。
+        // `tokens` 为 null ⇒ provider 未报 prompt tokens，此时只有字符账。
+        // 旧账行没有这个键 ⇒ 报告端必须按「未上报」处理。
+        "ctx_composition": {
+            "source": ev.composition.source(),
+            "anchor_prompt_tokens": ev.composition.anchor,
+            "chars": {
+                "system": ev.composition.chars.system,
+                "tools": ev.composition.chars.tools,
+                "user": ev.composition.chars.user,
+                "assistant": ev.composition.chars.assistant,
+                "tool": ev.composition.chars.tool,
+                "total": ev.composition.chars.total,
+            },
+            "tokens": ev.composition.tokens.map(|t| serde_json::json!([t[0], t[1], t[2], t[3], t[4]])),
+        },
         // provider 是否实际上报 usage（false ⇒ cost_usd 必为 null）。
         "usage_reported": usage_reported,
         // P4 记账真值：`cost_usd` = 最优值（实报优先，估算兜底）；`cost_source`
@@ -661,6 +680,9 @@ pub fn install_egress_observer(gateway: &super::GatewayV2) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_composition::{
+        CompositionReport, ContextComposition,
+    };
     use crate::l1_action::nt_io::nt_io_provider::gateway::nt_context_shrink::{
         ShrinkKind, ShrinkStats,
     };
@@ -798,6 +820,7 @@ mod tests {
             model: "deepseek-chat".into(),
             attempt_phase: AttemptPhase::Normal,
             shrink: ShrinkStats::default(),
+            composition: CompositionReport::default(),
             usage: Usage {
                 prompt_tokens: 1_000_000,
                 completion_tokens: 200_000,
@@ -873,6 +896,18 @@ mod tests {
                 original_chars: 1_000,
                 kept_chars: 400,
             },
+            composition: CompositionReport {
+                chars: ContextComposition {
+                    system: 100,
+                    tools: 200,
+                    user: 300,
+                    assistant: 400,
+                    tool: 500,
+                    total: 1_500,
+                },
+                tokens: Some([100, 200, 300, 400, 500]),
+                anchor: Some(1_500),
+            },
         };
         let v: serde_json::Value = serde_json::from_str(&egress_event_line(&ev, 42)).unwrap();
         assert_eq!(v["shrink_kind"], "json");
@@ -880,6 +915,52 @@ mod tests {
         assert_eq!(v["shrink_original_chars"], 1_000);
         assert_eq!(v["shrink_kept_chars"], 400);
         assert_eq!(v["shrink_saved_chars"], 600);
+    }
+
+    /// 2026-10-21：上下文组成账必须进 JSONL，且带各带 token 锚定与来源标记。
+    #[test]
+    fn test_egress_event_line_carries_context_composition() {
+        use crate::l1_action::nt_core_llm::Usage;
+
+        let ev = CallEvent {
+            provider_name: "deepseek".into(),
+            success: true,
+            latency_ms: 8.0,
+            tokens: 100,
+            model: "deepseek-chat".into(),
+            attempt_phase: AttemptPhase::Normal,
+            usage: Usage {
+                prompt_tokens: 1_500,
+                ..Usage::default()
+            },
+            shrink: ShrinkStats::default(),
+            composition: CompositionReport {
+                chars: ContextComposition {
+                    system: 100,
+                    tools: 200,
+                    user: 300,
+                    assistant: 400,
+                    tool: 500,
+                    total: 1_500,
+                },
+                tokens: Some([100, 200, 300, 400, 500]),
+                anchor: Some(1_500),
+            },
+        };
+        let v: serde_json::Value = serde_json::from_str(&egress_event_line(&ev, 43)).unwrap();
+        assert_eq!(v["ctx_composition"]["source"], "provider_anchored");
+        assert_eq!(v["ctx_composition"]["anchor_prompt_tokens"], 1_500);
+        assert_eq!(v["ctx_composition"]["chars"]["system"], 100);
+        assert_eq!(v["ctx_composition"]["chars"]["tools"], 200);
+        assert_eq!(v["ctx_composition"]["chars"]["total"], 1_500);
+        let tokens: Vec<u64> = v["ctx_composition"]["tokens"]
+            .as_array()
+            .expect("tokens 必须是数组")
+            .iter()
+            .map(|x| x.as_u64().unwrap_or(0))
+            .collect();
+        assert_eq!(tokens, vec![100, 200, 300, 400, 500]);
+        assert_eq!(tokens.iter().sum::<u64>(), 1_500, "各带之和 = provider prompt tokens");
     }
 
     /// 2026-10-19 记账真值轮：provider 实报成本（OpenRouter `usage.cost`）
@@ -896,6 +977,7 @@ mod tests {
             model: "vendor/unpriced-model:free".into(),
             attempt_phase: AttemptPhase::Normal,
             shrink: ShrinkStats::default(),
+            composition: CompositionReport::default(),
             usage: Usage {
                 prompt_tokens: 100,
                 completion_tokens: 50,
