@@ -513,12 +513,12 @@ items:
     （例如 CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
 
 - id: neobot-realwindow-nightly-window
-  title: neobot 真窗 e2e：**调度面已接、尚未真机装载**，也没有一次真跑取证
+  title: neobot 真窗 e2e：**跑法/调度/状态产出物都已验过**，缺一次真跑与「红了被门看见」
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 路线 2.3 进展：`plugins/scripts/ops/nt_neobot_nightly.sh` 已落 —— ① `mkdir` 原子锁 + PID 存活检查（拿不到锁 ⇒ 本轮跳过并写状态，退出码 4，不是「过」）② 无论成败都保留 `report.md` ③ 失败写 `status.json`/`status.md`/`TODO-ITEM.md`（失败进 TODO 而不是静默）④ 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest`）见提交 ce880929b。**仍缺**：① **没有在真机上装载**（会在用户 launchd 里加一个每天 03:17 抢前台的作业 ⇒ 属副作用，须显式指令）② **没有一次真跑**取证（本轮只验了 `bash -n` 与 `--selftest` 7/7）③ 没有「红 ⇒ 退出码非 0 且被门看见」的门接上。**完成定义**：① 真机装载一次 + `launchctl print` 见 job ② 卸载一次确认无残留 ③ 一次真跑产出 `report.md` + `status.json` ④ 失败进 TODO 的路径被门消费。"
+  evidence: "2026-10-21 三层都验过：① 跑法脚本（`nt_neobot_nightly.sh`：原子锁 ＋ PID 存活检查、无论成败留 report.md、失败写 status.json/status.md/TODO-ITEM.md）② 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest` 7/7）③ **产出物真跑了一次**：`--check-only` 真跑 ⇒ 生成 `~/.neobot-nightly/status.json`（outcome=check_only、rc=0、detail=只查状态）、`status.md`、`last-run.log`，日志里带前置条件读数（「屏幕未锁；构建进程 22 个」）⇒ 管线是活的，且**如实写「不是过也不是红」**。**仍缺**：① 一次**真跑**（抢前台 + 真鼠标 ⇒ 副作用，须显式指令；且此刻他窗有 22 个构建进程在跑，按纪律也不该跑）② 红了 ⇒ 退出码非 0 ＋ **被门看见**（目前只落在文件里，没有门消费 status.json）③ TODO-ITEM.md 草稿到 TODO.yml 的登记链路仍是人工。**完成定义**：① 真跑一次产出 report.md ② 一道门读 `status.json`：outcome≠pass ⇒ rc≠0（不许只在文件里写一行）③ 草稿自动登记链路。"
 
 - id: neobot-tool-exec-isolation
   title: neobot 工具执行隔离：**路径牢笼 + 环境洗白已落地**（G1），命令面仍可碰宿主
@@ -529,12 +529,12 @@ items:
   evidence: "2026-10-21 G1 已落地（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）+ `scrubbed_env`（白名单 + `HOME`/`TMPDIR` 指向工作区）＋ `nt_agent::require_in_workspace` 接线（read/write/edit 越界 ⇒ `Denied{workspace-jail}` 且落审计）。**仍开的原因（诚实边界，不是没做）**：① **bash 命令面**不设防 —— 牢笼只管路径参数，命令里的绝对路径照样能碰宿主；② TOCTOU（判定与实际写入之间路径可变）；③ MCP server 是独立进程，不经洗白；④ `read_image` 仍是词法 jail。**完成定义（剩余）**：① 命令面越界可被拦（或明写「本机自用接受」，不得留空口承诺）② 越界尝试**全部**落审计（含 bash 命令面）③ 一道变异门：把 jail 摘掉 ⇒ 真能写出工作区外文件 ⇒ 门红。已验入场：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ 1298 passed（含 `file_tool_refuses_symlink_escape_and_audits_it`）。"
 
 - id: neobot-nightly-launchd-schedule
-  title: neobot 夜间真窗 e2e 的调度：**代码已接，真机装载与一次真跑取证仍缺**
+  title: neobot 夜间真窗 e2e 的调度：**真机装载/卸载已验通**，剩「一次真跑」
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 提交 ce880929b 已把调度面接上：`nt_neobot_nightly.sh` 新增 `--install-launchd`（Label `com.neotrix.neobot.nightly`，plist 落 `~/Library/LaunchAgents/`，含 ProgramArguments（/bin/bash + 本脚本绝对路径）/WorkingDirectory/StartCalendarInterval/StandardOutPath/EnvironmentVariables）、`--uninstall-launchd`（只删自己那一个 plist，未安装 ⇒ 幂等 rc=0）、`--launchd-status`、`--selftest`。自证：`--selftest` **7/7 PASS**（装出 plist / 活态自检判绿 / 死态 Label 改坏判红 / 死态时刻改坏判红 / 卸载只删自己（别人的 plist 仍在）/ 卸载幂等 / 非法时刻被拒）＋ 生成物过 `plutil -lint`（launchd 自己的解析器）OK ＋ `bash -n` rc=0。**仍缺**：① **没有在真机上执行 `launchctl bootstrap`**（会在用户 launchd 里新增每天 03:17 抢前台的作业 ⇒ 属副作用，须显式指令才做）② 没有一次**真跑**产出 report.md/status.json ③ 时刻固定 03:17，未做成配置面。**完成定义**：① 显式指令下真机装载一次且 `launchctl print gui/$UID/com.neotrix.neobot.nightly` 能看到 job ② 卸载一次确认无残留 ③ 一次真跑产出 report.md + status.json。"
+  evidence: "2026-10-21 提交 ce880929b 落调度面，本窗又做了**真机**装载验证（副作用已复原）：① `--install-launchd --at 03:17` ⇒ plist 写 `~/Library/LaunchAgents/com.neotrix.neobot.nightly.plist` ＋ `launchctl bootstrap gui/501/...` 成功；② `launchctl print gui/501/com.neotrix.neobot.nightly` **看到 job**（`state = not running`、`program = /bin/bash`、`stdout path = ~/.neobot-nightly/launchd.out.log`、`calendarinterval = {Hour 3, Minute 17}`）⇒ 时刻被 launchd 自己认账；③ `--uninstall-launchd` ⇒ bootout ＋ 删 plist；复查：**job 已不在 launchd、plist 已删、别的 plist 未被动**。⇒ **装载/卸载这一半已验通**（且**不留常驻作业**）。**仍缺**：① 一次**真跑**（会抢前台 + 真鼠标 ⇒ 副作用，须显式指令 + 需 GUI 空闲）② `--at` 时刻仍是硬编码默认 03:17。**完成定义**：① 显式指令下跑一次真跑 ⇒ 产出 `report.md` ＋ `status.json`（outcome=pass/fail）② 红了时退出码非 0 且被门看见 ③ 时刻可配置。"
 
 - id: neobot-skill-bundled-tools
   title: 技能**自带工具**没有授权口径（技能只能给指令，不能扩能力面）
