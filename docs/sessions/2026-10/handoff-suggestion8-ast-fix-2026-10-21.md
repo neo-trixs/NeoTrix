@@ -1,0 +1,134 @@
+# 交接：建议 8 落地 + AST 层根因修复 + nt_shield 首批处置（2026-10-21）
+
+> 承接 `handoff-batch22-parallel-2026-10-21.md`。本件只记**本轮**增量。
+> ⛔ **未 push**（repo-local `push.default=nothing`）。
+> ⚠️ 全程在**共享工作树**里作业：他窗在 `nt_shield` 有在途重构、`TODO.yml`/`ci.yml` 被他窗并发写。
+> ⇒ 本轮所有提交走 `nt_commit_safe.sh`（**临时索引**）＋ `check-commit-attribution.sh` 自查归属。
+
+## 0. 一句话状态
+
+本轮把「建议 8（污点流 / 结构化匹配）」从路线图变成**接进 CI 的两道门**；
+把「建议 3（AST 层）」从**安全降级**变成**真交付**（根因不是偏移越界，是 tree-sitter 的 Point 结构）；
+把 nt_shield 首批处置（99 条标注）落库，并**修掉审计工具的系统性漏扫**（83 条误判）。
+
+## 1. AST 层：根因不是偏移越界，是 Point 结构
+
+**症状**：真实 `.rs` 文件上 AST 增强子进程 **rc=-11（SIGSEGV）**，父进程按设计可见降级。
+
+**定位链**（每步都有实测，⛔ 无一处靠猜）：
+
+| 步骤 | 实验 | 结果 |
+|---|---|---|
+| 1 | faulthandler 抓 Python 级栈 | 崩在 `_defs_named` → `_scope_name` → `_node_text` → 切片；C 栈 `bytes_subscript` / `PyLong_FromSsize_t` |
+| 2 | 隔离复现：只建 rust parser，解析该文件 + 读根孩子 + 切片 | **rc=0**（slice 长度正常）⇒ 不是「解析即坏」 |
+| 3 | 同时建 rust+python 两个 parser 再遍历 | **rc=0** ⇒ 不是「语言包互相污染」 |
+| 4 | 属性式 `Parser()+.language=lang` vs 新 API `Parser(lang)` | **两者都 rc=0** ⇒ 不是构造法问题 |
+| 5 | 全树遍历只读 `node.type` / 只读 `start_byte` | **rc=0（26201 节点）** ⇒ 树没坏、字节偏移是好的 |
+| 6 | **先读 `node.start_point/end_point`，再遍历** | **rc=-11** ⇒ 坏的**只有 Point 结构**（读一次即损坏进程） |
+
+⇒ 修法：**彻底不读 Point**，行号改用「字节偏移 + 行首索引」自己算
+（`_line_starts` / `_row_of`，`bisect`）。
+⚠️ 误判陷阱（写进 SKILL.md）：**「parse 成功」与「只读 offset 的遍历正常」都不足以排除这个坑**，
+必须**先读 Point 再读 offset** 才会崩（顺序敏感）。
+
+**效果**：真实文件上 `scope` / `scope_path` / `def_line` / `def_kind` 正常给出
+（`scope=impl Default for RsiCycle`、`def_line=926`），`--ast on` rc=0。
+**守卫**：`--selftest` 加断言「代码里不得再出现 `.start_point`/`.end_point`」
+（针脚运行时拼接，避免守卫自指误报）；变异自证：绿 → 变异红 → 还原绿。
+
+**子进程隔离保留**：它防的是更粗的一类（语言包缺失/版本不匹配 ⇒ 解析期崩溃）。
+
+## 2. 建议 8 落地：两道新门（各两道 CI 腿）
+
+### 2.1 污点流门 `nt_taint_flow.py`
+
+抄 CodeQL 的**判据**不抄引擎：源（`env::var`/`env::args`/`read_line`/形参 input|request|payload…）
+→ 传播（赋值 / `format!` 插值 / `push_str` / `+`）→ 汇（`Command::new` / `.arg(` / `fs::write` /
+SQL `execute|query` / `shell(format!`）；已消毒行（`escape|sanitize|quote|parse::<`）切断传播。
+
+- 边界（明示）：行级启发式，**粗筛器**，命中须人工复核（不是漏洞判定）；
+  读文件**不算外部输入**（不同信任级，实测加上它后 l1_action 区 45 条里 40 条来自读文件）。
+- 自证：`--selftest` **3 正例 + 3 反例全判对**；变异（关掉赋值传播）⇒ **2 条正例见红**。
+- 基线：全仓 `neotrix-core/src` **41 条**（棘轮只许降）。
+
+### 2.2 结构化模式门 `nt_structured_match.py` + `nt_structured_rules.json`
+
+抄 semgrep 的**判据形态**不抄引擎：规则按**结构**匹配（`method_call` / `macro_call` / `if_let_err`），
+注释与字符串里的同形文本**结构上不可能命中**。
+
+- 复用 `nt_locate.py` 的 AST 机制（连带继承「只用字节偏移」的纪律）；tree-sitter 缺失 ⇒
+  **可见降级**到行级匹配（stderr 说明，⛔ 不许静默当 0 命中）。
+- 规则：`unwrap-in-prod`（排除测试模块/测试文件）、`swallow-err`（`if let Err(..) = .. {}`）、
+  `panic-macro`（排除测试）。
+- 自证：`--selftest` **7 断言全绿**（生产 unwrap 命中 / 测试 unwrap 不命中 / 吞错命中 /
+  注释字符串不命中 / 降级路径同样两条）。
+- 两档基线：AST **354** / 降级 **716** ⇒ CI 棘轮取 **716**（保守上界，两档都绿）。
+
+### 2.3 CI 接线
+
+两门各两道：`--selftest` 探针（必须绿）＋ `--max-findings` 棘轮（只许降）。
+⛔ 探针是**非空性**证据：门若被摘掉接线，探针仍会跑 ⇒ 探针必须自己会红
+（本窗两个探针都验证过「去掉守卫 ⇒ 见红」）。
+
+## 3. nt_shield 首批处置（W1）的落地与**未落地部分**
+
+W1 处置分布：删 40 / design-only 99 / 跳过 32（共 171 行台账）。
+
+- ✅ **已提交**：99 条 design-only 标注落 **43 个文件** —— 逐文件核验**新增行 100% 是本窗标注**
+  （83 行全带「2026-10-21 处置」标记，0 行他窗内容）⇒ 不夹带共享工作树的在途改动。
+- ⏸ **未提交（40 条删除）**：那 38 个文件同时含**他窗在途重构** ⇒ 共享 index 下无法按文件拆分
+  （`--only` 取工作树内容 ⇒ 会把他窗 hunk 一起带走）。
+  - 证据留存：整区补丁（2836 行）+ 目录副本已备份（`docs/notes/` 与临时目录）。
+  - **穷尽复核**：40 个被删名 `rg -w`（含 `tests/examples/benches/crates`）全仓 **0 命中**。
+  - ⇒ **待办**：他窗提交其 nt_shield 重构后，把这 40 条删除合入并**编译验证**。
+- ✅ 基线同步：40 个符号在 `plugins/scripts/security-wiring-baseline.txt` 的登记已删
+  （按 `::` 后**精确符号名**过滤 ⇒ 40 行精确命中、0 残留；子串误配已排除）。
+  门现状：基线 2112 · 当前 2166 · 新增 **76** · stale 22 ⇒ **rc=1**
+  （新增 76 条来自他窗新代码，**改前也是红**；本窗未改判据）。
+
+## 4. 审计工具：修**引用面漏扫**（系统性误判）
+
+W1 实测发现 5 条 dead 判定失真（实有 `tests/examples` 消费者）。根因：工具**只在 `--root`
+（默认 `neotrix-core/src`）里找引用** ⇒ `tests/` `examples/` `benches/` `crates/` 里的消费者看不见。
+
+- 修法：**定义面**仍限 root，**引用面改扫全仓**（跳过 `target` 与隐藏目录，避免 worktree 副本重复计入）。
+- selftest 新增第 ⑤ 态（根外消费者不得判 dead）—— 修前必红、修后必绿。
+- 效果：dead **1335 → 1252**（去掉 **83 条误判**）；台账同步重生成
+  （design-only 1017 / pending-review 224 / delete-candidate 8 / wiring-candidate 3）；
+  CI 棘轮 1336 → **1252**。
+- 附带：W1 复核的 5 条（`install_shutdown_handler` / `with_reference` / `to_detailed_findings` /
+  `storm_breaker_recon` / `set_rule_engine`）已不再判 dead。
+
+## 5. 本窗提交清单（全部走临时索引 + 归属门自查）
+
+| 提交 | 内容 |
+|---|---|
+| `b86b7028e` | 建议 8 两门 + CI 四腿 + nt_locate AST 修复 + SKILL.md 口径 + TODO 退场 2 条 |
+| `f3d0925dc` | nt_shield 99 条标注（43 文件）+ 审计工具引用面修复 + 台账重生成 + 棘轮 1252 |
+| `77d99d921` | security-wiring 基线同步（删 40 条已删符号的登记） |
+| `33b55cecd` | TODO 退场 `nt-locate-ast-scope-walk-segfault`（AST 已交付） |
+| `9c14edd69` `63540e44f` `bec98334d` `61f6d8691` `99c9f7bec` `a9c746a0c` | 前序批次（阶段模板接线 / 参数序缺陷 / nt_memory 处置 / 交接 / TODO 补回） |
+
+## 6. 未交付（不写成通过）
+
+1. **全量 lib 仍无绿证据**：隔离 worktree 的重跑一直在编译（本件写下时未出结果）。
+   修复前那次是 `14728 passed / 1 failed`（那 1 条 = 过期期望清单，已修）；
+   另一次重跑**链接期被 SIGKILL**（内存压力）⇒ 一条测试都没跑。
+   ⇒ 在拿到结果前，**只认**已实测的定向结果（phase_template 19/19、code_context 4/4、
+   nt_cas 7/7、build_capped 1/1、nt_world 1296/1296、traits 26/26）。
+2. **nt_shield 40 条删除**未合入（等他窗提交其重构）⇒ 证据与补丁已留存（§3）。
+3. **W3 multi-agent 5 条**（`with_config` / `execute_plan` / `get_plan` / `list_plans` /
+   `cancel_plan`）未处置 —— 该 crate 不在默认扫描根内（工具 `--root` 只扫 neotrix-core/src）。
+4. **W5 九仓映射复核**未做（子代理两次被限流打掉）⇒ 仍是未验证面。
+5. **建议 8 的第二层**：两门目前只覆盖「明显形态」（unwrap/吞错/panic/env→shell）；
+   跨函数数据流、类型推导、别名追踪**均未做**（明示边界，非遗漏）。
+
+## 7. 收工自查
+
+- [x] 每个落地都带**可复跑命令 + 真实 rc**（含变异自证：绿→红→绿）
+- [x] 未验证的一律写「未交付」（§6）
+- [x] 提交走临时索引 + 归属门自查（rc=0，undeclared=0）
+- [x] 台账生存检查（`git show HEAD:TODO.yml` 验退场项确已不在）
+- [x] 未 push
+- [ ] 全量 lib 结果回填（§6.1）
+- [ ] nt_shield 40 条删除合入 + 编译验证（§3）
