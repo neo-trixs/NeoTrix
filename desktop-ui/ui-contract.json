@@ -33,7 +33,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 35216
+      "bytes": 36112
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -54,20 +54,20 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 197164,
+    "bytes": 198060,
     "ids": 101,
     "interactive": 50,
     "actions": 16,
-    "invokes": 61,
+    "invokes": 62,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 68,
+    "handlers": 69,
     "findings_blocking": 0,
     "findings_info": 3
   },
   "rust": {
-    "handler_count": 68,
+    "handler_count": 69,
     "commands": [
       "approvals_pending",
       "approve_finding",
@@ -95,6 +95,7 @@
       "grants_list",
       "mcp_list",
       "mcp_set_disabled",
+      "mcp_set_tool_disabled",
       "memory_clear",
       "memory_get",
       "memory_set",
@@ -1645,9 +1646,23 @@
       "has_computed": false
     },
     {
+      "cmd": "mcp_set_tool_disabled",
+      "part": "08-script-loaders.html",
+      "line": 486,
+      "has_args": true,
+      "args_keys": [
+        "server",
+        "tool",
+        "disabled"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 488,
+      "line": 506,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1657,7 +1672,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 538,
+      "line": 556,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1669,7 +1684,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 559,
+      "line": 577,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1681,7 +1696,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 569,
+      "line": 587,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -1693,7 +1708,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 629,
+      "line": 647,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1705,7 +1720,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 635,
+      "line": 653,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1717,7 +1732,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "08-script-loaders.html",
-      "line": 645,
+      "line": 663,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1729,7 +1744,7 @@
     {
       "cmd": "grants_list",
       "part": "08-script-loaders.html",
-      "line": 663,
+      "line": 681,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1741,7 +1756,7 @@
     {
       "cmd": "grant_revoke",
       "part": "08-script-loaders.html",
-      "line": 680,
+      "line": 698,
       "has_args": true,
       "args_keys": [
         "grantId"
