@@ -45,7 +45,8 @@
 | A-1 | E 组 8 条陈旧陈述订正 | 审计/计划/REFRESH 三文档 | 逐条带 commit 依据 ＋ 留痕 | **已关**（`26b511ef2`） |
 | A-2 | 另发现的 4 条新陈旧陈述（审计 §2「确定性导入」差列 ＋ REFRESH 两处失效指针 ＋ 计划 §2 评分卡） | 同上三文档 | 同上 | 待做（证据已备） |
 | A-3 | 基准文档 `NEOCODE-FIRST-TIER-BENCHMARK-2026-10-17.md` 的过期行（REFRESH §5 波次 1 要求「审计/计划/**基准**三文档」同时勘误，基准不在上轮范围） | 基准文档 | 同上 | 待做 |
-| A-4 | **`nt-neocode-rules` crate 的 20 条 clippy 欠账**（该 crate **整体从未**进过清账范围：2026-10-20 清账只跑 `-p neotrix --lib`） | 15 个文件 | `cargo clippy --no-deps -p nt-neocode-rules --lib`（`-D warnings`）rc=0 ＋ 494 测试仍绿 | 待做（TODO `neocode-rules-clippy-debt`） |
+| A-4 | **`nt-neocode-rules` crate 的 20 条 clippy 欠账**（该 crate **整体从未**进过 CI lint 范围：清账腿带 `--no-deps` ⇒ 依赖 crate 不被 lint） | 15 个文件 | `cargo clippy --no-deps -p nt-neocode-rules --lib`（`-D warnings`）rc=0 ＋ 494 测试仍绿 | 待做（TODO `neocode-rules-clippy-debt`） |
+| A-4b | **CI 两条 clippy 腿口径不一致**（`lint.yml:11` 有 workflow 级 `-D warnings` ⇒ 判红；`ci.yml:859` 没有 ⇒ 不判红）＋ target 扩 `--all-targets` | `.github/workflows/lint.yml`、`ci.yml` ＋ 新门 `nt_clippy_baseline.py` | 两条腿口径一致 ＋ `nt-neocode-rules` 进腿 ＋ 棘轮门能判红 | 待做（TODO `ci-clippy-leg-not-gating`） |
 | A-5 | **死用例/假绿检测门**（把「`#[test]` 落在 fn 内」「端到端判据未走生产接线点」变成机器可查） | 新门 `nt-test-registration-check.py` ＋ advisory 清单 | `--selftest` 两态自证 ＋ 真仓变异探针 | 待做（TODO `dead-test-and-false-green-detectors`） |
 
 ### 1.2 线 B：接线闭合（**表已有、缺消费** ⇒ 小改动）
@@ -59,6 +60,7 @@
 | B-5 | **CC-H7 bundled `/doctor` 四区**（只读预检） | 四区**已落纸在代码里**（N3 四维：安装健康／技能成本／配置审计／权限预批，`nt_neocode.rs:2338`）⇒ 剩**加固**三件：工具清单单一事实源（ACP 静态 6 vs 生产 7 臂不一致）· 命名撞车裁决（另有 `entry/nt_doctor.rs` 等）· 9 项有副作用探针显式排除 | **已闭**（裁决书 B4） |
 | B-6 | **N4/CC-H8 `/verify` ＋ `/run` 食谱闭环** | 落点待设计 | 同上 | **待规格** |
 | B-7 | **B11 残留 keymap 改键接线余项** | 设计文档余项表 | 逐项落码 ＋ 键位回归钉 | 待做（余项表待读） |
+| B-8 | **hooks 留表 27/33 的「不得增长」** | **已由现门覆盖**（`check-hooks-consistency.py` 的 C1 `E==W+L` ＋ C6 白名单新增 ⇒ 红；实测 `rc=0 E=33 W=6 T=6 L=27`）⇒ ⛔ **不新造同型门** | 引用现门即可 | **已闭**（裁决 B7） |
 
 ### 1.3 线 C：渲染 / 编码器（体量 L，⛔ 触发条件受限）
 
