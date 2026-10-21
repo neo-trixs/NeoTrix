@@ -456,12 +456,14 @@ def _hashes_match(detail):
 
 
 def selftest():
-    """合成夹具四态自证。
+    """合成夹具六态自证。
 
     活态1: 拷 src/bin/x.rs => 目标必须在 src/bin/ 下（不是 src/），哈希一致
     活态2: 拷多个文件（含嵌套路径）=> 全部落位
     死态1: 目标内容被改坏（模拟拷贝失败/被截断）=> 哈希校验必须判红
+    死态1b: 源内容被改坏 => 哈希校验同样必须判红
     死态2: 目标目录不可写（chmod 500）=> 必须报错退出，不能静默跳过
+    死态3: 源文件不存在 => 必须报错并点名该路径，不能静默跳过
     """
     print("=== nt_verify_copy SELFTEST ===")
     results = []
@@ -581,6 +583,26 @@ def selftest():
             % (mechanism, r2["error"] or "无", cli.returncode,
                "src/bin/x.rs" in cli_out, copy_reported)))
         os.chmod(locked, 0o700)
+
+        # 死态3: 源文件不存在 => 必须报错并点名该路径，不得静默跳过
+        missing_rel = "no/such/file.rs"
+        r3 = process_one(repo, wt, missing_rel)
+        cli3 = subprocess.run(
+            [sys.executable, os.path.abspath(__file__),
+             "--worktree", wt, "--file", missing_rel, "--from", repo],
+            capture_output=True, text=True, timeout=120,
+        )
+        cli3_out = cli3.stdout + cli3.stderr
+        # 判据分两层：单文件层必须点名相对路径；命令行层必须 rc 非 0 且点名。
+        # 只断言「失败」的话，把源缺失当成「跳过」也能蒙混过关。
+        named_single = missing_rel in (r3["error"] or "")
+        named_cli = missing_rel in cli3_out
+        results.append(_check(
+            "死态3 源文件不存在必须报错点名",
+            (not r3["ok"]) and named_single
+            and cli3.returncode != 0 and named_cli,
+            "单文件结论=%s，点名相对路径=%s；命令行 rc=%d，点名=%s"
+            % (r3["error"] or "无", named_single, cli3.returncode, named_cli)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
