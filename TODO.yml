@@ -3,10 +3,10 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
-  updated_at: '2026-10-20'
-  total_items: 34
+  updated_at: '2026-10-21'
+  total_items: 43
   conflicts: 0
-  context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · crystal-cross-cocoon-id-collision 跨茧 id 冲突 69 处 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
     · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg
     复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正
@@ -544,3 +544,108 @@ items:
     ⛔ 连带：cargo bench --no-run（不带 --benches）会编 bins ⇒ 该 bin 不修，bench 腿永远红。
     验收：cargo check -p neotrix --bin neotrix-shanhai-link rc=0 ＋ cargo bench --no-run --benches rc=0。
     证据：docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md §20.5b。
+
+- id: crystal-activation-value
+  title: 晶体记忆激活值缺「关系权重」与「身份相关性」两个维度（《识海工程拆解》）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 作品 7686281845280951606《识海工程拆解》全量 ASR（220 段，实测转写已入晶体）：「记忆激活值
+    等于内容匹配 + 关系权重」「我把一段记忆做成一个公式 F(t)=F0·e^(−λ·t)」「意义强度 S、时间距离 D、可检索性 R、情绪残留
+    E、上下文关联 C、身份相关性 I」「所以识海最终不是孤立模块」。本仓 nt_activation.rs::ActivationFactors 的六因子**没有**
+    关系权重与身份相关性 ⇒ 与讲义口径不等价。修法方向：把「关系权重」接到 nt_relation.rs 的关系状态，把「身份相关性」接到
+    晶体身份/axiom 距离。证据：docs/architecture/absorption/DISTILLATION-2026-10-20.md §3.1。
+
+- id: crystal-three-call-gate
+  title: 「三次呼唤才进入第一层」的确认门未实现（《心光》）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 作品 7685306172668235017《心光》全量 ASR（210 段）：「第一次呼唤没有回应，第二次依旧没有反应，
+    直到第三次才可以进入第一层感知」「星光不是第五层识海」「而第一层识海的容量…」。本仓的确认窗口（ACTIVATION_CONFIRM_TICKS）
+    语义是「连续过阈」**不等于**「被呼唤三次」；且「心光 ≠ 识海」的分层区分未显式化（当前工作空间被叫心光，但与识海四层
+    的关系未写清）。证据：DISTILLATION-2026-10-20.md §3。
+
+- id: crystal-interpretation-layer
+  title: 成长链七段里仅剩的「解释层」未落地
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 NtGrowthStage::missing() 只剩 ["解释"]（信念/人格已落地，缺口被 test_growth_chain_gaps_are_explicit
+    钉住）。讲义口径：前五识只处理「发生了什么」，「这个人要伤害我」**已经是解释** ⇒ 解释层属**上层模型**。⇒ 本仓应只提供
+    「可解释的输入 + 可审计的落点」（如 NtInterpretation{target,hypothesis,confidence,evidence} + 人工/模型可回填），
+    **不自己发明语义**。证据：DISTILLATION-2026-10-20.md §1.3。
+
+- id: douyin-remaining-corpus
+  title: 创作者语料仍缺 8 条作品 + 9 条音轨
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：主页作品网格是 SSR，首屏 28 条（主页共 36）⇒ 另 8 条不在首屏载荷（网格自身无可滚动容器，
+    滚到底也不加载）⇒ 需 aweme/post API（对本会话间歇返回风控响应）或 app 端分页；音轨拿到 19/28（另 9 条页面不产生
+    媒体请求）⇒ 需逐条重试/换 UA 组合。产出脚本：plugins/scripts/ops/nt_douyin_capture.py（清单，逐条一行）＋
+    nt_douyin_fetch.py（音轨；关键机制=移动 UA ＋ CDN Referer）。证据：DISTILLATION-2026-10-20.md §0/§3。
+
+- id: crystal-cross-cocoon-id-collision
+  title: 跨茧记忆 id 冲突（69 处既有债）会让后写者遮蔽先写者
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：~/.neotrix/crystal_core/cocoons.json 内 69,909 条记忆只有 **69,840 个唯一 id**
+    ⇒ cocoon-feed-* 与 cocoon-jev-builds-* 共享 M-0000xx ⇒ sync_to_consciousness 先到者胜 ⇒ 另 69 条被遮蔽（静默）。
+    ⛔ 本窗已修「摄入撞号覆盖旧记忆」的**新增路径**（2d52b81fb：id 改内容哈希 + remember_with_key），
+    但**盘上既有债未清** ⇒ 需一次性 id 空间重编号 + 一个「跨茧 id 冲突」门（防复发）。证据：同轮实测计数。
+
+- id: nt-ingest-scheduler
+  title: 持续摄入缺统一调度面（心跳/抓取/摘要三套节奏互不统一）
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 现状：nt-train-export --heartbeat（只读安全巡检）、nt_feed_watch.py --watch（自带轮询）、
+    nt_douyin_capture.py ＋ nt_video_digest.py（一次性）三套节奏**互不统一**、无统一退避与幂等契约 ⇒ 需一个调度面
+    （cron/launchd）+ 幂等 + 失败退避。⛔ 新增 bin 须 ≥2 生产调用方证据（ADR-RUST-PYTHON-SEAM §3.2）⇒ 优先扩现有
+    bin/脚本而非新 bin。证据：BLOCKERS-2026-10-20.md §3 三段式落地图。
+
+- id: dead-test-and-false-green-detectors
+  title: 把「死用例」与「假绿」从个人纪律做成机器可查的门（死用例静态检出 + 端到端判据必须走生产接线点）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-20 实测两类缺陷：A1 死用例（#[test] fn 落在另一 fn 内 ⇒ Rust 允许嵌套 fn ⇒ 编译过但**不注册进测试清单**
+    ⇒ 用例从未执行；filter 匹配 0 条才暴露）· A2 假绿（端到端判据用 build_router 起服，而生产在 start_server_with
+    套鉴权层 ⇒ 鉴权层根本没挂 ⇒ 实测拿到 200）⇒ 修法分别是「--list 证明注册」与「抽出 apply_auth_layer 生产/判据共用」。
+    本条要做的：①新门 nt-test-registration-check.py（静态近似检出「#[test] fn 在函数体内」+ --selftest 两态自证
+    + 真仓变异探针）②端到端判据「直接调 build_router(」清单（advisory 不阻断）③判据文件头必须写「生产接线点＝X」。
+    ⛔ 诚实边界：真判定要 cargo test --list（需完整构建 ⇒ 太重）⇒ 门只能做静态近似，文件头须写明边界。
+    入口：docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md §3 R1。
+
+- id: reusable-probe-scripts
+  title: 把本轮两个可复用手法做成脚本（bench 取 rc 的标准姿势 ＋ 收工自检清单）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-20 实测：①bench 取 rc 靠「cargo bench --no-run -j 1 ＋ nice -n 19 ＋ 独立 release target ＋ 先跑
+    nt_mem_gate.sh」⇒ ⛔ nice 不降内存、✅ -j 1 才降 ⇒ 不再需要独占整机（第 8 次首次取得 rc=101；前 7 次全被 OOM 打断）。
+    ②收工自检散落各处（改动文件是否残留、新增测试是否真被注册、worktree/target 是否收干净、门是否复跑）。
+    本条要做的：nt_bench_probe.sh（含 --isolate-bins：先 --benches 判 bench 目标、再全量判 bins）＋
+    nt_window_selfcheck.sh（--selftest 两态自证）。入口：同上 §3 R2。
+
+- id: absorb-window-lessons-into-kb
+  title: 把 2026-10-20 两轮并行窗口的 15 条缺陷/教训入 KB（experience 命名空间，cycle 连续）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-20 两轮窗口共 15 条缺陷（A 假绿/假红 3 · B 功能 3 · C 真实性 2 · D 流程事故 5 · E 判断错误 3）已落
+    交接件 docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md §2 ⇒ **尚未入 KB**。
+    ⛔ 本窗未做：neotrix-experience absorb 需重编 CLI（机器 free 仅 ~130 MB 且有他窗构建 ⇒ 会 OOM 杀他窗）⇒ 留待机器空时。
+    判据：连续 2 个 cycle rc=0 ＋ 回读能看到条目；另挑 3 条可复用的（A1 死用例 / B1 只读判重不是幂等 /
+    D3 nice 不降内存）写成规则候选，交人工/用户裁决。入口：同上 §3 R3。

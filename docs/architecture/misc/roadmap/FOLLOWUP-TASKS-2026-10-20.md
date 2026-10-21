@@ -171,6 +171,25 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | E2 | ✅ 已解除（2026-10-20：TODO.yml 干净 ⇒ 登记完成 + 复核两条退场） | — |
 | B6（bench rc） | ⏳ 第 6 次未取得（见 §2.2） | — |
 
+### 2.10 状态快照 ＋ 缺陷总结 ＋ 进化路线（2026-10-21 08:0x）
+
+⛔ **本窗（2026-10-20 16:0x–23:2x 两轮并行）已把 9 条建议推进到下述状态**；
+**缺陷总结（15 条）与下一窗进化路线（R1–R6）见新交接件**：
+`docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md`。
+
+| 建议 | 最终状态 |
+|---|---|
+| 1 治理清账 · 3 建议落地 · 4 TODO · 5 hooks 门 · 9 无消费普查 | ✅ 全闭 |
+| 2 clippy 126 条 | ✅ **全清**（`cargo clippy -D warnings` rc=0） |
+| 6 真机格 | ◑ 8 格降级为「本机可机证」（`nt_tty_pseudo_probe.py`）· 余 T6/手感/NSOpenPanel 需物理硬件 |
+| 7 bench rc | ◑ **首次取得 rc=101**（`-j 1` 单作业 ⇒ 不再需独占整机）· 失败点＝bin `neotrix-shanhai-link`（TODO 已登记） |
+| 8 贸易 P0 | ◑◑ 三个上线阻断 ✅ ＋ D4 幂等接 HTTP ✅（含原子占位修并发洞）＋ D1/D2 纯逻辑面 ✅ · ⛔ 落库面等 store（TODO 3 条 ＋ 施工单） |
+
+**本窗关闭的 15 条缺陷**（A 类假绿/假红 3 · B 类功能 3 · C 类真实性 2 · D 类流程事故 5 · E 类判断错误 3；已改判留痕）
+⇒ **仍未关闭的是「未做的活」不是缺陷**：贸易落库面 3 条 · `neotrix-shanhai-link` bin · 建议 6 真机格 · 建议 7。
+
+---
+
 ### 2.9 并行执行轮状态（2026-10-20 16:0x–18:3x 更新）
 
 | # | 状态 | 提交 / 证据 |
