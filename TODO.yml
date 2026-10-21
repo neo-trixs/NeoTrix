@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 79
+  total_items: 85
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -80,7 +80,7 @@ meta:
     本窗登记】按 ADJUDICATION-2026-10-20 建议 4：把路线文档 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 的 4 条「修裁判」P0
     显式登记入账（judge-deadcode-fitness-structural-vacuous · judge-archlayer-always-pass · judge-content-omitted-zero-consumer
     · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的
-    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；同日再收 2 条（shared-tree-cargo-fmt-hygiene 整包格式化污染共享树 · trade-lc-guarded-steps-need-a-note 信用证带守卫的迁移）⇒ 75→77；total_items 同步（头数字不许撒谎）。'
+    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；同日再收 2 条（shared-tree-cargo-fmt-hygiene 整包格式化污染共享树 · trade-lc-guarded-steps-need-a-note 信用证带守卫的迁移）⇒ 75→77；同日退场 1 条（trade-product-core-port-caller：**跨进程真证已拿到** —— 核心 CLI 入口 capability-call 真实拉到产品的合同队列）⇒ 77→76；total_items 同步（头数字不许撒谎）。【2026-10-21 neobot 真窗窗】本窗把「后续待办」落进本真源：① 退场 `neobot-mcp-e2e-verify`（真 MCP 门 `nt_neobot_mcp_e2e.py` 本轮实测 rc=0：真 server 收到 tools/call、文本真回模型 ⇒ 完成退场，证据在提交 2ade595ad）；② 更新 `neobot-desktop-realwindow-e2e`（已真跑 ⇒ 覆盖 9 环 / 49 PASS 0 FAIL / 证据 rp-fix7-1792559348 ⇒ 收窄为**仍缺 4 项**：重生成 · 编辑用户消息 · 分页 · 压缩摘要可见）；③ 新登记 8 条（路线 1.3–1.5 与 2.1–2.5）：neobot-mcp-image-multimodal · neobot-desktop-export-restore-ui · neobot-approval-two-surfaces · neobot-ipc-output-contract · neobot-cli-e2e-in-ci · neobot-realwindow-nightly-window · nt-marker-restore-in-gate · neobot-mcp-tool-level-toggle；④ 路线阶段 3/4（会话生命周期闭环 / 成本面 / 子代理 / 分发更新 / 进化机制）**未登记**：≥2 周量级且「需要时再做」⇒ 留在路线文档（NEOBOT-EVOLUTION-ROADMAP-2026-10-21.md）不占本真源。⇒ 79 → 86（-1 退场 +8 新增）。'
 items:
 - id: neobot-changes-panel-ui
   title: neobot 桌面端「本轮文件」页 —— 列出本轮文件改动并渲染 diff（content_omitted 的第一个真实读点）
@@ -478,26 +478,18 @@ items:
   updated: '2026-10-21'
   evidence: "2026-10-21 裁决（用户定调「融合为一套」）＋ 代码面复核。**关键发现：三个词表里只有两个是活的，且它们是正交的两条轴** —— A = 代码物理层（l0_substrate..l6_meta，7 个，＝目录名＋跨层依赖 DAG，唯一真源 ArchLayer::REAL_DIRS，d539e8d3e 已归一）；B = 能力抽象层（NodeLayer 12 变体，＝能力树 Z 轴「抽象度/升迁链」）；C = legacy（l0_core/l1_body/.. 10 个）**已死**（全仓无任何目录匹配 ⇒ 只剩注释与历史路径残留）。**A 与 B 正交的实证**：能力树**完全不记录**代码层（rg 'layer_map|l0_substrate' crates/nt-core-capability-tree/ 只命中一处同名 trait 注释）；且能力树**已有三轴模型**（Domain=X 领域 / ConstellationLevel=Y 成熟度 C0-C6 / NodeLayer=Z 抽象层，另加 CapabilityKind 能力类型）⇒ 所谓「L4Cognition 与 l4_emotion 的撞车」是**跨轴同名**，不是语义冲突。⇒ **「融合为一套」的最优解不是拍平成一张表**（拍平 = 12×7=84 个空格，并把「L4Cognition 等于 l4_emotion」这类伪等价永久化），而是**一套命名规范 + 显式轴分离 + 一道机械门**。**四步**：(1) A **不动**（改名要动 2480 个 .rs 的目录名）；它是「代码层轴」，真源已归一。(2) B **去掉 lN 前缀**（L0Primitive→Primitive .. L8Autonomic→Autonomic），保留枚举声明序（Ord 派生＝升迁链次序，靠它）；⇒ 影响面 **18 个 .rs 引用 NodeLayer ＋ 326 个数据节点**（.neotrix/capability_registry.json 是 checked-in 源，722KB，layer 存字面量）⇒ 需**数据迁移 + 旧值兼容读**。(3) C **归档**到 _superseded，代码里只留一行「旧词汇已废，见 X」。(4) **加机械门**：禁止 lN 形式层名出现在非目录名位置 ⇒ 新层名必须来自两个唯一定义处之一。**顺带勘误路线文档两条已过时的断言**（4e1aae769 已修，路线文档未跟上）：as_str() **不再塌缩**（现 l2orchestrator 与 l2world 区分）；parse_layer **未知值拒绝**（不再静默沉底 L0Primitive）。**残留**：bare l2 映射 L2Orchestrator、bare l4 映射 L4Application 的歧义仍在。 **完成定义** —— ① 全仓 rg 只剩两个唯一定义处（REAL_DIRS / NodeLayer）无第三份字符串匹配 ② registry JSON 迁移完且 326 节点 layer 值全为新名、旧值仍可读 ③ 新门能对「手写一个 lN 层名」判红（变异探针两态）④ 能力树三轴文档与代码层轴的正交关系写进 node.rs 顶部。 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。"
 
-- id: neobot-mcp-e2e-verify
-  title: neobot MCP 真调用的端到端验证 —— 代码已通（工具进 schema + JSON-RPC tools/call），但**没跑过真 MCP server**
+- id: neobot-desktop-realwindow-e2e
+  title: neobot 桌面真窗 e2e —— 已真跑并覆盖 9 环，**仍缺 4 项新功能**（重生成 / 编辑用户消息 / 分页 / 压缩摘要可见）
   status: pending
   priority: medium
   created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20（S2，提交 eac79b8ed）：`nt_mcp_bridge::prime_tool_schemas`（tools/list 握手）+ `call_mcp_tool`（JSON-RPC
-    tools/call）已接；`nt_http_engine::tool_schemas` 会把 MCP 工具放进模型工具面； 策略把 `mcp__*` 判 Ask（外部服务，人批一次）；CLI run
-    路径握手、桌面启动后台线程握手。 ⛔ **未做真机验证**：单测只覆盖「工具名解析 / schema 形状 / 路由进了 MCP 支路（无此 server 时报 `no such mcp server`）」，**没有真
-    MCP server 被调用过一次** ⇒ 「配了 mcp.json 就能用」目前仍是**未验证断言**。 验收：写一个最小 mock MCP server（stdio JSON-RPC），让 neobot
-    真调一次并拿到文本结果（断言返回内容 + 工具调用留痕）。
-- id: neobot-desktop-realwindow-e2e
-  title: neobot 桌面真窗 e2e 覆盖本轮 8 项新功能 —— 单测/契约绿，但**一条都没真跑过**
-  status: pending
-  priority: high
-  created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 P1 批次（跨轮工具记忆 / 重新生成 / 编辑用户消息 / 分页 / panic 隔离 / 跨轮压缩 / 直接多模态 / MCP 面板）全部只有**单测 +
-    UI 契约门**证据，⛔ 真窗（`nt_neobot_realprobe.py`）未跑。 阻塞：单焦点纪律（探针会 raise + 真鼠标 + 粘贴，抢他窗焦点）—— 需 GUI 空闲窗口。门本身
-    `--selftest` 绿（14/13 夹具）。 验收：realprobe 覆盖上述 8 项并留证据目录；失败项按真缺陷处置（⛔ 不当 flake）。
+  updated: '2026-10-21'
+  evidence: 2026-10-21 在**干净检出**里真跑（避免他窗在途 WIP 混入）：**49 PASS / 0 FAIL**，证据
+    `$TMPDIR/rp-fix7-1792559348/report.md`（R1 boot/横幅 · R2 重试 · R3 粘贴发送 · R4 任务账本 · R5 面板收起 · R6 插件卡+MCP 面板+安装+panic
+    归因 · R7 端点表单（填→存→库核对→删→清零）· R8 审批往返 · R9 跨轮工具记忆）。 同轮抓到并修了 **1 个真缺陷**（MCP 服务器列表在插件分区**永不渲染**
+    ⇒ 用户看不到自己的 MCP 服务器 ⇒ 提交 2b5cf4296 + 2 条桌面回归门，变异已验）与 **3 处探针陈旧判据**（placeholder 精确匹配 / 滚动单位常量传错 /
+    删除钮 AX 锚点可能不在 AX 枚举里）。 仍缺：重生成 · 编辑用户消息 · 分页 · 压缩摘要可见。 验收：补齐 4 环各留截图或 DB/请求体 oracle；红了按**真缺陷**
+    处置（⛔ 不当 flake）。 ⚠️ 新增判据的纪律（本轮教训）：判据要绑**稳定 id**或做**前缀容错** ⇒ 否则改一次 UI 措辞就恒红（红得与产品无关，还会掩盖真缺陷）。
 - id: neobot-desktop-ci-package
   title: neobot 桌面壳**无 CI 打包流水线**（release.yml 只发 Rust 二进制，不含 NeoBot.app）
   status: pending
@@ -508,6 +500,78 @@ items:
     现状：CI 的 desktop job 只做 `cargo build --locked`（能编译）+ 契约门 + realprobe --selftest； 桌面壳的**单测**已在本轮补进 CI（`cargo
     test --bin neobot`）。⛔ 用户已明确「不做官方发布渠道、本机自用」 ⇒ 本条**不阻塞**当前目标；回访条件 = 将来需要给别的机器装一份（自用也可走本地构建配方）。 验收（若将来要做）：CI
     产出可安装的 .app 产物并留档。
+
+- id: neobot-mcp-image-multimodal
+  title: neobot：MCP 工具返回的 **image 块被丢弃**（只回文本路径）⇒ 「MCP 工具看图」不可用
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 现状 `McpCallResult.saved_images` 只把图片落盘并回**文本路径** ⇒ 图像不进多模态部件 ⇒ 模型看不见 MCP 给的图（路线 1.3）。
+    验收：mock MCP 返回 image 块 ⇒ **模型请求体含 `image_url` 部件**（base64 data URL）⇒ 图像不落进历史文本（历史只留短引用）。
+
+- id: neobot-desktop-export-restore-ui
+  title: neobot 桌面**没有导出/恢复面**（CLI 已有 `neobot export/restore`）⇒ 备份/换机只能敲命令
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: CLI 面已有 export/restore（判据可复用）⇒ 桌面设置面补「一键备份 + 恢复向导」（**路径输入**，不引入原生 NSOpenPanel —— 已被真窗判为崩溃面）。
+    验收：桌面导出 ⇒ **新 data_dir** 恢复 ⇒ conversations/messages 行数与导出一致（DB oracle）。
+
+- id: neobot-approval-two-surfaces
+  title: neobot 审批面**两套并存**（ledger findings vs `review_queue` 选择题面板）⇒ 语义分裂（桌面走前者、CLI 走后者）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 路线 1.5。 ⇒ 验收：① 裁决记录落 `docs/architecture/decision/`（保留哪套、另一套退役或明写「未接」）；② 门能验「**不存在两套并行**」
+    （例如 CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
+
+- id: neobot-ipc-output-contract
+  title: neobot 桌面 IPC 只有**入参**契约（`ui-contract.json` 校验 invoke 键名）⇒ **出参键集与错误形状**无门
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 路线 2.1。 ⇒ 验收：改一条命令的出参 ⇒ 契约门红；`Err(String)` 的**错误形状**也要进契约。
+    ⚠️ 纪律（本轮实测）：契约产物只能**在干净检出**里重生成 —— 主树含他窗未提交的 parts 改动 ⇒ 在主树重生成会夹带他窗 WIP（门当时还报 +5 ids 的假漂移）。
+
+- id: neobot-cli-e2e-in-ci
+  title: neobot 无 GUI 端到端门**只在本地跑**（`nt_neobot_cli_e2e.py` 3 格全绿），未进 CI ⇒ 回归无守门
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 路线 2.2；现门 3 格 = 工具事实 / 直接多模态 / **跨轮压缩的模型摘要**（种 60 条会话 ⇒ stderr「压掉 20 条 ⇒ 摘要 61 字」⇒ 下一轮请求体含早期结论）。
+    ⇒ 验收：CI 里该门 rc=0（需先能编出 CLI 二进制）；**失败要红而非静默跳过**。
+
+- id: neobot-realwindow-nightly-window
+  title: neobot 真窗 e2e **只在有人盯着时**跑（守门器等空闲）⇒ 无定时出口，红了容易沉底
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 路线 2.3；本轮已在**干净检出**真跑 49 PASS/0 FAIL（证据 `rp-fix7-1792559348`）⇒ 底子有了，缺的是**定时出口**。
+    ⇒ 验收：夜间定时跑出 `report.md`；失败**进 TODO 而不是静默**；退出码非 0 要被 CI/门看见。
+
+- id: nt-marker-restore-in-gate
+  title: '`nt_marker_restore.py --check` 未进常驻门 ⇒ 非 ASCII 损坏（装饰符号被抹）只能事后发现'
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 路线 2.4；工具已存在（字节级审计/恢复兜底；本轮实测编辑工具读路径会间歇性掩码非 ASCII ⇒ 回写即落盘损坏）。
+    ⇒ 验收：故意损坏一个文件 ⇒ 门红；**新门必须先证明自己会失败**（配 `--selftest` 死/活两态夹具）。
+
+- id: neobot-mcp-tool-level-toggle
+  title: neobot 插件/MCP 面板只有 **server 级**开关 ⇒ 不能只关掉某个 MCP 工具
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 路线 2.5；现状 `plugin_patch.json` 的键是注册名 `mcp__<name>`（server 级）⇒ 模型面只能整 server 拿掉。
+    ⇒ 验收：关掉**一个 MCP 工具** ⇒ 模型工具面里没有它（**请求体 oracle**）。
 
 - id: trade-d1-minor-columns
   title: 贸易 D1 金额整数化落库 —— 双写过渡（REAL 列旁加 *_minor INTEGER），⛔ 阻塞于 nt_trade_store.rs 他窗 WIP
@@ -1021,20 +1085,6 @@ items:
     是他窗 WIP（git status 为 M），碰它会把他的改动卷进我的提交 ⇒ 缺口如实记录，配方已写死。
     验收：`nt_registry_audit.py --strict` 输出 `runtime_only=0`；`manifest_ids()` 查得到
     `trade_product_queue`。成本：小。ADR-TRADE-PRODUCT-CROSS-PROCESS-2026-10-21 §4.2。'
-- id: trade-product-core-port-caller
-  title: 仓内薄端口（nt_trade_product_client）尚无生产调用方 —— agent 走的是 neobot 侧自己的同步调用面
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: '2026-10-21 实测：仓内端口 `neotrix-core/.../nt_trade_product_client.rs` 只被两条脊柱
-    派发器调用（`trade_product_queue` / `trade_product_customers`），而这两条派发器没有生产调用方
-    （`trade_tool_manifests()` 全仓零消费者，rg 实测）；agent 实际能碰到产品的是 neobot 侧的
-    `nt_trade_product_call`（MCP 域 `neobot trade product --stdio`）⇒ 两个薄客户端（core 异步
-    reqwest / neobot 同步 ureq）。这是两运行时的既有惯例（`nt_trade_call` 文件头同款理由：agent
-    执行函数是同步的，与网关异步手写客户端分属两运行时，不复用），不是同一处的平行实现，但确实
-    重复 ⇒ 需要一个调用方把仓内这条也用起来。验收：仓内端口在生产路径上被调用（调用计数 > 0），
-    或明确裁决「仓内这条只作 SPI，agent 走 neobot」。成本：中。SIM-71 的 G-4。'
 - id: trade-product-write-endpoints
   title: 产品的写端点（建合同/推进信用证/收款）刻意未接到 agent 侧 ⇒ 旁路写入会绕过幂等键与审批
   status: pending

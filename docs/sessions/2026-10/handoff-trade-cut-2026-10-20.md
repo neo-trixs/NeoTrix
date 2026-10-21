@@ -493,6 +493,52 @@
   - **门又红了一次（同一会话第二次）**：`scripts.gate_count` 快照又漂移（他窗加了门 ⇒ 实测 67）
     ⇒ 按实测刷新 + 提交 `83ebd9c5e` ✓ ⇒ 清单门回绿 ✓。⇒ 这条快照是**每加一道门的常驻成本**，
     而门抓到它正是它的职责 ⇒ 规矩是「改清单就按实测刷新」，**不是放宽判据** ✓。
+- [x] **第二十七次执行（2026-10-21：跨进程调用**真证** + 共享树格式化污染的清理）**：
+  - **自造的真缺陷**：第二次变异探针 AG 用的是**第一次的旧备份**还原 ⇒ 把探针之后才加的
+    `#[derive(Debug)]` 一起抹掉 ⇒ 编译期 E0277 才暴露 ⇒ 已修回并复验 ✓。
+    教训：**探针的备份必须每次现取**，还原后必须**重读文件**（R-P16）✓ ⇒ 已入 KB。
+  - **共享树污染的清理**：我误跑 `cargo fmt -p neotrix` ⇒ **整个 package 被格式化**
+    （1826 个 .rs 变脏）⇒ 用**可证伪判据**分离：只有「工作区内容 == rustfmt(HEAD 内容)」
+    的 **1614 个**文件是纯格式化 ⇒ 已 `git checkout --` 还原（**先喊过一声** ✓）；
+    含他窗 WIP 的 **212 个**（含我自己的两个文件）**一律不动** ✓ ⇒ 树复位到 213 个 .rs 变脏 ✓。
+    ⚠️ 判据不可用 `git diff -w`（rustfmt 的换行重排在 `-w` 下仍算差异 ⇒ 1786 个全被判「语义变化」✗）。
+  - **他窗在途改动挡住了共享树编译**（`nt_agent.rs` 调了还不存在的 `harden_system_prompt_if`）
+    ⇒ 按纪律**改用干净检出取证**（detached worktree + 只拷我那两个文件 + 独立 target dir）✓。
+  - **共享树的可信度再次被证伪**：同一个符号错误**连续两次**复现，而磁盘上的文件里
+    函数**确实存在**（编译器读到的行号比磁盘少 6 行 ⇒ 它读到的是**旧版本**）
+    ⇒ 共享树此刻**不能当地面真相** ⇒ 结论一律取自干净检出 ✓（已记入本件）。
+- [x] **第二十八次执行（2026-10-21：信用证流程定义**可执行** + TODO 两条 + 经验入库）**：
+  - **产品侧**：信用证现在**跑在租户的工作流定义上** ✓（新增迁移 `022_lc_workflow.sql`，
+    `tenant_policies.letter_of_credit_workflow` 默认 `letter of credit` = 出厂文件的定义名 ✓；
+    建单**同事务**开实例 ✓；每步**同事务** raise 事件 ✓ ⇒ 流程阶段与记录**不会漂移** ✓）。
+  - **不绕过租户守卫** ✓：带备注/角色要求的迁移**不由信用证端点 raise**（那条路两者都没有）
+    ⇒ 流程等租户自己推进 ⇒ 缺口已登记（`trade-lc-guarded-steps-need-a-note` ✓）。
+  - **E2E 用出厂文件逐字 POST** ⇒ 文件与运行时漂移**当场红** ✓（断言：实例存在、阶段跟到
+    `under_review`、`definition_id` 对得上 ✓）⇒ 产品 **528 tests** ✓、clippy 净 ✓、OpenAPI 104 ✓。
+  - **TODO**：补 2 条（`shared-tree-cargo-fmt-hygiene` 整包格式化污染共享树 ·
+    `trade-lc-guarded-steps-need-a-note` 信用证带守卫的迁移）⇒ **77 条在账**、`molt` 门绿 ✓。
+  - **经验**：本轮入 KB 2 条（探针备份现取 / 还原后重读）+ 1 条（共享树整包格式化的恢复判据）
+    ⇒ routes **300**、KB **1248**、0 ghost ✓。
+- [x] **第二十九次执行（2026-10-21：跨进程**真证** + 挖出并修掉一个潜伏缺陷）**：
+  - **真跑一次才算数**：核心的**真实 CLI 入口**跨进程拉到了产品的**真实数据** ✓：
+    ```text
+    TRADE_API_URL=http://127.0.0.1:18099 TRADE_API_TOKEN=… \
+      ./target/debug/nt-crystal-serve capability-call \
+      'NT-ACT::nt_act_trade::trade_product_queue' '{}'
+    ⇒ id=NT-ACT::nt_act_trade::trade_product_queue  可执行性=Executable
+    ⇒ {"Ok":[{"kind":"contract","reference":"Cross-process proof","next_action":"send",…}]}
+    ```
+    ⇒ **仓内薄端口有真实生产调用方** ✓ ⇒ 待办 `trade-product-core-port-caller` **退场** ✓。
+  - **挖出潜伏缺陷**：CLI 的 `block_on_dispatch` 构造的 runtime **没开 timer/IO driver**
+    ⇒ 任何带超时或做 IO 的异步派发器都会 panic（既有派发器不用定时器 ⇒ 一直没暴露 ✓）
+    ⇒ **修在 runtime**（`enable_time` + `enable_io`）⇒ 提交 `a796c4933` ✓。
+  - **既有测试抓到了我的改动** ✓（工具清单 4→6，断言写死了 4 ⇒ 红 ✓）⇒ 把期望值改成
+    **取自注册表**（扩展不再误红、不同数仍判红 ✓）。
+  - **共享树不可信再次被证伪**：同一个符号错误连续两次复现，而磁盘上的函数**确实存在**
+    （编译器读到的行号比磁盘少 6 行 ⇒ 它读到的是**旧版本**）⇒ 结论一律取自**干净检出** ✓。
+  - **TODO 退场**：`trade-product-core-port-caller` ⇒ **85 条在账**、`molt` 门绿 ✓。
+  - **经验**：再入 KB 3 条（runtime 要开 timer / 真跑一次才算数 / 期望值取自真源）
+    ⇒ routes **306**、KB **1269**、0 ghost ✓。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
