@@ -566,6 +566,21 @@
     `capability-call 'NT-MIND::trade::trade_production_logistics' '{"op":"aql_plan","lot_qty":100,"level":"GII","aql":2.5}'`）。
   - **运行期清单可执行数 2 → 6**（8 条里 6 条）⇒ 只剩 2 条：
     `trade_finance_compliance`（仅声明）与 `foreign_trade_full_cycle`（脚手架：入口在、业务阶段未实现）✓。
+- [x] **第三十一次执行（2026-10-21：全链路脚手架定级审计 + 产品侧「已起草待审」状态）**：
+  - **只读审计把 `scaffold` 标签定性为准确** ✓：FT01–FT17 **17/17 段全是注释占位**、
+    处理器注册表**生产侧空**、返回值恒为空的 `TradeResult::default()` ⇒
+    **不改标签**（改了就是擦掉唯一诚实的描述，且金丝雀会把它记成「真被用过」）✓。
+  - **查出一处接线机制缺口**：`run_phase` 只在 7 个阶段被调用 ⇒ 其余 **10 段根本不查注册表**
+    ⇒ 将来注册了处理器这 10 段也不会执行 ⇒ 补实现顺序已写进模块头 ✓。
+  - **修掉两处不实记录** ✓：`api.rs` 的注释原说「返回包含 lessons_learned 与 knowledge_updates
+    的完整 TradeResult」⇒ 实为恒空；`full_cycle.rs` 的模块头原说「编排 3 个 Notable 子技能」
+    ⇒ 代码一次都没调 ⇒ 已改成诚实表述 + FT01–FT17 归属/现状表 ⇒ 提交 `76523efd2` ✓。
+  - **产品侧：outbox 加「已起草待审」状态** ✓（产品仓 `af1a353`，71 commits）：
+    草稿与排队消息**同源**（同一构造体 ⇒ 渲染/收件人校验/附件一致 ✓）、
+    **投递口只取 `queued`** ⇒ 草稿天然不会被发 ✓、**放行是唯一入口**（非草稿一律 400 ✓）、
+    审计多两个动作（`outbox.draft` / `outbox.approve` ✓）、控制台草稿行给「Approve for sending」✓。
+  - **SQLite 不能就地放宽 CHECK** ⇒ 迁移 `023` 照 009 的同款做法**重建表并搬行** ✓
+    ⇒ `schema_version` 22 → **23** ✓；产品测试 **530**、clippy 净、OpenAPI **105 paths** ✓。
   - ⚠️ **提交归属如实记录**：本轮 `2bc157535` 里 `TODO.yml` 的 diff 有 **790 行**（448+/360-），
     而**没有一行是新增条目** ⇒ 那是**他窗把整个 TODO.yml 重排/重排版**，
     被我的 `--only` 提交**一起带走**（取工作树内容 ⇒ 反向夹带，本会话第三次）⇒
