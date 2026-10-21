@@ -50,6 +50,11 @@ jobs:
       # 域前缀棘轮：节点 id 前缀与 domain 字段不同源只许减少不许增加
       - name: Domain-prefix ratchet (只许收缩)
         run: python3 plugins/scripts/ops/nt_domain_prefix.py --root .
+      # 台账生存检查：TODO.yml 是**整文件台账**，别窗基于旧 HEAD 的整文件提交会把
+      # 别人的条目**静默回退**（实测两次）⇒ 把「条目是否还活着」变成机器可查的事实。
+      # 默认 advisory：分不清「刻意退场」与「被覆盖」⇒ 报告并点名，由人判。
+      - name: Ledger survival (整文件台账的静默回退点名)
+        run: python3 plugins/scripts/ops/nt_ledger_survival.py
       - name: Tool-entrypoint plugin-loading gate
         run: python3 plugins/scripts/ops/check_tool_entrypoints.py
       - name: Capability liveness gate (R-P79 导出≠接入)
