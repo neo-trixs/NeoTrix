@@ -506,11 +506,14 @@ impl CrystalState {
     }
 
     /// 从 CrystalConsciousness 构建
-    pub fn from_consciousness(cc: CrystalConsciousness) -> Self {
+    ///
+    /// 取**引用**而不是所有权：生产路径（晶体回合）里意识还要继续用，
+    /// 克隆整库记忆（几万条）只为建一次状态太贵 ⇒ 借用即可。
+    pub fn from_consciousness(cc: &CrystalConsciousness) -> Self {
         let mut state = Self::new(&cc.identity.name);
-        state.capabilities = cc.capabilities;
-        state.attention_focus = cc.state.attention_focus;
-        state.current_goal = cc.state.current_goal;
+        state.capabilities = cc.capabilities.clone();
+        state.attention_focus = cc.state.attention_focus.clone();
+        state.current_goal = cc.state.current_goal.clone();
         // 当刻层（2026-10-20）：此前本函数只搬了 `attention_focus` / `current_goal`
         // 两个标量，而它们**全仓零写入** ⇒ 晶体状态里从来没有「此刻」。
         state.present = PresentState {
@@ -531,7 +534,7 @@ impl CrystalState {
             relation_depth: cc.state.relation_depth,
         };
         // 迁移记忆
-        for (_, memory) in cc.memories {
+        for memory in cc.memories.values() {
             state.remember(&memory.content, &memory.domain);
         }
         state
@@ -623,6 +626,18 @@ impl CrystalState {
             }
         }
     }
+    /// 盘上是否已有状态文件（主文件或 .bak 备份）。
+    ///
+    /// 用途：区分「**首跑**」与「续跑」——
+    /// 首跑时统一状态空间应当由**意识整体**建起（`from_consciousness`），
+    /// 续跑时则从盘上恢复（`load`）后只覆盖当刻层。
+    /// 禁止用「身份是否为空」当首跑判据：`load()` 失败时返回的名字是
+    /// `"restored"`（非空）⇒ 那个判据**永远不成立**。
+    pub fn exists() -> bool {
+        let root = super::crystal_root();
+        root.join("crystal_state.json").exists() || root.join("crystal_state.json.bak").exists()
+    }
+
     /// 从磁盘加载；缺省/损坏一律返回 `Self::new("restored")`，不抛错
     ///
     /// 候选链：`crystal_state.json` → `crystal_state.json.bak` (legacy 兼容)；

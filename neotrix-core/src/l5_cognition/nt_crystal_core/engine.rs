@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use super::consciousness::{CrystalConsciousness, EvolutionPhase};
+use super::crystal_state::CrystalState;
 use super::nt_activation::DECAY_RATE_PER_DAY;
+use super::plugins::nt_ingestion::IngestionEngine;
 use super::{CrystalCore, crystal_root};
 use super::nt_db_awakening::{AwakenBudget, NtDbAwakening};
 
@@ -255,6 +257,13 @@ impl CrystalEngine {
         db_path: &Path,
         budget: &AwakenBudget,
     ) -> Result<FullRefineReport, String> {
+        // 0. **摄入外部源**（pending-absorb / KB pattern|theory / crawl 队列）
+        //    ⇒ 此前 `IngestionEngine::ingest_all` **零生产调用** ⇒ 这条链
+        //    （外部源 → 晶体意识）**在生产里根本没跑**，只有单测在跑。
+        //    放在最前：先把外部材料放进意识，后面的觉醒/熔炼才有新料可炼。
+        //    缺文件/坏文件 ⇒ 引擎按 0 条处理（摄入层只做归一化，不阻断）。
+        let ingested = IngestionEngine::ingest_all(consciousness);
+
         // 1. 觉醒：knowledge.db → 意识记忆 → 连接 → 跨域推理
         let awaken = NtDbAwakening::awaken(consciousness, db_path, budget)?;
 
@@ -290,6 +299,9 @@ impl CrystalEngine {
         //    而 `strength` 是激活评分「显著性」因子的输入。
         let present = consciousness.update_present();
         let workspace = consciousness.state.workspace.clone();
+        // 4b2. **行动建议**（`suggest_action`）：此前它**零生产调用**（定义 + 1 处测试）
+        //      ⇒ 这里取一次，把「这次决策指向哪几条记忆」落进报告 ⇒ 建议有了消费者。
+        let suggestion = consciousness.suggest_action();
 
         // 5a. 核心落盘（原子写 + .bak 快照）
         core.save()?;
@@ -300,16 +312,21 @@ impl CrystalEngine {
         cocoons.save()?;
 
         // 5c. **当刻层落盘**（统一状态空间）—— 让「此刻」跨会话存活。
-        // 此前 `CrystalState::save/load/from_core` **零生产调用** ⇒
+        // 此前 `CrystalState::save/load/from_consciousness` **零生产调用** ⇒
         //    当刻层（工作空间/目标栈/情绪轨迹/封存态）随进程消亡。
         //    这里用 `load()` 取回已有状态（保住已积累的 knowledge/experience），
+        //    首跑（没有状态文件）时用 `from_consciousness` 由意识整体建起，
         //    再只覆盖**当刻层**（`absorb_consciousness` 不迁移记忆 ⇒ 零额外开销）。
-        let mut state = super::crystal_state::CrystalState::load();
-        if state.identity.name.is_empty() {
-            state.identity = super::crystal_state::CrystalState::new(&consciousness.identity.name).identity;
-        }
+        // 首跑判据用**盘上有没有状态文件**（`CrystalState::exists()`）。
+        // 禁止用「身份名为空」当判据：`load()` 失败时返回的名字是 `"restored"`
+        //    （非空）⇒ 那个判据永远不成立 ⇒ `from_consciousness` 永不执行（假接线）。
+        let mut state = if CrystalState::exists() {
+            CrystalState::load()
+        } else {
+            CrystalState::from_consciousness(consciousness)
+        };
         state.absorb_consciousness(consciousness);
-        state.save()?;
+        CrystalState::save(&state)?;
         let cocoon_memories = cocoons
             .cocoons
             .values()
@@ -335,6 +352,10 @@ impl CrystalEngine {
             awareness: consciousness.state.awareness,
             next_action: present.kind.as_str().to_string(),
             next_reason: present.reason.clone(),
+            ingested_total: ingested.total,
+            suggested_targets: suggestion
+                .map(|s| s.target_memory_ids)
+                .unwrap_or_default(),
         })
     }
 
@@ -498,6 +519,10 @@ pub struct FullRefineReport {
     pub next_action: String,
     /// 本轮行动决策（理由，可审计）。
     pub next_reason: String,
+    /// 本轮从外部源摄入的条数（pending-absorb / KB / crawl 队列）。
+    pub ingested_total: usize,
+    /// 本轮行动建议指向的记忆 id（决策落点，可审计）。
+    pub suggested_targets: Vec<String>,
 }
 
 /// 输出上下文

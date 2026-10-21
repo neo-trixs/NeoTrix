@@ -31,6 +31,8 @@ mod tests {
     fn test_value_weights() {
         let id = CrystalIdentity::new("Test");
         assert_eq!(id.values.get("safety"), 1.0);
+        // 缺省权重口径：`identity.rs::default_values()` 里 safety=1.0 / efficiency=0.8
+        // （engineering 取值：安全最高、效率次之）⇒ 本断言是**缺省表**的直接复述。
         assert_eq!(id.values.get("efficiency"), 0.8);
         assert_eq!(id.values.get("nonexistent"), 0.0);
         assert!(id.values.overall() > 0.0);
@@ -84,6 +86,8 @@ mod tests {
         let id = e.record_episode("context", "action", "result", "reflection", "domain", 0.8);
         assert!(id.starts_with("EP-"));
         assert_eq!(e.episodes.len(), 1);
+        // 推导：quality 是 `record_episode(..., 0.8)` 的**传入值逐位复述**
+        // （记录层不重算质量）⇒ 断言钉的是「原样落库」，不是某个魔数。
         assert_eq!(e.episodes[0].quality, 0.8);
     }
 
@@ -144,6 +148,7 @@ mod tests {
         let mut s = CapabilityScores::new();
         assert!(s.get("safety") > 0.0);
         s.set("test", 0.9);
+        // 推导：set 写 0.9 ⇒ get 读回**同一键**的同一权重（无归一化、无截断）⇒ 逐位相等。
         assert_eq!(s.get("test"), 0.9);
         assert!(s.overall() > 0.0);
     }
@@ -892,6 +897,8 @@ mod tests {
 
         let best = architect.best();
         assert!(best.is_some(), "Should have a best architecture");
+        // 推导：三次 evaluate 的分数是 0.6 / 0.8 / 0.5 ⇒ best 取**最大值** ⇒ 0.8
+        // （口径：best_score = max(evaluated)）⇒ 断言钉的是「取最大」这条规则。
         assert_eq!(architect.best_score, 0.8);
     }
 
@@ -2088,6 +2095,8 @@ mod tests {
             m.content.contains("7683930568145161506"),
             "正文应含出处（可回溯）"
         );
+        // 推导：精华的情感是 `NtAffect::new(-0.2, 0.4)` ⇒ 落库时**逐位搬运**（不重算、不缩放）
+        // ⇒ 断言钉的是「情感随精华进记忆」这条口径。
         assert_eq!(m.affect.valence, -0.2, "情感应随记忆落库");
         assert!(
             m.vars.significance > 0.0 && m.vars.detail > 0.0,

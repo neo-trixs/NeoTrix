@@ -28,7 +28,8 @@
 //! - `ConsciousnessState.emotional_state` / `arousal` —— 全仓**零写入**
 //!   ⇒ 情感冻结在构造那一刻；
 //! - `ConsciousnessState.attention_focus` —— 仅 `plugins/nt_predict_loop.rs` 一处写入；
-//! - `suggest_action()` —— 定义 + 1 处测试，**零生产调用**。
+//! - `suggest_action()` —— 此前定义 + 1 处测试、**零生产调用**；
+//!   2026-10-21 已接进晶体回合（`engine.rs` 取行动建议 ⇒ 落进 `FullRefineReport`）。
 //!
 //! ⇒ 晶体有记忆库，但**没有「此刻」**：感知到此为止，从不决策，也无处可醒。
 //! 本模块补上：什么有资格进入「当前意识」（激活竞争）→ 进入的是什么

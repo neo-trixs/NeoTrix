@@ -324,6 +324,64 @@ pub struct ActionSuggestion {
     pub target_memory_ids: Vec<String>,
 }
 
+/// 晶体自报 —— **自模型的生产构造入口**。
+///
+/// 命名说明：函数名与类型名同名（`NtSelfReport`）⇒ 它既是构造器，
+/// 也让「自报被谁读」在调用点上一眼可见（`NtSelfReport(&cc)`）。
+/// Rust 的类型空间与值空间分开 ⇒ 同名结构体与同名函数可以并存。
+///
+/// 为什么从方法升成自由函数：自报不是「意识自己的内部细节」，
+/// 而是**对外的投影**（讲义：识海第三层「自我/人物/世界模型」）。
+/// ⇒ 生产路径（晶体回合）以函数形式调用它，自报因此有了**真实消费者**，
+/// 而不是「有类型 + 有测试、没人读」。
+#[allow(non_snake_case)]
+pub fn NtSelfReport(cc: &CrystalConsciousness) -> NtSelfReport {
+    let mut depth_counts: HashMap<String, usize> = HashMap::new();
+    let mut expired = 0usize;
+    for m in cc.memories.values() {
+        if m.expired {
+            expired += 1;
+        }
+        *depth_counts
+            .entry(m.depth.as_str().to_string())
+            .or_insert(0) += 1;
+    }
+    NtSelfReport {
+        name: cc.identity.name.clone(),
+        phase: format!("{:?}", cc.phase),
+        attention: cc.state.attention_focus.clone(),
+        goals: cc
+            .state
+            .goal_stack
+            .iter()
+            .map(|g| g.text.clone())
+            .collect(),
+        valence: cc.state.emotional_state.valence,
+        arousal: cc.state.emotional_state.arousal,
+        dominance: cc.state.emotional_state.dominance,
+        awareness: cc.state.awareness,
+        memory_count: cc.memories.len(),
+        chain_count: cc.reasoning_chains.len(),
+        depth_counts,
+        workspace: cc.state.workspace.clone(),
+        care_items: cc.state.care_items.len(),
+        expired_memories: expired,
+        sealed: cc.state.sealed,
+        control_level: cc.control_level(),
+        disclosure: cc.state.disclosure,
+        yunqi: cc.state.yunqi.describe(),
+        beliefs: cc.state.beliefs.summary(),
+        persona: cc.state.persona.describe(),
+        relations: cc
+            .state
+            .relations
+            .values()
+            .map(|r| r.interpret_at(cc.state.relation_depth).summary)
+            .collect(),
+        next_action: cc.state.last_decision.clone(),
+    }
+}
+
 /// 晶体意识引擎
 pub struct ConsciousnessEngine;
 
@@ -430,7 +488,51 @@ impl CrystalConsciousness {
     ) -> String {
         let id = format!("M-{:06}", self.next_memory_id);
         self.next_memory_id += 1;
+        self.insert_memory(id, content, memory_type, domain, confidence, depth)
+    }
 
+    /// 记忆（带**外部键**）—— 摄入幂等的唯一入口。
+    ///
+    /// 与 `remember_with_depth` 的区别：**id 由调用方给**（通常是内容指纹），
+    /// 且**同 key 已存在时不覆盖、不重复**（返回既有 id）。
+    ///
+    /// 为什么需要它（LESSONS §4 现象B「摄入撞号 ⇒ 静默覆盖」）：
+    /// 顺序 id（`M-{:06}`）在「全新意识 + 盘上已有记忆」的场景下**必然重号**
+    /// —— 每个新意识都从 `M-000001` 开始数，于是新内容要么覆盖旧内容，
+    /// 要么被按 id 去重的闸门静默丢弃（两者都是「失败不可区分」）。
+    /// ⇒ **内容派生的 key** 天然不重号，且重复摄入是幂等的（同一份内容
+    /// 只会有一条记忆 ⇒ 重跑摄入不会把晶体灌成同一段话的多份拷贝）。
+    ///
+    /// 返回值 = 记忆 id（已存在时返回既有 id，不改内容/强度/访问计数）。
+    pub fn remember_with_key(
+        &mut self,
+        key: impl Into<String>,
+        content: impl Into<String>,
+        memory_type: MemoryType,
+        domain: impl Into<String>,
+        confidence: f64,
+        depth: MemoryDepth,
+    ) -> String {
+        let key = key.into();
+        if let Some(existing) = self.memories.get(&key) {
+            // 同 key 已在库里 ⇒ **不覆盖**（保留旧正文/强度/访问计数）
+            return existing.id.clone();
+        }
+        self.insert_memory(key.clone(), content, memory_type, domain, confidence, depth)
+    }
+
+    /// 写入一条记忆（内部统一入口）—— id 由调用方决定。
+    ///
+    /// 顺序 id 与外部 key 两条路都汇到这里 ⇒ 记忆的字段口径只有一份。
+    fn insert_memory(
+        &mut self,
+        id: String,
+        content: impl Into<String>,
+        memory_type: MemoryType,
+        domain: impl Into<String>,
+        confidence: f64,
+        depth: MemoryDepth,
+    ) -> String {
         let now = timestamp_now();
         let content = content.into();
         let content_for_affect = content.clone();
@@ -1280,7 +1382,7 @@ impl CrystalConsciousness {
     pub fn absorb_essence(&mut self, essence: &NtEssence) -> Result<String, String> {
         essence.validate()?;
         // id 缺省 ⇒ 由**内容**派生（标题+机制）⇒ 幂等：同一条精华重摄入是同一条
-        let id = if essence.id.trim().is_empty() {
+        let key = if essence.id.trim().is_empty() {
             let fp = super::nt_essence::content_fingerprint(&format!(
                 "{}\u{1}{}",
                 essence.title, essence.mechanism
@@ -1289,45 +1391,48 @@ impl CrystalConsciousness {
         } else {
             essence.id.clone()
         };
-        if self.memories.contains_key(&id) {
-            return Ok(id); // 幂等：已吸收过
+        if self.memories.contains_key(&key) {
+            return Ok(key); // 幂等：已吸收过
         }
         let now = timestamp_now();
         let body = essence.body();
-        let memory = Memory {
-            id: id.clone(),
-            content: body,
-            memory_type: essence.memory_type.clone(),
-            domain: essence.domain.clone(),
-            strength: super::nt_forgetting::blended_strength(essence.significance, essence.detail),
-            confidence: 0.9,
-            importance: essence.significance.clamp(0.0, 1.0),
-            connections: Vec::new(),
-            depth: essence.depth,
-            semi_life: SHELF_LIFE_DEFAULT_DAYS,
-            expired: false,
-            vars: NtMemoryVars {
+        // 落库走 `remember_with_key`（**同 id 不覆盖**的那条入口）⇒
+        // 「内容派生 id ＋ 不覆盖」的口径只有一处 ⇒ 此前它在本函数里另写了一遍
+        // （等于有两条口径，迟早漂移）；LESSONS §4 声称的「撞号修复」也才真的在跑。
+        let id = self.remember_with_key(
+            key.clone(),
+            body.clone(),
+            essence.memory_type.clone(),
+            essence.domain.clone(),
+            0.9,
+            essence.depth,
+        );
+        // 精华专属字段（意义/细节/情感）—— `remember_with_key` 落的是**通用**记忆，
+        // 这里按精华口径覆盖（精华的情感是**显式给的**，不是从正文猜的）。
+        if let Some(memory) = self.memories.get_mut(&id) {
+            memory.strength = super::nt_forgetting::blended_strength(
+                essence.significance,
+                essence.detail,
+            );
+            memory.importance = essence.significance.clamp(0.0, 1.0);
+            memory.vars = NtMemoryVars {
                 significance: essence.significance.clamp(0.0, 1.0),
                 detail: essence.detail.clamp(0.0, 1.0),
                 unlockability: 0.6,
                 emotional_residue: essence.affect.arousal.clamp(0.0, 1.0),
                 consolidation: 0.0,
                 interference: 0.0,
-            },
-            evidence_weight: 1.0,
-            inferred_ratio: 0.0,
-            affect: essence.affect,
-            created_at: now,
-            last_accessed: now,
-            access_count: 0,
-        };
+            };
+            memory.affect = essence.affect;
+            memory.created_at = now;
+            memory.last_accessed = now;
+        }
         let _ = self.state.yunqi.step(&NtYunqiInput::new(
             "essence",
-            memory.content.clone(),
+            body,
             essence.domain.clone(),
             "essence",
         ));
-        self.memories.insert(id.clone(), memory);
         self.update_phase();
         Ok(id)
     }
@@ -1878,51 +1983,10 @@ impl CrystalConsciousness {
     }
 
     /// 自我报告 —— 晶体的自模型（识海第三层「自我/人物/世界模型」的对外投影）。
+    ///
+    /// 薄封装：真正的构造在自由函数 `NtSelfReport`（生产路径用那个）。
     pub fn self_report(&self) -> NtSelfReport {
-        let mut depth_counts: HashMap<String, usize> = HashMap::new();
-        let mut expired = 0usize;
-        for m in self.memories.values() {
-            if m.expired {
-                expired += 1;
-            }
-            *depth_counts
-                .entry(m.depth.as_str().to_string())
-                .or_insert(0) += 1;
-        }
-        NtSelfReport {
-            name: self.identity.name.clone(),
-            phase: format!("{:?}", self.phase),
-            attention: self.state.attention_focus.clone(),
-            goals: self
-                .state
-                .goal_stack
-                .iter()
-                .map(|g| g.text.clone())
-                .collect(),
-            valence: self.state.emotional_state.valence,
-            arousal: self.state.emotional_state.arousal,
-            dominance: self.state.emotional_state.dominance,
-            awareness: self.state.awareness,
-            memory_count: self.memories.len(),
-            chain_count: self.reasoning_chains.len(),
-            depth_counts,
-            workspace: self.state.workspace.clone(),
-            care_items: self.state.care_items.len(),
-            expired_memories: expired,
-            sealed: self.state.sealed,
-            control_level: self.control_level(),
-            disclosure: self.state.disclosure,
-            yunqi: self.state.yunqi.describe(),
-            beliefs: self.state.beliefs.summary(),
-            persona: self.state.persona.describe(),
-            relations: self
-                .state
-                .relations
-                .values()
-                .map(|r| r.interpret_at(self.state.relation_depth).summary)
-                .collect(),
-            next_action: self.state.last_decision.clone(),
-        }
+        NtSelfReport(self)
     }
 
     /// **本地自由文本检索** —— 在晶体自己的记忆库里检索，**不联网、不依赖任何外部 app**。
