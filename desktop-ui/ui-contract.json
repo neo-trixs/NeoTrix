@@ -21,7 +21,7 @@
     },
     {
       "file": "05-main-panel.html",
-      "bytes": 14071
+      "bytes": 15138
     },
     {
       "file": "06-script-avatar.html",
@@ -29,11 +29,11 @@
     },
     {
       "file": "07-script-utils-panel.html",
-      "bytes": 10915
+      "bytes": 11107
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 31470
+      "bytes": 35216
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -49,31 +49,33 @@
     },
     {
       "file": "12-script-boot.html",
-      "bytes": 13381
+      "bytes": 14026
     }
   ],
   "totals": {
     "parts": 12,
-    "bytes": 190055,
-    "ids": 98,
-    "interactive": 49,
+    "bytes": 195705,
+    "ids": 103,
+    "interactive": 50,
     "actions": 16,
-    "invokes": 59,
+    "invokes": 61,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 66,
+    "handlers": 68,
     "findings_blocking": 0,
-    "findings_info": 2
+    "findings_info": 3
   },
   "rust": {
-    "handler_count": 66,
+    "handler_count": 68,
     "commands": [
       "approvals_pending",
       "approve_finding",
       "attachment_add_path",
       "attachment_list",
       "attachment_remove",
+      "change_detail",
+      "changes_recent",
       "chat_cancel",
       "chat_edit_message",
       "chat_regenerate_stream",
@@ -871,10 +873,64 @@
       "name_source": "none"
     },
     {
+      "id": "changes-refresh",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 122,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "changes-note",
+      "tag": "p",
+      "part": "05-main-panel.html",
+      "line": 127,
+      "classes": [
+        "muted"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "changes-files",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 128,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "changes-list",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 130,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "changes-detail",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 131,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
       "id": "settings-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 123,
+      "line": 141,
       "classes": [
         "ghost-icon"
       ],
@@ -886,7 +942,7 @@
       "id": "settings-tab-general",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 128,
+      "line": 146,
       "classes": [
         "settings-tab",
         "active"
@@ -899,7 +955,7 @@
       "id": "settings-tab-models",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 129,
+      "line": 147,
       "classes": [
         "settings-tab"
       ],
@@ -911,7 +967,7 @@
       "id": "settings-tab-plugins",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 130,
+      "line": 148,
       "classes": [
         "settings-tab"
       ],
@@ -923,7 +979,7 @@
       "id": "settings-sec-general",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 132,
+      "line": 150,
       "classes": [
         "settings-sec"
       ],
@@ -935,7 +991,7 @@
       "id": "settings-sec-models",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 133,
+      "line": 151,
       "classes": [
         "settings-sec"
       ],
@@ -947,7 +1003,7 @@
       "id": "models-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 134,
+      "line": 152,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -957,7 +1013,7 @@
       "id": "providers-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 136,
+      "line": 154,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -967,7 +1023,7 @@
       "id": "pv-form",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 137,
+      "line": 155,
       "classes": [
         "set-card"
       ],
@@ -979,7 +1035,7 @@
       "id": "pv-name",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 139,
+      "line": 157,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -989,7 +1045,7 @@
       "id": "pv-url",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 140,
+      "line": 158,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -999,7 +1055,7 @@
       "id": "pv-key",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 141,
+      "line": 159,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1009,7 +1065,7 @@
       "id": "pv-secret",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 142,
+      "line": 160,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1019,7 +1075,7 @@
       "id": "pv-model",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 143,
+      "line": 161,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1029,7 +1085,7 @@
       "id": "pv-save",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 145,
+      "line": 163,
       "classes": [
         "btn-sm"
       ],
@@ -1041,7 +1097,7 @@
       "id": "pv-reset",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 146,
+      "line": 164,
       "classes": [
         "btn-sm"
       ],
@@ -1053,7 +1109,7 @@
       "id": "settings-sec-plugins",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 151,
+      "line": 169,
       "classes": [
         "settings-sec"
       ],
@@ -1065,7 +1121,7 @@
       "id": "plugins-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 153,
+      "line": 171,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1075,7 +1131,7 @@
       "id": "plugin-install-path",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 155,
+      "line": 173,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1085,7 +1141,7 @@
       "id": "plugin-install",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 156,
+      "line": 174,
       "classes": [
         "btn-sm"
       ],
@@ -1097,7 +1153,7 @@
       "id": "mcp-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 161,
+      "line": 179,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1107,7 +1163,7 @@
       "id": "takeover",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 166,
+      "line": 184,
       "classes": [
         "stage"
       ],
@@ -1119,7 +1175,7 @@
       "id": "stage-avatar",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 168,
+      "line": 186,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1129,7 +1185,7 @@
       "id": "stage-name",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 168,
+      "line": 186,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1139,7 +1195,7 @@
       "id": "stage-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 170,
+      "line": 188,
       "classes": [
         "btn-sm"
       ],
@@ -1151,7 +1207,7 @@
       "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 171,
+      "line": 189,
       "classes": [
         "btn-sm"
       ],
@@ -1163,7 +1219,7 @@
       "id": "stage-release",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 172,
+      "line": 190,
       "classes": [
         "btn-sm"
       ],
@@ -1175,7 +1231,7 @@
       "id": "stage-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 173,
+      "line": 191,
       "classes": [
         "stage-close"
       ],
@@ -1187,7 +1243,7 @@
       "id": "stage-shot",
       "tag": "img",
       "part": "05-main-panel.html",
-      "line": 178,
+      "line": 196,
       "classes": [
         "stage-shot"
       ],
@@ -1199,7 +1255,7 @@
       "id": "stage-hint",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 178,
+      "line": 196,
       "classes": [
         "stage-hint"
       ],
@@ -1211,7 +1267,7 @@
       "id": "palette-backdrop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 180,
+      "line": 198,
       "classes": [
         "palette-backdrop"
       ],
@@ -1223,7 +1279,7 @@
       "id": "palette",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 180,
+      "line": 198,
       "classes": [
         "palette"
       ],
@@ -1235,7 +1291,7 @@
       "id": "palette-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 181,
+      "line": 199,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1245,7 +1301,7 @@
       "id": "palette-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 182,
+      "line": 200,
       "classes": [
         "palette-list",
         "scroll"
@@ -1258,7 +1314,7 @@
       "id": "toast-container",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 184,
+      "line": 202,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1413,7 +1469,7 @@
     {
       "combo": "mod+\\\\",
       "part": "12-script-boot.html",
-      "line": 186
+      "line": 195
     }
   ],
   "flow_tags": [
@@ -1437,7 +1493,7 @@
     {
       "cmd": "set_panel_width",
       "part": "07-script-utils-panel.html",
-      "line": 182,
+      "line": 184,
       "has_args": true,
       "args_keys": [
         "width"
@@ -1563,9 +1619,34 @@
       "has_computed": false
     },
     {
+      "cmd": "changes_recent",
+      "part": "08-script-loaders.html",
+      "line": 377,
+      "has_args": true,
+      "args_keys": [
+        "taskLimit",
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "change_detail",
+      "part": "08-script-loaders.html",
+      "line": 407,
+      "has_args": true,
+      "args_keys": [
+        "id"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "mcp_list",
       "part": "08-script-loaders.html",
-      "line": 370,
+      "line": 446,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1575,7 +1656,7 @@
     {
       "cmd": "mcp_set_disabled",
       "part": "08-script-loaders.html",
-      "line": 394,
+      "line": 470,
       "has_args": true,
       "args_keys": [
         "name",
@@ -1588,7 +1669,7 @@
     {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 412,
+      "line": 488,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1598,7 +1679,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 462,
+      "line": 538,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1610,7 +1691,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 483,
+      "line": 559,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1622,7 +1703,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 493,
+      "line": 569,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -1634,7 +1715,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 553,
+      "line": 629,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1646,7 +1727,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 559,
+      "line": 635,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1658,7 +1739,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "08-script-loaders.html",
-      "line": 569,
+      "line": 645,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1670,7 +1751,7 @@
     {
       "cmd": "grants_list",
       "part": "08-script-loaders.html",
-      "line": 587,
+      "line": 663,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1682,7 +1763,7 @@
     {
       "cmd": "grant_revoke",
       "part": "08-script-loaders.html",
-      "line": 604,
+      "line": 680,
       "has_args": true,
       "args_keys": [
         "grantId"
@@ -2130,7 +2211,7 @@
     {
       "cmd": "provider_save",
       "part": "12-script-boot.html",
-      "line": 156,
+      "line": 165,
       "has_args": true,
       "args_keys": [
         "name",
@@ -2146,7 +2227,7 @@
     {
       "cmd": "provider_set_key",
       "part": "12-script-boot.html",
-      "line": 162,
+      "line": 171,
       "has_args": true,
       "args_keys": [
         "name",
@@ -2174,9 +2255,16 @@
     {
       "code": "id_never_referenced",
       "blocking": false,
+      "detail": "id `changes-refresh`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 122
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
       "detail": "id `palette`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 180
+      "line": 198
     }
   ]
 }
