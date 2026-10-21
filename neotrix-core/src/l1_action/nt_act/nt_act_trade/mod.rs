@@ -21,6 +21,7 @@ pub mod nt_trade_dashboard;
 pub mod nt_trade_documents;
 pub mod nt_trade_email;
 pub mod nt_trade_pipeline;
+pub mod nt_trade_product_client;
 pub mod nt_trade_supplier_mgmt;
 pub mod nt_trade_supplier_onboarding;
 pub mod nt_trade_ledger;

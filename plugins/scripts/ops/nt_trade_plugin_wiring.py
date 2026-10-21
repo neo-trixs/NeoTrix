@@ -30,6 +30,11 @@
 - T5 清单与派发器同数：`trade_tool_manifests()` 的条目数必须等于
   `register_tree_dispatchers()` 里注册的对数 —— 两张表并排放在同一个文件里，
   改一张忘另一张就会让「工具清单」与「真正能派发的」分叉（能力面虚标）。
+- T6 产品端口（2026-10-21 跨进程接线裁定后新增）：跨进程端口必须在位且**只读** ——
+  端口模块在、含 `ProductApi` 与 `get_json`、含两条产品派发器、
+  产品工具清单条数 == 产品派发器条数，且端口**没有写方法**
+  （`post_json` / `put_json` / `delete_json` 一律不许出现：写要走产品自己的
+  业务入口与审计链，旁路写入会绕过它们）。
 
 # 诚实边界（本门刻意不做的事）
 
@@ -72,6 +77,9 @@ MANIFEST_REL = "config/plugin-manifest.toml"
 REGISTRY_REL = "plugins/scripts/plugin-registry.tsv"
 FAMILY_ID = "trade_domain"
 REGISTRY_ROW_ID = "trade_domain"
+PRODUCT_CLIENT_REL = TRADE_DIR + "/nt_trade_product_client.rs"
+PRODUCT_DISPATCHERS = ("dispatch_trade_product_queue", "dispatch_trade_product_customers")
+WRITE_METHODS = ("post_json", "put_json", "delete_json", "patch_json")
 
 
 def _read(path: Path) -> str:
@@ -209,6 +217,38 @@ def check(root: Path) -> tuple[list[str], list[str]]:
     else:
         notes.append(f"  ok T5 工具清单与派发器同数：{tools}")
 
+    # T6 产品端口：跨进程接线（只读）在位
+    client_text = _read(root / PRODUCT_CLIENT_REL)
+    if not client_text:
+        findings.append(f"T6: 跨进程端口模块不在位 → {PRODUCT_CLIENT_REL}")
+    else:
+        missing = [n for n in ("pub struct ProductApi", "fn from_env", "fn get_json") if n not in client_text]
+        if missing:
+            findings.append(f"T6: 端口缺符号 → {', '.join(missing)}（{PRODUCT_CLIENT_REL}）")
+        writers = [m for m in WRITE_METHODS if f"fn {m}" in client_text]
+        if writers:
+            findings.append(
+                f"T6: 端口出现了写方法 → {', '.join(writers)}"
+                "（端口只读：写要走产品自己的业务入口与审计链）"
+            )
+        if not missing and not writers:
+            notes.append("  ok T6 端口：ProductApi + get_json，无写方法")
+
+    if dispatch_text:
+        missing_dispatchers = [d for d in PRODUCT_DISPATCHERS if f"fn {d}" not in dispatch_text]
+        if missing_dispatchers:
+            findings.append(
+                f"T6: 产品派发器缺符号 → {', '.join(missing_dispatchers)}（{DISPATCH_REL}）"
+            )
+        else:
+            product_tools = len(re.findall(r'name:\s*"trade_product_[a-z_]+"', dispatch_text))
+            if product_tools != len(PRODUCT_DISPATCHERS):
+                findings.append(
+                    f"T6: 产品工具清单 {product_tools} 条 != 产品派发器 {len(PRODUCT_DISPATCHERS)} 个"
+                )
+            else:
+                notes.append(f"  ok T6 产品派发器与产品工具清单同数：{product_tools}")
+
     # 诚实报告：声明但无执行器的贸易能力（不判红）
     market_text = _read(market_path)
     block = _trade_manifest_block(market_text)
@@ -226,10 +266,33 @@ def check(root: Path) -> tuple[list[str], list[str]]:
     return findings, notes
 
 
-def _write_fixture(root: Path, *, dispatch_body: str, manifest_body: str, registry_body: str) -> None:
+_CLIENT_ALIVE = (
+    "pub struct ProductApi { base: String }\n"
+    "impl ProductApi {\n"
+    "    pub fn from_env() -> Result<Self, String> { Ok(Self { base: String::new() }) }\n"
+    "    pub async fn get_json(&self, path: &str) -> Result<serde_json::Value, String> { Ok(serde_json::Value::Null) }\n"
+    "}\n"
+)
+
+_CLIENT_WRITER = _CLIENT_ALIVE + (
+    "impl ProductApi {\n"
+    "    pub async fn post_json(&self, path: &str) -> Result<serde_json::Value, String> { Ok(serde_json::Value::Null) }\n"
+    "}\n"
+)
+
+
+def _write_fixture(
+    root: Path,
+    *,
+    dispatch_body: str,
+    manifest_body: str,
+    registry_body: str,
+    client_body: str = _CLIENT_ALIVE,
+) -> None:
     (root / TRADE_DIR).mkdir(parents=True, exist_ok=True)
     (root / TRADE_DIR / "mod.rs").write_text("// fixture\n", encoding="utf-8")
     (root / TRADE_DIR / "tree_dispatch.rs").write_text(dispatch_body, encoding="utf-8")
+    (root / TRADE_DIR / "nt_trade_product_client.rs").write_text(client_body, encoding="utf-8")
     (root / "crates/nt-core-capability-tree/src").mkdir(parents=True, exist_ok=True)
     (root / "crates/nt-core-capability-tree/src/market.rs").write_text(
         "pub const TRADE_MANIFEST: &[ManifestEntry] = &[\n"
@@ -247,16 +310,22 @@ _DISPATCH_ALIVE = """
 pub fn ensure_trade_dispatchers() {
     register_tree_dispatchers();
 }
+fn dispatch_trade_product_queue() {}
+fn dispatch_trade_product_customers() {}
 pub fn register_tree_dispatchers() -> Vec<String> {
-    let pairs: [(&str, dispatch::DispatchFn); 2] = [
+    let pairs: [(&str, dispatch::DispatchFn); 4] = [
         (_TREE_ID_A, dispatch_a),
         (_TREE_ID_B, dispatch_b),
+        (_TREE_ID_PRODUCT_QUEUE, dispatch_trade_product_queue),
+        (_TREE_ID_PRODUCT_CUSTOMERS, dispatch_trade_product_customers),
     ];
     let _ = pairs;
     Vec::new()
 }
 pub fn trade_tool_manifests() -> Vec<TradeToolManifest> {
     vec![
+        TradeToolManifest { name: "trade_product_queue", description: "q", capability_id: "q", input_schema: TradeToolSchema::Passthrough("{limit?}") },
+        TradeToolManifest { name: "trade_product_customers", description: "c", capability_id: "c", input_schema: TradeToolSchema::Passthrough("{limit?}") },
         TradeToolManifest { name: "a", description: "a", capability_id: "a", input_schema: TradeToolSchema::SelfDescribing("T") },
         TradeToolManifest { name: "b", description: "b", capability_id: "b", input_schema: TradeToolSchema::SelfDescribing("T") },
     ]
@@ -290,7 +359,8 @@ def selftest() -> int:
         ("夹具C: 清单里没有 [family.trade_domain] => T3 判红", False, "no-family"),
         ("夹具D: 登记表 loader 列为空 => T4 判红", False, "empty-loader"),
         ("夹具E: 工具清单与派发器不同数 => T5 判红", False, "drift"),
-        ("夹具F: 活态（一切在位）=> 判绿", True, "alive"),
+        ("夹具F: 端口出现写方法 => T6 判红", False, "writer"),
+        ("夹具G: 活态（一切在位）=> 判绿", True, "alive"),
     ]
     failures = 0
     for title, want_pass, kind in cases:
@@ -318,11 +388,15 @@ def selftest() -> int:
                     registry = _REGISTRY_NO_LOADER
                 elif kind == "drift":
                     dispatch = _DISPATCH_DRIFT
+                client = _CLIENT_ALIVE
+                if kind == "writer":
+                    client = _CLIENT_WRITER
                 _write_fixture(
                     root,
                     dispatch_body=dispatch,
                     manifest_body=manifest,
                     registry_body=registry,
+                    client_body=client,
                 )
             findings, _notes = check(root)
             passed = not findings

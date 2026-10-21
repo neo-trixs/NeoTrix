@@ -32,6 +32,13 @@ const _TREE_ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
 const _TREE_ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
 const _TREE_ID_TRADE_KB: &str = "NT-ACT::nt_act_trade::trade_kb";
 const _TREE_ID_OFFICE: &str = "NT-ACT::nt_file_ability::office";
+/// 贸易**产品**（独立仓 `nt-trade`）派生的两条能力：读产品的统一待办队列与客户表。
+///
+/// 为什么与上面 4 条不同：上面 4 条是**仓内进程内**执行器；这两条走
+/// **跨进程 HTTP 端口**（[`super::nt_trade_product_client`]）⇒ 事实源在产品侧，
+/// 仓内只做传输。id 里的 `nt_act_trade` 是**派发面**的名字，不是数据的位置。
+const _TREE_ID_PRODUCT_QUEUE: &str = "NT-ACT::nt_act_trade::trade_product_queue";
+const _TREE_ID_PRODUCT_CUSTOMERS: &str = "NT-ACT::nt_act_trade::trade_product_customers";
 
 /// 派发 `foreign_trade_full_cycle`：输入 = `TradeContext`。
 ///
@@ -197,6 +204,64 @@ pub fn ensure_trade_dispatchers() {
     });
 }
 
+/// 产品的 `limit` 入参：缺省 50，上限 200（与产品 API 的口径一致）。
+///
+/// 上限与产品的契约同源：产品自己也会夹紧 ⇒ 端口与产品不会各夹一次、
+/// 出现「请求 500 条、拿到 200 条」这种说不清的差异。
+fn product_limit(input: &Value) -> i64 {
+    input
+        .get("limit")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(50)
+        .clamp(1, 200)
+}
+
+/// 派发 `trade_product_queue`：读**产品**的统一待办队列（跨进程）。
+///
+/// 失败一律是明确错误（未配置 / 不可达 / 非 2xx / 非 JSON）⇒
+/// **绝不**回退成空列表（空列表会被读成「没有待办」＝最危险的假成功）。
+fn dispatch_trade_product_queue(
+    _id: &str,
+    input: Value,
+    session: &str,
+) -> BoxFuture<'static, Result<Value, String>> {
+    let session = session.to_owned();
+    Box::pin(async move {
+        let limit = product_limit(&input);
+        let api = super::nt_trade_product_client::ProductApi::from_env()
+            .map_err(|e| format!("产品派发不可用：{e}"))?;
+        let value = api
+            .get_json("/v1/queue", &[("limit".to_string(), limit.to_string())])
+            .await
+            .map_err(|e| format!("产品队列读取失败：{e}"))?;
+        neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_PRODUCT_QUEUE);
+        Ok(value)
+    })
+}
+
+/// 派发 `trade_product_customers`：读**产品**的客户表（跨进程）。
+fn dispatch_trade_product_customers(
+    _id: &str,
+    input: Value,
+    session: &str,
+) -> BoxFuture<'static, Result<Value, String>> {
+    let session = session.to_owned();
+    Box::pin(async move {
+        let limit = product_limit(&input);
+        let api = super::nt_trade_product_client::ProductApi::from_env()
+            .map_err(|e| format!("产品派发不可用：{e}"))?;
+        let value = api
+            .get_json(
+                "/v1/customers",
+                &[("limit".to_string(), limit.to_string())],
+            )
+            .await
+            .map_err(|e| format!("产品客户读取失败：{e}"))?;
+        neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_PRODUCT_CUSTOMERS);
+        Ok(value)
+    })
+}
+
 /// 贸易 MCP 工具清单项（SIM-64 框架）：名 + 描述 + 能力 id + 输入 schema。
 ///
 /// `input_schema` 诚实三态：`SelfDescribing`（Rust 类型即 schema，不发明 JSON）、
@@ -221,7 +286,7 @@ pub enum TradeToolSchema {
     Pending,
 }
 
-/// 贸易 MCP 工具清单（4 条，与注册表一一对应）。
+/// 贸易 MCP 工具清单（6 条，与注册表一一对应；后 2 条走产品 HTTP 端口）。
 pub fn trade_tool_manifests() -> Vec<TradeToolManifest> {
     vec![
         TradeToolManifest {
@@ -250,6 +315,18 @@ pub fn trade_tool_manifests() -> Vec<TradeToolManifest> {
             capability_id: _TREE_ID_OFFICE,
             input_schema: TradeToolSchema::Passthrough("{op, path, kv?}"),
         },
+        TradeToolManifest {
+            name: "trade_product_queue",
+            description: "贸易产品（独立部署）的统一待办队列：信用证/出运/合同/询盘各下一步",
+            capability_id: _TREE_ID_PRODUCT_QUEUE,
+            input_schema: TradeToolSchema::Passthrough("{limit?}"),
+        },
+        TradeToolManifest {
+            name: "trade_product_customers",
+            description: "贸易产品（独立部署）的客户表",
+            capability_id: _TREE_ID_PRODUCT_CUSTOMERS,
+            input_schema: TradeToolSchema::Passthrough("{limit?}"),
+        },
     ]
 }
 
@@ -257,11 +334,13 @@ pub fn trade_tool_manifests() -> Vec<TradeToolManifest> {
 pub fn register_tree_dispatchers() -> Vec<String> {
     let mut failed = Vec::new();
     // 显式标注为 DispatchFn 指针类型：否则数组被推断为首元素的**具体 fn item 类型**
-    let pairs: [(&str, dispatch::DispatchFn); 4] = [
+    let pairs: [(&str, dispatch::DispatchFn); 6] = [
         (_TREE_ID_FULL_CYCLE, dispatch_full_cycle),
         (_TREE_ID_QUOTE, dispatch_quote_negotiation),
         (_TREE_ID_TRADE_KB, dispatch_trade_kb),
         (_TREE_ID_OFFICE, dispatch_office),
+        (_TREE_ID_PRODUCT_QUEUE, dispatch_trade_product_queue),
+        (_TREE_ID_PRODUCT_CUSTOMERS, dispatch_trade_product_customers),
     ];
     for (id, f) in pairs {
         if let Err(e) = dispatch::register_dispatcher(id, f) {
