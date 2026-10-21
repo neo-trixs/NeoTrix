@@ -1683,3 +1683,24 @@ check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 
   棘轮作用域只收「带存量、需要豁免」的 crate。
 - 本窗共 **12 笔提交**（含 2 笔子代理产出、2 笔门判据修复、2 笔 CI 接线、2 笔文档），
   全部 `--only` 提交并用 `git show --stat` ＋ `git log -S` 自查归属。
+
+### 26.11 收尾时抓到的**他窗在飞改动**（不是本窗引入，但会挡本地门跑）
+
+本窗最后复验时，clippy 棘轮门（13 crate 作用域）突然从 rc=0 变成 **rc=2**，
+报 `could not compile nt_core_capability_tree (lib)`。按「扫出告警先读现场证实/证伪再动代码」，
+逐层取证：
+
+1. 错误本体：`crates/nt-core-capability-tree/src/fusion.rs:55` 的 match **非穷尽**
+   （`Domain::Physical` / `Domain::Feel` / `Domain::FileAbility` 等 4 个变体未覆盖）。
+2. 变体定义在 `crates/nt-core-capability-tree/src/node.rs` ⇒ 该文件**在他窗未提交改动**里。
+3. 关键取证：`git show HEAD:…/node.rs | grep -E 'Physical|Feel|FileAbility'` ⇒ **HEAD 里没有**
+   这几个变体 ⇒ 它们只存在于工作树 ⇒ **已提交状态可编译**（CI 不受影响）。
+4. 旁证：`fusion.rs` **不在**他窗改动名单里 ⇒ 他们改了枚举却还没更新穷尽匹配 ⇒
+   编译失败是**在飞**状态，不是提交事故。
+
+⇒ ⇒ 结论：**不是本窗引入**（capability-tree 不依赖 neotrix-types ⇒ 本窗的 types 改动
+不可能影响它；且 HEAD 可编译）。⇒ 本窗**不动**那 6 个文件（归属纪律：他窗在改）。
+⇒ 但它给出一条**门操作纪律**：本地门被**依赖 crate 的编译失败**挡住时，
+必须先判「被挡的是谁」再判「我的门坏了没有」——门返回 rc=2 是**正确**行为
+（判据拒绝在依赖编不过时给绿），不是门失灵。
+⇒ 权威口径仍取**干净检出 @HEAD**（CI 口径），见 §26.10 的元门结果与本节末记。
