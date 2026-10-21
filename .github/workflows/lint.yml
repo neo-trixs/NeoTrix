@@ -16,8 +16,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # 2026-10-21：钉版到仓库的 rust-toolchain.toml 通道（1.95.0）。
+      # 原因：`dtolnay/rust-toolchain@stable` 装的是「最新 stable」⇒ **覆盖**了
+      # rust-toolchain.toml 的钉版 ⇒ CI 实际跑的工具链 ≠ 本地验证面
+      # （run-66 实测 CI 是 rustc 1.99.1；本地验证面是 1.95）⇒
+      # 「本地 0 告警」这类证据不迁移到 CI（run-65/66 两条 clippy 腿正是因此
+      # 累积了 142 条 deny 而双红）。
+      # dtolnay/rust-toolchain 只有 stable/beta/nightly/master 四个 ref、
+      # **没有版本 ref** ⇒ 钉版只能走 @master + toolchain 输入。
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.95.0
           components: rustfmt
       - run: cargo fmt --all -- --check
 
@@ -26,8 +35,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # 同 fmt 腿：钉到 rust-toolchain.toml 的通道，否则本腿跑的是最新 stable。
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.95.0
           components: clippy
       - uses: actions/cache@v4
         with:
@@ -46,6 +57,16 @@ jobs:
       # 本 workflow 级 `RUSTFLAGS: -D warnings`（:11）⇒ 任何新增 warning 即判红。
       # 剩余 crate 的纳入顺序＝**先净身再入腿**（裁决 A1 ④，TODO `ci-clippy-leg-not-gating`）。
       - run: cargo clippy --no-deps -p nt-neocode-rules --lib
+      # 2026-10-21：再纳入 9 个已净身的 crate（16 个 workspace crate 的第 2～10 个）。
+      # 纳入前置＝「先净身再入腿」（裁决 A1 ④）：这 9 个 crate 在本地 1.95.0 上
+      # `cargo clippy --no-deps -p <crate> --lib` 实测 0 告警，且
+      # `RUSTFLAGS="-D warnings" cargo clippy --no-deps`（CI 确切命令）10 crate 合并
+      # 一次跑 rc=0（依赖 crate 的 rustc 告警也一并核过）。
+      # 本 workflow 级 `RUSTFLAGS: -D warnings`（:11）⇒ 任何新增 warning 即判红。
+      # 仍**未**入腿的 4 个（16 个 crate 里已入腿 12 个）：
+      # nt-core-capability-tree（36 条存量，且 6 个文件有他窗未提交改动 ⇒ 本窗不动）、
+      # neotrix-types（11 条）、neotrix-gateway（14 条）、neotrix-reasoning（7 条）。
+      - run: cargo clippy --no-deps -p nt-design-tokens -p neotrix-memmap -p neotrix-sysctl -p nt-term-viz -p neotrix-audit -p neotrix-consciousness -p neotrix-multi-agent -p nt-computer-cdp -p nt-jailbreak-detect --lib
 
   test:
     name: Test

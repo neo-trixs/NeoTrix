@@ -903,6 +903,14 @@ jobs:
       - run: cargo clippy --no-deps -p nt-neocode-rules --lib
         env:
           RUSTFLAGS: -D warnings
+      # 2026-10-21：再纳入 9 个已净身的 crate（与 lint.yml 同批）。
+      # 本 workflow 的 setup-rust-toolchain 未给 toolchain 输入 ⇒ 按动作文档读
+      # 仓库的 rust-toolchain.toml（钉 1.95.0）⇒ 与本地验证面同版本。
+      # 纳入前置＝「先净身再入腿」（裁决 A1 ④）；本地 1.95.0 实测 0 告警，
+      # 且 CI 确切命令（RUSTFLAGS="-D warnings"）10 crate 合并一次跑 rc=0。
+      - run: cargo clippy --no-deps -p nt-design-tokens -p neotrix-memmap -p neotrix-sysctl -p nt-term-viz -p neotrix-audit -p neotrix-consciousness -p neotrix-multi-agent -p nt-computer-cdp -p nt-jailbreak-detect --lib
+        env:
+          RUSTFLAGS: -D warnings
 
   fmt:
     runs-on: ${{ matrix.os }}
