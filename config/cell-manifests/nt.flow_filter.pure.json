@@ -11,7 +11,8 @@
   "requires": [],
   "contract": {
     "input": "FlowTuple { port: u16, proto: String, host: String }",
-    "output": "FlowVerdict { match: bool }"
+    "output": "FlowVerdict { match: bool }",
+    "contract_kind": "any"
   },
   "selftest": "config/cell-selftests/nt.flow_filter.pure.json",
   "term": "p.pure.kernel",

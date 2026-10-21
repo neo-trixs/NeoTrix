@@ -15,7 +15,8 @@
   },
   "contract": {
     "input": "PolicyInput { event: String, text: String }",
-    "output": "PolicyVerdict { action: \"allow\"|\"warn\"|\"block\", matched_rule: String|null }"
+    "output": "PolicyVerdict { action: \"allow\"|\"warn\"|\"block\", matched_rule: String|null }",
+    "contract_kind": "any"
   },
   "selftest": "config/cell-selftests/nt.policy_rules.pure.json",
   "term": "p.pure.kernel",

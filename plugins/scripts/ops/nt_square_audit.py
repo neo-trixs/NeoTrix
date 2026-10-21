@@ -448,6 +448,17 @@ def _check_contract_slices(
                     f"{slabel}.{field} 必填且非空"
                     "（切片契约串必须能核；差异不许含糊成「等价」）",
                 )
+        # ADR 开放问题 4 裁决（2026-10-21）：契约一律 `Any -> Any`；切片里那些
+        # 有类型外观的名字（`MatchVerdict { match: bool }` 之类）只是**意图描述**，
+        # 不是类型承诺 ⇒ 必须显式声明 `contract_kind`，否则就是「用一个类型形状骗人」。
+        kind = sl.get("contract_kind")
+        if kind != "any":
+            _fail(
+                failures,
+                f"{slabel}.contract_kind 必须是 \"any\"，实得 {kind!r}"
+                "（契约一律 Any -> Any；有类型外观的名字只是意图描述，"
+                "必须显式声明 contract_kind 以免被读成类型承诺）",
+            )
         if not isinstance(sl.get("recipeable"), bool):
             _fail(
                 failures,
@@ -1452,18 +1463,21 @@ FIXTURE_SLICES: list[dict[str, Any]] = [
         "input": "InputAdmission { text: String, max_length: Number }",
         "output": "AdmissionVerdict { admitted: bool }",
         "recipeable": True,
+        "contract_kind": "any",
     },
     {
         "id": FIXTURE_SLICE_LEGACY,
         "input": "SecurityInput { text: String }",
         "output": "InputValidationResult { violations: List<Violation> }",
         "recipeable": False,
+        "contract_kind": "any",
     },
     {
         "id": FIXTURE_SLICE_LEGACY_2,
         "input": "&str (untrusted text) - scan(input: &str)",
         "output": "ScanReport { hits: Vec<Hit>, families: Vec<Family> }",
         "recipeable": False,
+        "contract_kind": "any",
     },
 ]
 
@@ -1792,6 +1806,15 @@ def run_selftest() -> int:
             {"id": "fixture.verifier", "kind": "recipe", "evidence": "evidence.txt"}
         ]
 
+    # ── ADR 开放问题 4 裁决的判据（契约一律 Any -> Any）─────────────────
+    def slice_contract_kind_missing(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["contract"]["slices"][0].pop("contract_kind", None)
+
+    def slice_contract_kind_typed(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["contract"]["slices"][0]["contract_kind"] = "typed"
+
     # ── 落格凭据（derived cell）判据的死夹具 ──────────────────────────
     def derived_no_recipe_field(square: dict[str, Any]) -> None:
         cell = next(c for c in square["cells"] if c["id"] == "p_g")
@@ -2011,6 +2034,20 @@ def run_selftest() -> int:
         _selftest_case("missing-verifier", "verifiers 至少 1 项", mutate_square=missing_verifier),
         _selftest_case("hop-budget", "跳数超预算", mutate_square=hop_budget),
         _selftest_case("derived-unknown-basis", "不在有限基中", mutate_square=derived_unknown_basis),
+        # ADR 开放问题 4 裁决（契约一律 Any -> Any）：有类型外观的名字必须显式
+        # 声明 contract_kind = "any"，否则就是「用一个类型形状骗人」。
+        _selftest_case(
+            "slice-contract-kind-missing",
+            "contract_kind 必须是 \"any\"",
+            mutate_square=slice_contract_kind_missing,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "slice-contract-kind-typed",
+            "实得 'typed'",
+            mutate_square=slice_contract_kind_typed,
+            base="hybrid",
+        ),
         # 落格凭据判据（2026-10-20 补强）
         _selftest_case(
             "derived-recipe-field-missing",

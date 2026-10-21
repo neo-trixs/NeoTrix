@@ -15,7 +15,8 @@
   },
   "contract": {
     "input": "InputAdmission { text: String }",
-    "output": "MatchVerdict { match: bool }"
+    "output": "MatchVerdict { match: bool }",
+    "contract_kind": "any"
   },
   "selftest": "config/cell-selftests/nt.input_length_gate.pure.json",
   "term": "p.pure.kernel",

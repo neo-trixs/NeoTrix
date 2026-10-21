@@ -11,7 +11,8 @@
   "requires": [],
   "contract": {
     "input": "FieldBag { env: String, region: String, replicas: Number }",
-    "output": "MatchVerdict { match: bool }"
+    "output": "MatchVerdict { match: bool }",
+    "contract_kind": "any"
   },
   "selftest": "config/cell-selftests/nt.field_filter.pure.json",
   "term": "p.pure.kernel",

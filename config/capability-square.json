@@ -123,19 +123,22 @@
             "id": "input_length_admission",
             "input": "InputAdmission { text: String }",
             "output": "MatchVerdict { match: bool }",
-            "recipeable": true
+            "recipeable": true,
+            "contract_kind": "any"
           },
           {
             "id": "content_security",
             "input": "SecurityInput { query_type: String, parameters: Map<String, Value> }",
             "output": "InputValidationResult { passed: bool, violations: List<InputViolation> }",
-            "recipeable": false
+            "recipeable": false,
+            "contract_kind": "any"
           },
           {
             "id": "jailbreak_family_classification",
             "input": "&str (untrusted text) - nt_jailbreak_detect::scan(input: &str); scan budget SCAN_BUDGET_CHARS=1048576 chars",
             "output": "ScanReport { hits: Vec<Hit>, families: Vec<Family>, variants: usize, degraded: Option<String>, truncated: bool, unscanned_chars: usize, variants_dropped: usize } + verdict() -> Verdict { Safe | Low | Medium | High | Critical }",
-            "recipeable": false
+            "recipeable": false,
+            "contract_kind": "any"
           }
         ]
       },
@@ -313,13 +316,15 @@
             "id": "rule_policy_eval",
             "input": "PolicyInput { event: String, text: String }",
             "output": "PolicyVerdict { action: \"allow\"|\"warn\"|\"block\", matched_rule: String|null }",
-            "recipeable": true
+            "recipeable": true,
+            "contract_kind": "any"
           },
           {
             "id": "sequence_guard",
             "input": "PolicySequence { events: List<String>, edges: List<(String, String)>, starts: List<String> }",
             "output": "SequenceVerdict { first_violation: Option<(usize, String, String)>, shortest_harmful: Option<List<String>> }",
-            "recipeable": false
+            "recipeable": false,
+            "contract_kind": "any"
           }
         ]
       },
