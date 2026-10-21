@@ -2,9 +2,9 @@
 
 ## 1. 会话标识
 
-- 窗口：opencode `ses_ebd6c711dffelJu91UO4nNZE46`
-- NeoTrix 分支：`feat/multi-agent-absorb-2026-10-08`（HEAD `492eea3c7`）
-- 交接时间：2026-10-20 11:50 CST
+- 窗口：opencode `ses_ebd6c711dffelJu91UO4nNZE46`（**本轮为同一窗口的延续**，2026-10-21 10:0x CST 更新）
+- NeoTrix 分支：`feat/multi-agent-absorb-2026-10-08`（本轮吸收记录提交 `4d86fa303`；本件自身的提交 hash 见 §9.2l）
+- 交接时间：2026-10-20 11:50 CST（**最近更新 2026-10-21 10:08 CST**）
 
 ## 2. 目标（一句话）
 
@@ -404,6 +404,30 @@
   - **变异证据（2 条探针，已还原）**：作用域不生效 ⇒ 红（201 vs 403）；建议给错步骤 ⇒ 红。
   - **上线演练**：**99/99**（连续两次 ✓）；**负载基线三场景全达标** ✓。
   - **计数**：测试 428 → **503**。
+- [x] **第二十二次执行（2026-10-21：统一待办队列 + 会话规则 + 信用证流程定义 + 外部吸收记录）**：
+  - **统一待办队列**（新端点 `GET /v1/queue` ✓）：四类记录（信用证/出运/合同/询盘）合成**一个**清单 ✓；
+    每条的「下一步」取自领域层 `next_steps` ✓ ⇒ 只会建议**能推进该记录状态机**的动作 ✓；
+    到期日**只取记录自带的日期** ✓（没有就不给 ✓），**不发无依据的 SLA 数字** ✓；
+    队列是**派生视图**（不落库 ⇒ 不与事实漂移 ✓）。决策 = 产品侧 ADR-0007 ✓。
+  - **会话规则**（新领域模块 `session.rs` ✓ 21 测试）：**闲置超时**
+    （`TRADE_IDLE_TIMEOUT_SECONDS` ✓，默认 0 = 不限 ✓；**从未用过**的令牌不算闲置 ✓；
+    整秒比较、**恰好等于上限不算过期** ✓；**未来时间戳是错误不是放行** ✓）
+    + `POST /v1/tokens/revoke-all`（「登出全部设备」✓：吊销同租户其它可用令牌、
+    **保留调用者自己的** ✓、需要 `manage_tokens` 作用域 ✓）。决策 = 产品侧 ADR-0008 ✓。
+  - **信用证流程定义**（`docs/templates/letter-of-credit-flow.json` ✓）：**8 阶段 / 14 迁移** ✓，
+    事件名**就是 API 的真实步骤名** ✓，`present`/`close` 要求备注 ✓、`close` 要求 admin ✓；
+    播种脚本 `scripts/seed-letter-of-credit-flow.sh` **原样 POST** ✓，对阶段/迁移失配**报错退出** ✓。
+    ⚠️ **尚未绑定工作流运行时**（只有询盘流 raise 事件 ✓）⇒ 如实记为待办。
+  - **外部吸收**（OpenDesk `useopendesk/opendesk`，Apache-2.0，**零 clone** ✓；许可用
+    `raw.githubusercontent.com` + GitHub API **两路核实一致** ✓）：**只取设计不取码** ⇒
+    熔炼到既有节点（`next_steps` + `overview`）⇒ **零新模块、零平行适配器** ✓（NTS-B10 B10.2 ✓）。
+    本仓三处记录：吸收记录 + **SIM-69** + 蓝图 **D-13** 索引一行 ✓。
+  - **变异证据（1 条探针，已还原）**：把信用证从队列里摘掉 ⇒ E2E **红** ✓
+    ⇒ 断言真的咬住「四类都在队列里」，不是恒真断言。
+  - **上线演练**：**99/99**（**连续两跑** ✓）；恢复后 **schema_version=21** ✓；审计链 intact ✓。
+  - **计数**：测试 503 → **527** ✓；OpenAPI 103 → **104 paths** ✓；clippy 净 ✓。
+  - **产品仓提交**：`a164c8e`（信用证流程定义）、`1a9281d`（队列 + 会话规则 + 两份 ADR）、
+    `89e77f9`（演练记录 + 架构说明）；**本仓提交** `4d86fa303`（吸收记录 + SIM-69 + 登记表 + 蓝图回写）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -419,7 +443,7 @@
     ⑤ 绑定挂载的 Caddyfile 改了**不会**重建容器（旧配置继续服务）→ 演练用 `--force-recreate` + 断言「运行镜像 == 刚构建镜像」；
     ⑥ 就绪只看容器 health 会漏「端点还没监听」→ 改为等 `/healthz` 真正应答。
 - [x] 真实进程冒烟（此前）：`/healthz` 200、`/readyz` 200、无 token 401、坏 token 401、有效 token 200、创建 201、列表持久化、loopback bind、CSP/request-id 头。
-- [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、`ROADMAP`（状态快照 + 完整后续任务清单，G0–G9 共 7 组）、4 个 ADR、独立切割 lessons。
+- [x] `nt-trade` 文档：`ARCHITECTURE`、`DEPLOYMENT`、`BENCHMARK`、`MIGRATION-INVENTORY`、`SECURITY-BASELINE`、`RUNBOOK`、`ROADMAP`（状态快照 + 完整后续任务清单，G0–G9 共 7 组）、**8 个 ADR**（本轮 +0007 队列 +0008 会话规则）、独立切割 lessons。
 - [x] 部署骨架：Dockerfile（多阶段、UID 10001）+ Compose（`read_only: true`、`cap_drop: ALL`、**API 不 publish 端口**，Caddy 才 80/443）、Caddyfile（Caddy v2.8.4 `caddy validate` 通过）、`.env.example`、smoke/backup/restore 脚本、Makefile、GitHub Actions。
 - [x] 经验吸收：cycle `2026-10-20-trade-cut` 现有 7 条 branch；新增计数口径纠正 + 配置校验经验，route 已挂，`route-verify --clean` 清理 0 ghost（177 routes remain）。
 
@@ -427,8 +451,12 @@
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
 |---|---|---|
-| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；9 个提交 | 是（已在 nt-trade 提交） |
+| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；**68 个提交**（本轮 +3：`a164c8e` / `1a9281d` / `89e77f9`） | 是（已在 nt-trade 提交） |
 | `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | 是（NeoTrix 仅此文件） |
+| `docs/architecture/absorption/OPENDESK-UNIFIED-QUEUE-2026-10-21.md` | 本轮吸收记录（新增） | 是（已提交 `4d86fa303`） |
+| `docs/architecture/sim/SIM-69-OPENDESK-UNIFIED-QUEUE-2026-10-21.md` | 本轮 SIM（新增） | 是（已提交 `4d86fa303`） |
+| `docs/architecture/sim/SIM-PROTOCOL.md` | 登记表末尾追加 SIM-69 一行 | 是（已提交 `4d86fa303`） |
+| `docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md` | D-13 索引追加一行 | 是（已提交 `4d86fa303`） |
 | NeoTrix 内嵌贸易源码 | 本窗未改；旧补丁已回滚 | 否（旧计划冻结） |
 
 **明确不属于本窗、未提交的共享 WIP**（不要当成本窗成果）：
@@ -445,7 +473,8 @@
 1. **G0 决策闸门（7 条，需用户/产品拍板）**：远端与分支保护、首个试点客户与目标市场、部署形态与定价、内嵌贸易域处置、数据驻留与合规、密钥托管、首发范围。**这些不落，后面全是猜。**
 2. **G1 交付可信度（容器/TLS/备份恢复已真跑通过）**：D1 容器首部署、D3 备份恢复演练、D9 部署后自动冒烟
    **已于 2026-10-20 实跑通过**（验收 20/20，记录 `nt-trade/docs/GO-LIVE-TEST.md`）；
-   余下：**D2 公网 ACME 签发**（演练用内部 CA）、~~D5 负载基线~~（脚本与判据已就位，**数字仍未测量**）、
+   余下：**D2 公网 ACME 签发**（演练用内部 CA）、~~D5 负载基线~~（**已实跑** ✓：
+   A 场景 p95 346.9ms → **2.58ms**、吞吐 → **36,594 rps**；⚠️ 压测与 API **同机** ⇒ 数字是下限）、
    ~~D6 镜像 digest/SBOM/audit~~（digest 已按注册表核对固定、CI 增 SBOM 作业，**尚未在 CI 实跑**）、D7 主机加固、
    D8 tag 与回滚实跑、D10 异地加密备份、D11 公网暴露面扫描。
 3. **G2 身份**：users/OIDC + token CRUD/expiry/吊销 + 每用户审计归因；当前只有共享 bootstrap token，不可对外销售。
@@ -453,6 +482,10 @@
 5. **G4/G5 业务纵深与外贸专属**：contacts → inquiry/RFQ → 报价 PI → 合同 → supplier/PO → 履约 → 收款 → 库存 → 邮件/导入导出/报表；落地成本、合规筛查、多币种对账。
 6. **旧计划收尾**：在 owner 确认后，把 `TODO.yml` 与旧 trade handoff（`handoff-2026-10-18-trade-procurement-p2.md` 等）标记为 frozen/superseded；本窗因共享台账未改 TODO。
 7. **d3 worktree**：`.worktrees/d3verify1020` 仍有 2 个贸易文件未提交、近 3h 有活动；`/private/tmp/nt_batch13/wt_lib_test.log` 显示 `14325 passed; 0 failed`、`wt_lib_test_rc=0`。**不要手删**；先确认归属，再走 `nt_worktree_gate.sh prune`。
+8. **本轮新增的两条（来自 SIM-69 的 tripwire，日期 2026-11-04）**：
+   ① **控制台接 `/v1/queue`**（G-1）——队列只走 API，控制台仍是四张实体表；
+   ② **信用证流程定义绑工作流运行时**（G-2）——目前只有询盘流 raise workflow 事件，
+   信用证实例仍靠手工 `POST /v1/workflows/{id}/instances`。
 
 > ⚠️ 与他窗计划不重复：他窗的 `docs/plans/2026-10-20-trade-web-launch-test-plan.md`（L/C/D/E/O 编号）与
 > `docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md`（平台侧 A–F 组 33 条）针对**内嵌路径/平台侧**；
@@ -517,9 +550,17 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 65 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa/878fed7/a662c85/f2d25a8/67125fa/7ade9a3/e40da00/0af1a75）。。
-- [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
-- [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
+- [x] `git cat-file -t` 核 **68** 个 nt-trade hash（**65 个上一轮 + 本轮 3 个**）：全部 `commit`。
+      本轮用脚本逐个核并**与 `git log --format=%h` 对差**（不是靠印象）：
+      **68 个都在仓库的 68 个提交里，无遗漏、无多余** ✓
+      （新增 `a164c8e` / `1a9281d` / `89e77f9`）。
+- [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-21 10:08:41 CST。
+- [x] 计数复核（**本轮用显式命令**，可复跑）：
+      `find . -name '*.rs' -not -path './target/*' | wc -l` = **44**（全在 `crates/` 下）；
+      `find . -name '*.rs' -not -path './target/*' -print0 | xargs -0 cat | wc -l` = **36,664**；
+      测试目录（`*/tests/*`）= **3** 个文件。
+      ⚠️ 上一轮记的「78 个 `.rs` / 44,239 行」那条命令**省略了路径**（不可复现）⇒
+      **不追改原数字**，只追加本轮可复跑的当前值（口径不同，不构成矛盾）。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
   `TRADE_DOMAIN=trade.example.com TRADE_ACME_EMAIL=ops@example.com /private/tmp/nt_caddy_validate/caddy validate --config deploy/Caddyfile --adapter caddyfile`
   → `Valid configuration`（缺 env 会退出 1；命令必须带这两个 env 才可复跑）。
@@ -701,14 +742,50 @@
 | 探针 Z（去掉汇率方向守卫） | 单跑领域用例 | **红**（子代理声明已复核 ✓） |
 | 上线演练（无 VM） | `scripts/go-live-native.sh` | **96/96**，exit **0**（连续两次） |
 
+### 9.2k 第二十二次执行追加（`a164c8e` / `1a9281d` / `89e77f9`）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 全量测试 | `cargo test --workspace` | **527 passed / 0 failed** |
+| 静态门 | `cargo clippy --workspace --all-targets -- -D warnings` | **rc=0** |
+| 格式门 | `cargo fmt --all -- --check` | 净 |
+| 契约门 + OpenAPI 真解析 | `cargo test -p trade-api --test contract` · `scripts/check-openapi.py` | rc=0（**104 paths**，合法 YAML） |
+| 新领域模块（会话规则） | `cargo test -p trade-domain session` | **21 passed** |
+| 探针 AF（队列漏掉信用证） | 单跑该 E2E | **红**（已还原 ✓） |
+| 上线演练（无 VM） | `scripts/go-live-native.sh` | **99/99**，exit **0**（**连续两跑** ✓） |
+
+两跑演练的原始输出：`/private/tmp/nt_golive_1.log`、`/private/tmp/nt_golive_2.log`
+（临时目录，进程退出即失 ⇒ 数字与命令已写进 `nt-trade/docs/GO-LIVE-TEST.md`）。
+恢复后的库回答 **schema_version=21** ✓；审计链 `intact=true`（rows=47, hashed=42, legacy=5）✓。
+
+### 9.2l 本轮对产品仓的提交归属自查
+
+| 提交 | 内容 | 归属自查 |
+|---|---|---|
+| `a164c8e` | 信用证流程定义 + 播种脚本 + TEMPLATES 追加 | `git show --stat` = 3 文件、402 行新增、**无删除** ✓ |
+| `1a9281d` | 队列 + 会话规则 + 两份 ADR + 契约 + E2E | `git show --stat` = 11 文件、1092 新增 / 23 删除 ✓ |
+| `89e77f9` | 演练记录 + 架构说明 + 排期 | `git show --stat` = 3 文件、113 新增 ✓ |
+| `4d86fa303`（本仓） | 吸收记录 + SIM-69 + 登记表一行 + 蓝图 D-13 一行 | `git show --stat` = 4 文件、**162 行全新增** ✓ |
+
+三个产品提交用 `git cat-file -t` 逐个核为 `commit` ✓；本仓提交用
+`git log -S 'OPENDESK-UNIFIED-QUEUE'` 自查归属（只有 `4d86fa303` 命中 ✓）。
+
 ### 9.3 本窗未做 / 不能由本件证明
 
-- **负载数字仍不存在**：`scripts/k6-load.js` 与判据就位，但**没有跑过 k6**（本机未装 k6）⇒
-  `docs/BENCHMARK.md` §5 明写「尚未测量」，不填假数字。
+- **控制台未接 `/v1/queue`**（G-1）：队列只走 API，控制台仍是四张实体表 ⇒
+  操作员在控制台里看不到那个「一处看完」的清单。**本轮如实记为缺口**（SIM-69 的 tripwire）。
+- **信用证流程定义未绑工作流运行时**（G-2）：只有询盘流 raise workflow 事件；
+  信用证实例仍靠手工 `POST /v1/workflows/{id}/instances`。
+- **SLA 数字不发**（G-3）：流程定义里存了 `sla_hours` 但**零读点** ⇒ 不发没有依据的数。
+- ~~**负载数字仍不存在**~~ → **已跑**（2026-10-21 第二十一次执行）：k6 v2.3.0 已装
+  （`/opt/homebrew/bin/k6`）且三场景都跑过 ⇒ **A 场景 p95 346.9ms → 2.58ms**、
+  吞吐 411 → **36,594 rps**（见 `nt-trade/docs/BENCHMARK.md` §5 与本文 §3 第二十一次执行）。
+  ⚠️ **本条是陈旧记录的更正**（原文「没有跑过 k6／本机未装 k6」已与事实相反）⇒
+  **保留原判并在此标注更正**，不删原文。
 - **CI 供应链作业未实跑**：`cargo audit` / `cyclonedx` 只在 workflow 里，GitHub Actions 未执行过。
 - **容器路径本轮未跑**：Colima VM 仍会被宿主机内存挤杀；无 VM 路径是本轮的可复现证据路径。
 - ~~**推广计划只在领域层**~~ → **已接存储与 API**（`a6c3336`，见 §9.2b）。
-- **k6 负载数字仍不存在**：脚本与判据就位，但**本机未装 k6** ⇒ 没跑过 ⇒ 不填数字。
+- ~~**k6 负载数字仍不存在**~~ → **同上已跑**（原文两处并存，本轮一并标注更正）。
 - ~~**工作流阶段 ↔ outbox 未挂钩**~~ → **已做**（`d3d966d`，见 §9.2e）：定义里的迁移可点名
   outbox 模板，推进即在同一事务里排队。
 - **合同/附件只有元数据** → **已做**：附件（元数据 + 本地文件适配器 + 摘要校验 + **动作带单据**）+
@@ -721,12 +798,15 @@
 
 ### 9.4 收工自查（本轮）
 
-- [x] `nt-trade` 工作树干净（`git status --short` 空）；提交用 `--only` + `git log -S` 自查归属
-      （`advance_by_event` 只出现在 `c14ee93`；`campaigns` 只出现在 `a6c3336`）。
-- [x] 探针全部还原后才提交；`git diff --stat` 只含本窗 15 个文件。
-- [x] NeoTrix 侧本窗只改本交接件（未改任何 NeoTrix `.rs`）；`cargo xl` 不适用于本窗，不声称。
-- [x] 经验吸收：`neotrix-experience absorb`（本轮共 **11** 条，分三批）+ 11 条 route +
-      `route-verify --clean` → **0 ghost**，cycle 条目 41 → **52**，routes **235**。
+- [x] `nt-trade` 工作树干净（`git status --short` 空）；三个提交用 `--only` 提交，
+      并用 `git log -S 'OPENDESK-UNIFIED-QUEUE'` 自查归属（本仓只有 `4d86fa303` 命中 ✓）。
+- [x] 探针全部还原后才提交（探针 AF 已还原并复跑绿 ✓）；提交前 `git diff --stat` 逐个核对。
+- [x] **68 个产品仓提交逐个 `git cat-file -t` 核为 `commit`，并与 `git log --format=%h` 对差**
+      ⇒ **68/68，无遗漏无多余** ✓（见 §8.4）。
+- [x] NeoTrix 侧本窗只改 **5 个文档**（本交接件 + 吸收记录 + SIM-69 + 登记表一行 + 蓝图 D-13 一行），
+      **未改任何 NeoTrix `.rs`** ⇒ `cargo xl` 不适用于本窗，**不声称**。
+- [x] 经验吸收：`neotrix-experience absorb`（本轮 **6** 条，cycle `2026-10-21-trade-cut`）
+      + **6** 条 route + `route-verify --clean` → **0 ghost**，routes **284**，KB 条目 **1221**。
 - [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
 - [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
