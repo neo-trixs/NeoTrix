@@ -841,43 +841,78 @@ mod tests {
     #[test]
     fn approval_claim_is_single_shot() {
         let store = NeobotStore::open(":memory:").expect("内存库");
+        // 键名带用例语义：一旦实现改成进程全局集合，同名键会让两条用例互相污染
+        // （表现为 flaky-red 而非确定性红 ⇒ 靠运气抓，不能当门）。
         assert!(
-            store.claim_approval_once("k1", "bot").expect("第一次认领"),
+            store
+                .claim_approval_once("k-single-shot", "bot")
+                .expect("第一次认领"),
             "第一次必须赢得认领"
         );
         assert!(
-            !store.claim_approval_once("k1", "bot").expect("第二次认领"),
+            !store
+                .claim_approval_once("k-single-shot", "bot")
+                .expect("第二次认领"),
             "同一条批准不能被认领第二次"
         );
         assert_eq!(
-            store.approval_consumed_by("k1").expect("查").as_deref(),
+            store
+                .approval_consumed_by("k-single-shot")
+                .expect("查")
+                .as_deref(),
             Some("bot"),
             "认领人必须留名"
         );
         assert_eq!(
-            store.approval_consumed_by("k2").expect("查未认领"),
+            store
+                .approval_consumed_by("k-never-claimed")
+                .expect("查未认领"),
             None,
             "没认领过的键查不到"
         );
     }
 
-    /// 认领必须**持久**：进程重启（重开库）后仍认领过。
+    /// 认领必须**持久**：重开库后仍认领过，**且认领行确实落在表里**。
     ///
-    /// 进程内的 `Mutex<HashSet>` 在这一条上会红 —— 重启即清 ⇒ 同一条
-    /// allow_once 能被再花一次（重放）。这张表就是那个洞的补法。
+    /// ⚠️ 这条测试的鉴别力**不在**「重开库后仍 hold」—— 进程内的
+    /// `static Mutex<HashSet>` 在**同一进程内跨重开依然存活** ⇒ 只断言
+    /// 「重开后仍 hold」的话，把实现换回进程内**照样绿**（零鉴别力）。
+    /// 决定性的是下面那条**裸 SQL 查行**：进程全局实现**不会**往
+    /// `approval_consumptions` 表里写行 ⇒ 立即红。
+    ///
+    /// （本条 doc 是被自查改写的：初版写着「进程内的 Mutex<HashSet> 在这一条上
+    /// 会红」—— 那是**错的**，它把「真实进程重启会清」偷换成了「重开库会清」。）
     #[test]
     fn approval_claim_survives_reopen() {
         let dir = crate::nt_testutil::temp_dir("approval-claim-reopen");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("neobot.db");
+        let path_str = path.to_str().expect("utf8").to_owned();
         {
-            let store = NeobotStore::open(path.to_str().expect("utf8")).expect("开库");
-            assert!(store.claim_approval_once("k1", "bot").expect("认领"));
+            let store = NeobotStore::open(&path_str).expect("开库");
+            assert!(store.claim_approval_once("k-reopen", "bot").expect("认领"));
+        }
+        // 决定性断言：认领**落在表里**（进程内集合不会写这张表 ⇒ 换回进程内即红）。
+        {
+            let raw = rusqlite::Connection::open(&path_str).expect("裸连接");
+            let n: i64 = raw
+                .query_row(
+                    "SELECT COUNT(*) FROM approval_consumptions WHERE claim_key='k-reopen'",
+                    [],
+                    |r| r.get(0),
+                )
+                .expect("查认领行");
+            assert_eq!(
+                n, 1,
+                "认领必须落在 approval_consumptions 表里（进程内集合不算持久）"
+            );
         }
         // 重开（= 另一进程 / 重启）
-        let store = NeobotStore::open(path.to_str().expect("utf8")).expect("重开");
+        let store = NeobotStore::open(&path_str).expect("重开");
         assert!(
-            !store.claim_approval_once("k1", "bot").expect("重开后再认领"),
+            !store
+                .claim_approval_once("k-reopen", "bot")
+                .expect("重开后再认领"),
             "重启后同一条批准不能被再花一次"
         );
         let _ = std::fs::remove_dir_all(&dir);

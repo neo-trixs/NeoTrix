@@ -56,17 +56,32 @@
 | 文件 | 改动 |
 |---|---|
 | `crates/neotrix-neobot/src/nt_store/mod.rs` | schema bootstrap 加 `CREATE TABLE IF NOT EXISTS approval_consumptions(claim_key TEXT PRIMARY KEY, actor TEXT NOT NULL, claimed_at TEXT NOT NULL)`（幂等；老库首次打开即建） |
-| `crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs` | 新增 `claim_approval_once(claim_key, actor) -> Result<bool>`（**原子认领**：插入成功=赢得认领；主键冲突=已被认领）+ `approval_consumed_by(claim_key) -> Result<Option<String>>`（只读查）＋ 3 条单测（单次性 / **重开库后仍认领过** / 空键空人拒收） |
+| `crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs` | 新增 `claim_approval_once(claim_key, actor) -> Result<bool>`（**原子认领**：插入成功=赢得认领；主键冲突=已被认领）+ `approval_consumed_by(claim_key) -> Result<Option<String>>`（只读查）＋ 单测（单次性 / 重开库后仍认领过 **+ 裸 SQL 钉基质** / 空键空人拒收） |
+| `crates/neotrix-neobot/src/nt_agent.rs`（提交 `fe4cccefe`） | `gate()` 的 `allow_once` 分支与 plan 分支改用 `store.claim_approval_once()`；认领失败 ⇒ `replay-held` 不放行；**认领写不进去 ⇒ Ask 不放行**（P-6）；`consumed_approvals`/`consumed_plans` 退役（`#[allow(dead_code)]` 留痕）；新增 `approval_once_is_not_replayable_after_restart`（显式 `clear()` 进程内集合模拟重启）＋ `plan_approval_is_not_replayable_after_restart`（plan 分支此前**零证据**）＋ 共用 `clear_process_local_consumption_markers()` |
+| `neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs` | 同族加固：`落盘持久性_重开库仍回放` 补**裸 SQL 钉基质**（`SELECT COUNT(*) FROM trade_idempotency_keys`）＋ 纠正"关连接 = 进程重启"的错注释 |
 
-**为什么"重开库后仍认领过"这条单测是关键**：进程内的 `Mutex<HashSet>>` 在这一条上会红 —— 重启即清 ⇒ 同一条 `allow_once` 能被再花一次（重放）。这张表就是那个洞的补法，而单测把它钉住。
+**为什么"重开库后仍认领过"这条单测是关键 —— 以及它曾经是假绿（本窗自查改正）**：
+初版这条测试只断言「重开库后仍认领过」，doc 写着「进程内的 `Mutex<HashSet>` 在这一条上会红」。
+**这句话是错的**：进程内的 `static` 集合在**同一进程内跨库重开依然存活** ⇒ 把实现换回进程内
+**照样绿** ⇒ 该断言零鉴别力。⇒ 已改为**裸 SQL 查行**钉基质：
+`SELECT COUNT(*) FROM approval_consumptions WHERE claim_key=...` 必须为 1
+（进程全局实现不会往这张表写行 ⇒ 立即红）。**「重开库」只有在「被断言的状态确实落在文件里」
+时才是重启证据**（本仓目前唯一做对的样本是 `nt_agent.rs` 的显式 `clear()` + 裸 SQL 两条并用）。
 
-## §5 演化账本（接线被并发挡住的部分，如实记账）
+## §5 演化账本
 
 | 账本项 | 触发条件 | 已取证的实现语义 |
 |---|---|---|
-| **门侧改用持久认领**（把 `nt_agent.rs` 的 `consumed_approvals()` / `consumed_plans()` 换成 `store.claim_approval_once()`） | 该文件不再被他窗并发编辑时 | 消费标记从"进程内 `Mutex<HashSet>`"换成"库里一行原子插入"；键 = `finding_id`（Plan 档 = `plan_id` + 动作名）；认领失败 ⇒ 走既有"replay-held"分支（不再放行）；**认领库写失败 ⇒ 按 Ask 处置（不放行）**，因为"不确定"必须可见（P-6） |
-| Plan 档同款替换 | 同上 | `consumed_plans()` 键 = `plan_id\x00name\x00argsJSON`；同样换成持久认领 |
 | 作用域规则文件（`rules/*.mdc` 形态） | 我方规则面需要"按文件 glob 作用域"时 | 每条规则带 `globs` + `alwaysApply`；只管指定路径；改动落在作用域外不触发 |
 | 自动恢复既有运行 | 我方出现"重启后自动续跑"的面时 | 按已记录的执行契约恢复；新配置属新的准入决定；修复未完成的持久化/清理但不重复已完成的提供方工作；自动恢复必须有界且可安全重试 |
+| **审批队列跨重启**（`nt_store_review.rs` 自称"让审批队列在重启后仍在"） | 需要「待审队列」跨进程时 | 该文件**无任何 reopen 用例**（测试全用 `:memory:` 单实例）⇒ 「重启后仍在」目前**零证据** |
+| **后台知识树跨进程存活**（`consciousness_core/kb_persistence.rs` 自称"重启后树接着长"） | 需要树在重启后继续生长时 | 该模块**无 `#[cfg(test)]` 模块**，一句断言都没有 ⇒ 同上，零证据 |
+| **进程全局 hold token**（`write_guard_types.rs` 的 `GLOBAL_HOLD_TOKENS`） | 无（按设计就是进程内） | 进程全局、重启即失效是**有意为之**（与 `nt_computer.rs:506` 同款）⇒ 只需在 doc 里写明"不跨重启"，**不要留白**让人误以为是洞 |
 
-**⛔ 本窗未做（原因如实记）**：`nt_agent.rs` 在本窗取证与实现期间**被他窗并发编辑**（mtime 15:39 → 15:56 连续变动，实测 `git diff --stat` 显示该文件已有他窗 **273 行**未提交 WIP：MCP 多模态部件 + `ToolOutcome` 重构）。按 AGENTS.md「**同文件不要两个窗口并行改**」＋「不碰近 10 分钟内有改动的 `.rs`」，本窗**没有**改那个文件 ⇒ 门侧接线落 §5 演化账本（**不是**"已落地"）。原语本身（持久原子认领）已落地并有单测，**但当前仍无生产消费者** —— 这一条按 R-P79 如实记为**未闭环**，下一窗口按 §5 第一行接线即可闭环。
+**✅ 本窗已闭环（原先记在演化账本，现已落地）**：门侧改用持久认领 —— `nt_agent.rs` 的
+`gate()` 的 `allow_once` 分支与 plan 分支都已换成 `store.claim_approval_once()`，
+提交 `fe4cccefe`（1 文件，归属门 `rc=0 / undeclared=0`）。当时（16:5x）该文件仍含他窗
+331 行未提交 WIP，按 AGENTS.md「同文件不要两个窗口并行改」本窗**没有**改它；
+他窗随后以 `047ec37b2` 落地其 WIP ⇒ 本窗 hunk 成为工作树里的**唯一**增量 ⇒ 提交零夹带。
+认领失败（已被认领）⇒ 走既有 `replay-held` 分支不再放行；**认领写不进去（不可判定）⇒ 按 Ask 处置不放行**
+（P-6「不确定必须可见」：宁可少放一次，不可多放一次）。

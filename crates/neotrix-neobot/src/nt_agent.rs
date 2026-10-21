@@ -6792,10 +6792,7 @@ for line in sys.stdin:
 
         // 模拟**进程重启**：进程内的消费集合随进程一起没了 ——
         // 这正是「重启即清」那个洞的本体。库里的认领不在进程里 ⇒ 应当还在。
-        super::consumed_approvals()
-            .lock()
-            .expect("消费集合锁")
-            .clear();
+        clear_process_local_consumption_markers();
 
         let store = NeobotStore::open(&db_path).expect("重开");
         let (decision, _rule, tag) =
@@ -6811,6 +6808,91 @@ for line in sys.stdin:
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+    /// 清掉**进程内**的消费标记 —— 用来模拟「进程重启」。
+    ///
+    /// 为什么要显式清：进程内的 `static` 集合在**同一进程内跨库重开依然存活**
+    /// ⇒ 测「重启后仍封死」时若不清掉它们，该断言对「进程内实现」**零鉴别力**
+    /// （假绿 —— 本窗实测踩过，见 `nt_store_ledger.rs` 同族用例）。
+    fn clear_process_local_consumption_markers() {
+        super::consumed_approvals()
+            .lock()
+            .expect("消费集合锁")
+            .clear();
+        super::consumed_plans()
+            .lock()
+            .expect("消费集合锁")
+            .clear();
+    }
+
+    /// plan 档的一次性消费也必须**跨重启成立**（2026-10-21）。
+    ///
+    /// 变异证据：把 plan 分支的认领换回进程内 `consumed_plans()` ⇒ 本测试红
+    /// （清掉进程内集合后，同一条 plan 决议会被再放行一次）。
+    /// 在此之前，plan 分支的跨重启性质**零证据**（`consumed_plans()` 全仓无测试引用）。
+    #[test]
+    fn plan_approval_is_not_replayable_after_restart() {
+        let dir = crate::nt_testutil::temp_dir("neobot-plan-restart");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("neobot.db");
+        let db_path = db.to_str().expect("utf8").to_owned();
+        let (_wd, mut config) = cancel_fixture("plan-restart", 2);
+        config.policy_mode = crate::nt_config::PolicyMode::Plan;
+        // 会话 id 固定 ⇒ plan_id 跨重开稳定（它由 convo_id + 调用算出）。
+        let cid = "plan-fixed-convo";
+        let call = crate::nt_types::ToolCall {
+            id: "p1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "echo PLAN-RESTART"}),
+        };
+        let plan_id = super::nt_plan_id(
+            cid,
+            &[(call.name.as_str().to_owned(), call.args.clone())],
+        );
+        {
+            let store = NeobotStore::open(&db_path).expect("开库");
+            // 铺一条 plan finding（明细含本调用）+ allow_once 决议
+            let detail = serde_json::json!({
+                "plan_id": plan_id,
+                "convo": cid,
+                "calls": [{"name": call.name.as_str(), "args": call.args}],
+            });
+            store
+                .record_approval_finding(&plan_id, "info", &detail.to_string())
+                .expect("记 plan finding");
+            store
+                .record_approval_decision(&plan_id, "allow_once", "human", "批了")
+                .expect("记决议");
+            let (decision, _rule, tag) =
+                super::gate(&config, crate::nt_policy::Actor::Person, &call, &store, cid, 0)
+                    .expect("gate");
+            assert!(
+                matches!(decision, crate::nt_policy::PolicyDecision::Allow),
+                "已批的 plan 调用必须放行：{decision:?}"
+            );
+            assert!(
+                tag.unwrap_or_default().contains("consumed"),
+                "审计标签要标「已消费」"
+            );
+        } // 库在这里关闭（= 进程退出 / 重启）
+
+        clear_process_local_consumption_markers();
+
+        let store = NeobotStore::open(&db_path).expect("重开");
+        let (decision, _rule, tag) =
+            super::gate(&config, crate::nt_policy::Actor::Person, &call, &store, cid, 0)
+                .expect("gate");
+        assert!(
+            matches!(decision, crate::nt_policy::PolicyDecision::Ask { .. }),
+            "重启后同一条 plan 决议不得被再花一次：{decision:?}"
+        );
+        assert!(
+            tag.unwrap_or_default().contains("replay-held"),
+            "重放要被显式标记"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// S1 审批闭环：人**拒绝** ⇒ 明确转 Deny（模型看到「被拒」，不再空等）。
     #[test]
     fn approval_loop_deny_becomes_deny() {
