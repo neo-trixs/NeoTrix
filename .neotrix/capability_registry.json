@@ -558,7 +558,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -598,7 +598,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -635,7 +635,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -674,7 +674,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -712,7 +712,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -749,7 +749,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -786,7 +786,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -823,7 +823,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -862,7 +862,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -899,7 +899,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -938,7 +938,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -980,7 +980,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1019,7 +1019,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1057,7 +1057,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1096,7 +1096,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1133,7 +1133,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1186,7 +1186,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1225,7 +1225,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1264,7 +1264,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1302,7 +1302,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1340,7 +1340,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1392,7 +1392,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1430,7 +1430,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1469,7 +1469,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "act",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "auto",
@@ -1757,7 +1757,7 @@
       "dependents": [],
       "deprecated": false,
       "deprecated_reason": null,
-      "domain": "io",
+      "domain": "file_ability",
       "evolution_log": [
         {
           "cycle": "pending",

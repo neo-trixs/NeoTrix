@@ -56,8 +56,7 @@ SEMANTICS = {
 # 这是**手抄**的闭集 —— 若枚举改名，本门会红，那是刻意的：
 #    「门与代码不同步」本身就是要暴露的漂移。
 LEGAL_DOMAIN = {
-    "core", "mind", "memory", "world", "act", "shield", "io", "meta",
-    "nexus", "governance", "repair", "neobot",
+    "act", "core", "feel", "file_ability", "governance", "io", "memory", "meta", "mind", "neobot", "nexus", "physical", "repair", "shield", "trade", "world",
 }
 # 抽象层轴（Z 轴）的**正典**值 —— 2026-10-21（T0-4 层词汇融合）去掉 `L<N>` 前缀。
 #
