@@ -211,8 +211,12 @@ docs/sessions/2026-10/handoff-neobot-pet-openui-2026-10-19.md）。另有后写�
 | commit | 文件集 | 内容 | 验收 |
 |---|---|---|---|
 | `047ec37b2` | 5：`nt_tool_exec.rs`(新) `nt_policy.rs` `nt_mcp_bridge.rs` `nt_agent.rs` `nt_neobot_mcp_e2e.py` | G1 路径牢笼+环境洗白 / 1.3 MCP image 进多模态 / G2 声明式策略规则面 | 干净检出 `cargo test -p neotrix-neobot --lib` ⇒ **1298 passed / 0 failed / 1 ignored**（rc=0） |
-| `c5e26d9cd` | 1：`nt_routine.rs` | G4 后台租约（崩溃后重跑不重复执行） | 同上（同树 1298 passed） |
-| `2860cbe4d` | 3：`nt_ui_contract.py` `nt_marker_restore.py` `nt_neobot_nightly.sh` | 2.1 出参契约+J12 漂移 / 2.4 标记审计 `--selftest` / 2.3 夜间跑法 | `nt_ui_contract.py --selftest` 28/28；`nt_marker_restore.py --selftest` 7/7；`bash -n` rc=0 |
+| `c5e26d9cd` | 1：`nt_routine.rs` | G4 后台租约（崩溃后重跑不重复执行，损坏租约文件 ⇒ 跳过而不是照跑） | 同上（同树 1298 passed） |
+| `2860cbe4d` | 3：`nt_ui_contract.py` `nt_marker_restore.py` `nt_neobot_nightly.sh` | 2.1 出参契约+J12 漂移 / 2.4 标记审计 `--selftest`（**HEAD 版脚本没有该选项 ⇒ 那道 CI 门此前跑不起来**）/ 2.3 夜间跑法 | `nt_ui_contract.py --selftest` 28/28；`nt_marker_restore.py --selftest` 7/7；`bash -n` rc=0 |
+| `ce880929b` | 1：`nt_neobot_nightly.sh` | 夜间真窗 e2e 的 **launchd 调度面**（装/卸/查/自证） | `--selftest` **7/7 PASS**（含两个死态：Label 改坏、时刻改坏 ⇒ 判红）＋ `plutil -lint` OK ＋ `bash -n` rc=0 |
+| `708900600` | 3：`desktop-ui/src/main.rs` `parts/08-script-loaders.html` `ui-contract.json` | 桌面备份导出/恢复面（与 CLI 同源调库函数）＋ 出参契约产物在**干净检出**里重生 | `desktop-ui` 干净检出 `cargo check` ⇒ **rc=0**（3m21s，无错）；`nt_ui_contract.py --check` PASS |
+| `2110154a5` | 6：四份吸收/设计记录 ＋ 交接件补记 ＋ `.attest` | shuttle / OpenIntelligentUI / replica-skill / sumus.im ＋ 本件 §10 | `nt_handoff_attest.py verify` ⇒ OK（rc=0） |
+| `56f35b984` | 1：`TODO.yml` | neobot 线蜕皮：**退场 7 条**（已落地）＋ 更新 3 条（残留缺口不早退）＋ 新增 8 条 | `nt_molt.py --check` ⇒ **97 条在账，无违规（rc=0）** |
 
 归属门（2026-10-21 新立的那道）：
 `bash plugins/scripts/check-commit-attribution.sh --commit <sha> --declared <路径清单文件> --strict`
@@ -249,3 +253,29 @@ docs/sessions/2026-10/handoff-neobot-pet-openui-2026-10-19.md）。另有后写�
 | 5 | `neobot-skill-body-readout` / `neobot-skill-frontmatter-blockscalar` / `neobot-skill-bundled-tools` | medium | 技能正文没有出口；`description: >-` 退化成字面量；技能不能声明自带工具的授权口径 |
 | 6 | `neobot-desktop-realwindow-e2e` / `neobot-desktop-ci-package` | medium/low | 真窗 e2e 仍靠人盯；CI 打包面未做 |
 | 7 | `neobot-genui-table-limits` / `neobot-readiness-parity-gate` / `neobot-shuttle-mcp-optional` | low | 表格硬约束 / 加权就绪度分 / 条件性外部 server 夹具 |
+
+### 10.5 本窗自己动手补做的部分（子代理限流打回后的兜底）
+
+`neobot-nightly-launchd-schedule` 由本窗**自己做掉**（提交 `ce880929b`）：
+
+- `--install-launchd`：生成 `~/Library/LaunchAgents/com.neotrix.neobot.nightly.plist`
+  （ProgramArguments 用**本脚本绝对路径**、WorkingDirectory、StartCalendarInterval、
+  StandardOut/ErrorPath、EnvironmentVariables），装载走 `launchctl bootstrap`
+  （失败回落 `load -w`；都失败 ⇒ 打印手工修法并 rc=6，plist 已写好不留半装状态）。
+- `--uninstall-launchd`：**只删自己那一个** plist（bootout 后 rm）；未安装 ⇒ 幂等 rc=0。
+- `--launchd-status`：打印 plist 路径 / 计划时刻 / 是否已装载 / plist 自检结果。
+- `--selftest`：**7/7 PASS**，在临时目录里走 装 → 自检 → 两个死态（Label 改坏、时刻改坏
+  必须判红）→ 卸载只删自己（别人的 plist 仍在）→ 卸载幂等 → 非法时刻被拒。
+  ⛔ 自检**不碰真实 launchd 状态**（do_load=0）。
+
+⛔ **没做（属副作用，须显式指令）**：没有在真机上 `launchctl bootstrap` ——
+那会在用户 launchd 里新增一个**每天 03:17 抢前台**的作业。
+⇒ 手工执行命令已写在 §10.1 对应行与 TODO 条目 `neobot-nightly-launchd-schedule` 里。
+
+### 10.6 bash 的一个坑（本窗踩了，值得写下来）
+
+`$var` 后面**紧跟非 ASCII 字符**时，bash 会把多字节字符算进变量名
+（实测：`echo "计划时刻：每天 $at（窗口 $WINDOW）"` ⇒ `at？: unbound variable`，
+且因为用了 `set -u` 直接退出 rc=1，**错误信息又被重定向到 /dev/null ⇒ 整段静默**）。
+⇒ 修法：变量后接任何非 ASCII 字符一律写 `${var}`。
+⇒ 本仓 `plugins/scripts/ops/nt_neobot_nightly.sh` 已按此修好（6 处）。
