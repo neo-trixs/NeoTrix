@@ -120,6 +120,10 @@ pub fn build_async_client_with_tls(variant: TlsVariant, local_addr: Option<std::
 }
 
 /// 构建自定义阻塞客户端
+/// 待接线（2026-10-21 处置）：有实现有意图，缺消费者。
+/// 同步孪生 `build_blocking_client_with_proxy` 同为零消费者，而**异步孪生已被消费**
+/// （`build_async_client` 3 处 / `build_async_client_with_proxy` 11 处）⇒
+/// 阻塞路径的构造入口缺线；接线时优先复用已接线的异步族，别再新增第三套构造口径。
 pub fn build_blocking_client() -> reqwest::blocking::Client {
     reqwest::blocking::Client::builder()
         .danger_accept_invalid_certs(true)
@@ -200,6 +204,9 @@ pub fn build_async_client_with_proxy(proxy_url: Option<&str>) -> reqwest::Client
 }
 
 /// 构建带代理的阻塞客户端
+/// 待接线（2026-10-21 处置）：有实现有意图，缺消费者。
+/// 与 `build_blocking_client` 同为零消费者；异步孪生 `build_async_client_with_proxy`
+/// 已被消费（11 处）⇒ 阻塞族整体缺线，接线时二选一：接阻塞族，或统一走异步族。
 pub fn build_blocking_client_with_proxy(proxy_url: Option<&str>) -> reqwest::blocking::Client {
     let mut builder = reqwest::blocking::Client::builder()
         .danger_accept_invalid_certs(true)

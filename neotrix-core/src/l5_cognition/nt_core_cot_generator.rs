@@ -307,6 +307,10 @@ impl CoTGenerator for DefaultCoTGenerator {
 }
 
 /// 便利构造函数
+/// 待接线（2026-10-21 处置）：有实现有意图，缺消费者。
+/// `CoTGenerator` trait 与 `DefaultCoTGenerator` 实现都在（`CoTGenerator` 仓内 17 处提及），
+/// 只有这个**便利构造器**零消费者 ⇒ 接线时直接 `DefaultCoTGenerator::new` 亦可，
+/// 但若要保留该工厂，须有一处真实调用方。
 pub fn create_cot_generator(provider: Arc<dyn LlmProvider>) -> DefaultCoTGenerator {
     DefaultCoTGenerator::new(provider, CoTConfig::default())
 }
