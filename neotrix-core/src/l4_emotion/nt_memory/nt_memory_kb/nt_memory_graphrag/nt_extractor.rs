@@ -604,6 +604,7 @@ impl GraphExtractor {
         Ok((entities, relations))
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn extract_and_store(
         &self,
         text: &str,
@@ -668,6 +669,7 @@ impl GraphExtractor {
         seen.into_values().collect()
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn generate_prompt(&self, text: &str) -> String {
         format!(
             r#"Extract entities and relations from the following text.

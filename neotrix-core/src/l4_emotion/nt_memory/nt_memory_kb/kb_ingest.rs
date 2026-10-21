@@ -218,6 +218,7 @@ impl KnowledgeBase {
         nt_memory_crawl::ingest_from_arxiv(&conn, id)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn ingest_alphaxiv_feed(
         &self,
         pages: usize,
@@ -228,11 +229,13 @@ impl KnowledgeBase {
         nt_memory_crawl::ingest_from_alphaxiv_feed(&conn, pages, page_size, categories)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn ingest_github(&self, owner: &str, repo: &str) -> Result<usize, String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         nt_memory_crawl::ingest_from_github(&conn, owner, repo)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn ingest_hf_dataset(&self, dataset_ref: &str) -> Result<usize, String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         nt_memory_crawl::ingest_from_hf_dataset(&conn, dataset_ref)
@@ -267,6 +270,7 @@ impl KnowledgeBase {
     /// 外部知识自动获取 — 按任务摘要调度 discover_* 源 (Semantic Scholar / ArXiv /
     /// 技术文档) 摄入 KB。全部源失败不 panic, 返回成功摄入数。D3: 该编排原驻留
     /// NT-CORE consciousness_core, 下沉至 NT-MEMORY (KB 持 conn 的域能力)。
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn acquire_external_sources(&self, query: &str) -> usize {
         let conn = match self.conn.lock() {
             Ok(conn) => conn,

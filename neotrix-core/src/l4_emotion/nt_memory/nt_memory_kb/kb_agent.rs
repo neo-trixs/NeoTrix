@@ -10,6 +10,7 @@ use super::shared_utils;
 use super::nt_memory_agent_session::{AgentSession, AgentSessionEntry, AgentSessionManager};
 
 impl KnowledgeBase {
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_insert(&self, content: &str) -> uuid::Uuid {
         self.agent_memory
             .write()
@@ -18,6 +19,7 @@ impl KnowledgeBase {
             .unwrap_or(uuid::Uuid::nil())
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_search(
         &self,
         query: &str,
@@ -33,6 +35,7 @@ impl KnowledgeBase {
             .unwrap_or_default()
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_consolidate(&self) -> usize {
         self.agent_memory
             .write()
@@ -40,6 +43,7 @@ impl KnowledgeBase {
             .unwrap_or(0)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_self_edit(
         &self,
         entry_id: &uuid::Uuid,
@@ -52,6 +56,7 @@ impl KnowledgeBase {
         mem.self_edit(entry_id, new_content)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_stats(&self) -> nt_memory_agent_driven::MemoryStats {
         self.agent_memory
             .read()
@@ -64,6 +69,7 @@ impl KnowledgeBase {
             })
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn save_agent_memory(&self) -> Result<(), String> {
         let mem = self
             .agent_memory
@@ -72,6 +78,7 @@ impl KnowledgeBase {
         shared_utils::save_kv_state(self, "agent_memory", "state", &*mem)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_agent_memory(&self) -> Result<(), String> {
         let loaded: Option<nt_memory_agent_driven::AgentMemory> =
             shared_utils::load_kv_state(self, "agent_memory", "state")?;
@@ -130,12 +137,14 @@ impl KnowledgeBase {
 
     // ── Agent Session Management (SQLite-backed) ──
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_session_begin(&self, agent_id: &str, label: &str) -> Result<String, String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         AgentSessionManager::begin_session(&conn, agent_id, label)
             .map_err(|e| format!("Session begin: {}", e))
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_session_end(&self, session_id: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         AgentSessionManager::end_session(&conn, session_id)
@@ -158,6 +167,7 @@ impl KnowledgeBase {
         .map_err(|e| format!("Memory store: {}", e))
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_recall(
         &self,
         agent_id: &str,
@@ -169,6 +179,7 @@ impl KnowledgeBase {
             .map_err(|e| format!("Memory recall: {}", e))
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_recall_session(
         &self,
         session_id: &str,
@@ -180,6 +191,7 @@ impl KnowledgeBase {
             .map_err(|e| format!("Session recall: {}", e))
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_memory_recall_similar(
         &self,
         agent_id: &str,
@@ -191,6 +203,7 @@ impl KnowledgeBase {
             .map_err(|e| format!("Similar recall: {}", e))
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn agent_session_list(&self, agent_id: &str) -> Result<Vec<AgentSession>, String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         AgentSessionManager::list_sessions(&conn, agent_id)

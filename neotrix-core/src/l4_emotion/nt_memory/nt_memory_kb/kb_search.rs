@@ -383,6 +383,7 @@ impl KnowledgeBase {
 
     /// D9: 多样性检索 (the-librarian MMR 参照) — 可选启用 MMR 去冗余,
     /// 加载 embeddings 计算相似度。无向量时退化为 recency 排序。
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn search_diverse(&self, query: &str, limit: usize) -> Result<Vec<SearchResult>, String> {
         let results = self.search(query, limit.saturating_mul(3))?;
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;

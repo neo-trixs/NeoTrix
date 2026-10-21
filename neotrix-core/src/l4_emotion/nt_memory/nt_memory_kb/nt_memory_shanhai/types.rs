@@ -48,6 +48,7 @@ pub enum LiScale {
 }
 
 impl LiScale {
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn meters_per_li(&self) -> f64 {
         match self {
             LiScale::LiuZongdi => 12.0,
@@ -126,6 +127,7 @@ impl FiveTreasury {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct MountainRange {
     pub id: String,
     pub name: String,

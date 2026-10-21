@@ -259,6 +259,7 @@ impl ManifestBinding {
     }
 
     /// 正面用例的证据 ID 列表。
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn positive_evidence_ids(&self) -> Vec<&str> {
         self.original_cases
             .iter()

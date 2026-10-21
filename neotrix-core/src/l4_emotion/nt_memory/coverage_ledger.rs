@@ -349,6 +349,7 @@ impl CoverageLedger {
     }
 
     /// 获取哈希链
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_hash_chain(&self) -> &[String] {
         &self.hash_chain
     }
@@ -384,6 +385,7 @@ impl CoverageLedger {
     }
 
     /// 获取审计日志
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_audit_log(&self) -> Vec<String> {
             // 锁投毒按本仓既有范式**恢复**（`PoisonError::into_inner`，见 c022bfab）
             //    不改成 panic：那会让「一次panic」把整个 ledger 永久锁死。

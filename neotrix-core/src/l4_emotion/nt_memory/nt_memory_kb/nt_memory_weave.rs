@@ -37,6 +37,7 @@ const STALE_DAYS: u64 = 30;
 
 /// 模式连接记录
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct PatternLink {
     pub from_pattern: String,
     pub to_pattern: String,
@@ -88,6 +89,7 @@ fn days_ago(secs: u64) -> i64 {
 
 /// 列出已知的所有模式连接 (跨 namespace 聚合 skills/experience 分支关键词)。
 /// 真实数据源: 各技能 namespace 的 `hub` 中 `branches` 关键词 + 本命名空间既有 links。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn list_patterns(conn: &Connection) -> Vec<String> {
     let mut patterns = std::collections::BTreeSet::new();
     // 从既有 links 聚合

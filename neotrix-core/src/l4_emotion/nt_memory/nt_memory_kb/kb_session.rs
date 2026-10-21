@@ -53,6 +53,7 @@ impl KnowledgeBase {
         nt_memory_unify::session_log_get(&conn, session_id, limit, offset)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn session_log_list(&self) -> Result<Vec<(String, i64, i64)>, String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         nt_memory_unify::session_log_list_sessions(&conn)

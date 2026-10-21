@@ -695,6 +695,7 @@ pub struct CommunityResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct WeightedResult {
     pub community_result: CommunityResult,
     pub weight: f64,
@@ -919,6 +920,7 @@ impl CommunityAwareSearch {
     }
 
     /// Alias for `get_communities_leiden()` — kept for backward compatibility.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_communities(&self) -> Vec<CommunityResult> {
         self.get_communities_leiden()
     }

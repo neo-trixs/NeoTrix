@@ -667,6 +667,7 @@ pub fn count_nodes_by_domain(conn: &Connection) -> rusqlite::Result<HashMap<Stri
     Ok(map)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn count_edges_by_type(conn: &Connection) -> rusqlite::Result<HashMap<String, usize>> {
     let mut stmt =
         conn.prepare("SELECT relation_type, COUNT(*) FROM edges GROUP BY relation_type")?;
@@ -683,6 +684,7 @@ pub fn count_edges_by_type(conn: &Connection) -> rusqlite::Result<HashMap<String
     Ok(map)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn count_nodes_by_domain_and_type(
     conn: &Connection,
 ) -> rusqlite::Result<Vec<(String, String, usize)>> {
@@ -722,6 +724,7 @@ pub fn insert_cluster(conn: &Connection, cluster: &KnowledgeCluster) -> rusqlite
     Ok(())
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_cluster(conn: &Connection, id: &str) -> rusqlite::Result<Option<KnowledgeCluster>> {
     let mut stmt = conn.prepare(
         "SELECT id, name, description, parent_cluster_id, node_count, avg_confidence, updated_at
@@ -800,11 +803,13 @@ pub fn update_cluster_stats(conn: &Connection, cluster_id: &str) -> rusqlite::Re
     Ok(())
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn delete_cluster(conn: &Connection, id: &str) -> rusqlite::Result<bool> {
     let affected = conn.execute("DELETE FROM domain_clusters WHERE id=?1", params![id])?;
     Ok(affected > 0)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_cluster_children(
     conn: &Connection,
     parent_id: &str,
@@ -831,6 +836,7 @@ pub fn get_cluster_children(
     Ok(clusters)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_nodes_in_cluster(
     conn: &Connection,
     cluster_id: &str,
@@ -849,6 +855,7 @@ pub fn get_nodes_in_cluster(
     Ok(nodes)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_node_children(
     conn: &Connection,
     parent_id: &str,
@@ -867,6 +874,7 @@ pub fn get_node_children(
     Ok(nodes)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_node_ancestors(
     conn: &Connection,
     node_id: &str,
@@ -891,6 +899,7 @@ pub fn get_node_ancestors(
     Ok(ancestors)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_cluster_stats(conn: &Connection) -> rusqlite::Result<HashMap<String, usize>> {
     let mut stmt = conn.prepare(
         "SELECT COALESCE(cluster_id, 'unclustered'), COUNT(*) FROM nodes GROUP BY cluster_id",
@@ -908,6 +917,7 @@ pub fn get_cluster_stats(conn: &Connection) -> rusqlite::Result<HashMap<String, 
     Ok(map)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_stale_node_count(conn: &Connection, older_than_days: i64) -> rusqlite::Result<usize> {
     let cutoff = now() - older_than_days * 86400;
     conn.query_row(
@@ -935,6 +945,7 @@ pub fn get_nodes_page(
     Ok(nodes)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_edges_page(
     conn: &Connection,
     offset: usize,
@@ -1028,6 +1039,7 @@ pub fn store_procedural_memory(
     Ok(())
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_procedural_memory(
     conn: &Connection,
     skill_id: &str,
@@ -1089,6 +1101,7 @@ pub fn list_procedural_memories(
     Ok(records)
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn update_procedural_memory_success(
     conn: &Connection,
     skill_id: &str,
@@ -1106,6 +1119,7 @@ pub fn update_procedural_memory_success(
     Ok(())
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn find_matching_skills(
     conn: &Connection,
     e8_state: u8,

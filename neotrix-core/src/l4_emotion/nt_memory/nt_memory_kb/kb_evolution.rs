@@ -7,11 +7,13 @@ use super::nt_memory_integration;
 use super::{ConversationRecord, EvolutionPatternType, EvolutionRecord, UserMemory};
 
 impl KnowledgeBase {
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn save_user_memory(&self, um: &UserMemory) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         um.save(&conn)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_user_memory(&self, user_id: &str) -> Option<UserMemory> {
         let conn = self.conn.lock().ok()?;
         UserMemory::load(&conn, user_id)

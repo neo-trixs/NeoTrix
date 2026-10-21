@@ -104,6 +104,7 @@ impl TrinityMemory {
     }
 
     /// 向量搜索（简化：余弦相似度）
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn search_vector(&self, query_embedding: &[f32], top_k: usize) -> Vec<(&str, f64)> {
         let mut scores: Vec<(&str, f64)> = self
             .entries

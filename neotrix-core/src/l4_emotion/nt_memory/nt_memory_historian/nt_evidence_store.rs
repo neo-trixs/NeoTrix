@@ -417,6 +417,7 @@ impl EvidenceStore {
     }
 
     /// #5 — Resolve a specific contradiction by deciding which evidence to favor.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn resolve_conflict(&self, contradiction: &EvidenceContradiction) -> Result<ConflictResolution, String> {
         let records = self.list_evidence()?;
         let a = records.iter().find(|r| r.id == contradiction.evidence_a_id)

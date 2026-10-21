@@ -25,6 +25,7 @@ impl KnowledgeBase {
         search_with_confidence(self, &store, query, strategy, limit)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn store_node_confidence(
         &self,
         node_id: &uuid::Uuid,
@@ -37,6 +38,7 @@ impl KnowledgeBase {
         store.store_confidence(node_id, epistemic)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_node_confidence(
         &self,
         node_id: &uuid::Uuid,
@@ -48,6 +50,7 @@ impl KnowledgeBase {
         store.get_confidence(node_id)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn persist_confidence_store(&self) -> Result<(), String> {
         let store = self
             .confidence_store
@@ -56,6 +59,7 @@ impl KnowledgeBase {
         shared_utils::save_kv_state(self, "confidence", "store", &*store)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_confidence_store(&self) -> Result<(), String> {
         let loaded: Option<nt_memory_confidence::ConfidenceStore> =
             shared_utils::load_kv_state(self, "confidence", "store")?;
@@ -106,6 +110,7 @@ impl KnowledgeBase {
 
     // ── Privacy ──
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn insert_node_with_privacy(
         &self,
         node: &KnowledgeNode,
@@ -114,6 +119,7 @@ impl KnowledgeBase {
         enc.store_with_privacy(node)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn set_privacy_mode(
         &self,
         mode: PrivacyMode,

@@ -205,6 +205,7 @@ pub fn parse_write_evidence(key: &str, raw: &str) -> Option<WriteGuardEvidence> 
 
 /// 创建 Hold 裁决 — 从 Reject/RequiresApproval 转换, 附带 scope。
 /// scope 由 action + content fingerprint 计算, 用于 hold token 门控。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn hold_verdict_from(
     original: &WriteGuardVerdict,
     action: &str,

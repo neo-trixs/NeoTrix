@@ -73,6 +73,7 @@ impl KnowledgeBase {
     }
 
     /// Query KB for CodeSnippet nodes linked to a given repository
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn find_code_snippets(&self, repo_node_id: &str) -> Result<Vec<KnowledgeNode>, String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
         let edges = nt_memory_store::get_edges_for_node(&conn, repo_node_id)

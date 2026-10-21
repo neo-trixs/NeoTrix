@@ -448,6 +448,7 @@ impl GraphRagStore {
     }
 
     /// Add a `KnowledgeNode` directly — converts via `From<KnowledgeNode> for EntityNode`.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn add_entity_from_kb(&mut self, node: KnowledgeNode) -> String {
         self.add_entity(node.into())
     }
@@ -470,6 +471,7 @@ impl GraphRagStore {
     }
 
     /// Add a `KnowledgeEdge` directly — converts via `From<KnowledgeEdge> for RelationEdge`.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn add_relation_from_kb(&mut self, edge: KnowledgeEdge) -> String {
         self.add_relation(edge.into())
     }
@@ -500,6 +502,7 @@ impl GraphRagStore {
     /// 重复关系 (同源同目标同类型)。返回发现列表, 供调用方修复或记录。
     /// Understand-Anything 原文: "deterministic parsing + LLM semantic dual-track
     /// graph construction + graph-reviewer"。
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn review_graph(&self) -> Vec<String> {
         let mut findings = Vec::new();
         // 1) 悬空关系: 关系引用的实体不在图中
@@ -796,6 +799,7 @@ impl GraphRagStore {
 
     /// Community-aware query: route a text query to the most relevant community
     /// by matching query terms against entity names in each community.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn community_query(
         &self,
         query_terms: &[&str],
@@ -1334,6 +1338,7 @@ impl GraphRagStore {
     }
 
     /// Access change log
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_change_log(&self) -> &[IncrementalChange] {
         &self.change_log
     }

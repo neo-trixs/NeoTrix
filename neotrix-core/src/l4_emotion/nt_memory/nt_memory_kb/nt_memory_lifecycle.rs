@@ -285,6 +285,7 @@ impl KnowledgeBase {
     ///   `ConfidenceWeighted` 的排序**首次真正生效**、`Conservative` 不再静默返回空；
     /// · `nt_capability_eval` 的 `confidence-backed=N/M` 从此可能非 0。
     /// ⇒ 属**检索行为变更**，测量前不建议开。
+    /// 待接线（2026-10-21 处置）：有实现有意图，缺消费者。
     pub fn enable_confidence_writer(&self) {
         if let Ok(mut w) = self.confidence_writer.write() {
             *w = true;

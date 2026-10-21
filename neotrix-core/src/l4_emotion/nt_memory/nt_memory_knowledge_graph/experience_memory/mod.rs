@@ -200,6 +200,7 @@ impl ExperienceMemoryManager {
     }
 
     /// 同步所有内存到 KB
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn sync_all_to_kb(&self) -> Result<usize, String> {
         let memories = self.memories.read().await;
         let mut total = 0;

@@ -130,6 +130,7 @@ impl MemoryPruner {
     /// 但 `prune_in_place` 的调用方拿不到这个约束 ⇒ 编译失败。
     /// ⇒ 改为**只收集下标**，完全不要求 `Clone`，
     /// 也让调用方能自选 `retain` / `swap_remove` 等任意移除策略。
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn select_prunable_indices<E: super::salience::SalienceEntry>(
         &self,
         entries: &[E],
@@ -147,6 +148,7 @@ impl MemoryPruner {
     /// 流程：先按显著性阈值剔除（`BelowThreshold`），
     /// 再按容量裁剪（`Capacity` / `Both`）。
     /// 全程用 `retain` + **稳定**排序，**不要求 `E: Clone`**。
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn prune_in_place<E: super::salience::SalienceEntry>(
         &self,
         entries: &mut Vec<E>,

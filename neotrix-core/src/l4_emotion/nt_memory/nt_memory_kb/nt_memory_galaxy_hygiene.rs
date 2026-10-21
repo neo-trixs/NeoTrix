@@ -372,6 +372,7 @@ pub fn galaxy_hygiene_check(
 }
 
 /// 便捷函数: 执行检查并返回人类可读摘要 (供 CLI / BackgroundLoop 接线)
+/// 待接线（2026-10-21 处置）：有实现有意图，缺消费者。
 pub fn galaxy_hygiene_summary(report: &GalaxyHygieneReport) -> String {
     if report.is_clean() {
         format!(

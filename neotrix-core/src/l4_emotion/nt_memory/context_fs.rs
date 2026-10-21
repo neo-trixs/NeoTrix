@@ -69,6 +69,7 @@ impl ContextFileSystem {
     }
 
     /// 创建节点
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn create_node(
         &mut self,
         uri: &str,

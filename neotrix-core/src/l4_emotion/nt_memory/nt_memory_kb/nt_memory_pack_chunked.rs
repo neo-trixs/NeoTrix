@@ -494,6 +494,7 @@ pub fn decode_chunked(bytes: &[u8]) -> Result<Vec<GeoPoint>, String> {
 }
 
 /// 随机访问: 解码有序范围 [start..end) 的记录 (跨块)。适用于 bbox 过滤前置采样。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn decode_chunk_range(
     bytes: &[u8],
     meta: &ChunkedMeta,
@@ -522,6 +523,7 @@ pub fn decode_chunk_range(
 /// 仍为 merge (O(n)), 与 A4 相同语义: 这是"追加正确性"基线。
 ///   真正 O(chunk) 的原地追加需"后置块表" (块表在文件末尾), 需 v3 格式, 标记 deferred
 ///   (见 docs/nt-pack-format.md A5 节)。v2 的价值 = 随机访问 + 每块独立解压。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn append_chunked(
     path: &str,
     new_points: &[GeoPoint],

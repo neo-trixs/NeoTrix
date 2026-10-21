@@ -181,6 +181,7 @@ impl CognitiveEventGraph {
     }
 
     /// 查询: 推理缺口检测
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn reasoning_gaps(&self) -> Vec<String> {
         let mut gaps = Vec::new();
         let _facts: Vec<&CognitiveEvent> = self.by_type(EventType::Fact);
@@ -207,6 +208,7 @@ impl CognitiveEventGraph {
     }
 
     /// 查询: 漂移检测 (confidence 低的事件)
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn drift_detection(&self, min_confidence: f64) -> Vec<&CognitiveEvent> {
         self.events
             .values()

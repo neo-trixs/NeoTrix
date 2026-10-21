@@ -75,6 +75,7 @@ impl TemporalReasoner {
     }
 
     /// 时间区间内的事件
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn in_range(&self, start: u64, end: u64) -> Vec<&TemporalFact> {
         let range = TemporalInterval::new(start, Some(end), "".into());
         self.facts.iter().filter(|f| f.interval.overlaps(&range)).collect()

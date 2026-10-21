@@ -269,6 +269,7 @@ impl KnowledgeBase {
         Ok(())
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn embedding_available(&self) -> bool {
         self.embedding_config.read().is_ok_and(|c| c.is_some())
     }
@@ -585,6 +586,7 @@ impl KnowledgeBase {
     }
 
     /// Run a crawl cycle and refresh tech reserve afterward.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn run_crawl_cycle_and_refresh(
         &self,
         max_items: usize,
@@ -597,6 +599,7 @@ impl KnowledgeBase {
     }
 
     /// Query the tech reserve for mature products in a domain.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn query_tech_reserve(&self, domain: &str, top_k: usize) -> Vec<TechReserveEntry> {
         let tr = self.tech_reserve.read().unwrap_or_else(|e| e.into_inner());
         tr.latest_mature_products(domain, top_k)
@@ -606,6 +609,7 @@ impl KnowledgeBase {
     }
 
     /// Get full 4D tech profile for a technology.
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn tech_profile(&self, tech_name: &str) -> TechProfile {
         let tr = self.tech_reserve.read().unwrap_or_else(|e| e.into_inner());
         tr.full_tech_profile(tech_name)

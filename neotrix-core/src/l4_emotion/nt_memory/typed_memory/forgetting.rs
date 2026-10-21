@@ -195,10 +195,12 @@ impl PolicyDrivenForgetting {
         self.decay_policy = DecayPolicy::new(decay_rate);
         self
     }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn with_retention(mut self, min_access: u64, max_age: i64) -> Self {
         self.retention_policy = RetentionPolicy::new(min_access, max_age);
         self
     }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn with_compression(mut self, age_seconds: i64) -> Self {
         self.compression_policy = CompressionPolicy::new(age_seconds);
         self

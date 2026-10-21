@@ -43,9 +43,12 @@ impl RuleStore {
     }
 
     pub fn add_rule(&mut self, rule: CleanupRule) { self.rules.insert(rule.id.clone(), rule); }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_rule(&self, id: &str) -> Option<&CleanupRule> { self.rules.get(id) }
     pub(crate) fn _get_enabled_rules(&self) -> Vec<&CleanupRule> { self.rules.values().filter(|r| r.enabled).collect() }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn enable_rule(&mut self, id: &str) { if let Some(r) = self.rules.get_mut(id) { r.enabled = true; } }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn disable_rule(&mut self, id: &str) { if let Some(r) = self.rules.get_mut(id) { r.enabled = false; } }
 
     pub fn save(&self) -> Result<(), String> {

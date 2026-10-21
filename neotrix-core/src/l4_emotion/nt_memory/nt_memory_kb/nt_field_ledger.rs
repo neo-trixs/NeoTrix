@@ -229,6 +229,7 @@ pub fn field_version(conn: &Connection) -> Result<u64, String> {
 }
 
 /// 当前头哈希。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn field_head_hash(conn: &Connection) -> Result<String, String> {
     let _ = conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS));
     ensure_tables(conn)?;

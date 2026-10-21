@@ -55,6 +55,7 @@ impl BloomFilter {
         self.size
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn estimated_false_positive_rate(&self) -> f64 {
         let n = self.count as f64;
         let m = self.size as f64;

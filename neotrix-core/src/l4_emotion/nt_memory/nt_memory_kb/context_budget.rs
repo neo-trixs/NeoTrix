@@ -44,6 +44,7 @@ impl ContextBudget {
         self.used_tokens as f64 / self.max_tokens as f64
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn set_priority(&mut self, module: &str, weight: f64) {
         self.priority_weights.insert(module.to_string(), weight);
     }

@@ -56,6 +56,7 @@ pub struct ExternalDiscoveryStats {
 // ======================================================================
 // 1. 古籍 / Classic Books — Project Gutenberg
 // ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_gutenberg(
     conn: &Connection,
     query: &str,
@@ -209,6 +210,7 @@ pub fn discover_semantic_scholar(
 /// ======================================================================
 /// 3. 古迹 / Historical Sites & 石碑 / Stone Inscriptions — Pleiades
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_historical_sites(
     conn: &Connection,
     query: &str,
@@ -287,6 +289,7 @@ pub fn discover_historical_sites(
 /// ======================================================================
 /// 4. 博物馆藏品 / Museum Collections — Europeana
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_europeana(
     conn: &Connection,
     query: &str,
@@ -364,6 +367,7 @@ pub fn discover_europeana(
 /// ======================================================================
 /// 5. 铭刻 / Inscriptions — PHI (Packard Humanities Institute) via DMMapper
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_inscriptions(
     conn: &Connection,
     query: &str,
@@ -440,6 +444,7 @@ pub fn discover_inscriptions(
 /// ======================================================================
 /// 6. 古籍 / Chinese Ancient Texts — 国学大师 / Chinese Text Project
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_chinese_ancient(
     conn: &Connection,
     query: &str,
@@ -514,6 +519,7 @@ pub fn discover_chinese_ancient(
 /// ======================================================================
 /// 7. Internet Archive / 互联网档案馆
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_internet_archive(
     conn: &Connection,
     query: &str,
@@ -584,6 +590,7 @@ pub fn discover_internet_archive(
 /// ======================================================================
 /// 8. HathiTrust Digital Library / 数字图书馆
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_hathitrust(
     conn: &Connection,
     query: &str,
@@ -653,6 +660,7 @@ pub fn discover_hathitrust(
 /// ======================================================================
 /// 9. 考古 / Archaeology — Open Context
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_open_context(
     conn: &Connection,
     query: &str,
@@ -742,6 +750,7 @@ pub fn discover_technical_docs(
 /// ======================================================================
 /// 11. Gallica (Bibliothèque nationale de France) / 法国国家图书馆
 /// ======================================================================
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn discover_gallica(
     conn: &Connection,
     query: &str,

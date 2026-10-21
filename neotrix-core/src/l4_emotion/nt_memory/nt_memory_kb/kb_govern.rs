@@ -8,6 +8,7 @@ use super::nt_memory_svaf_gate;
 use super::shared_utils;
 
 impl KnowledgeBase {
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn gate_knowledge(
         &self,
         title: &str,
@@ -46,11 +47,13 @@ impl KnowledgeBase {
             })
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn save_svaf_gate(&self) -> Result<(), String> {
         let gate = self.svaf_gate.read().map_err(|e| format!("Lock: {}", e))?;
         shared_utils::save_kv_state(self, "svaf_gate", "config", &*gate)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_svaf_gate(&self) -> Result<(), String> {
         let loaded: Option<nt_memory_svaf_gate::SvafGate> =
             shared_utils::load_kv_state(self, "svaf_gate", "config")?;
@@ -70,12 +73,14 @@ impl KnowledgeBase {
             .unwrap_or_default()
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn record_memory_action(&self, record: nt_memory_proficiency::MemoryActionRecord) {
         if let Ok(mut p) = self.proficiency.write() {
             p.record_action(record);
         }
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn proficiency_report(&self) -> nt_memory_proficiency::MemoryProficiencyReport {
         self.proficiency.read().map(|p| p.report()).unwrap_or(
             nt_memory_proficiency::MemoryProficiencyReport {
@@ -88,6 +93,7 @@ impl KnowledgeBase {
         )
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn proficiency_recommend(
         &self,
         context_key: &str,
@@ -105,6 +111,7 @@ impl KnowledgeBase {
             .unwrap_or(0)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn save_proficiency(&self) -> Result<(), String> {
         let p = self
             .proficiency
@@ -113,6 +120,7 @@ impl KnowledgeBase {
         shared_utils::save_kv_state(self, "proficiency", "state", &*p)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_proficiency(&self) -> Result<(), String> {
         let loaded: Option<nt_memory_proficiency::MemoryProficiency> =
             shared_utils::load_kv_state(self, "proficiency", "state")?;

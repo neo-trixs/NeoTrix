@@ -216,11 +216,16 @@ def _module_liveness(root: Path, findings: list[dict]) -> dict[str, bool]:
     live: dict[str, bool] = {}
     for f in sorted({x["file"] for x in findings}):
         mp = mod_path(f)
+        # ⛔ 2026-10-21 修（路径 bug）：`own_dir` 是**相对仓根**的目录，
+        # 而 `p.parents` 是**绝对**路径 ⇒ 永远比不中 ⇒ **同目录内的兄弟引用**
+        # 被误算成「仓外消费者」⇒ R2/R6 划分全错（W2 实测 40 条需人工重算）。
+        # ⇒ 两边统一到**相对仓根**再比。
         own_dir = pathlib.Path(f).parent
         hits = 0
         for p, txt in texts.items():
-            if p == own_dir or own_dir in p.parents:
-                continue
+            p_rel = pathlib.Path(p).relative_to(REPO) if p.is_relative_to(REPO) else p
+            if p_rel.parent == own_dir or own_dir in p_rel.parents:
+                continue  # 自己子树内不算仓外消费者
             if mp in txt:
                 hits += 1
         live[f] = hits > 0

@@ -9,6 +9,7 @@ pub fn now_ts() -> i64 {
 }
 
 /// 获取当前时间戳 (Unix seconds, u64)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn now_ts_u64() -> u64 {
     now_ts() as u64
 }

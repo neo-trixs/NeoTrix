@@ -235,6 +235,7 @@ pub fn store_embedding(
 }
 
 /// Retrieve a single node's embedding.
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_embedding(conn: &Connection, node_id: &str) -> rusqlite::Result<Option<Vec<f32>>> {
     let mut stmt = conn.prepare("SELECT vector, dimension FROM embeddings WHERE node_id=?1")?;
     let mut rows = stmt.query(params![node_id])?;
@@ -254,6 +255,7 @@ pub fn embedding_count(conn: &Connection) -> rusqlite::Result<usize> {
     )
 }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn load_embeddings_page(
     conn: &Connection,
     offset: usize,

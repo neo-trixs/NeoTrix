@@ -33,6 +33,7 @@ impl KnowledgeBase {
         }
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn graphrag_query(
         &self,
         seed_entity_ids: Vec<String>,
@@ -48,6 +49,7 @@ impl KnowledgeBase {
         }
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn graphrag_query_by_text(
         &self,
         query_entities: Vec<String>,
@@ -66,6 +68,7 @@ impl KnowledgeBase {
         }
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn graphrag_search_local(
         &self,
         query: &str,
@@ -81,6 +84,7 @@ impl KnowledgeBase {
         }
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn graphrag_search_global(
         &self,
         query: &str,
@@ -96,6 +100,7 @@ impl KnowledgeBase {
         }
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn graphrag_community_summary(&self) -> Vec<Community> {
         self.graphrag_store
             .read()
@@ -114,6 +119,7 @@ impl KnowledgeBase {
             .unwrap_or(None)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn save_graphrag(&self) -> Result<(), String> {
         let gs = self
             .graphrag_store
@@ -123,6 +129,7 @@ impl KnowledgeBase {
         shared_utils::save_kv_state(self, "graphrag", "store", store)
     }
 
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_graphrag(&self) -> Result<(), String> {
         let loaded: Option<nt_memory_graphrag::GraphRagStore> =
             shared_utils::load_kv_state(self, "graphrag", "store")?;

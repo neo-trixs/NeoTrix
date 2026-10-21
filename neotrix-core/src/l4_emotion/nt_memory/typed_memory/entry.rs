@@ -99,6 +99,7 @@ impl TypedMemoryEntry {
     pub fn record_access(&mut self) {
         self.access_count += 1;
     }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn add_conflict(&mut self, record: ConflictRecord) {
         self.conflicts.push(record);
     }
@@ -166,6 +167,7 @@ impl TypedMemoryStore {
     pub fn remove(&mut self, id: &str) -> bool {
         self.entries.remove(id).is_some()
     }
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn entries_by_estate(&self, estate: MemoryEstate) -> Vec<&TypedMemoryEntry> {
         self.entries
             .values()

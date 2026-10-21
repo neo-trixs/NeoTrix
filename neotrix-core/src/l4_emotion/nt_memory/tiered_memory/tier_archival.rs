@@ -387,6 +387,7 @@ fn serialize_embedding(embedding: &[f64]) -> Option<Vec<u8>> {
 }
 
 /// Deserialize embedding vector from SQLite bytes.
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn deserialize_embedding(bytes: &[u8]) -> Vec<f64> {
     bytes
         .chunks_exact(8)

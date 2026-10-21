@@ -64,6 +64,7 @@ pub struct SyncConfig {
 }
 
 /// LLM Wiki — 知识库系统
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct LLMWiki {
     documents: Vec<MarkdownDocument>,
     search_index: SearchIndex,
@@ -255,6 +256,7 @@ impl MarkdownIDE {
     }
 
     /// MCP 工具: search
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn mcp_search(&self, query: &str) -> McpToolResult {
         let results = self.search(query);
         McpToolResult {

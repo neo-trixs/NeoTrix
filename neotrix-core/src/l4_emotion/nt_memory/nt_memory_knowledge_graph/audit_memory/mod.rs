@@ -88,6 +88,7 @@ impl AuditMemory {
     }
 
     /// 加载历史运行
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_history(&mut self) -> Result<(), std::io::Error> {
         let audit_dir = self.project_root.join("security-audit-skill");
         if !audit_dir.exists() {
@@ -112,6 +113,7 @@ impl AuditMemory {
     }
 
     /// 获取已知发现 (用于 Phase 2 跳过)
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn get_known_findings(&self) -> Vec<AuditFindingSummary> {
         self.runs.iter()
             .flat_map(|r| r.findings.iter().filter(|f| f.status == FindingStatus::Known || f.status == FindingStatus::Resolved))

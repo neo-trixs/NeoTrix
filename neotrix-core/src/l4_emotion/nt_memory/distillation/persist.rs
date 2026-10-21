@@ -35,6 +35,7 @@ impl SessionPersistence {
     }
 
     /// Default persistence directory: `~/.neotrix/sessions/`
+    /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn default_dir() -> Result<Self, String> {
         let home = dirs::home_dir().ok_or("cannot determine home dir")?;
         Self::new(home.join(".neotrix").join("sessions"))
