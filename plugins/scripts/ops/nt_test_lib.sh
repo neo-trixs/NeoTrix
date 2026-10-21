@@ -19,7 +19,18 @@
 
 set -uo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# 仓根解析（2026-10-21 修）：脚本**被挪位置**时（复制到临时目录 / 软链），
+# 只按脚本路径推导会指向错误的根 ⇒ 判据：① 脚本路径推导的根里有 neotrix-core/
+# ② 否则用当前工作目录（若有 neotrix-core/）。两者皆无 ⇒ 退出码 2。
+_cand="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd || true)"
+if [ -n "$_cand" ] && [ -d "$_cand/neotrix-core" ]; then
+  REPO="$_cand"
+elif [ -d "$PWD/neotrix-core" ]; then
+  REPO="$PWD"
+else
+  printf '%s\n' "[nt_test_lib] 找不到仓根（既无脚本同级的 neotrix-core/，也无 $PWD/neotrix-core/）" >&2
+  exit 2
+fi
 cd "$REPO" || exit 2
 
 # 分片前缀：按测试名首段的模块名分组，覆盖主要层

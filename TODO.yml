@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 100
+  total_items: 105
   conflicts: 0
   context: '2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1552,3 +1552,80 @@ items:
     完成定义：① 建 fmt 门（`rustfmt --check` 判定或棘轮式只降不升）② 逐文件清存量
     ③ 门接进 CI（否则又是「建了没人消费」）。
     成本：中（存量清债是大头）；先做门再清债，否则清完又漂。
+- id: full-lib-green-evidence
+  title: 全量 lib 测试的**绿证据**（本机三次被环境挡：链接 SIGKILL ×1 + 会话重启 ×2）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：① 修前 `14728 passed / 1 failed`（那 1 条 = 过期期望清单，已修）；
+    ② 修后重跑**链接期被 SIGKILL（signal 9）** ⇒ 一条测试都没跑；③ `launchctl submit`
+    脱离会话重跑，编译到 27 crate 后随会话消亡（服务器重启 ×2，同机另有 3 个他窗构建）。
+    ⇒ **没有全量绿证据，不写成通过**。已取得的定向证据（全部 rc=0）：phase_template 19/19、
+    code_context 4/4、multi-agent crate 39/39、nt_cas 7、build_capped 1、nt_world 1296、
+    traits 26、九个门/探针 selftest 全绿。
+    验收：`bash plugins/scripts/ops/nt_test_lib.sh --shards 12` 全片绿（**只链接一次**
+    ⇒ 避开链接峰值；每片独立取证）；或 CI 的 test job 全绿即可认。
+    成本：小（编译产物已留 1.7G，续编约 3–5 分钟）。
+
+- id: taint-hits-manual-triage
+  title: 污点门 3 条命中的**人工处置**（降噪后真候选：MDREAM_BIN 选命令 / CLI 输出路径 / 用户输入进 .arg）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 降噪后污点门全仓 3 条，逐条人工判定：
+    ① `neotrix-core/src/l1_action/nt_file_ability/doc_parse.rs:67` `Command::new(bin)`，
+       bin 来自 `MDREAM_BIN` ⇒ **设计内但有信任边界**（该变量被污染 ⇒ 等同任意代码执行；
+       同一用户可控 ⇒ 非提权面）⇒ **已加源码注释**（部署侧须固定该变量）。
+    ② `neotrix-core/src/bin/nt_arch_diagram.rs:28` 输出路径来自 CLI 参数 ⇒ 产品语义，低危。
+    ③ `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs:576`
+       用户输入进 `.arg()` ⇒ 对话主路径的既定设计（边界是工具表 + 权限闸门）。
+    验收：三条要么被登记为「设计内（含处置说明）」，要么按建议改代码；文档同步
+    `docs/architecture/absorption/SUGGESTION8-SECOND-LAYER-DECISION-2026-10-21.md`。
+    成本：小。
+
+- id: zero-consumer-next-batch-scope
+  title: 零消费者余项 1287 条的**下一批范围**（只做可动项；⛔ 不再批量标注）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 现状（工具判据修正后）：1287 条 = design-only 1052 / pending-review 232 /
+    wiring-candidate 3 / **delete-candidate 0**（R5 加可见性后归零 —— `pub _Foo` 是公开 API）。
+    上一轮点名的 11 条「可动项」逐条开码后**可删 0 条**（4 条 traits.rs、`_search_raw`、
+    `_OfacSdnEntry`、EDGAR 两条全是 `pub`；EDGAR 两条已有 TODO `edgar-kb-ingest-wiring` 处置）。
+    ⇒ 结论：**可删清单为空**，剩下的只有 3 条 wiring-candidate（已落标注）。
+    下一批范围建议（触发条件）：① 出现**真正的私有**（非 pub）零引用项 ≥5 条 ⇒ 逐条开码；
+    ② 或某模块被接线后，其「模块未接线 ⇒ design-only」的判定会翻转 ⇒ 重新分诊该模块。
+    ⛔ 不建议再批量标注（design-only 1052 条的边际信息量≈0）。
+    验收：每批只提交**逐条开码过**的处置；台账与棘轮同步。
+    成本：小–中。
+
+- id: suggestion8-structured-rules-extension
+  title: 结构化匹配门的**规则扩展**（别名 / 跨文件类型）—— 按触发条件，不主动做
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 决策（docs/architecture/absorption/SUGGESTION8-SECOND-LAYER-DECISION-2026-10-21.md
+    §5）：`nt_structured_match.py` 现 3 条规则（生产 unwrap / 吞错 / panic!），
+    全仓 AST 档 354 / 降级档 716。**规则扩展暂缓**，先做完现有 3 条规则的人工处置。
+    触发条件（满足任一再做）：① 出现 ≥3 起「人工确认真问题、但规则形态没覆盖」的实例；
+    ② 现有规则的命中数 >200 条/周（此时先做**分流**）；③ 需要「同名不同符号」的别名追踪
+    （可用 `rg_reliable` 的词边界 + 类型限定组合实现，不必做全量类型推导）。
+    成本：中。
+
+- id: security-wiring-gate-preexisting-red
+  title: security-wiring 门**既存红**（新增 76 条，非本窗引入）—— 归因与处置
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：门 rc=1，基线 2112 · 当前 2166 · 新增 **76** · stale 22。
+    归因：**新增 76 条来自他窗新代码**（本窗改动前也是红；本窗只同步了 40 条已删符号的登记、
+    随后又按订正撤回）⇒ 门默认不判 stale，但新增会判红。
+    ⇒ 待办：① 逐条分诊这 76 条（ZERO_CONSUMER / PATH_ONLY / TEST 三类分别处置）；
+    ② 或按「既存债」登记豁免并留理由（别让门长期红着，失去信号）。
+    验收：门 rc=0 或豁免登记完毕（两种都算完成）。
+    成本：中。
