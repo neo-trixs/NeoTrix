@@ -6,3 +6,4 @@ pub mod checkpoint_persistence;
 pub mod nt_act_circuit_breaker;
 pub mod nt_act_rate_limiter;
 pub mod nt_act_workflow;
+pub mod nt_phase_template;

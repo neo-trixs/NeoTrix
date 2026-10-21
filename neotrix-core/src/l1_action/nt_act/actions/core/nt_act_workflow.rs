@@ -7,7 +7,7 @@
 //! - 任务依赖管理
 //! - 进度追踪
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -87,6 +87,12 @@ pub struct TaskDefinition {
     pub config: serde_json::Value,
     pub timeout: Option<u64>,
     pub retries: Option<u32>,
+    /// 所属阶段（阶段模板的 phase id）。`None` ⇒ 不受阶段模板约束。
+    #[serde(default)]
+    pub phase: Option<String>,
+    /// 本任务在阶段内执行的动作名（阶段模板据此 fail-closed 放行）。
+    #[serde(default)]
+    pub action: Option<String>,
 }
 
 /// 任务边 (依赖关系)
@@ -178,6 +184,15 @@ impl WorkflowEngine {
     }
 
     /// 注册任务执行器
+    /// 注册工作流。
+    ///
+    /// 2026-10-21 补：此前 `workflows` 字段**私有且无任何注册入口** ⇒ 本引擎
+    /// 在模块外**根本不可用**（连自测都只能在本文件内构造）⇒ 补此入口，
+    /// 让阶段模板闸门（`step_with_template`）有可用的生产挂载面。
+    pub fn register_workflow(&mut self, workflow: Workflow) {
+        self.workflows.insert(workflow.id.clone(), workflow);
+    }
+
     pub fn register_executor(&mut self, task_type: &str, executor: Box<dyn TaskExecutor>) {
         self.task_executors.insert(task_type.to_string(), executor);
     }
@@ -221,7 +236,88 @@ impl WorkflowEngine {
     }
 
     /// 执行下一步
+    /// 推进一轮（不带阶段模板约束）。
     pub fn step(&mut self, instance_id: &str) -> Result<Vec<(String, TaskState)>, String> {
+        self.step_inner(instance_id, &HashSet::new())
+    }
+
+    /// 带**阶段模板**推进一轮（吸收 Meta《Thin Orchestrator》的 workflow template）。
+    ///
+    /// 两道确定性闸门（fail-closed，**不做 LLM 推理**）：
+    /// ① 任务表与模板逐条对账：未知阶段 / 越阶段动作 ⇒ **整轮拒绝**并给出可读原因；
+    /// ② 阶段 `requires` 未满足 ⇒ 该阶段的任务**不进入就绪**（跳过，不算失败）。
+    pub fn step_with_template(
+        &mut self,
+        instance_id: &str,
+        template: &super::nt_phase_template::PhaseTemplate,
+    ) -> Result<Vec<(String, TaskState)>, String> {
+        let (workflow_id, task_states) = {
+            let instance = self
+                .running
+                .get(instance_id)
+                .ok_or_else(|| format!("Instance {} not found", instance_id))?;
+            (instance.workflow_id.clone(), instance.task_states.clone())
+        };
+        let workflow = self
+            .workflows
+            .get(&workflow_id)
+            .ok_or_else(|| format!("Workflow {} not found", workflow_id))?;
+
+        // ① 闸门：逐条对账
+        for task in &workflow.tasks {
+            let Some(phase) = task.phase.as_deref() else {
+                continue;
+            };
+            if template.phase(phase).is_none() {
+                return Err(format!(
+                    "任务 {} 声明阶段 {}，但阶段模板 {} 无此阶段",
+                    task.id, phase, template.name
+                ));
+            }
+            if let Some(action) = task.action.as_deref() {
+                template.validate_action(phase, action).map_err(|e| {
+                    format!("任务 {}（阶段 {}）：{}", task.id, phase, e)
+                })?;
+            }
+        }
+
+        // ② 前置依赖：未满足阶段的任务跳过
+        let mut completed_phases: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for task in &workflow.tasks {
+            let Some(phase) = task.phase.as_deref() else {
+                continue;
+            };
+            if task_states.get(&task.id) == Some(&TaskState::Completed) {
+                completed_phases.insert(phase.to_string());
+            }
+        }
+        let mut skip: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for task in &workflow.tasks {
+            let Some(phase) = task.phase.as_deref() else {
+                continue;
+            };
+            let Some(spec) = template.phase(phase) else {
+                continue;
+            };
+            let unmet: Vec<&str> = spec
+                .requires
+                .iter()
+                .filter(|r| !completed_phases.contains(*r))
+                .map(|r| r.as_str())
+                .collect();
+            if !unmet.is_empty() {
+                skip.insert(task.id.clone());
+            }
+        }
+
+        self.step_inner(instance_id, &skip)
+    }
+
+    fn step_inner(
+        &mut self,
+        instance_id: &str,
+        skip: &HashSet<String>,
+    ) -> Result<Vec<(String, TaskState)>, String> {
         let instance = self.running.get_mut(instance_id)
             .ok_or_else(|| format!("Instance {} not found", instance_id))?;
 
@@ -234,6 +330,7 @@ impl WorkflowEngine {
         let ready_tasks: Vec<String> = instance.task_states.iter()
             .filter(|(_, state)| **state == TaskState::Ready)
             .map(|(id, _)| id.clone())
+            .filter(|id| !skip.contains(id))
             .collect();
 
         // 限制并行数
@@ -333,5 +430,121 @@ impl WorkflowEngine {
     /// 获取统计信息
     pub fn stats(&self) -> &WorkflowStats {
         &self.stats
+    }
+}
+
+
+#[cfg(test)]
+mod phase_template_tests {
+    use super::*;
+    use crate::l1_action::nt_act::actions::core::nt_phase_template::{PhaseSpec, PhaseTemplate};
+
+    struct CountingExec {
+        ran: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl TaskExecutor for CountingExec {
+        fn execute(
+            &self,
+            _task: &TaskDefinition,
+            _context: &HashMap<String, serde_json::Value>,
+        ) -> Result<serde_json::Value, String> {
+            self.ran.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(serde_json::json!({"ok": true}))
+        }
+        fn name(&self) -> &str {
+            "counting"
+        }
+    }
+
+    fn task(id: &str, phase: Option<&str>, action: Option<&str>) -> TaskDefinition {
+        TaskDefinition {
+            id: id.into(),
+            name: id.into(),
+            task_type: "counting".into(),
+            config: serde_json::json!({}),
+            timeout: None,
+            retries: None,
+            phase: phase.map(|s| s.to_string()),
+            action: action.map(|s| s.to_string()),
+        }
+    }
+
+    fn engine(tasks: Vec<TaskDefinition>, edges: Vec<TaskEdge>) -> WorkflowEngine {
+        let mut e = WorkflowEngine::new();
+        e.register_workflow(Workflow {
+            id: "wf".into(),
+            name: "wf".into(),
+            description: "phase test".into(),
+            tasks,
+            edges,
+            config: WorkflowConfig::default(),
+        });
+        e.register_executor("counting", Box::new(CountingExec { ran: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)) }));
+        e
+    }
+
+    fn template() -> PhaseTemplate {
+        PhaseTemplate::new(
+            "tpl",
+            vec![
+                PhaseSpec { id: "schema".into(), allowed_actions: vec!["read_spec".into()], requires: vec![] },
+                PhaseSpec { id: "population".into(), allowed_actions: vec!["generate".into()], requires: vec!["schema".into()] },
+            ],
+        )
+        .expect("模板应合法")
+    }
+
+    /// 越阶段动作 ⇒ **整轮拒绝**（fail-closed，不是静默跳过）。
+    #[test]
+    fn 越阶段动作被阶段模板拒绝() {
+        let mut e = engine(
+            vec![task("t1", Some("population"), Some("read_spec"))],
+            vec![],
+        );
+        let id = e.start_workflow("wf").expect("启动");
+        let err = e
+            .step_with_template(&id, &template())
+            .expect_err("越阶段动作必须被拒");
+        assert!(err.contains("不允许动作"), "原因要可读：{err}");
+    }
+
+    /// 阶段前置未满足 ⇒ 任务**不执行**（跳过，不算失败）。
+    #[test]
+    fn 前置阶段未满足则任务被跳过() {
+        let mut e = engine(
+            vec![task("t2", Some("population"), Some("generate"))],
+            vec![],
+        );
+        let id = e.start_workflow("wf").expect("启动");
+        let out = e
+            .step_with_template(&id, &template())
+            .expect("前置未满足应跳过而非报错");
+        assert!(out.is_empty(), "被阻塞的任务不得被执行，实际：{out:?}");
+    }
+
+    /// 阶段齐备 ⇒ 正常推进（模板不误伤正常流程）。
+    #[test]
+    fn 合规阶段正常推进() {
+        let mut e = engine(
+            vec![task("t1", Some("schema"), Some("read_spec"))],
+            vec![],
+        );
+        let id = e.start_workflow("wf").expect("启动");
+        let out = e
+            .step_with_template(&id, &template())
+            .expect("合规任务应能执行");
+        assert_eq!(out.len(), 1, "合规任务应被执行一次，实际：{out:?}");
+    }
+
+    /// 未知阶段 ⇒ 整轮拒绝（fail-closed）。
+    #[test]
+    fn 未知阶段被拒绝() {
+        let mut e = engine(vec![task("t1", Some("ghost"), Some("x"))], vec![]);
+        let id = e.start_workflow("wf").expect("启动");
+        let err = e
+            .step_with_template(&id, &template())
+            .expect_err("未知阶段必须被拒");
+        assert!(err.contains("无此阶段"), "原因要可读：{err}");
     }
 }
