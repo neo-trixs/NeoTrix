@@ -103,7 +103,7 @@ impl ReasoningKernel {
 
         for t in 0..steps {
             let alpha = (t as f64 + 1.0) / steps as f64;
-            for i in 0..state.len() {
+            for (i, state_i) in state.iter_mut().enumerate() {
                 let q = query.get(i).copied().unwrap_or(0.0);
                 let ctx = context
                     .as_ref()
@@ -111,7 +111,7 @@ impl ReasoningKernel {
                     .and_then(|v| v.get(i))
                     .copied()
                     .unwrap_or(0.0);
-                state[i] = state[i] * (1.0 - alpha * 0.3) + q * alpha * 0.6 + ctx * alpha * 0.3
+                *state_i = *state_i * (1.0 - alpha * 0.3) + q * alpha * 0.6 + ctx * alpha * 0.3
                     + self.method_bias(method, i) * 0.1;
             }
             let norm: f64 = state.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-8);

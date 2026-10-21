@@ -436,7 +436,7 @@ impl Attestation {
         if penalty == 0.0 && (self.real_slice.is_none() || self.budget_used.is_none()) {
             penalty += 0.1;
         }
-        penalty.max(0.0).min(1.0)
+        penalty.clamp(0.0, 1.0)
     }
 }
 
@@ -588,9 +588,9 @@ impl LLMJudgeAdapter {
                 score_sum += o.raw_score;
                 conf_sum += o.confidence;
             }
-            opinion.raw_score = (score_sum / samples as f64).max(0.0).min(1.0);
+            opinion.raw_score = (score_sum / samples as f64).clamp(0.0, 1.0);
             opinion.debiased_score = opinion.raw_score;
-            opinion.confidence = (conf_sum / samples as f64).max(0.0).min(1.0);
+            opinion.confidence = (conf_sum / samples as f64).clamp(0.0, 1.0);
             opinion
                 .attribution_tags
                 .push(format!("multi_sample_{}", samples));
@@ -617,9 +617,9 @@ impl LLMJudgeAdapter {
                             .and_then(|s| s.as_str())
                             .unwrap_or("")
                             .to_string();
-                        let score = (raw.max(1.0).min(4.0) - 1.0) / 3.0;
-                        opinion.raw_score = score.max(0.0).min(1.0);
-                        opinion.confidence = conf.max(0.0).min(1.0);
+                        let score = (raw.clamp(1.0, 4.0) - 1.0) / 3.0;
+                        opinion.raw_score = score.clamp(0.0, 1.0);
+                        opinion.confidence = conf.clamp(0.0, 1.0);
                         opinion.criteria.push(ScoredCriterion {
                             name: "llm_judge".to_string(),
                             score,
@@ -711,7 +711,7 @@ impl PanelJudge for AnalyticPanelJudge {
             let successes = traj.steps.iter().filter(|s| s.success).count();
             let base = successes as f64 / total as f64;
             let reward_boost = traj.outcome_reward.unwrap_or(0.0).max(0.0) * 0.15;
-            let score = (base * 0.85 + reward_boost).max(0.0).min(1.0);
+            let score = (base * 0.85 + reward_boost).clamp(0.0, 1.0);
             opinion.raw_score = score;
             opinion.criteria.push(ScoredCriterion {
                 name: "soundness".to_string(),
@@ -740,8 +740,8 @@ impl PanelJudge for AnalyticPanelJudge {
         }
 
         if input.grounding_failures > 0 {
-            let penalty = (input.grounding_failures as f64 * 0.05).max(0.0).min(0.3);
-            opinion.raw_score = (opinion.raw_score - penalty).max(0.0).min(1.0);
+            let penalty = (input.grounding_failures as f64 * 0.05).clamp(0.0, 0.3);
+            opinion.raw_score = (opinion.raw_score - penalty).clamp(0.0, 1.0);
             opinion
                 .attribution_tags
                 .push(format!("grounding_failures={}", input.grounding_failures));
@@ -798,7 +798,7 @@ impl PanelJudge for EvidencePanelJudge {
         } else {
             refs_total as f64 / (input.claims.len() as f64).max(1.0)
         };
-        let coverage_score = (coverage / 2.0).max(0.0).min(1.0);
+        let coverage_score = (coverage / 2.0).clamp(0.0, 1.0);
         criteria.push(ScoredCriterion {
             name: "evidence_coverage".to_string(),
             score: coverage_score,
@@ -1031,7 +1031,7 @@ impl JudgePanel {
             op.attribution_tags
                 .push("self_preference_penalized".to_string());
         }
-        op.debiased_score = debiased.max(0.0).min(1.0);
+        op.debiased_score = clamp_unit_score(debiased);
     }
 
     fn finalize(&self, opinions: Vec<JudgeOpinion>, excluded: &[&str]) -> PanelVerdict {
@@ -1081,6 +1081,19 @@ impl JudgePanel {
 
 // ───────────────────────────── 辅助函数 ─────────────────────────────
 
+/// 把分值归一到 `[0, 1]`，并保留旧的 `v.max(0.0).min(1.0)` 语义：NaN 输入落到 0。
+///
+/// 注意：`f64::clamp` 会把 NaN 原样传下去。裁决链路里 `NaN < 阈值` 恒为 false，
+/// 一旦 NaN 进入 agreement，结论会从 Review 翻成 Pass（放行方向），故凡分值来源
+/// 含外部可写入的 f64（如 `DebiasConfig` 的各项惩罚）都必须走这里，不能直接用 clamp。
+fn clamp_unit_score(v: f64) -> f64 {
+    if v.is_nan() {
+        0.0
+    } else {
+        v.clamp(0.0, 1.0)
+    }
+}
+
 fn median_f64(v: &[f64]) -> f64 {
     let mut s = v.to_vec();
     s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -1107,7 +1120,7 @@ fn agreement(scores: &[f64]) -> f64 {
         }
     }
     let mean_abs = sum / count as f64;
-    (1.0 - mean_abs).max(0.0).min(1.0)
+    clamp_unit_score(1.0 - mean_abs)
 }
 
 // ───────────────────────────── 护栏 / 裁决 ─────────────────────────────
@@ -1310,5 +1323,41 @@ mod tests {
     fn test_panel_default() {
         let panel = JudgePanel::default_panel();
         assert_eq!(panel.judges.len(), 3);
+    }
+
+    #[test]
+    fn test_clamp_unit_score_nan_falls_to_zero() {
+        // 旧的 `v.max(0.0).min(1.0)` 语义：NaN 落到下界 0，而不是像 clamp 那样继续传播。
+        assert_eq!(clamp_unit_score(f64::NAN), 0.0);
+        assert_eq!(clamp_unit_score(-0.5), 0.0);
+        assert_eq!(clamp_unit_score(0.5), 0.5);
+        assert_eq!(clamp_unit_score(1.5), 1.0);
+    }
+
+    #[test]
+    fn test_debias_nan_penalty_does_not_flip_verdict_to_pass() {
+        // `DebiasConfig.self_preference_penalty` 是外部可写的 f64，写入 NaN 时会沿
+        // 去偏链路进入 debiased_score。若此处用 f64::clamp 让 NaN 传播，agreement 会
+        // 变成 NaN，而 `NaN < 阈值` 恒为 false，裁决会从 Review 翻成 Pass（放行方向）。
+        let mut panel = JudgePanel::default_panel();
+        panel.debias.require_family_separation = false;
+        panel.debias.self_preference_penalty = f64::NAN;
+
+        let mut input = JudgeInput::new("test");
+        input.claims.push(Claim::new("c1", &["e1"]));
+        input.evidence_ids.push("e1".to_string());
+        input.producer_family = JudgeFamily::Analytic;
+
+        let verdict = panel.run(&input);
+        assert!(verdict.agreement.is_finite(), "agreement 不得为 NaN");
+        assert!(
+            verdict.median_score.is_finite(),
+            "median 不得为 NaN"
+        );
+        assert_ne!(
+            verdict.verdict,
+            Verdict::Pass,
+            "NaN 配置不得把裁决翻成放行"
+        );
     }
 }

@@ -265,8 +265,7 @@ impl SkillRegistry {
             "skill-{}",
             skill_dir
                 .to_string_lossy()
-                .replace('/', "-")
-                .replace('\\', "-")
+                .replace(['/', '\\'], "-")
                 .to_lowercase()
         );
 

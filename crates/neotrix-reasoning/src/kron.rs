@@ -74,9 +74,9 @@ impl KroneckerCleanup {
 
         for stage in 0..self.num_stages {
             let angles = &self.stages[stage];
-            for block in 0..self.dim / DEFAULT_BLOCK_SIZE {
+            // `angles` 由构造函数按 `dim / DEFAULT_BLOCK_SIZE` 逐段生成，长度与循环上界一致。
+            for (block, &angle) in angles.iter().enumerate() {
                 let i = block * DEFAULT_BLOCK_SIZE;
-                let angle = angles[block];
                 let (cos, sin) = (angle.cos(), angle.sin());
                 let x = result[i];
                 let y = result[i + 1];

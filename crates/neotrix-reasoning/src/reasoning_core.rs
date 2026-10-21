@@ -11,17 +11,17 @@
 //!   `error_context` / `success` / `reasoning_type` 共 5 个字段，
 //!   **本类型均无对应** —— 若统一需为所有 4 个使用方塞入用不上的字段。
 //! - 4 处作用域互斥，**无任何文件同时引用 2 份**，故不存在编译冲突。
-//! 因此改为**改名消歧**（保留本 crate 的通用名 `ReasoningTrace` 作为规范名）：
+//!   因此改为**改名消歧**（保留本 crate 的通用名 `ReasoningTrace` 作为规范名）：
 //! - crawl        `ReasoningTrace`→`CircuitTrace`、`ReasoningMethod`→`CircuitMethod`
 //! - seal_core    `ReasoningTrace`→`ProcessStageTrace`、`ReasoningStep`→`ProcessStageStep`、
-//!                `TraceSource`→`ProcessStageTraceSource`
+//!   `TraceSource`→`ProcessStageTraceSource`
 //! - reason       `ReasoningTrace`→`ReasoningRecord`、`ReasoningMethod`→`ReasoningApproach`
-//! 同批完成 `ReasoningStep` 的消歧（本类型保留规范名 `ReasoningStep`）：
+//!   同批完成 `ReasoningStep` 的消歧（本类型保留规范名 `ReasoningStep`）：
 //! - `nt_core_ttc.rs:124`            → `TtcStep`（PRM 打分步骤：prm_score/cumulative_score）
 //! - `nt_mind/control_distillation.rs` → `ControlDistillStep`（控制蒸馏：e8_mode/token_count）
 //! - `nt_mind/cross_domain/reason_retrieve_refine.rs` → `RefineStep`（检索-精炼：input/output/confidence）
-//! 这 3 处经 grep 确认**无任何 `use` 导入、无全限定路径引用**，仅本文件内自用，
-//! 故改名不波及其他作用域。
+//!   这 3 处经 grep 确认**无任何 `use` 导入、无全限定路径引用**，仅本文件内自用，
+//!   故改名不波及其他作用域。
 
 use crate::kernel_types::{ReasoningMethod, Vector, EVOLUTION};
 use neotrix_types::e8_reasoning::ReasoningHexagram;

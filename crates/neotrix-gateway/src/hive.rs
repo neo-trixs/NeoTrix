@@ -330,6 +330,11 @@ impl EventLog {
     pub fn len(&self) -> usize {
         self.events.len()
     }
+
+    /// Is empty
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty()
+    }
 }
 
 impl Default for EventLog {
