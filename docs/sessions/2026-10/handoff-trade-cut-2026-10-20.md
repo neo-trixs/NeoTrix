@@ -73,6 +73,8 @@
   - `a662c85` feat: an overview of what is waiting for the operator
   - `f2d25a8` feat: the console's remaining entities, the credit expiry watch, and a clean cargo audit
   - `67125fa`/`7ade9a3` docs: the load baseline has real numbers (and one of them fails)
+  - `e40da00` perf: the read path scales — connections are lent, not opened
+  - `0af1a75` test: the acceptance suite covers the narrowed token and the scopes
   - `878fed7` feat: the console grows a page per entity, and the outbox can deliver
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
@@ -386,6 +388,22 @@
   - **变异证据（1 条探针，已还原）**：总览的争议单计数取错状态 ⇒ E2E 红（0 vs 1）。
     ⚠️ 第一版用例断言 `disputed == 0` ⇒ **没有区分度** ⇒ 探针打错地方也不红 ⇒
     补一个**真的争议单**才有区分度 ✓（弱断言的第四个变体）。
+- [x] **第二十一次执行（2026-10-21：并发读修好 + 作用域矩阵 + 下一步建议）**：
+  - **并发读修好**（D5 收口 ✓）：根因＝**每请求新开 SQLite 连接**（0.83ms ✓，
+    且开连接要拿文件锁 ⇒ 整个 API 排队）。修法＝**线程级连接池**（借用即归还 ✓）。
+    ⇒ **A 场景 p95 346.9ms → 2.58ms（134 倍）**、吞吐 411 → **36,594 rps** ✓；
+    B/C 也更快 ✓ ⇒ **三场景全部达标** ✓。
+    ⚠️ **两个先验假设被数据否掉**（pragma 锁：只占 0.030ms ✓；last_used_at 写：限流后无变化 ✓）
+    ⇒ **先测再改** ✓。
+  - **作用域矩阵**（I3/I6 的一半 ✓）：角色×能力**一张表**（领域模块 `scopes.rs` ✓ 20 测试），
+    令牌可带**更窄作用域**（交集 ✓，**永远不能超出角色** ✓），API 的写门/令牌管理门**按作用域**判 ✓。
+  - **下一步建议**（领域模块 `next_steps.rs` ✓ 31 测试）：只建议**推进状态机**的那一步 ✓；
+    API `GET /v1/next-steps/{kind}/{id}` ✓。
+  - **抓到一个真缺陷并补上门**：**两个迁移都编号 019** ⇒ 后一个从未执行 ⇒ 信用证的表不存在
+    ⇒ 运行期 500（`no such table` ✓）⇒ 新增两道门（**版本号唯一且递增** ✓、**文件数与注册数一致且无缺口** ✓）。
+  - **变异证据（2 条探针，已还原）**：作用域不生效 ⇒ 红（201 vs 403）；建议给错步骤 ⇒ 红。
+  - **上线演练**：**99/99**（连续两次 ✓）；**负载基线三场景全达标** ✓。
+  - **计数**：测试 428 → **503**。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -499,7 +517,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 63 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa/878fed7/a662c85/f2d25a8/67125fa/7ade9a3）。。
+- [x] `git cat-file -t` 核 65 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa/878fed7/a662c85/f2d25a8/67125fa/7ade9a3/e40da00/0af1a75）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
