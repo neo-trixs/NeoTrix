@@ -233,7 +233,7 @@ rg 实测 types 全仓零调用 91 个（生产 89 + 测试 2），其中 **25 �
 设计方案：**分层 + 显式归属，不删代码** —— types 作契约层（基类）、core 作实现层；
 ① 标注归属（1 行注释，消除歧义）② 把该簇纳入镜像观察名单（只报告不失败），
 ③ 真正收敛需**先给 26 个同名不同实现的函数配行为对位**再逐个定性。
-完整取证与设计见 `MIRROR-BANK-2026-09-30.md`。
+完整取证与设计见 `docs/architecture/misc/mirror/MIRROR-BANK-2026-09-30.md`。
 
 ### 3.1e 🔴🔴 跨域错位的真身：**`neotrix-types` 是 `neotrix-core` 的冻结旧分叉**
 
@@ -286,7 +286,7 @@ rg 实测 types 全仓零调用 91 个（生产 89 + 测试 2），其中 **25 �
 
 ```assert
 file:plugins/scripts/ops/nt_mirror_scan.py                # 跨 crate 模块级镜像（分叉）审计
-file:docs/architecture/MIRROR-BANK-2026-09-30.md # nt_core_bank 否决删除的取证 + 分层设计方案
+file:docs/architecture/misc/mirror/MIRROR-BANK-2026-09-30.md # nt_core_bank 否决删除的取证 + 分层设计方案
 file:plugins/scripts/ops/nt_diverge.py                   # 类型感知的分歧定性（owner 配对 + 格式化感知）
 cmd:python3 plugins/scripts/ops/nt_diverge.py --selftest # 自证 4 例（含 3 例证伪）
 cmd:python3 plugins/scripts/ops/nt_mirror_scan.py selftest  # 自证 4 例（含 2 例证伪）

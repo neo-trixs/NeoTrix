@@ -23,3 +23,4 @@ plugins/scripts/ops/nt_domain_prefix.py	python3 {GATE} --root /tmp/nt_noeffect_e
 plugins/scripts/ops/nt_exempt_audit.py	python3 {GATE} --root /tmp/nt_noeffect_empty_root --strict	空根（无可判路径条目）⇒ 判据未生效 ⇒ 期望 rc=2
 plugins/scripts/ops/nt_unified_tasks.py	python3 {GATE} --check --root /tmp/nt_unified_empty_root	空根（无 TODO.yml ⇒ 无源可判）⇒ 判据未生效 ⇒ 期望 rc=2（BLOCKED）
 plugins/scripts/ops/nt_arch_audit.py	python3 {GATE} --root /tmp/nt_arch_empty_root --only '层依赖'	空根（门脚本不存在 ⇒ rc=127 判红）⇒ 判据未生效 ⇒ 期望 rc=1
+plugins/scripts/ops/nt_doc_pointer_gate.py	python3 {GATE} --root /tmp/nt_docptr_empty_root	空根（正典文档一份都扫不到 ⇒ 判据未生效）⇒ 期望 rc=2（BLOCKED）

@@ -57,7 +57,7 @@ rg -c '#\[tauri::command\]' /Users/neo/Downloads/Neo/neobot/apps/neobot-desktop/
 - 桌面 App 已统一到 `~/Downloads/Neo/neobot`（独立可运行）。本仓的
   `crates/neotrix-neobot` 降为**库**，其 `nt_llama` 是 CLI 与桌面端共用的
   **唯一**本地推理实现（`neotrix-core/.../llama/mod.rs` 只是 re-export）。
-- 历史教训见 `docs/architecture/VALUE-EXTRACTION-SRC-TAURI-2026-09-28.md`：
+- 历史教训见 `docs/architecture/misc/misc/VALUE-EXTRACTION-SRC-TAURI-2026-09-28.md`：
   归档的 `src-tauri` 曾因不想依赖 214 依赖的 neotrix-core 而**复制**了一份
   进程启动，副本缺 `--jinja` 且 ctx 写死 4096，即"装完开不了话"的根因。
   **复制实现是 bug 的来源。**

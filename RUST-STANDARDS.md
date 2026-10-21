@@ -776,7 +776,7 @@ src/
 而邻居全是 `process.env.X`）⇒ 回执文案「Ads disabled.」证明的是**写进去了**，不是**生效了**。
 
 完整取证与 9 条同族教训见
-`docs/architecture/LESSONS-2026-10-08-cli-plugin-and-shared-index.md` L1 / L7。
+`docs/architecture/lessons/LESSONS-2026-10-08-cli-plugin-and-shared-index.md` L1 / L7。
 
 ---
 
@@ -823,7 +823,7 @@ src/
 
 ### 17.11 取证粒度纪律（2026-10-09 立，8 次误判全是「读到了≠读够了」）
 
-> 详录：`docs/architecture/LESSONS-2026-10-09-assertion-granularity.md`
+> 详录：`docs/architecture/lessons/LESSONS-2026-10-09-assertion-granularity.md`
 > 本节只放**收工时会翻**的规则（散在 LESSONS 档里的纪律拦不住人，见末段自述）。
 
 **规则 R-GRAN-1**：「X 没人调用」与「X 是缺口」是**两个粒度**的断言。
@@ -953,7 +953,7 @@ src/
       独立否掉了自己的手判；没有那条路，错结论会活到下个窗口。
 
 **⚠️ 2026-10-12 追加（本轮又踩的「工具自伤」四类，证据见
-`docs/architecture/LESSONS-2026-10-12-tooling-self-inflicted.md`）**：
+`docs/architecture/lessons/LESSONS-2026-10-12-tooling-self-inflicted.md`）**：
 - **命令真的跑了吗？** 本轮三个假象：`rg -rn` 的 `-r` 是 **replace**（标识符被悄悄替换）；
   **zsh 不对未加引号的变量分词**（`$cmd` 变成单个命令名 ⇒ rc=127）；
   **macOS 默认没有 GNU `timeout`**（命令未执行，而我打印的 rc 是 `echo` 的 0
@@ -981,7 +981,7 @@ src/
 > 「Think Before Coding」）时逐条比对本仓已有规则得出 —— 该仓另外三条
 > （简单性 / 外科手术式改动 / 目标驱动）本仓**早已覆盖**，唯独「歧义时
 > 停下来问」这一条在本仓**无对应规则**。批次记录：
-> `docs/architecture/ABSORPTION-karpathy-guidelines-2026-10-10.md`
+> `docs/architecture/absorption/ABSORPTION-karpathy-guidelines-2026-10-10.md`
 
 **规则 R-AMB-1**：请求存在**两种以上都说得通**的解释时，**并列列出 + 问**，
 不得静默挑一种照做。⛔ 「先动了再说」在共享工作树里是不可逆的：

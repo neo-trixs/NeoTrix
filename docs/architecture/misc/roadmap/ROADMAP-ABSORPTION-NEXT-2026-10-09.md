@@ -2,7 +2,7 @@
 
 > **入参**：4 个外部仓（`wanvfx/ProxyNodeHub` / `Human-Agent-Society/reef` /
 > `superdesigndev/treg` / `google/adk-recipes`）→ NTS-B10 熔炼。
-> **台账**：`docs/architecture/ABSORPTION-COMMIT-GATE-2026-10-09.md`（四批全记录）
+> **台账**：`docs/architecture/absorption/ABSORPTION-COMMIT-GATE-2026-10-09.md`（四批全记录）
 > 本篇只回答一件事：**接下来先做什么、为什么、以及每条怎么判定做完了。**
 
 ---
@@ -74,7 +74,7 @@ git commit --only \
   plugins/scripts/ops/nt_affected_gates.py \
   neotrix-core/src/l5_cognition/mod.rs \
   neotrix-core/Cargo.toml \
-  docs/architecture/ABSORPTION-COMMIT-GATE-2026-10-09.md \
+  docs/architecture/absorption/ABSORPTION-COMMIT-GATE-2026-10-09.md \
   -m "feat(absorption): 提交门 + 共享量子态 + 检索未命中账本 + 源评分 + CI 影响面映射"
 ```
 

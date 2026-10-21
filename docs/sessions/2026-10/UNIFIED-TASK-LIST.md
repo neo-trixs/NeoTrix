@@ -15,13 +15,13 @@
 
 | 口径 | 数量 | 说明 |
 |---|---:|---|
-| 台账在账（TODO.yml 全部） | 140 | 其中待办 139 / 进行中 1 |
-| 遗留缺陷入口未关闭 | 7 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
+| 台账在账（TODO.yml 全部） | 141 | 其中待办 140 / 进行中 1 |
+| 遗留缺陷入口未关闭 | 2 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
 | 排期正典未完成（批次 A~E） | 6 | `FINAL-ROADMAP` §5，去掉已标完成行 |
 | 特性级清单未完成（第 1 部分） | 12 | `FEATURE-MAP-TASKS` 第 1 部分 |
 | 需裁决项（排期 + 特性两侧） | 9 | 禁止 需项目所有者裁决，agent 不能自裁 |
 | 架构审计非绿门 | 3 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
-| **去重后并集** | **176** | 同一件事只算一次；映射见 §4 |
+| **去重后并集** | **172** | 同一件事只算一次；映射见 §4 |
 
 ## 2. 台账（TODO.yml，唯一真源）
 
@@ -67,9 +67,9 @@
 | high | `windows-leg-compile-2of2` | 未开始 | windows 腿编译验收（2/2）：源码面已收口（proxy_control 0620ab115 + bins 静态净），余 CI windows job 复验 |
 | high | `zero-consumer-backlog-1348` | 未开始 | 零消费者欠债 1336 条（真死）—— 首批已处置 12 条，余项待逐条开码 |
 | medium | `absorb-window-lessons-into-kb` | 未开始 | 把 2026-10-20 两轮并行窗口的 15 条缺陷/教训入 KB（experience 命名空间，cycle 连续） |
-| medium | `agents-pointer-drift-roadmap-path` | 未开始 | 指针漂移：AGENTS.md 与 OPEN-DEFECTS.md 指向根目录的 FINAL-ROADMAP/FEATURE-MAP-TASKS，实际已迁到 docs/archite |
 | medium | `arch-gates-windows-vacuous-pass` | 未开始 | architecture_constraints 测试在 windows 真空通过（find 解析为 System32 find.exe → 文件列表空 → 结构上不可能判红）；本 |
 | medium | `b22-recover-batch21-deepread-artifacts` | 未开始 | batch-21 两份深读底稿原文被误删（引文级证据丢失）—— 需重跑 QuorumForge/axuse/agentrun 与 DeepInfer/invisible_selen |
+| medium | `bare-name-pointer-attribution` | 未开始 | 裸名指针归属：54 处引用只写文件名不写路径（重构后落到 22 个子目录）⇒ 需逐条判定归属目录才能写成完整路径 |
 | medium | `capability-tree-clippy-debt` | 未开始 | nt-core-capability-tree 的 --all-targets 余 35 条 clippy 存量（18 条在他窗在途文件 ＋ 17 条在干净文件可清）⇒ 该 cra |
 | medium | `capability-tree-market-manifest-drift` | 未开始 | nt-core-capability-tree 的 market 清单测试在干净检出 @HEAD 上就是红的（既存失败，非本窗引入） |
 | medium | `cargo-audit-findings-triage` | 未开始 | 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf- |
@@ -78,6 +78,7 @@
 | medium | `core-all-targets-debt` | 未开始 | neotrix（core）的 --all-targets 存量已见 3 条、全量条数未测完 ⇒ 该 crate 暂保持 --lib 腿 |
 | medium | `decor-noise-r6-stock-debt` | 未开始 | R6「标记用文字」的存量装饰符号债 —— 干净检出 116 个文件带装饰符号（棘轮新增 0）⇒ 收口条件与分批口径 |
 | medium | `disk-usage-semantic-adoption` | 未开始 | 磁盘计量口径：落盘占用（calculate_disk_usage）要不要接管 size_bytes？—— 语义裁决，非纯重构 |
+| medium | `doc-pointer-drift-repo-wide` | 未开始 | 指针漂移的仓级存量：全仓 tracked Markdown 里约 2037 处指向不存在路径（多为计划文档里的历史设想）⇒ 需分流处置 |
 | medium | `domain-prefix-adjudication` | 未开始 | 节点 id 前缀与 domain 字段不同源 47 处 —— 裁决「以哪边为准」（门只防增长，不判对错） |
 | medium | `edgar-kb-ingest-wiring` | 未开始 | EDGAR 的 XBRL 事实抓取与 KB 入库路径已实现但零消费者（待接线） |
 | medium | `entry-crate-path-prefix-confusion` | 未开始 | entry/ 属二进制 crate ⇒ 引用 lib 层路径必须写 neotrix::（social.rs:16-17 已有明文规则）⇒ wiki.rs 违反致编译红 |
@@ -172,13 +173,8 @@
 
 | 层 | id | 标题 | 归属/裁决 | 出处 |
 |---|---|---|---|---|
-| 缺陷 | `P1-3` | capability_invoke 不执行能力本体，只做市场校验+计数+回执 | P1 | `docs/sessions/OPEN-DEFECTS.md` |
-| 缺陷 | `P2-10` | 商业许可阻断：例外条目 status: void | P2 | `docs/sessions/OPEN-DEFECTS.md` |
 | 缺陷 | `P2-11` | 能力市场无 API/UI；KB namespace/sensitivity → ring_inner 结果层门未接 | P2 | `docs/sessions/OPEN-DEFECTS.md` |
-| 缺陷 | `P2-12` | UI 门存在既有失败；macOS 截图受屏幕录制权限阻塞（AX 验证可用） | P2 | `docs/sessions/OPEN-DEFECTS.md` |
-| 缺陷 | `P1-13` | 测试隔离缺陷：单独跑 PASS、全量跑 FAIL | P1 补充（本轮新发现） | `docs/sessions/OPEN-DEFECTS.md` |
-| 缺陷 | `N1` | N1 集成测试被禁用 | 排期未列 | `docs/sessions/OPEN-DEFECTS.md` |
-| 缺陷 | `N3` | N3 残留 77 行装饰星号 | 已接门nt-no-star-noise.sh | `docs/sessions/OPEN-DEFECTS.md` |
+| 缺陷 | `N1` | N1 集成测试被禁用（.disabled） | 排期未列；integration-surface-burndown 不覆盖它（该 | `docs/sessions/OPEN-DEFECTS.md` |
 | 排期 | `A1` | A1 CI 幻影门 · A2 未编译代码可见 | 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` |
 | 排期 | `A3` | A3 = N-3 test 账本棘轮 | 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` |
 | 排期 | `B1` | B1 门可满足性元门 · B2 env 指纹 · B3 证伪门 · B4 maturity 降级 | 批次 B（测量面） | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` |
@@ -300,7 +296,7 @@
 
 | 源 | 在 | 字节 |
 |---|---|---:|
-| `TODO.yml` | 是 | 239596 |
-| `docs/sessions/OPEN-DEFECTS.md` | 是 | 17736 |
+| `TODO.yml` | 是 | 242006 |
+| `docs/sessions/OPEN-DEFECTS.md` | 是 | 27836 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |

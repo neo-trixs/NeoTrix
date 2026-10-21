@@ -1,7 +1,7 @@
 # 未解决任务总清单（去重 + 前提核验）— 2026-09-28
 
 > **本文是唯一权威任务台账。** 汇总自 9 份 `docs/sessions/handoff-*.md`（8 窗口）
-> + `docs/architecture/BATCH-FIX-CHECKLIST-2026-09-28.md` + `TODO.md`，
+> + `docs/architecture/misc/batch/BATCH-FIX-CHECKLIST-2026-09-28.md` + `TODO.md`，
 > **逐条去重并标注前提核验状态**。
 >
 > **方法论约束**（见 `LESSONS-20260928-fresh-checkout.md`）：

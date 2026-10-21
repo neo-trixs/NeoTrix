@@ -85,6 +85,14 @@ jobs:
       # 审计本身是快照（带 HEAD sha 与脏文件数），不作为阻断判据。
       - name: "Architecture audit self-test (green/red/blocked/missing verdicts must each be right)"
         run: python3 plugins/scripts/ops/nt_arch_audit.py --selftest
+      # 2026-10-21：文档指针门（正典/导航文档集里指向仓内文件的路径必须真实存在）。
+      # 为什么进 CI：2026-10-21 实测重构后留下 24 处失效指针（AGENTS.md / README.md /
+      # RUST-STANDARDS.md 等「第一阅读路径」上）⇒ 手工修完还会再漂，必须机检。
+      # 扫描面刻意收窄到正典文档集（全仓扫实测 2037 处，多为计划文档里的历史设想 ⇒ 宽门框=误报机器）。
+      - name: "Doc pointer gate self-test (dead pointer must go red, historical quote must not)"
+        run: python3 plugins/scripts/ops/nt_doc_pointer_gate.py --selftest
+      - name: "Doc pointer gate (canonical docs must not contain dead repo paths)"
+        run: python3 plugins/scripts/ops/nt_doc_pointer_gate.py --strict
 
   check:
     runs-on: ${{ matrix.os }}

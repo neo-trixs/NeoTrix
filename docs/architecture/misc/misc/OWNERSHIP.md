@@ -6,7 +6,7 @@
 > **「导出 ≠ 调用」已错过 4 次**：`CapabilityRegistry` ×4 份 · `SearchResult` ×9 份 ·
 > 三个决策引擎 · **JEV（本次方向相反：它是活的）**。
 >
-> 配套：`.neotrix/layer-map.json`（层归属）· `BATCH-FIX-CHECKLIST-2026-09-28.md`（执行顺序）。
+> 配套：`.neotrix/layer-map.json`（层归属）· `docs/architecture/misc/batch/BATCH-FIX-CHECKLIST-2026-09-28.md`（执行顺序）。
 
 ---
 

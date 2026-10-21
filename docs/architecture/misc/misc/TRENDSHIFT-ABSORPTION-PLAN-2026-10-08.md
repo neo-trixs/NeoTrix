@@ -34,7 +34,7 @@
 | 段 | 动作 | 产物 | 验证 |
 |---|---|---|---|
 | 0 信号初筛 | 复核 §0 表（raw 许可 + API stars） | 修订 §0 | 每行可追溯 |
-| 1 零克隆取源 | 对 🟢+🟡 各源 raw README 抓词群 | `docs/notes/absorption-2026-10-08-trendshift.md` | 0 BLOCKED |
+| 1 零克隆取源 | 对 🟢+🟡 各源 raw README 抓词群 | 抓词底稿（**已清理，未落仓**）→ 对应批次记录见 `docs/architecture/absorption/` | 0 BLOCKED |
 | 2 熔炼成束 | 复用 `context_bundle()` 原语 | 单上下文工件 | — |
 | 3 化为已有 | 落既有模块；零新建平行模块 | 四字段矩阵 | 与 34 源批次同构 |
 | 4 落账 | KB `absorb-node` 入库 + 本方案升级为批次入库件 | `ABSORPTION-BATCH-TRENDSHIFT-2026-10-08.md` | SQL 对账 |
@@ -53,7 +53,7 @@ python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src  # 0 条才继续
 | 步 | 命令 | 说明 |
 |---|---|---|
 | 1 | `python3 plugins/scripts/ops/nt_mapgen.py` | 重建 `.project-map/codemap.json`（15MB 全域索引） |
-| 2 | `python3 plugins/scripts/ops/nt_topology.py` | 重写 `docs/architecture/CODE-TOPOLOGY.md`（四维拓扑） |
+| 2 | `python3 plugins/scripts/ops/nt_topology.py` | 重写 `docs/architecture/misc/misc/CODE-TOPOLOGY.md`（四维拓扑） |
 | 3 | `python3 plugins/scripts/ops/nt_map_reconcile.py` | 断言核对（35 条不得 violated） |
 | 4 | `bash plugins/scripts/ops/nt-registry-determinism.sh` | 能力注册 5 进程逐字节一致 |
 | 5 | `bash plugins/scripts/check-feature-gates.sh --quick` | feature 门控 |

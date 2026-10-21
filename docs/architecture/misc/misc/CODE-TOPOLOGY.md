@@ -19,7 +19,7 @@
 >
 > 上一版此处断言「8 个模块已全部显式登记 ⇒ 盲区已关」，**该断言已删除**：
 > 本生成器无法验证「是否全部登记」，却把它写成结论。物理并成一棵目录的
-> B 方案进度见 `docs/architecture/DIR-REMEDY-2026-09-28.md`。
+> B 方案进度见 `docs/architecture/misc/directory/DIR-REMEDY-2026-09-28.md`。
 
 | 树 | 文件 | 行数 | 占比 | |
 |---|---:|---:|---:|---|
@@ -326,7 +326,7 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 ## 维度 6 · 运行时语义（手写段，2026-10-08）
 
 > ✅ 本节已被 `nt_topology.py` 手写段保留区保护（`<!-- MANUAL-BEGIN/END -->`），重跑不再丢失。
-> 正文源文档：`docs/architecture/ABSORPTION-TODOS-DEV-2026-10-08.md` §3。
+> 正文源文档：`docs/architecture/absorption/ABSORPTION-TODOS-DEV-2026-10-08.md` §3。
 
 todos.dev 的「任务→agent→worktree→进度可视化」四元组是本地图的运行时语义：
 

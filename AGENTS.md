@@ -26,7 +26,7 @@
 
 ### §4.2 目录 / 命名 / facade（代码面引用此锚点）
 
-- 分层 `l0_substrate`→`l6_meta`，模块名一律 `nt_` 前缀；层归属真源 `.neotrix/layer-map.json`，裁决表 `docs/architecture/OWNERSHIP.md`。
+- 分层 `l0_substrate`→`l6_meta`，模块名一律 `nt_` 前缀；层归属真源 `.neotrix/layer-map.json`，裁决表 `docs/architecture/misc/misc/OWNERSHIP.md`。
 - **改跨层引用的唯一合法通道是「消费方自己那层」的 facade**；走目标层 facade 无效（`neotrix::{A,B}` 不匹配 `mod::Name` 搜索式，2026-09-30 据此删掉活代码）。
 - ⛔ `neotrix-core/src/neotrix/` 曾是**不参与 L0–L6 的第二棵树**（2026-09-28 实测 129 文件，完全逃过 `check-layer-deps.sh`）；2026-09-30 B 方案回流后**仅剩 1 个 re-export 门面**（`mod.rs`，40 行，真身已迁至 L0–L6 各层）。`nt_jev` + `nt_crystal_core` 仍是**活路径**（L1 有 6 个消费者），**勿当死代码删** ——「导出 ≠ 调用」已错过 3 次。详见 `DIR-REMEDY-2026-09-28.md §2.5`。
 - ⚠️ **同名 ≠ 同一符号**（换错了 `cargo check` 不报错）；门**分不清字符串字面量**；批量改道须自查有无改到注释行。详见 `RUST-STANDARDS.md §17`。
@@ -89,12 +89,12 @@
 
 | 主题 | 正典 |
 |---|---|
-| **唯一排期真源** | `FINAL-ROADMAP-2026-09-29.md` · 特性级 `FEATURE-MAP-TASKS-2026-09-29.md` · 待办 `TODO.yml` |
+| **唯一排期真源** | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` · 特性级 `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` · 待办 `TODO.yml` |
 | **吸收引文纪律** | 2026-10-21 立规：深吸收**当场**把逐条引文（外部文件:行 + 许可 + 我方落点 file:line）写进 `docs/architecture/absorption/` 的**仓内**文档，⛔ 不留在 `docs/notes/`（实测：ts 批次 221 行引文底稿在清理 `notes/` 时被误删且**不可复原** ⇒ 映射复核只能验到「文件层」，符号级 EXTRACTED/INFERRED 永远对不上账）。吸收文档须含「证据/引文」段，门：`plugins/scripts/ops/nt_absorption_evidence_gate.py`（有引文段 + 逐条 file:line/URL + 落点文件存在） |
 | **外部吸收** | 规则唯一源 `docs/standards/NEOTRIX-STD-1.0.md` NTS-B10（含 B10.1 URL-only 入参 / B10.2 熔炼化为已有 / B10.3 前置门降级为分流 / B10.4 记录真伪是唯一硬停）· 操作面 `plugins/skills/external-absorption/SKILL.md`「URL-only 熔炼模式」（2026-10-13 勘误：旧指针 `skills/external-absorption/` 缺 `plugins/` 前缀，实测不存在）。⛔ 许可核实主路径 = `raw.githubusercontent.com`，不是 API（匿名 API 403 会把 4/18 误判为不可用）。⛔ **「化为已有」的判定脚本 `kb_batch_absorb.py`/`absorb_to_capability.py` 实测已不存在** ⇒ 逐条读代码 grounding，禁止凭关键词猜（无名小仓误映射率 68%）。批次记录：`ABSORPTION-BATCH-18-MEMORY-2026-10-07.md`（**72 强化 : 14 新增**，含 2 条 AGPL / 1 非商用 / 1 无 LICENSE）· `ABSORPTION-GITHUB-SKILL-FORGE-2026-10-07.md`（5 条全强化）。更早：`ABSORPTION-AGENT-ARCH-2026-09-28.md`（8 源）+ `…ARCH2-2026-09-29.md`（30 源）+ `BATCH-FIX-2026-09-29.md` · `ABSORPTION-AI-NATIVE-SDLC-2026-10-06.md` |
 | **方法论教训** | `LESSONS-*.md` **12 档，按主题挑读，勿只读最新**。⭐⭐⭐ **别只读档：`RUST-STANDARDS.md §17.11`「取证粒度纪律」才是收工必翻的那一份**（R-GRAN-1 读函数体≠读调用点 / -2 数量必须附复跑命令+甄别说明 / ⭐-3 自研判据首版不得采信，**报 PASS 比报东西更危险** / -4 凭印象写的路径·签名·行号须同批核实 / -5 判据变更后数量变化不得用方向判好坏）。⭐⭐ 纪律散在 12 档里**拦不住人**——L1（看签名翻车）与 L9（绿≠有效）在 `LESSONS-20260929-checked-is-not-verified.md` 里已写过，仍各踩一次，故清单已搬进 `RUST-STANDARDS.md §17.11`。取证实录见 `LESSONS-2026-10-09-assertion-granularity.md`。⭐⭐ **外部 CLI 接入 / 共享工作树并发类见 `LESSONS-2026-10-08-cli-plugin-and-shared-index.md`（L1 ⭐**显示层加装饰而解析层不剥 ⇒「照抄屏幕」永远不成立** / L2 硬编码**资源标识**会漂移而结构门全都管不到 / L3 并发下**编译告警可能是中间态**（mtime < 60s ⇒ 不是缺陷）/ L4 编译器说 FAILED 先分清断言错还是实现错 / L5 断言互相矛盾时**消除输入歧义**而非二选一 / L6 `--lib` 绿 ≠ bin 绿 / L7 设置里的开关可能被**构建期常量短路**成死开关 / L8「他窗 WIP」的归因本身需要取证 / L9 ⭐`--only` 挡不住别人把你扫进他的 commit，**提交后必须 `git log -S` 自查归属** / L10 并行任务里立论会被同批修法改写 / ⭐L11 **管道的 `$?` 是最后一个命令的**，要门的退出码就⛔别接管道（`tail` 恒 0 ⇒ 门永远看起来是绿的））**。**吸收/开门/审计类见 `LESSONS-2026-10-07-open-gate-record-truth.md`（L1 门可宽门框必须实 / L2 许可核实主路径是 raw 非 API / L3「新增」占比畸高先怀疑检索不全 / L4 卡位不可从单行括注推断 / L5 门只扫 root-doc 故 skills/ 内脚本失效零敏感 / L6 零读点≠能力已建成 / L7 本机 rg 会吞标识符 / ⭐⭐L8 **绿色≠有效**：一条保证须同时满足「能被触发 + 被消费为门 + 抑制器不遮视野」）**。纪律类见 `LESSONS-2026-09-24.md` §五（R36–R46：反引号当命令执行 / 门干跑有副作用 / `--only` 按路径取 diff / 全角标点吃字节 / 门记录声称已做而实现从未入库） |
 | **真窗操控/取证** | `plugins/skills/dev-tools/real-window-probe/SKILL.md`（2026-10-18 立）— 判据（动作自证/焦点原子/截图与 z-order 无关/三面对账）+ 配方（winlist/内容截图 `-l`/raise-click/cliclick 真鼠标/原子键盘/原生对话框/ledger 对账）；案例实录见 `docs/sessions/2026-10/handoff-cdp-wiring-2026-10-17.md`「补充四」 |
-| **已废止索引** | `docs/architecture/DEPRECATED-DOC-INDEX-2026-10-09.md` — 30+ 份已被取代文档的可检索清单。**读到看着旧的文档先查这里** |
+| **已废止索引** | `docs/architecture/retired/DEPRECATED-DOC-INDEX-2026-10-09.md` — 30+ 份已被取代文档的可检索清单。**读到看着旧的文档先查这里** |
 | 模块拓扑 | `DIR-AUDIT-2026-09-27.md`（16 包依赖图 + 8 类重复类型）· **目录解法** `DIR-REMEDY-2026-09-28.md` · 文档规范 `DOCUMENTATION-MAP.md` · 代码面 `CODE-TOPOLOGY.md` · 缺口诊断 `CAPABILITY-GAP-2026-09-30.md` |
 | 本地模型 | `LOCAL-LLAMA-2026-09-28.md`（权重 gitignored，删了只能重下；启动必须带 `--jinja --reasoning off --ctx-size <N>`，否则 Qwen3.5 系「装完开不了话」） |
 | 语言分工 | `ADR-RUST-PYTHON-SEAM-2026-10-15.md`（**已接受**：Rust 做核 / Python stdlib 做能力脚本 / Shell 只做 30 行内门；新增 bin 须 ≥2 生产调用方证据；Bun/Go/Zig/BAML 均已裁决并附改判条件，不重议） |

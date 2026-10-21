@@ -97,7 +97,7 @@ docs/
     ├── ROADMAP-*.md          # 规约；⛔ 现实偏差：现存命名带日期后缀（ROADMAP-{scope}-YYYY-MM-DD.md）
     └── README.md             # ⛔ 2026-09-29 起为空目录占位：原 2 份 09-20 路线图已归档至
                               #    docs/architecture/_superseded/2-PLANS/（git mv，零删除）。
-                              #    排期正典是 docs/architecture/FINAL-ROADMAP-2026-09-29.md
+                              #    排期正典是 docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
 ```text
 
 **规则**:

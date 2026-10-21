@@ -22,26 +22,26 @@
 
 | 文档 | 废止依据 |
 |---|---|
-| `docs/architecture/EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md` | AGENTS §6.3「⛔ 勿读、勿实现」 |
-| `docs/architecture/EVOLUTION-ROADMAP-CODE-NODES-2026-09-29.md` | 同上（两份同一 commit `b721a277`） |
-| `architecture/ARCHITECTURE.md` §1–§12 | 被**同文件 §13** 推翻 ⇒ 只读 §13 起 |
+| `docs/architecture/evolution/EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md` | AGENTS §6.3「⛔ 勿读、勿实现」 |
+| `docs/architecture/evolution/EVOLUTION-ROADMAP-CODE-NODES-2026-09-29.md` | 同上（两份同一 commit `b721a277`） |
+| `docs/architecture/misc/misc/ARCHITECTURE.md` §1–§12 | 被**同文件 §13** 推翻 ⇒ 只读 §13 起 |
 
 ## B 类 · 已被带日期的继任者取代
 
 | 文档 | 继任者 |
 |---|---|
-| `docs/architecture/TODO.md`（2026-10-06） | `FOLLOWUP-TASKS-2026-10-09.md` + `AGENTS.md §0` 决策树 |
-| `docs/architecture/IGNITION-CHECKLIST.md` | `FINAL-ROADMAP-2026-09-29.md` |
-| `docs/architecture/PHASE2-IMPLEMENTATION-DISPATCHER.md` | 同上 |
-| `docs/architecture/FIVE-ENTITY-TASK-CHECKLIST.md` | 同上 |
-| `docs/architecture/BATCH-FIX-CHECKLIST-2026-09-28.md` | `TODO.md:1332` 记为已合并 |
-| `docs/architecture/DECISIONS-REQUIRED-2026-09-29.md` | `DEBT-LEDGER §757 裁决` |
-| `docs/architecture/NEOTRIX-IMPLEMENTATION-ROADMAP.md` | `FINAL-ROADMAP-2026-09-29.md` |
-| `docs/architecture/GAME-ROADMAP-2026-09-24.md` | `NT-GAME-CONVERGENCE-2026-10-06.md` |
-| `docs/architecture/EVOLUTION-EXPERIMENT-DEBT-2026-09-29.md` | `FOLLOWUP-TASKS-2026-10-09.md` |
-| `docs/architecture/LINGEE-INSPIRED-EVOLUTION-ROADMAP.md` | `EVOLUTION-EXPERIMENT-DEBT` → 本表 |
-| `docs/architecture/EMERGENCE-ROADMAP-2026-10-03.md` | `FOLLOWUP-TASKS-2026-10-09.md` |
-| `docs/architecture/FOLLOWUP-TASKS-2026-10-06.md` | `FOLLOWUP-TASKS-2026-10-09.md` |
+| `docs/architecture/misc/misc/TODO.md`（2026-10-06） | `FOLLOWUP-TASKS-2026-10-09.md` + `AGENTS.md §0` 决策树 |
+| `docs/architecture/misc/roadmap/IGNITION-CHECKLIST.md` | `FINAL-ROADMAP-2026-09-29.md` |
+| `docs/architecture/misc/misc/PHASE2-IMPLEMENTATION-DISPATCHER.md` | 同上 |
+| `docs/architecture/five-entity/FIVE-ENTITY-TASK-CHECKLIST.md` | 同上 |
+| `docs/architecture/misc/batch/BATCH-FIX-CHECKLIST-2026-09-28.md` | `TODO.md:1332` 记为已合并 |
+| `docs/architecture/decision/DECISIONS-REQUIRED-2026-09-29.md` | `DEBT-LEDGER §757 裁决` |
+| `docs/architecture/core/NEOTRIX-IMPLEMENTATION-ROADMAP.md` | `FINAL-ROADMAP-2026-09-29.md` |
+| `docs/architecture/game/GAME-ROADMAP-2026-09-24.md` | `NT-GAME-CONVERGENCE-2026-10-06.md` |
+| `docs/architecture/evolution/EVOLUTION-EXPERIMENT-DEBT-2026-09-29.md` | `FOLLOWUP-TASKS-2026-10-09.md` |
+| `docs/architecture/misc/misc/LINGEE-INSPIRED-EVOLUTION-ROADMAP.md` | `EVOLUTION-EXPERIMENT-DEBT` → 本表 |
+| `docs/architecture/emergence/EMERGENCE-ROADMAP-2026-10-03.md` | `FOLLOWUP-TASKS-2026-10-09.md` |
+| `docs/architecture/followup/FOLLOWUP-TASKS-2026-10-06.md` | `FOLLOWUP-TASKS-2026-10-09.md` |
 
 ## C 类 · docs/sessions/ 里的 2026-09 下旬批量回填档（43 份）
 
@@ -66,7 +66,7 @@ spire-restore-20260923    test-debt-20260928          type-fusion-20260929
 ui-opt-20260927           loop-20250925（⚠️ 年份疑似笔误 2025）
 ```
 
-**继任者**：`docs/architecture/DIR-REMEDY-2026-09-28.md`、
+**继任者**：`docs/architecture/misc/directory/DIR-REMEDY-2026-09-28.md`、
 `ARCHITECTURE-MAP-ROADMAP-V2 §11`、`ARCHITECTURE.md §13`。
 
 ⚠️ **两处例外**（见 D 类）：`20260928-new-window-opening` 与 `20260928-consolidated`
@@ -92,9 +92,9 @@ ui-opt-20260927           loop-20250925（⚠️ 年份疑似笔误 2025）
 |---|---|
 | `docs/sessions/handoff-2026-10-0[5-9]-*.md` | 带日期、带证据、当月；`FOLLOWUP-TASKS-2026-10-09.md` 逐条复核过 |
 | `docs/sessions/handoff-20260928-*` 其余 | 见 D 类 —— 陈旧但被指定必读，取用方式受限而非禁用 |
-| `docs/architecture/FINAL-ROADMAP-2026-09-29.md` | 被 AGENTS §6 指定为排期真源 ⇒ 虽陈旧**不可废止**，只能订正（见 `FOLLOWUP-TASKS §3.3` T10） |
-| `docs/architecture/DEBT-LEDGER-2026-10-07.md` | 活账；个别条目陈旧但整体在维护 |
-| `docs/architecture/TODO.md`（根） | 活账；顶部区自声明作废，`:1065+` 仍活 |
+| `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 被 AGENTS §6 指定为排期真源 ⇒ 虽陈旧**不可废止**，只能订正（见 `FOLLOWUP-TASKS §3.3` T10） |
+| `docs/architecture/misc/misc/DEBT-LEDGER-2026-10-07.md` | 活账；个别条目陈旧但整体在维护 |
+| `docs/architecture/misc/misc/TODO.md`（根） | 活账；顶部区自声明作废，`:1065+` 仍活 |
 
 ---
 
@@ -103,9 +103,9 @@ ui-opt-20260927           loop-20250925（⚠️ 年份疑似笔误 2025）
 ```sh
 # 本表是否仍准确（文件名是否还在）
 git ls-files docs/architecture sessions | while read -r f; do :; done
-ls docs/architecture/EVOLUTION-ROADMAP-CODE-NODES-*.md   # 应存在（A 类已废止但文件保留）
+ls docs/architecture/evolution/EVOLUTION-ROADMAP-CODE-NODES-*.md   # 应存在（A 类已废止但文件保留）
 ls ARCHITECTURE.md 2>&1 | head -1                          # 应「不存在」⇒ 证明 FEATURE-MAP 那处路径确为笔误
-ls docs/architecture/ARCHITECTURE.md | head -1             # 真实位置
+ls docs/architecture/misc/misc/ARCHITECTURE.md | head -1             # 真实位置
 ```
 
 ## 变更纪律

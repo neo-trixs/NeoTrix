@@ -570,3 +570,8 @@ unified-tasks-check:
 # 跑仓内**既有**判据（不自造口径）⇒ 产出带 HEAD sha 与脏文件数的快照。
 arch-audit:
 	@python3 plugins/scripts/ops/nt_arch_audit.py
+
+# ── 文档指针门（2026-10-21 新增）──────────────────────────────────────────
+# 正典/导航文档集里的仓内路径必须真实存在（空根 ⇒ rc=2 判据未生效，不许当绿）。
+doc-pointers:
+	@python3 plugins/scripts/ops/nt_doc_pointer_gate.py --strict

@@ -9,7 +9,7 @@ meta:
   counts:
     audit_red: 3
     decisions_open: 9
-    defects_open: 7
+    defects_open: 2
     feature_open: 12
     handoff_candidates: 1258
     handoff_closed_skipped: 51
@@ -18,16 +18,16 @@ meta:
     handoff_unregistered: 1033
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 139
-    todo_total: 140
+    todo_pending: 140
+    todo_total: 141
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 239596
+  - bytes: 242006
     exists: true
     source: TODO.yml
-  - bytes: 17736
+  - bytes: 27836
     exists: true
     source: docs/sessions/OPEN-DEFECTS.md
   - bytes: 28322
@@ -36,7 +36,7 @@ meta:
   - bytes: 26206
     exists: true
     source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
-  union_size: 176
+  union_size: 172
 tasks:
   audit:
   - confidence: exact
@@ -190,35 +190,12 @@ tasks:
     uid: decide-feature-6
   defects:
   - confidence: exact
-    evidence: crates/neotrix-neobot/src/nt_agent.rs | 已核实（设计缺口） | trade 执行入口在 core L1，neobot 不依赖 core
-      ⇒ 循环依赖。刻意不编造假结果。接法 A/B/C 见 handoff-2026-10-06-capability-invoke.md §3
-    id: P1-3
-    links: []
-    loc: line 62
-    owner: P1
-    priority: unset
-    source: docs/sessions/OPEN-DEFECTS.md
-    status: open
-    tier: defect
-    title: capability_invoke 不执行能力本体，只做市场校验+计数+回执
-    uid: defect:P1-3
-  - confidence: exact
-    evidence: .neotrix/LICENSE-EXCEPTIONS.md | 未核实（本轮未读该文件现状） | ⛔ 不得改门规避
-    id: P2-10
-    links: []
-    loc: line 74
-    owner: P2
-    priority: unset
-    source: docs/sessions/OPEN-DEFECTS.md
-    status: open
-    tier: defect
-    title: '商业许可阻断：例外条目 status: void'
-    uid: defect:P2-10
-  - confidence: exact
-    evidence: 多处 | 未核实 | 承接自 handoff-2026-10-05-tui-wiring-and-six-defects.md 等，⛔ 动手前先复现
+    evidence: 多处 | 仍开（复核于 2026-10-21） | ① API/CLI 已修：GET /v1/capabilities + POST /v1/capabilities/invoke（真执行证据
+      config/capability_systems.toml:165、docs/sessions/2026-10/handoff-hot-reload-rollback-2026-10-20.md:238-242）＋
+      CLI neotrix capabilities（neotrix-core/src/entry/nt_capabilities.rs）＋ neobot 侧消费者（crates/neotri
     id: P2-11
     links: []
-    loc: line 75
+    loc: line 79
     owner: P2
     priority: unset
     source: docs/sessions/OPEN-DEFECTS.md
@@ -227,55 +204,17 @@ tasks:
     title: 能力市场无 API/UI；KB namespace/sensitivity → ring_inner 结果层门未接
     uid: defect:P2-11
   - confidence: exact
-    evidence: UI 相关 | 未核实 | ⛔ 复现前不要改门
-    id: P2-12
-    links: []
-    loc: line 76
-    owner: P2
-    priority: unset
-    source: docs/sessions/OPEN-DEFECTS.md
-    status: open
-    tier: defect
-    title: UI 门存在既有失败；macOS 截图受屏幕录制权限阻塞（AX 验证可用）
-    uid: defect:P2-12
-  - confidence: exact
-    evidence: neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_game.rs::tests::test_constellation_advance
-      | 已核实（2026-10-06） | 同一测试 cargo test -p neotrix --lib test_constellation_advance 2 passed，而全量 cargo
-      test -p neotrix --lib 记录它 FAILED ⇒ 跨测试状态污染，不是断言错。⚠️ 该文件当时有 -317 行未提交改动（他窗在途重构）⇒ 尚未定位污染源
-    id: P1-13
-    links: []
-    loc: line 100
-    owner: P1 补充（本轮新发现）
-    priority: unset
-    source: docs/sessions/OPEN-DEFECTS.md
-    status: open
-    tier: defect
-    title: 测试隔离缺陷：单独跑 PASS、全量跑 FAIL
-    uid: defect:P1-13
-  - confidence: exact
-    evidence: ✅ 可（启用前需确认为何禁用）
+    evidence: ✅ 可（禁用理由已写进文件头，剩 5 处 E0432 import 修复 + 签名核对 + 去后缀）
     id: N1
     links: []
     loc: '### 待处理 映射表'
-    owner: 排期未列
+    owner: 排期未列；integration-surface-burndown 不覆盖它（该票枚举的是已编译的测试面，本文件从不参与编译）
     priority: unset
     source: docs/sessions/OPEN-DEFECTS.md
     status: open
     tier: defect
-    title: N1 集成测试被禁用
+    title: N1 集成测试被禁用（.disabled）
     uid: defect:N1
-  - confidence: exact
-    evidence: 🟡 需CI/合并时由门拦
-    id: N3
-    links: []
-    loc: '### 待处理 映射表'
-    owner: 已接门nt-no-star-noise.sh
-    priority: unset
-    source: docs/sessions/OPEN-DEFECTS.md
-    status: open
-    tier: defect
-    title: N3 残留 77 行装饰星号
-    uid: defect:N3
   features:
   - confidence: exact
     evidence: awesome-dsh-plugin | check-ci-refs.sh | 已完成 | ✅
@@ -2486,21 +2425,6 @@ tasks:
     title: 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）—— 生成物 + 门 + 未入账分诊队列
     uid: todo:unified-task-registry
   - confidence: exact
-    evidence: 2026-10-21 本窗实测：AGENTS.md「Key Locations」表写「唯一排期真源 = `FINAL-ROADMAP-2026-09-29.md` · `FEATURE-MAP-TASKS-2026-09-29.md`」，而该表的约定是「裸文件名默认指根目录」⇒
-      **两个文件在根目录不存在**（ls 实测 No such file or directory）⇒ 真身在 docs/architecture/misc/roadmap/。docs/sessions/OPEN-DEFECTS.md
-      的总账表也按旧路径引用（影响「去重说明」里的口径核验）。**修法**：AGENTS.md 两处改全路径（或加「见 docs/architecture/misc/roadmap/」一句）；OPEN-DEFECTS.md
-      同步。⛔ 未擅自改 AGENTS.md（宪法文件，多窗在改 ⇒ 需与在
-    id: agents-pointer-drift-roadmap-path
-    links: []
-    loc: '- id: agents-pointer-drift-roadmap-path'
-    owner: 台账（TODO.yml）
-    priority: medium
-    source: TODO.yml
-    status: pending
-    tier: todo
-    title: 指针漂移：AGENTS.md 与 OPEN-DEFECTS.md 指向根目录的 FINAL-ROADMAP/FEATURE-MAP-TASKS，实际已迁到 docs/architecture/misc/roadmap/
-    uid: todo:agents-pointer-drift-roadmap-path
-  - confidence: exact
     evidence: 2026-10-21 本窗实测（统一清单生成时读出）：该文件的「总账」表自述「22 条（已修/已处置 15 / 待处理 7）（2026-10-08 对账）」、「待处理」小节标题写「2026-10-08
       对账：P1-4/P1-5/P1-6/P2-8/C1~C5 已关闭」⇒ 与磁盘现状一致（生成器按明细表状态列解析出**未关闭 7 条**：P1-3 / P1-13 / P2-10 / P2-11
       / P2-12 / N1 / N3）✔ 口径自洽。但**该文件是 15 天前的快照**，期间仓内变化很大（台账已从 34 条长到 132 条）⇒ 这 7 条里哪些已被别的窗口修掉、哪些已进台账、哪些已失效，**无人对账**。**完成定义**：逐条核实现状（已修
@@ -2606,6 +2530,36 @@ tasks:
     tier: todo
     title: 门覆盖元门的盲区：仓内 352 个脚本里只有 59 个登记进索引 ⇒ 未登记的门（如 nt_plugin_register.py）元门根本看不见
     uid: todo:task-index-blindspot-unregistered-gates
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测（新建的文档指针门插件/scripts/ops/nt_doc_pointer_gate.py 扫全仓口径）：仓内 tracked Markdown
+      1144 份里，指向不存在仓内路径的引用约 **2037 处**（含重复计数），大头是**计划/设想文档里的历史路径**（例 .neotrix/implementation-plan.md 指向重构前的
+      neotrix-core/src/unified/**，.neotrix/LICENSE-EXCEPTIONS.md 指向旧 scripts/check-license.sh）⇒ ⛔ 这些**不是**活指针（读了不会照着走）⇒
+      故本窗的门**刻意只扫正典/导航文档集**（8 份：AGENTS.md / README.md / DOCUMENTATION-MAP.md / RUST-STANDARDS.md / CO
+    id: doc-pointer-drift-repo-wide
+    links: []
+    loc: '- id: doc-pointer-drift-repo-wide'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 指针漂移的仓级存量：全仓 tracked Markdown 里约 2037 处指向不存在路径（多为计划文档里的历史设想）⇒ 需分流处置
+    uid: todo:doc-pointer-drift-repo-wide
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测（修完 33 处带前缀死链后的残余）：仓内还有 54 处「裸名指针」 —— 引用处只写文件名（如 AGENTS.md 里的 LESSONS-*.md
+      / CODE-TOPOLOGY.md / CAPABILITY-GAP-2026-09-30.md、docs/architecture/misc/misc/README.md 的 15 条、RUST-STANDARDS.md
+      的 4 条、废止索引的 3 条），而这些文件在重构后落到不同子目录 ⇒ 裸名没有前缀可替换 ⇒ 必须逐条判定归属目录才能写成完整路径。**完成定义**：① 逐条判定归属目录 ② 写成完整路径
+      ③ 新建的文档指针门（plugins/scripts/ops/nt_doc_pointer_gate.py）扩展到能判裸名（否则这 54 处仍无判据）⇒ 两道口径合流。⛔ 不得用批量替换处理（同名≠同一
+    id: bare-name-pointer-attribution
+    links: []
+    loc: '- id: bare-name-pointer-attribution'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 裸名指针归属：54 处引用只写文件名不写路径（重构后落到 22 个子目录）⇒ 需逐条判定归属目录才能写成完整路径
+    uid: todo:bare-name-pointer-attribution
 triage_queue:
   items:
   - confidence: candidate
