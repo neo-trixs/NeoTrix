@@ -1808,3 +1808,44 @@ check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 
 5. **本窗未跑 core lib 的完整验证**（`cargo test -p neotrix --lib` 由子代理跑过：14722 passed /
    **2 failed**，两条失败他归因于他窗提交 `5033d7ab9`/`a10209f41`/`26ed8fbe3` ⇒ 本窗**未独立复核**，
    交棒时按「未核实」记）。
+
+### 27.7 补记：acp-server 收敛落地 ⇒ **F1 全线闭合**（子代理产出 ＋ 主代理独立复核）
+
+子代理把「acp-server」的两处实现收敛为一处：ACP 方法表 ＋ stdio 入口 ＋ 进程级共享 agent
+只留在 `crates/neotrix-neobot/src/nt_acp.rs`；core 侧 `nt_io_neocodex/acp.rs` 改成**薄适配**
+（只做形状搬运：请求 → JSON-RPC 行 → 真实现 → 响应帧），**公开面冻结**（签名/可见性/类型/
+导出符号名一个都没改 ⇒ 因为 `nt_io_neocodex/mod.rs` 是他窗在飞文件）。
+依赖方向 core → neobot 本就成立（`neotrix-core/Cargo.toml` 已依赖 `neotrix-neobot`）⇒ 无新增依赖。
+
+**主代理独立复核**（干净检出 @HEAD ＋ 打该补丁）：
+
+| 判据 | 结果 |
+|---|---|
+| `nt_capability_duplication.py` | **rc=0**（acp-server 记 1 个实现文件；另两条能力各 1 处 ⇒ 全绿） |
+| 同门 `--selftest` | rc=0（25 态） |
+| `cargo check -p neotrix-neobot --lib` | rc=0 |
+| `cargo check -p neotrix --lib` | **rc=0**（3m44s） |
+
+⇒ 能力重复门从「恒红」转绿 ⇒ 下一笔把它接进 CI（`--strict` 硬门）⇒ **F1 全线闭合**。
+
+**2026-10-21 新立的六道门，现在的接线状态**：
+
+| 门 | CI 形态 | 备注 |
+|---|---|---|
+| check-neocode-readout.sh | `--strict` 硬门 | 干净检出 @HEAD rc=0 |
+| check-test-registration.sh | `--strict` 硬门 | 干净检出 @HEAD rc=0 |
+| check-toolchain-pin.sh | `--strict` 硬门 | 立门当日抓到 3 处真缺口 ⇒ 修完 violations=0 |
+| check-capability-duplication.sh | `--strict` 硬门 | 收敛后 rc=0 |
+| check-clippy-coverage.sh | **advisory**（不带 `--strict`） | 如实报出 capability-tree 未进腿 ⇒ 待其入腿后改硬门 |
+| check-clippy-baseline.sh | 暂不接 | 12 个已入腿 crate 存量为 0 ⇒ CI 的 `-D warnings` 硬腿比它更严 ⇒ 边际价值小；且要真跑 cargo、基线在 macOS 上录 ⇒ 跨平台 lint 集合差异会让它假红 |
+
+### 27.8 ⛔ 第二次**提交夹带**（同一机制，第二次复现）
+
+`3227f2671`（能力重复门接 CI）用 `git commit --only` 提交 `ci.yml` 时，**再次**夹带了
+他窗未提交的 `Discipline-marker integrity gate` 步。
+⇒ 与 §27.5 同机制（`--only` 取工作树内容 ＋ `ci.yml` 是共享热文件），
+⇒ 两次**内容都完整无损**（他窗的改动仍在 HEAD 里、`ci.yml` 解析 OK、jobs 数正确），
+只是**归属被混在一起** ⇒ 同样按 AGENTS.md 取**说明**路径。
+⇒ 两条活样本已补进 TODO `commit-attribution-gate` 的证据（那正是治这个病的门，另一窗登记）。
+⇒ **给下一窗的提醒**：`ci.yml` 是共享热文件 ⇒ 改它之前先 `git diff` 看有没有他窗的未提交改动；
+若有 ⇒ 要么把自己的 hunk 做成补丁只入索引，要么在提交信息里写明夹带了什么。
