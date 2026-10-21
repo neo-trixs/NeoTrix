@@ -1422,6 +1422,15 @@ items:
     另：动作空间仍以 CSS selector 为输入（types.rs:14 `Click { selector }`）⇒ 模型输出仍会变成 selector。
     验收：动作可只接元素表下标（`L<n>` / `F<fi>#<li>`）并经 bind() 复核；未在表内的目标被拒。
     成本：中（先出清单再分批接，见 DIRECTION-RECOMMENDATIONS §5）。
+    【2026-10-21 晚 并行执行轮：批次 1 已完成 ＋ 后续 4 批次触发条件】批次 1（表外 id 硬校验）已落地：
+    nt_snapshot.rs 的 `resolve()` 改 `Result<String, ResolveError>`（`MalformedId` / `UnknownId`），
+    隔离夹具 11 passed；变异摘成回显 ⇒ 5 failed/6 passed（不是空门）；crate 级 check 0 error 指向本目录。
+    后续批次（**触发条件**见 docs/architecture/BROWSER-ACTION-SPACE-INVENTORY-2026-10-21.md §5/§6）：
+    批次 2 目标寻址主链（9 条动作改收 target_id，需允许改 engine/nt_{cdp,http,session}.rs）·
+    批次 3 值类收紧（SelectOption 值闭集 / Navigate URL 限定表内 href / Press 按键闭集 / 超时上限）·
+    批次 4 模型面收缩（ExecuteJs 出模型 schema、selector 字段退役改 target_id+snapshot_seq）·
+    另档：SaveState/LoadState/Download/Upload 的**路径沙箱**（不是动作寻址问题）。
+    另注：17 条动作生产侧零构造点（rg_reliable.py 对照探针 trusted=True 复核过）⇒ 改动作形状零破坏面。
 - id: experience-hub-zero-consumer
   title: 记忆索引（hub）零消费者 ⇒ 「会话开始注入索引」未接线，且记忆有用性未计量（MemCurrent 缺口）
   status: pending
