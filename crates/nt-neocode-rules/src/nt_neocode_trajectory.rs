@@ -148,7 +148,7 @@ pub fn failed_indices(rows: &[TraceRow]) -> Vec<usize> {
 
 /// 上一个失败点（`[`）。无 ⇒ `None`（含 `idx == 0` 与空表）。
 pub fn prev_failed(rows: &[TraceRow], idx: usize) -> Option<usize> {
-    failed_indices(rows).into_iter().filter(|&i| i < idx).last()
+    failed_indices(rows).into_iter().rfind(|&i| i < idx)
 }
 
 /// 下一个失败点（`]`）。无 ⇒ `None`（含尾部与空表）。

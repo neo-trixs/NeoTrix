@@ -121,7 +121,7 @@ pub fn parse_line(line: &str) -> Result<LineOutcome, SourceError> {
             .get("compactMetadata")
             .and_then(|m| m.get("summary"))
             .and_then(Value::as_str)
-            .or_else(|| subtype)
+            .or(subtype)
             .unwrap_or("compact_boundary")
             .to_string();
         return Ok(LineOutcome::Turn(Turn::Compaction(summary)));

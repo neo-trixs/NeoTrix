@@ -67,6 +67,9 @@ impl FocusRing {
     }
 
     /// 向下/下一个（**循环**）。空环 ⇒ 不变。
+    // 单点 allow ＋ 理由：本方法返回**环内下标**（`usize`），不是 `Iterator::Item`（`Option<_>`）
+    // ⇒ 实现 `Iterator` 会改语义（且要动 core 侧调用点）⇒ 故只豁免命名提示。
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> usize {
         if self.slots.is_empty() {
             return self.focus;

@@ -237,7 +237,7 @@ pub fn merge_items(
     all.extend_from_slice(draft);
     all.extend_from_slice(transcript);
     all.extend_from_slice(session);
-    all.sort_by(|a, b| (a.source, a.ord).cmp(&(b.source, b.ord)));
+    all.sort_by_key(|a| (a.source, a.ord));
     let mut seen = std::collections::HashSet::new();
     all.retain(|it| seen.insert(it.path.clone()));
     all

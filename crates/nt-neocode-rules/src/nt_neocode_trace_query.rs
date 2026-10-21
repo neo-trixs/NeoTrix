@@ -250,10 +250,13 @@ pub enum HotspotSort {
     Tokens,
 }
 
+/// 热点聚合的累加元组（`count, bytes, hits, ...`）—— 抽成别名以免内联元组过复杂。
+type HotspotAgg = (usize, u64, u64, usize, u64, u64);
+
 /// 聚合热点（保首次出现序，排序由调用方选）。
 pub fn hotspots(rows: &[TraceRow]) -> Vec<Hotspot> {
     let mut order: Vec<(TraceKind, String)> = Vec::new();
-    let mut map: std::collections::HashMap<(TraceKind, String), (usize, u64, u64, usize, u64, u64)> =
+    let mut map: std::collections::HashMap<(TraceKind, String), HotspotAgg> =
         std::collections::HashMap::new();
     for (i, r) in rows.iter().enumerate() {
         let key = (r.kind, r.label.clone());

@@ -251,7 +251,8 @@ pub fn agents_with_conversations(refs: &[ForeignRef]) -> Vec<(AgentKind, usize)>
     }
     let mut out: Vec<(AgentKind, usize)> = counts.into_iter().collect();
     // 按数量降序，同数量按 AgentKind 的 Ord 升序（BTreeMap 已保证）⇒ 输出稳定
-    out.sort_by(|a, b| b.1.cmp(&a.1));
+    // 降序 ⇒ `sort_by_key(Reverse)`（稳定排序 ⇒ 同数量时保留原序，与旧写法等价）
+    out.sort_by_key(|b| std::cmp::Reverse(b.1));
     out
 }
 

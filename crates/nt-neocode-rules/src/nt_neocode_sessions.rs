@@ -76,7 +76,8 @@ pub fn filter_sessions<'a>(rows: &'a [SessionRow], query: &str) -> Vec<&'a Sessi
 /// 最近优先排序（`last_active` 倒序；pinned 不提权 —— 排序只按时间，
 /// 钉住只影响过滤可见性，两权分离）。
 pub fn sort_newest_first(rows: &mut [SessionRow]) {
-    rows.sort_by(|a, b| b.last_active.cmp(&a.last_active));
+    // 降序 ⇒ `sort_by_key(Reverse)`（稳定排序 ⇒ 同时间时保留原序，与旧写法等价）
+    rows.sort_by_key(|r| std::cmp::Reverse(r.last_active));
 }
 
 #[cfg(test)]

@@ -145,7 +145,7 @@ pub enum Delivery {
 /// | 是 | CtrlEnter | * | `InterruptAndDeliver` |
 /// | * | 其它 | * | `Ignore`（交回调用方） |
 pub fn decide(is_running: bool, key: Key, input: &str, cmd_table: &[&str]) -> Delivery {
-    let cmd = is_command(input) && cmd_table.contains(&input.trim_start().split_whitespace().next().unwrap_or(""));
+    let cmd = is_command(input) && cmd_table.contains(&input.split_whitespace().next().unwrap_or(""));
     let skill = !cmd && is_skill_gesture(input, cmd_table);
 
     if !is_running {

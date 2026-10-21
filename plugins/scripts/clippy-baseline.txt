@@ -1,0 +1,8 @@
+# scope: nt-neocode-rules
+# clippy 存量 lint 基线 — generated 2026-10-21 起维护。
+# 棘轮：只拦新增（NEW）。存量进基线豁免，--update-baseline 重记（棘轮只向下）。
+# 格式：<crate>\t<file>:<line>\t<lint名>\t<内容锚点>
+# 重记：bash plugins/scripts/check-clippy-baseline.sh --update-baseline
+# 计数会让「删一条补一条」藏起来，所以这里是清单（照 unwrap-baseline.txt 第 5 行）。
+# 锚点＝该位点源码行归一化后的 sha1 前 16 位：行号漂移时据此认出是同一条，不误报新增。
+# clippy: clippy 0.1.95 (59807616e1 2026-04-14)

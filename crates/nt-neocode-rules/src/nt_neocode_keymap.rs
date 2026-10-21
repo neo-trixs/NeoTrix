@@ -125,9 +125,9 @@ impl Action {
 ///
 /// 来源有二（注释写明出处，防"凭印象加键"）：
 /// - 投递/阶梯语义键：`nt_neocode_gate::Key`（Enter/Tab/Ctrl+Enter）＋ Esc
-///  （`nt_neocode_esc` 阶梯入口）。占掉它们＝门控判据被釜底抽薪。
+///   （`nt_neocode_esc` 阶梯入口）。占掉它们＝门控判据被釜底抽薪。
 /// - 行编辑基础键：arrows/Home/End/Backspace/Delete/Ctrl+U/K/W/A/E
-///  （终端编辑肌肉记忆；dsh-TUI 称之为 "fixed editing keys"）。
+///   （终端编辑肌肉记忆；dsh-TUI 称之为 "fixed editing keys"）。
 pub static FIXED_COMBOS: &[&str] = &[
     "enter", "tab", "esc", "ctrl+c", "ctrl+enter", "shift+tab", "up", "down", "left", "right",
     "home", "end", "backspace", "delete", "ctrl+u", "ctrl+k", "ctrl+w", "ctrl+a", "ctrl+e",
@@ -246,7 +246,10 @@ impl Keymap {
     /// - 合法 ⇒ 存入并返回 `Ok(())`。
     pub fn set_leader(&mut self, combo: Option<&str>) -> Result<(), RemapError> {
         let raw = match combo {
-            None => return Ok(self.leader = None),
+            None => return {
+                let _: () = self.leader = None;
+                Ok(())
+            },
             Some(s) => s,
         };
         let n = normalize(raw);

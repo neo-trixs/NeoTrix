@@ -191,7 +191,8 @@ fn scale_hex(h: &str) -> Option<u8> {
 /// `true`＝暗（用 dark 系），`false`＝亮。边界 Y＝0.5 归亮侧（`>` 非 `>=`）。
 pub fn rgb_is_dark(r: u8, g: u8, b: u8) -> bool {
     let y = (0.299 * r as f64 + 0.587 * g as f64 + 0.114 * b as f64) / 255.0;
-    !(y > 0.5)
+    // `y` 由 u8 分量算出 ⇒ **永不为 NaN** ⇒ `!(y > 0.5)` 与 `y <= 0.5` 等价（边界 0.5 归亮侧不变）
+    y <= 0.5
 }
 
 #[cfg(test)]

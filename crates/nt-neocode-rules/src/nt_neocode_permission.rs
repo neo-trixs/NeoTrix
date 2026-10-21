@@ -154,10 +154,10 @@ pub enum Risk {
 /// - 其余全 true（Standard 的约束在**路径域**，见 [`path_in_workspace`]，
 ///   不在本谓词）。
 pub fn can_act(risk: Risk, preset: Preset) -> bool {
-    match (risk, preset) {
-        (Risk::Write | Risk::Execute, Preset::Plan) => false,
-        _ => true,
-    }
+    !matches!(
+        (risk, preset),
+        (Risk::Write | Risk::Execute, Preset::Plan)
+    )
 }
 
 /// 该操作要不要弹审批。

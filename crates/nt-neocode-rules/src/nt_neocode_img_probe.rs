@@ -235,8 +235,8 @@ pub fn preview_cells(
 ) -> (u16, u16) {
     let (cw, ch) = (cell_px.0.max(1) as u64, cell_px.1.max(1) as u64);
     let (mc, mr) = (max_cells.0.max(1) as u64, max_cells.1.max(1) as u64);
-    let c0 = ((img_px.0 as u64 + cw - 1) / cw).max(1);
-    let r0 = ((img_px.1 as u64 + ch - 1) / ch).max(1);
+    let c0 = (img_px.0 as u64).div_ceil(cw).max(1);
+    let r0 = (img_px.1 as u64).div_ceil(ch).max(1);
     let (c, r) = match zoom_pct {
         None => {
             // 等比收进：k 为 千分比，上限 1000（不上采样）。

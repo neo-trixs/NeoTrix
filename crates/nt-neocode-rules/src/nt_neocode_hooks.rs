@@ -255,7 +255,7 @@ impl Matcher {
         });
         if exact_chars {
             let alts: Vec<String> = t
-                .split(|c| c == '|' || c == ',')
+                .split(['|', ','])
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
@@ -509,9 +509,10 @@ fn split_shell(args: &str) -> Option<Vec<String>> {
             }
             '&' | ';' | '|' | '\n' if paren == 0 && !in_double => {
                 // `&&`/`||`/`|&` 吞双字符，语义同一切分
-                if (c == '&' || c == '|') && chars.get(i + 1) == Some(&c) {
-                    i += 1;
-                } else if c == '|' && chars.get(i + 1) == Some(&'&') {
+                // 两分支同体（都只 `i += 1`）⇒ 合并成一个条件
+                if ((c == '&' || c == '|') && chars.get(i + 1) == Some(&c))
+                    || (c == '|' && chars.get(i + 1) == Some(&'&'))
+                {
                     i += 1;
                 }
                 segs.push(std::mem::take(&mut cur));
@@ -621,7 +622,7 @@ pub fn dir_glob_matches(pattern: &str, path: &str, widen: bool) -> bool {
         if !dir.is_empty() && !dir.contains('/') && !dir.starts_with("**") && !dir.contains('*') {
             let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
             if widen {
-                return segs.iter().any(|s| *s == dir);
+                return segs.contains(&dir);
             }
             return segs.first() == Some(&dir);
         }

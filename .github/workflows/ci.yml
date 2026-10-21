@@ -880,6 +880,14 @@ jobs:
       - run: cargo clippy --no-deps -p neotrix --lib
         env:
           RUSTFLAGS: -D warnings
+      # 2026-10-21：`nt-neocode-rules` 纳入本腿（与 lint.yml 同批）—— 16 个从未被
+      # lint 的 workspace crate 里的**第 1 个**。前置：该 crate 20 条存量 lint 已清零
+      # （本地 `cargo clippy --no-deps -p nt-neocode-rules --lib` 0 告警；
+      #  `cargo test -p nt-neocode-rules --lib` 494 测试全绿）。
+      # 本步 job 级 `RUSTFLAGS: -D warnings` ⇒ 任何新增 warning 即判红。
+      - run: cargo clippy --no-deps -p nt-neocode-rules --lib
+        env:
+          RUSTFLAGS: -D warnings
 
   fmt:
     runs-on: ${{ matrix.os }}

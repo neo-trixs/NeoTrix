@@ -76,6 +76,7 @@ pub enum EscAction {
 ///
 /// 每个字段对应上游阶梯的一级。`turn_running` 决定「打断」是否可达。
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct EscContext {
     pub help_open: bool,
     pub image_preview_open: bool,
@@ -95,22 +96,6 @@ pub struct EscContext {
     pub last_esc_ms: Option<u64>,
 }
 
-impl Default for EscContext {
-    fn default() -> Self {
-        Self {
-            help_open: false,
-            image_preview_open: false,
-            command_menu_open: false,
-            file_menu_open: false,
-            input_selection: false,
-            mouse_selection_active: false,
-            queue_selector_open: false,
-            turn_running: false,
-            input_non_empty: false,
-            last_esc_ms: None,
-        }
-    }
-}
 
 impl EscContext {
     pub fn new() -> Self {
