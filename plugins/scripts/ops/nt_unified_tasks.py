@@ -690,11 +690,13 @@ def build_model(root: Path) -> dict:
     # 缺陷行的归属列可能指向排期项（≈ B5）⇒ 同一件事
     defect_links = {}
     for d in defects:
-        m = re.search(r"\b([A-E]\d{1,2})\b", d.get("evidence") or "")
-        if m:
+        # 归属信息可能落在「归属列」或「证据文本」两处（缺陷入口重排后位置变过）⇒ 两处都扫
+        haystack = f"{d.get('owner') or ''} {d.get('evidence') or ''} {d.get('title') or ''}"
+        for m in re.finditer(r"(?<![A-Za-z0-9])([A-E]\d{1,2})(?![A-Za-z0-9])", haystack):
             rid = f"roadmap:{m.group(1)}"
             if any(t["uid"] == rid for t in roadmap):
                 defect_links[d["uid"]] = rid
+                break
 
     counts = {
         "todo_total": len(todo),
