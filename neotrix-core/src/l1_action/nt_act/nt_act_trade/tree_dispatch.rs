@@ -735,8 +735,12 @@ mod tests {
     /// 发生在各自模块的 `ensure_*` ⇒ 登记没跑到，就还是「树上有名、无人可派」。
     #[test]
     fn 本层自注册的能力登记后可派发() {
-        super::production_logistics::ensure_production_logistics_dispatcher();
-        super::finance_compliance::ensure_finance_compliance_dispatcher();
+        // 2026-10-21 修**已提交状态上就红的编译错**：本函数在 `mod tests` 里
+        // ⇒ `super` ＝ tree_dispatch（不是 nt_act_trade）⇒ `super::production_logistics`
+        // 找不到（该模块在 nt_act_trade 下）⇒ 少了一层 ⇒ core 的**测试目标**在 HEAD 上编不过
+        // （lib 目标绿 ⇒ CI 的 clippy 腿看不出来 ⇒ 只有跑测试才炸）。
+        super::super::production_logistics::ensure_production_logistics_dispatcher();
+        super::super::finance_compliance::ensure_finance_compliance_dispatcher();
         for id in [
             "NT-MIND::trade::trade_production_logistics",
             "NT-MIND::trade::trade_finance_compliance",

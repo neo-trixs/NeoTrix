@@ -777,14 +777,24 @@ impl NeoCodexAgent {
                     // Previously only the CLI AgentStream and exec_agent honored
                     // PermissionSystem; react_loop bypassed it entirely, so
                     // Manual/AcceptEdits/Plan modes were advisory at best.
-                    let allowed = self
-                        .permissions
-                        .policy_gate(&name, &self.state.permission_mode);
+                    // config `[rules]` 的 deny（规则层谓词）**先于**模式门控判：
+                    // 被规则拒的工具不该走到「按模式问一次」那一步 ⇒ 顺序＝规则先、模式后。
+                    // 两道面（暴露面 visible_request_tools ／ 执行面这里）用同一族谓词
+                    // ⇒ 规则拒的工具模型看不见、也调不动。
+                    let rule_denied = self.config_denies(&name, &args);
+                    let allowed = !rule_denied
+                        && self
+                            .permissions
+                            .policy_gate(&name, &self.state.permission_mode);
                     if !allowed {
-                        let denied = format!(
-                            "[denied] tool `{}` blocked by permission mode `{}`",
-                            name, self.state.permission_mode
-                        );
+                        let denied = if rule_denied {
+                            format!("[denied] tool `{}` blocked by config rules", name)
+                        } else {
+                            format!(
+                                "[denied] tool `{}` blocked by permission mode `{}`",
+                                name, self.state.permission_mode
+                            )
+                        };
                         self.wire.record(WireEvent::ToolCall {
                             name: name.clone(),
                             args: args.clone(),
@@ -1002,14 +1012,24 @@ impl NeoCodexAgent {
                 Some((name, args)) => {
                     self.state.tool_call_count += 1;
                     // P0-2: enforce the permission policy on the streaming path.
-                    let allowed = self
-                        .permissions
-                        .policy_gate(&name, &self.state.permission_mode);
+                    // config `[rules]` 的 deny（规则层谓词）**先于**模式门控判：
+                    // 被规则拒的工具不该走到「按模式问一次」那一步 ⇒ 顺序＝规则先、模式后。
+                    // 两道面（暴露面 visible_request_tools ／ 执行面这里）用同一族谓词
+                    // ⇒ 规则拒的工具模型看不见、也调不动。
+                    let rule_denied = self.config_denies(&name, &args);
+                    let allowed = !rule_denied
+                        && self
+                            .permissions
+                            .policy_gate(&name, &self.state.permission_mode);
                     if !allowed {
-                        let denied = format!(
-                            "[denied] tool `{}` blocked by permission mode `{}`",
-                            name, self.state.permission_mode
-                        );
+                        let denied = if rule_denied {
+                            format!("[denied] tool `{}` blocked by config rules", name)
+                        } else {
+                            format!(
+                                "[denied] tool `{}` blocked by permission mode `{}`",
+                                name, self.state.permission_mode
+                            )
+                        };
                         self.wire.record(WireEvent::ToolCall {
                             name: name.clone(),
                             args: args.clone(),
@@ -1200,8 +1220,17 @@ impl NeoCodexAgent {
 
     /// deny 工具名清单（D7 deny 即隐藏的判定面）。
     ///
-    /// 判据＝权限系统的 `PermissionLevel::Deny`（`check` 前缀匹配，与执行期
-    /// 门控**同一判据** ⇒ 描述里露出来的工具与实际放行的工具恒一致）。
+    /// 判据＝**两个 deny 源的并集**：
+    /// ① 权限系统的 `PermissionLevel::Deny`（`check` 前缀匹配，与执行期门控同一判据）
+    /// ② config `[rules]` 的 deny 表（规则层谓词 `rule_denies_tool`，**精确名**匹配）
+    ///
+    /// ② 是后补的：规则层原先只对 CLI 的 `exec`/`run` 生效 ⇒ agent 路径的
+    /// 暴露面看不到 config 规则 ⇒ 被规则 deny 的工具**名字与描述仍进模型请求**
+    /// （模型会照着描述去试）⇒ 两面不一致 ⇒ 本次把规则源并进暴露面。
+    ///
+    /// 两源的匹配语义**故意不同**（前缀 vs 精确名）：各自沿用自己那一层的真身
+    /// ⇒ 合并的是「谁被拒」的结论，不是把两套匹配揉成一套（揉成一套会过度拒绝：
+    /// 前缀语义下 deny「shell」会连「shell_x」一起拒）。
     /// `Ask` **不藏**：Ask 只在执行时问，藏了模型就看不到可申请的工具。
     fn denied_tool_names(
         &self,
@@ -1210,8 +1239,21 @@ impl NeoCodexAgent {
         catalog
             .iter()
             .map(|(name, _, _)| *name)
-            .filter(|name| matches!(self.permissions.check(*name), PermissionLevel::Deny))
+            .filter(|name| {
+                matches!(self.permissions.check(*name), PermissionLevel::Deny)
+                    || nt_neocode_rules::rule_denies_tool(&self.config_deny_rules, name)
+            })
             .collect()
+    }
+
+    /// config 规则层的 deny 判定（**执行面**）。
+    ///
+    /// 与暴露面同一个规则层谓词族（`rule_denies_tool` / `rule_denies_call`）
+    /// ⇒ 两道面对同一条规则同判。`spec` ＝ 工具调用的参数
+    /// （规则表里 `shell(git*)` 这类 spec 限定按它匹配）。
+    fn config_denies(&self, name: &str, spec: &str) -> bool {
+        let call = nt_neocode_rules::ToolCall { tool: name, spec };
+        nt_neocode_rules::rule_denies_call(&self.config_deny_rules, &call)
     }
 
     /// 请求里可见的工具表（D7 deny 即隐藏的接线点）。
@@ -1649,6 +1691,69 @@ mod code_context_tests {
         assert!(
             names.iter().any(|n| n == "code_context"),
             "可见工具表必须含 code_context，实际：{names:?}"
+        );
+    }
+
+    /// config `[rules]` 的 deny ⇒ 该工具**不进**请求的 tools 表（连描述一起）。
+    ///
+    /// 这是「暴露面与执行期门控恒一致」的**反例**（正例在下一个用例）：
+    /// 被规则 deny 的工具若仍进请求，模型就会照着描述去调它 ⇒ 模型看得见、
+    /// 点得着，却在执行期被拒 ⇒ 两面漂移。
+    #[test]
+    fn config规则deny的工具不进可见工具表() {
+        let agent = NeoCodexAgent::new("t")
+            .with_config_deny_rules(vec!["code_context".to_string()]);
+        let names: Vec<String> = agent
+            .visible_request_tools()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(
+            !names.iter().any(|n| n == "code_context"),
+            "被 config 规则 deny 的工具不得进请求的 tools 表，实际：{names:?}"
+        );
+        // 描述也一起消失（描述留着模型照样照着试）。
+        let descs: Vec<String> = agent
+            .visible_request_tools()
+            .into_iter()
+            .map(|t| t.description)
+            .collect();
+        assert!(
+            !descs.iter().any(|d| d.contains("code_context")),
+            "被 deny 工具的描述也不该出现"
+        );
+    }
+
+    /// 正例：规则表没提到的工具**照旧暴露**（不许把 deny 源接成「全藏」）。
+    #[test]
+    fn config规则未提及的工具仍在可见工具表() {
+        let agent = NeoCodexAgent::new("t")
+            .with_config_deny_rules(vec!["no_such_tool_xyz".to_string()]);
+        let names: Vec<String> = agent
+            .visible_request_tools()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "code_context"),
+            "规则表没提到的工具必须照旧暴露，实际：{names:?}"
+        );
+    }
+
+    /// spec 限定的规则（`code_context(git*)`）⇒ 工具**仍暴露**
+    /// （只拒部分调用，不把「部分拒绝」放大成「整个工具消失」）。
+    #[test]
+    fn config规则spec限定时工具仍暴露() {
+        let agent = NeoCodexAgent::new("t")
+            .with_config_deny_rules(vec!["code_context(git*)".to_string()]);
+        let names: Vec<String> = agent
+            .visible_request_tools()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "code_context"),
+            "spec 限定的 deny 不该隐藏整个工具，实际：{names:?}"
         );
     }
 

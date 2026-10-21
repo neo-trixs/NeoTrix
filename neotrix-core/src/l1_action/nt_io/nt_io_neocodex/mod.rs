@@ -1,5 +1,6 @@
 pub mod acp;
 pub mod agent;
+pub mod nt_config_loader;
 pub mod context;
 pub mod cost;
 pub mod evolution;

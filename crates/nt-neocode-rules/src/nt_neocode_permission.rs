@@ -354,6 +354,42 @@ pub fn evaluate_slices<D: AsRef<str>, A: AsRef<str>, L: AsRef<str>>(
     None
 }
 
+/// **执行面**判定：这条调用是否被 deny 表拒绝。
+///
+/// 与 [`evaluate_slices`] 的 deny 分支**同一个真身**（`last_hit` ＋ `rule_matches`）
+/// ⇒ 暴露面与执行面不会漂移。
+pub fn rule_denies_call<R: AsRef<str>>(deny: &[R], call: &ToolCall<'_>) -> bool {
+    last_hit(deny, call).is_some()
+}
+
+/// **暴露面**判定：这个工具名是否被 deny 表**完全**拒绝（该工具的每一次调用都会被拒）。
+///
+/// 为什么要有它：执行期判定吃的是 `ToolCall { tool, spec }`（带参数），
+/// 而暴露面（请求里的 tools 表）只有工具**名** ⇒ ⇒ 若暴露面另写一套匹配，
+/// 两面就会漂移：模型看得见、点得着，却在执行期被拦（或者反过来，藏了还能用）。
+///
+/// 语义与执行期**同源**（同一个 `rule_matches` 谓词 ＋ 同一个 deny＞ask＞allow 顺序）：
+/// - deny 表里有该工具的**纯名字规则**（精确名或 `*`）⇒ 该规则对**每个** spec 都命中
+///   ⇒ 执行期会拒绝该工具的**每一次**调用 ⇒ 暴露面必须把它连描述一起隐藏。
+/// - deny 表里该工具**只有 spec 限定的规则**（如 `shell(git*)`）⇒ 执行期只拒绝
+///   部分调用 ⇒ 工具仍须暴露（否则把「部分拒绝」放大成「整个工具消失」）。
+///
+/// 表内末胜（OC-1）在 deny 表内**不影响结论**：deny 表里任何命中都产出 Deny
+/// ⇒ 故这里只问「有没有一条纯名字规则命中该工具」。
+pub fn rule_denies_tool<R: AsRef<str>>(deny: &[R], tool: &str) -> bool {
+    deny.iter().any(|r| {
+        let r = r.as_ref().trim();
+        if r == "*" {
+            return true;
+        }
+        match r.find('(') {
+            None => r == tool,
+            // 带 spec 的规则只覆盖部分调用 ⇒ 不能据此判定「完全拒绝」。
+            Some(_) => false,
+        }
+    })
+}
+
 /// 两级求值：L1 跨表 deny＞ask＞allow（CL-1：专度不改序）；
 /// L2 表内末胜（OC-1）。
 ///
@@ -1060,5 +1096,79 @@ mod tests {
         for near in ["yeah", "yep", "yes!", "y/n", "aye", "ok"] {
             assert!(!decide_ask_answer(near), "{near:?}");
         }
+    }
+
+    // ── 暴露面 / 执行面两谓词（同源判定） ──────────────────────────
+
+    #[test]
+    fn 暴露面纯名字deny判完全拒绝() {
+        let deny = vec!["shell".to_string(), "mcp_call".to_string()];
+        assert!(rule_denies_tool(&deny, "shell"), "纯名字 deny ⇒ 完全拒绝");
+        assert!(rule_denies_tool(&deny, "mcp_call"), "纯名字 deny ⇒ 完全拒绝");
+        assert!(!rule_denies_tool(&deny, "read"), "未列出的工具不受影响");
+        assert!(!rule_denies_tool(&[] as &[String], "shell"), "空表 ⇒ 无人被拒");
+    }
+
+    #[test]
+    fn 暴露面带spec的deny不隐藏整个工具() {
+        // `shell(git*)` 只拒绝部分调用 ⇒ 工具仍须暴露（否则把「部分拒绝」放大成「消失」）。
+        let deny = vec!["shell(git*)".to_string()];
+        assert!(!rule_denies_tool(&deny, "shell"), "spec 限定 ⇒ 不是完全拒绝");
+        // 同表里另有纯名字 deny ⇒ 该工具每次调用都被拒 ⇒ 完全拒绝（隐藏）。
+        let deny2 = vec!["shell(git*)".to_string(), "shell".to_string()];
+        assert!(rule_denies_tool(&deny2, "shell"), "另有纯名字 deny ⇒ 完全拒绝");
+        // 反序（纯名字在前、spec 限定在后）⇒ 结论不变：纯名字规则对每个 spec 都命中
+        // ⇒ 仍然完全拒绝（表内末胜在 deny 表内不改变结论：任何命中都产出 Deny）。
+        let deny3 = vec!["shell".to_string(), "shell(git*)".to_string()];
+        assert!(rule_denies_tool(&deny3, "shell"), "纯名字 deny 在前 ⇒ 仍然完全拒绝");
+    }
+
+    #[test]
+    fn 暴露面通配命中一切() {
+        let deny = vec!["*".to_string()];
+        assert!(rule_denies_tool(&deny, "shell"), "* ⇒ 完全拒绝");
+        assert!(rule_denies_tool(&deny, "anything"), "* ⇒ 完全拒绝");
+    }
+
+    #[test]
+    fn 执行面与暴露面对同一规则同判() {
+        // 同一张 deny 表：纯名字规则在两面都判拒。
+        let deny = vec!["shell".to_string()];
+        let call = ToolCall {
+            tool: "shell",
+            spec: "rm -rf /",
+        };
+        assert!(rule_denies_call(&deny, &call), "执行面：纯名字 deny ⇒ 拒");
+        assert!(rule_denies_tool(&deny, call.tool), "暴露面：纯名字 deny ⇒ 完全拒绝");
+        // spec 限定的规则：执行面按 spec 判，暴露面不隐藏整个工具。
+        let deny2 = vec!["shell(git*)".to_string()];
+        let git = ToolCall {
+            tool: "shell",
+            spec: "git status",
+        };
+        let ls = ToolCall {
+            tool: "shell",
+            spec: "ls -la",
+        };
+        assert!(rule_denies_call(&deny2, &git), "执行面：spec 命中 ⇒ 拒");
+        assert!(!rule_denies_call(&deny2, &ls), "执行面：spec 不命中 ⇒ 不由本规则拒");
+        assert!(!rule_denies_tool(&deny2, "shell"), "暴露面：spec 限定 ⇒ 不隐藏");
+    }
+
+    #[test]
+    fn 执行面谓词与求值核同判() {
+        // 变异探针：把 `rule_denies_call` 的判据换成「表非空」⇒ 本用例会红
+        //（因为空表时求值核不拒，而「表非空」会拒）。
+        let deny = vec!["shell".to_string()];
+        let call = ToolCall {
+            tool: "shell",
+            spec: "",
+        };
+        assert_eq!(
+            rule_denies_call(&deny, &call),
+            matches!(evaluate_slices(&deny, &[] as &[String], &[] as &[String], &call), Some(Decision::Deny)),
+            "两处判据必须一致"
+        );
+        assert!(!rule_denies_call(&[] as &[String], &call), "空表 ⇒ 不拒");
     }
 }

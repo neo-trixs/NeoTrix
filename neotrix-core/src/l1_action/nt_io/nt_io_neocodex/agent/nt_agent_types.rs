@@ -146,6 +146,17 @@ pub struct NeoCodexAgent {
     pub hooks: LifecycleHookRegistry,
     pub cost: CostTracker,
     pub permissions: PermissionSystem,
+    /// config `[rules]` 的 **deny 表**（运行期真源，由 `nt_config_loader` 装载）。
+    ///
+    /// 为什么 agent 要带它：规则层原先只对 CLI 的 `exec`/`run` 生效 ⇒ agent
+    /// 路径（模型发起的工具调用）在**暴露面**（请求里的 tools 表）与**执行面**
+    /// 两道面都没接规则 ⇒ 被 config 规则 deny 的工具，模型照样看得见并去调。
+    /// ⇒ 这里带上 deny 表，两道面都用**同一个**规则层谓词判定
+    /// （暴露面 `rule_denies_tool` ／ 执行面 `rule_denies_call`）⇒ 恒一致。
+    ///
+    /// 只收 deny：ask 规则的语义是「执行时问一次」，与 agent 自己的
+    /// `PermissionLevel::Ask` 是两套东西，合并要另开一轮（不在本轮范围）。
+    pub config_deny_rules: Vec<String>,
     pub subagent_results: Vec<SubagentResult>,
     // Cycle 159 additions: self-audit + evolution loop
     pub evolution: EvolutionLoop,
@@ -182,6 +193,7 @@ impl NeoCodexAgent {
             hooks: LifecycleHookRegistry::new(),
             cost: CostTracker::new(10.0),
             permissions: PermissionSystem::new(),
+            config_deny_rules: Vec::new(),
             subagent_results: Vec::new(),
             evolution: EvolutionLoop::new(),
             audit: NeoCodexSelfAudit::new(),
@@ -195,6 +207,15 @@ impl NeoCodexAgent {
     /// Set budget limit (from Claude Code max_budget_usd)
     pub fn with_budget(mut self, max_budget: f64) -> Self {
         self.cost.max_budget = max_budget;
+        self
+    }
+
+    /// 挂载 config `[rules]` 的 deny 表（**暴露面 ＋ 执行面**同源判定）。
+    ///
+    /// 挂载后：被规则 deny 的工具**不进请求的 tools 表**（连描述一起），
+    /// 且执行期同样被拒 ⇒ 两道面恒一致（详见字段注释）。
+    pub fn with_config_deny_rules(mut self, rules: Vec<String>) -> Self {
+        self.config_deny_rules = rules;
         self
     }
 

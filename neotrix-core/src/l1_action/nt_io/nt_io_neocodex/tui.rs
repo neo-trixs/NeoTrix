@@ -26,8 +26,18 @@ pub struct NeoCodexUI {
 
 impl NeoCodexUI {
     pub fn new(session_id: &str) -> Self {
+        // 规则配置装载（运行期真源）：原先 agent 路径**从不**读 config
+        // ⇒ config `[rules]` 的 deny 在 TUI／桌面路径上两道面都不生效
+        // ⇒ 这里装载并挂上 deny 表（暴露面 ＋ 执行面同源判定）。
+        let (rules_cfg, rules_note) = crate::l1_action::nt_io::nt_io_neocodex::nt_config_loader::load_rules_config();
+        if let Some(note) = rules_note {
+            // 失败可见：不静默当空表（「配了以为生效」是最坏的静默）。
+            eprintln!("[neocode] 规则配置：{note}（规则表按空处理）");
+        }
+        let agent = NeoCodexAgent::new(session_id)
+            .with_config_deny_rules(rules_cfg.rules_deny.clone());
         Self {
-            agent: Arc::new(Mutex::new(NeoCodexAgent::new(session_id))),
+            agent: Arc::new(Mutex::new(agent)),
             mode: NeoCodexMode::Agent,
             status_text: "NeoCodex Ready".into(),
             streaming_text: String::new(),

@@ -346,7 +346,7 @@ fn collect_stats(src_dir: &Path) -> Result<CodebaseStats, String> {
                 // `ArchLayer::REAL_DIRS`（唯一真源）；此处只保留**展示名**（不是层词汇）。
                 // 展示名按层号顺序排列（与真源同序 ⇒ 不会漂移）。
                 let mut layer_pairs: Vec<(String, String)> = {
-                    use crate::l0_substrate::nt_core_layer::ArchLayer;
+                    use neotrix::l0_substrate::nt_core_layer::ArchLayer;
                     let mut v: Vec<(String, String)> = ArchLayer::REAL_DIRS
                         .iter()
                         .filter_map(|(dir, layer)| {

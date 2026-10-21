@@ -255,7 +255,7 @@ fn tool_dispatch(name: &str, args: &Value) -> Result<String, String> {
 fn game_dispatch(name: &str, args: &Value) -> Result<String, String> {
     use neotrix::l5_cognition::nt_mind::nt_game::GameToolRegistry;
     let registry = GameToolRegistry::new();
-    let value = registry.execute(name, args)?;
+    let value = registry.execute(name, args.clone())?;
     serde_json::to_string(&value).map_err(|e| e.to_string())
 }
 
