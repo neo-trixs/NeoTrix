@@ -466,6 +466,20 @@
   - **变异探针 AG（已还原）**：给端口塞一个 `post_json` ⇒ 门 **T6 判红、rc=1** ✓ ⇒ 还原后 **rc=0** ✓。
   - ⚠️ **如实记录「已接线、未上架」**：能力市场清单条目**没加**（`market.rs` 是**他窗 WIP** ⇒ 本轮不碰，
     碰了会把他的改动卷进我的提交 ✓）⇒ 配方写在 ADR §4.2 与 SIM-71 的 G-1 ✓。
+- [x] **第二十五次执行（2026-10-21：上架清单补两条 + agent 真入口（贸易 MCP 产品域）+ TODO 补 5 条）**：
+  - **上架清单走数据面扩展点**（没碰他窗 WIP 的 `market.rs` ✓）：
+    `config/market-manifest.json` 补两条产品能力 ⇒ `nt_registry_audit.py --strict`
+    **PASS**（`market: json=9 compiled=7 runtime_only=2` ✓）⇒ **G-1 关闭**。
+    ⚠️ 编译期兜底清单仍缺这两条 ⇒ 运行期 JSON 损坏时能力会消失 ⇒ 已登记
+    `trade-product-market-manifest-sync`（配方写死）✓。
+  - **agent 真入口**（G-4 的第一步）：贸易 MCP 新增**第 4 域** `Product`
+    （`neobot trade product --stdio` ✓，2 个工具 ✓）+ 新模块
+    `nt_trade_product_call.rs`（**只读** ✓、**闭集放行** `PRODUCT_PATHS` ✓、失败显式 ✓、
+    **不猜默认地址** ✓）⇒ 3 个测试绿 ✓。
+  - **两个后端不混用**：MCP 域的仓内三个域打仓内 `nt_io_web` 的 `/v1/trade/*`，
+    产品域打**产品**的 API（`TRADE_API_URL` + `TRADE_API_TOKEN`）⇒ 事实源不错指 ✓。
+  - **TODO.yml**：补 5 条缺口（市场清单同步 / 仓内端口调用方 / 控制台队列页 /
+    产品写端点 / 贸易能力执行器）⇒ `nt_molt.py --check` **绿**（74 条在账，`total_items` 同步 74 ✓）。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -838,6 +852,20 @@
 端口的 4 个测试覆盖：缺配置被拒（**不猜默认地址**）、产品 JSON **原样**取回、
 非 2xx 带状态码与响应体片段、响应非 JSON 报解码错、连不上报传输错（**不是空列表**）。
 
+### 9.2o 第二十五次执行追加（上架清单 + agent 真入口 + TODO）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 上架清单门 | `python3 plugins/scripts/ops/nt_registry_audit.py --strict` | **PASS**（`market: json=9 compiled=7 runtime_only=2`）✓ |
+| 清单可解析 | `python3 -c "import json; ..."` | 9 条，末两条是产品能力 ✓ |
+| 产品调用面测试 | `cargo test -p neotrix-neobot --lib nt_trade_product_call` | **3 passed / 0 failed** ✓ |
+| 贸易 MCP 回归 | `cargo test -p neotrix-neobot --lib nt_trade` + `--test nt_trade_mcp_e2e` | **26 passed**（含新加的「目录 ↔ 放行闭集双向一致」）+ e2e **2 passed** ✓ |
+| TODO 门 | `python3 plugins/scripts/ops/nt_molt.py --check` | **OK —— 74 条在账，无违规** ✓ |
+| 装饰符号门 | `nt_decor_noise.py --scan --ext .py,.sh,.rs` | 本窗新文件零命中 ✓ |
+
+> 走 build lock（`nt_build_lock.sh --strict`）排队，未与他窗并发构建 ✓；
+> 等锁期间被另一窗的构建占用了约 13 分钟 ⇒ 如实记录，不抢锁。
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **门不查「装载点是否真被调用」**（SIM-70 的 G-1）：那需要反向调用链 + 判定 `#[cfg(test)]`，
@@ -914,6 +942,16 @@
   - [x] 经验吸收（第三手 **5** 条：薄端口形态 / 端口失败不返空集 / 能力面不重叠判据 /
         他窗 WIP 不碰 / expect_err 要 Debug）+ **5** 条 route + `route-verify --clean` →
         **0 ghost**，routes **294**，KB 条目 **1238** ✓
+  - [x] **第二十五次执行（上架清单 + agent 真入口 + TODO 5 条）**：
+    - [x] 上架清单门 `nt_registry_audit.py --strict` **PASS**（`runtime_only=2`）✓
+    - [x] 产品调用面 **3 passed** ✓；贸易相关 **26 passed** + MCP e2e **2 passed** ✓
+    - [x] `nt_molt.py --check` **OK（74 条在账）** ✓ —— ⚠️ 提交时**他窗的 TODO.yml 提交把本窗 5 条一起带走**
+          （`--only` 取工作树内容 ⇒ 反向夹带）⇒ 已核对：5 条在 HEAD ✓、`total_items` 由他窗同步到 **76**
+          （实数 76 ✓，`molt` 门绿 ✓）⇒ 归属已查清，不是漏提交 ✓
+    - [x] 经验吸收（第四手 **4** 条：运行期 JSON 扩展点 / agent 真入口 / 两运行时薄客户端 /
+          YAML 冒号空格）+ **4** 条 route + `route-verify --clean` → **0 ghost**，
+          routes **298**，KB 条目 **1244** ✓
+    - [x] 本仓提交 `8d96445cf`（5 个文件：上架清单 + 产品调用面 + MCP 产品域 + CLI 子命令）✓
 - [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
 - [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
