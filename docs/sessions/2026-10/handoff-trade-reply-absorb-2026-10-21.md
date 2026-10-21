@@ -139,7 +139,15 @@
   harness 里 `append_audit` 是桩，所以永远绿。**⇒ 结论：harness 只能证明「规则逻辑对」，
   不能证明「接线对」；接线必须过仓内 `cargo`。** 已按 `api.rs::audit_or_warn` 既有写法
   改成 `let audit_detail = ...to_string(); ... Some(audit_detail.as_str())`。
-- 无其它阻塞。
+- **阻塞 4（OOM，2026-10-21 19:32 实测）**：仓内**测试二进制**编译被 **SIGKILL**（`signal: 9`）——
+  机器 16 GB 物理内存、**swap 13.59/14.34 GB 已用**、同时 37 个 cargo/rustc 在跑
+  （多窗并发）⇒ rustc 被内核 OOM killer 干掉。**⛔ 这不是编译错误**：同一次输出里唯一的
+  error 是 `error: could not compile neotrix (lib test)` 的**后续**，真正的失败行是
+  `process didn't exit successfully … (signal: 9, SIGKILL: kill)`；另有一条与本窗无关的
+  存量告警（`nt_trade_idempotency.rs:405` 的 `content_type` 未用）。
+  ⇒ 处置：cron runner 加**内存闸**（free pages < 98304（约 1.5 GB）⇒ 本轮跳过，等机器缓过来），
+  且**失败即停**（A 失败就退出，下轮从头再来，避免把 B/C 的 CPU 也烧掉）。
+  ⇒ 换机器/安静时段跑：`cargo test -p neotrix --lib nt_memory_lead` 即可（依赖已缓存）。
 
 ## 7. 给接手会话的话
 
@@ -257,7 +265,7 @@
 | 证据 | 覆盖什么 | 状态 |
 |---|---|---|
 | **仓内类型面**：`cargo check -p neotrix --lib`（干净检出 + 我的文件） | 整个 crate 的类型检查（含 `nt_api_leads.rs`、facade 转出、路由注册、FT02b 撤回后的最终形态） | ✅ **rc=0**（2026-10-21 17:30:04，6m26s） |
-| **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` / 全量 | 9 条新单测（5 条规则 + 4 条解析） | ⏳ **运行中**（cron 每分钟自愈，日志 `nt_lead_cron.log`、完成标记 `nt_lead_verify.done`）——机器被多窗 60+ 个 cargo 占满 / load 36，rustc 只拿到 2.2% CPU，测试二进制尚未链接完成；期间服务器重启 3 次打断 3 次 ⇒ 改 cron 自愈续跑 |
+| **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` / 全量 | 9 条新单测（5 条规则 + 4 条解析） | ⏳ **仍待跑**：19:32 那轮 rustc 被 **SIGKILL（OOM）**——16 GB 内存、swap 用 13.6/14.3 GB、37 个 cargo 并发（**非编译错误**，见 §6 阻塞 4）。cron runner 已加**内存闸**（free < 1.5 GB 就跳过）+ **失败即停**，等机器缓过来自动续跑：日志 `nt_lead_cron.log`、完成标记 `nt_lead_verify.done` |
 | **离仓 harness**：9/9 绿 + 2 次变异见红 | 仓内 **9 条新单测的逻辑**（5 条规则 + 4 条 API 解析/契约，逐条镜像抽取） | ✅ 绿；变异：① 去「未知占比超限即拒绝」⇒ **2 条 FAILED**；② 去「无买家消息即拒绝」⇒ **1 条 FAILED**；还原后 9/9 绿且 `lib.rs` **字节一致**（`diff -q` 通过） |
 | **静态门**：layer-deps / lock-audit / adr-landing / test-registration / commit-attribution | 结构与登记 | ✅ 全绿（naming 判红系他窗文件，见 §8.3）；`check-test-registration.sh` = rc=0（18877 处 test 属性、0 findings ⇒ 9 条新单测**确已注册**） |
 | **生产接线链**：`build_router` ← `start_server_with` ← `entry/daemon_common.rs:60` | 端点是否真在生产链上 | ✅ 实测（`rg` 穷举） |
