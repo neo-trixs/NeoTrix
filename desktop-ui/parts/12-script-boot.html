@@ -93,7 +93,16 @@ async function boot() {
     setSettingsSection(b.dataset.sec);
     // 插件面按需装载（2026-10-18）：曾随 loadSettings 急加载 ⇒ 开设置即发一次
     // view|plugins 遥测；现在人真切到这个 tab 才拉（远归因见 08 loadSettings 注释）。
-    if (b.dataset.sec === "plugins") renderSettingsPlugins().catch(() => {});
+    // 2026-10-21 真窗实测（rp-live-1792552814）：这里**只**拉插件面 ⇒ MCP 区块
+    // 永远空（AX 快照里只有静态标题与提示，既无 server 卡也无空态/失败态
+    // ⇒ 说明 `mcp_list` 的 invoke 根本没跑）⇒ 用户在插件 tab **看不到自己的 MCP 服务器**
+    // （停用开关也在那张卡上 ⇒ 一并不可用）。
+    // ⇒ 切 tab 这条路必须**同时**拉 MCP 面（`loadSettings` 那条路早就拉了 ⇒
+    //    只有「打开设置时恰好已在插件 tab」才有 ⇒ 冷路径，掩盖了这个洞）。
+    if (b.dataset.sec === "plugins") {
+      renderSettingsPlugins().catch(() => {});
+      renderSettingsMcp().catch(() => {});
+    }
   };
   for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => activateSettingsTab(b);
   wire("pv-reset", () => resetProviderForm());

@@ -3152,6 +3152,45 @@ mod tests {
     /// 最要紧的断言是最后一条：输出全文不得含 `PATH` 的值（`PATH` 在测试
     /// 进程恒存在 ⇒ `key_present` 走 true 分支；若投影不慎把值拼进去，
     /// 这条即红 —— 这就是“密钥外泄门”，比“只看有没有 key 字段”实在）。
+    /// 2026-10-21 真窗实测（rp-live-1792552814）抓到的**真缺陷**回归门：
+    /// 分区激活入口（`activateSettingsTab`）只拉了插件面 ⇒ **MCP 区块永不渲染**
+    /// （AX 快照：只有静态标题与提示，既无 server 卡也无空态/失败态 ⇒ invoke 没跑）
+    /// ⇒ 用户在插件 tab 看不到自己的 MCP 服务器（停用开关也在那张卡上）。
+    /// 判据：激活入口里**必须同时**出现两个渲染调用（缺一个 ⇒ 本测红）。
+    #[test]
+    fn 插件分区激活必须同时拉_mcp面() {
+        let boot = include_str!("../parts/12-script-boot.html");
+        let start = boot.find("const activateSettingsTab").expect("分区激活入口");
+        // 按**字符边界**取函数体（字节切片切在多字节字符中间会 panic）。
+        let rest = &boot[start..];
+        let end = rest.find("\n  };").map(|i| i + 5).unwrap_or(rest.len());
+        let body = &rest[..end];
+        assert!(
+            body.contains("renderSettingsPlugins()"),
+            "激活入口应拉插件面：{body}"
+        );
+        assert!(
+            body.contains("renderSettingsMcp()"),
+            "切到插件分区必须**同时**拉 MCP 面，否则 MCP 服务器列表永不显示：{body}"
+        );
+    }
+
+    /// 装配产物（`prototype/index.html`）必须与真源（`parts/`）一致：
+    /// 只改 parts 不重跑 `build-prototype.sh` ⇒ 应用里跑的还是旧接线 ⇒
+    /// 上面那条回归门会绿，但真机仍坏 ⇒ 这里钉住「产物含修复」。
+    #[test]
+    fn 装配产物含_mcp面接线() {
+        let proto = include_str!("../prototype/index.html");
+        let start = proto.find("const activateSettingsTab").expect("装配产物里的分区激活入口");
+        let rest = &proto[start..];
+        let end = rest.find("\n  };").map(|i| i + 5).unwrap_or(rest.len());
+        let body = &rest[..end];
+        assert!(
+            body.contains("renderSettingsMcp()"),
+            "装配产物缺 MCP 面接线 ⇒ 跑 build-prototype.sh 重装：{body}"
+        );
+    }
+
     #[test]
     fn settings_snapshot_shape_no_secrets() {
         use neotrix_neobot::nt_provider::Provider;

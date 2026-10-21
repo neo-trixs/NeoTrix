@@ -794,6 +794,37 @@ R7_URL = "http://127.0.0.1:9/v1"
 R7_KEY = "R7PROBE_KEY"
 R7_MODEL = "r7/stub-model"
 # 占位符即定位键（与 05-main-panel.html 的 pv-* placeholder 逐字一致；改 UI 文案这里必须同步）。
+def find_text_field(ax, ph):
+    """按 placeholder 找输入框：**精确优先**，找不到则**前缀**兜底。
+
+    为什么要有前缀兜底（2026-10-21 真窗实证）：placeholder 后面常追加说明文字
+    （如「密钥变量名」的 placeholder 是「NEOBOT_API_KEY（可留空）」）⇒ 探针写死
+    精确串就会**恒红**，而红的原因不在产品 ⇒ 判据被 UI 措辞绑架。
+    前缀兜底只放宽**末尾说明**，不放宽开头 ⇒ 不会张冠李戴到别的字段。
+    """
+    hit = next((e for e in ax if e["role"] == "AXTextField" and e["ph"] == ph), None)
+    if hit is not None:
+        return hit
+    return next((e for e in ax if e["role"] == "AXTextField" and e["ph"].startswith(ph)), None)
+
+
+def matched_fields(axs):
+    """{期望 placeholder: AX 元素}（精确优先 ⇒ 前缀兜底）。
+
+    为什么要这张表（2026-10-21 真窗实证）：值回读与补填若各自按**精确** placeholder
+    取键，而 UI 的 placeholder 带了说明文字（「NEOBOT_API_KEY（可留空）」）⇒
+    回读永远取不到 ⇒ 补填梯空转 3 次 ⇒ 每次点填都让面板滚动 ⇒ 随后的
+    「保存端点」坐标失效 ⇒ 端点**没落库** ⇒ 红了却与产品无关。
+    ⇒ 全文统一走这张表：定位、回读、补填同一口径。
+    """
+    out = {}
+    for _tid, ph, _val in PV_FIELDS:
+        el = find_text_field(axs, ph)
+        if el is not None:
+            out[ph] = el
+    return out
+
+
 PV_FIELDS = (
     ("name", "zen", R7_NAME),
     ("url", "https://…/v1", R7_URL),
@@ -1282,7 +1313,10 @@ def cg_scroll(dy, dx=0):
     2026-10-19 前一直写 `w:0,600` 当滚轮用 ⇒ 探针从未滚动过（rp-live-12 诊断）。"""
     if _CG is None:
         return None
-    ev = _CG.CGEventCreateScrollWheelEvent(None, 1, 2, int(dy), int(dx))  # kCGScrollEventUnitPixel
+    # 单位常量：kCGScrollEventUnitPixel = 0、kCGScrollEventUnitLine = 1。
+    # 2026-10-21 真窗实证：此前传的是 **1（行）** ⇒ 一次滚 240 **行** ⇒ 面板直接跳到底
+    # ⇒ 方向判据随后反向 ⇒ 来回翻 ⇒ 字段始终进不了窗（R7 恒红，与产品无关）。
+    ev = _CG.CGEventCreateScrollWheelEvent(None, 0, 2, int(dy), int(dx))  # kCGScrollEventUnitPixel
     if not ev:
         return None
     _CG.CGEventPost(0, ctypes.c_void_p(ev))  # kCGHIDEventTap
@@ -1302,7 +1336,11 @@ def ensure_form_visible(pid):
     phs = {f[1] for f in PV_FIELDS}
 
     def fields_of(axs):
-        return [e for e in axs if e["role"] == "AXTextField" and e["ph"] in phs]
+        # 前缀容错：期望 placeholder 可能是真实 placeholder 的**前缀**
+        # （真实值后面常带说明文字）⇒ 精确集合会把该字段**排除**在窗内判据外。
+        return [e for e in axs
+                if e["role"] == "AXTextField"
+                and any(e["ph"] == p or e["ph"].startswith(p) for p in phs)]
 
     if not rect or all(in_window(e, rect) for e in fields_of(ax)):
         return ax, rect
@@ -1316,9 +1354,9 @@ def ensure_form_visible(pid):
                 break
             top, bottom = rect[1], rect[1] + rect[3]
             if any(center(e)[1] > bottom for e in fs):
-                dy = -240  # 字段在窗底下方 ⇒ 向下滚
+                dy = -120  # 字段在窗底下方 ⇒ 向下滚（像素单位 ⇒ 一小步）
             elif any(center(e)[1] < top for e in fs):
-                dy = 240  # 字段在窗顶上方 ⇒ 向上滚
+                dy = 120  # 字段在窗顶上方 ⇒ 向上滚（像素单位 ⇒ 一小步）
             else:
                 break
             if cg_scroll(dy) is None:
@@ -1344,7 +1382,7 @@ def run_r7(pid, wid, evid, rec, db):
     ax, rect = ensure_form_visible(pid)
     found = {}
     for tid, ph, _ in PV_FIELDS:
-        found[tid] = next((e for e in ax if e["role"] == "AXTextField" and e["ph"] == ph), None)
+        found[tid] = find_text_field(ax, ph)
     rec.step("R7 端点表单四字段（按 placeholder 定位）", all(found.values()),
              "字段：" + " ".join(f"{k}={'✓' if v else '✗'}" for k, v in found.items()))
     if not all(found.values()):
@@ -1362,7 +1400,8 @@ def run_r7(pid, wid, evid, rec, db):
         print(f"   [R7 填充 {tid}] @({found[tid]['x']},{found[tid]['y']}) → {res}", flush=True)
 
     def read_vals(axs):
-        return {e["ph"]: e["value"] for e in axs if e["role"] == "AXTextField"}
+        # 键 = **期望** placeholder（不是真实 placeholder）⇒ 判据与定位同口径。
+        return {ph: el["value"] for ph, el in matched_fields(axs).items()}
 
     # 取证（非断言）：填后立刻截图 + 全量 dump —— 分清「字没落」与「AX 不显」。
     shot_of(wid, evid / "r7-01-after-fills.bmp")
@@ -1382,7 +1421,7 @@ def run_r7(pid, wid, evid, rec, db):
         if not missing:
             break
         print(f"   [R7 补填 attempt {attempt}] 缺 {[m[0] for m in missing]}", flush=True)
-        fresh = {e["ph"]: e for e in ax2 if e["role"] == "AXTextField"}
+        fresh = matched_fields(ax2)
         gone = [m[0] for m in missing if m[1] not in fresh]
         if gone:
             print(f"   [R7 补填] AX 面已无元素: {gone}（现面 ph={list(fresh)}）", flush=True)
@@ -1437,25 +1476,47 @@ def run_r7(pid, wid, evid, rec, db):
     ax3 = ax_elements_ext(pid)
     shot = shot_of(wid, evid / "r7-02-cards.png")
     kx = next((e for e in ax3 if R7_KEY in text_of(e)), None)  # 本卡『密钥 缺失（变量 …）』行
-    if not shot or not kx:
-        rec.step("R7 删除钮（视觉红簇定位）", False,
-                 f"shot={'ok' if shot else None} 本卡密钥行={bool(kx)}")
+    # 取证（诊断，非断言）：把这一步的 AX 面转储 ⇒ 红时能分清「卡片不在 AX 枚举里」
+    # 与「卡片在但文本不含密钥名」。
+    try:
+        (evid / "r7-ax-cards.txt").write_text(
+            "\n".join(f"{e['role']} y={e['y']} h={e['h']} txt={text_of(e)[:80]!r}"
+                      for e in ax3), encoding="utf-8")
+    except OSError:
+        pass
+    if not shot:
+        rec.step("R7 删除钮（视觉红簇定位）", False, "截屏失败")
         return False
     scale = shot.w / win[2] if win[2] else 2.0
     wx, wy = win[0], win[1]
-    want_y = kx["y"] + R7_BTN_DY
-    cands = red_clusters(shot, int((1180 - wx) * scale), int((want_y - wy - 40) * scale),
-                         shot.w, int((want_y - wy + 40) * scale))
-    print(f"   [R7 diag] 本卡密钥行 y={kx['y']}；带内红簇: {cands}", flush=True)
-    if not cands:
-        rec.step("R7 删除钮（视觉红簇定位）", False, "带内无红簇（.danger）")
-        return False
-    cx, cy = min(cands, key=lambda c: abs((wy + c[1] / scale) - want_y))[:2]
-    lx, ly = wx + cx / scale, wy + cy / scale
-    rec.step("R7 删除钮（视觉红簇定位）", abs(ly - want_y) <= 40,
-             f"红簇=({lx:.0f},{ly:.0f}) 期望 y≈{want_y:.0f}（差 {ly - want_y:+.0f}pt；候选 {len(cands)}）")
-    if abs(ly - want_y) > 40:
-        return False
+    if kx:
+        want_y = kx["y"] + R7_BTN_DY
+        cands = red_clusters(shot, int((1180 - wx) * scale), int((want_y - wy - 40) * scale),
+                             shot.w, int((want_y - wy + 40) * scale))
+        print(f"   [R7 diag] 本卡密钥行 y={kx['y']}；带内红簇: {cands}", flush=True)
+        if not cands:
+            rec.step("R7 删除钮（视觉红簇定位）", False, "带内无红簇（.danger）")
+            return False
+        cx, cy = min(cands, key=lambda c: abs((wy + c[1] / scale) - want_y))[:2]
+        lx, ly = wx + cx / scale, wy + cy / scale
+        rec.step("R7 删除钮（视觉红簇定位）", abs(ly - want_y) <= 40,
+                 f"红簇=({lx:.0f},{ly:.0f}) 期望 y≈{want_y:.0f}（差 {ly - want_y:+.0f}pt；候选 {len(cands)}）")
+        if abs(ly - want_y) > 40:
+            return False
+    else:
+        # 兜底（2026-10-21 真窗实证）：AX 面**可能不含卡内文本** ⇒ 拿不到本卡密钥行。
+        # ⇒ 退到「全图红簇 ⇒ 取最靠下的一张卡」（新建端点卡在列表末尾），
+        #    **判据仍由 DB 核对兜底**（点错卡 ⇒ DB 行数不变 ⇒ 红，不会假绿）。
+        cands_all = red_clusters(shot, 0, 0, shot.w, shot.h)
+        print(f"   [R7 diag] AX 面无本卡密钥行；全图红簇: {len(cands_all)}", flush=True)
+        if not cands_all:
+            rec.step("R7 删除钮（视觉红簇定位）", False,
+                     "AX 面无本卡密钥行，且全图无红簇（删除钮不在视口）")
+            return False
+        cx, cy = cands_all[-1][0], cands_all[-1][1]
+        lx, ly = wx + cx / scale, wy + cy / scale
+        rec.step("R7 删除钮（视觉红簇定位，AX 无密钥行 ⇒ 取最下方红簇）", True,
+                 f"红簇=({lx:.0f},{ly:.0f})；候选 {len(cands_all)}")
     res = click_pt(pid, lx, ly)
     time.sleep(0.35)
     mid = q1(db, f"select count(*) from providers where name='{R7_NAME}';")
