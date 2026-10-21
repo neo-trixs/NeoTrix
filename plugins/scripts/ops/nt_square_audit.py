@@ -26,6 +26,16 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
     ⚠️ v2 修订：清单的 `provides`（**实例端口**）**不再**要求与格的 `provides`
     （**契约端口**）逐字相同（那正是两套命名空间混用的病根）；两者的桥是
     清单的 `implements: {contract, slice}`（见下方 schema v2 一节）。
+4c. **legacy 可执行项必须被切片认领**（2026-10-21 补强 ⇒ 关掉已知缺口）：
+    `status=derived`/`hybrid` 的格，**每个** `kind=legacy` 的可执行项必须被
+    **恰好一条** `coverage` 的 `legacy` 条目认领（**反向**对账，与已有的
+    「每个 recipe 可执行项被恰好一条 coverage 认领」对称）。
+    未被认领 ⇒ 判红（这块能力**不在覆盖分区里** ⇒ 谎报覆盖度）；
+    被两条认领 ⇒ 判红（一个 legacy 后端被当成两个切片的凭据）。
+    ⇒ 依据：ADR §4.8 裁决二只规定了**正向**分区（「每个切片恰好出现一次」），
+    **刻意没规定反向** ⇒ 留了一个真实入口（实测：`p_g` 的 `nt_jailbreak_detect`
+    就掉在那个洞里：它挂在格上却不被任何切片认领 ⇒ 这一块能力不在分区里，
+    而门照样绿）。补上反向判据后，「格挂了 legacy 却不写进分区」这条路被关掉。
 5. **无环**：provider → consumer 依赖图不得有环。
 6. **无孤儿**：恰好一个根（`p_q`），且 16 格都能从根到达、都能到达某个 sink。
 7. **对角线可解析**：两条 ADR 指定的端到端链必须存在，且每条 `via` 端口
@@ -61,6 +71,10 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 - `recipe` 条目：清单必须**真实存在**，且其 `implements` **逐字**等于
   `{"contract": <格 provides[0]>, "slice": <slice id>}`（投影逐字可核）。
 - `legacy` 条目：其 id 必须是本格 `executables` 里 `kind=legacy` 的某一项。
+- ⇒ **反向对账同样强制**（2026-10-21 补强）：`derived`/`hybrid` 格里每个
+  `kind=legacy` 可执行项必须被**恰好一条** coverage 的 `legacy` 条目认领
+  （未认领 ⇒ 判红：那块能力不在分区里 = 谎报覆盖度；被两条认领 ⇒ 判红：
+  一个 legacy 后端被当成两个切片的凭据）。
 
 ## 刻意不查什么
 
@@ -75,9 +89,14 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 - 不把 legacy 后端伪装成 derived/hybrid：门会如实打印 `derived=0 hybrid=1
   legacy=15`，并以 baseline 锁定；新增 legacy 会红，迁移到 recipe 后必须显式
   更新 baseline（`legacy_cell_ids` / `derived_cell_ids` / `hybrid_cell_ids`）才能继续。
-- **不强制反向记账**：本格 `kind=legacy` 的可执行项**可以**不被任何 coverage
-  条目认领（ADR §4.8 裁决四只点名了一个 legacy 承担者）；⇒ 「legacy 可执行项
-  是否全部被切片认领」是**已知缺口**，不是通过判据。
+- **不判 legacy 后端**内部**的部分覆盖**：反向对账只到**可执行项**这一层
+  （`kind=legacy` 的 id）—— 一个 legacy 可执行项内部若还含**未被任何切片
+  认领**的能力（如 `crates/nt-jailbreak-detect` 里的 `spotlight` /
+  `harden_with_tool_rule` / `SessionAccumulator`），门**判不出来**
+  （判据粒度 = 可执行项粒度）。⇒ 这仍是**已知缺口**，不是通过判据。
+- **不强制 `kind=primitive` 的可执行项被认领**：反向对账只覆盖
+  `kind=legacy`（`kind=primitive` 至今没有运行期 ⇒ 不能作落格凭据，
+  但它也不被要求出现在分区里）。
 
 ## 用法
 
@@ -87,7 +106,8 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
     python3 plugins/scripts/ops/nt_square_audit.py --selftest
 
 `--selftest` 在临时目录内构造合成幻方，逐类注入死因；活夹具必须绿（三个：
-**全 legacy** + **一格 hybrid（切片 + 完整 coverage + 真实 recipe 清单）** +
+**全 legacy** + **一格 hybrid（3 切片 + 完整 coverage + 真实 recipe 清单 + 2 个
+legacy 承担者 ⇒ 与真实台账 P-G 同构）** +
 **一格 derived（全部切片被 recipe 覆盖、无 legacy）**）。
 """
 
@@ -464,6 +484,11 @@ def _check_coverage_recipe(
        不与契约端口逐字比较）；
     4. 该清单必须在本格 `executables` 里被声明为 `kind=recipe`（coverage 与
        可执行项是同一事实的两个视图 ⇒ 必须对账）。
+    5. **清单的 `contract` 必须与该切片的 `contract` 逐字相同**（input/output 两段）——
+       「切片承诺的契约」与「实现声明的契约」是同一个事实的**两个视图**；
+       不一致 ⇒ 切片在**承诺实现没有实现的东西**（2026-10-21 实测事故：
+       台账写了 `max_length: Number` 入参 / `admitted: bool` 出参，而实现只有
+       `{text}` 入 / `{match: bool}` 出 ⇒ 台账比实现承诺得多 = **谎报覆盖度**）。
     """
     manifest = manifests.get(recipe_id)
     if manifest is None:
@@ -473,6 +498,28 @@ def _check_coverage_recipe(
             "（覆盖凭据必须真实存在）",
         )
         return
+    # ⑤ 契约逐字对账（切片 ↔ 清单）。
+    slices = cell.get("contract")
+    slices = slices.get("slices") if isinstance(slices, dict) else None
+    slice_obj = None
+    if isinstance(slices, list):
+        for sl in slices:
+            if isinstance(sl, dict) and sl.get("id") == slice_id:
+                slice_obj = sl
+                break
+    if slice_obj is not None:
+        manifest_contract = manifest.get("contract")
+        manifest_contract = manifest_contract if isinstance(manifest_contract, dict) else {}
+        for field in ("input", "output"):
+            want = slice_obj.get(field)
+            got = manifest_contract.get(field)
+            if want != got:
+                _fail(
+                    failures,
+                    f"{elabel}: recipe {recipe_id!r} 的 contract.{field} {got!r} "
+                    f"与切片 {slice_id!r} 的 {field} {want!r} 逐字不符"
+                    "（切片承诺的契约必须等于实现声明的契约 = 不得承诺没实现的东西）",
+                )
     expected = {"contract": contract_port, "slice": slice_id}
     actual = manifest.get("implements")
     if actual != expected:
@@ -707,6 +754,85 @@ def _check_recipe_claim_ledger(
                 failures,
                 f"{label}: recipe 可执行项 {recipe_id!r} 被 {count} 条 coverage "
                 "条目认领（一个清单只实现一个切片）",
+            )
+
+
+def _check_legacy_claim_ledger(
+    label: str,
+    cell: dict[str, Any],
+    legacy_entries: list[dict[str, Any]],
+    recipe_entries: list[dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """反向对账：每个 `kind=legacy` 可执行项必须被**恰好一条** coverage 条目认领。
+
+    为什么必须反向也核（2026-10-21 补强 ⇒ 关掉已知缺口）：
+
+    ADR §4.8 裁决二只规定了**正向**分区 ——「`contract.slices` 的**每一个**切片
+    必须在 `coverage` 里**恰好出现一次**」。它**没有**规定反向：「本格的每个
+    legacy 可执行项都必须被某个切片认领」。
+    ⇒ 两个方向各漏一个 ⇒ 留了一条**谎报覆盖度**的入口：
+    格可以挂一个 legacy 可执行项而**不把它写进分区** ⇒ 这一块能力**不在覆盖
+    分区里**，而门照样绿。
+
+    实测（2026-10-21）：真实台账 P-G 就落在这个洞里 ——
+    `nt_jailbreak_detect`（legacy 可执行项）**未被任何切片认领** ⇒
+    「破甲家族分类」这块能力不在分区里，而门当时是绿的（已知缺口，ADR §4.8
+    实施记录 IX 诚实记着）。
+
+    本判据与 [`_check_recipe_claim_ledger`] **对称**：
+
+    - 未被认领 ⇒ 判红（这一块能力不在分区里）；
+    - 被两条认领 ⇒ 判红（一个 legacy 后端被当成两个切片的凭据）。
+
+    与 `_check_coverage_partition` 里已有的「legacy 条目必须指向本格
+    `kind=legacy` 可执行项」合起来 ⇒ derived/hybrid 格的 legacy 可执行项与
+    coverage 的 legacy 条目构成**一一对应**（不多不少）。
+    """
+    executables = cell.get("executables")
+    executables = executables if isinstance(executables, list) else []
+    legacy_exec_ids = [
+        e.get("id")
+        for e in executables
+        if isinstance(e, dict)
+        and e.get("kind") == "legacy"
+        and _nonempty_str(e.get("id"))
+    ]
+    claimed = [e.get("legacy") for e in legacy_entries]
+    # 2026-10-21（主代理整合）：**被 recipe 取代**的 legacy 后端也算「已记账」。
+    #
+    # 为什么需要第三种账目（supersedes）：K-G 落 hybrid 后，
+    # `nt_hook_rules` 的职责（逐事件规则求值）**已由 recipe 覆盖** ⇒ 它
+    # 不再「承担某个切片」，但它**仍是本格的 legacy 可执行项**（真实在跑的那份实现）
+    # ⇒ 若只允许 `legacy` 条目认领，它就会被判红 ⇒ 于是被迫**谎报**（把已被取代的
+    # 后端说成还在承担某切片）。
+    # ⇒ 三种账目互斥且各司其职：
+    #   `legacy`  = 仍在承担该切片；`recipe` = 由 recipe 覆盖；
+    #   `supersedes` = 该 legacy 后端的职责**已被这条 recipe 取代**（记账，不是承担）。
+    superseded = [e.get("supersedes") for e in recipe_entries if _nonempty_str(e.get("supersedes"))]
+    for legacy_id in legacy_exec_ids:
+        count = claimed.count(legacy_id) + superseded.count(legacy_id)
+        if count == 0:
+            _fail(
+                failures,
+                f"{label}: legacy 可执行项 {legacy_id!r} 未被任何 coverage 条目"
+                "认领（这一块能力不在覆盖分区里 = 谎报覆盖度）",
+            )
+        elif count > 1:
+            _fail(
+                failures,
+                f"{label}: legacy 可执行项 {legacy_id!r} 被 {count} 条 coverage "
+                "条目认领（一个 legacy 后端只能承担一个切片）",
+            )
+    # `supersedes` 指向的必须是本格**真实存在**的 legacy 可执行项（不许凭空虚记）。
+    legacy_exec_set = {e for e in legacy_exec_ids if _nonempty_str(e)}
+    for entry in recipe_entries:
+        target = entry.get("supersedes")
+        if _nonempty_str(target) and target not in legacy_exec_set:
+            _fail(
+                failures,
+                f"{label}: coverage 的 supersedes 指向 {target!r}，"
+                "但它不是本格的 kind=legacy 可执行项（记账必须指向真实后端）",
             )
 
 
@@ -946,6 +1072,12 @@ def validate_square(
                 failures,
             )
             _check_recipe_claim_ledger(label, cell, recipe_entries, failures)
+            # 反向对账（2026-10-21 补强）：每个 legacy 可执行项也必须被
+            # **恰好一条** coverage 条目认领 ⇒ 关掉「格挂了 legacy 却不写进
+            # 分区 = 谎报覆盖度」这个已知缺口。
+            _check_legacy_claim_ledger(
+                label, cell, legacy_entries, recipe_entries, failures
+            )
         else:
             target = cell.get("migration_target")
             if not _nonempty_str(target):
@@ -1309,6 +1441,10 @@ FIXTURE_CONTRACT_PORT = FIXTURE_GRAPH["p_g"][1]
 FIXTURE_INSTANCE_PORT = "guard.length.v1"
 FIXTURE_SLICE_RECIPE = "input_length_admission"
 FIXTURE_SLICE_LEGACY = "content_security"
+# 第二个 legacy 承担者（与真实台账 P-G 同构：2 个 legacy 可执行项各认领一片）。
+FIXTURE_SLICE_LEGACY_2 = "jailbreak_family_classification"
+FIXTURE_LEGACY_EXEC = "p_g.legacy"
+FIXTURE_LEGACY_EXEC_2 = "p_g.legacy.jailbreak"
 # 契约切片的形状：**差异写进契约串**（不许含糊成「等价」）。
 FIXTURE_SLICES: list[dict[str, Any]] = [
     {
@@ -1321,6 +1457,12 @@ FIXTURE_SLICES: list[dict[str, Any]] = [
         "id": FIXTURE_SLICE_LEGACY,
         "input": "SecurityInput { text: String }",
         "output": "InputValidationResult { violations: List<Violation> }",
+        "recipeable": False,
+    },
+    {
+        "id": FIXTURE_SLICE_LEGACY_2,
+        "input": "&str (untrusted text) - scan(input: &str)",
+        "output": "ScanReport { hits: Vec<Hit>, families: Vec<Family> }",
         "recipeable": False,
     },
 ]
@@ -1399,20 +1541,31 @@ def _fixture_derived_square() -> dict[str, Any]:
 
 
 def _fixture_hybrid_square() -> dict[str, Any]:
-    """把 P-G 改成 hybrid（切片 + 完整 coverage + 真实 recipe 清单）⇒ 活夹具之二。"""
+    """把 P-G 改成 hybrid（切片 + 完整 coverage + 真实 recipe 清单）⇒ 活夹具之二。
+
+    形状与**真实台账 P-G 同构**：3 个切片（1 recipe 承担 + 2 个 legacy 承担）
+    + 2 个 legacy 可执行项 ⇒ 新的反向对账判据在这条路径上**可满足**。
+    """
     square = _fixture_square()
     cell = _fixture_p_g(square)
     cell["status"] = "hybrid"
     cell["contract"] = {"slices": copy.deepcopy(FIXTURE_SLICES)}
     cell["coverage"] = [
         {"slice": FIXTURE_SLICE_RECIPE, "recipe": FIXTURE_RECIPE_ID},
-        {"slice": FIXTURE_SLICE_LEGACY, "legacy": "p_g.legacy"},
+        {"slice": FIXTURE_SLICE_LEGACY, "legacy": FIXTURE_LEGACY_EXEC},
+        {"slice": FIXTURE_SLICE_LEGACY_2, "legacy": FIXTURE_LEGACY_EXEC_2},
     ]
     cell["executables"] = [
         {
-            "id": "p_g.legacy",
+            "id": FIXTURE_LEGACY_EXEC,
             "kind": "legacy",
             "backend": "fixture::p_g",
+            "evidence": "evidence.txt",
+        },
+        {
+            "id": FIXTURE_LEGACY_EXEC_2,
+            "kind": "legacy",
+            "backend": "fixture::p_g.jailbreak",
             "evidence": "evidence.txt",
         },
         {
@@ -1775,7 +1928,67 @@ def run_selftest() -> int:
 
     def v2_hybrid_without_legacy(square: dict[str, Any]) -> None:
         cell = _fixture_p_g(square)
+        # hybrid 基线有**两条** legacy 覆盖条目 ⇒ 「一个 legacy 承担者都没有」
+        # 必须把两条都换掉（只换一条 ⇒ 仍有 legacy 承担 ⇒ 判据被绕过）。
         cell["coverage"][1] = {"slice": FIXTURE_SLICE_LEGACY, "recipe": FIXTURE_RECIPE_ID}
+        cell["coverage"][2] = {"slice": FIXTURE_SLICE_LEGACY_2, "recipe": FIXTURE_RECIPE_ID}
+
+    # ── 反向对账：legacy 可执行项必须被**恰好一条** coverage 条目认领 ──────
+    def v2_manifest_contract_mismatch(manifest: dict[str, Any]) -> None:
+        """recipe 清单的 `contract` 与切片契约**逐字不符** ⇒ 切片在承诺没实现的东西。
+
+        2026-10-21 实测事故的回归夹具：台账里切片写 `max_length: Number` 入参 /
+        `admitted: bool` 出参，而实现只有 `{text}` 入 / `{match: bool}` 出
+        ⇒ 台账比实现承诺得多 = **谎报覆盖度**。本夹具把清单的 contract 改掉
+        ⇒ 只有「契约逐字对账」这条新判据会红。
+        """
+        contract = manifest.get("contract")
+        if isinstance(contract, dict):
+            contract["input"] = "SomethingElse { totally: Different }"
+
+    def v2_supersedes_ghost(square: dict[str, Any]) -> None:
+        """`supersedes` 指向**不存在**的 legacy 可执行项 ⇒ 记账指向了幽灵。"""
+        cell = _fixture_p_g(square)
+        for entry in cell.get("coverage", []):
+            if isinstance(entry, dict) and entry.get("recipe"):
+                entry["supersedes"] = "p_g.legacy.ghost"
+
+    def v2_legacy_exec_unclaimed(square: dict[str, Any]) -> None:
+        """挂一个**不被任何切片认领**的 legacy 可执行项。
+
+        切片仍被**恰好认领一次** ⇒ 只有新的反向对账判据会红 ⇒ 这条夹具对
+        新判据**可证伪**（不是被别的判据顺带染红 ⇒ 符合「新门必须先证明
+        自己会失败」）。
+        """
+        cell = _fixture_p_g(square)
+        cell["executables"].append(
+            {
+                "id": "p_g.legacy.orphan",
+                "kind": "legacy",
+                "backend": "fixture::p_g.orphan",
+                "evidence": "evidence.txt",
+            }
+        )
+
+    def v2_legacy_exec_claimed_twice(square: dict[str, Any]) -> None:
+        """两个切片声称由**同一个** legacy 后端承担 ⇒ 一个后端被当成两个凭据。
+
+        只留一个 legacy 可执行项（否则另一个会被判「未认领」，红因不唯一）。
+        """
+        cell = _fixture_p_g(square)
+        cell["executables"] = [
+            e for e in cell["executables"] if e.get("id") != FIXTURE_LEGACY_EXEC_2
+        ]
+        cell["coverage"][2]["legacy"] = FIXTURE_LEGACY_EXEC
+
+    def v2_legacy_claim_nonexistent(square: dict[str, Any]) -> None:
+        """coverage 认领一个**不存在**的 legacy 可执行项 ⇒ 真实 legacy 掉出分区。
+
+        期望的反向对账消息：认领了一个幽灵 ⇒ 真正的 legacy 可执行项**没人认领**
+        ⇒ 它那块能力不在分区里（谎报覆盖度的另一条入口）。
+        """
+        cell = _fixture_p_g(square)
+        cell["coverage"][1]["legacy"] = "nt.ghost.legacy"
 
     def v2_hybrid_baseline_missing(baseline: dict[str, Any]) -> None:
         baseline["hybrid_cell_ids"].pop()
@@ -2020,6 +2233,38 @@ def run_selftest() -> int:
             "v2-hybrid-baseline-missing",
             "hybrid_cell_ids 与当前集合不一致",
             mutate_baseline=v2_hybrid_baseline_missing,
+            base="hybrid",
+        ),
+        # ── 反向对账（legacy 可执行项 ⇔ coverage 条目，2026-10-21 补强）──
+        _selftest_case(
+            "v2-legacy-exec-unclaimed",
+            "legacy 可执行项 'p_g.legacy.orphan' 未被任何 coverage 条目认领",
+            mutate_square=v2_legacy_exec_unclaimed,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-legacy-exec-claimed-twice",
+            "legacy 可执行项 'p_g.legacy' 被 2 条 coverage 条目认领",
+            mutate_square=v2_legacy_exec_claimed_twice,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-legacy-claim-nonexistent",
+            "legacy 可执行项 'p_g.legacy' 未被任何 coverage 条目认领",
+            mutate_square=v2_legacy_claim_nonexistent,
+            base="hybrid",
+        ),
+        # ── 契约逐字对账 + supersedes 记账（2026-10-21 主代理整合）──
+        _selftest_case(
+            "v2-manifest-contract-mismatch",
+            "与切片",
+            mutate_manifest=v2_manifest_contract_mismatch,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-supersedes-ghost",
+            "supersedes 指向",
+            mutate_square=v2_supersedes_ghost,
             base="hybrid",
         ),
     ]

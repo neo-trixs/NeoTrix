@@ -26,7 +26,6 @@
     "k_q",
     "k_t",
     "k_v",
-    "k_g",
     "a_q",
     "a_t",
     "a_v",
@@ -37,5 +36,8 @@
     "e_g"
   ],
   "derived_cell_ids": [],
-  "hybrid_cell_ids": ["p_g"]
+  "hybrid_cell_ids": [
+    "p_g",
+    "k_g"
+  ]
 }

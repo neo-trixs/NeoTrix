@@ -7,20 +7,12 @@
     {
       "id": "perception-to-evolution",
       "cells": ["p_q", "k_t", "a_v", "e_g"],
-      "via": [
-        "perception.ingest.v1",
-        "cognition.reason.v1",
-        "action.receipt.v1"
-      ]
+      "via": ["perception.ingest.v1", "cognition.reason.v1", "action.receipt.v1"]
     },
     {
       "id": "guard-to-absorption",
       "cells": ["p_g", "k_v", "a_t", "e_q"],
-      "via": [
-        "perception.guard.v1",
-        "cognition.calibrate.v1",
-        "action.orchestrate.v1"
-      ]
+      "via": ["perception.guard.v1", "cognition.calibrate.v1", "action.orchestrate.v1"]
     }
   ],
   "cells": [
@@ -129,21 +121,37 @@
         "slices": [
           {
             "id": "input_length_admission",
-            "input": "InputAdmission { text: String, max_length: Number }",
-            "output": "AdmissionVerdict { admitted: bool }",
+            "input": "InputAdmission { text: String }",
+            "output": "MatchVerdict { match: bool }",
             "recipeable": true
           },
           {
             "id": "content_security",
-            "input": "SecurityInput { text: String }",
-            "output": "InputValidationResult { violations: List<Violation> }",
+            "input": "SecurityInput { query_type: String, parameters: Map<String, Value> }",
+            "output": "InputValidationResult { passed: bool, violations: List<InputViolation> }",
+            "recipeable": false
+          },
+          {
+            "id": "jailbreak_family_classification",
+            "input": "&str (untrusted text) - nt_jailbreak_detect::scan(input: &str); scan budget SCAN_BUDGET_CHARS=1048576 chars",
+            "output": "ScanReport { hits: Vec<Hit>, families: Vec<Family>, variants: usize, degraded: Option<String>, truncated: bool, unscanned_chars: usize, variants_dropped: usize } + verdict() -> Verdict { Safe | Low | Medium | High | Critical }",
             "recipeable": false
           }
         ]
       },
       "coverage": [
-        {"slice": "input_length_admission", "recipe": "nt.input_length_gate.pure"},
-        {"slice": "content_security", "legacy": "nt_shield.input_gate"}
+        {
+          "slice": "input_length_admission",
+          "recipe": "nt.input_length_gate.pure"
+        },
+        {
+          "slice": "content_security",
+          "legacy": "nt_shield.input_gate"
+        },
+        {
+          "slice": "jailbreak_family_classification",
+          "legacy": "nt_jailbreak_detect"
+        }
       ],
       "executables": [
         {
@@ -207,11 +215,7 @@
       "col": "T",
       "status": "legacy",
       "provides": ["cognition.reason.v1"],
-      "requires": [
-        "perception.ingest.v1",
-        "perception.fuse.v1",
-        "cognition.retrieve.v1"
-      ],
+      "requires": ["perception.ingest.v1", "perception.fuse.v1", "cognition.retrieve.v1"],
       "executables": [
         {
           "id": "nt_premise_selector",
@@ -242,11 +246,7 @@
       "col": "V",
       "status": "legacy",
       "provides": ["cognition.calibrate.v1"],
-      "requires": [
-        "perception.guard.v1",
-        "cognition.retrieve.v1",
-        "cognition.reason.v1"
-      ],
+      "requires": ["perception.guard.v1", "cognition.retrieve.v1", "cognition.reason.v1"],
       "executables": [
         {
           "id": "nt_jev_calibration",
@@ -275,7 +275,7 @@
       "label": "K-G",
       "row": "K",
       "col": "G",
-      "status": "legacy",
+      "status": "hybrid",
       "provides": ["cognition.policy.v1"],
       "requires": ["perception.guard.v1", "cognition.calibrate.v1"],
       "executables": [
@@ -290,6 +290,13 @@
           "kind": "legacy",
           "backend": "neotrix-core::l5_cognition::nt_crystal_core::plugins::nt_policy_sequence",
           "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt.policy_rules.pure",
+          "kind": "recipe",
+          "recipe": "nt.policy_rules.pure",
+          "basis_refs": ["p.pure.kernel"],
+          "evidence": "config/cell-manifests/nt.policy_rules.pure.json"
         }
       ],
       "verifiers": [
@@ -299,7 +306,34 @@
           "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_hook_rules.rs"
         }
       ],
-      "migration_target": "config/cell-manifests/k_g.json"
+      "migration_target": "config/cell-manifests/k_g.json",
+      "contract": {
+        "slices": [
+          {
+            "id": "rule_policy_eval",
+            "input": "PolicyInput { event: String, text: String }",
+            "output": "PolicyVerdict { action: \"allow\"|\"warn\"|\"block\", matched_rule: String|null }",
+            "recipeable": true
+          },
+          {
+            "id": "sequence_guard",
+            "input": "PolicySequence { events: List<String>, edges: List<(String, String)>, starts: List<String> }",
+            "output": "SequenceVerdict { first_violation: Option<(usize, String, String)>, shortest_harmful: Option<List<String>> }",
+            "recipeable": false
+          }
+        ]
+      },
+      "coverage": [
+        {
+          "slice": "rule_policy_eval",
+          "recipe": "nt.policy_rules.pure",
+          "supersedes": "nt_hook_rules"
+        },
+        {
+          "slice": "sequence_guard",
+          "legacy": "nt_policy_sequence"
+        }
+      ]
     },
     {
       "id": "a_q",
@@ -339,11 +373,7 @@
       "col": "T",
       "status": "legacy",
       "provides": ["action.orchestrate.v1"],
-      "requires": [
-        "action.discover.v1",
-        "cognition.reason.v1",
-        "cognition.calibrate.v1"
-      ],
+      "requires": ["action.discover.v1", "cognition.reason.v1", "cognition.calibrate.v1"],
       "executables": [
         {
           "id": "nt_orchestrator",
@@ -374,11 +404,7 @@
       "col": "V",
       "status": "legacy",
       "provides": ["action.receipt.v1"],
-      "requires": [
-        "cognition.reason.v1",
-        "cognition.calibrate.v1",
-        "action.orchestrate.v1"
-      ],
+      "requires": ["cognition.reason.v1", "cognition.calibrate.v1", "action.orchestrate.v1"],
       "executables": [
         {
           "id": "nt_session_receipt",
@@ -527,11 +553,7 @@
       "col": "G",
       "status": "legacy",
       "provides": ["evolution.retire.v1"],
-      "requires": [
-        "evolution.evaluate.v1",
-        "action.receipt.v1",
-        "cognition.policy.v1"
-      ],
+      "requires": ["evolution.evaluate.v1", "action.receipt.v1", "cognition.policy.v1"],
       "executables": [
         {
           "id": "nt_blast_radius",
