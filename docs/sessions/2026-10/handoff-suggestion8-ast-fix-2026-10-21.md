@@ -132,3 +132,66 @@ W1 实测发现 5 条 dead 判定失真（实有 `tests/examples` 消费者）�
 - [x] 未 push
 - [ ] 全量 lib 结果回填（§6.1）
 - [ ] nt_shield 40 条删除合入 + 编译验证（§3）
+
+## 8. 增补（同一会话后续：W1 落地 / multi-agent / rg 静默失败 / W5 复核）
+
+### 8.1 W1（nt_shield）落地
+
+- ✅ 99 条 design-only 标注已入库（43 个文件，**逐行核验** 83 行全带「2026-10-21 处置」标记 ⇒ 不夹带他窗在途重构）。
+- ⏸ 40 条删除**未提交**：那 38 个文件同时含他窗在途重构 ⇒ 共享 index 下无法按文件拆分。
+  证据留存：整区补丁（2836 行）+ 目录副本；**40 个被删名经可靠复验为 0 引用**（§8.3）。
+  ⇒ 待他窗提交其重构后合入并**编译验证**。
+- ✅ `plugins/scripts/security-wiring-baseline.txt` 同步删 40 行（按 `::` 后**精确符号名**过滤；
+  子串误配如 `_verify_with_key` 含 `_with_key` 已排除）。
+  security-wiring 门现状：基线 2112 · 当前 2166 · 新增 76 · stale 22 ⇒ **rc=1**
+  （新增 76 来自他窗新代码，**改前也是红**；本窗未改判据）。
+
+### 8.2 multi-agent 5 条（W3）
+
+- `coordinator.rs` 的 `execute_plan`/`get_plan`/`list_plans`/`cancel_plan` ⇒ **design-only**；
+  ⚠️ 重复实现警示：本 crate 的 `MultiAgentCoordinator` 与
+  `neotrix-core/.../nt_core/multi_agent/coordinator` 同名，**活的那个在 neotrix-core**
+  ⇒ 接线时必须二选一。
+- `god_agent.rs::with_config` ⇒ **接线候选**（`GodAgent::new` 有 file-local 消费者 ⇒ 优先复用 new）。
+- 同名 ≠ 同一符号：仓外同名命中逐条排除（WorkingMemory/_EnhancerConfig 等的 `with_config` 是别的类型）。
+- 改动为**纯注释**（+23/-0）⇒ 提交 `1ac699218`（归属门 rc=0）。
+
+### 8.3 工具级缺陷：rg 静默返回 0（比本轮任何结论都重要）
+
+**事实**：同机 **54 个并发 cargo/rustc** 时，本机 `rg` 会**静默返回 0**（rc=1、无 stderr、无输出），
+同命令稍后再跑又正常（8101 命中）。
+
+⇒ **两次翻案**（都靠对照探针抓回）：
+1. 40 个「已删符号零引用」一度全部判「不可信」⇒ 探针恢复后确为 **0 引用（真）**。
+2. ts 批次「映射节点是否接线」一度判 **39/39 未接线（假）** ⇒ 可靠计数后为 **39/39 已接线**。
+
+⇒ **落地**：`plugins/scripts/ops/rg_reliable.py`（对照探针 + `git grep` 异源兜底 + 词边界）。
+⇒ **建议未实施**：R-GRAN「否定断言须无截断取证」应升级为「**否定断言须带对照探针**」
+（AGENTS.md 未改，避免与共享文件冲突；已登记 TODO `rg-silent-failure-guard`）。
+
+### 8.4 W5：ts 批次映射复核（可验证的那一面）
+
+- 6 源 × 45 条主张；映射节点路径片段 58 ⇒ **57 解析到仓内真实文件**；
+  可解析行 **39/39 均有仓外消费者** ⇒ 「机制 → 映射节点」主张**在文件层面成立**。
+- ⛔ **不能**验：符号级 EXTRACTED/INFERRED（原始引文底稿已被误删，不可复原）⇒ 需重跑 6 源深读。
+- 附带：QuorumForge 行的台账描述（「仅字符串 plurality、零生产调用方」）**已过期** ——
+  `aggregation.rs` 现已有 `aggregate_weighted` 加权聚合实现。
+- 文档：`docs/architecture/absorption/MAPPING-RECHECK-2026-10-21.md`（提交 `0eabaa66b`）。
+
+### 8.5 本轮后续提交
+
+| 提交 | 内容 |
+|---|---|
+| `1ac699218` | multi-agent 5 条处置（纯注释）＋ 重复实现警示 |
+| `0eabaa66b` | `rg_reliable.py` ＋ ts 批次映射复核文档 ＋ TODO `rg-silent-failure-guard` |
+
+### 8.6 门禁终态（实测）
+
+锁审计 0 可疑 · molt 98 条 0 违规 · 跨层 PASS 0 · 技能契约 71/71（0 违规）·
+零消费者棘轮 1252 rc=0 · 四个探针（taint / structured / zero-consumer / nt_locate）selftest 全 rc=0。
+
+### 8.7 仍未交付
+
+- **全量 lib 仍无绿证据**：本轮重跑两次（一次链接期 SIGKILL、一次被服务器重启打断）⇒ 第三次已重启。
+- nt_shield 40 条删除待合入（§8.1）。
+- ts 批次符号级复核待重跑深读（§8.4）。
