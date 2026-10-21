@@ -124,5 +124,35 @@
       },
       "required": ["op", "path"]
     }
+  },
+  {
+    "id": "NT-ACT::nt_act_trade::trade_product_queue",
+    "domain": "act",
+    "category": "trade/product-queue",
+    "description": "贸易产品（独立部署）的统一待办队列：信用证/出运/合同/询盘各下一步",
+    "executability": "executable",
+    "tags": ["trade", "product", "queue"],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+      },
+      "required": []
+    }
+  },
+  {
+    "id": "NT-ACT::nt_act_trade::trade_product_customers",
+    "domain": "act",
+    "category": "trade/product-customers",
+    "description": "贸易产品（独立部署）的客户表",
+    "executability": "executable",
+    "tags": ["trade", "product", "customers"],
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+      },
+      "required": []
+    }
   }
 ]

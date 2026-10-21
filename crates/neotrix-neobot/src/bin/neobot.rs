@@ -331,6 +331,13 @@ enum TradeMcpCmd {
         #[command(subcommand)]
         cmd: TradeInventoryCmd,
     },
+    /// 贸易产品域（独立仓 `nt-trade`）：统一待办队列 + 客户表。
+    ///
+    /// 与前三个域**不同后端**：本域打产品自己的 API（`TRADE_API_URL` + `TRADE_API_TOKEN`）。
+    Product {
+        #[arg(long, help = "MCP stdio 形态（唯一形态；读 stdin 出 stdout）")]
+        stdio: bool,
+    },
 }
 
 /// 库存域子命令。
@@ -2444,6 +2451,7 @@ fn cmd_trade(cmd: TradeMcpCmd) -> Result<(), NtBotError> {
                 TradeMcpDomain::InventoryReplenishment
             }
         },
+        TradeMcpCmd::Product { stdio: _ } => TradeMcpDomain::Product,
     };
     let cfg = match load_config() {
         Ok(cfg) => cfg,

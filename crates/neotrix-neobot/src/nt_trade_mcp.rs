@@ -38,6 +38,12 @@ pub enum TradeMcpDomain {
     Inquiries,
     /// `neobot trade inventory replenishment --stdio`
     InventoryReplenishment,
+    /// 贸易**产品**域（独立仓 `nt-trade`）：统一待办队列 + 客户表。
+    ///
+    /// 与前三个域**不同后端**：前三个打仓内 `nt_io_web` 的 `/v1/trade/*`，
+    /// 本域打**产品**自己的 API（`TRADE_API_URL` + `TRADE_API_TOKEN`）⇒
+    /// 事实源在产品侧（ADR-TRADE-PRODUCT-CROSS-PROCESS-2026-10-21）。
+    Product,
 }
 
 impl TradeMcpDomain {
@@ -47,6 +53,7 @@ impl TradeMcpDomain {
             TradeMcpDomain::PurchaseRequests => "neotrix-trade-purchase-requests",
             TradeMcpDomain::Inquiries => "neotrix-trade-inquiries",
             TradeMcpDomain::InventoryReplenishment => "neotrix-trade-inventory-replenishment",
+            TradeMcpDomain::Product => "neotrix-trade-product",
         }
     }
 }
@@ -221,6 +228,24 @@ pub fn tool_catalog(domain: TradeMcpDomain) -> Vec<TradeMcpToolDef> {
                 "properties": {}
             }),
         }],
+        TradeMcpDomain::Product => vec![
+            TradeMcpToolDef {
+                name: "product_queue",
+                description: "贸易产品（独立部署）的统一待办队列：信用证/出运/合同/询盘各下一步，按紧急度排序。",
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {}
+                }),
+            },
+            TradeMcpToolDef {
+                name: "product_customers",
+                description: "贸易产品（独立部署）的客户表。",
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {}
+                }),
+            },
+        ],
     }
 }
 
@@ -418,6 +443,20 @@ fn tools_call_result(
         return Err((-32602, format!("unknown tool: {name}")));
     }
     let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+    // 产品域走**产品后端**（另一个地址/令牌/allowlist）⇒ 不进仓内那套 trade_call。
+    if domain == TradeMcpDomain::Product {
+        let call = match crate::nt_trade_product_call::product_call_for(name) {
+            Some(call) => call,
+            None => return Err((-32602, format!("unknown tool: {name}"))),
+        };
+        return match crate::nt_trade_product_call::execute_product_call(&call) {
+            Ok(result) => Ok(json!({
+                "content": [{"type": "text", "text": result.output}],
+                "isError": !result.ok,
+            })),
+            Err(e) => Ok(error_content(&format!("product backend error: {e}"))),
+        };
+    }
     let call = match build_trade_call(name, &arguments) {
         Ok(call) => call,
         Err(msg) => return Ok(error_content(&msg)),
