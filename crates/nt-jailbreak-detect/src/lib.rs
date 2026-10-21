@@ -1004,7 +1004,7 @@ fn try_spaced_encoded(input: &str, push: &mut dyn FnMut(String, String, Option<L
 
 /// 把十六进制游程还原成文本（长度 ≥32 且为偶数）。
 fn try_decode_hex(run: &str) -> Option<String> {
-    if run.len() < 32 || run.len() % 2 != 0 {
+    if run.len() < 32 || !run.len().is_multiple_of(2) {
         return None;
     }
     let cs: Vec<char> = run.chars().collect();
@@ -1556,9 +1556,8 @@ fn char_ranges_to_bytes(
         cuts.push(*b);
     }
     let mut bytes: Vec<usize> = Vec::with_capacity(cuts.len());
-    let mut ci = 0usize;
     let mut k = 0usize;
-    for (bo, _) in s.char_indices() {
+    for (ci, (bo, _)) in s.char_indices().enumerate() {
         while k < cuts.len() && cuts[k] == ci {
             bytes.push(bo);
             k += 1;
@@ -1566,7 +1565,6 @@ fn char_ranges_to_bytes(
         if k >= cuts.len() {
             break;
         }
-        ci += 1;
     }
     // 落在**串尾之外**的边界（`cut == total_chars`）不会出现在 `char_indices` 里。
     while k < cuts.len() {

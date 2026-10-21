@@ -40,7 +40,7 @@ pub fn normalize_snippet(snippet: &str) -> String {
 //
 // 为什么 NFKC + casefold + 词切分三层都要：NFKC 把全角/兼容字形折叠
 // （`Ｆoo` ≡ `Foo`，全角括号 ≡ 半角）；casefold 抗大小写；词切分让
-/// `let x = 1;` 与 `let  x=1;` 同键 —— 与既有 `normalize_snippet`
+// `let x = 1;` 与 `let  x=1;` 同键 —— 与既有 `normalize_snippet`
 // 的「空白塌缩」同一个目标，但用 `\w+` 额外丢掉标点差异。
 
 /// 语义归一: NFKC → casefold → 词切分 → 空格连接.

@@ -232,7 +232,7 @@ impl TaskClassifier {
                     .partial_cmp(&b.1 .0)
                     .unwrap_or(Ordering::Equal)
                     // 反向比较 ⇒ 序号小的 (先声明的) 变体赢下这轮平手
-                    .then_with(|| task_type_rank(&b.0).cmp(&task_type_rank(&a.0)))
+                    .then_with(|| task_type_rank(b.0).cmp(&task_type_rank(a.0)))
             })
         {
             (
@@ -394,6 +394,13 @@ pub struct RoutingDecision {
 }
 
 // ─── GOD Agent Implementation ───────────────────────────────────────────────
+
+impl Default for GodAgent {
+    /// 与 `new()` 同义：默认分类器 ＋ 默认选择/升级规则 ＋ 空历史。
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl GodAgent {
     pub fn new() -> Self {

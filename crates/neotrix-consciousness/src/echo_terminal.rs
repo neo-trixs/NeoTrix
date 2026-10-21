@@ -140,7 +140,10 @@ impl EchoFeatures {
         score += (1.0 - (self.exit_code != 0) as i32 as f64) * 0.20;
         score += (self.signal_strength) * 0.10;
         score += (1.0 - (self.duration_ms as f64 / 30000.0).min(1.0)) * 0.10;
-        score.max(0.0).min(1.0)
+        // 注意 NaN 语义：旧写法 `max/min` 会把 NaN 静默变成 0.0，`clamp` 让 NaN 原样传下去。
+        // 本函数的输入全部由计数派生（有限）⇒ 仓内路径上两者等价；外部若塞入 NaN，
+        // 现在会显式传出而不是伪装成 0.0。
+        score.clamp(0.0, 1.0)
     }
 
     /// ECHO cross-entropy target: predict terminal observation from action
@@ -311,7 +314,8 @@ impl EchoController {
                 let variance = echo_targets.iter().map(|s| (s - mean).powi(2)).sum::<f64>()
                     / echo_targets.len() as f64;
                 // Higher variance = more learning potential
-                (mean * 0.6 + variance.sqrt() * 0.4).max(0.0).min(1.0)
+                // 注意 NaN 语义：同上，`clamp` 不再把 NaN 静默变成 0.0。
+                (mean * 0.6 + variance.sqrt() * 0.4).clamp(0.0, 1.0)
             })
     }
 

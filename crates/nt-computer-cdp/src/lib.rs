@@ -14,8 +14,8 @@
 //!
 //! - `CoreCdpTransport::new()` 内部 持有专用 current_thread runtime 与 page。
 //! - `evaluate` 同步桥接 via `runtime.block_on`。
-//! 如需 async 宿主，请用 async server 直接驱动；不要在 tokio runtime 内部再次
-//!    `block_on`（会死锁/panic）。当前工具网关是同步上下文，符合预期。
+//!   如需 async 宿主，请用 async server 直接驱动；不要在 tokio runtime 内部再次
+//!   `block_on`（会死锁/panic）。当前工具网关是同步上下文，符合预期。
 
 use std::sync::Arc;
 
