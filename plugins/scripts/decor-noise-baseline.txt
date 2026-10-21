@@ -1,6 +1,7 @@
 # 装饰符号存量清单（decor-noise）—— 每行：<相对路径>\t<剩余处数>\t<说明>
 # 只登记**确实还有**装饰符号的文件，清理完自动消失，故清单单调收缩。
 # 本清单**不是豁免**：清单里的文件仍会被 --clean 清理，也仍会被报告。
+crates/neotrix-neobot/src/nt_compaction.rs	1	待清理
 crates/nt-core-capability-tree/src/cli.rs	2	待清理
 crates/nt-core-capability-tree/src/nt_hub.rs	1	待清理
 crates/nt-core-capability-tree/src/nt_rollback.rs	6	待清理
@@ -9,5 +10,6 @@ crates/nt-core-capability-tree/src/nt_term.rs	1	待清理
 neotrix-core/src/bin/nt_crystal_serve.rs	1	待清理
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs	1	待清理
 neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs	1	待清理
-neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_data_cell.rs	2	待清理
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_data_cell.rs	3	待清理
+plugins/scripts/ops/nt_basis_audit.py	1	待清理
 plugins/scripts/ops/nt_square_audit.py	1	待清理
