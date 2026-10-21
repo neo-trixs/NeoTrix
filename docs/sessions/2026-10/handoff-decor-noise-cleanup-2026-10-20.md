@@ -469,3 +469,22 @@ lib 构建另受他窗在途的 `nt_recall.rs`（`fts_max_rowid`/`meta_max_rowid
 **「在隔离树里生成只含本窗改动的补丁 → `git apply --cached` 入 index → 提交 index」**，
 提交后他窗的 fmt 噪声仍留在工作树（未提交）⇒ 两边都不被污染。
 提交后用 `git show --stat` 自查归属。
+
+### 14.7 自查时发现：**本窗自己违反了自己立的 R-DECOR-1**
+
+跑 `nt-no-star-noise.sh` 时，门把**本窗自己写的文件**列进了失败清单：
+`nt_core_layer.rs` / `entry/wiki.rs` / `auto_inspector/mod.rs` / `nt_layer_vocab.py` /
+`nt_changes_ui_gate.py` / `capability-tree/src/roadmap.rs` / `desktop-ui/src/main.rs`
+⇒ 本窗在 T0-3/T0-4 的新代码里**又写回了 ⭐ ⛔ ⚠️**（正是本会话早先立门要禁的东西）。
+
+⇒ 已逐处删除（**只删行首装饰符号**，正文语义一字未改；`wiki.rs` 里
+`"🔍 意图识别: ..."` 是**字符串字面量**（运行时输出）⇒ 保留不动）。
+其余失败项（`nt_crystal_core/*` / `neobot` / `nt_douyin_*` / `nt_basis_audit` 等）
+属**他窗在途 WIP**，本窗不代劳。
+
+⇒ 元教训：**立门 ≠ 守门**。门只判「当前工作树」，而**作者本人**是最高频的违规源
+⇒ 新写代码后应当**自己先跑一遍门**，而不是等 CI。
+
+⚠️ 门的**棘轮基线**（`plugins/scripts/decor-noise-baseline.txt`）不覆盖
+「基线建好之后新出现的文件」⇒ 那部分一律判红（本窗的新文件即属此类）
+⇒ 故门在本轮仍为红，但**红因已全部归属他窗**。

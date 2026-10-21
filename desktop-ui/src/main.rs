@@ -285,7 +285,7 @@ fn steps_from(db_path: &std::path::Path, task_id: &str) -> Result<serde_json::Va
 
 /// 「本轮文件」读面（2026-10-21，T0-3）：本轮改了哪些文件 + 点开渲染 diff。
 ///
-/// ⭐ **这是 `content_omitted` 的第一个真实读点**（此前它只写不读 ⇒ R-P79
+/// **这是 `content_omitted` 的第一个真实读点**（此前它只写不读 ⇒ R-P79
 /// 「导出 ≠ 接入」）。该位承载的是**正确的信息**：不存内容时读方必须能区分
 /// 「新建」与「**没存**」⇒ 前端据此显示「内容已略去」而不是渲染空 diff。
 ///
@@ -338,7 +338,7 @@ fn changes_from(
                 "path": c.path,
                 "kind": c.kind,
                 "bytes": c.bytes,
-                // ⭐ 该位就是「内容被略去」的信号：前端**据此**决定
+                // 该位就是「内容被略去」的信号：前端**据此**决定
                 // 「显示提示文案」还是「渲染 diff」⇒ 它在此**被读**。
                 "content_omitted": c.content_omitted,
             })
@@ -3073,7 +3073,7 @@ mod tests {
         assert!(!db.exists(), "读面不得建库");
 
         // 有一笔超限 ⇒ **记账器**（`ChangeSink`）整笔不存内容，位为真。
-        // ⚠️ 必须走 `ChangeSink::write`（而不是直接 `store.record_change`）：
+        // 必须走 `ChangeSink::write`（而不是直接 `store.record_change`）：
         //    「超限就不存内容」这个判定住在**记账器**里，store 只是照单持久化。
         let store = neotrix_neobot::NeobotStore::open(db.to_string_lossy().as_ref()).unwrap();
         let big = "x".repeat(300 * 1024);
@@ -3089,19 +3089,19 @@ mod tests {
 
         let v = changes_from(&db, 5, 20).unwrap();
         let changes = v["changes"].as_array().unwrap();
-        // ⛔ 不断言**总条数**（记账器可能同时记 read/write 多笔）⇒
+        // 不断言**总条数**（记账器可能同时记 read/write 多笔）⇒
         //    断言**存在**那笔「内容被略去」的账，且它带 content_omitted 位。
         let omitted_row = changes
             .iter()
             .find(|c| c["path"] == serde_json::json!("a.rs"))
             .unwrap_or_else(|| panic!("应列出 a.rs 这笔改动；实得 {}", serde_json::to_string(&changes).unwrap_or_default()));
         assert_eq!(omitted_row["content_omitted"], serde_json::json!(true));
-        // ⭐ 该位必须在**列表行**里就有（前端据此决定渲染提示还是 diff）——
+        // 该位必须在**列表行**里就有（前端据此决定渲染提示还是 diff）——
         //    否则前端拿不到「没存」这个事实 ⇒ 会渲染空 diff 假装没变化。
         assert!(omitted_row.get("content_omitted").is_some());
 
         // 详情：内容被略去 ⇒ before/after 皆 None（前端据此显示提示，不渲染空 diff）
-        // ⚠️ id 由记账器生成（UUID）⇒ 必须**从列表行取**，不能自己编。
+        // id 由记账器生成（UUID）⇒ 必须**从列表行取**，不能自己编。
         let cid = omitted_row["id"].as_str().expect("列表行应带 id").to_string();
         let d = change_detail_from(&db, &cid).unwrap();
         assert_eq!(d["content_omitted"], serde_json::json!(true));

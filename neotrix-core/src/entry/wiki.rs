@@ -27,7 +27,7 @@ const PREVIEW_KEEP: usize = 77;
 
 /// 层目录名 → 展示名（`l0_substrate` → `L0 Substrate`）。
 ///
-/// ⭐ 2026-10-21（T0-4）：展示名**机械派生**，不再与目录名成对维护第二份清单
+/// 2026-10-21（T0-4）：展示名**机械派生**，不再与目录名成对维护第二份清单
 /// （成对维护 ＝ 两份事实漂移的温床）。
 fn layer_label(dir: &str) -> String {
     dir.split('_')
@@ -342,7 +342,7 @@ fn collect_stats(src_dir: &Path) -> Result<CodebaseStats, String> {
                 stats.file_count += 1;
                 stats.total_lines += line_count;
                 let path_str = path.display().to_string();
-                // ⭐ 2026-10-21（T0-4）：**目录层名**不再自写一份 ⇒ 用 L0 基座的
+                // 2026-10-21（T0-4）：**目录层名**不再自写一份 ⇒ 用 L0 基座的
                 // `ArchLayer::REAL_DIRS`（唯一真源）；此处只保留**展示名**（不是层词汇）。
                 // 展示名按层号顺序排列（与真源同序 ⇒ 不会漂移）。
                 let mut layer_pairs: Vec<(String, String)> = {

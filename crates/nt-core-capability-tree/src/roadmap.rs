@@ -64,7 +64,7 @@ fn parse_domain(s: &str) -> Option<Domain> {
 /// `l0_substrate`…`l6_meta` 撞名）⇒ 这里的**新写法**是 `primitive`/`world`/…
 /// 旧的 `l0primitive`/`L0Primitive` **仍接受**（数据可分批迁移）。
 ///
-/// ⛔ **裸 `lN` 写法（"l0".."l8"）已停止接受新写入，但保留解析**：
+/// **裸 `lN` 写法（"l0".."l8"）已停止接受新写入，但保留解析**：
 /// 它是**歧义**的（`l2` 既是 Orchestrator 也是 World 那一档）⇒ 解析时按
 /// 「同层取第一个变体」的历史口径处理，并在 `NodeLayer::level()` 里显式记层号。
 fn parse_layer(s: &str) -> Option<NodeLayer> {
