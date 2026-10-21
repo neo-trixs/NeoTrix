@@ -15,7 +15,7 @@
 | 结构性改动 | `cargo clean && cargo build` **跑两遍** | Build |
 | 跑重型构建前 | `nt_mem_gate.sh` 非 0 则**禁止起构建** | Test |
 | 改完 `.rs` | `nt_lock_audit.py` 重跑，**禁止沿用旧值** | Test |
-| 找「该跑哪个脚本」 | `make find QUERY="死锁"` / `nt_find.py <意图>`（97 条，每条带「何时别用」） | Key Locations |
+| 找「该跑哪个脚本」 | `make find QUERY="死锁"` / `nt_find.py <意图>`（102 条，每条带「何时别用」） | Key Locations |
 | 删 worktree / 收工 | `nt_worktree_gate.sh prune`，**禁手删目录** | Always-On Core Rules |
 | 接外部技术 | 同会话接到生产可用，否则不算做完 | Always-On Core Rules |
 | 做 harness 自进化实验 | `recursive-harness` skill + `nt_harness.py`（冻结评测·棘轮·经验库；产物每 tick 由 `nt_core_recursive_harness` 审计并内化到 NT-META） | `plugins/skills/root/recursive-harness/SKILL.md` |
@@ -95,7 +95,8 @@
 | 本地模型 | `LOCAL-LLAMA-2026-09-28.md`（权重 gitignored，删了只能重下；启动必须带 `--jinja --reasoning off --ctx-size <N>`，否则 Qwen3.5 系「装完开不了话」） |
 | 语言分工 | `ADR-RUST-PYTHON-SEAM-2026-10-15.md`（**已接受**：Rust 做核 / Python stdlib 做能力脚本 / Shell 只做 30 行内门；新增 bin 须 ≥2 生产调用方证据；Bun/Go/Zig/BAML 均已裁决并附改判条件，不重议） |
 | 待办 | `TODO.yml`（唯一任务数据源；蜕皮制维护，`nt_molt.py --check` 校验） · 事故分诊 `docs/sessions/2026-09/handoff-disease-list-20260927.md` · ⭐ **冗余/扁平缺陷/跨域错位迭代任务清单 `ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`**（架构门全绿，但 3 条 P0 里 **2 条是「报 PASS 却结构上不可能失败」** ⇒ **先修裁判再清理**） |
-| 任务→工具索引 | `.neotrix/task-index.json`（97 条，`nt_find.py --audit` 校验路径存在） |
+| 任务→工具索引 | `.neotrix/task-index.json`（102 条，`nt_find.py --audit` 校验路径存在） |
+| 代码地图 | `.project-map/codemap.json`（gitignored 缓存，`make project-map` 重建；per-file `decor-noise:<n>` tag = 该文件注释里还有 n 处装饰符号）· 多维拓扑 `docs/architecture/misc/misc/CODE-TOPOLOGY.md`（**生成物**，改判据改生成器 `nt_topology.py`） |
 
 **承接前必读（省数小时）**——模板 `docs/sessions/HANDOFF-TEMPLATE.md`：
 - `docs/sessions/2026-09/handoff-20260928-new-window-opening.md` —— 必读顺序 + 三条硬约束 + **「主工作树不是可信地面真相」**。

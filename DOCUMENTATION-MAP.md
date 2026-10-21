@@ -20,6 +20,7 @@
 | `RUST-STANDARDS.md` | Rust 编码标准正典 | Owner |
 | `AGENTS.md` | Agent 守则（指针守恒） | 所有会话 |
 | `results.tsv` | **进化实验账本** —— 由 `nt_evolution_exp.rs` 写入、`plugins/scripts/check-evolution-ledger.sh` 消费。⛔ 不是临时文件，勿删 | 进化系统 |
+| `plugins/scripts/decor-noise-baseline.txt` | **注释装饰符号存量清单**（棘轮）—— 由 `plugins/scripts/ops/nt_decor_noise.py --update-baseline` 生成，`nt-no-star-noise.sh` 消费。只登记**确实还有**装饰符号的文件 ⇒ 清理完自动消失 ⇒ 单调收缩；登记过的文件**超过登记数**即判红（不是永久豁免） | Owner |
 | `ARCHITECTURE-MAP-ROADMAP-V2.md` | 模块台账 —— **2026-09-29 拆分后只留 §11 起的事实对账层**（可再生实测值）。§1–§7 的 308 行死数据已移入 `docs/architecture/_superseded/ARCHITECTURE-MAP-ROADMAP-V2-deathsnap-2026-09-19.md`。更新规则 **R-P199**，口径仅限 `neotrix-core` 的 L1–L6；`neotrix-neobot` 不占 L 层故不进 | Owner |
 | `docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md` | **唯一图纸入口**（D-00~D-15） | Owner |
 | `docs/architecture/misc/directory/DIR-AUDIT-2026-09-27.md` | 目录架构审计（16 包依赖图 + 8 类重复类型）。**§六需加限定**：`nt_jev` 是活路径，勿当死代码 | Owner |
@@ -199,6 +200,7 @@ skills/
 | 6 | 创建无日期前缀的方案文件 | 无法追踪时间线 |
 | 7 | 创建超过 500 行的单个 md | 应拆分为多个文件 |
 | 8 | 将来时载体保留已完成条目（`done` 状态、`[x]` 积压） | 追加式积压 = 混乱与冗余；完成即退场，证据在 commit 与交接件（见 §四） |
+| 9 | 代码注释里用装饰性符号（⭐ ⛔ ✅ ⚠ 等）作强调 | 不携带语义，只增 diff 噪音；判据与门见 `RUST-STANDARDS.md §17.12`（R-DECOR-1） |
 
 ---
 
