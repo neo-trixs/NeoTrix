@@ -480,6 +480,36 @@ seq(http_get,
 > ③ 切片与 recipe **都不进基** ⇒ `H_basis` 不增（幻方 16 族契约端口固定 ⇒ 幻方不膨胀）；
 > ④ 契约端口与实例端口**永远分离** ⇒ 新实现只增加**实例**（recipe），
 >    不增加契约 ⇒ 幻方的 16 格**始终是 16 格**。
+>
+> **P1/P2 实施记录 IX（2026-10-21）—— 裁决落地：幻方 schema v2 + 第一格 hybrid**
+>
+> - **幻方台账 schema v2**（`nt.square/v2`）：格状态三档 `legacy` / `hybrid` / `derived`；
+>   格级新增 `contract.slices`（`id`/`input`/`output`/`recipeable`）与 `coverage`。
+> - **覆盖 = 分区**（门可机器核）：每个切片在 `coverage` 里**恰好出现一次**
+>   （`{"slice":…, "recipe":…}` 或 `{"slice":…, "legacy":…}`）⇒ 不允许切片被遗忘；
+>   反向对账：每个 `kind=recipe` 可执行项被**恰好一条** coverage 认领。
+> - **病根判据被替换**：旧规则要求「清单 `provides`（实例端口）== 格 `provides`（契约端口）」
+>   —— 两套命名空间下**永远不可能** ⇒ 该判据被删（它就是 16 格零交集的机制），
+>   改判 `implements` **逐字相符**（`{contract, slice}`）。
+> - **第一格落地（hybrid）**：P-G（`perception.guard.v1`）
+>   - 切片 `input_length_admission`（`recipeable: true`）← 新 recipe
+>     `nt.input_length_gate.pure`（纯谓词：声明字段长度上限）；
+>   - 切片 `content_security`（`recipeable: false`）← legacy `nt_shield.input_gate`
+>     （内容级安全：注入/凭据/工具滥用 ⇒ **纯谓词覆盖不了**，诚实留在 legacy）；
+>   - ⇒ 幻方**首次有机器可核的落格**：`cells=16 derived=0 hybrid=1 legacy=15`。
+> - **闭集按需增长**：`field_match` 新增 `len_lte` / `len_gte`（长度准入需要），
+>   Rust 常量与 Python 门**两处同步**（门回读 Rust 常量 ⇒ 漂移即红）。
+> - **门自证**：死夹具 26 → **50** 条全红；活夹具 2 → **3** 个全绿
+>   （legacy / **hybrid** / derived ⇒ 新判据**可满足**，门不是恒红）。
+> - **已知缺口（诚实记账）**：
+>   ① `p_g` 的 legacy 可执行项 `nt_jailbreak_detect` **未被任何切片认领**
+>     （门刻意不强制）⇒ 补齐需要**第三个切片**（契约分解是 ADR owner 的决定，未自创）；
+>   ② 「长度切片 ⇔ `LengthValidator`」**不等价**（整段输入 + severity vs 声明字段 + bool）
+>     ⇒ 差异已写进切片契约串，**不许含糊成等价**；
+>   ③ 门只判**结构对账**（端口/切片/清单/纯度），**判不了语义** ⇒ 语义靠 recipe 的
+>     selftest + 单测 + 人读实现。
+> - **净结果**：`H_basis` 仍 **18**（切片与 recipe 都不进基）；`H_cache` 2 → **3** recipe / 128；
+>   幻方 `derived` 仍 0，但**首次有 `hybrid=1` 的可核落格**（不再是「16 格全 legacy」的空账）。
 
 ---
 
