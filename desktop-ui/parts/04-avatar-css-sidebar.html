@@ -82,7 +82,11 @@
 .step-item .row{margin-top:4px}
 .msg-row{display:flex}
 .msg-row.user{justify-content:flex-end}
-.msg-row.bot{justify-content:flex-start}
+.msg-row.bot{justify-content:flex-start;gap:8px}
+/* 宠物 = 助手回复的头像（2026-10-21 用户指令：融入对话流，不再单独飘在桌面上）。
+   头像即宠物：可按住拖动甩抛（轨迹由核内 pet_throw_path 算）。 */
+.bot-avatar{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--row-hover);border:1px solid var(--panel-line);cursor:grab;touch-action:none;user-select:none;will-change:transform}
+.bot-avatar.dragging{cursor:grabbing}
 .msg-body{display:flex;flex-direction:column;max-width:min(78%,520px);min-width:0;position:relative}
 .msg-row.user .msg-body{align-items:flex-end}
 .msg-row.bot .msg-body{align-items:flex-start}

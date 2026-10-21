@@ -37,11 +37,9 @@
 #chat-log{display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:20px 24px;flex:1;min-height:0}
 .empty-thread{margin:auto;text-align:center;color:var(--panel-muted-2);font-size:14.5px;line-height:1.8;max-width:300px}
 .empty-thread strong{display:block;color:var(--panel-copy);font-weight:500;font-size:15.5px;margin-bottom:6px}
-/* 2026-10-19 dsh-pet 吸收：空会话态吉祥物。外层只做 translate3d 定位（JS 写），
-   内层承载 Q 弹动画/宠包精灵（拆两层是防动画 transform 覆盖定位 transform）。 */
-.pet-sprite{position:absolute;left:0;top:0;width:56px;height:32px;z-index:3;cursor:grab;touch-action:none;user-select:none;will-change:transform;filter:drop-shadow(0 8px 14px rgba(0,0,0,.32))}
-.pet-sprite.dragging{cursor:grabbing}
-.pet-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:28px;line-height:1;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
+/* 2026-10-21 用户指令：宠物从桌面浮层搬进**助手回复的头像** ⇒ 浮层样式（.pet-sprite）
+   整个撤掉；.pet-face 保留（头像里那一层），尺寸改按头像直径（28px）配。 */
+.pet-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:16px;line-height:1;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
 .pet-face.squash{animation:pet-squash .24s ease-out}
 @keyframes pet-squash{0%{transform:scale(1,1)}35%{transform:scale(1.12,.86)}70%{transform:scale(.96,1.04)}100%{transform:scale(1,1)}}
 .bubble{

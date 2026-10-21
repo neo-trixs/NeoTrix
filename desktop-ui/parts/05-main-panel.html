@@ -28,12 +28,10 @@
     <div class="thread-wrap">
       <div id="chat-log" class="scroll" aria-live="polite"></div>
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
-      <!-- 2026-10-19 dsh-pet 吸收（属 neobot 的 pet）：空会话态吉祥物。
-           物理在核内（nt_pet 运动学 → pet_throw_path / pet_wander），渲染在壳里；
-           有宠包（pet_list）用其精灵，没有则内置海豚。有消息即收，不占正文。 -->
-      <div id="pet-sprite" class="pet-sprite" role="img" aria-label="neobot 的宠物（可拖动）" title="拖我" hidden>
-        <span class="pet-face" id="pet-face">🐬</span>
-      </div>
+      <!-- 2026-10-21 用户指令：宠物不再作为桌面浮层单独出现（撤掉 #pet-sprite）。
+           它现在是**助手回复的头像**（对话流里每条助手回复左侧的圆形头像）⇒
+           物理仍在核内（nt_pet：pet_throw_path / pet_wander / pet_pick），
+           渲染在壳里（parts/10-script-chat.html 的 pet* 函数）。 -->
     </div>
     <div class="composer">
       <!-- 启动期依赖提示（2026-10-19）：目标预检 (probe_chat_target) 不健康才现身。

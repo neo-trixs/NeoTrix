@@ -186,11 +186,9 @@ svg{display:block}
 #chat-log{display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:20px 24px;flex:1;min-height:0}
 .empty-thread{margin:auto;text-align:center;color:var(--panel-muted-2);font-size:14.5px;line-height:1.8;max-width:300px}
 .empty-thread strong{display:block;color:var(--panel-copy);font-weight:500;font-size:15.5px;margin-bottom:6px}
-/* 2026-10-19 dsh-pet 吸收：空会话态吉祥物。外层只做 translate3d 定位（JS 写），
-   内层承载 Q 弹动画/宠包精灵（拆两层是防动画 transform 覆盖定位 transform）。 */
-.pet-sprite{position:absolute;left:0;top:0;width:56px;height:32px;z-index:3;cursor:grab;touch-action:none;user-select:none;will-change:transform;filter:drop-shadow(0 8px 14px rgba(0,0,0,.32))}
-.pet-sprite.dragging{cursor:grabbing}
-.pet-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:28px;line-height:1;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
+/* 2026-10-21 用户指令：宠物从桌面浮层搬进**助手回复的头像** ⇒ 浮层样式（.pet-sprite）
+   整个撤掉；.pet-face 保留（头像里那一层），尺寸改按头像直径（28px）配。 */
+.pet-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:16px;line-height:1;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
 .pet-face.squash{animation:pet-squash .24s ease-out}
 @keyframes pet-squash{0%{transform:scale(1,1)}35%{transform:scale(1.12,.86)}70%{transform:scale(.96,1.04)}100%{transform:scale(1,1)}}
 .bubble{
@@ -608,7 +606,11 @@ svg{display:block}
 .step-item .row{margin-top:4px}
 .msg-row{display:flex}
 .msg-row.user{justify-content:flex-end}
-.msg-row.bot{justify-content:flex-start}
+.msg-row.bot{justify-content:flex-start;gap:8px}
+/* 宠物 = 助手回复的头像（2026-10-21 用户指令：融入对话流，不再单独飘在桌面上）。
+   头像即宠物：可按住拖动甩抛（轨迹由核内 pet_throw_path 算）。 */
+.bot-avatar{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--row-hover);border:1px solid var(--panel-line);cursor:grab;touch-action:none;user-select:none;will-change:transform}
+.bot-avatar.dragging{cursor:grabbing}
 .msg-body{display:flex;flex-direction:column;max-width:min(78%,520px);min-width:0;position:relative}
 .msg-row.user .msg-body{align-items:flex-end}
 .msg-row.bot .msg-body{align-items:flex-start}
@@ -722,12 +724,10 @@ pre.payload.short{max-height:180px}
     <div class="thread-wrap">
       <div id="chat-log" class="scroll" aria-live="polite"></div>
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
-      <!-- 2026-10-19 dsh-pet 吸收（属 neobot 的 pet）：空会话态吉祥物。
-           物理在核内（nt_pet 运动学 → pet_throw_path / pet_wander），渲染在壳里；
-           有宠包（pet_list）用其精灵，没有则内置海豚。有消息即收，不占正文。 -->
-      <div id="pet-sprite" class="pet-sprite" role="img" aria-label="neobot 的宠物（可拖动）" title="拖我" hidden>
-        <span class="pet-face" id="pet-face">🐬</span>
-      </div>
+      <!-- 2026-10-21 用户指令：宠物不再作为桌面浮层单独出现（撤掉 #pet-sprite）。
+           它现在是**助手回复的头像**（对话流里每条助手回复左侧的圆形头像）⇒
+           物理仍在核内（nt_pet：pet_throw_path / pet_wander / pet_pick），
+           渲染在壳里（parts/10-script-chat.html 的 pet* 函数）。 -->
     </div>
     <div class="composer">
       <!-- 启动期依赖提示（2026-10-19）：目标预检 (probe_chat_target) 不健康才现身。
@@ -2252,7 +2252,6 @@ function appendFlowEvent(tag, title, detail) {
   if (!log) return null;
   const empty = log.querySelector(".empty-thread");
   if (empty) empty.remove();
-  petHide();
   const row = document.createElement("div");
   row.className = "flow-event";
   const head = document.createElement("div");
@@ -2324,6 +2323,8 @@ function appendMessageRow(log, m) {
   const role = m.role === "user" ? "user" : "bot";
   const row = document.createElement("div");
   row.className = "msg-row " + role;
+  // 宠物即助手头像（2026-10-21 用户指令）：助手回复左侧带头像 ⇒ 宠物不再浮在桌面上。
+  if (role === "bot") { const av = petAvatar(); row.appendChild(av); petSetLive(av); }
   const body = document.createElement("div"); body.className = "msg-body";
   const bubble = document.createElement("div"); bubble.className = "bubble " + role;
   // 助手回复渲染 markdown（流式期仍是纯文本，收尾重载即美颜）；用户消息恒纯文本。
@@ -2365,10 +2366,8 @@ function renderThreadEmpty() {
   const name = activeName();
   box.appendChild(document.createTextNode("给 " + name + " 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。"));
   log.replaceChildren(box);
-  petShow();
 }
 async function loadMessages(cid) {
-  petHide();
   if (!cid) { renderThreadEmpty(); refreshAttachTray(); return; }
   // 成本行与消息并取（失败不挡消息：成本是注记，转录是正文）。
   try {
@@ -2523,6 +2522,7 @@ function initChat() {
   const mountStreamRow = () => {
     const row = document.createElement("div");
     row.className = "msg-row bot"; row.id = "chat-stream";
+    const av = petAvatar(); row.appendChild(av); petSetLive(av);
     const body = document.createElement("div"); body.className = "msg-body";
     const bubble = document.createElement("div"); bubble.className = "bubble bot typing";
     bubble.appendChild(workingIndicator());
@@ -2770,45 +2770,73 @@ function dismissTargetHint() {
   box.hidden = true;
 }
 
-// ── 桌宠（2026-10-19 吸收 dsh-pet：属 neobot 的 pet）────────────────────
-// 算在核里 / 渲染在壳里：松手初速与轨迹采样走 pet_throw_path（Rust 纯函数），
-// 漫游落点走 pet_wander（核内 plan_move）。壳里只做 pointer 采样、rAF 回放、显隐。
-// 只在空会话态出现；有消息/事件卡即收，不占对话正文。
-const PET_SIZE = 56;
-// 物理体高 = size*9/16（与 nt_pet::pet_throw_bounds_in 同口径）；视觉盒按同一比例，
-// 否则回放会把宠物画到地面线以下（沉进输入条）。
-const PET_H = Math.round((PET_SIZE * 9) / 16);
-const pet = { x: null, y: null, ready: false, drag: null, trail: [], run: 0, timer: 0 };
-function petPane() {
+// ── 宠物 = 助手回复的头像（2026-10-21 用户指令：融入对话流里「你回复」的头像，
+//    不再在桌面上单独飘一只 🐬）──────────────────────────────────────────
+// 算在核里 / 渲染在壳里：甩抛轨迹走 pet_throw_path（Rust 纯函数），漫游落点走
+// pet_wander（核内 plan_move），方向抽取走 pet_pick（核内加权抽取）。
+// 壳里只做 pointer 采样、rAF 回放、把核内落点映射到头像槽位。
+// 宠包优先：有就用其精灵（pet_list / pet_asset），没有保持内置海豚（零资产）。
+const PET_SIZE = 28;         // 头像直径（px）
+const PET_HOP_MAX = 8;       // 漫游落在头像位的幅度上限（px）
+const pet = { live: null, drag: null, trail: [], run: 0, timer: 0, assetUrl: "" };
+
+function petAvatar() {
+  const av = document.createElement("div");
+  av.className = "bot-avatar";
+  av.setAttribute("role", "img");
+  av.setAttribute("aria-label", "neobot 的宠物头像");
+  av.title = "neobot 的宠物（按住可甩）";
+  const f = document.createElement("span");
+  f.className = "pet-face";
+  f.textContent = "🐬";
+  if (pet.assetUrl) f.style.backgroundImage = "url(" + pet.assetUrl + ")";
+  av.appendChild(f);
+  petBind(av);
+  petInit();
+  return av;
+}
+
+// 宠物面（宠包精灵）：取一次 ⇒ 之后每个新头像都带上。
+function petLoadAsset() {
+  if (!invoke) return;
+  invoke("pet_list").then((items) => {
+    if (!items || !items.length) return null;
+    return invoke("pet_asset", { id: items[0].id }).then((a) => {
+      if (!a || !a.spritesheet) return;
+      pet.assetUrl = a.spritesheet;
+      document.querySelectorAll(".bot-avatar .pet-face").forEach((f) => {
+        f.textContent = "";
+        f.style.backgroundImage = "url(" + a.spritesheet + ")";
+      });
+    });
+  }).catch(() => { /* 宠物面失败不挡聊天 */ });
+}
+
+// 头像在「对话面板」坐标系里的位置（面板 = 宠物可活动的空间）。
+function petSlot(av) {
   const wrap = document.querySelector(".thread-wrap");
-  return wrap ? { w: wrap.clientWidth, h: wrap.clientHeight } : null;
+  if (!wrap) return null;
+  const wr = wrap.getBoundingClientRect();
+  const ar = av.getBoundingClientRect();
+  return { x: ar.left - wr.left, y: ar.top - wr.top, w: wrap.clientWidth, h: wrap.clientHeight };
 }
-function petPlace(x, y) {
-  const s = $("pet-sprite");
-  if (!s) return;
-  const p = petPane();
-  if (!p) return;
-  const maxX = Math.max(0, p.w - PET_SIZE), maxY = Math.max(0, p.h - PET_H);
-  pet.x = Math.min(Math.max(0, x), maxX);
-  pet.y = Math.min(Math.max(0, y), maxY);
-  s.style.transform = "translate3d(" + pet.x + "px," + pet.y + "px,0)";
-}
-function petSquash() {
-  const f = $("pet-face");
+
+function petSquash(av) {
+  const f = av && av.querySelector(".pet-face");
   if (!f) return;
   f.classList.remove("squash");
-  void f.offsetWidth;  // 重启动画（同名 class 连点也要看得见）
+  void f.offsetWidth;   // 重启动画（同名 class 连点也要看得见）
   f.classList.add("squash");
 }
-async function petThrow() {
-  const p = petPane();
-  if (!p || !invoke || pet.trail.length < 2) return;
+
+// 甩抛：拖拽采样 → 核内算轨迹 → rAF 回放 → 落回头像槽位。
+async function petThrow(av, slot) {
+  if (!invoke || pet.trail.length < 2) return;
   let r;
   try {
-    // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
     r = await invoke("pet_throw_path", {
-      x: pet.x, y: pet.y,
-      trail: pet.trail.slice(-40), w: p.w, h: p.h, size: PET_SIZE, allow: 8,
+      x: slot.x, y: slot.y,
+      trail: pet.trail.slice(-40), w: slot.w, h: slot.h, size: PET_SIZE, allow: 8,
     });
   } catch (_) { return; }
   pet.trail = [];
@@ -2819,90 +2847,86 @@ async function petThrow() {
   const frame = (now) => {
     if (my !== pet.run) return;
     const i = Math.min(samples.length - 1, Math.floor((now - t0) / step));
-    petPlace(samples[i][0], samples[i][1]);
+    const dx = samples[i][0] - slot.x, dy = samples[i][1] - slot.y;
+    av.style.transform = "translate3d(" + dx + "px," + dy + "px,0)";
     if (i < samples.length - 1) requestAnimationFrame(frame);
-    else petPlace(r.rest[0], r.rest[1]);
+    else av.style.transform = "";
   };
   requestAnimationFrame(frame);
 }
-function petInit() {
-  if (pet.ready) return;
-  pet.ready = true;
-  const s = $("pet-sprite");
-  if (!s) return;
-  // 宠包优先：有就换精灵；没有保持内置海豚（零资产，不挡启动）。
-  if (invoke) {
-    invoke("pet_list").then((items) => {
-      if (!items || !items.length) return null;
-      return invoke("pet_asset", { id: items[0].id }).then((a) => {
-        const f = $("pet-face");
-        if (f && a && a.spritesheet) {
-          f.textContent = "";
-          f.style.backgroundImage = "url(" + a.spritesheet + ")";
-        }
-      });
-    }).catch(() => { /* 宠物面失败不挡聊天 */ });
-  }
-  s.addEventListener("pointerdown", (ev) => {
+
+function petBind(av) {
+  av.addEventListener("pointerdown", (ev) => {
     if (ev.button !== 0) return;
+    const slot = petSlot(av);
+    if (!slot) return;
     pet.run++;
-    try { s.setPointerCapture(ev.pointerId); } catch (_) { /* 旧 WebKit 无 capture 也能拖 */ }
-    const rect = s.getBoundingClientRect();
-    pet.drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top, moved: false };
+    try { av.setPointerCapture(ev.pointerId); } catch (_) { /* 旧 WebKit 无 capture 也能拖 */ }
+    const ar = av.getBoundingClientRect();
+    pet.drag = { av, slot, dx: ev.clientX - ar.left, dy: ev.clientY - ar.top, moved: false };
     pet.trail = [];
-    s.classList.add("dragging");
+    av.classList.add("dragging");
   });
-  s.addEventListener("pointermove", (ev) => {
-    if (!pet.drag) return;
+  av.addEventListener("pointermove", (ev) => {
+    if (!pet.drag || pet.drag.av !== av) return;
     pet.drag.moved = true;
-    const wrap = document.querySelector(".thread-wrap");
-    if (!wrap) return;
-    const box = wrap.getBoundingClientRect();
-    petPlace(ev.clientX - box.left - pet.drag.dx, ev.clientY - box.top - pet.drag.dy);
-    pet.trail.push([performance.now(), pet.x, pet.y]);
+    const box = document.querySelector(".thread-wrap");
+    if (!box) return;
+    const br = box.getBoundingClientRect();
+    const x = ev.clientX - br.left - pet.drag.dx;
+    const y = ev.clientY - br.top - pet.drag.dy;
+    av.style.transform = "translate3d(" + (x - pet.drag.slot.x) + "px," + (y - pet.drag.slot.y) + "px,0)";
+    pet.trail.push([performance.now(), x, y]);
     if (pet.trail.length > 60) pet.trail.shift();
   });
   const end = () => {
-    if (!pet.drag) return;
+    if (!pet.drag || pet.drag.av !== av) return;
     const moved = pet.drag.moved;
+    const slot = pet.drag.slot;
     pet.drag = null;
-    s.classList.remove("dragging");
-    if (moved) petThrow(); else petSquash();
+    av.classList.remove("dragging");
+    if (moved) petThrow(av, slot);
+    else { av.style.transform = ""; petSquash(av); }
   };
-  s.addEventListener("pointerup", end);
-  s.addEventListener("pointercancel", end);
-  // 漫游：空态里偶尔挪两步。行为转移 = 核内加权抽取（不动/左/右 = 6/2.5/1.5），
-  // 落点 = 核内 plan_move 判边界；判不出就不动。壳里只出随机数与 rAF。
-  pet.timer = setInterval(async () => {
-    if (s.hidden || pet.drag || !invoke) return;
-    const p = petPane();
-    if (!p) return;
+  av.addEventListener("pointerup", end);
+  av.addEventListener("pointercancel", end);
+}
+
+// 最新一条助手回复的头像 = 「活宠物」（idle 漫游落在它身上）。
+function petSetLive(av) {
+  pet.live = av || null;
+}
+
+// 漫游（idle）：核内抽方向 + 判落点（面板尺度 60–220px）⇒ 头像位只有 28px
+// ⇒ 壳里把幅度夹到 ±8px（核内决定「动不动、往哪边」）。
+function petIdle() {
+  const av = pet.live;
+  if (!av || pet.drag || !invoke) return;
+  const slot = petSlot(av);
+  if (!slot) return;
+  const cx = slot.x + PET_SIZE / 2, cy = slot.y + PET_SIZE / 2;
+  (async () => {
     try {
       const pick = await invoke("pet_pick", { weights: [6, 2.5, 1.5], r: Math.random() });
-      if (pick == null || pick === 0 || pet.drag || s.hidden) return;
+      if (pick == null || pick === 0 || pet.drag || pet.live !== av) return;
       const target = await invoke("pet_wander", {
-        cx: pet.x + PET_SIZE / 2, cy: pet.y + PET_SIZE / 2, w: p.w, h: p.h,
-        dir: pick === 1 ? -1 : 1, r: Math.random(),
+        cx: cx, cy: cy, w: slot.w, h: slot.h, dir: pick === 1 ? -1 : 1, r: Math.random(),
       });
-      if (target == null || pet.drag || s.hidden) return;
-      s.style.transition = "transform 1.4s ease-in-out";
-      petPlace(target - PET_SIZE / 2, pet.y);
-      setTimeout(() => { s.style.transition = ""; }, 1500);
+      if (target == null || pet.drag || pet.live !== av) return;
+      let dx = target - cx;
+      if (dx > PET_HOP_MAX) dx = PET_HOP_MAX;
+      if (dx < -PET_HOP_MAX) dx = -PET_HOP_MAX;
+      av.style.transition = "transform 1.4s ease-in-out";
+      av.style.transform = "translate3d(" + dx + "px,0,0)";
+      setTimeout(() => { av.style.transition = ""; av.style.transform = ""; }, 1500);
     } catch (_) { /* 宠物面失败不挡聊天 */ }
-  }, 11000);
+  })();
 }
-function petShow() {
-  const s = $("pet-sprite");
-  if (!s) return;
-  petInit();
-  s.hidden = false;
-  const p = petPane();
-  if (p && pet.x == null) petPlace(18, p.h - PET_H - 14);
-}
-function petHide() {
-  const s = $("pet-sprite");
-  if (s) s.hidden = true;
-  pet.run++;
+
+function petInit() {
+  if (pet.timer) return;
+  pet.timer = setInterval(petIdle, 11000);
+  petLoadAsset();
 }
 
 // ── 生成式面板 + 屏幕卡（2026-10-19 用户指令）────────────────────────

@@ -3175,6 +3175,29 @@ mod tests {
         );
     }
 
+    /// 2026-10-21 用户指令：宠物（海豚）**融入对话流里助手回复的头像**，
+    /// 不再在桌面上单独飘一只。判据三条：
+    /// ① 桌面**没有**宠物浮层（无 `id="pet-sprite"` 元素、无 `.pet-sprite{` 样式，
+    ///    装配产物同样没有）；
+    /// ② 助手回复行**带头像**（宠物即头像，有可及名）；
+    /// ③ 核内 `nt_pet` 的 5 个命令**仍被壳消费** —— 导出 ≠ 接入：
+    ///    吸收来的能力不许因为「换个位置显示」就变成悬空代码。
+    #[test]
+    fn 宠物在助手回复头像里且不再浮在桌面上() {
+        let chat = include_str!("../parts/10-script-chat.html");
+        let panel = include_str!("../parts/05-main-panel.html");
+        let css = include_str!("../parts/02-main-css.html");
+        let proto = include_str!("../prototype/index.html");
+        assert!(!panel.contains("id=\"pet-sprite\""), "桌面不得再有宠物浮层元素");
+        assert!(!css.contains(".pet-sprite{"), "桌面不得再有宠物浮层样式");
+        assert!(!proto.contains("id=\"pet-sprite\""), "装配产物不得再有宠物浮层元素");
+        assert!(chat.contains("bot-avatar"), "助手回复行要挂头像");
+        assert!(chat.contains("neobot 的宠物头像"), "头像要有可及名（AX/读屏可见）");
+        for cmd in ["pet_list", "pet_asset", "pet_throw_path", "pet_wander", "pet_pick"] {
+            assert!(chat.contains(cmd), "核内 {cmd} 必须仍被壳消费（导出 ≠ 接入）");
+        }
+    }
+
     /// 装配产物（`prototype/index.html`）必须与真源（`parts/`）一致：
     /// 只改 parts 不重跑 `build-prototype.sh` ⇒ 应用里跑的还是旧接线 ⇒
     /// 上面那条回归门会绿，但真机仍坏 ⇒ 这里钉住「产物含修复」。
