@@ -211,13 +211,26 @@ TODO `game-generator-clean-tree-integration-verify` / `mcp-snapshot-regenerate-a
 
 ### 8.7 提交与归属自查
 
+- **提交 1**：`123d23b266f6f341b45b429fdc6f75afea0c6166`
+  （`feat(game): 生成式游戏能力 —— 一句话 brief 变可玩规格 ＋ 计划书 ＋ 纯度门`，
+  14 个文件，5012  insertions）。
+- **提交 2**：本交接件的补记（本节回填 ＋ 方法论教训档），见 §8.9。
 - 提交方式：`nt_commit_safe.sh` 的**临时索引**路线（`read-tree HEAD` ＋ 只放声明路径），
   但 `TODO.yml` 特殊处理 —— 他窗在共享 index 里暂存了 95+/45- 的台账改动 ⇒ 本窗用
   `git hash-object` ＋ `update-index --cacheinfo` **手工构造只含本窗 2 条的 blob**，
   **不动共享 index 里他窗的暂存条目**。
-- 提交后自查（命令与结果见 §8.8）：
-  `bash plugins/scripts/check-commit-attribution.sh --commit <sha> --declared <清单>`（rc=0）、
-  `git log -S` 逐符号查归属、`git show HEAD:TODO.yml | rg -c '<条目 id>'`（台账生存检查）。
+- **提交后自查**（三条，全部当场实测）：
+  ① 归属门 `bash plugins/scripts/check-commit-attribution.sh --commit 123d23b26 --declared <清单> --strict`
+     ⇒ `rc=0`、`undeclared=0`、`extra_lines=0`；
+  ② 台账生存检查 `git show HEAD:TODO.yml | rg -c 'mcp-snapshot-regenerate-after-game-tools'`
+     ⇒ **2**（id 出现 2 次：条目行 ＋ evidence 行）、另一条 ⇒ **1**；
+  ③ 归属自查 `git log -S 'pub mod nt_generator'` / `git log -S 'game_generate'`
+     ⇒ **都只指向 123d23b26**（没有别人的提交夹带我的符号）。
+- **共享 index 复位**：提交后共享 index 里我的文件是「旧内容」（他窗下一次 `git commit`
+  就会把我的成果**静默回退**）⇒ 已跑
+  `bash plugins/scripts/ops/nt_commit_safe.sh --repair-index --declared <清单>`
+  ⇒ 「已复位到 HEAD（别窗那一次提交就不会再把它们带走）」，复位后
+  `git status --porcelain -- <我的路径>` 为空。
 
 ### 8.8 核心建议（给下一窗 / 给项目）
 
@@ -236,4 +249,18 @@ TODO `game-generator-clean-tree-integration-verify` / `mcp-snapshot-regenerate-a
 5. **独立审查代理值得常规化**：它用**逐字副本 + 独立编译**复现出本窗 4 个真缺陷，
    且**没有动仓内任何文件**。它也会越界（把既有行为当成本窗引入）⇒ 每条发现都要
    回到现场判定「本窗引入 / 既有 / 误报」再决定改实现还是改口径。
+
+### 8.9 收尾结果（本窗已做的最后动作）
+
+- 提交 1 = `123d23b266f6f341b45b429fdc6f75afea0c6166`（14 文件，代码 ＋ 吸收文档 ＋
+  交接件 ＋ 台账 2 条 ＋ 门基线一行）。
+- 提交 2 = 本交接件补记 ＋ 方法论教训档
+  `docs/architecture/lessons/LESSONS-2026-10-21-swap-thrash-frozen-surface-and-independent-review.md`
+  （7 条教训：长构建挂 launchd / 交换抖动 / 独占 target 目录 / 冻结面同批提交 /
+  变异证据 / 结构化判据 / 代理报告要回现场判定）。
+- 共享 index 已复位（`--repair-index`）⇒ 他窗下一次提交**不会**把我的成果带走。
+- 本窗自建的 worktree `nt_game_clean` 已 `prune` 收掉；长构建用的 launchd job
+  `com.neotrix.ntgame.supervisor` 已 `bootout` ＋ 删 plist。
+- **遗留（已入 TODO，P0）**：`mcp-snapshot-regenerate-after-game-tools`（快照待 live 重生）
+  ＋ `game-generator-clean-tree-integration-verify`（仓内集成编译与 `cargo xl` 待补）。
 
