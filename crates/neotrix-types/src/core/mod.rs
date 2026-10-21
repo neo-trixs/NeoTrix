@@ -125,7 +125,7 @@ pub use nt_core_gwt::unified_consciousness::{
     ConsciousnessObserverState, BranchState, Alert,
     ConsciousnessSnapshot, CapabilityConsciousnessState,
     LegacyConsciousnessPhase, CrystalConsciousnessState, EvolutionPhase,
-    Layer,
+    LayerDescriptor,
 };
 
 pub mod nt_crypto_util;

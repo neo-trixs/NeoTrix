@@ -33,7 +33,7 @@ pub use unified_consciousness::{
     ConsciousnessObserverState, ConsciousnessState as UnifiedConsciousnessState,
     EmotionalState, VadEmotionalState,
     BranchState, Alert, ConsciousnessSnapshot,
-    CapabilityConsciousnessState, Layer,
+    CapabilityConsciousnessState, LayerDescriptor,
     LegacyConsciousnessPhase,
     CrystalConsciousnessState, EvolutionPhase,
     LoopConsciousnessState,

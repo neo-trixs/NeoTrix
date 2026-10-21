@@ -645,8 +645,10 @@ mod tests {
 
     #[test]
     fn test_verifier_free_signal() {
-        let mut ctrl = EchoController::default();
-        ctrl.enable_verifier_free = true;
+        let mut ctrl = EchoController {
+            enable_verifier_free: true,
+            ..Default::default()
+        };
         ctrl.record_observation("t1", "a", make_obs("a", "out1", "", 0, true));
         ctrl.record_observation("t1", "b", make_obs("b", "", "err", 1, false));
         let signal = ctrl.verifier_free_signal("t1");
@@ -796,7 +798,7 @@ mod tests {
         let obs = make_obs("cmd", "output data here", "some stderr", 0, true);
         let f = EchoFeatures::extract(&obs);
         let score = f.composite_score();
-        assert!(score >= 0.0 && score <= 1.0);
+        assert!((0.0..=1.0).contains(&score));
     }
 
     #[test]
@@ -930,8 +932,10 @@ mod tests {
 
     #[test]
     fn test_verifier_free_high_variance() {
-        let mut ctrl = EchoController::default();
-        ctrl.enable_verifier_free = true;
+        let mut ctrl = EchoController {
+            enable_verifier_free: true,
+            ..Default::default()
+        };
         ctrl.record_observation("t1", "a", make_obs("a", "out1", "", 0, true));
         ctrl.record_observation("t1", "b", make_obs("b", "", "err", 1, false));
         ctrl.record_observation("t1", "c", make_obs("c", "out2", "", 0, true));

@@ -534,7 +534,7 @@ mod tests {
             item(GallerySource::Draft, 1, "bad.png"),
             item(GallerySource::Draft, 2, "c.png"),
         ]);
-        let failed = vec![1usize];
+        let failed = [1usize];
         assert!(g.nav(1, |i| failed.contains(&i)), "跳过坏项直达 c");
         assert_eq!(g.sel(), Some(2));
         assert!(!g.nav(1, |i| failed.contains(&i)), "末端仍不进（跳过后）");

@@ -852,8 +852,10 @@ mod tests {
             agent("rich-coder", "code_generation", "constrained", "available", 9.9, &[]),
             agent("cheap-general", "general", "constrained", "available", 1.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.max_cost_per_decision = 5.0;
+        let mut config = AgentSelectionConfig {
+            max_cost_per_decision: 5.0,
+            ..Default::default()
+        };
 
         // 超预算 ⇒ 落到 T2 兜底层, 绝不会选 rich-coder
         assert_eq!(
@@ -876,8 +878,10 @@ mod tests {
             agent("tagged-rich", "general", "constrained", "available", 8.0, &["code_generation"]),
             agent("cheap", "general", "constrained", "available", 2.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.max_cost_per_decision = 5.0;
+        let config = AgentSelectionConfig {
+            max_cost_per_decision: 5.0,
+            ..Default::default()
+        };
         assert_eq!(
             select_id(&agents, "code_generation", &config),
             Some("cheap".to_string())
@@ -892,8 +896,10 @@ mod tests {
             agent("near-cap", "code_generation", "constrained", "available", 6.0, &[]),
             agent("mid", "code_generation", "constrained", "available", 7.5, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.max_cost_per_decision = 5.0;
+        let config = AgentSelectionConfig {
+            max_cost_per_decision: 5.0,
+            ..Default::default()
+        };
 
         // 全员超预算 ⇒ 泄压阀: 超支量最小者 (near-cap, 超支 1.0) 胜出, 而不是 None
         assert_eq!(
@@ -909,8 +915,10 @@ mod tests {
             agent("readonly-ro", "code_generation", "readonly", "available", 100.0, &[]),
             agent("disabled-ro", "code_generation", "constrained", "disabled", 100.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.max_cost_per_decision = 5.0;
+        let config = AgentSelectionConfig {
+            max_cost_per_decision: 5.0,
+            ..Default::default()
+        };
         assert_eq!(select_id(&agents, "code_generation", &config), None);
     }
 
@@ -961,8 +969,10 @@ mod tests {
             agent("cheapest", "general", "constrained", "available", 1.0, &[]),
             agent("designated", "general", "constrained", "available", 4.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.fallback_agent_id = Some("designated".to_string());
+        let mut config = AgentSelectionConfig {
+            fallback_agent_id: Some("designated".to_string()),
+            ..Default::default()
+        };
         assert_eq!(
             select_id(&agents, "code_generation", &config),
             Some("designated".to_string())
@@ -982,8 +992,10 @@ mod tests {
             agent("ro-designated", "general", "readonly", "available", 0.5, &[]),
             agent("ok", "general", "constrained", "available", 4.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.fallback_agent_id = Some("ro-designated".to_string());
+        let config = AgentSelectionConfig {
+            fallback_agent_id: Some("ro-designated".to_string()),
+            ..Default::default()
+        };
         // readonly < min_autonomy("constrained") ⇒ 不得被选
         assert_eq!(select_id(&agents, "code_generation", &config), Some("ok".to_string()));
     }
@@ -994,8 +1006,10 @@ mod tests {
             agent("rich-designated", "general", "constrained", "available", 99.0, &[]),
             agent("ok", "general", "constrained", "available", 4.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.fallback_agent_id = Some("rich-designated".to_string());
+        let mut config = AgentSelectionConfig {
+            fallback_agent_id: Some("rich-designated".to_string()),
+            ..Default::default()
+        };
         config.max_cost_per_decision = 5.0;
         assert_eq!(select_id(&agents, "code_generation", &config), Some("ok".to_string()));
     }
@@ -1006,8 +1020,10 @@ mod tests {
             agent("busy-designated", "general", "constrained", "busy", 0.5, &[]),
             agent("ok", "general", "constrained", "available", 4.0, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.fallback_agent_id = Some("busy-designated".to_string());
+        let config = AgentSelectionConfig {
+            fallback_agent_id: Some("busy-designated".to_string()),
+            ..Default::default()
+        };
         assert_eq!(select_id(&agents, "code_generation", &config), Some("ok".to_string()));
     }
 
@@ -1018,8 +1034,10 @@ mod tests {
             agent("coder", "code_generation", "constrained", "available", 5.0, &[]),
             agent("designated", "general", "constrained", "available", 0.5, &[]),
         ];
-        let mut config = AgentSelectionConfig::default();
-        config.fallback_agent_id = Some("designated".to_string());
+        let config = AgentSelectionConfig {
+            fallback_agent_id: Some("designated".to_string()),
+            ..Default::default()
+        };
         assert_eq!(
             select_id(&agents, "code_generation", &config),
             Some("coder".to_string())

@@ -29,8 +29,8 @@ mod tests {
 
     #[test]
     fn motion_scale_ordered() {
-        assert!(MOTION_TAP_MS < MOTION_SNAP_MS, "微震快于咬合");
-        assert!(MOTION_SNAP_MS < MOTION_PANEL_MS, "咬合快于面板");
+        const { assert!(MOTION_TAP_MS < MOTION_SNAP_MS, "微震快于咬合") };
+        const { assert!(MOTION_SNAP_MS < MOTION_PANEL_MS, "咬合快于面板") };
         assert_eq!((MOTION_TAP_MS, MOTION_SNAP_MS, MOTION_PANEL_MS), (70, 120, 300));
     }
 

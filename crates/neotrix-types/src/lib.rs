@@ -96,7 +96,7 @@ pub use evolution::{
 pub use core::nt_core_gwt::unified_consciousness::{
     ConsciousnessPhase, ConsciousnessObserverState, ConsciousnessSnapshot,
     EmotionalState, VadEmotionalState, BranchState, Alert,
-    CapabilityConsciousnessState, Layer,
+    CapabilityConsciousnessState, LayerDescriptor,
     LegacyConsciousnessPhase, CrystalConsciousnessState, EvolutionPhase,
 };
 

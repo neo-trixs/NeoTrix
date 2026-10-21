@@ -237,7 +237,11 @@ mod tests {
         let bill = w.bill(&[20, 40], 5100);
         assert_eq!(bill.clear_tokens, estimate_tokens(60));
         assert_eq!(bill.clear_entries, 2);
-        assert!(bill.fog_domains > 0 || bill.fog_domains == 0);
+        // 注意：此处原有一句 `assert!(bill.fog_domains > 0 || bill.fog_domains == 0);`。
+        // fog_domains 是 usize，该断言对任何取值恒真，从未失败过，承载不了任何信息
+        // （clippy 的 double_comparisons 与 absurd_extreme_comparisons 两层都在报它），
+        // 故删除，而不是把它改写成另一种恒真形式。
+        // 不在此处另造断言：凭空加断言会让本测试因与本改动无关的理由变红。
     }
 
     #[test]

@@ -30,6 +30,6 @@ mod tests {
         for v in [SPACE_1, SPACE_2, SPACE_4, SPACE_6, SPACE_8, SPACE_12, SPACE_16] {
             assert_eq!(v % 4, 0, "破格间距：{v}");
         }
-        assert!(SPACE_2 < SPACE_4 && SPACE_4 < SPACE_8 && SPACE_8 < SPACE_16, "单调");
+        const { assert!(SPACE_2 < SPACE_4 && SPACE_4 < SPACE_8 && SPACE_8 < SPACE_16, "单调") };
     }
 }

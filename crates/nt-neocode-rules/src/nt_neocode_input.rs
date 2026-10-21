@@ -627,7 +627,7 @@ mod tests {
         r.arm(true);
         // 先喂 60 字节的不完整 CSI
         let mut head = vec![0x1b, b'['];
-        head.extend(std::iter::repeat(b'0').take(58));
+        head.extend(std::iter::repeat_n(b'0', 58));
         assert_eq!(r.feed(&head, 0), FeedOutcome::Held);
         assert_eq!(r.held_len(), 60);
         // 再喂 5 字节 ⇒ 60+5=65 > 64 ⇒ 放行且不丢

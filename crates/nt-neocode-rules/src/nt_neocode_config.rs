@@ -969,8 +969,10 @@ mod tests {
 
     #[test]
     fn apply_preset_known_and_unknown() {
-        let mut file = NeocodeConfigFile::default();
-        file.preset = Some("plan".into());
+        let mut file = NeocodeConfigFile {
+            preset: Some("plan".into()),
+            ..Default::default()
+        };
         assert_eq!(apply_preset(&file).0, Some(Preset::Plan));
         file.preset = Some("ultra".into());
         let (p, w) = apply_preset(&file);

@@ -33,10 +33,12 @@ mod tests {
             ),
             (20, 18, 10, 6, 8, 10)
         );
-        assert!(
-            RADIUS_BUTTON_SM_PX <= RADIUS_BUTTON_MD_PX
-                && RADIUS_BUTTON_MD_PX <= RADIUS_BUTTON_LG_PX,
-            "按钮阶梯单调"
-        );
+        const {
+            assert!(
+                RADIUS_BUTTON_SM_PX <= RADIUS_BUTTON_MD_PX
+                    && RADIUS_BUTTON_MD_PX <= RADIUS_BUTTON_LG_PX,
+                "按钮阶梯单调"
+            );
+        };
     }
 }
