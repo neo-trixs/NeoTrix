@@ -1,4 +1,4 @@
-//! NT-IO AgentLoop core — 主循环（纯搬移，行为零变更）。
+//! NT-IO AgentLoop core — 主循环（纯搬移，行为零变更；2026-10-21 起审批门槛升级为回合级屏障）。
 //!
 //! 内容：`turn`（非流式）+ `turn_stream`（流式）+
 //! `turn_stream_with_approval`（带审批门槛流式）三长函数。
@@ -10,6 +10,14 @@ use crate::l0_substrate::nt_core_traits::ToolOutput;
 use crate::l1_action::nt_io::nt_ephemeral_workspace::EphemeralWorkspace;
 use crate::l1_action::nt_io::nt_io_provider::types::{FinishReason, LlmError, Message, Role, ToolCallInfo};
 use crate::l1_action::nt_action_facade::{LayerStack, PendingAction};
+
+/// 回合级审批屏障：同回合内出现一次审批被拒后，后续兄弟 tool 用的占位说明。
+///
+/// 语义：提议不是裁决，interrupt 是屏障。审批被拒后，同一回合剩余的兄弟 tool
+/// 一律不执行，也不再触发审批交互（不连续打扰用户）；但每个被跳过的 tool 仍要
+/// 回一条 Tool 消息，否则下一次请求缺 tool_call 配对会被上游拒收。
+const APPROVAL_BARRIER_SKIP_MESSAGE: &str =
+    "同回合已有审批被拒绝 ⇒ 屏障生效，本工具未执行；请先解决审批问题";
 
 impl AgentLoop {
     /// 执行一轮对话：用户输入 → (可能的多次工具调用) → 最终回答。
@@ -220,7 +228,7 @@ impl AgentLoop {
                         }
                         self.tool_log.push(invocation);
                         let history_content = self.trim_tool_output(&content);
-                        self.messages.push(Message::tool(&history_content, &call.id));
+                        self.messages.push(Message::tool(&call.id, &history_content));
                     }
                     self.trim_history();
                     continue;
@@ -250,6 +258,8 @@ impl AgentLoop {
     ///     提交 `PendingAction` 并调用 `cb(&PendingAction)` 等待决策（true=approve,
     ///     false=deny）。deny 时工具被跳过，模型收到明确的 "需审批" 错误。
     ///     `None` 时同样启用门槛，但无回调可问 → 需审批的工具一律跳过（返回 "需审批" 错误）。
+    ///     回合级屏障（R1）：同一回合内一旦出现一次 deny，该回合剩余的兄弟工具
+    ///     一律不执行、也不再触发审批交互（只回一条占位 Tool 消息保持 API 配对）。
     ///
     /// 向后兼容：旧入口 [`turn_stream`] 保持原签名且**不**启用审批门槛（无 on_approval
     /// 时保持现状），本方法供需要审批交互的调用方（如 TUI）使用。
@@ -351,16 +361,43 @@ impl AgentLoop {
                     let assistant_calls = response_tool_calls.clone();
                     self.messages
                         .push(Message::assistant_with_calls("", assistant_calls));
+                    // 回合级审批屏障：本回合一旦出现一次审批被拒，后续兄弟 tool
+                    // 一律不执行、也不再触发审批交互。每轮（每个 assistant 回合）
+                    // 重新计数 —— 下一个回合是新的提议，新的提议要重新过审。
+                    let mut approval_barrier = false;
                     for call in &response_tool_calls {
                         let args: Value =
                             serde_json::from_str(&call.arguments).unwrap_or(Value::Null);
                         let name = call.name.clone();
                         let args_str = call.arguments.clone();
 
+                        // 屏障已生效：跳过本兄弟工具（不执行、不再审批），
+                        // 但仍回一条 Tool 消息保持 API 配对，并留下失败态记录。
+                        if approval_barrier {
+                            let content = format!("TOOL_ERROR: {}", APPROVAL_BARRIER_SKIP_MESSAGE);
+                            on_tool(&name, &args_str, &content, 0, false);
+                            let invocation = ToolInvocation {
+                                name: name.clone(),
+                                arguments: args_str.clone(),
+                                success: false,
+                                output: content.clone(),
+                            };
+                            if let Some(h) = &self.tool_hook {
+                                h(&invocation);
+                            }
+                            self.tool_log.push(invocation);
+                            let history_content = self.trim_tool_output(&content);
+                            // 协议序：Message::tool(tool_call_id, content)。
+                            self.messages.push(Message::tool(&call.id, &history_content));
+                            continue;
+                        }
+
                         // P0 审批门槛：需审批且被拒绝 → 跳过工具，模型收到明确错误。
                         if let Err(approval_err) =
                             Self::check_tool_approval(&name, &args, on_approval.as_deref())
                         {
+                            // 本回合审批被拒 ⇒ 屏障生效，后续兄弟 tool 不再执行。
+                            approval_barrier = true;
                             let content = format!("TOOL_ERROR: {}", approval_err);
                             on_tool(&name, &args_str, &content, 0, false);
                             let invocation = ToolInvocation {
@@ -374,7 +411,7 @@ impl AgentLoop {
                             }
                             self.tool_log.push(invocation);
                             let history_content = self.trim_tool_output(&content);
-                            self.messages.push(Message::tool(&history_content, &call.id));
+                            self.messages.push(Message::tool(&call.id, &history_content));
                             continue;
                         }
 
@@ -413,7 +450,7 @@ impl AgentLoop {
                         }
                         self.tool_log.push(invocation);
                         let history_content = self.trim_tool_output(&content);
-                        self.messages.push(Message::tool(&history_content, &call.id));
+                        self.messages.push(Message::tool(&call.id, &history_content));
                     }
                     self.trim_history();
                     if cancelled {
@@ -441,5 +478,285 @@ impl AgentLoop {
         Err(LlmError::Server(
             "AgentLoop: max_tool_rounds exceeded".to_string(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod nt_loop_barrier_tests {
+    //! 回合级审批屏障的单测（R1）。
+    //!
+    //! 场景：同一 assistant 回合给出两个 tool 调用 —— 第一个被审批拒绝，
+    //! 第二个（兄弟）必须不执行、也不再触发审批交互，但仍要收到一条配对的
+    //! Tool 消息（否则下一次请求缺 tool_call 配对会被上游拒收）。
+    //!
+    //! 判据设计：审批回调对第一个（git force push）拒绝、对第二个（calc）批准。
+    //! 于是「第二个没执行」只能由**屏障**解释 —— 若屏障不存在，第二个会被批准
+    //! 并真正执行（变异证据即由此而来）。
+    //!
+    //! 本模块自带 mock，不依赖 `nt_loop_tests.rs`（避免与别的窗口并行改同一文件）。
+
+    use std::sync::{Arc, Mutex};
+
+    use async_trait::async_trait;
+    use serde_json::Value;
+    use tokio::sync::mpsc;
+
+    use super::AgentLoop;
+    use crate::l0_substrate::nt_core_traits::{NativeTool, ToolOutput};
+    use crate::l1_action::nt_action_facade::PendingAction;
+    use crate::l1_action::nt_core_llm::DataTrust;
+    use crate::l1_action::nt_io::nt_io_provider::types::{
+        FinishReason, LlmError, LlmProvider, LlmRequest, LlmResponse, Message, Role, ToolCallInfo,
+    };
+
+    /// 记录自身执行次数的 mock 工具（屏障生效时执行次数必须保持 0）。
+    struct RecordingTool {
+        tool_id: &'static str,
+        calls: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl NativeTool for RecordingTool {
+        fn id(&self) -> &str {
+            self.tool_id
+        }
+        fn description(&self) -> &str {
+            "barrier test tool"
+        }
+        fn input_schema(&self) -> Value {
+            serde_json::json!({"type": "object"})
+        }
+        fn capability_tags(&self) -> Vec<&'static str> {
+            vec!["test"]
+        }
+        fn execute(&self, args: &Value) -> Result<ToolOutput, String> {
+            self.calls
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(args.to_string());
+            Ok(ToolOutput {
+                success: true,
+                content: "executed".to_string(),
+            })
+        }
+    }
+
+    /// 按脚本逐轮返回响应的 mock provider。
+    struct ScriptedBarrierLlm {
+        script: Mutex<Vec<(FinishReason, Vec<ToolCallInfo>)>>,
+    }
+
+    fn barrier_call(name: &str, id: &str, args: &str) -> ToolCallInfo {
+        ToolCallInfo {
+            id: id.to_string(),
+            name: name.to_string(),
+            arguments: args.to_string(),
+            call_type: Some("function".to_string()),
+            function: Some(
+                crate::l1_action::nt_io::nt_io_provider::types::ToolCallFunction {
+                    name: name.to_string(),
+                    arguments: args.to_string(),
+                },
+            ),
+        }
+    }
+
+    #[async_trait]
+    impl LlmProvider for ScriptedBarrierLlm {
+        fn set_proxy(&mut self, _proxy_url: &str) {}
+
+        fn data_trust(&self) -> DataTrust {
+            DataTrust::Trusted
+        }
+
+        async fn complete_raw(&self, _request: &LlmRequest) -> Result<LlmResponse, LlmError> {
+            let (finish, calls) = self
+                .script
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(0);
+            Ok(LlmResponse {
+                content: "done".to_string(),
+                model: "mock".to_string(),
+                usage: Default::default(),
+                finish_reason: finish,
+                tool_calls: Some(calls),
+                reasoning: None,
+            })
+        }
+
+        async fn stream_complete_raw(
+            &self,
+            _request: &LlmRequest,
+        ) -> Result<mpsc::Receiver<Result<LlmResponse, LlmError>>, LlmError> {
+            let (finish, calls) = self
+                .script
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(0);
+            let (tx, rx) = mpsc::channel(4);
+            let _ = tx.try_send(Ok(LlmResponse {
+                content: "done".to_string(),
+                model: "mock".to_string(),
+                usage: Default::default(),
+                finish_reason: finish,
+                tool_calls: Some(calls),
+                reasoning: None,
+            }));
+            Ok(rx)
+        }
+    }
+
+    #[tokio::test]
+    async fn test_approval_barrier_skips_sibling_tool_in_same_turn() {
+        // 第 1 轮：模型给出两个 tool 调用（第一个会被审批拒绝，第二个是兄弟）。
+        // 第 2 轮：模型给出最终回答。
+        let llm = Arc::new(ScriptedBarrierLlm {
+            script: Mutex::new(vec![
+                (
+                    FinishReason::Tool,
+                    vec![
+                        barrier_call(
+                            "git_force_push",
+                            "call_1",
+                            r#"{"cmd":"push --force origin main"}"#,
+                        ),
+                        barrier_call("calc", "call_2", r#"{"expr":"1+1"}"#),
+                    ],
+                ),
+                (FinishReason::Stop, vec![]),
+            ]),
+        });
+        let git_calls = Arc::new(Mutex::new(Vec::new()));
+        let calc_calls = Arc::new(Mutex::new(Vec::new()));
+        let mut loop_ = AgentLoop::new(llm, "mock", "sys")
+            .with_tools(vec![
+                Box::new(RecordingTool {
+                    tool_id: "git_force_push",
+                    calls: git_calls.clone(),
+                }),
+                Box::new(RecordingTool {
+                    tool_id: "calc",
+                    calls: calc_calls.clone(),
+                }),
+            ])
+            .with_max_tool_rounds(4);
+
+        let approval_hits = Arc::new(Mutex::new(0usize));
+        let approval_hits_cb = approval_hits.clone();
+        let tool_events = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+        let tool_events_cb = tool_events.clone();
+        let started = Arc::new(Mutex::new(Vec::<String>::new()));
+        let started_cb = started.clone();
+
+        let out = loop_
+            .turn_stream_with_approval(
+                "push and compute",
+                |_chunk| true,
+                |name, _args| {
+                    started_cb
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(name.to_string());
+                    true
+                },
+                |name, _args, _content, _duration_ms, success| {
+                    tool_events_cb
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push((name.to_string(), success));
+                    true
+                },
+                Some(Box::new(move |pending: &PendingAction| {
+                    *approval_hits_cb.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+                    // 只批准兄弟（calc）；第一个（git force push）一律拒绝。
+                    pending.description.contains("calc")
+                })),
+            )
+            .await
+            .expect("turn ok");
+        assert_eq!(out, "done");
+
+        // 被拒的工具不得执行。
+        assert!(
+            git_calls.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "被审批拒绝的工具不得执行"
+        );
+        // 屏障生效：兄弟工具不得执行（它若被问到是会被批准的，故此处只能由屏障解释）。
+        assert!(
+            calc_calls.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "屏障生效时同回合的兄弟工具不得执行"
+        );
+        // 屏障后不得再触发审批交互。
+        assert_eq!(
+            *approval_hits.lock().unwrap_or_else(|e| e.into_inner()),
+            1,
+            "审批交互只应发生一次（第二个兄弟不得再问用户）"
+        );
+        // 没有任何工具进入执行前回调。
+        assert!(
+            started.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "被拒与被跳过的工具都不得进入 on_tool_start"
+        );
+        // 两个 tool 都要以失败态上报（可观测性不退化）。
+        let events = tool_events.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(events.len(), 2, "两个 tool 都必须有 on_tool 记录");
+        assert_eq!(events[0].0, "git_force_push");
+        assert_eq!(events[1].0, "calc");
+        assert!(
+            events.iter().all(|(_, ok)| !*ok),
+            "被拒与被跳过的工具都必须以 success=false 上报"
+        );
+        drop(events);
+
+        // tool_log 两条，均为失败；第二条写明屏障原因。
+        assert_eq!(loop_.tool_log.len(), 2, "tool_log 应有两条记录");
+        assert!(!loop_.tool_log[0].success);
+        assert!(!loop_.tool_log[1].success);
+        assert!(
+            loop_.tool_log[1].output.contains("屏障生效"),
+            "跳过原因必须写明屏障生效: {}",
+            loop_.tool_log[1].output
+        );
+
+        // 第二个 tool 仍收到配对的 Tool 消息（内容写明屏障生效）。
+        let paired: Vec<&Message> = loop_
+            .history()
+            .iter()
+            .filter(|m| m.role == Role::Tool)
+            .collect();
+        assert_eq!(paired.len(), 2, "两个 tool call 都必须配对 Tool 消息");
+        let second = paired[1];
+        assert_eq!(
+            second.tool_call_id.as_deref(),
+            Some("call_2"),
+            "Tool 消息必须配对到对应的 tool_call id"
+        );
+        assert!(
+            second.content.contains("屏障生效"),
+            "占位消息必须写明屏障生效: {}",
+            second.content
+        );
+        assert!(
+            second.content.contains("本工具未执行"),
+            "占位消息必须写明本工具未执行: {}",
+            second.content
+        );
+
+        // 协议序（2026-10-21 修）：`Message::tool(tool_call_id, content)`。
+        // 被拒那条此前写成 `Message::tool(&history_content, &call.id)` ⇒ 内容进了
+        // tool_call_id 字段、id 进了 content 字段 ⇒ 下游 openai.rs:349 会把
+        // **工具输出文本**当作 tool_call_id 发给上游（配对不上 ⇒ 请求被拒）。
+        // 同仓 nt_agent_exec.rs:3 记过同类修复，本文件当时漏了。
+        let first = paired[0];
+        assert_eq!(
+            first.tool_call_id.as_deref(),
+            Some("call_1"),
+            "被拒工具的 Tool 消息也必须配对到 tool_call id（不得把内容当 id）"
+        );
+        assert!(
+            !first.content.contains("call_1"),
+            "content 字段不得混入 tool_call id: {}",
+            first.content
+        );
     }
 }

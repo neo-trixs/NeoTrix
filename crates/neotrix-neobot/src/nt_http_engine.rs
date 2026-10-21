@@ -14,9 +14,17 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::nt_audit::redact_detail;
+use crate::nt_base_url_guard::BaseUrlVerdict;
 use crate::nt_engine::{EngineAdapter, EngineTurn};
 use crate::nt_error::NtBotError;
 use crate::nt_types::{ToolCall, ToolName, TokenUsage, TranscriptItem, TranscriptRole, TurnStatus};
+
+// 重定向逐跳复核（纯函数 + 单测）。
+// 用 `#[path]` 挂在本文件下而不是改 `lib.rs`：本轮只允许动本文件与新增的
+// `nt_redirect_guard.rs` ⇒ 不去碰共享的模块清单（避免与别的窗口撞行）。
+// 若要提升为 crate 顶层模块，后续在 `lib.rs` 加一行 `pub mod nt_redirect_guard;`。
+#[path = "nt_redirect_guard.rs"]
+pub mod nt_redirect_guard;
 
 /// 默认本地端点 (Ollama).
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11434/v1";
@@ -356,13 +364,16 @@ impl HttpEngine {
     /// `owned_by` 为空时回落为 id 的 `/` 前缀 (与服务端 `openai_list_models` 一致).
     pub fn list_models(&self) -> Result<Vec<(String, String)>, NtBotError> {
         let timeout = Duration::from_secs(self.config.timeout_secs.min(15));
-        let mut request = ureq::get(&self.models_url()).timeout(timeout);
-        if !self.api_key.trim().is_empty() {
-            request = request.set("Authorization", &format!("Bearer {}", self.api_key.trim()));
-        }
-        let value = request
-            .call()
-            .map_err(|err| http_err(&self.config.model, err))?
+        let agent = egress_agent(timeout);
+        let response = guarded_request(
+            &agent,
+            &self.models_url(),
+            &self.api_key,
+            &self.config.model,
+            HopMethod::Get,
+            None,
+        )?;
+        let value = response
             .into_json::<serde_json::Value>()
             .map_err(|err| NtBotError::Engine {
                 engine: engine_id_of(&self.config.model),
@@ -421,13 +432,15 @@ impl HttpEngine {
         }
         let body = self.chat_body_with_images(prompt, history, true, shape, images);
         let timeout = Duration::from_secs(self.config.timeout_secs);
-        let mut request = ureq::post(&self.chat_url()).timeout(timeout);
-        if !self.api_key.trim().is_empty() {
-            request = request.set("Authorization", &format!("Bearer {}", self.api_key.trim()));
-        }
-        let response = request
-            .send_json(body)
-            .map_err(|err| http_err(&self.config.model, err))?;
+        let agent = egress_agent(timeout);
+        let response = guarded_request(
+            &agent,
+            &self.chat_url(),
+            &self.api_key,
+            &self.config.model,
+            HopMethod::Post,
+            Some(&body),
+        )?;
         let reader = response.into_reader();
         let mut content = String::new();
         let mut partials: Vec<StreamToolCall> = Vec::new();
@@ -1046,6 +1059,112 @@ fn finish_turn(content: &str, tool_calls: Vec<ToolCall>, usage: Option<TokenUsag
     }
 }
 
+/// 本跳用哪个 HTTP 方法（重定向可能改方法：`301 / 302 / 303` ⇒ `GET`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HopMethod {
+    Get,
+    Post,
+}
+
+/// 出网 Agent：**关掉** ureq 的自动重定向（`redirects(0)`）。
+///
+/// 跟随改由 [`guarded_request`] 逐跳做 ⇒ 每一跳的目标都能过一遍出网守卫；
+/// 若留着 ureq 的自动跟随，首跳合法、末跳落私网的地址就能绕过登记时的检查。
+fn egress_agent(timeout: Duration) -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout(timeout)
+        .redirects(0)
+        .build()
+}
+
+/// 逐跳复核的请求：每一跳（含第 0 跳的初始地址）都过出网守卫。
+///
+/// 收到可跟随的 3xx ⇒ 取 `Location` ⇒ 拼成绝对地址 ⇒ 再过一遍
+/// [`crate::nt_base_url_guard::classify_base_url`]；通过才跟下一跳，不通过
+/// 立即报错（错误串只带守卫原因与目标主机名，不带凭据 / 请求头）。
+///
+/// 跟随时**不带** `Authorization`：与 ureq 默认的 `RedirectAuthHeaders::Never`
+/// 同口径 ⇒ 换主机时不会把 key 送出去。
+fn guarded_request(
+    agent: &ureq::Agent,
+    url: &str,
+    api_key: &str,
+    model: &str,
+    start_method: HopMethod,
+    body: Option<&serde_json::Value>,
+) -> Result<ureq::Response, NtBotError> {
+    let allowlist = crate::nt_base_url_guard::allowlist_from_env();
+    let mut current = url.to_owned();
+    let mut method = start_method;
+    // 已跟过的跳数（第 0 跳 = 初始地址还没被重定向过）。
+    let mut hop = 0u32;
+    // 第 0 跳也过守卫：登记路径（provider / pair）已经查过，但直连路径
+    // （`NEOBOT_BASE_URL`）没查 ⇒ 这里补齐，口径与登记路径一致。
+    if let BaseUrlVerdict::Deny { reason } =
+        crate::nt_base_url_guard::classify_base_url(&current, &allowlist)
+    {
+        return Err(NtBotError::Engine {
+            engine: engine_id_of(model),
+            reason: format!("出网守卫拒绝端点：{reason}"),
+        });
+    }
+    loop {
+        let first_hop = hop == 0;
+        let response = match method {
+            HopMethod::Get => {
+                let mut request = agent.get(&current);
+                if first_hop && !api_key.trim().is_empty() {
+                    request = request.set("Authorization", &format!("Bearer {}", api_key.trim()));
+                }
+                request.call().map_err(|err| http_err(model, err))?
+            }
+            HopMethod::Post => {
+                let Some(body) = body else {
+                    return Err(NtBotError::Engine {
+                        engine: engine_id_of(model),
+                        reason: "post 请求缺少请求体".to_owned(),
+                    });
+                };
+                let mut request = agent.post(&current);
+                if first_hop && !api_key.trim().is_empty() {
+                    request = request.set("Authorization", &format!("Bearer {}", api_key.trim()));
+                }
+                request.send_json(body).map_err(|err| http_err(model, err))?
+            }
+        };
+        let status = response.status();
+        if !nt_redirect_guard::is_followable_status(status) {
+            return Ok(response);
+        }
+        let Some(location) = response.header("location") else {
+            return Err(NtBotError::Engine {
+                engine: engine_id_of(model),
+                reason: format!("服务端返回 {status} 但没有 Location 头（不跟随）"),
+            });
+        };
+        let location = location.to_owned();
+        // `301 / 302 / 303` 改走 GET（与 curl / ureq 同口径）；`307 / 308`
+        // 保持方法与请求体。
+        let next_method = match (status, method) {
+            (307 | 308, HopMethod::Post) => HopMethod::Post,
+            _ => HopMethod::Get,
+        };
+        match nt_redirect_guard::decide_redirect(&current, &location, hop, &allowlist) {
+            nt_redirect_guard::RedirectDecision::Follow { url: next, hop: next_hop } => {
+                current = next;
+                hop = next_hop;
+                method = next_method;
+            }
+            nt_redirect_guard::RedirectDecision::Stop { reason } => {
+                return Err(NtBotError::Engine {
+                    engine: engine_id_of(model),
+                    reason: format!("重定向被出网守卫拦下：{reason}"),
+                });
+            }
+        }
+    }
+}
+
 fn http_err(model: &str, err: ureq::Error) -> NtBotError {
     let reason = match err {
         ureq::Error::Status(code, response) => {
@@ -1081,11 +1200,8 @@ fn post_json_to(
     model: &str,
     body: &serde_json::Value,
 ) -> Result<serde_json::Value, NtBotError> {
-    let mut request = ureq::post(url).timeout(timeout);
-    if !api_key.trim().is_empty() {
-        request = request.set("Authorization", &format!("Bearer {}", api_key.trim()));
-    }
-    let response = request.send_json(body).map_err(|err| http_err(model, err))?;
+    let agent = egress_agent(timeout);
+    let response = guarded_request(&agent, url, api_key, model, HopMethod::Post, Some(body))?;
     response.into_json::<serde_json::Value>().map_err(|err| NtBotError::Engine {
         engine: engine_id_of(model),
         reason: format!("bad json response: {err}"),
@@ -1239,13 +1355,16 @@ impl EngineAdapter for HttpEngine {
 
     fn probe(&self) -> Result<String, NtBotError> {
         let timeout = Duration::from_secs(self.config.timeout_secs.min(15));
-        let mut request = ureq::get(&self.models_url()).timeout(timeout);
-        if !self.api_key.trim().is_empty() {
-            request = request.set("Authorization", &format!("Bearer {}", self.api_key.trim()));
-        }
-        let value = request
-            .call()
-            .map_err(|err| http_err(&self.config.model, err))?
+        let agent = egress_agent(timeout);
+        let response = guarded_request(
+            &agent,
+            &self.models_url(),
+            &self.api_key,
+            &self.config.model,
+            HopMethod::Get,
+            None,
+        )?;
+        let value = response
             .into_json::<ModelsResponse>()
             .map_err(|err| NtBotError::Engine {
                 engine: engine_id_of(&self.config.model),
@@ -1605,7 +1724,7 @@ mod tests {
     /// 变异证据：去掉 `tool_schemas` 里的剔除段 ⇒ 本测红。
     #[test]
     fn tool_schemas_剔除被关停的_mcp_工具() {
-        // ⛔ 不写进程级工具面缓存：那个缓存是 static，多个测试并行写会互相污染
+        // 注意：不写进程级工具面缓存：那个缓存是 static，多个测试并行写会互相污染
         //    （本轮实测：与 `tool_schemas_含_mcp_工具` 竞态 ⇒ 假红）。
         //    ⇒ 这里只判**纯函数**；「请求体里真的没有它」由 MCP e2e 门做进程级取证。
         assert!(super::mcp_tool_allowed("mcp__demo__echo", &[]), "未关停 ⇒ 允许");
@@ -2461,6 +2580,132 @@ mod tests {
         format!("http://{addr}/v1")
     }
 
+    /// 起一个只连本机回环的 fake 服务器，把收到的请求原文记进 `log`，
+    /// 然后按 `status_line` + `extra_headers` 应答。
+    ///
+    /// 存在的理由：重定向逐跳复核的「有没有跟」「有没有带凭据」只能在**真的
+    /// 收到第二个请求**时才算证据 ⇒ 需要一个能记账的服务器。绑定地址固定是
+    /// `127.0.0.1` ⇒ 不出网。
+    fn fake_recording_server(
+        status_line: &'static str,
+        extra_headers: String,
+        body: String,
+        log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) -> String {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr").to_string();
+        std::thread::spawn(move || {
+            for _ in 0..8 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buf = vec![0u8; 65536];
+                let Ok(n) = stream.read(&mut buf) else {
+                    continue;
+                };
+                if n == 0 {
+                    continue;
+                }
+                let raw = String::from_utf8_lossy(&buf[..n]).into_owned();
+                if let Ok(mut guard) = log.lock() {
+                    guard.push(raw);
+                }
+                let response = format!(
+                    "{status_line}\r\nContent-Type: application/json\r\n{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                if stream.write_all(response.as_bytes()).is_err() {
+                    return;
+                }
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn redirect_to_metadata_address_is_refused() {
+        // 首跳合法、末跳落云元数据地址 ⇒ 必须被守卫拦下（这是自动跟随会漏掉的那一跳）。
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let base = fake_recording_server(
+            "HTTP/1.1 302 Found",
+            "Location: http://169.254.169.254/latest/meta-data/\r\n".to_owned(),
+            String::new(),
+            log.clone(),
+        );
+        let engine = HttpEngine::new(test_config(&base), String::new()).expect("engine");
+        let err = engine
+            .list_models()
+            .expect_err("重定向到元数据地址必须失败");
+        let text = err.to_string();
+        assert!(text.contains("出网守卫"), "错误应点名出网守卫：{text}");
+        assert!(text.contains("链路本地"), "错误应点名链路本地段：{text}");
+    }
+
+    #[test]
+    fn refused_redirect_is_not_followed() {
+        // 目标带 userinfo ⇒ 守卫按「伪装主机」拒；目标是本机 ⇒ 若被跟了就能记账。
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let target = fake_recording_server(
+            "HTTP/1.1 200 OK",
+            String::new(),
+            "{\"data\":[]}".to_owned(),
+            log.clone(),
+        );
+        let base = fake_recording_server(
+            "HTTP/1.1 302 Found",
+            format!("Location: http://user@{target}/v1/models\r\n"),
+            String::new(),
+            log.clone(),
+        );
+        let engine = HttpEngine::new(test_config(&base), String::new()).expect("engine");
+        let err = engine
+            .list_models()
+            .expect_err("被守卫拒绝的重定向必须失败");
+        let text = err.to_string();
+        assert!(text.contains("出网守卫"), "错误应点名出网守卫：{text}");
+        assert!(!text.contains("user:"), "错误串不该回显 userinfo：{text}");
+        let hits = log.lock().map(|guard| guard.len()).unwrap_or(0);
+        assert_eq!(hits, 1, "只该有首跳那一次请求（被拒的重定向不能跟）");
+    }
+
+    #[test]
+    fn allowed_redirect_is_followed_without_credentials() {
+        // 目标在本机回环 ⇒ 守卫放行 ⇒ 跟过去；但凭据不能跟着重定向跑。
+        let target_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let target = fake_recording_server(
+            "HTTP/1.1 200 OK",
+            String::new(),
+            "{\"data\":[{\"id\":\"m1\",\"owned_by\":\"acme\"}]}".to_owned(),
+            target_log.clone(),
+        );
+        let base_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let base = fake_recording_server(
+            "HTTP/1.1 302 Found",
+            format!("Location: {target}/v1/models\r\n"),
+            String::new(),
+            base_log.clone(),
+        );
+        let engine =
+            HttpEngine::new(test_config(&base), "sk-secret-value".to_owned()).expect("engine");
+        let models = engine.list_models().expect("放行的重定向应跟过去");
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].0, "m1");
+        let target_hits = target_log.lock().map(|guard| guard.clone()).unwrap_or_default();
+        assert_eq!(target_hits.len(), 1, "目标应收到一次请求");
+        assert!(
+            !target_hits[0].contains("Authorization"),
+            "重定向不能把凭据带到下一跳：{}",
+            target_hits[0]
+        );
+        let base_hits = base_log.lock().map(|guard| guard.clone()).unwrap_or_default();
+        assert!(
+            base_hits[0].contains("Authorization"),
+            "首跳应带凭据：{}",
+            base_hits[0]
+        );
+    }
+
     #[test]
     fn chat_roundtrip_parses_content_and_usage() {
         let base = fake_server(|request_line, _body| {
@@ -3170,7 +3415,7 @@ mod tests {
                 let c = crate::nt_contract_registry::lookup(n)
                     .unwrap_or_else(|| panic!("HTTP 工具 '{n}' 无契约登记"));
                 assert!(
-                    c.description.as_deref().map(str::trim).unwrap_or("").len() > 0,
+                    !c.description.as_deref().map(str::trim).unwrap_or("").is_empty(),
                     "'{n}' 描述缺失"
                 );
                 assert!(c.input_schema.is_some(), "'{n}' 入参缺失");

@@ -15,7 +15,9 @@ use crate::l1_action::nt_io::nt_io_output_style::{OutputStyleId, OutputStyleRegi
 use crate::l1_action::nt_io::nt_io_provider::context_budget::{apply_context_budget, estimate_messages_tokens, estimate_tokens};
 use crate::l1_action::nt_io::nt_io_provider::generation_classifier::{GenerationClassifier, TaskType};
 use crate::l1_action::nt_io::nt_io_provider::types::{LlmError, LlmRequest, Message, Role, ToolCallInfo};
-use crate::l1_action::nt_action_facade::nt_approval::{ActionType, PendingAction};
+use crate::l1_action::nt_action_facade::nt_approval::{
+    ActionType, ApprovalDecision, ApprovalEngine, ApprovalError, PendingAction,
+};
 use crate::l5_cognition::nt_crystal_core::{BudgetPressure, ConversationBudget}; // ALLOW: W3 接线——T2 预算判据唯一真源，L1 facade 尚未转出（改 facade 超出 W3 排他范围，后续转出后改道）；纯判定调用（字节→压力三态），不取 L5 执行器/状态，fail-open 仅日志。
 
 /// P2 可逆命令输出蒸馏 (repowise absorbed 2026-08-19, R-P79):
@@ -190,6 +192,47 @@ pub(crate) fn distill_output(content: &str, max_tokens: usize) -> String {
         clipped
     } else {
         out
+    }
+}
+
+/// 审批落地：放行一个待审动作，并**复核内容指纹**。
+///
+/// 只有待审动作的内容指纹与 `presented`（即将执行的那一份）完全一致才放行。
+/// 不一致 ⇒ 返回 `Err`（调用方据此**不执行工具**），且引擎**不写** decided 账本
+/// ⇒ 不会留下一条「已经批过了」的假记录。
+///
+/// 失败一律朝严格方向：指纹不符 / id 不存在 / 已被决策过 ⇒ 都算「这次批准不成立」。
+/// 只凭 id 批准（`approve(id)`）防不住「批准之后、执行之前内容被替换」这一段窗口。
+fn approve_pending_by_fingerprint(
+    guard: &mut ApprovalEngine,
+    pending_id: &str,
+    presented: &ActionType,
+) -> Result<(), String> {
+    match guard.approve_if_unchanged(pending_id, presented) {
+        Ok(_) => Ok(()),
+        Err(e) => Err(approval_failure_message(&e)),
+    }
+}
+
+/// 审批失败的人可读说明（中文）。
+///
+/// 只带**指纹摘要**（12 位十六进制），不带正文/命令/密钥原文 ——
+/// 错误消息会进 tool_log 与回填历史，不能成为泄密通道。
+fn approval_failure_message(err: &ApprovalError) -> String {
+    match err {
+        ApprovalError::ContentChanged { approved, presented, .. } => format!(
+            "需要审批: 动作内容在审批后已变更（提交指纹 {approved}，复核指纹 {presented}），已拒绝执行"
+        ),
+        ApprovalError::UnknownId { .. } => {
+            "需要审批: 该审批请求已失效（本次会话未签发），已拒绝执行".to_string()
+        }
+        ApprovalError::AlreadyDecided { previous, .. } => {
+            let prev = match previous {
+                ApprovalDecision::Approved => "放行",
+                ApprovalDecision::Denied => "拒绝",
+            };
+            format!("需要审批: 该审批请求已被决策过（{prev}），已拒绝执行")
+        }
     }
 }
 
@@ -484,6 +527,9 @@ impl AgentLoop {
     /// 锁纪律：必须在调回调前 drop(guard)（回调可能阻塞等待用户按键），
     ///
     /// 批准后再重新加锁 approve/deny。
+    ///
+    /// 放行时按**内容指纹**复核（见 `approve_pending_by_fingerprint`）：
+    /// 提交之后、执行之前内容若被替换 ⇒ 拒绝放行，工具不执行。
     pub(crate) fn check_tool_approval(
         name: &str,
         args: &Value,
@@ -500,18 +546,17 @@ impl AgentLoop {
         }
         let pending = {
             let mut guard = engine.lock().map_err(|e| format!("approval lock: {}", e))?;
-            guard.submit(action)
+            // 提交的是一份副本：批准时要拿「即将执行的那一份」去复核内容指纹。
+            guard.submit(action.clone())
         };
         let decision = match on_approval {
             Some(cb) => cb(&pending),
             None => false,
         };
-        // 批准后重新加锁 approve；deny 则无需回写（PendingAction 自然过期）
+        // 批准后重新加锁：按内容指纹复核；不符 ⇒ Err ⇒ 工具不执行。
         if decision {
             let mut guard = engine.lock().map_err(|e| format!("approval lock: {}", e))?;
-            let _ = guard.approve(&pending.id);
-        }
-        if decision {
+            approve_pending_by_fingerprint(&mut guard, &pending.id, &action)?;
             Ok(())
         } else {
             Err(format!("需要审批: {}", pending.description))
@@ -723,6 +768,114 @@ impl AgentLoop {
                 Role::Assistant,
                 format!("【上下文摘要 (旧轮次压缩)】\n{summary}"),
             )),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! 审批落地必须**绑定内容**，不能只凭 id（R3）。
+    //!
+    //! 判据：从「用户批准」到「工具执行」之间内容若被替换，那次批准不适用
+    //! —— 放行前必须按内容指纹复核一次，不符 ⇒ 工具不执行。
+
+    use super::*;
+    use crate::l1_action::nt_action_facade::nt_approval::{
+        global_approval, ActionType, ApprovalDecision, ApprovalEngine, ApprovalMode, PendingAction,
+    };
+    use serde_json::json;
+
+    fn shell(cmd: &str) -> ActionType {
+        ActionType::ShellCommand {
+            command: cmd.to_string(),
+        }
+    }
+
+    /// 内容未变 ⇒ 照常放行（既有行为不退化）。
+    #[test]
+    fn agentloop_approval_fingerprint_same_content_is_approved() {
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let action = shell("ls -la");
+        let pa = engine.submit(action.clone());
+        approve_pending_by_fingerprint(&mut engine, &pa.id, &action)
+            .expect("内容未变必须放行");
+        assert_eq!(
+            engine.decision_for(&pa.id),
+            Some(ApprovalDecision::Approved),
+            "放行必须进 decided 账本"
+        );
+    }
+
+    /// 核心用例：提交 A、递来 B ⇒ 必须 Err，且**账本里没有任何决策**。
+    #[test]
+    fn agentloop_approval_fingerprint_mismatch_blocks_execution() {
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let pa = engine.submit(shell("ls -la"));
+        // 替换：批准之后、执行之前，内容换成了另一份
+        let substituted = shell("rm -rf /important/data");
+
+        let err = approve_pending_by_fingerprint(&mut engine, &pa.id, &substituted)
+            .expect_err("内容被替换后必须拒绝放行");
+        assert!(err.contains("需要审批"), "错误文案须沿用既有风格: {err}");
+        assert!(
+            !err.contains("rm -rf") && !err.contains("ls -la"),
+            "错误消息不得抄正文原文: {err}"
+        );
+        assert!(
+            engine.decision_for(&pa.id).is_none(),
+            "被拒的复核不得在账本留下「已批准」痕迹"
+        );
+        assert!(
+            engine.decisions().is_empty(),
+            "审计轨迹也不该为这次未发生的批准记一笔: {:?}",
+            engine.decisions()
+        );
+    }
+
+    /// 生产路径（`check_tool_approval`）：需审批 + 回调批准 ⇒ 放行并进账本。
+    #[test]
+    fn agentloop_approval_fingerprint_production_path_records_approval() {
+        let engine = global_approval();
+        let args = json!({"command": "echo hi"});
+        // 前置：把全局引擎模式钉在 Suggest（免审批档位下本用例测不到审批门槛）。
+        let prev_mode = {
+            let mut g = engine.lock().expect("approval lock");
+            let m = g.mode();
+            g.set_mode(ApprovalMode::Suggest);
+            m
+        };
+        // 前置条件：这条动作确实需要审批，否则本用例没有意义。
+        {
+            let g = engine.lock().expect("approval lock");
+            let action = AgentLoop::action_type_for_tool("shell_exec", &args);
+            assert!(
+                g.require_approval(&action),
+                "前置条件不成立：该动作在当前画像/模式下免审批，本用例测不到审批门槛"
+            );
+        }
+
+        let captured = std::sync::Mutex::new(Vec::<String>::new());
+        let cb = |pa: &PendingAction| {
+            if let Ok(mut ids) = captured.lock() {
+                ids.push(pa.id.clone());
+            }
+            true
+        };
+        let outcome = AgentLoop::check_tool_approval("shell_exec", &args, Some(&cb));
+        let ids = captured.lock().expect("capture lock").clone();
+        {
+            let mut g = engine.lock().expect("approval lock");
+            g.set_mode(prev_mode);
+        }
+
+        outcome.expect("批准路径必须放行");
+        assert_eq!(ids.len(), 1, "回调必须收到待审动作");
+        let id = &ids[0];
+        let g = engine.lock().expect("approval lock");
+        assert_eq!(
+            g.decision_for(id),
+            Some(ApprovalDecision::Approved),
+            "生产路径的放行必须进 decided 账本（证明走的是复核批准）"
         );
     }
 }

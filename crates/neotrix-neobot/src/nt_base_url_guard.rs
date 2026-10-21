@@ -43,7 +43,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 /// 白名单环境变量名（逗号分隔的主机名）。
 ///
 /// 用途：自建内网模型（`http://192.168.1.50:1234/v1` 之类）需要显式放行。
-/// ⛔ 空 = 不放行任何私有段（默认拒绝）。
+/// 空 = 不放行任何私有段（默认拒绝）。
 pub const ALLOWLIST_ENV: &str = "NEOBOT_BASE_URL_ALLOWLIST";
 
 /// 判定结果。

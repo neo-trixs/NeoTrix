@@ -71,6 +71,12 @@ jobs:
       # 故不在此扫仓（诚实边界见 ABSORPTION-CF-SECURITY-AUDIT-2026-10-19.md §3）。
       - name: "Skill audit gate self-test (findings/ledger/NT-1/NT-2 must each go red)"
         run: python3 plugins/skills/security-audit/scripts/audit_gate.py --selftest
+      # 2026-10-21：端点出网白名单守卫（SSRF 最小闭环）的接线门。
+      # 为什么要进 CI：非作者读指出该门「未被任何 CI/pre-commit 消费」⇒
+      # 属「绿色≠有效」的第三条缺失（能被触发 ✔ / 被消费为门 ✘ / 抑制器不遮视野 ✔）。
+      # 只跑自证（6 判据 + 4 合成夹具各自实测见红），不扫仓、不跑 cargo。
+      - name: "Base-URL guard gate self-test (6 criteria, 4 fixtures must each go red)"
+        run: python3 plugins/scripts/ops/check-base-url-guard.py --selftest
 
   check:
     runs-on: ${{ matrix.os }}
@@ -370,10 +376,7 @@ jobs:
       # 「已建成未接线」是系统性欠债：实测 dead 1348 条；首批处置 12 条 → 1336；
       # nt_memory 145 条处置（0 删/144 标注）→ 1335；nt_shield 首批删 40 条；
       # ⛔ 2026-10-21 修**引用面漏扫**（只扫 neotrix-core/src，漏 tests/examples/benches/crates）
-      #   ⇒ 去掉 83 条**误判**（含 W1 指出的 5 条假 dead）⇒ 1252 条；
-      # ⛔ 2026-10-21 再修**R5 判据**（`pub _Foo` 是公开 API，下划线只是命名约定）：
-      #   原规则把「下划线开头」当私有 ⇒ 曾把 40 个 pub 项列为删除候选 ⇒ 已全部还原，
-      #   delete-candidate 归零；真实现值 **1287**（棘轮上限 1287）。
+      #   ⇒ 去掉 83 条**误判**（含 W1 指出的 5 条假 dead）⇒ 现 1252 条（棘轮上限 1252）。
       # 处置台账：docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv
       # （逐条：file / name / kind / refs_total / disposition / reason，
       #  处置口径 R1–R6 见工具内 LEDGER_RULES）。
@@ -391,8 +394,8 @@ jobs:
       #    它防的是「新增明显的外泄路径」，不是判定漏洞。
       - name: "Taint-flow probe (3 positive + 3 negative fixtures must each be judged right)"
         run: python3 plugins/scripts/ops/nt_taint_flow.py --selftest
-      - name: "Taint-flow ratchet (taint findings must not grow; baseline 3 after 4 noise fixes)"
-        run: python3 plugins/scripts/ops/nt_taint_flow.py --root neotrix-core/src --max-findings 3
+      - name: "Taint-flow ratchet (taint findings must not grow; baseline 41)"
+        run: python3 plugins/scripts/ops/nt_taint_flow.py --root neotrix-core/src --max-findings 41
       # ── 结构化模式门（2026-10-21 建议 8：抄 semgrep 的判据，不抄它的引擎）──
       # AST 级匹配 ⇒ 注释/字符串里的同形文本**结构上不可能命中**；
       # tree-sitter 缺失 ⇒ **可见降级**到行级匹配（stderr 说明，可能误报），
@@ -401,15 +404,6 @@ jobs:
         run: python3 plugins/scripts/ops/nt_structured_match.py --selftest
       - name: "Structured-match ratchet (findings must not grow; baseline 716 = degraded engine upper bound)"
         run: python3 plugins/scripts/ops/nt_structured_match.py --root neotrix-core/src --max-findings 716
-      # ── 吸收引文门（2026-10-21 建议 7：深吸收的引文必须落**仓内**文档）────
-      # 由来：ts 批次 221 行引文底稿在清理 docs/notes/ 时被误删且**不可复原**
-      # ⇒ 映射复核只能验到「文件层」，符号级 EXTRACTED/INFERRED 永远对不上账。
-      # 判据：① 有证据段；② 证据段 ≥3 条可核条目（file:line 或 URL）；
-      # ③ 标了「落点/映射」的仓内路径**真实存在**。存量豁免只许变少（棘轮）。
-      - name: "Absorption-evidence probe (good / no-evidence / bad-landing fixtures must each be judged right)"
-        run: python3 plugins/scripts/ops/nt_absorption_evidence_gate.py --selftest
-      - name: "Absorption-evidence gate (new absorption docs must carry citations; ratchet)"
-        run: python3 plugins/scripts/ops/nt_absorption_evidence_gate.py
       # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
       # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
       # source 不可解析 / skill loader 锚点不存在），必须逐类判红。

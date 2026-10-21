@@ -1,5 +1,73 @@
 //! # Speculative Decoding
 //!
+//! ## 当前状态：design-only，未接线
+//!
+//! 本模块是一个设计稿，当前没有任何生产消费者：`generate` 在所有分支都返回空结果，
+//! 整个模块没有被任何生产路径调用，也没有测试覆盖它。按本仓纪律「能力要么接线，
+//! 要么显式标 design-only」，这里显式标注，不做半接线。
+//!
+//! 取证（无截断枚举，可复跑；下面每条命令的输出就是判据）：
+//!
+//! ```text
+//! # 1) 调用形态：全仓除本文件与 inference_runtime.rs 外应为 0 命中
+//! rg -n "SpeculativeDecoder::|SpeculativeDecoder \{|spec_decode_args\(|M5SpeculativeBenchmarks::|SpeculativeResult \{" \
+//!   neotrix-core/src crates -g '*.rs' -g '!**/speculative_decoding.rs' -g '!**/inference_runtime.rs'
+//! # -> 0 命中（rg 退出码 1）
+//!
+//! # 2) 本模块相关符号在全仓的出现处：应为 2 命中 / 1 文件，且都是声明与再导出
+//! rg -n "speculative_decoding|spec_decode_args|SpeculativeDecoder|M5SpeculativeBenchmarks|SpecBenchmark|SpeculativeResult" \
+//!   neotrix-core/src crates -g '*.rs' -g '!**/speculative_decoding.rs' -g '!**/inference_runtime.rs'
+//! # -> 2 命中 / 1 文件：nt_io_inference/mod.rs 的 `pub mod speculative_decoding;`
+//! #    与 `pub use speculative_decoding::*;`，是声明与再导出，不是调用
+//!
+//! # 3) 那个开关字段的读取处：应为 0 命中
+//! rg -n "\.speculative_decoding" neotrix-core/src crates -g '*.rs' \
+//!   -g '!**/speculative_decoding.rs' -g '!**/inference_runtime.rs'
+//! # -> 0 命中（rg 退出码 1）
+//!
+//! # 4) 开关字段本身只有声明与默认值两处
+//! rg -n "speculative_decoding: bool|speculative_decoding: false" neotrix-core/src crates -g '*.rs' \
+//!   -g '!**/speculative_decoding.rs'
+//! # -> 2 命中，都在 inference_runtime.rs（字段声明 + Default 里的 false）
+//! ```
+//!
+//! 判据说明：第 1、2、3 条排除了本文件与 inference_runtime.rs，因为这两处正是本标注
+//! 所在的位置；不排除的话，本注释里的字样会把计数抬高，判据就不复现了。
+//! 第 4 条用的模式不出现在任何注释里，计数不受本标注影响。
+//! 第 2 条那 2 处是声明与再导出，导出不等于调用；第 3 条加上第 4 条说明那个开关
+//! 字段在仓内没有任何读取方。日后真的接线时这四条会同时变化，可据此复检。
+//!
+//! 未接线的原因：
+//!
+//! 1. 零生产消费者。没有推理路径调用本模块，文件内也没有 `#[cfg(test)]`。
+//!    唯一一个像入口的 `generate` 恒返回空结果，外部观测不到任何行为。
+//! 2. 缺树层。本模块的数据结构是线性链：草稿模型给一串候选 token，目标模型按链
+//!    逐个校验，第一个不符即整段作废。上游 kapitsa 的 KFlash 是把这串候选组织成
+//!    一棵 best-first 树，在目标模型的一次前向里把整棵树一起校验，保留目标模型
+//!    认可的最长分支。缺了树层，只接线性链会拿到明显更低的加速比，属于半成品能力。
+//!
+//! 接线的前置条件（满足这些再动手）：
+//!
+//! - 产品侧出现真实需求：本地推理的 token/s 已经成为瓶颈（长时代理回路、批量代码
+//!   改写、长上下文摘要这类可预测性高的负载），而不是「理论上能更快」。
+//! - 规模达到收益阈值：目标模型在目标机器上跑得满速，且草稿模型是同族更小的模型。
+//!   本机 M5 16GB 的口径是 Qwen3.5-9B Q5_K_M 配 Qwen3-1.5B Q4_K_M，草稿占 2.4 GiB；
+//!   内存或算力不够时，投机解码的开销会吃掉收益。
+//! - 树层先补齐：先把线性链改成 best-first 候选树，并补一条「输出与普通解码逐 token
+//!   相同」的性质测试，再谈接线。
+//!
+//! 成本量级：中等。要动的不只是本文件，还包括推理运行时（草稿模型调度、树构造、
+//! 一次前向里多行校验的形状）、一处可观测的加速指标，以及上面那条性质测试。
+//! 只接线性链成本低，但收益上限也低，不建议。
+//!
+//! 上游出处：`github.com/nace-ai/kapitsa`，Apache-2.0（2026-10-21 经
+//! `raw.githubusercontent.com/nace-ai/kapitsa/main/LICENSE` 实读核实）。
+//! 本仓缺的那一环就是它的树层（KFlash）：草稿候选按 best-first 组织成树，目标模型
+//! 在同一次前向里校验整棵树，输出仍然是目标模型自己的 token，与普通解码逐 token 相同。
+//!
+//! 上游 kapitsa 的 README 与 docs/kflash.md 里的 tok/s 数字是上游散文声明，
+//! 本仓没有复现，不能当能力证据引用。
+//!
 //! Absorbs speculative decoding technologies:
 //! - **EAGLE**: Ensemble of AutoRegressive Groups for Large Language Models
 //! - **Medusa**: Parallel decoding with multiple draft heads
@@ -24,6 +92,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 /// Speculative decoding engine
+///
+/// 当前无生产调用方（design-only）：本类型只在 `mod.rs` 被再导出，全仓无实例化点。
+/// 判定命令与接线前置条件见本文件模块文档。
 pub struct SpeculativeDecoder {
     /// Draft model configuration
     pub draft_model: _DraftModelConfig,
@@ -167,6 +238,8 @@ impl SpeculativeDecoder {
     ///
     /// 注意：投机解码需要接入 draft model + verification pipeline。
     /// 当前未接入时返回明确错误。
+    ///
+    /// 当前无生产调用方（design-only）：本函数全仓无调用点，恒返回空结果。
     pub async fn generate(
         &self,
         _prompt: &str,
@@ -227,6 +300,8 @@ pub struct _MultiModelSetup {
 // ═══════════════════════════════════════════════════════════
 
 /// M5 16GB speculative decoding 实测基准
+///
+/// 当前无生产调用方（design-only）：全仓无调用点，仅作选型参考。
 pub struct M5SpeculativeBenchmarks;
 
 impl M5SpeculativeBenchmarks {
@@ -339,6 +414,8 @@ pub struct SpecBenchmark {
 // ═══════════════════════════════════════════════════════════
 
 /// Generate llama-server args for speculative decoding
+///
+/// 当前无生产调用方（design-only）：全仓无调用点，产出的参数未被任何启动路径消费。
 pub fn spec_decode_args(method: &str, draft_model_path: &str, n_draft: u32) -> Vec<String> {
     match method {
         "eagle" => {

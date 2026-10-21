@@ -2,14 +2,44 @@
 //!
 //! 把 [`PageSnapshot`] 压成 `[id] type name/value` 文本表：链接与表单字段
 //! 统一编号（`L<n>` 链接，`F<fi>#<li>` 字段），行数上限 [`MAX_ROWS`]，
-//! 只发可见文本（标题＋表），无截图默认环。`resolve` 把 id 映回
-//! selector 语义（供步骤2 单 RTT `{snapshot_id,operation,target_id}` 用）。
+//! 只发可见文本（标题＋表），无截图默认环。`resolve` 按 id 查表：命中回 id，
+//! 未命中报错（未知 id、越界下标、形态非法的 id 一律不回显）。
+//! 注意：`resolve` **不**把 id 映回 selector 语义（那一步未做），元素定位
+//! 由浏览器端按表内下标自行解引用；口径见
+//! `docs/architecture/BROWSER-ACTION-SPACE-INVENTORY-2026-10-21.md`。
 //! 同步纯逻辑，无 IO。
 
 use super::types::{FormSpec, LinkRef, PageSnapshot};
 
 /// 快照表行数上限。
 pub const MAX_ROWS: usize = 200;
+
+/// 目标 id 解析错误：表外 id 一律报错，不回显。
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ResolveError {
+    /// id 形态非法：既不是 `L<n>` 也不是 `F<fi>#<li>`。
+    #[error("malformed target id: {0} (expected L<n> or F<form>#<field>)")]
+    MalformedId(String),
+    /// id 形态合法但不在快照表内（未知 id 或越界下标）。
+    #[error("target id not in snapshot table: {0} (unknown id or index out of range)")]
+    UnknownId(String),
+}
+
+/// id 形态判定：只判形状（`L<n>` / `F<fi>#<li>`），不判是否存在。
+fn is_table_id(id: &str) -> bool {
+    fn all_digits(s: &str) -> bool {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+    }
+    if let Some(rest) = id.strip_prefix('L') {
+        return all_digits(rest);
+    }
+    if let Some(rest) = id.strip_prefix('F') {
+        if let Some((form, field)) = rest.split_once('#') {
+            return all_digits(form) && all_digits(field);
+        }
+    }
+    false
+}
 
 /// 快照表（文本＋id 索引）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,11 +56,17 @@ impl SnapshotTable {
     }
 
     /// 按 id 取回元素定位（链接 href / 字段 `form#field`）。
-    pub fn resolve(&self, id: &str) -> Option<String> {
+    ///
+    /// 表外 id 一律 Err：未知 id、越界下标、形态非法的 id 都不回显，
+    /// 免得模型给的自由文本被当成已确认的目标。命中时的返回值与旧版一致
+    /// （仍是 id 本身），被接受与被拒的 id 集合也与旧版完全相同。
+    pub fn resolve(&self, id: &str) -> Result<String, ResolveError> {
         if self.ids.iter().any(|i| i == id) {
-            Some(id.to_owned())
+            Ok(id.to_owned())
+        } else if is_table_id(id) {
+            Err(ResolveError::UnknownId(id.to_owned()))
         } else {
-            None
+            Err(ResolveError::MalformedId(id.to_owned()))
         }
     }
 }
@@ -122,7 +158,7 @@ impl SingleOp {
         if self.snapshot_seq != engine_seq {
             return Err(SnapshotError::Stale);
         }
-        if table.resolve(&self.target_id).is_none() {
+        if table.resolve(&self.target_id).is_err() {
             return Err(SnapshotError::Occluded);
         }
         Ok(())
@@ -192,8 +228,81 @@ mod tests {
         assert!(t.text.contains("[L0] link go"));
         assert!(t.text.contains("[L1] link https://x.test/b"));
         assert!(t.text.contains("[F0#0] field"));
-        assert_eq!(t.resolve("L0"), Some("L0".to_owned()));
-        assert_eq!(t.resolve("Z9"), None);
+        assert_eq!(t.resolve("L0"), Ok("L0".to_owned()));
+        assert_eq!(t.resolve("F0#0"), Ok("F0#0".to_owned()));
+        assert!(t.resolve("Z9").is_err());
+    }
+
+    // 已知 id 仍按原语义取回（值不变）；表外 id 一律明确 Err，不回显。
+    #[test]
+    fn resolve_known_id_keeps_old_semantics() {
+        let t = build_table(&snap());
+        assert_eq!(t.resolve("L0"), Ok("L0".to_owned()));
+        assert_eq!(t.resolve("L1"), Ok("L1".to_owned()));
+        assert_eq!(t.resolve("F0#0"), Ok("F0#0".to_owned()));
+    }
+
+    #[test]
+    fn resolve_unknown_id_errors_instead_of_echoing() {
+        let t = build_table(&snap());
+        // 形态合法但不在表内（未知 id / 越界下标）。
+        assert_eq!(
+            t.resolve("L9"),
+            Err(ResolveError::UnknownId("L9".to_owned()))
+        );
+        assert_eq!(
+            t.resolve("F0#9"),
+            Err(ResolveError::UnknownId("F0#9".to_owned()))
+        );
+        // 形态非法（空串、缺下标、错前缀）。
+        assert_eq!(
+            t.resolve(""),
+            Err(ResolveError::MalformedId(String::new()))
+        );
+        assert_eq!(
+            t.resolve("Z9"),
+            Err(ResolveError::MalformedId("Z9".to_owned()))
+        );
+        assert_eq!(
+            t.resolve("L"),
+            Err(ResolveError::MalformedId("L".to_owned()))
+        );
+        assert_eq!(
+            t.resolve("F0#"),
+            Err(ResolveError::MalformedId("F0#".to_owned()))
+        );
+        assert_eq!(
+            t.resolve("F#0"),
+            Err(ResolveError::MalformedId("F#0".to_owned()))
+        );
+    }
+
+    #[test]
+    fn resolve_error_message_names_the_offending_id() {
+        let t = build_table(&snap());
+        let msg = t.resolve("L9").unwrap_err().to_string();
+        assert!(msg.contains("L9"), "msg={msg}");
+        assert!(msg.contains("not in snapshot table"), "msg={msg}");
+        let msg2 = t.resolve("Z9").unwrap_err().to_string();
+        assert!(msg2.contains("Z9"), "msg2={msg2}");
+        assert!(msg2.contains("malformed"), "msg2={msg2}");
+    }
+
+    // 空表：任何 id 都不该被当成有效目标。
+    #[test]
+    fn resolve_on_empty_table_always_errors() {
+        let t = build_table(&PageSnapshot {
+            url: String::new(),
+            title: None,
+            text: String::new(),
+            links: Vec::new(),
+            forms: Vec::new(),
+            raw_html: String::new(),
+            http_status: None,
+        });
+        assert_eq!(t.row_count(), 0);
+        assert!(t.resolve("L0").is_err());
+        assert!(t.resolve("F0#0").is_err());
     }
 
     #[test]

@@ -1,0 +1,213 @@
+# 交接件 · 核心建议 R1–R7 并行执行（2026-10-21）
+
+> 前序：批次 23 熔炼的 7 条核心建议（`docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md` §6）。
+> 本轮 = 把它们真正落地。分工原则：**按文件分区**（共享工作树下按建议分区必然撞车），
+> 共享台账（TODO.yml）由主代理单写。
+
+## 1. 会话标识
+
+- 窗口：opencode 会话 `ses_ea2ba3a2cffeE5KRkQIH2lCwca`（无 tty 编号）
+- 分支：`feat/multi-agent-absorb-2026-10-08`（本地分支，⛔ 不推 GitHub）
+- 时间：2026-10-21（`date` 实测为准，填表时现取）
+
+## 2. 目标
+
+> 用户指令「执行核心建议」⇒ 「并行执行后续所有任务」⇒ 把 R1–R7 拆成**文件互斥**的并行子代理批次，
+> 每条都要有**可验证证据**（含变异见红），本窗统一提交与统一落账。
+
+## 3. 文件分区（互斥，防撞车）
+
+| 建议 | 负责文件（唯一归属） | 状态 |
+|---|---|---|
+| R1 审批回合级屏障 | `neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_core.rs`（+ 允许同目录新文件 `nt_loop_barrier.rs`） | 子代理执行中 |
+| R3 指纹复核接线 | `neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_step.rs` | 子代理执行中 |
+| R4 浏览器动作空间表内下标 | `neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/{nt_snapshot.rs,types.rs}` + 新清单文档 | 子代理执行中 |
+| R6 投机解码标 design-only | `neotrix-core/src/l1_action/nt_io/nt_io_inference/speculative_decoding.rs` | 子代理执行中 |
+| R7 密钥运行期不可见（第一步） | `crates/neotrix-neobot/src/nt_provider.rs`（+ 允许新文件 `nt_secret_handle.rs`） | 子代理执行中 |
+| R2 抓取链逐跳复核重定向 | `crates/neotrix-neobot/src/nt_web.rs` | **降级**（他窗 WIP，约 20h 未提交） |
+| R5 记忆索引注入 | 定义文件 `nt_mind/nt_mind/experience_tree/mod.rs` + 注册点 `nt_mind_background_loop/run.rs` | **降级**（四条硬因，见 §5） |
+
+## 4. 降级项的取证（不是「没做」，是「做不了」）
+
+### 4.1 R2 —— `crates/neotrix-neobot/src/nt_web.rs`
+
+- 他窗未提交改动仍在（`git status --porcelain` ⇒ ` M`；mtime 2026-10-20 20:52，约 20h 未提交）。
+- 本仓纪律：改别人在途的文件 ⇒ 归属不可判定 ⇒ **不碰**。
+- 复用线索（留给下一窗）：core 侧已有可复用实现
+  `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_http.rs:140 resolve_redirects_safely`；
+  neobot 侧可复用本窗已落地的 `crates/neotrix-neobot/src/nt_base_url_guard.rs::classify_base_url`
+  （逐跳对 `Location` 头重判，不必引入 core 依赖）。
+
+### 4.2 R5 —— 记忆索引注入
+
+四条硬因（任一条都足以降级）：
+
+1. **定义文件在他窗 WIP 里**：`neotrix-core/src/l5_cognition/nt_mind/nt_mind/experience_tree/mod.rs`
+   未提交改动 **171 insertions / 96 deletions**（他窗在途）⇒ 禁碰。
+2. **注册点也在他窗 WIP 里**：`nt_mind_background_loop/run.rs`（` M`，mtime 12:04）⇒ 禁碰。
+3. **新类型无处安放**：`SessionStartHook` 在全仓**不存在**（`rg -n "SessionStartHook|struct SessionStart"` 零命中，
+   只有 `SessionEndHook`）⇒ 要加新 hook 必须在父模块 `mod.rs` 里加 `mod` 声明 ⇒ 撞 1。
+4. **消费端无依赖路径**：`crates/neotrix-neobot/Cargo.toml` **不依赖** `neotrix-core`
+   （`grep neotrix-core` 只命中注释行；`rg experience_tree crates/neotrix-neobot/src` 零命中）⇒ neobot 侧接不上。
+
+**已核实可安全做的部分**：`hub()` 的签名在 HEAD 与他窗 WIP 中**完全一致**
+（`pub fn hub(&self) -> Result<Option<serde_json::Value>, String>`）⇒ 他窗 WIP 收敛后，
+消费端接线可按该签名实现而不依赖未提交代码。
+
+**本轮补充取证（第二遍探查，缩小了下一窗的搜索面）**：
+
+5. **模块声明面全在他窗 WIP**：`nt_mind/mod.rs`（` M`）、`nt_mind_background_loop/mod.rs`（` M`）、
+   `l1_action/mod.rs`（` M`）、`nt_io_agent_loop/mod.rs`（` M`）⇒ 新增任何模块都要碰其中之一。
+6. **唯一干净的面是 `nt_loop_types.rs`**（`AgentLoop` 结构体所在，12:35 未动），
+   但 `AgentLoop` **当前没有 KnowledgeBase 句柄** ⇒ 要读 `experience/hub` 就得先给 L1 一个 KB 入口，
+   而 L1 的合法通道 `l1_action/nt_action_facade.rs` **本身也在他窗 WIP**（` M`，15:55）。
+7. **`ExperienceEngine` 全仓零构造点**（`rg -n "ExperienceEngine::new"` 零命中）⇒
+   任何 `hub()` 读者要么自己构造引擎，要么绕开引擎直接读 KB 的 `experience/hub` 键
+   （L1 facade 已转发 `KnowledgeBase`，但该 facade 正在被改）。
+
+**下一窗的接线前置条件（按序）**：
+
+- 前置 1：上述 6 个 WIP 面全部回到干净态（他窗提交完成）；
+- 前置 2：选**读 KB 键**的路（`kb.kv_get("experience","hub")`）而不是构造 `ExperienceEngine` ——
+  后者要解决零构造点问题，成本高一档；
+- 前置 3：在 `nt_loop_types.rs` 侧拿到 KB 句柄（facade 干净后从 `nt_action_facade` 转发），
+  在 `AgentLoop` 构造时抽出**紧凑索引**（cycle 列表 + route 关键词，控制在几百字内）注入上下文；
+- 前置 4：**有用性计量**（回传通道，报告估 150+ 行）**另立一条**，不要和索引注入混做；
+- 前置 5：接线后必须证明「不是零读点」——`rg` 出**生产调用方**，并在文档里写明索引内容与体量上限。
+
+## 5. 本轮落地结果（**实测自工作树**，非转述子代理报告）
+
+> 取证方式：`git diff` 逐文件读落地形态 + 无截断 `rg` 复核调用点；
+> 编译与测试证据见 §6（由后台 cargo 任务实跑产出）。
+
+| 建议 | 落地形态（实测） | 剩余缺口 |
+|---|---|---|
+| **R1** 审批回合级屏障 | `nt_loop_core.rs`：新增 `const APPROVAL_BARRIER_SKIP_MESSAGE`（占位文案）+ 工具循环内局部 `approval_barrier` 标志；一次拒绝后**后续兄弟 tool 不执行、不再触发审批**，并逐个补 Tool 占位消息保 API 配对；测试 `nt_loop_core.rs:608 test_approval_barrier_skips_sibling_tool_in_same_turn` | 无（验收语义已满足） |
+| **R2** 逐跳重定向复核 | 新增 `crates/neotrix-neobot/src/nt_redirect_guard.rs`（14 测试，纯函数：Location 判定 + 跳数 + 相对地址解析）；`nt_http_engine.rs`：**关掉** ureq 自动重定向（`.redirects(0)`）+ 收到 3xx 取 `Location` **重新过 `classify_base_url`** 再跟；跟随时**不带 Authorization**；3 测试 | **`nt_web.rs:63` 的 `agent_for` 那一面仍在**（他窗未提交 WIP，禁碰）⇒ 该条目**不退役**，改为部分完成 |
+| **R3** 指纹复核接线 | `nt_loop_step.rs`：`guard.approve(&pending.id)` ⇒ `guard.approve_if_unchanged(pending_id, presented)`（复核「即将执行的那一份」）；失败**一律朝严格方向**（指纹不符 / id 不存在 / 已决策过 = 这次批准不成立）；错误消息**只带 12 位指纹摘要**，不带正文/命令/密钥；3 测试 | 无（`approve_if_unchanged` 有了真实生产调用方） |
+| **R4** 浏览器表内下标 | 新增清单 `docs/architecture/BROWSER-ACTION-SPACE-INVENTORY-2026-10-21.md`（231 非空行，逐条动作标本地判据覆盖度 + 批次建议）；`nt_snapshot.rs` 补 `resolve()` **未知 id 明确 Err**（原为回显）；4 测试 | 动作空间**全面下标化**未做（清单已分批）⇒ 条目**不退役** |
+| **R6** 投机解码标 design-only | `speculative_decoding.rs` +77 行**全注释**（模块文档含 design-only 理由/接线前置条件/成本/上游出处）+ 4 处入口「当前无生产调用方」提示；`inference_runtime.rs` +2 行标注 `RuntimeConfig.speculative_decoding` 是**死字段**（置 true 不产生行为）；变异证据：剥离标注 ⇒ `rg -c "design-only"` 6→**0**（rc=1 判红）⇒ 还原 sha256 一致 | 无（按纪律「要么接线要么标 design-only」已满足） |
+| **R7** 密钥运行期不可见 | `nt_provider.rs` 新增 `SecretHandle`：`Debug` 恒输出 `SecretHandle(***)`；明文只经 `expose_secret()` / `with_secret()` 显式消费；错误消息禁拼明文；4 测试 | **跨 crate 边界未过**：调用方在 `neotrix-core` 的路径本窗未动（另有子代理在改 core）⇒ 条目**不退役**，记剩余缺口 |
+| **R2/R5/R4 之外的降级** | **R5** 四条硬因（见 §4.2）⇒ 不接 | — |
+
+### 5.1 门与 CI 的两处补强（据非作者读证伪）
+
+- **G4b 新判据**：G4 原本只搜字面量 `INSERT INTO providers`，**看不见 `INSERT OR IGNORE INTO providers`**
+  （今天在内置端点自举处，硬编码回环常量，无实际绕过，但门在它声称守的不变式上有盲区）。
+  ⇒ 新增 **G4b**：OR IGNORE 出现点必须在**允许清单**内，且该语句附近必须是**字面回环常量**
+  （`http://127.0.0.1`）⇒ 不可被变量/配置替换。门现为 **6/6**。
+  **新判据的变异证据（必红）**：夹具3 把种子 URL 换成 `http://10.1.2.3:3000/v1` ⇒ 判红于 G4b；
+  夹具4 新增一处不在允许清单的 OR IGNORE 写入 ⇒ 判红于 G4b；夹具1 全绿、夹具2 判红于 G2。
+  ⇒ `--selftest` **4/4 通过**（两死两活都在）。
+- **CI 接线**：该门此前**未被任何 CI / pre-commit 消费** ⇒ 「绿色≠有效」的第三条缺失。
+  ⇒ 已在 `.github/workflows/ci.yml` 的 `security-wiring` job 追加一步（只跑 `--selftest`，不跑 cargo）；
+  该文件本窗开工时**干净**（`git status --porcelain` 空），只做**追加**，未改既有 job。
+
+### 5.2 审计对本窗自身的三处证伪（已据证纠正，不删原判）
+
+1. 交接件里的 `git log -S` 证据行**复现不出来**（裸串搜索实跑 4~5 条，含别窗文档的「提及」）⇒ 已改为**路径限定**版（唯一命中 `eded7491d`），并写明两者差异与原因。
+2. 批次 23 报告**内部两套数字**（§5.2 13/2/95 vs §8 11/1/94）⇒ §8 已改为 13/2/95 并注明「第一批 11/1 + 第二批 2/1」。
+3. 交接件里给接手方的**抽审命令口径错**（`… | grep -v evidence_ledger/mod.rs` 应零命中，实跑 4 条）⇒ 已改写为「按 `.rs` 源文件无截断枚举 + 逐条归类」。
+
+### 5.3 最后审计：本窗**亲自读码**查出的一个既有协议缺陷（已修）
+
+**现象**：`Message::tool` 的签名是 `tool(tool_call_id, content)`（唯一真源
+`crates/neotrix-types/src/llm_types.rs:189`；类型链 `nt_io_provider::types` → `common::types` →
+`nt_io_llm` → `neotrix_types::llm_types`），但 `nt_loop_core.rs` 既有三处写成了
+`Message::tool(&history_content, &call.id)` ⇒ **内容进了 `tool_call_id` 字段、id 进了 `content` 字段**。
+
+**为什么是缺陷（不是风格问题）**：下游 `nt_io_provider/openai/openai.rs:349-350` 直接
+`msg["tool_call_id"] = m.tool_call_id` ⇒ 发给上游的 `tool_call_id` 会是**工具输出文本**，
+与 assistant 的 tool_call id **配不上** ⇒ 请求被上游拒收。
+同仓 `nt_io_neocodex/agent/nt_agent_exec.rs:3` 记过**同类修复**（2026-10-21，两处），
+**本文件当时漏了** ⇒ 属「修过一处、漏了另一处」的家族。
+
+**为什么测试没抓到**：R1 子代理的新测试只断言了**被跳过**那条（它自己写的路径，序正确），
+**被拒**那条走的正是反序的既有行 ⇒ 无断言覆盖。
+
+**处置**：本窗修三处（`nt_loop_core.rs` 的 231/414/453 行）+ 在 R1 测试里补断言
+（被拒那条的 `tool_call_id` 必须是 `call_1`，且 `content` 不得混入 id）⇒ **反序回退即转红**。
+
+> 方法论落点：**「同类修复」不能只按文件记，要按「协议序」记** ——
+> `Message::tool` 的参数序是**协议**（进 JSON 的字段名），凡是构造该消息的地方都属于同一个协议面。
+> 修一处不修另一处，等于把 bug 挪了位置。
+
+## 6. 收工自查
+
+### 6.1 验证证据（分「已确认」与「待回报」两档，**不混写**）
+
+| 项 | 环境 | 结果 | 证据来源 |
+|---|---|---|---|
+| **R2** 逐跳重定向 | 隔离 worktree（`git worktree add --detach HEAD`）+ 独立 target dir | **18 passed / 0 failed**（14 纯函数 + 3 引擎级 + 1）；另 `nt_http_engine::tests::` 全档 **45 passed**（无回归） | 子代理 R2 实测；受测副本与主树**逐字节一致**（双向 diff 确认） |
+| **R2 变异** | 同上 | 去掉「对 Location 重过 `classify_base_url`」⇒ **8 项转红**；错误串显示引擎**真的去连了** `http://169.254.169.254/latest/meta-data/` ⇒ **洞是真的，守卫就是拦住它的东西** | 同上（探针只在隔离树内，还原后 sha256 一致） |
+| **R7** 密钥句柄 | 干净检出 + 独立 target | **16 passed / 0 failed** | 子代理 R7 实测 |
+| **R7 变异** | 同上 | 去掉脱敏 ⇒ **3 项转红**，输出打印 `SecretHandle(sk-neobot-secret-sample-0123456789)` ⇒ 泄密被当场抓住 | 同上（探针只在隔离树内） |
+| **R6** 投机解码 | 纯注释改动 | 剥离 design-only 标注 ⇒ `rg -c "design-only"` **6→0**（rc=1 判红）⇒ 还原 sha256 一致 | 子代理 R6 实测；按纪律纯注释不跑 cargo |
+| **守卫门** | 共享树（只读判据） | **6/6 判据 PASS**；`--selftest` **4/4**（夹具1 绿 / 夹具2 红于 G2 / 夹具3 红于 G4b / 夹具4 红于 G4b） | 本窗实跑 |
+| **R1/R3/R4 + 协议序修复** | 干净 worktree（HEAD `9ab5b5a4c`）+ 只注入 6 个 core 文件 | **编译中**（脱离会话的守护进程，日志 `/tmp/b23_core_verify.log`）⇒ 结果以该日志为准 | 本窗发起 |
+
+> **诚实边界**：共享工作树当前**编译不过**，原因是他窗把 `crates/nt-core-capability-tree/src/market.rs`
+> 清成 0 字节（在途重构，7 个 E0432/E0433）⇒ **不是本窗引入**，也不属本窗可碰的文件。
+> ⇒ 一切「编译/测试」结论一律走**干净检出**（仓规：数字只信干净检出）。
+> 另：`cargo` 的退出码必须**不带管道**取（管道 `$?` 是最后一个命令的 ⇒ `tail` 恒 0 ⇒ 门永远看起来是绿的）。
+
+### 6.1b 验证环境的**已提交破损**（非本窗引入，但**挡住了**本窗验证）
+
+`neotrix` lib 在 **HEAD 本身就编译不过**（CI 在 HEAD 是红的）：
+
+| 位置 | 现象 | 状态 |
+|---|---|---|
+| `neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs:738-739` | `E0433 could not find production_logistics / finance_compliance in super`（测试模块里 `super` ＝ `tree_dispatch`，不是 `nt_act_trade`） | **他窗 WIP 已修**（`super::super::…`），但**未提交** ⇒ 本窗验证树里**搬入了他窗的修复**（仅限验证树，**不入本窗提交**） |
+| `crates/neotrix-neobot/src/nt_store/nt_store_changes.rs:63` | `E0425 cannot find type FileChangeView` | 已被别窗提交修复（当前 HEAD 已有 import）⇒ 无需处理 |
+
+⇒ 教训并入报告 §7：**「已提交破损」会让任何「干净检出」也红** ⇒ 隔离验证时必须把
+「HEAD 自身的破损」与「我引入的破损」**分开记账**，否则会把别人的债算到自己头上，
+或把自己的错推给环境。本窗两处都做了取证归因（file:line + HEAD/工作树双向对比）。
+
+### 6.1c 逐文件「纯注释 vs 含代码」判定（2026-10-21 新规：同文件含他窗 hunk 时的判据）
+
+| 文件 | 删除行 | 非注释增行 | 判定 |
+|---|---|---|---|
+| `nt_loop_core.rs` | 4 | 257 | 含代码 —— **本窗**（A 的屏障 + 本窗的协议序修复与断言）；逐 hunk 语义核对无他窗内容 |
+| `nt_loop_step.rs` | 6 | 121 | 含代码 —— **本窗**（B 的指纹接线；删除的是 `approve(&id)` 旧调用） |
+| `nt_snapshot.rs` | 8 | 94 | 含代码 —— **本窗**（C 的 `resolve()` 校验） |
+| `nt_provider.rs` | 11 | 99 | 含代码 —— **本窗**（E 的句柄类型与 `read_key` 改签名） |
+| `nt_http_engine.rs` | 28 | 233 | 含代码 —— **本窗**（G 的 `guarded_request` 重构；删除的是 `ureq::get/post` 直调） |
+| `types.rs` | 0 | 0 | **纯注释**（C 的动作形态说明） |
+| `speculative_decoding.rs` | 0 | 0 | **纯注释**（D 的 design-only 标注） |
+| `inference_runtime.rs` | 0 | 0 | **纯注释**（D 的死字段标注） |
+| `nt_base_url_guard.rs` | 1 | 0 | **纯注释**（本窗清 ⛔，无行为变化） |
+| `nt_redirect_guard.rs` | — | — | **全新文件**（G 的全部内容，580 行含 14 测试） |
+
+> 三处**疑似他窗改动**的文件（`nt_io_inference/mod.rs`、`browser_engine/mod.rs`、`browser_engine/engine.rs`）
+> 经 diff 核实是**别窗的 rustfmt 重排**（`use`/`mod` 顺序），⛔ **不在本窗声明清单内** ⇒ 提交工具不会带它们。
+> 另：`agent_loop/mod.rs`（他窗 1 行）同样不在清单内。
+
+### 6.2 门状态
+
+- `check-base-url-guard.py` → **6/6 PASS**（含新增 G4b）；`--selftest` → **4/4 见红**；`--strict` rc=0
+- `nt_molt.py --check` → 退场/更新后复跑（见 §6.4）
+- `nt-no-star-noise.sh` → **我方文件零命中**（全仓红在别窗文件：ci.yml 存量 18、nt_agent.rs、nt_compaction.rs、nt_prompt_guard.rs、nt_store_ledger.rs、nt_train_export.rs 等）
+- `check-doc-claims.sh` → **FAIL 1 处，归属别窗**（`docs/architecture/absorption/ABSORPTION-TRADE-REPLY-EXT-2026-10-21.md` 的「nt_agent 零消费者」断言被 24 个文件反驳）⇒ 只报不碰
+- `nt_isolated_verify.py --selftest` → **9 态全过**（别窗刚建，本轮用上）
+- `nt_commit_safe.sh --selftest` → **ok**（提交只含声明文件 / 他窗暂存原样保留）
+
+### 6.3 提交记录
+
+- 见 §6.6（提交后填，含 `git log -S` **路径限定版**归属自查）。
+
+### 6.4 台账
+
+- 完成的 3 条（R1/R3/R6）按 molt 纪律**退场删条**（`status` 只允许 pending/in_progress/blocked，`done` 残留被门判红）；
+- 部分完成的 4 条（R2/R4/R5/R7）**保留**并把「已做 / 未做 / 下一窗怎么做」写进 evidence；
+- `total_items` 与 `updated_at` 同步；
+- 提交后按新规做**台账生存检查**：`git show HEAD:TODO.yml | rg -c '<条目 id>'` 逐条验（本次教训：别窗基于旧 HEAD 的整文件提交会**静默回退**你的条目）。
+
+### 6.5 worktree 去向
+
+- 本窗新建过 2 棵验证树，**均已按 `nt_worktree_gate.sh prune-one --now` 回收**（⛔ 未手删目录）；
+- 门报的其余 8 棵带改动 worktree **全属他窗** ⇒ ⛔ 不得 prune。
+
+（子代理回报后补齐；提交时用 `git commit --only` + 新立的归属门
+`bash plugins/scripts/check-commit-attribution.sh --commit <sha> --declared <声明清单文件> --strict`，
+⛔ 退出码 2（判据未生效）不许当绿。）

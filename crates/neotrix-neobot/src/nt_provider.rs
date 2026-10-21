@@ -8,7 +8,10 @@
 //! **变量名**（`key_env`），永不落明文密钥；空 `key_env` = 免 key
 //! （本地 Ollama/LM Studio 位）。GUI 用户可把值写进 macOS 钥匙串
 //! （`nt_secrets`，按 provider 名存取）；读序 = 环境变量优先 → 钥匙串回退。
+//! 运行期再加一层：读到的 key 以 [`SecretHandle`]（脱敏句柄）交回，
+//! 明文只在显式消费的闭包内出现，不随句柄进日志/回执/错误消息。
 
+use std::fmt;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -23,6 +26,63 @@ pub struct Provider {
     pub key_env: String,
     pub model: String,
     pub enabled: bool,
+}
+
+/// 密钥句柄：持有明文 key，但对外一律以脱敏形态出现。
+///
+/// 动机（本轮 R7）：原先 `Provider::read_key` 把明文 key 以 `String` 交回调用方，
+/// 而调用方在 agent 侧执行链上 ⇒ 明文可能进日志、进回执、进上下文。
+/// 改为句柄后，句柄本身 `Debug`/`Display` 恒为固定脱敏串，
+/// 明文只在 [`SecretHandle::with_secret`] / [`SecretHandle::expose_secret`]
+/// 这两个「显式消费」出口出现。
+///
+/// 已知边界：本类型只保证「不被顺手带出去」，不保证「拿不到」。
+/// 明文在本进程内存里仍是普通 `String`，主动调消费接口即可取到；
+/// 内存不做覆写擦除（`String` 的 drop 不保证覆写字节），
+/// 「agent 完全看不到明文」需要进程边界隔离，不在本类型能力范围内。
+pub struct SecretHandle {
+    secret: String,
+}
+
+impl SecretHandle {
+    /// 构造句柄（构造受控：只有本 crate 内部能造）。
+    pub(crate) fn new(secret: String) -> Self {
+        Self { secret }
+    }
+
+    /// 显式消费：在闭包内拿到明文（首选出口）。
+    ///
+    /// 调用即视为把明文交给该闭包：闭包内禁止回传、打印、写日志，
+    /// 禁止拼进错误消息；闭包返回后明文随闭包内的临时值一起丢弃。
+    pub fn with_secret<T>(&self, f: impl FnOnce(&str) -> T) -> T {
+        f(self.secret.as_str())
+    }
+
+    /// 显式取出明文引用（`with_secret` 的逃生口）。
+    ///
+    /// 调用即视为把明文交给调用方：禁止回传、打印、写日志，
+    /// 禁止拼进错误消息。优先用 [`SecretHandle::with_secret`]，
+    /// 让明文的作用域局限在闭包内。
+    pub fn expose_secret(&self) -> &str {
+        self.secret.as_str()
+    }
+
+    /// 是否为空（免 key 端点）。只暴露「有无」，不暴露内容。
+    pub fn is_empty(&self) -> bool {
+        self.secret.trim().is_empty()
+    }
+}
+
+impl fmt::Debug for SecretHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretHandle(***)")
+    }
+}
+
+impl fmt::Display for SecretHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretHandle(***)")
+    }
 }
 
 /// neotrix 晶体核心默认模型名（桌面端默认选中；serve 端按其池子解析，
@@ -87,7 +147,7 @@ impl Provider {
     /// 「默认拒绝私网、回环、链路本地、组播、CGNAT 和未指定地址」。
     ///
     /// 判据实现见 [`crate::nt_base_url_guard`]（纯函数，无 IO）。
-    /// ⛔ 该守卫**不解析 DNS** ⇒ 域名指向元数据地址仍能过（诚实边界见该模块文档）。
+    /// 注意：该守卫**不解析 DNS** ⇒ 域名指向元数据地址仍能过（诚实边界见该模块文档）。
     pub fn validate_with_allowlist(&self, allowlist: &[String]) -> Result<(), NtBotError> {
         if self.name.trim().is_empty() {
             return Err(NtBotError::Invalid("provider name is empty".to_owned()));
@@ -124,15 +184,18 @@ impl Provider {
     ///
     /// 空 key_env 不再直接返回空串 —— 用户可能只把值写进钥匙串。两条都空
     /// 才返回空串（免 key 的本地端点仍按空 key 工作）。
-    pub fn read_key(&self) -> String {
+    ///
+    /// 返回 [`SecretHandle`] 而非明文：调用方拿到的句柄 `Debug`/`Display`
+    /// 恒为脱敏串，明文只在 [`SecretHandle::with_secret`] 闭包内出现。
+    pub fn read_key(&self) -> SecretHandle {
         if !self.key_env.trim().is_empty() {
             if let Ok(v) = std::env::var(self.key_env.trim()) {
                 if !v.trim().is_empty() {
-                    return v;
+                    return SecretHandle::new(v);
                 }
             }
         }
-        crate::nt_secrets::provider_key_get(&self.name).unwrap_or_default()
+        SecretHandle::new(crate::nt_secrets::provider_key_get(&self.name).unwrap_or_default())
     }
 
     fn models_url(&self) -> String {
@@ -156,9 +219,14 @@ impl Provider {
         let timeout = Duration::from_secs(timeout_secs.clamp(1, 15));
         let mut request = ureq::get(&self.models_url()).timeout(timeout);
         let key = self.read_key();
-        if !key.trim().is_empty() {
-            request = request.set("Authorization", &format!("Bearer {}", key.trim()));
-        }
+        // 明文只在闭包内出现：拼好 Authorization 头即随请求发出，不落本地变量。
+        request = key.with_secret(|secret| {
+            if secret.trim().is_empty() {
+                request
+            } else {
+                request.set("Authorization", &format!("Bearer {}", secret.trim()))
+            }
+        });
         let value = request
             .call()
             .map_err(|err| NtBotError::Engine {
@@ -369,14 +437,20 @@ impl Provider {
             timeout_secs: crate::nt_http_engine::timeout_secs_from_env(),
         };
         config.validate()?;
-        Ok(crate::nt_http_engine::HttpEngine::new(config, self.read_key())?
+        // 明文在此处离开句柄：`HttpEngine` 的构造函数签名要 `String`
+        // （该类型不在本轮改动范围内），故这是本进程内明文再生的已知点。
+        let api_key = self.read_key().with_secret(|secret| secret.to_owned());
+        Ok(crate::nt_http_engine::HttpEngine::new(config, api_key)?
             .with_key_env_name(self.key_env.trim().to_owned()))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ChainPolicy, FallbackChain, PRESETS, Provider};
+    use super::{ChainPolicy, FallbackChain, Provider, SecretHandle, PRESETS};
+
+    /// 测试用明文样本（形似真实 key，用于「明文不得出现在任何展示面」断言）。
+    const SECRET_SAMPLE: &str = "sk-neobot-secret-sample-0123456789";
 
     fn provider(name: &str, base: &str) -> Provider {
         Provider {
@@ -402,7 +476,7 @@ mod tests {
         std::env::set_var(&env_name, "sk-from-env");
         let mut p = provider("nt-keychain-fallback-test", "https://x/v1");
         p.key_env = env_name.clone();
-        assert_eq!(p.read_key(), "sk-from-env");
+        assert_eq!(p.read_key().expose_secret(), "sk-from-env");
         std::env::remove_var(&env_name);
     }
 
@@ -442,7 +516,7 @@ mod tests {
 
     #[test]
     fn empty_key_env_means_keyless() {
-        assert_eq!(provider("o", "http://x/v1").read_key(), "");
+        assert_eq!(provider("o", "http://x/v1").read_key().expose_secret(), "");
     }
 
     #[test]
@@ -527,5 +601,72 @@ mod tests {
         let c = chain("f", &["a", "b", "c"], ChainPolicy::Fallback);
         assert_eq!(c.next_after("a", &all_healthy), vec!["b", "c"]);
         assert_eq!(c.next_after("zzz", &all_healthy), vec!["a", "b", "c"]);
+    }
+
+    // ========================================================================
+    // 密钥句柄（R7：运行期明文不被顺手带出）
+    // ========================================================================
+
+    #[test]
+    fn secret_handle_debug_and_display_are_redacted() {
+        let handle = SecretHandle::new(SECRET_SAMPLE.to_owned());
+        let debug = format!("{handle:?}");
+        let display = format!("{handle}");
+        assert!(!debug.contains(SECRET_SAMPLE), "Debug 泄露明文: {debug}");
+        assert!(
+            !display.contains(SECRET_SAMPLE),
+            "Display 泄露明文: {display}"
+        );
+        assert!(!debug.contains("0123456789"), "Debug 泄露明文片段: {debug}");
+        // 脱敏形态是固定串：不随明文内容或长度变化（免得长度本身成为侧信道）。
+        assert_eq!(debug, "SecretHandle(***)");
+        assert_eq!(display, "SecretHandle(***)");
+    }
+
+    #[test]
+    fn secret_handle_expose_returns_plaintext() {
+        let handle = SecretHandle::new(SECRET_SAMPLE.to_owned());
+        assert_eq!(handle.expose_secret(), SECRET_SAMPLE);
+        assert_eq!(handle.with_secret(|s| s.to_owned()), SECRET_SAMPLE);
+        assert!(!handle.is_empty());
+        assert!(SecretHandle::new("   ".to_owned()).is_empty());
+        assert!(SecretHandle::new(String::new()).is_empty());
+    }
+
+    #[test]
+    fn secret_handle_in_error_message_stays_redacted() {
+        // 错误消息里带句柄是常态（provider 上下文、回执拼装），
+        // 脱敏 Display 保证明文不进错误串。
+        let handle = SecretHandle::new(SECRET_SAMPLE.to_owned());
+        let message =
+            super::NtBotError::Invalid(format!("provider key rejected: {handle}")).to_string();
+        assert!(
+            !message.contains(SECRET_SAMPLE),
+            "错误消息泄露明文: {message}"
+        );
+        // 明文误写进 key_env 时，入库校验的错误消息也不得回显该值。
+        let mut p = provider("n", "https://x/v1");
+        p.key_env = SECRET_SAMPLE.to_owned();
+        let error = p.validate().unwrap_err().to_string();
+        assert!(!error.contains(SECRET_SAMPLE), "校验错误泄露明文: {error}");
+    }
+
+    #[test]
+    fn read_key_returns_redacted_handle() {
+        let env_name = format!("NT_PROVIDER_HANDLE_TEST_{}", std::process::id());
+        std::env::set_var(&env_name, SECRET_SAMPLE);
+        let mut p = provider("nt-handle-redaction-test", "https://x/v1");
+        p.key_env = env_name.clone();
+        let handle = p.read_key();
+        std::env::remove_var(&env_name);
+        assert!(
+            !format!("{handle:?}").contains(SECRET_SAMPLE),
+            "读出的句柄 Debug 泄露明文"
+        );
+        assert!(
+            !format!("{handle}").contains(SECRET_SAMPLE),
+            "读出的句柄 Display 泄露明文"
+        );
+        assert_eq!(handle.expose_secret(), SECRET_SAMPLE);
     }
 }

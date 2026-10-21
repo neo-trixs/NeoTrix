@@ -6,6 +6,12 @@ use super::error::BrowserError;
 
 
 /// Browser action
+///
+/// 入参形态分三类：selector 形态（点击/输入/取值等目标由调用方给 CSS 选择器）、
+/// 自由文本形态（URL、文件路径、脚本）、无目标形态（截图、翻页、等待等）。
+/// selector 形态是待改造面：目标应改成快照表内下标（`L<n>` / `F<fi>#<li>`），
+/// 由本地判据解引用成真实动作；逐条覆盖判定与分批建议见
+/// `docs/architecture/BROWSER-ACTION-SPACE-INVENTORY-2026-10-21.md`。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum BrowserAction {
     /// Navigate to URL

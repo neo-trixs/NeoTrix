@@ -65,6 +65,8 @@ pub struct RuntimeConfig {
     pub tensor_parallel_size: usize,
     pub flash_attention: bool,
     pub continuous_batching: bool,
+    /// 投机解码开关。当前是死字段（design-only）：全仓无读取点，置 true 不产生任何行为。
+    /// 投机解码实现见 `speculative_decoding.rs`，其接线前置条件写在该文件的模块文档里。
     pub speculative_decoding: bool,
     pub max_num_seqs: usize,
     pub batch_size: usize,

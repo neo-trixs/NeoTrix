@@ -51,6 +51,10 @@ GUARD_REL = "crates/neotrix-neobot/src/nt_base_url_guard.rs"
 PROVIDER_REL = "crates/neotrix-neobot/src/nt_provider.rs"
 STORE_REL = "crates/neotrix-neobot/src/nt_store/nt_store_providers.rs"
 CORE_REL = "crates/neotrix-neobot/src/nt_core.rs"
+# 内置端点自举的落点：允许 INSERT OR IGNORE，但**必须**是字面回环常量。
+SEED_REL = "crates/neotrix-neobot/src/nt_store/mod.rs"
+# 允许清单：路径 -> 该语句附近必须出现的字面量（字面量 = 不可被变量/配置替换）。
+SEED_ALLOWED = {SEED_REL: ("http://127.0.0.1",)}
 
 
 def read(rel: str, root: str) -> str:
@@ -196,6 +200,36 @@ def check(root: str) -> list[tuple[str, bool, str]]:
         )
     )
 
+    # G4b 另一种写入写法（INSERT OR IGNORE INTO providers）也必须被看见。
+    # 依据：2026-10-21 非作者读指出 G4 只搜字面量 `INSERT INTO providers`，
+    # 看不见 `INSERT OR IGNORE INTO providers`（今天在内置端点自举处，硬编码回环常量，
+    # 无实际绕过，但门在它声称守的不变式上有盲区）。
+    # 判据：允许清单内的点，其语句附近必须出现**字面回环常量**（不得来自变量/配置）。
+    or_ignore_sites = find_files_with(
+        root, "crates/neotrix-neobot/src", "INSERT OR IGNORE INTO providers"
+    )
+    g4b_bad = []
+    for rel in or_ignore_sites:
+        need = SEED_ALLOWED.get(rel)
+        if need is None:
+            g4b_bad.append(f"{rel}（不在允许清单）")
+            continue
+        content = read(rel, root)
+        idx = content.find("INSERT OR IGNORE INTO providers")
+        window = content[max(0, idx - 200) : idx + 500]
+        if not any(lit in window for lit in need):
+            g4b_bad.append(f"{rel}（语句附近无字面回环 {need} ⇒ 种子 URL 可被替换）")
+    g4b = not g4b_bad
+    results.append(
+        (
+            "G4b",
+            g4b,
+            f"INSERT OR IGNORE 出现 {len(or_ignore_sites)} 处，均为字面回环常量"
+            if g4b
+            else f"INSERT OR IGNORE 越界：{g4b_bad}",
+        )
+    )
+
     # G5 pair_core 在探活之前调守卫
     pair_pos = core_src.find("pub fn pair_core")
     probe_pos = core_src.find("probe(", pair_pos) if pair_pos >= 0 else -1
@@ -262,7 +296,7 @@ def selftest() -> int:
     # --- 夹具 1：完整接线 ⇒ 必须全绿 -------------------------------------
     with tempfile.TemporaryDirectory() as tmp:
         root = os.path.join(tmp, "repo")
-        for rel in (GUARD_REL, PROVIDER_REL, STORE_REL, CORE_REL):
+        for rel in (GUARD_REL, PROVIDER_REL, STORE_REL, CORE_REL, SEED_REL):
             dst = os.path.join(root, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copyfile(os.path.join(REPO, rel), dst)
@@ -289,12 +323,52 @@ def selftest() -> int:
                 failures.append(f"夹具2（摘掉守卫调用）应见红，实际判据红于：{red}")
             else:
                 print("selftest: 夹具2（摘掉守卫调用）判红于 G2 —— 通过")
+            # 还原，供后续夹具使用
+            with open(prov, "w", encoding="utf-8") as fh:
+                fh.writelines(lines)
+
+        # --- 夹具 3：内置自举的种子 URL 换成非回环 ⇒ G4b 必须判红 ---------
+        seed = os.path.join(root, SEED_REL)
+        with open(seed, "r", encoding="utf-8") as fh:
+            seed_text = fh.read()
+        mutated_seed = seed_text.replace("http://127.0.0.1:3000/v1", "http://10.1.2.3:3000/v1")
+        if mutated_seed == seed_text:
+            failures.append("夹具3：未能在种子里定位回环字面量（源码形态变了，变异不成立）")
+        else:
+            with open(seed, "w", encoding="utf-8") as fh:
+                fh.write(mutated_seed)
+            res = check(root)
+            red = [r[0] for r in res if not r[1]]
+            if "G4b" not in red:
+                failures.append(f"夹具3（种子 URL 非回环）应见红于 G4b，实际红于：{red}")
+            else:
+                print("selftest: 夹具3（种子 URL 换非回环）判红于 G4b —— 通过")
+            with open(seed, "w", encoding="utf-8") as fh:
+                fh.write(seed_text)
+
+        # --- 夹具 4：新增一处不在允许清单的 OR IGNORE 写入 ⇒ G4b 判红 ----
+        rogue_rel = "crates/neotrix-neobot/src/nt_store/nt_store_rogue_seed.rs"
+        rogue = os.path.join(root, rogue_rel)
+        os.makedirs(os.path.dirname(rogue), exist_ok=True)
+        with open(rogue, "w", encoding="utf-8") as fh:
+            fh.write(
+                "// 合成夹具：越界的内置种子写法（不在允许清单）\n"
+                'let _ = conn.execute("INSERT OR IGNORE INTO providers(name,base_url) '
+                "VALUES('x','http://169.254.169.254/v1')\", []);\n"
+            )
+        res = check(root)
+        red = [r[0] for r in res if not r[1]]
+        if "G4b" not in red:
+            failures.append(f"夹具4（越界 OR IGNORE 写入）应见红于 G4b，实际红于：{red}")
+        else:
+            print("selftest: 夹具4（越界 OR IGNORE 写入）判红于 G4b —— 通过")
+        os.remove(rogue)
 
     if failures:
         for f in failures:
             print(f"selftest FAIL: {f}")
         return 1
-    print("selftest: 2/2 通过")
+    print("selftest: 4/4 通过")
     return 0
 
 

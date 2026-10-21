@@ -194,22 +194,82 @@ jev-ultrafast 的 README 自己就写了「三次重复、一个任务、一个�
 
 ---
 
-## 7. 明确未做（附触发条件）
+### 6.3 本轮执行结果（2026-10-21 晚，按建议并行落地）
 
-1. **抓取链逐跳复核**（R2）—— ⛔ `nt_web.rs` 属他窗未提交 WIP，按文件归属约定未代改。
-2. **审批屏障 + 指纹执行点**（R1/R3）—— 改 agent loop 主控制流，且必须同落（否则造空门），
-   需一整轮专门窗口。
-3. **浏览器表内下标寻址**（R4）—— 需先出清单（逐条标本地判据能否覆盖）。
-4. **记忆索引注入 + 有用性计量**（R5）—— 有用性侧需新回传通道，成本 150+ 行。
-5. **投机解码树层**（R6）—— 与 R1 同为「大件」，等排期。
-6. **DNS 解析后复核**（守卫的已知洞）—— 需在 HTTP 客户端层做，且与 R2 同一层 ⇒ 一起做。
-7. **两个 404 源**（`ai-jailbreaks`、`artex-ymh`）—— 维持 BLOCKED，不建节点。
-8. **本窗未跑全量 lib / feature 门** —— 定向单测与 `cargo check -p neotrix-neobot --lib` 已绿；
-   全量档留给下一窗（并发下全量构建会与他窗抢锁）。
+> 分区原则：**按文件分区**（共享工作树下按建议分区必然撞车），共享台账由主代理单写。
+> 落地事实见 `docs/sessions/2026-10/handoff-batch23-r1-r7-execution-2026-10-21.md` §5。
+
+| 建议 | 本轮结果 | 剩余缺口 |
+|---|---|---|
+| R1 审批回合级屏障 | **已落地**：一次拒绝后同回合兄弟 tool 不执行、不再审批，逐个补 Tool 占位消息保 API 配对（含测试） | 无 |
+| R3 指纹复核接线 | **已落地**：执行点改走 `approve_if_unchanged`（复核「即将执行的那一份」），失败一律朝严格方向，错误只带指纹摘要（含测试） | 无 |
+| R6 投机解码 | **已落地（按纪律标 design-only）**：模块文档写明理由/前置条件/成本/出处，入口标注零生产调用方；并标注 `RuntimeConfig.speculative_decoding` 是**死字段** | 无 |
+| R2 逐跳重定向复核 | **部分落地**：neobot 的 provider 出口已关自动重定向并逐跳重判 `Location`（不带 Authorization）；**`nt_web.rs` 那一面留待他窗 WIP 收敛后接** | `nt_web.rs:63` `agent_for` |
+| R4 浏览器表内下标 | **部分落地**：动作清单已出（逐条标本地判据覆盖度 + 批次）；`resolve()` 未知 id 改为明确 Err（原为回显） | 动作空间全面下标化（清单已分批） |
+| R7 密钥运行期不可见 | **部分落地**：`SecretHandle` 脱敏（`Debug` 恒 `SecretHandle(***)`），明文只经显式消费接口取出 | 调用方在 core 的跨 crate 路径 + 「释放给执行进程而非对话面」 |
+| R5 记忆索引注入 | **未落地（降级）**：四条硬因——定义文件与注册点均在他窗 WIP、`SessionStartHook` 类型不存在、neobot 无 core 依赖路径 | 见交接件 §4.2 的 5 步前置条件 |
+
+**本轮的门与 CI 补强**（据非作者读证伪）：新增 **G4b** 判据（`INSERT OR IGNORE INTO providers` 也在守卫覆盖内，
+且必须是字面回环常量）⇒ 门 6/6、`--selftest` 4/4 全见红；该门此前**未被任何 CI 消费**（「绿色≠有效」第三条缺失）
+⇒ 已接入 `.github/workflows/ci.yml` 的 `security-wiring` job。
+
+**本轮被证伪并已纠正的三处（本窗自身）**：交接件的 `git log -S` 证据行复现不出（裸串搜索会命中别窗文档的「提及」，
+已改路径限定版）· 报告内部两套数字（§8 已改为 13/2/95）· 抽审命令口径错（会造假警报，已改无截断枚举 + 逐条归类）。
+
+## 7. 证据与引文
+
+> 纪律来源：2026-10-21 立规「吸收引文必须落在 `docs/architecture/absorption/` 的仓内文档」——
+> 只留在 `docs/notes/` 的引文底稿在目录清理时会被误删且不可复原。
+> 本段是本批的**引文级证据**：外部源（URL ＋ raw LICENSE ＋ 机制出处）→ 我方落点（file:line）。
+
+### 7.1 落地与强化的五条机制（外部 → 我方落点）
+
+| 外部源 | 引文（raw 实读） | 许可 | 我方落点（file:line） |
+|---|---|---|---|
+| `feder-cr/git-ai` | https://github.com/feder-cr/git-ai ・ https://raw.githubusercontent.com/feder-cr/git-ai/HEAD/LICENSE | MIT | 落点 `neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_step.rs:211`（执行点改走 `approve_if_unchanged` ⇒ 提议须在确切工件上复核） |
+| `MalganisWu/red-bean-qing-tuan` | https://github.com/MalganisWu/red-bean-qing-tuan ・ https://raw.githubusercontent.com/MalganisWu/red-bean-qing-tuan/HEAD/LICENSE | MIT | 落点 `neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_core.rs:19`（回合级屏障常量）＋ 落点 `crates/neotrix-neobot/src/nt_base_url_guard.rs:226`（私网段默认拒） |
+| `zjunlp/SkillNet` | https://github.com/zjunlp/SkillNet ・ https://raw.githubusercontent.com/zjunlp/SkillNet/HEAD/LICENSE | MIT | 落点 `neotrix-core/src/l5_cognition/nt_mind/nt_mind_skill_engine/skill_quality.rs:8`（五维质量门，SkillNet 语义）＋ 落点 `neotrix-core/src/l5_cognition/nt_mind/nt_mind_skill_engine/skill_scan.rs:44` |
+| `SouravBeraAkaSpeed/xiryn` | https://github.com/SouravBeraAkaSpeed/xiryn ・ https://raw.githubusercontent.com/SouravBeraAkaSpeed/xiryn/HEAD/LICENSE | MIT | 落点 `crates/neotrix-neobot/src/nt_provider.rs:43`（`SecretHandle` 脱敏句柄）—— 上游「金库 + OS 持钥 ⇒ agent 只见密文」我方第一步 |
+| `browser-use/jev-ultrafast` | https://github.com/browser-use/jev-ultrafast ・ https://raw.githubusercontent.com/browser-use/jev-ultrafast/HEAD/LICENSE | MIT | 落点 `neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/nt_snapshot.rs:63`（`resolve()` 未知 id 明确 Err）＋ 清单 `docs/architecture/BROWSER-ACTION-SPACE-INVENTORY-2026-10-21.md` |
+
+### 7.2 逐跳重定向与出网守卫（本批落地 1 处 + 后续 2 处）
+
+| 外部源 | 引文 | 许可 | 我方落点（file:line） |
+|---|---|---|---|
+| `MalganisWu/red-bean-qing-tuan`（每跳复核） | https://raw.githubusercontent.com/MalganisWu/red-bean-qing-tuan/HEAD/LICENSE | MIT | 落点 `crates/neotrix-neobot/src/nt_redirect_guard.rs:89`（`decide_redirect` ⇒ 每跳重过 `classify_base_url`）＋ 落点 `crates/neotrix-neobot/src/nt_http_engine.rs:1073`（关自动重定向） |
+| `nace-ai/kapitsa`（树层投机解码） | https://github.com/nace-ai/kapitsa ・ https://raw.githubusercontent.com/nace-ai/kapitsa/main/LICENSE | **Apache-2.0**（raw 实读；任务书曾误写 MIT，已按 raw 更正） | 落点 `neotrix-core/src/l1_action/nt_io/nt_io_inference/speculative_decoding.rs:3`（design-only 标注 + 接线前置条件） |
+| `CarterPerez-dev/Cybersecurity-Projects` | https://github.com/CarterPerez-dev/Cybersecurity-Projects ・ https://raw.githubusercontent.com/CarterPerez-dev/Cybersecurity-Projects/HEAD/LICENSE | **AGPL-3.0** ⇒ 只取设计 | 落点 `neotrix-core/src/l1_action/nt_io/nt_io_inference/speculative_decoding.rs:3`（同批 design-only 判定的对照） |
+
+### 7.3 许可台账（47 行 raw 实读）
+
+完整台账（含 raw 首 200 字、API 声明、是否一致、stars）在仓内吸收文档旁的
+`docs/notes/batch-23/licenses.tsv`（**易被清理目录**）⇒ 按 2026-10-21 纪律，
+**逐源结论已提升到本节与 §2**，其中三处「raw ≠ API」与一处专有许可（Sourcegraph Enterprise License）单列于 §2。
 
 ---
 
-## 8. 复跑入口
+## 8. 明确未做（附触发条件）
+
+> 本节已按 2026-10-21 晚的并行执行轮**重写**（原文把 R1/R3/R4/R6 列为未做，现已落地，见 §6.3）。
+
+1. **抓取链逐跳复核的 `nt_web.rs` 那一面**（R2 剩余）—— ⛔ 该文件属他窗未提交 WIP，按文件归属约定未代改；
+   下一窗的改法：把 `agent_for` 的 agent 关掉自动重定向，收到 3xx 取 `Location` 后复用
+   `nt_base_url_guard::classify_base_url` 重判（`nt_http_engine.rs` 那一面已按此法落地，可照抄）。
+2. **浏览器动作空间全面下标化**（R4 剩余）—— 清单已出（`docs/architecture/BROWSER-ACTION-SPACE-INVENTORY-2026-10-21.md`），
+   按清单分批接；触发条件：清单里标「本地判据可完全覆盖」的动作类型优先。
+3. **记忆索引注入 + 有用性计量**（R5）—— ⛔ 四条硬因（定义文件/注册点在他窗 WIP、`SessionStartHook` 类型不存在、
+   neobot 无 core 依赖路径）⇒ 接线前置条件见交接件 §4.2。
+4. **密钥在运行期对 agent 完全不可见**（R7 剩余）—— `SecretHandle` 脱敏已落地；
+   剩余：跨 crate 调用方（`neotrix-core` 侧）与「明文只释放给执行进程、不进对话面/日志/回执」。
+5. **DNS 解析后复核**（守卫的已知洞）—— 需在 HTTP 客户端层做，与 R2 同一层 ⇒ 建议与 R2 剩余面一起做。
+6. **投机解码树层**（R6 的「接线」分支）—— 本轮按纪律**标 design-only**（不接线也不算欠账），
+   触发条件：token/s 成为真实瓶颈且负载可预测（详见模块文档的接线前置条件）。
+7. **两个 404 源**（`ai-jailbreaks`、`artex-ymh`）—— 维持 BLOCKED，不建节点。
+8. **全量 lib / feature 门** —— 本窗只跑定向档（并发下全量构建会与他窗抢锁）；全量档留给锁窗口期。
+
+---
+
+## 9. 复跑入口
 
 ```sh
 # 1) 出网白名单守卫单测（14 条）
@@ -230,8 +290,8 @@ sqlite3 ~/.neotrix/knowledge.db "SELECT url, json_extract(metadata,'\$.absorbed_
 `cargo check -p neotrix-neobot --lib` → **rc=0**（7m02s）；
 `cargo test -p neotrix-neobot --lib nt_base_url_guard` → **14 passed / 0 failed**；
 `check-base-url-guard.py` → **5/5**；`--selftest` → **2/2 见红**；
-`nt_molt.py --check` → **OK（94 条，0 违规）**；
-`absorb-node --apply-capability` → **11 inserted / 1 duplicated / 11 mapped**。
+`nt_molt.py --check` → **OK（95 条，0 违规）**〔本批落账时刻的实测值；此后别窗新增条目，现为 97 条〕；
+`absorb-node --apply-capability` → **13 inserted / 2 duplicated / 13 mapped**（第一批 11/1 + 第二批 2/1）。
 
 **并发说明**：本窗两次撞到**他窗未提交 WIP**（`nt-core-capability-tree` 31→1 个编译错误、
 `neotrix-neobot/nt_store/mod.rs` 29 个测试编译错误）⇒ 按文件归属约定**只报不碰**，
@@ -239,7 +299,7 @@ sqlite3 ~/.neotrix/knowledge.db "SELECT url, json_extract(metadata,'\$.absorbed_
 
 ---
 
-## 9. 零读点账（收工必答）
+## 10. 零读点账（收工必答）
 
 | 问 | 答 |
 |---|---|

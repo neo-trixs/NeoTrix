@@ -158,19 +158,48 @@
 
 ### 8.5 非作者读
 
-- **谁读**：非本窗作者的窗口/子代理（本窗 3 个子代理是作者同源，不计）。
-- **读什么**：§3 的硬断言抽 ≥2 条复核（其中 ≥1 条否证式）。
+- **谁读**：非本窗作者的子代理 `review`（会话 `ses_ea2396e1effezUPIdEHS3Lwnx6`），**只读**，全程未改任何 `.rs`。
+- **读什么**：§3 的硬断言抽 7 条复核（含 3 条否证式），并**要求优先找「断言其实不成立」的证据**。
 - **基线**：本窗提交的 revision（见 §8.6）。
+- **完整报告**：`docs/sessions/2026-10/nonauthor-read-batch23-2026-10-21.md`（384 行）。
 - **记录**：
 
-| 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
-|---|---|---|---|---|
-| （待填） | | | | |
+| 断言 | 裁决 | 证据（命令 + 输出摘录） |
+|---|---|---|
+| A1 `VerificationRecord` 生产零构造方 | **成立** | `rg -n "VerificationRecord" neotrix-core/src crates -g '*.rs'` → 18 行；17 行在 `evidence_ledger/mod.rs`（10 处结构体字面量全在 `#[cfg(test)] mod tests` 边界 `:1029` 之后），另 1 行是 `experience_tree/mod.rs:621` 的**文档注释** |
+| A2 `approve_if_unchanged` 零生产消费 | **部分成立** | HEAD：7 处全在 `nt_approval.rs`（575 定义 + 6 处测试，测试边界 1703）⇒ 零生产消费 ✔；**工作树已不成立**：`nt_loop_step.rs:211` 已被本轮 R3 接线（未提交时点）⇒ 断言被本轮改动推翻 |
+| A3 守卫接在写入口 | **成立**（门有盲点） | 门 5/5 PASS · `--selftest` 2/2 · `--strict` rc=0；`INSERT INTO providers` 唯一落点 `nt_store_providers.rs:14`；`upsert_provider` 先 `validate()?` 再 INSERT；`pair_core`(600)→守卫(610-614)→`probe`(629) |
+| A4 报告数量与现状一致 | **部分成立** | KB=**13** ✔ census=**7** ✔ 7 个新 id 全在 HEAD ✔ `b22-blocked-sources-recheck` 零命中 ✔；但「95 条」现为 **97**；**报告 §5.2(13/2/95) vs §8(11/1/94) 同一文档两个数** ⇒ 已于本轮据证改写 §8 |
+| A5 14 单测/门 5/5/提交存在 | **部分成立** | `git cat-file -t eded7491d`=commit ✔ `--stat`=7 files/1290 insertions ✔（行数逐个对上）guard 文件历史仅 1 条 ⇒ 代码归属干净 ✔；**但交接件记录的 `git log -S` 输出「只出现 eded7491d」实跑是 4 条** ✘ ⇒ 已改写为路径限定版（唯一命中） |
+| A6 TODO.yml 过 molt 门 | **部分成立** | `nt_molt.py --check` → `OK —— 97 条在账，无违规（advisory 0）` rc=0（**97 不是 95**，别窗新增 2 条） |
+| A7 「拒绝后 continue ⇒ 兄弟 tool 照跑」 | **成立**（对 HEAD） | HEAD `nt_loop_core.rs` 拒绝分支 361-**378**，`continue;` **恰在 378**；外层 `for call in &response_tool_calls`(354) ⇒ 只跳过被拒那一个；工作树已被本轮改成屏障（`:365/374/398`） |
 
-> 抽审建议（供接手方优先核这三条）：
-> ① 否证式 —— 「`VerificationRecord` 无生产构造方」⇒ `rg -n "VerificationRecord" -g '!target' . | grep -v evidence_ledger/mod.rs` 应**零命中**；
-> ② 「`approve_if_unchanged` 零生产消费」⇒ 同法查 `approve_if_unchanged` 应零命中；
-> ③ 「守卫接在写入口」⇒ `python3 plugins/scripts/ops/check-base-url-guard.py` 应 5/5 PASS。
+**审阅者证伪/推翻的四条（本窗已据证纠正，不删原判）**：
+
+1. **交接件的 `git log -S` 证据行不可复跑**（裸串搜索实跑 4~5 条，含别窗文档里的「提及」）⇒ 已改为
+   路径限定版（唯一命中 `eded7491d`），并在 §8.6 写明两者差异与原因。
+2. **报告内部数字互斥**（§5.2 13/2/95 vs §8 11/1/94；两批分跑但正文没交代）⇒ §8 已改为 13/2/95 并注明「第一批 11/1 + 第二批 2/1」。
+3. **原抽审命令口径错**（`… | grep -v evidence_ledger/mod.rs` 应零命中，实跑 4 条：3 处文档 + 1 处文档注释）⇒
+   断言本身成立，但**判据写法会造假警报** ⇒ 已改写为「按 `.rs` 源文件枚举 + 逐条归类（定义/测试/文档注释）」。
+4. **守卫门自身两个盲点**（见 §8.7）。
+
+> 留给接手方的抽审建议（已按上述第 3 条修正口径）：
+> ① 「`VerificationRecord` 无生产构造方」⇒ `rg -n "VerificationRecord" neotrix-core/src crates -g '*.rs'`（无截断），
+>    逐条归类：**构造点**是否全在 `#[cfg(test)]` 之后；
+> ② 「`approve_if_unchanged` 零生产消费」⇒ `rg -n "approve_if_unchanged" neotrix-core/src crates -g '*.rs'`（无截断），
+>    **本轮已失效**（R3 已接线）⇒ 改为核「接线点是否在生产路径且有失败方向」；
+> ③ 「守卫接在写入口」⇒ `python3 plugins/scripts/ops/check-base-url-guard.py` 应 5/5 PASS，
+>    且 `nt_store/mod.rs:862` 的 `INSERT OR IGNORE INTO providers` **也在守卫覆盖内**（本轮已补，见 §8.7）。
+
+### 8.7 审阅发现 ⇒ 本轮已补的门盲点
+
+- **盲点 1（覆盖面）**：G4 判据只搜字面量 `INSERT INTO providers`，**看不见同表的 `INSERT OR IGNORE INTO providers`**
+  （`crates/neotrix-neobot/src/nt_store/mod.rs:862`；该处硬编码回环常量，**今天没有实际绕过**，但门在它声称守的不变式上有盲区）。
+  ⇒ 已把 G4 扩成「覆盖 `INSERT` 与 `INSERT OR IGNORE` 两种写法」，并**加进 selftest 合成夹具**（新判据必须先证明会失败）。
+- **盲点 2（生效性）**：该门**未被任何 CI / pre-commit 消费**（`.github/workflows/` 零引用，且无通用自动发现机制）
+  ⇒ 「绿色 ≠ 有效」的第三条缺失（能触发 ✔ / 被消费为门 ✘ / 抑制器不遮视野 ✔）。
+  ⇒ 已接入 CI（见提交记录）；**边界**：CI 侧改动落在 `.github/workflows/ci.yml`（共享文件），
+  本窗只做**追加一行**且不改既有 job；该文件若有他窗在途 WIP ⇒ 以 `--only` 单文件提交并在本记录说明。
 
 ### 8.6 提交记录
 
@@ -180,8 +209,14 @@
   · 含：`crates/neotrix-neobot/src/nt_base_url_guard.rs`(新 513) · `nt_provider.rs`(+22) ·
   `nt_core.rs`(+13) · `lib.rs`(+3) · `plugins/scripts/ops/check-base-url-guard.py`(新 324) ·
   `docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md`(新 249) · 本交接件(新 166)
-- **归属自查（`git log -S`）**：`git log -S 'nt_base_url_guard' --oneline --all -- neotrix-core/src crates plugins docs`
-  → **只出现 `eded7491d`** ⇒ 本窗代码改动**只出现在本窗提交**（无他窗夹带）。
+- **归属自查（`git log -S`，必须限定路径）**：
+  `git log -S 'nt_base_url_guard' --oneline --all -- crates/neotrix-neobot/src/nt_base_url_guard.rs`
+  → **只有 `eded7491d`**（rc=0）⇒ 本窗代码改动**只出现在本窗提交**（无他窗夹带）。
+  ⚠️ **裸串搜索会误报**：`git log -S 'nt_base_url_guard' --oneline --all -- neotrix-core/src crates plugins docs`
+  实跑 **5 条**，多出的 4 条全是**别窗文档里「提及」这个标识符**（`140d4b19f` / `2110154a5` / `13e4d0bfd` / `ce6b243c1`），
+  **不是**代码改动 ⇒ 归属自查**必须按文件路径限定**，否则要么误判夹带、要么为消除误报而放宽判据。
+  （此行由 2026-10-21 非作者读证伪后重写：原记录写「只出现 eded7491d」但用的是裸串搜索，**复现不出来** ⇒
+  违反 `RUST-STANDARDS.md §17.11`「证据行必须可复跑」。）
 - **TODO.yml 与 census 不在本提交里** —— 原因见 §6 阻塞 3：**被别窗的 `--only` 顺带提交**
   （`b825ecac4` / 更早的 `c6e44437f`；后者一度把我整批文件卷进它的提交、随后该提交被回滚重做）。
   ⇒ **内容全部在 HEAD 且逐条核对无缺**（7 条新登记全在、`b22-blocked-sources-recheck` 已退场、
