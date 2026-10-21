@@ -55,6 +55,7 @@ impl TorConfig {
         format!("socks5://{}", self.socks_addr)
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _control_url(&self) -> String {
         format!("tcp://{}", self.control_addr)
     }
@@ -145,6 +146,7 @@ impl TorClient {
     }
 
     /// Create a TCP stream through Tor's SOCKS5 proxy (without reqwest dependency)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn socks5_connect(&self, target: &str, port: u16) -> Result<tokio::net::TcpStream, String> {
         use tokio::io::AsyncWriteExt;
         let mut stream = tokio::net::TcpStream::connect(&self.config.socks_addr)
@@ -476,6 +478,7 @@ impl TorClient {
     }
 
     /// 指数退避重连 (对标 V2Ray fallback + stem reconnect)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn health_check_loop(self: Arc<Self>) {
         loop {
             sleep(Duration::from_secs(TOR_HEALTH_CHECK_INTERVAL_SECS)).await;

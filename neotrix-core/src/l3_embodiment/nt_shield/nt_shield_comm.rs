@@ -192,6 +192,7 @@ pub fn select_persona_weighted() -> &'static Persona {
 }
 
 /// 选择 geo_regions 兼容指定区域(或 Accept-Language 为 en-*)的 persona。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn _select_persona_for_geo(geo_region: &str) -> &'static Persona {
     let upper = geo_region.to_uppercase();
     let mut en_fallback: Option<&'static Persona> = None;

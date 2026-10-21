@@ -76,6 +76,7 @@ impl PropagationGuard {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _with_enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
@@ -126,6 +127,7 @@ impl PropagationGuard {
 
     /// 扫描一段会话历史 (role, content) 对，返回最高风险的判定。
     /// 与 NT-IO 解耦: 不依赖具体 Message 类型。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _scan_session(&self, messages: &[(&str, &str)]) -> Option<GuardVerdict> {
         messages
             .iter()

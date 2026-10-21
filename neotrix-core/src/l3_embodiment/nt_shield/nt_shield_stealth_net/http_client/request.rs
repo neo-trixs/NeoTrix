@@ -146,6 +146,7 @@ impl StealthHttpClient {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn report_fetch_result(&self, success: bool) {
         self.report_fetch_result_for_host(success, None).await;
     }

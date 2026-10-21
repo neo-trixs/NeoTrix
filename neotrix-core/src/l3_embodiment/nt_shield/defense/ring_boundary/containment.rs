@@ -42,6 +42,7 @@ impl Containment {
     }
 
     /// 检查是否可以恢复
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn check_recovery(&mut self) -> ContainmentState {
         if let Some(start) = self.isolation_start {
             if start.elapsed() > self.isolation_timeout {

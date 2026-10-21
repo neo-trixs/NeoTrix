@@ -66,6 +66,7 @@ impl AgentReceipt {
 }
 
 /// 对一段内容求哈希 (供调用方在 emit 前预计算或比对)。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn hash_content(content: &str) -> String {
     sha256_hex(content)
 }

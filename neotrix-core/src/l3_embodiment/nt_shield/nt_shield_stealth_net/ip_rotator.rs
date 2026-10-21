@@ -48,6 +48,7 @@ impl OsIpRotator {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _with_lan_router(self, router: Arc<LanRouter>) -> Self {
         let s = self;
         *s.lan_router.blocking_write() = Some(router);
@@ -243,6 +244,7 @@ impl OsIpRotator {
         Err(format!("Unparseable gateway: {}", current))
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn start_rotation(self: Arc<Self>) {
         if self.running.swap(true, Ordering::Relaxed) { return; }
         let cfg = self.config.read().await.clone();

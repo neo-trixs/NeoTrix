@@ -187,6 +187,7 @@ impl RulesApiServer {
 
     pub fn is_running(&self) -> bool { self.ready.load(Ordering::Relaxed) }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _discover_port() -> Option<u16> {
         let rt = match tokio::runtime::Runtime::new() {
             Ok(r) => r,

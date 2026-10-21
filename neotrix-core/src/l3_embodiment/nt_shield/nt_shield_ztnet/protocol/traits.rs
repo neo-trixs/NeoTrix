@@ -18,6 +18,7 @@ pub struct _Transmit {
 }
 
 /// Protocol 事件 — 从状态机产出的事件
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 #[derive(Debug, Clone)]
 pub enum _ProtocolEvent {
     /// 需要发送数据
@@ -191,11 +192,13 @@ impl<P: NtProtocol> _PeerDemux<P> {
     }
 
     /// 获取活跃Peer数量
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _peer_count(&self) -> usize {
         self.peers.len()
     }
 
     /// 移除不活跃的Peer
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _prune_inactive(&mut self, _threshold: Instant) {
         self.peers.retain(|_, peer| {
             matches!(peer.state_summary(), _ProtocolState::Established | _ProtocolState::Handshaking)

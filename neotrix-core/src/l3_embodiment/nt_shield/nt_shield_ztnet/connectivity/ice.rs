@@ -158,6 +158,7 @@ impl _IceAgent {
     }
 
     /// 开始连通性检查
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _start_checking(&mut self, stun_client: &mut super::stun::StunClient) -> Vec<_ConnectivityCheck> {
         self.state = _IceState::Checking;
         let mut checks = Vec::new();
@@ -202,6 +203,7 @@ impl _IceAgent {
     }
 
     /// 处理绑定响应
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _handle_binding_response(
         &mut self,
         remote_addr: SocketAddr,
@@ -270,6 +272,7 @@ impl _IceAgent {
     }
 
     /// 获取最佳对端
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _get_best_peer(&self) -> Option<&_IcePeer> {
         self.best_peer.map(|i| &self.peers[i])
     }

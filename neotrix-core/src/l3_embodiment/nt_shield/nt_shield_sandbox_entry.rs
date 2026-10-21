@@ -141,6 +141,7 @@ impl Sandbox {
     /// The previous implementation returned fabricated success ("sandbox_agent_ready")
     /// by running a trivial echo command — that was dishonest.
     /// Requires: task decomposition, tool dispatch, and iterative execution within sandbox.
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _run_agent(&self, task: &str) -> L1Result<String> {
         Err(L1Error::Command {
             cmd: task.to_string(),
@@ -257,6 +258,7 @@ impl Sandbox {
     }
 
     /// Pull docker image (async)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn pull_image(&self) -> L1Result<String> {
         if self.mode != SandboxMode::Docker {
             return Err(L1Error::from("Not in Docker mode"));

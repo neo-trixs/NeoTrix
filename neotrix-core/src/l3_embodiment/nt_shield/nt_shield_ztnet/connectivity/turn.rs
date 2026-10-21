@@ -247,6 +247,7 @@ impl _TurnClient {
     }
 
     /// 处理分配响应
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _handle_allocation_response(&mut self, data: &[u8]) -> bool {
         if let Ok(msg) = _TurnMessage::decode(data) {
             if msg.transaction_id == self.transaction_id {
@@ -265,6 +266,7 @@ impl _TurnClient {
     }
 
     /// 生成刷新请求
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _create_refresh_request(&mut self) -> Bytes {
         use rand::Rng;
         rand::thread_rng().fill(&mut self.transaction_id);
@@ -282,6 +284,7 @@ impl _TurnClient {
     }
 
     /// 处理刷新响应
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _handle_refresh_response(&mut self, data: &[u8]) -> bool {
         if let Ok(msg) = _TurnMessage::decode(data) {
             if msg.transaction_id == self.transaction_id {
@@ -294,6 +297,7 @@ impl _TurnClient {
     }
 
     /// 生成创建权限请求
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _create_permission_request(&mut self, peer_addr: SocketAddr) -> Bytes {
         use rand::Rng;
         rand::thread_rng().fill(&mut self.transaction_id);
@@ -310,6 +314,7 @@ impl _TurnClient {
     }
 
     /// 生成ChannelBind请求
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _create_channel_bind_request(&mut self, peer_addr: SocketAddr, channel: u16) -> Bytes {
         use rand::Rng;
         rand::thread_rng().fill(&mut self.transaction_id);

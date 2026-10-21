@@ -241,6 +241,7 @@ impl PredictiveNetworkMonitor {
         self.global_root_cause.as_ref()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _global_lap_stats(&self) -> HashMap<String, LapStats> {
         let mut m = HashMap::new();
         for (name, mon) in &self.endpoints {
@@ -249,6 +250,7 @@ impl PredictiveNetworkMonitor {
         m
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _auto_remediate(&mut self) -> Option<(String, bool, String)> {
         let cause = self.global_root_cause.as_ref()?;
         if !RemediationEngine::should_auto_remediate(&cause.cause) {

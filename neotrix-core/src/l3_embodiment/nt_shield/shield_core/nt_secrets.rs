@@ -46,6 +46,7 @@ impl NtSecrets {
     }
 
     /// 测试/隔离构造 (指定 vault 文件)。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn with_vault_path(path: PathBuf) -> L1Result<Self> {
         Ok(Self {
             vault: Some(Vault::with_path(path)?),

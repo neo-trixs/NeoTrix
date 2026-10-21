@@ -82,6 +82,7 @@ impl SessionReplayGuard {
         None
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn record_signature(&self, account_id: &str, signature: &str) {
         let mut signatures = self.seen_signatures.write().await;
         let mut account_map = self.signature_to_account.write().await;

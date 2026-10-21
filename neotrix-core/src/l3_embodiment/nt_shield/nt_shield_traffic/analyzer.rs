@@ -195,6 +195,7 @@ impl TrafficAnalyzer {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _with_detector(detector: Box<dyn SensitivityDetector>) -> Self {
         Self {
             sessions: Vec::with_capacity(RING_CAPACITY),
@@ -352,10 +353,12 @@ impl TrafficAnalyzer {
         result
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _recent_sessions(&self, n: usize) -> Vec<&TrafficSession> {
         self.sessions.iter().rev().take(n).collect()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _sessions_by_host(&self, host: &str) -> Vec<&TrafficSession> {
         self.sessions.iter().filter(|s| s.host == host).collect()
     }

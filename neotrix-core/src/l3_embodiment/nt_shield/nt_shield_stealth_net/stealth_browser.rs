@@ -79,6 +79,7 @@ impl _StealthBrowser {
     }
 
     /// 设置多模态浏览器指纹 (Canvas/WebGL/Fonts/Audio/Screen)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn set_fingerprint_profile(&self, fp: BrowserFingerprintProfile) {
         *self.current_fp.write().await = Some(fp);
     }

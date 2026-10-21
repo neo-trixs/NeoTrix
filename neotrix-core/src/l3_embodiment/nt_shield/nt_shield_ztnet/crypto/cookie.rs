@@ -144,6 +144,7 @@ impl _CookieManager {
     }
 
     /// 恢复 token (用于成功的 handshake 后)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _on_handshake_success(&mut self, peer_ip: IpAddr) {
         if let Some(state) = self.ip_states.get_mut(&peer_ip) {
             state.tokens = TOKEN_MAX;
@@ -152,6 +153,7 @@ impl _CookieManager {
     }
 
     /// 定期轮换 cookie 密钥
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _rotate_key_if_needed(&mut self) {
         if self.last_key_rotation.elapsed() > Duration::from_secs(60 * 5) {
             rand::Rng::fill(&mut rand::thread_rng(), &mut self.cookie_key);

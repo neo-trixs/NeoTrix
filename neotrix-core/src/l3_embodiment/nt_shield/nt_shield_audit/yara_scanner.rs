@@ -25,6 +25,7 @@ impl YaraScanner {
         Self { rules: Vec::new() }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn load_rules(&mut self, rules: Vec<YaraRule>) {
         self.rules = rules;
     }

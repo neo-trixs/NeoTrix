@@ -17,7 +17,6 @@ neotrix-core/src/nt_qwen_mm_manifests.rs	register_qwen_mm_all_global	dead	0	desi
 neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs	edges_as_of	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_di.rs	register_global	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_traits.rs	SkillRunner	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_core_qtest.rs	TestEntry	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_qtest.rs	test_file_count	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_layer.rs	name_cn	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_jsonl.rs	emit_tool_call	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -34,8 +33,6 @@ neotrix-core/src/l0_substrate/nt_cost_tracker.rs	AgentCostSummary	dead	0	pending
 neotrix-core/src/l0_substrate/nt_cost_tracker.rs	budget_status	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l0_substrate/nt_cost_tracker.rs	save_budget_config	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l0_substrate/nt_cost_tracker.rs	reset_budget_period	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l0_substrate/nt_core_hex.rs	MODE_DESCRIPTIONS	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_core_hex.rs	MODE_TASKS	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_hex.rs	intention_from_string	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_telemetry.rs	global_agent_map	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_elf_layout.rs	parse_default	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -48,7 +45,6 @@ neotrix-core/src/l0_substrate/nt_core_span.rs	set_gen_ai_response_finish_reasons
 neotrix-core/src/l0_substrate/nt_core_span.rs	set_gen_ai_usage_input_tokens	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l0_substrate/nt_core_span.rs	set_gen_ai_usage_output_tokens	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l0_substrate/nt_core_schema_watchdog.rs	GhostModuleDetector	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_core_event.rs	BusEvent	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_event.rs	domain_field	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_event.rs	event_type_field	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_substrate_types.rs	SearchResultTrait	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -94,7 +90,6 @@ neotrix-core/src/l5_cognition/nt_core_sae.rs	MonosemanticFeature	dead	0	design-o
 neotrix-core/src/l5_cognition/nt_core_agents_md.rs	discover_subdir	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_core_agents_md.rs	clear_all_cache	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_core_consciousness_tree.rs	register_consciousness_tree_self_tests	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l5_cognition/nt_core_td.rs	FlowState	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l5_cognition/nt_core_model_skills.rs	ModelSkillRegistry	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_core_context_engine.rs	index_workspace	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_core_context_engine.rs	refresh_file	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -121,13 +116,10 @@ neotrix-core/src/l4_emotion/nt_memory/coverage_ledger.rs	get_hash_chain	dead	0	d
 neotrix-core/src/l4_emotion/nt_memory/coverage_ledger.rs	get_audit_log	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_openknowledge.rs	LLMWiki	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_openknowledge.rs	mcp_search	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/context_fs.rs	create_node	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/vector_index.rs	total_inserts	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/trinity.rs	search_vector	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/shared_utils.rs	now_ts_u64	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/tiered_memory/tier_archival.rs	deserialize_embedding	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/hybrid_retrieval/fusion_engine.rs	semantic_heavy	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/hybrid_retrieval/fusion_engine.rs	keyword_heavy	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/hybrid_retrieval/fusion_engine.rs	with_temporal	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_typed/four_layer_memory.rs	sweep_working	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_typed/temporal_reasoning.rs	in_range	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -184,8 +176,6 @@ neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_types.rs	AdaptiveSe
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack.rs	FLAG_TRUNCATE	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack.rs	COL_U32	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack.rs	COL_F64	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_field_ledger.rs	field_head_hash	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/bloom_filter.rs	estimated_false_positive_rate	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_discovery_sources.rs	discover_gutenberg	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_discovery_sources.rs	discover_historical_sites	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_discovery_sources.rs	discover_europeana	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -201,7 +191,6 @@ neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_vector.rs	search_similar	d
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_vector.rs	insert_embedding	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/cognitive_graph.rs	reasoning_gaps	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/cognitive_graph.rs	drift_detection	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/memory_palace.rs	room_count	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/shared_utils.rs	NODE_COLUMNS	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_graphrag.rs	graphrag_query	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_graphrag.rs	graphrag_query_by_text	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -270,8 +259,6 @@ neotrix-core/src/l3_embodiment/nt_shield/binary_analyzer.rs	get_headers	dead	0	p
 neotrix-core/src/l3_embodiment/nt_shield/binary_analyzer.rs	get_imports	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l3_embodiment/nt_shield/binary_analyzer.rs	get_exports	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l3_embodiment/nt_shield/binary_analyzer.rs	get_sections	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sentry.rs	_capture_error	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sentry.rs	_capture_error_with_source	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_capability.rs	create_shield_capabilities	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox_entry.rs	_run_agent	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox_entry.rs	pull_image	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -279,23 +266,12 @@ neotrix-core/src/l3_embodiment/nt_shield/circuit_breaker.rs	BreakerOutcome	dead	
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs	from_confirmation_type	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/http_intercept/mod.rs	intercept_request	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/http_intercept/mod.rs	clear_sessions	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rules.rs	_no_persistence	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rules.rs	_with_default	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rules.rs	_remove_expired	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rules.rs	_evaluate_ip	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rules.rs	_has_rule	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rules.rs	_get_rule_by_label	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_fingerprint.rs	_navigator_platform	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_fingerprint.rs	_desktop_screens	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_fingerprint.rs	_mobile_screens	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_proxy.rs	install_shutdown_handler	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_proxy.rs	bind_dynamic_chain	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_proxy.rs	retry_enable	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/system_proxy.rs	switch_exit	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/self_iterating.rs	_reset_to_defaults	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/self_iterating.rs	_purge_all	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/self_iterating.rs	_set_rotation_profiles	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/self_iterating.rs	_to_reasoning_memory	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/self_iterating.rs	stealth_fetch	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_pool.rs	KbProvider	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_pool.rs	remove_subscription	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -304,13 +280,9 @@ neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_pool.rs	fas
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_pool.rs	start_supervisor	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ip_rotator.rs	_with_lan_router	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ip_rotator.rs	start_rotation	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/config.rs	_resolve_config	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ip_geo.rs	lookup_url	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/firewall.rs	enable_divert	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/firewall.rs	disable_divert	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/nt_shield_manager.rs	_scroll_pattern	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/nt_shield_manager.rs	_total_typing_time	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/nt_shield_manager.rs	_get_scored_identity	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_monitor.rs	restore_shadowrocket	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/lan_router.rs	current_interface_name	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/tor_client.rs	_control_url	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
@@ -324,27 +296,17 @@ neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_pool.rs	g
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_pool.rs	get_effective_proxy_nodes	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_pool.rs	start_auto_refresh	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/rule_api.rs	_discover_port	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ca_cert.rs	_install_macos	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ca_cert.rs	_uninstall_macos	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/stealth_browser.rs	set_fingerprint_profile	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/geo_proxy.rs	_loaded_source	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/geo_proxy.rs	_load_cache	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/geo_proxy.rs	_domain_should_direct	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/pool_strategies.rs	_set_epsilon	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/bandit.rs	_auto_migrate	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_traffic/analyzer.rs	_with_detector	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_traffic/analyzer.rs	_recent_sessions	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_traffic/analyzer.rs	_sessions_by_host	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_traffic/mod.rs	enable_mitm	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/compliance/requirement.rs	with_reference	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/compliance/evaluator.rs	to_detailed_findings	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_ztnet/ztnet_capability.rs	create_ztnet_capability	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/proxy_detection/mod.rs	analyze_batch	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/proxy_detection/mod.rs	purge_stale	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/safety_kernel.rs	_verify_decision	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/audit.rs	_cargo_audit	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/browser_security.rs	_with_payloads	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/poc_engine.rs	_severity_label	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/nt_secrets.rs	with_vault_path	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/mod.rs	attach_safety_kernel	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/mod.rs	detach_safety_kernel	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
@@ -352,23 +314,9 @@ neotrix-core/src/l3_embodiment/nt_shield/shield_core/mod.rs	inspect_tool	dead	0	
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/mod.rs	audit_project	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/mod.rs	validate_context	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/receipt.rs	hash_content	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/check_registry.rs	_add_allowlisted_domain	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/check_registry.rs	_add_workspace_path	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/guardrails.rs	_check_three_layer_budget	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/guardrails.rs	_check_output	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/guardrails.rs	_reset_call_count	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/shield_core/vault.rs	_is_dirty	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/defense/reasoning_protection.rs	_verify_context_integrity	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/defense/refusal_tamper.rs	_auto_tamper	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/guard/output_sentinel.rs	_add_policy_rule	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/binary_analyzer.rs	is_stripped	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/auto_verifier.rs	check_count	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/mod.rs	_collect_block_contents	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/mod.rs	_block_is_encrypted	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/mod.rs	_is_safe_refusal	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/mod.rs	_with_key	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/yara_scanner.rs	load_rules	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox/mod.rs	storm_breaker_recon	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox/mod.rs	intel_egress_policy	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox/mod.rs	with_approval	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/defense/anti_distillation/session_replay_guard.rs	record_signature	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -411,7 +359,6 @@ neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_diagnosti
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_diagnostics/monitor.rs	_auto_remediate	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_diagnostics/classifier.rs	_classify_probabilistic	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/http_client/request.rs	report_fetch_result	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/http_client/mod.rs	set_rule_engine	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/http_client/mod.rs	clear_rule_engine	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/http_client/mod.rs	set_dynamic_chain	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/http_client/mod.rs	bind_lan_router	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -587,7 +534,6 @@ neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/cultivation.rs	with_required_r
 neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/cultivation.rs	advance_sub_stage	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/cultivation.rs	realm_display	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/cultivation.rs	effective_stat_bonuses	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/mod.rs	with_base	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/mod.rs	xp_to_next	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/mod.rs	total_xp_for_current_level	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/mod.rs	allocate_stat	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -621,7 +567,6 @@ neotrix-core/src/l5_cognition/nt_mind/nt_game/render/components.rs	with_zoom	dea
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	with_binding	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	with_mouse_button	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	get_context_mut	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	set_state	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	KEY_A	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	KEY_B	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs	KEY_C	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -715,7 +660,6 @@ neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	play_music	dead
 neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	stop_music	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	set_volume	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	get_volume	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	unmute	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	is_muted	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs	track_count	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_game/world/npc/npc.rs	trust_modifier	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -745,11 +689,9 @@ neotrix-core/src/l5_cognition/nt_mind/nt_mind/experience_tree/mod.rs	list_by_cyc
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/experience_tree/mod.rs	query_json	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/web_miner.rs	mine_all_persist	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/memory.rs	with_kronecker	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/memory.rs	initialize_with_repo_analysis_knowledge	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/seal_algebra.rs	validate_all	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/seal_algebra.rs	set_threshold	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/seal_algebra.rs	set_max_adjustment	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/exploration_pipeline.rs	run_round	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/knowledge_maturity.rs	_MatureKnowledgeSource	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/impact_matrix.rs	validate_self_edit	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/impact_matrix.rs	matrix_default	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -772,19 +714,11 @@ neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/agent_capability/nt_capa
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/priority.rs	to_moscow	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/nt_commit_gate.rs	is_consumed	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/context_artifacts/indexer.rs	store_mut	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/knowledge_engine/graph.rs	export_graph	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/cortex_memory/engine.rs	consolidate_all	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge/cortex_memory/engine.rs	inject_from_web_miner	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/brain_core.rs	harness_update	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/brain_core.rs	list_sources	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/stage_contracts.rs	_with_contract_preset	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/brain_absorb.rs	apply_self_edit	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/brain_absorb.rs	update_task_affinity	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/loop_impl/seal_loop.rs	code_review_iterate	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/consciousness/element/bus.rs	_BusMessage	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l6_meta/nt_core_aware/mod.rs	is_opening	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l6_meta/coordination/nt_meta_sentrux.rs	SessionState	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l6_meta/nt_core_guardian/health.rs	get_component	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l6_meta/nt_core_guardian/health.rs	record_findings	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l6_meta/nt_core_guardian/health.rs	touch_scan	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l6_meta/nt_core_guardian/watchdog.rs	run_domain	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
@@ -864,10 +798,6 @@ neotrix-core/src/l6_meta/nt_meta/dream_replay/mod.rs	path_reward	dead	0	design-o
 neotrix-core/src/l6_meta/coordination/nt_meta_cleanup/coordinator.rs	get_event_log	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l6_meta/coordination/governance/enforcement/law_checker.rs	check_actions	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l6_meta/coordination/governance/enforcement/law_checker.rs	clear_violations	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l1_action/nt_core_bank/offload.rs	save_scene	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_core_bank/offload.rs	save_persona	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_core_bank/mem.rs	with_external_reward	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_core_bank/mem.rs	from_self_edit	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_conn/mod.rs	list_connectors	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_conn/mod.rs	add_connector	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_conn/mod.rs	remove_connector	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -955,7 +885,6 @@ neotrix-core/src/l1_action/nt_file_ability/merge/nt_merge_engine.rs	consolidate_
 neotrix-core/src/l1_action/nt_file_ability/merge/nt_merge_engine.rs	consolidate_tables_first_sheet	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/merge/nt_merge_schema_store.rs	from_schema	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/excel/xlsx_parser.rs	parse_xlsx_fast	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_file_ability/excel/xlsx_parser.rs	extract_xlsx_text	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/excel/excel_capability.rs	register_nodes	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/excel/xlsx_fast.rs	read_xlsx_sheets_fast	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/excel/xlsx_fast.rs	extract_xlsx_text_fast	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -964,7 +893,6 @@ neotrix-core/src/l1_action/nt_file_ability/excel/excel_tool_schema.rs	DetectTemp
 neotrix-core/src/l1_action/nt_file_ability/excel/excel_tool_schema.rs	ParseConfigRequest	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/excel/excel_tool_schema.rs	ExtractPathMetadataRequest	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_file_ability/pdf/pdf_image_extract.rs	extract_page_images	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l1_action/nt_media/streaming/types.rs	is_cancelled	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_media/streaming/pipeline.rs	set_download_event_bus	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_media/streaming/engine.rs	download_all	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/universal_model/fallback.rs	add_model	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -980,7 +908,6 @@ neotrix-core/src/l1_action/nt_io/nt_io_inference/quantization_engine.rs	_auto_de
 neotrix-core/src/l1_action/nt_io/nt_io_inference/quantization_engine.rs	_load_metadata	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_inference/quantization_engine.rs	check_hardware_fit	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_inference/apple_silicon.rs	_gpu_cores	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_io/nt_io_inference/apple_silicon.rs	cpu_cores	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_inference/apple_silicon.rs	_optimal_llama_cpp_args	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_inference/apple_silicon.rs	_ollama_mlx_qualifies	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_inference/apple_silicon.rs	_select_runtime	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -1023,9 +950,7 @@ neotrix-core/src/l1_action/nt_io/nt_io_web/api.rs	cors_headers	dead	0	design-onl
 neotrix-core/src/l1_action/nt_io/nt_io_multimodal_transform/nt_transform_pipeline.rs	transform_input	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_handle.rs	session_mailbox_mut	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_handle.rs	begin_session_window	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_handle.rs	set_model	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_handle.rs	reset_history	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_core.rs	turn_stream_with_approval	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/capability_plugins.rs	providers_from_registry	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/capability_plugins.rs	capabilities_with	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/nt_desktop_shell.rs	window_closed	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -1045,7 +970,6 @@ neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_subagents.rs	disp
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_interaction.rs	side_chat_ask	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/engine/nt_session.rs	clear_session_auth	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/engine/nt_cdp.rs	shutdown_cdp	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_io/nt_io_plugin/plugin_system/mod.rs	enabled_count	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_io/nt_io_provider/health/rate_limiter.rs	reset_all	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l1_action/nt_io/nt_io_provider/health/otel_integration.rs	span_count	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/registry.rs	estimate_costs	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -1100,9 +1024,7 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_tasks.rs	due_reminders	d
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_tasks.rs	calendar_view	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/sqlite_knowledge_base.rs	import_customers	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_supplier_mgmt.rs	set_avl_status	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rs	trade_migration_ddl	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rs	upsert_supplier_quote	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l1_action/nt_act/nt_act_trade/finance_compliance.rs	ensure_finance_compliance_dispatcher	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l1_action/nt_act/nt_act_trade/unified_types.rs	to_communication_channel	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/unified_types.rs	is_communication	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/unified_types.rs	is_advertising	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -1115,7 +1037,6 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_supplier_onboarding.rs	g
 neotrix-core/src/l1_action/nt_act/nt_act_trade/trade_knowledge.rs	search_by_country	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/trade_knowledge.rs	search_by_grade	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/trade_knowledge.rs	get_needs_followup	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_act/nt_act_trade/orchestrator.rs	capture_conversation_inquiry	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l1_action/nt_act/nt_act_trade/event_bus.rs	publish_tagged	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/event_bus.rs	subscribe_all_async	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/event_bus.rs	unsubscribe_all_for_type	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -1152,7 +1073,6 @@ neotrix-core/src/l1_action/nt_act/actions/infra/error_classifier.rs	retry_delay	
 neotrix-core/src/l1_action/nt_act/actions/media/seo.rs	register_capability	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/actions/media/media.rs	ContentStatus	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/actions/media/media.rs	PlatformLimits	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l1_action/nt_act/actions/media/three_d_dev.rs	add_component	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/capabilities/follow_logs.rs	DEFAULT_SIZE	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/capabilities/follow_logs.rs	DEFAULT_WINDOW_DAYS	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l1_action/nt_act/nt_act_trade/extractors/joinf.rs	set_auth_cookie	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -1183,7 +1103,6 @@ neotrix-core/src/l2_perception/nt_core_e8/nt_core_fable_pattern.rs	mean_chars	de
 neotrix-core/src/l2_perception/nt_core_e8/nt_core_fable_pattern.rs	calibrate_from_cognitive_modes	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l2_perception/nt_core_e8/nt_core_fable_pattern.rs	with_seeder	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l2_perception/nt_core_e8/nt_core_e8_prediction.rs	predict_with_geometric_refinement	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l2_perception/nt_core_e8/nt_e8_roots.rs	norm_sq_half_units	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_core_e8/e8_lattice_quantizer.rs	dot_prod_i8	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_core_e8/nt_e8_transition.rs	record_semantic_transition	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_core_e8/nt_e8_transition.rs	stationary_distribution	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -1287,8 +1206,6 @@ neotrix-core/src/l2_perception/nt_world/osint/censys.rs	_CensysInvestigator	dead
 neotrix-core/src/l2_perception/nt_world/osint/auto_patrol.rs	run_due_tasks	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/crawl/discover.rs	_with_rules	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/crawl/unified.rs	_prefetch_filtered_count	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l2_perception/nt_world/crawl/unified.rs	frontier_stats	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l2_perception/nt_world/crawl/unified.rs	heal_history	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l2_perception/nt_world/crawl/unified.rs	_active_protocol	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/crawl/mod.rs	init_privacy_skills	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/crawl/fetcher.rs	_is_redirect	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）

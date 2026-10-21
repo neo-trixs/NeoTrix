@@ -10,6 +10,7 @@ use blake2::{Blake2s256, Digest};
 /// HKDF-BLAKE2s 输出长度 (32 bytes)
 /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
 ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub const HKDF_OUTPUT_LEN: usize = 32;
 
 /// HKDF-BLAKE2s 密钥派生

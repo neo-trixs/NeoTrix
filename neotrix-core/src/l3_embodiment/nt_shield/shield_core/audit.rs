@@ -528,6 +528,7 @@ impl SecurityAudit {
     /// 运行 cargo-audit 扫描供应链漏洞
     /// 对标 nitpik secret scanning + 200+ gitleaks rules
     /// S-CR-17: 返回 L1Result 统一错误类型
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _cargo_audit(&self, project_path: &str) -> L1Result<Vec<_SupplyChainVuln>> {
         let mut vulns = Vec::new();
 

@@ -75,6 +75,7 @@ impl DynamicProxyChain {
         self.layers.len()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn add_layer_adaptive(&mut self, new_nodes: Vec<ProxyNode>) {
         let last_label = self.current_exit_label().await;
         if let Some(label) = last_label {
@@ -88,6 +89,7 @@ impl DynamicProxyChain {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn remove_layer_adaptive(&mut self) -> bool {
         if self.layers.len() <= 1 {
             return false;
@@ -213,6 +215,7 @@ impl DynamicProxyChain {
         pool.get(node_idx).and_then(|n| n.geo_tag.clone())
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn current_entry_url(&self) -> Option<String> {
         let urls = self.current_chain_urls().await;
         urls.first().cloned()
@@ -312,6 +315,7 @@ impl ProxyPool {
         self.chains.read().await.len()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn get_active_chain(&self) -> Option<Arc<DynamicProxyChain>> {
         let chains = self.chains.read().await;
         if chains.is_empty() {
@@ -325,6 +329,7 @@ impl ProxyPool {
         self.active_index.fetch_add(1, Ordering::Relaxed);
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _stop_probe_loop(&self) {
         self.running.store(false, Ordering::Relaxed);
     }
@@ -416,6 +421,7 @@ impl ProxyPool {
         join_all(tasks).await
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn start_probe_loop(self: Arc<Self>, interval_ms: u64) {
         let actual_interval = if interval_ms == 0 { PROBE_INTERVAL_MS } else { interval_ms };
         self.running.store(true, Ordering::Relaxed);

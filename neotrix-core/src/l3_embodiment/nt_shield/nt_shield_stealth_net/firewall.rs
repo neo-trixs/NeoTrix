@@ -246,6 +246,7 @@ impl FirewallManager {
         Self::_clear_all_rules(&self.firewall_type)
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn enable_divert(&self) -> Result<(), String> {
         if !self.is_available() { return Err("No firewall available".into()); }
         self.enabled.store(true, Ordering::Relaxed);
@@ -256,6 +257,7 @@ impl FirewallManager {
         Self::_sync_now(&rules, &self.firewall_type)
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn disable_divert(&self) -> Result<(), String> {
         self.enabled.store(false, Ordering::Relaxed);
         Self::_clear_all_rules(&self.firewall_type)

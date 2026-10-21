@@ -183,6 +183,7 @@ impl UnifiedCapability for _ThreatDetectionCapability {
 }
 
 /// 创建NT-SHIELD能力
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn create_shield_capabilities() -> Vec<Arc<dyn UnifiedCapability>> {
     vec![
         Arc::new(_ZeroTrustCapability),

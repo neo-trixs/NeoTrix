@@ -59,9 +59,17 @@ COMMENT_RE = re.compile(r"^\s*(//|/\*|\*)")
 
 
 def iter_rust_files(root: Path) -> list[Path]:
+    """root 下的全部 .rs（跳过 target 与隐藏目录：.git/.worktrees/.project-map…）。
+
+    隐藏目录要跳：`.worktrees/` 里是别的 worktree 的副本 ⇒ 同一份代码会被
+    重复计入引用计数（虚高）与重复计入定义（假 dead）。
+    """
     out = []
     for p in root.rglob("*.rs"):
-        if "target" in p.parts:
+        parts = p.parts
+        if "target" in parts:
+            continue
+        if any(part.startswith(".") for part in parts[:-1]):
             continue
         out.append(p)
     return out
@@ -102,8 +110,14 @@ def audit(root: Path) -> list[dict]:
     if not name_set:
         return []
     # ② 单遍扫源码累计 token 出现次数（按文件）
-    per_file: dict[Path, dict[str, int]] = {f: {} for f in files}
-    for f in files:
+    #    ⛔ 2026-10-21 修（W1 实测暴露）：引用面必须扫**全仓**，不能只扫 root
+    #    —— 原实现漏掉 tests/ examples/ benches/ crates/ 里的消费者，
+    #    致 5 条被误判 dead（install_shutdown_handler / with_reference /
+    #    to_detailed_findings / storm_breaker_recon / set_rule_engine 实有消费者）。
+    #    定义面仍限 root（只报 root 里的条目）。
+    ref_files = iter_rust_files(REPO) if REPO.is_dir() else files
+    per_file: dict[Path, dict[str, int]] = {f: {} for f in ref_files}
+    for f in ref_files:
         try:
             lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
@@ -246,6 +260,13 @@ def selftest() -> None:
             encoding="utf-8",
         )
         (tmp / "c.rs").write_text("fn main() { caller(); }\n", encoding="utf-8")
+        # 根外消费者（模拟 tests/ examples/ crates/）：定义在 root 里，
+        # 唯一消费者在 root 之外 ⇒ **不得**判 dead（2026-10-21 修的正是这条）
+        (tmp / "tests").mkdir(exist_ok=True)
+        (tmp / "tests" / "t.rs").write_text(
+            "fn t() { outside_only_fn(); }\n", encoding="utf-8"
+        )
+        (tmp / "d.rs").write_text("pub fn outside_only_fn() {}\n", encoding="utf-8")
 
         global REPO
         original = REPO
@@ -266,6 +287,10 @@ def selftest() -> None:
         assert not any(n == "caller" for n, _ in kinds), "被别处引用的 pub fn 不得判为零消费者"
         # ④ 注释里的 pub 不算定义
         assert not any(n == "commented_out" for n, _ in kinds), "注释里的 pub 不得被计为定义"
+        # ⑤ 根外消费者（tests/ examples/ crates/）也算消费者 ⇒ 不得判 dead
+        assert not any(n == "outside_only_fn" for n, _ in kinds), (
+            "根外文件里的消费者必须被看见（否则 tests/examples 里的消费者被误判 dead）"
+        )
     print("[zero-consumer-audit] selftest ok: 孤儿判 dead / 被引用者不判 / 注释不计 / 文件内自用判 file_local")
 
 

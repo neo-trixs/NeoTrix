@@ -75,6 +75,7 @@ impl IpGeoLocator {
     }
 
     /// 从 proxy URL 解析 host，解析为 IP，然后地理定位
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn lookup_url(&self, url: &str) -> Option<GeoResult> {
         let host = Self::extract_host(url)?;
         let ip = Self::resolve_to_ip(&host).await?;

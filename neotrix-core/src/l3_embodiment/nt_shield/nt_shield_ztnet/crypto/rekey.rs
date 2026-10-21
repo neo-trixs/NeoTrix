@@ -20,12 +20,14 @@ pub const REKEY_AFTER_MESSAGES: u64 = u64::MAX - (1 << 16) - 1;
 pub const REKEY_AFTER_TIME: Duration = Duration::from_secs(120);
 /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
 ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub const REJECT_AFTER_MESSAGES: u64 = u64::MAX - 1;
 pub const REJECT_AFTER_TIME: Duration = Duration::from_secs(180);
 
 /// Cookie 轮换间隔
 /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
 ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub const COOKIE_ROTATION_INTERVAL: Duration = Duration::from_secs(120);
 
 /// 密钥轮换状态
@@ -110,6 +112,7 @@ impl _RekeyState {
     }
 
     /// 轮换发送密钥 (延迟预计算 + 零化旧密钥)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _rotate_send(&mut self) {
         // 1. 零化旧密钥
         if let Some(ref mut old_key) = self.send_private {
@@ -123,6 +126,7 @@ impl _RekeyState {
     }
 
     /// 轮换接收密钥
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _rotate_recv(&mut self) {
         if let Some(ref mut old_key) = self.recv_private {
             old_key.zeroize();
@@ -134,11 +138,13 @@ impl _RekeyState {
     }
 
     /// 记录发送消息
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _on_send(&mut self) {
         self.send_count += 1;
     }
 
     /// 记录接收消息
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _on_recv(&mut self) {
         self.recv_count += 1;
     }

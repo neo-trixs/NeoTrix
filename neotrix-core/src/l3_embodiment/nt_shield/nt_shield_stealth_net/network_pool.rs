@@ -123,6 +123,7 @@ impl NetworkResourcePool {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _with_refresh_interval(self, secs: u64) -> Self {
         self.refresh_interval_secs.store(secs, Ordering::Relaxed);
         self
@@ -156,11 +157,13 @@ impl NetworkResourcePool {
         self.dns_servers.read().await.len()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn get_effective_dns(&self) -> Vec<DnsServer> {
         self.dns_servers.read().await.iter().filter(|d| d.effective).cloned().collect()
     }
 
     /// 获取最快 DNS
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn fastest_dns(&self) -> Option<DnsServer> {
         let servers = self.dns_servers.read().await;
         servers.iter()
@@ -200,6 +203,7 @@ impl NetworkResourcePool {
         self.route_nodes.read().await.len()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn get_effective_routes(&self) -> Vec<RouteNode> {
         self.route_nodes.read().await.iter().filter(|r| r.effective).cloned().collect()
     }
@@ -235,10 +239,12 @@ impl NetworkResourcePool {
         self.ip_resources.read().await.len()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn get_effective_ips(&self) -> Vec<IpResource> {
         self.ip_resources.read().await.iter().filter(|r| r.effective).cloned().collect()
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn get_effective_proxy_nodes(&self) -> Vec<ProxyNode> {
         self.ip_resources.read().await.iter()
             .filter(|r| r.effective)
@@ -396,6 +402,7 @@ impl NetworkResourcePool {
     }
 
     /// 自动刷新循环（默认每15秒）
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn start_auto_refresh(self: Arc<Self>) {
         if self.running.swap(true, Ordering::Relaxed) {
             return;

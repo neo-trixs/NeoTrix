@@ -137,6 +137,7 @@ impl PeerStore {
     }
 
     /// 更新节点状态
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn update_state(&mut self, id: &[u8; 32], state: _ConnectionState) {
         if let Some(peer) = self.peers.get_mut(id) {
             peer.connection_state = state;
@@ -145,6 +146,7 @@ impl PeerStore {
     }
 
     /// 获取所有活跃节点 (未过期)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _active_peers(&self) -> Vec<&Peer> {
         let now = Instant::now();
         self.peers.values()
@@ -153,6 +155,7 @@ impl PeerStore {
     }
 
     /// 按质量评分排序获取节点
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _peers_by_quality(&self) -> Vec<&Peer> {
         let mut peers: Vec<&Peer> = self.peers.values().collect();
         peers.sort_by_key(|b| std::cmp::Reverse(b.quality_score));
@@ -160,6 +163,7 @@ impl PeerStore {
     }
 
     /// 按延迟排序获取节点
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _peers_by_latency(&self) -> Vec<&Peer> {
         let mut peers: Vec<&Peer> = self.peers.values().collect();
         peers.sort_by(|a, b| {

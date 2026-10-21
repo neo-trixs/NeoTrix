@@ -120,6 +120,7 @@ impl AccountClustering {
             })
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn record_account(&self, info: _AccountInfo) {
         let mut accounts = self.account_metadata.write().await;
         let mut ip_map = self.ip_to_accounts.write().await;
@@ -135,6 +136,7 @@ impl AccountClustering {
         }
     }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub async fn record_creation_window(&self, window: _CreationWindow) {
         let mut windows = self.creation_windows.write().await;
         windows.push(window);

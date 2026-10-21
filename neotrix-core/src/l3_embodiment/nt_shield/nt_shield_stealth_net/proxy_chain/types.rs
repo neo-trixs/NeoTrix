@@ -56,6 +56,7 @@ impl ProxyProtocol {
     }
 
     /// CDN Relay 头部注入: 将真实目标地址编码到请求头中
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _relay_headers(&self, host: &str) -> Vec<(&'static str, String)> {
         if matches!(self, ProxyProtocol::CdnRelay) {
             vec![

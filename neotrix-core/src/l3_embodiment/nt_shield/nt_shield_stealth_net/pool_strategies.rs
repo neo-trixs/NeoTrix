@@ -163,6 +163,7 @@ impl StrategyLearner {
 
     pub fn epsilon(&self) -> f64 { self.epsilon }
 
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _set_epsilon(&mut self, eps: f64) { self.epsilon = eps.clamp(0.0, 1.0); }
 
     pub fn _domain_stats(&self, host: &str) -> Vec<(String, f64, u64)> {

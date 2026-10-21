@@ -210,6 +210,7 @@ pub fn _protocol_from_number(num: u8) -> _TransportProtocol {
 }
 
 /// 解析完整IP包
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn _parse_ip_packet(data: &[u8]) -> Result<_IpPacket, ParseError> {
     if data.is_empty() {
         return Err(ParseError::InsufficientData);
