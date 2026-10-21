@@ -1,4 +1,4 @@
-# scope: nt-neocode-rules
+# scope: nt-neocode-rules nt-design-tokens neotrix-memmap neotrix-sysctl nt-term-viz neotrix-audit neotrix-consciousness neotrix-multi-agent nt-computer-cdp nt-jailbreak-detect
 # clippy 存量 lint 基线 — generated 2026-10-21 起维护。
 # 棘轮：只拦新增（NEW）。存量进基线豁免，--update-baseline 重记（棘轮只向下）。
 # 格式：<crate>\t<file>:<line>\t<lint名>\t<内容锚点>

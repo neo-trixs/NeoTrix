@@ -35,10 +35,19 @@ CI 现状（建门当日实测，见 .github/workflows/）：
 
 ⇒ 本门的键 = ``<crate>\\t<file>:<line>\\t<lint名>\\t<锚点>``：
 前三段照任务书建议，第四段是**内容锚点**（该位点源码行归一化后的 sha1 前 16 位），
-用来在行号漂移时仍认出「同一条」。比对分两步：
-1. 精确匹配（crate+file+lint+锚点+行号全同）；
-2. 漂移配对（同 crate+file+lint+锚点、行号不同）⇒ 记 **MOVED**，**不算新增**。
-只有两条都配不上的才是 NEW。
+用来在行号漂移时仍认出「同一条」。比对按 ``(crate, file, lint)`` 分族逐条配：
+- 基线行**带锚点** ⇒ 按锚点配 ⇒ 同一条 lint 换了行号仍认得出 ⇒ 记 **漂移**
+  （不算新增）。这是行号漂移免疫的关键。
+- 基线行**无锚点**（3 列旧格式）⇒ 只认同行号 ⇒ 保守（宁可多报，不漏报）。
+- 配不上的实测 ⇒ 新增（NEW）；配不上的基线 ⇒ 已修（FIXED，不判红但要报告）。
+
+## 作用域：基线首行 ``# scope:`` 显式记棘轮范围
+
+只按「位点清单」判范围 ⇒ 某 crate 存量清零后它就悄悄退出范围 ⇒ 门退化成永绿
+（结构上不可能失败）。⇒ 范围**单独记**在基线首行 ``# scope: <crate> ...``：
+- 范围来自基线声明 ⇒ 每次跑门只 lint 范围内的 crate（不必编全仓；实测全仓要
+  编 core，紧机器上直接 OOM ⇒ 门跑不动）。
+- 基线**缺 scope 行** ⇒ **不猜**（猜＝全仓 lint 或永绿）⇒ 退出码 2。
 
 ## 采集：为什么用 --message-format json 而不是 short
 
@@ -261,6 +270,7 @@ def parse_clippy_json(text, root, owner_manifest_key):
     """
     sites = []
     finished = False
+    objects = 0
     for line in text.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -269,9 +279,11 @@ def parse_clippy_json(text, root, owner_manifest_key):
             obj = json.loads(line)
         except ValueError:
             continue
+        objects += 1
         reason = obj.get("reason")
         if reason == "build-finished":
-            finished = True
+            # cargo 自报编译成败：success=false ⇒ 这次没编完 ⇒ 不算「跑完证明」。
+            finished = obj.get("success") is not False
             continue
         if reason != "compiler-message":
             continue
@@ -308,6 +320,17 @@ def parse_clippy_json(text, root, owner_manifest_key):
                 "anchor": anchor_of(span),
             }
         )
+    # ── 格式漂移自检 ──────────────────────────────────────────────────
+    #   正常一次 cargo 采集会吐出几十个 JSON 对象（实测单 crate 39 个：
+    #   compiler-artifact 32 ＋ build-script-executed 6 ＋ build-finished 1）。
+    #   若只剩下「build-finished 一个对象」⇒ 输出格式变了或 stdout 被污染
+    #   ⇒ 此时 sites=0 会被误读成「零 lint ⇒ 绿」⇒ **假绿通道**。
+    #   ⇒ 判为未采集（退出码 2），不当绿。
+    if finished and objects <= 1:
+        raise GateError(
+            "clippy JSON 流只解析出 %d 个对象（仅 build-finished 证明）⇒ "
+            "疑似输出格式漂移或 stdout 被污染 ⇒ 判为未采集，不判绿。" % objects
+        )
     return sites, finished
 
 
@@ -334,7 +357,10 @@ def collect_crate(root, crate, runner=None, all_targets=False):
         raise GateError(
             "clippy 采集失败（crate=%s，rc=%d）：\n%s" % (crate["pkg"], rc, tail)
         )
-    sites, finished = parse_clippy_json(out, root, _path_key(crate["manifest"]))
+    try:
+        sites, finished = parse_clippy_json(out, root, _path_key(crate["manifest"]))
+    except GateError as exc:
+        raise GateError("crate=%s：%s" % (crate["pkg"], exc))
     for s in sites:
         s["crate"] = crate["pkg"]
     return sites, finished
@@ -658,6 +684,42 @@ def gate(args, runner=None):
         )
 
     if args.update_baseline:
+        # ── 棘轮只向下（**强制**，不只是口号）─────────────────────────
+        #   「存量可以少（修掉了），不能多（新 lint 不许藏进基线）」。
+        #   旧作用域内的 crate 若出现基线里没有的 lint ⇒ 拒绝写入。
+        #   作用域新扩进来的 crate 允许一次性把存量记为基线（入棘轮的起点），
+        #   但会打印一行让人看见（不留暗账）。
+        old_sites = []
+        old_scope = set()
+        if os.path.isfile(baseline):
+            old_sites = load_baseline(baseline)
+            old_scope = set(baseline_scope(baseline) or [])
+        by_crate = defaultdict(list)
+        for s in sites:
+            by_crate[s["crate"]].append(s)
+        for pkg in sorted(by_crate):
+            if pkg not in old_scope:
+                print(
+                    "NOTE: crate=%s 首次进入棘轮 ⇒ 存量 %d 条记为基线。"
+                    % (pkg, len(by_crate[pkg]))
+                )
+                continue
+            old_for_crate = [s for s in old_sites if s["crate"] == pkg]
+            added, _, _ = compare(old_for_crate, by_crate[pkg])
+            if added:
+                raise GateError(
+                    "棘轮只能向下：crate=%s 出现 %d 条不在旧基线里的 lint ⇒ 拒绝写基线。\n"
+                    "  先修掉它们，或确认是存量后手工并入基线。\n"
+                    "  例：%s"
+                    % (
+                        pkg,
+                        len(added),
+                        "; ".join(
+                            "%s:%d %s" % (n["file"], n["line"], n["lint"])
+                            for n in added[:5]
+                        ),
+                    )
+                )
         # 更新模式：零 lint 是**合法**状态（仓内已净身）⇒ 写空基线。
         write_baseline(
             baseline,
@@ -702,11 +764,14 @@ def _fake_text(lint):
     return "let x = fake_%s;" % lint.replace(":", "_")
 
 
-def _fake_json(rows, manifest_path, finished=True):
+def _fake_json(rows, manifest_path, finished=True, artifact=True, success=True):
     """造假的 clippy json 输出（自证用，绝不真跑 cargo）。
 
     ``finished`` 控制是否带 ``build-finished`` 记录 —— 真 cargo 跑完必有它，
     它是「这次采集真的跑完了」的证明（缺它 ⇒ 采集不可信 ⇒ 退出码 2）。
+    ``artifact`` 控制是否带 ``compiler-artifact`` 记录 —— 真 cargo 每次至少吐
+    一个（实测单 crate 共 39 个对象）⇒ 不带它即「输出格式漂移」的合成夹具。
+    ``success`` 控制 build-finished 自报的成功与否（false ⇒ cargo 没编完）。
     """
     lines = []
     for fname, line, lint in rows:
@@ -729,8 +794,19 @@ def _fake_json(rows, manifest_path, finished=True):
             },
         }
         lines.append(json.dumps(msg))
+    if artifact:
+        lines.append(
+            json.dumps(
+                {
+                    "reason": "compiler-artifact",
+                    "manifest_path": manifest_path,
+                    "target": {"kind": ["lib"], "name": "fake"},
+                    "fresh": True,
+                }
+            )
+        )
     if finished:
-        lines.append(json.dumps({"reason": "build-finished", "success": True}))
+        lines.append(json.dumps({"reason": "build-finished", "success": success}))
     return "\n".join(lines) + "\n"
 
 
@@ -778,15 +854,25 @@ def selftest():
         three = two + [("fake_crate/src/c.rs", 30, "clippy::redundant_clone")]
         one = [two[0]]
 
-        def runner_for(rows, finished=True):
+        def runner_for(rows, finished=True, artifact=True, success=True):
             """假 runner：返回预设 json 文本（绝不调 cargo）。"""
 
             def runner(cmd, cwd, env):
-                return 0, _fake_json(rows, manifest, finished=finished), ""
+                return (
+                    0,
+                    _fake_json(
+                        rows,
+                        manifest,
+                        finished=finished,
+                        artifact=artifact,
+                        success=success,
+                    ),
+                    "",
+                )
 
             return runner
 
-        def run(rows=None, finished=True, **kw):
+        def run(rows=None, finished=True, artifact=True, success=True, **kw):
             args = argparse.Namespace(
                 root=root,
                 baseline=baseline,
@@ -799,7 +885,12 @@ def selftest():
             )
             for k, v in kw.items():
                 setattr(args, k, v)
-            use = runner_for(rows if rows is not None else [], finished=finished)
+            use = runner_for(
+                rows if rows is not None else [],
+                finished=finished,
+                artifact=artifact,
+                success=success,
+            )
             try:
                 return gate(args, runner=use)
             except GateError:
@@ -942,6 +1033,73 @@ def selftest():
             print("  ok(12): 空存量基线 + 新增 1 条 ⇒ 仍判红（rc=1，棘轮活着）")
         else:
             print("  FAIL(12): 空存量基线未判红（rc=%d）" % rc)
+            ok = False
+
+        # ⑬ 采集解析：**JSONL**（一行一个 JSON 对象）必须被正确解析
+        #     回归钉：本仓上一版纯 bash 采集器用 json.load(stdin) 解析
+        #     cargo 的 JSONL ⇒ 实测必然 JSONDecodeError ⇒ 被 except 吞掉
+        #     ⇒ 每次采到 0 条 ⇒ 基线恒空 ⇒ 门恒绿（结构上不可能失败）。
+        #     ⇒ 这里断言「多行 JSONL 能解析出 N 条位点」。
+        jsonl = _fake_json(two, manifest)
+        parsed, fin = parse_clippy_json(jsonl, root, _path_key(manifest))
+        if len(parsed) == 2 and fin:
+            print("  ok(13): JSONL 逐行解析 ⇒ 采到 2 条位点（不是 0 条）")
+        else:
+            print(
+                "  FAIL(13): JSONL 解析得 %d 条（期望 2）、finished=%s（期望 True）"
+                % (len(parsed), fin)
+            )
+            ok = False
+
+        # ⑭ 格式漂移：JSON 流里只剩 build-finished 一个对象 ⇒ 判未采集（rc=2）
+        #     夹具必须用**空基线**：没有漂移判据时 sites=0 ＋ 基线也空 ⇒ 会走
+        #     「两侧皆空 ⇒ 绿」⇒ 只有用空基线才能区分「靠漂移判据判红」
+        #     与「靠基线非空判红」（后者与漂移判据无关 ⇒ 用例不具区分力）。
+        rc = run(
+            [],
+            finished=True,
+            artifact=False,
+            baseline=zero_base,
+            strict=True,
+        )
+        if rc == EXIT_ERROR:
+            print("  ok(14): JSON 流只剩 build-finished ⇒ 判未采集（rc=2，不假绿）")
+        else:
+            print("  FAIL(14): 格式漂移未退 2（rc=%d）" % rc)
+            ok = False
+
+        # ⑮ build-finished 自报 success=false ⇒ cargo 没编完 ⇒ 判未采集（rc=2）
+        rc = run(two, finished=True, success=False, strict=True)
+        if rc == EXIT_ERROR:
+            print("  ok(15): build-finished success=false ⇒ 判未采集（rc=2）")
+        else:
+            print("  FAIL(15): success=false 未退 2（rc=%d）" % rc)
+            ok = False
+
+        # ⑯ 棘轮只向下（强制）：旧基线 1 条 ⇒ 本次采集 3 条（多 2 条）⇒ 拒绝写基线
+        write_baseline(baseline, _sites_of(one, pkg, manifest), "", scope=[pkg])
+        with open(baseline, encoding="utf-8") as fh:
+            before = fh.read()
+        rc = run(three, update_baseline=True)
+        with open(baseline, encoding="utf-8") as fh:
+            after = fh.read()
+        if rc == EXIT_ERROR and before == after:
+            print("  ok(16): --update-baseline 遇新 lint ⇒ 拒绝（rc=2）且基线未被改写")
+        else:
+            print(
+                "  FAIL(16): 棘轮向上未被拦（rc=%d，基线是否被改写=%s）"
+                % (rc, "是" if before != after else "否")
+            )
+            ok = False
+
+        # ⑰ 棘轮合法方向：旧基线 2 条 ⇒ 本次采集 1 条（修掉了 1 条）⇒ 允许写
+        write_baseline(baseline, _sites_of(two, pkg, manifest), "", scope=[pkg])
+        rc = run(one, update_baseline=True)
+        now = load_baseline(baseline)
+        if rc == EXIT_OK and len(now) == 1:
+            print("  ok(17): --update-baseline 只减不增 ⇒ 允许（rc=0，基线 2→1）")
+        else:
+            print("  FAIL(17): 棘轮向下被误拦（rc=%d，基线条数=%d）" % (rc, len(now)))
             ok = False
 
         missing2 = os.path.join(root, "plugins", "scripts", "no-baseline-2.txt")
