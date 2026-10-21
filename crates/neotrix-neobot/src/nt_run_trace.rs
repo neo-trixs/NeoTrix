@@ -107,6 +107,8 @@ pub struct ChangeView {
     /// `read` | `write` | `edit`（见 `nt_changes::KIND_*`）。
     pub kind: String,
     pub bytes: i64,
+    /// 随 `FileChange` 传递的「内容被略去」位（语义见 `nt_store::FileChange`）——
+    /// 当前**只传递不被消费** ⇒ 预留待 UI 接入。
     pub content_omitted: bool,
 }
 

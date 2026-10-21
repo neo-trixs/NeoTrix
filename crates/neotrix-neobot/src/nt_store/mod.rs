@@ -101,9 +101,13 @@ pub struct FileChange {
     pub kind: String,
     /// 读=读到的长度；写/改=**改后**内容长度（真实增删行数由前端 diff 算）。
     pub bytes: i64,
-    /// **已接线**（2026-10-12 复核撤标）：`nt_store_changes.rs:51` 的**生产**
-    ///   代码在读它（`i64::from(change.content_omitted)`，持久化为 0/1），
-    ///   另有 `nt_run_trace.rs:144` 复制进 `ChangeView`。候选由 `--audit` 给出。
+    /// **只写不读**（2026-10-21 复核撤标）：`nt_store_changes.rs` 的
+    ///   `i64::from(change.content_omitted)` 是**写入**（持久化为 0/1），
+    ///   `nt_run_trace.rs` 把它复制进 `ChangeView` 也只是**传递** ——
+    ///   全仓**无任何代码按它分支** ⇒ 违反 R-P79「导出 ≠ 接入」。
+    ///   它的**用途**是确定的（不存内容时必须知道「没存」，否则界面会渲染
+    ///   空 diff 假装「没变化」）⇒ 字段**保留**，标为**预留待 UI 接入**。
+    ///   落地账与选项见 `TODO.yml` 的 `judge-content-omitted-zero-consumer`。
     pub content_omitted: bool,
 
 }
@@ -884,7 +888,9 @@ mod nt_store_backend;
 pub use nt_store_backend::NtDbBackend;
 mod nt_store_run_facts;
 mod nt_store_messages;
-pub use nt_store_messages::{ChatMessage, MESSAGE_MAX_CHARS};
+pub use nt_store_messages::{
+    ChatMessage, HISTORY_SEED_MAX_CHARS, HISTORY_SEED_MAX_ITEMS, MESSAGE_MAX_CHARS,
+};
 mod nt_store_providers;
 /// N6.1 P1 探针的原始回签字典；对外公开是为了让 `nt_quota_probe` 能构造它。
 pub mod nt_store_quota;

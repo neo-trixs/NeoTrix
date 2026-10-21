@@ -5,8 +5,14 @@
 //! 渲染不出 diff。本表补上这条链：`task_id` → `path` → `kind` → `before/after`。
 //!
 //! 体积律：`before`/`after` 各有 `CHANGE_CONTENT_CAP` 上限（`nt_changes` 里定），
-//! 超限则**不存内容、只存元信息**并置 `content_omitted`，UI 据此说
-//! 「内容过大，请打开文件对比」——**不截断存半份**：半份 diff 比没有 diff 更骗人。
+//! 超限则**不存内容、只存元信息**并置 `content_omitted`——**不截断存半份**：
+//! 半份 diff 比没有 diff 更骗人。
+//!
+//! ⚠️ `content_omitted` 当前**只被写入与传递，全仓无消费方**（无任何代码按它分支）
+//! ⇒ 它是**预留待 UI 接入**的信号，不是「界面已经会这么说」的既成事实。
+//! 它的**用途**是确定的：不存内容时必须能让读方知道「**没存**」，
+//! 否则界面会渲染空 diff 假装「没变化」——那才是说谎。
+//! 落地账与选项见 `TODO.yml` 的 `judge-content-omitted-zero-consumer`。
 //!
 //! 留存律：`prune_changes` 按任务保留最近 N 条 + 按时间切掉老账，
 //! 与 `prune_audit` 同律（append-only 但要留得住也放得掉）。
