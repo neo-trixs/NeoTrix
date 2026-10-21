@@ -2018,6 +2018,57 @@ mod tests {
         );
     }
 
+    /// **精华吸收** —— 机制 + 情感 + 出处 一起落进晶体，原始素材进不来。
+    #[test]
+    fn test_absorb_essence_lands_mechanism_affect_and_provenance() {
+        let mut c = CrystalConsciousness::new("Ess");
+        let e = NtEssence::new(
+            "记忆衰减要分开意义与细节",
+            "细节按距上次被想起衰减，意义按距创建衰减；情绪残留与巩固减缓衰减，干扰加速细节流失。",
+            NtEssenceEvidence {
+                quote: "意义强度和细节完整度必须分开".to_string(),
+                source_id: "video:7683930568145161506".to_string(),
+                source_ts: "00:01:37".to_string(),
+                source_kind: "video".to_string(),
+            },
+            NtAffect::new(-0.2, 0.4),
+        );
+        let id = c.absorb_essence(&e).expect("精华应被吸收");
+        let m = c.memories.get(&id).expect("记忆应落库");
+        assert!(m.content.contains("机制"), "正文应含机制");
+        assert!(m.content.contains("valence="), "正文应含情感标注");
+        assert!(m.content.contains("7683930568145161506"), "正文应含出处（可回溯）");
+        assert_eq!(m.affect.valence, -0.2, "情感应随记忆落库");
+        assert!(m.vars.significance > 0.0 && m.vars.detail > 0.0, "S/D 应落位");
+        // 幂等：同一条精华再吸一次 ⇒ 不新增
+        let before = c.memories.len();
+        c.absorb_essence(&e).expect("重复吸收应幂等");
+        assert_eq!(c.memories.len(), before, "重复吸收不得新增记忆");
+    }
+
+    /// ⛔ **原始素材进不来** —— 这是用户裁决的代码强制。
+    #[test]
+    fn test_raw_transcript_cannot_enter_crystal() {
+        let mut c = CrystalConsciousness::new("Raw");
+        let mut bad = NtEssence::new(
+            "原始转写企图",
+            "这是一整段未经蒸馏的转写内容。".repeat(80),
+            NtEssenceEvidence {
+                quote: "逐字原文".to_string(),
+                source_id: "video:x".to_string(),
+                source_ts: String::new(),
+                source_kind: "video".to_string(),
+            },
+            NtAffect::new(0.0, 0.2),
+        );
+        bad.id = String::new();
+        let err = c
+            .absorb_essence(&bad)
+            .expect_err("原始素材必须被拒绝");
+        assert!(err.contains("原始素材"), "错误信息应指出是原始素材：{}", err);
+        assert!(c.memories.is_empty(), "被拒的素材不得留下任何记忆");
+    }
+
     /// 过期记忆不该被检索到（它已不在当前意识里）。
     #[test]
     fn test_search_excludes_expired_memories() {

@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::nt_affect::{NtAffect, NtAffectPoint, AFFECT_TRAIL_CAP};
 use super::nt_forgetting::{NtMemoryVars, NtReconstruction};
+use super::nt_essence::NtEssence;
 use super::nt_belief::{NtBeliefChange, NtBeliefEvent, NtBeliefEventKind, NtBeliefState};
 use super::nt_persona::{
     revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
@@ -1187,6 +1188,68 @@ impl CrystalConsciousness {
         let prefs = self.state.yunqi.effective_preferences();
         let input = NtPersonaInput::new(&prefs, &beliefs, &relations, affect);
         self.state.persona = revise_persona(&input, &self.state.persona);
+    }
+
+    /// 吸收一条**精华**（蒸馏后的机制 + 情感 + 出处）进晶体。
+    ///
+    /// 原始转写（ASR 全文）被 `NtEssence::validate` 拒绝（正文长度上限）
+    /// ⇒ 「吸收到晶体的只能是蒸馏后的精华」是**代码强制**的，不是约定。
+    ///
+    /// 落库时按讲义的遗忘模型落位：`significance` → S、`detail` → D、`affect` → 情绪标注、
+    /// `depth` → 识海层位；证据权重固定 1.0（蒸馏时已核实出处 ⇒ 无「脑补」成分）。
+    pub fn absorb_essence(&mut self, essence: &NtEssence) -> Result<String, String> {
+        essence.validate()?;
+        // id 缺省 ⇒ 由**内容**派生（标题+机制）⇒ 幂等：同一条精华重摄入是同一条
+        let id = if essence.id.trim().is_empty() {
+            let fp = super::nt_essence::content_fingerprint(&format!(
+                "{}\u{1}{}",
+                essence.title, essence.mechanism
+            ));
+            format!("E-{}", &fp[..10])
+        } else {
+            essence.id.clone()
+        };
+        if self.memories.contains_key(&id) {
+            return Ok(id); // 幂等：已吸收过
+        }
+        let now = timestamp_now();
+        let body = essence.body();
+        let memory = Memory {
+            id: id.clone(),
+            content: body,
+            memory_type: essence.memory_type.clone(),
+            domain: essence.domain.clone(),
+            strength: super::nt_forgetting::blended_strength(essence.significance, essence.detail),
+            confidence: 0.9,
+            importance: essence.significance.clamp(0.0, 1.0),
+            connections: Vec::new(),
+            depth: essence.depth,
+            semi_life: SHELF_LIFE_DEFAULT_DAYS,
+            expired: false,
+            vars: NtMemoryVars {
+                significance: essence.significance.clamp(0.0, 1.0),
+                detail: essence.detail.clamp(0.0, 1.0),
+                unlockability: 0.6,
+                emotional_residue: essence.affect.arousal.clamp(0.0, 1.0),
+                consolidation: 0.0,
+                interference: 0.0,
+            },
+            evidence_weight: 1.0,
+            inferred_ratio: 0.0,
+            affect: essence.affect,
+            created_at: now,
+            last_accessed: now,
+            access_count: 0,
+        };
+        let _ = self.state.yunqi.step(&NtYunqiInput::new(
+            "essence",
+            memory.content.clone(),
+            essence.domain.clone(),
+            "essence",
+        ));
+        self.memories.insert(id.clone(), memory);
+        self.update_phase();
+        Ok(id)
     }
 
     /// 记一次**关系事件**（兑现/失约/沉默/赞美/越界/互助/离开）⇒ 底层关系变量漂移。

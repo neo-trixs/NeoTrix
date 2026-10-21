@@ -5,6 +5,9 @@
 //! - 增量：`cargo run -p neotrix --bin nt-train-export -- --incremental`
 //!   （读水位文件，只导新记忆并 append，完事更新水位；cron 可直接调）
 //! - 定点：`... -- --since-ts 1758000000 --append`
+//! - 精华：`... -- --essence <essence.jsonl>`
+//!   （**只**吸收蒸馏后的精华：机制 + 原文引句 + 出处 + 情感 + 意义/细节；
+//!    原始转写会被 `NtEssence::validate` 拒绝 ⇒ 素材进不来，知识进得来）
 //! - 入库：`... -- --ingest models/training/repo_cards.jsonl`
 //!   （crawl_queue 格式 {url,title,content,domain} → 记忆灌入 cocoons，加法合并）
 //! - 熔炼：`cargo run -p neotrix --bin nt-train-export -- --refine`
@@ -111,6 +114,53 @@ fn content_hash(s: &str) -> String {
     let mut h = DefaultHasher::new();
     s.hash(&mut h);
     format!("{:016x}", h.finish())
+}
+
+/// 精华摄入：把**蒸馏后的精华**（机制+情感+出处）落进晶体。
+///
+/// ⛔ 与 `--ingest` 的区别是**硬约束**：
+/// - `--ingest` 吃**原始行**（`{url,title,content,domain}`）⇒ 整块原文进晶体；
+/// - `--essence` 只吃**精华记录**（`NtEssence`）⇒ 必须有机制、原文引句、出处、
+///   情感标注、意义/细节；且正文长度受限 ⇒ **原始转写进不来**。
+///   ⇒ 「吸收到晶体的只能是蒸馏后的精华」由 `NtEssence::validate` 强制。
+fn ingest_essence(path: &std::path::Path) {
+    use neotrix::l5_cognition::nt_crystal_core::nt_essence::NtEssence;
+
+    let data = std::fs::read_to_string(path).expect("read essence jsonl");
+    let store = CocoonStore::load();
+    let mut consciousness = CrystalConsciousness::new("Essence");
+    store.sync_to_consciousness(&mut consciousness);
+
+    let mut ok = 0usize;
+    let mut rejected = 0usize;
+    for (i, line) in data.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let essence: NtEssence = match serde_json::from_str(line) {
+            Ok(e) => e,
+            Err(e) => {
+                eprintln!("[essence] 行 {} 解析失败: {}", i + 1, e);
+                rejected += 1;
+                continue;
+            }
+        };
+        match consciousness.absorb_essence(&essence) {
+            Ok(_) => ok += 1,
+            Err(e) => {
+                eprintln!("[essence] 拒绝《{}》: {}", essence.title, e);
+                rejected += 1;
+            }
+        }
+    }
+    eprintln!("[essence] 吸收 {ok} 条 / 拒绝 {rejected} 条");
+    if ok > 0 {
+        let mut store = CocoonStore::load();
+        store.sync_from_consciousness(&consciousness);
+        store.save().expect("save cocoons");
+        eprintln!("[essence] 茧已落盘");
+    }
 }
 
 /// 熔炼：knowledge.db → 晶体核心全链路（觉醒→镜像→进化→巩固→双落盘）。
@@ -270,6 +320,16 @@ fn main() {
             .and_then(|w| w[1].parse().ok())
             .unwrap_or(50usize);
         timeline_crystal(limit);
+        return;
+    }
+    // 精华摄入模式优先：只吃蒸馏后的精华（原始素材进不来）
+    if let Some(pos) = args.iter().position(|a| a == "--essence") {
+        let file = args.get(pos + 1).cloned().unwrap_or_default();
+        if file.is_empty() {
+            eprintln!("[essence] usage: --essence <essence.jsonl>");
+            std::process::exit(2);
+        }
+        ingest_essence(&std::path::PathBuf::from(file));
         return;
     }
     // 入库模式优先：不碰导出逻辑
