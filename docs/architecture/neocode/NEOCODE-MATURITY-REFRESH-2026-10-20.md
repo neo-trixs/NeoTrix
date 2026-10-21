@@ -37,13 +37,26 @@
 
 ### 1.1 规模与测试
 
-| 面 | 文件 | 行数 | `#[test]` |
+> ⚠️ **2026-10-21（裁决 A2）：本节读数改为「门给出」，本表**不再手工维护**。**
+> 手工读数**必然漂移** —— 2026-10-21 实测：本节旧值与代码的差已达
+> `rules` +184 行/+5 测、`neocodex` +228 行/+9 测、`tui` +74 行/+1 测（**全部为变大**＝有人在加代码），
+> 且 `neocodex` 那一格的旧值**在其自身快照提交上复算不出来**（疑为当日未提交工作树态 ⇒ 口径不可复原）。
+> ⇒ 现由**读数门**持有这些数：判据体 `plugins/scripts/ops/nt_neocode_readout.py` ＋ 薄壳
+> `plugins/scripts/check-neocode-readout.sh` ＋ 基线 `plugins/scripts/neocode-readout-baseline.txt`
+> （逐域一行：`<域键>\t<文件数>\t<行数>\t<测试数>`；⛔ 不用计数，理由同 `unwrap-baseline.txt:5`）。
+> **复跑**：`bash plugins/scripts/check-neocode-readout.sh`（⚠️ 读**工作树** ⇒ 共享工作树多窗并行时
+> 读数含他窗未提交 WIP ⇒ **基线必须取干净检出**）；门红了 ⇒ 核过漂移后 `--update-baseline` ＋ 同步本节。
+> 域清单唯一定义处 = 判据体的 `DOMAINS`（基线只存域键与三个数，不存路径 ⇒ 路径不两处各写一份）。
+
+| 面（域键） | 文件 | 行数 | 测试属性 |
 |---|---:|---:|---:|
-| `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/` | 22 | 5,422 | 69 |
-| `crates/nt-neocode-rules/`（42 能力模块） | 43 | 16,676 | **489** |
-| `neotrix-core/src/bin/nt_neocode.rs`（**21** 个 `cmd_*` 子命令） | 1 | 4,515 | — |
-| `neotrix-core/src/l1_action/nt_tui_app.rs`（TUI 宿主，13 条 slash 命令） | 1 | 6,537 | — |
-| **合计（neocode 域）** | **67** | **33,150** | **558** |
+| `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/` | 22 | 5,650 | 78 |
+| `crates/nt-neocode-rules/src`（能力模块） | 43 | 16,860 | **494** |
+| `neotrix-core/src/bin/nt_neocode.rs` | 1 | 4,515 | 74 |
+| `neotrix-core/src/l1_action/nt_tui_app.rs`（TUI 宿主） | 1 | 6,611 | 108 |
+| **合计（neocode 域）** | **67** | **38,636** | **754** |
+
+（上表为 **2026-10-21 干净检出 @HEAD 的快照**；⚠️ **以门为准** ⇒ 本表只作阅读便利，改代码后以门输出为准。）
 
 - 域内 `nt-unwired-spec`（未接线规格）标记：**仅 2 处**（`nt_io_neocodex/agent/nt_agent_types.rs`）
   ⇒ 对照全仓 190 处 ⇒ **neocode 域几乎不存在「声明了但没人用」的规格**。

@@ -1,0 +1,24 @@
+# neocode 能力面读数基线（逐域一行清单；不用计数）
+#
+# 用途：neocode 能力面读数门（plugins/scripts/ops/nt_neocode_readout.py）
+#       逐域逐字段比对；任一字段不同即判红（漂移）。
+# 格式：<域键> TAB <文件数> TAB <行数> TAB <测试数>
+# 口径：文件数 = 该域下 .rs 文件数（目录域递归含子目录）
+#       行数   = wc -l 口径（换行符计数）
+#       测试数 = #[test] 与 #[tokio::test] 属性出现次数之和
+# 域清单唯一定义处 = plugins/scripts/ops/nt_neocode_readout.py 的 DOMAINS
+#                    （基线只存域键与三个数，不存路径）
+# 初值来源：docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md 第 1.1 节
+#           （2026-10-20 12:1x-14:2x 实测快照）
+#           两个单文件域的测试数该节留空，取同快照提交 0434c4288 的实测值补录。
+# 已知口径差：nt_io_neocodex 域该节记 5,422 行 / 69 个测试，
+#           同快照提交 0434c4288 的实测是 5,378 行 / 71 个测试属性
+#           （67 个 #[test] + 4 个 #[tokio::test]）=> 该格疑为当日未提交工作树态，
+#           口径不可复原；方向仍为变大。
+# 更新方式：核过漂移后跑 --update-baseline（请同时同步更新文档第 1.1 节）。
+# 值变小 = 代码或测试被删（更值得看一眼）；值变大 = 新增了代码或测试。
+
+crates/nt-neocode-rules/src	43	16860	494
+neotrix-core/src/l1_action/nt_io/nt_io_neocodex	22	5650	78
+neotrix-core/src/bin/nt_neocode.rs	1	4515	74
+neotrix-core/src/l1_action/nt_tui_app.rs	1	6611	108
