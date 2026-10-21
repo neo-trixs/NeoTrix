@@ -323,6 +323,24 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   失败日志留证：`$TMPDIR/opencode/nt_r3_verify_linkfail.log`。
   ⇒ 复跑建议用别窗的 `bash plugins/scripts/ops/nt_test_lib.sh`（单 job、关增量、
   `--test-threads=1`）＋ **机器空闲时**跑（内存余量 >30%），链接才不会被杀。
+- **第二次复算（机器空闲后重试）的实测状态**：仍在 codegen（`rustc` 累计 CPU 5:56 /
+  墙钟 1:08 ⇒ 只拿到 **~9% CPU**，因别窗构建仍在抢机器）⇒ 本机全量编译需要数小时。
+  ⇒ 按 AGENTS.md「**CI 承担全量**（ci.yml 的 test job 已跑 `cargo test --lib -p neotrix`）
+  ⇒ 本机不必硬扛全量」，**本窗以「类型检查已过 ＋ 单测交 CI」收口**，不把「跑不完」
+  说成「跑过」。
+  - 验证作业**自带 2 小时自 expiry**：超过 2h 仍未出结果 ⇒ runner 主动删掉**自己那条
+    cron 行** ⇒ 不留永久全局痕迹。
+  - 产物路径：日志 `$TMPDIR/opencode/nt_r3_verify.log`、完成标记
+    `$TMPDIR/opencode/nt_r3_verify.done`、起算时间 `$TMPDIR/opencode/nt_r3_verify.start`。
+  - ⛔ **本窗遗留的全局痕迹**（必须由接手方清）：`crontab` 里那行
+    `* * * * * /bin/zsh $TMPDIR/opencode/nt_r3_verify_runner.sh`（自 expiry 会删，
+    但**别等它**：接手方读完日志后请直接 `crontab -l | grep -v nt_r3_verify | crontab -`）。
+  - ⛔ **遗留的 worktree ＋ target**（本窗自建，验证用）：`$TMPDIR/nt_r3_verify2`
+    （干净检出 `f51f26687` ＋ 本窗 5 个文件）＋ `$TMPDIR/nt_r3_target`（约 2 G 构建产物）。
+    清理口径（⛔ 不手删 worktree）：先 `git -C $TMPDIR/nt_r3_verify2 checkout -- .`
+    还原那 5 个文件（内容与主树一致，无丢失）⇒ 再
+    `sh plugins/scripts/ops/nt_worktree_prune_one.sh "$TMPDIR/nt_r3_verify2" --now`
+    ⇒ 产物目录 `$TMPDIR/nt_r3_target` 可直接删（纯构建产物）。
 
 ## 10. 本轮 worktree 与清理
 
