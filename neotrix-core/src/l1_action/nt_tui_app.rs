@@ -528,10 +528,12 @@ pub enum NtSlash {
 /// `is_skill_gesture` 以「不在本表 ⇒ `/名` 即技能手势」判定，故本表与
 /// [`dispatch_slash`] 的 arm **必须同步**——`test_slash_commands_table_sync`
 /// 逐项锁定（漏一即红）；help 文案同步见 `test_help_covers_all_slash_variants`。
-pub const SLASH_COMMANDS: &[&str] = &[
-    "/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "/checkpoint", "/resume",
-    "/skills", "/img", "/gallery", "/vim",
-];
+///
+///  2026-10-21：表体**迁到** `nt_neocode_rules::UI_COMMANDS`（规则 crate 持有），
+/// 本处只做**引用** ⇒ 与 `nt_neocode_gate` 的分类器共用同一份表 ⇒
+/// 此前「TUI 一份 ＋ 规则侧测试夹具一份（且已陈旧，含 TUI 没有的 `/new` `/compact`）」
+/// 的**两份表漂移**结构上消失（依赖方向：`neotrix-core` → `nt-neocode-rules`，正确）。
+pub const SLASH_COMMANDS: &[&str] = nt_neocode_rules::UI_COMMANDS;
 
 /// 纯函数：`/` 行分发（未知命令回 Unknown，App 层提示）。
 pub fn dispatch_slash(line: &str) -> NtSlash {

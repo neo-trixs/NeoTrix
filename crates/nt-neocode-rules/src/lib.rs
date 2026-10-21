@@ -126,7 +126,7 @@ pub use nt_neocode_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BY
 pub use nt_neocode_held::HeldQueue;
 pub use nt_neocode_gate::{
     describe, is_command, is_skill_gesture, preview_rewind, rewind_boundary, Delivery, Key,
-    RewindPreview, SteerKind,
+    RewindPreview, SteerKind, UI_COMMANDS,
 };
 pub use nt_neocode_esc::{
     esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,

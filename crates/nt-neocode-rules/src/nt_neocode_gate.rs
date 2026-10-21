@@ -26,6 +26,34 @@
 // 输入形状判定（纯谓词）
 // ============================================================================
 
+/// 本进程 UI 的 `/` 命令表（**单一事实源**）。
+///
+///  2026-10-21 迁入本模块：此前**两份**命令表并存 ——
+/// `neotrix-core/src/l1_action/nt_tui_app.rs::SLASH_COMMANDS`（13 条，TUI 真实实现）
+/// 与本模块**测试夹具**里的 `UI`（5 条，含 TUI 并不存在的 `/new` `/compact`）⇒ 夹具陈旧。
+/// ⇒ 现由本常量定义，TUI 直接引用（`neotrix-core` 依赖 `nt-neocode-rules` ⇒ 依赖方向正确），
+/// 漂移**结构上不可能**再发生。
+///
+/// 语义：`is_skill_gesture` 以「不在本表 ⇒ `/名` 即技能手势」判定 ⇒ 本表必须与
+/// TUI 的 `dispatch_slash` 分支**逐项一致**（TUI 侧 `test_slash_commands_table_sync` 钉住）。
+///
+///  TUI 尚未实现 `/new` `/compact` ⇒ **不在本表**（不在表 ⇒ 按技能手势处理，与其它未知 `/名` 一致）。
+pub const UI_COMMANDS: &[&str] = &[
+    "/help",
+    "/pool",
+    "/model",
+    "/quit",
+    "/exit",
+    "/clear",
+    "/btw",
+    "/checkpoint",
+    "/resume",
+    "/skills",
+    "/img",
+    "/gallery",
+    "/vim",
+];
+
 /// 是否为 `/` 命令。
 ///
 /// 前导空白容忍（编辑器里用户可能缩进），但**空 `/` 不算命令**
@@ -233,7 +261,29 @@ mod tests {
     use super::*;
 
     /// 本进程的 UI 命令表（真正的 `/` 命令，非 skill 手势）。
-    const UI: &[&str] = &["/help", "/model", "/new", "/compact", "/vim"];
+    ///
+    ///  2026-10-21：不再在测试里**另写一份**（旧夹具含 TUI 并不存在的
+    /// `/new` `/compact` ⇒ 与真实表漂移）⇒ 直接用模块级单一事实源。
+    use super::UI_COMMANDS as UI;
+
+    /// 命令表自身的不变量：每条形如 `/名`（首字符 `/`、长度 > 1、其余为字母数字/`-`/`_`）
+    /// 且**无重复**（重复会让「命令 vs 技能手势」判定出现歧义）。
+    #[test]
+    fn ui_commands_shape_and_uniqueness() {
+        for c in UI_COMMANDS {
+            assert!(c.starts_with('/'), "命令须以 `/` 开头: {c}");
+            assert!(c.len() > 1, "命令须有名字: {c}");
+            assert!(
+                c[1..].chars().all(|ch| ch.is_alphanumeric() || ch == '-' || ch == '_'),
+                "命令名只许字母数字/`-`/`_`: {c}"
+            );
+        }
+        let mut seen = UI_COMMANDS.to_vec();
+        seen.sort_unstable();
+        let total = seen.len();
+        seen.dedup();
+        assert_eq!(seen.len(), total, "命令表不得有重复项: {UI_COMMANDS:?}");
+    }
 
     // ── 输入形状 ───────────────────────────────────────────────────────
 
