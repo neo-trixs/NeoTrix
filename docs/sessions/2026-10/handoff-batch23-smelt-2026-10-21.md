@@ -28,7 +28,7 @@
 - [x] **KB 落账**：`neotrix-experience absorb-node --apply-capability` ⇒ **13 inserted / 2 duplicated / 13 mapped**；SQL 计数对账一致
 - [x] **census**：`docs/architecture/absorption-sources/repos.csv` 新增 **7 仓**（5 仓早已在册，正确跳过）
 - [x] **TODO 台账**：新增 **7 条**（每条带 file:line 证据 + 验收口径）· 退役 **1 条**（`b22-blocked-sources-recheck`，本窗复检完成）· `nt_molt.py --check` **OK（95 条在账，0 违规）**
-- [x] **报告**：`docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md`（239+ 行，核心建议 R1–R7 + 总判断）
+- [x] **报告**：`docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md`（**249 行**，核心建议 R1–R7 + 总判断）
 
 ## 4. 正在改的文件（关键！逐个列）
 
@@ -149,7 +149,7 @@
   - 门自证：`python3 plugins/scripts/ops/check-base-url-guard.py --selftest` → **selftest: 2/2 通过**（含「摘掉守卫调用 ⇒ 判红于 G2」的变异）
   - 落账对账：`sqlite3 ~/.neotrix/knowledge.db "SELECT COUNT(*) ... WHERE url IN (...)"` → **11**（与 CLI 报的 11 inserted 一致；第二批 3 节点另计 2 inserted / 1 duplicated）
   - 任务台账：`nt_molt.py --check` → **OK 95 条**
-  - 报告落盘：`wc -l docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md` → **239**
+  - 报告落盘：`wc -l docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md` → **249**
 - ☐ 时间戳实测 —— `date "+%Y-%m-%d %H:%M:%S"` → **2026-10-21 16:31:42**（§1 用此值）
 - ☐ 三载体对账 —— TODO.yml（95 条，0 违规）· 报告（§5 落账表：KB 13/2、census 7、TODO +7/-1）· 本交接件（§3/§5/§8）三者一致，无「已完成滞留」
 - ☐ 重章 —— 见 §8.6
