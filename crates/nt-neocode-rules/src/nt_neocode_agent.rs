@@ -24,6 +24,20 @@
 //! | scout（子，外部依赖研读） | 只读＋源侧（映射 migrate/source） | `Plan` |
 //! | compaction/title/summary（隐藏系） | 映射 compact/status/notify，不进选择器 | `Standard`＋`hidden` |
 //!
+//! ## D7 接线（deny 即隐藏）
+//!
+//! 两个 helper 是**同一律**的两个面：
+//!
+//! | helper | 输入 | 用途 |
+//! |---|---|---|
+//! | [`visible_tools`] | 名表 | 工具名清单／子 agent 名清单 |
+//! | [`visible_tool_schemas`] | 名＋描述表 | 工具 schema（描述随条目一起消失） |
+//!
+//! deny 命中 ⇒ 条目**整条**消失：名称与描述都不进模型
+//! （描述若留着，模型照样照着描述去尝试调用 ⇒ 隐藏必须连描述一起）。
+//! 子 agent 清单与工具名表**同形同律** ⇒ 复用 [`visible_tools`]，
+//! 不另造第二个同义 helper（两处口径必漂）。
+//!
 //! ## Safety
 //!
 //! 纯数据＋纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
@@ -190,14 +204,32 @@ pub fn builtin_at(idx: u8) -> Option<AgentProfile> {
     builtin_profiles().into_iter().nth(idx as usize)
 }
 
-/// 可见工具表（D7 deny-隐藏统一律的纯 helper）。
+/// 可见名表（D7 deny-隐藏统一律的纯 helper）。
 ///
 /// `denied` 命中的工具/子 agent 从返回表中移除 —— 调用方（Task 描述组装、
 /// 补全菜单）按此表渲染，模型侧零尝试（CL-1 × OC-6 同一律）。
 /// 精确匹配（大小写敏感）；`denied` 为空 ⇒ 原样返回。
+///
+/// 子 agent 清单**复用本函数**（名表与工具名表同形同律，不另造同义件）。
 pub fn visible_tools<'a>(all: &[&'a str], denied: &[&str]) -> Vec<&'a str> {
     all.iter()
         .filter(|t| !denied.contains(t))
+        .copied()
+        .collect()
+}
+
+/// 可见工具 **schema** 表（D7 deny-隐藏统一律的描述侧）。
+///
+/// 元素是 `(名称, 描述)`；`denied` 命中的条目**整条**（含描述）从返回表移除
+/// —— 调用方按此表组装请求，被 deny 的工具**名字与描述都不进模型**
+/// （描述若留着，模型照样照着描述去尝试调用 ⇒ 隐藏必须连描述一起）。
+/// 精确匹配（大小写敏感）；`denied` 为空 ⇒ 原样返回。
+pub fn visible_tool_schemas<'a>(
+    all: &[(&'a str, &'a str)],
+    denied: &[&str],
+) -> Vec<(&'a str, &'a str)> {
+    all.iter()
+        .filter(|entry| !denied.contains(&entry.0))
         .copied()
         .collect()
 }
@@ -263,6 +295,56 @@ mod tests {
         );
         // 大小写敏感：写错即不命中（宁可多露，不许误藏错名）
         assert_eq!(visible_tools(&all, &["Bash"]), vec!["read", "edit", "bash", "general"]);
+    }
+
+    #[test]
+    fn visible_tool_schemas_removes_denied_with_description() {
+        let all = [("read", "读文件"), ("shell", "跑命令"), ("write", "写文件")];
+        // deny 命中 ⇒ 该条**连同描述**一起消失
+        let out = visible_tool_schemas(&all, &["shell"]);
+        assert_eq!(
+            out,
+            vec![("read", "读文件"), ("write", "写文件")],
+            "被 deny 的条目连同描述一起消失"
+        );
+        assert!(
+            !out.iter().any(|(_, desc)| desc.contains("跑命令")),
+            "被 deny 的描述不得留在可见表里（描述留着模型照样会尝试调用）"
+        );
+        // 未命中 ⇒ 原样
+        assert_eq!(
+            visible_tool_schemas(&all, &["grep"]),
+            vec![("read", "读文件"), ("shell", "跑命令"), ("write", "写文件")],
+            "未命中不得误藏"
+        );
+        // deny 列表为空 ⇒ 原样
+        assert_eq!(
+            visible_tool_schemas(&all, &[]),
+            vec![("read", "读文件"), ("shell", "跑命令"), ("write", "写文件")],
+            "deny 列表为空 ⇒ 原样返回"
+        );
+        // 大小写敏感：写错即不命中（宁可多露，不许误藏错名）
+        assert_eq!(
+            visible_tool_schemas(&all, &["Shell"]),
+            vec![("read", "读文件"), ("shell", "跑命令"), ("write", "写文件")],
+            "大小写不同不得命中"
+        );
+    }
+
+    #[test]
+    fn 子agent名表复用visible_tools() {
+        // 子 agent 清单与工具名表同形同律 ⇒ 复用同一 helper（不另造同义件）
+        let agents = ["general", "explore", "scout"];
+        assert_eq!(
+            visible_tools(&agents, &["explore"]),
+            vec!["general", "scout"],
+            "被 deny 的子 agent 不得出现在清单里"
+        );
+        assert_eq!(
+            visible_tools(&agents, &[]),
+            vec!["general", "explore", "scout"],
+            "deny 列表为空 ⇒ 原样返回"
+        );
     }
 
     #[test]

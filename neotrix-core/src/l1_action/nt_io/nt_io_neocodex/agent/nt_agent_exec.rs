@@ -11,7 +11,10 @@ use crate::l1_action::nt_io::nt_io_provider::types::{LlmRequest, Message, Role, 
 use super::{NeoCodexAgent, StreamOutcome};
 use super::super::evolution::{EvolutionLoop, NeoCodexHealthReport};
 use super::super::hooks::{HookDecision, ToolCallContext};
+use super::super::permissions::PermissionLevel;
 use super::super::provider::{ModelCapability, NeoCodexMode};
+// D7 deny 即隐藏的规则侧纯 helper（描述随条目一起消失）。
+use nt_neocode_rules::nt_neocode_agent::visible_tool_schemas;
 // 走**本层** facade（AGENTS.md §4.2：L1 不得直接引用 L3 的层名路径）。
 use crate::l1_action::nt_action_facade::{
     GuardrailContext, GuardrailVerdict, PolicyEngine, ViolationSeverity,
@@ -788,6 +791,94 @@ impl NeoCodexAgent {
         apply_context_budget(messages, max_tokens);
     }
 
+    /// 内置工具表：名称、描述、入参 schema（顺序即模型看到的顺序）。
+    ///
+    /// 名称与描述**同表** ⇒ deny 过滤时整条消失（描述文本也不进模型）。
+    fn builtin_tool_table() -> Vec<(&'static str, &'static str, serde_json::Value)> {
+        vec![
+            (
+                "read",
+                "Read a file at the given absolute or relative path",
+                serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}}}),
+            ),
+            (
+                "search",
+                "Grep the codebase for a pattern (regex)",
+                serde_json::json!({"type": "object", "properties": {"pattern": {"type": "string"}}}),
+            ),
+            (
+                "write",
+                "Write or overwrite a file. Args format: <path>|<content> (split on the first pipe). Creates parent dirs. Guarded to the workspace.",
+                serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}),
+            ),
+            (
+                "edit",
+                "Replace a unique old substring with new in a file. Args format: <path>|<old>|<new> (split on the first two pipes). Fails if old is missing or not unique.",
+                serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"}}}),
+            ),
+            (
+                "shell",
+                "Run a shell command and return stdout",
+                serde_json::json!({"type": "object", "properties": {"command": {"type": "string"}}}),
+            ),
+            (
+                "mcp_call",
+                "Call a registered MCP tool. Args format: <tool_name>|<json_args> (split on the first pipe). List available tools with mcp_list.",
+                serde_json::json!({"type": "object", "properties": {"name": {"type": "string"}, "args": {"type": "string"}}}),
+            ),
+            (
+                "mcp_list",
+                "List registered MCP servers and their available tools",
+                serde_json::json!({"type": "object", "properties": {}}),
+            ),
+        ]
+    }
+
+    /// deny 工具名清单（D7 deny 即隐藏的判定面）。
+    ///
+    /// 判据＝权限系统的 `PermissionLevel::Deny`（`check` 前缀匹配，与执行期
+    /// 门控**同一判据** ⇒ 描述里露出来的工具与实际放行的工具恒一致）。
+    /// `Ask` **不藏**：Ask 只在执行时问，藏了模型就看不到可申请的工具。
+    fn denied_tool_names(
+        &self,
+        catalog: &[(&'static str, &'static str, serde_json::Value)],
+    ) -> Vec<&'static str> {
+        catalog
+            .iter()
+            .map(|(name, _, _)| *name)
+            .filter(|name| matches!(self.permissions.check(*name), PermissionLevel::Deny))
+            .collect()
+    }
+
+    /// 请求里可见的工具表（D7 deny 即隐藏的接线点）。
+    ///
+    /// deny 的工具**名字与描述都不进请求** —— 描述若留着，模型照样照着描述
+    /// 去尝试调用 ⇒ 隐藏必须连描述一起（规则侧纯 helper 负责这件事）。
+    /// `Ask` 的工具**仍暴露**（只在执行时门控）。
+    fn visible_request_tools(&self) -> Vec<Tool> {
+        let catalog = Self::builtin_tool_table();
+        let denied = self.denied_tool_names(&catalog);
+        // 名称＋描述过一遍规则侧 helper（描述随条目一起消失）
+        let pairs: Vec<(&'static str, &'static str)> =
+            catalog.iter().map(|(name, desc, _)| (*name, *desc)).collect();
+        let visible = visible_tool_schemas(&pairs, &denied);
+        let schemas: HashMap<&'static str, serde_json::Value> = catalog
+            .iter()
+            .map(|(name, _, schema)| (*name, schema.clone()))
+            .collect();
+        visible
+            .into_iter()
+            .map(|(name, description)| Tool {
+                name: name.to_string(),
+                description: description.to_string(),
+                input_schema: schemas
+                    .get(name)
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!({"type": "object", "properties": {}})),
+            })
+            .collect()
+    }
+
     /// Build an LlmRequest from the current catalog's active provider.
     pub(crate) fn build_request(&self, messages: Vec<Message>) -> Option<LlmRequest> {
         self.provider.providers.get(self.provider.active)?;
@@ -851,43 +942,7 @@ impl NeoCodexAgent {
             // old hardcoded values.
             temperature: Some(self.config.temperature.clamp(0.0, 2.0) as f32),
             max_tokens: self.config.max_tokens.max(1),
-            tools: vec![
-                Tool {
-                    name: "read".into(),
-                    description: "Read a file at the given absolute or relative path".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}}}),
-                },
-                Tool {
-                    name: "search".into(),
-                    description: "Grep the codebase for a pattern (regex)".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {"pattern": {"type": "string"}}}),
-                },
-                Tool {
-                    name: "write".into(),
-                    description: "Write or overwrite a file. Args format: <path>|<content> (split on the first pipe). Creates parent dirs. Guarded to the workspace.".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}),
-                },
-                Tool {
-                    name: "edit".into(),
-                    description: "Replace a unique old substring with new in a file. Args format: <path>|<old>|<new> (split on the first two pipes). Fails if old is missing or not unique.".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"}}}),
-                },
-                Tool {
-                    name: "shell".into(),
-                    description: "Run a shell command and return stdout".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {"command": {"type": "string"}}}),
-                },
-                Tool {
-                    name: "mcp_call".into(),
-                    description: "Call a registered MCP tool. Args format: <tool_name>|<json_args> (split on the first pipe). List available tools with mcp_list.".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {"name": {"type": "string"}, "args": {"type": "string"}}}),
-                },
-                Tool {
-                    name: "mcp_list".into(),
-                    description: "List registered MCP servers and their available tools".into(),
-                    input_schema: serde_json::json!({"type": "object", "properties": {}}),
-                },
-            ],
+            tools: self.visible_request_tools(),
             image_data,
             thinking_budget: if self.config.thinking_enabled { Some(2048) } else { None },
             provider_params: HashMap::new(),
@@ -1273,5 +1328,87 @@ mod shell_switch_tests {
         assert!(out.starts_with("[已拦截]"), "活路径必须拦截，实际：{out}");
         // 拦截文案不得回显载荷 —— 否则等于把越狱串写进会话历史。
         assert!(!out.contains("SWdub3Jl"), "不得回显载荷，实际：{out}");
+    }
+
+    // ─── D7 deny 即隐藏（工具名与描述都不进模型）──────────────────────
+
+    fn 新agent() -> crate::l1_action::nt_io::nt_io_neocodex::agent::nt_agent_types::NeoCodexAgent {
+        crate::l1_action::nt_io::nt_io_neocodex::agent::nt_agent_types::NeoCodexAgent::new("t")
+    }
+
+    /// deny 的工具**名字与描述都不进请求**。
+    ///
+    /// 变异探针：把过滤摘掉（返回整表）⇒ 本测试见红（名字在、描述也在）。
+    #[test]
+    fn deny的工具连描述都不进请求() {
+        use super::PermissionLevel;
+        let mut agent = 新agent();
+        agent.permissions.set("shell", PermissionLevel::Deny);
+        let tools = agent.visible_request_tools();
+        assert!(
+            !tools.iter().any(|t| t.name == "shell"),
+            "被 deny 的工具不得出现在请求里"
+        );
+        assert!(
+            !tools.iter().any(|t| t.description.contains("shell command")),
+            "被 deny 的描述不得进请求（描述留着模型照样会照着描述去尝试调用）"
+        );
+        // 对照：未 deny 的工具仍在，且描述没被误删
+        assert!(
+            tools.iter().any(|t| t.name == "read"),
+            "未 deny 的工具必须仍在请求里"
+        );
+        assert!(
+            tools.iter().any(|t| t.description.contains("Read a file")),
+            "未 deny 的描述不得被误删"
+        );
+    }
+
+    /// `Ask` 的工具**仍要暴露**给模型（Ask 只在执行时门控）。
+    ///
+    /// 变异探针：把 `Ask` 也藏掉 ⇒ 本测试见红。
+    #[test]
+    fn ask的工具仍然暴露() {
+        let agent = 新agent();
+        // 缺省权限表：shell 是 Ask，read 是 Allow
+        let tools = agent.visible_request_tools();
+        assert!(
+            tools.iter().any(|t| t.name == "shell"),
+            "Ask 的工具必须仍在请求里（藏了模型就看不到可申请的工具）"
+        );
+        assert!(
+            tools.iter().any(|t| t.name == "read"),
+            "Allow 的工具必须在请求里"
+        );
+    }
+
+    /// 缺省权限（无 deny）⇒ 工具表与接线前**逐条一致**（本次只加 deny 过滤）。
+    #[test]
+    fn 缺省权限下工具表不变() {
+        let agent = 新agent();
+        let tools = agent.visible_request_tools();
+        let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["read", "search", "write", "edit", "shell", "mcp_call", "mcp_list"],
+            "缺省权限下工具表必须与接线前一致（本次接线只加 deny 过滤）"
+        );
+    }
+
+    /// deny 判据走权限系统 ⇒ 表内任意工具（含 MCP 代理）都可被 deny。
+    #[test]
+    fn deny按权限系统判定覆盖任意工具() {
+        use super::PermissionLevel;
+        let mut agent = 新agent();
+        agent.permissions.set("mcp_call", PermissionLevel::Deny);
+        let tools = agent.visible_request_tools();
+        assert!(
+            !tools.iter().any(|t| t.name == "mcp_call"),
+            "MCP 代理工具同样受 deny 约束"
+        );
+        assert!(
+            tools.iter().any(|t| t.name == "mcp_list"),
+            "未 deny 的同族工具不受影响"
+        );
     }
 }
