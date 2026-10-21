@@ -1693,6 +1693,22 @@
       "read_only": false,
       "when_not": "它**覆盖写** docs/architecture/misc/misc/CODE-TOPOLOGY.md（生成物，改了会被下次重建覆盖 ⇒ 要改判据请改生成器）。维度 7 = 注释装饰符号实测（R-DECOR-1）。",
       "spec": "plugins/scripts/ops/nt_topology.py 顶部文档（维度 1-7 + 精准定位节）"
+    },
+    {
+      "id": "readiness-parity",
+      "query": [
+        "就绪度分",
+        "加权就绪度",
+        "readiness",
+        "功能矩阵打分",
+        "最弱区域",
+        "最弱项"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_readiness_parity.py <matrix.csv> [--fail-under N] [--json]",
+      "kind": "ops",
+      "read_only": true,
+      "when_not": "它只**打分不落判据**：没有矩阵 CSV 就没总分（仓里的样例是演示数据，未逐行核实）⇒ 别把它的输出当现状事实引用；也不提供「必须项未完成即红」的口径（当前只有总分阈值）",
+      "spec": "plugins/scripts/ops/nt_readiness_parity.py 顶部文档（口径：must/should/could=3/2/1、partial=0.5、original=no 整行排除、最弱区域在前、--fail-under 退出码）"
     }
   ],
   "excluded": {
