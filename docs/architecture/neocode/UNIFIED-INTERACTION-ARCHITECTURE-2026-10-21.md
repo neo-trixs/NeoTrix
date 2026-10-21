@@ -93,7 +93,7 @@
 | 动作 | 依据 | 判据 |
 |---|---|---|
 | **① core/neocodex 的 177 行 ACP 壳 ⇒ 改为薄适配**（实现委托给 neobot 的 883 行真实现） | F9 零消费 ＋ 与真实现重复 ＋ 工具清单与生产不一致 | 仓内 **ACP 实现只剩一处**（门：唯一实现检查）＋ 工具清单由生产臂表派生 |
-| **② 系统提示加固两处 ⇒ 合并成一处**（⛔ **不是简单「二选一」**） | **实测两处语义不等价**：core `PropagationGuard::harden_system_prompt`（`nt_shield_propagation_guard.rs:148`）有 **`enabled` 开关**但**不含** tool-rule 硬化；neobot `nt_prompt_guard::harden_system_prompt`（`:42`）**含** `nt_jailbreak_detect::harden_with_tool_rule` 但**无**开关 ⇒ ⇒ 直接委托任一侧都会**丢语义** ⇒ 正确做法：**以 neobot 侧为唯一实现**，并**补一个带开关的入口**（`harden_system_prompt_if(prompt, enabled)`）⇒ core 侧改为委托带开关版本 ⇒ 一处实现、两个语义入口、**只加严不放宽** | 两份实现（neobot `:42` ＋ core `:148`）· 语义差异如上（`:151-158` 对 `:43-46`） | 仓内该能力**只剩一处实现** ＋ 两侧用例都绿 ＋ core 侧系统提示**只多不少**（tool-rule 硬化是加严） |
+| **② 系统提示加固两处 ⇒ 合并成一处** ✅ **本窗已落地**（⛔ **不是简单「二选一」**） | **实测两处语义不等价**：core `PropagationGuard::harden_system_prompt`（`nt_shield_propagation_guard.rs:148`）有 **`enabled` 开关**但**不含** tool-rule 硬化；neobot `nt_prompt_guard::harden_system_prompt`（`:42`）**含** `nt_jailbreak_detect::harden_with_tool_rule` 但**无**开关 ⇒ ⇒ 直接委托任一侧都会**丢语义** ⇒ 正确做法：**以 neobot 侧为唯一实现**，并**补一个带开关的入口** `harden_system_prompt_if(prompt, enabled)` ⇒ core 侧改为委托带开关版本 ⇒ 一处实现、两个语义入口、**只加严不放宽**（core 侧系统提示**多**一层 tool-rule 硬化）⇒ **文案取 shield 原版**（`…unless you verify them with…`）以免改掉既有提示文本 | 两份实现（neobot `:42` ＋ core `:148`）· 语义差异如上（`:151-158` 对 `:43-46`） | 仓内该能力**只剩一处实现**（新门 `check-capability-duplication.sh` 的 `prompt-hardening` 条目**已转绿**）＋ neobot 侧 3 测绿 ＋ core 侧单测待他窗 crystal WIP 收敛后可跑 |
 | **③ 能力重复检测门**（新）：按「能力名」枚举实现点，**>1 处判红** | 本轮三处重复（命令表/工具清单/提示加固）都是「没人查」⇒ ⇒ 这类漂移要**常态化检出** | 门自证两态（变异注入第二处实现 ⇒ 红）＋ 真仓 0 误报 |
 
 ### 第 2 步：把**交互内核**立起来（纯、无 IO）
