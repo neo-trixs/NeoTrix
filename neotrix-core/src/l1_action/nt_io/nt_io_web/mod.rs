@@ -1,4 +1,5 @@
 pub mod api;
+pub mod nt_api_leads;
 pub mod keyframe_motion;
 pub mod server;
 pub mod tiles;
@@ -132,7 +133,8 @@ pub struct AppState {
     ///
     /// 与 `event_bus` 的 `idempotency_key` **不是一回事**：后者是**进程内内存**去重
     /// （不落库、不跨重启）⇒ 满足不了 HTTP 幂等；本项是**落库**的去重表。
-    pub trade_idempotency: Arc<crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore>,
+    pub trade_idempotency:
+        Arc<crate::l1_action::nt_act::nt_act_trade::nt_trade_idempotency::IdempotencyStore>,
     /// 数字人管线 — /ws 文本消息经其情感化回复 (affective interface 生产消费者, R-P36)。
     pub digital_human:
         Arc<Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline>>,

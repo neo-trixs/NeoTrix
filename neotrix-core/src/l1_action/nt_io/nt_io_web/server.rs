@@ -9,7 +9,7 @@ use axum::{
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
-use super::{api, AgentStatus, AppState, SessionInfo};
+use super::{api, nt_api_leads, AgentStatus, AppState, SessionInfo};
 
 const FRONTEND_HTML: &str = include_str!("frontend.html");
 
@@ -696,6 +696,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/trade/dashboard", get(api::trade_dashboard))
         // SIM-68 贸易写子集：POST 端点直接操作 trade_store（core 自持，neobot 网关无法直调）
         .route("/v1/trade/customers", post(api::trade_create_customer))
+        // SIM-72 对话询盘捕获（角色分层 + fail-closed）：未知占比超限 ⇒ 400 且**不写库**。
+        .route(
+            "/v1/trade/leads/conversation",
+            post(nt_api_leads::trade_capture_conversation_lead),
+        )
         .route(
             "/v1/trade/customers/{id}/contacts",
             post(api::trade_add_contact),

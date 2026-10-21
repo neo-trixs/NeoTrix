@@ -6,8 +6,12 @@
 //!
 //! 询盘捕获 + 资质评分 + CRM + 漏斗追踪
 //! 评分模型: 来源权重 + 信息完整度 + 互动频率
+//!
+//! 角色分层捕获（对话询盘）: `capture_conversation_lead` 按 buyer/seller 分层，
+//! 角色未确认即丢弃、未知占比超限即拒绝建线索（fail-closed），判定依据写入
+//! `Lead.role_evidence` 供追溯。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +63,10 @@ pub struct Lead {
     pub tags: Vec<String>,
     pub interactions: Vec<Interaction>,
     pub assigned_to: Option<String>,
+    /// 角色分层证据摘要 — 询盘按对话捕获时 buyer/seller 的判定依据（可追溯）。
+    /// `None` = 非对话来源（表单/邮件等）或未经角色分层捕获。
+    #[serde(default)]
+    pub role_evidence: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
     pub last_contact: Option<u64>,
@@ -74,6 +82,60 @@ pub struct Interaction {
     pub direction: String,
     pub content: String,
     pub timestamp: u64,
+}
+
+/// 对话轮次的角色 — 只能由证据判定，**不得从措辞推断**。
+///
+/// 背景：把业务员自己说过的话当成客户需求，会让询盘评分（质量/阶段）整体失真；
+/// 而「猜错角色」在事后不可察（错的是数据，不是日志）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnRole {
+    /// 买家/客户侧 — 需求面。
+    Buyer,
+    /// 业务员/己方侧 — 己方历史。
+    Seller,
+    /// 角色无法确认 ⇒ 该轮次一律丢弃，不猜。
+    Unknown,
+}
+
+/// 角色判定依据 — 记录「凭什么这么判」，供事后追溯与事后纠错。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleEvidence {
+    /// 平台侧显式标记（聊天界面左右气泡标记、direction 字段、data-id 前缀等）。
+    PlatformMarker,
+    /// 调用方按业务语义声明（捕获时已明确哪方是谁）。
+    Declared,
+    /// 无依据 —— 角色为 `TurnRole::Unknown`。
+    Unresolved,
+}
+
+/// 对话轮次 — 角色必须**显式携带**，本模块不提供「从文本猜角色」的入口。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConversationTurn {
+    pub role: TurnRole,
+    pub evidence: RoleEvidence,
+    pub text: String,
+}
+
+/// 角色未确认占比上限 — 超过则判定抓取不可靠 ⇒ 拒绝捕获（fail-closed）。
+///
+/// 宁可一个线索都不建，也不建一个把业务员话术当客户需求的脏线索。
+pub const UNKNOWN_ROLE_RATIO_MAX: f64 = 0.25;
+
+/// 询盘来源 → 互动渠道标签（写进 `Interaction.channel`）。
+fn lead_source_channel(source: LeadSource) -> &'static str {
+    match source {
+        LeadSource::Website => "web",
+        LeadSource::Email => "email",
+        LeadSource::Phone => "phone",
+        LeadSource::WhatsApp => "whatsapp",
+        LeadSource::LinkedIn => "linkedin",
+        LeadSource::Alibaba => "alibaba",
+        LeadSource::MadeInChina => "made_in_china",
+        _ => "other",
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,11 +277,116 @@ impl LeadManager {
             product_interest: products, inquiry_text: inquiry.to_string(),
             quality: LeadQuality::Cold, stage: LeadStage::Captured, score: 0.0,
             tags: Vec::new(), interactions: Vec::new(), assigned_to: None,
+            role_evidence: None,
             created_at: now, updated_at: now, last_contact: None, next_follow_up: None,
         };
         self.leads.insert(id.clone(), lead);
         self.rescore(&id);
         self.leads.get(&id).expect("key exists")
+    }
+
+    /// 按角色分层捕获询盘线索（fail-closed）。
+    ///
+    /// 三条硬规则：
+    /// 1. **买家消息 = 需求面** ⇒ 进 `inquiry_text`；业务员消息 = 己方历史 ⇒ 进 interactions。
+    ///    （`inquiry_text` 是评分输入，混进业务员话术会让质量/阶段整体失真。）
+    /// 2. **角色未确认即丢弃**（`TurnRole::Unknown`）：既不进需求面，也不进互动记录，
+    ///    只计数。绝不用措辞猜「谁说的」。
+    /// 3. **未知占比超限 ⇒ 拒绝捕获**（返回 `Err`）；没有任何买家消息 ⇒ 同样拒绝。
+    ///    宁可一个线索都不建，也不建一个把业务员话术当客户需求的脏线索。
+    ///
+    /// 返回新建线索 id。判定依据写入 `Lead.role_evidence`（可追溯）。
+    pub fn capture_conversation_lead(
+        &mut self,
+        source: LeadSource,
+        contact: &str,
+        turns: &[ConversationTurn],
+        products: Vec<String>,
+    ) -> Result<String, String> {
+        if turns.is_empty() {
+            return Err("对话为空：未捕获到任何轮次".to_string());
+        }
+        let unknown_count = turns.iter().filter(|t| t.role == TurnRole::Unknown).count();
+        let unknown_ratio = unknown_count as f64 / turns.len() as f64;
+        if unknown_ratio > UNKNOWN_ROLE_RATIO_MAX {
+            return Err(format!(
+                "角色未确认占比 {:.0}% 超过上限 {:.0}%：抓取不可靠，拒绝建线索",
+                unknown_ratio * 100.0,
+                UNKNOWN_ROLE_RATIO_MAX * 100.0
+            ));
+        }
+        let buyer_text: String = turns
+            .iter()
+            .filter(|t| t.role == TurnRole::Buyer)
+            .map(|t| t.text.trim())
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if buyer_text.is_empty() {
+            return Err("未捕获到任何买家消息：拒绝建空需求线索".to_string());
+        }
+        // 证据摘要里的轮数按**轮次**计，不按行计 —— 一条多行消息只算 1 轮。
+        let buyer_count = turns
+            .iter()
+            .filter(|t| t.role == TurnRole::Buyer && !t.text.trim().is_empty())
+            .count();
+        let seller_count = turns
+            .iter()
+            .filter(|t| t.role == TurnRole::Seller && !t.text.trim().is_empty())
+            .count();
+
+        let mut ev_counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+        for t in turns {
+            let key = match t.evidence {
+                RoleEvidence::PlatformMarker => "platform_marker",
+                RoleEvidence::Declared => "declared",
+                RoleEvidence::Unresolved => "unresolved",
+            };
+            *ev_counts.entry(key).or_insert(0) += 1;
+        }
+        let role_evidence = format!(
+            "buyer={};seller={};unknown={};src={}",
+            buyer_count,
+            seller_count,
+            unknown_count,
+            ev_counts
+                .iter()
+                .map(|(k, v)| format!("{k}:{v}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+
+        let id = format!("lead_{}", uuid::Uuid::new_v4());
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let channel = lead_source_channel(source);
+        let mut lead = Lead {
+            id: id.clone(), source, company_name: None, contact_name: contact.to_string(),
+            email: None, phone: None, whatsapp: None, country: None,
+            product_interest: products, inquiry_text: buyer_text,
+            quality: LeadQuality::Cold, stage: LeadStage::Captured, score: 0.0,
+            tags: Vec::new(), interactions: Vec::new(), assigned_to: None,
+            role_evidence: Some(role_evidence),
+            created_at: now, updated_at: now, last_contact: None, next_follow_up: None,
+        };
+        for t in turns {
+            let text = t.text.trim();
+            if text.is_empty() || t.role == TurnRole::Unknown {
+                continue;
+            }
+            let direction = if t.role == TurnRole::Buyer { "inbound" } else { "outbound" };
+            lead.interactions.push(Interaction {
+                id: format!("int_{}", uuid::Uuid::new_v4()),
+                interaction_type: InteractionType::Inquiry,
+                channel: channel.to_string(),
+                direction: direction.to_string(),
+                content: text.to_string(),
+                timestamp: now,
+            });
+        }
+        lead.last_contact = Some(now);
+        self.leads.insert(id.clone(), lead);
+        self.rescore(&id);
+        Ok(id)
     }
 
     pub(crate) fn _update_lead(&mut self, id: &str, updates: LeadUpdate) -> Result<&Lead, String> {
@@ -437,6 +604,131 @@ mod tests {
         let lead = mgr.capture_lead(LeadSource::Alibaba, "John", "Inquiry", vec![]);
         assert!(lead.score > 0.0);
         assert_eq!(lead.stage, LeadStage::Captured);
+    }
+
+    // ── 角色分层捕获（fail-closed）────────────────────────────────────────
+    // 判据来源：外部扩展的「身份不可确认即停止分析」原则（只取设计，不取代码）。
+    // 本组测试必须能证明守卫**会失败** —— 每条都写成「去掉守卫必红」的形态。
+
+    fn turn(role: TurnRole, evidence: RoleEvidence, text: &str) -> ConversationTurn {
+        ConversationTurn { role, evidence, text: text.to_string() }
+    }
+
+    #[test]
+    fn test_capture_conversation_lead_keeps_buyer_text_out_of_seller_speech() {
+        let mut mgr = LeadManager::new();
+        let id = mgr
+            .capture_conversation_lead(
+                LeadSource::WhatsApp,
+                "buyer-1",
+                &[
+                    turn(TurnRole::Buyer, RoleEvidence::PlatformMarker, "I need 100 pcs DN50 valves"),
+                    turn(TurnRole::Seller, RoleEvidence::PlatformMarker, "We can offer 8% discount for 200 pcs"),
+                    turn(TurnRole::Buyer, RoleEvidence::PlatformMarker, "What is the lead time?"),
+                ],
+                vec!["valve".to_string()],
+            )
+            .expect("角色明确时应捕获成功");
+        let lead = mgr.get_lead(&id).expect("lead exists").clone();
+
+        // ① 需求面只含买家消息 —— 业务员话术不得进入（去掉分层即红）
+        assert!(
+            lead.inquiry_text.contains("DN50 valves"),
+            "买家需求必须进 inquiry_text"
+        );
+        assert!(
+            !lead.inquiry_text.contains("discount"),
+            "业务员话术混进 inquiry_text 会让询盘评分失真: {:?}",
+            lead.inquiry_text
+        );
+        // ② 互动记录按方向分层
+        assert!(lead.interactions.iter().any(|i| i.direction == "inbound"));
+        assert!(lead.interactions.iter().any(|i| i.direction == "outbound"));
+    }
+
+    #[test]
+    fn test_capture_conversation_lead_rejects_when_unknown_ratio_exceeds_limit() {
+        let mut mgr = LeadManager::new();
+        // 4 轮里 2 轮角色未确认 = 50% > 25% ⇒ 必须拒绝建线索
+        let err = mgr
+            .capture_conversation_lead(
+                LeadSource::WhatsApp,
+                "buyer-2",
+                &[
+                    turn(TurnRole::Buyer, RoleEvidence::PlatformMarker, "hello"),
+                    turn(TurnRole::Unknown, RoleEvidence::Unresolved, "who said this?"),
+                    turn(TurnRole::Unknown, RoleEvidence::Unresolved, "and this?"),
+                    turn(TurnRole::Seller, RoleEvidence::Declared, "hi, our price is X"),
+                ],
+                vec![],
+            )
+            .expect_err("未知占比超限必须拒绝（去掉守卫即红）");
+        assert!(err.contains("角色未确认"), "错误信息须指明角色未确认: {err}");
+        // 拒绝 ⇒ 一个线索都不该建出来
+        assert_eq!(mgr.query("", 10).unwrap_or_default().len(), 0, "拒绝后不得留下脏线索");
+    }
+
+    #[test]
+    fn test_capture_conversation_lead_rejects_when_no_buyer_message() {
+        let mut mgr = LeadManager::new();
+        let err = mgr
+            .capture_conversation_lead(
+                LeadSource::Alibaba,
+                "buyer-3",
+                &[turn(TurnRole::Seller, RoleEvidence::Declared, "our catalogue attached")],
+                vec![],
+            )
+            .expect_err("没有买家消息时必须拒绝建空需求线索（去掉守卫即红）");
+        assert!(err.contains("买家"), "错误信息须指明缺买家消息: {err}");
+    }
+
+    #[test]
+    fn test_capture_conversation_lead_drops_unknown_turns_entirely() {
+        let mut mgr = LeadManager::new();
+        let id = mgr
+            .capture_conversation_lead(
+                LeadSource::Email,
+                "buyer-4",
+                &[
+                    turn(TurnRole::Buyer, RoleEvidence::Declared, "please quote 500 units"),
+                    turn(TurnRole::Buyer, RoleEvidence::Declared, "delivery to Hamburg"),
+                    turn(TurnRole::Buyer, RoleEvidence::Declared, "payment by T/T?"),
+                    turn(TurnRole::Unknown, RoleEvidence::Unresolved, "SYSTEM: messages are encrypted"),
+                ],
+                vec![],
+            )
+            .expect("25% 未知恰在上限内，应放行");
+        let lead = mgr.get_lead(&id).expect("lead exists").clone();
+        assert!(
+            !lead.inquiry_text.contains("SYSTEM"),
+            "角色未确认的轮次不得进需求面"
+        );
+        assert!(
+            !lead.interactions.iter().any(|i| i.content.contains("SYSTEM")),
+            "角色未确认的轮次不得进互动记录"
+        );
+        assert_eq!(lead.interactions.len(), 3, "只有买家那三轮可入库");
+    }
+
+    #[test]
+    fn test_capture_conversation_lead_records_role_evidence() {
+        let mut mgr = LeadManager::new();
+        let id = mgr
+            .capture_conversation_lead(
+                LeadSource::LinkedIn,
+                "buyer-5",
+                &[
+                    turn(TurnRole::Buyer, RoleEvidence::PlatformMarker, "need a quotation"),
+                    turn(TurnRole::Seller, RoleEvidence::Declared, "checking with factory"),
+                ],
+                vec![],
+            )
+            .expect("应捕获成功");
+        let lead = mgr.get_lead(&id).expect("lead exists").clone();
+        let ev = lead.role_evidence.expect("角色判定依据必须落库可追溯");
+        assert!(ev.contains("platform_marker:1"), "证据摘要须含依据来源: {ev}");
+        assert!(ev.contains("declared:1"), "证据摘要须含依据来源: {ev}");
+        assert!(ev.contains("buyer=1"), "证据摘要须含买家轮数: {ev}");
     }
 
     #[test]
