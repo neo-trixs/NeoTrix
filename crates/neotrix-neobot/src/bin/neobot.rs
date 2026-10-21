@@ -16,7 +16,7 @@
 //! neobot quota --snapshot [--json]     # 额度窗口
 //! neobot routine add --name daily --interval 900 --instruction "..."
 //! neobot routine sweep        # 跑到期例行
-//! neobot skill list / install <dir>
+//! neobot skill list / install <dir> / show <名> [--body]
 //! neobot member add alice --kind human
 //! neobot control take --holder alice
 //! neobot policy drill         # fail-closed 演练
@@ -645,7 +645,17 @@ enum BudgetCmd {
 enum SkillCmd {
     List,
     Install { path: PathBuf },
-    Show { name: String },
+    /// 看技能（默认只印名称/路径/描述）。
+    Show {
+        /// 技能名.
+        name: String,
+        /// 追加打印正文（SKILL.md 去掉 frontmatter 的部分）.
+        #[arg(long, default_value_t = false)]
+        body: bool,
+        /// 正文最多几行（仅 --body 生效；超出时注明总行数与已截断）.
+        #[arg(long, default_value_t = 200)]
+        lines: usize,
+    },
 }
 
 /// 进化环状态（S2 只读面：模式是算出来的，不落库；首改需否决信号，零否决即门关）。
@@ -1076,7 +1086,7 @@ fn real_main() -> Result<(), NtBotError> {
         Cmd::Skill { cmd } => match cmd {
             SkillCmd::List => cmd_skill_list(),
             SkillCmd::Install { path } => cmd_skill_install(&path),
-            SkillCmd::Show { name } => cmd_skill_show(&name),
+            SkillCmd::Show { name, body, lines } => cmd_skill_show(&name, body, lines),
         },
         Cmd::Evolve { cmd } => match cmd {
             EvolveCmd::Status => cmd_evolve_status(),
@@ -3387,7 +3397,11 @@ fn cmd_evolve_feedback() -> Result<(), NtBotError> {
 }
 
 /// `neobot skill show <name>` — 显示技能详情（名称/路径/描述）。
-fn cmd_skill_show(name: &str) -> Result<(), NtBotError> {
+///
+/// `--body` 追加打印正文（SKILL.md 去掉 frontmatter 的部分），默认最多 200 行；
+/// 超出时正文末尾注明总行数与「已截断」。正文不进索引（常驻上下文只留
+/// 名称与描述），细则按需现取。
+fn cmd_skill_show(name: &str, body: bool, lines: usize) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let (skills, _) = neotrix_neobot::nt_skills::scan_skills(&cfg.data_dir);
     let Some(skill) = skills.iter().find(|s| s.name == name) else {
@@ -3396,6 +3410,14 @@ fn cmd_skill_show(name: &str) -> Result<(), NtBotError> {
     println!("name: {}", skill.name);
     println!("path: {}", skill.path.to_string_lossy());
     println!("desc: {}", skill.description);
+    if body {
+        let text = neotrix_neobot::nt_skills::skill_body(&skill.path, lines)?;
+        println!();
+        print!("{text}");
+        if !text.ends_with('\n') {
+            println!();
+        }
+    }
     Ok(())
 }
 
