@@ -1383,3 +1383,113 @@ C 渲染/编码器 · D 环境/真机 · E 上游吸收 · F 架构决策）× 4
 2. **bash 会把 `$VAR` 后面的多字节字符吞进变量名** ⇒ `echo "基线 $BASELINE｜…"` 报
    `BASELINE?: unbound variable` ⇒ 一律写 **`${VAR}`**（CJK 标点紧跟变量名时必踩）。
 ⇒ ⇒ 两坑都由**自证夹具**当场抓住（不是靠肉眼）⇒ 又一次印证「新门先证明自己会失败」的价值。
+
+
+---
+
+## §23 「按推荐执行」第三轮：clippy 棘轮门成体 ＋ 规则 crate 净身入 CI 硬腿（2026-10-21 14:09）
+
+### 23.1 三笔提交（归属已用 `git show --name-only` ＋ `git log -S` 自查）
+
+| 提交 | 内容 | 关键判据（实测值） |
+|---|---|---|
+| `6f4e29cb8` | clippy 棘轮门成体（判据体＋壳＋基线）＋ 规则 crate 20 条存量清零 ＋ **两条 CI clippy 腿纳入 `nt-neocode-rules`** ＋ 两份施工单入库 | `cargo clippy --no-deps -p nt-neocode-rules --lib` ⇒ **0 告警**；`cargo test -p nt-neocode-rules --lib` ⇒ **494 passed / 0 failed**；CI 确切命令 `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p nt-neocode-rules --lib` ⇒ **rc=0 / 0 告警**（含 path 依赖 `nt-term-viz` 一并编） |
+| `070eea34e` | 裁决书 **B3-1 / B3-3 两条前提勘误**（实测复核，不删原判）＋ TODO 蜕皮（退场 1 条、`total_items` 85→84、`nt_molt.py --check` ⇒ OK） | 见 §23.3 |
+| `61201a692` | 读数基线**按干净检出重记** ＋ 成熟度文档 §1.1 同步（含合计行勘误） | 干净检出 @`61201a692`：`check-neocode-readout.sh --strict` ⇒ **rc=0 / 漂移 0**；`check-clippy-baseline.sh --strict` ⇒ **rc=0 / crates=1 / new=0** |
+
+### 23.2 门的三个真缺陷（本轮实测抓到，非推演）
+
+1. **采集路径必崩**：判据体 `nt_clippy_baseline.py` 的 argparse **缺 `--all-targets`**，而采集处读 `args.all_targets`
+   ⇒ 真实采集必然 `AttributeError` ⇒ 门只能跑 `--selftest`/`--list` ⇒ **形同虚设**。
+   （子会话在并行迭代中自行补上；我一度重复添加触发 argparse 冲突，已撤回自己的那份。）
+2. **作用域退化成永绿**：原设计作用域＝**全仓所有 crate** ⇒ 实跑去编 core ⇒ 紧机器上 OOM ⇒ 门跑不动；
+   更险的是**位点清零后作用域退化为空 ⇒ 门永绿**（结构上不可能失败）。
+   ⇒ 改法：基线新增 `# scope:` 行，把**棘轮范围**与**位点清单**分开记 ⇒ 按 scope 判定；
+   **scope 缺失 ⇒ 退出码 2**（不猜、不当绿）⇒ 新增自证两态：「scope 缺失 ⇒ 退 2」
+   ＋「空存量基线 + 新增 1 条 ⇒ 仍判红（rc=1，棘轮活着）」⇒ `--selftest` **12 态全绿**。
+3. **判据体与装饰纪律**：`nt_clippy_baseline.py` 原有 6 处装饰符号 ⇒ 装饰噪声门会记为**新增**
+   （该文件不在存量清单）⇒ 已清（`nt-no-star-noise.sh` 复跑：本窗文件不在 FAIL 名单；
+   门整体仍红是**他窗 21 个文件**的既有欠账）。
+
+### 23.3 两条裁决前提的勘误（自己复核后才写回，不采信转述）
+
+| 条目 | 原判 | 实测 | 处理 |
+|---|---|---|---|
+| **B3-1** | 「复制 `PermissionLevel` 会撞 `ops/nt_topology.py:217 audit_dup_types`」 | `nt_topology.py` 在 `.github/workflows/` 引用数 **0**（**不在 CI**）；`nt_dup_types.py` 只扫 `neotrix-core/src`（:40）⇒ **看不见 `crates/`** ⇒ 复制进 rules crate 连「被测量」都不会发生 | 结论「不复制」**不变**，理由改为：不造第二套 SSOT ＋ 可测重复债（同构组 145→146） |
+| **B3-3** | 「表内末胜依赖书写序 ⇒ `deny.sort()` 已使语义漂移」 | `evaluate_slices` 只用 `last_hit(...).is_some()`（`nt_neocode_permission.rs:339-355`）⇒ **表内顺序当前不影响裁决**；「末胜」只存在于函数注释的承诺里 | 结论「不得依赖落盘序」**不变**，理由改为**前瞻性约束**（若将来真按末胜实现，`deny.sort()` 即改语义） |
+
+### 24 在飞与未验证项（交棒清单）
+
+1. ⛔ **core lib 编译验证仍无 rc**：`cargo check -p neotrix --lib` 在干净 worktree 跑了 1h20m 未出
+   ⇒ 「提示加固合并」的 **core 侧**只有部分证据（neobot 3 测绿 ＋ 重复门条目转绿）
+   ⇒ ⇒ **不宣称已验证通过**。复跑命令：`cargo check -p neotrix --lib`（**须独占窗口**）。
+2. **其余 15 个 workspace crate 的 clippy 净身入腿**（16 个里已完成 1 个）：顺序＝**先净身再入腿**；
+   门的采集口径仍 `--lib`（`--all-targets` 已可用但未启用 ⇒ `bin/nt_neocode.rs` 4000+ 行仍无人看）。
+3. **dsh 批次 1**：施工单已入库（`docs/plans/2026-10-21-dsh-tui-batch1-construction-sheet.md`）⇒
+   今日可接 **#6 / #16-17 / #20**（有真实生产臂）；**#134** 缺上游同面（只能熔炼为帮助文案分段）；
+   **#196/199/200/202 建议整条推迟**（仓内无交互式轨迹场景，且该模块既有 4 个零消费函数 ⇒ 先落纯函数只会再添 F9 债务）。
+   ⇒ 接线位置在 core 侧（TUI 按键处理分支）⇒ 须**独占窗口**。
+4. **deny 源合一（B3）**：施工单已入库（`docs/plans/2026-10-21-neocode-deny-source-merge-plan.md`，539 行）
+   ⇒ 六步里步 1（枚举下沉）与步 4/5（core 侧接线）都要动 core ⇒ 须**独占窗口**；
+   ⛔ 施工单列出的风险点要照做：映射漏项 ⇒ **不放行**；`Ask` 暴露面照旧暴露、执行期问。
+5. **SSRF 最小闭环**：`neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/` 9 个文件他窗 WIP ⇒ 不代改
+   （TODO `neocode-provider-ssrf-guard`）。
+6. **贸易落库面**：`nt_trade_store.rs` / `nt_trade_pipeline.rs` 仍他窗 WIP ⇒ 等 clean（施工单已备：
+   `docs/plans/2026-10-20-trade-persistence-layer-plan.md`）。
+
+### §25 收工自查
+
+**25.1 worktree 去向**
+
+```
+$ sh plugins/scripts/ops/nt_worktree_gate.sh check     # rc=4
+[worktree-gate] worktree=5 个 | 合计 6740M | target 占 32M
+[worktree-gate] 带未提交改动: 3 个 | 近3h有改动: 4 个
+[worktree-gate] ⛔ 3 个 worktree 的未提交改动不在任何提交里：
+[worktree-gate]      ⛔ /private/var/.../T/nt_p1_verify
+[worktree-gate]      ⛔ /private/var/.../T/opencode/nt_pet_verify
+[worktree-gate]      ⛔ /private/var/.../T/opencode/nt_v3_verify
+[worktree-gate] 💾 兜底 patch 存量：20 个 / 26M
+```
+
+本窗新建的 worktree **两个，均已定向回收**（用 `prune-one`，不碰他窗）：
+
+| worktree | 用途 | 去向 |
+|---|---|---|
+| `.worktrees/meta-gate-2026-10-21` | 干净检出上跑元门 `check-gate-satisfiable.sh` | 已 `prune-one --now` 移除（dirty=0） |
+| `.worktrees/readout-2026-10-21` | 干净检出上重记读数基线 ＋ 复验两道门 | 收工前 `prune-one --now` 移除 |
+
+⇒ ⛔ 那 3 个带未提交改动的 worktree **不是本窗开的** ⇒ 不动（门要求先 patch 兜底，归属窗自决）。
+
+**25.2 未提交改动的去向**
+
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| `crates/nt-neocode-rules/src/*.rs`（15 个） | 20 条 clippy 存量清零 | ☐ 已提交（`6f4e29cb8`） |
+| `plugins/scripts/ops/nt_clippy_baseline.py` ＋ `check-clippy-baseline.sh` ＋ `clippy-baseline.txt` | 棘轮门成体（含作用域机制） | ☐ 已提交（`6f4e29cb8`） |
+| `.github/workflows/lint.yml` ＋ `ci.yml` | 两条 clippy 腿纳入规则 crate | ☐ 已提交（`6f4e29cb8`） |
+| `docs/plans/2026-10-21-dsh-tui-batch1-construction-sheet.md` ＋ `docs/plans/2026-10-21-neocode-deny-source-merge-plan.md` | 两份施工单 | ☐ 已提交（`6f4e29cb8`） |
+| `docs/architecture/neocode/NEOCODE-ADJUDICATION-2026-10-21.md` | B3-1/B3-3 勘误 | ☐ 已提交（`070eea34e`） |
+| `TODO.yml` | 退场 1 条 ＋ 更新 1 条 ＋ `total_items` 85→84 | ☐ 已提交（`070eea34e`） |
+| `plugins/scripts/neocode-readout-baseline.txt` ＋ `docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md` | 基线重记 ＋ §1.1 同步 ＋ 合计行勘误 | ☐ 已提交（`61201a692`） |
+| `crates/nt-neocode-rules/src/nt_neocode_markdown.rs` | 他窗 emoji 剥离 WIP | ☐ **明确不动**（非本窗改动 ⇒ 未纳入任何提交） |
+
+**25.3 门状态**
+
+- `nt_worktree_gate.sh check` 的 exit code：**4**（他窗 3 个 worktree 带未提交改动 ＋ 主树 318 处未提交 ⇒ 非本窗引入）。
+- 本窗改过 `.rs` ⇒ `nt_lock_audit.py` **已重跑**：`[lock-audit] 扫描 neotrix-core/src — 可疑 0 处`（rc=0）。
+- 本窗**未**跑 `cargo xl` / `cargo check -p neotrix --lib`（机器紧：实测同时有 6 个 cargo/rustc 在跑；
+  `nt_mem_gate.sh` 报 OPEN 但 avail≈3GB）⇒ ⇒ **core 侧无编译验证**，见 §24 第 1 条。
+- 本窗自跑且绿的门（干净检出 @`61201a692` 实测）：`check-clippy-baseline.sh --strict` rc=0 ·
+  `check-neocode-readout.sh --strict` rc=0 · `check-gate-satisfiable.sh` 中我的门 **Q2=0 Q1=0**（Q1/Q2 语义＝
+  「当前是否绿」＋「登记表 selftest 是否绿」⇒ 两项皆 0 即**绿被证**）·
+  `nt-no-star-noise.sh` 本窗文件不在 FAIL 名单 · `nt_molt.py --check` OK（84 条在账）。
+- 元门 `check-gate-satisfiable.sh` 整轮**未跑完**（280s 超时，脚本逐门流式输出）⇒ 只能证明**我的门那一行**。
+
+**25.4 记录硬核验**
+
+- ☐ 关键动作当轮硬验：三个提交号均用 `git show --name-only` 核对过文件清单（`6f4e29cb8` 22 个、
+  `070eea34e` 2 个、`61201a692` 2 个 ⇒ 全部等于我声明的清单）⇒ 另用 `git log -S` 核对改动归属。
+- ☐ 时间戳实测：本节标题时间取自 `date "+%Y-%m-%d %H:%M"`（不凭印象）。
+- ☐ 三载体对账：TODO.yml（`nt_molt.py --check` ⇒ 84 条）· session 工单（§24 六项）· 本交接件状态表 ⇒ 无「已完成滞留」。
+- ☐ 重章：本件写完即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0。
