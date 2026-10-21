@@ -92,6 +92,14 @@ QUOTED_LAYER = re.compile(
     r"|cognition|conscious|self|capability|autonomic))[\"']"
 )
 
+# 判据 C：**键位**上的层名（`=>` match 分支 / `:` 字典键）
+# ⛔ 刻意**不认** `,`（路径片段如 `os.path.join(..., "l1_action", ...)` 长得一模一样
+#    ⇒ 认了就是假红；实测现网认 `,` 会命中 2 处纯路径引用）
+KEYPOS_LAYER = re.compile(
+    r"[\"'](l[0-6]_(?:substrate|action|perception|embodiment|emotion|cognition|meta))"
+    r"[\"'](?=\s*(?:=>|:))"
+)
+
 # 只扫代码与数据（散文不算）
 CODE_EXT = (".rs", ".json", ".py", ".sh", ".mjs")
 SKIP_DIRS = {
@@ -171,6 +179,17 @@ def scan_text(text, rel):
                     continue
                 findings.append((rel, i, m.group(0), "抽象层旧写法(代码面)"))
 
+        # 判据 C：层名出现在**键位**（`=>` / `:`）⇒ 自建匹配表的强信号
+        #   （判据 B 只在**单文件**内计数 ⇒ 一份清单被拆到多个文件、每文件只 1 个
+        #    层名时会漏网；键位是跨文件都成立的信号）
+        # ⛔ 覆盖面**故意窄**：只认键位，不认 `,`（路径片段无法与真清单区分）。
+        #    「每个文件只放 1 个层名」的拆法因此**仍漏** ⇒ 宁可漏，不可假红。
+        if not in_test and rel not in canon and rel not in LEGACY_MAP_SITES:
+            for m in KEYPOS_LAYER.finditer(line):
+                if in_comment(line, m.start()):
+                    continue
+                findings.append((rel, i, m.group(1), "层名在键位(疑似自建清单)"))
+
     # 判据 B：自建一份层名清单
     if (rel not in canon and rel not in LEGACY_MAP_SITES
             and len(distinct) >= MIN_LAYER_NAMES):
@@ -239,6 +258,27 @@ def selftest():
     # 活态：清理后 ⇒ 不再判红
     fixed = "    match s { _ => 9 }\n"
     expect("清理后不判红", not scan_text(fixed, other_rel))
+
+    # ⑲ 死态【判据 C】：层名在**键位**（`=>` / `:`）⇒ 判红（自建匹配表）
+    dead_c = '    match s { "l1_action" => 1, _ => 9 }\n'
+    expect("键位判红",
+           any(x[3] == "层名在键位(疑似自建清单)" for x in scan_text(dead_c, other_rel)))
+
+    # ⑳ 活态【判据 C】：**路径片段**长得像清单但不是清单 ⇒ 不得判红
+    #     （实测现网有 2 处纯路径引用：`os.path.join(..., "l1_action", ...)`）
+    path_frag = '    p = os.path.join("neotrix-core", "src", "l1_action", "x.rs");\n'
+    expect("路径片段不判红",
+           not any(x[3] == "层名在键位(疑似自建清单)" for x in scan_text(path_frag, other_rel)))
+
+    # ㉑ 活态【判据 C】：正典定义处即使用键位 ⇒ 不判红
+    canon_key = '    ("l0_substrate", ArchLayer::L0Substrate),\n'
+    expect("正典处键位不判红",
+           not any(x[3] == "层名在键位(疑似自建清单)" for x in scan_text(canon_key, rev_rel)))
+
+    # ㉒ 活态【判据 C】：注释里提到键位形态 ⇒ 不判红
+    comment_key = '    // 形如 "l1_action" => 1 的写法应被判红\n'
+    expect("注释里的键位不判红",
+           not any(x[3] == "层名在键位(疑似自建清单)" for x in scan_text(comment_key, other_rel)))
 
     if fails:
         print("selftest FAIL: %s" % ", ".join(fails))

@@ -43,10 +43,13 @@ Rust/Shell/MJS 用状态机扫描器，同样不靠正则猜。
 """
 import argparse
 import ast
+import contextlib
 import io
 import os
 import re
+import shutil
 import sys
+import tempfile
 import tokenize
 
 # ── 装饰符号表 ────────────────────────────────────────────────────
@@ -566,6 +569,31 @@ def iter_code_files(root, exts=None):
             yield p
 
 
+def load_baseline(baseline):
+    """读存量清单 ⇒ {相对路径: 登记处数}。
+
+    格式：每行 `<相对路径>\t<剩余处数>[\t<说明>]`，`#` 开头为注释行。
+    解析必须与**写入口径一致** ⇒ 抽成共用函数。
+    （曾因读写两处各写一遍而漂移：写侧全量重建、读侧按旧格式解析 ⇒ 口径不一致。）
+    """
+    allowed = {}
+    if not baseline or not os.path.exists(baseline):
+        return allowed
+    with open(baseline, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split("\t", 1)
+            path = os.path.normpath(parts[0].strip())
+            try:
+                n = int(parts[1].strip().split("\t", 1)[0])
+            except (IndexError, ValueError):
+                n = 0
+            allowed[path] = n
+    return allowed
+
+
 def scan(root, exts=None, verbose=True, baseline=None):
     """只读扫描：返回**硬违规** [(path, line, char)] 列表。
 
@@ -577,20 +605,7 @@ def scan(root, exts=None, verbose=True, baseline=None):
       - 清单只登记**确实还有**违规的文件 ⇒ 清理完自动消失 ⇒ 单调收缩。
     """
     findings = []
-    allowed = {}
-    if baseline and os.path.exists(baseline):
-        with open(baseline, encoding="utf-8") as f:
-            for line in f:
-                line = line.split("#", 1)[0].strip()
-                if not line:
-                    continue
-                parts = line.split("\t", 1)
-                path = os.path.normpath(parts[0].strip())
-                try:
-                    n = int(parts[1].strip().split("\t", 1)[0])
-                except (IndexError, ValueError):
-                    n = 0
-                allowed[path] = n
+    allowed = load_baseline(baseline)
     for p in iter_code_files(root, exts):
         try:
             text = open(p, encoding="utf-8").read()
@@ -606,6 +621,7 @@ def scan(root, exts=None, verbose=True, baseline=None):
 
     hard = []
     regressed = []
+    shrinkable = []
     for rel, items in sorted(byfile.items()):
         limit = allowed.get(rel)
         if limit is None:
@@ -613,6 +629,12 @@ def scan(root, exts=None, verbose=True, baseline=None):
         elif len(items) > limit:
             hard.extend(items[limit:])   # 登记过但变多 ⇒ 新增 ⇒ 硬违规（棘轮）
             regressed.append((rel, len(items), limit))
+    # 基线漂移 = **空头额度**：登记数 > 实际数 ⇒ 那段额度可被**无声**塞回符号
+    # （实测：清理后基线未收缩 ⇒ 104 个已清空的文件各留额度，合计 1733 处）
+    for rel, lim in sorted(allowed.items()):
+        now = len(byfile.get(rel, []))
+        if now < lim:
+            shrinkable.append((rel, lim, now))
     if verbose:
         if hard:
             byf = {}
@@ -633,6 +655,15 @@ def scan(root, exts=None, verbose=True, baseline=None):
             if known:
                 print("[decor-noise] NOTE —— 已登记存量 %d 处（%d 个文件，清完后收缩清单）"
                       % (len(known), len({f[0] for f in known})))
+        if shrinkable:
+            print("[decor-noise] WARN —— 基线**可收缩**（登记 > 现存 ⇒ 那段**空头额度**"
+                  "可被无声塞回符号，门会漏判）：")
+            for rel, lim, now in shrinkable[:10]:
+                print("  ~ %s 登记 %d 现存 %d ⇒ 可收缩 %d 处" % (rel, lim, now, lim - now))
+            if len(shrinkable) > 10:
+                print("  ... 共 %d 个文件 / %d 处空头额度"
+                      % (len(shrinkable), sum(l - n for _r, l, n in shrinkable)))
+            print("  ⇒ 收缩命令：python3 plugins/scripts/ops/nt_decor_noise.py --update-baseline")
     return hard
 
 
@@ -783,6 +814,55 @@ def selftest():
     new18, ch18 = clean_text(only_sem, "x.rs")
     check("semantic-only kept", new18 == only_sem and ch18 == 0)
 
+    # ⑲–㉕【实测缺陷回归】**基线棘轮**判定（门的「过 / 不过」逻辑，原先零覆盖）
+    #     夹具用临时目录 ⇒ 不依赖仓库状态（避免「什么都没扫到」的假绿）。
+    tmp = tempfile.mkdtemp(prefix="decor_noise_selftest_")
+    try:
+        a_rs = os.path.join(tmp, "a.rs")     # 未登记 ⇒ 有符号就判红
+        b_rs = os.path.join(tmp, "b.rs")     # 已登记 ⇒ 按登记数判
+        io.open(a_rs, "w", encoding="utf-8").write("// ⭐ a\n")
+        io.open(b_rs, "w", encoding="utf-8").write("// ⭐ b\n")
+        bl = os.path.join(tmp, "baseline.txt")
+
+        # ⑲ 活态：登记数 = 实际数 ⇒ b.rs 不判红；未登记的 a.rs 判红
+        io.open(bl, "w", encoding="utf-8").write("b.rs\t1\t待清理\n")
+        hard = scan(tmp, None, verbose=False, baseline=bl)
+        hard_rel = {os.path.relpath(p, tmp) for p, _l, _c in hard}
+        check("未登记文件判红", hard_rel == {"a.rs"})
+        check("登记数内不判红", "b.rs" not in hard_rel)
+
+        # ⑳ 死态：登记数 < 实际数 ⇒ 棘轮判红（登记 0、实际 1）
+        io.open(bl, "w", encoding="utf-8").write("b.rs\t0\t待清理\n")
+        hard2 = scan(tmp, None, verbose=False, baseline=bl)
+        check("棘轮：登记数不足判红",
+              {os.path.relpath(p, tmp) for p, _l, _c in hard2} == {"a.rs", "b.rs"})
+
+        # ㉑【关键】update_baseline **不得新增**未登记文件
+        #     （旧口径是全量重建 ⇒ 跑一次就把新欠账洗白 ⇒ 门当场空转）
+        update_baseline(tmp, None, bl)
+        rows = load_baseline(bl)
+        check("update 不新增未登记文件", set(rows) == {"b.rs"})
+        check("update 不新增未登记文件（无 a.rs）", "a.rs" not in rows)
+
+        # ㉒【关键】已登记文件的登记数被改成**实际数**（不留空头额度）
+        check("update 收缩到实际值", rows.get("b.rs") == 1)
+
+        # ㉓ 清零后从清单消失（清单单调收缩）
+        io.open(b_rs, "w", encoding="utf-8").write("// clean\n")
+        update_baseline(tmp, None, bl)
+        check("清零即从清单消失", load_baseline(bl) == {})
+
+        # ㉔ 基线漂移（登记 > 现存 ⇒ 空头额度）必须**可见**，否则可无声塞回符号
+        io.open(bl, "w", encoding="utf-8").write("b.rs\t5\t待清理\n")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            scan(tmp, None, verbose=True, baseline=bl)
+        out = buf.getvalue()
+        check("漂移可见：WARN 出现", "WARN" in out)
+        check("漂移可见：列出该文件", "b.rs" in out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
     if fails:
         print("selftest FAIL: %s" % ", ".join(fails))
         return 1
@@ -791,10 +871,16 @@ def selftest():
 
 
 def update_baseline(root, exts=None, baseline=None):
-    """重建基线：把当前**仍有**装饰符号的文件登记进去。
+    """**收缩**基线：只把**已登记**文件的剩余处数改成实际值。
 
-    口径：清单只登记「确实还有装饰符号」的文件 ⇒ 清理完一个就自动消失一个
-    ⇒ 清单单调收缩，不会变成永久豁免（这是「账本棘轮」的反面：不是豁免，是欠账）。
+    口径（2026-10-21 修正；旧口径有两个洞，合计可让门**空转**）：
+      ① **不新增**：新出现的带符号文件**不登记** ⇒ 仍判红
+         （旧口径是「全量重建」⇒ 跑一次 --update-baseline 就把新欠账**洗白**
+          ⇒ 门当场失效。实测旧基线 104 文件/1741 处，实际只剩 21 文件/69 处）
+      ② **不留空头**：已登记文件的登记数改成**实际数** ⇒ 额度 = 0
+         ⇒ 重新塞进一个符号就判红（旧口径下 98 个已清空的文件各留额度，
+         合计 **1733 处**可被无声塞回；`neobot-ui-smoke.mjs` 登记 277、现存 0）
+      ③ 已登记但已清零的文件从清单消失 ⇒ 清单单调收缩
     """
     hits = {}
     for p in iter_code_files(root, exts):
@@ -804,15 +890,25 @@ def update_baseline(root, exts=None, baseline=None):
             continue
         f = find_decor_in_comments(text, p)
         if f:
-            hits[os.path.relpath(p, root)] = len(f)
+            hits[os.path.normpath(os.path.relpath(p, root))] = len(f)
+
+    allowed = load_baseline(baseline)
+    # 只收缩：已登记 ∧ 现存 > 0 ⇒ 登记数 = 现存数；清零 ⇒ 从清单消失
+    new_rows = {path: hits[path] for path in allowed if hits.get(path, 0) > 0}
+
     with open(baseline, "w", encoding="utf-8") as fh:
-        fh.write("# 装饰符号存量清单（decor-noise）—— 每行：<相对路径>\\t<剩余处数>\\t<说明>\n")
+        fh.write("# 装饰符号存量清单（decor-noise）—— 每行：<相对路径>\t<剩余处数>\t<说明>\n")
         fh.write("# 只登记**确实还有**装饰符号的文件，清理完自动消失，故清单单调收缩。\n")
         fh.write("# 本清单**不是豁免**：清单里的文件仍会被 --clean 清理，也仍会被报告。\n")
-        for path in sorted(hits):
-            fh.write("%s\t%d\t待清理\n" % (path, hits[path]))
-    print("[decor-noise] 基线已更新：%d 个文件 / %d 处" % (len(hits), sum(hits.values())))
-    return hits
+        fh.write("# 口径（2026-10-21）：--update-baseline **只收缩、不新增** ——\n")
+        fh.write("#   新出现的带符号文件**不登记**（仍判红）；已登记文件的登记数改为**实际数**\n")
+        fh.write("#   （不留空头额度，否则清理过的文件可被无声塞回符号）。\n")
+        for path in sorted(new_rows):
+            fh.write("%s\t%d\t待清理\n" % (path, new_rows[path]))
+    dropped = len(allowed) - len(new_rows)
+    print("[decor-noise] 基线已收缩：%d 个文件 / %d 处（原 %d 个文件；清零移除 %d 个；未新增）"
+          % (len(new_rows), sum(new_rows.values()), len(allowed), dropped))
+    return new_rows
 
 
 def main(argv=None):
