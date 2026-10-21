@@ -1314,6 +1314,14 @@ C 渲染/编码器 · D 环境/真机 · E 上游吸收 · F 架构决策）× 4
 | ① **ACP 薄适配** | ⏳ **待方向前置** | 须先答「**编辑器对哪个协议说话**」⇒ 推荐**只说 neobot 的标准 ACP**（已对齐 `ACP-MAPPING-2026-10-13.md`）⇒ core 的 mini JSON-RPC 面**降级为内部测试面**（F9 规则「不删＝不销毁规格」） |
 
 ⇒ **重复三处的收敛进度**：命令表 ✅（上轮）· 提示加固 ✅（本轮）· ACP ⏳（待协议方向）。
+
+⏳ **在飞的验证（下一窗请先读）**：`cargo check -p neotrix --lib`（含本窗提示加固委托）在
+干净 worktree `nt_wt_pg` ＋ 独立 target 上跑了 **1 小时 20 分仍未出 rc**（本机并发编译极慢，
+他窗同期在编 core；非 OOM、非我方代码问题）⇒ **本窗不宣称「已验证通过」**。
+⇒ rc 落地位置：`/tmp/nt_libcheck.txt`（stdout 全文 ＋ `error`/`Finished` 行）⇒
+**下一窗开工第一件事：读该文件取 rc**；若仍无 ⇒ 按 T8 纪律在**机器空闲窗口**重跑
+（`nice -n 19` ＋ 独立 target ＋ 先跑 `nt_mem_gate.sh`）⇒ 该 worktree 内只有本窗两个文件的副本
+（已入库）⇒ 可随时 `git worktree remove` ＋ prune。
 ⇒ 新门的实时读数即这条进度的**判据**（`prompt-hardening`/`slash-command-table` 合规、`acp-server` 违例）。
 
 ### 21.2 本轮的可复用做法
