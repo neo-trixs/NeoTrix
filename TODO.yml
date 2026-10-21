@@ -1188,7 +1188,7 @@ items:
     含 `--selftest` 两态自证（死态＝版本不一致判红）。⛔ 不得靠人手同步（人手同步＝下一次漂移的成因）。"
 
 - id: gate-ci-wiring-new-gates
-  title: 四道新门未接任何 CI 腿（clippy-baseline / neocode-readout / capability-duplication / test-registration）
+  title: 四道新门接 CI：一半已接（readout / test-registration），另一半有明确不接理由与复审条件
   status: pending
   priority: high
   created: '2026-10-21'
@@ -1199,7 +1199,18 @@ items:
     check-unwrap/check-doc-drift 恒红而红 ⇒ CI 非新增破坏，但恒红门从 2 道变 3 道）。两条可选路径：
     (a) 把四门接进 ci.yml ＋ 在 `nt_affected_gates.py` 登记触发路径；(b) 先把 acp-server 收敛成薄适配
     （见 cap-dup-acp-server-converge）再接线。⛔ 不得为了让元门少一条 ALWAYS_RED 而放宽登记或删条目
-    （放宽＝把门做成摆设）。注：`nt_affected_gates.py` 他窗在动 ⇒ 接线时须先复核归属。"
+    （放宽＝把门做成摆设）。注：`nt_affected_gates.py` 他窗在动 ⇒ 接线时须先复核归属。
+    【2026-10-21 现状】(a) 已做一半：**check-neocode-readout.sh ＋ check-test-registration.sh**
+    已进 ci.yml 的 check job（探针 ＋ --strict，按仓内惯例先探针后门）＋ 在
+    `nt_affected_gates.py` 登记触发路径（新 neocode 规则刻意排在 core 规则之前 —— 该文件顺序即优先级、
+    先命中先生效 ⇒ 排在 core 之后则永远不被触发）；干净检出 @HEAD 实测两门 rc=0 ⇒ CI 上是绿的。
+    元门（门可满足性）在干净检出 @HEAD 上实测：本窗四道门 clippy-baseline Q2=0/Q1=0 ·
+    neocode-readout Q2=0/Q1=0 · test-registration Q2=0/Q1=0 · capability-duplication Q2=1/Q1=0
+    （Q2=1 是真缺陷不是门坏）。另两道**刻意不接**且理由已写进 ci.yml 注释：
+    clippy-baseline（12 个已入腿 crate 存量为 0 ⇒ CI 的 `cargo clippy -D warnings` 硬腿比棘轮门
+    更严 ⇒ 边际价值小；且本门在 CI 要真跑 cargo、基线又是在 macOS 上录的 ⇒ 跨平台 lint 集合差异
+    会让它假红 ⇒ 待有 crate 带存量 lint 时再接）· capability-duplication（真仓 rc=1 ⇒ 接线即 CI 常红
+    ⇒ 先收敛再接）。⇒ 本条目剩余：**cap-dup 收敛后再接线** ＋ **clippy 棘轮门何时接线** 两个条件触发点。"
 
 - id: capability-tree-clippy-debt
   title: nt-core-capability-tree 的 36 条 clippy 存量（6 个文件有他窗未提交改动 ⇒ 本窗不动）
