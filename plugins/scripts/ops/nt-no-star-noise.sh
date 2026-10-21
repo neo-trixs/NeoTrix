@@ -1,85 +1,81 @@
 #!/usr/bin/env bash
-# ⛔ 只读。本脚本**绝不**修改任何文件（只 grep + 计数）。
+# 只读。本脚本**绝不**修改任何文件（只读扫描 + 计数）。
 #
-# 门：源码注释里的装饰性 ⭐ 不得新增。
+# 门：代码注释里不得有装饰性符号（…）。
 #
 # ## 为什么需要门（2026-10-06 实测）
 #
 # 一次批量清理（`854d4131`，123 文件、4526→285）**当天**就被证明不够：
-#紧随其后的 4 个提交里又新增了 **21 行**带 ⭐ 的注释，其中一条 commit 标题就是
-# `fix(l6/approval): ⭐⭐⭐ 审批绑定内容指纹`。
-# ⇒ 只要没有门，下一个窗口会照旧写 ⭐，清理就变成永远还债的猫鼠游戏。
+# 紧随其后的 4 个提交里又新增了 **21 行**带 的注释，其中一条 commit 标题就是
+# `fix(l6/approval): 审批绑定内容指纹`。
+# ⇒ 只要没有门，下一个窗口会照旧写，清理就变成永远还债的猫鼠游戏。
 #
-# ## 判据形状：只挡「新增」，不挡存量（★ 关键设计）
+# ## 2026-10-20 重写：为什么不再自己 grep
 #
-# 本门比的是**改动行**（`git diff -U0` 的 `+` 行），不是文件里 ⭐ 的总数。
-# 理由：存量里还有 285 处 ⭐（**全在字符串字面量里**，是有意保留的）
-# 与 78 处待下轮清理的注释 ⭐。
-# - 若按「文件内总数」判 ⇒ 存量直接让门恒红 ⇒ 门被关 ⇒ 彻底没用。
-# - 按「新增行」判 ⇒ 存量不阻断，而**每一条新写的 ⭐ 注释**都会被抓住。
+# 旧实现有**两个结构缺陷**，都是「报 PASS 却判不到真问题」：
 #
-# ## 为什么不判「代码里有几个 ⭐」
+# ① **口径只覆盖 .rs**：本仓代码还有 .py（17 文件）/ .sh（22）/ .mjs（26），
+#    合计 **1880 处**装饰符号在门的**射程之外** ⇒ 门绿着而仓库不干净。
+# ② **判据是 diff 的 `+` 行**：CI 的干净检出上 `git diff HEAD` 为空 ⇒ 门**恒绿**，
+#    结构上不可能判红（L8：「报 PASS 却结构上不可能失败」）。
+#    实测：干净 worktree 上跑本门 ⇒ `PASS —— 相对 HEAD 无 .rs 改动` rc=0。
 #
-# 本仓实测有 51 处 ⭐ 在**字符串字面量**里（`assert_eq!` 断言消息、
-# `eprintln!` 跨行串、原始串），它们不是注释、不是噪声。
-# 本门只看 `+` 行里 **`//` 之后**的部分 ⇒ 字符串里的 ⭐ 一律不误判。
+# ⇒ 新实现：**全树扫描**（不是 diff），判据交给 `nt_decor_noise.py`
+#   （它按语言精确定位注释区：Rust 词法扫描 / Python `tokenize` / Shell 引号+heredoc
+#   / MJS 字符串+模板+regex）⇒ **字符串字面量里的符号一律不误判**
+#   （实测 2924 个 .rs 全量交叉校验，字符串字面量违规 0）。
+#
+# ## 为什么字符串字面量里的符号不判红
+#
+# 那些是**内容**不是装饰：断言消息（`assert_eq!(x, 3, "三个 handler …")`）、
+# 运行时输出（`say "[worktree-gate] …"`，`.githooks/pre-push` 依赖该子串）。
+# 删它们会改语义/破消费者 ⇒ 门只管**注释**。
 set -euo pipefail
 
-# ⚠️ 支持 `NT_REPO_ROOT` 覆盖：本门自己的单元测试要在**临时仓库**里跑，
+# 支持 `NT_REPO_ROOT` 覆盖：本门自己的单元测试要在**临时仓库**里跑，
 #    否则会在真实仓库上误测（2026-10-06 首次自测就踩了这个：门 `cd` 到本仓，
 #    于是「测试新仓库」实际测的是本仓未提交改动 ⇒ 三个场景结论全错）。
-# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
 ROOT="${NT_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 cd "$ROOT"
-REF="${1:-HEAD}"
+
+# 历史契约：本门曾接受 `[ref]` 参数（比对该 ref 的改动行）。
+#    2026-10-20 起判据改为**全树扫描** ⇒ ref 不再有意义，但**继续接受**该参数
+#    （task-index.json 的 tool 字段仍写着 `…sh [ref]`；删参数会让调用方报未知参数）。
+REF="${1:-}"
+if [ -n "$REF" ]; then
+  printf '  (note) 本门已改为全树扫描，忽略 ref=%s\n' "$REF"
+fi
 
 RED=$'\033[31m'; GRN=$'\033[32m'; RST=$'\033[0m'
 
-# 只扫源码目录；排除 worktrees / node_modules / target / 归档区
-# ⛔⛔ `grep` 零命中退 1，而 `set -e` 下它会让**整条管道退 1 ⇒ 脚本静默终止**
-#（无任何输出、退出码 1）。本轮实测踩到：「无改动」场景静默 RC=1。
-# ⇒ 每个 grep/管道后都显式 `|| true`，让退出码由末尾的判定统一决定。
-files=$(git diff "$REF" -U0 -- '*.rs' 2>/dev/null \
-        | { grep -E '^\+\+\+ b/' || true; } \
-        | sed -E 's|^\+\+\+ b/||' | LC_ALL=C sort -u || true)
-
-if [ -z "$files" ]; then
-  printf '%s PASS%s —— 相对 %s 无 .rs 改动\n' "$GRN" "$RST" "$REF"
-  exit 0
+SCANNER="plugins/scripts/ops/nt_decor_noise.py"
+if [ ! -f "$SCANNER" ]; then
+  printf '%sBLOCKED%s —— 缺扫描器 %s（门无法判定 ⇒ 不放行也不误判）\n' "$RED" "$RST" "$SCANNER"
+  exit 2
 fi
 
-# 逐文件取「新增行」，只看 `//` 之后的注释部分
-hits=""
-while IFS= read -r f; do
-  [ -f "$f" ] || continue
-  case "$f" in
-    ./.worktrees/*|*/node_modules/*|*/target/*|./models/*) continue ;;
-  esac
-  # 该文件的新增行里，注释部分含 ⭐ 的
-  found=$(git diff "$REF" -U0 -- "$f" 2>/dev/null \
-    | { grep -E '^\+' || true; } \
-    | { grep -v '^+++' || true; } \
-    | sed -E 's/^\+//' \
-    | { grep -E '(//|///|//!).*⭐' || true; })
-  # ⚠️ 不可写 `[ -n "$found" ] && ...`：它作为 `while` 末条命令返回 1 时，
-  #    配合 `set -e` 会让脚本以 1 退出而**不打印任何东西**（实测 RC=0 但无输出）。
-  #    ⇒ 改用 if 块，退出码由末尾统一决定。
-  if [ -n "$found" ]; then
-    hits="${hits}${f}"$'\n'"$(printf '%s\n' "$found" | sed 's/^/      /')"$'\n'
-  fi
-done <<< "$files"
+# 全树扫描（不再看 diff ⇒ 干净检出上也能判红）
+# `set -e` 下不能直接写 `if cmd; then` 后再取 `$?`（`fi` 之后的 `$?`
+#    已被 `fi` 覆盖）⇒ 用 `set +e` 显式捕获退出码。
+set +e
+python3 "$SCANNER" --scan --root "$ROOT"
+rc=$?
+set -e
 
-if [ -n "$hits" ]; then
-  printf '%sFAIL%s —— 注释里新增了装饰性 ⭐：\n' "$RED" "$RST"
-  printf '%s' "$hits"
-  cat <<'EOF'
-
-  ⛔ 装饰性 ⭐ 是纯噪声（本仓曾一次清理 4526 处）。
-  ⛔ 若是**字符串字面量**里的（`assert_eq!` 消息等）⇒ 本门不拦，那是内容不是注释。
-  ⛔ 确有必要强调时用 `⛔` 或 `★` 单个标记，不要用 ⭐ 连排。
-EOF
-  exit 1
-fi
-
-printf '%s PASS%s —— 相对 %s 的新增 .rs 行里，注释中无装饰性 ⭐\n' "$GRN" "$RST" "$REF"
-exit 0
+case "$rc" in
+  0)
+    exit 0
+    ;;
+  1)
+    printf '\n'
+    printf '  ⛔ 装饰符号在**注释**里是纯噪声（不携带语义，只增 diff 噪音）。\n'
+    printf '  ⛔ 确有必要强调时改用普通文字（如「注意」「禁止」「关键」）。\n'
+    printf '  ⛔ 自助修复：python3 plugins/scripts/ops/nt_decor_noise.py --clean --apply\n'
+    printf '  ⛔ 字符串字面量里的符号**不判红**（那是内容：断言消息 / 运行时输出）。\n'
+    exit 1
+    ;;
+  *)
+    printf '%sBLOCKED%s —— 扫描器异常退出 rc=%s\n' "$RED" "$RST" "$rc"
+    exit 2
+    ;;
+esac

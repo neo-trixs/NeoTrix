@@ -187,6 +187,29 @@ if [ -x plugins/scripts/check-codemap.sh ]; then
   plugins/scripts/check-codemap.sh 2>&1 | tail -2 || true
 fi
 
+# ---------- 3.7) 注释装饰符号门（2026-10-20 立；blocking on NEW 违规）----------
+# 依据：装饰符号（⭐ ⛔ ✅ ⚠ …）在注释里不携带语义，只增 diff 噪音。
+# ��清理不设门就永远还债：2026-10-06 一次清理 4526 处，**当天**就被证明不够 ——
+# 紧随的 4 个提交又新增 21 行带符号的注释。
+# ⛔ 判据只管**注释区**（字符串字面量里的符号是内容，删了会破消费者，如
+#    .githooks/pre-push 依赖 worktree 门输出里的特定子串）⇒ 见 RUST-STANDARDS §17.12。
+# ⛔ 存量用**棘轮清单**（plugins/scripts/decor-noise-baseline.txt）记录：登记过的
+#    文件不判红，但**超过登记数**即判红 ⇒ 清单不会变成永久遮蔽罩。
+#    存量本身由 CI 裁决（他窗在途文件不进本窗的提交）。
+if [ -f plugins/scripts/ops/nt-no-star-noise.sh ]; then
+  _decor_out=$(bash plugins/scripts/ops/nt-no-star-noise.sh 2>&1)
+  _decor_rc=$?
+  if [ "$_decor_rc" -eq 1 ]; then
+    printf '%s\n' "$_decor_out" | tail -20
+    echo -e "\033[1;31m❌ 注释里有装饰符号（R-DECOR-1）⇒ 改用普通文字（注意/禁止/关键）\033[0m"
+    echo -e "   自助修复：python3 plugins/scripts/ops/nt_decor_noise.py --clean --apply"
+    echo -e "   判据：RUST-STANDARDS.md §17.12（字符串字面量里的符号不判红）"
+    exit 1
+  elif [ "$_decor_rc" -ne 0 ]; then
+    echo -e "\033[1;33m⚠️  decor-noise 门无法判定（rc=$_decor_rc）⇒ 不拦，但请留意\033[0m"
+  fi
+fi
+
 # ---------- 4) 目录结构门（2026-09-29 立；blocking on NEW 违规）----------
 # DOCUMENTATION-MAP.md 的 4 条「禁止」此前**全是散文、无一道门执行**（实测：
 # 根目录放 SCRATCH-临时笔记.md，naming/doc-drift/truth-surface 三门全过）。

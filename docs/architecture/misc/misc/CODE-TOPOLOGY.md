@@ -3,14 +3,19 @@
 > 生成器 `scripts/ops/nt_topology.py`，索引 `scripts/ops/nt_mapgen.py`（1 秒重建）。
 > **⛔ 本文件由代码生成，改它会被下次重建覆盖 —— 要改判据请改生成器。**
 
-- **rs 文件** 2,780 · **代码行** 894,668 · **符号** 81,764
-- 符号行号已全量核对：**81,764 个符号 100% 命中真实声明行**
+- **rs 文件** 3,017 · **代码行** 1,067,344 · **符号** 93,122
+- 符号行号已全量核对：**93,122 个符号 100% 命中真实声明行**
 
 ## 维度 2 · 代码树分叉（⛔ 不可从目录名推断）
 
 > ✅ **第二棵树已清空**（实测）：`neotrix-core/src/neotrix/` 仅剩 1 个 `.rs`（40 行，纯 re-export 面）。
-> ⛔ **layer-map.json 有 1 条 consumer 指向不存在的路径**（本生成器实测；这是「盲区已关」类断言的反例）：
-> - `neotrix-core/src/l1_action/nt_tui_app.rs`
+> ⛔ **layer-map.json 有 6 条 consumer 指向不存在的路径**（本生成器实测；这是「盲区已关」类断言的反例）：
+> - `crates/neotrix-neobot/src/bin/neobot.rs`
+> - `crates/neotrix-neobot/src/nt_trade_call.rs`
+> - `crates/neotrix-neobot/src/nt_trade_routes.rs`
+> - `neotrix-core/src/l1_action/nt_io/nt_io_web/api.rs`
+> - `neotrix-core/src/l1_action/nt_io/nt_io_web/server.rs`
+> - …另有 1 条
 >
 > 上一版此处断言「8 个模块已全部显式登记 ⇒ 盲区已关」，**该断言已删除**：
 > 本生成器无法验证「是否全部登记」，却把它写成结论。物理并成一棵目录的
@@ -18,11 +23,12 @@
 
 | 树 | 文件 | 行数 | 占比 | |
 |---|---:|---:|---:|---|
-| 主分层树 (L0–L6) | 2393 | 758,958 | ███████████████████ | `layered` |
-| 文档/会话 | 578 | 115,676 | ███ | `doc` |
-| 独立 crate | 264 | 93,880 | ██ | `crate` |
-| 其他 | 215 | 51,224 | █ | `other` |
-| core 内、层外 (entry/bin/examples) | 154 | 45,022 | █ | `core-outside-layers` |
+| 主分层树 (L0–L6) | 2497 | 844,508 | █████████████████ | `layered` |
+| 文档/会话 | 1131 | 213,131 | ████ | `doc` |
+| 独立 crate | 383 | 161,647 | ███ | `crate` |
+| 运维面（门/脚本/技能，可执行） | 278 | 78,217 | ██ | `tooling` |
+| 其他 | 118 | 65,963 | █ | `other` |
+| core 内、层外 (entry/bin/examples) | 173 | 60,660 | █ | `core-outside-layers` |
 | 第二棵树（2026-09-30 B 方案后仅剩门面 re-export 面） | 1 | 40 |  | `second-tree` |
 
 > ✅ **第二棵树已清空**：仅剩 `neotrix-core/src/neotrix/mod.rs`（40 行，纯 re-export 面，无实现）。
@@ -33,19 +39,20 @@
 
 | 层 | 文件 | 行数 | 符号 | 占比 |
 |---|---:|---:|---:|---|
-| `l0_substrate` | 58 | 25,678 | 2,457 | `█` |
-| `l1_action` | 526 | 167,041 | 15,518 | `████` |
-| `l2_perception` | 358 | 97,887 | 10,184 | `██` |
-| `l3_embodiment` | 240 | 67,958 | 6,850 | `██` |
-| `l4_emotion` | 255 | 88,727 | 7,110 | `██` |
-| `l5_cognition` | 712 | 234,526 | 22,562 | `██████` |
-| `l6_meta` | 226 | 74,696 | 6,878 | `██` |
+| `l0_substrate` | 62 | 26,621 | 2,605 | `█` |
+| `l1_action` | 550 | 205,081 | 17,574 | `████` |
+| `l2_perception` | 361 | 98,912 | 10,238 | `██` |
+| `l3_embodiment` | 241 | 73,721 | 7,130 | `██` |
+| `l4_emotion` | 257 | 91,049 | 7,275 | `██` |
+| `l5_cognition` | 771 | 267,490 | 25,380 | `██████` |
+| `l6_meta` | 237 | 78,705 | 7,270 | `██` |
 
 ## 维度 1 · 物理目录树
 
 ```
-neotrix-core/  (2531 文件, 801,585 行)
-crates/  (248 文件, 93,043 行)
+neotrix-core/  (2653 文件, 902,276 行)
+crates/  (361 文件, 160,599 行)
+desktop-ui/  (2 文件, 4,429 行)
 docs/  (1 文件, 40 行)
 ```
 
@@ -55,36 +62,36 @@ docs/  (1 文件, 40 行)
 
 | # | 文件 | 行 | 符号 | pub 符号 | modpath |
 |---:|---|---:|---:|---:|---|
-| 1 | `neotrix-core/src/l5_cognition/nt_core_gate/nt_provenance.rs` | 2,821 | 238 | 117 | `neotrix::l5_cognition::nt_core_gate::nt_provenance` |
-| 2 | `crates/neotrix-neobot/src/nt_agent.rs` | 4,923 | 233 | 19 | `neotrix_neobot::nt_agent` |
-| 3 | `crates/neotrix-neobot/src/nt_channel_dispatch.rs` | 2,926 | 199 | 21 | `neotrix_neobot::nt_channel_dispatch` |
-| 4 | `neotrix-core/src/l5_cognition/nt_mind/nt_game/tests/mod.rs` | 1,485 | 181 | 0 | `neotrix::l5_cognition::nt_mind::nt_game::tests` |
-| 5 | `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/mod.rs` | 484 | 173 | 99 | `neotrix::l4_emotion::nt_memory::nt_memory_kb` |
-| 6 | `neotrix-core/src/agent.rs` | 1,078 | 163 | 83 | `neotrix::agent` |
-| 7 | `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox/mod.rs` | 1,186 | 160 | 100 | `neotrix::l3_embodiment::nt_shield::nt_shield_sandbox` |
-| 8 | `neotrix-core/tests/nt_shield_integration.rs` | 1,900 | 155 | 0 | `neotrix::..::tests::nt_shield_integration` |
-| 9 | `neotrix-core/src/l2_perception/nt_world/osint/mod.rs` | 1,509 | 153 | 78 | `neotrix::l2_perception::nt_world::osint` |
-| 10 | `neotrix-core/src/l2_perception/nt_world/source/osint_bridge.rs` | 816 | 153 | 3 | `neotrix::l2_perception::nt_world::source::osint_bridge` |
-| 11 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs` | 1,950 | 149 | 26 | `neotrix::l5_cognition::nt_mind::nt_mind_background_loop::run` |
-| 12 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tests/test_extractors.rs` | 1,780 | 147 | 0 | `neotrix::l1_action::nt_act::nt_act_trade::tests::test_extractors` |
-| 13 | `neotrix-core/src/l5_cognition/nt_core_ttc.rs` | 1,446 | 146 | 69 | `neotrix::l5_cognition::nt_core_ttc` |
-| 14 | `neotrix-core/src/l2_perception/nt_world/nt_world_search.rs` | 1,391 | 144 | 49 | `neotrix::l2_perception::nt_world::nt_world_search` |
-| 15 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tests/test_orchestration.rs` | 1,958 | 143 | 0 | `neotrix::l1_action::nt_act::nt_act_trade::tests::test_orchestration` |
-| 16 | `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/execution.rs` | 1,381 | 143 | 64 | `neotrix::l1_action::nt_io::nt_io_provider::gateway::execution` |
-| 17 | `neotrix-core/src/l4_emotion/nt_memory/nt_trade_product_spec.rs` | 1,245 | 142 | 25 | `neotrix::l4_emotion::nt_memory::nt_trade_product_spec` |
-| 18 | `neotrix-core/src/l6_meta/nt_approval.rs` | 1,734 | 141 | 35 | `neotrix::l6_meta::nt_approval` |
-| 19 | `crates/neotrix-neobot/src/bin/neobot.rs` | 2,466 | 140 | 0 | `neotrix_neobot::bin::neobot` |
-| 20 | `neotrix-core/src/l0_substrate/nt_elf_layout_tests.rs` | 2,267 | 138 | 0 | `neotrix::l0_substrate::nt_elf_layout_tests` |
-| 21 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/stage_contracts.rs` | 886 | 137 | 29 | `neotrix::l5_cognition::nt_mind::nt_mind::seal_core::self_iterating::stage_contracts` |
-| 22 | `crates/neotrix-neobot/src/nt_channel_telegram.rs` | 2,408 | 136 | 18 | `neotrix_neobot::nt_channel_telegram` |
-| 23 | `neotrix-core/src/l0_substrate/nt_core_telemetry.rs` | 1,572 | 135 | 60 | `neotrix::l0_substrate::nt_core_telemetry` |
-| 24 | `neotrix-core/src/l5_cognition/nt_mind/nt_game/render/components.rs` | 912 | 135 | 78 | `neotrix::l5_cognition::nt_mind::nt_game::render::components` |
-| 25 | `neotrix-core/src/l1_action/nt_file_ability/image_super_resolution.rs` | 1,672 | 134 | 66 | `neotrix::l1_action::nt_file_ability::image_super_resolution` |
-| 26 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/trade_core.rs` | 917 | 133 | 46 | `neotrix::l1_action::nt_act::nt_act_trade::trade_core` |
-| 27 | `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/mod.rs` | 1,727 | 133 | 12 | `neotrix::l1_action::nt_io::nt_io_provider::gateway` |
-| 28 | `crates/neotrix-gateway/src/gate.rs` | 1,314 | 127 | 56 | `neotrix_gateway::gate` |
-| 29 | `neotrix-core/src/l0_substrate/nt_core_error/recovery.rs` | 973 | 126 | 28 | `neotrix::l0_substrate::nt_core_error::recovery` |
-| 30 | `neotrix-core/src/l5_cognition/nt_mind/nt_game/render/input.rs` | 548 | 126 | 107 | `neotrix::l5_cognition::nt_mind::nt_game::render::input` |
+| 1 | `crates/neotrix-neobot/src/nt_agent.rs` | 9,183 | 401 | 23 | `neotrix_neobot::nt_agent` |
+| 2 | `neotrix-core/src/l1_action/nt_tui_app.rs` | 6,609 | 361 | 49 | `neotrix::l1_action::nt_tui_app` |
+| 3 | `neotrix-core/src/l5_cognition/nt_core_gate/nt_provenance.rs` | 2,821 | 238 | 117 | `neotrix::l5_cognition::nt_core_gate::nt_provenance` |
+| 4 | `neotrix-core/src/l1_action/nt_io/nt_io_web/api.rs` | 7,154 | 228 | 135 | `neotrix::l1_action::nt_io::nt_io_web::api` |
+| 5 | `crates/neotrix-neobot/src/bin/neobot.rs` | 4,432 | 226 | 0 | `neotrix_neobot::bin::neobot` |
+| 6 | `desktop-ui/src/main.rs` | 4,426 | 217 | 0 | `neobot` |
+| 7 | `neotrix-core/src/bin/nt_neocode.rs` | 4,515 | 217 | 0 | `neotrix::bin::nt_neocode` |
+| 8 | `crates/neotrix-neobot/src/nt_channel_dispatch.rs` | 3,146 | 207 | 21 | `neotrix_neobot::nt_channel_dispatch` |
+| 9 | `neotrix-core/src/l1_action/nt_dialogue_tui.rs` | 3,390 | 204 | 41 | `neotrix::l1_action::nt_dialogue_tui` |
+| 10 | `crates/nt-design-tokens/src/nt_color.rs` | 673 | 192 | 189 | `nt_design_tokens::nt_color` |
+| 11 | `neotrix-core/src/l5_cognition/nt_mind/nt_game/tests/mod.rs` | 1,485 | 181 | 0 | `neotrix::l5_cognition::nt_mind::nt_game::tests` |
+| 12 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rs` | 3,546 | 179 | 66 | `neotrix::l1_action::nt_act::nt_act_trade::nt_trade_store` |
+| 13 | `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs` | 2,889 | 177 | 58 | `neotrix::l5_cognition::nt_mind::mind_modules::other::rsi_exam` |
+| 14 | `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/mod.rs` | 487 | 173 | 99 | `neotrix::l4_emotion::nt_memory::nt_memory_kb` |
+| 15 | `neotrix-core/src/l5_cognition/nt_crystal_core/nt_crystal_dialogue.rs` | 2,789 | 170 | 44 | `neotrix::l5_cognition::nt_crystal_core::nt_crystal_dialogue` |
+| 16 | `neotrix-core/src/l3_embodiment/nt_shield/binary_analyzer.rs` | 3,511 | 169 | 31 | `neotrix::l3_embodiment::nt_shield::binary_analyzer` |
+| 17 | `crates/neotrix-neobot/src/nt_http_engine.rs` | 3,211 | 168 | 18 | `neotrix_neobot::nt_http_engine` |
+| 18 | `neotrix-core/src/agent.rs` | 1,078 | 163 | 83 | `neotrix::agent` |
+| 19 | `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/execution.rs` | 1,818 | 162 | 64 | `neotrix::l1_action::nt_io::nt_io_provider::gateway::execution` |
+| 20 | `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox/mod.rs` | 1,186 | 160 | 100 | `neotrix::l3_embodiment::nt_shield::nt_shield_sandbox` |
+| 21 | `neotrix-core/src/l1_action/nt_io/nt_io_plugin/nt_desktop_shell.rs` | 1,661 | 158 | 93 | `neotrix::l1_action::nt_io::nt_io_plugin::nt_desktop_shell` |
+| 22 | `neotrix-core/tests/nt_shield_integration.rs` | 1,899 | 155 | 0 | `neotrix::..::tests::nt_shield_integration` |
+| 23 | `neotrix-core/src/l0_substrate/nt_core_telemetry.rs` | 1,743 | 154 | 61 | `neotrix::l0_substrate::nt_core_telemetry` |
+| 24 | `neotrix-core/src/l2_perception/nt_world/osint/mod.rs` | 1,509 | 153 | 78 | `neotrix::l2_perception::nt_world::osint` |
+| 25 | `neotrix-core/src/l2_perception/nt_world/source/osint_bridge.rs` | 817 | 153 | 3 | `neotrix::l2_perception::nt_world::source::osint_bridge` |
+| 26 | `crates/nt-jailbreak-detect/src/lib.rs` | 2,440 | 150 | 40 | `nt_jailbreak_detect` |
+| 27 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs` | 1,956 | 149 | 26 | `neotrix::l5_cognition::nt_mind::nt_mind_background_loop::run` |
+| 28 | `crates/neotrix-neobot/src/lib.rs` | 303 | 148 | 108 | `neotrix_neobot` |
+| 29 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tests/test_extractors.rs` | 1,780 | 147 | 0 | `neotrix::l1_action::nt_act::nt_act_trade::tests::test_extractors` |
+| 30 | `neotrix-core/src/l6_meta/nt_approval.rs` | 1,907 | 147 | 37 | `neotrix::l6_meta::nt_approval` |
 
 ## 维度 4 · 孤儿与异常
 
@@ -129,12 +136,12 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 |---|---:|---|
 | `unsafe fn` | 0 | 真代码 |
 | `unsafe impl` | 0 | 真代码 |
-| `unsafe {}` / `unsafe(...)` 块 | 5 | 真代码 |
+| `unsafe {}` / `unsafe(...)` 块 | 6 | 真代码 |
 | `unsafe trait` | 0 | 逐个读现场判定 |
 
 原始 grep `unsafe` 得 **206** 处，但逐处读现场后：全部是 `forbid` 声明、注释、或**字符串字面量** —— 本仓自带禁词扫描器（`nt_meta/scanner.rs`）、AST 检索器（`nt_act_code/ast_searcher.rs`）与代码生成器（`code_writer.rs`），它们把禁词当**数据**持有以便 grep。
 
-⇒ **真实 unsafe = 5**，逐处证据：
+⇒ **真实 unsafe = 6**，逐处证据：
 
 | 位置 | 形态 | 判定 |
 |---|---|---|
@@ -151,9 +158,9 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 | 位置 | `.unwrap()` | `.expect()` | `panic!` |
 |---|---:|---:|---:|
-| 全仓 | 5018 | 3780 | 274 |
-| 测试目录内 | 989 | 412 | 74 |
-| **生产代码** | **4029** | **3368** | **200** |
+| 全仓 | 5453 | 6672 | 434 |
+| 测试目录内 | 1006 | 550 | 90 |
+| **生产代码** | **4447** | **6122** | **344** |
 
 **⛔ `AGENTS.md` / `RUST-STANDARDS.md` 明令生产代码禁这三者，但全仓无任何门或基线在度量** ⇒ 一次性历史债，存量裸奔，随时可能新增而无报警。
 
@@ -180,10 +187,10 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 | 口径 | 数量 | 含义 |
 |---|---:|---|
-| 重复的**类型名** | 873 | 同名出现 ≥2 次的**名字**数 |
-| 名义多余定义 | 1393 | 每名保留 1 份后余下的（**含异构**） |
-| **结构完全相同**的真重复组 | **164** | 字段集合逐项相同 |
-| **真正可归并的定义** | **186** | 只有这个数才叫「可归并」 |
+| 重复的**类型名** | 921 | 同名出现 ≥2 次的**名字**数 |
+| 名义多余定义 | 1466 | 每名保留 1 份后余下的（**含异构**） |
+| **结构完全相同**的真重复组 | **151** | 字段集合逐项相同 |
+| **真正可归并的定义** | **173** | 只有这个数才叫「可归并」 |
 
 > ⚠️ **本表数字是「候选」，不是「结论」** —— 三次判据缺陷已修（2026-09-30），每次都显著抬高数字，说明历史上每次都在**漏判**：
 >
@@ -191,16 +198,16 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 > 2. 变体正则不认尾逗号 ⇒ **所有无负载 enum 被静默丢弃**（`GoalPriority` 3 份，审计看见 0）
 > 3. 签名顺序敏感 ⇒ 声明序相反的同枚举被判异构
 >
-> 三处修完：147 → **164** 组 / 174 → **186** 可归并。**下一个同类缺陷仍可能存在。**
+> 三处修完：147 → **151** 组 / 174 → **173** 可归并。**下一个同类缺陷仍可能存在。**
 >
 > ⛔ **顺序敏感那条是双刃**：排序让「声明序不同」判同构了，但 enum 的**自定义 `Ord` 实现可能刻意不同于声明序**（如 `rank()`）—— 排序会把这种差异隐藏掉。
 > ⇒ **每一组在归并前必须读 doc comment 判语义**，本表只负责缩小候选范围。
 > 已验证的误报样例：`Position`（f32/f64，已排除）、`Output`（`Add`/`Sub`/`Mul` 的**强制**关联类型 `type Output = Self;`，不可合）、`ThreatLevel` 的 2 份组（带注释「mirrors anti_distillation for module independence」= 刻意重复）。
 
-⇒ 873 个同名里，**只有 186 个结构真同构**（占名义多余的 13%）。
+⇒ 921 个同名里，**只有 173 个结构真同构**（占名义多余的 12%）。
 其余是**合法的同名异构**（如 `TaskStatus` 出现 12 次却是 10 个不同枚举）—— 报原始名数会是对正确代码的误报，与 `unsafe` 字面量陷阱同一层次。
 
-> ⚠️ 本表第一版把「名义多余 1393」误写成「可归并」并算出 160% —— **那正是本节警告的那个错误，我自己犯了一遍**。三个数已分列，逐个标明含义。
+> ⚠️ 本表第一版把「名义多余 1466」误写成「可归并」并算出 160% —— **那正是本节警告的那个错误，我自己犯了一遍**。三个数已分列，逐个标明含义。
 
 #### Top 12 真同构组（按可归并数）
 
@@ -230,14 +237,14 @@ python3 scripts/ops/nt_topology.py   # → 本文件
   - `neotrix-core/src/l6_meta/nt_core_guardian/circuit_breaker.rs:29`
 - `RiskLevel` ×5
   - `neotrix-core/src/agent.rs:462`
-  - `neotrix-core/src/l1_action/nt_act/nt_act_trade/production_logistics.rs:314`
+  - `neotrix-core/src/l1_action/nt_act/nt_act_trade/production_logistics.rs:328`
   - `neotrix-core/src/l1_action/nt_act/nt_act_trade/capabilities/risk_assessor.rs:47`
   - `neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/mod.rs:65`
-  - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs:24`
+  - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs:23`
 - `Severity` ×5
   - `neotrix-core/src/l1_action/nt_infra/ai/nt_inspection.rs:15`
   - `neotrix-core/src/l3_embodiment/nt_shield/vulnerability_pipeline.rs:24`
-  - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/threat_modeler.rs:29`
+  - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/threat_modeler.rs:38`
   - `neotrix-core/src/l3_embodiment/nt_shield/scanners/container_scan/vulnerability.rs:5`
   - `neotrix-core/src/l3_embodiment/nt_shield/scanners/red_team/result.rs:6`
 - `StepStatus` ×5
@@ -248,19 +255,53 @@ python3 scripts/ops/nt_topology.py   # → 本文件
   - `neotrix-core/src/l5_cognition/nt_core_plan/mod.rs:70`
 - `Severity` ×4
   - `crates/neotrix-audit/src/nt_finding.rs:53`
-  - `neotrix-core/src/l3_embodiment/nt_shield/compliance/requirement.rs:9`
+  - `neotrix-core/src/l3_embodiment/nt_shield/compliance/requirement.rs:15`
   - `neotrix-core/src/l3_embodiment/nt_shield/safety/nt_safety_alignment.rs:78`
   - `neotrix-core/src/l3_embodiment/nt_shield/scanners/secret_scanner/finding.rs:12`
 - `ThreatLevel` ×4
   - `neotrix-core/src/l3_embodiment/nt_shield/dual_evidence.rs:25`
   - `neotrix-core/src/l3_embodiment/nt_shield/defense/unified_defense.rs:33`
-  - `neotrix-core/src/l3_embodiment/nt_shield/guard/input_gatekeeper.rs:19`
+  - `neotrix-core/src/l3_embodiment/nt_shield/guard/input_gatekeeper.rs:33`
   - `neotrix-core/src/l3_embodiment/nt_shield/guard/output_sentinel.rs:20`
 
 ⚠️ **归并不是免费的**：`Severity` 散在 L1/L3 与两个 crate，合并会改公开 API 与跨层依赖方向 ⇒ 需逐组评估，不宜批量脚本化。
 
+## 维度 7 · 注释装饰符号（实测，R-DECOR-1）
+
+> **代码注释/docstring 里只用语言文字，不用装饰符号**（⭐ ★ ⚠ ✅ ❌ ⛔ …）。
+> 装饰符号不携带语义，只增加 diff 噪音，并让「按内容搜索注释」失效。
+> 判据与两条边界见 `RUST-STANDARDS.md §17.12`；
+> 门 `plugins/scripts/ops/nt-no-star-noise.sh`（实现 `nt_decor_noise.py`）。
+
+| 指标 | 值 |
+|---|---:|
+| 仍有装饰符号的文件 | **13** |
+| 装饰符号出现次数 | **38** |
+
+**Top 15（按剩余处数）**：
+
+| 文件 | 处数 |
+|---|---:|
+| `crates/nt-core-capability-tree/src/nt_term.rs` | 7 |
+| `neotrix-core/src/l5_cognition/nt_crystal_core/nt_belief.rs` | 6 |
+| `neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs` | 5 |
+| `neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs` | 4 |
+| `neotrix-core/src/l5_cognition/nt_crystal_core/nt_forgetting.rs` | 3 |
+| `neotrix-core/src/l5_cognition/nt_crystal_core/nt_persona.rs` | 3 |
+| `neotrix-core/src/l1_action/nt_io/nt_io_web/server.rs` | 2 |
+| `crates/nt-core-capability-tree/src/cli.rs` | 2 |
+| `plugins/scripts/ops/nt_douyin_fetch.py` | 2 |
+| `neotrix-core/tests/nt_trade_web_launch_gate.rs` | 1 |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_maintenance.rs` | 1 |
+| `plugins/scripts/ops/nt_neobot_cli_e2e.py` | 1 |
+| `plugins/scripts/ops/nt_basis_audit.py` | 1 |
+
+⇒ 判红口径：登记在 `plugins/scripts/decor-noise-baseline.txt` 的文件不判红，但**超过登记数**即判红（棘轮）⇒ 清单单调收缩，不会变成永久遮蔽罩。
+
 
 <!-- MANUAL-BEGIN -->
+
+
 
 
 

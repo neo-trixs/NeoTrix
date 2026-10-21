@@ -23,6 +23,14 @@ within the NeoTrix project: writing code, fixing bugs, running tests, building.
 - After structural changes, run `cargo clean && cargo build` twice for real error count
 - Use `nt_` prefix for all module names
 - External tech must be wired to production in same session (R-P79)
+- **Comments/docstrings use plain language only — no decorative symbols**
+  (no `⭐ ★ ⚠ ✅ ❌ ⛔ 🚫 📌 🔍 ❗ ▶` etc. for emphasis). They carry no
+  semantics, only diff noise. Write "注意/禁止/关键" instead.
+  Two boundaries: (a) symbols inside **string literals** are content
+  (assert messages, runtime output) — never touch them; (b) if a line
+  contains other **semantic** emoji, it is *talking about* symbols — leave
+  the whole line alone. Rule + gate: `RUST-STANDARDS.md §17.12`
+  (R-DECOR-1), enforced by `plugins/scripts/ops/nt-no-star-noise.sh`.
 
 ## Build Commands
 

@@ -1336,13 +1336,39 @@
         "无效注释",
         "注释清理",
         "star noise",
-        "⭐⭐⭐"
+        "⭐⭐⭐",
+        "装饰符号",
+        "⛔",
+        "注释符号",
+        "注释规范",
+        "注释风格",
+        "代码风格",
+        "comment style",
+        "R-DECOR-1",
+        "装饰符号",
+        "comment convention"
       ],
-      "tool": "bash plugins/scripts/ops/nt-no-star-noise.sh [ref]",
+      "tool": "bash plugins/scripts/ops/nt-no-star-noise.sh",
       "kind": "gate",
       "read_only": true,
-      "when_not": "不要用它判「源码里还有几个 ⭐」——它只挡**新增**：比的是 `git diff` 的 `+` 行里 `//` 之后的部分。⛔ 存量 ⭐ 不阻断（实测存量 191 处里绝大多数在**字符串字面量**，`assert_eq!` 消息/`eprintln!` 跨行串，那些是内容不是注释）⇒ 若按「总数」判会让门恒红、门被关。⚠️ 自测必须用 `NT_REPO_ROOT=<临时仓库>` 覆盖根目录，否则会在本仓上误测（2026-10-06 首次自测就踩了：三个场景结论全错）。⛔ 也不要用它替代人工判断「注释写得对不对」——它只管噪声，不管内容。",
-      "spec": "plugins/scripts/ops/nt-no-star-noise.sh 顶部文档（含 2026-10-06 实测：一次清理 4526 处后，紧随的 4 个提交又新增 21 行带 ⭐ 的注释）"
+      "when_not": "不要用它判「源码里还有几个装饰符号」——它只管**注释区**（Rust/Python/Shell/MJS 的注释与 docstring）。字符串字面量里的符号**不判红**（断言消息、运行时输出：那是内容；实测 `.githooks/pre-push` 依赖 worktree 门输出里的特定子串）。⚠️ 自测必须用 `NT_REPO_ROOT=<临时仓库>` 覆盖根目录，否则会在本仓上误测。⛔ 也不要用它替代人工判断「注释写得对不对」——它只管噪声，不管内容。",
+      "spec": "plugins/scripts/ops/nt-no-star-noise.sh 顶部文档 + plugins/scripts/ops/nt_decor_noise.py 顶部文档（2026-10-20 重写：判据从 diff 的 + 行改为**全树扫描**；旧实现只覆盖 .rs 且在 CI 干净检出上恒绿；按语言精确定位注释区 ⇒ 字符串字面量零误判；存量用棘轮清单 plugins/scripts/decor-noise-baseline.txt 记录）；规则正文 RUST-STANDARDS.md §17.12（R-DECOR-1）"
+    },
+    {
+      "id": "decor-noise-clean",
+      "query": [
+        "清理装饰符号",
+        "去星星",
+        "注释清理",
+        "decor noise",
+        "装饰符号清理",
+        "注释里的符号"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_decor_noise.py --clean --apply",
+      "kind": "tool",
+      "read_only": false,
+      "when_not": "它只改**注释区**里的装饰符号（Rust/Python/Shell/MJS），**不动字符串字面量**（断言消息/运行时输出那是内容；实测 .githooks/pre-push 依赖 worktree 门输出里的特定子串）。⛔ 同一行若还有别的**语义型** emoji ⇒ 整行不删（那行在谈论这些符号，删了就是把证据删了）。⚠️ 默认 dry-run，只报告不改文件；加 --apply 才写盘。⛔ 不要用它清理 .md 文档或他窗在途文件。",
+      "spec": "plugins/scripts/ops/nt_decor_noise.py 顶部文档（含 2026-10-20 实测：2924 个 .rs 交叉校验字符串字面量违规 0；两次自审缺陷修复 —— 语义 emoji 误删、符号紧贴注释符时缺空格）"
     },
     {
       "id": "check-claims-numbers",
@@ -1639,6 +1665,34 @@
       "read_only": true,
       "when_not": "只查 harness 面（AGENTS.md / 技能 / 参考）与冻结面一致性，不查 Rust 代码正确性，也不判断内容质量；面配置在 .neotrix/harness/neotrix-surface.json，⛔ 不要为变绿放宽 frozen 或调大 cap",
       "spec": ".neotrix/harness/neotrix-surface.json"
+    },
+    {
+      "id": "codemap-decor-tag",
+      "query": [
+        "codemap 装饰标签",
+        "decor-noise tag",
+        "代码地图 噪声",
+        "codemap 规范"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_mapgen.py --root . --out .project-map/codemap.json",
+      "kind": "tool",
+      "read_only": false,
+      "when_not": "它生成 .project-map/codemap.json（gitignored 缓存，会随编辑漂移）⇒ 别当真源引用。per-file 的 `decor-noise:<n>` tag 表示「该文件注释里还有 n 处装饰符号」（R-DECOR-1）；真源是规则 RUST-STANDARDS.md §17.12 与门 plugins/scripts/ops/nt-no-star-noise.sh。",
+      "spec": "plugins/scripts/ops/nt_mapgen.py 顶部文档 + plugins/scripts/ops/nt_topology.py 维度 7（2026-10-20 新增：注释装饰符号实测维度）"
+    },
+    {
+      "id": "codemap-topology",
+      "query": [
+        "代码拓扑",
+        "多维拓扑",
+        "代码地图 维度",
+        "topology"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_topology.py",
+      "kind": "tool",
+      "read_only": false,
+      "when_not": "它**覆盖写** docs/architecture/misc/misc/CODE-TOPOLOGY.md（生成物，改了会被下次重建覆盖 ⇒ 要改判据请改生成器）。维度 7 = 注释装饰符号实测（R-DECOR-1）。",
+      "spec": "plugins/scripts/ops/nt_topology.py 顶部文档（维度 1-7 + 精准定位节）"
     }
   ],
   "excluded": {

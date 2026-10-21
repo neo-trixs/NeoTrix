@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 RS_ITEM = re.compile(
     r"^\s*pub\s+(?:unsafe\s+)?(struct|enum|trait|fn|mod|type|const|static)\s+([A-Za-z_][A-Za-z0-9_]*)"
 )
-# ⚠️ pub 之外的可见性也要收（bugfix 2026-09-29）：
+# pub 之外的可见性也要收（bugfix 2026-09-29）：
 # 旧版只认 `pub`，漏掉 `pub(crate)` / `pub(super)`，而 neotrix-core 大量用
 # `pub(crate)`。同时收 `async fn` 与裸 `fn`（fn 的名字要给 nt_locate 定位用）。
 RS_ITEM_ANY = re.compile(
@@ -58,7 +58,7 @@ LANGS = {".rs": "rs", ".ts": "ts", ".tsx": "tsx", ".js": "js", ".jsx": "jsx",
          ".html": "html", ".css": "css", ".scss": "scss", ".vue": "vue"}
 
 ROOT_AREAS = [
-    # ⚠️ 顺序敏感：长前缀必须在短前缀之前（bugfix 2026-09-29）
+    # 顺序敏感：长前缀必须在短前缀之前（bugfix 2026-09-29）
     # 旧版把 ("crates", "crates") 排在 ("crates/neotrix-neobot", "neobot") 之前，
     # 使 neobot 条目永远匹配不到 —— 那行是死代码（注释说"只为让 area 可读"，
     # 实测 area 恒为 "crates"）。area_of() 从上往下首个命中即返回。
@@ -116,6 +116,50 @@ def layer_of(area, sub):
     if area == "frontend":
         tags.append("app")
     return tags
+
+
+# ── 2026-10-20：把「注释里有装饰符号」做成 per-file tag ──────────────
+# 目的：让 codemap **机器可读地**标出「这个文件的注释还不干净」⇒
+#   ① 谁读 codemap（nt_locate / 审计 / 未来工具）都能直接看到，不用另跑门；
+#   ② 门 `nt-no-star-noise.sh` 的存量清单与本 tag 同源，不会两套口径。
+#
+# 只标**注释区**里的装饰符号（字符串字面量里的不是装饰，是内容）——
+#    判据实现见 plugins/scripts/ops/nt_decor_noise.py（R-DECOR-1 / §17.12）。
+#
+# 性能：整轮 mapgen 实测 6.4s；本项给 .rs/.py/.sh/.mjs 逐文件跑一次词法扫描，
+#    实测增量 < 2s（门全树扫描同量级）。
+_DECOR_SCANNER = None
+
+
+def _decor_scanner():
+    """惰性加载 nt_decor_noise（失败则返回 None ⇒ 不标 tag，不崩生成器）。"""
+    global _DECOR_SCANNER
+    if _DECOR_SCANNER is None:
+        try:
+            import importlib.util as ilu
+            here = os.path.dirname(os.path.abspath(__file__))
+            spec = ilu.spec_from_file_location(
+                "_nt_decor_noise", os.path.join(here, "nt_decor_noise.py"))
+            mod = ilu.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _DECOR_SCANNER = mod
+        except Exception:
+            _DECOR_SCANNER = False
+    return _DECOR_SCANNER or None
+
+
+def decor_tags(rel, text):
+    """该文件注释里若还有装饰符号 ⇒ 加 tag `decor-noise`（可带处数）。"""
+    if os.path.splitext(rel)[1].lower() not in (".rs", ".py", ".sh", ".mjs", ".js"):
+        return []
+    mod = _decor_scanner()
+    if mod is None:
+        return []
+    try:
+        hits = mod.find_decor_in_comments(text, rel)
+    except Exception:
+        return []
+    return ["decor-noise:%d" % len(hits)] if hits else []
 
 
 _cargo_cache = {}
@@ -346,7 +390,7 @@ def _gitignored_topdirs(root):
 #      mtime 同秒相同+size 相同即视为未变（同仓既有判据口径，R-GRAN-1：宁可
 #      漏判为「未变」也不要为求准去读全仓 1M 行）。
 #
-# ⛔ 不做什么：不监听 FSEvents（不需要常驻 daemon）、不做 content trigram（本脚本
+# 不做什么：不监听 FSEvents（不需要常驻 daemon）、不做 content trigram（本脚本
 #    只产 loc/符号树的静态地图，内容检索不是它的职责）。
 # 2026-10-14：tree 新增 "tooling"（门/脚本/技能从 "other" 分叉）⇒
 # 旧缓存条目带错误 tree，须整体失效重算（按本文件既有版本机制）。
@@ -562,6 +606,14 @@ def main():
                 tags.append("escapes-layer-gate")
             if broken:
                 tags.append("symlink-broken")
+            # 2026-10-20：把「注释里还有装饰符号」做成 per-file tag（R-DECOR-1）。
+            # 需要读文本（loc 那次只数行）⇒ 只对有装饰嫌疑的扩展名读一次。
+            if os.path.splitext(rel)[1].lower() in (".rs", ".py", ".sh", ".mjs", ".js"):
+                try:
+                    with open(full, encoding="utf-8", errors="replace") as fh:
+                        tags.extend(decor_tags(rel, fh.read()))
+                except OSError:
+                    pass
             entry = {
                 "path": rel,
                 "lang": lang,

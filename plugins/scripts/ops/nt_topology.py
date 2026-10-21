@@ -10,6 +10,7 @@
   维度 4 孤儿与异常   无 modpath / 零符号 / 逃过层门 / 断链模块
   维度 5 全域审计     实测审计（unsafe/unwrap/重复类型…）
   维度 6 运行时语义   手写段（非生成，见文件尾标记）
+  维度 7 注释装饰符号 实测（R-DECOR-1：注释里只用语言文字）
   + 精准定位节（用法）
 
 ## 为什么「第二棵树」必须显式分叉
@@ -36,7 +37,14 @@ from collections import defaultdict
 # 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CM = os.path.join(ROOT, ".project-map", "codemap.json")
-OUT = os.path.join(ROOT, "docs", "architecture", "CODE-TOPOLOGY.md")
+# 2026-10-20 修：**输出路径陈旧** —— 4d553b8c5（文档目录熔炼）把本文件从
+#    `docs/architecture/CODE-TOPOLOGY.md` 移到 `docs/architecture/misc/misc/`，
+#    但**没有同步改这里的 OUT** ⇒ 生成器一直往一个**不被 git 跟踪**的路径写
+#    （`docs/architecture/CODE-TOPOLOGY.md` 从不存在）⇒ 真正的拓扑图
+#    `docs/architecture/misc/misc/CODE-TOPOLOGY.md` 自 2026-10-17 起就**再没更新过**，
+#    而磁盘上的代码已大幅变化 ⇒ 它现在是**过期快照**。
+#    ⇒ 对齐到真实路径（DOCUMENTATION-MAP §一 的 docs/architecture/misc/misc/）。
+OUT = os.path.join(ROOT, "docs", "architecture", "misc", "misc", "CODE-TOPOLOGY.md")
 
 LAYERS = ["l0_substrate", "l1_action", "l2_perception",
           "l3_embodiment", "l4_emotion", "l5_cognition", "l6_meta"]
@@ -94,9 +102,9 @@ def _strip_noncode(txt):
     out_txt, i, n = [], 0, len(txt)
     while i < n:
         c = txt[i]
-        # ⛔⛔ **必须有词边界守卫**：`r` 只有在**标识符之外**才是 raw string 起手。
+        # **必须有词边界守卫**：`r` 只有在**标识符之外**才是 raw string 起手。
         #
-        # ⭐ 实证缺陷（喂真实输入，R-SCAN-2）：字符串里出现 `Err"` 时，
+        # 实证缺陷（喂真实输入，R-SCAN-2）：字符串里出现 `Err"` 时，
         #   `Err` 的尾字母 `r` + 紧跟的 `"` 被当成 raw string 起手
         #   ⇒ 去找闭合引号找不到 ⇒ `_blank_span(txt[i:], i, n)` **把从那里到文末全涂白**
         #   ⇒ 后面**真实的 `.unwrap()` 整行消失**。
@@ -116,14 +124,14 @@ def _strip_noncode(txt):
                 close = '"' + "#" * hashes
                 end = txt.find(close, j + 1)
                 if end < 0:
-                    # ⛔⛔ 原来这里传的是 **子串** `txt[i:]` 却用**绝对下标** i..n。
+                    # 原来这里传的是 **子串** `txt[i:]` 却用**绝对下标** i..n。
                     #    `_blank_span` 内部做 `txt[start:end]` ⇒ 它涂的是
                     #    `txt[i:][i:n]` = **`txt[2i:n]`**，且只产出 `n-2i` 个字符。
                     #    ⇒ **换行被静默丢弃**（该分支的语义正是「保行号」）
                     #    ⇒ 该文件此后**所有行号全错**。
                     #    ⓘ 与本函数另一处 `_blank_span(txt, j+1, end)` 对照即知：
                     #       那处传的是**完整** txt ⇒ 同一函数内两种写法不一致。
-                    #    ⚠️ 最小复现（修完词边界守卫后**仍然**触发）：
+                    #    最小复现（修完词边界守卫后**仍然**触发）：
                     #       `fn a(){ let s = r#"abc`（未闭合）3 行 ⇒ 塌成 2 行。
                     out_txt.append(_blank_span(txt, i, n))
                     break
@@ -172,7 +180,7 @@ def _strip_noncode(txt):
 def audit_unsafe(rs):
     """Count unsafe by syntactic shape, with comments/literals stripped.
 
-    ⚠️ Raw grep says 206 `unsafe`. Every real-code candidate turns out to be
+    Raw grep says 206 `unsafe`. Every real-code candidate turns out to be
     a string literal in this repo's own scanner/AST-searcher. Only these four
     shapes can be code, and only after `_strip_noncode`.
     """
@@ -209,7 +217,7 @@ def audit_panics(rs):
 def audit_dup_types(rs):
     """Structurally-identical duplicate type definitions.
 
-    ⚠️ Same name != same type (AGENTS.md L15 trap). Measured 2026-09-29:
+    Same name != same type (AGENTS.md L15 trap). Measured 2026-09-29:
     1,166 type NAMES repeat, but after comparing field sets only **147 groups
     are truly isomorphic** (174 redundant definitions, 9% of the name count).
 
@@ -228,7 +236,7 @@ def audit_dup_types(rs):
     def fields(path, ln):
         """Full body signature: name + type of every variant/field.
 
-        ⚠️ 2026-09-30 bugfix. The old regex was `\\s+(\\w+)\\s*[:,]` which
+        2026-09-30 bugfix. The old regex was `\\s+(\\w+)\\s*[:,]` which
         only matched *private, payload-free* items. It therefore compared
         `Position { x: f32, y: f32 }` equal to `Position { x: f64, y: f64 }`
         and `HookDecision::Deny{reason}` equal to `HookDecision::Deny(String)`
@@ -253,7 +261,7 @@ def audit_dup_types(rs):
             if "{" in line:
                 started = True
             body = re.sub(r"^\s*(pub(?:\([^)]*\))?\s+)?", "", line.rstrip())
-            # ⚠️ 2026-09-30 bugfix #4 (found by adversarial audit, not by me):
+            # 2026-09-30 bugfix #4 (found by adversarial audit, not by me):
             #   a definition whose header has NO `{` — `struct X;`
             #   / `struct X(u8);` / `type X = ...;` / one-line body — never sets
             #   `started`, so the loop ran the full 80-line window and harvested
@@ -270,7 +278,7 @@ def audit_dup_types(rs):
                 out.append("%s:%s" % (m.group(1), m.group(2).rstrip(",")))
                 continue
             # enum variant:  Name  /  Name,  /  Name {..}  /  Name(..)
-            # ⚠️ 2026-09-30 bugfix #2. The old tail was `(?:\{|\(|$)` which
+            # 2026-09-30 bugfix #2. The old tail was `(?:\{|\(|$)` which
             # does NOT match `Low,` — a unit variant written with a trailing
             # comma (which is what rustfmt produces for every multi-variant
             # enum). Result: `fields()` returned `()` for **every payload-free
@@ -282,10 +290,10 @@ def audit_dup_types(rs):
                 out.append(m.group(1) + "*")   # * = variant name (payload-bearing or not)
             if started and depth <= 0:
                 break
-        # ⚠️ 2026-09-30 bugfix #3. Sorted, so declaration order does not affect
+        # 2026-09-30 bugfix #3. Sorted, so declaration order does not affect
         # identity (GoalPriority had one copy written in reverse).
         #
-        # ⚠️ BUT SORTING HIDES THE ONE THING THAT MATTERS (adversarial audit,
+        # BUT SORTING HIDES THE ONE THING THAT MATTERS (adversarial audit,
         # 2026-09-30): two `Severity` groups are `derive(PartialOrd, Ord)` with
         # **exactly reversed declaration order**. For a derived `Ord`, that
         # order IS the comparison. Sorting makes them look identical, and
@@ -327,7 +335,7 @@ def audit_dup_types(rs):
                 g[(k, s)].append("%s:%d" % (p, l))
         for (kind, sig), sites in g.items():
             if len(sites) > 1:
-                # ⚠️ load-bearing facts the signature cannot see (adversarial
+                # load-bearing facts the signature cannot see (adversarial
                 # audit 2026-09-30). These do NOT disqualify the group; they
                 # mark it as "needs a human/agent read before merging".
                 def _parts(s):
@@ -343,7 +351,7 @@ def audit_dup_types(rs):
                                "order_sensitive": ord_sensitive,
                                "suspect_local": local})
     groups.sort(key=lambda g: (-len(g["sites"]), g["name"]))
-    # ⚠️ Three different numbers, and conflating them is the exact mistake
+    # Three different numbers, and conflating them is the exact mistake
     # this function exists to prevent. I shipped "1797 mergeable / 160%"
     # once by reporting the *name* surplus as the mergeable count.
     #   dup_names : how many NAMES repeat at all
@@ -431,7 +439,7 @@ def _ghost_consumers(layer_map):
             # （2026-10-10 修：旧正则 `:\d+` 必需，漏掉裸路径的幽灵 ——
             # 实测漏报 `nt_crystal_llm_bridge.rs` 一条）。
             m = re.match(r"^(.*\.rs)(:\d+)?$", node)
-            #⚠️ base 必须是 `neotrix-core/src/`：layer-map 的 consumer 路径
+            # base 必须是 `neotrix-core/src/`：layer-map 的 consumer 路径
             #   相对该目录，而非仓库根。用仓库根会造出**假幽灵**——
             #   实测这样会把 1 条真幽灵报成 12 条（我自己犯过，见提交 99614a09）。
             if m and not (root / "neotrix-core" / "src" / m.group(1)).exists():
@@ -489,11 +497,11 @@ def main():
     # ---------- 维度 2: 代码树分叉 ----------
     A("## 维度 2 · 代码树分叉（⛔ 不可从目录名推断）")
     A("")
-    # ⚠️ 原此处是一段**无条件硬编码**的散文：
+    # 原此处是一段**无条件硬编码**的散文：
     #   「第二棵树的 8 个模块已在 layer-map.json 全部显式登记 ⇒ 盲区已关」
     # 该断言**已被实测证伪**：`.neotrix/layer-map.json` 里存在指向**不存在路径**的
     # consumer（例：`.../handlers_crystal.rs`，`find` 零命中），而这段话挂在
-    # 「⛔ 本文件由代码生成」的横幅下 —— **把已被推翻的断言洗成机器事实**，
+    # 「本文件由代码生成」的横幅下 —— **把已被推翻的断言洗成机器事实**，
     # 等于主动训练下一个 agent 去信任假话（R-SCAN-3）。
     #
     # 改为：**只报告本生成器算得出的事实**，不写无法验证的结论。
@@ -782,6 +790,49 @@ def main():
     A("")
     A("⚠️ **归并不是免费的**：`Severity` 散在 L1/L3 与两个 crate，"
       "合并会改公开 API 与跨层依赖方向 ⇒ 需逐组评估，不宜批量脚本化。")
+    A("")
+
+    # ---------- 维度 7：注释装饰符号（实测，R-DECOR-1）----------
+    A("## 维度 7 · 注释装饰符号（实测，R-DECOR-1）")
+    A("")
+    A("> **代码注释/docstring 里只用语言文字，不用装饰符号**（⭐ ★ ⚠ ✅ ❌ ⛔ …）。")
+    A("> 装饰符号不携带语义，只增加 diff 噪音，并让「按内容搜索注释」失效。")
+    A("> 判据与两条边界见 `RUST-STANDARDS.md §17.12`；")
+    A("> 门 `plugins/scripts/ops/nt-no-star-noise.sh`（实现 `nt_decor_noise.py`）。")
+    A("")
+    try:
+        import importlib.util as _ilu
+        _sp = os.path.join(ROOT, "plugins", "scripts", "ops", "nt_decor_noise.py")
+        _spec = _ilu.spec_from_file_location("_nt_decor_noise", _sp)
+        _dn = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_dn)
+        _hits = {}
+        for _f in _dn.iter_code_files(ROOT):
+            try:
+                _t = open(_f, encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            _h = _dn.find_decor_in_comments(_t, _f)
+            if _h:
+                _hits[os.path.relpath(_f, ROOT)] = len(_h)
+        _tot = sum(_hits.values())
+        A("| 指标 | 值 |")
+        A("|---|---:|")
+        A("| 仍有装饰符号的文件 | **%d** |" % len(_hits))
+        A("| 装饰符号出现次数 | **%d** |" % _tot)
+        A("")
+        if _hits:
+            A("**Top 15（按剩余处数）**：")
+            A("")
+            A("| 文件 | 处数 |")
+            A("|---|---:|")
+            for _p, _n in sorted(_hits.items(), key=lambda kv: -kv[1])[:15]:
+                A("| `%s` | %d |" % (_p, _n))
+            A("")
+        A("⇒ 判红口径：登记在 `plugins/scripts/decor-noise-baseline.txt` 的文件不判红，"
+          "但**超过登记数**即判红（棘轮）⇒ 清单单调收缩，不会变成永久遮蔽罩。")
+    except Exception as _e:  # 扫描器缺失/异常 ⇒ 诚实标注，不静默留白
+        A("⚠️ **本节未能实测**（扫描器不可用：%s）⇒ 不给数字，避免写成看似可信的结论。" % _e)
     A("")
 
     # 手写段保留区（2026-10-08 加固）：用 <!-- MANUAL-BEGIN --> ... <!-- MANUAL-END -->

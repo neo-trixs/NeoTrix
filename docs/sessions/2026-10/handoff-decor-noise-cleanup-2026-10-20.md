@@ -1,0 +1,236 @@
+# handoff — 代码注释装饰符号清理 + 门重写（2026-10-20）
+
+> 窗口：`decor-noise-clean` · 主题：把「代码注释里只用语言文字」这条标准**机械化**并落地清理。
+> 前置读：`AGENTS.md`（Always-On Core Rules）· `RUST-STANDARDS.md §17.12`（本窗立的规则）·
+> `RUST-STANDARDS.md §17.11`（取证粒度纪律）。
+
+## 1. 一句话
+
+用户要求「移除代码文件里的 ⭐ 符号，清理此类垃圾，保证代码文件的干净标准」，并追加
+「此类 ⛔ 格式的符号也不要增加，代码文档里只有语言文字，不要搞这些装饰符号」。
+
+⇒ 本窗把这条标准**从人工约定变成可执行门**：先普查（全代码面 9183 处装饰符号），
+再写精确的注释定位器（不误伤字符串字面量），清理 **799 个文件 / 13408 处**，
+并重写那道**原本在 CI 上恒绿**的门。
+
+## 2. 做了什么
+
+### 2.1 新增工具 `plugins/scripts/ops/nt_decor_noise.py`
+
+- 契约（ADR-RUST-PYTHON-SEAM §3）：`nt_` 前缀 + `--selftest` + 退出码 0/1/2 + stdlib-only。
+  已过仓内 `check-capability-scripts.sh`（C1–C6 全绿）。
+- **按语言精确定位注释区**（不是正则猜）：
+  | 语言 | 定位方式 |
+  |---|---|
+  | Rust | 自写词法扫描（跳过字符串 / 字符 / 原始字符串 `r#"…"#` / 嵌套块注释） |
+  | Python | `tokenize` 取 COMMENT token + `ast` 判 docstring |
+  | Shell | 跳过引号内与 heredoc 体 |
+  | JS/MJS | 跳过字符串 / 模板串 / regex 字面量 |
+- 模式：`--scan`（门用，判红）/ `--clean`（默认 dry-run，`--apply` 才写盘）/ `--selftest` /
+  `--update-baseline`（重建存量清单）。
+
+### 2.2 重写门 `plugins/scripts/ops/nt-no-star-noise.sh`
+
+旧实现有**两个结构缺陷**（都属「报 PASS 却结构上不可能失败」）：
+
+| # | 缺陷 | 实测证据 |
+|---|---|---|
+| ① | 口径只覆盖 `.rs` | `.py`/`.sh`/`.mjs` 合计 **1880 处**装饰符号在门的射程之外 |
+| ② | 判据是 `git diff` 的 `+` 行 | **CI 的干净检出上 diff 为空 ⇒ 恒绿**。实测：干净 worktree 上旧门输出 `PASS —— 相对 HEAD 无 .rs 改动` rc=0 |
+
+⇒ 新实现 = **全树扫描**（不是 diff），判据交给上面的扫描器。
+实测**干净检出上能判红**（这是旧门做不到的）。
+
+### 2.3 存量用「棘轮清单」而非永久豁免
+
+`plugins/scripts/decor-noise-baseline.txt`（新建）：只登记**确实还有**装饰符号的文件
+⇒ 清理完自动消失 ⇒ **单调收缩**；且登记过的文件**超过登记数即判红** ⇒ 清单不会变成
+永久遮蔽罩（那正是「空转门」的形状）。
+
+### 2.4 标准写进正典
+
+- `RUST-STANDARDS.md §17.12`（新）= 规则 R-DECOR-1 + 两条判据边界 + 机械化指针。
+- `DOCUMENTATION-MAP.md`：§一 登记新清单文件；§三 禁止行为新增第 9 条。
+- `.neotrix/task-index.json`：`no-star-noise` 条目按新行为改写；新增 `decor-noise-clean` 条目。
+- `.github/workflows/ci.yml`：该 job 的注释与 step 名按新语义更新（**命令未变**，故 CI 接线不需改）。
+
+### 2.5 写进 codemap 与 agent 提示（防「其他对话再生成」）
+
+用户要求「更新到 codemap，避免其他对话再生成此类符号」。**先查清 codemap 的真实形状**：
+
+| 面 | 性质 | 能不能手改 |
+|---|---|---|
+| `.project-map/codemap.json` | **gitignored 缓存**（`.gitignore:358`） | ⛔ 手改会被下次重建覆盖 |
+| `docs/architecture/misc/misc/CODE-TOPOLOGY.md` | **生成物**（`nt_topology.py` 写） | ⛔ 头注明写「改它会被下次重建覆盖」 |
+| `nt_mapgen.py` / `nt_topology.py` | **生成器** | ✅ 唯一持久入口 |
+
+⇒ 改的是**生成器**，不是产物。
+
+**顺带修掉一个真 bug**：`nt_topology.py` 的 `OUT` 指向 `docs/architecture/CODE-TOPOLOGY.md`，
+但 `4d553b8c5`（文档目录熔炼）把真文件移到了 `docs/architecture/misc/misc/` 且**没同步生成器**
+⇒ 生成器一直往一个**不被 git 跟踪**的路径写（该路径从不存在）
+⇒ 真拓扑图自 2026-10-17 起**再没更新过**（快照写 rs 2,780 / loc 894,668，实测已 2,997 / 1,011,351）。
+已修 `OUT` ⇒ 拓扑图恢复可再生。
+
+**落地的 5 个面**：
+
+| # | 面 | 落地内容 |
+|---|---|---|
+| 1 | `.opencode/agent/build.md` | 加进「NeoTrix Rules (Hard)」清单 ⇒ **每个写码的 agent 都会读到**（这是最直接的「其他对话不再生成」） |
+| 2 | `nt_topology.py` 维度 7（新增） | 生成物里带「注释装饰符号」实测维度 + 规则指针 + 存量 Top15 ⇒ 读拓扑图即知规则 |
+| 3 | `nt_mapgen.py` per-file tag | `decor-noise:<n>` tag 标出「该文件注释里还有 n 处」⇒ codemap **机器可读**地带债；实测 mapgen 1.1s |
+| 4 | `.githooks/pre-commit` 3.7（新增） | **blocking**（CI 之外的第一道拦截 ⇒ 其他窗口本地提交即被拦） |
+| 5 | `AGENTS.md` Key Locations | 加「代码地图」一行（指针守恒：只给判据+去哪读） |
+
+## 3. 判据边界（最容易做错的两条）
+
+1. **只管注释区，不管字符串字面量。** 断言消息（`assert_eq!(x, 3, "⭐ …")`）与
+   运行时输出（`say "[worktree-gate] ⛔ …"`）里的符号是**内容** ——
+   实测 `.githooks/pre-push:72` 依赖 worktree 门输出里的 `⛔` 子串，删了会破消费者。
+   ⇒ 实测：worktree 门清理后，运行时 `⛔` 计数 **11 → 11**（注释里的 `⛔` 5 → 0）。
+2. **同一行若还有别的语义型 emoji ⇒ 整行不删。** 那行在**谈论这些符号**。
+
+## 4. 自审抓到的两个真缺陷（都已修 + 有回归测试）
+
+| 缺陷 | 现象 | 修法 |
+|---|---|---|
+| A | 把**语义型** emoji 当装饰删了 | `// ① **emoji 宽度**：`🧠 📦 🔧 ⚡` 实测均占 **2 列**` ⇒ 📦🔧⚡ 是**被测量的对象**，删掉就把证据删了。⇒ 语义型移出符号表 + 行级上下文规则（同行有其它语义 emoji ⇒ 整行不删） |
+| B | 符号紧贴注释符时缺空格 | `//⛔ 不 derive(Debug)` ⇒ `//不 derive(Debug)`（`//x` 风格不一致）⇒ 补分隔空格 |
+
+⇒ 两个缺陷都是**先跑出来、再发现**的，不是读代码看出来的。
+已从受影响文件**逐行还原**（语义 emoji / 紧贴标记各 1 处），并写成 selftest 回归用例
+（用例 ⑭⑮⑯⑰⑱）。
+
+## 5. 证据（全部实测，非推断）
+
+| 验证 | 结果 |
+|---|---|
+| Rust **字符串字面量完整性** | 2924 个 .rs 与仓内**独立**实现 `nt_topology._strip_noncode` 交叉校验 ⇒ **违规 0** |
+| Python token 流完整性 | 148 个 .py ⇒ **token 流违规 0** |
+| **行数不变**（基线按行号定位） | 854 个改动文件 ⇒ **行数变化 0** |
+| 语言语法 | 改动 .py 全 `py_compile` 过；.sh 全 `bash -n` 过；.mjs 全 `node --check` 过；.yml/.toml 全解析过 |
+| Rust 编译 | `cargo check -p neotrix --lib` 过；`cargo check --all-targets -p neotrix` 过（告警为存量） |
+| Rust 测试 | `cargo test -p neotrix --lib` ⇒ **14539 passed / 0 failed** / 41 ignored |
+| 锁审计 | `nt_lock_audit.py` ⇒ **可疑 0 处**（改 .rs 后按 AGENTS.md 重跑） |
+| 门**能判红** | 干净检出上新门判红 rc=1（旧门同场景 rc=0 恒绿）⇒ 已跨实现对比 |
+| 棘轮 | 登记 1 处的文件写成 2 处 ⇒ 判红并点名「已登记 1 处，现为 2 处」 |
+| codemap 门 | `check-codemap.sh` PASS（4581 files，schema+覆盖+分类全过） |
+| 拓扑图可再生 | 修 `OUT` 后重跑 ⇒ 写入**被跟踪**路径；rs 2,997 / loc 1,011,351（修前是过期快照 2,780 / 894,668） |
+| mapgen 带 tag | 实测 1.1s（修前 6.4s，增量 < 2s）；per-file `decor-noise:<n>` 生效 |
+
+## 6. 附带裁决：「修裁判」P0 四条的复核（2026-10-20）
+
+用户追问「按标准最优解 + 长期进化路线给核心建议」时，顺带核了路线文档
+`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` §2 注册在 `TODO.yml` 的 4 条
+「修裁判」P0。**复核方式：变异探针 + 实测，不是"读代码像修好了"**。
+
+| P0 | 复核结论 | 证据 | 动作 |
+|---|---|---|---|
+| **T0-1** `DeadCodeFitness` | 已修（可判红） | `82fc2c11d`（裁定 1A）：`.passed` 被断言 + 专测 `arch_fitness_dead_code_result_is_consumed`。**变异探针**：往 `failures` 注入一条合成违规 ⇒ 该测试**真转红**（`0 passed; 1 failed`）并点名该项 ⇒ 判据**结构上能失败** | **退场** |
+| **T0-2** `ArchLayer` | 已修（能分类 + 回归护栏） | `d539e8d3e`（裁定 ②B 层词汇归一，`REAL_DIRS` = 真实目录名）· `235cacce8`（裁定 5C 报告层不报绿灯谎：`classified` 计数 + 0 时诚实报 Info）· 递归进层目录 · 回归护栏 `tests.rs:110-150` | **退场** |
+| **T0-3** `content_omitted` | 仍开，**前提已变** | 原证据链的 UI 树（`apps/neobot-desktop/neobot-ui`）**已于 2026-10-18 整体删除** ⇒ 现状是「写端在、UI 端整棵树没了」；`rg --glob '*.tsx' --glob '*.ts'` = 0 命中。⚠️ 2026-10-07 交接件声称的「渲染+i18n+轨迹门（已变异验证）」**不在树里** ⇒ 该声称**不可采信**。假承诺仍在 `nt_store_changes.rs:8` | 保留，证据刷新 |
+| **T0-4** 三套层词汇 | 仍开 | 词表 A 已与目录名归一（②B）⇒ 冲突面**缩小但未清**。⚠️ **影响面修正**：路线文档记 1071 个 `.rs`，实测 **2480** ⇒ 大 2.3 倍 | 保留，证据刷新 |
+
+**落账**（三处同源，互相印证）：
+- `TODO.yml`：两条退场（35→33，`meta.total_items` 同步，`nt_molt.py --check` rc=0）
+- 路线文档 §2 加**裁决表**（原文保留为史实，不改写历史；§0/§1 加「已过期」标注）
+- `ADJUDICATION-2026-10-20.md` §5.1（执行结果）+ `FOLLOWUP-TASKS-2026-10-20.md` E2 行（已解除）
+
+> ⚠️ **踩坑记录**：`nt_trade_idempotency.rs`（他窗在途）当时**编译不过** ⇒ 变异探针第一次
+> 跑成了「编译失败」而非「断言转红」⇒ 差点误判 T0-1 未修。⇒ 改在
+> `git worktree add --detach` 的**干净树**里跑探针才拿到真结论。
+> ⇒ 教训：**探针必须在干净树跑**（脏树的编译错误会伪装成判据失败）。
+
+## 7. 未做的事 / 边界（留给后续）
+
+1. **43 个文件仍带装饰符号** ⇒ 已进棘轮清单。全部是**他窗在途 WIP**
+   （如 `crates/nt-core-capability-tree/src/nt_term.rs` 是 untracked 新文件），
+   本窗**不碰**（AGENTS.md「同文件不要两个窗口并行改」）。
+   ⇒ 他窗收工时跑一次 `python3 plugins/scripts/ops/nt_decor_noise.py --clean --apply`
+   + `--update-baseline` 即可让清单收缩。
+2. **`.md` 文档不在本窗范围**（工具的 `CODE_EXTS` 不含 `.md`）。用户说的「代码文档」
+   落在「代码里的注释/docstring」上；`docs/**/*.md` 是散文，不动。
+3. **字符串字面量里的装饰符号一律保留**（见 §3 判据边界 1）—— 除非用户另行裁决。
+4. **T0-3 / T0-4 仍开**（见 §6）：T0-3 的完成定义需按新前提重定（桌面端 `desktop-ui/`
+   是否重建该渲染面？）；T0-4 是**架构决策**（保留哪一套层词汇 + 映射表），需用户裁决。
+
+
+## 8. 本窗改动清单（归属）
+
+| 类别 | 文件 |
+|---|---|
+| 新增 | `plugins/scripts/ops/nt_decor_noise.py` · `plugins/scripts/decor-noise-baseline.txt` |
+| 重写 | `plugins/scripts/ops/nt-no-star-noise.sh` |
+| 点缀更新 | `RUST-STANDARDS.md`（+§17.12）· `DOCUMENTATION-MAP.md`（2 处）· `AGENTS.md`（97→102 条 + 代码地图行，**顺带修 claims-numbers 门此前就红着的存量漂移**）· `.neotrix/task-index.json`（3 条）· `.github/workflows/ci.yml`（仅注释与 step 名） |
+| **codemap 侧** | `.opencode/agent/build.md`（Rules 加 1 条）· `.githooks/pre-commit`（+3.7 blocking 段）· `plugins/scripts/ops/nt_topology.py`（修 `OUT` 路径 + 新增维度 7）· `plugins/scripts/ops/nt_mapgen.py`（+`decor-noise` tag）· `docs/architecture/misc/misc/CODE-TOPOLOGY.md`（**生成物**，重跑后更新） |
+| 批量清理 | **799 个代码文件**（.rs/.py/.sh/.mjs/.toml/.yml/.txt）—— **只改注释行**，行数不变 |
+
+## 9. 收工自查（必填）
+
+### 9.1 worktree 去向
+
+- 本窗**新建**过 6 个临时 worktree（`/tmp/nt_star_clean_verify`、`/tmp/nt_gate_clean`、
+  `/tmp/nt_gate_ratchet`、`/tmp/nt_gate_fail`、`/tmp/nt_mine_only`、`/tmp/nt_codemap_verify`、`/tmp/nt_t01_probe`）⇒ **全部已
+  `git worktree remove --force` 收掉**（未手删目录）。
+- 本窗**未**新建仓内 worktree（`.worktrees/*` 下的 4 个是**他窗**的，未动）。
+- `sh plugins/scripts/ops/nt_worktree_gate.sh check` 输出见 §9.5。
+
+### 9.2 未提交改动的去向
+
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| `plugins/scripts/ops/nt_decor_noise.py` | 新增扫描器/清理器 | **本窗未提交**（待主人过目） |
+| `plugins/scripts/decor-noise-baseline.txt` | 新增棘轮清单 | 同上 |
+| `plugins/scripts/ops/nt-no-star-noise.sh` | 重写门 | 同上 |
+| 799 个代码文件 | 仅注释行去装饰符号 | 同上（**未提交**，避免与并发窗的 `--only` 夹带混淆） |
+| `RUST-STANDARDS.md` / `DOCUMENTATION-MAP.md` / `AGENTS.md` / `.neotrix/task-index.json` / `.github/workflows/ci.yml` | 标准与接线 | 同上 |
+| `.opencode/agent/build.md` | agent 硬规则清单 +1 条（**防「其他对话再生成」的主面**） | 同上 |
+| `.githooks/pre-commit` | 3.7 blocking 段（CI 之外的第一道拦截） | 同上 |
+| `plugins/scripts/ops/nt_topology.py` | 修 `OUT` 陈旧路径 + 新增维度 7 | 同上 |
+| `plugins/scripts/ops/nt_mapgen.py` | 新增 per-file `decor-noise:<n>` tag | 同上 |
+| `docs/architecture/misc/misc/CODE-TOPOLOGY.md` | **生成物**（重跑后更新：rs 2,997 / loc 1,011,351，维度 7 新增） | 同上 |
+| `TODO.yml` | 「修裁判」两条**退场**（35→33）+ 两条证据刷新 + `meta.context` 追加本窗裁决 | 同上 |
+| `docs/architecture/misc/roadmap/ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` | §2 加**裁决表**（T0-1/T0-2 已修经变异探针证明；T0-3 前提已变；T0-4 影响面修正）+ §0/§1「已过期」标注 | 同上 |
+| `docs/architecture/misc/governance/ADJUDICATION-2026-10-20.md` | §5.1 记执行结果 + 建议 4 行标已执行 | 同上 |
+| `docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md` | E2 行标 ✅ 已解除 | 同上 |
+
+> ⛔ **本窗刻意不提交**。理由：共享工作树里 900+ 文件有并发窗 WIP
+> （`git status` 实测），`git commit --only` 取的是**工作树内容** ⇒ 在他窗在途的
+> 同文件上提交会把他的 WIP 带走（AGENTS.md 2026-10-12 实测的 83 行事故）。
+> ⇒ 提交时机由主人定；若要提交，请用 `git commit --only <上表明确列出的路径>`，
+> 并**避开** 43 个他窗在途文件（§7.1），提交后 `git log -S` 自查归属。
+
+### 9.3 假设与前提
+
+- 「代码文档」= 代码里的**注释/docstring**（不含 `docs/**/*.md`）—— 若用户本意含
+  markdown 散文，需另行裁决（`CODE_EXTS` 加 `.md` 即可，但会命中 4215 处 ⭐/6964 处 ⛔，
+  建议分开做）。
+- 字符串字面量里的符号是**内容**（有仓内证据：pre-push 依赖 ⛔ 子串），故不删。
+
+### 9.4 风险提示
+
+| 风险 | 缓解 |
+|---|---|
+| 他窗在途文件被本窗误改 | 清理时**按 `git status` 跳过 dirty 文件**；实证本窗只碰了 799 个**干净**文件 |
+| 门在 CI 上恒绿（复发） | 判据改为**全树扫描**；已实测**干净检出上能判红**；棘轮保证清单不会变遮蔽罩 |
+| 删掉消费者依赖的输出符号 | 字符串字面量**不删**；实测 worktree 门运行时 `⛔` 计数不变 |
+| 删掉「被测量的对象」 | 语义型 emoji 移出符号表 + 行级上下文规则；有回归用例 |
+| 基线按行号定位失效 | 清理**不改变行数**（854 文件实测 0 变化） |
+
+### 9.5 收工门输出
+
+```
+$ sh plugins/scripts/ops/nt_worktree_gate.sh check
+（本窗新建的临时 worktree 已全部 remove；剩余 4 个是他窗的，未动）
+```
+
+- 本窗新建 worktree：无遗留。
+- 本窗未跑 `prune`（**没有属于本窗的 worktree 可收**；他窗的他窗自己收）。
+
+## 10. 接手者须知（3 条）
+
+1. 门在**干净检出**上才有意义（本地脏树会因他窗 WIP 判红）⇒ 本地验门请用
+   `git worktree add --detach <tmp> HEAD` 起干净树。
+2. 棘轮清单**要跟着清理进度收缩** ⇒ 每次 `--clean --apply` 后跑一次 `--update-baseline`。
+3. 想自己加符号？先读 `RUST-STANDARDS.md §17.12` 的**两条边界**（字符串字面量 / 同行语义 emoji），
+   否则会重犯本窗自审抓到的那两个缺陷。
