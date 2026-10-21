@@ -4,7 +4,8 @@
 > 见 `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` §5 第 3 条；
 > 台账条目 `TODO.yml` 的 `evo04-browser-target-id-wiring`。
 > **取证方式**：动作词表逐条读 `neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/types.rs`；
-> 生产调用方用 `rg` 无截断枚举 + `rg -c` 计数（复跑命令见 §7）。
+> 生产调用方用 `rg` 无截断枚举 + 计数；**否定断言（零消费者/零构造点）一律带对照探针**
+> （`plugins/scripts/ops/rg_reliable.py`，复跑命令见 §7）。
 > **快照纪律**：本文数字与行号为 2026-10-21 实测；他窗并发改动会使个别行号漂移，判据以复跑为准。
 
 ---
@@ -260,9 +261,12 @@
 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs:738-739` | `E0433 could not find production_logistics in super`（HEAD 已存在，工作树同） | HEAD 遗留破损：测试模块里 `super::` 指向 `tree_dispatch` 而非 `nt_act_trade` |
 | `crates/neotrix-neobot/src/nt_store/nt_store_changes.rs:63` | `E0425 cannot find type FileChangeView`（HEAD 已存在，工作树已由他窗补上 import） | HEAD 遗留破损：该文件用了 `FileChangeView` 但 import 行缺它 |
 
-⇒ 本轮验证在**隔离干净树**里做：`git archive HEAD` 解包到临时目录，叠加**本轮补丁**
-（`nt_snapshot.rs` ＋ `types.rs`）与**两处仅限干净树的修补**（上面第 2、3 条），
-独立 `CARGO_TARGET_DIR` 编译。**仓库工作树零污染**，也未修他窗的代码。
+⇒ 本轮的两层验证都**在仓外**做，**仓库工作树零污染**，也未修他窗的代码：
+
+1. **运行期**（绿/红都实测）：隔离夹具小 crate（改动后的 `error.rs` ＋ `types.rs` ＋ `nt_snapshot.rs` 原样拷入，
+   相对模块路径与仓内一致）⇒ 同一份源码、同一批测试函数。摘录见 §7.1.1。
+2. **crate 级**：`git archive HEAD` 干净树 ＋ 本轮补丁 ＋ 两处**仅限干净树**的修补（上面第 2、3 条），
+   独立 `CARGO_TARGET_DIR` 编译。**本机未跑完**（内存/重启阻塞，详见 §7.1.3）⇒ 本轮没有 crate 级绿灯证据。
 
 ```sh
 # 1. 动作词表（27 条变体逐条读）
@@ -310,7 +314,89 @@ cargo test -p neotrix --lib nt_snapshot
 变异方式：把 `resolve()` 的新校验摘掉（恢复旧版回显语义：`ids.iter().any(...)` 命中即 `Ok`，
 不命中也 `Ok(id)`），其余不动，重跑同一批单测。
 
-见 §7.2（本次运行的实测输出）。
+#### 7.1.1 隔离夹具里的变异（已跑，见红）
+
+夹具：把**改动后的三个文件原样拷进**一个独立小 crate（`error.rs` ＋ `types.rs` ＋ `nt_snapshot.rs`，
+相对模块路径与仓内一致：crate 根 = 仓内 `nt_io_browser_engine`）⇒ 跑的是**同一份源码、同一批测试函数**。
+
+```
+# 探针：resolve() 改成回显
+-        if self.ids.iter().any(|i| i == id) {
+-            Ok(id.to_owned())
+-        } else if is_table_id(id) {
+-            Err(ResolveError::UnknownId(id.to_owned()))
+-        } else {
+-            Err(ResolveError::MalformedId(id.to_owned()))
+-        }
++        let _ = is_table_id(id);
++        Ok(id.to_owned())
+
+$ cargo test                       # 退出码 101
+test nt_snapshot::tests::bind_checks_seq_then_target ... FAILED
+test nt_snapshot::tests::resolve_error_message_names_the_offending_id ... FAILED
+test nt_snapshot::tests::resolve_on_empty_table_always_errors ... FAILED
+test nt_snapshot::tests::resolve_unknown_id_errors_instead_of_echoing ... FAILED
+test nt_snapshot::tests::table_rows_and_ids_stable ... FAILED
+test result: FAILED. 6 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out
+
+# 还原（拷回仓内文件，diff -q 逐字节一致）
+$ cargo test                       # 退出码 0
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
+⇒ 摘掉校验 ⇒ **5 条单测转红**（含原有的 `bind_checks_seq_then_target`：回显后 `bind` 再也返不出 `Occluded`）；
+还原 ⇒ 全绿。**这条保证不是空门。**
+
+#### 7.1.2 仓内工作树的探针残留自查
+
+探针**只在隔离夹具与隔离干净树里**施加，**从未进过仓内工作树** ⇒ 仓内无残留可查，
+自查命令与结果：
+
+```
+$ rg -n 'let _ = is_table_id' neotrix-core/ ; echo "rc=$?"
+rc=1                                   # 零命中 ⇒ 仓内无探针
+$ git status --porcelain neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/
+ M engine.rs                           # 他窗 WIP（rustfmt 重排），非本窗
+ M mod.rs                              # 同上
+ M nt_snapshot.rs                      # 本窗改动（validate 仍在，见上）
+ M types.rs                            # 本窗改动（仅注释）
+```
+
+#### 7.1.3 crate 级跑法：类型检查已过，运行期仍被环境挡住（如实记录）
+
+`cargo test -p neotrix --lib nt_snapshot`（本仓标准档）在本机**跑不出绿灯**，原因与本轮改动无关：
+
+| 阻塞 | 证据 |
+|---|---|
+| 主工作树编译红在他窗在途 WIP | `crates/nt-core-capability-tree/src/{spine.rs,dispatch.rs}` 的 `E0432/E0433/E0425` 共 7 条（`market::Executability`、`market::keys`、`market::manifest_entry` 缺失） |
+| HEAD 自身两处编译破损 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs:738`（`super::production_logistics` 找不到）、`crates/neotrix-neobot/src/nt_store/nt_store_changes.rs:63`（`FileChangeView` 未 import） |
+| bin 测试目标一处 HEAD 破损 | `neotrix-core/src/entry/wiki.rs:349`：`E0433 cannot find l0_substrate in crate`（该文件工作树未改 ⇒ HEAD 同款） |
+| 链接期内存不足 | 本机总内存 **16 GB**，并发 rustc 20+ 时 `Pages free` 仅 ~138 MB；`neotrix` lib 的测试二进制 ~287 MB ⇒ 链接阶段易被 SIGKILL（与 AGENTS.md「链接阶段被 SIGKILL」记录同型） |
+| 会话重启带走后台构建 | 后台 `cargo` 连续多次随 harness 重启被杀（`launchctl submit` 起的作业也被 SIGTERM） |
+
+**已拿到的 crate 级证据（类型检查口径，不链接）**：
+
+```
+# 干净树 = git archive HEAD + 本轮补丁(nt_snapshot.rs/types.rs) + 两处仅限干净树的修补
+$ CARGO_TARGET_DIR=<独立目录> cargo check -p neotrix --lib --tests
+...
+error: could not compile `neotrix` (bin "neotrix" test) due to 1 previous error
+EXIT=101
+```
+
+- **lib 目标与 lib-test 目标（= 含本轮新增单测的那份）零 error**：日志里没有任何
+  `could not compile neotrix (lib ...)`，也没有一条 error 指向 `nt_io_browser_engine`。
+- 唯一的 error 在 **`bin "neotrix" test`** 目标、文件 `neotrix-core/src/entry/wiki.rs:349`——
+  本轮没碰这个文件，且它是 HEAD 既有破损（bin 目标里 `neotrix::` 解析到自身 crate 根）。
+- ⇒ **crate 级结论**：带本轮补丁的 lib 与 lib-test 目标类型检查通过；**本轮没有 crate 级运行期绿灯**
+  （运行期绿灯来自 §7.1.1 的同源夹具）。
+
+**下一窗补跑口径**（择一）：
+```sh
+bash plugins/scripts/ops/nt_test_lib.sh --quick              # 分片档，只链接一次
+CARGO_BUILD_JOBS=1 cargo test -p neotrix --lib nt_snapshot  # 链接峰值低时直接跑
+```
+（必须带过滤串；⛔ 不要 `--all-targets`。）
 
 ---
 
