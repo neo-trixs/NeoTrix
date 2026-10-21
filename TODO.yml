@@ -1189,21 +1189,6 @@ items:
     验收：每批处理后重跑巡检，`dead` 数单调下降且每次下降都有 commit 依据。
     成本：中（工具已就位，剩下是逐条判定的工作量）。
 
-- id: ci-toolchain-pin-consistency
-  title: 工具链钉版一致性门：workflows 里显式的 toolchain 必须等于 rust-toolchain.toml 的 channel
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 实测：`.github/workflows/lint.yml` 用 `dtolnay/rust-toolchain@stable` ⇒ 装的是「最新
-    stable」⇒ **覆盖**了 `rust-toolchain.toml` 的钉版（1.95.0）⇒ CI 实际跑 rustc 1.99.1（run-66 实测）而本地
-    验证面是 1.95 ⇒「本地 0 告警」不迁移到 CI（run-65/66 两条 clippy 腿因此累积 142 条 deny 双红）。
-    本轮已把 lint.yml 的 fmt/clippy 两腿改成 `@master` ＋ `toolchain: 1.95.0`（dtolnay/rust-toolchain 只有
-    stable/beta/nightly/master 四个 ref，**没有版本 ref** —— 实测 refs/tags/1.95.0 与 1.85.0 均 404）。
-    ⇒ 由此产生新的漂移面：版本号写在两处（toml ＋ lint.yml）⇒ 需要一道机器门把两者钉在一起，防同类复发。
-    门判据：读 rust-toolchain.toml 的 channel ⇒ 逐个 workflow 断言显式 toolchain 输入与之相等；
-    含 `--selftest` 两态自证（死态＝版本不一致判红）。⛔ 不得靠人手同步（人手同步＝下一次漂移的成因）。"
-
 - id: gate-ci-wiring-new-gates
   title: 四道新门接 CI：一半已接（readout / test-registration），另一半有明确不接理由与复审条件
   status: pending
@@ -1230,7 +1215,7 @@ items:
     ⇒ 先收敛再接）。⇒ 本条目剩余：**cap-dup 收敛后再接线** ＋ **clippy 棘轮门何时接线** 两个条件触发点。"
 
 - id: capability-tree-clippy-debt
-  title: nt-core-capability-tree 的 36 条 clippy 存量（6 个文件有他窗未提交改动 ⇒ 本窗不动）
+  title: nt-core-capability-tree 余 8 条 clippy 存量（全在他窗未提交改动的 3 个文件里 ⇒ 本窗不动）
   status: pending
   priority: medium
   created: '2026-10-21'
@@ -1240,7 +1225,21 @@ items:
     unnecessary_sort_by x2 · redundant_field_names / empty_line_after_doc_comments / manual_unwrap_or_default /
     map_identity / manual_contains / large_enum_variant / derivable_impls 各 1。受阻面：dispatch.rs · market.rs ·
     nt_verdict.rs · planner.rs · spine.rs · tests/spine_planner_e2e.rs 六个文件在他窗工作树里有未提交改动 ⇒
-    本窗不动（文件归属纪律）。清零后按「先净身再入腿」把它加进两条 clippy 腿（见 ci-clippy-leg-not-gating）。"
+    2026-10-21 本窗（提交 3432ec578）：36 条里**28 条已清零**（只改 6 个干净文件：registry / epistemic / evolution /
+    nt_rollback / nt_synth / nt_term；含 17 条 result_large_err ⇒ 把 `TermError` 最大变体的载荷装箱
+    （新增 `TypeMismatchDetail`，枚举 184B → 56B，**所有函数签名不变**）、large_enum_variant ⇒ `SliceOutcome` 两个变体都装箱、
+    collapsible_match ⇒ match 守卫（已核守卫不命中时落到后面的 `_ => {}` 臂 ⇒ 等价）、type_complexity ⇒ 类型别名（透明）、
+    derivable_impls ⇒ `#[derive(Default)]`、unnecessary_sort_by ⇒ **`sort_by_cached_key`**（不用 clippy 建议的 `sort_by_key`：
+    本仓 `sort_key` 每次 `term.render()` 都分配一个 String，而 sort_by_key 会对每个元素多次调用键函数
+    ⇒ 分配次数从 O(n) 涨到 O(n log n) ⇒ `sort_by_cached_key` 每元素算一次 ⇒ 与原 `sort_by` 同量且两者都是稳定排序）。
+    ⇒ **余 8 条全在他窗的 dirty 文件里 ⇒ 按归属纪律不碰**，精确位点：
+    · dispatch.rs:104 needless_borrow · :212 manual_unwrap_or_default · :407 map_identity · :537 needless_borrow
+    · fusion.rs:207 unnecessary_sort_by（`sort_by(|a,b| b.1.cmp(&a.1))` ⇒ `sort_by_key(Reverse)` 或 `sort_by_cached_key`）
+    · market.rs:226 empty_line_after_doc_comments · :234/:235 doc_lazy_continuation
+    ⇒ 这 8 条清零 ⇒ 该 crate 才能进 CI 的 `-D warnings` 硬腿（现 16 个 crate 里已入腿 15 个）。
+    ⚠️ 另：该 crate 的 `market::two_manifest_tests::json清单是编译期清单的超集` 在**干净检出 @HEAD 上也是红的**
+    （断言 `NT-MEMORY::trade::trade_product_spec executability 漂移`）⇒ **既存**失败，非 clippy 债
+    ⇒ 见 capability-tree-market-manifest-drift。"
 
 - id: cap-dup-acp-server-converge
   title: acp-server 能力有两处实现 ⇒ 能力重复门恒红（真缺陷，非误报）
@@ -1316,3 +1315,11 @@ items:
     验收：`--component` 命中真实 .rs 文件时输出含 `scope=`/`def_line=` 且 rc=0；
     `--ast on` 不再失败；`--selftest` 三段（grep / AST 夹具 / 降级夹具）全绿。
     成本：小–中（边界校验 + 一条真实文件回归）。
+
+- id: capability-tree-market-manifest-drift
+  title: nt-core-capability-tree 的 market 清单测试在**干净检出 @HEAD 上就是红的**（既存失败，非本窗引入）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测（`git archive HEAD` 造干净树后跑 `cargo test -p nt_core_capability_tree --lib`）：rc=101，240 passed / **1 failed** ⇒ `market::two_manifest_tests::json清单是编译期清单的超集`（panicked at crates/nt-core-capability-tree/src/market.rs:749 ⇒ 断言「NT-MEMORY::trade::trade_product_spec executability 漂移」）。⇒ **已提交状态就红** ⇒ CI 该 crate 现在是红的。根因方向：`config/market-manifest.json`（清单真源，已提交、未改）与 market.rs 里的**编译期清单**对不上 ⇒ 疑为 trade 域能力的 executability 声明与清单漂移（他窗在做 trade 域插件化与域轴去重 ⇒ 两边都可能被改到）。⇒ 处置方向：核两者是否同源（⛔ 不得为了让测试变绿而改断言）。⇒ 本窗**不改**（market.rs 是他窗在飞文件）。"

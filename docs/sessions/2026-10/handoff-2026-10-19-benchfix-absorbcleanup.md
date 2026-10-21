@@ -1728,3 +1728,83 @@ check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 
 `nt-core-capability-tree`，36 条存量受阻于他窗在飞改动）；**clippy 棘轮门作用域 13 个 crate、
 存量 0、干净检出 rc=0**；**四道新门中两道已接 CI ＋ 两道有明确不接理由与条件触发点**；
 **门审计 F2–F9 共 8 条缺陷全部落地**（F1/F10 见表内状态）。
+
+## §27 「按推荐执行」第五轮：capability-tree 净身（只碰干净文件）＋ 两道结构性门（2026-10-21 15:2x–16:3x）
+
+### 27.1 本轮四笔提交
+
+| 提交 | 内容 | 文件数 |
+|---|---|---|
+| `3432ec578` | nt-core-capability-tree 的 28 条 clippy 存量（**只改 6 个干净文件**，8 条留给他窗） | 6 |
+| `c8c70c9b8` | 把剩下 3 处 `dtolnay/rust-toolchain@stable` 钉回仓库通道（1.95.0） | 3 |
+| `4959cf453` | 建两道结构性门（clippy 覆盖 ＋ 工具链钉版一致性）＋ 登记 ＋ 接线 | 7 |
+| 本轮末笔 | TODO 蜕皮（钉版门条目退场）＋ 交接件 §27 | 2 |
+
+### 27.2 capability-tree：按**归属纪律**只修干净文件（36 → 余 8）
+
+该 crate 有 8 个文件在他窗未提交改动里（`dispatch.rs` / `market.rs` / `fusion.rs` / `node.rs` /
+`nt_verdict.rs` / `planner.rs` / `spine.rs` / `tests/spine_planner_e2e.rs`，其中 `node.rs` 与
+`fusion.rs` 在我开工前 10 分钟内还在被改）⇒ ⇒ **本窗一个字节都不碰那 8 个文件**，
+只改 6 个干净文件 ⇒ 把 36 条存量里的 **28 条**清掉，余 8 条连**精确位点**写进 TODO
+（`dispatch.rs` 4 条 / `fusion.rs` 1 条 / `market.rs` 3 条）。
+
+两条值得记的改法：
+
+- **17 条 `result_large_err`**：根因＝`TermError` 的 `TypeMismatch` 变体带 4 个 String ＋
+  一个 `Option<HoleHint>` ⇒ 整个枚举约 184 字节 ⇒ 本文件 17 处 `Result<_, TermError>` 全触发。
+  ⇒ 修法＝**只把最大变体的载荷装箱**（新增 `pub struct TypeMismatchDetail`，变体改成
+  `TypeMismatch(Box<TypeMismatchDetail>)`）⇒ 枚举降到约 56 字节 ⇒
+  **所有函数签名不变**（错误类型仍是 `TermError`，不是 `Box<TermError>`）。
+  兼容面已核：`TermError` **仓外 0 处引用**（实测）。
+- **`unnecessary_sort_by` 用 `sort_by_cached_key` 而不是 clippy 建议的 `sort_by_key`**：
+  本仓 `sort_key` 每次调用都 `term.render()` 分配一个 String，而 `sort_by_key` 会对每个元素
+  **多次**调用键函数 ⇒ 分配次数从 O(n) 涨到 O(n log n)；
+  `sort_by_cached_key` 每元素算一次 ⇒ 分配次数与原 `sort_by` 相同，且两者都是**稳定排序**
+  ⇒ 排序结果一致。⇒ **工具建议 ≠ 最佳改法**。
+
+### 27.3 两道结构性门（子代理撞限流未成 ⇒ 本窗自建）
+
+| 门 | 判据 | 自证 | 真仓 |
+|---|---|---|---|
+| `check-clippy-coverage.sh` | 真源＝根 `Cargo.toml` 的 `[workspace] members`（逐成员读 `[package] name` ⇒ **目录名 ≠ 包名**）⇒ 每个包名都要出现在某条 `cargo clippy ... -p <包名>` 里（**注释行不算覆盖**） | 6 态 | rc=1，如实报出 `nt_core_capability_tree` 未进腿 |
+| `check-toolchain-pin.sh` | 真源＝`rust-toolchain.toml` 的 channel ⇒ 每个 workflow 的工具链动作必须服从它（`@stable/beta/nightly` ⇒ 违例；`@master` 须给输入且相等；`setup-rust-toolchain` 不给输入 ⇒ 合规） | 6 态 | **立门当日抓到 3 处真缺口** ⇒ 修完 violations=0 |
+
+两道的退出码口径统一：`0` 通过 / `1` 违例（`--strict`）/ `2` **判据无法判定**
+（读不到真源、目录为空、members 为空 ⇒ 宁可 rc=2 也不许假绿）。
+
+**门抓到了我上一轮自己的漏修**：上一轮我只把 `lint.yml` 的 fmt/clippy 两条腿钉回仓库通道，
+**漏了它的 test 腿**，另有 `performance.yml` / `bench.yml` 两处 ⇒ 共 3 处仍用 `@stable`
+⇒ 本轮由门抓出并修掉（`c8c70c9b8`）⇒ **门的价值当场兑现**（不是「立了没人跑」）。
+
+⇒ 接线：`toolchain-pin` 用 `--strict`（现在绿 ⇒ 硬门）；**`clippy-coverage` 刻意用 advisory**
+（不带 `--strict`）—— 它当前报出的缺口是**待清债**（capability-tree）⇒ 让它在 CI 日志里可见，
+但**不因此把 CI 判红** ⇒ 待该 crate 入腿后改 `--strict`（已写进登记 note 与 TODO）。
+
+### 27.4 本窗发现的**既存**失败（干净检出 @HEAD 上就是红的）
+
+`git archive HEAD` 造干净树后跑 `cargo test -p nt_core_capability_tree --lib`
+⇒ rc=101，**240 passed / 1 failed** ⇒ `market::two_manifest_tests::json清单是编译期清单的超集`
+（断言「NT-MEMORY::trade::trade_product_spec executability 漂移」）。
+⇒ **已提交状态就红** ⇒ CI 该 crate 现在是红的 ⇒ 与本窗的 clippy 改动**无关**
+（本窗改的 6 个文件都不在该断言的依赖路径上）⇒ 已登记 TODO `capability-tree-market-manifest-drift`。
+
+### 27.5 ⛔ 一次**提交夹带**（按 AGENTS.md「说明」路径处理）
+
+`4959cf453` 的 `ci.yml` 里**带进了他窗未提交的 `neobot-cli-e2e` job**（约 28 行）
+⇒ 原因＝`git commit --only` 取的是**工作树内容**（已知副作用，AGENTS.md 已记）。
+⇒ 处置：**内容完整无损**（该 job 在 HEAD 里完整存在、`ci.yml` 解析 OK、jobs 11 个），
+但**归属被混在一起** ⇒ 按 AGENTS.md「要么移出工作树要么说明」取**说明**路径（本节即说明）。
+⇒ 下一窗若要追这笔的归属，请注意 `git log -S 'neobot-cli-e2e:'` 的首次出现是 `4959cf453`（我的提交）。
+
+### 27.6 在飞与未验证项（交棒清单）
+
+1. **acp-server 两处实现的收敛**（子代理在跑，产出未到）⇒ 目标＝让能力重复门转绿 ⇒
+   那道门才谈得上接进 CI（现在真仓 rc=1 ⇒ 接线即 CI 常红）。
+2. **capability-tree 余 8 条**（在他窗 3 个 dirty 文件里）⇒ 清零 ⇒ 该 crate 入腿 ⇒
+   **并把 `clippy-coverage` 从 advisory 改成 `--strict`**。
+3. **`market` 清单漂移**（既存失败，§27.4）⇒ 需核 `config/market-manifest.json` 与
+   `market.rs` 编译期清单是否同源。
+4. **`cargo clippy --all-targets` 扩面**（裁决 A1 ③）仍未做 ⇒ 两条腿仍是 `--lib`。
+5. **本窗未跑 core lib 的完整验证**（`cargo test -p neotrix --lib` 由子代理跑过：14722 passed /
+   **2 failed**，两条失败他归因于他窗提交 `5033d7ab9`/`a10209f41`/`26ed8fbe3` ⇒ 本窗**未独立复核**，
+   交棒时按「未核实」记）。
