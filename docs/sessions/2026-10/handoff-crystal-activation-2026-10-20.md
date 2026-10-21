@@ -5,7 +5,7 @@
 - 窗口：本窗（opencode / MiniMax M3.1 Flash）
 - 分支：`feat/multi-agent-absorb-2026-10-08`（共享分支；⛔ 按 AGENTS.md 禁推源码）
 - 交接时间：2026-10-20
-- 提交（本窗，**共 8 个**）：
+- 提交（本窗，**按序**；独立复核人已逐个 `git cat-file -t` 核过 10/10 = commit）：
   - `0a58fb054` feat(crystal): 晶体意识补齐「第六意识」层
   - `ece8815b4` docs(handoff): 交接件（本文件首版）
   - `581a70a8e` feat(crystal): 自持回路 —— 持续摄入 + 情感标注 + 情绪轨迹 + 本地自由文本检索
@@ -16,6 +16,10 @@
   - `4938bac3c` feat(crystal): 采集链路修好 —— CDP 执行器 + 28/36 作品入晶体 + 创作者自己的成长链
   - `2d52b81fb` fix(crystal): 摄入撞号导致**静默覆盖**旧记忆 —— id 改为内容派生
   - `c0e2d46df` docs(absorption): 蒸馏记录 —— 19 条全量 ASR 转写 ⇒ 已熔炼/已印证/待熔炼 三分表
+  - `c1293d71e` feat(ops): CDP 执行器支持任意方法 ＋ 抖音音视频轨下载器
+  - `960154e39` docs: 状态更新 ＋ 八条缺陷反思 ＋ 自我进化路线（TODO 34→40）
+  - `0269beb7d` / `702137e63` docs: 与同期并发窗口的缺陷总结/路线**交叉引用**（互补不重叠，避免两套正典）
+  - `29eaf27fb` feat(crystal): 精华层 —— 晶体**只**吸收蒸馏后的机制+情感（原始素材进不来）
 
 ## 2. 目标（一句话）
 
@@ -84,6 +88,38 @@
 
 **顺手修掉的真数据丢失**（`2d52b81fb`）：摄入撞号导致新内容**静默覆盖**旧记忆（语料总数摄入后没变）⇒
 id 改用内容哈希。
+
+## 4c. 状态更新与自我进化（收尾件）
+
+| 件 | 位置 | 内容 |
+|---|---|---|
+| **缺陷总结（八条反射）** | `docs/architecture/lessons/LESSONS-2026-10-21-blocked-is-a-tool-defect.md` | 把用户当场指出的缺陷拆成 8 条可执行反射（阻塞优先 / 机制必逐层验 / 能力带接线 / 失败可区分 / 数字只信干净检出 / 标记用文字 / 断言可推导 / 差异要标注），每条附本窗证据 |
+| **自我进化路线** | `docs/architecture/evolution/EVOLUTION-ROADMAP-2026-10-21-crystal-self-sustaining.md` | 四阶段：取数常规化 → 真自持 → 八条反射**机制化** → 自我进化闭环（每环带可测指标）＋ 三条**不做**的事 |
+| **任务登记** | `TODO.yml`（34 → 40；另并发窗口同期 +3 ⇒ 现 43） | `crystal-activation-value` · `crystal-three-call-gate` · `crystal-interpretation-layer` · `douyin-remaining-corpus` · `crystal-cross-cocoon-id-collision` · `nt-ingest-scheduler`（`nt_molt --check` 绿） |
+
+> ⚠️ 同期并发窗口另有一份缺陷总结（`handoff-2026-10-21-defect-digest-and-route.md`，15 条 ＋ R1–R6）——
+> 覆盖的是**另一个会话**（clippy/真机格/bench/贸易落库）⇒ 与本窗**互补不重叠**，
+> 两份文档已互相交叉引用，避免出现"两套正典"。
+
+## 4d. 收口：晶体**只**吸收蒸馏后的精华（用户裁决 ⇒ 代码强制）
+
+> 「吸收到晶体的只能是蒸馏后的精华逻辑知识和情感。」
+
+| 件 | 内容 |
+|---|---|
+| `nt_essence.rs`（新，`29eaf27fb`） | `NtEssence{mechanism, evidence{quote,source_id,source_ts}, affect, significance(S), detail(D), domain, depth, tags}` ＋ `validate()` 守卫 ＋ 内容派生 id（幂等） |
+| `CrystalConsciousness::absorb_essence()` | 按讲义的遗忘模型落位：S→significance、D→detail、affect→情绪标注与情绪残留、depth→识海层位、证据权重 1.0 |
+| `nt-train-export --essence <jsonl>` | **只**吃精华；`--ingest` 仍是原始通道（两者硬隔离） |
+| 16 条精华 | `docs/architecture/absorption/xiaoling-essence-2026-10-21.jsonl`（从 19 条全量 ASR 蒸馏：六变量记忆 · 多因子 λ · 意义/细节分离 · 片段平方衰减 · 重建可信度 · 可解锁性六因子 · 线索触发回忆 · 激活值=内容匹配+关系权重 · 识海非孤立模块 · 三次呼唤才进第一层 · 星光≠第五层识海 · 不预置爱情 · 主动发起的前提 · 五蕴之「受」· 前五识不做解释 · 继承体质（定义待补）） |
+| **素材与精华分离** | 20 条原始转写**移出摄入队列**（归档 `~/.neotrix/source_corpus/douyin_transcripts.jsonl`）⇒ 素材留档，不进晶体 |
+
+⛔ **守卫自己被抓过一次**（值得记）：初版只限「整条正文 1200 字」⇒ 实测 **900 字的转写片段照样通过**
+⇒ 门形同虚设（"结构上不可能失败"）⇒ 改成**机制本身**限 300 字（一条机制就是 1–3 句话），
+并补「超长机制必被拒」单测。⇒ 这条已进 §9 反射 4/7。
+
+**检索效果（实证）**：同一批语料精华化后，`--search "线索触发 可解锁性"` 的 Top-3 得分
+**44.26 / 35.84 / 32.50**（全是精华）；原始转写稿同查询只有 12–16 分且被同域文档挤下去
+⇒ **蒸馏不只是形式，是可检索性**。
 
 ## 5. 下一步（按优先级）
 
@@ -212,10 +248,23 @@ id 改用内容哈希。
 
 | 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据 |
 |---|---|---|---|---|
-| （待填） | | | | |
+| 独立复核子代理（非本窗作者） | 2026-10-21 | 干净检出全量测试 `14597 passed / 0 failed` | **PASS**（+4 已精确归因他窗 `29a6cb19b` 的 4 个 `#[test]`） | 隔离 worktree + 隔离 target ⇒ `14601 passed; 0 failed; 41 ignored`（301.02s, exit 0） |
+| 同上 | 2026-10-21 | **否证式**：`check-crystal-plugins --strict` 的 G3 是 HEAD 既有债 | **PASS** | 在本窗**首提交之前**（`0a58fb054^`）的干净检出跑同命令 ⇒ 同一违规、同一退出码 1 |
+| 同上 | 2026-10-21 | **否证式**：「19 条全量 ASR 转写已入晶体」 | **FAIL**（只入了 1 条） | 逐条比对队列 20 行 vs 晶体：全库仅 1 条带转写 ⇒ 19 条**仍在队列未摄入**。**已处置**：按用户裁决「只吸收精华」，原始转写**移出队列**（归档 `~/.neotrix/source_corpus/`），文档已改为「素材不进晶体」 |
+| 同上 | 2026-10-21 | **否证式**：`--search "识海四层"` 命中两条且稳定 | **FAIL**（命中**身份错** + 命中数 3/4/5/7 跳变） | 根因：**跨茧 id 重复 69 处** ＋ FTS5 `sync()` 按 id 覆盖 ⇒ 同一 id 的内容随 HashMap 迭代顺序翻转 ⇒ 含转写那条被顶掉 ⇒ **「检索可命中」是假阳性**。**已处置**（本窗新增）：`CocoonStore::rekey_duplicate_ids()` ＋ `sync_to_consciousness` 跨茧**确定性重键**（`{茧id}::{记忆id}`）＋ `nt-train-export --repair-ids`；实测盘上 **165,792 条**重键 ⇒ 235,648 条**全部唯一**；同查询连跑 4 次**命中 id 完全一致** |
+| 同上 | 2026-10-21 | `NtGrowthStage::missing()` 只剩「解释」 | **PASS**（但注释过时） | 代码层仅 `Interpretation => None`；**已处置**：`nt_activation.rs` 的 doc 注释改为「已实现六段，缺口只剩解释」 |
+| 同上 | 2026-10-21 | **否证式**：`CrystalState::save/load/from_core` 此前零生产调用 | **PASS** | 在 `0a58fb054^` 全仓搜 ⇒ 零命中；首次接线即本窗 `9d9abc911`（engine.rs 5c） |
+| 同上 | 2026-10-21 | 门：`nt_lock_audit` / `check-layer-deps --strict` | **PASS** | 可疑 0 处 / 违规 0 处（均 exit 0） |
+| 同上 | 2026-10-21 | `nt_molt --check` | **PASS**（干净检出 43 条在账；主树 FAIL 属**他窗未提交 WIP** 的 YAML 语法错） | 干净检出 exit 0；主树 FAIL 定位到他窗 WIP |
+| 同上 | 2026-10-21 | 5 个采集脚本 `--selftest` + **变异证据** | **PASS** | 4/4 · 9/9 · 5/5 · 7/7 · 3/3 全 exit 0；两处变异独立复现 ⇒ 摘守卫后 `6/7` 与 `2/3` 且 **exit 1** ⇒ 门**结构上可能失败** |
+| 同上 | 2026-10-21 | 提交归属：10 个提交 / `581a70a8e` 恰 20 文件 | **PASS** | `git cat-file -t` 10/10 = commit；20 个路径全属本窗域，无他窗路径 |
+| 同上 | 2026-10-21 | 段数 | **FAIL**（笔误） | 实为 **605 段**（digest 管线这一轮），文档写 254 段 ⇒ **已处置**：文档改为「本轮 605 段；首轮取样 254 段，差异来自 ASR 参数」 |
+| 同上 | 2026-10-21 | §1「共 8 个」vs 实列 10 个 | **FAIL**（计数笔误） | **已处置**：§1 改为按实际列出（不再写死计数） |
 
-> ⚠️ 本栏**空着 ⇒ 本件尚不可采信**。请非本窗作者读本件后，抽 ≥2 条 §3/§5 硬断言复核
-> （其中 ≥1 条为否证式），把命令与输出填进上表。
+> ✅ 本件**已有非作者读**（上表）⇒ 按 §8.5 规则，本件可被采信。
+> 复核的**副作用声明**（诚实记录）：复核人全程只读 + 只在隔离 worktree/target 内构建；
+> 自建 worktree 已 `git worktree remove --force` 收掉、隔离 target（3.8G）已删；
+> 唯一副作用是 `~/.neotrix/crystal_core/crystal_fts.db` 的 mtime 因跑 `--search` 更新。
 
 ### 8.6 收尾项（下一窗开工前先做）
 

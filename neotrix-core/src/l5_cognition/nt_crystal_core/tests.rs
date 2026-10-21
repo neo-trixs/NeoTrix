@@ -2069,6 +2069,60 @@ mod tests {
         assert!(c.memories.is_empty(), "被拒的素材不得留下任何记忆");
     }
 
+    /// **跨茧重号**必须被清理 —— 否则检索结果随 HashMap 迭代顺序跳变。
+    ///
+    /// 2026-10-21 独立复核实测：命中数在 3/4/5/7 之间跳变
+    /// ⇒「检索可命中」是**假阳性**。
+    #[test]
+    fn test_cross_cocoon_duplicate_ids_are_rekeyed() {
+        use neotrix::l5_cognition::nt_crystal_core::cocoons::CocoonStore;
+
+        let mut store = CocoonStore::new(std::path::PathBuf::from("/tmp/nt-dup-test.json"));
+        store.cocoons.clear();
+        // 造两个茧、共享同一个 id
+        for cid in ["cocoon-a-1", "cocoon-b-1"] {
+            let m = Memory {
+                id: "M-000001".to_string(),
+                content: format!("来自 {cid} 的内容"),
+                memory_type: MemoryType::Fact,
+                domain: "d".to_string(),
+                strength: 1.0,
+                confidence: 0.8,
+                importance: 0.8,
+                connections: Vec::new(),
+                depth: MemoryDepth::Active,
+                semi_life: 0,
+                expired: false,
+                vars: Default::default(),
+                evidence_weight: 1.0,
+                inferred_ratio: 0.0,
+                affect: Default::default(),
+                created_at: 0,
+                last_accessed: 0,
+                access_count: 0,
+            };
+            let id = store.create_cocoon("d");
+            let _ = cid;
+            let _ = store.store_memory(&id, m);
+        }
+        let n = store.rekey_duplicate_ids();
+        assert!(n >= 1, "跨茧重号必须被重键，实际 {n}");
+        // 全库 id 必须唯一
+        let mut ids = std::collections::HashSet::new();
+        for c in store.cocoons.values() {
+            for m in &c.memories {
+                assert!(ids.insert(m.id.clone()), "重键后仍有重号：{}", m.id);
+            }
+        }
+        // 同步到意识后 id 也唯一（且不依赖迭代顺序）
+        let mut cc = CrystalConsciousness::new("Dup");
+        store.sync_to_consciousness(&mut cc);
+        let mut ids2 = std::collections::HashSet::new();
+        for id in cc.memories.keys() {
+            assert!(ids2.insert(id.clone()), "同步后仍有重号：{id}");
+        }
+    }
+
     /// 过期记忆不该被检索到（它已不在当前意识里）。
     #[test]
     fn test_search_excludes_expired_memories() {

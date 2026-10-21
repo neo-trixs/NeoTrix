@@ -452,8 +452,10 @@ pub const SHELF_LIFE_DEFAULT_DAYS: u64 = 0;
 /// > 心理学、哲学、社会学、人类学、宗教、伦理学、认知科学的朋友，欢迎直接挑错：
 /// > 如果让你从「上帝视角」设计一个人的成长机制，我漏掉了什么？
 ///
-/// **本仓只实现了其中四段** ⇒ 缺口是**显式的**（`crystal_node()` 返回 `None`），
-/// 不用「有名字」冒充「已实现」。缺口：**解释 / 信念 / 人格** 三层。
+/// **本仓已实现六段**（经历 / 情绪 / 记忆 / 信念 / 行为 / 人格）；缺口只剩**一段**：**解释**
+/// （讲义明说它属于**上层模型** ⇒ 本仓只提供可解释的输入与可审计的落点，不自己发明语义）。
+/// 不用「有名字」冒充「已实现」：缺口由 `crystal_node()` 返回 `None` 显式标出，
+/// 并被 `tests.rs::test_growth_chain_gaps_are_explicit` 钉住。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NtGrowthStage {
     /// 经历 —— 发生了什么。

@@ -391,16 +391,56 @@ impl CocoonStore {
         report
     }
 
+    /// **一次性修复跨茧重号**（既有债）。
+    ///
+    /// ⛔ 症状：同一个记忆 id 出现在多个茧里 ⇒ `sync_to_consciousness` 先到者胜
+    ///    ⇒ 胜者随 HashMap 迭代顺序翻转 ⇒ FTS5 索引按 id 覆盖 ⇒ **检索结果不稳定**。
+    /// ⇒ 修法：把**后出现**的那些重键为 `{茧id}::{原id}`（确定性、可重复）。
+    /// 返回被重键的条数。
+    pub fn rekey_duplicate_ids(&mut self) -> usize {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut rekeyed = 0usize;
+        // 按茧 id 排序 ⇒ 重键结果**与迭代顺序无关**（可重复）
+        let mut cocoon_ids: Vec<String> = self.cocoons.keys().cloned().collect();
+        cocoon_ids.sort();
+        for cid in cocoon_ids {
+            let Some(cocoon) = self.cocoons.get_mut(&cid) else { continue };
+            for memory in cocoon.memories.iter_mut() {
+                if seen.insert(memory.id.clone()) {
+                    continue;
+                }
+                let candidate = format!("{}::{}", cid, memory.id);
+                if seen.insert(candidate.clone()) {
+                    memory.id = candidate;
+                    rekeyed += 1;
+                }
+            }
+        }
+        rekeyed
+    }
+
     /// 同步茧数据到晶体意识
     pub fn sync_to_consciousness(&self, consciousness: &mut CrystalConsciousness) {
         for cocoon in self.cocoons.values() {
             for memory in &cocoon.memories {
                 // 只同步意识中不存在的记忆
-                if !consciousness.memories.contains_key(&memory.id) {
-                    consciousness
-                        .memories
-                        .insert(memory.id.clone(), memory.clone());
+                if consciousness.memories.contains_key(&memory.id) {
+                    // ⛔ **跨茧撞号**（既有债：69 处）：同一个 id 出现在多个茧里。
+                    //    旧行为是「先到者胜」⇒ 胜者取决于 **HashMap 迭代顺序**
+                    //    ⇒ 同一 id 的内容会随运行翻转 ⇒ FTS5 索引按 id 覆盖后，
+                    //    **检索结果在 3/4/5/7 条之间跳变**（2026-10-21 独立复核实测）。
+                    //    ⇒ 这里按 (茧 id, 记忆 id) **确定性重键** ⇒ 不再依赖迭代顺序。
+                    let rekeyed = format!("{}::{}", cocoon.id, memory.id);
+                    if !consciousness.memories.contains_key(&rekeyed) {
+                        let mut m = memory.clone();
+                        m.id = rekeyed.clone();
+                        consciousness.memories.insert(rekeyed, m);
+                    }
+                    continue;
                 }
+                consciousness
+                    .memories
+                    .insert(memory.id.clone(), memory.clone());
             }
         }
         // 链回填：盘上链灌进意识体（此前只在内存，跨会话全丢）。

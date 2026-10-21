@@ -5,6 +5,8 @@
 //! - 增量：`cargo run -p neotrix --bin nt-train-export -- --incremental`
 //!   （读水位文件，只导新记忆并 append，完事更新水位；cron 可直接调）
 //! - 定点：`... -- --since-ts 1758000000 --append`
+//! - 修号：`... -- --repair-ids`（清理**跨茧重号**；重号会让检索结果随 HashMap
+//!   迭代顺序跳变 —— 2026-10-21 独立复核实测命中数在 3/4/5/7 之间跳）
 //! - 精华：`... -- --essence <essence.jsonl>`
 //!   （**只**吸收蒸馏后的精华：机制 + 原文引句 + 出处 + 情感 + 意义/细节；
 //!    原始转写会被 `NtEssence::validate` 拒绝 ⇒ 素材进不来，知识进得来）
@@ -320,6 +322,14 @@ fn main() {
             .and_then(|w| w[1].parse().ok())
             .unwrap_or(50usize);
         timeline_crystal(limit);
+        return;
+    }
+    // 修复模式：清理跨茧重号（否则检索结果随迭代顺序跳变）
+    if args.iter().any(|a| a == "--repair-ids") {
+        let mut store = CocoonStore::load();
+        let n = store.rekey_duplicate_ids();
+        store.save().expect("save cocoons");
+        eprintln!("[repair-ids] 重键 {n} 条跨茧重号");
         return;
     }
     // 精华摄入模式优先：只吃蒸馏后的精华（原始素材进不来）
