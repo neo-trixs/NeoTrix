@@ -1,7 +1,7 @@
 //! Safety — 删除前安全判定 (吸收 PureMac CLI Safety + CleaningEngine 校验)
 //!
 //! 域: NT-ACT · 层: L1 Action
-//! 顺序: 根路径 → 符号链接分量 → 关键根 → 系统拒绝树 → 凭据 → cloud → 排除 → allow-list
+//! 顺序: 根路径 → 符号链接分量 → 挂载点 → 关键根 → 系统拒绝树 → 凭据 → cloud → 排除 → allow-list
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,7 @@ use super::locations::{
     credential_allow_exceptions, denied_credential_roots, is_provider_owned, is_safe_to_delete,
     normalize,
 };
+pub use super::remove_tree::is_mount_point;
 
 /// 判定结果
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +133,20 @@ pub fn can_remove(
     excluded: &[PathBuf],
     use_allowlist: bool,
 ) -> SafetyVerdict {
+    can_remove_against(path, home, excluded, use_allowlist, is_mount_point)
+}
+
+/// 同 [`can_remove`]，但挂载点判据由调用方给。
+///
+/// 挂载点没法在测试里真造 (要 root 与 mount 权限) ⇒ 判据做成参数，
+/// 测试可喂合成判据 —— 否则这条分支永远没被执行过。
+pub fn can_remove_against(
+    path: &Path,
+    home: &Path,
+    excluded: &[PathBuf],
+    use_allowlist: bool,
+    mount_check: impl Fn(&Path) -> bool,
+) -> SafetyVerdict {
     if !path.is_absolute() {
         return SafetyVerdict::Reject("not absolute");
     }
@@ -149,6 +164,12 @@ pub fn can_remove(
     let resolved = path.canonicalize().unwrap_or_else(|_| std.clone());
     if resolved == Path::new("/") {
         return SafetyVerdict::Reject("root path");
+    }
+
+    // 挂载点: 删它会跨到另一个文件系统 —— 盘还挂着，数据没了。
+    // 判据是"与父目录不在同一设备" (unix `st_dev`)，见 remove_tree::is_mount_point。
+    if mount_check(path) || mount_check(&resolved) {
+        return SafetyVerdict::Reject("mount point");
     }
 
     for c in critical_roots(&home_std) {
@@ -285,5 +306,30 @@ mod tests {
         let v = can_remove(&keep, &home, &[keep.clone()], true);
         assert!(!v.is_ok());
         assert_eq!(v.reason(), Some("excluded"));
+    }
+
+    #[test]
+    fn test_mount_point_rejected() {
+        // 挂载点没法在测试里真造 ⇒ 走 `can_remove_against` 喂合成判据。
+        // 若这条分支没被执行，删一个挂载点就会删进另一个文件系统。
+        let dir = TempDir::new().unwrap();
+        let home = dir.path().to_path_buf();
+        let mounted = home.join("Library/Caches/mnt");
+        std::fs::create_dir_all(&mounted).unwrap();
+
+        let v = can_remove_against(
+            &mounted,
+            &home,
+            &[],
+            true,
+            |p| p == mounted.as_path(),
+        );
+        assert!(!v.is_ok());
+        assert_eq!(v.reason(), Some("mount point"));
+
+        // 同一路径在"不是挂载点"的判据下应当放行 ⇒ 证明拒的是挂载点本身，
+        // 而不是别的规则误伤。
+        let ok = can_remove_against(&mounted, &home, &[], true, |_| false);
+        assert!(ok.is_ok(), "verdict={:?}", ok);
     }
 }

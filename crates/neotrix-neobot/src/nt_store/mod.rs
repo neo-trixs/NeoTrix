@@ -398,6 +398,17 @@ impl NeobotStore {
                 tool_chain TEXT NOT NULL DEFAULT '[]',
                 status TEXT NOT NULL DEFAULT '',
                 recorded_at TEXT NOT NULL);
+              -- 审批「一次性」消费台账 (2026-10-21, 吸收 paperclip:
+              -- Durable state governs competing effects + Process-local
+              -- coordination cannot establish authority over another process)。
+              -- 此前消费标记是进程内的 Mutex<HashSet> => 重启即清 => 同一条
+              -- allow_once 能被再花一次; 多进程各花各的 => 双花。
+              -- PRIMARY KEY 让「认领」成为一条 INSERT OR IGNORE 的原子操作:
+              -- 谁插进去谁赢, 输的一方看见 0 行变化。
+              -- (注: 这段注释在 Rust 字符串字面量里 => 不能出现双引号。)
+              CREATE TABLE IF NOT EXISTS approval_consumptions(
+                claim_key TEXT PRIMARY KEY, actor TEXT NOT NULL,
+                claimed_at TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS members(
                 id TEXT PRIMARY KEY, kind TEXT NOT NULL,
                 created_at TEXT NOT NULL);

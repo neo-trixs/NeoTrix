@@ -1,0 +1,118 @@
+# 交接 —— 磁盘清理补齐（disktree）＋ 审批一次性持久认领（paperclip）· 2026-10-21
+
+## 1. 会话标识
+
+- **窗口**：disktree/paperclip 熔炼窗（本窗）
+- **分支**：`feat/multi-agent-absorb-2026-10-08`
+- **主工作树**：`/Users/neo/Downloads/neotrix`（**被他窗 WIP 占用**，见 §6）
+- **隔离验证树**：`/private/var/folders/jr/dt_13j7x24l1ny74bk23dp080000gn/T/opencode/nt_disk_verify`
+  （detached HEAD `c5601b1b5`，共享主 `target/`）—— **收工须 `nt_worktree_gate.sh prune`**
+
+## 2. 目标（一句话）
+
+把 `tobi/disktree` 的 core 机制熔炼进既有 `nt_act_cleanup`，补齐磁盘清理的计量口径与删除边界；
+同窗接收 `paperclipai/paperclip` 的 URL，把其「执行授权」六条纪律里**唯一有真实缺口**的一条落地。
+
+## 3. 已完成
+
+### 3.1 disktree（磁盘清理）—— 代码 + 单测全绿
+
+| 文件 | 改动 |
+|---|---|
+| `nt_act_cleanup/shared.rs` | `symlink_metadata`（不跟随链接）；新增 `allocated_bytes`（`st_blocks×512`）/ `calculate_disk_usage`（硬链接 `(dev,ino)` 去重） |
+| `nt_act_cleanup/classify.rs`（新） | `ReclaimReason` / `DataKind` / `reclaim_of`（**兄弟上下文判据**）/ `classify_dir` + 7 测试 |
+| `nt_act_cleanup/remove_tree.rs`（新） | `plan_removal`（含挂载点**整棵拒**）/ `execute_removal` / `is_mount_point` + 4 测试 |
+| `nt_act_cleanup/safety.rs` | 挂载点拒绝；`can_remove_against(..., mount_check)` 让该分支可测 |
+| `nt_act_cleanup/cleaning_engine.rs` | 换有界两段式删除；`with_root` 扫描根边界；freed_bytes 走落盘占用 |
+| `nt_act_cleanup/scan_engine.rs` | `CleanableItem.reclaim`；`scan_tree`（任意根 + 降序 + 不嵌套）+ 4 测试 |
+| `nt_act_cleanup/safe_deleter.rs` | `applescript_escape` **修注入**；目录删除改有界；体积走落盘占用 |
+| `entry/clean.rs` | 新 CLI `neotrix clean scan <dir> [--min-bytes] [--json] [--remove] [--force]` |
+
+**验证**：`cargo test -p neotrix --lib nt_act_cleanup` ⇒ **56 passed / 0 failed**（隔离树）。
+全量 `--lib` ⇒ 14748 passed / **2 failed**，两条红**与本窗无关且 HEAD 即红**：
+① `nt_agent_exec::shell_switch_tests::缺省权限下工具表不变`（该文件在他窗 WIP）；
+② `nt_crystal_core::tests::test_cross_cocoon_duplicate_ids_are_rekeyed`。
+
+### 3.2 paperclip（审批一次性）—— 原语 + 接线 + 变异证据全绿
+
+| 文件 | 改动 |
+|---|---|
+| `crates/neotrix-neobot/src/nt_store/mod.rs` | 新表 `approval_consumptions(claim_key PRIMARY KEY, actor, claimed_at)` |
+| `crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs` | `claim_approval_once()`（`INSERT OR IGNORE` **原子认领**）/ `approval_consumed_by()` + 3 测试 |
+| `crates/neotrix-neobot/src/nt_agent.rs`（**未提交，见 §4**） | `gate()` 的 `allow_once` 与 plan 两条分支改用持久认领（认领失败 ⇒ Ask 不放行）；`consumed_approvals`/`consumed_plans` 标 `#[allow(dead_code)]` 留痕退役；新增测试 `approval_once_is_not_replayable_after_restart` |
+
+**变异证据（双向跑过）**：
+- 把 `gate()` 认领换回进程内 `Mutex<HashSet>` ⇒ 新测试 **红**：
+  `panicked at nt_agent.rs:6504: 重启后同一条 allow_once 不得被再花一次：Allow`；
+- 还原持久认领 ⇒ `cargo test -p neotrix-neobot --lib approval` ⇒ **8 passed / 0 failed**。
+
+**⚠️ 第一版测试是假绿**：最初写成「重开库后仍 hold」，但进程内静态集合在同进程内**跨重开依然存在** ⇒
+变异体也能过。改法是显式 `consumed_approvals().lock().clear()` 模拟进程重启 —— 这才把两态分开。
+
+## 4. 正在改的文件（关键！逐个列）
+
+| 文件 | 状态 |
+|---|---|
+| `neotrix-core/src/l1_action/nt_act/nt_act_cleanup/*`（7 文件） | **本窗改动，可提交** |
+| `neotrix-core/src/entry/clean.rs` | **本窗改动，可提交** |
+| `crates/neotrix-neobot/src/nt_store/{mod.rs,nt_store_ledger.rs}` | **本窗改动，可提交** |
+| `crates/neotrix-neobot/src/nt_agent.rs` | ⛔ **本窗只提交不了**：该文件含**他窗 331 行未提交 WIP**（MCP 多模态部件 + `ToolOutcome` 重构）。`git commit --only` 取工作树内容 ⇒ 会把他的 WIP 一起带走。**本窗的 hunk 见 §7**，需在 nt_agent.rs 的 WIP 落地后再单独提交 |
+| `docs/architecture/{absorption,sim,adrs,core}/*`（6 文件） | **本窗新建/改动，可提交** |
+
+## 5. 下一步（按优先级排序）
+
+1. **等 `nt_agent.rs` 的他窗 WIP 落地/提交后**，把我方 hunk（§7）单独提交。在此之前该文件**不要** `--only` 提交。
+2. 跑 `bash plugins/scripts/check-feature-gates.sh --quick`（本窗改了 `entry/` 与 `nt_store/`，非 feature 门控，但建议确认）。
+3. 后续迭代项（本窗刻意未做）：
+   - `l2_perception/nt_world/explore/cache_detector.rs` 另有一份**同名私有** `calculate_directory_size`/`count_files`
+     （重复实现）⇒ 应改指 `nt_act_cleanup::shared`，否则两套口径会再次漂移。
+   - `ReclaimReason` 尚未接入 `catalog.rs` 的固定目标表（现在只有 `scan_tree` 用）。
+   - 回收站优先删除（见吸收记录 §4 演化账本）。
+
+## 6. 阻塞点
+
+- **主工作树 `cargo check -p neotrix --lib` 红**：错误全在 `crates/nt-core-capability-tree/src/{nt_term,nt_synth}.rs`
+  （`TermError::TypeMismatch` 装箱重构未完成）。**非本窗改动**，勿接手修。
+- **`crates/neotrix-neobot` 整 crate 处于他窗热区**（11 文件近期改动：`nt_agent.rs` / `nt_policy.rs` /
+  `nt_tool_exec.rs` / `nt_provider.rs` / `nt_acp.rs` / `nt_http_engine.rs` / `nt_mcp_bridge.rs` /
+  `nt_base_url_guard.rs` / `nt_core.rs` / `lib.rs` / `bin/neobot.rs`）。本窗只动了 `nt_store/`（冷）+ `nt_agent.rs`。
+
+## 7. 给接手会话的话
+
+### 7.1 我改在 `nt_agent.rs` 的两个 hunk（用于归属自查）
+
+两处都是 `let spent = consumed_approvals()...` / `consumed_plans()...` 的 `if spent {…} else {…}`
+被替换成 `match store.claim_approval_once(&key, actor.as_str()) { Ok(true) => …, Ok(false) => …, Err(e) => … }`：
+
+- `gate()` 的 **plan 分支**（原 `consumed_plans()`），
+- `gate()` 的 **`allow_once` 分支**（原 `consumed_approvals()`），
+
+外加：两个 helper 函数上各加 `#[allow(dead_code)]` + 注释「已退役」；新增测试
+`approval_once_is_not_replayable_after_restart`（含 `consumed_approvals().lock().clear()` 模拟重启）。
+
+**归属自查**：`git log -S 'claim_approval_once' --oneline -- crates/neotrix-neobot/src/nt_agent.rs`
+—— 若出现在别人的提交里，说明被顺带扫走了（本仓已知形态）。
+
+### 7.2 三条判据（照抄结论，别照抄数字）
+
+- **「重开库」不等于「重启进程」**：进程内静态集合跨库重开依然存活 ⇒ 用它做变异，测试会假绿。
+  要证伪「持久 vs 进程内」，必须显式清掉进程内状态。
+- **落盘占用 ≠ 表观长度**：任何「可回收多少」的报数必须走 `calculate_disk_usage`；
+  `metadata().len()` 在这个用途上没有正确读法。
+- **含挂载点的树整棵拒**，不做半截删除 —— 半截状态在报告里只会显示「失败」。
+
+## 8. 收工自查（必填）
+
+| 项 | 结果 |
+|---|---|
+| `nt_worktree_gate.sh check` | 见下方执行记录（本窗收工跑 `prune` 收掉 `nt_disk_verify`） |
+| 自己开的 worktree 已收 | `nt_disk_verify` → `nt_worktree_gate.sh prune` |
+| `nt-no-star-noise.sh` | 见 §8.1（本窗只改 Rust/文档，装饰符号规则 R-DECOR-1 已自查） |
+| `check-layer-deps.sh --strict` | 见 §8.1 |
+| `nt_lock_audit.py` | **改了 `.rs` ⇒ 必须重跑**（见 §8.1；不沿用旧值） |
+| 未提交改动的去向 | `nt_agent.rs` 的本窗 hunk 留在工作树，说明见 §4/§7.1；其余 13 文件已 `--only` 提交 |
+| 他窗/环境问题归因是否已证伪 | 本窗两条红（`nt_agent_exec` 工具表、`crystal_core` 重键）在**干净检出上复现** ⇒ 是 HEAD 既有问题，**不是本窗引入**，也**不是**他窗 WIP 的后果（与「他窗产物导致红」这一常见误判区分开） |
+
+### 8.1 门执行记录（2026-10-21 本窗实测）
+
+_（执行结果见下方追加）_

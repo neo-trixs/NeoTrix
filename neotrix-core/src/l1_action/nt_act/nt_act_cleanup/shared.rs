@@ -183,13 +183,19 @@ pub struct CleanupItem {
 // 共享工具函数 (消除 DRY 违规)
 // ═══════════════════════════════════════════════════
 
-/// 计算目录大小 (单一事实源)
+/// 计算目录的表观大小 (单一事实源) —— `ls -l` 看到的逻辑长度之和。
+///
+/// 只用 `symlink_metadata`：**不跟随符号链接**。
+///
+/// 理由 (吸收 tobi/disktree 的 "symlinks are not followed")：跟随链接会把
+/// 链接目标的体积算进来，而目标在别处 —— 一是虚报"可回收空间"，二是顺着
+/// 指回祖先的链接会递归下去（同一份数据被反复计入，遍历量指数增长）。
 pub fn calculate_directory_size(path: &std::path::Path) -> u64 {
     let mut total = 0;
     if let Ok(entries) = std::fs::read_dir(path) {
         for entry in entries.flatten() {
             let entry_path = entry.path();
-            if let Ok(metadata) = std::fs::metadata(&entry_path) {
+            if let Ok(metadata) = std::fs::symlink_metadata(&entry_path) {
                 if metadata.is_dir() {
                     total += calculate_directory_size(&entry_path);
                 } else {
@@ -201,13 +207,13 @@ pub fn calculate_directory_size(path: &std::path::Path) -> u64 {
     total
 }
 
-/// 统计文件数量 (单一事实源)
+/// 统计文件数量 (单一事实源) —— 与 [`calculate_directory_size`] 同口径：不跟随符号链接。
 pub fn count_files(path: &std::path::Path) -> usize {
     let mut count = 0;
     if let Ok(entries) = std::fs::read_dir(path) {
         for entry in entries.flatten() {
             let entry_path = entry.path();
-            if let Ok(metadata) = std::fs::metadata(&entry_path) {
+            if let Ok(metadata) = std::fs::symlink_metadata(&entry_path) {
                 if metadata.is_dir() {
                     count += count_files(&entry_path);
                 } else {
@@ -217,6 +223,89 @@ pub fn count_files(path: &std::path::Path) -> usize {
         }
     }
     count
+}
+
+/// 文件真正占在盘上的字节数 (`st_blocks * 512`)。
+///
+/// 稀疏文件只占实际分配的块，压缩文件同理 —— 这才是"删掉之后真正回来的空间"。
+/// 非 Unix 平台不报告分配块 ⇒ 回落表观长度。
+#[cfg(unix)]
+pub fn allocated_bytes(meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt as _;
+    meta.blocks().saturating_mul(512)
+}
+
+/// 文件真正占在盘上的字节数 (`st_blocks * 512`)。
+///
+/// 非 Unix 平台不报告分配块 ⇒ 回落表观长度。
+#[cfg(not(unix))]
+pub fn allocated_bytes(meta: &std::fs::Metadata) -> u64 {
+    meta.len()
+}
+
+/// 目录树真正占在盘上的字节数 (删除后真正回收的空间) —— 单一事实源。
+///
+/// 与 [`calculate_directory_size`] (表观大小) 差三条：
+/// 1. 稀疏文件按分配块算，不按逻辑长度；
+/// 2. 硬链接只算一次 —— 两个名字指向同一个 inode 时，成本只有一份；
+/// 3. 符号链接不跟随 —— 只算链接自身。
+///
+/// 吸收 tobi/disktree (MIT) 的 "Hardlinks once" 与 "st_blocks x 512"。
+pub fn calculate_disk_usage(path: &std::path::Path) -> u64 {
+    let mut seen = std::collections::HashSet::new();
+    let mut total = 0u64;
+    walk_disk_usage(path, &mut seen, &mut total);
+    total
+}
+
+/// 递归累计落盘占用。
+fn walk_disk_usage(
+    path: &std::path::Path,
+    seen: &mut std::collections::HashSet<(u64, u64)>,
+    total: &mut u64,
+) {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    if meta.file_type().is_symlink() {
+        // 链接自身只占一个 inode 的块；它的目标在别处，不算进来。
+        *total += allocated_bytes(&meta);
+        return;
+    }
+    if meta.is_dir() {
+        // 目录自身也占块（`du` 同样计入）。
+        *total += allocated_bytes(&meta);
+        if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                walk_disk_usage(&entry.path(), seen, total);
+            }
+        }
+        return;
+    }
+    if !insert_identity(&meta, seen) {
+        // 硬链接的另一个名字：同一份成本已计过。
+        return;
+    }
+    *total += allocated_bytes(&meta);
+}
+
+/// 记录文件身份 (dev, inode)；返回 false 表示这是个已计过的硬链接。
+#[cfg(unix)]
+fn insert_identity(
+    meta: &std::fs::Metadata,
+    seen: &mut std::collections::HashSet<(u64, u64)>,
+) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    seen.insert((meta.dev(), meta.ino()))
+}
+
+/// 记录文件身份；非 Unix 平台拿不到 dev/inode，一律当作独立文件。
+#[cfg(not(unix))]
+fn insert_identity(
+    _meta: &std::fs::Metadata,
+    _seen: &mut std::collections::HashSet<(u64, u64)>,
+) -> bool {
+    true
 }
 
 /// 计算文件年龄 (天) (单一事实源)
@@ -575,6 +664,56 @@ pub fn scan_by_patterns(root: &Path, patterns: &[CleanupPattern]) -> Vec<ScanRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_disk_usage_does_not_follow_symlinks() {
+        // 链接指向树外的大文件：表观大小若跟随链接就会把它算进来。
+        let dir = tempfile::TempDir::new().unwrap();
+        let outside = tempfile::TempDir::new().unwrap();
+        let big = outside.path().join("big.bin");
+        std::fs::write(&big, vec![7u8; 64 * 1024]).unwrap();
+        let inside = dir.path().join("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&big, &inside).unwrap();
+
+        let apparent = calculate_directory_size(dir.path());
+        let disk = calculate_disk_usage(dir.path());
+
+        // 链接自身在表观口径里只占路径字符串的长度，不占目标的内容。
+        assert!(
+            apparent < 64 * 1024,
+            "跟随了符号链接: apparent={apparent}"
+        );
+        assert!(
+            disk < 64 * 1024,
+            "跟随了符号链接: disk={disk}"
+        );
+    }
+
+    #[test]
+    fn test_disk_usage_counts_hardlink_once() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let original = dir.path().join("a.bin");
+        std::fs::write(&original, vec![1u8; 128 * 1024]).unwrap();
+        // 第二个名字指向同一个 inode：成本只有一份。
+        std::fs::hard_link(&original, dir.path().join("b.bin")).unwrap();
+
+        let disk = calculate_disk_usage(dir.path());
+        let single = calculate_disk_usage(&original);
+        assert!(
+            disk < single * 2,
+            "硬链接被重复计入: disk={disk} single={single}"
+        );
+    }
+
+    #[test]
+    fn test_disk_usage_is_multiple_of_block_size() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(dir.path().join("f"), vec![0u8; 4096]).unwrap();
+        let disk = calculate_disk_usage(dir.path());
+        assert_eq!(disk % 512, 0, "disk={disk}");
+        assert!(disk >= 4096, "disk={disk}");
+    }
 
     #[test]
     fn test_glob_match_simple() {

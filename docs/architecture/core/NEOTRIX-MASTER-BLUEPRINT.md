@@ -1,7 +1,14 @@
 # NeoTrix 总蓝图：按图施工手册
 
-> **版本**: 1.7.1 | **日期**: 2026-10-12 | **状态**: 可执行 (Executable)
-> **变更记**: v1.7.1 记忆/梦境层审计（**梦在跑、忘没跑**：遗忘周期 2026-10-12 补上生产驱动
+> **版本**: 1.7.2 | **日期**: 2026-10-21 | **状态**: 可执行 (Executable)
+> **变更记**: v1.7.2 磁盘清理能力补齐（disktree 熔炼）：计量口径由表观长度改为**落盘占用**
+> （`st_blocks×512` + 硬链接 `(dev,ino)` 去重 + 符号链接不跟随），删除由 `remove_dir_all` 改为
+> **两段式有界删除**（含挂载点整棵拒 + 扫描根边界），新增可回收原因分类与 `neotrix clean scan <任意树>`；
+> 修 AppleScript 注入。ADR `ADR-DISK-USAGE-ACCOUNTING-2026-10-21` + SIM-73 建档。
+> 同窗接收 paperclip 熔炼：审批 `allow_once` 的消费标记由**进程内 `Mutex<HashSet>`** 改为
+> **库内原子认领**（`approval_consumptions` 表 + `INSERT OR IGNORE`，跨进程/跨重启只成立一次），
+> 见 `ABSORPTION-PAPERCLIP-2026-10-21.md`。
+> v1.7.1 记忆/梦境层审计（**梦在跑、忘没跑**：遗忘周期 2026-10-12 补上生产驱动
 > `sysops forget` + launchd；活性门首次能看见 `impl` 型能力；ADR 落地面＝`landed` 须有可验 commit；
 > 新门 `check_adr_landing.py`；ADR-0006 + SIM-54 建档）。
 > ⚠️ 审计过程中**推翻了一条自己的初判**（`DreamConsolidation` 原判「零调用」，实为已接线）——
@@ -788,6 +795,7 @@ graph LR
 | 统一待办队列（跨实体一个收件箱） | OpenDesk `useopendesk/opendesk`（Apache-2.0，零 clone 实读） | 独立仓 `nt-trade` 的 `GET /v1/queue`（见 `docs/architecture/absorption/OPENDESK-UNIFIED-QUEUE-2026-10-21.md` + SIM-69） | 落点在独立仓（产品侧 ADR-0001 切出）⇒ 本仓不设变硬条件 |
 | 贸易域在插件生态里**没有登记**（裁定：以插件形式存在于 NeoTrix） | 用户裁定 2026-10-21（模型用本仓既有的 PluginRecord 四要素，不引外部件） | 插件清单**族 6** `[family.trade_domain]` + 登记表行 + `plugins/scripts/check-trade-plugin-wiring.sh`（ADR-TRADE-DOMAIN-AS-PLUGIN + SIM-70） | 门 T1–T5 全绿（含 `--selftest` 6/6 可失败） |
 | agent 读不到**产品的贸易事实**（产品是唯一事实源，仓内只是计算/知识面） | 用户裁定 2026-10-21「跨进程接线」；机制用仓内既有 `reqwest`（零新依赖） | `nt_trade_product_client.rs`（**薄端口**：只读、无业务规则、不缓存）+ 两条脊柱派发器（`trade_product_queue` / `trade_product_customers`）+ 门 T6（ADR-TRADE-PRODUCT-CROSS-PROCESS + SIM-71） | 门 T1–T6 全绿（含 `--selftest` 7/7 可失败）；⚠️ 市场清单条目待补（`market.rs` 是他窗 WIP ⇒ 这两条当前**已接线、未上架**，如实记录） |
+| 对话询盘**分不清谁说的**（业务员话术被当成客户需求 ⇒ 询盘评分不可察地失真） | 本地 Chrome 扩展「多平台外贸回复助手 v1.5.9」（**无 LICENSE ⇒ 按 B10.4 只取设计**） | `nt_memory_lead.rs` 角色分层 + `capture_conversation_lead` fail-closed（未知即丢弃 / 超限即拒绝 / 依据落 `Lead.role_evidence`）+ `nt_action_facade` 转出 + `orchestrator.rs` FT02b + `nt_io_web/nt_api_leads.rs` 运行期端点（ADR-LEAD-ROLE-LAYER + SIM-72） | 单测 5 条（含「去掉守卫必红」形态与 25% 边界）+ **运行期消费方已到位**：`POST /v1/trade/leads/conversation`（`nt_io_web/nt_api_leads.rs`，400 拒绝且**不写库**）；⚠️ 非分层版 `capture_inquiry` 仍无生产消费方，如实留档 |
 
 ---
 

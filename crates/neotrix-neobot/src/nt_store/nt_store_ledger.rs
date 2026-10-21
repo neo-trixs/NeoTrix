@@ -3,7 +3,7 @@
 use super::{LedgerEntry, NeobotStore};
 use crate::nt_audit::{AuditDecision, AuditEvent};
 use crate::nt_error::NtBotError;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 /// `computer_receipts` 的 7 元原始列（签名处不展开元组）。
 type ReceiptRow = (String, String, String, String, bool, String, String);
@@ -426,8 +426,55 @@ impl NeobotStore {
         Ok(row)
     }
 
-    /// 单会话成本聚合（U4 模型成本面：只读，无 schema 变更）。
+    /// **认领**一次「批一次只放行一次」的批准 —— 原子且持久。
     ///
+    /// 返回 `true` = 本调用方赢得了这次认领（这次执行可以放行）；
+    /// `false` = 这条批准已经被认领过了（**不**放行）。
+    ///
+    /// 为什么必须是库里的原子操作（吸收 paperclip 的 heartbeat 执行边界规则，
+    /// 2026-10-21）：`Process-local coordination cannot establish authority over
+    /// another process` —— 进程内的 `Mutex<HashSet>` 管不了另一个进程，
+    /// 也管不了重启之后。同一张批准在两个进程里各花一次，是「双花」；
+    /// 重启后内存清空再花一次，是「重放」。两者都是授权被凭空复制。
+    ///
+    /// 机制：`INSERT OR IGNORE` + `PRIMARY KEY(claim_key)`。
+    /// 主键冲突 ⇒ 插入被忽略 ⇒ 0 行变化 ⇒ 输的一方看见 `false`。
+    /// SQLite 的单条语句是原子的 ⇒ 并发认领只有一个赢家。
+    pub fn claim_approval_once(&self, claim_key: &str, actor: &str) -> Result<bool, NtBotError> {
+        if claim_key.trim().is_empty() {
+            return Err(NtBotError::Invalid(
+                "approval claim needs a non-empty claim_key".to_owned(),
+            ));
+        }
+        if actor.trim().is_empty() {
+            return Err(NtBotError::Invalid(
+                "approval claim needs a non-empty actor".to_owned(),
+            ));
+        }
+        let changed = self.conn.execute(
+            "INSERT OR IGNORE INTO approval_consumptions(claim_key,actor,claimed_at)
+             VALUES(?1,?2,?3)",
+            params![
+                claim_key.trim(),
+                actor.trim(),
+                chrono::Utc::now().to_rfc3339()
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// 查一条批准是否已被认领（只读；不认领）。
+    pub fn approval_consumed_by(&self, claim_key: &str) -> Result<Option<String>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT actor FROM approval_consumptions WHERE claim_key=?1",
+        )?;
+        let row: Option<String> = stmt
+            .query_row(params![claim_key], |r| r.get(0))
+            .optional()?;
+        Ok(row)
+    }
+
+    /// 单会话成本聚合（U4 模型成本面：只读，无 schema 变更）。    ///
     /// 归因键是 turn 落账行的 `session_id`（=convo_id，见 nt_agent 落账点；
     /// 无会话的轮（None）不归属任何会话，不摊 —— 摊了就是编数）。
     /// `measured=false` 的行费用恒 0（永不猜测律），只计行数。
@@ -785,5 +832,62 @@ mod tests {
         assert_eq!(store.convo_context_marks("cA").expect("cA"), (2, 1));
         assert_eq!(store.convo_context_marks("cB").expect("cB"), (1, 0));
         assert_eq!(store.convo_context_marks("ghost").expect("无行"), (0, 0));
+    }
+
+    /// 审批「一次性」认领：**同一条批准只能被认领一次**。
+    ///
+    /// 这是 paperclip「Durable state governs competing effects」那条规则的最小
+    /// 可执行形态：认领是一次原子插入（PRIMARY KEY），不是进程内的标记。
+    #[test]
+    fn approval_claim_is_single_shot() {
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        assert!(
+            store.claim_approval_once("k1", "bot").expect("第一次认领"),
+            "第一次必须赢得认领"
+        );
+        assert!(
+            !store.claim_approval_once("k1", "bot").expect("第二次认领"),
+            "同一条批准不能被认领第二次"
+        );
+        assert_eq!(
+            store.approval_consumed_by("k1").expect("查").as_deref(),
+            Some("bot"),
+            "认领人必须留名"
+        );
+        assert_eq!(
+            store.approval_consumed_by("k2").expect("查未认领"),
+            None,
+            "没认领过的键查不到"
+        );
+    }
+
+    /// 认领必须**持久**：进程重启（重开库）后仍认领过。
+    ///
+    /// 进程内的 `Mutex<HashSet>` 在这一条上会红 —— 重启即清 ⇒ 同一条
+    /// allow_once 能被再花一次（重放）。这张表就是那个洞的补法。
+    #[test]
+    fn approval_claim_survives_reopen() {
+        let dir = crate::nt_testutil::temp_dir("approval-claim-reopen");
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let path = dir.join("neobot.db");
+        {
+            let store = NeobotStore::open(path.to_str().expect("utf8")).expect("开库");
+            assert!(store.claim_approval_once("k1", "bot").expect("认领"));
+        }
+        // 重开（= 另一进程 / 重启）
+        let store = NeobotStore::open(path.to_str().expect("utf8")).expect("重开");
+        assert!(
+            !store.claim_approval_once("k1", "bot").expect("重开后再认领"),
+            "重启后同一条批准不能被再花一次"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 认领键与认领人不得为空（空键会让所有空键撞成一条；空人让台账无名可查）。
+    #[test]
+    fn approval_claim_rejects_empty_inputs() {
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        assert!(store.claim_approval_once("  ", "bot").is_err());
+        assert!(store.claim_approval_once("k1", " ").is_err());
     }
 }

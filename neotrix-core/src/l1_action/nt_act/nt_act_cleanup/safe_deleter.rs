@@ -4,9 +4,30 @@
 //! 域: NT-ACT (行动执行者)
 //! 层: L1 Action
 
+use super::remove_tree::{execute_removal, plan_removal};
 use super::shared::*;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+
+/// 把路径转成能安全放进 AppleScript 字符串字面量的内容。
+///
+/// 反斜杠与双引号都要转义 —— 否则名字里带一个双引号就能闭合字符串、
+/// 注入脚本（AppleScript 的 `do shell script` 等于任意命令执行）。
+/// 控制字符（NUL / 换行 / 回车）一律拒：它们没法在字面量里安全表达。
+pub fn applescript_escape(text: &str) -> Result<String, String> {
+    if text.chars().any(|c| c == '\0' || c == '\n' || c == '\r') {
+        return Err("路径含控制字符，无法安全交给回收站".to_string());
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            other => out.push(other),
+        }
+    }
+    Ok(out)
+}
 
 /// 安全删除器
 pub struct SafeDeleter {
@@ -67,12 +88,16 @@ impl SafeDeleter {
     }
 
     fn trash_file(&self, path: &Path) -> Result<(), String> {
+        // 路径必须转义后才进 AppleScript 的字符串字面量。
+        // 原写法把路径直接拼进 `"{}"` ⇒ 名字里带一个双引号就能闭合字符串、
+        // 注入脚本（AppleScript 能 `do shell script` ⇒ 等于任意命令执行）。
+        let escaped = applescript_escape(&path.to_string_lossy())?;
         let script = format!(
             r#"tell application "Finder"
                 set theFile to POSIX file "{}" as alias
                 move theFile to trash
             end tell"#,
-            path.to_string_lossy()
+            escaped
         );
         let output = std::process::Command::new("osascript")
             .arg("-e").arg(&script)
@@ -118,7 +143,7 @@ impl SafeDeleter {
         if let Err(e) = self.validate_symlink(path) {
             return DeleteResult { path: path.to_path_buf(), success: false, method: DeleteMethod::Skipped, error: Some(e), size_freed: 0 };
         }
-        let size = calculate_directory_size(path);
+        let size = calculate_disk_usage(path);
         if self.config.archive_before_delete {
             if let Err(e) = self.archive_directory(path) {
                 return DeleteResult { path: path.to_path_buf(), success: false, method: DeleteMethod::Archive, error: Some(format!("归档失败: {}", e)), size_freed: 0 };
@@ -127,17 +152,32 @@ impl SafeDeleter {
         if self.config.use_trash {
             match self.trash_file(path) {
                 Ok(_) => DeleteResult { path: path.to_path_buf(), success: true, method: DeleteMethod::Trash, error: None, size_freed: size },
-                Err(_) => match std::fs::remove_dir_all(path) {
-                    Ok(_) => DeleteResult { path: path.to_path_buf(), success: true, method: DeleteMethod::Permanent, error: None, size_freed: size },
-                    Err(e) => DeleteResult { path: path.to_path_buf(), success: false, method: DeleteMethod::Permanent, error: Some(format!("删除失败: {}", e)), size_freed: 0 },
+                Err(_) => match Self::remove_dir_bounded(path) {
+                    Ok(freed) => DeleteResult { path: path.to_path_buf(), success: true, method: DeleteMethod::Permanent, error: None, size_freed: freed },
+                    Err(e) => DeleteResult { path: path.to_path_buf(), success: false, method: DeleteMethod::Permanent, error: Some(e), size_freed: 0 },
                 }
             }
         } else {
-            match std::fs::remove_dir_all(path) {
-                Ok(_) => DeleteResult { path: path.to_path_buf(), success: true, method: DeleteMethod::Permanent, error: None, size_freed: size },
-                Err(e) => DeleteResult { path: path.to_path_buf(), success: false, method: DeleteMethod::Permanent, error: Some(format!("删除失败: {}", e)), size_freed: 0 },
+            match Self::remove_dir_bounded(path) {
+                Ok(freed) => DeleteResult { path: path.to_path_buf(), success: true, method: DeleteMethod::Permanent, error: None, size_freed: freed },
+                Err(e) => DeleteResult { path: path.to_path_buf(), success: false, method: DeleteMethod::Permanent, error: Some(e), size_freed: 0 },
             }
         }
+    }
+
+    /// 有界删除目录：停在文件系统边界上，不跟随符号链接。
+    ///
+    /// 不用 `std::fs::remove_dir_all` —— 它会一路删进挂在里面的另一个文件系统。
+    fn remove_dir_bounded(path: &Path) -> Result<u64, String> {
+        let plan = plan_removal(path).map_err(|e| format!("删除规划失败: {}", e))?;
+        if let Some((p, reason)) = plan.refused.first() {
+            return Err(format!("{}: {reason}", p.display()));
+        }
+        let outcome = execute_removal(&plan);
+        if let Some((p, e)) = outcome.failed.first() {
+            return Err(format!("{}: {e}", p.display()));
+        }
+        Ok(outcome.freed_bytes)
     }
 
     fn archive_file(&self, path: &Path) -> Result<(), String> {
@@ -241,5 +281,42 @@ mod tests {
         let r = d.delete_directory(&dir);
         assert!(r.success);
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn test_applescript_escape_blocks_injection() {
+        // 判据: 转义后的串里**没有未转义的双引号** —— 那才是闭合字符串的钥匙。
+        fn has_unescaped_quote(text: &str) -> bool {
+            let mut chars = text.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => {
+                        chars.next();
+                    }
+                    '"' => return true,
+                    _ => {}
+                }
+            }
+            false
+        }
+
+        let raw = "/tmp/a\"; do shell script \"rm -rf ~\"; end if; --";
+        // 未转义时确实有裸引号 ⇒ 这条判据不是恒假。
+        assert!(has_unescaped_quote(raw));
+
+        let escaped = applescript_escape(raw).unwrap();
+        assert!(
+            !has_unescaped_quote(&escaped),
+            "转义后仍有裸引号: {escaped}"
+        );
+        assert!(escaped.contains("\\\""), "引号没转义: {escaped}");
+
+        // 反斜杠同样要转义，否则 \\" 会被读成转义后的引号。
+        assert_eq!(applescript_escape("/tmp/a\\b").unwrap(), "/tmp/a\\\\b");
+        assert_eq!(applescript_escape("/tmp/a\\\"b").unwrap(), "/tmp/a\\\\\\\"b");
+
+        // 控制字符拒收 —— 它们没法在字符串字面量里安全表达。
+        assert!(applescript_escape("/tmp/a\nb").is_err());
+        assert!(applescript_escape("/tmp/a\0b").is_err());
     }
 }

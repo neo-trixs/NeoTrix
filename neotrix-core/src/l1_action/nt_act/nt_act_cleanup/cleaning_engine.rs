@@ -1,15 +1,21 @@
 //! CleaningEngine — 安全删除引擎 (吸收 PureMac CleaningEngine + CLI Cleaner)
 //!
 //! 域: NT-ACT · 层: L1 Action
-//! 流程: exclusion → allow-list → symlink → TOCTOU 复测 → unlink/remove_dir_all
+//! 流程: exclusion → allow-list → symlink → TOCTOU 复测 → 有界删除
+//!
+//! 2026-10-21（吸收 tobi/disktree, MIT）：删除动作换成 `remove_tree::remove_tree`
+//! —— 停在文件系统边界上，不跟随符号链接。`std::fs::remove_dir_all` 会一路删进
+//! 挂在里面的另一个文件系统（`~/mnt/外置盘` 一旦进清单，外置盘的内容就没了）。
+//! 回收字节数也改成落盘占用口径（`st_blocks * 512` + 硬链接只算一次），
+//! 而非表观长度 —— 前者才是删完之后真正回来的空间。
 
 use std::path::PathBuf;
 
 use super::exclusions::excludes;
 use super::locations::{is_safe_to_delete, normalize};
+use super::remove_tree::{execute_removal, plan_removal};
 use super::safety::{can_remove, revalidate};
 use super::scan_engine::CleanableItem;
-use super::shared::calculate_directory_size;
 
 /// 清理结果
 #[derive(Debug, Clone, Default)]
@@ -50,11 +56,25 @@ impl Default for CleaningConfig {
 /// 安全清理引擎
 pub struct CleaningEngine {
     config: CleaningConfig,
+    /// 扫描根 —— 设定后，只有落在这个根下的路径可被删除。
+    ///
+    /// 吸收 tobi/disktree 的 "only paths under the scanned root can be removed"：
+    /// 用户看着一棵树点头的，是那棵树，不是整台机器。
+    root: Option<PathBuf>,
 }
 
 impl CleaningEngine {
     pub fn new(config: CleaningConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            root: None,
+        }
+    }
+
+    /// 限定可删除范围：只有 `root` 下的路径可被删。
+    pub fn with_root(mut self, root: PathBuf) -> Self {
+        self.root = Some(root);
+        self
     }
 
     pub fn with_defaults() -> Self {
@@ -94,6 +114,18 @@ impl CleaningEngine {
             return;
         }
 
+        // 扫描根边界: 看着一棵树点头的，是那棵树，不是整台机器。
+        if let Some(root) = &self.root {
+            let under_root = path.starts_with(root)
+                || normalize(path).starts_with(normalize(root));
+            if !under_root {
+                result
+                    .skipped
+                    .push((path.clone(), "outside the scanned root".into()));
+                return;
+            }
+        }
+
         let first = path.canonicalize().unwrap_or_else(|_| normalize(path));
         let verdict = can_remove(
             path,
@@ -127,47 +159,40 @@ impl CleaningEngine {
             return;
         }
 
-        let size = if item.size_bytes > 0 {
-            item.size_bytes
-        } else if first.is_dir() {
-            calculate_directory_size(&first)
-        } else {
-            std::fs::metadata(&first).map(|m| m.len()).unwrap_or(0)
+        // 回收口径: 落盘占用 (删完之后真正回来的空间), 不是表观长度。
+        // 规划阶段只读: 被拒的树 (含挂载点) 不会进执行清单。
+        let plan = match plan_removal(&first) {
+            Ok(plan) => plan,
+            Err(e) => {
+                result.failed.push((path.clone(), e.to_string()));
+                return;
+            }
         };
+        if !plan.refused.is_empty() {
+            for (p, reason) in plan.refused {
+                result.skipped.push((p, reason.to_string()));
+            }
+            return;
+        }
 
         if self.config.dry_run {
-            result.freed_bytes += size;
+            result.freed_bytes += plan.bytes;
             result.items_cleaned += 1;
             return;
         }
 
-        let rm = if first.is_dir() && !first.is_symlink() {
-            std::fs::remove_dir_all(&first)
+        let outcome = execute_removal(&plan);
+        result.freed_bytes += outcome.freed_bytes;
+        for (p, e) in outcome.failed {
+            result.failed.push((p, e));
+        }
+        // 删后复查: 同 inode 存活 → 失败
+        if std::fs::symlink_metadata(&first).is_ok() {
+            result
+                .failed
+                .push((path.clone(), "item survived removal".into()));
         } else {
-            std::fs::remove_file(&first)
-        };
-
-        match rm {
-            Ok(()) => {
-                // 删后复查: 同 inode 存活 → 失败
-                if std::fs::symlink_metadata(&first).is_ok() {
-                    result
-                        .failed
-                        .push((path.clone(), "item survived removal".into()));
-                } else {
-                    result.freed_bytes += size;
-                    result.items_cleaned += 1;
-                }
-            }
-            Err(e) => {
-                let hint = match e.kind() {
-                    std::io::ErrorKind::PermissionDenied => {
-                        "locked or in use — close the owning app and retry".to_string()
-                    }
-                    _ => e.to_string(),
-                };
-                result.failed.push((path.clone(), hint));
-            }
+            result.items_cleaned += 1;
         }
     }
 }
@@ -189,6 +214,7 @@ mod tests {
             selected: true,
             age_days: 0,
             tool: "test".into(),
+            reclaim: None,
         }
     }
 
@@ -276,5 +302,30 @@ mod tests {
         assert_eq!(r.items_cleaned, 0);
         assert!(cache.exists());
         assert_eq!(r.excluded.len(), 1);
+    }
+
+    #[test]
+    fn test_refuses_outside_the_scanned_root() {
+        // 看着一棵树点头的，是那棵树，不是整台机器。
+        let dir = TempDir::new().unwrap();
+        let home = dir.path().to_path_buf();
+        let root = home.join("scanned");
+        let outside = home.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("f"), vec![1u8; 2048]).unwrap();
+
+        let eng = CleaningEngine::new(CleaningConfig {
+            dry_run: false,
+            use_allowlist: false,
+            home: home.clone(),
+            excluded: vec![],
+        })
+        .with_root(root);
+        let r = eng.clean_items(&[item(&outside, "dev")]);
+        assert_eq!(r.items_cleaned, 0);
+        assert!(outside.exists(), "删掉了扫描根之外的路径");
+        assert_eq!(r.skipped.len(), 1);
+        assert_eq!(r.skipped[0].1, "outside the scanned root");
     }
 }
