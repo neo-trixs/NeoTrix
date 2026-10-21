@@ -363,6 +363,82 @@ async function loadSettings() {
 // 但**服务器级** invoke 仍走裸 spawn，模型面只见逐工具
 //    （invoke 走裸 spawn，不是 JSON-RPC）—— 这条 advisory 早就在
 //    `nt_assembly_audit::readiness` 里，面板只是把它摆到用户眼前（不假装「可用」）。
+/* 2026-10-21（T0-3）「本轮文件」：列表 + 点开渲染 diff。
+   ⭐ 省略态的诚实呈现：`content_omitted` 为真 ⇒ 内容**整笔没存**
+   （before/after 皆 null）⇒ 此时**绝不**渲染空 diff（那会假装「没变化」），
+   而是显示「内容已略去」提示 + 「打开文件」动作。 */
+async function renderChanges() {
+  const filesBox = $("changes-files"), listBox = $("changes-list");
+  const detailBox = $("changes-detail"), note = $("changes-note");
+  if (!filesBox || !listBox) return;
+  filesBox.replaceChildren(); listBox.replaceChildren();
+  if (detailBox) detailBox.replaceChildren();
+  let res;
+  try { res = await invoke("changes_recent", { taskLimit: 5, limit: 50 }); }
+  catch (e) { if (note) { note.textContent = "本轮文件读取失败：" + e; } return; }
+  const files = res.files || [], changes = res.changes || [];
+  if (note) {
+    note.textContent = files.length
+      ? ("本轮动了 " + files.length + " 个文件")
+      : "本轮还没有文件改动";
+  }
+  for (const f of files) {
+    const card = document.createElement("div"); card.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-head";
+    const name = el("div", f.path); name.className = "card-headline"; head.appendChild(name);
+    const st = el("span", "读 " + f.reads + " · 写 " + f.writes + " · 改 " + f.edits);
+    st.className = "card-state"; head.appendChild(st);
+    card.appendChild(head);
+    filesBox.appendChild(card);
+  }
+  for (const c of changes) {
+    const card = document.createElement("div"); card.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-head";
+    const name = el("div", c.path); name.className = "card-headline"; head.appendChild(name);
+    const st = el("span", c.kind + " · " + c.bytes + "B");
+    st.className = "card-state"; head.appendChild(st);
+    card.appendChild(head);
+    const row = document.createElement("div"); row.className = "btn-row";
+    const open = el("button", "看改动");
+    open.onclick = async () => {
+      if (!detailBox) return;
+      detailBox.replaceChildren();
+      let d;
+      try { d = await invoke("change_detail", { id: c.id }); }
+      catch (e) { detailBox.appendChild(el("p", "读取改动失败：" + e)); return; }
+      renderChangeDetail(detailBox, d, c);
+    };
+    row.appendChild(open);
+    card.appendChild(row);
+    listBox.appendChild(card);
+  }
+}
+
+/* 渲染单条改动：省略态 ⇒ 提示文案；否则 ⇒ 前后内容对照。 */
+function renderChangeDetail(box, d, row) {
+  if (d.content_omitted) {
+    // ⭐ 省略态：内容整笔没存 ⇒ 明确说「没存」，**不**渲染空 diff。
+    const p = el("p", "内容已略去（单侧超过 256 KiB 上限，整笔不存内容）；请打开文件对比。");
+    p.className = "muted"; box.appendChild(p);
+    // ⛔ 不编造「打开文件」动作：当前桌面壳**没有**打开工作区文件的读口
+    //    （`invoke` 清单里无文件读命令）⇒ 摆出路径让人自己去编辑器对比。
+    const path = el("p", "路径：" + d.path);
+    path.className = "muted"; box.appendChild(path);
+    return;
+  }
+  const before = d.before === null || d.before === undefined ? "" : d.before;
+  const after = d.after === null || d.after === undefined ? "" : d.after;
+  if (before === "" && after === "") {
+    const p = el("p", "这条改动没有内容对照（新建或只记了元信息）。");
+    p.className = "muted"; box.appendChild(p);
+    return;
+  }
+  const pre = document.createElement("pre");
+  pre.className = "code-block";
+  pre.textContent = "--- 改前\n" + before + "\n+++ 改后\n" + after;
+  box.appendChild(pre);
+}
+
 async function renderSettingsMcp() {
   const box = $("mcp-box"); if (!box) return;
   box.replaceChildren();

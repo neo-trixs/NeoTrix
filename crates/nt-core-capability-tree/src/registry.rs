@@ -414,7 +414,7 @@ impl CapabilityTreeRegistry {
 
     /// 查询: 所有 L0 Primitive
     pub fn all_primitives(&self) -> Vec<&CapabilityNode> {
-        self.by_layer(NodeLayer::L0Primitive)
+        self.by_layer(NodeLayer::Primitive)
     }
 
     /// 查询: 所有待晋升节点 (Cn 全绿 + 无阻塞)
@@ -872,7 +872,7 @@ impl CapabilityTreeRegistry {
                         new_node_id: new_id,
                         domain,
                         provides: vec![capability_tag.clone()],
-                        layer: NodeLayer::L0Primitive,
+                        layer: NodeLayer::Primitive,
                         note: format!("经验驱动新节点: {}", rationale),
                     }],
                     rationale: format!("经验驱动: 新建 {} | {}", capability_tag, rationale),
@@ -1522,19 +1522,19 @@ fn legacy_domain_of(key: &str) -> Option<Domain> {
 fn legacy_layer_of(level: &str) -> Option<NodeLayer> {
     let l = level.to_uppercase();
     if l.starts_with("L0") {
-        Some(NodeLayer::L0Primitive)
+        Some(NodeLayer::Primitive)
     } else if l.starts_with("L1") {
-        Some(NodeLayer::L1Composite)
+        Some(NodeLayer::Composite)
     } else if l.starts_with("L2") {
-        Some(NodeLayer::L2Orchestrator)
+        Some(NodeLayer::Orchestrator)
     } else if l.starts_with("L3") {
-        Some(NodeLayer::L3DomainService)
+        Some(NodeLayer::DomainService)
     } else if l.starts_with("L4") {
-        Some(NodeLayer::L4Application)
+        Some(NodeLayer::Application)
     } else if l.starts_with("L5") {
-        Some(NodeLayer::L5Conscious)
+        Some(NodeLayer::Conscious)
     } else if l.starts_with("L6") {
-        Some(NodeLayer::L6Self)
+        Some(NodeLayer::Self_)
     } else {
         None
     }
@@ -1570,7 +1570,7 @@ impl CapabilityTreeRegistry {
                     continue;
                 }
                 let layer = if cap.level.trim().is_empty() {
-                    NodeLayer::L0Primitive
+                    NodeLayer::Primitive
                 } else {
                     match legacy_layer_of(&cap.level) {
                         Some(l) => l,
@@ -1729,10 +1729,10 @@ mod tests {
         assert_eq!(reg.nodes.len(), 2, "空 id 条目应跳过");
         let n0 = reg.get("nt_file_ability::xlsx_fast::read").unwrap();
         assert_eq!(n0.domain, Domain::Act);
-        assert_eq!(n0.layer, NodeLayer::L0Primitive);
+        assert_eq!(n0.layer, NodeLayer::Primitive);
         assert_eq!(n0.constellation, ConstellationLevel::C2IntegrationTest);
         let n1 = reg.get("nt_file_ability::merge::merge_tables").unwrap();
-        assert_eq!(n1.layer, NodeLayer::L1Composite);
+        assert_eq!(n1.layer, NodeLayer::Composite);
         assert_eq!(n1.constellation, ConstellationLevel::C3Benchmark);
         assert_eq!(reg.experience_targets.len(), 1, "经验目标须保留");
         // 往返：迁移后 export 即新 schema，可被 load 路径解析

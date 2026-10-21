@@ -305,7 +305,7 @@ impl ExperienceRouter {
                             new_node_id: format!("exp::{}::{}", domain.as_str().to_lowercase(), capability_tag),
                             domain: *domain,
                             provides: vec![capability_tag.clone()],
-                            layer: NodeLayer::L0Primitive,
+                            layer: NodeLayer::Primitive,
                             note: format!("Experience-driven node: {}", rationale),
                         }],
                         rationale: rationale.clone(),

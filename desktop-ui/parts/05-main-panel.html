@@ -112,6 +112,24 @@
       <div id="tasks"></div>
       <h3>步骤</h3><ul id="steps"></ul>
     </section>
+    <!-- 2026-10-21（T0-3）：「本轮文件」——本轮改了哪些文件 + 点开渲染 diff。
+         位置：右栏（信息展示面）而非左栏（左栏是会话列表）。
+         ⭐ 省略态的诚实呈现：content_omitted 为真时**不渲染空 diff**
+            （那会假装「没变化」＝说谎），而是显示「内容已略去」提示。 -->
+    <section class="pmode" data-mode="changes">
+      <div class="panel-head"><span class="panel-title">本轮文件</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="changes-refresh" title="刷新" aria-label="刷新"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
+      </div>
+      <h3>按文件</h3>
+      <p class="muted" id="changes-note"></p>
+      <div id="changes-files"></div>
+      <h3>改动明细</h3>
+      <div id="changes-list"></div>
+      <div id="changes-detail"></div>
+    </section>
     <!-- 2026-10-18 整合：搜索 → 交回对话（agent 工具 web_search/web_fetch 自动调用，
          手动面撤除）；录屏 → 并入电脑 pmode。四段 pmode 在此删除。
          2026-10-18 二次收口（用户指令）：记忆 / 运行分区撤出设置 —— 信息如需展示

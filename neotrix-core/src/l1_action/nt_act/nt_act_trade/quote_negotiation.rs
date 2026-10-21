@@ -294,7 +294,7 @@ pub fn register_quote_negotiation_capability(
     let node = CapabilityNode::new_composite(
         "NT-MIND::trade::trade_quote_negotiation".to_string(),
         Domain::Mind,
-        NodeLayer::L3DomainService,
+        NodeLayer::DomainService,
         vec!["trade_quote_negotiation".to_string()],
         vec!["trade_product_spec".to_string()],
     );

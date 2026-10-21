@@ -28,7 +28,7 @@ pub enum Domain {
     /// **326 个节点在生产里全部不可见**（`skill_tree.rs` 用 `.ok()?` 静默吞掉，
     /// 后台维护循环 `log::warn` 后 `return None`）。
     ///
-    /// ⛔ 与 AGENTS.md §6 的裁决不冲突：那条讲的是**架构台账**
+    /// 与 AGENTS.md §6 的裁决不冲突：那条讲的是**架构台账**
     /// （R-P199 口径限 neotrix-core L1–L6，neobot 不占 L 层），
     /// 不是能力树的 Domain 取值集。
     Neobot,
@@ -82,12 +82,12 @@ impl std::fmt::Display for Domain {
 /// **能力类型**（2026-10-04，吸收 `hermes-desktop` 的
 /// `IndexEntry.type`）—— **「一切为插件」的分类维度**。
 ///
-/// **为什么必须是显式字段、⛔ 不能从 id 猜**（本轮实测）：
+/// **为什么必须是显式字段、不能从 id 猜**（本轮实测）：
 /// 本仓 83 处生产侧能力构造点里，**只有 30 处用了可读域前缀**
 /// （`NT-MIND` 20 / `NT-MEMORY` 6 / `consciousness` 3 / `exp` 1）
 /// ⇒ **从 id 推断类型会漏掉一大半**，那是**结构性脆弱**。
 ///
-/// 与 hermes 的对应关系（语义不同，⛔ 不是照抄枚举值）：
+/// 与 hermes 的对应关系（语义不同，不是照抄枚举值）：
 /// | hermes `IndexEntry.type` | 本仓 `CapabilityKind` |
 /// |---|---|
 /// | `mcp` | `Tool`（本仓工具统一经 MCP 桥暴露） |
@@ -127,7 +127,7 @@ impl Default for CapabilityKind {
     /// `CapabilityKind::Gap`（见 `ea5b5424`）。
     /// ⇒ 旧文件里的节点都不是缺口，取 `Skill` 不会让缺口混入市场。
     ///
-    /// ⛔ 若将来把缺口节点**持久化进这个文件**，必须先给它们写显式
+    /// 若将来把缺口节点**持久化进这个文件**，必须先给它们写显式
     ///   `kind: "gap"`，否则默认值会把「我不会」伪装成「我会」。
     fn default() -> Self {
         Self::Skill
@@ -157,37 +157,83 @@ impl CapabilityKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum NodeLayer {
-    L0Primitive,
-    L1Composite,
-    L2Orchestrator,
-    L2World,
-    L3DomainService,
-    L3Memory,
-    L4Application,
-    L4Cognition,
-    L5Conscious,
-    L6Self,
-    L7Capability,
-    L8Autonomic,
+    #[serde(rename = "primitive", alias = "l0primitive")]
+    Primitive,
+    #[serde(rename = "composite", alias = "l1composite")]
+    Composite,
+    #[serde(rename = "orchestrator", alias = "l2orchestrator")]
+    Orchestrator,
+    #[serde(rename = "world", alias = "l2world")]
+    World,
+    #[serde(rename = "domainservice", alias = "l3domainservice")]
+    DomainService,
+    #[serde(rename = "memory", alias = "l3memory")]
+    Memory,
+    #[serde(rename = "application", alias = "l4application")]
+    Application,
+    #[serde(rename = "cognition", alias = "l4cognition")]
+    Cognition,
+    #[serde(rename = "conscious", alias = "l5conscious")]
+    Conscious,
+    #[serde(rename = "self", alias = "l6self")]
+    Self_,
+    #[serde(rename = "capability", alias = "l7capability")]
+    Capability,
+    #[serde(rename = "autonomic", alias = "l8autonomic")]
+    Autonomic,
 }
 
 impl NodeLayer {
+    /// 层号（**抽象层轴**的层号，**不是**代码层轴的 `l0_substrate`…）。
+    ///
+    /// 2026-10-21：层号原先只编码在名字前缀 `L<N>` 里；去前缀后**升格为显式字段**
+    /// ⇒ 「这个变体属于第几层」不再需要解析名字。
+    pub fn level(&self) -> u8 {
+        match self {
+            NodeLayer::Primitive => 0,
+            NodeLayer::Composite => 1,
+            NodeLayer::Orchestrator | NodeLayer::World => 2,
+            NodeLayer::DomainService | NodeLayer::Memory => 3,
+            NodeLayer::Application | NodeLayer::Cognition => 4,
+            NodeLayer::Conscious => 5,
+            NodeLayer::Self_ => 6,
+            NodeLayer::Capability => 7,
+            NodeLayer::Autonomic => 8,
+        }
+    }
+
+    /// 同层内的次序（升迁链的细粒度档位）。
+    ///
+    /// 同层的两个变体靠它定先后（`Orchestrator` 先于 `World`，
+    /// `DomainService` 先于 `Memory`，`Application` 先于 `Cognition`）。
+    pub fn tier(&self) -> u8 {
+        match self {
+            NodeLayer::Primitive
+            | NodeLayer::Composite
+            | NodeLayer::Conscious
+            | NodeLayer::Self_
+            | NodeLayer::Capability
+            | NodeLayer::Autonomic => 0,
+            NodeLayer::Orchestrator | NodeLayer::DomainService | NodeLayer::Application => 0,
+            NodeLayer::World | NodeLayer::Memory | NodeLayer::Cognition => 1,
+        }
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
-            NodeLayer::L0Primitive => "l0primitive",
-            NodeLayer::L1Composite => "l1composite",
-            NodeLayer::L2Orchestrator => "l2orchestrator",
-            NodeLayer::L3DomainService => "l3domainservice",
-            NodeLayer::L4Application => "l4application",
-            NodeLayer::L4Cognition => "l4cognition",
-            NodeLayer::L2World => "l2world",
-            NodeLayer::L3Memory => "l3memory",
-            NodeLayer::L5Conscious => "l5conscious",
-            NodeLayer::L6Self => "l6self",
-            NodeLayer::L7Capability => "l7capability",
-            NodeLayer::L8Autonomic => "l8autonomic",
+            NodeLayer::Primitive => "primitive",
+            NodeLayer::Composite => "composite",
+            NodeLayer::Orchestrator => "orchestrator",
+            NodeLayer::DomainService => "domainservice",
+            NodeLayer::Application => "application",
+            NodeLayer::Cognition => "cognition",
+            NodeLayer::World => "world",
+            NodeLayer::Memory => "memory",
+            NodeLayer::Conscious => "conscious",
+            NodeLayer::Self_ => "self",
+            NodeLayer::Capability => "capability",
+            NodeLayer::Autonomic => "autonomic",
         }
     }
 }
@@ -278,13 +324,13 @@ impl ConstellationLevel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuneSocket {
-    Crimson,    // 数据摄取
-    Indigo,     // 变换
-    Obsidian,   // 缓存
-    Golden,     // 错误恢复
-    Alabaster,  // 监控
+    Crimson,   // 数据摄取
+    Indigo,    // 变换
+    Obsidian,  // 缓存
+    Golden,    // 错误恢复
+    Alabaster, // 监控
     #[serde(other)]
-    Unknown,    // 容忍注册表中非标准 rune 标记 (如 "indigo:transform")
+    Unknown, // 容忍注册表中非标准 rune 标记 (如 "indigo:transform")
 }
 
 impl RuneSocket {
@@ -304,12 +350,12 @@ impl RuneSocket {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvolutionOp {
-    Budding,           // 萌芽: 新建 Primitive
-    Grafting,          // 嫁接: 折叠分散实现到 Primitive/Composite
-    Pruning,           // 修剪: 标记废弃/删除无用节点
-    CrossPollination,  // 异花授粉: 跨域抽象共享 Primitive
-    Maturation,        // 成熟晋升: Cn -> Cn+1
-    Strengthen,        // 强化: 吸收经验强化既有节点 (R-P42 吸收强化现有节点, 不新建)
+    Budding,          // 萌芽: 新建 Primitive
+    Grafting,         // 嫁接: 折叠分散实现到 Primitive/Composite
+    Pruning,          // 修剪: 标记废弃/删除无用节点
+    CrossPollination, // 异花授粉: 跨域抽象共享 Primitive
+    Maturation,       // 成熟晋升: Cn -> Cn+1
+    Strengthen,       // 强化: 吸收经验强化既有节点 (R-P42 吸收强化现有节点, 不新建)
 }
 
 /// 演化日志条目
@@ -317,8 +363,8 @@ pub enum EvolutionOp {
 pub struct EvolutionLogEntry {
     pub cycle: String,
     pub op: EvolutionOp,
-    pub from_nodes: Vec<String>,      // 来源节点 (Grafting/Pruning 时)
-    pub to_node: Option<String>,      // 目标节点 (Budding/Maturation 时)
+    pub from_nodes: Vec<String>, // 来源节点 (Grafting/Pruning 时)
+    pub to_node: Option<String>, // 目标节点 (Budding/Maturation 时)
     pub note: String,
     #[serde(default)]
     pub timestamp: chrono::DateTime<chrono::Utc>,
@@ -343,16 +389,16 @@ pub struct RunewordConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// 能力树节点（**数据模型**）。
 ///
-/// ⚠️ 与 `neotrix_core::l0_substrate::nt_core_traits::CapabilityNode`（**同名 trait**）
+/// 与 `neotrix_core::l0_substrate::nt_core_traits::CapabilityNode`（**同名 trait**）
 /// 不是同一个东西 —— 那是「运行期能力提供者」的行为接口，本结构体是树的数据模型。
 /// 见 `docs/architecture/FOLLOWUP-TASKS-2026-10-06.md` T0.1。
 ///
-/// 📌 **这里是能力市场描述性元数据的家**：`category` / `version` / `license` /
+/// **这里是能力市场描述性元数据的家**：`category` / `version` / `license` /
 /// `description` / `tags` / `maturity` 应下沉到本结构体（neobot 已依赖本 crate），
 /// 而**不是**复制到 neobot —— 复制会产生第二个真身（本仓已记录四起同源数据腐化）。
 /// 当前这 6 个字段仍在别处 ⇒ 这是 `capability_invoke` 生产不可达的根因（T0.1）。
 pub struct CapabilityNode {
-    pub id: String,                           // 全局唯一 ID: "domain::module::function"
+    pub id: String, // 全局唯一 ID: "domain::module::function"
     pub domain: Domain,
     pub layer: NodeLayer,
     pub constellation: ConstellationLevel,
@@ -366,10 +412,10 @@ pub struct CapabilityNode {
     // 加 `default` 让旧文件仍可解析；默认值语义见 `Default for CapabilityKind`。
     #[serde(default)]
     pub kind: CapabilityKind,
-    pub provides: Vec<String>,                // 提供的能力标签
+    pub provides: Vec<String>, // 提供的能力标签
     /// **树内**依赖：可解析为节点 id **或**某个节点的 `provides` 标签
     /// （双命名空间，见 `registry::CapabilityTreeRegistry::register`）。
-    /// ⛔ 语义收敛为「**必须能解析**」：注册表自洽性的判据就是本字段全解析。
+    /// 语义收敛为「**必须能解析**」：注册表自洽性的判据就是本字段全解析。
     #[serde(default)]
     pub requires: Vec<String>,
     /// **树外**依赖：指向注册表**之外**的组件/概念（如 `memory.kv_store`、
@@ -395,9 +441,9 @@ pub struct CapabilityNode {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub external_requires: Vec<String>,
     #[serde(default)]
-    pub rune_sockets: Vec<RuneSocket>,        // 占用的 Rune 槽
+    pub rune_sockets: Vec<RuneSocket>, // 占用的 Rune 槽
     #[serde(default)]
-    pub dependents: Vec<String>,              // 反向依赖 (谁在用我)
+    pub dependents: Vec<String>, // 反向依赖 (谁在用我)
     #[serde(default)]
     pub evolution_log: Vec<EvolutionLogEntry>,
     #[serde(default)]
@@ -416,20 +462,16 @@ pub struct CapabilityNode {
 
 impl CapabilityNode {
     /// 创建 L0 Primitive (Root)
-    pub fn new_primitive(
-        id: String,
-        domain: Domain,
-        provides: Vec<String>,
-    ) -> Self {
+    pub fn new_primitive(id: String, domain: Domain, provides: Vec<String>) -> Self {
         let now = chrono::Utc::now();
         Self {
             id,
             domain,
             // 默认 `Skill`：`new_primitive` 是最常用的构造器，
-            // 而绝大多数能力确实既非工具也非工作流 
-            // （⛔ 默认成 `Gap` 会让市场把它们全排除 ⇒ 那是更坏的错）
+            // 而绝大多数能力确实既非工具也非工作流
+            // （默认成 `Gap` 会让市场把它们全排除 ⇒ 那是更坏的错）
             kind: CapabilityKind::Skill,
-            layer: NodeLayer::L0Primitive,
+            layer: NodeLayer::Primitive,
             constellation: ConstellationLevel::C0Compile,
             provides,
             requires: vec![],
@@ -542,7 +584,10 @@ impl CapabilityNode {
         match self.constellation {
             ConstellationLevel::C0Compile => {
                 if self.provides.is_empty() {
-                    (false, Some("C0→C1 gate: node provides no capability labels".into()))
+                    (
+                        false,
+                        Some("C0→C1 gate: node provides no capability labels".into()),
+                    )
                 } else {
                     (true, None)
                 }
@@ -570,7 +615,10 @@ impl CapabilityNode {
                 {
                     (true, None)
                 } else {
-                    (false, Some("C2+ gate: requires evidence_gated='passed' in metadata".into()))
+                    (
+                        false,
+                        Some("C2+ gate: requires evidence_gated='passed' in metadata".into()),
+                    )
                 }
             }
             ConstellationLevel::C5SelfHealing | ConstellationLevel::C6EvolutionLoop => {
@@ -612,10 +660,7 @@ impl CapabilityNode {
                             "recent Strengthen within 90d required (evolution-loop participation)",
                         );
                     }
-                    (
-                        false,
-                        Some(format!("C5+ gate: {}", reasons.join(", "))),
-                    )
+                    (false, Some(format!("C5+ gate: {}", reasons.join(", "))))
                 }
             }
         }
@@ -745,7 +790,8 @@ impl CapabilityNode {
     /// 更新 runeword_config (根据当前 constellation level 自动计算槽位和 runeword 名称)
     pub fn update_runeword_config(&mut self) {
         self.runeword_config.sockets = self.compute_rune_sockets();
-        self.runeword_config.runeword = Self::runeword_name_for_level(self.constellation).to_string();
+        self.runeword_config.runeword =
+            Self::runeword_name_for_level(self.constellation).to_string();
         self.runeword_config.scry_enabled = matches!(
             self.constellation,
             ConstellationLevel::C4MainPipeline
@@ -757,16 +803,22 @@ impl CapabilityNode {
 
     /// 检查是否为 L0 Primitive
     pub fn is_primitive(&self) -> bool {
-        self.layer == NodeLayer::L0Primitive
+        self.layer == NodeLayer::Primitive
     }
 
     /// 检查是否为 Composite
     pub fn is_composite(&self) -> bool {
-        matches!(self.layer, NodeLayer::L1Composite | NodeLayer::L2Orchestrator)
+        matches!(
+            self.layer,
+            NodeLayer::Composite | NodeLayer::Orchestrator
+        )
     }
 
     /// 检查是否为 Constellation
     pub fn is_constellation(&self) -> bool {
-        matches!(self.layer, NodeLayer::L3DomainService | NodeLayer::L4Application | NodeLayer::L4Cognition)
+        matches!(
+            self.layer,
+            NodeLayer::DomainService | NodeLayer::Application | NodeLayer::Cognition
+        )
     }
 }

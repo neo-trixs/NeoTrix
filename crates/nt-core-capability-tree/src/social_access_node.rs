@@ -5,7 +5,7 @@
 //! + `evidence_gated='passed'`。
 //!
 //! - 域 (X): NT-WORLD (`Domain::World`)
-//! - 层 (Z): L2World (社交媒体感知层)
+//! - 层 (Z): World (社交媒体感知层)
 //! - 星座 (Y): C0Compile (初始注册)
 //! - Rune 槽 (1): Crimson (数据摄取)
 
@@ -56,7 +56,7 @@ impl SocialAccessCapabilityNode {
         let mut node = CapabilityNode::new_composite(
             self.node_id().to_string(),
             Domain::World,
-            NodeLayer::L2World,
+            NodeLayer::World,
             self.provides().into_iter().map(|s| s.to_string()).collect(),
             self.requires().into_iter().map(|s| s.to_string()).collect(),
         );
@@ -93,7 +93,7 @@ mod tests {
         let node = SocialAccessCapabilityNode.build();
         assert_eq!(node.id, "nt_world::social_access");
         assert_eq!(node.domain, Domain::World);
-        assert_eq!(node.layer, NodeLayer::L2World);
+        assert_eq!(node.layer, NodeLayer::World);
         assert_eq!(node.constellation, ConstellationLevel::C0Compile);
         assert!(!node.provides.is_empty());
         assert_eq!(node.provides.len(), 5);

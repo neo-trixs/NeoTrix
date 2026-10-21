@@ -72,7 +72,7 @@ impl CadCapabilityNode {
         let mut node = CapabilityNode::new_constellation(
             self.node_id().to_string(),
             Domain::World,
-            NodeLayer::L3DomainService,
+            NodeLayer::DomainService,
             self.provides().into_iter().map(|s| s.to_string()).collect(),
             self.requires().into_iter().map(|s| s.to_string()).collect(),
         );

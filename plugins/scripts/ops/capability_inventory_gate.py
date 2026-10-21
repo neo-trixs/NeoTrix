@@ -59,7 +59,19 @@ LEGAL_DOMAIN = {
     "core", "mind", "memory", "world", "act", "shield", "io", "meta",
     "nexus", "governance", "repair", "neobot",
 }
+# 抽象层轴（Z 轴）的**正典**值 —— 2026-10-21（T0-4 层词汇融合）去掉 `L<N>` 前缀。
+#
+# ⛔ 为什么去前缀：本仓有**两条正交的轴**此前都写成 `L<N>` 开头 ⇒ 撞车。
+#   代码层轴（A）= `l0_substrate`…`l6_meta`（物理目录 + 依赖 DAG）
+#   抽象层轴（Z）= 本表（能力抽象程度 / 升迁链）
+# ⇒ `L4Cognition`（能力）与 `l4_emotion`（代码层）不是同一维度的两个值，
+#   却在同一命名空间撞名 ⇒ 解法是**让两条轴的名字空间互不相交**，不是拍平成一张表。
 LEGAL_LAYER = {
+    # 正典（去前缀）
+    "primitive", "composite", "orchestrator", "world", "domainservice",
+    "memory", "application", "cognition", "conscious", "self",
+    "capability", "autonomic",
+    # 旧写法（迁移期兼容：数据可分批切；两者都被 serde alias 接受）
     "l0primitive", "l1composite", "l2orchestrator", "l2world", "l3domainservice",
     "l3memory", "l4application", "l4cognition", "l5conscious", "l6self",
     "l7capability", "l8autonomic",

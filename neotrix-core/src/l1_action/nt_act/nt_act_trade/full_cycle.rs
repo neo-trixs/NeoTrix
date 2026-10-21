@@ -858,7 +858,7 @@ pub fn register_trade_full_cycle_capability(
     let node = CapabilityNode::new_constellation(
         "NT-MIND::trade::foreign_trade_full_cycle".to_string(),
         Domain::Mind,
-        NodeLayer::L4Cognition,
+        NodeLayer::Cognition,
         vec!["foreign_trade_full_cycle".to_string()],
         vec![
             "trade_quote_negotiation".to_string(),

@@ -30,7 +30,8 @@ pub struct RoadmapModuleEntry {
 }
 
 fn default_layer() -> String {
-    "L0Primitive".into()
+    // 2026-10-21（T0-4）：新正典（去 lN 前缀）；旧值仍可被 parse_layer 读。
+    "primitive".into()
 }
 
 fn default_constellation() -> String {
@@ -58,20 +59,42 @@ fn parse_domain(s: &str) -> Option<Domain> {
 }
 
 /// 解析 layer 字符串为 NodeLayer 枚举
+///
+/// 2026-10-21（T0-4）：抽象层轴的变体名**去掉 `L<N>` 前缀**（避免与代码层轴
+/// `l0_substrate`…`l6_meta` 撞名）⇒ 这里的**新写法**是 `primitive`/`world`/…
+/// 旧的 `l0primitive`/`L0Primitive` **仍接受**（数据可分批迁移）。
+///
+/// ⛔ **裸 `lN` 写法（"l0".."l8"）已停止接受新写入，但保留解析**：
+/// 它是**歧义**的（`l2` 既是 Orchestrator 也是 World 那一档）⇒ 解析时按
+/// 「同层取第一个变体」的历史口径处理，并在 `NodeLayer::level()` 里显式记层号。
 fn parse_layer(s: &str) -> Option<NodeLayer> {
     match s.to_lowercase().as_str() {
-        "l0" | "l0primitive" => Some(NodeLayer::L0Primitive),
-        "l1" | "l1composite" => Some(NodeLayer::L1Composite),
-        "l2" | "l2orchestrator" => Some(NodeLayer::L2Orchestrator),
-        "l2world" => Some(NodeLayer::L2World),
-        "l3" | "l3domainservice" => Some(NodeLayer::L3DomainService),
-        "l3memory" => Some(NodeLayer::L3Memory),
-        "l4" | "l4application" => Some(NodeLayer::L4Application),
-        "l4cognition" => Some(NodeLayer::L4Cognition),
-        "l5" | "l5conscious" => Some(NodeLayer::L5Conscious),
-        "l6" | "l6self" => Some(NodeLayer::L6Self),
-        "l7" | "l7capability" => Some(NodeLayer::L7Capability),
-        "l8" | "l8autonomic" => Some(NodeLayer::L8Autonomic),
+        // 新写法（正典）
+        "primitive" => Some(NodeLayer::Primitive),
+        "composite" => Some(NodeLayer::Composite),
+        "orchestrator" => Some(NodeLayer::Orchestrator),
+        "world" => Some(NodeLayer::World),
+        "domainservice" => Some(NodeLayer::DomainService),
+        "memory" => Some(NodeLayer::Memory),
+        "application" => Some(NodeLayer::Application),
+        "cognition" => Some(NodeLayer::Cognition),
+        "conscious" => Some(NodeLayer::Conscious),
+        "self" => Some(NodeLayer::Self_),
+        "capability" => Some(NodeLayer::Capability),
+        "autonomic" => Some(NodeLayer::Autonomic),
+        // 旧写法（迁移期兼容）
+        "l0" | "l0primitive" => Some(NodeLayer::Primitive),
+        "l1" | "l1composite" => Some(NodeLayer::Composite),
+        "l2" | "l2orchestrator" => Some(NodeLayer::Orchestrator),
+        "l2world" => Some(NodeLayer::World),
+        "l3" | "l3domainservice" => Some(NodeLayer::DomainService),
+        "l3memory" => Some(NodeLayer::Memory),
+        "l4" | "l4application" => Some(NodeLayer::Application),
+        "l4cognition" => Some(NodeLayer::Cognition),
+        "l5" | "l5conscious" => Some(NodeLayer::Conscious),
+        "l6" | "l6self" => Some(NodeLayer::Self_),
+        "l7" | "l7capability" => Some(NodeLayer::Capability),
+        "l8" | "l8autonomic" => Some(NodeLayer::Autonomic),
         _ => None,
     }
 }
@@ -243,7 +266,7 @@ mod tests {
         let entry = RoadmapModuleEntry {
             id: "nt_memory::add_only_writes".into(),
             domain: "memory".into(),
-            layer: "L0Primitive".into(),
+            layer: "primitive".into(),
             constellation: "C0Compile".into(),
             provides: vec!["memory.add_only_writes".into()],
             requires: vec!["memory.kv_store".into()],
@@ -254,7 +277,7 @@ mod tests {
         let node = entry_to_node(&entry).unwrap();
         assert_eq!(node.id, "nt_memory::add_only_writes");
         assert_eq!(node.domain, Domain::Memory);
-        assert_eq!(node.layer, NodeLayer::L0Primitive);
+        assert_eq!(node.layer, NodeLayer::Primitive);
         assert_eq!(node.constellation, ConstellationLevel::C0Compile);
         assert!(node.metadata.contains_key("wiring_evidence"));
         assert!(node.metadata.contains_key("consciousness_layer"));

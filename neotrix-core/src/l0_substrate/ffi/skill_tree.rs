@@ -176,9 +176,9 @@ fn load_from_registry_path(path: &std::path::Path) -> Option<Vec<SkillNode>> {
             .flat_map(|tag| registry.by_provides(tag).into_iter().map(|n| n.id.clone()))
             .collect();
         let tier = match node.layer {
-            NodeLayer::L0Primitive | NodeLayer::L1Composite => "Small Passive",
-            NodeLayer::L2Orchestrator => "Notable Passive",
-            NodeLayer::L3DomainService | NodeLayer::L4Application => "Keystone",
+            NodeLayer::Primitive | NodeLayer::Composite => "Small Passive",
+            NodeLayer::Orchestrator => "Notable Passive",
+            NodeLayer::DomainService | NodeLayer::Application => "Keystone",
             _ => "Keystone",
         };
         let effects = node

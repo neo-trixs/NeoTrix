@@ -649,7 +649,7 @@ pub fn register_finance_compliance_capability(
     let node = CapabilityNode::new_composite(
         "NT-MIND::trade::trade_finance_compliance".to_string(),
         Domain::Mind,
-        NodeLayer::L3DomainService,
+        NodeLayer::DomainService,
         vec!["trade_finance_compliance".to_string()],
         vec![
             "trade_product_spec".to_string(),

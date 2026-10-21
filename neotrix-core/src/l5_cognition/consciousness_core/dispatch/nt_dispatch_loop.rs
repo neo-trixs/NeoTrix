@@ -76,7 +76,7 @@ pub fn reflect_and_strengthen(
                 node_id.clone(),
                 domain,
                 vec![alloc.task.capability_tag.clone()],
-                NodeLayer::L0Primitive,
+                NodeLayer::Primitive,
                 format!("consciousness task loop 反思补齐: {}", reason),
             );
             if engine.execute(plan).is_ok() {

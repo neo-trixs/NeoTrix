@@ -1,6 +1,8 @@
 //! 演化引擎: 规划与执行 Budding/Grafting/Pruning/CrossPollination/Maturation
 
-use crate::node::{CapabilityNode, ConstellationLevel, Domain, EvolutionLogEntry, EvolutionOp, NodeLayer};
+use crate::node::{
+    CapabilityNode, ConstellationLevel, Domain, EvolutionLogEntry, EvolutionOp, NodeLayer,
+};
 use crate::registry::{CapabilityTreeRegistry, RegistryError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -117,7 +119,10 @@ impl<'a> EvolutionEngine<'a> {
     pub fn plan_prune(&self, node_id: String, reason: String) -> EvolutionPlan {
         EvolutionPlan {
             cycle: "pending".into(),
-            actions: vec![EvolutionAction::Prune { node_id: node_id.clone(), reason: reason.clone() }],
+            actions: vec![EvolutionAction::Prune {
+                node_id: node_id.clone(),
+                reason: reason.clone(),
+            }],
             rationale: format!("Prune: {}", reason),
         }
     }
@@ -130,7 +135,10 @@ impl<'a> EvolutionEngine<'a> {
         domain_b: Domain,
         note: String,
     ) -> EvolutionPlan {
-        let rationale = format!("Cross-pollinate {} between {} and {}", shared_node_id, domain_a, domain_b);
+        let rationale = format!(
+            "Cross-pollinate {} between {} and {}",
+            shared_node_id, domain_a, domain_b
+        );
         EvolutionPlan {
             cycle: "pending".into(),
             actions: vec![EvolutionAction::CrossPollinate {
@@ -148,17 +156,19 @@ impl<'a> EvolutionEngine<'a> {
         let rationale = format!("Promote {} to next constellation level", node_id);
         EvolutionPlan {
             cycle: "pending".into(),
-            actions: vec![EvolutionAction::Mature { node_id: node_id.clone() }],
+            actions: vec![EvolutionAction::Mature {
+                node_id: node_id.clone(),
+            }],
             rationale,
         }
     }
 
     /// 晋升主张的证据立场 (QuorumForge 熔炼: verdict 输入)。
     /// claim = "node 从当前升到 target"。支持项按证据种类, 反对项按风险因子。
-    /// ⛔ 权重是判断非测量, 逐条记 note 供审计 (与其 "weights are exogenous" 一致)。
-    /// ⛔ Maturation 只给弱权重 (批量晋升可刷, 119 个 C5 人人有 —— 实测结论);
+    /// 权重是判断非测量, 逐条记 note 供审计 (与其 "weights are exogenous" 一致)。
+    /// Maturation 只给弱权重 (批量晋升可刷, 119 个 C5 人人有 —— 实测结论);
     ///    Strengthen 给强权重 (进化循环的写操作, 仅 37/119 有)。
-    /// ⛔ 空 log 不判 dormant (无记录≠无活动, 与其 unknowns-ledger 分离哲学一致);
+    /// 空 log 不判 dormant (无记录≠无活动, 与其 unknowns-ledger 分离哲学一致);
     ///    有记录但 90 天无动静才判 (对齐 stale_nodes)。
     pub fn promotion_positions(
         node: &CapabilityNode,
@@ -289,18 +299,30 @@ impl<'a> EvolutionEngine<'a> {
         let rationale = format!("Strengthen {} with absorbed experience: {}", node_id, note);
         EvolutionPlan {
             cycle: "pending".into(),
-            actions: vec![EvolutionAction::Strengthen { node_id: node_id.clone(), note }],
+            actions: vec![EvolutionAction::Strengthen {
+                node_id: node_id.clone(),
+                note,
+            }],
             rationale,
         }
     }
 
     /// JIT harness 合成规划 (吸收 arXiv:2608.25593 JIT-Agent)。
     /// 为给定节点规划一次"任务自适应 harness 即时合成", 强化既有进化闭环而非新建模块。
-    pub fn plan_harness_synthesize(&self, node_id: String, task_signature: String, note: String) -> EvolutionPlan {
+    pub fn plan_harness_synthesize(
+        &self,
+        node_id: String,
+        task_signature: String,
+        note: String,
+    ) -> EvolutionPlan {
         let rationale = format!("JIT harness synthesis for {}: {}", node_id, note);
         EvolutionPlan {
             cycle: "pending".into(),
-            actions: vec![EvolutionAction::HarnessSynthesize { node_id, task_signature, note }],
+            actions: vec![EvolutionAction::HarnessSynthesize {
+                node_id,
+                task_signature,
+                note,
+            }],
             rationale,
         }
     }
@@ -329,32 +351,54 @@ impl<'a> EvolutionEngine<'a> {
     pub fn execute(&mut self, mut plan: EvolutionPlan) -> Result<(), RegistryError> {
         for action in plan.actions.drain(..) {
             match action {
-                EvolutionAction::Budding { new_node_id, domain, provides, layer, note } => {
+                EvolutionAction::Budding {
+                    new_node_id,
+                    domain,
+                    provides,
+                    layer,
+                    note,
+                } => {
                     let mut node = match layer {
-                        NodeLayer::L0Primitive => CapabilityNode::new_primitive(new_node_id.clone(), domain, provides),
-                        NodeLayer::L1Composite | NodeLayer::L2Orchestrator => {
-                            CapabilityNode::new_composite(new_node_id.clone(), domain, layer, provides, vec![])
+                        NodeLayer::Primitive => {
+                            CapabilityNode::new_primitive(new_node_id.clone(), domain, provides)
                         }
-                        NodeLayer::L3DomainService | NodeLayer::L4Application => {
-                            CapabilityNode::new_constellation(new_node_id.clone(), domain, layer, provides, vec![])
+                        NodeLayer::Composite | NodeLayer::Orchestrator => {
+                            CapabilityNode::new_composite(
+                                new_node_id.clone(),
+                                domain,
+                                layer,
+                                provides,
+                                vec![],
+                            )
+                        }
+                        NodeLayer::DomainService | NodeLayer::Application => {
+                            CapabilityNode::new_constellation(
+                                new_node_id.clone(),
+                                domain,
+                                layer,
+                                provides,
+                                vec![],
+                            )
                         }
                         _ => {
                             // L5-L8 (transcendent/autonomic) 仍作为 composite 注册, 行为同 L3/L4 域服务
-                            CapabilityNode::new_constellation(new_node_id.clone(), domain, layer, provides, vec![])
+                            CapabilityNode::new_constellation(
+                                new_node_id.clone(),
+                                domain,
+                                layer,
+                                provides,
+                                vec![],
+                            )
                         }
                     };
                     // P1 契约写门: bud 未声明契约 (input_schema/output_schema/fallback_chain)
                     // 时标记 contract_deferred — 允许注册 (R-P42 不强制改写既有路径),
                     // 但契约合规率如实区分 deferred, 供 consciousness_status/审查暴露缺口。
-                    if !node
-                        .metadata
-                        .iter()
-                        .any(|(k, _)| k == "input_schema" || k == "output_schema" || k == "fallback_chain")
-                    {
-                        node.metadata.insert(
-                            "contract_deferred".into(),
-                            serde_json::Value::Bool(true),
-                        );
+                    if !node.metadata.iter().any(|(k, _)| {
+                        k == "input_schema" || k == "output_schema" || k == "fallback_chain"
+                    }) {
+                        node.metadata
+                            .insert("contract_deferred".into(), serde_json::Value::Bool(true));
                     }
                     node.record_evolution(EvolutionLogEntry {
                         cycle: plan.cycle.clone(),
@@ -363,11 +407,15 @@ impl<'a> EvolutionEngine<'a> {
                         to_node: Some(new_node_id.clone()),
                         note,
                         timestamp: chrono::Utc::now(),
-                                    runeword_change: None,
-            });
+                        runeword_change: None,
+                    });
                     self.registry.register(node)?;
                 }
-                EvolutionAction::Graft { target_node_id, folded_nodes, note } => {
+                EvolutionAction::Graft {
+                    target_node_id,
+                    folded_nodes,
+                    note,
+                } => {
                     // 记录到目标节点
                     if let Some(target) = self.registry.get_mut(&target_node_id) {
                         target.record_evolution(EvolutionLogEntry {
@@ -377,8 +425,8 @@ impl<'a> EvolutionEngine<'a> {
                             to_node: Some(target_node_id.clone()),
                             note,
                             timestamp: chrono::Utc::now(),
-                                        runeword_change: None,
-            });
+                            runeword_change: None,
+                        });
                         // 标记 folded 为废弃
                         for folded in &folded_nodes {
                             if let Some(n) = self.registry.get_mut(folded) {
@@ -398,7 +446,12 @@ impl<'a> EvolutionEngine<'a> {
                         }
                     }
                 }
-                EvolutionAction::CrossPollinate { shared_node_id, domain_a, domain_b, note } => {
+                EvolutionAction::CrossPollinate {
+                    shared_node_id,
+                    domain_a,
+                    domain_b,
+                    note,
+                } => {
                     // 将共享节点注册为两个域的依赖
                     if let Some(node) = self.registry.get_mut(&shared_node_id) {
                         node.record_evolution(EvolutionLogEntry {
@@ -406,16 +459,22 @@ impl<'a> EvolutionEngine<'a> {
                             op: EvolutionOp::CrossPollination,
                             from_nodes: vec![],
                             to_node: Some(shared_node_id.clone()),
-                            note: format!("Cross-pollinated between {} and {}: {}", domain_a, domain_b, note),
+                            note: format!(
+                                "Cross-pollinated between {} and {}: {}",
+                                domain_a, domain_b, note
+                            ),
                             timestamp: chrono::Utc::now(),
-                                                runeword_change: None,
+                            runeword_change: None,
                         });
                     }
                 }
                 EvolutionAction::Mature { node_id } => {
                     if let Some(node) = self.registry.get_mut(&node_id) {
                         node.promote_constellation().map_err(|reason| {
-                            RegistryError::Validation(format!("mature {} rejected by evidence gate: {}", node_id, reason))
+                            RegistryError::Validation(format!(
+                                "mature {} rejected by evidence gate: {}",
+                                node_id, reason
+                            ))
                         })?;
                     }
                 }
@@ -428,11 +487,15 @@ impl<'a> EvolutionEngine<'a> {
                             to_node: Some(node_id.clone()),
                             note,
                             timestamp: chrono::Utc::now(),
-                                        runeword_change: None,
-            });
+                            runeword_change: None,
+                        });
                     }
                 }
-                EvolutionAction::HarnessSynthesize { node_id, task_signature, note } => {
+                EvolutionAction::HarnessSynthesize {
+                    node_id,
+                    task_signature,
+                    note,
+                } => {
                     if let Some(node) = self.registry.get_mut(&node_id) {
                         node.record_evolution(EvolutionLogEntry {
                             cycle: plan.cycle.clone(),
@@ -441,9 +504,10 @@ impl<'a> EvolutionEngine<'a> {
                             to_node: Some(node_id.clone()),
                             note: format!("jit_harness_synthesize({}): {}", task_signature, note),
                             timestamp: chrono::Utc::now(),
-                                                runeword_change: None,
+                            runeword_change: None,
                         });
-                        let entry = serde_json::json!({ "task_signature": task_signature, "note": note });
+                        let entry =
+                            serde_json::json!({ "task_signature": task_signature, "note": note });
                         let mut sig = serde_json::json!([entry]);
                         if let Some(existing) = node.metadata.get("harness_syntheses") {
                             if let Some(arr) = existing.as_array() {
@@ -464,9 +528,10 @@ impl<'a> EvolutionEngine<'a> {
                             to_node: Some(node_id.clone()),
                             note: format!("jit_harness_repair: {}", note),
                             timestamp: chrono::Utc::now(),
-                                                runeword_change: None,
+                            runeword_change: None,
                         });
-                        node.metadata.insert("harness_repaired".into(), serde_json::Value::Bool(true));
+                        node.metadata
+                            .insert("harness_repaired".into(), serde_json::Value::Bool(true));
                     }
                 }
                 EvolutionAction::CompoundArchive { node_id, perf } => {
@@ -478,8 +543,8 @@ impl<'a> EvolutionEngine<'a> {
                             to_node: Some(node_id.clone()),
                             note: "compounding_archive: record harness performance signal".into(),
                             timestamp: chrono::Utc::now(),
-                                        runeword_change: None,
-            });
+                            runeword_change: None,
+                        });
                         let mut archive = serde_json::json!([&perf]);
                         if let Some(existing) = node.metadata.get("compounding_archive") {
                             if let Some(arr) = existing.as_array() {
@@ -505,7 +570,10 @@ impl<'a> EvolutionEngine<'a> {
             if node.is_primitive() && node.constellation as u8 >= 2 {
                 plans.push(self.plan_prune(
                     node.id.clone(),
-                    format!("Orphan primitive at {}, no dependents", node.constellation.as_str()),
+                    format!(
+                        "Orphan primitive at {}, no dependents",
+                        node.constellation.as_str()
+                    ),
                 ));
             }
         }
@@ -555,18 +623,20 @@ impl<'a> EvolutionEngine<'a> {
         for (tag, nodes) in provides_map {
             if nodes.len() > 1 {
                 // 同层同域多个提供相同能力 -> 建议嫁接
-                let by_domain_layer: HashMap<(Domain, NodeLayer), Vec<_>> = nodes.into_iter()
-                    .fold(HashMap::new(), |mut acc, n| {
+                let by_domain_layer: HashMap<(Domain, NodeLayer), Vec<_>> =
+                    nodes.into_iter().fold(HashMap::new(), |mut acc, n| {
                         acc.entry((n.domain, n.layer)).or_default().push(n);
                         acc
                     });
                 for ((domain, layer), group) in by_domain_layer {
-                    if group.len() > 1 && layer <= NodeLayer::L2Orchestrator {
+                    if group.len() > 1 && layer <= NodeLayer::Orchestrator {
                         // 选择 constellation 最高的作为目标（group.len()>1 保证非空）。
-                        let target = group.iter()
+                        let target = group
+                            .iter()
                             .max_by_key(|n| n.constellation as u8)
                             .expect("group.len() > 1 guarded above");
-                        let folded: Vec<String> = group.iter()
+                        let folded: Vec<String> = group
+                            .iter()
                             .filter(|n| n.id != target.id)
                             .map(|n| n.id.clone())
                             .collect();
@@ -574,7 +644,12 @@ impl<'a> EvolutionEngine<'a> {
                             plans.push(self.plan_graft(
                                 target.id.clone(),
                                 folded,
-                                format!("Consolidate {} providers in {}/{}", tag, domain, layer.as_str()),
+                                format!(
+                                    "Consolidate {} providers in {}/{}",
+                                    tag,
+                                    domain,
+                                    layer.as_str()
+                                ),
                             ));
                         }
                     }
@@ -595,7 +670,8 @@ mod tests {
     fn seeded_registry() -> (CapabilityTreeRegistry, String) {
         let mut reg = CapabilityTreeRegistry::new();
         let id = "mind::harness::synthesizer".to_string();
-        let node = CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["agent_harness".into()]);
+        let node =
+            CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["agent_harness".into()]);
         reg.register(node).unwrap();
         (reg, id)
     }
@@ -646,16 +722,15 @@ mod tests {
         // C1→C2 门需 metadata.wiring_evidence; 缺失 ⇒ Mature 应被证据门拒绝。
         let mut reg = CapabilityTreeRegistry::new();
         let id = "nt_mind::rsi_exam_gate2".to_string();
-        let node = CapabilityNode::new_primitive(
-            id.clone(),
-            Domain::Mind,
-            vec!["rsi_benchmark".into()],
-        );
+        let node =
+            CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["rsi_benchmark".into()]);
         reg.register(node).unwrap();
         let mut engine = EvolutionEngine::new(&mut reg);
         engine.plan_mature(id.clone());
         // 先升到 C1
-        engine.execute(engine.plan_mature(id.clone())).expect("C0→C1 通过");
+        engine
+            .execute(engine.plan_mature(id.clone()))
+            .expect("C0→C1 通过");
         let plan = engine.plan_mature(id.clone());
         let err = engine
             .execute(plan)
@@ -679,11 +754,8 @@ mod tests {
         // 写入 wiring_evidence 后 C1→C2 应通过。
         let mut reg = CapabilityTreeRegistry::new();
         let id = "nt_mind::rsi_exam_gate3".to_string();
-        let node = CapabilityNode::new_primitive(
-            id.clone(),
-            Domain::Mind,
-            vec!["rsi_benchmark".into()],
-        );
+        let node =
+            CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["rsi_benchmark".into()]);
         reg.register(node).unwrap();
         // 阶段 1: C0→C1。engine 持有 &mut reg, 故须在独立作用域内完成,
         // 释放后才能改 metadata (否则 E0499 双重可变借用)。
@@ -725,7 +797,12 @@ mod tests {
             engine.execute(plan).unwrap();
         }
         let node = reg.get(&id).unwrap();
-        let arr = node.metadata.get("harness_syntheses").unwrap().as_array().unwrap();
+        let arr = node
+            .metadata
+            .get("harness_syntheses")
+            .unwrap()
+            .as_array()
+            .unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["task_signature"].as_str().unwrap(), "dark_web_osint");
     }
@@ -743,8 +820,17 @@ mod tests {
             engine.execute(plan2).unwrap();
         }
         let node = reg.get(&id).unwrap();
-        let arr = node.metadata.get("compounding_archive").unwrap().as_array().unwrap();
-        assert_eq!(arr.len(), 2, "compounding archive should aggregate perf signals");
+        let arr = node
+            .metadata
+            .get("compounding_archive")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        assert_eq!(
+            arr.len(),
+            2,
+            "compounding archive should aggregate perf signals"
+        );
     }
 
     #[test]
@@ -756,12 +842,15 @@ mod tests {
             engine.execute(plan).unwrap();
         }
         let node = reg.get(&id).unwrap();
-        assert_eq!(node.metadata.get("harness_repaired"), Some(&serde_json::Value::Bool(true)));
+        assert_eq!(
+            node.metadata.get("harness_repaired"),
+            Some(&serde_json::Value::Bool(true))
+        );
     }
 
     #[test]
     fn mature_c0_rejected_when_provides_empty() {
-        // ⛔ C0→C1 门的另一半: provides 为空 ⇒ 必须拒绝。
+        // C0→C1 门的另一半: provides 为空 ⇒ 必须拒绝。
         // (2026-10-12 变异实测: 只测「通过」路径时, 把门改成永远通过也能
         //  让测试全绿 —— 即「报 PASS 却结构上不可能失败」的假门。)
         let mut reg = CapabilityTreeRegistry::new();
@@ -814,7 +903,9 @@ mod tests {
         let node = CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["tag_b".into()]);
         reg.register(node).unwrap();
         let mut engine = EvolutionEngine::new(&mut reg);
-        engine.execute(engine.plan_mature(id.clone())).expect("C0→C1 通过");
+        engine
+            .execute(engine.plan_mature(id.clone()))
+            .expect("C0→C1 通过");
         let (eligible, blocked) = engine.mature_candidates();
         assert!(eligible.is_empty(), "不应有 eligible, 实得 {eligible:?}");
         assert_eq!(blocked.len(), 1, "应有 1 个 blocked, 实得 {blocked:?}");

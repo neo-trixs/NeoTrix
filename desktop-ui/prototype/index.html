@@ -806,6 +806,24 @@ pre.payload.short{max-height:180px}
       <div id="tasks"></div>
       <h3>步骤</h3><ul id="steps"></ul>
     </section>
+    <!-- 2026-10-21（T0-3）：「本轮文件」——本轮改了哪些文件 + 点开渲染 diff。
+         位置：右栏（信息展示面）而非左栏（左栏是会话列表）。
+         ⭐ 省略态的诚实呈现：content_omitted 为真时**不渲染空 diff**
+            （那会假装「没变化」＝说谎），而是显示「内容已略去」提示。 -->
+    <section class="pmode" data-mode="changes">
+      <div class="panel-head"><span class="panel-title">本轮文件</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="changes-refresh" title="刷新" aria-label="刷新"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
+      </div>
+      <h3>按文件</h3>
+      <p class="muted" id="changes-note"></p>
+      <div id="changes-files"></div>
+      <h3>改动明细</h3>
+      <div id="changes-list"></div>
+      <div id="changes-detail"></div>
+    </section>
     <!-- 2026-10-18 整合：搜索 → 交回对话（agent 工具 web_search/web_fetch 自动调用，
          手动面撤除）；录屏 → 并入电脑 pmode。四段 pmode 在此删除。
          2026-10-18 二次收口（用户指令）：记忆 / 运行分区撤出设置 —— 信息如需展示
@@ -1179,7 +1197,7 @@ function el(tag, text) { const e = document.createElement(tag); e.textContent = 
 // 2026-10-19 生成式面板：`computer` 模式 = 生成式容器（panel_view 组装 block），
 // 标题不再跟会话说「X 的电脑」—— 屏幕卡本体已落对话流（11-script-genui）。
 const PANEL_TITLES = { computer: "面板", routine: "routine", tasks: "任务",
-  settings: "设置" };
+  changes: "本轮文件", settings: "设置" };
 let panelMode = "computer";
 // 面板内的名字都跟着当前会话走（屏幕卡 / 接管层的抬头用）
 function activeName() {
@@ -1205,6 +1223,8 @@ function setPanel(mode, open) {
   // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
   if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
+  // 2026-10-21（T0-3）：「本轮文件」页 —— 切过去即拉本轮改动账。
+  if (panelMode === "changes" && wantOpen) renderChanges().catch(() => {});
 }
 function showView(name) { setPanel(name, true); }
 function togglePanel() {
@@ -1630,6 +1650,82 @@ async function loadSettings() {
 // 但**服务器级** invoke 仍走裸 spawn，模型面只见逐工具
 //    （invoke 走裸 spawn，不是 JSON-RPC）—— 这条 advisory 早就在
 //    `nt_assembly_audit::readiness` 里，面板只是把它摆到用户眼前（不假装「可用」）。
+/* 2026-10-21（T0-3）「本轮文件」：列表 + 点开渲染 diff。
+   ⭐ 省略态的诚实呈现：`content_omitted` 为真 ⇒ 内容**整笔没存**
+   （before/after 皆 null）⇒ 此时**绝不**渲染空 diff（那会假装「没变化」），
+   而是显示「内容已略去」提示 + 「打开文件」动作。 */
+async function renderChanges() {
+  const filesBox = $("changes-files"), listBox = $("changes-list");
+  const detailBox = $("changes-detail"), note = $("changes-note");
+  if (!filesBox || !listBox) return;
+  filesBox.replaceChildren(); listBox.replaceChildren();
+  if (detailBox) detailBox.replaceChildren();
+  let res;
+  try { res = await invoke("changes_recent", { taskLimit: 5, limit: 50 }); }
+  catch (e) { if (note) { note.textContent = "本轮文件读取失败：" + e; } return; }
+  const files = res.files || [], changes = res.changes || [];
+  if (note) {
+    note.textContent = files.length
+      ? ("本轮动了 " + files.length + " 个文件")
+      : "本轮还没有文件改动";
+  }
+  for (const f of files) {
+    const card = document.createElement("div"); card.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-head";
+    const name = el("div", f.path); name.className = "card-headline"; head.appendChild(name);
+    const st = el("span", "读 " + f.reads + " · 写 " + f.writes + " · 改 " + f.edits);
+    st.className = "card-state"; head.appendChild(st);
+    card.appendChild(head);
+    filesBox.appendChild(card);
+  }
+  for (const c of changes) {
+    const card = document.createElement("div"); card.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-head";
+    const name = el("div", c.path); name.className = "card-headline"; head.appendChild(name);
+    const st = el("span", c.kind + " · " + c.bytes + "B");
+    st.className = "card-state"; head.appendChild(st);
+    card.appendChild(head);
+    const row = document.createElement("div"); row.className = "btn-row";
+    const open = el("button", "看改动");
+    open.onclick = async () => {
+      if (!detailBox) return;
+      detailBox.replaceChildren();
+      let d;
+      try { d = await invoke("change_detail", { id: c.id }); }
+      catch (e) { detailBox.appendChild(el("p", "读取改动失败：" + e)); return; }
+      renderChangeDetail(detailBox, d, c);
+    };
+    row.appendChild(open);
+    card.appendChild(row);
+    listBox.appendChild(card);
+  }
+}
+
+/* 渲染单条改动：省略态 ⇒ 提示文案；否则 ⇒ 前后内容对照。 */
+function renderChangeDetail(box, d, row) {
+  if (d.content_omitted) {
+    // ⭐ 省略态：内容整笔没存 ⇒ 明确说「没存」，**不**渲染空 diff。
+    const p = el("p", "内容已略去（单侧超过 256 KiB 上限，整笔不存内容）；请打开文件对比。");
+    p.className = "muted"; box.appendChild(p);
+    // ⛔ 不编造「打开文件」动作：当前桌面壳**没有**打开工作区文件的读口
+    //    （`invoke` 清单里无文件读命令）⇒ 摆出路径让人自己去编辑器对比。
+    const path = el("p", "路径：" + d.path);
+    path.className = "muted"; box.appendChild(path);
+    return;
+  }
+  const before = d.before === null || d.before === undefined ? "" : d.before;
+  const after = d.after === null || d.after === undefined ? "" : d.after;
+  if (before === "" && after === "") {
+    const p = el("p", "这条改动没有内容对照（新建或只记了元信息）。");
+    p.className = "muted"; box.appendChild(p);
+    return;
+  }
+  const pre = document.createElement("pre");
+  pre.className = "code-block";
+  pre.textContent = "--- 改前\n" + before + "\n+++ 改后\n" + after;
+  box.appendChild(pre);
+}
+
 async function renderSettingsMcp() {
   const box = $("mcp-box"); if (!box) return;
   box.replaceChildren();

@@ -132,7 +132,7 @@ function el(tag, text) { const e = document.createElement(tag); e.textContent = 
 // 2026-10-19 生成式面板：`computer` 模式 = 生成式容器（panel_view 组装 block），
 // 标题不再跟会话说「X 的电脑」—— 屏幕卡本体已落对话流（11-script-genui）。
 const PANEL_TITLES = { computer: "面板", routine: "routine", tasks: "任务",
-  settings: "设置" };
+  changes: "本轮文件", settings: "设置" };
 let panelMode = "computer";
 // 面板内的名字都跟着当前会话走（屏幕卡 / 接管层的抬头用）
 function activeName() {
@@ -158,6 +158,8 @@ function setPanel(mode, open) {
   // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
   if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
+  // 2026-10-21（T0-3）：「本轮文件」页 —— 切过去即拉本轮改动账。
+  if (panelMode === "changes" && wantOpen) renderChanges().catch(() => {});
 }
 function showView(name) { setPanel(name, true); }
 function togglePanel() {

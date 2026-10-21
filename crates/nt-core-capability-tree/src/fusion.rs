@@ -98,7 +98,7 @@ impl CapabilityTreeRegistry {
             let mut node = CapabilityNode::new_composite(
                 normalized.clone(),
                 domain,
-                NodeLayer::L1Composite,
+                NodeLayer::Composite,
                 d.provides.clone(),
                 vec![],
             );
@@ -134,8 +134,8 @@ impl CapabilityTreeRegistry {
         report.stats = format!(
             "nodes={} l0={} l1+={}",
             self.nodes.len(),
-            self.nodes.values().filter(|n| n.layer == NodeLayer::L0Primitive).count(),
-            self.nodes.values().filter(|n| n.layer != NodeLayer::L0Primitive).count(),
+            self.nodes.values().filter(|n| n.layer == NodeLayer::Primitive).count(),
+            self.nodes.values().filter(|n| n.layer != NodeLayer::Primitive).count(),
         );
         report
     }
@@ -307,7 +307,7 @@ mod tests {
         reg.register(CapabilityNode::new_primitive("p3".into(), Domain::Core, vec!["z".into()])).unwrap();
         // c1 依赖 p1/p2/p3 → 中心性最高
         reg.register(CapabilityNode::new_composite(
-            "c1".into(), Domain::Core, NodeLayer::L1Composite,
+            "c1".into(), Domain::Core, NodeLayer::Composite,
             vec!["c".into()], vec!["p1".into(), "p2".into(), "p3".into()],
         )).unwrap();
         for p in ["p1", "p2", "p3"] {
@@ -326,7 +326,7 @@ mod tests {
         // 有消费者的节点 → 非孤儿
         reg.register(CapabilityNode::new_primitive("nt_act::hub".into(), Domain::Act, vec!["write".into()])).unwrap();
         reg.register(CapabilityNode::new_composite(
-            "nt_act::consumer".into(), Domain::Act, NodeLayer::L1Composite,
+            "nt_act::consumer".into(), Domain::Act, NodeLayer::Composite,
             vec!["merge".into()], vec!["write".into()],
         )).unwrap();
         reg.add_dependency("nt_act::consumer", "nt_act::hub").unwrap();

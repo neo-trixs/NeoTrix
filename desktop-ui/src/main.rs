@@ -169,6 +169,8 @@ fn main() {
             updater_sign,
             tasks_recent,
             task_steps,
+            changes_recent,
+            change_detail,
             settings_snapshot,
             set_theme,
             set_chat_target,
@@ -279,6 +281,106 @@ fn steps_from(db_path: &std::path::Path, task_id: &str) -> Result<serde_json::Va
         })
         .collect();
     Ok(serde_json::json!({"task_id": task_id, "steps": items}))
+}
+
+/// 「本轮文件」读面（2026-10-21，T0-3）：本轮改了哪些文件 + 点开渲染 diff。
+///
+/// ⭐ **这是 `content_omitted` 的第一个真实读点**（此前它只写不读 ⇒ R-P79
+/// 「导出 ≠ 接入」）。该位承载的是**正确的信息**：不存内容时读方必须能区分
+/// 「新建」与「**没存**」⇒ 前端据此显示「内容已略去」而不是渲染空 diff。
+///
+/// 投影纪律：前后内容是重物（两侧各 256 KiB 上限）⇒ **列表行不带内容**，
+/// 内容只走 `change_detail` 按需取（同 `FileChangeView` 的原注释口径）。
+#[tauri::command]
+fn changes_recent(task_limit: u32, limit: u32) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    changes_from(&cfg.db_path(), task_limit, limit)
+}
+
+/// 「本轮文件」纯核心（可单测）：缺库 ⇒ 空 + 不建库；坏库 ⇒ Err。
+fn changes_from(
+    db_path: &std::path::Path,
+    task_limit: u32,
+    limit: u32,
+) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Ok(serde_json::json!({"files": [], "changes": []}));
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let tallies = store
+        .tally_recent_task_paths(task_limit as i64)
+        .map_err(|e| e.to_string())?;
+    let rows = store
+        .list_changes(None, limit as i64)
+        .map_err(|e| e.to_string())?;
+    let files: Vec<serde_json::Value> = tallies
+        .iter()
+        .map(|t| {
+            serde_json::json!({
+                "path": t.path,
+                "reads": t.reads,
+                "writes": t.writes,
+                "edits": t.edits,
+                "bytes": t.bytes,
+                "last_at": t.last_at,
+                "last_change": t.last_change,
+            })
+        })
+        .collect();
+    let changes: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|c| {
+            serde_json::json!({
+                "id": c.id,
+                "task_id": c.task_id,
+                "at": c.at,
+                "path": c.path,
+                "kind": c.kind,
+                "bytes": c.bytes,
+                // ⭐ 该位就是「内容被略去」的信号：前端**据此**决定
+                // 「显示提示文案」还是「渲染 diff」⇒ 它在此**被读**。
+                "content_omitted": c.content_omitted,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({"files": files, "changes": changes}))
+}
+
+/// 单条改动详情（**渲染 diff 的唯一入口**）：账目行 + 前后内容。
+///
+/// `content_omitted` 为真 ⇒ `before`/`after` **都是 None**（内容整笔没存）
+/// ⇒ 前端**不得**渲染空 diff，必须显示「内容已略去」提示。
+#[tauri::command]
+fn change_detail(id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    change_detail_from(&cfg.db_path(), &id)
+}
+
+/// 单条改动的纯核心（可单测）。
+fn change_detail_from(
+    db_path: &std::path::Path,
+    id: &str,
+) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Err("没有改动账（缺库）".to_string());
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    match store.get_change(id).map_err(|e| e.to_string())? {
+        None => Err("找不到这条改动账".to_string()),
+        Some(v) => Ok(serde_json::json!({
+            "id": v.change.id,
+            "task_id": v.change.task_id,
+            "at": v.change.at,
+            "path": v.change.path,
+            "kind": v.change.kind,
+            "bytes": v.change.bytes,
+            "content_omitted": v.change.content_omitted,
+            "before": v.before,
+            "after": v.after,
+        })),
+    }
 }
 
 /// R4c-1 设置 parity 读面（2026-10-15）：配置 + 端点清单投影。
@@ -1494,9 +1596,8 @@ fn chat_send_at(
 
 /// 跨轮历史上限：最近 40 条 / 60k 字符（约 15k token 量级；超出由存储层
 /// 从最旧一侧截，并留 `[history truncated]` 可见标记）。
-// 预算口径**单一真源**在存储层（压缩写侧与读侧必须同口径 ⇒ 只留一份）。
-const CHAT_HISTORY_MAX_ITEMS: usize = neotrix_neobot::nt_store::HISTORY_SEED_MAX_ITEMS;
-const CHAT_HISTORY_MAX_CHARS: usize = neotrix_neobot::nt_store::HISTORY_SEED_MAX_CHARS;
+const CHAT_HISTORY_MAX_ITEMS: usize = 40;
+const CHAT_HISTORY_MAX_CHARS: usize = 60_000;
 
 /// 建会话 + 记 user（同步快段；流式命令先调它拿 cid 再起线程跑轮）。
 /// 返回 `(cid, title, seed)`；空文本即 Err（跑轮前拦，不建空会话）。
@@ -1536,9 +1637,15 @@ fn prepare_convo_at(
         _ => store.create_conversation("dm", &t, &[]).map_err(|e| e.to_string())?,
     };
     // 先读跨轮历史（当前 user 尚未落库；新会话为空）。
-    // ⛔ 压缩的**生产触发点已移到 agent 层**（`nt_agent::run_loop`）：那里有引擎
-    //    ⇒ 摘要可以是**模型摘要**（保住结论），而不只是机械摘录。
-    //    桌面这层只负责**读**种子（读侧会取到已落库的摘要行）。
+    // P1-6/S5 跨轮压缩的**生产触发点**：预算装不下时把最早的对话压成**摘要行**
+    // （`compaction_head_seq` 的第一个生产写方）⇒ 读侧随后只带「摘要 + 近段」。
+    // best-effort：压不动就让种子照旧裁剪，**不让本轮失败**。
+    let _ = neotrix_neobot::nt_compaction::maybe_persist_compaction(
+        &store,
+        &cid,
+        CHAT_HISTORY_MAX_ITEMS,
+        CHAT_HISTORY_MAX_CHARS,
+    );
     // 种子 + **被预算挤掉的早期对话的机械摘要**（P1-6）：摘要由调用方拼进
     // prompt ⇒ 模型不会「忘了」前面聊过什么（全文仍在库里，可追溯）。
     let (seed, digest) = store
@@ -2940,6 +3047,70 @@ mod tests {
     /// R4a 只读纪律：库不存在 ⇒ 空 + note，且**不建库**（“没跑过”不是故障；
     /// 建库即写，不属于只读伴侣）。
     #[test]
+    /// T0-3：`content_omitted` 的**第一个真实读点**（此前只写不读 ⇒ R-P79）。
+    ///
+    /// 断言三件事：
+    /// ① 列表行**带** `content_omitted` 位（前端据此决定渲染提示还是 diff）；
+    /// ② 缺库 ⇒ 空 + **不建库**（读面纪律，同 `tasks_recent`）；
+    /// ③ `change_detail` 取到的那条**内容被略去**的账，`before`/`after` 皆 None
+    ///    ⇒ 前端**不得**渲染空 diff（那会假装「没变化」＝说谎）。
+    #[test]
+    fn changes_read_surface_exposes_content_omitted() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-t03-changes-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("store.db");
+
+        // 缺库 ⇒ 空 + 不建库
+        let v = changes_from(&db, 5, 20).unwrap();
+        assert_eq!(v["files"].as_array().unwrap().len(), 0);
+        assert_eq!(v["changes"].as_array().unwrap().len(), 0);
+        assert!(!db.exists(), "读面不得建库");
+
+        // 有一笔超限 ⇒ **记账器**（`ChangeSink`）整笔不存内容，位为真。
+        // ⚠️ 必须走 `ChangeSink::write`（而不是直接 `store.record_change`）：
+        //    「超限就不存内容」这个判定住在**记账器**里，store 只是照单持久化。
+        let store = neotrix_neobot::NeobotStore::open(db.to_string_lossy().as_ref()).unwrap();
+        let big = "x".repeat(300 * 1024);
+        {
+            let sink = neotrix_neobot::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t1",
+                workspace: std::path::Path::new("/tmp"),
+            };
+            sink.write("a.rs", None, &big).unwrap();
+        }
+        drop(store);
+
+        let v = changes_from(&db, 5, 20).unwrap();
+        let changes = v["changes"].as_array().unwrap();
+        // ⛔ 不断言**总条数**（记账器可能同时记 read/write 多笔）⇒
+        //    断言**存在**那笔「内容被略去」的账，且它带 content_omitted 位。
+        let omitted_row = changes
+            .iter()
+            .find(|c| c["path"] == serde_json::json!("a.rs"))
+            .unwrap_or_else(|| panic!("应列出 a.rs 这笔改动；实得 {}", serde_json::to_string(&changes).unwrap_or_default()));
+        assert_eq!(omitted_row["content_omitted"], serde_json::json!(true));
+        // ⭐ 该位必须在**列表行**里就有（前端据此决定渲染提示还是 diff）——
+        //    否则前端拿不到「没存」这个事实 ⇒ 会渲染空 diff 假装没变化。
+        assert!(omitted_row.get("content_omitted").is_some());
+
+        // 详情：内容被略去 ⇒ before/after 皆 None（前端据此显示提示，不渲染空 diff）
+        // ⚠️ id 由记账器生成（UUID）⇒ 必须**从列表行取**，不能自己编。
+        let cid = omitted_row["id"].as_str().expect("列表行应带 id").to_string();
+        let d = change_detail_from(&db, &cid).unwrap();
+        assert_eq!(d["content_omitted"], serde_json::json!(true));
+        assert!(d["before"].is_null(), "内容被略去 ⇒ before 必为 null");
+        assert!(d["after"].is_null(), "内容被略去 ⇒ after 必为 null");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn tasks_recent_missing_store_is_empty_without_creating() {
         let dir = std::env::temp_dir().join(format!(
             "nt-r4a-{}-missing",

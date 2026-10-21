@@ -41,7 +41,7 @@ pub fn register_capability(tree: &mut CapabilityTreeRegistry) -> Result<(), Regi
         Domain::Act,
         vec!["seo.analyze".into(), "seo.visibility".into()],
     );
-    node.layer = NodeLayer::L1Composite;
+    node.layer = NodeLayer::Composite;
     node.constellation = ConstellationLevel::C1UnitTest;
     node.metadata.insert(
         "wiring_evidence".into(),

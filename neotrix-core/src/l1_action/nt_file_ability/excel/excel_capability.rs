@@ -82,21 +82,21 @@ impl ExcelCapability {
         let template_node = CapabilityNode::new_composite(
             "nt_file_ability::excel::template_detect".into(),
             Domain::Io,
-            NodeLayer::L1Composite,
+            NodeLayer::Composite,
             vec!["template_detect".into()],
             vec!["xlsx_read".into()],
         );
         let config_node = CapabilityNode::new_composite(
             "nt_file_ability::excel::parse_config".into(),
             Domain::Io,
-            NodeLayer::L1Composite,
+            NodeLayer::Composite,
             vec!["parse_config".into()],
             vec![],
         );
         let metadata_node = CapabilityNode::new_composite(
             "nt_file_ability::excel::extract_metadata".into(),
             Domain::Io,
-            NodeLayer::L1Composite,
+            NodeLayer::Composite,
             vec!["extract_metadata".into()],
             vec![],
         );
@@ -105,7 +105,7 @@ impl ExcelCapability {
         let auto_parse_node = CapabilityNode::new_composite(
             "nt_file_ability::excel::auto_parse".into(),
             Domain::Io,
-            NodeLayer::L2Orchestrator,
+            NodeLayer::Orchestrator,
             vec!["auto_parse".into()],
             vec![
                 "xlsx_read".into(),

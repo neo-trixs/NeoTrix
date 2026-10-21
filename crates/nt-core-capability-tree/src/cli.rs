@@ -806,19 +806,35 @@ impl CapabilityCli {
     }
 
     fn parse_layer(&self, s: &str) -> Result<NodeLayer, Box<dyn std::error::Error>> {
+        // 2026-10-21（T0-4）：新正典（去 lN 前缀）+ 旧值兼容。
+        match s.to_lowercase().as_str() {
+            "primitive" => return Ok(NodeLayer::Primitive),
+            "composite" => return Ok(NodeLayer::Composite),
+            "orchestrator" => return Ok(NodeLayer::Orchestrator),
+            "world" => return Ok(NodeLayer::World),
+            "domainservice" => return Ok(NodeLayer::DomainService),
+            "memory" => return Ok(NodeLayer::Memory),
+            "application" => return Ok(NodeLayer::Application),
+            "cognition" => return Ok(NodeLayer::Cognition),
+            "conscious" => return Ok(NodeLayer::Conscious),
+            "self" => return Ok(NodeLayer::Self_),
+            "capability" => return Ok(NodeLayer::Capability),
+            "autonomic" => return Ok(NodeLayer::Autonomic),
+            _ => {}
+        }
         match s.to_uppercase().as_str() {
-            "L2" | "L2ORCHESTRATOR" => Ok(NodeLayer::L2Orchestrator),
-            "L2W" | "L2WORLD" => Ok(NodeLayer::L2World),
-            "L3" | "L3DOMAINSERVICE" => Ok(NodeLayer::L3DomainService),
-            "L3M" | "L3MEMORY" => Ok(NodeLayer::L3Memory),
-            "L4" | "L4APPLICATION" => Ok(NodeLayer::L4Application),
-            "L4C" | "L4COGNITION" => Ok(NodeLayer::L4Cognition),
-            "L5" | "L5CONSCIOUS" => Ok(NodeLayer::L5Conscious),
-            "L6" | "L6SELF" => Ok(NodeLayer::L6Self),
-            "L7" | "L7CAPABILITY" => Ok(NodeLayer::L7Capability),
-            "L8" | "L8AUTONOMIC" => Ok(NodeLayer::L8Autonomic),
-            "L0" | "L0PRIMITIVE" => Ok(NodeLayer::L0Primitive),
-            "L1" | "L1COMPOSITE" => Ok(NodeLayer::L1Composite),
+            "L2" | "L2ORCHESTRATOR" => Ok(NodeLayer::Orchestrator),
+            "L2W" | "L2WORLD" => Ok(NodeLayer::World),
+            "L3" | "L3DOMAINSERVICE" => Ok(NodeLayer::DomainService),
+            "L3M" | "L3MEMORY" => Ok(NodeLayer::Memory),
+            "L4" | "L4APPLICATION" => Ok(NodeLayer::Application),
+            "L4C" | "L4COGNITION" => Ok(NodeLayer::Cognition),
+            "L5" | "L5CONSCIOUS" => Ok(NodeLayer::Conscious),
+            "L6" | "L6SELF" => Ok(NodeLayer::Self_),
+            "L7" | "L7CAPABILITY" => Ok(NodeLayer::Capability),
+            "L8" | "L8AUTONOMIC" => Ok(NodeLayer::Autonomic),
+            "L0" | "L0PRIMITIVE" => Ok(NodeLayer::Primitive),
+            "L1" | "L1COMPOSITE" => Ok(NodeLayer::Composite),
             _ => Err(format!("Unknown layer: {}", s).into()),
         }
     }
@@ -879,7 +895,7 @@ impl CapabilityCli {
         //    ⇒ 能力树是**架构视图**，无法 diff 就失去意义。
         //    （`Domain` 只 derive 了 `Eq/Hash`，**没有 `Ord`**
         //      ⇒ 不能直接 `sort()`，改按 `as_str()` 排序，顺序稳定且可预期。）
-        //    ⓘ `by_layer` 的外层循环本来就是固定数组 `[L0Primitive, ...]`
+        //    ⓘ `by_layer` 的外层循环本来就是固定数组 `[Primitive, ...]`
         //      ⇒ 层级顺序**已经**是确定的，无需改。
         //
         // ② 原代码对**每一项**都用 `├─`（含最后一项）⇒ 末项没有 `└─`
@@ -897,18 +913,18 @@ impl CapabilityCli {
                 by_layer.entry(n.layer).or_default().push(n);
             }
             for layer in [
-                NodeLayer::L0Primitive,
-                NodeLayer::L1Composite,
-                NodeLayer::L2Orchestrator,
-                NodeLayer::L2World,
-                NodeLayer::L3DomainService,
-                NodeLayer::L3Memory,
-                NodeLayer::L4Application,
-                NodeLayer::L4Cognition,
-                NodeLayer::L5Conscious,
-                NodeLayer::L6Self,
-                NodeLayer::L7Capability,
-                NodeLayer::L8Autonomic,
+                NodeLayer::Primitive,
+                NodeLayer::Composite,
+                NodeLayer::Orchestrator,
+                NodeLayer::World,
+                NodeLayer::DomainService,
+                NodeLayer::Memory,
+                NodeLayer::Application,
+                NodeLayer::Cognition,
+                NodeLayer::Conscious,
+                NodeLayer::Self_,
+                NodeLayer::Capability,
+                NodeLayer::Autonomic,
             ] {
                 if let Some(layer_nodes) = by_layer.get(&layer) {
                     println!("  {} ({})", layer.as_str(), layer_nodes.len());
@@ -932,9 +948,9 @@ impl CapabilityCli {
         println!("graph TD");
         for n in nodes {
         let shape = match n.layer {
-            NodeLayer::L0Primitive => "(()",
-            NodeLayer::L1Composite | NodeLayer::L2Orchestrator => "(())",
-            NodeLayer::L3DomainService | NodeLayer::L4Application => "((()))",
+            NodeLayer::Primitive => "(()",
+            NodeLayer::Composite | NodeLayer::Orchestrator => "(())",
+            NodeLayer::DomainService | NodeLayer::Application => "((()))",
             _ => "((()))",
         };
             let color = match n.constellation as u8 {
@@ -1297,7 +1313,7 @@ impl CapabilityCli {
                         new_node_id: new_id,
                         domain,
                         provides: vec![capability_tag.clone()],
-                        layer: crate::node::NodeLayer::L0Primitive,
+                        layer: crate::node::NodeLayer::Primitive,
                         note: format!("经验驱动新节点: {}", rationale),
                     }],
                     rationale: format!("经验驱动: 新建 {} | {}", capability_tag, rationale),
