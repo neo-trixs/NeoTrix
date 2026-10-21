@@ -164,7 +164,9 @@ PY
 ## 8. 未做 / 触发条件
 
 1. **全量 lib / feature 门**：本批只跑定向测试；全量与 `check-feature-gates.sh --quick` 待后续窗口补跑。
-2. **本批 KB 落账**：36 仓逐条 `absorb-node`（含 `absorbed_capability` 四元组）由后续窗口执行，
-   或与本批提交一并做（见交接件）。
-3. **census 补登记**：24 个首次入册仓待写入 `repos.csv`（`source=user-batch-2026-10-21`）。
+2. **KB 落账（已做）**：`absorb-node --apply-capability` **28 inserted / 6 duplicated / 5 mapped**
+   （6 个重复是早已在库的源，URL 去重生效）；BLOCKED 的 2 源**未建节点**（源不可达，
+   建节点等于给不存在的仓记条目）。
+3. **census 补登记（已做）**：`repos.csv` 新增 **23 仓**（`source=user-batch-2026-10-21`，
+   `boards=batch22-harness-stack`）；另 11 仓早已在册（9 深吸收 + 2 census）**不重复登记**。
 4. **AST 层 / 污点追踪 / scope 隔离 / 技能契约门**：见 §4 的 TODO 条目。
