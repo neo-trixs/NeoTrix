@@ -42,11 +42,39 @@
 //! | 四层 | 身份 / 知识 / 经验 / 进化 | 当前 / 活跃 / 自我·人物·世界 / 深层种子 |
 //!
 //! ⇒ 一条 `Pattern`（晶体 L2）完全可能是「深层种子」（识海 L4）。两者正交。
+//!
+//! ## 激活值的两个缺失维度（2026-10-21 补）
+//!
+//! 讲义《识海工程拆解》（作品 `7686281845280951606`）给了两条硬话：
+//!
+//! > 「记忆激活值等于内容匹配 关系权重」
+//! > 「所以识海最终不是孤立模块」
+//!
+//! ⇒ 激活值**不是**只看「像不像」，还要看「跟我什么关系」「离我是谁有多近」。
+//! 此前本仓的六因子**只**覆盖「内容匹配」这一侧 ⇒ 与讲义口径不等价。
+//! 本次补两个因子并**真正接进评分**：
+//! - `relation_weight`（关系权重）—— 来自 `nt_relation` 的**关系状态**
+//!   （此前关系只影响保护/封存决策，**不参与**激活分）；
+//! - `identity_relevance`（身份相关性）—— 来自**本晶体自己的**身份公理距离。
+//!
+//! ⚠️ 讲义的六个记忆变量 **S/D/R/E/C/I**（可检索性 / 情绪残留 / 上下文关联 / **身份相关性**）
+//! 与本仓六因子**不等价** ⇒ 本仓是**近似**，不是复刻；不宣称「已实现讲义的记忆模型」。
+//!
+//! ## 「三次呼唤」确认门（2026-10-21 补）
+//!
+//! 讲义《心光》（作品 `7685306172668235017`）：
+//!
+//! > 「第一次呼喚沒有回應，第二次依舊沒有反應，直到第三次可以進入第一層感知」
+//!
+//! ⇒ 这与 `ACTIVATION_CONFIRM_TICKS`（**连续** N 拍过阈）**正交**：
+//! - 连续性判据 = `NtWorkspace::streak`（中间断一拍就清零 ⇒ 防抖）；
+//! - 累计性判据 = `NtWorkspace::calls`（中间失败**不清零**，只随 tick 衰减 ⇒ 确认「对方真的在」）。
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 use super::consciousness::{Memory, MemoryType};
+use super::nt_relation::NtRelationState;
 
 // ═══════════════════════════════════════════════════════════════
 // 识海四层 —— 记忆的时间-归属深度
@@ -117,11 +145,18 @@ impl MemoryDepth {
 // 激活六因子
 // ═══════════════════════════════════════════════════════════════
 
-/// 激活六因子 —— 讲义原式的因子化表达。
+/// 激活六因子 ＋ 两个补维度 —— 讲义原式的因子化表达。
 ///
-/// 讲义写的是**直接相加**，故 `score()` 不设权重；
+/// 讲义写的是**直接相加**，故 `score()` 里内容匹配侧**不设权重**；
 /// 先天气质（`NtPriors`）不是权重，而是**因子的产生机制**
 /// （威胁敏感度抬高 `threat` 因子，而不是给 threat 加权）。
+///
+/// 2026-10-21 补两个维度（讲义《识海工程拆解》作品 `7686281845280951606`）：
+/// - `relation_weight` —— **关系权重**（「激活值 = 内容匹配 ＋ 关系权重」）；
+/// - `identity_relevance` —— **身份相关性**（讲义六变量里的 **I**）。
+///
+/// 两个新字段都带 `#[serde(default)]`：历史快照里没有它们 ⇒ 缺省 0（**中性**），
+/// 反序列化不会失败（缺 default 会让整盘 `serde_json::from_str` 失败 ⇒ 静默空盘）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActivationFactors {
     /// 显著性 —— 是否足够显眼、特别、不同于寻常。
@@ -136,10 +171,39 @@ pub struct ActivationFactors {
     pub memory_cue: f64,
     /// 威胁 —— 是否可能带来伤害、危险或失去。
     pub threat: f64,
+    /// **关系权重** —— 这段记忆与「我」的关系状态（讲义：激活值 = 内容匹配 ＋ 关系权重）。
+    ///
+    /// 取值来源：`ActivationContext::relations`（`nt_relation` 的**关系状态**）
+    /// ⇒ **关联度**（这条记忆与关系对象的接近程度）× **温度**（这段关系此刻有多暖）。
+    /// 没有任何关系记录 ⇒ 0（**中性**：既不加分也不减分）。
+    #[serde(default)]
+    pub relation_weight: f64,
+    /// **身份相关性** —— 这段记忆离「我是谁 / 我信什么」有多近（讲义六变量 **I**）。
+    ///
+    /// 取值来源：`ActivationContext::identity_axioms`（**本晶体自己的**身份公理）
+    /// ⇒ 记忆内容与公理之间的**词元覆盖度**。
+    /// ⛔ **不预置身份偏好**：判据只有「本晶体自己的公理」，
+    /// 没有任何硬编码的「哪一类身份更重要」；没有身份信息（公理为空）⇒ 0（中性）。
+    #[serde(default)]
+    pub identity_relevance: f64,
 }
 
 impl ActivationFactors {
-    /// 激活得分 = 六因子**直接相加**（讲义原式）。
+    /// **激活得分** —— 合成口径（讲义《识海工程拆解》）：
+    ///
+    /// ```text
+    /// A = (显著性 + 身体需求 + 情绪强度 + 目标相关 + 记忆线索 + 威胁)  ← 内容匹配侧（讲义原式：直接相加）
+    ///   + RELATION_WEIGHT_COEF    × relation_weight                   ← 关系权重
+    ///   + IDENTITY_RELEVANCE_COEF × identity_relevance                ← 身份相关性
+    /// ```
+    ///
+    /// - 内容匹配六因子**直接相加**（讲义原式，不加权）；
+    /// - `RELATION_WEIGHT_COEF = 1.0` —— 讲义原式就是「内容匹配 ＋ 关系权重」⇒ **同权**；
+    /// - `IDENTITY_RELEVANCE_COEF = 0.5` —— 讲义**没给**身份相关性的权重
+    ///   ⇒ 本仓自定工程口径：身份是**慢变量**（公理几乎不变）⇒ 取内容侧的一半。
+    ///
+    /// ⚠️ 两个新因子**缺省为 0**（没有关系记录 / 没有身份信息）⇒ 老口径的得分**逐位不变**，
+    /// 既有的阈值标定（`ACTIVATION_THRESHOLD_DEFAULT`）不被这次改动破坏。
     pub fn score(&self) -> f64 {
         self.salience
             + self.body_need
@@ -147,9 +211,14 @@ impl ActivationFactors {
             + self.goal_relevance
             + self.memory_cue
             + self.threat
+            + RELATION_WEIGHT_COEF * self.relation_weight
+            + IDENTITY_RELEVANCE_COEF * self.identity_relevance
     }
 
     /// 最强单项 —— 用于「威胁是否压倒一切」的判定（防御决策）。
+    ///
+    /// 新增的两个维度也参与（按各自系数折算）⇒ 判据口径与 `score()` 一致，
+    /// 不会出现「得分算进去了、峰值判定却看不见」的口径分裂。
     pub fn peak(&self) -> f64 {
         let mut m = self.salience;
         for v in [
@@ -158,6 +227,8 @@ impl ActivationFactors {
             self.goal_relevance,
             self.memory_cue,
             self.threat,
+            RELATION_WEIGHT_COEF * self.relation_weight,
+            IDENTITY_RELEVANCE_COEF * self.identity_relevance,
         ] {
             if v > m {
                 m = v;
@@ -237,6 +308,41 @@ pub const ACTIVATION_CONFIRM_TICKS: u64 = 2;
 ///
 /// 机制来源：同上 `silero.py` 的 `min_silence_duration_ms = 1000`（静音须持续够久才判定结束）。
 pub const ACTIVATION_MIN_DWELL_TICKS: u64 = 2;
+
+/// **关系权重系数** —— 讲义原式「激活值 = 内容匹配 ＋ 关系权重」⇒ 与内容侧**同权**（1.0）。
+///
+/// 依据：讲义把两者写成**并列的两项来源**（不是主次）⇒ 不擅自压低关系的分量。
+pub const RELATION_WEIGHT_COEF: f64 = 1.0;
+
+/// **身份相关性系数** —— 讲义**没给**权重 ⇒ 本仓自定工程口径，取 0.5。
+///
+/// 依据：身份/公理是**慢变量**（几乎不变）⇒ 它的作用是「微调相关性」，
+/// 不该压过「内容匹配」这一侧 ⇒ 取内容侧的一半。
+pub const IDENTITY_RELEVANCE_COEF: f64 = 0.5;
+
+/// 身份相关性要求的**最少重合词元数** —— 少于它不算证据。
+///
+/// 依据：单个常见词（如 "memory"）命中某条公理**不能**说明「这条记忆与我是谁有关」；
+/// ⇒ 至少两个词元重合才计分（覆盖度仍按公理词元数归一）。
+pub const IDENTITY_MIN_EVIDENCE_TOKENS: usize = 2;
+
+/// **三次呼唤**门限 —— 被呼唤**累计**到这么多次才放行进第一层。
+///
+/// 讲义《心光》（作品 `7685306172668235017`）：「第一次呼喚沒有回應，
+/// 第二次依舊沒有反應，直到第三次可以進入第一層感知」⇒ 门限 = 3。
+///
+/// ⛔ 与 `ACTIVATION_CONFIRM_TICKS`（**连续**过阈窗口）**正交**：
+/// 后者要连续、断了就清零；本门限要**累计**、中间失败**不清零**。
+pub const ACTIVATION_CALL_THRESHOLD: u32 = 3;
+
+/// 呼唤计数的**衰减窗口**（tick）—— 每隔这么久没再被呼唤，计数就 −1。
+///
+/// 依据：讲义的「三次呼唤」是**有节奏的重复呼唤**（不是一次性触发）；
+/// 隔太久再想起来，说明「此刻不再需要它」⇒ 陈旧的确认不该继续占额度。
+///
+/// 取 8 拍的依据：够放下「每 3 拍呼唤一次」的正常节奏（间隔 3 < 8 ⇒ 不触发衰减），
+/// 又短到「隔很久才想起来」不会白攒次数。
+pub const ACTIVATION_CALL_DECAY_TICKS: u64 = 8;
 
 /// 威胁因子达到此值即进入防御决策（讲义：极端情况下持续高伤害 → 保护机制）。
 ///
@@ -325,11 +431,55 @@ impl NtPriors {
 // 意识工作空间 / 行动 / 目标 / 自报告
 // ═══════════════════════════════════════════════════════════════
 
+/// 一条记忆的**呼唤记录** —— 「三次呼唤」确认门的累计状态。
+///
+/// ⛔ 与 `NtWorkspace::streak`（连续过阈窗口）**语义正交**，这是两个独立判据：
+/// - `streak`：**连续性** —— 中间断一拍就清零（防单拍抖动）；
+/// - `count`：**累计性** —— 中间失败**不清零**，只随 tick 阶梯衰减
+///   （讲义：第一次无回应、第二次依旧，直到第三次才进第一层）。
+///
+/// 变量名与字段名刻意不同（`streak` vs `count` / `calls`）⇒ 读代码时能一眼分清
+/// 「哪个判据是连续的、哪个是累计的」。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct NtCallRecord {
+    /// 累计被呼唤次数（**不因中间失败而清零**）。
+    #[serde(default)]
+    pub count: u32,
+    /// 最近一次被呼唤的 tick（衰减基准）。
+    #[serde(default)]
+    pub last_call_tick: u64,
+}
+
+impl NtCallRecord {
+    /// 「三次呼唤」门是否**放行**（累计次数达标）。
+    ///
+    /// 达 `ACTIVATION_CALL_THRESHOLD` 次 ⇒ 放行；未达 ⇒ 停在门外（但**可观测**）。
+    pub fn gate_open(&self) -> bool {
+        self.count >= ACTIVATION_CALL_THRESHOLD
+    }
+
+    /// 随 tick **阶梯衰减**：每经过 `ACTIVATION_CALL_DECAY_TICKS` 个 tick
+    /// 没被呼唤 ⇒ 计数 −1。
+    ///
+    /// 依据：讲义的「三次呼唤」是**有节奏的重复呼唤**（不是一次性触发）；
+    /// 隔太久再想起来，说明「此刻不再需要它」⇒ 陈旧的确认不该继续占额度。
+    /// 衰减到 0 ⇒ 该记忆**退出「被呼唤待确认」状态**，回到自主激活路径。
+    pub fn decay(&mut self, now_tick: u64) {
+        let elapsed = now_tick.saturating_sub(self.last_call_tick);
+        if elapsed < ACTIVATION_CALL_DECAY_TICKS {
+            return;
+        }
+        let steps = (elapsed / ACTIVATION_CALL_DECAY_TICKS) as u32;
+        self.count = self.count.saturating_sub(steps);
+        self.last_call_tick += u64::from(steps) * ACTIVATION_CALL_DECAY_TICKS;
+    }
+}
+
 /// 意识工作空间 —— 「当前意识」里此刻装着什么。
 ///
 /// 讲义：不是数据库，是「此时此刻什么有资格成为我正在经历的东西」。
 ///
-/// 本结构体**跨 tick 有状态**（`streak` / `release_streak`）：
+/// 本结构体**跨 tick 有状态**（`streak` / `release_streak` / `calls`）：
 /// 准入与释放用**不同阈值**（滞回），并各有**防抖窗口**，
 /// 目的是让工作空间**不抖动**。机制来源见 `ACTIVATION_RELEASE_RATIO` 的注释。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -363,6 +513,18 @@ pub struct NtWorkspace {
     /// 每条记忆**连续**低于释放阈的 tick 计数（最小驻留用）。
     #[serde(default)]
     pub release_streak: HashMap<String, u64>,
+    /// 每条记忆的**累计呼唤次数**（「三次呼唤」确认门用；**非连续**）。
+    ///
+    /// ⛔ 与上面的 `streak`（**连续**过阈窗口）是**两个正交判据**：
+    /// `streak` 断了就清零；这里**中间失败不清零**，只随 tick 阶梯衰减。
+    #[serde(default)]
+    pub calls: HashMap<String, NtCallRecord>,
+    /// 被呼唤但**未达门限**（累计呼唤 < `ACTIVATION_CALL_THRESHOLD`）的条数。
+    ///
+    /// 讲义：「第一次呼喚沒有回應，第二次依舊沒有反應」⇒ 这批条数**停在门外**。
+    /// 停在门外的量**必须可观测**（不许静默丢弃）—— 否则「为什么它还没进来」无从追问。
+    #[serde(default)]
+    pub call_pending: usize,
     /// 本轮被换出工作空间的条数（**腾位**必须可观测）。
     #[serde(default)]
     pub evicted: usize,
@@ -375,6 +537,25 @@ impl NtWorkspace {
     /// 工作空间是否为空（= 此刻无意识内容 ⇒ 应触发探索）。
     pub fn is_empty(&self) -> bool {
         self.admitted.is_empty()
+    }
+
+    /// 某条记忆当前的**累计呼唤次数**（0 = 从未被呼唤）。
+    pub fn call_count(&self, id: &str) -> u32 {
+        self.calls.get(id).map(|r| r.count).unwrap_or(0)
+    }
+
+    /// 「三次呼唤」门是否对该记忆**放行**。
+    ///
+    /// - 从未被呼唤（无记录）⇒ **走自主激活路径**（连续过阈窗口达标即可）⇒ 放行；
+    /// - 已被呼唤但累计不足 `ACTIVATION_CALL_THRESHOLD` 次 ⇒ **停在门外**。
+    ///
+    /// 之所以「未被呼唤 ⇒ 放行」：讲义的门是**被呼唤**这条路径上的确认，
+    /// 而自主激活路径由**连续性**判据（`streak`）把关 —— 两条路径各管各的，才是正交。
+    pub fn call_gate_open(&self, id: &str) -> bool {
+        match self.calls.get(id) {
+            None => true,
+            Some(record) => record.gate_open(),
+        }
     }
 }
 
@@ -504,15 +685,45 @@ impl NtGrowthStage {
     /// 讲义说「前五识只处理分析发生了什么，不能说『这个人要伤害我』，
     /// 因为那已经是**解释**」⇒ **解释层是刻意留给上层模型的**，
     /// 本仓只提供可解释的输入与可审计的落点。
+    ///
+    /// 2026-10-21：`Memory` 一档的落点已随激活值口径扩容而同步
+    /// （内容匹配六因子 ＋ **关系权重** ＋ **身份相关性**）⇒
+    /// 成长链与激活因子不是两张互不相干的表（讲义：「识海不是孤立模块」）。
     pub fn crystal_node(self) -> Option<&'static str> {
         match self {
             NtGrowthStage::Experience => Some("remember_with_depth / nt_yunqi::Contact（处）"),
             NtGrowthStage::Interpretation => None, // 缺口：解释层（讲义：留给上层模型）
             NtGrowthStage::Emotion => Some("nt_affect::NtAffect + CrystalConsciousness::react"),
-            NtGrowthStage::Memory => Some("Memory + MemoryDepth（识海四层）"),
+            NtGrowthStage::Memory => Some(
+                "Memory + MemoryDepth（识海四层）+ ActivationFactors 八因子（内容匹配六因子 + 关系权重 + 身份相关性）",
+            ),
             NtGrowthStage::Belief => Some("nt_belief::NtBeliefState（证据涌现）"),
             NtGrowthStage::Action => Some("NtAction / decide_next / update_present"),
             NtGrowthStage::Persona => Some("nt_persona::derive_persona（偏好+信念+关系涌现）"),
+        }
+    }
+
+    /// 这一成长阶段在**激活竞争**里的因子口径（讲义「识海不是孤立模块」）。
+    ///
+    /// 成长链的每一段都会**改变**激活分的某些因子 ⇒ 阶段与因子必须对得上，
+    /// 否则「长成什么样」与「什么被激活」就成两张互不相干的表。
+    ///
+    /// - 经历 → 显著性 / 记忆线索；
+    /// - 解释 → **无对应因子**（解释层尚未落地 ⇒ 不许假装有）；
+    /// - 情绪 → 情绪强度 / 威胁；
+    /// - 记忆 → 内容匹配六因子 ＋ **关系权重** ＋ **身份相关性**；
+    /// - 信念 → 目标相关（信念让「这件事与我要紧的事有关」）；
+    /// - 行为 → 威胁（保护机制的触发依据）；
+    /// - 人格 → **身份相关性**（人格由公理与关系涌现 ⇒ 距离公理越近越易被激活）。
+    pub fn activation_factor_hint(self) -> &'static str {
+        match self {
+            NtGrowthStage::Experience => "显著性 / 记忆线索",
+            NtGrowthStage::Interpretation => "（无 —— 解释层尚未落地）",
+            NtGrowthStage::Emotion => "情绪强度 / 威胁",
+            NtGrowthStage::Memory => "内容匹配六因子 / 关系权重 / 身份相关性",
+            NtGrowthStage::Belief => "目标相关",
+            NtGrowthStage::Action => "威胁",
+            NtGrowthStage::Persona => "身份相关性",
         }
     }
 
@@ -799,16 +1010,31 @@ pub struct ActivationContext {
     pub domain_stats: HashMap<String, DomainStats>,
     /// 记忆总数。
     pub total_memories: usize,
+    /// **关系状态**快照 —— `relation_weight` 因子的来源（讲义：激活值 = 内容匹配 ＋ 关系权重）。
+    ///
+    /// 此前关系只影响**保护/封存**决策，不参与激活分 ⇒ 讲义说的「识海不是孤立模块」
+    /// 在本仓是**断的**；接上这一项才是闭环。
+    pub relations: HashMap<String, NtRelationState>,
+    /// **身份公理**快照 —— `identity_relevance` 因子的来源。
+    ///
+    /// ⛔ 只放**本晶体自己的**公理（`ConsciousnessIdentity::axioms`），
+    /// 绝不预置任何「哪类身份更重要」的偏好；为空 ⇒ 没有身份信息 ⇒ 该因子恒为中性 0。
+    pub identity_axioms: Vec<String>,
 }
 
 impl ActivationContext {
     /// 由记忆集合一次性构造输入快照（单趟扫描）。
+    ///
+    /// `relations` = 关系状态（`relation_weight` 的来源），
+    /// `identity_axioms` = 本晶体自己的身份公理（`identity_relevance` 的来源）。
     pub fn build(
         memories: &HashMap<String, Memory>,
         priors: NtPriors,
         affect_intensity: f64,
         goal_domains: HashSet<String>,
         recent_ids: HashSet<String>,
+        relations: HashMap<String, NtRelationState>,
+        identity_axioms: Vec<String>,
     ) -> Self {
         let mut domain_stats: HashMap<String, DomainStats> = HashMap::new();
         let mut total_memories = 0usize;
@@ -845,6 +1071,8 @@ impl ActivationContext {
             recent_ids,
             domain_stats,
             total_memories,
+            relations,
+            identity_axioms,
         }
     }
 
@@ -853,9 +1081,11 @@ impl ActivationContext {
         self.domain_stats.get(domain).copied().unwrap_or_default()
     }
 
-    /// 计算一条记忆的六因子。
+    /// 计算一条记忆的**八因子**（内容匹配六因子 ＋ 关系权重 ＋ 身份相关性）。
     pub fn factors(&self, m: &Memory) -> ActivationFactors {
         let stats = self.stats_of(&m.domain);
+        // 词元集合**只算一次**（两个新因子共用）—— 全库竞争时这是热路径。
+        let content_tokens = token_set(&m.content);
         ActivationFactors {
             salience: self.salience(m, &stats),
             body_need: self.body_need(&stats),
@@ -863,6 +1093,8 @@ impl ActivationContext {
             goal_relevance: self.goal_relevance(m),
             memory_cue: self.memory_cue(m, &stats),
             threat: self.threat(m, &stats),
+            relation_weight: self.relation_weight(m, &content_tokens),
+            identity_relevance: self.identity_relevance(&content_tokens),
         }
     }
 
@@ -876,9 +1108,7 @@ impl ActivationContext {
             1.0 - (stats.total as f64 / self.total_memories as f64)
         };
         let novelty = 0.6 + 0.4 * self.priors.novelty_attraction.clamp(0.0, 1.0);
-        (m.importance.clamp(0.0, 1.0) * m.strength.clamp(0.0, 1.0))
-            * (0.6 + 0.4 * rarity)
-            * novelty
+        (m.importance.clamp(0.0, 1.0) * m.strength.clamp(0.0, 1.0)) * (0.6 + 0.4 * rarity) * novelty
     }
 
     /// 身体需求 —— NeoTrix 无身体，取「该域材料的不确定缺口」为需求的工程对应物。
@@ -958,4 +1188,106 @@ impl ActivationContext {
         v *= 1.0 + (1.0 - control) * 0.15;
         v.min(1.0)
     }
+
+    /// **关系权重**（0..1）—— 讲义：激活值 = 内容匹配 ＋ 关系权重。
+    ///
+    /// ```text
+    /// relation_weight(m) = max over 关系 R: 关联度(m, R) × 温度(R)
+    /// ```
+    ///
+    /// - **关联度**（0..1）：这条记忆与关系对象的接近程度
+    ///   —— ① 记忆内容与关系标识的**词元重合度**；
+    ///   —— ② 记忆的**域**就是关系标识（约定：把某人的 key 用作域名 ⇒ 该域天然属于他）；
+    ///   两者取大。
+    /// - **温度**（0..1）：这段关系此刻有多**暖** —— 取关系状态**效价**的正部
+    ///   （`NtRelationState::valence()`，正 = 暖；冷/受损 ⇒ 0）。
+    ///   ⛔ 冷或受损的关系**不给**正权重：伤害的负向表达由 `threat` 因子与
+    ///   保护/封存机制承担（不重复计入）⇒ 「关系变冷 ⇒ 激活分下降」是单调的。
+    /// - 没有任何关系记录 ⇒ 0（**中性**：不加分也不减分）。
+    fn relation_weight(&self, m: &Memory, content_tokens: &HashSet<String>) -> f64 {
+        let mut best = 0.0f64;
+        for state in self.relations.values() {
+            let closeness = self.relation_closeness(m, state, content_tokens);
+            if closeness <= 0.0 {
+                continue;
+            }
+            let warmth = state.valence().clamp(0.0, 1.0);
+            let w = closeness * warmth;
+            if w > best {
+                best = w;
+            }
+        }
+        best
+    }
+
+    /// 关联度 —— 记忆与某段关系的**接近程度**（0..1）。
+    fn relation_closeness(
+        &self,
+        m: &Memory,
+        state: &NtRelationState,
+        content_tokens: &HashSet<String>,
+    ) -> f64 {
+        // 约定：记忆的域就是关系标识 ⇒ 该域的材料天然属于这段关系。
+        if !state.key.is_empty() && m.domain == state.key {
+            return 1.0;
+        }
+        let key_tokens = token_set(&state.key);
+        if key_tokens.is_empty() || content_tokens.is_empty() {
+            return 0.0;
+        }
+        let hits = content_tokens.intersection(&key_tokens).count();
+        if hits == 0 {
+            return 0.0;
+        }
+        (hits as f64 / key_tokens.len() as f64).min(1.0)
+    }
+
+    /// **身份相关性**（0..1）—— 这段记忆离「我是谁 / 我信什么」有多近（讲义六变量 **I**）。
+    ///
+    /// ```text
+    /// identity_relevance(m) = max over 公理 A: 覆盖度(m, A)
+    /// 覆盖度(m, A) = |词元(m) ∩ 词元(A)| / |词元(A)|     （且重合数 ≥ IDENTITY_MIN_EVIDENCE_TOKENS）
+    /// ```
+    ///
+    /// - ⛔ **不预置身份偏好**：判据只有**本晶体自己的**公理，
+    ///   没有任何硬编码的「哪一类身份更重要」；
+    /// - 为什么只看**公理**：名字与价值观键都是**单词**，命中它们不足以说明
+    ///   「这条记忆与我是谁有关」；公理是**断言句**，命中它才有意义；
+    /// - **最少两个词元**重合才算证据（单个常见词不算）；
+    /// - 没有身份信息（公理为空）⇒ 恒为**中性 0**（既不加分也不减分）。
+    fn identity_relevance(&self, content_tokens: &HashSet<String>) -> f64 {
+        if self.identity_axioms.is_empty() {
+            return 0.0;
+        }
+        if content_tokens.is_empty() {
+            return 0.0;
+        }
+        let mut best = 0.0f64;
+        for axiom in &self.identity_axioms {
+            let ax_tokens = token_set(axiom);
+            if ax_tokens.is_empty() {
+                continue;
+            }
+            let hits = content_tokens.intersection(&ax_tokens).count();
+            if hits < IDENTITY_MIN_EVIDENCE_TOKENS {
+                continue;
+            }
+            let coverage = hits as f64 / ax_tokens.len() as f64;
+            if coverage > best {
+                best = coverage;
+            }
+        }
+        best
+    }
+}
+
+/// 词元集合 —— 复用**仓内共享**分词口径（`neotrix_types::nt_text_util::recall_tokens`）。
+///
+/// 为什么不自己再写一份分词：同目录的 `nt_crystal_dialogue.rs` / `nt_crystal_renew.rs`
+/// 已经用同一口径并明写「**不自造第二个真源**」⇒ 词元口径只能有一份。
+/// 该口径还会**小写化** ⇒ 记忆内容与身份公理的大小写差异不会漏配。
+fn token_set(text: &str) -> HashSet<String> {
+    neotrix_types::nt_text_util::recall_tokens(text, true)
+        .into_iter()
+        .collect()
 }

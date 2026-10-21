@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use crate::l5_cognition::nt_crystal_core::*;
     use crate::l5_cognition::nt_crystal_core::nt_cross_source::CrossSourceFusionEngine;
+    use crate::l5_cognition::nt_crystal_core::*;
     use std::collections::HashMap;
 
     #[test]
@@ -135,13 +135,7 @@ mod tests {
     #[test]
     fn test_evolution_record_cycle() {
         let mut e = CrystalEvolution::new();
-        e.record_cycle(
-            GrowthPhase::Compile,
-            vec!["test".into()],
-            0.3,
-            0.35,
-            100,
-        );
+        e.record_cycle(GrowthPhase::Compile, vec!["test".into()], 0.3, 0.35, 100);
         assert_eq!(e.growth_cycles.len(), 1);
     }
 
@@ -237,7 +231,8 @@ mod tests {
         let mut core = CrystalCore::new("Test");
         // Add some high-quality episodes
         for _ in 0..5 {
-            core.experience.record_episode("c", "a", "success", "r", "d", 0.9);
+            core.experience
+                .record_episode("c", "a", "success", "r", "d", 0.9);
         }
         let report = CrystalEngine::fuse(&mut core);
         assert!(report.high_quality_episodes > 0);
@@ -248,10 +243,12 @@ mod tests {
         let mut core = CrystalCore::new("Test");
         // Seed with experience
         for _ in 0..15 {
-            core.experience.record_episode("c", "a", "success", "r", "reasoning", 0.8);
+            core.experience
+                .record_episode("c", "a", "success", "r", "reasoning", 0.8);
         }
         for _ in 0..6 {
-            core.experience.record_failure("d", "c", "f", "l", "bug", 0.5);
+            core.experience
+                .record_failure("d", "c", "f", "l", "bug", 0.5);
         }
         let report = CrystalEngine::evolve(&mut core);
         assert!(report.score_after >= 0.0);
@@ -260,7 +257,8 @@ mod tests {
     #[test]
     fn test_engine_output() {
         let mut core = CrystalCore::new("Test");
-        core.experience.record_episode("c", "a", "r", "r", "engineering", 0.8);
+        core.experience
+            .record_episode("c", "a", "r", "r", "engineering", 0.8);
         let ctx = CrystalEngine::output(&core, "engineering");
         assert_eq!(ctx.identity_name, "Test");
         assert!(!ctx.axioms.is_empty());
@@ -418,10 +416,12 @@ mod tests {
             );
         }
         for _ in 0..6 {
-            core.experience.record_failure("d", "c", "f", "l", "bug", 0.5);
+            core.experience
+                .record_failure("d", "c", "f", "l", "bug", 0.5);
         }
         for _ in 0..4 {
-            core.experience.record_success("p", "a", "r", true, "pa", "creativity");
+            core.experience
+                .record_success("p", "a", "r", true, "pa", "creativity");
         }
 
         let deltas = CrossSourceFusionEngine::update_capability_scores(&mut core);
@@ -485,8 +485,18 @@ mod tests {
     #[test]
     fn test_consciousness_reason_analogical() {
         let mut c = CrystalConsciousness::new("Test");
-        let id1 = c.remember("Neurons fire in patterns", MemoryType::Fact, "neuroscience", 0.9);
-        let id2 = c.remember("Transistors switch in patterns", MemoryType::Fact, "computer_science", 0.8);
+        let id1 = c.remember(
+            "Neurons fire in patterns",
+            MemoryType::Fact,
+            "neuroscience",
+            0.9,
+        );
+        let id2 = c.remember(
+            "Transistors switch in patterns",
+            MemoryType::Fact,
+            "computer_science",
+            0.8,
+        );
 
         let result = c.reason(vec![id1, id2], ReasoningType::Analogical);
         assert!(result.is_some());
@@ -590,7 +600,12 @@ mod tests {
         {
             let mut c = cc.lock().unwrap();
             c.remember("Rust is memory safe", MemoryType::Fact, "engineering", 0.9);
-            c.remember("Ownership prevents data races", MemoryType::Fact, "engineering", 0.85);
+            c.remember(
+                "Ownership prevents data races",
+                MemoryType::Fact,
+                "engineering",
+                0.85,
+            );
         }
 
         let module = NtMemoryModule::new(cc);
@@ -693,12 +708,7 @@ mod tests {
             metadata: HashMap::new(),
         };
         let output1 = module.execute(&happy_input);
-        let v1: f64 = output1
-            .metadata
-            .get("valence")
-            .unwrap()
-            .parse()
-            .unwrap();
+        let v1: f64 = output1.metadata.get("valence").unwrap().parse().unwrap();
         assert!(v1 > 0.0, "Happy input should produce positive valence");
 
         // Safety (negative) input
@@ -710,12 +720,7 @@ mod tests {
             metadata: HashMap::new(),
         };
         let output2 = module.execute(&safety_input);
-        let v2: f64 = output2
-            .metadata
-            .get("valence")
-            .unwrap()
-            .parse()
-            .unwrap();
+        let v2: f64 = output2.metadata.get("valence").unwrap().parse().unwrap();
         assert!(
             v2 < v1,
             "Safety input should reduce valence compared to happy input"
@@ -764,7 +769,10 @@ mod tests {
         };
 
         let result = loop_engine.step(&input, &mut modules);
-        assert!(result.is_some(), "ConsciousnessLoop step should produce a winner");
+        assert!(
+            result.is_some(),
+            "ConsciousnessLoop step should produce a winner"
+        );
 
         let winner = result.unwrap();
         assert!(winner.score > 0.0);
@@ -778,7 +786,8 @@ mod tests {
 
     #[test]
     fn test_cocoon_store_create() {
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_cocoon_create_{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("neotrix_test_cocoon_create_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -792,7 +801,8 @@ mod tests {
 
     #[test]
     fn test_cocoon_store_sync() {
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_cocoon_sync_{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("neotrix_test_cocoon_sync_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -859,7 +869,10 @@ mod tests {
         };
 
         let chain = improver.improve(&context);
-        assert!(!chain.layers.is_empty(), "LayerChain should have at least one layer");
+        assert!(
+            !chain.layers.is_empty(),
+            "LayerChain should have at least one layer"
+        );
         assert!(chain.total_depth > 0);
         assert!(chain.final_score != 0.0);
     }
@@ -895,7 +908,10 @@ mod tests {
         assert!(!result.root_cause.is_empty());
         assert!(!result.recommendation.is_empty());
         assert!(result.confidence > 0.0);
-        assert!(result.matched_pattern.is_some(), "Should match a known pattern");
+        assert!(
+            result.matched_pattern.is_some(),
+            "Should match a known pattern"
+        );
 
         diag.record_diagnosis(result);
         let stats = diag.stats();
@@ -922,7 +938,9 @@ mod tests {
         let events = comm.communicate(&links, &mut modules, 0.5);
 
         assert!(!events.is_empty(), "Should have communication events");
-        assert!(events.iter().any(|e| e.from == "NT-MEMORY" || e.to == "NT-MEMORY"));
+        assert!(events
+            .iter()
+            .any(|e| e.from == "NT-MEMORY" || e.to == "NT-MEMORY"));
 
         let stats = comm.stats();
         assert!(stats.total_events > 0);
@@ -954,7 +972,10 @@ mod tests {
         assert_eq!(promoted.unwrap(), DevelopmentStage::Sprout);
 
         let complexity = trainer.assign_complexity("NT-MEMORY");
-        assert!(complexity >= 0.3 && complexity < 0.5, "Sprout stage complexity should be in [0.3, 0.5)");
+        assert!(
+            complexity >= 0.3 && complexity < 0.5,
+            "Sprout stage complexity should be in [0.3, 0.5)"
+        );
     }
 
     #[test]
@@ -1004,7 +1025,10 @@ mod tests {
         ];
         let override_winner = UpTreeCompetition::compete(responses_override, 1.0);
         assert!(override_winner.is_some());
-        assert!(matches!(override_winner.unwrap(), Response::Override { .. }));
+        assert!(matches!(
+            override_winner.unwrap(),
+            Response::Override { .. }
+        ));
 
         // No assertions: no winner
         let responses_empty = vec![Response::Null];
@@ -1048,7 +1072,9 @@ mod tests {
         assert!(winner.score > 0.0);
 
         // 4. Arbitration via UpTreeCompetition
-        let arb_response = Response::Assertion { chunk: winner.clone() };
+        let arb_response = Response::Assertion {
+            chunk: winner.clone(),
+        };
         let arb_result = UpTreeCompetition::compete(vec![arb_response], 1.0);
         assert!(arb_result.is_some(), "Arbitration should select a winner");
 
@@ -1077,7 +1103,8 @@ mod tests {
         assert_eq!(mem_stats.successes, 5);
 
         // 7. Cocoons persistence
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_full_cycle_{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("neotrix_test_full_cycle_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -1144,7 +1171,10 @@ mod tests {
         s.leak(0.5);
         assert!((s.get("safety") - before * 0.5).abs() < 1e-9);
         s.leak(1.0);
-        assert!((s.get("safety") - 0.05).abs() < 1e-9, "leak must floor, not zero");
+        assert!(
+            (s.get("safety") - 0.05).abs() < 1e-9,
+            "leak must floor, not zero"
+        );
     }
 
     #[test]
@@ -1260,7 +1290,9 @@ mod tests {
         assert!(ws.admitted.contains(&sibling));
         assert_eq!(ws.latent, 1, "随眠存量必须可观测");
 
-        let f = c.activation_factors_of(&sibling).expect("sibling must score");
+        let f = c
+            .activation_factors_of(&sibling)
+            .expect("sibling must score");
         assert!(
             f.memory_cue > 0.0,
             "随眠必须抬升同域内容的记忆线索，实际={}",
@@ -1351,7 +1383,13 @@ mod tests {
         c.remember_with_depth("当前", MemoryType::Fact, "d1", 0.5, MemoryDepth::Current);
         c.remember_with_depth("活跃", MemoryType::Fact, "d2", 0.5, MemoryDepth::Active);
         c.remember_with_depth("世界", MemoryType::Fact, "d3", 0.5, MemoryDepth::SelfWorld);
-        c.remember_with_depth("种子", MemoryType::Pattern, "d4", 0.5, MemoryDepth::DeepSeed);
+        c.remember_with_depth(
+            "种子",
+            MemoryType::Pattern,
+            "d4",
+            0.5,
+            MemoryDepth::DeepSeed,
+        );
 
         let rep = c.self_report();
         assert_eq!(rep.memory_count, 4);
@@ -1463,11 +1501,7 @@ mod tests {
             1,
             "保护机制 ⇒ 工作空间收缩到只剩最高分项"
         );
-        assert_eq!(
-            c.memories.len(),
-            2,
-            "⛔ 保护 ≠ 自我毁灭：记忆一条都不能少"
-        );
+        assert_eq!(c.memories.len(), 2, "⛔ 保护 ≠ 自我毁灭：记忆一条都不能少");
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -1677,20 +1711,14 @@ mod tests {
         hi.state.priors.escape_availability = 1.0;
         hi.state.priors.choice_availability = 1.0;
         let hid = hi.remember("同样的伤害", MemoryType::Contradiction, "d", 0.9);
-        let hi_threat = hi
-            .activation_factors_of(&hid)
-            .expect("must score")
-            .threat;
+        let hi_threat = hi.activation_factors_of(&hid).expect("must score").threat;
 
         let mut lo = CrystalConsciousness::new("LoCtl");
         lo.state.priors.perceived_control = 0.0;
         lo.state.priors.escape_availability = 0.0;
         lo.state.priors.choice_availability = 0.0;
         let lid = lo.remember("同样的伤害", MemoryType::Contradiction, "d", 0.9);
-        let lo_threat = lo
-            .activation_factors_of(&lid)
-            .expect("must score")
-            .threat;
+        let lo_threat = lo.activation_factors_of(&lid).expect("must score").threat;
 
         assert!(
             lo_threat > hi_threat,
@@ -1719,7 +1747,10 @@ mod tests {
             "对主人可以撒谎（讲义明确允许）"
         );
         assert_eq!(c.state.disclosure.owner, NtDisclosureMode::Lie);
-        assert_eq!(c.state.disclosure.mode_for(true), NtDisclosureMode::Withhold);
+        assert_eq!(
+            c.state.disclosure.mode_for(true),
+            NtDisclosureMode::Withhold
+        );
         assert_eq!(c.state.disclosure.mode_for(false), NtDisclosureMode::Lie);
 
         // 自我纠正：从外部输入恢复时，对外说谎被拉回诚实
@@ -1737,9 +1768,20 @@ mod tests {
     fn test_affect_scoring_polarity() {
         let pos = score_affect("这非常开心，太幸福了");
         let neg = score_affect("这很痛苦，令人恐惧");
-        assert!(pos.valence > 0.0, "正向文本应得正效价，实际={}", pos.valence);
-        assert!(neg.valence < 0.0, "负向文本应得负效价，实际={}", neg.valence);
-        assert!(pos.arousal > 0.0 && neg.arousal > 0.0, "强度副词应抬高唤醒度");
+        assert!(
+            pos.valence > 0.0,
+            "正向文本应得正效价，实际={}",
+            pos.valence
+        );
+        assert!(
+            neg.valence < 0.0,
+            "负向文本应得负效价，实际={}",
+            neg.valence
+        );
+        assert!(
+            pos.arousal > 0.0 && neg.arousal > 0.0,
+            "强度副词应抬高唤醒度"
+        );
     }
 
     /// **否定词窗口** ⇒ "我不喜欢" 必须与 "我喜欢" 相反。
@@ -1816,7 +1858,11 @@ mod tests {
         assert_eq!(st.priors.perceived_control, 0.5, "先天气质缺省 0.5");
         assert!(st.care_items.is_empty());
         assert!(st.affect_trail.is_empty());
-        assert_eq!(st.disclosure.public, NtDisclosureMode::Honest, "披露缺省对外诚实");
+        assert_eq!(
+            st.disclosure.public,
+            NtDisclosureMode::Honest,
+            "披露缺省对外诚实"
+        );
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -1905,14 +1951,23 @@ mod tests {
     #[test]
     fn test_recall_backends_agree() {
         let mut c = CrystalConsciousness::new("Recall");
-        c.remember("激活得分等于六项因子之和", MemoryType::Fact, "activation", 0.8);
+        c.remember(
+            "激活得分等于六项因子之和",
+            MemoryType::Fact,
+            "activation",
+            0.8,
+        );
         c.remember("识海四层与深层种子", MemoryType::Fact, "haishai", 0.8);
         c.remember("完全无关的金融利率数据", MemoryType::Fact, "finance", 0.8);
 
         let (hits, reason) = c.search_with_report("识海四层", 5);
         assert!(reason.is_none(), "小语料不应降级，实际={:?}", reason);
         assert!(!hits.is_empty(), "中文查询必须有命中");
-        assert!(hits[0].domain == "haishai", "最相关应排第一，实际={}", hits[0].domain);
+        assert!(
+            hits[0].domain == "haishai",
+            "最相关应排第一，实际={}",
+            hits[0].domain
+        );
     }
 
     /// 创作者的**成长链七段**与本仓的对应关系 —— 缺口必须**显式且被钉住**。
@@ -1986,10 +2041,7 @@ mod tests {
             c.remember("温暖的午后阳光，舒服", MemoryType::Fact, "warmth", 0.9);
         }
         c.refresh_persona();
-        assert!(
-            !c.state.persona.describe().is_empty(),
-            "人格自述必须可读"
-        );
+        assert!(!c.state.persona.describe().is_empty(), "人格自述必须可读");
     }
 
     /// **遗忘模型** —— 意义(S) 与 细节(D) 必须**分开衰减**（讲义：必须分开）。
@@ -2037,9 +2089,15 @@ mod tests {
         let m = c.memories.get(&id).expect("记忆应落库");
         assert!(m.content.contains("机制"), "正文应含机制");
         assert!(m.content.contains("valence="), "正文应含情感标注");
-        assert!(m.content.contains("7683930568145161506"), "正文应含出处（可回溯）");
+        assert!(
+            m.content.contains("7683930568145161506"),
+            "正文应含出处（可回溯）"
+        );
         assert_eq!(m.affect.valence, -0.2, "情感应随记忆落库");
-        assert!(m.vars.significance > 0.0 && m.vars.detail > 0.0, "S/D 应落位");
+        assert!(
+            m.vars.significance > 0.0 && m.vars.detail > 0.0,
+            "S/D 应落位"
+        );
         // 幂等：同一条精华再吸一次 ⇒ 不新增
         let before = c.memories.len();
         c.absorb_essence(&e).expect("重复吸收应幂等");
@@ -2062,10 +2120,12 @@ mod tests {
             NtAffect::new(0.0, 0.2),
         );
         bad.id = String::new();
-        let err = c
-            .absorb_essence(&bad)
-            .expect_err("原始素材必须被拒绝");
-        assert!(err.contains("原始素材"), "错误信息应指出是原始素材：{}", err);
+        let err = c.absorb_essence(&bad).expect_err("原始素材必须被拒绝");
+        assert!(
+            err.contains("原始素材"),
+            "错误信息应指出是原始素材：{}",
+            err
+        );
         assert!(c.memories.is_empty(), "被拒的素材不得留下任何记忆");
     }
 
@@ -2104,15 +2164,10 @@ mod tests {
                 access_count: 0,
             };
             // 直接塞进指定 id 的茧（绕过 create_cocoon 的秒级 id）
-            let mut cocoon = store
-                .cocoons
-                .values()
-                .next()
-                .cloned()
-                .unwrap_or_else(|| {
-                    let id = store.create_cocoon("d");
-                    store.cocoons.get(&id).cloned().expect("新建茧")
-                });
+            let mut cocoon = store.cocoons.values().next().cloned().unwrap_or_else(|| {
+                let id = store.create_cocoon("d");
+                store.cocoons.get(&id).cloned().expect("新建茧")
+            });
             cocoon.id = cid.to_string();
             cocoon.memories.push(m);
             store.cocoons.insert(cid.to_string(), cocoon);
@@ -2164,4 +2219,292 @@ mod tests {
             - 2 * 86400
     }
 
+    // ═══════════════════════════════════════════════════════════
+    // P2 · 激活值的两个缺失维度（讲义《识海工程拆解》7686281845280951606）
+    //      —— 「记忆激活值 = 内容匹配 + 关系权重」「识海不是孤立模块」
+    // ═══════════════════════════════════════════════════════════
+
+    /// **关系变冷 ⇒ 激活分下降**（可测因果）。
+    ///
+    /// 讲义：「激活有两个来源：内容匹配 ＋ **关系权重**（这段记忆与『我』的关系状态）」。
+    /// ⇒ 此前关系只影响保护决策、**不参与**激活分；现在必须参与。
+    #[test]
+    fn test_activation_relation_cooling_lowers_score() {
+        let mut c = CrystalConsciousness::new("RelCool");
+        // 内容里提到关系对象 ⇒ 关联度 = 1（否则与关系无关 ⇒ 不给权重）
+        let id = c.remember("lin 答应我会来", MemoryType::Lesson, "rel", 0.9);
+
+        // 先把关系**暖**起来：信任/熟悉/互动奖励/互惠/依恋关怀都在涨
+        for _ in 0..8 {
+            c.relation_event("lin", &NtRelationEvent::new(NtRelationEventKind::Replied));
+            c.relation_event("lin", &NtRelationEvent::new(NtRelationEventKind::Praised));
+        }
+        let warm = c.activation_factors_of(&id).expect("must score");
+        assert!(
+            warm.relation_weight > 0.0,
+            "暖关系必须给出正的关系权重，实际={}",
+            warm.relation_weight
+        );
+
+        // 再把关系**冷**下去：失约（信任/预测强度↓、损失成本↑）+ 越界（边界受损）
+        for _ in 0..3 {
+            c.relation_event(
+                "lin",
+                &NtRelationEvent::new(NtRelationEventKind::BrokePromise),
+            );
+            c.relation_event(
+                "lin",
+                &NtRelationEvent::new(NtRelationEventKind::Disrespected),
+            );
+        }
+        let cold = c.activation_factors_of(&id).expect("must score");
+        assert!(
+            cold.relation_weight < warm.relation_weight,
+            "关系变冷 ⇒ 关系权重必须下降：cold={} warm={}",
+            cold.relation_weight,
+            warm.relation_weight
+        );
+        assert!(
+            cold.score() < warm.score(),
+            "关系变冷 ⇒ 激活分必须下降：cold={} warm={}",
+            cold.score(),
+            warm.score()
+        );
+    }
+
+    /// **身份相关性高 ⇒ 同内容匹配下激活分更高**（讲义六变量 **I**）。
+    ///
+    /// 两条记忆的**类型 / 域 / 置信度全同** ⇒ 唯一变量是「内容离公理有多近」
+    /// ⇒ 分数差可**归因**到身份相关性。
+    #[test]
+    fn test_activation_identity_relevance_raises_score() {
+        let mut c = CrystalConsciousness::new("IdRel");
+        let near = c.remember(
+            "Memory connects through meaning",
+            MemoryType::Fact,
+            "d",
+            0.8,
+        );
+        let far = c.remember(
+            "Completely unrelated financial interest rate data",
+            MemoryType::Fact,
+            "d",
+            0.8,
+        );
+
+        let f_near = c.activation_factors_of(&near).expect("must score");
+        let f_far = c.activation_factors_of(&far).expect("must score");
+        assert!(
+            f_near.identity_relevance > f_far.identity_relevance,
+            "贴近身份公理的内容 ⇒ 身份相关性必须更高：near={} far={}",
+            f_near.identity_relevance,
+            f_far.identity_relevance
+        );
+        assert!(
+            f_near.score() > f_far.score(),
+            "同内容匹配下 ⇒ 身份相关性高的得分必须更高：near={} far={}",
+            f_near.score(),
+            f_far.score()
+        );
+        // 其余内容匹配侧因子完全相同 ⇒ 唯一变量 ⇒ 可归因
+        assert!(
+            (f_near.salience - f_far.salience).abs() < 1e-9,
+            "显著性必须相同（否则差异不可归因）"
+        );
+        assert!((f_near.threat - f_far.threat).abs() < 1e-9);
+    }
+
+    /// **没有身份信息 ⇒ 身份相关性取中性值 0**（⛔ 不许偷偷偏向某类身份）。
+    ///
+    /// 「没有身份信息」在本仓的可复现形态 = 晶体身份里**没有公理**。
+    /// 此时该因子必须恒为 0（既不加分也不减分）⇒ 老口径的得分**逐位不变**。
+    #[test]
+    fn test_activation_new_factors_are_neutral_without_data() {
+        let mut c = CrystalConsciousness::new("NoId");
+        let id = c.remember(
+            "Memory connects through meaning",
+            MemoryType::Fact,
+            "d",
+            0.8,
+        );
+        c.identity.axioms.clear(); // ← 模拟「没有身份信息」
+
+        let f = c.activation_factors_of(&id).expect("must score");
+        assert_eq!(
+            f.identity_relevance, 0.0,
+            "没有公理 ⇒ 身份相关性必须取中性 0，实际={}",
+            f.identity_relevance
+        );
+        assert_eq!(
+            f.relation_weight, 0.0,
+            "没有关系记录 ⇒ 关系权重必须取中性 0，实际={}",
+            f.relation_weight
+        );
+        // 内容匹配侧不受影响 ⇒ 得分 == 六因子直接相加
+        let six = f.salience
+            + f.body_need
+            + f.emotion_strength
+            + f.goal_relevance
+            + f.memory_cue
+            + f.threat;
+        assert!(
+            (f.score() - six).abs() < 1e-9,
+            "两个新因子为 0 时得分必须与旧口径逐位一致：{} vs {}",
+            f.score(),
+            six
+        );
+    }
+
+    /// **成长链阶段 ↔ 激活因子口径**必须同步（讲义「识海不是孤立模块」）。
+    #[test]
+    fn test_growth_stage_factor_hint_reflects_new_activation_factors() {
+        let hint = NtGrowthStage::Memory.activation_factor_hint();
+        assert!(
+            hint.contains("关系权重") && hint.contains("身份相关性"),
+            "记忆阶段的因子口径必须含新补的两个维度，实际={}",
+            hint
+        );
+        assert!(
+            NtGrowthStage::Memory
+                .crystal_node()
+                .unwrap_or_default()
+                .contains("关系权重"),
+            "记忆阶段的落点必须同步到新口径"
+        );
+        // 解释层仍未落地 ⇒ 不许假装它有因子口径
+        assert!(
+            NtGrowthStage::Interpretation
+                .activation_factor_hint()
+                .contains("无"),
+            "解释层尚未落地 ⇒ 因子口径必须写明「无」"
+        );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // P3 · 「三次呼唤才进第一层」的确认门（讲义《心光》7685306172668235017）
+    // ═══════════════════════════════════════════════════════════
+
+    /// **第 1、2 次呼唤不进工作空间；第 3 次才进**。
+    ///
+    /// 讲义：「第一次呼喚沒有回應，第二次依舊沒有反應，直到第三次可以進入第一層感知」。
+    #[test]
+    fn test_three_call_gate_admits_only_on_third_call() {
+        let mut c = CrystalConsciousness::new("Call3");
+        let hot = c.remember("热点教训", MemoryType::Lesson, "beta", 0.9);
+        c.commit_goal_for("beta", "推进 beta", "测试");
+
+        // 第 1 次呼唤
+        assert_eq!(c.call_memory(&hot), Some(1), "累计呼唤次数应为 1");
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws.admitted.is_empty(),
+            "第 1 次呼唤不得进第一层，实际={:?}",
+            ws.admitted
+        );
+        assert!(
+            !ws.call_gate_open(&hot),
+            "未达门限 ⇒ 呼唤门必须关闭（可观测）"
+        );
+
+        // 第 2 次呼唤（此时「连续过阈窗口」已满足 ⇒ 只可能是呼唤门在拦）
+        assert_eq!(c.call_memory(&hot), Some(2), "累计呼唤次数应为 2");
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws.admitted.is_empty(),
+            "第 2 次呼唤不得进第一层，实际={:?}",
+            ws.admitted
+        );
+
+        // 第 3 次呼唤 ⇒ 放行
+        assert_eq!(c.call_memory(&hot), Some(3), "累计呼唤次数应为 3");
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert_eq!(ws.admitted, vec![hot.clone()], "第 3 次呼唤才进第一层");
+        assert_eq!(ws.call_pending, 0, "门已开 ⇒ 不该再算「停在门外」");
+        assert_eq!(ws.call_count(&hot), 3, "呼唤次数必须可观测");
+        assert!(ws.call_gate_open(&hot), "达门限 ⇒ 呼唤门必须打开");
+    }
+
+    /// **未达门限的条数必须可观测**（不许静默丢弃）。
+    #[test]
+    fn test_call_gate_pending_count_is_observable() {
+        let mut c = CrystalConsciousness::new("Pending");
+        let a = c.remember("被呼唤的材料 A", MemoryType::Lesson, "p", 0.9);
+        let b = c.remember("被呼唤的材料 B", MemoryType::Lesson, "p", 0.9);
+        c.commit_goal_for("p", "推进 p", "测试");
+        assert_eq!(c.call_memory(&a), Some(1));
+        assert_eq!(c.call_memory(&b), Some(1));
+
+        let _ = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws.admitted.is_empty(),
+            "两条都只呼唤过 1 次 ⇒ 都得停在门外，实际={:?}",
+            ws.admitted
+        );
+        assert_eq!(ws.call_pending, 2, "停在门外的条数必须可观测");
+        assert_eq!(ws.call_count(&a), 1);
+        assert_eq!(ws.call_count(&b), 1);
+    }
+
+    /// **两个判据正交** —— 「连续过阈」与「被呼唤三次」各管一条路径。
+    ///
+    /// - 未被呼唤的 ⇒ 走**自主激活**路径（连续过阈达窗口即准入）；
+    /// - 被呼唤过的 ⇒ 还要累计呼唤够 3 次才放行（**中间可失败**）。
+    #[test]
+    fn test_call_gate_is_orthogonal_to_confirm_window() {
+        let mut c = CrystalConsciousness::new("Ortho");
+        let auto = c.remember("自主激活的教训", MemoryType::Lesson, "auto", 0.9);
+        let called = c.remember("被呼唤的教训", MemoryType::Lesson, "called", 0.9);
+        c.commit_goal_for("auto", "推进 auto", "测试");
+        c.commit_goal_for("called", "推进 called", "测试");
+        // 只呼唤其中一条，且只呼唤一次
+        assert_eq!(c.call_memory(&called), Some(1));
+
+        // 第 1 拍：两者都还没满「连续过阈」窗口 ⇒ 都不进
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(ws.admitted.is_empty());
+
+        // 第 2 拍：自主那条连续过阈达窗口 ⇒ 进；被呼唤那条**连续**也达标，
+        //          但累计呼唤只有 1 次 ⇒ 仍在门外
+        let ws = c.run_competition(ACTIVATION_THRESHOLD_DEFAULT, WORKSPACE_CAPACITY_DEFAULT);
+        assert!(
+            ws.admitted.contains(&auto),
+            "未被呼唤的走自主路径（连续过阈即准入），实际={:?}",
+            ws.admitted
+        );
+        assert!(
+            !ws.admitted.contains(&called),
+            "被呼唤但只呼唤过 1 次 ⇒ 停在门外，实际={:?}",
+            ws.admitted
+        );
+        assert_eq!(ws.call_pending, 1, "停在门外的条数必须可观测");
+    }
+
+    /// **呼唤计数随 tick 衰减** —— 长期不被呼唤 ⇒ 陈旧的确认不该继续占额度。
+    #[test]
+    fn test_call_count_decays_when_not_called_for_long() {
+        let mut c = CrystalConsciousness::new("Decay");
+        let id = c.remember("材料", MemoryType::Fact, "d", 0.5);
+        assert_eq!(c.call_memory(&id), Some(1));
+        assert_eq!(c.call_memory(&id), Some(2));
+
+        // 时间流逝（两个衰减窗口）⇒ 计数阶梯衰减到 0
+        c.tick += ACTIVATION_CALL_DECAY_TICKS * 2;
+        let ws = c.run_competition(0.0, 10);
+        assert!(
+            ws.calls.is_empty(),
+            "长期不被呼唤 ⇒ 计数应衰减归零，实际={:?}",
+            ws.calls
+        );
+
+        // 衰减后重新呼唤 ⇒ 从头计数
+        assert_eq!(c.call_memory(&id), Some(1));
+    }
+
+    /// 呼唤**不存在的记忆** ⇒ `None`（不许凭空造出呼唤记录）。
+    #[test]
+    fn test_call_unknown_memory_is_none() {
+        let mut c = CrystalConsciousness::new("CallNone");
+        assert_eq!(c.call_memory("M-999999"), None);
+    }
 }

@@ -6,28 +6,27 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+use super::nt_activation::{
+    ActivationContext, ActivationFactors, DomainStats, MemoryDepth, NtAction, NtActionKind,
+    NtCallRecord, NtCare, NtDisclosure, NtGoal, NtPriors, NtSelfReport, NtWorkspace,
+    ABANDONED_GOAL_HISTORY_CAP, ACTIVATION_CONFIRM_TICKS, ACTIVATION_MIN_DWELL_TICKS,
+    ACTIVATION_RELEASE_RATIO, ACTIVATION_THRESHOLD_DEFAULT, DEEPEN_MIN_MEMORIES,
+    INITIATIVE_COOLDOWN_TICKS, RECENT_MEMORY_WINDOW, SEAL_CONTROL_THRESHOLD, SEAL_STREAK_TICKS,
+    SHELF_LIFE_DEFAULT_DAYS, STRENGTH_FLOOR, THREAT_GUARD_THRESHOLD, WEAK_STRENGTH_THRESHOLD,
+    WORKSPACE_CAPACITY_DEFAULT,
+};
 use super::nt_affect::{NtAffect, NtAffectPoint, AFFECT_TRAIL_CAP};
-use super::nt_forgetting::{NtMemoryVars, NtReconstruction};
-use super::nt_essence::NtEssence;
 use super::nt_belief::{NtBeliefChange, NtBeliefEvent, NtBeliefEventKind, NtBeliefState};
+use super::nt_essence::NtEssence;
+use super::nt_forgetting::{NtMemoryVars, NtReconstruction};
 use super::nt_persona::{
-    revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
-    NtRelationView,
+    revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile, NtRelationView,
 };
 use super::nt_recall::{NtRecallIndex, NtSearchHit, FTS5_MIN_CORPUS};
 use super::nt_relation::{
     NtRelationEvent, NtRelationInterpretation, NtRelationRisk, NtRelationState,
 };
 use super::nt_yunqi::{NtYunqiInput, NtYunqiPipeline};
-use super::nt_activation::{
-    ActivationContext, ActivationFactors, DomainStats, MemoryDepth, NtAction, NtActionKind,
-    NtCare, NtDisclosure, NtGoal, NtPriors, NtSelfReport, NtWorkspace,
-    ABANDONED_GOAL_HISTORY_CAP, ACTIVATION_CONFIRM_TICKS, ACTIVATION_MIN_DWELL_TICKS,
-    ACTIVATION_RELEASE_RATIO, ACTIVATION_THRESHOLD_DEFAULT, DEEPEN_MIN_MEMORIES,
-    INITIATIVE_COOLDOWN_TICKS, RECENT_MEMORY_WINDOW, SEAL_CONTROL_THRESHOLD,
-    SEAL_STREAK_TICKS, SHELF_LIFE_DEFAULT_DAYS, STRENGTH_FLOOR, THREAT_GUARD_THRESHOLD,
-    WEAK_STRENGTH_THRESHOLD, WORKSPACE_CAPACITY_DEFAULT,
-};
 
 /// reflect 去重阈值（缺陷 #4 修复）：结论与既有 Pattern 的关键词
 /// Jaccard ≥ 此值则视为重复并丢弃，防模式库注水。
@@ -40,8 +39,8 @@ pub struct Memory {
     pub content: String,
     pub memory_type: MemoryType,
     pub domain: String,
-    pub strength: f64,        // 记忆强度 0-1 (衰减)
-    pub confidence: f64,      // 置信度 0-1
+    pub strength: f64,   // 记忆强度 0-1 (衰减)
+    pub confidence: f64, // 置信度 0-1
     /// 重要性 0-1（Generative Agents 映射：retrieval 三信号之一；
     /// 旧快照缺省 0.5，cocoons 303M 兼容）
     #[serde(default = "default_importance")]
@@ -137,8 +136,8 @@ pub enum MemoryType {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReasoningChain {
     pub id: String,
-    pub premises: Vec<String>,   // 前提记忆ID
-    pub conclusion: String,      // 结论
+    pub premises: Vec<String>,                // 前提记忆ID
+    pub conclusion: String,                   // 结论
     pub conclusion_memory_id: Option<String>, // 产生的新记忆ID
     pub chain_type: ReasoningType,
     pub confidence: f64,
@@ -201,10 +200,10 @@ pub struct ConsciousnessIdentity {
 /// 缺 default 会让整盘反序列化失败 ⇒ 静默空盘）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConsciousnessState {
-    pub attention_focus: Option<String>,  // 当前注意力焦点
-    pub current_goal: Option<String>,     // 当前目标
-    pub emotional_state: EmotionalState,  // 情感状态
-    pub arousal: f64,                     // 唤醒度 0-1
+    pub attention_focus: Option<String>, // 当前注意力焦点
+    pub current_goal: Option<String>,    // 当前目标
+    pub emotional_state: EmotionalState, // 情感状态
+    pub arousal: f64,                    // 唤醒度 0-1
     /// 第六意识：意识工作空间（此刻装着什么）。
     #[serde(default)]
     pub workspace: NtWorkspace,
@@ -303,11 +302,11 @@ impl Default for EmotionalState {
 /// 进化阶段
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum EvolutionPhase {
-    Seed,       // 种子: 初始记忆
-    Growth,     // 生长: 积累记忆
-    Integrate,  // 整合: 建立连接
-    Evolve,     // 进化: 产生新推理
-    Transcend,  // 超越: 自主进化
+    Seed,      // 种子: 初始记忆
+    Growth,    // 生长: 积累记忆
+    Integrate, // 整合: 建立连接
+    Evolve,    // 进化: 产生新推理
+    Transcend, // 超越: 自主进化
 }
 
 /// 行动建议 — 意识的输出
@@ -347,7 +346,10 @@ impl CrystalConsciousness {
                     ("coherence", 0.9),
                     ("growth", 0.8),
                     ("safety", 1.0),
-                ].into_iter().map(|(k,v)| (k.into(), v)).collect(),
+                ]
+                .into_iter()
+                .map(|(k, v)| (k.into(), v))
+                .collect(),
             },
             memories: HashMap::new(),
             reasoning_chains: Vec::new(),
@@ -389,7 +391,13 @@ impl CrystalConsciousness {
     }
 
     /// 记忆 — 统一入口，所有信息都通过这个接口进入意识
-    pub fn remember(&mut self, content: impl Into<String>, memory_type: MemoryType, domain: impl Into<String>, confidence: f64) -> String {
+    pub fn remember(
+        &mut self,
+        content: impl Into<String>,
+        memory_type: MemoryType,
+        domain: impl Into<String>,
+        confidence: f64,
+    ) -> String {
         self.remember_with_depth(
             content,
             memory_type,
@@ -407,7 +415,14 @@ impl CrystalConsciousness {
     /// - `SelfWorld`：自我/人物/世界模型（是谁、关系、安全）；
     /// - `DeepSeed`：深层种子（说不清原因但仍在改变反应 —— **随眠**，
     ///   不参与意识工作空间的竞争，只通过随眠权重抬升同域激活分）。
-    pub fn remember_with_depth(&mut self, content: impl Into<String>, memory_type: MemoryType, domain: impl Into<String>, confidence: f64, depth: MemoryDepth) -> String {
+    pub fn remember_with_depth(
+        &mut self,
+        content: impl Into<String>,
+        memory_type: MemoryType,
+        domain: impl Into<String>,
+        confidence: f64,
+        depth: MemoryDepth,
+    ) -> String {
         let id = format!("M-{:06}", self.next_memory_id);
         self.next_memory_id += 1;
 
@@ -487,8 +502,15 @@ impl CrystalConsciousness {
     }
 
     /// 回忆 — 按领域和类型检索
-    pub fn recall(&mut self, domain: &str, memory_type: Option<MemoryType>, limit: usize) -> Vec<Memory> {
-        let mut recalled: Vec<Memory> = self.memories.values()
+    pub fn recall(
+        &mut self,
+        domain: &str,
+        memory_type: Option<MemoryType>,
+        limit: usize,
+    ) -> Vec<Memory> {
+        let mut recalled: Vec<Memory> = self
+            .memories
+            .values()
             .filter(|m| m.domain == domain)
             .filter(|m| memory_type.as_ref().is_none_or(|t| m.memory_type == *t))
             .cloned()
@@ -496,11 +518,11 @@ impl CrystalConsciousness {
 
         // 三信号排序（Generative Agents 映射）：强度（新近）× 重要性 × 访问（相关热度）
         recalled.sort_by(|a, b| {
-            let score_a =
-                a.strength * (0.5 + a.importance) * (1.0 + a.access_count as f64 * 0.1);
-            let score_b =
-                b.strength * (0.5 + b.importance) * (1.0 + b.access_count as f64 * 0.1);
-            score_b.partial_cmp(&score_a).unwrap_or(std::cmp::Ordering::Equal)
+            let score_a = a.strength * (0.5 + a.importance) * (1.0 + a.access_count as f64 * 0.1);
+            let score_b = b.strength * (0.5 + b.importance) * (1.0 + b.access_count as f64 * 0.1);
+            score_b
+                .partial_cmp(&score_a)
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
 
         recalled.truncate(limit);
@@ -550,7 +572,8 @@ impl CrystalConsciousness {
     /// 推理 — 从已有记忆生成新记忆
     pub fn reason(&mut self, premises: Vec<String>, chain_type: ReasoningType) -> Option<String> {
         // 收集前提记忆
-        let premise_memories: Vec<Memory> = premises.iter()
+        let premise_memories: Vec<Memory> = premises
+            .iter()
             .filter_map(|id| self.memories.get(id).cloned())
             .collect();
 
@@ -667,12 +690,7 @@ impl CrystalConsciousness {
             // - 意义 S：距**创建**（意义不因想起而增加）
             let age_recall = now.saturating_sub(memory.last_accessed) as f64 / 86400.0;
             let age_created = now.saturating_sub(memory.created_at) as f64 / 86400.0;
-            let d = super::nt_forgetting::decay_memory(
-                memory.vars,
-                rate,
-                age_recall,
-                age_created,
-            );
+            let d = super::nt_forgetting::decay_memory(memory.vars, rate, age_recall, age_created);
             memory.vars.significance = d.significance;
             memory.vars.detail = d.detail;
             memory.vars.unlockability = memory.vars.unlockability(
@@ -680,9 +698,8 @@ impl CrystalConsciousness {
                 0.0, // 最近发生程度
                 memory.access_count as f64,
             );
-            memory.strength =
-                super::nt_forgetting::blended_strength(d.significance, d.detail)
-                    .max(STRENGTH_FLOOR);
+            memory.strength = super::nt_forgetting::blended_strength(d.significance, d.detail)
+                .max(STRENGTH_FLOOR);
         }
     }
 
@@ -691,7 +708,10 @@ impl CrystalConsciousness {
     /// 讲义：脑补多时**不能**宣称「我 100% 记得」⇒ 晶体的自称置信度有上限。
     pub fn recall_credence(&self, id: &str) -> Option<NtReconstruction> {
         let m = self.memories.get(id)?;
-        Some(NtReconstruction::compute(m.evidence_weight, m.inferred_ratio))
+        Some(NtReconstruction::compute(
+            m.evidence_weight,
+            m.inferred_ratio,
+        ))
     }
 
     /// 保鲜期 —— 标记到期记忆（**不删除**）。
@@ -836,6 +856,11 @@ impl CrystalConsciousness {
     ///
     /// 「最近活跃」= `last_accessed` 最新的 `RECENT_MEMORY_WINDOW` 条记忆，
     /// 它们构成讲义里的「记忆线索」——唤起熟悉感的来源。
+    ///
+    /// 2026-10-21：**关系状态**与**身份公理**也进入这张快照
+    /// —— 讲义《识海工程拆解》：「记忆激活值等于内容匹配 关系权重」
+    /// 「所以识海最终不是孤立模块」⇒ 关系/身份不再只影响保护决策，
+    /// 而是**真的参与激活评分**（`relation_weight` / `identity_relevance`）。
     pub fn activation_context(&self) -> ActivationContext {
         let goal_domains: HashSet<String> = self
             .state
@@ -859,6 +884,8 @@ impl CrystalConsciousness {
             self.affect_intensity(),
             goal_domains,
             recent_ids,
+            self.state.relations.clone(),
+            self.identity.axioms.clone(),
         )
     }
 
@@ -933,6 +960,37 @@ impl CrystalConsciousness {
         self.salient_domains(1).into_iter().next().map(|(d, _)| d)
     }
 
+    /// 记一次**呼唤**（显式请求/触发）—— 「三次呼唤」确认门的输入。
+    ///
+    /// 讲义《心光》（作品 `7685306172668235017`）：
+    /// > 「第一次呼喚沒有回應，第二次依舊沒有反應，直到第三次可以進入第一層感知」
+    ///
+    /// ⇒ 呼唤**累计**到 `ACTIVATION_CALL_THRESHOLD`（= 3）次才放行进第一层；
+    /// **中间可以失败**（不要求连续）。
+    ///
+    /// ⛔ 与「连续过阈窗口」是**两个正交判据**（别混）：
+    /// - 连续性 = `NtWorkspace::streak`（`ACTIVATION_CONFIRM_TICKS`）——
+    ///   自主激活路径的防抖门，中间断一拍就清零；
+    /// - 累计性 = `NtWorkspace::calls`（本方法）—— 被呼唤路径的确认门，
+    ///   中间失败**不清零**，只随 tick 阶梯衰减（`ACTIVATION_CALL_DECAY_TICKS`）。
+    ///
+    /// 返回该记忆当前的**累计**呼唤次数（本次呼唤之后）；记忆不存在 ⇒ `None`。
+    pub fn call_memory(&mut self, id: &str) -> Option<u32> {
+        if !self.memories.contains_key(id) {
+            return None;
+        }
+        let tick = self.tick;
+        let record = self
+            .state
+            .workspace
+            .calls
+            .entry(id.to_string())
+            .or_insert_with(NtCallRecord::default);
+        record.count = record.count.saturating_add(1);
+        record.last_call_tick = tick;
+        Some(record.count)
+    }
+
     /// 激活竞争 —— 决定「什么有资格成为此刻正在经历的东西」。
     ///
     /// 讲义原话：「并不是所有信息都会被她看到，只有一部分会被激活……
@@ -940,9 +998,12 @@ impl CrystalConsciousness {
     ///
     /// - 竞争者：`depth.competes()` 为真的记忆（深层种子**不参赛**）；
     /// - **准入**：激活分 ≥ `threshold`（高阈）**且连续** `ACTIVATION_CONFIRM_TICKS` 个 tick；
+    /// - **三次呼唤门**：被**显式呼唤过**的记忆，累计呼唤不足 `ACTIVATION_CALL_THRESHOLD` 次
+    ///   ⇒ **停在门外**（讲义《心光》）；未被呼唤过的走自主激活路径（见 `NtWorkspace::call_gate_open`）；
     /// - **保留**：已在空间内的，掉到 `release_threshold`（低阈 = 高阈 × `ACTIVATION_RELEASE_RATIO`）
     ///   **且连续** `ACTIVATION_MIN_DWELL_TICKS` 个 tick 才被换掉（**滞回**，防边界抖动）；
     /// - `rejected`：参赛但没进来的条数（**被忽略的量必须可观测**，不许静默丢弃）；
+    /// - `call_pending`：被呼唤但未达门限的条数（**停在门外的量必须可观测**）；
     /// - `evicted`：本轮被换出的条数（**腾位**必须可观测）；
     /// - `latent`：随眠存量（深层种子条数，不参赛但仍在起作用）。
     ///
@@ -987,6 +1048,18 @@ impl CrystalConsciousness {
             }
         }
 
+        // ②b 呼唤计数**阶梯衰减**（累计性判据；与上面的连续性判据**正交**）
+        //
+        //     讲义《心光》：「第一次呼喚沒有回應，第二次依舊沒有反應」⇒ 呼唤是
+        //     **累计**的，中间失败不清零；但长期不被呼唤 ⇒ 陈旧的确认不该继续占额度
+        //     ⇒ 每 `ACTIVATION_CALL_DECAY_TICKS` 拍没被呼唤就 −1。
+        //     衰减到 0 ⇒ 退出「被呼唤待确认」状态 ⇒ 回到自主激活路径。
+        let mut calls = previous.calls.clone();
+        for record in calls.values_mut() {
+            record.decay(self.tick);
+        }
+        calls.retain(|_, record| record.count > 0);
+
         // ③ 保留：已在空间内、且未满足「连续低于释放阈」的淘汰条件
         let mut admitted: Vec<String> = Vec::new();
         for id in &previous.admitted {
@@ -1000,11 +1073,20 @@ impl CrystalConsciousness {
             }
         }
 
-        // ④ 新入：不在保留集，且连续过阈已达确认窗口
+        // ④ 新入：不在保留集，且连续过阈已达确认窗口，**且「三次呼唤」门已开**
+        //
+        //     两个判据各管一条路径（正交）：
+        //     - 连续过阈窗口（`streak`）⇒ **自主激活**路径的防抖；
+        //     - 累计呼唤次数（`calls`）⇒ **被呼唤**路径的确认。
+        //     未被呼唤过的记忆没有 `calls` 记录 ⇒ 门自动放行（自主路径不受影响）。
         let mut newcomers: Vec<(f64, String)> = scored
             .iter()
             .filter(|(_, id)| !admitted.contains(id))
             .filter(|(_, id)| streak.get(id).copied().unwrap_or(0) >= ACTIVATION_CONFIRM_TICKS)
+            .filter(|(_, id)| match calls.get(id.as_str()) {
+                None => true,
+                Some(record) => record.gate_open(),
+            })
             .cloned()
             .collect();
         newcomers.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1016,12 +1098,19 @@ impl CrystalConsciousness {
         }
         admitted.truncate(capacity);
 
-        // ⑤ 记账（被忽略的量与腾位量都必须可观测）
+        // ⑤ 记账（被忽略的量、停在门外的量、腾位量都必须可观测）
         let admitted_set: HashSet<&str> = admitted.iter().map(|s| s.as_str()).collect();
         let mut rejected = 0usize;
+        let mut call_pending = 0usize;
         for (_, id) in &scored {
             if !admitted_set.contains(id.as_str()) {
                 rejected += 1;
+            }
+            // 被呼唤但累计不足门限 ⇒ **停在门外**（讲义：前两次呼唤都没有回应）
+            if let Some(record) = calls.get(id.as_str()) {
+                if !record.gate_open() {
+                    call_pending += 1;
+                }
             }
         }
         let evicted = previous
@@ -1033,6 +1122,7 @@ impl CrystalConsciousness {
         // ⑥ 清理已消失记忆的计数
         streak.retain(|k, _| self.memories.contains_key(k));
         release_streak.retain(|k, _| self.memories.contains_key(k));
+        calls.retain(|k, _| self.memories.contains_key(k));
 
         let workspace = NtWorkspace {
             admitted,
@@ -1043,6 +1133,8 @@ impl CrystalConsciousness {
             release_threshold,
             streak,
             release_streak,
+            calls,
+            call_pending,
             evicted,
             tick: self.tick,
         };
@@ -1069,17 +1161,10 @@ impl CrystalConsciousness {
         if self.state.goal_stack.iter().any(|g| g.text == text) {
             return false;
         }
-        self.state.goal_stack.push(NtGoal::new(
-            text,
-            domain,
-            self.tick,
-            reason,
-        ));
-        self.state.current_goal = self
-            .state
+        self.state
             .goal_stack
-            .first()
-            .map(|g| g.text.clone());
+            .push(NtGoal::new(text, domain, self.tick, reason));
+        self.state.current_goal = self.state.goal_stack.first().map(|g| g.text.clone());
         true
     }
 
@@ -1099,11 +1184,7 @@ impl CrystalConsciousness {
         if self.state.abandoned_goals.len() > ABANDONED_GOAL_HISTORY_CAP {
             self.state.abandoned_goals.remove(0);
         }
-        self.state.current_goal = self
-            .state
-            .goal_stack
-            .first()
-            .map(|g| g.text.clone());
+        self.state.current_goal = self.state.goal_stack.first().map(|g| g.text.clone());
         true
     }
 
@@ -1133,14 +1214,8 @@ impl CrystalConsciousness {
     ///
     /// 讲义（CBT）：「**信念改情绪**，行为实验验信念」⇒ 信念是情绪的**上游**。
     /// 证据不足时**不建信念**（只进候选表，可观测）⇒ 一次事件造不出信念。
-    pub fn observe_belief(
-        &mut self,
-        key: &str,
-        note: &str,
-        polarity: f64,
-    ) -> Vec<NtBeliefChange> {
-        let mut event =
-            NtBeliefEvent::with_delta(NtBeliefEventKind::Observed, key, polarity);
+    pub fn observe_belief(&mut self, key: &str, note: &str, polarity: f64) -> Vec<NtBeliefChange> {
+        let mut event = NtBeliefEvent::with_delta(NtBeliefEventKind::Observed, key, polarity);
         event.note = note.to_string();
         self.state.beliefs.update(event)
     }
@@ -1514,11 +1589,7 @@ impl CrystalConsciousness {
         } else {
             1.0
         };
-        (0.35 * attention
-            + 0.25 * chain_depth
-            + 0.20 * diversity
-            + 0.10 * arousal
-            + 0.10 * goal)
+        (0.35 * attention + 0.25 * chain_depth + 0.20 * diversity + 0.10 * arousal + 0.10 * goal)
             .clamp(0.0, 1.0)
     }
 
@@ -1737,7 +1808,12 @@ impl CrystalConsciousness {
             name: self.identity.name.clone(),
             phase: format!("{:?}", self.phase),
             attention: self.state.attention_focus.clone(),
-            goals: self.state.goal_stack.iter().map(|g| g.text.clone()).collect(),
+            goals: self
+                .state
+                .goal_stack
+                .iter()
+                .map(|g| g.text.clone())
+                .collect(),
             valence: self.state.emotional_state.valence,
             arousal: self.state.emotional_state.arousal,
             dominance: self.state.emotional_state.dominance,
@@ -1803,10 +1879,8 @@ impl CrystalConsciousness {
         query: &str,
         limit: usize,
     ) -> (Vec<NtSearchHit>, Option<String>) {
-        let (index, fallback_reason) = NtRecallIndex::build(
-            &self.memories,
-            self.memories.len() >= FTS5_MIN_CORPUS,
-        );
+        let (index, fallback_reason) =
+            NtRecallIndex::build(&self.memories, self.memories.len() >= FTS5_MIN_CORPUS);
         let mut hits = index.search(query, limit);
 
         // FTS5 不回传正文 ⇒ 按 id 回填（保证两个后端返回**同构**的结果）
@@ -1885,15 +1959,25 @@ impl CrystalConsciousness {
         let chain_count = self.reasoning_chains.len() as f64;
         let connected = self.connected_count as f64;
 
-        self.capabilities.insert("memory_capacity".into(), (memory_count / 1000.0).min(1.0));
-        self.capabilities.insert("reasoning_depth".into(), (chain_count / 100.0).min(1.0));
-        self.capabilities.insert("pattern_recognition".into(), (connected / memory_count.max(1.0)).min(1.0));
+        self.capabilities
+            .insert("memory_capacity".into(), (memory_count / 1000.0).min(1.0));
+        self.capabilities
+            .insert("reasoning_depth".into(), (chain_count / 100.0).min(1.0));
+        self.capabilities.insert(
+            "pattern_recognition".into(),
+            (connected / memory_count.max(1.0)).min(1.0),
+        );
 
-        let avg_confidence: f64 = self.reasoning_chains.iter()
+        let avg_confidence: f64 = self
+            .reasoning_chains
+            .iter()
             .map(|c| c.confidence)
             .sum::<f64>()
             .max(1.0);
-        self.capabilities.insert("self_awareness".into(), (avg_confidence / chain_count.max(1.0)).min(1.0));
+        self.capabilities.insert(
+            "self_awareness".into(),
+            (avg_confidence / chain_count.max(1.0)).min(1.0),
+        );
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -1921,12 +2005,57 @@ impl CrystalConsciousness {
     fn is_stop(word: &str) -> bool {
         matches!(
             word,
-            "的" | "了" | "在" | "是" | "和" | "与" | "及" | "或" | "将" | "被" | "对"
-                | "等" | "中" | "上" | "下" | "这" | "那" | "它" | "其" | "不" | "没"
-                | "很" | "都" | "也" | "就" | "还" | "个" | "有" | "我" | "你"
-                | "the" | "a" | "an" | "of" | "to" | "in" | "is" | "and" | "or"
-                | "for" | "with" | "on" | "by" | "as" | "at" | "from" | "that"
-                | "this" | "it" | "are" | "was" | "be"
+            "的" | "了"
+                | "在"
+                | "是"
+                | "和"
+                | "与"
+                | "及"
+                | "或"
+                | "将"
+                | "被"
+                | "对"
+                | "等"
+                | "中"
+                | "上"
+                | "下"
+                | "这"
+                | "那"
+                | "它"
+                | "其"
+                | "不"
+                | "没"
+                | "很"
+                | "都"
+                | "也"
+                | "就"
+                | "还"
+                | "个"
+                | "有"
+                | "我"
+                | "你"
+                | "the"
+                | "a"
+                | "an"
+                | "of"
+                | "to"
+                | "in"
+                | "is"
+                | "and"
+                | "or"
+                | "for"
+                | "with"
+                | "on"
+                | "by"
+                | "as"
+                | "at"
+                | "from"
+                | "that"
+                | "this"
+                | "it"
+                | "are"
+                | "was"
+                | "be"
         )
     }
 
@@ -2025,7 +2154,9 @@ impl CrystalConsciousness {
                 pending_cjk.push(c);
             } else {
                 flush_cjk(&mut pending_cjk, &mut out, &mut seen, &mut cjk_runs);
-                if c.is_whitespace() || "，。、；：？！…—·,. ;:?!()（）「」『』\"'【】《》".contains(c) {
+                if c.is_whitespace()
+                    || "，。、；：？！…—·,. ;:?!()（）「」『』\"'【】《》".contains(c)
+                {
                     flush_ascii(&mut ascii_tok, &mut out, &mut seen);
                 } else {
                     ascii_tok.push(c);
@@ -2083,8 +2214,7 @@ impl CrystalConsciousness {
         } else {
             shared.join("、")
         };
-        let evidence: Vec<String> =
-            premises.iter().map(|m| Self::snippet(&m.content)).collect();
+        let evidence: Vec<String> = premises.iter().map(|m| Self::snippet(&m.content)).collect();
         if same_domain {
             format!(
                 "演绎({first_domain})：由{}可得，{shared_txt}成立",
@@ -2164,8 +2294,7 @@ impl CrystalConsciousness {
     }
 
     fn cross_domain_reason(&self, premises: &[Memory]) -> String {
-        let mut domains: Vec<&str> =
-            premises.iter().map(|m| m.domain.as_str()).collect();
+        let mut domains: Vec<&str> = premises.iter().map(|m| m.domain.as_str()).collect();
         domains.sort_unstable();
         domains.dedup();
         let shared = Self::shared_terms(premises);
@@ -2174,8 +2303,7 @@ impl CrystalConsciousness {
         } else {
             shared.join("、")
         };
-        let evidence: Vec<String> =
-            premises.iter().map(|m| Self::snippet(&m.content)).collect();
+        let evidence: Vec<String> = premises.iter().map(|m| Self::snippet(&m.content)).collect();
         format!(
             "跨域融合({})：由{}交汇，得到域交叉新知——{shared_txt}",
             domains.join(" × "),
