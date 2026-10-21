@@ -97,7 +97,27 @@ impl NodeType {
         }
     }
 
+    /// 解析节点类型；**未知值回落 `Concept`**（本类型解析永不失败）。
+    ///
+    /// 与 `std::str::FromStr` 实现同源（同一份解析逻辑）。固有方法保留 `Self` 返回
+    /// 签名：仓外调用方（`nt_memory_kb` 全链、`nt_core_kb_types` 等）以
+    /// `NodeType::from_str(..)` 直接取值（不接 `Result`），改签名会波及
+    /// `neotrix-core`。固有方法优先于 trait 方法，故既有调用点行为不变。
+    ///
+    /// 点状放行理由（`should_implement_trait`）：clippy 的建议是「实现
+    /// `std::str::FromStr` 或改名」。`FromStr` 已实现（见文件末尾的 trait impl），
+    /// 但 clippy 1.95 的判据是「impl 块本身是否实现了 trait」，与类型是否实现
+    /// 该 trait 无关，故固有方法仍被报。改名会波及 `neotrix-core` 的 40 处调用点
+    /// （本次改动范围限 `crates/neotrix-types/`），故此处点状 `expect`：
+    /// 只压制本方法这一条 lint。用 `expect` 而非 `allow`：一旦 clippy 行为变化
+    /// 导致该 lint 不再触发，未兑现的期望会报错，迫使此处回头清理。
+    #[expect(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
+        Self::parse_or_default(s)
+    }
+
+    /// 解析实现（固有方法与 `FromStr` 实现共用同一份逻辑，避免两处漂移）。
+    fn parse_or_default(s: &str) -> Self {
         match normalize_type(s).as_str() {
             "concept" => NodeType::Concept,
             "paper" => NodeType::Paper,
@@ -141,6 +161,16 @@ impl NodeType {
             "filing" => NodeType::Filing,
             _ => NodeType::Concept,
         }
+    }
+}
+
+/// `NodeType` 的标准字符串解析（与固有 `from_str` 同源）。
+impl std::str::FromStr for NodeType {
+    /// 本类型解析永不失败（未知值回落 `Concept`）。
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::parse_or_default(s))
     }
 }
 
@@ -239,7 +269,27 @@ impl RelationType {
         }
     }
 
+    /// 解析关系类型；**未知值回落 `Related`**（本类型解析永不失败）。
+    ///
+    /// 与 `std::str::FromStr` 实现同源（同一份解析逻辑）。固有方法保留 `Self` 返回
+    /// 签名：仓外调用方（`nt_memory_kb` 全链、`nt_memory_graphify` 等）以
+    /// `RelationType::from_str(..)` 直接取值（不接 `Result`），改签名会波及
+    /// `neotrix-core`。固有方法优先于 trait 方法，故既有调用点行为不变。
+    ///
+    /// 点状放行理由（`should_implement_trait`）：clippy 的建议是「实现
+    /// `std::str::FromStr` 或改名」。`FromStr` 已实现（见文件末尾的 trait impl），
+    /// 但 clippy 1.95 的判据是「impl 块本身是否实现了 trait」，与类型是否实现
+    /// 该 trait 无关，故固有方法仍被报。改名会波及 `neotrix-core` 的 28 处调用点
+    /// （本次改动范围限 `crates/neotrix-types/`），故此处点状 `expect`：
+    /// 只压制本方法这一条 lint。用 `expect` 而非 `allow`：一旦 clippy 行为变化
+    /// 导致该 lint 不再触发，未兑现的期望会报错，迫使此处回头清理。
+    #[expect(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
+        Self::parse_or_default(s)
+    }
+
+    /// 解析实现（固有方法与 `FromStr` 实现共用同一份逻辑，避免两处漂移）。
+    fn parse_or_default(s: &str) -> Self {
         match normalize_type(s).as_str() {
             "references" => RelationType::References,
             "subclass_of" => RelationType::SubclassOf,
@@ -283,6 +333,16 @@ impl RelationType {
             "belongs_to_cluster" => RelationType::BelongsToCluster,
             _ => RelationType::Related,
         }
+    }
+}
+
+/// `RelationType` 的标准字符串解析（与固有 `from_str` 同源）。
+impl std::str::FromStr for RelationType {
+    /// 本类型解析永不失败（未知值回落 `Related`）。
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::parse_or_default(s))
     }
 }
 

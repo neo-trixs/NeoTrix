@@ -342,7 +342,9 @@ pub fn rank_modes_for_task(task: &str, top_k: usize) -> Vec<ModeFit> {
         ModeFit { state, score, confidence }
     }).collect();
 
-    fits.sort_by(|a, b| b.score.cmp(&a.score));
+    // 降序（`Reverse`）：与旧 `sort_by(|a,b| b.score.cmp(&a.score))` 等价——
+    // 两者都是稳定排序，键相等时保持原相对次序。
+    fits.sort_by_key(|fit| std::cmp::Reverse(fit.score));
     fits.truncate(top_k);
     fits
 }

@@ -36,6 +36,7 @@ pub fn truncate_chars(s: &str, n: usize) -> String {
 /// - CJK（窄口径 `is_cjk_han`）**连续**段内二元字；标点/空格断开连续性
 ///   （跨标点组 bigram 是噪声，此处不产 —— fusion 旧实现产，迁移即修复）；
 /// - `lowercase` 为真则先整体小写（fusion 形状；CJK 不受影响）。
+///
 /// 返回有序 `Vec`（serve 形状）；需集合语义的调用方自行 `.collect::<HashSet>()`。
 pub fn recall_tokens(text: &str, lowercase: bool) -> Vec<String> {
     fn flush_ascii(buf: &mut String, out: &mut Vec<String>) {

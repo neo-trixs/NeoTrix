@@ -110,8 +110,8 @@ pub struct LlmResponse {
 /// token 算术上 `cache_read_tokens`/`cache_write_tokens` 是 `prompt_tokens` 的
 /// **明细子集**（breakdown，非额外加项），且 `total_tokens = prompt_tokens +
 /// completion_tokens`（两者均含缓存）。provider 解析层负责归一化：Anthropic 原生
-/// `input_tokens` 不含缓存（官方 FAQ：`total = input_tokens + cache_read_input_tokens
-/// + cache_creation_input_tokens`），由 `anthropic.rs::parse_usage` 合并后落本结构；
+/// `input_tokens` 不含缓存（官方 FAQ：`total = input_tokens + cache_read_input_tokens +
+/// cache_creation_input_tokens`），由 `anthropic.rs::parse_usage` 合并后落本结构；
 /// OpenAI/Gemini 原生即子集语义，直接透传。外部对照：LiteLLM 归一化（prompt_tokens
 /// 含命中+未命中）· langfuse#12306（cache 字段是 input 的明细而非加项）·
 /// opencode 会话账本（total 含 cache.read）。消费方按 `total_tokens` / `prompt_tokens`

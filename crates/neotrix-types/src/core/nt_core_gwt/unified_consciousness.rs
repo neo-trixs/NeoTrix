@@ -13,17 +13,12 @@ use std::collections::HashMap;
 // ════════════════════════════════════════════════════════════════
 
 /// Phase of the Global Workspace recurrent consciousness loop.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum ConsciousnessPhase {
+    #[default]
     Idle,
     Processing,
     Broadcasting,
-}
-
-impl Default for ConsciousnessPhase {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 impl std::fmt::Display for ConsciousnessPhase {
@@ -152,19 +147,14 @@ pub struct CapabilityConsciousnessState {
 // ════════════════════════════════════════════════════════════════
 
 /// Legacy consciousness state machine phases.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum LegacyConsciousnessPhase {
+    #[default]
     Idle,
     Thinking,
     Learning,
     Evolving,
     Healing,
-}
-
-impl Default for LegacyConsciousnessPhase {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 impl std::fmt::Display for LegacyConsciousnessPhase {

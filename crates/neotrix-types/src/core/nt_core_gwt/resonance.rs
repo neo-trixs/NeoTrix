@@ -232,17 +232,16 @@ impl ThinkingBudgetGate {
         let mut factors = [0.0f64; MODULE_COUNT];
         let budget_f = self.budget_tokens as f64;
 
-        for i in 0..MODULE_COUNT {
+        for (i, factor) in factors.iter_mut().enumerate().take(MODULE_COUNT) {
             let cost = self.module_costs[i];
             if cost <= 0.0 {
-                factors[i] = 1.0;
+                *factor = 1.0;
                 continue;
             }
             // Factor = min(1.0, budget / (cost * total_budget_scale))
             // Higher cost modules need more budget to stay active
             let raw_factor = budget_f / (cost * 10000.0);
-            factors[i] = (raw_factor * self.cost_sensitivity + (1.0 - self.cost_sensitivity))
-                .clamp(0.0, 1.0);
+            *factor = (raw_factor * self.cost_sensitivity + (1.0 - self.cost_sensitivity)).clamp(0.0, 1.0);
         }
 
         // Ensure at least `min_active` modules remain viable

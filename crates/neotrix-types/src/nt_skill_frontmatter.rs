@@ -40,14 +40,13 @@ pub struct SkillFrontmatter {
 /// closing fence is missing — this is the single shared implementation of the
 /// fence indexing both former hand-rolled parsers duplicated.
 pub fn split_skill_frontmatter(content: &str) -> Option<(&str, &str)> {
-    if content.starts_with("---") {
-        if let Some(end_idx) = content[3..].find("---") {
-            let fm = &content[3..3 + end_idx];
-            let body = content[3 + end_idx + 3..].trim();
-            return Some((fm, body));
-        }
-    }
-    None
+    // `strip_prefix` 与旧的 `starts_with("---")` + `content[3..]` 逐字节等价；
+    // 前缀不存在或收尾围栏缺失时都返回 `None`（与旧实现同）。
+    let rest = content.strip_prefix("---")?;
+    let end_idx = rest.find("---")?;
+    let fm = &rest[..end_idx];
+    let body = rest[end_idx + 3..].trim();
+    Some((fm, body))
 }
 /// Parse `SKILL.md` content into `(frontmatter, body)`.
 ///

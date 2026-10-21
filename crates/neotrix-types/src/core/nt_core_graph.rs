@@ -214,7 +214,9 @@ impl HyperGraph {
                 }
             }
         }
-        to_remove.sort_by(|a, b| b.1.cmp(&a.1));
+        // 降序（`Reverse`）：与旧 `sort_by(|a,b| b.1.cmp(&a.1))` 等价——
+        // 两者都是稳定排序，键相等时保持原相对次序。
+        to_remove.sort_by_key(|item| std::cmp::Reverse(item.1));
         for (from_id, idx) in to_remove {
             if let Some(edges) = self.adjacency.get_mut(&from_id) {
                 if idx < edges.len() {

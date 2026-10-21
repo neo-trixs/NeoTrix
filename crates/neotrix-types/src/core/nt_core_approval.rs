@@ -29,7 +29,27 @@ impl ApprovalMode {
     /// **静默失效只允许朝严格方向回落**；而「拼错 → 忽略覆盖」朝的是宽松方向
     /// （`developer` 档的 `auto-edit` 若被拼错 ⇒ 停在 `Suggest`，
     /// 看似更严，实际是**用户要的自动批准没生效且没人知道**）。
+    ///
+    /// 本方法与 `std::str::FromStr` 实现同源（同一份解析逻辑）。固有方法保留
+    /// `Self -> Result<_, String>` 签名：仓外调用方（`main.rs` 档位解析、
+    /// `nt_permission_profiles::plan_profile_switch`、`nt_approval` 测试）以
+    /// `ApprovalMode::from_str(..)` 路径调用，改签名会波及 `neotrix-core`。
+    /// 固有方法优先于 trait 方法，故既有调用点行为不变。
+    ///
+    /// 点状放行理由（`should_implement_trait`）：clippy 的建议是「实现
+    /// `std::str::FromStr` 或改名」。`FromStr` 已实现（见文件末尾的 trait impl），
+    /// 但 clippy 1.95 的判据是「impl 块本身是否实现了 trait」，与类型是否实现
+    /// 该 trait 无关，故固有方法仍被报。改名会波及 `neotrix-core` 的 7 处调用点
+    /// （本次改动范围限 `crates/neotrix-types/`），故此处点状 `expect`：
+    /// 只压制本方法这一条 lint。用 `expect` 而非 `allow`：一旦 clippy 行为变化
+    /// 导致该 lint 不再触发，未兑现的期望会报错，迫使此处回头清理。
+    #[expect(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self, String> {
+        Self::parse_mode(s)
+    }
+
+    /// 解析实现（固有方法与 `FromStr` 实现共用同一份逻辑，避免两处漂移）。
+    fn parse_mode(s: &str) -> Result<Self, String> {
         match s.trim().to_ascii_lowercase().as_str() {
             "suggest" | "manual" => Ok(Self::Suggest),
             "auto-edit" | "auto_edit" | "autoedit" => Ok(Self::AutoEdit),
@@ -59,6 +79,16 @@ impl ApprovalMode {
             Self::AutoEdit => "auto-edit",
             Self::FullAuto => "full-auto",
         }
+    }
+}
+
+/// `ApprovalMode` 的标准字符串解析（与固有 `from_str` 同源）。
+impl std::str::FromStr for ApprovalMode {
+    /// 未知档位名的错误说明（与固有方法同源）。
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse_mode(s)
     }
 }
 
