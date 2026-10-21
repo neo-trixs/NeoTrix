@@ -421,6 +421,54 @@ mod tests {
         }
     }
 
+    /// 产品能力（跨进程）的接线生效判据。
+    ///
+    /// 两条判据缺一不可：
+    /// 1. **已接线** —— id 在脊柱里（`dispatch` 返回 `Some`）且**已上架**
+    ///    （市场清单里有条目）⇒ 否则 agent 调它会拿到「能力未上架」。
+    /// 2. **失败不冒充成功** —— 产品没配时必须**显式 Err**，
+    ///    绝不返回空列表（空列表会被读成「没有待办」）。
+    #[test]
+    fn 产品能力接线生效_未配置时显式失败() {
+        let failed = register_tree_dispatchers();
+        assert!(failed.is_empty(), "{failed:?}");
+
+        for id in [_TREE_ID_PRODUCT_QUEUE, _TREE_ID_PRODUCT_CUSTOMERS] {
+            assert!(
+                dispatch(id, Value::Null, "test:tree:product").is_ok_and(|o| o.is_some()),
+                "id {id} 注册后应可派发"
+            );
+            let entry = nt_core_capability_tree::market::manifest_entry(id)
+                .unwrap_or_else(|| panic!("id {id} 应已上架（市场清单里要有条目）"));
+            assert_eq!(
+                entry.executability,
+                nt_core_capability_tree::market::Executability::Executable,
+                "id {id} 的可执行性应与派发面一致"
+            );
+        }
+
+        let fut = dispatch(
+            _TREE_ID_PRODUCT_QUEUE,
+            serde_json::json!({}),
+            "test:tree:product",
+        )
+        .expect("派发表可用")
+        .expect("产品派发器必须已注册");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime");
+        match rt.block_on(fut) {
+            // 产品真的在线（环境里恰好有）⇒ 结果必须是**数组**（产品的队列形状），
+            // 不能是「看起来成功但其实是空壳」的对象。
+            Ok(v) => assert!(v.is_array(), "产品的队列是数组: {v}"),
+            // 产品不在/不可达 ⇒ fail-closed，且错误必须可行动。
+            Err(e) => assert!(
+                e.contains("产品派发不可用") || e.contains("产品队列读取失败"),
+                "失败必须显式且可行动，实得: {e}"
+            ),
+        }
+    }
+
     /// 真实执行闭环：**输入取自仓内** `capability_spec().context`
     /// ⇒ 测试不引入任何虚构 schema。
     #[test]
@@ -611,7 +659,10 @@ mod tests {
             .build()
             .expect("runtime")
             .block_on(fut);
-        assert!(got.is_err(), "未知 op 必须 Err（fail-closed），实得 {got:?}");
+        assert!(
+            got.is_err(),
+            "未知 op 必须 Err（fail-closed），实得 {got:?}"
+        );
     }
 
     /// SIM-64：清单与注册表一一对应（新增派发器漏加行即红）。

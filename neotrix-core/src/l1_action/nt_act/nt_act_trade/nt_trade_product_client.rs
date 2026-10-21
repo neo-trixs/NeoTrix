@@ -67,6 +67,7 @@ const ERROR_BODY_LIMIT: usize = 400;
 ///
 /// 只提供 GET：**端口不做写**。产品里的写操作（建合同、推进信用证）走产品自己的
 /// 业务入口与审计链，不从 agent 这侧旁路写入。
+#[derive(Debug)]
 pub struct ProductApi {
     base: String,
     token: String,
