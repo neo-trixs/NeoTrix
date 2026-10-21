@@ -174,7 +174,17 @@
 - 本会话**新建** 1 个 worktree：`/private/var/.../opencode/nt_lead_verify`
   （`git worktree add --detach … HEAD`，**干净检出**）—— 用途：仓内编译/测试取证
   （主树被他窗持续改，不可用）。独立 `CARGO_TARGET_DIR` = `nt_lead_verify_target`（约 2.9G，临时目录）。
-  收口：`sh plugins/scripts/ops/nt_worktree_gate.sh prune-one <该路径>`（**禁手删目录**）＋ 删临时 target 目录。
+  **当前状态：仓内单元测试仍在跑**（机器 62 个 cargo / load 36，rustc 只拿到 2.2% CPU），
+  已改由 **launchd 托管**（label `nt_lead_verify`，跨服务器重启存活）：
+  - 结果日志：`/private/.../opencode/nt_lead_verify3.log`（`STEP … rc=` 行 = 各步真实退出码）
+  - 完成标记：同目录 `nt_lead_verify.done`（出现即跑完）
+  - **收尾一条命令**：`bash /private/.../opencode/nt_finish.sh`
+    ⇒ 先确认 `.done` 存在，再 `git -C $W checkout -- . && git -C $W clean -fd`
+    （沙箱内容全部已在 HEAD 或他窗已提交 ⇒ 清理不丢东西），再
+    `sh plugins/scripts/ops/nt_worktree_gate.sh prune-one <路径> --now`（**⛔ 禁手删目录**），
+    最后删临时 target 目录 + `launchctl remove nt_lead_verify`。
+  - 沙箱里**唯一**非我本窗的文件是他窗的 `crates/neotrix-types` 3 行修补与
+    `neotrix-neobot/src/nt_tool_exec.rs` —— 两者**均已进 HEAD**（实测 `git cat-file -e`）⇒ 清理无损失。
 - 离仓 harness 在 `/private/var/.../opencode/nt_lead_harness`（普通目录，不是 git worktree）。
 - 上表其余 worktree 均**非本会话创建**，有未提交改动 ⇒ **不删**。
 
@@ -243,7 +253,7 @@
 | 证据 | 覆盖什么 | 状态 |
 |---|---|---|
 | **仓内类型面**：`cargo check -p neotrix --lib`（干净检出 + 我的文件） | 整个 crate 的类型检查（含 `nt_api_leads.rs`、facade 转出、路由注册、FT02b 撤回后的最终形态） | ✅ **rc=0**（2026-10-21 17:30:04，6m26s） |
-| **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` | 9 条新单测（5 条规则 + 4 条解析） | ⏳ **运行中**（detached runner `nt_verify_runner.sh`，日志 `nt_lead_verify.log`）——机器 34 个 cargo / load 14，rustc 被饿到 2.7% CPU，尚未出结果 |
+| **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` / 全量 | 9 条新单测（5 条规则 + 4 条解析） | ⏳ **运行中**（launchd 托管，label `nt_lead_verify`；日志 `nt_lead_verify3.log`、完成标记 `nt_lead_verify.done`）——机器 62 个 cargo / load 36，rustc 只拿到 2.2% CPU，测试二进制尚未链接完成 |
 | **离仓 harness**：9/9 绿 + 2 次变异见红 | 仓内 **9 条新单测的逻辑**（5 条规则 + 4 条 API 解析/契约，逐条镜像抽取） | ✅ 绿；变异：① 去「未知占比超限即拒绝」⇒ **2 条 FAILED**；② 去「无买家消息即拒绝」⇒ **1 条 FAILED**；还原后 9/9 绿且 `lib.rs` **字节一致**（`diff -q` 通过） |
 | **静态门**：layer-deps / lock-audit / adr-landing / test-registration / commit-attribution | 结构与登记 | ✅ 全绿（naming 判红系他窗文件，见 §8.3）；`check-test-registration.sh` = rc=0（18877 处 test 属性、0 findings ⇒ 9 条新单测**确已注册**） |
 | **生产接线链**：`build_router` ← `start_server_with` ← `entry/daemon_common.rs:60` | 端点是否真在生产链上 | ✅ 实测（`rg` 穷举） |
