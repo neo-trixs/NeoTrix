@@ -15,6 +15,8 @@ pub fn run_capabilities_list(json: bool) {
     use nt_core_capability_tree::{market, spine};
     // 先幂等注册，否则本进程刚起时 live 列恒为空（serve 同一教训）。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
+    // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
+    neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
     // 晶体插件与 serve 同注册（两端上报同一集合；注册幂等，无执行副作用）。
     // 统一登记点（消灭逐站手写数组漂移：serve 曾登 2 个、本处登 3 个）。
     {

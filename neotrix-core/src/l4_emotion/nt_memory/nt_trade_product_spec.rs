@@ -892,6 +892,71 @@ pub fn get_product_knowledge_pack(product_type: ProductType) -> Box<dyn ProductK
     }
 }
 
+/// 派发「贸易产品规格生成」：入参 = 产品类型，出参 = 该产品的知识包。
+///
+/// 这是**顶层自由函数 + serde 类型**的形态（与另两条已接线的贸易能力同款），
+/// 所以清单里那条 `declared_only` 的能力**现在真的能被派发**了。
+///
+/// 失败一律显式 Err（fail-closed）：参数不是合法 JSON、或产品类型不认识，
+/// 都不猜、不填空。
+pub fn dispatch_trade_product_spec(
+    _id: &str,
+    input: serde_json::Value,
+    session: &str,
+) -> nt_core_capability_tree::dispatch::BoxFuture<'static, Result<serde_json::Value, String>> {
+    let session = session.to_owned();
+    Box::pin(async move {
+        #[derive(serde::Deserialize)]
+        struct Args {
+            product_type: ProductType,
+        }
+        let args: Args = serde_json::from_value(input)
+            .map_err(|e| format!("产品规格参数反序列化失败: {e}"))?;
+        let pack = get_product_knowledge_pack(args.product_type);
+        // 知识包的每个字段都取自仓内已有的 serde 类型 ⇒ 形状不是发明的。
+        let value = serde_json::json!({
+            "product_type": pack.product_type(),
+            "bom_template": pack.bom_template(),
+            "routing_template": pack.routing_template(),
+            "packaging_spec": pack.packaging_spec(),
+            "required_certifications": pack.required_certifications(),
+            "hs_code": pack.hs_code(),
+            "tax_refund_rate": pack.tax_refund_rate(),
+            "inspection_standard": pack.inspection_standard(),
+            "document_templates": pack.document_templates(),
+            "risk_rules": pack.risk_rules(),
+            "compliance_map": pack.compliance_map(),
+        });
+        // **执行成功后**才打点（金丝雀必须度量「真被执行」，不是「被查过」）。
+        neotrix_neobot::nt_capability_canary::signal(&session, TRADE_PRODUCT_SPEC_CAPABILITY_ID);
+        Ok(value)
+    })
+}
+
+/// 「贸易产品规格生成」的树 id（打点与注册必须用同一个串）。
+pub const TRADE_PRODUCT_SPEC_CAPABILITY_ID: &str = "NT-MEMORY::trade::trade_product_spec";
+
+/// 把本能力登记进脊柱（**幂等**；登记点在本层，因为执行器在本层）。
+///
+/// 为什么不在贸易层登记：层律规定 **L1 不得引 L4**（`check-layer-deps.sh`），
+/// 而这个执行器住在 memory 层 ⇒ 由**自己登记自己**，各入口（CLI 能力表、
+/// 晶体服务端）调用本函数即可，不跨层。
+pub fn ensure_product_spec_dispatcher() {
+    use nt_core_capability_tree::dispatch;
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if let Err(e) = dispatch::register_dispatcher(
+            TRADE_PRODUCT_SPEC_CAPABILITY_ID,
+            dispatch_trade_product_spec,
+        ) {
+            log::warn!(
+                "[product_spec] 派发注册失败 {} ⇒ 该能力将 fail-closed: {e}",
+                TRADE_PRODUCT_SPEC_CAPABILITY_ID
+            );
+        }
+    });
+}
+
 /// Chemical Knowledge Pack (placeholder)
 #[derive(Debug, Clone)]
 pub struct ChemicalKnowledgePack;
@@ -1241,5 +1306,86 @@ mod tests {
         assert_eq!(parsed["hs_code"], "8479.89");
         assert!(parsed["bom_template"].is_array());
         assert!(parsed["risk_rules"].is_array());
+    }
+}
+
+#[cfg(test)]
+mod dispatcher_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// 合法输入真实执行，产出结构化结果。
+    ///
+    /// 输入取自**仓内类型**（`ProductType` 的 serde 形状），不是手写的虚构 JSON。
+    #[test]
+    fn 产品规格派发真实执行并产出知识包() {
+        let input = serde_json::to_value(json!({ "product_type": ProductType::Machinery }))
+            .expect("仓内类型转 JSON");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .enable_io()
+            .build()
+            .expect("runtime");
+        let fut = dispatch_trade_product_spec(
+            TRADE_PRODUCT_SPEC_CAPABILITY_ID,
+            input,
+            "test:product_spec",
+        );
+        let value = rt.block_on(fut).expect("派发应成功");
+        assert_eq!(value["product_type"], "Machinery");
+        assert!(
+            value["hs_code"].as_str().is_some_and(|code| !code.is_empty()),
+            "知识包须带 HS 编码: {value}"
+        );
+        assert!(
+            value["bom_template"].is_array(),
+            "BOM 模板是数组: {value}"
+        );
+        assert!(
+            value["tax_refund_rate"].as_f64().is_some(),
+            "退税率是数字: {value}"
+        );
+    }
+
+    /// 参数不认识 ⇒ 显式 Err（fail-closed），不猜。
+    #[test]
+    fn 未知产品类型被拒() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .enable_io()
+            .build()
+            .expect("runtime");
+        let fut = dispatch_trade_product_spec(
+            TRADE_PRODUCT_SPEC_CAPABILITY_ID,
+            json!({ "product_type": "Unicorn" }),
+            "test:product_spec",
+        );
+        let err = rt
+            .block_on(fut)
+            .expect_err("未知产品类型必须被拒");
+        assert!(
+            err.contains("产品规格参数反序列化失败"),
+            "错误要能定位: {err}"
+        );
+    }
+
+    /// 缺参数 ⇒ 显式 Err。
+    #[test]
+    fn 缺参数被拒() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .enable_io()
+            .build()
+            .expect("runtime");
+        let fut = dispatch_trade_product_spec(
+            TRADE_PRODUCT_SPEC_CAPABILITY_ID,
+            json!({}),
+            "test:product_spec",
+        );
+        let err = rt.block_on(fut).expect_err("缺参数必须被拒");
+        assert!(
+            err.contains("产品规格参数反序列化失败"),
+            "错误要能定位: {err}"
+        );
     }
 }

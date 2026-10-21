@@ -929,6 +929,8 @@ async fn handle_capability_invoke(
     // 准入 = 市场清单 **或** 脊柱已登记（含 `plugin::` 热插件）。
     // 此前只认编译期清单 ⇒ 插件明明在脊柱里也被 404（B3）。
     ensure_trade_dispatchers();
+    // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
+    neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
     let entry = nt_core_capability_tree::market::manifest_entry(&id);
     let in_spine = match nt_core_capability_tree::nt_hub::CapabilityHub::contains(&id) {
         Ok(v) => v,
@@ -1160,6 +1162,8 @@ async fn handle_capabilities(
     // 必须**先**幂等注册派发器再统计：否则本进程刚起时 `dispatchable_now`
     //    恒为空（注册只在 invoke 路径里发生）⇒ 上报与事实不符，正是本轮在治的病。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
+    // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
+    neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
     // 能力 id = 市场清单 ∪ 脊柱（`plugin::` 热插件也必须在 ids 里，
     // 否则「装了却看不见」；dispatchable 再按可执行性过滤）。
     let mut capability_ids: Vec<String> = nt_core_capability_tree::market::manifest_ids()
@@ -2558,6 +2562,8 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
     // 与 HTTP `/v1/capabilities/invoke` 同口径：只认清单会让 CLI 对
     //    脊柱里明明存在的插件报「未上架」（B3）。
     ensure_trade_dispatchers();
+    // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
+    neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
     // DataCell 不在市场清单、走 `data-cell::` 命名空间；CLI 路径同样要装载，
     // 否则会出现「HTTP 能调、CLI 说未上架」的第二套口径。
     {

@@ -4,7 +4,7 @@
     "domain": "memory",
     "category": "trade/product-spec",
     "description": "贸易产品规格生成（L4 memory 侧）",
-    "executability": "declared_only",
+    "executability": "executable",
     "tags": ["trade", "product", "spec"],
     "input_schema": null
   },
