@@ -2,7 +2,9 @@
 
 > 输入：`docs/architecture/lessons/LESSONS-2026-10-21-blocked-is-a-tool-defect.md`（本窗八条缺陷与八条反射）
 > · `docs/architecture/absorption/DISTILLATION-2026-10-20.md`（语料蒸馏：已熔炼 / 已印证 / 待熔炼）
-> · `TODO.yml`（40 条在账，本窗新增 6 条）
+> · `TODO.yml`（43 条在账；本窗新增 6 条，另有并发窗口同期新增 3 条）
+> ⚠️ 同期另有一份路线：`docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md`（R1–R6，
+> 覆盖 clippy/真机格/bench/贸易落库那一侧）⇒ **本路线只管晶体自持回路这一侧**，两者互补不重叠。
 >
 > 本路线回答两件事：**① 晶体还缺什么**（能力缺口）· **② 我自己还缺什么**（方法缺口）。
 > 两条线用同一套验收口径：**可执行的证据 > 描述**。
@@ -67,7 +69,7 @@
     │      ↓                                                   │
     │  反馈：搜索命中率 / 行动被采纳率 / 情绪轨迹                │
     │      ↓                                                   │
-    │  缺口清单（TODO.yml 40 条 + 本路线 §1/§2）                 │
+    │  缺口清单（TODO.yml 43 条 + 本路线 §1/§2）                 │
     │      ↓                                                   │
     │  下一轮：只做「缺口清单」的下一条 ＋ 复算                  │
     └──────────────────────────────────────────────────────────┘
@@ -111,4 +113,4 @@
 - `docs/architecture/absorption/CREATOR-CORPUS-AND-GROWTH-CHAIN-2026-10-20.md`（语料与生长链）
 - `docs/architecture/absorption/BLOCKERS-2026-10-20.md`（阻塞点解剖与解决复盘）
 - `docs/architecture/adrs/ADR-CRYSTAL-RECALL-PLUGGABLE-2026-10-20.md`（检索可插拔的裁决）
-- `TODO.yml`（40 条在账；本路线 §1/§2 的任务已登记）
+- `TODO.yml`（43 条在账；本路线 §1/§2 的任务已登记）
