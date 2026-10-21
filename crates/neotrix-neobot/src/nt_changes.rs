@@ -35,12 +35,9 @@ pub const KEEP_CHANGES_PER_TASK: i64 = 500;
 /// 改动账留存天数（超期整删）。
 pub const CHANGE_RETENTION_DAYS: i64 = 30;
 
-/// 改动种类。
-pub const KIND_READ: &str = "read";
-/// 新建或整覆写文件。
-pub const KIND_WRITE: &str = "write";
-/// 精确单次替换编辑。
-pub const KIND_EDIT: &str = "edit";
+// 改动种类的**单一真源**在 `nt-neobot-changes-surface`（读取面要按它聚合）
+// ⇒ 这里只做转发，避免「写面认一种、读面认另一种」。
+pub use nt_neobot_changes_surface::{KIND_EDIT, KIND_READ, KIND_WRITE};
 
 /// 本轮记账器（挂在 `nt_agent` 的工具执行路径上）。
 ///

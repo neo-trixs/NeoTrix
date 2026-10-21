@@ -18,24 +18,10 @@
 //! 留存律：`prune_changes` 按任务保留最近 N 条 + 按时间切掉老账，
 //! 与 `prune_audit` 同律（append-only 但要留得住也放得掉）。
 
-use rusqlite::{params, OptionalExtension, Row};
+use rusqlite::params;
 
 use crate::nt_error::NtBotError;
-use crate::nt_store::{FileChange, FileChangeView, NeobotStore, PathTally};
-
-fn row_to_change(row: &Row<'_>) -> rusqlite::Result<FileChange> {
-    Ok(FileChange {
-        id: row.get(0)?,
-        task_id: row.get(1)?,
-        at: row.get(2)?,
-        path: row.get(3)?,
-        kind: row.get(4)?,
-        bytes: row.get(5)?,
-        content_omitted: row.get::<_, i64>(6)? != 0,
-    })
-}
-
-const CHANGE_COLS: &str = "id, task_id, at, path, kind, bytes, content_omitted";
+use crate::nt_store::{FileChange, NeobotStore, PathTally};
 
 impl NeobotStore {
     /// 记一笔改动。`before`/`after` 传 `None` 即不存内容。
@@ -69,43 +55,13 @@ impl NeobotStore {
         task_id: Option<&str>,
         limit: i64,
     ) -> Result<Vec<FileChange>, NtBotError> {
-        let sql = match task_id {
-            Some(_) => format!(
-                "SELECT {CHANGE_COLS} FROM file_changes WHERE task_id=?1 ORDER BY at DESC, rowid DESC LIMIT ?2"
-            ),
-            None => format!(
-                "SELECT {CHANGE_COLS} FROM file_changes ORDER BY at DESC, rowid DESC LIMIT ?1"
-            ),
-        };
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = match task_id {
-            Some(task) => stmt
-                .query_map(params![task, limit], row_to_change)?
-                .collect::<Result<Vec<_>, _>>()?,
-            None => stmt
-                .query_map(params![limit], row_to_change)?
-                .collect::<Result<Vec<_>, _>>()?,
-        };
-        Ok(rows)
+        nt_neobot_changes_surface::list_changes(&self.conn, task_id, limit)
+            .map_err(NtBotError::from)
     }
 
     /// 取单条账 + 前后内容（渲染 diff 的唯一入口）。
     pub fn get_change(&self, id: &str) -> Result<Option<FileChangeView>, NtBotError> {
-        let sql = format!(
-            "SELECT {CHANGE_COLS}, before, after FROM file_changes WHERE id=?1"
-        );
-        let found = self
-            .conn
-            .query_row(&sql, params![id], |row| {
-                Ok(FileChangeView {
-                    change: row_to_change(row)?,
-                    // `CHANGE_COLS` 占 0..=6，故 before=7 / after=8。
-                    before: row.get(7)?,
-                    after: row.get(8)?,
-                })
-            })
-            .optional()?;
-        Ok(found)
+        nt_neobot_changes_surface::get_change(&self.conn, id).map_err(NtBotError::from)
     }
 
     /// 一任务内按文件分组（读/写/改计数 + 最近一笔）。
@@ -113,120 +69,22 @@ impl NeobotStore {
     /// 「最近一笔」用 `MAX(rowid)` 而不是 `MAX(at)`：同秒内多笔时 `at` 撞车，
     /// `rowid` 单调且精确，取出来的才是真·最后一次改动。
     pub fn tally_task_paths(&self, task_id: &str) -> Result<Vec<PathTally>, NtBotError> {
-        let sql = "SELECT path,
-                          SUM(CASE WHEN kind='read'  THEN 1 ELSE 0 END),
-                          SUM(CASE WHEN kind='write' THEN 1 ELSE 0 END),
-                          SUM(CASE WHEN kind='edit'  THEN 1 ELSE 0 END),
-                          MAX(bytes),
-                          MAX(at),
-                          MAX(rowid)
-                   FROM file_changes WHERE task_id=?1
-                   GROUP BY path ORDER BY MAX(rowid) DESC";
-        let mut stmt = self.conn.prepare(sql)?;
-        let rows = stmt.query_map(params![task_id], |row| {
-            let path: String = row.get(0)?;
-            let last_rowid: i64 = row.get(6)?;
-            Ok((
-                path,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, String>(5)?,
-                last_rowid,
-            ))
-        })?;
-        let mut out = Vec::new();
-        for row in rows {
-            let (path, reads, writes, edits, bytes, last_at, last_rowid) = row?;
-            let last_change: String = self.conn.query_row(
-                "SELECT id FROM file_changes WHERE rowid=?1",
-                params![last_rowid],
-                |r| r.get(0),
-            )?;
-            out.push(PathTally {
-                path,
-                reads,
-                writes,
-                edits,
-                bytes,
-                last_at,
-                last_change,
-            });
-        }
-        Ok(out)
+        nt_neobot_changes_surface::tally_task_paths(&self.conn, task_id)
+            .map_err(NtBotError::from)
     }
 
     /// 按文件分组，跨**最近若干任务**。
     ///
     /// 为什么不复用 `tally_task_paths`：那个要求调用方**先知道** task_id，
-    /// 而侧边栏的「本轮文件」页没有「当前任务」这个概念（任务列表是另一个页签），
+    /// 而「本轮文件」页没有「当前任务」这个概念（任务列表是另一个页签），
     /// 硬传空串会让整页恒为空 —— 看起来能用、实际永远没有数据。
     /// 故这里从「最近 N 个任务」反推，前端只要给 N。
     pub fn tally_recent_task_paths(
         &self,
         task_limit: i64,
     ) -> Result<Vec<PathTally>, NtBotError> {
-        let task_limit = task_limit.clamp(1, 50);
-        // 最近 N 个任务（有改动的优先在前 —— 改了东西的任务才是用户想看的）。
-        let mut stmt = self.conn.prepare(
-            "SELECT task_id FROM file_changes GROUP BY task_id
-             ORDER BY MAX(rowid) DESC LIMIT ?1",
-        )?;
-        let task_ids: Vec<String> = stmt
-            .query_map(params![task_limit], |r| r.get::<_, String>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        drop(stmt);
-        if task_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        // 只留**有内容**的那一笔（overridden 那一列），并按路径分组。
-        let placeholders = std::iter::repeat_n("?", task_ids.len())
-            .collect::<Vec<_>>()
-            .join(",");
-        let sql = format!(
-            "SELECT c.path,
-                    SUM(CASE WHEN c.kind='read'  THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN c.kind='write' THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN c.kind='edit'  THEN 1 ELSE 0 END),
-                    MAX(c.bytes), MAX(c.at), MAX(c.rowid)
-             FROM file_changes c
-             WHERE c.task_id IN ({placeholders})
-             GROUP BY c.path ORDER BY MAX(c.rowid) DESC"
-        );
-        let mut stmt2 = self.conn.prepare(&sql)?;
-        let bound: Vec<&dyn rusqlite::ToSql> =
-            task_ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-        let rows = stmt2.query_map(bound.as_slice(), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, String>(5)?,
-                row.get::<_, i64>(6)?,
-            ))
-        })?;
-        let mut out: Vec<PathTally> = Vec::new();
-        for row in rows {
-            let (path, reads, writes, edits, bytes, last_at, last_rowid) = row?;
-            let last_change: String = self.conn.query_row(
-                "SELECT id FROM file_changes WHERE rowid=?1",
-                params![last_rowid],
-                |r| r.get(0),
-            )?;
-            out.push(PathTally {
-                path,
-                reads,
-                writes,
-                edits,
-                bytes,
-                last_at,
-                last_change,
-            });
-        }
-        Ok(out)
+        nt_neobot_changes_surface::tally_recent_task_paths(&self.conn, task_limit)
+            .map_err(NtBotError::from)
     }
 
     /// 最近有改动的那个任务（`None` = 从没改过文件）。

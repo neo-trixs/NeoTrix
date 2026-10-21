@@ -1,0 +1,14 @@
+[package]
+name = "nt-neobot-changes-surface"
+version.workspace = true
+edition.workspace = true
+description = "neobot「本轮文件」读取面（数据形状与判定）—— 零 NeoTrix 内部依赖的叶子 crate"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+[lints]
+workspace = true

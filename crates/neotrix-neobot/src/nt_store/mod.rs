@@ -86,54 +86,11 @@ pub fn classify_attachment(name: &str) -> &'static str {
     }
 }
 
-/// 本轮文件改动账目行（`file_changes` 表；**不含** before/after）。
-///
-/// 前后内容是重物（两侧各 256 KiB 上限），故不进列表行、按需走
-/// [`FileChangeView`] 取 —— 列一百行账不该拖一百份文件内容。
-#[derive(Debug, Clone)]
-pub struct FileChange {
-    pub id: String,
-    pub task_id: String,
-    pub at: String,
-    /// 相对工作区根的路径（即便工作区整体搬走，历史账仍读得懂）。
-    pub path: String,
-    /// `read` | `write` | `edit`（见 `nt_changes::KIND_*`）。
-    pub kind: String,
-    /// 读=读到的长度；写/改=**改后**内容长度（真实增删行数由前端 diff 算）。
-    pub bytes: i64,
-    /// **只写不读**（2026-10-21 复核撤标）：`nt_store_changes.rs` 的
-    ///   `i64::from(change.content_omitted)` 是**写入**（持久化为 0/1），
-    ///   `nt_run_trace.rs` 把它复制进 `ChangeView` 也只是**传递** ——
-    ///   全仓**无任何代码按它分支** ⇒ 违反 R-P79「导出 ≠ 接入」。
-    ///   它的**用途**是确定的（不存内容时必须知道「没存」，否则界面会渲染
-    ///   空 diff 假装「没变化」）⇒ 字段**保留**，标为**预留待 UI 接入**。
-    ///   落地账与选项见 `TODO.yml` 的 `judge-content-omitted-zero-consumer`。
-    pub content_omitted: bool,
-
-}
-
-/// 账目行 + 前后内容（渲染 diff 的唯一入口）。
-#[derive(Debug, Clone)]
-pub struct FileChangeView {
-    pub change: FileChange,
-    /// `None` = 新建（此前不存在）或内容被略去；靠 `content_omitted` 区分。
-    pub before: Option<String>,
-    pub after: Option<String>,
-}
-
-/// 一任务内按文件分组的汇总（「本轮文件」列表的一行）。
-#[derive(Debug, Clone)]
-pub struct PathTally {
-    pub path: String,
-    pub reads: i64,
-    pub writes: i64,
-    pub edits: i64,
-    /// 最近一次改动的字节数。
-    pub bytes: i64,
-    pub last_at: String,
-    /// 最近一条账的 id（点开即取 before/after）。
-    pub last_change: String,
-}
+// 「本轮文件」读取面的**类型**归 `nt-neobot-changes-surface`（叶子 crate，
+// 零 NeoTrix 内部依赖）⇒ 这里只做**转发**，既有路径 `crate::nt_store::FileChange`
+// 等保持可用（调用方无需改）。拆分依据见
+// `docs/plans/2026-10-21-neobot-changes-surface-split.md`。
+pub use nt_neobot_changes_surface::{FileChange, FileChangeView, PathTally};
 
 /// 账本行（模型调用记录本地版）。
 #[derive(Debug, Clone)]
@@ -459,16 +416,6 @@ impl NeobotStore {
                 next_run_at INTEGER NOT NULL DEFAULT 0,
                 last_run_at INTEGER NOT NULL DEFAULT 0,
                 last_error TEXT);
-              CREATE TABLE IF NOT EXISTS file_changes(
-                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, at TEXT NOT NULL,
-                path TEXT NOT NULL, kind TEXT NOT NULL,
-                bytes INTEGER NOT NULL DEFAULT 0,
-                content_omitted INTEGER NOT NULL DEFAULT 0,
-                before TEXT, after TEXT);
-              CREATE INDEX IF NOT EXISTS file_changes_task
-                ON file_changes(task_id, at);
-              CREATE INDEX IF NOT EXISTS file_changes_path
-                ON file_changes(path, at);
               -- 持久委托：契约 + attempts（重启恢复靠 finished_at=0 取证）
               CREATE TABLE IF NOT EXISTS handoffs(
                 id TEXT PRIMARY KEY, origin_job_id TEXT NOT NULL DEFAULT '',
@@ -560,6 +507,10 @@ impl NeobotStore {
               available_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00Z',
               claimed INTEGER NOT NULL DEFAULT 0);",
         )?;
+        // `file_changes` 的 DDL 归 `nt-neobot-changes-surface`（**单一真源**）：
+        // neobot 与该 crate 的契约测试用同一份 DDL ⇒ 不会「各自抄一份而漂移」。
+        self.conn
+            .execute_batch(nt_neobot_changes_surface::FILE_CHANGES_DDL)?;
         // 存量库补列（新库建表已含；ALTER 重复报错吞掉，保证幂等；
         // 单机本地库，补列失败不影响本次调用——返回时统一 Ok）。
         for alter in [
