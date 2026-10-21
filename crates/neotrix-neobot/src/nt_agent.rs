@@ -931,6 +931,32 @@ fn run_loop(
     // ⇒ 硬编 tool 行会产生没有配对的孤儿 tool 消息（OpenAI 兼容端点直接 400）。
     // ⇒ 事实只走**纯文本**通道（与附件上下文同形），不动 transcript 形状。
     // 本轮不注入：这里在轮**开始**取事实 ⇒ 本轮刚跑的工具不在块里。
+    // P1-6 跨轮压缩（**模型摘要**）：预算装不下时把最早的对话压成模型摘要并落库
+    // ⇒ 后续轮次读「摘要 + 近段」⇒ 长会话里模型仍能复述早期结论。
+    // ⛔ best-effort：模型不可用/摘要失败 ⇒ 机械摘录回落；压不动 ⇒ 本轮照旧。
+    // ⛔ **echo 引擎跳过**：它只会回显提示词 ⇒ 「摘要」会是提示词回声（污染）。
+    if let Some(cid) = ctx.convo_id {
+        let engine = ctx.engine;
+        let summarize = |msgs: &[crate::nt_store::ChatMessage]| -> Option<String> {
+            if msgs.is_empty() || engine.engine_id().to_ascii_lowercase().contains("echo") {
+                return None;
+            }
+            let prompt = crate::nt_compaction::summarizer_prompt(msgs);
+            let turn = engine.run_turn_with_history(&prompt, &[]).ok()?;
+            let text = turn.assistant_text.trim();
+            if text.is_empty() {
+                return None;
+            }
+            Some(text.chars().take(crate::nt_compaction::SUMMARY_OUTPUT_MAX_CHARS).collect())
+        };
+        let _ = crate::nt_compaction::maybe_persist_compaction_with(
+            store,
+            cid,
+            crate::nt_store::HISTORY_SEED_MAX_ITEMS,
+            crate::nt_store::HISTORY_SEED_MAX_CHARS,
+            Some(&summarize),
+        );
+    }
     let facts = crate::nt_tool_memory::facts_block(store, ctx.convo_id);
     let user_text_owned = match facts {
         Some(block) if !block.is_empty() => format!("{block}\n{}", ctx.user_text),
@@ -6334,6 +6360,123 @@ mod tests {
             other => panic!("拒绝后必须是 Deny：{other:?}"),
         }
         assert!(tag.unwrap_or_default().contains("denied"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// P1-6 模型摘要压缩：agent 层触发 ⇒ 落库正文是**模型摘要**（不是机械摘录），
+    /// 且**下一轮**的种子带着它 ⇒ 长会话里早期结论仍可复述。
+    ///
+    /// 变异证据：① 去掉 agent 里的压缩调用 ⇒ 库里无摘要行 ⇒ 本测红；
+    /// ② 摘要器返回空 ⇒ 回落机械摘录（另一条测试钉住）。
+    #[test]
+    fn model_summary_compaction_reaches_next_turn_seed() {
+        use std::sync::{Arc, Mutex};
+        struct SummarizeEngine {
+            calls: Arc<Mutex<Vec<String>>>,
+        }
+        impl crate::nt_engine::EngineAdapter for SummarizeEngine {
+            fn engine_id(&self) -> &str {
+                "summarize-probe"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("summarize-probe".to_owned())
+            }
+            fn run_turn(
+                &self,
+                prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut c) = self.calls.lock() {
+                    c.push(prompt.to_owned());
+                }
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: "ok".to_owned(),
+                    status: crate::nt_types::TurnStatus::Done,
+                    tool_calls: Vec::new(),
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+            fn run_turn_with_history(
+                &self,
+                prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut c) = self.calls.lock() {
+                    c.push(prompt.to_owned());
+                }
+                let is_summary = prompt.contains("压缩成一份");
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: if is_summary {
+                        "结论：发布窗口定在周四".to_owned()
+                    } else {
+                        "ok".to_owned()
+                    },
+                    status: crate::nt_types::TurnStatus::Done,
+                    tool_calls: Vec::new(),
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+        }
+        let (dir, config) = cancel_fixture("model-summary", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "sum", &[]).expect("会话");
+        // 早期埋一个「结论」：它必须活过压缩（= 模型能复述早期结论）。
+        store
+            .append_message(&cid, "user", "发布窗口定在周四")
+            .expect("写");
+        for i in 0..60 {
+            store
+                .append_message(&cid, "user", &format!("后续闲聊 {i}"))
+                .expect("写");
+        }
+        let engine = SummarizeEngine {
+            calls: Arc::new(Mutex::new(Vec::new())),
+        };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "bot",
+            title: "sum",
+            user_text: "继续",
+            convo_id: Some(&cid),
+            hop_timeout_secs: None,
+        };
+        let status = super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        // 引擎确实收到了「压缩摘要」的提示（模型摘要被真的调用了）。
+        let calls = engine.calls.lock().map(|c| c.clone()).unwrap_or_default();
+        assert!(
+            calls.iter().any(|p| p.contains("压缩成一份")),
+            "摘要器必须真被调用：{calls:?}"
+        );
+        // 库里落了**模型摘要**（含早期结论）。
+        let rows = store.list_recent_messages(&cid, 200).expect("读");
+        let summary = rows
+            .iter()
+            .find(|m| m.compaction_head_seq.is_some())
+            .expect("应有摘要行");
+        assert!(
+            summary.text.contains("发布窗口定在周四"),
+            "模型摘要必须保住早期结论：{}",
+            summary.text
+        );
+        // **下一轮的种子**带它 ⇒ 模型能复述。
+        let (seed, _digest) = store
+            .history_seed_with_digest(
+                &cid,
+                None,
+                crate::nt_store::HISTORY_SEED_MAX_ITEMS,
+                crate::nt_store::HISTORY_SEED_MAX_CHARS,
+            )
+            .expect("种子");
+        assert!(
+            seed.iter().any(|i| i.content.contains("发布窗口定在周四")),
+            "下一轮种子必须带模型摘要：{seed:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

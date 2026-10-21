@@ -75,6 +75,13 @@ pub struct SearchHit {
     pub snippet: String,
 }
 
+/// 跨轮种子的**预算单一真源**（条数 / 字符数）。
+///
+/// 为什么放存储层：压缩的**写侧**（`nt_compaction`）与**读侧**（`history_seed_with_digest`）
+/// 必须同口径 ⇒ 常量只能有一份（此前桌面侧各写一份 40/60_000，写侧读侧各漂一次）。
+pub const HISTORY_SEED_MAX_ITEMS: usize = 40;
+pub const HISTORY_SEED_MAX_CHARS: usize = 60_000;
+
 /// 单条消息文本上限（字符数）。见模块头 ③。
 pub const MESSAGE_MAX_CHARS: usize = 100_000;
 
