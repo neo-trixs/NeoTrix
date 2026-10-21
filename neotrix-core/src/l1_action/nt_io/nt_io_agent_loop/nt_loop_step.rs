@@ -405,7 +405,7 @@ impl AgentLoop {
                 h(&invocation);
             }
             self.tool_log.push(invocation);
-            self.messages.push(Message::tool(&history_content, &call.id));
+            self.messages.push(Message::tool(&call.id, &history_content));
         }
         self.trim_history();
         Ok(())
