@@ -2121,7 +2121,7 @@ mod tests {
         assert!(merge_pdfs(&[]).is_err(), "空输入应报错");
         // 单文件透传
         let single = multi_page_pdf_bytes(&["Only"]);
-        let out = merge_pdfs(&[single.clone()]).expect("单文件应透传");
+        let out = merge_pdfs(std::slice::from_ref(&single)).expect("单文件应透传");
         assert_eq!(out, single);
         // 无页面输入: 构造缺 Pages 的文档
         let mut doc = lopdf::Document::with_version("1.4");
@@ -2129,7 +2129,7 @@ mod tests {
         doc.trailer.set("Root", catalog_id);
         let mut buf = Vec::new();
         doc.save_to(&mut buf).expect("save empty pdf");
-        let err = merge_pdfs(&[single, buf]).err().expect("无页面输入应报错");
+        let err = merge_pdfs(&[single, buf]).expect_err("无页面输入应报错");
         assert!(
             format!("{err}").contains("无页面"),
             "错误信息应指明无页面: {err}"

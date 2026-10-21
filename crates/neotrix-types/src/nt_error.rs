@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn test_nt_error_from_io() {
-        let io = std::io::Error::new(std::io::ErrorKind::Other, "io error");
+        let io = std::io::Error::other("io error");
         let e: NtError = io.into();
         match e {
             NtError::Io(_) => {}
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn test_nt_error_source() {
-        let io = std::io::Error::new(std::io::ErrorKind::Other, "io error");
+        let io = std::io::Error::other("io error");
         let e = NtError::internal(io);
         assert!(e.source().is_some());
     }
@@ -320,6 +320,6 @@ mod tests {
     #[test]
     fn test_nt_result_type_alias() {
         let r: NtResult<i32> = Ok(42);
-        assert_eq!(r.unwrap(), 42);
+        assert!(matches!(r, Ok(42)));
     }
 }
