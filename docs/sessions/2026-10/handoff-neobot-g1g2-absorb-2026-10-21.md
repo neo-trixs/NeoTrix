@@ -279,3 +279,23 @@ docs/sessions/2026-10/handoff-neobot-pet-openui-2026-10-19.md）。另有后写�
 且因为用了 `set -u` 直接退出 rc=1，**错误信息又被重定向到 /dev/null ⇒ 整段静默**）。
 ⇒ 修法：变量后接任何非 ASCII 字符一律写 `${var}`。
 ⇒ 本仓 `plugins/scripts/ops/nt_neobot_nightly.sh` 已按此修好（6 处）。
+
+### 10.7 收尾审计里抓到的两件事（同一类病：index 与工作树脱节）
+
+**其一：我提交的 4 份文档被 index 标成「删除」**（`2110154a5` 的 shuttle /
+OpenIntelligentUI / replica-skill / sumus.im）。现场：文件**在磁盘上、内容与 HEAD 逐字节相同**
+（blob a4dcca54 / f01dda0d / 2e20c65e / f1f6a9b1），但 `git status` 显示 `D `（暂存删除）
+＋ `??`（工作树未跟踪）⇒ 另一窗对 index 做过「删这批路径」的动作，**内容没删**。
+处置：只对**我自己的 4 个路径**做 `git add`（内容零改动）⇒ index 与 HEAD 对齐，
+`git status` 对这 4 个路径已空。⛔ 没动他人的 index 条目。
+
+**其二：主工作树的 `cargo check` 排在他窗的构建锁后面**（另两窗正在跑
+`cargo build -p neotrix --bin nt-crystal-serve` 与 `cargo test -p neotrix --lib approval_barrier`）
+⇒ 按「同一工作区只留 1 个 watcher」的纪律，**撤掉了自己的 check**，没并发构建。
+⇒ 所以本窗的编译验收依据是**干净检出**（`git worktree add --detach` + 独立 CARGO_TARGET_DIR）：
+neobot lib 1298 passed / 0 failed；desktop-ui `cargo check` rc=0。**主树当前态未编译验证**
+（含他窗 WIP：nt_agent.rs / nt_store / nt-core-capability-tree 等）。
+
+⇒ 这两件事的共性：**「文件在不在」与「index 记的是什么」是两件事**；
+共享工作树里任何一次 `git add`/`git rm` 都会让两者脱节 ⇒ 收工时必须逐个自查
+「`git status` 里的 `D`/`M` 是不是我造成的」。
