@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 96
+  total_items: 97
   conflicts: 0
   context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -513,24 +513,6 @@ items:
     test --bin neobot`）。⛔ 用户已明确「不做官方发布渠道、本机自用」 ⇒ 本条**不阻塞**当前目标；回访条件 = 将来需要给别的机器装一份（自用也可走本地构建配方）。 验收（若将来要做）：CI
     产出可安装的 .app 产物并留档。
 
-- id: neobot-mcp-image-multimodal
-  title: neobot：MCP 工具返回的 **image 块被丢弃**（只回文本路径）⇒ 「MCP 工具看图」不可用
-  status: pending
-  priority: high
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 现状 `McpCallResult.saved_images` 只把图片落盘并回**文本路径** ⇒ 图像不进多模态部件 ⇒ 模型看不见 MCP 给的图（路线 1.3）。
-    验收：mock MCP 返回 image 块 ⇒ **模型请求体含 `image_url` 部件**（base64 data URL）⇒ 图像不落进历史文本（历史只留短引用）。
-
-- id: neobot-desktop-export-restore-ui
-  title: neobot 桌面**没有导出/恢复面**（CLI 已有 `neobot export/restore`）⇒ 备份/换机只能敲命令
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: CLI 面已有 export/restore（判据可复用）⇒ 桌面设置面补「一键备份 + 恢复向导」（**路径输入**，不引入原生 NSOpenPanel —— 已被真窗判为崩溃面）。
-    验收：桌面导出 ⇒ **新 data_dir** 恢复 ⇒ conversations/messages 行数与导出一致（DB oracle）。
-
 - id: neobot-approval-two-surfaces
   title: neobot 审批面**两套并存**（ledger findings vs `review_queue` 选择题面板）⇒ 语义分裂（桌面走前者、CLI 走后者）
   status: pending
@@ -540,62 +522,85 @@ items:
   evidence: 路线 1.5。 ⇒ 验收：① 裁决记录落 `docs/architecture/decision/`（保留哪套、另一套退役或明写「未接」）；② 门能验「**不存在两套并行**」
     （例如 CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
 
-- id: neobot-ipc-output-contract
-  title: neobot 桌面 IPC 只有**入参**契约（`ui-contract.json` 校验 invoke 键名）⇒ **出参键集与错误形状**无门
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 路线 2.1。 ⇒ 验收：改一条命令的出参 ⇒ 契约门红；`Err(String)` 的**错误形状**也要进契约。
-    ⚠️ 纪律（本轮实测）：契约产物只能**在干净检出**里重生成 —— 主树含他窗未提交的 parts 改动 ⇒ 在主树重生成会夹带他窗 WIP（门当时还报 +5 ids 的假漂移）。
-
-- id: neobot-cli-e2e-in-ci
-  title: neobot 无 GUI 端到端门**只在本地跑**（`nt_neobot_cli_e2e.py` 3 格全绿），未进 CI ⇒ 回归无守门
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 路线 2.2；现门 3 格 = 工具事实 / 直接多模态 / **跨轮压缩的模型摘要**（种 60 条会话 ⇒ stderr「压掉 20 条 ⇒ 摘要 61 字」⇒ 下一轮请求体含早期结论）。
-    ⇒ 验收：CI 里该门 rc=0（需先能编出 CLI 二进制）；**失败要红而非静默跳过**。
-
 - id: neobot-realwindow-nightly-window
-  title: neobot 真窗 e2e **只在有人盯着时**跑（守门器等空闲）⇒ 无定时出口，红了容易沉底
+  title: neobot 真窗 e2e：**调度面已接、尚未真机装载**，也没有一次真跑取证
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 2.3；本轮已在**干净检出**真跑 49 PASS/0 FAIL（证据 `rp-fix7-1792559348`）⇒ 底子有了，缺的是**定时出口**。
-    ⇒ 验收：夜间定时跑出 `report.md`；失败**进 TODO 而不是静默**；退出码非 0 要被 CI/门看见。
+  evidence: "2026-10-21 路线 2.3 进展：`plugins/scripts/ops/nt_neobot_nightly.sh` 已落 —— ① `mkdir` 原子锁 + PID 存活检查（拿不到锁 ⇒ 本轮跳过并写状态，退出码 4，不是「过」）② 无论成败都保留 `report.md` ③ 失败写 `status.json`/`status.md`/`TODO-ITEM.md`（失败进 TODO 而不是静默）④ 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest`）见提交 ce880929b。**仍缺**：① **没有在真机上装载**（会在用户 launchd 里加一个每天 03:17 抢前台的作业 ⇒ 属副作用，须显式指令）② **没有一次真跑**取证（本轮只验了 `bash -n` 与 `--selftest` 7/7）③ 没有「红 ⇒ 退出码非 0 且被门看见」的门接上。**完成定义**：① 真机装载一次 + `launchctl print` 见 job ② 卸载一次确认无残留 ③ 一次真跑产出 `report.md` + `status.json` ④ 失败进 TODO 的路径被门消费。"
 
 - id: neobot-tool-exec-isolation
-  title: neobot 工具**在进程内执行**（无 OS 级隔离）⇒ 装一个会乱删文件的工具就能伤到宿主机
+  title: neobot 工具执行隔离：**路径牢笼 + 环境洗白已落地**（G1），命令面仍可碰宿主
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 对标 CopilotKit/OpenBot + OpenMuse（吸收记录 ABSORPTION-COPILOTKIT-2026-10-21.md §3.2 G1）：两仓给每个 agent 一台容器（独立 Chromium 登录态 + 工作区卷 + loopback + 每容器 token，可选 gVisor）；neobot 只有策略判级，**没有隔离层** ⇒ 「正式使用」的最大缺口（本机自用口径下）。验收：装一个会写/删宿主文件的工具 ⇒ 宿主机**不受影响**（隔离层挡住），且该动作仍留在审计里。
-- id: neobot-declarative-policy
-  title: neobot 策略只有**档位判级**（bash 默认 Ask / headless 的 Ask 按拒），没有**声明式规则面**，也没有「缺规则 ⇒ 一律不许」
-  status: pending
-  priority: high
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 对标 OpenBot 的 CEL 策略（吸收记录 §3.2 G2）：deny 先于 allow、**缺策略许可为零**、坏规则**拒绝而非放行**；neobot 现状＝没有规则面（坏规则=没规则=落默认档）⇒ 治理面比三仓低一档。验收：写一条坏规则 ⇒ 动作**被拒**（不是放行）；规则可声明「只读工具白名单」。
-- id: neobot-background-lease-recovery
-  title: neobot 后台工作（routine/任务）**没有租约式可恢复**：worker 崩溃后重跑可能重复执行
+  evidence: "2026-10-21 G1 已落地（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）+ `scrubbed_env`（白名单 + `HOME`/`TMPDIR` 指向工作区）＋ `nt_agent::require_in_workspace` 接线（read/write/edit 越界 ⇒ `Denied{workspace-jail}` 且落审计）。**仍开的原因（诚实边界，不是没做）**：① **bash 命令面**不设防 —— 牢笼只管路径参数，命令里的绝对路径照样能碰宿主；② TOCTOU（判定与实际写入之间路径可变）；③ MCP server 是独立进程，不经洗白；④ `read_image` 仍是词法 jail。**完成定义（剩余）**：① 命令面越界可被拦（或明写「本机自用接受」，不得留空口承诺）② 越界尝试**全部**落审计（含 bash 命令面）③ 一道变异门：把 jail 摘掉 ⇒ 真能写出工作区外文件 ⇒ 门红。已验入场：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ 1298 passed（含 `file_tool_refuses_symlink_escape_and_audits_it`）。"
+
+- id: neobot-nightly-launchd-schedule
+  title: neobot 夜间真窗 e2e 的调度：**代码已接，真机装载与一次真跑取证仍缺**
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 对标 OpenMuse 的 SQL 租约 + 中断标记 +「review 后重试」（吸收记录 §3.2 G4）；neobot 现状＝有 routine 守护与连续失败降级，但**无租约** ⇒ 中断后重跑无「不重复执行」保证。验收：worker 中途崩溃后重跑 ⇒ 同一任务**不重复执行**（有执行记录可核）。
-- id: nt-marker-restore-in-gate
-  title: '`nt_marker_restore.py --check` 未进常驻门 ⇒ 非 ASCII 损坏（装饰符号被抹）只能事后发现'
+  evidence: "2026-10-21 提交 ce880929b 已把调度面接上：`nt_neobot_nightly.sh` 新增 `--install-launchd`（Label `com.neotrix.neobot.nightly`，plist 落 `~/Library/LaunchAgents/`，含 ProgramArguments（/bin/bash + 本脚本绝对路径）/WorkingDirectory/StartCalendarInterval/StandardOutPath/EnvironmentVariables）、`--uninstall-launchd`（只删自己那一个 plist，未安装 ⇒ 幂等 rc=0）、`--launchd-status`、`--selftest`。自证：`--selftest` **7/7 PASS**（装出 plist / 活态自检判绿 / 死态 Label 改坏判红 / 死态时刻改坏判红 / 卸载只删自己（别人的 plist 仍在）/ 卸载幂等 / 非法时刻被拒）＋ 生成物过 `plutil -lint`（launchd 自己的解析器）OK ＋ `bash -n` rc=0。**仍缺**：① **没有在真机上执行 `launchctl bootstrap`**（会在用户 launchd 里新增每天 03:17 抢前台的作业 ⇒ 属副作用，须显式指令才做）② 没有一次**真跑**产出 report.md/status.json ③ 时刻固定 03:17，未做成配置面。**完成定义**：① 显式指令下真机装载一次且 `launchctl print gui/$UID/com.neotrix.neobot.nightly` 能看到 job ② 卸载一次确认无残留 ③ 一次真跑产出 report.md + status.json。"
+
+- id: neobot-skill-bundled-tools
+  title: 技能**自带工具**没有授权口径（技能只能给指令，不能扩能力面）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 对标 `Jakeschincariol/replica-skill`（MIT，记录 ABSORPTION-REPLICA-SKILL-2026-10-21.md）：它的技能可携带脚本/工具。我方对位：`nt_skills.rs` 技能只给指令，**扩展面在 `nt_plugins.rs` 的 manifest（默认 deny）** ⇒ 缺的是「技能声明它要用的工具 ⇒ 走插件 manifest 授权」这条通道。⇒ 验收：① 技能 manifest 可声明所需工具集 ② 未授权的工具**调用即拒**（不是运行时才发现）③ 一条端到端：装一个要 `bash` 的技能 ⇒ 未授权时拒绝并说明修法。"
+
+- id: neobot-skill-body-readout
+  title: 技能**正文没有出口**（`read_skill` 只取 name/description）⇒ 细则承诺与实现对不上
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测（ABSORPTION-REPLICA-SKILL-2026-10-21.md）：`read_skill` 只取 name/description；`skills_context_line` 只给一行摘要；`cmd_skill_show` 只印 name/path/desc。而 `nt_skills.rs` 段头文案承诺「细则用 `neobot skill show <名>` 取」⇒ **承诺与实现对不上**（模型永远拿不到正文）。⇒ 验收：① `skill show` 真能打印正文（或按需的前 N 行 + 行数）② 模型侧有按需读取入口（不是把全文常驻上下文）③ 一条测试：装一个 300 行 SKILL.md ⇒ `show` 输出含正文标记串。"
+
+- id: neobot-skill-frontmatter-blockscalar
+  title: '`description: >-` 块标量在我方解析器下退化成字面量 `">-"`'
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测：replica-skill 的 SKILL.md 用 YAML 块标量写 description，我方两套解析器都读成字面量 `\">-\"` ⇒ 技能描述静默退化（装进来的技能描述全是符号）。⇒ 验收：① 两套解析器都支持 `>` / `>-` / `|` / `|-` ② 夹具：同一份 frontmatter 的 description 解析结果等于块内容 ③ 变异门：把块标量支持摘掉 ⇒ 测试红。"
+
+- id: neobot-readiness-parity-gate
+  title: 技能/插件**加权就绪度分**没有门（对标 replica-skill 的 features.csv 口径）
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 2.4；工具已存在（字节级审计/恢复兜底；本轮实测编辑工具读路径会间歇性掩码非 ASCII ⇒ 回写即落盘损坏）。
-    ⇒ 验收：故意损坏一个文件 ⇒ 门红；**新门必须先证明自己会失败**（配 `--selftest` 死/活两态夹具）。
+  evidence: "2026-10-21 对标 `Jakeschincariol/replica-skill` 的 `features.csv` 加权对等分（must=3/should=2/could=1，partial=0.5，skip 与 original=no 排除，最弱区域优先；`--fail-under` 退出码）。我方无此口径 ⇒ 无法回答「这个技能/插件与目标形态差多远」。⚠️ 落点待定：`nt_capability_canary` / `nt-core-capability-tree` 是**他窗在途 WIP**，本条不碰它们，等收口后再选落点。⇒ 验收：① 一份加权表 + 一个纯函数算分（可单测）② `--fail-under` 非 0 时进程退出码非 0 ③ 自证：摘掉一个 must ⇒ 分数下降。"
+
+- id: neobot-shuttle-mcp-optional
+  title: shuttle-mcp 可当**被测 stdio MCP server**（条件性，不接其部署能力）
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 吸收 `shuttle-hq/shuttle`（Apache-2.0，记录 ABSORPTION-SHUTTLE-2026-10-21.md）：`mcp/` = `shuttle-mcp` v0.57.2，`rmcp` features `[\"server\",\"transport-io\",\"macros\"]`，`lib.rs` 里 `serve(stdio())` ⇒ **stdio MCP server**；工具面 deploy/deployment_list/deployment_status/logs/project_status/project_list/project_create（raw 读到 80 行）。主体域不同（托管部署平台）⇒ **不吸收**。⇒ 条件性用途：拿它当**被测 server** 验我方 client 的 image 块/结构化返回。回访条件：需要外部 stdio server 夹具 + 有 Shuttle 账号/API key。"
+
+- id: neobot-genui-render-routing
+  title: GenUI 缺**选面路由层**（有渲染面，没有「按答案类型选渲染器」）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 对标 `CopilotKit/OpenIntelligentUI`（MIT，记录 ABSORPTION-OPENINTELLIGENTUI-2026-10-21.md）：它对每个用户消息做**一次类型化呈现决策**（Text/Table/柱线散点/流程图/计算器/地图），渲染器由**校验过的选择派生**（结构上排除矛盾对）；决策随 user message id 存 thread state，工具续跑复用；**决策失败 ⇒ 回合失败（可重试），不静默兜底假装决策过**。我方：`desktop-ui/parts/11-script-genui.html` 有渲染面，但**没有选面路由**（模型/工具直接产出）。⇒ 验收：① 5 类答案各一条 ⇒ 选中渲染器 id 唯一且固定（单测）② 非法类型 ⇒ 可重试错误，**不得**静默用默认渲染器 ③ 路由表是数据（一处定义），改表即改行为。"
+
+- id: neobot-genui-table-limits
+  title: GenUI 表格无硬约束（列数/行数/列宽一致性/provenance）
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 对标 OpenIntelligentUI 的 A2UI 表格目录（记录 §3）：最多 12 列 / 200 行；**拒绝列宽不一致的行**；必须带 provenance 标签；键盘可聚焦横向滚动。我方渲染器未见这些约束。⇒ 验收：① 13 列 / 201 行 ⇒ 拒绝并说明上限 ② 列宽不一致的行 ⇒ 拒绝（不是画歪）③ 缺 provenance ⇒ 拒绝 ④ 四条各一条断言。"
 
 - id: trade-d1-minor-columns
   title: 贸易 D1 金额整数化落库 —— 双写过渡（REAL 列旁加 *_minor INTEGER），⛔ 阻塞于 nt_trade_store.rs 他窗 WIP
