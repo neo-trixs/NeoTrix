@@ -27,7 +27,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::nt_cancel::StopToken;
@@ -498,6 +498,86 @@ pub fn serve_stdio(agent: Arc<AcpAgent>) {
     for worker in workers {
         let _ = worker.join();
     }
+}
+
+/// 默认 agent 装配（本地配置 ＋ 本地库）：真实现的标准装配口径。
+///
+/// 与 `neobot acp` 命令同律（`load_config` → `open_store`）；差别只有
+/// 插件装载不在这里做（`run_stdio` 里做一次，见该函数）。
+fn build_agent(cfg: crate::NeobotConfig) -> Result<Arc<AcpAgent>, NtBotError> {
+    // 先建数据目录再开库（新机器首轮没有 ~/.neobot，开库失败必须报「建目录」
+    // 而不是「打不开文件」—— 与 core 侧 `open_local_store` 同口径）。
+    std::fs::create_dir_all(&cfg.data_dir).map_err(|e| {
+        NtBotError::Store(format!(
+            "create data dir {}: {e}",
+            cfg.data_dir.display()
+        ))
+    })?;
+    let store = crate::open_store(&cfg)?;
+    Ok(Arc::new(AcpAgent::new(
+        Arc::new(Mutex::new(store)),
+        Arc::new(cfg),
+    )))
+}
+
+/// 进程级共享 agent：首次调用时装配，之后复用同一实例。
+///
+/// 用途：给「自己不持有 agent」的调用方提供真实现的入口 —— core 侧
+/// `nt_io_neocodex::acp::AcpServer` 薄适配转调本模块时用它。
+/// 同进程共享同一实例是硬要求：ACP 的 session/new 与后续请求必须落在
+/// 同一个 agent 上，否则会话状态断裂。
+static SHARED_AGENT: OnceLock<Result<Arc<AcpAgent>, String>> = OnceLock::new();
+
+/// 取进程级共享 agent（理由见 `SHARED_AGENT`）。
+///
+/// 失败口径：装配错误只发生一次（本地库打不开等），按 `NtBotError::Invalid`
+/// 报出，不静默回落成空 agent（空 agent 会把「没装上」伪装成「没有会话」）。
+pub fn shared_agent() -> Result<Arc<AcpAgent>, NtBotError> {
+    let slot = SHARED_AGENT.get_or_init(|| {
+        match crate::load_config().and_then(build_agent) {
+            Ok(agent) => Ok(agent),
+            Err(e) => Err(e.to_string()),
+        }
+    });
+    match slot {
+        Ok(agent) => Ok(Arc::clone(agent)),
+        Err(message) => Err(NtBotError::Invalid(message.clone())),
+    }
+}
+
+/// stdio 入口（零参）：默认 agent ＋ 插件装载。
+///
+/// 用途：给「自己不持有 agent」的调用方一个 ACP 服务器入口 —— core 侧
+/// `nt_io_neocodex::acp::AcpServer::run_stdio` 薄适配直接转调本函数
+/// ⇒ ACP stdio 服务器全仓只有这一处实现（能力重复门 acp-server 只记一个文件）。
+///
+/// 插件装载放在这里（进程级一次，不逐轮）：跑轮前必须装载插件表，否则
+/// 工具调用恒 miss。逐轮装载会整表替换并擦掉库消费者的程序化注册，
+/// 所以只在此处做一次。
+pub fn run_stdio() {
+    let cfg = match crate::load_config() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("[neotrix-acp] 读配置失败：{e}");
+            return;
+        }
+    };
+    match crate::nt_plugins::init_and_audit(&cfg.data_dir) {
+        Ok(gaps) => {
+            for gap in gaps {
+                eprintln!("[neotrix-acp] 插件契约缺口：{gap}");
+            }
+        }
+        Err(e) => eprintln!("[neotrix-acp] 插件目录未装载：{e}"),
+    }
+    let agent = match build_agent(cfg) {
+        Ok(agent) => agent,
+        Err(e) => {
+            eprintln!("[neotrix-acp] 默认 agent 装配失败：{e}");
+            return;
+        }
+    };
+    serve_stdio(agent);
 }
 
 #[cfg(test)]
