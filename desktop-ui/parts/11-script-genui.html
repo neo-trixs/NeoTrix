@@ -30,10 +30,124 @@ function genuiSection(title) {
   if (title) { const h = document.createElement("div"); h.className = "genui-h"; h.textContent = title; sec.appendChild(h); }
   return sec;
 }
+
+// ── 选面路由层（2026-10-21，对标 CopilotKit/OpenIntelligentUI 的 A2UI 口径）──
+// 「按答案类型选渲染器」：渲染器由**校验过的选择**派生 ⇒ 结构上排除矛盾对
+// （选了 table 却走图表渲染器）。决策失败 ⇒ 显式错误块（可重试），
+// ⛔ 不静默兜底假装决策过（不返回默认渲染器）。
+// @genui-routes-begin
+// 路由表 = 唯一真源（改表即改行为）。键 = 答案类型，值 = 渲染器 id。
+const GENUI_ROUTES = {
+  text: "chat",
+  table: "table",
+  bar: "chart",
+  line: "chart",
+  scatter: "chart",
+  distribution: "chart",
+  "part-to-whole": "chart",
+  trend: "chart",
+  flowchart: "diagram",
+  diagram: "diagram",
+  sequence: "diagram",
+  calculator: "calculator",
+  map: "map",
+  itinerary: "map",
+};
+// @genui-routes-end
+
+// 选面路由（纯函数）：答案类型 → 渲染器 id。
+// 大小写/空白归一化；未登记的类型 ⇒ 抛错（调用方显式画错误块，可重试）。
+function genuiRoute(answerType) {
+  const raw = String(answerType == null ? "" : answerType);
+  const key = raw.trim().toLowerCase();
+  const renderer = Object.prototype.hasOwnProperty.call(GENUI_ROUTES, key) ? GENUI_ROUTES[key] : null;
+  if (!renderer) throw new Error("genui_route_unknown:" + (key || raw.trim() || "(空类型)"));
+  return renderer;
+}
+
+// 路由 id → 渲染器（一一对应 ⇒ 选了 table 就走表格面，不走图表面）。
+const GENUI_RENDERERS = {
+  chat: genuiRenderChat,
+  table: genuiRenderTable,
+  chart: genuiRenderChart,
+  diagram: genuiRenderDiagram,
+  calculator: genuiRenderCalculator,
+  map: genuiRenderMap,
+};
+
+// 单块路由决策：有 spec.answerType 才路由；没有 ⇒ 不路由（向后兼容，既有块形态不变）。
+function genuiRouteBlock(b) {
+  const spec = b && b.spec;
+  if (!spec || typeof spec !== "object") return { ok: true, renderer: null };
+  const at = spec.answerType;
+  if (at == null || String(at).trim() === "") return { ok: true, renderer: null };
+  try {
+    return { ok: true, renderer: genuiRoute(at) };
+  } catch (e) {
+    return { ok: false, renderer: null, error: (e && e.message) || String(e) };
+  }
+}
+
+// ── 表格硬约束（A2UI 口径：≤12 列 / ≤200 行 / 拒绝列宽不一致 / 必须 provenance）──
+// @genui-limits-begin
+// 上限常量 = 唯一真源（错误文案也引用它 ⇒ 文案里的数字不会与判据漂移）。
+const GENUI_TABLE_MAX_COLS = 12;
+const GENUI_TABLE_MAX_ROWS = 200;
+// @genui-limits-end
+
+// 表格校验（纯函数）：{ok:true} 或 {ok:false, reason}。
+// 拒绝 ⇒ 不画（宁可显式报错，也不画歪 / 画半张表）。
+function genuiValidateTable(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const columns = Array.isArray(s.columns) ? s.columns : null;
+  const rows = Array.isArray(s.rows) ? s.rows : null;
+  if (!columns) return { ok: false, reason: "spec 缺 columns（表头）" };
+  if (!rows) return { ok: false, reason: "spec 缺 rows" };
+  if (columns.length > GENUI_TABLE_MAX_COLS) {
+    return { ok: false, reason: "列数 " + columns.length + " 超过上限 " + GENUI_TABLE_MAX_COLS + " 列" };
+  }
+  if (rows.length > GENUI_TABLE_MAX_ROWS) {
+    return { ok: false, reason: "行数 " + rows.length + " 超过上限 " + GENUI_TABLE_MAX_ROWS + " 行" };
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const n = Array.isArray(r) ? r.length : (r && typeof r === "object" ? Object.keys(r).length : -1);
+    if (n !== columns.length) {
+      return { ok: false, reason: "第 " + (i + 1) + " 行有 " + n + " 个单元格，与表头 " + columns.length + " 列不一致（不画歪）" };
+    }
+  }
+  if (!s.provenance) { return { ok: false, reason: "缺 provenance：表格必须带来源标签" }; }
+  return { ok: true };
+}
+
+// 显式错误块：路由 / 校验失败时画这个（⛔ 不得画成正常内容）。
+function genuiErrorBlock(title, detail) {
+  const sec = genuiSection(title);
+  const box = document.createElement("div"); box.className = "genui-card";
+  const p = el("p", String(detail || ""));
+  p.className = "genui-text";
+  box.appendChild(p);
+  const hint = el("p", "可重试：错误已显式暴露，没有默认画成正常内容。");
+  hint.className = "genui-note";
+  box.appendChild(hint);
+  sec.appendChild(box);
+  return sec;
+}
+
 function renderGenuiBlocks(root, blocks) {
   root.replaceChildren();
   if (!blocks.length) { root.appendChild(el("p", "暂无需要展示的内容。")); return; }
   for (const b of blocks) {
+    // 选面路由：spec.answerType 存在 ⇒ 先路由；路由失败 ⇒ 显式错误块（可重试），
+    // 不画该块的正常内容（⛔ 不静默兜底）。
+    const route = genuiRouteBlock(b);
+    if (!route.ok) { root.appendChild(genuiErrorBlock("选面路由失败（可重试）", route.error)); continue; }
+    if (route.renderer) {
+      const node = genuiRenderRouted(route.renderer, b.spec);
+      if (node) root.appendChild(node);
+      continue;
+    }
+    // 无 answerType ⇒ 既有 kind 分派（向后兼容）。
     // 未知 kind：跳过（宽容后端加块，不画未知块）。
     const sec =
       b.kind === "approvals" ? genuiApprovals(b) :
@@ -189,6 +303,204 @@ function genuiOpenUi(b) {
   const node = openuiNode(b.spec);
   if (node) sec.appendChild(node);
   return sec;
+}
+
+// ── 选面渲染器（路由 id → 渲染面）：各面只画自己这一类数据 ──────────
+// 数据缺失 ⇒ 显式错误块（不画空壳，不假装渲染成功）。
+function genuiRenderRouted(renderer, spec) {
+  const fn = GENUI_RENDERERS[renderer];
+  if (!fn) return genuiErrorBlock("渲染器缺失（可重试）", "路由给出未知渲染器：" + renderer);
+  return fn(spec);
+}
+
+function genuiRenderChat(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const text = String(s.text != null ? s.text : (s.content != null ? s.content : ""));
+  if (!text.trim()) return genuiErrorBlock("文本未渲染（可重试）", "spec 缺少 text");
+  const sec = genuiSection(s.title || "回答");
+  const p = el("p", text); p.className = "genui-text";
+  sec.appendChild(p);
+  if (s.provenance) {
+    const n = el("p", "来源：" + s.provenance); n.className = "genui-note";
+    sec.appendChild(n);
+  }
+  return sec;
+}
+
+function genuiRenderTable(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const v = genuiValidateTable(s);
+  if (!v.ok) return genuiErrorBlock("表格未渲染（可重试）", v.reason);
+  const sec = genuiSection(s.title || "表格");
+  const src = el("p", "来源：" + s.provenance); src.className = "genui-note";
+  sec.appendChild(src);
+  const tbl = document.createElement("table"); tbl.className = "genui-table";
+  if (s.title) tbl.appendChild(el("caption", String(s.title)));
+  const thead = document.createElement("thead");
+  const htr = document.createElement("tr");
+  for (const c of s.columns) htr.appendChild(el("th", String(c)));
+  thead.appendChild(htr);
+  tbl.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  for (const r of s.rows) {
+    const tr = document.createElement("tr");
+    const cells = Array.isArray(r) ? r : s.columns.map((c) => (r && typeof r === "object" ? r[c] : ""));
+    for (const cell of cells) tr.appendChild(el("td", String(cell == null ? "" : cell)));
+    tbody.appendChild(tr);
+  }
+  tbl.appendChild(tbody);
+  // 横向滚动容器可聚焦（A2UI：键盘可聚焦横向滚动）。
+  const wrap = document.createElement("div");
+  wrap.className = "genui-table-wrap";
+  wrap.setAttribute("tabindex", "0");
+  wrap.style.overflowX = "auto";
+  wrap.appendChild(tbl);
+  sec.appendChild(wrap);
+  return sec;
+}
+
+function genuiRenderChart(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const series = Array.isArray(s.series) ? s.series : [];
+  if (!series.length) return genuiErrorBlock("图表未渲染（可重试）", "spec 缺少 series");
+  const sec = genuiSection(s.title || "图表");
+  const box = document.createElement("div"); box.className = "genui-col";
+  const max = series.reduce((m, p) => Math.max(m, Math.abs(Number(p && p.value) || 0)), 0) || 1;
+  for (const p of series) {
+    const row = document.createElement("div"); row.className = "genui-chart-row";
+    const lb = el("span", String((p && p.label) || "")); lb.className = "genui-chart-label";
+    const track = document.createElement("div"); track.className = "genui-bar";
+    const fill = document.createElement("i");
+    fill.style.width = Math.min(100, Math.round((Math.abs(Number(p && p.value) || 0) / max) * 100)) + "%";
+    track.appendChild(fill);
+    const val = el("span", String((p && p.value) != null ? p.value : "")); val.className = "genui-chart-val";
+    row.appendChild(lb); row.appendChild(track); row.appendChild(val);
+    box.appendChild(row);
+  }
+  sec.appendChild(box);
+  return sec;
+}
+
+function genuiRenderDiagram(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const nodes = Array.isArray(s.nodes) ? s.nodes : [];
+  if (!nodes.length) return genuiErrorBlock("图示未渲染（可重试）", "spec 缺少 nodes");
+  const sec = genuiSection(s.title || "图示");
+  const ul = document.createElement("ul"); ul.className = "genui-steps";
+  for (const n of nodes) {
+    const li = document.createElement("li"); li.className = "step-item";
+    const head = document.createElement("div"); head.className = "row";
+    head.appendChild(el("span", String((n && n.id) || "")));
+    head.appendChild(el("span", String((n && n.label) || "")));
+    li.appendChild(head);
+    ul.appendChild(li);
+  }
+  sec.appendChild(ul);
+  const edges = Array.isArray(s.edges) ? s.edges : [];
+  if (edges.length) {
+    const line = edges.map((e) => String((e && e.from) || "") + "→" + String((e && e.to) || "")).join("、");
+    const p = el("p", "连线：" + line); p.className = "genui-note";
+    sec.appendChild(p);
+  }
+  return sec;
+}
+
+function genuiRenderCalculator(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const expr = String(s.expression != null ? s.expression : (s.expr != null ? s.expr : ""));
+  if (!expr.trim()) return genuiErrorBlock("计算未渲染（可重试）", "spec 缺少 expression");
+  const sec = genuiSection(s.title || "计算");
+  const p = el("p", expr); p.className = "genui-text";
+  sec.appendChild(p);
+  const value = genuiCalc(expr);
+  if (value === null) {
+    const warn = el("p", "表达式无法安全求值（只认数字与 + - * / ( )）"); warn.className = "genui-note";
+    sec.appendChild(warn);
+  } else {
+    const r = el("p", "= " + String(value)); r.className = "genui-text";
+    sec.appendChild(r);
+  }
+  return sec;
+}
+
+function genuiRenderMap(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const lat = Number(s.lat), lng = Number(s.lng);
+  const hasPoint = Number.isFinite(lat) && Number.isFinite(lng);
+  const places = Array.isArray(s.places) ? s.places : [];
+  if (!hasPoint && !places.length) {
+    return genuiErrorBlock("地图未渲染（可重试）", "spec 缺少 lat/lng 与 places");
+  }
+  const sec = genuiSection(s.title || "地图");
+  const p = el("p", "桌面面板不画地图"
+    + (hasPoint ? "（" + lat.toFixed(3) + ", " + lng.toFixed(3) + "）" : ""));
+  p.className = "genui-text";
+  sec.appendChild(p);
+  for (const pl of places) {
+    const row = document.createElement("div"); row.className = "genui-form-row";
+    row.appendChild(el("span", String((pl && pl.name) || "")));
+    row.appendChild(el("span", String((pl && pl.note) || "")));
+    sec.appendChild(row);
+  }
+  return sec;
+}
+
+// 算式求值（⛔ 不用 eval / Function）：只认数字与 + - * / ( )；任何别的字符 ⇒ null。
+function genuiCalc(src) {
+  const s = String(src || "");
+  let i = 0;
+  function skip() { while (i < s.length && /\s/.test(s[i])) i++; }
+  function number() {
+    skip();
+    const start = i;
+    while (i < s.length && s[i] >= "0" && s[i] <= "9") i++;
+    if (i < s.length && s[i] === ".") {
+      i++;
+      while (i < s.length && s[i] >= "0" && s[i] <= "9") i++;
+    }
+    if (i === start) return null;
+    const n = Number(s.slice(start, i));
+    return Number.isFinite(n) ? n : null;
+  }
+  function unary() {
+    skip();
+    if (s[i] === "(") {
+      i++;
+      const v = expr();
+      if (v === null) return null;
+      skip();
+      if (s[i] !== ")") return null;
+      i++;
+      return v;
+    }
+    if (s[i] === "-") { i++; const v = unary(); return v === null ? null : -v; }
+    if (s[i] === "+") { i++; return unary(); }
+    return number();
+  }
+  function term() {
+    let v = unary();
+    if (v === null) return null;
+    for (;;) {
+      skip();
+      if (s[i] === "*") { i++; const t = unary(); if (t === null) return null; v *= t; }
+      else if (s[i] === "/") { i++; const t = unary(); if (t === null || t === 0) return null; v /= t; }
+      else return v;
+    }
+  }
+  function expr() {
+    let v = term();
+    if (v === null) return null;
+    for (;;) {
+      skip();
+      if (s[i] === "+") { i++; const t = term(); if (t === null) return null; v += t; }
+      else if (s[i] === "-") { i++; const t = term(); if (t === null) return null; v -= t; }
+      else return v;
+    }
+  }
+  const v = expr();
+  if (v === null) return null;
+  skip();
+  return i === s.length ? v : null;
 }
 
 function genuiSteps(b) {
