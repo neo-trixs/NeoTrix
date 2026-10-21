@@ -326,6 +326,20 @@ jobs:
         run: python3 plugins/scripts/ops/nt_kernel_surface_audit.py --selftest
       - name: "Kernel-surface gate (K1 port set + anchor truth + pub-trait ratchet)"
         run: python3 plugins/scripts/ops/nt_kernel_surface_audit.py --strict
+      # ── 八条反射机制化门（2026-10-21 P9）────────────────────────────
+      # 八条反射从文字落成机器可查的判据 + 一道门。判读顺序同本 job 其他门：
+      # 先探针（证明门非空：8 条判据各配活/死两态 + 变异探针）再真判。
+      # 不注册进 gate-registry.tsv：该表当前只消费 check-*.sh；CI 显式跑
+      #    与 check_plugin_manifest.py 同口径，避免「加了行但没人跑」的假接线。
+      # 真判步当前**红**（8 条机器判据 7 条未过，缺口落在别窗在途文件上：
+      #    tests.rs 的精确值断言缺推导标注、nt_activation.rs 等）⇒ 本步先
+      #    continue-on-error，让缺口在 CI 日志里**可见**而不是被吞掉；
+      #    缺口清零后去掉 continue-on-error 改为阻断。
+      - name: "Reflex-mechanism selftest (8 criteria; dead/live fixtures must self-prove)"
+        run: python3 plugins/scripts/ops/nt_reflex_gate.py --selftest
+      - name: "Reflex-mechanism gate (8 reflection criteria; machine FAIL blocks once gaps close)"
+        continue-on-error: true
+        run: python3 plugins/scripts/ops/nt_reflex_gate.py
       # ── hooks 事件表一致性门（2026-10-20 裁决 F5）──────────────────────
       # 断言 HookEvent 枚举 == 已接线事件 + 留表白名单（设计 §D8.7 的 27 条留表），
       # 防「事件表悄悄变大」；10 个合成夹具（8 死态判红 / 2 活态判绿）自证会失败。
@@ -848,9 +862,9 @@ jobs:
     # 2026-10-21（裁决 A1 ①统一两条腿口径）：本 workflow 的 env **没有** `-D warnings`
     # ⇒ 这条 clippy 腿**不因 warning 失败**（只是「跑一下」）；而 `.github/workflows/lint.yml`
     # 在 workflow 级有 `RUSTFLAGS: -D warnings`（:11）⇒ 两条腿口径不一致（一个判红一个不判红）。
-    # ⇒ 此处补**job 级** `-D warnings`（⛔ 不动 workflow 级 env，免得影响本 workflow 的其它 job）。
+    # ⇒ 此处补**job 级** `-D warnings`（不动 workflow 级 env，免得影响本 workflow 的其它 job）。
     # ⇒ 判据：`cargo clippy --no-deps -p neotrix --lib`（`-D warnings`）本地 rc=0（2026-10-21 实测）。
-    # ⛔ 其它 15 个 workspace crate 尚未纳入任何 clippy 腿（`--no-deps` ⇒ 依赖 crate 不被 lint）
+    # 其它 15 个 workspace crate 尚未纳入任何 clippy 腿（`--no-deps` ⇒ 依赖 crate 不被 lint）
     # ⇒ 纳入顺序＝**先净身再入腿**（裁决 A1 ④，见 TODO `ci-clippy-leg-not-gating`）。
     runs-on: ${{ matrix.os }}
     strategy:

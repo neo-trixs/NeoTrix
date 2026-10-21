@@ -66,6 +66,7 @@ tool:nt-find	tool	plugins/scripts/ops/nt_find.py	python3 scripts/ops/nt_find.py 
 tool:nt-topology	tool	plugins/scripts/ops/nt_topology.py	python3 scripts/ops/nt_topology.py	—
 tool:nt-lock-audit	tool	plugins/scripts/ops/nt_lock_audit.py	python3 scripts/ops/nt_lock_audit.py	—
 tool:nt-web-access	tool	plugins/scripts/ops/nt_web_access.py	python3 scripts/ops/nt_web_access.py --url <URL>	—
+tool:nt-reflex-gate	tool	plugins/scripts/ops/nt_reflex_gate.py	python3 scripts/ops/nt_reflex_gate.py --selftest	—
 tool:nt-worktree-gate	tool	plugins/scripts/ops/nt_worktree_gate.sh	bash scripts/ops/nt_worktree_gate.sh check	—
 
 # ── 验证命令 ──────────────────────────────────────────────────────
