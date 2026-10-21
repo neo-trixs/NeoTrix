@@ -1,0 +1,9 @@
+{
+ "prompt": "name: skills",
+ "expect": [
+  ".neotrix/task-index.json",
+  "Purpose",
+  "Skill Categories",
+  "2026-09-29 清理：删 5 个目录"
+ ]
+}

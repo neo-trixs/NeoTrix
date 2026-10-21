@@ -1,0 +1,11 @@
+{
+ "prompt": "当用户一次性粘贴大量 URL 而非单个仓库时，走以下六步流水线（`scripts/` 已实现为可复用脚本）：",
+ "expect": [
+  ".neotrix/layer-map.json",
+  "plugins/scripts/ops/nt_zero_consumer_audit.py",
+  "plugins/scripts/ops/nt_skill_contract_audit.py",
+  "Description",
+  "Skill Type",
+  "Tags"
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "prompt": "name: architecture-auditor",
+ "expect": [
+  "工作流程",
+  "Phase 1: 代码库扫描 (每轮必做)",
+  "Phase 2: 外部排行榜 (每3轮必做)"
+ ]
+}

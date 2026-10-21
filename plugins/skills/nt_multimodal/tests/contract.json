@@ -1,0 +1,8 @@
+{
+ "prompt": "name: \"nt_multimodal\"",
+ "expect": [
+  "Discipline (from upstream SKILL.md, enforced here)",
+  "Grounding (坐标定位) — 两条路，别自己编框",
+  "Tools"
+ ]
+}

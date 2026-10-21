@@ -1,0 +1,9 @@
+{
+ "prompt": "name: self-health",
+ "expect": [
+  ".neotrix/knowledge.db",
+  "背景:现有机制与缺口",
+  "六维健康检查 (MUST run 每次会话收尾或用户请求)",
+  "D1 编译健康"
+ ]
+}

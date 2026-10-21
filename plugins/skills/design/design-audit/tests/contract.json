@@ -1,0 +1,9 @@
+{
+ "prompt": "## When to Use",
+ "expect": [
+  "plugins/skills/dev-tools/real-window-probe/SKILL.md",
+  "Purpose",
+  "When to Use",
+  "11-Dimension Audit"
+ ]
+}

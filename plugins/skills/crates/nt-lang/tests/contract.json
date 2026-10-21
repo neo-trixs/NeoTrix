@@ -1,0 +1,9 @@
+{
+ "prompt": "name: nt-lang",
+ "expect": [
+  "docs/plans/2026-09-20-nt-lang-evolution-roadmap.md",
+  "Purpose",
+  "Trigger Words",
+  "Content"
+ ]
+}

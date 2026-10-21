@@ -1,0 +1,9 @@
+{
+ "prompt": "name: nt-locate",
+ "expect": [
+  "plugins/scripts/ops/nt_locate.py",
+  "工具",
+  "三层定位（索引优先，grep 兜底）",
+  "微操作闭环"
+ ]
+}

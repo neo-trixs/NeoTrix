@@ -1,0 +1,10 @@
+{
+ "prompt": "name: git-hook",
+ "expect": [
+  "plugins/scripts/pre-commit-naming-check.sh",
+  "plugins/scripts/ops/nt_molt.py",
+  "Purpose",
+  "Trigger Words",
+  "Workflow"
+ ]
+}

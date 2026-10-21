@@ -1,0 +1,8 @@
+{
+ "prompt": "name: deployment",
+ "expect": [
+  "CI/CD Pipeline Stages",
+  "Docker Best Practices",
+  "Multi-Stage Build"
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "prompt": "name: recursive-harness",
+ "expect": [
+  "plugins/scripts/ops/nt_harness.py",
+  "plugins/skills/index.json",
+  ".neotrix/harness/neotrix-surface.json",
+  "0. 何时用 / 何时不用",
+  "1. 优化面：只动 harness，不动裁判",
+  "2. 两个递归"
+ ]
+}

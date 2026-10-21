@@ -1,0 +1,11 @@
+{
+ "prompt": "name: \"code-review-dual-axis\"",
+ "expect": [
+  "docs/standards/NEOTRIX-STD-1.0.md",
+  ".neotrix/layer-map.json",
+  "plugins/skills/dev-tools/real-window-probe/SKILL.md",
+  "两轴（缺一不可）",
+  "流程",
+  "判据（Dead / Live）"
+ ]
+}

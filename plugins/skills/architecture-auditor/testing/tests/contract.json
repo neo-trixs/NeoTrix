@@ -1,0 +1,8 @@
+{
+ "prompt": "- **Use cases**: Parsers, serializers, data transformations, algorithms",
+ "expect": [
+  "Testing Pyramid",
+  "Test Categories",
+  "Unit Tests"
+ ]
+}

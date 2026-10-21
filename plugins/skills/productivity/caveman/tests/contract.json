@@ -1,0 +1,8 @@
+{
+ "prompt": "## When To Use",
+ "expect": [
+  "Rules",
+  "Strip All Filler",
+  "Keep Every Signal"
+ ]
+}

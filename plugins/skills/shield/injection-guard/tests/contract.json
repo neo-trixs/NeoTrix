@@ -1,0 +1,9 @@
+{
+ "prompt": "name: \"injection-guard\"",
+ "expect": [
+  "docs/standards/NEOTRIX-STD-1.0.md",
+  "When",
+  "四条原则",
+  "NeoTrix 注入点图谱（含本地事故实证）"
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "prompt": "name: self-iteration-agent",
+ "expect": [
+  "工作流引擎",
+  "外部仓库吸收协议",
+  "Phase 0: 前置检查"
+ ]
+}

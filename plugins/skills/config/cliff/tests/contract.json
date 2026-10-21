@@ -1,0 +1,8 @@
+{
+ "prompt": "name: cliff",
+ "expect": [
+  "Purpose",
+  "Trigger Words",
+  "File"
+ ]
+}

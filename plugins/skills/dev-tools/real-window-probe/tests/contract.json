@@ -1,0 +1,11 @@
+{
+ "prompt": "name: real-window-probe",
+ "expect": [
+  "plugins/scripts/ops/nt_cdp_exec.py",
+  "plugins/scripts/ops/nt_chrome_real.py",
+  "docs/sessions/2026-10/handoff-cdp-wiring-2026-10-17.md",
+  "docs/architecture/absorption/ABSORPTION-YOMADO-2026-10-19.md",
+  "Purpose",
+  "⛔ 浏览器纪律（2026-10-21 用户三次指出，已固化为默认口径）"
+ ]
+}

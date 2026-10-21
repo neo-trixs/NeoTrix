@@ -1,0 +1,9 @@
+{
+ "prompt": "name: project-map",
+ "expect": [
+  "plugins/skills/dev-tools/project-map/map-project.sh",
+  "Purpose",
+  "Trigger Words",
+  "Generated Files"
+ ]
+}

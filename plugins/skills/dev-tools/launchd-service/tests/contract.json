@@ -1,0 +1,8 @@
+{
+ "prompt": "name: launchd-service",
+ "expect": [
+  "Purpose",
+  "Trigger Words",
+  "Workflow"
+ ]
+}

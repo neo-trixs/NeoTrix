@@ -1,0 +1,10 @@
+{
+ "prompt": "name: dev-tools",
+ "expect": [
+  "plugins/skills/dev-tools/real-window-probe/winlist.swift",
+  "plugins/skills/dev-tools/real-window-probe/raise-click.sh",
+  "Purpose",
+  "Available Skills",
+  "Quick Reference"
+ ]
+}

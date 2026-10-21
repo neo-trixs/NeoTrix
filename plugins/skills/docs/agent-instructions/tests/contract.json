@@ -1,0 +1,9 @@
+{
+ "prompt": "name: agent-instructions",
+ "expect": [
+  "plugins/skills/index.json",
+  "Purpose",
+  "Trigger Words",
+  "Content"
+ ]
+}

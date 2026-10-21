@@ -1,0 +1,8 @@
+{
+ "prompt": "name: architecture",
+ "expect": [
+  "Purpose",
+  "Trigger Words",
+  "Content"
+ ]
+}

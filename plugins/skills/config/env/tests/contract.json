@@ -1,0 +1,8 @@
+{
+ "prompt": "name: env",
+ "expect": [
+  "Purpose",
+  "Trigger Words",
+  "File"
+ ]
+}

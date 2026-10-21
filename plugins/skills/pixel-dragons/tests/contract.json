@@ -1,0 +1,9 @@
+{
+ "prompt": "name: pixel-dragons",
+ "expect": [
+  "plugins/skills/pixel-dragons/draw_dragons.py",
+  "用途",
+  "资产",
+  "复现"
+ ]
+}

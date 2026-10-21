@@ -1,0 +1,8 @@
+{
+ "prompt": "name: changelog",
+ "expect": [
+  "Purpose",
+  "Trigger Words",
+  "Content"
+ ]
+}

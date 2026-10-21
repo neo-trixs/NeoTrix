@@ -1,0 +1,8 @@
+{
+ "prompt": "name: documentation",
+ "expect": [
+  "Documentation Types",
+  "1. API Documentation",
+  "2. Architecture Decision Records (ADRs)"
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "prompt": "name: conversation-as-os",
+ "expect": [
+  "Description",
+  "Skill Type",
+  "Tags"
+ ]
+}

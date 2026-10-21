@@ -1,0 +1,9 @@
+{
+ "prompt": "name: development-rules",
+ "expect": [
+  "docs/standards/NEOTRIX-STD-1.0.md",
+  "Purpose",
+  "Trigger Words",
+  "Content"
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "prompt": "name: adr",
+ "expect": [
+  "Purpose",
+  "Trigger Words",
+  "Content"
+ ]
+}

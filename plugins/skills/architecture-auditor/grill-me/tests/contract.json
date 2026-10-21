@@ -1,0 +1,8 @@
+{
+ "prompt": "name: \"grill-me\"",
+ "expect": [
+  "Process",
+  "1. Purpose",
+  "2. Constraints"
+ ]
+}
