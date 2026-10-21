@@ -16,15 +16,18 @@
 //!
 //! 不是：容器、不是 OS 级沙箱、不是 namespace/seccomp 隔离。装在用户机器上的
 //! 工具仍然可以：
-//! - 用 bash 里的**绝对路径**访问工作区外的任何文件（命令面不在路径牢笼内，
-//!   牢笼只管工具的路径参数）；
+//! - 用**词法**判定挡不住的形态碰宿主（变量展开 `$HOME/...`、命令替换
+//!   `$(pwd)`、`cd` 之后的相对路径、选项值里的路径 `--file=/etc/passwd`）——
+//!   命令面已补一道词法判定（`command_escapes_workspace`），它挡的是
+//!   「模型把路径直接写野」这一类常见形态，不承诺挡住蓄意绕过；
 //! - 起后台进程、改系统设置、访问网络；
 //! - 在「判定」与「使用」之间做符号链接竞态（TOCTOU）替换路径。
 //!
 //! ## 回访条件（缺口何时必须补）
 //!
 //! 出现下面任一需求时，本层不够，必须升级到容器或 OS 级沙箱：
-//! - 需要「连 bash 也不能越界」（本层做不到：命令面不受路径牢笼约束）；
+//! - 需要「连 bash 也不能越界」（本层做不到：命令面只有**词法**判定，变量
+//!   展开、命令替换、选项值里的路径都看不见）；
 //! - 需要「装第三方 MCP server，但不许它碰宿主文件系统」（MCP server 是
 //!   独立进程，不走本模块的环境洗白）；
 //! - 需要可审计的「这次执行碰过哪些 inode」（本层只判路径，不追踪访问）。
@@ -41,9 +44,13 @@
 //! - 本模块：**真实路径**判定（解析软链接后是否仍在工作区内）。
 //!
 //! 前两道挡不住「工作区里的软链接指向工作区外」——本模块挡的正是这一种。
+//!
+//! 命令面（bash 命令字符串）此前**一道都没有**：`cat /etc/passwd` 能直接读
+//! 宿主文件。本模块的 `command_escapes_workspace` 补的就是这一段 —— 判定
+//! 仍是词法的（绝对路径 / 上跳 / `~`），边界写在函数文档的「已知漏判」里。
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// 目标是否落在工作区内（按**真实路径**判定）。
 ///
@@ -155,9 +162,224 @@ fn absolute(path: &Path) -> PathBuf {
     }
 }
 
+// ---------------------------------------------------------------------------
+// 命令面（bash 命令字符串里自带的路径）
+// ---------------------------------------------------------------------------
+
+/// 命令面的路径牢笼：命令字符串里自带的路径越界 ⇒ 逃逸。
+///
+/// 与 `jail_ok` 的分工：`jail_ok` 判「**工具给的路径参数**」（read/write/edit
+/// 的 `path`）落在不落在工作区内；本函数判「**命令里自己写的路径**」——
+/// 命令面此前完全不受约束（`cat /etc/passwd` 能直接读宿主文件）。
+///
+/// 判定口径（**误报要低**）：
+/// - **绝对路径**（`/etc/passwd`、`/tmp/x`）：落在工作区外即逃逸；落在工作区
+///   内的绝对路径放行（按**真实路径**比，软链接现形）；
+/// - **上跳**（`../b`）：以工作区根为基准解析，越过根即逃逸；`a/../b`
+///   （解析后仍在区内）放行；
+/// - **`~` 开头**：家目录 ⇒ 逃逸（**一律**逃逸：即使工作区根恰好就是家目录，
+///   也照样判逃逸 —— 保守取向，误报比漏判便宜）；
+/// - 放行：工作区内的相对路径、无路径参数的命令（`ls`、`echo`）。
+///
+/// 已知漏判（诚实边界 —— 本层不是沙箱）：
+/// - 选项的**值**（`--file=/etc/passwd`）本门不看（口径取舍：误报要低）；
+/// - `file://` 开头的 URL 也被放行（它指本地文件 ⇒ 这是一条真漏判）；
+/// - 变量展开（`$HOME/...`）、命令替换（`$(pwd)`）、`cd` 之后的相对路径、
+///   引号内的分隔文本（`sed 's|/a|/b|'`）都不解析；
+/// - 判定是**词法**的：挡不住符号链接竞态（TOCTOU），也挡不住刻意绕过
+///   （把路径拆成变量、用解释器再拼）。
+pub fn command_escapes_workspace(command: &str, workspace: &Path) -> Option<String> {
+    let root = absolute(workspace);
+    for token in shell_words(command) {
+        if let Some(reason) = token_escapes_workspace(&token, &root) {
+            return Some(reason);
+        }
+    }
+    None
+}
+
+/// 单个词（token）的路径判定：越界则给出**可读的理由**。
+///
+/// 顺序有意：先放掉「明确不是路径」的形态（选项、URL），再看路径形态 ——
+/// 这样 `grep -r "http://x" .` 这类命令不会被误判。
+fn token_escapes_workspace(token: &str, root: &Path) -> Option<String> {
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    // 选项（`-x` / `--flag=value`）：一律不当路径（误报要低；代价见「已知漏判」）。
+    if trimmed.starts_with('-') {
+        return None;
+    }
+    // URL（含 `://`）：不是文件系统路径。
+    if trimmed.contains("://") {
+        return None;
+    }
+    // `~` 开头 ⇒ 家目录（展开到工作区外）。
+    if trimmed.starts_with('~') {
+        return Some(format!(
+            "command path '{trimmed}' expands to the home directory, which is outside \
+             the workspace root '{}': 被工作区边界挡住 —— 请改用工作区内的相对路径",
+            root.display()
+        ));
+    }
+    // 绝对路径：词法归一后按**真实路径**比（软链接现形）。
+    if trimmed.starts_with('/') {
+        let resolved = resolve_absolute(trimmed);
+        if jail_ok(root, &resolved) {
+            return None;
+        }
+        return Some(escape_reason(trimmed, &resolved, root));
+    }
+    // 相对路径：挂到工作区根上解析；`..` 越过根 ⇒ 逃逸。
+    let Some(resolved) = resolve_relative(root, trimmed) else {
+        return Some(format!(
+            "command path '{trimmed}' climbs out of the workspace root '{}': \
+             被工作区边界挡住 —— 请改用工作区内的相对路径",
+            root.display()
+        ));
+    };
+    if jail_ok(root, &resolved) {
+        return None;
+    }
+    Some(escape_reason(trimmed, &resolved, root))
+}
+
+/// 越界理由（诚实文案）：点名**哪条路径**越界、**工作区根**在哪。
+fn escape_reason(token: &str, resolved: &Path, root: &Path) -> String {
+    format!(
+        "command path '{token}' resolves to '{}', which is outside the workspace root '{}': \
+         被工作区边界挡住（不是「文件不存在」）—— 请改用工作区内的相对路径",
+        resolved.display(),
+        root.display()
+    )
+}
+
+/// 极简 shell 分词（**不是**完整 shell 解析器）。
+///
+/// 规则：
+/// - 空白分隔；单/双引号与反斜杠转义被**脱壳**（引号内的内容照旧参与判定 ——
+///   `cat "/etc/passwd"` 必须能判出）；
+/// - `>` `<` `&` 是 shell 的**控制符**，当分隔符处理（`echo x>/tmp/f` ⇒ 拆成
+///   `echo`、`x`、`/tmp/f` 三个词 ⇒ 重定向目标照样能被看到）。
+fn shell_words(command: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some('\'') => {
+                if c == '\'' {
+                    quote = None;
+                } else {
+                    cur.push(c);
+                }
+            }
+            Some('"') => match c {
+                '"' => quote = None,
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        if next == '"' || next == '\\' {
+                            cur.push(next);
+                        } else {
+                            cur.push('\\');
+                            cur.push(next);
+                        }
+                    }
+                }
+                _ => cur.push(c),
+            },
+            // quote 只可能被赋成单引号或双引号（见下面 None 分支），
+            // 其余取值按字面字符处理：这一臂让 match 穷尽，编译得过。
+            Some(_) => cur.push(c),
+            None => match c {
+                '\'' | '"' => {
+                    quote = Some(c);
+                    started = true;
+                }
+                '\\' => {
+                    started = true;
+                    if let Some(next) = chars.next() {
+                        cur.push(next);
+                    }
+                }
+                '>' | '<' | '&' => {
+                    if started {
+                        out.push(std::mem::take(&mut cur));
+                        started = false;
+                    }
+                }
+                c if c.is_whitespace() => {
+                    if started {
+                        out.push(std::mem::take(&mut cur));
+                        started = false;
+                    }
+                }
+                _ => {
+                    started = true;
+                    cur.push(c);
+                }
+            },
+        }
+    }
+    if started {
+        out.push(cur);
+    }
+    out
+}
+
+/// 绝对路径的**词法**归一：消掉 `.` 与 `..`（`..` 越过根时停在根）。
+fn resolve_absolute(raw: &str) -> PathBuf {
+    let mut comps: Vec<OsString> = Vec::new();
+    for part in raw.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                comps.pop();
+            }
+            other => comps.push(OsString::from(other)),
+        }
+    }
+    let mut out = PathBuf::from("/");
+    for comp in comps {
+        out.push(comp);
+    }
+    out
+}
+
+/// 相对路径以工作区根为基准的**词法**解析；`..` 越过根 ⇒ `None`（逃逸）。
+fn resolve_relative(root: &Path, raw: &str) -> Option<PathBuf> {
+    let mut comps: Vec<OsString> = Vec::new();
+    for comp in root.components() {
+        if let Component::Normal(name) = comp {
+            comps.push(name.to_os_string());
+        }
+    }
+    let base_len = comps.len();
+    for part in raw.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if comps.len() <= base_len {
+                    return None;
+                }
+                comps.pop();
+            }
+            other => comps.push(OsString::from(other)),
+        }
+    }
+    let mut out = PathBuf::from("/");
+    for comp in comps {
+        out.push(comp);
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{jail_ok, jail_violation_reason, scrubbed_env};
+    use super::{command_escapes_workspace, jail_ok, jail_violation_reason, scrubbed_env};
     use std::path::Path;
 
     fn workspace(tag: &str) -> std::path::PathBuf {
@@ -244,6 +466,140 @@ mod tests {
             tmp.as_deref(),
             Some(dir.join(".tmp").to_string_lossy().as_ref()),
             "TMPDIR 必须落在工作区内"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 命令面：命令里自带的路径越界 ⇒ 判逃逸。
+    ///
+    /// 变异点（已实测：摘掉后本测试变红）：
+    /// - 把 `token_escapes_workspace` 里的「绝对路径分支」摘掉（绝对路径一律
+    ///   放行）⇒ 本测试红（`cat /etc/passwd` 那条断言）。
+    /// - 把「相对路径分支」里 `resolve_relative` 的越界判定摘掉（上跳一律
+    ///   放行）⇒ 本测试红（`cp a ../b` 那条断言）。
+    /// - 把「家目录分支」摘掉（`~` 一律放行）⇒ 本测试红（`ls ~/x` 那条断言）。
+    #[test]
+    fn command_with_escaping_paths_is_refused() {
+        let dir = workspace("cmd-escape");
+        // 绝对路径（区外）：读宿主文件的老路。
+        assert!(
+            command_escapes_workspace("cat /etc/passwd", &dir).is_some(),
+            "命令里的区外绝对路径必须判逃逸"
+        );
+        // 重定向到区外：写宿主文件的老路。
+        assert!(
+            command_escapes_workspace("echo x > /tmp/f", &dir).is_some(),
+            "重定向到区外绝对路径必须判逃逸"
+        );
+        // 上跳出工作区。
+        assert!(
+            command_escapes_workspace("cp a ../b", &dir).is_some(),
+            "上跳路径必须判逃逸"
+        );
+        // 家目录（`~` 展开到工作区外）。
+        assert!(
+            command_escapes_workspace("ls ~/x", &dir).is_some(),
+            "家目录必须判逃逸"
+        );
+        // 用户家目录里的具体文件。
+        assert!(
+            command_escapes_workspace("cat /Users/neo/outside.txt", &dir).is_some(),
+            "区外的家目录文件必须判逃逸"
+        );
+        // 引号脱壳后仍要看得出是绝对路径（不能因为加了引号就放过）。
+        assert!(
+            command_escapes_workspace("cat \"/etc/passwd\"", &dir).is_some(),
+            "加引号的区外绝对路径必须判逃逸"
+        );
+        // 理由要**点名**越界的路径与工作区根（模型据此改用区内相对路径）。
+        let reason = command_escapes_workspace("cat /etc/passwd", &dir)
+            .unwrap_or_else(|| "缺少理由".to_owned());
+        assert!(reason.contains("/etc/passwd"), "{reason}");
+        assert!(reason.contains(&dir.display().to_string()), "{reason}");
+        assert!(reason.contains("工作区边界"), "{reason}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 命令面：区内路径与无路径命令 ⇒ 不判逃逸（误报要低）。
+    ///
+    /// 变异点（已实测：摘掉后本测试变红）：把「相对路径分支」里
+    /// `resolve_relative` 的越界判定摘掉（相对路径一律判逃逸）⇒ 本测试红
+    /// （`cat notes.md` 那条断言）。
+    ///
+    /// 说明：「选项放行」分支（`-la` 之类）本身**判别力为零** —— 选项形状的
+    /// token 既不是绝对路径、也爬不出工作区，摘掉它判定结果不变（实测摘掉
+    /// 后本测试仍绿）。它是防御性写法，不是本测试的承重结构。
+    #[test]
+    fn command_with_paths_inside_workspace_is_allowed() {
+        let dir = workspace("cmd-ok");
+        let file = dir.join("README.md");
+        std::fs::write(&file, b"# hi").expect("write");
+        // 工作区内的相对路径。
+        assert!(
+            command_escapes_workspace("cat notes.md", &dir).is_none(),
+            "区内相对路径不该被判逃逸"
+        );
+        // 工作区内的绝对路径。
+        let cmd = format!("cat {}", file.display());
+        assert!(
+            command_escapes_workspace(&cmd, &dir).is_none(),
+            "区内绝对路径不该被判逃逸：{cmd}"
+        );
+        // 仓库自身的路径（本机存在时才断言，避免把机器路径写死成硬依赖）。
+        let repo = Path::new("/Users/neo/Downloads/neotrix");
+        if repo.is_dir() {
+            let cmd = format!("cat {}/README.md", repo.display());
+            assert!(
+                command_escapes_workspace(&cmd, repo).is_none(),
+                "仓库目录内的绝对路径不该被判逃逸：{cmd}"
+            );
+        }
+        // 解析后仍在区内的上跳（`a/../b`）放行。
+        assert!(
+            command_escapes_workspace("cat a/../b.txt", &dir).is_none(),
+            "解析后仍在区内的上跳不该被判逃逸"
+        );
+        // 无路径参数的命令。
+        for cmd in ["ls", "ls -la", "echo hello world", "echo $HOME"] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_none(),
+                "无路径参数的命令不该被判逃逸：{cmd}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 命令面：常见「像路径但不是路径」的形态 ⇒ 不判逃逸。
+    ///
+    /// 变异点（已实测：摘掉后本测试变红）：把「相对路径分支」里
+    /// `resolve_relative` 的越界判定摘掉（相对路径一律判逃逸）⇒ 本测试红
+    /// （`grep -r "http://x" .` 那条断言）。
+    ///
+    /// 说明：「URL 放行」分支（含 `://` 就不是本地路径）本身**判别力为零** ——
+    /// URL 形状的 token 也不是绝对路径、同样爬不出工作区，摘掉它判定结果不变
+    /// （实测摘掉后本测试仍绿）。它是防御性写法，不是本测试的承重结构。
+    #[test]
+    fn command_shapes_that_look_like_paths_are_not_flagged() {
+        let dir = workspace("cmd-fp");
+        // grep 的参数是模式串，不是路径。
+        assert!(
+            command_escapes_workspace("grep -r \"http://x\" .", &dir).is_none(),
+            "URL 不该被判逃逸"
+        );
+        // sed 的行号参数不是路径。
+        assert!(
+            command_escapes_workspace("sed -n '1,2p' a.txt", &dir).is_none(),
+            "sed 的行号参数不该被判逃逸"
+        );
+        // 选项（含 `=`）不是路径。
+        assert!(
+            command_escapes_workspace("git commit -m \"msg\" --author=me", &dir).is_none(),
+            "选项不该被判逃逸"
+        );
+        // 管道与列表连接符不是路径。
+        assert!(
+            command_escapes_workspace("cat a.txt | grep b && echo done", &dir).is_none(),
+            "管道与连接符不该被判逃逸"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

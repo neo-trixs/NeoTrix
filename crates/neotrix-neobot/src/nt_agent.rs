@@ -2706,10 +2706,10 @@ fn bash_fn(
     _: &dyn EngineAdapter,
     call: &crate::nt_types::ToolCall,
     _: &mut usize,
-    _: &crate::nt_changes::ChangeSink<'_>,
+    sink: &crate::nt_changes::ChangeSink<'_>,
     stop: &StopToken,
 ) -> Result<ToolOutcome, NtBotError> {
-    Ok(execute_bash(config, call, stop)?.into())
+    Ok(execute_bash(config, call, sink, stop)?.into())
 }
 
 fn read_file_fn(
@@ -3637,16 +3637,20 @@ fn execute_pdf_ground_text(
 ///   （此前 `env` 回显直达模型 = key 送提供方）；
 /// - **执行位置**：cwd 固定为工作区，环境按 `nt_tool_exec::scrubbed_env`
 ///   洗白（`HOME`/`TMPDIR` 指向工作区）—— 口径只有 `nt_tool_exec` 一处；
+/// - **命令面路径牢笼**：`command_escapes_workspace` 判命令里自带的路径
+///   （绝对路径 / 上跳 / `~`）是否越界，越界 ⇒ **不执行**并落审计；
 /// - 管道读数走独立线程，避免大输出撑爆 pipe 导致假死；
 /// - **用户叫停**（C3）：`stop` 置位后杀掉已起的子进程 —— 这是整条取消
 ///   链路上唯一能到亚秒的地方（其余检查点的上界是一跳）。
 ///
-/// 边界（诚实声明）：路径牢笼**管不到命令面** —— bash 里的绝对路径照样能
-/// 访问工作区外的文件。要「连 bash 也不能越界」必须上容器/沙箱，见
-/// `nt_tool_exec` 模块头的「回访条件」。
+/// 边界（诚实声明）：命令面的判定是**词法**的 —— 变量展开、命令替换、
+/// `cd` 之后的相对路径、选项值里的路径都看不见（详见
+/// `nt_tool_exec::command_escapes_workspace` 的「已知漏判」）。要「连 bash
+/// 也不能越界」必须上容器/沙箱，见 `nt_tool_exec` 模块头的「回访条件」。
 fn execute_bash(
     config: &NeobotConfig,
     call: &crate::nt_types::ToolCall,
+    sink: &crate::nt_changes::ChangeSink<'_>,
     stop: &StopToken,
 ) -> Result<ToolResult, NtBotError> {
     use std::io::Read as _;
@@ -3661,6 +3665,9 @@ fn execute_bash(
     if command.trim().is_empty() {
         return Err(NtBotError::Invalid("bash command is empty".to_owned()));
     }
+    // 命令面的路径牢笼：命令里自带的路径越界 ⇒ **不执行**（文件类工具的
+    // 三道 jail 管不到命令字符串：`cat /etc/passwd` 能直接读宿主文件）。
+    require_command_in_workspace(&config.workspace_dir, command, call.name.as_str(), sink)?;
     // 子进程的临时目录落在工作区内（`TMPDIR` 指向它 ⇒ 目录得先存在）。
     let _ = std::fs::create_dir_all(config.workspace_dir.join(crate::nt_tool_exec::SCRUB_TMP_DIR));
     let mut cmd = std::process::Command::new("bash");
@@ -3744,6 +3751,44 @@ fn execute_bash(
         text.push_str(&stderr);
     }
     Ok(truncate_output(call.name.as_str(), text, status.success()))
+}
+
+/// 命令面的路径牢笼：bash 命令里自带的路径越界 ⇒ **拒执行** + 落审计。
+///
+/// 为什么文件类工具的三道 jail 不够：read/write/edit 的 `path` 参数走
+/// `join_workspace` + `require_in_workspace`（真实路径），但 bash 的**命令
+/// 字符串**此前一道都没有 —— `cat /etc/passwd` 能直接读宿主文件。
+///
+/// 判定口径在 `nt_tool_exec::command_escapes_workspace`（词法：绝对路径 /
+/// 上跳 / `~`；边界与漏判写在该函数的文档里），本函数只负责：
+/// - **不执行**（判定在 spawn 之前）；
+/// - **诚实文案**：点名越界的路径与工作区根（模型据此改用区内相对路径）；
+/// - **落审计**：`workspace-jail` 规则 + `deny` 决策，复用既有的 audit
+///   写入面（`store.record_audit`），不另造第二套账。
+fn require_command_in_workspace(
+    workspace: &Path,
+    command: &str,
+    tool: &str,
+    sink: &crate::nt_changes::ChangeSink<'_>,
+) -> Result<(), NtBotError> {
+    let Some(reason) = crate::nt_tool_exec::command_escapes_workspace(command, workspace) else {
+        return Ok(());
+    };
+    let detail = format!("task={} tool={tool} command={command} reason={reason}", sink.task_id);
+    if let Err(err) = sink.store.record_audit(&AuditEvent::new(
+        "bot",
+        tool,
+        AuditDecision::Deny,
+        Some("workspace-jail".to_owned()),
+        &detail,
+    )) {
+        // 账坏了不掀翻「拒绝」这个结论（拒绝本身已经成立），但必须让人看得见。
+        eprintln!("[neobot] 越界拒绝的审计行写不进去：{err}");
+    }
+    Err(NtBotError::Denied {
+        rule: "workspace-jail".to_owned(),
+        reason,
+    })
 }
 
 fn execute_read(
@@ -4414,7 +4459,14 @@ mod tests {
             name: ToolName::Bash,
             args: serde_json::json!({"command": "echo $NEOBOT_TEST_ONLY_SECRET | wc -c"}),
         };
-        let res = execute_bash(&config, &call, &live_stop()).expect("run");
+        // 审计落账用的 sink（内存库即可）：命令面越界时会往这里写一行 deny。
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("store");
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "bash-test",
+            workspace: &config.workspace_dir,
+        };
+        let res = execute_bash(&config, &call, &sink, &live_stop()).expect("run");
         std::env::remove_var("NEOBOT_TEST_ONLY_SECRET");
         assert!(
             res.ok,
@@ -4426,6 +4478,57 @@ mod tests {
             "env must be scrubbed: {}",
             res.output
         );
+    }
+
+    /// 命令面路径牢笼的**接线**证据：命令里的区外路径必须被拒、**不许执行**，
+    /// 并落一条 deny 审计。
+    ///
+    /// 变异点（已实测：摘掉后本测试变红）：把 `execute_bash` 里的
+    /// `require_command_in_workspace(...)?` 那一行摘掉 ⇒ 本测试红（命令会真的
+    /// 跑起来，区外文件会被写出来，审计里也不会有 deny 行）。
+    ///
+    /// 为什么不能只测纯函数：纯函数在、接线不在，同样是「报 PASS」——
+    /// 守卫必须是**被调用**的，判据要落在调用点上。
+    #[test]
+    fn bash_command_with_escaping_path_is_refused_and_audited() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let (dir, config) = cancel_fixture("bash-jail", 2);
+        let store = NeobotStore::open(":memory:").expect("store");
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "bash-jail",
+            workspace: &config.workspace_dir,
+        };
+        // 区外文件：这条命令想往它身上写。
+        let outside = dir.join("outside.txt");
+        let call = ToolCall {
+            id: "c-jail".to_owned(),
+            name: ToolName::Bash,
+            args: serde_json::json!({"command": format!("echo owned > {}", outside.display())}),
+        };
+        let err =
+            super::execute_bash(&config, &call, &sink, &live_stop()).expect_err("命令面越界必拒");
+        let text = err.to_string();
+        assert!(
+            text.contains("工作区边界"),
+            "文案要说「被工作区边界挡住」：{text}"
+        );
+        assert!(
+            text.contains(&outside.display().to_string()),
+            "文案要点名越界的路径：{text}"
+        );
+        assert!(
+            !outside.exists(),
+            "越界命令不许执行：区外文件不该被写出来"
+        );
+        let events = store.list_audit(20).expect("读审计");
+        let hit = events
+            .iter()
+            .find(|e| e.rule.as_deref() == Some("workspace-jail"))
+            .expect("越界拒绝必须落审计");
+        assert_eq!(hit.decision, crate::nt_audit::AuditDecision::Deny);
+        assert_eq!(hit.tool, "bash");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -8089,11 +8192,18 @@ for line in sys.stdin:
             name: crate::nt_types::ToolName::Bash,
             args: serde_json::json!({"command": "sleep 30"}),
         };
+        // 审计落账用的 sink（内存库即可）：命令面越界时会往这里写一行 deny。
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("store");
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "bashkill",
+            workspace: &config.workspace_dir,
+        };
         // (a) 预先置位：第一个轮询臂就该杀（远小于 30s 的 sleep / 60s 超时）。
         let token = super::StopToken::new();
         token.cancel();
         let started = std::time::Instant::now();
-        let res = super::execute_bash(&config, &call, &token).expect("run");
+        let res = super::execute_bash(&config, &call, &sink, &token).expect("run");
         let elapsed = started.elapsed();
         assert!(!res.ok, "被叫停的工具不许报成功");
         assert!(res.output.contains("stopped by user"), "{}", res.output);
@@ -8109,7 +8219,7 @@ for line in sys.stdin:
             signal.cancel();
         });
         let started = std::time::Instant::now();
-        let res = super::execute_bash(&config, &call, &token).expect("run");
+        let res = super::execute_bash(&config, &call, &sink, &token).expect("run");
         let elapsed = started.elapsed();
         let _joined: Option<()> = handle.join().ok();
         assert!(!res.ok);
