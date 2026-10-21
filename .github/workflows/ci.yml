@@ -269,6 +269,31 @@ jobs:
       - name: "Todo-molt gate (TODO.yml keeps only open items; done residue must molt out)"
         run: bash plugins/scripts/check-todo-molt.sh --strict
 
+      # ── 2026-10-21 新立四道门里的两道接进 CI（此前**没有任何 CI 腿调用**）──
+      # 立门审计实测：`grep -rl "check-<门名>" .github/workflows/` 命中 0
+      # ⇒ 「立了门但没人跑」＝ 门不存在（本仓同族教训已记）。
+      # 接哪两道、为什么不接另两道（裁决全文见
+      # docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md §26.6）：
+      #   · neocode-readout    接。纯 Python、平台无关、秒级；
+      #     干净检出 @HEAD 实测 rc=0（drift=0）⇒ CI 上是绿的。
+      #   · test-registration  接。纯 Python、平台无关、秒级；
+      #     干净检出 @HEAD 实测 rc=0（3025 文件／18608 处测试属性／0 发现）。
+      #   · clippy-baseline    暂不接。12 个已入腿 crate 的存量是 0 ⇒ CI 的
+      #     `cargo clippy -D warnings` 硬腿比棘轮门更严 ⇒ 边际价值小；且本门在
+      #     CI 上要真跑 cargo（慢），基线又是在 macOS 上录的 ⇒ 跨平台 lint 集合
+      #     差异会让它假红。待有 crate 带存量 lint 时再接（TODO 已记）。
+      #   · capability-duplication 不接。真仓 rc=1（acp-server 两处实现＝**真缺陷**）
+      #     ⇒ 接线即 CI 常红 ⇒ 先收敛再接（TODO cap-dup-acp-server-converge）。
+      # 判读顺序同本 job 惯例：**先探针（证明门非空）再门（真判）**。
+      - name: "Neocode-readout probe (synthetic fixtures: every drift direction must redden)"
+        run: bash plugins/scripts/check-neocode-readout.sh --selftest
+      - name: "Neocode-readout gate (four neocode domains' file/line/test counts vs baseline)"
+        run: bash plugins/scripts/check-neocode-readout.sh --strict
+      - name: "Dead-test-registration probe (synthetic fixtures: dead test forms must each redden)"
+        run: bash plugins/scripts/check-test-registration.sh --selftest
+      - name: "Dead-test-registration gate (a #[test] must actually reach the test manifest)"
+        run: bash plugins/scripts/check-test-registration.sh --strict
+
       # ── 记忆层两道门（2026-10-12，ADR-0006）────────────────────────────
       # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
       # 只跑门的话，「门是空的」与「仓是干净的」输出同样是绿。

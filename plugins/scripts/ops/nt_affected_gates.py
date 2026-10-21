@@ -97,6 +97,20 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
             "plugins/scripts/check-license.sh",
         ],
     ),
+    # neocode 读数面 —— 2026-10-21 立读数门（四个域的文件数/行数/测试数 vs 基线）。
+    # 刻意放在 core 规则**之前**：本文件的顺序即优先级（先命中先生效）⇒
+    # 若排在 core 之后，core 里的 neocode 改动会先命中 core 规则 ⇒ 这道门永远不被触发。
+    # 域清单唯一定义处＝读数门判据体的 DOMAINS（此处只列触发路径，不重复域语义）。
+    (
+        "neocode",
+        [
+            "crates/nt-neocode-rules/src/*",
+            "neotrix-core/src/l1_action/nt_io/nt_io_neocodex/*",
+            "neotrix-core/src/bin/nt_neocode.rs",
+            "neotrix-core/src/l1_action/nt_tui_app.rs",
+        ],
+        ["plugins/scripts/check-neocode-readout.sh"],
+    ),
     # 核心层 —— 本仓最大的一片，锁/布局/静默失败/解包全在这条上。
     (
         "core",
@@ -110,6 +124,9 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
             "plugins/scripts/check-forbid-coverage.sh",
             "plugins/scripts/check-silent-failure.sh",
             "plugins/scripts/ops/nt_lock_audit.py",
+            # 死用例检测（2026-10-21）：`#[test]` 落在函数体内 ⇒ 编译过、cargo check 绿，
+            # 但该用例**从未注册进测试清单** ⇒ 等于没写。纯 Python、秒级。
+            "plugins/scripts/check-test-registration.sh",
             # hooks 事件表一致性（2026-10-20 新增门）：枚举 == 已接线 + 留表白名单，
             # 防「事件表悄悄变大」。Python 门，成本 ~1s ⇒ 挂在 core 桶不心疼。
             "plugins/scripts/ops/check-hooks-consistency.py",
@@ -124,6 +141,9 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
             "plugins/scripts/check-layer-deps.sh",
             # nt-neocode-rules 是 hooks 事件表的定义处 ⇒ crate 改动也要复验该门。
             "plugins/scripts/ops/check-hooks-consistency.py",
+            # 死用例检测（2026-10-21）：任何 crate 的 .rs 改动都可能把 #[test]
+            # 写进函数体里 ⇒ 该用例不注册、从未执行。
+            "plugins/scripts/check-test-registration.sh",
         ],
     ),
     # 门脚本自身 —— 改了门就要重验它自己（否则门可以悄悄腐化）。
