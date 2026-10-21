@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 98
+  total_items: 96
   conflicts: 0
   context: '2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -528,22 +528,6 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: "2026-10-21 对标 `Jakeschincariol/replica-skill`（MIT，记录 ABSORPTION-REPLICA-SKILL-2026-10-21.md）：它的技能可携带脚本/工具。我方对位：`nt_skills.rs` 技能只给指令，**扩展面在 `nt_plugins.rs` 的 manifest（默认 deny）** ⇒ 缺的是「技能声明它要用的工具 ⇒ 走插件 manifest 授权」这条通道。⇒ 验收：① 技能 manifest 可声明所需工具集 ② 未授权的工具**调用即拒**（不是运行时才发现）③ 一条端到端：装一个要 `bash` 的技能 ⇒ 未授权时拒绝并说明修法。"
-
-- id: neobot-skill-body-readout
-  title: 技能**正文没有出口**（`read_skill` 只取 name/description）⇒ 细则承诺与实现对不上
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 实测（ABSORPTION-REPLICA-SKILL-2026-10-21.md）：`read_skill` 只取 name/description；`skills_context_line` 只给一行摘要；`cmd_skill_show` 只印 name/path/desc。而 `nt_skills.rs` 段头文案承诺「细则用 `neobot skill show <名>` 取」⇒ **承诺与实现对不上**（模型永远拿不到正文）。⇒ 验收：① `skill show` 真能打印正文（或按需的前 N 行 + 行数）② 模型侧有按需读取入口（不是把全文常驻上下文）③ 一条测试：装一个 300 行 SKILL.md ⇒ `show` 输出含正文标记串。"
-
-- id: neobot-skill-frontmatter-blockscalar
-  title: '`description: >-` 块标量在我方解析器下退化成字面量 `">-"`'
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 实测：replica-skill 的 SKILL.md 用 YAML 块标量写 description，我方两套解析器都读成字面量 `\">-\"` ⇒ 技能描述静默退化（装进来的技能描述全是符号）。⇒ 验收：① 两套解析器都支持 `>` / `>-` / `|` / `|-` ② 夹具：同一份 frontmatter 的 description 解析结果等于块内容 ③ 变异门：把块标量支持摘掉 ⇒ 测试红。"
 
 - id: neobot-readiness-parity-gate
   title: 技能/插件加权就绪度分：**打分器已入库**，缺矩阵本体与「必须项未完成即红」
