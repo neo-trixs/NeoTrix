@@ -46,7 +46,7 @@
     },
     {
       "file": "11-script-genui.html",
-      "bytes": 15251
+      "bytes": 28157
     },
     {
       "file": "12-script-boot.html",
@@ -55,7 +55,7 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 204059,
+    "bytes": 216965,
     "ids": 101,
     "interactive": 50,
     "actions": 16,
@@ -2891,7 +2891,7 @@
     {
       "cmd": "approve_finding",
       "part": "11-script-genui.html",
-      "line": 95,
+      "line": 209,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2903,7 +2903,7 @@
     {
       "cmd": "deny_finding",
       "part": "11-script-genui.html",
-      "line": 101,
+      "line": 215,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2915,7 +2915,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "11-script-genui.html",
-      "line": 111,
+      "line": 225,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2927,7 +2927,7 @@
     {
       "cmd": "open_local_terminal",
       "part": "11-script-genui.html",
-      "line": 268,
+      "line": 580,
       "has_args": true,
       "args_keys": [
         "cwd"
@@ -2939,7 +2939,7 @@
     {
       "cmd": "screen_snapshot",
       "part": "11-script-genui.html",
-      "line": 285,
+      "line": 597,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
