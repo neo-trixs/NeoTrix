@@ -70,8 +70,18 @@
   `cargo check -p neotrix-neobot --lib` **rc=0**（7m02s）。
   按文件归属约定**只报不碰**（报错文件均非本窗改动集，已用 `git diff` 逐文件核对）。
 - **阻塞 2（文件归属）**：`crates/neotrix-neobot/src/nt_web.rs` 有他窗 WIP ⇒ R2 未代改。
-- **阻塞 3（历史归属事故）**：本窗前 6 条 TODO 登记被**他窗 `bd34e32c0` 顺带提交**（`git commit --only TODO.yml` 取工作树内容）⇒
-  属 AGENTS.md 记载的「`--only` 夹带」类，**内容无损**（6 条都在 HEAD），但归属被混在一起 ⇒ 已在 §8.2 书面说明，不背书也不删改。
+- **阻塞 3（历史归属事故 · 两轮）**：本窗的产出**两度**被别窗的 `git commit --only` 卷走 ——
+  ① `bd34e32c0` 顺带提交了本窗前 6 条 TODO 登记；
+  ② `c6e44437f`（后被回滚重做为 `b825ecac4`）把本窗**整批文件**（守卫 513 行 + 门 324 行 + 报告 249 行 + 交接件 166 行）卷进它的提交。
+  ⇒ 这是 AGENTS.md 记载的「`--only` 取工作树内容 ⇒ 同文件必夹带」在**新文件**上的变体：
+  **`--only` 也会把未跟踪的新文件一起带走**（本窗当时尚未提交）。
+  ⇒ **内容全部无损**（逐条核对：7 条 TODO 在 HEAD、`b22-blocked-sources-recheck` 已退场、
+  `total_items: 95`、census 7 行、守卫 14 单测在位）；
+  但**归属被混在一起** ⇒ 本窗按「要么移出工作树要么说明」取**说明**路径：
+  ① 不回改他人提交、不改写他人内容；② 本窗代码改动**另起一笔独立提交** `eded7491d`，
+  并用 `git log -S` 自查归属（只出现本窗提交）；③ 本条写进交接件与
+  TODO `commit-attribution-gate` 的活样本序列。
+  ⇒ **给下一窗的操作建议**：新文件在写完后**立刻 `git add` + 单独提交**，不要等到收工。
 - 无其它阻塞。
 
 ## 7. 给接手会话的话
@@ -160,7 +170,19 @@
 > ② 「`approve_if_unchanged` 零生产消费」⇒ 同法查 `approve_if_unchanged` 应零命中；
 > ③ 「守卫接在写入口」⇒ `python3 plugins/scripts/ops/check-base-url-guard.py` 应 5/5 PASS。
 
-### 8.6 提交记录（收工时填）
+### 8.6 提交记录
 
-- 提交号：见下方 `git log` 复核（**提交后必须 `git log -S` 自查归属**）
-- ⛔ **未推 GitHub**（AGENTS.md 硬规：源码不推；本分支仅本地）
+- **提交号：`eded7491d`** —— `feat(multi-agent-absorb-2026-10-08` 本地分支）
+  `feat(shield): 端点出网白名单守卫（SSRF 最小闭环）—— 吸收批次 23 落地 1 处`
+  · **7 files changed, 1290 insertions(+)**
+  · 含：`crates/neotrix-neobot/src/nt_base_url_guard.rs`(新 513) · `nt_provider.rs`(+22) ·
+  `nt_core.rs`(+13) · `lib.rs`(+3) · `plugins/scripts/ops/check-base-url-guard.py`(新 324) ·
+  `docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md`(新 249) · 本交接件(新 166)
+- **归属自查（`git log -S`）**：`git log -S 'nt_base_url_guard' --oneline --all -- neotrix-core/src crates plugins docs`
+  → **只出现 `eded7491d`** ⇒ 本窗代码改动**只出现在本窗提交**（无他窗夹带）。
+- **TODO.yml 与 census 不在本提交里** —— 原因见 §6 阻塞 3：**被别窗的 `--only` 顺带提交**
+  （`b825ecac4` / 更早的 `c6e44437f`；后者一度把我整批文件卷进它的提交、随后该提交被回滚重做）。
+  ⇒ **内容全部在 HEAD 且逐条核对无缺**（7 条新登记全在、`b22-blocked-sources-recheck` 已退场、
+  `total_items: 95` 正确、census 7 行在册），但**归属被混在一起** ⇒ 本窗按 AGENTS.md
+  「要么移出工作树要么说明」取**说明**路径，**不回改他人提交、不改写他人内容**。
+- ⛔ **未推 GitHub**（AGENTS.md 硬规：源码不推；本分支仅本地开发）。
