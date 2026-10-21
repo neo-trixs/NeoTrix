@@ -27,7 +27,7 @@ meta:
   - bytes: 242006
     exists: true
     source: TODO.yml
-  - bytes: 27836
+  - bytes: 27823
     exists: true
     source: docs/sessions/OPEN-DEFECTS.md
   - bytes: 28322

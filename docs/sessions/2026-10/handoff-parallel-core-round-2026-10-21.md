@@ -370,3 +370,129 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
 
 
 
+
+---
+
+## 11. 本轮第二批补记（2026-10-21 晚：统一任务清单 ＋ 架构审计 ＋ 版本更新 ＋ 蜕皮 ＋ 清理）
+
+> 触发诉求：「全域项目交接文档和待办列表 ＋ 仓内 TODO.yml 台账全部整理出来，统一构建任务清单，
+> 然后同时根据最新的架构设计进行审计每个功能，构建完整的进化迭代补齐缺陷的 todos，
+> 然后并行修复，实现版本更新蜕皮重生，并清理旧文件」。
+> ⇒ 本节记录这一轮**做了什么、没做什么、剩下谁接手**。
+
+### 11.1 统一任务清单（此前**没有**任何机器可读的合并视图）
+
+- 生成器 `plugins/scripts/ops/nt_unified_tasks.py`：**确定性**输出（无时间戳 ⇒ `--check` 才能当门）。
+  分层解析：`TODO.yml`（唯一任务数据源）/ `OPEN-DEFECTS.md`（遗留缺陷入口）/
+  排期正典 `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md`/
+  特性级 `FEATURE-MAP-TASKS-2026-09-29.md`/ 291 份交接件的待办类小节散文候选。
+- 产物：`docs/sessions/2026-10/UNIFIED-TASK-LIST.md`（人读）＋ `unified-tasks.yml`（机读，含出处行号）。
+- **三条口径铁律**（写在产物第 0 节）：
+  ① **不发明真源** —— TODO.yml 仍是唯一任务数据源，本清单只是视图；
+  ② **并集去重，数字不相加** —— 依据 `OPEN-DEFECTS.md` §去重说明（真实待办量级是并集，不是两个数字相加）；
+  ③ **散文提取不自动晋升台账** —— 候选一律进「未入账分诊队列」，登记是人的裁决动作。
+- 当前读数（干净检出实测）：台账 **141** / 遗留缺陷 7 / 排期 6 / 特性 12 / 需裁决 9 /
+  架构审计非绿门 3 ⇒ **去重后并集 172**；交接件候选 1258 ⇒ 已指到台账 id 22、同题 128、
+  已闭环剔除 51、**未入账 1033**（分诊队列，机器只给候选）。
+- 可再生性已验证：干净检出重跑生成器 ⇒ 产物与仓内**逐字节一致**（唯一差异来自当时正在被改的
+  `OPEN-DEFECTS.md` 字节数 ⇒ 证明生成器本身确定）。
+- 前置事实：该诉求在 2026-10-06 **被提过三遍**（见 `nt-handoff-hygiene.sh` 头注）一直没人做成；
+  本轮做成了「生成器 + 视图 + 门 + 分诊队列」四件套。
+
+### 11.2 架构审计（**复用仓内既有判据**，不自造第二套真相）
+
+- 新增 `plugins/scripts/ops/nt_arch_audit.py`：逐门跑既有判据（层依赖 / 命名 / 真值面 / 台账蜕皮 /
+  门判据未生效审计 / 装饰符号 / 未接线棘轮 / 能力活体 / CI 腿登记 / 工具入口 / 文档 claims / 文档漂移），
+  记录裁决 + 耗时 + 证据首段 ⇒ 产物 `docs/sessions/2026-10/arch-audit.json` ＋ `ARCH-AUDIT.md`
+  （带 HEAD sha 与脏文件数 ⇒ 脏树读数只用于定位，不用于宣称）。
+- **干净检出实测：PASS 9 / FAIL 3**：
+  - 装饰符号：存量债（干净检出 116 个文件带装饰符号，棘轮新增 0）⇒ 已登记 `decor-noise-r6-stock-debt`；
+  - CI 腿登记：(U) 判据把**反射门那步**列为唯一结构性红（`continue-on-error: true` ⇒ 失败不红
+    ＝ 等于删门）⇒ 收口条件已写进 `reflex-gate-full-green-then-block`（8/8 全绿 → 删 continue-on-error
+    → 按仓内既有 verdict 模式接 outcome 聚合）；**现在不接**（接了 CI 立即常红）⇒ 只报不改；
+  - 文档 claims：一处吸收文档的断言被代码反驳 ⇒ 已派子代理裁决「文档错还是门错」，见 §11.3。
+- 审计器自身的退出码口径已修：全绿 0 / 有红 1 / **判不了 2**（恒返 0 ＝「报 PASS 却结构上不可能失败」
+  的形状，本窗自己踩了一次并修掉）。
+
+### 11.3 并行修复（本轮派了 4 个子代理，各自独立文件、都不提交，由主代理统一入库）
+
+| 代理 | 任务 | 结果 |
+|---|---|---|
+| A | 裁决「文档 claims」那道红：文档错还是门错 | 见 §11.6 待补 |
+| B | `OPEN-DEFECTS.md` 的 7 条未关闭缺陷逐条对账 | 见 §11.6 待补 |
+| C | 旧文件清理盘点（只读，带证据） | 已交回：24 处失效指针 / 15 个零消费者脚本 / 11 份「已取代却从未归档」文档 / 7 组字节重复（**该条经本窗复核不成立**） |
+| D | 修 24 处失效文档指针 | **已完成**：14 个文件、45 行纯路径替换，33 处死链消除（另 2 处是 `AGENTS.md` 勘误段里故意引用的历史指针，不动）；主代理用 numstat 对称性 ＋ 抽样 diff 复验 |
+
+### 11.4 新建的门与接线（全部按「先探针后门」惯例）
+
+- `plugins/scripts/ops/nt_doc_pointer_gate.py`：**文档指针门** —— 正典/导航文档集里指向仓内文件的路径
+  必须真实存在。扫描面**刻意收窄**到 7 份正典文档（全仓扫实测 2037 处失效引用，多为计划文档里的
+  历史设想 ⇒ 宽门框 ＝ 误报机器）；区分 hard（活指针，`--strict` 判红）与 soft（引文/历史，只报）；
+  **空根守卫**（扫不到正典文档 ⇒ rc=2「判据未生效，不许当绿」）；`--selftest` 5 条自证。
+  接线：ci.yml 探针＋门两条腿 · `gate-noeffect.tsv` 登记（登记面 4→5，实测 5/5 通过）· Makefile `doc-pointers`。
+- `nt_unified_tasks.py` / `nt_arch_audit.py` 两条新工具：ci.yml 各接一条自证腿 ⇒ 进入 CI 覆盖面
+  （`nt_ci_wiring.py` 的覆盖缺口列表里已不再出现它们）；同时登记进 `gate-noeffect.tsv`。
+- Makefile 新增：`unified-tasks` / `unified-tasks-check` / `arch-audit` / `doc-pointers`。
+
+### 11.5 版本更新与「两条版本线脱节」
+
+- 版本更新落在 **CHANGELOG 发布线**（新增 `## v0.26.0 (2026-10-21)` 段，含本轮六层清单与审计读数）。
+- **没有**动 `Cargo.toml` 的 `version`：实测桌面线已到 `v0.25.4`，而 `Cargo.toml [workspace.package]`
+  仍是 `0.23.0`（17 个本地 crate 继承），桌面侧另有 `tauri.conf.json` 0.1.0 与两个 `package.json` 1.0.0
+  ⇒ 全仓至少四条版本载体互不对齐 ⇒ 升 crate 版本只会让分叉继续，且要改 `Cargo.lock` 的 17 个本地包
+  （`Cargo.lock` 正被别窗改动 ⇒ 夹带风险）⇒ **裁决入口已入台账** `release-version-line-divergence`
+  （agent 不能自裁：发布线的真源是哪个载体？crate 的 version 要不要对齐？）。
+
+### 11.6 台账蜕皮（141 条在账）
+
+- **退场 2 条**：`crystal-core-test-crate-path-break`（HEAD 实测 `nt_crystal_core/tests.rs` 内 crate 外
+  路径命中 0 ⇒ E0433 已不复存在）· `agents-pointer-drift-roadmap-path`（33 处死链已修完）。
+- **新收**：`unified-task-registry` · `bare-name-pointer-attribution` · `open-defects-stale-reconcile` ·
+  `sessions-readme-index-stale` · `ci-wire-3-uncovered-gates`（后补第 4 道 `nt_plugin_register.py`）·
+  `release-version-line-divergence` · `crystal-plugin-compat-path-nt-data-cell` ·
+  `task-index-blindspot-unregistered-gates` · `doc-pointer-drift-repo-wide`。
+- **两处真缺陷只报不改**（文件在别窗在途）：
+  `nt_data_cell` 缺顶层兼容导出（两道门独立复现：G3 与 `no-compat-path`；`nt_crystal_core/{mod.rs,plugins/mod.rs}`
+  当前 `git status` ＝ M）· 反射门 CI 步的 `continue-on-error`（接上就常红）。
+- **任务索引登记表陈旧 18 天已纠正**：`platform_scrapers` 组原写「nt_douyin_*.py (6)」实为 7 个 douyin 脚本、
+  `nt_deepseek_*.py` 实为 1 个、`nt_doubao_login.py` 未点名 ⇒ 已纠正，并新登记「一次性审计工具」组
+  （四个零消费者脚本，含 7 条门路径全失效的 `nt_score_backlog.py`）；`nt_find.py --audit` ⇒ 107 tasks 全在。
+
+### 11.7 旧文件清理：**本窗没删任何仓内文件**（理由逐条）
+
+- 子代理 C 报的「`docs/notes/` 有 7 组字节重复」⇒ **本窗复核不成立**（sha256 逐组实测：70 个文件、
+  **0 组重复**）⇒ 不据此删任何东西。
+- 仓内政策：`docs/architecture/_superseded/` 的 README 首行即「**归档不是删除**」⇒ 归档目录不碰。
+- 14 份「已被取代却从未归档」的文档：索引声明的继任者已核实，但**归档动作要连带改 3~10 处入链指针**
+  ⇒ 属独立批次，未在本窗动（避免半途改链）。
+- 零消费者脚本（15 个）：**登记**进 `task-index.json` 的 excluded 表（写明理由）而不是删 ——
+  删掉会让人再写一遍；登记能同时消掉「文件存在却没人认识」与「登记表陈旧」两个漂移。
+- `docs/notes/`（gitignored，70 文件）：AGENTS.md 明写「不留在 notes/」但同时记着「清理时误删且
+  不可复原」的教训 ⇒ **只有已落仓且字节相同者才可删** ⇒ 本轮实测无字节相同者 ⇒ 不删。
+
+### 11.8 本轮提交（`git cat-file -t` 验过为 commit；归属门 rc=0、undeclared=0）
+
+| commit | 内容 | 归属自查 |
+|---|---|---|
+| `4ced81dfb` | 统一任务清单生成器 + 产物 + README 索引行 + 台账 4 条 | 归属门 rc=0（declared=5） |
+| `8d9ad5a6d` | 架构审计器（跑既有判据） | 归属门 rc=0 |
+| `cfd3d1c09` | 审计层并入统一清单 + 反射门 CI 接线记录 + CHANGELOG v0.26.0 + 台账蜕皮 + 门登记制接线 | 归属门 rc=0（declared=12） |
+| `7be3431c2` | 台账 140 条（晶体兼容路径缺陷 + 门索引盲区）+ 任务索引登记表纠正 | 归属门 rc=0（declared=4） |
+| `58b19156c` | 修 33 处失效指针 + 新建文档指针门 + CI 接线 + 台账退场/新收 | 归属门 rc=0（declared=21） |
+
+### 11.9 本轮门终态（干净检出实测）
+
+| 门 | 读数 | 说明 |
+|---|---|---|
+| 反射门 | PASS 5 / FAIL 3 | R1/R5＝别窗在途文档，R6＝存量装饰符号债 |
+| 台账蜕皮 | OK（141 条在账） | `nt_molt.py --check` |
+| 门登记审计 | PASS（5/5） | 5 道门都能证明「判据未生效 ⇒ 非 0」 |
+| 文档指针门 | rc=0 | 正典文档集 hard ＝ 0 |
+| CI 接线元门 | 1 条结构性红 | 反射门那步的 `continue-on-error`（条件已入台账） |
+| 交接卫生门 | 红 | 磁盘 304 份 vs 索引 275 行 ⇒ 差集是**别窗**在途的新交接件；本窗新增的 2 份均已补索引行 |
+
+### 11.10 收工状态
+
+- 自建 worktree **全部回收**（`nt_audit_wt` 走 `nt_worktree_prune_one.sh`；`nt_r3_verify*` 早前已回收）。
+- cron 行 **0**（本窗自建的那条早已删除）；`$TMPDIR/nt_r3_target`（2.5 G）已删；隔离产物已清。
+- 交接件已重新 stamp ＋ verify。

@@ -297,6 +297,6 @@
 | 源 | 在 | 字节 |
 |---|---|---:|
 | `TODO.yml` | 是 | 242006 |
-| `docs/sessions/OPEN-DEFECTS.md` | 是 | 27836 |
+| `docs/sessions/OPEN-DEFECTS.md` | 是 | 27823 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |
