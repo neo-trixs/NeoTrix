@@ -33,6 +33,7 @@ pub mod nt_assembly_audit;
 pub mod nt_attachment_context;
 pub mod nt_audit;
 pub mod nt_baseline;
+pub mod nt_base_url_guard;
 pub mod nt_cancel;
 pub mod nt_capability_canary;
 pub mod nt_capability_market;
@@ -169,6 +170,8 @@ pub mod nt_surface;
 #[cfg(test)]
 mod nt_testutil;
 pub mod nt_token_guard;
+/// 工具执行的**路径牢笼 + 环境洗白**层（不是容器/沙箱，见模块头「不是什么」）。
+pub mod nt_tool_exec;
 /// 工具执行的权威证据缓冲 (NTH-A3) —— core 侧 `evidence_ledger` 的 pull 载体。
 pub mod nt_tool_evidence;
 /// 贸易网关路由表框架（SIM-63）：`/v1/trade/*` 方法+路径→市场类目唯一源；

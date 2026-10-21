@@ -604,6 +604,19 @@ pub fn pair_core(
     token_env: &str,
 ) -> Result<(CorePair, usize), NtBotError> {
     let base = base_url.trim().trim_end_matches('/').to_owned();
+    // 出网白名单门（2026-10-21 SSRF 最小闭环，见
+    // docs/architecture/misc/governance/DIRECTION-RECOMMENDATIONS-2026-10-21.md §1）。
+    // 放在**探活之前**：否则「拒绝」发生在一次已经发出的请求之后 ⇒ 守卫就晚了。
+    if let crate::nt_base_url_guard::BaseUrlVerdict::Deny { reason } =
+        crate::nt_base_url_guard::classify_base_url(
+            &base,
+            &crate::nt_base_url_guard::allowlist_from_env(),
+        )
+    {
+        return Err(NtBotError::Invalid(format!(
+            "base_url rejected by egress guard: {reason}"
+        )));
+    }
     let name = {
         let m = model.trim();
         if m.is_empty() {

@@ -75,6 +75,20 @@ impl Provider {
     }
 
     pub fn validate(&self) -> Result<(), NtBotError> {
+        self.validate_with_allowlist(&crate::nt_base_url_guard::allowlist_from_env())
+    }
+
+    /// 显式白名单版的入库校验（可测，不读环境变量）。
+    ///
+    /// 2026-10-21 吸收：`DIRECTION-RECOMMENDATIONS-2026-10-21` §1 的 SSRF 最小闭环
+    /// —— 端点地址不得指向私有/链路本地/组播/CGNAT 段（云元数据接口在内），
+    /// http 只允许本机回环；自建内网模型经**显式白名单**放行。
+    /// 依据：`MalganisWu/red-bean-qing-tuan`（MIT）内置工具的默认安全面
+    /// 「默认拒绝私网、回环、链路本地、组播、CGNAT 和未指定地址」。
+    ///
+    /// 判据实现见 [`crate::nt_base_url_guard`]（纯函数，无 IO）。
+    /// ⛔ 该守卫**不解析 DNS** ⇒ 域名指向元数据地址仍能过（诚实边界见该模块文档）。
+    pub fn validate_with_allowlist(&self, allowlist: &[String]) -> Result<(), NtBotError> {
         if self.name.trim().is_empty() {
             return Err(NtBotError::Invalid("provider name is empty".to_owned()));
         }
@@ -86,6 +100,14 @@ impl Provider {
             return Err(NtBotError::Invalid(format!(
                 "base_url must start with http(s)://, got '{}'",
                 self.base_url
+            )));
+        }
+        // 出网白名单门（SSRF 最小闭环）：私有/链路本地段默认拒，显式白名单放行。
+        if let crate::nt_base_url_guard::BaseUrlVerdict::Deny { reason } =
+            crate::nt_base_url_guard::classify_base_url(base, allowlist)
+        {
+            return Err(NtBotError::Invalid(format!(
+                "base_url rejected by egress guard: {reason}"
             )));
         }
         // 入库门禁：key_env 存明文 key 直接拒绝（nvapi 事故复发门）。
