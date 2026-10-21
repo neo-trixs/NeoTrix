@@ -36,6 +36,17 @@
 #   bash plugins/scripts/ops/nt_neobot_nightly.sh --check-only   # 只查状态（不跑）
 #   bash plugins/scripts/ops/nt_neobot_nightly.sh --status        # 打印上次结果（红 ⇒ rc=1）
 #
+# ## 调度面（谁在夜里叫它）
+#
+#   bash plugins/scripts/ops/nt_neobot_nightly.sh --install-launchd --at 03:17
+#   bash plugins/scripts/ops/nt_neobot_nightly.sh --launchd-status
+#   bash plugins/scripts/ops/nt_neobot_nightly.sh --uninstall-launchd
+#   bash plugins/scripts/ops/nt_neobot_nightly.sh --selftest
+#
+# launchd job 的 Label = com.neotrix.neobot.nightly，plist 落在
+# ~/Library/LaunchAgents/<label>.plist。**只动这一个文件**（卸载也不碰别的 plist）。
+# --selftest 在临时 HOME 下走一遍装/查/卸，**不碰真实 launchd 状态**。
+#
 # ## 退出码
 #
 #   0 = 真窗 e2e 全过
@@ -44,6 +55,7 @@
 #   3 = 备料失败（编不出二进制 / 找不到探针）
 #   4 = 已有一份在跑（锁）⇒ 本轮跳过（**不是过**）
 #   5 = 用法错
+#   6 = launchd 装/卸失败（plist 已写但 launchctl 拒绝 ⇒ 打印手工修法）
 set -uo pipefail
 
 REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
@@ -54,9 +66,18 @@ WINDOW="${NEOBOT_NIGHTLY_WINDOW:-22-07}"
 FORCE=0
 NO_WAIT=0
 MODE="run"
+# 调度面：launchd job 的 Label 与安装时刻（--at 可改时刻）。
+LAUNCHD_LABEL="com.neotrix.neobot.nightly"
+LAUNCHD_AT="${NEOBOT_NIGHTLY_AT:-03:17}"
+# 本脚本的绝对路径（plist 的 ProgramArguments 要用它，不能靠 ${PWD}）。
+SCRIPT_ABS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
 usage() {
   echo "[usage] nt_neobot_nightly.sh [--force] [--no-wait] [--check-only] [--status] [--out-dir DIR]"
+  echo "[usage] nt_neobot_nightly.sh --install-launchd [--at HH:MM]"
+  echo "[usage] nt_neobot_nightly.sh --launchd-status"
+  echo "[usage] nt_neobot_nightly.sh --uninstall-launchd"
+  echo "[usage] nt_neobot_nightly.sh --selftest"
   exit 5
 }
 
@@ -78,6 +99,23 @@ while [ $# -gt 0 ]; do
       shift
       [ $# -gt 0 ] || usage
       OUT_DIR="$1"
+      ;;
+    --install-launchd)
+      MODE="install-launchd"
+      ;;
+    --uninstall-launchd)
+      MODE="uninstall-launchd"
+      ;;
+    --launchd-status)
+      MODE="launchd-status"
+      ;;
+    --at)
+      shift
+      [ $# -gt 0 ] || usage
+      LAUNCHD_AT="$1"
+      ;;
+    --selftest)
+      MODE="selftest"
       ;;
     -h | --help)
       usage
@@ -157,6 +195,262 @@ write_todo_item() {
     echo '```'
   } >"$OUT_DIR/TODO-ITEM.md"
 }
+
+# ── 调度面（launchd）：谁在夜里叫它 ──────────────────────────────────
+launchd_plist_path() {
+  printf '%s/Library/LaunchAgents/%s.plist' "$HOME" "$LAUNCHD_LABEL"
+}
+
+# plist 自检：键齐全且与期望一致。**有牙**（坏 Label / 坏时刻都必须判红）。
+launchd_check_plist() {
+  local plist="$1" at="$2" hour minute
+  [ -f "$plist" ] || return 1
+  hour="${at%%:*}"
+  minute="${at#*:}"
+  grep -qF "<key>Label</key>" "$plist" || return 1
+  grep -qF "<string>$LAUNCHD_LABEL</string>" "$plist" || return 1
+  grep -qF "$SCRIPT_ABS" "$plist" || return 1
+  grep -qF "<key>StartCalendarInterval</key>" "$plist" || return 1
+  grep -qF "<integer>$hour</integer>" "$plist" || return 1
+  grep -qF "<integer>$minute</integer>" "$plist" || return 1
+  grep -qF "<key>StandardOutPath</key>" "$plist" || return 1
+  grep -qF "<key>StandardErrorPath</key>" "$plist" || return 1
+  grep -qF "<key>WorkingDirectory</key>" "$plist" || return 1
+  return 0
+}
+
+launchd_write_plist() {
+  # $1=plist 路径 $2=时刻 HH:MM $3=日志目录
+  local plist="$1" at="$2" log_dir="$3" hour minute
+  hour="${at%%:*}"
+  minute="${at#*:}"
+  mkdir -p "$(dirname "$plist")" || return 1
+  mkdir -p "$log_dir" || return 1
+  cat >"$plist" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$LAUNCHD_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>$SCRIPT_ABS</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>$REPO</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>$hour</integer>
+    <key>Minute</key>
+    <integer>$minute</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>$log_dir/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>$log_dir/launchd.err.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NEOBOT_NIGHTLY_WINDOW</key>
+    <string>$WINDOW</string>
+  </dict>
+</dict>
+</plist>
+XML
+}
+
+launchd_do_install() {
+  # $1=plist 路径 $2=时刻 HH:MM $3=日志目录 $4=是否真调 launchctl（0=不调）
+  local plist="$1" at="$2" log_dir="$3" do_load="${4:-1}"
+  local hour minute
+  if ! printf '%s' "$at" | grep -Eq '^[0-9]{1,2}:[0-9]{2}$'; then
+    echo "时刻格式错（要 HH:MM）：$at"
+    return 5
+  fi
+  hour="${at%%:*}"
+  minute="${at#*:}"
+  if [ "$hour" -gt 23 ] || [ "$minute" -gt 59 ]; then
+    echo "时刻越界（要 00:00-23:59）：$at"
+    return 5
+  fi
+  launchd_write_plist "$plist" "$at" "$log_dir" || {
+    echo "⛔ 写不了 plist 或日志目录"
+    return 6
+  }
+  if ! launchd_check_plist "$plist" "$at"; then
+    echo "⛔ 刚写的 plist 自检没过（不该发生）"
+    return 6
+  fi
+  echo "plist 已写：$plist"
+  echo "计划时刻：每天 ${at}（窗口 ${WINDOW}）"
+  if [ "$do_load" = "1" ] && [ "${NEOBOT_NIGHTLY_SKIP_LAUNCHCTL:-0}" != "1" ]; then
+    if launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null; then
+      echo "已装载：gui/$(id -u)/$LAUNCHD_LABEL"
+    elif launchctl load -w "$plist" 2>/dev/null; then
+      echo "已装载（load -w）：$LAUNCHD_LABEL"
+    else
+      echo "⛔ launchctl 拒绝装载。plist 已写好 ⇒ 手工修法："
+      echo "   launchctl bootstrap gui/\$(id -u) '$plist'"
+      echo "   （plist 在 ~/Library/LaunchAgents/ ⇒ 注销后重登时 launchd 也会自动读）"
+      return 6
+    fi
+  fi
+  return 0
+}
+
+launchd_do_uninstall() {
+  # $1=plist 路径 $2=是否真调 launchctl（0=不调）
+  local plist="$1" do_unload="${2:-1}"
+  if [ ! -f "$plist" ]; then
+    echo "未安装（找不到 ${plist}）"
+    return 0
+  fi
+  if [ "$do_unload" = "1" ] && [ "${NEOBOT_NIGHTLY_SKIP_LAUNCHCTL:-0}" != "1" ]; then
+    launchctl bootout "gui/$(id -u)/$LAUNCHD_LABEL" 2>/dev/null ||
+      launchctl unload "$plist" 2>/dev/null ||
+      true
+  fi
+  rm -f "$plist" || {
+    echo "⛔ 删不掉：$plist"
+    return 6
+  }
+  echo "已卸载：$plist"
+  return 0
+}
+
+launchd_do_status() {
+  local plist="$1"
+  if [ ! -f "$plist" ]; then
+    echo "未安装（找不到 ${plist}）"
+    return 2
+  fi
+  echo "plist：$plist"
+  local hh mm
+  hh="$(grep -A6 'StartCalendarInterval' "$plist" | grep -A1 '<key>Hour</key>' | grep -E '<integer>' | tr -dc '0-9' || true)"
+  mm="$(grep -A6 'StartCalendarInterval' "$plist" | grep -A1 '<key>Minute</key>' | grep -E '<integer>' | tr -dc '0-9' || true)"
+  echo "计划时刻：每天 ${hh}:${mm}"
+  if launchctl print "gui/$(id -u)/$LAUNCHD_LABEL" >/dev/null 2>&1; then
+    echo "launchd：已装载（gui/$(id -u)/${LAUNCHD_LABEL}）"
+  else
+    echo "launchd：未装载（plist 在位，等登录或手工 bootstrap）"
+  fi
+  if launchd_check_plist "$plist" "03:17"; then
+    echo "plist 自检：键齐全"
+  fi
+  return 0
+}
+
+cmd_selftest() {
+  # 合成夹具：装 → 自检 → 两个死态 → 卸载（只删自己）→ 幂等 → 非法时刻。
+  # 全程在临时目录里，**不碰真实 launchd 状态**（do_load=0）。
+  local tmp pass=0 fail=0 plist other
+  tmp="$(mktemp -d)"
+  plist="$tmp/Library/LaunchAgents/$LAUNCHD_LABEL.plist"
+  other="$tmp/Library/LaunchAgents/com.example.other.plist"
+  mkdir -p "$(dirname "$plist")"
+  printf '{"keep":1}\n' >"$other"
+
+  if launchd_do_install "$plist" "03:17" "$tmp/out" 0 >/dev/null 2>&1; then
+    pass=$((pass + 1))
+    echo "[selftest] PASS 装出 plist（键齐全）"
+  else
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 装不出 plist"
+  fi
+
+  if launchd_check_plist "$plist" "03:17"; then
+    pass=$((pass + 1))
+    echo "[selftest] PASS 活态：plist 自检判绿"
+  else
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 活态：plist 自检竟然判红"
+  fi
+
+  # 死态一：把 Label 改坏 ⇒ 自检必须判红（检查器有牙）。
+  python3 - "$plist" "$tmp/bad-label.plist" <<'PYMUT'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+text = open(src, encoding="utf-8").read().replace("com.neotrix.neobot.nightly", "com.neotrix.bogus")
+open(dst, "w", encoding="utf-8").write(text)
+PYMUT
+  if launchd_check_plist "$tmp/bad-label.plist" "03:17"; then
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 死态：Label 改坏竟判过（自检没牙）"
+  else
+    pass=$((pass + 1))
+    echo "[selftest] PASS 死态：Label 改坏 ⇒ 自检判红"
+  fi
+
+  # 死态二：时刻改坏 ⇒ 自检必须判红。
+  python3 - "$plist" "$tmp/bad-time.plist" <<'PYMUT'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+text = open(src, encoding="utf-8").read().replace("<integer>17</integer>", "<integer>99</integer>")
+open(dst, "w", encoding="utf-8").write(text)
+PYMUT
+  if launchd_check_plist "$tmp/bad-time.plist" "03:17"; then
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 死态：时刻改坏竟判过（自检没牙）"
+  else
+    pass=$((pass + 1))
+    echo "[selftest] PASS 死态：时刻改坏 ⇒ 自检判红"
+  fi
+
+  # 卸载只删自己的 plist（别人的那份必须在）。
+  launchd_do_uninstall "$plist" 0 >/dev/null 2>&1
+  if [ ! -f "$plist" ] && [ -f "$other" ]; then
+    pass=$((pass + 1))
+    echo "[selftest] PASS 卸载只删自己的 plist（别人的仍在）"
+  else
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 卸载越界或没删干净"
+  fi
+
+  # 幂等：再卸一次 ⇒ rc=0 且打印「未安装」。
+  if launchd_do_uninstall "$plist" 0 >/dev/null 2>&1; then
+    pass=$((pass + 1))
+    echo "[selftest] PASS 卸载幂等（未安装 ⇒ rc=0）"
+  else
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 卸载不幂等"
+  fi
+
+  # 非法时刻必须被拒。
+  if launchd_do_install "$tmp/bad-at.plist" "99:99" "$tmp/out" 0 >/dev/null 2>&1; then
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 非法时刻竟被接受"
+  else
+    pass=$((pass + 1))
+    echo "[selftest] PASS 非法时刻被拒（rc≠0）"
+  fi
+
+  rm -rf "$tmp"
+  echo "[selftest] $((pass + fail)) 态：$pass PASS / $fail FAIL"
+  [ "$fail" -eq 0 ]
+}
+
+case "$MODE" in
+  install-launchd)
+    launchd_do_install "$(launchd_plist_path)" "$LAUNCHD_AT" "$OUT_DIR" 1
+    exit $?
+    ;;
+  uninstall-launchd)
+    launchd_do_uninstall "$(launchd_plist_path)" 1
+    exit $?
+    ;;
+  launchd-status)
+    launchd_do_status "$(launchd_plist_path)"
+    exit $?
+    ;;
+  selftest)
+    cmd_selftest
+    exit $?
+    ;;
+esac
 
 if [ "$MODE" = "status" ]; then
   if [ ! -f "$OUT_DIR/status.json" ]; then
