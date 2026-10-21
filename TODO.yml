@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 75
+  total_items: 79
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -80,7 +80,7 @@ meta:
     本窗登记】按 ADJUDICATION-2026-10-20 建议 4：把路线文档 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 的 4 条「修裁判」P0
     显式登记入账（judge-deadcode-fitness-structural-vacuous · judge-archlayer-always-pass · judge-content-omitted-zero-consumer
     · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的
-    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；total_items 同步（头数字不许撒谎）。'
+    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；同日再收 2 条（shared-tree-cargo-fmt-hygiene 整包格式化污染共享树 · trade-lc-guarded-steps-need-a-note 信用证带守卫的迁移）⇒ 75→77；total_items 同步（头数字不许撒谎）。'
 items:
 - id: neobot-changes-panel-ui
   title: neobot 桌面端「本轮文件」页 —— 列出本轮文件改动并渲染 diff（content_omitted 的第一个真实读点）
@@ -1086,3 +1086,65 @@ items:
     确认是否被忽略，被忽略目录里也可能有**唯一副本** ⇒ 删前先确认别处有副本或先转存。
     验收：仓内不再有新的 `notes/` 顶层目录；`docs/notes/` 下按批次分层。
     成本：极小（纪律 + 一次目录约定）。
+- id: shared-tree-cargo-fmt-hygiene
+  title: 共享树上 `cargo fmt -p <包>` 会把**整个包**格式化 ⇒ 上千个文件变脏且混入他窗 WIP
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: '2026-10-21 实测踩中：误跑 `cargo fmt -p neotrix` ⇒ neotrix-core 的 **1826** 个 .rs 变脏
+    （他窗 WIP 也在其中，改动被重写 ⇒ mtime 全变成同一时刻，靠 mtime 分不出谁写的）。恢复办法（本轮已用）：
+    逐文件判据「工作区内容 == rustfmt(HEAD 内容)」⇒ 纯格式化的 **1614** 个可安全 `git checkout --` 还原，
+    含别人改动的 **212** 个一律不动 ⇒ 树复位。⚠️ **不可用 `git diff -w` 判定**（rustfmt 的换行重排在 `-w`
+    下仍算差异 ⇒ 1786 个全被判「语义变化」）。⇒ 纪律：共享树上只对**自己动的文件**跑
+    `rustfmt <file>`，或只用 `--check`；要跑整包格式化，必须在**干净检出**里。
+    验收：① 工具化（把上面的判据做成脚本，参考既有 `nt_verify_isolated.py` 那条待办的方向）；
+    ② 门：共享树里出现「整包格式化」的痕迹时给出提示。成本：中。'
+- id: trade-lc-guarded-steps-need-a-note
+  title: 信用证流程里**带守卫的迁移**（备注/角色）不能由信用证自己的端点推进 ⇒ 流程阶段会落后于记录
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: '2026-10-21 实测（产品仓 nt-trade，提交 2e36597）：信用证已能跑在租户的工作流定义上
+    （建单同事务开实例 + 每步同事务 raise 事件），但**带备注/角色要求的迁移不由信用证端点 raise**
+    （那条路既没有备注也没有角色）⇒ 出厂定义里的 `present`（要备注）与 `close`（要备注+admin）
+    **不会**由信用证端点推进流程 ⇒ 流程阶段停在最后一个无守卫的迁移 ⇒ **两个状态机可能分叉**。
+    修法方向：要么信用证的端点接受可选备注并透传（守卫由真实输入满足），
+    要么让工作流的推进成为信用证状态的唯一权威（工作流 advance 同时改信用证）——后者是更大的裁决。
+    验收：带守卫的迁移要么能被真实输入满足，要么流程与记录**不可能分叉**（二选一，必须写进 ADR）。
+    成本：中。'
+- id: kb-backup-retention-by-bytes
+  title: KB 备份按「份数」保留（keep_n=10）⇒ 库越大越致命：6.8G × 10 = 68G 备份
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 磁盘垃圾分析实测——`Application Support/NeoTrix/backups` 5 份
+    knowledge-*.db 各 6–7G（合计 33G）。生成点：`neotrix-core/src/l5_cognition/nt_mind/
+    foundation/guardian.rs:161 backup()` → `snapshot_to` 整库复制 → `:190 rotate()` 轮转；
+    **保留份数固定 `keep_n = 10`**（`guardian.rs:135`）⇒ 库越大备份越致命
+    （6.8G × 10 = 68G）。轮转逻辑本身正确，**问题是参数按份数而非按字节**。
+    旁证：kb-backup 是 launchd 守护（`neotrix-core/src/entry/sysops.rs:357` 生成
+    `com.neotrix.kb-backup.plist`，间隔 6h），`doctor` 只报「N 份备份」不报体积（`sysops.rs:307-317`）。
+    建议：① `keep_n` 降到 2；② 或改「按总字节上限」（如备份总量 ≤15G）而非份数；
+    ③ `doctor` 增加「备份总占用」一行，别只报份数。
+    验收：跑一轮备份后 `du -sm backups` 稳定在上限内；doctor 能报出备份总字节。
+    成本：小。⚠️ 改 `keep_n` 前先确认「至少留 1 份可恢复」的恢复路径（`_restore_latest`）。
+- id: temp-target-recycle-discipline
+  title: 每个验证窗口各建独立 CARGO_TARGET_DIR 且从不回收 —— 临时区已积 5 个 2–9G
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测——`$TMPDIR/opencode/` 下并存的独立 target：
+    `nt_p16b_verify`(9.2G，含 worktree)、`nt_p7_target`(2.5G)、`nt_p2p3_target`(2.5G)、
+    `nt_t04_target`(2.2G)、`nt_xproc_target`(1.7G)，加本窗的 `nt_b22_target`(2.2G)
+    ⇒ 单窗一个 target，每个 2–9G，**用完不删**（我方本窗也犯过：测试链被环境杀掉后
+    target 残留）。仓内 `target/` 另有 debug 43G + release 22G（release 近 24h 仅 2 个文件变动 ⇒ 陈旧）。
+    建议：① 收工义务加一条「本窗建的独立 target 必须删」（AGENTS.md 收工义务② 旁边）；
+    ② 验证 worktree 与其 target 一起收（`git worktree remove` + `rm -rf` 独立 target）；
+    ③ `nt_worktree_gate.sh clean` 只清 worktree 内的 target，**不覆盖** `$TMPDIR` 里的独立 target
+    ⇒ 需要一个覆盖临时区的回收口径。
+    验收：临时区无超过 24h 且无进程占用的独立 target；`target/release` 有明确保留策略。
+    成本：小（纪律 + 一条脚本）。
