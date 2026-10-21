@@ -72,6 +72,7 @@
   - `c0613fa` feat: the FX result of a cross-currency settlement
   - `a662c85` feat: an overview of what is waiting for the operator
   - `f2d25a8` feat: the console's remaining entities, the credit expiry watch, and a clean cargo audit
+  - `67125fa`/`7ade9a3` docs: the load baseline has real numbers (and one of them fails)
   - `878fed7` feat: the console grows a page per entity, and the outbox can deliver
 - [x] 验证（在 `nt-trade` 内）：`cargo fmt --check`、`cargo test --workspace`（**25 passed**：domain 4、store 6、API unit 8、real-server E2E 6、契约门 1）、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p trade-api`。
 - [x] **本轮执行（2026-10-20 晚，ROADMAP G2-I3 / G3-C9 / D8-lite）**：
@@ -370,7 +371,18 @@
   - **审计清零**：`cargo audit`（本机已装 ✓）报 **rustls-webpki 0.103.15 / RUSTSEC-2026-0382**
     ⇒ 升到 0.103.16 ⇒ **`cargo audit` 现在 0 漏洞** ✓（D6 的一半真成立 ✓）。
     ⚠️ 该依赖只在**测试路径**（reqwest），发布二进制的依赖树里**没有 rustls** ✓。
-  - **k6 装上了**（brew ✓，v2.3.0）⇒ **D5 的负载基线本轮实跑**（见 §9.2k）。
+  - **负载基线首次实跑**（`k6 v2.3.0` ← brew 装上 ✓ ⇒ **D5 的卡点解除** ✓）：
+    - A（读，50 VU，5m）：123,518 次 / 411.6 rps / 0 错误 / 0 个 429，
+      **p95 = 346.9ms ✗（门槛 < 300ms，未达标）**；
+    - B（写，10/s，5m）：3,003 次，p95 = 10.7ms ✓；
+    - C（混，10/s，10m）：6,003 次，p95 = 9.9ms ✓；
+    - 数据末态：4,202 客户 + 4,203 审计行，库 5.0 MB（WAL 已 checkpoint ✓）。
+    - ⚠️ **跑在同一台机器上**（API 与 k6 抢 CPU）⇒ 数字是**下限**不是上限 ✓；
+      ⚠️ 跑测时**限流调高**（`TRADE_RATE_LIMIT_PER_MIN`）⇒ 否则测的是限流器不是 API ✓。
+    - **失败的分析**：A 是唯一高并发场景 ⇒ **瓶颈在并发读**；最可能是**每请求新开 SQLite
+      连接 + 每连接 `PRAGMA journal_mode=WAL`**（要拿锁 ✓）⇒ **待办**：连接复用/连接池
+      （阻碍：crates.io 不可达 ⇒ 没有 r2d2 ⇒ 先把 pragma 移出热路径 ✓）。
+    - ⚠️ **这是待办，不是完成** ⇒ 下一窗的第一件事。
   - **变异证据（1 条探针，已还原）**：总览的争议单计数取错状态 ⇒ E2E 红（0 vs 1）。
     ⚠️ 第一版用例断言 `disputed == 0` ⇒ **没有区分度** ⇒ 探针打错地方也不红 ⇒
     补一个**真的争议单**才有区分度 ✓（弱断言的第四个变体）。
@@ -487,7 +499,7 @@
 
 ### 8.4 记录硬核验
 
-- [x] `git cat-file -t` 核 61 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa/878fed7/a662c85/f2d25a8）。。
+- [x] `git cat-file -t` 核 63 个 nt-trade hash：全部 `commit`（110adb6/272df82/bc0b8ae/9bb90da/86da575/a611f5f/bc58ecb/80e4d6a/75bf5d8/b07753f/7a7b77a/dc9f148/6bf3b52/91029b7/ea876d5/163adf4/e8af23e/060bbbe/bb46e71/c4099e3/d8d5018/db36f42/6a5b23e/eb47a6f/7ed2dde/b999f6c/fcbc900/8f9b7d8/56299f1/1d5b504/07ac4e7/a777828/1535f75/6c9cd82/9b51aa6/6097a9d/19721a1/c84de54/18f2b08/370b424/d61c6a5/d1860cd/1df75c1/4904449/2c8b8f4/c14ee93/a6c3336/6b0495a/00d1088/d3d966d/5fe6af5/60d9b83/4be166b/da51e3b/e3d2f2d/68b3e6d/eb47acd/c0613fa/878fed7/a662c85/f2d25a8/67125fa/7ade9a3）。。
 - [x] 时间戳用 `date '+%Y-%m-%d %H:%M:%S %Z'` 现取：2026-10-20 11:50:01 CST。
 - [x] 计数复核：`find ... -name '*.rs' | wc -l` = 78；全树 `cat | wc -l` = 44,239；顶层 = 43 / 29,236；测试目录 = 7 / 5,446。
 - [x] Caddy v2.8.4（在 `nt-trade` 根目录）：
