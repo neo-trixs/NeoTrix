@@ -1065,3 +1065,112 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
 2. `domain-prefix-adjudication` 的 47 条按三类清零（提案已在条目里）
 3. 把「声明清单 + 生存检查 + `nt_commit_safe.sh`」写进 AGENTS.md（本窗未碰该文件）
 4. `crates/nt-neobot-changes-surface` 的实施（设计书已就绪；先做契约测试）
+
+---
+
+## §21 「并行执行后续任务」批（2026-10-21 续）—— 上轮 4 件遗留 + 两条新门
+
+本批把 §20.8 留下的四件事逐条推进（两件**已修完并入库**，两件**落地为机制或设计**），
+并补两道新门。**一次提交失败、一次判据方向反了、一次并发 flake** —— 都记在 §21.5。
+
+### §21.1 四件遗留的终态
+
+| 遗留 | 终态 | 证据 |
+|---|---|---|
+| `market.rs:148` 一行 | **已修**（不止一行：三条贸易能力的 executability + 两条缺失的 input_schema + 三处与事实相反的注释） | commit `ec19be9f0`；隔离工作树 `cargo test -p nt_core_capability_tree --lib` ⇒ **241 passed / 0 failed**（修前 240/1 红） |
+| 47 条域前缀裁决 | **类 1（25 条）已迁**：domain 改 `file_ability`，**id 不变**；类 2（17）与类 3（5）留条目 | commit `d80a053c8`；`nt_domain_prefix` ⇒ 严格一致 118→**143**、不一致 47→**22**、新增 0、PASS；基线 47→22 行 |
+| AGENTS.md 纪律 | **已接上**「安全提交三步」（临时索引提交 / 提交后复位自己文件的 index 条目 / 台账生存检查） | commit `e9cde3c61` |
+| `nt-neobot-changes-surface` 拆面 | **已建 crate**（含 6 个契约测试）⇒ 桌面端**不需要改** | commit `93e45dd62` + `e9cde3c61`；`cargo test -p nt-neobot-changes-surface` ⇒ 6/0 绿；`cargo test -p neotrix-neobot --lib` ⇒ **1314 passed / 0 failed** |
+
+### §21.2 market 漂移：裁决落地时的两个「实测才知道」
+
+1. **漂移不止一条**：原以为只有 `trade_product_spec`；全字段比对（JSON vs 编译期，9 条 vs 7 条）后发现
+   另有 `trade_production_logistics`、`trade_finance_compliance` 两条 **executability 漂移**，
+   且这两条**连 `input_schema` 都缺**（JSON 已声明 `{"op": ...}`，编译期为 `None`）
+   ⇒ 改完 executability 后测试**仍红**，报的是 `input_schema 语义漂移`。
+   ⇒ 教训：**逐条试错会漏**；先做**全字段比对**再改。
+2. **两条注释与事实相反**：`// 实测：顶层执行器数为 **0**（只有 engine 方法）` ——
+   而 `ensure_production_logistics_dispatcher`（:1424，内部 `register_dispatcher`）与
+   `ensure_finance_compliance_dispatcher`（:943）**早已落地并被 6 处调用**
+   ⇒ 注释是执行器落地前写的、没跟上 ⇒ 连同 `// 无执行器` 一并按事实订正。
+
+**归属处置**：本窗提交以 **HEAD+补丁** 形式入库（`market.rs` 的工作树版本当时被别窗的
+在途重构**删空**（958 → 0 行））⇒ 提交里只有我那 24+/9− 的修正，不含别窗的重构。
+⇒ 若该重构落地，请以 `git show ec19be9f0` 为准把三条修正带进新的清单文件。
+
+### §21.3 25 条域前缀迁移：**先查消费者再改**的完整链条
+
+- 判据（逐条）：serde 合法（`Domain::FileAbility` 存在，parse/alias 全通）· 全仓**无**按 domain
+  值穷举分派的分支 · 域索引/统计全泛型 · 演化嫁接按 `(domain, layer)` 分组且**这 25 条参与的组 = 0**
+  · **id 空间零变动**（`normalize_trait_node_id` 对 `FileAbility` 生成的正是 `nt_file_ability::`）
+  · **不会被生成器覆盖**（三个写者都写回 merged，而 `apply_overlay_fields` **不复制 domain**）
+- **一处硬阻断被顺手修掉**：`capability_inventory_gate.py` 的 `LEGAL_DOMAIN` 是**手抄闭集**且只有
+  12 个（canonical 已 16 个）⇒ 迁移后该门会判「domain 非法取值 file_ability」⇒
+  按该门自己的维护口径补齐为 16 个（**从 canonical 源导出，不手打**）。
+  ⇒ 这正是「豁免集没跟着收敛」那类隐患的另一个实例：闭集落后 4 个值却一直没人撞上。
+- 落地后实测：`nt_domain_prefix` 严格一致 118 → **143**、不一致 47 → **22**、新增 0、PASS；
+  `capability_inventory_gate` 判据④合法、PASS。
+
+### §21.4 拆面 crate：两条硬边界决定了唯一可行形状
+
+- **边界 A**：`NeobotStore.conn` 是私有字段（Rust 字段隐私覆盖「定义模块 + 其后代模块」）
+  ⇒ `nt_store_changes.rs` 物理搬出会编译失败。
+- **边界 B**：`neotrix-core` 已依赖 `neotrix-neobot` ⇒ 新 crate 反向依赖它就**成环**。
+- ⇒ 形状：**自由函数 + `&rusqlite::Connection`**，neobot 侧四个方法退化为薄包装，
+  类型改 `pub use` 转发（既有路径 `crate::nt_store::FileChange` 不变 ⇒ 调用方零改动），
+  桌面端**不需要改**（它调 neobot 的方法，签名不变）。
+- **DDL 也成了单一真源**：`FILE_CHANGES_DDL` 放在新 crate，neobot 的 `migrate()` 引用它，
+  契约测试也用它 ⇒ 测试与生产不会「各自抄一份 DDL 而漂移」。
+- **改动种类词表同样归一**：`KIND_READ/WRITE/EDIT` 移到新 crate，neobot 侧 `pub use` 转发
+  ⇒ 写面与读面不会「认两种 kind」。
+- **可编译验证的落点**：新 crate 自带 6 个契约测试（内存 SQLite）—— 限条数与倒序、
+  缺条目返 None、`content_omitted` 透传且内容为空、读/写/改计数与「最近一笔取 `rowid`
+  而非 `at`」、跨任务合并同路径、空库返空。
+  ⇒ 「本轮文件」读取面**首次**可 `cargo test` 断言（原来只能在桌面端人肉/真机验）。
+- **命名撞车预警**：`neotrix-core/src/l2_perception/nt_core_sense/sensory_types.rs` 有一个
+  **同名但不相干**的 `FileChange` ⇒ 抽面时别混（已写进 TODO 条目）。
+
+### §21.5 本批的三个「实测才知道」
+
+1. **一次提交失败（不是我的错）**：提交瞬间别窗并发提交，HEAD 前移 ⇒ `cannot lock ref 'HEAD'`（rc=128）
+   ⇒ 我的暂存内容全丢。⇒ 处置：**重做**，并先核对「新 HEAD 的目标文件是否已变」——
+   确认别窗的 WIP 仍**未提交**（注册表仍是 326 节点）⇒ 复用原 blob 无风险。
+   ⇒ 顺带把这条写进 `nt_commit_safe.sh` 的使用说明：并发提交下可能要重跑。
+2. **一道新门自己的判据方向反了**：`nt_ledger_survival.py` 我先写成「从新到旧扫」⇒
+   把「后来新增的」误报成「消失的」（自证当场抓住）⇒ 改为「从旧到新扫（旧状态 − 新状态
+   = 这一笔移除的）」⇒ 自证绿、且**不误报**我已恢复的 4 条。
+3. **一次并发 flake 伪装成缺陷**：前台跑 neobot 全量测试出现 1 个失败
+   （`nt_acp::tests::prompt_worker_turn_against_stub_http`），而同一份代码的后台跑**全绿**
+   （1314/0）⇒ 单独复跑该用例也绿 ⇒ 是**两个测试进程同时抢端口**的 flake，不是回归。
+   ⇒ 教训：**同一台机器上并发跑同一套测试**会把 flake 记成缺陷（要复跑再定性）。
+
+### §21.6 新增两道门/工具（本批）
+
+- `plugins/scripts/ops/nt_ledger_survival.py`：把「整文件台账的条目被静默回退」变成机器可查
+  （扫最近 N 笔碰过台账的提交 ⇒ 逐笔比对 id 集合 ⇒ 点名「引入于哪一笔、消失于哪一笔」）。
+  自证绿（活 1 绿 / 死 1 红）。已进 `nt-audit.yml` 的 CI 腿（advisory：分不清「刻意退场」
+  与「被旧版覆盖」⇒ 报告并点名，由人判）。
+  ⇒ 实测它能点名我本轮被覆盖的 4 条（引入于 `84d768922`、消失于 `cd3de6073`）。
+- AGENTS.md 接入「安全提交三步」（`nt_commit_safe.sh` + index 复位 + 台账生存检查）。
+
+### §21.7 本批提交
+
+| 提交 | 内容 |
+|---|---|
+| `ec19be9f0` | market：三条贸易能力 executability + 两条 input_schema + 三处注释订正（241/0 绿） |
+| `93e45dd62` | 新 crate `nt-neobot-changes-surface`（410 行 + 接线） |
+| `d80a053c8` | 25 条域前缀迁移 + `LEGAL_DOMAIN` 12→16 + 基线收缩 47→22 |
+| `e9cde3c61` | 补回 `FileChangeView` 导入（薄包装返回类型）＋ AGENTS.md 纪律接线 |
+| `234f1ca4a` | 台账生存检查门 + CI 接线 |
+| — | TODO：退场 1 条 + 3 条证据更新（与别窗的整文件提交有竞态，已按「生存检查」逐条验） |
+
+### §21.8 留给下一窗
+
+1. `domain-prefix-adjudication` 的**类 2（17 条）**：写进门的显式「模块组前缀 → 允许的域」表
+   （不做模糊匹配）；**类 3（5 条）**：能规范成 `nt_<domain>_<模块>::<能力>` 就规范。
+2. `neobot-changes-panel-ui` 的**主体**（桌面端「本轮文件」页的 UI 与轨迹门覆盖）；
+   读取面已可测，UI 仍需真机/浏览器探针。
+3. `gate-noeffect-coverage` 的余下：仓内 61 道登记门里只有 2 道支持 `--root` ⇒
+   通用补登记**不可机械推导**（shell 门多为全仓扫描型，缺「空输入」模式）⇒
+   需要逐门设计「判据未生效」的等价形态（例如「扫描目标集合为空 ⇒ PASS 是否空洞」）。
+4. `market.rs` 的别窗重构若落地：把我那 3 条修正带进新清单文件（`git show ec19be9f0`）。
