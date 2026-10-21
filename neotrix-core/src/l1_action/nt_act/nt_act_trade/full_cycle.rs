@@ -4,10 +4,43 @@
 //! Customer Acquisition → Quotation → Negotiation → Contract → Payment →
 //! Production → Inspection → Logistics → Customs → Settlement → Tax Refund → Review
 //!
-//! This is a KEYSTONE skill (跨域变革级) that orchestrates 3 Notable sub-skills:
+//! # 本模块现在是**阶段骨架**，不是贸易引擎
+//!
+//! 上面这三行描述的是**意图**，不是现状。实测（2026-10-21，逐段读码）：
+//! 17 个阶段的业务逻辑**全是注释占位** —— `execute_trade_full_cycle`
+//! （本文件 `:754-852`）每段只做三件事：设 `current_phase`、调 `run_phase`、
+//! 调 `advance`；返回值恒为空的 `TradeResult::default()`。
+//! ⇒ 「能派发、能返回 200」**不等于**「该能力在做事」（金丝雀会把这记成「真被用过」）。
+//!
+//! | 阶段 | 本该由谁做 | 现状 |
+//! |---|---|---|
+//! | FT01 客户开发 / FT02 需求确认 / FT03 详细报价 | 报价谈判（trade_quote_negotiation） | 占位（注释里写了「uses …」，代码没调） |
+//! | FT04 异议处理 | 报价谈判 | 占位 |
+//! | FT05 合同评审签订 / FT06 收款 | 财务合规（trade_finance_compliance） | 占位（只有引擎方法，无顶层入口） |
+//! | FT07 生产备料 / FT08 生产跟踪预警 | 生产物流（trade_production_logistics） | 占位 |
+//! | FT09 质检放行 / FT10 检验认证 | 生产物流 | 占位 |
+//! | FT11 订舱装箱单 / FT12 报关清关 / FT13 提单管理 | 生产物流 | 占位 ⇒ 引擎里那三个方法本身是**空占位**（无外部订舱/海关/提单系统）⇒ 即使接线也只会「什么都没干」 |
+//! | FT14 尾款收款 / FT15 结算核销 / FT16 出口退税申报 | 财务合规 | 占位 |
+//! | FT17 复盘经验吸收 | 本模块自身 | 占位 |
+//!
+//! **接线机制还有一处缺口**：`run_phase` 只在 7 个阶段被调用（FT01/FT03/FT05/FT07/FT10/FT14/FT17），
+//! 其余 **10 段根本不查处理器注册表** ⇒ 将来即便注册了处理器，这 10 段也永远不会执行。
+//!
+//! 补实现的顺序（每一步都可独立验证）：
+//! ① 先补齐那 10 处 `run_phase`（否则注册了也不执行）；
+//! ② 再把已经有**真执行器**的能力接上：报价谈判（已接线）、生产物流（10 个 op 已接线）、
+//!    财务合规（待接线）；
+//! ③ 最后才是引擎侧本就要外部系统的那几段（FT11/FT12/FT13）—— 它们要么等外部系统，
+//!    要么明确保持「诚实缺席」。
+//!
+//! 上架清单里这条的 `executability` 标 **`scaffold`**（= 有入口但是脚手架）是**准确的**，
+//! 不要改成 `executable`：改了就是把上面这张表擦掉。
+//!
+//! 本文件是 KEYSTONE skill（跨域变革级），意图编排 3 个 Notable 子技能：
 //! 1. trade_quote_negotiation — 报价谈判闭环 (FT01-FT04)
 //! 2. trade_production_logistics — 生产物流闭环 (FT07-FT13)
 //! 3. trade_finance_compliance — 财务合规闭环 (FT05-FT06, FT14-FT16)
+//! **这三个目前只在本文件的注释里被提到，代码里一次都没调用**（见上表）。
 
 use nt_core_capability_tree::RegistryError;
 use nt_core_capability_tree::{
