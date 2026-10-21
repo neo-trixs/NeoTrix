@@ -72,7 +72,7 @@
 
 ## Test
 
-- `cargo xl`（`cargo test -p neotrix --lib`）= 日常档；全量档 `cargo check --all-targets -p neotrix` · `cargo build -p neotrix`。
+- `cargo xl`（`cargo test -p neotrix --lib`）= 日常档；全量档 `cargo check --all-targets -p neotrix` · `cargo build -p neotrix`。 **本机全量测试**（2026-10-21）用 `bash plugins/scripts/ops/nt_test_lib.sh`：默认 `--quick` 定向档；`--shards N` 全量**分片**（只链接一次 ⇒ 避开链接期 SIGKILL 这个本机主要失败点，每片可独立取证）；`--full` 单跑（链接峰值高，慎用）。⛔ **CI 承担全量**（ci.yml 的 test job 已跑 `cargo test --lib -p neotrix`）⇒ 本机不必硬扛全量。
 - **feature 门控** `bash plugins/scripts/check-feature-gates.sh [--list|--quick]`：改了 feature 门控的 `mod`/`Cargo.toml` features/提交前跑，覆盖 **8** 个非默认 feature（2026-10-09 `--list` 实测）。`--quick` = `--lib --tests`。
 - 目录/命名门（纯 bash）：`check-layer-deps.sh --strict` 是**棘轮**（`PASS 0 new`，剩余 known 全是已记录不可改道项）；`check-naming.sh` advisory **PASS ≠ 合规**；`check-truth-surface.sh` ⛔**本地红 ≠ CI 红**（他窗 WIP）。⛔ 数字**只信干净检出**（`git worktree add --detach HEAD`）——主工作树含他窗未提交 `.rs`，照抄会让 CI 以 `FAIL: N new` 红。
 - **模块台账** `ARCHITECTURE-MAP-ROADMAP-V2.md` —— **2026-09-29 已拆分，只留 §11 起的事实对账层**（可再生实测值）。更新规则 **R-P199**，口径限 `neotrix-core` L1–L6；`neobot` 独立 crate 不占 L 层故不进 ⇒ 见 `ABSORPTION-DSH-SIDEBAR-IM.md`。
