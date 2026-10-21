@@ -554,7 +554,9 @@ fi
 
 LOG="$OUT_DIR/last-run.log"
 echo "夜间真窗 e2e 开始：$(date -u '+%Y-%m-%dT%H:%M:%SZ')（日志：${LOG}）"
-python3 "$RUNNER_PY" "${RUN_ARGS[@]}" 2>&1 | tee "$LOG"
+# PYTHONUNBUFFERED=1：跑法脚本的进度行（「空闲 1/3」等）否则被 Python 的块缓冲
+# 扣在管道里 ⇒ 真跑时**看不到它在等什么**（本轮实测：日志空着，像卡死）。
+PYTHONUNBUFFERED=1 python3 "$RUNNER_PY" "${RUN_ARGS[@]}" 2>&1 | tee "$LOG"
 RC="${PIPESTATUS[0]}"
 
 # ── 解析跑法脚本的机器可读摘要（NT_E2E_JSON {...}）────────────────────
