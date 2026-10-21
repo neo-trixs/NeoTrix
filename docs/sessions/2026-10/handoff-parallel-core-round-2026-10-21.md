@@ -143,3 +143,146 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
 | 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据 |
 |---|---|---|---|---|
 | （待填：非本窗作者读本件 §3.1 提交号与 §3.2 语义，≥2 条硬断言、其中 ≥1 条否证式） | | | | |
+
+## 9. 本轮补记（2026-10-21 16:00 之后：R3 收口 ＋ LayerFS 吸收 ＋ 归属门撞名裁决）
+
+### 9.1 R3「能力带接线」收口（本轮唯一从红转绿的判据）
+
+门侧缺陷（实测，不是推断）：`plugins/scripts/ops/nt_reflex_gate.py` 调
+`check_tool_entrypoints.parse_file` 取调用点，而解析器把调用记成**完整路径链**
+（`super::fixture::FixtureType::fixture_method`），门原来只做**精确相等**
+⇒ 真实的生产调用被误判成「零调用」⇒ 这是一条**假红方向**的门缺陷。
+修法是门改成**结尾匹配**（`c.endswith("::" + sym)`），不是去改生产代码凑格式。
+同时新增夹具 `_fixture_r3_qualified` ＋ 两条自检 case（限定名调用在生产 ⇒ 绿 /
+挪进 `#[cfg(test)]` ⇒ 红）⇒ `--selftest` **18/18**（含原有 16 条）。
+
+生产侧接线（此前登记为零调用的 7 个符号）：
+
+- `IngestionEngine::ingest_all` —— 放在**回合最前**（先摄入外部源，后面的觉醒/熔炼才有新料）。
+- `CrystalState::{load, from_consciousness, save}` —— 回合步骤 5c（状态落盘/恢复）；
+  `from_consciousness` 取**引用**，不克隆整库记忆。
+- `suggest_action()` —— 落进 `FullRefineReport`（新增 `ingested_total` / `suggested_targets` 两个字段）。
+- `NtSelfReport` —— 从方法升成**自由函数**（生产构造入口），`self_report()` 退为薄封装。
+- `remember_with_key` —— 记忆的**外部键**入口（同 key 不覆盖、幂等）；`absorb_essence`
+  改走它 ⇒ 「内容派生 id ＋ 不覆盖」的口径只剩一处（此前两处实现，迟早漂移）。
+
+### 9.2 反射门现状（本窗实测）
+
+| 判据 | 状态 | 红点归属 |
+|---|---|---|
+| R1 阻塞优先 | FAIL | **别窗在途新文档**：`ABSORPTION-DESKTOP-PET-CROSSPET-2026-10-21.md` §5、`ABSORPTION-OPENINTELLIGENTUI-2026-10-21.md` §3（缺同段分层表） |
+| R2 / R3 / R4 | PASS | —— |
+| R5 数字只信干净检出 | FAIL | **别窗**：`handoff-batch22-parallel-2026-10-21.md` 两处数字来源不明 |
+| R6 标记用文字 | FAIL | **存量债**：干净检出（HEAD）116 文件带装饰符号、棘轮**新增 0**；多数属别窗文件（`neotrix-neobot/**`、`capability-tree/{dispatch,market,spine,planner}.rs` 等） |
+| R7 / R8 | PASS | —— |
+
+⇒ 汇总 **PASS 5 / FAIL 3**。CI 里反射门真判那步的 `continue-on-error: true`
+**本轮不能去掉**（去掉即红）；去掉的条件仍是「8/8 机器判据全绿」。
+
+### 9.3 LayerFS 吸收（裸 URL ⇒ NTS-B10 熔炼模式）
+
+- 记录：`docs/architecture/absorption/ABSORPTION-LAYERFS-2026-10-21.md`。
+- 许可：**MIT**，用 `raw.githubusercontent.com/.../LICENSE` **直读**核实（不走匿名 API，403 会误判）。
+- 判定：9 条机制 **6 强化 / 2 缺口 / 1 不追**；实现层（JS SDK / Linux daemon / FUSE /
+  依赖 ext4 系）与「0.1.7 preview、自述无掉电持久性」⇒ **不取实现**。
+- 本窗**没有**新增生产代码：§4.1 裁决把「提交归属 CAS」的落地归给别窗在途实现
+  （见 9.4），避免两套并行。
+
+### 9.4 提交归属门撞名裁决（重要，别再踩）
+
+- 事实：本窗按 LayerFS 的 CAS 思路写了一版 `nt_commit_attribution.py --staged`
+  （核对 **index**），并接了 hook / CI / 两张登记表 / 声明文件；
+  **另一窗口同一路径**已在建同名工具（提交后核对 ＋ `--patch` 行级 `--extra-fatal`）。
+- 裁决：**撤回本窗全部接线**（hook 段、`check-commit-attribution.sh`、
+  `gate-registry.tsv` / `plugin-registry.tsv` 两行、CI 两步、`.neotrix/declared-files.txt`），
+  改为本文档记账，⛔ 不抢同一文件。
+- 撤回的**技术理由**（比撞名更重要）：`git commit --only <paths>` 取的是**工作树内容、
+  无视 index** ⇒ 任何挂在 index 上的门都可被 `--only` 绕过 ⇒ **假保证**。
+  可复用判据：**门的挂载点必须落在「实际取数的那一侧」**（提交取工作树 ⇒ 要判就在提交后判 commit）。
+
+### 9.5 HEAD 编译状态（本轮踩到并已绕开）
+
+- 别窗 `b825ecac4`（16:35，在途 refactor「域轴/层轴」，自述分批次）删除了
+  `crates/neotrix-types/src/core/nt_core_gwt/unified_consciousness.rs` 里的 `Layer` 结构体，
+  而三处导入点未同步 ⇒ **干净检出 `907b43ad3` 编译不过**（`neotrix-types` 3 个 E0432，实测）。
+- 主树随后被该窗自己修好（导入点在**工作树**里已迁），但修复**还没进 HEAD**
+  ⇒ 想拿「干净检出 + 本窗改动」的编译结论，请基于 `b825ecac4^`（`f51f26687`）。
+- 本窗未代改其代码（他们的批次还没落地）。
+
+### 9.6 本窗**没有**做的三件事（都已核实「已由别窗在途实现」或「既有 ADR 已裁决」）
+
+按「化为已有」纪律逐条**读代码**核实后，本窗主动让位，不重复实现：
+
+1. **摄入新鲜度门接运行时** —— 别窗正在 `plugins/scripts/ops/nt_ingest_loop.py` 里做
+   （未提交，mtime 17:11，约 366 行）。已核对其性质：`load_freshness_gate()` /
+   `probe_index()` / `classify_freshness()` 三件套；四态 FRESH/STALE/DRIFT/UNKNOWN
+   **＋ 独立失败类**（门崩 / 库在但读不了 ⇒ `FRESHNESS_CHECK_FAILED`，与「无法判定」分开）；
+   UNKNOWN 再拆「库不在（absent_db）」「老库口径（legacy_schema）」「无 state 行（no_state_row）」；
+   兜底同步走**既有入口** `nt-train-export --search`（不造第二套重建逻辑），
+   并有**冷却**（`resync_cooldown`）防「每轮都陈旧 ⇒ 每轮全量重建」的抖动。
+   ⇒ 本窗**不碰该文件**（它整份在途 ⇒ 任何 `--only` 提交都会把别窗的 366 行卷进来）。
+2. **提交归属门（LayerFS 的 CAS 对应物）** —— 别窗在 `plugins/scripts/ops/nt_commit_attribution.py`
+   ＋ `plugins/scripts/check-commit-attribution.sh`（AGENTS.md 已补「机械版自查」条目，
+   口径 rc=2 = 判据没生效、不许当绿）。⇒ 本窗让位（见 §9.4）。
+3. **`derived` 仍为 0** —— **既有 ADR 已裁决**（`ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md`
+   裁决四 ＋ §4.8 ＋ K-G hybrid 实施记录）：内容级安全与相邻对扫描/BFS 最短有害路径
+   **纯谓词表达不了** ⇒ 「不靠收窄契约造 derived」⇒ `derived=0` 是**诚实值**，
+   且明文写着「不许为了 derived>0 伪造」。⇒ **不需要新 ADR**（写新的就是重复文档，违指针守恒）。
+   - 本窗复算（实测输出原文）：`python3 plugins/scripts/ops/nt_square_audit.py` ⇒
+     `[square] cells=16 derived=0 hybrid=2 legacy=14 edges=29 max_hop=3 diagonals=2` ＋ `PASS`，rc=0。
+   - 两格 hybrid 是 `p_g`（`perception.guard.v1`：切片 `input_length_admission` 由
+     `nt.input_length_gate.pure` 覆盖，`content_security` 仍 legacy）与
+     `k_g`（`cognition.policy.v1`：切片 `rule_policy_eval` 由 `nt.policy_rules.pure` 覆盖，
+     `sequence_guard` 仍 legacy）。
+   - **再开条件**（已写在既有 ADR 里）：某格端口与 recipe 的 `provides` **逐字相同**、
+     且 recipe 真的实现了那个契约 ⇒ 才可能落 derived。
+
+### 9.7 本窗提交（`git cat-file -t` 验过为 commit）
+
+| commit | 内容 |
+|---|---|
+| `5c6b2d4ce` | `fix(gate)`：反射门 R3 两处判据修正（限定名改结尾匹配 ＋ 裸名方法调用要求「同名定义唯一」）＋ 夹具 `_fixture_r3_qualified` / `_fixture_r3_method` ＋ R4 守卫片段同步 ⇒ `--selftest` **20/20**；真判 R3 转 PASS |
+
+提交后归属自查（别窗的门 ＋ `git log -S` 双证）：
+`bash plugins/scripts/check-commit-attribution.sh --commit HEAD --declared /tmp/nt_decl.txt` ⇒
+`SUMMARY rc=0 … undeclared=0 missing_lines=0 extra_lines=0`；`git log -S 'endswith("::" + sym)'` ⇒ `5c6b2d4ce`。
+
+### 9.8 本轮踩到并修掉的一处**假接线**（重要，接手方务必读）
+
+`CrystalState::load()` 在**任何失败路径**上返回 `Self::new("restored")` ⇒ 返回的
+`identity.name` 非空 ⇒ 我原先用「身份名为空」当**首跑判据**
+（`if state.identity.name.is_empty() { from_consciousness(...) }`）
+⇒ **该判据永远不成立** ⇒ `from_consciousness` 那一支**永不执行**。
+⇒ 讽刺处：反射门 R3 当时**判绿**（`from_consciousness` 确实「有非测试调用点」）
+⇒ **门绿 ＋ 有调用点 ＋ 运行时是死的**，三者同时成立。
+
+修法：首跑判据改成**盘上有没有状态文件**（新增 `CrystalState::exists()`，
+同时看主文件与 `.bak`），并把「为什么不能用身份名」写进该函数文档
+（判据的反例必须留在代码旁）。
+
+⇒ 教训已落 `LESSONS-2026-10-21-parallel-round.md` **L10**（含门侧同源问题：
+裸名目标不查「同名唯一」⇒ 同名方法可伪装成已接线；已修并加夹具，自检 20/20）。
+⇒ 通用判据：**接线类判据不能只数调用点**，至少要能指出「在什么条件下这条路会被走到」。
+
+### 9.9 工具面：别窗新立了「安全提交」与「归属门」，本窗已改用
+
+- `plugins/scripts/ops/nt_commit_safe.sh --declared <清单> --message "<信息>"`
+  ⇒ 走**临时索引**（`GIT_INDEX_FILE` + `read-tree HEAD`）⇒ 提交只含声明的路径，
+  **共享 index 完全不动**；提交后把「自己声明的文件」在共享 index 里的条目复位到 HEAD
+  （把别窗扫进来的旧副本踢出，别窗的条目不动）。自证 `--selftest` ok。
+- `plugins/scripts/check-commit-attribution.sh --commit <sha> --declared <清单>`
+  ⇒ 断言「commit 文件集 ⊆ 声明集」，越界逐个点名；**无声明输入时 rc=2（判据没生效，
+  不许当绿）**。
+- 本窗本轮三个提交都用这两个工具自查过（rc=0、undeclared=0）。
+
+## 10. 本轮 worktree 与清理
+
+| 名称 | 位置 | 用途 | 去向 |
+|---|---|---|---|
+| `nt_r3_verify` | `$TMPDIR/nt_r3_verify` | 干净检出 `907b43ad3`（发现 HEAD 坏） | 走 `nt_worktree_gate.sh prune-one` 收 |
+| `nt_r3_verify2` | `$TMPDIR/nt_r3_verify2` | 干净检出 `f51f26687` ＋ 本窗 4 文件 | 同上 |
+| `nt_r3_target` | `$TMPDIR/nt_r3_target` | 隔离 target（1.7 G） | 随 worktree 一起清 |
+
+⛔ 手删目录禁止；`nt_pet_verify*` 等是别窗的，不碰。
+
+
