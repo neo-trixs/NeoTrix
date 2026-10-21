@@ -100,7 +100,7 @@
 
 ### 8.1 worktree 去向
 
-- `bash plugins/scripts/ops/nt_worktree_gate.sh check` 输出尾段（rc=0）：
+- `bash plugins/scripts/ops/nt_worktree_gate.sh check` 输出尾段（**rc=4** 初版误记 0——L11 管道假象：`| tail` 后 `$?` 取的是 tail 的。实跑无管道 rc=4 = 有脏 worktree，8 个全属他窗、本窗 0 个新建）：
 
 ```
 [worktree-gate] worktree=9 个 | 合计 10923M | target 占 734M
@@ -130,7 +130,9 @@
 
 ### 8.3 门状态
 
-- `nt_worktree_gate.sh check` exit code：**0**
+- `nt_worktree_gate.sh check` exit code：**4**（有脏 worktree —— 8 个全属他窗，本窗**未新建**任何 worktree；初版误记 **0** 是
+  L11 教训的现场复犯：「`git cmd | tail` 后取 `$?`」拿到的是 tail 的退出码，恒 0 即假绿。
+  已按「归因被证伪须在原记录处书面纠正」改为本法：直接跑命令出 rc，不接管道——**取门的退出码就别接管道**）
 - 提交前是否跑过 `cargo xl` / `cargo check -p neotrix --lib`：
   ☐ 是 —— 本窗跑的是 `cargo check -p neotrix-neobot --lib`（**rc=0**）与
   `cargo test -p neotrix-neobot --lib nt_base_url_guard`（**14 passed / 0 failed**）；
