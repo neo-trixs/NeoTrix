@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 127
+  total_items: 131
   conflicts: 0
   context: '2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1683,6 +1683,13 @@ items:
     ⇒ 避开链接峰值；每片独立取证）；或 CI 的 test job 全绿即可认。
     成本：小（编译产物已留 1.7G，续编约 3–5 分钟）。
 
+    本窗第四次环境挡（2026-10-21 晚，晶体域 R3 接线复算）：隔离检出（b825ecac4^ ＝ f51f26687 ＋ 本窗 5 个文件，
+    逐文件 diff 核对一致）＋ 隔离 target ⇒ **类型检查已过整 crate**（日志无任何 error[E…] ⇒ 本窗改动可编译）
+    ⇒ 但**链接期被 SIGKILL**（唯一诊断是别窗文件的一条 unused 警告）⇒ 改用 cron 拉起（会话内 nohup / disown /
+    launchctl submit 作业全被服务器重启杀掉，实测 5+ 次；cron 作业自带 2h 自 expiry 以免留永久全局痕迹）⇒
+    单 job 也只拿到 **~8~9% CPU**（同机别窗构建挤压）⇒ **本窗主动停止**该复算并删掉自建 cron 行（不留全局痕迹）
+    ⇒ 单测交 CI（ci.yml 的 test job 已跑 cargo test --lib -p neotrix）⇒ 判定：**「跑不完」不写成「跑过」**。
+    留证：$TMPDIR/opencode/nt_r3_verify_stopped.log（首次链接失败日志 nt_r3_verify_linkfail.log）。
 - id: taint-hits-manual-triage
   title: 污点门 3 条命中的**人工处置**（降噪后真候选：MDREAM_BIN 选命令 / CLI 输出路径 / 用户输入进 .arg）
   status: pending
@@ -1856,3 +1863,31 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: "从 LayerFS 吸收（2026-10-21，MIT）带来的缺口 §4.3：LayerFS 每个工具调用 ＝ 挂载→执行→提交→卸载 ⇒ 中断后能回到任意一步。**本窗判「不追」**：缺的不是**存储**（git 对象库本身就是 checkpoint 源：git stash create 或影子分支都能产出可达对象），缺的是**触发点与回收策略**；我方当前「一窗一提交 ＋ 能力热更新的回滚栈」已覆盖现有痛点。**再开条件**：出现「中断后需要回到某一工具调用之前」的真实事故 ⇒ 按「影子分支 ＋ 每步 git stash create ＋ 收工清理」落地。出处：docs/architecture/absorption/ABSORPTION-LAYERFS-2026-10-21.md §4.3（逐条落点表 §3）。"
+- id: decor-noise-r6-stock-debt
+  title: "R6「标记用文字」的存量装饰符号债 —— 干净检出 116 个文件带装饰符号（棘轮新增 0）⇒ 收口条件与分批口径"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测（反射门 R6，干净检出 HEAD）：**116 个文件**的注释里带装饰符号（⚠ ⛔ ✅ ★ 等），**棘轮新增 0** ⇒ 当前是「不新增、但存量未清」的形状 ⇒ R6 仍判红 ⇒ 反射门真判那一步在 CI 里必须保持 continue-on-error: true（见 reflex-gate-full-green-then-block）。存量大头属别窗在途文件（crates/neotrix-neobot/**、crates/nt-core-capability-tree/{dispatch,market,spine,planner}.rs、tests/spine_planner_e2e.rs 等）⇒ **不能批量清**：他窗一提交，符号会回来；批量改还会撞他们的在途编辑。**收口条件**：① 逐文件按「工作树 == HEAD」筛选，只清干净文件 ② 每批清完重跑 bash plugins/scripts/ops/nt-no-star-noise.sh ③ **字符串字面量里的符号不算**（那是内容：断言消息 / 运行时输出）④ 同一行里另有其它语义 emoji ⇒ 整行不动。**成本**：116 个文件里此刻可安全清的只有「干净且无在途编辑」的那部分 ⇒ 需与别窗协商排期。"
+- id: reflex-gate-full-green-then-block
+  title: "反射门 8 条机器判据全绿 ⇒ 才把 CI 真判那步从 continue-on-error: true 改成阻断"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "反射门（plugins/scripts/ops/nt_reflex_gate.py）的 8 条机器判据当前 **PASS 5 / FAIL 3**（2026-10-21 实测）：R3 已由本窗修到 PASS（门侧两处判据修正 ＋ 夹具自证 20/20，提交 5c6b2d4ce）；剩 R1（阻塞优先：别窗在途新文档缺同段分层表）、R5（数字只信干净检出：别窗 handoff 的数字来源不明）、R6（装饰符号存量债，见 decor-noise-r6-stock-debt）⇒ **红点全部落在别窗文件上 ⇒ 本窗只报不代改**。⇒ **拆阻断的前置＝8/8 全绿**（不是「新增 0」）⇒ 才去掉 .github/workflows/ci.yml 里那一步的 continue-on-error: true。**为什么现在不能拆**：拆了直接红 ⇒ CI 变常红 ⇒ 门退化成噪音。**责任划分**：R1/R5 归写那两份文档的窗口；R6 见 decor-noise-r6-stock-debt。"
+- id: gate-data-sameness-selfcheck
+  title: "核心建议：门要判的那份数据，必须与真正被读的那份同源 ⇒ 审计现有关于共享 index / 工作树的门"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "本轮踩到并已修一处**假保证**（教训见 LESSONS-2026-10-21-parallel-round.md L10.4）：git commit --only <paths> 取的是**工作树**内容、**无视 index** ⇒ 任何挂在 **index** 上的门都可被 --only 绕过 ⇒ 本窗曾写的 --staged 版提交归属门因此被撤回（改由别窗的「提交后核对 commit」口径承担，已写进 AGENTS.md 的机械版自查条目）。⇒ **可复用判据**：门落成前先问一句「**它判的那份数据，是不是提交/运行真正读的那份？**」⇒ 不同源 ⇒ 门可被绕过 ⇒ 属**假保证**（比没有门更危险）。**完成定义**：① 列出仓内所有「读 index / 读工作树状态」的门（pre-commit 各段、命名检查、.clamp() 探测、提交归属类等）② 逐个写明「它读的那份」与「提交真正读的那份」是否同源 ③ 不同源的**要么改挂载点**（挪到提交后 / 工作树侧）**要么明确标为 advisory** ④ 产出一张清单（门文件 → 读哪份 → 是否同源 → 处置）。"
+- id: wired-criterion-reachability-condition
+  title: "核心建议：接线类判据不能只数调用点 ⇒ 判据要能指出「在什么条件下这条路会被走到」"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "本轮在 R3「能力带接线」上实测到**门绿 ＋ 有调用点 ＋ 运行时是死的**三者同时成立：CrystalState::load() 在任何失败路径上返回的名字是 \"restored\"（非空）⇒ 用「身份名为空」当首跑判据**永远不成立** ⇒ from_consciousness 那一支**从不执行**，而 R3 当时**判绿**（提交 fe22e1119 已修：改用新增的 CrystalState::exists()）。⇒ **推广判据**：接线类门（R3 及同族「能力有调用方」的门）的判据要能指出每个登记能力的**可达条件**（「在什么条件下这条路径会被走到」），而不只是数调用点；至少两问：① 匹配到的是不是同一个东西（同名 / 同名同型 / 全树唯一）② 那一支真的会被走到吗（判据本身会不会永不成立或永远为真）。**完成定义**：R3 的判据输出对每个登记能力给出可达条件（或明确写「条件未知 ⇒ 按已接线记但标注」），且有一个**变异探针**：把可达条件改成永不成立 ⇒ 门必须转红（否则又是结构上不可能失败的假门）。"
