@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 113
+  total_items: 116
   conflicts: 0
   context: '2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -498,12 +498,12 @@ items:
     （例如 CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
 
 - id: neobot-realwindow-nightly-window
-  title: neobot 真窗 e2e：**门已存在（不是 pass 就判红）**，仍缺一次真跑与 CI 接线
+  title: neobot 真窗 e2e：**失败静默已修（退出码）**，门已存在；剩一次真跑与 CI 接线
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 三层都验过：① 跑法脚本（原子锁 ＋ PID 存活检查、无论成败留 report.md、失败写 status.json/status.md/TODO-ITEM.md）② 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest` 7/7）③ **产出物真跑过一次**：`--check-only` 真跑 ⇒ 生成 `~/.neobot-nightly/status.json`（outcome=check_only，rc=0）、`status.md`、`last-run.log`，日志带前置条件读数（「屏幕未锁；构建进程 22 个」）⇒ 管线是活的，且**如实写「不是过也不是红」**。④ 2026-10-21 提交 4cbad08bd 落了**状态门** `plugins/scripts/ops/nt_nightly_status_gate.py`：读 status.json ⇒ 只有 outcome=pass 才算过（fail/skipped_*/unknown/**check_only** ⇒ rc=1；读不到/JSON 坏/无 outcome 字段 ⇒ rc=2 判据没生效）；`--selftest` 7/7；真机读数（刚跑过 check_only）⇒ 判 rc=1。**仍缺**：① **一次真跑**（抢前台 + 真鼠标 ⇒ 副作用，须显式指令；且此刻他窗有 22 个构建进程在跑，按纪律也不该跑）② **门没被消费**：`.github/workflows/ci.yml` 此刻是他窗在途文件 ⇒ 本窗没接 CI（接线片段：`- name: 夜间真窗 e2e 状态门` / `run: python3 plugins/scripts/ops/nt_nightly_status_gate.py --status-dir $HOME/.neobot-nightly`；**注意**：CI runner 上没有那份 status.json ⇒ 会 rc=2 ⇒ CI 里应写成「读不到就跳过而不是判红」，否则每夜必红）③ TODO-ITEM.md 草稿到 TODO.yml 的登记链路仍人工。**完成定义**：① 真跑一次产出 report.md ② 门被 CI/常驻门消费（读不到 ⇒ 跳过并说明，不判红）③ 草稿自动登记链路。"
+  evidence: "2026-10-21 三层都验过：① 跑法脚本（原子锁 ＋ PID 存活检查、无论成败留 report.md、失败写 status.json/status.md/TODO-ITEM.md）② 调度面（7/7 自证 ＋ 真机装卸验通）③ 产出物真跑过一次：`--check-only` ⇒ 生成 `~/.neobot-nightly/status.json`（outcome=check_only）、`status.md`、`last-run.log`，日志带前置条件读数（「屏幕未锁；构建进程 22 个」）⇒ 管线是活的。④ 状态门 `nt_nightly_status_gate.py`（只有 outcome=pass 才算过；非 pass ⇒ rc=1；读不到 ⇒ rc=2）自证 7/7 ＋ 真机读数 `check_only` ⇒ 判红。⑤ **本轮真跑抓出的真缺陷**（提交 b4f3f5f0a）：跑法脚本被 SIGTERM 打断时**没有 `NT_E2E_JSON` 摘要行** ⇒ OUTCOME=unknown 而 RC=0 ⇒ 脚本 `exit \"$RC\"` 给出 **0** ⇒ **看退出码的调用方会以为「过了」**（失败静默）⇒ 已改成「只有 pass 给 0，其余非 0」，`--selftest` 7 态 ⇒ **8/8**（新增「死态4：正常退出但不给摘要行 ⇒ 退出码必须非 0」，实得 2）。⑥ 顺带修可观测性：跑法进程加 `PYTHONUNBUFFERED=1`（提交 46ef085af）⇒ 进度行不再被 Python 块缓冲扣在管道里（原先日志空着像卡死）。**仍缺**：① 一次**真跑**（抢前台 + 真鼠标 ⇒ 已获授权，但本轮他窗持续构建 ⇒ 一直在等空闲，**尚未开跑**）② **门没被消费**（`.github/workflows/ci.yml` 他窗在途 ⇒ 本窗没接；片段见交接件 §10.11，⛔ 状态门在 CI 上读不到 status.json ⇒ 必须「跳过并说明」而不是判红）③ TODO-ITEM.md 草稿到 TODO.yml 的登记链路仍人工。**完成定义**：① 真跑一次产出 report.md ② 门被 CI/常驻门消费（读不到 ⇒ 跳过并说明）③ 草稿自动登记链路。"
 
 - id: neobot-tool-exec-isolation
   title: neobot 工具执行隔离：**文件面 + 命令面都上了路径牢笼**（词法），实测漏判/误判清单已列，剩沙箱级缺口
@@ -514,12 +514,12 @@ items:
   evidence: "2026-10-21 三件事都落地了：① 文件面（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）＋ `scrubbed_env`（白名单 + HOME/TMPDIR 指向工作区）＋ read/write/edit 过 `require_in_workspace`（越界 ⇒ Denied{workspace-jail} ＋ 落审计）。② 命令面（提交 2d74a4850）：`command_escapes_workspace(command, workspace)` 按 shell 分词逐 token 判逃逸（绝对路径 / 上跳 `../` / `~` 开头），`execute_bash` 在 **spawn 之前**拦 ⇒ 越界**不执行** ＋ 点名越界路径与工作区根 ＋ 落审计（rule=workspace-jail、decision=Deny、tool=bash）。③ 审计**不写命令原文**（只记程序名 + 长度 ＋ reason）⇒ 命令里带 `sk-…` 这类连写密钥不会入账（`nt_audit::redact_detail` 的关键词表对 `X-Api-Key: sk-…` 躲不过）。**实测的漏判（诚实边界，下一轮要么修要么明写接受）**：`bash -c 'cat /etc/passwd'` 与 `python3 -c \"…\"`（引号里整段命令算一个 token）、命令替换 `$(…)`、`$HOME/x` 变量展开、`--output=/tmp/evil` 选项值、`file://` URL、`;` 不作分隔符。**实测的误判（假阳性）**：`grep 「/etc/passwd」 .`（路径当搜索词）、`/bin/ls -la`（绝对路径写命令名）、`~` 一律判逃逸（哪怕工作区就是家目录 ⇒ 与运行期被洗白的 HOME 语义不一致，待统一口径）。**接线有牙**：把 `require_command_in_workspace(...)` 那一行摘掉 ⇒ 越界命令真会跑起来（区外文件被写出来、审计无 deny 行）⇒ 测试红。验收：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ **1340+ passed / 0 failed**。**完成定义（剩余）**：① 决定要不要上容器/沙箱，或明写「本机自用接受词法边界」② 若接受 ⇒ 写进本条证据并退场 ③ 决定 `~` 的口径（按宿主 HOME 还是按洗白后的运行期 HOME）④ 变异门：把命令面守卫摘掉 ⇒ 真能写出区外文件 ⇒ 门红。"
 
 - id: neobot-nightly-launchd-schedule
-  title: neobot 夜间真窗 e2e 的调度：**真机装载/卸载已验通**，剩「一次真跑」
+  title: neobot 夜间真窗 e2e 的调度：**真机装/卸已验通 ＋ 真跑在飞**，剩「跑出 report.md」与常驻化
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 提交 ce880929b 落调度面，本窗又做了**真机**装载验证（副作用已复原）：① `--install-launchd --at 03:17` ⇒ plist 写 `~/Library/LaunchAgents/com.neotrix.neobot.nightly.plist` ＋ `launchctl bootstrap gui/501/...` 成功；② `launchctl print gui/501/com.neotrix.neobot.nightly` **看到 job**（`state = not running`、`program = /bin/bash`、`stdout path = ~/.neobot-nightly/launchd.out.log`、`calendarinterval = {Hour 3, Minute 17}`）⇒ 时刻被 launchd 自己认账；③ `--uninstall-launchd` ⇒ bootout ＋ 删 plist；复查：**job 已不在 launchd、plist 已删、别的 plist 未被动**。⇒ **装载/卸载这一半已验通**（且**不留常驻作业**）。**仍缺**：① 一次**真跑**（会抢前台 + 真鼠标 ⇒ 副作用，须显式指令 + 需 GUI 空闲）② `--at` 时刻仍是硬编码默认 03:17。**完成定义**：① 显式指令下跑一次真跑 ⇒ 产出 `report.md` ＋ `status.json`（outcome=pass/fail）② 红了时退出码非 0 且被门看见 ③ 时刻可配置。"
+  evidence: "2026-10-21 提交 ce880929b 落调度面，本窗又做了**真机**装载验证（副作用已复原）：① `--install-launchd --at 03:17` ⇒ plist 写 `~/Library/LaunchAgents/com.neotrix.neobot.nightly.plist` ＋ `launchctl bootstrap gui/501/...` 成功；② `launchctl print` **看到 job**（`state = not running`、`program = /bin/bash`、`calendarinterval = {Hour 3, Minute 17}`）⇒ 时刻被 launchd 自己认账；③ `--uninstall-launchd` ⇒ bootout ＋ 删 plist；复查：**job 已不在 launchd、plist 已删、别的 plist 未被动**。④ 用户已授权后，本窗**发起了真跑**（nohup 脱离服务进程；按脚本纪律先等空闲 → 干净检出编 debug 二进制 → 真窗探针抢前台跑）⇒ 跑在飞时结果落 `~/.neobot-nightly/{report.md,status.json}`，状态门 `nt_nightly_status_gate.py` 可读（不是 pass ⇒ rc=1）。**仍缺**：① 真跑跑出 report.md （等别窗构建停 ⇒ 机器空闲；本轮他窗持续 `cargo test` ⇒ 一直在等，**尚未开跑**）② 跑完后把结论登记进本条（并把「一次真跑」的证据写进去）③ 若要常驻（每天 03:17 自动跑）需用户一句明确授权。**完成定义**：① 真跑一次产出 report.md ＋ status.json（outcome=pass 或有据可查的红）② 状态门读它判红/判绿 ③ 若常驻 ⇒ 装上 launchd 并在交接件里写明卸载命令。"
 
 - id: neobot-skill-bundled-tools
   title: 技能**自带工具**没有授权口径（技能只能给指令，不能扩能力面）
@@ -1426,6 +1426,30 @@ items:
     在本窗改完后落进他窗 299 行的出网守卫 WIP（nt_base_url_guard / nt_redirect_guard）⇒ 混提会把他的在途代码
     卷进本窗提交 ⇒ 只留工作树，等他提交时随之落地。判据：cargo test -p neotrix-neobot 在干净检出上 rc=0
     （1328 passed / 0 failed）。⇒ 净完这 15 条即可把 neotrix-neobot 纳入 --all-targets 硬腿。
+
+- id: neobot-new-gates-ci-wiring
+  title: 本轮三道新门（夜间状态门 / GenUI 路由门 / 门自证）**还没接进 CI**
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 三道门都在仓内自证通过，只差接线（`.github/workflows/ci.yml` 本窗全程他窗在途 ⇒ 没动它）：① `nt_nightly_status_gate.py`（只有 outcome=pass 才算过）② `nt_genui_routing_check.py --check`（结构级 9 条）＋ `--node-smoke`（运行时 20 条）③ `nt_readiness_parity.py --selftest` ＋ `nt_ledger_survival.py --selftest` ＋ `nt_verify_copy.py --selftest`。**接线片段已写好**（交接件 §10.11，可直接粘）。⛔ 每道门的「读不到」语义不同：**状态门在 CI 上读不到 status.json ⇒ 必须写成「跳过并说明」**，否则每夜必红；另两道是合成夹具 ＋ 源码判据 ⇒ 可直接判红。**完成定义**：① 三道门进 CI ② 状态门在 CI 上的分支实测（无 status.json ⇒ 跳过、rc=0 且有说明）③ 门被改坏时 CI 判红（变异探针：把判据摘掉 ⇒ CI 变红）。"
+
+- id: repo-hooks-path-audit
+  title: 共享工作树的**隐形总闸**：`core.hooksPath` 指向不存在目录 ⇒ 所有 pre-commit 门静默失效
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 本窗实测：`git config --get core.hooksPath` 指向 `$TMPDIR/nt-delprobe.g6Aq2f/hooks` —— **该目录已不存在**（某次「删探针」实验的残留）⇒ git 找不到任何钩子 ⇒ **本工作区所有 pre-commit 门全部静默失效**（命名检查、TODO.yml 蜕皮门、锁审计…）。代价是实打实的：本窗一笔提交（286c6a91b）把**非法 YAML**（双引号标量里裸嵌双引号）落进了 HEAD 的 TODO.yml —— 当时我也没跑 molt --check，两件事叠加才漏过去；两分钟后同一类错误被恢复后的门**当场拦下**（HEAD 未被污染）⇒ 这两次对照就是「门有没有生效」的可比证据。⇒ 处置：`git config --unset core.hooksPath` 恢复默认，并用**反向探针**证实恢复（装非法 YAML 提交 ⇒ 被拦下）。**仍缺**：没有巡检 ⇒ 下一个窗口再设一次 就又是全静默。**完成定义**：① 一道巡检（检查 `core.hooksPath` 要么未设、要么指向**存在**的目录；不满足 ⇒ rc≠0）② 巡检进常驻门（本地收工门或 CI）③ 收工自查清单加一行「core.hooksPath 指向哪」。"
+
+- id: neobot-acp-stub-http-flaky
+  title: '`nt_acp` 的 stub HTTP 用例在满负载并行下偶发红（环境性 flake，须登记或修）'
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 本窗全量 `cargo test -p neotrix-neobot --lib` 时实测：`nt_acp::tests::prompt_worker_turn_against_stub_http` 偶发红，错误是本地 stub HTTP 服务器的 `Network Error: Error encountered in a header: Invalid argument (os error 22)`；**单独跑必绿** ⇒ 判为**环境性 flake**（同机并发 cargo/rustc 多时更易复现），非代码缺陷。**仍缺**：没有登记进任何「已知 flaky」清单 ⇒ 下一个人看到它会当代码缺陷去追（浪费工时），也可能误把它当成自己的改动引入的回归。**完成定义**：① 登记进 flaky 清单（哪条、什么环境、怎么复现、怎么区分真回归）② 或修掉（给 stub 服务器加重试/超时/关连接）③ 收工自查时若再遇到 ⇒ 按登记口径处理，不当新缺陷。"
 
 - id: core-all-targets-debt
   title: neotrix（core）的 --all-targets 存量已见 3 条、全量条数未测完 ⇒ 该 crate 暂保持 --lib 腿
