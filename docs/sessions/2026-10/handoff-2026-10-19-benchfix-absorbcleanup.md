@@ -2410,9 +2410,9 @@ agent 两道面接上（`denied_tool_names` ＋ `policy_gate`）＋ `NeoCodexUI:
 **8.2 未提交改动的去向**
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
-| `docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md` | §29 ＋ §30 | 提交 2 |
+| `docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md` | §29 ＋ §30（含 §30.10 最终验证） | 提交 2 ＋ 提交 3（补记）＋ `.attest` 章 |
 | `docs/sessions/HANDOFF-TEMPLATE.md` | §8.6「破损归属」判据 | 提交 2 |
-| `TODO.yml` | 新增 2 条 · 更新 5 条 · 头数字 126 → 128 | 提交 1 ＋ 提交 2（补记） |
+| `TODO.yml` | 新增 2 条 · 更新 5 条 · 退场 1 条 · 头数字 126 → 128 → 127 | 提交 1 ＋ 提交 2 ＋ 提交 3（退场） |
 | `nt_io_neocodex/agent/mod.rs`（模块序重排 6 行） | **不是本窗的** | 留在他窗工作树，未进本窗任何提交 |
 | `nt_io_neocodex/agent/nt_agent_tests.rs`（去缩进 484/436） | **不是本窗的** | 同上 |
 
@@ -2443,7 +2443,46 @@ agent 两道面接上（`denied_tool_names` ＋ `policy_gate`）＋ `NeoCodexUI:
 **8.6 验证边界（不夸大）**
 - **core 侧 3 个新用例还没跑过**（core 的 lib 测试二进制**链接期**是本机已知瓶颈 ⇒ 峰值易被 SIGKILL）
   ⇒ TODO `neocode-deny-source-merge` **保留 pending** ⇒ 现在只是**结构上**同源，不是**证明上**同源。
-- bin 测试目标的复核（`entry` 两处 1 行修复 ＋ 文件改名）在本件写完时**仍在运行**；
-  该轮日志到此刻 **0 error** ⇒ 但**未出终态** ⇒ 结论不写「已验证」，只写「复核在跑」。
-  ⇒ 收尾时以本节为准，下一窗**先复跑这一格**再退 `head-compile-broken-tree-dispatch`。
+- bin 测试目标的复核（`entry` 两处 1 行修复 ＋ 文件改名）**已出终态** ⇒ 三轮覆盖关系见 **§30.10**
+  ⇒ 合计：`--tests` 全部目标零错误 ⇒ `head-compile-broken-tree-dispatch` 已退场（§30.11）。
+- 仍**未跑**的只有：core 侧 3 个新用例（链接期瓶颈）⇒ `neocode-deny-source-merge` 保留 pending。
 - 本机同机并发 cargo **6 个**（ps 实测）⇒ 任何「跑不动」先分清是**机器被占满**还是**代码有问题**。
+
+### 30.10 最终验证（干净检出 ＋ 本窗补丁）—— 三轮复核的覆盖关系
+
+隔离树 ＝ `git archive HEAD`（不含任何他窗在途内容）＋ **只拷入本窗声明路径的文件**；
+热缓存 `CARGO_TARGET_DIR=$T/nt_core_target`。三轮命令与结果：
+
+| 轮次 | 命令 | 文件集 | 结果 | 覆盖目标 |
+|---|---|---|---|---|
+| deny2 | `cargo check -p neotrix --tests -j 3` | HEAD ＋ 8 文件（deny 合并 ＋ tree_dispatch）＋ nt_shield 3 处修复 | **3 error**：`E0433 l0_substrate`（entry/wiki.rs）＋ `E0308`（entry/nt_mcp_server.rs）＋ 1 行 `could not compile` | lib test 目标 **0 error**（14 warning）⇒ 覆盖 deny 合并 ＋ tree_dispatch 修复；bin test 目标红（HEAD 既有，两处） |
+| deny4 | `cargo check -p neotrix --tests -j 2` | ＋ entry 两处修复 ＋ 文件改名 | **0 error**，`Finished dev profile in 49m39s` | bin test 目标（改名后的文件集）**0 error**（2 warning） |
+| deny5 | `cargo check -p neotrix --lib -j 2` | 同上 | **0 error**，`Finished dev profile in 18m23s` | lib 目标（改名后的文件集）**0 error** ⇒ **改名被编译验证** |
+
+⇒ **合计**：`--tests` 的全部目标（lib · lib test · bin · bin test）在「干净检出 ＋ 本窗补丁」上
+**零错误** ⇒ HEAD 原本红的三处（nt_shield 悬空 doc ×3 · entry/wiki.rs · entry/nt_mcp_server.rs）
+与 tree_dispatch 的 E0433 **全部关闭** ⇒ TODO `head-compile-broken-tree-dispatch` **本轮退场**
+（证据在本节 ＋ 交接模板 §8.6 的判据 ＋ 提交 `18fe561bb`）。
+
+**过程中踩到的一个取证漏洞（值得留给下一窗）**：
+deny4 那一轮，我**在它运行途中**把改名后的文件同步进了隔离树 ⇒
+**cargo 的指纹是在启动时算的** ⇒ 中途改文件不会让已算好的指纹失效 ⇒
+**lib test 目标被当作「与 deny2 相同 ⇒ 新鲜 ⇒ 跳过」** ⇒
+**改名从未被编译**（deny4 显示 0 error，但它根本没编 lib test 目标）⇒
+⇒ 结论：① 隔离树在**运行期间不得改动**（要么停掉再改，要么改完重新起一轮）；
+② 否定断言（「我的代码没报错」）要确认**该目标真的被编了**（看有没有该目标的
+`generated N warnings` / `Checking` 行），不能只看「没有 error」；
+③ deny5 是为补这一格专门起的一轮（`--lib` ＋ 与工作树逐文件 sha256 一致后才起）。
+
+⇒ **核心建议（补进本轮的清单）**：**「没报错」与「被检查过」是两件事**。
+取证时要说清「哪个目标、哪一轮、被编了没有」。
+
+### 30.11 本轮退场与新增（台账对账）
+
+- **退场 1 条**：`head-compile-broken-tree-dispatch`（HEAD 自身编译红 ⇒ 本窗修完并验证 ⇒ 退场）
+- **新增 2 条**：`unwired-spec-annotation-must-attach-to-item`（批注挂载 ＋ 机器标记 ＋ 悬空 doc 扫描门）
+  · `entry-crate-path-prefix-confusion`（entry/ 下的 lib 层路径前缀门）
+- **更新 5 条**：`neocode-deny-source-merge`（实现完成、core 侧用例未跑 ⇒ 退场条件写明）·
+  `capability-tree-clippy-debt`（改 `--all-targets` 口径 35 条）· `neocode-config-loader-unify`（补 ACP 路径）
+  · `neobot-all-targets-debt`（复测确认 15 条未过期）· `head-compile-broken-tree-dispatch`（已退场）
+- 头数字：**126 → 128 → 127**（新增 2 ＋ 退场 1 ⇒ 净 +1；每步都用 `nt_molt.py --check` 核过）

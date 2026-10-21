@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 128
+  total_items: 127
   conflicts: 0
   context: '2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1628,33 +1628,6 @@ items:
     验收：① 全仓两套类型名可区分（同名消歧门 PASS）；② 现有消费者零改动或仅改 import；
     ③ `cargo test -p neotrix-multi-agent --lib` 仍全绿。
     成本：中（跨 crate + neotrix-core 的改名 + 兼容别名 + 门）。
-
-- id: head-compile-broken-tree-dispatch
-  title: HEAD 本身编译不过 —— neotrix-core 的 tree_dispatch 测试用错 super 层级（CI 在 HEAD 就是红的）
-  status: pending
-  priority: high
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 晚（批次 23 收尾轮）实测：**干净检出**（`git worktree add --detach HEAD`）
-    编译 `neotrix` lib ⇒ 报 `E0433 could not find production_logistics / finance_compliance in super`
-    两处，位置 neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs:738-739。
-    根因：这两个调用在 `mod tests` 里，`super` ＝ `tree_dispatch`（不是 `nt_act_trade`）⇒ 应为
-    `super::super::…`。**他窗工作树里已修**（带注释说明层级）但**未提交** ⇒ 属「已提交破损」，
-    任何「数字只信干净检出」的窗口都会撞上（本窗的隔离验证即被它挡住，改用工作树版才编过）。
-    完成定义：① 该修复进入 HEAD（谁提交都行）② 干净检出上 `cargo check -p neotrix --lib` rc=0
-    ③ 把「HEAD 自身破损」与「自己引入的破损」分开记账的判据写进交接模板。
-    成本：极小（2 行）；但**责任在他窗**，本窗按文件归属约定不碰。
-    **2026-10-21 晚进展（修复已入库）**：本窗已把修复提交（`18fe561bb`）⇒ 完成定义 ① 已满足
-    （`super::super::production_logistics::…` · `super::super::finance_compliance::…`，
-    带层级说明注释）⇒ 干净检出上 core 的 **lib test 目标 0 error**
-    （隔离树 ＝ `git archive HEAD` ＋ 只放声明路径的文件 ⇒ 全程不含他窗在途内容）
-    ⇒ 完成定义 ③ 也已满足：判据「**把 HEAD 自身破损与本窗引入的破损分开记账**」已写进
-    `docs/sessions/HANDOFF-TEMPLATE.md` §8.6「破损归属」（2026-10-21 新增 ＋ 带本轮三处实测为证）。
-    **仍差完成定义 ② 的最后一格**：干净检出上 `cargo check -p neotrix --tests` **整体** rc=0
-    —— 本窗另修了 HEAD 上的两处 bin 目标损坏（`entry/wiki.rs` 的 `crate::` 指向 bin crate ·
-    `entry/nt_mcp_server.rs` 的 `&Value`/`Value` 不匹配）⇒ 复核运行在本条记账时尚未结束。
-    ⇒ 退场条件：干净检出 `cargo check -p neotrix --tests` rc=0（两处 bin 修复的复核结果
-    见交接件 §30.3）。
 
 - id: tool-message-protocol-order-other-sites
   title: Message::tool 参数序（协议序）仍有反序点 —— 内容进 tool_call_id 字段、id 进 content
