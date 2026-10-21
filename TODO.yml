@@ -1644,6 +1644,17 @@ items:
     完成定义：① 该修复进入 HEAD（谁提交都行）② 干净检出上 `cargo check -p neotrix --lib` rc=0
     ③ 把「HEAD 自身破损」与「自己引入的破损」分开记账的判据写进交接模板。
     成本：极小（2 行）；但**责任在他窗**，本窗按文件归属约定不碰。
+    **2026-10-21 晚进展（修复已入库）**：本窗已把修复提交（`18fe561bb`）⇒ 完成定义 ① 已满足
+    （`super::super::production_logistics::…` · `super::super::finance_compliance::…`，
+    带层级说明注释）⇒ 干净检出上 core 的 **lib test 目标 0 error**
+    （隔离树 ＝ `git archive HEAD` ＋ 只放声明路径的文件 ⇒ 全程不含他窗在途内容）
+    ⇒ 完成定义 ③ 也已满足：判据「**把 HEAD 自身破损与本窗引入的破损分开记账**」已写进
+    `docs/sessions/HANDOFF-TEMPLATE.md` §8.6「破损归属」（2026-10-21 新增 ＋ 带本轮三处实测为证）。
+    **仍差完成定义 ② 的最后一格**：干净检出上 `cargo check -p neotrix --tests` **整体** rc=0
+    —— 本窗另修了 HEAD 上的两处 bin 目标损坏（`entry/wiki.rs` 的 `crate::` 指向 bin crate ·
+    `entry/nt_mcp_server.rs` 的 `&Value`/`Value` 不匹配）⇒ 复核运行在本条记账时尚未结束。
+    ⇒ 退场条件：干净检出 `cargo check -p neotrix --tests` rc=0（两处 bin 修复的复核结果
+    见交接件 §30.3）。
 
 - id: tool-message-protocol-order-other-sites
   title: Message::tool 参数序（协议序）仍有反序点 —— 内容进 tool_call_id 字段、id 进 content

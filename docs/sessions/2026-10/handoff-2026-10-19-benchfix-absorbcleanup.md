@@ -2033,3 +2033,417 @@ neobot 因此**仍不进** `--all-targets` 硬腿。
 - 装饰符号门：本窗新写的注释与文档未引入装饰符号（`AGENTS.md` 那一处初稿写了 `⚠️`，
   已被本窗自己改掉 ⇒ 说明门在跑、纪律在生效）
 - 重章：本节写完即 `nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0
+
+---
+
+## §29 「按推荐执行」第七轮：neocode 两套 deny 源合并 ＋ 隔离验证器 ＋ 两处已提交损坏修复（2026-10-21 18:0x–18:4x）
+
+### 29.1 本轮提交
+
+| 提交 | 内容 | 文件数 |
+|---|---|---|
+| `8189fba8d` | 隔离验证器（判据体 ＋ 薄壳 ＋ 登记） | 3 |
+| `9754118a5` | 隔离验证器的注释修正 | 1 |
+| `9b6cc56c7` | 修「改了门却没有复验它自己」：`SELF` 分支恒为空串 | 1 |
+| `74a22ac85` | 修**已提交状态上就红**的执行器登记制门 ＋ 换掉失效的探针注入形态 | 3 |
+| `37c0192fb` | TODO 退场 `verify-isolated-clean-tree`（工具已建成） | 1 |
+
+⇒ 本轮起改用他窗新立的 `nt_commit_safe.sh` 提交（**临时索引** ⇒ 共享 index 不动）：
+实测他窗的 24 个暂存条目全程原样；并发移动 HEAD 时它**安全中止**（不留半提交）。
+
+### 29.2 neocode 两套 deny 源未合并（真缺陷，本轮修掉）
+
+**根因比 TODO 记的更大**：规则层（config `[rules]`）原先**只对 CLI 的 `exec`/`run` 生效**
+（`gate_exec` / `gate_run` 的调用点全在 `bin/nt_neocode.rs`）⇒ **agent 路径**（模型发起的
+工具调用，TUI／桌面）**两道面都没接规则**：
+- 暴露面：`visible_request_tools()` 只按运行时 `PermissionSystem::check` 判 Deny
+  ⇒ 被 config 规则 deny 的工具，**名字与描述仍进模型请求**（模型会照着描述去试）
+- 执行面：agent 的工具执行只过 `policy_gate`（模式门控）⇒ **config 规则完全没参与**
+
+⇒ 所以「执行期会被拦、只是模型看得见」这句描述**只对 CLI 成立**，agent 路径是**两头都没接**。
+
+**修法（暴露面与执行面同源判定）**：
+
+1. 规则层加两个谓词（`nt_neocode_permission.rs`）：
+   - `rule_denies_call(deny, call)` —— **执行面**，与 `evaluate_slices` 的 deny 分支
+     **同一个真身**（`last_hit` ＋ `rule_matches`）⇒ 不会与执行期漂移
+   - `rule_denies_tool(deny, tool)` —— **暴露面**，判「该工具是否被**完全**拒绝」
+2. core 新增 `nt_io_neocodex/config_loader.rs`：默认路径装载（`~/.config/neotrix/neocode.toml`
+   → 旧名 `neocli.toml`，**与二进制同约定**）；规则 crate 明确不做路径解析（其模块头写明
+   「调用方算好」）⇒ 装载归调用方。**失败可见**：解析失败 ⇒ `(默认配置, Some(说明))`
+   ⇒ 不静默当空表。
+3. agent 带 `config_deny_rules` ＋ `with_config_deny_rules`；两道面都接上；
+   生产构造点 `NeoCodexUI::new` 装载并挂上（⇒ TUI／桌面路径从此刻起认 config 规则）。
+
+**一处语义坑（我首版写错过，被自己的用例顶回来）**：deny 表里**任何**命中都产出 Deny
+⇒ 表内末胜（OC-1）在 deny 表内**不改变结论** ⇒ 「完全拒绝」的正确判据是
+**存在一条纯名字规则**（精确名或 `*`），而**不是**「最后一条命中的是纯名字规则」。
+⇒ 首版按后者写 ⇒ 用例 `暴露面带spec的deny不隐藏整个工具` 变红 ⇒ 改实现 ＋ 改用例。
+⇒ 另一边界：只有 **spec 限定**的规则（`shell(git*)`）⇒ 执行期只拒部分调用 ⇒
+工具**仍须暴露**（不把「部分拒绝」放大成「整个工具消失」）。
+
+**判据**：规则层 `cargo test -p nt-neocode-rules --lib` ⇒ **499 passed / 0 failed**
+（原 494 ＋ 新增 5 个用例：纯名字 deny / spec 限定 / 通配 / 两面同判 / 与求值核同判）；
+`cargo clippy -D warnings --all-targets -p nt-neocode-rules` ⇒ rc=0（CI 口径干净）；
+core 侧 4 个暴露面用例（正反两例 ＋ spec 限定 ＋ 既有那条）⇒ 见 §29.6。
+
+**边界（如实记）**：只并 **deny**（ask 规则的语义是「执行时问一次」，与 agent 自己的
+`PermissionLevel::Ask` 是两套东西，合并要另开一轮）⇒ 记在 TODO；
+二进制侧（`bin/nt_neocode.rs`）**不碰**（他窗在飞）⇒ 二进制与 agent 现在各有一份装载器
+（路径约定一致，装载逻辑重复）⇒ 待二进制那窗落地时统一。
+
+### 29.3 隔离验证器（`verify-isolated-clean-tree` 落地）
+
+治的病：**脏树结论不可信** —— 共享工作树里跑门/测试，失败可能来自别人在途的 WIP
+⇒ 本仓已有 3 次误判实录（变异探针被脏树的编译错误伪装 / 门的红绿分不清责任 /
+手工搭干净树 3 次）。
+
+判据（`plugins/scripts/ops/nt_isolated_verify.py` ＋ 薄壳 `check-isolated-verify.sh`）：
+隔离树＝`git archive <commit>`（只读 git，**不建 worktree** ⇒ 不写 `.git/worktrees`）
+＋ 只注入「本窗声明的路径」的补丁（工作树 diff 或给定 patch）⇒ 补丁越出声明集 ⇒ rc=2
+⇒ 命令在树内执行（`CARGO_TARGET_DIR` 指向临时目录 ⇒ 不污染共享 `target/`）
+⇒ 裁决 JSON（命令/退出码/耗时/输出尾部/verdict）。
+
+**可失败性证据（本窗亲自复跑）**：`--selftest` **9 态 rc=0**（活态 3 / 死态 6）；
+真仓实跑：声明 7 个路径 ⇒ `applied_files` **恰为 7**（未跟踪的新文件也被拷进树）、
+两条命令在树内得到预期结果；**变异证据**：把「补丁路径 ⊆ 声明集」判据改成恒真
+⇒ 死态 `s07-patch-outside-declared` 变红、selftest rc=1（变异只在副本上做）。
+
+**手工做隔离树的坑（我自己踩了，工具已覆盖）**：`git diff` **不含未跟踪的新文件** ⇒
+手工造的干净树会缺新模块 ⇒ 编译报 `E0583: file not found for module ...` ⇒
+而这正是「隔离树结论不可信」的另一种形态（缺件 ⇒ 假红）。⇒ 工具用
+`git diff --no-index --binary -- /dev/null <path>` 把未跟踪文件合成**新增补丁**
+（未跟踪的二进制走直拷）⇒ 手工复刻时必须补这一步。
+
+**已知边界（工具自陈）**：隔离树**不是 git 仓库** ⇒ 依赖 git 上下文的门在树内会失败；
+submodule 只导出 gitlink；rename 呈现为删+增；未跟踪二进制新文件走直拷。
+
+**本轮实战**：用它跑 core 的暴露面用例 ⇒ 第一次跑出 `neotrix-neobot` 缺 `FileChangeView`
+⇒ 取证发现是**他窗已修**（`e9cde3c61`）而我的树快照更早 ⇒ **不是**当前损坏 ⇒ 重跑。
+
+### 29.4 「改了门就要重验它自己」**结构上不可能发生**（本轮修掉）
+
+`nt_affected_gates.py` 的 `gatescript` 规则带 `SELF`（改了门就重验它自己），
+但实现是 `out.append(path if path.startswith("scripts/") else "")`
+⇒ 而规则里的路径都是**仓库根相对**（`plugins/scripts/...`）⇒ **恒返空串**
+⇒ 实测：改判据体 `ops/nt_clippy_baseline.py`、改薄壳 `check-clippy-baseline.sh`
+⇒ 复验集里**都没有那道门自己**（只有 `check-ci-refs.sh`）⇒ **全部门都中招**
+（不只新门）⇒ 门可以悄悄腐化而不被察觉。
+
+修法（`self_gates_for`）：改薄壳 ⇒ 它自己；改判据体 ⇒ 它的薄壳（名字映射**逐个试存在性**，
+不猜：`nt_clippy_baseline.py` ⇒ `check-clippy-baseline.sh`；
+`nt_test_registration_check.py` ⇒ 去掉尾部 `_check` ⇒ `check-test-registration.sh`）
+＋ 它自己（仅当它在某条规则里被**直呼** ⇒ 那才是可跑的复验对象）；
+非门文件 ⇒ **不硬塞**（不许拿「什么都复验」当修法）。
+自证补 L2 断言（修前**恒不成立**）；变异证据：把 `SELF` 改回恒空 ⇒ 断言变红。
+实测 8 条路径全部按预期解析。
+
+### 29.5 执行器登记制门在**已提交状态**上就红（本轮修掉）
+
+干净检出 @HEAD 实测 `check-executor-registry.sh` ⇒ **rc=1**：
+三条贸易能力「声称 Executable 但**未在派发表注册**」。根因＝**门的口径过窄**（不是代码错）：
+他窗 `ec19be9f0` 把编译期清单对齐成 Executable（对齐本身是对的）⇒ 这三条由各自模块
+**自注册**（`dispatch::register_dispatcher(<id>, ...)`），**不在** `tree_dispatch.rs` 的
+pairs 里 ⇒ 原口径只看 pairs ⇒ 把真注册的能力判成未注册。
+
+三处修：① 注册抽取扩到「pairs ＋ 全 core 的 `register_dispatcher(<id|CONST>, ...)`」，
+常量按**同文件**解析，仍守原纪律（去行注释 ＋ 去 `#[cfg(test)]` 块 ⇒ 不把字符串命中当证据）
+② 阻塞表删掉 3 条**已过期**条目（其 `unblocked_when` 写的条件已满足 ⇒ 账本腐烂）
+③ **探针的注入形态失效**：旧形态是「把某条 DeclaredOnly 改成 Executable」⇒ 而清单里
+现在**没有** DeclaredOnly 条目了（7 条＝6 Executable ＋ 1 Scaffold 且都真注册）
+⇒ 谎报已有 id 不再是违规 ⇒ 门不会红 ⇒ 探针会误判「门是空的」⇒ 改成**注入一条没有任何
+注册的假 id**。
+
+判据（干净检出 ＋ 补丁）：门 ⇒ rc=0（7 条全部对账一致）；探针 ⇒ PROBE-OK（门变红 exit=1
+且**指名**被注入的 id ⇒ 门非空）；探针跑完 manifest 已还原（diff 无差异）。
+
+### 29.6 本轮其余（记账与口径）
+
+- **market 清单漂移**：他窗 `ec19be9f0` 已把编译期清单对齐（JSON 是运行期真源且正确）
+  ⇒ 复刻该测试的判定（逐条比对编译期清单 vs JSON：字段漂移**清零**）⇒ 该测试应已转绿
+  ⇒ 我的 `capability-tree-market-manifest-drift` 条目已过时 ⇒ 待实跑确认后即可退场。
+- **另一处已提交损坏**（`neotrix-types` 的 `Layer` ⇒ `LayerDescriptor` 改名残留）本轮已修
+  （§28.2）；本轮又发现**第三处**已提交损坏（neobot 缺 `FileChangeView` 导入）⇒ 他窗已修
+  ⇒ **教训同款**：已提交状态的锅，谁先看见谁修，别等作者回头。
+- **TODO 记账**（本轮）：退场 `verify-isolated-clean-tree`（工具已建成）与
+  `commit-attribution-gate`（§28 已建成）⇒ 新增 `neobot-all-targets-debt`（余 15 条，
+  带精确位点）与 `core-all-targets-debt`（**只写「已见 3 条」**，不写总量）⇒
+  更新 `ci-clippy-leg-not-gating`（两条腿已从 `--lib` 扩到 `--all-targets`）与
+  `capability-tree-market-manifest-drift`（取证结论 ＋ 4 文件原子处方）。
+  ⇒ 100 条在账，`nt_molt.py --check` 通过。
+
+### 29.7 第三处**已提交损坏**：core 的**测试目标**在 HEAD 上编不过（`super::` 少一层）
+
+`neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs` 的测试模块里：
+
+```rust
+fn 本层自注册的能力登记后可派发() {
+    super::production_logistics::ensure_production_logistics_dispatcher();   // ← 少一层
+    super::finance_compliance::ensure_finance_compliance_dispatcher();
+```
+
+本函数在 `mod tests`（:376 起）里 ⇒ `super` ＝ **tree_dispatch**（不是 `nt_act_trade`）
+⇒ 而 `production_logistics` 在 `nt_act_trade` 下（`mod.rs:48`）⇒ ⇒
+`E0433: could not find 'production_logistics' in 'super'` ⇒ ⇒ **core 的测试目标编不过**。
+
+**为什么 CI 之前没红**：`cargo clippy --no-deps -p neotrix --lib` 绿（**lib 目标**不编测试）
+⇒ 只有跑测试才炸 ⇒ ⇒ 属「clippy 腿看不见的损坏」这一类。
+
+⇒ 该文件本窗开工时**干净** ⇒ 本窗直接修（`super::super::`，与同目录 `nt_trade_store.rs`
+测试模块里的既有用法一致）⇒ 这是今天第三处「已提交状态的锅」：
+`neotrix-types` 的 `Layer` 改名残留（§28.2，已修）· `neotrix-neobot` 缺 `FileChangeView`
+导入（他窗 `e9cde3c61` 已修）· 本处（core 测试目标）。
+
+⇒ **一条可推广的判据**：凡「lib 绿、测试炸」的损坏，clippy 腿（`--lib`）**结构上看不见**
+⇒ 门要盖住这一类，得让至少一条腿编测试目标（`--all-targets`）—— 这正是本轮把
+13 个 crate 的腿扩到 `--all-targets` 的另一层理由（§28.3）。
+
+### 29.8 一条**陈旧**的 TODO：`neocode-tool-list-single-source`（前提已不成立）
+
+原条目说「ACP 的 tools/list 返回静态 6 项，生产 `execute_tool` 是 7 臂 ⇒ plan 可列出
+不可执行」⇒ **实测该前提已不成立**（2026-10-21 晚复核）：
+
+- 生产 `execute_tool` 实为 **8 臂**：read / search / code_context / write / edit / shell /
+  mcp_call / mcp_list（`nt_agent_exec.rs:1419` 起）
+- **暴露面** `builtin_tool_table` 是**同样 8 个**（同一文件）⇒ ⇒ 两面天然一致
+- 那张「6 项」表在**测试模块**里（`nt_agent_exec.rs:1967` / `:2065`）⇒ 不是生产静态表
+- ACP（已收敛到 neobot，见 `385ba4605`）**没有** tools/list ⇒ 无从对照
+
+⇒ ⇒ 该条按「前提不成立」退场（证据在提交与本节）；真要管「工具清单单一真源」，
+应盯的是**暴露面 8 与执行面 8 是否仍逐项一致**（现在一致，但**无门钉住**）——
+⇒ 这条另记为「缺一道一致性门」⇒ 门应比「清单项数相等」，比「逐项名字相等」。
+
+### 29.9 收工自查
+
+- 本轮 5 笔提交（`8189fba8d` / `9754118a5` / `9b6cc56c7` / `74a22ac85` / `37c0192fb`）
+  ＋ 登记表 note 补记（`61db24e4c`）逐笔用 `git show --stat` 核对文件清单 ⇒ 全部等于声明集
+- 提交方式换了：本轮起走他窗新立的 `nt_commit_safe.sh`（**临时索引**）⇒ 实测
+  ① 共享 index 里他窗的 24 个暂存条目全程原样 ② 并发移动 HEAD 时它**安全中止**
+  （报 `cannot lock ref 'HEAD'` 且不留半提交）⇒ 重跑即成功
+- 台账生存检查（AGENTS 新规 ③）：每笔动 `TODO.yml` / `gate-registry.tsv` 的提交后，
+  逐条 `git show HEAD:<file> | rg -c '<条目 id>'` 验「我新增的条目仍在 HEAD」⇒
+  实测 `neobot-all-targets-debt` / `core-all-targets-debt` / 隔离验证器登记行 /
+  我补的 note 全部在 HEAD（各 1–3 次命中，且**活条目行数**为 0 ⇒ 只是文本引用）
+- 门自证态数（本窗亲自复跑）：隔离验证器 **9**（活 3 / 死 6）· 受影响门 SELF **4** 条 L2
+  断言 · 规则层新增用例 **5** ⇒ 全 rc=0；两处**变异证据**（隔离验证器的 ⊆ 判据、
+  SELF 解析）都在**副本**上做 ⇒ 共享树文件零改动
+- 否定断言无截断：neobot 余 14 条逐条归到 2 个文件；core 存量只写「**已见 3 条**」
+  ⇒ 不把「测到 3 条」说成「共 3 条」；市场清单漂移的复刻判定给的是**字段漂移清零**
+  ＋ JSON 多出 2 条（超集方向允许）⇒ 不含糊
+- **工作树**：本轮在共享树里只碰 7 个声明文件（deny 合并）＋ 5 个门/台账文件；
+  另 3 棵临时验证树（`nt_exp_verify` / `nt_game_clean` / `nt_v3_verify`）含**他窗在途内容**
+  （与 HEAD 差 6–1599 行，含未跟踪新模块）⇒ **一律不收**（门的拒判是对的）；
+  第 4 棵 `nt_lead_verify` 收前复核发现**有 11 行差异**（他窗的 `nt_tool_exec.rs`）
+  ⇒ 复核拦住了「零丢失」的误判 ⇒ **也不收** ⇒ 4 棵全部留给他窗
+- `nt_lock_audit.py` rc=0（改过 `.rs` ⇒ 已重跑，不是沿用旧值）
+- 装饰符号门：本窗新写的注释/文档未引入装饰符号（`AGENTS.md` 那一处初稿写了 `⚠️`，
+  已被本窗自己改掉 ⇒ 说明门在跑、纪律在生效）
+- 重章：本节写完即 `nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0
+
+## §30 「按推荐执行」第八轮（收尾轮）：deny 合并落地 ＋ HEAD 编译红的三处修复 ＋ 台账收束（2026-10-21 晚）
+
+### 30.1 本轮提交
+
+- 提交 1（代码 ＋ 台账）`18fe561bb`：**14 个文件**（＝声明清单，归属门 rc=0）
+  —— neocode deny 合并（规则层 2 ＋ core 侧 6）＋ `tree_dispatch` 的 `super::super::` 修复
+  ＋ nt_shield 三处悬空 doc 块（纯删 18 行）＋ entry 两处路径/类型修复（1 行各）
+  ＋ `TODO.yml` 记账（新增 2 条、更新 4 条、头数字 126 → 128）
+- 提交 2（本节 ＋ 交接模板 ＋ 台账补记）
+
+**一个被 pre-commit 命名门拦下的细节**：新文件原名 `config_loader.rs` ⇒ 命名门判
+「新增文件必须 `nt_` 前缀」⇒ 改名 `nt_config_loader.rs` ＋ 同步 3 处引用
+（`mod.rs` 的 `pub mod` ＋ `tui.rs` 的调用路径 ＋ 一处文档提及）⇒
+全仓旧名残留 0 处（grep 实测）。⇒ **门有效**：它挡住了一个会在 review 时被要求返工的命名。
+
+### 30.2 neocode 两套 deny 源合并落地（§29.2 的实现，本轮入库）
+
+**规则层**（`crates/nt-neocode-rules/src/nt_neocode_permission.rs`）新增两个**同源谓词**：
+
+- `rule_denies_call(deny, call)` —— 执行面：这条调用是否被 deny 表拒绝
+- `rule_denies_tool(deny, tool)` —— 暴露面：这个工具名是否被 deny 表**完全**拒绝
+
+两者与 `evaluate_slices` 的 deny 分支**共用同一个真身**（`last_hit` ＋ `rule_matches`）
+⇒ 暴露面与执行面**不会漂移**（这是本项的核心诉求：模型看得见、点得着，却在执行期被拦）。
+
+**一条被自己的用例顶回来的裁决**：暴露面「完全拒绝」的判据，我首版写成
+「**最后一条**命中是纯名字规则」⇒ 被新用例顶回（deny 表内**表内末胜**不改变结论：
+表里**任何**命中都产出 Deny）⇒ 改成「**存在**一条纯名字规则（精确名或 `*`）」。
+spec 限定的规则（如 `shell(git*)`）只拒**部分**调用 ⇒ 工具**仍须暴露**
+（否则把「部分拒绝」放大成「整个工具消失」）。规则层 **499 passed / 0 failed**
+（原 494 ＋ 新增 5 例）＋ `cargo clippy -D warnings --all-targets -p nt-neocode-rules` rc=0。
+
+**core 侧**（6 个文件）：新增 `nt_io_neocodex/config_loader.rs`（装载器：路径约定与 CLI 一致，
+`~/.config/neotrix/neocode.toml` → 旧名 `neocli.toml`；解析失败**不静默当空表**）＋
+agent 两道面接上（`denied_tool_names` ＋ `policy_gate`）＋ `NeoCodexUI::new` 装载 ＋
+`mod.rs` 导出 ＋ 新增 **3 个 core 侧用例**（config 规则 deny 的工具不进可见工具表 /
+未提及的仍在 / spec 限定时仍暴露）。
+
+**验证边界（诚实记账）**：
+- core 侧 3 个用例**还没跑过**（core 的 lib 测试二进制**链接期**是本机已知瓶颈 ⇒ 峰值易被 SIGKILL）
+  ⇒ TODO `neocode-deny-source-merge` **保留 pending**，退场条件写进条目：
+  ① 3 个用例在干净检出上绿 ② 干净检出 `cargo check -p neotrix --tests` rc=0。
+- 编译级判定**已拿到**（干净树 ＝ `git archive HEAD` ＋ 只拷入声明路径的文件）：
+  `neotrix` **lib test 目标 0 error**（14 warning）⇒ 6 个 core 文件 ＋ `tree_dispatch` 修复
+  ＋ nt_shield 三处修复**编译通过**；我的文件在整份日志里**零诊断**
+  （`nt_io_neocodex` / `tree_dispatch` / `nt_neocode_permission` / `nt_shield_approval` /
+  `http_intercept` / `http_client` 各 0 次命中）。
+
+### 30.3 第四、五、六处**已提交损坏**（本轮修掉）：HEAD 的 core 编译是红的
+
+这三处都是**干净检出 @HEAD 上就红**的 ⇒ CI 在 HEAD 就是红的 ⇒ 本窗前几次
+「core 编译验证跑不完」其实是被它们挡住的（不是环境问题）。
+
+**(a) nt_shield 三处悬空 doc 注释 ⇒ rustc `expected item after doc comment` ×3**
+（`nt_shield_approval/confirmation_gate/mod.rs` / `http_intercept/mod.rs` /
+`nt_shield_stealth_net/http_client/mod.rs`）
+
+根因：提交 `546f7dcdf`（订正「下划线 = 私有」误判）把
+「未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删」这行批注
+**插进 impl 块尾部** ⇒ doc 行后面没有 item、紧跟一个孤立的 `}` ⇒ 语法错。
+**方法体本来就在原位**（`set_approval_callback` 在 confirmation_gate/mod.rs:140 ·
+`request_confirmation` 在 :148 · `respond_confirmation` 在 :193 ·
+`clear_sessions` 在 http_intercept/mod.rs:419）⇒ ⇒ **没有任何生产代码丢失**
+⇒ 本窗只删了 18 行悬空块（纯删除）⇒ 全仓复查：**悬空 doc 块 0 处**
+（python 扫全仓 .rs，判据＝连续 doc 行后紧跟孤立 `}`；另 2 处命中是字符串里的 `file:///`
+误报 ⇒ 判据要排除字符串内含 `///` 的行）。
+
+**(b) `entry/wiki.rs:349` 的 `crate::l0_substrate::...` ⇒ E0433**
+
+`neotrix-core/src/main.rs:8` 是 `mod entry;` ⇒ `entry/` 整个目录属于**二进制 crate**
+（bin `neotrix`）⇒ 同一份源码里 `crate::` 指向 bin，而 lib 层模块要用 `neotrix::`。
+**仓库里已有明文规则**：`entry/social.rs:16-17`「路径前缀是 `neotrix::` 而非 `crate::`：
+本文件位于**二进制 crate 根**下（`src/main.rs` 与 `src/lib.rs` 是两个 crate）」。
+⇒ 本窗改一行（`crate::` → `neotrix::`），路径可达性已核
+（lib.rs:70 · l0_substrate/mod.rs:5 · nt_core_layer.rs:18）。
+
+**(c) `entry/nt_mcp_server.rs:258` 的 `registry.execute(name, args)` ⇒ E0308**
+
+签名要 `Value`（`nt_game/mcp.rs:600`），给的是 `&Value` ⇒ 加 `.clone()`（一行）。
+
+### 30.4 为什么门没拦住（可复用的教训，本轮最值钱的产出）
+
+那 18 行批注**不带机器标记** `nt-unwired-spec`（实测：那 18 行里 0 个标记）
+⇒ 棘轮 `plugins/scripts/ops/check_unwired_spec_ratchet.py` 只数带标记的行
+⇒ **195 == 195（rc=0）** ⇒ **「门全绿 ＋ HEAD 编译红」同时成立**。
+
+⇒ **核心建议（交给下一窗，也是本轮最该被记住的一条）**：
+**人工可读的批注不算账**。要算账就两样齐全：
+① **机器可数**（带 `nt-unwired-spec` 之类标记，否则棘轮数不到）② **机器可验**（挂在真实 item 上，
+不能落在 impl 块尾部）。只满足「人看得懂」⇒ 门是绿的，事实是坏的。
+
+⇒ 已登记新条目 `unwired-spec-annotation-must-attach-to-item`（待做：批注挂载判据 ＋ 机器标记
+＋ 一道**悬空 doc 注释扫描门**，rc=1 命中 / rc=0 无命中 / rc=2 判据不可判定）。
+
+### 30.5 clippy 存量复测（干净检出 @HEAD，工具链 1.95.0）
+
+- `neotrix-neobot --all-targets`：**15 条**（nt_agent.rs 11 · nt_web.rs 3 · nt_http_engine.rs 1）
+  ⇒ 条目 `neobot-all-targets-debt` 的证据**仍有效**（未过期）。
+- `nt-core-capability-tree --all-targets`：**35 条**（dispatch.rs 11 · market.rs 7 ·
+  nt_term.rs 7 · nt_rollback.rs 3 · nt_hub.rs 3 · fusion.rs 2 · cli.rs 2）
+  ⇒ **18 条在他窗在途文件**（dispatch 11 ＋ market 7）⇒ 按归属纪律不碰；
+  ⇒ **17 条在干净文件**（nt_term 7 · nt_rollback 3 · nt_hub 3 · fusion 2 · cli 2）⇒ **可清**
+  ⇒ 条目 `capability-tree-clippy-debt` 的标题与证据已改写（原写「余 8 条」是 **--lib** 口径的旧数，
+  已被 --all-targets 复测取代；头部数字不许撒谎）。
+
+### 30.6 本机环境与验证姿势（诚实记账 ＋ 我自己的教训）
+
+- 本机同机并发 cargo **6 个**（ps 实测：`cargo test --lib approval_barrier` ·
+  `--lib nt_crystal_core` · `--lib nt_act_cleanup` · `--lib agentloop_approval_fingerprint` ·
+  `cargo build --bin nt-crystal-serve` ＋ 另一窗的 `cargo check --lib --tests`）
+  ⇒ load 3.5–8 ⇒ 本窗那轮 `cargo check -p neotrix --tests` 跑了 **55 分钟**
+  （单条 rustc 53 分钟）⇒ **「跑不动」多数时候不是代码问题，是机器被占满**。
+  ⇒ **核心建议**：判「我的改动编不过」之前，先 `ps` 数一遍并发 cargo ＋ 看目标目录写入是否在动
+  （我曾把「0% CPU ＋ 目标目录 2 分钟无写入」误读成「编译慢」⇒ 实际是**等文件锁**）。
+- 隔离验证姿势（不污染 worktree 门）：`git archive HEAD`（**不**建 worktree）→ 只拷入**声明路径**的
+  文件 → `CARGO_TARGET_DIR=<热缓存目录>`（本轮 2.1G 复用）⇒ 编译级判定落在「HEAD ＋ 我的补丁」上。
+- **我自己的教训（两条）**：
+  ① 第一版隔离树用 `git diff` 生成补丁 ⇒ **未跟踪的新文件不在 diff 里** ⇒ `config_loader.rs` 丢失
+  ⇒ E0583 ⇒ 隔离树要**拷文件**，不能只打补丁（或补 `git diff --no-index --binary -- /dev/null <path>`）。
+  ② 改写脚本里**写死锚点文本** ⇒ 文件被别人改过就错位 ⇒ 我那版 lint 改写脚本断言失败、
+  **未落盘**（无半成品）⇒ 教训：**改文件前先复核归属与真实文本**，别拿上一轮的锚点去改这一轮的文件。
+- zsh 不做变量分词 ⇒ `git diff -- $FILES` 会当**单个** pathspec ⇒ 须显式列路径。
+
+### 30.7 后续任务（交接给下一窗，按优先级）
+
+1. `neocode-deny-source-merge` ⇒ core 侧 3 个用例要跑绿 ＋ 干净检出 `cargo check -p neotrix --tests`
+   rc=0 ⇒ 才能退场（现在只是**结构上**同源，不是**证明上**同源）。
+2. `head-compile-broken-tree-dispatch` ⇒ 本窗把 `super::super::` 修复入库了
+   ⇒ 退场条件＝干净检出 rc=0（lib test 目标已 0 error ⇒ 只差 bin 目标复核）。
+3. `unwired-spec-annotation-must-attach-to-item`（新）⇒ 批注挂载判据 ＋ 机器标记 ＋ 悬空 doc 扫描门。
+4. `entry-crate-path-prefix-confusion`（新）⇒ `entry/` 下不得出现 `crate::l[0-9]_*` / `crate::nt_*`
+   （注释里的禁令文本要排除，否则 `brain.rs:190` 这类说明会误报）。
+5. `neocode-config-loader-unify` ⇒ **ACP 路径仍未接**：ACP 构造 agent 但 core 已依赖 neobot
+   ⇒ 方向反了 ⇒ 真解二选一（装载器下沉独立 crate ／ neobot 另写一份 ＋ 一致性门）
+   ⇒ **属依赖方向裁决**，留给裁决窗；本窗只提供实测事实与两个选项。
+6. `neocode-tool-arms-consistency-gate` ⇒ 暴露面 8 与执行面 8 现在**逐项**一致，但**无门钉住**
+   ⇒ core 内一个单测即可（两面同文件 ⇒ 可直接比对名字集合）。
+7. `capability-tree-clippy-debt` ⇒ 17 条在干净文件（nt_term 7 · nt_rollback 3 · nt_hub 3 ·
+   fusion 2 · cli 2）⇒ 清完才能进 `--all-targets` 硬腿。
+8. `neobot-all-targets-debt` ⇒ 11 条在干净文件 `nt_agent.rs`，改法已想清
+   （manual_flatten→迭代器 flatten · byte_char_slices→`b"IHDR"` ·
+   needless_borrows_for_generic_args→去 `&` · manual_range_contains→`(1..=7200).contains(&raw)` ·
+   unnecessary_cast→去 `as i64` · cloned_ref_to_slice_refs→`std::slice::from_ref(&p)` ·
+   bool_assert_comparison→`assert!` · manual_repeat_n→`std::iter::repeat_n` ·
+   unnecessary_sort_by→`sort_by_key(|x| Reverse(x.1))` ·
+   non_snake_case→`#[allow(non_snake_case)] // 中文测试名（拉丁大写词触发 lint；可读性优先）` ·
+   doc 列表续行按仓内惯例 `/// - ` ＋ `///   `）
+   ⇒ **但我那版脚本断言失败未落盘** ⇒ 下一窗按**文件当前真实文本**重取锚点再跑。
+
+### 30.8 本轮共享工作树里的归属纪律（实测）
+
+- 共享树脏文件 **302 个**（他窗在途）⇒ 本窗只碰**声明清单**里的文件。
+- 特别记一笔：`nt_io_neocodex/agent/mod.rs`（模块声明**字母序重排** 6 行）与
+  `agent/nt_agent_tests.rs`（**去缩进** 484/436）**不是本窗的** ⇒ 本窗提交**不含**这两文件
+  （用 `nt_commit_safe.sh --declared` 显式列路径 ＋ 提交后跑归属门自查）。
+- 本窗主动**收回**一处无关改动：`nt_io_neocodex/mod.rs` 里 `pub use session_store::*;` 的重排
+  ⇒ 改回原位 ⇒ 该文件 diff 只剩 1 行新增（`pub mod config_loader;`）。
+
+### 30.9 收工自查
+
+**8.1 worktree 去向**
+- `bash plugins/scripts/ops/nt_worktree_gate.sh check` ⇒ **rc=0**；门列出 4 棵带未提交改动的树
+  （`nt_cache_verify` · `nt_r3_verify2` · `nt_barrier_wt` · `nt_r3_fp`）⇒ **全是���窗的**
+  ⇒ **一律不 prune**（门也提示「近 3h 有改动 ⇒ 勿删」）。
+- 本窗**没有**新建 git worktree ⇒ 用 `git archive HEAD` 起的隔离树 `$T/clean_deny` 只是**目录副本**
+  （不是 worktree ⇒ 不进门的账）⇒ 收工时删掉即可（里面只有 HEAD ＋ 本窗补丁，补丁已入库）。
+
+**8.2 未提交改动的去向**
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| `docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md` | §29 ＋ §30 | 提交 2 |
+| `docs/sessions/HANDOFF-TEMPLATE.md` | §8.6「破损归属」判据 | 提交 2 |
+| `TODO.yml` | 新增 2 条 · 更新 5 条 · 头数字 126 → 128 | 提交 1 ＋ 提交 2（补记） |
+| `nt_io_neocodex/agent/mod.rs`（模块序重排 6 行） | **不是本窗的** | 留在他窗工作树，未进本窗任何提交 |
+| `nt_io_neocodex/agent/nt_agent_tests.rs`（去缩进 484/436） | **不是本窗的** | 同上 |
+
+**8.3 门状态（全部本窗亲自复跑，不是沿用旧值）**
+- `nt_lock_audit.py` ⇒ 「可疑 0 处」（改过 `.rs` ⇒ 已重跑）
+- `nt-no-star-noise.sh` ⇒ rc=0（本轮新写的注释/文档未引入装饰符号）
+- `nt_molt.py --check` ⇒ OK，**128 条在账，无违规**（头数字＝实数）
+- `check-commit-attribution.sh --commit 18fe561bb --declared <14 条>` ⇒ **rc=0**
+  （`declared=14 commit_files=14 undeclared=0 missing_lines=0 extra_lines=0`）
+- `nt_worktree_gate.sh check` ⇒ rc=0
+- 提交方式：`nt_commit_safe.sh --declared`（临时索引 ⇒ 共享 index 不被扰动；提交后脚本把**我声明的**
+  文件在共享 index 里的条目复位到 HEAD ⇒ 别窗扫进来的「我的旧副本」被踢出，别窗条目不动）
+
+**8.4 记录硬核验（逐条给命令与计数，否证式那条也给 0 证据）**
+| 断言 | 证据 | 判定 |
+|---|---|---|
+| HEAD 的 core 编不过（3 处语法错） | 隔离树 `git archive HEAD` ＋ `cargo check -p neotrix --tests` ⇒ `error: expected item after doc comment` ×3（`nt_shield_approval/confirmation_gate/mod.rs:81` · `http_intercept/mod.rs:59` · `nt_shield_stealth_net/http_client/mod.rs:74`） | PASS（是「HEAD 既有」而非本窗引入） |
+| 本窗 lib 侧编译通过 | 同一轮：**lib test 目标 0 error**（`warning: neotrix (lib test) generated 14 warnings`），无 `could not compile neotrix (lib)` 行 | PASS |
+| 我的文件零诊断 | 整份日志里 `nt_io_neocodex` / `tree_dispatch` / `nt_neocode_permission` / `nt_shield_approval` / `http_intercept` / `http_client` 各 **0 次**命中 | PASS（否证式：0 命中） |
+| 全仓无悬空 doc 块 | python 扫全仓 `.rs`（判据：连续 doc 行后紧跟孤立 `}`）⇒ 命中 **0**（另 2 处是字符串 `file:///` 误报） | PASS |
+| 批注无机器标记 ⇒ 棘轮看不见 | 删掉的 18 行里 `nt-unwired-spec` 命中 **0**；`check_unwired_spec_ratchet.py` ⇒ 「标记总数 195（基线 195）｜真实欠债 175」rc=0 | PASS（「门绿 ＋ HEAD 编译红」同时成立） |
+| 改名后无旧名残留 | 全仓 `--include="*.rs"` 搜 `config_loader`（排除 `nt_config_loader`）⇒ **0** | PASS（否证式：0 命中） |
+| 提交只含声明路径 | 归属门 rc=0（14/14，`undeclared=0`） | PASS |
+| 台账条目在 HEAD | `git show HEAD:TODO.yml` ⇒ `unwired-spec-annotation-must-attach-to-item` 1 次 · `entry-crate-path-prefix-confusion` 1 次 · `total_items: 128` | PASS |
+
+**8.5 非作者读**：留空（下一窗开工前填）。
+
+**8.6 验证边界（不夸大）**
+- **core 侧 3 个新用例还没跑过**（core 的 lib 测试二进制**链接期**是本机已知瓶颈 ⇒ 峰值易被 SIGKILL）
+  ⇒ TODO `neocode-deny-source-merge` **保留 pending** ⇒ 现在只是**结构上**同源，不是**证明上**同源。
+- bin 测试目标的复核（`entry` 两处 1 行修复 ＋ 文件改名）在本件写完时**仍在运行**；
+  该轮日志到此刻 **0 error** ⇒ 但**未出终态** ⇒ 结论不写「已验证」，只写「复核在跑」。
+  ⇒ 收尾时以本节为准，下一窗**先复跑这一格**再退 `head-compile-broken-tree-dispatch`。
+- 本机同机并发 cargo **6 个**（ps 实测）⇒ 任何「跑不动」先分清是**机器被占满**还是**代码有问题**。
