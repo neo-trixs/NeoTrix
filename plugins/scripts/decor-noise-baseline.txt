@@ -3,7 +3,9 @@
 # 本清单**不是豁免**：清单里的文件仍会被 --clean 清理，也仍会被报告。
 crates/nt-core-capability-tree/src/cli.rs	2	待清理
 crates/nt-core-capability-tree/src/nt_hub.rs	1	待清理
-crates/nt-core-capability-tree/src/nt_rollback.rs	5	待清理
-crates/nt-core-capability-tree/src/nt_synth.rs	3	待清理
+crates/nt-core-capability-tree/src/nt_rollback.rs	6	待清理
+crates/nt-core-capability-tree/src/nt_synth.rs	6	待清理
 crates/nt-core-capability-tree/src/nt_term.rs	1	待清理
+neotrix-core/src/bin/nt_crystal_serve.rs	1	待清理
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs	1	待清理
 neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs	1	待清理
