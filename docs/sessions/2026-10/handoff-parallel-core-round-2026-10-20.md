@@ -200,13 +200,37 @@
 - **已知缺口**：体检只发生在**换上那一刻**（「延迟后才坏」不会自动换回）；
   自报健康 = 执行器自己说的；并发 reload 会互相干扰（回滚栈是进程级全局）。
 
+### 4.10 裁决落地（2026-10-21）：端口双命名空间 + 切片覆盖分区 + 第一格 hybrid
+
+**裁决**（ADR §4.8，`fa046936e`）——依据实施记录 VII 的逐格证否 + **实际代码**：
+
+| 开放问题 | 裁决 | 代码依据 |
+|---|---|---|
+| 端口投影 | **两套命名空间**：契约端口（16 族，幻方唯一定义）vs 实例端口（运行期按动词派生）；投影 = 格级 `coverage` + 清单级 `implements` | 幻方 16 族端口 vs `port_for_verbs` 的三个实例端口 ⇒ **交集 ∅** |
+| 是否收窄契约造 derived | **不收窄**：内容级安全（注入/凭据/工具滥用）纯谓词覆盖不了 ⇒ 第一格落 **hybrid** | `nt_shield` 四校验器中只有 `LengthValidator` 是纯布尔谓词；`nt_hook_rules` 是三值首命中 |
+| `requires` 双层 | 格级 = **计划**（拓扑），recipe 级 = **实际接线**；判据 `recipe.requires ⊆ cell.requires` | 两层原本被混用（纯 recipe 必须空 vs 格有上游 DAG） |
+
+**落地**（`dd3abf70c` + `e882ff594`，ADR 实施记录 IX）：
+- 幻方台账 **schema v2**：`status` 三档；`contract.slices`；`coverage`（**分区**：
+  每切片恰好一次，recipe 或 legacy 二选一）；反向对账（每个 recipe 可执行项被恰好
+  一条 coverage 认领）。
+- **病根判据替换**：删掉「清单 `provides` == 格 `provides`」（两套命名空间下永远不可能）
+  ⇒ 改判 `implements` 逐字相符。
+- **第一格**：P-G `status=legacy→hybrid` —— 切片 `input_length_admission` ← 新 recipe
+  `nt.input_length_gate.pure`（纯谓词：声明字段长度上限）；切片 `content_security`
+  ← legacy `nt_shield.input_gate`。
+- 闭集按需增长：`field_match` 新增 `len_lte`/`len_gte`（两处同步，门回读 Rust 常量）。
+- **门自证**：死夹具 26 → **50**；活夹具 2 → **3**（legacy / hybrid / derived）。
+- **净结果**：幻方 `cells=16 derived=0 hybrid=1 legacy=15`（首次有可核落格）；
+  `H_basis` 仍 **18**；`H_cache` 2 → **3** recipe / 128。
+
 ## 4.9 并行三轮的净结果
 
 | 维度 | 变化 |
 |---|---|
 | `H_basis` | **18 → 18**（未扩基：ADR §4.5.5 的「≥2 生产消费者」不满足 ⇒ 只记账） |
-| `H_cache` | 1 → **2** recipe / 128（配额**运行期强制**了，不再只是台账） |
-| 幻方 `derived` | **0 → 0**（但从「没人试过」变成「**逐格证否**」，且门被补强成假落格结构性不可能） |
+| `H_cache` | 1 → **3** recipe / 128（配额**运行期强制**了，不再只是台账） |
+| 幻方 `derived` | **0 → 0**，但 **hybrid 0 → 1**（从「没人试过」→「逐格证否」→「**第一格可核落格**」） |
 | 能力树 crate 的测试 | 133 → **220 passed**（干净检出复算） |
 | 晶体宿主 bin 的测试 | 5 → **12 passed**（干净检出复算） |
 | 门 | basis / square / registry / kernel-surface 全 PASS；`--selftest` 23 + 26 死夹具全红、1 + 2 活夹具全绿 |
