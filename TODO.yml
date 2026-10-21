@@ -1632,7 +1632,12 @@ items:
     `(tool_call_id, content)`（唯一真源 crates/neotrix-types/src/llm_types.rs:189），
     下游 neotrix-core/src/l1_action/nt_io/nt_io_provider/openai/openai.rs:349-350 直接
     `msg["tool_call_id"] = m.tool_call_id` ⇒ **反序写法会把工具输出文本当 tool_call_id 发给上游**（配不上被拒）。
-    本窗已修 nt_loop_core.rs 三处（:231/:414/:453）并补断言。
+    本窗已修 **4 处**：nt_loop_core.rs 三处（:231/:414/:453）＋ nt_loop_step.rs 一处（:408），
+    并在 nt_loop_core.rs 补断言（被拒那条的 tool_call_id 必须是 call_1、content 不得混入 id）。
+    **仍存 2 处**（在他窗未提交 WIP 的 nt_agent_exec.rs 里，本窗按归属约定不碰）：:1040 与 :1091；
+    另测试夹具 nt_agent_tests.rs:36 的构造同样是反序形态。
+    ⚠️ 这两处的**断言**需要 LLM mock（nt_loop_step.rs 的测试模块只有审批引擎测试，无 LLM mock）
+    ⇒ 断言部分留给下一窗（mock 可复用 nt_loop_core.rs 测试模块里的 ScriptedBarrierLlm/RecordingTool）。
     **仍存的反序点**（本窗**未碰**：这两个文件在他窗未提交 WIP 里，按文件归属约定不碰）：
     ① neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs:1040
        `Message::tool(&denied, format!("call-{}", step))`
