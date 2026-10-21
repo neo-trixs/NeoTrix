@@ -115,4 +115,21 @@
 
 ### 8.1 门执行记录（2026-10-21 本窗实测）
 
-_（执行结果见下方追加）_
+| 门 | 命令 | 结果 |
+|---|---|---|
+| 装饰符号 | `bash plugins/scripts/ops/nt-no-star-noise.sh` | **RC=0**；NOTE 列为**已登记存量 9 处 / 6 文件**（`nt_feed_watch.py` / `nt_layer_vocab.py` / `nt_locate.py` / `nt_neobot_nightly.sh` / `nt_skill_contract_audit.py` / `nt_zero_consumer_audit.py`）—— **本窗文件一个都不在列** |
+| 层依赖 | `bash plugins/scripts/check-layer-deps.sh --strict` | **PASS**：`violation sites: 0   baseline entries: 0`，RC=0 |
+| 锁审计 | `python3 plugins/scripts/ops/nt_lock_audit.py` | **扫描 neotrix-core/src — 可疑 0 处**，RC=0（本次改了 `.rs`，**重跑取得，非沿用旧值**） |
+| 清理模块单测 | `cargo test -p neotrix --lib nt_act_cleanup`（隔离树） | **56 passed / 0 failed** |
+| 审批模块单测 | `cargo test -p neotrix-neobot --lib approval`（隔离树） | **8 passed / 0 failed**（含新增 4 条） |
+| 变异探针 | 认领换回进程内 `Mutex<HashSet>` | **红**：`重启后同一条 allow_once 不得被再花一次：Allow` |
+| 全量 lib | `cargo test -p neotrix --lib`（隔离树） | 14748 passed / **2 failed**（均 HEAD 既有，见 §3.1） |
+
+### 8.2 提交归属记录
+
+- 提交：`13e4d0bfd`（18 文件，1978+/61-），**不含** `nt_agent.rs`、**不含**他窗 pet 文件。
+- `git log -S 'claim_approval_once' -- crates/neotrix-neobot/src/nt_agent.rs` ⇒ **空**
+  （证明本窗 hunk **没有**被任何提交带走，他窗日后提交时需自行识别）。
+- `git log -S 'claim_approval_once' -- crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs` ⇒ `13e4d0bfd` ✓
+- 提交时索引里已有他窗暂存的 `pet.rs` / `nt_pet_presence.rs` / 两份 pet 文档 ——
+  `--only` 未把它们带走（`git show --name-only` 已核）。
