@@ -7,16 +7,23 @@
   L1 sourceFile 直达：basename 全仓找文件，行内再定 token 行
   L2 组件/类 token grep：选择器拆 token，按覆盖度排名
   L3 兜底：selector 原串全文搜
+  L4（可选）AST 层：tree-sitter 解析 .rs/.py，命中行标**最内层作用域**
+      （fn/impl/struct/def/class），component 命中定义名直接给**定义行**。
 
 输出按置信排序的 file:line:hit 行（给 agent 做微操作前读上下文用）。
-只读不写，零依赖（rg 优先，fallback grep）。
+只读不写，零硬依赖（rg 优先，fallback grep）；AST 层是**可选依赖**
+（tree_sitter / tree_sitter_rust / tree_sitter_python），缺任一包 ⇒
+自动降级回 L1/L2/L3，且**降级在 stderr 可见**（不静默）。
 
 用法:
   python3 scripts/ops/nt_locate.py --selector ".sidebar > button.primary" --root .
   python3 plugins/scripts/ops/nt_locate.py --component RsiCycle --source-file nt_rsi_cycle --root .
   python3 plugins/scripts/ops/nt_locate.py --selftest
+  python3 plugins/scripts/ops/nt_locate.py --ast off ...   # 禁用 AST 层（只走三层）
+  python3 plugins/scripts/ops/nt_locate.py --ast on ...    # 缺包即报错退出（禁静默降级）
 """
 import argparse
+import importlib
 import json
 import os
 import re
@@ -225,6 +232,422 @@ def locate(selector="", component="", source_file="", root=".", limit=15):
     return [{"score": s, "file": f, "line": ln, "hit": t} for s, f, ln, t in hits[:limit]]
 
 
+# ══ AST 层（可选依赖：tree-sitter）══════════════════════════════════════
+# 机制取自 tree-sitter/tree-sitter（MIT）：增量解析（parse 带 old_tree）
+# + 命中行标**最内层作用域** + component 命中定义名直接给**定义行**。
+# 三包齐备才启用；缺任一 ⇒ 整体降级回 L1/L2/L3，并在 stderr 打印降级
+# 提示（不静默）。AST 层只**追加字段**，不改分数、不改排序、不改既有
+# 字段 ⇒ 三层行为不受影响。
+
+AST_REQUIRED = ("tree_sitter", "tree_sitter_rust", "tree_sitter_python")
+AST_EXT_LANG = {".rs": "rust", ".py": "python"}
+# 作用域节点 —— 决定「最内层作用域」标签
+AST_SCOPE_KINDS = {
+    "rust": {
+        "function_item": "fn",
+        "impl_item": "impl",
+        "struct_item": "struct",
+        "enum_item": "enum",
+        "union_item": "union",
+        "trait_item": "trait",
+        "mod_item": "mod",
+        "type_item": "type",
+        "macro_definition": "macro",
+    },
+    "python": {
+        "function_definition": "def",
+        "class_definition": "class",
+    },
+}
+# 定义节点 —— 决定 def_line。impl_item **不算**：impl Foo 是作用域，
+# Foo 的定义处是 struct Foo（否则 def_line 会指向 impl 块行）。
+AST_DEF_KINDS = {
+    "rust": {
+        "function_item", "struct_item", "enum_item", "union_item",
+        "trait_item", "mod_item", "type_item", "macro_definition",
+    },
+    "python": {"function_definition", "class_definition"},
+}
+
+
+def _make_parser(ts, lang_mod):
+    """构造解析器：**兼容 tree-sitter 新旧两版 API**。
+
+    2026-10-21 实测（本机 tree_sitter 0.26.0）：`lang_mod.language()` 返回
+    **PyCapsule**，必须 `ts.Language(capsule)` 包一层；旧版（0.20–0.24）直接
+    返回 Language。⇒ 两版都试，任一成功即用；都失败 ⇒ 上层判「不可用」并**可见降级**。
+    """
+    raw = lang_mod.language()
+    lang = raw
+    try:
+        lang = ts.Language(raw)   # 新版：PyCapsule → Language
+    except Exception:
+        lang = raw                # 旧版：本身就是 Language
+    parser = ts.Parser()
+    try:
+        parser.language = lang     # 0.22+ 属性式
+    except Exception:
+        parser.set_language(lang) # 旧版方法式
+    return parser
+
+
+class AstCtx:
+    """AST 层上下文。
+
+    available=False ⇒ 整体降级：enrich_ast 原样返回命中（三层结果不受影响），
+    degrade_notice() 给出**可见**的降级说明（stderr 打印，不静默）。
+    """
+
+    def __init__(self, missing=None, reason="", parsers=None):
+        self.missing = list(missing or [])
+        self.reason = reason or ""
+        self.parsers = parsers or {}
+        self.trees = {}          # abs path -> {"key": (mtime,len), "tree":…, "src":…}
+        self.available = bool(self.parsers) and not self.missing
+
+    @classmethod
+    def probe(cls):
+        """探测三包；缺任一（或语法包 ABI 不兼容）⇒ available=False。"""
+        missing, reason, mods = [], "", {}
+        for name in AST_REQUIRED:
+            try:
+                mods[name] = importlib.import_module(name)
+            except Exception as exc:          # ImportError / 版本不兼容
+                missing.append(name)
+                reason = reason or "%s: %s" % (name, exc)
+        if missing:
+            return cls(missing=missing, reason=reason)
+        ts = mods["tree_sitter"]
+        parsers = {}
+        for lang, modname in (("rust", "tree_sitter_rust"),
+                              ("python", "tree_sitter_python")):
+            try:
+                parsers[lang] = _make_parser(ts, mods[modname])
+            except Exception as exc:
+                missing.append(modname)
+                reason = reason or "%s: %s" % (modname, exc)
+        # 导入成功 ≠ 能解析：ABI 不兼容会在解析时 segfault ⇒ 必须子进程冒烟。
+        ok, why = ast_smoke()
+        if not ok:
+            return cls(missing=missing or ["tree_sitter"], reason=reason or why)
+        return cls(missing=missing, reason=reason, parsers=parsers)
+
+    def parse(self, path):
+        """解析文件；内容未变直接复用，变了用 old_tree 增量重解析。"""
+        lang = AST_EXT_LANG.get(os.path.splitext(path)[1])
+        parser = self.parsers.get(lang or "")
+        if parser is None:
+            return None
+        try:
+            with open(path, "rb") as fh:
+                src = fh.read()
+            key = (os.path.getmtime(path), len(src))
+        except OSError:
+            return None
+        ent = self.trees.get(path)
+        if ent and ent["key"] == key and ent["src"] == src:
+            return ent["tree"], src
+        old = ent["tree"] if ent else None
+        try:
+            tree = parser.parse(src, old) if old is not None else parser.parse(src)
+        except Exception:
+            return None
+        self.trees[path] = {"key": key, "tree": tree, "src": src}
+        return tree, src
+
+
+# ── AST 层的**进程隔离**（2026-10-21）────────────────────────────────
+# 事实：tree_sitter 0.26.0 与本机 tree_sitter_rust/tree_sitter_python 存在
+# ABI 不兼容，**解析时直接 SIGSEGV**（实测 rc=139，父进程被带走）。
+# ⇒ ① 可用性探测必须在**子进程**里做冒烟解析（父进程不能拿自己试）；
+#    ② 真正的增强也放在**子进程**里做，父进程只收 JSON ⇒ 崩溃退化为可见降级。
+
+AST_SMOKE_CODE = (
+    "import tree_sitter, tree_sitter_rust\n"
+    "raw = tree_sitter_rust.language()\n"
+    "try:\n"
+    "    lang = tree_sitter.Language(raw)\n"
+    "except Exception:\n"
+    "    lang = raw\n"
+    "p = tree_sitter.Parser(lang)\n"
+    "p.parse(b'fn f(){}')\n"
+)
+
+
+def ast_smoke() -> tuple[bool, str]:
+    """子进程冒烟解析：返回 (可用, 原因)。⛔ 绝不在本进程解析。"""
+    try:
+        r = subprocess.run(
+            [sys.executable, "-c", AST_SMOKE_CODE],
+            capture_output=True, timeout=30,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return False, "smoke spawn failed: %s" % (exc,)
+    if r.returncode != 0:
+        return False, "smoke parse failed rc=%s stderr=%s" % (
+            r.returncode, r.stderr.decode("utf-8", "replace")[:200].strip(),
+        )
+    return True, ""
+
+
+def ast_enrich_subprocess(hits, root, component) -> tuple[list, str]:
+    """在**子进程**里做 AST 增强；返回 (增强后的命中, 错误说明)。
+
+    子进程崩溃/超时 ⇒ 原样返回命中（降级），错误说明非空 ⇒ 调用方必须**可见**地打印。
+    """
+    if not hits:
+        return hits, ""
+    payload = json.dumps({"hits": hits, "root": root, "component": component})
+    try:
+        r = subprocess.run(
+            [sys.executable, os.path.abspath(__file__), "--ast-enrich"],
+            input=payload, capture_output=True, timeout=120,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return hits, "AST 子进程失败：%s" % (exc,)
+    if r.returncode != 0:
+        return hits, "AST 子进程异常退出 rc=%s stderr=%s" % (
+            r.returncode, r.stderr.decode("utf-8", "replace")[:200].strip(),
+        )
+    try:
+        out = json.loads(r.stdout.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return hits, "AST 子进程输出不可解析：%s" % (exc,)
+    if not isinstance(out, list):
+        return hits, "AST 子进程输出形状异常"
+    return out, ""
+
+def degrade_notice(ctx):
+    """降级提示（stderr 打印；不得静默）。"""
+    pkgs = ", ".join(ctx.missing) if ctx.missing else "（未知）"
+    tail = "（原因: %s）" % ctx.reason if ctx.reason else ""
+    return ("[nt_locate] AST 层不可用，已降级到三层定位（L1/L2/L3）："
+            "缺失/不可用的包: %s%s" % (pkgs, tail))
+
+
+def _node_text(node, src):
+    if node is None:
+        return ""
+    return src[node.start_byte:node.end_byte].decode("utf-8", errors="ignore").strip()
+
+
+def _scope_name(node, src):
+    """作用域节点的展示名：fn foo / impl Bar / impl Trait for Bar / class Baz。"""
+    if node.type == "impl_item":
+        ty = _node_text(node.child_by_field_name("type"), src)
+        tr = node.child_by_field_name("trait")
+        if tr is not None:
+            return "%s for %s" % (_node_text(tr, src), ty)
+        return ty
+    return _node_text(node.child_by_field_name("name"), src)
+
+
+def _scope_label(node, src, lang):
+    """(kind, name)；kind 取 fn/impl/struct/def/class…；非作用域节点 ⇒ (None, "")。"""
+    kind = AST_SCOPE_KINDS.get(lang, {}).get(node.type)
+    if not kind:
+        return None, ""
+    return kind, _scope_name(node, src)
+
+
+def _scope_text(node, src, lang):
+    kind, name = _scope_label(node, src, lang)
+    return "%s %s" % (kind, name) if kind and name else ""
+
+
+def _innermost_scope(root_node, row, lang):
+    """含 row（0-based 行）的**最内层**作用域节点；无 ⇒ None。"""
+    kinds = AST_SCOPE_KINDS.get(lang, {})
+    best, best_depth = None, -1
+    stack = [(root_node, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if node.start_point.row > row or node.end_point.row < row:
+            continue
+        if node.type in kinds and depth > best_depth:
+            best, best_depth = node, depth
+        for child in node.children:
+            stack.append((child, depth + 1))
+    return best
+
+
+def _scope_chain(node, src, lang):
+    """从外到内的作用域链（文本列表）—— scope_path 用。"""
+    kinds = AST_SCOPE_KINDS.get(lang, {})
+    chain, cur = [], node
+    while cur is not None:
+        if cur.type in kinds:
+            txt = _scope_text(cur, src, lang)
+            if txt:
+                chain.append(txt)
+        cur = cur.parent
+    chain.reverse()
+    return chain
+
+
+def _defs_named(root_node, lang, src, name):
+    """文件里名为 name 的**定义**节点；先精确匹配，再退到忽略大小写。"""
+    kinds = AST_DEF_KINDS.get(lang, set())
+    exact, loose = [], []
+    low = name.lower()
+    stack = [root_node]
+    while stack:
+        node = stack.pop()
+        if node.type in kinds:
+            nm = _scope_name(node, src)
+            if nm:
+                if nm == name:
+                    exact.append(node)
+                elif nm.lower() == low:
+                    loose.append(node)
+        stack.extend(node.children)
+    exact.sort(key=lambda n: n.start_byte)
+    loose.sort(key=lambda n: n.start_byte)
+    return exact or loose
+
+
+def _resolve_path(path, root):
+    """命中里的路径 → 真实文件路径（索引路径相对仓根，grep 路径相对 root/CWD）。"""
+    if not path:
+        return None
+    cands = [path]
+    if root:
+        cands.append(os.path.join(root, path))
+    for cand in cands:
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+def with_ast_fields(hits):
+    """补齐 AST 字段默认值 —— JSON 形状稳定，与 AST 是否可用无关。"""
+    for h in hits:
+        h.setdefault("scope", "")
+        h.setdefault("scope_path", "")
+        h.setdefault("def_line", 0)
+        h.setdefault("def_kind", "")
+    return hits
+
+
+def enrich_ast(hits, root, component, ctx):
+    """给命中追加 AST 字段：scope（最内层作用域）/ scope_path / def_line / def_kind。
+
+    只填字段，不改分数、不改排序、不删既有字段 ⇒ 三层行为不受影响。
+    ctx.available=False ⇒ 原样返回（降级路径）。
+    """
+    if not ctx.available or not hits:
+        return hits
+    defs_cache = {}
+    for h in hits:
+        path = _resolve_path(h.get("file", ""), root)
+        if not path:
+            continue
+        lang = AST_EXT_LANG.get(os.path.splitext(path)[1])
+        if not lang:
+            continue
+        parsed = ctx.parse(path)
+        if not parsed:
+            continue
+        tree, src = parsed
+        row = (h.get("line") or 0) - 1
+        # ① 最内层作用域（命中行所在）
+        scope_node = _innermost_scope(tree.root_node, row, lang) if row >= 0 else None
+        # ② component 的定义行
+        defs = []
+        if component:
+            if path not in defs_cache:
+                defs_cache[path] = _defs_named(tree.root_node, lang, src, component)
+            defs = defs_cache[path]
+        def_node = None
+        for d in defs:
+            if d.start_point.row <= row <= d.end_point.row:
+                def_node = d
+                break
+        if def_node is None and defs:
+            def_node = defs[0]
+        if scope_node is None:
+            scope_node = def_node
+        if scope_node is not None:
+            h["scope"] = _scope_text(scope_node, src, lang)
+            h["scope_path"] = " > ".join(_scope_chain(scope_node, src, lang))
+        if def_node is not None:
+            h["def_line"] = def_node.start_point.row + 1
+            kind, _ = _scope_label(def_node, src, lang)
+            h["def_kind"] = kind or ""
+    return hits
+
+
+def ast_selftest():
+    """AST 层合成夹具：能判出作用域/定义行；缺包时判「降级路径可用」。"""
+    import tempfile
+
+    rs_src = (
+        "pub struct AstProbe { pub v: u32 }\n"         # 1 struct 定义
+        "\n"                                             # 2
+        "impl AstProbe {\n"                             # 3 impl 作用域
+        "    pub fn ast_probe_method(&self) -> u32 {\n"  # 4 fn
+        "        self.v + 1\n"                           # 5 命中行 ⇒ fn ast_probe_method
+        "    }\n"                                        # 6
+        "}\n"                                            # 7
+        "\n"                                             # 8
+        "fn ast_probe_free() {\n"                       # 9
+        "    let _x = 1;\n"                              # 10 命中行 ⇒ fn ast_probe_free
+        "}\n"                                            # 11
+    )
+    py_src = (
+        "class AstProbePy:\n"        # 1 class 定义
+        "    def method(self):\n"    # 2 def
+        "        return 1\n"          # 3 命中行 ⇒ def method
+    )
+    with tempfile.TemporaryDirectory() as td:
+        rs = os.path.join(td, "nt_ast_probe.rs")
+        py = os.path.join(td, "nt_ast_probe.py")
+        with open(rs, "w", encoding="utf-8") as fh:
+            fh.write(rs_src)
+        with open(py, "w", encoding="utf-8") as fh:
+            fh.write(py_src)
+
+        def fixture():
+            return [
+                {"score": 90, "file": rs, "line": 5, "hit": "self.v + 1"},
+                {"score": 90, "file": rs, "line": 3, "hit": "impl AstProbe {"},
+                {"score": 90, "file": rs, "line": 10, "hit": "let _x = 1;"},
+                {"score": 100, "file": rs, "line": 0, "hit": "<file-match>"},
+                {"score": 90, "file": py, "line": 3, "hit": "return 1"},
+            ]
+
+        ctx = AstCtx.probe()
+        if ctx.available:
+            out = enrich_ast(fixture(), td, "AstProbe", ctx)
+            assert out[0]["scope"] == "fn ast_probe_method", out[0]
+            assert out[1]["scope"] == "impl AstProbe", out[1]
+            assert out[2]["scope"] == "fn ast_probe_free", out[2]
+            assert out[0]["def_line"] == 1 and out[0]["def_kind"] == "struct", out[0]
+            assert out[3]["def_line"] == 1, out[3]        # 文件级命中（line=0）也给定义行
+            assert out[3]["scope"] == "struct AstProbe", out[3]
+            outpy = enrich_ast(fixture()[4:], td, "AstProbePy", ctx)
+            assert outpy[0]["scope"] == "def method", outpy[0]
+            assert outpy[0]["def_line"] == 1, outpy[0]
+            assert outpy[0]["def_kind"] == "class", outpy[0]
+            print("[selftest] AST 层夹具 OK：scope=fn ast_probe_method / impl AstProbe / "
+                  "def method；def_line=1 def_kind=struct", flush=True)
+        else:
+            print("[selftest] AST 层不可用（缺失 %s）⇒ 本次只验降级路径"
+                  % ", ".join(ctx.missing), flush=True)
+
+        # ── 降级路径夹具（两种环境都跑）──────────────────────────────
+        fake = AstCtx(missing=["tree_sitter"], reason="forced by selftest")
+        notice = degrade_notice(fake)
+        assert "AST 层不可用，已降级" in notice, notice
+        assert "tree_sitter" in notice, notice
+        probe_hits = fixture()
+        degraded = enrich_ast(probe_hits, td, "AstProbe", fake)
+        assert degraded == probe_hits, degraded
+        assert all("scope" not in h for h in degraded), degraded
+        print("[selftest] 降级路径夹具 OK：提示可见 + 命中原样返回（无 scope/def_line）",
+              flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--selector", default="")
@@ -239,7 +662,28 @@ def main():
                          "--index=off 强制走 grep")
     ap.add_argument("--audit", action="store_true",
                     help="完整性审计：文件系统 vs 索引覆盖率")
+    ap.add_argument("--ast", choices=("auto", "on", "off"), default="auto",
+                    help="AST 层：auto=有则用、缺则降级并可见；on=缺包即报错退出"
+                         "（禁静默降级）；off=完全不用（只走三层）")
+    ap.add_argument("--ast-enrich", action="store_true",
+                    help=argparse.SUPPRESS)  # 内部：子进程模式（stdin JSON → stdout JSON）
     args = ap.parse_args()
+
+    if args.ast_enrich:
+        # 子进程模式：stdin {hits, root, component} → stdout 增强后的 hits
+        try:
+            data = json.loads(sys.stdin.read())
+        except Exception as exc:  # noqa: BLE001
+            print("bad input: %s" % (exc,), file=sys.stderr)
+            raise SystemExit(2)
+        ctx = AstCtx.probe()
+        if not ctx.available:
+            print(degrade_notice(ctx), file=sys.stderr)
+            raise SystemExit(3)
+        out = enrich_ast(data.get("hits") or [], data.get("root") or ".",
+                         data.get("component") or "", ctx)
+        print(json.dumps(out, ensure_ascii=False))
+        raise SystemExit(0)
 
     if args.audit:
         doc, found = load_index(args.root)
@@ -268,6 +712,8 @@ def main():
         assert top["file"].endswith("nt_rsi_cycle.rs"), top
         assert top["score"] >= 90, top
         print(f"[selftest] OK top={top['file']}:{top['line']} score={top['score']}", flush=True)
+        # AST 层夹具也要跑（否则「自检通过」只覆盖三层 ⇒ AST 回归无人守）
+        ast_selftest()
         return
 
     if not (args.selector or args.component or args.source_file):
@@ -292,12 +738,31 @@ def main():
                                        args.source_file, args.root, args.limit)
                      if h["file"] not in {x["file"] for x in out}][:args.limit]
         out = out[:args.limit]
+    # AST 层接线（2026-10-21）：命中补 scope/def_line/def_kind；
+    # 缺包时**可见降级**（stderr），--ast on 则直接失败退出（禁静默降级）。
+    if args.ast == "off":
+        out = with_ast_fields(out)
+    else:
+        ctx = AstCtx.probe()
+        if ctx.available:
+            out, err = ast_enrich_subprocess(out, args.root, args.component)
+            if err:
+                print("[nt_locate] " + err + " ⇒ 降级到三层定位", file=sys.stderr, flush=True)
+                out = with_ast_fields(out)
+        else:
+            notice = degrade_notice(ctx)
+            print(notice, file=sys.stderr, flush=True)
+            if args.ast == "on":
+                raise SystemExit(3)
+            out = with_ast_fields(out)
     if args.json:
         print(json.dumps(out, ensure_ascii=False, indent=1))
     else:
         for h in out:
             ln = f":{h['line']}" if h["line"] else ""
-            print(f"[{h['score']}] {h['file']}{ln} :: {h['hit']}", flush=True)
+            scope = f" scope={h.get('scope')}" if h.get("scope") else ""
+            dline = f" def_line={h['def_line']}" if h.get("def_line") else ""
+            print(f"[{h['score']}] {h['file']}{ln}{scope}{dline} :: {h['hit']}", flush=True)
         if not out:
             print("(no hits)", flush=True)
 

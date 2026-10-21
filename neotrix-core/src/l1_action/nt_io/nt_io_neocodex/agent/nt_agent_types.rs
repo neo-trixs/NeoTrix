@@ -1,5 +1,6 @@
 // ── NeoCodex agent types: config / state / outcome + struct (split from agent.rs, behavior unchanged) ──
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -13,6 +14,9 @@ use super::super::permissions::PermissionSystem;
 use super::super::provider::{NeoCodexMode, ProviderCatalog};
 use super::super::subagent::SubagentResult;
 use super::super::wire::WireSession;
+// 阶段模板（Phase Template）—— 同层（L1）引用，不跨层。
+// 判据见 `nt_act/actions/core/nt_phase_template.rs`（fail-closed 校验的**唯一**源）。
+use crate::l1_action::nt_act::actions::core::nt_phase_template::PhaseTemplate;
 
 #[derive(Debug, Clone)]
 pub struct NeoCodexConfig {
@@ -30,6 +34,20 @@ pub struct NeoCodexConfig {
     /// editable Settings temperature/maxTokens fields never reached the LLM.
     pub temperature: f64,
     pub max_tokens: u32,
+    /// **可选**的阶段模板挂载点（Meta《Thin Orchestrator》的 workflow template）。
+    ///
+    /// `None`（默认）⇒ 对话主路径**完全不变**（零回归）：阶段闸门恒放行、
+    /// 阶段推进记账空转、系统提示不追加任何阶段块。
+    ///
+    /// `Some(tpl)` ⇒ `react_loop` / `react_loop_stream` 每一步按**当前阶段
+    /// 允许动作集**做**确定性**闸门（工具名不在允许集 ⇒ 拒绝该次调用并给出
+    /// 可读原因；阶段推进由「当前阶段允许动作全部成功执行过」判定，**不含
+    /// 任何 LLM 决策**）。
+    ///
+    /// ⛔ **必须经 `NeoCodexAgent::set_phase_template` 挂载**：直接写本字段
+    /// 不会建立「当前阶段」⇒ 闸门 **fail-closed 拒绝一切工具**（宁可大声失败，
+    /// 也不要「以为有闸、其实没有」的假闸门 —— 本仓反复踩过的那类坑）。
+    pub phase_template: Option<Arc<PhaseTemplate>>,
 }
 
 impl Default for NeoCodexConfig {
@@ -44,6 +62,8 @@ impl Default for NeoCodexConfig {
             goal_mode: false,
             temperature: 0.3,
             max_tokens: 4096,
+            // 阶段模板**默认不挂** ⇒ 对话主路径与接线前逐字一致（零回归）。
+            phase_template: None,
         }
     }
 }
@@ -82,6 +102,21 @@ impl AgentState {
             permission_mode: "auto".to_string(),
         }
     }
+}
+
+/// 阶段模板的**确定性推进状态**（挂在 agent 上 ⇒ 跨轮次持续）。
+///
+/// 为什么与模板本体分开：模板是**不可变的数据**（阶段序 = 事实），
+/// 而「当前走到哪个阶段」「本阶段哪些动作已完成」是**运行期状态**。
+/// 分开 ⇒ 模板可以整份替换/复用，而推进证据不丢。
+#[derive(Debug, Clone, Default)]
+pub struct PhaseProgress {
+    /// 当前阶段 id；`None` ⇒ 未挂阶段模板（或模板已挂但当前阶段未定 ⇒ 闸门 fail-closed）。
+    pub current: Option<String>,
+    /// 每个阶段内**已成功执行**过的动作名集合（推进判据的证据）。
+    ///
+    /// 只有**成功**执行的动作才记账 ⇒ 「阶段没做完就不许进下一阶段」。
+    pub completed_actions: HashMap<String, HashSet<String>>,
 }
 
 /// 流式生成的最终结果。`error` 有值时表示 provider 阶段发生错误：
@@ -126,6 +161,9 @@ pub struct NeoCodexAgent {
     // MCP host existed only for CLI/headless and the NeoCodex agent could not
     // call MCP tools despite the desktop UI having zero MCP surface.
     pub mcp: Option<serde_json::Value>,
+    // 阶段模板的**推进状态**（确定性）。模板本体在 `config.phase_template`，
+    // 这里是「走到哪了 / 本阶段做完了哪些」的运行期证据。
+    pub phase_progress: PhaseProgress,
 }
 
 impl NeoCodexAgent {
@@ -150,6 +188,7 @@ impl NeoCodexAgent {
             tool_grounding: crate::l1_action::nt_action_facade::ToolGroundingMonitor::new(),
             jailbreak_window: Default::default(),
             mcp: None,
+            phase_progress: PhaseProgress::default(),
         }
     }
 

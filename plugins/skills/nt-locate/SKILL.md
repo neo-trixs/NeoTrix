@@ -17,23 +17,35 @@ condition: task:edit
 ```bash
 python3 plugins/scripts/ops/nt_locate.py --component CrystalIterState --source-file handlers_crystal.rs --root .
 python3 plugins/scripts/ops/nt_locate.py --selector ".sidebar > button.primary" --root .
-python3 plugins/scripts/ops/nt_locate.py --selftest            # 自检（纯 grep 层，不含 AST）
+python3 plugins/scripts/ops/nt_locate.py --selftest            # 自检：三层 + AST 夹具 + 降级夹具
 python3 plugins/scripts/ops/nt_locate.py --index off ...       # 强制走 grep（不用 codemap 索引）
+python3 plugins/scripts/ops/nt_locate.py --ast off ...         # 不用 AST 层（只走三层）
+python3 plugins/scripts/ops/nt_locate.py --ast on ...          # 缺 tree-sitter 即报错退出（禁静默降级）
 python3 plugins/scripts/ops/nt_locate.py --audit --root .      # 索引 vs 文件系统覆盖率审计
 ```
 
-## 三层定位（索引优先，grep 兜底）
+## 定位分层（索引优先，grep 兜底，AST 增强）
 
 - L1（100 分）：sourceFile basename 直达文件，行内再定 token 行
 - L2（50+ 分）：选择器拆 token，按覆盖度排名
 - L3（10 分）：selector 原串全文兜底
+- **AST 增强**（tree-sitter，2026-10-21 落地）：不改分数、不改排序，只给命中**补字段**：
+  `scope`（最内层作用域，如 `fn foo` / `impl Bar`）、`scope_path`（作用域链）、
+  `def_line`（component 命中定义名时给定义行）、`def_kind`（`struct`/`impl`/`class`…）
 
-> **口径说明（2026-10-21 核对实现后订正）**：本工具**只有三层**，
-> 没有 AST 层、也没有 tree-sitter 依赖；旧版本文档里的「L4（AST，+25/定义行
-> 120 分）」与 `--no-ast` 开关**均不存在**（`nt_locate.py --help` 实测无此参数），
-> 已删除以免下个 agent 按不存在的开关去调。AST 定位是**待做**项
-> （见 TODO `nt-locate-ast-layer`），落点仍是本工具（tree-sitter 解析 .rs/.py，
-> 命中行标最内层作用域 `fn/impl/struct`）。
+> **AST 层的真实口径（2026-10-21 实测后订正）**
+>
+> - 开关是 `--ast auto|on|off`（**不是**旧文档写的 `--no-ast`）：`auto`=有则用、
+>   不可用则**可见降级**（stderr 打印「AST 层不可用，已降级到三层定位」+ 缺失包名）；
+>   `on`=不可用即**失败退出**（禁静默降级）；`off`=完全不用（仍输出空 AST 字段，JSON 形状稳定）。
+> - **可用性探测在子进程里做**：tree-sitter 与语言包 ABI 不兼容时**解析会直接崩进程**
+>   （实测 rc=139）⇒ 冒烟解析必须在子进程跑，父进程不能拿自己试。
+> - **AST 增强也在子进程里做**（`--ast-enrich` 内部模式，stdin/stdout 走 JSON）：
+>   子进程崩溃 ⇒ 父进程可见降级，**永不连带崩掉调用方**。
+> - 需要 `tree_sitter` + `tree_sitter_rust` + `tree_sitter_python`（**可选依赖**，
+>   缺失即降级）；本机实测 tree_sitter 0.26.0 与语言包需 `Language(capsule)` 新 API
+>   （旧式 `Parser(capsule)` 会 TypeError），脚本已兼容新旧两版。
+> - 解析对象按 `(mtime, 长度)` 缓存，文件未变则复用 ⇒ 重复定位不重复解析。
 >
 > 另有**索引模式**：默认优先读 `.project-map/codemap.json`（`--index` 指定，
 > `--index=off` 强制 grep）；索引可能陈旧 ⇒ `--audit` 可查覆盖率，
