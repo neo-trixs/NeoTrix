@@ -15,6 +15,25 @@ tools:
 每个动作自证（返回值命名命中元素），每步动作后做三面对账。
 harness 绿 ≠ 真窗绿；真窗才有原生对话框 / occlusion / 焦点争夺这些真实条件。
 
+## ⛔ 浏览器纪律（2026-10-21 用户三次指出，已固化为默认口径）
+
+**别每次新建浏览器窗口；也别每次去索要登录。** 正确模型是**两条路，按需选**：
+
+| 场景 | 正确做法 | ⛔ 不要 |
+|---|---|---|
+| **自取 URL 信息**（大多数任务） | **agent 自己的浏览器**：`nt_cdp_exec.py --launch --headless` ⇒ **持久 profile**（`~/.neotrix/chrome-profile`）⇒ **无 UI**、**登录态持久**、可自由穿梭各站点 | 每次起**临时 profile**（无书签无登录态 ⇒ 每次都要重扫码） |
+| **需要登录/人工验证**（且不能自主注册） | 复用**用户已开着的那个 Chrome**：`nt_chrome_real.py --list` / `--goto` / `--dom`（真窗口 ⇒ 用户的账号与书签都在）⇒ 必要时让用户**验证一次**，之后该站点的登录态在**自己那份**里持久 | 让用户反复扫码 |
+| 已在跑且带调试端口 | `nt_cdp_exec.py --attach`（**不新开窗口**） | `--launch` |
+
+**两把钥匙**：
+- `plugins/scripts/ops/nt_cdp_exec.py` —— **自己的**浏览器（headless、持久 profile、CDP 求值/任意方法/网络事件）。
+- `plugins/scripts/ops/nt_chrome_real.py` —— **用户的**窗口（AppleScript 导航/取 DOM + 真窗截图）。
+
+⚠️ Chrome 136+ 对**默认** profile 会忽略 `--remote-debugging-port` ⇒ 自己的浏览器用
+**专用** profile 目录（`~/.neotrix/chrome-profile`）⇒ 登录态持久、无需重启用户的浏览器。
+⚠️ `--dom`（AppleScript 取 DOM）需要用户一次性开关
+「查看 > 开发者 > 允许 Apple 事件中的 JavaScript」⇒ 只需一次，**不是**每次登录。
+
 ## Trigger Words
 - 真窗 / 真机取证 / 桌面验证
 - 截图点击 / 坐标点击 / osascript / cliclick / winlist
