@@ -32,6 +32,24 @@ jobs:
           python3 plugins/scripts/ops/check_tool_entrypoints.py --selftest
           python3 plugins/scripts/ops/check_capability_liveness.py --selftest
           python3 plugins/scripts/ops/check_unwired_spec_ratchet.py --selftest
+          # 本批新增的三道门：自证 + 注入探针
+          python3 plugins/scripts/ops/nt_domain_prefix.py --selftest
+          python3 plugins/scripts/ops/nt_exempt_audit.py --selftest
+          python3 plugins/scripts/ops/nt_gate_noeffect_audit.py --selftest
+          bash plugins/scripts/probes/nt_domain_prefix.sh
+          bash plugins/scripts/probes/nt_exempt_audit.sh
+          bash plugins/scripts/probes/nt_gate_noeffect_audit.sh
+      # 「判据未生效 ⇒ 必须非 0」这一象限单独证明：
+      # 自证与注入探针只证明「有违规时会红」，证明不了「判据没生效时不会绿」
+      - name: 门「判据未生效」覆盖审计
+        run: python3 plugins/scripts/ops/nt_gate_noeffect_audit.py --strict
+      # 豁免/基线集审计：别的门登记的豁免若已失效（路径不存在 / 正典标记已消失）
+      # 就是「白挂着」⇒ 报 STALE。默认 advisory，这里用 --strict 判红。
+      - name: Exemption-set staleness audit
+        run: python3 plugins/scripts/ops/nt_exempt_audit.py --strict
+      # 域前缀棘轮：节点 id 前缀与 domain 字段不同源只许减少不许增加
+      - name: Domain-prefix ratchet (只许收缩)
+        run: python3 plugins/scripts/ops/nt_domain_prefix.py --root .
       - name: Tool-entrypoint plugin-loading gate
         run: python3 plugins/scripts/ops/check_tool_entrypoints.py
       - name: Capability liveness gate (R-P79 导出≠接入)

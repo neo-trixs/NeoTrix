@@ -65,8 +65,10 @@ BASELINE_FILES = (
     ("plugins/scripts/truth-surface-baseline.txt", "path", "真值面（<KIND> <路径>）"),
     ("plugins/scripts/unwrap-baseline.txt", "path", "unwrap 存量"),
     ("plugins/scripts/shfmt-baseline.txt", "path", "shell 格式化"),
-    ("plugins/scripts/dup-types-baseline.txt", "symbol", "重复类型（<类型名>\\t...）"),
-    ("plugins/scripts/dead-flag-baseline.txt", "symbol", "死开关（<开关> | <镜像>）"),
+    ("plugins/scripts/dup-types-baseline.txt", "type",
+     "重复类型（<类型名>\\t...）：判据＝该类型的**定义**是否还存在"),
+    ("plugins/scripts/dead-flag-baseline.txt", "notauditable",
+     "死开关（<开关> | <镜像>）：名字出现在定义处**不等于**开关还活着 ⇒ 需按该门自己的口径判"),
     ("plugins/scripts/naming-baseline.txt", "number", "命名违规计数"),
     ("plugins/scripts/markdownlint-baseline.txt", "number", "markdownlint 计数"),
     ("plugins/scripts/unwired-spec-baseline.txt", "number", "未接线 spec 计数"),
@@ -194,11 +196,47 @@ def audit_canonical_sets(root):
     return out
 
 
-def audit_symbols(root):
-    """符号名类基线：断言该符号在代码里仍能被找到。返回 [(文件, 符号, 判定)]。"""
+SCAN_EXT = (".rs", ".py", ".sh")
+SKIP_DIRS = {"target", ".git", ".worktrees", "node_modules", ".backup", "models",
+             "dist", "_superseded", ".cache", ".project-map", "vendor"}
+# 「类型定义名」：struct/enum/trait/type/union 之后的名字 ＋ use 路径里的末段
+TYPE_DEF_RE = re.compile(r"\b(?:struct|enum|trait|type|union)\s+([A-Za-z_][A-Za-z0-9_]*)")
+USE_RE = re.compile(r"\buse\s+[^;]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:;|\{)")
+
+
+def build_type_index(root):
+    """扫全仓，建「类型名」索引（定义处 ＋ use 路径末段）。
+
+    用途：重复类型基线判「还算不算数」—— 该类型的**定义**已在仓里消失
+    ⇒ 豁免可以撤了（STALE）。
+
+    刻意**不**用「名字作为子串出现过」当判据：那会把
+    `PersistedStateSnapshot` 误当成 `PersistedState` 还在（实测踩过）。
+    """
+    names = set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames
+                       if d not in SKIP_DIRS and not d.startswith(".")]
+        for fname in filenames:
+            if not fname.endswith(SCAN_EXT):
+                continue
+            full = os.path.join(dirpath, fname)
+            try:
+                with io.open(full, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            names.update(TYPE_DEF_RE.findall(text))
+            names.update(USE_RE.findall(text))
+    return names
+
+
+def audit_types(root):
+    """重复类型基线：该类型的定义是否还存在。返回 [(文件, 符号, 判定)]。"""
+    index = build_type_index(root)
     out = []
     for rel, kind, _note in BASELINE_FILES:
-        if kind != "symbol":
+        if kind != "type":
             continue
         for line in read_lines(os.path.join(root, rel)):
             if not line.strip() or line.lstrip().startswith("#"):
@@ -207,7 +245,7 @@ def audit_symbols(root):
             if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", sym):
                 out.append((rel, sym, "skip"))
                 continue
-            out.append((rel, sym, "unchecked"))
+            out.append((rel, sym, "ok" if sym in index else "stale"))
     return out
 
 
@@ -215,7 +253,7 @@ def run(root):
     """汇总三类审计，返回报告 dict。"""
     base = audit_baselines(root)
     canon = audit_canonical_sets(root)
-    symbols = audit_symbols(root)
+    symbols = audit_types(root)
 
     stale = []
     for rel, _n, rows in base:
@@ -225,17 +263,23 @@ def run(root):
     for script, name, entry, verdict, why in canon:
         if verdict == "stale":
             stale.append({"source": "%s:%s" % (script, name), "entry": entry, "why": why})
+    for rel, sym, verdict in symbols:
+        if verdict == "stale":
+            stale.append({"source": rel, "entry": sym,
+                          "why": "该类型的定义已不在仓里（豁免可撤）"})
 
     audited_paths = sum(len(rows) for _r, _n, rows in base)
     audited_canon = sum(1 for r in canon if r[3] in ("ok", "stale"))
+    audited_symbols = sum(1 for s in symbols if s[2] in ("ok", "stale"))
     skipped = [{"file": rel, "kind": kind, "why": note}
-               for rel, kind, note in BASELINE_FILES if kind != "path"]
+               for rel, kind, note in BASELINE_FILES if kind not in ("path", "type")]
     return {
         "baseline_files": len(BASELINE_FILES),
         "audited_path_entries": audited_paths,
         "audited_canonical_entries": audited_canon,
+        "audited_symbol_entries": audited_symbols,
         "not_auditable": skipped,
-        "unchecked_symbols": [s for s in symbols if s[2] != "skip"],
+        "skipped_symbols": [s for s in symbols if s[2] == "skip"],
         "stale": stale,
     }
 
@@ -322,16 +366,16 @@ def main(argv=None):
     if args.json:
         print(json.dumps(rep, ensure_ascii=False, indent=2))
     else:
-        print("[exempt-audit] 基线文件 %d 个：可判路径条目 %d，可判正典条目 %d"
+        print("[exempt-audit] 基线文件 %d 个：可判路径条目 %d，可判正典条目 %d，可判符号条目 %d"
               % (rep["baseline_files"], rep["audited_path_entries"],
-                 rep["audited_canonical_entries"]))
+                 rep["audited_canonical_entries"], rep["audited_symbol_entries"]))
         print("[exempt-audit] 不可审计 %d 个（格式或语义不适用）："
               % len(rep["not_auditable"]))
         for s in rep["not_auditable"]:
             print("  %-38s %s" % (os.path.basename(s["file"]), s["why"]))
-        if rep["unchecked_symbols"]:
-            print("[exempt-audit] 符号名类条目 %d 条未判（需按各门自己的口径查）"
-                  % len(rep["unchecked_symbols"]))
+        if rep.get("skipped_symbols"):
+            print("[exempt-audit] 符号条目里 %d 条无法判定（格式不是标识符）"
+                  % len(rep["skipped_symbols"]))
         if not rep["stale"]:
             print("[exempt-audit] PASS —— 没有失效的豁免条目")
         else:

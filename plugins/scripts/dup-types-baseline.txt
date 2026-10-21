@@ -45,7 +45,6 @@ DreamSummary	1	l5_cognition	2	2	pending
 DriveType	1	l1_action	2	4	pending
 EthicalIntuition	1	l5_cognition	2	4	pending
 EthicalIntuitionRuntime	1	l5_cognition	2	2	pending
-EvolutionStage	1	l5_cognition	2	3	pending
 FederationMessage	1	l5_cognition	2	2	pending
 FederationMessageType	1	l5_cognition	2	2	pending
 FederationProtocol	1	l5_cognition	2	2	pending
@@ -68,10 +67,8 @@ MessageDirection	1	l1_action	2	4	pending
 MilestoneStatus	1	l1_action	2	6	pending
 MinedKnowledge	1	l5_cognition	2	4	pending
 MinedRoundResult	1	l5_cognition	2	3	pending
-NoveltyComplexityMatrix	1	l5_cognition	2	3	pending
 OrderStatus	1	l1_action	2	4	pending
 PeerVote	1	l5_cognition	2	2	pending
-PersistedState	1	l5_cognition	2	1	pending
 Position	1	l0_substrate	2	10	pending
 Product	1	l1_action	2	16	pending
 ProductCategory	1	l1_action	2	4	pending
@@ -91,7 +88,6 @@ TestAdapter	1	l1_action	2	2	pending
 TestHandler	1	l1_action	2	2	pending
 ThreatLevel	1	l3_embodiment	2	13	pending
 ThreeStreamAnalysis	1	l5_cognition	2	2	pending
-Track	1	l5_cognition	2	24	pending
 TradeTerms	1	l1_action	2	4	pending
 Trajectory	1	l5_cognition	2	21	pending
 TraversalLayer	1	l3_embodiment	2	3	pending
@@ -216,8 +212,6 @@ CognitiveEvaluator	3	crate:neotrix-types,l6_meta	2	11	pending
 CognitiveFlag	3	crate:neotrix-types,l6_meta	2	4	pending
 CognitiveHealthReport	3	crate:neotrix-types,l6_meta	2	6	pending
 CognitiveUnitKind	3	crate:neotrix-types,l6_meta	2	8	pending
-ContextConfig	3	crate:neotrix-gateway,l5_cognition	2	2	pending
-ContextItem	3	crate:neotrix-gateway,l5_cognition	2	2	pending
 ContextStats	3	crate:neotrix-gateway,l5_cognition	2	3	pending
 ContextStrategy	3	crate:neotrix-gateway,l5_cognition	2	3	pending
 ContextWindow	3	crate:neotrix-gateway,l5_cognition	2	11	pending
@@ -236,8 +230,6 @@ Domain	3	crate:nt-core-capability-tree,l5_cognition	2	111	pending
 E8HexagramHomology	3	crate:neotrix-types,l2_perception	2	5	pending
 E8Weight	3	crate:neotrix-types,l2_perception	2	5	pending
 EdgeRelation	3	crate:neotrix-types,l1_action	2	6	pending
-EditConflict	3	crate:neotrix-gateway,l5_cognition	2	2	pending
-EditOperation	3	crate:neotrix-gateway,l5_cognition	2	2	pending
 EventLog	3	crate:neotrix-gateway,crate:neotrix-multi-ag	2	5	pending
 EventType	3	crate:neotrix-gateway,crate:neotrix-multi-ag	2	8	pending
 EvidencePanelJudge	3	crate:neotrix-gateway,l5_cognition	2	2	pending
@@ -248,8 +240,6 @@ ExtractionPrompt	3	crate:neotrix-types,l1_action	2	4	pending
 FaithfulnessReport	3	crate:neotrix-gateway,l5_cognition	2	5	pending
 FallbackChain	3	crate:neotrix-gateway,l5_cognition	2	3	pending
 FermionState	3	crate:neotrix-types,l2_perception	2	5	pending
-FileContext	3	crate:neotrix-gateway,l5_cognition	2	2	pending
-FileDependency	3	crate:neotrix-gateway,l5_cognition	2	2	pending
 FlagCategory	3	crate:neotrix-types,l6_meta	2	4	pending
 FlagSeverity	3	crate:neotrix-types,l6_meta	2	6	pending
 FullReasoningState	3	crate:neotrix-types,l0_substrate	2	15	pending
@@ -302,9 +292,7 @@ ModelGateway	3	crate:neotrix-gateway,l5_cognition	2	2	pending
 ModelProvider	3	crate:neotrix-gateway,l5_cognition	2	6	pending
 ModelTier	3	crate:neotrix-gateway,l5_cognition	2	11	pending
 MotivationState	3	crate:neotrix-types,l6_meta	2	8	pending
-MultiFileCoordination	3	crate:neotrix-gateway,l5_cognition	2	2	pending
 OffloadManager	3	crate:neotrix-types,l1_action	2	8	pending
-PagedKvState	3	crate:neotrix-gateway,l5_cognition	2	2	pending
 PanelVerdict	3	crate:neotrix-gateway,l5_cognition	2	4	pending
 Persona	3	crate:neotrix-types,l1_action	2	17	pending
 PlanRecord	3	crate:neotrix-types,l6_meta	2	4	pending
@@ -369,4 +357,3 @@ Weakness	3	crate:neotrix-types,l6_meta	2	12	pending
 WeaknessAnalyzer	3	crate:neotrix-types,l6_meta	2	15	pending
 WeaknessReport	3	crate:neotrix-types,l6_meta	2	15	pending
 WeaknessSummary	3	crate:neotrix-types,l6_meta	2	9	pending
-WorkingSet	3	crate:neotrix-gateway,l5_cognition	2	2	pending

@@ -1,0 +1,23 @@
+# 门「判据未生效」登记表 —— 供 scripts/ops/nt_gate_noeffect_audit.py 消费
+#
+# 为什么需要这张表
+# ----------------
+# 2026-10-21 实测到同项目**第五次**「报 PASS 却结构上不可能失败」，而这次发生
+# 在本窗**自己刚写**的门里：nt_exempt_audit.py 在空根/错根下会 PASS 且
+# 「可判条目 0」—— 判据根本没跑，却报绿。
+#
+# ⇒ 关键认识：**自证与探针证明的是「有违规时会红」，证明不了「判据没生效时
+#   不会绿」**。这两个象限必须分别证明。
+#
+# 列（tab 分隔）：
+#   1 gate     门路径（相对仓库根）
+#   2 command  证明「判据未生效 ⇒ 非 0」的命令（可含 {GATE} 占位）
+#   3 note     这条命令怎么造成「判据未生效」，以及期望的退出码
+#
+# 约定：审计器判定「该命令退出码 != 0」为通过；退出 0 ⇒ 假绿候选。
+# 未登记 = 缺审（advisory 计数），--strict 下缺审即红。
+# 登记表里不要放未转义的 tab；复杂命令写成 scripts/probes/<name>.sh 再引用。
+#
+# gate	command	note
+plugins/scripts/ops/nt_domain_prefix.py	python3 {GATE} --root /tmp/nt_noeffect_empty_root --registry /tmp/nt_noeffect_empty_root/.neotrix/capability_registry.json	空注册表（0 节点）⇒ 判据未生效 ⇒ 期望 rc=2
+plugins/scripts/ops/nt_exempt_audit.py	python3 {GATE} --root /tmp/nt_noeffect_empty_root --strict	空根（无可判路径条目）⇒ 判据未生效 ⇒ 期望 rc=2
