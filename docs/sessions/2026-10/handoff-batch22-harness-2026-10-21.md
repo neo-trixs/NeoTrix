@@ -65,7 +65,24 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
 | `nt_molt.py --check` | **76 条在账，0 违规** |
 | `git diff --check` | rc=0 |
 
-### 3.1 定向测试结果
+### 3.1 定向测试结果：**未取得（记为未完成）**
+
+⛔ **本窗未取得这 3 条定向测试的结果**，不写「通过」：
+
+1. **主树** `cargo test -p neotrix --lib` 的**测试编译**被**他窗 trade 域在途重构**阻断
+   （`nt_trade_product_client::ProductApi` 未实现 `Debug`、`ActivationFactors` 缺字段、
+   `target_layer/source_layer` use-after-move，报错文件均不属本窗改动）⇒ 本窗**未接手**。
+2. **独立 worktree** 的验证链两次被**环境终止**（11:56 那次：机器上同时有 3 个他窗 rustc +
+   2.2G 独立 target ⇒ 编译进程被杀），**未跑出结果**。
+3. 已取得的**真实**信号只有：`cargo check -p neotrix --lib` **PASS**（3m 44s）——
+   覆盖 `code_context` 工具与 `build_capped` 的**编译**；
+   `nt_cas.rs` 改真 SHA-256 是在该次 PASS **之后**改的（含 `use sha2::Digest;` 修复），
+   **其编译与测试均未验证**。
+4. 另有一处**已自查发现并修正**的真实错：首版 `sha2::Sha256::digest(...)` 缺 `Digest` trait
+   导入（编译期 E0599），修正后**尚未复跑编译**。
+
+⇒ 接手窗口请按 §7 的复跑入口在**干净检出**上跑这 3 条（`code_context` / `nt_cas` /
+`build_capped`），拿到 rc 后回填本节；在此之前，**这两处代码不得被当作已验证**。
 
 <!--B22_TEST_RESULT-->
 
