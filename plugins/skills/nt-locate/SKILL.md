@@ -46,6 +46,11 @@ python3 plugins/scripts/ops/nt_locate.py --audit --root .      # 索引 vs 文�
 >   缺失即降级）；本机实测 tree_sitter 0.26.0 与语言包需 `Language(capsule)` 新 API
 >   （旧式 `Parser(capsule)` 会 TypeError），脚本已兼容新旧两版。
 > - 解析对象按 `(mtime, 长度)` 缓存，文件未变则复用 ⇒ 重复定位不重复解析。
+> - ⚠️ **本机现状（2026-10-21 实测）**：AST 增强的**子进程在真实 .rs 文件上段错误**
+>   （rc=-11；隔离复现显示 parse 与二次 parse 都正常 ⇒ 崩在作用域遍历 helper，
+>   见 TODO `nt-locate-ast-scope-walk-segfault`）。⇒ 本机一律**可见降级**到三层，
+>   `--ast on` 会**失败退出**（rc=3）。夹具级 AST 断言仍通过（`--selftest` 的
+>   「AST 层夹具 OK」段），说明机制本身可用、只是真实文件的遍历路径有缺陷。
 >
 > 另有**索引模式**：默认优先读 `.project-map/codemap.json`（`--index` 指定，
 > `--index=off` 强制 grep）；索引可能陈旧 ⇒ `--audit` 可查覆盖率，

@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 87
+  total_items: 90
   conflicts: 0
   context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1283,3 +1283,36 @@ items:
     建议：① 挑 3–5 个代表性技能先落 manifest（summary + outputs[]），验证消费路径；
     ② 再决定是否全族回填。验收：至少一个**被别的技能/工具消费**的 manifest（非摆设）。
     成本：中。
+- id: game-generator-web-artifact
+  title: 游戏生成器的 Web 运行时缺产物出口（TargetRuntime::Web 只改计划书与能力束，不产出可玩网页）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 接入 `nt_game/nt_generator`（熔炼 gamedev-skills/awesome-gamedev-agent-skills，Apache-2.0）后实测：`TargetRuntime::Web` 目前只影响两处 —— ① 计划书「技术栈」节的一句说明；② 必接能力束（Render + Ui）。**没有任何代码把生成的游戏导出成浏览器可玩的东西** ⇒ 声明与能力不匹配（声明能跑、实际跑不了）。`Native`（无头 `NtGameEnv`，接自对弈/RL）与 `Text`（`get_text_state` 文本渲染）两条是真有出口的。修法方向：加一个 `nt_game/nt_generator` 下的 HTML/JS 导出器 —— 把 `GameCoreState` 的转移函数翻成 JS、把 `viewFor` 翻成 DOM 渲染，产出单文件 HTML；门：导出的 HTML 必含可玩的最少交互（点格子 / 拖方向），且与 Rust 侧同种子同局（同动作序列 ⇒ 同终局）。验收：产出物能在浏览器里真的玩，且同种子终局与 Rust 侧一致。成本：中。
+- id: game-generator-archetype-coverage
+  title: 游戏生成器只覆盖 3 个内核（Placement / SlideMerge / Draft），上游 9 个 genre 里多数未覆盖
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 接入 `nt_game/nt_generator` 时按「深度优先于广度」只做 3 个**完整可玩**内核（每个都有纯度门 6 项全绿 + 单测）：`BoardDuel`（占据）/ `MergePuzzle`（滑动合并）/ `CardDuel`（抽取抉择，私有手牌 ⇒ 信息隐藏有实证场）。上游 `gamedev-skills/awesome-gamedev-agent-skills` 的 genre 面是 9 个（platformer · roguelike · rpg · fps-shooter · tower-defense · card-game · visual-novel · survival-crafting · puzzle）⇒ **多数未覆盖**。这是**有意取舍**，不是漏做：内核是「转移函数形态」，题材（西部/太空/侦探）不该进内核。后续要做的不是「加 genre」，而是**按需加内核**（例如塔防需要「波次 + 路径 + 建造」这一族新内核），且每个新内核都要自带纯度门 6 项与单测。触发条件：出现真实需求要生成某类游戏时，按需加对应内核，不预先铺开。
+- id: nt-locate-ast-scope-walk-segfault
+  title: nt_locate 的 AST 作用域遍历在真实 .rs 文件上段错误（子进程 rc=-11）⇒ 本机 AST 层一律降级
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测（吸收 tree-sitter 后的 AST 层接线）：
+    `python3 plugins/scripts/ops/nt_locate.py --component RsiCycle --source-file nt_rsi_cycle --root .`
+    ⇒ AST 增强子进程 **rc=-11（SIGSEGV）**，父进程按设计**可见降级**（stderr 打印原因），
+    `--ast on` 则 rc=3 失败退出（禁静默降级）—— 安全行为已就位，**功能未交付**。
+    faulthandler 栈指向 `bytes_subscript` ⇒ 节点 `start_byte/end_byte` 偏移非法（切片越界）。
+    ⛔ 已排除的可能：① 解析本身（隔离复现 parse 与增量 parse 均 rc=0，slice 长度正常）；
+    ② tree-sitter API 版本（`Language(capsule)` 新 API 已兼容，冒烟 400 函数体通过）。
+    ⇒ 嫌疑集中在作用域遍历 helper：`_innermost_scope` / `_scope_chain` / `_defs_named`
+    （`plugins/scripts/ops/nt_locate.py`）。修法：给节点偏移加**边界校验**
+    （`0 <= start <= end <= len(src)`，越界即跳过该节点并记 warn），而不是直接切片。
+    验收：`--component` 命中真实 .rs 文件时输出含 `scope=`/`def_line=` 且 rc=0；
+    `--ast on` 不再失败；`--selftest` 三段（grep / AST 夹具 / 降级夹具）全绿。
+    成本：小–中（边界校验 + 一条真实文件回归）。

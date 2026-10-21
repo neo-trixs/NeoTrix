@@ -362,6 +362,10 @@ class AstCtx:
 # ⇒ ① 可用性探测必须在**子进程**里做冒烟解析（父进程不能拿自己试）；
 #    ② 真正的增强也放在**子进程**里做，父进程只收 JSON ⇒ 崩溃退化为可见降级。
 
+# 冒烟必须**触及节点字节偏移**：只 parse 不够 —— 本机 tree_sitter 0.26.0 与
+# tree_sitter_rust 存在 ABI 不兼容，parse 看起来正常，但节点 offset 是垃圾值 ⇒
+# 一切 `src[node.start_byte:node.end_byte]` 切片都会 SIGSEGV（实测 rc=-11）。
+# ⇒ 冒烟里造一份**较大**的 Rust 源码并做一次真实切片，才算真的可用。
 AST_SMOKE_CODE = (
     "import tree_sitter, tree_sitter_rust\n"
     "raw = tree_sitter_rust.language()\n"
@@ -370,7 +374,10 @@ AST_SMOKE_CODE = (
     "except Exception:\n"
     "    lang = raw\n"
     "p = tree_sitter.Parser(lang)\n"
-    "p.parse(b'fn f(){}')\n"
+    "src = b''.join(b'fn f%d() { let x = %d; }\\n' % (i, i) for i in range(400))\n"
+    "t = p.parse(src)\n"
+    "n = t.root_node.children[0]\n"
+    "_ = src[n.start_byte:n.end_byte]\n"
 )
 
 
@@ -401,7 +408,8 @@ def ast_enrich_subprocess(hits, root, component) -> tuple[list, str]:
     try:
         r = subprocess.run(
             [sys.executable, os.path.abspath(__file__), "--ast-enrich"],
-            input=payload, capture_output=True, timeout=120,
+            # ⛔ input 必须是 **bytes**（传 str 会 TypeError: memoryview ... not 'str'）
+            input=payload.encode("utf-8"), capture_output=True, timeout=120,
         )
     except Exception as exc:  # noqa: BLE001
         return hits, "AST 子进程失败：%s" % (exc,)
@@ -409,6 +417,7 @@ def ast_enrich_subprocess(hits, root, component) -> tuple[list, str]:
         return hits, "AST 子进程异常退出 rc=%s stderr=%s" % (
             r.returncode, r.stderr.decode("utf-8", "replace")[:200].strip(),
         )
+    # 子进程可能**段错误**（tree-sitter ABI 不兼容 ⇒ 节点 offset 非法）⇒ rc=-11
     try:
         out = json.loads(r.stdout.decode("utf-8"))
     except Exception as exc:  # noqa: BLE001
@@ -748,6 +757,9 @@ def main():
             out, err = ast_enrich_subprocess(out, args.root, args.component)
             if err:
                 print("[nt_locate] " + err + " ⇒ 降级到三层定位", file=sys.stderr, flush=True)
+                if args.ast == "on":
+                    # --ast on 的契约：AST 层**不可用/不可交付** ⇒ 失败退出（禁静默降级）
+                    raise SystemExit(3)
                 out = with_ast_fields(out)
         else:
             notice = degrade_notice(ctx)
