@@ -206,7 +206,7 @@ artifact 锁）⇒ 改用**独立 `CARGO_TARGET_DIR`** 跑小 crate（neobot cra
 | `nt-no-star-noise.sh` | 见 §8.1（本窗只改 Rust/文档，装饰符号规则 R-DECOR-1 已自查） |
 | `check-layer-deps.sh --strict` | 见 §8.1 |
 | `nt_lock_audit.py` | **改了 `.rs` ⇒ 必须重跑**（见 §8.1；不沿用旧值） |
-| 未提交改动的去向 | `nt_agent.rs` 的本窗 hunk 留在工作树，说明见 §4/§7.1；其余 13 文件已 `--only` 提交 |
+| 未提交改动的去向 | **本窗改动全部已提交**：`13e4d0bfd`（disktree 18 文件）· `fe4cccefe`（nt_agent 门侧接线）· `af0928b7d`（断言钉基质 + plan 分支证据）· `e5e2ccd7d`（B′ + P1-4，**明示未编译验证**）· `14234bf2e`（E 轨子代理）。**唯一仍在他窗手上的**：`nt_agent.rs` 里他窗新的在途 WIP（`nt_changes::ChangeSink`、路径牢笼等）—— 我方该文件的改动**已先行提交**，不与他窗重叠。 |
 | 他窗/环境问题归因是否已证伪 | 本窗两条红（`nt_agent_exec` 工具表、`crystal_core` 重键）在**干净检出上复现** ⇒ 是 HEAD 既有问题，**不是本窗引入**，也**不是**他窗 WIP 的后果（与「他窗产物导致红」这一常见误判区分开） |
 
 ### 8.1 门执行记录（2026-10-21 本窗实测）
