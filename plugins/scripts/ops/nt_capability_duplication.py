@@ -47,6 +47,16 @@
       ]
     }
 
+`def` 行级特征必须与判据体自己的形状正则（`_FN_RE` / `_CONST_RE` / `_ITEM_RE`）
+**同一口径**：判据的顺序是「先用 def 过滤，再判定定义/引用」⇒ def 比形状正则窄
+时，`pub(crate)` / `const` / `unsafe` / `async` / `extern` / `default` 这些形态的
+第二处实现永远到不了判定阶段 ⇒ 门放绿。改 def 时用本文件提供的
+`_fn_def()` / `_const_def()` / `_item_def()` 构造器，不要手写限定词链。
+
+`allow` 的硬上限是 1（0 也允许）：本门是「同一能力只准一处实现」的绝对判据，
+allow 调到 2 以上等于把第二处实现合法化。确需 >1 时，必须在该条的 `note` 里
+写出显式豁免串 `allow>1` 与 `exempt:`（两个都要有），否则登记表判红（退出码 2）。
+
 实现点 = 一个文件里至少有一处「承载实现」的定义。
 
 定义与引用的区分
@@ -99,6 +109,49 @@ SKIP_DIRS = {
 MAX_FILE_BYTES = 2 * 1024 * 1024
 
 # --------------------------------------------------------------------------
+# 形状口径（限定词链的唯一事实源）
+# --------------------------------------------------------------------------
+# 为什么必须共用一份：analyze() 的顺序是「先用规则里的 def 行级特征过滤，
+# 再进 _is_definition 判定定义/引用」⇒ 若 def 比判据体自己的 _FN_RE 窄，
+# 则 pub(crate) / const / unsafe / async / extern / default 这些形态的
+# **第二处实现永远到不了判定阶段** ⇒ 门放绿（假绿）。
+# 故 def 与 _FN_RE / _CONST_RE / _ITEM_RE 共用下面这几个片段，两处不会漂移。
+
+# 可见性修饰：pub / pub(crate) / pub(in crate::x) / pub(super) / 缺省
+_VIS = r"(?:pub(?:\s*\([^)]*\))?\s+)?"
+# 函数限定词链：default / const / async / unsafe / extern "C"
+_FN_QUAL = (
+    r"(?:default\s+)?"
+    r"(?:const\s+)?"
+    r"(?:async\s+)?"
+    r"(?:unsafe\s+)?"
+    r"(?:extern\s+\"[^\"]*\"\s+)?"
+)
+# 常量与静态量的关键字
+_CONST_KW = r"(?:const|static)"
+
+
+def _fn_def(name_pattern: str) -> str:
+    """函数定义处的行级特征（与 _FN_RE 同一口径的限定词链）。"""
+    return r"^\s*" + _VIS + _FN_QUAL + r"fn\s+" + name_pattern
+
+
+def _const_def(name_pattern: str) -> str:
+    """常量/静态量定义处的行级特征（与 _CONST_RE 同一口径）。"""
+    return r"^\s*" + _VIS + _CONST_KW + r"\s+" + name_pattern
+
+
+def _item_def(name_pattern: str) -> str:
+    """类型定义处的行级特征（与 _ITEM_RE 同一口径）。
+
+    与 _ITEM_RE 的唯一差别：这里不含 trait/type —— 那两类是形状声明，
+    按定义就是「引用」（_item_is_definition 会判否），在过滤阶段先排掉
+    与判定结果等价，不会漏判任何定义。
+    """
+    return r"^\s*" + _VIS + name_pattern
+
+
+# --------------------------------------------------------------------------
 # 能力登记表（判据体自带；--caps 可用外部 JSON 覆盖）
 # --------------------------------------------------------------------------
 DEFAULT_CAPS = {
@@ -121,7 +174,7 @@ DEFAULT_CAPS = {
                     "carrying": False,
                     "symbols": ["AcpAgent", "AcpServer"],
                     "require": [r"\bAcp(?:Server|Agent)\b"],
-                    "def": r"^\s*pub\s+struct\s+Acp(?:Server|Agent)\b",
+                    "def": _item_def(r"(?:struct|enum|union)\s+Acp(?:Server|Agent)\b"),
                 },
                 {
                     "label": "ACP stdio 入口",
@@ -133,7 +186,7 @@ DEFAULT_CAPS = {
                         "handle_request", "dispatch",
                     ],
                     "require": [r"\bAcp\w*\b"],
-                    "def": r"^\s*pub\s+(?:async\s+)?fn\s+(?:serve_stdio|run_stdio)\b",
+                    "def": _fn_def(r"(?:serve_stdio|run_stdio)\b"),
                 },
                 {
                     "label": "ACP session 方法表",
@@ -166,10 +219,7 @@ DEFAULT_CAPS = {
                     "carrying": True,
                     "symbols": ["harden_system_prompt", "harden_system_prompt_if"],
                     "require": [],
-                    "def": (
-                        r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+"
-                        r"harden_system_prompt(?:_if)?\b"
-                    ),
+                    "def": _fn_def(r"harden_system_prompt(?:_if)?\b"),
                 },
             ],
         },
@@ -188,7 +238,7 @@ DEFAULT_CAPS = {
                     "carrying": True,
                     "symbols": ["UI_COMMANDS", "SLASH_COMMANDS"],
                     "require": [],
-                    "def": r"^\s*pub\s+const\s+(?:UI_COMMANDS|SLASH_COMMANDS)\b",
+                    "def": _const_def(r"(?:UI_COMMANDS|SLASH_COMMANDS)\b"),
                 },
             ],
         },
@@ -359,14 +409,13 @@ def _test_region_lines(masked_lines: list[str]) -> set[int]:
 # --------------------------------------------------------------------------
 
 _CONST_RE = re.compile(
-    r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:const|static)\s+([A-Za-z_]\w*)\b"
+    r"^\s*" + _VIS + _CONST_KW + r"\s+([A-Za-z_]\w*)\b"
 )
 _FN_RE = re.compile(
-    r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:default\s+)?(?:const\s+)?(?:async\s+)?"
-    r"(?:unsafe\s+)?(?:extern\s+\"[^\"]*\"\s+)?fn\s+([A-Za-z_]\w*)\b"
+    r"^\s*" + _VIS + _FN_QUAL + r"fn\s+([A-Za-z_]\w*)\b"
 )
 _ITEM_RE = re.compile(
-    r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?(struct|enum|union|type|trait)\s+([A-Za-z_]\w*)\b"
+    r"^\s*" + _VIS + r"(struct|enum|union|type|trait)\s+([A-Za-z_]\w*)\b"
 )
 _PATH_RE = re.compile(r"^[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*$")
 # 单次路径调用：foo(...) / a::b::foo(...) / self.foo(...)
@@ -377,12 +426,20 @@ _ONE_CALL_RE = re.compile(
 # 规则形状类别
 KINDS = ("fn", "const", "item", "literal")
 
+# allow 的硬上限：只允许 0 或 1。
+# 理由：本门是「同一能力只准一处实现」的绝对判据；allow 调到 2 以上等于
+# 把「第二处实现」合法化 ⇒ 门变成橡皮章。若将来确需 >1，必须在该条的
+# note 里写出显式豁免串（下面两个标记都要有）⇒ 否则登记表写错即判红。
+ALLOW_MAX = 1
+ALLOW_EXEMPT_MARKERS = ("allow>1", "exempt:")
+
 
 def validate_caps(caps: dict, src: str) -> list[str]:
     """校验登记表自洽性；返回问题清单（空 = 合格）。
 
-    校验项：能力名唯一、allow 是非负整数、kind 合法、def 是合法正则、
-    规则至少一条。登记表写错 ⇒ 门必须报出来而不是默默少判。
+    校验项：能力名唯一、allow 是 0 或 1（>1 须在该条 note 里写出豁免串）、
+    kind 合法、def 是合法正则、规则至少一条。登记表写错 ⇒ 门必须报出来
+    而不是默默少判。
     """
     problems: list[str] = []
     caps_list = caps.get("capabilities")
@@ -400,6 +457,16 @@ def validate_caps(caps: dict, src: str) -> list[str]:
         allow = cap.get("allow", 1)
         if not isinstance(allow, int) or isinstance(allow, bool) or allow < 0:
             problems.append(f"{src}：能力 {name} 的 allow 须是非负整数")
+        elif allow > ALLOW_MAX:
+            note = cap.get("note", "")
+            note_text = note if isinstance(note, str) else ""
+            missing = [m for m in ALLOW_EXEMPT_MARKERS if m not in note_text]
+            if missing:
+                problems.append(
+                    f"{src}：能力 {name} 的 allow={allow} 超过硬上限 {ALLOW_MAX}；"
+                    f"确需 >1 须在该条 note 里写出豁免串"
+                    f"（{' 与 '.join(ALLOW_EXEMPT_MARKERS)}，缺 {'、'.join(missing)}）"
+                )
         rules = cap.get("rules")
         if not isinstance(rules, list) or not rules:
             problems.append(f"{src}：能力 {name} 没有规则")
@@ -760,7 +827,7 @@ def _fixture_caps() -> dict:
                         "carrying": True,
                         "symbols": ["fixture_cap", "fixture_cap_if"],
                         "require": [r"\bfixture_cap\b"],
-                        "def": r"^\s*(?:pub\s+)?fn\s+fixture_cap(?:_if)?\b",
+                        "def": _fn_def(r"fixture_cap(?:_if)?\b"),
                     }
                 ],
             },
@@ -776,7 +843,7 @@ def _fixture_caps() -> dict:
                         "carrying": True,
                         "symbols": ["FIXTURE_CMDS"],
                         "require": [],
-                        "def": r"^\s*pub\s+const\s+FIXTURE_CMDS\b",
+                        "def": _const_def(r"FIXTURE_CMDS\b"),
                     }
                 ],
             },
@@ -850,6 +917,145 @@ def _fx_const_in_test() -> str:
     )
 
 
+def _fx_fn_visibility(vis: str) -> str:
+    """带可见性修饰的函数定义（vis 形如 'pub' / 'pub(crate)' / 'pub(in crate::x)'）。"""
+    return (
+        f"{vis} fn fixture_cap(x: &str) -> String {{\n"
+        "    let y = x.to_owned();\n"
+        "    y\n"
+        "}\n"
+    )
+
+
+def _fx_fn_qualified(qual: str) -> str:
+    """带限定词的函数定义（qual 形如 'const' / 'unsafe extern \"C\"' / 'async' / 'default'）。"""
+    return (
+        f"{qual} fn fixture_cap(x: &str) -> String {{\n"
+        "    let y = x.to_owned();\n"
+        "    y\n"
+        "}\n"
+    )
+
+
+def _fx_fn_delegate_pubcrate() -> str:
+    """pub(crate) 形态的纯转发（转调同族符号）⇒ 仍是引用。"""
+    return (
+        "pub(crate) fn fixture_cap(x: &str) -> String {\n"
+        "    other_crate::other_mod::fixture_cap_if(x, true)\n"
+        "}\n"
+    )
+
+
+def _fx_trait_decl_pubcrate() -> str:
+    """pub(crate) trait 的方法声明（没有函数体）⇒ 仍是引用。"""
+    return (
+        "pub(crate) trait FixtureLike {\n"
+        "    fn fixture_cap(&self, x: &str) -> String;\n"
+        "}\n"
+    )
+
+
+def _fx_const_visibility(vis: str) -> str:
+    """带可见性修饰的常量定义。"""
+    return f'{vis} const FIXTURE_CMDS: &[&str] = &["/help", "/quit"];\n'
+
+
+# --------------------------------------------------------------------------
+# 真登记表（DEFAULT_CAPS）的活性夹具
+# --------------------------------------------------------------------------
+# 为什么必须单独造：_fixture_caps() 是**另一套**登记表 ⇒ 只测它的话，
+# 把真登记表的 def 规则改坏、或把真 allow 从 1 改成 99，selftest 仍全绿
+# ⇒ 真登记表零覆盖。故这里按真登记表造仓，逐条断言「命中的文件数 == allow」。
+
+def _fx_real_acp() -> str:
+    """acp-server 的实现点：类型 ＋ stdio 入口 ＋ session 方法表（同一文件）。"""
+    return (
+        "pub struct AcpAgent;\n"
+        "\n"
+        "pub fn serve_stdio(agent: AcpAgent) {\n"
+        "    let _ = agent;\n"
+        "}\n"
+        "\n"
+        "fn dispatch_table() -> (&'static str, &'static str) {\n"
+        "    (\"session/new\", \"session/prompt\")\n"
+        "}\n"
+    )
+
+
+def _fx_real_prompt() -> str:
+    """prompt-hardening 的实现点（唯一实现形态）。"""
+    return (
+        "pub fn harden_system_prompt_if(system_prompt: &str, enabled: bool) -> String {\n"
+        "    let mut out = system_prompt.to_owned();\n"
+        "    if enabled {\n"
+        "        out.push_str(\"\\n[guard]\");\n"
+        "    }\n"
+        "    out\n"
+        "}\n"
+    )
+
+
+def _fx_real_prompt_second() -> str:
+    """prompt-hardening 的第二处实现（pub(crate) 形态）。"""
+    return (
+        "pub(crate) fn harden_system_prompt(system_prompt: &str) -> String {\n"
+        "    let mut out = system_prompt.to_owned();\n"
+        "    out.push_str(\"\\n[guard]\");\n"
+        "    out\n"
+        "}\n"
+    )
+
+
+def _fx_real_rules() -> str:
+    """slash-command-table 的实现点（UI_COMMANDS 是字面量表 ⇒ 定义）。"""
+    return 'pub const UI_COMMANDS: &[&str] = &["/help", "/quit"];\n'
+
+
+# 超出 allow 的「第二处实现」夹具：能力名 -> (文件名, 内容)
+_REAL_OVERFLOW = {
+    "prompt-hardening": ("prompt_impl2.rs", _fx_real_prompt_second()),
+}
+
+
+def _fx_real_caps_tree(over: str | None = None) -> dict[str, str]:
+    """按真登记表 DEFAULT_CAPS 造的夹具仓。
+
+    over = None：每条能力的实现点数恰好等于该条的 allow。
+    over = "<能力名>"：该条能力多一处实现（其余不变）。
+    """
+    files = {
+        "acp_impl.rs": _fx_real_acp(),
+        "prompt_impl.rs": _fx_real_prompt(),
+        "rules_impl.rs": _fx_real_rules(),
+    }
+    if over:
+        extra = _REAL_OVERFLOW.get(over)
+        if extra is None:
+            raise ValueError(f"没有该能力的第二处实现夹具：{over}")
+        files[extra[0]] = extra[1]
+    return files
+
+
+def _real_caps_expect(over: str | None = None) -> dict[str, int]:
+    """真登记表下各能力应有的实现点数（取自 allow；over 的那条 +1）。"""
+    exp = {
+        cap.get("name", "?"): int(cap.get("allow", 1))
+        for cap in DEFAULT_CAPS.get("capabilities", [])
+    }
+    if over:
+        exp[over] = exp.get(over, 0) + 1
+    return exp
+
+
+def _carrying_file_counts(hits: dict) -> dict[str, int]:
+    """各能力的「承载实现」文件数（judge 用的就是它）。"""
+    out: dict[str, int] = {}
+    for name, bucket in hits.items():
+        files = {rel for rel, _line, _label in bucket.get("carrying", [])}
+        out[name] = len(files)
+    return out
+
+
 def selftest() -> int:
     """合成夹具自测：死态必须判红，活态必须判绿。"""
     cases = [
@@ -907,6 +1113,54 @@ def selftest() -> int:
             {"a.rs": _fx_const_in_test()},
             0,
         ),
+        (
+            "死态·pub(crate) 形态的两份函数定义",
+            {"a.rs": _fx_fn_visibility("pub(crate)"),
+             "b.rs": _fx_fn_visibility("pub(crate)")},
+            1,
+        ),
+        (
+            "活态·pub(in crate::x) 形态的一份定义",
+            {"a.rs": _fx_fn_visibility("pub(in crate::x)")},
+            0,
+        ),
+        (
+            "死态·const fn 形态的两份定义",
+            {"a.rs": _fx_fn_qualified("const"), "b.rs": _fx_fn_qualified("const")},
+            1,
+        ),
+        (
+            "死态·async fn 形态的两份定义",
+            {"a.rs": _fx_fn_qualified("async"), "b.rs": _fx_fn_qualified("async")},
+            1,
+        ),
+        (
+            "死态·unsafe extern \"C\" 形态的两份定义",
+            {"a.rs": _fx_fn_qualified("unsafe extern \"C\""),
+             "b.rs": _fx_fn_qualified("unsafe extern \"C\"")},
+            1,
+        ),
+        (
+            "死态·default fn 形态的两份定义",
+            {"a.rs": _fx_fn_qualified("default"), "b.rs": _fx_fn_qualified("default")},
+            1,
+        ),
+        (
+            "活态·pub(crate) 形态的 trait 方法声明仍是引用",
+            {"a.rs": _fx_trait_decl_pubcrate()},
+            0,
+        ),
+        (
+            "活态·pub(crate) 形态的纯转发仍是引用",
+            {"a.rs": _fx_fn_real(), "b.rs": _fx_fn_delegate_pubcrate()},
+            0,
+        ),
+        (
+            "死态·pub(crate) const 形态的两份常量定义",
+            {"a.rs": _fx_const_visibility("pub(crate)"),
+             "b.rs": _fx_const_visibility("pub(crate)")},
+            1,
+        ),
     ]
 
     failed = 0
@@ -931,13 +1185,151 @@ def selftest() -> int:
             for ln in lines:
                 print(f"{PREFIX}   {ln}")
 
+    # ── 真登记表（DEFAULT_CAPS）的活性用例 ────────────────────────────
+    # 断言「每条能力的承载实现文件数 == 该条的 allow」⇒ 改坏真 def 规则
+    # 或把真 allow 调大，都会被这里抓住（夹具登记表测不到真登记表）。
+    real_cases = [
+        (
+            "活态·真登记表逐条命中数等于 allow",
+            _fx_real_caps_tree(),
+            0,
+            _real_caps_expect(),
+        ),
+        (
+            "死态·真登记表某能力超出 allow",
+            _fx_real_caps_tree(over="prompt-hardening"),
+            1,
+            _real_caps_expect(over="prompt-hardening"),
+        ),
+    ]
+    for name, files, want_rc, want_counts in real_cases:
+        with tempfile.TemporaryDirectory(prefix="cap-dup-selftest-real-") as tmp:
+            root = Path(tmp)
+            for rel, content in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            hits = analyze(root, DEFAULT_CAPS)
+            rc, lines = judge(hits, DEFAULT_CAPS)
+            counts = _carrying_file_counts(hits)
+        ok = rc == want_rc
+        detail = ""
+        if ok:
+            bad = {
+                k: (counts.get(k), v)
+                for k, v in want_counts.items()
+                if counts.get(k) != v
+            }
+            if bad:
+                ok = False
+                detail = "命中数与 allow 不符：" + "；".join(
+                    f"{k} 期望 {v[1]} 实得 {v[0]}" for k, v in sorted(bad.items())
+                )
+        if not ok:
+            failed += 1
+        print(
+            f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}｜{name}｜"
+            f"期望 rc={want_rc} 实得 rc={rc}"
+        )
+        if not ok:
+            for ln in lines:
+                print(f"{PREFIX}   {ln}")
+            if detail:
+                print(f"{PREFIX}   {detail}")
+
+    # ── 登记表自洽性校验的活性用例（allow 的硬上限）──────────────────
+    cap_cases = [
+        ("活态·真登记表本身通过校验", DEFAULT_CAPS, 0),
+        (
+            "死态·allow=2 且 note 无豁免串 ⇒ 判红",
+            {
+                "version": 1,
+                "capabilities": [
+                    {
+                        "name": "x",
+                        "allow": 2,
+                        "note": "想放两处",
+                        "rules": [
+                            {
+                                "label": "l",
+                                "path": "**/*.rs",
+                                "kind": "fn",
+                                "def": r"fn\s+x\b",
+                            }
+                        ],
+                    }
+                ],
+            },
+            1,
+        ),
+        (
+            "活态·allow=2 且 note 含豁免串 ⇒ 合格",
+            {
+                "version": 1,
+                "capabilities": [
+                    {
+                        "name": "x",
+                        "allow": 2,
+                        "note": "allow>1；exempt: 迁移期双写，2026-12-31 前收敛",
+                        "rules": [
+                            {
+                                "label": "l",
+                                "path": "**/*.rs",
+                                "kind": "fn",
+                                "def": r"fn\s+x\b",
+                            }
+                        ],
+                    }
+                ],
+            },
+            0,
+        ),
+        (
+            "死态·allow=-1 ⇒ 判红",
+            {
+                "version": 1,
+                "capabilities": [
+                    {
+                        "name": "x",
+                        "allow": -1,
+                        "note": "",
+                        "rules": [
+                            {
+                                "label": "l",
+                                "path": "**/*.rs",
+                                "kind": "fn",
+                                "def": r"fn\s+x\b",
+                            }
+                        ],
+                    }
+                ],
+            },
+            1,
+        ),
+    ]
+    for name, caps, want_bad in cap_cases:
+        problems = validate_caps(caps, "selftest")
+        bad = 1 if problems else 0
+        ok = bad == want_bad
+        if not ok:
+            failed += 1
+        print(
+            f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}｜{name}｜"
+            f"期望问题数档位={want_bad} 实得={bad}"
+        )
+        if not ok:
+            for p in problems:
+                print(f"{PREFIX}   {p}")
+
     if failed:
         print(f"{PREFIX} selftest: FAIL ({failed} failed) —— 门可能结构上不可能失败。")
         return 1
     print(
         f"{PREFIX} selftest: PASS (0 failed) —— "
-        f"{len(cases)} 个合成夹具：死态（两份定义）判红，活态（单份定义／别名引用／"
-        f"trait 声明／转调 shim／测试区同名）判绿 ⇒ 门可失败。"
+        f"{len(cases) + len(real_cases) + len(cap_cases)} 个合成夹具："
+        f"死态（两份定义／限定词形态／超出 allow／allow 无豁免串）判红，"
+        f"活态（单份定义／别名引用／trait 声明／转调 shim／测试区同名）判绿；"
+        f"含真登记表 DEFAULT_CAPS 的逐条命中数核对 ⇒ 门可失败。"
     )
     return 0
 

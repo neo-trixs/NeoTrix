@@ -59,6 +59,8 @@ nt_io_neocodex 测试数文档 69、实测 80；四域合计行数文档 33,150�
 1 = 有漂移（--strict 语义；本门是绝对判据，故 --strict 与默认同义）
 2 = 用法错 / IO 错 / 基线缺失或不可解析 / 域路径在代码树里不存在
     （**没有基线不判成全漂移**，而是 rc=2 并提示先跑 --update-baseline）
+    / **--update-baseline 时四域有未提交改动**（工作树脏 ⇒ 基线会吸收他窗 WIP
+    ⇒ 干净检出上不再漂移 ⇒ CI 永久绿 ⇒ 拒绝更新）
 
 用法
 ----
@@ -80,7 +82,9 @@ nt_io_neocodex 测试数文档 69、实测 80；四域合计行数文档 33,150�
    文档会重新变陈旧（本门钉住的是「代码 <-> 基线」，不钉「代码 <-> 文档」）。
    => 更新基线时请同步更新文档。
 5. 门读的是**工作树**（含未提交改动），与本仓其他门一致；共享工作树里
-   多窗口并行时，读数会含他窗未提交的 WIP。
+   多窗口并行时，读数会含他窗未提交的 WIP。故 **--update-baseline 前会检查
+   四域在 git 眼里是否干净**：有未提交改动 ⇒ 拒绝更新（rc=2）并列出挡路的
+   文件；扫描根不在 git 工作树里 ⇒ 同样拒绝（分不清「已提交」与「WIP」）。
 6. 域清单是硬编码登记：新增/删除一个域必须同时改 `DOMAINS` 与基线
    （两处 diff 都会进评审，不会静默）。
 
@@ -107,7 +111,12 @@ nt_io_neocodex 测试数文档 69、实测 80；四域合计行数文档 33,150�
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -255,6 +264,102 @@ def render_baseline(measured: dict[str, tuple[int, int, int]]) -> str:
 
 
 # ============================================================================
+# 基线更新的前置检查（工作树必须干净）
+# ============================================================================
+# 为什么要有这道闸：门读的是**工作树**（含未提交改动，见文件头「已知边界」5）。
+# 共享工作树里跑 --update-baseline 会把他窗未提交的代码/测试写进基线 ⇒
+# 基线吸收了 WIP ⇒ 干净检出上不再漂移 ⇒ CI 永久绿（且没人知道基线是假的）。
+# 故更新基线前先确认四域在 git 眼里是干净的；有脏文件 ⇒ 拒绝更新（退出码 2）。
+#
+# 域的两种形态（DOMAINS 的 kind）：
+#   kind=dir  ⇒ 该目录下有改动即算脏（git status 对目录递归列脏文件）
+#   kind=file ⇒ 该文件本身有改动即算脏（单文件域，不牵连别处）
+
+
+def git_toplevel(root: Path) -> Path | None:
+    """root 所在 git 工作树的根；不在工作树里（或没有 git）返回 None。"""
+    if shutil.which("git") is None:
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    top = proc.stdout.strip()
+    if not top:
+        return None
+    return Path(top).resolve()
+
+
+def git_dirty_paths(toplevel: Path, pathspecs: list[str]) -> list[str]:
+    """给定 pathspec 列表，返回其中有未提交改动的路径（工作树脏）。
+
+    git status --porcelain 的行格式是「两字符状态码 + 空格 + 路径」；
+    重命名时路径写成 `旧 -> 新`，这里取新路径。
+    """
+    if not pathspecs:
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(toplevel), "status", "--porcelain", "--", *pathspecs],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        return [f"git status 执行失败：{type(e).__name__}: {e}"]
+    if proc.returncode != 0:
+        return [f"git status 退出码 {proc.returncode}：{proc.stderr.strip()}"]
+    out: list[str] = []
+    for line in proc.stdout.splitlines():
+        if not line.strip():
+            continue
+        p = line[3:].strip() if len(line) > 3 else line.strip()
+        if " -> " in p:
+            p = p.split(" -> ", 1)[1].strip()
+        out.append(p)
+    return out
+
+
+def check_update_preconditions(root: Path) -> list[str]:
+    """能不能更新基线 ⇒ 返回阻断清单（空 = 可以更新）。
+
+    阻断条件（任一条成立即拒绝更新）：
+      1. 扫描根不在 git 工作树里 ⇒ 分不清「已提交」与「他窗 WIP」。
+      2. 域路径落在 git 工作树之外 ⇒ 同样确认不了是否干净。
+      3. 四域里有未提交改动（git status --porcelain 非空）。
+    """
+    top = git_toplevel(root)
+    if top is None:
+        return [
+            f"扫描根不在 git 工作树里（{root}）⇒ 无法区分「已提交」与「他窗未提交的 WIP」"
+        ]
+    pathspecs: list[str] = []
+    outside: list[str] = []
+    for rel, _kind in DOMAINS:
+        try:
+            r = (root / rel).resolve().relative_to(top)
+        except (ValueError, OSError):
+            outside.append(rel)
+            continue
+        pathspecs.append(str(r))
+    blocked: list[str] = []
+    for rel in outside:
+        blocked.append(f"域 {rel} 不在 git 工作树（{top}）内 ⇒ 无法确认是否干净")
+    for p in git_dirty_paths(top, pathspecs):
+        blocked.append(f"域内有未提交改动：{p}")
+    return blocked
+
+
+# ============================================================================
 # 判定层
 # ============================================================================
 
@@ -376,6 +481,126 @@ def _fixture_tree(root: Path, extra: dict[str, str] | None = None) -> None:
             _write(target, content)
         else:
             _write(target / "mod.rs", content)
+
+
+def _git_init_commit(root: Path) -> None:
+    """把 root 变成一个有初始提交的 git 仓库（干净工作树）。
+
+    身份用环境变量给出（不依赖全局 git 配置）；关掉提交签名（免得全局配了
+    gpg 的机器上提交失败）。
+    """
+    env = dict(os.environ)
+    env.update(
+        {
+            "GIT_AUTHOR_NAME": "selftest",
+            "GIT_AUTHOR_EMAIL": "selftest@example.invalid",
+            "GIT_COMMITTER_NAME": "selftest",
+            "GIT_COMMITTER_EMAIL": "selftest@example.invalid",
+        }
+    )
+    subprocess.run(
+        ["git", "init", "-q"], cwd=root, env=env, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "add", "-A"], cwd=root, env=env, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "selftest init"],
+        cwd=root,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _selftest_update_gate() -> tuple[int, int]:
+    """基线更新的前置检查自测 ⇒ (失败数, 跳过数)。
+
+    三态：
+      死态·四域有未提交改动 ⇒ 拒绝更新（rc=2），基线文件不被写出来
+      死态·不在 git 工作树里 ⇒ 拒绝更新（rc=2）
+      活态·四域干净 ⇒ 更新成功（rc=0），基线按实测写出来
+    """
+    failed = 0
+    if shutil.which("git") is None:
+        print(f"{PREFIX} SELFTEST SKIP｜基线更新闸（环境里没有 git，造不出干净工作树）")
+        return 0, 3
+
+    def run(argv: list[str]) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            rc = main(argv)
+        return rc, buf.getvalue()
+
+    # 死态一：四域里有未提交改动（模拟他窗 WIP）⇒ 拒绝更新
+    with tempfile.TemporaryDirectory(prefix="neocode-readout-dirty-") as tmp:
+        root = Path(tmp)
+        _fixture_tree(root)
+        _git_init_commit(root)
+        dirty = root / "crates/nt-neocode-rules/src/mod.rs"
+        dirty.write_text(
+            dirty.read_text(encoding="utf-8") + "pub fn wip() {}\n", encoding="utf-8"
+        )
+        baseline_path = root / "baseline.txt"
+        rc, blob = run(
+            ["--root", str(root), "--update-baseline", "--baseline", str(baseline_path)]
+        )
+        ok = rc == 2 and not baseline_path.exists()
+        if not ok:
+            failed += 1
+        print(
+            f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}|"
+            f"死态·四域有未提交改动 ⇒ 拒绝更新基线|期望 rc=2 实得 rc={rc}"
+            f"|基线文件已写出={baseline_path.exists()}"
+        )
+        if not ok:
+            for ln in blob.splitlines():
+                print(f"{PREFIX}   {ln}")
+
+    # 死态二：扫描根不在 git 工作树里 ⇒ 无法确认干净 ⇒ 拒绝更新
+    with tempfile.TemporaryDirectory(prefix="neocode-readout-nogit-") as tmp:
+        root = Path(tmp)
+        _fixture_tree(root)
+        baseline_path = root / "baseline.txt"
+        rc, blob = run(
+            ["--root", str(root), "--update-baseline", "--baseline", str(baseline_path)]
+        )
+        ok = rc == 2 and not baseline_path.exists()
+        if not ok:
+            failed += 1
+        print(
+            f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}|"
+            f"死态·不在 git 工作树里 ⇒ 拒绝更新基线|期望 rc=2 实得 rc={rc}"
+            f"|基线文件已写出={baseline_path.exists()}"
+        )
+        if not ok:
+            for ln in blob.splitlines():
+                print(f"{PREFIX}   {ln}")
+
+    # 活态：四域干净 ⇒ 更新成功，且基线内容 = 实测
+    with tempfile.TemporaryDirectory(prefix="neocode-readout-clean-") as tmp:
+        root = Path(tmp)
+        _fixture_tree(root)
+        _git_init_commit(root)
+        baseline_path = root / "baseline.txt"
+        rc, blob = run(
+            ["--root", str(root), "--update-baseline", "--baseline", str(baseline_path)]
+        )
+        written = (
+            baseline_path.read_text(encoding="utf-8") if baseline_path.exists() else ""
+        )
+        ok = rc == 0 and "crates/nt-neocode-rules/src\t1\t3\t1" in written
+        if not ok:
+            failed += 1
+        print(
+            f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}|"
+            f"活态·四域干净 ⇒ 更新基线成功|期望 rc=0 实得 rc={rc}"
+            f"|基线含实测行={'crates/nt-neocode-rules/src' in written}"
+        )
+        if not ok:
+            for ln in blob.splitlines():
+                print(f"{PREFIX}   {ln}")
+    return failed, 0
 
 
 # 合成基线（手写，不从实测生成 => 期望值不依赖被测代码路径）
@@ -500,10 +725,19 @@ def selftest() -> int:
             if forbid_mark is not None:
                 print(f"{PREFIX}   期望不出现标记：{forbid_mark}")
 
+    # 基线更新的前置检查（工作树必须干净）三态
+    gate_failed, skipped = _selftest_update_gate()
+    failed += gate_failed
+
     if failed:
         print(f"{PREFIX} selftest: FAIL ({failed} failed)")
         return 1
-    print(f"{PREFIX} selftest: PASS (0 failed)")
+    print(
+        f"{PREFIX} selftest: PASS (0 failed) —— "
+        f"{len(cases) + 3 - skipped} 个合成夹具：一致/变大/变小/基线不可用四类判定，"
+        f"加基线更新闸三态（域内有未提交改动 ⇒ 拒绝更新；不在 git 工作树 ⇒ 拒绝更新；"
+        f"四域干净 ⇒ 更新成功）"
+    )
     return 0
 
 
@@ -546,6 +780,18 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.update_baseline:
+        # 先看四域在工作树里干不干净：脏 ⇒ 拒绝更新（否则基线会吸收他窗 WIP，
+        # 干净检出上不再漂移 ⇒ CI 永久绿，且没人知道基线是假的）。
+        blocked = check_update_preconditions(root)
+        if blocked:
+            print(f"{PREFIX} 拒绝更新基线（退出码 2，不等于通过）：")
+            for b in blocked:
+                print(f"{PREFIX}   {b}")
+            print(
+                f"{PREFIX} 四域必须没有未提交改动；"
+                f"请先提交或收好这些改动，再跑 --update-baseline"
+            )
+            return 2
         try:
             measured = measure_all(root)
         except ReadoutError as e:

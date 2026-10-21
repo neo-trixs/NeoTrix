@@ -95,12 +95,15 @@ Rust 的测试收集器只走**模块树**。所以「一个 `#[test] fn` 会不
 
 - 0：无发现
 - 1：有发现（`--strict` 语义）
-- 2：用法错 / IO 错
+- 2：用法错 / IO 错 / **未扫描到任何文件**（扫描根是空目录、扩展名拼错、
+  路径写错……⇒ 判据根本没生效，这不是「没有问题」，判绿会让门静默失效）
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import re
 import sys
 import tempfile
@@ -179,6 +182,9 @@ MODIFIERS = frozenset(
 ITEM_POS_PUNCT = frozenset({";", "{", "}", ")"})
 
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+# 测试属性出现次数（与 is_test_attr 同口径：属性路径末段是 test）
+TEST_ATTR_COUNT_RE = re.compile(r"#\[\s*(?:[A-Za-z_]\w*::)*test\b")
 
 
 @dataclass
@@ -559,10 +565,15 @@ def iter_rs_files(root: Path, exts: tuple[str, ...]) -> list[Path]:
     return out
 
 
-def scan(root: Path, exts: tuple[str, ...]) -> tuple[list[Finding], int]:
-    """扫描 root ⇒ (发现列表, 扫描文件数)。"""
+def scan(root: Path, exts: tuple[str, ...]) -> tuple[list[Finding], int, int]:
+    """扫描 root ⇒ (发现列表, 扫描文件数, 测试属性出现次数)。
+
+    测试属性计数与 is_test_attr 同口径（属性路径末段是 test）：`#[test]` /
+    `#[tokio::test]` / `#[async_std::test]` 都计。
+    """
     findings: list[Finding] = []
     scanned = 0
+    n_attrs = 0
     for f in iter_rs_files(root, exts):
         try:
             raw = f.read_bytes()
@@ -574,12 +585,27 @@ def scan(root: Path, exts: tuple[str, ...]) -> tuple[list[Finding], int]:
         except UnicodeDecodeError:
             continue
         scanned += 1
+        n_attrs += len(TEST_ATTR_COUNT_RE.findall(src))
         try:
             rel = str(f.relative_to(root))
         except ValueError:
             rel = str(f)
         findings.extend(analyze_text(src, rel))
-    return findings, scanned
+    return findings, scanned, n_attrs
+
+
+def decide_rc(findings: list[Finding], scanned: int) -> int:
+    """判定退出码。
+
+    - scanned == 0 ⇒ 2：**一个文件都没扫到** ⇒ 判据根本没生效
+      （扫描根是空目录、扩展名拼错、路径写错……）⇒ 这不是「没有问题」，
+      是「没查」。判绿会让门静默失效（退化成永绿）。
+    - 有发现 ⇒ 1。
+    - 否则 ⇒ 0。
+    """
+    if scanned == 0:
+        return 2
+    return 1 if findings else 0
 
 
 # ── 自证夹具 ────────────────────────────────────────────────────────────
@@ -734,15 +760,41 @@ def _run_case(tmp: Path, name: str, src: str, want_rc: int) -> tuple[bool, int, 
     d = tmp / name.replace("·", "_").replace(" ", "_")
     d.mkdir(parents=True, exist_ok=True)
     (d / "fixture.rs").write_text(src, encoding="utf-8")
-    findings, scanned = scan(d, (".rs",))
-    rc = 1 if findings else 0
+    findings, scanned, n_attrs = scan(d, (".rs",))
+    rc = decide_rc(findings, scanned)
     detail = "; ".join(f.render() for f in findings) if findings else "无发现"
     ok = rc == want_rc
     print(
         f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}｜{name}｜"
-        f"期望 rc={want_rc} 实得 rc={rc}｜scanned={scanned}｜{detail}"
+        f"期望 rc={want_rc} 实得 rc={rc}｜scanned={scanned}｜attrs={n_attrs}｜{detail}"
     )
     return ok, rc, detail
+
+
+def _run_entry_case(name: str, argv: list[str], want_rc: int,
+                    want_mark: str | None = None) -> bool:
+    """走入口 main() 的夹具 ⇒ 判据是否按期望判红/判绿。
+
+    用它覆盖「退化输入」：扫描根是空目录、扩展名拼错 ⇒ 一个文件都没扫到
+    ⇒ 门必须判红（退出码 2），不能判绿（判绿 = 门静默失效）。
+    """
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        rc = main(argv)
+    blob = buf.getvalue()
+    ok = rc == want_rc
+    if ok and want_mark is not None:
+        ok = want_mark in blob
+    print(
+        f"{PREFIX} SELFTEST {'OK  ' if ok else 'FAIL'}｜{name}｜"
+        f"期望 rc={want_rc} 实得 rc={rc}"
+    )
+    if not ok:
+        for ln in blob.splitlines():
+            print(f"{PREFIX}   {ln}")
+        if want_mark is not None:
+            print(f"{PREFIX}   期望出现标记：{want_mark}")
+    return ok
 
 
 def selftest() -> int:
@@ -763,14 +815,47 @@ def selftest() -> int:
             ok, _rc, _detail = _run_case(tmp, name, src, want_rc)
             if not ok:
                 failed += 1
+        # ── 入口态（走 main()）：退化输入必须判红 ─────────────────────
+        # 扫描根是空目录 / 扩展名拼错 ⇒ scanned == 0 ⇒ 判据根本没生效
+        # ⇒ 必须判红（rc=2），判绿会让门静默失效（永绿）。
+        empty = tmp / "empty_root"
+        empty.mkdir(parents=True, exist_ok=True)
+        ok = _run_entry_case(
+            "死态·空扫描根（一个文件都没扫到）⇒ 判红",
+            ["--root", str(empty)],
+            2,
+            "未扫描到任何文件",
+        )
+        if not ok:
+            failed += 1
+        wrong_ext = tmp / "wrong_ext_root"
+        wrong_ext.mkdir(parents=True, exist_ok=True)
+        (wrong_ext / "fixture.rs").write_text(FIXTURE_OK, encoding="utf-8")
+        ok = _run_entry_case(
+            "死态·扩展名拼错（一个文件都没扫到）⇒ 判红",
+            ["--root", str(wrong_ext), "--ext", "rust"],
+            2,
+            "未扫描到任何文件",
+        )
+        if not ok:
+            failed += 1
+        ok = _run_entry_case(
+            "活态·正常扫描根（扫到文件且无死用例）⇒ 判绿",
+            ["--root", str(wrong_ext)],
+            0,
+            None,
+        )
+        if not ok:
+            failed += 1
     if failed:
         raise RuntimeError(
             f"selftest: FAIL ({failed} failed) —— 门可能结构上不可能失败，判据不可信"
         )
     print(
-        f"selftest: PASS (0 failed) —— {len(cases)} 个合成夹具："
-        f"死态（嵌套 test fn / 嵌套 cfg(test) mod / test 属性无 fn / 块内 test fn）"
-        f"全部判红，活态（模块顶层测试 / impl 内 test 不报）判绿 ⇒ 门可失败。"
+        f"selftest: PASS (0 failed) —— {len(cases) + 3} 个合成夹具："
+        f"死态（嵌套 test fn / 嵌套 cfg(test) mod / test 属性无 fn / 块内 test fn / "
+        f"退化输入未扫到文件）全部判红，活态（模块顶层测试 / impl 内 test 不报 / "
+        f"扫得到文件且无死用例）判绿 ⇒ 门可失败。"
     )
     return 0
 
@@ -825,15 +910,28 @@ def main(argv: list[str] | None = None) -> int:
 
     _print_hints(root)
     try:
-        findings, scanned = scan(root, exts)
+        findings, scanned, n_attrs = scan(root, exts)
     except OSError as e:
         print(f"{PREFIX} 扫描失败：{e}", file=sys.stderr)
         return 2
 
     for f in findings:
         print(f.render())
-    rc = 1 if findings else 0
-    print(f"SUMMARY rc={rc} scanned={scanned} files {len(findings)} findings")
+    rc = decide_rc(findings, scanned)
+    print(
+        f"{PREFIX} 扫描范围：{scanned} 个文件（扩展名过滤：{', '.join(exts) or '（空）'}）"
+        f"｜测试属性出现 {n_attrs} 处"
+    )
+    if scanned == 0:
+        print(
+            f"{PREFIX} 未扫描到任何文件 ⇒ 判据未生效（退出码 2，不等于通过）："
+            f"扫描根={root}，扩展名过滤={', '.join(exts) or '（空）'}",
+            file=sys.stderr,
+        )
+    print(
+        f"SUMMARY rc={rc} scanned={scanned} files {len(findings)} findings "
+        f"attrs {n_attrs}"
+    )
     return rc
 
 
