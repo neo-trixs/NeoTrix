@@ -208,6 +208,9 @@ function short(v, n = 180) {
 function notVerified(why) {
   console.log('FAIL LOAD ' + why + ': 运行时断言未执行')
   console.log('[genui-js-test] 未验成：0 条断言被执行（不是「行为红」，也不是「验过了」）')
+  console.log('[genui-js-test] 被测目标是 parts 里的**源文件**（parts 是唯一真源）；'
+    + '若指向拼装产物 prototype/index.html，那是浏览器里跑的产物（装载期就要 window/document），'
+    + '本脚本装不进 ⇒ 报未验成，不假装验过。')
   return 2
 }
 
