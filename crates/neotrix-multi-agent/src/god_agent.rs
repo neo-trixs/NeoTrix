@@ -412,6 +412,9 @@ impl GodAgent {
         }
     }
 
+    /// 待接线（2026-10-21 处置）：有实现有意图，缺消费者。
+    /// 构造器（与 `GodAgent::new` 并列）：`new` 在本文件内有 file-local 消费者，
+    /// 本项**全仓零引用** ⇒ 接线时优先复用 `new`，勿两套并存。
     pub fn with_config(selection: AgentSelectionConfig, escalation: EscalationRules) -> Self {
         Self {
             classifier: TaskClassifier::new(),

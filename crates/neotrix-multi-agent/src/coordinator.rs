@@ -393,6 +393,14 @@ impl MultiAgentCoordinator {
     }
 
     /// Execute a plan (run subtasks in parallel where possible)
+    /// 未接线规格（2026-10-21 处置）：全仓**同符号**零消费者 ⇒ 保留并登记，不删。
+    /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
+    ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
+    ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
+    /// ⚠️ **重复实现警示**：本 crate 的 `MultiAgentCoordinator` 与
+    /// `neotrix-core/src/l5_cognition/nt_core/multi_agent/coordinator` 同名；
+    /// **活的那个在 neotrix-core**（有仓外消费者，如 `nt_crystal_serve.rs`）⇒
+    /// 接线时**必须二选一**，否则两套 coordinator 语义分裂。
     pub async fn execute_plan(&self, plan_id: &str) -> Result<ExecutionResult, MultiAgentError> {
         let plan = {
             let plans = self.plans.read().await;
@@ -446,18 +454,42 @@ impl MultiAgentCoordinator {
     }
 
     /// Get a plan by ID
+    /// 未接线规格（2026-10-21 处置）：全仓**同符号**零消费者 ⇒ 保留并登记，不删。
+    /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
+    ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
+    ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
+    /// ⚠️ **重复实现警示**：本 crate 的 `MultiAgentCoordinator` 与
+    /// `neotrix-core/src/l5_cognition/nt_core/multi_agent/coordinator` 同名；
+    /// **活的那个在 neotrix-core**（有仓外消费者，如 `nt_crystal_serve.rs`）⇒
+    /// 接线时**必须二选一**，否则两套 coordinator 语义分裂。
     pub async fn get_plan(&self, plan_id: &str) -> Option<ExecutionPlan> {
         let plans = self.plans.read().await;
         plans.get(plan_id).cloned()
     }
 
     /// List all plans
+    /// 未接线规格（2026-10-21 处置）：全仓**同符号**零消费者 ⇒ 保留并登记，不删。
+    /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
+    ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
+    ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
+    /// ⚠️ **重复实现警示**：本 crate 的 `MultiAgentCoordinator` 与
+    /// `neotrix-core/src/l5_cognition/nt_core/multi_agent/coordinator` 同名；
+    /// **活的那个在 neotrix-core**（有仓外消费者，如 `nt_crystal_serve.rs`）⇒
+    /// 接线时**必须二选一**，否则两套 coordinator 语义分裂。
     pub async fn list_plans(&self) -> Vec<ExecutionPlan> {
         let plans = self.plans.read().await;
         plans.values().cloned().collect()
     }
 
     /// Cancel a plan
+    /// 未接线规格（2026-10-21 处置）：全仓**同符号**零消费者 ⇒ 保留并登记，不删。
+    /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
+    ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
+    ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
+    /// ⚠️ **重复实现警示**：本 crate 的 `MultiAgentCoordinator` 与
+    /// `neotrix-core/src/l5_cognition/nt_core/multi_agent/coordinator` 同名；
+    /// **活的那个在 neotrix-core**（有仓外消费者，如 `nt_crystal_serve.rs`）⇒
+    /// 接线时**必须二选一**，否则两套 coordinator 语义分裂。
     pub async fn cancel_plan(&self, plan_id: &str) -> Result<(), MultiAgentError> {
         let mut plans = self.plans.write().await;
         if let Some(plan) = plans.get_mut(plan_id) {
