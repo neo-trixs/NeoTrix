@@ -2621,8 +2621,23 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
         ));
     };
     let out = block_on_dispatch(fut)?;
+    // 派发器自己的失败**必须变成进程失败**：只把错误序列化进 JSON 是不够的
+    // —— 那样退出码仍是 0，只看退出码的调用方（CI 步骤、发布门、agent 工具面）
+    // 会把「派发没成」读成「跑过了」。
+    // 退出码给机器，文本给人：JSON 照旧打印（供人读与解析），失败另走 Err 分支。
     println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
-    Ok(())
+    dispatch_outcome(out)
+}
+
+/// The dispatch result decides the process outcome.
+///
+/// A dispatcher that failed must not look like a success. The exit code is
+/// for the machine; the reason text is for the person reading the output.
+fn dispatch_outcome(out: Result<serde_json::Value, String>) -> Result<(), String> {
+    match out {
+        Ok(_) => Ok(()),
+        Err(reason) => Err(format!("派发失败: {reason}")),
+    }
 }
 
 /// 在**同步**上下文里 drive 派发 future。
@@ -2848,13 +2863,36 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{
-        known_capability_ids, parse_context_ops, plugin_reload_json, recall_keywords,
-        reload_manifest_plugins, resolve_workspace, snip, AgentOp, CrystalInner, CrystalState,
-        SweepStats,
+        dispatch_outcome, known_capability_ids, parse_context_ops, plugin_reload_json,
+        recall_keywords, reload_manifest_plugins, resolve_workspace, snip, AgentOp, CrystalInner,
+        CrystalState, SweepStats,
     };
     use std::collections::HashMap;
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, RwLock};
+
+    /// 派发失败**必须**变成进程失败（退出码非 0）。
+    ///
+    /// 2026-10-21 二进制级实测抓到：派发器返回 `Err` 时错误被序列化进 JSON，
+    /// 而函数照旧 `Ok(())` ⇒ 退出码 0 ⇒ 只看退出码的调用方会把失败读成通过
+    /// （实测三类失败都返 0：产品未配置、产品不可达、未接线 op）。
+    #[test]
+    fn a_failed_dispatch_fails_the_process() {
+        assert!(
+            dispatch_outcome(Ok(serde_json::json!({"a": 1}))).is_ok(),
+            "a successful dispatch must stay a success"
+        );
+        let failure = dispatch_outcome(Err("产品未配置：设 TRADE_API_URL 与 TRADE_API_TOKEN".to_owned()));
+        assert!(
+            failure.is_err(),
+            "a failed dispatch must not report success: the exit code is what the machine reads"
+        );
+        let reason = failure.expect_err("it failed");
+        assert!(
+            reason.contains("产品未配置"),
+            "the reason must reach the person reading the output: {reason}"
+        );
+    }
 
     /// **可翻面的执行器** —— 巡检的判据是「**持续**采样」⇒ 测试必须能让
     /// 执行器在**换上之后**才变坏（固定健康的执行器测不出这个缺口）。
