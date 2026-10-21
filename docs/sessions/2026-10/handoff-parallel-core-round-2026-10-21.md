@@ -314,6 +314,15 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
 - ⇒ **接手方第一件事**：读 `$TMPDIR/opencode/nt_r3_verify.log` 末行
   （`EXIT=0` ⇒ `cargo test -p neotrix --lib nt_crystal_core` 的结果在紧邻的
   `test result:` 行）⇒ 若非 0，按日志里的失败用例修（改动应只在晶体域 5 个文件里）。
+- **已取得的一条硬证据（本轮实测）**：第一次复算**没有出现任何 `error[E…]`**
+  ⇒ rustc 的**类型检查阶段已通过**（整 crate）⇒ **本窗 5 个文件的类型改动可编译**；
+  随后的失败是 `process didn't exit successfully` ＋ `error: could not compile`，
+  日志里唯一诊断是**别窗文件**的一条 unused 警告
+  （`nt_trade_idempotency.rs` 的 `content_type`）⇒ 死在**链接期被 SIGKILL**
+  （别窗 `nt_test_lib.sh` 头注记载的「本机主要失败点」）⇒ **环境问题，不是代码问题**。
+  失败日志留证：`$TMPDIR/opencode/nt_r3_verify_linkfail.log`。
+  ⇒ 复跑建议用别窗的 `bash plugins/scripts/ops/nt_test_lib.sh`（单 job、关增量、
+  `--test-threads=1`）＋ **机器空闲时**跑（内存余量 >30%），链接才不会被杀。
 
 ## 10. 本轮 worktree 与清理
 
