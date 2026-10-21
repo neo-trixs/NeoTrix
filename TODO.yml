@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 43
+  total_items: 45
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · crystal-cross-cocoon-id-collision 跨茧 id 冲突 69 处 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -38,6 +38,7 @@ meta:
     CLI 化石族实改写 + breaker/secret/xlsx 三处测试修正 ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类
     A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
 
+    【2026-10-21 隔离验证批】本窗收尾实测踩中「脏树结论不可信」三次（变异探针被脏树编译错误伪装 / 门的红绿分不清责任 / 手工搭干净树 3 次）⇒ 登记 2 条：verify-isolated-clean-tree（隔离验证器：干净树 + 只放我声明的路径，产出机器可读裁决）· commit-attribution-gate（提交归属门：机械判定 commit 文件集 ⊆ 声明路径集，治 --only 夹带复发 —— 活样本：他窗 776d8d496 把本窗 TODO.yml 改动卷进它自己的 commit）。两条同族于 judge-* 的「保证无机制 ⇒ 靠纪律 ⇒ 复发」。
     【2026-10-20 修裁判复核批】按 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 复核 4 条 P0（变异探针 + 实测，非读代码推断）：T0-1 DeadCodeFitness **已修**（82fc2c11d 裁定 1A：`.passed` 被断言 + 专测 `arch_fitness_dead_code_result_is_consumed`；本窗变异探针注入合成违规 ⇒ 该测试真转红）；T0-2 ArchLayer **已修**（d539e8d3e 裁定 ②B 层词汇归一 + 235cacce8 裁定 5C 报告层不报绿灯谎 + 递归进层目录 + `REAL_DIRS` 真实目录名 + 回归护栏）⇒ **两条退场**（35→33，证据在路线文档 §2 裁决表 + 上述 commit）。T0-3 content_omitted **仍开但前提已变**：原证据链的 UI 树（apps/neobot-desktop/neobot-ui）已于 2026-10-18 整体删除 ⇒ 现状是「写端在、UI 端整棵树没了」；2026-10-07 交接件声称的「渲染+i18n+轨迹门（已变异验证）」**不在树里** ⇒ 该声称不可采信；假承诺仍在 nt_store_changes.rs:8。T0-4 三套层词汇 **仍开**（词表 A 已与目录名归一，但旧名仍在注释/历史路径；`l0-l6` 前缀面实测 2480 个 .rs，比路线文档记的 1071 大）。
     【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 / Ghidra 适配 / llms 决策（证据
     ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
@@ -80,6 +81,20 @@ meta:
     · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的
     TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。'
 items:
+- id: verify-isolated-clean-tree
+  title: 隔离验证器 —— 在「干净树 + 只放我声明的路径」里跑门，产出机器可读裁决（治「脏树结论不可信」）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-20/21 本窗**实测踩中 3 次**（同一根因的三个面）：① **变异探针被脏树编译错误伪装** —— T0-1 探针第一次跑出的是「nt_trade_idempotency.rs 编译失败」而非「断言转红」（该文件是他窗在途 WIP）⇒ 差点误判「T0-1 未修」；改在 git worktree add --detach 的干净树里跑才拿到真结论（探针真的转红）。② **门的红绿在脏树里分不清责任** —— 本窗的门红是因为他窗新提交带的装饰符号，不是本窗的债。③ **本窗手工搭了 3 次干净树**（nt_mine_only / nt_final_verify / nt_t01_probe）来隔离验证 ⇒ 这是**重复的手工步骤**，值得工具化。**仓内现状**：无此工具 —— rg 'worktree add --detach' plugins/scripts/ .githooks/ 只命中 4 个门/基线文件，都不是「隔离验证器」；nt_worktree_gate.sh 只做清理/体积，不建验证树。**修法方向** —— 新增 plugins/scripts/ops/nt_verify_isolated.py（Python stdlib，nt_ 前缀 + --selftest + 退出码 0/1/2，ADR-RUST-PYTHON-SEAM §3）：--paths 我声明的路径 --gates 门列表 ⇒ ① git worktree add --detach 到临时树 ② 只把我的路径拷进去 ③ 逐门跑并收集退出码 ④ 拆树 ⑤ 出**机器可读**裁决（JSON：每道门 PASS/FAIL + 失败输出）⇒ 可直接贴进交接件。**完成定义** —— --selftest 绿（死/活两态）；用它复跑本窗 6 道门（nt-no-star-noise / nt_molt / check-todo-molt / check-claims-numbers / check-layout / check-doc-drift）⇒ 结论与手工干净树**一致**；**至少一个他窗**在交接件里引用过它。**判据（为什么它比「靠纪律」好）** —— 本仓对「主工作树不是可信地面真相」只有**约定**（AGENTS.md 承接前必读），**无机制**；本窗三次实测证明约定会被脏树击穿 ⇒ 缺的是**机制**不是纪律。 勿删理由：它是本窗踩坑的直接产物，删掉就丢了「为什么需要隔离验证」的证据。"
+- id: commit-attribution-gate
+  title: 提交归属门 —— 机械判定「本次 commit 的文件集合 ⊆ 本窗声明的路径集」（治 --only 夹带的复发）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测**复发一次**（活样本）：他窗 776d8d496（提交信息为「记录幂等原子占位修复 ＋ bench 第 8 次取得 rc=101 ＋ 登记 bin 缺陷」）用 git commit --only 提交时，把**本窗** TODO.yml 的 2 条「修裁判」退场 + meta 上下文更新**一起卷进了它自己的 commit**（--only 取的是**工作树内容** ⇒ 无视 index ⇒ 同文件带他人 WIP 必夹带；AGENTS.md 2026-10-12 已记此坑，实测仍在复发）。该窗**主动书面说明**了（其 commit message 的「归属说明」段）⇒ 接受不回退，但**机制仍缺**。**仓内现状**：无任何门机械判定「这次 commit 里的文件是否都在我声明的路径集内」—— rg 'declared|声明的路径' plugins/scripts/check-*.sh 只命中 DELETION-INTENT 类声明（check-push-deletions.sh），**不是路径归属**；AGENTS.md 只要求人工 git log -S 自查。**修法方向** —— 提交前检查：本次 commit 的实际文件集 ⊆ 本窗声明清单（清单可由交接件的改动清单导出）⇒ 不符即红并**指名**多出的文件。**完成定义** —— 能对活样本 776d8d496 判红（指名 TODO.yml）；**不误伤**纯本窗提交（本窗 4 笔 86d179a31 / 85263c5cf / e95d204bf / 96d6723f5 走该检查应全绿）；--selftest 绿（死/活两态）。**判据** —— 本仓已有 check-commit-deletions.sh（删除意图声明）+ prepare-commit-msg hook ⇒ **同类机制已存在**，缺的只是「路径归属」这一维 ⇒ 增量小、与既有纪律同形。 勿删理由：它是「共享工作树夹带」这个复发型事故的**机制化收口**，与 judge-* 四条同族。"
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
   status: pending
