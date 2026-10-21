@@ -15,8 +15,9 @@
 #   ⇒ **登记 ≠ 审计**（同 gate-registry 纪律）。
 #
 # ## 列（tab 分隔）
-#   1 id             插件 id，惯例 tool:<name> / tool:ops:<name>
-#   2 kind           tool | gate-wrapper | toolset
+#   1 id             插件 id，惯例 tool:<name> / tool:ops:<name>；
+#                    **域插件**用族名（如 trade_domain）
+#   2 kind           tool | gate-wrapper | toolset | rust-module（域插件）
 #   3 source_of_truth  真源路径（相对仓库根；目录用 glob，如 scripts/ops/nt_*.py）
 #   4 loader         装载点（谁发现并执行它）
 #   5 gate           校验它的门（存在性/语义），无则 `—`
@@ -31,6 +32,12 @@
 # 1. **登记 ≠ 通过。** 本表不替代各门；门红就是红。
 # 2. `loader` 列写**能定位到实体的锚**（函数名/脚本行/调用方），
 #    ⛔ 不写「据说有人调用」——那是未审。
+# ───────────────────────────────────────────────────────────────
+#
+# 2026-10-21 起本表也承载**域插件**行（kind = rust-module）：模型仍是
+# PluginRecord 四要素，只是「真源」不是脚本而是**域的源码目录**，「装载点」
+# 是 Rust 里的函数锚（如 `ensure_trade_dispatchers`）⇒ 由 check-plugin-manifest.sh
+# 的 C2/C3（loader 非空 / 真源可解析）看守。首个域插件 = 贸易域。
 # ───────────────────────────────────────────────────────────────
 
 # ── scripts 族：门（40 个 check-*.sh，统一 loader = CI/Makefile 直接执行）────
@@ -76,3 +83,4 @@ tool:ops-neobot-mjs	toolset	plugins/scripts/ops/neobot-*.mjs	node scripts/ops/<n
 tool:rank-unwired	tool	plugins/scripts/ops/rank_unwired_specs.py	python3 scripts/ops/rank_unwired_specs.py	—
 tool:check-ext-wiring	tool	plugins/scripts/check-ext-wiring.py	python3 scripts/check-ext-wiring.py	—
 tool:check-privilege	gate-wrapper	plugins/scripts/check-privilege.sh	bash plugins/scripts/check-privilege.sh	plugins/scripts/check-privilege.sh
+trade_domain	rust-module	neotrix-core/src/l1_action/nt_act/nt_act_trade/	neotrix-core::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers	plugins/scripts/check-trade-plugin-wiring.sh

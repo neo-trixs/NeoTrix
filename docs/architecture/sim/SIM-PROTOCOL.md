@@ -123,6 +123,7 @@ SIM 决定「任务能不能开」，本层决定「开工顺序和范围是什�
 | SIM-53 | vibe-wise 三检查点熔炼为执行授权层（本文件 §4a） | GO | 本文件 §4a + §5 行 |
 | SIM-54 | 记忆/梦境层审计 + canmi 落地面熔炼（本文件 §54） | GO | ADR-0006 + ABSORPTION-DREAM + 两个门 |
 | SIM-69 | OpenDesk「统一待办队列」熔炼进贸易产品（`docs/architecture/sim/SIM-69-OPENDESK-UNIFIED-QUEUE-2026-10-21.md`） | GO | 独立仓 nt-trade 的 `GET /v1/queue` + 吸收记录 + 蓝图 D-13 一行 |
+| SIM-70 | 贸易域以插件形式存在于 NeoTrix（`docs/architecture/sim/SIM-70-TRADE-DOMAIN-AS-PLUGIN-2026-10-21.md`） | GO | 插件清单族 6 + 登记表行 + `check-trade-plugin-wiring.sh` + ADR |
 
 > 登记铁律的说明：本表历史上只登记到 SIM-54，SIM-55~68 未登记（**如实记录，不追补** ——
 > 追补属另一件事，勿在别的轮次里顺手改）。新行一律**末尾追加**。

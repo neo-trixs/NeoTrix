@@ -786,6 +786,7 @@ graph LR
 | 文档漂移 | 自研 rg 脚本（graphify 无现成） | check-doc-drift.sh 基线 111 | 归零后 --strict 进 CI |
 | SDB 未登记 | 自研登记表（SDB 论文只有契约无工具） | SDB-REGISTRY v0.1 | 登记 100% → M1 放行 |
 | 统一待办队列（跨实体一个收件箱） | OpenDesk `useopendesk/opendesk`（Apache-2.0，零 clone 实读） | 独立仓 `nt-trade` 的 `GET /v1/queue`（见 `docs/architecture/absorption/OPENDESK-UNIFIED-QUEUE-2026-10-21.md` + SIM-69） | 落点在独立仓（产品侧 ADR-0001 切出）⇒ 本仓不设变硬条件 |
+| 贸易域在插件生态里**没有登记**（裁定：以插件形式存在于 NeoTrix） | 用户裁定 2026-10-21（模型用本仓既有的 PluginRecord 四要素，不引外部件） | 插件清单**族 6** `[family.trade_domain]` + 登记表行 + `plugins/scripts/check-trade-plugin-wiring.sh`（ADR-TRADE-DOMAIN-AS-PLUGIN + SIM-70） | 门 T1–T5 全绿（含 `--selftest` 6/6 可失败） |
 
 ---
 

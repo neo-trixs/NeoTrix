@@ -24,7 +24,7 @@ kind = "rust-module"
 description = "nt_crystal_core 下的孵化位插件；内核禁引 plugins::，插件可引内核（方向律）"
 registry = "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/"   # 目录即注册表
 enumeration = "ls plugins/*.rs（排除 mod.rs）+ plugins/modules/*.rs"
-count_top_level = 73        # 实测 2026-10-17 晚（不含 mod.rs；10-15 为 68；10-13 为 32）
+count_top_level = 74        # 实测 2026-10-21（不含 mod.rs；10-17 晚为 73；10-15 为 68；10-13 为 32）
 count_modules = 6          # 实测 2026-10-13（不含 modules/mod.rs）
 gate = "plugins/scripts/check-crystal-plugins.sh"
 gate_judgement = "G1 内核禁引 plugins:: / G2 插件须声明 / G3 兼容层 pub use"
@@ -89,6 +89,26 @@ gate = "plugins/scripts/check-skill-gate.sh"
 consumer = "neotrix-core/src/skill_loader.rs + skill_registry.rs"
 
 # ═══════════════════════════════════════════════════════════════════════════
+# 族 6：外贸电商贸易域（域插件，进程内能力插件）
+# ═══════════════════════════════════════════════════════════════════════════
+# 2026-10-21 用户裁定：贸易域在 NeoTrix 里**以插件的形式存在**。
+# 族 1 是晶体（L5）孵化位插件，族 2 是脊柱机制 —— 贸易域两者都不是：
+# 它是 L1 的**域**，能力面在能力市场清单，装载点是脊柱派发面。
+# ⇒ 独立成族，模型仍是 PluginRecord 四要素（见 PLUGIN-ARCH-2026-10-13 §三）。
+[family.trade_domain]
+id = "trade_domain"
+kind = "rust-module"
+description = "外贸电商贸易域（L1 域插件）：能力面 = 能力市场清单的贸易条目，装载 = 脊柱派发面的贸易派发器"
+registry = "neotrix-core/src/l1_action/nt_act/nt_act_trade/"   # 目录即真源
+manifest_source = "crates/nt-core-capability-tree/src/market.rs"  # TRADE_MANIFEST（市场清单真源）
+loader = "neotrix-core::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers"
+enumeration = "ls nt_act_trade/*.rs + 能力市场清单里的贸易条目"
+gate = "plugins/scripts/check-trade-plugin-wiring.sh"
+gate_judgement = "T1 载体在位 / T2 装载锚点存在 / T3 本族已登记 / T4 登记表 loader 非空且真源可解析 / T5 工具清单与派发器同数"
+adrs = ["docs/architecture/adrs/ADR-TRADE-DOMAIN-AS-PLUGIN-2026-10-21.md"]
+note = "声明但无执行器的贸易能力（市场清单里 DeclaredOnly/Scaffold 者）由门如实打印，不判红 —— 判红会让「如实标缺口」变成「不敢标缺口」。"
+
+# ═══════════════════════════════════════════════════════════════════════════
 # 脚本层（门 + 工具集；非「插件」但同属可执行资产，统一索引备查）
 # ═══════════════════════════════════════════════════════════════════════════
 [family.scripts]
@@ -96,7 +116,7 @@ id = "scripts"
 kind = "gates-and-tools"
 description = "CI/提交门 + nt_* 工具集；不属插件族，但同属可执行资产"
 gates_registry = "plugins/scripts/gate-registry.tsv"   # 门登记表（gate/class/probe/rc/note）
-gate_count = 63              # 实测 `ls plugins/scripts/check-*.sh | wc -l`（2026-10-19 深夜实测 63；10-17 深夜为 59）
+gate_count = 66              # 实测 `ls plugins/scripts/check-*.sh | wc -l`（2026-10-21 实测 66；10-19 深夜为 63；10-17 深夜为 59）
 tools_dir = "plugins/scripts/ops/"   # nt_* 工具集（110 py / 20 sh / 29 mjs）
 probes_dir = "plugins/scripts/probes/" # 非空门证明探针（diff 证伪重复说，不可去重，见 PLUGIN-ARCHITECTURE §5-D1）
 gate_satisfiability_gate = "plugins/scripts/check-gate-satisfiable.sh"
