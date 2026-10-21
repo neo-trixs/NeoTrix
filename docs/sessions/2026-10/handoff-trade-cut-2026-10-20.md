@@ -698,6 +698,48 @@
   - **产品仓本轮无改动**：`main` **80 commits**、工作树干净、**543 测试**绿（本轮只落账与吸收经验）。
   - ⚠️ **本轮没有碰他窗在途的 `.rs`**：共享树 304 个脏文件（其中 `nt_act_trade/` 6 个）**全是他的** ⇒
     本窗只改了 `TODO.yml` ＋ 本交接件两个文件。
+- [x] **第三十六次执行（2026-10-21 晚：标准数据表格式 ＋ 对标主流系统的节点承载 ＋ 企业真实数据进系统 ＋ 二进制级真证）**：
+  - **用户口径的转向（本轮的关键输入）**：G0 的 Q1–Q7（试点客户/目标市场/定价）**不是决策题**，
+    而是**系统的数据表** —— 「你做的是一个系统，这些都是之后要存储展示的数据」⇒
+    本轮把「客户流程清单」从散文变成**表**，并把「主流外贸系统的优秀设计」对标成**节点承载方式**。
+  - **对标富通天下（实测，非推测）**：证据在 `/Users/neo/Downloads/wsd/外贸agent/data/raw/`
+    （上一窗登录抓的）。查出它的真实设计：跟进步骤字典 34 行 12 个名字（步骤×业务类型才是节点）、
+    客户列表 18 条**列定义**（字段键/中文名/类型/取值字典/是否重要可编辑全局可见）、
+    客户记录 44 字段（**节点状态挂在客户对象上**：flowStep ＋ nextRemindTime ＋ recentlyFollowTime
+    ＋ activity ＋ approvalStatus ＋ 公海私海/转移记录）、字典（来源 76/类型 14/等级 8/业务 25/国家 272/
+    跟进阶段 34/产品 312）。⇒ 结论：**它是 CRM 深度，没有单证/报关/收汇核销** ⇒ 我方不能只抄它。
+  - **产品侧交付（独立仓 nt-trade，3 个提交）**：
+    ① **迁移 024–026**：十张标准表（`tenant_processes` / `tenant_flow_nodes` / `tenant_positions` /
+       `tenant_policy_rules` / `tenant_red_lines` / `tenant_field_visibility` / `tenant_markets` /
+       `tenant_price_lists` / `tenant_field_defs` / `tenant_dictionaries` + 取值表 + `customer_receivables`）
+       ＋ **客户承载列**（来源/类型/等级/业务类型/国家码/时区/归属/公海私海/当前阶段/提醒时间/最近活动/
+       审批状态/自定义字段）＋ 业务员工号与邮箱。
+    ② **`docs/DATA-TABLES.md`**：标准数据表格式（唯一说明）＋ `docs/PROCESS-NODES.md`：
+       **三层节点模型**（L1 主线 12 节点状态机 / L2 部门流程节点 55 个 / L3 单证链 11 环）
+       ＋ 与富通天下、小满、UCP600、报关单要素、退税三单、ISO 2859-1 的逐条对标。
+    ③ **防漂移门**：格式文档与 schema 逐字对账（`crates/trade-store/src/table_spec.rs`）⇒
+       **变异探针已证其会红**（文档类型改一处 ⇒ 红；节点用未声明的角色槽位 ⇒ 红）⇒ 还原后重读再跑绿。
+    ④ **导入入口**：`POST /v1/tenant/seed`（admin，一次事务，upsert 语义，违规文档整份 400 拒收）
+       ＋ 域层 `TenantSeed` 校验 ＋ 契约 107 paths。
+    ⑤ **企业真实数据进系统**：`scripts/make-tenant-seed.py` 把抓取数据转成租户种子
+       （`docs/templates/tenant-seed.json`：21 名业务员、400 家客户、783 个字典取值、55 个节点）
+       ⇒ 并**当测试源**（`crates/trade-api/tests/tenant_seed.rs`：导入→列表→维度对得上→
+       重复导入不增行→违规文档整份拒收→非管理员被拒）。**两个源数据坑已记在生成器里**：
+       `nextRemindTime` 是**相对期限**（还剩-5天，负数＝逾期）⇒ 转绝对时间；
+       字典有**重复 code**（COUNTRY_REGION 2 条、CONTINENT 6 条）⇒ 去重并报数，不静默丢。
+  - **平台侧：二进制级真证已拿到**（此前记「未取到」，按纪律在原处改判不删原判）：
+    干净检出（git archive 0d305a6f2 ⇒ 5227 文件 hash 一致）＋ 独立 target ⇒ 真实 `nt-crystal-serve`（85.7 MB，
+    sha256 47d7e482…，构建 124m50s）⇒ 生产物流 aql_plan 真实 ISO 表结果（7 组入参逐组落格子）、
+    产品规格真实知识包、跨进程两条能力「未配置时显式失败」与「产品起服后拉到真实数据」
+    （且与产品自己的 SQLite 独立对账）、负向对照全 fail-closed、对账门 PASS 且注入假 Executable 会红。
+    **仍未取二进制级证据的**（不得声称）：其余 8 个 op、quote_negotiation、full_cycle、trade_kb、office、
+    financial_compliance、**金丝雀**、以及同服务的 HTTP 面。
+  - **平台侧新查出的真缺陷**（新台账条目 `nt-crystal-serve-capability-call-exit-zero`）：
+    `nt-crystal-serve capability-call` **派发失败时仍返回退出码 0**（错误被序列化进 JSON，
+    没走到 main() 的 Err 分支）⇒ 只看退出码的脚本会把「没成」读成「跑过了」⇒
+    这是本仓记过多次的「失败静默」的一个新实例。
+  - **共享树插曲（如实记录）**：本窗两次写 `TODO.yml` 时与别窗的在途编辑相撞（第一次写入被覆盖、
+    此刻 YAML 是破的）⇒ 第二次改为「写完立刻用临时索引提交」（`a8c295c1e`）⇒ 台账生存检查逐条验过。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
