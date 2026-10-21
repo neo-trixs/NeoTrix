@@ -234,6 +234,38 @@ def pick_page(targets: List[Dict[str, Any]]) -> Dict[str, Any]:
     raise ExecError("没有可用的 page 目标（浏览器没开页面？）")
 
 
+def call_method(
+    method: str,
+    params: Optional[Dict[str, Any]],
+    port: int = DEFAULT_PORT,
+    timeout: float = 30.0,
+) -> Any:
+    """发一条**任意** CDP 方法（如 `Emulation.setUserAgentOverride`）。
+
+    CDP 的方法**不止** `Runtime.evaluate`：要模拟移动端 UA、设地理定位、
+    开关图片加载等，都得走这里 ⇒ 不做"只支持求值"的窄接口。
+    """
+    target = pick_page(list_targets(port))
+    sock = ws_connect(target["webSocketDebuggerUrl"], timeout=timeout)
+    client = WsClient(sock)
+    try:
+        msg = {"id": 1, "method": method, "params": params or {}}
+        client.send_text(json.dumps(msg))
+        while True:
+            raw = client.recv_text()
+            try:
+                resp = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if resp.get("id") != 1:
+                continue
+            if resp.get("error"):
+                raise ExecError(f"CDP 方法失败: {method} ⇒ {resp['error']}")
+            return resp.get("result")
+    finally:
+        client.close()
+
+
 def evaluate(expr: str, port: int = DEFAULT_PORT, timeout: float = 30.0) -> Any:
     """在目标页求值一段 JS，返回其值。"""
     target = pick_page(list_targets(port))
@@ -392,6 +424,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--launch", action="store_true", help="启动一个带调试端口的 Chrome")
     ap.add_argument("--wait", type=float, default=5.0, help="--launch 后等待就绪的秒数")
     ap.add_argument("--timeout", type=float, default=30.0, help="求值超时秒")
+    ap.add_argument("--method", default="", help="发一条任意 CDP 方法（如 Emulation.setUserAgentOverride）")
+    ap.add_argument("--params", default="{}", help="CDP 方法参数（JSON）")
     ap.add_argument("--selftest", action="store_true", help="纯逻辑自检（不需要浏览器）")
     ap.add_argument("expr", nargs="?", default="", help="要求值的 JS 表达式（最后一个参数）")
     args = ap.parse_args(argv)
@@ -408,8 +442,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"[nt-cdp-exec] 已启动浏览器 pid={pid} port={args.port}", file=sys.stderr)
             wait_for_devtools(args.port, timeout=max(5.0, args.wait))
             time.sleep(max(0.0, args.wait))
+        if args.method:
+            try:
+                params = json.loads(args.params or "{}")
+            except json.JSONDecodeError as e:
+                print(f"[nt-cdp-exec] --params 不是合法 JSON: {e}", file=sys.stderr)
+                return 3
+            result = call_method(args.method, params, port=args.port, timeout=args.timeout)
+            print(json.dumps(result, ensure_ascii=False) if result is not None else "{}")
+            return 0
         if not args.expr:
-            print("[nt-cdp-exec] 需要一个 JS 表达式（最后一个参数）", file=sys.stderr)
+            print("[nt-cdp-exec] 需要一个 JS 表达式（最后一个参数）或 --method", file=sys.stderr)
             return 3
         value = evaluate(args.expr, port=args.port, timeout=args.timeout)
         # stdout = 求值结果（JSON）。若 JS 返回的是 JSON 字符串，原样输出。
