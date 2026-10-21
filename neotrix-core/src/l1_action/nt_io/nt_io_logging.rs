@@ -21,7 +21,7 @@ pub use tracing::{info, warn, error, debug};
 /// json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
 /// ```
 /// ⇒ `web fetch | jq`、`| python3 -c json.loads` 这类**标准用法全部不可用**。
-/// ⚠️ 注意 `2>/dev/null` **滤不掉**它：tracing 走的是 stdout，不是 stderr。
+/// 注意 `2>/dev/null` **滤不掉**它：tracing 走的是 stdout，不是 stderr。
 ///
 /// ## 判据
 /// 通用 CLI 契约：**stdout 是数据通道，stderr 是诊断通道**。
@@ -34,7 +34,7 @@ pub fn init_tracing() {
                 .unwrap_or_else(|_| "neotrix=info".into())
         )
         .with_target(true)
-        // ⛔ 不显式指定 writer，tracing_subscriber::fmt 默认 = stdout ⇒ 污染管道。
+        // 不显式指定 writer，tracing_subscriber::fmt 默认 = stdout ⇒ 污染管道。
         .with_writer(std::io::stderr)
         .init();
 }
@@ -151,7 +151,7 @@ mod ansi_pipe_tests {
     //! 缺陷实测：`neotrix web fetch <json> | json.loads` 因日志行混入而失败，
     //! 且 `2>/dev/null` 滤不掉（tracing 默认 writer 就是 stdout）。
     //!
-    //! ⛔ 本测试**不能**直接断言 `init_tracing()` 的 writer —— 它是
+    //! 本测试**不能**直接断言 `init_tracing()` 的 writer —— 它是
     //! process-global（`.init()` 只能调一次，且会被其它测试抢先）。
     //! ⇒ 改为锁**判据本身**：源码里必须显式出现 `with_writer`。
     //!   这条锁的价值在于：有人删掉 `with_writer` 时它立刻红。

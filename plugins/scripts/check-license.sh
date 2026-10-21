@@ -16,7 +16,7 @@
 #   3. 声明的许可不得落在 deny 名单
 #   4. deny 名单命中 ⇒ FAIL（不是 WARN）
 #
-# ⛔ 本门**不判断**「NeoTrix 是否构成 commercial secondary development」——
+# 本门**不判断**「NeoTrix 是否构成 commercial secondary development」——
 #   那是业务/法务决定。本门只保证**记录不撒谎**。
 #   记录修正后若判定为不可接受，正确动作是移除该 vendored 树，不是改门。
 #
@@ -28,20 +28,20 @@
 # 退出： 0 = 记录一致；1 = FAIL（有树缺来源记录 / 低报条款 / 命中 deny）
 
 set -u
-# ⛔ 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/（本门由 CI 直调 +
+# 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/（本门由 CI 直调 +
 #    Makefile 引用），全部扫描目标都是仓库根相对路径。
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
 FAIL=0
 
 # 非许可、禁止 vendoring 的标识（大小写不敏感按字面 rg）
-# ⛔ 2026-10-01 补 GPL/LGPL 系列。**此前 DENY 只有 AGPL-3.0，没有 GPL**
+# 2026-10-01 补 GPL/LGPL 系列。**此前 DENY 只有 AGPL-3.0，没有 GPL**
 #    ⇒ GPL-3.0 代码若被 vendored 进本仓（**非 Cargo 依赖，走不到 `cargo deny`**），
 #    本门会**放行**。而 GPL-3.0 是传染性 copyleft，进商用产品即违规。
 #
-# ⛔ 同时补 `GNU GENERAL PUBLIC LICENSE`：**实测**一棵树若 `LICENSE` 写的是
+# 同时补 `GNU GENERAL PUBLIC LICENSE`：**实测**一棵树若 `LICENSE` 写的是
 #    「GNU GENERAL PUBLIC LICENSE / Version 3」而 `VENDOR.md` 声明 `GPL-3.0`，
 #    原 DENY **判它 ok（放行）** —— 因为
-#    ⛔ deny 扫描是 `rg -g 'LICENSE*' -e "$DENY" "$tree"`，**只扫 LICENSE 文件**，
+#    deny 扫描是 `rg -g 'LICENSE*' -e "$DENY" "$tree"`，**只扫 LICENSE 文件**，
 #       而 `GPL-3.0` 这个 SPDX 串**根本不出现在 GPL 的 LICENSE 全文里**（全文是散文）。
 #    ⇒ SPDX 写法与散文写法**两种都要在 DENY 里**，否则总有一种形态漏过去。
 #    ⓘ 仍未修：`$record`（VENDOR.md/PROVENANCE.md）**不在扫描范围**内
@@ -86,12 +86,12 @@ ack_for() {
 }
 
 # 1) 发现 vendored 树：含来源记录或第三方声明的目录
-#    ⚠️ 2026-09-30 两个漏洞（实测撞出，均由 `src/vendor/openghost/` 暴露）：
+#    2026-09-30 两个漏洞（实测撞出，均由 `src/vendor/openghost/` 暴露）：
 #      ① 记录名只匹配 `VENDOR.md` 精确名 ⇒ 写成 `VENDOR-OPENGHOST.md` 的
 #         独立 vendored 树**完全逃过门**。
 #      ② 祖先去重会把**嵌套的独立 vendored 树**当成「已被祖先覆盖」而跳过
 #         —— 但祖先记录并未覆盖它（法务上两棵树是两个上游、两条授权链）。
-# ⭐ 2026-10-07 修真缺陷：`.worktrees/` **未 prune** ⇒ worktree 副本被当成独立 vendoring 树。
+# 2026-10-07 修真缺陷：`.worktrees/` **未 prune** ⇒ worktree 副本被当成独立 vendoring 树。
 #
 # 实测（本轮门输出）：同一份代码的 3 个 worktree 副本被报了 3 次 FAIL。
 #   .worktrees/audit-bench/apps/neobot-desktop/frontend
@@ -99,11 +99,11 @@ ack_for() {
 #   .worktrees/nt-v2/apps/neobot-desktop/frontend
 # ⇒ 它们**不是 vendoring**：`AGENTS.md` §4.2 明确写 `.worktrees/*` 不属于生产代码。
 #
-# ⭐ 为什么这是个缺陷而不是“迟于保护”：
+# 为什么这是个缺陷而不是“迟于保护”：
 # worktree 是 `git worktree add` 的**同一个 commit 的副本**，它与主棵**同源**
 # ⇒ 将其报成独立的“第二上游”会**虚增上游数**，使吆进行日归失真。
 #
-# ⛔ 不动任何许可逻辑：`deny` 名单、异常断言、签署判据全部原样保留。
+# 不动任何许可逻辑：`deny` 名单、异常断言、签署判据全部原样保留。
 #   本次修的是**扫描范围**（误把工作副本当上游），不是**判据。**
 VENDORED=$(find . -type d -name node_modules -prune -o -type d -name target -prune \
   -o -type d -name .worktrees -prune \
@@ -119,7 +119,7 @@ VENDORED=$(find . -type d -name node_modules -prune -o -type d -name target -pru
 # ⇒ 门只能检查它**看得见**的树，而「看得见」取决于对端是否留了记录。
 # `vendor/` 是 JS/TS 生态的第三方代码约定，路径本身是强信号；
 # 用它兜底可使「删记录 ⇒ 静默脱管」不可能发生。
-# ⭐ 同上：`.worktrees/` 与 `.git/` 一并 prune（worktree 副本非上游）。
+# 同上：`.worktrees/` 与 `.git/` 一并 prune（worktree 副本非上游）。
 VENDOR_DIRS=$(find . -type d -name node_modules -prune -o -type d -name target -prune \
   -o -type d -name .worktrees -prune -o -type d -name .git -prune \
   -o -type d -path '*/vendor/*' -print 2>/dev/null | sort -u)
@@ -156,7 +156,7 @@ for tree in $VENDORED; do
   # 法务上不可能被祖先的记录覆盖 ——
   # `src/vendor/openghost/`（ANDRETRIPOL/OpenGhost）就是这种。
   #
-  # ⛔ 试过并否掉的两个更简判据（都会出错，已记录以免后人重蹈）：
+  # 试过并否掉的两个更简判据（都会出错，已记录以免后人重蹈）：
   #   ① 「路径在祖先目录下即跳过」→ 吃掉 openghost（漏）
   #   ② 「祖先记录提到父目录名即跳过」→ 也吃掉 openghost，
   #      因为 VENDOR.md 里有 3 处小写 "vendor"（误配）

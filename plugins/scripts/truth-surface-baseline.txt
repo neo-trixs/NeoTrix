@@ -23,19 +23,19 @@
 # target（列 2,225 个，磁盘有 2,550），用它判会把 bin / integration-test 的文件
 # 大面积误报为「未编译」。
 #
-# ⛔ 这批**不是**待修的 bug，是**待裁决的存量**。实测 221 条全部是 git 已跟踪文件
+# 这批**不是**待修的 bug，是**待裁决的存量**。实测 221 条全部是 git 已跟踪文件
 #   （干净检出同样存在），不是任何窗口的 WIP。三类，处置方式各不相同：
 #   (a) 已归档/被取代的旧引擎 —— 明显的有 nt_consciousness_core/archive/、
 #       nt_shield/defense/**（21 个）、nt_mind/nt_mind/{self_evolver,federation,
 #       dao_engine,knowledge_miner,ethical_intuition}.rs、multi_agent/**（15 个）
 #   (b) 忘了加 mod —— 如 nt_act/tool_registry.rs(770 行)、
 #       nt_memory_kb/{context_budget,process_skill_memory}.rs
-#       ⚠️ 补声明**之前**必须先问「它现在能编译吗」：见 (c)
+#       补声明**之前**必须先问「它现在能编译吗」：见 (c)
 #   (c) **声明被注释掉** —— nt_memory/mod.rs:54 的 `pub mod hybrid_retrieval;`
 #       注「内部编译错误待修复」。那不是忘了声明，是**声明了但编译不过**，
 #       加回去会让干净检出编不过。hybrid_retrieval/**（6 个）属此类。
 #
-# ⛔ 盲删会打断活路径：DIR-REMEDY §2.5 记「导出 ≠ 调用」已错过 3 次。
+# 盲删会打断活路径：DIR-REMEDY §2.5 记「导出 ≠ 调用」已错过 3 次。
 #   逐条裁决见 TODO.md；本门只负责**不让它继续增长**。
 #
 # 未列入本 baseline 的一条（故意）：

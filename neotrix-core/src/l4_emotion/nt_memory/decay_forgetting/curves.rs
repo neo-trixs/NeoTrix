@@ -45,7 +45,7 @@ pub fn exponential_decay(elapsed_hours: f64, lambda: f64) -> f64 {
 // ⇒ 处置：**补齐 trait 层，并让自由函数作为 trait 的默认实现**，
 // 两种调用形态共存。这样不必回退任何一边，且旧调用点立即可用。
 //
-// ⚠️ **单位约定**（这是实现时最容易搞错的一点）：
+// **单位约定**（这是实现时最容易搞错的一点）：
 // · `salience.rs` 调 `self.decay.factor(age_days)` —— 传的是**天**；
 // · 本文件的自由函数收的是**小时**（`elapsed_hours`）。
 // ⇒ trait 层负责换算（天 × 24），不把单位的坑留给调用方。
@@ -82,7 +82,7 @@ impl ExponentialDecay {
 
     /// **逆运算**：由 λ 还原半衰期（天）= ln2 / λ。
     ///
-    /// ⚠️ 这是 `from_half_life` 的逆运算，首版**漏了**它 ——
+    /// 这是 `from_half_life` 的逆运算，首版**漏了**它 ——
     /// `config.rs` 的测试 `presets_have_expected_half_life` 会调
     /// `calc.decay.half_life()`，因方法不存在导致 **lib test 编译失败**
     /// （而 `cargo check --lib` 通过，因为测试代码只在 test 目标编译 —— 

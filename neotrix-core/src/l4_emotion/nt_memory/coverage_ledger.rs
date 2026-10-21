@@ -15,7 +15,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-// ⚠️ 2026-10-02 修正：本 import 原写 `neotrix_types::nt_crypto_util`（顶层），
+// 2026-10-02 修正：本 import 原写 `neotrix_types::nt_crypto_util`（顶层），
 // 而该模块实际声明在 `neotrix_types::core::nt_crypto_util` ⇒ **路径错**。
 // 该文件从未编译，所以这个错误从未被任何人看见（与 multi_agent 的
 // `DagEdge` 漏导入同型）。
@@ -158,7 +158,7 @@ impl CoverageLedger {
         metadata: HashMap<String, String>,
     ) -> String {
         let previous_hash = self.hash_chain.last().cloned().unwrap_or_else(|| "genesis".into());
-        // ⚠️ 2026-10-02 修正（E0382）：`previous_hash` 是 `String`，
+        // 2026-10-02 修正（E0382）：`previous_hash` 是 `String`，
         // 传给 `LedgerEntry::new(..)` 会**move** 它，而紧接着下面的
         // `format!("{}{}", previous_hash, ..)` 又要用 ⇒ 「borrow of moved value」。
         let entry = LedgerEntry::new(
@@ -197,7 +197,7 @@ impl CoverageLedger {
             return self.hash_chain.len() == 1 && self.hash_chain[0] == "genesis";
         }
 
-        // ⚠️ 2026-10-02 修正（**核心缺陷**：`verify_integrity()` 恒为 false
+        // 2026-10-02 修正（**核心缺陷**：`verify_integrity()` 恒为 false
         // ⇒「篡改必被发现」实际是「永远报错」，等于没有校验）。
         //
         // 原实现有两处错，用探针实测出的真实数据说清：
@@ -251,12 +251,12 @@ impl CoverageLedger {
 
         let mut proof_path = Vec::new();
         let mut idx = index;
-        // ⚠️ 2026-10-02 修正（**死循环**）：
+        // 2026-10-02 修正（**死循环**）：
         // 原实现用 `merkle_tree.get(current_layer.len() / 2)` 去取**上一层**，
         // 即**拿「当前层长度」当「层号」**。3 叶树的实际轨迹：
         //     merkle_tree = [[l0,l1,l2], [p0,p1], [root]]
         //     iter1: current_layer=[l0,l1,l2] len=3 ⇒ 取 get(3/2=1)=[p0,p1] ✓（碰巧对）
-        //     iter2: current_layer=[p0,p1]    len=2 ⇒ 取 get(2/2=1)=[p0,p1] ⛔ **同一层**
+        //     iter2: current_layer=[p0,p1]    len=2 ⇒ 取 get(2/2=1)=[p0,p1] **同一层**
         //     ⇒ len 恒为 2 ⇒ `while current_layer.len() > 1` **永不退出**
         // ⇒ 表现为 `test_merkle_proof_verification` 挂死（cargo 报
         //   「has been running for over 60 seconds」）。
@@ -294,14 +294,14 @@ impl CoverageLedger {
             return false;
         }
 
-        // ⚠️ 2026-10-02 修正（E0594 + **顺带去重**）：
+        // 2026-10-02 修正（E0594 + **顺带去重**）：
         // · 原实现签名是 `&MerkleProof` 却执行 `proof.verified = ..`
         //   ⇒ **编译不过**，且语义可疑：**验证函数不该修改它的输入**。
         // · 且其函数体与既有的 `verify_proof_internal`（已被
         //   `generate_merkle_proof` 使用、实测可工作）**是同一算法的两份拷贝**。
         // ⇒ 改为**纯函数**并直接复用 `verify_proof_internal`，
         //   既消除重复实现，返回值语义也保持一致。
-        // ⛔ `MerkleProof::verified` 不再被此处改写；该字段仍由
+        // `MerkleProof::verified` 不再被此处改写；该字段仍由
         //    `generate_merkle_proof` 从 `verify_proof_internal` 填入，
         //    故 `verify_against` 的 `&& self.verified` 路径不受影响。
         self.verify_proof_internal(proof.entry_index, &proof.proof_path)
@@ -385,8 +385,8 @@ impl CoverageLedger {
 
     /// 获取审计日志
     pub fn get_audit_log(&self) -> Vec<String> {
-            // ⛔ 锁投毒按本仓既有范式**恢复**（`PoisonError::into_inner`，见 c022bfab）
-            //    ⛔ 不改成 panic：那会让「一次panic」把整个 ledger 永久锁死。
+            // 锁投毒按本仓既有范式**恢复**（`PoisonError::into_inner`，见 c022bfab）
+            //    不改成 panic：那会让「一次panic」把整个 ledger 永久锁死。
         self.audit_log
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -433,7 +433,7 @@ impl CoverageLedger {
             OperationType::Write,
             "NT-MEMORY",
             content,
-            // ⚠️ 2026-10-02 修正（E0382，同上）：克隆后再传，保留后续使用。
+            // 2026-10-02 修正（E0382，同上）：克隆后再传，保留后续使用。
             previous_hash.clone(),
             HashMap::new(),
         );
@@ -449,7 +449,7 @@ impl CoverageLedger {
         self.rebuild_merkle_tree();
         self.log_audit(&format!("Added entry {}", idx));
 
-        // ⚠️ 原为 `self.entries.last().unwrap()`：L442 刚 `push` 过，
+        // 原为 `self.entries.last().unwrap()`：L442 刚 `push` 过，
         //   逻辑上必Some，但 `unwrap` 让「不变量被破坏」变成 panic 而非可查错。
         // ⇒ 用 push 时记下的 `idx` 直接索引（同样是必成功，但**无 unwrap**）。
         &self.entries[idx as usize]
@@ -469,8 +469,8 @@ impl CoverageLedger {
     }
 
     fn log_audit(&self, message: &str) {
-            // ⛔ 锁投毒按本仓既有范式**恢复**（`PoisonError::into_inner`，见 c022bfab）
-            //    ⛔ 不改成 panic：那会让「一次panic」把整个 ledger 永久锁死。
+            // 锁投毒按本仓既有范式**恢复**（`PoisonError::into_inner`，见 c022bfab）
+            //    不改成 panic：那会让「一次panic」把整个 ledger 永久锁死。
         let mut log = self
             .audit_log
             .lock()

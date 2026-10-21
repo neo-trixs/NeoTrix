@@ -42,7 +42,7 @@ pub use tree::{tree_connector, TreeStyle};
 /// 且逐 `char` 切分会留下**孤立 ZWJ / 孤立肤色修饰**
 /// ⇒ 终端渲染成豆腐块或替换字符。
 ///
-/// ⛔ 为什么不自己实现：`unicode-width` 只提供 `width()`，**不提供切分**；
+/// 为什么不自己实现：`unicode-width` 只提供 `width()`，**不提供切分**；
 ///   grapheme 规则（ZWJ 序列、肤色修饰、区域指示、组合附加符…）
 ///   手写必漏。故用 `unicode-segmentation`（见 `Cargo.toml` 的零下载说明）。
 ///
@@ -70,7 +70,7 @@ pub fn graphemes(s: &str) -> impl Iterator<Item = &str> {
 /// assert_eq!(display_width("中文"), 4);
 /// ```
 ///
-/// ⛔ **不要**用 `s.len()`（字节数）算宽度：「中」是 3 字节。
+/// **不要**用 `s.len()`（字节数）算宽度：「中」是 3 字节。
 pub fn display_width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
@@ -82,7 +82,7 @@ pub fn char_width(c: char) -> usize {
 
 /// 按**列宽**截断到 `max_cols`，超长时以 `…` 收尾。
 ///
-/// ⛔ 不能直接用 [`pad_trunc`]：它按列宽截断时不会补省略号，
+/// 不能直接用 [`pad_trunc`]：它按列宽截断时不会补省略号，
 /// 适合表格单元；此函数面向「单行标题」场景。
 ///
 /// # 按 grapheme cluster 切分，不按 `char`（2026-10-05）
@@ -95,7 +95,7 @@ pub fn char_width(c: char) -> usize {
 /// ```
 /// 终端渲染残簇（孤立 ZWJ / 孤立肤色修饰 U+1F3FD）会显示为豆腐块或替换字符。
 ///
-/// ⛔ 不用 `unicode-width` 切分：它只提供 `width()`，**不提供切分**。
+/// 不用 `unicode-width` 切分：它只提供 `width()`，**不提供切分**。
 ///   故加 `unicode-segmentation`（零新增下载，见 Cargo.toml 注释）。
 ///
 /// # 边界
@@ -109,7 +109,7 @@ pub fn truncate_to(s: &str, max_cols: usize) -> String {
     if total <= max_cols {
         return s.to_string();
     }
-    // ⛔ 需要截断时**必须为省略号预留 1 列**（占满 max_cols 再补 … 会超宽）。
+    // 需要截断时**必须为省略号预留 1 列**（占满 max_cols 再补 … 会超宽）。
     // 首版就是先填满 max_cols 再想加省略号 ⇒ `w + 1 <= max_cols` 恒假
     // ⇒ 永远不加省略号，`truncate_to("abcdef", 5)` 得到 "abcde"（丢了截断标记）。
     // 内容预算 = max_cols - 1；`max_cols == 1` 时内容预算为 0，只剩省略号。
@@ -122,7 +122,7 @@ pub fn truncate_to(s: &str, max_cols: usize) -> String {
     //   若按累加计，会**提前截断**（看起来还有空间却已停）。
     for g in s.graphemes(true) {
         let gw = display_width(g);
-        // ⚠️ 整簇放不下就停（不切碎）。`gw > 0` 恒真故不会死循环。
+        // 整簇放不下就停（不切碎）。`gw > 0` 恒真故不会死循环。
         if w + gw > budget {
             break;
         }
@@ -136,7 +136,7 @@ pub fn truncate_to(s: &str, max_cols: usize) -> String {
 /// 按 grapheme cluster **补齐**到 `max_cols` 列（不足处补空格）。
 ///
 /// 与 [`truncate_to`] 配套：那条负责「超了怎么办」，这条负责「短了补齐」。
-/// ⚠️ 二者都**不切碎** grapheme cluster —— 补齐只追加 ASCII 空格（宽度恒 1），
+/// 二者都**不切碎** grapheme cluster —— 补齐只追加 ASCII 空格（宽度恒 1），
 /// 不引入新的切分问题。
 pub fn pad_to_cols(s: &str, max_cols: usize) -> String {
     let mut out = s.to_string();
@@ -156,7 +156,7 @@ mod tests {
         assert_eq!(display_width("abc"), 3);
         assert_eq!(display_width("中文"), 4, "CJK 全角应占 2 列/字");
         assert_eq!(display_width("a中b"), 4);
-        // ⛔ 对照：这些是**错误**的宽度算法，中文下会错位
+        // 对照：这些是**错误**的宽度算法，中文下会错位
         assert_eq!("中文".len(), 6, "字节数不是列宽");
         assert_eq!("中文".chars().count(), 2, "字符数不是列宽");
     }
@@ -179,7 +179,7 @@ mod tests {
 
         // 核心不变量：切出来的每个前缀都必须是**完整簇序列的前缀**。
         //
-        // ⚠️ 判据不能写成「输出不含 ZWJ」—— 家族 emoji *内部*就有 3 个 ZWJ，
+        // 判据不能写成「输出不含 ZWJ」—— 家族 emoji *内部*就有 3 个 ZWJ，
         //   那是合法的。实测教训：`max=3` 得 `"👨‍👩‍👧‍👦…"`（簇完整，未切碎）
         //   是**正确**行为，而我第一版断言因用`contains(ZWJ)` 而误报。
         //   ⇒ 正确判据：输出的前若干簇必须与原串的前若干簇**逐一相等**

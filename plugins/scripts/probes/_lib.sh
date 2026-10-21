@@ -7,7 +7,7 @@
 #   3. 断言门**变红**（rc != 0）
 #   4. **清理**（trap 保证，即使断言失败也还原）
 #
-# ⛔ 探针**绝不能**在失败时留下脏状态 —— 否则一次探针执行会污染仓库。
+# 探针**绝不能**在失败时留下脏状态 —— 否则一次探针执行会污染仓库。
 #   本库所有注入都走 `cleanup` trap。
 set -uo pipefail
 
@@ -65,7 +65,7 @@ inject_undocumented_rs() {
 }
 
 # 断言门变红
-# ⚠️ ⚠️ **不要用 `local rc="$1"`** —— 在 `set -u` 下，
+# **不要用 `local rc="$1"`** —— 在 `set -u` 下，
 # bash 会把 `local rc="$1"` 与后续同名的 `$?` 混在一起解析，
 # 实测报 `rc: unbound variable`（bash 3.2 的已知怪癖：
 # `local var=$(cmd)` 会让 `$?` 拿到 local 自己的状态）。
@@ -77,11 +77,11 @@ assert_gate_red() {
     echo "PROBE-BROKEN: $gate 在注入违规后仍返回 0 ⇒ 门是空的（假门）" >&2
     exit 2
   fi
-  # ⚠️ 必须用 `${rc}` 加花括号边界！
+  # 必须用 `${rc}` 加花括号边界！
   # 写成 `"$rc（…"` 时 bash 会把 `$rc（` 当成**一个**变量名
   # （全角括号在变量名里合法），实测报 `rc（: unbound variable`。
   # 这是中文文案 + bash 变量展开的经典冲突。
-  # ⚠️ 这里**不能** exit 0。
+  # 这里**不能** exit 0。
   # 本函数名是 assert_gate_red 但带 `exit 0` ⇒ 调用方后续断言全部不可达
   # ⇒ 探针只跑到第一个断言就「PROBE-OK」，后面的探针代码是**死代码**，
   # 而报告仍显示成功（2026-10-04 实测：新增 6 条挂载点断言一条都没跑）。
@@ -91,9 +91,9 @@ assert_gate_red() {
 }
 
 # 注入一处「无观察通道的落盘丢弃」—— 触发 check-silent-failure。
-# ⛔ 内容里**绝不能**出现 log::/println!/errors.push 等 OBSERVE 标记，
+# 内容里**绝不能**出现 log::/println!/errors.push 等 OBSERVE 标记，
 #    否则所在块被判定「已观察」⇒ 门保持绿 ⇒ 探针会正确地失败。
-# ⛔ 落点必须在 neotrix-core/src 或 crates/*/src（该门的 ROOTS 硬编码于此）。
+# 落点必须在 neotrix-core/src 或 crates/*/src（该门的 ROOTS 硬编码于此）。
 inject_silent_discard() {
   local target="$1"
   [ -n "$target" ] || PROBE_FAIL "inject_silent_discard 需要目标路径"
@@ -107,10 +107,10 @@ INNER
 }
 
 # 注入一处 `.unwrap()`（生产代码）—— 触发 check-unwrap 棘轮。
-# ⛔ 落点选 scripts/ 是**爆炸半径最小**的位置：不在任何 cargo crate 里
+# 落点选 scripts/ 是**爆炸半径最小**的位置：不在任何 cargo crate 里
 #    ⇒ 对构建零影响；`scripts/` 在 check-layout 的 ALLOW_DIRS 内；
 #    `nt_` 前缀满足 check-naming；且不被 .gitignore 排除。
-# ⛔ 文件里**绝不能**出现 #[cfg(test)]，否则 is_production 会把它整段跳过。
+# 文件里**绝不能**出现 #[cfg(test)]，否则 is_production 会把它整段跳过。
 inject_unwrap_rs() {
   local target="$1"
   [ -n "$target" ] || PROBE_FAIL "inject_unwrap_rs 需要目标路径"

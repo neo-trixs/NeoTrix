@@ -36,7 +36,7 @@ const problems = [];
 /** 只报告不当失败的项（vendored 冻结树等）：可见但不阻塞。 */
 const notes = [];
 
-// ⭐⭐⭐ 2026-10-09 **删掉**这条硬失败。
+// 2026-10-09 **删掉**这条硬失败。
 //   改前：交付树不存在就 `exit 1` ⇒ apps/neobot-desktop/frontend/ 随 3f4b1d25
 //   删除后，本门**第一行就退出** —— 但本门的真主体是**交付树** neobot-ui/src
 //   （第 286 行 DELIVERABLE，且 line 289 的列表已自带 existsSync 过滤）。
@@ -51,7 +51,7 @@ if (!existsSync(FRONT)) {
 }
 
 // ── 读契约：直接从 Rust 源码解析 SPECS ────────────────────────────
-// ⛔ 不用正则去解析 Rust 的结构体字段（脆弱）。
+// 不用正则去解析 Rust 的结构体字段（脆弱）。
 //    这里只取**字面量**：`ApiSpec::new("name", "cat", &[...], "ret", Status::X, "note")`。
 //    这是我们自己写的 DSL，格式由本门与 src/api.rs 共同约束。
 //    note 允许两种形态：字符串字面量，或全大写常量（如 DSH_ONLY）。
@@ -60,13 +60,13 @@ if (!existsSync(FRONT)) {
 /**
  * 剥 Rust 注释，**但不动字符串字面量里的内容**。
  *
- * ⛔⛔ 为什么不能用 `s.replace(/\/\/.*$/gm, "")`：
+ * 为什么不能用 `s.replace(/\/\/.*$/gm, "")`：
  *   `api.rs` 的 `note` 字段里有**字面量 `//`** ——
  *   `file://`（一条安全说明）与 `pet://status`（一个事件名）。
  *   朴素剥法会把它们截成 `file:` / `pet:` ⇒ **门改掉了它本该校验的数据**。
  *   这就是「门犯的错和它要抓的错是同一种」：它为了读通注释，把证据改坏了。
  *
- * ⛔ 为什么本门**必须**剥注释（而非要求人去整理源码）：
+ * 为什么本门**必须**剥注释（而非要求人去整理源码）：
  *   `ApiSpec::new("remote_bridge_ping", …, Status::Planned, // 长说明…)` 的
  *   note 位置上有 8 行块注释 ⇒ 不剥则该条目**整条解析不到**
  *   ⇒ 契约条目少 1 条、`upstream_total` 对账报「95 != 96」假警。
@@ -102,7 +102,7 @@ function stripRustComments(src) {
       continue;
     }
     if (c === "/" && src[i + 1] === "*") {
-      // ⛔ Rust 块注释**可嵌套**（普通 C 风格不可）—— 用深度计数，
+      // Rust 块注释**可嵌套**（普通 C 风格不可）—— 用深度计数，
       //    否则 `/* 外层 /* 内层 */ 还在外层里 */` 会提前结束。
       let depth = 0;
       while (i < src.length) {
@@ -141,9 +141,9 @@ const unlisted = unlistedBlock
   ? [...unlistedBlock[1].matchAll(/"([^"]+)"/g)].map((m) => m[1])
   : [];
 
-// ⭐⭐ 2026-10-07 修：**注册表搬家了，本门没跟**（本仓第 6 次同款）。
+// 2026-10-07 修：**注册表搬家了，本门没跟**（本仓第 6 次同款）。
 //
-// 真相源在 `src/lib.rs` 的 `neobot_commands!` 宏里，⛔ **不在** `src/main.rs`。
+// 真相源在 `src/lib.rs` 的 `neobot_commands!` 宏里，**不在** `src/main.rs`。
 // `lib.rs` 的段头把搬家理由写得很清楚（2026-10-02 P0 复盘）：
 // 「注册表若只留在 `main.rs`（bin 侧），`tests/` 根本够不着它
 //   ⇒ 漏注册不会有任何信号。⇒ 注册表进 lib、两侧展开同一个宏。」
@@ -152,7 +152,7 @@ const unlisted = unlistedBlock
 //   非注册引用）⇒ **注册集合近乎为空** ⇒ 门把 **70 多条真注册的命令**
 // 全部报成「谎报」。
 //
-// ⛔ 危害形态与 `nt_check_ui_calls` / `nt_check_ship_ui` 完全相同：
+// 危害形态与 `nt_check_ui_calls` / `nt_check_ship_ui` 完全相同：
 //   三道门同时对着一个空注册表狂报 ⇒ 人只会以为「门又坏了」而忽略它的输出
 //   ⇒ 门真正该抓的「契约谎报」就此淹没（这正是 `STATUS.md` §4 教训 9 的形状：
 //   **「没有观察到失败」被当成「验证通过」的反面 —— 观察到的失败也被当成噪声**）。
@@ -163,7 +163,7 @@ if (macroStart < 0) {
   console.error("  ✗ lib.rs 里找不到 `macro_rules! neobot_commands` —— 注册表真源改名/搬走了，本门须同步");
   process.exit(1);
 }
-// ⛔ 切片从**第一条注册项**开始，而不是从宏名那行开始。
+// 切片从**第一条注册项**开始，而不是从宏名那行开始。
 //   宏名本身会被下面的结构正则读成两个"命令"（`macro_rules` / `neobot_commands`），
 //   于是门报「Rust 注册了 macro_rules」—— 而**宏名不是命令**。
 //   ⓘ 正确做法是让切片起点落在真内容上，而不是往过滤器里加黑名单
@@ -177,10 +177,10 @@ const handler = mainRs.slice(
   firstEntry,
   mainRs.indexOf("\n}", firstEntry),
 );
-// ⛔ 先剥行注释与块注释：注册块里写了「见 desktop.rs 段头注释」这类说明，
+// 先剥行注释与块注释：注册块里写了「见 desktop.rs 段头注释」这类说明，
 //    正则会把 `desktop` 与 `rs` 当成命令名 —— 门于是报「Rust 注册了 rs」。
 //    门犯的错和它要抓的错是同一种：**把注释里的字当数据**。
-//    ⚠️ 顺序：先块后行。反过来时 `//` 落在 /* */ 里会被当块注释开头，
+//    顺序：先块后行。反过来时 `//` 落在 /* */ 里会被当块注释开头，
 //    把后面一大段真注册一起吃掉（那就从「假警」变成「漏报」，更坏）。
 const handlerCode = handler
   .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -188,7 +188,7 @@ const handlerCode = handler
 
 // 注册项形如 `neobot_desktop::platform::open_external_url`。
 //
-// ⛔ **命令名是 `::` 之后的最后一段**，之前的段全是模块路径。
+// **命令名是 `::` 之后的最后一段**，之前的段全是模块路径。
 //   我先前用「硬编码模块名黑名单」来滤（desktop/api/host/core…），
 //   那是**错的修法**：每加一个模块就要往黑名单里加一条，忘了就报假警。
 //   ⇒ 现在按结构判断：取最后一段。
@@ -215,7 +215,7 @@ for (const s of specs) {
 // ── ② 契约标 Stub/Planned ⇒ Rust 侧刻意没实现 ──
 //     若有人手工加了一个，契约与实现就分家了。
 //     （Implemented 的上游同名命令是正常注册的 —— ③ 覆盖它们。）
-// ⛔ `Refused` 是**必须注册**的：它表示「已注册、但实现是一句明确的拒绝」。
+// `Refused` 是**必须注册**的：它表示「已注册、但实现是一句明确的拒绝」。
 //    那是「决定不做」与「让界面静默炸掉」之间的区别 —— 上游 11 处 invoke
 //    落在本仓不提供的体系上，不注册它们时界面上是空列表 + command not found。
 for (const s of specs) {
@@ -236,7 +236,7 @@ for (const s of specs) {
 }
 
 // ── ③ Rust 注册 ⇒ 必须在契约里有条目 ─────────────────────────────
-//     ⛔ 这一条就是本轮缺的：前端能调、Rust 能调，但没人登记 ⇒ 隐性接口。
+//     这一条就是本轮缺的：前端能调、Rust 能调，但没人登记 ⇒ 隐性接口。
 for (const name of registered) {
   if (name === "neobot_desktop" || name === "commands") continue;
   if (!specs.some((s) => s.name === name)) {
@@ -261,7 +261,7 @@ const invPattern = /invoke(?:<[^>]*>)?\(\s*'([a-z0-9_]+)'/g;
 const known = new Set([...specs.map((s) => s.name), ...unlisted]);
 
 /**
- * ⛔ **先剥注释再匹配**（2026-10-07 修）。
+ * **先剥注释再匹配**（2026-10-07 修）。
  *
  * 这与本门 Rust 侧那道修复是**同一条纪律、同一个病因**：门把注释里的字
  * 当成数据。Rust 侧早就因此踩过（「main.rs` 注册块里写「见 desktop.rs」，
@@ -270,12 +270,12 @@ const known = new Set([...specs.map((s) => s.name), ...unlisted]);
  * `invoke<ChatMessage[]>('neobot_convo_messages')`（那个命令早已被
  * `_page` 取代并从注册表删除），门于是报「前端 invoke 了已删除的命令」。
  *
- * ⛔ 剥注释**不等于**可以不查：注释里写着一个**真的**在调的已删命令，
+ * 剥注释**不等于**可以不查：注释里写着一个**真的**在调的已删命令，
  * 那仍然值得看一眼 —— 但那是**人的判断**，不是正则能替人做的断言。
  * 门在这里只该问「**代码**调了什么」。
  */
 function stripJsComments(src) {
-  // ⚠️ 顺序有意义：先剥块注释，再剥行注释 —— 反过来时 `//` 落在 /* */ 里
+  // 顺序有意义：先剥块注释，再剥行注释 —— 反过来时 `//` 落在 /* */ 里
   //    会被当块注释的开始，把后面一大段真代码一起吃掉（这就是「门越修越瞎」）。
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 }
@@ -284,10 +284,10 @@ function stripJsComments(src) {
  *  · `neobot-ui/src` = **交付树**（唯一真源，AGENTS.md §0）⇒ 缺口即失败。
  *  · `frontend/src`   = **vendored 参考树**（冻结、不可交付）⇒ 只报告（ℹ️）。
  *
- * ⭐ 这条分工**照抄** `scripts/ops/nt_api_contract.py` 的 ③ 项裁决（2026-10-04），
+ * 这条分工**照抄** `scripts/ops/nt_api_contract.py` 的 ③ 项裁决（2026-10-04），
  *   它已经为同一个命中做过判断并把理由写下来了：
  *   「读现场发现命中在 `frontend/src/neobot-root.tsx:302` —— vendored 树里的
- *     真代码，⛔ **不是**我自持树的注释 ⇒ 自持树当时其实已经没有这个调用了
+ *     真代码，**不是**我自持树的注释 ⇒ 自持树当时其实已经没有这个调用了
  *     ⇒ 门报的是**别人的调用** ⇒ 仍可见，但不当失败（它是冻结的上游代码，
  *     它的调用不该阻塞我方）。」
  * ⇒ 本门先前只扫 vendored 树且**当失败**，于是长期报一个永不该红的红；
@@ -299,7 +299,7 @@ const FRONT_TREES = [
   { dir: FRONT, label: "vendored 参考树", fatal: false },
 ].filter((t) => existsSync(t.dir));
 
-// ⭐ 记「名字 → 出现在哪些文件」而不是只记名字：⛔ 只存名字的话，
+// 记「名字 → 出现在哪些文件」而不是只记名字：只存名字的话，
 //   报缺口时**说不出是哪一行**（那正是本门第一版崩掉的原因，见下）。
 const frontendCalls = new Map();
 for (const tree of FRONT_TREES) {
@@ -320,7 +320,7 @@ for (const [name, where] of frontendCalls) {
   const files = where.join(", ");
   const inDeliverable = where.some((w) => w.startsWith("交付树:"));
   if (inDeliverable) {
-    // ⛔⛔ 2026-10-07 修**崩溃**：`f` 是上一个 `for` 的循环变量，
+    // 2026-10-07 修**崩溃**：`f` 是上一个 `for` 的循环变量，
     //    在这里已出作用域 ⇒ 真有缺口时门不是报缺口，而是
     //    `ReferenceError: f is not defined` 直接退出。
     //    ⇒ **门在最该说话的时刻说不出话**，比不报更坏：CI 里只看到
@@ -338,12 +338,12 @@ for (const [name, where] of frontendCalls) {
 }
 
 // ── ⑤ 数字守恒：upstream_total == 非 neobot_ 条目 + 未展开 ──
-//     ⛔ 旧口径曾是「upstream_total == 前端实际 invoke 的上游命令数」，
+//     旧口径曾是「upstream_total == 前端实际 invoke 的上游命令数」，
 //     那是错的：前端只调 78 个上游命令中的一部分是常态
 //     （如 pet 窗没打开时 pet 系命令一次都不调），
 //     按它对账会逼着把「没调」当成「缺口」。
 //     新口径对的是**分母**：上游 Rust 侧命令数（由 `upstream_total` 声明，
-//     ⛔ 不要在此写死数字 —— 写死的那次就已经腐化成 95 而真值是 96，
+//     不要在此写死数字 —— 写死的那次就已经腐化成 95 而真值是 96，
 //     且正因为它写在注释里，门报出偏差时人先去怀疑注释而不是怀疑代码）
 //     （非 neobot_ 条目 + 未展开 == upstream_total，Rust 侧同名测试亦守）。
 const nonNeobotSpecs = specs.filter((s) => !s.name.startsWith("neobot_")).length;
@@ -356,7 +356,7 @@ if (declaredTotal !== 0 && declaredTotal !== nonNeobotSpecs + unlisted.length) {
 }
 
 // ── ⑥ 变异自检：真的造一个缺口，看门会不会报 ──────────────────────
-//     ⛔ 上一版这里写的是「从 Set 删掉再看它不在」—— 恒真，等于没检。
+//     上一版这里写的是「从 Set 删掉再看它不在」—— 恒真，等于没检。
 //        「写了门」不等于「门会 fail」。现在真造：把一条 Implemented
 //        的契约条目名字改掉，若门仍 PASS，说明 ③ 判定写错了。
 if (!process.env.NB_API_GATE_SELFTEST && specs.length > 0) {
@@ -378,7 +378,7 @@ if (!process.env.NB_API_GATE_SELFTEST && specs.length > 0) {
 
 // ── ⑦ 参数对账：契约声明的每个参数名，必须出现在 Rust 的 fn 签名里 ──
 //
-// ⛔ **这条是被真实的错误逼出来的。** 契约里 `log_frontend` 写成 2 个参数
+// **这条是被真实的错误逼出来的。** 契约里 `log_frontend` 写成 2 个参数
 //    （level, message），而前端实际 invoke 传的是 3 个
 //    （`{ level, target, message }`，见 src/utils/logger.ts:81）。
 //    ①②③④⑤ 全绿 —— 因为它们只对**命令名**，不对**参数**。
@@ -410,7 +410,7 @@ for (const s of specs) {
       );
     }
   }
-  // ⛔ **反向**也要查：Rust 有、契约没写。
+  // **反向**也要查：Rust 有、契约没写。
   //   只查正向的话，「契约少写一个参数」这个**最常见的错法**反而漏 ——
   //   而那正是 log_frontend 真实的错法（契约 2 个、实际 3 个）。
   //   变异验证：摘掉契约里的 target ⇒ 门必须 FAIL。
@@ -428,7 +428,7 @@ for (const s of specs) {
   }
 }
 
-// ⭐ notes 先打 ℹ️：**门报告的顺序应当把「不当失败的观察」放在「失败」之前**，
+// notes 先打 ℹ️：**门报告的顺序应当把「不当失败的观察」放在「失败」之前**，
 //    否则会被 FAIL 标题盖住 —— 而这些 ℹ️ 恰恰是「冻结树已过时」的唯一线索。
 if (notes.length) {
   console.log(`ℹ️ 观察 ${notes.length} 条（不当失败）:`);

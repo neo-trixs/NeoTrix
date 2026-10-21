@@ -456,7 +456,7 @@ impl SelfReviewGate {
                 scan_layer_file(self, &path, source_layer, &mut violations);
             }
         }
-        // ⛔ 2026-10-07 裁定 5C：只修**报告层**，不修判定层。
+        // 2026-10-07 裁定 5C：只修**报告层**，不修判定层。
         //
         // 缺陷（已实测）：`read_dir` 后 `if ext != "rs" { continue }`（:424-428）
         // **把目录本身跳过了** ⇒ `l0_substrate/`…`l6_meta/` 这些层目录从不进入；
@@ -464,16 +464,16 @@ impl SelfReviewGate {
         // （`l0_core`/`l1_body`/`l8_seal` 等目录名**在本仓不存在**）
         // ⇒ 可分类文件实测 = **0**，`violations` 恒为 0。
         //
-        // ⛔ 原实现报 `Architecture depth: 0 reverse-layer imports` —— 一句
+        // 原实现报 `Architecture depth: 0 reverse-layer imports` —— 一句
         // **读起来像绿灯的谎**（它实际什么都没检）。这就是 D-16/L8 说的
         // "报 PASS 却结构上不可能失败"。
         //
         // 本步只让它**诚实**：检到 0 个可分类文件时明说，并降级为 Info。
-        // ⛔ **不递归、不改模式** —— 那会立刻冒出上百个待裁决的真实问题，
+        // **不递归、不改模式** —— 那会立刻冒出上百个待裁决的真实问题，
         // 而当前还没有可信的其他门（roadmap 1A 未落地）⇒ 先止血说谎，
         // 再谈判定。递归改造属裁定 5A，排在 1A 之后。
         if classified == 0 {
-            // ⛔ 用 `false` 而非 `true`：`check()` 只在 `!condition` 时把 finding
+            // 用 `false` 而非 `true`：`check()` 只在 `!condition` 时把 finding
             // 入库（:73-74），所以传 `true` 等于**什么都不报** ——
             // 那正是原缺陷（报一句像绿灯的谎）。此处要的是**让诚实声明出现在报告里**，
             // 故传 `false` + `Severity::Info`：它会成为一个 Info 级 finding，
@@ -520,13 +520,13 @@ impl SelfReviewGate {
     ///
     /// # 2026-10-07（裁定 5A 第三批）：修 `core::` 子串误判
     ///
-    /// ⛔ **原实现把 `core::` 当作 L0 标志**，于是
+    /// **原实现把 `core::` 当作 L0 标志**，于是
     /// `use crate::l3_embodiment::nt_shield::shield_core::guard::...`
     /// 里的 `shield_core::` 子串会被抓成 L0 ⇒ **同层引用被误报成"高层引低层"**。
     /// 实测：修 `from_path` + 递归后检出 55 处，其中 **54 处是这类误判**，
     /// 真违规仅 **1 处**（`l6_meta/nt_core_observer.rs:4` 的 L6→L5 真引用）。
     ///
-    /// ⭐ 修法：**先按真实层目录名（`crate::lN_xxx::`）精确判定**，
+    /// 修法：**先按真实层目录名（`crate::lN_xxx::`）精确判定**，
     /// 只有都不命中时才退回历史词汇的子串启发式。
     /// 这与我方铁律一致：`scripts/check-layer-deps.sh` 能做的绝不在别处重造，
     /// 而这里做的是它做不了的"文件级归类计数"。
@@ -542,7 +542,7 @@ impl SelfReviewGate {
     ///    历史词汇 = **四套层词汇的来源**。归一即删除。
     ///
     /// ⇒ 现在只按 `crate::<层目录名>::` 精确匹配。
-    /// ⛔ 代价（诚实记下）：跨层引用的**子模块路径**（如
+    /// 代价（诚实记下）：跨层引用的**子模块路径**（如
     /// `crate::l1_action::nt_core_task_dispatcher::nt_dispatcher_core::`
     /// 里的 `crate::l1_action` 仍能命中）**不依赖层目录名** ⇒ 仍能检出；
     /// 但 `crate::neotrix_core::…`（外部 crate 的重导出）**检不到** ⇒
@@ -1514,7 +1514,7 @@ fn collect_rs_files(dir: &Path) -> Vec<PathBuf> {
 
 /// 扫一个文件里的 `use crate::` 行，统计**反向**分层引用（低层引高层为逆）。
 ///
-/// ⚠️ **已知局限**（不要高估本检查）：
+/// **已知局限**（不要高估本检查）：
 /// 1. 只看 `use crate::` 开头的行 ⇒ `mod.rs` 里的 `pub use a as b`、
 ///    宏内路径、`#[path]` 全看不见。
 /// 2. 字符串字面量里的路径**也会被算进来**（门分不清字面量与真引用）。
@@ -1534,7 +1534,7 @@ fn scan_layer_file(
     for line in content.lines() {
         if line.starts_with("use crate::") {
             let target_layer = gate.detect_import_layer_pub(line);
-            // ⛔ 2026-10-07（裁定 5A 第三批）：**判据方向原本是反的**。
+            // 2026-10-07（裁定 5A 第三批）：**判据方向原本是反的**。
             //
             // 原条件 `target < source` 把「高层引低层」判成违规，例如
             // `l2_perception/error_conversions.rs` 引 `l0_substrate::nt_core_error`
@@ -1545,7 +1545,7 @@ fn scan_layer_file(
             // ⇒ 合法方向是 source<target（引更高层）；本仓的真违规形态是
             //   **源层号小、目标层号大却跨层跳跃**（如 L1→L5 的 S1/S2 类）。
             //
-            // ⛔ 但**本检查只能发现「反向」，无法发现「跨层跳跃」** ——
+            // 但**本检查只能发现「反向」，无法发现「跨层跳跃」** ——
             //   源层与目标层的层距（|src−tgt| > 1）才是真正的判据，而
             //   `ArchLayer` 的历史映射把 embodiment→memory、emotion→cognition
             //   压成了相邻层，使层距不可靠。

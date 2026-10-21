@@ -18,7 +18,7 @@
 #   (b) 声称 `Executable` 的 id ⇒ **必须真的**在 `tree_dispatch.rs` 里注册
 #   (c) 声称 `DeclaredOnly`/`Scaffold` 的 id ⇒ **必须不在**派发实现表里
 #
-# ⛔ **不做**的事：不判定「Scaffold 到底实现了几成」—— 那是人工裁决，
+# **不做**的事：不判定「Scaffold 到底实现了几成」—— 那是人工裁决，
 #    门去猜就等于发明。门只对账「声称 vs 事实」。
 #
 #   ④ (2026-10-07 新增) **未接线必须留下机器可读的阻塞记录** —— 消费
@@ -32,7 +32,7 @@
 #          插口：schema 到位 ⇒ 写路径 ⇒ 门立刻验它真的到位。**不发明 schema**。
 #      (g) 仅报告不判红：声称已变为 Executable、却仍列在阻塞表里（提示该划掉）。
 set -uo pipefail
-# ⛔ 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/，而下方
+# 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/，而下方
 #    MANIFEST/DISPATCH 是仓库根相对路径 ⇒ 与本门探针配对的任何运行方式都找不到文件。
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
 
@@ -47,7 +47,7 @@ fail=0
 
 # 预先抽出「**注册表本体**里**真正注册**的 id」：
 #  - 只取 `register_tree_dispatchers` 函数体（真正的注册处）
-#  - ⛔ 排除 `#[cfg(test)]` 块（测试里出现的 id 不是注册）
+#  - 排除 `#[cfg(test)]` 块（测试里出现的 id 不是注册）
 #  - 只认被注册进 `pairs` 数组的字面量
 REGISTERED=$(python3 - "$DISPATCH" <<'PY'
 import re, sys
@@ -109,8 +109,8 @@ n_total=0; n_exec=0
 while IFS=$'\t' read -r id kind; do
   [ -n "$id" ] || continue
   n_total=$((n_total + 1))
-  # ⛔⛔ 只认**注册表本体**里的字面量。
-  #   ⚠️ 首版 grep 整个文件 ⇒ 命中文档表格与 `未注册必须仍 None` 测试里的 id
+  # 只认**注册表本体**里的字面量。
+  #   首版 grep 整个文件 ⇒ 命中文档表格与 `未注册必须仍 None` 测试里的 id
   #   ⇒ 把「没注册」误判成「已注册」。这与 AGENTS.md R-SCAN-1b 同族：
   #   **字符串命中不构成证据**。此处由 `$REGISTERED` 预先算好（见下）。
   if printf '%s\n' "$REGISTERED" | grep -qxF "$id"; then
@@ -135,7 +135,7 @@ while IFS=$'\t' read -r id kind; do
       fi
       ;;
     Scaffold)
-      # ⚠️ 脚手架的定义就是「**已注册、能跑通、却没做实事**」
+      # 脚手架的定义就是「**已注册、能跑通、却没做实事**」
       #   ⇒ 它**必须**在派发表里。若反而不注册，那它是DeclaredOnly 而非脚手架
       #   ⇒ 说明 `executability` 字段本身填错了。
       #   （实测：我首版把 Scaffold 与 DeclaredOnly 用同一判据 ⇒ 门把**真的**脚手架
@@ -158,7 +158,7 @@ EOF
 BLOCK=".neotrix/capability-blocking.json"
 n_block=0
 if [ ! -f "$BLOCK" ]; then
-  # ⛔ fail-closed：缺表 = 判据无法执行 = 本门结构上不可能失败 ⇒ 判红
+  # fail-closed：缺表 = 判据无法执行 = 本门结构上不可能失败 ⇒ 判红
   echo "  ❌ 找不到阻塞记录 $BLOCK ⇒ 判据 (d)(e)(f) 无法执行"
   fail=1
 else

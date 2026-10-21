@@ -15,7 +15,7 @@
  * 例：
  *   node scripts/ops/nt_shot_state.mjs /tmp/s.png "#rail-bottom button"
  *
- * ⚠️ 走 HTTP 服务 dist，**不是 file://**。file:// 下 `/assets/x.css` 这类
+ * 走 HTTP 服务 dist，**不是 file://**。file:// 下 `/assets/x.css` 这类
  *    绝对路径全部 404 ⇒ 截出一张「裸 HTML」，看起来像布局崩了。
  */
 
@@ -29,8 +29,8 @@ import { neobotDistFresh } from './nt_dist_freshness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('nt_shot_state');
 
 const OUT = process.argv[2];
@@ -74,7 +74,7 @@ const CHROME = [
 if (!CHROME) { console.error("找不到 Chrome"); server.close(); process.exit(2); }
 
 /**
- * ⛔ 动态分配 CDP 端口（2026-10-09）—— 理由见 nt_check_layout.mjs 同名函数：
+ * 动态分配 CDP 端口（2026-10-09）—— 理由见 nt_check_layout.mjs 同名函数：
  * 硬编码端口会让 A 脚本连上 B 脚本的 Chrome，量出**结构上不可能出错**的结果。
  * 本仓常态是多窗口并发跑门，另有 CI matrix 并行 ⇒ 碰撞不是理论风险。
  */
@@ -148,7 +148,7 @@ try {
   await c.ready;
   await c.send("Page.enable");
   await c.send("Runtime.enable");
-  // ⛔ 「点了没反应」有两种可能：按钮没接上，或处理器抛了错。
+  // 「点了没反应」有两种可能：按钮没接上，或处理器抛了错。
   //    只看截图分不出这两者 —— 截图里两者都是「没变化」。
   //    所以把异常显式抓出来。consoleAPICalled + exceptionThrown 两条都收。
   c.on("Runtime.exceptionThrown", (p) => {
@@ -167,7 +167,7 @@ try {
   // 等首屏与模块加载完
   await sleep(1800);
 
-  // 逐个点。⛔ 用**真实 click 事件**而不是直接调函数 ——
+  // 逐个点。用**真实 click 事件**而不是直接调函数 ——
   //    直接调函数会绕过事件监听器，截出来的图「像是点开了」，
   //    而按钮其实没接上 click。那是又一次「以为验过了」。
   for (const sel of SELECTORS) {
@@ -188,7 +188,7 @@ try {
     await sleep(500);
   }
 
-  // ⛔ 必须显式设 viewport。`--window-size` 在 headless=new 下**不保证**
+  // 必须显式设 viewport。`--window-size` 在 headless=new 下**不保证**
   //    作用到 Page.captureScreenshot —— 实测请求 1280x820 拿到的是 756x413，
   //    于是截出来的「设置面板」只有半屏，右侧整块空白，
   //    看起来像面板没打开/没布局。**先量再信**：不设就量不准。

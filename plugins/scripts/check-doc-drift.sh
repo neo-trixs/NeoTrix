@@ -24,7 +24,7 @@
 #   - `--strict` 只拦**新增**
 #   - 修好一个就 `--update-baseline` 棘轮下降
 #
-# ⛔ **绝不要为了让门变绿而调大 baseline。** 那是把症状变成谎言。
+# **绝不要为了让门变绿而调大 baseline。** 那是把症状变成谎言。
 #    参照 N-1（2026-09-29 拆掉的 5 个恒红幻影门）。
 #
 # 用法：
@@ -39,9 +39,9 @@
 # 一份被删/被改名的文档会让下一个 agent 拿着死链去查。
 #
 # 扫法：抽根文档正文里的仓库内路径（`docs/…` `scripts/…` `.neotrix/…` 等），
-# 逐个 `-e` 验证存在。⛔ 不扫 http(s) 链接（本门无网络）。
+# 逐个 `-e` 验证存在。不扫 http(s) 链接（本门无网络）。
 #
-# ⚠️ **两种提及必须区分**（2026-09-29 实测踩到）：
+# **两种提及必须区分**（2026-09-29 实测踩到）：
 #   · 「指示去读」—— 路径该存在，不存在 = 坏链 ⇒ 报。
 #   · 「告知已删」—— 路径**故意**不存在。`TODO.yml` 的「已废止」清单、
 #     `RUST-STANDANCES.md` 的「已完全删除」记录、`CONTRIBUTING.md` 对一条
@@ -56,7 +56,7 @@ set -uo pipefail
 
 SRC="neotrix-core/src"
 BASELINE="plugins/scripts/doc-drift-baseline.txt"
-# ⭐⭐⭐ **第二个账本**（2026-10-06 修门）：`BASELINE` 存的是**死链**条目
+# **第二个账本**（2026-10-06 修门）：`BASELINE` 存的是**死链**条目
 #   （形如 `|docs/xxx.md:12`），而上面的 `$CUR` 装的是**缺 module doc 的文件路径**
 #   （形如 `neotrix-core/src/....rs`）。
 #   两种格式塞进同一个文件 ⇒ `comm -23` **必然全部不匹配**
@@ -65,7 +65,7 @@ BASELINE="plugins/scripts/doc-drift-baseline.txt"
 #   会把文件路径**混进**死链账本 ⇒ **污染源**。
 # ⇒ 故拆成两个账本：死链仍用 `BASELINE`，module doc 用 `MODDOC_BASE`。
 MODDOC_BASE="${MODDOC_BASE:-plugins/scripts/doc-drift-module-docs-baseline.txt}"
-# ⚠️ 扫描面此前**只有 6 份根文档** ⇒ `docs/architecture/` 下 170+ 份架构文档的
+# 扫描面此前**只有 6 份根文档** ⇒ `docs/architecture/` 下 170+ 份架构文档的
 #    死链**结构性不可见**（审计实测）。现默认纳入 `docs/architecture/**/*.md`。
 #    仍可用 ROOTDOCS=... 覆盖。
 ROOTDOCS="${ROOTDOCS:-AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.yml $(find docs/architecture -name '*.md' -not -path '*/_superseded/*' 2>/dev/null | tr '\n' ' ')}"
@@ -112,7 +112,7 @@ if [ "$UPDATE" -eq 1 ]; then
   else
     : > "$BASELINE.tmp"
   fi
-  # ⛔⛔ **不再**把 `$CUR`（module-doc 文件路径）写进死链账本：
+  # **不再**把 `$CUR`（module-doc 文件路径）写进死链账本：
   #   实测这行会把 `doc-drift-baseline.txt` 的 129 条死链记录**整体覆盖**成
   #   module-doc 路径（我实测踩到：恢复前该文件已是 125 条且死链记录全失）。
   #   ⇒ 死链账本只能由它自己的类别更新（当前无 --update 路径，改动需人工核对）。
@@ -160,7 +160,7 @@ echo "DONE(advisory)."
 # 第二类：根文档死链（2026-09-29 新增）
 # ─────────────────────────────────────────────────────────────
 LINKTMP=$(mktemp)
-# ⛔ 后缀剔除用的两个临时文件必须进 trap，否则异常路径会留垃圾
+# 后缀剔除用的两个临时文件必须进 trap，否则异常路径会留垃圾
 # （LESSONS-2026-10-08 L11 同族：临时文件生命周期＝门生命周期）。
 trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.keep" "$LINKTMP.outside" "$LINKTMP.url"' EXIT
 
@@ -168,28 +168,28 @@ trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.
 for d in $ROOTDOCS; do
   [ -f "$d" ] || { echo "root-doc-missing: $d"; continue; }
   # 抽出以已知仓库前缀开头的路径 token
-  # ⛔ 2026-10-14 修：`plugins/` 也须进前缀表，否则 `plugins/scripts/ops/X.md`
+  # 2026-10-14 修：`plugins/` 也须进前缀表，否则 `plugins/scripts/ops/X.md`
   #    （2026-10-13 迁移后的真路径）会被 `\b` 从 `/` 后重新起匹配、抽出
   #    `scripts/ops/X.md` 判死 —— **门报的死链是它自己截出来的子串**
   #    （实测 133 条 scripts/* 里绝大多数属此类，文件真存在）。
   #    判据：先取最长前缀（表序即优先级，`plugins` 在 `scripts` 之前），
   #    再从抽取结果里剔除所有「是某个已抽 token 的后缀」者。
-  # ⛔ 2026-10-15 修：**仓外绝对路径**不是仓内死链。
+  # 2026-10-15 修：**仓外绝对路径**不是仓内死链。
   #    实测 `skills/des/ui/SKILL.md` 40 条里，成批来自
   #    `/Users/neo/.agents/skills/des/ui/SKILL.md:95-96` 这类**本机家目录**
   #    引用 —— `\b` 在 `.agents/` 之后重新起匹配，抽出仓内形态的
   #    `skills/des/ui/SKILL.md`，而它在仓库里当然不存在。
   #    判据：抽出前先丢弃**该行含仓外绝对路径前缀**的匹配
   #    （`/Users/` `/home/` `/root/` `/tmp/` `/opt/` `/var/`）。
-  #    ⛔ 不用「路径存在就放过」——那会把真死链也放过（假绿）。
+  #    不用「路径存在就放过」——那会把真死链也放过（假绿）。
   rg -o '/(Users|home|root|tmp|opt|var)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
-  # ⛔ 2026-10-15 修（第六处）：**家目录形态** `~/.config/x` / `~/.neotrix/x`
+  # 2026-10-15 修（第六处）：**家目录形态** `~/.config/x` / `~/.neotrix/x`
   #    同样是仓外路径，但上一条只认**绝对**前缀（`/Users/…`）⇒ 漏掉 `~/`。
   #    实测 `~/.config/manicode/credentials.json`、`~/.config/neotrix/plugins/*.json`
   #    被剥成 `config/…` 后判成本仓死链（本仓根本没有 `config/` 目录）。
   #    判据：把 `~/` 展开成 `~/<后续段>` 收进 outside，后续剔除逻辑即可复用。
-  #    ⚠️ 字符类**必须含 `.`**：`~/.config/x` 抽出的 token 是 `config/x`
+  #    字符类**必须含 `.`**：`~/.config/x` 抽出的 token 是 `config/x`
   #    （`.` 不在 `[A-Za-z0-9_./-]` 之外的边界处被吃掉）⇒ outside 若只收
   #    `~/config/x` 就与 token 对不上，剔除失效（实测第一版没降数就是这个）。
   # 这里的 `~` 是故意写死的字面量：它是传给 rg 的**正则文本**
@@ -197,7 +197,7 @@ for d in $ROOTDOCS; do
   # shellcheck disable=SC2088
   rg -o '~/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
-  # ⛔ 2026-10-15 修（第三处门缺陷）：**URL 内部的路径不是仓内引用**。
+  # 2026-10-15 修（第三处门缺陷）：**URL 内部的路径不是仓内引用**。
   #    实测 `https://github.com/block/goose/blob/main/crates/goose-agent/src/machine.rs`
   #    被抽成 `crates/goose-agent/src/machine.rs` 判死；同理
   #    `https://docs.litellm.ai/docs/proxy/load_balancing`、
@@ -205,11 +205,11 @@ for d in $ROOTDOCS; do
   #    这些是**外部仓库/站点**的路径，本仓当然没有 ⇒ 纯假象。
   #    判据：先把每个 URL（到空白/反引号为止）整段收进 `$LINKTMP.url`，
   #    再剔除「是某个 URL 内部片段」的 token。
-  #    ⛔ 不用「域名不在本仓就跳过」——那是白名单，会随域名增减漂移；
+  #    不用「域名不在本仓就跳过」——那是白名单，会随域名增减漂移；
   #       「是否 URL 内部」是**结构判据**，不依赖外部清单。
   rg -o 'https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.url" || true
-  # ⛔ 2026-10-15 修（第七处）：**裸域名 URL**（无 scheme）同样内部含路径。
+  # 2026-10-15 修（第七处）：**裸域名 URL**（无 scheme）同样内部含路径。
   #    实测他窗 2026-10-15 新台账写 `` `code.claude.com/docs/en/hooks` ``
   #    —— 没有 `https://`，故上面那条收不到 ⇒ 抽出 `docs/en/hooks` 判死。
   #    判据（结构式，非域名白名单）：`<label>.<tld>/<至少一段路径>` 且
@@ -232,10 +232,10 @@ while IFS= read -r p; do
     case "$longer" in */"$p") drop=1; break ;; esac
   done < "$LINKTMP"
   # 存在仓外绝对路径（`/Users/.../skills/x.md`）以 `/` 相接 ⇒ $p 是它的尾部
-  # ⛔ 两种相接形态都要判（实测 `~/.config/x` 抽出的 token 是 `config/x`，
+  # 两种相接形态都要判（实测 `~/.config/x` 抽出的 token 是 `config/x`，
   #    家目录形态尾部是 `.config/x` —— 中间那个 `.` 让 `*/config/x` **不匹配**）：
   #      `*/$p`      ⇒ `/Users/neo/.config/x` 对 `config/x`
-  #      `*/.$p`     ⇒ `~/.config/x` 对 `config/x`  ✅ 家目录
+  #      `*/.$p`     ⇒ `~/.config/x` 对 `config/x`  家目录
   if [ "$drop" -eq 0 ] && [ -s "$LINKTMP.outside" ]; then
     while IFS= read -r outside; do
       case "$outside" in
@@ -259,7 +259,7 @@ mv "$LINKTMP.keep" "$LINKTMP"
 #   ① glob 前缀：  docs/sessions/handoff-<窗口>.md  被截成 docs/sessions/handoff-
 #   ② 行号引用：  core/skills/mod.rs:25 被截成 skills/mod.rs（子串）
 #   ③ 通配文档：  `LESSONS-*.md` / `docs/2-PLANS/` 这类不是具体文件
-#   ⛔ 不剔除的话门会恒红，而恒红的门比没有门更坏（它训练人忽略红色）。
+#   不剔除的话门会恒红，而恒红的门比没有门更坏（它训练人忽略红色）。
 CANDTMP=$(mktemp)
 trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$CANDTMP"' EXIT
 while IFS= read -r p; do
@@ -268,7 +268,7 @@ while IFS= read -r p; do
   #    `docs/architecture/…` —— 文档里刻意省略中段路径的**简写引用**，
   #    不是可解析路径（实测该形态命中 20+ 条，且对应文件真在仓库里）。
   #    判据：token 内含 `...`（或全角 `…`）⇒ 不是具体路径，跳过。
-  #    ⚠️ 不能改成"展开省略号去找"——那要求门猜作者省略了哪一段，
+  #    不能改成"展开省略号去找"——那要求门猜作者省略了哪一段，
   #       猜错即产生**假绿**（门说存在、实际路径写错），比红更坏。
   case "$p" in
     *...*|*…*) continue ;;
@@ -288,7 +288,7 @@ while IFS= read -r p; do
   # ④ 行号引用被截断：token 的 basename 出现在某根文档里、且**它前面还有
   #    另一段路径**（`core/skills/mod.rs:25` ⇒ 抽出 `skills/mod.rs`）。
   #    判据：从根文档反查是否有 `<某段>/<base>` 形式的更长路径命中真实文件。
-  #    ⚠️ rg 默认带 `文件:行:` 前缀，必须 --no-filename 只取内容，否则会把
+  #    rg 默认带 `文件:行:` 前缀，必须 --no-filename 只取内容，否则会把
   #    `TODO.yml:ops/nt_ipc_keys.py` 当成路径而误判（实测踩过）。
   if [ ! -e "$p" ]; then
     base="${p##*/}"
@@ -346,7 +346,7 @@ if [ -s "$LINKTMP" ]; then
       #    真实存在的路径」。但**探针注入文件按设计只在探针运行期间存在**
       #    （TODO.yml 记载的 check-silent-failure / check-unwrap 落点即如此），
       #    文档记下那个路径是在描述**注入契约**，不是在下指示。
-      #    ⛔ 判据必须窄，双条件缺一不可：
+      #    判据必须窄，双条件缺一不可：
       #       (a) 上下文提到探针/probe；(b) 路径本身形如 nt_probe_*.rs。
       #       绝不能泛化成「文件名含 probe 就跳过」—— 那会让真死链溜过去。
       #    （写成 case 的额外分支会与外层 case 的 ;; 冲突 ⇒ 提前 continue）
@@ -356,7 +356,7 @@ if [ -s "$LINKTMP" ]; then
       fi
       # ⑥ 无效串声明（2026-10-16）：分诊表里明确标为"无效串/非实体/无项目实体"
       #    的 token（如 `docs/x.com/drive/google-doc/`）——文档已声明它不是路径，
-      #    与已删家族同类（声明式免责）。⛔ 判据必须窄：仅当上下文含这些字面声明
+      #    与已删家族同类（声明式免责）。判据必须窄：仅当上下文含这些字面声明
       #    才跳过；裸提及仍判死（防"写个无效串就direction洗白真死链"）。
       #    实证：MEGA-DELTA 分诊表53行（自声明非实体）被误判，ROOTDOCS 合成夹具
       #    （goodmark＋无效串→跳过／badmark裸提及→死链）双断言通过。
@@ -388,7 +388,7 @@ if [ -s "$LINKTMP" ]; then
   rm -f "$DEADTMP" "$DEADTMP2"
 fi
 echo "root-doc deadlinks: $DEAD paths / $MENTIONS mentions  (skipped $SKIPPED intentional '已删' mentions; scanned $(grep -c . "$LINKTMP" 2>/dev/null || true) path refs across: $ROOTDOCS)"
-# ⛔ 2026-10-15 补口径说明：上面那行报的是 **DEAD（棘轮账本口径，不含 known）**，
+# 2026-10-15 补口径说明：上面那行报的是 **DEAD（棘轮账本口径，不含 known）**，
 #    但本门**实际输出** `known + DEAD` 条死链行。实测两者不等（142 行 vs 90）
 #    ⇒ 人看输出行数会以为比账本多 52 条，从而误判"我又欠了 52"。
 #    两个数都是对的，只是口径不同：known = 已在 doc-drift-baseline.txt 里

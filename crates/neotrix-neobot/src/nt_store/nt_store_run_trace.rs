@@ -37,7 +37,7 @@ pub struct RunStoreRow {
 
 /// 主表 8 列：6 个字段 + 2 个相关子查询。
 ///
-/// ⚠️ 步数用**相关子查询**而非 `LEFT JOIN + GROUP BY`：后者在
+/// 步数用**相关子查询**而非 `LEFT JOIN + GROUP BY`：后者在
 /// 「任务存在但零 step」时会把任务行本身聚成 NULL 组而丢失，
 /// 而那正是「刚建还没跑」的真实状态（`pending` 轮次必须出现在轨迹页）。
 const RUN_COLS: &str = "t.id,t.title,t.status,t.created_at,t.updated_at,t.error,\
@@ -90,7 +90,7 @@ impl NeobotStore {
 
     /// 取单轮轨迹行（`None` = 这一轮不存在）。
     ///
-    /// ⛔ 与 `get_task`（`nt_store_routines.rs:245`）**故意不同**：
+    /// 与 `get_task`（`nt_store_routines.rs:245`）**故意不同**：
     ///   那个遇到认不出的状态返回 `Err`，这个**原样透传**。
     ///   域层据此区分「不存在」与「存在但状态是新的」，两者都不是「空轨迹页」。
     pub fn get_run_row(&self, task_id: &str) -> Result<Option<RunStoreRow>, NtBotError> {
@@ -134,7 +134,7 @@ mod tests {
     fn unknown_status_is_kept_not_dropped() {
         let store = NeobotStore::open(":memory:").expect("open");
         seed(&store, "a", Some("c1"), "2026-10-07T00:00:00Z");
-        // ⛔ 直接写库绕过 `TaskStatus`：模拟「新加状态忘了同步 parse」。
+        // 直接写库绕过 `TaskStatus`：模拟「新加状态忘了同步 parse」。
         //    此时 `list_convo_tasks` 会静默丢行（nt_types.rs:117 记过这个坑），
         //    而本读口必须**原样透传**。
         //    `conn` 是 `nt_store` 的私有字段，但本测试住在它的子模块里 ⇒ 可访问。
@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn zero_step_task_is_still_listed() {
-        // ⛔ 这行正是「相关子查询而非 LEFT JOIN+GROUP BY」保住的：
+        // 这行正是「相关子查询而非 LEFT JOIN+GROUP BY」保住的：
         //    「刚建还没跑」的任务必须出现（status=pending）。
         let store = NeobotStore::open(":memory:").expect("open");
         seed(&store, "a", Some("c1"), "2026-10-07T00:00:00Z");

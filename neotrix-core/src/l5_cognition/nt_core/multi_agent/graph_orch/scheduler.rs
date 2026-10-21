@@ -63,7 +63,7 @@ impl DagScheduler {
             let max_pred_depth = dag
                 .incoming_edges(id)
                 .iter()
-                // ⚠️ 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
+                // 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
                 // 原代码只认 `Sequential` 边 ⇒ **Parallel 依赖边被忽略**。
                 // 而 `EdgeType::Parallel` 的自述是「both branches execute
                 // concurrently」—— 说的是**b 与 c 相互并发**，
@@ -99,7 +99,7 @@ impl DagScheduler {
 
         for turn in 0..=max_turn {
             if let Some(nodes) = turns.get(&turn) {
-                // ⚠️ 2026-10-02 修正（E0277 ×2）：`nodes: &Vec<&str>`，
+                // 2026-10-02 修正（E0277 ×2）：`nodes: &Vec<&str>`，
                 // `for x in nodes` 已得 `&&str`，原代码再剥一层写成 `for &&node_id`
                 // ⇒ 局部变量成了 `str`（unsized）⇒ 两条错误。
                 // 改为只迭代一层，`node_id` 为 `&str`，正好满足 `impl Into<String>`。
@@ -150,7 +150,7 @@ impl DagScheduler {
 
 #[cfg(test)]
 mod tests {
-    // ⚠️ 2026-10-02 修正：漏了 `DagEdge` —— 同文件测试里 8 处 `DagEdge::new(..)`
+    // 2026-10-02 修正：漏了 `DagEdge` —— 同文件测试里 8 处 `DagEdge::new(..)`
     // 全部无法解析。`optimizer.rs` 的同类导入本就含 DagEdge，`dag.rs` 靠 `use super::*`
     // 拿到 ⇒ **只有本处漏了**。这正是「孤儿测试从未编译」的直接后果：
     // 编译错误从未被任何人看见。

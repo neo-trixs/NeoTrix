@@ -128,7 +128,7 @@ pub struct Backend {
     pub weight: u32,
     /// **2026-10-03 新增（D4）**：门控此后端所需的凭据来源。
     ///
-    /// ⛔ **此前 `requires_auth` 是个死字段**：被设置、被序列化，但**从未被读**。
+    /// **此前 `requires_auth` 是个死字段**：被设置、被序列化，但**从未被读**。
     ///    后果是「装了 CLI 但没登录」的渠道会被选为 `active_backend`，
     ///    直到真正取数据时才失败 —— 而失败点在数据面而非探测面，
     ///    doctor 报告此时显示一片绿。Agent-Reach 的原始判据说得很直白：
@@ -157,7 +157,7 @@ pub enum Credential {
 impl Credential {
     /// 检查凭据是否就绪。
     ///
-    /// ⛔ 只回答「在不在」，绝不返回凭据本身 —— 否则 doctor 的输出
+    /// 只回答「在不在」，绝不返回凭据本身 —— 否则 doctor 的输出
     /// 会把 token 写进终端与 CI 日志。
     pub fn is_satisfied(&self) -> bool {
         match self {
@@ -298,14 +298,14 @@ impl Channel {
     ///
     /// # 2026-10-03：改为查表，不再 `match` 穷举
     ///
-    /// ⛔ **原实现是 `match self.platform { … }` 穷举 6 个变体**，
+    /// **原实现是 `match self.platform { … }` 穷举 6 个变体**，
     /// 这让「加平台不用改代码」只做到一半：经
     /// [`crate::l2_perception::nt_world::social_access::nt_login::LoginRegistry::register`]
     /// 加进来的新平台（走 `SocialPlatform::Other`）在此**没有分支**，
     /// 只能落到 `Other(ref name) => url.contains(name)` 的裸 contains ——
     /// 而裸 contains 会把 `https://phishing-x.com/` 认领成 `x.com`。
     ///
-    /// # ⚠️ 渠道名与目录 id 不一致（自测抓到）
+    /// # 渠道名与目录 id 不一致（自测抓到）
     ///
     /// 渠道名是 `"twitter"`（CLI 与 opencli/bird 后端参数都按这个名字），
     /// 而目录 id 是 `"x"`（登录/cookie 路径按这个）。二者**不能**强行统一：
@@ -327,7 +327,7 @@ impl Channel {
     /// 这里显式列出映射，而不是靠字符串相等隐式假设。
     fn catalog_ids(&self) -> Vec<String> {
         match self.platform {
-            // ⚠️ `twitter.com` 与 `x.com` 都归 x；渠道名保持历史值
+            // `twitter.com` 与 `x.com` 都归 x；渠道名保持历史值
             SocialPlatform::Twitter => vec!["x".to_string()],
             SocialPlatform::Reddit => vec!["reddit".to_string()],
             SocialPlatform::Instagram => vec!["instagram".to_string()],
@@ -507,7 +507,7 @@ pub fn default_channels() -> ChannelRegistry {
                 })
                 .with_weight(100),
             Backend::new("bird", "bird")
-                // ⛔ 不再用 `--version`（bird 无此 flag）—— 见上
+                // 不再用 `--version`（bird 无此 flag）—— 见上
                 .with_args(vec!["check".into()])
                 .with_credential(Credential::BrowserSession {
                     hint: "log in to x.com in Chrome or Safari (bird reads auth_token/ct0 from there)"
@@ -666,7 +666,7 @@ fn now_ts() -> u64 {
 /// Probe a single backend command
 ///
 /// 委托给 [`super::probe::probe_command_with_timeout`]。
-/// ⛔ **2026-10-03**：此处原有第二份**独立**探测实现（`Command::output()`，
+/// **2026-10-03**：此处原有第二份**独立**探测实现（`Command::output()`，
 /// 无超时、无登录墙判别），与 `probe.rs` 的 `probe_command` 重复且行为不一致。
 /// 两份实现在本次修复前都不带真超时 —— `backend.probe_timeout` 从未被读。
 /// 现统一到单一实现，避免「改了一处忘了另一处」。

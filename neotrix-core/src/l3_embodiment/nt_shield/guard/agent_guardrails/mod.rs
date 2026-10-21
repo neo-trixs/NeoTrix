@@ -17,7 +17,7 @@ pub mod policy_engine;
 pub use input_validator::{InputValidator, InputValidationResult, InputViolation};
 pub use output_validator::{OutputValidator, OutputValidationResult, OutputViolation};
 pub use policy_engine::{HitlRequest, GuardrailVerdict, PolicyConfig, PolicyEngine, ViolationSeverity};
-// ⛔ 曾误加 `pub use policy_engine::{GuardrailContext, GuardrailResult};` ——
+// 曾误加 `pub use policy_engine::{GuardrailContext, GuardrailResult};` ——
 //   **它们定义在本文件**（`mod.rs`），而 `policy_engine.rs:40` 是反过来
 //   `use super::{…}` 拿它们的 ⇒ 从 `policy_engine` re-export 触发 E0603
 //   「private struct import」。本文件的 `pub struct` 本身就是对外路径，无需再导。
@@ -36,7 +36,7 @@ pub struct GuardrailViolation {
 }
 
 /// Guardrail categories — maps to compliance domains.
-// ⛔ **不能 derive Copy**：本枚举含 `Custom(String)` 变体（`mod.rs:44`），
+// **不能 derive Copy**：本枚举含 `Custom(String)` 变体（`mod.rs:44`），
 //   `String: Copy` 不成立 ⇒ E0277。这是本目录「从未编译」的第一处硬错误。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GuardrailCategory {
@@ -95,7 +95,7 @@ impl Default for PolicyConfig {
                 // 云厂商 / GitHub / Slack / OpenAI 的**真实形态**。这些靠**值的
                 //   前缀**识别，因为键名可任意而值前缀不能。
                 //
-                // ⛔ 前一版把键名写成
+                // 前一版把键名写成
                 //   `(api[_-]?key|secret|access)[_-]?(?:[a-z0-9]+[_-]?)*key…`
                 //   —— 尾部 `key` 是**强制**的，而 `api[_-]?key` 分支已把 `key` 吃掉
                 //   ⇒ 永远配不上。**实测（独立 crate 跑真实输入）三条全漏**：
@@ -103,7 +103,7 @@ impl Default for PolicyConfig {
                 //   且那 7 条里**根本没有** `password` 分支。
                 // ⇒ 现在是「前缀词 + 任意尾巴」，实测 12/12 预期全中。
                 //
-                // ⚠️ 键名族这几条**刻意不加 `\b`**：实测 `\b(api[_-]?key|…)` 会让
+                // 键名族这几条**刻意不加 `\b`**：实测 `\b(api[_-]?key|…)` 会让
                 //   `AWS_SECRET_ACCESS_KEY` 失败（`SECRET` 前是 `_`，属 word char，
                 //   无词边界）。下面按**值前缀**识别的几条才用 `\b`。
                 r"\bAKIA[0-9A-Z]{16}\b".to_string(),

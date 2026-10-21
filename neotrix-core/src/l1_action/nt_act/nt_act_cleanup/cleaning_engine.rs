@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn test_refuses_outside_allowlist() {
-        // ⛔ 2026-10-19：原用 `TempDir::new()` 当 home —— Linux 上它落在
+        // 2026-10-19：原用 `TempDir::new()` 当 home —— Linux 上它落在
         // `/tmp`，而 `/tmp` 是 `locations::allowed_roots` 的**系统侧白名单**
         // （按设计可整树删）⇒ 引擎「正确」删了 `home/Documents/secret.txt`，
         // 测试却断言拒绝 ⇒ CI ubuntu 恒红；macOS 的 TempDir 在 `/var/folders`

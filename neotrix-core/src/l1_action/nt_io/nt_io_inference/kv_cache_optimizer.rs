@@ -316,7 +316,7 @@ pub struct _KvCacheCompressor {
     pub quant_bits: u8,
     /// Sparsity threshold: attention heads with variance below this are zeroed
     ///
-    /// ⛔ 2026-10-03 由 `pub` 收为**私有**。依据（实测，非推断）：
+    /// 2026-10-03 由 `pub` 收为**私有**。依据（实测，非推断）：
     /// 全仓 `rg -ln 'sparsity_threshold'` 只命中**本文件** ⇒ **零外部读者、
     /// 零外部写入**。三个构造器分别给 `0.01` / `0.01` / `0.05`，**均 > 0**。
     /// 收窄的真实收益不是"风格"，而是**堵死一条可绕过守卫的写入路径**：

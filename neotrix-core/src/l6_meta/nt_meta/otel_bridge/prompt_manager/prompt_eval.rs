@@ -66,7 +66,7 @@ mod tests {
     use super::*;
     use crate::l6_meta::nt_meta::otel_bridge::prompt_manager::prompt_version::PromptVersion;
 
-    /// ⚠️ 2026-09-30 修正：本辅助函数原签名是 `make_prompt(id, template)`，
+    /// 2026-09-30 修正：本辅助函数原签名是 `make_prompt(id, template)`，
     /// 并把首参传给 `PromptVersion::new` 的 **`id`** 位。
     /// 但 `register` 是按 **`name`** 建索引的（`self.prompts.entry(prompt.name…)`），
     /// 而测试又用 `eval.evaluate(&reg, "p1", …)` 按 **`"p1"`** 取

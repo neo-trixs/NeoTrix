@@ -102,7 +102,7 @@ pub fn search_fts(
     })?;
 
     // 标题加权后按 (FtsTitle > FtsContent, score) 重排:
-    // ⚠️ 不能用 score 降序 — rank 是 FTS5 负值, 大文档(原书全文) rank 极负,
+    // 不能用 score 降序 — rank 是 FTS5 负值, 大文档(原书全文) rank 极负,
     // 标题加权 +1.0 不足以抵消 (-11 vs -0.01), 会把原书压到引用书后面。
     // 正确排序键: 先精确标题命中(原书), 再按 score。
     let title_pri = |r: &SearchResult| -> u8 {
@@ -428,10 +428,10 @@ pub fn hybrid_search(
     } else if ranklists.is_empty() {
         Vec::new()
     } else {
-        // ⚠️ 原为 `.next().expect("non-empty ranklists")`。
+        // 原为 `.next().expect("non-empty ranklists")`。
         // 上面的分支已保证 `!ranklists.is_empty()` ⇒ expect **纯冗余**。
         // ⇒ 用 `into_iter().next().unwrap_or_default()`：`Vec` 的 Default 即空 Vec，
-        //   语义与「无结果」一致，⛔ 无 panic。
+        //   语义与「无结果」一致，无 panic。
         ranklists.into_iter().next().unwrap_or_default()
     };
 

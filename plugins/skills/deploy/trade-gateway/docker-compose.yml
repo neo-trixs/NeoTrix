@@ -14,7 +14,7 @@
 #   2. docker compose -f plugins/skills/deploy/trade-gateway/docker-compose.yml up -d --build
 #   3. curl http://localhost:8080/health  # {"ok":true}
 #
-# ⛔ 未在本机实跑（无 docker，2026-10-16）。首跑者先 `docker compose config`
+# 未在本机实跑（无 docker，2026-10-16）。首跑者先 `docker compose config`
 # 验证渲染，再 up，并把结果贴进 README 首构建记录。
 
 name: neotrix-trade
@@ -45,7 +45,7 @@ services:
       - trade_data:/data
     networks:
       - trade_net
-    # ⛔ 刻意无 healthcheck：slim 镜像无 curl/wget，`--help` 探针只能证明
+    # 刻意无 healthcheck：slim 镜像无 curl/wget，`--help` 探针只能证明
     # 二进制存在、证明不了在服务。就绪判据 = 宿主机 `curl /health`（见 README）。
 
   worker:

@@ -21,7 +21,7 @@ set -u
 
 REPO=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ERROR: 非 git 仓库"; exit 1; }
 # prune-one：定向回收子命令（2026-10-18 增）——委托 nt_worktree_prune_one.sh。
-# ⚠️ $0 解析必须在 cd "$REPO" 之前（相对路径调用时 cd 后 dirname 会错位）。
+# $0 解析必须在 cd "$REPO" 之前（相对路径调用时 cd 后 dirname 会错位）。
 if [ "${1:-check}" = "prune-one" ]; then
   _sd=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
   shift
@@ -37,7 +37,7 @@ SALVAGE_ROOT=${NT_WT_SALVAGE:-$REPO/.neotrix/worktree-salvage}
 say() { echo "$@"; }
 hr() { say "------------------------------------------------------------"; }
 
-# ⛔⛔ **主树必须取 `git worktree list` 的第一个条目**，不能靠
+# **主树必须取 `git worktree list` 的第一个条目**，不能靠
 #   `REPO=$(git rev-parse --show-toplevel)` + `grep -v "^$REPO$"`。
 #   旧写法有个**潜伏危险**：`--show-toplevel` **依赖 cwd** ——
 #   在某个 worktree 里调用本脚本时，REPO 变成**那个 worktree**，
@@ -81,14 +81,14 @@ $line
 EOF
         say "$p | $h | $br | $dirty | ${mb}M | ${tmb}M | $act"
         tot_mb=$((tot_mb + mb)); tot_tmb=$((tot_tmb + tmb))
-        # ⛔ 记**具体路径**：原实现只报个数 ⇒ 门说「2 个 worktree 脏」，
+        # 记**具体路径**：原实现只报个数 ⇒ 门说「2 个 worktree 脏」，
         #   要定位是哪两个**只能手工重跑一遍**（本次实测：确实只能手工）。
         [ "$dirty" != "0" ] && { n_dirty=$((n_dirty + 1)); dirty_paths="$dirty_paths $p"; }
         [ "$act" = "YES" ] && n_active=$((n_active + 1))
     done
 
-    # ⭐ 主树**只报告、不阻断**。
-    # ⛔ 刻意**不**把它计入 n_dirty / tot_tmb：实测主树有 13 处未提交
+    # 主树**只报告、不阻断**。
+    # 刻意**不**把它计入 n_dirty / tot_tmb：实测主树有 13 处未提交
     #   与 ~164GB target ⇒ 若纳入，退出码会**永久**是 4/3，
     #   而 `.githooks/pre-push` 会在**几乎每一次 push** 上硬失败。
     #   ⇒ 那是把一个诊断改进变成流程阻断，超出「让门更可观测」的范围，
@@ -132,8 +132,8 @@ EOF
         fi
     fi
 
-    # ⭐⭐ 退出码：**两条判据都报完再定，且「脏」优先于「体积」**。
-    # ⛔⛔ 旧实现是 `体积 ⇒ exit 3` **先命中并 return**，于是脏判据的
+    # 退出码：**两条判据都报完再定，且「脏」优先于「体积」**。
+    # 旧实现是 `体积 ⇒ exit 3` **先命中并 return**，于是脏判据的
     #   `exit 4` **永远到不了** ⇒ 退出码**只反映体积**。
     #   实测这不是理论问题：2 个脏 worktree、6 处未提交改动时 rc=3，
     #   而 `.githooks/pre-push` 的 `case` 里 `3)` 只打印建议、`LEAK=0`
@@ -147,7 +147,7 @@ EOF
 }
 
 cmd_clean() {
-    # ⚠️ 派发器是 `cmd_clean "${2:-}"` —— flag 已被传成**函数内的 $1**（同 prune）。
+    # 派发器是 `cmd_clean "${2:-}"` —— flag 已被传成**函数内的 $1**（同 prune）。
     DRY=${1:-}   # set -u 下必须显式兜底
     if [ "$DRY" = "--dry-run" ]; then
         say "[worktree-gate] mode=clean --dry-run —— 只报告删什么，不删（T3MP3ST 熔炼）"
@@ -234,7 +234,7 @@ salvage_one() {
 }
 
 cmd_prune() {
-    # ⚠️ 派发器是 `cmd_prune "${2:-}"` —— flag 已被传成**函数内的 $1**。
+    # 派发器是 `cmd_prune "${2:-}"` —— flag 已被传成**函数内的 $1**。
     #    原先这里读 $2（函数内不存在）⇒ FORCE 恒空 ⇒ `prune --force` 静默空转，
     #    永远走不到 `git worktree remove`。文档化的 --force 实际从来没生效过。
     #    2026-09-29 修复：改读 $1。改前请用 `prune` 输出核对 mode 行是否含 `--force`。
@@ -246,7 +246,7 @@ cmd_prune() {
         _dirty=$(git -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
         _merged=$(git branch -a --contains "$_h" 2>/dev/null | wc -l | tr -d ' ')
         # 判据三：近 3h 有 .rs 改动 ⇒ 他窗在用，放弃（R-DISK-7）
-        # ⚠️ 2026-09-29 修正判据顺序：该判据原为**首道**，但它是个 mtime 启发式，
+        # 2026-09-29 修正判据顺序：该判据原为**首道**，但它是个 mtime 启发式，
         #    无法区分「他窗正在写」与「我自己刚做完」——`git merge`/checkout 会刷新
         #    全树 .rs 的 mtime，于是自己刚收工的干净 worktree 也被判成他窗在用，
         #    永远清不掉（本会话实测：merge-test 与 integrate 均被误拦）。
@@ -308,7 +308,7 @@ cmd_selftest() {
     }
     _assert_not() {
         _label=$1; shift
-        # ⛔ 必须用 ${_label} 花括号式：macOS /bin/sh 是 bash 3.2，
+        # 必须用 ${_label} 花括号式：macOS /bin/sh 是 bash 3.2，
         #   `set -u` 下 `$var` 紧跟全角字符会被解析进变量名（如 `$_label（`
         #   读成 `label（` ⇒ unbound crash；2026-10-16 变异探针实锤——绿跑从未
         #   走进此分支，bug 潜伏，mutant 一跑即炸。

@@ -151,7 +151,7 @@ pub fn is_fixed(combo: &str) -> bool {
 
 /// 规范化组合串：去空白＋小写。`"Ctrl+X"`、`" ctrl+x "`、`"CTRL+X"` 全得 `"ctrl+x"`。
 ///
-/// ⚠️ 只做大小写/空白规范化，**不做**修饰键重排（如 `x+ctrl` 不认）。
+/// 只做大小写/空白规范化，**不做**修饰键重排（如 `x+ctrl` 不认）。
 /// 上游两种写法（`ctrl+x` 与 `Ctrl+X`）都收敛到同一键 —— 这就是本函数的全部职责。
 pub fn normalize(combo: &str) -> String {
     combo.trim().to_ascii_lowercase()
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn action_label_round_trip() {
-        // ★ 标签↔动作双射（防加动作漏映射；config 面与 CLI 面共用 from_label）。
+        // 标签↔动作双射（防加动作漏映射；config 面与 CLI 面共用 from_label）。
         for a in Action::all() {
             assert_eq!(Action::from_label(a.label()), Some(*a), "{:?}", a.label());
         }
@@ -438,7 +438,7 @@ mod tests {
 
     #[test]
     fn leader_refuses_fixed_ctrl_x() {
-        // ★ dsh 已发 Ctrl+X（停后台）优先：leader 不得占用（变异探针：去固定即红）
+        // dsh 已发 Ctrl+X（停后台）优先：leader 不得占用（变异探针：去固定即红）
         let mut map = Keymap::defaults();
         match map.set_leader(Some("ctrl+x")) {
             Err(RemapError::FixedKey { combo }) => assert_eq!(combo, "ctrl+x"),
@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn keymap_help_line_tracks_remap() {
-        // ★ B11 显示接线证明：改键即时反映在 help 行（删消费即红，见 TUI 侧）
+        // B11 显示接线证明：改键即时反映在 help 行（删消费即红，见 TUI 侧）
         let map = Keymap::defaults();
         let line = keymap_help_line(&map);
         assert!(line.contains("paste=ctrl+v"), "got: {line}");

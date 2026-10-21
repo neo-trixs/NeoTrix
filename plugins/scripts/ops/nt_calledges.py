@@ -42,7 +42,7 @@ TY = re.compile(r'ty: FnDef\(DefId\(\d+:\d+ ~ ([^)]+)\)')
 OWN = re.compile(r'HirId\(DefId\(\d+:\d+ ~ ([^)]+)\)')
 SPAN = re.compile(r'fn_span: (\S+)')
 
-# ⚠️ **`kind` 恒为 `call` —— 这是实测结论，不是简化**（2026-09-30）：
+# **`kind` 恒为 `call` —— 这是实测结论，不是简化**（2026-09-30）：
 #   在 251 MB THIR 上 `MethodCall` 出现 **0 次**；方法调用在 THIR 里就是
 #   `Call {`，其"方法性"已编码在目标 DefId 路径里
 #   （如 `core::fmt::{impl#12}::write_str` —— impl 块就是接收者类型）。

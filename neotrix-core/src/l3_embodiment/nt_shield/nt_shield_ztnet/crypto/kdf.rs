@@ -8,8 +8,8 @@
 use blake2::{Blake2s256, Digest};
 
 /// HKDF-BLAKE2s 输出长度 (32 bytes)
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const HKDF_OUTPUT_LEN: usize = 32;
 
 /// HKDF-BLAKE2s 密钥派生
@@ -63,7 +63,7 @@ pub fn hkdf_blake2s(
 ///
 /// `ikm = 0 || kem_output` 或 `ikm = chaining_key`
 /// 输出: (tag, key1, key2)
-/// ⚠️ 本函数**当前零调用方**（全仓仅自身测试引用），且语义不符合 Noise 规范的
+/// 本函数**当前零调用方**（全仓仅自身测试引用），且语义不符合 Noise 规范的
 /// `HKDF(ck, ikm, 3)`（Noise 的三路是「一次 temp + 连续 HMAC」，不是三次独立 Extract+Expand）。
 /// 保留仅为不扩大本次改动面；**新代码不要用它** —— 噪声握手直接用 `hmac_blake2s` 手写
 /// 规范展开（见 `noise_handshake::mix_key_and_hash`）。
@@ -91,7 +91,7 @@ pub fn hkdf_blake2s_3(
 ///
 /// 用途：Noise 规范的 `HKDF(k, n, outputs)` 底层原语
 /// （`temp = HMAC(k, n)`，`out_i = HMAC(temp, …)`）。
-/// **为什么手写而非用 `hmac` crate**：⚠️ 此前此处写的是「digest 0.9/0.10 双版本并存
+/// **为什么手写而非用 `hmac` crate**：此前此处写的是「digest 0.9/0.10 双版本并存
 /// ⇒ `Hmac<Blake2s256>` 报 `BufferKind Eager/Lazy`（实测）」——**该结论是错的**。
 /// 依据 Cargo.lock：`hmac 0.12.1` → `digest 0.10.7`，`blake2 0.10.6` → `digest 0.10.7`，
 /// **两者同版本**；树里的 `digest 0.9.0` 只来自 `curve25519-dalek` / `sha2`，与 blake2 无关。
@@ -131,7 +131,7 @@ pub fn hmac_blake2s(key: &[u8], msg: &[u8]) -> [u8; 32] {
 }
 
 /// HKDF Extract：`PRK = HMAC-Hash(salt, IKM)`（RFC 5869 §2.2）。
-/// ⚠️ 初版写成 `HASH(salt || IKM)`，**不符合 RFC 5869**（漏了 HMAC 构造）。
+/// 初版写成 `HASH(salt || IKM)`，**不符合 RFC 5869**（漏了 HMAC 构造）。
 /// 该函数此前是死代码，故缺陷潜伏未爆；现已修正。
 /// 注：Noise 规范**不走** Extract（`HKDF(ck, ikm, n)` 是自定义展开），
 /// 故此修正不影响 `noise_handshake` —— 那边直接用 `hmac_blake2s`。

@@ -1,4 +1,4 @@
-//! ⛔ **roadmap T1-1 已复核并改为「不归并」**（2026-10-07）。
+//! **roadmap T1-1 已复核并改为「不归并」**（2026-10-07）。
 //!
 //! 本类型**不用原子量**（裸 `CircuitState` + `u32` 字段，方法收 `&mut self`），
 //! 与正典 `shared_types.rs` 签名模型相同，但**独有** `success_threshold` 字段

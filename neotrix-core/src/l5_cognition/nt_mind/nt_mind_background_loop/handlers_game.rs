@@ -59,7 +59,7 @@ mod tests {
         for _ in 0..10 {
             let r = loop_.tick();
             if r.constellation_advanced {
-                // ⚠️ `report.constellation` 是**本轮所玩**的星位；推进发生在其**之后**，
+                // `report.constellation` 是**本轮所玩**的星位；推进发生在其**之后**，
                 //   所以进阶那一轮报告里它仍是旧值 —— 判据必须看**状态**。
                 assert_eq!(r.constellation, loop_.state().current_constellation - 1);
                 assert!(loop_.state().current_constellation > start);
@@ -75,7 +75,7 @@ mod tests {
         let mut loop_ = new_loop();
         let reports = loop_.run_ticks(3);
         assert_eq!(reports.len(), 3);
-        // ⭐ tick 必须单调递增 —— 这是渲染层「响应带单调序号」纪律的同源要求。
+        // tick 必须单调递增 —— 这是渲染层「响应带单调序号」纪律的同源要求。
         for w in reports.windows(2) {
             assert!(w[1].tick > w[0].tick, "tick 必须在多次 tick 间单调递增");
         }
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn test_games_are_the_canonical_ones() {
-        // ⭐ 回归护栏：constellation 0/1/2 必须落到**正式游戏实现**上，
+        // 回归护栏：constellation 0/1/2 必须落到**正式游戏实现**上，
         // 而不是被删掉的内联副本。
         let loop_ = new_loop();
         assert_eq!(GameEvolutionLoop::game_name(0), "HexTicTacToe");

@@ -19,10 +19,10 @@
 #
 # ## 接线
 #   Makefile: `make wt-clean` / `make wt-clean-dry`
-#   git hook: post-checkout 时自动调 --drun-run（⛔ 不接 --strict，
+#   git hook: post-checkout 时自动调 --drun-run（不接 --strict，
 #      checkout 新分支后旧 worktree 的 HEAD 可能短暂"未 merge"）
 #
-# ⛔ 本脚本唯一写入面是 `git worktree remove`，不碰主 target/、不碰任何其他文件。
+# 本脚本唯一写入面是 `git worktree remove`，不碰主 target/、不碰任何其他文件。
 
 set -uo pipefail
 

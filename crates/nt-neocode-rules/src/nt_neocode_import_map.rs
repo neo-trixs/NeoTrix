@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn reimport_same_is_idempotent() {
-        // ★ 幂等重放：同样的登记再来一次，无事发生
+        // 幂等重放：同样的登记再来一次，无事发生
         let mut m = ImportMap::new();
         assert_eq!(m.record(src("a"), "store-1"), RecordOutcome::Recorded);
         assert_eq!(m.record(src("a"), "store-1"), RecordOutcome::AlreadyMapped);
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn conflict_keeps_first() {
-        // ★ 同一 source 配不同 store-ID ⇒ 保留首次，并如实返回
+        // 同一 source 配不同 store-ID ⇒ 保留首次，并如实返回
         let mut m = ImportMap::new();
         assert_eq!(m.record(src("a"), "store-1"), RecordOutcome::Recorded);
         match m.record(src("a"), "store-2") {

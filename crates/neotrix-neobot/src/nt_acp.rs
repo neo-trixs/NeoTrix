@@ -7,7 +7,7 @@
 //! 在飞轮次不受影响）/ `session/set_mode`（显式拒，H6 待建）/ `terminal/*` +
 //! `elicitation/*`（显式拒）/ 未知方法（-32601）。
 //!
-//! ## ⛔ 诚实边界（首期不装的四件）
+//! ## 诚实边界（首期不装的四件）
 //!
 //! 1. 传输只认 NDJSON（一行一帧）；坏行记数跳过（stderr，不进 stdout ——
 //!    stdout 是协议面，混进诊断等于污染帧）。
@@ -436,7 +436,7 @@ fn write_frame(frame: serde_json::Value) {
 pub fn serve_stdio(agent: Arc<AcpAgent>) {
     let stdin = std::io::stdin();
     let mut skipped = 0u64;
-    // ⛔ EOF 不等于“活干完了”：管道模式一次喂完 new+prompt，主循环瞬间见 EOF，
+    // EOF 不等于“活干完了”：管道模式一次喂完 new+prompt，主循环瞬间见 EOF，
     // 若直接返回，worker（模型调用动辄数秒）会被进程退出连带杀死 ——
     // E2E 实测抓到的早退。必须 join 所有在飞轮再退出。
     let mut workers: Vec<std::thread::JoinHandle<()>> = Vec::new();
@@ -635,7 +635,7 @@ mod tests {
                         continue;
                     }
                 };
-                // ⛔ 必须把请求读完再回（头 + Content-Length 体），否则客户端
+                // 必须把请求读完再回（头 + Content-Length 体），否则客户端
                 //    正在写 body 时被 RST 打断 ⇒ ureq 报
                 //    `Error encountered in a header: Invalid argument (os error 22)`
                 //    （`nt_channel_wecom::read_http_request` 同型已实证：
@@ -709,7 +709,7 @@ mod tests {
         server.join().expect("server thread");
     }
 
-    /// ⭐ 注入闸：ACP prompt 命中隐藏载荷 ⇒ 以 `refused` 结束，且**不发任何 HTTP**。
+    /// 注入闸：ACP prompt 命中隐藏载荷 ⇒ 以 `refused` 结束，且**不发任何 HTTP**。
     ///
     /// 变异证据：把 `run_turn_inner` 顶部的闸摘掉 ⇒ 这轮会去连 `127.0.0.1:1`
     /// 并返回 Err/别的 reason ⇒ 本条红。

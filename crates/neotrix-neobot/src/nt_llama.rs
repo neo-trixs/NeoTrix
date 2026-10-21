@@ -476,7 +476,7 @@ pub fn apply_quality_veto(
 
 /// Thinking / reasoning 模式 → `--reasoning on|off`
 ///
-/// ⚠️ 关闭 thinking **只能**用 `--reasoning off`。两个方向相反的陷阱:
+/// 关闭 thinking **只能**用 `--reasoning off`。两个方向相反的陷阱:
 ///
 /// - `--chat-template-kwargs '{"enable_thinking":false}'` 在近期 build 上
 ///   **被静默忽略** (llama.cpp#20833)。设了以为关掉了, 日志里仍是
@@ -547,7 +547,7 @@ pub struct LlamaServerConfig {
     pub threads_batch: u32,
     /// `--jinja` — 用 GGUF 内嵌的 chat template
     ///
-    /// ⚠️ **默认必须是 true。** 缺这个 flag 时 llama-server 退回启发式解析器,
+    /// **默认必须是 true。** 缺这个 flag 时 llama-server 退回启发式解析器,
     /// 不认 Qwen3.5/3.6 的 `<tool_call><function=…>` XML 和 `<think>` 分隔符,
     /// 于是工具调用以纯文本漏出、思考块变成乱码 —— 这就是"装完开不了话"的第一条
     /// 根因。上游排查文档原话: 在 Qwen3 / DeepSeek-R1 上缺 `--jinja`,
@@ -568,7 +568,7 @@ pub struct LlamaServerConfig {
     /// 默认 false；只有确认目标模型大于可用 RAM 时打开。
     pub ssd_offload: bool,
     /// prerouter 路由预测 (Edge0 `Recover-LoRA`+prerouter 吸收)：
-    /// ⚠️ **未接线规格**：Edge0 该能力依赖其自有 fork 的补丁，上游 llama.cpp
+    /// **未接线规格**：Edge0 该能力依赖其自有 fork 的补丁，上游 llama.cpp
     /// 无对应 flag。字段保留做规格记账，**不发任何 flag**（零读点开关）。
     pub router_predict: bool,
 }
@@ -606,7 +606,7 @@ impl LlamaServerConfig {
             "-m".to_string(), self.model_path.to_string_lossy().to_string(),
             "--host".to_string(), self.host.clone(),
             "--port".to_string(), self.port.to_string(),
-            // ⚠️ 必须显式给: 省略时 llama.cpp 按 GGUF metadata 尝试分配满
+            // 必须显式给: 省略时 llama.cpp 按 GGUF metadata 尝试分配满
             //    原生窗口 (Qwen3.5 = 262144), 在 16GB 机器上直接 OOM。
             "--ctx-size".to_string(), self.ctx_size.to_string(),
             "--n-gpu-layers".to_string(), self.n_gpu_layers.to_string(),
@@ -735,7 +735,7 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
     //    对照同尺寸**纯 Transformer** 4B @f16: 64 KB/token → 262144 = 16.8 GB,
     //    单机装不下。所以混合架构让 262K 在 16GB 机器上真正可行。
     //
-    // ⚠️ 前提是**显式**给 `--ctx-size` —— 省略时 llama.cpp 会按 metadata 尝试
+    // 前提是**显式**给 `--ctx-size` —— 省略时 llama.cpp 会按 metadata 尝试
     //    分配满原生窗口, 在 16GB 上直接 OOM。这正是 `to_args()` 无条件写
     //    `--ctx-size` 的原因。
     //
@@ -765,7 +765,7 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
     //   9B-Q4_K_M（2026-10-15 同机同协议，b512/ub512/t4/q4）：pp512=507，
     //           tg128=14.64，pp4096=266 —— 16G 可跑无 OOM；decode 为 4B 的 ~69%，
     //           长 prefill ~37%（旧档 9.06 系老构建，已作废）。E2E：E1 工具调用
-    //          （finish=tool_calls+args合法）✅、E2 三轮无400 ✅、E3 无think泄漏 ✅
+    //          （finish=tool_calls+args合法）、E2 三轮无400、E3 无think泄漏
     //           （活服务 :8089 实测）；E4 长检因服务中断未跑，挂起 —— 质量档有条件
     //           转正（仅质量敏感任务），默认不动，E4 补跑前不接生产流量。
     //   pp512 : 四档 843~864 打平（短 prompt 下 batch 无关）

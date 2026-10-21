@@ -6,11 +6,11 @@
 #   #1 C4 工件链棘轮：新增一件缺节的工件 ⇒ 门须红并指名该工件
 #   #2 C3 引用完整性：把 review agent 的 REVIEW.md 引用去掉 ⇒ 门须红
 #
-# ⛔ 为什么不用 `--update-baseline` 兜底：基线是「记录」不是「赦免」。
+# 为什么不用 `--update-baseline` 兜底：基线是「记录」不是「赦免」。
 #   若探针依赖更新基线来变绿，就等于证明「门可以被人随手关掉」——
 #   那不是非空证明，是可关闭性证明。
 #
-# ⛔⛔ 断言必须**指名注入对象**，不能只判 rc：
+# 断言必须**指名注入对象**，不能只判 rc：
 #   否则门若因别的原因红（存量残留、别窗在途改动），探针会自证循环
 #   —— 正是 gate-registry.tsv 里 check-unwrap / check-silent-failure
 #   两条 note 记录的历史教训。
@@ -38,7 +38,7 @@ if [ -e "$AGENT_BAK" ]; then
 fi
 
 # ── 注入 #1：一件缺节的新工件 ─────────────────────────────────────
-# ⛔ 故意写得有 sections 标题的**一部分**（只 3 节）：若门只查「文件存在」
+# 故意写得有 sections 标题的**一部分**（只 3 节）：若门只查「文件存在」
 #    或只查 status 行，本注入就抓不到它 ⇒ 证明门真的在逐节点名。
 cat > "$PROBE_PLAN" <<'INNER'
 # probe injection: a new artifact that skipped most of the template
@@ -81,7 +81,7 @@ rm -f "$PROBE_PLAN"
 
 # ── 注入 #2：去掉 review agent 的 REVIEW.md 引用 ─────────────────
 cp "$AGENT" "$AGENT_BAK"
-# 用普通引号的字面量替换（⛔ 不用 sed 正则去匹配中文与标点的组合）
+# 用普通引号的字面量替换（不用 sed 正则去匹配中文与标点的组合）
 python3 - "$AGENT" <<'PY'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])

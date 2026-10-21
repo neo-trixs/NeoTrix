@@ -112,7 +112,7 @@ impl Entity {
 
     /// Return the number of observed mentions.
     ///
-    /// ⚠️ 2026-10-02：`mentions` 的语义已定为 **occurrence（出现次数）** ——
+    /// 2026-10-02：`mentions` 的语义已定为 **occurrence（出现次数）** ——
     /// 同 surface 在不同 `offset` 各算一次。理由：`Mention.offset`
     /// 的字段自述就是「在源文本中的偏移」，它**只为区分同 surface 的
     /// 不同次出现**而存在；按 surface 去重会丢弃它携带的信息。

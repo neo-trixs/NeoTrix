@@ -423,7 +423,7 @@ impl NeobotStore {
 
     /// 记一条 step（**不**带配平键；老签名保持不变）。
     ///
-    /// ⛔ 这里**故意**不删不改签名：`add_step` 除 `nt_agent` 跑轮外还有 9 处测试
+    /// 这里**故意**不删不改签名：`add_step` 除 `nt_agent` 跑轮外还有 9 处测试
     /// 调用点，且 `nt_agent` 那一处正在被别人改 —— 新语义一律走
     /// [`NeobotStore::add_step_with_call`]（本函数即它的 `None` 包装）。
     pub fn add_step(
@@ -450,7 +450,7 @@ impl NeobotStore {
     ///
     /// ## `tool_call_id = None` 是什么意思
     ///
-    /// ⛔ **`None` = 这一行是本列存在之前写入的旧行**（或调用方走
+    /// **`None` = 这一行是本列存在之前写入的旧行**（或调用方走
     /// [`NeobotStore::add_step`] 没给键），**不是**「这次没发生工具调用」。
     /// 两者混同的后果是实打实的：配平检查会拿 `None` 当「有个结果没有对应
     /// 调用」⇒ **每一行存量账都被报成孤儿结果**（假阳性），而假阳性足以让人
@@ -509,7 +509,7 @@ impl NeobotStore {
 
 /// `steps` 一行（[`NeobotStore::list_steps`] 返回）。
 ///
-/// ⛔ `tool_call_id` 是 `Option<String>` 且**空串与 `NULL` 必须可区分** ——
+/// `tool_call_id` 是 `Option<String>` 且**空串与 `NULL` 必须可区分** ——
 /// 空串是**非法**的调用 id（会与「没有键」撞成假配平），`NULL` 是**合法**的
 /// 存量状态（见 [`NeobotStore::add_step_with_call`]）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -597,7 +597,7 @@ mod tests {
     }
 
     /// 造一个**存量形态**的库：`steps` 只有补列前的六列，且已有数据行。
-    /// ⛔ 直接用 `rusqlite` 手搓，不用 `NeobotStore::open` —— 后者会自己
+    /// 直接用 `rusqlite` 手搓，不用 `NeobotStore::open` —— 后者会自己
     ///    补列，那样就测不到「ALTER 真的能救活旧库」了。
     fn legacy_steps_db(path: &std::path::Path) {
         let conn = rusqlite::Connection::open(path).expect("open legacy db");
@@ -643,7 +643,7 @@ mod tests {
         assert!(store.list_steps("nope").expect("list").is_empty());
     }
 
-    /// ⛔ `None` 与空串**必须可区分**：`None` = 旧行（不可判定），
+    /// `None` 与空串**必须可区分**：`None` = 旧行（不可判定），
     /// 空串 = 有一个（非法）键。折成同一个值就会造出假配平。
     #[test]
     fn null_id_is_distinguishable_from_empty_string() {

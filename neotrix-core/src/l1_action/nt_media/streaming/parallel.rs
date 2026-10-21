@@ -609,7 +609,7 @@ pub(crate) async fn http_chunk_download(
     // 实测：`DownloadEngine` 默认 `max_concurrent=16`，一个 4096 字节的源
     // 落盘成 **65536**（= 16 × 4096）—— 由 P0 回归测试当场抓到。
     //
-    // ✅ 修法按 HTTP 语义**取正确切片**，⛔ 不是「截断」（截断会静默产出错内容）：
+    // 修法按 HTTP 语义**取正确切片**，不是「截断」（截断会静默产出错内容）：
     // · `206 Partial Content` ⇒ 服务端**遵守了** Range ⇒ 原样收。
     // · `200 OK` ⇒ 服务端**忽略了** Range、返回整个实体 ⇒ 需要的字节位于
     //   响应体内偏移 `actual_start` 处 ⇒ 跳过它，之后最多只收 `expected` 字节。
@@ -655,7 +655,7 @@ pub(crate) async fn http_chunk_download(
             Err(e) => return Err(format!("stream: {e}")),
         }
     }
-    // ⛔ 收少了 ⇒ 落盘将短于 Content-Length ⇒ **必须报错**，
+    // 收少了 ⇒ 落盘将短于 Content-Length ⇒ **必须报错**，
     //    不能默默继续（否则会写出一个短了却标着完成的文件）。
     if let Some(cap) = expected {
         if taken < cap {

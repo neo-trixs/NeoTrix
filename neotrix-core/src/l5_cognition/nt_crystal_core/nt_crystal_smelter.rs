@@ -3,7 +3,7 @@
 //! 用户指令：不停获取外部所有数据源 + 不停和大模型对话 + 熔炼晶体核心能力。
 //!
 //! ```text
-//! 外部源 (fetch) ──▶ 逐条 goal ──▶ NtInnerLoop::drive (LLM 问答 + 人类回灌 + 对话蒸馏)
+//! 外部源 (fetch) ──逐条 goal ──NtInnerLoop::drive (LLM 问答 + 人类回灌 + 对话蒸馏)
 //!                                        │
 //!                                        ▼
 //!                              熔炼结算：MoltScan dry-run + NewbornGate + QuantMonitor
@@ -21,7 +21,7 @@
 //!
 //! 分层律：
 //! - 本文件是**内核**（`l5_cognition/nt_crystal_core`）：只用同层内核符号
-//!   （`CrystalCore` / 任务融合 / 对话窗口 / 晶体更新四模块），⛔ 禁止引用
+//!   （`CrystalCore` / 任务融合 / 对话窗口 / 晶体更新四模块），禁止引用
 //!   插件子树（内核→插件是门禁红线，见顶层 mod.rs 方向律）。
 //! - 外部拉取与 LLM/人类全部经 trait 注入：内核纯内存、无 IO、无锁、无 unsafe。
 //! - 有限原语：`run_once` 单轮 + `drive` N 轮；**无限循环只在 bin 里**
@@ -117,7 +117,7 @@ fn reflux_key(text: &str) -> u64 {
 // 漫游源（只取证据型缺口，缺一不可的理由见各条）：
 // 1. 未裁决矛盾 → `裁决矛盾：` goal（ riding `classify_demand` 的 Adjudicate 前缀）；
 // 2. 弱记忆（与 `molt_floor` 同口径）→ `复核低置信结论：` goal（同理 RecheckLowConf）。
-// ⛔ 不取能力分缺口：空晶体六项全低于 0.5，取了则永不空转、`drive` 失停机性。
+// 不取能力分缺口：空晶体六项全低于 0.5，取了则永不空转、`drive` 失停机性。
 // 去重与有界：复用回流 `seen_reflux` + 队列上限 + 深度 0（其 follow_ups 照常进回流）。
 /// 自主漫游指南：无状态函数集（与 `MoltScan` 同形）。
 pub struct NtRoamGuide;
@@ -1341,7 +1341,7 @@ mod tests {
         // ③ 校验失败必须被**消费**，不是被吞掉。配对比较是唯一可证伪的写法：
         // 同一份输入 + 同一个 LLM + 同一个人类通道，只换校验器成败。
         //
-        // ⛔ 判据踩坑记录（2026-10-15 实测）：我最初断言「校验失败 ⇒ converged==0」，
+        // 判据踩坑记录（2026-10-15 实测）：我最初断言「校验失败 ⇒ converged==0」，
         // 实测 **fail 轮 converged 也是 1** —— 因为 `ApproveHuman` 把
         // RetryFailed 需求单**全批准**，`resolved` 非空 ⇒ `audited=true`
         // ⇒ 内需清空即收敛（`nt_crystal_dialogue.rs` drive 的 ② 条款）。

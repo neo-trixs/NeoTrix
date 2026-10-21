@@ -10,7 +10,7 @@
 #    api.rs 8（match + SERVICE_UNAVAILABLE，与既有 55 处先例逐字对齐）· neobot screen counter 1
 #    （unwrap_or_else(|e| e.into_inner())）。验证：cargo check/test 双绿 · --strict rc=0 · --selftest 3/3。
 #    余 57 分族保留（crystal 短锁 32 · CDP 2 · bin/CLI 8 · input-shape 5 · last-after-push 6 · startup 2 · 其余 2）。
-# ⚠️ 余账：api.rs:3745-3746（trade_record_supplier_quote）两处 `.expect("")` 待 owner 复核以 ? 消除
+# 余账：api.rs:3745-3746（trade_record_supplier_quote）两处 `.expect("")` 待 owner 复核以 ? 消除
 #    （AGENTS.md 禁生产 expect；旧注记 :3639-3640 已随行号漂移）。
 crates/neotrix-neobot/src/nt_pdf_ground.rsflush_block*chars.get_mut(last).expect("")=	expect
 crates/neotrix-neobot/src/nt_pdf_ground.rsgroup_lineslethead=line.last().expect("");	expect

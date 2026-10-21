@@ -57,7 +57,7 @@ pub struct SkillCandidate<'a> {
 
 /// 名归一：小写＋去全部 ASCII 空白。
 ///
-/// ⚠️ 边界：零宽/全角等不可见字符**不处理** —— 无 unicode 表依赖，
+/// 边界：零宽/全角等不可见字符**不处理** —— 无 unicode 表依赖，
 /// 归一不了的即视为不同名（宁可并存，不许误替）。调用方如需全归一，
 /// 先行规范化再入本表。
 pub fn normalize_skill_name(s: &str) -> String {
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn enterprise_beats_personal_beats_project() {
-        // ★ 变异探针：rank 换位即红
+        // 变异探针：rank 换位即红
         let cs = [
             SkillCandidate { scope: SkillScope::Project, name: "deploy" },
             SkillCandidate { scope: SkillScope::Personal, name: "deploy" },
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn nested_loses_to_project_root() {
-        // ★ project-root vs nested 并存：裸名跑 root（nested 走目录限定调用）
+        // project-root vs nested 并存：裸名跑 root（nested 走目录限定调用）
         let cs = [
             SkillCandidate { scope: SkillScope::Nested, name: "deploy" },
             SkillCandidate { scope: SkillScope::Project, name: "deploy" },
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn bundled_replace_keeps_aliases() {
-        // ★ 个人 skill 替本体，不替别名
+        // 个人 skill 替本体，不替别名
         let (replaced, surviving) = bundled_shadowed("code-review", &["review"], &["code-review"]);
         assert!(replaced);
         assert_eq!(surviving, vec!["review".to_string()]);

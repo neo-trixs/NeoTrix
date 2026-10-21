@@ -59,14 +59,14 @@ pub mod entity_linking;
 // 保留本注记作为「为什么会有一批模块集体消失」的取证：它们当时是**笼统**写在一处，
 // 导致 0 错误的 hybrid_retrieval 被误伤。逐项结果见下方各行。
 // 开启后的错误数：
-//   ~~add_only_writes → 8~~ ✅ **已修并恢复**（2026-09-30：根因是未完成的
+//   ~~add_only_writes → 8~~ **已修并恢复**（2026-09-30：根因是未完成的
 //     批量改名把类型写成 `AddOnlyAddOnlyMemoryEntry`，修 1 处定义即自洽）
-//   ~~admission_control → 2~~ ✅ **已修并恢复**（2026-09-30：缺 ScoreWeights/
+//   ~~admission_control → 2~~ **已修并恢复**（2026-09-30：缺 ScoreWeights/
 //     TypePriorWeights 两个权重类型，已补齐；另修一处**测试名与断言自相矛盾**）
-//   ~~decay_forgetting → 6~~ ✅ **已修并恢复**（2026-09-30：根因是一次**未完成的
+//   ~~decay_forgetting → 6~~ **已修并恢复**（2026-09-30：根因是一次**未完成的
 //     API 迁移** —— 自由函数形态已写好，但 config.rs/salience.rs 仍在用 trait 形态，
 //     而那些 trait 类型全仓不存在。已补齐 trait 层并复用既有自由函数作默认实现）
-// ⚠️ `hybrid_retrieval` **原被列在此处，但实测 0 错误 —— 属笼统注释的误伤**，
+// `hybrid_retrieval` **原被列在此处，但实测 0 错误 —— 属笼统注释的误伤**，
 //    已于 2026-09-30 恢复声明（6 文件 / 1,028 行，零外部依赖，
 //    `EntityIndex`/`FusionEngine` 的簇外同名命中经核实是
 //    `entity_linking::EntityIndex` 与 `meta_panel::fusion::FusionEngine`

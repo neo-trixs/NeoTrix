@@ -22,7 +22,7 @@ pub const SCHEMA_VERSION: &str = "1.2.0";
 
 /// **增量迁移**清单: (表, 新增列, 列类型)。
 ///
-/// ⛔ 全部 DDL 都是 `CREATE TABLE IF NOT EXISTS` —— 对**已存在的旧库**它一句都不做。
+/// 全部 DDL 都是 `CREATE TABLE IF NOT EXISTS` —— 对**已存在的旧库**它一句都不做。
 /// 所以新增列必须在这里登记, 否则老库里缺列, 写入时报
 /// `no such column: xxx` (实测踩中: `ingest_run.customers_upserted`)。
 ///
@@ -40,7 +40,7 @@ pub const ADDITIVE_MIGRATIONS: &[(&str, &str, &str)] = &[
 /// 唯一键不能用 `ALTER TABLE ... ADD CONSTRAINT` 加, 必须重建表。
 /// 保留策略: 每个业务键保留 **rowid 最大** 的那行 (最后写入 = 最新数据)。
 ///
-/// ⛔ 只在确有重复时才重建 —— 否则每次开库都要重写整张表。
+/// 只在确有重复时才重建 —— 否则每次开库都要重写整张表。
 /// 返回被删除的重复行数。
 pub fn dedup_repair(conn: &rusqlite::Connection) -> rusqlite::Result<usize> {
     const KEY: &str = "variant_id, supplier_id, rule_code, as_of";
@@ -385,7 +385,7 @@ mod tests {
 
     /// DDL 必须能在空库上幂等执行两次 (首次建表 + 二次 no-op)。
     ///
-    /// ⛔ 不断言 `kb_meta.schema_version` 有值 —— 写 meta 是 `store::init_conn`
+    /// 不断言 `kb_meta.schema_version` 有值 —— 写 meta 是 `store::init_conn`
     /// 的职责, 不是 DDL 的。这里若断言它, 会把"DDL 自己写 meta"这个
     /// 不存在的契约写成测试, 随后 init_conn 的 upsert 就成了冗余代码。
     #[test]

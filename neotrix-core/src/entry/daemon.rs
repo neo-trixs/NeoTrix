@@ -121,7 +121,7 @@ pub fn run_daemon(profile: &str) {
                         // 2026-10-02：原 `let _ =` 丢弃写失败 ⇒ 心跳停更**无任何线索**
                         //    （外部看门狗只看到「进程活着但心跳不动」）。
                         // 范式抄本仓既有 fs 侧写法 `l6_meta/nt_cost_tracker.rs:198`。
-                        // ⛔ 刻意**不阻断**：心跳写失败不该让 daemon 退出。
+                        // 刻意**不阻断**：心跳写失败不该让 daemon 退出。
                         if let Err(e) = std::fs::write(
                             &heartbeat_clone,
                             format!("{}\n{}", ts, std::process::id()),
@@ -171,7 +171,7 @@ pub fn run_daemon(profile: &str) {
                     &format!("PID={}", std::process::id()),
                 );
 
-                // ⛔ 2026-10-10 修：原实现是 `bg.start().await; ctrl_c().await;` **串行**，
+                // 2026-10-10 修：原实现是 `bg.start().await; ctrl_c().await;` **串行**，
                 //    而 `BackgroundLoop::start()` 只有在被 shutdown 之后才返回 ⇒
                 //    信号等待永远到不了，SIGINT/SIGTERM **两条路都是死代码**。
                 //    supervisor 的 SIGTERM handler 只往 oneshot 发标志，主循环又在

@@ -16,7 +16,7 @@
 //!
 //! # 安全
 //!
-//! ⛔ 摘要入库前一律过 [`crate::nt_secrets::redact_excerpt`]：工具输出可能含
+//! 摘要入库前一律过 [`crate::nt_secrets::redact_excerpt`]：工具输出可能含
 //! 密钥/口令（读 `~/.aws/credentials`、`printenv` 之类）⇒ 不涂就等于把密钥写进 DB。
 
 use super::NeobotStore;

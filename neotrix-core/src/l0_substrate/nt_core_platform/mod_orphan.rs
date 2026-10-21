@@ -8,7 +8,7 @@
 //! 进入编译树**：`source_adapter.rs`(464 行) 与 `domain_mapper.rs`(661 行)，
 //! 两者互相依赖 ⇒ 1125 行互链逻辑整体未被编译。
 //!
-//! ⛔ **这类缺陷对现有所有门都是隐形的**：
+//! **这类缺陷对现有所有门都是隐形的**：
 //!
 //! | 门 | 为什么看不见 |
 //! |---|---|
@@ -16,7 +16,7 @@
 //! | `nt_lock_audit` | 没编译就没有锁 |
 //! | `check-feature-gates` | 同上 |
 //! | `dead_code` lint | `pub` 在 `pub mod` 内不触发；**未编译的文件更不触发** |
-//! | `git diff` | ⚠️ 改一个不被编译的文件，`git diff` **照样显示改动** —— 最具欺骗性 |
+//! | `git diff` | 改一个不被编译的文件，`git diff` **照样显示改动** —— 最具欺骗性 |
 //!
 //! ⇒ 我据此更正过一次汇报：以为「修好了 5 处」，实际只有 4 处生效。
 //!
@@ -28,7 +28,7 @@
 //!
 //! 两者都不满足 ⇒ **孤儿**。
 //!
-//! ⚠️ 本模块**只做词法判定**，不构建完整 module graph —— 它检查
+//! 本模块**只做词法判定**，不构建完整 module graph —— 它检查
 //! 「本目录 mod.rs 的直接声明」与「`#[path]` 引入」两种形态。
 //! 跨目录的 `mod x;`（Rust 2018 路径语义）由调用方按需补充；
 //! 遇到无法判定时**倾向报告为孤儿**（宁可多报，不漏报），
@@ -44,7 +44,7 @@ use std::path::{Path, PathBuf};
 /// - `mod foo;`（私有）
 /// - `pub(crate) mod foo;`
 ///
-/// ⛔ **不**匹配 `mod.rs` 里的 `mod tests {`（内联模块，不是文件）。
+/// **不**匹配 `mod.rs` 里的 `mod tests {`（内联模块，不是文件）。
 pub fn declared_mods(mod_rs: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     for line in mod_rs.lines() {
@@ -65,7 +65,7 @@ pub fn declared_mods(mod_rs: &str) -> HashSet<String> {
             rest = after;
             let after = after.trim_start();
             // 内联模块 `mod foo {` —— 不是文件声明。
-            // ⛔ 判据不能只看 `starts_with('{')`：`mod foo {` 里 `{` 在**名字之后**，
+            // 判据不能只看 `starts_with('{')`：`mod foo {` 里 `{` 在**名字之后**，
             //    自测抓到 `pub mod delta { }` 被误当文件声明。
             let name: String = after
                 .chars()
@@ -87,7 +87,7 @@ pub fn declared_mods(mod_rs: &str) -> HashSet<String> {
 
 /// 从任意源码文件内容中提取 `#[path = "…"] mod foo;` 引入的文件名。
 ///
-/// ⛔ **不**处理跨目录 `mod foo;`（Rust 2018 语义按调用方路径解析），
+/// **不**处理跨目录 `mod foo;`（Rust 2018 语义按调用方路径解析），
 ///    本函数只认显式 `#[path]`。
 pub fn path_attr_files(content: &str) -> HashSet<String> {
     let mut out = HashSet::new();
@@ -182,12 +182,12 @@ pub fn scan_tree(root: &Path) -> Vec<OrphanFile> {
     //      `multiple applicable items in scope`（两个 impl 同一个方法）
     //      ⇒ **它们早就在编译树里**，我的孤儿清单是**假的**。
     //
-    // ⛔ 我第一版的修法（在 scan_tree 里逐目录收集）也有洞：`#[path]` 可以
+    // 我第一版的修法（在 scan_tree 里逐目录收集）也有洞：`#[path]` 可以
     //   指向**别的目录**（如 `handlers_consciousness/nt_audit.rs`），
     //   逐目录收集看不到跨目录引入 ⇒ 仍会误报。
     // ⇒ 正确做法：**先扫全树**收集所有 `#[path]`，再逐目录判定。
     //
-    // ⚠️ 已知残留局限（如实记录）：本函数收集 `#[path]` 时**不判断引入方是否
+    // 已知残留局限（如实记录）：本函数收集 `#[path]` 时**不判断引入方是否
     //   真在编译树里** —— 若某个孤儿文件自己写着 `#[path]`，其目标会被误认
     //   为已声明。这是**漏报**方向（保守），符合本模块「宁可多报不漏报」的
     //   原始设计意图，但与此处「消除误报」的目标相反，故显式登记。
@@ -209,7 +209,7 @@ pub fn scan_tree(root: &Path) -> Vec<OrphanFile> {
     let mut stack = vec![root.to_path_buf()];
 
     while let Some(dir) = stack.pop() {
-        // ⛔ 判孤儿必须在**当前 dir 自己**做，不能只在它的子目录里做。
+        // 判孤儿必须在**当前 dir 自己**做，不能只在它的子目录里做。
         //    早先版本把 `mod.rs` 检查写在遍历子目录的内层循环里
         //    ⇒ **root 自身永远不被扫描**（实测：`root/loose.rs` 漏报，
         //    而 `sub/loose2.rs` 报出来了 —— 一个「只漏顶层」的缺陷，
@@ -284,7 +284,7 @@ pub fn scan_tree(root: &Path) -> Vec<OrphanFile> {
 /// 收集全树所有 `mod <name>` 声明里的 `<name>`。
 ///
 /// 用于判定「孤儿目录模块」：某目录含 `mod.rs` 但其**目录名**从未被声明。
-/// ⚠️ 只按**名字**收集，不区分声明位置 —— 这是**保守**（漏报）方向：
+/// 只按**名字**收集，不区分声明位置 —— 这是**保守**（漏报）方向：
 /// 若别处恰好有同名 `mod xxx;`，会把这个目录模块误判为已声明。
 fn collect_declared_module_names(root: &Path) -> HashSet<String> {
     let mut out = HashSet::new();
@@ -348,7 +348,7 @@ fn collect_declared_module_names(root: &Path) -> HashSet<String> {
 /// 不判断引入方**自身**是否在编译树里 —— 若某个孤儿文件自己写着 `#[path]`，
 /// 其目标会被误认为已声明。
 /// ⇒ 这是**漏报**方向。本函数用于「消除误报」，
-/// 而漏报会让真孤儿被放过 —— ⚠️ 因此调用方仍应结合
+/// 而漏报会让真孤儿被放过 —— 因此调用方仍应结合
 /// `nt_lock_audit` / `cargo check` 等能验证编译树的手段交叉确认。
 fn collect_path_attr_index(root: &Path) -> HashSet<PathBuf> {
     let mut out = HashSet::new();
@@ -411,7 +411,7 @@ fn normalize(p: &Path) -> PathBuf {
 
 /// 列出某目录下所有**未被声明**的 `.rs` 文件。
 ///
-/// ⚠️ **前提**：传入的 `mod_rs` 必须是**当前目录真实的 `mod.rs`**。
+/// **前提**：传入的 `mod_rs` 必须是**当前目录真实的 `mod.rs`**。
 /// 若目录没有 `mod.rs`，则该目录下所有 `.rs` 都被视为孤儿
 /// （Rust 要求子模块必须由某个 `mod.rs` 或父模块声明）。
 ///
@@ -683,7 +683,7 @@ mod plain;
         // 5 行 ⇒ 行数应更大，排在前
         std::fs::write(sub.join("big.rs"), "a\nb\nc\nd\ne\n").expect("w");
         let found = scan_tree(&root);
-        // ⭐⭐ 期望值由 2 改为 3（2026-10-06 修）：**扫描器是对的，本测试陈旧**。
+        // 期望值由 2 改为 3（2026-10-06 修）：**扫描器是对的，本测试陈旧**。
         //
         // 【裁决依据（三条，不是推测）】
         // ① `OrphanKind::DirModule` 的文档注释明写「2026-10-05 新增」⇒ 有意的能力。

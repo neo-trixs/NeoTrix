@@ -79,13 +79,13 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
     // ⇒ 进程级派发表恒空 ⇒ `capability_invoke` 对**每个**清单 id 都只能
     // 诚实回 `CAPABILITY_BODY_NOT_EXECUTED`（`dispatch` 返 `None` ⇒ fail-closed）。
     //
-    // ⛔ 必须在 neobot 轮次开跑**之前**：能力本体的执行边界就在
+    // 必须在 neobot 轮次开跑**之前**：能力本体的执行边界就在
     //    `execute_capability_invoke` 里，**晚一步**注册＝本轮仍然 fail-closed。
     //
     // `Once` 幂等（重复调用零副作用），失败项的 `log::warn!` 已在
     // `ensure_trade_dispatchers` 内部 ⇒ 此处**不重复**告警。
     //
-    // ⚠️ 诚实记账：`dialog agent` 是**跨进程**（POST 给已配对的 crystal 端），
+    // 诚实记账：`dialog agent` 是**跨进程**（POST 给已配对的 crystal 端），
     //    真正需要这条接线的是**进程内**跑 neobot 轮次的 `dialog say`
     //    （`run_local_turn_as` → 工具循环 → `execute_capability_invoke`）；
     //    但放在入口统一接线可覆盖全部子命令（含未来新增的在进程引擎），
@@ -93,7 +93,7 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
     // 2026-10-12 R-P79: 对话入口的 `say` 分支会跑 neobot 轮次
     // （`run_local_turn_as` → 工具循环 → `execute_tool`），装载点放在**入口**
     // 而非 `say` 里：与其余 5 个入口同层，且将来新增会跑轮的子命令自动受保护。
-    // 失败只记日志不杀对话（与桌面同律）。⛔ 不逐轮装载，理由见
+    // 失败只记日志不杀对话（与桌面同律）。不逐轮装载，理由见
     // `neotrix_neobot::nt_agent::run_local_turn_cancellable` 的装载契约。
     match neotrix_neobot::load_config() {
         Ok(cfg) => match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
@@ -107,7 +107,7 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
         Err(err) => eprintln!("neotrix dialog: config not loaded: {err}"),
     }
     // P3 MCP Bridge 同理：`init_mcp_bridge` 把 `data_dir/mcp.json` 里的 server
-    // 注册进同一张表（蓝图 P3 规格）。⛔ 不做 `tools/list` 握手（spawn 成本不进
+    // 注册进同一张表（蓝图 P3 规格）。不做 `tools/list` 握手（spawn 成本不进
     // 启动路径）⇒ `input_schema` 仍 None，审计会如实报 `no_input_schema`。
     match neotrix_neobot::load_config() {
         Ok(cfg) => match neotrix_neobot::nt_mcp_bridge::init_mcp_bridge(&cfg.data_dir) {
@@ -118,10 +118,10 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
         Err(err) => eprintln!("neotrix dialog: config not loaded: {err}"),
     }
     // 启动闸门：与桌面 `neobot` 走**同一判据**（`NEOBOT_STRICT=1` + 仅 Blocking 级）。
-    // ⛔ 默认不拦（错误隔离律）；这里返回 Err 而非 process::exit，因本函数
+    // 默认不拦（错误隔离律）；这里返回 Err 而非 process::exit，因本函数
     //    已有 Result 返回路径，由 main 统一转成退出码。
     if neotrix_neobot::nt_assembly_audit::strict_enabled() {
-        // ⚠️ 必须重新取 config：`cfg` 是上面 match **臂内**的绑定，此处已出作用域
+        // 必须重新取 config：`cfg` 是上面 match **臂内**的绑定，此处已出作用域
         //    （且 `cfg` 恰是内建宏名，误用时报 "expected value, found macro cfg"，
         //    极具迷惑性 —— 本轮就踩了）。
         match neotrix_neobot::load_config() {

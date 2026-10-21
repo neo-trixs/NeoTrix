@@ -94,8 +94,8 @@ impl AgentOrchestrator {
         self.crews.push(Crew {
             name: name.to_string(), agents: Vec::new(), process, tasks: Vec::new(),
         });
-        // ⚠️ 原为 `last_mut().unwrap()`：刚 push 过 ⇒ 必 Some，unwrap **纯冗余**。
-        // ⇒ 用 push 后的下标（必有效，因为刚 push 了一个），⛔ 无 panic。
+        // 原为 `last_mut().unwrap()`：刚 push 过 ⇒ 必 Some，unwrap **纯冗余**。
+        // ⇒ 用 push 后的下标（必有效，因为刚 push 了一个），无 panic。
         let idx = self.crews.len() - 1;
         &mut self.crews[idx]
     }
@@ -129,7 +129,7 @@ impl AgentOrchestrator {
     /// - `dispatch`：按到达顺序**立刻**派给一个 `Idle` agent 并置 `InProgress`
     /// - 本方法：只入队为 `Pending`，留给 `hierarchical_delegate` 批量委派
     ///
-    /// ⚠️ 二者对同一个空闲 agent **互斥**：先 `dispatch` 再
+    /// 二者对同一个空闲 agent **互斥**：先 `dispatch` 再
     ///   `hierarchical_delegate`，后者会因找不到 `Pending` 而返回空。
     ///   这是设计如此（一个 agent 同时只做一件事），不是缺陷。
     pub fn enqueue_pending_task(&mut self, crew_name: &str, task: Task) -> bool {
@@ -205,7 +205,7 @@ mod tests {
             capabilities: vec![], status: AgentStatus::Idle,
         });
         let task = Task { id: "t2".into(), description: "work".into(), assigned_to: None, status: TaskStatus::Pending, result: None };
-        // ⚠️ 此处原调用 `dispatch("beta", task)`。
+        // 此处原调用 `dispatch("beta", task)`。
         //
         //   而 `dispatch` 会**立刻**把任务派给空闲 agent 并置为 `InProgress`，
         //   于是 `hierarchical_delegate` 再去找 `Pending` 任务时
@@ -214,8 +214,8 @@ mod tests {
         //   两条路径是**互斥**的（一条按到达顺序派发，一条按层级批量委派），
         //   同一个 crew + 同一个空闲 agent 不该被两条路径先后用掉。
         //
-        // ✅ 改为直接登记 Pending 任务（层级委派的正确前置条件）。
-        //    ⚠️ `add_task` 若不存在则用 push；先确认 API 再写。
+        // 改为直接登记 Pending 任务（层级委派的正确前置条件）。
+        //    `add_task` 若不存在则用 push；先确认 API 再写。
         orch.enqueue_pending_task("beta", task);
         let delegated = orch.hierarchical_delegate("beta");
         assert!(!delegated.is_empty(), "Pending 任务应被委派出去");

@@ -35,8 +35,8 @@ import { neobotDistFresh } from './nt_dist_freshness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('nt_check_visual');
 const PORT = Number(process.env.NB_PORT || 8799);
 const W = Number(process.env.NB_W || 1280);
@@ -51,7 +51,7 @@ if (!existsSync(join(DIST, "index.html"))) {
 /**
  * 桩：覆盖 neobot-ui 会调的全部命令。
  *
- * ⛔ 用 `window.__TAURI_INTERNALS__`（Tauri v2 的真实形状），**不要**自造
+ * 用 `window.__TAURI_INTERNALS__`（Tauri v2 的真实形状），**不要**自造
  *    `window.__TAURI__` —— 那样 app 读不到 `invoke`，UI 渲染成错误态，
  *    而本门量的是**布局**，错误态的布局与正常态不是一回事。
  *    （我自己就是这么测错了一次：截图里满屏 TypeError，却以为那是界面坏掉。）
@@ -131,7 +131,7 @@ const send = (method, params = {}, sessionId) =>
   new Promise((res, rej) => {
     const msg = { id: Math.floor(Math.random() * 1e9), method, params };
     if (sessionId) msg.sessionId = sessionId;
-    // ⛔ Node 内置 WebSocket 只有 addEventListener，没有 ws 包的 `.on()`。
+    // Node 内置 WebSocket 只有 addEventListener，没有 ws 包的 `.on()`。
     const on = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.id !== msg.id) return;
@@ -147,10 +147,10 @@ const send = (method, params = {}, sessionId) =>
 const bad = [];
 try {
   await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
-  // ⛔ mkdirSync 返回 undefined，不能拿它做 && 的左值（我第一版这么写，dir 直接是 undefined）。
+  // mkdirSync 返回 undefined，不能拿它做 && 的左值（我第一版这么写，dir 直接是 undefined）。
   const dir = join(tmpdir(), `nb-chrome-${Date.now()}`);
   mkdirSync(dir, { recursive: true });
-  // ⛔ 候选列表而不是写死 `google-chrome`：macOS 上可执行名通常是
+  // 候选列表而不是写死 `google-chrome`：macOS 上可执行名通常是
   //    "Google Chrome"（含空格、在 .app 里），写死会得到「找不到文件」。
   const CANDIDATES = [
     process.env["CHROME_PATH"],
@@ -173,7 +173,7 @@ try {
   }
   if (!ver) throw new Error("Chrome 起不来");
 
-  // ⛔ 用 Node 22+ 内置的全局 WebSocket，不引 ws 包 —— 门不该给仓库加依赖。
+  // 用 Node 22+ 内置的全局 WebSocket，不引 ws 包 —— 门不该给仓库加依赖。
   chrome = new WebSocket(ver.webSocketDebuggerUrl);
   await new Promise((r, j) => { chrome.addEventListener("open", r, { once: true }); chrome.addEventListener("error", j, { once: true }); });
 
@@ -285,9 +285,9 @@ try {
   const d = JSON.parse(probe.result.value);
 
   // ① 高度链
-  // ⭐ 2026-10-09：横栏退役后，「视口 − 顶栏」这个**分母本身**不存在了。
-  //   ⛔ 上一版把竖轨（840 高）塞进 `bar` ⇒ 分母变 0 ⇒ 全员 FAIL。
-  //   ⇒ 有横栏时分母 = 视口 − 横栏；⛔ 只有竖轨时分母 = 视口（轨不占纵向空间）。
+  // 2026-10-09：横栏退役后，「视口 − 顶栏」这个**分母本身**不存在了。
+  //   上一版把竖轨（840 高）塞进 `bar` ⇒ 分母变 0 ⇒ 全员 FAIL。
+  //   ⇒ 有横栏时分母 = 视口 − 横栏；只有竖轨时分母 = 视口（轨不占纵向空间）。
   const body = d.viewport - (d.bar ?? 0);
   const near = (v) => v != null && Math.abs(v - body) <= 2;
   if (!near(d.root)) bad.push(`对话根高度 ${d.root} ≠ 视口−顶栏 ${body}（高度链断了）`);
@@ -307,8 +307,8 @@ try {
       bad.push(`顶栏只找到 ${d.ctrls.length} 个控件 —— 探针失效或界面真的空了`);
     }
   } else {
-    // ⭐ 只有竖轨：判「轨宽固定 56 + 按钮等宽 + 水平居中」。
-    //   ⛔ 判据同形（「导航控件参差」），只是方向从横改成竖。
+    // 只有竖轨：判「轨宽固定 56 + 按钮等宽 + 水平居中」。
+    //   判据同形（「导航控件参差」），只是方向从横改成竖。
     if (d.railW == null) {
       bad.push('既无横栏也无竖轨 —— 探针失效或界面真的空了');
     } else {

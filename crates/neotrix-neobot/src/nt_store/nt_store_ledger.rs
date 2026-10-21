@@ -123,12 +123,12 @@ impl NeobotStore {
     /// 把 available_at 记为 now（认领时刻；`prune_outbox` 凭它删已交付旧行）。
     /// 调用方投递失败时调 `fail_outbox` 推迟重试。
     ///
-    /// ⚠️ **「指数退避由调用方算」是一句陈旧声明**（2026-10-01 更正）：
+    /// **「指数退避由调用方算」是一句陈旧声明**（2026-10-01 更正）：
     /// 唯一调用方的 `retry_at` 实际是**定值 +60s**，
     /// 从未按 `attempts` 指数增长。⇒ **别照这句话去推断行为**。
     ///    ⓘ 真正实现指数退避是独立改动，不在本次范围内。
     ///
-    /// ⛔ **本函数本身不是原子的**：「SELECT … WHERE claimed=0 收集到 Vec，
+    /// **本函数本身不是原子的**：「SELECT … WHERE claimed=0 收集到 Vec，
     ///    再 for 循环逐条 UPDATE」且**全程无事务**（本 crate 零事务）
     ///    ⇒ 两个进程可同时通过 SELECT、拿到同一批行、**都发**。
     ///    `pending_deliveries` 侧的**条件 UPDATE + 判 rows_affected**
@@ -502,9 +502,9 @@ pub struct ApprovalFinding {
 /// 决议是**追加**的事件，不是 finding 行的状态改写（ledger append-only；
 /// 生命周期由读口折叠：finding + 其最新决议）。
 /// verdict 闭合两值：`allow_once`（单次批准）| `deny`（拒绝）。
-/// ⛔ 无 `always_allow`（对方卡片的三阶之三）：本仓无会话白名单语义，
+/// 无 `always_allow`（对方卡片的三阶之三）：本仓无会话白名单语义，
 /// 造一个白名单概念去配 UI 等于为按钮发明后端，不干。
-/// ⛔ `deny` ≠ 执行失败：前者是人拒的，后者是跑炸的，审计含义完全不同 ——
+/// `deny` ≠ 执行失败：前者是人拒的，后者是跑炸的，审计含义完全不同 ——
 /// 对方组件把两者混进同一 `error` 态，此处分立（分立才有据可查）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalDecision {

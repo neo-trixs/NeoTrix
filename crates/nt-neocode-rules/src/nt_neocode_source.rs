@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）README「Importing conversations from
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）README「Importing conversations from
 //! other agents」+ `docs/migrate.en.md`（CODE-ENFORCED）。
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -19,7 +19,7 @@
 //! 就能用合成夹具锁死「哪些形状算一轮、哪些不算」，
 //! 而不必依赖某台机器上真有 `~/.claude/projects/`。
 //!
-//! ⚠️ **本机无常量样本**：撰写时 `~/.claude/projects/` 不存在 ⇒ 全部判据由
+//! **本机无常量样本**：撰写时 `~/.claude/projects/` 不存在 ⇒ 全部判据由
 //! 合成夹具取证，见 §测试。**格式漂移风险如实记账在文件末**。
 //!
 //! ## Safety
@@ -81,7 +81,7 @@ pub enum LineOutcome {
 /// - `isMeta=true` 或缺 `type` ⇒ 机器文本 ⇒ `Skipped`
 /// - 压缩边界（`subtype=compact_boundary`）⇒ `Turn::Compaction`
 ///
-/// # ⛔ 绝不猜
+/// # 绝不猜
 ///
 /// 形状不认识的一律 `Skipped` 并带 reason，**不猜成某一轮**。
 /// 猜的代价是静默错配 tool call/result —— 那正是上游明令禁止的。

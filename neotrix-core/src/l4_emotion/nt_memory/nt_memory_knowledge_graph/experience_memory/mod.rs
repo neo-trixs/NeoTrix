@@ -63,7 +63,7 @@ impl SkillMemory {
                 let rest = line[colon_pos + 1..].trim();
                 if let Some(arrow_pos) = rest.find("→") {
                     let event = rest[..arrow_pos].trim();
-                    // ⚠️ UTF-8 修复：`→` 占 3 字节，原 `arrow_pos + 1` 会落在
+                    // UTF-8 修复：`→` 占 3 字节，原 `arrow_pos + 1` 会落在
                     // 字符内部 ⇒ panic「byte index is not a char boundary」。
                     // 必须按 `len_utf8()` 跳过整个箭头。
                     let conclusion = rest[arrow_pos + '→'.len_utf8()..].trim();
@@ -73,8 +73,8 @@ impl SkillMemory {
                         "%Y-%m-%d"
                     ) {
                         records.push(ExperienceRecord {
-                            // ⚠️ 原为 `.expect("valid time")`。`and_hms_opt` 本就返回 Option，
-                            //   ⛔ 用 expect 把「解析成功但时分秒非法」变成 panic。
+                            // 原为 `.expect("valid time")`。`and_hms_opt` 本就返回 Option，
+                            //   用 expect 把「解析成功但时分秒非法」变成 panic。
                             // ⇒ 语义应是「跳过这条记录」⇒ `?` 提前 continue。
                             timestamp: match date.and_hms_opt(0, 0, 0) {
                                 Some(t) => t.and_utc(),
@@ -114,7 +114,7 @@ impl SkillMemory {
     }
 
     fn append_to_file(&self, record: &ExperienceRecord) -> Result<(), std::io::Error> {
-        // ⛔ 不用 `parent().expect("has parent")`：`"/"` 的 parent 是 `None`
+        // 不用 `parent().expect("has parent")`：`"/"` 的 parent 是 `None`
         //   ⇒ 会 panic。`None` 时**不建目录**（根目录本就存在）⇒ 更准且无 panic。
         if let Some(dir) = self.file_path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -136,14 +136,14 @@ impl SkillMemory {
 
     /// 同步到 KB experience 命名空间。
     ///
-    /// ⚠️ **当前是未实现桩**：真实写入调用在下方被注释，函数只做计数。
+    /// **当前是未实现桩**：真实写入调用在下方被注释，函数只做计数。
     /// 原因是 `KnowledgeBase` 上不存在 `write_experience` 这类写入 API
     /// （已核实 `add_entry` 属于 nt_memory_tech_reserve 的另一个类型）。
     /// 保留 `Ok(计数)` 以不破坏签名，但**不得据此认为已落库**。
     pub async fn sync_to_kb(&self, _kb: &Arc<crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeBase>) -> Result<usize, String> {
         let mut synced = 0;
         for _record in &self.records {
-            // ⚠️ 未实现：KB 无 experience 写入 API，故此处不落库（见上方文档）。
+            // 未实现：KB 无 experience 写入 API，故此处不落库（见上方文档）。
             synced += 1;
         }
         Ok(synced)

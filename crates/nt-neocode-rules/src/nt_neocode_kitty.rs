@@ -209,7 +209,7 @@ mod tests {
                 assert!(ctl.contains("a=T") && ctl.contains("f=100"), "首帧全量控制: {ctl}");
                 assert!(ctl.contains("m=1"), "首帧 m=1: {ctl}");
             } else {
-                // ★ 后续帧只带 m（变异探针：多带任一键即红）
+                // 后续帧只带 m（变异探针：多带任一键即红）
                 assert_eq!(ctl, if idx + 1 == frames.len() { "m=0" } else { "m=1" }, "续帧超带: {ctl}");
             }
             if idx + 1 != frames.len() {

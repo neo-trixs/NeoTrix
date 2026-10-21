@@ -5,7 +5,7 @@
 // 收敛依据（逐方法比对，非目测）：
 // · 两侧 impl 各 **13 个方法**，其中 **11 个归一化后逐字相同**；
 // · 仅 `wh_inverse` / `wh_transform` 两处不同，差异是 types 侧多了
-//   `.take(WH_DIM)`。⚠️ 该 `.take()` 在当前代码里是**空操作** ——
+//   `.take(WH_DIM)`。该 `.take()` 在当前代码里是**空操作** ——
 //   `y`/`x` 都由 `vec![0.0; WH_DIM]` 构造，长度本就是 WH_DIM。
 //   ⇒ **不是 bug 修复**，我没有据此报缺陷（差点误报，已核实）。
 // · 两侧的 hadamard 矩阵都来自 `hexagram_hadamard()`，而该函数本身
@@ -14,7 +14,7 @@
 // 为什么本模块整块删除而不是各自保留：
 // 实现完全等价却存在两份，其中一份还是「冻结快照」，只会各自漂移。
 //
-// ⛔ 公开路径**全部保住**（不破坏任何调用方）：
+// 公开路径**全部保住**（不破坏任何调用方）：
 // · `l5_cognition::nt_core_walsh::WalshMemoryIndex`（本模块路径）
 // · `nt_action_facade::WalshMemoryIndex`（re-export）
 // · `nt_feel_facade::WalshMemoryIndex`（re-export）

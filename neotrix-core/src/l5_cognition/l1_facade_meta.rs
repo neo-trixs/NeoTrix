@@ -207,7 +207,7 @@ pub use crate::l6_meta::nt_core_iter::self_ref_code::{MutationResult, SelfCodeMo
 //
 // 路径一律沿用消费方**原本就在用**的路径（原代码已能编译 ⇒ 路径可证），
 // 不重新定位定义处。ALLOW: 类型直访，trait-object 不可行（同上 l1_facade.rs:138）。
-// ⚠️ 其中 `CapabilityHealth` / `CapabilityError` 在消费方有 `as` 别名
+// 其中 `CapabilityHealth` / `CapabilityError` 在消费方有 `as` 别名
 // （`as PlatformCapabilityHealth` / `as PlatformCapabilityError`），
 // 别名保留在消费方的 `use` 里，此处导出**未改名**的本名。
 pub use crate::l6_meta::healing::nt_core_self_test_integration::{

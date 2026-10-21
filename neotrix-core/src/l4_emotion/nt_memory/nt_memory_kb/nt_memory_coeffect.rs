@@ -22,8 +22,8 @@ use crate::l4_emotion::nt_memory::nt_memory_kb::nt_memory_unify::{kv_delete, kv_
 use crate::l4_emotion::nt_feel_facade::{ClosureEffect, RevertibleContext};
 
 /// coeffect 依赖表的持久化 namespace。
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const COEFFECT_NS: &str = "coeffect_deps";
 
 /// 单个依赖声明: key + 提供方 + 值 + 前置条件状态。

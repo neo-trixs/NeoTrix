@@ -20,7 +20,7 @@
 #   默认    : exit 0, 打印 mismatch 清单（供日常可见）
 #   --strict: 有 FAIL 时 exit 1（供 CI 新 skill 增量门；存量 mismatch 先清零再接）
 #
-# ⚠️ 基线说明：本门 2026-09-28 新立，无历史基线。首次跑出的 mismatch 数
+# 基线说明：本门 2026-09-28 新立，无历史基线。首次跑出的 mismatch 数
 #    即存量（多为"index 描述是中文、frontmatter 描述是英文"的双语漂移），
 #    不要当场"修齐"——先记录，后续按 skill 归属逐个认领（批量改描述是 churn）。
 

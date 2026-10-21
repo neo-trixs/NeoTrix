@@ -90,7 +90,7 @@ impl EpistemicConfidence {
 
     /// 由节点自身可测的三个量算一版**初值**置信（2026-10-12）。
     ///
-    /// ⚠️ **这不是一个模型，是一组明写的启发式**，且**默认不接线**
+    /// **这不是一个模型，是一组明写的启发式**，且**默认不接线**
     /// （见 `KnowledgeBase::enable_confidence_writer`）。理由与
     /// `KnowledgeBase::retrieval_gate` 默认 `NoGate` 同源：
     /// 本仓没有实测过「这样算出来的置信与检索质量相关」——
@@ -113,7 +113,7 @@ impl EpistemicConfidence {
             consensus_confidence: 0.5,
             recency_confidence: 1.0,
             computed_at: ts,
-            // ⚠️ 非 0：`last_confirmed_at == 0` 是 `unknown()` 的哨兵
+            // 非 0：`last_confirmed_at == 0` 是 `unknown()` 的哨兵
             // （`nt_capability_eval` 靠它判断「这条结果有没有置信数据」）。
             last_confirmed_at: ts,
         }

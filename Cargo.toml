@@ -104,7 +104,7 @@ overflow-checks = true
 #     sccache = 后启动那个直接命中缓存
 # ⇒ 对「共享工作树并发」这一本仓头号场景，**关增量 + 开 sccache 是更优解**。
 #
-# ⚠️ 若要临时取回紧循环速度（单 crate 小改动、暂不需要跨窗口复用）：
+# 若要临时取回紧循环速度（单 crate 小改动、暂不需要跨窗口复用）：
 #     CARGO_INCREMENTAL=1 cargo xl
 #    该开关只影响当次调用，不改磁盘上的 profile。
 incremental = false
@@ -121,7 +121,7 @@ incremental = false
 #
 # ⇒ 相对原默认 **体积 −30%**。
 #
-# ## ⛔ 关于「编译耗时」：**不给结论**
+# ## 关于「编译耗时」：**不给结论**
 #
 # 同一份代码四次 clean 构建实测 2m55s / 3m17s / 4m31s / 5m14s，
 # **不随 debug 递减**（最省的 DWARF 配置反而最慢）⇒ 本机（共享树、
@@ -138,7 +138,7 @@ incremental = false
 # 代价：panic 若发生在**源码依赖内部**（serde 等），那一帧没有行号。
 # 接受它：本仓排障靠「读那一行本身」（AGENTS.md R-SCAN-1b），panic 绝大多数
 # 来自自己的代码；多花 0.8G 换回workspace 代码的行号是划算的。
-# ⚠️ 预编译的 std/core（工具链 sysroot）**不受** `package."*"` 影响 ⇒ 它们的
+# 预编译的 std/core（工具链 sysroot）**不受** `package."*"` 影响 ⇒ 它们的
 #   行号始终在（实测 `library/core/src/slice/index.rs:272:10` 仍可读）。
 debug = "line-tables-only"
 

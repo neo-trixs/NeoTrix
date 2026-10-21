@@ -9,85 +9,85 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub struct BackgroundConfig {
     //   它们声明了想要的行为（探索 / 代理 / 自动结晶 / 各循环间隔…），
     //   但**读者从未实现**。
-    //   ⛔ **不要因为「门报死配置」就删它们** —— 删掉等于把「要实现什么」抹掉。
+    //   **不要因为「门报死配置」就删它们** —— 删掉等于把「要实现什么」抹掉。
     //   ⇒ 见 `docs/architecture/DEBT-LEDGER-2026-10-07.md` D2-b。
-    // ✅ **已接线**（2026-10-07）：`run.rs` 的 exploration handler 现在读它
+    // **已接线**（2026-10-07）：`run.rs` 的 exploration handler 现在读它
     //    （此前探索**一直在跑**而开关零读点 ⇒ 用户无法关闭）。
     pub save_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub consolidate_interval_secs: u64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub evolve_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub cleanup_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub mine_interval_secs: u64,
     pub goal_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub metacog_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub thinking_interval_secs: u64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub geo_update_interval_hours: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub telemetry_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
-    /// ⭐ 总开关：`BackgroundLoop::start()` 首行读取（run.rs:387）。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// 总开关：`BackgroundLoop::start()` 首行读取（run.rs:387）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub enabled: bool,
-    /// ⭐ **已接线**（2026-10-07）：派发点 run.rs:837 `proxy_heartbeat` 现按此开关守门。
+    /// **已接线**（2026-10-07）：派发点 run.rs:837 `proxy_heartbeat` 现按此开关守门。
     /// ⇒ 2026-10-07 撤销原标注：门报告与真实读点不符（本字段其实已被读取/已接线）。
     pub proxy_enabled: bool,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub nt_world_crawl_interval_secs: u64,
     pub world_prediction_interval_secs: u64,
-    /// ⛔ **被遮蔽字段（2026-10-09 核实）**：预测 handler 真实读的是
+    /// **被遮蔽字段（2026-10-09 核实）**：预测 handler 真实读的是
     ///    `world_prediction_interval_secs`（`run.rs:974`
     ///    `spawn_handler!(cfg, world_prediction_interval_secs, |h| h.handle_prediction().await)`），
     ///    而**不是**本字段 ⇒ 改本字段对预测周期**没有任何影响**。
-    ///    ⛔ 保留（不删）：它是 `world_prediction_interval_secs` 之外**唯一**能看出
+    ///    保留（不删）：它是 `world_prediction_interval_secs` 之外**唯一**能看出
     ///    「作者原本想要一个通用 `prediction_interval_secs`」的痕迹；
     ///    且 `BackgroundConfig` 是 `pub` 结构，删字段是破坏性变更。
     ///    ⇒ 正确处置是**接线时二选一并合并**，或明确保留为已废弃别名。
     pub prediction_interval_secs: u64,
     pub evolution_interval_secs: u64,
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    实现对应功能时**必须**读取本字段。
     pub panorama_interval_secs: u64,
     pub exploration_interval_secs: u64,
-    /// ⭐ **已接线**（2026-10-07）：派发点 run.rs:809 `exploration` 现按此开关守门。
+    /// **已接线**（2026-10-07）：派发点 run.rs:809 `exploration` 现按此开关守门。
     /// ⇒ 2026-10-07 撤销原标注：门报告与真实读点不符（本字段其实已被读取/已接线）。
     pub enable_exploration: bool,
     pub curiosity_interval_secs: u64,
     pub knowledge_chain_interval_secs: u64,
     pub knowledge_aging_interval_secs: u64,
     pub crystallization_interval_secs: u64,
-    /// ⭐ **活字段**：`handle_crystallization` 首行即读 `self.config.enable_auto_crystallize`（handlers_maintenance.rs:78）⇒ 原标注（断言该字段无消费方）**错误** —— 它其实已被读取。已撤。
+    /// **活字段**：`handle_crystallization` 首行即读 `self.config.enable_auto_crystallize`（handlers_maintenance.rs:78）⇒ 原标注（断言该字段无消费方）**错误** —— 它其实已被读取。已撤。
     /// ⇒ 2026-10-07 撤销原标注：门报告与真实读点不符（本字段其实已被读取/已接线）。
     pub enable_auto_crystallize: bool,
-    /// ⛔ **死残留（2026-10-09 核实）**：全仓仅本文件有这两项（声明 + Default），
+    /// **死残留（2026-10-09 核实）**：全仓仅本文件有这两项（声明 + Default），
     ///    **零读点**、无 handler、源码亦无「未接线规格」注释。
     ///    背景：`BackgroundLoop`/`BackgroundLoopHandle` 上确实有
     ///    `#[cfg(feature = "stealth-net")] tor_crawler` 字段（`nt_shield_stealth_net::tor_crawler`），
     ///    但**没有任何 tick 驱动它** ⇒ 「有爬虫对象、没爬虫循环」。
-    ///    ⛔ 本轮**不删**：批量删字段会把「TOR 爬虫该接在哪个 tick」这条意图一起抹掉，
+    ///    本轮**不删**：批量删字段会把「TOR 爬虫该接在哪个 tick」这条意图一起抹掉，
     ///    而那正是 `config.rs:12` 顶部警告过的事。处置 = 先登记 SPEC，再接线或删。
     pub tor_crawler_interval_secs: u64,
-    ///    ⛔ 同上（`tor_crawler_interval_secs`）：死残留，零读点，无规格注释。
+    ///    同上（`tor_crawler_interval_secs`）：死残留，零读点，无规格注释。
     pub tor_crawler_search_queries: Vec<String>,
     pub proxy_heartbeat_interval_secs: u64,
     pub nt_world_sense_interval_secs: u64,
@@ -99,15 +99,15 @@ pub struct BackgroundConfig {
     pub kb_guard_interval_secs: u64,
     /// 工作区守卫周期 (git status 快照对比), 默认 600s
     pub workspace_guard_interval_secs: u64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     /// KB 完整备份周期, 默认 21600s (6h)
     pub kb_backup_interval_secs: u64,
     /// 意识核心进化周期 (ConsciousnessTree run_growth_cycle), 默认 600s (10min)。
     /// 缺陷1修复 (自我运转实际情况): 此前硬编码 3600s (1h) 且不可配置, 而 SEAL
     /// 消费果实频率为 goal_interval_secs (默认 180s) — 时序错配导致 SEAL 在
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     /// 大部分时间消费空果实。改为配置驱动, 与 SEAL 消费节奏对齐。
     pub consciousness_interval_secs: u64,
     /// EFE 前瞻探索强度 (Active Inference, arXiv:2401.12917)。
@@ -119,11 +119,11 @@ pub struct BackgroundConfig {
     pub refinement_interval_secs: u64,
     /// WHALE 循环间隔 (秒), 默认 120s
     /// 每间隔运行一次 WHALE phase detection → optimize → evaluate → decide next phase
-    /// ⛔ **规格声明，未接线（2026-10-09 核实）**：全仓零读点、无 `handle_whale`、
+    /// **规格声明，未接线（2026-10-09 核实）**：全仓零读点、无 `handle_whale`、
     ///    且 `rg 'whale|WHALE'` 在本 background_loop 目录下**只命中本字段自身**
     ///    ⇒ WHALE 循环目前**只存在于这两行注释里**。
     ///    ⇒ 处置：要么接 `handle_whale`（phase detection → optimize → evaluate → decide），
-    ///    要么把这两行注释降级为「已放弃的设想」。⛔ 不要在不写注释的情况下删掉。
+    ///    要么把这两行注释降级为「已放弃的设想」。不要在不写注释的情况下删掉。
     pub whale_interval_secs: u64,
 }
 

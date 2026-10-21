@@ -1,6 +1,6 @@
 //! # NT-REPAIR-CAUSAL-TRACE — 因果链追踪骨架 (witr 方法论吸收, 2026-08-13)
 //!
-//! 吸收自 [pranshuparmar/witr](https://github.com/pranshuparmar/witr) (21.3k★, Go) 的
+//! 吸收自 [pranshuparmar/witr](https://github.com/pranshuparmar/witr) (21.3k, Go) 的
 //! 过程因果链追踪方法论, 转化为 NT-REPAIR 域的 Rust 生产骨架:
 //!
 //!   1. **CausalChainWalker** — PPID 风格因果链步行 (witr `ancestry.go:9-44`):

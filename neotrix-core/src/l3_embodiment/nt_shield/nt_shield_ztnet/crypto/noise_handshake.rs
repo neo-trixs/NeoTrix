@@ -58,7 +58,7 @@ pub struct _NoiseHandshake {
     /// 规范 §5.2：`MixHash` 只推进本字段。
     hash: [u8; 32],
     /// 链式密钥 ck。HKDF 的基键。规范 §5.2：`MixKey` 只推进本字段。
-    /// ⚠️ 必须与 `hash` 严格分离 —— 初版复用同一字段，导致每次 `MixHash`
+    /// 必须与 `hash` 严格分离 —— 初版复用同一字段，导致每次 `MixHash`
     /// 污染 ck、每次 `MixKey` 污染 h，msg_0 自第 32B 起分叉（官方向量测试抓到）。
     chaining_key: [u8; 32],
     /// 对称密钥 k（`InitializeKey` 的产物）
@@ -283,7 +283,7 @@ impl _NoiseHandshake {
         self.mix_key(ee.as_bytes());
 
         // se = DH(e_r, s_i) —— 规范 §10.3：responder 侧是 DH(e, rs)。
-        // ⚠️ 初版写成 DH(s_r, e_i)（与 msg1 的 es 同一个 DH 值），而 initiator 侧混
+        // 初版写成 DH(s_r, e_i)（与 msg1 的 es 同一个 DH 值），而 initiator 侧混
         // DH(s_i, e_r) ⇒ 两侧 ck 立刻分叉，Split 永不可能一致。
         let se = ephemeral.diffie_hellman(&remote_si);
         self.mix_key(se.as_bytes());
@@ -400,7 +400,7 @@ impl _NoiseHandshake {
         // 规范 MixKey：(ck, temp_k) = HKDF(ck, ikm, 2)，其中
         //   HKDF(k, n, 2) = ( HMAC(k,n),  HMAC( HMAC(k,n), 0x01 ) )
         // 故：temp = HMAC(ck, ikm)；ck' = HMAC(temp, 0x01)；k' = HMAC(temp, ck'||0x02)；n 置零。
-        // ⚠️ 初版此处曾把 ck' 取成 temp 本身（少算一轮输出），官方向量测试会抓到。
+        // 初版此处曾把 ck' 取成 temp 本身（少算一轮输出），官方向量测试会抓到。
         let temp = hmac_blake2s(&self.chaining_key, input_key_material);
         let ck_new = hmac_blake2s(&temp, &[0x01]);
         let mut k_in = ck_new.to_vec();
@@ -413,7 +413,7 @@ impl _NoiseHandshake {
 
     /// 规范 §5.2 `MixKeyAndHash(ikm)` = **三路** HKDF，不是 MixKey+MixHash：
     ///   `ck, temp_h, temp_k = HKDF(ck, ikm, 3)`；`MixHash(temp_h)`；`InitializeKey(temp_k)`
-    /// ⚠️ 初版实现成 `MixKey(psk)` + `MixHash(psk)`（两路且混的是 psk 本身），
+    /// 初版实现成 `MixKey(psk)` + `MixHash(psk)`（两路且混的是 psk 本身），
     /// 使 msg_1 的 tag 变成 `311c6ddf…`；三路版得官方向量 `8c46d966…`。
     fn mix_key_and_hash(&mut self, ikm: &[u8; 32]) {
         let temp = hmac_blake2s(&self.chaining_key, ikm);
@@ -469,7 +469,7 @@ impl _NoiseHandshake {
     /// 规范 Split()：(k1, k2) = HKDF(ck, zerolen, 2)。
     /// initiator 用 (k1=发, k2=收)，responder 反之。
     fn split(&self) -> (AeadKey, AeadKey) {
-        // ⚠️ `zerolen` 是**空切片**，不是 32 个零字节。规范 §5.2：`HKDF(ck, zerolen, 2)`。
+        // `zerolen` 是**空切片**，不是 32 个零字节。规范 §5.2：`HKDF(ck, zerolen, 2)`。
         // 用 `&[0u8; 32]` 会让 k1/k2 全错（实测 c1×"yellowsubmarine" 不等于官方 msg_2）。
         let temp = hmac_blake2s(&self.chaining_key, &[]);
         let k1 = hmac_blake2s(&temp, &[0x01]);
@@ -496,7 +496,7 @@ pub enum _NoiseError {
 mod tests {
     use super::*;
 
-    // ⛔ 本模块**从未成功完成过一次握手**，测试断言的是一个不存在的实现，
+    // 本模块**从未成功完成过一次握手**，测试断言的是一个不存在的实现，
     //    按仓规「实现或 `#[ignore]`，禁改松断言」挂起。
     //
     // 根因（2026-09-28 读现场确认，非转述）：`_create_message2`（responder 侧）
@@ -511,7 +511,7 @@ mod tests {
     //   握手在第 2 条消息就死，`Completed` 状态永不可达。
     //
     // 为何不就地"顺手修"（crypto，不宜）：
-    // ⚠️ **2026-09-28 订正：本段原诊断「es 角色/时序接反」是错的**（R-SCAN-1：
+    // **2026-09-28 订正：本段原诊断「es 角色/时序接反」是错的**（R-SCAN-1：
     //    先读现场再下结论）。用官方向量逐字节核对后的实测根因是：
     //      规范 `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s` 的 msg1 token 序为
     //      `e, es, s, ss`，官方向量 msg_0 长 **96B（实测）**；而 `_create_message1`
@@ -539,7 +539,7 @@ mod tests {
     /// 官方向量（`neotrix-core/testdata/noise_vectors_…txt`）msg_0 长度
     /// **实测 96 字节**（192 hex chars）。
     ///
-    /// ⚠️ 96 这个数是**量出来的**，不是推出来的 —— 初版注释手推为 97，
+    /// 96 这个数是**量出来的**，不是推出来的 —— 初版注释手推为 97，
     /// 实测 96。手算 token 长度极易错（AEAD tag、token 边界），L10:
     /// **手推 ≠ 实证**。最终的 token 逐段边界应由 §4-A 重写后
     /// **逐字节比对官方向量**确认，而不是靠这里的长度断言。
@@ -552,12 +552,12 @@ mod tests {
     /// 补齐 msg1 的 `es`/`s`/`ss` 后才转绿。**不得改成"看起来能跑"的宽松断言**
     /// （仓规：禁改松断言绕过）。
     #[test]
-    // ⚠️ 2026-10-05 解除 `#[ignore]`：原理由「msg1 缺 es/s/ss token（规范 96B，
+    // 2026-10-05 解除 `#[ignore]`：原理由「msg1 缺 es/s/ss token（规范 96B，
     // 本实现 32B）」**前提已失效** —— `_create_message1`（:183-193）现在依次写
     // `e`(32) + `enc_static`(48) + `enc_empty`(16) = 96B，与 :150 的注释一致。
     // TODO.md:961/1004 亦记载「B-2 已按官方向量重写为 2-message IKpsk2」并转绿。
     //
-    // ✅ 解除前**实测**：`cargo test --lib noise_handshake -- --ignored`
+    // 解除前**实测**：`cargo test --lib noise_handshake -- --ignored`
     //    ⇒ 2 passed。故这不是「改松断言」，而是让一个已修好的 crypto 门
     //    重新参与守门。
     fn msg1_matches_official_vector_length() {
@@ -588,7 +588,7 @@ mod tests {
     /// 用同状态下两次加密不同明文来暴露：若 nonce 自增，密文前缀（ChaCha20
     /// keystream）必不同；若恒零，密文前缀（同一 keystream）**必然相同**。
     #[test]
-    // ⚠️ 2026-10-05 解除 `#[ignore]`：原理由称「`encrypt()` 的 nonce 恒为全零
+    // 2026-10-05 解除 `#[ignore]`：原理由称「`encrypt()` 的 nonce 恒为全零
     // 且不自增」，但该模块**根本不存在 `fn encrypt`**（旧 :367 现已是
     // `ok_or(_NoiseError::InvalidState)?`）；实际调用的是 `encrypt_and_hash`
     // （:450），其中 `self.nonce = self.nonce.saturating_add(1)`，且
@@ -598,7 +598,7 @@ mod tests {
     // 在传输轮用 `seal(&zero12, …)`（:676）**绕过** `encrypt_and_hash`
     // ⇒ 「nonce 必须自增」此前**没有任何活动测试覆盖**，
     //    只靠这个被挂起的门 ⇒ nonce 复用回归会静默通过。
-    // ✅ 解除前实测：`--ignored` ⇒ passed。
+    // 解除前实测：`--ignored` ⇒ passed。
     fn encrypt_nonce_must_not_be_reused() {
         // 直接构造一个 symmetric_key 已就绪的状态（绕开未完成的握手），
         // 以便单独检验 encrypt 的 nonce 行为。
@@ -611,7 +611,7 @@ mod tests {
 
         // 同一明文加密两次：nonce 若复用 ⇒ ChaCha20 keystream 相同 ⇒ **密文逐字节相同**
         // （这正是 nonce 复用的可观测后果）；nonce 若自增 ⇒ 密文必不同。
-        // ⚠️ 不能用『不同明文比首字节』来判：不同明文即使 keystream 相同，
+        // 不能用『不同明文比首字节』来判：不同明文即使 keystream 相同，
         //    p[0] XOR k 也不同 —— 那种写法恒通过，等于没测（本轮已踩过一次）。
         let a = h.encrypt_and_hash(b"same-plaintext").expect("encrypt a");
         let b = h.encrypt_and_hash(b"same-plaintext").expect("encrypt b");

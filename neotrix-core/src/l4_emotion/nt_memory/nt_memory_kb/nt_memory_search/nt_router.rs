@@ -50,7 +50,7 @@ impl SearchRegistry {
                 let b_s = 1.0 - b.health_check().error_rate;
                 a_s.partial_cmp(&b_s)
                     .unwrap_or(std::cmp::Ordering::Equal)
-                    // ⚠️ 2026-10-05 修正：原先**没有**名字兜底 ⇒ `error_rate` 并列时
+                    // 2026-10-05 修正：原先**没有**名字兜底 ⇒ `error_rate` 并列时
                     // 胜者完全取决于 `engines` 的**注册顺序**。`engines` 是 `Vec`
                     // (不是 `HashMap`，故遍历序本身确定)，但注册顺序由调用方决定 ——
                 // 一旦调用方从某个 `HashMap` 派生出注册序列，胜者就变成哈希序 ⇒

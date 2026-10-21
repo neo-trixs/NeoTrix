@@ -5,7 +5,7 @@
 //! pre-commit 语义 = **TODO.yml 蜕皮门**：本次提交包含 TODO.yml 时，校验
 //! **将要入库的 index 版本**必须过 `plugins/scripts/ops/nt_molt.py --check`
 //! （只存未完成项；done 残留即红；头数字与条目数一致；id 唯一；日期合法）。
-//! ⛔ 旧实现的 `neotrix todo sync` 已随 kanban 删除（`entry/todo.rs` 实测返回 Err），
+//! 旧实现的 `neotrix todo sync` 已随 kanban 删除（`entry/todo.rs` 实测返回 Err），
 //! 且「TODO.md 与 TODO.yml 同步」的前提已不存在（TODO.md 已于 2026-10-17 删除）
 //! —— 属「谎称自己不存在的机制」，已修。
 //! 协议：`DOCUMENTATION-MAP.md` §四「时态模型」。

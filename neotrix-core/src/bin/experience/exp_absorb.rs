@@ -745,7 +745,7 @@ pub(crate) struct AbsorbNodeReport {
 
 /// URL 存在性（规范化后精确匹配）—— **dry-run 与实跑共用的唯一去重判据**。
 ///
-/// ⛔ 2026-10-19 实测缺陷：dry-run 曾早退于去重检查之前 ⇒ 恒报 `would_insert`、
+/// 2026-10-19 实测缺陷：dry-run 曾早退于去重检查之前 ⇒ 恒报 `would_insert`、
 ///    `duplicated` 恒 0。同 payload 实测：dry-run「11 inserted, 0 duplicated」
 ///    vs 实跑「10 inserted, 1 duplicated」。两分支必须走同一判据，否则试跑是谎报。
 fn url_exists(conn: &Connection, norm_url: &str) -> bool {
@@ -840,7 +840,7 @@ fn absorb_node_value(
         //    (管道按 entry.url 精确匹配, 规范化后传入保证重复 URL 幂等 + 补 hub 边)
         let norm_url = normalize_url(url);
         if dry_run {
-            // ⛔ 试跑必须忠实：与实跑查同一判据（url_exists）+ 批内重复集。
+            // 试跑必须忠实：与实跑查同一判据（url_exists）+ 批内重复集。
             //    2026-10-19 前此处无条件 would_insert 早退 ⇒ 试跑预测是谎报
             //    （同 payload: dry-run「11 inserted, 0 duplicated」vs 实跑「10+1 dup」）。
             let seen = !dry_seen.insert(norm_url.clone());
@@ -974,8 +974,8 @@ fn absorb_node_value(
             id
         };
         inserted += 1;
-        // ⭐ 只累加**真正写进 DB 的**这条节点的 importance。
-        //    ⛔ 必须在**真插入**之后累加,不能在 dry_run 分支里累:
+        // 只累加**真正写进 DB 的**这条节点的 importance。
+        //    必须在**真插入**之后累加,不能在 dry_run 分支里累:
         //    dry_run 会 `continue` 掉,真跑时这条路径根本不经过 ⇒ 累加器恒 0
         //    ⇒ 收据 avg_confidence 恒 0.00 (静默失真, 不会编译报错)。
         //    重复的（duplicated）也不参与,否则均值分母与 written 不一致。
@@ -1051,17 +1051,17 @@ fn absorb_node_value(
     );
 
     // ── REA→RSI 正循环养料收据：节点/仓库吸收路径 (2026-10-12) ──
-    // ⛔ 缺口背景（无截断枚举实证）：全文件里 `kv_set(conn, "rea_smelt", …)`
+    // 缺口背景（无截断枚举实证）：全文件里 `kv_set(conn, "rea_smelt", …)`
     //    原本**只有 `cmd_absorb` 一处**。而「熔炼万物」（把外部仓库吸收成
     //    KB 节点）走的是 `absorb-node` ⇒ **它从不产养料** ⇒ URL 吸收这条
     //    主干在 RSI 侧是断的：熔炼得越多，进化循环的养料越少。
     //    症状可查：KB `rea_smelt` namespace 的真实收据数为 0。
     //
-    // ✅ 这里补的是**接线**，不是新引擎 —— 读取端 `rsi_exam.rs` 的
+    // 这里补的是**接线**，不是新引擎 —— 读取端 `rsi_exam.rs` 的
     //    `nourishment_from_rea_smelt_kv()` 早已存在且字段契约不变，
     //    所以是零新建消费者（R-P79 由构造满足）。
     //
-    // ⛔ fail-closed 三条：
+    // fail-closed 三条：
     //    1. `dry_run` 不写 —— 试跑不是熔炼；
     //    2. `inserted == 0` 不写 —— **重复吸收不产生养料**，否则反复重跑
     //       同一批 URL 就能把 RSI 养料刷上去（自喂料）；

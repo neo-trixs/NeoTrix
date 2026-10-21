@@ -32,7 +32,7 @@ jobs:
         # 这是供应链审计门长期静默失效，也是本仓第 4 次「幻影引用」事故
         # （前三次：3edf3be7 幻影 CSS 门 / 2026-09-28 CI 层 / release.yml 的
         # plugins/scripts/provenance_check.sh）。
-        # 真实仓库是 `rustsec/audit-check`。⛔ 注意它**没有浮动 `v2` tag**
+        # 真实仓库是 `rustsec/audit-check`。注意它**没有浮动 `v2` tag**
         # （只有 v2.0.0），所以 @v2 同样会失败 —— 必须写全版本。
         # 同类事故的兜底：所有 uses: 的 name/ref/commit 已在
         # neotrix-core/.../nt_shield/provenance/external-inputs.json 登记，

@@ -55,7 +55,7 @@ if [ "$SELFTEST" = "1" ]; then
   # 新门自证（T3MP3ST every-script 纪律）：隔离仓库（/tmp＋trap）＋真 stripper。
   # 活：生产 unwrap 必 NEW（advisory 列名／strict 红）；死：cfg 块＋字符串
   # 字面量＋干净树必不 NEW。CI×5 调用的门无自证即裸奔。
-  # ⛔ stripper 必须从真仓拷（degraded 版不剥字符串，lit 夹具必假红）。
+  # stripper 必须从真仓拷（degraded 版不剥字符串，lit 夹具必假红）。
   # 2026-10-18 扩四形态夹具（对应 test_ranges 两处假阳修复，见其 docstring）：
   #   误缩进闭合 / 顶格 `#[test]` / 属性栈 / 多行签名；其中两个夹具各含一个必须
   #   判「生产」的**对照函数**（prod_after / not_test_after）——钉住「不许一律吞」，

@@ -14,12 +14,12 @@
 //!
 //! # 边界
 //!
-//! - ⛔ **不用 `unsafe`**（`catch_unwind` 是安全 API；`#![forbid(unsafe_code)]` 不受影响）。
-//! - ⚠️ `AssertUnwindSafe` 是**必需**的：闭包要捕获 `&mut` 引用（工具执行要改预算/账本）。
+//! - **不用 `unsafe`**（`catch_unwind` 是安全 API；`#![forbid(unsafe_code)]` 不受影响）。
+//! - `AssertUnwindSafe` 是**必需**的：闭包要捕获 `&mut` 引用（工具执行要改预算/账本）。
 //!   这意味着「panic 后状态可能半改」——但「半改」远好于「整进程死」。
-//! - ⚠️ 默认 panic hook 仍会把 panic 打到 stderr（终端可见、UI 不可见）——这是**故意**：
+//! - 默认 panic hook 仍会把 panic 打到 stderr（终端可见、UI 不可见）——这是**故意**：
 //!   留痕比静默好。
-//! - ⚠️ 本模块**不能**修复 panic 的根因（那要逐个改 `expect`/裸下标），
+//! - 本模块**不能**修复 panic 的根因（那要逐个改 `expect`/裸下标），
 //!   它只保证「一处坏不带走全局」。
 
 use crate::nt_error::NtBotError;

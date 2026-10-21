@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/interaction.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/interaction.en.md`
 //! 「Message delivery semantics」「Rewind」两节（CODE-ENFORCED）。
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -37,7 +37,7 @@ pub fn is_command(input: &str) -> bool {
 
 /// 是否为**直接的 skill 手势**（`/skill-name …`）。
 ///
-/// ⚠️ **必须配命令表**：上游把运行中能 steer 的输入明确分为两类
+/// **必须配命令表**：上游把运行中能 steer 的输入明确分为两类
 /// （plain text 与 skill 手势），而 `/help` 与 `/skill-name` 在纯文本层面
 /// **无法区分**——两者都以 `/` 开头、都是单个 token。区分只能靠命令表：
 /// 在表内 ⇒ UI 命令（`RunCommand`）；不在表内但形如 `/word` ⇒ skill 手势。
@@ -134,7 +134,7 @@ pub fn decide(is_running: bool, key: Key, input: &str, cmd_table: &[&str]) -> De
         };
     }
     match key {
-        // ★ 运行中的关键一条：命令仍然是命令，不得静默变成 steer。
+        // 运行中的关键一条：命令仍然是命令，不得静默变成 steer。
         Key::Enter => {
             if cmd {
                 Delivery::RunCommand
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn skill_gesture_requires_the_command_table() {
-        // ★ 这条是本会话修正的核心：`/help` 与 `/skill-name` 纯文本同形，
+        // 这条是本会话修正的核心：`/help` 与 `/skill-name` 纯文本同形，
         //   只有命令表能分开它们。
         assert!(is_skill_gesture("/skill-name", UI));
         assert!(is_skill_gesture("/skill-name arg1 arg2", UI));
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn running_enter_treats_command_as_command() {
-        // ★ 本模块最硬的一条：运行中命令不得静默变成 steer
+        // 本模块最硬的一条：运行中命令不得静默变成 steer
         assert_eq!(decide(true, Key::Enter, "/model", UI), Delivery::RunCommand);
         assert_eq!(decide(true, Key::Enter, "/help", UI), Delivery::RunCommand);
     }

@@ -302,7 +302,7 @@ fn sha256_hex(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut h = Sha256::new();
     h.update(&bytes);
-    // ⛔ 不用 `format!("{:x}", h.finalize())`：`GenericArray` 的 `LowerHex` 取决于
+    // 不用 `format!("{:x}", h.finalize())`：`GenericArray` 的 `LowerHex` 取决于
     // generic-array 的 feature 集（本仓默认构建下不成立，2026-10-20 rustc 探针实测）。
     // `{:02x}` 逐字节是本仓既有写法（`nt_trade_audit.rs` / `shield_core/receipt.rs`）。
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
@@ -783,7 +783,7 @@ mod tests {
     #[test]
     fn audit_rejects_budget_identity_violation() {
         let f = Fixture::new();
-        // ⚠️ 2026-10-20 修正：原夹具按 k=2 生成账本（8R+6P = 正好满足 4k/3k），
+        // 2026-10-20 修正：原夹具按 k=2 生成账本（8R+6P = 正好满足 4k/3k），
         // 于是「账本不符」这道门在这条夹具下**结构上不可能失败**（探针首跑即抓到）。
         // 现在 run.json 说 k=2，账本仍按 k=1 记（4R+3P）⇒ 计数不符才是被测对象。
         f.add_run(

@@ -49,12 +49,12 @@ pub struct SkillEntry {
     /// License identifier (T35 E轨；S7.1 install 侧已有 license，此处候选本体侧对齐）.
     #[serde(default)]
     pub license: String,
-    /// ⭐ **机器可读前置条件**（2026-10-09 吸收自 aipoch/open-science 的
+    /// **机器可读前置条件**（2026-10-09 吸收自 aipoch/open-science 的
     /// `resources/skills/*/SKILL.md` frontmatter `requirements: [gpu]`）。
     ///
-    /// ⛔ 与 `triggers` 正交：`triggers` 答「**何时**用我」，
+    /// 与 `triggers` 正交：`triggers` 答「**何时**用我」，
     ///    `requirements` 答「**能不能**用我」。二者不可互相替代。
-    /// ⛔ 缺省**空 vec** = **未声明**要求，⛔**不等于「已满足」** ——
+    /// 缺省**空 vec** = **未声明**要求，**不等于「已满足」** ——
     ///    判断可用性必须走 [`unsatisfied_requirements`]，不可直接读本字段。
     #[serde(default)]
     pub requirements: Vec<String>,
@@ -206,12 +206,12 @@ pub fn gate_skill(
     }
 }
 
-/// ⭐ 技能**前置条件**求值（2026-10-09 吸收自 aipoch/open-science）。
+/// 技能**前置条件**求值（2026-10-09 吸收自 aipoch/open-science）。
 ///
 /// 纯函数、无 IO ⇒ 可直接测。返回**未满足**的要求列表：
 /// 空 vec ⇒ 可用。
 ///
-/// ⛔ 调用方**不得**用 `requirements.is_empty()` 当「已满足」——
+/// 调用方**不得**用 `requirements.is_empty()` 当「已满足」——
 ///    空 vec 的正确读法是「**未声明任何要求**」，二者只在语义上不同、
 ///    在本函数返回值上恰好都是空 vec，故本函数是唯一正确的读法入口。
 pub fn unsatisfied_requirements(required: &[String], available: &[String]) -> Vec<String> {
@@ -219,7 +219,7 @@ pub fn unsatisfied_requirements(required: &[String], available: &[String]) -> Ve
         .iter()
         .filter(|r| {
             let want = r.trim();
-            // ⛔ **空白要求项判「未满足」**，不是「没要求」。
+            // **空白要求项判「未满足」**，不是「没要求」。
             //    若模板/序列化把 `requirements: ["gpu"]` 写成 `[""]`，
             //    静默当成「无要求」会让 GPU-only 技能在 CPU 上跑起来
             //    —— 那正是「报告状态 ≠ 状态为真」。声明坏了就该被报出来。
@@ -1930,13 +1930,13 @@ mod skill_requirements_tests {
         assert!(meets_requirements(&v(&[]), &v(&[])), "未声明要求 ⇒ 可用");
     }
 
-    /// ⛔ 大小写/空白**不得**造成误判 —— 声明写歪不该让技能被误杀。
+    /// 大小写/空白**不得**造成误判 —— 声明写歪不该让技能被误杀。
     #[test]
     fn 大小写与空白不误判() {
         assert!(meets_requirements(&v(&[" GPU "]), &v(&["gpu"])));
     }
 
-    /// ⛔ **空白要求项不算已满足** —— 声明写坏了要报出来，
+    /// **空白要求项不算已满足** —— 声明写坏了要报出来，
     ///    不能当「没要求」静默放行（本仓一路在治的静默降级）。
     #[test]
     fn 空白要求项被报出而非静默放行() {
@@ -1944,7 +1944,7 @@ mod skill_requirements_tests {
         assert!(!meets_requirements(&v(&[""]), &v(&["gpu"])));
     }
 
-    /// ⛔ 门必须能返 false —— 若恒真则本门结构上不可能失败。
+    /// 门必须能返 false —— 若恒真则本门结构上不可能失败。
     #[test]
     fn 门双向可失败() {
         assert!(!meets_requirements(&v(&["gpu"]), &v(&[])));

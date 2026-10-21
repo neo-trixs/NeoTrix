@@ -28,8 +28,8 @@ pub struct ConsciousnessTree {
     /// `None` until first measurement; set on first evaluation.
     pub vuln_baseline: Option<usize>,
     /// Awakened flag — set by `awaken()` once the 11 branch nodes are loaded.
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub awakened: bool,
 }
 
@@ -62,7 +62,7 @@ pub struct DataFoundation {
     pub constitution_last_loaded: u64,
     pub constitution_source_hash: String,
     /// 对话养料 — background_loop 每 tick 从 KB 回填。
-    /// ⛔ 勘误（2026-10-20 A8）：**不是**从 `kv_get("consciousness","conversation")` 回填 ——
+    /// 勘误（2026-10-20 A8）：**不是**从 `kv_get("consciousness","conversation")` 回填 ——
     /// 实际读的是 `kb.get_evolution_history(200)`（另一条 API）；那个 kv 键此前
     /// 只写不读，现已由 MCP `consciousness_status` 的 `awareness` 块消费。
     /// 反映真实对话 awareness (turn 数 / 质量), 参与 data_nourishment_factor 调制果实。
@@ -98,8 +98,8 @@ pub struct InformationRoots {
 
 #[derive(Debug, Clone)]
 pub struct ConsciousnessCore {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub gwt_resonance_active: bool,
     /// 注意力来源通道 — 映射自 x.ai 双搜索通道 ("web"/"x_search"/"auto")
     pub attention_source: String,
@@ -720,8 +720,8 @@ pub struct ModuleLeaf {
     pub name: String,
     pub branch: BranchKind,
     pub lines: usize,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub has_tests: bool,
     // nt-unwired-spec: 未接线规格 —— D2 切片实测（2026-10-07）全仓零读点
     //   （in 者读点=0，且声明数=1，非同名遮蔽）⇒ 规格存在但未接线 ⇒ B 类保留。

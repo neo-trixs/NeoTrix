@@ -269,16 +269,16 @@ impl CrystalEngine {
         let consolidated = consciousness.consolidate();
 
         // 4a. 遗忘：强度衰减（基准 = 距上次被想起）+ 保鲜期到期 ⇒ 标记过期。
-        // ⚠️ 必须排在 `consolidate` **之后**：`consolidate` 会把高强度记忆永久化
+        // 必须排在 `consolidate` **之后**：`consolidate` 会把高强度记忆永久化
         //    （`semi_life = 0` ⇒ 永不过期），若在其之前跑过期判定，
         //    刚被永久化的记忆会立刻被标过期 —— 顺序反了。
-        // ⛔ 过期 ≠ 删除：记忆仍在库里，只是不再进入当前意识。
+        // 过期 ≠ 删除：记忆仍在库里，只是不再进入当前意识。
         consciousness.decay(DECAY_RATE_PER_DAY);
         let expired = consciousness.apply_shelf_life();
 
         // 4b'. **摄入驱动情绪**（讲义闭环第一段：内容 ⇒ 评价 ⇒ 感受）。
         //     本轮材料的聚合情感 ⇒ 情绪轨迹落一个点 ⇒ 「每个时间点」可回看。
-        //     ⛔ 必须在**竞争之前**：`affect_intensity` 是激活六因子的输入之一。
+        //     必须在**竞争之前**：`affect_intensity` 是激活六因子的输入之一。
         let (agg_affect, agg_items) = consciousness.aggregate_affect();
         if agg_items > 0 {
             consciousness.note_affect(agg_affect, agg_items, "refine");
@@ -286,7 +286,7 @@ impl CrystalEngine {
 
         // 4b. 当刻推进（第六意识）：激活竞争 ⇒ 意识工作空间 ⇒ 行动决策。
         // 讲义：「并不是所有信息都会被她看到，只有一部分会被激活」。
-        // ⛔ 必须在 consolidate **之后** —— 巩固会改写 `strength`，
+        // 必须在 consolidate **之后** —— 巩固会改写 `strength`，
         //    而 `strength` 是激活评分「显著性」因子的输入。
         let present = consciousness.update_present();
         let workspace = consciousness.state.workspace.clone();
@@ -300,7 +300,7 @@ impl CrystalEngine {
         cocoons.save()?;
 
         // 5c. **当刻层落盘**（统一状态空间）—— 让「此刻」跨会话存活。
-        // ⛔ 此前 `CrystalState::save/load/from_core` **零生产调用** ⇒
+        // 此前 `CrystalState::save/load/from_core` **零生产调用** ⇒
         //    当刻层（工作空间/目标栈/情绪轨迹/封存态）随进程消亡。
         //    这里用 `load()` 取回已有状态（保住已积累的 knowledge/experience），
         //    再只覆盖**当刻层**（`absorb_consciousness` 不迁移记忆 ⇒ 零额外开销）。
@@ -484,7 +484,7 @@ pub struct FullRefineReport {
     pub phase_before: EvolutionPhase,
     pub phase_after: EvolutionPhase,
     // === 第六意识（2026-10-20 吸收小凌意识系统）===
-    /// 本轮因**保鲜期到期**被标记过期的记忆条数（⛔ 过期 ≠ 删除，仍在库里）。
+    /// 本轮因**保鲜期到期**被标记过期的记忆条数（过期 ≠ 删除，仍在库里）。
     pub expired: usize,
     /// 意识工作空间此刻装着的条数。
     pub workspace_size: usize,

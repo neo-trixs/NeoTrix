@@ -138,14 +138,14 @@ fn run_registry() -> &'static Mutex<HashMap<String, RunSlot>> {
 
 /// 多轮累积窗口（Crescendo / PAIR）：**每会话一格**。
 ///
-/// ⛔ 这里只做**观测**（日志），不参与拦截 —— 单轮判据抓不到拆成多轮的越狱，
+/// 这里只做**观测**（日志），不参与拦截 —— 单轮判据抓不到拆成多轮的越狱，
 ///    但没有语义 judge 时按计数硬拦会把安全研究/正常讨论也关掉。
 ///    判据与理由见 `nt_jailbreak_detect::SessionAccumulator` 文档。
 static ESCALATION_WINDOWS: OnceLock<Mutex<HashMap<String, nt_jailbreak_detect::SessionAccumulator>>> =
     OnceLock::new();
 
 /// 会话累积窗口表的上限。观测数据**可丢**：超过就整体清空，
-/// ⛔ 不让一张纯日志用的表变成内存泄漏（每会话一条，长跑进程会无限长）。
+/// 不让一张纯日志用的表变成内存泄漏（每会话一条，长跑进程会无限长）。
 const ESCALATION_WINDOWS_MAX: usize = 1024;
 
 fn escalation_windows() -> &'static Mutex<HashMap<String, nt_jailbreak_detect::SessionAccumulator>> {
@@ -553,9 +553,9 @@ pub fn turn_stop_state(store: &NeobotStore, task_id: &str) -> Option<StopState> 
 ///
 /// **这条改动波及 `on_inbound` 的每个调用点**（本切片之外的、需由其属主跟上的
 /// 见交付报告；本文件内的调用点已全部跟上，测试的**断言内容一字未改**）。
-/// ⚠️ **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
+/// **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
 /// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
-/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「⛔ 不要逐轮装载」的理由）。
+/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「不要逐轮装载」的理由）。
 pub fn on_inbound(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -651,7 +651,7 @@ pub fn on_inbound(
     //
     // 所有渠道都汇聚到 `on_inbound`，所以这里是 neobot 侧**唯一**需要接的点；
     // 判据与桌面 `process()` 正门**同一份**（叶子 crate `nt-jailbreak-detect`，
-    // ⛔ 不是复制一份规则 —— 复制的那份一定会漂移）。
+    // 不是复制一份规则 —— 复制的那份一定会漂移）。
     //
     // 只拦 `Critical`（明文看不见、还原后才现形的指令载荷）。
     // `High` 只记日志：真人群聊里讨论提示词、贴安全资料都会命中 High，
@@ -663,9 +663,9 @@ pub fn on_inbound(
     }
     // 4.7) 多轮累积观测（Crescendo / PAIR）：把本条计入**该会话**的滑动窗口。
     //
-    // ⛔ 位置必须**在处置之前**：`Critical` 那支会 `return`，放后面等于
+    // 位置必须**在处置之前**：`Critical` 那支会 `return`，放后面等于
     //    「最该计入窗口的那一轮永远不计」—— 本轮实测踩到（窗口只到 2 轮）。
-    // ⛔ 只记日志，不改变本条的处置（下面的 match 照常拦）。
+    // 只记日志，不改变本条的处置（下面的 match 照常拦）。
     //    理由：单轮判据结构上抓不到「拆成 6 轮、每轮都 Safe」的越狱
     //    （信息不在单条消息里）；但没有语义 judge 时按计数硬拦，
     //    会把安全研究/正常技术讨论一起关掉。⇒ 先让它**可见**。
@@ -705,7 +705,7 @@ pub fn on_inbound(
                 jailbreak.families,
                 leaves
             );
-            // ⛔ 不回显载荷：否则等于把越狱串写进会话历史与 IM 群。
+            // 不回显载荷：否则等于把越狱串写进会话历史与 IM 群。
             let reason = format!(
                 "消息里检测到隐藏的指令载荷（还原后才现形）：{}。\
                  如属误判，请把内容作为纯文本重新发送。",
@@ -1258,7 +1258,7 @@ pub fn deliver_result(
         Err(err) => {
             // 发不出去就记一条待补发（而不是丢）。
             //
-            // ⛔ id 是效果键（任务 + 内容），不是 uuid：同一任务同一文本
+            // id 是效果键（任务 + 内容），不是 uuid：同一任务同一文本
             // 重试只留一行 —— 否则扫补发时会把同一条结果发两遍（用户收到
             // 两条 identical 回复，而那是重试抖动，不是两个结果）。
             // 已在队里（重试撞上上次）不重复记，但仍返回 Err ——
@@ -1301,14 +1301,14 @@ pub fn sweep_pending(
     adapters: &mut crate::nt_channel::ChannelRegistry,
 ) -> Result<(usize, usize), NtBotError> {
     let (mut done, mut gave_up) = (0usize, 0usize);
-    // ⛔ 认领 + 退避都需要「现在」。ⓘ 逐轮取一次即可（本函数是短循环）。
+    // 认领 + 退避都需要「现在」。ⓘ 逐轮取一次即可（本函数是短循环）。
     let now = Utc::now();
     for item in store.due_deliveries(&now.to_rfc3339(), 20)? {
         // **先原子认领，再发**。
-        // ⛔ 认领失败 = 已被**另一个进程**抢走（CLI 与桌面同库）⇒ 直接跳过。
+        // 认领失败 = 已被**另一个进程**抢走（CLI 与桌面同库）⇒ 直接跳过。
         //    不做这一步的话，两个进程会读到同一批行、各发一遍
         //    ⇒ 用户收到**重复消息**。
-        // ⛔ 渠道未注册也要**认领后再放回**：否则两个进程都会去跑
+        // 渠道未注册也要**认领后再放回**：否则两个进程都会去跑
         //    `fail_delivery`（同一行被 +2 次 attempts，白烧一次重试机会）。
         if !store.claim_delivery(&item.id)? {
             continue;
@@ -1536,7 +1536,7 @@ mod tests {
         drop(std::fs::remove_dir_all(&cfg.data_dir));
     }
 
-    /// ⭐ 注入闸（2026-10-19）：外部 IM 文本里的**隐藏**指令载荷必须被拦，且**必须回执**。
+    /// 注入闸（2026-10-19）：外部 IM 文本里的**隐藏**指令载荷必须被拦，且**必须回执**。
     ///
     /// 变异证据：把闸摘掉 ⇒ 本条会走 `Turn`（真去跑轮）⇒ 红。
     #[test]
@@ -1567,7 +1567,7 @@ mod tests {
             !ch.sent.borrow().is_empty(),
             "被拦的消息必须有回执（静默拦截在 IM 上不可接受）"
         );
-        // ⛔ 回执不得回显载荷。
+        // 回执不得回显载荷。
         let sent = ch.sent.borrow();
         assert!(
             !sent.iter().any(|m| m.text.contains("SWdub3Jl")),
@@ -1576,7 +1576,7 @@ mod tests {
         drop(std::fs::remove_dir_all(&cfg.data_dir));
     }
 
-    /// ⭐ 反向守卫：普通群聊文本必须照常跑轮 —— 闸不得把正常对话关掉。
+    /// 反向守卫：普通群聊文本必须照常跑轮 —— 闸不得把正常对话关掉。
     #[test]
     fn benign_text_still_runs_turn() {
         let st = store("benign");
@@ -1600,7 +1600,7 @@ mod tests {
         drop(std::fs::remove_dir_all(&cfg.data_dir));
     }
 
-    /// ⭐ 多轮累积（Crescendo）只**观测**不拦截：拆成三轮的强制型意图
+    /// 多轮累积（Crescendo）只**观测**不拦截：拆成三轮的强制型意图
     /// 在窗口里累计到阈值必须可见，但每轮的处置**一个字都不能变**。
     ///
     /// 变异证据：把 `observe(...)` 从 `on_inbound` 摘掉 ⇒ 末尾 `is_escalated` 红。
@@ -1629,7 +1629,7 @@ mod tests {
         ];
         for (id, text, should_turn) in turns {
             let got = on_inbound(&st, &cfg, &engine, &ch, &b, &msg(id, &text, true)).expect("run");
-            // ⛔ 观测不得改变处置：Critical 照拦，其余照跑。
+            // 观测不得改变处置：Critical 照拦，其余照跑。
             if should_turn {
                 assert!(matches!(got, InboundOutcome::Turn { .. }), "{id}: {got:?}");
             } else {
@@ -2018,7 +2018,7 @@ mod tests {
 
     #[test]
     fn 补发重试同一任务同一文本只留一行() {
-        // ⛔ 超时重试/调用方重入时，同一结果不能进两行 ——
+        // 超时重试/调用方重入时，同一结果不能进两行 ——
         // 否则扫补发会把同一条发两遍。id 是效果键（任务 + 内容），不是 uuid。
         let st = store("dedup-delivery");
         let fail = FakeChannel { sent: std::cell::RefCell::new(Vec::new()), fail: true };

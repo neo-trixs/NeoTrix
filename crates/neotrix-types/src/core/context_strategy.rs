@@ -46,7 +46,7 @@ impl ContextStrategy {
 
     /// CJK 相关 Unicode 区间: 汉字/假名/谚文/全角。
     ///
-    /// ⛔ 2026-09-29：**本地副本已删**，改用唯一事实源
+    /// 2026-09-29：**本地副本已删**，改用唯一事实源
     /// [`super::nt_cjk::is_cjk_wide`]。原注释指向
     /// `neotrix-core::context_budget::is_cjk` —— 而该模块**根本不存在**，
     /// 且 `nt_core_llm/mod.rs` 又反向指向本文件 ⇒ 两个「单一事实源」互指、

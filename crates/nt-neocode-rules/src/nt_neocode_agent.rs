@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn only_system_agents_hidden() {
-        // ★ 隐藏系恰为 compaction/title/summary（变异探针：多藏一个即红）
+        // 隐藏系恰为 compaction/title/summary（变异探针：多藏一个即红）
         let hidden: Vec<&str> = builtin_profiles()
             .iter()
             .filter(|p| p.hidden)
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn primary_and_invocable_sets_partition() {
-        // ★ T4：Tab 集与 @ 集按 mode∧hidden 切分（变异探针：放隐藏系进任一集即红）
+        // T4：Tab 集与 @ 集按 mode∧hidden 切分（变异探针：放隐藏系进任一集即红）
         let primary: Vec<&str> = primary_profiles().iter().map(|p| p.name).collect();
         assert_eq!(primary, vec!["build", "plan"]);
         let invocable: Vec<&str> = invocable_profiles().iter().map(|p| p.name).collect();
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn effective_steps_takes_minimum() {
-        // ★ T4：画像上限与 CLI 上限取小（变异探针：摘 min ⇒ 本测试红）
+        // T4：画像上限与 CLI 上限取小（变异探针：摘 min ⇒ 本测试红）
         let mut p = profile_named("explore").expect("explore");
         assert_eq!(effective_steps(&p, 5), 5, "None ⇒ 仅 CLI 上限");
         p.steps = Some(2);

@@ -11,7 +11,7 @@ use rusqlite::params;
 
 /// 一行**人工声明**的额度上限（N6.1 P0）。
 ///
-/// ⛔ **这行不是 API 读来的**：上限只能由人填（`neobot quota set`），
+/// **这行不是 API 读来的**：上限只能由人填（`neobot quota set`），
 /// `source` 列记声明来源（`manual` / 未来某次探针名）⇒ 出表时能分清
 /// 「这是人说的」与「这是供应商说的」。**不许把人工值伪装成探针值。**
 #[derive(Debug, Clone, PartialEq)]
@@ -20,7 +20,7 @@ pub struct QuotaLimit {
     pub provider: String,
     /// minute | daily | weekly | monthly。
     ///
-    /// ⛔ `minute` 的语义是**速率限制**（每分钟可用量），与 daily/weekly/monthly 的
+    /// `minute` 的语义是**速率限制**（每分钟可用量），与 daily/weekly/monthly 的
     /// **累计配额**不同类：provider 的 `x-ratelimit-*` 给的是前者。两者不可互换，
     /// 把 per-minute 填进 daily 会让「今天还能发 N 次」变成谎言（N6.1 裁决依据）。
     pub window_kind: String,
@@ -43,7 +43,7 @@ pub struct QuotaWindow {
     pub model: String,
     /// daily | weekly | monthly（自由串，但 `snapshot_quota_windows` 只认这三个）。
     ///
-    /// ⛔ 本表**不含 minute**：分钟窗口是速率限制语义，按需从 ledger 现算
+    /// 本表**不含 minute**：分钟窗口是速率限制语义，按需从 ledger 现算
     /// （见 `ledger_sum_since`），不入快照表以免每分钟一行地堆积。
     pub window_kind: String,
     /// 窗口起点（ISO 日期；weekly 为该周周一，monthly 为该月 1 号）。
@@ -124,7 +124,7 @@ impl NeobotStore {
 
     /// 读额度窗口（按 `window_start` 倒序；`kind` 过滤可选）。
     ///
-    /// ⛔ **分两条 SQL 而非 `WHERE (?1 IS NULL OR window_kind = ?1)`**：
+    /// **分两条 SQL 而非 `WHERE (?1 IS NULL OR window_kind = ?1)`**：
     /// 实测 EXPLAIN QUERY PLAN，那个 OR 写法即使建了
     /// `idx_quota_windows_kind_start` 也**用不上**——plan 是
     /// `SCAN quota_windows` + `USE TEMP B-TREE FOR ORDER BY`（OR 无法下推成索引 range）；
@@ -315,7 +315,7 @@ impl NeobotStore {
         let (in_tok, out_tok, cost) = if kind == "minute" {
             let now = chrono::Utc::now();
             let minute_start = now.format("%Y-%m-%dT%H:%M");
-            // ⛔ 用 `+00:00` 而非 `Z`：ledger `at` 由 `Utc::to_rfc3339()` 写入，
+            // 用 `+00:00` 而非 `Z`：ledger `at` 由 `Utc::to_rfc3339()` 写入，
             // 其 UTC 偏移就是 `+00:00`（不是 `Z`）。字符串比较时 `'+'(0x2B) < 'Z'(0x5A)`
             // ⇒ 写成 `Z` 会让**正好落在分钟起点那一行**被判为 `< cutoff` 而漏掉。
             let cutoff = format!("{minute_start}:00+00:00");
@@ -414,7 +414,7 @@ mod tests {
 
     /// `minute` 窗口 = **速率限制**语义，与 daily 累计配额不同类。
     ///
-    /// ⛔ 本测试同时钉住「诚实性」那条：不跑 `snapshot_quota_windows` 也必须报出
+    /// 本测试同时钉住「诚实性」那条：不跑 `snapshot_quota_windows` 也必须报出
     /// 真实已用量——若实现改成查窗口表，这里会得到 0 = 谎报余量充足而**不报错**。
     #[test]
     fn minute_window_is_rate_limit_and_needs_no_snapshot() {
@@ -498,7 +498,7 @@ mod tests {
 }
 // ─── N6.1 P1：只读探针的原始回执 ────────────────────────────────────────────
 //
-// ⛔ **这不是额度上限**。它只保存一次只读探针拿到的**原始响应头**。
+// **这不是额度上限**。它只保存一次只读探针拿到的**原始响应头**。
 // 解析规则（哪个头 ⇒ 哪个 limit_*）须经主人确认后才上，见 TODO.md N6.1 P1。
 // 与 `QuotaLimit` 分开的理由：
 //   - 一次探针是**追加**记录（同 key/provider 会反复探），截断会丢掉历史；
@@ -520,7 +520,7 @@ pub struct QuotaProbeRun {
 
 /// 一行 **provider 报告的速率限制**（转录，非折算）。
 ///
-/// ⛔ 列名即头名，逐字对应。**不判断**「这个数属于哪个预算」——读到什么存什么。
+/// 列名即头名，逐字对应。**不判断**「这个数属于哪个预算」——读到什么存什么。
 /// 与 `QuotaLimit`（人工声明的预算）**刻意分表**：混进同一张表，
 /// `source='manual'` 那列想要的「人填的 vs 供应商报的」可分性就没了。
 #[derive(Debug, Clone, PartialEq)]
@@ -544,7 +544,7 @@ pub struct QuotaObservation {
 impl NeobotStore {
     /// 存一条 provider 速率限制**转录**（追加：同一 provider 反复探会多条）。
     ///
-    /// ⛔ 与 `insert_quota_probe_run` 分开：那份存**原始头文本**，这份存**转录后的数**。
+    /// 与 `insert_quota_probe_run` 分开：那份存**原始头文本**，这份存**转录后的数**。
     /// 两者的表都与 `quota_limits` 无关 —— provider 报的东西**不写进预算列**。
     pub fn insert_quota_observation(&self, obs: &QuotaObservation) -> Result<(), NtBotError> {
         if obs.key_env.trim().is_empty() {
@@ -575,7 +575,7 @@ impl NeobotStore {
 
     /// 出表用：每个 `(key_env, provider)` 的**最新一条**转录。
     ///
-    /// ⛔ 只取最新一条：历史留在表里（追加语义），但出表看的是「现在报的是多少」。
+    /// 只取最新一条：历史留在表里（追加语义），但出表看的是「现在报的是多少」。
     pub fn latest_quota_observations(&self) -> Result<Vec<QuotaObservation>, NtBotError> {
         let mut stmt = self.conn.prepare(
             "SELECT o.key_env,o.provider,o.requests_per_minute,o.tokens_per_minute,
@@ -608,7 +608,7 @@ impl NeobotStore {
 
     /// 追加一条探针原始回执。
     ///
-    /// ⛔ 只追加，**不回填** `quota_limits`。
+    /// 只追加，**不回填** `quota_limits`。
     pub fn insert_quota_probe_run(&self, run: &QuotaProbeRun) -> Result<(), NtBotError> {
         if run.key_env.trim().is_empty() {
             return Err(NtBotError::Invalid("quota probe key_env is empty".to_owned()));
@@ -705,7 +705,7 @@ mod probe_tests {
         assert_eq!(r.provider, "llamacpp");
     }
 
-    /// ⛔ **诚实契约**：探针即使真的看到「没有额度信号」，也**不得**去动 `quota_limits`。
+    /// **诚实契约**：探针即使真的看到「没有额度信号」，也**不得**去动 `quota_limits`。
     ///
     /// 若让探针回填 limit_*，`source` 列就再也分不出「人填的」与「供应商报的」
     /// —— 而那列的存在意义正是让二者可分。本测试锁的就是这条边界。

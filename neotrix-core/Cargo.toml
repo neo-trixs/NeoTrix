@@ -298,7 +298,7 @@ stealth-net = ["dep:chromiumoxide", "dep:nt-computer-cdp"]
 sandbox = ["dep:wasmtime", "dep:agent-sandbox"]
 telemetry = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp"]
 rkyv-storage = ["dep:rkyv", "dep:neotrix-memmap", "neotrix-memmap/rkyv-storage"]
-# ⛔ memmap2 仅占位：其文件映射构造全是 `unsafe fn`（0.9.11 实证），与 R-P1
+# memmap2 仅占位：其文件映射构造全是 `unsafe fn`（0.9.11 实证），与 R-P1
 # `#![forbid(unsafe_code)]` 结构互斥，core 内永不调用。出路是 OUT-OF-LAYER
 # 独立 crate（neotrix-sysctl 先例）。删它之前先确认无他处引用（N3）。
 keyring = ["dep:keyring"]
@@ -325,10 +325,10 @@ mail = []
 # trade 的 PG 后端桩（nt_trade_store.rs 的 PgTradeStoreImpl 引用 sqlx::PgPool）。
 # 当前环境装不了 sqlx ⇒ 只留声明 + 桩实现：声明本 feature 是让 check-cfg
 # 认识这个 cfg 值（否则 -D warnings 下 unexpected_cfgs 必红，2026-10-18 实测）。
-# ⛔ 空依赖列表：开启它不引入任何依赖，块内代码因缺 sqlx 而编不过 ——
+# 空依赖列表：开启它不引入任何依赖，块内代码因缺 sqlx 而编不过 ——
 #   真正落地时必须先加 `dep:sqlx` 并补全实现。
 # 2026-10-18 勘正（二窗 · bat3 实证）：crates.io 可装 sqlx ⇒ 已接 dep:sqlx，
-# 本 feature 恢复「可编译的桩」；⛔ 不删原判（空列表判据已失效）。桩实现补全仍属 trade 窗口。
+# 本 feature 恢复「可编译的桩」；不删原判（空列表判据已失效）。桩实现补全仍属 trade 窗口。
 postgres = ["dep:sqlx"]
 
 [[example]]
@@ -353,7 +353,7 @@ required-features = ["onnx"]
 
 # PG 上机集成测（批 VI·第一步 B）：`TRADE_PG_DSN` 未设置即 skip（CI 无 PG service），
 # 真跑需 `--features postgres` + 本机 PG；命令见测试文件头 / migrations/README.md。
-# ⚠️ 2026-10-19 勘正：原 `required-features = ["postgres"]` 与 CI 的 `--test '*'`
+# 2026-10-19 勘正：原 `required-features = ["postgres"]` 与 CI 的 `--test '*'`
 # （T2 shard / `make t2`）互斥 —— **显式点名** feature 未开的测试目标会让 cargo
 # 整体硬错「requires the features: postgres」，三平台 T2 构建全挂（run-69）。
 # 现改由测试文件整文件 `#![cfg(feature = "postgres")]` 门控：不开 feature 时构建为

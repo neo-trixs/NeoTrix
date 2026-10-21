@@ -49,7 +49,7 @@ impl DagOptimizer {
     /// If node A -> Sequential -> node B, and both are Task type with
     /// no branching, they can be merged. Merged node id = "merged_{first}_{last}".
     pub fn merge_sequential_single_task_nodes(dag: &mut Dag) -> Result<(), String> {
-        // ⚠️ 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
+        // 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
         // 原实现**一次性**算出全部候选，再依次执行：
         //     let candidates = find_merge_candidates(dag);   // => [(a,b), (b,c)]
         //     for (from, to) in candidates { merge_pair(dag, &from, &to)?; }
@@ -184,7 +184,7 @@ impl DagOptimizer {
                 .incoming_edges(id)
                 .iter()
                 .filter(|e| {
-                    // ⚠️ 2026-10-02：同 `scheduler.rs` 的修正 ——
+                    // 2026-10-02：同 `scheduler.rs` 的修正 ——
                     // `Parallel` 也是**依赖边**（其自述「both branches execute
                     // concurrently」指 b/c 相互并发，不是「b 不必等 a」）。
                     // 只认 Sequential 会把 Parallel 分支算成同层。
@@ -214,7 +214,7 @@ impl DagOptimizer {
 
         // Find the node with maximum distance
         //
-        // ⚠️ 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
+        // 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
         // 原实现 `.unwrap_or("")` 用**空串当哨兵**。空 DAG 时 `dist` 为空 ⇒
         // `end_node = ""` ⇒ 下面回溯循环 `current = Some("")` 仍会执行一次
         // ⇒ **把 `""` 压进 `path`** ⇒ 返回 `path == [""]`（长度 1）而非空。
@@ -257,7 +257,7 @@ impl DagOptimizer {
                 .incoming_edges(id)
                 .iter()
                 .filter(|e| {
-                    // ⚠️ 2026-10-02：同 `scheduler.rs` 的修正 ——
+                    // 2026-10-02：同 `scheduler.rs` 的修正 ——
                     // `Parallel` 也是**依赖边**（其自述「both branches execute
                     // concurrently」指 b/c 相互并发，不是「b 不必等 a」）。
                     // 只认 Sequential 会把 Parallel 分支算成同层。
@@ -424,7 +424,7 @@ mod tests {
         assert!(suggestions.is_empty());
     }
 
-    /// ✅ 2026-10-02 已裁决并重写（原先与 `merge_sequential_tasks` 断言相反）。
+    /// 2026-10-02 已裁决并重写（原先与 `merge_sequential_tasks` 断言相反）。
     ///
     /// **矛盾根源**：原夹具是 a→b→c（全 `Task`、全 `Sequential`），
     /// 却期望合并后 `merged` **仍有出边指向 c** ⇒ 要求 c **未**被合并；
@@ -445,12 +445,12 @@ mod tests {
         let mut dag = Dag::new("merge-out");
         dag.add_node(DagNode::new("a", NodeType::Task)).unwrap();
         dag.add_node(DagNode::new("b", NodeType::Task)).unwrap();
-        // ⚠️ 2026-10-02：`c` 改为 **Join**（原为 Task）。
+        // 2026-10-02：`c` 改为 **Join**（原为 Task）。
         // 原为 Task 时 a→b→c 会**整链折叠**成一个节点，于是「出边还在」
         // 根本无法成立 —— 那是夹具选错，不是实现丢失出边。
         // 改为 Join 后 `c` 不可合并 ⇒ 链停在 2 个节点 ⇒
         // 本测试才真正验证「`to_id` 的出边被**重连**到 merged 节点」。
-                // ⚠️ 2026-10-02：`c` 改为 **Join**（原为 Task）。
+                // 2026-10-02：`c` 改为 **Join**（原为 Task）。
         // 原为 Task 时 a→b→c 会**整链折叠**成一个节点，于是「出边还在」
         // 根本无法成立 —— 那是夹具选错，不是实现丢失出边。
         // 改为 Join 后 `c` 不可合并 ⇒ 链停在 2 个节点 ⇒
@@ -464,7 +464,7 @@ mod tests {
         DagOptimizer::merge_sequential_single_task_nodes(&mut dag).unwrap();
         assert_eq!(dag.node_count(), 2, "c 为 Join 不可合并 ⇒ 链应停在 2 个节点");
 
-        // ⚠️ 2026-10-02 修正：原代码用 `dag.nodes.keys().next().unwrap()`
+        // 2026-10-02 修正：原代码用 `dag.nodes.keys().next().unwrap()`
         // 取「第一个」节点当 merged —— 但 `nodes` 是 **HashMap，迭代顺序不确定**，
         // 合并后有 2 个节点（merged_ab 与 c）⇒ 取到 `c` 就得到 0 条出边。
         // ⇒ 这**又是一个「顺序不确定」型缺陷**（本会话第 N 次：

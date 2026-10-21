@@ -82,13 +82,13 @@ ROOT="neotrix-core/src"
 # report "nothing to check" and go green while blind. So unparsed cfg lines are
 # surfaced and exit 3, rather than dropped.
 #
-# ⭐ 2026-10-08: 扫描面从「只有 neotrix-core」扩到**两个 crate**。
+# 2026-10-08: 扫描面从「只有 neotrix-core」扩到**两个 crate**。
 #   此前 ROOT 硬编码一个目录、cargo 命令硬编码 `-p neotrix`，于是
 #   `crates/neotrix-neobot` 的 `gateway-http`（以及当时的 `wecom-channel`）
 #   在本地门里**完全不可见** —— 「本地门绿」与「该 feature 真被编过」
 #   是两件事（LESSONS-2026-10-07 L8：绿色≠有效）。今天的 7 个非默认 feature
 #   里有 2 个（gateway-http / wecom-channel）属于 neobot。
-#   ⛔ 每个 `root:pkg` 对都必须成对出现在 CRATES 里，否则又会回到「只扫一处」。
+#   每个 `root:pkg` 对都必须成对出现在 CRATES 里，否则又会回到「只扫一处」。
 # ---------------------------------------------------------------------------
 CRATES="neotrix-core/src:neotrix crates/neotrix-neobot/src:neotrix-neobot"
 

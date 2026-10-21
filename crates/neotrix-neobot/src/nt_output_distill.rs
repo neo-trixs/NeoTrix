@@ -9,7 +9,7 @@
 //! 经实测零生产实例化 ⇒ 真实执行环 `nt_agent.rs` 只能用
 //! `truncate_history`，后者是**砍尾留头**：`output[..4096] + …[truncated]`。
 //!
-//! ⛔ 砍尾留头的两个具体损失（这是本模块存在的理由，不是「更精细」这种修辞）：
+//! 砍尾留头的两个具体损失（这是本模块存在的理由，不是「更精细」这种修辞）：
 //!   ① **exit code 与尾部摘要被丢掉** —— 而那正是命令成败的最终结论。
 //!   ② **错误行可能被一起砍掉** —— 4096 字节之后若有 `error:`/`FAIL:`/
 //!      `exit code 1`，模型看到的是一段正常的前缀，**得到「成功」的错觉**。
@@ -31,7 +31,7 @@
 //!
 //! ## 与 core 的同步义务
 //!
-//! ⚠️ 算法逐行搬自 core，两边应视为同一份。改动前请确认另一侧是否也需要改，
+//! 算法逐行搬自 core，两边应视为同一份。改动前请确认另一侧是否也需要改，
 //!   否则会出现「core 蒸馏得更好、neobot 蒸馏得更差」的不对称。
 
 /// 非空输入至少 1 token；空串同样为 1（保守上界，预算侧不为空串开口子）。
@@ -70,8 +70,8 @@ pub fn is_degraded(output: &str) -> bool {
 
 /// 把超长工具输出蒸馏为 errors-first 摘要（`max_tokens` 为硬预算）。
 ///
-/// ⛔ **不超预算**：任何极端 token 估算情形下都靠末尾的逐字符裁剪兜底。
-/// ⛔ **可逆**：省略处以 `REF_MARK` 标明，全量原文在 `tool_log` / `steps` 表里。
+/// **不超预算**：任何极端 token 估算情形下都靠末尾的逐字符裁剪兜底。
+/// **可逆**：省略处以 `REF_MARK` 标明，全量原文在 `tool_log` / `steps` 表里。
 pub fn distill_output(content: &str, max_tokens: usize) -> String {
     if estimate_tokens(content) <= max_tokens {
         return content.to_owned();
@@ -191,7 +191,7 @@ pub fn distill_output(content: &str, max_tokens: usize) -> String {
 
     // 不变量兜底：任何极端情形仍强制截到预算。
     if estimate_tokens(&out) > max_tokens {
-        // ⛔⛔⛔ **搬移时发现 core 侧同段的死循环**（2026-10-06 实测）⛔⛔⛔
+        // **搬移时发现 core 侧同段的死循环**（2026-10-06 实测）
         //
         // 原写法（core `nt_loop_step.rs:156-161` 逐字相同）：
         //     while 超预算 && clipped.len() > 8 {
@@ -206,7 +206,7 @@ pub fn distill_output(content: &str, max_tokens: usize) -> String {
         // ⇒ 修法：**按「上次长度」判断收敛**，且每轮强制缩短，
         //   不用「乘 0.7」这种可能不降的启发式。
         const TAIL_MARK: &str = "…[truncated]…";
-        // ⛔ 标记本身可能就超预算（`…[truncated]…` ≈ 3 token）：
+        // 标记本身可能就超预算（`…[truncated]…` ≈ 3 token）：
         //   预算 8 时正文装得下，标记装不下 ⇒ 必须提前退到更短的兜底。
         if estimate_tokens(TAIL_MARK) > max_tokens {
             return SHORT_FALLBACK.to_owned();
@@ -247,7 +247,7 @@ pub fn distill_output(content: &str, max_tokens: usize) -> String {
 // 工具感知预重写（our-free-model RTK 熔炼，2026-10-13）：
 // generic `distill_output` 之前的按工具类型重写，只删"模型用不上的字节"。
 // 调度接线（请求发出前调用）不在本项：`nt_agent.rs` 他窗脏，记 P1-RTK2。
-// ⛔ 许可：Ebony-Vinyl/dsh-our-free-model 为 MIT，本处只取规则形状，未取逐字代码。
+// 许可：Ebony-Vinyl/dsh-our-free-model 为 MIT，本处只取规则形状，未取逐字代码。
 // ===========================================================================
 
 /// 预重写统计（用量看板同一批数字：压缩前后字节、节省比例、命中规则）。
@@ -266,7 +266,7 @@ impl RewriteStats {
 
     /// 节省比例 [0,1]；空输入为 0（不除零）。
     ///
-    /// ⛔ 诚实口径（上游 rtk 熔炼，2026-10-13）：这是 **bash 输出字节** 的削减比，
+    /// 诚实口径（上游 rtk 熔炼，2026-10-13）：这是 **bash 输出字节** 的削减比，
     /// 不是账单削减比 —— 稀释链：输出字节只是输入 token 的一部分，
     /// 输入 token 又只是账单的一部分（另有输出 token）。百分比可信，绝对 token 数为估算。
     pub fn saved_ratio(&self) -> f64 {
@@ -486,7 +486,7 @@ pub fn prewrite_then_distill(tool: &str, output: &str, budget: usize) -> (String
 mod tests {
     use super::*;
 
-    /// ⛔ **不超预算**是硬不变量 —— 这条对所有输入都必须成立。
+    /// **不超预算**是硬不变量 —— 这条对所有输入都必须成立。
     #[test]
     fn 任何输入都不超预算() {
         let long: String = (0..500)
@@ -533,14 +533,14 @@ mod tests {
         assert!(err_pos <= body_pos, "errors 段必须在 body 之前");
     }
 
-    /// ⛔ 短输出**原样透传**，不得加任何结构头（加了就是无谓扰动）。
+    /// 短输出**原样透传**，不得加任何结构头（加了就是无谓扰动）。
     #[test]
     fn 短输出原样透传() {
         let s = "all good\nexit code 0";
         assert_eq!(distill_output(s, 1024), s);
     }
 
-    /// ⛔ 可逆性：省略处必须留标记，且标记不被兜底截断切掉。
+    /// 可逆性：省略处必须留标记，且标记不被兜底截断切掉。
     #[test]
     fn 省略标记完整保留() {
         let long: String = (0..300).map(|i| format!("filler {i}\n")).collect();
@@ -551,7 +551,7 @@ mod tests {
         );
     }
 
-    /// ⛔ CJK 计费：与 core 同口径（11 ASCII = 2 token；每 CJK 字 1 token）。
+    /// CJK 计费：与 core 同口径（11 ASCII = 2 token；每 CJK 字 1 token）。
     #[test]
     fn token估算与core同口径() {
         assert_eq!(estimate_tokens(""), 1, "空串按保守上界算 1");

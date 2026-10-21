@@ -16,7 +16,7 @@
 //!      无官方 Rust SDK —— 不在本文件范围内。）
 //! 2. **URL 验证**：GET 带 `msg_signature/timestamp/nonce/echostr`（四个都要 urldecode）。
 //!    验签通过后解密 `echostr`，**原样返回明文**（不加引号 / 不带 BOM / 不带换行）。
-//!    ⛔ 重新加密是**被动回复**才做的事，两者是不同 XML，极易搞混。
+//!    重新加密是**被动回复**才做的事，两者是不同 XML，极易搞混。
 //! 3. **验签**：`sha1(sort([token, timestamp, nonce, encrypt]))` 小写十六进制。
 //! 4. **解密布局**：`AESKey = base64_decode(EncodingAESKey + "=")`（32B），
 //!    `IV = AESKey[0..16]`，AES-256-CBC + PKCS#7；
@@ -37,7 +37,7 @@ const PLAINTEXT_PREFIX: usize = 20;
 
 /// 从 `EncodingAESKey`（43 字符，缺尾部 `=`）构造解密上下文。
 ///
-/// ⛔ 长度不是 43 或解码后不是 32 字节 ⇒ 报错，**不**尝试「补齐/截断」——
+/// 长度不是 43 或解码后不是 32 字节 ⇒ 报错，**不**尝试「补齐/截断」——
 ///    一个错的 key 能解出**看起来合法**的字节，那比报错危险得多。
 pub fn decoding_context(encoding_aes_key: &str) -> Result<[u8; 32], CryptoError> {
     let trimmed = encoding_aes_key.trim();
@@ -58,7 +58,7 @@ pub fn decoding_context(encoding_aes_key: &str) -> Result<[u8; 32], CryptoError>
 
 /// 计算回调签名：`sha1(sort([token, timestamp, nonce, encrypt]))`，小写 hex。
 ///
-/// ⛔ 排序是**按字符串字典序**（官方口径），不是按时间/数值。
+/// 排序是**按字符串字典序**（官方口径），不是按时间/数值。
 pub fn signature(token: &str, timestamp: &str, nonce: &str, encrypt: &str) -> String {
     let mut parts = [token, timestamp, nonce, encrypt];
     parts.sort_unstable();
@@ -106,9 +106,9 @@ pub fn decrypt(encoding_aes_key: &str, encrypt: &str) -> Result<String, CryptoEr
 ///
 /// 为什么要拆出来：`receiveid` 是**验 key 归属**的唯一依据
 /// （自建应用回调应为 `corpid`；第三方事件回调为 `suiteid`；个人主体第三方应用为空串）。
-/// ⚠️ 空串在个人主体里**合法** ⇒ 不能一律要求匹配；给了值却对不上才是错 key。
+/// 空串在个人主体里**合法** ⇒ 不能一律要求匹配；给了值却对不上才是错 key。
 ///
-/// ⛔ 早期版本这里放了一个 `check_receive_id(decrypt, expected)`，
+/// 早期版本这里放了一个 `check_receive_id(decrypt, expected)`，
 ///    函数体是 `let _ = (decrypt, expected); Ok(expected.to_owned())` ——
 ///    **它什么都不校验就返回「通过」**，是一个恒真的假信号，且零调用方。
 ///    本轮连同那个空壳一起删掉，改成真的把 `receiveid` 交出来给调用方判。
@@ -167,7 +167,7 @@ pub enum CryptoError {
     SignatureMismatch { expected: String, got: String },
 }
 
-/// ⛔ **测试专用**的加密侧复刻（官方加密算法），让单测能构造真实形状的密文。
+/// **测试专用**的加密侧复刻（官方加密算法），让单测能构造真实形状的密文。
 ///
 /// 生产路径永远不解密失败就重试 —— 它是「造合法输入」的工具，不是业务函数。
 /// 放 `#[cfg(test)]` 而非 `pub`：留在生产面就是一个「只有测试用」的公开 API（债）。
@@ -202,10 +202,10 @@ mod tests {
     use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut as _};
 
     const TOKEN: &str = "QDG6eK";
-    // ⛔⛔ **这是本文件自己生成的合法 key，不是从官方文档抄的**。
+    // **这是本文件自己生成的合法 key，不是从官方文档抄的**。
     //   （此前版本写了一个「看起来像官方样例」的 40 字符串，它 base64 解码后只有
     //    30 字节 ⇒ 连 `decoding_context` 都过不了 ⇒ 5 条测试红。
-    //    那串字符串是**我编的**，不是证据。教训：⛔ 不要把「记忆里的官方样例」
+    //    那串字符串是**我编的**，不是证据。教训：不要把「记忆里的官方样例」
     //    写进 fixture —— 自己生成一个可验证的，并如实标注它是自己生成的。）
     // 形状正确：43 字符（无尾 `=`），`base64_decode(key + "=")` = 32 字节。
     const AES_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
@@ -229,8 +229,8 @@ mod tests {
         assert_eq!(out, PLAIN);
     }
 
-    /// ⭐ `receiveid` 必须真的被解出来（它是验 key 归属的唯一依据）。
-    /// ⛔ 旧实现有个 `check_receive_id(decrypt, expected)`，函数体
+    /// `receiveid` 必须真的被解出来（它是验 key 归属的唯一依据）。
+    /// 旧实现有个 `check_receive_id(decrypt, expected)`，函数体
     ///    `let _ = (...); Ok(expected.to_owned())` —— **不校验就返回通过**，
     ///    恒真的假信号，且零调用方。本轮删掉它，改成真的把 receiveid 交出来。
     #[test]

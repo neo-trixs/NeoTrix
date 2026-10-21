@@ -34,7 +34,7 @@ pub fn normalize_snippet(snippet: &str) -> String {
 // **它回答的问题不是「这两条 finding 一样吗」（那是 `finding_key`），而是**
 // 「这两条**内容**是不是同一个东西 —— 即 holdout 里的样本有没有混进训练集」。
 //
-// ⛔ 为什么不能用 `finding_key` 代替：它带 `path` 与 `category`。
+// 为什么不能用 `finding_key` 代替：它带 `path` 与 `category`。
 // 同一段代码换个路径就是不同 key ⇒ 泄漏检测会**漏报**（最危险的失败方向）。
 // 泄漏检测要的是**内容身份**，与它出现在哪无关。
 //
@@ -83,7 +83,7 @@ fn semantic_payload(f: &AuditFinding) -> String {
 /// 用途：holdout vs train 的污染检测（ReJev `cross_split_check` 的核心断言：
 /// `assert not tr_states & ho_states`）。返回**排序去重**后的键，便于落盘取证。
 ///
-/// ⛔ 只报内容键，不报原文：泄漏报告本身不该再复制一遍泄漏的内容。
+/// 只报内容键，不报原文：泄漏报告本身不该再复制一遍泄漏的内容。
 pub fn detect_content_leak<'a, I, J>(left: I, right: J) -> Vec<String>
 where
     I: IntoIterator<Item = &'a str>,
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn content_key_is_sensitive_to_real_token_differences() {
         use super::content_leak_key;
-        // ⛔ 归一不能把不同的东西抹成同一个键（那会制造假泄漏）。
+        // 归一不能把不同的东西抹成同一个键（那会制造假泄漏）。
         assert_ne!(content_leak_key("let x = 1;"), content_leak_key("let x = 2;"));
         assert_ne!(content_leak_key("foo bar"), content_leak_key("foo baz"));
         // 顺序不同 = 不同内容
@@ -207,13 +207,13 @@ mod tests {
     #[test]
     fn detect_content_leak_catches_a_masked_contamination() {
         use super::detect_content_leak;
-        // ⛔ 这正是要用语义键的理由：污染品被全角/空白/大小小改写过，
+        // 这正是要用语义键的理由：污染品被全角/空白/大小小改写过，
         // 按字节比发现不了。
         let train = ["let secret = \"hunter2\";"];
         let holdout = ["ＬＥＴ　ＳＥＣＲＥＴ ＝  \"HUNTER2\"；"];
         let hits = detect_content_leak(holdout, train);
         assert_eq!(hits.len(), 1, "必须抓到 1 条，实际 {:?}", hits);
-        // ⛔ 且只报键，不复制原文
+        // 且只报键，不复制原文
         assert_eq!(hits[0].len(), 64, "泄漏报告只带键（sha256 hex）");
     }
 }

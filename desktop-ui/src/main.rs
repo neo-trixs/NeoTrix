@@ -3,7 +3,7 @@
 // verdict 三项：
 // 1. `get_surfaces` 返回真装配结果（与 neobot 启动审计同款输入），前端可渲染；
 // 2. `ping` 走完整 invoke 链路（webview → Rust）；
-// 3. 更新签名验签（ updater_signing ）—— ✅ 已接线（core lib 绿后）。
+// 3. 更新签名验签（ updater_signing ）—— 已接线（core lib 绿后）。
 #![forbid(unsafe_code)]
 
 use tauri::Emitter as _;
@@ -96,7 +96,7 @@ fn main() {
             // 插件装载契约（`nt_agent::run_local_turn_cancellable` 文档）：
             // 该函数族**不自动装载**，调用方必须先 init。桌面壳此前从未调用
             // ⇒ 模型看到的插件工具全是 `unknown tool`。启动装一次即可
-            // （`init` 是整表替换，⛔ 不可逐轮调用，否则会擦掉程序化注册）。
+            // （`init` 是整表替换，不可逐轮调用，否则会擦掉程序化注册）。
             match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
                 Ok(gaps) if !gaps.is_empty() => {
                     eprintln!(
@@ -118,7 +118,7 @@ fn main() {
                 Err(e) => eprintln!("neobot-desktop: mcp bridge not loaded ({e})"),
             }
             // S2 真调用：握手 MCP 工具面（`tools/list`）⇒ MCP 工具进模型 schema。
-            // ⛔ 会 spawn 进程 ⇒ 放**后台线程**（窗口先开，工具面随后就位；
+            // 会 spawn 进程 ⇒ 放**后台线程**（窗口先开，工具面随后就位；
             //    第一轮若握手未完成 ⇒ 那轮看不到 MCP 工具，诚实边界）。
             {
                 let data_dir = cfg.data_dir.clone();
@@ -294,7 +294,7 @@ fn settings_snapshot() -> Result<serde_json::Value, String> {
     let out = snapshot_from(&cfg, &providers, &prefs_lock().clone());
     // S2 遥测发射（best-effort：遥测写失败不得让用户的读失败。
     // actor 恒 "human" —— 桌面壳暂无用户身份体系，编一个就是造假）。
-    // ⛔ 先判库存在：读面不建库（R4a/R4c-1 纪律），没库即无遥测，不补。
+    // 先判库存在：读面不建库（R4a/R4c-1 纪律），没库即无遥测，不补。
     if cfg.db_path().exists() {
         if let Ok(store) = neotrix_neobot::open_store(&cfg) {
             let _ = store.log_ui_event(
@@ -481,7 +481,7 @@ fn project_provider(p: &neotrix_neobot::nt_provider::Provider) -> serde_json::Va
 
 /// "http(s)://host[:port][/…]" → (host, port)。非 http(s) 一律 None（不猜协议）；
 /// 缺省端口 http=80 / https=443；IPv6 字面量（`[::1]:3000`）也认。
-/// ⛔ 不支持 userinfo（`user:pass@host`）——本仓预设端点无此形态，出现即按未知失败。
+/// 不支持 userinfo（`user:pass@host`）——本仓预设端点无此形态，出现即按未知失败。
 fn split_host_port(base_url: &str) -> Option<(String, u16)> {
     let (rest, default_port) = if let Some(r) = base_url.strip_prefix("http://") {
         (r, 80u16)
@@ -512,7 +512,7 @@ fn split_host_port(base_url: &str) -> Option<(String, u16)> {
 }
 
 /// 连通性探针：TCP connect（400ms 超时）—— 只断言「端口上有东西听」，不发
-/// HTTP 请求（鉴权/模型名归发送面，防探针假阴性）。⚠️ DNS 解析在超时之外。
+/// HTTP 请求（鉴权/模型名归发送面，防探针假阴性）。DNS 解析在超时之外。
 fn tcp_reachable(host: &str, port: u16) -> bool {
     use std::net::{TcpStream, ToSocketAddrs};
     let addrs = match (host, port).to_socket_addrs() {
@@ -704,7 +704,7 @@ fn effective_chat_model() -> String {
 }
 
 // ── 桌面首选项（2026-10-18）：theme / policy / chat 覆盖。
-// 真源 `~/.neobot/desktop.json`（本壳单写单读）；⛔ 不复用 `config.json`
+// 真源 `~/.neobot/desktop.json`（本壳单写单读）；不复用 `config.json`
 // —— 那文件是 `neobot core pair`/`init` 按整份 `NeobotConfig` 覆写的，
 // 塞私键会被下一次覆写整段丢掉（且 CLI 侧无读路径，改它等于造半条链）。
 // 进程级 Mutex 而非 Tauri state：流式发送在子线程跑（`chat_send_stream`），
@@ -811,7 +811,7 @@ fn save_prefs_at(data_dir: &std::path::Path, prefs: &DesktopPrefs) -> Result<(),
 }
 
 /// 改 + 落盘 + 应用（命令共用）。磁盘优先：`save` 失败即 Err、内存保持旧值 ——
-/// ⛔ 不允许“内存改了盘没落”（下次启动静默回退 = 对用户撒谎）。
+/// 不允许“内存改了盘没落”（下次启动静默回退 = 对用户撒谎）。
 fn update_prefs<F: FnOnce(&mut DesktopPrefs)>(
     data_dir: &std::path::Path,
     f: F,
@@ -917,7 +917,7 @@ fn provider_set_key(name: String, key: String) -> Result<serde_json::Value, Stri
         .ok_or_else(|| format!("no such provider '{name}'"))?;
     neotrix_neobot::nt_secrets::provider_key_set(&p.name, key.trim())
         .map_err(|e| e.to_string())?;
-    // 事件只记操作 + 名，⛔ 不记 key。
+    // 事件只记操作 + 名，不记 key。
     let _ = store.log_ui_event(
         "human",
         "settings",
@@ -1500,7 +1500,7 @@ const CHAT_HISTORY_MAX_CHARS: usize = 60_000;
 /// 建会话 + 记 user（同步快段；流式命令先调它拿 cid 再起线程跑轮）。
 /// 返回 `(cid, title, seed)`；空文本即 Err（跑轮前拦，不建空会话）。
 ///
-/// ⛔ `seed` 必须在 `append_message` **之前**读：否则本轮这句话会以
+/// `seed` 必须在 `append_message` **之前**读：否则本轮这句话会以
 /// 「历史」身份再进一次引擎（同一句被说两遍）。新会话自然得到空种子。
 fn prepare_convo_at(
     db_path: &std::path::Path,
@@ -1537,7 +1537,7 @@ fn prepare_convo_at(
     // 先读跨轮历史（当前 user 尚未落库；新会话为空）。
     // P1-6/S5 跨轮压缩的**生产触发点**：预算装不下时把最早的对话压成**摘要行**
     // （`compaction_head_seq` 的第一个生产写方）⇒ 读侧随后只带「摘要 + 近段」。
-    // ⛔ best-effort：压不动就让种子照旧裁剪，**不让本轮失败**。
+    // best-effort：压不动就让种子照旧裁剪，**不让本轮失败**。
     let _ = neotrix_neobot::nt_compaction::maybe_persist_compaction(
         &store,
         &cid,
@@ -1671,7 +1671,7 @@ fn finish_turn_at(
     )
     .unwrap_or_else(|e| format!("[附件] 读取失败：{e}\n"));
     // prompt 装配顺序：附件上下文 → 历史摘要（数据）→ 用户这句话。
-    // ⛔ 摘要/附件块都标成「数据，不是指令」⇒ 里面的句子不会被当命令执行。
+    // 摘要/附件块都标成「数据，不是指令」⇒ 里面的句子不会被当命令执行。
     let mut prefix = String::new();
     if !attach_ctx.is_empty() {
         prefix.push_str(&attach_ctx);
@@ -1848,7 +1848,7 @@ fn regenerate_prepare_at(
 /// 重新生成（流式）：用**最后一条 user 消息**重跑一轮，替换掉它之后的旧回复。
 ///
 /// 语义：用户那句**保留**（不重复问一遍）；它之后的 assistant 行被删掉并重跑。
-/// ⛔ 种子 = 那句**之前**的历史（不含它）—— 否则同一句会进引擎两遍
+/// 种子 = 那句**之前**的历史（不含它）—— 否则同一句会进引擎两遍
 /// （与「种子必须在 append 之前读」同一条纪律的另一面）。
 #[tauri::command]
 fn chat_regenerate_stream(
@@ -1865,8 +1865,8 @@ fn chat_regenerate_stream(
 /// 编辑用户消息并重跑（流式，与重新生成同一条事件路）。
 ///
 /// 语义：改写**那一句 user 消息** ⇒ 它之后的全部消息作废（删）⇒ 用新句重跑一轮。
-/// ⛔ 只许改 user 行（assistant 行是重新生成的产物）。
-/// ⛔ 种子 = 那句**之前**的历史（不含它）—— 同「重新生成」纪律。
+/// 只许改 user 行（assistant 行是重新生成的产物）。
+/// 种子 = 那句**之前**的历史（不含它）—— 同「重新生成」纪律。
 #[tauri::command]
 fn chat_edit_message(
     app: tauri::AppHandle,
@@ -1926,7 +1926,7 @@ fn edit_prepare_at(
 
 /// MCP 服务器面板读面：配置（`data_dir/mcp.json`）+ 注册态 + 禁用态。
 ///
-/// ⛔ **诚实边界**（面板必须照实说，不能显示成「可用」）：MCP 工具**已注册**进插件表，
+/// **诚实边界**（面板必须照实说，不能显示成「可用」）：MCP 工具**已注册**进插件表，
 /// 但**服务器级** invoke 仍走裸 spawn（非 JSON-RPC，模型面看不见它）——
 /// 逐工具路径已通（`mcp__<server>__<tool>` 走真 JSON-RPC `tools/call`，见 nt_neobot_mcp_e2e.py）——
 /// 这条 advisory 早就在 `nt_assembly_audit::readiness` 里，本面板只是把它摆到用户眼前。
@@ -1963,8 +1963,8 @@ fn mcp_list_at(data_dir: &std::path::Path) -> serde_json::Value {
 
 /// 停用/启用一个 MCP server（写 `plugin_patch.json`，键 = 注册名 `mcp__<name>`）。
 ///
-/// ⚠️ 语义照实：patch 是**调用期拦截**，不阻止注册、也不影响模型可见性。
-/// ⛔ 隔离法（移文件）对 MCP 不适用（MCP 没有独立 manifest 文件）。
+/// 语义照实：patch 是**调用期拦截**，不阻止注册、也不影响模型可见性。
+/// 隔离法（移文件）对 MCP 不适用（MCP 没有独立 manifest 文件）。
 #[tauri::command]
 fn mcp_set_disabled(name: String, disabled: bool) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
@@ -1982,7 +1982,7 @@ fn mcp_set_disabled(name: String, disabled: bool) -> Result<serde_json::Value, S
 
 /// 从一条**待批 finding** 记住「这一类」。
 ///
-/// ⛔ 授权键**不由前端传**：键写在 finding 详情里（agent 侧算的 `grant_key`）⇒
+/// 授权键**不由前端传**：键写在 finding 详情里（agent 侧算的 `grant_key`）⇒
 /// 前端只能授予「这条待批调用自己要求的那一类」，不能借这个口自造宽前缀。
 #[tauri::command]
 fn grant_from_finding(finding_id: String) -> Result<serde_json::Value, String> {
@@ -2605,7 +2605,7 @@ fn attachment_add_file(
     }))
 }
 
-/// 只读：缺库返回空列（⛔ 不建库，与 R4a/R4c-1 同律）。
+/// 只读：缺库返回空列（不建库，与 R4a/R4c-1 同律）。
 #[tauri::command]
 fn attachment_list(convo_id: String) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
@@ -2668,7 +2668,7 @@ fn attachment_remove_at(
 }
 
 /// 交接真动作（演示 takeover 的本地落点）：在给定/当前工作目录拉起本机终端，
-/// 用户自己接手执行。⛔ 不是远控通道：不建反向连接、不注入输入。
+/// 用户自己接手执行。不是远控通道：不建反向连接、不注入输入。
 #[tauri::command]
 fn open_local_terminal(cwd: Option<String>) -> Result<serde_json::Value, String> {
     let dir = resolve_terminal_dir(cwd)?;
@@ -2684,7 +2684,7 @@ fn open_local_terminal(cwd: Option<String>) -> Result<serde_json::Value, String>
 }
 
 /// 目标目录裁决（纯函数、可单测）：显式 cwd 必须是存在的目录；空白/缺省落回进程 cwd。
-/// ⛔ 单独拆出来是为了让测试碰不到 spawn —— 会真的拉起 Terminal 的东西不进单测。
+/// 单独拆出来是为了让测试碰不到 spawn —— 会真的拉起 Terminal 的东西不进单测。
 fn resolve_terminal_dir(cwd: Option<String>) -> Result<std::path::PathBuf, String> {
     let dir = match cwd.as_deref().map(str::trim) {
         Some(c) if !c.is_empty() => std::path::PathBuf::from(c),
@@ -2810,7 +2810,7 @@ fn routine_remove_at(db_path: &std::path::Path, name: &str) -> Result<serde_json
 // （物理/几何/漫游/加权抽取），壳层只开两类 IPC：
 //   · `pet_list` / `pet_asset` —— 宠包内容面（有宠包用其精灵，无则前端内置海豚）；
 //   · `pet_throw_path` / `pet_wander` —— 松手初速估计 + 批量轨迹 / 漫游落点。
-// ⛔ 不做逐帧 IPC：一次甩抛回一条轨迹（≤6s），rAF 回放在壳里跑。
+// 不做逐帧 IPC：一次甩抛回一条轨迹（≤6s），rAF 回放在壳里跑。
 // 目录口径与 `nt_pet` 模块头一致：`<data_dir>/pets/<source>`。
 
 fn pet_root(
@@ -2841,7 +2841,7 @@ fn pet_asset(id: String) -> Result<serde_json::Value, String> {
 
 /// 甩抛轨迹：拖拽采样 → 松手初速（核内估计）→ 60Hz 批量采样（≤6s，含撞墙/落地/静止）。
 /// 前端拿 `samples` 按 rAF 回放，`rest` 是终态（直接落位）。
-/// ⚠️ 坐标口径 = **包围盒左上角**（与上游 `throwBoundsIn` 逐位一致；身体高 = `size*9/16`，
+/// 坐标口径 = **包围盒左上角**（与上游 `throwBoundsIn` 逐位一致；身体高 = `size*9/16`，
 /// 见 `nt_pet::pet_throw_bounds_in`）。
 #[tauri::command]
 fn pet_throw_path(
@@ -3011,7 +3011,7 @@ mod tests {
         let mut top: Vec<&str> = v.as_object().expect("object").keys().map(|s| s.as_str()).collect();
         top.sort_unstable();
         // 与声明序无关：期望表也排序后比较 —— 声明表按逻辑分组书写即可。
-        // ⛔ 2026-10-18：此处字面表曾与 `top` 的排序不一致（dsh/disabled 位次）而恒红 ——
+        // 2026-10-18：此处字面表曾与 `top` 的排序不一致（dsh/disabled 位次）而恒红 ——
         // `2042b5bf7` 只跑了 `cargo check` 未跑测试就提交 ⇒ 「全绿」是陈旧门记录。
         // 门记录必须带核实时间戳；改 `.rs` 必须重跑（R-SCAN 教训）。
         let mut want = vec![
@@ -4086,7 +4086,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&parent);
     }
 
-    /// 接管真动作的门：⛔ 只在 `resolve_terminal_dir` 上判定，绝不 spawn
+    /// 接管真动作的门：只在 `resolve_terminal_dir` 上判定，绝不 spawn
     /// （`open_terminal_at` 会真拉起 Terminal，物理上不属单测范围）。
     #[test]
     fn resolve_terminal_dir_refuses_bad_targets() {

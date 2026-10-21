@@ -24,8 +24,8 @@ pub struct AcpResponse {
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本结构零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本结构零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    （2026-10-20 F9 零消费普查登记：ACP 通知面全仓零消费（编辑器接入未挂载，呼应 T7「六候选全不挂」裁决））
 pub struct AcpNotification {
     pub method: String,
@@ -125,8 +125,8 @@ impl AcpServer {
     }
 
     /// Run ACP server over stdio (JSON-RPC 2.0 line protocol)
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本方法零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本方法零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    （2026-10-20 F9 零消费普查登记：ACP stdio 入口全仓零调用方 ⇒ 编辑器接入通道未挂载（T7 裁决后遗留））
     pub async fn run_stdio(&self) {
         let stdin = std::io::stdin();

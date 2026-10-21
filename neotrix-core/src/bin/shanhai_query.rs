@@ -17,7 +17,7 @@ use rusqlite::Connection;
 
 /// 按**字符**截断到 `max` 个字符（不足 `max` 则原样返回）。
 ///
-/// ⛔ 不能写 `&s[..max]`：`max` 是**字节**偏移，`&str` 按非边界字节切会 panic
+/// 不能写 `&s[..max]`：`max` 是**字节**偏移，`&str` 按非边界字节切会 panic
 /// （`byte index … is not a char boundary`），且 `&str[..]` 本身触发
 /// `clippy::string_slice`（workspace warn 级 + CI `-D warnings`）。
 /// 山海世界的 `summary` 全是中文（《山海经》条目正文），一汉字 3 字节 ⇒
@@ -32,7 +32,7 @@ fn truncate_chars(s: &str, max: usize) -> String {
 
 /// 打开 KB 连接。
 ///
-/// ⚠️ 原为 `.expect("Failed to open KB")` / `.expect("Failed to init schema")`
+/// 原为 `.expect("Failed to open KB")` / `.expect("Failed to init schema")`
 /// ⇒ 打不开库时**裸 panic**，只有一句无路径信息的英文。
 /// ⇒ 改为 `Result` 传播，让调用方给出**含路径的可读错误**（CLI 入口的价值）。
 fn open_kb() -> Result<Connection, String> {
@@ -133,7 +133,7 @@ fn cmd_export_geojson(conn: &Connection, path: Option<&str>) {
     });
     match path {
         Some(p) => {
-            // ⚠️ 原为 `.expect("Failed to write GeoJSON")` ⇒ 写失败裸 panic
+            // 原为 `.expect("Failed to write GeoJSON")` ⇒ 写失败裸 panic
             if let Err(e) = std::fs::write(&p, &output) {
                 eprintln!("shanhai_query: 写出 GeoJSON 失败 {p}: {e}");
                 std::process::exit(1);

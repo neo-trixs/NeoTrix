@@ -631,11 +631,11 @@ impl SelfIteratingBrain {
                 // 效果上等于「候选变更从不接受回归检验就直接持久化」。
                 // 现改为读 `self.eval_harness`（新增字段，默认 None = 向后兼容）。
                 //
-                // ⚠️ 借用冲突：`self.eval_harness.as_deref()` 借 `self`（不可变），
+                // 借用冲突：`self.eval_harness.as_deref()` 借 `self`（不可变），
                 // 而 `close_iteration_loop` 要 `&mut self` ⇒ 不能同时持有。
                 // 故用 `take()` 把 Box 取出，调用后再放回，保持「注入一次、长期有效」。
                 //
-                // ⛔ 为什么这里不自己 new 一个 EvalHarness：那是 L6 的具体类型，
+                // 为什么这里不自己 new 一个 EvalHarness：那是 L6 的具体类型，
                 //   在 L5 直接构造会违反 `l5_cognition/traits.rs:133-139` 的
                 //   跨层隔离约定（L5 不得 `use crate::l6_meta::*`）。
                 {
@@ -650,7 +650,7 @@ impl SelfIteratingBrain {
                         }
                     } else {
                         let _ = self.close_iteration_loop(&cand, None, None);
-                        // ⛔ 显式可观测：**不注入闸门时，回归检验从未发生。**
+                        // 显式可观测：**不注入闸门时，回归检验从未发生。**
                         // 静默跳过 = 读日志的人会以为「跑过了，没问题」。
                         log::debug!(
                             "[seal][E3] eval_harness 未注入 ⇒ 回归闸门**未运行**（候选已透传）"

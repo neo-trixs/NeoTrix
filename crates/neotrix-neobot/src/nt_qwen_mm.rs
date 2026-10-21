@@ -20,7 +20,7 @@
 //!   → `tools/list`|`tools/call`(id=2) → **stdin 保持打开等回包**
 //!   → 匹配到 id=2 后关 stdin → 读至 EOF。不维持常驻进程/线程；
 //!   代价是每次调用一次握手（本地约数十 ms）。
-//! - ⚠️ stdin 必须在回包前保持打开：真 MCP 服务器在 stdin EOF 时拆除
+//! - stdin 必须在回包前保持打开：真 MCP 服务器在 stdin EOF 时拆除
 //!   会话（in-flight 请求被取消），先关 stdin 再等回包会永远等不到响应
 //!   —— 2026-09-28 对真服务器实测证实（`CallToolRequest` 已处理但无回包）。
 //!   关 stdin 只作为"会话结束"信号（长驻服务器以此退出）。
@@ -245,7 +245,7 @@ impl McpStdioSession {
                 detail: e.to_string(),
             })?;
 
-        // 按序写入三帧。stdin 句柄**必须留到回包之后**（见模块头 ⚠️）。
+        // 按序写入三帧。stdin 句柄**必须留到回包之后**（见模块头）。
         let frames: [(&str, serde_json::Value); 3] = [
             (
                 "initialize",

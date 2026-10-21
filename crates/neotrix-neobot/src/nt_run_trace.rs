@@ -7,7 +7,7 @@
 //! 是**数据在库里、接口不存在**：界面看不见「这一轮用了哪些工具、
 //! 第几步失败、改了哪些文件」，用户只能对着一个「已完成」猜它干了什么。
 //!
-//! ⛔ `neobot_send` 的返回里确实带 `AgentRunResult.trace`
+//! `neobot_send` 的返回里确实带 `AgentRunResult.trace`
 //! （`nt_core::TraceRow{kind,detail}`），但那是**服务端这一次**的摘要，
 //! **既不落库、也不覆盖历史轮** —— 只看它等于「只看得见最后一眼」。
 //! 两者**互补**：本模块负责历史，trace 负责当次。
@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::nt_error::NtBotError;
 use crate::nt_store::{FileChange, NeobotStore, RunStoreRow};
 
-/// 列表条数缺省。⛔ **有界** —— 「全部」在长会话上是把整段历史
+/// 列表条数缺省。**有界** —— 「全部」在长会话上是把整段历史
 /// 一次塞进界面，与 `neobot_convo_messages_page` 同一条纪律。
 pub const RUN_LIST_DEFAULT_LIMIT: i64 = 50;
 /// 列表条数上限（钳位）。
@@ -50,7 +50,7 @@ pub const RUN_CHANGES_LIMIT: i64 = 200;
 
 /// 一轮（= 一个 `tasks` 行）的轨迹行。
 ///
-/// ⛔ **刻意不是 `AgentTask`**：后者带 `lease_id` / `lease_until` /
+/// **刻意不是 `AgentTask`**：后者带 `lease_id` / `lease_until` /
 /// `claimed_by` 等**运行租约内部字段** —— 那是崩溃恢复凭据，
 /// 端到端给界面等于把内部协议与凭据面一起暴露。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,7 +63,7 @@ pub struct RunRow {
     pub updated_at: String,
     /// `tasks.error`（认领/租约/终态原因；`None` = 没记原因）。
     ///
-    /// ⛔ **不要**用 `Option<String>` 的缺席推导「成功」：没记原因与
+    /// **不要**用 `Option<String>` 的缺席推导「成功」：没记原因与
     /// 没失败是两句话。
     pub error: Option<String>,
     /// `steps` 行数（工具步 + `reply` 步都在内 —— `reply` 也是一步）。
@@ -74,7 +74,7 @@ pub struct RunRow {
 
 /// 轨迹列表（按 `created_at` 倒序）。
 ///
-/// ⛔ 契约形状即语义：**读失败是 `Err`，空是 `Ok` 且 `runs` 为空**。
+/// 契约形状即语义：**读失败是 `Err`，空是 `Ok` 且 `runs` 为空**。
 /// 两者对用户是两种处境，混起来会让人白折腾（本仓反复吃过的坑）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunListView {
@@ -92,7 +92,7 @@ pub struct StepView {
     pub tool: String,
     pub ok: bool,
     pub output: String,
-    /// ⛔ 保留 `None` 与 `""` 的区别（模块头不变量 3）；序列化后
+    /// 保留 `None` 与 `""` 的区别（模块头不变量 3）；序列化后
     ///   `None` 是 `null`、`Some("")` 是 `""`，界面据此分别显示。
     pub tool_call_id: Option<String>,
 }
@@ -174,7 +174,7 @@ pub fn run_list(
 
 /// 取一轮的完整轨迹。
 ///
-/// ⛔ 「这一轮不存在」是 `Err`，不是「空轨迹页」—— 空页同时意味着
+/// 「这一轮不存在」是 `Err`，不是「空轨迹页」—— 空页同时意味着
 /// 「存在但没记录」，而那两件事对用户是两种处境（后者读口坏了）。
 pub fn run_trace(store: &NeobotStore, task_id: &str) -> Result<RunTraceView, NtBotError> {
     let id = task_id.trim();
@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn empty_scope_is_ok_empty_not_err() {
         let store = NeobotStore::open(":memory:").expect("open");
-        // 读得到、且真的没有 ⇒ Ok + 空。⛔ 不是 Err（那会被界面说成「读不到」）。
+        // 读得到、且真的没有 ⇒ Ok + 空。不是 Err（那会被界面说成「读不到」）。
         assert_eq!(
             run_list(&store, Some("nope"), 10).expect("list"),
             RunListView { runs: Vec::new() }
@@ -297,7 +297,7 @@ mod tests {
         let got = run_trace(&store, "a").expect("trace");
         assert_eq!(got.steps.len(), 2);
         assert_eq!(got.steps[0].tool_call_id.as_deref(), Some("c-1"));
-        // ⛔ 第二行没有配平键 ⇒ 必须是 None（不是 Some("")）。
+        // 第二行没有配平键 ⇒ 必须是 None（不是 Some("")）。
         assert_eq!(got.steps[1].tool_call_id, None);
         assert_eq!(
             got.changes,

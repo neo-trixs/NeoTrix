@@ -6,10 +6,10 @@
 //!
 //! ```text
 //! main 线程（UI）                    工作线程
-//!   TuiApp::run ──spawn──▶ drive_with_sink(goal, core, ask, channel_human, sink)
+//!   TuiApp::run ──spawn──drive_with_sink(goal, core, ask, channel_human, sink)
 //!       │  UiEvent ◀── mpsc ── sink：SubtaskStart/Chunk/Done
 //!       │  Demands ◀── mpsc ── channel_human.prompt（阻塞等回复）
-//!       │  replies ── mpsc ──▶ prompt 收齐 Finish 行后一次发回
+//!       │  replies ── mpsc ──prompt 收齐 Finish 行后一次发回
 //!       ▼
 //!   crossterm 事件（键/鼠标滚轮）+ 渲染（实录/工作相/选择器/帮助/状态）
 //! ```
@@ -1861,7 +1861,7 @@ fn app_key(
         return false;
     }
     // L9-A：vim 门前置——vim 开着时可翻译键直达状态机（对齐 v1
-    // `apply_key_inner`：vim 门在 Esc 阶梯之前）。⛔ 无此门即结构性断层：
+    // `apply_key_inner`：vim 门在 Esc 阶梯之前）。无此门即结构性断层：
     // Esc 被双击回退钟/工作相中断臂抢先（新 app `working_phase`＝true），
     // Enter 被斜杠截获抢先。前置门与正常键流共用尾逻辑（`app_key_tail`）；
     // 不可翻译键（Ctrl+O、Alt+P、方向键等）回落下方各臂。
@@ -1978,7 +1978,7 @@ fn app_key_tail(
 }
 
 /// L9-A：v1 vim 门（`nt_dialogue_tui::apply_key_vim`）键位映射的镜像——
-/// vim 开着时哪些键交给状态机。⛔ 两处映射须同步（改一处的 match 臂必须
+/// vim 开着时哪些键交给状态机。两处映射须同步（改一处的 match 臂必须
 /// 同时改另一处；漂移会让 v2 侧键被上方模态臂抢先吞掉）。
 fn vim_key_reachable(code: KeyCode, mods: KeyModifiers) -> bool {
     let ctrl = mods.contains(KeyModifiers::CONTROL);
@@ -2021,7 +2021,7 @@ fn effective_agent_name(state: &NtTuiState) -> String {
 /// - 模型 ⇒ 关模态＋开选择器（复用 Alt+P 路径；池空 ⇒ note 不静默）；
 /// - 模式 ⇒ 留模态＋`primary_next` 循环＋实录留痕＋生效门幂等同步；
 /// - effort ⇒ note（E10 在册：无执行面——不假承诺）；
-/// - 权限 ⇒ note（随主 agent 派生；⛔ 不设第二真源）；
+/// - 权限 ⇒ note（随主 agent 派生；不设第二真源）；
 /// - 提示 ⇒ 手动转＋计时重置（吸收律）。
 fn launchpad_activate(app: &mut NtTuiApp, now_ms: u64) {
     let slot = app
@@ -2948,7 +2948,7 @@ fn render_preview_card(
 
 /// 绘制后发射（Kitty 路）：关闭清理（只删自己 id）＋打开/变更发射
 /// （emit-once 键 = 锚点＋尺寸；没变不重发——防每帧重传大图）。
-/// ⛔ 必须在 `terminal.draw` 之后——先画文本层再叠像素。
+/// 必须在 `terminal.draw` 之后——先画文本层再叠像素。
 fn emit_preview_overlay(
     terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
     app: &mut NtTuiApp,
@@ -3121,7 +3121,7 @@ fn sidebar_geom(state: &NtTuiState, total_cols: u16) -> Option<SidePanelGeom> {
 /// - model＝`pool.pinned()`（None ⇒「轮转中」）；
 /// - effort＝pin 条目 `efforts` 连接（无/空 ⇒ `-`；**展示用，无选择位**——E10 在册）；
 /// - mode＝主 agent 有效名（空 ⇒ 表首 build）；
-/// - permission＝该画像 `preset.key()`（派生显示；⛔ 不设第二真源）。
+/// - permission＝该画像 `preset.key()`（派生显示；不设第二真源）。
 fn launchpad_param_row(app: &NtTuiApp) -> ParamRow {
     let model = app
         .pool
@@ -3489,10 +3489,10 @@ fn render_sidebar_app(
     app: &NtTuiApp,
 ) {
     let mut items: Vec<ListItem> = Vec::new();
-    // ⚠️ 2026-10-05 接线 nt_term_viz（此前侧栏三行全是裸 format!，零原语）。
+    // 2026-10-05 接线 nt_term_viz（此前侧栏三行全是裸 format!，零原语）。
     //
     // 标签列宽取三行标签的**可见宽**最大值，再 `pad_to_visible` 补齐 ⇒ 值列自动对齐。
-    // ⛔ 不能用 `chars().count()` 或 `s.len()`：本仓中文为主，「融合」2 字符占 4 列，
+    // 不能用 `chars().count()` 或 `s.len()`：本仓中文为主，「融合」2 字符占 4 列，
     // 按字符数算会把值列推歪。与 entry/status.rs 2026-10-05 首版
     // 「每行补空格数不同」的坑同源，故此处按最长标签算一次，而非每行手算。
     const L_FUSE: &str = "融合";
@@ -3568,7 +3568,7 @@ fn render_working(f: &mut ratatui::Frame, area: ratatui::layout::Rect, app: &NtT
     for w in &app.active_tasks {
         let elapsed = w.started.elapsed().as_millis() as u64;
         let spin = spinner_frame(elapsed);
-        // ⚠️ 2026-10-05 接线 nt_term_viz::bar_row + 补真实缺陷。
+        // 2026-10-05 接线 nt_term_viz::bar_row + 补真实缺陷。
         //
         // 本文件 doc（`:18`）声称工作相含「已用时间」，但旧版 `elapsed` **只**喂
         // `spinner_frame`，一个绝对秒数都没显示 ⇒ 声明与实现不符。
@@ -3676,7 +3676,7 @@ fn render_status_app(
     } else {
         String::new()
     };
-    // ⚠️ 2026-10-05 接线 nt_term_viz::sparkline：并行各子任务的已用秒数分布。
+    // 2026-10-05 接线 nt_term_viz::sparkline：并行各子任务的已用秒数分布。
     //
     // 数据来自真实 `WorkingView.started`（非假数据）；无并行任务时不画。
     // `sparkline` 内部按 max 归一（见 sparkline.rs），故只需传原始秒数。
@@ -3732,7 +3732,7 @@ fn help_lines() -> [&'static str; 8] {
 }
 
 fn render_help_app(f: &mut ratatui::Frame, area: ratatui::layout::Rect) {
-    // ⚠️ 2026-10-05 教训：`dispatch_slash` 早把 `/exit` 当活别名，
+    // 2026-10-05 教训：`dispatch_slash` 早把 `/exit` 当活别名，
     // 但 help 文案漏了 ⇒ 用户能猜到却无从查证。文案正文在 `help_lines`，
     // 本函数只做渲染（`Frame` 不好构造，契约由纯函数测试钉住）。
     let text: Vec<Line> = help_lines().iter().map(|s| Line::from(*s)).collect();
@@ -3745,7 +3745,7 @@ fn render_help_app(f: &mut ratatui::Frame, area: ratatui::layout::Rect) {
 /// picker 可视窗：返回 `(offset, shown)`，保证 `sel` 必落在窗内。
 ///
 /// 抽成纯函数是为了能单测（`render_picker_app` 本身要 ratatui::Frame，不好构造）。
-/// ⚠️ 2026-10-05 引入 —— 此前 `.take(10)` 无视口偏移，候选 >10 时
+/// 2026-10-05 引入 —— 此前 `.take(10)` 无视口偏移，候选 >10 时
 /// 选中项不可见却仍会被 Enter 选中。
 fn picker_window(total: usize, sel: usize, visible: usize) -> (usize, usize) {
     if visible == 0 || total == 0 {
@@ -3767,7 +3767,7 @@ fn render_picker_app(
     };
     let items_all = picker.items_scoped(&app.state.pool_models, &app.state.model_entries);
     let sel = picker.selected.min(items_all.len().saturating_sub(1));
-    // ⚠️ 2026-10-05 修功能缺陷：候选 >10 时选中项**不可见但可被 Enter 选中**。
+    // 2026-10-05 修功能缺陷：候选 >10 时选中项**不可见但可被 Enter 选中**。
     //
     // 旧版 `.iter().enumerate().take(10)` 从下标 0 起取、无视口偏移，而
     // `apply_key_picker` 的 Down 会把 `selected` 推到 `items.len()-1`
@@ -3912,7 +3912,7 @@ mod tests {
 
     #[test]
     fn test_slash_vim_opens_gate_in_v2() {
-        // ★ L9-A 接线证明：v2 `/vim` 路由开门（此前 v2 结构性不可达，
+        // L9-A 接线证明：v2 `/vim` 路由开门（此前 v2 结构性不可达，
         // audit P1-2「/vim 全键可达」不成立）。摘掉 `NtSlash::Vim` 臂
         //（落 Unknown）即红（门不开＋「未知命令」提示）。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
@@ -3943,7 +3943,7 @@ mod tests {
 
     #[test]
     fn test_slash_vim_keys_reach_machine_and_close_writes_back() {
-        // ★ L9-A 行为级：开门后按键真进 vim 机（打字→Esc→h/x 删字），
+        // L9-A 行为级：开门后按键真进 vim 机（打字→Esc→h/x 删字），
         // 缓冲内打 `/vim`＋Enter 关＝回写缓冲内容（与 v1 门同构语义）。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
         let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
@@ -3993,7 +3993,7 @@ mod tests {
 
     #[test]
     fn test_tui_app_keymap_feed_dispatches_typed_map() {
-        // ★ B-4 主 TUI 注入缝：`.with_keymap` 进 state；派发经 apply_key 查表。
+        // B-4 主 TUI 注入缝：`.with_keymap` 进 state；派发经 apply_key 查表。
         // 探针：清空 `with_keymap` 臂体 ⇒ 本条红。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
         let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_keymap({
@@ -4030,7 +4030,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn hook_user_prompt_submit_deny_blocks_and_restores() {
-        // ★ D8.8-6：deny 阻断发送＋输入复原（删阻断 ⇒ 本测红——rep_rx 收到呈递）。
+        // D8.8-6：deny 阻断发送＋输入复原（删阻断 ⇒ 本测红——rep_rx 收到呈递）。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
         let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
         let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![])
@@ -4079,7 +4079,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn hook_session_and_stop_points_fire() {
-        // ★ D8.8-7：发射点（摘任一发射 ⇒ 对应标记文件不出现而红）。
+        // D8.8-7：发射点（摘任一发射 ⇒ 对应标记文件不出现而红）。
         let dir = std::env::temp_dir().join(format!("nt_tui_hook_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mark = |n: &str| dir.join(format!("{n}.txt"));
@@ -4121,7 +4121,7 @@ mod tests {
 
     #[test]
     fn test_app_slash_skill_injects_content() {
-        // ★ T5 探针②：摘 rep_tx.send ⇒ 通道空 ⇒ 本测试红。
+        // T5 探针②：摘 rep_tx.send ⇒ 通道空 ⇒ 本测试红。
         let base = std::env::temp_dir().join(format!("nt_t5_tui_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let brief = t5_brief(&base, "demo", "SKILL-DEMO-正文");
@@ -4512,7 +4512,7 @@ mod tests {
         assert_eq!(causes[0].reason, "chunk");
     }
 
-    /// ★ F6 接线证明：实录 md 投影（围栏线 dim / 围栏内代码行 meta /
+    /// F6 接线证明：实录 md 投影（围栏线 dim / 围栏内代码行 meta /
     /// 行内码 meta）。把 `transcript_lines` 换回裸 `Line::from(l.clone())` 即红。
     #[test]
     fn test_transcript_lines_md_shapes() {
@@ -4535,7 +4535,7 @@ mod tests {
         assert_eq!(lines[4].spans[1].style, theme::meta());
     }
 
-    /// ★ 探针靶：围栏态必须从第 0 行全量推进。把 `transcript_lines` 的
+    /// 探针靶：围栏态必须从第 0 行全量推进。把 `transcript_lines` 的
     /// feed 改成只喂可见段（`.skip(scroll)`）本测必红：可见的 "b" 会按
     /// 散文渲染（normal）而非代码（meta）。
     #[test]
@@ -4554,7 +4554,7 @@ mod tests {
             .join("\n")
     }
 
-    /// ★ F7 接线证明：mermaid 围栏真渲染（ASCII 图上屏、源语法被替换）。
+    /// F7 接线证明：mermaid 围栏真渲染（ASCII 图上屏、源语法被替换）。
     /// 把 `fenced_block_lines` 的 Mermaid 臂摘成恒 `None` 即红（回退原文，无图）。
     #[test]
     fn test_mermaid_fence_renders_ascii_replacing_source() {
@@ -4582,7 +4582,7 @@ mod tests {
         assert_eq!(lines[lines.len() - 2].spans[0].style, theme::dim());
     }
 
-    /// ★ F7 回退证明：不可解析 mermaid ⇒ 原文回退（不吞行、不上假图）。
+    /// F7 回退证明：不可解析 mermaid ⇒ 原文回退（不吞行、不上假图）。
     /// 把 `parse_mermaid` 的头部/形态校验放开（如头行不校验）即红
     /// ——`sequenceDiagram` 会被当裸节点画出假图。
     #[test]
@@ -4601,7 +4601,7 @@ mod tests {
         assert_eq!(lines.len(), 4);
     }
 
-    /// ★ F7 滚动锚：块挂开栏行索引 —— scroll 含开栏则整块保留，越过即原子跳过；
+    /// F7 滚动锚：块挂开栏行索引 —— scroll 含开栏则整块保留，越过即原子跳过；
     /// 未闭合围栏 flush 原文（不替换、不吞行）。
     #[test]
     fn test_mermaid_fence_scroll_anchor_and_unclosed_flush() {
@@ -4628,7 +4628,7 @@ mod tests {
         assert!(text2.contains("flowchart TD"), "未闭合 flush 原文：{text2}");
     }
 
-    /// ★ F8 接线证明：latex 围栏真渲染（Unicode 转换文上屏、源语法被替换）。
+    /// F8 接线证明：latex 围栏真渲染（Unicode 转换文上屏、源语法被替换）。
     /// 把 `fenced_block_lines` 的 `FenceKind::Latex` 臂摘成恒 `None` 即红
     /// （回退原文，无转换）。
     #[test]
@@ -4651,7 +4651,7 @@ mod tests {
         assert_eq!(lines[3].spans[0].style, theme::dim());
     }
 
-    /// ★ F8 回退证明：子集外 latex ⇒ 原文回退（不吞行、不谎画）。
+    /// F8 回退证明：子集外 latex ⇒ 原文回退（不吞行、不谎画）。
     /// 放开扫描器的未知命令拦截（如未知命令原样吐回）即红。
     #[test]
     fn test_latex_fence_fallback_keeps_raw() {
@@ -4666,7 +4666,7 @@ mod tests {
         assert_eq!(lines.len(), 3, "不吞行：{text}");
     }
 
-    /// ★ F8 滚动锚（latex 分支）：块挂开栏行索引 —— scroll 含开栏则整块保留，
+    /// F8 滚动锚（latex 分支）：块挂开栏行索引 —— scroll 含开栏则整块保留，
     /// 越过即原子跳过；未闭合围栏 flush 原文（不转换、不吞行）。
     #[test]
     fn test_latex_fence_scroll_anchor_and_unclosed_flush() {
@@ -4689,7 +4689,7 @@ mod tests {
         assert!(!text2.contains("x²"), "未闭合不转换：{text2}");
     }
 
-    /// ★ F8 行内公式：`MdStream` 划出的 `InlinePart::Math` 经 md_line 转
+    /// F8 行内公式：`MdStream` 划出的 `InlinePart::Math` 经 md_line 转
     /// Unicode（meta）；子集外 ⇒ 原样 Span（normal，最大诚实）。
     #[test]
     fn test_inline_math_renders_and_falls_back() {
@@ -4709,7 +4709,7 @@ mod tests {
         assert_eq!(line.spans[1].style, theme::normal(), "回退原样");
     }
 
-    /// ★ F9 接线证明：openui 围栏真渲染（组件上屏、源 JSON 被替换）。
+    /// F9 接线证明：openui 围栏真渲染（组件上屏、源 JSON 被替换）。
     /// 把 `fenced_block_lines` 的 `FenceKind::OpenUi` 臂摘成恒 `None` 即红
     /// （回退原文，无组件）。
     #[test]
@@ -4736,7 +4736,7 @@ mod tests {
         assert_eq!(lines[lines.len() - 2].spans[0].style, theme::dim());
     }
 
-    /// ★ F9 回退证明：不可解析 openui ⇒ 原文回退（不吞行、不上假组件）。
+    /// F9 回退证明：不可解析 openui ⇒ 原文回退（不吞行、不上假组件）。
     #[test]
     fn test_openui_fence_fallback_keeps_raw_on_bad_json() {
         let t: Vec<String> = vec![
@@ -4750,7 +4750,7 @@ mod tests {
         assert_eq!(lines.len(), 3, "不吞行：{text}");
     }
 
-    /// ★ F9 宽度感知：围栏渲染吃实录区真宽（同 JSON 窄/宽两帧换行数不同）。
+    /// F9 宽度感知：围栏渲染吃实录区真宽（同 JSON 窄/宽两帧换行数不同）。
     /// 把 `transcript_lines` 的 width 透传摘掉（不往下传）即红。
     #[test]
     fn test_openui_fence_honors_transcript_width() {
@@ -4768,7 +4768,7 @@ mod tests {
         );
     }
 
-    /// ★ F9 冒烟（2026-10-19 真实模型输出批次）：多组件 pretty JSON 走生产摄入
+    /// F9 冒烟（2026-10-19 真实模型输出批次）：多组件 pretty JSON 走生产摄入
     /// （Demands 窗镜像）→ 生产渲染全链；组件上屏、源 JSON 与围栏线形状正确。
     #[test]
     fn test_openui_smoke_realistic_model_output_dashboard() {
@@ -4787,7 +4787,7 @@ mod tests {
         assert!(text.contains('█'), "chart 条上屏：{text}");
     }
 
-    /// ★ F9 冒烟：模型输出截断/写坏（真实失败态）⇒ 原文回退，不吞行、不谎画。
+    /// F9 冒烟：模型输出截断/写坏（真实失败态）⇒ 原文回退，不吞行、不谎画。
     /// 两种真实形态：坏 JSON 带收栏；未完 JSON 无收栏（转录截断 flush）。
     #[test]
     fn test_openui_smoke_truncated_model_output_falls_back_raw() {
@@ -4812,7 +4812,7 @@ mod tests {
         assert_eq!(app2.state.transcript.len(), 2, "不吞行：{text2}");
     }
 
-    /// ★ F9 冒烟×入档交互证明（并行修复 2026-10-19）：模型单行长 JSON
+    /// F9 冒烟×入档交互证明（并行修复 2026-10-19）：模型单行长 JSON
     /// （>FOLD_LIMIT）不得在入档折叠中毁掉——围栏内行原样入档，端到端仍渲染。
     /// 变异：把 Demands 的围栏感知摘掉（恒 fold_long_line）即红（解析败→回退）。
     #[test]
@@ -4856,7 +4856,7 @@ mod tests {
         assert!(text.contains("大面板") && text.contains('█'), "{text}");
     }
 
-    /// ★★ F9 端到端冒烟（帧级，TestBackend）：真实窗口文本（对话窗头 + 结论 +
+    /// F9 端到端冒烟（帧级，TestBackend）：真实窗口文本（对话窗头 + 结论 +
     /// openui 围栏 + 内需行）入档 → 帧渲染；卡片**右边框恰好贴内区末列**
     /// （F9 内区宽修复证明：回退直传 `area.width` 即右边框被裁 2 列 ⇒ 红）。
     #[test]
@@ -4888,7 +4888,7 @@ mod tests {
         assert!(text.contains("```openui"), "开栏线保留（dim）：{text}");
     }
 
-    /// ★ replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
+    /// replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
     #[test]
     fn test_transcript_fold_long_window_line() {
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
@@ -4916,7 +4916,7 @@ mod tests {
         assert!(app.state.transcript.iter().any(|l| l == "短行"));
     }
 
-    /// ★ 探针靶：标题中部截断（删 `transcript_title` 里的 truncate_middle 即红）。
+    /// 探针靶：标题中部截断（删 `transcript_title` 里的 truncate_middle 即红）。
     #[test]
     fn test_transcript_title_middle_truncates() {
         let g = "很长的目标".repeat(40); // 200 字符
@@ -4945,7 +4945,7 @@ mod tests {
 
     #[test]
     fn test_app_state_carries_model_entries() {
-        // ★ E10 接线证明：NtTuiApp::new 把 pool 条目注入 state（删注入行即红）。
+        // E10 接线证明：NtTuiApp::new 把 pool 条目注入 state（删注入行即红）。
         use nt_neocode_rules::NtModelEntry;
         let entries = vec![NtModelEntry::from_id("m1")];
         let pool = Arc::new(
@@ -5087,7 +5087,7 @@ mod tests {
 
     #[test]
     fn test_double_esc_rewinds_last_send() {
-        // ★ T2 接线证明（探针靶）：摘 app_key 双击臂 ⇒ 本测红。
+        // T2 接线证明（探针靶）：摘 app_key 双击臂 ⇒ 本测红。
         // 真实流形态：两轮各呈递一窗 → 起稿 → 首击清稿（非终态）→
         // 快速第二击 ⇒ 回退第二批次（回填输入区、实录出回退行）。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
@@ -5488,7 +5488,7 @@ mod tests {
 
     #[test]
     fn test_app_doom_watch_triples_same_call() {
-        // ★ doom 接线：同 id|title 连 3 次 SubtaskStart ⇒ streak 达 3（触发）。
+        // doom 接线：同 id|title 连 3 次 SubtaskStart ⇒ streak 达 3（触发）。
         // 删 doom 字段或 observe 调用即红（探针见下）。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
         let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
@@ -5514,7 +5514,7 @@ mod tests {
 
     #[test]
     fn test_app_doom_trip_warns_in_transcript() {
-        // ★ P2 doom 促触发：第三次同键 SubtaskStart 后实录出现 ⚠ 提示行；
+        // P2 doom 促触发：第三次同键 SubtaskStart 后实录出现 提示行；
         // 两次则无（删提示分支即红；阻断不在此——纯观测纪律）。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
         let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
@@ -5540,7 +5540,7 @@ mod tests {
 
     #[test]
     fn test_mouse_scroll_updates_scroll_offset() {
-        // ★ T2-1 接线证明：滚轮契约走生产同函数，传真 MouseEvent
+        // T2-1 接线证明：滚轮契约走生产同函数，传真 MouseEvent
         // （改步长/改箍零即红；变异证据见交接）。
         use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
         fn mev(kind: MouseEventKind) -> MouseEvent {
@@ -5559,7 +5559,7 @@ mod tests {
 
     #[test]
     fn test_mouse_event_kind_matching() {
-        // ★ T2-1/T2-2 接线证明：真 MouseEvent 直达生产函数。
+        // T2-1/T2-2 接线证明：真 MouseEvent 直达生产函数。
         // 按下/拖拽/抬起/移动一律不动 scroll（选择归终端的代码证据；
         // 另见 grep：鼠标臂无剪贴板写路径）。
         use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -5637,7 +5637,7 @@ mod tests {
 
     #[test]
     fn test_gate_demands_plan_rejects_ask_only() {
-        // ★ T4 探针 P1（纯函数面）：摘 !can_act 判据（改恒放行）⇒ 本测试红。
+        // T4 探针 P1（纯函数面）：摘 !can_act 判据（改恒放行）⇒ 本测试红。
         let demands = vec![
             t4_demand("a1", NtDemandKind::Ask),
             t4_demand("r1", NtDemandKind::ReviewFusion),
@@ -5657,7 +5657,7 @@ mod tests {
 
     #[test]
     fn test_channel_gate_shortcircuits_plan_ask() {
-        // ★ T4 探针 P1（通道面）：摘 prompt 门分支 ⇒ 本测试阻塞或红。
+        // T4 探针 P1（通道面）：摘 prompt 门分支 ⇒ 本测试阻塞或红。
         let (tx, rx_ev) = mpsc::channel::<UiEvent>();
         let (_rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
         let plan_idx = builtin_index("plan").expect("plan 在表内");
@@ -5702,7 +5702,7 @@ mod tests {
 
     #[test]
     fn test_agent_invocation_spawns_and_routes() {
-        // ★ T4：`@explore 目标` ⇒ 消费＋起子会话＋实录；子会话活跃期呈递路由子口。
+        // T4：`@explore 目标` ⇒ 消费＋起子会话＋实录；子会话活跃期呈递路由子口。
         let (spawner, fake) = t4_fake_spawner();
         let mut app = t4_app(spawner);
         app.state.input = "@explore 查 A".to_string();
@@ -5733,7 +5733,7 @@ mod tests {
 
     #[test]
     fn test_agent_invocation_unknown_passes_through() {
-        // ★ T4 探针 P4：摘 invocable_agent 校验（改恒消费）⇒ 本测试红。
+        // T4 探针 P4：摘 invocable_agent 校验（改恒消费）⇒ 本测试红。
         let (spawner, fake) = t4_fake_spawner();
         let mut app = t4_app(spawner);
         app.state.input = "@nope 查 B".to_string();
@@ -5780,7 +5780,7 @@ mod tests {
 
     #[test]
     fn test_agent_task_done_feeds_parent_reply() {
-        // ★ T4：终态回灌父应答口（总体意见形态）；任务移除＝路由回父。
+        // T4：终态回灌父应答口（总体意见形态）；任务移除＝路由回父。
         let (spawner, fake) = t4_fake_spawner();
         let mut app = t4_app(spawner);
         app.state.input = "@explore 查 C".to_string();
@@ -5817,7 +5817,7 @@ mod tests {
 
     #[test]
     fn test_agent_gate_syncs_from_tab_and_reads_preset() {
-        // ★ T4：Tab 循环 → 门同步（端到端半段）；越界 fail-closed＝None。
+        // T4：Tab 循环 → 门同步（端到端半段）；越界 fail-closed＝None。
         let (spawner, _fake) = t4_fake_spawner();
         let gate = Arc::new(NtAgentGate::new(0));
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
@@ -5863,7 +5863,7 @@ mod tests {
             Some(Preset::Plan)
         );
         // 上限更窄（Standard < FullAccess）⇒ 子被压到 Standard。
-        // ⚠️ 2026-10-20 修正：本断言初版写的是「仍是 FullAccess」，**期望写错** ——
+        // 2026-10-20 修正：本断言初版写的是「仍是 FullAccess」，**期望写错** ——
         // 档序是 `Plan < Standard < FullAccess`（窄 → 宽）⇒ Standard 比 FullAccess **更窄**，
         // 故「只许收窄」规则下必须压到 Standard。该用例此前是**死用例**（被插进另一个
         // 测试函数内部 ⇒ Rust 允许嵌套 fn ⇒ 编译过但**从不注册进测试清单**），
@@ -5898,7 +5898,7 @@ mod tests {
 
     #[test]
     fn test_sidebar_geom_gates() {
-        // ★ T9 探针 P3：摘 split() 调用（硬编码回宽屏畅开）⇒ 92 列断言红。
+        // T9 探针 P3：摘 split() 调用（硬编码回宽屏畅开）⇒ 92 列断言红。
         let mut s = NtTuiState::new("", &[], String::new(), 1, vec![]);
         s.show_sidebar = true;
         assert!(sidebar_geom(&s, 92).is_none(), "92 列不分栏（split 阈值 93）");
@@ -5937,7 +5937,7 @@ mod tests {
 
     #[test]
     fn test_launchpad_segments_budget() {
-        // ★ T9 探针 P4：摘 layout_row（裸拼接）⇒ 窄预算丢弃序断言红。
+        // T9 探针 P4：摘 layout_row（裸拼接）⇒ 窄预算丢弃序断言红。
         let app = t9_app(vec!["m1".to_string()]);
         let wide = launchpad_segments(&app, 80);
         assert!(
@@ -5951,7 +5951,7 @@ mod tests {
 
     #[test]
     fn test_launchpad_open_ring_walk_esc() {
-        // ★ T9 探针 P5：摘模态臂的 ring.next/prev（改不动）⇒ 环行走断言红。
+        // T9 探针 P5：摘模态臂的 ring.next/prev（改不动）⇒ 环行走断言红。
         let mut app = t9_app(vec![]);
         let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -6286,7 +6286,7 @@ mod tests {
 
     #[test]
     fn test_gallery_nav_no_wrap_loads_target() {
-        // ★ 探针靶：改回绕 ⇒ 本测试两端断言红。
+        // 探针靶：改回绕 ⇒ 本测试两端断言红。
         let dir = std::env::temp_dir().join(format!("nt_gallery_nav_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
@@ -6367,7 +6367,7 @@ mod tests {
     #[test]
     fn test_gallery_known_failed_item_not_reloaded() {
         // 已知坏项不重试：跳过时不得再尝试加载（实录失败行恰一条）。
-        // ★ 探针靶：首跳闭包失效（|_| false）⇒ 回程重载 b ⇒ 失败行 2 条红。
+        // 探针靶：首跳闭包失效（|_| false）⇒ 回程重载 b ⇒ 失败行 2 条红。
         let dir = std::env::temp_dir().join(format!("nt_gallery_noreload_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);

@@ -52,8 +52,8 @@ use std::fmt;
 // ─────────────────────────────── ELF 常量 ───────────────────────────────
 
 /// `e_ident` 固定长度。
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const EI_NIDENT: usize = 16;
 /// 文件魔数。
 pub const ELF_MAGIC: [u8; 4] = [0x7f, b'E', b'L', b'F'];
@@ -592,7 +592,7 @@ pub struct ElfTruncation {
     pub relocations: bool,
     /// `SHT_RELR` 解码出的偏移被截断。
     ///
-    /// ⛔ 与上面四个字段同理：`RELR` 一个编码字可展开 64 个偏移，限字数
+    /// 与上面四个字段同理：`RELR` 一个编码字可展开 64 个偏移，限字数
     /// **不等于**限产出，故此处独立记账，杜绝「静默截断」。
     pub packed_relocations: bool,
 }
@@ -716,7 +716,7 @@ enum Endian {
 
 /// 只读、越界即报错的字节视图。
 ///
-/// ⛔ 本类型**不提供**任何「默认越界值」读取路径：每次读取都先校验区间，
+/// 本类型**不提供**任何「默认越界值」读取路径：每次读取都先校验区间，
 /// 越界即返回 `Err`。这是本文件安全契约的执行点。
 struct Bytes<'a> {
     data: &'a [u8],
@@ -725,7 +725,7 @@ struct Bytes<'a> {
 
 /// 无溢出的区间判定：`offset <= len && size <= len - offset`。
 ///
-/// ⛔ 刻意**不写**成 `offset + size <= len`：该式在 `offset + size` 溢出时
+/// 刻意**不写**成 `offset + size <= len`：该式在 `offset + size` 溢出时
 /// 回绕成小数而误判为「合法」。
 ///
 /// 该**写法**（不是代码）承自上游 `bridge/pwntools/layout_impl.py` 的 `file_range`
@@ -923,7 +923,7 @@ fn hex_of(bytes: &[u8]) -> String {
 
 /// 在已声明边界的字符串表内解析一个名字。
 ///
-/// ⛔ 移植自上游 `name_in_table` 的两条**保守**约束，逐条保留：
+/// 移植自上游 `name_in_table` 的两条**保守**约束，逐条保留：
 /// ① `name_offset` 必须 `< table_size`（不是 `<=`，也不是只看
 ///    `offset + table_size <= len`）—— 否则尾随一个字节的越界读取即可
 ///    把字符串表**之外**的无关字节变成「名字」；
@@ -1201,7 +1201,7 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
         .ok_or(ElfError::Overflow {
             what: "program header table size",
         })?;
-    // ⛔ e_phentsize 必须能装下一个 Elf{32,64}_Phdr。否则 read_segment_header
+    // e_phentsize 必须能装下一个 Elf{32,64}_Phdr。否则 read_segment_header
     // 会把相邻表项的字节读成本段头 —— 报告出的段全是错的，且没有任何报错。
     if e_phoff != 0 && u64::from(e_phentsize) < phdr_size {
         return Err(ElfError::EntrySizeTooSmall {
@@ -1228,7 +1228,7 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
         });
     }
     let shstrndx = if e_shstrndx_raw == SHN_XINDEX as u16 {
-        // ⛔ 三个扩展计数的**载体字段互不相同**，混用会静默读出错值：
+        // 三个扩展计数的**载体字段互不相同**，混用会静默读出错值：
         //   e_phnum   == PN_XNUM  (0xffff) → 第 0 号节的 **sh_info**
         //   e_shnum  == 0                 → 第 0 号节的 **sh_size**
         //   e_shstrndx == SHN_XINDEX     → 第 0 号节的 **sh_link**
@@ -1289,7 +1289,7 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
         Some((name_header.file_offset, name_header.size))
     };
 
-    // ⛔ 承接自上游的一个**真实缺陷修复**：当 `e_shstrndx == 0`（SHN_UNDEF）时，
+    // 承接自上游的一个**真实缺陷修复**：当 `e_shstrndx == 0`（SHN_UNDEF）时，
     // 上游解析器仍会拿第 0 号节（恒为 SHT_NULL）的 sh_offset 去读字符串，
     // 从而把一堆无关字节变成节名。这里显式声明「无节名」而非降级猜测。
     let section_count = raw_sections.len();
@@ -1555,7 +1555,7 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
             if decoded.truncated {
                 truncation.packed_relocations = true;
             }
-            // ⛔ 被丢弃的**编码字**也必须记账，否则「静默截断」。
+            // 被丢弃的**编码字**也必须记账，否则「静默截断」。
             // 产出上限与字上限是**两道独立的闸**：一串全零字展开出 0 个偏移，
             // 于是 `decoded.truncated` 恒为 false，而字其实已被丢掉了 N 个 ——
             // 此时报告里的偏移清单看起来是完整的。两者取或，且各自都留证据。
@@ -1925,7 +1925,7 @@ fn read_dynamic_tags(
             return Ok(tags);
         }
     }
-    // ⛔ 移植自上游的硬失败：动态表必须在**声明范围内**以 DT_NULL 收尾。
+    // 移植自上游的硬失败：动态表必须在**声明范围内**以 DT_NULL 收尾。
     // 少读一个 DT_NULL 就意味着后续标签数不可信（也可能是恶意截断）。
     let index = segments
         .iter()
@@ -2056,7 +2056,7 @@ fn build_linkage(
 
 /// `st_value` 的语义。
 ///
-/// ⛔ 顺序与上游一致，逐条保留（改顺序会改变分类结果）：
+/// 顺序与上游一致，逐条保留（改顺序会改变分类结果）：
 /// `STT_FILE` 优先于一切，其次是 `SHN_UNDEF/COMMON/ABS`，
 /// 然后才是「索引是否可解」，最后才轮到镜像类型与 `STT_TLS`。
 fn symbol_value_meaning(
@@ -2127,7 +2127,7 @@ fn relocation_target(
 
 /// `SHT_RELR` 解码结果。
 ///
-/// ⛔ `peak_retained` 是本类型存在的**全部理由**：一个 64 位编码字最多展开成 64 个偏移，
+/// `peak_retained` 是本类型存在的**全部理由**：一个 64 位编码字最多展开成 64 个偏移，
 /// 故「限编码字数」根本不等于「限产出」—— 40 万字可展开成 2560 万个 `u64`
 /// （约 205 MB），是输入体积的 64 倍。若先全量展开再 `truncate`，峰值内存在
 /// 截断前就已分配完毕，预算形同虚设。
@@ -2135,7 +2135,7 @@ fn relocation_target(
 /// 记录 `peak_retained`（解码过程中保留缓冲的**高水位**）让这条内存契约成为
 /// 外部可观测量 ⇒ 若实现退化成「先全量展开再截断」，高水位是 256 万而非 1000。
 ///
-/// ⛔ 判据**不能**取最终 `offsets.len()`：截断之后两种实现都是 1000，
+/// 判据**不能**取最终 `offsets.len()`：截断之后两种实现都是 1000，
 /// 只有高水位能区分 —— 只断言 `len()` 的测试在最危险的回归面前仍会全绿。
 #[derive(Debug, Clone)]
 struct RelrDecode {
@@ -2310,7 +2310,7 @@ impl fmt::Display for ElfLayout {
             self.mitigations.stack_canary_indicator,
             self.mitigations.relro
         )?;
-        // ⛔ 本解析器不做重定位 ⇒ 运行时加载基址恒为未知，不给「基址 = 0」这类默认值。
+        // 本解析器不做重定位 ⇒ 运行时加载基址恒为未知，不给「基址 = 0」这类默认值。
         writeln!(
             f,
             "  load base    {}",

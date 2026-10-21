@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn over_total_drops_whole_tail() {
-        // ★ 口径：超总额整件丢，不截半凑数
+        // 口径：超总额整件丢，不截半凑数
         let files = vec![file("a", 60), file("b", 60), file("c", 60)];
         let out = assemble_capped(&files, 100, 100);
         assert_eq!(out.included.len(), 1, "只留 a");

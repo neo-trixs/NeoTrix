@@ -83,7 +83,7 @@ pub fn e8_root_system() -> Vec<E8Weight> {
 // 为什么必须做：两份逐字相同的实现**只会各自漂移** —— 本会话已实测同类漂移
 // （`now_ts` 13 份副本里 2 份 panic、`truncate` 8 份里 2 份字节切 panic）。
 //
-// ⚠️ 本模块下方的 `mod tests` 保留：它验证的是**行为**，
+// 本模块下方的 `mod tests` 保留：它验证的是**行为**，
 // 实现位置改变不应让这些测试消失（否则就成了「删测试让门变绿」）。
 pub use neotrix_types::core::nt_core_e8::{
     e8_root_norm_counts, hadamard_matrix, hexagram_hadamard, verify_hadamard_orthogonality,

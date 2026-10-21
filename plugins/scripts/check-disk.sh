@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034
 # check-disk.sh — 构建产物膨胀 advisory 门
 #
-# ## ⚠️ 本脚本自身在 2026-09-29 制造过一次真实事故，先读这段
+# ## 本脚本自身在 2026-09-29 制造过一次真实事故，先读这段
 #
 # 初版在「建议」文案里写了**反引号包裹的示例命令**：
 #     echo "  建议：优先 `cargo clean -p <crate>` 局部回收"
@@ -29,7 +29,7 @@
 # 本仓此前**没有任何门看磁盘**（`check-truth-surface.sh` 里的 'disk' 是
 # 误命中）。⇒ 87G 是静默涨出来的。
 #
-# ## ⛔ 为什么只 advisory，不阻断
+# ## 为什么只 advisory，不阻断
 #
 # R-DISK-1：**有 cargo 在跑时不碰主 `target/`**。本门在多窗口共享工作树里
 # 若 exit 1，会把「磁盘紧张」变成「别人不能构建」——而磁盘紧张时正确
@@ -37,12 +37,12 @@
 #
 # ## 清理判据（门只报数，不代劳）
 #
-#   ⛔ 绝不在有 cargo 进程时删 'target/'（会打断他窗构建）：
+#   绝不在有 cargo 进程时删 'target/'（会打断他窗构建）：
 #       ps aux | grep -c '[c]argo'   # >0 则等
-#   ✅ 'target/' 已 gitignore ⇒ 是纯生成物，删零风险：
+#   'target/' 已 gitignore ⇒ 是纯生成物，删零风险：
 #       git check-ignore -q target && rm -rf target/debug/incremental
 #       （只删 incremental，保留 'deps/' 已编译产物，省一次全量重编）
-#   ⛔ 绝不可 'rm -rf' worktree 目录 —— 本体可能带未提交工作，走
+#   绝不可 'rm -rf' worktree 目录 —— 本体可能带未提交工作，走
 #      sh scripts/ops/nt_worktree_gate.sh prune
 #
 # 用法：bash scripts/check-disk.sh [--strict]
@@ -99,7 +99,7 @@ LEVEL="ok"
 if [ "$T_GB" -ge "$WARN_GB" ]; then
   echo "level: $LEVEL (target ${T_GB}G ≥ WARN ${WARN_GB}G)"
   echo "  根因：debug 档 incremental 缓存不回收。本仓单 crate 74 万行。"
-  # ⛔⛔ 绝不用反引号写示例命令 —— bash 会**执行**它们。
+  # 绝不用反引号写示例命令 —— bash 会**执行**它们。
   #    2026-09-29 实测事故：本行原写作 `cargo clean -p <crate>`，
   #    干跑该脚本时 shell 真的执行了 cargo clean ⇒ 删掉 115.2GiB，
   #    且当时有 4 个他窗 cargo 进程在跑。示例一律用普通引号。
@@ -108,14 +108,14 @@ if [ "$T_GB" -ge "$WARN_GB" ]; then
   # 长期处方：`profile.dev` 设 incremental = false 或 debug = 0，可省 58% target 体积。
   #   [profile.dev]  incremental = false
   #
-  # ⚠️ **2026-09-29 实测：此刻不要改**。数据如下，disk 紧张时再看：
+  # **2026-09-29 实测：此刻不要改**。数据如下，disk 紧张时再看：
   #   · incremental 16G / target 28G = **58%**（实测构成，非估算）
   #   · 磁盘可用 210Gi、占用仅 8% ⇒ **当前无 disk 压力**
   #   · 改单文件 `cargo check --lib` = **33s**（开 incremental）
   #   · 关掉后每次改码需全量重编 74 万行 ≈ 2–4 min ⇒ **慢 4–7 倍**
   # ⇒ 判定：拿日常开发速度换一个暂时用不上的磁盘空间，是**净损失**。
   #   正确触发条件：磁盘可用 < 80Gi 且 target > 80G 时再改，那时是净收益。
-  #   ⛔ 不要为了「省磁盘」这个数字本身去改 —— 它此刻不省任何东西。
+  #   不要为了「省磁盘」这个数字本身去改 —— 它此刻不省任何东西。
   echo '  长期处方（本会话实测：此刻不划算，见门内注释）：profile.dev 设 incremental=false'
 fi
 

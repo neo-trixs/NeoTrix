@@ -3,7 +3,7 @@
 # 2026-10-18 再基线（本窗）：门修复/漂移后**新可见** 294 条并入（1950 → 2167；242 ZERO / 41 PATH / 11 TEST）。
 #   性质 = 存量新可见（非本窗新增代码）。抽样评审 5 例：3 例 test-only（dismiss_on_user_message /
 #   wecom_crypto::verify_and_decrypt / write_guard_types::requires_approval 方法——同名字段另有生产消费者）；
-#   ⚠️ 2 例真实「造了资产没人调用」安全资产：neotrix-types/src/core/context/sandbox.rs::check_write
+#   2 例真实「造了资产没人调用」安全资产：neotrix-types/src/core/context/sandbox.rs::check_write
 #   （全仓唯一出现 = 定义处）、nt_desktop updater_signing::verify_update（除注释与测试外无生产调用）
 #   ⇒ 逐条 triage 去向 TODO.yml（security-wiring-zero-consumer-triage）。
 #   ［2026-10-19 处决］check_write 簇（ToolSandbox 四方法）判死删除（零消费者 + Default=deny-all 草稿 + 生产沙箱在 nt_shield）——见 docs/architecture/misc/audit/SECURITY-WIRING-TRIAGE-2026-10-19.md §5.1；verify_update 判「待接线」（安装路径未建成——见 docs/architecture/misc/audit/SECURITY-WIRING-TRIAGE-2026-10-19.md §5.1 处决 2）。

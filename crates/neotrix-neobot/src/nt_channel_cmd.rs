@@ -389,7 +389,7 @@ mod tests {
     /// 停没停成的三分支（Stopped / Signalled / NothingToStop）由
     /// `StopState::text()` 在回执处据实说，help 只承诺「会如实告」。
     ///
-    /// ⛔ 不按渠道分叉（`help_text` 已拿得到 `channel_name`）：渠道是**字符串 id**
+    /// 不按渠道分叉（`help_text` 已拿得到 `channel_name`）：渠道是**字符串 id**
     /// 且在增（telegram/desktop/cli…），把真相写进分支等于每加一个渠道就要
     /// 回来修一次文案 —— L2「硬编码资源标识会漂移，而结构门全都管不到」。
     #[test]
@@ -397,7 +397,7 @@ mod tests {
         let text = help_text("TG");
         // `/stop` 得留着（用户会试）。
         assert!(text.contains("/stop"));
-        // ⛔ 禁止回归成任何一端的静态声明。
+        // 禁止回归成任何一端的静态声明。
         assert!(
             !text.contains("当前不可用"),
             "help 不得声明 /stop 不可用 —— 桌面端为假：{text}"

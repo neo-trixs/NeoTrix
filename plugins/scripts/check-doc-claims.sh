@@ -75,7 +75,7 @@ for pat in "${DOC_GLOBS[@]}"; do
         | grep -E '\.rs$|^[A-Za-z_][A-Za-z0-9_]*$' || true)
       for t in $targets; do
         [ -n "$t" ] || continue
-        # ⛔ 「宁缺勿错」：basename 冲突时**无法验证**，故不报。
+        # 「宁缺勿错」：basename 冲突时**无法验证**，故不报。
         # 实测踩到：`l5_cognition/nt_core/capability/registry.rs` 与
         # `crates/nt-core-capability-tree/src/registry.rs` 同名 ⇒ 消费者判据
         # （只用 basename）把后者 34 个文件算成前者的消费者。
@@ -89,7 +89,7 @@ for pat in "${DOC_GLOBS[@]}"; do
 
         # 必须是仓内真实存在的路径，或能在代码里定位的模块名
         # 只接受 .rs 路径，或能唯一解析到一个 .rs 文件的模块名。
-        # ⚠️ 曾经的 bug：用 `git ls-files "*$t*"` 做解析，`manifest` 会误配到
+        # 曾经的 bug：用 `git ls-files "*$t*"` 做解析，`manifest` 会误配到
         #    `manifest.json` ⇒ 纯误报。必须约束到 .rs。
         if [ -f "$t" ] && [ "${t%.rs}" != "$t" ]; then
           target="$t"
@@ -125,7 +125,7 @@ for pat in "${DOC_GLOBS[@]}"; do
         #     （skill_registry / CapabilityRegistry / …）⇒ 通配匹配是噪声源。
         #
         # ⇒ 消费者必须是**引用形式**（`use …X` 或 `X::`）且**不是 mod 声明**。
-        # ⚠️ 2026-09-30 第四个正则方言地雷：`git grep -E` 走 **POSIX ERE，
+        # 2026-09-30 第四个正则方言地雷：`git grep -E` 走 **POSIX ERE，
         # `\b` 未定义** ⇒ 含 `\b` 的正则静默返回**空**（不是报错）。
         # 实测 `\bnt_core_telemetry\b` → 0 条，`(^|[^A-Za-z0-9_])nt_core_telemetry` → 7 条。
         # 本会话已踩四次同类坑（rg -E、两处抽取、此处）⇒ 规律：

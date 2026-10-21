@@ -125,7 +125,7 @@ async fn extract_album_art_symphonia(path: &Path) -> Result<Thumbnail, ThumbErro
     let path_clone = path.to_path_buf();
     tokio::task::spawn_blocking(move || {
         // symphonia 0.5.5: MediaSource 仅实现于 File/Cursor/ReadOnlySource/MediaSourceStream —
-        // ⛔ 不得包 BufReader（自 2026-10-18 起为编译期错误；MSS 自带缓冲）。
+        // 不得包 BufReader（自 2026-10-18 起为编译期错误；MSS 自带缓冲）。
         let file = File::open(&path_clone).map_err(|e| ThumbError::Load(e.to_string()))?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
 

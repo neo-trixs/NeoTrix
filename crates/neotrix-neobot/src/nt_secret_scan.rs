@@ -23,7 +23,7 @@
 //!
 //! 16 条 secret 正则**逐条取自**
 //! `neotrix-core/src/l3_embodiment/nt_shield/shield_core/redaction.rs`
-//! 的 `secret_regexes`。⚠️ **改动前必须同步两边**，否则会出现
+//! 的 `secret_regexes`。**改动前必须同步两边**，否则会出现
 //! 「core 拦得住、neobot 拦不住」的**不对称**，而这种不对称最难发现。
 //!
 //! ## 为什么不搬 PII 那 5 条
@@ -31,7 +31,7 @@
 //! core 侧另有 5 条 PII 正则（email / phone / ipv4 / ipv6 / home-path）。
 //! 本模块**不搬**：工具输出里出现邮箱/IP 是开发场景的常态（读日志、读
 //! 配置、看 git remote），按 PII 阻断会把正常的工作流全部拒掉。
-//! ⛔ 误报率高的检测器会被用户关掉，比没有更坏 —— 这与 `nt_prompt_guard`
+//! 误报率高的检测器会被用户关掉，比没有更坏 —— 这与 `nt_prompt_guard`
 //! 的「只防一类威胁」是同一个取舍逻辑。
 //!
 //! ## 处置：报告而不阻断
@@ -59,7 +59,7 @@ struct Pattern {
 
 /// 16 条 secret 正则，与 core 侧 `Redactor::default()` 逐条一致。
 ///
-/// ⛔ 全部是字面量正则 ⇒ 构造期不会失败。用 `OnceLock` 惰性构建，避免
+/// 全部是字面量正则 ⇒ 构造期不会失败。用 `OnceLock` 惰性构建，避免
 ///   每次调用都重编译 16 个正则（本模块在工具输出的热路径上）。
 static PATTERNS: std::sync::OnceLock<Vec<Pattern>> = std::sync::OnceLock::new();
 
@@ -110,7 +110,7 @@ fn patterns() -> &'static [Pattern] {
 
 /// 片段截断长度。
 ///
-/// ⛔ 报告本身也是泄露面 ⇒ **绝不回显完整凭据**。12 字符足够人认出
+/// 报告本身也是泄露面 ⇒ **绝不回显完整凭据**。12 字符足够人认出
 ///   「这是 AWS key」而不足以被复用。
 const SNIPPET_MAX: usize = 12;
 
@@ -156,7 +156,7 @@ pub fn summarize(hits: &[SecretHit]) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// ⛔ 每条规则至少一个真样本 ⇒ **防「正则写错但测试仍绿」**。
+    /// 每条规则至少一个真样本 ⇒ **防「正则写错但测试仍绿」**。
     /// 这是本模块最容易出的错：16 条正则写错一条，CI 全绿而线上漏拦。
     #[test]
     fn 十六条规则各有命中样本() {
@@ -204,7 +204,7 @@ mod tests {
         }
     }
 
-    /// ⛔ 正常开发输出**不得**被误伤 —— 误报率高的检测器会被关掉。
+    /// 正常开发输出**不得**被误伤 —— 误报率高的检测器会被关掉。
     #[test]
     fn 普通输出不误报() {
         for text in [
@@ -222,7 +222,7 @@ mod tests {
         }
     }
 
-    /// ⛔ 片段**不得**回显完整凭据 —— 报告本身也是泄露面。
+    /// 片段**不得**回显完整凭据 —— 报告本身也是泄露面。
     #[test]
     fn 片段不回显完整凭据() {
         let secret = "sk-abcdefghijklmnopqrstuvwxyz0123456789";

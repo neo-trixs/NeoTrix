@@ -58,7 +58,7 @@ impl TermCaps {
 
 /// 选路：复用器/行内/无障碍一律回退；否则 Kitty 优先于 Sixel。
 ///
-/// ★ 顺序即优先级（Kitty＞Sixel＞文本），变异探针见测试。
+/// 顺序即优先级（Kitty＞Sixel＞文本），变异探针见测试。
 pub fn select_backend(caps: &TermCaps) -> GraphicsBackend {
     if caps.multiplexer || caps.inline_mode || caps.accessibility {
         return GraphicsBackend::TextFallback;
@@ -89,7 +89,7 @@ pub fn cell_geometry_or_default(measured: Option<(u32, u32)>) -> (u32, u32) {
 
 /// 环境证据（调用方从进程环境读值填入；本函数只判形状，可合成夹具全覆盖）。
 ///
-/// ⚠️ 刻意没有 `TERM_PROGRAM` 字段：Ghostty/WezTerm/iTerm.app 一律走运行时
+/// 刻意没有 `TERM_PROGRAM` 字段：Ghostty/WezTerm/iTerm.app 一律走运行时
 /// query（env 猜错的代价是像素垃圾）。要加程序名词典，先补"猜错回退"专测。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvEvidence<'a> {
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn kitty_beats_sixel() {
-        // ★ 优先级：Kitty＞Sixel（变异探针：调换即红）
+        // 优先级：Kitty＞Sixel（变异探针：调换即红）
         let caps = TermCaps { kitty_ok: true, sixel_ok: true, ..TermCaps::fallback() };
         assert_eq!(select_backend(&caps), GraphicsBackend::Kitty);
         let caps = TermCaps { kitty_ok: false, sixel_ok: true, ..TermCaps::fallback() };
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn hostile_environments_force_fallback() {
-        // ★ 复用器/行内/无障碍：探针再成功也回退
+        // 复用器/行内/无障碍：探针再成功也回退
         for caps in [
             TermCaps { multiplexer: true, kitty_ok: true, sixel_ok: true, ..TermCaps::fallback() },
             TermCaps { inline_mode: true, kitty_ok: true, ..TermCaps::fallback() },
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn multiplexer_forces_fallback_without_query() {
-        // ★ 三路复用器证据（变异探针：删任一路即红）
+        // 三路复用器证据（变异探针：删任一路即红）
         for (term, tmux) in [("xterm-256color", true), ("screen-256color", false), ("tmux-256color", false)] {
             let (caps, query) = caps_from_env(&env(term, tmux));
             assert!(caps.multiplexer, "{term}");
@@ -586,7 +586,7 @@ mod fallback_tests {
 
     #[test]
     fn img_preview_routes_by_backend() {
-        // ★ P1-3 接线证明：Kitty 发射／回退成卡／Sixel 注记／非 PNG 拒。
+        // P1-3 接线证明：Kitty 发射／回退成卡／Sixel 注记／非 PNG 拒。
         let png = tiny_png(2, 3);
         let out = img_preview(GraphicsBackend::Kitty, "a.png", &png, 7);
         assert!(

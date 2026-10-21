@@ -314,7 +314,7 @@ fn parse_numeric(v: &str) -> Option<f64> {
     trimmed.parse::<f64>().ok()
 }
 
-/// ⚠️ 废弃: 请使用 `merge_tables_with_mode` 代替
+/// 废弃: 请使用 `merge_tables_with_mode` 代替
 #[deprecated(since = "0.2.0", note = "使用 merge_tables_with_mode 代替")]
 pub fn consolidate_tables(
     src_dir: impl AsRef<Path>,
@@ -328,7 +328,7 @@ pub fn consolidate_tables(
     merge_tables_with_mode(&PRICE_TABLE_SCHEMA, src_dir, output, mode)
 }
 
-/// ⚠️ 废弃: 请使用 `merge_tables_with_mode` 代替
+/// 废弃: 请使用 `merge_tables_with_mode` 代替
 #[deprecated(since = "0.2.0", note = "使用 merge_tables_with_mode 代替")]
 pub fn consolidate_tables_first_sheet(
     src_dir: impl AsRef<Path>,

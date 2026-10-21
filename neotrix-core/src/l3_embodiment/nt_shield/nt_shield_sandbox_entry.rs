@@ -201,7 +201,7 @@ impl Sandbox {
                 }
             }
             Err(e) => {
-                // ⚠️ 2026-10-19：原实现文案写 "(fallback to local)" 却直接返回
+                // 2026-10-19：原实现文案写 "(fallback to local)" 却直接返回
                 // `exit_code: 127` —— 文案与行为不符，调用方拿到的其实是失败。
                 // 按文案修行为：docker 可执行文件不存在（spawn Err）⇒ **真回退**
                 // 本地执行，并在 stderr 留痕（隔离已降级，调用方必须可见）。
@@ -488,7 +488,7 @@ mod tests {
 
     #[test]
     fn test_docker_fallback_on_missing_docker() {
-        // ⛔ 2026-10-19：原测试跑**真 docker**，断言 `exit_code == 0 || 127`
+        // 2026-10-19：原测试跑**真 docker**，断言 `exit_code == 0 || 127`
         // 实则依赖「CI 没装 docker」这一环境事实 —— ubuntu runner **预装**
         // docker（`docker run nonexistent:latest` 退出 125）⇒ coverage 恒红；
         // 而且「127 也算过」放过了「文案说回退、实现没回退」的缺陷。

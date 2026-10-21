@@ -5,7 +5,7 @@
 //! neobot 的工具派发是**同步**的（`nt_agent.rs` 里全是 `Result<ToolResult>`），
 //! 而派发端口产出 `BoxFuture`。
 //!
-//! ⛔ **绝不能在 tokio runtime 内部 `block_on`** —— 会 panic
+//! **绝不能在 tokio runtime 内部 `block_on`** —— 会 panic
 //! （`Cannot start a runtime from within a runtime`），
 //! 即"同步工具链被async 调用方包着"这一极常见情形。
 //!
@@ -14,7 +14,7 @@
 //! | 当前上下文 | 行为 |
 //! |---|---|
 //! | **不在** runtime 内（CLI / 同步驱动） | 起临时 `current_thread` runtime 并 `block_on` ⇒ **真实执行** |
-//! | **在** runtime 内 | 返回明确错误 ⇒ 调用方 **fail-closed**（⛔ 不 panic、不假装成功） |
+//! | **在** runtime 内 | 返回明确错误 ⇒ 调用方 **fail-closed**（不 panic、不假装成功） |
 
 use nt_core_capability_tree::dispatch::BoxFuture;
 
@@ -46,7 +46,7 @@ pub fn drive<T>(fut: BoxFuture<'static, T>) -> Result<T, String> {
 /// 而 `reversibility_of(CapabilityInvoke)` 又把它标成 `Irreversible`
 /// ⇒ 挂住的同时还不可回滚。
 ///
-/// ⛔ 与 `drive` 的差别必须显式：超时**到点即返回 Err**，但被驱动的 future
+/// 与 `drive` 的差别必须显式：超时**到点即返回 Err**，但被驱动的 future
 /// **不会真的被杀掉**（它已在自己那条 runtime 上跑）。
 /// 因此这里只保证**调用方不被挂住**（fail-closed 交给上层），
 /// **不**承诺子任务已终止 —— 那需要进程级隔离，属另一项设计。
@@ -65,7 +65,7 @@ pub fn drive_with_timeout<T>(fut: BoxFuture<'static, T>, timeout_ms: Option<u64>
     match timeout_ms {
         None => Ok(rt.block_on(fut)),
         Some(ms) => {
-            // ⚠️ 计时器必须在 **block_on 内部**创建：`tokio::time::timeout` 立即
+            // 计时器必须在 **block_on 内部**创建：`tokio::time::timeout` 立即
             //    构造 `Sleep`，它需要**当前线程**的 reactor。上一版把它构在
             //    `block_on` 之外 ⇒ panic "there is no reactor running"。
             //    （实测：`timeout(...)` 包裹 + `block_on(该 future)` 即可。）
@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(got, Ok(42));
     }
 
-    /// runtime 内 ⇒ 必须 **Err**（fail-closed），⛔ 不得 panic。
+    /// runtime 内 ⇒ 必须 **Err**（fail-closed），不得 panic。
     #[test]
     fn async上下文内明确报错而非panic() {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -109,9 +109,9 @@ mod tests {
         assert!(got.is_ok() || got.is_err());
     }
 
-    /// ⚠️ **嵌套语义**（我先前把期望写错了一次，编译器抓到）：
+    /// **嵌套语义**（我先前把期望写错了一次，编译器抓到）：
     /// 外层 Err = **驱动失败**；外层 Ok(内层 Err) = **驱动成功但实现失败**。
-    /// ⇒ 调用方必须三层全匹配，⛔ 不可把内层错误当驱动失败。
+    /// ⇒ 调用方必须三层全匹配，不可把内层错误当驱动失败。
     #[test]
     fn 实现错误原样传出且与驱动失败区分() {
         let got = drive(Box::pin(async { Err::<(), String>("实现内部失败".to_owned()) }));

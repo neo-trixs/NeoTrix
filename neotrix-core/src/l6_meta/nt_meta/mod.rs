@@ -50,11 +50,11 @@ pub use monitor::{AlertSeverity, HealthCheck, HealthTrend, MetaAlert, MetaMonito
 
 /// 进化验证底座（D-3 裁决产物）。
 ///
-/// ⛔ **未接线**：`eval_engine` 三个文件（650 行）仍在磁盘上但**不声明**。
+/// **未接线**：`eval_engine` 三个文件（650 行）仍在磁盘上但**不声明**。
 /// 它们零生产消费者，且 `llm_judge.rs:86` 是 `let normalized = 1.0;`
 /// —— 原为「**硬编码满分，从不调 LLM**」，与它自己的文件名不符。
 ///
-/// ✅ **该问题已于 2026-10-02 修复**（P0，见
+/// **该问题已于 2026-10-02 修复**（P0，见
 /// `docs/architecture/EMERGENCE-PLAN-2026-10-02.md`）：
 /// `llm_judge::evaluate_response` 曾用 `let _ = (prompt, response);`
 /// 丢弃入参、恒给 `config.max_score`、理由硬编码 `"Full score"`
@@ -66,7 +66,7 @@ pub use monitor::{AlertSeverity, HealthCheck, HealthTrend, MetaAlert, MetaMonito
 /// 由 `test_no_input_can_ever_score_max` **反向锁**保证：
 /// 36 组（判据数 × max × 响应）**无一能拿到 max**。
 ///
-/// ⚠️ 本模块仍**未接入生产调用方**（`evaluate_response` 零外部引用）。
+/// 本模块仍**未接入生产调用方**（`evaluate_response` 零外部引用）。
 /// 接入前需注意：它现在**拒绝**评分，所以任何依赖它给分的上游都会拿到 `None`。
 pub mod eval_engine;
 
@@ -81,7 +81,7 @@ pub mod nt_evolution_eval;
 
 /// 实验运行器 —— 把 `nt_evolution_eval` 的判决能力变成**可调用的能力**。
 ///
-/// ⛔ 2026-09-29 之前 `nt_evolution_eval` 零消费者（754 行 + 19 测试从未被调用）
+/// 2026-09-29 之前 `nt_evolution_eval` 零消费者（754 行 + 19 测试从未被调用）
 /// ⇒ 本模块是它的接线点。见 `nt_evolution_runner.rs` 的模块文档 §为什么需要这一层。
 pub mod nt_evolution_runner;
 
@@ -108,10 +108,10 @@ mod nt_evolution_runner_tests;
 
 // 2026-09-30 逐个实测后的状态（原先是两行笼统注释「已声明但内部编译错误」）：
 // · `otel_bridge`（8 文件 / 1,781 行 / **19 个测试**）实测 **0 编译错误**
-//   ⇒ 属笼统注释的**误伤**，已恢复声明。⚠️ 它目前**零生产消费者**
+//   ⇒ 属笼统注释的**误伤**，已恢复声明。它目前**零生产消费者**
 //   （仅本文件提及），恢复是为了让那 19 个测试真正参与验证，
 //   而不是宣称它已被业务使用 —— 后者是另一个判断。
-// · ~~`session_replay` → 7 错误~~ ✅ **已修并恢复**（2026-09-30：
+// · ~~`session_replay` → 7 错误~~ **已修并恢复**（2026-09-30：
 //   `BudgetAlert` 含 f64 却 derive(Eq)；`.into` 少括号；`metadata` 误当 Option；
 //   另有时间戳重复、主导者选取不确定、游标起点三处真缺陷）
 // · 上方的 `eval_engine` 注释掉了**另一个**模块（`case_level_regressions`

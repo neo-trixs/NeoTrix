@@ -89,7 +89,7 @@ impl SessionReplay {
             });
         }
 
-        // ⚠️ 2026-09-30 修正：原先 `self.cursor = self.snapshots.len()`，
+        // 2026-09-30 修正：原先 `self.cursor = self.snapshots.len()`，
         // 即**构造完成即把游标置于末尾**（「已处理全部事件」状态）。
         // 但 `new()` 的字段初值是 `0`，且没有任何方法把游标送回起点
         // ⇒ 刚构造出的 `SessionReplay` **无法从头回放**：
@@ -172,7 +172,7 @@ impl SessionReplay {
             let summary = event_summary(&te.event);
             out.push_str(&format!("[{ts}] #{idx}: {summary}\n"));
 
-            // ⚠️ 2026-09-30 修正：`te.metadata` 的类型是
+            // 2026-09-30 修正：`te.metadata` 的类型是
             // `HashMap<String, String>`（**不是** `Option<_>`），
             // 原代码按 `Option` 写 `if let Some(meta) = …`
             // ⇒ `E0308: expected HashMap<…>, found Option<_>`。
@@ -287,7 +287,7 @@ mod tests {
         let log = populate_log();
         let mut replay = SessionReplay::new(log);
         let initial = replay.cursor();
-        // ⚠️ 2026-09-30 修正：原断言是
+        // 2026-09-30 修正：原断言是
         //   `fwd.index == initial` 且 `back.index == initial.saturating_sub(1)`，
         // 即「前进后 index 不变、后退后 index 减一」——
         // 这**既与实现不符、自身也自相矛盾**（前进本就该改变 index）。

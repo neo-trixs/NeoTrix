@@ -16,7 +16,7 @@
 //! | `login_manual()` | 同上 | 人工登录一次并落盘 cookie |
 //! | `page.evaluate()` | chromiumoxide | 返回 `EvaluationResult`，`.value()` 直接给 `serde_json::Value` |
 //!
-//! ⛔ **关键缺口（也是上一轮没自建成的真正原因）**：
+//! **关键缺口（也是上一轮没自建成的真正原因）**：
 //! `UniversalBrowser::eval()` 把 JS 的**返回值丢弃了**，只回传 `page.content()`
 //! 的 HTML。而结构化抽取必须拿到 JS 返回值。
 //! ⇒ 本模块**不复用**那个 `eval()`，而是自己走 `page.evaluate()` 取值。
@@ -47,18 +47,18 @@ use super::traits::{ExtractorItem, ExtractorResult, SocialAccessError, SocialAcc
 
 /// 浏览器内抽取用的稳定字段名。
 ///
-/// ⛔ 全部走 `data-testid` 而非 CSS class —— X 的 class 名是构建产物
+/// 全部走 `data-testid` 而非 CSS class —— X 的 class 名是构建产物
 /// （含哈希），每次发版都会变；`data-testid` 是测试契约，相对稳定。
 mod selector {
     /// 单条推文容器。AutoCLI `adapters/twitter/search.yaml` 用的是同一个。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
     pub const TWEET: &str = "article[data-testid='tweet']";
     /// 推文正文。
     pub const TEXT: &str = "[data-testid='tweetText']";
     /// 用户名（不含 @）。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
     pub const USERNAME: &str = "[data-testid='User-Name']";
     /// 交互按钮组，用于读 metrics。
     pub const ACTION: &str = "[data-testid='UserName'] , div[role='group']";
@@ -148,7 +148,7 @@ impl XQuery {
 
 /// 极简 URL 编码（query string 用）。
 ///
-/// ⛔ 刻意不引入 percent-encoding 依赖：只覆盖搜索框会出现的字符集，
+/// 刻意不引入 percent-encoding 依赖：只覆盖搜索框会出现的字符集，
 /// 且**保留** `+`（X 的搜索语义里空格是 `+`）。
 fn urlencode_min(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -248,7 +248,7 @@ pub struct XBrowserRetriever {
     limit_cap: usize,
     /// 是否强制 robots 合规。
     ///
-    /// # ⛔ 为什么默认 `true` 而不是绕过它（本仓实测 2026-10-03）
+    /// # 为什么默认 `true` 而不是绕过它（本仓实测 2026-10-03）
     ///
     /// 抓取 `https://x.com/robots.txt` 的真实结果：
     ///
@@ -268,7 +268,7 @@ pub struct XBrowserRetriever {
     enforce_robots: bool,
 }
 
-/// ⛔ 单次抽取的结果上限硬顶。
+/// 单次抽取的结果上限硬顶。
 ///
 /// 无上限时一个长查询能让浏览器跑满内存（X 的 DOM 在无限滚动下无界增长）。
 /// 与 AutoCLI 的 `MAX_PAGINATION_PAGES = 100` 同类约束，取更保守值。
@@ -280,9 +280,9 @@ impl XBrowserRetriever {
         Self { limit_cap: LIMIT_CAP, enforce_robots: true }
     }
 
-    /// ⚠️ 关闭 robots 门。
+    /// 关闭 robots 门。
     ///
-    /// ⛔ 仅供**你已获授权**的抓取使用。x.com 的 `User-agent: *` 是
+    /// 仅供**你已获授权**的抓取使用。x.com 的 `User-agent: *` 是
     /// `Disallow: /`，关闭此门即在抓取一个明确禁止自动化的站点。
     pub fn without_robots_gate(mut self) -> Self {
         self.enforce_robots = false;
@@ -298,7 +298,7 @@ impl XBrowserRetriever {
     /// 未登录时返回 `SocialAccessError::AuthFailed`（**不是**空结果 ——
     /// 空结果会被读成「该查询无数据」）。
     #[cfg(feature = "stealth-net")]
-    /// ⛔ `browser` 取**所有权**而非 `&`：`UniversalBrowser::launch` 需要
+    /// `browser` 取**所有权**而非 `&`：`UniversalBrowser::launch` 需要
     ///    `&mut self`，而借用它会把「谁负责关浏览器」的义务悬空。
     ///    所有权让「本次查询独占一个浏览器实例，结束即关」成为类型层面的约束。
     pub async fn query(
@@ -314,7 +314,7 @@ impl XBrowserRetriever {
         // **合规门先行**：本仓实测 x.com 的 `User-agent: *` 是 `Disallow: /`。
         //    这里复用既有的 robots 解析器（`nt_io_browser_engine`），
         //    而不是自己写一份 —— 避免出现「两套 robots 判定」的分叉。
-        //    ⛔ 门在**启动浏览器之前**：被拒时不该付浏览器启动的代价。
+        //    门在**启动浏览器之前**：被拒时不该付浏览器启动的代价。
         if self.enforce_robots {
             self.assert_robots_allows(&url).await?;
         }
@@ -338,7 +338,7 @@ impl XBrowserRetriever {
 
     /// 查 `robots.txt` 并在禁止时返回错误。
     ///
-    /// ⛔ **抓取失败视为放行**（与 `BrowserConfig::respect_robots` 的既有语义
+    /// **抓取失败视为放行**（与 `BrowserConfig::respect_robots` 的既有语义
     /// 一致，注释见 `session.rs`）—— 站点不可达不该让整个功能瘫掉，
     /// 否则一次网络抖动就等于永久失能。
     async fn assert_robots_allows(&self, url: &str) -> SocialAccessResult<()> {
@@ -353,7 +353,7 @@ impl XBrowserRetriever {
                 .unwrap_or("x.com")
         );
 
-        // ⚠️ 分两步而非链式：`.map(|r| r.text().await)` 里无法 await。
+        // 分两步而非链式：`.map(|r| r.text().await)` 里无法 await。
         let fetched = match reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
             .user_agent("NeoTrix/1.0")
@@ -394,7 +394,7 @@ impl XBrowserRetriever {
 
     /// 把注入的 HTML 交给抽取逻辑。
     ///
-    /// ⛔ 注意：`UniversalBrowser::eval()` 只回传 `page.content()`，
+    /// 注意：`UniversalBrowser::eval()` 只回传 `page.content()`，
     /// **丢弃了 JS 返回值**（见模块文档的缺口说明）。所以这里收 HTML，
     /// 由 [`Self::parse`] 走 DOM 兜底抽取；真正的结构化取值路径见
     /// [`Self::query_raw`]。
@@ -429,7 +429,7 @@ fn parse(html: &str, q: &XQuery) -> SocialAccessResult<ExtractorResult> {
         };
 
         let expected = match q.search {
-            // ⛔ 搜索与时间线**都**应当有推文；两者零结果都可疑
+            // 搜索与时间线**都**应当有推文；两者零结果都可疑
             Some(_) => PageShape::Feed,
             None => PageShape::Feed,
         };
@@ -446,7 +446,7 @@ fn parse(html: &str, q: &XQuery) -> SocialAccessResult<ExtractorResult> {
 
         // 走到这里说明观测到至少一个推文容器 —— 但本函数只能给出 HTML 全文，
         // 真正的结构化抽取由 [`Self::payload_from_value`] 负责。
-        // ⛔ 此刻**不**返回空结果：那会把「已观测到内容」与「空」混淆。
+        // 此刻**不**返回空结果：那会把「已观测到内容」与「空」混淆。
         Err(SocialAccessError::Parse(format!(
             "observed {} tweet container(s) in the rendered HTML, but \
              UniversalBrowser::eval() discards the JS return value, so the structured \
@@ -543,7 +543,7 @@ mod tests {
     fn urlencode_preserves_unreserved_and_maps_space_to_plus() {
         assert_eq!(urlencode_min("a-b_c.d~e"), "a-b_c.d~e");
         assert_eq!(urlencode_min("a b"), "a+b");
-        // ⛔ 注入防护：查询串分隔符必须被转义
+        // 注入防护：查询串分隔符必须被转义
         assert_eq!(urlencode_min("a&b=c"), "a%26b%3Dc");
         assert_eq!(urlencode_min("中文"), "%E4%B8%AD%E6%96%87");
     }
@@ -646,7 +646,7 @@ mod tests {
         )
         .expect("hardcoded JSON must parse");
         let r = XBrowserRetriever::payload_from_value(&v).expect("must parse");
-        // ⛔ 断言按**字符数**而非字节数 —— 8 个汉字在 UTF-8 里是 24 字节。
+        // 断言按**字符数**而非字节数 —— 8 个汉字在 UTF-8 里是 24 字节。
         //    若是按字节截断（`&s[..n]`），这里会 panic 在 char 边界上。
         assert_eq!(r.items[0].title.chars().count(), 8);
         assert_eq!(r.items[0].title, "中文字幕测试内容");
@@ -687,14 +687,14 @@ Allow: /*?t=
         // 这条断言是整个 robots 门的根据：通配段含 "/"
         assert!(rules.contains(&"/".to_string()), "wildcard Disallow: / must be parsed, got {:?}", rules);
         assert!(rules.contains(&"/i/u".to_string()));
-        // ⛔ 非通配段（Bingbot 的 Allow）不得混入
+        // 非通配段（Bingbot 的 Allow）不得混入
         assert!(!rules.iter().any(|r| r.contains("s=")));
     }
 
-    // ⛔⛔ **此处曾有一个打真实网络的测试**（`live_gate_rejects_x_com_search`），
+    // **此处曾有一个打真实网络的测试**（`live_gate_rejects_x_com_search`），
     //    它断言「走网络抓到 x.com 的 robots.txt ⇒ 门必须拒绝」。
     //
-    //    ⛔ **我自己的设计缺陷**：`assert_robots_allows` 的语义是
+    //    **我自己的设计缺陷**：`assert_robots_allows` 的语义是
     //    「抓取失败则 fail-open 放行」（与既有 `respect_robots` 一致）。
     //    于是网络抖动 / 限流 / DNS 失败 ⇒ 放行 ⇒ 断言失败。
     //    全量测试第一次跑就抓到了（12914 passed; **2 failed**）。

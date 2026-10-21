@@ -13,7 +13,7 @@
    里每个节点的 `domain` / `layer` / `constellation` 必须落在 Rust 枚举的
    序列化取值闭集内，且每个 `evolution_log[].op` 必须是合法枚举名。
 
-## ⛔ 这道门**故意不查**什么
+## 这道门**故意不查**什么
 
 **不查「生产消费者数量」**。要判定「某个调用点是否在 `#[cfg(test)]` 里」
 必须真正读代码边界；文本级正则必然误报，而误报会诱导人去「修」正确的代码
@@ -53,7 +53,7 @@ SEMANTICS = {
 
 
 # 与 crates/nt-core-capability-tree/src/node.rs 的 serde 取值**逐字一致**。
-# ⛔ 这是**手抄**的闭集 —— 若枚举改名，本门会红，那是刻意的：
+# 这是**手抄**的闭集 —— 若枚举改名，本门会红，那是刻意的：
 #    「门与代码不同步」本身就是要暴露的漂移。
 LEGAL_DOMAIN = {
     "core", "mind", "memory", "world", "act", "shield", "io", "meta",

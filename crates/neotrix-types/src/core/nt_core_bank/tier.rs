@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// （`diff` 为空），现已统一到本文件（共享核心位于消费者依赖闭包的最低点 = types）。
 /// `neotrix-core` 侧保留 `pub use` 重导出，**其消费者一行未改**。
 ///
-/// ⛔ 但**不可**与 L5 的同名梯合并：
+/// 但**不可**与 L5 的同名梯合并：
 /// `l5_cognition::nt_mind::foundation::memory_bank::MemoryTier` 以 **Semantic 为顶**
 /// （`priority` 3、`ttl_secs` 0 永生），本梯以 Procedural 为顶 —— **末两级顺序整体颠倒**：
 /// ```text

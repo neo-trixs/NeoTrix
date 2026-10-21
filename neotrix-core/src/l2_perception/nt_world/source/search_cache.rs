@@ -9,7 +9,7 @@ struct CacheEntry {
     created_at: Instant,
 }
 
-/// 搜索缓存 (**FIFO + TTL=1h**，⛔ 不是 LRU)
+/// 搜索缓存 (**FIFO + TTL=1h**，不是 LRU)
 ///
 /// 2026-10-07 修正**头注释说谎**的缺陷：原文写「(LRU, TTL=1h)」，但：
 ///   - `cache` 是 `HashMap`，**没有 recency 字段**（`:14`）
@@ -17,7 +17,7 @@ struct CacheEntry {
 ///     而 `created_at` **只在 `set()` 写入**（`:57`），`get()` **命中时不刷新**（`:34-38`）
 ///     ⇒ 淘汰依据是**插入时刻**，故实际语义是 **FIFO**，不是 LRU。
 ///
-/// ⛔ 本类型**全仓零外部消费者**（`mod.rs:235` 仅 `pub use` 再导出），
+/// 本类型**全仓零外部消费者**（`mod.rs:235` 仅 `pub use` 再导出），
 /// 而同目录 `multi_cache.rs` 用的是**真 LRU**（`LruCache` + TTL）。
 /// ⇒ 见同目录 `//孤儿接线` 约定：接线前不动结构，只让注释与实现一致。
 pub struct SearchCache {
@@ -53,7 +53,7 @@ impl SearchCache {
 
     /// 设置缓存
     pub fn set(&mut self, key: String, result: SearchResult) {
-        // FIFO 淘汰（⛔ 非 LRU）：按 `created_at` 最小者出局。
+        // FIFO 淘汰（非 LRU）：按 `created_at` 最小者出局。
         // `created_at` 只在此处写入、`get()` 命中时不刷新 ⇒ 只能反映插入序。
         // 真 LRU 见同目录 `multi_cache.rs`（`LruCache` + TTL）。
         if self.cache.len() >= self.max_size {

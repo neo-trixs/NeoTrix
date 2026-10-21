@@ -5,7 +5,7 @@
 //! 传输层（SSE / AG-UI）已有实现且正由他窗改动（`nt_http_engine.rs` 的 token 级
 //! `on_delta` stream）。本文件只定义**与传输解耦的事件词汇表**：
 //! 上层产出 `ProgressiveEvent`，任何传输（SSE / WebSocket / stdout）都能直接映射。
-//! ⛔ 不碰 `nt_http_engine.rs`（他窗 WIP，且那是 token 流 ≠ 任务事件）。
+//! 不碰 `nt_http_engine.rs`（他窗 WIP，且那是 token 流 ≠ 任务事件）。
 //!
 //! ## 三类事件（渐进式披露的三级台阶）
 //!
@@ -56,7 +56,7 @@ pub enum ProgressiveEvent {
     /// 工具调用发生。**成败必须如实标注**——伪装进行中是最伤信任的假信号。
     ToolCall {
         tool: String,
-        /// 人类可读的参数摘要（⛔ 不放密钥/凭证；调用方负责脱敏）。
+        /// 人类可读的参数摘要（不放密钥/凭证；调用方负责脱敏）。
         summary: String,
         state: StepState,
         /// 实际耗时（毫秒；完成或失败时填）。
@@ -76,7 +76,7 @@ impl ProgressiveEvent {
 
     /// 序列化为单条 SSE 帧（`event:` + `data:` 两行 + 空行结尾）。
     ///
-    /// ⛔ data 内若含换行须先转义——SSE 以行分隔帧，裸换行会截断帧。
+    /// data 内若含换行须先转义——SSE 以行分隔帧，裸换行会截断帧。
     /// 故此处统一用 serde_json 单行序列化（JSON 字符串内换行已被转义）。
     pub fn to_sse_frame(&self) -> String {
         let data = serde_json::to_string(self).unwrap_or_else(|_| "{\"type\":\"malformed\"}".to_string());

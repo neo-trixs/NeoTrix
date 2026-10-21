@@ -33,7 +33,7 @@ use crate::table::{pad_to_visible, visible_width, Align};
 /// # 边界
 /// * `content_width == 0` ⇒ 内容被完全裁掉，只剩边框（仍返回合法字符串）。
 ///
-/// # ⚠️ ANSI 安全性（2026-10-04 修正）
+/// # ANSI 安全性（2026-10-04 修正）
 ///
 /// 首版用 `pad_to`，而 `pad_to` 内部 `display_width` **把 ANSI 计入列宽**
 /// ⇒ 彩色内容命中 `w >= cols` 分支 ⇒ **一个空格都不补** ⇒ 行短一截、边框参差。
@@ -47,13 +47,13 @@ pub fn content_line(content: &str, content_width: usize) -> String {
 /// 标题过长时截断并保底 `╭─╮`（3 列）。
 pub fn panel_top(title: &str, content_width: usize) -> String {
     let total = content_width + 4;
-    // ⚠️ 2026-10-02 修正（**下溢**）：预算需要 `total >= 6`
+    // 2026-10-02 修正（**下溢**）：预算需要 `total >= 6`
     //（`╭─ ` 3 列 + ` ─╮` 3 列）。首版守卫写成 `total <= 3`
     // ⇒ `total` 在 4~5 时 `total - 6` **usize 下溢 panic**。
     if total < 6 {
         // 退化情形：直接用与 `panel_bottom` **对称**的纯边框，
         // 保证「顶边与底边等宽」这个核心不变量在所有宽度下都成立。
-        // ⚠️ 首版这里返回 `panel_bottom(..)`（即 `╰──╯`）⇒ 顶边用了底边的字符，
+        // 首版这里返回 `panel_bottom(..)`（即 `╰──╯`）⇒ 顶边用了底边的字符，
         //    明显不合理 —— 那是为绕开下溢临时借的。
         if total <= 3 {
             return "╭─╮".to_string();
@@ -62,7 +62,7 @@ pub fn panel_top(title: &str, content_width: usize) -> String {
     }
     // 预算：total - 「╭─ 」(3) - 「 ─╮」(3)
     let budget = total - 6;
-    // ⚠️ 2026-10-04 修正（**标题含 ANSI 时错位**）：`truncate_to` 与 `pad_to`
+    // 2026-10-04 修正（**标题含 ANSI 时错位**）：`truncate_to` 与 `pad_to`
     // 都按 `display_width` 算，而它**把 ANSI 计入列宽** ⇒ 带染色的标题
     // 会算成超宽 ⇒ 明明放得下也被截断，或补齐量算错。
     // ⇒ 判「是否超预算」用 `visible_width`；**放得下就原样保留颜色**，
@@ -89,7 +89,7 @@ pub fn panel_bottom(content_width: usize) -> String {
 /// 一次性构造一个完整面板的各行（**不含末尾换行**）。
 ///
 /// # 例子
-/// ⚠️ 标题短于预算时会被**补齐**（而非只截断）——
+/// 标题短于预算时会被**补齐**（而非只截断）——
 /// 否则顶边会比底边窄，「所有行视觉宽度一致」这个核心不变量就不成立。
 /// ```
 /// use nt_term_viz::panel::render_panel;
@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn panel_rows_share_one_visual_width() {
-        // ⛔ 这正是 consciousness.rs 的真实错位场景：中文标签长度不同
+        // 这正是 consciousness.rs 的真实错位场景：中文标签长度不同
         let rows = render_panel(
             "意识核心",
             &["周期: 1", "相位: 0.95", "相干性: 0.8", "谐振周期: 3"],
@@ -198,7 +198,7 @@ mod tests {
     fn content_line_is_ansi_safe_and_keeps_color() {
         let plain = content_line("Iteration: 3", 24);
         let colored = content_line("\u{1b}[36mIteration:\u{1b}[0m 3", 24);
-        // ⛔ 必须用 `visible_width` 断言，**不能**用 `display_width`：
+        // 必须用 `visible_width` 断言，**不能**用 `display_width`：
         //    后者故意把 ANSI 计入 ⇒ 彩色行必然更「宽」，
         //    拿它断言「一致」等于断言一个假命题（首版就这么写错的）。
         assert_eq!(

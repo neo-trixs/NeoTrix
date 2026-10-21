@@ -17,7 +17,7 @@
 #                    工具链支持 per-crate db：查单一 crate 的问题用这个就够。
 #   --scope full   全量合并成 edges-all.jsonl。实测 **~30min / 168MB**。
 #                    只有需要**跨 crate 全局**分诊（fn_drift 的 815 对里大量是
-#                    跨 crate 的）时才值得。⛔ 不要在 CI 里跑。
+#                    跨 crate 的）时才值得。不要在 CI 里跑。
 #   --merge-only   只把已有 per-crate 边表合并，不重新抽取。
 #
 # 用法：
@@ -47,7 +47,7 @@ done
 
 members() {
   # workspace member 的 crate 目录（按 Cargo.toml 的 members 解析，不硬编码）。
-  # ⚠️ 必须**从脚本自身位置**推导 REPO，不能依赖调用时的 cwd ——
+  # 必须**从脚本自身位置**推导 REPO，不能依赖调用时的 cwd ——
   # 沙箱里 `cd /tmp/x && bash .../nt_audit_bootstrap.sh` 时 cwd 不是仓库根，
   # 用 cwd 会解析出 0 个 member 并**静默**报「0 成功 / 0 失败」。
   # 这条是我实测踩到的：v1 用 os.getcwd()，在沙箱副本里产出 0 个 member。

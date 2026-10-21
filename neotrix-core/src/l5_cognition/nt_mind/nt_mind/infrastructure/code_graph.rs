@@ -26,7 +26,7 @@ pub struct CodeGraph {
     /// 过期子图可观测并在检索时降权依据。
     pub(crate) build_mtimes: HashMap<PathBuf, std::time::SystemTime>,
     /// 构建期内容指纹（吸收自 Understand-Anything `fingerprint.ts`）。
-    /// ⛔ 与 `build_mtimes` **并存而非替换**：mtime 会被 `git checkout`/`touch`
+    /// 与 `build_mtimes` **并存而非替换**：mtime 会被 `git checkout`/`touch`
     /// 无内容变更地改动（⇒ 无谓重建），也会在内容已改时被回写（⇒ 漏报）；
     /// 内容哈希两种错都躲得掉。二者互补。
     pub(crate) build_fingerprints: HashMap<PathBuf, FileFingerprint>,
@@ -67,7 +67,7 @@ impl _StalenessReport {
 //   COSMETIC    —— 内容变了但**结构签名不变**（注释/格式）⇒ 可跳过重解析；
 //   STRUCTURAL  —— 结构签名变了（增删符号 / 改参数 / 改归属）⇒ 必须重分析。
 //
-// ⛔ **证据不足时一律判 STRUCTURAL**（它们原文：conservative classification）：
+// **证据不足时一律判 STRUCTURAL**（它们原文：conservative classification）：
 //    哈希读不到、结构解析不支持、归属未解析 ⇒ **不得**降级为 NONE/COSMETIC。
 //    「无法证明没变」≠「没变」—— 这是本仓一路在治的「绿 ≠ 有效」。
 
@@ -100,7 +100,7 @@ pub struct ChangeReport {
     pub cosmetic: Vec<PathBuf>,
     /// `ChangeLevel::Structural`：结构变了，或证据不足。
     pub structural: Vec<PathBuf>,
-    /// 读不到内容的文件（⛔ 已同时计入 `structural`，此处只是可见性）。
+    /// 读不到内容的文件（已同时计入 `structural`，此处只是可见性）。
     pub unreadable: Vec<PathBuf>,
     /// `structural / scanned` 的万分比。
     pub structural_ratio_bp: u32,
@@ -112,7 +112,7 @@ impl ChangeReport {
         !self.structural.is_empty()
     }
 
-    /// ⛔ 「读不到」**不等于**「没变」—— `unreadable > 0` 时调用方须显式处理，
+    /// 「读不到」**不等于**「没变」—— `unreadable > 0` 时调用方须显式处理，
     /// 不得当 `unchanged` 用。
     pub fn has_incomplete_evidence(&self) -> bool {
         !self.unreadable.is_empty()
@@ -138,9 +138,9 @@ pub fn content_hash(content: &str) -> String {
 
 /// 结构签名：变体种类 + 名字 + （函数的）被调列表。
 ///
-/// ⚠️ 只取**结构**维度，**故意不含 `line`** —— 否则任何插入/删除空行都会
+/// 只取**结构**维度，**故意不含 `line`** —— 否则任何插入/删除空行都会
 /// 误判成 STRUCTURAL，那三档分级就退化成单档，等于白做。
-/// ✅ 但**含 `calls`**：函数改了被调集合就是结构变了（图的边会变）。
+/// 但**含 `calls`**：函数改了被调集合就是结构变了（图的边会变）。
 pub fn structure_signature(items: &[ParsedItem]) -> String {
     let mut sigs: Vec<String> = items
         .iter()
@@ -165,7 +165,7 @@ pub fn structure_signature(items: &[ParsedItem]) -> String {
 
 /// 判定单文件变更档位。
 ///
-/// ⛔ **证据不足 ⇒ Structural**：
+/// **证据不足 ⇒ Structural**：
 ///   - 新增文件 / 已删除文件 ⇒ Structural（直接判定，不需指纹）；
 ///   - 指纹缺失 ⇒ Structural；
 ///   - 旧指纹没有结构签名（历史构建遗留）⇒ Structural。
@@ -380,13 +380,13 @@ impl CodeGraph {
         };
         report
     }
-    /// ⭐ **按内容指纹**逐文件判档（增量重建的依据）。
+    /// **按内容指纹**逐文件判档（增量重建的依据）。
     ///
     /// 与 [`Self::_staleness_report`]（比 mtime）**结论可以不同** ——
     /// 这正是本方法的用途：mtime 报 stale 而内容没变时，这里给 `None`，
     /// 调用方可跳过无谓重解析（反向不一致同样值得注意，故 `disagreements` 单独计数）。
     ///
-    /// 读不到文件 ⇒ 记为 `Structural` 并计入 `unreadable`（⛔ 不静默吞）。
+    /// 读不到文件 ⇒ 记为 `Structural` 并计入 `unreadable`（不静默吞）。
     pub fn change_report<P: AsRef<Path>>(&self, root: P) -> ChangeReport {
         let root = root.as_ref();
         let mut rep = ChangeReport::default();
@@ -630,7 +630,7 @@ mod change_classification_tests {
         );
     }
 
-    /// ⛔ **核心不变量**：证据不足一律 Structural。
+    /// **核心不变量**：证据不足一律 Structural。
     /// 「无法证明没变」≠「没变」—— 降级成 None 就是假绿。
     #[test]
     fn 证据不足时保守判结构变更() {
@@ -682,7 +682,7 @@ mod change_classification_tests {
         assert!(ChangeLevel::Structural.needs_reanalysis());
     }
 
-    /// ⛔ 读不到文件 ⇒ 既记 unreadable **又**记 structural，
+    /// 读不到文件 ⇒ 既记 unreadable **又**记 structural，
     /// 且 `has_incomplete_evidence()` 必须为真（不得被当 unchanged）。
     #[test]
     fn 读不到文件不静默放行() {

@@ -1,6 +1,6 @@
 //! Sentrux Architectural Sensor
 //!
-//! 吸收 Sentrux (3K★) 架构传感器:
+//! 吸收 Sentrux (3K) 架构传感器:
 //! - 5 个根因指标: modularity, acyclicity, depth, equality, redundancy
 //! - 连续质量分数 0-10000
 //! - 规则引擎: 约束定义 + CI 强制

@@ -14,7 +14,7 @@
 //!
 //! - `CoreCdpTransport::new()` 内部 持有专用 current_thread runtime 与 page。
 //! - `evaluate` 同步桥接 via `runtime.block_on`。
-//! ⛔ 如需 async 宿主，请用 async server 直接驱动；不要在 tokio runtime 内部再次
+//! 如需 async 宿主，请用 async server 直接驱动；不要在 tokio runtime 内部再次
 //!    `block_on`（会死锁/panic）。当前工具网关是同步上下文，符合预期。
 
 use std::sync::Arc;
@@ -57,7 +57,7 @@ impl CoreCdpTransport {
             .build()
             .map_err(|e| NtBotError::Io(format!("cdp runtime: {e}")))?;
 
-        // ⛔ 不得调用 .disable_default_args()：它会去掉 chromiumoxide 依赖的
+        // 不得调用 .disable_default_args()：它会去掉 chromiumoxide 依赖的
         // --remote-debugging-port，导致 Chrome 启动但无 CDP 端口可连，
         // Browser::launch 永远 hang（2026-10-17 活体实测）。Chrome 155 在 macOS
         // 无显示环境下需 --headless=new，故显式设置 HeadlessMode::New。
@@ -169,7 +169,7 @@ impl CdpTransport for CoreCdpTransport {
 
 /// 工厂：消费方拿到真接线的 computer backend。
 ///
-/// ⛔ 未带 chrome 二进制 ⇒ 如实报错；**禁止**包装成「假可用」。
+/// 未带 chrome 二进制 ⇒ 如实报错；**禁止**包装成「假可用」。
 pub async fn computer_backend() -> Result<neotrix_neobot::nt_computer::CdpBackend<CoreCdpTransport>, NtBotError> {
     Ok(neotrix_neobot::nt_computer::CdpBackend::new(
         CoreCdpTransport::new().await?,
@@ -180,7 +180,7 @@ pub async fn computer_backend() -> Result<neotrix_neobot::nt_computer::CdpBacken
 ///
 /// 同步上下文调用（turn loop 是同步的）：直调 `new_blocking`（自带常驻
 /// runtime，无一次性 runtime —— 泵死锁教训见 `CoreCdpTransport::new`）。
-/// ⛔ 在 tokio runtime 内部调用即显式错（`new_blocking` 内建 runtime
+/// 在 tokio runtime 内部调用即显式错（`new_blocking` 内建 runtime
 /// 会 panic，死锁比慢更坏，故先查先拒）。
 /// 环境：`NEOBOT_COMPUTER_CDP=1` 才允许启动（与 bin 接线同律）；
 /// 其它值/缺省 ⇒ 显式错，`register()` 不吞。

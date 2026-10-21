@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn entry_from_id_defaults_local_no_guess() {
-        // ★ E10 纪律：from_id 只给 local 兜底，绝不从前缀猜 provider
+        // E10 纪律：from_id 只给 local 兜底，绝不从前缀猜 provider
         //（"cli-free×2" 含 ×2 后缀，前缀切会错——正例即钉死）。
         let e = NtModelEntry::from_id("cli-free×2");
         assert_eq!(e.provider, "local");
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn provider_tabs_wrap() {
-        // ★ 首尾回绕（变异探针：不回绕即红）
+        // 首尾回绕（变异探针：不回绕即红）
         let mut p = picker();
         p.next_provider();
         assert_eq!(p.provider_idx, 1);
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn effort_draft_only_when_touched() {
-        // ★ 只改模型不动已存 effort：草稿 None 即缺席
+        // 只改模型不动已存 effort：草稿 None 即缺席
         let p = picker();
         assert_eq!(
             p.confirm(),

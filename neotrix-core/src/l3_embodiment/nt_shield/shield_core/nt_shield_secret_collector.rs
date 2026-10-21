@@ -48,7 +48,7 @@ fn redact_preview(secret: &str) -> String {
 }
 
 /// 单条密钥扫描命中 (secret-magpie Finding 化为已有之静态子集)。
-/// ⛔ 无 raw secret 字段 —— 报告可安全落盘/打日志 (与其 hashed_secret +
+/// 无 raw secret 字段 —— 报告可安全落盘/打日志 (与其 hashed_secret +
 /// redacted_secret 对应; context 行内命中段已替换为脱敏预览)。
 #[derive(Debug, Clone, Serialize)]
 pub struct NtSecretHit {
@@ -100,7 +100,7 @@ impl SecretCollector {
 
     /// 扫描进程环境变量 — 名字含 secret/api/key/token 的 key 视为暴露候选。
     /// 公开 API (既有 `_scan_env` 去下划线; 行为不变)。
-    /// ⛔ 只存 value 的 hash + 脱敏预览, 永不存原文 (环境变量值不出本函数)。
+    /// 只存 value 的 hash + 脱敏预览, 永不存原文 (环境变量值不出本函数)。
     pub fn scan_env(&self) -> Vec<NtSecretHit> {
         let mut hits = Vec::new();
         for (key, value) in std::env::vars() {
@@ -240,7 +240,7 @@ mod tests {
         // sk- 可能同时命中 openai 与 stripe 两条正则, 但都必须在第 2 行
         assert!(file_hits.iter().all(|h| h.line == Some(2)), "sk- key must be located on line 2");
         assert!(file_hits[0].location.contains("config.rs"));
-        // ⛔ Magpie 熔炼: 报告只带 hash + 脱敏, 永不带原文。
+        // Magpie 熔炼: 报告只带 hash + 脱敏, 永不带原文。
         for h in &file_hits {
             assert_eq!(h.hashed_secret.len(), 64, "sha256 hex");
             assert!(!h.context.contains("sk-abcdefghijklmnopqrstuvwxyz123456"), "context 不得含原文明文");
@@ -270,7 +270,7 @@ mod tests {
         let c = SecretCollector::new();
         let report = c.collect(None);
         assert!(c.scan_env().len() == report.hits.len() || report.hits.len() >= c.scan_env().len());
-        // ⛔ env 命中永不含原文 value (只 hash + 脱敏 + 变量名)。
+        // env 命中永不含原文 value (只 hash + 脱敏 + 变量名)。
         for h in report.hits.iter().filter(|h| h.source == NtSecretSource::Env) {
             assert_eq!(h.hashed_secret.len(), 64);
             assert!(h.context.contains("(value withheld)"), "env context 不得含值");

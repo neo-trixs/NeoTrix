@@ -118,7 +118,7 @@ impl BrainStage for GoalContractStage {
 
     /// 每轮迭代都重新结算奖励/惩罚。
     ///
-    /// ⚠️ 本stage 的实现**必须**是纯函数式的：它每轮从
+    /// 本stage 的实现**必须**是纯函数式的：它每轮从
     /// `brain.brain.evaluation_history`（跨迭代累积的真实测量）重新推导账本，
     /// 而**不在stage 内部存状态**——`BrainStage::process` 收 `&self`，
     /// 存状态就得引入内部可变性，而那会让「奖励」脱离真实测量、
@@ -467,11 +467,11 @@ mod e2e_evolution_tests {
     use super::GoalContractStage;
     use super::super::pipeline::BrainStage;
     use super::SelfIteratingBrain;
-    // ⚠️  住在 ——
+    //  住在 ——
     //    与 self_iterating 同层内的 re-export **不存在**（实测踩到）。
     use crate::l2_perception::nt_world::nt_world_model::TaskType;
 
-    /// ⭐⭐ **自我进化闭环的端到端实证**（2026-10-06）
+    /// **自我进化闭环的端到端实证**（2026-10-06）
     ///
     /// 本模块此前只有「账本语义」与「决策函数」的单测，
     /// **没有任何测试证明 `evaluate → iterate → 记账 → autonomy` 真会连起来动**。
@@ -482,7 +482,7 @@ mod e2e_evolution_tests {
     /// 3. `decide_autonomy` —— 由账本推出 autonomy
     /// 4. 写回 `brain.autonomy`
     ///
-    /// ⛔ 只断言「链路真的传导」，**不臆断具体 autonomy 数值** ——
+    /// 只断言「链路真的传导」，**不臆断具体 autonomy 数值** ——
     /// 断言具体值会把「链路通」与「阈值调得好」两个独立事实绑死。
     #[test]
     fn 端到端_iterate到autonomy真的会传导() {
@@ -490,7 +490,7 @@ mod e2e_evolution_tests {
         let before_hist = brain.brain.evaluation_history.len();
 
         for _ in 0..3 {
-            // ⚠️ `TaskType` 是**无 Default 的裸枚举**（实测踩到 ⇒ 别用 `::default()`）
+            // `TaskType` 是**无 Default 的裸枚举**（实测踩到 ⇒ 别用 `::default()`）
             brain.iterate(TaskType::General);
         }
         let grew = brain.brain.evaluation_history.len();

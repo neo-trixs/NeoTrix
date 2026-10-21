@@ -20,7 +20,7 @@ struct ConvoRow {
     unread: i64,
     parent_id: Option<String>,
     origin: String,
-    // ⛔ 追加只能放末尾（`mod.rs` 同律：读行按位置取列，中间插列错位）。
+    // 追加只能放末尾（`mod.rs` 同律：读行按位置取列，中间插列错位）。
     pinned: i64,
     archived: i64,
 }
@@ -111,7 +111,7 @@ impl NeobotStore {
     /// 为什么需要：侧栏此前一次性物化**全部**会话（含归档/侧聊）⇒ 会话多了
     /// 侧栏既慢又长尾。分页后前端按页拉。
     ///
-    /// ⚠️ `limit` 夹到 [1, 500]（负数会让 SQLite 的 LIMIT 变「无限制」——
+    /// `limit` 夹到 [1, 500]（负数会让 SQLite 的 LIMIT 变「无限制」——
     /// 那会让「我只要 50 条」悄悄变成「全给我」）；`offset` 夹到 [0, …]。
     pub fn list_all_conversations_page(
         &self,

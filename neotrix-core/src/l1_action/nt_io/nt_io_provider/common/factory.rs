@@ -1102,7 +1102,7 @@ pub async fn create_gateway_async() -> GatewayV2 {
     register_if!("ZAI_API_KEY", "zai", LlmProviderType::ZAI, true);
     register_if!("DEEPSEEK_API_KEY", "deepseek-free", LlmProviderType::DeepSeekFree, true);
     // opencode-zen: 始终注册 (有 key 走鉴权, 无 key 走匿名)。
-    // ⚠️ 2026-10-20 实测纠正: 旧注释「匿名可用 (零 key 调免费模型)」**已不成立** ——
+    // 2026-10-20 实测纠正: 旧注释「匿名可用 (零 key 调免费模型)」**已不成立** ——
     // 注入 x-opencode-client / x-opencode-project / User-Agent 三头后,
     // POST https://opencode.ai/zen/v1/chat/completions 对免费档模型
     // (minimax-m3.1-flash-free / deepseek-v4.1-flash-free / big-pickle 各 1 次) 仍返回
@@ -1125,7 +1125,7 @@ pub async fn create_gateway_async() -> GatewayV2 {
 
     // ── 4. UnifiedModelPool: 统一本地 GGUF + 云端免费 API ──
     // 替代旧 FreeModelCatalog, 两套系统仅作为 ModelSource 插件。
-    // ⚠️ refresh() 会经 LocalEndpointSource::probe_endpoint (model_pool.rs:347) 构建
+    // refresh() 会经 LocalEndpointSource::probe_endpoint (model_pool.rs:347) 构建
     // reqwest::blocking::Client —— reqwest 0.12 在 debug 构建里用临时 tokio Runtime 的
     // enter guard 检测调用方是否处于 async 上下文 (blocking/wait.rs::enter)，在 entered
     // 线程上该临时 Runtime 的 drop 必 panic: "Cannot drop a runtime in a context where
@@ -1184,11 +1184,11 @@ pub async fn create_gateway_async() -> GatewayV2 {
 
     // ── free_pool 已断言 budget 的 keyless 提供者 (类型实现齐全, 此处补接线) ──
     // 2026-08-06 走代理实测:
-    //   llm7(api.llm7.io)           ✅ 匿名可用 (已在上面注册)
-    //   kilo(api.kilocode.ai)       ❌ HTML 404 端点已死 → 不注册
-    //   opencode-zen(opencode.ai)   ⚠️ 2026-10-20 实测: 匿名**推理** 403 FreeTierError
+    //   llm7(api.llm7.io)           匿名可用 (已在上面注册)
+    //   kilo(api.kilocode.ai)       HTML 404 端点已死 → 不注册
+    //   opencode-zen(opencode.ai)   2026-10-20 实测: 匿名**推理** 403 FreeTierError
     //     (客户端头 ≠ 授权; 匿名 /zen/v1/models 发现仍 200) → 已注册但推理需带 key/在客户端内
-    //   ovh(modelscope/freetheai)   ❌ DNS 不可达 (fake-ip 未命中) → 不注册
+    //   ovh(modelscope/freetheai)   DNS 不可达 (fake-ip 未命中) → 不注册
     // 结论: 当前真 keyless 仅 llm7 + pollinations(匿名层已关, 探测项)。
 
     // Install CostTracker for per-query budget enforcement

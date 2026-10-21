@@ -23,7 +23,7 @@ pub async fn run_proxy_cmd(cmd_str: &str) {
                     let uptime = v["uptime_secs"].as_i64().unwrap_or(0);
                     let active = v["active_count"].as_i64().unwrap_or(0);
                     let idle = v["idle_secs"].as_i64().unwrap_or(0);
-                    // ⚠️ 2026-10-05 迁移到 nt_term_viz::panel。
+                    // 2026-10-05 迁移到 nt_term_viz::panel。
                     //
                     // 首版是手画框，且**每一行宽度都不同**（实测，ANSI 已剥）：
                     //   │ Mode: x          w=11
@@ -36,7 +36,7 @@ pub async fn run_proxy_cmd(cmd_str: &str) {
                     // 而顶边/底边是**另外两串**手数横线（各 35 个 `─`），
                     // 与任何一行都无契约 ⇒ 右边框参差 14 列。
                     //
-                    // ⛔ 首版还把 `"Mode:".blue()` 放进框内 —— 这正是
+                    // 首版还把 `"Mode:".blue()` 放进框内 —— 这正是
                     // `nt-term-viz` 首版 `content_line` 静默错位的触发条件
                     // （display_width 把 ANSI 计入 ⇒ 命中 `w >= cols`
                     // ⇒ 零补齐）。该原语已由 93c6a01 修好，本迁移才安全。

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg(feature = "mail")]
 
-//! ⛔ 2026-10-18：本文件位于 `tests/_pending/`（cargo 不编译子目录）。
+//! 2026-10-18：本文件位于 `tests/_pending/`（cargo 不编译子目录）。
 //! nt_io_mail 模块未实现 ⇒ `--features mail --all-targets` 曾致 CI feature-matrix
 //! mail 行 31 错（bat3 实证）。模块落地后把本文件移回 `tests/` 顶层即自动恢复为目标。
 //!

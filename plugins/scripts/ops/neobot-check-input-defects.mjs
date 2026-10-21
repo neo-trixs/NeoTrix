@@ -12,17 +12,17 @@
  *
  * |  | 判据 | 拦住什么 |
  * |---|------|---------|
- * | A ⭐ | IME 组字中（`isComposing`）按 Enter **不发送** | 拼音串被当正文发出 |
- * | B ⭐ | 组字结束后按 Enter **正常发送** | 守卫加过头，把正常发送也挡了 |
- * | C ⭐ | 失败消息携带**原始正文**，与显示文本**分开** | 剥前缀方案的化石 |
- * | D ⭐ | 「重发」**按 id 寻址**，列表变动不影响它 | 下标错位 ⇒ 重发错消息 |
+ * | A | IME 组字中（`isComposing`）按 Enter **不发送** | 拼音串被当正文发出 |
+ * | B | 组字结束后按 Enter **正常发送** | 守卫加过头，把正常发送也挡了 |
+ * | C | 失败消息携带**原始正文**，与显示文本**分开** | 剥前缀方案的化石 |
+ * | D | 「重发」**按 id 寻址**，列表变动不影响它 | 下标错位 ⇒ 重发错消息 |
  * | E | 输入框自动高度**不滞后一帧**（`useLayoutEffect`） | 框「追上来」的可见滞后 |
  *
- * ⛔ **A/B 必须成对**：只测 A 的话，一个「永远不发送」的守卫也能过 ——
+ * **A/B 必须成对**：只测 A 的话，一个「永远不发送」的守卫也能过 ——
  *    门会把**功能坏掉**判成通过。B 才是防这个的。
- * ⛔ **C 的判据是「字段分开」，不是「重发文本正确」** ——
+ * **C 的判据是「字段分开」，不是「重发文本正确」** ——
  *    后者需要真的发起一次失败请求，脆弱且依赖网络/后端状态。
- * ⛔ **E 判据是「同步布局」，不是「高度数值对」** ——
+ * **E 判据是「同步布局」，不是「高度数值对」** ——
  *    `useEffect` 在 paint 后跑，`useLayoutEffect` 在 paint 前；数值可能相同但**时机不同**。
  *
  * 退出码：0 = PASS，1 = FAIL。
@@ -34,25 +34,25 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-// ⭐⭐⭐ 2026-10-09：解析基准由**已删除的** `apps/neobot-desktop/frontend/package.json`
+// 2026-10-09：解析基准由**已删除的** `apps/neobot-desktop/frontend/package.json`
 //   改为 `neobot-ui/package.json`。
 //
-// ⛔ **这是删 vendored 树（提交 `3f4b1d25`）的直接后果**：本门是 17 道里
+// **这是删 vendored 树（提交 `3f4b1d25`）的直接后果**：本门是 17 道里
 //   **唯一**还锚在 `frontend/` 的那一道 ⇒ `createRequire` 指向一个不存在的
 //   package.json ⇒ `require('playwright')` 抛 `MODULE_NOT_FOUND`
 //   ⇒ **门自己崩在启动处**，一条断言都没跑，却报 rc=1（看起来像「有发现」）。
 //
-//   ⭐ 与 `neobot-ui-smoke.mjs` 那个 `let fail = 0` TDZ 是**同一族**：
+//   与 `neobot-ui-smoke.mjs` 那个 `let fail = 0` TDZ 是**同一族**：
 //   **门崩 ≠ 门红**。两处都让「门坏」被误读成「门发现了问题」。
 //
-// ✅ 正确基准：与其余 16 道一致 —— `neobot-ui/`（交付树，playwright 装在它下面）。
+// 正确基准：与其余 16 道一致 —— `neobot-ui/`（交付树，playwright 装在它下面）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-input-defects');
 const PORT = 8875
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
@@ -66,7 +66,7 @@ const STUB = {
   neobot_core_capabilities: { crystal_version: '0', tool_count: 0, model: '', model_source: '' },
   log_frontend: null, set_language: null, read_run_logs: '', quit_app: null,
   open_external_url: null, get_dsh_theme: 'system', write_clipboard_text: null,
-  // ⭐ 可切换的发送结果：先失败 → 再成功（供 C/D 用）
+  // 可切换的发送结果：先失败 → 再成功（供 C/D 用）
   neobot_send: null,
 }
 
@@ -137,7 +137,7 @@ if (!composingNow) bad('组字中按 Enter 后输入框被清空 ⇒ 组字内�
 // ── B：组字结束后按 Enter 正常发送（防守卫加过头）──────────────
 await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
 await page.waitForTimeout(200)
-// ⛔ 必须**清空**再输入：上一步 IME 组字留下的 `ni hao` 仍在框里
+// 必须**清空**再输入：上一步 IME 组字留下的 `ni hao` 仍在框里
 //    （那正是 A 判据要验的「组字内容不被吞」）⇒ 不清就会与本次内容拼在一起。
 //    ⓘ 我第一版没清 ⇒ 报「发送内容不对 ni haotest-normal」——**夹具残留，不是缺陷**。
 await page.locator(TA).first().fill('')
@@ -158,13 +158,13 @@ if (b[b.length - 1] !== 'test-normal') bad(`发送内容不对：${JSON.stringif
 //    且 `重发` 必须**按 id 寻址**、且**不得**再出现「剥前缀」方案。
 //    ⓘ 这是**结构性**判据：它不依赖运行时状态，却能钉住「一个字段承载两份信息」
 //    这个根因（子代理指出的真缺陷）。
-// ⭐ C/D/F 三条结构性判据共用这份源码，一次读完。
-// ⭐ 2026-10-09 UI 重写：`neobot-root.tsx` 已成 10 行再导出，
-//   数据模型搬到了 `app/App.tsx`。⛔ 判据（正则/阈值）**一条未动**，
+// C/D/F 三条结构性判据共用这份源码，一次读完。
+// 2026-10-09 UI 重写：`neobot-root.tsx` 已成 10 行再导出，
+//   数据模型搬到了 `app/App.tsx`。判据（正则/阈值）**一条未动**，
 //   只改「读哪个文件」—— 否则本门会去读一个不含模型的薄壳，恒红。
-// ⭐ 2026-10-09 UI 重写后数据模型**跨两个文件**：
+// 2026-10-09 UI 重写后数据模型**跨两个文件**：
 //   `App.tsx`（Msg/TranscriptMsg/重发）与 `hooks.ts`（send 的串台护栏）。
-// ⛔ 判据正则**一条未改**，只是把「读一个文件」改成「读两个」——
+// 判据正则**一条未改**，只是把「读一个文件」改成「读两个」——
 //   否则 C/D 找得到、F 找不到（护栏在 hooks 里），门会**半红**，
 //   而半红的真正含义是「判据与代码位置耦合」，不是「代码有缺陷」。
 const SRC_DIR = '../../apps/neobot-desktop/neobot-ui/src/app/'
@@ -177,7 +177,7 @@ const src = (
 ).join('\n')
 const c1 = /prompt\?:\s*string/.test(src) && /prompt:\s*text/.test(src)
 const c2 = !/sendFailedPrefixRe/.test(src)
-// ⛔ 判据**不跨行匹配**：我第一版写 `/retry\(\s*msgId: string\)/`，
+// 判据**不跨行匹配**：我第一版写 `/retry\(\s*msgId: string\)/`，
 //   而源码是 `const retry = useCallback(\n    async (msgId: string) => {`
 //   ⇒ 正则匹配不到 ⇒ 报「仍以数组下标为参数」，**而源码是对的**。
 //   ⇒ 判据写错 ≠ 代码有缺陷（今天第 N 次）。
@@ -193,19 +193,19 @@ if (!c2) bad('sendFailedPrefixRe 仍在 ⇒ 剥前缀的错方案还在（切语
 if (!d1) bad('retry 仍以数组下标为参数')
 if (!d2) bad('retry 未按 id 查找消息 ⇒ 列表变动即错位')
 
-// ── F ⭐：`send()` 的**串台护栏**（结构性判据）─────────────────
-// ⛔⛔ `msgs` 是**当前会话**的列表。若用户在 `await neobot_send` 期间切了会话，
+// ── F：`send()` 的**串台护栏**（结构性判据）─────────────────
+// `msgs` 是**当前会话**的列表。若用户在 `await neobot_send` 期间切了会话，
 //   `setMsgs(m => [...m, …])` 会把迟到回复追加进**新会话**的消息流。
 //   ⓘ 历史加载那条路径**有** `alive` 守卫，但它只护历史加载的 setMsgs；
 //   `send()` 的 then/catch 此前**无任何守卫**。
 // ⇒ 修法：记下发起时的 convoId，回来后比对，不符就丢弃。
-// ⭐ 判据是**结构性**的：源码里必须有「发起时取值」+「回来后比对」这两处事实。
-//   ⛔ 不断言运行时（那要造一次真实跨会话切换，脆弱）。
-// ⭐ 2026-10-09：原式把**变量名**写死成 sel / sendConvo。
-//   ⛔ 那判的是「命名」不是「结构」—— 而本文件头 §自己的教训正是
+// 判据是**结构性**的：源码里必须有「发起时取值」+「回来后比对」这两处事实。
+//   不断言运行时（那要造一次真实跨会话切换，脆弱）。
+// 2026-10-09：原式把**变量名**写死成 sel / sendConvo。
+//   那判的是「命名」不是「结构」—— 而本文件头 §自己的教训正是
 //   「判据写错 ≠ 代码有缺陷」。⇒ 改为**标识符无关**，但
-//   ⛔ 两段结构**一条不减**：仍必须①发起时抓住会话 ②回来后比对。
-//   （⛔ 不放宽成「只要出现 compare 就算」—— 那才是削弱。）
+//   两段结构**一条不减**：仍必须①发起时抓住会话 ②回来后比对。
+//   （不放宽成「只要出现 compare 就算」—— 那才是削弱。）
 const f1 = /const\s+\w+\s*=\s*\w+\s*\?\?\s*null/.test(src)
 const f2 = /\(\s*[\w.]+\s*\?\?\s*null\s*\)\s*!==/.test(src)
 console.log(`  F ⭐ send 串台护栏：发起时取值=${f1 ? '✅' : '⛔'}；回来后比对=${f2 ? '✅' : '⛔'}`)

@@ -18,7 +18,7 @@
 //! 把 `Scope` 当 `Gap` 记账，会驱动系统去「接入」一批其实已经存在的能力 ——
 //! 这是错误投入的直通车。
 //!
-//! ## ⛔ 刻意**不**记身份（identity-free）
+//! ## 刻意**不**记身份（identity-free）
 //!
 //! 沿用 treg 的判断：检索入口是公开的，多数未命中的调用者**不持有令牌**，
 //! 而**查询文本本身就是信号**；「谁问的」只有在对方真正发起请求时才有意义。
@@ -36,7 +36,7 @@
 //!
 //! ## 层归属与 I/O
 //!
-//! L5 认知层（与 `nt_core_rule_memory.rs` 同族）。⛔ 不自行打开数据库：
+//! L5 认知层（与 `nt_core_rule_memory.rs` 同族）。不自行打开数据库：
 //! [`SearchMissLedger`] 是纯内存的，[`persist`] / [`top_gaps_persisted`] 才需要
 //! `&Connection`（沿用 `value_gate.rs:362` `persist_log(conn, …)` 的传连接约定）。
 //! 【实测】`entry/` **没有**标准的 KB 连接获取入口 ⇒ CLI 走内存账本，持久化留给有连接的调用方。
@@ -54,8 +54,8 @@ use std::sync::Mutex;
 pub const NS_SEARCH_MISS: &str = "search_miss";
 
 /// 短于此长度的查询不记账（是噪声，不是需求信号）。
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const MIN_QUERY_CHARS: usize = 3;
 
 /// 内存账本默认容量（环形，超出丢最旧）。
@@ -149,7 +149,7 @@ pub fn classify(
 
 /// 判定一次**代码检索**的结果应否记账，以及记什么因。
 ///
-/// # ⛔ 与 [`classify`] 的区别 —— 这是本函数存在的全部理由
+/// # 与 [`classify`] 的区别 —— 这是本函数存在的全部理由
 ///
 /// [`classify`] 只看 `hit_count`：0 命中即判 [`MissReason::Gap`]。
 /// 但对**代码检索**而言，索引是**有界 + 按名关联 + 无语言解析器**的内存图
@@ -182,7 +182,7 @@ pub fn classify_code_search(
     if normalize_query(query).chars().count() < MIN_QUERY_CHARS {
         return Some(MissReason::NotTask);
     }
-    // ⛔ 第 3 条：不可证的缺席**不得**记 Gap。
+    // 第 3 条：不可证的缺席**不得**记 Gap。
     if !absence_is_exhaustive {
         return Some(MissReason::Scope);
     }
@@ -215,7 +215,7 @@ impl SearchMissLedger {
 
     /// 记录一次检索。**返回是否记账**。
 ///
-/// ⛔ [`MissReason::NotTask`] **分类但不记账**：它按定义是噪声
+/// [`MissReason::NotTask`] **分类但不记账**：它按定义是噪声
 ///   （空/过短的查询，不是需求信号）。记账会让排行被「随手敲了两个字符」
 ///   刷满，把真缺口挤出去 —— 这是**账本与自身文档曾经打架**的地方。
 ///   `classify` 仍然对它给出 `NotTask`（分类是完备的），只是不落盘。
@@ -280,7 +280,7 @@ pub fn record(
 
     /// **真实能力缺口**排行（只算 [`MissReason::Gap`]，按次数降序）。
     ///
-    /// ⛔ 刻意**不含** `Scope`/`NotTask` —— 它们指向别的动作，混进来会让排行
+    /// 刻意**不含** `Scope`/`NotTask` —— 它们指向别的动作，混进来会让排行
     /// 把「范围读窄了」误报成「该接入这个能力」。
     pub fn top_gaps(&self, n: usize) -> Vec<(String, usize)> {
         self.aggregate(|m| m.reason.is_real_gap(), n)
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn reason_counts_shows_ledger_composition() {
-        // ⛔ 查询必须 ≥ MIN_QUERY_CHARS，否则三者全被判 NotTask（首版就是这么写错的）。
+        // 查询必须 ≥ MIN_QUERY_CHARS，否则三者全被判 NotTask（首版就是这么写错的）。
         let l = ledger();
         l.record("alpha", None, 0, 9, 1); // Gap
         l.record("beta", Some("cat"), 0, 9, 2); // Scope
@@ -514,7 +514,7 @@ mod tests {
     // ── 持久化（沿用 value_gate 的传连接约定）─────────────────────────────
 
     fn mem_conn() -> Connection {
-        // ⛔ 必须建表：`kv_set` 报 "no such table: kv_store"（首版遗漏）。
+        // 必须建表：`kv_set` 报 "no such table: kv_store"（首版遗漏）。
         use crate::l0_substrate::nt_core_kb_primitives::schema_initialize;
         let conn = Connection::open_in_memory().expect("in-memory sqlite");
         schema_initialize(&conn).expect("init kv schema");
@@ -569,7 +569,7 @@ mod tests {
 mod code_search_classification_tests {
     use super::*;
 
-    /// ⭐ 本函数存在的**唯一**理由：不可证的缺席**不得**记 `Gap`。
+    /// 本函数存在的**唯一**理由：不可证的缺席**不得**记 `Gap`。
     /// 若此测试反转，`Gap` 就会用假缺口驱动「接入新能力」的错误投入。
     #[test]
     #[allow(non_snake_case)]
@@ -611,7 +611,7 @@ mod code_search_classification_tests {
         assert_eq!(classify_code_search("a", None, 0, false), Some(MissReason::NotTask));
     }
 
-    /// ⚠️ **口径对比**：旧 `classify` 在同样输入下会记 `Gap`
+    /// **口径对比**：旧 `classify` 在同样输入下会记 `Gap`
     /// ⇒ 这正是本函数修正的行为差异，须显式钉住，避免被当成等价重构。
     #[test]
     fn 与旧classify的差异被钉住() {

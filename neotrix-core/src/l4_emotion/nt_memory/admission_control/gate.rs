@@ -88,7 +88,7 @@ mod tests {
         assert!(gate.log[2].contains("FlagForReview"));
     }
 
-    /// ⚠️ 2026-09-30 修正：本测试原名 `zero_threshold_accepts_everything`
+    /// 2026-09-30 修正：本测试原名 `zero_threshold_accepts_everything`
     /// （「零阈值应全收」），但它自己的断言却是
     /// `decide(1.0) == FlagForReview` ⇒ **名与断言自相矛盾**。
     ///

@@ -32,9 +32,9 @@ impl Criterion {
 /// 则「忘记声明」会静默升级成「可当涌现证据」—— 那正是本仓最贵的一类 bug。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CriteriaSource {
-    /// ⛔ 判据与被评判产出**同源**（自己写 rubric 评自己）
+    /// 判据与被评判产出**同源**（自己写 rubric 评自己）
     SelfReported,
-    /// ✅ 判据**独立于**被评判产出（外部基准 / 人工标注 / 固定 rubric）
+    /// 判据**独立于**被评判产出（外部基准 / 人工标注 / 固定 rubric）
     Independent,
 }
 
@@ -56,7 +56,7 @@ pub enum CriteriaSource {
 /// | `Reconstruction` | reconstruction | 由 canonical 经**某个模型的解读**而来 |
 /// | `Inference` | analyst inference | 人的/系统的**推断与外推**，无直接观测 |
 ///
-/// ## ⛔ 缺失的那一层才是危险的那一层
+/// ## 缺失的那一层才是危险的那一层
 ///
 /// 【推】在 `EvidenceTier` 出现之前，`CriteriaSource::Independent` 的语义是
 /// 「判据独立」—— 但如果**被判官读的产出本身是上游模型的重建**，
@@ -78,17 +78,17 @@ pub enum CriteriaSource {
 /// 不声明时取 `Inference`（最弱），要升级必须**显式** [`JudgeResult::with_evidence_tier`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EvidenceTier {
-    /// ✅ 直接观测/量出来的。可作涌现证据。
+    /// 直接观测/量出来的。可作涌现证据。
     Canonical,
-    /// ⛔ 由 canonical 经某个模型的解读而来。**不是**原始事实。
+    /// 由 canonical 经某个模型的解读而来。**不是**原始事实。
     Reconstruction,
-    /// ⛔⛔ 推断与外推，最弱。本仓默认值。
+    /// 推断与外推，最弱。本仓默认值。
     #[default]
     Inference,
 }
 
 impl EvidenceTier {
-    /// ⛔ 只有 `Canonical` 才算直接观测。
+    /// 只有 `Canonical` 才算直接观测。
     pub fn is_canonical(&self) -> bool {
         matches!(self, EvidenceTier::Canonical)
     }
@@ -104,7 +104,7 @@ pub struct JudgeConfig {
 }
 
 impl JudgeConfig {
-    /// ⛔ 默认 `SelfReported` —— 未声明来源时**取最坏假设**。
+    /// 默认 `SelfReported` —— 未声明来源时**取最坏假设**。
     /// 想让它可当涌现证据，必须**显式**调[`with_source`](Self::with_source)。
     pub fn new(criteria: Vec<Criterion>, max_score: f32) -> Self {
         Self { criteria, max_score, criteria_source: CriteriaSource::SelfReported }
@@ -141,7 +141,7 @@ pub struct JudgeResult {
     pub criteria_source: CriteriaSource,
     /// 被判官读取的**产出**本身的证据层级（2026-10-05 增补）。
     ///
-    /// ⛔ **无 `Default` 构造路径**：`JudgeResult` 的每一处构造都必须显式
+    /// **无 `Default` 构造路径**：`JudgeResult` 的每一处构造都必须显式
     ///   指定它，或经 [`JudgeResult::with_evidence_tier`] 显式设置。
     ///   ⇒ 编译器强制「新评分必须声明产出层级」，与
     ///   `CriteriaSource` 的「默认取最坏」不同 —— 这里连默认值都不给，
@@ -158,7 +158,7 @@ impl JudgeResult {
 
     /// **可否计入涌现证据** —— `EMERGENCE-PLAN` §6.4 的机器判据。
     ///
-    /// ⛔ **两个条件都必须满足**（与 2026-10-05 之前不同）：
+    /// **两个条件都必须满足**（与 2026-10-05 之前不同）：
     /// 1. `CriteriaSource::Independent` —— 判据独立于产出；
     /// 2. `EvidenceTier::Canonical` —— 产出本身是**直接观测**。
     ///
@@ -167,8 +167,8 @@ impl JudgeResult {
     /// 底层从未被直接观测 ⇒ 那不是涌现证据（依据 rea ADR-0003）。
     /// 只有判据独立**且**产出为 canonical，两条链路才都没有模型的解读环节。
     ///
-    /// ⛔ `SelfReported` ⇒ false（判据与产出同源）。
-    /// ⛔ `Reconstruction` / `Inference` ⇒ false（产出非直接观测）。
+    /// `SelfReported` ⇒ false（判据与产出同源）。
+    /// `Reconstruction` / `Inference` ⇒ false（产出非直接观测）。
     ///
     /// 之所以做成**方法**而不是注释：注释会被下一个 agent 忽略，
     /// 而`if !result.is_emergence_evidence() { skip }` 会在编译期与评审时暴露。
@@ -191,8 +191,8 @@ impl JudgeResult {
 /// 危害对比：恒返回 `max_score` 的版本会**自动为「已涌现」提供证据**
 /// （分数永远最高）—— 那比没有仪器更危险。
 /// 见 `docs/architecture/EMERGENCE-PLAN-2026-10-02.md` P0。
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const REFUSAL_REASON: &str =
     "Criterion carries no rubric signal (no keywords/patterns/reference answer); \
      a deterministic auto-scorer would be a fabricated proxy metric. \
@@ -206,7 +206,7 @@ pub const REFUSAL_REASON: &str =
 /// well-defined without inspecting the response at all
 /// (no criteria / total weight zero ⇒ legitimately zero).
 ///
-/// ⛔ **Never returns `Some(..)` with `total_score == max_possible` for a
+/// **Never returns `Some(..)` with `total_score == max_possible` for a
 /// non-degenerate config.** If you need a real score, plug in a real model
 /// judge — do not relax this.
 pub fn evaluate_response(
@@ -242,7 +242,7 @@ pub fn evaluate_response(
         });
     }
 
-    // ⛔ 原实现在此把 `normalized` 硬编码为 1.0、`score` 硬编码为
+    // 原实现在此把 `normalized` 硬编码为 1.0、`score` 硬编码为
     // `config.max_score`、`reasoning` 硬编码为 "Full score"，
     // 并且用 `let _ = (prompt, response);` 把入参整个丢弃
     // ⇒ **任何输入都返回满分**，且现有测试还把该行为断言成了预期。
@@ -300,7 +300,7 @@ mod tests {
         );
     }
 
-    /// ⛔ 反向锁：满分的唯一来源只能是两个退化配置（其 0 分是良定义的）。
+    /// 反向锁：满分的唯一来源只能是两个退化配置（其 0 分是良定义的）。
     /// 覆盖 3 种响应 × 多种配置，确保**没有任何一种**能拿到 `max_score`。
     #[test]
     fn test_no_input_can_ever_score_max() {
@@ -441,14 +441,14 @@ mod tests {
         assert!(!judge(CriteriaSource::Independent, EvidenceTier::Inference).is_emergence_evidence());
     }
 
-    /// ✅ 唯一可计入的组合：**判据独立 且 产出为 canonical**。
+    /// 唯一可计入的组合：**判据独立 且 产出为 canonical**。
     #[test]
     #[allow(non_snake_case)]
     fn independent_judge_over_canonical_IS_evidence() {
         assert!(judge(CriteriaSource::Independent, EvidenceTier::Canonical).is_emergence_evidence());
     }
 
-    /// ⛔ 反向锁：canonical 也救不了同源判据（两条件是「与」不是「或」）。
+    /// 反向锁：canonical 也救不了同源判据（两条件是「与」不是「或」）。
     #[test]
     fn canonical_output_cannot_rescue_self_reported_judge() {
         assert!(
@@ -474,7 +474,7 @@ mod tests {
         }
     }
 
-    /// ⛔ 默认取最弱层（`Inference`），且**不能**靠 Default 静默升级。
+    /// 默认取最弱层（`Inference`），且**不能**靠 Default 静默升级。
     #[test]
     fn evidence_tier_default_is_weakest() {
         assert_eq!(EvidenceTier::default(), EvidenceTier::Inference);
@@ -555,7 +555,7 @@ mod tests {
     ///
     /// 当前实现的诚实答案是：`evaluate_response` 对非退化配置拒绝，
     /// 所以**不存在**这样的机制 —— 本测试断言的正是这个**已知边界**，
-    /// 而不是编造一个差异。⚠️ 若将来真接入模型判官，本测试必须改为
+    /// 而不是编造一个差异。若将来真接入模型判官，本测试必须改为
     /// 「同一 config 下不同 response ⇒ 分数可不同」。
     #[test]
     fn response_is_currently_not_read_because_non_degenerate_is_refused() {

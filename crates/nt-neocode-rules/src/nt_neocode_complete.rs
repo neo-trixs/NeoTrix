@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn fuzzy_prefix_beats_deep_path() {
-        // ★ `@ment` 首击短径/前缀（变异探针：去加权即红）
+        // `@ment` 首击短径/前缀（变异探针：去加权即红）
         let cands = ["src/utils/mentions.ts", "ment.ts", "docs/appendix.md"];
         let out = rank(&cands, "ment");
         assert_eq!(out[0], "ment.ts");
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn ascii_fast_path_equals_unicode_path() {
-        // ★ 快径分叉即红：ASCII 下两路必须同分
+        // 快径分叉即红：ASCII 下两路必须同分
         let pairs = [
             ("src/utils/mentions.ts", "ment"),
             ("x-mentions", "ment"),

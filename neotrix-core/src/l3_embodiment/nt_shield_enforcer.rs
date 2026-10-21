@@ -151,7 +151,7 @@ impl ShieldEnforcer {
 
         // 4. SandboxEnforcer (read-only mode)
         //
-        // ⚠️⚠️ **这里刻意保持原样（无条件拦一切），不改成 `&& is_write_action(action)`**
+        // **这里刻意保持原样（无条件拦一切），不改成 `&& is_write_action(action)`**
         // —— 那不是「修好了漂移」，而是**单方面推翻了既有设计决定**。记录如下：
         //
         // 【实测到的漂移】同一个 sandbox 闸，本分支是「拦一切」，
@@ -825,7 +825,7 @@ mod sandbox_gate_consistency_tests {
     /// 这是「read-only 不拦一切」的前提 ⇒ 先把这条前提本身钉住。
     /// `write_action_registry` 的登记事实（**实测，不是设计意图**）。
     ///
-    /// ⛔ 特别记录 `seal_iterate` **登记为 `irreversible`** ⇒ 它**是**写动作
+    /// 特别记录 `seal_iterate` **登记为 `irreversible`** ⇒ 它**是**写动作
     /// ⇒ `--sandbox read-only` 会拦 SEAL 自迭代（这是既有行为，非本次引入）。
     /// 我一度以为「未登记 ⇒ 放行」能救回 SEAL，写测试时被这条实测打脸。
     #[test]
@@ -844,7 +844,7 @@ mod sandbox_gate_consistency_tests {
 
     /// 默认档（`Disabled`）**不产生任何 `Block`** —— 本次改动零回归的证据。
     ///
-    /// ## ⚠️ 为什么断言的是「无 `Block`」而不是「`is_ok()`」
+    /// ## 为什么断言的是「无 `Block`」而不是「`is_ok()`」
     /// 实测（2026-10-06）：默认档下 `check_all` 对**每一条**动作都返回
     /// `RequireApproval`，来自 **`SecurityGuard`**（第 1 段），**与 sandbox 无关** ——
     /// 这正是 `nt_io_neocodex/agent/nt_agent_exec.rs` 里
@@ -918,7 +918,7 @@ mod sandbox_gate_consistency_tests {
     /// `check_all` 的 sandbox 闸 = 「拦一切」，
     /// `check_cli_command` 的 sandbox 闸 = 「只拦写（`is_write_action`）」。
     ///
-    /// ⛔ 本测试**不主张**哪一侧正确 —— 它只保证
+    /// 本测试**不主张**哪一侧正确 —— 它只保证
     /// **将来有人统一这两处时，会看见这条测试并 consciously 决定**，
     /// 而不是像我这次那样，改完才发现对面有一条显式断言。
     #[test]

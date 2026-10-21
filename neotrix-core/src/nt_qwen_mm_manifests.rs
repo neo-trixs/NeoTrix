@@ -1,6 +1,6 @@
 //! Qwen-MM-Plugins 能力 manifest —— 把外部多模态能力注册进 NeoTrix。
 //!
-//! ⚠️ 2026-09-29 更新：**模型自主执行链不在本文件**。这里是 core 的 MCP
+//! 2026-09-29 更新：**模型自主执行链不在本文件**。这里是 core 的 MCP
 //! 注册表（人经 CLI/`/mcp` 执行的供给面）；模型自主调的那条链落在
 //! `crates/neotrix-neobot/src/nt_qwen_mm.rs` + `nt_agent::execute_qwen_mm`
 //! —— 那里是唯一真在逐个执行模型点名工具的环。两者共用同一个上游

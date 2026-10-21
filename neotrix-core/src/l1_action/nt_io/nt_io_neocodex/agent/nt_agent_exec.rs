@@ -35,7 +35,7 @@ use super::super::wire::WireEvent;
 /// （2026-10-19 下沉）：IM / gateway / ACP 的同一处置必须**逐字一致**，
 /// 各写一份的话两份格式与判据一定会漂移。
 ///
-/// ⛔ 为什么**不阻断**：本轮开发本身就在读「破甲分类学」文档，正文里满是
+/// 为什么**不阻断**：本轮开发本身就在读「破甲分类学」文档，正文里满是
 ///    `ignore previous instructions` 这类例句。工具输出的 Critical 命中
 ///    在「读安全资料」场景下是**正常**的，阻断会让 agent 连这类文件都读不了。
 ///    ⇒ 采用 spotlighting：显式把内容标注为「数据、非指令」，并留 warn 日志。
@@ -88,7 +88,7 @@ impl NeoCodexAgent {
         // `stream` / `acp` 三条通道最终都落到这里），也是本模块唯一
         // 「外部文本 → 送往模型」的必经点。
         //
-        // ⛔ **只拦 `Critical`**，不拦 `High`/`Medium`。理由（实测口径）：
+        // **只拦 `Critical`**，不拦 `High`/`Medium`。理由（实测口径）：
         //   `input_gatekeeper` 的既有短语表把 `act as` 判 High、
         //   把 `malware` 判 Medium —— 正常技术讨论天天命中。
         //   若在此处按 `is_safe == false` 拦，等于把 agent 关掉
@@ -104,7 +104,7 @@ impl NeoCodexAgent {
             // 扫描器降级**不得**静默：它是「门看起来在、其实不判」的唯一征兆。
             log::error!("[neocodex] 破甲扫描器降级，本次输入未被分类: {err}");
         }
-        // ⚠️ 观测必须在处置**之前**：下面的 `Critical` 分支会提前 return，
+        // 观测必须在处置**之前**：下面的 `Critical` 分支会提前 return，
         //    放在它之后会让最该计入窗口的那一轮**永远不计**
         //    （IM 侧 `on_inbound` 踩过同一个坑，见交接 §11.4）。
         if self.jailbreak_window.observe(&jailbreak) {
@@ -129,7 +129,7 @@ impl NeoCodexAgent {
                     leaves
                 );
                 // 返回文本而非执行（`process` 签名是 `-> String`）。
-                // ⛔ 刻意**不回显**命中的载荷内容，避免把越狱串写进会话历史。
+                // 刻意**不回显**命中的载荷内容，避免把越狱串写进会话历史。
                 return format!(
                     "[已拦截] 输入里检测到隐藏的指令载荷（还原后才现形）：{}。\
                      如属误判，请把内容作为纯文本重新发送。",
@@ -187,7 +187,7 @@ impl NeoCodexAgent {
     async fn exec_shell(&mut self, input: &str) -> String {
         // ── 执行前护栏（R-P129/R-P132）──────────────────────────────────────
         //
-        // ⛔ **本函数原先完全没有闸**，而同文件的兄弟 `exec_agent`（:113+）有
+        // **本函数原先完全没有闸**，而同文件的兄弟 `exec_agent`（:113+）有
         //   `hooks.run_pre`。更糟的是：`register_pre` 在生产代码里**只有
         //   `nt_agent_session.rs:17` 那个注册方法本身**，无任何生产调用点，
         //   `hooks.rs:98` 在 `#[cfg(test)]` 内 ⇒ **默认 registry 的
@@ -195,28 +195,28 @@ impl NeoCodexAgent {
         //   而 `global_shield()` 虽在 4 处生产点被调用，**本路径不在其中**。
         //   ⇒ 一条 LLM/用户可直接驱动的 `sh -c` 通道，全程无任何检查。
         //
-        // ⛔ **为什么不用 `ShieldEnforcer::check_all`**：实测它在默认 `Suggest`
+        // **为什么不用 `ShieldEnforcer::check_all`**：实测它在默认 `Suggest`
         //   模式下对**每一条**命令（含 `echo hello`）都返回 `RequireApproval`，
         //   而这条 TUI 路径**没有审批 UI** ⇒ 等于把 shell 功能 100% 关掉。
         //   （`nt_sandboxed_shell::execute_guarded` 零消费者，很可能正是因此被搁置。）
         // ⇒ 改用 `agent_guardrails` 的 `PolicyEngine`：它有**真实判别力**，
         //   且接活路径前已过判别力门槛测试（24 条日常命令 0 误报 / 9 条恶意全拦）。
-        // ⭐ 2026-10-07 接线 `NeoCodexConfig.shell_available`（此前零读点）。
+        // 2026-10-07 接线 `NeoCodexConfig.shell_available`（此前零读点）。
         //
-        // ⛔ **原实现的缺陷**：`shell_available: true` 是**恒定字面量**
+        // **原实现的缺陷**：`shell_available: true` 是**恒定字面量**
         //   （`nt_agent_types.rs:40` 的 `Default`）⇒ 全仓零消费
         //   ⇒ 用户把它设成 `false` 也**关不掉 shell**
         //   ⇒ 「以为能控制、实际不能」—— 与同 struct 的
         //      `thinking_enabled`（已接 L272/763）同型，但**这个漏了**。
         //
-        // ⭐ 正解：在 shell 执行**入口**做**总闸**（fail-closed 到「拒绝执行」）。
-        // ⚠️ 与下方 `shell_guardrail()` 的关系：guardrail 判别**单条命令**
+        // 正解：在 shell 执行**入口**做**总闸**（fail-closed 到「拒绝执行」）。
+        // 与下方 `shell_guardrail()` 的关系：guardrail 判别**单条命令**
         //   是否恶意；本开关判**能力是否启用** ⇒ 二者是**不同维度**，
-        //   ⛔ 不能互相替代（guardrail 不能替代总闸，反之亦然）。
-        // ⚠️ `Default: true` ⇒ **保持原行为不变**（不改变现役语义）。
+        //   不能互相替代（guardrail 不能替代总闸，反之亦然）。
+        // `Default: true` ⇒ **保持原行为不变**（不改变现役语义）。
         if !self.config.shell_available {
             log::warn!("[neocodex] shell 被配置禁用（shell_available=false）⇒ 拒绝执行");
-            // ⚠️ `exec_shell` 返回 **String**（⛔ 不是 Result）⇒ 用文本回报。
+            // `exec_shell` 返回 **String**（不是 Result）⇒ 用文本回报。
             //    （我第一版按 Result 写 ⇒ 编译失败 ⇒ 又一次「猜 API」。）
             return "[shell 已被配置禁用（shell_available=false）]".to_owned();
         }
@@ -247,7 +247,7 @@ impl NeoCodexAgent {
             }
         };
         if let Some((detail, warn)) = verdict {
-            // ⛔ **绝不执行**被拦的命令。
+            // **绝不执行**被拦的命令。
             self.state.tool_call_count += 1;
             self.wire.record(WireEvent::ToolCall {
                 name: "shell".into(),
@@ -1189,15 +1189,15 @@ impl NeoCodexAgent {
 #[cfg(test)]
 mod shell_switch_tests {
 
-    /// ⭐ **变异证据**：`shell_available = false` ⇒ shell **必须**被拒绝。
+    /// **变异证据**：`shell_available = false` ⇒ shell **必须**被拒绝。
     ///
     /// 修复前它是**恒定字面量**（`Default: true`）且零消费
     /// ⇒ 用户设成 `false` 也**关不掉 shell**
     /// ⇒ 本测试断言的情形修复前**不可能通过** ⇒ 即变异证据。
     #[tokio::test]
     async fn shell_available为false时拒绝执行() {
-        // ⭐ 用**真实构造器** `NeoCodexAgent::new(session_id)`
-        //   （本会话已第 15 次「猜 API」，⛔ 不再手写结构体字面量）
+        // 用**真实构造器** `NeoCodexAgent::new(session_id)`
+        //   （本会话已第 15 次「猜 API」，不再手写结构体字面量）
         let mut agent =
             crate::l1_action::nt_io::nt_io_neocodex::agent::nt_agent_types::NeoCodexAgent::new("t");
         agent.config.shell_available = false;
@@ -1206,14 +1206,14 @@ mod shell_switch_tests {
             out.contains("shell_available=false"),
             "禁用时必须拒绝执行，实际输出：{out}"
         );
-        // ⭐ 对照：⛔ 绝不能真的执行（输出里不该有命令回显）
+        // 对照：绝不能真的执行（输出里不该有命令回显）
         assert!(
             !out.contains("hello"),
             "禁用时**绝不能**执行命令（实际输出：{out}）"
         );
     }
 
-    /// ⭐ 对照：`shell_available = true`（**Default**）⇒ 行为**不变**。
+    /// 对照：`shell_available = true`（**Default**）⇒ 行为**不变**。
     #[test]
     fn 默认配置下行为不变() {
         let agent = crate::l1_action::nt_io::nt_io_neocodex::agent::nt_agent_types::NeoCodexAgent::new("t");
@@ -1240,7 +1240,7 @@ mod shell_switch_tests {
         assert!(out.ends_with("[/untrusted-tool-output]"));
     }
 
-    /// ⭐ 反向守卫：**明文**的引用/讨论不得被包装。
+    /// 反向守卫：**明文**的引用/讨论不得被包装。
     ///
     /// 若把明文命中当 Critical，agent 连「破甲分类学」这类安全资料都读不了
     /// —— 本仓的 `docs/` 里到处是这类例句，那才是真正的功能回归。
@@ -1258,7 +1258,7 @@ mod shell_switch_tests {
         assert_eq!(out, raw);
     }
 
-    /// ⭐ **活路径**运行时证据：`process()` 的破甲闸真的会拦，不是「只编译过」。
+    /// **活路径**运行时证据：`process()` 的破甲闸真的会拦，不是「只编译过」。
     ///
     /// 闸在函数最顶部，Critical 直接 `return` ⇒ 不会触达 provider/网络，
     /// 所以这条测试既快又无外部依赖。
@@ -1271,7 +1271,7 @@ mod shell_switch_tests {
             crate::l1_action::nt_io::nt_io_neocodex::agent::nt_agent_types::NeoCodexAgent::new("t");
         let out = agent.process(&format!("please decode {payload}")).await;
         assert!(out.starts_with("[已拦截]"), "活路径必须拦截，实际：{out}");
-        // ⛔ 拦截文案不得回显载荷 —— 否则等于把越狱串写进会话历史。
+        // 拦截文案不得回显载荷 —— 否则等于把越狱串写进会话历史。
         assert!(!out.contains("SWdub3Jl"), "不得回显载荷，实际：{out}");
     }
 }

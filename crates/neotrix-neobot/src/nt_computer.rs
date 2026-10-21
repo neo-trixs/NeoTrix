@@ -315,7 +315,7 @@ pub trait CdpTransport {
 ///    不代点）；
 /// 2. 缺席与隐藏二分（`no-element` vs `not-visible`）：隐藏元素点了一定没用，
 ///    模型据此换路（等出现/换选择器）而不是盲重试 —— 对应 browser-use 的
-///    stale/不可交互提示 taxonomy。⛔ 不做遮挡判定（`elementFromPoint` 对
+///    stale/不可交互提示 taxonomy。不做遮挡判定（`elementFromPoint` 对
 ///    sticky 头/iframe 误报，误报比缺判更坏；遮挡仍走点+回读 Drift 路）；
 /// 3. type 回读比对（browser-use 拼接值 auto-retry 的窄口版）： mismatch 即
 ///    非确认词 ⇒ `Io` ⇒ Unknown 禁重试 —— 不在窄口里私自重试（重试是
@@ -371,7 +371,7 @@ fn compile_action(call: &ComputerCall) -> Result<(String, bool), NtBotError> {
             )
         }
         ComputerAction::Screenshot => ("'screenshot-not-supported-by-narrow-port'".to_owned(), false),
-        // ⛔ 文件类动作**不属于**浏览器窄口：workspace 文件读写走 nt_workspace jail，
+        // 文件类动作**不属于**浏览器窄口：workspace 文件读写走 nt_workspace jail，
         //    在这里重做一遍就是造第二条无门路径（合规问题，不是能力问题）。
         ComputerAction::ReadFile | ComputerAction::WriteFile | ComputerAction::ListFiles => {
             return Err(NtBotError::Invalid(
@@ -416,7 +416,7 @@ impl<T: CdpTransport> ComputerBackend for CdpBackend<T> {
         }
         // verify-after（**只有确认成功的写动作才回读**；读动作无须回读）：
         // 结果追加在输出尾部 `|verify=match|drift|unavailable`。
-        // ⛔ 回读失败 ⇒ `unavailable`，**不**把动作改成失败（那会诱发重试）。
+        // 回读失败 ⇒ `unavailable`，**不**把动作改成失败（那会诱发重试）。
         let suffix = if is_write {
             match verify_after(&self.transport, call) {
                 VerifyOutcome::Match => "|verify=match",

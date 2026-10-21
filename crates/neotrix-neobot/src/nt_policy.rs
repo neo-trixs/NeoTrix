@@ -184,7 +184,7 @@ fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人�
     //   各自只对自己的工具域生效，不再互相当作提前返回的理由。
     //   判据方向：**检查可以叠加，放行必须显式**。
     //
-    // ⚠️ 这里**不再** `return Allow`（那正是漏洞本身）：
+    // 这里**不再** `return Allow`（那正是漏洞本身）：
     // 路径查过后**继续往下走**，让命令检查与「未知工具兜底拒」都有机会跑。
     if let Some(path) = ctx.file_path.as_deref() {
         if is_jailbreak_path(path) {
@@ -207,7 +207,7 @@ fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人�
                 );
             }
         }
-        // ⚠️ 只有「本工具确实带了路径且已查过」才走到这里可以放行；
+        // 只有「本工具确实带了路径且已查过」才走到这里可以放行；
         // 纯 bash 调用（无 path）同样放行 —— 但它是**无路径风险**的。
         return PolicyDecision::Allow;
     }
@@ -269,7 +269,7 @@ fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人�
         // `capability_invoke` 放行（2026-06）：它本身**不碰世界状态** ——
         // 只是「按市场 id 转交一次能力调用」。
         //
-        // ⚠️ 这里**故意不判能力 id**：policy 是纯函数，`PolicyContext` 里没有
+        // 这里**故意不判能力 id**：policy 是纯函数，`PolicyContext` 里没有
         // 市场清单（也不该有 —— 那是运行期状态，而 policy 必须可纯测）。
         // ⇒ 「该 id 是否已上架」这道门放在 executor（`execute_capability_invoke`），
         //    那里才读得到市场 ⇒ **fail-closed 仍然成立**，只是换了个位置判。
@@ -280,7 +280,7 @@ fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人�
         ToolName::TradeCall => PolicyDecision::Allow,
         // S2 真调用：MCP 工具（`mcp__<server>__<tool>`）不是「未知工具」——
         // 它是**外部服务**的调用 ⇒ 判 Ask（人批一次才放行，S1 闭环承接）。
-        // ⛔ fail-closed：非 `mcp__` 前缀的未知工具仍永拒（不动既有纪律）。
+        // fail-closed：非 `mcp__` 前缀的未知工具仍永拒（不动既有纪律）。
         ToolName::Unknown(raw) if raw.starts_with("mcp__") => ask(
             "mcp-external-service",
             "MCP 工具调用外部服务，需要人批一次",
@@ -441,7 +441,7 @@ fn looks_like_escape(cmd: &str) -> bool {
         "cd", "env", "printenv", "export", "unset", "declare", "curl", "wget", "ssh", "scp",
         "nc", "telnet", "ftp", "chmod", "chown", "sudo", "su",
     ];
-    // ⚠️ 分词用 `-` 也算分隔符（`reboot-now` / `format-disk` 这类
+    // 分词用 `-` 也算分隔符（`reboot-now` / `format-disk` 这类
     // 合法命令名若不拆，会把 `reboot` 当成命令词而误杀）。
     //
     //  2026-10-05 **修正判据形状**（实测踩到的坑）：
@@ -476,7 +476,7 @@ fn looks_like_escape(cmd: &str) -> bool {
     // 实测放行路径：`bash {"command":"rm -rf ./src"}` ⇒ `rm` 不在词表、
     // `./src` 不含 `..`、无元字符 ⇒ `Allow` ⇒ **真执行**。
     //
-    // ⚠️ **为什么不能把 `rm` 直接加进上面那张整词表**：
+    // **为什么不能把 `rm` 直接加进上面那张整词表**：
     // 那样会把 `rm file.txt` / `rm -i` 这类**正常清理**一并拒掉
     // ⇒ 门变成「一刀切不可用」，同样是不负责任。
     // ⇒ 因此分两档：
@@ -485,7 +485,7 @@ fn looks_like_escape(cmd: &str) -> bool {
     //      命令本身**不**足以定罪，必须与 `-rf`/`--force`/`/` 组合才拒。
     //
     // 判据方向：**宁可多拒，不可漏拒**（deny 方向是安全侧）。
-    // ⛔ 但拒绝理由必须**写进 deny**，让调用方知道是被哪条规则挡的，
+    // 但拒绝理由必须**写进 deny**，让调用方知道是被哪条规则挡的，
     //    否则用户无法判断该改命令还是改授权。
     const ALWAYS_DESTRUCTIVE: &[&str] = &[
         // 磁盘/文件系统级：写错就是数据没了，且通常不可恢复
@@ -563,7 +563,7 @@ mod tests {
     /// 「带一个无害 path」两种形态 —— 后者是修复前漏掉的那一种。
     /// S2 真调用：MCP 工具（`mcp__<server>__<tool>`）判 **Ask**（外部服务，
     /// 人批一次才放行 ⇒ 与 S1 审批闭环接上）。
-    /// ⛔ 非 `mcp__` 前缀的未知工具仍永拒（fail-closed 纪律不动）。
+    /// 非 `mcp__` 前缀的未知工具仍永拒（fail-closed 纪律不动）。
     #[test]
     fn mcp_工具判问_其它未知工具仍拒() {
         let mcp = super::evaluate_policy(&ctx(ToolName::Unknown("mcp__demo__echo".into())));
@@ -1063,7 +1063,7 @@ mod tests {
             (0, 0, 1)
         );
         // ② 生产接线（抗并行污染）：**自己这一格至少 +1**。
-        //    ⛔ 不能用「恰好 +1」的等值断言：全局计数器是进程级的，
+        //    不能用「恰好 +1」的等值断言：全局计数器是进程级的，
         //    并行用例会搬动它 ⇒ 那是本用例长期随机红的根因（2026-10-20 实测）。
         let (a0, _d0, _k0) = super::policy_decision_counts();
         assert!(matches!(

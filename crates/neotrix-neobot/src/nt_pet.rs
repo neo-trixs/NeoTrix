@@ -210,11 +210,11 @@ fn read_manifest(directory: &Path) -> Result<PetManifest, String> {
 
 /// 图集尺寸 sniff（PNG IHDR + WebP VP8X/VP8L/VP8；与上游同规则）。
 ///
-/// ⛔ 只读文件头，不解码像素 —— 8MB 的图集解码一次只为量尺寸是浪费，
+/// 只读文件头，不解码像素 —— 8MB 的图集解码一次只为量尺寸是浪费，
 /// 且解码器是比头解析大得多的攻击面。
 /// 从字节流读大端 `u32`（PNG IHDR 的宽/高）。
 ///
-/// ⚠️ 刻意用 `get(..)` 而非 `[..]` 索引：**切片越界本身就是 panic**，
+/// 刻意用 `get(..)` 而非 `[..]` 索引：**切片越界本身就是 panic**，
 /// `try_into().unwrap()` 是**第二层** panic ⇒ 两层都去掉。
 fn be32_at(bytes: &[u8], at: usize) -> Option<u32> {
     bytes
@@ -233,8 +233,8 @@ fn spritesheet_dimensions(
         }
         (
             "image/png",
-            // ⚠️ 原为 `bytes[16..20].try_into().unwrap()`：
-            //   ⛔ **切片本身也会 panic**（越界），`unwrap` 只是第二层 panic。
+            // 原为 `bytes[16..20].try_into().unwrap()`：
+            //   **切片本身也会 panic**（越界），`unwrap` 只是第二层 panic。
             //   ⇒ 用 `get(..)` + `ok_or(..)?`：越界返回 `Err`，与函数签名一致。
             be32_at(bytes, 16).ok_or("PET_ASSET_FORMAT_INVALID: PNG 宽字段越界")?,
             be32_at(bytes, 20).ok_or("PET_ASSET_FORMAT_INVALID: PNG 高字段越界")?,
@@ -335,7 +335,7 @@ fn immediate_pet_directories(root: &Path) -> Result<Vec<PathBuf>, String> {
     for entry in entries {
         let entry = entry.map_err(|e| format!("PET_ROOT_READ_FAILED: {e}"))?;
         let path = entry.path();
-        // ⛔ 跟随链接判定：链接进来的目录不算宠物目录（与上游 `path_exists_including_symlink` 同纪律）。
+        // 跟随链接判定：链接进来的目录不算宠物目录（与上游 `path_exists_including_symlink` 同纪律）。
         let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
         if is_dir && !path.is_symlink() {
             out.push(path);
@@ -356,7 +356,7 @@ fn manifest_to_list_item(source: PetSource, directory: &Path, manifest: PetManif
         .description
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty());
-    // ⛔ 缩略图失败即无缩略图，不拦整条列表 —— 一张坏图不该让十个宠物消失。
+    // 缩略图失败即无缩略图，不拦整条列表 —— 一张坏图不该让十个宠物消失。
     let thumbnail = read_spritesheet(directory, &manifest.spritesheet_path, manifest.sprite_version_number)
         .map(|(url, _)| url)
         .ok();
@@ -371,7 +371,7 @@ fn manifest_to_list_item(source: PetSource, directory: &Path, manifest: PetManif
 
 /// 列出某来源的宠物（坏 manifest 的目录跳过；与上游 `list_pets` 同策略）。
 ///
-/// ⛔ 跳过不是吞错：`read_manifest` 失败的目录不是宠物（缺 pet.json），
+/// 跳过不是吞错：`read_manifest` 失败的目录不是宠物（缺 pet.json），
 ///
 /// 列出来才是错 —— 界面会显示一个点不开的东西。
 pub fn list_pets(root: &Path, source: PetSource) -> Result<Vec<PetListItem>, String> {
@@ -449,7 +449,7 @@ pub fn import_pet(root: &Path, name: &str, data: &str) -> Result<PetListItem, St
         .map_err(|e| format!("PET_STAGING_FAILED: {e}"))?;
     let staging = staging_root.join(uuid::Uuid::new_v4().to_string());
     let result = import_pet_staged(root, &staging, &bytes);
-    // ⛔ 暂存无论成败都清：失败留下的半包下次会被当成宠物目录扫描。
+    // 暂存无论成败都清：失败留下的半包下次会被当成宠物目录扫描。
     let _ = std::fs::remove_dir_all(&staging);
     result
 }
@@ -468,7 +468,7 @@ fn import_pet_staged(root: &Path, staging: &Path, bytes: &[u8]) -> Result<PetLis
         let file = archive
             .by_index(i)
             .map_err(|e| format!("PET_ARCHIVE_INVALID: {e}"))?;
-        // ⛔ 链接条目直接拒（`enclosed_name` 只防 `..`，不防链接本身）。
+        // 链接条目直接拒（`enclosed_name` 只防 `..`，不防链接本身）。
         let enclosed = file
             .enclosed_name()
             .ok_or_else(|| "PET_ARCHIVE_LINK_FORBIDDEN: archive links are not allowed".to_owned())?;
@@ -578,10 +578,10 @@ fn ignored_archive_entry(path: &Path) -> bool {
 
 /// 内置海豚播种：`pets/codex/neobot-dolphin/` 缺席即写 pet.json + 精灵图。
 ///
-/// ⛔ 种子只写一次：已存在（用户删了重装/自己改过）绝不覆盖 ——
+/// 种子只写一次：已存在（用户删了重装/自己改过）绝不覆盖 ——
 /// 覆盖等于把用户的修改回滚掉，而调用方以为只是「确保存在」.
 ///
-/// ⛔ 静态单帧特例：种子图是方形图标，不是 8 列动画表，
+/// 静态单帧特例：种子图是方形图标，不是 8 列动画表，
 /// 落盘时不走动画网格校验（方图过不了 8×9/11 整除）。
 /// 这是对上游校验的有意偏离：上游只有动画表，没有静态图；
 /// 硬把方图塞进网格会切出碎帧。1×1 在组件里能否渲染**待目检**
@@ -625,7 +625,7 @@ pub fn seed_dolphin(root: &Path, png_bytes: &[u8]) -> Result<bool, String> {
 
 /// 种子资产的静态网格（1×1：整张即一帧；与 `seed_dolphin` 落盘配套）。
 ///
-/// ⛔ 这不是推断出来的，是声明：种子图没有动画网格可言。
+/// 这不是推断出来的，是声明：种子图没有动画网格可言。
 /// 调用方（app 侧 `get_pet_asset`）对种子 id 走这条，不走 `pet_asset` 的网格校验.
 pub fn seed_dolphin_grid() -> (u8, u8, u8) {
     (PET_SPRITE_V1, 1, 1)

@@ -56,7 +56,7 @@ pub fn personalized_page_rank(
             }
         }
 
-        // ⚠️ PPR 数学修正：悬挂（无出边）节点的质量必须**按 personalization
+        // PPR 数学修正：悬挂（无出边）节点的质量必须**按 personalization
         // 向量再分配**。原实现用 `dangling_sum / n` 均摊给每个节点，于是链尾
         // （如 e4）拿到与种子无关的等额提升，反而压过种子本身 ——
         // 实测 `personalized_page_rank(chain, ["e0"])` 把 e4 排到第一。

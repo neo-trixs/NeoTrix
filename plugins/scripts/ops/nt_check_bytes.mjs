@@ -23,7 +23,7 @@
 //   任何源文件/文档里不得出现 U+FFFD（`\uFFFD`）。
 //   U+FFFD 几乎不可能是作者有意写进去的，所以零容忍是对的。
 //
-// ⛔ 本文件自身**不得**含字面 U+FFFD，否则门永远红自己（第一版就这么翻车了：
+// 本文件自身**不得**含字面 U+FFFD，否则门永远红自己（第一版就这么翻车了：
 //    注释里为了说明「替换字符长什么样」直接贴了那个字符）。故一律用 `\uFFFD` 转义。
 //
 // # 刻意不查的
@@ -37,7 +37,7 @@ import { join, dirname, extname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-// ⛔ `.worktrees` **必须**在列：我迁移这个门时把它删掉换成新条目，
+// `.worktrees` **必须**在列：我迁移这个门时把它删掉换成新条目，
 //    结果它走进 worktree 撞上已删除的路径直接 ENOENT 崩掉。
 //    这就是「一个从不读文件的门比没有门更危险」的同款 —— 而且更隐蔽：
 //    它不是给假绿灯，是**自己先炸**，让人以为门坏了而不是迁移写错了。

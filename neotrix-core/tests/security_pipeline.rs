@@ -14,7 +14,7 @@ fn test_secret_detector_detect_secrets() {
     //   OpenAI 旧格式；现行规则只认带 `T3BlbkFJ` 中缀的新格式（detector.rs 规则
     //   "OpenAI API Key"：sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}），且旧断言
     //   contains("API_KEY") 与现行规则名不匹配 —— 夹具与断言双化石。
-    // 2026-10-19 追加（push protection 规避，⛔ 勿还原成单字面量）：该串与 GitHub
+    // 2026-10-19 追加（push protection 规避，勿还原成单字面量）：该串与 GitHub
     //   partner pattern（OpenAI 经典格式）逐字同形 —— 单字面量会让整次推送被
     //   push protection 拒绝（实测：「push declined due to repository rule
     //   violations」+ unblock-secret URL）。`concat!` 拆段后**仓库内容**不含连续

@@ -208,7 +208,7 @@ mod tests {
 
     /// S2 第一圈闭环演习（2026-10-15）：记→读→挖→裁全走生产 API。
     ///
-    /// ⛔ 行为数据是演习合成的（有机流量尚未积累，标明此处）——
+    /// 行为数据是演习合成的（有机流量尚未积累，标明此处）——
     /// 但行经 `log_ui_event` 生产校验、经 `list_ui_events` 真读、
     /// 经 `patterns_by_surface`/`most_overridden_surface` 真挖、
     /// 经 `evaluate_proposal` 真裁。演的是用户，练的是环：

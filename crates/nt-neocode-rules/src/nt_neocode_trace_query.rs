@@ -33,7 +33,7 @@
 //! - `Recency`：首次出现**降序**（新事在前；上游 time 档的本地解释 ——
 //!   无 wall-clock 聚合口径时的诚实替代，文档写明非等价）。
 //!
-//! ⚠️ 上游 tokens 档**无对应**（行无 token 字段）—— 不伪造"按 token 排"。
+//! 上游 tokens 档**无对应**（行无 token 字段）—— 不伪造"按 token 排"。
 //!
 //! ## Safety
 //!
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn parse_unknown_prefix_is_error_not_silent() {
-        // ★ 拼错前缀不得静默忽略（沉默即纵容）
+        // 拼错前缀不得静默忽略（沉默即纵容）
         assert!(matches!(
             Query::parse("tol:shell"),
             Err(QueryError::UnknownPrefix { .. })
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn no_hit_is_empty_vec_not_error() {
-        // ★ "无命中"是合法结果，不是错误
+        // "无命中"是合法结果，不是错误
         let rows = sample();
         let q = Query::parse("tool:zzz").expect("parse");
         assert_eq!(q.filter(&rows), Vec::<usize>::new());

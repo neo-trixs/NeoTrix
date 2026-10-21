@@ -52,7 +52,7 @@ const CDP_LAUNCH_ARGS: &[&str] = &[
     // 2026-09-22：mock 钥匙串，CDP 浏览器永不弹系统密码框
     "--use-mock-keychain",
     // 2026-10-19（审计 §4 候选落地）：WebRTC 泄露防护 —— 代理下防真实 IP 经
-    // WebRTC 泄露。⛔ 不取 `--disable-webrtc`：整体杀 WebRTC 会让
+    // WebRTC 泄露。不取 `--disable-webrtc`：整体杀 WebRTC 会让
     // 「RTCPeerConnection 缺席」本身成为可检测面。只移植 `_StealthBrowser`
     // 清单中的泄露防护项；其结构体不复活（判定与依据见 stealth_browser.rs 头注）。
     "--enforce-webrtc-ip-permission-check",

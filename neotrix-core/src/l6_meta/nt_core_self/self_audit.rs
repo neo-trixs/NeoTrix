@@ -233,7 +233,7 @@ fn collect_declared_paths(src: &Path) -> HashSet<PathBuf> {
 pub fn scan_mod_tree_orphans(src_root: &Path) -> Vec<AuditFinding> {
     let mut findings = Vec::new();
     for o in crate::l0_substrate::nt_core_platform::mod_orphan::scan_tree(src_root) {
-        // ⛔ 拼路径时**不要**用 `trim_end_matches("mod.rs")` ——
+        // 拼路径时**不要**用 `trim_end_matches("mod.rs")` ——
         //    它是**子串**匹配，会把不以 "mod.rs" 结尾的路径也切掉。
         //    实测：`l1_action/nt_act/mod.rs` 正常，但一旦某目录的 mod.rs
         //    路径恰好不含该子串（或目录名本身以 mod.rs 开头）就会被截断。
@@ -522,11 +522,11 @@ pub fn converge_check<P: AsRef<Path>>(root: P) -> AuditReport {
     let ghost_count = ghost.len();
     // 两套孤儿口径**都**跑，findings 里用 category 区分：
     //    - "orphan-file"      : 宽松口径（含 god-file 形态），历史行为
-    //    - "orphan-mod-tree"  : L0 mod_orphan::scan_tree（保守口径）★新增
+    //    - "orphan-mod-tree"  : L0 mod_orphan::scan_tree（保守口径）新增
     //
     // 为什么都要：宽松口径会漏「由父模块以 Rust 2018 路径语义引入」的文件
     // （那会造成误报），保守口径覆盖不到 god-file 形态（那会造成漏报）。
-    // ⛔ 但 `stale_count` 只数宽松口径，避免**同一个文件被计两次**
+    // 但 `stale_count` 只数宽松口径，避免**同一个文件被计两次**
     //    （`scan_tree` 结果是宽松口径的真子集，重叠部分会翻倍）。
     let stale = scan_orphan_files(root.as_ref());
     let stale_count = stale.len();
@@ -940,19 +940,19 @@ mod tests {
 
     #[test]
     fn test_no_orphans_in_core() {
-        // ⛔⛔ 原实现查的是 `src/core` —— **这个目录在本仓不存在**
+        // 原实现查的是 `src/core` —— **这个目录在本仓不存在**
         //    ⇒ `if src.exists()` 恒 false ⇒ 整个断言体从未执行
         //    ⇒ 「core 里没有孤儿文件」这个保证**从来没有被测过**，
         //      而它长期显示为绿色通过。
         //    （实测：cargo test --lib 过滤该测试名 → `0 passed`，从未运行。）
         //
-        // ⛔ 更严重的是**扫描范围本身错了**：crate 源码在
+        // 更严重的是**扫描范围本身错了**：crate 源码在
         //    `neotrix-core/src/`（该 crate 的 `src/` 即仓库视角的
         //    `neotrix-core/src`），单元测试的 cwd 是 **crate 根目录**，
         //    所以正确路径是 `src`。用 `src/core` 既是「目录不存在」，
         //    又指向了一个**语义上也不该存在**的子目录。
         //
-        // ✅ 修法：指向真实源码根，并按已取证的真值断言。
+        // 修法：指向真实源码根，并按已取证的真值断言。
         //    真值来自 L0 `nt_core_platform::mod_orphan` 的全仓扫描：
         //    35 个 mod-tree 孤儿（含 god-file 目录形态，故数量高于此处的
         //    「同目录 mod.rs 声明」口径）。此处断言的是**这个更严格的门
@@ -983,15 +983,15 @@ mod tests {
 
         // 已接管的文件不得再出现（回归防护：它们曾整体未编译）
         //
-        // ✅ 这类断言方向是安全的：**要求文件「不再」是孤儿**。
-        //    ⛔ 与之相反的方向（「要求它继续是孤儿」）会变成反向谎言 ——
+        // 这类断言方向是安全的：**要求文件「不再」是孤儿**。
+        //    与之相反的方向（「要求它继续是孤儿」）会变成反向谎言 ——
         //    代码修好后测试反而红。踩坑记录：曾断言「findings 里应有
         //    seal/source_adapter.rs」，而它已接入编译树 ⇒ 该断言
         //    在断言一个**已失效的事实**。已改为断言仍然在树的文件
         //    （2026-10-09：seal 整棵子树删除后，哨兵换为 nt_plugin、
         //    nt_jev/eval —— 同样"在树"，性质不变）。
         //
-        // ⚠️ 路径写错了两次，第二次靠「必须真实存在」这条防护抓住：
+        // 路径写错了两次，第二次靠「必须真实存在」这条防护抓住：
         //    第一版写成 `seal/source_adapter.rs`（漏了 `nt_mind/`），
         //    而真实路径是 `nt_mind/seal/source_adapter.rs`
         //    ⇒ `!orphans.contains(...)` 因路径不匹配而**恒真 = 假绿**。
@@ -1014,7 +1014,7 @@ mod tests {
             );
         }
 
-        // ⚠️ 不在此断言 orphans.is_empty()：全仓仍有 35 个已取证的孤儿，
+        // 不在此断言 orphans.is_empty()：全仓仍有 35 个已取证的孤儿，
         //    处置方案分三类（可删/需重写接入/独立能力），见 TODO 待办 18。
         //    在它们被逐个处置完之前，断言 0 只会诱导下一个 agent
         //    「顺手删掉」—— 而其中多数持有独有代码，删了就是丢功能。
@@ -1211,12 +1211,12 @@ mod tests {
     /// 动机：本函数是 R-P79 的接线点 —— 在此之前 `mod_orphan::scan_tree`
     /// 只被单测调用，从未进入生产路径。若接线被误删，此测试立刻变红。
     ///
-    /// ⚠️⚠️ 这里**只**验证 `scan_mod_tree_orphans` 那一段，
+    /// 这里**只**验证 `scan_mod_tree_orphans` 那一段，
     /// **不**调用 `converge_check`（它会连带跑 `scan_system_health` →
     /// `scan_build_status`，在测试环境里触发真实 cargo 检查而挂起 60s+）。
     /// 本仓已有先例：紧邻的 `test_converge_check_includes_health_signals`
     /// 就是因此被 `#[ignore]` 的（「自死锁隔离」注释）。
-    /// ⛔ 若这里改回调 `converge_check`，会引入一个新的 60s+ 挂起测试 ——
+    /// 若这里改回调 `converge_check`，会引入一个新的 60s+ 挂起测试 ——
     ///    「接线验证」必须用**最窄的**那条路径来验。
     #[test]
     fn mod_tree_orphans_are_wired_into_audit_findings() {
@@ -1241,13 +1241,13 @@ mod tests {
         //   而代码变好了。实测：`nt_act_scheduler` 在 171dfb04 被接入后，
         //   本测试立刻红（12983 passed; 1 failed）。
         //
-        // ⛔ 教训（第二次踩同一个坑，比第一次更贵）：
+        // 教训（第二次踩同一个坑，比第一次更贵）：
         //   第一次是「seal/source_adapter.rs 已接入却还被要求出现」；
         //   这次是「nt_act_scheduler 已接入却还被要求出现」。
         //   我上一次的修法是「换一个当前仍存在的孤儿」——
         //   那只是把同一颗地雷**挪了个位置**，不是修好。
 //
-// ✅ 正确断言：只断言**不变量**，不断言任何具体文件名。
+// 正确断言：只断言**不变量**，不断言任何具体文件名。
         //   「接线是否生效」由 mod_tree 非空 + 全部 category 正确来保证；
         //   「某个文件是不是孤儿」是**会随开发变化的事实**，不该写进断言。
         assert!(

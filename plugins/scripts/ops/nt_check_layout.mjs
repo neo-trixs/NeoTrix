@@ -50,9 +50,9 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
-// ⭐⭐ 2026-10-07：真源从 `frontend/dist` 改为 `neobot-ui/dist`（**交付树**）。
+// 2026-10-07：真源从 `frontend/dist` 改为 `neobot-ui/dist`（**交付树**）。
 //
-//    ⛔ 改前指向 `apps/neobot-desktop/frontend/dist` —— 那棵树：
+//    改前指向 `apps/neobot-desktop/frontend/dist` —— 那棵树：
 //      ① `AGENTS.md` §0 明写是**参考树、不可交付**；
 //      ② `.gitignore` 第 334 行**显式忽略** `apps/neobot-desktop/frontend/dist/`
 //         （注释写明它是「vite build 的输出」）⇒ CI 里**永远不会被构建**。
@@ -60,7 +60,7 @@ const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
 //    里、§5 第 5/6 条还写「已闭合」。**声称与事实分叉**，且分叉方向正是
 //    「文档说有门、实际没有」—— 本仓 §4 教训 38 的形状。
 //
-//    ⭐ 佐证「本意就是交付树」而不是我改了它的口径：门里的 stub 注册的是
+//    佐证「本意就是交付树」而不是我改了它的口径：门里的 stub 注册的是
 //      `neobot_convo_list` / `neobot_core_capabilities` / `neobot_usage_summary` /
 //      `neobot_memory_list` —— **全部只存在于 `neobot-ui/` 的自持根**，
 //      vendored 树根本没有这些调用。⇒ 只是路径忘了改。
@@ -76,9 +76,9 @@ if (!existsSync(join(DIST, "index.html"))) {
 /** statSync 的安全版：文件可能在遍历途中消失（共享工作树）。 */
 function safeStat(p) { try { return statSync(p); } catch { return null; } }
 
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言已抽成**公用件**
+// 2026-10-07 P0-1：产物新鲜度断言已抽成**公用件**
 //    `scripts/ops/nt_dist_freshness.mjs`（17 道读 dist 的门统一走那一条），
-//    本门改为调用它。⛔ 内联副本 = 第二份待腐化的真源。
+//    本门改为调用它。内联副本 = 第二份待腐化的真源。
 neobotDistFresh('布局门');
 
 // ── 退役 guard（v1 探针是旧 UI 选择器；本文件已是 v2，留此注释防回退） ──
@@ -305,21 +305,21 @@ const server = createServer((req, res) => {
 });
 
 /**
- * 等 CDP 端点就绪 —— ⛔ **轮询**，不是固定 sleep。
+ * 等 CDP 端点就绪 —— **轮询**，不是固定 sleep。
  *
  * # 为什么必须轮询（实测，非推理）
  *
- * ⛔ 改前是 `await new Promise(r => setTimeout(r, 1500))` 然后直接连。
+ * 改前是 `await new Promise(r => setTimeout(r, 1500))` 然后直接连。
  * ⓘ 实测：Chrome **冷启动**时 1500ms 不够 ⇒ `connect ECONNREFUSED` ⇒
  *   门报「环境问题」红。热态复跑则绿 ⇒ 表现为**间歇性**失败。
- * ⓘ 而 GitHub Actions 的 runner **每次都是冷的** ⇒ ⛔ 固定 sleep 在 CI 上
+ * ⓘ 而 GitHub Actions 的 runner **每次都是冷的** ⇒ 固定 sleep 在 CI 上
  *   近乎必然踩中 ⇒ 门红 ⇒ **跳过后续步骤** ⇒ 正是本轮刚修的那个老问题复发。
  *
- * ✅ 这里改成「连不上就重试，直到超时」，并把**超时**做成硬失败
- *   （⛔ 不把「跑不出结果」当「没问题」）。
+ * 这里改成「连不上就重试，直到超时」，并把**超时**做成硬失败
+ *   （不把「跑不出结果」当「没问题」）。
  */
 /**
- * ⛔ 动态分配 CDP 端口（2026-10-09）。
+ * 动态分配 CDP 端口（2026-10-09）。
  *
  * 此前本脚本把 `--remote-debugging-port` **硬编码**成 9333。
  * 危害不是「端口不够」而是**测错对象**：
@@ -331,8 +331,8 @@ const server = createServer((req, res) => {
  *   作者原话：任何「批量跑门」的脚本/报告都不可信，这是**元问题**。
  *
  * 做法：向内核要一个**当前空闲**端口（bind 0），读出实际端口后释放。
- * ⚠️ 释放与 Chrome 启动之间存在 TOCTOU 窗口（极小）；
- *    ⛔ 但它把「几乎必然撞车」降为「几乎不可能」，且不引入全局状态。
+ * 释放与 Chrome 启动之间存在 TOCTOU 窗口（极小）；
+ *    但它把「几乎必然撞车」降为「几乎不可能」，且不引入全局状态。
  */
 async function allocCdpPort() {
   const net = await import('node:net');
@@ -405,7 +405,7 @@ let failed = 2;
 
 try {
   await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
-  // ⛔ CDP 端口**必须**与 PORT(=9341, stub HTTP) 区分：曾一度误用同一个
+  // CDP 端口**必须**与 PORT(=9341, stub HTTP) 区分：曾一度误用同一个
   //    变量名 ⇒ Chrome 的调试口会去撞那个 stub HTTP server。
   const CDP_PORT = await allocCdpPort();
   child = spawn(chrome, [
@@ -417,7 +417,7 @@ try {
     "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
   child.on("error", () => {});
-  // ⭐ 2026-10-07：固定 1500ms sleep 改为**轮询就绪**（见 waitForCdp 的理由）。
+  // 2026-10-07：固定 1500ms sleep 改为**轮询就绪**（见 waitForCdp 的理由）。
   const targets = await waitForCdp(CDP_PORT);
   const page = targets.find((t) => t.type === "page") || targets[0];
   const { ws, send } = await connect(page.webSocketDebuggerUrl);
@@ -436,29 +436,29 @@ try {
       const out = await send("Runtime.evaluate", { expression: PROBE, returnByValue: true, awaitPromise: true });
       if (out.exceptionDetails) throw new Error("探针异常：" + (out.exceptionDetails.text || "?"));
       d = out.result.value;
-      // ⭐⭐ 2026-10-07 修**门自身的两处竞态**（实测 5 跑里 3 次假红，逐个定位）。
+      // 2026-10-07 修**门自身的两处竞态**（实测 5 跑里 3 次假红，逐个定位）。
       //
       // 【竞态 1】等待条件在等一个**永远达不到**的数
-      //   ⛔ 改前是 `d.rows >= 40 && d.bubbles >= 60`，而两处列表**已窗口化**
+      //   改前是 `d.rows >= 40 && d.bubbles >= 60`，而两处列表**已窗口化**
       //     （`useVirtualizer`）⇒ DOM 里**永远只有约 20 行 / 16 个气泡**
       //     ⇒ 条件永不成立 ⇒ 循环每次空跑满 20 秒，然后**拿半就绪的页面**断言。
-      //   ⛔⛔ 且它**自相矛盾**：断言已改成「rows >= 40 ⇒ 判定窗口化被回退」，
+      //   且它**自相矛盾**：断言已改成「rows >= 40 ⇒ 判定窗口化被回退」，
       //     一旦真等到 `rows >= 40`，**门会立刻判自己失败**。
       //   ⇒ 教训：**改断言必须同步改等待条件**，两者是同一不变量的两半。
       //
-      // 【竞态 2】⭐ 真正让 `selBg` 时有时无的原因（**加了诊断字段才定位到**）：
+      // 【竞态 2】真正让 `selBg` 时有时无的原因（**加了诊断字段才定位到**）：
       //   桩造 40 个会话，`last_active` 用 `new Date().toISOString()` ——
       //   **毫秒级**。⇒ 有时 40 个拿到同一毫秒（排序稳定，c1 落在顶部），
       //   有时各差 1ms（排序被打乱，**c1 可能掉到第 30 位**）。
-      //   ⭐ 而界面**已窗口化**：DOM 里只有约 20 个会话项
+      //   而界面**已窗口化**：DOM 里只有约 20 个会话项
       //   ⇒ 选中的 c1 **可能在渲染窗口之外** ⇒ `aria-current` 根本不在 DOM 里
       //   ⇒ `selBg` 读成 `null`。
-      //   ⛔ **这不是产品缺陷**：用户滚到那儿就能看到选中态；滚动窗口里
+      //   **这不是产品缺陷**：用户滚到那儿就能看到选中态；滚动窗口里
       //     本来就不该期待「任意某个选中项此刻在 DOM 中」。
       //
-      // ✅ 修法（不靠运气）：**先点一个「此刻确实渲染着」的行**再等选中态。
+      // 修法（不靠运气）：**先点一个「此刻确实渲染着」的行**再等选中态。
       //   点的是 DOM 里第一个会话项 ⇒ 按定义就在窗口内 ⇒ 确定性成立。
-      //   ⭐ 顺带把「选中态」从「碰巧成立」变成「**真的点出来的**」——
+      //   顺带把「选中态」从「碰巧成立」变成「**真的点出来的**」——
       //   这比原来更强，不是放松判据。
       if (d.ready && d.rows > 0 && d.bubbles > 0) {
         if (d.ariaCurrentCount === 0) {
@@ -519,7 +519,7 @@ try {
     for (const e of d.errors) bad.push(`JS 异常：${e}`);
     for (const u of d.unmocked) bad.push(`未登记的调用：${u}（加进桩 MAP 或契约）`);
     // 选中态必须与未选中态**可区分**（背景不同色）。
-    // ⛔ 上一轮之前选中态与 hover 态同为 bg-panel-hover，肉眼在截图里看不出差别。
+    // 上一轮之前选中态与 hover 态同为 bg-panel-hover，肉眼在截图里看不出差别。
     const sel = d.selBg, unsel = d.unselBg;
     if (!sel || !unsel || sel === unsel) {
       bad.push(
@@ -528,14 +528,14 @@ try {
       );
     }
 
-    // ⭐⭐ 2026-10-07：这两条断言**写在窗口化之前**，门停了太久没跟着改。
+    // 2026-10-07：这两条断言**写在窗口化之前**，门停了太久没跟着改。
     //
-    // ⛔ 改前断言「DOM 里必须有 40 条会话 / 60 个气泡」，而两处列表
+    // 改前断言「DOM 里必须有 40 条会话 / 60 个气泡」，而两处列表
     //    **都已窗口化**（`useVirtualizer`，见 `neobot-root.tsx` 的
     //    `convoRows` 拍平 + `msgVirtualizer`）⇒ DOM 里**永远只有约 20 / 16 个**。
     //    ⇒ 门在「全部渲染」的世界里是对的，在窗口化的世界里是**恒假**。
     //
-    // ⛔ 为什么不能把阈值调小来「修好」它：那样门就只在
+    // 为什么不能把阈值调小来「修好」它：那样门就只在
     //    「窗口里一个都没渲染」时才报 —— 而那恰恰是**该报**的故障。
     //    ⇒ 改成断言**三件真正要保证的事**：
     //      ① 窗口内确实渲染出了东西（> 0）——「一个都没渲染」是真故障；

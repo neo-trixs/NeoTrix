@@ -47,7 +47,7 @@ pub const STATE_APPROVED: &str = "approved";
 pub const STATE_REJECTED: &str = "rejected";
 pub const STATE_EXPIRED: &str = "expired";
 
-/// 待批上限（⛔ 有界：审批队列不是垃圾桶）。
+/// 待批上限（有界：审批队列不是垃圾桶）。
 pub const MAX_PENDING_REVIEWS: i64 = 64;
 /// 候选选项 JSON 上限（字符）。
 pub const MAX_OPTIONS_CHARS: usize = 8000;
@@ -73,7 +73,7 @@ impl NeobotStore {
     const REVIEW_COLS: &'static str = "id,thread_id,panel_id,kind,title,version,\
          options_json,state,created_at,answer_option,answer_version,decided_at";
 
-    /// 入队一条待批决策。⛔ 待批超上限拒。
+    /// 入队一条待批决策。待批超上限拒。
     pub fn enqueue_review(&self, item: &ReviewItem) -> Result<(), NtBotError> {
         let pending: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM review_queue WHERE state=?1",
@@ -151,7 +151,7 @@ impl NeobotStore {
         Ok(out)
     }
 
-    /// 把一条待批决策落成终态。⛔ 只允许从 pending 迁移（防重复裁决）。
+    /// 把一条待批决策落成终态。只允许从 pending 迁移（防重复裁决）。
     pub fn decide_review(
         &self,
         id: &str,
@@ -165,7 +165,7 @@ impl NeobotStore {
                 "decide_review needs a terminal state".to_owned(),
             ));
         }
-        // ⛔ 空选项 ⇒ 落 NULL 而不是 ""：过期/被拒的裁决**没有**任何被接受的答案，
+        // 空选项 ⇒ 落 NULL 而不是 ""：过期/被拒的裁决**没有**任何被接受的答案，
         //    存空串会让「答过什么」看起来有值（实测被本模块的回归测试抓到）。
         let answer_option: Option<&str> = if answer_option.trim().is_empty() {
             None
@@ -279,7 +279,7 @@ mod tests {
         }
     }
 
-    /// ⭐ 变异钉子：把 decide 的「只从 pending 迁移」条件去掉 ⇒ 本测试必须红。
+    /// 变异钉子：把 decide 的「只从 pending 迁移」条件去掉 ⇒ 本测试必须红。
     #[test]
     fn decide_requires_pending() {
         let s = store();

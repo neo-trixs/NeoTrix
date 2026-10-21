@@ -40,7 +40,7 @@ use std::time::Duration;
 /// 2026-10-08 修正：原值 `opencode/mimo-v2.5-free` **已被后端下架** ——
 /// 实测 `opencode models | grep -c 'mimo-v2.5-free$'` = **0**，
 /// 活的是 `opencode/mimo-v2.6-flash-free`。继续指着旧名 = 「池空时的最后手段」
-/// 必然打空。⚠️ 这类**资源标识漂移**是硬编码常量，⛔ 现有门
+/// 必然打空。这类**资源标识漂移**是硬编码常量，现有门
 /// （layer-deps / feature-gates / claims-numbers）全都管不到；
 /// 复核方式：`opencode models` 跑一遍，对比本常量。
 const FALLBACK_FREE_MODEL: &str = "opencode/mimo-v2.6-flash-free";
@@ -58,7 +58,7 @@ struct Args {
     max_reasoning_calls: Option<usize>,
     agent: Option<String>,
     /// 透传给外部 CLI 插件的启动参数（F1）：按出现顺序累积、重复可给多次，
-    /// 追加在 descriptor 的 `args` 之后。⛔ 只对 `--agent` 路径生效。
+    /// 追加在 descriptor 的 `args` 之后。只对 `--agent` 路径生效。
     agent_args: Vec<String>,
     /// C-2：挂起（Stalled）快照落盘路径（路径注入，不碰家目录 env）。
     park_file: Option<PathBuf>,
@@ -181,7 +181,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 );
             }
             // F1：调用方透传参数（可重复，按出现顺序累积）。
-            // ⚠️ 与 `--model` 等既有 flag 的隔离靠两点，缺一不可：
+            // 与 `--model` 等既有 flag 的隔离靠两点，缺一不可：
             //   ① 本 arm 在下面那个「`starts_with('-')` ⇒ 未知参数」的兜底 arm
             //      **之前**，所以 `--agent-arg` 自己不会落进兜底报错；
             //   ② 取值走 `i += 1` 直接吃掉下一个 argv 元素并**原样**存下，
@@ -206,7 +206,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     if goal_parts.is_empty() && agent.is_none() {
         return Err(usage().to_string());
     }
-    // F1：透传参数只对 `--agent` 路径生效 ⇒ 缺 `--agent` 直接报错（⛔ 不静默忽略：
+    // F1：透传参数只对 `--agent` 路径生效 ⇒ 缺 `--agent` 直接报错（不静默忽略：
     // 模型池/chat 那条线根本不 spawn 插件，静默忽略会让用户以为参数传进去了）。
     ensure_agent_args_need_agent(agent.as_deref(), &agent_args)?;
     Ok(Args {
@@ -337,7 +337,7 @@ fn main() {
         match rt.block_on(find_cli_agent_by_name(&global_registry(), name)) {
             Some(mut p) => {
                 // F0：`--workdir` 覆盖 descriptor 自带的 cwd —— CLI 给了以 CLI 为准，
-                // 没给才沿用 descriptor 的。⛔ 注意它**只影响 spawn，不影响探活**：
+                // 没给才沿用 descriptor 的。注意它**只影响 spawn，不影响探活**：
                 // `probe_available → run_capture → capture_model_command →
                 // run_with_timeout`（`l2_perception/nt_world/social_access/probe.rs`）
                 // 全程只有 `Command::new(cmd).args(..)`，**从不调 `current_dir`**。
@@ -705,7 +705,7 @@ fn main() {
         println!("预算：prompt 侧估计约 {est} tokens，Reasoning 调用 {cap_note}。");
     }
     println!("终态：{:?}（{} 轮）", outcome.status, outcome.rounds);
-    // ★ P0-3 用量账本：终态后由本层上报实测用量行（`neocode run` 是跨进程父层，
+    // P0-3 用量账本：终态后由本层上报实测用量行（`neocode run` 是跨进程父层，
     // 拿不到本轮真值 ⇒ 由拥有数据的本进程实喂；与晶体 Episode 审计行同字段同序）。
     println!("{}", usage_line(&outcome.usage, args.max_rounds));
     if !outcome.report.fused.text.is_empty() {
@@ -817,10 +817,10 @@ mod tests {
     /// 模型名。若 `--agent-arg` 正确吃掉下一个 argv 元素 ⇒ `--model` 落到
     /// `agent_args` 里、`model` 不变；若它没吃掉（或被兜底 arm 当未知参数）⇒
     /// `--model` 会被 match 再解析一次，把 `x/y` 收进 `model`。
-    /// ⛔ 不断言 `model == None`：`parse_args` 会拿 `NEOTRIX_DIALOGUE_MODEL` 当默认值，
+    /// 不断言 `model == None`：`parse_args` 会拿 `NEOTRIX_DIALOGUE_MODEL` 当默认值，
     /// 断言「等于 None」会依赖环境变量 ⇒ 变成一条**可能因环境而红的假断言**。
     ///
-    /// ⚠️ 2026-10-08 更正：本测试原先断言 `agent_args == ["--model", "x/y"]`，
+    /// 2026-10-08 更正：本测试原先断言 `agent_args == ["--model", "x/y"]`，
     /// 那是**测试自己的错**：`--agent-arg` 是**单值** flag（usage 里写的就是
     /// `--agent-arg ARG`，且示例 `--agent-arg --continue --agent-arg <会话id>`
     /// 是两次出现两次传参），它只吃**下一个** argv 元素。原断言要求它贪心吃两个

@@ -172,7 +172,7 @@ impl Dag {
 
         let mut sorted = Vec::new();
 
-        // ⚠️ 2026-10-02 修正（E0308）：**`Vec::remove` 返回 `T`，不是 `Option<T>`**
+        // 2026-10-02 修正（E0308）：**`Vec::remove` 返回 `T`，不是 `Option<T>`**
         // —— 返回 `Option` 的是 `HashMap::remove`。原代码写
         // `while let Some(node) = queue.remove(0)`，拿 `Some(..)` 去匹配一个 `&str`
         // ⇒ 「expected `str`, found `Option<_>`」。

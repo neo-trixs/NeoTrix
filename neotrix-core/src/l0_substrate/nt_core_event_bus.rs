@@ -25,24 +25,24 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc, oneshot};
-// ⭐⭐ 2026-10-03 依赖倒置：把「意识质量基座级下限」**下沉到 L0**。
+// 2026-10-03 依赖倒置：把「意识质量基座级下限」**下沉到 L0**。
 //
-// ⛔ 原状（2026-10-03 已修）：L0 的事件总线曾读**顶层认知层**的阈值常量
-//    （⭐ 刻意不写出层名 —— 注释里的层名字样会被 `check-layer-deps.sh` 当真依赖计入）
+// 原状（2026-10-03 已修）：L0 的事件总线曾读**顶层认知层**的阈值常量
+//    （刻意不写出层名 —— 注释里的层名字样会被 `check-layer-deps.sh` 当真依赖计入）
 //    .eventbus_critical` ⇒ **L0 → L5**，属 `LAYER-DEBT-TIERS-2026-10-03.md` 定义的
 //    **S1 级（基座反向依赖顶层，近乎循环）**。
 //
-// ⭐ 论证（实测消费者分布）：`CONSCIOUSNESS_THRESHOLDS` 共 6 处使用，
+// 论证（实测消费者分布）：`CONSCIOUSNESS_THRESHOLDS` 共 6 处使用，
 //   其中 L5 用 `warn_quality` / `critical_quality`，而 **L0 只用
 //   `eventbus_critical` 这一个字段** —— 而「事件总线要用的阈值」是**基座自己的
 //   策略**，把它放在 L5 会让基座必须依赖顶层才能做自己的工作。
 //   ⇒ **谁消费，谁拥有** ⇒ 阈值下沉到 L0，L5 反过来引用它
 //   （L5 → L0 是**合法**方向）。
 //
-// ⛔ 刻意**不**整个搬走 `_ConsciousnessThresholds`：L5 那三个字段是认知层自己的
+// 刻意**不**整个搬走 `_ConsciousnessThresholds`：L5 那三个字段是认知层自己的
 //   分级策略，搬到基座会让基座背上不属于它的语义。**只搬基座真正消费的那一个。**
-/// ⭐ 单一真源：`run.rs::_ConsciousnessThresholds::default()` 引用本常量，
-///   从此两处不可能漂移（⛔ 之前它们是两份独立的字面量语义）。
+/// 单一真源：`run.rs::_ConsciousnessThresholds::default()` 引用本常量，
+///   从此两处不可能漂移（之前它们是两份独立的字面量语义）。
 pub const CONSCIOUSNESS_EVENTBUS_CRITICAL: f64 = 0.2;
 
 use crate::l0_substrate::nt_core_dispatch::Dispatcher;
@@ -277,9 +277,9 @@ pub fn replay_enveloped(path: &PathBuf) -> Vec<EventEnvelope> {
 // This implements the "淋巴循环" (lymphatic circulation) — events flow
 // through all layers so every subsystem has awareness of system-wide state.
 
-/// ⭐ Event-bus 层标识（词汇 C，2026-10-07 裁定 T0-4 独立化）。
+/// Event-bus 层标识（词汇 C，2026-10-07 裁定 T0-4 独立化）。
 ///
-/// ⛔ `L1`–`L9` 语义在本枚举里**不对应**目录层
+/// `L1`–`L9` 语义在本枚举里**不对应**目录层
 /// 词汇 A（`l0_substrate`…`meta` 七档，写作时勿在本文档
 /// 出现该词的完整小写连写，防层依赖门把注释当引用），也**不对应**
 /// capability-tree 的 12 档（词汇 B）。

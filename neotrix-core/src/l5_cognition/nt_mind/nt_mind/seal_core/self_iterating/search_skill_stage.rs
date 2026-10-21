@@ -15,13 +15,13 @@ use serde::{Serialize, Deserialize};
 use super::pipeline::StageResult;
 
 /// 搜索技能缓冲大小
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const SEARCH_SKILL_BUFFER_SIZE: usize = 200;
 
 /// 搜索技能学习率
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const SEARCH_SKILL_LEARNING_RATE: f64 = 1e-4;
 
 /// 搜索任务类型

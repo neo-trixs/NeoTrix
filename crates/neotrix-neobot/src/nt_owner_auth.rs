@@ -12,7 +12,7 @@
 //! 传感器/密码框上应答。故本模块证明的是「本机图形会话的主人在场并按了确认」，
 //! 而不是「调用方声称自己是主人」；据此接到审批决议路径上，模型再调 CLI 也自批不了。
 //!
-//! # 边界（fail-closed，⛔ 不静默放行）
+//! # 边界（fail-closed，不静默放行）
 //!
 //! - 无图形会话（SSH 登录、后台启动）⇒ `Unavailable`（提示无法展示）；
 //! - 无认证方式（未设密码、未录 Touch ID）⇒ `Unavailable`；
@@ -138,7 +138,7 @@ fn ensure_helper(cache_dir: &Path) -> Result<PathBuf, OwnerAuthError> {
     Ok(bin)
 }
 
-/// 非 macOS：主人认证不可用（LCU 同款边界）—— fail-closed，⛔ 不静默放行。
+/// 非 macOS：主人认证不可用（LCU 同款边界）—— fail-closed，不静默放行。
 #[cfg(not(target_os = "macos"))]
 pub fn require_owner_auth(_reason: &str, _cache_dir: &Path) -> Result<(), OwnerAuthError> {
     Err(OwnerAuthError::Unavailable(
@@ -186,7 +186,7 @@ mod tests {
     }
 
     /// 真编译：`ensure_helper` 产出可执行辅助程序。
-    /// ⛔ 只测编译产物，不跑需要人应答的认证流程。
+    /// 只测编译产物，不跑需要人应答的认证流程。
     #[cfg(target_os = "macos")]
     #[test]
     fn ensure_helper_compiles_executable() {

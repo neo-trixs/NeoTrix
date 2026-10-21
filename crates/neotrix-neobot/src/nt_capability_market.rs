@@ -18,7 +18,7 @@
 //!
 //! # 三条不可违背的设计纪律（本轮一路吃过的教训）
 //!
-//! ## ① **零第二真源** —— 市场是**能力树的查询投影**，⛔ 不是第二份数据
+//! ## ① **零第二真源** —— 市场是**能力树的查询投影**，不是第二份数据
 //!
 //! 本轮我刚刚花大力气消除「第三种状态」（`expected_but_unregistered`）：
 //! 「注册表说自己有、金丝雀说自己没验」⇒ **两个真源各说各话，
@@ -27,13 +27,13 @@
 //! ⇒ 所以：**市场只提供 `&CapabilityTreeRegistry` 上的查询**，
 //! **不持有任何数据**。删掉市场 = 删掉一个视图，不丢事实。
 //!
-//! ## ② **`Gap` 不是插件** —— 「我不会」⛔ 不能进「我有什么」
+//! ## ② **`Gap` 不是插件** —— 「我不会」不能进「我有什么」
 //!
 //! `CapabilityKind::Gap` 是意识 `observe_from_critique` 登记的**缺口**
 //! （`consciousness::gap::q*`）。市场若把它当「已安装能力」列出，
 //! **语义反了** ⇒ `is_marketable()` 把它排除。
 //!
-//! ## ③ **许可缺失 ⇒ ⛔ 不是「未知」，是「不可上架」**
+//! ## ③ **许可缺失 ⇒ 不是「未知」，是「不可上架」**
 //!
 //! hermes 的 `IndexEntry.license` 是**可选**（`license?: string`）。
 //! **本仓不能这样**：插件市场 会引入**外部代码**，
@@ -60,7 +60,7 @@ pub struct MarketEntry {
     /// 版本（hermes 的 `version`）⇒ **从 `metadata` 取**
     pub version: String,
     /// **许可**（hermes 的 `license`）
-    /// **⚠️ 空串 意味着「不可上架」**（见纪律③），⛔ 不是 unknown。
+    /// ** 空串 意味着「不可上架」**（见纪律③），不是 unknown。
     pub license: String,
     pub description: String,
     pub tags: Vec<String>,
@@ -68,7 +68,7 @@ pub struct MarketEntry {
     pub maturity: String,
     /// **被调用过几次**（来自金丝雀的**累计**计数）
     /// **0 是合法且常见的状态**（冷启动）。
-    /// **⛔ 不可用它做「上架」判据** —— 
+    /// ** 不可用它做「上架」判据** —— 
     /// 「调用过 0 次」≠「不该上架」；那是 **金丝雀的健康问题**，
     /// **不是市场的准入问题**。两者职责必须分开，
     /// 否则「没人调过」的能力会被市场**悄悄藏起来** ⇒ 那才是「看不见」。
@@ -86,7 +86,7 @@ impl MarketEntry {
         self.kind.is_marketable() && !self.license.trim().is_empty() && !self.version.trim().is_empty()
     }
 
-    /// 不可上架的原因（供人行动，⛔ 不只说「不行」）
+    /// 不可上架的原因（供人行动，不只说「不行」）
     pub fn blocked_reason(&self) -> Option<String> {
         if !self.kind.is_marketable() {
             return Some(format!(
@@ -106,7 +106,7 @@ impl MarketEntry {
 
 /// 市场查询用的 `metadata` 键名（**命名契约**）。
 pub mod meta_keys {
-    /// ⚠️ **唯一定义处在 `nt_core_capability_tree::market::keys`**。
+    /// **唯一定义处在 `nt_core_capability_tree::market::keys`**。
     ///
     /// 本模块此前**硬编码**这四个字符串，而清单已下沉到共享 crate
     /// ⇒ 两份键名会分叉。`metadata` 是 `HashMap<String, serde_json::Value>`
@@ -117,14 +117,14 @@ pub mod meta_keys {
 
 /// 把一个能力节点投影成市场条目（**纯函数**，可单测）。
 ///
-/// **⚠️ 不在这里读金丝雀**：本函数签名是
+/// ** 不在这里读金丝雀**：本函数签名是
 /// `&CapabilityTreeRegistry`，而金丝雀是**进程级另一真源**；
 /// 混进来会让本函数**不再可单测**（需要全局状态）。
 /// ⇒ **`invoked` 由调用方注入**（见 `list_with_calls`）。
 pub fn project(node: &CapabilityNode) -> MarketEntry {
     let m = &node.metadata;
     // `metadata` 是 `HashMap<String, serde_json::Value>`（**不是 String**）
-    // ⇒ 取值必须 **显式 `as_str()`**，而 ⛔ 不能 `cloned()`。
+    // ⇒ 取值必须 **显式 `as_str()`**，而 不能 `cloned()`。
     // 而且：`as_str()` 对「值不是字符串」返回 `None`
     // ⇒ 填错类型（`"1.0"` 写成数字）**会落到默认值**
     // ⇒ 然后被 `is_listable()` **当作「缺失」判红** ⇒
@@ -133,7 +133,7 @@ pub fn project(node: &CapabilityNode) -> MarketEntry {
     MarketEntry {
         id: node.id.clone(),
         kind: node.kind,
-        // 分组优先取 `metadata.market.category`，⛔ **不退回 domain** ——
+        // 分组优先取 `metadata.market.category`，**不退回 domain** ——
         // domain 是**架构轴**（L0–L6），category 是**市场轴**，
         // 混用会让市场分组**随架构重构而变** ⇒ 用户看到的目录会无故重排。
         category: meta_str(meta_keys::CATEGORY)
@@ -272,7 +272,7 @@ fn valid_capability_id(id: &str) -> bool {
 ///   （**导入即覆盖**，必须让用户在导入前看见）/ 描述超 4096 字符。
 /// - **Clean**：以上皆非。
 ///
-/// ⛔ 本函数不做任何注册 —— 它是门，不是执行器。
+/// 本函数不做任何注册 —— 它是门，不是执行器。
 pub fn assess_import(pkg: &PresetPackage, already_registered: &dyn Fn(&str) -> bool) -> TrustAssessment {
     let mut reasons = Vec::new();
     let mut level = TrustLevel::Clean;
@@ -354,7 +354,7 @@ mod tests {
     }
 
     /// **纪律③ 的可证伪测试**：缺 license **不可上架**
-    /// （⛔ **不是** unknown）。
+    /// （**不是** unknown）。
     #[test]
     fn 缺license或version即不可上架_而不是unknown() {
         let reg = reg_with(vec![
@@ -451,7 +451,7 @@ mod tests {
         assert_eq!(ids1, ids2, "⭐⭐ 市场列表必须确定（⭐⭐ 门才能稳定 diff）");
     }
 
-    /// **`category` ⛔ 不退回 `domain`** ——架构轴与市场轴必须分开。
+    /// **`category` 不退回 `domain`** ——架构轴与市场轴必须分开。
     #[test]
     fn category不回退到domain_否则架构重构会重排市场目录() {
         let reg = reg_with(vec![node_with_meta(

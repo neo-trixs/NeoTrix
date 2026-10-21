@@ -14,7 +14,7 @@ pub enum CircuitState {
 pub struct AnomalyConfig {
     pub window_size: usize,
     pub z_score_threshold: f64,
-    /// ✅ **已接线**（2026-10-12 复核撤标）：原标「零读点」是**陈旧标注** ——
+    /// **已接线**（2026-10-12 复核撤标）：原标「零读点」是**陈旧标注** ——
     ///    `nt_detection.rs` 的生产代码已在读它（`window.len() >= self.config.min_samples`
     ///    出现在告警判定与漂移判定两处）。标注是手工维护的，接线做完若没人回来撤，
     ///    计数就虚高。
@@ -46,7 +46,7 @@ pub struct AutoRecoveryConfig {
     pub base_delay: Duration,
     pub max_delay: Duration,
     pub backoff_factor: f64,
-    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_retry_backoff.rs:57` 的**生产**代码在读它
+    /// **已接线**（2026-10-12 复核撤标）：`nt_retry_backoff.rs:57` 的**生产**代码在读它
     ///    —— `if tracker.consecutive_failures >= self.config.circuit_breaker_threshold`
     ///    决定是否进 `HealthState::CircuitOpen`。候选由 `--audit` + 归因判据给出。
     pub circuit_breaker_threshold: u32,

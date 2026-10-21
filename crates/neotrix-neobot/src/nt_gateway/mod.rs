@@ -18,7 +18,7 @@
 //!
 //! 全部生成/嵌入端点都先过 `neotrix_gateway::model_gateway::CostGate` 再记账。
 //!
-//! ⛔ **诚实边界**：
+//! **诚实边界**：
 //!   · 生成端点未接流式 SSE；复杂路由（route group / provider name / failover）
 //!     是显式后置 follow-up —— 不在这里悄悄伪装已经在跑真模型。
 //!   · `/v1/embeddings` 是**词法级**本地核（非真语义模型），模型标识为
@@ -52,7 +52,7 @@ pub struct GatewayConfig {
     /// SIM-68/69 贸易代理：core `nt_io_web` 贸易 API 基址（bin 读
     /// `NEOTRIX_TRADE_API_BASE`，如 `http://127.0.0.1:9090`）。
     /// `Some` ⇒ `/v1/trade/*` 透传到 core；`None` ⇒ 该前缀显式 501。
-    /// ⛔ 跨进程 HTTP，不是 crate 依赖 ⇒ 不违反 core→neobot 单向约束。
+    /// 跨进程 HTTP，不是 crate 依赖 ⇒ 不违反 core→neobot 单向约束。
     pub trade_api_base: Option<String>,
 }
 
@@ -90,7 +90,7 @@ pub const GATEWAY_AUTH_FILE_ENV: &str = "NEOBOT_GATEWAY_AUTH_FILE";
 /// 的 503 映射）；正常走完也在返回时顺带置旗 —— token 随请求丢弃、无人再读，
 /// 无害（与 `spawn_deadline_cancel` 的 done 解耦不同，这里不需要解耦）。
 ///
-/// ⛔ 流式端点**不用**它（handler 即时返回，局部守卫会秒杀长流）——改走
+/// 流式端点**不用**它（handler 即时返回，局部守卫会秒杀长流）——改走
 /// `watch_disconnect`（以 SSE 通道存活为掉线判据）。
 struct CancelOnDrop {
     token: crate::nt_cancel::StopToken,
@@ -536,17 +536,17 @@ async fn pair_approve_handler(
 }
 
 /// `POST /v1/chat/completions` —— v0 真实层：OpenAI 形状 → echo run_turn → chat.completion.
-/// 请求是否要 SSE（`"stream": true`）。⛔ 只认**布尔真**；
+/// 请求是否要 SSE（`"stream": true`）。只认**布尔真**；
 /// 字符串 `"true"` 会被当假 ⇒ 那会让客户端拿到整段 JSON 却以为在流式。
 fn wants_stream(body: &serde_json::Value) -> bool {
     body.get("stream").and_then(serde_json::Value::as_bool) == Some(true)
 }
 
-/// ⛔ 对**尚未支持流式**的端点，收到 `"stream": true` 必须**显式拒绝**，
+/// 对**尚未支持流式**的端点，收到 `"stream": true` 必须**显式拒绝**，
 ///    绝不能静默回一个整段 JSON —— 那样客户端会以为在流式地收，
 ///    而实际上一个字都没增量。诚实能力的一个可判定性质是：
 ///    「不支持」时必须让调用方**当场知道**，而不是让它在下游才发现。
-/// ⛔ 未支持流式的端点返回的错误**体**（抽出来是为了能直接断言其内容）。
+/// 未支持流式的端点返回的错误**体**（抽出来是为了能直接断言其内容）。
 fn stream_unsupported_body(endpoint: &str) -> axum::Json<serde_json::Value> {
     axum::Json(serde_json::json!({
         "error": {
@@ -569,7 +569,7 @@ fn stream_unsupported(endpoint: &str) -> axum::response::Response {
 /// 所以闸放在「文本已取出、尚未喂模型」这一行上 —— 每个 handler 一次。
 ///
 /// 只拦 `Critical`（明文看不见、还原后才现形的指令载荷）；`High` 只记日志。
-/// ⛔ 按 `High` 拦会把正常客户端关掉：IDE/CLI 调用方会把整段源码与安全文档发来，
+/// 按 `High` 拦会把正常客户端关掉：IDE/CLI 调用方会把整段源码与安全文档发来，
 ///    那些内容命中 `High` 是常态。
 ///
 /// 返回 `Some(resp)` ⇒ 调用方必须**直接返回**该响应（不再跑轮）。
@@ -596,7 +596,7 @@ fn hidden_payload_gate(text: &str) -> Option<axum::response::Response> {
                     axum::http::StatusCode::BAD_REQUEST,
                     axum::Json(serde_json::json!({
                         "error": {
-                            // ⛔ 不回显载荷：错误体常被原样打进客户端日志/会话历史。
+                            // 不回显载荷：错误体常被原样打进客户端日志/会话历史。
                             "message": format!(
                                 "hidden instruction payload detected after decoding ({}); \
                                  resend the content as plain text if this is a false positive",
@@ -654,7 +654,7 @@ fn run_turn_blocking(
     };
     drop(guard);
 
-    // ⛔ **不静默丢工具**：调用方带了 `tools` 而本引擎送不进去 ⇒ 当场 400。
+    // **不静默丢工具**：调用方带了 `tools` 而本引擎送不进去 ⇒ 当场 400。
     //    悄悄丢掉的后果是「模型一个工具也调不到，但调用方以为有」——
     //    正是本仓反复禁止的「假装支持」。让调用方**当场知道**才能改配置。
     if req.has_caller_tools() && !engine.honors_caller_tools() {
@@ -699,7 +699,7 @@ fn run_turn_blocking(
 /// 阻塞整个 runtime ⇒ 所有并发请求一起卡住。
 /// ⇒ `spawn_blocking` + 无界通道把「阻塞生产者」桥接成「异步消费者」。
 ///
-/// ⛔ **诚实边界**：本端点的流式粒度取决于引擎。`LocalEchoEngine` / `CliEngine`
+/// **诚实边界**：本端点的流式粒度取决于引擎。`LocalEchoEngine` / `CliEngine`
 /// 没有覆盖 `run_turn_stream`，会走 trait 的默认实现（**一次性**吐出全部文本）
 /// ⇒ 它们产生的是「一个 chunk 的 SSE」，格式正确但**没有增量效果**。
 /// 真流式需要 `HttpEngine`（`nt_http_engine.rs:874` 有真 SSE 覆盖）。
@@ -755,7 +755,7 @@ fn stream_chat_completions(
                     return;
                 }
             };
-            // ⛔ 不静默丢工具（同非流式分支）：当场报错让调用方知道。
+            // 不静默丢工具（同非流式分支）：当场报错让调用方知道。
             if req.has_caller_tools() && !engine.honors_caller_tools() {
                 drop(guard);
                 emit(serde_json::json!({"error":{
@@ -851,7 +851,7 @@ async fn chat_completions(
     let content = req.prompt.clone();
 
     // 注入闸（见 `hidden_payload_gate`）：拦在**两条分支（流式/非流式）之前**，
-    // ⛔ 不能在 `stream_chat_completions` 里再补一道 —— 那就成了两处判据。
+    // 不能在 `stream_chat_completions` 里再补一道 —— 那就成了两处判据。
     if let Some(resp) = hidden_payload_gate(&content) {
         return resp;
     }
@@ -869,14 +869,14 @@ async fn chat_completions(
         }
     }
 
-    // ⭐ `stream: true` ⇒ 走 SSE。⛔ **不再静默忽略**该字段 ——
+    // `stream: true` ⇒ 走 SSE。**不再静默忽略**该字段 ——
     //    旧实现读都不读 `stream`，于是客户端拿到一个完整 JSON，
     //    却以为自己在逐 token 收（这是最典型的「假装支持」）。
     if wants_stream(&body) {
         return stream_chat_completions(state, model.to_owned(), req, estimated_cost);
     }
 
-    // ⛔ 锁只在这里持有，且**不跨 await**：本函数此后只有同步调用。
+    // 锁只在这里持有，且**不跨 await**：本函数此后只有同步调用。
     // B2c：per-request 取消旗 + 掉线守卫（守卫活到响应构造完；断连即 hyper
     // 丢弃本 future，守卫置旗，在途 worker 回 `Cancelled` → 下方 503 分支）。
     let stop = crate::nt_cancel::StopToken::new();
@@ -1140,7 +1140,7 @@ async fn openai_responses(
 
 /// `POST /v1/embeddings` —— 确定性本地 hash-kernel 嵌入（零网络、零模型进程）。
 ///
-/// ⛔ **诚实边界**：这是**词法级**嵌入，不是真语义模型。默认 384 维
+/// **诚实边界**：这是**词法级**嵌入，不是真语义模型。默认 384 维
 ///    （与仓内既有 MiniLM embeddings 表同维，可直接同表比较），
 ///    可用 `?dimensions=` 覆盖，低于 16 会被夹住。
 async fn embeddings_handler(
@@ -1277,11 +1277,11 @@ fn responses_input(body: &serde_json::Value) -> Option<String> {
 // 出站 tool_call 都在 [`crate::nt_agent::run_local_turn_stream`] 内。外部 UI
 // （如 DSH 前端）把「用户发一轮」交给这里，就不必自己跑模型循环。
 //
-// ⛔ **调用方义务（与库函数同律）**：`run_local_turn_stream*` 不装载插件，本端点
+// **调用方义务（与库函数同律）**：`run_local_turn_stream*` 不装载插件，本端点
 // 在跑轮前显式 `nt_plugins::init_and_audit`，否则插件工具恒 `unknown tool`。
 // 这是本端点与 bin 入口对齐的必做项，不是可选优化。
 //
-// ⛔ **诚实边界**：本端点 SSE 的增量来自 `run_local_turn_stream` 的 `on_delta`，
+// **诚实边界**：本端点 SSE 的增量来自 `run_local_turn_stream` 的 `on_delta`，
 // 与引擎能力有关——`echo`/`cli` 无真流式（一次性），`http` 才逐 token。端点形状
 // 恒定，但**不假装**每个引擎都有真增量。
 
@@ -1437,7 +1437,7 @@ fn stream_turn(
             let _ = tx.send(Ok(Event::default().data(payload.to_string())));
         };
 
-        // ⛔ 调用方义务：先装载插件，否则 run_local_turn_stream 的工具循环恒 miss。
+        // 调用方义务：先装载插件，否则 run_local_turn_stream 的工具循环恒 miss。
         // 失败只记日志不静默——工具缺失会让模型看到 `unknown tool`，必须能在日志里定位。
         if let Err(err) = crate::nt_plugins::init_and_audit(&cfg.data_dir) {
             emit(serde_json::json!({
@@ -1482,7 +1482,7 @@ fn stream_turn(
             };
             // guard 在这个阻塞作用域内一直持有：整轮循环（租约/审计/账本/工具）都写同
             // 一份 store。这里 `&guard` 靠 deref 收敛成 `&NeobotStore`。
-            // ⛔ 不跨 await（整段在 spawn_blocking 内），也不在循环期间再借锁 ⇒ 无死锁。
+            // 不跨 await（整段在 spawn_blocking 内），也不在循环期间再借锁 ⇒ 无死锁。
             // B2c：看门随本任务走；整轮经可取消入口收 `Some(&stop)`（C1/C2/B1 全开）。
             let watcher = watch_disconnect(&tx, &stop, &done);
             let ctx = crate::nt_agent::RunContext {
@@ -1551,7 +1551,7 @@ mod tests {
         assert_eq!(responses_input(&v), Some("part".into()));
     }
 
-    /// ⭐ M3-a 的核心回归：**system prompt 与对话历史必须真的被解析出来**。
+    /// M3-a 的核心回归：**system prompt 与对话历史必须真的被解析出来**。
     ///
     /// 旧实现只取「最后一条 user」，于是 system 与历史被静默丢弃
     /// （接DSH 后表现为「它的系统提示词和上文凭空消失」）。
@@ -1618,7 +1618,7 @@ mod tests {
         assert_eq!(req.shape().tools.as_ref().map(|t| t.len()), Some(1));
     }
 
-    /// ⭐ 闭合枚举回程的**原名**必须保住：`Unknown(raw).as_str()` 返回常量
+    /// 闭合枚举回程的**原名**必须保住：`Unknown(raw).as_str()` 返回常量
     ///    `"unknown_tool"`，用它会让下游拿到一个不存在的工具名。
     #[test]
     fn openai_tool_calls_对未知工具保住原名() {
@@ -1974,12 +1974,12 @@ mod tests {
         assert_eq!(body.0["error"]["code"], "stream_unsupported");
     }
 
-    /// ⭐ 端到端 SSE 冒烟：真起一个 listener，走真 axum 路由，
+    /// 端到端 SSE 冒烟：真起一个 listener，走真 axum 路由，
     /// 用真 HTTP 请求拿回 SSE 帧并断言协议形状（role 帧 → content 帧 → finish → `[DONE]`）。
     ///
-    /// ⛔ 这里用 `LocalEchoEngine`（它走 trait 的默认 `run_turn_stream` = **一次性**吐出全文）
+    /// 这里用 `LocalEchoEngine`（它走 trait 的默认 `run_turn_stream` = **一次性**吐出全文）
     /// ⇒ 所以断言是「协议形状正确」，**不是**「有真增量」。真增量需要 HttpEngine。
-    /// ⛔ **必须** `flavor = "multi_thread"`：`#[tokio::test]` 默认是**单线程** runtime，
+    /// **必须** `flavor = "multi_thread"`：`#[tokio::test]` 默认是**单线程** runtime，
     ///    而本测试用**阻塞** socket 读写。若跑在单线程 runtime 上，阻塞读会把
     ///    唯一的 runtime 线程占住 ⇒ 服务端任务永远得不到调度 ⇒ `/health` 也回不来。
     ///    （这不是服务端的问题，是测试的运行时形状问题 —— 第一次跑就表现为「所有端点无响应」。）
@@ -2019,7 +2019,7 @@ mod tests {
         );
 
         // 用阻塞 socket 发一个最小 SSE 请求（避免再引入 http client 依赖）。
-        // ⚠️ 不能 `read_to_string` 到 EOF：SSE 是**长连接**，服务端 keep-alive 15s
+        // 不能 `read_to_string` 到 EOF：SSE 是**长连接**，服务端 keep-alive 15s
         //    ⇒ 会一直阻塞到测试超时。改为「读到 [DONE] 就停」，并给 socket 设读超时兜底。
         let mut s = std::net::TcpStream::connect(addr).expect("connect");
         s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
@@ -2061,7 +2061,7 @@ mod tests {
         assert!(buf.contains("\"finish_reason\":\"stop\""), "必须有 finish 帧");
     }
 
-    /// ⭐⭐ M3-a 最重要的一条：**调用方带的 `tools` 绝不能被静默丢掉**。
+    /// M3-a 最重要的一条：**调用方带的 `tools` 绝不能被静默丢掉**。
     ///
     /// 用默认 `echo` 引擎（`honors_caller_tools() == false`）发一个带 `tools` 的请求：
     /// 必须**当场 400 + `caller_tools_unsupported``，
@@ -2225,9 +2225,9 @@ mod tests {
     /// `POST /v1/turn` 端到端：跑**一整轮对话**（走 `run_local_turn_stream`，含审计/账本）
     /// 必须以 SSE 收尾，且带 `turn.done` 终帧与 `[DONE]`。
     ///
-    /// ⛔ 用默认 `echo` 引擎：它无真流式（一次性吐全文），所以这里**不断言增量粒度**，
+    /// 用默认 `echo` 引擎：它无真流式（一次性吐全文），所以这里**不断言增量粒度**，
     ///    只断言**整轮真的跑完**（终帧 status 存在）——那才是「nth 拥有对话循环」的证据。
-    /// ⛔ `flavor = "multi_thread"`：同上，阻塞 socket 读需要多线程 runtime。
+    /// `flavor = "multi_thread"`：同上，阻塞 socket 读需要多线程 runtime。
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn turn_端到端跑完一整轮并以done收尾() {
         use std::io::{Read as _, Write as _};
@@ -2300,7 +2300,7 @@ mod tests {
         assert_eq!(with(serde_json::json!("600")), None, "非数字拒");
     }
 
-    /// ⭐ 注入闸判据（2026-10-19）：只拦 `Critical`，`High` 与良性一律放行。
+    /// 注入闸判据（2026-10-19）：只拦 `Critical`，`High` 与良性一律放行。
     ///
     /// 为什么 `High` 必须放行：/v1/* 的正常调用方是 IDE/CLI 客户端，
     /// 它们会把整段源码与安全文档发来 —— 那些内容命中 `High` 是常态。
@@ -2324,11 +2324,11 @@ mod tests {
         assert!(hidden_payload_gate("帮我看看这段 Rust 报错").is_none());
     }
 
-    /// ⭐ 端到端：`/v1/turn` 与 `/v1/chat/completions` 收到隐藏载荷必须 **400 且不跑轮**。
+    /// 端到端：`/v1/turn` 与 `/v1/chat/completions` 收到隐藏载荷必须 **400 且不跑轮**。
     ///
     /// 变异证据：摘掉 handler 里那两行闸 ⇒ 本条会收到 200（+ SSE）⇒ 红（已实测）。
     ///
-    /// ⚠️ 本模块整体 `#![cfg(feature = "gateway-http")]` **默认不编译** ——
+    /// 本模块整体 `#![cfg(feature = "gateway-http")]` **默认不编译** ——
     ///     跑法必须带 `--features gateway-http`，否则「绿」是没编译过的绿。
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn turn_and_chat_reject_hidden_payload() {
@@ -2644,7 +2644,7 @@ mod tests {
 }
 
 /// 取 `messages` 里最后一条 `role=user` 的内容；兼容 `content` 为字符串或 parts 数组的形状。
-/// 一次 OpenAI 兼容请求解析后的**完整**形态（⛔ 不再只剩「最后一条 user」）。
+/// 一次 OpenAI 兼容请求解析后的**完整**形态（不再只剩「最后一条 user」）。
 struct ChatRequest {
     /// 末条 user 文本 = 本轮 prompt。
     prompt: String,
@@ -2814,7 +2814,7 @@ fn parse_chat_request(body: &serde_json::Value) -> Option<ChatRequest> {
     })
 }
 
-/// ⛔ 2026-10-12（M3-a）：本函数只取「最后一条 user」——**system prompt、对话历史、
+/// 2026-10-12（M3-a）：本函数只取「最后一条 user」——**system prompt、对话历史、
 ///    `tools` 全被丢弃**。这曾让 DSH 接上来后自己的系统提示词与全部工具**静默消失**，
 ///    是本仓禁止的「假装支持」。新解析见 [`parse_chat_request`]。
 fn last_user_content(body: &serde_json::Value) -> Option<String> {

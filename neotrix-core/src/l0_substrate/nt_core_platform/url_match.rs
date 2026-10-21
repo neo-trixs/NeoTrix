@@ -19,7 +19,7 @@
 //! https://github.com@evil.net/        ← userinfo 伪装
 //! ```
 //!
-//! ⛔ 且这不是「洁癖」问题：`AbsorbSource::from_url`（`osint/mod.rs`）
+//! 且这不是「洁癖」问题：`AbsorbSource::from_url`（`osint/mod.rs`）
 //! 与 `PlaylistSource::from_url`（`source/playlist.rs`）**据此选择抓取
 //! 处理器**。认领错 ⇒ 用错适配器去请求攻击者控制的域名。
 //!
@@ -34,7 +34,7 @@
 
 /// 从 URL 提取**主机名**（小写、不含 userinfo / 端口 / path）。
 ///
-/// ⛔ **不**用 `url::Url::parse` 作为唯一路径：本仓多处拿到的是
+/// **不**用 `url::Url::parse` 作为唯一路径：本仓多处拿到的是
 /// 残缺或非绝对 URL（`github.com/owner/repo`、`//host/path`），
 /// 解析失败时若回退到"整串 contains"就等于退回原缺陷。
 /// 故此处做**容错的词法提取**，对残缺输入仍给出正确 host。
@@ -84,15 +84,15 @@ pub fn host_of(url: &str) -> String {
 /// - `host == domain`，或
 /// - `host` 以 `domain` 结尾**且**其前缀以 `.` 结束（子域边界）。
 ///
-/// # ⛔ 明确**不**匹配的情形（这些正是裸 contains 会误判的）
+/// # 明确**不**匹配的情形（这些正是裸 contains 会误判的）
 ///
 /// | host | domain | 结果 | 理由 |
 /// |---|---|---|---|
-/// | `notx.com` | `x.com` | ❌ | `x.com` 只是子串，不是后缀 |
-/// | `phishing-x.com` | `x.com` | ❌ | 同上 |
-/// | `x.com.evil.net` | `x.com` | ❌ | `x.com` 在**前**缀侧，域名归 `evil.net` |
-/// | `www.x.com` | `x.com` | ✅ | 合法子域 |
-/// | `x.com:8080` | `x.com` | ✅ | 端口已由 [`host_of`] 剥离 |
+/// | `notx.com` | `x.com` | | `x.com` 只是子串，不是后缀 |
+/// | `phishing-x.com` | `x.com` | | 同上 |
+/// | `x.com.evil.net` | `x.com` | | `x.com` 在**前**缀侧，域名归 `evil.net` |
+/// | `www.x.com` | `x.com` | | 合法子域 |
+/// | `x.com:8080` | `x.com` | | 端口已由 [`host_of`] 剥离 |
 pub fn host_matches(host: &str, domain: &str) -> bool {
     let domain = domain.trim().trim_start_matches('.').to_ascii_lowercase();
     if domain.is_empty() || host.is_empty() {
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn strips_userinfo_and_port() {
-        // ⛔ 这两种是裸 contains 最容易误判的伪装形态
+        // 这两种是裸 contains 最容易误判的伪装形态
         assert_eq!(host_of("https://user:pass@github.com/x"), "github.com");
         assert_eq!(host_of("https://github.com@evil.net/x"), "evil.net");
         assert_eq!(host_of("https://x.com:8443/home"), "x.com");
@@ -215,10 +215,10 @@ mod tests {
     #[test]
     fn url_matching_is_host_based_not_substring() {
         assert!(url_matches_domain("https://github.com/a/b", "github.com"));
-        // ⛔ 以下三条裸 contains 都会返回 true
+        // 以下三条裸 contains 都会返回 true
         assert!(!url_matches_domain("https://github.com.evil.net/", "github.com"));
         assert!(!url_matches_domain("https://notgithub.com/", "github.com"));
-        // ⚠️ `raw.githubusercontent.com` 是 `githubusercontent.com` 的子域，
+        // `raw.githubusercontent.com` 是 `githubusercontent.com` 的子域，
         //    **不是** `github.com` 的 —— 裸 contains 会误判，这里如实为 false。
         assert!(!url_matches_domain("https://raw.githubusercontent.com/x", "github.com"));
     }

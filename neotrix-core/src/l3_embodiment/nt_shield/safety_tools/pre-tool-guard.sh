@@ -2,7 +2,7 @@
 # NeoTrix PreToolUse Guard (P-SR + P-CGP Enforcement Layer)
 # v2.2 — Lockfile + Audit Logging + Shell Wrapper + Limitation Documentation
 #
-# ⚠️  LIMITATION: The PreToolUse hook runs `bash scripts/pre-tool-guard.sh`
+#  LIMITATION: The PreToolUse hook runs `bash scripts/pre-tool-guard.sh`
 #    WITHOUT the actual command being executed. `$#` is always 0.
 #    The guard CANNOT check the command — only log invocation.
 #

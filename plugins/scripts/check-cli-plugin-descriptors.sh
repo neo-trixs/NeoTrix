@@ -14,7 +14,7 @@
 #
 # 用法: bash scripts/check-cli-plugin-descriptors.sh [--strict] [--list] [--self-test]
 #   默认 advisory（报告，exit 0）；--strict 任一失败 exit 1。
-#   ⛔ 刻意不加 -e：本壳只有一条 exec，-e 在这里其实是 no-op，加了只会给人
+#   刻意不加 -e：本壳只有一条 exec，-e 在这里其实是 no-op，加了只会给人
 #      「错误由 shell 兜住」的错觉（真实成败全部由 py 侧的 exit code 表达）。
 #      与 check-claims-numbers.sh / check-orphan-dirs.sh 同族保持一致。
 set -uo pipefail

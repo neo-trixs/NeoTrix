@@ -23,9 +23,9 @@
 //!
 //! ## 不做什么
 //!
-//! ❌ 不解析方法体 / 控制流（那是反编译语义层的事）；
-//! ❌ 不缓存、不落盘（调用方决定）；
-//! ❌ 不猜包名：包 = 输出目录下的相对父目录（`sources/` 前缀若存在则剥掉，
+//! 不解析方法体 / 控制流（那是反编译语义层的事）；
+//! 不缓存、不落盘（调用方决定）；
+//! 不猜包名：包 = 输出目录下的相对父目录（`sources/` 前缀若存在则剥掉，
 //!    这是 jadx 默认布局；非默认布局就按实际相对路径算，不硬编码别处）。
 
 use std::collections::BTreeSet;
@@ -146,13 +146,13 @@ fn package_of(root: &Path, file: &Path) -> Option<String> {
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     // jadx 默认把源码放在 `sources/` 下：只剥**一层**，且仅当首段恰为它。
-    // ⛔ 不递归剥：若某包真叫 `sources.sources.x`，多剥即造假包名。
+    // 不递归剥：若某包真叫 `sources.sources.x`，多剥即造假包名。
     if parts.first().is_some_and(|s| s == "sources") {
         parts.remove(0);
     }
     if parts.is_empty() {
         // 根下的裸 .java（jadx 极少产出，但布局允许）⇒ 默认包，记空串。
-        // ⛔ 不丢弃：丢弃会让 class_files 与包表对不上（数对不上的摘要不可信）。
+        // 不丢弃：丢弃会让 class_files 与包表对不上（数对不上的摘要不可信）。
         return Some(String::new());
     }
     Some(parts.join("."))
@@ -248,7 +248,7 @@ mod tests {
 
     /// 造一棵假 jadx 输出树（零外部依赖，CI 恒绿）。
     ///
-    /// ⛔ 目录名必须每调用唯一：多测试并行跑时共享同一目录会互相
+    /// 目录名必须每调用唯一：多测试并行跑时共享同一目录会互相
     /// `remove_dir_all`（2026-10-15 实测：llvm-cov 下时序变化致
     /// `test_summarize_counts` 只扫到 1 个文件而非 3 个）。
     /// 用进程 id + 原子计数器拼后缀（不用线程 id：同一线程可串行跑多测）。
@@ -395,7 +395,7 @@ mod tests {
     /// 写一个假 jadx（shell stub）：按参数 `[-d outdir apk]` 行事。
     /// 真 jadx 不在 CI 机器上，用 stub 测 `run_jadx` 的**分支逻辑**
     /// （成功/空产出/非零退出/超时四条路）。
-    /// ⛔ 仅 unix（run-69 windows ledger 首曝 ×4）：夹具是 `#!/bin/sh` 脚本，
+    /// 仅 unix（run-69 windows ledger 首曝 ×4）：夹具是 `#!/bin/sh` 脚本，
     ///   Windows CreateProcess 无法执行 shebang 文本 ⇒ 四个用例在 Windows 结构性
     ///   不可跑；分支逻辑在 unix 全覆盖。Windows 侧补覆盖须另起 `.cmd` 桩批。
     #[cfg(unix)]

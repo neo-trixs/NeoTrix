@@ -332,7 +332,7 @@ mod tests {
     fn test_refresh_all_updates_staleness() {
         let mut mgr = VersionManager::new();
         mgr.create_version().unwrap();
-        // ⚠️ `Instant` 基数 = 系统开机：Windows CI VM 开机 < 2h 时
+        // `Instant` 基数 = 系统开机：Windows CI VM 开机 < 2h 时
         //   `Instant::now() - 7200s` 会 underflow panic（run-69 windows ledger
         //   首曝 ×1）；不可构造时跳过——staleness 梯度逻辑在 `from_age`
         //   的代表性取值上已覆盖。

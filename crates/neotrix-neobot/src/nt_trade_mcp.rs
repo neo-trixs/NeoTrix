@@ -224,7 +224,7 @@ pub fn tool_catalog(domain: TradeMcpDomain) -> Vec<TradeMcpToolDef> {
     }
 }
 
-/// 工具 + 参数 → `ToolCall`。⛔ 路径只按本表构造（全部落在
+/// 工具 + 参数 → `ToolCall`。路径只按本表构造（全部落在
 /// `nt_trade_routes` 冻结表内；`execute_trade_call` 的 allowlist 是第二道闸）。
 fn build_trade_call(tool: &str, args: &Value) -> Result<ToolCall, String> {
     let (method, path, body): (&str, String, Value) = match tool {
@@ -441,7 +441,7 @@ fn error_content(message: &str) -> Value {
 /// 主循环：stdin 逐行读 NDJSON，一帧进一帧出；EOF 即正常收场
 /// （客户端收完 `id=2` 回包后关 stdin，即本进程退出信号）。
 ///
-/// ⛔ 名字必须与 `nt_acp::serve_stdio` 区分（2026-10-19）：工具入口门
+/// 名字必须与 `nt_acp::serve_stdio` 区分（2026-10-19）：工具入口门
 /// （`check_tool_entrypoints.py`）对同 crate **同名函数不建反向边**（宁漏不误），
 /// 撞名让 `cmd_acp → serve_stdio → run_prompt_blocking` 反向链解析歧义、
 /// 装载点判不到（run-69 check 双腿 Q2=1 红因）。

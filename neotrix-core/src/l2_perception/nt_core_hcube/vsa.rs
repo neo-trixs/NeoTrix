@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// · core 侧两个 impl（`VSAEngine` / `HolonBackend`）在收敛后
 ///   变为「为本地类型实现外来 trait」⇒ 符合 orphan 规则，可编译。
 ///
-/// ⛔ **但同文件的 `VSAEngine` 刻意不收敛**（与 trait 不同处理）：
+/// **但同文件的 `VSAEngine` 刻意不收敛**（与 trait 不同处理）：
 /// core 的 `impl VsaBackend for VSAEngine` 与
 /// `impl crate::neotrix::VsaEmbedding for VSAEngine`
 /// **都要读 `self.dim`**，而 `dim` 在两个 crate 里**都是私有字段**（无 `pub`）。
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 /// ⇒ 解开它必须先决定「`dim` 是否属于公开契约」（把私有字段改 `pub`
 /// 是**低层 API 面变更**，不是顺手能做的去重）⇒ 留独立批次。
 ///
-/// ⛔ **且上述只是「会编译失败」的那部分；下面 4 条是「会静默改行为」的，
+/// **且上述只是「会编译失败」的那部分；下面 4 条是「会静默改行为」的，
 /// 比编译失败更危险，原注释未记录（2026-10-04 逐行 diff 补记）：**
 /// 1. **`bundle(&[])` 语义分叉**（两侧逐字读过，不是笔误）：
 ///    · 低层 `nt_core_hcube::vsa::bundle` 空输入分支 → `vec![0.0; self.dim]`（保维）
@@ -34,9 +34,9 @@ use serde::{Deserialize, Serialize};
 ///    （签名是 `&dyn VsaEmbedding`）⇒ 不是可删的死 impl。
 ///
 /// ⇒ 本笔只收敛 trait：**能收敛的收敛，不能的写明为什么不能。**
-/// ⚠️ 下批若真要收敛，顺序必须是：先定 `bundle(&[])` 语义 → 再补低层
+/// 下批若真要收敛，顺序必须是：先定 `bundle(&[])` 语义 → 再补低层
 /// derive/`Default`/`VsaEmbedding` → 最后才动类型指派。**跳步即静默回归。**
-/// 📌 本块**按符号名引用，刻意不写行号**：行号锚点必腐化，且本注释自身
+/// 本块**按符号名引用，刻意不写行号**：行号锚点必腐化，且本注释自身
 /// 一经增删即令行号失效（本次增补 19 行即自证）。
 pub use neotrix_types::core::nt_core_hcube::vsa::VsaBackend;
 

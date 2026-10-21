@@ -11,7 +11,7 @@
 #
 # 用法: bash plugins/scripts/check-tool-entrypoints.sh [--strict] [--selftest]
 #   --strict 与默认同义（判红即 exit 1；供元门 Q2 与 CI 调用）。
-#   ⛔ 刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族壳一致）。
+#   刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族壳一致）。
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 exec python3 "$ROOT/plugins/scripts/ops/check_tool_entrypoints.py" "$@"

@@ -18,18 +18,18 @@
  *
  * # 不变量从哪来（外部吸收，MIT）
  *
- * `earendil-works/pi`（MIT，113,618★）`packages/ai/README.md`
+ * `earendil-works/pi`（MIT，113,618）`packages/ai/README.md`
  * §「Important notes about partial tool arguments」把流式载荷的契约写成七条，
  * 其中**第 6 条**是本门的直接依据：
  *
  * > At minimum, `arguments` will be an empty object `{}`, **never `undefined`**.
  *
  * 它的含义是：**SDK 保证「形状最差也还是个对象」**，于是消费点不必到处判空。
- * ⛔ 而本仓的 IPC **没有这条保证** —— `invokeCmd` 只是 `rawInvoke` 的仪表化包装
+ * 而本仓的 IPC **没有这条保证** —— `invokeCmd` 只是 `rawInvoke` 的仪表化包装
  * （见 `ipc.ts`：「仪表化是**旁路**，不能改变控制流」）。
  * ⇒ 既然没有 SDK 兜底，**消费点就必须自己兜**。
  *
- * ⭐ 这也解释了本门为何**判空而不是判类型**：七条里还有
+ * 这也解释了本门为何**判空而不是判类型**：七条里还有
  * 「字段可能缺失 / 字符串可能截断 / 数组可能不完整 / 嵌套对象可能只填了一半」。
  * ⇒ 判据只能是「**消费点是否对该载荷做了形状归一**」，不可能是「类型对不对」
  * （跨语言，tsc 抓不到）。
@@ -37,11 +37,11 @@
  * # 判据（结构性，不是 grep 关键词）
  *
  * 对每个 `invoke...(...)` 调用点，看它的结果**是否未经归一就进了 state**：
- *   · `.then(setX)`（裸 setter）⇒ ❌ 判红
- *   · `.then((v) => ...)` 里首行就是 `setX(v)` ⇒ ❌ 判红
- *   · 有 `Array.isArray(v)` / `v ?? <缺省>` / `v?.` / `rows = ...` 之类归一 ⇒ ✅
+ *   · `.then(setX)`（裸 setter）⇒ 判红
+ *   · `.then((v) => ...)` 里首行就是 `setX(v)` ⇒ 判红
+ *   · 有 `Array.isArray(v)` / `v ?? <缺省>` / `v?.` / `rows = ...` 之类归一 ⇒
  *
- * ⛔ **刻意不判「注释里有没有写 ⛔」** —— 那是本仓反复吃过亏的
+ * **刻意不判「注释里有没有写」** —— 那是本仓反复吃过亏的
  * 「靠约定不靠结构」。本门只看**代码形状**。
  *
  * # 退出码
@@ -82,9 +82,9 @@ const NORMALIZE = [
   /=\s*Array\.isArray/,      // const rows = Array.isArray(v) ? v : []
   /\|\|\s*\[\]/,
 ]
-/** 早退守卫 —— ⚠️ 必须**绑定到载荷变量本身**。
+/** 早退守卫 —— 必须**绑定到载荷变量本身**。
  *
- * ⛔ 早先写成「任意 `if (!x)` 都算守卫」，⛔ 结果 `if (!alive) return`（**存活标志**，
+ * 早先写成「任意 `if (!x)` 都算守卫」，结果 `if (!alive) return`（**存活标志**，
  *   与载荷形状毫无关系）也被当成守卫 ⇒ 注入 `setAsset(a)` 竟然判绿。
  *   ⇒ 教训：守卫必须问「**它守的是不是这个变量**」，而不是「有没有守卫」。
  */
@@ -103,13 +103,13 @@ function hasGuard(text, v) {
  *
  * ## 为什么用「前向扫描 + 归一必须出现在使用之前」
  *
- * ⚠️ 第二版踩过的坑（敏感度测试抓出）：原实现取「`.then((v) => {` 之后**固定 3 行**」
+ * 第二版踩过的坑（敏感度测试抓出）：原实现取「`.then((v) => {` 之后**固定 3 行**」
  *   作为窗口 ⇒ 而本仓的归一处上方常有 **5 行以上**的说明注释
  *   （剥注释后仍是空行，仍占行号）⇒ `setMem(v ?? EMPTY_MEMORY)` 落在窗口外，
  *   于是注入 `setMem(v)` 竟然**判绿**。
  *   ⇒ 教训与本仓多处同型：**固定窗口是「对代码排布的想当然」**。
  *
- * ✅ 现在：从 `.then((V) => {` 起**前向扫描**到 `MAX_SCAN` 行，
+ * 现在：从 `.then((V) => {` 起**前向扫描**到 `MAX_SCAN` 行，
  *   找到**第一处** `setX(V…)`；只在其**之前**的片段里找归一/守卫。
  *   —— 语义正是「你必须在用之前把它弄对」。
  */
@@ -128,7 +128,7 @@ function checkFile(path, rel) {
       continue
     }
     // 形态 B-单行：`.then((v) => setX(v))` 写在同一行
-    // ⚠️ 第三版漏判：`.then((v) => setMembers(v))` 不在行尾 ⇒ 形态 B 的
+    // 第三版漏判：`.then((v) => setMembers(v))` 不在行尾 ⇒ 形态 B 的
     //   「行尾锚定」匹配不到。⇒ 单行形态必须单独判。
     const oneLine = line.match(new RegExp(
       `\\.then\\(\\s*\\(\\s*(\\w+)\\s*\\)\\s*=>\\s*(set[A-Z]\\w*\\(\\s*\\1(?![\\w$]))`,
@@ -151,9 +151,9 @@ function checkFile(path, rel) {
       // 参数**以该变量开头**即算「直接用载荷」：`v` / `v.runs` / `v.lines`
       const direct = seg.match(new RegExp(`set[A-Z]\\w*\\(\\s*${v}(?![\\w$])`))
       if (!direct) continue
-      // ⚠️ 归一**可以与使用同行**（`setRuns(Array.isArray(v?.runs) ? …)`、
+      // 归一**可以与使用同行**（`setRuns(Array.isArray(v?.runs) ? …)`、
       //   `setCaps(v ?? null)`）⇒ 扫描范围必须含第 k 行本身。
-      //   ⛔ 早先只扫 `i+1..k-1` ⇒ 把这些**正确写法**判红（敏感度测试顺带抓出）。
+      //   早先只扫 `i+1..k-1` ⇒ 把这些**正确写法**判红（敏感度测试顺带抓出）。
       const normText = lines.slice(i + 1, k + 1).join('\n')
       const normed = NORMALIZE.some((re) => re.test(normText)) || hasGuard(normText, v)
       if (normed) break

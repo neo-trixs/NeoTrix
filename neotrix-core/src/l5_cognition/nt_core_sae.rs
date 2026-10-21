@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 pub const SAE_INPUT_DIM: usize = 512;
 pub const SAE_LATENT_DIM: usize = 4096;
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const E8_SAE_LAYERS: usize = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

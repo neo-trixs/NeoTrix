@@ -104,7 +104,7 @@ pub struct ClassificationRule {
 
 /// Classified task type
 ///
-/// ⚠️ **变体声明顺序是 `task_type_rank` 的平手裁决序** —— 分类同分时先声明的
+/// **变体声明顺序是 `task_type_rank` 的平手裁决序** —— 分类同分时先声明的
 /// 变体胜出。新增变体请追加到**末尾**, 不要插在中间, 否则会静默改变既有
 /// 平手分类的结果。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]

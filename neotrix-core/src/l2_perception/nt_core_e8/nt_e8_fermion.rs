@@ -12,7 +12,7 @@
 /// 收敛前的核实（**这一笔差点出事，见下**）：
 /// · 字段逐字相同、方法集相同（1 个，无缺失）；
 /// · 归一化（去注释 + 归空白）后 `all_sm_fermions` **0 差异**；
-/// · ⛔ 但 `fermion_states_for_generation` **原本并不一致**：
+/// · 但 `fermion_states_for_generation` **原本并不一致**：
 ///   types 的兜底臂是 `unreachable!()`（**panic**），core 是 `("unknown",0,0,0)`。
 ///   而 `all_sm_fermions` **调用各自那份 helper** ⇒ 若直接转出，
 ///   就会把 core 的活路径接到 **types 的 panic 实现**上。

@@ -215,8 +215,8 @@ impl SubagentDispatch {
             .await
     }
 
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本方法零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本方法零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    （2026-10-20 F9 零消费普查登记：子代理并行面全仓零调用方（子会话权限域裁决 N3 也未落到这里））
     pub async fn run_parallel(
         tasks: Vec<(SubagentKind, String)>,

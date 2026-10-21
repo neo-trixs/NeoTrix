@@ -22,7 +22,7 @@ pub enum TreeStyle {
 /// * `is_last == true` ⇒ 用「末项」符号（`└──` / ``--``）。
 /// * 否则用「中间项」符号（`├──` / `|--`）。
 ///
-/// ⛔ **不返回缩进**：缩进宽度取决于调用方的层级模型，
+/// **不返回缩进**：缩进宽度取决于调用方的层级模型，
 /// 在本模块里猜会导致调用方重复计算。
 ///
 /// # 例子
@@ -57,7 +57,7 @@ pub fn sibling_prefixes(len: usize, style: TreeStyle) -> Vec<String> {
 
 /// 校验一串连线字符**均为单列宽**。
 ///
-/// ⛔ 若混入全角字符（例如误用 `－` 全角减号而非 `-`），
+/// 若混入全角字符（例如误用 `－` 全角减号而非 `-`），
 /// 整棵树会逐级错位。此函数供调用方在建树前自检。
 pub fn connectors_single_width(s: &str) -> bool {
     s.chars().all(|c| char_width(c) == 1)
@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn connector_width_is_depth_independent() {
-        // ⛔ 缩进不归本模块管 ⇒ 同一层级内宽度恒定，
+        // 缩进不归本模块管 ⇒ 同一层级内宽度恒定，
         //    这正是对齐能成立的前提
         let a = tree_connector(1, false, TreeStyle::Unicode);
         let b = tree_connector(9, false, TreeStyle::Unicode);

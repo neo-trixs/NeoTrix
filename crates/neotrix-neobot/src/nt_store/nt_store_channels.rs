@@ -261,9 +261,9 @@ impl NeobotStore {
         now: &str,
         limit: i64,
     ) -> Result<Vec<PendingDelivery>, NtBotError> {
-        // ⛔ `claimed=0` 排除**已被别人认领**的行：CLI 与桌面 App 是**两个进程同库**
+        // `claimed=0` 排除**已被别人认领**的行：CLI 与桌面 App 是**两个进程同库**
         //    （见 nt_store/mod.rs 的双进程说明），没有这一过滤则两个进程各发一遍。
-        // ⛔ `available_at <= ?` 实现**时间退避**：失败后推迟到期，
+        // `available_at <= ?` 实现**时间退避**：失败后推迟到期，
         //    而不再「下一轮（秒级）立刻重试」。
         //    ⓘ 显式 9 列清单**不追加**新列 ⇒ `delivery_row()` 的 `r.get(0..8)`
         //        语义不变（表末尾多两列不影响 SELECT 清单决定的位置）。
@@ -282,7 +282,7 @@ impl NeobotStore {
 
     /// **原子认领**一行补发：成功返回 `true`，被别人抢走返回 `false`。
     ///
-    /// ⛔⛔ **刻意不照抄 `drain_outbox`**：它是「SELECT … WHERE claimed=0 收集到 Vec，
+    /// **刻意不照抄 `drain_outbox`**：它是「SELECT … WHERE claimed=0 收集到 Vec，
     ///    再 for 循环逐条 UPDATE」且**全程无事务**（本 crate 零事务）
     ///    ⇒ 两个进程可同时通过 SELECT、拿到同一批行、**都发**。
     /// ⇒ 正确写法是**条件 UPDATE + 判 `rows_affected`**：单条
@@ -299,7 +299,7 @@ impl NeobotStore {
 
     /// 一条补发成功了 → 删掉。
     ///
-    /// ⛔ `AND claimed=1`：**只删自己认领的那一行**。
+    /// `AND claimed=1`：**只删自己认领的那一行**。
     ///    无条件 DELETE 会删掉别人正在处理/已处理完的行 ⇒ 补发结果丢失。
     ///    附带好处：**天然幂等**（重复调用第二次影响 0 行，不报错）。
     pub fn complete_delivery(&self, id: &str) -> Result<(), NtBotError> {
@@ -313,7 +313,7 @@ impl NeobotStore {
     /// 一条补发失败了 → 记一次尝试；**到顶就不再自动重试**
     /// （避免平台返回不确定时无限重发，把同一条结果发好几遍）。
     pub fn fail_delivery(&self, id: &str, retry_at: &str) -> Result<i64, NtBotError> {
-        // ⛔ **必须同时把 `claimed` 归 0**，否则这一行永久卡在「已认领」状态
+        // **必须同时把 `claimed` 归 0**，否则这一行永久卡在「已认领」状态
         //    ⇒ 再也不会被 `due_deliveries` 捞到（静默丢消息）。
         //    与 outbox 的 `fail_outbox` 同款语义。
         self.conn.execute(
@@ -328,7 +328,7 @@ impl NeobotStore {
         )?)
     }
 
-    /// ⛔ **仅测试用**：把所有补发行标记为「已到期」。
+    /// **仅测试用**：把所有补发行标记为「已到期」。
     ///
     /// # 为什么需要它
     /// 补发现在带**时间退避**（失败后推迟 `available_at`，默认 +60s）。
@@ -395,7 +395,7 @@ pub fn parse_allow_list(raw: &str) -> Vec<String> {
 #[cfg(test)]
 const ALL_DUE_NOW: &str = "9999-12-31T23:59:59Z";
 /// 与 [`ALL_DUE_NOW`] 相对：判「**尚未到期**」时用它。
-/// ⛔ 不能拿 `ALL_DUE_NOW` 去判「未到期」—— 它是 9999 年，
+/// 不能拿 `ALL_DUE_NOW` 去判「未到期」—— 它是 9999 年，
 ///    比任何 `retry_at` 都晚 ⇒ 会被判成**已到期**（我第一版就栽在这）。
 #[cfg(test)]
 const NOT_YET_DUE: &str = "2000-01-01T00:00:00Z";
@@ -573,7 +573,7 @@ mod tests {
     /// CLI 与桌面 App 是**两个进程打开同一个库文件**。修复前
     /// `due_deliveries` 既无 `claimed=0` 过滤、也无原子认领
     /// ⇒ 两个进程可读到同一批行、**各发一遍** ⇒ 用户收到重复消息。
-    /// ⛔ 而 `sweep_pending` 的**并发场景此前零测试覆盖** ——
+    /// 而 `sweep_pending` 的**并发场景此前零测试覆盖** ——
     ///    「单进程跑两次 sweep」测不出重复发送，因为单进程是顺序的。
     #[test]
     fn delivery_claim_is_exclusive() {
@@ -622,7 +622,7 @@ mod tests {
         // 失败：归 claimed=0，并按 retry_at 推迟到期
         let attempts = st.fail_delivery("d1", "2099-01-01T00:00:00Z").expect("fail");
         assert_eq!(attempts, 1, "失败应记一次尝试");
-        // ⛔ 关键：行**没被永久藏起来** —— 只是「尚未到期」，且仍可再认领
+        // 关键：行**没被永久藏起来** —— 只是「尚未到期」，且仍可再认领
         assert!(
             st.due_deliveries(NOT_YET_DUE, 10).expect("due").is_empty(),
             "推迟到期的行不该现在就能捞到"
@@ -646,7 +646,7 @@ mod tests {
             created_at: chrono::Utc::now().to_rfc3339(),
         })
         .expect("enqueue");
-        // ⛔ 没认领就 complete ⇒ 不应删掉（可能属于别人正在处理的行）
+        // 没认领就 complete ⇒ 不应删掉（可能属于别人正在处理的行）
         st.complete_delivery("d1").expect("complete-unclaimed");
         assert_eq!(
             st.due_deliveries(ALL_DUE_NOW, 10).expect("due").len(),

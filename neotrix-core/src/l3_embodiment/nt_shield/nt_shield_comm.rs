@@ -14,8 +14,8 @@ use rand::Rng;
 use rusqlite::{Connection, params};
 use std::time::{Duration, Instant};
 
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const COMM_DB_TABLES: &str = "\
 CREATE TABLE IF NOT EXISTS identity_pool (
     id TEXT PRIMARY KEY,
@@ -421,7 +421,7 @@ impl _TimingObfuscator {
     /// 计算人类浏览节奏的等待秒数 (gauss(2.5, 1.0) clamp [0.3, 10], 减去已逝时间)。
     pub fn _next_wait_secs(&mut self) -> f64 {
         let now = Instant::now();
-        // ⚠️ 原为 `.unwrap_or(0.0)` + `if elapsed == 0.0`：**首次调用**靠
+        // 原为 `.unwrap_or(0.0)` + `if elapsed == 0.0`：**首次调用**靠
         // 「Option 为 None ⇒ elapsed 恰为 0.0」这个**浮点相等**做控制流。
         // 浮点相等做判断本身脆弱，且实测这使 `test_timing_jitter_bounds`
         // 偶发失败（`assert_eq!(first_call, 0.0)` 依赖它）。
@@ -443,7 +443,7 @@ impl _TimingObfuscator {
 
     /// 页面渲染抖动 (ms), gauss(200, 100) **钳位到 [JITTER_MIN_MS, JITTER_MAX_MS]**。
     ///
-    /// ⛔ 2026-10-03 修复一个**真实缺陷**（非测试问题）：
+    /// 2026-10-03 修复一个**真实缺陷**（非测试问题）：
     /// 原实现 `gauss(200.0, 100.0)` **无钳位**，而高斯的**尾巴无界**
     /// ⇒ `P(z <= -2) ≈ 2.28%` ⇒ 返回值 `<= 0.0`
     /// ⇒ 使 `test_timing_jitter_bounds` 以**约 1/44 的概率**随机失败。

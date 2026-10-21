@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn delegation_request_builder() {
-        // ⚠️ 2026-10-02 修正：原测试传 `with_deadline(1000)`。
+        // 2026-10-02 修正：原测试传 `with_deadline(1000)`。
         // `deadline` 的字段自述是「**Unix timestamp** deadline (0 = no deadline)」
         // ⇒ 绝对时间。Unix 秒 1000 = 1970-01-01 ⇒ **那个请求确实已过期**
         // ⇒ `is_expired() == true` 是**正确行为**，而断言写的是 `!req.is_expired()`
@@ -305,7 +305,7 @@ mod tests {
     }
 
     /// 补上**从未被测过**的对称分支：过去的 deadline 必须判为已过期。
-    /// ⛔ 旧测试只测了「未过期」一侧，且因用 1970 时间戳而**两侧都测错**。
+    /// 旧测试只测了「未过期」一侧，且因用 1970 时间戳而**两侧都测错**。
     #[test]
     fn delegation_request_expiry_is_asymmetric() {
         let past = chrono::Utc::now().timestamp() - 1;

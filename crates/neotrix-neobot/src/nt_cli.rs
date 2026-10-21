@@ -140,7 +140,7 @@ pub fn append_side_effects_result(
 
 /// 把一次 CLI 调用的结果打成一行包络 JSON。
 ///
-/// ⭐ 键名必须是 camelCase `sideEffects`：解析端 `parse_side_effects_jsonl`
+/// 键名必须是 camelCase `sideEffects`：解析端 `parse_side_effects_jsonl`
 /// 的包络分支只认这个键（serde derive 出来的 `side_effects` 会被静默丢成
 /// 0 条 effect —— 静默协议错，比报错更坏）。
 pub fn format_result_envelope(result: &CliResult) -> Result<String, NtBotError> {

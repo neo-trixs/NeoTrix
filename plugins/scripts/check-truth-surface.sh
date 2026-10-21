@@ -117,7 +117,7 @@ done | sed 's/^/EMPTY /' >> "$CUR"
 #   - neotrix-core/src/l3_embodiment/nt_shield/defense/**              (21 个)
 # 现在扩到**所有含 mod.rs 的目录**（实测 381 个）。
 #
-# ⛔ 判读纪律：「未被编译」≠「功能缺失」。多数是已归档的旧引擎
+# 判读纪律：「未被编译」≠「功能缺失」。多数是已归档的旧引擎
 # (nt_consciousness_core/archive/、ring_defense/ 明显是)。
 # 另有 `hybrid_retrieval/` 是**声明被注释掉**（nt_memory/mod.rs:54，注「内部编译错误
 # 待修复」）—— 那不是"忘了声明"，是"声明了但编译不过"，处置方式不同。
@@ -346,12 +346,12 @@ echo "NEW offenders  -> EMPTY:$N_EMPTY  UNDECLARED:$N_UNDECL  UNREACHABLE:$N_UNR
 if [ "$N_GONE" -gt 0 ]; then
   echo "--- resolved (drop from baseline via --update-baseline) ---"
   cat "$GONE"
-  # ⛔ 2026-10-08（ROADMAP T1-4 取证结论）：本门**抓得到**影子文件，但抓到的条目会被
+  # 2026-10-08（ROADMAP T1-4 取证结论）：本门**抓得到**影子文件，但抓到的条目会被
   #    baseline 当「已知容忍项」扣掉 ⇒ 缺陷不是结构性漏网，是**基线腐烂在无人报警中积累**。
   #    实测：265 条基线里 **237 条已 RESOLVED**（对应文件早不存在），门却一直 `DONE(advisory)`。
   #    一个从不提醒自己已经过期的容忍表，等于没有容忍表。
   # ⇒ 加**陈旧度上界**：只要有条目已解决却还留在表里 ⇒ 判红，直到有人跑 --update-baseline。
-  #    ⛔ 这不是「收紧」，是把已有信息（`resolved since baseline: N`）变成可执行门 ——
+  #    这不是「收紧」，是把已有信息（`resolved since baseline: N`）变成可执行门 ——
   #    改前它就打印在第 299 行，读者只能自己决定要不要管。
   if [ "${UPDATE:-0}" -eq 0 ]; then
     echo

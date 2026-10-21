@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/interaction.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/interaction.en.md`
 //! 「Launchpad」节（CODE-ENFORCED）：
 //!
 //! > `↑`/`↓`/`Tab` walk the focus ring (input box → the four param segments
@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn next_wraps_around() {
-        // ★ 核心性质：到末尾再 next 回到开头（环，不是线性）
+        // 核心性质：到末尾再 next 回到开头（环，不是线性）
         let mut r = ring();
         let n = r.len();
         for _ in 0..n {

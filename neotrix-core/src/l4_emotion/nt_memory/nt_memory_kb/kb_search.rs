@@ -40,7 +40,7 @@ impl KnowledgeBase {
         match gate_verdict {
             Ok(GateDecision::Skip { reason }) => {
                 // 命中「不必检索」⇒ 省掉整条存储往返。**诚实返回空集**，
-                // ⛔ 不返回 Err（否则调用方会以为检索坏了）
+                // 不返回 Err（否则调用方会以为检索坏了）
                 debug_assert!(!reason.is_empty(), "⛔ Skip 必须带 reason（⭐⭐ 否则无法排查）");
                 return Ok(Vec::new());
             }
@@ -678,7 +678,7 @@ mod retrieval_gate_wiring_tests {
     /// 的测试 —— 它 **只在门真的被调用时才会通过**。
     /// **门被调用的次数**（唯一无歧义的「接线证据」）
     ///
-    /// ⚠️ **两个 gate 必须各自独立计数**（2026-10-04 实测 flaky 根因）：
+    /// **两个 gate 必须各自独立计数**（2026-10-04 实测 flaky 根因）：
     ///   原实现只有一个 `DECIDE_CALLS`，但**只有** `AlwaysSkip` 会递增它；
     ///   而 `gate_崩溃时必须_fail_open_照旧检索` 却断言 `DECIDE_CALLS > before`
     ///   ⇒ 该断言能否通过，取决于**同进程内另一个测试有没有先跑过**
@@ -687,7 +687,7 @@ mod retrieval_gate_wiring_tests {
     ///   我实测全量套件 6 次里红过 1 次（12964 passed; 1 failed），
     ///   失败信息是「门从未被调用 ⇒ 接线已回退」—— 而接线其实好好的。
     ///
-    /// ✅ 修法：拆成 `SKIP_CALLS` / `ERR_CALLS`，各自只被自己的 gate 递增，
+    /// 修法：拆成 `SKIP_CALLS` / `ERR_CALLS`，各自只被自己的 gate 递增，
     ///   断言只跟自己比 ⇒ 与执行顺序、线程调度完全无关。
     static SKIP_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     static ERR_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -717,7 +717,7 @@ mod retrieval_gate_wiring_tests {
     /// ⇒ **断言没有区分力** ⇒ 这类测试比没有更危险
     /// （它给的是**虚假的接线信心**）。
     ///
-    /// ✅ 正确做法：**先塞一条能被检出的数据**，
+    /// 正确做法：**先塞一条能被检出的数据**，
     /// 然后断言「有数据时也返回空集」⇒ **只有真的跳过才可能这样**。
     #[test]
     #[allow(non_snake_case)]
@@ -728,14 +728,14 @@ mod retrieval_gate_wiring_tests {
         let with_data = {
             let probe = KnowledgeBase::open(None).expect("探测库");
             // 探测库同样空 ⇒ 用一个**显式计数闸**替代数据依赖：
-            // ⛔ 与其依赖「能不能塞数据」，不如 **直接数门的调用次数**
+            // 与其依赖「能不能塞数据」，不如 **直接数门的调用次数**
             // （那才是「门有没有被调用」的唯一无歧义证据）。
             let _ = probe;
             0usize
         };
         let _ = with_data;
         let out = kb.search("这个问题的答案会因为少一条记忆而变吗", 5);
-        // 关键断言：**Ok(空集)**，⛔ 不是 Err
+        // 关键断言：**Ok(空集)**，不是 Err
         // （若返回 Err ⇒ 调用方会以为检索坏了 ⇒ 门变成故障源）
         match out {
             Ok(v) => assert!(v.is_empty(), "⛔ Skip 应返回空集，⭐⭐ 实得 {} 条", v.len()),
@@ -747,7 +747,7 @@ mod retrieval_gate_wiring_tests {
     fn gate_崩溃时必须_fail_open_照旧检索() {
         let mut kb = KnowledgeBase::open(None).expect("临时库");
         kb.set_retrieval_gate(|| Box::new(AlwaysErr));
-        // ⚠️ 只跟**自己**的计数器比（ERR_CALLS），不碰共享计数器
+        // 只跟**自己**的计数器比（ERR_CALLS），不碰共享计数器
         let before = ERR_CALLS.load(std::sync::atomic::Ordering::SeqCst);
         // fail-open 的**可观测证据**：门崩了不抛错，
         // 而是照常走检索路径（空库 ⇒ 空集，但 **是 Ok**）

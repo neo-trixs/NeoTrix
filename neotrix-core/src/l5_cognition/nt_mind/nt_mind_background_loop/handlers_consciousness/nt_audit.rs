@@ -182,7 +182,7 @@ impl BackgroundLoopHandle {
         } else {
             log::info!("[bg] arch_audit: clean — all schemas match");
         }
-        // ⚠️ cwd 不是 crate 根时，相对路径 "." 扫不到源码树 ⇒ findings 为空
+        // cwd 不是 crate 根时，相对路径 "." 扫不到源码树 ⇒ findings 为空
         //    ⇒ 审计静默「干净」。实测本仓跑 bin 时 cwd 可能不是 neotrix-core。
         // ⇒ 优先用 CARGO_MANIFEST_DIR 编译期常量定位 neotrix-core/src。
         let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -551,8 +551,8 @@ impl BackgroundLoopHandle {
         // self_test not available on Arc<RwLock<BMonitor>>
         // if let Some(b) = self.bbrain.as_ref() {
         //     match b.self_test() {
-        //         Ok(()) => log::info!("[SELF-TEST] BMonitor ✅ pass"),
-        //         Err(failures) => log::warn!("[SELF-TEST] BMonitor ❌ FAIL: {}", failures.join("; ")),
+        //         Ok(()) => log::info!("[SELF-TEST] BMonitor pass"),
+        //         Err(failures) => log::warn!("[SELF-TEST] BMonitor FAIL: {}", failures.join("; ")),
         //     }
         // }
         log::info!("[SELF-TEST] BMonitor skipped (self_test not available)");
@@ -623,9 +623,9 @@ impl BackgroundLoopHandle {
         // FEPIITBridge — stub (Option<()>), skip self_test
         // if let Some(ref bridge) = self.fep_iit_bridge {
         //     match bridge.self_test() {
-        //         Ok(()) => log::info!("[SELF-TEST] FEPIITBridge ✅ pass"),
+        //         Ok(()) => log::info!("[SELF-TEST] FEPIITBridge pass"),
         //         Err(failures) => {
-        //             log::warn!("[SELF-TEST] FEPIITBridge ❌ FAIL: {}", failures.join("; "))
+        //             log::warn!("[SELF-TEST] FEPIITBridge FAIL: {}", failures.join("; "))
         //         }
         //     }
         // } else {

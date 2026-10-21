@@ -23,8 +23,8 @@ use serde::{Deserialize, Serialize};
 // ============================================================
 
 /// 卦空间维度 = 64
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const HEXAGRAM_DIM: usize = 64;
 
 // ─── 单点真身收敛（2026-09-30）────────────────────────────────────────
@@ -42,7 +42,7 @@ pub use super::super::nt_core_e8::nt_e8_constants::{
 
 // `RESONANCE_THRESHOLD` 同样收敛（2026-09-30）：全仓曾有 4 份同值副本，本文件
 // 是其中一份。语义与 gwt 侧一致（「hamming ≤ 2 即共振」），真身在
-// `neotrix_types::core::nt_core_gwt::resonance`。⛔ 注意本文件另有 7 个
+// `neotrix_types::core::nt_core_gwt::resonance`。注意本文件另有 7 个
 // `PERIOD_*` / `RESONANCE_THRESHOLD` 之外的 world 自有周期量（如 `PERIOD_360`），
 // 那些**不重复**，保留本地定义。
 pub use neotrix_types::core::nt_core_gwt::resonance::RESONANCE_THRESHOLD;

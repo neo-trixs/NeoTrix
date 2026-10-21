@@ -62,7 +62,7 @@ impl NtSecrets {
     /// 本形态 ⇒ 门面拿到生产消费者，又不产生任何密钥副作用。
     ///
     /// 代价：存/取/撤在此形态下**不可用**，调用即返回明确错误
-    /// （⛔ 不静默降级、不假装成功）。
+    /// （不静默降级、不假装成功）。
     pub fn scan_only() -> Self {
         Self {
             vault: None,
@@ -144,7 +144,7 @@ mod tests {
     fn isolated(name: &str) -> (NtSecrets, PathBuf) {
         // 全隔离: temp vault 文件 + 显式 key (with_key 不读 env/keyfile，
         // 避与 vault.rs 自有测试的 env set/remove 竞态，亦不碰真实 key 文件)。
-        // ⛔ 此处须 super::super (tests→nt_secrets→shield_core)；
+        // 此处须 super::super (tests→nt_secrets→shield_core)；
         // 曾误写 super::vault 致 E0432 (2026-10-13 修)。
         use super::super::vault::Vault;
         let dir = std::env::temp_dir().join(format!("nt-secrets-{name}-{}", std::process::id()));
@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn facade_roundtrip_store_retrieve_revoke() {
-        // ⛔ 回归: 门面曾是空断言 —— 结构上不可能失败的假门。
+        // 回归: 门面曾是空断言 —— 结构上不可能失败的假门。
         let (mut s, dir) = isolated("roundtrip");
         s.store("api.token", "sk-ant-testvalue1234567890").expect("store");
         assert_eq!(

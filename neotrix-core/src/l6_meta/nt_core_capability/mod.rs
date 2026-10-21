@@ -25,7 +25,7 @@
 //! 删除后本目录只剩本文件，实质能力 = L0 的 `UnifiedCapability` trait
 //! （16 处实现，跨 L0/L2/L3/L5/neotrix）与 `CapabilityRegistry`。
 //!
-//! ⚠️ 未随之处理的**重名副本**（尚有活消费者，故本轮不动）：
+//! 未随之处理的**重名副本**（尚有活消费者，故本轮不动）：
 //! - `LoadBalancer` 3 份：本目录已删，余 `l5_cognition/nt_core_gwt/load_balancer.rs:15`
 //!   与 `l5_cognition/nt_core/multi_agent/coordinator/load_balancer.rs:37`
 //! - `VersionManager` 2 份：本目录已删，余 `l2_perception/nt_core_knowledge/versioning.rs:141`

@@ -14,7 +14,7 @@
 //! **顶层执行器数为 0**（只有 engine 方法 / 只是知识包工厂）
 //! ⇒ 接线它们必须**发明**输入 schema ⇒ **不注册**，保持 fail-closed。
 //!
-//! # ⛔ 本文件不含任何发明的 schema
+//! # 本文件不含任何发明的 schema
 //!
 //! 输入 schema **就是 Rust 类型本身**（serde 自描述）。
 //! 测试的合法输入也**取自仓内** `full_cycle::capability_spec().context`，
@@ -43,11 +43,11 @@ fn dispatch_full_cycle(
 ) -> BoxFuture<'static, Result<Value, String>> {
     let session = session.to_owned();
     Box::pin(async move {
-        // ⛔ 反序列化失败 ⇒ 明确 Err（fail-closed），绝不「填空跑一次」
+        // 反序列化失败 ⇒ 明确 Err（fail-closed），绝不「填空跑一次」
         let ctx: TradeContext = serde_json::from_value(input)
             .map_err(|e| format!("TradeContext 反序列化失败: {e}"))?;
         let result = full_cycle::execute_trade_full_cycle(ctx);
-        // ✅ **执行成功后**才打点（金丝雀必须度量「真被执行」，不是「被查过」）
+        // **执行成功后**才打点（金丝雀必须度量「真被执行」，不是「被查过」）
         neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_FULL_CYCLE);
         serde_json::to_value(result).map_err(|e| format!("TradeResult 序列化失败: {e}"))
     })
@@ -88,7 +88,7 @@ fn dispatch_quote_negotiation(
 /// 不会在这里漂移出第三套口径。
 ///
 /// `session` 为调用方（agent 轮次）的会话键 ⇒ 金丝雀打点只进该会话窗口。
-/// ⛔ **只在真实执行成功后**打点（金丝雀要度量「真被执行」，不是「被查过」）。
+/// **只在真实执行成功后**打点（金丝雀要度量「真被执行」，不是「被查过」）。
 fn dispatch_trade_kb(
     _id: &str,
     input: Value,
@@ -111,7 +111,7 @@ fn dispatch_trade_kb(
             .map_err(|e| format!("trade_kb 执行失败: {e}"))?;
         let v: Value = serde_json::from_str(&out.content)
             .map_err(|e| format!("trade_kb 响应解析失败: {e}"))?;
-        // ✅ 真实执行成功 ⇒ 此时才打点。
+        // 真实执行成功 ⇒ 此时才打点。
         neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_TRADE_KB);
         Ok(v)
     })
@@ -125,7 +125,7 @@ fn dispatch_trade_kb(
 /// `path` 为文件路径（相对调用方 cwd 或绝对）；`kv` 缺省 `{}`。
 ///
 /// `session` 为调用方（agent 轮次）的会话键 ⇒ 金丝雀打点只进该会话窗口。
-/// ⛔ **只在真实执行成功后**打点。
+/// **只在真实执行成功后**打点。
 fn dispatch_office(
     _id: &str,
     input: Value,
@@ -154,7 +154,7 @@ fn dispatch_office(
         let native = NtNativeOfficeBackend::new();
         let out = nt_office_run_chain(&[&native], a.op.trim(), &PathBuf::from(&a.path), &a.kv)
             .map_err(|e| format!("office 执行失败: {e}"))?;
-        // ✅ 真实执行成功 ⇒ 此时才打点。
+        // 真实执行成功 ⇒ 此时才打点。
         neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_OFFICE);
         Ok(out)
     })
@@ -166,11 +166,11 @@ fn dispatch_office(
 /// 未在此注册的能力 ⇒ `dispatch` 返 `None` ⇒ 调用方 **fail-closed**。
 /// 返回失败项（成功时为空）。
 ///
-/// ⚠️ **不吞错误**：派发表锁投毒等失败必须能被调用方看见，
+/// **不吞错误**：派发表锁投毒等失败必须能被调用方看见，
 ///否则「注册失败」会静默退化成「永远 fail-closed」，正是本轮在治的病。
 /// 幂等闸：确保派发实现**恰好注册一次**。
 ///
-/// # ⭐ 为什么需要它（2026-10-06 实测发现）
+/// # 为什么需要它（2026-10-06 实测发现）
 ///
 /// 注册原先只挂在 `ConsciousnessRuntime::new()` 里 ⇒
 /// **任何不构造 `ConsciousnessRuntime` 的进程**（如 `neobot` CLI）
@@ -184,7 +184,7 @@ static TRADE_DISPATCH_ONCE: std::sync::Once = std::sync::Once::new();
 
 /// 供**任意入口**调用的幂等注册（CLI / daemon / 测试皆可）。
 ///
-/// ⛔ 重复调用**无副作用**（`Once` 保证）。
+/// 重复调用**无副作用**（`Once` 保证）。
 pub fn ensure_trade_dispatchers() {
     TRADE_DISPATCH_ONCE.call_once(|| {
         let failed = register_tree_dispatchers();
@@ -275,10 +275,10 @@ pub fn register_tree_dispatchers() -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// ⚠️ 金丝雀窗口自 2026-10-07 **按会话键化**（`OPEN-DEFECTS` P1-5）
-    /// ⇒ 每个测试用自己的会话键即可互不干扰，⛔ 不再需要
+    /// 金丝雀窗口自 2026-10-07 **按会话键化**（`OPEN-DEFECTS` P1-5）
+    /// ⇒ 每个测试用自己的会话键即可互不干扰，不再需要
     /// `CANARY_LOCK` 串行化（旧实现是进程全局窗口，并行必红）。
-    // ⛔ **S4（2026-10-09）**：影子 `Table` 已删除 ⇒ `dispatch::dispatch` /
+    // **S4（2026-10-09）**：影子 `Table` 已删除 ⇒ `dispatch::dispatch` /
     //    `registered_count` 一并消失。此测试改问**生产派发面本身**（脊柱），
     //    与 S2 的迁移方向一致：口径 = 脊柱，不再问影子表。
     use nt_core_capability_tree::spine::{dispatch, global_spine};
@@ -300,7 +300,7 @@ mod tests {
         }
     }
 
-    /// ⭐ 知识库接线生效判据（2026-10-10）。
+    /// 知识库接线生效判据（2026-10-10）。
     ///
     /// 这条测试存在的理由：知识库工具曾被注册进 `ToolOrchestrator`，而那个
     /// orchestrator **从未被调用** ⇒ 「注册成功」完全不能证明「能用」。
@@ -309,7 +309,7 @@ mod tests {
     /// 两种合法结局，都不是失败：
     /// - 真库在位 ⇒ 执行成功、返回 `count` 字段（结构证明）；
     /// - 真库缺席 ⇒ `Err(...)`（fail-closed，且必须带上重建提示）。
-    /// ⛔ **绝不接受** `Ok(None)`（= 没接上）。
+    /// **绝不接受** `Ok(None)`（= 没接上）。
     #[test]
     fn 知识库派发器接线生效() {
         let failed = register_tree_dispatchers();
@@ -342,7 +342,7 @@ mod tests {
         }
     }
 
-    /// ⭐ 真实执行闭环：**输入取自仓内** `capability_spec().context`
+    /// 真实执行闭环：**输入取自仓内** `capability_spec().context`
     /// ⇒ 测试不引入任何虚构 schema。
     #[test]
     fn 合法输入真实执行并产出结构化结果() {
@@ -362,11 +362,11 @@ mod tests {
             .expect("runtime")
             .block_on(fut)
             .expect("执行应成功");
-        // ⛔ 不臆断业务字段：只断言「产出了可序列化的结构化结果」
+        // 不臆断业务字段：只断言「产出了可序列化的结构化结果」
         assert!(out.is_object(), "结果应为 JSON 对象，实得 {out}");
     }
 
-    /// 非法输入必须 **Err**（fail-closed），⛔ 绝不「填空蒙混一次成功」。
+    /// 非法输入必须 **Err**（fail-closed），绝不「填空蒙混一次成功」。
     #[test]
     fn 非法输入明确失败而非空跑成功() {
         let failed = register_tree_dispatchers();
@@ -388,7 +388,7 @@ mod tests {
         );
     }
 
-    /// ⭐ **可观测性闭环**：真实执行后金丝雀的 `fired` 必须 +1。
+    /// **可观测性闭环**：真实执行后金丝雀的 `fired` 必须 +1。
     ///
     /// 这是「执行确实发生了」的**外部可观测证据** ——
     /// 之前只有「派发返回 Some」这种自证，无第三方观测。
@@ -399,7 +399,7 @@ mod tests {
     fn 真实执行后金丝雀必须打点() {
         use neotrix_neobot::nt_capability_canary as cn;
         const S: &str = "test:tree:真实执行打点";
-        // ⚠️ 必须先注册派发器，否则 dispatch 返 None（我第一次就漏了这行，
+        // 必须先注册派发器，否则 dispatch 返 None（我第一次就漏了这行，
         //    症状是 expect("已注册")  panic —— 错误信息完全指错了方向）
         let failed = register_tree_dispatchers();
         assert!(failed.is_empty(), "{failed:?}");
@@ -442,14 +442,14 @@ mod tests {
         );
     }
 
-    /// ⛔ 反向证据：**非法输入（未真正执行）不得打点**。
+    /// 反向证据：**非法输入（未真正执行）不得打点**。
     ///
     /// 若「解析失败」也算打点 ⇒ 金丝雀会奖励「失败的能力」。
     #[test]
     fn 执行失败不得打点() {
         use neotrix_neobot::nt_capability_canary as cn;
         const S: &str = "test:tree:执行失败不打点";
-        // ⚠️ 必须先注册派发器，否则 dispatch 返 None（我第一次就漏了这行，
+        // 必须先注册派发器，否则 dispatch 返 None（我第一次就漏了这行，
         //    症状是 expect("已注册")  panic —— 错误信息完全指错了方向）
         let failed = register_tree_dispatchers();
         assert!(failed.is_empty(), "{failed:?}");
@@ -484,12 +484,12 @@ mod tests {
         assert_eq!(after, before, "⛔ 执行失败不得打点，否则金丝雀奖励失败");
     }
 
-    /// ⭐ office 接线生效判据：派发面返回 `Some(Ok)` 且载荷带原生后端。
+    /// office 接线生效判据：派发面返回 `Some(Ok)` 且载荷带原生后端。
     ///
     /// 输入 schema 不发明：`{op, path, kv?}`，`op` 取自 `OFFICE_OP_TABLE` 真源。
     /// 用 crate 自身源文件做 `doc_info` 目标（`CARGO_MANIFEST_DIR` 绝对路径，
     /// 永不依赖 cwd；`doc_info` 对任意已分类格式开放）。
-    /// ⛔ **绝不接受** `Ok(None)`（= 没接上）。
+    /// **绝不接受** `Ok(None)`（= 没接上）。
     #[test]
     fn office派发器接线生效() {
         let failed = register_tree_dispatchers();
@@ -516,7 +516,7 @@ mod tests {
         );
     }
 
-    /// office 未知 op 必须 **Err**（fail-closed），⛔ 绝不空跑成功。
+    /// office 未知 op 必须 **Err**（fail-closed），绝不空跑成功。
     #[test]
     fn office未知op明确失败() {
         let failed = register_tree_dispatchers();

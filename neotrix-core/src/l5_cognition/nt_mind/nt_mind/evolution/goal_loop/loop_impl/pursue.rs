@@ -186,7 +186,7 @@ impl GoalLoop {
             score_before,
             score_after,
             reward,
-            // ⛔ `improved` 保持「大脑自己认为的进步」，与「提交门是否承认」是两件事：
+            // `improved` 保持「大脑自己认为的进步」，与「提交门是否承认」是两件事：
             //   一次被门判退的迭代 `improved` 可以是 true（SEAL 内部口径），
             //   但它没进系统。把两者混成一个字段正是本门之前缺的那层区分。
             improved,

@@ -90,7 +90,7 @@ pub struct DayUsage {
 
 /// 用量账本。
 ///
-/// ⛔ DEPRECATED（2026-10-14 裁决 T10）：本账本**无生产调用方**（`record`/`load`/
+/// DEPRECATED（2026-10-14 裁决 T10）：本账本**无生产调用方**（`record`/`load`/
 // `render_usage` 只有单测在用；`neobot ledger` 显示走 SQLite `ledger_sums`）。
 /// 留一版不断编译（防外部引用），下版删。新代码记账走 `store.record_ledger`。
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -269,9 +269,9 @@ pub struct ModelRow {
 
 /// 用量看板文本（OpenGhost `usage.js` 熔炼，MIT；CLI 与前端同源）。
 ///
-/// ⛔ 空账本**明说空**：打印一排 0 会被读成「花钱了但归零」，
+/// 空账本**明说空**：打印一排 0 会被读成「花钱了但归零」，
 ///    而真相是「还没花过」。这是 `since == 0` 与全零的区别。
-/// ⛔ 只呈现 token 与请求数，**不含费用** —— 计价走 `cost_for`/Budget，
+/// 只呈现 token 与请求数，**不含费用** —— 计价走 `cost_for`/Budget，
 ///    两条口径（token 计数 vs 美元估算）混在一页会让两个数字显得互证。
 pub fn render_usage(ledger: &UsageLedger, days: u64) -> String {
     if ledger.since == 0 {

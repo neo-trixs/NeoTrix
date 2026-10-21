@@ -39,8 +39,8 @@ pub struct UnifiedModelEntry {
     pub size_gb: f64,
     pub tier: String,
     pub is_free: bool,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub requires_api_key: bool,
     pub api_key_env: Option<String>,
     pub provider_type: LlmProviderType,
@@ -611,7 +611,7 @@ impl Default for UnifiedModelPool {
 
     /// 搜索目录必须**推导**得出, 而不是源码里写死一条绝对路径。
     ///
-    /// ⚠️ 这条测试曾经写错: 它断言 `dirs` 里不出现 `/Users/neo`, 结果误报了
+    /// 这条测试曾经写错: 它断言 `dirs` 里不出现 `/Users/neo`, 结果误报了
     /// 正确的实现 —— 因为 `$CARGO_MANIFEST_DIR/../models` 在本机**恰好**就是
     /// `/Users/neo/Downloads/neotrix/models`。输出值含用户名是正常的, 该断言的
     /// 是"来源是推导的"而非"输出不含某个字符串"。

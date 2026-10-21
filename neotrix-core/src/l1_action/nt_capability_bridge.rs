@@ -203,16 +203,16 @@ impl ExperienceRouter {
                 // （`hybrid_retrieval` / `vector_storage` / …）**两个 id 空间
                 // 完全无法互达**。
                 //
-                // 本次把解析结果**写进 rationale**（⛔ 不藏起来）：
+                // 本次把解析结果**写进 rationale**（不藏起来）：
                 // 解析到 ⇒ 论证里带节点 id；解析不到 ⇒ **明说「未命中已注册能力」**。
                 // 这让「路由命中了标签但能力树里没有它」**变得可见** ——
                 // 而那正是「有路由、没能力」这类缺陷的形态。
-                // ⚠️ 必须用**无副作用**的 `resolve_by_capability`：
+                // 必须用**无副作用**的 `resolve_by_capability`：
                 // 原代码调`dispatch_by_capability(...).unwrap_or_default()`，
                 // 而该函数**带计数副作用** ⇒ merely「被路由过」就被记成「被调用过」，
                 // 直接污染 `registered_never_invoked()`（本仓独有的度量）。
                 // 另`.unwrap_or_default()` 还会把「注册表锁投毒」这类硬错误
-                // 悄悄咽成「没解析到」，与上面自己写的「⛔ 不藏起来」矛盾。
+                // 悄悄咽成「没解析到」，与上面自己写的「不藏起来」矛盾。
                 let resolution_note =
                     match neotrix_neobot::nt_capability_registry::resolve_by_capability(&tag) {
                         Err(e) => format!(" | ⛔ 解析已注册能力失败（注册表不可用）：{e}"),
@@ -641,7 +641,7 @@ mod capability_bridge_tests {
     use super::*;
 
     /// 桥的**可证伪**判据：路由产出标签后，
-    /// **必须真的解析出已注册能力节点**，⛔ 而不是静默产出标签。
+    /// **必须真的解析出已注册能力节点**，而不是静默产出标签。
     ///
     /// **本测试的意义 = 抓住「注册了但没调用」**。
     /// 三家对标仓库（`os-taxonomy` / `lcu` / `backburner`）
@@ -650,11 +650,11 @@ mod capability_bridge_tests {
     /// 只有后者能靠**计数 / 真实解析**证伪。
     #[test]
     fn 路由命中标签后必须真的解析出已注册能力_否则rationale要明说() {
-        // 先播种（走**真实构造路径**，⛔ 不直接调 bootstrap）
-        // ⚠️ 2026-10-05 路径收敛（L5 第二批）：原先直引 L5 的
+        // 先播种（走**真实构造路径**，不直接调 bootstrap）
+        // 2026-10-05 路径收敛（L5 第二批）：原先直引 L5 的
         // `ConsciousnessRuntime::new()`，而层门规定 L1 不得引用 L5 ⇒ 记违规。
         // 现经**本层** facade 转出（走目标层 facade 无效：路径仍含层名）。
-        // ⛔ 只改引用路径，不改测试语义（仍走真实构造路径播种）。
+        // 只改引用路径，不改测试语义（仍走真实构造路径播种）。
         let _rt = crate::l1_action::nt_action_facade::ConsciousnessRuntime::new();
 
         // 构造一条**必然命中路由表**的经验：ROUTE_TABLE 首项是
@@ -683,7 +683,7 @@ mod capability_bridge_tests {
         }
     }
 
-    /// 桥的另一侧：**标签无提供者时 ⛔ 不许伪造命中**。
+    /// 桥的另一侧：**标签无提供者时 不许伪造命中**。
     #[test]
     fn 标签无提供者时返回空且不计数() {
         let _ = neotrix_neobot::nt_capability_registry::dispatch_by_capability(

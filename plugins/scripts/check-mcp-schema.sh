@@ -12,7 +12,7 @@
 #
 # 二进制定位：$NEOTRIX_MCP_BIN，缺省 target/debug/neotrix（Windows 自动试 .exe）。
 #
-# ⛔ 三处纪律：
+# 三处纪律：
 #   ① 本文件**不得**出现元门的 Q2 探测关键字（「二字连字符 + strict」）—— 本门真判需
 #      已构建的 neotrix 二进制，而元门 Q2 语境（ci check job）无二进制 ⇒ 出现探测关键字
 #      会被主循环发现并进入 Q2，结构上无法自证（「报 PASS 却结构上不可能失败」形态）。

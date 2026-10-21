@@ -297,7 +297,7 @@ mod tests {
         assert!((sim - 0.0).abs() < 1e-10);
     }
 
-    /// ⛔ 2026-10-03 更正：原断言是 `sim - 1.0`，**期望值本身是错的**。
+    /// 2026-10-03 更正：原断言是 `sim - 1.0`，**期望值本身是错的**。
     ///
     /// 四路独立证据都指向 `0.0`：
     /// ①实现 `bank_impl/core.rs:39-43`：`norm_a == 0.0 || norm_b == 0.0` ⇒ 直接返回
@@ -312,7 +312,7 @@ mod tests {
         let a = vec![0.0, 0.0];
         let b = vec![0.0, 0.0];
         let sim = ReasoningBank::cosine_similarity(&a, &b);
-        // 零向量 ⇒ 0.0（见上方四条证据）。⛔ 勿再改回 1.0。
+        // 零向量 ⇒ 0.0（见上方四条证据）。勿再改回 1.0。
         assert!((sim - 0.0).abs() < 1e-10);
     }
 
@@ -365,7 +365,7 @@ mod tests {
         let id = bank.memories()[0].id.clone();
         assert!(bank.index_memory(&id).is_ok());
         let traverse = bank.hypergraph_traverse(&id, 1);
-        // ⚠️ 2026-10-05 修重言式断言：旧版唯一断言
+        // 2026-10-05 修重言式断言：旧版唯一断言
         // `assert!(traverse.is_empty() || !traverse.is_empty())` **恒真**。
         // 钉住真实语义：`traverse` 返回从 `id` 出发 depth=1 可达的节点 id
         // （`bank_impl/persist.rs:126-129`：图未启用才返回空Vec）。

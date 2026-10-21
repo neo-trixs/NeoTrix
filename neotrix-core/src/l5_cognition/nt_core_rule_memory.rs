@@ -24,8 +24,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// rule namespace — KB kv_store 中的规则记忆命名空间 (单一事实源)。
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const NS_RULE: &str = "rule";
 /// 默认超向量维度 (存储经济性与区分度平衡)。
 pub const HV_DIM: usize = 512;

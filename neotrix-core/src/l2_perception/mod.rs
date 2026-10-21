@@ -3,7 +3,7 @@ pub use crate::l1_action::nt_core_llm;
 
 /// L2 → L0 error conversions (moved from l0_substrate to respect L0 ← L2 direction)
 ///
-/// ⚠️ 本文件此前**从未被编译**：`error_conversions.rs` 躺在
+/// 本文件此前**从未被编译**：`error_conversions.rs` 躺在
 /// `l2_perception/` 下却没有任何 `mod.rs` 声明它（L1/L3/L5/L6 四层都有
 /// 各自的 `error_conversions` 且都已声明，唯独 L2 漏了）。
 /// ⇒ 三个 `From<…> for NeoTrixError` impl 全部未生效：

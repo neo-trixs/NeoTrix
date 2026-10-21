@@ -118,9 +118,9 @@ pub fn fire_routine(
 
 /// sweep 一次：取出到期例行逐个 fire，返回 `(fired, disabled_now)` 明细。
 /// engine 失败（spawn 不起等）记一次失败，不中断后续例行。
-/// ⚠️ **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
+/// **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
 /// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
-/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「⛔ 不要逐轮装载」的理由）。
+/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「不要逐轮装载」的理由）。
 pub fn sweep_routines(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -165,8 +165,8 @@ pub fn routine_actor(name: &str) -> String {
 // - **健康对账**（DSH「丢进程即回退 Stopped」）：引擎起不来要**说出来**并连续计数，
 //   不是静默空转。
 //
-// ⛔ 决策：本仓**不引入 cron 表达式**（无 cron 依赖，`interval_secs` 足够，与既有
-// 「不取 cron」同律）；⛔ 单机单 owner，不做多租户。
+// 决策：本仓**不引入 cron 表达式**（无 cron 依赖，`interval_secs` 足够，与既有
+// 「不取 cron」同律）；单机单 owner，不做多租户。
 
 /// 守护循环的兜底轮询间隔秒（下限 15min，与例行地板同值；不允许更密）。
 pub const DAEMON_MIN_POLL_SECS: i64 = MIN_INTERVAL_SECS;
@@ -194,7 +194,7 @@ pub enum DaemonHealth {
 }
 
 /// 自有实例守卫：pidfile 存在且进程活着 ⇒ 拒绝第二个 daemon。
-/// ⛔ 不复用 DSH 的 `has_owned_process`（那是宿主进程树探测），我方只需
+/// 不复用 DSH 的 `has_owned_process`（那是宿主进程树探测），我方只需
 /// 「本机是否已有 daemon 在跑」这一个判据。
 pub struct DaemonGuard {
     path: std::path::PathBuf,
@@ -271,7 +271,7 @@ fn process_alive(pid: i32) -> bool {
 
 /// 守护循环状态（只有健康计数 ⇒ 显式传，不藏进大对象）。
 ///
-/// ⛔ **为什么不做成「带方法的守护循环对象」**：`check_tool_entrypoints.py` 的调用边
+/// **为什么不做成「带方法的守护循环对象」**：`check_tool_entrypoints.py` 的调用边
 /// 正则排除接收者前缀调用（`self.tick(..)` / `daemon.run_forever(..)` 不可见），
 /// 于是方法链上的跑轮点**反向链为空** ⇒ 门必报「找不到装载点」。本仓既有跑轮面
 /// （`fire_routine` / `sweep_routines`）全是自由函数，正是这条规约的由来。
@@ -294,9 +294,9 @@ pub fn routine_daemon_tick(
     let fired = sweep_routines(store, config, engine, now)?;
     let names: Vec<String> = fired.iter().map(|(n, _, _)| n.clone()).collect();
     // 健康对账：只有「本轮真有到期例行且全部 Done」才算健康 ⇒ 清零。
-    // ⛔ 空闲轮（due=0）**不清零** —— 否则「没到期」会把引擎故障永久掩盖成 Ok
+    // 空闲轮（due=0）**不清零** —— 否则「没到期」会把引擎故障永久掩盖成 Ok
     //   （实测踩过：首轮失败后 next_run_at 已推进，后续轮恒空闲 ⇒ fails 恒 0）。
-    // ⛔ 失败轮必增：engine 起不来要被说出来，不是静默空转。
+    // 失败轮必增：engine 起不来要被说出来，不是静默空转。
     let all_ok = fired
         .iter()
         .all(|(_, status, _)| *status == TurnStatus::Done);
@@ -320,12 +320,12 @@ pub fn effective_poll_secs(poll_secs: i64) -> i64 {
     poll_secs.max(DAEMON_MIN_POLL_SECS)
 }
 
-/// ⭐ 常驻循环入口（自由函数）：取得守卫 → 反复 tick → 超过失败上限退出。
+/// 常驻循环入口（自由函数）：取得守卫 → 反复 tick → 超过失败上限退出。
 ///
-/// ⛔ **调用方义务**：本函数会跑到 `sweep_routines` → `execute_tool`，但不装载插件
+/// **调用方义务**：本函数会跑到 `sweep_routines` → `execute_tool`，但不装载插件
 /// ⇒ 调用方必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`（或 CLI 的
 /// `load_plugins_reporting_gaps`）。理由同 `sweep_routines` 的装载契约文档。
-/// ⛔ 返回前必释放守卫（Drop 亦兜底）。返回值为已跑轮数（只在降级时返回）。
+/// 返回前必释放守卫（Drop 亦兜底）。返回值为已跑轮数（只在降级时返回）。
 pub fn run_routine_daemon(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -406,7 +406,7 @@ mod tests {
         (config, store)
     }
 
-    /// ⭐ **回归钉子：陈旧 pidfile 必须可抢占**。
+    /// **回归钉子：陈旧 pidfile 必须可抢占**。
 ///
 /// 起因（实测）：daemon 被 `SIGTERM`/`SIGKILL` 杀掉时 Rust 的 `Drop` **不执行**
 /// ⇒ pidfile 残留。若「看到 pidfile 就拒」，一个崩溃的守护循环会**永久**挡住
@@ -478,7 +478,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&config.data_dir);
     }
 
-    /// ⭐ **回归钉子**：空闲轮（due=0）**不得**清零失败计数。
+    /// **回归钉子**：空闲轮（due=0）**不得**清零失败计数。
 ///
 /// 起因（实测踩过）：首版把健康判定写成 `if due == 0 || all_ok { fails = 0 }`，
 /// 于是「例行刚失败、next_run_at 已推进」之后所有轮都空闲 ⇒ 引擎故障被永久
@@ -510,7 +510,7 @@ fn idle_tick_does_not_clear_failure_count() {
     let t1 = routine_daemon_tick(&store, &config, &FailingEngine, &mut state, 5000).expect("tick");
     assert_eq!(t1.due, 1);
     assert_eq!(state.fails, 1);
-    // 第 2 轮：例行已推进 next_run_at ⇒ 空闲；⛔ 空闲不得把 fails 清零
+    // 第 2 轮：例行已推进 next_run_at ⇒ 空闲；空闲不得把 fails 清零
     let t2 = routine_daemon_tick(&store, &config, &FailingEngine, &mut state, 5000).expect("tick");
     assert_eq!(t2.due, 0, "second tick should be idle");
     assert_eq!(state.fails, 1, "idle tick must not clear the failure count");
@@ -518,7 +518,7 @@ fn idle_tick_does_not_clear_failure_count() {
     let _ = std::fs::remove_dir_all(&config.data_dir);
 }
 
-/// ⭐ 变异钉子：把健康对账的 `all_ok` 恒置 true（去掉降级）⇒ 本测试必须红。
+/// 变异钉子：把健康对账的 `all_ok` 恒置 true（去掉降级）⇒ 本测试必须红。
     #[test]
     fn consecutive_failing_ticks_degrade_health() {
         let (config, store) = cfg_and_store();
@@ -541,7 +541,7 @@ fn idle_tick_does_not_clear_failure_count() {
         let mut state = DaemonState::default();
         for _ in 0..DAEMON_FAIL_LIMIT {
             // 每轮把例行重新置为到期（真守护循环里这是「下一个 interval 到期」）。
-            // ⛔ 若不重置，首轮失败后 next_run_at 已推进，后续轮恒空闲 ⇒ fails 恒 0。
+            // 若不重置，首轮失败后 next_run_at 已推进，后续轮恒空闲 ⇒ fails 恒 0。
             store.remove_routine("boom").expect("remove");
             store
                 .register_routine("boom", 900, "x", "alice", 0)
@@ -552,7 +552,7 @@ fn idle_tick_does_not_clear_failure_count() {
         let _ = std::fs::remove_dir_all(&config.data_dir);
     }
 
-    /// ⭐ 变异钉子：把 `fails >= DAEMON_FAIL_LIMIT` 改成 `false`（永不降级）⇒ 红。
+    /// 变异钉子：把 `fails >= DAEMON_FAIL_LIMIT` 改成 `false`（永不降级）⇒ 红。
     #[test]
     fn health_degrades_exactly_at_limit() {
         let state = DaemonState {

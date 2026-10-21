@@ -32,7 +32,7 @@ pub struct LocalInterface {
     pub mac: Option<String>,
     // nt-unwired-spec: 未接线规格 —— 分析器**填了**这个字段，但全仓**无人读**。
     // D2 切片实测（2026-10-07）：本文件内零读点，所属 struct 也没有界面/契约消费者。
-    // ⛔ B 类（功能没做，不是不要了）⇒ 保留并标注：删掉等于抹掉「局域网设备当前是否在线」这个规格。
+    // B 类（功能没做，不是不要了）⇒ 保留并标注：删掉等于抹掉「局域网设备当前是否在线」这个规格。
     pub is_up: bool,
 }
 
@@ -206,7 +206,7 @@ impl LanRouter {
         let mut interfaces = Vec::new();
 
         // Linux：/sys/class/net 只给**接口名与 MAC**。
-        // ⛔ 2026-10-19 修正：原实现还去读 `<iface>/inet` —— sysfs **没有**这种
+        // 2026-10-19 修正：原实现还去读 `<iface>/inet` —— sysfs **没有**这种
         // IPv4 文件（地址由内核 netlink 持有，不导出到 sysfs），该循环永远为空；
         // 更糟的是 sysfs 命中后 `interfaces` 非空 ⇒ 下方 ifconfig 兜底永不执行，
         // 于是 Linux 上 `available_ips()` 恒空、`rotate_ip()` 恒 None

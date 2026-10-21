@@ -149,7 +149,7 @@ pub struct ChannelHealth {
 /// 长轮询靠**适配器自己的阻塞轮询**（如 telegram 的 `getUpdates` long-poll）
 /// + 上层节拍驱动。
 ///
-/// ⛔ **不是所有平台都能这样轮询。** 企业微信没有服务端拉取 API
+/// **不是所有平台都能这样轮询。** 企业微信没有服务端拉取 API
 ///    （只有回调推送），它的适配器是「回调服务 → 进程内队列 → `poll()` 取走」
 ///    （`nt_channel_wecom::WecomInbox`）。⇒ 加新渠道前**先确认平台有拉取 API**，
 ///    否则 trait 的 `poll(&mut self)` 形状会逼你写一个「永远返回空」的假实现。

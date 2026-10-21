@@ -386,7 +386,7 @@ pub fn precision_gate(results: Vec<SearchResult>, pool_size: usize) -> Vec<Searc
 ///   signals[0] = stale_ratio   1.0=全新, →0.0=陈旧 (decay_factor 语义)
 ///   signals[1] = age_days      节点距上次更新天数
 ///   signals[2] = decay         <0.5 表示超过 1 个半衰期
-///   signals[3] = stale_banner  age > 30 天 → 1.0 (消费方据此显示 ⚠️ stale 横幅)
+///   signals[3] = stale_banner  age > 30 天 → 1.0 (消费方据此显示 stale 横幅)
 /// 检索结果信封从此携带 trust 级别 — agent 知道每个结果是新鲜的还是陈旧的。
 pub fn staleness_signal(results: Vec<SearchResult>) -> Vec<SearchResult> {
     const HALF_LIFE_SECS: i64 = 7 * 24 * 3600; // 7 天

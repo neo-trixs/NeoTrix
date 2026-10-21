@@ -54,7 +54,7 @@ pub trait LlmProvider: Send + Sync {
 ///
 /// 2026-09-29：本地副本已删，改用唯一事实源。
 /// 本处是**计量**（1 token/char 估算）⇒ 用宽口径 `is_cjk_wide`。
-/// ⛔ 勿改用窄口径 `is_cjk_han` —— 那会让假名/谚文/全角被错判为
+/// 勿改用窄口径 `is_cjk_han` —— 那会让假名/谚文/全角被错判为
 /// 「英文 1/4 char」，直接低估 token 数。
 fn is_cjk_char(c: char) -> bool {
     neotrix_types::core::nt_cjk::is_cjk_wide(c)
@@ -71,7 +71,7 @@ fn is_cjk_char(c: char) -> bool {
 /// (P0-7)", 要求 11 个 ASCII 字符 = 2 token (与 tiktoken cl100k 一致);
 /// 向上取整会得 3。非空最小 1 的约定保留, 预算不足时由调用方按需加严。
 ///
-/// ⚠️ 本函数是**估算（estimated 态）**，非 BPE 计数；需要真计数（counted 态）用
+/// 本函数是**估算（estimated 态）**，非 BPE 计数；需要真计数（counted 态）用
 /// [`count_tokens`]（tiktoken cl100k，构建不可用自回退本函数）。两态数值可不同，
 /// 见 [`count_tokens`] 口径警告。
 pub fn estimate_tokens(text: &str) -> usize {
@@ -107,7 +107,7 @@ pub fn count_tokens_precise(text: &str) -> Option<usize> {
 ///
 /// 优先 [`count_tokens_precise`]（counted 态）；仅构建不可用时回退
 /// [`estimate_tokens`]（estimated 态，CJK 启发式）。
-/// ⚠️ 两态数值可不同（长重复串/罕见字符差异最大）——**同一预算断言必须固定口径**，
+/// 两态数值可不同（长重复串/罕见字符差异最大）——**同一预算断言必须固定口径**，
 /// 混用两态比较会让「预算内」判定漂移。热路径（逐行/逐字符循环）保持
 /// `estimate_tokens`；结算/记账点用本函数。
 pub fn count_tokens(text: &str) -> usize {
@@ -122,7 +122,7 @@ fn resolve_token_count(precise: Option<usize>, text: &str) -> usize {
 /// 截断标记 —— 全仓唯一字面源（T1 截断诚实化, 2026-10-19）。
 ///
 /// 识别口径：输出**以本串结尾**（`ends_with`）即发生过截断。
-/// ⛔ 不要拼接/改写本串 —— 识别方依赖精确等值。
+/// 不要拼接/改写本串 —— 识别方依赖精确等值。
 pub const TRUNCATION_MARKER: &str = "…[truncated]";
 
 /// 前缀裁剪：返回 `text` 的最长 char 边界前缀，使其内部计数 < `max_tokens`。
@@ -157,7 +157,7 @@ fn truncate_prefix_at(text: &str, max_tokens: usize) -> &str {
 ///   ④ 退化 `max_tokens <= tokens(标记)` ⇒ 只返回标记本身
 ///   （诚实优先于预算：宁可超预算，不可无标记）。
 ///
-/// ⚠️ token 数为 `estimate_tokens` 的保守估算（非真 tokenizer 计数）；
+/// token 数为 `estimate_tokens` 的保守估算（非真 tokenizer 计数）；
 /// 真计数升级见 TODO `token-accounting-truthfulness`。
 pub fn truncate_preserving(text: &str, max_tokens: usize) -> Cow<'_, str> {
     // 2026-09-27 修复: 原按**字节**切 (`&text[..max_chars]`), 对中文会切在
@@ -184,8 +184,8 @@ pub fn truncate_preserving(text: &str, max_tokens: usize) -> Cow<'_, str> {
 pub struct BudgetResult {
     pub input_tokens: usize,
     pub output_tokens: usize,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub within_budget: bool,
     pub is_cliff: bool,
     pub messages_evicted: usize,
@@ -277,9 +277,9 @@ pub struct ProviderCapabilities {
     // text/vision/audio/function_calling/streaming/context_window）。
     // 而本类型的 `UnifiedProvider::capabilities()` **恒返回 `default()`**
     // ⇒ 即使「接上」，得到的也是全 false 的默认值，与真实能力无关。
-    // ⇒ 正确处置是**重复债**（本类型整体待退役），⛔ **不是**给这两个字段接线 ——
+    // ⇒ 正确处置是**重复债**（本类型整体待退役），**不是**给这两个字段接线 ——
     //    接了等于引入第二个恒假的 capability 来源。
-    // ⚠️ 这正是「同名 ≠ 同一符号」的活样本：按名字看「别处有引用」会判成
+    // 这正是「同名 ≠ 同一符号」的活样本：按名字看「别处有引用」会判成
     //    「消费方已存在」，而引用到的其实是**另一个类型**。
     pub text: bool,
     pub vision: bool,
@@ -307,40 +307,40 @@ pub trait UnifiedProvider: Send + Sync {
 /// Health status (stub)
 #[derive(Debug, Clone, Default)]
 pub struct HealthStatus {
-    /// ⛔⚠️ **伪信号**（审计裁定 2026-10-07，`check-fake-signal` R1 命中）。
+    /// **伪信号**（审计裁定 2026-10-07，`check-fake-signal` R1 命中）。
     ///
     /// **实测证据**：
     ///  1. 本 struct **零外部消费**（`nt_core_llm::HealthStatus` 全仓 0 处引用）；
     ///  2. `healthy: true` 的**唯一**赋值点是 `healthy()` 构造器（L233）
     ///     ⇒ 字面量取值集合 = `{true}`（**没有**任何 `false` 路径）
-    ///     ⇒ ⛔ **不存在**「不健康」这个状态；
+    ///     ⇒ **不存在**「不健康」这个状态；
     ///  3. 唯一调用点 L220 `Box::pin(async { HealthStatus::healthy() })`
-    ///     ⛔ **不检查任何东西**，直接返回「健康」；
+    ///     **不检查任何东西**，直接返回「健康」；
     ///  4. 类型自称 `Health status (stub)` ⇒ 作者已标注它是桩。
     ///
-    /// ⚠️ 后果：任何调用它做健康判断的代码，
+    /// 后果：任何调用它做健康判断的代码，
     ///   得到的**永远是「健康 + OK」** ⇒ 比「没有健康 API」更危险。
     ///
-    /// ⚠️ ⭐ **同名异型 ×13**：全仓至少 **8 个** `HealthStatus` 定义
+    /// **同名异型 ×13**：全仓至少 **8 个** `HealthStatus` 定义
     ///   （`ffi/types.rs`、`nt_core_platform/health.rs`、`runtime_monitor.rs`、
     ///   `healing/self_healing/health_monitor.rs` 等）
     ///   外加 `neotrix-types/shared_types.rs:64` 的**枚举**版本
-    ///   （`Healthy/Degraded/Unhealthy` —— ⭐ **那个才有真正的三态**）。
+    ///   （`Healthy/Degraded/Unhealthy` —— **那个才有真正的三态**）。
     ///   ⇒ 只按名字查找**必然**取到错的那个。
     ///
-    /// ⭐ 正解（需 owner 决策）：
+    /// 正解（需 owner 决策）：
     ///  (a) 让 L220 **真的检查**（它已有 `&self`/provider 列表可查）
     ///      并按结果构造 `healthy: true/false`；
     ///  (b) 或改用 `neotrix-types::shared_types::HealthStatus`（**已有三态**）
-    ///      ⇒ ⛔ 别再定义第 9 个同名类型；
-    ///  (c) ⛔ 或删除本 stub（零消费 ⇒ 删除无破坏）。
-    /// ⛔ 我**不擅自删除**：属公开 API（L1 trait 的一部分）。
+    ///      ⇒ 别再定义第 9 个同名类型；
+    ///  (c) 或删除本 stub（零消费 ⇒ 删除无破坏）。
+    /// 我**不擅自删除**：属公开 API（L1 trait 的一部分）。
     pub healthy: bool,
     pub message: String,
 }
 
 impl HealthStatus {
-    /// ⚠️ 返回**恒定**「健康」⇒ ⛔ 不是检查结果（见字段文档的裁定）
+    /// 返回**恒定**「健康」⇒ 不是检查结果（见字段文档的裁定）
     pub fn healthy() -> Self {
         Self { healthy: true, message: "OK".into() }
     }

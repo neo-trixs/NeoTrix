@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn force_bypasses_threshold() {
-        // ★ 显式 /compact 不受自动阈值限制
+        // 显式 /compact 不受自动阈值限制
         let mut i = input(50, 0.1);
         i.force = true;
         assert!(should_compact(i));

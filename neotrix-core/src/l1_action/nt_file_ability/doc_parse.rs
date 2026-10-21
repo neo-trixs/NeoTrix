@@ -1,4 +1,4 @@
-//! anydoc-based document parsing (P0-1 absorption: firecrawl/anydoc 18.3k★)
+//! anydoc-based document parsing (P0-1 absorption: firecrawl/anydoc 18.3k)
 //! Replaces markitdown + OfficeCLI dual-track with single Rust core.
 //! 14 formats, content-based detection, shared Document model, GFM serializer.
 use anydoc::{Format, to_document};

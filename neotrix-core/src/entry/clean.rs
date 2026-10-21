@@ -153,14 +153,14 @@ fn run_pipeline(args: &[String], base: CleanFlags) -> Result<(), String> {
     // 打印扫描结果
     let mut grand_all = 0u64;
     let mut grand_sel = 0u64;
-    // ⚠️ 2026-10-05 迁移到 nt_term_viz::panel。
+    // 2026-10-05 迁移到 nt_term_viz::panel。
     //
     // 首版缺陷：手画框 + `{:<16}`，而 `cat.title` 与文件路径长度**不可预知**
     // ⇒ 内容宽随数据变化，而顶/底边是**手数横线**（各 52 个 `─`，vis=54）
     // ⇒ 路径一长就冲出框外。实测 `│ TOTAL  all 12  default-selected 3`
     // vis=35，而顶边 vis=54 ⇒ 首屏就已错位 19 列。
     //
-    // ⛔ 必须**先收集再渲染**：首版在 `for cat in &results` 里直接 println，
+    // 必须**先收集再渲染**：首版在 `for cat in &results` 里直接 println，
     //   而 render_panel 需要先知道全部行才能算内容宽 ⇒ 改成两段式。
     let mut lines: Vec<String> = Vec::new();
     for cat in &results {

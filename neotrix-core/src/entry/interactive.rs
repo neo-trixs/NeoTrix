@@ -131,7 +131,7 @@ pub fn run_headless_mode(_cfg: &NeoTrixConfig, profile: &str) {
         let mut orchestrator = neotrix::agent::tool::ToolOrchestrator::default();
         orchestrator.register_native_all(mcp_registry.as_native_tools());
 
-        // ⛔ 外贸知识库**不在此注册**（2026-10-10 实测订正）。
+        // 外贸知识库**不在此注册**（2026-10-10 实测订正）。
         //
         // 曾在这里 `register_native_all(vec![Box::new(TradeKbTool)])`，是**死接线**：
         // 本文件构造的 `orchestrator` 此后**从未被读取**（`set_tool_orchestrator`

@@ -215,7 +215,7 @@ impl DataExfiltrationDetector {
         let raw: Vec<(&str, &str)> = vec![
             ("exfil_curl", r"(?i)(curl|wget)\s+.*https?://"),
             ("exfil_netcat", r"(?i)nc\s+-[elp]\s+"),
-            // ⛔ 原先是 `base64\s+(encode|decode)` —— **`base64(1)` 根本没有
+            // 原先是 `base64\s+(encode|decode)` —— **`base64(1)` 根本没有
             //   `encode`/`decode` 子命令**（那是 Python 的用法）。实测 36 MiB 真实
             //   语料里它的 10 次命中有 9 次是英文散文 `format!("base64 decode failed")`
             //   ⇒ **匹配散文、漏掉它本来要拦的 CLI 形态**。
@@ -308,7 +308,7 @@ impl OutputValidator for OutputLengthValidator {
                     matched: None,
                     confidence: 1.0,
                 }],
-                // ⛔ 原先是 `output[..self.max_length]` —— 按**字节**切。
+                // 原先是 `output[..self.max_length]` —— 按**字节**切。
                 //   多字节字符恰好跨在 `max_length` 边界上就 panic
                 //   （`byte index is not a char boundary`）⇒ 这是一条**活体 panic**：
                 //   任何长度超限的多字节输出都会崩（max_output_length 默认 500_000，
@@ -475,7 +475,7 @@ mod tests {
         assert!(!r.passed);
     }
 
-    /// ⛔ **多字节输出超长截断不得 panic**。
+    /// **多字节输出超长截断不得 panic**。
     ///
     /// 原实现是 `output[..self.max_length]`（按**字节**切）。构造一个
     /// `max_length` 恰好落在某个多字节字符中间的配置 ⇒ 旧实现直接

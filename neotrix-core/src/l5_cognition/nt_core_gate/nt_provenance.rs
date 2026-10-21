@@ -48,7 +48,7 @@
 //! | 注解畸形 / `role=` 为空 / 角色不在 [`ROLES`] | **`not_evaluable`** | `2.5[role=bogus]`、`2.5[role=derived` |
 //! | 角色已声明，**规则要求的字段**缺失**或为空串** | **`block`** | `4.2[role=derived]`（无 `formula=`）与 `4.2[role=derived formula=]` |
 //!
-//! ⛔ 第二行是本模块最容易被读错的一格，务必分清：**协议要求**的字段缺失就是
+//! 第二行是本模块最容易被读错的一格，务必分清：**协议要求**的字段缺失就是
 //! **违规本身**（那正是这条检查存在的理由）；只有**「连规则适不适用都不知道」**
 //! 才是不可判定。
 //!
@@ -59,11 +59,11 @@
 //! **`role=` 的值** —— 那个空了，我们连这条声明归哪道检查管都不知道。
 //! 钉死它的测试：`derived_with_empty_formula_still_blocks`。
 //!
-//! ## ⛔ 已删除的虚构协议：`observed` 的 `witness=`（诚实台账）
+//! ## 已删除的虚构协议：`observed` 的 `witness=`（诚实台账）
 //!
 //! 本模块**第一版**有第三条检查 `ObservedWitnessCheck` 与载荷键
 //! `witness=<claim id>`，要求 `role=observed` 声明一条能被账本解析到的旁证。
-//! ⛔ **`witness=` 在被吸收的上游里不存在，是第一版为了让
+//! **`witness=` 在被吸收的上游里不存在，是第一版为了让
 //! [`RefusalReason::RemainderStillFails`] 在测试里可达而发明的。**
 //! 「造一条规则让 fail-closed 分支可达」＝「为满足测试而造机械」的教科书定义。
 //! 于是：检查、两个检查码（`…witness_absent` / `…witness_unresolved`）与载荷键
@@ -84,7 +84,7 @@
 //! 测试 `an_under_reported_ledger_is_caught_by_the_mandatory_recheck` 钉住它：
 //! **同一段文本、同一道门**，完整解析 ⇒ 可降级发布；少报一条 ⇒ 拒答。
 //!
-//! ### ⛔ 来源二：字节拼接（存在，但**不要**当设计来依赖）
+//! ### 来源二：字节拼接（存在，但**不要**当设计来依赖）
 //!
 //! 直觉上「切掉的声明不会制造新违规」，因为解析器把游标推进到 `cut_span.end`，
 //! 下一条声明只能落在其后 ⇒ 切掉的跨度之间拼不出新声明。**这条论证有洞**：
@@ -92,7 +92,7 @@
 //! `cut_span` 会一路伸到围栏尾（甚至文本尾）⇒ 这两者可以交叠 ⇒ 被围栏声明吃掉
 //! 的那个字节区间，切掉后左右两侧**可能**拼出一条新的声明。
 //!
-//! ⛔ 因此本模块**不**声称「完整解析的路径不会级联」—— 那是个未证明的断言。
+//! 因此本模块**不**声称「完整解析的路径不会级联」—— 那是个未证明的断言。
 //! 唯一**保证**成立的不变式是这条：
 //!
 //! > **凡本层放行的文本，用同一注册表复验必须零阻断。**
@@ -122,7 +122,7 @@
 //! [`Ledger::digest`] 与 [`ReleasedText::digest`] 都**键序无关**
 //! （`sorted_keys` + `field_sorted_keys`）⇒ 声明顺序不改变审计身份。
 //!
-//! ## ⛔ 出处行号的诚实边界
+//! ## 出处行号的诚实边界
 //!
 //! 本仓**没有** `HKUDS/Vibe-Trading` 的检出（2026-10-05 实测 `find` 零命中）。
 //! 上文 `figures.py:36` / `registry.py:1-13` / `release.py:32` / `release.py:515-527`
@@ -506,7 +506,7 @@ impl DeclaredClaim {
 
     /// 稳定标识 = `figure#occurrence`（同一 figure 的第几次出现，从 0 起）。
     ///
-    /// ⚠️ 由**文档位置**决定，与调用方给的 `Vec` 顺序无关 ⇒ 逆序喂进
+    /// 由**文档位置**决定，与调用方给的 `Vec` 顺序无关 ⇒ 逆序喂进
     /// [`Ledger`] 不改变任何 id ⇒ 旁证解析天然顺序无关。
     #[must_use]
     pub fn id(&self) -> String {
@@ -595,7 +595,7 @@ const RELEASE_SCHEMA_V: u8 = 1;
 /// 解析声明。**总函数**：任何输入（含畸形括号、多字节、未闭合围栏）都返回
 /// 一个 `Vec`，不 panic、不 `unwrap`。
 ///
-/// ⛔ 本函数**不读自然语言的词**：它只认 `[role=…]` 这一行**声明协议**。
+/// 本函数**不读自然语言的词**：它只认 `[role=…]` 这一行**声明协议**。
 /// 没跟着 figure 的方括号（`[role=observed]187.40`）**不是**声明 —— 静默跳过，
 /// 因为那不是协议。
 #[must_use]
@@ -731,7 +731,7 @@ fn scan_annotation(text: &str, open: usize) -> Annotation {
                 payload.sort();
                 return Annotation { end: j.saturating_add(1), role_raw, role, payload, complete: true };
             }
-            // ⛔ 零空白处不是 `]` ⇒ 协议破损（也顺手挡住了换行：注解限单行，
+            // 零空白处不是 `]` ⇒ 协议破损（也顺手挡住了换行：注解限单行，
             // 否则 span 会跨行，切割就会吃掉邻行）。
             _ if j == save => return malformed(),
             _ => {}
@@ -750,7 +750,7 @@ fn scan_annotation(text: &str, open: usize) -> Annotation {
         // 整条注解作废 ⇒ 规则退化成 `not_evaluable` ⇒ 「模型把口径写空了」
         // 这件事**永远抓不到** —— 那正是这条检查存在的理由。
         //
-        // ⛔ 唯一不许为空的是 **`role=` 的值**：那个空了，我们连「这条声明属
+        // 唯一不许为空的是 **`role=` 的值**：那个空了，我们连「这条声明属
         // 于哪道检查的管辖范围」都不知道，只能诚实地说不可判定。
         let (v, next) = take_value(b, i);
         payload.push((k, v));
@@ -812,7 +812,7 @@ pub enum IssueSeverity {
 
 /// 一条检查产出的**一行**问题。
 ///
-/// ⛔ `not_evaluable` **不是**失败，也**绝不**算通过：它只说明这道检查此刻
+/// `not_evaluable` **不是**失败，也**绝不**算通过：它只说明这道检查此刻
 /// 没有资格表态。唯一的去向是被 [`Issue::is_blocking`] 排除。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Issue {
@@ -1167,12 +1167,12 @@ impl ProvenanceCheck for CitedSourceCheck {
     }
 }
 
-// ── 内建检查到此为止（⛔ 曾经存在的第三条检查已被删除，见模块头「诚实台账」）──
+// ── 内建检查到此为止（曾经存在的第三条检查已被删除，见模块头「诚实台账」）──
 
 /// 默认注册表（两条声明行）。**新增检查在此追加一行** —— 这是全层唯一需要
 /// 改的地方，且它是**声明**，不是控制流分支。
 ///
-/// ⛔ 这里**曾经**有第三条 `ObservedWitnessCheck`（`witness=` 旁证），已删除：
+/// 这里**曾经**有第三条 `ObservedWitnessCheck`（`witness=` 旁证），已删除：
 /// 那个字段在上游不存在，是为让 fail-closed 分支可达而发明的。**不要**为了「让
 /// 某个分支可达」再加一条 —— 见模块头「什么真正到达 `REMAINDER_STILL_FAILS`」。
 #[must_use]
@@ -1205,7 +1205,7 @@ pub fn validate(ledger: &Ledger<'_>, checks: &[Box<dyn ProvenanceCheck>]) -> Vec
 /// *an issue cannot be cut* / *a flagged figure cannot be located* /
 /// *the text still fails*。
 ///
-/// ⛔ **归并说明（诚实边界）**：中间两条在本层**是同一件事**（切不掉 = 定位不到），
+/// **归并说明（诚实边界）**：中间两条在本层**是同一件事**（切不掉 = 定位不到），
 /// 故合并为一个 [`RefusalReason::IssueNotCuttable`]。**第一条与第三条**在本层
 /// **是两个不同的事实**，别把它们说成一件：上游那条 *a market answer observed no
 /// price* 讲的是**行情本身没报价**，本层无从得知（[`Ledger`] 里没有任何行情句柄）；
@@ -1220,7 +1220,7 @@ pub fn validate(ledger: &Ledger<'_>, checks: &[Box<dyn ProvenanceCheck>]) -> Vec
 /// | [`RefusalReason::IssueNotCuttable`] | 某条被标记的 figure 在当前文本里**定位不到**（跨度越界 / 非字符边界 / 跨度起点不是该 figure） |
 /// | [`RefusalReason::RemainderStillFails`] | 切完用**同一道门**复验，仍有阻断问题 |
 ///
-/// ⛔ 三者都**不携带任何可发布文本**（[`Refusal`] 里压根没有 text 字段）——
+/// 三者都**不携带任何可发布文本**（[`Refusal`] 里压根没有 text 字段）——
 /// 这是 fail-closed 的类型形态，不是注释约定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RefusalReason {
@@ -1274,7 +1274,7 @@ pub const MAX_GROUNDING_REVISIONS: u32 = 2;
 
 /// 有界修订预算。
 ///
-/// ⛔ 本层**永不**修改它：`admit` 只拿 `&RevisionBudget`，唯一的写入口
+/// 本层**永不**修改它：`admit` 只拿 `&RevisionBudget`，唯一的写入口
 /// [`RevisionBudget::consume`] 是 `&mut self`，只有**调用方**（那个跑修订轮、
 /// 手里有工具权限的编排器）能调。这与「修订轮是纯文本、工具被扣住」是同一件事
 /// 的两半：**权限在该层之外，预算的扣减也该在该层之外**。
@@ -1501,7 +1501,7 @@ impl Revision {
     }
 }
 
-/// **拒答**。⛔ **没有任何 text 访问器** —— 终态就是终态。
+/// **拒答**。**没有任何 text 访问器** —— 终态就是终态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     reason: RefusalReason,
@@ -1555,7 +1555,7 @@ pub enum Release {
 
 /// **裁决 —— 变体里直接持有结局载荷**。
 ///
-/// ⛔ 这是需求「**不可能只拿到裁决而拿不到释放文本**」的落地形态：
+/// 这是需求「**不可能只拿到裁决而拿不到释放文本**」的落地形态：
 /// `ReleaseVerdict::Released` 携带的是 `&ReleasedText`，**不是**一个
 /// `bool`。想给上游报「已发布」，就必须把文本一起交出去 —— 上游无法
 /// 拿到一个不含文本的「已发布」。
@@ -1662,29 +1662,29 @@ pub fn admit(
 ///   parse(claims)
 ///        │
 ///        ▼
-///   validate ──无阻断──────────────▶ Released{degraded:false, 原文逐字}
+///   validate ──无阻断──────────────Released{degraded:false, 原文逐字}
 ///        │有阻断
 ///        ▼
-///   budget.remaining() > 0 ? ─是──▶ NeedsRevision{issues, remaining}   ← 调用方 consume()
+///   budget.remaining() > 0 ? ─是──NeedsRevision{issues, remaining}   ← 调用方 consume()
 ///        │否
 ///        ▼
 ///   切掉全部被标记的 figure 跨度
-///        ├─ 定位不到 ────────────▶ Refused{ISSUE_NOT_CUTTABLE}
-///        ├─ 一条不剩 ────────────▶ Refused{ALL_CLAIMS_CUT}
+///        ├─ 定位不到 ────────────Refused{ISSUE_NOT_CUTTABLE}
+///        ├─ 一条不剩 ────────────Refused{ALL_CLAIMS_CUT}
 ///        ▼
 ///   re-parse(cut_text) + validate（**同一道门**）
-///        ├─ 仍有阻断 ────────────▶ Refused{REMAINDER_STILL_FAILS}
+///        ├─ 仍有阻断 ────────────Refused{REMAINDER_STILL_FAILS}
 ///        ▼
 ///   Released{degraded:true, cut_text}
 /// ```
 ///
-/// ⛔ **不允许「干净地」拒答**：`Refused` 里没有文本，所以上游拿不到一段
+/// **不允许「干净地」拒答**：`Refused` 里没有文本，所以上游拿不到一段
 /// 「未经校验的原文」当降级 —— fail-closed 是类型形态。
 ///
-/// ⛔ 切后**必须重新解析**：跨度是**位置**，切一刀之后所有后续跨度都会漂移。
+/// 切后**必须重新解析**：跨度是**位置**，切一刀之后所有后续跨度都会漂移。
 /// 复用旧 `claims` 去切新文本，是本层最容易写出的 LIVE bug。
 ///
-/// ⛔ 顺带：重解析用的是**全量** `parse_declarations(cut_text)`，因此
+/// 顺带：重解析用的是**全量** `parse_declarations(cut_text)`，因此
 /// `REMAINDER_STILL_FAILS` 有一条**设计上的**触发场景：**调用方少报了账本**
 /// （见模块头）。字节拼接**也可能**造成同样的结果 —— 本层**不**声称那不可能。
 #[must_use]
@@ -1734,7 +1734,7 @@ fn degrade(
     issues: &[Issue],
     checks: &[Box<dyn ProvenanceCheck>],
 ) -> Result<ReleasedText, (RefusalReason, String)> {
-    // ── 阶段 1：逐条定位（★ fail-closed 的 ISSUE_NOT_CUTTABLE 在此产生）────
+    // ── 阶段 1：逐条定位（fail-closed 的 ISSUE_NOT_CUTTABLE 在此产生）────
     let mut cut_indices: BTreeSet<usize> = BTreeSet::new();
     let mut ranges: Vec<Span> = Vec::new();
     let mut codes: Vec<String> = Vec::new();
@@ -1781,7 +1781,7 @@ fn degrade(
     }
 
     // ── 阶段 2：切空 ⇒ 无内容可发布（ALL_CLAIMS_CUT）──────────────────────────
-    // ⛔ 说的是**本层自己的动作**（每条声明都被切了），不是「行情没报价」。
+    // 说的是**本层自己的动作**（每条声明都被切了），不是「行情没报价」。
     //    第一版把这个终态叫 `NoPriceObserved`，让读日志的人以为系统去看过行情。
     if cut_indices.len() == claims.len() {
         return Err((
@@ -1797,8 +1797,8 @@ fn degrade(
     // ── 阶段 3：切（与给出的顺序无关 ⇒ 逆序输入同结果）────────────────────
     let cut_text = apply_cuts(text, &ranges);
 
-    // ── 阶段 4：用**同一道门**复验剩余文本（★ 必须**全量**重新解析）────────
-    // ⛔ 这里刻意**不**复用调用方的 `claims`：调用方少报的那条阻断声明，恰好要
+    // ── 阶段 4：用**同一道门**复验剩余文本（必须**全量**重新解析）────────
+    // 这里刻意**不**复用调用方的 `claims`：调用方少报的那条阻断声明，恰好要
     //    在这一步被抓出来 —— 这就是 `REMAINDER_STILL_FAILS` 诚实的触发场景。
     //    钉住它的测试：`an_under_reported_ledger_is_caught_by_the_mandatory_recheck`。
     let rest_claims = parse_declarations(&cut_text);
@@ -1835,7 +1835,7 @@ fn degrade(
 /// 按跨度切文本。**顺序无关**：先排序再合并 ⇒ 调用方给正序、逆序、
 /// 重复跨度都得到同一结果（与 `sorted_keys` 纪律同源）。
 ///
-/// ⛔ **已知的输出质量欠账（本层最弱的一处取舍，刻意留在此处可见）**：
+/// **已知的输出质量欠账（本层最弱的一处取舍，刻意留在此处可见）**：
 /// 切割**精确到字节**，只挖掉 `figure[role=…]`，因此句子里的引导词会留下孤儿：
 /// `bench 9.90[role=cited]` ⇒ 留下 `"bench "`（人读起来像坏掉的散文）。
 /// 正确的做法是**行级切 + 空白塌缩**（整行删掉，并收拢空行）；**本层没做**，
@@ -1895,7 +1895,7 @@ mod tests {
 
     /// 一条**干净**文本：五个角色齐、各角色的载荷齐。
     ///
-    /// ⚠️ 两条 `1437` 是**故意重复**的：id 分别是 `1437#0` / `1437#1`，用来
+    /// 两条 `1437` 是**故意重复**的：id 分别是 `1437#0` / `1437#1`，用来
     /// 验 occurrence 与 [`Ledger::claim_by_id`] 的 id 寻址。
     const CLEAN: &str = "open 187.40[role=observed]\n\
 margin 4.20[role=derived formula=(high-low)/open]\n\
@@ -2193,7 +2193,7 @@ i #42[role=observed]\n\
     /// 第一版这里有一条要求 `witness=` 的检查。删掉它之后，`role=observed`
     /// 在默认注册表下**不产生任何问题行** —— 这不是「漏查」，而是**没有依据**：
     /// 要求一条观测携带旁证，就得先有一个「旁证」协议，而上游没有这个字段。
-    /// ⛔ 别为了「让 `observed` 也被管一管」而凭空发明一个键。
+    /// 别为了「让 `observed` 也被管一管」而凭空发明一个键。
     #[test]
     fn an_observed_claim_is_silent_because_no_rule_was_invented_for_it() {
         for text in [
@@ -2373,7 +2373,7 @@ i #42[role=observed]\n\
                     "少报的那条违规必须在重解析时被抓出来"
                 );
                 assert!(rf.detail().contains("survive the cut"), "{}", rf.detail());
-                // ⛔ 注意 [`Refusal::issues`] 装的是**切之前**（调用方那一轮）
+                // 注意 [`Refusal::issues`] 装的是**切之前**（调用方那一轮）
                 // 的问题行 —— 不是复验抓到的那条。这是一个容易读错的细节，
                 // 故钉死：这里给的是「触发切割」的问题，不是「剩余仍失败」的问题。
                 assert_eq!(rf.issues().len(), 1, "拒答带的是切前的问题行");
@@ -2399,11 +2399,11 @@ i #42[role=observed]\n\
     /// 干净路径第一轮就无阻断；降级路径阶段 4 用同一道门复验过。⇒
     /// 「发出去的文本」与「过了门的文本」不可能分家。
     ///
-    /// ⛔ 这条测试**只断言上面这一条**，**不**预言任何输入给出哪种裁决 —— 包括
+    /// 这条测试**只断言上面这一条**，**不**预言任何输入给出哪种裁决 —— 包括
     /// 最后两条围栏畸形形状：那是模块头说的「跨度交叠」那一类，行为取决于解析器
     /// 的 minutiae，把它钉死等于把一个未证明的事实写成契约。
     ///
-    /// ⛔ **判别力**：将来若有人加一条「切一刀会制造新违规」的检查、或改坏阶段 4
+    /// **判别力**：将来若有人加一条「切一刀会制造新违规」的检查、或改坏阶段 4
     /// 的复验，这条会先红 —— 那正是需要有人停下来想一想的时候（而不是像第一版
     /// 那样，反过来发明一个协议）。
     #[test]
@@ -2633,7 +2633,7 @@ i #42[role=observed]\n\
     /// 不是恒真的仪式 —— 一份**故意坏**的实现（把 id 当成切片下标去取）会随
     /// 输入序翻转，而本实现不会。
     ///
-    /// ⚠️ 这个反例与第一版不同：原来那条是「拿 witness 的 id 当 figure 文本去
+    /// 这个反例与第一版不同：原来那条是「拿 witness 的 id 当 figure 文本去
     /// 匹配」，它依赖已删除的 `witness=` 协议 ⇒ 一并删掉。现在用一个**与任何
     /// 协议无关**的错法：`figure#occurrence` 的形状**看起来**像下标。
     #[test]

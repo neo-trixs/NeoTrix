@@ -9,7 +9,7 @@
 //! - **Temporal scoring**: exponential decay boost for recency (R-P121)
 //! - **Fusion engine**: Reciprocal Rank Fusion with configurable signal weights
 
-// ⚠️ 2026-10-09 实测：**零生产消费者**（详见下方「为何保留」与「接线前置条件」）
+// 2026-10-09 实测：**零生产消费者**（详见下方「为何保留」与「接线前置条件」）
 //
 // 「22 处外部命中」里 12 处是 capability tag 的**字符串字面量**
 // （`nt_capability_bridge.rs:72-74`、`nt_dispatch_routes.rs:35-37` 等），
@@ -24,7 +24,7 @@
 // 2. 与活路径**信号重叠**（两者都有 BM25 + 向量 + RRF）⇒ 不是重复实现，
 //    是**尚未接线的多信号能力**。删掉会丢失 RRF 可配置权重与时间衰减。
 //
-// ## 接线前置条件（⛔ 非重构问题，是需求问题）
+// ## 接线前置条件（非重构问题，是需求问题）
 //
 // 活检索路径在 **`l1_action/nt_core_bank/bank/search.rs:58-86`**
 // （`retrieve_relevant`，已是 3 信号 RRF：bm25 + embedding + Walsh 超图），

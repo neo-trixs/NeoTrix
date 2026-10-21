@@ -66,7 +66,7 @@ elif [ -z "$BASE_VER" ]; then
   echo "     修法：在 $BASE 头注加一行「绑定 gitleaks X.Y.Z」"
   rc=1
 elif [ "$WF_VER" != "$BASE_VER" ]; then
-  # ⚠️ ${} 是必需的：$VAR 紧跟全角标点（，。）时 bash-3.2 的参数展开边界
+  # ${} 是必需的：$VAR 紧跟全角标点（，。）时 bash-3.2 的参数展开边界
   #    会吃掉下一个字节，表现为 `${VAR}` 之外的 unbound variable 报错。
   echo "  ⛔ 版本错配：CI 装 ${WF_VER}，基线按 ${BASE_VER} 生成。"
   echo "     规则集变 ⇒ 基线必重生成；**重生成前必须逐条人工判读新增项**。"

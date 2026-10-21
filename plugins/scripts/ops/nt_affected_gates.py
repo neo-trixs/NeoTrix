@@ -14,7 +14,7 @@
 · `scripts/check-gate-satisfiable.sh` —— 查门本身是否非空/可满足。
 ⇒ **没有任何一处回答「这次改动需要跑哪些门」**，故本脚本不是重复造轮子。
 
-## ⭐ 本脚本刻意包含的一条反身检查（--strict）
+## 本脚本刻意包含的一条反身检查（--strict）
 
 `LESSONS-2026-10-07-open-gate-record-truth.md` L8「绿色≠有效」：
 *一条保证必须同时满足「能被触发 + 被消费为门 + 抑制器不遮视野」*。
@@ -78,7 +78,7 @@ _GATE_INVOKE_RE = re.compile(
 # 每条 = (规则名, glob 列表, 门模板列表)
 #   门模板里的 {pkg} 会被 crate/app 名替换；`cargo:{pkg}` 表示「跑该包的单测」。
 #
-# ⛔ 顺序即优先级：先命中先生效，`--only` 按规则名过滤。
+# 顺序即优先级：先命中先生效，`--only` 按规则名过滤。
 
 GATE_RULES: list[tuple[str, list[str], list[str]]] = [
     # CI 自身变了 —— 一个 workflow 改动可以关掉任意一道门，故全量。

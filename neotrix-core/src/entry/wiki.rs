@@ -14,10 +14,10 @@ use neotrix::l6_meta::nt_auto_orchestrator::AutoOrchestrator;
 
 /// 摘要预览阈值：超过 `PREVIEW_MAX` 个**字符**则取前 `PREVIEW_KEEP` 个加 `...`。
 ///
-/// ⚠️ 原先是「按**字节**判断 + 按字节切」——`r.summary.len() > 80` 配
+/// 原先是「按**字节**判断 + 按字节切」——`r.summary.len() > 80` 配
 /// `&r.summary[..77]`。
 ///
-/// ⛔ **真实 panic**：`WikiSearchResult.summary` 由 `nt_memory_wiki::extract_summary`
+/// **真实 panic**：`WikiSearchResult.summary` 由 `nt_memory_wiki::extract_summary`
 /// 产出（`chars().take(200)`，即最多 200 **字符** / 600 字节），而 `wiki sync` 的
 /// 内容源是 `docs/**/*.md` —— 本仓架构文档正文几乎全是中文。一汉字 3 字节，
 /// 27 个汉字即 81 字节 > 80 ⇒ `&r.summary[..77]` 必落在字符中间，
@@ -27,7 +27,7 @@ const PREVIEW_KEEP: usize = 77;
 
 /// 按**字符**截断到 `max` 个字符（不足 `max` 则原样返回）。
 ///
-/// ⛔ 不能写 `&s[..max]`：`max` 是**字节**偏移，`&str` 按非边界字节切会 panic
+/// 不能写 `&s[..max]`：`max` 是**字节**偏移，`&str` 按非边界字节切会 panic
 /// （`byte index … is not a char boundary`），且 `&str[..]` 本身触发
 /// `clippy::string_slice`（workspace warn 级 + CI `-D warnings`）。
 fn truncate_chars(s: &str, max: usize) -> String {

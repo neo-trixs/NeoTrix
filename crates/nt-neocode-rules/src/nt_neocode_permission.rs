@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn parse_unknown_fails_closed() {
-        // ★ 上游最硬的一条：未知串不得静默落默认
+        // 上游最硬的一条：未知串不得静默落默认
         assert_eq!(Preset::parse(""), None);
         assert_eq!(Preset::parse("ultra"), None);
         assert_eq!(Preset::parse("standard "), Some(Preset::Standard), "空白容忍");
@@ -660,7 +660,7 @@ mod tests {
 
     #[test]
     fn plan_blocks_mutation_regardless_of_approval() {
-        // ★ 计划模式不执行变更 —— 这是预设语义，不是审批语义
+        // 计划模式不执行变更 —— 这是预设语义，不是审批语义
         assert!(!can_act(Risk::Write, Preset::Plan));
         assert!(!can_act(Risk::Execute, Preset::Plan));
         assert!(can_act(Risk::Read, Preset::Plan), "读不受限");
@@ -696,7 +696,7 @@ mod tests {
 
     #[test]
     fn sibling_prefix_trap() {
-        // ★ 裸 starts_with 会误判的经典陷阱：/foo/barbaz 不是 /foo/bar 的子路径
+        // 裸 starts_with 会误判的经典陷阱：/foo/barbaz 不是 /foo/bar 的子路径
         assert!(
             !path_in_workspace("/foo/barbaz/x", "/foo/bar"),
             "string-prefix match must not count as containment"
@@ -754,7 +754,7 @@ mod tests {
 
     #[test]
     fn deny_beats_specific_allow() {
-        // ★ L1：deny 表命中即拒，哪怕 ask/allow 表有更精确的条
+        // L1：deny 表命中即拒，哪怕 ask/allow 表有更精确的条
         // ask 表故意放一条同样命中的规则：顺序反转（ask 先判）即见红
         let policy = Policy {
             deny: &["Bash(git push *)"],
@@ -769,7 +769,7 @@ mod tests {
 
     #[test]
     fn last_match_wins_within_list() {
-        // ★ L2：表内末胜（通配先行、精确后置才成立）
+        // L2：表内末胜（通配先行、精确后置才成立）
         let rules = ["Bash", "Bash(git *)"];
         assert_eq!(last_hit(&rules, &bash("git status")), Some(1));
         // 首胜实现会给出 Some(0) —— 变异探针即改 rposition→position
@@ -807,7 +807,7 @@ mod tests {
 
     #[test]
     fn no_rule_means_fallback_not_deny() {
-        // ★ 三表皆空 ⇒ None（回落 can_act），不是静默拒
+        // 三表皆空 ⇒ None（回落 can_act），不是静默拒
         let policy = Policy {
             deny: &[],
             ask: &[],
@@ -871,7 +871,7 @@ mod tests {
 
     #[test]
     fn auto_preset_is_workspace_write_on_request() {
-        // ★ Auto 预设：工作区内自动，越界/联网才问
+        // Auto 预设：工作区内自动，越界/联网才问
         assert_eq!(
             auto_preset(),
             (Sandbox::WorkspaceWrite, ApprovalPolicy::OnRequest)
@@ -908,7 +908,7 @@ mod tests {
 
     #[test]
     fn external_roots_need_explicit_allow() {
-        // ★ 空名单 ⇒ 工作区外一律禁（默认禁，不是默认放）
+        // 空名单 ⇒ 工作区外一律禁（默认禁，不是默认放）
         let empty: &[&str] = &[];
         assert!(!path_in_allowed_roots("/home/u/projects/x", empty));
         // 显式名单命中 ⇒ 放行（含 root 自身）
@@ -939,7 +939,7 @@ mod tests {
 
     #[test]
     fn gate_exec_preset_floor_first() {
-        // ★ 地基先行：Plan＋allow 仍拒（规则 Allow 永不抬高地基；变异探针：调序即红）
+        // 地基先行：Plan＋allow 仍拒（规则 Allow 永不抬高地基；变异探针：调序即红）
         let cfg = cfg_with(&[], &[], &["Exec(*)"]);
         assert_eq!(
             gate_exec(&cfg, Preset::Plan, "ntcode"),
@@ -974,7 +974,7 @@ mod tests {
 
     #[test]
     fn gate_run_preset_floor_first() {
-        // ★ 地基先行：Plan＋allow 仍拒（与 gate_exec 同律；变异探针：调序即红）
+        // 地基先行：Plan＋allow 仍拒（与 gate_exec 同律；变异探针：调序即红）
         let cfg = cfg_with(&[], &[], &["Run(*)"]);
         assert_eq!(
             gate_run(&cfg, Preset::Plan, "auto"),
@@ -1049,14 +1049,14 @@ mod tests {
 
     #[test]
     fn decide_ask_answer_yes_means_once() {
-        // ★ P0-2：仅 y/yes 放行一次（改默认放行即红；加词即红）。
+        // P0-2：仅 y/yes 放行一次（改默认放行即红；加词即红）。
         for yes in ["y", "Y", "yes", "YES", "  y  ", "Yes"] {
             assert!(decide_ask_answer(yes), "{yes:?}");
         }
         for no in ["", "n", "no", "N", "yess", "yy", "1", "批准", "是"] {
             assert!(!decide_ask_answer(no), "{no:?}");
         }
-        // ★ 近 miss 全拒（变异探针：allow 集加词即红——本表即探针网）。
+        // 近 miss 全拒（变异探针：allow 集加词即红——本表即探针网）。
         for near in ["yeah", "yep", "yes!", "y/n", "aye", "ok"] {
             assert!(!decide_ask_answer(near), "{near:?}");
         }

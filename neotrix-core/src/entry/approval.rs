@@ -237,7 +237,7 @@ fn cmd_policy(args: &[String]) -> Result<(), String> {
 
 /// **写**审批策略到 KB `approval/policy`。
 ///
-/// ⚠️ 2026-10-20 补：此前策略**只有读路径**（`load_policy`）⇒ `save_policy` 只被测试调用
+/// 2026-10-20 补：此前策略**只有读路径**（`load_policy`）⇒ `save_policy` 只被测试调用
 /// ⇒ 生产里 KB 的 `approval/policy` **永远写不进去** ⇒ 「策略源」这一前提只落了**一半**
 /// （读得到、但读到的永远是默认）⇒ **假接线**。本命令补上写路径，并**回读验证**。
 fn cmd_policy_set(args: &[String]) -> Result<(), String> {

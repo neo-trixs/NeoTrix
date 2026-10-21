@@ -333,8 +333,8 @@ pub fn hex_to_u32(hex: &[u8]) -> Option<u32> {
 ///   而原代码传的是 `&pair[0..1]`（1 字节 `'0'`）⇒ 解成 0x30
 ///   ⇒ `0x30<<8 | 0x54` = U+3054 = "〰" + U+5434 = "㔴"。实测正是 `〰㔴`。
 /// 更正：先整体十六进制解码成字节流，再按字节组对。
-///   `0054`     → [0x00,0x54] → U+0054 = "T" ✅
-///   `D83DDE00` → [0xD8,0x3D,0xDE,0x00] → U+D83D U+DE00 = "😀" ✅
+///   `0054`     → [0x00,0x54] → U+0054 = "T"
+///   `D83DDE00` → [0xD8,0x3D,0xDE,0x00] → U+D83D U+DE00 = "😀"
 pub fn hex_to_string(hex: &[u8]) -> Option<String> {
     if hex.is_empty() || !hex.len().is_multiple_of(2) {
         return None;

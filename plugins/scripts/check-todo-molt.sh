@@ -17,7 +17,7 @@
 # 用法: bash plugins/scripts/check-todo-molt.sh [--strict] [--selftest] [--apply] [--file F]
 #   --strict 与默认/--check 同义（违规即 exit 1；供元门 Q2 与 CI 调用）。
 #   --selftest 跑合成夹具（tempdir，不污染工作树），7 类死态必须各自判红。
-#   ⛔ 刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族壳一致）。
+#   刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族壳一致）。
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 exec python3 "$ROOT/plugins/scripts/ops/nt_molt.py" "$@"

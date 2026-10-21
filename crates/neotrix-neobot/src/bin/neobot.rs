@@ -266,7 +266,7 @@ enum Cmd {
         /// Bearer 密钥文件（0600；首行即 token）。R0-1 serve 接线：
         /// 给了就读（缺/空则拒绝启动）；没给走 `$NEOBOT_GATEWAY_AUTH_FILE`；
         /// 都没给 = 不开鉴权（启动日志 WARN 明示，仅回环 dev 用）。
-        /// ⛔ 不设 `--bearer <token>` 明文 flag —— token 进 `ps` 可见。
+        /// 不设 `--bearer <token>` 明文 flag —— token 进 `ps` 可见。
         #[arg(long)]
         auth_file: Option<String>,
     },
@@ -549,7 +549,7 @@ enum RoutineCmd {
 /// 持久委托（durable handoff）子命令：契约 + attempts + 重启恢复。
 #[derive(Debug, Clone, Subcommand)]
 enum HandoffCmd {
-    /// 登记一条委托（⛔ 缺验收标准即拒）.
+    /// 登记一条委托（缺验收标准即拒）.
     Add {
         #[arg(long, default_value = "")] origin_job: String,
         #[arg(long, default_value = "")] task: String,
@@ -572,7 +572,7 @@ enum HandoffCmd {
         /// 缺省 = 未指定：跟随 `NEOBOT_ENGINE` / 灵魂链（与 `run` 同语义）。
         #[arg(long)] engine: Option<String>,
     },
-    /// 显式续做（被中断后人工确认再开一个新 attempt；⛔ 不自动重跑）.
+    /// 显式续做（被中断后人工确认再开一个新 attempt；不自动重跑）.
     FollowUp {
         #[arg(long)] id: String,
     },
@@ -585,7 +585,7 @@ enum HandoffCmd {
 /// 审批队列子命令：待批清单 + 版本绑定裁决。
 #[derive(Debug, Clone, Subcommand)]
 enum ReviewCmd {
-    /// 入队一条待批决策（⛔ version=0 拒：0 = 未发布）.
+    /// 入队一条待批决策（version=0 拒：0 = 未发布）.
     Add {
         #[arg(long)] thread: String,
         #[arg(long)] panel: String,
@@ -617,7 +617,7 @@ enum ReviewCmd {
 /// 会话预算子命令。
 #[derive(Debug, Clone, Subcommand)]
 enum BudgetCmd {
-    /// 设某会话限额（轮次/任务；⛔ 超硬上限拒）.
+    /// 设某会话限额（轮次/任务；超硬上限拒）.
     Set {
         #[arg(long)] convo: String,
         #[arg(long, default_value_t = 200)] max_turns: i64,
@@ -900,7 +900,7 @@ fn real_main() -> Result<(), NtBotError> {
         return cmd_print(&text);
     }
     let Some(cmd) = cli.cmd else {
-        // `arg_required_else_help` 已挡住裸调用；这里是无害兜底（⛔ 不 panic）。
+        // `arg_required_else_help` 已挡住裸调用；这里是无害兜底（不 panic）。
         use clap::CommandFactory as _;
         let mut command = Cli::command();
         let _ = command.print_help();
@@ -1256,13 +1256,13 @@ fn cmd_channel_serve(channel: Option<&str>, interval: Option<i64>) -> Result<(),
     let cfg = load_config()?;
     // 长轮询服务同样要装载：`run_once` 会跑到 `execute_tool`。
     // 装载一次即可（进程级），不为每轮重载 —— 见 `load_plugins_reporting_gaps`
-    // 注释里「⛔ 不逐轮装载」的理由。
+    // 注释里「不逐轮装载」的理由。
     load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     let fixed = interval.map(|secs| secs.max(1));
     println!("neobot channel serve —— Ctrl-C 退出。数据只在 {}", cfg.data_dir.display());
     // 启动刷一次崩溃残留（`mark_outcome_unknown`，A1）。
-    // ⛔ 刻意**不**挂 `open_store()`：`open_store` 在 CLI 里有 50 处调用，
+    // 刻意**不**挂 `open_store()`：`open_store` 在 CLI 里有 50 处调用，
     //    挂那里会让 `task list` 这类纯读命令也触发一次 UPDATE，
     //    「启动一次」的语义就名不副实了。
     // ⓰ best-effort 用 `let _name: usize = …` 形状：既与本文件既有风格一致，
@@ -1744,9 +1744,9 @@ fn resolve_engine(
 /// 启动闸门：**仅**在 `NEOBOT_STRICT=1` 且存在 `Blocking` 级行动项时拦停，
 /// 退出码 2（与普通错误 1 区分）。
 ///
-/// ⛔ 默认**不拦** —— 仓内既有律是「缺口打日志继续，不杀 run」（错误隔离）。
+/// 默认**不拦** —— 仓内既有律是「缺口打日志继续，不杀 run」（错误隔离）。
 ///   strict 是**显式升级**：用户要 CI/生产里 fail-closed 时才开。
-/// ⛔ 只拦 `Blocking`（规格违约 / 状态读不出来），`Advisory`（欠债计数）
+/// 只拦 `Blocking`（规格违约 / 状态读不出来），`Advisory`（欠债计数）
 ///   永不拦 —— 否则门恒红、零信号。
 fn enforce_readiness(actions: &[neotrix_neobot::nt_assembly_audit::ReadinessAction]) {
     if !neotrix_neobot::nt_assembly_audit::strict_enabled() {
@@ -1768,7 +1768,7 @@ fn enforce_readiness(actions: &[neotrix_neobot::nt_assembly_audit::ReadinessActi
 /// （R-P79「接了 ≠ 接入全」）。抽成共用函数是刻意的：接线点散在四处，
 /// 复制粘贴只会让第 5 个入口再漏一次。
 ///
-/// ⛔ 不放进 `run_local_turn_inner`（库函数）逐轮装载：`init` 是 `*all = loaded;`
+/// 不放进 `run_local_turn_inner`（库函数）逐轮装载：`init` 是 `*all = loaded;`
 /// **整表替换**，逐轮调用会把库消费者 `register_one` 的程序化注册静默擦掉
 /// （本仓实测：并行单测里别的用例跑一轮就把探针擦没了 ⇒ 生产链测试假红）。
 fn load_plugins_reporting_gaps(data_dir: &std::path::Path) {
@@ -1788,7 +1788,7 @@ fn load_plugins_reporting_gaps(data_dir: &std::path::Path) {
     // （「nt_mcp_bridge 装载 data_dir/mcp.json 并注册为同名 manifest」）⇒
     // 不接线是**违反规格**，不是产品选择题。
     //
-    // 代价：读配置 + 注册 manifest，⛔ **不做 `tools/list` 握手**（那要 spawn 进程，
+    // 代价：读配置 + 注册 manifest，**不做 `tools/list` 握手**（那要 spawn 进程，
     // 不属于启动路径）⇒ `input_schema` 仍为 `None`，审计会如实报
     // `no_input_schema`：这是**诚实**的「还没取到入参契约」，不是「取不到」。
     match neotrix_neobot::nt_mcp_bridge::init_mcp_bridge(data_dir) {
@@ -1799,7 +1799,7 @@ fn load_plugins_reporting_gaps(data_dir: &std::path::Path) {
     // 单一决策面：四个来源的缺口汇成一行「本轮该做什么」。此前只有 `cmd_run`
     // 打印装配审计，其余入口看不到能力/MCP 缺口（2026-10-12 实测的不一致）。
     //
-    // ⚠️ 位置**必须在 `init_mcp_bridge` 之后**：本函数查的是「配了却没注册」，
+    // 位置**必须在 `init_mcp_bridge` 之后**：本函数查的是「配了却没注册」，
     // 放在注册之前会让每次启动都假报一条（冒烟实测抓到过）。
     let actions = neotrix_neobot::nt_assembly_audit::readiness(data_dir);
     if !actions.is_empty() {
@@ -1828,7 +1828,7 @@ fn cmd_run(
     // 契约缺口与装载失败都**不杀 run**: 打日志继续, 与 nt_surface 错误隔离同律。
     load_plugins_reporting_gaps(&cfg.data_dir);
     // S2 真调用：握手 MCP 工具面（`tools/list`）—— 此前 MCP 工具**不进模型
-    // schema** ⇒ 模型看不见、配了也用不了。⛔ 会 spawn 进程 ⇒ 只在**真正要跑轮**
+    // schema** ⇒ 模型看不见、配了也用不了。会 spawn 进程 ⇒ 只在**真正要跑轮**
     // 的路径上做（不放启动段）；单个 server 失败不挡本轮。
     match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(&cfg.data_dir, 5_000) {
         Ok(n) if n > 0 => eprintln!("neobot: mcp tool schemas primed: {n}"),
@@ -1837,7 +1837,7 @@ fn cmd_run(
     }
     let store = open_store(&cfg)?;
     // 持久委托的重启恢复（2026-10-12）: 上次进程被杀时 claimed-未完成的 attempt
-    // ⇒ 记失败 + 退回排队，⛔ **永不自动重跑**（自动重跑会把「可能已执行一半」的
+    // ⇒ 记失败 + 退回排队，**永不自动重跑**（自动重跑会把「可能已执行一半」的
     // 副作用再执行一遍）。本步只在启动期发生一次，是规则 3 真正生效的地方 ——
     // 不接在启动路径上的恢复规则等于没有规则。
     {
@@ -1851,7 +1851,7 @@ fn cmd_run(
             Err(err) => eprintln!("neobot: handoff recovery failed: {err}"),
         }
     }
-    // 协调者简报（2026-10-12）: 启动期把「该看谁」显式说出来。⛔ 只在有东西时打印，
+    // 协调者简报（2026-10-12）: 启动期把「该看谁」显式说出来。只在有东西时打印，
     // 且 all-clear 也打印一行 —— 「空」与「都好了」必须能分开（nt_attention 判据）。
     {
         let now = chrono::Utc::now().timestamp();
@@ -1867,7 +1867,7 @@ fn cmd_run(
     // NTH-A4 装配审计 (2026-10-12): 启动期一次性报告四维缺口
     // (surfaces / contracts / capabilities / channels)。判据 = 缺口显式化，
     // 不是启动闸门 —— 与上面插件审计同律: 打日志继续, 不杀 run。
-    // ⚠️ 内部会再调一次 `nt_plugins::init`（同目录幂等重载; 此处到本轮首个
+    // 内部会再调一次 `nt_plugins::init`（同目录幂等重载; 此处到本轮首个
     //    register_one 之间无注入，不丢条目），契约注册表按 name upsert 不重复计数。
     let assembly = neotrix_neobot::AssemblyAudit::run(&store, &cfg.data_dir);
     if !assembly.is_complete() {
@@ -1893,7 +1893,7 @@ fn cmd_run(
     };
     // http 判定（旗标赢语义不变）：provider 路径 | 显式 `--engine http` |
     // 空串 + env 层（`NEOBOT_ENGINE=http`，`from_env` 装进 cfg.engine）。
-    // ⛔ 显式 echo/cli 即使 env=http 也不算 —— 否则 banner 谎报流式。
+    // 显式 echo/cli 即使 env=http 也不算 —— 否则 banner 谎报流式。
     let is_http = provider_name.is_some()
         || engine_name.trim() == "http"
         || (engine_name.trim().is_empty() && matches!(cfg.engine, EngineKind::Http { .. }));
@@ -1958,7 +1958,7 @@ fn resolve_run_engine(
             // 空串 = 未显式给 `--engine`：env 层（`NEOBOT_ENGINE`，`from_env` 已装进
             // `cfg.engine`）优先于灵魂/回显缺省链 —— 曾因「空串按 echo 缺省」把 env
             // 整条吞掉（2026-10-19 实测：`NEOBOT_ENGINE=http neobot run` 落 echo|done）。
-            // ⛔ 显式 `--engine echo`（非空）不受影响：仍按原语义走灵魂链。
+            // 显式 `--engine echo`（非空）不受影响：仍按原语义走灵魂链。
             let env_name = if engine_name.trim().is_empty() {
                 env_engine_name(&cfg.engine)
             } else {
@@ -2368,7 +2368,7 @@ fn cmd_audit_prune(days: i64) -> Result<(), NtBotError> {
 /// C4 同路径落 Cancelled）。真正的 Ctrl-C→token 是 R4c 桌面壳的事（前端持有
 /// token）。B2c 的 hyper 掉线守卫在 CLI 面对应物 cancel_task，同源不同触发器。
 ///
-/// ⛔ 流式诚实边界：echo/cli 无真流式（trait 缺省整段一次回调），delta 粒度
+/// 流式诚实边界：echo/cli 无真流式（trait 缺省整段一次回调），delta 粒度
 ///    只对 http 引擎成立（`stream_with_body` 逐 SSE 行）。
 fn cmd_chat(
     text: &str,
@@ -2460,7 +2460,7 @@ fn cmd_trade(cmd: TradeMcpCmd) -> Result<(), NtBotError> {
 ///
 /// 成本门口径（N6.3）：月预算 `NEOBOT_GATEWAY_MONTHLY_BUDGET_USD`，
 /// 缺省 `$100`（`neotrix-gateway::CostGate::default`）。
-/// ⛔ 传 `0` 会变成「无限」——那是**关掉门**而不是调价，故显式拒绝。
+/// 传 `0` 会变成「无限」——那是**关掉门**而不是调价，故显式拒绝。
 #[cfg(feature = "gateway-http")]
 fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
     // R0-1 serve 接线：显式文件优先（缺/空拒绝启动）；没给则 `run_server`
@@ -2525,7 +2525,7 @@ fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
             bearer_token,
             // SIM-68：core `nt_io_web` 贸易 API 基址（`NEOTRIX_TRADE_API_BASE`，
             // 如 `http://127.0.0.1:9090`；未设 ⇒ `/v1/trade/*` 保持 501）。
-            // ⛔ 跨进程 HTTP，不是 crate 依赖 ⇒ 不违反 core→neobot 单向约束。
+            // 跨进程 HTTP，不是 crate 依赖 ⇒ 不违反 core→neobot 单向约束。
             trade_api_base: std::env::var("NEOTRIX_TRADE_API_BASE")
                 .ok()
                 .filter(|s| !s.trim().is_empty()),
@@ -2706,7 +2706,7 @@ fn cmd_quota(snapshot: bool, kind: Option<&str>, json: bool) -> Result<(), NtBot
             money(w.cost_usd)
         );
     }
-    // ⛔ 观察（provider 报告）与预算（人工声明）**分两段打印，绝不合并**。
+    // 观察（provider 报告）与预算（人工声明）**分两段打印，绝不合并**。
     //    合并打印会让读者把 rpm/tpm 读成预算额度 —— 而它们是两类东西：
     //    provider 报的是「这一分钟允许你发多少」，人填的是「这个月愿意花多少」。
     let obs = store.latest_quota_observations()?;
@@ -2788,7 +2788,7 @@ fn cmd_quota(snapshot: bool, kind: Option<&str>, json: bool) -> Result<(), NtBot
 }
 
 /// 生成 shell 补全脚本 —— 与 `neotrix completions` 同律：
-/// 先在内存生成完毕再写 stdout（EPIPE 容错，⛔ 不把 clap_complete 的
+/// 先在内存生成完毕再写 stdout（EPIPE 容错，不把 clap_complete 的
 /// `.expect` panic 甩给 `| head` 场景）；不支持的 shell 显式报错退 1。
 fn cmd_completions(shell: &str) -> Result<(), NtBotError> {
     use clap::CommandFactory as _;
@@ -2852,14 +2852,14 @@ fn cmd_quota_rm(key_env: &str, provider: &str, kind: &str) -> Result<(), NtBotEr
 
 /// N6.1 P1 首片：**只读**探针 —— 抓原始响应头落 `probe_raw`。
 ///
-/// ⛔ 明确不做的事：不解析头、不回填 `quota_limits` 的 `limit_*`。
+/// 明确不做的事：不解析头、不回填 `quota_limits` 的 `limit_*`。
 /// 解析口径须主人确认（TODO N6.1 P1）；在确认前回填会让「人填的」与
 /// 「供应商报的」混为一谈，而 `source` 列正是为了让二者可分。
 fn cmd_quota_probe(key_env: &str, provider: &str, endpoint: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
 
-    // ⛔ 不默认 provider：`NeobotConfig` 里没有 provider 这个概念（provider 是
+    // 不默认 provider：`NeobotConfig` 里没有 provider 这个概念（provider 是
     // neotrix 侧 config.toml 的字段），从别处「借」一个默认值等于猜。
     // 猜错的代价不是报错，而是**探错服务却看起来像真结果**。
     let provider = if provider.trim().is_empty() {
@@ -2872,7 +2872,7 @@ fn cmd_quota_probe(key_env: &str, provider: &str, endpoint: &str) -> Result<(), 
     };
 
     // 端点：优先命令行给的；否则从 providers 表找；再没有就如实拒绝，
-    // ⛔ 绝不硬编码一个猜的地址（猜地址会探错服务并让人误读结果）。
+    // 绝不硬编码一个猜的地址（猜地址会探错服务并让人误读结果）。
     let endpoint = if !endpoint.trim().is_empty() {
         endpoint.to_owned()
     } else {
@@ -2919,7 +2919,7 @@ fn cmd_routine_list() -> Result<(), NtBotError> {
 fn cmd_routine_fire(name: &str, engine_name: Option<&str>) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     // 与 `cmd_routine_sweep` 同理：`fire_routine` 会跑到 `execute_tool`。
-    // ⚠️ 这条入口曾被漏掉（只枚举了 sweep），由 `check_tool_entrypoints.py` 兜住。
+    // 这条入口曾被漏掉（只枚举了 sweep），由 `check_tool_entrypoints.py` 兜住。
     load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     // 2026-10-19 对齐 `run`（R3 的 routine 家族续篇）：未指定 ⇒ "" 进
@@ -2968,13 +2968,13 @@ fn cmd_routine_remove(name: &str) -> Result<(), NtBotError> {
 }
 
 /// 常驻守护循环：取得自有实例守卫后反复 sweep（2026-10-12）。
-/// ⛔ 与 `cmd_routine_sweep` 同理会跑到 `execute_tool` ⇒ 装载点不可省。
+/// 与 `cmd_routine_sweep` 同理会跑到 `execute_tool` ⇒ 装载点不可省。
 fn cmd_routine_daemon(engine_name: Option<&str>, poll_secs: i64) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     // 同 `cmd_routine_fire`：未指定 ⇒ env/灵魂链（2026-10-19 对齐 `run`）。
-    // ⚠️ 解析是**启动期一次**：daemon 起后 env 变化不再生效（与 run 单轮语义有别，已写明）。
+    // 解析是**启动期一次**：daemon 起后 env 变化不再生效（与 run 单轮语义有别，已写明）。
     let engine = resolve_run_engine(&mut cfg, &store, engine_name.unwrap_or(""), None, None)?;
     let poll = neotrix_neobot::effective_poll_secs(poll_secs);
     println!(
@@ -3495,7 +3495,7 @@ fn cmd_convo_list(all: bool) -> Result<(), NtBotError> {
             c.last_active,
             // `muted` 是已持久化、已载入却零读点的字段（nt_store 里的未接线规格）。
             // 先给**显示层**一个读点：让声明过的静音状态在列表里可见。
-            // ⛔ 刻意**不**改行为（静音会话不跑轮）——那是产品决策，不是接线；
+            // 刻意**不**改行为（静音会话不跑轮）——那是产品决策，不是接线；
             //    且在无任何会话被静音时两种口径等价，先做零风险的那个。
             if c.muted { " [静音]" } else { "" },
             if c.pinned { " [置顶]" } else { "" },
@@ -4064,13 +4064,13 @@ fn cmd_provider_preset(name: &str) -> Result<(), NtBotError> {
 
 /// 能力市场上架清单。
 ///
-/// ⛔ 诚实边界：本命令读的是**当前进程内**的注册表。
+/// 诚实边界：本命令读的是**当前进程内**的注册表。
 /// 生产中播种由 `neotrix-core` 的 `BackgroundLoop` 完成，而 neobot 不依赖 core
 /// ⇒ 独立跑本 CLI 时注册表为空是**预期**现象，不是 bug。
 /// 详见 `docs/architecture/B1-CAPABILITY-INVOKE-WIRING-2026-10-06.md`。
 fn cmd_capability_list() -> Result<(), NtBotError> {
     // 与生产同一路径：惰性播种后读注册表（否则 CLI 会显示空，而生产非空）
-    // ⚠️ 分两桶如实报出（2026-10-08）：可派发 / 已登记但本进程无派发器。
+    // 分两桶如实报出（2026-10-08）：可派发 / 已登记但本进程无派发器。
     //    不把后者藏起来 —— 那正是「上架了却调不动」的缺口，必须看得见。
     //    `capability_market_ids()` 是 `nt_http_engine` 的**私有**函数，不可从 CLI 调
     //    ⇒ 走公开的 `dispatchable_ids` / `listed_but_not_dispatchable`。

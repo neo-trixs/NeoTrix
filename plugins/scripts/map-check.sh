@@ -25,15 +25,15 @@
 # ⇒ 保留真正有判别力的部分：**前端调了但 Rust 没有 ⇒ 断链（必修）**，
 #   以及 CLI 子命令存在性。删掉依赖 MAP.md 的两段与相关前置检查。
 #
-# ⚠️ 判别力说明：本门现在只查**断链**（FE 有 / Rust 无）这一类。
+# 判别力说明：本门现在只查**断链**（FE 有 / Rust 无）这一类。
 #   「Rust 有但前端没调」**故意不判红** —— 那是能力未被使用，
 #   属演进指标（照 M-14「演进指标不当阻断」纪律），且
 #   `neobot-check-market.sh` 才是那条链路的权威门。
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# ⭐⭐⭐ 2026-10-09：FE 真源由 `frontend/src` 改为 **`neobot-ui/src`**。
+# 2026-10-09：FE 真源由 `frontend/src` 改为 **`neobot-ui/src`**。
 #
-# ⛔ **改的理由是实测，不是偏好**（这是本门当前最严重的一处失效）：
+# **改的理由是实测，不是偏好**（这是本门当前最严重的一处失效）：
 #   `tauri.conf.json` 自提交 a56b82b0（2026-10-01）起 `frontendDist = "neobot-ui/dist"`
 #   ⇒ `frontend/src` **早已不在交付路径上**，而本门仍在拿它当「前端实调」的真源。
 #   ⇒ 实测本门报 `frontend: 2`（两个命令），而真实自持树调了 **20** 个唯一命令
@@ -65,10 +65,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 # 1) 前端实际调用
 #
-# ⭐⭐⭐ 2026-10-09：本步**不再自己 grep**，改为委托 `nt_api_contract.py`
+# 2026-10-09：本步**不再自己 grep**，改为委托 `nt_api_contract.py`
 #   的注释感知扫描器（`--dump-frontend-cmds`）。
 #
-# ⛔ **为什么必须委托**（本轮实测逐层剥出来的三重缺陷，缺一都不会被发现）：
+# **为什么必须委托**（本轮实测逐层剥出来的三重缺陷，缺一都不会被发现）：
 #   ① **只认双引号**：原式 `invoke(<...>)?\("neobot_..."` ⇒ 自持树实测
 #      单引号 **16** 处 / 双引号 **1** 处 ⇒ 对交付树**只看见 1/17**，
 #      却照常打印 `OK: 无断链` —— 本仓第 4 例「报 PASS 却几乎什么都没查」。
@@ -81,11 +81,11 @@ trap 'rm -rf "$tmp"' EXIT
 #
 # ⇒ 三处的正解都是**换一个结构化扫描器**，而不是继续给正则打补丁。
 #   `nt_api_contract.py:frontend_invocations()` 已经做对了（剥注释 + 字符串感知），
-#   ⭐⭐ **复用它 ⇒ 判据只有一份**，而不是两份实现必然漂。
+#   **复用它 ⇒ 判据只有一份**，而不是两份实现必然漂。
 python3 "$ROOT/scripts/ops/nt_api_contract.py" --dump-frontend-cmds > "$tmp/fe.txt" 2>/dev/null \
   || { echo "MAP-CHECK-ABORT: 前端扫描器不可用（nt_api_contract.py 失败）"; [ "$STRICT" -eq 1 ] && exit 1; exit 0; }
 # 2) Rust 实际命令 —— 同样**委托**注册表宏（`neobot_commands!`），
-#    ⛔ 不再用 `grep "pub fn neobot_"`：那**只认 `neobot_` 前缀**，
+#    不再用 `grep "pub fn neobot_"`：那**只认 `neobot_` 前缀**，
 #    而契约表本就有一批无前缀命令（`quit_app`/`open_external_url`/`read_run_logs`/
 #    `log_frontend`/`write_clipboard_text`…）⇒ 实测会把它们全部误报成 BROKEN_IPC。
 python3 "$ROOT/scripts/ops/nt_api_contract.py" --dump-registered-cmds > "$tmp/rust.txt" 2>/dev/null \

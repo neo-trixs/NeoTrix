@@ -5,7 +5,7 @@
 
   Humanive/cogfree — MIT License, Copyright (c) 2026 Humanive
 
-## ⛔ 诚实结论 (与前两个仓不同, 这里必须说「化为已有」)
+## 诚实结论 (与前两个仓不同, 这里必须说「化为已有」)
 
 cogfree 是 **28 条单句认知提示词** 的分类集合 (6 类: Understand /
 Inspect / Transform / Evaluate / Continue / Execute)。实测其 skill 文件

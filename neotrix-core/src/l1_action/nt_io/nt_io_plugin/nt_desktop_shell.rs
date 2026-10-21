@@ -3,7 +3,7 @@
 //! 吸收源：`https://github.com/egoist/mygo`（MIT，2026-10-13 经
 //! `raw.githubusercontent.com/.../main/LICENSE` 核实：`Copyright (c) 2026 MyGo contributors`）。
 //! 取数方式：零克隆 `webfetch`（README + `app.go`/`ipc.go`/`channel.go`/`plugin.go`/
-//! `modules.go`/`typescript.go`/`docs/README.md` 全文实读），⛔ 未取逐字代码 ——
+//! `modules.go`/`typescript.go`/`docs/README.md` 全文实读），未取逐字代码 ——
 //! mygo 是 Go 仓，本仓是 Rust；落地形态是「把它的**闭合纪律**做成 Rust 类型上的
 //! 不变量」（与 `ABSORPTION-REA-2026-10-11.md` §5 同一熔炼姿势）。
 //!
@@ -351,7 +351,7 @@ impl NtIpcRegistry {
             .unwrap_or_default()
     }
 
-    /// 分发一次调用：未知服务/未知方法/非受信/参数个数，任一即 Err（⛔ 不设默认放行）。
+    /// 分发一次调用：未知服务/未知方法/非受信/参数个数，任一即 Err（不设默认放行）。
     pub fn dispatch(
         &self,
         service: &str,

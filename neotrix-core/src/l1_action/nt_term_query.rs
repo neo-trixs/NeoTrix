@@ -79,7 +79,7 @@ pub struct TermQueryOutcome {
 /// 打开 `/dev/tty`、发四类查询、在 `window_ms` 窗内收回复；拿不到 tty
 /// （无控制终端）⇒ `None`（调用方静默跳过，不视为错误）。
 ///
-/// ⛔ 单测**不得**调用本函数（会写测试跑者的终端）；判定部分已抽为纯函数
+/// 单测**不得**调用本函数（会写测试跑者的终端）；判定部分已抽为纯函数
 /// [`resolve`]，直接测它。
 #[cfg(unix)]
 pub fn probe_term_caps(window_ms: u64) -> Option<TermQueryOutcome> {
@@ -312,7 +312,7 @@ pub fn decode_leftover_keys(bytes: &[u8]) -> (Vec<(KeyCode, KeyModifiers)>, usiz
                 i += 1;
             }
             _ => {
-                // UTF-8 **单字符**解码（⛔ 不得整段吞：后续控制字节要留给
+                // UTF-8 **单字符**解码（不得整段吞：后续控制字节要留给
                 // 各自的臂——整段吞会把 `\r`/`\t`/ESC 变 Char，管道语义错）。
                 match std::str::from_utf8(&bytes[i..]) {
                     Ok(s) => match s.chars().next() {

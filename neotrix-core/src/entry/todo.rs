@@ -20,7 +20,7 @@ pub fn run_todo(args: &[String]) -> Result<(), String> {
             let st = orchestrator.status();
             let ls = &st.lifecycle_stats;
             let rs = &st.routing_stats;
-            // ⚠️ 2026-10-05 迁移到 nt_term_viz::panel。
+            // 2026-10-05 迁移到 nt_term_viz::panel。
             //
             // 首版缺陷：手画框 + 每行硬编码结尾 `│`，
             // 而 `instances:` / `tasks:` / `routes:` 三行**长度各不相同**、

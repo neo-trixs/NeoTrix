@@ -7,8 +7,8 @@
 //! 晶体经 `NtFreePoolAsk` 智能调用（轮转 + 故障转移 + 冷却）。
 //!
 //! ```text
-//! <cli> models ──▶ parse（provider/model 行，免费后缀过滤）──▶ cloud_free 条目
-//!                                                                 ──▶ UnifiedModelPool
+//! <cli> models ──parse（provider/model 行，免费后缀过滤）──cloud_free 条目
+//!                                                                 ──UnifiedModelPool
 //! ```
 //!
 //! # Safety

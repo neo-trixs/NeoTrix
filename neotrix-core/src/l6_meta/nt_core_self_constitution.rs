@@ -592,7 +592,7 @@ impl ConstitutionLoader {
     /// legacy IDs never match the anchored bullet pattern.
     fn extract_nts_clauses(content: &str) -> HashMap<String, DevRule> {
         let mut rules = HashMap::new();
-        // ⚠️ 2026-10-18 修根因（clippy::invalid_regex 暴露）：原实现用 look-ahead
+        // 2026-10-18 修根因（clippy::invalid_regex 暴露）：原实现用 look-ahead
         // `(?=\n\s*(?:[-*]|\||#)|\z)` 划界，而 Rust regex crate 不支持 look-around
         // ⇒ `Regex::new` 恒 Err ⇒ 本函数自引入起**恒返回空表**（NTS 规则静默缺席）。
         // 改为两段扫描：锚定头行 regex + 逐行延续（至下一列表/表格/标题行）。

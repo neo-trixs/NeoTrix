@@ -8,10 +8,10 @@
  * | A | 跨多天的会话 ⇒ **组头出现且带计数** | 分组真的生效 |
  * | B | 组头**默认展开**（三项） | 折叠必须可用但不默认藏内容 |
  * | C | 点组头 ⇒ 该组条目**消失**、其余不受影响 | 折叠是局部的 |
- * | D | 折叠后虚拟化仍成立（渲染行数 « 总行数） | ⛔ 分组+折叠若破坏虚拟化，长列表会退化 |
+ * | D | 折叠后虚拟化仍成立（渲染行数 « 总行数） | 分组+折叠若破坏虚拟化，长列表会退化 |
  * | E | 组头**可键盘操作**且 `aria-expanded` 正确 | 它是 `<button>`，必须有状态语义 |
  *
- * ⛔ **C 必须验「其余不受影响」**：只测「条目变少」的话，
+ * **C 必须验「其余不受影响」**：只测「条目变少」的话，
  *   「全部消失」也能通过 —— 那是折叠做成了「清空」。
  *
  * 退出码：0 = PASS，1 = FAIL。
@@ -23,19 +23,19 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-// ⭐⭐⭐ 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
-// ⭐⭐ 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
-// ⭐⭐ **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ ⭐⭐ CI 里必然加载失败
-// ⭐⭐ ⇒ ⭐⭐⭐ 这 9 道 UI 门在 CI 上等于不存在。
-// ⭐⭐ 另：`neobot-ui` 无 `pnpm-workspace.yaml`，⭐⭐ 故用**具体版本**
-// ⭐⭐ 而非 vendored 那套 `catalog:testing`。⭐⭐ 许可 Apache-2.0（不在 deny 名单）。
+// 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
+// 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
+// **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ CI 里必然加载失败
+// ⇒ 这 9 道 UI 门在 CI 上等于不存在。
+// 另：`neobot-ui` 无 `pnpm-workspace.yaml`，故用**具体版本**
+// 而非 vendored 那套 `catalog:testing`。许可 Apache-2.0（不在 deny 名单）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-convo-groups');
 const PORT = 8851
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
@@ -108,7 +108,7 @@ const snap = () => page.evaluate(() => {
       tag: h.tagName,
     })),
     // 条目数：**总 [data-index] 减去组头**。
-    // ⛔ 我第一版写 `button[data-index]` ⇒ 恒为 0（data-index 在外层 div 上），
+    // 我第一版写 `button[data-index]` ⇒ 恒为 0（data-index 在外层 div 上），
     //    而「0 → 0，减少 0」被我一度当成产品缺陷。真相是**度量写错了**。
     //    ⇒ 又一次「量错对象」：与 f38acb0f §7.2 同一纪律。
     items: sizer ? sizer.querySelectorAll('[data-index]').length - heads.length : 0,
@@ -146,7 +146,7 @@ else {
   console.log(`     aria-expanded：${after.heads.map((h) => `${h.key}=${h.expanded}`).join(' ')}`)
 }
 
-// D：虚拟化**未被分组破坏** —— ⛔ 只在列表够大时才成立。
+// D：虚拟化**未被分组破坏** —— 只在列表够大时才成立。
 // ⓘ 我第一版无条件断言 `rendered < items`，结果 18 行（含 3 组头）在
 //    930px 视口下**本来就该全渲染**（列表太小，无可虚拟化）⇒ 判据本身错了。
 //    这与 `f38acb0f` §7.2「量错对象」同一类。

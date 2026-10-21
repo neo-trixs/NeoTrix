@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/architecture.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/architecture.en.md`
 //! 「Status meters and working activity」一节（CODE-ENFORCED，资产表见该节）。
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |

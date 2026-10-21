@@ -137,7 +137,7 @@ impl DualBrainWorkingMemory {
     pub fn recall_ltm(&self, query: &str, limit: usize) -> Vec<ExperienceAnchor> {
         // 2026-10-03：**碰存储之前**先短路（实测缺陷，非推测）。
         //
-        // ⛔ 改前**无任何空查询短路** ⇒ `recall_ltm("")` 会
+        // 改前**无任何空查询短路** ⇒ `recall_ltm("")` 会
         //    `KnowledgeBase::open(None)` **开整库**，再拿空串去 `search`。
         //    ⇒ 纯浪费，且 **不需要任何策略判断**就能判定它是错的。
         //
@@ -276,7 +276,7 @@ mod ltm_short_circuit_tests {
 
     /// **反向护栏**：改动**不得**把非空查询也短路掉。
     /// 本测试锁住「短路条件是 `q.is_empty() || limit == 0`」这一**精确边界** ——
-    /// ⛔ 若有人把条件写成 `q.len() < 3` 之类（看着像「短查询没意义」），
+    /// 若有人把条件写成 `q.len() < 3` 之类（看着像「短查询没意义」），
     /// 本测试会立刻红（那会**静默丢掉**真实检索）。
     #[test]
     fn 非空查询不因长度被短路() {

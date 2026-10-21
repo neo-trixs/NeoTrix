@@ -11,14 +11,14 @@
 #   （`.../nt_shield_ztnet/protocol/mod.rs`），TODO.md:642 自己都记着
 #   「该状态已于同日被改变」⇒ 注入的「零生产消费者」断言**变成真的**
 #   ⇒ 门正确返回 0。
-#   ⛔ 若照字面结论去「修门」，就是把 bug 引进**正确**的代码（R-SCAN-1）。
+#   若照字面结论去「修门」，就是把 bug 引进**正确**的代码（R-SCAN-1）。
 #
 # ## 病根不是「符号选错」，是「符号会腐化」
 #   任何硬编码的符号都会在某次接线后失效，于是探针周期性假报「假门」，
 #   而人每次都会重新怀疑一遍门。⇒ **改为自选**：按门自己的判据
 #   （唯一 basename + nt_ 前缀 + 有词边界引用）枚举候选，**逐个注入实测**，
 #   取第一个真能让门变红且被门点名的符号。
-#   ⛔ 若一个候选都试不红 ⇒ 那时门**确实**可疑了 ⇒ PROBE_FAIL 硬失败。
+#   若一个候选都试不红 ⇒ 那时门**确实**可疑了 ⇒ PROBE_FAIL 硬失败。
 #      「找不到候选」与「门是假门」被刻意混成同一个失败，因为二者在
 #      「本探针无法证明门可信」这件事上等价（宁缺勿错，本仓门纪律）。
 set -uo pipefail
@@ -30,11 +30,11 @@ T="TODO.yml"
 
 [ -f "$T.probe.bak" ] || cp "$T" "$T.probe.bak"
 # 起始校验和：用于末尾比对「还原是否逐字节一致」。
-# ⛔⛔ 不能用 `git diff --quiet` 当判据 —— 那是问「相对 HEAD 有没有 diff」，
+# 不能用 `git diff --quiet` 当判据 —— 那是问「相对 HEAD 有没有 diff」，
 #    本轮实测：TODO.yml 有本窗口自己的 3 处正当订正注释，探针立刻假失败 rc=1。
 #    ⇒ 分不清「我的改动」与「探针残留」，正是本仓反复吃的那类错。
 SUM0=$(shasum -a 256 "$T" | cut -d' ' -f1)
-# ⛔ 必须用 cp 不用 mv：mv 会**消耗** .bak，第二次 restore 就失败
+# 必须用 cp 不用 mv：mv 会**消耗** .bak，第二次 restore 就失败
 #    （实测第一轮选符号 + 第二轮正式断言共调 2 次 ⇒ 残留 2 行进 TODO.yml）
 restore() { cp "$T.probe.bak" "$T"; }
 cleanup() { restore; rm -f "$T.probe.tmp" "$T.probe.bak"; }
@@ -44,7 +44,7 @@ trap cleanup EXIT
 # 判据与门一致：basename 唯一（同名文件会让门无法定位消费者 ⇒ 门会跳过）、
 # nt_ 前缀且够长（避免 ring/text 这类子串污染）、有其他 .rs 的词边界引用。
 #
-# ⛔⛔ **不能用 `mapfile`**：macOS 自带 bash 是 **3.2**（实测 `mapfile: command
+# **不能用 `mapfile`**：macOS 自带 bash 是 **3.2**（实测 `mapfile: command
 #    not found` + `set -u` 下 `CANDS: unbound variable` 连环炸）。
 #    本仓 scripts/probes/_lib.sh 早就记着「bash 3.2 的已知怪癖」⇒ 同一坑。
 #    改用 `while read` + `+=`，3.2 可用。

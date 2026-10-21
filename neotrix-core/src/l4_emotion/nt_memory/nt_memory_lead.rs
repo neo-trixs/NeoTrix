@@ -275,7 +275,7 @@ impl LeadManager {
 
     pub(crate) fn _needs_follow_up(&self) -> Vec<&Lead> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        // ⚠️ 2026-10-05：按 `id` 升序规范化。`leads` 是 `HashMap` ⇒ 原先返回顺序随
+        // 2026-10-05：按 `id` 升序规范化。`leads` 是 `HashMap` ⇒ 原先返回顺序随
         // 进程漂移；调用方若「取第一条」或按序输出，结果就不可复现。
         let mut out: Vec<&Lead> = self.leads.values().filter(|l|
             l.stage != LeadStage::ClosedWon && l.stage != LeadStage::ClosedLost
@@ -287,7 +287,7 @@ impl LeadManager {
 
     pub fn get_lead(&self, id: &str) -> Option<&Lead> { self.leads.get(id) }
     pub(crate) fn _list_leads(&self) -> Vec<&Lead> {
-        // ⚠️ 同上：按 `id` 升序规范化（原为哈希序）。
+        // 同上：按 `id` 升序规范化（原为哈希序）。
         let mut out: Vec<&Lead> = self.leads.values().collect();
         out.sort_by(|a, b| a.id.cmp(&b.id));
         out
@@ -329,7 +329,7 @@ impl DataStore for LeadManager {
     }
 
     fn query(&self, query: &str, limit: usize) -> Result<Vec<QueryResult>, CapabilityError> {
-        // ⚠️ 2026-10-05 修正：原先是 `self.leads.values().filter(..).take(limit)`。
+        // 2026-10-05 修正：原先是 `self.leads.values().filter(..).take(limit)`。
         //
         // `leads: HashMap<String, Lead>` ⇒ 遍历序由随机种子决定 ⇒ **匹配数超过 `limit`
         // 时「返回哪 N 条」跨进程漂移**。这比「tie-break 缺失」严重一档：
@@ -383,7 +383,7 @@ impl LeadRegistry {
                 let b_s = 1.0 - b.health_check().error_rate;
                 a_s.partial_cmp(&b_s)
                     .unwrap_or(std::cmp::Ordering::Equal)
-                    // ⚠️ 2026-10-05 修正：原先**没有**名字兜底 ⇒ `error_rate` 并列时
+                    // 2026-10-05 修正：原先**没有**名字兜底 ⇒ `error_rate` 并列时
                     // 胜者完全取决于 `managers` 的**注册顺序**。`managers` 是 `Vec`
                     // (不是 `HashMap`，故遍历序本身确定)，但注册顺序由调用方决定 ——
                     // 一旦调用方从某个 `HashMap` 派生注册序列，胜者即成哈希序 ⇒
@@ -562,7 +562,7 @@ mod tests {
     /// `limit` 时「哪 N 条」跨进程漂移（不是顺序问题，是**结果集本身不同**），
     /// 且**根本没按 score 排序** ⇒ `limit` 名不符实。
     ///
-    /// ⚠️ 判别力说明（实测约束，非偷懒）：`capture_lead` 的 id 是
+    /// 判别力说明（实测约束，非偷懒）：`capture_lead` 的 id 是
     /// **`lead_{uuid::new_v4()}`** ⇒ 两次构造的 id 天然不同，所以
     /// 「建两个 manager 比对结果」这种测法在此**不成立**。
     /// ⇒ 改用**单次运行即可判定**的不变量：**返回值必须已按 (score 降, id 升) 有序**。

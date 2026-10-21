@@ -47,7 +47,7 @@ else
     fail=1
   else
     # append-only 的真义 = 拒绝也必须留痕。只记成功的账本是自欺。
-    # ⛔ 用 awk 一次算完，不用 `grep -c`：无匹配时 `grep -c` 打印 `0` **且退 1**，
+    # 用 awk 一次算完，不用 `grep -c`：无匹配时 `grep -c` 打印 `0` **且退 1**，
     #   `$(... || echo 0)` 于是得到 `0\n0` ⇒ 算术报 "integer expression expected"
     #   ⇒ 判定被静默跳过、门假绿。（2026-09-29 自测抓到的真 bug）
     read -r pos neg <<<"$(awk -F'\t' '

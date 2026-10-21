@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）README「Keybindings & Mouse」
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）README「Keybindings & Mouse」
 //! 一节 + `docs/architecture.en.md`（CODE-ENFORCED，机制描述经开码可引）。
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -389,8 +389,8 @@ impl InputReassembler {
     }
 
     /// 是否武装。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本方法零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本方法零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    （2026-10-20 F9 零消费普查登记：armed 状态已实现却无人咨询 ⇒ DSH-TUI `--armed` 语义只落了状态、未落消费者）
     pub fn is_armed(&self) -> bool {
         self.armed
@@ -462,12 +462,12 @@ impl InputReassembler {
             }
             CsiShape::Complete { kind, len } => {
                 if self.armed && self.pending.contains(&kind) {
-                    // ★ 证据充分：类型匹配的查询正在等待 ⇒ 认领（序列本体随
+                    // 证据充分：类型匹配的查询正在等待 ⇒ 认领（序列本体随
                     //   裁决交还——消费者需从回复内容里取证据，不只看类型）。
                     let (seq, tail) = self.split_off(len);
                     FeedOutcome::Claimed { kind, seq, tail }
                 } else {
-                    // ★ 证据不足：形状对得上，但没有任何匹配查询在等 ⇒ 不得认领，
+                    // 证据不足：形状对得上，但没有任何匹配查询在等 ⇒ 不得认领，
                     //   当普通按键原样交还（绝不能静默吃掉）。
                     FeedOutcome::Unclaimed {
                         replay: self.take_all(),

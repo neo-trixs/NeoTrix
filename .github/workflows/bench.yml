@@ -42,7 +42,7 @@ jobs:
           cargo --version
 
       # 名单 = 全部 criterion bench（判据：grep -l 'use criterion' benches/*.rs）。
-      # ⛔ 2026-10-18 勘定：旧名单 core_bench / vector_ops / seal_loop / real_tasks /
+      # 2026-10-18 勘定：旧名单 core_bench / vector_ops / seal_loop / real_tasks /
       #    capability_c3 / memory_c3 六个目标已不存在（bench 名漂移 ⇒ 本 job 恒红）；
       #    neotrix_benchmarks 为 libtest harness ⇒ 不接受下方 criterion 参数、
       #    产物也不落 target/criterion，故不收。

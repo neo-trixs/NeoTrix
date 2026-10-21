@@ -1,7 +1,7 @@
 //! L6 元层记忆/超越层组件 — **2026-09-28 完成层归属裁决**。
 //!
 //! 本目录 8 个文件**混装两种职责**，此前在 `.neotrix/layer-map.json` 的
-//! `unresolved` 里挂了 2,048 行「⛔ 待裁决」，现裁决如下（详见该文件 `trees["l6_meta/memory"]`）：
+//! `unresolved` 里挂了 2,048 行「待裁决」，现裁决如下（详见该文件 `trees["l6_meta/memory"]`）：
 //!
 //! **一、4 个超越层组件留在 L6（正确）**
 //! `consonance_orchestrator` / `evolution_harness` / `meta_observer` / `transcendent_loop`

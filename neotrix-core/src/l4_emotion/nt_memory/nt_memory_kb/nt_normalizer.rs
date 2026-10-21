@@ -338,8 +338,8 @@ pub fn compute_quality_score(
 
 // ── Schema 校验 ───────────────────────────────────────────────────
 
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const NODE_TYPES: &[&str] = &[
     "Repository",
     "Resource",

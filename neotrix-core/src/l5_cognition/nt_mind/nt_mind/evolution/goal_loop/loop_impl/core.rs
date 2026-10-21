@@ -29,7 +29,7 @@ fn state_icon(state: &GoalState) -> &str {
 
 /// 按**终端列宽**截断/补齐到 `max` 列，超长时以 `...` 收尾。
 ///
-/// ⚠️ 2026-10-05 修单位混用。原实现三种语义混在一起：
+/// 2026-10-05 修单位混用。原实现三种语义混在一起：
 /// - `s.len() <= max` 判界用的是**字节数**（「中」3 字节）
 /// - `format!("{:width$}")` 填充按**字符数**（Rust 的宽度对齐语义）
 /// - `chars().take(max - 3)` 截断按**字符数**
@@ -39,8 +39,8 @@ fn state_icon(state: &GoalState) -> &str {
 /// `truncate("优化进化目标", 28)` 得 34 列（超 6 列），截断路径超 25 列。
 /// 旧测试（:584 `test_truncate_long_string`）全是 ASCII ⇒ 永远发现不了。
 ///
-/// ✅ 修法：判界与填充一律按 `nt_term_viz::display_width`（`unicode-width` 口径），
-///   借用 sanctioned 原语。⛔ **不**直接换成 `truncate_to`：它收尾用 `…`（1 列），
+/// 修法：判界与填充一律按 `nt_term_viz::display_width`（`unicode-width` 口径），
+///   借用 sanctioned 原语。**不**直接换成 `truncate_to`：它收尾用 `…`（1 列），
 ///   而本函数既有行为是 `...`（3 列），`test_truncate_long_string` 钉住了后者
 ///   ⇒ 换原语会顺带改可见输出。仓规「禁改松断言绕过」⇒ 保留 `...`，只修单位。
 pub fn truncate(s: &str, max: usize) -> String {
@@ -51,7 +51,7 @@ pub fn truncate(s: &str, max: usize) -> String {
         }
         out
     } else {
-        // ⛔ `max < 3` 时 `...` 本身（3 列）就超预算 ⇒ 用 `…`（1 列），
+        // `max < 3` 时 `...` 本身（3 列）就超预算 ⇒ 用 `…`（1 列），
         //   `max == 0` 直接空串。实测（旧实现同样有此错，我的 CJK 断言抓到）：
         //   `truncate("abcdefg", 1)` 返回 3 列。
         if max == 0 {
@@ -70,7 +70,7 @@ pub fn truncate(s: &str, max: usize) -> String {
             out.push(c);
             acc += cw;
         }
-        // ⚠️ 补白必须在 marker **之前**（`e6386797` 修 `display_width` 时放错了位置）。
+        // 补白必须在 marker **之前**（`e6386797` 修 `display_width` 时放错了位置）。
         //
         // 原写法（补白在 marker 之后）在 CJK + max=28 + marker="..." 下实测：
         //   结果 = "让系统自主进化并持续涌现... "  ← 末字符是空格
@@ -78,7 +78,7 @@ pub fn truncate(s: &str, max: usize) -> String {
         // ⇒ 列宽断言过了、以省略号收尾的契约被破坏。
         //   下方测试 `test_truncate_cjk_respects_column_width` 钉的正是后者。
         //
-        // ✅ 先把内容补到「marker 前应有的宽度」，再接 marker ⇒ 收尾恒为 marker。
+        // 先把内容补到「marker 前应有的宽度」，再接 marker ⇒ 收尾恒为 marker。
         //
         // ⓘ 顺带说明：`budget = max - marker_width` = 28-3 = 25（奇数），
         //   CJK 每字 2 列 ⇒ 内容只能填到 24 ⇒ 这 1 列缺口靠补白补齐。
@@ -287,19 +287,19 @@ impl GoalLoop {
         tracker.score_before = score_before;
         tracker.score_current = score_before;
         self.active_goal = Some(tracker);
-        // ⭐ 2026-10-07：返回 `Option<&GoalTracker>` 取代 `.expect(...)`
+        // 2026-10-07：返回 `Option<&GoalTracker>` 取代 `.expect(...)`
         //（`check-unwrap` 4 → 0 的最后一处）。
         //
-        // ⛔ **原实现的真实局限**：函数体里 L289 刚执行
+        // **原实现的真实局限**：函数体里 L289 刚执行
         //    `self.active_goal = Some(tracker)` ⇒ 该 `.expect` **逻辑上恒成立**，
-        //    ⛔ 不是「可能失败」，而是**借用检查器无法表达**
+        //    不是「可能失败」，而是**借用检查器无法表达**
         //    「刚写入的字段可以安全地按引用返回」所致。
         //
-        // ⭐ 正解：返回 `Option`。
+        // 正解：返回 `Option`。
         // - 全部 **13** 处调用方（`headless.rs:642` 生产 + 12 处测试）
         //   **全部忽略返回值**（随后自己读 `gl.active_goal`）⇒ **零破坏**。
         // - 若将来有人想用返回值，编译器会强制他处理 `None`，
-        //   ⛔ 而不是继承一个「恒成立但不可验证」的 `&GoalTracker`。
+        //   而不是继承一个「恒成立但不可验证」的 `&GoalTracker`。
         self.active_goal.as_ref()
     }
 
@@ -642,7 +642,7 @@ mod tests {
 
     #[test]
     fn test_truncate_cjk_respects_column_width() {
-        // ⚠️ 2026-10-05 新增：补上旧测试全是 ASCII 的盲区。
+        // 2026-10-05 新增：补上旧测试全是 ASCII 的盲区。
         //
         // 修复前 `truncate("优化进化目标", 28)` 返回 34 列（预算超 6 列）
         // ⇒ `/goal` 面板的固定宽方框会破格。本仓中文为主，这不是理论问题。
@@ -660,7 +660,7 @@ mod tests {
             "截断路径也必须恰好 28 列"
         );
         assert!(long.ends_with("..."), "沿用既有 `...` 收尾（非 `…`）");
-        // ⛔ 断言口径必须是**列宽**，不是 `len()`（字节）或 `chars().count()`
+        // 断言口径必须是**列宽**，不是 `len()`（字节）或 `chars().count()`
         assert!(
             long.len() > 28,
             "中文按字节必然 > 预算，这正是旧 bug 的形态"
@@ -669,7 +669,7 @@ mod tests {
 
     /// 边界：`max` 小于省略号本身宽度时**不得超预算**。
     ///
-    /// ⚠️ 实测抓到：修复前 `truncate("abcdefg", 1)` 返回 3 列（`...` 本身 3 列）。
+    /// 实测抓到：修复前 `truncate("abcdefg", 1)` 返回 3 列（`...` 本身 3 列）。
     /// 旧实现也有此错，但旧测试全是 ASCII 且 max≥5 ⇒ 永远看不到。
     #[test]
     fn test_truncate_below_marker_width() {

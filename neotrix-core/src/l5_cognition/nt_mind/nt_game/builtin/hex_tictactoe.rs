@@ -310,7 +310,7 @@ First to get 3 in a row wins.
     }
 
     fn phi_contribution(&self) -> Option<f64> {
-        // ⭐ 本局此前**未定义** phi，吃 trait 默认 `0.0` —— 于是上层
+        // 本局此前**未定义** phi，吃 trait 默认 `0.0` —— 于是上层
         // `phi_avg` 恒 0 却看不出是「缺口」还是「真值」（实测）。
         // 这里给出与**已有状态**自洽的定义：棋盘上 hexagram 的多样性比例
         //（`hexagrams` 是本局本就持有的数据，不引入新状态）。

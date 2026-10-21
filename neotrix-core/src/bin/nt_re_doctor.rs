@@ -82,7 +82,7 @@ fn main() {
     let reg = ReRegistry::with_defaults();
 
     // ── 摘要模式：解析 jadx 输出目录（adapter 的生产消费者，R-P79）──
-    // ⛔ 与 --target/--verdict 互斥：摘要回答的是"反编译出了什么"，
+    // 与 --target/--verdict 互斥：摘要回答的是"反编译出了什么"，
     //    结论模式回答的是"能不能分析"，混在一起输出不可机读。
     if let Some(dir) = summarize {
         if target.is_some() || verdict_only {

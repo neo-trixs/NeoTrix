@@ -134,9 +134,9 @@ impl fmt::Display for BlastRisk {
 /// | 套 | 取值 | 强制者 |
 /// |---|---|---|
 /// | 目录层（正典） | `l0_substrate`…`l6_meta`（7） | `check-layer-deps.sh` |
-/// | 域 | `NT-CORE`…`NT-REPAIR`（11） | ⛔ 无门 |
-/// | 能力高度 | `l0primitive`…`l8autonomic`（11） | ⛔ 无门 |
-/// | **本枚举（曾为 ArchLayer）** | `L0Core`…`L9Transcendent`（10） | ⛔ 无门，且**目录名全不存在** |
+/// | 域 | `NT-CORE`…`NT-REPAIR`（11） | 无门 |
+/// | 能力高度 | `l0primitive`…`l8autonomic`（11） | 无门 |
+/// | **本枚举（曾为 ArchLayer）** | `L0Core`…`L9Transcendent`（10） | 无门，且**目录名全不存在** |
 ///
 /// 旧枚举的 10 个名字（`l0_core`/`l1_body`/`l2_world`/`l3_memory`/
 /// `l4_cognition`/`l5_prm`/`l6_self`/`l7_capability`/`l8_seal`/
@@ -146,9 +146,9 @@ impl fmt::Display for BlastRisk {
 ///
 /// ⇒ 旧枚举的 3 个多余变体（`L7Capability`/`L8Seal`/`L9Transcendent`，
 /// 对应目录不存在）+ 2 个错语义映射，在本轮**一并消除**。
-/// ⛔ 保留的**不是**旧词汇，而是**目录层真名** —— 这才叫归一。
+/// 保留的**不是**旧词汇，而是**目录层真名** —— 这才叫归一。
 ///
-/// ⛔ **仍未归一的（有意）**：域轴（11）与能力高度轴（11）**不在本轮范围**。
+/// **仍未归一的（有意）**：域轴（11）与能力高度轴（11）**不在本轮范围**。
 /// 它们描述的是「能力属哪一支」与「能力有多高」，与「代码在第几层」**正交**
 /// （实测 255/255 可解析节点里只有 13 格偏离对角 ⇒ 那是一条穿了两个名字的轴）。
 /// 强行塞进层枚举会让一个枚举同时表达三件事。⇒ 归一属 roadmap T0-4 后续。
@@ -175,8 +175,8 @@ pub enum ArchLayer {
 impl ArchLayer {
     /// 目录层真名 ⇄ 枚举的映射表 —— **归一的唯一定义处**。
     ///
-    /// ⛔ 其他地方（`detect_import_layer`、`from_path`、将来的规则注册表）
-    /// **必须引用本表**，⛔ 不得各写一份字符串匹配 —— 那正是"四套词汇"的成因。
+    /// 其他地方（`detect_import_layer`、`from_path`、将来的规则注册表）
+    /// **必须引用本表**，不得各写一份字符串匹配 —— 那正是"四套词汇"的成因。
     pub const REAL_DIRS: &'static [(&'static str, ArchLayer)] = &[
         ("l0_substrate", ArchLayer::L0Substrate),
         ("l1_action", ArchLayer::L1Action),
@@ -205,7 +205,7 @@ impl ArchLayer {
 
     /// 判定一个源文件属于哪一层 —— **归一后的实现**。
     ///
-    /// ⛔ 旧实现有两处缺陷（均已实测）：
+    /// 旧实现有两处缺陷（均已实测）：
     /// 1. 只认 10 个**本仓不存在**的目录名 ⇒ 可分类文件 = 0
     ///    （配合 `check_architecture_layer_depth` 跳过目录 ⇒ 该检查结构上不可能失败）。
     /// 2. `p.contains("/core/")` 会被 `nt_core_*` 模块路径里的 `/core/` 子串误抓。
@@ -304,7 +304,7 @@ impl Default for SelfReviewConfig {
 
 // ─── moved: mod.rs:211-232 SelfReviewGate struct+Default ───
 pub struct SelfReviewGate {
-    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_review_runner.rs:97` 的**生产**代码在读它
+    /// **已接线**（2026-10-12 复核撤标）：`nt_review_runner.rs:97` 的**生产**代码在读它
     ///    —— `if self.strict_mode { … }`，且该行位于 `impl SelfReviewGate`(86) 内，`self`
     ///    即本类型。候选由 `--audit` + 归因判据给出。
     pub strict_mode: bool,
@@ -352,7 +352,7 @@ mod arch_depth_probe {
 
     /// 裁定 5A 的验收探针：确认 `check_architecture_layer_depth` 真的检到东西了。
     ///
-    /// ⛔ 上一轮（5C）这个检查报「0 violations」而**实际一个文件都没检到** ——
+    /// 上一轮（5C）这个检查报「0 violations」而**实际一个文件都没检到** ——
     /// 那正是本仓最熟的那个病（报 PASS 却结构上不可能失败，LESSONS L8）。
     /// ⇒ 本探针断言的是**可分类文件数 > 0**，而不是「违规数 = 0」
     ///    （后者在门修好之前恰好也是 0，无法区分"检了且干净"与"没检"）。
@@ -377,7 +377,7 @@ mod arch_depth_probe {
             !arch.iter().any(|f| f.message.contains("NOT CHECKED")),
             "arch_depth 不应再报 NOT CHECKED —— from_path 已指向真实层目录"
         );
-        // ⭐ 2026-10-07 追加：**检出数必须落在窄区间内**。
+        // 2026-10-07 追加：**检出数必须落在窄区间内**。
         // 门在修 `from_path` 之后一度报 401，其中 400 是假阳性（判据方向反了
         // + `core::` 子串误判）；修完是 6。⇒ 区间卡住，防止将来再次漂移到
         // "几百处"或"0 处"而无人察觉 —— 两者都是本仓最熟的那个病。

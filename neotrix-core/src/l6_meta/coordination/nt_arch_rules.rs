@@ -12,7 +12,7 @@
 //! 工程后果更具体：规则越多，每条越无法被证伪，整体越不可裁决 ——
 //! 那正是本仓正在治的病（`nt_core_guardian` **零生产消费**（57 个导出符号全仓 0 命中）；
 //! 同一机制 10 份熔断器；同一类型 4 份）。
-//! ⛔ 2026-10-08 订正两处陈旧记录：① 行数 1,567 是 `70d9d928` **之前**的值，现为 **1,593**；
+//! 2026-10-08 订正两处陈旧记录：① 行数 1,567 是 `70d9d928` **之前**的值，现为 **1,593**；
 //!    ② 「自称统一 13 机制」是**修正前**的时态 —— 该模块已自拆穿并列出真机制表
 //!    （`nt_core_guardian/mod.rs:3-33`），零消费才是仍然成立的指控。
 //!
@@ -24,7 +24,7 @@
 //! | **有消费者** | 每条必须点名它服务的**模块或门**；无消费者不得注册 |
 //! | **进豁免基线** | 违反它的既有债必须登记进 `.neotrix/arch-rules-baseline.txt` |
 //!
-//! ⛔ **本模块不做自动架构微调。** 2,465 个已分类文件、13 条已知分层债是
+//! **本模块不做自动架构微调。** 2,465 个已分类文件、13 条已知分层债是
 //! **跨窗口共享的架构决策**；任何自动改动会撞上别窗正在写的文件，
 //! 且产出的改动**没人有资格裁决**（改哪一层是架构判断）。
 //! 本模块只做一件事：**给"该往哪调"提供带对抗评分的排序信号**，人裁决。
@@ -35,16 +35,16 @@ use serde::{Deserialize, Serialize};
 
 /// 一条架构规则的**元数据**（不含判定逻辑 —— 逻辑在各自的门/测试里）。
 ///
-/// ⛔ `falsifiable_by` 为空 ⇒ 无法证伪 ⇒ 不得注册（见 `RuleRegistry::register`）。
+/// `falsifiable_by` 为空 ⇒ 无法证伪 ⇒ 不得注册（见 `RuleRegistry::register`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArchRuleMeta {
     /// 规则 id（稳定，基线文件按它登记）。
     pub id: String,
     /// 人读的一句话。
     pub statement: String,
-    /// ⭐ **什么输入会让这条规则为假**（必填 —— 无判据的规则不可证伪）。
+    /// **什么输入会让这条规则为假**（必填 —— 无判据的规则不可证伪）。
     pub falsifiable_by: String,
-    /// ⭐ **这条规则服务的模块或门**（必填 —— 无消费者的规则是装饰）。
+    /// **这条规则服务的模块或门**（必填 —— 无消费者的规则是装饰）。
     pub serves: Vec<String>,
     /// 规则指向的层（`None` 表示跨层）。
     pub layer: Option<u8>,
@@ -54,7 +54,7 @@ pub struct ArchRuleMeta {
 // 三条准入判定（裁定 ①A 的核心）
 // ============================================================================
 
-/// 准入失败的原因 —— ⛔ **禁止 panic**（本仓铁律），故用 `Result` 而非 `expect`。
+/// 准入失败的原因 —— **禁止 panic**（本仓铁律），故用 `Result` 而非 `expect`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RejectReason {
     /// `falsifiable_by` 为空 ⇒ 不可证伪
@@ -86,7 +86,7 @@ impl std::fmt::Display for RejectReason {
 /// | **R3** 规则三准入 | [`RuleRegistry::register`] 的三条 `RejectReason` | `scripts/check-arch-rules.sh` |
 /// | **R4** 对抗不代替裁决 | [`DebtVerdict::needs_human`]（`score_layer_debt` 恒填充） | `scripts/check-arch-rules.sh` |
 ///
-/// ⛔ 改本文件时**同步** `.neotrix/arch-rules.tsv` —— 门会校验
+/// 改本文件时**同步** `.neotrix/arch-rules.tsv` —— 门会校验
 /// 「每个规则 id 在本文件有实现引用」，反向（改了实现没改表）由
 /// `arch-rules-baseline.txt` 的双向差集抓住。
 #[derive(Debug, Default)]
@@ -101,7 +101,7 @@ impl RuleRegistry {
 
     /// 注册一条规则。**三条准入判定全过才收**（裁定 ①A）。
     ///
-    /// ⛔ 这不是"完备性检查"，是**最低门槛** —— 它拦得住"装饰性规则"，
+    /// 这不是"完备性检查"，是**最低门槛** —— 它拦得住"装饰性规则"，
     /// 拦不住"规则本身写错了"。后者要靠红蓝对抗（见
     /// [`score_layer_debt`]）与人工裁决。
     pub fn register(&mut self, meta: ArchRuleMeta) -> Result<(), RejectReason> {
@@ -175,7 +175,7 @@ pub struct DebtVerdict {
     pub converged_score: f64,
     /// 分歧度（0=蓝队全同意该修，1=完全分歧）
     pub divergence: f64,
-    /// ⭐ 裁决所需的人工判断提示（⛔ 本模块不代做）
+    /// 裁决所需的人工判断提示（本模块不代做）
     pub needs_human: String,
 }
 
@@ -191,7 +191,7 @@ pub struct DebtVerdict {
 /// - 出现在 `#[cfg(test)]` 块内 ⇒ 不影响生产
 /// - 基线已登记 ⇒ 已知并接受，不构成新增债
 ///
-/// ⛔ **不做的事**：不判断"这条债该不该修"。那取决于业务语义与跨窗口协调，
+/// **不做的事**：不判断"这条债该不该修"。那取决于业务语义与跨窗口协调，
 /// 只有人能决定（裁定 ①A 的前提：门给信号，人裁决）。
 pub fn score_layer_debt(debt: &LayerDebt, in_baseline: bool, is_facade_path: bool) -> DebtVerdict {
     let gap = (debt.src_layer as i32 - debt.tgt_layer as i32).abs();
@@ -239,7 +239,7 @@ pub fn score_layer_debt(debt: &LayerDebt, in_baseline: bool, is_facade_path: boo
         (pro.len() as f64 - con.len() as f64).abs() / total
     };
 
-    // ⚠️ 2026-10-07 修正措辞：原三分支只有 `gap >= 4` 与 else，
+    // 2026-10-07 修正措辞：原三分支只有 `gap >= 4` 与 else，
     //    ⇒ 跨 2 层（实测 guard.rs 是 L3→L5，gap=2）被标成「相邻层引用…
     //    优先级最低」，**与它自己的 `跨 2 层` 论据自相矛盾**。
     //    ⇒ 改为按 gap 分四档，每档的措辞与论据一致。
@@ -354,7 +354,7 @@ mod tests {
         assert!(to_l0.converged_score > to_l3.converged_score);
     }
 
-    /// ⭐ facade 通道必须**压低**分数 —— 那是本仓唯一合法的跨层通道。
+    /// facade 通道必须**压低**分数 —— 那是本仓唯一合法的跨层通道。
     #[test]
     fn facade_path_is_penalised() {
         let plain = score_layer_debt(&debt(1, 5), true, false);
@@ -368,7 +368,7 @@ mod tests {
         assert!(facade.needs_human.contains("facade"));
     }
 
-    /// ⭐ 分数与「人裁决」必须并存 —— 门给信号，不代替裁决。
+    /// 分数与「人裁决」必须并存 —— 门给信号，不代替裁决。
     #[test]
     fn verdict_always_names_human_decision() {
         for d in [debt(1, 2), debt(1, 5), debt(0, 6)] {
@@ -378,7 +378,7 @@ mod tests {
         }
     }
 
-    /// 收敛分恒在 [0,1] —— ⛔ 不许溢出（门报告被污染 = 门不可信）。
+    /// 收敛分恒在 [0,1] —— 不许溢出（门报告被污染 = 门不可信）。
     #[test]
     fn score_is_bounded() {
         for src in 0..7u8 {
@@ -408,7 +408,7 @@ use crate::l5_cognition::nt_core_prm::ScoredCriterion;
 
 /// 把一条债转成蓝队/红队各一票 `JudgeOpinion`（接 `deliberate()`）。
 ///
-/// ⭐ **这是「接进门」的关键**：`JudgePanel::deliberate` 是本仓既有的
+/// **这是「接进门」的关键**：`JudgePanel::deliberate` 是本仓既有的
 /// 红蓝对抗入口（`nt_core_gate/nt_panel_debate.rs:608`），此前**只有测试在用**
 /// （`tests.rs:177-239`），零生产消费者 ⇒ 属"已建+已测+未接线"。
 /// 本函数是它的**第一个真实调用点**，且不新建任何平行模块。
@@ -434,7 +434,7 @@ fn to_opinion(side: Side, judge_id: &str, score: f64, argument: String) -> Judge
 
 /// 对一批债跑完整红蓝对抗，产出**按收敛分降序**的裁决建议。
 ///
-/// # ⛔ 本函数不做架构微调（裁定 ①A 的前提）
+/// # 本函数不做架构微调（裁定 ①A 的前提）
 ///
 /// 返回的是 `DebtVerdict` 列表 —— 每条都带 `needs_human`。
 /// 真正的"微调"是改代码，而改跨层依赖是**跨窗口共享的架构决策**：
@@ -467,7 +467,7 @@ pub fn rank_layer_debts(
                 ),
             ];
             let report = deliberate(&opinions);
-            // ⚠️ deliberate 的收敛分是 0-1 的启发式；与结构分加权合并，
+            // deliberate 的收敛分是 0-1 的启发式；与结构分加权合并，
             //    结构分占主导（规则本身是结构事实，对抗分只做微调）。
             v.converged_score =
                 (0.75 * v.converged_score + 0.25 * report.converged_score).clamp(0.0, 1.0);
@@ -500,7 +500,7 @@ mod rank_tests {
         }
     }
 
-    /// ⭐ 排序必须**可复现**：同输入两次调用得同序（否则门不可裁决）。
+    /// 排序必须**可复现**：同输入两次调用得同序（否则门不可裁决）。
     #[test]
     fn rank_is_deterministic() {
         let debts = vec![
@@ -540,7 +540,7 @@ mod rank_tests {
         assert!(r[0].converged_score > r[1].converged_score);
     }
 
-    /// ⭐ 无论怎么排序，每条都必须带人工裁决提示 —— 门不代替裁决。
+    /// 无论怎么排序，每条都必须带人工裁决提示 —— 门不代替裁决。
     #[test]
     fn every_ranked_item_carries_human_prompt() {
         let no_base = |_: &str| false;
@@ -551,7 +551,7 @@ mod rank_tests {
         }
     }
 
-    /// 空输入不 panic（本仓铁律：⛔ 禁 panic）。
+    /// 空输入不 panic（本仓铁律：禁 panic）。
     #[test]
     fn rank_empty_is_ok() {
         let no_base = |_: &str| false;
@@ -566,8 +566,8 @@ mod rank_tests {
 
 /// 解析一行已知违反项（tab 分隔 6 列）。
 ///
-/// ⛔ **不 panic**：解析失败返回 `None`（⛔ 本仓铁律禁 `unwrap`/`expect`）。
-/// ⛔ 忽略空行与 `#` 开头的注释行。
+/// **不 panic**：解析失败返回 `None`（本仓铁律禁 `unwrap`/`expect`）。
+/// 忽略空行与 `#` 开头的注释行。
 pub fn parse_violation_line(line: &str) -> Option<LayerDebt> {
     let t = line.trim();
     if t.is_empty() || t.starts_with('#') {
@@ -594,8 +594,8 @@ pub fn parse_violation_line(line: &str) -> Option<LayerDebt> {
 
 /// 读整份已知违反项清单。
 ///
-/// ⛔ 文件缺失返回空 vec 而非报错 —— 调用方必须**自行判断**空是否合理。
-///   ⭐ 理由：门（`check-arch-rules.sh` 判据⑤）已经保证清单非空；
+/// 文件缺失返回空 vec 而非报错 —— 调用方必须**自行判断**空是否合理。
+///   理由：门（`check-arch-rules.sh` 判据⑤）已经保证清单非空；
 ///   若这里 panic，等于把"门缺失"变成"工具崩溃"，掩盖真因。
 pub fn load_known_violations(path: &str) -> Vec<LayerDebt> {
     let Ok(s) = std::fs::read_to_string(path) else {
@@ -670,7 +670,7 @@ mod io_tests {
         assert_eq!(d.tgt_layer, 6);
     }
 
-    /// ⛔ 注释与空行必须被忽略 —— 否则门文件的头部说明会被当成数据行。
+    /// 注释与空行必须被忽略 —— 否则门文件的头部说明会被当成数据行。
     #[test]
     fn ignores_comments_and_blanks() {
         assert!(parse_violation_line("# 注释：path line src tgt").is_none());
@@ -678,7 +678,7 @@ mod io_tests {
         assert!(parse_violation_line("   \t\t ").is_none());
     }
 
-    /// ⛔ 坏数据返回 None 而非 panic（本仓铁律）。
+    /// 坏数据返回 None 而非 panic（本仓铁律）。
     #[test]
     fn malformed_returns_none_without_panic() {
         assert!(parse_violation_line("a.rs\tnotanumber\t1\t5\tx").is_none());
@@ -692,7 +692,7 @@ mod io_tests {
         assert!(load_known_violations("/nonexistent/never/here.tsv").is_empty());
     }
 
-    /// ⭐ 报告**必须**说明「0 条 ≠ 健康」。
+    /// 报告**必须**说明「0 条 ≠ 健康」。
     #[test]
     fn empty_report_warns_it_is_not_healthy() {
         let r = render_rank_report(&[]);
@@ -702,7 +702,7 @@ mod io_tests {
         );
     }
 
-    /// ⭐ 每条报告项都必须带裁决提示（门给信号，不代裁决）。
+    /// 每条报告项都必须带裁决提示（门给信号，不代裁决）。
     #[test]
     fn report_always_ends_with_adjudication_prompt() {
         let debts = vec![
@@ -715,8 +715,8 @@ mod io_tests {
         assert!(r.contains("不自动改代码"));
     }
 
-    /// ⭐ 端到端：读**真实仓库文件**。
-    /// ⛔ 断言「非空」而非「等于 6」—— 硬编码条数会变成陈旧数字，
+    /// 端到端：读**真实仓库文件**。
+    /// 断言「非空」而非「等于 6」—— 硬编码条数会变成陈旧数字，
     ///    而门（`check-arch-rules.sh` 判据⑤）已保证清单非空。
     #[test]
     fn end_to_end_reads_real_repo_file() {

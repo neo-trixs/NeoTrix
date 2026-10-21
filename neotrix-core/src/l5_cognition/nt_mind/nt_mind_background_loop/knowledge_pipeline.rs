@@ -385,11 +385,11 @@ mod tests {
 ///
 /// # 2026-10-03：**域名规则**改为 host 判定
 ///
-/// ⛔ 原裸 `contains("github.com")` 会把 `https://github.com.evil.net/…`
+/// 原裸 `contains("github.com")` 会把 `https://github.com.evil.net/…`
 ///    判成 [`NodeType::Repository`] 并**持久化进知识库** —— 之后所有
 ///    消费该节点的逻辑都会被误导。
 ///
-/// ⚠️ `contains("paper")` 是**关键词启发式**，刻意保持不变 ——
+/// `contains("paper")` 是**关键词启发式**，刻意保持不变 ——
 ///    收紧它会把 `/papers/123` 从 Paper 改成 Article，
 ///    那是**行为变更**而非修 bug。故 arxiv 走 host 判定、paper 仍 contains。
 ///
@@ -452,14 +452,14 @@ mod classify_node_type_tests {
     fn paper_keyword_heuristic_survives() {
         assert_eq!(classify_node_type("https://x.com/papers/1"), NodeType::Paper);
         assert_eq!(classify_node_type("https://example.org/my-paper"), NodeType::Paper);
-        // ⚠️ 大写 `PAPERS` **不**命中 —— 这是**既有**行为（`contains("paper")`
+        // 大写 `PAPERS` **不**命中 —— 这是**既有**行为（`contains("paper")`
         //    本身大小写敏感），本次未改、也不该在此顺手改（那是独立的行为变更）。
         assert_eq!(classify_node_type("https://x.com/PAPERS/1"), NodeType::Article);
     }
 
     /// 分支顺序语义锁定：arXiv+paper 分支在**最前**，
     /// 故含 `papers` 的 github URL 判 Paper。
-    /// ⚠️ 这是**既有**顺序，本次未改 —— 独立 harness 逐条比对 11 个 URL
+    /// 这是**既有**顺序，本次未改 —— 独立 harness 逐条比对 11 个 URL
     /// 确认：除伪装域名外，分类结果全部不变。
     #[test]
     fn branch_order_is_paper_first() {

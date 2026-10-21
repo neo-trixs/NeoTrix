@@ -62,8 +62,8 @@ pub struct FetchConfig {
     pub max_retries: usize,
     /// 是否遵守 robots.txt。
     ///
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段目前仍无 robots.txt
-    ///    **抓取**读点（`fetch` 不读它）——⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段目前仍无 robots.txt
+    ///    **抓取**读点（`fetch` 不读它）——**不要删**（删掉即销毁规格）。
     ///    已接线的是 `FetchError::RobotsDisallowed`：调用方可**前置**拒绝，
     ///    这让「遵守 robots」在无法抓取 robots.txt 时**失败关闭**而非静默放行。
     pub respect_robots: bool,
@@ -90,7 +90,7 @@ pub enum FetchError {
     /// 所需能力不被当前后端支持（**不静默降级**）。
     Unsupported { capability: &'static str, backend: FetcherBackend },
     /// 调用方声明了 `respect_robots` 且已判定禁止抓取。
-    /// ⛔ 本变体**只在已有 robots 判定结果时**产生；本模块不自行抓取 robots.txt。
+    /// 本变体**只在已有 robots 判定结果时**产生；本模块不自行抓取 robots.txt。
     RobotsDisallowed(String),
     /// 超时。
     Timeout(Duration),
@@ -177,7 +177,7 @@ impl WebFetcher {
     ///
     /// 返回 `Ok(())` 表示「本地规则齐备，可以发请求」。
     ///
-    /// ⚠️ ⛔ **传输层仍未接线**：本函数**不发起 I/O**。
+    /// **传输层仍未接线**：本函数**不发起 I/O**。
     /// 调用方拿到 `Ok` 后必须自己发请求；这里**不是**「已抓到内容」的凭据
     /// （对齐 R-SCAN-3：报告的状态必须与真实状态一致）。
     pub fn preflight(
@@ -194,7 +194,7 @@ impl WebFetcher {
         Ok(())
     }
 
-    /// ⛔ **旧接口已移除**。
+    /// **旧接口已移除**。
     ///
     /// 原实现签名 `async fn fetch(&self, _url) -> Result<String, String>`
     /// 恒返回 `Ok(String::new())`：一个**结构上不可能失败**的函数

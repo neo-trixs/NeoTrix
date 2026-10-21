@@ -27,7 +27,7 @@
 # ⑤ **gitignore 过滤**：`git check-ignore` 判为忽略的项不计入违规
 #    （完整口径见下方 is_git_ignored）—— 但仍单列报告，不隐藏视野。
 #
-# ## ⛔ 为什么不一上来就阻断
+# ## 为什么不一上来就阻断
 #
 # 本仓已有既存违反（`neotrix-core/docs/plans/` 5 个文件正是
 # DOCUMENTATION-MAP:81 明令禁止的形态）。若直接 exit 1 ⇒ **恒红**，
@@ -89,7 +89,7 @@ ALLOW_DIRS="
 .neotrix|状态|layer-map / task-index / capability registry（唯一真源）
 .project-map|状态|codemap 缓存
 .blueprint|状态|manifest
-# ⛔ 2026-09-29 已删 .claude/ —— 1 个 7 月会话残留（71 行），零消费。
+# 2026-09-29 已删 .claude/ —— 1 个 7 月会话残留（71 行），零消费。
 #    曾考虑删 .neotrix-absorb/，实测其 20 条里 2 条尚未入 KB ⇒ 保留。
 .opencode|状态|opencode agent 定义
 .worktrees|运行期|worktree 目录（已 gitignore，允许存在）
@@ -110,14 +110,14 @@ output|运行期|运行期输出目录（部分跟踪文件 output/pixel-dragons
 "
 
 # ── 已知残留（committed 已移除、磁盘仍有 untracked 残留）────────────
-# ⛔ 这些**不是合法目录**，是归档后的磁盘残留。列在此处只为「记账不阻断」——
+# 这些**不是合法目录**，是归档后的磁盘残留。列在此处只为「记账不阻断」——
 # 门仍会报它们（见下方 RESIDUAL 输出），但标为 known ⇒ 不计入新增违规。
 # 处置：确认无消费者后 `rm -rf`（R-DISK-1：它们是生成物/已删源码，删前确认 tracked=0）。
 # 2026-09-29：apps/ 与 src-tauri/ 已移出到
 #   /Users/neo/Downloads/Neo/neotrix-archive/desktop-residual-20260929/
 # （mv 非 rm，58/58 SHA-256 校验一致；含 2,496 行 git 已删的冒烟测试，
 #   详见该目录 README.md 的恢复说明）⇒ 本表当前为空。
-  # ⚠️ 2026-09-30 决策反转：apps/ 已回到 ALLOW_DIRS（见上方），桌面 App 回流本仓。
+  # 2026-09-30 决策反转：apps/ 已回到 ALLOW_DIRS（见上方），桌面 App 回流本仓。
   #   `d5413335` 当初的「移出」裁决被推翻 —— 理由见
   #   `docs/architecture/APPS-DESKTOP-DECISION-2026-09-30.md`。
   #   src-tauri/ 仍在归档区未回流 ⇒ 本表对其保持空。
@@ -131,16 +131,16 @@ RESIDUAL_KNOWN=""
 # ⇒ 把 git 拒绝管辖的目录判成布局违规，语义是错的：账本棘轮会把
 # 「工作区垃圾」永久记成「布局债」（恒红的门比没有门更坏）。
 #
-# ⛔ 口径（为什么不反过来「把 docs/notes/ 记账成债」）：本门约束的是
+# 口径（为什么不反过来「把 docs/notes/ 记账成债」）：本门约束的是
 # **入库物**（DOCUMENTATION-MAP:39「根目录禁止放会话笔记/分析报告」
 # 的真实意图 = 别让评审/PR 里出现这种东西）。`.gitignore` 已经
 # 声明「此处 git 不管」，语义上应由 .gitignore 负责，门不应重复判红。
 #
-# ⚠️ 本门因此**看不见**这一手：「新建根目录 + 同一提交把它写进
+# 本门因此**看不见**这一手：「新建根目录 + 同一提交把它写进
 # .gitignore」⇒ 两者都 git 不管 ⇒ 不报。诚实的说法是：那笔
 # .gitignore 改动是 **tracked 文件**，必进 PR diff 由人眼/评审拦，
 # 本门把该判据交给 git diff，而不是凭空再造一道新门（新依赖）。
-# ⚠️ 反向也一样：tracked 的东西绝不会被本过滤放过 ——
+# 反向也一样：tracked 的东西绝不会被本过滤放过 ——
 # `git check-ignore` 默认**读索引**，已入库路径恒返非 0。实测 2026-10-07：
 # 把 README.md 显式写进 .git/info/exclude 后 `check-ignore README.md`
 # 仍 rc=1 ⇒ 「先入库再 gitignore」骗不过本门（它靠索引而非只看规则）。
@@ -156,11 +156,11 @@ IGN=""   # 被 gitignore 排除的项（单列报告，不隐藏）
 
 # 根目录文件：跟踪的 ∪ 未跟踪但存在的
 #
-# ⭐⭐⭐ 2026-10-07：**dot 文件**现在也在扫描范围内（原盲区已修）。
+# 2026-10-07：**dot 文件**现在也在扫描范围内（原盲区已修）。
 #
 # # 先更正一条我自己写错的注释
 #
-# 本轮之前这里写着「dotfile / dot-directory 完全扫不到」—— ⛔ **后半句是错的**，
+# 本轮之前这里写着「dotfile / dot-directory 完全扫不到」—— **后半句是错的**，
 # 实测（造 `.zzz-probe/`）门**本来就报红**（rc=1）：下方目录循环用的是
 # `for d in */ .*/`，dot 目录一直在扫，且 `ALLOW_DIRS` 早已为它们逐条写了理由。
 # ⓘ ⇒ **真实盲区只有 dot 文件**：旧的文件循环是 `for f in *`，bash 不匹配点开头项
@@ -169,18 +169,18 @@ IGN=""   # 被 gitignore 排除的项（单列报告，不隐藏）
 #
 # # 修法：文件循环一并收集点开头项。
 #
-# ⛔ **刻意不新建第二份「dot 白名单」** —— 那会让白名单分裂成两套口径。
+# **刻意不新建第二份「dot 白名单」** —— 那会让白名单分裂成两套口径。
 #   `ALLOW_FILES` / `ALLOW_DIRS` 本就带「文件名|类别|理由」三段格式，
 #   dot 项在同一个表里判即可（无理由就判违规，这是既有纪律，不新开例外）。
-# ⛔ **不 grandfather 存量**：现存 dot 项**全部**已带理由列入 ALLOW_*，
+# **不 grandfather 存量**：现存 dot 项**全部**已带理由列入 ALLOW_*，
 #   即存量债为零 ⇒ 今后任何 dot 项若不在表里就是**新违规**，直接判红。
-#   ⚠️ 实情记录：判红仍经 `scripts/layout-baseline.txt` 棘轮，即**理论上**
+#   实情记录：判红仍经 `scripts/layout-baseline.txt` 棘轮，即**理论上**
 #   往账本里写一个点项名仍可 grandfather 它。本轮**刻意不去掉这条通路** ——
 #   去掉会让 dot 判据与根项判据走两套退出逻辑，是「兼容性策略」的另一种形式。
 #   ⇒ 正确用法：点项的裁决入口是 ALLOW_FILES/ALLOW_DIRS（带理由），
-#     ⛔ 不要用账本给点项开后门。
+#     不要用账本给点项开后门。
 #
-# ⭐ 点开头项一并收集（原为 `for f in *` ⇒ dot 文件永远看不见，见上方更正）
+# 点开头项一并收集（原为 `for f in *` ⇒ dot 文件永远看不见，见上方更正）
 for f in * .*; do
   [ -f "$f" ] || continue
   # 2026-10-17 修：worktree 里 `.git` 是**文件**（主检出的 .git 是目录 ⇒ 下方目录循环已跳）。
@@ -201,7 +201,7 @@ sort -u "$CUR" -o "$CUR"
 
 # ── 判定 ────────────────────────────────────────────────────────
 is_allowed() {
-  # ⚠️ 统一去尾斜杠：收集端对目录 echo "$d/"，而白名单表里不写斜杠
+  # 统一去尾斜杠：收集端对目录 echo "$d/"，而白名单表里不写斜杠
   local name="${1%/}" list="$2"
   echo "$list" | grep -q "^${name}|"
 }
@@ -253,13 +253,13 @@ if [ -f "$DOCMAP" ]; then
   done
 fi
 
-# ⭐⭐⭐ 2026-10-07 **移除账本棘轮机制** —— 塌缩成单一裁决机制。
+# 2026-10-07 **移除账本棘轮机制** —— 塌缩成单一裁决机制。
 #
 # # 为什么这是「最优解」而不是又一层兼容
 #
 # 本门此前有**两条**根目录裁决路径：
 #   ① ALLOW_FILES / ALLOW_DIRS —— 格式 `名称|类别|理由`，**理由必填**
-#   ② scripts/layout-baseline.txt —— 格式只有**名称**，⛔ **无理由字段**
+#   ② scripts/layout-baseline.txt —— 格式只有**名称**，**无理由字段**
 # ② 就是那条「兼容性策略」：它能用一行无理由的文字把一个根项永久放行。
 # 实测（上一提交记录）：把点项名写进账本 ⇒ rc=0 ⇒ 确认通路真实存在。
 #
@@ -275,12 +275,12 @@ fi
 # 「暂时不想处理」不再是合法理由；但若确有理由，写进 ALLOW_* 并写明，
 # 它会**留在代码评审里**（账本不会），这正是我们要的可见性。
 #
-# ⛔ 保留 `--update-baseline` 已删除：若有人（或旧文档）再用它会直接报错，
+# 保留 `--update-baseline` 已删除：若有人（或旧文档）再用它会直接报错，
 #   而不是静默生成一个空账本造成「以为在记账其实没记」。
 
 N_VIOL=0; [ -n "$VIOL" ] && N_VIOL=$(printf '%s' "$VIOL" | grep -c .)
 
-# ⭐ 单一机制：N_NEW 就是违规总数（无账本可豁免）
+# 单一机制：N_NEW 就是违规总数（无账本可豁免）
 N_NEW=$N_VIOL
 N_DOCS=0; [ -n "$DOCSVIOL" ] && N_DOCS=$(printf '%s' "$DOCSVIOL" | grep -c .)
 N_DOCS_NEW=$N_DOCS

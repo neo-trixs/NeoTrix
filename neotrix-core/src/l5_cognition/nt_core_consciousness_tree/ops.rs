@@ -6,7 +6,7 @@ use super::types::*;
 // 此前此处复制了一份 `CALIB_W_ECE` / `CALIB_MAX_PENALTY`，靠注释「与
 // ffi/consciousness_tree.rs 一致」提醒人工同步 —— 这正是漂移的温床。
 //
-// ⚠️ 但两条路径**从来就不完全一致**，别再把它们当同一件事：
+// 但两条路径**从来就不完全一致**，别再把它们当同一件事：
 // · l0 `apply_metacognitive_calibration`：penalty = w_ece*ece + **w_hce*hce**，
 //   输入含 `ece` 与 `high_conf_error_rate` 两个指标；
 // · 本处（l5）：penalty = **只** w_ece*ece —— 因为该路径的 ece 由

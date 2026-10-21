@@ -1,9 +1,9 @@
 # 基线：`path::fn` = 有声明但**零生产调用方**的注册式扩展 API。
 # 每条都应已定性；有正当理由的请在本行**上方**加 `#` 写明理由。
-# ⭐ 2026-10-03 重算：剥掉整行注释后 50 → 48（3 条是**文档示例**假阳性：
-# ⭐ 同时新增 1 条**刻意的 stub**（下方已写理由）。
-# ⭐ 刻意的 stub：签名返回 `Vec<String>` 且函数体就是 `{ vec![] }`，
-#   上游注释写明「(stub)」⇒ ⛔ 它不是「漏接线」，接线它反而是无意义包装。
+# 2026-10-03 重算：剥掉整行注释后 50 → 48（3 条是**文档示例**假阳性：
+# 同时新增 1 条**刻意的 stub**（下方已写理由）。
+# 刻意的 stub：签名返回 `Vec<String>` 且函数体就是 `{ vec![] }`，
+#   上游注释写明「(stub)」⇒ 它不是「漏接线」，接线它反而是无意义包装。
 neotrix-core/src/l1_action/nt_core_llm/mod.rs::register_llm_self_tests
 crates/nt-core-capability-tree/src/social_access_node.rs::register_social_access_capability
 neotrix-core/src/agent.rs::register_sse_global

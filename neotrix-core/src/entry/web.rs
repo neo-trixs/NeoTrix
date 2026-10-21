@@ -7,7 +7,7 @@
 //! （`rg 'UniversalBrowser' neotrix-core/src/bin crates/*/src/bin` ⇒ 零命中）
 //! ⇒ **能力等于不存在**。
 //!
-//! ⚠️ **凭据边界（重要，请先读）**
+//! **凭据边界（重要，请先读）**
 //! · 本命令**只发匿名请求** —— 不读 Chrome、不导 cookie、不碰本机凭据。
 //! · 因此需要登录的站点（飞书 / Google / Meta 等）**只会拿到登录墙**。
 //!   这是**预期行为**，不是 bug：不该由工具悄悄替你带上你的身份。
@@ -17,7 +17,7 @@
 //! · 若确需带自己的会话，请**自行**把 cookie 放进
 //!   `~/.neotrix/cookies/<id>.json` —— 那是**凭据操作，应由本人执行**。
 //!
-//! ⛔ 历史上这份能力曾被误放到 `neotrix-neobot` 的 CLI：
+//! 历史上这份能力曾被误放到 `neotrix-neobot` 的 CLI：
 //! 该 crate **刻意不依赖 `neotrix-core`**（它按「同版本」镜像依赖而非依赖），
 //! 放进去会**破坏这条架构边界**，且编译直接失败
 //! （`unresolved module or unlinked crate 'neotrix'`）。
@@ -42,7 +42,7 @@ pub fn run_web_fetch(url: &str, quiet: bool) {
         }
     };
 
-    // ⚠️ `fetch` 内部会 `new_page()`，它要求浏览器**已launch**
+    // `fetch` 内部会 `new_page()`，它要求浏览器**已launch**
     //（否则返回 `Err("Browser not launched")` —— 本命令首次实现时实测踩到）。
     // `launch` 取 `&mut self` 且需要 `PlatformConfig` ⇒ 此处必须用 `mut`。
     let mut browser = UniversalBrowser::new();

@@ -89,7 +89,7 @@ impl MultiAgentCoordinator {
     /// Uses capability overlap scoring with load-aware tiebreaking.
     pub fn assign_task(&mut self, task: TaskDescription) -> Option<Assignment> {
         let agents = self.agents.clone();
-        // ⚠️ 2026-10-02：传入 `LoadBalancer` 的**真实负载**作为路由起点，
+        // 2026-10-02：传入 `LoadBalancer` 的**真实负载**作为路由起点，
         // 否则跨批次分配永远看不到 a1 已累积的负载 ⇒ 全部落到先注册者身上。
         let initial = self.current_loads();
         let assignments = TaskRouter::route_with_initial_load(&[task], &agents, &initial);
@@ -110,7 +110,7 @@ impl MultiAgentCoordinator {
     /// Assign multiple tasks, returning all successful assignments
     pub fn assign_tasks(&mut self, tasks: Vec<TaskDescription>) -> Vec<Assignment> {
         let agents = self.agents.clone();
-        // ⚠️ 同上：把真实负载传给路由器（批内均衡之外的**跨批次**均衡）。
+        // 同上：把真实负载传给路由器（批内均衡之外的**跨批次**均衡）。
         let initial = self.current_loads();
         let mut assignments = TaskRouter::route_with_initial_load(&tasks, &agents, &initial);
 
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(assignments.len(), 2);
     }
 
-    /// ⛔ **原断言失败的原因是测试的夹具假设错误，不是产品缺陷**（2026-10-02 查清）。
+    /// **原断言失败的原因是测试的夹具假设错误，不是产品缺陷**（2026-10-02 查清）。
     ///
     /// 探针实测（临时 test + `--nocapture`）：
     /// ```
@@ -279,7 +279,7 @@ mod tests {
     /// 修复前实测（2 个同能力 agent、连续 4 次 `assign_task`）：
     ///     批次0..3 全部分给 a1，a2 负载恒为 0.00
     ///
-    /// ⚠️ 两版踩坑记录（都是**测试设计**问题，不是实现问题）：
+    /// 两版踩坑记录（都是**测试设计**问题，不是实现问题）：
     /// ① 首版在循环**结束后**看负载 —— 但每轮都 `complete_task`
     ///    会把负载减回 0 ⇒ 报 `a1=0 a2=0`。
     /// ② 二版仍在每轮 `complete_task` ⇒ 下一轮开始时两者负载都是 0
@@ -333,7 +333,7 @@ mod tests {
                 "a2" => got_a2 += 1,
                 other => panic!("分配给了未注册的 agent: {other}"),
             }
-            // ⛔ **刻意不** `complete_task` —— 让活跃任务数累积，
+            // **刻意不** `complete_task` —— 让活跃任务数累积，
             //    下一轮的路由才能看到「上一轮给了谁」，跨批次均衡才有意义。
         }
 
@@ -348,7 +348,7 @@ mod tests {
     #[test]
     fn complete_task_updates_load() {
         let mut coord = make_coordinator();
-        // ⛔ 能力必须是 **a1 独有**：`make_coordinator()` 里 coder/researcher
+        // 能力必须是 **a1 独有**：`make_coordinator()` 里 coder/researcher
         // 都带 "code"，原测试用 "code" 会命中平局分支（见上方说明）。
         coord.register_agent("a1", vec!["rust".into()]);
 

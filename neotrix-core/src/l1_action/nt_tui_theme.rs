@@ -15,7 +15,7 @@
 //!
 //! ## 层门约束（改本文件前必读）
 //!
-//! ⛔ 本模块**只允许**两条 import：
+//! 本模块**只允许**两条 import：
 //! - `ratatui::style::{Color, Style}`
 //! - `crate::l1_action::nt_action_facade::NtDemandKind`
 //!
@@ -28,7 +28,7 @@
 //!
 //! # 一色一名
 //!
-//! ⚠️ 收编前实测发现**同色多义**，故命名按**语义**而非按色值：
+//! 收编前实测发现**同色多义**，故命名按**语义**而非按色值：
 //! - `Yellow` 同时表示「进行中」（工作区/spinner）与「选中」（picker）
 //!   ⇒ 拆成 `active()` 与 `selected()` 两个函数，色值相同但语义可分辨。
 //! - `Cyan` 同时表示「元信息」（subtask_id/耗时条）与「状态行」
@@ -105,7 +105,7 @@ pub fn normal() -> Style {
 /// 复核/低置信复核=黄（待审），失败重试=红（失败），矛盾裁决=品红（冲突），
 /// 少数派核查=青（求证），跳过确认=蓝（待定），其他=灰。
 ///
-/// ⛔ 本函数是 `nt_dialogue_tui.rs::demand_style` 的**平移**，色值逐字照搬。
+/// 本函数是 `nt_dialogue_tui.rs::demand_style` 的**平移**，色值逐字照搬。
 /// 该映射被 `nt_dialogue_tui.rs` 的测试钉死（断言各分支 fg），
 /// 改色即改行为，故此处不做任何"统一"式重排。
 pub fn demand(kind: NtDemandKind) -> Style {

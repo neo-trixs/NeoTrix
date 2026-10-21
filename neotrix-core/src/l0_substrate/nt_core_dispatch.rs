@@ -6,8 +6,8 @@
 //!
 //! 机制:
 //! - `Emit`    广播: 所有 handler 收到事件, 互不短路。
-//! - `Independent` 独立: **逐 handler 隔离 panic**（真「独立」，⛔ 不是并发）。
-//!   ⛔ **刻意不 spawn 线程**：L0 是无运行时依赖的同步基元，
+//! - `Independent` 独立: **逐 handler 隔离 panic**（真「独立」，不是并发）。
+//!   **刻意不 spawn 线程**：L0 是无运行时依赖的同步基元，
 //!   每事件 spawn 会把「同步基元」变成「线程工厂」。
 //! - `Serial`  顺序: 首个 handler 返回 `true` (已处理) 即短路 (bail)。
 //! - `Waterfall` 链式中间件: 每个 handler 可调 `next()` 委托给下一环 (around
@@ -38,7 +38,7 @@
 //
 // ## 兼容性
 // `l5_cognition::nt_core_dispatch` 保留为 **`pub use` 再导出**
-// ⇒ ⛔ 不改任何调用方的路径 ⇒ 本 commit 是**纯位置变更**，零行为变化。
+// ⇒ 不改任何调用方的路径 ⇒ 本 commit 是**纯位置变更**，零行为变化。
 
 /// 事件派发模式 (Cordis events.ts dispatch modes)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub enum DispatchMode {
     ///
     /// 2026-10-04 **重命名 + 语义修正**（改名零风险：实测生产零调用方）。
     ///
-    /// ⛔ **改名前叫 `Parallel`，而它撒谎**：
+    /// **改名前叫 `Parallel`，而它撒谎**：
     ///   原注释写着「并行独立处理 (同步场景等价 Emit)」——
     ///   **前半句说并行，后半句自认等价 Emit（= 串行同步）**
     ///   实现更是 `for h in &self.handlers { h(event, &|| {}) }`
@@ -63,7 +63,7 @@ pub enum DispatchMode {
     /// 所以这里给的是**真独立**：
     ///   ① `catch_unwind` 逐个隔离 ⇒ **一个 handler panic 不影响其余**
     ///   ② 全程 `catch_unwind` ⇒ **producer 永不 panic**
-    ///   ③ ⛔ **刻意不做真并发**（不 spawn 线程）：
+    ///   ③ **刻意不做真并发**（不 spawn 线程）：
     ///      L0 是无运行时依赖的同步基元，每事件 spawn 线程会把
     ///      「同步基元」变成「线程工厂」，代价远大于收益。
     ///      ⇒ 并发留给上层（tokio），L0 只保证**隔离**。
@@ -93,13 +93,13 @@ pub struct Dispatcher<E> {
     handlers: Vec<Box<dyn Fn(&E, &dyn Fn()) -> bool + Send + Sync>>,
     /// `Independent` 模式下被隔离掉的 handler panic 次数（**实例级**）。
     ///
-    /// **为什么必须是实例级、⛔ 不是进程全局**（第一版踩了）：
-    ///   ⛔ 我第一版做成 `static AtomicUsize`，于是
+    /// **为什么必须是实例级、不是进程全局**（第一版踩了）：
+    ///   我第一版做成 `static AtomicUsize`，于是
     ///   **cargo test 并行跑测试时互相污染** —— 实测
     ///   「1 个 panic 的 handler，差值却测出 **2**」。
     ///   更本质的问题是：调用方要问的是
     ///   **「我这次 dispatch 有没有 handler 崩」**，
-    ///   ⛔ 不是「全进程今天崩了几次」⇒ 观测必须**跟着 dispatcher 走**。
+    ///   不是「全进程今天崩了几次」⇒ 观测必须**跟着 dispatcher 走**。
     /// 附带收益：无全局可变状态 ⇒ **天然可重入、可并发观测**。
     handler_panics: std::sync::atomic::AtomicUsize,
 }
@@ -114,7 +114,7 @@ impl<E> Dispatcher<E> {
     pub fn new() -> Self {
         Self {
             handlers: Vec::new(),
-            // 实例级 panic 计数（⛔ 不是 `static`：见字段注释的实测教训）
+            // 实例级 panic 计数（不是 `static`：见字段注释的实测教训）
             handler_panics: std::sync::atomic::AtomicUsize::new(0),
         }
     }
@@ -143,7 +143,7 @@ impl<E> Dispatcher<E> {
     /// 本实例累计隔离掉的 handler panic 次数（`Independent` 模式）。
     ///
     /// 调用方据此判断：「这次派发**是否全部成功**」。
-    /// ⛔ **不要**把它当「错误率」指标跨实例相加（不同 dispatcher 语义不同）。
+    /// **不要**把它当「错误率」指标跨实例相加（不同 dispatcher 语义不同）。
     pub fn handler_panic_count(&self) -> usize {
         self.handler_panics.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -171,25 +171,25 @@ impl<E> Dispatcher<E> {
                 let mut ran = 0;
                 for h in &self.handlers {
                     let evt = event;
-                    // ⚠️ `AssertUnwindSafe` 是**必需**的：handler 是 `&dyn Fn`，
+                    // `AssertUnwindSafe` 是**必需**的：handler 是 `&dyn Fn`，
                     // 而编译器无法证明它没有内部可变状态（`&mut` 捕获）。
-                    // 这里**只用于 unwinding 边界**，⛔ 不引入任何 `unsafe`
+                    // 这里**只用于 unwinding 边界**，不引入任何 `unsafe`
                     // （本 crate 是 `#![forbid(unsafe_code)]`，catch_unwind 是安全 API）。
                     let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         h(evt, &|| {});
                     }))
                     .is_ok();
                     // 计数语义：**跑过就算 ran**（含 panic 那个），
-                    // ⛔ 但返回值只说「派发到几个」，不该假装它成功了。
+                    // 但返回值只说「派发到几个」，不该假装它成功了。
                     ran += 1;
                     if !ok {
-                        // 诚实：记一笔，⛔ **不静默吞掉**
+                        // 诚实：记一笔，**不静默吞掉**
                         // （静默吞 = 用户以为「都处理了」）。
                         // 记在**实例**上（不是进程全局）——
                         // 第一版做成了 `static` 全局，结果
                         // **cargo test 并行跑测试时互相污染**
                         // （实测：1 个 panic 却测出 2），
-                        // 且全局可变状态让 Dispatcher ⛔ 不可重入观测。
+                        // 且全局可变状态让 Dispatcher 不可重入观测。
                         self.handler_panics.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                 }

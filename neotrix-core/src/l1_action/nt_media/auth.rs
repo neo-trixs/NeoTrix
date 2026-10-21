@@ -25,7 +25,7 @@ use tokio::sync::RwLock;
 /// 【同类问题的第二处】`nt_io_browser_engine/cookies.rs` 里有**另一个**
 /// 同名的 `CookieEntry`，本轮已为它手工实现了 redact 的 `Debug`
 /// （并配反向锁测试 `redacted_debug_tests`）。
-/// ⛔ 本类型当时**被漏掉** —— 因为它是**同名不同物**，
+/// 本类型当时**被漏掉** —— 因为它是**同名不同物**，
 /// 而我最初正是用「rg 命中数」当判据的。
 /// 正确的复核判据：**按类型名逐个文件读**（`CookieEntry` 命中 10 个文件），
 /// 而不是只看自己改过的那一个。

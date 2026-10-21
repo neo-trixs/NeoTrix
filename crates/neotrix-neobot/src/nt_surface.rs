@@ -19,7 +19,7 @@
 //! - **row-bot `PLUGIN_SYSTEM_V2.md`**（Apache-2.0，设计级）：插件**不得**加任意面板 /
 //!   自绘 UI / 设置页；宿主拥有唯一原生入口渲染元数据。⇒ `SurfaceSpec` 是**闭合枚举**
 //!   + **不含路径字段**（前端拿不到工作区绝对路径 ⇒ 展示 DTO 是脱权投影）。
-//! - **Captain_Who §3**（Apache-2.0）：preload 只暴露固定方法，⛔ 不给通用 escape hatch；
+//! - **Captain_Who §3**（Apache-2.0）：preload 只暴露固定方法，不给通用 escape hatch；
 //!   跨语言协议真源在 Rust 侧 ⇒ 本文件是真源，TS 侧手写对齐，由门校验。
 //! - **openhanako**（Apache-2.0）：两级 trust + `minAppVersion` + **错误隔离**
 //!   （单条失败不阻塞其余，标 `failed` 并给出原因）。
@@ -39,7 +39,7 @@ use crate::nt_error::NtBotError;
 
 /// 一个组件的**闭合**表面种类。
 ///
-/// ⛔ **闭合枚举是刻意的**（row-bot 的 `provides` 白名单同律）：开成 `String` 就等于
+/// **闭合枚举是刻意的**（row-bot 的 `provides` 白名单同律）：开成 `String` 就等于
 /// 给「未知表面」留了一个静默通过的洞 —— 而 UI 上「什么都没发生」是最难排查的失败形态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,7 +56,7 @@ pub enum SurfaceKind {
 ///
 /// ## 契约：宿主拥有几何，组件只排内容
 ///
-/// ⛔ 本结构**故意没有** `height` / `padding` / `icon_path` 字段。
+/// 本结构**故意没有** `height` / `padding` / `icon_path` 字段。
 /// 理由（Captain_Who §2 的「不应承担的职责」同律 + 本仓 `.nb-band` 栏族）：
 /// 组件一旦能声明几何，「所有栏看起来不统一」这类缺陷**没有任何数字可断言**。
 /// ⇒ 要换栏高只改 `.nb-band` 一处；组件想自绘 ⇒ 那它就不该是本框架的组件。
@@ -66,7 +66,7 @@ pub struct SurfaceSpec {
     pub id: String,
     /// 显示名（**键**，不是文案）—— 前端经 i18n 取文案。
     ///
-    /// ⛔ 刻意只收「键」不收「文案」：收文案等于每个组件各带一套语言，
+    /// 刻意只收「键」不收「文案」：收文案等于每个组件各带一套语言，
     /// 而本仓 i18n 是 `zh-CN`/`en-US` 两张表（`i18n/index.ts`）。
     pub title_key: String,
     pub kind: SurfaceKind,
@@ -74,13 +74,13 @@ pub struct SurfaceSpec {
     pub order: i32,
     /// 该表面需要的数据源。取值闭合于 `nt_sidebar` 已登记的四类。
     ///
-    /// ⚠️ 与 `SidebarTab::needs` 同型的诚实标注：**当前无前端消费者**
+    /// 与 `SidebarTab::needs` 同型的诚实标注：**当前无前端消费者**
     /// （前端各页自己 `invoke`）。保留它是为了让「缺数据源」在装配期可见，
     /// 而不是等用户点了空白页才发现。
     pub needs: Vec<String>,
     /// 最低宿主版本（语义化字符串比较）。不满足 ⇒ 标 `incompatible`，**不装配**。
     ///
-    /// ⛔ **不满足时绝不「尽力而为地渲染」**：那是本仓记过多次的
+    /// **不满足时绝不「尽力而为地渲染」**：那是本仓记过多次的
     /// 「看起来在工作、实际在损坏数据」的同型。
     #[serde(default)]
     pub min_host: Option<String>,
@@ -101,7 +101,7 @@ pub enum Trust {
     FullAccess,
 }
 
-/// ⛔ **装配期被拒的一条**，连原因**与判据出处**一起给。
+/// **装配期被拒的一条**，连原因**与判据出处**一起给。
 ///
 /// 拒绝不是静默的（openhanako 错误隔离 §「失败的 plugin 标记 failed 并显示错误信息」）：
 /// 界面上要能看到「为什么这个组件没出现」，否则用户只会以为产品缺功能。
@@ -109,11 +109,11 @@ pub enum Trust {
 ///
 /// 熔炼自 rutis §严格读「保留调用点」，原文：*retaining the call site*。
 ///
-/// ⛔ **为什么必须有它**：插件目录坏掉时**组件声明根本没进装配循环** ⇒
+/// **为什么必须有它**：插件目录坏掉时**组件声明根本没进装配循环** ⇒
 /// 「`needs` 没绑上」与「压根没读到声明」在 `reason` 上都可能是 `UnboundNeeds`。
 /// 前端据此才能说对话（「插件目录读不到」vs「这个组件的数据源没就绪」）。
 ///
-/// ⛔ **做成枚举而不是 `String`**：`SurfaceRejection` 要能 `Deserialize`
+/// **做成枚举而不是 `String`**：`SurfaceRejection` 要能 `Deserialize`
 /// （前端回传/门脚本比对），而 `&'static str` 无法反序列化；用 `String`
 /// 又会退化成自由字符串、丢掉「只有两个取值」这条可断言的性质。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +148,7 @@ pub enum RejectReason {
     TrustDenied,
     /// 声明了**已知**数据源，但宿主**本轮没有绑定**它。
     ///
-    /// ⛔ 与 [`RejectReason::UnknownNeeds`] 是两件事，**不可合并**：
+    /// 与 [`RejectReason::UnknownNeeds`] 是两件事，**不可合并**：
     /// 前者 = 拼错了（写代码的错），后者 = 宿主没提供（部署的错）。
     /// 两者给用户的修复动作完全不同。
     ///
@@ -157,7 +157,7 @@ pub enum RejectReason {
     UnboundNeeds { needs: String },
     /// 插件目录读不了（目录权限 / 某个 manifest 解析失败）。
     ///
-    /// ⚠️ `nt_plugins::load_dir` 的既有语义：**任一 manifest 坏掉就整体 `Err`**
+    /// `nt_plugins::load_dir` 的既有语义：**任一 manifest 坏掉就整体 `Err`**
     /// （`nt_plugins.rs:50`）。本模块**不**改它（那是另一个模块的判据），
     /// 但必须把该错误**显式带出来** —— 否则「插件目录坏了」在界面上等于
     /// 「插件功能不存在」，两者用户无法区分。
@@ -168,17 +168,17 @@ pub enum RejectReason {
 ///
 /// 取值**逐字对齐** `nt_sidebar::builtin_tabs()` 里 `needs` 用到的四类
 /// （`files`/`changes`/`tasks`/`chat`）**加上**转录体与轨迹体实际用的两个。
-/// ⛔ 不做成自由字符串：否则「拼错一个值」与「正确但未登记」在界面上无法区分。
+/// 不做成自由字符串：否则「拼错一个值」与「正确但未登记」在界面上无法区分。
 const KNOWN_NEEDS: &[&str] = &["files", "changes", "tasks", "chat", "messages", "runs"];
 
-// ⚠️ **刻意不提供 `stage` 的字符串常量**：那是 `&'static str`，
+// **刻意不提供 `stage` 的字符串常量**：那是 `&'static str`，
 // 而 `SurfaceRejection` 需要 `Deserialize`（见 `Stage` 的注释）。
 // 前端的字面口径由 `surfaces.ts` 的 `SurfaceStage` 联合承担，
 // 两边靠 `nt_neobot_ui_wiring` 门对齐。
 
 /// 槽位的稳定序号（排序用）。
 ///
-/// ⛔ **不要改成枚举的声明序**：那会让「往枚举中间插一个 variant」变成一次
+/// **不要改成枚举的声明序**：那会让「往枚举中间插一个 variant」变成一次
 /// **视觉回归**（所有槽的顺序全变）。显式写死并由测试锁住。
 const fn kind_rank(kind: SurfaceKind) -> u8 {
     match kind {
@@ -190,7 +190,7 @@ const fn kind_rank(kind: SurfaceKind) -> u8 {
 
 /// 宿主当前版本（装配期比对的基准）。
 ///
-/// ⛔ **写死一处，且必须有测试锁住**：若这个数字与真实发布版本各写各的，
+/// **写死一处，且必须有测试锁住**：若这个数字与真实发布版本各写各的，
 /// `min_host` 比对就成了永不触发的死代码 —— 而「永不触发的判据」比没有判据更危险。
 pub const HOST_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -221,7 +221,7 @@ impl SurfaceRegistry {
             )));
         }
         self.specs.push(spec);
-        // ⛔ **`kind` 必须是第一排序键**，不是 `order`。
+        // **`kind` 必须是第一排序键**，不是 `order`。
         //   踩过的坑（本窗测试实测暴露，非手推）：只按 `(order, id)` 排时，
         //   `chat`（Conversation, order 10）与 `conversations`（Sidebar, order 10）
         //   会按字母序交错成 `chat, conversations, …` ⇒ **侧栏与转录体互相串位**。
@@ -238,15 +238,15 @@ impl SurfaceRegistry {
 
     /// 已注册的全部声明（**未过滤**）。
     ///
-    /// ⛔ 只给测试与诊断用。生产读口必须走 [`SurfaceRegistry::assemble`] ——
+    /// 只给测试与诊断用。生产读口必须走 [`SurfaceRegistry::assemble`] ——
     /// 否则 `min_host` / `needs` / `trust` 三道过滤形同虚设。
     pub fn declared(&self) -> &[SurfaceSpec] {
         &self.specs
     }
 
-    /// ⛔ **生产装配**：逐条过滤，返回 `(可用清单, 被拒清单)`。
+    /// **生产装配**：逐条过滤，返回 `(可用清单, 被拒清单)`。
     ///
-    /// `bound_needs` = 宿主**本轮真实绑定**的数据源。⛔ 刻意**由调用方传进来**
+    /// `bound_needs` = 宿主**本轮真实绑定**的数据源。刻意**由调用方传进来**
     /// 而不是模块内写死：写死的话 `needs` 就退回「声明即通过」的装饰字段
     /// （而本仓 `SidebarTab::needs` 已经这么栽过一次，注释明写「当前没有消费者」）。
     ///
@@ -259,7 +259,7 @@ impl SurfaceRegistry {
     ///
     /// rutis §诊断诚实 明确写它的诊断读「**不是**原子快照，并发变动下一次结果里的
     /// 状态可能来自不同时刻」。本函数是**对同一 `Vec` 的单遍同步遍历**、无并发写
-    /// ⇒ 一次结果内部一致。**这条差异是本仓比它强的地方，⛔ 勿日后「对齐」回去。**
+    /// ⇒ 一次结果内部一致。**这条差异是本仓比它强的地方，勿日后「对齐」回去。**
     pub fn assemble_with(
         &self,
         bound_needs: &[&str],
@@ -281,7 +281,7 @@ impl SurfaceRegistry {
 
     /// 无绑定信息的便捷读口（= 「宿主本轮提供全部已知数据源」）。
     ///
-    /// ⛔ **只有确实全部提供时才可调用**；生产读口请用
+    /// **只有确实全部提供时才可调用**；生产读口请用
     /// [`SurfaceRegistry::assemble_with`] 显式传 `bound_needs`。
     pub fn assemble(&self) -> (Vec<SurfaceSpec>, Vec<SurfaceRejection>) {
         self.assemble_with(KNOWN_NEEDS)
@@ -314,7 +314,7 @@ impl SurfaceRegistry {
             }
         }
         // ③ 依赖就绪（rutis §`injects()`）：声明了但宿主没绑 ⇒ 不装配。
-        //    ⭐ 顺序**在 trust 之前**：它是**唯一**一个「宿主修好、刷新即恢复」的原因，
+        //    顺序**在 trust 之前**：它是**唯一**一个「宿主修好、刷新即恢复」的原因，
         //    而 `TrustDenied` 当前**根本没有开关**（说了用户也无处可修）。
         //    ⇒ 先报可修的那个，别让用户对着一个无解的拒绝去排查。
         for need in &spec.needs {
@@ -325,7 +325,7 @@ impl SurfaceRegistry {
             }
         }
         // ④ 授权（最后）：当前**没有**授权开关，`full-access` 一律拒。
-        // ⛔ 不写成「先放行、以后再收紧」—— 那等于现在就把口子开着。
+        // 不写成「先放行、以后再收紧」—— 那等于现在就把口子开着。
         if spec.trust == Trust::FullAccess {
             return Err(RejectReason::TrustDenied);
         }
@@ -334,7 +334,7 @@ impl SurfaceRegistry {
 
     /// 按 kind 取可用表面（前端装配视图的读口）。
     ///
-    /// ⛔ 刻意**不做成方法**：它不读 `self` 任何字段（注册表已在装配期过滤完），
+    /// 刻意**不做成方法**：它不读 `self` 任何字段（注册表已在装配期过滤完），
     /// 做成方法只会诱导调用方以为「结果受这个注册表实例影响」。
     pub fn by_kind(specs: &[SurfaceSpec], kind: SurfaceKind) -> Vec<&SurfaceSpec> {
         specs.iter().filter(|s| s.kind == kind).collect()
@@ -343,10 +343,10 @@ impl SurfaceRegistry {
 
 /// 语义化版本比较：`actual >= required`。段数不等时短者补 0。
 ///
-/// ⛔ **只比数字段**：解析 `pre`/`rc` 后缀会让「preview 版能不能装」变成一条
+/// **只比数字段**：解析 `pre`/`rc` 后缀会让「preview 版能不能装」变成一条
 /// 永无人测的分支。真要支持预发布版，得另开一个显式判据，不能藏在比较函数里。
 fn version_at_least(actual: &str, required: &str) -> bool {
-    // ⚠️ 踩过的坑（已修，测试锁住）：先按「非数字」split 再 `.next()`，
+    // 踩过的坑（已修，测试锁住）：先按「非数字」split 再 `.next()`，
     // 会把 `0.4.9` 在**第一个点**处截断成 `[0]` ⇒ 于是 `0.4.9 >= 0.5` 判成 true。
     // ⇒ 必须先按**后缀分隔符**（`-` / `+`）砍掉预发布部分，再按 `.` 分段。
     let parse = |s: &str| -> Vec<u64> {
@@ -372,7 +372,7 @@ fn version_at_least(actual: &str, required: &str) -> bool {
 
 /// 内置四组件的声明（**自举验证注册制可用**：brief `NEOBOT-UI-REFACTOR-BRIEF` S1 的原文落点）。
 ///
-/// ⛔ 顺序即 `order`：侧栏在左、转录体在中 —— 与 `neobot-root.tsx` 现有 DOM 顺序一致，
+/// 顺序即 `order`：侧栏在左、转录体在中 —— 与 `neobot-root.tsx` 现有 DOM 顺序一致，
 /// ⇒ 装配化**不改视觉**。
 pub fn builtin_specs() -> Vec<SurfaceSpec> {
     vec![
@@ -417,11 +417,11 @@ pub fn builtin_specs() -> Vec<SurfaceSpec> {
 
 /// 生产装配口：**加载插件目录 → 注册 → 装配**。
 ///
-/// ⛔ 这一步同时收口本文件段头列出的缺陷 #2：`nt_plugins::init` 在此**首次获得生产调用方**
+/// 这一步同时收口本文件段头列出的缺陷 #2：`nt_plugins::init` 在此**首次获得生产调用方**
 /// ⇒ `data_dir/plugins/*.json` 从「文档里说的热插拔源」变成**真的会被读的源**。
 ///
 /// `bound_needs` 由调用方（桌面壳）传入宿主**本轮真实绑定**的数据源 ——
-/// ⛔ 不在本模块写死，写死则 `needs` 又是装饰字段。
+/// 不在本模块写死，写死则 `needs` 又是装饰字段。
 ///
 /// ## 为什么失败只 `push_rejection` 不 `?`
 ///
@@ -452,13 +452,13 @@ pub fn assemble_with_plugins(
     // 首次调用时才发现「参数只能靠猜」。缺 `input_schema` / 缺 `authority`
     // 是 blocking 缺口 —— 但**不阻断插件加载**（那会破坏既有 manifest）。
     //
-    // ⛔ 落在 `contract_warnings` 而**不是** `rejections`：后者语义是
+    // 落在 `contract_warnings` 而**不是** `rejections`：后者语义是
     // 「该组件**没装配**」，把「已装配但契约不齐」塞进去 = 对用户撒谎
     // （MCP server 明明能调，界面却报「被拒绝」）。两件事不可合并 —— 与本文件
     // 对 [`RejectReason::UnknownNeeds`] / [`RejectReason::UnboundNeeds`] 的
     // 分立纪律同律。缺口进独立字段 ⇒ 可观测、非致命、语义不串味。
     //
-    // ⛔ 空插件表 ⇒ (0, []) ⇒ 一条 warning 都不产生: 「没装插件」不是缺陷。
+    // 空插件表 ⇒ (0, []) ⇒ 一条 warning 都不产生: 「没装插件」不是缺陷。
     //
     // NTH-A1 (2026-10-11): 数据源从 `nt_plugins::audit_registered` 切换到
     // `nt_contract_registry::gap_summaries` — 统一契约注册表覆盖 builtin /
@@ -466,7 +466,7 @@ pub fn assemble_with_plugins(
     let contract_warnings = crate::nt_contract_registry::gap_summaries();
     let (mut specs, mut load_rejects) = reg.assemble_with(bound_needs);
     rejects.append(&mut load_rejects);
-    // 插件带 `trust` 的清单在此登记 —— ⚠️ 本期插件 manifest **只有工具语义**
+    // 插件带 `trust` 的清单在此登记 —— 本期插件 manifest **只有工具语义**
     // （`name`/`command`/`args`），无 `trust`/`min_host`/表面字段 ⇒ 这里暂无插件表面。
     // ⇒ 诚实记为「插件表面为 0」，而不是让读者以为插件已经能加页签了。
     AssembledSurfaces {
@@ -483,7 +483,7 @@ pub fn assemble_with_plugins(
 
 /// 本仓宿主**当前真实提供**的数据源。
 ///
-/// ⛔ 这是一个**逐字对齐**清单，改任何一处都必须同步改
+/// 这是一个**逐字对齐**清单，改任何一处都必须同步改
 /// `apps/neobot-desktop/src/commands.rs` 的 `neobot_surfaces` 调用点
 /// 与前端 `surfaces.ts`。理由同 Captain_Who §8「跨语言协议真源在 Rust 侧」。
 ///
@@ -503,7 +503,7 @@ pub fn host_bound_needs() -> &'static [&'static str] {
 /// 就是“只能人点”的操作，而 agent 是本系统的第一用户。`cli_equivalent` 为
 /// `"none:<原因>"` 是合法的（缺口诚实化，不编造不存在的命令），空串是非法的。
 ///
-/// ⛔ 与 [`SurfaceSpec`] 是两张表，不是一张：`SurfaceSpec` 管“装配什么”，
+/// 与 [`SurfaceSpec`] 是两张表，不是一张：`SurfaceSpec` 管“装配什么”，
 /// `SurfaceOp` 管“装配出来的东西机器怎么调”。合并不了 —— 前者闭合枚举 kinds，
 /// 后者是开放的调用字符串。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -558,7 +558,7 @@ pub fn surface_cli_equivalent(id: &str) -> Option<String> {
 }
 
 /// 装配结果（**一次性快照，不缓存**）。
-/// ⛔ 刻意**不缓存**：Captain_Who §4「内存 store 只用于降延迟或失效通知；间隙/重启/丢通知
+/// 刻意**不缓存**：Captain_Who §4「内存 store 只用于降延迟或失效通知；间隙/重启/丢通知
 /// 必须从持久 snapshot 恢复」同律 ⇒ 缓存一份组件清单必然引入「缓存与真源漂移」这一类缺陷，
 /// 而本仓目前**没有**让这个缺陷可判的机制。每次现装配成本极低（4 条 + 目录扫描）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -570,7 +570,7 @@ pub struct AssembledSurfaces {
     pub plugin_surfaces: usize,
     /// 插件清单的**契约缺口**（2026-10-11 逆向重构, DSH 工具层契约）。
     ///
-    /// ⛔ 与 [`AssembledSurfaces::rejections`] 是两件事, **不可合并**：
+    /// 与 [`AssembledSurfaces::rejections`] 是两件事, **不可合并**：
     /// 后者 = 该组件**没装配**（部署的错），本字段 = 组件**已装配但契约不齐**
     /// （作者的错）。塞进 `rejections` 会让界面说「插件没加载」—— 而它其实
     /// 能调用，只是「入参靠猜 / 结果边界未知」。
@@ -611,7 +611,7 @@ mod tests {
         for s in builtin_specs() {
             reg.register(s).expect("builtin must register");
         }
-        // ⛔ 断言的是**槽内序**：侧栏一整段在前、转录体一整段在后。
+        // 断言的是**槽内序**：侧栏一整段在前、转录体一整段在后。
         //   `order` 是槽内序（两侧都从 10 数起）⇒ 全局 `(order,id)` 排会让两类交错，
         //   那正是本测试第一次跑就抓到的真实缺陷。
         let ids: Vec<&str> = reg.declared().iter().map(|s| s.id.as_str()).collect();
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn kind_rank_is_locked_so_inserting_a_variant_is_not_a_visual_regression() {
-        // ⛔ 槽位序号写死在此，**不取枚举声明序**：往枚举中间插一个 variant
+        // 槽位序号写死在此，**不取枚举声明序**：往枚举中间插一个 variant
         //   若靠声明序，就变成一次「所有槽顺序全变」的静默视觉回归。
         assert_eq!(kind_rank(SurfaceKind::Sidebar), 0);
         assert_eq!(kind_rank(SurfaceKind::Conversation), 1);
@@ -649,7 +649,7 @@ mod tests {
         let err = reg.register(spec("a", 2)).expect_err("dup must fail");
         assert!(err.to_string().contains("already registered"), "{err}");
         assert_eq!(reg.declared().len(), 1);
-        // ⛔ 撞 id 时**不能**让后者顶替：sort 之后仍是原来的那个。
+        // 撞 id 时**不能**让后者顶替：sort 之后仍是原来的那个。
         assert_eq!(reg.declared()[0].order, 1);
     }
 
@@ -672,13 +672,13 @@ mod tests {
         reg.register(unknown).expect("register");
 
         let (ok, rejects) = reg.assemble();
-        // ⛔ 核心不变量：**一个坏组件不许拖垮其余**（openhanako 错误隔离）。
+        // 核心不变量：**一个坏组件不许拖垮其余**（openhanako 错误隔离）。
         assert_eq!(ok.len(), 1);
         assert_eq!(ok[0].id, "good");
         assert_eq!(rejects.len(), 2);
         let ids: Vec<&str> = rejects.iter().map(|r| r.id.as_str()).collect();
         assert!(ids.contains(&"bad") && ids.contains(&"unknown-needs"));
-        // ⛔ 每条拒绝都必须带 stage（rutis §严格读：保留调用点）。
+        // 每条拒绝都必须带 stage（rutis §严格读：保留调用点）。
         for r in &rejects {
             assert_eq!(r.stage, Stage::Declare, "{} 缺 stage", r.id);
         }
@@ -686,7 +686,7 @@ mod tests {
 
     #[test]
     fn unbound_needs_is_distinct_from_unknown_needs() {
-        // ⛔ 这两件事的修复动作不同：拼错 = 改代码；没绑 = 部署/宿主问题。
+        // 这两件事的修复动作不同：拼错 = 改代码；没绑 = 部署/宿主问题。
         //   合并成一个变体，界面上就只能说「组件坏了」，用户无从下手。
         let mut reg = SurfaceRegistry::new();
         let mut known_but_unbound = spec("waiting", 1);
@@ -709,10 +709,10 @@ mod tests {
 
     #[test]
     fn version_check_outranks_needs_check() {
-        // ⛔ 优先级是**规定**的（rutis §严格读：冲突时顺序必须确定）：
+        // 优先级是**规定**的（rutis §严格读：冲突时顺序必须确定）：
         //   版本不够时先说版本 —— 界面要先告诉用户「你的宿主太旧」，
         //   而不是「某个数据源没绑上」（那会让人去查错方向）。
-        // ⚠️ 用 `runs`（**合法但未绑**）而不是一个不存在的名字：
+        // 用 `runs`（**合法但未绑**）而不是一个不存在的名字：
         //   拼错的名字会先被「合法性」那道判据拦下，根本走不到版本判据。
         let mut reg = SurfaceRegistry::new();
         let mut s = spec("old-host", 1);
@@ -725,7 +725,7 @@ mod tests {
 
     #[test]
     fn typo_in_needs_is_caught_before_version_and_trust() {
-        // ⛔ 「拼错」比「版本旧」更早暴露：名字不认识时，无从谈绑定，
+        // 「拼错」比「版本旧」更早暴露：名字不认识时，无从谈绑定，
         //   而让用户去查版本是**指错方向**。
         let mut reg = SurfaceRegistry::new();
         let mut s = spec("typo-first", 1);
@@ -739,7 +739,7 @@ mod tests {
 
     #[test]
     fn needs_check_outranks_trust_check() {
-        // ⛔ 反向也要定：依赖没绑时**先**说依赖 —— 因为那才是「宿主可以修好」的，
+        // 反向也要定：依赖没绑时**先**说依赖 —— 因为那才是「宿主可以修好」的，
         //   而 trust 当前**根本没有开关**（说了也无处可修）。
         let mut reg = SurfaceRegistry::new();
         let mut s = spec("both", 1);
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn host_bound_needs_covers_every_builtin_declaration() {
-        // ⛔ 这一条是防「`needs` 悄悄过期」的锁：内置组件声明的数据源
+        // 这一条是防「`needs` 悄悄过期」的锁：内置组件声明的数据源
         //   若超出宿主绑定清单，四个内置组件会**全部**被拒 ⇒ 界面空一大块。
         let bound = host_bound_needs();
         for spec in builtin_specs() {
@@ -793,7 +793,7 @@ mod tests {
 
     #[test]
     fn host_version_is_locked_to_this_crate() {
-        // ⛔ 锁住「比对的基准不是另抄一份」：改这个数字必须改 Cargo.toml，
+        // 锁住「比对的基准不是另抄一份」：改这个数字必须改 Cargo.toml，
         //    否则 min_host 会静默永不触发。
         assert!(version_at_least(HOST_VERSION, "0.0.1"));
     }
@@ -805,7 +805,7 @@ mod tests {
         // 内置四组件**必须**在（缺一个就是回归，不是「按需加载」）。
         assert_eq!(got.surfaces.len(), 4, "{:?}", got.surfaces);
         assert_eq!(got.plugin_surfaces, 0, "本期插件 manifest 无表面字段");
-        // ⛔ 契约缺口**不进** rejections（另一字段, 见下一条测试）；
+        // 契约缺口**不进** rejections（另一字段, 见下一条测试）；
         //    rejections 只保留「没装配」语义 ⇒ 断言它为 0 与全局注册表状态
         //    **解耦**，不会因他测试往全局表注册了 manifest 而偶发红。
         assert_eq!(

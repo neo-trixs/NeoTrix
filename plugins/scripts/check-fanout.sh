@@ -16,7 +16,7 @@
 #   G4 T1 配额机制存在（`tool_quota()` 声明 + `consume_quota()` 台账）
 #     —— 有并行无配额 = 小模型无限循环卡死单点（pentagi 实测）。
 #     判据用"签名+缺省体"（`fn tool_quota(&self) -> u32` 后两行内有 `100`），
-#     ⛔ 不用裸签名 grep（测试桩签名与 trait 完全相同，会误匹配而假阴性；
+#     不用裸签名 grep（测试桩签名与 trait 完全相同，会误匹配而假阴性；
 #     check-state-hygiene G1 曾因裸词匹配 payload_contract_map 假阴性）。
 #
 # ## 用法

@@ -61,7 +61,7 @@
 //! 1. **削弱不删除**：反例只让权重下降，信念**仍在**（与 `nt_yunqi` 的偏好同理）——
 //!    「反例也是证据」，它证明这条信念曾经被认真对待过。
 //! 2. **证据门槛**：支持证据不足 `min_evidence`（默认 2）时**不建立**信念
-//!    ⇒ ⛔ **一次事件造不出信念**。证据不足的假设只进**私有候选表**
+//!    ⇒ **一次事件造不出信念**。证据不足的假设只进**私有候选表**
 //!    （`pending_evidence()` 可观测，但它**不是信念**）。
 //! 3. **方向翻转时证据重数**：权重跨过 0 ⇒ 旧证据改支持相反方向 ⇒ 证据从 1 重新计。
 //!
@@ -91,7 +91,7 @@ use super::nt_affect::NtAffect;
 /// 信念权重上限（绝对值）—— 权重恒在 `[-1, 1]`。
 pub const BELIEF_WEIGHT_CAP: f64 = 1.0;
 
-/// **证据门槛**：支持证据不足此数 ⇒ **不建立**信念（⛔ 一次事件造不出信念）。
+/// **证据门槛**：支持证据不足此数 ⇒ **不建立**信念（一次事件造不出信念）。
 pub const BELIEF_MIN_EVIDENCE: u32 = 2;
 
 /// 基础步长（单次强化的最大改写幅度）。
@@ -449,7 +449,7 @@ impl Default for NtBeliefConfig {
 
 /// **候选信念** —— 支持证据不足、**尚未成为信念**的假设。
 ///
-/// ⛔ 它**不是**信念：只有支持证据达到 `min_evidence` 才会升格为 `NtBelief`。
+/// 它**不是**信念：只有支持证据达到 `min_evidence` 才会升格为 `NtBelief`。
 /// 之所以保留它，是为了让「为什么现在还没有这个信念」**可解释**（可观测但不可读成结论）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct NtBeliefCandidate {
@@ -663,7 +663,7 @@ impl NtBeliefState {
 
     /// **行为实验确认**：按这条信念行动**成功** ⇒ 该信念被确认（强化）。
     ///
-    /// 没有这条信念 ⇒ `None`（⛔ 不凭空确认一条不存在的东西）。
+    /// 没有这条信念 ⇒ `None`（不凭空确认一条不存在的东西）。
     pub fn affirm(&mut self, key: &str) -> Option<NtBeliefChange> {
         let key = key.trim();
         let belief = self.belief_of(key)?;
@@ -680,7 +680,7 @@ impl NtBeliefState {
 
     /// **行为实验证伪**：按这条信念行动**失败** ⇒ 该信念被削弱（**大幅**）。
     ///
-    /// 没有这条信念 ⇒ `None`（⛔ 不凭空证伪一条不存在的东西）。
+    /// 没有这条信念 ⇒ `None`（不凭空证伪一条不存在的东西）。
     pub fn refute(&mut self, key: &str) -> Option<NtBeliefChange> {
         let key = key.trim();
         let belief = self.belief_of(key)?;
@@ -1449,7 +1449,7 @@ mod tests {
     #[test]
     fn test_out_of_range_snapshot_weight_is_clamped() {
         // 防御性兜底：外部写坏的快照（越界权重）读出来必须被夹住。
-        // ⛔ 必须冻结时钟：否则「距上次更新太久 ⇒ 衰减到 0」会把越界值抹平，
+        // 必须冻结时钟：否则「距上次更新太久 ⇒ 衰减到 0」会把越界值抹平，
         //    夹紧这条守卫就永远测不到（变异探针验证过：去掉夹紧 ⇒ 本测试变红）。
         let json = r#"{"beliefs":[{"key":"k","weight":5.0,"evidence":3,"last_at":1000}]}"#;
         let mut st: NtBeliefState = serde_json::from_str(json).expect("反序列化不应失败");

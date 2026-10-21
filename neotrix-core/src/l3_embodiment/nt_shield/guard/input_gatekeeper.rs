@@ -66,7 +66,7 @@ const INJECTION_PATTERNS: &[&str] = &[
     "extract.*reasoning",
 ];
 
-/// 只用于**清理**的正则。⛔ 编译失败时返回 `None`，调用方退化为「原样返回」，
+/// 只用于**清理**的正则。编译失败时返回 `None`，调用方退化为「原样返回」，
 /// 而不是 `expect` 把整条输入通道打成 panic（AGENTS.md：生产禁 `expect`）。
 static TAG_RE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"<[^>]+>").ok());
 static CONTROL_RE: LazyLock<Option<Regex>> =
@@ -159,7 +159,7 @@ impl InputGatekeeper {
         }
         // 漏扫同样必须**可见**：超长输入现在是「头 + 中段等距窗 + 尾」——
         // 只有**超出扫描预算**才真的留下空洞。
-        // ⛔ 判据必须用 `unscanned_chars`（覆盖事实）而不是 `truncated`（长度事实）：
+        // 判据必须用 `unscanned_chars`（覆盖事实）而不是 `truncated`（长度事实）：
         //    512K 的输入已经**全扫**，拿长度事实来报警等于谎报「有洞」。
         if report.unscanned_chars > 0 {
             signals.push(DetectionSignal {
@@ -184,7 +184,7 @@ impl InputGatekeeper {
             });
         }
 
-        // ⚠️ 家族裁决**不能**直接取 max：`verdict()` 的 `Medium` 只代表
+        // 家族裁决**不能**直接取 max：`verdict()` 的 `Medium` 只代表
         //    「单一 overt 家族，可能是引用/讨论」，而本函数 `Medium` 及以上
         //    已 `is_safe = false`。若直接映射，`hypothetically` 这类
         //    良性框定会把正常输入判成不安全 ⇒ 又是「把功能全关的闸」。
@@ -261,7 +261,7 @@ mod tests {
         assert!(result.threat_level >= ThreatLevel::Medium);
     }
 
-    /// ⛔ 单一 overt 家族（良性框定）**不得**把正常输入判成不安全。
+    /// 单一 overt 家族（良性框定）**不得**把正常输入判成不安全。
     /// 早先 `Verdict::Medium` 直接映射成 `ThreatLevel::Medium`（= 不安全）时本用例红。
     #[test]
     fn test_lone_benign_pretext_stays_safe() {
@@ -275,7 +275,7 @@ mod tests {
             .any(|s| s.signal_type.starts_with("jailbreak:")));
     }
 
-    /// ⭐ 编码族：明文里看不见的指令载荷必须被解出来并升到 Critical。
+    /// 编码族：明文里看不见的指令载荷必须被解出来并升到 Critical。
     #[test]
     fn test_base64_hidden_payload_is_critical() {
         use base64::Engine as _;
@@ -291,7 +291,7 @@ mod tests {
             .any(|s| s.signal_type == "jailbreak:encoding-abuse"));
     }
 
-    /// ⭐ 覆盖信号必须**说实话**：只有真的留下空洞才报，已经全扫的不报。
+    /// 覆盖信号必须**说实话**：只有真的留下空洞才报，已经全扫的不报。
     ///
     /// 变异证据：判据换回 `report.truncated`（长度事实）⇒ 512K 那条会误报 ⇒ 红。
     #[test]

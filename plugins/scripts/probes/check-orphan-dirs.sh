@@ -9,10 +9,10 @@
 # 且 l6_meta 下已有若干已裁决的已知孤儿目录 ⇒ 注入落在同一「形状」里，
 # 证明门不是靠「目录名陌生」才报。
 #
-# ⚠️ 断言必须**指名注入目录**：只判 rc 的话，门若因别处残留而红就会自证循环
+# 断言必须**指名注入目录**：只判 rc 的话，门若因别处残留而红就会自证循环
 #    （gate-registry.tsv 里 check-unwrap / check-silent-failure 的历史教训）。
 #
-# ⛔ 不往 `scripts/` 落：`scripts/` 不在任何 cargo crate 里，门根本不扫它
+# 不往 `scripts/` 落：`scripts/` 不在任何 cargo crate 里，门根本不扫它
 #    ⇒ 注在那里会得到 rc=0 的**假阴性**，看起来「门是空的」其实是我选错落点。
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
@@ -50,7 +50,7 @@ else
 fi
 
 # 还原后必须恢复绿色（可满足性：不能是恒红门）
-# ⚠️ 必须**先显式 cleanup 再验**：EXIT trap 此刻还没跑，注入目录仍在树上
+# 必须**先显式 cleanup 再验**：EXIT trap 此刻还没跑，注入目录仍在树上
 #    ⇒ 不先清就断言「清理后转绿」，等于拿未清理状态当清理后（实测 rc=1）。
 cleanup
 rc2=0

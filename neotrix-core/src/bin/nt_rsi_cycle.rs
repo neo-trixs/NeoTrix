@@ -4,7 +4,7 @@
 //!   KB (meta_rsi/rea_smelt/trendshift) → NourishmentUnit → 经验注入 →
 //!   evaluator 恢复 → run_cycle → epoch 推进 → evaluator+报告落盘。
 //!
-//! ⛔ 本 bin 只做编排: 迁移门、EvidenceTier 封顶、epoch 冻结/修订全部走库函数
+//! 本 bin 只做编排: 迁移门、EvidenceTier 封顶、epoch 冻结/修订全部走库函数
 //!    调用, 不复述判定条件。尾部 ExperienceRouter 路由是后台循环职责, 本 bin
 //!    不做 —— 报告 + evaluator 落盘即 cycle 语义完整 (趋势审计只消费这两样)。
 //!
@@ -40,7 +40,7 @@ fn open_kb() -> Result<Connection, String> {
 }
 
 fn kv_list(conn: &Connection, ns: &str) -> Vec<(String, String)> {
-    // ⛔ 逐行容错: 曾实测整列因 1 个 BLOB value 全灭 (row.get::<String> 在 BLOB
+    // 逐行容错: 曾实测整列因 1 个 BLOB value 全灭 (row.get::<String> 在 BLOB
     //    上失败 ⇒ collect 短路 ⇒ 整个 namespace 回空 ⇒ rea_smelt 34 条变 0 条)。
     //    坏行单独跳过, 好行不受影响; 全坏则回空 Vec (调用方拒绝空跑)。
     let mut out = Vec::new();
@@ -184,7 +184,7 @@ fn main() {
 
     // ── 0. 独占锁 (RSI-Anything 熔炼: 同一 run 只许一个 runner)。
     //    共享树下多窗口可同时跑本 bin, evaluator 会丢更新 —— 锁是唯一屏障。
-    //    ⛔ 无 --no-lock 逃逸口。stale 阈值 300s (cycle 正常 <60s)。
+    //    无 --no-lock 逃逸口。stale 阈值 300s (cycle 正常 <60s)。
     //    best-effort 同机互斥 (非分布式锁), 已注释。
     let _guard = match acquire_lock() {
         Ok(g) => g,

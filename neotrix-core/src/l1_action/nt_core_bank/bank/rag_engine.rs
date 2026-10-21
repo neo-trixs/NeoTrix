@@ -12,7 +12,7 @@
 //! `ingest` 三名相同，`find_duplicates`/`should_promote`/`tier_counts`/
 //! `MemoryConsolidation`/`TierPromotion` 仅本侧有，文档切分/索引/落盘仅那侧有。
 //! ⇒ 符号层面的**非重复**判定成立（该结论有效）。
-//! ⛔ 但下一行的「两侧均活」**已于 2026-10-09 被实测推翻**，见本文件下方
+//! 但下一行的「两侧均活」**已于 2026-10-09 被实测推翻**，见本文件下方
 //! 「实测订正」段 —— **那行「16 处引用 / 35 处调用 / 60+ 调用点」全是错的**，
 //! 勿再引用它们。
 //!
@@ -28,7 +28,7 @@
 //!   若日后确需 temporal/confidence 维度，**正确顺序是先给 `ReasoningMemory`
 //!   补上这两类数据源，再调 `fuse_signals`** —— 先补数据、再换算法，不是反过来。
 //!
-//! ── ⚠️ 2026-10-09 实测订正：本文件**零生产消费**（下列原注释的数字全部无实测支撑）──
+//! ── 2026-10-09 实测订正：本文件**零生产消费**（下列原注释的数字全部无实测支撑）──
 //!
 //! 原注释（2026-09-28 消歧时写）称「本侧 16 处引用含
 //! `l6_meta/coordination/self_improvement.rs`」「那侧 35 处调用」
@@ -50,7 +50,7 @@
 //! ⇒ 处置方向是**把上面三块接到活代码上**，而非删掉整个文件。裁决见
 //! `docs/architecture/DEADCODE-ADJUDICATION-2026-10-09.md` §3。
 //!
-//! ⛔ 动本文件时必读：`MemoryConsolidation` 这个名字**全仓有 5 个定义**：
+//! 动本文件时必读：`MemoryConsolidation` 这个名字**全仓有 5 个定义**：
 //! 本文件 `:203`、`l5_cognition/nt_mind/nt_mind/reason/sleep/consolidation.rs:38`、
 //! `l5_cognition/nt_mind/mind_modules/knowledge/memory_consolidation.rs:13`、
 //! `l5_cognition/nt_core/memory/consolidation.rs:13`、
@@ -61,7 +61,7 @@
 //! ⇒ 任何「删/移 `MemoryConsolidation`」必须精确到文件，否则误伤活代码
 //! （历史上「导出 ≠ 调用」已错过 4 次）。
 //!
-//! ⛔ 另注：**活检索路径不是本文件**。实测在 `bank/search.rs:58-86`
+//! 另注：**活检索路径不是本文件**。实测在 `bank/search.rs:58-86`
 //! （`retrieve_relevant`，已是 3 信号 RRF：bm25 + embedding + Walsh 超图）。
 //! 上一轮 agent 误据上面的假注释把本文件当活路径，并据此提出「2 信号升 5 信号」
 //! 的接线方案 —— 该前提不成立。

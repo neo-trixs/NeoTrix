@@ -14,7 +14,7 @@
 # 用法: bash scripts/check-plugin-manifest.sh [--strict] [--list] [--selftest]
 #   默认 advisory（报告，exit 0）；--strict 任一失败 exit 1。
 #   --selftest 跑合成夹具（tempdir，不污染工作树），四类违规必须全判红。
-#   ⛔ 刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族三壳一致）。
+#   刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族三壳一致）。
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 exec python3 "$ROOT/plugins/scripts/ops/check_plugin_manifest.py" "$@"

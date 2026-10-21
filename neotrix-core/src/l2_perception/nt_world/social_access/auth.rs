@@ -46,7 +46,7 @@ impl Default for AuthService {
 impl AuthService {
     /// 构造**不含任何客户端凭据**的认证服务。
     ///
-    /// # ⛔ 为何默认不注册 OAuth client（2026-10-03 修复 D5）
+    /// # 为何默认不注册 OAuth client（2026-10-03 修复 D5）
     ///
     /// 原实现在此写死占位凭据：
     /// ```text
@@ -143,7 +143,7 @@ impl AuthService {
     /// 4. 等待用户授权并捕获 code
     /// 5. 交换 code 获取 access token
     pub fn login_x_auto(&mut self) -> Result<SessionEntry, SocialAccessError> {
-        // ⛔ 先校验配置 —— 避免「生成假 URL → 走完浏览器流程 → 最后一步才失败」
+        // 先校验配置 —— 避免「生成假 URL → 走完浏览器流程 → 最后一步才失败」
         if !self.has_oauth_client(&SocialPlatform::Twitter) {
             return Err(Self::x_oauth_unconfigured());
         }
@@ -154,7 +154,7 @@ impl AuthService {
         let port = self.callback_port;
         let (code_sender, code_receiver) = std::sync::mpsc::channel::<String>();
 
-        // ⛔ 回调服务器的 bind 失败**必须回传**。
+        // 回调服务器的 bind 失败**必须回传**。
         //    原实现是 `.expect(..)` 直接 panic（违 AGENTS.md 硬规则）；
         //    改成返回 Result 后，若在此丢弃（`let _ =`），端口占用会变成
         //    **静默失败** —— 用户看到「点了授权但什么都没发生」，比 panic 更难排查。
@@ -209,7 +209,7 @@ impl AuthService {
 
     /// 获取 X/Twitter 授权 URL
     pub fn get_x_auth_url(&self) -> Result<(String, String), SocialAccessError> {
-        // ⛔ 未配置真实凭据时**不产出**授权 URL —— 见 `AuthService::new` 的说明：
+        // 未配置真实凭据时**不产出**授权 URL —— 见 `AuthService::new` 的说明：
         //    假 URL 会让人走完整套浏览器流程才在 token 交换处失败。
         if !self.has_oauth_client(&SocialPlatform::Twitter) {
             return Err(Self::x_oauth_unconfigured());
@@ -459,7 +459,7 @@ impl AuthService {
                 ),
             })?;
 
-        // ⛔ 原实现在此**不校验凭据内容**就把 session 标成 `Authenticated`
+        // 原实现在此**不校验凭据内容**就把 session 标成 `Authenticated`
         //    并写死 `expires_at = now + 3600` 与 `oauth_state = "oauth_state"`。
         //    空 `access_token` 也能「登录成功」—— 假成功。
         //    改为：必须有 access_token 才算认证成功。
@@ -470,7 +470,7 @@ impl AuthService {
             }
         })?;
 
-        // ⛔ 不再伪造过期时间：只有真拿到 refresh token 时才设 expiry，
+        // 不再伪造过期时间：只有真拿到 refresh token 时才设 expiry，
         //    否则留空表示「未知」优于「假装还有一小时」。
         let has_refresh = creds.refresh_token.is_some();
 
@@ -499,7 +499,7 @@ impl AuthService {
 
 /// 启动本地回调服务器，监听授权回调中的 code。
 ///
-/// ⛔ 原实现在此 `.expect("无法绑定本地回调端口")` —— 端口被占用时**整个进程 panic**。
+/// 原实现在此 `.expect("无法绑定本地回调端口")` —— 端口被占用时**整个进程 panic**。
 ///    这是生产路径上的 panic（违 AGENTS.md 硬规则），且发生概率不低：
 ///    18180 是固定端口，上一次 OAuth 流程崩溃后端口可能仍在 TIME_WAIT。
 ///    改为把错误送回调用方，由 `login_x_auto` 决定如何呈现。
@@ -578,7 +578,7 @@ mod tests {
         assert!(!auth.is_authenticated(SocialPlatform::Twitter));
     }
 
-    // ⛔ **D5 回归测试**：原测试断言「`get_x_auth_url()` 必定成功」。
+    // **D5 回归测试**：原测试断言「`get_x_auth_url()` 必定成功」。
 //    那正是在给 bug 背书 —— 占位凭据下也能拿到一个语法完整、
 //    但拿去换 token 必然 400 的 URL。
     //    新契约：**未注入真实凭据时必须报错，且不得产出 URL。**
@@ -609,7 +609,7 @@ mod tests {
 
     #[test]
     fn login_x_auto_fails_fast_without_client() {
-        // ⛔ 关键：必须在**开浏览器之前**失败。
+        // 关键：必须在**开浏览器之前**失败。
         //    旧行为会生成假 URL、拉起浏览器、走完授权，最后才在
         //    token 交换处失败 —— 用户白跑一圈。
         let mut auth = AuthService::new();
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn login_x_cookies_rejects_empty_credentials() {
         let mut auth = AuthService::new();
-        // ⛔ 旧实现：这两个都会「登录成功」—— 假成功
+        // 旧实现：这两个都会「登录成功」—— 假成功
         assert!(auth.login_x_cookies("", "").is_err());
         assert!(auth.login_x_cookies("   ", "   ").is_err());
         assert!(auth.login_x_cookies("short", "alsoshort").is_err());
@@ -671,7 +671,7 @@ mod tests {
         let session = auth
             .login_x_cookies(&format!("  {}  ", "a".repeat(40)), &format!("{} ", "b".repeat(32)))
             .expect("surrounding whitespace must be tolerated");
-        // ⛔ 若不 trim，token 会带上尾随空格并在请求头里变成非法值
+        // 若不 trim，token 会带上尾随空格并在请求头里变成非法值
         assert_eq!(session.credentials.access_token.as_deref().map(str::len), Some(40));
     }
 
@@ -682,7 +682,7 @@ mod tests {
         let mut auth = AuthService::new()
             .with_x_oauth("cid", "csecret")
             .expect("client registration succeeds");
-        // ⛔ 旧实现：空 token 也标 Authenticated 并伪造 expires_at
+        // 旧实现：空 token 也标 Authenticated 并伪造 expires_at
         let res = auth.login(SocialPlatform::Twitter, AuthFlow::OAuth2PKCE, Credentials::default());
         assert!(res.is_err(), "empty access token must not authenticate");
     }
@@ -712,7 +712,7 @@ mod tests {
             .login(SocialPlatform::Twitter, AuthFlow::OAuth2PKCE, creds)
             .expect("a real token must authenticate");
         assert!(matches!(s.state, AuthState::Authenticated));
-        // ⛔ 无 refresh token 时不得伪造 expires_at
+        // 无 refresh token 时不得伪造 expires_at
         assert_eq!(s.credentials.expires_at, None);
     }
 

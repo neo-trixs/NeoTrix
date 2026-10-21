@@ -4,7 +4,7 @@
 //! - MultiThread runtime 内 ⇒ `block_in_place`（闭包经 `exit_runtime` 包裹 = NotEntered，
 //!   reqwest::blocking 内部临时 runtime 的 drop 检查通过）
 //! - 无 runtime（同步 main / 独立线程）⇒ 直执
-//! - current_thread runtime ⇒ 直执（⛔ 残余：该上下文内 reqwest::blocking 仍会 panic；
+//! - current_thread runtime ⇒ 直执（残余：该上下文内 reqwest::blocking 仍会 panic；
 //!   生产链条均为 MultiThread，仅测试辅助场景受影响——同 l4 帮助函数的既有容忍口径）
 //!
 //! 背景：reqwest 0.12 的 blocking API 在 debug 构建里每次 `wait()` 会建一个临时
@@ -38,7 +38,7 @@ mod tests {
 
     /// 机制筋骨①（先红证据）：MultiThread worker（Entered）内直调
     /// reqwest::blocking 必 panic —— 这正是 §15.5 判定「必炸」的机制本体。
-    /// ⛔ 若本测试意外变绿（不 panic），说明机制判据失效，链路修复须重评。
+    /// 若本测试意外变绿（不 panic），说明机制判据失效，链路修复须重评。
     #[test]
     fn plain_blocking_request_in_worker_panics() {
         let rt = tokio::runtime::Runtime::new().expect("multi-thread rt");

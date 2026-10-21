@@ -33,7 +33,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# ⚠️ 本脚本位于 plugins/scripts/ops/（3 级深）。2026-10-18 修：迁移（399812d27）搬深一层后
+# 本脚本位于 plugins/scripts/ops/（3 级深）。2026-10-18 修：迁移（399812d27）搬深一层后
 #    仍只退 2 级（落到 plugins/）⇒ 找不到自己的台账，门永远「找不到输入」。
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 LEDGER = os.path.join(REPO, '.neotrix/absorption-audited.json')

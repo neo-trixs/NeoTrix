@@ -7,12 +7,12 @@
 //!
 //! | veto | Rust `judge_ab` | Python `verdict` |
 //! |---|---|---|
-//! | `NoFalsifier` | ✅ | ✅ |
-//! | `EnvironmentMismatch` | ✅ | ✅ |
-//! | `InsufficientEvidence` | ✅ | ✅ |
-//! | `WithinNoise` | ✅ | ⛔ **缺** |
-//! | `DeterministicRegression` | ✅ | ✅ |
-//! | `SafetyRegressed` | ✅ | ⛔ **缺** |
+//! | `NoFalsifier` | | |
+//! | `EnvironmentMismatch` | | |
+//! | `InsufficientEvidence` | | |
+//! | `WithinNoise` | | **缺** |
+//! | `DeterministicRegression` | | |
+//! | `SafetyRegressed` | | **缺** |
 //!
 //! ⇒ 「两套实现」的真实代价不是维护成本，是**判决规则漂移**：
 //! 两套会**静默给出不同答案**，而没有任何东西会告诉你。
@@ -38,7 +38,7 @@
 //!   （`estimate_noise_floor` 在 n<2 时返回 `None` ⇒ 判决被
 //!   `InsufficientEvidence` 否决 —— 这不是 bug，是「单次无法证明改进」的正确表达）
 //!
-//! ## ⛔ 本 bin 不做的事
+//! ## 本 bin 不做的事
 //!
 //! - **不声称**「进化已被验证」。它只证明**判决机制跑得通**。
 //! - **不跑 cargo**。case 集只用纯文件型门。
@@ -188,7 +188,7 @@ fn parse_args() -> Result<Args, String> {
                 parity = Some((passed, total));
                 i += 2;
             }
-            // ⛔ 别把 --help 当「未知参数」：Makefile 的 `evolution-exp` 目标靠它做冒烟。
+            // 别把 --help 当「未知参数」：Makefile 的 `evolution-exp` 目标靠它做冒烟。
             "--help" | "-h" => {
                 print_usage();
                 std::process::exit(0);
@@ -196,7 +196,7 @@ fn parse_args() -> Result<Args, String> {
             other => return Err(format!("未知参数 {other}")),
         }
     }
-    // ⛔ repeats < 2 ⇒ 地板为 None ⇒ 判决必被 InsufficientEvidence 否决。
+    // repeats < 2 ⇒ 地板为 None ⇒ 判决必被 InsufficientEvidence 否决。
     //   夹到 2 而不是报错：让「配错了」变成「配不了」，比静默失效好。
     Ok(Args {
         baseline,
@@ -327,7 +327,7 @@ fn print_usage() {
 /// 若想复用同一个 worktree，就需要捕获 `&mut` 状态 ⇒ 只能传 `FnMut` ⇒
 /// 要么放松生产代码的约束，要么把状态塞进 `Cell`/`Mutex`。
 ///
-/// ⛔ 选「每次新建」：**不放松生产约束**。
+/// 选「每次新建」：**不放松生产约束**。
 /// 代价是 repeats 轮会建 repeats 个 worktree（实测每轮 ~5s，repeats=2 可接受），
 /// 换来的是「`ExperimentRunner` 的接口保持零可变状态」这条性质。
 fn run_once_at(root: &Path, rev: &str, arm: &str) -> Result<Vec<CaseOutcome>, String> {
@@ -428,7 +428,7 @@ fn run() -> Result<bool, String> {
 
     // 预注册（缺失时 runner 会在跑任何东西之前就拒）
     //
-    // ⛔ `min_effect` 必须由 case 数导出，**不能硬编码**（2026-09-29 实测修正）
+    // `min_effect` 必须由 case 数导出，**不能硬编码**（2026-09-29 实测修正）
     //
     // 我曾写死 `0.01`，看起来无害，实测发现它**恒不生效**：
     // `judge_ab` 的显著性判据是
@@ -457,7 +457,7 @@ fn run() -> Result<bool, String> {
         println!("   判决仍然记录在案（no_falsifier），因为「无预注册的判决」本身是数据。");
     }
 
-    // ⛔ 「跑一次」的注入点：纯 `Fn`，内部自管 worktree 生命周期。
+    // 「跑一次」的注入点：纯 `Fn`，内部自管 worktree 生命周期。
     //   baseline 臂被调用（1 轮地板 + 1 轮对照），candidate 臂被调用（1 轮）。
     let base_root = root.clone();
     let base_rev = baseline.clone();
@@ -500,7 +500,7 @@ fn run() -> Result<bool, String> {
     }
     // 采样预算：**只在统计假设成立时**才有意义。
     //
-    // ⛔ 第一版我在这里无条件打印「n≈126 需每臂」——实测发现那是**假告警**：
+    // 第一版我在这里无条件打印「n≈126 需每臂」——实测发现那是**假告警**：
     //   `estimate_required_repeats` 的前提是「pass_rate 有非零抽样方差」。
     //   但本 case 集是**确定性纯文件门** ⇒ 同一 worktree + 同一 commit
     //   重复采样必然全同（实测 3 次 σ 恒为 0.0000）
@@ -605,7 +605,7 @@ fn run() -> Result<bool, String> {
             .collect::<Vec<_>>()
             .join(","),
         // 逐 case 回退由 runner 的 `judge_ab` 内部算过；这里重算一次仅为人读
-        // ⛔ 刻意不新增 API：`case_level_regressions` 是纯函数，重算成本可忽略，
+        // 刻意不新增 API：`case_level_regressions` 是纯函数，重算成本可忽略，
         //   而为它开一个 `Verdict` 字段会让「判决」与「展示」耦合。
         String::new(),
         args.repeats,
@@ -636,7 +636,7 @@ fn run() -> Result<bool, String> {
 
 /// 实验用的「可比性指纹」。
 ///
-/// ## ⚠️ 这里**故意不把 commit 放进指纹**（2026-09-29 实测修正）
+/// ## 这里**故意不把 commit 放进指纹**（2026-09-29 实测修正）
 ///
 /// 初版写成 `EnvFingerprint::new(rev, ...)` ⇒ 两臂 head 必然不同 ⇒
 /// `same_env` 永远 false ⇒ 每一次实验都被 `environment_mismatch` 否决。
@@ -666,7 +666,7 @@ fn sanitize(s: &str) -> String {
 /// 无 chrono 依赖的 UTC 时间戳。
 ///
 /// 依据 `nt_manifest.py:58-79` 的做法：环境指纹只需「能区分」，不需精确到秒以下。
-/// ⛔ 这里刻意**不引 chrono**（本仓 chrono 是可选依赖）——
+/// 这里刻意**不引 chrono**（本仓 chrono 是可选依赖）——
 ///   零成本的做法是取系统时间格式化成 ISO-8601，失败则退化为空串
 ///   （空串会让「按时间排序账本」失效，但那比引入依赖更可控）。
 fn chrono_like_now() -> String {

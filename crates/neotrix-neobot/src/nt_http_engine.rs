@@ -258,7 +258,7 @@ impl HttpEngine {
         system.push_str(OPENUI_PROMPT);
         // 心智病毒传播防护（arXiv 2608.10218）。IM 入站的外部文本会与 system
         // prompt 一起抵达模型，故这里给提示词加一句防线。
-        // ⛔ 它**只防 agent-to-agent 传播**，不防 prompt injection ——
+        // 它**只防 agent-to-agent 传播**，不防 prompt injection ——
         //   真正的注入防护在 `gate` 的越狱检测（nt_policy.rs）那边，两者是
         //   不同的威胁模型，不要把这条当「有了注入防护」讲。
         // 幂等由 `harden_system_prompt` 保证 ⇒ 每次请求都调也不会膨胀。
@@ -296,7 +296,7 @@ impl HttpEngine {
             if images.is_empty() {
                 messages.push(serde_json::json!({"role": "user", "content": prompt}));
             } else {
-                // ⛔ 只在**有图**时升级成数组（无图路径逐字节不变）。
+                // 只在**有图**时升级成数组（无图路径逐字节不变）。
                 let mut parts: Vec<serde_json::Value> = Vec::with_capacity(images.len() + 1);
                 parts.push(serde_json::json!({"type": "text", "text": prompt}));
                 for image in images {
@@ -569,7 +569,7 @@ const PDF_GROUND_PROMPT: &str = "\n\nPDF 定位：`pdf_ground_text` 在 PDF 文�
 /// - `nt_openui.rs::openui_prompt_types_match_enum`（core 能同时读两边）；
 /// - 本文件 `openui_教学段类型清单与渲染器同源`（改提示词本身在 neobot crate 内见红）。
 ///
-/// ⛔ 不要教上游 OpenUI Lang 的 `$变量` / `@Set` 语法：我方 v1 是静态 tagged
+/// 不要教上游 OpenUI Lang 的 `$变量` / `@Set` 语法：我方 v1 是静态 tagged
 /// JSON，没有动作面；照抄会让模型写出不存在的语法（吸收档 §5 风险 1）。
 pub const OPENUI_PROMPT: &str = concat!(
     "\n\n生成式面板（```openui 围栏）：回答里有结构化数据（清单/对比/趋势/字段）时，",
@@ -621,11 +621,11 @@ fn qwen_mm_mounted() -> bool {
 /// 空清单意味着「这台进程没播种任何能力」⇒ 摆上工具只会让模型白试一轮。
 /// 纪律与 `read_image` / `qwen_*` 的动态挂载一致。
 fn capability_market_ids() -> Vec<String> {
-    // ⛔ 惰性播种：注册表空时从**共享清单**载入「能力是什么」。
+    // 惰性播种：注册表空时从**共享清单**载入「能力是什么」。
     //    真实现实现在 core 且本 crate 不得反向依赖它（core → neobot 固定）⇒
     //    清单下沉到 （两侧共读）才能在这里对上号。
     //    幂等；已播种时是no-op。
-    // ⚠️ 只取**本进程真有派发器**的子集（`dispatchable_ids`）：
+    // 只取**本进程真有派发器**的子集（`dispatchable_ids`）：
     //    派发器在 core，neobot 不能反向依赖 ⇒ 某些进程派发表恒空 ⇒
     //    把调不动的 id 塞进 description 只会让模型每次白跑一轮
     //    `CAPABILITY_BODY_NOT_EXECUTED`。缺口由
@@ -655,7 +655,7 @@ fn capability_market_ids() -> Vec<String> {
 /// —— `pair` 动作本身就先探活过死端点（`pair_refuses_dead_endpoint`），
 /// 故「已配对」是「晶体在线」的强信号。
 ///
-/// # 缓存纪律（⚠️ 只缓存成功）
+/// # 缓存纪律（只缓存成功）
 /// 空结果**不写缓存** ⇒ 晶体崩溃后重启、或派发集变化，都能在下一轮自愈。
 /// 代价：晶体持续不可达时每轮多一次短探测 —— 与「摆上桌却调不动」相比
 /// 值得（后者要花模型**一整轮**去发现，且它拿不到任何可行动线索）。
@@ -897,7 +897,7 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
     }}));
     // S2 真调用：MCP 工具**进模型 schema** —— 此前 MCP 只注册不暴露，
     // 模型看不见 ⇒ 配了 `mcp.json` 也用不了（结构性缺口，不是接线遗漏）。
-    // ⛔ 形状规范化：MCP 的入参 schema 不保证是 OpenAI 的 parameters 形状
+    // 形状规范化：MCP 的入参 schema 不保证是 OpenAI 的 parameters 形状
     //    （缺 type/properties 会让部分端点 400）⇒ 补齐最小骨架。
     for m in crate::nt_mcp_bridge::mcp_tool_schemas() {
         let mut params = m.input_schema.clone();
@@ -1258,7 +1258,7 @@ impl EngineAdapter for HttpEngine {
         parse_chat_turn(&self.config.model, value)
     }
 
-    /// ⭐ 本引擎**真的**把调用方自带的 system 与 tools 送进模型（`chat_body` 同源），
+    /// 本引擎**真的**把调用方自带的 system 与 tools 送进模型（`chat_body` 同源），
     ///   故对网关如实上报 `honors_caller_tools() = true`。
     fn honors_caller_tools(&self) -> bool {
         true
@@ -1602,7 +1602,7 @@ mod tests {
             .expect("裸 schema 工具也要在");
         assert_eq!(bare["function"]["parameters"]["type"], "object");
         assert!(bare["function"]["parameters"]["properties"].is_object());
-        // ⛔ 清空进程级缓存：缓存是**全局**的 ⇒ 留着会污染同进程后续用例
+        // 清空进程级缓存：缓存是**全局**的 ⇒ 留着会污染同进程后续用例
         //    （实测：契约覆盖门会因「缓存里的假 MCP 工具无静态契约」而红）。
         crate::nt_mcp_bridge::__set_cached_tool_schemas(Vec::new());
     }
@@ -1765,7 +1765,7 @@ mod tests {
             serde_json::Value::String("test".to_owned()),
         );
         crate::nt_capability_registry::register_node(node).expect("登记应成功");
-        // ⚠️ 新契约（2026-10-08）：上架面只摆**本进程真有派发器**的能力
+        // 新契约（2026-10-08）：上架面只摆**本进程真有派发器**的能力
         //    （`capability_market_ids` → `dispatchable_ids`）。只登记节点
         //    而不注册派发器 ⇒ 该能力不可调 ⇒ **不得**摆上桌（原用例正是
         //    漏了这一半，于是把「调不动」当成了「已上架」）。
@@ -1833,7 +1833,7 @@ mod tests {
             serde_json::Value::String("test".to_owned()),
         );
         crate::nt_capability_registry::register_node(node).expect("登记应成功");
-        // ⛔ 刻意**不**注册派发器。
+        // 刻意**不**注册派发器。
 
         let ids = capability_market_ids();
         assert!(
@@ -2179,7 +2179,7 @@ mod tests {
         server.join().expect("server");
     }
 
-    /// ⭐ M3-a 契约①：**调用方 system 是「追加」，不是「替换」**。
+    /// M3-a 契约①：**调用方 system 是「追加」，不是「替换」**。
     ///
     /// 替换等于把 `harden_system_prompt` 心智病毒防线与工具说明一起交出去，
     /// 那正是本仓禁止的「为了接一个消费者而拆掉已生效的安全层」。
@@ -2204,7 +2204,7 @@ mod tests {
         );
     }
 
-    /// ⭐ M3-a 契约②：**调用方 tools 是「替换」，不是「并集」**。
+    /// M3-a 契约②：**调用方 tools 是「替换」，不是「并集」**。
     ///
     /// 并集会让模型挑到 nth 的工具（bash/read_file/…），而调用方（DSH）不认识
     /// 那些名字，回程 `tool_calls` 会被下游当成无法执行 —— 比不给工具更糟。
@@ -3110,7 +3110,7 @@ mod tests {
                     continue;
                 }
                 // MCP 工具是**运行时握手**来的（按 server 变化）⇒ 不在静态契约表内
-                // （契约表覆盖的是编译进壳的固定工具面）。⛔ 别给动态工具编静态契约。
+                // （契约表覆盖的是编译进壳的固定工具面）。别给动态工具编静态契约。
                 if n.starts_with("mcp__") {
                     continue;
                 }

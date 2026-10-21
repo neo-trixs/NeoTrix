@@ -17,10 +17,10 @@
 2. 统计该函数名在全仓 `.rs` 里的出现，扣掉：定义行自身、测试区、`tests/` 目录；
 3. 剩余为 0 ⇒ 报出。
 
-⛔ **只报函数、不报模块** —— 库 crate 的 `pub mod` 天生给外部用，
+**只报函数、不报模块** —— 库 crate 的 `pub mod` 天生给外部用，
 按模块判会满屏误报。
 
-## ⛔ 它是**报告型**，不是门（刻意）
+## 它是**报告型**，不是门（刻意）
 
 退出码**恒为 0**。理由：判据只看**本仓内**引用，
 而 `nt-core-capability-tree` 等库 crate 的 `pub fn` 本就供外部 crate 使用
@@ -28,7 +28,7 @@
 想升级成门，必须先补上「跨 workspace crate 的消费者」计数，
 否则就是在制造一个「报红但错」的假信号。
 
-## ⛔ 本脚本无写操作（遵守 R-EXIST-2）
+## 本脚本无写操作（遵守 R-EXIST-2）
 
 只读：`open(..., 'r')` / `re` / `os.walk`。不 git add、不删、不改。
 """
@@ -56,7 +56,7 @@ def _brace_delta(line: str) -> int:
 def test_regions(lines: list[str]) -> list[bool]:
     """标出**模块级** `#[cfg(test)] mod …{…}` 覆盖的行。
 
-    # ⛔ 函数级 `#[cfg(test)] pub fn` **不**开启测试区
+    # 函数级 `#[cfg(test)] pub fn` **不**开启测试区
 
     这是本脚本判据返工过一次的地方（两版都错，且都表现为「报绿但抓不到」）：
 
@@ -155,12 +155,12 @@ def main() -> int:
         for i, line in enumerate(lines):
             if flags[i]:
                 continue
-            # ⛔ 定义行**不贡献**引用 —— 否则「定义 + 仅测试引用」的符号
+            # 定义行**不贡献**引用 —— 否则「定义 + 仅测试引用」的符号
             #    会因为定义行本身而被判为已接线 ⇒ 门永远绿（本轮实测踩到：
             #    首版就是这样把 project_tools 漏掉的，属 L8「报 PASS 却抓不到」）。
             if PUB_FN_RE.match(line):
                 continue
-            # ⛔ 注释行不算引用 —— 本轮实测踩到：`planner.rs` 的模块文档
+            # 注释行不算引用 —— 本轮实测踩到：`planner.rs` 的模块文档
             #    `//! - [`project_tools`]：…` 会把定义行「洗白」成已接线。
             #    文档提及 ≠ 调用点，这与 R-SCAN-1b（grep 命中不构成证据）同源。
             stripped = line.lstrip()

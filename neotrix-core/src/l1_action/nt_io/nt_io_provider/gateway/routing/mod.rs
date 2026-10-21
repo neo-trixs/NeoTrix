@@ -5,7 +5,7 @@ pub mod intelligence;
 pub use intelligence::*;
 
 // ── 价格真源 (P4-A) ──────────────────────────────────────
-// ⛔ 刻意不 glob re-export: `CostEstimate` 与 `gateway::execution::CostEstimate`
+// 刻意不 glob re-export: `CostEstimate` 与 `gateway::execution::CostEstimate`
 // 同名, 走 `routing::pricing::` 路径消费。
 pub mod pricing;
 

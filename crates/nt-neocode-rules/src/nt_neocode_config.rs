@@ -223,7 +223,7 @@ pub struct HookHandlerSpec {
     pub matcher: String,
     /// `if` 条件（`ToolName(args-glob)`；None＝无条件）。发射期以工具名＋参数求值
     /// （[`IfRule::matches`]）；形状非法者解析期跳过（不入表，fail-closed）。
-    /// ⚠️ 仅在**带工具上下文**的事件（Pre/PostToolUse）生效；其余事件配 `if`
+    /// 仅在**带工具上下文**的事件（Pre/PostToolUse）生效；其余事件配 `if`
     /// ＝该 handler 不跑＋装载期注记（`hook_config_notes`，DESIGN §D8.7）。
     pub if_rule: Option<IfRule>,
     /// 投递面（P0-1 v2 三型；见 [`HookDelivery`]）。
@@ -529,7 +529,7 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
 
 /// 保存（原子：同目录 tmp＋rename）。
 ///
-/// ⚠️ 必须经 `ConfigDoc`（derive Serialize）序列化，走**文档形态**
+/// 必须经 `ConfigDoc`（derive Serialize）序列化，走**文档形态**
 /// （`[keymap]` 节头）。直接 `toml::Value::Table(..).to_string()` 吐的是
 /// **内联形态**（`{ keymap = {...} }`），`toml::from_str` 拒收 ——
 /// roundtrip 测试抓到过此 bug。
@@ -893,7 +893,7 @@ mod tests {
 
     #[test]
     fn parse_broken_is_err_not_default() {
-        // ★ 坏 TOML 必须 Err（调用方打 warning），不得静默回默认
+        // 坏 TOML 必须 Err（调用方打 warning），不得静默回默认
         assert!(parse("[keymap\nbroken!!!").is_err());
     }
 
@@ -907,7 +907,7 @@ mod tests {
 
     #[test]
     fn load_missing_is_default() {
-        // ★ 缺文件 ⇒ Ok(default)，不是 Err（首跑无声）
+        // 缺文件 ⇒ Ok(default)，不是 Err（首跑无声）
         let p = tmp_path();
         let _ = std::fs::remove_file(&p);
         assert_eq!(load(&p).expect("missing"), NeocodeConfigFile::default());
@@ -952,7 +952,7 @@ mod tests {
 
     #[test]
     fn apply_keymap_unbind_label_removes_default() {
-        // ★ 2026-10-18：`"unbind"` 是配置面保留标签（CLI set 的落盘形态）。
+        // 2026-10-18：`"unbind"` 是配置面保留标签（CLI set 的落盘形态）。
         // 摘默认绑定＋对未绑定组合幂等，均无告警——「解绑即刻失效」的另一半
         // 在 TUI 派发面（nt_dialogue_tui 的 typed 查表）。
         let mut file = NeocodeConfigFile::default();
@@ -984,7 +984,7 @@ mod tests {
 
     #[test]
     fn requirements_flag_top_level_bool_only() {
-        // ★ B7 文件形态：顶层 bool 真即置位；缺键/非布尔/坏文件即 false
+        // B7 文件形态：顶层 bool 真即置位；缺键/非布尔/坏文件即 false
         assert!(parse_requirements_flag("allow_managed_hooks_only = true\n"));
         assert!(!parse_requirements_flag(""));
         assert!(!parse_requirements_flag("allow_managed_hooks_only = false\n"));
@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn schema_covers_all_action_labels() {
-        // ★ 漂移律：Action 加标签不改模板即红（模板动作行由 Action::all 生成，
+        // 漂移律：Action 加标签不改模板即红（模板动作行由 Action::all 生成，
         // 本断言钉的是"节结构"，防手写模板漏节）。
         let schema = config_schema();
         for section in ["[keymap]", "[permissions]", "[rules]", "[hooks"] {
@@ -1014,7 +1014,7 @@ mod tests {
 
     #[test]
     fn managed_only_follows_requirements_side() {
-        // ★ 只认 requirements 侧：放错文件（仅 config 侧置位）即不生效
+        // 只认 requirements 侧：放错文件（仅 config 侧置位）即不生效
         assert!(managed_hooks_only_effective(true, false));
         assert!(managed_hooks_only_effective(true, true));
         assert!(
@@ -1073,7 +1073,7 @@ mod tests {
 
     #[test]
     fn parse_hooks_rejects_garbage_shapes() {
-        // ★ 未知事件／空命令／坏形状 `if`／坏超时即拒收（收了等于假承诺）；
+        // 未知事件／空命令／坏形状 `if`／坏超时即拒收（收了等于假承诺）；
         // HTTP/MCP 自 v2 接收入表（见 parse_accepts_http_headers_and_rejects_bad_scheme／
         // parse_accepts_mcp_tool_and_rejects_malformed）。
         let cfg = parse(
@@ -1106,7 +1106,7 @@ mod tests {
 
     #[test]
     fn hook_handlers_for_matches_exact_and_skips_regex() {
-        // ★ 精确＋全配命中，正则跳过计数（删计数即红；执行面注记靠它）。
+        // 精确＋全配命中，正则跳过计数（删计数即红；执行面注记靠它）。
         fn cmd0(h: &HookHandlerSpec) -> String {
             match &h.delivery {
                 HookDelivery::Command(c) => c[0].clone(),
@@ -1158,7 +1158,7 @@ mod tests {
 
     #[test]
     fn parse_carries_if_rule_and_skips_malformed() {
-        // ★ if 执行面解析（v2 缩小）：合法 if 随表入 spec；形状非法跳过（fail-closed，
+        // if 执行面解析（v2 缩小）：合法 if 随表入 spec；形状非法跳过（fail-closed，
         // 与 v1「有 if 即整条跳过」同向但更窄）；非字符串 if 同拒。
         let cfg = parse(
             "[hooks.PreToolUse]\n\
@@ -1177,7 +1177,7 @@ mod tests {
 
     #[test]
     fn parse_accepts_http_headers_and_rejects_bad_scheme() {
-        // ★ v2：url 键在即 Http 型；headers 键序确定化；非 http/https 与坏 headers 拒。
+        // v2：url 键在即 Http 型；headers 键序确定化；非 http/https 与坏 headers 拒。
         let cfg = parse(
             "[hooks.PostToolUse]\n\
              \"*\" = [{ url = \"https://h/x\", headers = { \"B\" = \"2\", \"A\" = \"1\" } }, \
@@ -1203,7 +1203,7 @@ mod tests {
 
     #[test]
     fn parse_allowed_env_vars_whitelist_gates_headers() {
-        // ★ v2.1：`${VAR}` 白名单——声明＋引用配对才入表；未声明／坏名／非数组／
+        // v2.1：`${VAR}` 白名单——声明＋引用配对才入表；未声明／坏名／非数组／
         // 畸形占位符／声明在非 HTTP 型＝拒（fail-closed，不留字面量假承诺）。
         let cfg = parse(
             "[hooks.PostToolUse]\n\
@@ -1230,7 +1230,7 @@ mod tests {
 
     #[test]
     fn interpolate_env_vars_substitutes_and_fails_closed() {
-        // ★ v2.1 纯函数：声明＋有值才替换；未声明／未设置／畸形一律 Err。
+        // v2.1 纯函数：声明＋有值才替换；未声明／未设置／畸形一律 Err。
         let allowed = vec!["TOKEN".to_string(), "HOST".to_string()];
         let lookup = |n: &str| match n {
             "TOKEN" => Some("s3".to_string()),
@@ -1254,7 +1254,7 @@ mod tests {
 
     #[test]
     fn parse_accepts_mcp_tool_and_rejects_malformed() {
-        // ★ v2：mcp_tool 子表键在即 McpTool 型；缺 server/tool、坏 input_json、坏表形拒。
+        // v2：mcp_tool 子表键在即 McpTool 型；缺 server/tool、坏 input_json、坏表形拒。
         let cfg = parse(
             "[hooks.SessionEnd]\n\
              \"*\" = [{ mcp_tool = { server = \"ops\", tool = \"notify\" } }, \
@@ -1285,7 +1285,7 @@ mod tests {
 
     #[test]
     fn parse_rejects_ambiguous_and_prompt_agent_keys() {
-        // ★ v2 fail-closed：恰一型合法——command+url／url+mcp_tool 同现即拒；
+        // v2 fail-closed：恰一型合法——command+url／url+mcp_tool 同现即拒；
         // prompt/agent 无执行面（收了等于假承诺）即拒。
         let cfg = parse(
             "[hooks.PreToolUse]\n\
@@ -1304,7 +1304,7 @@ mod tests {
 
     #[test]
     fn parse_carries_async_flag() {
-        // ★ v2：async=true ⇒ Async；false／缺／非布尔 ⇒ Sync（不猜）。
+        // v2：async=true ⇒ Async；false／缺／非布尔 ⇒ Sync（不猜）。
         // 按投递名找（不赌事件表序——toml Table 键序，不该成为断言对象）。
         let cfg = parse(
             "[hooks.SessionStart]\n\"*\" = [{ command = [\"a\"], async = true }]\n\
@@ -1326,7 +1326,7 @@ mod tests {
 
     #[test]
     fn hook_handlers_in_none_event_ignores_matcher() {
-        // ★ v2：matcher_field()=="none" 的事件（UserPromptSubmit/Stop）matcher
+        // v2：matcher_field()=="none" 的事件（UserPromptSubmit/Stop）matcher
         // 忽略 ⇒ 全收；带 key 的事件（SessionStart=start_kind）按精确串过滤。
         let mut cfg = NeocodeConfigFile::default();
         for (event, matcher, cmd) in [
@@ -1373,7 +1373,7 @@ mod tests {
 
     #[test]
     fn hook_config_notes_reports_unwired_if_async() {
-        // ★ v2 装载期注记（D8.1/D8.7 落地）：未接线事件聚合计数＋if 无工具上下文＋
+        // v2 装载期注记（D8.1/D8.7 落地）：未接线事件聚合计数＋if 无工具上下文＋
         // async 非 SessionStart；三项各一条；全合法时零噪声。
         // 注记序不作断言（cfg.hooks 序＝键序；断言按内容项）。
         let cfg = parse(
@@ -1411,7 +1411,7 @@ mod tests {
 
     #[test]
     fn save_roundtrip_with_hooks() {
-        // ★ 落盘不丢 hook（三型＋if＋async roundtrip；丢了等于静默吞没，T0-1）。
+        // 落盘不丢 hook（三型＋if＋async roundtrip；丢了等于静默吞没，T0-1）。
         // 注意：headers 恒按键序（解析期 sort 归一——构造样本须已是序，否则roundtrip 不等）。
         let p = tmp_path();
         let mut cfg = NeocodeConfigFile::default();
@@ -1482,7 +1482,7 @@ mod tests {
 
     #[test]
     fn save_omits_empty_rules_section() {
-        // ★ 空表不污染老文件（节省略；变异探针：恒写节即红）
+        // 空表不污染老文件（节省略；变异探针：恒写节即红）
         let p = tmp_path();
         save(&p, &NeocodeConfigFile::default()).expect("save");
         let text = std::fs::read_to_string(&p).expect("read");

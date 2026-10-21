@@ -29,7 +29,7 @@ pub enum RiskLevel {
 
 /// 三档许可（OpenGhost Ask/Auto/Full 熔炼，2026-10-13）。
 /// 与 [`RiskLevel`] 正交：Mode 回答"要不要问"，RiskLevel 回答"有多重要"。
-/// ⛔ 许可：OpenGhost 为 MIT，本处只取三档语义，未取逐字代码。
+/// 许可：OpenGhost 为 MIT，本处只取三档语义，未取逐字代码。
 #[derive(Debug, Clone, PartialEq)]
 pub enum PermissionMode {
     /// 每次都问：命令/文件/web 全走审批流（显式 Ask 压过策略自放行）。
@@ -69,8 +69,8 @@ pub struct ApprovalPolicy {
     /// 审批超时时间
     pub timeout: Duration,
     /// 所需审批人数 (Critical 级别)
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub required_approvers: usize,
     /// 可用审批人列表
     pub available_approvers: Vec<String>,

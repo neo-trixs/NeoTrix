@@ -14,19 +14,19 @@ use std::path::Path;
 use std::sync::Arc;
 
 
-// ⭐⭐ **冗余下沉 · Phase 1**（2026-10-07，纯搬运，**零行为变更**）
+// **冗余下沉 · Phase 1**（2026-10-07，纯搬运，**零行为变更**）
 //
 // 这 8 条治理规则的 `check_fn` 本体、5 个助手、3 个常量与 `RuleResult`
 // 曾在本文件与 `neotrix_neobot::nt_governance` **各存一份逐字相同的副本**
 // （实测 8 个 `r*` 逐函数 diff 为空）⇒ 现统一从 neobot 引用。
 //
-// ⚠️ 依赖方向天然合适：`neotrix-core` 已依赖 `neotrix-neobot` ⇒ **零新 crate**。
+// 依赖方向天然合适：`neotrix-core` 已依赖 `neotrix-neobot` ⇒ **零新 crate**。
 //
 // 本文件**只保留** `GovernorRule` 容器 —— 因其 `check_fn` 多带一个
 // `OutputStyleId`（8 条规则当前**都不使用**它，是为未来 style-aware 规则预留）。
 // ⇒ **规则逻辑共享、规则容器各自持有**。
 use neotrix_neobot::nt_governance::{
-    // ⛔ 不引 `extract_path_refs` / `has_known_ext`：它们只被**共享的** `r*` 内部使用，
+    // 不引 `extract_path_refs` / `has_known_ext`：它们只被**共享的** `r*` 内部使用，
     //    本文件不再直接调用 ⇒ 引入即 unused。
     mask_code_fences, r1_answer_first, r2_no_hedging,
     r3_sections_concrete, r4_no_placeholder, r5_max_length, r6_no_dup_boilerplate,
@@ -34,20 +34,20 @@ use neotrix_neobot::nt_governance::{
     RuleResult, EXTS, PLACEHOLDER_INLINE_RE, PLACEHOLDER_PURE_RE,
 };
 
-// ⭐⭐⭐ **冗余下沉 · Phase 2**（2026-10-07）：治理**容器**也统一从 neobot 引用。
+// **冗余下沉 · Phase 2**（2026-10-07）：治理**容器**也统一从 neobot 引用。
 //
-// ⛔ Phase 1 只共享了规则本体，**容器与类型仍在本文件另存一份** ⇒ 实测 7 项双份：
+// Phase 1 只共享了规则本体，**容器与类型仍在本文件另存一份** ⇒ 实测 7 项双份：
 //   GovernanceReport / AiSmell / SmellPattern / AiSmellDetector /
 //   GovernorRule / OutputGovernor / DEFAULT_MAX_MESSAGE_CHARS
 //   （前 6 项逐字相同；GovernorRule 仅差一个 `OutputStyleId` 死参数）
 //
-// ⛔ 原先保留本文件副本的理由是「`check_fn` 多带一个 `OutputStyleId`，
+// 原先保留本文件副本的理由是「`check_fn` 多带一个 `OutputStyleId`，
 //   为未来 style-aware 规则预留」。**该参数在本文件 10 条规则里无一使用**
-//   （全部写成 `|text, _style|`）⇒ ⭐ 那是**投机预留**，不是当前需求；
+//   （全部写成 `|text, _style|`）⇒ 那是**投机预留**，不是当前需求；
 //   而为它付出的代价是整条重复的类型层级 + 两个 impl 块（方法集实测完全相同）。
 // ⇒ 本轮已把死参数从整条链去掉（govern / govern_with_autofix / check_fn /
 //   10 个闭包），签名与 neobot 侧**完全一致** ⇒ 副本不再有任何存在理由。
-// ⛔ 不保留任何转发别名或 `#[deprecated]` 垫片：旧签名已无人调用，
+// 不保留任何转发别名或 `#[deprecated]` 垫片：旧签名已无人调用，
 //   留兼容层只会让「同一条治理链有两种写法」继续共存。
 pub use neotrix_neobot::nt_governance::{
     AiSmell, AiSmellDetector, GovernanceReport, GovernorRule, OutputGovernor,
@@ -185,11 +185,11 @@ impl OutputStyleRegistry {
 
     /// 解析样式。未知 id 回退到 `Plain`。
     ///
-    /// ⭐ 返回 `Option` 而非 `&dyn OutputStyle`（2026-10-07）。
+    /// 返回 `Option` 而非 `&dyn OutputStyle`（2026-10-07）。
     /// 原实现 `.expect("Plain style registered in StyleRegistry")`：
     /// 我核实 `new()` 无条件插入 `Plain`、且 `Default` 委托 `new()`、
     /// 且 `styles` 私有、`register()` 只能增不能删 ⇒ **panic 实际不可达**。
-    /// 但 `expect` 把「不可达」写成**运行时不变量**，⛔ 而非类型保证 ——
+    /// 但 `expect` 把「不可达」写成**运行时不变量**，而非类型保证 ——
     /// 未来若给 `styles` 加 `remove()`/反序列化路径，panic 立刻变可达。
     /// ⇒ 改为 `Option`：把不可达性交给**调用方显式处理**，无 `unwrap/expect`。
     pub fn resolve(&self, id: OutputStyleId) -> Option<&dyn OutputStyle> {
@@ -201,9 +201,9 @@ impl OutputStyleRegistry {
 
     /// 应用样式 (生产入口，被 AgentLoop 调用)。
     ///
-    /// ⭐ 兜底链：`id` → `Plain` → **恒等透传**（`text` 原样返回）。
+    /// 兜底链：`id` → `Plain` → **恒等透传**（`text` 原样返回）。
     /// 最后一级是**语义正确**的降级：没有样式时输出应保持原文，
-    /// ⛔ 而不是 panic 或静默改成另一种风格。
+    /// 而不是 panic 或静默改成另一种风格。
     pub fn apply(&self, id: OutputStyleId, text: &str) -> String {
         match self.resolve(id) {
             Some(s) => s.apply(text),
@@ -262,7 +262,7 @@ fn truncate(s: &str, max: usize) -> String {
 /// R09 语言一致: 禁止显著中英混杂 (代码块除外)。
 /// 2026-09-29：本地副本已删，改用唯一事实源。
 /// 本处是**格式/语言判断**（统计正文里汉字占比）⇒ 用宽口径 `is_cjk_wide`。
-/// ⚠️ 原口径含 `F900–FAFF`（CJK 兼容表意），而 `is_cjk_wide` 不含该段 ——
+/// 原口径含 `F900–FAFF`（CJK 兼容表意），而 `is_cjk_wide` 不含该段 ——
 /// 那是 Unicode 重复区（NFKC 归一后即基本区），归一后仍会被识别，
 /// 故不影响「统计汉字占比」的结论。
 fn is_cjk(c: char) -> bool {
@@ -431,8 +431,8 @@ fn build_rules(root: &Path, max_message_chars: usize) -> Vec<GovernorRule> {
 mod resolve_degrade_tests {
     use super::{OutputStyleId, OutputStyleRegistry};
 
-    /// ⭐ **变异证据**：`Plain` 未注册时必须**降级为恒等透传**，
-    /// ⛔ 而非 panic（原实现是 `.expect(...)`）。
+    /// **变异证据**：`Plain` 未注册时必须**降级为恒等透传**，
+    /// 而非 panic（原实现是 `.expect(...)`）。
     ///
     /// 构造方式：`OutputStyleRegistry::new()` 恒插入 `Plain`，
     /// 故用手工构造绕过构造器 —— 这正是 `expect` 变成可达的那条未来路径。
@@ -440,9 +440,9 @@ mod resolve_degrade_tests {
     #[allow(non_snake_case)]
     fn 无Plain时降级为恒等透传() {
         let mut reg = OutputStyleRegistry::new();
-        // ⭐ 模拟「未来加了 remove()/反序列化路径」：抽掉 Plain
+        // 模拟「未来加了 remove()/反序列化路径」：抽掉 Plain
         reg.styles.remove(&OutputStyleId::Plain);
-        // 1) ⚠️ 我第一版断言写错了：`new()` 插入 Spartan，故抽掉 Plain
+        // 1) 我第一版断言写错了：`new()` 插入 Spartan，故抽掉 Plain
         //    **不会**让 Spartan 变 None —— 假设错误，不是代码错误。
         //    真正承重的断言在下面：抽掉 Plain 后**不得 panic**，
         //    且未注册的 id 必须退化为 None。

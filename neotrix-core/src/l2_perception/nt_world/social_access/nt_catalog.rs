@@ -6,9 +6,9 @@
 //!
 //! | 位置 | 存了什么 | 问题 |
 //! |---|---|---|
-//! | `traits::SocialPlatform` | 6 个变体 + `Other(String)` | ⛔ **封闭枚举**；`all()` 只返回 6 个，`Other` 永不出现在遍历里 |
-//! | `channel::Channel::can_handle` | `match self.platform { … }` 穷举 6 个 URL 模式 | ⛔ 加平台**必须改这个 match**，否则新平台无 URL 路由 |
-//! | `nt_login::default_registry` | 5 个登录目标 | ⚠️ 与上面两处**各维护一份**，可漂移 |
+//! | `traits::SocialPlatform` | 6 个变体 + `Other(String)` | **封闭枚举**；`all()` 只返回 6 个，`Other` 永不出现在遍历里 |
+//! | `channel::Channel::can_handle` | `match self.platform { … }` 穷举 6 个 URL 模式 | 加平台**必须改这个 match**，否则新平台无 URL 路由 |
+//! | `nt_login::default_registry` | 5 个登录目标 | 与上面两处**各维护一份**，可漂移 |
 //!
 //! ⇒ **「加平台不用改代码」此前只做到一半**：登录不用改了，但
 //! `SocialPlatform` 枚举 + `can_handle` 的 match 仍在封闭。
@@ -23,12 +23,12 @@
 //! - `can_handle` 改为**查表**（O(n) over catalog），不再 `match` 穷举；
 //! - 登录目标与 URL 模式**同源** —— 不可能再漂移。
 //!
-//! # ⚠️ 兼容性：既有枚举变体保留
+//! # 兼容性：既有枚举变体保留
 //!
 //! [`SocialPlatform`] 的 6 个变体**不删**（它们是既有 API 的一部分，
 //! `traits.rs` 的 `From`/`as_str` 依赖它们）。本目录提供**并行的**
 //! 字符串键路径，让新平台无需触碰枚举。
-//! ⛔ 但 `SocialPlatform::all()` 仍只含那 6 个 —— 用
+//! 但 `SocialPlatform::all()` 仍只含那 6 个 —— 用
 //! [`PlatformCatalog::all_ids`] 取完整列表，不要用 `all()`。
 
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ pub struct PlatformSpec {
     pub display_name: String,
     /// 归属该平台的 URL 片段（任一命中即认领）。
     ///
-    /// ⛔ 必须是**域名或路径片段**，不是完整 URL —— 否则
+    /// 必须是**域名或路径片段**，不是完整 URL —— 否则
     /// `https://notyoutube.com.evil/` 这类构造会被误认领。
     pub url_patterns: Vec<String>,
     /// 登录成功判据（无则表示该平台暂不支持交互登录）。
@@ -106,7 +106,7 @@ impl PlatformSpec {
 
     /// 本平台对应的 [`SocialPlatform`](super::traits::SocialPlatform)。
     ///
-    /// 用于把目录条目关联到既有渠道。⚠️ `x` 映射回 `Twitter` ——
+    /// 用于把目录条目关联到既有渠道。`x` 映射回 `Twitter` ——
     /// 历史渠道名是 `"twitter"` 但枚举变体叫 `Twitter`，二者都保留。
     pub fn platform_id(&self) -> SocialPlatform {
         SocialPlatform::from_str(&self.id)
@@ -137,7 +137,7 @@ impl PlatformCatalog {
 
     /// 全部平台 id（**排序稳定**）。
     ///
-    /// ⛔ 不要用 `SocialPlatform::all()` —— 它只含 6 个枚举变体，
+    /// 不要用 `SocialPlatform::all()` —— 它只含 6 个枚举变体，
     /// 经 `register` 加入的平台不在其中。HashMap 迭代序不稳定，
     /// 故此处显式排序以免造成 diff 噪音。
     pub fn all_ids(&self) -> Vec<&str> {
@@ -163,7 +163,7 @@ impl PlatformCatalog {
 
     /// 由 id **或别名**解析平台。
     ///
-    /// ⛔ 只按主键查会漏：`adapter_for(&SocialPlatform::Twitter)` 用
+    /// 只按主键查会漏：`adapter_for(&SocialPlatform::Twitter)` 用
     /// `SocialPlatform::as_str()` 得到 `"twitter"`，而目录主键是 `"x"`
     /// —— 二者不一致会让 X 的 adapter 永远查不到（自测抓到）。
     pub fn resolve(&self, id: &str) -> Option<&PlatformSpec> {
@@ -183,9 +183,9 @@ impl PlatformCatalog {
     ///
     /// 取代旧 `Channel::can_handle` 的 `match` 穷举。
     ///
-    /// # ⚠️ 判据必须是域名/路径片段，不是 `contains` 裸匹配
+    /// # 判据必须是域名/路径片段，不是 `contains` 裸匹配
     ///
-    /// ⛔ `url.contains("x.com")` 会把
+    /// `url.contains("x.com")` 会把
     /// `https://phishing-x.com.attacker.net/` 认领成 X。
     /// 故要求「片段两侧是非域名字符或字符串边界」——
     /// 即片段前是 `/`、`.`、`:`, 或位于 host 起始；
@@ -205,10 +205,10 @@ impl PlatformCatalog {
             Some((_, h)) => h,
             None => host_and_path,
         };
-        // ⛔ 去端口：`x.com:8080` 的 host 是 `x.com`，不是 `x.com:8080`。
+        // 去端口：`x.com:8080` 的 host 是 `x.com`，不是 `x.com:8080`。
         //    漏掉这一步会让 `https://x.com:8080/` 完全无法认领 ——
         //    自测 `url_parsing_handles_userinfo_and_ports` 抓到的。
-        //    ⚠️ 必须**从右**切且只切一次：`::1` 这类 IPv6 字面量
+        //    必须**从右**切且只切一次：`::1` 这类 IPv6 字面量
         //    含多个冒号，右切一次得到 `[::1]`，已足够（平台不会用 IPv6 匹配）。
         let without_port = match without_userinfo.rsplit_once(':') {
             Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty() => h,
@@ -231,7 +231,7 @@ impl PlatformCatalog {
 
     /// 由 cookie 域键（= id）构造 cookie 路径。
     ///
-    /// ⛔ 无 HOME 时返回错误，**不猜路径**（否则凭据会落到意外位置）。
+    /// 无 HOME 时返回错误，**不猜路径**（否则凭据会落到意外位置）。
     pub fn cookie_path(&self, id: &str) -> Result<std::path::PathBuf, String> {
         let spec = self
             .specs
@@ -272,7 +272,7 @@ impl PlatformCatalog {
 
 /// 2026-10-03：委托给 L0 原语，本仓不再保留第二份实现。
 ///
-/// ⛔ 此前本文件内联了一份 `matches_domain_fragment` + host 提取逻辑，
+/// 此前本文件内联了一份 `matches_domain_fragment` + host 提取逻辑，
 ///    而 [`crate::l0_substrate::nt_core_platform::url_match`] 是同一件事。
 ///    两份判定逻辑一旦分叉，就是「同一件事两个答案」——
 ///    本仓已因 `SocialAccessManager::get_feed` 的桩实现吃过同样的亏。
@@ -289,7 +289,7 @@ pub fn default_catalog() -> PlatformCatalog {
     c.register(PlatformSpec {
         id: "x".into(),
         display_name: "X (Twitter)".into(),
-        // ⚠️ `twitter.com` 与 `x.com` 并列（X 未登录时会 302 到它）
+        // `twitter.com` 与 `x.com` 并列（X 未登录时会 302 到它）
         url_patterns: vec!["x.com".into(), "twitter.com".into()],
         login_probes: vec![
             // 只看存在性，不读值（HttpOnly）
@@ -321,7 +321,7 @@ pub fn default_catalog() -> PlatformCatalog {
         id: "instagram".into(),
         display_name: "Instagram".into(),
         url_patterns: vec!["instagram.com".into()],
-        // ⚠️ 未提供探针 ⇒ `supports_login()` 为 false。
+        // 未提供探针 ⇒ `supports_login()` 为 false。
         //    据实留空而非编造 cookie 名 —— instagram 的会话 cookie
         //    机制未在本仓实测过。
         login_probes: vec![],
@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn catalog_covers_more_than_the_enum() {
-        // ⛔ `SocialPlatform::all()` 只有 6 个；目录必须有更多，
+        // `SocialPlatform::all()` 只有 6 个；目录必须有更多，
         //    否则「通用」是假的。
         let c = default_catalog();
         assert!(
@@ -542,13 +542,13 @@ mod tests {
     #[test]
     fn url_parsing_handles_userinfo_and_ports() {
         let c = default_catalog();
-        // ⛔ userinfo 里的伪域名不得被认领
+        // userinfo 里的伪域名不得被认领
         assert_ne!(
             c.match_url("https://x.com@evil.net/").map(|s| s.id.as_str()),
             Some("x")
         );
-        // ⛔ 端口必须被剥掉：`x.com:8080` 的 host 是 `x.com`。
-        //    ⛔ 漏掉这一步会让带端口的 URL 完全无法认领
+        // 端口必须被剥掉：`x.com:8080` 的 host 是 `x.com`。
+        //    漏掉这一步会让带端口的 URL 完全无法认领
         //    （自测独立 harness 抓到的实际 bug）。
         for url in [
             "https://x.com:8080/home",
@@ -601,7 +601,7 @@ mod tests {
             PlatformCatalog::env_var_names("x"),
             ("NEOTRIX_X_AUTH_TOKEN".to_string(), "NEOTRIX_X_CT0".to_string())
         );
-        // ⛔ 非字母数字必须被替换，否则会产生非法 env 名
+        // 非字母数字必须被替换，否则会产生非法 env 名
         let (auth, ct0) = PlatformCatalog::env_var_names("my-site.v2");
         assert_eq!(auth, "NEOTRIX_MY_SITE_V2_AUTH_TOKEN");
         assert_eq!(ct0, "NEOTRIX_MY_SITE_V2_CT0");
@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn platforms_without_verified_probes_do_not_claim_login_support() {
-        // ⛔ 编造 cookie 名比不声明更糟：会让人以为登录能work
+        // 编造 cookie 名比不声明更糟：会让人以为登录能work
         let c = default_catalog();
         for id in ["instagram", "tiktok", "linkedin", "youtube", "web"] {
             let spec = c.get(id).expect("spec exists");

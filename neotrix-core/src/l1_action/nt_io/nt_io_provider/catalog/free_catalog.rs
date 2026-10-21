@@ -447,7 +447,7 @@ impl FreeModelCatalog {
     /// 已记过一次同类下架）/ muse-spark-1.2-contributor-free / laguna-s-2.1-free，
     /// 且**缺** minimax-m3.1-flash-free / deepseek-v4.1-flash-free 等现役档。
     ///
-    /// ⛔ 匿名**推理**（`POST /zen/v1/chat/completions`，仅注入 `x-opencode-client` 头）
+    /// 匿名**推理**（`POST /zen/v1/chat/completions`，仅注入 `x-opencode-client` 头）
     /// 2026-10-20 实测 **403 FreeTierError**（"free tier can only be used from within
     /// OpenCode"；minimax-m3.1-flash-free / deepseek-v4.1-flash-free / big-pickle 各测 1 次）
     /// ⇒ 本清单只保证**发现与登记**，推理需在 OpenCode 客户端内进行或改用带 key 的通道。

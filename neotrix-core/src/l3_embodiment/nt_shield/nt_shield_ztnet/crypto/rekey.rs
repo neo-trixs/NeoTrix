@@ -18,14 +18,14 @@ use crate::l3_embodiment::nt_shield::nt_shield_ztnet::crypto::keys::PrivateKey;
 /// 密钥轮换常量
 pub const REKEY_AFTER_MESSAGES: u64 = u64::MAX - (1 << 16) - 1;
 pub const REKEY_AFTER_TIME: Duration = Duration::from_secs(120);
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const REJECT_AFTER_MESSAGES: u64 = u64::MAX - 1;
 pub const REJECT_AFTER_TIME: Duration = Duration::from_secs(180);
 
 /// Cookie 轮换间隔
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const COOKIE_ROTATION_INTERVAL: Duration = Duration::from_secs(120);
 
 /// 密钥轮换状态

@@ -65,7 +65,7 @@ DESIGN §D8.7 原文逐项一致，并由本门**每次运行**回读该节做�
     rg -n 'HookEvent::' crates/nt-neocode-rules/src/nt_neocode_hook_run.rs
     rg -n 'HookEvent::' neotrix-core/src crates desktop-ui/src --glob '*.rs'
 
-# ⚠️ 已知边界 / 误报风险（如实声明，不假装覆盖）
+# 已知边界 / 误报风险（如实声明，不假装覆盖）
 
 1. **静态匹配看不到动态派发**：触发点判据是「生产码里出现
    `HookEvent::X`」。若将来某事件经**运行时构造**（如 `HookEvent::parse(name)`

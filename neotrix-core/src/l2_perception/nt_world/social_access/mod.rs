@@ -46,7 +46,7 @@ pub use probe::{
 //   （twitter / reddit / instagram / tiktok / ytdlp / web_jina）
 //   **全部零生产调用方**。
 //
-// ⛔ 审计方法说明（R-SCAN-1b）：先用 `rg` 数引用发现「每个都被 1~5 个文件
+// 审计方法说明（R-SCAN-1b）：先用 `rg` 数引用发现「每个都被 1~5 个文件
 //    引用」，看着像已接线；**逐行读**才发现那些命中**全是文档注释**
 //    （`source/text/social/mod.rs:7-10` 的 `//! - twitter::TwitterSource
 //    → social_access::TwitterExtractor` 之类）。
@@ -72,7 +72,7 @@ pub struct AdapterEntry {
 
 /// 内置 adapter 清单 —— **单一真源**。
 ///
-/// ⛔ 此前没有任何统一入口，6 个 adapter 只能靠 `use` 路径逐个捞，
+/// 此前没有任何统一入口，6 个 adapter 只能靠 `use` 路径逐个捞，
 ///    极易漏（实测就是全漏）。
 const ADAPTERS: &[(&str, fn() -> Arc<dyn SocialPlatformAdapter>)] = &[
     ("youtube", || Arc::new(YtdlpExtractor::new())),
@@ -101,7 +101,7 @@ pub fn adapter_for(platform: &SocialPlatform) -> Option<Arc<dyn SocialPlatformAd
     let catalog = default_catalog();
 
     // 候选序列必须包含**主键自身声明的别名**。
-    // ⛔ 独立 harness 抓到的实际缺陷：请求 "x" 时
+    // 独立 harness 抓到的实际缺陷：请求 "x" 时
     //    candidates = ["x", "x"] —— "x" 是主键、不是别名，
     //    故“别名反查”返回 None，别名 `twitter` **从未被尝试**，
     //    于是 X 的 adapter 取不到（catalog 曾把 x 报成 none）。
@@ -158,7 +158,7 @@ mod factory_tests {
 
     #[test]
     fn adapter_ids_have_no_duplicates() {
-        // ⛔ 重复 id 会让注册表后者覆盖前者，且无任何提示
+        // 重复 id 会让注册表后者覆盖前者，且无任何提示
         let ids: Vec<String> = default_adapters().iter().map(|a| a.id()).collect();
         let mut sorted = ids.clone();
         sorted.sort();
@@ -247,9 +247,9 @@ mod alias_tests {
 
     #[test]
     fn platform_without_an_adapter_yields_none_without_panicking() {
-        // ⛔ LinkedIn 在目录与渠道里都存在，但**没有** adapter ⇒ 必须返回 None
+        // LinkedIn 在目录与渠道里都存在，但**没有** adapter ⇒ 必须返回 None
         assert!(adapter_for(&SocialPlatform::Linkedin).is_none());
-        // ⚠️ Instagram **有** adapter（extractors/instagram.rs）——
+        // Instagram **有** adapter（extractors/instagram.rs）——
         //    我最初误以为没有而写错断言。凭记忆断言"某平台没有实现"
         //    是危险的：它会在有人真的实现后变成假失败。
         assert!(adapter_for(&SocialPlatform::Instagram).is_some());

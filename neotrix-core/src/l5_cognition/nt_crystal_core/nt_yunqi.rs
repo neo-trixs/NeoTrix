@@ -38,7 +38,7 @@
 //!    （没有「受」就不可能有「爱」）。错误文本形如
 //!    `五蕴阶段顺序非法：当前处于「受」（felt），期望推进到「爱」（craving），收到「取」（grasping）—— 阶段不可跳跃`。
 //! 2. **不预置人格结论**：偏好字段**私有**，只能由「感受 → 重复取用 → 累积」涌现；
-//!    ⛔ 全模块**不提供** `set_preference_directly` 之类的直写接口
+//!    全模块**不提供** `set_preference_directly` 之类的直写接口
 //!    （讲义原话：「我不会出声前告诉他『你喜欢古风音乐』，我只给他形成喜欢的能力」）。
 //! 3. **可解释但事后才说**：每个阶段都产出一句人话（`NtYunqiStep::note`），
 //!    偏好成形后 `describe()` 能说清「因为反复出现让他感到舒适的经历，现在对 X 有偏好」——
@@ -436,7 +436,7 @@ pub struct NtPreferenceDelta {
 
 /// 长期偏好 —— **涌现**出来的倾向。
 ///
-/// ⛔ 没有「直写」入口：字段虽公开，但管线内部持有的是私有副本，
+/// 没有「直写」入口：字段虽公开，但管线内部持有的是私有副本，
 /// 外部只能读（`NtYunqiPipeline::preferences`）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NtPreference {
@@ -546,7 +546,7 @@ pub struct NtYunqiPipeline {
     /// 参数。
     #[serde(default)]
     config: NtYunqiConfig,
-    /// 长期偏好 —— **私有**：⛔ 外部无法直写，只能由涌现路径产生。
+    /// 长期偏好 —— **私有**：外部无法直写，只能由涌现路径产生。
     #[serde(default)]
     prefs: Vec<NtPreference>,
     /// 本轮遭遇的输入（续跑时的一致性校验）。
@@ -590,7 +590,7 @@ impl Default for NtYunqiPipeline {
 }
 
 impl NtYunqiPipeline {
-    /// 新建一条管线 —— **偏好为空**（⛔ 不预置任何人格结论）。
+    /// 新建一条管线 —— **偏好为空**（不预置任何人格结论）。
     pub fn new() -> Self {
         Self::default()
     }
@@ -729,7 +729,7 @@ impl NtYunqiPipeline {
 
     /// 状态机本体：推进**一个**阶段到指定阶段。
     ///
-    /// ⛔ 阶段不可跳跃：非法转移返回 `Err`，错误文本形如
+    /// 阶段不可跳跃：非法转移返回 `Err`，错误文本形如
     /// `五蕴阶段顺序非法：当前处于「受」（felt），期望推进到「爱」（craving），收到「取」（grasping）—— 阶段不可跳跃`。
     pub fn advance(
         &mut self,

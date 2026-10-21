@@ -430,7 +430,7 @@ mod tests {
     /// 缺陷形状（逐行核实）：
     /// · `append` 用秒级时间戳（`MemoryItem::new` 内 `.as_secs() as i64`）
     /// · `search` 里 `max_age = items.map(|(now - ts).max(0)).max().unwrap_or(1)`
-    ///   ⛔ `.unwrap_or(1)` **只在 items 为空时**生效；`max()` 返回
+    ///   `.unwrap_or(1)` **只在 items 为空时**生效；`max()` 返回
     ///     `Some(0)`（同秒写入）时**不触发** ⇒ `max_age == 0`
     /// · 随后 `recency_score = 1.0 - (age / max_age as f64)`
     ///   在 `age == 0` 时得到 `1.0 - (0.0/0.0)` = **NaN**

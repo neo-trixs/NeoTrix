@@ -43,7 +43,7 @@ impl VisionAnalyzer for PlaceholderAnalyzer {
 /// 变换配置。
 #[derive(Debug, Clone)]
 pub struct TransformConfig {
-    /// ✅ **已接线**（2026-10-12 复核撤标）：原标「零读点」是**陈旧标注** ——
+    /// **已接线**（2026-10-12 复核撤标）：原标「零读点」是**陈旧标注** ——
     ///    `nt_transform_pipeline.rs:27/45` 的生产代码已在读它
     ///    （`if !self.config.enabled { … }` 两处闸门）。
     ///    该条由 `rank_unwired_specs.py --stale` 捞出候选、人工核实读点后撤标。

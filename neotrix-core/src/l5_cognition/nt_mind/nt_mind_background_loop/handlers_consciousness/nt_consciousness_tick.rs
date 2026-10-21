@@ -281,7 +281,7 @@ impl BackgroundLoopHandle {
                         .map(|f| f.produced_at_cycle)
                         .max()
                         .unwrap_or(0);
-                    // ⛔ 注入失败**不推进** last_consumed_fruit_cycle ⇒ 下一 tick 会带上
+                    // 注入失败**不推进** last_consumed_fruit_cycle ⇒ 下一 tick 会带上
                     // 这批果实重来（宁可重复一次，也不可静默丢果实）。
                     let n = new_fruits.len();
                     match self.brain.try_write() {

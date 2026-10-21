@@ -23,7 +23,7 @@ pub struct _PersistedCheckpoint {
     pub capability: CapabilityVector,
     pub permission: String,
     pub autonomy: String,
-    /// ⭐ **帧校验和**（吸收自 `memvid/memvid` Apache-2.0，2026-10-07）。
+    /// **帧校验和**（吸收自 `memvid/memvid` Apache-2.0，2026-10-07）。
     ///
     /// memvid 的 Smart Frame 是「不可变单元 + 时间戳 + **checksum**」，
     /// 读取时能发现**损坏/被改写**的记忆帧。
@@ -37,7 +37,7 @@ pub struct _PersistedCheckpoint {
     ///
     /// 选型说明：用 **FNV-1a 64**（与本仓 `nt_determinism.rs`、`nt_shield_audit`
     /// 同值）⇒ 跨仓可交叉比对，且**无外部依赖**。
-    /// ⚠️ 它是**非加密**校验和，只挡**意外损坏**，⛔ 不挡**恶意篡改**。
+    /// 它是**非加密**校验和，只挡**意外损坏**，不挡**恶意篡改**。
     #[serde(default)]
     pub checksum: u64,
 }
@@ -67,8 +67,8 @@ const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 
 /// 对 `bytes` 算 FNV-1a 64。
 ///
-/// ⚠️ **非加密**：只挡**意外损坏/意外改写**（截断、bit rot、手滑），
-/// ⛔ **不挡恶意篡改**（攻击者可重算）。要防篡改需换 keyed MAC。
+/// **非加密**：只挡**意外损坏/意外改写**（截断、bit rot、手滑），
+/// **不挡恶意篡改**（攻击者可重算）。要防篡改需换 keyed MAC。
 fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut h = FNV_OFFSET;
     for b in bytes {
@@ -288,7 +288,7 @@ impl CheckpointManager {
             Some(c) => crate::l5_cognition::nt_core_state::load_with(c, "seal_checkpoint"),
             None => crate::l5_cognition::nt_core_state::load("seal_checkpoint"),
         }?;
-        // ⚠️ 原为 `serde_json::from_str(&json).ok()`：损坏数据被**静默当作「无历史」**
+        // 原为 `serde_json::from_str(&json).ok()`：损坏数据被**静默当作「无历史」**
         // ⇒ 上层 re-anchor 变成**零冷启动且无任何日志**（本仓一路在治的病）。
         let parsed: _PersistedCheckpoint = match serde_json::from_str(&json) {
             Ok(v) => v,
@@ -299,9 +299,9 @@ impl CheckpointManager {
                 return None;
             }
         };
-        // ⭐ **向后兼容**：升级前落下的 checkpoint **没有** `checksum` 字段
+        // **向后兼容**：升级前落下的 checkpoint **没有** `checksum` 字段
         //（`#[serde(default)]` ⇒ 读成 0）⇒ 它**不是损坏**，只是「无校验和」。
-        // ⛔ 若直接判失败 ⇒ 升级即**丢弃全部进化历史**，是严重回归。
+        // 若直接判失败 ⇒ 升级即**丢弃全部进化历史**，是严重回归。
         // ⇒ 区分两态：`checksum == 0` ⇒ 「无校验和的旧帧」⇒ 接受并补算；
         //   `checksum != 0` 而不匹配 ⇒ 「有校验和但不符」⇒ **真损坏**。
         if parsed.checksum == 0 {
@@ -814,7 +814,7 @@ mod frame_checksum_tests {
         .to_string()
     }
 
-    /// ✅ 未篡改 ⇒ 校验通过。
+    /// 未篡改 ⇒ 校验通过。
     #[test]
     fn 完好帧校验通过() {
         let j = _with_checksum(&frame_json(0.8));
@@ -824,7 +824,7 @@ mod frame_checksum_tests {
         assert!(verify_checksum(&j, recorded), "未篡改的帧必须通过");
     }
 
-    /// ⭐ **核心变异证据**：改一个字节（reward）⇒ 校验必须失败。
+    /// **核心变异证据**：改一个字节（reward）⇒ 校验必须失败。
     ///
     /// 这正是原实现**完全无法发现**的情形 ——
     /// `from_str(..).ok()` 会成功，`re_anchor` 会拿**被改写的reward** 继续进化。
@@ -858,11 +858,11 @@ mod frame_checksum_tests {
 mod backward_compat_tests {
     use super::_PersistedCheckpoint;
 
-    /// ⭐ 升级前的 checkpoint **没有** `checksum` 字段 ⇒ 必须仍能反序列化
+    /// 升级前的 checkpoint **没有** `checksum` 字段 ⇒ 必须仍能反序列化
     ///（读成 0），否则**升级即丢弃全部进化历史**。
     #[test]
     fn 旧格式无校验和仍可解析() {
-        // ⭐ **不手写 CapabilityVector 的字段**。
+        // **不手写 CapabilityVector 的字段**。
         //    我先按 neotrix-types 里那个**同名**类型猜字段
         //    ⇒ 报 missing field typography ⇒ **同名不同类型**（core 内另有其人）。
         //    ⇒ 教训：**猜测数据结构必然错**，让类型自己说话。
@@ -889,11 +889,11 @@ mod backward_compat_tests {
 mod compat_end_to_end_tests {
     use super::{fnv1a64, verify_checksum, _with_checksum};
 
-    /// ⭐ **真实载荷路径的兼容变异**：模拟升级后读取一个**旧帧**
+    /// **真实载荷路径的兼容变异**：模拟升级后读取一个**旧帧**
     /// （有真实业务数据，但 `checksum` 字段**不存在**）。
     ///
     /// 承重断言：旧帧必须被**识别为「无校验和」并接受**，
-    /// ⛔ 而不是被误判为「损坏」而**丢弃全部进化历史**。
+    /// 而不是被误判为「损坏」而**丢弃全部进化历史**。
     ///
     /// 这就是**为什么必须区分 `checksum == 0` 与 `checksum != 0 但不匹配`**
     /// —— 两者在数值上都是"校验失败"，语义却完全相反。

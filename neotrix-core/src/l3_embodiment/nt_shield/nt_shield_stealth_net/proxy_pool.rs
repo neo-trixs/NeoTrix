@@ -899,7 +899,7 @@ mod tests {
 
     #[test]
     fn test_select_node_blocking_filters_stale_and_unmeasured() {
-        // ⚠️ `Instant` 基数 = 系统开机：Windows CI VM 开机 < 1h 时
+        // `Instant` 基数 = 系统开机：Windows CI VM 开机 < 1h 时
         //   `Instant::now() - 3600s` 会 underflow panic（run-69 windows ledger
         //   首曝 ×1）；不可构造 stale 时间戳时跳过（stale 过滤逻辑在
         //   `test_select_node_blocking_prefers_low_latency` 等用例已覆盖）。

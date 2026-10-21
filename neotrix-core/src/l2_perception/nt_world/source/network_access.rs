@@ -225,7 +225,7 @@ impl NetworkAccessClient {
 
     /// Full stealth -- fingerprint spoofing + header masking
     ///
-    /// ⛔ 原 `NetworkStrategy::Camofox`（反检测浏览器 CLI）已于 2026-10-12 移除：
+    /// 原 `NetworkStrategy::Camofox`（反检测浏览器 CLI）已于 2026-10-12 移除：
     /// 它是**硬依赖**（`Command::new("camofox")` 无 fallback，缺二进制即全盘失败），
     /// 而本仓已有**自有**的等价实现 —— `fetch_stealth` 用 `crawl::stealth::Fingerprint`
     /// 做 UA/语言指纹轮换 + 请求头伪装，纯 Rust、零外部依赖 ⇒ 能力不丢且更健壮。

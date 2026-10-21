@@ -7,7 +7,7 @@
 // · 全仓 **25 个 bin，只有 3 个能开库**（`neobot` / `neobot-desktop` / `neotrix`）
 //   —— 其余 22 个**结构上**开不了 `NeobotStore`（依赖链不可达）
 //   ⇒ 按入口断言会造出 **22 条假要求**，为过门而贴的仪式调用是**代码里的谎言**。
-// · ⭐ 而且文件级 grep **今天就假绿**：`neobot.rs` 里 `cmd_channel_once` / `cmd_run`
+// · 而且文件级 grep **今天就假绿**：`neobot.rs` 里 `cmd_channel_once` / `cmd_run`
 //   / `cmd_routine_fire` / `cmd_routine_sweep` **都没有**启动刷，
 //   它们的正确性 100% 依赖**另一个文件**的 `nt_agent.rs:296`。删掉那行，本门仍绿。
 //
@@ -16,33 +16,33 @@
 //
 // ## 判据（全部纯文本、可复核；不跑 cargo）
 //
-// C1 ⭐ 主判据（支配关系，无假红）：
+// C1 主判据（支配关系，无假红）：
 //     在 `run_local_turn_inner` **同一个函数体内**，
 //     sweep 调用的行号 **必须小于** `status: TaskStatus::Running` 构造的行号。
-//     ⭐ 比较的是**同一函数体内的行序**，不是调用图 ⇒ 不依赖跨文件可达性分析。
+//     比较的是**同一函数体内的行序**，不是调用图 ⇒ 不依赖跨文件可达性分析。
 //
-// C2 ⭐ 唯一生产者：
+// C2 唯一生产者：
 //     非测试代码里构造 `TaskStatus::Running` 的位置**必须恰好 1 个**。
-//     ⛔ 过滤必须按「**构造**」而非「出现」——`nt_stale_guard.rs` 里有一处
+//     过滤必须按「**构造**」而非「出现」——`nt_stale_guard.rs` 里有一处
 //     `t.status == TaskStatus::Running`，那是**读**过滤，不是生产者。
 //     ⇒ 新增第二个生产者时本门**变红**，逼人回答「它被 sweep 支配吗」。
 //
-// C3 ⭐ 无裸 SQL 绕过 store：
+// C3 无裸 SQL 绕过 store：
 //     `tasks.status` **不允许**被裸 SQL 写。
 //     ⓰ 实测 `nt_store/mod.rs:439` 与 `nt_store_convos.rs:449` 都有 `UPDATE tasks SET`
 //     —— 但它们改的是 `conversation_id`，**不是 status** ⇒ 判据必须精确到列名。
 //
 // C4 能开库的 bin 花名册（覆盖「开了库但本轮不跑」的长驻进程）：
 //     结构性枚举 neobot 侧所有开 `NeobotStore` 的函数，推导出能到达它们的 bin。
-//     ⭐ 这层防的是「新加第 4 个能开库的 bin 却忘了挂启动刷」。
-//     ⛔ 它**不**断言每个 bin 都必须挂 —— 判据是「花名册里的 bin 数 == 实测能开库的 bin 数」。
+//     这层防的是「新加第 4 个能开库的 bin 却忘了挂启动刷」。
+//     它**不**断言每个 bin 都必须挂 —— 判据是「花名册里的 bin 数 == 实测能开库的 bin 数」。
 //
-// ## ⛔ 本门抓不到什么（必须写下来，否则会被当万能门）
-// 1. ⛔ 只能覆盖 **Rust workspace 内**。`sqlite3` CLI 或别的语言写同一个
+// ## 本门抓不到什么（必须写下来，否则会被当万能门）
+// 1. 只能覆盖 **Rust workspace 内**。`sqlite3` CLI 或别的语言写同一个
 //    `neobot.db`，本门看不见。
-// 2. ⛔ C1 是**行序**判据，不是数据流证明。若有人把 sweep 移到条件分支里
+// 2. C1 是**行序**判据，不是数据流证明。若有人把 sweep 移到条件分支里
 //    且该条件不覆盖写路径，行号仍然「小于」⇒ 假绿。
-// 3. ⛔ C4 的 bin→opener 可达性是**结构化文本推导**，不是真编译图。
+// 3. C4 的 bin→opener 可达性是**结构化文本推导**，不是真编译图。
 //    新增一个 `fn open_store` 若放在本门扫不到的路径下，这层会假绿。
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
@@ -125,7 +125,7 @@ for (const f of walk(NEOBOT)) {
   const rel = relative(ROOT, f)
   if (/(^|\/)(tests?|benches|examples)\//.test(rel)) continue
   const src = readFileSync(f, 'utf8')
-  // ⛔⛔ 必须**按位置**排除 `#[cfg(test)]` 区域，不能整文件判。
+  // 必须**按位置**排除 `#[cfg(test)]` 区域，不能整文件判。
   //    第一版用 `/#[cfg(test)]/.test(src)`（整文件）⇒ `nt_agent.rs` 底部有测试模块
   //    ⇒ 整个文件被判为测试 ⇒ C2 报「零个构造点」，门当场红。
   //    （与 `check-unwrap.sh` 的 `in_test_block` 同类：**逐行向下扫**，
@@ -133,8 +133,8 @@ for (const f of walk(NEOBOT)) {
   const testRanges = cfgTestRegions(src)
   src.split('\n').forEach((l, i) => {
     if (testRanges.some(([a, b]) => i + 1 >= a && i + 1 <= b)) return
-    // ⭐ 只认「**构造**」：`status: TaskStatus::Running`（带冒号 = 字面量初始化）。
-    // ⛔ 不认 `== TaskStatus::Running` / `!= …` 之类**比较**（`nt_stale_guard.rs` 有一处）。
+    // 只认「**构造**」：`status: TaskStatus::Running`（带冒号 = 字面量初始化）。
+    // 不认 `== TaskStatus::Running` / `!= …` 之类**比较**（`nt_stale_guard.rs` 有一处）。
     if (/status:\s*(crate::nt_types::)?TaskStatus::Running/.test(l)) producers.push(`${rel}:${i + 1}`)
   })
 }
@@ -156,20 +156,20 @@ for (const f of walk(NEOBOT)) {
   const rel = relative(ROOT, f)
   if (rel.endsWith('nt_store_tasks.rs')) continue // 正规写入方
   const src = readFileSync(f, 'utf8')
-  // ⭐⭐⭐ 2026-10-07：必须**剥掉 `#[cfg(test)]` 区间**，与 C2 同一口径。
+  // 2026-10-07：必须**剥掉 `#[cfg(test)]` 区间**，与 C2 同一口径。
   //
-  // ⛔⛔ 改前这一段**逐行扫全文件**、不过滤测试代码 ⇒ 实测误报：
+  // 改前这一段**逐行扫全文件**、不过滤测试代码 ⇒ 实测误报：
   //   `nt_store_run_trace.rs:143` 报「裸 SQL 写 tasks.status」。
   //   ⓘ **那一行在 `#[cfg(test)] mod tests` 里**，是**故意的**测试 ——
   //     `unknown_status_is_kept_not_dropped` 把 status 改成 `'quantum'`，
   //     用来证明「未知状态不会被 list_run_rows 静默丢行」。
   //   ⓘ 另有一个名字很像的 `recover_stale_running` —— 但它改的是
-  //     `running → pending`，⛔ **不是** `status =` 字面量 ⇒ 不该命中本判据。
-  //   ⇒ ⭐⭐ 所以这是**门报了 PASS/FAIL 但结构上测错了对象**，
+  //     `running → pending`，**不是** `status =` 字面量 ⇒ 不该命中本判据。
+  //   ⇒ 所以这是**门报了 PASS/FAIL 但结构上测错了对象**，
   //      与 C2 当初「整文件判测试」是同一类错误的另一半。
   //   ⓘ 门**自己**已有 `cfgTestRegions()`（C2 在用），只是 C3 没调。
   //
-  // ⛔ 判据要精确到**列名**：本仓 `nt_store/mod.rs` 与 `nt_store_convos.rs`
+  // 判据要精确到**列名**：本仓 `nt_store/mod.rs` 与 `nt_store_convos.rs`
   //   都有 `UPDATE tasks SET`，但改的是 `conversation_id` —— 不该命中。
   const testRanges = cfgTestRegions(src)
   src.split('\n').forEach((l, i) => {
@@ -204,17 +204,17 @@ if (bad > 0) {
 say('\nPASS: `running` 行必被 sweep 支配，且无第二个生产者。')
 
 // ── 工具 ──
-/** ⭐ 返回 `#[cfg(test)]` 覆盖的**行区间**列表（1-indexed，闭区间）。
+/** 返回 `#[cfg(test)]` 覆盖的**行区间**列表（1-indexed，闭区间）。
  *
- * ⛔⛔ **不能**用「首次 `#[cfg(test)]` 之后全是测试」那种写法。
+ * **不能**用「首次 `#[cfg(test)]` 之后全是测试」那种写法。
  *   实测反例：`nt_agent.rs:70` 的 `#[cfg(test)]` 标注的是**单个 `fn tuned`**，
  *   而真构造点在 **:330** ⇒ 首命中即排除会把生产代码误判成测试（我第一版就错在这，
  *   门当场报「零个构造点」）。
  *
- * ✅ 正确语义：`#[cfg(test)]` **只作用于它所标注的那一个 item**。
+ * 正确语义：`#[cfg(test)]` **只作用于它所标注的那一个 item**。
  *   ⇒ 从下一行（跳过其它属性）找到 item 起点，用**花括号配平**求出它的行区间；
  *   没有花括号的（单行 fn 签名等）就取那一行。
- *   ⭐ 认 `#[cfg(test)]` 与 `#[cfg(all(test, …))]` 两种形态。
+ *   认 `#[cfg(test)]` 与 `#[cfg(all(test, …))]` 两种形态。
  */
 function cfgTestRegions(src) {
   const lines = src.split('\n')

@@ -212,7 +212,7 @@ impl BackgroundLoopHandle {
             .parent()
             .map(|p| p.join("capability_overrides.json"))
             .unwrap_or_else(|| PathBuf::from("capability_overrides.json"));
-        // ⛔ 必须用**带墓碑**的 loader（`load_overlay_strict`）+ `merge_overlay_with_tombstones`：
+        // 必须用**带墓碑**的 loader（`load_overlay_strict`）+ `merge_overlay_with_tombstones`：
         //   旧的 `load_overlay_file` 按 `RegistryExport` 解析 ⇒ 文件里的
         //   `deleted_nodes` / `deleted_edges` 被 serde **静默丢弃**
         //   ⇒ 「删了的节点又复活」。这条路径**后面还会写回注册表**

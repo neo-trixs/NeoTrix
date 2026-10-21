@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! ┌─────────────┐     ┌──────────────┐     ┌─────────────┐
-//! │  Manager     │────▶│  Executor    │────▶│  Auditor    │
+//! │  Manager     │────│  Executor    │────│  Auditor    │
 //! │  (assigns,   │     │  (performs   │     │  (verifies  │
 //! │   monitors)  │     │   actions)   │     │   independently)│
 //! └─────────────┘     └──────────────┘     └─────────────┘

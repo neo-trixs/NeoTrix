@@ -6,7 +6,7 @@
 //! X 一旦改版，选择器失效 ⇒ 抽到 **0 条** ⇒ 而 `Ok(ExtractorResult{ total: 0 })`
 //! 与「该查询真的没有结果」**在类型上无法区分**。
 //!
-//! ⛔ 这正是本会话反复打击的同一个失败模式：静默的假成功比报错坏得多。
+//! 这正是本会话反复打击的同一个失败模式：静默的假成功比报错坏得多。
 //!
 //! # 两条被吸收的设计
 //!
@@ -35,7 +35,7 @@ use super::traits::{SocialAccessError, SocialAccessResult};
 
 /// 页面形态。
 ///
-/// ⛔ 不是「页面 URL」而是「DOM 形态」—— 同一条 URL 在未登录、
+/// 不是「页面 URL」而是「DOM 形态」—— 同一条 URL 在未登录、
 /// 已登录、搜索结果三种状态下 DOM 结构完全不同，而这三者恰恰决定
 /// 选择器是否有效。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +57,7 @@ pub struct SelectorProbe {
     pub required_for: PageShape,
     /// 该选择器是否为整次抽取的**必要条件**。
     ///
-    /// ⛔ `true` ⇒ 零命中即判定漂移并报错。
+    /// `true` ⇒ 零命中即判定漂移并报错。
     /// `false` ⇒ 零命中只记警告（如正文 `tweetText` 可能是纯图片推文）。
     pub essential: bool,
 }
@@ -112,7 +112,7 @@ impl ContractVerdict {
 /// 被误判成「选择器漂移」，把「请先登录」报成「X 改版了」——
 /// 后者会让维护者去改代码，而真正的问题是去登录。
 ///
-/// # ⚠️ `body_markers` 与 `doc_title` 不可混用
+/// # `body_markers` 与 `doc_title` 不可混用
 ///
 /// 首版把登录墙标记拿去和 `document.title` 比对 —— 这个匹配基本永远不命中，
 /// 因为 `Log in to X` / `Sign up` 出现在**正文**里（实测 lightpanda 抓
@@ -142,10 +142,10 @@ pub fn classify_shape(
 
 /// 校验选择器契约。
 ///
-/// ⛔ 只对 `essential == true` 的选择器施加「零命中即漂移」；
+/// 只对 `essential == true` 的选择器施加「零命中即漂移」；
 /// 非 essential 的零命中**不**判失败（图片推文没有 `tweetText` 是正常的）。
 ///
-/// ⛔ `PageShape::Unknown` 时**不**判漂移：此时页面可能确实无数据
+/// `PageShape::Unknown` 时**不**判漂移：此时页面可能确实无数据
 /// （真的没搜到），也可能是改版，无法区分 —— 此时返回
 /// `Satisfied` 但由调用方决定是否报「零结果可疑」。
 pub fn verify(contract: &[SelectorProbe], shape: PageShape, counts: &SelectorCounts) -> ContractVerdict {
@@ -182,7 +182,7 @@ pub fn verdict_to_error(v: &ContractVerdict, url: &str) -> Option<SocialAccessEr
 ///
 /// 顺序即语义，见 [`classify_shape`] 的说明。
 ///
-/// # ⚠️ `expected` 是必需的，且这个参数的存在是被测试逼出来的
+/// # `expected` 是必需的，且这个参数的存在是被测试逼出来的
 ///
 /// 首版签名没有 `expected`，只有一个 `doc_title`。自测
 /// `check_reports_drift_not_empty_result` 抓到：访问 `/home`（一个**必然**
@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn tweets_present_means_feed() {
-        // ⛔ 标记必须为空：登录墙判定优先级高于推文命中
+        // 标记必须为空：登录墙判定优先级高于推文命中
         let shape = classify_shape(&[], 3, "X");
         assert_eq!(shape, PageShape::Feed);
     }
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn no_markers_no_tweets_is_unknown_not_feed() {
-        // ⛔ 不得把「形态不明」当成 Feed —— 那会让契约校验通过
+        // 不得把「形态不明」当成 Feed —— 那会让契约校验通过
         let shape = classify_shape(&[], 0, "Some Page");
         assert_eq!(shape, PageShape::Unknown);
     }
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn unknown_shape_is_not_drift() {
-        // ⛔ 形态不明时无法区分「真无数据」与「改版」，不判漂移
+        // 形态不明时无法区分「真无数据」与「改版」，不判漂移
         let v = verify(X_SELECTOR_CONTRACT, PageShape::Unknown, &counts(&[("tweet", 0)]));
         assert_eq!(v, ContractVerdict::Satisfied);
     }
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn missing_probe_entry_counts_as_zero() {
-        // ⛔ 观测里根本没上报该选择器 ⇒ 视为 0 命中，而非「跳过」
+        // 观测里根本没上报该选择器 ⇒ 视为 0 命中，而非「跳过」
         let v = verify(X_SELECTOR_CONTRACT, PageShape::Feed, &counts(&[]));
         assert!(matches!(v, ContractVerdict::Drifted { .. }));
     }

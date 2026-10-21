@@ -592,7 +592,7 @@ impl LlmProvider for AnthropicProvider {
                                             }
                                         Some("message_stop") => {
                                             // 终块决策见 terminal_emit：
-                                            // ⛔ 已发过带 usage 的终块 ⇒ None（防求和方双计）。
+                                            // 已发过带 usage 的终块 ⇒ None（防求和方双计）。
                                             match terminal_emit(usage_emitted, !tool_calls.is_empty()) {
                                                 TerminalEmit::None => {}
                                                 TerminalEmit::Tool => {

@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn thinking_and_compact_start_folded() {
-        // ★ 长流不挡路（变异探针：默认全展开即红）
+        // 长流不挡路（变异探针：默认全展开即红）
         assert!(!ToolKind::Thinking.starts_expanded());
         assert!(!ToolKind::CompactSummary.starts_expanded());
         assert!(ToolKind::Diff.starts_expanded());

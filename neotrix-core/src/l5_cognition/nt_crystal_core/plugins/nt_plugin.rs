@@ -62,7 +62,7 @@ pub trait CrystalPlugin: Send + Sync {
     ///
     /// 缺省空 = 未声明来源（`grounding_gaps()` 会报，advisory）。
     /// 非空 = 可被最终节点做逆向溯源（grounding check）。
-    /// ⛔ 禁纯文本转述：只接受可定位的稳定 id，URL/路径不算（会漂）。
+    /// 禁纯文本转述：只接受可定位的稳定 id，URL/路径不算（会漂）。
     fn source_refs(&self) -> Vec<&'static str> {
         Vec::new()
     }
@@ -348,7 +348,7 @@ impl PluginRegistry {
     ///
     /// `budget` 为最大允许跳数（缺省 8）。超预算 ⇒ 视为震荡隐患，
     /// 调用方应熔断并降级（fail-closed）。
-    /// ⛔ 环依赖不静默：路径中重复出现 id 即停（`composition_problems`
+    /// 环依赖不静默：路径中重复出现 id 即停（`composition_problems`
     /// 已单独判环；此处防越界遍历）。
     pub fn hop_walk(&self, start_id: &str, budget: usize) -> (usize, Vec<String>) {
         let mut path = Vec::new();
@@ -439,7 +439,7 @@ impl PluginRegistry {
     /// 按插件的 `tool_scope` 从全量工具表中裁出只与该插件职责相关的子集。
     ///
     /// `available` = 全量工具表（如 `["search", "bash", "read_file", ...]`）。
-    /// ⛔ `tool_scope` 为空 ⇒ 返回**空列表**，不是全量：
+    /// `tool_scope` 为空 ⇒ 返回**空列表**，不是全量：
     ///    未声明作用域 = 未定义职责 ⇒ 注入全量正是"稀释关键指令"的成因（陷阱 03）。
     pub fn pruned_toolset(&self, id: &str, available: &[String]) -> Vec<String> {
         match self.map.get(id) {
@@ -457,8 +457,8 @@ impl PluginRegistry {
     /// 判断某插件当前是否允许投机触发；返回 `Ok(())` = 可投机，
     /// `Err(原因)` = 禁止（含未登记 / 非只读两种）。
     ///
-    /// ⛔ 本函数只做**准入判定**，不执行投机本身（执行属调度层）。
-    /// ⛔ 零副作用回滚是投机的前置契约，由调用方通过 `speculation_safe()`
+    /// 本函数只做**准入判定**，不执行投机本身（执行属调度层）。
+    /// 零副作用回滚是投机的前置契约，由调用方通过 `speculation_safe()`
     ///    声明为只读来保证；本函数不代替声明。
     pub fn speculate_gate(&self, id: &str) -> Result<(), String> {
         match self.map.get(id) {
@@ -714,7 +714,7 @@ pub fn register_crystal_plugin_record(record: PluginRecord) -> Result<(), String
 /// 热重载某命名空间下的插件记录（按前缀整体替换）。
 ///
 /// 供 manifest（`plugin::`）与 DataCell（`data-cell::`）两个独立命名空间共用；
-/// ⛔ 不把前缀写死成 `"plugin::"`，否则第二处字面量就是下一处漂移。
+/// 不把前缀写死成 `"plugin::"`，否则第二处字面量就是下一处漂移。
 /// 返回失败表（空 = 全成功）；锁中毒 ⇒ 单条失败（fail-closed，不假装已替换）。
 pub fn replace_crystal_plugin_records_for(prefix: &str, records: Vec<PluginRecord>) -> Vec<String> {
     match global_plugin_registry().lock() {
@@ -729,7 +729,7 @@ pub fn replace_crystal_plugin_records_for(prefix: &str, records: Vec<PluginRecor
 /// 热重载 manifest 插件记录：替换 `plugin::` 命名空间下的全部记录。
 ///
 /// 前缀取 [`nt_core_capability_tree::nt_hub::PLUGIN_NAMESPACE`] ——
-/// ❌ 不复制 `"plugin::"` 字面量：两处字面量就是下一处漂移。
+/// 不复制 `"plugin::"` 字面量：两处字面量就是下一处漂移。
 /// 返回失败表（空 = 全成功）；锁中毒 ⇒ 单条失败（fail-closed，不假装已替换）。
 pub fn replace_crystal_plugin_records(records: Vec<PluginRecord>) -> Vec<String> {
     replace_crystal_plugin_records_for(
@@ -1122,7 +1122,7 @@ mod plugin_registry_tests {
             .map(|s| s.to_string())
             .collect();
         assert_eq!(reg.pruned_toolset("scoped", &all), vec!["search".to_string(), "read".to_string()]);
-        // ⛔ 未声明 scope ⇒ 空而非全量（全量注入正是稀释成因）
+        // 未声明 scope ⇒ 空而非全量（全量注入正是稀释成因）
         assert!(reg.pruned_toolset("unscoped", &all).is_empty());
         // 未登记 ⇒ 空（fail-closed）
         assert!(reg.pruned_toolset("ghost", &all).is_empty());

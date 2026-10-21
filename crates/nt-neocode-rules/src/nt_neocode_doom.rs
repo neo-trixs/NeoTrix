@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn fourth_still_tripped() {
-        // ★ `>=` 不是 `==`：触发后相同调用保持限流态（变异探针即改 >=→==）
+        // `>=` 不是 `==`：触发后相同调用保持限流态（变异探针即改 >=→==）
         let mut w = DoomWatch::new();
         for _ in 0..3 {
             w.observe("Bash", "sleep 60");

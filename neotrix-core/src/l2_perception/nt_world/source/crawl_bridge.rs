@@ -416,7 +416,7 @@ mod tests {
     /// 棘轮（2026-10-12）：反检测抓取由**自有**能力承载
     /// （`crawl::stealth::Fingerprint` + `network_access::NetworkStrategy::Stealth`），
     /// 不得重新引入外部浏览器引擎（Camofox 旧实现在此移除，见 git 历史）。
-    /// ⛔ 变异证据：往 `bridge_all_crawl_sources` 加回任何外部引擎 bridge ⇒ 必须变红。
+    /// 变异证据：往 `bridge_all_crawl_sources` 加回任何外部引擎 bridge ⇒ 必须变红。
     #[test]
     fn test_桥接面不含外部浏览器引擎() {
         let sources = bridge_all_crawl_sources();

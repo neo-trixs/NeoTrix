@@ -145,8 +145,8 @@ pub struct AwarenessReport {
 pub const PHI_RESONANCE_SIGMA: f64 = 0.15;
 
 /// 最小 Φ 阈值 — 低于此值认为无集成
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const PHI_MIN_THRESHOLD: f64 = 0.01;
 
 /// Φ 历史窗口 (趋势分析)
@@ -343,8 +343,8 @@ impl EffortTier {
 // OscillatorNetwork — Kuramoto 振荡绑定
 // ============================================================
 
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub const DEFAULT_NATURAL_FREQ: f64 = 1.0;
 pub const DEFAULT_COUPLING_K: f64 = 0.5;
 pub const SYNCHRONIZE_STEPS: usize = 20;
@@ -495,7 +495,7 @@ impl OscillatorNetwork {
 // · 本模块下方的测试验的是**行为**，其中 `fuse` 的空输入断言
 //   （`fused_count == 0`）在 l5 实现下同样成立（已核对其空分支）。
 //
-// ⛔ 这是**低层持有高层算法副本**的典型形态：L0 不该拥有 Quantum Fusion，
+// 这是**低层持有高层算法副本**的典型形态：L0 不该拥有 Quantum Fusion，
 // 它的真身属于 L5。本笔只做「转出」，**不删 l5 的真身**。
 pub use crate::l5_cognition::nt_core_quantum_fusion::{
     FusedSignal, QuantumFusionConfig, QuantumSignal, QuantumSuperposition,

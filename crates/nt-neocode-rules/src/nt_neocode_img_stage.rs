@@ -136,7 +136,7 @@ pub fn is_stale(token_id: u32, newest_id: u32) -> bool {
 
 /// 文本是否为手打 `[Image #N]` 仿冒（无附件能力 ⇒ 普通文本）。
 ///
-/// ★ 关键反例：长得像 token 不是 token —— 调用方须先查附件表，
+/// 关键反例：长得像 token 不是 token —— 调用方须先查附件表，
 /// 本函数只回答"形状像不像"（形状像＋表里无＝文本）。
 pub fn looks_like_image_token(text: &str) -> bool {
     let t = text.trim();
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn fit_respects_pixel_budget() {
-        // ★ 超预算只缩视口：8000×8000 进 2048 盒仍超 2M ⇒ 继续减半
+        // 超预算只缩视口：8000×8000 进 2048 盒仍超 2M ⇒ 继续减半
         let (w, h) = fit_into(8000, 8000, 2048, 2048);
         assert!(w as u64 * h as u64 <= PREVIEW_MAX_PIXELS, "{w}×{h}");
         assert_eq!(w, h, "方形等比");
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn lookalike_without_attachment_is_text() {
-        // ★ 形状像＋表里无＝文本（调用方须先查附件表，本函数只判形状）
+        // 形状像＋表里无＝文本（调用方须先查附件表，本函数只判形状）
         assert!(looks_like_image_token("[Image #3]"));
         assert!(looks_like_image_token("  [Image #12]  "));
         assert!(!looks_like_image_token("[Image #]"));

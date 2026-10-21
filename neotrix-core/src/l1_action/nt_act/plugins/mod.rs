@@ -4,7 +4,7 @@
 /// 首个入住者：`provider_abstraction`（589 行 / 6 文件）。
 /// 后续推广：`mcp_protocol` 等同型模块。
 ///
-/// ⚠️ 移动不改变语义：旧路径 `nt_act::provider_abstraction::*` 经
+/// 移动不改变语义：旧路径 `nt_act::provider_abstraction::*` 经
 ///    `pub mod` + `pub use` 重导出保持可达，外部消费者零改动。
 pub mod provider_abstraction;
 pub mod mcp_protocol;

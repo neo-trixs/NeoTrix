@@ -4,7 +4,7 @@
 //!
 //! ## 吸收: morluto/rea (MIT) 的「保守闭合」语义 (2026-10-11, URL-only 熔炼)
 //!
-//! 来源 `github.com/morluto/rea` (85.1k★, MIT, TypeScript; 见
+//! 来源 `github.com/morluto/rea` (85.1k, MIT, TypeScript; 见
 //! `docs/architecture/ABSORPTION-REA-2026-10-11.md`):
 //!
 //! | rea 机制 | rea 实证 | 本模块形态 |
@@ -16,7 +16,7 @@
 //! | **fail-closed 聚合**: `complete = (pass == total)`; 空账本不是 complete | `src/domain/evidenceCompletionLedger.ts:69` `summarize` | [`Self::completion`] |
 //! | **确定性账本身份**: canonical(sorted-unique) + sha256 | 同文件 `:96` `computeLedgerId` | [`Self::ledger_digest`] |
 //!
-//! ⚠️ 吸收前本模块的 `verify_claim` 是**纯数量闸** (`avg_confidence > 0.6 && len >= 2`):
+//! 吸收前本模块的 `verify_claim` 是**纯数量闸** (`avg_confidence > 0.6 && len >= 2`):
 //! 推理(Inference)与观察(Observation)同权闭合, 证据不足会被打成 `Refuted` (= 有反证),
 //! 无权威/无 disposition/无聚合语义。⇒ 本文件补齐这些洞, 原公开签名保持兼容。
 
@@ -602,7 +602,7 @@ impl SessionLedger {
 
     /// 标记 disposition (rea `reviewed_obligations[].disposition`)。
     ///
-    /// ⚠️ 这只把 disposition 写进账本: `OutOfScope`/`Blocked` **依然可见、
+    /// 这只把 disposition 写进账本: `OutOfScope`/`Blocked` **依然可见、
     /// 依然在 completion 里占一行非 verified** —— 划掉不等于验过。
     pub fn set_disposition(&mut self, claim_id: &str, disposition: Disposition) {
         if let Some(c) = self.claims.iter_mut().find(|c| c.id == claim_id) {
@@ -944,7 +944,7 @@ impl SessionLedger {
     /// "Return complete evidence inline ... Missing coverage is unknown, not absence.")。
     /// 证据条目的只读视图 —— 测试与审计用。
     ///
-    /// ⚠️ 序列化仍走 [`Self::to_json`]（claims 口径）；本访问器只让
+    /// 序列化仍走 [`Self::to_json`]（claims 口径）；本访问器只让
     /// 「哪些 evidence 在账上、权威格是什么」可被直接断言，不改落盘形状。
     pub fn entries(&self) -> &[EvidenceEntry] {
         &self.entries

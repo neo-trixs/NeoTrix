@@ -6,7 +6,7 @@
 //! `nt_evolution_eval`（同目录）提供臂中立 A/B + 噪声地板 + veto + 账本，
 //! 但它**零消费者** —— 754 行代码 + 19 个测试，从未被真正调用过。
 //!
-//! ⛔ 这就是本轮刚根治的 `check-doc-drift` 恒红与 `seal_loop` 硬传 `None`
+//! 这就是本轮刚根治的 `check-doc-drift` 恒红与 `seal_loop` 硬传 `None`
 //! **同一个病第三次出现**：「存在但不起作用的东西，比不存在更危险 ——
 //! 它让人以为防护在位」。
 //!
@@ -20,7 +20,7 @@
 //! **把「跑一次完整实验」封装成可调用能力**，让能提供多臂多轮的
 //! 外部流程（实验脚本 / eval 批次 / 人工对照实验）去调用它。
 //!
-//! ⛔ 本模块**不 spawn cargo、不调 LLM、不碰文件系统**。
+//! 本模块**不 spawn cargo、不调 LLM、不碰文件系统**。
 //! 「跑一次」由调用方以 closure 注入 —— 本模块只负责
 //! **重复、统计、判决、记账**这四件纯逻辑。
 //!
@@ -110,7 +110,7 @@ pub fn parity_eval_fitness(eval_rate: f64, parity: Option<&ParitySignal>) -> f64
 /// ⇒ 内部持有，调用方只管跑实验。
 pub struct ExperimentRunner {
     ledger: Mutex<Ledger>,
-    /// 默认重复轮数。⛔ **必须 ≥2**，否则估不出噪声地板。
+    /// 默认重复轮数。**必须 ≥2**，否则估不出噪声地板。
     default_repeats: u32,
 }
 
@@ -129,7 +129,7 @@ impl ExperimentRunner {
         }
     }
 
-    /// 自定义重复轮数。⛔ <2 会被夹到 2（否则地板为 `None`，
+    /// 自定义重复轮数。<2 会被夹到 2（否则地板为 `None`，
     /// 判决必然被 `insufficient_evidence` 否决 —— 那是对的，
     /// 但让调用方以为自己配置生效了更糟）。
     pub fn with_repeats(mut self, repeats: u32) -> Self {
@@ -147,7 +147,7 @@ impl ExperimentRunner {
 
     /// 某 subject 的自证失败率。
     ///
-    /// ⚠️ **高值是危险信号**：说明这套预注册老在自证失败，
+    /// **高值是危险信号**：说明这套预注册老在自证失败，
     /// 其「通过」记录不可信。依据 `EVOLUTION-ROADMAP-2026-09-28 §0.2`。
     pub fn self_refutation_rate(&self, subject: &str) -> f64 {
         self.ledger_snapshot().self_refutation_rate(subject)
@@ -173,11 +173,11 @@ impl ExperimentRunner {
     /// 5. **无论接受与否都入账**
     ///
     /// ## 参数
-    /// - `prereg` 预注册。⛔ `falsifier` 为空 ⇒ 第 1 步就拒。
+    /// - `prereg` 预注册。`falsifier` 为空 ⇒ 第 1 步就拒。
     /// - `subject` 账本聚合键（如 `"seal-loop/iteration-42"`）。
     /// - `baseline_env` / `candidate_env` 两臂的环境指纹。
-    ///   ⛔ 不同 ⇒ `environment_mismatch`，**结论不可比**。
-    ///   ⚠️ 本函数**信任**调用方传入的指纹，不自己算 ——
+    ///   不同 ⇒ `environment_mismatch`，**结论不可比**。
+    ///   本函数**信任**调用方传入的指纹，不自己算 ——
     ///   因为「算指纹」需要读 git 与 Cargo.lock，那是 I/O，
     ///   属于本纯逻辑模块之外的事。
     pub fn run_experiment(
@@ -261,7 +261,7 @@ impl ExperimentRunner {
 /// 把 `RegressionResult` 转成 `CaseOutcome` —— 供 `seal_loop` 的
 /// 单点回归结果汇入账本。
 ///
-/// ⛔ **失败时必须带 reason**：本模块在 `claim_fidelity` 之外
+/// **失败时必须带 reason**：本模块在 `claim_fidelity` 之外
 /// 不检查 reason，但 `seal_loop.rs` 的告警依赖它才有信息量。
 /// 转换器**不制造** reason（没有就空着），由调用方负责填。
 pub fn outcome_from_regression(
@@ -280,7 +280,7 @@ pub fn outcome_from_regression(
     }
 }
 
-// ⛔ `prereg_from_hypothesis` 已删（2026-09-29）。
+// `prereg_from_hypothesis` 已删（2026-09-29）。
 //
 // 它是给 `l5_cognition/.../evolution/experiment.rs`（`Hypothesis`）写的适配器。
 // 那套 314 行资产零消费者零测试、且每项能力都被本模块的
@@ -289,6 +289,6 @@ pub fn outcome_from_regression(
 //
 // 它当时唯一正确的设计（**不从自动生成的 `null_hypothesis` 伪造 falsifier**，
 // 而是返回 `None` 让调用方自己补）已随本次删除失去落地场景。
-// ⛔ 若日后重建 L5 侧实验设施，**先做的是人工填写的 `falsifier`** ——
+// 若日后重建 L5 侧实验设施，**先做的是人工填写的 `falsifier`** ——
 //    伪造 falsifier 会让 `Veto::NoFalsifier` 永不触发，等于把证伪门关掉。
 

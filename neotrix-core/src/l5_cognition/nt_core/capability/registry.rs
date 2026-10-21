@@ -452,7 +452,7 @@ pub struct Capability {
 #[derive(Debug)]
 /// 2026-09-27 标注: **仅被本文件的 `#[cfg(test)]` 使用, 生产零消费者**。
 ///
-/// ⚠️ **2026-09-28 更正**：原括注「全仓 `capability::CapabilityCatalog` 精确搜索
+/// **2026-09-28 更正**：原括注「全仓 `capability::CapabilityCatalog` 精确搜索
 /// 除本文件外无命中」**不准确** —— 本类型确无生产消费者，但被
 /// `cluster_self_test.rs:24,33` 调用，而该模块是 `pub mod`（非 `#[cfg(test)] mod`）
 /// 且其 `#[cfg(test)]` 从第 56 行才开始，故那两处是**编译期代码**，只做系统自审。

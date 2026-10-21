@@ -16,7 +16,7 @@
 
 /// 取 body 可见文本（剥掉浏览器为 text/plain 响应加的 `<pre>` 包装）。
 ///
-/// ⚠️ 与 `page.content()` 的区别见 `fetch()` 处的说明：要**源文本**而非
+/// 与 `page.content()` 的区别见 `fetch()` 处的说明：要**源文本**而非
 /// **渲染产物**。判据来自 morluto/rea 的「canonical bytes vs 重建」原则。
 const JS_BODY_INNER_TEXT: &str = "document.body ? document.body.innerText : ''";
 
@@ -54,7 +54,7 @@ impl PlatformConfig {
     /// ⇒ 像 `neotrix web fetch <url>` 这种**通用抓取**没有可用配置，
     /// 只能去构造一个「像某站点」的 config ⇒ 语义错位。
     ///
-    /// ⚠️ 刻意**不给** `cookie_path` ⇒ 本构造器**不参与任何登录态**。
+    /// 刻意**不给** `cookie_path` ⇒ 本构造器**不参与任何登录态**。
     /// 需要自己的会话时，请自行把 cookie 放进
     /// `~/.neotrix/cookies/<id>.json` 并使用相应站点构造器。
     pub fn fetch() -> Self {
@@ -133,8 +133,8 @@ pub struct LoginCredentials {
 /// 浏览器操作结果
 #[derive(Debug, Clone)]
 pub struct BrowserResult {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub success: bool,
     pub content: Option<String>,
     pub cookies: Vec<CookieEntry>,
@@ -570,9 +570,9 @@ impl UniversalBrowser {
         //   要的是**源文本**，不是**渲染产物**。`innerText` 取 body 文本，
         //   剥掉浏览器包装而保留原文。
         //
-        // ⛔ 但 `innerText` 对**真 HTML 页面**会丢标签 —— 故两步取：
+        // 但 `innerText` 对**真 HTML 页面**会丢标签 —— 故两步取：
         //   先试 body 文本；若拿不到、或看起来像 HTML 文档，则回退 `page.content()`。
-        // ⚠️ `evaluate` 返回 `EvaluationResult`，须 `into_value::<String>()` 取文本。
+        // `evaluate` 返回 `EvaluationResult`，须 `into_value::<String>()` 取文本。
         let body_text: Option<String> = page
             .evaluate(JS_BODY_INNER_TEXT)
             .await

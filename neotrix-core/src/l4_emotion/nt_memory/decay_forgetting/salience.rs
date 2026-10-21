@@ -49,7 +49,7 @@ pub struct SalienceCalculator {
     pub weights: SalienceWeights,
     /// Normalization factor for access count: score = min(count/max, 1.0).
     ///
-    /// ⛔ 2026-10-03 由 `pub` 收为**私有**。这不是风格问题，是**堵死一条绕过守卫的路径**。
+    /// 2026-10-03 由 `pub` 收为**私有**。这不是风格问题，是**堵死一条绕过守卫的路径**。
     ///
     /// 【为什么必须有守卫】`:76` 是 `(access_count / max_access_count).min(1.0)`。
     /// 分母为 0 时：`acc > 0` ⇒ `inf.min(1.0)` = 1.0；`acc == 0` ⇒ `NaN.min(1.0)` = **1.0**

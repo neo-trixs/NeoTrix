@@ -3,7 +3,7 @@
 //! Provides CLI-based health checking for social platform backends.
 //! Modeled after Agent-Reach's probe_command pattern.
 //!
-//! # ⛔ 历史缺陷：假 timeout（2026-10-03 修复）
+//! # 历史缺陷：假 timeout（2026-10-03 修复）
 //!
 //! 原实现把 `child.wait_with_output()` 丢进 `thread::spawn` 然后 `.join()`，
 //! 并把它当作「等待超时」处理：
@@ -63,7 +63,7 @@ pub fn run_with_timeout(
     // 先取走管道（所有权移出 child），再进入等待循环。
     //
     // **必须并发读取，不能等到子进程退出后再读。**
-    // ⛔ 本实现第一版把读取放在等待循环**之后**，被自测抓到：管道缓冲区
+    // 本实现第一版把读取放在等待循环**之后**，被自测抓到：管道缓冲区
     //    （macOS/Linux 通常 64 KiB）填满后子进程阻塞在 write 上，
     //    `try_wait()` 于是永远返回 `Ok(None)`，最后被判成超时 ——
     //    即「大输出 = 假超时」。回归测试 `test_large_output_does_not_deadlock`
@@ -167,7 +167,7 @@ pub fn probe_command_with_timeout(
             let latency_ms = start.elapsed().as_millis() as u64;
 
             // **登录墙判别必须排在 `success` 之前**（自测抓到）。
-            // ⛔ 第一版把它放在 `Ok(out) if out.success` 分支**之后**，
+            // 第一版把它放在 `Ok(out) if out.success` 分支**之后**，
             //    于是退出码为 0 的 HTML 输出先被 `success` 臂匹配并返回 Ok，
             //    这个判别对**它唯一想覆盖的情形**完全不可达。
             //
@@ -251,11 +251,11 @@ pub fn find_best_backend(backends: &[Backend]) -> Option<&Backend> {
 
 /// Check if a specific command is available
 pub fn command_exists(cmd: &str) -> bool {
-    // ⛔ 不再用 `which`：`which` 是外部二进制，在精简镜像 / chroot / 沙箱里常常不存在，
+    // 不再用 `which`：`which` 是外部二进制，在精简镜像 / chroot / 沙箱里常常不存在，
     //    且依赖 `$PATH` 查找语义。直接 spawn 目标命令更可靠 ——
     //    这也是 Agent-Reach「真实探测非命令存在性」的同一原则。
     //
-    // ⛔ 用 `--version` 而非裸执行：裸执行 `bird` 这类交互式 CLI 会挂住等输入。
+    // 用 `--version` 而非裸执行：裸执行 `bird` 这类交互式 CLI 会挂住等输入。
     //    这里只关心「能否启动」，不关心它打印什么。
     matches!(
         run_with_timeout(cmd, &["--version".to_string()], DEFAULT_PROBE_TIMEOUT),
@@ -311,7 +311,7 @@ mod tests {
 
     // ── D1 回归测试：真超时 ────────────────────────────────────────
     //
-    // ⛔ 修复前本测试会**永久挂死**：旧实现 `.join()` 阻塞到子进程结束。
+    // 修复前本测试会**永久挂死**：旧实现 `.join()` 阻塞到子进程结束。
     //    挂死测试无法报失败，只会拖住整个套件 —— 缺陷本身的表现形式。
     //    故超时窗口刻意设小（200ms），并断言总耗时 < 5s：
     //    即使未来回归，也是「失败」而非「挂死」。

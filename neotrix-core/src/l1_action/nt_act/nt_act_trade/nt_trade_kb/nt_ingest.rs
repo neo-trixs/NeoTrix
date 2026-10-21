@@ -89,7 +89,7 @@ fn resolve_aliases<'a, F>(
 
 /// 字段读取: 缺失一律返回 `""`。
 ///
-/// ⛔ 不能用 `map["k"]` —— `resolve_aliases` 跳过空值, 所以**表里没这列时
+/// 不能用 `map["k"]` —— `resolve_aliases` 跳过空值, 所以**表里没这列时
 /// 键根本不存在**, 索引会 panic。这正是"表头列不齐"这种真实情况。
 fn f<'a>(map: &'a HashMap<&'static str, String>, key: &str) -> &'a str {
     map.get(key).map(String::as_str).unwrap_or("")
@@ -213,7 +213,7 @@ pub fn ingest_table(
 
         // ---- product (型号身份) ----
         // 别名解析: **首个非空值优先**, 空列不参与。
-        // ⛔ 绝不能用 `insert` —— 后面的空别名列 (如 "DN" 表头不存在时取到 "")
+        // 绝不能用 `insert` —— 后面的空别名列 (如 "DN" 表头不存在时取到 "")
         //    会把前面 "口径" 已取到的 "DN50" 覆盖掉, 导致 variant.dn 全表为空,
         //    而这种数据丢失不报错, 只让所有按口径的查询静默返回空。
         let mut pf: HashMap<&str, String> = HashMap::new();
@@ -546,7 +546,7 @@ fn upsert_asset(
 // ============================================================
 
 /// CRM 客户 JSON (`customers_enriched.json`) 的字段名 → `customer` 列。
-/// ⛔ 键保持**原系统英文键名** — 改键名会让"回查富通天下"这一步失效,
+/// 键保持**原系统英文键名** — 改键名会让"回查富通天下"这一步失效,
 /// 而这个字段名表就是那条回查链路的锚。
 const CUSTOMER_FIELDS: &[(&str, &str)] = &[
     ("code", "code"),
@@ -584,7 +584,7 @@ pub fn ingest_customers_json(
     let mut skipped_no_id = 0usize;
     let mut skipped_no_name = 0usize;
     for row in &rows {
-        // ⛔ 实测坑: CRM 的 `id` 是 **JSON 数字** (`242415095`), 不是字符串。
+        // 实测坑: CRM 的 `id` 是 **JSON 数字** (`242415095`), 不是字符串。
         //    只用 `as_str()` 会让 **全部 2652 行静默跳过** —— 函数返回 Ok,
         //    客户表 0 行, 而报告里也看不出任何异常。
         //    ⇒ 两种类型都接受, 并对跳过的行计数 (见下方"全丢即报错")。
@@ -673,7 +673,7 @@ pub fn ingest_customers_json(
 ///
 /// 来源: `sales-contract-summary` 解析出的真实合同 (778 份, 2026 国内订单)。
 ///
-/// ⛔ **NDJSON 而非单个 JSON 数组**: 原始产物是 3.3 GB 的单个数组, 一次性
+/// **NDJSON 而非单个 JSON 数组**: 原始产物是 3.3 GB 的单个数组, 一次性
 ///    `serde_json::from_str` 需要数倍于此的常驻内存 (实测 jq 读它峰值 RSS 3.3 GB);
 ///    逐行解析则只需一行的量。数组请先 `jq -c ".[]"` 展开。
 ///
@@ -707,7 +707,7 @@ pub fn ingest_contracts_ndjson(
         }
         let col = |k: &str| -> String { json_scalar(row.get(k)) };
 
-        // ⛔ 身份 = **单据** (file_name + folder_name), 不是 contract_no。
+        // 身份 = **单据** (file_name + folder_name), 不是 contract_no。
         //    合同号在真实数据里并不唯一: `PLS-WSD-Z-26022701` 同时对应
         //    3.03 的 6208 元/12 件 与 4.03 的 510 元/2 件 —— 两份不同的合同
         //    共用一个号。拿合同号当主键, 后来那份会**静默覆盖**先前那份
@@ -844,7 +844,7 @@ pub fn ingest_contracts_ndjson(
 
 /// 合同金额的可信上限。
 ///
-/// ⚠️ 这是**从本批数据实测推出的**判据, 不是行业常识: 700 条非零金额里
+/// 这是**从本批数据实测推出的**判据, 不是行业常识: 700 条非零金额里
 /// 698 条 < 100 万, 另 2 条是 134 亿 / 201 万亿 —— 相差 4~8 个数量级,
 /// 只可能是表格解析串味。取 1 亿 (比正常最大值高 100 倍) 留足余量。
 /// 换一批数据应重新核这个界。
@@ -852,7 +852,7 @@ pub const PLAUSIBLE_AMOUNT_MAX: f64 = 100_000_000.0;
 
 /// 判定该金额是否可疑。返回 `Some(原因)` 表示不可信。
 ///
-/// ⛔ 不直接丢弃: 金额**照存**(它是从源表读到的事实), 只是打标记。
+/// 不直接丢弃: 金额**照存**(它是从源表读到的事实), 只是打标记。
 ///    静默丢弃会让"这份合同多少钱"永远查不到; 静默采信则会让
 ///    "按国家汇总"直接炸成 201 万亿。两者都不行, 只能让人看见。
 fn suspect_reason(amount: Option<f64>) -> Option<String> {
@@ -982,7 +982,7 @@ fn normalize_header(h: &str) -> String {
 /// e.g. "11、爱阀_报价模板-修改版.xlsx" → "爱阀"
 fn derive_supplier_from_filename(file: &str) -> String {
     let stem = file.rsplit('/').next().unwrap_or(file);
-    // ⛔ 必须从**末尾**剥扩展名 (rsplit_once), 不能 split('.') 取第一段 ——
+    // 必须从**末尾**剥扩展名 (rsplit_once), 不能 split('.') 取第一段 ——
     //    序号写法 "28. 维强价格-含税_报价模板-修改版.xlsx" 里第一个 '.' 是序号的一部分,
     //    split('.') 会把文件名截成 "28", 供应商名直接丢掉。
     let stem = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem);
@@ -1283,7 +1283,7 @@ mod quote_tests {
             .into_iter().map(String::from).collect()];
         ingest_table(&mut kb, &TableData { name: "s".into(), headers, rows },
             "x_报价模板.xlsx", "2026-09-15", &mut r).unwrap();
-        // ⛔ **不指定 price_kind**: 正是这个场景暴露出旧 bug ——
+        // **不指定 price_kind**: 正是这个场景暴露出旧 bug ——
         //    lookup_price 会把 `discount_ductile_iron`(20) 也返回, 取 base[0]
         //    拿它当底价 ⇒ 20 − 20 = 0。现在 assemble_quote 钉死 cny_incl_tax。
         let q = SpecQuery { dn: Some("DN50".into()), ..Default::default() };
@@ -1394,7 +1394,7 @@ mod contract_tests {
     /// 缺了这三个字段, 合同就只是一张孤立的国内采购单, 链不到国际客户。
     #[test]
     fn contract_fields_map_to_columns() {
-        // ⛔ NDJSON = 一行一份对象, 夹具也必须单行 —— 多行会让第 1 行被截断
+        // NDJSON = 一行一份对象, 夹具也必须单行 —— 多行会让第 1 行被截断
         //    (实现会正确报 "EOF while parsing a value", 这个坑真实踩过一次)。
         let nd = concat!(
             r#"{"file_name":"周一涵 截止阀合同.xlsx","folder_name":"1.14 哥伦比亚 A WSD-Z-25121905","#,
@@ -1433,7 +1433,7 @@ mod contract_tests {
         assert_eq!(n, 1, "重复吸收不得产生重复合同");
     }
 
-    /// ⭐ 核心回归: **同一个 contract_no 的两份不同单据必须各占一行**。
+    /// 核心回归: **同一个 contract_no 的两份不同单据必须各占一行**。
     /// 真实数据 `PLS-WSD-Z-26022701` 同时是 3.03 的 6208 元 与 4.03 的 510 元;
     /// 拿合同号当主键会把后者静默覆盖掉 (778 → 729, 丢了 49 份且报告一切正常)。
     #[test]
@@ -1498,7 +1498,7 @@ mod contract_tests {
 mod contract_suspect_tests {
     use super::*;
 
-    /// ⭐ 离群金额必须打标记而不是被丢弃。
+    /// 离群金额必须打标记而不是被丢弃。
     /// 实测: 肯尼亚一条 201 万亿 (解析串味) 混进来后, "按国家汇总"直接炸成天文数字。
     #[test]
     fn outlier_amount_is_flagged_not_dropped() {

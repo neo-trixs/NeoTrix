@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn empty_gives_empty_string_not_blanks() {
-        // ⛔ 刻意不返回占位空格：空格会被误读成「全零序列」
+        // 刻意不返回占位空格：空格会被误读成「全零序列」
         assert_eq!(sparkline(&[], 10), "");
         assert_eq!(sparkline(&[1.0, 2.0], 0), "");
     }

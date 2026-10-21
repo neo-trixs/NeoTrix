@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/interaction.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/interaction.en.md`
 //! 「Message delivery semantics」节（CODE-ENFORCED）：
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -42,7 +42,7 @@ impl HeldQueue {
 
     /// 保持一批消息（Esc 打断 turn 时调用）。
     ///
-    /// ⚠️ 调用方前置条件：只有后端确认撤回的才允许 `hold`
+    /// 调用方前置条件：只有后端确认撤回的才允许 `hold`
     /// （上游：「Only messages the backend confirmed as withdrawn are held」）。
     /// 本模块不验证该条件 —— 它是 I/O 侧的事实，纯函数无法判定。
     pub fn hold(&mut self, msgs: Vec<String>) {
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn take_all_sends_in_order_exactly_once() {
-        // ★ 上游最硬的一条：按序、全部、恰好一次
+        // 上游最硬的一条：按序、全部、恰好一次
         let mut q = queued();
         assert_eq!(q.take_all(), vec!["m1".to_string(), "m2".to_string()]);
         assert!(q.is_empty(), "queue must be drained");
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn draft_never_bundles_held() {
-        // ★ 上游第二硬：有草稿时只发草稿，保持消息留下
+        // 上游第二硬：有草稿时只发草稿，保持消息留下
         let q = queued();
         let (sent, held) = q.send_draft("my draft");
         assert_eq!(sent, "my draft");

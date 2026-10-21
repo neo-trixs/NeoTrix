@@ -2,7 +2,7 @@
 /**
  * 界面截图 —— 与 nt_check_layout 相同的 HTTP 服务方式。
  *
- * ⛔ **不要用 `file://` 截**。index.html 里样式路径是绝对路径
+ * **不要用 `file://` 截**。index.html 里样式路径是绝对路径
  *    （`/src/ui/tokens.css`），file:// 下它解析到文件系统根 ⇒ 全部 404 ⇒
  *    截出来是一张**完全没样式**的裸 HTML，看起来像界面崩了。
  *    我第一次就是这么误判的。Tauri 走自己的 server root，路径是对的。
@@ -19,8 +19,8 @@ import { neobotDistFresh } from './nt_dist_freshness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('nt_shot');
 const OUT = process.argv[2] || "/tmp/opencode/nb-ui.png";
 const W = Number(process.argv[3] || 1280);

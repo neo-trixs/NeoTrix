@@ -203,8 +203,8 @@ impl NeobotStore {
         Ok(out)
     }
 
-    /// ⭐ 重启恢复的取证点：`finished_at=0` 且所属委托非终态 ⇒ 上次进程被杀时卡在这里。
-    /// ⛔ 这里**不**改任何状态，只返回证据；改状态由 `nt_handoff::recover_interrupted_handoffs`
+    /// 重启恢复的取证点：`finished_at=0` 且所属委托非终态 ⇒ 上次进程被杀时卡在这里。
+    /// 这里**不**改任何状态，只返回证据；改状态由 `nt_handoff::recover_interrupted_handoffs`
     /// 显式执行（保证「恢复」这个动作在审计/日志里可见，而不是查询副作用）。
     pub fn interrupted_attempts(&self) -> Result<Vec<HandoffAttempt>, NtBotError> {
         let mut stmt = self.conn.prepare(

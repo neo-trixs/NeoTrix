@@ -724,9 +724,9 @@ impl EffortTier {
 
     /// 把客户端的 effort 拼写归一到本仓档位。
     ///
-    /// ✅ 返回 `None` 表示「显式要求关闭思考」⇒ 调用方应把 thinking 关掉，
+    /// 返回 `None` 表示「显式要求关闭思考」⇒ 调用方应把 thinking 关掉，
     ///    **而不是**回落到某个默认档。
-    /// ⛔ 未知拼写返回 `Err` —— **不崩、不静默兜底**。
+    /// 未知拼写返回 `Err` —— **不崩、不静默兜底**。
     ///    依据同源判据：Strata 的 `effort_kwargs` 文档写明
     ////    *"Unknown values are a 400, not a crash."*
     ///    对本仓即「对调用方是显式错误」，而不是猜一个档位烧掉推理预算。
@@ -753,7 +753,7 @@ impl EffortTier {
     ///   *"Anthropic's thinking budget (budget_tokens) -> a level:
     ///     under 2K low, under 8K medium, else high."*
     ///
-    /// ⚠️ 与本仓 `thinking_budget_tokens()` 的**方向相反**：
+    /// 与本仓 `thinking_budget_tokens()` 的**方向相反**：
     /// 那是「档位 → token 数」，这是「token 数 → 档位」。
     /// 两条边界**故意对齐**：本仓 `Medium = 1024 < 2048` ⇒ 落 Low；
     /// `High = 2048` ⇒ 落 Medium；`XHigh = 4096` / `Max = 8192` ⇒ 落 XHigh。
@@ -1383,7 +1383,7 @@ mod tests {
         }
     }
 
-    /// ⛔ 反向锁：未知拼写必须 `Err`，**不得**猜一个档。
+    /// 反向锁：未知拼写必须 `Err`，**不得**猜一个档。
     ///
     /// 依据 Strata 的原文判据：*"Unknown values are a 400, not a crash."*
     /// ⇒ 猜一个档 = 静默烧掉推理预算 + 上层无从察觉。

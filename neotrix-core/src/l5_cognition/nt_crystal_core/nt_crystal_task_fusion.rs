@@ -4,13 +4,13 @@
 //! LLM 问答 → 答案智能融合 → 汇总成后续任务。
 //!
 //! ```text
-//! goal ──▶ suggest（晶体记忆感知拆解：Solution/Theory/Episode 命中 + 兜底切分）
+//! goal ──suggest（晶体记忆感知拆解：Solution/Theory/Episode 命中 + 兜底切分）
 //!           │
 //!           ▼
 //!        dispatch（Reasoning 走 NtLlmAsk 问答；Deterministic 走晶体经验直给，零 LLM 开销）
 //!           │
 //!           ▼
-//!        fuse（置信度加权共识聚类 + 少数派/矛盾报告）──▶ 后续任务队列 follow_ups
+//!        fuse（置信度加权共识聚类 + 少数派/矛盾报告）──后续任务队列 follow_ups
 //!           │                                              （失败重试 / 矛盾裁决 / 低置信复核 / 人工确认）
 //!           ▼
 //!        report（含 JEV 决策留痕 + 校准分；follow_ups 可直接再跑 run 闭环）
@@ -53,7 +53,7 @@ use std::sync::Arc;
 /// 关键词集（Jaccard 集合形状；小写）。
 /// 2026-10-10: 分词核心收至 `neotrix_types::nt_text_util::recall_tokens`
 /// （与 serve agent 环共用）；此处仅保留小写 + HashSet 适配。
-/// ⚠️ 行为修正：旧实现先过滤全部 CJK 字再 windows(2)，产跨标点伪 bigram
+/// 行为修正：旧实现先过滤全部 CJK 字再 windows(2)，产跨标点伪 bigram
 /// （如"好,世界"→"好世"）；现连续段内组词，与 serve 同口径。
 /// 重建注：本委托曾被他窗回退，经裁决重建（见 nt_text_util 模块头注记）。
 fn keywords(text: &str) -> HashSet<String> {

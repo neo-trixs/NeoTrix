@@ -1,4 +1,4 @@
-//! ⛔ **roadmap T1-1 已复核并改为「不归并」**（2026-10-07）。
+//! **roadmap T1-1 已复核并改为「不归并」**（2026-10-07）。
 //!
 //! 正典：`crates/neotrix-types/src/core/shared_types.rs:80`（自述 "Canonical circuit breaker"）。
 //! 本类型与正典**并发模型不同**（本类型 `Arc<AtomicU64>` + `Mutex`，方法收 `&self`；

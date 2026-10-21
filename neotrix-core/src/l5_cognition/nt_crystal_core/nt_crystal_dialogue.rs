@@ -4,7 +4,7 @@
 //! 并接成 NeoTrix 的整套内需循环：
 //!
 //! ```text
-//! NtTaskLoopReport ──▶ NtDialogueWindow::demands_from（内需 → 需求单）
+//! NtTaskLoopReport ──NtDialogueWindow::demands_from（内需 → 需求单）
 //!                             │
 //!                             ▼
 //!                      render（窗口文本摆给人看）
@@ -206,7 +206,7 @@ impl NtDialogueWindow {
         } else {
             w.push_str(&format!("内需：{} 项\n", demands.len()));
             for d in demands {
-                // ⚠️ 这里的 `[{}]` 是**显示层加的装饰**（需求单真实 id 是裸的）。
+                // 这里的 `[{}]` 是**显示层加的装饰**（需求单真实 id 是裸的）。
                 //
                 // 2026-10-08 实测事故：这个括号曾让 `ntcode --line` **永远收敛不了** ——
                 // 用户**照抄屏幕上这串**（`ok [review-fc47da46]`），
@@ -215,7 +215,7 @@ impl NtDialogueWindow {
                 // ⇒ 同一道复核门在下一轮原样重上（实测 `终态：Stalled`、exit 2）。
                 // 现在解析层会剥成对外层括号（`normalize_demand_id`），两侧归一。
                 //
-                // ⛔ **改这里之前先读那条纪律**：若将来决定不再显示方括号，
+                // **改这里之前先读那条纪律**：若将来决定不再显示方括号，
                 // 解析层的容忍**可以保留**（两种输入都成立）；
                 // 但若新增别的装饰（`#` 前缀、`>` 引用号、颜色转义…），
                 // **必须同时**告诉解析层，否则同一个 bug 会以另一种样子回来。
@@ -938,7 +938,7 @@ impl NtInnerLoop {
         if reflection.is_empty() {
             reflection = "本轮无内需残留".to_string();
         }
-        // ★ P0-3 用量账本：审计行含决策数/token/耗时（从 NtRunUsage 现成数据喂，不造零读点）。
+        // P0-3 用量账本：审计行含决策数/token/耗时（从 NtRunUsage 现成数据喂，不造零读点）。
         // usage 已在 run_rounds 轮循环中实喂（tokens_in/out 粗估，duration_ms wall-clock）。
         reflection.push_str(&format!(
             " [usage: rounds={}/max={} prompts={} demands_shown={} replies={} approvals={} rejections={} tokens_in={} tokens_out={} duration_ms={}ms]",
@@ -1030,7 +1030,7 @@ impl NtInnerLoop {
         let mut f = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
-            // 读-合并-写流程：先读旧内容再并集，⛔ 不能 truncate(true)（会先清空导致合并来源为空）；
+            // 读-合并-写流程：先读旧内容再并集，不能 truncate(true)（会先清空导致合并来源为空）；
             // 实际截断由写入前的 f.set_len(0) 显式执行。truncate(false) 显式声明满足 clippy::suspicious_open_options。
             .create(true).truncate(false)
             .open(path)
@@ -1076,7 +1076,7 @@ impl NtInnerLoop {
 // 对话中大模型逻辑推理蒸馏（stealthprint 熔炼：行为探针 → 可复用因果知识）
 // ============================================================================
 //
-// 方法论取自 `majiayu000/stealthprint`（MIT，30★）：
+// 方法论取自 `majiayu000/stealthprint`（MIT，30）：
 // - 模型无关：endpoint/model/key 显式传入，不 baked-in 任何模型名 →
 //   这里 `theory_origin = distill:{model}` 保留来源，不信任自报身份（自述常是诱饵）；
 // - 差分思想 `Δ = T(base+probe) − T(base)` 抵消模板常数 →
@@ -1640,7 +1640,7 @@ mod tests {
 
     #[test]
     fn test_drive_breaker_trips_on_three_consecutive_rejections() {
-        // ★ P0-3 接线证明：连 3 轮整轮零批准 → BreakerTripped（dscode M2 同律）；
+        // P0-3 接线证明：连 3 轮整轮零批准 → BreakerTripped（dscode M2 同律）；
         // 删 observe 调用即本测走 MaxRounds 而红。
         let mut core = CrystalCore::new("e");
         let llm = StubLlm { fail_on: vec!["炸".to_string()] };
@@ -1664,7 +1664,7 @@ mod tests {
 
     #[test]
     fn test_usage_tokens_duration_fed() {
-        // ★ P0-3 用量账本：token/duration_ms 由轮循环实喂（从 report.fused 文本长度÷4 粗估、
+        // P0-3 用量账本：token/duration_ms 由轮循环实喂（从 report.fused 文本长度÷4 粗估、
         // wall-clock 耗时累计），审计行喂入证明（删 record_outcome 的 token 行即本测红）。
         let mut core = CrystalCore::new("e");
         let llm = StubLlm { fail_on: vec![] };
@@ -1684,7 +1684,7 @@ mod tests {
 
     #[test]
     fn test_drive_breaker_streak_survives_park() {
-        // ★ park 不洗连击：快照带走 streak=2，续跑一次拒即跳闸。
+        // park 不洗连击：快照带走 streak=2，续跑一次拒即跳闸。
         // goal 须触发 stub 失败（"炸"），否则续跑轮干净收敛到不了 prompt。
         let mut core = CrystalCore::new("e");
         let llm = StubLlm { fail_on: vec!["炸".to_string()] };
@@ -1849,7 +1849,7 @@ mod tests {
 
     #[test]
     fn test_drive_budget_defers_excess_demands() {
-        // ★ P0-3 预算：上轮顺延 25 项 → 本轮呈递 20，5 项再顺延＋实录留痕（不丢）。
+        // P0-3 预算：上轮顺延 25 项 → 本轮呈递 20，5 项再顺延＋实录留痕（不丢）。
         let mut core = CrystalCore::new("e");
         let llm = StubLlm { fail_on: vec![] };
         let silent = ScriptHuman::new(vec![]);
@@ -1932,7 +1932,7 @@ mod tests {
 
     #[test]
     fn test_drive_parked_resumes_with_snapshot() {
-        // ★ L2 接线证明：park 快照（transcript＋轮号＋resolved）被续跑沿用；
+        // L2 接线证明：park 快照（transcript＋轮号＋resolved）被续跑沿用；
         // 删续跑调用（改回 drive）即 transcript[0] 断言红。
         let mut core = CrystalCore::new("e");
         let llm = StubLlm { fail_on: vec![] };
@@ -2639,7 +2639,7 @@ mod tests {
 
     #[test]
     fn test_compact_folds_old_rounds_past_threshold() {
-        // ★ T3 接线证明（探针靶）：摘 run_rounds 循环尾的 plan_compact/fold 块 ⇒ 本测红。
+        // T3 接线证明（探针靶）：摘 run_rounds 循环尾的 plan_compact/fold 块 ⇒ 本测红。
         // 4 轮跑满（max_rounds=4）；keep=1 ⇒ 第 4 轮尾 fraction=4/4≥0.85 且
         // present=4>1 ⇒ 折最旧 3 组（round1-3），只留 round4 + 一条 checkpoint。
         let mut core = CrystalCore::new("e");
@@ -2708,7 +2708,7 @@ mod tests {
 
     #[test]
     fn test_compact_fold_then_park_resume_is_lossless() {
-        // ★ T3 验收：跨阈值自动折叠＋续跑无损。
+        // T3 验收：跨阈值自动折叠＋续跑无损。
         // keep=1、max_rounds=7：轮 1-6 全跑（第 6 轮尾 fraction=6/7≥0.85 ⇒ 折 round1-5），
         // 轮 7 沉默 ⇒ Stalled（快照携带折叠后实录）；续跑 max_rounds=9 继续滑窗；
         // 对照（同脚本不折叠）逻辑判据一致 ⇒ 「折叠只动实录」得证。

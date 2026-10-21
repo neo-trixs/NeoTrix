@@ -209,7 +209,7 @@ fn schema_cache() -> &'static std::sync::Mutex<Vec<McpToolSchema>> {
 
 /// MCP 工具的模型面名字：`mcp__<server>__<tool>`。
 ///
-/// ⛔ 名字里用**双**下划线分隔 server 与 tool（server 名本身不得含 `__`；
+/// 名字里用**双**下划线分隔 server 与 tool（server 名本身不得含 `__`；
 /// 解析侧按**第一个** `__` 切分 ⇒ server 名含 `__` 时不可用，登记时即拒）。
 pub fn mcp_tool_name(server: &str, tool: &str) -> String {
     format!("mcp__{server}__{tool}")
@@ -227,9 +227,9 @@ pub fn split_mcp_tool_name(name: &str) -> Option<(String, String)> {
 
 /// 拉取并缓存 MCP 工具面（每个 server 一次 `tools/list` 握手）。
 ///
-/// ⚠️ 会**spawn 进程** ⇒ 不许进启动路径的同步段（CLI 早已明令「启动期不做
+/// 会**spawn 进程** ⇒ 不许进启动路径的同步段（CLI 早已明令「启动期不做
 /// tools/list」）；调用方应在**后台线程**或首轮前调它。
-/// ⛔ 单个 server 失败**不挡**其它 server（一个坏 MCP 不该让全部工具消失）。
+/// 单个 server 失败**不挡**其它 server（一个坏 MCP 不该让全部工具消失）。
 pub fn prime_tool_schemas(data_dir: &Path, timeout_ms: u64) -> Result<usize, NtBotError> {
     let servers = load_mcp_servers(data_dir)?;
     let mut out: Vec<McpToolSchema> = Vec::new();
@@ -237,7 +237,7 @@ pub fn prime_tool_schemas(data_dir: &Path, timeout_ms: u64) -> Result<usize, NtB
         let tools = match list_server_tools(spec, timeout_ms) {
             Ok(tools) => tools,
             Err(e) => {
-                // ⛔ 失败**不许静默**：这个 server 的工具会从模型面**整组消失**，
+                // 失败**不许静默**：这个 server 的工具会从模型面**整组消失**，
                 // 而用户只看到「模型好像不知道有这个工具」⇒ 必须留诊断。
                 eprintln!("neobot: mcp server '{}' tools/list 失败（工具面缺它）：{e}", spec.name);
                 continue;
@@ -426,7 +426,7 @@ fn read_baseline(data_dir: &Path) -> std::collections::HashMap<String, BaselineE
 
 /// 诊断：live 清单 vs 基线文件，报漂移并推进基线。
 ///
-/// ⛔ **永不进启动路径**（`load_plugins_reporting_gaps` 注释为证：启动不做
+/// **永不进启动路径**（`load_plugins_reporting_gaps` 注释为证：启动不做
 /// `tools/list` 握手）。这是诊断/doctor 专用：逐 server spawn 取 live 清单，
 /// 慢且有副作用，只能人触发。基线只在**整轮成功**后推进（持久化失败则
 /// 返回 Err 且基线不动，下次重比，不丢发现）。基线文件缺席/损坏视为

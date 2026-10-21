@@ -3,7 +3,7 @@
 //! # 是什么
 //!
 //! 一次**持久委托** = 契约 + 多次 attempts + 报告 + 恢复规则。
-//! ⛔ 不是「发条消息让别的 bot 干活」—— 消息丢了就没了；契约丢了能恢复、能查询、
+//! 不是「发条消息让别的 bot 干活」—— 消息丢了就没了；契约丢了能恢复、能查询、
 //! 能取消、能续做。
 //!
 //! # 出处
@@ -27,7 +27,7 @@ use crate::nt_store::NeobotStore;
 use crate::nt_types::{AgentTask, TurnStatus};
 use chrono::Utc;
 
-/// 委托投递状态。⛔ 描述的是**接纳**，不是「执行中」——
+/// 委托投递状态。描述的是**接纳**，不是「执行中」——
 /// 把两者混成一个「发送中」，用户永远不知道卡在哪一截。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandoffState {
@@ -196,7 +196,7 @@ pub fn read_handoff_id(text: &str) -> Option<&str> {
     rest.split('）').next().filter(|s| !s.is_empty())
 }
 
-/// 登记一条委托。⛔ `acceptance_criteria` 为空即拒——没有验收标准，
+/// 登记一条委托。`acceptance_criteria` 为空即拒——没有验收标准，
 /// 请求方无法判断「做完了没」。
 pub fn create_handoff(
     store: &NeobotStore,
@@ -256,7 +256,7 @@ pub fn create_handoff(
 }
 
 /// 认领一条排队中的委托并起一个 attempt（`queued_local` → `running`）。
-/// ⛔ 不改终态委托；⛔ attempts 上限内才允许再认领（重试有界）。
+/// 不改终态委托；attempts 上限内才允许再认领（重试有界）。
 pub fn claim_handoff(store: &NeobotStore, id: &str, now_epoch: i64) -> Result<HandoffAttempt, NtBotError> {
     let handoff = store
         .get_handoff(id)?
@@ -335,7 +335,7 @@ pub fn fire_handoff(
             let summary = format!("turn ended as {} → {}", status.as_str(), report.as_str());
             (status, report, summary)
         }
-        // engine 跑不起来 ⇒ 记 failed 并把错误原文写进摘要（⛔ 不吞错）。
+        // engine 跑不起来 ⇒ 记 failed 并把错误原文写进摘要（不吞错）。
         Err(err) => {
             let summary = format!("turn error: {err}");
             log::warn!("handoff '{id}' turn failed: {err}");
@@ -348,7 +348,7 @@ pub fn fire_handoff(
 }
 
 /// 显式续做：开一个新 attempt（沿用同一契约），用于「被中断后人工确认再继续」。
-/// ⛔ 只有非终态委托可续；已完成的不给复活。
+/// 只有非终态委托可续；已完成的不给复活。
 pub fn follow_up_handoff(
     store: &NeobotStore,
     id: &str,
@@ -372,10 +372,10 @@ pub fn cancel_handoff(store: &NeobotStore, id: &str, now_epoch: i64) -> Result<(
     Ok(())
 }
 
-/// ⭐ **重启恢复（规则 3，NTH-A5 有界一切的最关键一条）**：
+/// **重启恢复（规则 3，NTH-A5 有界一切的最关键一条）**：
 /// 上次进程被杀时 claimed-但未完成的 attempt ⇒ 记为失败（固定摘要 + 中断证据），
 /// 委托**退回 `queued_local`**，必须显式 `follow-up` 才继续。
-/// ⛔⛔ 永不自动重跑。返回被中断的 attempt 数。
+/// 永不自动重跑。返回被中断的 attempt 数。
 pub fn recover_interrupted_handoffs(
     store: &NeobotStore,
     now_epoch: i64,
@@ -477,7 +477,7 @@ mod tests {
         assert!(err.to_string().contains("already finished"));
     }
 
-    /// ⭐ 变异钉子：把 `stucks_over` 改成「self 赢」⇒ 本测试必须红。
+    /// 变异钉子：把 `stucks_over` 改成「self 赢」⇒ 本测试必须红。
     #[test]
     fn cancel_wins_over_concurrent_completion() {
         let s = store();
@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(after.state, HandoffState::Finished);
     }
 
-    /// ⭐ 重启恢复：claimed-未完成 ⇒ 记失败 + 退回排队，⛔ 不自动重跑。
+    /// 重启恢复：claimed-未完成 ⇒ 记失败 + 退回排队，不自动重跑。
     #[test]
     fn restart_recovery_marks_failed_and_requeues_never_auto_reruns() {
         let s = store();
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(s.list_attempts(&h.id).expect("attempts").len(), 2);
     }
 
-    /// ⭐ 变异钉子：把 recover 的「退回排队」删掉（保持 Finished）⇒ 本测试必须红。
+    /// 变异钉子：把 recover 的「退回排队」删掉（保持 Finished）⇒ 本测试必须红。
     #[test]
     fn recovery_never_silently_completes() {
         let s = store();

@@ -9,13 +9,13 @@
 #   A1 服务端有 `/capabilities/invoke` 端点（能力宿主）。
 #   A2 客户端 `invoke_capability` 存在（薄进程代理入口）。
 #   A3 `execute_capability_invoke` 的本进程 `Ok(None)` 分支真的调了代理
-#      —— ⛔ 不接受「函数存在但没人调」（那正是要治的病）。
+#      —— 不接受「函数存在但没人调」（那正是要治的病）。
 #   A4 服务端上报 `dispatchable_now` 且客户端**解析**了它
 #      —— 否则模型可见面仍按「本进程派发器」过滤，代理等于没通。
 #   A5 非 2xx 也读 body（`post_with_auth_json_body_on_error`），
 #      否则 `known` 自救线索丢失，模型只会盲试同一个 id。
 #
-# ⛔ 本脚本只用 rg/test/[ 等只读命令，**无任何写操作**（R-SCAN-4：新门先审后跑）。
+# 本脚本只用 rg/test/[ 等只读命令，**无任何写操作**（R-SCAN-4：新门先审后跑）。
 #
 # Usage: bash scripts/check-capability-proxy-gate.sh
 set -u
@@ -56,7 +56,7 @@ else
   fail "A2" "nt_core.rs 缺 pub fn invoke_capability（薄进程无代理入口）"
 fi
 
-# A3 ⭐ 关键：本进程无实现分支**真的调了代理**。
+# A3 关键：本进程无实现分支**真的调了代理**。
 #    只查「proxy_to_crystal 存在」是不够的 —— 存在而没人调 = 与没接一样。
 if rg -q 'proxy_to_crystal' "$AGENT"; then
   if rg -q 'Ok\(None\).*proxy_to_crystal|proxy_to_crystal\(config' "$AGENT"; then

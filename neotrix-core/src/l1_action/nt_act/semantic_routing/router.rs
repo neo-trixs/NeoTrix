@@ -51,7 +51,7 @@ impl PatternRouter {
         let skill_id = best_match.primary_skill()?.to_string();
         let score = best_match.compute_similarity(query);
         let confidence = score.value;
-        // ⚠️ 借用冲突修复：`best_match` 借自 self（Option<&BehaviorPattern>），
+        // 借用冲突修复：`best_match` 借自 self（Option<&BehaviorPattern>），
         // 若其存活到下面的 &mut self 调用（policy_traces.push / enqueue_request）
         // 会触发 E0502 ⇒ 先把派生数据取出，让不可变借用尽早结束。
         let skill_name = best_match.name.clone();
@@ -151,7 +151,7 @@ impl PatternRouter {
     fn context_boost(&self, pattern: &BehaviorPattern, context: &HashMap<String, String>) -> f64 {
         let mut boost: f64 = 0.0; // 原为 `0.0`，仅与 f64 字面量运算 ⇒ 类型歧义（E0689）
         for (key, value) in context {
-            // ⚠️ 真bug 修复：原实现拿上下文的 **key**（形如 "domain"/"language"）
+            // 真bug 修复：原实现拿上下文的 **key**（形如 "domain"/"language"）
             // 去和模式关键词比，语义上永远匹配不上；而下一行 `metadata.get(key)` 用的是
             // value 侧比较，两者自相矛盾。上下文的意义在**值**（{"domain": "research"}），
             // 故改为与 value 比较。

@@ -30,7 +30,7 @@ impl SocialPlatform {
             // 2026-10-03 修复：原为 `Self::Other(_) => "other"`，
             // 返回类型是 `&'static str`，故**丢弃了内部的名字**。
             //
-            // ⛔ 后果实测：`SocialPlatform::Other("web".into()).as_str()`
+            // 后果实测：`SocialPlatform::Other("web".into()).as_str()`
             //    == "other" ⇒ 所有非枚举平台都无法按自身 id 被寻址。
             //    表现：`social catalog` 里 `web` 的 ADAPTER 显示 `none`，
             //    尽管 `web_jina` extractor 就在清单里。
@@ -41,7 +41,7 @@ impl SocialPlatform {
     }
     /// 2026-10-03：改为**大小写不敏感**，与 [`From<&str>`] 对齐。
     ///
-    /// ⛔ 原实现直接 `match s`，而 `From<&str>` 走 `s.to_lowercase()`
+    /// 原实现直接 `match s`，而 `From<&str>` 走 `s.to_lowercase()`
     ///    ⇒ 同一份逻辑有两套大小写语义：`SocialPlatform::from("X")`
     ///    得到 `Twitter`，而 `SocialPlatform::from_str("X")` 得到
     ///    `Other("X")`。两者本该等价（`From<String>` 正是委托给
@@ -162,10 +162,10 @@ pub struct FeedItem {
     pub author: String,
     pub metrics: EngagementMetrics,
     pub score: f64,
-    /// ⛔ **2026-10-03 语义更正**：原字段是 `actions: HashMap<String, f64>`，
+    /// **2026-10-03 语义更正**：原字段是 `actions: HashMap<String, f64>`，
     ///    被排序引擎当作**原始计数**使用（`weight * count`）。
     ///
-    ///    ⛔ 那是 x-algorithm `param.rs:285-292` 逐字点名为**错误**的读法：
+    ///    那是 x-algorithm `param.rs:285-292` 逐字点名为**错误**的读法：
     ///    > the weights do not multiply raw engagement counts. One common
     ///    > misinterpretation is … "one report cancels 468 likes" — this is
     ///    > incorrect because the weights apply to the **predicted probabilities**
@@ -267,7 +267,7 @@ pub struct ExtractorItem { pub id: String, pub title: String, pub author: String
 pub struct HttpPool { client: reqwest::Client }
 
 impl HttpPool {
-    /// ⛔ 原实现在此 `.expect("failed to build HTTP client")` —— 生产路径 panic。
+    /// 原实现在此 `.expect("failed to build HTTP client")` —— 生产路径 panic。
     ///    `reqwest::Client::builder().build()` 在 TLS 后端初始化失败时会 Err，
     ///    虽罕见但并非不可能（缺 CA、代理配置非法）。
     ///
@@ -281,9 +281,9 @@ impl HttpPool {
         Ok(Self { client })
     }
 
-    // ⛔ 2026-10-07 **删除** `standard()`（原为 `panic!` 契约的便捷包装）。
+    // 2026-10-07 **删除** `standard()`（原为 `panic!` 契约的便捷包装）。
     //
-    // ⭐ 完整取证链（**第二次尝试删除，第一次证据不足**）：
+    // 完整取证链（**第二次尝试删除，第一次证据不足**）：
     //  1. 生产调用方共 **2 个**：`reddit.rs:21` 与 `instagram.rs:20`
     //     ⇒ 两者都已迁到 `try_standard()?`（二者本就返回 `Result`）。
     //  2. 复核用 `--count` 看**全部**命中：`HttpPool::standard` 仅剩 2 处，
@@ -293,7 +293,7 @@ impl HttpPool {
     // ⇒ 零调用方的 panic 函数，其唯一作用是让门永远红，
     //   并给未来留「一调用就重新引入 panic」的坑 ⇒ 删除 + 留痕。
     //
-    // ⚠️ 第一次删我犯的错（留作教训）：只 grep 了 `reddit.rs` 就断言
+    // 第一次删我犯的错（留作教训）：只 grep 了 `reddit.rs` 就断言
     //   「零调用方」，漏了 `instagram.rs` ⇒ 编译失败后回滚。
     // ⇒ **「grep 只看第一个命中就下结论」= 未取证。**
     //
@@ -329,7 +329,7 @@ mod other_variant_tests {
     fn other_variant_returns_its_own_name_not_the_literal_other() {
         assert_eq!(SocialPlatform::Other("web".into()).as_str(), "web");
         assert_eq!(SocialPlatform::Other("mastodon".into()).as_str(), "mastodon");
-        // ⛔ 绝不能是 "other"
+        // 绝不能是 "other"
         assert_ne!(SocialPlatform::Other("web".into()).as_str(), "other");
     }
 
@@ -352,7 +352,7 @@ mod other_variant_tests {
     #[test]
     fn from_str_and_from_impl_agree_on_case() {
         // 三个入口必须大小写语义一致（修复前 from_str 与 From 不一致）
-        // ⚠️ 注意 "X" 不是枚举名 —— 小写化后是 "x"，落 Other。
+        // 注意 "X" 不是枚举名 —— 小写化后是 "x"，落 Other。
         //    这正是目录主键（"x"）与枚举名（"twitter"）不同的事实，
         //    别名解析由 PlatformCatalog::resolve 负责，不该由 from_str 兜。
         assert_eq!(SocialPlatform::from_str("Twitter"), SocialPlatform::Twitter);

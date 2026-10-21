@@ -149,7 +149,7 @@ use tokio::fs;
     #[cfg(unix)]
     #[test]
     fn test_detect_player() {
-        // ⛔ 2026-10-19：原断言 `detect_player(None).is_some()` 环境耦合 ——
+        // 2026-10-19：原断言 `detect_player(None).is_some()` 环境耦合 ——
         // 要求机器装了 ffplay 或 mpv；CI ubuntu 两者皆无 ⇒ coverage 恒红。
         // 改测环境无关分支：显式优先项只要可 spawn 就原样返回。
         // `sh` 在 macOS/Linux 测试环境必然存在；`detect_player` 只看 spawn

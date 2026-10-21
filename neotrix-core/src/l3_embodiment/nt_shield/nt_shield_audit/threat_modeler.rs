@@ -10,7 +10,7 @@ pub enum ThreatCategory {
     Misconfiguration,
     // ── 2026-10-20 扩展（pj 吸收台账 R2）：原 8 类无法表达
     //    「记忆投毒 / 沙箱逃逸 / 工具滥用」── 威胁矩阵 P-2-005、M-1-002 缺类别。
-    //    ⛔ 不另立引擎：仍是本文件的 `ThreatRule` 表，只是补类别与规则。
+    //    不另立引擎：仍是本文件的 `ThreatRule` 表，只是补类别与规则。
     MemoryPoisoning,
     SandboxEscape,
     ToolAbuse,

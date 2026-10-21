@@ -5,7 +5,7 @@ pub mod shield_core;
 
 /// 7-stage 对抗防御管线（661 行 / 13 测试）。
 ///
-/// ⚠️ 2026-10-04 之前本模块**从未被编译**：文件在此，`mod.rs` 无声明。
+/// 2026-10-04 之前本模块**从未被编译**：文件在此，`mod.rs` 无声明。
 ///   ⇒ 661 行防御逻辑 + 13 个从未运行过的测试整体离线。
 ///   ⇒ 它实现了 L0 `Pipeline` trait（`name()=="defense_pipeline"`），
 ///      具备与其它管线同构的组合能力，却无法被任何调用方触达。
@@ -33,7 +33,7 @@ pub mod http_intercept;
   // 真源是 l2_perception/nt_world/osint/ 的 30 个模块且**是活的**（被
 // nt_core_self_test_integration.rs 消费）。本目录原是 L3 embodiment 下的
 // 未接线第二份副本，实测零外部 Rust 消费者。
-// ⛔ 删除而非"留文件摘 mod"：同目录既有先例 nt_shield_cleanup / nt_shield_recon
+// 删除而非"留文件摘 mod"：同目录既有先例 nt_shield_cleanup / nt_shield_recon
 // 都是**文件已删 + 摘 mod**（见上方两行），且留文件会让 check-truth-surface.sh
 // 报 UNREACHABLE（实测：留文件版本该门从 0 涨到 1）⇒ 与先例和真值面都不符。
 // 复活触发条件：L2 的 nt_world/osint 不覆盖某个 embodiment 专属威胁画像需求。

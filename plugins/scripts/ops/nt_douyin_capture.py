@@ -700,7 +700,7 @@ def _selftest() -> int:
         # 汇总行必须保留缺口声明（拆行不许把缺口弄丢）
         if not any("缺口" in l for l in lines):
             problems.append("拆成多行后丢了缺口声明")
-        # ⛔ 拆成多行后，**汇总行**才是缺口声明的载体 ⇒ 断言必须看汇总行，
+        # 拆成多行后，**汇总行**才是缺口声明的载体 ⇒ 断言必须看汇总行，
         #    不能只看第一行（第一行现在是某条作品的描述）。
         objs = [json.loads(l) for l in lines]
         for obj in objs:

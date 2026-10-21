@@ -11,7 +11,7 @@
 //!   `EntityId(pub u64)`（可与 generation 组合），此处是别名 `= u64`。
 //!   故**不合并、不删除**；若日后 L0 补上 tag 与优先级调度，再评估收敛。
 //!
-//! ⚠️ 另见 `crates/neotrix-game/src/ecs.rs`(455 行 component-map)：那个才是
+//! 另见 `crates/neotrix-game/src/ecs.rs`(455 行 component-map)：那个才是
 //! 真冗余（被 L0 `nt_ecs.rs` 完整取代），随该 crate 归档时一并处理。
 
 pub mod component;

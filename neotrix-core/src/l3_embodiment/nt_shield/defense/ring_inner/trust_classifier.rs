@@ -11,8 +11,8 @@ pub struct ClassificationResult {
     pub level: TrustLevel,
     pub confidence: f64,
     pub reasons: Vec<String>,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub requires_elevation: bool,
 }
 
@@ -62,7 +62,7 @@ impl TrustClassifier {
         // 2026-10-04 修**真安全缺陷**（这个模块 2026-09 起从未编译，
         //   所以它的测试也从未运行 ⇒ 缺陷一直没被发现）。
         //
-        // ⛔ **改前**：高危模式只做 `confidence -= 0.4`（**减法**）。
+        // **改前**：高危模式只做 `confidence -= 0.4`（**减法**）。
         //   算一遍就明白它有多糟：`local` 来源 **+0.3**，
         //   `0.5（基准） + 0.3 − 0.4 = 0.4`，
         //   而 thresholds 里正好有 `(0.4, TrustLevel::Medium)`
@@ -70,7 +70,7 @@ impl TrustClassifier {
         //   只要来源标成 `local`，就被判为「中等可信」。**
         //   等于 **「来源可信」可以抵消「内容高危」** —— 方向反了。
         //
-        // ✅ **改法（语义而非调参）**：**内容高危 = 一票否决**，
+        // **改法（语义而非调参）**：**内容高危 = 一票否决**，
         //   不再是可被来源信任抵消的减项。命中即 `content_veto = true`，
         //   末尾 **无条件**落到 `TrustLevel::Unknown`（最低档，
         //   `requires_elevation = true` ⇒ 必须人工介入）。

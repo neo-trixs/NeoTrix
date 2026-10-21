@@ -34,7 +34,7 @@ pub mod nt_core_state;
 
 /// 成本计量 — 从 L6 提到 L0，消除 L1/L4 对 L6 的直接引用。
 ///
-/// ⚠️ 模块体**物理上就住在这里**（`l0_substrate/nt_cost_tracker.rs`），
+/// 模块体**物理上就住在这里**（`l0_substrate/nt_cost_tracker.rs`），
 /// 不要用 `#[path]` 指回 `l6_meta/` —— 那样会在 `l6_meta/` 留下一个
 /// 「没有任何 `mod` 声明」的孤儿 `.rs` 文件，`check-truth-surface.sh`
 /// 会判 **UNDECLARED**（本轮真踩过一次：门抓到了我自己引入的这个幻影）。

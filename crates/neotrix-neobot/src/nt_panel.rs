@@ -77,7 +77,7 @@ pub enum Mode {
 impl Default for Mode {
     /// 缺省是 **Sample**，不是 Live。
     ///
-    /// ⛔ 骨架若忘了带 `mode`，缺省成 Live 就等于「在没有证据的情况下
+    /// 骨架若忘了带 `mode`，缺省成 Live 就等于「在没有证据的情况下
     ///    声称这是真实候选」—— 与 dsh-market 那条「`undefined` = 没扫过，
     ///    不能说成『没检出』」是同一个错误的两个版本。
     ///    缺省成 Sample 最多让真面板被错标成演示（用户看得到警示），
@@ -94,7 +94,7 @@ pub struct Answer {
     pub option_id: String,
     /// 界面**看到**的候选集版本。
     ///
-    /// ⛔ 这不是「作答时的版本」的官方记录，而是「用户以为自己选的是哪一批」。
+    /// 这不是「作答时的版本」的官方记录，而是「用户以为自己选的是哪一批」。
     /// 骨架拿它和自己当前的版本比，对不上就说明用户选的是**过期**那一批。
     pub candidate_set_version: u64,
 }
@@ -113,7 +113,7 @@ pub enum Reject {
     PanelInvalid(String),
 }
 
-/// ⚠️ 必须 `Serialize`：它是 Tauri 命令的**返回类型**，
+/// 必须 `Serialize`：它是 Tauri 命令的**返回类型**，
 ///    少这个 derive 的报错是 `blocking_kind` 不存在 —— 编译器的提示指向一个
 ///    完全无关的方法名，很容易把人带偏（实际是「不能被当作返回值序列化」。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -124,7 +124,7 @@ pub enum AnswerOutcome {
 
 /// 校验一次作答。
 ///
-/// ⛔ **过期一律拒**，不静默接受。理由：那会用旧选择覆盖新候选集，
+/// **过期一律拒**，不静默接受。理由：那会用旧选择覆盖新候选集，
 ///    而界面上看不出任何异常 —— 属于「看起来在工作、实际在损坏数据」。
 pub fn validate_answer(panel: &Panel, answer: &Answer) -> AnswerOutcome {
     if answer.panel_id != panel.id {
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn 过期作答被拒() {
-        // ⛔ 这是整套机制存在的理由：用户选的是**上一批**候选。
+        // 这是整套机制存在的理由：用户选的是**上一批**候选。
         //    若接受，新候选集会带着一个来自旧集合的选择继续走，
         //    而界面上**看不出任何异常**。
         let p = comparison();
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn 面板本身不合法时先报面板() {
-        // ⛔ 先报 NoSuchOption 会让用户以为「选项不见了」，
+        // 先报 NoSuchOption 会让用户以为「选项不见了」，
         //    而真正的错在骨架下了一个非法面板。
         let mut p = comparison();
         p.options.clear();
@@ -430,7 +430,7 @@ mod registry_tests {
 
     #[test]
     fn 未登记的面板一律拒() {
-        // ⛔ 这是注册表存在的**全部理由**：界面不能自带基准。
+        // 这是注册表存在的**全部理由**：界面不能自带基准。
         //    旧签名（answer + panel 由调用方一起传）在这里会被绕过 ——
         //    只要界面编一个同 id 的面板，校验就对着一份假基准做了。
         let r = Registry::new();
@@ -467,7 +467,7 @@ mod registry_tests {
 
     #[test]
     fn 版本倒退被拒() {
-        // ⛔ 上一版这条测试是**空洞的**：我先写 `version = 0`（非法），
+        // 上一版这条测试是**空洞的**：我先写 `version = 0`（非法），
         //    紧接着又改成 `1` —— 而当前版本就是 1，于是**根本没有发生倒退**，
         //    测试却绿着。看起来覆盖了「版本倒退」，实际什么都没测。
         //    教训：断言「不该发生的事」时，必须先确认那件事**真的被构造出来了**。

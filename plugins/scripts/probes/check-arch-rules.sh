@@ -2,8 +2,8 @@
 # 非空门证明：check-arch-rules
 # 契约：注入一个已知违规 → 跑门 → 断言门变红 → 清理。
 #
-# ⛔ 探针必须自身不硬编码任何"当前应绿"的事实 —— 它只断言"注入后变红"。
-# ⛔ 清理用 trap，保证即使断言失败也不留脏状态。
+# 探针必须自身不硬编码任何"当前应绿"的事实 —— 它只断言"注入后变红"。
+# 清理用 trap，保证即使断言失败也不留脏状态。
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
 . plugins/scripts/probes/_lib.sh
@@ -13,7 +13,7 @@ BAK_R="$R.probe.bak"
 BAK_B=".neotrix/arch-rules-baseline.txt"
 BAK_BB="$BAK_B.probe.bak"
 
-# ⛔ 2026-10-07 修正一个真 bug：初版 cleanup 是
+# 2026-10-07 修正一个真 bug：初版 cleanup 是
 #      `[ -f "$BAK_R" ] && mv "$BAK_R" "$R"; ... rm -f "$R" "$BAK_R" ...`
 #    ⇒ mv 已把备份**移回**原位，随后的 `rm -f "$R"` 又把它删了
 #    ⇒ 探针跑完，**规则表从仓库里消失**（实测：registry 随即报"恒红"，
@@ -47,7 +47,7 @@ bash plugins/scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-arch-rules(基线腐化)" "$rc"
 
 # ── 注入③：第三份层名清单 ⇒ 违反 R2（裁定 ②B 的"层名只定义一次"）──
-# ⚠️ 必须注入到**代码**里（不是注释）—— 判据刻意跳过 `//` 行，
+# 必须注入到**代码**里（不是注释）—— 判据刻意跳过 `//` 行，
 #    因为 nt_review_runner.rs 的文档注释本来就合法提到多个层名。
 RUNNER="neotrix-core/src/l6_meta/nt_core_self_review/nt_review_runner.rs"
 BAK_RUNNER="/tmp/.nt_probe_runner.$$.bak"

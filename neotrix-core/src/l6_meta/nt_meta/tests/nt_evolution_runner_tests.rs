@@ -1,6 +1,6 @@
 //! `nt_evolution_runner` 单测。
 //!
-//! ⛔ **本文件是 runner 的非空门证明。**
+//! **本文件是 runner 的非空门证明。**
 //! 上一轮 `nt_evolution_eval` 754 行 + 19 测试**零消费者** ——
 //! 「存在但不起作用」比不存在更危险。本文件确保 runner **真的会拒绝**。
 #![cfg(test)]
@@ -48,9 +48,9 @@ fn improving_run(arm: Arm, _round: u32) -> Vec<CaseOutcome> {
 
 #[test]
 fn rejects_when_no_falsifier_and_does_not_burn_runs() {
-    // ⛔ 预注册缺 falsifier ⇒ 必须在**跑任何东西之前**就拒。
+    // 预注册缺 falsifier ⇒ 必须在**跑任何东西之前**就拒。
     //    用计数 closure 证明「一次都没跑」。
-    // ⛔ 用 `Cell` 而非 `let mut runs`：`RunOnce` 的约束是 `Fn`
+    // 用 `Cell` 而非 `let mut runs`：`RunOnce` 的约束是 `Fn`
     //    （不是 `FnMut`），可变捕获会编译失败。`Cell` 是内部可变的零成本解法。
     let runs = Cell::new(0u32);
     let counted = |_arm: Arm, _r: u32| -> Vec<CaseOutcome> {
@@ -68,7 +68,7 @@ fn rejects_when_no_falsifier_and_does_not_burn_runs() {
 
 #[test]
 fn no_improvement_is_not_an_improvement() {
-    // ⛔ 核心纪律：delta=0 **不是**改进。
+    // 核心纪律：delta=0 **不是**改进。
     //    这条在 nt_evolution_eval 的测试里已钉过一次，
     //    在 runner 层再钉一次 —— 因为 runner 是对外的实际入口。
     let runner = ExperimentRunner::new();
@@ -83,7 +83,7 @@ fn no_improvement_is_not_an_improvement() {
 #[test]
 fn real_improvement_with_narrow_floor_is_accepted() {
     // baseline 全挂 → candidate 全过 ⇒ delta = +1.0。
-    // ⛔ 但 repeats 的地板是「baseline 全挂」⇒ std_dev = 0 ⇒ 3σ = 0。
+    // 但 repeats 的地板是「baseline 全挂」⇒ std_dev = 0 ⇒ 3σ = 0。
     //    delta=1.0 > 0 且 ≥ min_effect(0.01) ⇒ 接受。
     let runner = ExperimentRunner::new();
     let out = runner.run_experiment("s", &prereg(), &env(), &env(), &improving_run);
@@ -109,7 +109,7 @@ fn environment_mismatch_blocks_comparison() {
 
 #[test]
 fn ledger_accumulates_and_exposes_self_refutation_rate() {
-    // ⛔ 「被跑了」不等于「被记了」。账本必须累积，
+    // 「被跑了」不等于「被记了」。账本必须累积，
     //    否则 self_refutation_rate 永远返回 0（看起来很健康）。
     let runner = ExperimentRunner::new();
     // 第一次：无 falsifier ⇒ 必拒
@@ -134,7 +134,7 @@ fn unknown_subject_refutation_rate_is_zero() {
 
 #[test]
 fn repeats_below_two_is_clamped() {
-    // ⛔ repeats=1 ⇒ 地板为 None ⇒ 判决必被 insufficient_evidence 否决。
+    // repeats=1 ⇒ 地板为 None ⇒ 判决必被 insufficient_evidence 否决。
     //    那是对的，但让调用方以为「配了 1 轮」更糟 ⇒ 夹到 2。
     let runner = ExperimentRunner::new().with_repeats(1);
     let calls = Cell::new(0u32);

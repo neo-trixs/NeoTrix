@@ -154,7 +154,7 @@ impl SemanticCache {
     pub fn set_exact(&mut self, namespace: &str, key: &str, value: String) {
         let full_key = format!("{}:{}", namespace, key);
         if self.entries.len() >= self.capacity {
-            // ⚠️ 2026-10-05 修正：原先用 `self.entries.keys().next()`。
+            // 2026-10-05 修正：原先用 `self.entries.keys().next()`。
             // `HashMap::keys()` 的遍历序由随机种子决定 ⇒ 淘汰的是**任意**键，
             // 既不是最旧也不是最常用 —— 同一缓存 + 同一插入序，多次运行淘汰**不同**的键。
             // 危害比语义层的并列淘汰更直接：这一层是精确命中的主存储，
@@ -250,7 +250,7 @@ impl SemanticCache {
                 continue;
             }
             let sim = Self::cosine_sim(query_embedding, &entry.embedding);
-            // ⚠️ 2026-10-05 修正：原先只有 `sim > best_sim`，**同分时返回先遇到的那个**。
+            // 2026-10-05 修正：原先只有 `sim > best_sim`，**同分时返回先遇到的那个**。
             // `embedding_entries` 是 `HashMap`，遍历序由随机种子决定 ⇒ 并列时胜者
             // 跨进程不确定 ⇒ **同一个查询可能返回不同的缓存值**。
             // 并列是常态而非特例（`hash_embedding` 把不同 embedding 压到同一桶、
@@ -262,7 +262,7 @@ impl SemanticCache {
                 best_sim = sim;
                 best_key = Some(key);
             }
-            // ⛔ 2026-10-19 移除「提前退出」：原优化（吸收 `luckyyyyy/miu2d`
+            // 2026-10-19 移除「提前退出」：原优化（吸收 `luckyyyyy/miu2d`
             // `engine-wasm/src/ai_search.rs` 的 `find_nearest` 终止证书）只对
             // 「最优相似度」成立，对**并列胜者**不成立 —— 一旦首个命中 1.0 就
             // break，上面的 key 升序兜底没有机会执行 ⇒ 胜者仍由 HashMap 遍历序
@@ -296,7 +296,7 @@ impl SemanticCache {
         }
         match self.eviction_policy {
             EvictionPolicy::Lfu => {
-                // ⚠️ 2026-09-30 修正：原先用 `min_by_key(|(_, e)| e.hit_count)`。
+                // 2026-09-30 修正：原先用 `min_by_key(|(_, e)| e.hit_count)`。
                 // `min_by_key` 的**签名里没有 tie-break 的位置** ⇒ 计数并列时
                 // 返回**任意一个**。而缓存里大量条目 `hit_count` 相同
                 // （新建条目全为 0）⇒ 淘汰哪个键**不确定**。
@@ -470,7 +470,7 @@ mod tests {
     /// 没有 tie-break 的位置** ⇒ 计数并列时返回任意一个。缓存里新建条目
     /// `hit_count` 全为 0 ⇒ **并列是常态而非特例**。
     ///
-    /// ⚠️ 注意语义层的细节：`embedding_entries` 的键是
+    /// 注意语义层的细节：`embedding_entries` 的键是
     /// **`hash_embedding(&embedding)`（u64）**，不是调用方传的 `key: &str`
     /// ⇒ 所以不能断言「淘汰了字典序最小的业务键」。
     /// 本测试断言的是**可复现性**这条真正的不变量：
@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn test_lfu_eviction_reproducible_on_full_tie() {
-        // ⚠️ `set_with_embedding` 内部在 `total >= capacity*2` 时**已自动淘汰一次**
+        // `set_with_embedding` 内部在 `total >= capacity*2` 时**已自动淘汰一次**
         // ⇒ 构造第 3 个键时就已经淘汰过了，这里**不能**再手动调
         // `evict_semantic()`（我第一版多调了一次，导致「剩 1 条」的假失败）。
         let c1 = build_parallel_tied_cache(EvictionPolicy::Lfu);
@@ -531,7 +531,7 @@ mod tests {
     /// 原实现 `self.entries.keys().next()` —— `HashMap::keys()` 的遍历序由
     /// 随机种子决定 ⇒ 淘汰对象既非最旧也非最常用，且**跨运行漂移**。
     ///
-    /// ⚠️ **本测试的判别力是实测出来的，不是设计的**：第一版写成「capacity 2 +
+    /// **本测试的判别力是实测出来的，不是设计的**：第一版写成「capacity 2 +
     /// 3 次插入」，回退修复后**仍然通过** —— 单次 2 键淘汰有 50% 概率恰好
     /// 选中正确键，旧实现会制造「已修好」的假象。
     /// ⇒ 改为「多次淘汰 × 多轮重建」：capacity 3 + 6 次插入（3 次淘汰），
@@ -579,7 +579,7 @@ mod tests {
     /// rounds=10 ⇒ 误通过率 0.10；rounds=30 ⇒ 0.033；rounds=60 ⇒ 0.117（**反而更差**）。
     /// ⇒ 取 rounds=30，检出率约 90–97%。轮数不再往上加：同进程内 `RandomState`
     /// 种子是循环递增的，**各轮并不独立**，实测 60 轮检出率反而回落。
-    /// ⚠️ 另注：本测试**抓不住**「未加 tie-break 但加了提前 break」的中间态
+    /// 另注：本测试**抓不住**「未加 tie-break 但加了提前 break」的中间态
     /// （那种实现在首个 1.0 处停机，行为与旧实现同构）。语义层的确定性由
     /// 代码审查 + 本测试共同保证，`set_exact` 的 FIFO 测试则是 100% 检出。
     #[test]

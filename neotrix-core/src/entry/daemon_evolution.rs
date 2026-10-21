@@ -96,7 +96,7 @@ pub fn run_daemon_evolution(profile: &str) {
                         // 2026-10-02：原 `let _ =` 丢弃写失败 ⇒ 心跳停更**无任何线索**
                         //    （外部看门狗只看到「进程活着但心跳不动」）。
                         // 范式抄本仓既有 fs 侧写法 `l6_meta/nt_cost_tracker.rs:198`。
-                        // ⛔ 刻意**不阻断**：心跳写失败不该让 daemon 退出。
+                        // 刻意**不阻断**：心跳写失败不该让 daemon 退出。
                         if let Err(e) = std::fs::write(
                             &heartbeat_clone,
                             format!("{}\n{}", ts, std::process::id()),
@@ -131,7 +131,7 @@ pub fn run_daemon_evolution(profile: &str) {
                 // 间隔 6h，与主仓 `com.neotrix.kb-forget.plist` 对齐 —— 两者都是
                 // 「对存量周期性做的事」，同一节奏便于在 status 里对照读。
                 //
-                // ⛔ 失败**不阻断**：巩固失败只 warn，不让 daemon 退出
+                // 失败**不阻断**：巩固失败只 warn，不让 daemon 退出
                 //   （同心跳写失败的处置口径，:95）。
                 let sleep_agent = bg_agent.clone();
                 let sleep_task = tokio::spawn(async move {

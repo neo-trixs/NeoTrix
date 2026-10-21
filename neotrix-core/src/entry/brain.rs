@@ -9,7 +9,7 @@ use neotrix::l5_cognition::nt_mind::nt_mind::self_iterating::{ReasoningBrain, Se
 
 /// 打印 brain 状态面板。
 ///
-/// ⚠️ 2026-10-04 迁移到 `nt_term_viz::panel`（TERM-VIZ 清单最后一项）。
+/// 2026-10-04 迁移到 `nt_term_viz::panel`（TERM-VIZ 清单最后一项）。
 ///
 /// **首版的三处手画缺陷**（逐条实测，非观感问题）：
 /// 1. `│ {:<5}` 用**字符数**补足，而标签 `Capability Sum:` 比 `Iteration:`
@@ -42,7 +42,7 @@ pub(crate) fn print_brain_stats(brain: &SelfIteratingBrain) {
 
 /// 构造 brain 面板行 —— 测试与生产共用同一条渲染路径。
 ///
-/// ⚠️ 刻意**复用** `render_panel` 而非在测试里另写一份格式串：
+/// 刻意**复用** `render_panel` 而非在测试里另写一份格式串：
 /// 否则测试测的是「测试自己」，生产改动它不会变红（自证循环）。
 // 仅同文件测试引用（正常构建剥离，消除 dead_code 告警）
 #[cfg(test)]
@@ -192,7 +192,7 @@ pub(crate) fn build_brain(profile: &str) -> SelfIteratingBrain {
 ///
 /// ⇒ 装配点必须在**同时认识两侧**的地方。`entry` 正是那个位置。
 ///
-/// ## ⛔ 为什么这件事重要（不是「锦上添花」）
+/// ## 为什么这件事重要（不是「锦上添花」）
 ///
 /// A9 之前，`seal_loop` 的自进化闭环钩子硬传 `None`，
 /// 而 `EvalHarnessApi` 的 impl 早已存在 ⇒ **实现了但永远收不到调用**。
@@ -210,7 +210,7 @@ fn attach_eval_harness(agent: &mut SelfIteratingBrain) {
             agent.eval_harness = Some(h);
         }
         None => {
-            // ⛔ 显式告警：闸门缺失会让自进化闭环**静默退化为无验证**。
+            // 显式告警：闸门缺失会让自进化闭环**静默退化为无验证**。
             //   `seal_loop` 会打 debug 日志，但 debug 在生产常被关掉 ⇒ 这里升到 warn。
             super::warn(
                 "评测闸门未能装配 ⇒ 自进化闭环的回归检验**不会运行**（候选变更将直接持久化）",

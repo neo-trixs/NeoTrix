@@ -1,6 +1,6 @@
 //! FeedService — 排序引擎与平台适配器注册表
 //!
-//! # ⛔ 2026-10-03 重写：原实现的权重表「来源正确、语义错误」
+//! # 2026-10-03 重写：原实现的权重表「来源正确、语义错误」
 //!
 //! 原实现的注释声称「融合了 x-algorithm 开源权重 (2026-08)」。
 //! **来源是真的** —— `github.com/xai-org/x-algorithm`（Apache-2.0）确实存在，
@@ -23,7 +23,7 @@
 //! self.action_weights.get(action).unwrap_or(&0.0) * count   // ← count
 //! ```
 //!
-//! ⛔ 即它**正在犯上游明确命名为「incorrect」的那个错误**：
+//! 即它**正在犯上游明确命名为「incorrect」的那个错误**：
 //! `report(-234) × 1` 恰好抵消 `like(0.5) × 468` —— 数值上完美复现了
 //! 上游说「不要这么读」的那句话。
 //!
@@ -91,7 +91,7 @@ pub enum PredictedAction {
 
 /// 单个 head 的预测结果。
 ///
-/// ⛔ **概率不是计数。** 见模块文档：权重乘的是 `P(action)`。
+/// **概率不是计数。** 见模块文档：权重乘的是 `P(action)`。
 /// 构造时校验 `0.0..=1.0`，从类型上阻止把原始计数塞进来 ——
 /// 那正是上游点名「incorrect」的误读。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -102,7 +102,7 @@ pub struct Prediction {
 impl Prediction {
     /// 构造一个预测概率。
     ///
-    /// ⛔ 越界（非有限数或不在 `0.0..=1.0`）返回 `None` 而非静默 clamp ——
+    /// 越界（非有限数或不在 `0.0..=1.0`）返回 `None` 而非静默 clamp ——
     /// 静默 clamp 会把 `count=468` 变成 `1.0`，恰好抹掉这个 bug。
     pub fn new(probability: f64) -> Option<Self> {
         if probability.is_finite() && (0.0..=1.0).contains(&probability) {
@@ -205,7 +205,7 @@ impl UniversalRecommender {
         action_weights.insert(PredictedAction::Report, -234.0);        // ReportWeight
 
         // BidirectionalFollowReplyWeightBoost = 15.0
-        // ⛔ 原实现写成独立的 `reply_mutual = 20.0`（= 5.0 + 15.0），
+        // 原实现写成独立的 `reply_mutual = 20.0`（= 5.0 + 15.0），
         //    那是把基础权重与条件 boost 相加塞进一个槽位 —— 上游里
         //    它是**加在 reply 概率上的条件修正**，不是独立可加项。
         let bidirectional_reply_boost = 15.0;
@@ -227,7 +227,7 @@ impl UniversalRecommender {
     ///
     /// # 语义：权重 × **预测概率**
     ///
-    /// ⛔ 这不是「权重 × 原始计数」。上游 `param.rs:285-292` 明确说
+    /// 这不是「权重 × 原始计数」。上游 `param.rs:285-292` 明确说
     /// 后者是误读，并点名「1 个 report 抵消 468 个 like」为错误推论。
     /// 本函数用 [`Prediction`] 的类型约束把计数挡在门外。
     ///
@@ -272,7 +272,7 @@ impl UniversalRecommender {
 
     /// 排序 + 作者多样性。
     ///
-    /// ⛔ **无预测时不得假装排过序**：若所有帖子都没有任何预测，
+    /// **无预测时不得假装排过序**：若所有帖子都没有任何预测，
     /// 所有分数恒为 0，排序退化为输入顺序 —— 那种情况下
     /// 返回 [`RankOutcome::Unranked`]，让调用方知道排序未真正发生。
     pub fn rank(&self, mut posts: Vec<FeedItem>) -> RankOutcome {
@@ -294,7 +294,7 @@ impl UniversalRecommender {
 
         // 作者多样性：同作者连续超过 [`MAX_PER_AUTHOR`] 条时开始跳过。
         //
-        // ⛔ **2026-10-03 修正 off-by-one**：原条件是
+        // **2026-10-03 修正 off-by-one**：原条件是
         //    `if *count >= 2 && result.len() >= 20 { break; }`
         //    两个缺陷：
         //    ① `result.len() >= 20` 让多样性规则在**前 20 条完全不生效** ——
@@ -329,12 +329,12 @@ impl Default for UniversalRecommender {
 }
 
 /// 排序结果 —— 显式区分「真排过」与「无预测故未排」。
-// ⛔ 不能 derive PartialEq/Eq：内层 `FeedItem` 含 `f64` 分数。
+// 不能 derive PartialEq/Eq：内层 `FeedItem` 含 `f64` 分数。
 #[derive(Debug, Clone)]
 pub enum RankOutcome {
     /// 有预测参与，排序分数有意义。
     Ranked(Vec<FeedItem>),
-    /// ⚠️ 所有帖子均无预测 ⇒ 分数恒 0，排序退化为输入顺序。
+    /// 所有帖子均无预测 ⇒ 分数恒 0，排序退化为输入顺序。
     Unranked(Vec<FeedItem>),
 }
 
@@ -412,7 +412,7 @@ impl FeedService {
 
     /// 取推荐流并排序。
     ///
-    /// ⚠️ 返回 [`RankOutcome`] 而非裸 `FeedResult`：当适配器未提供预测时
+    /// 返回 [`RankOutcome`] 而非裸 `FeedResult`：当适配器未提供预测时
     /// 排序无意义，调用方必须能区分（见 [`RankOutcome`]）。
     pub fn get_ranked(
         &self,
@@ -548,11 +548,11 @@ mod tests {
         assert!(r.weight_of(PredictedAction::BlockAuthor).unwrap() < 0.0);
     }
 
-    // ── ⛔ 修正的具体错误 ──────────────────────────────────────
+    // ── 修正的具体错误 ──────────────────────────────────────
 
     #[test]
     fn bidirectional_boost_is_15_not_20_and_not_additive() {
-        // ⛔ 原实现 `reply_mutual = 20.0`（= 5.0 + 15.0）作为独立可加项。
+        // 原实现 `reply_mutual = 20.0`（= 5.0 + 15.0）作为独立可加项。
         //    上游 BidirectionalFollowReplyWeightBoost = 15.0，
         //    且它是加在**同一个 reply 概率**上的条件修正。
         let r = UniversalRecommender::new();
@@ -576,7 +576,7 @@ mod tests {
 
     #[test]
     fn quote_and_share_via_dm_are_separate_heads() {
-        // ⛔ 原实现 `quote_dm = 5.0` 把 ShareViaDm 与 Quote 合并成一个键。
+        // 原实现 `quote_dm = 5.0` 把 ShareViaDm 与 Quote 合并成一个键。
         //    上游是 5.0 与 5.0 两个独立 head，各自乘各自预测概率。
         let r = UniversalRecommender::new();
         assert_eq!(r.weight_of(PredictedAction::Quote), Some(5.0));

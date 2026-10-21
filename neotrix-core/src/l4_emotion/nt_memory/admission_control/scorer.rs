@@ -52,7 +52,7 @@ pub struct TypePriorWeights {
 
 /// 未登记类型的缺省先验。
 ///
-/// ⚠️ 取 **0.5**（中性）：既不奖励也不惩罚。依据是本模块自带测试
+/// 取 **0.5**（中性）：既不奖励也不惩罚。依据是本模块自带测试
 /// `test_to_type_priors` 断言 `tp.get("unknown") == 0.5`
 /// —— 该期望已被采纳为契约。
 const DEFAULT_TYPE_PRIOR: f32 = 0.5;

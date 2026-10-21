@@ -40,12 +40,12 @@ pub use ui::{Screen, ScreenStack, UiState, Widget, WidgetContent, WidgetStyle};
 
 /// 渲染配置
 pub struct RenderConfig {
-    // ⛔ 已删 `window_width` / `window_height`（2026-10-07 dead-flag 清理）
+    // 已删 `window_width` / `window_height`（2026-10-07 dead-flag 清理）
     //    实测：除声明与 `Default` 赋值外**零读点**，全仓（含 apps/ crates/）引用数 0
     //    ⇒ 死配置：看起来在控制窗口尺寸，实际什么都不控制。
     pub window_title: String,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub target_fps: u32,
     pub clear_color: Color,
 }

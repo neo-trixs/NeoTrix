@@ -23,7 +23,7 @@
 ///   那是**编译期字面量 match**（0x3F/23/5/7/53/20/25…）⇒ 恒 < 64。
 /// ⇒ 取 types 的**带检查**版：静默掩码会把越界值变成「看似合理的错值」。
 ///
-/// ⛔ 连带删除 `use super::WEN_SEQUENCE;` —— 它仅被本处删除的
+/// 连带删除 `use super::WEN_SEQUENCE;` —— 它仅被本处删除的
 /// `wen_index()` 与 `king_wen_sequence()` 使用，删后成为未用项。
 /// 常量本身在 `nt_e8_constants.rs` 仍有他用，不动。
 pub use neotrix_types::core::nt_core_e8::Hexagram;
@@ -57,7 +57,7 @@ pub fn hexagram_matrix() -> [[Hexagram; 8]; 8] {
 /// 单点真身收敛（2026-09-30）：此前本文件与 `neotrix-types/core/nt_core_e8.rs`
 /// 各有一份**逐字相同**的实现 ⇒ 收敛为引用低层唯一实现。
 /// 判定依据：返回值 `Vec<&'static str>` 是**跨 crate 同一类型** ⇒ 可安全收敛。
-/// ⚠️ 同文件的 `king_wen_sequence` / `shao_yong_sequence` 返回 `Vec<Hexagram>`，
+/// 同文件的 `king_wen_sequence` / `shao_yong_sequence` 返回 `Vec<Hexagram>`，
 /// 而 `Hexagram` 在两 crate 各自定义 ⇒ 那两个**不可**收敛，保留本地实现。
 pub use neotrix_types::core::nt_core_e8::su3_generators;
 /// Map each trigram to a specific SU(3) root/coroot.

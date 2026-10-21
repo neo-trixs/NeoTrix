@@ -45,7 +45,7 @@ fn build_receipt(
         .flat_map(|e| e.functions.iter().map(|f| f.name.clone()))
         .take(50)
         .collect();
-    // 每库导入数 (⛔ 此前收据只存 imports 库数 + 聚合函数名, 无法区分
+    // 每库导入数 (此前收据只存 imports 库数 + 聚合函数名, 无法区分
     // "哪个符号属于哪个库" ⇒ 下游无法做依赖面审计)。
     let per_lib: Vec<serde_json::Value> = analysis
         .imports
@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn receipt_contains_real_function_names() {
-        // ⛔ 契约: 收据必须含 import_functions / export_functions 字段 (真实函数名)。
+        // 契约: 收据必须含 import_functions / export_functions 字段 (真实函数名)。
         //     2026-10-12 补: 此前收据只存数量, 函数名解析了却丢弃。
         let a = synth_analysis();
         let r = build_receipt(&a, "ls", 1791846354, 0.92);
@@ -389,7 +389,7 @@ mod tests {
         let efns = r["export_functions"].as_array().unwrap();
         assert_eq!(efns.len(), 1);
         assert!(efns.contains(&json!("_main")));
-        // ⛔ 证据契约 (rea 熔炼): 收据必须带 evidence_id + limitations + unknowns 台账。
+        // 证据契约 (rea 熔炼): 收据必须带 evidence_id + limitations + unknowns 台账。
         assert_eq!(r["evidence_id"].as_str().unwrap().len(), 64, "evidence_id 须为 64 hex");
         let lims = r["limitations"].as_array().unwrap();
         assert!(lims.iter().any(|s| s.as_str().unwrap_or("").contains("not proof of")),
@@ -398,7 +398,7 @@ mod tests {
         let shown = r["unknowns_shown"].as_array().unwrap();
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0]["what"].as_str().unwrap(), "LC_DYLD_INFO.bind.absent");
-        // ⛔ xrefs 契约: 收据必须带调用关系 (前 30) + 总数。
+        // xrefs 契约: 收据必须带调用关系 (前 30) + 总数。
         assert_eq!(r["xrefs_count"].as_u64().unwrap(), 1);
         let xr = r["xrefs_shown"].as_array().unwrap();
         assert_eq!(xr.len(), 1);
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn receipt_contains_threat_derivations() {
-        // ⛔ 威胁派生契约 (E2 接 verifier): 可疑二进制收据必须带 mitre/packer/ioc 候选。
+        // 威胁派生契约 (E2 接 verifier): 可疑二进制收据必须带 mitre/packer/ioc 候选。
         let a = synth_suspicious_analysis();
         let r = build_receipt(&a, "evil", 1791846354, 0.92);
         assert!(r["mitre_count"].as_u64().unwrap() >= 2, "须命中 T1055 等");

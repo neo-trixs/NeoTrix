@@ -361,7 +361,7 @@ fn build_otel_provider(
 
 #[cfg(all(test, feature = "telemetry"))]
 mod otel_init_tests {
-    // B2 非空门证明。⚠️ 三测试共享进程 env：串行锁防交叉污染
+    // B2 非空门证明。三测试共享进程 env：串行锁防交叉污染
     //（nextest 同进程多线程跑 lib 测试，无锁必 flaky）。
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -400,7 +400,7 @@ mod otel_init_tests {
     #[tokio::test]
     async fn valid_endpoint_builds_provider_without_installing() {
         // 只建不装：证明构造路径真实可用，且不污染 global provider。
-        // ⛔ 建完必须 forget 不能 drop：SdkMeterProvider 的 Drop 做同步停机握手，
+        // 建完必须 forget 不能 drop：SdkMeterProvider 的 Drop 做同步停机握手，
         // 在单线程 test runtime 下与后台 worker 互等形成死锁（sample 实证，
         // 2026-10-14）。生产侧由 init_otel_from_env 的泄漏一片覆盖同因。
         let p = super::build_otel_provider("http://localhost:4318/v1/metrics");

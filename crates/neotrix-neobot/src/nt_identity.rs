@@ -11,7 +11,7 @@
 //! “能认人”绑成单点故障。算法同选 Ed25519（`ed25519-dalek 1.0`，与 core 同版本，
 //! 零新增下载），`key_id` 取公钥前 8 字节 hex（与更新器 `key_id` 同律，不另立口径）。
 //!
-//! ## ⛔ 安全纪律
+//! ## 安全纪律
 //!
 //! 1. 私钥不出内存：`NeobotIdentity` 无 `Serialize`，错误串里永不出现密钥材料
 //!    （公钥是公开的，但错误只点名**字段**不复述值 —— 与全仓凭据脱敏同律）。
@@ -38,7 +38,7 @@ pub const RELAY_SEEN_CAP: usize = 1024;
 /// 委托签名域分隔；改格式即换域（老凭证全失效，显式不断链）。
 const DELEGATION_DOMAIN: &str = "v1";
 
-/// 本机身份（私钥持有者）。⛔ 无 `Serialize`（纪律 1）。
+/// 本机身份（私钥持有者）。无 `Serialize`（纪律 1）。
 pub struct NeobotIdentity {
     signing_key: SigningKey,
 }

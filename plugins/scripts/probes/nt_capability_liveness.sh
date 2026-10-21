@@ -13,11 +13,11 @@
 #   - **不碰任何 tracked 文件** ⇒ 不需要逐字节还原 + 校验和比对；
 #   - cleanup 只需 `rm`。
 #
-# ⚠️ 残留风险（与 `_lib.sh` 同一份警告）：`timeout` 默认 SIGTERM ⇒ bash 跑 EXIT trap
+# 残留风险（与 `_lib.sh` 同一份警告）：`timeout` 默认 SIGTERM ⇒ bash 跑 EXIT trap
 #    ⇒ 能还原；但 **SIGKILL ⇒ trap 不跑 ⇒ 残留一个未声明的 .rs**。
 #    元门 `check-gate-satisfiable.sh` 的脏树前置检查就是为这个设的。
 #
-# ⚠️ 断言必须指名：只判 rc 会自证循环（门可能因别的豁免项变化而红）。
+# 断言必须指名：只判 rc 会自证循环（门可能因别的豁免项变化而红）。
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
 . plugins/scripts/probes/_lib.sh

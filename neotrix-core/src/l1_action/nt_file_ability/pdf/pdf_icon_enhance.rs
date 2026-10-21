@@ -1,6 +1,6 @@
 //! PDF 图标清晰度提升管线
 //!
-//! 吸收来源: DN_SuperBook_PDF_Converter (263★) + Enana + P-ADONIS
+//! 吸收来源: DN_SuperBook_PDF_Converter (263) + Enana + P-ADONIS
 //! 公理: PDF 图标提升 = 提取 → 超分 → 嵌入 三阶段管线
 //!
 //! 设计 (R-P42): 复用 pdf_image_extract + image_super_resolution，组合为管线

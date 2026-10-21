@@ -84,7 +84,7 @@ pub struct CapabilitiesInfo {
     /// 晶体进程**当下真能派发**的能力 id（服务端 `/capabilities` 的
     /// `dispatchable_now`）。空 = 未上报 / 不可解析。
     ///
-    /// ⚠️ 与 `tool_count` 不是一回事：后者是「挂了哪些工具」，
+    /// 与 `tool_count` 不是一回事：后者是「挂了哪些工具」，
     ///    本字段是「**哪些能力本体在晶体侧真有实现**」——
     ///    薄进程靠它决定要不要把 `capability_invoke` 摆上桌。
     pub dispatchable_now: Vec<String>,
@@ -353,7 +353,7 @@ pub fn agent_run_with_steps(
 
 /// `/capabilities/invoke` 的结构化判词。
 ///
-/// ⛔ fail-closed：`ok` / `executed` 缺失时**一律按 `false`**，
+/// fail-closed：`ok` / `executed` 缺失时**一律按 `false`**，
 ///    绝不因「JSON 里没写」而误判成功（上游账本读 `ok`，不读文字说明）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CapabilityInvokeResult {
@@ -429,7 +429,7 @@ pub fn invoke_capability(
 
 /// 与 [`post_with_auth`] 同构，但**非 2xx 也读 body**。
 ///
-/// ⚠️ `ureq` 对非 2xx 返回 `Error::Status(code, resp)`，body 里正是
+/// `ureq` 对非 2xx 返回 `Error::Status(code, resp)`，body 里正是
 ///    服务端 fail-closed 的结构化判词。若只把状态码转成字符串，
 ///    `known`（可调用 id 列表）就丢了 ⇒ 模型拿不到线索、只会盲试。
 fn post_with_auth_json_body_on_error(
@@ -806,7 +806,7 @@ mod tests {
         assert_eq!(missing.error.as_deref(), Some("能力未上架: x"));
     }
 
-    /// 未配对 ⇒ `Err`（⛔ 不得静默变成「成功」或空结果）。
+    /// 未配对 ⇒ `Err`（不得静默变成「成功」或空结果）。
     #[test]
     fn invoke_capability_requires_pairing() {
         let store = NeobotStore::open(":memory:").expect("open");
@@ -834,7 +834,7 @@ mod tests {
     /// ③ 请求体是 `{id, input}`；④ **非 2xx 也读 body**（`known` 自救线索不丢）。
     /// 把一个 HTTP 请求**读完整**再返回文本。
     ///
-    /// ⛔ 为什么需要它：`TcpStream::read()` 一次调用只返回「当前可读」的字节，
+    /// 为什么需要它：`TcpStream::read()` 一次调用只返回「当前可读」的字节，
     /// TCP 分片时是半个请求。测试里曾因此偶发红（25% 概率）——修测试，不是修被测码。
     /// 判据：读到头终止 `\r\n\r\n`，再按 `Content-Length` 补齐 body。
     fn read_full_http_request(sock: &mut std::net::TcpStream) -> String {
@@ -886,7 +886,7 @@ mod tests {
             let mut seen = Vec::new();
             for _ in 0..2 {
                 let (mut sock, _) = listener.accept().expect("accept");
-                // ⛔ 2026-10-11 修 flaky：原先只 `read()` **一次**。TCP 不保证把
+                // 2026-10-11 修 flaky：原先只 `read()` **一次**。TCP 不保证把
                 // 一个请求装进单个 segment —— 分片时只拿到半个请求行，
                 // 于是 `seen[0].starts_with("POST /v1/…")` 偶发失败
                 // （实测连跑 4 次红 1 次，失败模式「间歇」而非「稳定红」）。
@@ -926,7 +926,7 @@ mod tests {
         assert!(good.ok && good.executed);
         assert_eq!(good.output, Some(serde_json::json!({"v": 7})));
 
-        // ② 404 但 body 可读 ⇒ `known` 线索保留（⛔ 不得只报状态码）
+        // ② 404 但 body 可读 ⇒ `known` 线索保留（不得只报状态码）
         let missing = invoke_capability(&store, "X", serde_json::json!({})).expect("404 body");
         assert!(!missing.ok && !missing.executed);
         assert_eq!(missing.error.as_deref(), Some("能力未上架: X"));
@@ -1050,7 +1050,7 @@ mod tests {
         assert_eq!(weird.tool_count, 0);
         // `dispatchable_now`：薄进程靠它决定要不要摆 `capability_invoke`。
         // 字段缺失 / 非数组 / 混入非字符串 ⇒ 一律降级为「能解析多少算多少」，
-        // ⛔ 绝不臆造 id（列了调不动的 = 花模型一整轮去撞墙）。
+        // 绝不臆造 id（列了调不动的 = 花模型一整轮去撞墙）。
         let disp = parse_capabilities(
             &serde_json::json!({"dispatchable_now": ["A", "B", 7, null]}),
         );

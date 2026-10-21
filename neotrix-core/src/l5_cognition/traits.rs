@@ -112,7 +112,7 @@ pub struct _CognitionSnapshot {
     pub last_update: chrono::DateTime<chrono::Utc>,
 }
 
-// ⛔ **2026-10-07 删除两处零消费副本**（roadmap T1-4）。
+// **2026-10-07 删除两处零消费副本**（roadmap T1-4）。
 //
 // 本文件原在 `:117` 与 `:127` 各定义一份 `SessionSnapshot` / `DistillationResult`，
 // 与 `nt_mind/foundation/l1_wrappers.rs:10` / `:85` 的**活定义逐字相同**
@@ -120,7 +120,7 @@ pub struct _CognitionSnapshot {
 //
 // 实测零消费（brace-aware 全仓搜索 `l5_cognition::traits::{SessionSnapshot,
 // DistillationResult}`，含花括号导入形式，**排除本文件**）：
-// ⛔ **零命中**。而 `l1_wrappers` 侧有活的 `SessionRecovery` / `UserDistillation`
+// **零命中**。而 `l1_wrappers` 侧有活的 `SessionRecovery` / `UserDistillation`
 // trait 消费者（`:26` / `:64-65` 的 adapter），它们返回的是**活定义**的那个。
 //
 // ⇒ 本文件**仍是有消费者的**（其他符号 12 个文件在用），
@@ -153,7 +153,7 @@ pub struct _CognitionSnapshot {
 /// `Arc<dyn LlmProvider>` 与 `Arc<ConsciousnessGoldStandard>`，
 /// 两者本身已是 `Send + Sync` ⇒ 加约束**不破坏既有实现**。
 ///
-/// ⛔ 若将来出现需要内部可变状态（`Cell`/`RefCell`）的实现，
+/// 若将来出现需要内部可变状态（`Cell`/`RefCell`）的实现，
 ///   正确做法是 `Mutex`，**不是**去掉这里的约束。
 pub trait EvalHarnessApi: Send + Sync {
     fn generate_regression_test(&self, candidate: &str) -> RegressionCase;
@@ -181,7 +181,7 @@ pub trait EvalHarnessApi: Send + Sync {
 pub trait EvalHarnessFactory: Send + Sync {
     /// 构造一个评测闸门。返回 `None` = 无法构造（无 provider / 未配置）。
     ///
-    /// ⛔ **不得 panic、不得阻塞**。这是启动路径上的调用点。
+    /// **不得 panic、不得阻塞**。这是启动路径上的调用点。
     fn make_eval_harness(&self) -> Option<Box<dyn EvalHarnessApi>>;
 }
 

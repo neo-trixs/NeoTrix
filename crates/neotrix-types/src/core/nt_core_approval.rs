@@ -121,7 +121,7 @@ impl ActionFingerprint {
     /// 计算动作的内容指纹。
     pub fn of(action: &ActionType) -> Self {
         use sha2::Digest;
-        // ⛔ 字段顺序是判据的一部分：改它会让历史指纹全部失配。
+        // 字段顺序是判据的一部分：改它会让历史指纹全部失配。
         //   故此处**只用显式列举**，不用 `{:?}`（derive 输出会随代码变动而变）。
         let mut h = sha2::Sha256::new();
         match action {
@@ -182,7 +182,7 @@ pub struct PendingAction {
     pub description: String,
     /// 提交时的**内容指纹**（2026-10-06）。
     ///
-    /// ⛔ 它与 `description` 里那段 `sha256:` 字符串**刻意重复** ——
+    /// 它与 `description` 里那段 `sha256:` 字符串**刻意重复** ——
     /// 那段是给人看的，这字段是给**执行前复核**用的。
     /// 合成一个会迫使执行侧去解析人类可读串（脆），或反过来让人从
     /// 展示文本反推是否可信（更脆）。

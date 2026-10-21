@@ -12,7 +12,7 @@ TH="${1:-100000}"
 # ~6.4G 可回收内存，门恒 BLOCKED。
 # ⇒ 恒红的门比没有门更坏（它训练人忽略红色）——本仓 R-DISK/门纪律的原话。
 # 修法：free + inactive + speculative 才是「可分配」的近似。
-# ⚠️ inactive 回收有成本（需写入才能逐出），故阈值按总量口径给，不假装与
+# inactive 回收有成本（需写入才能逐出），故阈值按总量口径给，不假装与
 # Linux 的 free 完全等价。
 free_pages=$(vm_stat | awk '/Pages free/ {gsub(/\./,"",$3); print $3+0}')
 inactive_pages=$(vm_stat | awk '/Pages inactive/ {gsub(/\./,"",$3); print $3+0}')

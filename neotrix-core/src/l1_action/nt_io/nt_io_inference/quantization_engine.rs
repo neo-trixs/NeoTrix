@@ -458,7 +458,7 @@ impl QuantizationEngine {
             
             if fits
                 && level.quality_score >= min_quality
-                // ⛔ 原来写 `selected.as_ref().expect("Some value")`，靠
+                // 原来写 `selected.as_ref().expect("Some value")`，靠
                 //    `selected.is_none() ||` 的短路保护才不 panic。
                 //    短路正确，但**读那一行的人**看不出「这里依赖短路」——
                 //    一旦有人调换条件次序，就变成真 panic。改成显式 match：

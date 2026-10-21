@@ -98,7 +98,7 @@ impl SelfCodeMonitor {
 
     /// 自动审批：**`requires_review` 的请求一律拒绝**。
     ///
-    /// ⚠️ 首版无条件 `remove` 后直接返回，从不读 `requires_review`
+    /// 首版无条件 `remove` 后直接返回，从不读 `requires_review`
     /// ⇒ 该字段是纯装饰，**自改代码的人工复核闸门实际不存在**
     /// （由 dead-config-flag 门与人工审计共同查出）。现在它真的生效。
     pub fn approve_request(&mut self, id: &str) -> Option<CodeMutation> {
@@ -223,7 +223,7 @@ mod tests {
         assert!(monitor.pending_requests.is_empty());
     }
 
-    /// ⚠️ 闸门回归测试：`requires_review: true` 不得被自动放行。
+    /// 闸门回归测试：`requires_review: true` 不得被自动放行。
     ///
     /// 首版的 `test_submit_and_approve` 用 `requires_review: true`
     /// 却断言 `approve_request` 返回 `Some` —— **该测试固化了缺陷行为**，

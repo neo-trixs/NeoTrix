@@ -88,7 +88,7 @@ pub enum ApprovalError {
     /// **TOCTOU**：复核时呈现的动作与**提交时**的内容指纹不符。
     ///
     /// 含义：那次批准**不适用**于眼前这份内容（内容在批准后被替换过）。
-    /// ⛔ 携带两个指纹以便定位：提交时的是什么、现在拿来的又是什么。
+    /// 携带两个指纹以便定位：提交时的是什么、现在拿来的又是什么。
     ContentChanged {
         id: String,
         /// 提交时记录的内容指纹（= 用户当时看到的）。
@@ -125,7 +125,7 @@ impl std::fmt::Display for ApprovalError {
             Self::AlreadyDecided { id, previous } => {
                 write!(f, "approval id '{}' already decided as {}", id, previous.as_str())
             }
-            // ⚠️ 两个指纹都打出来：TOCTOU 排查要靠它们定位「批准的是哪份、
+            // 两个指纹都打出来：TOCTOU 排查要靠它们定位「批准的是哪份、
             //   递来的是哪份」，只打一个等于让排查者自己去猜。
             Self::ContentChanged { id, approved, presented } => {
                 write!(
@@ -182,7 +182,7 @@ static EPOCH_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 生成一次性会话纪元 —— id 的命名空间前缀。
 ///
-/// ⛔ 时间源纪律：`PendingAction.created_at` 是 `Instant`，它是**进程相对**的单调量，
+/// 时间源纪律：`PendingAction.created_at` 是 `Instant`，它是**进程相对**的单调量，
 /// 跨进程没有稳定表示（`crates/neotrix-types/src/core/nt_core_approval.rs`）。
 /// 把 `Instant` 编码进 id，两个进程的 id 空间就不可区分 —— 这正是「上一进程客户端
 /// 手里攥着的 approval 点击批准了本进程另一个动作」的根因。这里只用**进程间可比**的量：
@@ -211,7 +211,7 @@ fn unix_millis_now() -> u64 {
 
 /// 默认署名主体：`NEOTRIX_APPROVAL_ACTOR` 优先，否则退到 `"local-operator"`。
 ///
-/// ⚠️ 本轮只做**进程内**审计（明确不做持久化），故这里没有 OS 用户名 / 会话 id 注入 ——
+/// 本轮只做**进程内**审计（明确不做持久化），故这里没有 OS 用户名 / 会话 id 注入 ——
 /// 跨进程、跨会话归因属持久化范畴，不在本次修复内。
 fn default_actor() -> String {
     std::env::var(ACTOR_ENV)
@@ -237,13 +237,13 @@ fn default_actor() -> String {
 /// | [`Ask`](ActionVerdict::Ask) | 需要人过一眼 | 放行 |
 /// | [`Allow`](ActionVerdict::Allow) | 无需打扰 | 直接跑 |
 ///
-/// ⛔ 禁止把 `Deny` 折叠成 `Ask`（那是 2026-10-05 修掉的缺陷）。
+/// 禁止把 `Deny` 折叠成 `Ask`（那是 2026-10-05 修掉的缺陷）。
 /// 判据来源：`codewhale-hq/Codewhale` 授权栈第 2/7 层
 /// ——「既allow 又 deny ⇒ deny 胜」、且 repo-law 在 Full Access 下
 /// 变成**硬 block**（不是弹窗）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionVerdict {
-    /// ⛔ 硬拒。人点批准**也不放行**。
+    /// 硬拒。人点批准**也不放行**。
     Deny,
     /// 需要人确认；批准后放行。
     Ask,
@@ -369,7 +369,7 @@ impl ApprovalEngine {
     /// Check whether a given action type requires user approval under current mode.
     /// Respects active permission profile (deny overrides everything).
     ///
-    /// ⚠️ **不要用它判断「是否被硬拒」** —— bool 表达不了 deny/ask 之别，
+    /// **不要用它判断「是否被硬拒」** —— bool 表达不了 deny/ask 之别，
     /// 本方法把两者都压成 `true`。判 deny 请用
     /// [`Self::action_verdict`]。
     pub fn require_approval(&self, action: &ActionType) -> bool {
@@ -570,7 +570,7 @@ impl ApprovalEngine {
     /// 依据同源判据：**静默降级只允许朝严格方向**；
     /// 若此处回落成「照样批准」，则整个指纹机制只是装饰。
     ///
-    /// ⚠️ 与 [`Self::approve`] 的关系：后者保留原样（既有调用方不动），
+    /// 与 [`Self::approve`] 的关系：后者保留原样（既有调用方不动），
     /// 但**要真正防住 TOCTOU 的调用方必须用本方法**。
     pub fn approve_if_unchanged(
         &mut self,
@@ -583,7 +583,7 @@ impl ApprovalEngine {
             .find(|p| p.id == id)
             .ok_or_else(|| ApprovalError::UnknownId { id: id.to_string() })?;
         if !pa.content_fingerprint.matches(action) {
-            // ⛔ 刻意**不**写入 decided：否则账本会出现一条「已批准」的假记录，
+            // 刻意**不**写入 decided：否则账本会出现一条「已批准」的假记录，
             //   而实际上没有任何内容被批准过。
             log::warn!(
                 "approval TOCTOU: id={id} 内容指纹不符（提交时 {} vs 复核时 {}）—— 拒绝批准",
@@ -760,10 +760,10 @@ const PREVIEW_KEEP: usize = 57;
 
 /// 预览截断（按**字符**）。
 ///
-/// ⚠️ 2026-10-05 修正：原先是「按**字节**判断 + 按字节切」——
+/// 2026-10-05 修正：原先是「按**字节**判断 + 按字节切」——
 /// `content_preview.len() > 60` 配 `&content_preview[..57]`。
 ///
-/// ⛔ **真实 panic**：`&str` 的字节索引若不落在字符边界上会 panic
+/// **真实 panic**：`&str` 的字节索引若不落在字符边界上会 panic
 /// （`byte index … is not a char boundary`）。而 `content_preview` / `diff`
 /// 来自工具调用的**实际内容** —— 含 CJK / emoji 时第 57 字节极常落在字符中间
 /// ⇒ **一次多字节内容的写文件/编辑审批就能触发 panic**。
@@ -807,7 +807,7 @@ fn content_fingerprint(s: &str) -> String {
 
 /// 键名是否「看起来是密钥名」。
 ///
-/// ## ⛔ 为什么必须**整段命中**而不是子串包含（2026-10-06 实测教训）
+/// ## 为什么必须**整段命中**而不是子串包含（2026-10-06 实测教训）
 /// 首版用 `key.contains("key")`，结果 **`KEYBOARD=1` 被遮蔽** ——
 /// 而金丝雀测试抓到它时，`--port`/`LEVEL`/`a=1` 都侥幸没被误伤。
 /// ⇒ 一旦遮蔽开始误伤普通赋值，命令就变得**不可读**，
@@ -835,7 +835,7 @@ fn is_secret_key(key: &str) -> bool {
 /// · **被遮值的长度保留**（要让人知道「这里原本有个非空值」，
 ///   否则 `KEY=` 与 `KEY=x` 在审计里长得一样）
 ///
-/// ⛔ 这是**减害**而非保证：把密钥拼进命令正文
+/// 这是**减害**而非保证：把密钥拼进命令正文
 /// （`curl .../$(cat ~/.aws/credentials)`）不在此覆盖内。依据同源判据：
 /// 不宣称做不到的事。
 fn redact_assigned_secrets(s: &str) -> String {
@@ -864,7 +864,7 @@ fn redact_assigned_secrets(s: &str) -> String {
 
 fn describe_action(action: &ActionType) -> String {
     match action {
-        // ⚠️ 内容/diff 一律**只留指纹**，不再抄原文（见 content_fingerprint 的缺陷说明）
+        // 内容/diff 一律**只留指纹**，不再抄原文（见 content_fingerprint 的缺陷说明）
         ActionType::FileWrite { path, content_preview } => {
             format!("📝 Write {} ({})", path, content_fingerprint(content_preview))
         }
@@ -886,8 +886,8 @@ fn describe_action(action: &ActionType) -> String {
 }
 
 /// Global approval engine fallback — prefer `CliContext.approval` instead.
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub static APPROVAL_ENGINE: LazyLock<Mutex<ApprovalEngine>> = LazyLock::new(|| {
     Mutex::new(ApprovalEngine::new(ApprovalMode::Suggest))
 });
@@ -1405,7 +1405,7 @@ mod tests {
     }
 
     /// `read_secrets` 那条 Deny 也要能命中。
-    /// ⚠️ 它当前**无生产 ActionType 能产生该键**（`FileWrite`/`FileEdit`
+    /// 它当前**无生产 ActionType 能产生该键**（`FileWrite`/`FileEdit`
     /// 都映射到 `write_file`）⇒ 本测试断言的是**画像侧配置正确**，
     /// 而非「已经拦住了什么」—— 后者需要新增 `ActionType` 变体才成立。
     /// 如实标注，不假装它已生效。
@@ -1603,9 +1603,9 @@ mod audit_content_leak_tests {
         let mut e = ApprovalEngine::new(ApprovalMode::Suggest);
         let pa = e.submit(action);
         // 走一次决策，让审计条目真的产生。
-        // ⭐ 2026-10-06 自查修正：此前写的是 `e.approve(&pa.id);` ——
+        // 2026-10-06 自查修正：此前写的是 `e.approve(&pa.id);` ——
         // **丢弃了 `Result`**（编译警告 `unused Result that must be used`）。
-        // ⚠️ 那正是本会话一直在修的「静默失效」族，**出现在我自己的测试里**：
+        // 那正是本会话一直在修的「静默失效」族，**出现在我自己的测试里**：
         // 一旦 `approve` 返回 `Err`，测试不会在这里停下，而会跑到后面的
         // `.expect("应有一条审计")` 给出**误导性**报错（真正的失败点被掩盖）。
         e.approve(&pa.id).expect("提交后立即批准必须成功");

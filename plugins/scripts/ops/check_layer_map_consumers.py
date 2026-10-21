@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 # layer-map.json 的 consumer 路径是相对**这个目录**，不是仓库根。
-# ★ 这个 base 曾经写错，是「12 条幽灵」里 6 条假阳性的来源。
+# 这个 base 曾经写错，是「12 条幽灵」里 6 条假阳性的来源。
 BASE = Path("neotrix-core/src")
 CONSUMER_RE = re.compile(r"^(?P<path>.+\.rs):(?P<line>\d+)$")
 
@@ -75,7 +75,7 @@ def main() -> int:
             print(f"  GHOST  {g}")
         if len(ghosts) > 20:
             print(f"  ...另有 {len(ghosts) - 20} 条")
-        # ★ 退出码：有幽灵 = 1（失败）。曾误写成取反。
+        # 退出码：有幽灵 = 1（失败）。曾误写成取反。
         return 1
 
     print(f"layer-map: consumer {total} 条，全部可达（base={BASE}/）")

@@ -47,7 +47,7 @@ pub trait PlatformAdapter: Send + Sync {
 /// 2026-10-10: 双表机制收至 `neotrix_types::nt_registry::PairRegistry`
 /// （与 `ProviderRegistry` 共用）；领域方法（`supports_feature` /
 /// `list_platforms` 命名）保留。
-/// ⛔ 与 `data_pipeline::PlatformRegistry` 同名不同构（彼管 extractor），不可合。
+/// 与 `data_pipeline::PlatformRegistry` 同名不同构（彼管 extractor），不可合。
 pub struct PlatformRegistry {
     inner: PairRegistry<Arc<dyn PlatformAdapter>, PlatformConfig>,
 }

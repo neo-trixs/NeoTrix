@@ -28,7 +28,7 @@ jobs:
       #   ① 契约门（composite / inputs.prompt / Install / 两态标记 / 无死链 URL）；
       #   ② 真实加载复合动作（本步已有 checkout）走**两态负路径**：无
       #      NEOTRIX_INSTALL_FROM_SOURCE ⇒ Install 步必须显式 `::error::` 失败，
-      #      ⛔ 不得静默 404；断言 outcome=failure，缺一即红；
+      #      不得静默 404；断言 outcome=failure，缺一即红；
       #   ③ 端到端 `neotrix exec` 需真实 LLM key ⇒ 发布通道就绪后另开单
       #      （TODO.yml test-action-install-url）。
       - uses: actions/checkout@v4

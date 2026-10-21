@@ -39,7 +39,7 @@ const CHAT_INFO: &[u8] = b"neotrix-chat-v1";
 /// 归属背书域分隔（身份签 X25519 公钥时的 domain）。
 const BIND_DOMAIN: &str = "neobot-chat-bind-v1";
 
-/// 本机聊天加密钥（X25519 静态设备钥）。⛔ 无 `Serialize`（纪律：私钥不出内存）。
+/// 本机聊天加密钥（X25519 静态设备钥）。无 `Serialize`（纪律：私钥不出内存）。
 pub struct ChatDeviceKey {
     secret: StaticSecret,
 }

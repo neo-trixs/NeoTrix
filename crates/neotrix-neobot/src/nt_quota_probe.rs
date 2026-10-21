@@ -1,12 +1,12 @@
 //! `nt_quota_probe` — N6.1：provider 额度的**只读**探针。
 //!
-//! ⛔ **P1 首片**（TODO.md N6.1 P1 原文）：「先做只读探针并把原始头落 `probe_raw`」。
+//! **P1 首片**（TODO.md N6.1 P1 原文）：「先做只读探针并把原始头落 `probe_raw`」。
 //! 本模块做四件事：① 解析探针端点；② 发一个**只读**请求；③ 把**原始响应头原样**落库；
 //! ④ **转录** provider 报告的速率限制进 `quota_observations`（P2，逐字对应，非折算）。
 //!
-//! ⛔ 从头到尾**不回填** `quota_limits` 的 `limit_*` —— 理由见下一节。
+//! 从头到尾**不回填** `quota_limits` 的 `limit_*` —— 理由见下一节。
 //!
-//! # ⛔⛔ 为什么 provider 报告**不进** `quota_limits`
+//! # 为什么 provider 报告**不进** `quota_limits`
 //! `quota_limits` 的三列是 `limit_in`(输入token) / `limit_out`(输出token) /
 //! `limit_cost_usd`(费用) —— 而 provider 报的是 **rpm / tpm（输入+输出合计）**
 //! 与请求数。**schema 里没有对应的列**：请求数无处安放；合并 token 若填进
@@ -28,7 +28,7 @@
 //! 本机配置 `provider = "llamacpp"`（本地 llama.cpp）。本地服务**没有**
 //! `x-ratelimit-*` 一类额度头、也没有计费。⇒ 本模块在本机的诚实结论就是
 //! **「未发现额度信号」**，那是预期答案而非失败。
-//! ⛔ 不许为了让输出「好看」而编一个上限出来。
+//! 不许为了让输出「好看」而编一个上限出来。
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -40,7 +40,7 @@ use crate::nt_error::NtBotError;
 
 /// 头转录结果（纯数据，不碰 store）。
 ///
-/// ⛔ 这是**转录**不是解析：列名即头名，不判断「这个数属于哪个预算」。
+/// 这是**转录**不是解析：列名即头名，不判断「这个数属于哪个预算」。
 /// 要把 rpm/tpm 折算成日预算 ⇒ 那是另一条决策，本结构不代劳。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RateLimitTranscript {
@@ -64,7 +64,7 @@ fn header_value<'a>(raw_lines: &'a [String], wanted: &str) -> Option<&'a str> {
 
 /// 取某个头并按整数读；读不出（非数字/缺失）⇒ `None`。
 ///
-/// ⛔ 不对非法值做任何补救：provider 给了非数字就是**读不出来**，
+/// 不对非法值做任何补救：provider 给了非数字就是**读不出来**，
 /// 硬猜一个值会让「provider 报告」变成我们的编造。
 fn i64_header(raw_lines: &[String], wanted: &str) -> Option<i64> {
     header_value(raw_lines, wanted)?.trim().parse::<i64>().ok()
@@ -74,7 +74,7 @@ fn i64_header(raw_lines: &[String], wanted: &str) -> Option<i64> {
 ///
 /// 返回 `None` = 这批头里没有任何可转录的速率限制（如实，不猜）。
 ///
-/// ⚠️ OpenAI 与 Anthropic 的头名不同但语义同名。两者都出现时取前者：
+/// OpenAI 与 Anthropic 的头名不同但语义同名。两者都出现时取前者：
 ///    现实中只会有其一（同一端点不混发），此处不合并也不相加——
 ///    把两份限速相加是无意义的口径错误。
 pub fn transcribe_rate_limit(raw_lines: &[String]) -> Option<RateLimitTranscript> {
@@ -125,14 +125,14 @@ pub struct ProbeOutcome {
 
 /// 把头名字按「是否像额度信号」粗筛。
 ///
-/// ⛔ 这只是为了让人类扫一眼时不用在几十个头里翻，**不是解析规则**：
+/// 这只是为了让人类扫一眼时不用在几十个头里翻，**不是解析规则**：
 /// 不读值、不做单位换算、不决定它意味着哪个上限。真正的解析规则由主人定。
 fn looks_like_quota_header(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n.starts_with("x-ratelimit")
         || n.starts_with("x-quota")
         || n.starts_with("x-cost")
-        // ⛔ Anthropic 的额度头**不带 `x-` 前缀**（TODO N6.1 点名的
+        // Anthropic 的额度头**不带 `x-` 前缀**（TODO N6.1 点名的
         //    `anthropic-ratelimit-*`）。只认 `x-*` 会把它们整片漏掉 ⇒ 探针对
         //    Anthropic 端点报「未发现额度信号」，**而那时这个诚实结论本身就是错的**
         //    —— 比不探测更坏，因为它披着「如实」的外衣误导。
@@ -142,13 +142,13 @@ fn looks_like_quota_header(name: &str) -> bool {
 
 /// `host:port` → `(host, port)`；无端口 ⇒ 80。容忍 IPv6 方括号形式。
 ///
-/// ⛔ 这不是可选优化，是**让探针可用**的前提：
+/// 这不是可选优化，是**让探针可用**的前提：
 /// `TcpStream::connect(&str, u16)` 的元组形式把**字符串当 host 名**解析。
 /// 若直接传 `127.0.0.1:8080` ⇒ 实际行为是「解析主机名 `127.0.0.1:8080` 于端口 80」
 /// ⇒ 必然失败。而**本机 llama.cpp 就跑在带端口的地址上**，不拆就等于探针只对
 /// 「恰好用 80 端口且不写端口」的端点有效 —— 本仓的主用例恰好不在其中。
 ///
-/// ⚠️ 此前只有 `split_endpoint` 的纯字符串测试（`127.0.0.1:8080` 切分正确），
+/// 此前只有 `split_endpoint` 的纯字符串测试（`127.0.0.1:8080` 切分正确），
 ///    **从未走到 connect** ⇒ 测试全绿而探针实际不可用（checked ≠ verified 的现场）。
 fn split_host_port(hostport: &str) -> (String, u16) {
     // IPv6 方括号形式：`[::1]:8080`
@@ -175,11 +175,11 @@ fn split_host_port(hostport: &str) -> (String, u16) {
 
 /// 对 `endpoint` 做一次**只读** HEAD/GET，捕获原始响应头。
 ///
-/// ⛔ 只读：只发请求行 + Host 头，**不带任何 body**，也绝不发 chat completion
+/// 只读：只发请求行 + Host 头，**不带任何 body**，也绝不发 chat completion
 /// —— 那会真的烧 token，而探针的目的是诊断而非使用。
 fn fetch_head(endpoint: &str) -> Result<ProbeOutcome, NtBotError> {
     let (hostport, path) = split_endpoint(endpoint)?;
-    // ⛔ 必须拆出真实端口：`connect((hostport, 80))` 会把 `127.0.0.1:8080` 当
+    // 必须拆出真实端口：`connect((hostport, 80))` 会把 `127.0.0.1:8080` 当
     //    主机名去解析 ⇒ 必失败（详见 split_host_port 文档）。
     let (host, port) = split_host_port(&hostport);
     let mut stream = TcpStream::connect((host.as_str(), port))
@@ -260,7 +260,7 @@ fn fetch_head(endpoint: &str) -> Result<ProbeOutcome, NtBotError> {
 
 /// `http://host:port/path` → `(host:port, /path)`。
 ///
-/// ⛔ 只认 `http://`：本机 llama.cpp 就是 http；上 https 需要把 TLS 接进来，
+/// 只认 `http://`：本机 llama.cpp 就是 http；上 https 需要把 TLS 接进来，
 /// 而那是新的外部依赖（本仓要求「不进行外部依赖」），且诊断用途不必走 TLS。
 fn split_endpoint(endpoint: &str) -> Result<(String, String), NtBotError> {
     let rest = endpoint
@@ -278,7 +278,7 @@ fn split_endpoint(endpoint: &str) -> Result<(String, String), NtBotError> {
 
 /// 探一个端点并把**原始回执**落库。
 ///
-/// ⛔ 不回填 `quota_limits`。失败也如实记一条（`http_status=0` + 失败 note），
+/// 不回填 `quota_limits`。失败也如实记一条（`http_status=0` + 失败 note），
 /// 不静默成功、不 panic。
 pub fn probe_and_record(
     store: &NeobotStore,
@@ -315,7 +315,7 @@ pub fn probe_and_record(
         probed_at: chrono::Utc::now().to_rfc3339(),
     })?;
 
-    // ⛔ 转录（**非**折算）：把 provider 报的 rpm/tpm 逐字存进 `quota_observations`。
+    // 转录（**非**折算）：把 provider 报的 rpm/tpm 逐字存进 `quota_observations`。
     // 这**不触碰** `quota_limits` —— provider 报的速率限制与人工声明的预算刻意分表，
     // 否则 `source='manual'` 想要的「人填的 vs 供应商报的」可分性就没了。
     // 没有可转录的头 ⇒ 什么都不写（不存空行装作有发现）。
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn anthropic_ratelimit_headers_count_as_quota_signal() {
-        // ⛔ Anthropic 头不带 `x-` 前缀。漏掉它们 ⇒ 探针会对着**有额度头**的
+        // Anthropic 头不带 `x-` 前缀。漏掉它们 ⇒ 探针会对着**有额度头**的
         //    端点报「未发现额度信号」，把一个错误结论披上「如实」的外衣。
         assert!(looks_like_quota_header("anthropic-ratelimit-requests-limit"));
         assert!(looks_like_quota_header("Anthropic-RateLimit-Tokens-Remaining"));
@@ -434,7 +434,7 @@ mod tests {
 
     /// 端到端真连一次：**非 80 端口 + 真实额度头**，一条测试同时钉住两个缺陷。
     ///
-    /// ⛔ 这条测试存在的理由：此前只有 `split_endpoint` 的纯字符串切分测试，
+    /// 这条测试存在的理由：此前只有 `split_endpoint` 的纯字符串切分测试，
     ///    **从未走到 connect** ⇒ `TcpStream::connect(("127.0.0.1:8080", 80))`
     ///    那个 bug 测不出来（测试全绿而探针对本机主用例完全不可用）。
     ///    这里必须真开监听、真连、真读回执，否则仍是 checked 而非 verified。
@@ -463,7 +463,7 @@ mod tests {
             let _ = sock.write_all(resp.as_bytes());
         });
 
-        // ⛔ 端口是随机高位端口 —— 若 connect 仍硬编码 80，这条必失败。
+        // 端口是随机高位端口 —— 若 connect 仍硬编码 80，这条必失败。
         let endpoint = format!("http://127.0.0.1:{port}/v1/models");
         let out = fetch_head(&endpoint).expect("带端口的端点必须能连上");
         assert_eq!(out.http_status, 200, "状态行应解析出 200: {out:?}");
@@ -477,7 +477,7 @@ mod tests {
 
 /// 转录器：OpenAI / Anthropic 两族头逐字对应到列；无信号 ⇒ `None`。
 ///
-/// ⛔ 断言的是**转录**而非映射：列名即头名。若日后有人改成「把 rpm 折成日预算」
+/// 断言的是**转录**而非映射：列名即头名。若日后有人改成「把 rpm 折成日预算」
 ///    或「把 tpm 塞进 limit_in」，这几条会先炸。
     #[test]
     fn transcribe_openai_and_anthropic_headers_verbatim() {
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(t.tokens_per_minute, Some(250000));
         assert_eq!(t.requests_remaining, Some(3100));
         assert_eq!(t.tokens_remaining, Some(180000));
-        // ⛔ reset 必须**原样**保留："41s" 不许被折成绝对时刻。
+        // reset 必须**原样**保留："41s" 不许被折成绝对时刻。
         assert_eq!(t.reset_raw.as_deref(), Some("41s"));
 
         // Anthropic 族：不带 x- 前缀，reset 给 RFC3339 绝对时刻。
@@ -521,7 +521,7 @@ mod tests {
         assert!(transcribe_rate_limit(&none).is_none(), "没东西可转录必须是 None");
 
         // 值非数字 ⇒ 不猜，按缺失处理（硬编一个值 = 把 provider 报告变成我们的编造）。
-        //    ⚠️ 且：若**只有**坏值 ⇒ 整条返回 None（没东西可转录），不存半条空记录。
+        //    且：若**只有**坏值 ⇒ 整条返回 None（没东西可转录），不存半条空记录。
         let bad_only = vec!["x-ratelimit-limit-tokens: not-a-number".to_owned()];
         assert!(
             transcribe_rate_limit(&bad_only).is_none(),
@@ -537,7 +537,7 @@ mod tests {
         assert_eq!(t3.tokens_per_minute, None, "非数字值必须是 None，不许猜");
     }
 
-    /// ⛔⛔ 分表不变量：转录写了观察，`quota_limits` 必须仍是空的。
+    /// 分表不变量：转录写了观察，`quota_limits` 必须仍是空的。
     ///
     /// 这是整个设计的命门。若有人日后把转录改成回填 `limit_in`，
     /// 「人填的 vs 供应商报的」就再也分不开（`source='manual'` 那列白设）。
@@ -597,7 +597,7 @@ mod tests {
     fn summary_explicitly_denies_the_no_limit_claim() {
         // 「没信号」与「没上限」是两回事，出表文案必须把它俩分开说清。
         //
-        // ⛔ 首版断言 `!s.contains("没有上限")` **过弱且自相矛盾**：文案诚实地写
+        // 首版断言 `!s.contains("没有上限")` **过弱且自相矛盾**：文案诚实地写
         // 「这不是『没有上限』」，子串自然命中 ⇒ 断言把正确文案判成错的（首版已炸）。
         // 正确的判据不是「不含这几个字」，而是**必须有那条否定标记**在，
         // 否则 wording 一改（或有人把否定删了）测试就无声失效。

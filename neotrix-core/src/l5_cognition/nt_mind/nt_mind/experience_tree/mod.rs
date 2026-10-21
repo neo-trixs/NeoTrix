@@ -739,13 +739,13 @@ fn pending_absorb_path() -> std::path::PathBuf {
 ///
 /// 由 `nt_mind_background_loop` 在独立 handler 中周期性调用。
 pub struct NexusWeaverScheduler {
-    /// ⭐ 2026-10-07 改为 `Option`：KB 不可用时**如实表达缺失**。
+    /// 2026-10-07 改为 `Option`：KB 不可用时**如实表达缺失**。
     ///
-    /// ⛔ 动因：背景循环 `run.rs` 原用「磁盘库失败 → **重开同一路径** →
+    /// 动因：背景循环 `run.rs` 原用「磁盘库失败 → **重开同一路径** →
     ///    `.expect`」的**无效** fallback：失败原因（路径不可写 / 磁盘满 /
     ///    锁冲突）**不会因重试而消失** ⇒ 第二次必失败 ⇒ 真实故障下必 panic。
     ///
-    /// ⛔ 明确**不**fabricate 空 KB：`weave_patterns` 对空库返回 `Ok(0)`，
+    /// 明确**不**fabricate 空 KB：`weave_patterns` 对空库返回 `Ok(0)`，
     ///    会把「KB 缺失」**伪装成「已挖掘但无模式」** ⇒ 必须用 `Option` 区分。
     pub kb: Option<Arc<KnowledgeBase>>,
     /// 跨会话模式最小出现次数
@@ -755,7 +755,7 @@ pub struct NexusWeaverScheduler {
 }
 
 impl NexusWeaverScheduler {
-    /// ⭐ 2026-10-07：接受 `Option`。KB 缺失时仍可构造，
+    /// 2026-10-07：接受 `Option`。KB 缺失时仍可构造，
     /// 挖掘降级为 `Err`（由 `handle_nexus_weaver` 记日志并返回）。
     pub fn new(kb: Option<Arc<KnowledgeBase>>) -> Self {
         Self {
@@ -765,7 +765,7 @@ impl NexusWeaverScheduler {
         }
     }
 
-    /// ⭐ 访问器：统一处理「KB 缺失」。
+    /// 访问器：统一处理「KB 缺失」。
     ///
     /// 返回 `Err` ⇔ 上层能**区分**「没有模式」与「没有 KB」。
     fn kb(&self) -> Result<&KnowledgeBase, String> {
@@ -1180,7 +1180,7 @@ mod tests {
         let kb = KnowledgeBase::open(Some(std::path::PathBuf::from(":memory:")))
             .unwrap_or_else(|e| panic!("KB open failed: {e}"));
         let scheduler = NexusWeaverScheduler {
-            // ⭐ 2026-10-07：字段改为 `Option<Arc<KnowledgeBase>>`（KB 缺失可表达）
+            // 2026-10-07：字段改为 `Option<Arc<KnowledgeBase>>`（KB 缺失可表达）
             kb: Some(Arc::new(kb)),
             min_pattern_occurrences: 3,
             last_weave_ts: 0,

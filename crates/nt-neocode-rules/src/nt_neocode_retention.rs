@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源
 //!
-//! 上游 `Twigpine/zero`（MIT，1.7k★）README「Common Commands › `cron`」节
+//! 上游 `Twigpine/zero`（MIT，1.7k）README「Common Commands › `cron`」节
 //! （CODE-ENFORCED —— 留存行为逐条文档化）：
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn over_cap_keeps_newest_tail_in_order() {
-        // ★ 上游核心：留最新 1000，旧→新保序
+        // 上游核心：留最新 1000，旧→新保序
         let out = retain_tail(numbered(RETAINED_RUNS + 50));
         assert_eq!(out.len(), RETAINED_RUNS);
         assert_eq!(out[0], format!("run-{}", 50), "最旧的 50 条被丢");
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn new_record_at_threshold_rejected() {
-        // ★ "of that size are rejected" —— 等于阈值即拒（非 > 才拒）
+        // "of that size are rejected" —— 等于阈值即拒（非 > 才拒）
         assert!(!accept_record(MAX_RECORD_BYTES));
         assert!(!accept_record(MAX_RECORD_BYTES + 100));
         assert!(accept_record(MAX_RECORD_BYTES - 1));

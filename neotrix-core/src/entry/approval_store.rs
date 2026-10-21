@@ -230,7 +230,7 @@ pub fn state_of(mgr: &ApprovalManager) -> StateDto {
 
 /// 从持久化状态恢复管理器（跨进程：请求活过重启）。
 ///
-/// ⚠️ 时间语义：`ApprovalRequest` 用 `Instant`（无 epoch 参照）⇒ 跨进程无法复原
+/// 时间语义：`ApprovalRequest` 用 `Instant`（无 epoch 参照）⇒ 跨进程无法复原
 /// 绝对时刻 ⇒ DTO 存「age_ms（距今多久）+ timeout_ms」⇒ 恢复时反推
 /// `requested_at`，**超时判定仍按原超时**（重启不会把陈旧请求变成新鲜请求）。
 pub fn restore(mgr: &mut ApprovalManager, state: &StateDto) {

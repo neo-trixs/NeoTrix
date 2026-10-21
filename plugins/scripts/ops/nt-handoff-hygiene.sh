@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ⛔ 只读。本脚本**绝不**写/删仓库任何文件（只读 `git status` / `du` / `find`）。
+# 只读。本脚本**绝不**写/删仓库任何文件（只读 `git status` / `du` / `find`）。
 #
 # 门：交接文档与「无界文件」卫生。2026-10-06 建。
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
 
-# ⛔ 不用 `2>/dev/null` 吞 stderr —— 零命中要先确认退出码是 1 而非 2
+# 不用 `2>/dev/null` 吞 stderr —— 零命中要先确认退出码是 1 而非 2
 #（见 AGENTS.md §4.2：假阴性比没判据更坏）。
 RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; RST=$'\033[0m'
 fail=0
@@ -78,7 +78,7 @@ else
 fi
 
 # ── 判据 4：遗留备份文件（.bak/.orig/.rej/~）──────────────────────────
-# ⛔ 排除 `models/`（AGENTS.md：gitignored、git 保护不到、删了只能重下）
+# 排除 `models/`（AGENTS.md：gitignored、git 保护不到、删了只能重下）
 #    与 `.neotrix/patches/`（他窗 R-DISK-5 兜底）。
 junk=$(find . -maxdepth 5 \( -name target -o -name node_modules -o -name .git \
         -o -name models -o -path './.neotrix/patches' \) -prune \

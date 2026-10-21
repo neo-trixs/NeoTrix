@@ -14,8 +14,8 @@ use super::entity::{Entity, EntityType};
 #[derive(Debug, Clone)]
 pub struct LinkerConfig {
     /// Maximum edit distance (Levenshtein) for fuzzy name matching.
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub max_edit_distance: usize,
     /// Minimum overlap ratio (0.0..1.0) for name matching.
     pub min_name_overlap: f64,
@@ -93,7 +93,7 @@ impl EntityLinker {
                 Some(target) => {
                     // Merge mentions
                     for mention in entity.mentions {
-                        // ⚠️ 2026-10-02：下面这段去重规则的**语义存在未裁决冲突**，
+                        // 2026-10-02：下面这段去重规则的**语义存在未裁决冲突**，
                         // 两种读法都被测试断言着，详见
                         // `docs/architecture/MENTION-SEMANTICS-CONFLICT-2026-10-02.md`：
                         //
@@ -104,14 +104,14 @@ impl EntityLinker {
                         //   期望 `mentions.len() >= 2`（两个 "Alice Smith" 在 offset 0/35
                         //   应记两次）⇒ `mentions` = **出现次数**。
                         //
-                        // ⚠️ 2026-09-27 那次改动把注释写成「去重键含 offset 是问题」，
+                        // 2026-09-27 那次改动把注释写成「去重键含 offset 是问题」，
                         // 紧接着又按 surface 去重 —— **那段注释自相矛盾**，
                         // 会让下一个 agent 按错误读法理解代码。
                         //
                         // 倾向 B 的理由：`Mention` 带 `offset` 字段，其自述为
                         // 「在源文本中的偏移」⇒ 该字段**只为区分同 surface 的不同次出现**
                         // 而存在；按 surface 去重等于丢弃它携带的信息。
-                        // ⛔ 但改动需同时重写上面 2 条绿测，故**不在此处单方面裁决**。
+                        // 但改动需同时重写上面 2 条绿测，故**不在此处单方面裁决**。
                         let already_present = target
                             .mentions
                             .iter()
@@ -259,7 +259,7 @@ pub fn levenshtein(a: &str, b: &str) -> usize {
 pub fn merge_entities(mut a: Entity, b: Entity) -> Entity {
     for mention in b.mentions {
         // 2026-10-02：与 `merge_group` **同一判据**，去重键为 (surface, offset)。
-        // ⚠️ 这条规则此前在**两处各有一份副本**（此处 + `merge_group` 内），
+        // 这条规则此前在**两处各有一份副本**（此处 + `merge_group` 内），
         // 改一处漏一处 —— 上一次改 `merge_group` 时它仍是旧的 surface 去重，
         // 实测表现为「同一规则两种行为」。⇒ 现已两处一致；
         // 若日后要再改判据，**必须同时改这两处**（或把它们收敛成单一函数）。

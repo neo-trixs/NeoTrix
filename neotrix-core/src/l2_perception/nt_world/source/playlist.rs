@@ -55,7 +55,7 @@ impl PlaylistPlatform {
     ///
     /// # 2026-10-03：改为 host 判定，不再裸 `contains`
     ///
-    /// ⛔ 原实现 12 个分支全是 `lower.contains("…")`，会把
+    /// 原实现 12 个分支全是 `lower.contains("…")`，会把
     /// `https://music-163.com.evil.net/` 判成 Netease、
     /// `https://fake-bilibili.com/` 判成 Bilibili。
     /// 而此处**决定用哪个平台适配器去抓取** —— 认领错就是
@@ -66,12 +66,12 @@ impl PlaylistPlatform {
     pub fn from_url(url: &str) -> Self {
         use crate::l0_substrate::nt_core_platform::url_match::url_matches_domain as m;
 
-        // ⚠️ 逐条保留原有 domain 列表，未增删 —— 本次只改**判据**，
+        // 逐条保留原有 domain 列表，未增删 —— 本次只改**判据**，
         //    不顺手改数据（那属于另一件事，应单独评估）。
-        // ⚠️ 下面 4 处刻意保留了原实现的**非域名 token**
+        // 下面 4 处刻意保留了原实现的**非域名 token**
         //    （`netease` / `qq.com/music` / `music.migu` / `soda`）。
         //    它们是裸子串，原实现靠它们兜住「URL 里带品牌词」的形态。
-        //    ⛔ 我一度把它们删掉，等于**悄悄缩小了识别面** ——
+        //    我一度把它们删掉，等于**悄悄缩小了识别面** ——
         //    「music.163.com/netease/x」这类 URL 会从 Netease 变成 Unknown。
         //    改为按 host 后缀匹配 `netease.163.com` / `music.migu.cn` 等
         //    真实域名，既保留能力又不再匹配 `netease.evil.net`。

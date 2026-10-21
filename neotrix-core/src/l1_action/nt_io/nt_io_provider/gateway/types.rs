@@ -237,7 +237,7 @@ pub struct CallEvent {
 impl CallEvent {
     /// usage 是否**由 provider 实际上报**（任一 token 字段 > 0，或实报成本存在）。
     ///
-    /// ⛔ 「0 token」≠「未上报 usage」：成功但网关拿不到 usage 的调用两者都是 0，
+    /// 「0 token」≠「未上报 usage」：成功但网关拿不到 usage 的调用两者都是 0，
     /// 必须区分，否则出口账会把未知成本**记成 $0**（假真值）。失败事件
     /// （`Usage::default()`）与 provider 缺 usage 均为 `false`。
     ///

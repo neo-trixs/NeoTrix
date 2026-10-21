@@ -47,7 +47,7 @@ impl AeadKey {
     /// AEAD 加密
     ///
     /// 返回: ciphertext || 16-byte tag
-    /// ⚠️ 此处保留一个**遗留**的失败折叠（违反 RUST-STANDARDS「生产代码禁 panic」）：
+    /// 此处保留一个**遗留**的失败折叠（违反 RUST-STANDARDS「生产代码禁 panic」）：
     /// 改签名会波及 8 个调用点（多为测试），而 `seal_in_place_append_tag` 实际只在
     /// 消息长度溢出时失败，故此处**只对生产路径**禁用法：噪声握手请用 `seal_with_ad`
     /// （返回 `Result`）。此遗留项已登记在 `TODO.md`。

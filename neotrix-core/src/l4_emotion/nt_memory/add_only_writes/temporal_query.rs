@@ -56,7 +56,7 @@ impl TemporalQuery {
 
     /// Test whether a `AddOnlyMemoryEntry` satisfies this query.
     ///
-    /// ⚠️ **`now` 只对 [`Self::Now`] 分支生效**（2026-09-30 补注）。
+    /// **`now` 只对 [`Self::Now`] 分支生效**（2026-09-30 补注）。
     /// 其余分支各用**自己的**时间语义：`At(t)` 看 `t`、`Range` 看自身区间、
     /// `LatestByPrefix`/`All` 与时间无关。
     ///
@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn query_at_point_in_time() {
         // entry 有效期 [100, 200)；查询锚点 150 ⇒ 命中。
-        // ⚠️ `now` 参数只对 `Now` 分支生效，此处传什么都不影响 `At` 的判定。
+        // `now` 参数只对 `Now` 分支生效，此处传什么都不影响 `At` 的判定。
         let e = entry("a", 100, Some(200));
         let q = TemporalQuery::at(150);
         assert!(q.matches(&e, 0));

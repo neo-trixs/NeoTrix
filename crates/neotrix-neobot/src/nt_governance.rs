@@ -165,7 +165,7 @@ impl AiSmellDetector {
         let mut out: Vec<AiSmell> = Vec::new();
         for p in &self.patterns {
             let mut hits: Vec<AiSmell> = Vec::new();
-            // ⛔ 正则不可用 ⇒ 该模式**不产出命中**（已被 log::error! 记录）
+            // 正则不可用 ⇒ 该模式**不产出命中**（已被 log::error! 记录）
             let Some(p_regex) = p.regex.as_ref() else {
                 continue;
             };
@@ -202,7 +202,7 @@ pub struct GovernorRule {
     pub description: &'static str,
     /// 规则检查函数。
     ///
-    /// ⛔ 注意：原签名带一个 `style: OutputStyleId` 死参数，
+    /// 注意：原签名带一个 `style: OutputStyleId` 死参数，
     ///   10 条规则**无一**读它，`finalize` 也不读 —— 搬移时已去掉。
     ///   这正是治理器能独立于样式模块的前提（样式那三个 Style 是骨架）。
     pub check_fn: Box<dyn Fn(&str) -> RuleResult + Send + Sync>,
@@ -257,7 +257,7 @@ pub fn extract_path_refs(
     bare_re: &Option<Regex>,
     line_suffix_re: &Option<Regex>,
 ) -> Vec<String> {
-    // ⛔ 任一正则不可用 ⇒ 本规则**不触发**（降级但已被 log::error! 记录）
+    // 任一正则不可用 ⇒ 本规则**不触发**（降级但已被 log::error! 记录）
     let (Some(backtick_re), Some(bare_re), Some(line_suffix_re)) =
         (backtick_re, bare_re, line_suffix_re)
     else {
@@ -474,7 +474,7 @@ pub fn r8_hallucinated_paths(text: &str, root: &Path, line_ref_re: &Option<Regex
 /// R09 语言一致: 禁止显著中英混杂 (代码块除外)。
 /// 2026-09-29：本地副本已删，改用唯一事实源。
 /// 本处是**格式/语言判断**（统计正文里汉字占比）⇒ 用宽口径 `is_cjk_wide`。
-/// ⚠️ 原口径含 `F900–FAFF`（CJK 兼容表意），而 `is_cjk_wide` 不含该段 ——
+/// 原口径含 `F900–FAFF`（CJK 兼容表意），而 `is_cjk_wide` 不含该段 ——
 /// 那是 Unicode 重复区（NFKC 归一后即基本区），归一后仍会被识别，
 /// 故不影响「统计汉字占比」的结论。
 fn is_cjk(c: char) -> bool {
@@ -572,7 +572,7 @@ pub fn strip_pure_placeholder_lines(
     text: &str,
     pure_re: &Option<Regex>,
 ) -> Option<(String, Vec<String>)> {
-    // ⛔ 正则不可用 ⇒ **不动文本**（`None` = 无改动），⛔ 绝不「清空」
+    // 正则不可用 ⇒ **不动文本**（`None` = 无改动），绝不「清空」
     let pure_re = pure_re.as_ref()?;
     let mut removed: Vec<String> = Vec::new();
     let out: Vec<&str> = text
@@ -616,13 +616,13 @@ pub const DEFAULT_MAX_MESSAGE_CHARS: usize = 8_000;
 /// # 为什么原来可以 expect，现在不行
 ///
 /// `bare_path_re` / `line_ref_re` 是**运行时拼装**的
-/// （`format!(... EXTS.join("|"))`），⛔ 不是编译期常量
+/// （`format!(... EXTS.join("|"))`），不是编译期常量
 /// ⇒ 任何人往 `EXTS` 里加一个 `.` / `+` / `(` 都会让
 /// `OutputGovernor::new()` 在**启动期 panic**。
 ///
 /// # 失败时怎么办
 ///
-/// 记 `error!`（⛔ 不静默）并返回**永不匹配**的正则
+/// 记 `error!`（不静默）并返回**永不匹配**的正则
 /// ⇒ 相关治理规则不触发（能力降级但**可见**），而不是进程崩掉。
 ///
 /// # 为什么不会被静默放过
@@ -631,7 +631,7 @@ pub const DEFAULT_MAX_MESSAGE_CHARS: usize = 8_000;
 /// ⇒ 有人改坏 `EXTS` 时**CI 立刻红**，而不是等到启动才panic。
 /// 失败 ⇒ `None`（**不构造任何 fallback 正则**）。
 ///
-/// ⛔ 曾试过「fallback 成永不匹配的正则」，那需要**再构造一次 `Regex::new`**
+/// 曾试过「fallback 成永不匹配的正则」，那需要**再构造一次 `Regex::new`**
 /// ⇒ 要么 `expect`（AGENTS.md 禁）、要么 `unreachable!()`（**本身就是 panic 路径**，
 ///   我第一版就这么写，且被本文件的测试当场抓住）⇒ 都不采用。
 /// ⇒ 改为让**规则不触发**（`None`），失败由 `log::error!` 记录。
@@ -725,7 +725,7 @@ impl OutputGovernor {
             rules: build_rules(&root, DEFAULT_MAX_MESSAGE_CHARS),
             workspace_root: root,
             max_message_chars: DEFAULT_MAX_MESSAGE_CHARS,
-            // ⛔ 原为 `.expect(...)` ⇒ 与上方 build_rules 重复的第二处构造
+            // 原为 `.expect(...)` ⇒ 与上方 build_rules 重复的第二处构造
             placeholder_pure: re_opt(PLACEHOLDER_PURE_RE),
             smell_detector: AiSmellDetector::new(),
         }
@@ -869,9 +869,9 @@ mod regex_validity_tests {
     use super::{EXTS, PLACEHOLDER_INLINE_RE, PLACEHOLDER_PURE_RE};
     use regex::Regex;
 
-    /// ⭐ **把「启动期 panic」变成「CI 期失败」**（2026-10-07）。
+    /// **把「启动期 panic」变成「CI 期失败」**（2026-10-07）。
     ///
-    /// `bare_path_re` / `line_ref_re` 是**运行时拼装**的，⛔ 不是编译期常量
+    /// `bare_path_re` / `line_ref_re` 是**运行时拼装**的，不是编译期常量
     /// ⇒ 任何人往 `EXTS` 里加一个正则元字符（`.` `+` `(` …），
     ///   生产代码只会「记 error + 规则不触发」（见 `re_or_never_match`），
     ///   **不会崩** —— 但那样治理能力就静默降级了。
@@ -897,9 +897,9 @@ mod regex_validity_tests {
         }
     }
 
-    /// 反向证据：`re_opt` 对**坏模式**返回 `None`，⛔ 不 panic。
+    /// 反向证据：`re_opt` 对**坏模式**返回 `None`，不 panic。
     ///
-    /// ⚠️ 我第一版让 helper 返回「永不匹配的正则」，那需要再构造一次
+    /// 我第一版让 helper 返回「永不匹配的正则」，那需要再构造一次
     /// `Regex::new` ⇒ 要么 `expect`（禁）要么 `unreachable!()`（**自身即 panic**）。
     /// ⇒ 现在直接返回 `None`，**根本不需要 fallback 正则**。
     #[test]

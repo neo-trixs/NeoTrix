@@ -130,7 +130,7 @@ fn load_from_registry_path(path: &std::path::Path) -> Option<Vec<SkillNode>> {
         return None;
     }
     let content = std::fs::read_to_string(path).ok()?;
-    // ⛔⛔ 2026-10-08：此处曾用 `.ok()?` —— **完全静默**。
+    // 2026-10-08：此处曾用 `.ok()?` —— **完全静默**。
     //   后果实测：`.neotrix/capability_registry.json` 出现非法枚举值
     //   （`domain:"neobot"` / `layer:"l1primitive"` / `constellation:"c2system"`
     //   / `op:"bud"`）⇒ serde fail-fast ⇒ 整份 **326 节点注册表解析失败**

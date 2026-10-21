@@ -231,7 +231,7 @@ pub fn unified_catalog() -> Vec<CommandSpec> {
 /// mygo 侧：服务名非标识符 / 重名绑定 / 保留前缀，全部 panic。
 /// 本侧：目录是静态清单，校验以"错误表"形式返回（空 = 通过，fail-closed：
 /// 调用方必须检查非空，否则不得继续生成/注册）。
-/// 标识符口径复用正典 `nt_desktop_shell::is_identifier`（⛔ 不另立同名函数，
+/// 标识符口径复用正典 `nt_desktop_shell::is_identifier`（不另立同名函数，
 /// 见 `RUST-STANDARDS.md §17` 同名污染教训）；点分名（如 `automation.workflow`）
 /// 逐段校验。
 pub fn validate_specs(specs: &[CommandSpec]) -> Vec<String> {
@@ -390,7 +390,7 @@ mod tests {
 
     /// UI 书写面回归哨兵（mygo `modules.go` 对位）：窗口/剪贴板命令不得静默丢失。
     /// 其余 mygo 模块（tray/通知/全局快捷键/对话框/电源/深链/单实例/更新器）暂无对位，
-    /// ⛔ 记为未知，不硬编（缺口见 `ABSORPTION-MYGO-2026-10-13.md` §7）。
+    /// 记为未知，不硬编（缺口见 `ABSORPTION-MYGO-2026-10-13.md` §7）。
     #[test]
     fn test_desktop_window_commands_present() {
         let names: std::collections::HashSet<String> =

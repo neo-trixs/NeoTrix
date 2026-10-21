@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn refs_find_token_form_with_cjk_around() {
-        // ★ token 形含空格 ⇒ 必须整段识别（分词扫不到）
+        // token 形含空格 ⇒ 必须整段识别（分词扫不到）
         let text = "看 [Image #3] 好";
         let refs = refs_in_text(text);
         assert_eq!(refs.len(), 1);
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn ref_at_inclusive_edges() {
-        // ★ 尾端含（刚打完路径光标在尾后应见 peek）——变异：改 `<` ⇒ 红
+        // 尾端含（刚打完路径光标在尾后应见 peek）——变异：改 `<` ⇒ 红
         let text = "open /tmp/a.png now";
         let r = ImageRef { start: 5, end: 15 };
         assert_eq!(ref_at(text, 5), Some(r), "首端含");
@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn gallery_nav_no_wrap() {
-        // ★ 不回绕——变异：改回绕 ⇒ 红
+        // 不回绕——变异：改回绕 ⇒ 红
         let mut g = Gallery::new(vec![
             item(GallerySource::Draft, 0, "a.png"),
             item(GallerySource::Draft, 1, "b.png"),

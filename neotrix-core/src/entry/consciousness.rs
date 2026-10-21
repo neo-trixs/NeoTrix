@@ -24,7 +24,7 @@ pub struct ConsciousnessView {
 }
 
 /// 构造 consciousness 响应（`"tick"` 含真实副作用：驱动生长周期并写回 KB）。
-/// ⚠️ 与拆分前 `run_consciousness_core` 前半逐字对齐（零行为变更）；只读路径
+/// 与拆分前 `run_consciousness_core` 前半逐字对齐（零行为变更）；只读路径
 /// （status/health/branches）不触发 tick。
 pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
     use neotrix::l5_cognition::consciousness_core;
@@ -208,7 +208,7 @@ pub fn run_consciousness_core(sub: Option<&str>, want_json: bool, cycles: usize)
 
     match sub {
         "status" => {
-            // ⚠️ 2026-10-02 迁移到 nt_term_viz::panel。
+            // 2026-10-02 迁移到 nt_term_viz::panel。
             //
             // 原实现 15 行全部手写 `{:>N}` 对齐 + 手写边框长度，实测错位：
             //   `│ 周期      `     字符10 / 视觉12 ⇒ +2 列
@@ -216,7 +216,7 @@ pub fn run_consciousness_core(sub: Option<&str>, want_json: bool, cycles: usize)
             //   `│ 谐振周期  `     字符 8 / 视觉12 ⇒ +4 列
             // ⇒ 每行错位量**不同** ⇒ **右边框参差不齐**。
             //
-            // ⛔ 顺带修一个格式不一致：原代码 `│ 已消化果实{:>54}` 的标签
+            // 顺带修一个格式不一致：原代码 `│ 已消化果实{:>54}` 的标签
             //    与数值之间**没有空格**（其它行都有），这里统一成「标签列 +
             //    一个空格 + 值」。
             let rows: Vec<(&str, String)> = vec![

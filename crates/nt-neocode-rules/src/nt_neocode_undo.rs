@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/interaction.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/interaction.en.md`
 //! 「Editing keys」+「vim editing mode」两节（CODE-ENFORCED）：
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn over_capacity_drops_the_oldest() {
-        // ★ 上游明写 capped at 100 —— 第 101 次必须丢最旧
+        // 上游明写 capped at 100 —— 第 101 次必须丢最旧
         let mut s = UndoStack::new(3);
         s.push(1);
         s.push(2);

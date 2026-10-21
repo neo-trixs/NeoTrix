@@ -436,7 +436,7 @@ async fn extract_generic(
 ///
 /// # 2026-10-03：改为 host 判定，不再裸 `contains`
 ///
-/// ⛔ 原实现 `url.contains("youtube.com")` 会把
+/// 原实现 `url.contains("youtube.com")` 会把
 /// `https://youtube.com.evil.net/watch?v=x` 判成 youtube，
 /// 进而**用 YouTube 提取器去请求攻击者域名**。
 /// `detect_site` 的两个调用点（`extract` / `list_formats`）
@@ -583,7 +583,7 @@ mod detect_site_tests {
     }
 
     /// 判定面收窄：伪装域名不再走 YouTube/Bilibili 提取器。
-    /// ⛔ 原实现会把 `youtube.com.evil.net` 判成 youtube 并**实际请求**它。
+    /// 原实现会把 `youtube.com.evil.net` 判成 youtube 并**实际请求**它。
     #[test]
     fn lookalike_domains_fall_back_to_generic() {
         for hostile in [

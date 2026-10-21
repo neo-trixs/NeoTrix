@@ -4,7 +4,7 @@ use std::io::{self, Write};
 pub(crate) async fn run_standalone(stage: usize) {
     use neotrix::l1_action::nt_io::nt_io_standalone::StandaloneEngine;
     let mut engine = StandaloneEngine::new(stage.min(18));
-    // ⚠️ 2026-10-05 迁移到 nt_term_viz::panel。
+    // 2026-10-05 迁移到 nt_term_viz::panel。
     //
     // 首版缺陷（实测可见宽，ANSI 已剥）：
     //   │                       │  空行      w=3   ← 手写了 52 个空格？

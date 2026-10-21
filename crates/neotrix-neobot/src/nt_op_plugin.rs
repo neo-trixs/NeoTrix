@@ -18,7 +18,7 @@
 //! | 单命令插件 | [`super::nt_plugins`] | 保持原样，互不干扰（名字空间独立） |
 //! | 能力脊柱 | `nt_core_capability_tree::spine` | 能力的**注册/热拔插真源**（register/unregister/replace 已在） |
 //!
-//! ⛔ 本模块**只做插件层**，不碰脊柱：谁想把一个多 op 引擎注册成「能力」，
+//! 本模块**只做插件层**，不碰脊柱：谁想把一个多 op 引擎注册成「能力」，
 //! 由调用方拿 [`spine::CapabilityExecutor`] 去注册 —— 职责单一，热插拔真源唯一。
 //!
 //! # 契约（fail-closed，无静默降级）
@@ -204,7 +204,7 @@ fn is_executable(p: &Path) -> bool {
 
 /// 调用某插件的某 op：拼接 `command + subcommand`，stdin 传 JSON，返回 stdout。
 ///
-/// ⛔ 未知 op 直接 `UnknownOp`（**不**猜、不回落）。
+/// 未知 op 直接 `UnknownOp`（**不**猜、不回落）。
 pub fn invoke(
     name: &str,
     op: &str,
@@ -326,7 +326,7 @@ mod tests {
         let _ = unregister(n);
     }
 
-    /// ⛔ 变异证据：去掉 register 里的 `ops.is_empty()` 拒绝 ⇒ 本用例**必须变红**。
+    /// 变异证据：去掉 register 里的 `ops.is_empty()` 拒绝 ⇒ 本用例**必须变红**。
     #[test]
     fn 空ops的插件不予注册() {
         let n = "t_empty_ops";
@@ -338,7 +338,7 @@ mod tests {
         assert!(lookup(n).is_none(), "被拒的插件不得进注册表");
     }
 
-    /// ⛔ 变异证据：去掉「同名已注册」拒绝 ⇒ 本用例**必须变红**。
+    /// 变异证据：去掉「同名已注册」拒绝 ⇒ 本用例**必须变红**。
     #[test]
     fn 同名重复注册被拒() {
         let n = "t_dup";
@@ -349,7 +349,7 @@ mod tests {
         let _ = unregister(n);
     }
 
-    /// ⛔ 变异证据：去掉 unregister ⇒ 本用例**必须变红**（热拔插的「拔」失效）。
+    /// 变异证据：去掉 unregister ⇒ 本用例**必须变红**（热拔插的「拔」失效）。
     #[test]
     fn 拔除后不再可查() {
         let n = "t_unreg";
@@ -366,7 +366,7 @@ mod tests {
         assert!(matches!(e, OpPluginError::NotFound { .. }));
     }
 
-    /// ⛔ 变异证据：未知 op 回落第一个 op（而不是报错）⇒ 本用例**必须变红**。
+    /// 变异证据：未知 op 回落第一个 op（而不是报错）⇒ 本用例**必须变红**。
     #[test]
     fn 未知op明确报错不回落() {
         let n = "t_unknown_op";

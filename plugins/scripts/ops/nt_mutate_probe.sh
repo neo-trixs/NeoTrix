@@ -18,7 +18,7 @@
 #
 # ## 规则
 #
-#   - 还原只用 `cp` 快照，⛔ 禁用 `git checkout --`（会连带丢他窗同文件 WIP）。
+#   - 还原只用 `cp` 快照，禁用 `git checkout --`（会连带丢他窗同文件 WIP）。
 #   - 缺省 --expect-red（门探针：变异后门必须红）；--expect-green 用于回归探针。
 #   - 裁决：(rc≠0)==expect-red ? KILLED : SURVIVED；hash 失配 ⇒ FAIL（还原破坏）。
 #
@@ -93,7 +93,7 @@ run_probe() {
   rm -f "$bak"
   sha_after="$(sha256_of "$target_file")"
   # 还原破坏（cp 失败或 hash 失配）即 FAIL：此时目标文件可能仍含变异，
-  # 必须 loud 报错由人处理，⛔ 不静默二次还原（会掩盖事故）。
+  # 必须 loud 报错由人处理，不静默二次还原（会掩盖事故）。
   if [ "$cp_rc" -ne 0 ] || [ "$sha_after" != "$sha_before" ]; then
     echo "MUTATE-PROBE: FAIL 还原破坏（hash 失配：${sha_before:0:12} → ${sha_after:0:12}，cp_rc=${cp_rc}）"
     return 1

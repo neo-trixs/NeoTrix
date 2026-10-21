@@ -3,7 +3,7 @@
 //! 低层契约库：`neotrix-types/src/core/nt_core_bank`（≈156 KB）。
 //! 本模块是它的**上层实现**（`neotrix-core` 依赖 `neotrix-types`）。
 //!
-//! ⛔ **两者不是镜像冗余**：99 个同名函数里 26 个实现不同，
+//! **两者不是镜像冗余**：99 个同名函数里 26 个实现不同，
 //! 本侧独有 35 个函数（对侧有、低层没有）、低层独有 51 个。
 //! ⇒ **不要合并，也不要删除任何一侧**。完整取证：`docs/architecture/MIRROR-BANK-2026-09-30.md`。
 //!
@@ -31,7 +31,7 @@ pub use stats::{MemoryDetailedStats, ReasoningBankStats};
 // 2026-10-10：定义已上收到 `neotrix-types`（与本文件原 `tier.rs` 逐字相同，
 // `diff` 为空）。此处保留 `pub use` 重导出 ⇒ **所有既有消费者一行未改**
 // （mem.rs / bank/{store,maintenance,rag_engine}.rs / l2 l1_facade 均走本 facade）。
-// ⛔ 切勿改为「就地定义」或与 L5 同名梯合并，理由见 types 侧 `tier.rs` 顶注记。
+// 切勿改为「就地定义」或与 L5 同名梯合并，理由见 types 侧 `tier.rs` 顶注记。
 pub use neotrix_types::core::nt_core_bank::{MemoryLifecycle, MemoryTier};
 
 #[cfg(test)]

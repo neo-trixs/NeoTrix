@@ -48,7 +48,7 @@ pub fn registry() -> ChannelRegistry {
     drop(reg.register(Box::new(TelegramChannel::new(""))));
     // 企业微信：仅在 `--features wecom-channel` 下注册（R-P79 接线的前提是
     // 「真被 registry 消费」，否则它只是单测在编译的死适配器）。
-    // ⛔ 三个凭据都是**环境变量名**（存名不存值）：corpid / corpsecret / agentid
+    // 三个凭据都是**环境变量名**（存名不存值）：corpid / corpsecret / agentid
     //    —— 企业微信**没有**「只给一个 token」的形态，少报一个会让 probe 永远不健康。
     #[cfg(feature = "wecom-channel")]
     drop(reg.register(Box::new(crate::nt_channel_wecom::WecomChannel::new(
@@ -181,9 +181,9 @@ fn empty_bot() -> &'static crate::nt_store::BotRow {
 /// 跑**一轮**：收取 + 出站 + 补发。
 ///
 /// 返回本轮统计。`only` 为 `Some(id)` 时只处理该渠道。
-/// ⚠️ **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
+/// **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
 /// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
-/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「⛔ 不要逐轮装载」的理由）。
+/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「不要逐轮装载」的理由）。
 pub fn run_once(
     store: &NeobotStore,
     config: &NeobotConfig,

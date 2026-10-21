@@ -12,7 +12,7 @@
 # 注入一个**全新的未跟踪文件** `docs/adr/9999-probe.md`，cleanup 只需 `rm`
 # ⇒ **不碰任何 tracked 文件**，不需要逐字节还原 + 校验和。这比改现有 ADR 安全一档。
 #
-# ⚠️ 断言必须指名：只判 rc 会自证循环（门可能因别的 ADR 变红）。
+# 断言必须指名：只判 rc 会自证循环（门可能因别的 ADR 变红）。
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
 . plugins/scripts/probes/_lib.sh

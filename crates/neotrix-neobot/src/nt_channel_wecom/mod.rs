@@ -1,6 +1,6 @@
 //! `nt_channel_wecom` — 企业微信（WeCom）渠道适配器。
 //!
-//! # ⚠️ 本文件在 2026-10-08 被**重写**：此前的实现打的是不存在的端点
+//! # 本文件在 2026-10-08 被**重写**：此前的实现打的是不存在的端点
 //!
 //! 旧实现的 `probe()` 请求 `GET {base}/heartbeat?token=…`、`send()` 请求
 //! `POST {base}/send?token=…` —— **这两个端点在企业微信 API 里不存在**，
@@ -21,7 +21,7 @@
 //! 服务端拉取。因此 `poll()` 的诚实实现不是「去轮询」，而是：
 //!
 //! ```text
-//! 回调 HTTP 服务 ──验签/解密/解析──▶ WecomInbox（进程内队列）──poll() 取走──▶ serve 层
+//! 回调 HTTP 服务 ──验签/解密/解析──WecomInbox（进程内队列）──poll() 取走──serve 层
 //! ```
 //!
 //! 没挂回调服务时 `poll()` 返回**空** —— 那意味着「还没收到推送」，是**真话**；
@@ -50,7 +50,7 @@ const TOKEN_TTL_SECS: u64 = 7200;
 
 /// 进程内收件箱：回调服务往里推，`poll()` 从里取。
 ///
-/// ⛔ **不持久化**：进程重启会丢未处理的推送。企业微信文档本身也说不保证 100% 送达，
+/// **不持久化**：进程重启会丢未处理的推送。企业微信文档本身也说不保证 100% 送达，
 /// 所以真正的生产形态需要「入站先落库再 ack」。这里保持内存形态并**如实标注**，
 /// 不假装它是可靠队列。
 #[derive(Debug, Clone, Default)]
@@ -170,7 +170,7 @@ impl WecomChannel {
         let body = get(&url)?;
         let v: serde_json::Value =
             serde_json::from_str(&body).map_err(|e| NtBotError::Store(format!("gettoken 不是 JSON: {e}")))?;
-        // ⛔ 必须检查 errcode：企业微信对错误也返回 HTTP 200 + errcode。
+        // 必须检查 errcode：企业微信对错误也返回 HTTP 200 + errcode。
         let errcode = v.get("errcode").and_then(serde_json::Value::as_i64).unwrap_or(-1);
         if errcode != 0 {
             return Err(NtBotError::Store(format!(
@@ -240,7 +240,7 @@ impl ChannelAdapter for WecomChannel {
         &self.corp_secret_env
     }
 
-    /// ⛔ trait 签名是 `&self`（不是 `&mut self`）⇒ 不能在这里写 token 缓存。
+    /// trait 签名是 `&self`（不是 `&mut self`）⇒ 不能在这里写 token 缓存。
     ///    与 `send` 同样借一个同凭据的短命句柄复用 TTL 逻辑。
     fn probe(&self) -> ChannelHealth {
         let mut handle = self.clone_handle();
@@ -268,7 +268,7 @@ impl ChannelAdapter for WecomChannel {
 
     /// 取回调服务推入队列的消息。
     ///
-    /// ⛔ **不是轮询**：企业微信没有服务端拉取 API（见文件头）。
+    /// **不是轮询**：企业微信没有服务端拉取 API（见文件头）。
     /// 空 vec = 「回调服务还没推过东西」，这是**真话**；
     /// 旧实现永远返回空且看不出区别 —— 那才是问题。
     fn poll(&mut self) -> Result<Vec<InboundMessage>, NtBotError> {
@@ -290,7 +290,7 @@ impl ChannelAdapter for WecomChannel {
             "text": {"content": out.text},
         });
         let body = post_json(&url, &payload)?;
-        // ⛔ 必须解析响应：企业微信错误也返回 HTTP 200。旧实现直接返回 body，
+        // 必须解析响应：企业微信错误也返回 HTTP 200。旧实现直接返回 body，
         //    等于把「errcode=40001 无效凭证」当成发送成功。
         let v: serde_json::Value = serde_json::from_str(&body)
             .map_err(|e| NtBotError::Store(format!("send 响应不是 JSON: {e}")))?;
@@ -328,7 +328,7 @@ impl WecomChannel {
 
     /// 借一个同凭据的短命句柄来复用 TTL 缓存逻辑（避免把 `send` 改成 `&mut self`）。
     ///
-    /// ⭐ token 缓存是 `Arc<Mutex<..>>` ⇒ 短命句柄与本体**共享同一个缓存**，
+    /// token 缓存是 `Arc<Mutex<..>>` ⇒ 短命句柄与本体**共享同一个缓存**，
     ///    所以「probe 拿到的 token，send 能直接用」。若缓存是普通字段，
     ///    借句柄写入的 token 会随句柄一起消失 ⇒ 缓存**永远不生效**
     ///    （每次 send 都重新 gettoken，企业微信侧会限流）。
@@ -424,7 +424,7 @@ pub fn handle_callback(
             "wecom callback signature mismatch: expected {expected}"
         )));
     }
-    // ⛔ `receiveid` 不匹配 ⇒ key 属于**另一个应用**。
+    // `receiveid` 不匹配 ⇒ key 属于**另一个应用**。
     //    空串在个人主体第三方应用里合法，故只在「两边都有值且不等」时报错。
     if !receive_id.is_empty() && !expected_receive_id().is_empty() && receive_id != expected_receive_id() {
         return Err(NtBotError::Store(format!(
@@ -457,7 +457,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 
 /// 取扁平 XML 的一个字段值，兼容 `<![CDATA[…]]>`。
 ///
-/// ⚠️ 这是**定向**解析，不是通用 XML 解析器：企业微信回调是固定形状的扁平 XML，
+/// 这是**定向**解析，不是通用 XML 解析器：企业微信回调是固定形状的扁平 XML，
 /// 无嵌套、无属性、无实体转义需求。加通用 XML 依赖换来的能力用不上，
 /// 却会让「这个解析器能不能处理别的 XML」变成一个必须回答的新问题。
 fn xml_field(xml: &str, tag: &str) -> String {
@@ -484,7 +484,7 @@ fn xml_field(xml: &str, tag: &str) -> String {
 
 /// 把一个 HTTP 请求**完整**读出来（头 + body）。
 ///
-/// ⛔⛔ 为什么必须读 body：只 `read()` 一次拿到头就关连接时，socket 里还剩未读的
+/// 为什么必须读 body：只 `read()` 一次拿到头就关连接时，socket 里还剩未读的
 ///    请求体 ⇒ close() 会发 **RST** ⇒ 客户端正在写 body 时被打断，
 ///    报 `Error encountered in a header: Invalid argument (os error 22)`。
 ///    这个 flake 在改掉之前表现为「同一组测试 run1 绿 / run2 红 / run3 绿」。
@@ -542,16 +542,16 @@ mod tests {
     use std::io::Write as _;
     use std::net::TcpListener;
 
-    /// ⭐ 按**请求路径**应答的假服务器（而不是「按第几次连接」应答）。
+    /// 按**请求路径**应答的假服务器（而不是「按第几次连接」应答）。
     ///
-    /// ⛔ 旧实现用「按顺序回第 N 个预设 body」，在两个测试并行时**会偶发失败**
+    /// 旧实现用「按顺序回第 N 个预设 body」，在两个测试并行时**会偶发失败**
     ///    （实测 run1 过、run2 红、run3 过 —— 典型 flake）。
     ///    根因：两次请求（gettoken → message/send）打同一个 host:port，
     ///    ureq 可能复用 keep-alive 连接，而服务器已经 `accept()` 等下一个连接了
     ///    ⇒ 客户端把第 2 个请求写在一条已被关掉的连接上 ⇒
     ///    `Error encountered in a header: Invalid argument (os error 22)`。
     ///
-    /// ⭐ 按路径应答**顺带变成一个断言**：我们真的打到了
+    /// 按路径应答**顺带变成一个断言**：我们真的打到了
     ///    `/cgi-bin/gettoken` 与 `/cgi-bin/message/send`，而不是某个假端点。
     fn fake_server_by_path(routes: &[(&str, &'static str)]) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -613,7 +613,7 @@ mod tests {
         );
     }
 
-    /// ⛔ 旧实现在这里是绿的：它打 `/heartbeat`，而假服务器对任何 URL 都回 errcode=0。
+    /// 旧实现在这里是绿的：它打 `/heartbeat`，而假服务器对任何 URL 都回 errcode=0。
     /// 新实现必须**因为 errcode≠0 而拒** —— 这是本文件存在的核心理由。
     #[test]
     fn probe_在errcode非零时必须拒() {
@@ -629,7 +629,7 @@ mod tests {
         assert_eq!(ch.consecutive_failures(), 1, "失败必须计数");
     }
 
-    /// ⛔ 旧实现的 send 完全不解析响应 ⇒ 40001 会被当成成功。
+    /// 旧实现的 send 完全不解析响应 ⇒ 40001 会被当成成功。
     /// 新实现必须报错，且**不得**返回空 msgid 冒充成功。
     #[test]
     fn send_在errcode非零时必须报错而不是返回body() {
@@ -676,10 +676,10 @@ mod tests {
         assert_eq!(ch.send(&out).expect("send"), "MSG-777");
     }
 
-    /// ⭐ 假服务器**打错端点就返回 40499** ⇒ 若代码又去打 `/heartbeat` 这类假端点，
+    /// 假服务器**打错端点就返回 40499** ⇒ 若代码又去打 `/heartbeat` 这类假端点，
     /// 这条会立刻红。这是对「端点必须是真实的」的机械约束。
     ///
-    /// ⚠️ flake 修复记录：这条测试与两个 `send_*` 曾在同一测试二进制里
+    /// flake 修复记录：这条测试与两个 `send_*` 曾在同一测试二进制里
     /// **偶发**失败（实测 run1 绿 / run2 红 / run3 绿 / run4 红…）。
     /// 根因不是并发，而是**假 HTTP 服务器只 `read()` 一次就关连接**：
     /// socket 里还剩未读的请求体 ⇒ `close()` 发 RST ⇒ 客户端写 body 时被打断
@@ -803,7 +803,7 @@ mod tests {
         assert_eq!(urlencode("safe-_.~"), "safe-_.~");
     }
 
-    /// ⭐ 回调整条链路：验签 → 解密 → 解码 → 入队 → poll 取回。
+    /// 回调整条链路：验签 → 解密 → 解码 → 入队 → poll 取回。
     /// 旧实现这条链路**根本不存在**（poll 永远空）。
     #[test]
     fn 回调端到端_验签解密解码入队() {

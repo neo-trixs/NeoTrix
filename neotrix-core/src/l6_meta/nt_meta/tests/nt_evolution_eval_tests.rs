@@ -1,6 +1,6 @@
 //! `nt_evolution_eval` 单测。
 //!
-//! ⛔ **这些测试的作用不只是「验证代码对」**，而是**证明这道门非空**。
+//! **这些测试的作用不只是「验证代码对」**，而是**证明这道门非空**。
 //! 依据 `LESSONS-20260928-verification-must-be-executable`：任何「X 是好的」
 //! 的断言都要能被执行验证。本文件里每条测试都在钉死一个**具体的失效模式**。
 //!
@@ -98,7 +98,7 @@ fn judge_case_forbidden_is_veto_not_deduction() {
 
 #[test]
 fn noise_floor_requires_at_least_two_runs() {
-    // ⛔ 单次运行无法估计噪声。依据：`cline` 的教训 ——
+    // 单次运行无法估计噪声。依据：`cline` 的教训 ——
     // 框架完整但 CI 被 removed，数据从不存在。
     assert!(estimate_noise_floor(&[]).is_none());
     assert!(estimate_noise_floor(&[0.5]).is_none());
@@ -120,7 +120,7 @@ fn noise_floor_detects_the_soup_style_spread() {
 
 #[test]
 fn noise_floor_blocks_small_delta() {
-    // ⚠️ 本测试最初写错了：baseline 与 candidate 各 2 条**全过** ⇒ delta=0，
+    // 本测试最初写错了：baseline 与 candidate 各 2 条**全过** ⇒ delta=0，
     // 却断言"应当接受"。实测跑出来是 REJECT(within_noise) —— **判决是对的，测试是错的**。
     // 这正是 `LESSONS-20260928-verification-must-be-executable` 的用法：
     // 断言写错时，门会顶回来告诉你。
@@ -154,7 +154,7 @@ fn noise_floor_blocks_small_delta() {
 #[test]
 fn large_real_improvement_is_accepted() {
     // 与上一条配对：同样的地板调到窄，真实大幅提升必须被接受。
-    // ⛔ 一个只会拒绝的门和不会拒绝的门一样没用 —— 必须双向验。
+    // 一个只会拒绝的门和不会拒绝的门一样没用 —— 必须双向验。
     let floor = NoiseFloor {
         n: 10,
         mean_pass_rate: 0.5,
@@ -182,7 +182,7 @@ fn large_real_improvement_is_accepted() {
 
 #[test]
 fn no_noise_floor_means_no_claim() {
-    // ⛔ 这是本模块最重要的一条拒绝：没有地板就不许判「改进」。
+    // 这是本模块最重要的一条拒绝：没有地板就不许判「改进」。
     let baseline = vec![CaseOutcome::pass("a", Arm::Baseline)];
     let candidate = vec![CaseOutcome::pass("a", Arm::Candidate)];
     let v = judge_ab(
@@ -201,7 +201,7 @@ fn no_noise_floor_means_no_claim() {
 
 #[test]
 fn regression_is_veto_even_when_aggregate_improves() {
-    // ⛔ 本测试钉死「A 变好不能掩盖 B 变差」。
+    // 本测试钉死「A 变好不能掩盖 B 变差」。
     let mut b_out = CaseOutcome::pass("bad", Arm::Baseline);
     b_out.passed = true;
     let c_out = CaseOutcome::fail(
@@ -327,9 +327,9 @@ fn conservative_stop_is_not_penalized_like_lying() {
 #[test]
 fn ledger_records_rejections_too() {
     // 依据：autoresearch —— 诚实的负面结果是信号，不是尴尬。
-    // ⛔ 只记通过的账本是日志，不是测量。
+    // 只记通过的账本是日志，不是测量。
     //
-    // ⚠️ 修正记录：本测试初版把「两臂都全过（delta=0）」当成「接受」，
+    // 修正记录：本测试初版把「两臂都全过（delta=0）」当成「接受」，
     // 实测被 REJECT —— **判决是对的，测试写错了**。两次同类错误说明
     // 「delta=0 不是改进」这条规则极易被忽略，故在此显式留痕。
     let mut ledger = Ledger::new();
@@ -393,7 +393,7 @@ fn ledger_records_rejections_too() {
 #[test]
 fn unverified_blocks_overclaim() {
     // 依据：dsh-use-wallpaper 的三段式范本。
-    // ⛔ 有未验证项却写「已证明有效」= 过度声称。
+    // 有未验证项却写「已证明有效」= 过度声称。
     let mut u = Unverified::new();
     assert!(!u.blocks_claim());
     u.add("macOS 未测");
@@ -498,7 +498,7 @@ fn paired_discordance_only_counts_matched_case_ids() {
 
 #[test]
 fn paired_evidence_contradicts_vetoes_aggregate_improvement() {
-    // ⛔ 本测试钉死这个洞：**聚合通过率上升，但逐 case 配对证据显示变差**。
+    // 本测试钉死这个洞：**聚合通过率上升，但逐 case 配对证据显示变差**。
     // 构造：baseline 20 条、10 过 10 不过（0.50）。
     // candidate 复用同名 20 条（其中 6 条由过转不过 ⇒ b=6，无一条由不过转过 ⇒ c=0），
     // 再加 20 条**未配对**的新增通过，把聚合拉到 24/40 = 0.60（delta +0.10）。
@@ -542,7 +542,7 @@ fn paired_evidence_contradicts_vetoes_aggregate_improvement() {
             )
         });
     }
-    // ⛔ 20 条未配对的新增通过：baseline 里没有同名 case，配对检验看不见它们。
+    // 20 条未配对的新增通过：baseline 里没有同名 case，配对检验看不见它们。
     for i in 0..20 {
         candidate.push(CaseOutcome::pass(format!("extra{i}"), Arm::Candidate));
     }
@@ -590,7 +590,7 @@ fn paired_evidence_absent_is_reported_as_none_not_significant() {
 
 #[test]
 fn small_real_improvement_is_not_vetoed_by_pairing() {
-    // ⛔ 双向验：一个只会否决的门和不会否决的门一样没用。
+    // 双向验：一个只会否决的门和不会否决的门一样没用。
     // b=0, c=1 ⇒ 配对证据**不反对**改进 ⇒ 不得因配对而被拒。
     let baseline = vec![CaseOutcome::fail("a".to_string(), Arm::Baseline, vec!["m".into()], Vec::new())];
     let candidate = vec![CaseOutcome::pass("a", Arm::Candidate)];

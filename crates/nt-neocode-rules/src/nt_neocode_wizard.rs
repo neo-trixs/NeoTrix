@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn wizard_skip_is_not_recorded() {
-        // ★ 跳过≠做过：跳过的步不进记录（变异探针：记录即红）
+        // 跳过≠做过：跳过的步不进记录（变异探针：记录即红）
         let mut w = Wizard::new();
         w.skip(); // 跳过 keys
         w.complete(); // language-theme

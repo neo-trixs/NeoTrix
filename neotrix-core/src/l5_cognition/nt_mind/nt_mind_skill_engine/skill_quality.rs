@@ -276,7 +276,7 @@ pub fn audit_residency(
             }
         })
         .collect();
-    // ⚠️ 2026-10-05 修正：原先**只**按 `resident_tokens` 降序排，无名字兜底。
+    // 2026-10-05 修正：原先**只**按 `resident_tokens` 降序排，无名字兜底。
     // `rows` 由 `stats.iter()`（`HashMap<String, SkillQualityScores>`）物化而来，
     // `sort_by` 虽稳定，但**输入序是哈希序** ⇒ resident_tokens 并列时输出序仍是
     // 哈希序。而本函数是**两条真链路**的下游：

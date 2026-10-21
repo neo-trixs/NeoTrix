@@ -80,7 +80,7 @@ pub struct NtUnknown {
 
 /// 调用关系 (rea: get_call_graph / trace_call_path 化为已有之静态子集)。
 /// 不做反汇编: 只记录"某地址经 PLT/IAT/stub 调用某导入符号" (纯静态可判定部分)。
-/// ⛔ 空 xrefs + 部分覆盖 ≠ 证明无调用 (同 limitations 规则)。
+/// 空 xrefs + 部分覆盖 ≠ 证明无调用 (同 limitations 规则)。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NtXref {
     /// 调用点地址: ELF=st_value 虚地址; PE=thunk RVA; Mach-O=stub 虚地址。
@@ -101,7 +101,7 @@ pub struct BinaryAnalysis {
     pub metadata: HashMap<String, String>,
     /// 稳定证据 ID (内容寻址: 同一二进制 ⇒ 同一 ID, 跨路径可关联)。
     /// SHA-256(format|arch|entry|section名|import库名|export名) hex, 64 字符。
-    /// ⛔ 不得用 DefaultHasher (SipHash 按进程随机, 跨运行不稳定)。
+    /// 不得用 DefaultHasher (SipHash 按进程随机, 跨运行不稳定)。
     /// xrefs 系确定性派生, 不计入 ID (同字节 ⇒ 同 xrefs, ID 仍稳定)。
     pub evidence_id: String,
     /// 覆盖率 caveat (rea: limitations 数组)。空列表 + 部分覆盖 ≠ 证明不存在。
@@ -156,7 +156,7 @@ impl BinaryAnalyzer {
 // 实测 `CYB3RMX/Qu1cksc0pe` `license.spdx_id=GPL-3.0`），故此处为**自研 Rust
 // 纯规则**：只复用“映射维度”（哪几类信号值得派生），映射表与正则均为本仓
 // 自写；输入仅为已解析的 `imports/sections/metadata`（零 I/O、确定性排序去重）。
-// ⛔ 启发式是候选不是定罪：调用方不得据此直接告警，必须再过 verifier。
+// 启发式是候选不是定罪：调用方不得据此直接告警，必须再过 verifier。
 
 /// MITRE ATT&CK 候选命中（静态启发式）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -467,7 +467,7 @@ impl BinaryAnalyzer {
                 return BinaryFormat::Elf;
             }
             // Fat/universal Mach-O: 大端 magic 0xCAFEBABE / 0xCAFEBABF。
-            // ⛔ 2026-10-12 前未识别 ⇒ macOS 系统二进制 (/bin/ls 等, 多为 fat)
+            // 2026-10-12 前未识别 ⇒ macOS 系统二进制 (/bin/ls 等, 多为 fat)
             //    全部落 Unknown ⇒ neotrix-reabin 在 macOS 上 conf 恒 0.70。
             if data.len() >= 4
                 && data[0] == 0xca
@@ -1514,7 +1514,7 @@ impl BinaryAnalyzer {
 
     /// Mach-O header: (ncmds, load_commands 起始偏移)。非 thin Mach-O ⇒ None。
     ///
-    /// ⚠️ 易错点: 文件里 MH_MAGIC_64 (0xFEEDFACF) 的**字节序**是
+    /// 易错点: 文件里 MH_MAGIC_64 (0xFEEDFACF) 的**字节序**是
     /// [0xCF,0xFA,0xED,0xFE], 故 `from_le_bytes` 读出正是 0xFEEDFACF 本身,
     /// 不是字节翻转值。首版误写 0xCFFAEDFE ⇒ 对所有真实 Mach-O 返回 None。
     fn macho_header(data: &[u8]) -> Option<(usize, usize)> {
@@ -1795,7 +1795,7 @@ impl BinaryAnalyzer {
         // 优先用 bind 流按 dylib ordinal 精确归属 (dyld_info bind opcodes:
         // SET_DYLIB_ORDINAL_IMM/ULEB + SET_SYMBOL_TRAILING_FLAGS_IMM 交替出现,
         // DO_BIND 时把当前符号绑到当前 ordinal ⇒ ordinal 即 LC_LOAD_DYLIB 序号+1)。
-        // ⛔ UNION 语义 (2026-10-13 修正): bind 流可能是部分的 (新版二进制 bind 仅
+        // UNION 语义 (2026-10-13 修正): bind 流可能是部分的 (新版二进制 bind 仅
         // 数项、其余走 chained fixups —— /bin/ls 实测 bind 120B 仅 6 项 vs indirect
         // 175 槽)。bind 归属了的进逐库组; indirect 有但 bind 没有的进聚合组, 不得丢弃。
         // (首版"bind 成功即全量返回"把 91 个 indirect 导入丢到只剩 6 个 —— 欠报。)
@@ -1823,7 +1823,7 @@ impl BinaryAnalyzer {
                     ),
                 });
             } else {
-                // 无 bind 流时无法区分归属, 只挂一个聚合库 (⛔ 不再把同一份 funcs
+                // 无 bind 流时无法区分归属, 只挂一个聚合库 (不再把同一份 funcs
                 // clone 给每个库 —— 那会让 /bin/ls 报 "3 库 × 全部 91 函数" 的伪归属)。
                 unknowns.push(NtUnknown {
                     what: "LC_DYLD_INFO.bind.absent".to_string(),
@@ -2033,7 +2033,7 @@ impl BinaryAnalyzer {
             let byte = data[p];
             p += 1;
             let imm = byte & 0x0f;
-            // ⚠️ opcode 值逐条核对 dyld bind_opcodes.h:
+            // opcode 值逐条核对 dyld bind_opcodes.h:
             //   0x00 DONE / 0x10 ORDINAL_IMM / 0x20 ORDINAL_ULEB / 0x30 SPECIAL_IMM
             //   0x40 SET_SYMBOL_TRAILING_FLAGS_IMM / 0x50 SET_TYPE_IMM
             //   0x60 SET_ADDEND_SLEB / 0x70 SET_SEGMENT_AND_OFFSET_ULEB
@@ -2532,7 +2532,7 @@ mod tests {
 
     #[test]
     fn test_elf_sections_are_really_parsed() {
-        // ⛔ 回归证据: parse_elf_sections 此前是 `{ vec![] }` 桩。
+        // 回归证据: parse_elf_sections 此前是 `{ vec![] }` 桩。
         let a = BinaryAnalyzer::new();
         let secs = a.parse_elf_sections(&synth_dynamic_elf64(), &mut Vec::new());
         assert!(
@@ -2653,7 +2653,7 @@ mod tests {
 
     #[test]
     fn test_macho_header_recognized() {
-        // ⛔ 回归: 首版把 MH_MAGIC_64 误写成字节翻转值 0xCFFAEDFE,
+        // 回归: 首版把 MH_MAGIC_64 误写成字节翻转值 0xCFFAEDFE,
         // 导致 macho_header 对真实 Mach-O 返回 None (sections 恒 0)。
         let (ncmds, hdr) =
             BinaryAnalyzer::macho_header(&synth_macho64()).expect("64 位 Mach-O 必须被识别");
@@ -2663,7 +2663,7 @@ mod tests {
 
     #[test]
     fn test_macho_sections_really_parsed() {
-        // ⛔ 回归: parse_macho_sections 此前是 vec![] 桩。
+        // 回归: parse_macho_sections 此前是 vec![] 桩。
         let secs = BinaryAnalyzer::new().parse_macho_sections(&synth_macho64(), &mut Vec::new());
         assert_eq!(secs.len(), 1, "应解出 1 个 section");
         assert_eq!(secs[0].name, "__TEXT,__text");
@@ -2681,7 +2681,7 @@ mod tests {
 
     #[test]
     fn test_macho_entry_not_hardcoded() {
-        // ⛔ 回归: read_macho_entry 此前恒返硬编码 0x100000000。
+        // 回归: read_macho_entry 此前恒返硬编码 0x100000000。
         assert_eq!(BinaryAnalyzer::new().read_macho_entry(&synth_macho64()), 0);
     }
 
@@ -2695,7 +2695,7 @@ mod tests {
 
     #[test]
     fn test_fat_macho_detected_and_sliced() {
-        // ⛔ 回归: fat/universal (0xCAFEBABE) 此前不被识别 ⇒ macOS 系统
+        // 回归: fat/universal (0xCAFEBABE) 此前不被识别 ⇒ macOS 系统
         // 二进制 (/bin/ls) 全落 Unknown。
         let a = BinaryAnalyzer::new();
         assert_eq!(a.detect_format(&[0xca,0xfe,0xba,0xbe,0,0,0,2]), BinaryFormat::MachO);
@@ -2906,7 +2906,7 @@ mod tests {
 
     #[test]
     fn test_pe_header_recognized() {
-        // ⛔ 回归: parse_pe_* 此前全是 vec![] 桩, read_pe_entry 恒返 0x400000。
+        // 回归: parse_pe_* 此前全是 vec![] 桩, read_pe_entry 恒返 0x400000。
         let (lfanew, is64) = BinaryAnalyzer::pe_header(&synth_pe32()).expect("PE32 须被识别");
         assert_eq!(lfanew, 0x40);
         assert!(!is64, "PE32 magic 0x10B ⇒ is64=false");
@@ -2927,9 +2927,9 @@ mod tests {
 
     #[test]
     fn test_pe_entry_reads_real_bytes() {
-        // ⛔ 回归: read_pe_entry 此前恒返硬编码 0x400000。
+        // 回归: read_pe_entry 此前恒返硬编码 0x400000。
         // entry = ImageBase(0x400000) + AddressOfEntryPoint(0x1000) = 0x401000。
-        // ⚠️ ImageBase 在 PE32 是 u32 @+28; 用 u64 读会把紧邻的
+        // ImageBase 在 PE32 是 u32 @+28; 用 u64 读会把紧邻的
         // SectionAlignment 一并读入 ⇒ 0x100000401000 (首版实测)。
         assert_eq!(BinaryAnalyzer::new().read_pe_entry(&synth_pe32()), 0x401000);
     }
@@ -3078,7 +3078,7 @@ mod tests {
 
     #[test]
     fn test_macho_imports_resolve_symbol_names() {
-        // ⛔ 回归: parse_macho_imports 此前 functions 恒空 (只知库名)。
+        // 回归: parse_macho_imports 此前 functions 恒空 (只知库名)。
         let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_with_imports(), &mut Vec::new());
         assert_eq!(imps.len(), 1);
         assert_eq!(imps[0].library_name, "libsys.dylib");
@@ -3367,7 +3367,7 @@ mod tests {
 
     #[test]
     fn test_macho_bind_stream_attributes_per_library() {
-        // ⛔ 回归: 此前把同一份 funcs clone 给每个库 ⇒ /bin/ls 报 "3 库 × 全部
+        // 回归: 此前把同一份 funcs clone 给每个库 ⇒ /bin/ls 报 "3 库 × 全部
         // 91 函数" 的伪归属, 无法做依赖面审计。
         let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_bind(), &mut Vec::new());
         let total: usize = imps.iter().map(|i| i.functions.len()).sum();
@@ -3383,7 +3383,7 @@ mod tests {
 
     #[test]
     fn test_evidence_id_stable_and_content_addressed() {
-        // ⛔ rea 熔炼: evidence_id 须稳定 (同输入同 ID) 且 64 hex (SHA-256)。
+        // rea 熔炼: evidence_id 须稳定 (同输入同 ID) 且 64 hex (SHA-256)。
         // DefaultHasher 按进程随机 —— 若误用, 本测试跨进程即红。
         let a = BinaryAnalyzer::new();
         let id1 = BinaryAnalyzer::evidence_id_for(
@@ -3404,7 +3404,7 @@ mod tests {
 
     #[test]
     fn test_unknowns_recorded_when_bind_stream_absent() {
-        // ⛔ rea 熔炼: 无 bind 流的回退必须留痕, 否则下游把聚合归属当逐库归属。
+        // rea 熔炼: 无 bind 流的回退必须留痕, 否则下游把聚合归属当逐库归属。
         // synth_macho64 有 dylib 无 symtab/bind ⇒ 只记 indirect 缺席
         // (无函数可归属时 bind 缺席是空话, 不记 —— 噪声纪律)。
         let mut unknowns = Vec::new();
@@ -3429,7 +3429,7 @@ mod tests {
 
     #[test]
     fn test_limitations_derive_from_unknowns_not_from_emptiness() {
-        // ⛔ rea 规则: 空列表本身不产生 limitation; 空 + 部分覆盖才产生。
+        // rea 规则: 空列表本身不产生 limitation; 空 + 部分覆盖才产生。
         // (否则每个静态二进制都报"无导入存疑" —— 噪声淹没信号。)
         let empty: Vec<NtUnknown> = Vec::new();
         let lim0 = BinaryAnalyzer::limitations_for(&[], &[], &[], &empty);
@@ -3445,7 +3445,7 @@ mod tests {
 
     #[test]
     fn test_elf_xrefs_resolve_plt_slots() {
-        // ⛔ rea 熔炼: .rela.plt 槽位必须解出 (地址→符号名), 否则"谁调谁"无从谈起。
+        // rea 熔炼: .rela.plt 槽位必须解出 (地址→符号名), 否则"谁调谁"无从谈起。
         let a = BinaryAnalyzer::new();
         let mut unknowns = Vec::new();
         let xrefs = a.parse_elf_xrefs(&synth_elf64_with_plt(), &mut unknowns);
@@ -3460,7 +3460,7 @@ mod tests {
 
     #[test]
     fn test_macho_xrefs_resolve_stub_slots() {
-        // ⛔ stub 槽地址 + indirect 下标 → 符号名, 与 otool -Iv 同口径。
+        // stub 槽地址 + indirect 下标 → 符号名, 与 otool -Iv 同口径。
         let a = BinaryAnalyzer::new();
         let mut unknowns = Vec::new();
         let xrefs = a.parse_macho_xrefs(&synth_macho_with_stubs(), &mut unknowns);
@@ -3473,7 +3473,7 @@ mod tests {
 
     #[test]
     fn test_pe_xrefs_resolve_iat_slots() {
-        // ⛔ IAT 槽 RVA + ILT 名 ⇒ 调用点, 与 dumpbin /LTCG 同口径。
+        // IAT 槽 RVA + ILT 名 ⇒ 调用点, 与 dumpbin /LTCG 同口径。
         let a = BinaryAnalyzer::new();
         let mut unknowns = Vec::new();
         let mut xrefs = Vec::new();
@@ -3491,7 +3491,7 @@ mod tests {
 
     #[test]
     fn test_macho_partial_bind_unions_remainder() {
-        // ⛔ UNION 语义回归: bind 部分成功时, indirect 有但 bind 没有的符号
+        // UNION 语义回归: bind 部分成功时, indirect 有但 bind 没有的符号
         // 必须进聚合组, 不得丢弃 (首版 bind 成功即返回 ⇒ /bin/ls 91 丢到剩 6)。
         let a = BinaryAnalyzer::new();
         let mut unknowns = Vec::new();

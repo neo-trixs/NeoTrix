@@ -211,8 +211,8 @@ pub struct ReloadEvent {
     pub plugin: String,
     pub action: ReloadAction,
     pub timestamp: Instant,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub success: bool,
     pub message: String,
 }
@@ -502,7 +502,7 @@ pub fn egress_log_path() -> Option<std::path::PathBuf> {
 
 /// 单条事件 → JSONL 行（纯函数，供测试与对账）。
 pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
-    // ⛔ 「未上报 usage」与「真 0 token」必须区分：前者成本记 null，
+    // 「未上报 usage」与「真 0 token」必须区分：前者成本记 null，
     // 后者（免费档/本地档）才是 0。混为一谈会让对账把未知成本吞成 $0。
     let usage_reported = ev.usage_reported();
     // 牌价估算 = 兜底口径（未知模型 ⇒ null，不臆造）。
@@ -836,7 +836,7 @@ mod tests {
         assert_eq!(v2["cost_source"], "unknown", "无实报且无估算 ⇒ 口径 unknown");
         assert!(v2["estimated_cost_usd"].is_null());
 
-        // ⛔ 成功但 provider 没报 usage（全 0）⇒ usage_reported=false + cost=null。
+        // 成功但 provider 没报 usage（全 0）⇒ usage_reported=false + cost=null。
         // 「0 token」与「未上报」不能混为一谈，否则出口账把未知成本记成 $0。
         let no_usage = CallEvent {
             success: true,

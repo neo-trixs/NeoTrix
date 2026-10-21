@@ -114,7 +114,7 @@ impl TaskRouter {
     /// Returns `Assignment` for each successfully routed task.
     /// 路由任务到 agent。
     ///
-    /// ⚠️ 2026-10-02：本函数是**纯函数** —— 它只能看到本批内部的分配计数，
+    /// 2026-10-02：本函数是**纯函数** —— 它只能看到本批内部的分配计数，
     /// **看不到 `LoadBalancer` 里跨批次的真实负载**（`agent_loads` 全初始为 0）。
     /// 实测（探针，2 个同能力 agent，连续 4 次 `assign_task`）：
     ///     批次0: a1 | a1=0.10 a2=0.00
@@ -123,7 +123,7 @@ impl TaskRouter {
     ///     批次3: a1 | a1=0.40 a2=0.00
     /// ⇒ **a2 全程空闲** ⇒ 跨批次负载均衡完全失效。
     ///
-    /// ⛔ 因此**本函数保持原签名**（9 个调用点，含 7 处测试，牵一发动全身），
+    /// 因此**本函数保持原签名**（9 个调用点，含 7 处测试，牵一发动全身），
     ///    改为新增 [`Self::route_with_initial_load`] 供需要真实负载的调用方使用。
     pub fn route(tasks: &[TaskDescription], agents: &[AgentEntry]) -> Vec<Assignment> {
         Self::route_with_initial_load(tasks, agents, &[])
@@ -152,7 +152,7 @@ impl TaskRouter {
             .collect();
 
         let mut assignments = Vec::new();
-        // ⚠️ 2026-10-02：以调用方提供的真实负载为起点（原先恒为全 0）。
+        // 2026-10-02：以调用方提供的真实负载为起点（原先恒为全 0）。
         let mut agent_loads: Vec<(String, u32)> = agents
             .iter()
             .map(|a| {
@@ -195,7 +195,7 @@ impl TaskRouter {
         let mut best: Option<(&AgentEntry, f64, u32)> = None;
 
         for agent in agents {
-            // ⚠️ 2026-10-02 修正（**真实缺陷**，探针实测坐实）：
+            // 2026-10-02 修正（**真实缺陷**，探针实测坐实）：
             // 原门槛是 `overlap > 0`（**沾边即合格**）⇒ 只要命中**任意一项**
             // 就算 eligible。实测（agent 分别只有 rust / sql，任务需 rust+sql+ml）：
             //     需要[rust,sql,ml] -> Some("only_rust")
@@ -205,7 +205,7 @@ impl TaskRouter {
             // ⇒ required 即**必须全覆盖**。
             //
             // 修法：eligibility 改为**全覆盖**，overlap 退化为**排序**用。
-            // ⛔ 保留 `capability_overlap` 本身与其 8 处测试
+            // 保留 `capability_overlap` 本身与其 8 处测试
             //    （`capability_overlap_partial` 等明确断言部分覆盖返回 0.5
             //      ⇒ 那是对**函数**的正确断言，不是对**门槛**的背书）。
             if !Self::covers_all(&task.required_capabilities, &agent.capabilities) {

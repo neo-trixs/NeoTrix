@@ -9,9 +9,9 @@
 //! 1. **持久化**：待批决策进 `review_queue` 表（进程重启仍在）。
 //! 2. **版本绑定进真实路径**：`decide_review` 在落终态前，用与 `validate_answer`
 //!    **同一套语义**校验「作答携带的版本 == 入队时快照的版本」；对不上即
-//!    `ReviewDecision::Stale`，⛔ 记 `expired` 且**不**接受选择。
+//!    `ReviewDecision::Stale`，记 `expired` 且**不**接受选择。
 //!
-//! # 与 nt_panel 的分工（⛔ 不造第二套版本语义）
+//! # 与 nt_panel 的分工（不造第二套版本语义）
 //!
 //! - `nt_panel`：候选集**怎么校验**（含选项存在性、面板合法性）。
 //! - 本模块：**队列的生命周期与持久化**（入队 / 收件箱 / 裁决 / 过期）。
@@ -22,7 +22,7 @@
 //!
 //! 规格判定取自 lorca 的 review queue 语义（见
 //! `docs/architecture/NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 第 2 行 + lorca
-//! `ARCHITECTURE.md` Subjects 的「版本绑定审批」判断）：⛔ 未复制其实现。
+//! `ARCHITECTURE.md` Subjects 的「版本绑定审批」判断）：未复制其实现。
 
 use crate::nt_error::NtBotError;
 use crate::nt_panel::{Answer, AnswerOutcome, Panel, Reject, validate_answer};
@@ -37,7 +37,7 @@ use chrono::Utc;
 pub enum ReviewDecision {
     /// 已接受该选项。
     Accepted,
-    /// ⛔ 过期：用户看到的那版已经不是当前版本（候选集已换）。
+    /// 过期：用户看到的那版已经不是当前版本（候选集已换）。
     Stale { current: u64, answered: u64 },
     /// 选项不在当前候选集里。
     NoSuchOption,
@@ -102,11 +102,11 @@ pub fn pending_reviews(store: &NeobotStore) -> Result<Vec<ReviewItem>, NtBotErro
     store.list_pending_reviews()
 }
 
-/// ⭐ 裁决一条待批决策（版本绑定，fail-closed）。
+/// 裁决一条待批决策（版本绑定，fail-closed）。
 ///
 /// 流程：载入 item → 重建 `Panel`（从落库的候选 + 版本）→ 用 `validate_answer`
 /// 校验 → 接受则记 approved + 选项；过期/选项不存在则记终态（expired/rejected）
-/// 且**不**接受选择。⛔ 重复裁决被拒（决策是终态）。
+/// 且**不**接受选择。重复裁决被拒（决策是终态）。
 pub fn decide_review(
     store: &NeobotStore,
     review_id: &str,
@@ -152,7 +152,7 @@ pub fn decide_review(
             ReviewDecision::Accepted
         }
         AnswerOutcome::Rejected(Reject::Stale { current, answered }) => {
-            // 过期 ⇒ 记 expired（终态），⛔ 不接受选择。
+            // 过期 ⇒ 记 expired（终态），不接受选择。
             store.decide_review(
                 review_id,
                 STATE_EXPIRED,
@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(got.answer_option.as_deref(), Some("opt-a"));
     }
 
-    /// ⭐ **核心判据**：版本对不上 ⇒ 过期拒，⛔ 绝不静默接受。
+    /// **核心判据**：版本对不上 ⇒ 过期拒，绝不静默接受。
     #[test]
     fn stale_version_is_rejected_and_marked_expired() {
         let s = store();
@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(d, ReviewDecision::NoSuchOption);
     }
 
-    /// ⭐ 变异钉子：去掉版本比对（恒接受）⇒ 本测试必须红。
+    /// 变异钉子：去掉版本比对（恒接受）⇒ 本测试必须红。
     #[test]
     fn version_binding_is_load_bearing() {
         let s = store();

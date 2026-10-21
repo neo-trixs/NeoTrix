@@ -12,7 +12,7 @@
 #   This gate is the automatable half of that lesson: it re-detects the whole
 #   class of problem, so the next agent does not have to remember to look.
 #
-# ⛔ READ-ONLY BY CONSTRUCTION (R-EXIST-2 / R-SCAN-4):
+# READ-ONLY BY CONSTRUCTION (R-EXIST-2 / R-SCAN-4):
 #   The only git plumbing used is `git ls-files` (read-only). There is no
 #   `add`, no `clean`, no `-C`, no redirection into the repo, no `rm`.
 #   If you ever add a mutating command to this file you break the rule that

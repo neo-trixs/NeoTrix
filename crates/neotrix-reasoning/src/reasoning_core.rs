@@ -2,7 +2,7 @@
 //!
 //! 提供 KB/经验 → Kernel context 自动注入的 ContextBuilder。
 //!
-//! ⚠️ **更正（原第 3 行称"消除 4 处 ReasoningTrace 重复定义"—— 事实不符）**
+//! **更正（原第 3 行称"消除 4 处 ReasoningTrace 重复定义"—— 事实不符）**
 //! 本 crate 的 `ReasoningTrace` 统一类型**从未被主代码采纳**，4 处同名定义一直并存。
 //! 2026-09-28 逐字段核对后确认**不可统一**，理由：
 //! - `l2 crawl/circuits_types.rs` 那份有 `steps: usize`（**计数**），

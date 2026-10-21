@@ -197,7 +197,7 @@ impl Crew {
 
         for task in tasks {
             let eligible = self.eligible_agents(task);
-            // ⚠️ 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
+            // 2026-10-02 修正（**真实缺陷**，由 177 个从未运行的测试抓出）：
             // 原实现对**每个 task × 每个合格 agent**各 spawn 一次
             // ⇒ 结果数 = 任务数 × 合格 agent 数（实测 2 × 3 = 6）
             // ⇒ 工作量 O(|tasks| × |agents|)，且同一任务被重复执行、返回重复结果。
@@ -207,7 +207,7 @@ impl Crew {
             // 并发单位是**任务**，每个任务应产出**一个**结果。
             //
             // 修法：每个任务只选**一个** agent 执行。
-            // ⛔ 选择策略暂用「合格者中第一个」（按注册序，**确定性**）——
+            // 选择策略暂用「合格者中第一个」（按注册序，**确定性**）——
             //    「最优 agent 选择」需要 coordinator 的 `TaskRouter`（其
             //    `find_best_agent` 目前是私有的），属跨模块设计，不在此臆造。
             // ⚛ 先克隆再取：`eligible.first()` 会借用自临时 `eligible`，
@@ -258,7 +258,7 @@ impl Crew {
 
             // Manager aggregates worker results (uses first-valid by default)
             //
-            // ⚠️ 2026-10-02 修正（E0382，且是**真逻辑 bug** 不只是编译错）：
+            // 2026-10-02 修正（E0382，且是**真逻辑 bug** 不只是编译错）：
             // 原写法在两个分支里各调用一次 `worker_results.into_iter()`，
             // 第一次就**消耗**了它 ⇒ `else if` 分支根本不可达。
             // 而本函数意图是「优先取首个 success，否则退回首个结果」，
@@ -362,7 +362,7 @@ mod tests {
         assert!(results.iter().all(|r| r.success));
     }
 
-    /// ✅ 2026-10-02 已修复（`execute_parallel` 的任务×agent 爆炸，详见该函数注释）。
+    /// 2026-10-02 已修复（`execute_parallel` 的任务×agent 爆炸，详见该函数注释）。
     ///
     /// 当时症状是「期望 2 个结果、实得 6」：`sample_tasks()` 只有 2 个任务，
     /// 而 `execute_parallel` 对**每个 task × 每个合格 agent**各 spawn 一次

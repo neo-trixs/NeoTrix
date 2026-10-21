@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn base_timeouts_match_upstream() {
-        // ★ 变异探针：改任一值即红
+        // 变异探针：改任一值即红
         assert_eq!(base_timeout_ms(HandlerKind::Command), 600_000);
         assert_eq!(base_timeout_ms(HandlerKind::Http), 600_000);
         assert_eq!(base_timeout_ms(HandlerKind::McpTool), 600_000);
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn interpolate_tool_input_substitutes_and_fails_closed() {
-        // ★ 变异探针：lookup 无值改空串（fail-closed 摘除）⇒ 本测与 core
+        // 变异探针：lookup 无值改空串（fail-closed 摘除）⇒ 本测与 core
         //   `mcp_tool_input_substitution_reaches_args_and_fails_closed` 同红。
         let lookup = |k: &str| match k {
             "goal" => Some("do X".to_string()),
@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn trust_gate_table() {
-        // ★ 信任前零执行：settings/skill/subagent frontmatter 一律 false
+        // 信任前零执行：settings/skill/subagent frontmatter 一律 false
         assert!(!may_run_untrusted(HookSource::SettingsFile));
         assert!(!may_run_untrusted(HookSource::SkillFrontmatter));
         assert!(!may_run_untrusted(HookSource::SubagentFrontmatter));
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn wired_events_pin_v2_six() {
-        // ★ 变异探针：摘/换任一接线名单即红（27 留表判据的另一半——
+        // 变异探针：摘/换任一接线名单即红（27 留表判据的另一半——
         // 未接线事件配 handler 时 `hook_config_notes` 依本表打注记）。
         let w = wired_events();
         assert_eq!(w.len(), 6, "v2 接线面＝6（33−27）");
@@ -399,7 +399,7 @@ mod tests {
 
     #[test]
     fn tool_context_only_pre_and_post() {
-        // ★ 变异探针：把 Stop/PostToolUseFailure 等混入即红（`if` 仅两者上求值）。
+        // 变异探针：把 Stop/PostToolUseFailure 等混入即红（`if` 仅两者上求值）。
         assert!(event_has_tool_context(HookEvent::PreToolUse));
         assert!(event_has_tool_context(HookEvent::PostToolUse));
         for e in [
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn fire_verdict_strings_pinned() {
-        // ★ 变异探针：改任一串即红（记账行呈现稳定）。
+        // 变异探针：改任一串即红（记账行呈现稳定）。
         assert_eq!(FireVerdict::Allow.as_str(), "allow");
         assert_eq!(FireVerdict::Deny.as_str(), "deny");
         assert_eq!(FireVerdict::Silent.as_str(), "silent");

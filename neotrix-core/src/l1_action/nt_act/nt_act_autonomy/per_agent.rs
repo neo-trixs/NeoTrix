@@ -472,12 +472,12 @@ impl Reflector for ReflectorAgent {
 #[derive(Debug, Clone)]
 pub struct PerConfig {
     pub max_iterations: usize,
-    /// ✅ **已接线**（2026-10-12 复核撤标）：`per_agent.rs:558` 的**生产**代码在读它
+    /// **已接线**（2026-10-12 复核撤标）：`per_agent.rs:558` 的**生产**代码在读它
     ///    —— `final_score >= self.config.min_score_to_converge`，且该 struct 的
     ///    `config` 字段类型就是 `PerConfig`（:515 `pub config: PerConfig`）。
     pub min_score_to_converge: f64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub require_all_steps: bool,
 }
 

@@ -113,7 +113,7 @@ enum Commands {
         auto_edit: bool,
         #[arg(long, help = "Alias for --approval-mode full-auto")]
         full_auto: bool,
-        /// ⚠️ **`--yolo` 与 `--full-auto` 字面等价**，两者都是「无审批」。
+        /// **`--yolo` 与 `--full-auto` 字面等价**，两者都是「无审批」。
         ///
         /// 之所以把这句话写进 help：`codex` 的 `--yolo` = 无沙箱无审批，
         /// 而 `opencode` 的 `--yolo` 是**隐藏别名**，实际语义是
@@ -389,7 +389,7 @@ enum WebCommands {
     /// 早已存在于 `l1_action::nt_io::universal_browser`，
     /// 但此前**没有任何 CLI 或 example 能触达它** ⇒ 能力等于不存在。
     ///
-    /// ⚠️ **凭据边界（重要）**：
+    /// **凭据边界（重要）**：
     /// · 本命令**只发匿名请求** —— 不读 Chrome、不导 cookie、不碰本机凭据。
     /// · 因此需要登录的站点（飞书 / Google / Meta 等）**只会拿到登录墙**。
     /// · `BrowserResult.cookies` 是**响应带来的**，不是本机的；打印时
@@ -542,7 +542,7 @@ enum WalletCommands {
 ///
 /// ## 为什么必须是纯函数
 /// 这是**安全边界**（决定「要不要问一句」）。
-/// ⛔ 若它内联在 I/O 代码里，就**无法写测试** ⇒ 边界改了没人知道
+/// 若它内联在 I/O 代码里，就**无法写测试** ⇒ 边界改了没人知道
 /// ——这与本会话修掉的「`--yolo` 全程没人断言」是同一种病。
 /// ⇒ 判据在此单点，I/O 只负责「拿到输入后调用它」。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -638,7 +638,7 @@ fn print_profile_notice(notice: &str, loosens: bool) {
 
 /// **审批模式解码**（2026-10-06）—— 抽成独立函数以便**被测试覆盖**。
 ///
-/// ⛔ 之前这段逻辑**内联在 `main()` 里**，因此**无法写测试**
+/// 之前这段逻辑**内联在 `main()` 里**，因此**无法写测试**
 /// ⇒ 这本身就是「声明了但不可验证」的一种形态：
 /// flag 存在、能解析、能编译，但**没有任何机制能证明它真的改了全局态**。
 /// （子代理实证：`codex` / `claude-code` / `opencode` **三家都没做**这种
@@ -696,7 +696,7 @@ fn resolve_approval_mode(
 
 /// `profile` 子命令的执行体（I/O 层）。
 ///
-/// ⛔ 这里**不含任何安全判据** —— 全部在 [`authorize_profile_use`] 里。
+/// 这里**不含任何安全判据** —— 全部在 [`authorize_profile_use`] 里。
 /// 本函数只做：取计划 → 问判据 → 按裁决行动。
 fn run_profile_command(command: &ProfileCommands) -> Result<(), String> {
     use neotrix::l6_meta::nt_permission_profiles as pp;
@@ -796,7 +796,7 @@ fn run_profile_command(command: &ProfileCommands) -> Result<(), String> {
                     let mut line = String::new();
                     std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
                     let ans = line.trim().to_ascii_lowercase();
-                    // ⛔ 默认 N：空回车 = 拒绝（不放行 ⇒ 静默降级只朝严格方向）
+                    // 默认 N：空回车 = 拒绝（不放行 ⇒ 静默降级只朝严格方向）
                     if ans != "y" && ans != "yes" {
                         return Err(format!("已取消（未输入 y）。档位仍为 '{}'", pp::active_profile_name()));
                     }
@@ -1005,11 +1005,11 @@ fn main() {
                     .set_max_budget_usd(*limit);
             }
             // 审批模式解码（抽成 `resolve_approval_mode` 以便被测试覆盖 —— 见其文档）
-            // ⚠️ 局部名不能也叫 `approval_mode`（会遮住同名的 flag 绑定）
+            // 局部名不能也叫 `approval_mode`（会遮住同名的 flag 绑定）
             let approval_mode_flag = approval_mode.clone();
             let approval_mode = match resolve_approval_mode(
                 approval_mode_flag.as_deref(),
-                // ⚠️ 解构自 `&Cli` ⇒ 这些是 `&bool`，必须解引用
+                // 解构自 `&Cli` ⇒ 这些是 `&bool`，必须解引用
                 *suggest,
                 *auto_edit,
                 *full_auto,
@@ -1096,7 +1096,7 @@ fn main() {
         Some(Commands::Login { url, json }) => run_login(url, *json),
         Some(Commands::Proxy { args }) => {
             let cmd_str = args.join(" ");
-            // ⛔ 原为 `.expect("tokio")`：`Runtime::new()` 会因 OS 线程创建失败而失败，
+            // 原为 `.expect("tokio")`：`Runtime::new()` 会因 OS 线程创建失败而失败，
             // 裸 panic 只打印 `"tokio"`（信息量为零）。
             // ⇒ CLI 入口应给**可读错误**并走既有退出路径，而不是 panic。
             match tokio::runtime::Runtime::new() {
@@ -1538,7 +1538,7 @@ mod profile_use_authorization_tests {
     //! **安全边界的反向锁** —— `profile use` 的授权裁决。
     //!
     //! 【为什么必须有】这是决定「要不要问一句 / 允不允许静默执行」的判据。
-    //! ⛔ 它一旦被改松，**后果是审批严格度被静默放宽**，
+    //! 它一旦被改松，**后果是审批严格度被静默放宽**，
     //! 且**没有任何测试会红**（编译器不管、运行时无日志）。
     //! ⇒ 这类判据必须逐格锁住，否则等于没写。
     //!
@@ -1561,7 +1561,7 @@ mod profile_use_authorization_tests {
             resulting_mode: resulting,
             notice: resulting.map(|m| format!("切过去会变成 {m:?}")),
         }
-        // ⚠️ 字段是 `pub` ⇒ 构造器测试**绕过了 plan_profile_switch**。
+        // 字段是 `pub` ⇒ 构造器测试**绕过了 plan_profile_switch**。
         // 这不是缺陷：`ProfileSwitchPlan` 是纯数据（DTO），
         // 而**真正的裁决**在 `authorize_profile_use`，此处正是要独立测它。
     }

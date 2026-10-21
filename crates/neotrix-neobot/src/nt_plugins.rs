@@ -26,7 +26,7 @@
 //! | 「Missing coverage is **unknown, not absence**」 | [`PluginContract::audit`] 把「未声明 schema / 未声明权威」报成缺口而非默认值 |
 //! | 「彻底删除与零包袱」 | 新字段全部 `#[serde(default)]`，老 manifest 零改动可用，**不引入兼容层** |
 //!
-//! ⛔ 授权边界：DSH 为 MIT 仓，本处**只取协议条款的设计形状**，未取逐字代码。
+//! 授权边界：DSH 为 MIT 仓，本处**只取协议条款的设计形状**，未取逐字代码。
 //! 4 个无许可仓（`openbot`/`OpenGhost`/`douchat`/`dshfind`）本轮未取逐字代码。
 
 use std::io::Write;
@@ -51,7 +51,7 @@ pub const PLUGIN_SCHEMA_VERSION: u32 = 1;
 /// | [`ProcessAuthority::ControlledReplay`] | 受控执行：在受控环境跑目标 | 构建 / 测试 / 沙箱执行 |
 /// | [`ProcessAuthority::ExternalService`] | 外部边界：触达真实外部服务 | 网络查询 / 外部 API |
 ///
-/// ⛔ **未声明不等于弱**：它是「我们不知道」——与本仓
+/// **未声明不等于弱**：它是「我们不知道」——与本仓
 /// `crates/nt-core-capability-tree/src/epistemic.rs` 的 `Epistemic::LowerBound`
 /// 「未解析 ≠ 精确下界」是同一条纪律，也与 DSH「推导失败直接返回 null，严禁猜测」一致。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -432,7 +432,7 @@ pub fn init(data_dir: &Path) -> Result<(), NtBotError> {
     // SafeMode（F1 隔离启动，2026-10-16）：`NEOBOT_SAFE_MODE=1` 时不读目录、
     // 不注册（注册表保持空 ⇒ 插件调用自然“查无此插件”，无需第二道门；
     // 文件原样不动 —— 隔离启动不是隔离动作，不搬文件）。
-    // ⛔ 只清零读取，不清空注册表：SafeMode 是启动时环境（进程级），
+    // 只清零读取，不清空注册表：SafeMode 是启动时环境（进程级），
     // 中途开关不被支持（与 `NEOBOT_POLICY` 同律）；清空会误伤同进程早先的
     // 正常装载（测试并行即炸），保持“没读过”就是最诚实的空。
     if is_safe_mode() {
@@ -700,7 +700,7 @@ pub fn init_and_audit(data_dir: &Path) -> Result<Vec<String>, NtBotError> {
 // ===========================================================================
 // 插件热禁用 patch 层（dsh-market `cordis.patch.yml` 熔炼，2026-10-13）
 // 判据：官方 patch 层、HMR 免重启、畸形永不写坏、重启按钮 systemd 精确谓词。
-// ⛔ 许可：dsh-market 为 MIT，本处只取机制形状，未取逐字代码。
+// 许可：dsh-market 为 MIT，本处只取机制形状，未取逐字代码。
 // 调度接线（execute_tool 改 `lookup_enabled`）不在本项，记 P0-A2
 // （`nt_agent.rs` 他窗脏，待归属确认后立项）。
 // ===========================================================================
@@ -802,7 +802,7 @@ pub fn plan_recovery(blamed: &[String], available: &[String]) -> (Vec<String>, V
 
 /// 校验器**认识**的 JSON Schema 关键词闭合集。
 ///
-/// ⛔ 认识 ≠ 强制。约束类关键词（`type`/`required`/`properties`/
+/// 认识 ≠ 强制。约束类关键词（`type`/`required`/`properties`/
 /// `additionalProperties`/`items`）在 [`check_value`] 里**真的会拦**；
 /// `description` 是纯元数据，不构成约束，忽略它不是缺口。
 /// 集外关键词（`minLength`/`pattern`/`enum`/`oneOf`…）**不强制** ——
@@ -938,7 +938,7 @@ pub fn check_args(manifest: &PluginManifest, args: &serde_json::Value) -> Result
 
 /// 递归收集 schema 里**校验器不认识**的关键词（用于 `schema_partially_enforced`）。
 ///
-/// ⚠️ `properties` 的 key 是**属性名**，不是 schema 关键词 ⇒ 不收集。
+/// `properties` 的 key 是**属性名**，不是 schema 关键词 ⇒ 不收集。
 /// 但 `properties` 的 value 是**属性定义** ⇒ 递归进去找 `minLength`/`pattern` 等。
 fn collect_unrecognized(schema: &serde_json::Value, out: &mut Vec<String>) {
     if let serde_json::Value::Object(map) = schema {
@@ -1020,7 +1020,7 @@ pub fn audit_registered() -> (usize, Vec<String>) {
 /// - stdin 以 JSON 字节序列化的 `call.args`；
 /// - 输出 stdout UTF-8 原样返回；stderr 非空则以 `Err` 保持安全。
 ///
-/// ⛔ 不直接返回 `ToolOutcome`, 调用方转成. 执RUNTIME 不采纳。
+/// 不直接返回 `ToolOutcome`, 调用方转成. 执RUNTIME 不采纳。
 pub fn invoke(manifest: &PluginManifest, args: &serde_json::Value, cwd: &Path) -> Result<String, NtBotError> {
     // 声明了入参契约 ⇒ **在起子进程之前**拦掉非法入参（fail-closed）。
     // 未声明则跳过（「没有契约」≠「契约为空」, 缺口由 audit 报）。
@@ -1489,7 +1489,7 @@ mod tests {
             ..Default::default()
         };
         let tmp = crate::nt_testutil::temp_dir("nt_plugins_spawn_ok");
-        // ⚠️ `invoke` 会 `current_dir(cwd)` ⇒ 目录必须先建, 否则 spawn 报 ENOENT
+        // `invoke` 会 `current_dir(cwd)` ⇒ 目录必须先建, 否则 spawn 报 ENOENT
         //    （那是 cwd 缺失, 不是校验问题 —— 与被拒用例区分不开就白测了）。
         std::fs::create_dir_all(&tmp).expect("mkdir cwd");
         let out = invoke(&m, &serde_json::json!({"path": "/tmp/x"}), &tmp).expect("应放行");

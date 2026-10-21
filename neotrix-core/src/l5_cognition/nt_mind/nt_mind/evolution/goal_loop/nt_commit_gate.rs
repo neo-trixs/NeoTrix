@@ -21,7 +21,7 @@
 //!
 //! # 不做什么
 //!
-//! ⛔ 不引入 `unsafe`；⛔ 生产路径无 `unwrap`/`expect`/`panic!`；⛔ 不做 I/O ——
+//! 不引入 `unsafe`；生产路径无 `unwrap`/`expect`/`panic!`；不做 I/O ——
 //! 落盘由既有 `GoalTracker::save` 负责，本模块只产出可序列化的收据。
 
 #![forbid(unsafe_code)]
@@ -45,7 +45,7 @@ pub struct CommitPolicy {
     pub reject_below: f64,
     /// 能力向量求和的容许下降量（换复杂度时的容差，见 D-16）。
     pub max_capability_drop: f64,
-    /// ⛔ **双输绝不接受**：能力总量与评分**同时**下降 ⇒ 无论幅度多小都判退。
+    /// **双输绝不接受**：能力总量与评分**同时**下降 ⇒ 无论幅度多小都判退。
     ///
     /// D-16 最短描述公理：任何「压缩/蒸馏/遗忘/裁剪」改动必须**同时**
     /// 压低 complexity 与 accuracy 才判不合格；只掉一项可以由另一项的收益担保，
@@ -321,7 +321,7 @@ impl CommitGate {
     /// 在**多写者**下不会静默覆盖：谁读到旧头、算完再提交，中间若已被别人推进，
     /// 这次提交**失败**而不是悄悄踩掉别人的结果。
     ///
-    /// ⛔ [`CommitGate::commit`] **不用** `score_before` 当基准（原因见该函数注释）；
+    /// [`CommitGate::commit`] **不用** `score_before` 当基准（原因见该函数注释）；
     ///   本方法是给真正的多写者调用方（后台自愈 vs 目标循环）准备的。
     pub fn advance_head(&mut self, next: f64, expected: f64) -> Result<f64, CommitError> {
         if (self.head - expected).abs() > EPS {
@@ -473,7 +473,7 @@ impl CommitGate {
 
         // ① CAS 头先行。判退/存疑不推头 —— 回滚了就不该让头前进。
         //
-        // ⛔ CAS 基准取**门自己的头**，不是 `score_before`。大脑是全局共享可变状态
+        // CAS 基准取**门自己的头**，不是 `score_before`。大脑是全局共享可变状态
         //   （后台自愈、其它目标循环都能改它），外部改写会让 `score_before` 失去
         //   「我读到的那个头」的含义 —— 拿它当基准会让门**永久卡死**（每轮都 HeadMoved
         //   ⇒ 每轮都回滚 ⇒ 提交步静默失效）。宁可放弃这条伪保护，也不换一条楔死循环的路。

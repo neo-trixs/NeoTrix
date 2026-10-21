@@ -43,11 +43,11 @@
 // 1. **臂中立（arm-neutral）** —— 评分器**不允许知道**当前跑的是哪个臂。
 //    抄 `Aegis/tests/helpers/score_agentic_benchmark_outcome.py:28-62`：
 //    契约字段固定，7 种 **veto（否决）而非打分**。
-//    ⛔ 否则「装了方法包 vs 基线」就是自证。
+//    否则「装了方法包 vs 基线」就是自证。
 //
 // 2. **噪声地板（noise floor）** —— 差值必须**超过**实测噪声才叫改进。
 //    抄 `Soup/benchmarks/gate-836`：13 次逐字节相同配置跑出 2.43× 差异。
-//    ⛔ 没有地板的 A/B 是在测噪声。
+//    没有地板的 A/B 是在测噪声。
 //
 // 3. **正负都提交** —— 变好推进、变差 `reset`，**两种都进账**。
 //    抄 `autoresearch`（MIT）。诚实的负面结果不是尴尬，是信号。
@@ -56,7 +56,7 @@
 //    **「哪个结果会削弱这个假设」**，说不出就不许记为结论。
 //    抄 `EVOLUTION-ROADMAP-2026-09-28 §0.2` 的预注册四问。
 //
-// # ⛔ 本模块**故意不做**的事
+// # 本模块**故意不做**的事
 //
 // - **不调 LLM**。判官在本层是**确定性**的（`nt_verify_oracle` 已有）。
 //   LLM 判官属于「能力评测」层（`nt_mind_eval_harness` 的 `JudgeSpec`），
@@ -124,7 +124,7 @@ pub mod nt_evolution_eval {
 
         fn compute_digest(&self) -> String {
             // 轻量 FNV-1a：够用的抗碰撞，且不引依赖。
-            // ⛔ 这**不是**密码学哈希。用途是「同一次运行内的一致性」与
+            // 这**不是**密码学哈希。用途是「同一次运行内的一致性」与
             //   「变了没有」的快速比对，不是防篡改。要抗篡改走 git 签名。
             let mut h: u64 = 0xcbf2_9ce4_8422_2325;
             let mut feed = |s: &str| {
@@ -174,7 +174,7 @@ pub mod nt_evolution_eval {
 
     /// 一个臂（被比较的方案之一）。
     ///
-    /// ⚠️ **只允许两种**：`baseline` 与 `candidate`。
+    /// **只允许两种**：`baseline` 与 `candidate`。
     /// 这不是限制，是**防作弊**：`Aegis` 的臂中立评分器之所以可能，
     /// 是因为臂只有两个且对称。允许 N 个命名臂 = 允许「挑一个赢的报上去」。
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,7 +208,7 @@ pub mod nt_evolution_eval {
         pub arm: Arm,
         /// 被测物**自己声称**的终局（可选，来自它的协议字段）。
         ///
-        /// ⛔ **永不用于判定**，只用于「自述 vs 真相」的偏差统计。
+        /// **永不用于判定**，只用于「自述 vs 真相」的偏差统计。
         pub agent_claimed: Option<String>,
         /// 确定性判定是否通过。
         pub passed: bool,
@@ -236,7 +236,7 @@ pub mod nt_evolution_eval {
 
         /// 构造一个**失败**的结果，并记下原因。
         ///
-        /// ⚠️ 之所以提供它：`pass()` 这个名字在测试里很容易被误当成
+        /// 之所以提供它：`pass()` 这个名字在测试里很容易被误当成
         /// 「造一条 case」，于是想造失败时写了 `pass()` 却得到 `passed: true`。
         /// 本轮实测踩过一次（判决给出 `delta=+0.0000` 而测试断言应接受），
         /// 根因正是这个歧义。⇒ 失败的构造必须有一个**不含 "pass" 字样**的名字。
@@ -266,7 +266,7 @@ pub mod nt_evolution_eval {
     ///
     /// **纯函数**：同一输入永远同一输出 ⇔ **可复现**。
     ///
-    /// ⛔ 不做「部分给分」。`required` 全在才算过，`forbidden` 命中一个
+    /// 不做「部分给分」。`required` 全在才算过，`forbidden` 命中一个
     /// 就**否决**。理由同「不做加权求和」：部分给分会让 veto 变得可购买。
     pub fn judge_case(spec: &CaseSpec, output: &str) -> (bool, Vec<String>, Vec<String>) {
         let missing_required: Vec<String> = spec
@@ -308,7 +308,7 @@ pub mod nt_evolution_eval {
 
     /// 由同一臂的多次运行结果估算噪声地板。
     ///
-    /// ⛔ `n < 2` 返回 `None` —— 单次运行**无法**估计噪声。
+    /// `n < 2` 返回 `None` —— 单次运行**无法**估计噪声。
     /// 这正是 `cline` 的教训：它有完整的 pass@k / pass^k 框架，
     /// 但 CI 被 `removed`、smoke `disabled` —— **框架在，数据不在**。
     pub fn estimate_noise_floor(pass_rates: &[f64]) -> Option<NoiseFloor> {
@@ -348,7 +348,7 @@ pub mod nt_evolution_eval {
     /// 保守倍数。硬编码倍数只回答「这个 delta 能否超过地板」，
     /// **不回答「我采这么多次够不够检出它」**。
     ///
-    /// ⛔ 真实后果：当前 bin 的 `repeats` 同样是随手填的，
+    /// 真实后果：当前 bin 的 `repeats` 同样是随手填的，
     /// 于是「跑了 2 次」与「跑了 200 次」在判决里**完全等价** ——
     /// 采样预算对结论没有任何影响。这正是「花了力气但不改变结论」。
     ///
@@ -404,7 +404,7 @@ pub mod nt_evolution_eval {
         /// 配对显著性（McNemar 精确检验双侧 p 值）。
         ///
         /// `None` = 两臂无不一致对（配对完全一致 ⇒ 无从判断，**不是「有效」**）。
-        /// ⛔ 落盘用 `#[serde(default)]`：旧账本没有这个字段，读出来是 `None`
+        /// 落盘用 `#[serde(default)]`：旧账本没有这个字段，读出来是 `None`
         /// 而不是崩掉（账本是 append-only 的历史，不能因加字段而不可读）。
         #[serde(default)]
         pub paired_p_value: Option<f64>,
@@ -433,7 +433,7 @@ pub mod nt_evolution_eval {
         /// 配对证据**反向**：两臂跑的是同一批 case，逐 case 配对检验显示
         /// 回退数显著多于新增通过数 ⇒ 聚合通过率的上升**不是**真实改进。
         ///
-        /// ⚠️ 与 [`Self::DeterministicRegression`] 的区别：后者只要有**一个**
+        /// 与 [`Self::DeterministicRegression`] 的区别：后者只要有**一个**
         /// case 回退就否决（非补偿）；本项只在配对检验**统计上反对**该主张
         /// 时才触发。二者叠加，不互相替代。
         PairedEvidenceContradicts,
@@ -465,7 +465,7 @@ pub mod nt_evolution_eval {
         pub hypothesis: String,
         /// **会削弱这个假设的那个结果** —— 必填。
         ///
-        /// ⛔ 填不出这一栏 ⇒ [`Veto::NoFalsifier`] ⇒ 判决拒绝。
+        /// 填不出这一栏 ⇒ [`Veto::NoFalsifier`] ⇒ 判决拒绝。
         /// 这是「说得出怎么被推翻」与「只是觉得变好了」的唯一区别。
         pub falsifier: String,
         /// 目标 commit（可追溯到具体代码）。
@@ -509,7 +509,7 @@ pub mod nt_evolution_eval {
     /// 不同 ⇒ [`Veto::EnvironmentMismatch`]（结论不可比，先查环境）。
     ///
     /// **参数 `floor`**：噪声地板。`None` ⇒ [`Veto::InsufficientEvidence`]
-    /// —— ⛔ **没有地板就不许判「改进」**。这是本模块最重要的一条拒绝。
+    /// —— **没有地板就不许判「改进」**。这是本模块最重要的一条拒绝。
     #[allow(clippy::too_many_arguments)]
     pub fn judge_ab(
         prereg: &Preregistration,
@@ -559,7 +559,7 @@ pub mod nt_evolution_eval {
 
         // 4b) 配对显著性 —— 聚合通过率丢掉了配对结构，这里把它捡回来。
         //     只在**统计上反对**该主张时否决（b 显著多于 c）：
-        //     ⛔ 不用「未达显著就否决」，否则小样本下连真实大幅提升都会被拒，
+        //     不用「未达显著就否决」，否则小样本下连真实大幅提升都会被拒，
         //     而采样充分性是**另一件事**（见 `paired_evidence_requirement`）。
         let (discord_b, discord_c) = paired_discordance(baseline, candidate);
         let paired_p_value = if discord_b + discord_c == 0 {
@@ -661,7 +661,7 @@ pub mod nt_evolution_eval {
     /// 的噪声地板。这个地板回答的是「差值能否超过噪声」，**不回答**
     /// 「这个差值是不是采样运气」。
     ///
-    /// ⛔ 本模块自己记录了这个洞（原 §`estimate_required_repeats`）：
+    /// 本模块自己记录了这个洞（原 §`estimate_required_repeats`）：
     /// 「跑了 2 次」与「跑了 200 次」在判决里**完全等价**。
     ///
     /// 根因：两臂跑的是同一批 case ⇒ 数据**天然配对**，配对检验的功效远高于
@@ -681,7 +681,7 @@ pub mod nt_evolution_eval {
             baseline.iter().map(|o| (o.case_id.as_str(), o)).collect();
         let (mut b, mut c) = (0usize, 0usize);
         for cand in candidate {
-            // ⛔ 未配对的 case **不计入**：它的信息只有单臂的，混进来会造出
+            // 未配对的 case **不计入**：它的信息只有单臂的，混进来会造出
             // 一个不存在的「配对」。
             if let Some(base) = base_map.get(cand.case_id.as_str()) {
                 match (base.passed, cand.passed) {
@@ -702,7 +702,7 @@ pub mod nt_evolution_eval {
     ///
     /// 依据 `Joe-rq/ReJev` `src/train/compare.py:23-33`（逐字同式）。
     ///
-    /// ⛔ **`b + c == 0` 返回 `1.0` 而非 NaN**：两臂在配对上完全一致时
+    /// **`b + c == 0` 返回 `1.0` 而非 NaN**：两臂在配对上完全一致时
     /// 没有不一致对，任何检验都无从判断 —— 那是「证据不足」，不是「有效」。
     pub fn mcnemar_exact(b: usize, c: usize) -> f64 {
         let n = b + c;
@@ -724,7 +724,7 @@ pub mod nt_evolution_eval {
 
     /// 配对证据的充分性 —— [`estimate_required_repeats`] 的第一个调用方。
     ///
-    /// ⛔ **本函数不参与 `judge_ab` 的判决**，它是给调用方（bin / 人）用的
+    /// **本函数不参与 `judge_ab` 的判决**，它是给调用方（bin / 人）用的
     /// 独立闸门。理由：把「采样量不足」硬编进 accept 路径会与既有的
     /// `good_floor()` 小样本用例冲突，而**正确的做法是让调用方自己看到**
     /// 「你这次采了 n 次、这次结论需要 n' 次」——而不是被静默改判。
@@ -816,7 +816,7 @@ pub mod nt_evolution_eval {
 
     /// 一次 A/B 的完整账本条目。
     ///
-    /// ⛔ **只追加，永不改写**。依据 `autoresearch`（MIT）：
+    /// **只追加，永不改写**。依据 `autoresearch`（MIT）：
     /// 诚实的负面结果进仓 *"is a good signal, not an embarrassment"*。
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     pub struct LedgerEntry {
@@ -840,7 +840,7 @@ pub mod nt_evolution_eval {
             Self::default()
         }
 
-        /// 追加一条。⛔ 无 `update` / `remove` —— 那是刻意的。
+        /// 追加一条。无 `update` / `remove` —— 那是刻意的。
         pub fn append(&mut self, entry: LedgerEntry) {
             self.entries.push(entry);
         }
@@ -859,7 +859,7 @@ pub mod nt_evolution_eval {
 
         /// 按 subject 聚合：被接受 / 被拒绝 各多少次。
         ///
-        /// ⛔ **负结果必须在报告里可见** —— 只报 `accepted` 的账本是日志，不是测量。
+        /// **负结果必须在报告里可见** —— 只报 `accepted` 的账本是日志，不是测量。
         pub fn tally(&self) -> BTreeMap<String, (usize, usize)> {
             let mut out: BTreeMap<String, (usize, usize)> = BTreeMap::new();
             for e in &self.entries {

@@ -212,7 +212,7 @@ fn cmd_forget() {
     let report = match kb.run_forgetting_cycle() {
         Ok(r) => r,
         Err(e) => {
-            // ⛔ 失败必须**响**地退出: 周期任务静默失败 = 「archiving 已停但
+            // 失败必须**响**地退出: 周期任务静默失败 = 「archiving 已停但
             // /health 一直答 healthy」(canmi np65b 记的正是这个形状)。
             eprintln!("{} 遗忘周期失败: {}", err("✗"), e);
             std::process::exit(1);
@@ -244,7 +244,7 @@ fn cmd_forget() {
     );
 
     // 留存审计（2026-10-12）：把「声明」变成「可核验的数字」。
-    // ⛔ 默认**只报不删**：experience 命名空间实测 1.9 万行，其 updated_at 语义是
+    // 默认**只报不删**：experience 命名空间实测 1.9 万行，其 updated_at 语义是
     //   「这条经验最近一次被写入」，不是「它描述的事件何时发生」⇒ 按墙钟删可能
     //   删掉仍然有效的经验。删除须显式 `NT_RETENTION_PURGE=1`。
     let report = match kb.retention_report() {
@@ -284,7 +284,7 @@ fn cmd_status() {
     // 用 fast 健康检查 (schema 校验, 毫秒级); db_healthy 的 PRAGMA integrity_check
     // 对大型库 (28 万边) 全表校验耗时数秒~数十秒, 不适合 status 查询路径。
     let healthy = db_healthy_fast(&kb);
-    // ⚠️ 2026-10-05 迁移到 nt_term_viz::panel。
+    // 2026-10-05 迁移到 nt_term_viz::panel。
     //
     // 首版缺陷（实测可见宽）：
     //   │ KB   ✓ 健康  knowledge.db      w=28
@@ -295,7 +295,7 @@ fn cmd_status() {
     //   且两串横线与任何内容行都无契约。
     // ⇒ 这是本次迁移的一批里最直观的一处：框都不是矩形。
     //
-    // ⛔ 备份目录路径长度**不可预知** ⇒ 内容宽必须等全部行齐了才算得出，
+    // 备份目录路径长度**不可预知** ⇒ 内容宽必须等全部行齐了才算得出，
     //   故先收集 `lines` 再 `render_panel`。
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!(

@@ -278,7 +278,7 @@ impl Matcher {
     /// 窄集分类（CC-H4）：`FileChanged`/`StopFailure` 的 matcher 只认
     /// 字母数字/`_`/`|`；`-`/空格/`,` 即走正则分支。
     ///
-    /// ★ 陷阱：`"Edit, Write"` 在此二事件下是**正则**，不是两选一；
+    /// 陷阱：`"Edit, Write"` 在此二事件下是**正则**，不是两选一；
     /// `".env"`（含点）同样进正则分支 —— 调用方须走正则引擎，不得按列表解。
     pub fn classify_narrow(pattern: &str) -> Self {
         let t = pattern.trim();
@@ -320,7 +320,7 @@ impl Matcher {
 
 /// MCP 工具名模式（CC-H4）：`mcp__<server>__*`。
 ///
-/// ★ 裸前缀永不命中：`"mcp__memory"` 是精确串（不含 `.*` 即无通配），
+/// 裸前缀永不命中：`"mcp__memory"` 是精确串（不含 `.*` 即无通配），
 /// 与任何 `mcp__memory__<tool>` 都不等 —— 必须缀 `.*` 才成集。
 pub fn mcp_tool_pattern(server: &str) -> String {
     format!("mcp__{server}__*")
@@ -335,7 +335,7 @@ pub fn mcp_plugin_tool_pattern(plugin: &str, server: &str) -> String {
 
 /// 用最小 glob 求值 MCP 模式。
 ///
-/// ⚠️ 与上游正则一处**明示分歧**：本 glob 的 `.` 是字面点，不是"任意字符"。
+/// 与上游正则一处**明示分歧**：本 glob 的 `.` 是字面点，不是"任意字符"。
 /// 上游例 `mcp__.*__write.*` 在此求值为 false —— 调用方请写 `mcp__*__write*`。
 /// （超集语义是猜测，不做；分歧如实记录在此。）
 pub fn match_mcp_tool(pattern: &str, tool_name: &str) -> bool {
@@ -631,7 +631,7 @@ pub fn dir_glob_matches(pattern: &str, path: &str, widen: bool) -> bool {
 
 /// 最小 glob：只支持 `*`（任意段，含空）＋字面。全 `*` 恒真。
 ///
-/// ⚠️ 刻意不支持 `?`/`[...]` —— 上游 `if` 例全用 `*`，超集语义是猜测。
+/// 刻意不支持 `?`/`[...]` —— 上游 `if` 例全用 `*`，超集语义是猜测。
 /// 公开以便调用方复用同一 glob 语义（判据一致性）。
 ///
 /// 上游通配表同律（W3-B2b 补齐）：尾部 `" *"`（空格＋星，且是全文唯一通配）
@@ -690,7 +690,7 @@ pub enum HookDecision {
     Deny { reason: String },
     /// 沉默：exit 0 无输出 ⇒ **无裁决**，走正常流程。
     ///
-    /// ★ 上游最硬的一条："staying silent doesn't approve it" ——
+    /// 上游最硬的一条："staying silent doesn't approve it" ——
     /// 沉默既不是批准也不是拒绝，是"本钩子没意见"。
     Silent,
 }
@@ -790,7 +790,7 @@ mod tests {
 
     #[test]
     fn event_count_is_33() {
-        // ★ 全数断言：增删变体即红（"28" 是本模块初版数错，2026-10-15 审计校准为 33）
+        // 全数断言：增删变体即红（"28" 是本模块初版数错，2026-10-15 审计校准为 33）
         let all = [
             HookEvent::SessionStart,
             HookEvent::SessionEnd,
@@ -889,7 +889,7 @@ mod tests {
 
     #[test]
     fn comma_list_is_regex_under_narrow() {
-        // ★ 同一串，事件不同走不同分支
+        // 同一串，事件不同走不同分支
         assert_eq!(
             Matcher::classify_for_event(HookEvent::PreToolUse, "Edit, Write"),
             Matcher::Exact(vec!["Edit".to_string(), "Write".to_string()])
@@ -917,7 +917,7 @@ mod tests {
 
     #[test]
     fn bare_mcp_prefix_never_matches() {
-        // ★ 精确串无通配：裸前缀与任何工具都不等
+        // 精确串无通配：裸前缀与任何工具都不等
         assert!(!match_mcp_tool(
             "mcp__memory",
             "mcp__memory__create_entities"
@@ -939,7 +939,7 @@ mod tests {
 
     #[test]
     fn dot_is_literal_in_our_glob() {
-        // ★ 与上游正则的明示分歧：`.` 是字面点
+        // 与上游正则的明示分歧：`.` 是字面点
         assert!(
             !match_mcp_tool("mcp__.*__write.*", "mcp__fs__write_file"),
             "要是按正则写 pattern，在本 glob 下不中；请写 mcp__*__write*"
@@ -955,7 +955,7 @@ mod tests {
 
     #[test]
     fn if_rejects_combinators() {
-        // ★ `if` 只持一条规则：组合符直接拒（fail-closed）
+        // `if` 只持一条规则：组合符直接拒（fail-closed）
         assert_eq!(IfRule::parse("Bash(a && b)"), None);
         assert_eq!(IfRule::parse("Bash(a || b)"), None);
         assert!(IfRule::parse("Bash(git *)").is_some(), "单条照常");
@@ -963,7 +963,7 @@ mod tests {
 
     #[test]
     fn bash_leading_assignments_stripped() {
-        // ★ 首部 VAR= 剥离后再判
+        // 首部 VAR= 剥离后再判
         let r = IfRule::parse("Bash(git *)").expect("parse");
         assert!(r.matches("Bash", "FOO=bar git push"));
         assert!(r.matches("Bash", "A=1 B=2 git status"));
@@ -972,7 +972,7 @@ mod tests {
 
     #[test]
     fn bash_compound_checked_per_subcommand() {
-        // ★ `&&` 逐段：任一段中即中
+        // `&&` 逐段：任一段中即中
         let r = IfRule::parse("Bash(git *)").expect("parse");
         assert!(r.matches("Bash", "npm test && git push"));
         assert!(!r.matches("Bash", "npm test && npm run build"));
@@ -982,7 +982,7 @@ mod tests {
 
     #[test]
     fn bash_substitution_contents_checked() {
-        // ★ `$()`/反引号内的命令同样受查
+        // `$()`/反引号内的命令同样受查
         let r = IfRule::parse("Bash(rm *)").expect("parse");
         assert!(r.matches("Bash", "echo $(rm -rf /)"));
         assert!(!r.matches("Bash", "echo $(date)"), "无子命令命中即不中");
@@ -992,7 +992,7 @@ mod tests {
 
     #[test]
     fn bash_unparsable_runs_anyway() {
-        // ★ 不可判定 ⇒ 照跑（if 是尽力过滤，硬边界归权限系）
+        // 不可判定 ⇒ 照跑（if 是尽力过滤，硬边界归权限系）
         let r = IfRule::parse("Bash(npm *)").expect("parse");
         assert!(r.matches("Bash", "npm test &&"), "尾悬操作符");
         // pattern 细于"命令名＋*"（git push * 两词）＋输入含 $() ⇒ 照跑
@@ -1013,7 +1013,7 @@ mod tests {
 
     #[test]
     fn dir_depth_allow_vs_deny() {
-        // ★ 同一形，allow 仅 cwd，deny/ask 跨深
+        // 同一形，allow 仅 cwd，deny/ask 跨深
         assert!(dir_glob_matches("src/**", "src/app.ts", false));
         assert!(!dir_glob_matches("src/**", "vendor/pkg/src/lib.js", false));
         assert!(dir_glob_matches("src/**", "vendor/pkg/src/lib.js", true));
@@ -1138,7 +1138,7 @@ mod tests {
 
     #[test]
     fn silent_is_neither_allow_nor_deny() {
-        // ★ 上游最硬的一条：沉默 ≠ 批准
+        // 上游最硬的一条：沉默 ≠ 批准
         let s = HookDecision::Silent;
         assert!(!s.blocks());
         assert_ne!(s, HookDecision::Allow);

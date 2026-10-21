@@ -2,7 +2,7 @@
 //!
 //! # 补的是什么缺口
 //!
-//! `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 第 4 行：「Budgets（轮次/任务限额）⛔ 无 ——
+//! `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 第 4 行：「Budgets（轮次/任务限额）无 ——
 //! 无限额 = 失控的账单」。**实测基线**（2026-10-12）：
 //!
 //! - `max_steps` 只管**单轮内的步数**（1..=32），且是**配置常量**，不是限额。
@@ -17,7 +17,7 @@
 //! # 出处
 //!
 //! 规格判定取自 lorca 的 budgets 语义（`ARCHITECTURE.md` Subjects：预算必须**先于**
-//! 工作判定被检查）。⛔ 未复制其实现。限额判据与本仓既有 fail-closed 纪律同型。
+//! 工作判定被检查）。未复制其实现。限额判据与本仓既有 fail-closed 纪律同型。
 
 use crate::nt_error::NtBotError;
 use crate::nt_store::NeobotStore;
@@ -27,7 +27,7 @@ use chrono::Utc;
 pub const DEFAULT_MAX_TURNS_PER_CONVO: i64 = 200;
 /// 单会话默认任务数上限。
 pub const DEFAULT_MAX_TASKS_PER_CONVO: i64 = 500;
-/// 硬上限：⛔ 任何配置不得超过这个值（NTH-A5 有界一切 —— 「不限」不是合法配置）。
+/// 硬上限：任何配置不得超过这个值（NTH-A5 有界一切 —— 「不限」不是合法配置）。
 pub const HARD_MAX_TURNS_PER_CONVO: i64 = 10_000;
 pub const HARD_MAX_TASKS_PER_CONVO: i64 = 50_000;
 
@@ -61,7 +61,7 @@ impl BudgetDecision {
         matches!(self, Self::Allow)
     }
 
-    /// 面向用户的中文回执（⛔ 不用 panic/unwrap；穷举 match）。
+    /// 面向用户的中文回执（不用 panic/unwrap；穷举 match）。
     pub fn reason_zh(&self) -> Option<String> {
         match self {
             Self::Allow => None,
@@ -79,7 +79,7 @@ fn now_epoch() -> i64 {
     Utc::now().timestamp()
 }
 
-/// 设置某会话的预算（不存在即插入；⛔ 超硬上限拒）。
+/// 设置某会话的预算（不存在即插入；超硬上限拒）。
 pub fn set_convo_budget(
     store: &NeobotStore,
     convo_id: &str,
@@ -113,7 +113,7 @@ pub fn get_convo_budget(store: &NeobotStore, convo_id: &str) -> Result<Option<Co
     store.get_convo_budget(convo_id)
 }
 
-/// ⭐ **准入闸**（开新轮次前调）：先判是否还有额度，**再**允许建任务。
+/// **准入闸**（开新轮次前调）：先判是否还有额度，**再**允许建任务。
 /// fail-closed：查不到预算行 ⇒ 用默认上限并补建（永不「查不到就放行」）。
 pub fn admit_turn(store: &NeobotStore, convo_id: &str) -> Result<BudgetDecision, NtBotError> {
     // 首次进入 ⇒ 按默认上限补建预算行（幂等）。
@@ -144,7 +144,7 @@ pub fn admit_turn(store: &NeobotStore, convo_id: &str) -> Result<BudgetDecision,
     Ok(BudgetDecision::Allow)
 }
 
-/// ⭐ **dry-run 预检**（iFixAi `--dry-run` 报价熔炼，2026-10-15）：与 `admit_turn`
+/// **dry-run 预检**（iFixAi `--dry-run` 报价熔炼，2026-10-15）：与 `admit_turn`
 /// 同判定口径，但**不建行、不消费**。无预算行 ⇒ `Ok(None)`（未知不报价：
 /// `admit_turn` 为活性自动补建默认行，预检若跟着编造就是在引用不存在的配额）。
 pub fn preview_turn(
@@ -212,7 +212,7 @@ mod tests {
         assert!(!d.is_allowed());
     }
 
-    /// ⭐ **变异钉子**：把准入闸改成「先消费再判超限」（越界才拦）⇒ 越限那一次会被放行 ⇒ 红。
+    /// **变异钉子**：把准入闸改成「先消费再判超限」（越界才拦）⇒ 越限那一次会被放行 ⇒ 红。
     #[test]
     fn admission_blocks_before_consuming_past_limit() {
         let s = store();
@@ -235,7 +235,7 @@ mod tests {
         assert!(set_convo_budget(&s, "", 10, 10).is_err());
     }
 
-    /// ⭐ 变异钉子：去掉「不存在即补建」（fail-closed）⇒ 查询失败时应报错 ⇒ 红。
+    /// 变异钉子：去掉「不存在即补建」（fail-closed）⇒ 查询失败时应报错 ⇒ 红。
     #[test]
     fn unknown_convo_gets_default_row_not_bypass() {
         let s = store();
@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(admit_turn(&s, "c1").expect("after reset"), BudgetDecision::Allow);
     }
 
-    /// ⭐ **生产路径回归**：限额 1 轮时，同会话第 2 轮真被闸拦下（`TurnStatus::Blocked`）。
+    /// **生产路径回归**：限额 1 轮时，同会话第 2 轮真被闸拦下（`TurnStatus::Blocked`）。
     /// 单测只证判据函数；这条证的是**接线**（R-P79：闸必须长在 turn 上）。
     #[test]
     fn production_turn_path_is_gated() {
@@ -320,8 +320,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// ⭐ **fail-closed 回归**：预算存储读不出来（此处用「表被删」制造真实错误）
-    /// ⇒ turn 必须**被拒**（Blocked），⛔ 绝不因为「查不到预算就放行」。
+    /// **fail-closed 回归**：预算存储读不出来（此处用「表被删」制造真实错误）
+    /// ⇒ turn 必须**被拒**（Blocked），绝不因为「查不到预算就放行」。
     #[test]
     fn production_gate_fails_closed_when_budget_store_errors() {
         let s = store();

@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn narrow_terminal_no_split() {
-        // ★ 92 列不分栏（变异探针：阈值改 92/94 即红）
+        // 92 列不分栏（变异探针：阈值改 92/94 即红）
         assert_eq!(split(92, 30, false), None);
         assert!(split(93, 30, false).is_some());
     }
@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn zoom_ignores_divider_keeps_chat_min() {
-        // ★ 缩放忽略 divider，chat 保最小宽
+        // 缩放忽略 divider，chat 保最小宽
         let g = split(120, 40, true).expect("split");
         assert_eq!(g.chat_cols, CHAT_MIN_COLS);
         assert_eq!(g.panel_cols, 120 - CHAT_MIN_COLS);

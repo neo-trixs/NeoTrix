@@ -6,7 +6,7 @@
 //!
 //! **本仓的真实空白**：实测 `hybrid_retrieval/`（`bm25_search` / `entity_search` /
 //! `semantic_search` / `fusion_engine` / `temporal_scoring`）**全是检索原语**，
-//! 且 ⛔ 全模块与全仓**没有任何**「是否值得检索」的判定
+//! 且 全模块与全仓**没有任何**「是否值得检索」的判定
 //! （`rg -in 'need.*memor|should_retrieve|necess|gate'` 于该目录 = **0 命中**）。
 //! 而 `nt_memory_dual_brain.rs::recall_ltm:138` **无条件** `KnowledgeBase::open(None)`
 //! ⇒ **每轮都碰存储**。
@@ -37,7 +37,7 @@
 //! 3. **不发明没有测量的阈值**（守本仓自己的纪律）
 //!    waku 能写 `0.5, measured 12 of 12`，是因为它**测过**
 //!    （并把单位成本 `260ms / $0.02 per 1000 decisions` 写进 `jev.py:11-12`）。
-//!    ⛔ **我方没有任何测量** ⇒ 因此本模块**不提供**任何默认阈值，
+//!    **我方没有任何测量** ⇒ 因此本模块**不提供**任何默认阈值，
 //!    默认实现是 **`NoGate`（恒 admit = 现状行为）**。
 //!    ⇒ 换言之：**接线本身零行为变化**，直到有人注入一个真正的闸。
 //!    这正是 `LESSONS-20260929-checked-is-not-verified.md` 的教训要求
@@ -101,7 +101,7 @@ pub trait RetrievalGate: Send + Sync {
 /// **默认闸：恒 admit** = 现状行为。
 ///
 /// 为什么默认是它而不是「一个启发式」：
-/// ⛔ **我方没有测量**，而 waku 的阈值是实测得来的。
+/// **我方没有测量**，而 waku 的阈值是实测得来的。
 /// 塞一个未测的启发式 = `LESSONS-20260929-checked-is-not-verified.md`
 /// 警告的那种「听起来对味」的伪机制。
 #[derive(Debug, Clone, Copy, Default)]

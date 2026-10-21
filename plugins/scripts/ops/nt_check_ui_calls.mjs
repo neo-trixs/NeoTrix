@@ -14,7 +14,7 @@
 //
 // ## 判定方式：走**真实 import 图**，不扫目录
 //
-// ⛔ 扫目录会把「已下线但文件还在」的 vendored 文件也算进来，于是要么误报、
+// 扫目录会把「已下线但文件还在」的 vendored 文件也算进来，于是要么误报、
 //    要么逼着人删上游文件（那是更大的 1:1 声明）。只查从 `main.tsx` 可达的模块：
 //    不可达 = 那些 invoke 永远不可能发生，不该拖红门。
 //
@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /**
- * ⭐⭐ 2026-10-07 修：真源从 `src/main.rs` 搬到 `src/lib.rs` 的
+ * 2026-10-07 修：真源从 `src/main.rs` 搬到 `src/lib.rs` 的
  *    `neobot_commands!` 宏，**本门没跟**（本仓第 6 次同款，见
  *    `STATUS.md` 与 `api.rs:123` 记的复发链）。
  *
@@ -35,13 +35,13 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
  *      「注册表若只留在 `main.rs`（bin 侧），`tests/` 根本够不着它
  *        ⇒ 漏注册不会有任何信号。⇒ 注册表进 lib、两侧展开同一个宏。」
  *
- *    ⛔ 旧实现读 `main.rs` 找 `neobot_desktop::` ⇒ `main.rs` 早就不展开
+ *    旧实现读 `main.rs` 找 `neobot_desktop::` ⇒ `main.rs` 早就不展开
  *      注册表了（实测只剩 6 处非注册引用）⇒ **注册集合近乎为空**
  *      ⇒ 门把 70 多条**真注册**的命令全报成「未注册」。
  *    ⇒ 三道门（api / ui_calls / ship_ui）同时对着空注册表狂报 ⇒ 人只会
  *      认定「门又坏了」而忽略输出 ⇒ 门真正该抓的东西就此淹没。
  *
- * ⛔ 找不到宏体就 **FAIL**：缺前提必须失败，不能「查不了就放过」
+ * 找不到宏体就 **FAIL**：缺前提必须失败，不能「查不了就放过」
  *   （`STATUS.md` §4 教训 38：「查不了」被写成「通过」，门从「证明没漂移」
  *   退化成「什么都没做」）。
  */
@@ -88,21 +88,21 @@ function resolveImport(fromFile, spec, aliasRoot) {
   if (spec.startsWith(".")) {
     base = resolve(dirname(fromFile), spec);
   } else if (spec.startsWith("@/")) {
-    // ⛔ 别名必须一起走：全仓 UI 都用 `@/…`（vite alias → src/）。
+    // 别名必须一起走：全仓 UI 都用 `@/…`（vite alias → src/）。
     //    只认相对路径时，`config.tsx` 里的 4 个面板文件整条链都走不到 ——
     //    门会报「只有 15 种调用」的干净结论，而真凶一个都没看见。
-    // ⚠️ 别名根**由调用方显式传入**（两棵树各有自己的 `src/` 与 vite alias）。
-    //    ⛔⛔ 不要从 `fromFile` 反推：我第一版写成 `dirname(dirname(fromFile))`，
+    // 别名根**由调用方显式传入**（两棵树各有自己的 `src/` 与 vite alias）。
+    //    不要从 `fromFile` 反推：我第一版写成 `dirname(dirname(fromFile))`，
     //    对 `src/config.tsx` 恰好对、对 `src/ui/dialog/config.tsx` 就多退了一层
     //    ⇒ vendored 树的可达模块从 **81 掉到 38**（实测），
     //    而门只会显示一个更小、更「干净」的数字。
-    //    ⛔ 这正是 `STATUS.md` §4 教训 12 的同款：**数数方式本身要被验证** ——
+    //    这正是 `STATUS.md` §4 教训 12 的同款：**数数方式本身要被验证** ——
     //    这次靠「每树分别报数」才看出来（合计数会把它藏起来）。
     base = resolve(aliasRoot, spec.slice(2));
   } else {
     return null; // 外部包
   }
-  // ⛔ 必须 stat 成文件：`./ui` 这类目录也会 existsSync 为真，
+  // 必须 stat 成文件：`./ui` 这类目录也会 existsSync 为真，
   //    直接返回就会 readFileSync 一个目录（EISDIR）。
   for (const ext of EXTS) {
     const p = base + ext;
@@ -147,11 +147,11 @@ const notes = [];
 const reg = registeredCommands();
 
 /**
- * ⭐⭐ 2026-10-07：门此前**只扫 vendored 参考树**，而那是**冻结**的
+ * 2026-10-07：门此前**只扫 vendored 参考树**，而那是**冻结**的
  *    （`AGENTS.md` §0：唯一交付 UI 是 `neobot-ui/`）。⇒ 交付树里新写的
  *    `invoke` **完全不在门的视野内** —— 那正是本门最该抓的东西。
  *
- *    ⭐ 两种口径（照抄 `nt_api_contract.py` ③ 项 2026-10-04 的裁决）：
+ *    两种口径（照抄 `nt_api_contract.py` ③ 项 2026-10-04 的裁决）：
  *      · 交付树 ⇒ 未注册即 **FAIL**（那是发布出去的东西）。
  *      · vendored ⇒ 只 **ℹ️**（冻结树的调用不该阻塞我方；
  *        `nt_api_contract.py` 已为同一个命中做过同样判断并写下理由）。
@@ -182,12 +182,12 @@ for (const tree of TREES) {
   }
   const files = reachable(tree.entry, tree.aliasRoot);
   totalFiles += files.size;
-  // ⭐ 每树**分别**报数：合计会把「一棵树的链断了」藏起来。
+  // 每树**分别**报数：合计会把「一棵树的链断了」藏起来。
   //    实测踩过：合计 57（旧实现单树 81）—— 少的那一半正是没走到的模块，
   //    而门只会显示一个更小、更「干净」的数字（`STATUS.md` §4 教训 12 的同款）。
   perTree.push({ label: tree.label, modules: files.size, entry: tree.entry.slice(ROOT.length + 1) });
   for (const f of files) {
-    // ⛔ 剥注释：本仓注释里大量出现 `invoke('neobot_xxx')` 的**历史形态**
+    // 剥注释：本仓注释里大量出现 `invoke('neobot_xxx')` 的**历史形态**
     //    （记录「改前是什么样」），不剥就会把注释里的旧命令名当真实调用。
     const src = stripJsComments(readFileSync(f, "utf8"));
     INVOKE_RE.lastIndex = 0;

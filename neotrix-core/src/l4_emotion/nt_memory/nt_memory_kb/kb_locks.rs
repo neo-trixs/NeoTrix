@@ -13,7 +13,7 @@ use std::time::Duration;
 
 /// 抢锁重试参数（2026-10-10 修 P0，见 docs/architecture/P0-kb-flock-blocks-runtime-2026-10-10.md）。
 ///
-/// ⛔ 原实现用阻塞式 `lock_exclusive()`：KB 被别的进程占锁时**永久 park**，
+/// 原实现用阻塞式 `lock_exclusive()`：KB 被别的进程占锁时**永久 park**，
 ///    且 park 的是 **tokio worker 线程**（不是单个 task）⇒ 整个 runtime 饿死，
 ///    `BackgroundLoop::start()` 不返回、daemon 启动挂死、信号无法被 poll。
 ///    本机 KB 为全局共享 `~/.neotrix/knowledge.db`，多进程并行必然触发。
@@ -37,7 +37,7 @@ const LOCK_RETRY_BACKOFF_MS: u64 = 50;
 // release ⇒ refs-1，末位（refs 回 0）才真正 unlock。这样同进程多实例共用一把锁，
 // 既保住跨进程互斥语义，又消除进程内自相争抢。
 //
-// ⚠️ 这是对**语义**的修正而非纯重构：改动前同进程第 2/3 个实例写不进去，
+// 这是对**语义**的修正而非纯重构：改动前同进程第 2/3 个实例写不进去，
 // 改动后能写进去了（此前它们在静默降级）。
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -133,7 +133,7 @@ impl KnowledgeBase {
     /// Acquire an exclusive file lock before a write operation.
     /// 使用 AtomicBool 跟踪锁状态，避免 macOS flock() 不可重入死锁。
     ///
-    /// ⛔ **不使用阻塞式 `lock_exclusive()`**：那会把 tokio worker 线程钉死在 flock 上，
+    /// **不使用阻塞式 `lock_exclusive()`**：那会把 tokio worker 线程钉死在 flock 上，
     ///    别的进程占着 KB 锁时 daemon 启动即挂死（2026-10-10 实测栈底为 `flock`）。
     ///    改为非阻塞 `try_lock_exclusive()` + 有界退避；抢不到返回 `Err`，
     ///    由调用方降级，**绝不**在无锁状态下继续写。

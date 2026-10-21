@@ -58,7 +58,7 @@ pub struct DispatchOutcome<T> {
 
 /// 为 builtin 工具标注取得边界 (NTH-A3)。
 ///
-/// ⚠️ 这张表是**权威声明**，不是装饰。改任何一行都必须同步改
+/// 这张表是**权威声明**，不是装饰。改任何一行都必须同步改
 /// 上方模块文档的权威标注表，且必须有对应的测试钉住。
 pub fn authority_for_builtin(tool_name: &str) -> ProcessAuthority {
     match tool_name {
@@ -85,7 +85,7 @@ pub fn authority_for_builtin(tool_name: &str) -> ProcessAuthority {
 /// 返回 `Some(gap_summary)` 如果该能力在契约注册表里有 blocking 缺口。
 /// 返回 `None` 如果: 未注册（= 尚未申报契约）或 已注册且契约齐备。
 ///
-/// ⚠️ 未注册 ≠ 契约齐备。未注册是「还没申报」，齐备是「申报了且无缺口」。
+/// 未注册 ≠ 契约齐备。未注册是「还没申报」，齐备是「申报了且无缺口」。
 /// 两者都不阻断调用（NTH-A1: 契约缺口不阻断加载），但 gap 必须被记录。
 pub fn contract_gap_for(tool_name: &str) -> Option<String> {
     let audit = crate::nt_contract_registry::audit_all();

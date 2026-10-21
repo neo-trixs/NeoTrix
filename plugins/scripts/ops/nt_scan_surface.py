@@ -40,7 +40,7 @@ import sys
 
 # （深 2 层 → 深 3 层），而这行按旧深度写了 3 层 dirname ⇒ REPO 少剥一层落到
 # `plugins/`，于是 INDEX/WF 全指错 ⇒ 元门恒红（恒红的门 = 没有门）。
-# ⚠️ 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
+# 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 # 已知的"面已消失"豁免。键是声明文件，值是 (路径, 该面为何消失, 该面现在归谁)
@@ -206,7 +206,7 @@ def candidate_paths(text, is_sh):
             continue  # 输出文字里的路径，不是扫描目标
         # 只对**顶层是已知根**的路径做严格存在性检查。
         #
-        # ⚠️ 2026-09-28 修正：首版在此处对不在 KNOWN_ROOTS 里的路径一律
+        # 2026-09-28 修正：首版在此处对不在 KNOWN_ROOTS 里的路径一律
         # `continue`，**结果连新增的死引用也一并滤掉** —— 注入
         # `("definitely-gone-dir", "x")` 到 nt_mapgen.py 的 ROOT_AREAS
         # 不会被报出，即「用它防死引用」这件事本身有盲区。

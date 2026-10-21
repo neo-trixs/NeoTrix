@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）README「Importing conversations from
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）README「Importing conversations from
 //! other agents」+ `docs/migrate.en.md`（CODE-ENFORCED）。
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -147,7 +147,7 @@ pub const NAMESPACE_NEOCODE_MIGRATE_NAME: &str = "https://neotrix.dev/ns/neocli/
 /// 由一个**固定字符串**经 UUIDv5 派生 ⇒ 无需启动时常量、无需 `lazy_static`，
 /// 且每次调用结果一致（SHA-1 over ~50 bytes，导入路径上一次调用可忽略）。
 ///
-/// ⚠️ `NAMESPACE_NEOCODE_MIGRATE_NAME` **不得改**：改了等于改全部目标 id，
+/// `NAMESPACE_NEOCODE_MIGRATE_NAME` **不得改**：改了等于改全部目标 id，
 /// 已导入会话的幂等去重会因此静默失效。
 pub fn namespace() -> Uuid {
     Uuid::new_v5(
@@ -162,7 +162,7 @@ pub fn namespace() -> Uuid {
 /// 跨进程 / 跨机器 / 跨重导一致。这正是「one deterministic UUID per source
 /// conversation」的实现。
 ///
-/// ⚠️ `\u{1f}`（unit separator）不是装饰：没有它，`("a", "b\u{1f}c")` 与
+/// `\u{1f}`（unit separator）不是装饰：没有它，`("a", "b\u{1f}c")` 与
 /// `("a\u{1f}b", "c")` 会派生出同一个 id（拼接歧义）。
 pub fn target_conversation_id(agent: AgentKind, source_id: &str) -> Uuid {
     Uuid::new_v5(

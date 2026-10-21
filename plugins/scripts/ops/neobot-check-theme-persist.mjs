@@ -20,7 +20,7 @@
  * | C | 主题选择器存在且可选 | 没有它谈不上持久 |
  * | D | 自持树**不再调用** `get_dsh_theme` | 命名债已清（代码引用，非注释） |
  *
- * ⛔ **A/B 必须跨「刷新」**：只在同一次会话里比较，
+ * **A/B 必须跨「刷新」**：只在同一次会话里比较，
  *   那个覆盖 bug 根本不会显现（它发生在**挂载时**）。
  *
  * 退出码：0 = PASS，1 = FAIL。
@@ -32,31 +32,31 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-/** ⭐⭐⭐ 2026-10-03 主题/语言控件已移进**设置弹窗**（消除顶栏冗余）。
- * ⭐⭐ 因此控件**不在常驻 DOM** ⇒ 直接 `selectOption` 会失败；
- * 而原调用点 9 处有 6 处是 `.catch(() => {})` ⇒ ⭐⭐ **失败被静默吞掉**，
+/** 2026-10-03 主题/语言控件已移进**设置弹窗**（消除顶栏冗余）。
+ * 因此控件**不在常驻 DOM** ⇒ 直接 `selectOption` 会失败；
+ * 而原调用点 9 处有 6 处是 `.catch(() => {})` ⇒ **失败被静默吞掉**，
  * 测试会「通过」却**什么都没测**。
  *
- * ⭐⭐⭐ **实测踩到的第二个坑（本条注释就是它留下的）**：
- *   只「打开」不「关闭」⇒ ⭐⭐ **模态遮罩残留** ⇒ 后续
+ * **实测踩到的第二个坑（本条注释就是它留下的）**：
+ *   只「打开」不「关闭」⇒ **模态遮罩残留** ⇒ 后续
  *   「日志弹窗未打开 / 活动面板未渲染」等判据**全被挡住**。
  *   实测：smoke 失败项由 **4 → 10**，其中 6 项**与主题/语言无关**，
- *   ⭐⭐ **纯属遮罩残留的连带伤害** ⇒ ⇒ 必须 ⭐⭐**用完即关**。
- *   ⭐ 关闭走 Esc（`useModalBehaviour` 的 `:87`）⇒ ⛔ 不依赖文案与类名。*/
+ *   **纯属遮罩残留的连带伤害** ⇒ ⇒ 必须**用完即关**。
+ *   关闭走 Esc（`useModalBehaviour` 的 `:87`）⇒ 不依赖文案与类名。*/
 async function ensurePrefs(pg) {
   if (await pg.$('[data-testid="nb-theme-select"]')) return
   await pg.click('[data-testid="nb-settings-open"]')
   await pg.waitForSelector('[data-testid="nb-theme-select"]', { timeout: 5000 })
 }
 
-/** ⭐ 选完**立刻关**设置弹窗 ⇒ ⭐ 不留遮罩污染后续步骤。*/
+/** 选完**立刻关**设置弹窗 ⇒ 不留遮罩污染后续步骤。*/
 async function closePrefs(pg) {
   if (!(await pg.$('[data-testid="nb-settings-close"]'))) return
   await pg.keyboard.press('Escape')
   await pg.waitForSelector('[data-testid="nb-settings-close"]', { state: 'detached', timeout: 5000 })
 }
 
-/** ⭐⭐ 设定一个偏好并关窗（⭐ 组合调用，避免各处再忘关）。*/
+/** 设定一个偏好并关窗（组合调用，避免各处再忘关）。*/
 async function setPref(pg, testid, value) {
   await ensurePrefs(pg)
   await pg.selectOption(`[data-testid="${testid}"]`, value)
@@ -64,19 +64,19 @@ async function setPref(pg, testid, value) {
 }
 
 
-// ⭐⭐⭐ 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
-// ⭐⭐ 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
-// ⭐⭐ **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ ⭐⭐ CI 里必然加载失败
-// ⭐⭐ ⇒ ⭐⭐⭐ 这 9 道 UI 门在 CI 上等于不存在。
-// ⭐⭐ 另：`neobot-ui` 无 `pnpm-workspace.yaml`，⭐⭐ 故用**具体版本**
-// ⭐⭐ 而非 vendored 那套 `catalog:testing`。⭐⭐ 许可 Apache-2.0（不在 deny 名单）。
+// 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
+// 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
+// **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ CI 里必然加载失败
+// ⇒ 这 9 道 UI 门在 CI 上等于不存在。
+// 另：`neobot-ui` 无 `pnpm-workspace.yaml`，故用**具体版本**
+// 而非 vendored 那套 `catalog:testing`。许可 Apache-2.0（不在 deny 名单）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-theme-persist');
 const PORT = 8861
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
@@ -96,7 +96,7 @@ const STUB = {
   neobot_core_capabilities: { crystal_version: '0', tool_count: 0, model: '', model_source: '' },
   log_frontend: null, set_language: null, read_run_logs: '', quit_app: null,
   open_external_url: null,
-  // ⛔ 刻意仍提供它：模拟「后端还在、但自持 UI 不该问」的处境。
+  // 刻意仍提供它：模拟「后端还在、但自持 UI 不该问」的处境。
   //    若门不注入，桩缺这项反而会掩盖「是否还在调用」。
   get_dsh_theme: 'system',
 }
@@ -146,9 +146,9 @@ const hasSel = (page) => page.evaluate(
 
 console.log('主题持久化门\n')
 
-// C：选择器存在（⭐⭐ 2026-10-03：控件已移进**设置弹窗** ⇒ ⛔ 不在常驻 DOM。
-//   ⛔ 改前直接 `hasSel(page)` 判存在 ⇒ ⭐⭐ **必然误判红**（去「修」一个没坏的判据）。
-//   ⇒ 现在 ⭐⭐ **先开弹窗再判**，且弹窗打不开就 ⭐⭐ **抛错**（⛔ 不静默 pass）。）
+// C：选择器存在（2026-10-03：控件已移进**设置弹窗** ⇒ 不在常驻 DOM。
+//   改前直接 `hasSel(page)` 判存在 ⇒ **必然误判红**（去「修」一个没坏的判据）。
+//   ⇒ 现在 **先开弹窗再判**，且弹窗打不开就 **抛错**（不静默 pass）。）
 {
   const { ctx, page } = await openPage(null)
   try {
@@ -173,7 +173,7 @@ for (const [choice, label] of [['light', 'A 浅色'], ['dark', 'B 深色']]) {
   await setPref(page, 'nb-theme-select', choice)
   await page.waitForTimeout(400)
   const beforeReload = await themeOf(page)
-  // ⛔ 必须**刷新** —— 覆盖 bug 发生在挂载时，同会话内比较看不出来
+  // 必须**刷新** —— 覆盖 bug 发生在挂载时，同会话内比较看不出来
   await page.reload({ waitUntil: 'load' })
   await page.waitForTimeout(1100)
   const afterReload = await themeOf(page)

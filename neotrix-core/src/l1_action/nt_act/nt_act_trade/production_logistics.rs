@@ -188,9 +188,9 @@ pub struct InspectionReport {
 // 真源取 `full_cycle` —— 本文件 `:14-15` 已声明「SSOT imports: 底层类型统一
 // 从 trade_core 引用」，本文件位于该纪律之下却仍在别处重复定义（同 T1-2 形状）。
 //
-// ⛔ **同名不同类型（L15）**：`InspectionResult` 全仓另有
+// **同名不同类型（L15）**：`InspectionResult` 全仓另有
 // `l3_embodiment/nt_shield/shield_core/tool_inspection_stack.rs:8` 一份，
-// 与本处**无关**，⛔ 勿因本行而归并那一处。
+// 与本处**无关**，勿因本行而归并那一处。
 pub use super::full_cycle::InspectionResult;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -205,7 +205,7 @@ pub struct Defect {
 // 2026-10-07 融合：`DefectSeverity` 原在本文件与 `full_cycle.rs:449` 各有一份，
 // **变体与顺序逐字相同**，derive 列表也相同。
 //
-// ⛔ **但父结构体 `Defect` 必须保留两份**（已逐字段核对）：
+// **但父结构体 `Defect` 必须保留两份**（已逐字段核对）：
 //   本文件版  `{code, description, severity, location, qty}`  ← 有 `location`
 //   full_cycle `{code, description, severity, qty}`            ← 无 `location`
 // ⇒ 归并枚举、不动结构体，这正是 T1-2 写下的同一条分界线。
@@ -725,7 +725,7 @@ impl LogisticsEngine {
 
     /// Instance method: track shipment
     ///
-    /// ⛔ SIM-71 注记：本遗留入口无事件数据源，返回值是占位（legacy orchestrator
+    /// SIM-71 注记：本遗留入口无事件数据源，返回值是占位（legacy orchestrator
     /// FT20 路径）。真跟踪走事件溯源：`derive_shipment_status`（纯推导）+
     /// `TradeStore::{upsert_shipment,add_shipment_event}` + HTTP
     /// `/v1/trade/shipments*`。本函数保持不动以不断遗留调用方。
@@ -783,7 +783,7 @@ pub fn register_production_logistics_capability(
 // 里程碑 `{timestamp, location, event_type, notes}` 形状。本实现为
 // Rust 重写（字段名按本仓惯例），状态推导为纯函数（末事件决定）。
 //
-// ⛔ 状态只从事件推导，不接受调用方直写（直写通道是状态谎报之源；
+// 状态只从事件推导，不接受调用方直写（直写通道是状态谎报之源；
 // 上游 `PUT status` 本实现不设 —— 取消走显式 `cancel`，其余皆由事件到）。
 // 终态（Delivered/Cancelled）后拒收新事件（fail-closed）。
 
@@ -916,7 +916,7 @@ pub fn derive_shipment_status(events: &[ShipmentEvent]) -> ShipmentStatus {
 // 上游一致（上游已按 QIMA 对过；抽查 GII×2400→K/125/7/8 相符）。
 // 本实现为 Rust 重写（非逐字移植），判据语义逐条有测试。
 //
-// ⛔ 只算方案（抽多少、允收几个），不判结论 —— 结论要实测缺陷数
+// 只算方案（抽多少、允收几个），不判结论 —— 结论要实测缺陷数
 // （`aql_decide` 需调用方传入）。FT09 仍缺席（无测量输入），
 // 方案经 `POST /v1/trade/inspections/plan` 直接供给检验员。
 

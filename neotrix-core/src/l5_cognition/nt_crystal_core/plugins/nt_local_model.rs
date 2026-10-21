@@ -12,7 +12,7 @@
 //! 会得到**不完整的真相**。
 //!
 //! 这正是外部项目 `yeti/magpie` 的核心主张（"every agent's model, one place"）
-//! 在 NeoTrix 的对应物。⛔ **不引入它、不装它的网关**：它仓库里只有
+//! 在 NeoTrix 的对应物。**不引入它、不装它的网关**：它仓库里只有
 //! `CLAUDE.md` 而无实现源码（`package.json`/`gateway/`/`src/` 全部 404），
 //! 且本机模型栈早已存在。缺的只是**把它登记为能力**这一步。
 //!
@@ -24,7 +24,7 @@
 //!      「启动 flag 三坑」与 ctx 分档口径以 `LOCAL-LLAMA-2026-09-28.md` 为唯一正源，
 //!      **本文件不复制那份知识**（复制即漂移源）。
 //!
-//! ⚠️ 判活口径：权重存在 ≠ 一定起得来。`--jinja` / `--reasoning off` /
+//! 判活口径：权重存在 ≠ 一定起得来。`--jinja` / `--reasoning off` /
 //! `--ctx-size` 显式 / `--no-prefill-assistant` 任缺一条都会「装完开不了话」，
 //! 而那四条的真源在 `llama_process.rs`。故这里只报到「权重可发现」为止，
 //! **不声称已验证可推理** —— 声称了就是撒谎。
@@ -50,7 +50,7 @@ pub struct LocalModelPool {
 
 /// 按 `LOCAL-LLAMA-2026-09-28.md` 的**同一优先级**展开搜索路径。
 ///
-/// ⛔ 故意不复制 `llama_process.rs::model_search_dirs()` 的实现：
+/// 故意不复制 `llama_process.rs::model_search_dirs()` 的实现：
 /// 复制一份等于造第二个真源，而那份已经能应对 `NEOTRIX_MODEL_DIRS` 等三条口径。
 /// 这里只在**它返回空**时兜底看一眼默认位置，并如实标注这是兜底。
 fn probe_search_dirs() -> Vec<PathBuf> {
@@ -75,7 +75,7 @@ fn probe_search_dirs() -> Vec<PathBuf> {
 
 /// 只读探测本机模型池。
 ///
-/// ⛔ 不 panic、不 unwrap 外部数据：目录读失败降级为「没找到 + 一条 error」。这是
+/// 不 panic、不 unwrap 外部数据：目录读失败降级为「没找到 + 一条 error」。这是
 /// 仓库对不可信输入的一贯要求（不可信输入里也包括「目录不在」）。
 pub fn probe_local_models() -> LocalModelPool {
     let search_dirs = probe_search_dirs();
@@ -141,7 +141,7 @@ pub fn probe_local_models() -> LocalModelPool {
     }
 }
 
-/// 把容量说成人能读的一句。真 0 就说 0，⛔ 不四舍五入成「约」。
+/// 把容量说成人能读的一句。真 0 就说 0，不四舍五入成「约」。
 pub fn human_bytes(n: u64) -> String {
     const UNITS: [(&str, u64); 5] = [
         ("TiB", 1 << 40),
@@ -189,7 +189,7 @@ impl CrystalPlugin for NtLocalModel {
     }
 
     fn capabilities(&self) -> Vec<&'static str> {
-        // ⛔ 真实能力 id：本插件只保证「探测并如实上报本机模型池」。
+        // 真实能力 id：本插件只保证「探测并如实上报本机模型池」。
         // 声称「可推理」需要另外验证启动 flag 三坑，那不在本插件的保证范围内。
         vec!["nt_local_model::pool_discovery"]
     }
@@ -253,7 +253,7 @@ mod tests {
     fn plugin_declares_only_what_it_actually_probes() {
         let p = NtLocalModel;
         assert_eq!(p.plugin_id(), "nt_local_model");
-        // ⛔ 不许声明推理能力：本插件只探测不上报「已具备推理」。
+        // 不许声明推理能力：本插件只探测不上报「已具备推理」。
         assert_eq!(p.capabilities(), vec!["nt_local_model::pool_discovery"]);
         // summary 至少能跑且不 panic。
         let _ = p.summary();
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn summary_is_honest_when_nothing_found() {
-        // ⛔ 必须喂夹具而不是探真机：探真机就等于在断言「这台机器装了什么模型」，
+        // 必须喂夹具而不是探真机：探真机就等于在断言「这台机器装了什么模型」，
         // 换台机器测试就红/绿漂移（首版正犯此错）。
         let s = pool_summary(&LocalModelPool::default());
         assert!(

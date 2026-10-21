@@ -79,7 +79,7 @@ pub enum CognitiveSkill {
 
 /// 终局结果。
 ///
-/// ⭐ **本类型是为补 `NtGameEnv` 的合约缺口而引入的**（见 `outcome()`）。
+/// **本类型是为补 `NtGameEnv` 的合约缺口而引入的**（见 `outcome()`）。
 /// 三个内置游戏**内部早就能算出胜负**（`HexTicTacToe.winner`、
 /// `HexCrucibleState.winner`、`HexCrucible::determine_winner()`），
 /// 但合约层没有任何出口 ⇒ 上层自对弈循环算不出胜率，`win_rate` 恒 0 ⇒
@@ -195,7 +195,7 @@ pub trait NtGameEnv: Send + Sync {
 
     /// 该游戏是否定义了 phi 语义。
     ///
-    /// ⭐ 改为 `Option<f64>`（原为 `-> f64` 默认 `0.0`）是**一次实测驱动的裁决**：
+    /// 改为 `Option<f64>`（原为 `-> f64` 默认 `0.0`）是**一次实测驱动的裁决**：
     /// `HexTicTacToe` / `Game2048` 都没覆写它，吃默认值 `0.0`，于是上层无法区分
     /// 「这个游戏的 phi 真的是 0」与「这个游戏根本没定义 phi」。
     /// 前者是真信息，后者是**缺口** —— 用 `0.0` 冒充会把缺口洗成数据
@@ -206,7 +206,7 @@ pub trait NtGameEnv: Send + Sync {
 
     /// 终局结果；`None` = 未终局。
     ///
-    /// ⛔ 此前**本方法不存在**，这是三套游戏实现长期无法收敛到 `NtGameEnv` 的
+    /// 此前**本方法不存在**，这是三套游戏实现长期无法收敛到 `NtGameEnv` 的
     ///   真正原因：`nt_game/evolution.rs` 里的 `trait AutoGame` 自带一个
     ///   `reward(player)`，正是用来补这个洞的 —— 所谓「530 行冗余副本」
     ///   其实是**给缺失合约打的补丁**。删除副本而不补合约，只会把补丁连同
@@ -217,7 +217,7 @@ pub trait NtGameEnv: Send + Sync {
 
     /// 本局自己要求的回合预算；`None` = 由游戏自行终局，外层无需代管。
     ///
-    /// ⭐ 补这个出口是为了修一个**实测到的静默截断**：
+    /// 补这个出口是为了修一个**实测到的静默截断**：
     /// `GameEvolutionConfig::max_turns`（默认 50）是外层 `while steps < …` 的硬帽，
     /// 而 `HexCrucibleConfig::for_constellation` 给的预算是 20/30/40/50/60/80。
     /// 两者都是「回合上限」这一件事的**双重权威**且互相矛盾 ⇒ constellation 4/5

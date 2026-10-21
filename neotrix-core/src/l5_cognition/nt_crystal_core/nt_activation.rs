@@ -767,7 +767,7 @@ pub struct NtSelfReport {
     pub yunqi: String,
     /// 信念自述（由证据涌现）。
     pub beliefs: String,
-    /// 人格画像自述（由偏好+信念+关系涌现，⛔ 不是人设）。
+    /// 人格画像自述（由偏好+信念+关系涌现，不是人设）。
     pub persona: String,
     /// 关系解释（人类语言；分层披露 ⇒ 深度不够时不说重结论）。
     pub relations: Vec<String>,

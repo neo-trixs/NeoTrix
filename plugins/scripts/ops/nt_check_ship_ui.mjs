@@ -24,7 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SHIP = join(ROOT, "apps/neobot-desktop/neobot-ui");
 const DIST = join(SHIP, "dist");
 
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度（公用件；本门的 DIST 由 SHIP 推导，
+// 2026-10-07 P0-1：产物新鲜度（公用件；本门的 DIST 由 SHIP 推导，
 //    故用 requireFreshDist 显式传坐标，而不是 neobotDistFresh 的默认坐标）。
 requireFreshDist({ dist: DIST, src: join(SHIP, "src"), label: "ship 门" });
 const CONF = join(ROOT, "apps/neobot-desktop/tauri.conf.json");
@@ -42,7 +42,7 @@ if (!/neobot-ui/.test(dist)) {
 }
 
 // ── ② 桌宠页必须真的在产物里 ──
-// ⛔ 只查源码里有 pet.tsx 不够：vite 默认只把 index.html 当入口，
+// 只查源码里有 pet.tsx 不够：vite 默认只把 index.html 当入口，
 //    根目录的 pet.html 不会进 dist —— 源码齐全而桌宠照样坏掉。
 if (!existsSync(DIST)) {
   bad.push("neobot-ui/dist 不存在 —— 先跑 pnpm --dir apps/neobot-desktop/neobot-ui run build");
@@ -77,13 +77,13 @@ if (existsSync(join(SHIP, "src"))) {
     }
     return out;
   };
-  // ⭐⭐ 2026-10-07 修：注册表真源在 `src/lib.rs` 的 `neobot_commands!` 宏，
+  // 2026-10-07 修：注册表真源在 `src/lib.rs` 的 `neobot_commands!` 宏，
   //    **不在** `src/main.rs`（本仓第 6 次「搬家后下游没跟」，见
   //    `lib.rs` 段头的 2026-10-02 P0 复盘）。旧实现读 main.rs ⇒ 只捞到 6 处
   //    非注册引用 ⇒ `registered` 近乎为空 ⇒ 门把 70 多条**真注册**的命令
   //    全报成「未注册」（实测第一条就是 `write_clipboard_text`，它明明在
   //    `lib.rs:53` 注册着）。
-  // ⛔ 找不到宏体就 FAIL：缺前提必须失败（`STATUS.md` §4 教训 38）。
+  // 找不到宏体就 FAIL：缺前提必须失败（`STATUS.md` §4 教训 38）。
   const libRs = readFileSync(join(ROOT, "apps/neobot-desktop/src/lib.rs"), "utf8");
   const macroAt = libRs.indexOf("macro_rules! neobot_commands");
   if (macroAt < 0) {
@@ -95,7 +95,7 @@ if (existsSync(join(SHIP, "src"))) {
   const firstEntry = libRs.indexOf("neobot_desktop::", macroAt);
   const macroBody = libRs
     .slice(firstEntry < 0 ? macroAt : firstEntry, libRs.indexOf("\n}", firstEntry))
-    // ⚠️ 先块后行（反过来的话 `//` 落在 /* */ 里会吃掉后面一大段真注册）
+    // 先块后行（反过来的话 `//` 落在 /* */ 里会吃掉后面一大段真注册）
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
   const registered = new Set(
@@ -103,10 +103,10 @@ if (existsSync(join(SHIP, "src"))) {
   );
   const files = walk(join(SHIP, "src"));
   const calls = new Set();
-  // ⛔⛔ **先剥注释**（2026-10-07 修，本仓第 3 次同款缺陷）。
+  // **先剥注释**（2026-10-07 修，本仓第 3 次同款缺陷）。
   //
   // 本仓的注释里**大量**记录「改前是什么样」，于是写着
-  //   `// ⛔ 旧形态：切会话就 invoke<ChatMessage[]>('neobot_convo_messages')`
+  //   `// 旧形态：切会话就 invoke<ChatMessage[]>('neobot_convo_messages')`
   // 而 `neobot_convo_messages` 这个命令**早已被 `_page` 取代并从注册表删除**。
   // 不剥注释 ⇒ 门报「自研壳调用了未注册命令」，而**代码里根本没有这次调用**。
   //

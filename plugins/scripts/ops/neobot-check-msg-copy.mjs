@@ -5,7 +5,7 @@
  * 消息气泡右上角的复制按钮：悬停出现、键盘可达、复制真生效、
  * 且**不改变气泡高度**。
  *
- * # ⭐ 本门第一版崩在**自己的桩**上（不是产品）
+ * # 本门第一版崩在**自己的桩**上（不是产品）
  *
  * 症状：`TypeError: Cannot read properties of null (reading '0')`，
  * React 根本没挂载（`#root` 为空）⇒ 门报「按钮未渲染」。
@@ -31,15 +31,15 @@
  * |---|------|--------|
  * | A | 默认 `opacity: 0` **且** `pointer-events: none` | 不占视觉、不误触 |
  * | B | 悬停 ⇒ 出现 | 功能本体 |
- * | C | **`focus-within`** 也让它出现 | ⛔ 只做 hover ⇒ 键盘用户永远看不到 |
- * | D | 复制**真写进剪贴板**（读回内容） | ⛔ 「有按钮」≠「能用」 |
- * | E | 加按钮**不改变气泡高度** | ⛔ `measureElement` 量的就是它 |
+ * | C | **`focus-within`** 也让它出现 | 只做 hover ⇒ 键盘用户永远看不到 |
+ * | D | 复制**真写进剪贴板**（读回内容） | 「有按钮」≠「能用」 |
+ * | E | 加按钮**不改变气泡高度** | `measureElement` 量的就是它 |
  * | F | **零未捕获异常** | 桩/环境错会伪装成「功能没渲染」 |
  *
- * ⛔ **C 不可省**：`opacity: 0` 的元素**仍在 Tab 序里**，
+ * **C 不可省**：`opacity: 0` 的元素**仍在 Tab 序里**，
  *    完全不可见 ⇒ 对键盘用户**比没有更糟**。
- * ⛔ **E 是结构性的**：按钮若进文档流，会污染虚拟化测到的高度与滚动条。
- * ⛔ **D 不接受「点击没报错」当通过**，必须读回内容。
+ * **E 是结构性的**：按钮若进文档流，会污染虚拟化测到的高度与滚动条。
+ * **D 不接受「点击没报错」当通过**，必须读回内容。
  *
  * 退出码：0 = PASS，1 = FAIL。
  */
@@ -50,24 +50,24 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-// ⭐⭐⭐ 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
-// ⭐⭐ 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
-// ⭐⭐ **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ ⭐⭐ CI 里必然加载失败
-// ⭐⭐ ⇒ ⭐⭐⭐ 这 9 道 UI 门在 CI 上等于不存在。
-// ⭐⭐ 另：`neobot-ui` 无 `pnpm-workspace.yaml`，⭐⭐ 故用**具体版本**
-// ⭐⭐ 而非 vendored 那套 `catalog:testing`。⭐⭐ 许可 Apache-2.0（不在 deny 名单）。
+// 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
+// 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
+// **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ CI 里必然加载失败
+// ⇒ 这 9 道 UI 门在 CI 上等于不存在。
+// 另：`neobot-ui` 无 `pnpm-workspace.yaml`，故用**具体版本**
+// 而非 vendored 那套 `catalog:testing`。许可 Apache-2.0（不在 deny 名单）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-msg-copy');
 const PORT = 8823
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
 
-// ⛔ 桩形状照抄 neobot-msg-virtual.mjs（已被证明可渲染）。**不要**随手改成
+// 桩形状照抄 neobot-msg-virtual.mjs（已被证明可渲染）。**不要**随手改成
 //    「1 个会话 + 1 条消息」去缩小规模 —— 那会走进另一条未覆盖的分支。
 const N = 1000
 const MARK = 'COPYME-ABC-123'
@@ -84,15 +84,15 @@ const msgs = Array.from({ length: N }, (_, i) => ({
 }))
 const STUB = {
   neobot_convo_list: convos,
-  // ⭐ 2026-10-07 修：本仓**第 4/5 次**同型病 —— 命令改名后桩没跟。
+  // 2026-10-07 修：本仓**第 4/5 次**同型病 —— 命令改名后桩没跟。
   //
   //   `neobot_convo_messages`（全量）已被 `neobot_convo_messages_page` 取代并
   //   从注册表**删除**（api.rs:117 记着这条复发链）。桩里仍写着旧名
   //   ⇒ 前端 invoke 新命令 → 桩不命中 → 抛 UNMOCKED → **一条消息都不渲染**
   //   ⇒ 门报「等不到 / 代码块未渲染」，而真凶在桩自己身上。
-  //   ⛔ 差一步就会去「修」**正确的前端代码**去迁就错的桩。
+  //   差一步就会去「修」**正确的前端代码**去迁就错的桩。
   //   ⇒ 前两次同款修法见 `nt_check_layout.mjs` / `nt_check_interact.mjs` 的注释。
-  //   ⚠️ `seq` 必须给：前端拿它算分页游标；`hasMore/nextSeq` 形状同 MessagePage。
+  //   `seq` 必须给：前端拿它算分页游标；`hasMore/nextSeq` 形状同 MessagePage。
   neobot_convo_messages_page: { messages: msgs, hasMore: false, nextSeq: null },
   neobot_member_list: [],
   neobot_usage_summary: { days: 1, tokens: 0 },
@@ -115,7 +115,7 @@ const srv = createServer(async (q, r) => {
 })
 await new Promise((r) => srv.listen(PORT, '127.0.0.1', r))
 const browser = await chromium.launch({ channel: 'chrome' })
-// ⛔ 用 newContext 授真剪贴板权限：判据 D 要**读回真实内容**。
+// 用 newContext 授真剪贴板权限：判据 D 要**读回真实内容**。
 const ctx = await browser.newContext({
   viewport: { width: 1280, height: 820 },
   permissions: ['clipboard-read', 'clipboard-write'],
@@ -123,7 +123,7 @@ const ctx = await browser.newContext({
 const page = await ctx.newPage()
 const pageErrors = []
 page.on('pageerror', (e) => pageErrors.push(e.message))
-// ⛔ 降级链命中记录：用来区分「走浏览器 API」还是「回落 Tauri」
+// 降级链命中记录：用来区分「走浏览器 API」还是「回落 Tauri」
 const tauriClip = []
 await page.addInitScript((t) => {
   window.__TAURI_CLIP__ = []
@@ -140,7 +140,7 @@ await page.addInitScript((t) => {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
 }, STUB)
 await page.goto(`http://127.0.0.1:${PORT}/app/index.html`, { waitUntil: 'load' })
-// ⛔ 确定性等待：按钮出现即继续。固定 sleep 是竞态（上一版 1400ms 就踩了）。
+// 确定性等待：按钮出现即继续。固定 sleep 是竞态（上一版 1400ms 就踩了）。
 const SEL = '[data-testid="nb-msg-copy"]'
 const appeared = await page.waitForSelector(SEL, { timeout: 15000 }).then(() => true).catch(() => false)
 await page.waitForTimeout(400)
@@ -157,7 +157,7 @@ if (pageErrors.length) bad(`页面有 ${pageErrors.length} 条未捕获异常：
 if (!appeared) {
   bad(`等不到 ${SEL}`)
 } else {
-  // ⛔⛔⛔ 必须挑一个**真在视口内**的按钮，不能用「DOM 第一个」。
+  // 必须挑一个**真在视口内**的按钮，不能用「DOM 第一个」。
   //   我第一版用 `.first()` ⇒ 拿到的是**已滚出屏幕上方**的那条
   //   （诊断实测 `gRect=[388, -312, 274, 55]`，Y 为负）
   //   ⇒ 鼠标移到 y=-312 落空 ⇒ `.group:hover` 不触发 ⇒ opacity 0；
@@ -184,7 +184,7 @@ if (!appeared) {
       const g = el.closest('.group')
       if (!top || !g || !(g === top || g.contains(top) || top.contains(g))) continue
       return { idx: all.indexOf(el), y: Math.round(r.y),
-               // ⛔ 期望值必须取**消息正文**，不能取整个气泡的 innerText：
+               // 期望值必须取**消息正文**，不能取整个气泡的 innerText：
                //   气泡里还含复制按钮的 `⧉` 字形 ⇒ innerText = "⧉\n第 990 条…"
                //   ⇒ 拿它去比对剪贴板（只含正文）**必然不匹配**。
                //   我第一版就栽在这：门明明复制成功了却报「未写入」。
@@ -209,7 +209,7 @@ if (!appeared) {
   console.log(`  A 默认态：opacity=${a.opacity} pointer-events=${a.pe} position=${a.pos}`)
   if (a.opacity > 0.05) bad(`按钮默认可见（opacity=${a.opacity}）⇒ 未隐藏，会一直占视觉`)
   if (a.pe !== 'none') bad(`默认仍吃点击（pointer-events=${a.pe}）`)
-  // ⛔ E 的前置：必须绝对定位，否则会进文档流
+  // E 的前置：必须绝对定位，否则会进文档流
   if (a.pos !== 'absolute') bad(`position=${a.pos}（非 absolute ⇒ 进文档流 ⇒ 改变气泡高度，污染虚拟化测量）`)
 
   const bubbleH = () => first.evaluate((el) => Math.round(
@@ -217,7 +217,7 @@ if (!appeared) {
   const hBefore = await bubbleH()
 
   // B：悬停**气泡**⇒ 按钮浮现
-  // ⛔⛔ 必须悬停**气泡（.group）**，不能悬停按钮自己：
+  // 必须悬停**气泡（.group）**，不能悬停按钮自己：
   //   按钮隐藏时 `pointer-events: none` ⇒ 鼠标**永远落不到它**
   //   ⇒ Playwright 的 hover()/click() 会一直等「元素可接收事件」然后超时。
   //   我第一版 `first.hover()` 就是这么错的（还被 `.catch()` 吞掉 ⇒ 报 opacity=0，
@@ -271,7 +271,7 @@ if (!appeared) {
   const viaT = await page.evaluate(() => window.__TAURI_CLIP__ || [])
   const okReal = String(clip).includes(WANT.slice(0, 12))
   const okTauri = viaT.some((t) => String(t).includes(WANT.slice(0, 12)))
-  // ⭐ 用户可见的反馈：成功才加 `is-copied`。没有它 = 用户按了**什么都没发生**。
+  // 用户可见的反馈：成功才加 `is-copied`。没有它 = 用户按了**什么都没发生**。
   const flashed = await first.evaluate((el) => el.classList.contains('is-copied'))
   console.log(`  D 剪贴板：${okReal ? '✅ 真剪贴板含该条原文' : okTauri ? '✅ Tauri 降级链含原文' : '⛔ 未写入'}`
     + `（路径=${okReal ? '浏览器 API' : okTauri ? 'write_clipboard_text' : '无'}；已聚焦=${gotFocus}）`)

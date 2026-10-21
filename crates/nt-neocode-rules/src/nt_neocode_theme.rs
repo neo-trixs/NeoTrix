@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn precedence_env_beats_all() {
-        // ★ ENV 常胜（变异探针：调序即红）
+        // ENV 常胜（变异探针：调序即红）
         assert_eq!(
             resolve(Some("light"), Some("dark"), Some(true)),
             (ThemeBase::Light, ThemeSource::Env)
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn bucketize_defers_rest() {
-        // ★ 后批键一律 None（变异探针：偷映射任一即红；成功/失败/警告语义 L1 缺席，不猜）
+        // 后批键一律 None（变异探针：偷映射任一即红；成功/失败/警告语义 L1 缺席，不猜）
         for k in [
             "success",
             "error",
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn luminance_threshold_matches_termbg() {
-        // ★ Y＞0.5 为亮（变异探针：阈值漂移即红；注：u8 输入下 Y 恒不恰等 0.5，
+        // Y＞0.5 为亮（变异探针：阈值漂移即红；注：u8 输入下 Y 恒不恰等 0.5，
         // 故不等式方向本身不可探 —— 探的是阈值，不是方向）
         assert!(rgb_is_dark(0, 0, 0));
         assert!(!rgb_is_dark(255, 255, 255));

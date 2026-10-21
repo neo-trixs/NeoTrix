@@ -180,7 +180,7 @@ pub struct CustomerHit {
 
 /// 合同检索条件。
 ///
-/// ⚠️ `Default` 是**手写**的, 不用派生: 派生 `Default` 会把 `exclude_suspect`
+/// `Default` 是**手写**的, 不用派生: 派生 `Default` 会把 `exclude_suspect`
 /// 设成 `false` (= 放行离群金额), 与「默认必须挡掉解析串味金额」的语义**相反**。
 /// 2026-10-10 回归测试正是这么抓到这个坑的。
 #[derive(Debug, Clone)]
@@ -190,7 +190,7 @@ pub struct ContractQuery {
     pub order_no: Option<String>,
     pub contract_no: Option<String>,
     pub salesperson: Option<String>,
-    /// 只回可信金额 (**默认 true**)。⚠️ 离群金额见 `amount_suspect`。
+    /// 只回可信金额 (**默认 true**)。离群金额见 `amount_suspect`。
     pub exclude_suspect: bool,
     pub limit: Option<u32>,
 }
@@ -259,7 +259,7 @@ impl TradeKbStore {
         // WAL + foreign_keys: 引用完整性是"规格→变体→价格"链可信的前提
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
         conn.execute_batch(SCHEMA_DDL)?;
-        // ⛔ 必须在写 meta **之前**迁移: 否则老库上 `INSERT INTO kb_meta` 之后
+        // 必须在写 meta **之前**迁移: 否则老库上 `INSERT INTO kb_meta` 之后
         // 才补列, 中途任何写 ingest_run 的调用都会撞 `no such column`。
         super::nt_schema::apply_migrations(&conn)?;
         // 去重修复: 旧库 (无唯一键) 累积的重复行。幂等, 无重复时零开销。
@@ -279,7 +279,7 @@ impl TradeKbStore {
         &mut self.conn
     }
 
-    /// 只读连接。⛔ 不能用它开事务 ( rusqlite 的 `transaction()` 需 `&mut` )。
+    /// 只读连接。不能用它开事务 ( rusqlite 的 `transaction()` 需 `&mut` )。
     pub fn conn(&self) -> &Connection {
         &self.conn
     }
@@ -594,7 +594,7 @@ let mut sql = String::from(
 
     /// 装配一个规格的报价: 基础价 + 选中的加价/优惠 = 单价合计。
     ///
-    /// ⛔ **算术在这里, 不在模型里**。模型只负责「语义判断哪些加价适用」
+    /// **算术在这里, 不在模型里**。模型只负责「语义判断哪些加价适用」
     /// (例如客户要 316 阀杆 ⇒ 选 `316(分体式阀杆)加价`), 金额计算与求和
     /// 由本函数完成 —— 这是「报价不能由模型算」这条规则的落地点。
     ///
@@ -604,7 +604,7 @@ let mut sql = String::from(
         q: &SpecQuery,
         applied_rule_codes: &[&str],
     ) -> TradeKbResult<QuoteAssembly> {
-        // ⛔ 必须钉死基础价种类。`lookup_price` 不带 price_kind 时返回该规格的
+        // 必须钉死基础价种类。`lookup_price` 不带 price_kind 时返回该规格的
         // **所有**种类 (含 `discount_*` / `brass_nut` 等), 取 `base[0]` 会把
         // 一条「优惠 20」当成基础价, 于是 20 − 20 = 0 —— 报出一个看似正常的 0 元。
         // (实测: 加个「球铁优惠价格」列就触发了, 而默认 base 恰是 discount 行。)
@@ -904,7 +904,7 @@ mod tests {
         assert!(hits.is_empty(), "country 与 keyword 是 AND 关系");
     }
 
-    /// ⚠️ 核心不变式: 金额离群行默认必须被挡在外面。
+    /// 核心不变式: 金额离群行默认必须被挡在外面。
     /// 那些 201 万亿 / 134 亿是表格解析串味, 照存是为保留事实,
     /// 但任何聚合/统计都不能把它们算进去。
     #[test]

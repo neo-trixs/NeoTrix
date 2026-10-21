@@ -5,11 +5,11 @@ xf = "fmt -- --check"
 
 # 2026-10-06 用 lld 替代 macOS 默认 ld64。实测可用，但**前提是 lld 版本够新**。
 #
-#   ⚠️ 前置条件：lld 必须能解析当前 SDK 的 TAPI 文件。本机 lld 22.1.7 会报
+#   前置条件：lld 必须能解析当前 SDK 的 TAPI 文件。本机 lld 22.1.7 会报
 #      `libSystem.tbd:4:20: error: unknown architecture: arm64e.x1-macos`
 #      （arm64e.x1 是新版 SDK 的架构标记）⇒ **brew upgrade lld 后可用**
 #      （实测 22.1.7 → 23.1.2 通过）。升级 SDK 后要复查 lld 版本。
-#      ⚠️ mold 走 LLD 同源的 TAPI 解析器，很可能同样受此版本约束。
+#      mold 走 LLD 同源的 TAPI 解析器，很可能同样受此版本约束。
 #
 #   写法要点：
 #   - 用 `-C link-arg=-fuse-ld=lld`（走 cc 驱动），**不要**用 `-C linker=`：
@@ -19,7 +19,7 @@ xf = "fmt -- --check"
 #     ⇒ **假成功**。判别法：改 rustflags 后构建必须真的重编；秒 Finished 即没生效。
 #   - 改 rustflags 会让**全部**指纹失效 ⇒ 首次必全量重建一次（一次性代价）。
 #
-#   ⛔ 2026-10-09 更正上一条「未实测项」——它已过期，且按 AGENTS.md R-SCAN-3
+#   2026-10-09 更正上一条「未实测项」——它已过期，且按 AGENTS.md R-SCAN-3
 #      「门记录必须带核实时间戳」，过期的红记录会让下一个 agent 去「修」
 #      早已正常的代码。**实测（2026-10-09）`-p neotrix --lib` 编译通过**：
 #      `Finished dev profile in 1m 29s`，0 error / 5 warning
@@ -45,7 +45,7 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 # 换 wrapper **不会**让已有产物失效（实测：加 wrapper 后 `cargo check` 仍
 # 0.37s 秒 Finished，未重编）。⇒ 接入无一次性全量重建代价。
 #
-# ## ✅ 已用 shim 消除「必须装 sccache」的硬依赖（2026-10-09）
+# ## 已用 shim 消除「必须装 sccache」的硬依赖（2026-10-09）
 #
 # 上面「前置条件：sccache 必须已安装」是**本轮实测发现的真实风险**，处置如下：
 #
@@ -62,23 +62,23 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 #   · PATH 无 sccache → `cargo build` 仍成功（0.99s）
 #   · PATH 有 sccache → 转发命中（`Compile requests` 12943→18169，0.99s→0.39s）
 #
-# ⚠️ **lld 同类问题未一并修**：`[target.aarch64-apple-darwin] rustflags`
+# **lld 同类问题未一并修**：`[target.aarch64-apple-darwin] rustflags`
 # 里写死的 `-fuse-ld=lld` 也是硬假设，macOS runner 无 lld 同样会失败。
-# ⛔ 本轮**刻意不动** —— 改 linker 影响实际链接行为需实测验证；
+# 本轮**刻意不动** —— 改 linker 影响实际链接行为需实测验证；
 # 而 shim 只影响「是否经由缓存」，不改变编译产物。二者风险等级不同。
 #
 # ## 查命中率（判断它到底有没有在干活）
 #
 #     sccache --show-stats | grep -E 'Cache hits|Cache misses'
 #
-# ⛔ 若看到 `Non-cacheable reasons: incremental` ⇒ 多半是某处开了
+# 若看到 `Non-cacheable reasons: incremental` ⇒ 多半是某处开了
 #   `CARGO_INCREMENTAL=1`（或某 crate 单独设了 profile），增量又回来了
 #   —— 此时 sccache 一次也命中不了。`Cargo.toml [profile.dev] incremental=false`
 #   必须与本 wrapper **成对存在**。
 [build]
 rustc-wrapper = "plugins/scripts/ops/nt_sccache_shim.sh"
 
-# ⚠️ 2026-10-18：Windows 上 cargo **无法执行**本 wrapper —— CreateProcess 不认
+# 2026-10-18：Windows 上 cargo **无法执行**本 wrapper —— CreateProcess 不认
 # shebang（`.sh` 不是可执行文件）⇒ 首个 rustc 调用即败。实测 run 61/62 的
 # CI check(windows) 在 fresh-build step **1 秒**红；且当时 CARGO_TERM_COLOR=always
 # 的 ANSI 让门的 `grep '^error'` 计数为零，门报成「0 errors across 0 files」。

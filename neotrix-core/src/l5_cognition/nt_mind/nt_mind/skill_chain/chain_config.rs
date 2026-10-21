@@ -55,7 +55,7 @@ impl ChainConfig {
 
     /// 获取指定步骤的超时时间(秒)，未配置则返回默认值
     ///
-    /// # ⚠️ 当前**未被执行器读取**（2026-09-28 实测）
+    /// # 当前**未被执行器读取**（2026-09-28 实测）
     ///
     /// `ChainExecutor::execute_chain` 与 `StepExecutor::execute_step` 都是**同步**
     /// 的（`Box<dyn StepExecutor>`，无 async/await），链里**没有任何超时机制**。

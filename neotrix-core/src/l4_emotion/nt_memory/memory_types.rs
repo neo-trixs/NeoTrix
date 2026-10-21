@@ -1,12 +1,12 @@
 //! 函数记忆 — 基于 Grok Build 模式
 //!
-//! ⛔ 2026-10-06/07：工作流 / 子任务两类记忆经实测为死代码，已移除。
+//! 2026-10-06/07：工作流 / 子任务两类记忆经实测为死代码，已移除。
 
 use std::collections::HashMap;
 
 /// 函数记忆（工具/函数的使用模式）——
 ///
-/// ⛔ 2026-10-07：原文件另有 `WorkflowMemory` / `WorkflowStep` / `SubtaskMemory`
+/// 2026-10-07：原文件另有 `WorkflowMemory` / `WorkflowStep` / `SubtaskMemory`
 ///   三个类型 + `TripleMemoryStore` 的 `workflows`/`subtasks` 字段 + 4 个方法，
 ///   实测**全仓零消费者、零构造点** ⇒ 已删。
 ///   ⇒ 模块顶注释说的「三类记忆」**不再成立**，改为「一类记忆」。
@@ -20,10 +20,10 @@ pub struct FunctionMemory {
     pub common_outputs: Vec<String>,
 }
 
-/// 记忆存储（⛔ 原名「三类记忆存储」，实际只存 `FunctionMemory` 一类）
+/// 记忆存储（原名「三类记忆存储」，实际只存 `FunctionMemory` 一类）
 #[derive(Debug)]
 pub struct TripleMemoryStore {
-    // ⛔ 已删 `workflows` / `subtasks`（2026-10-07）：其元素类型
+    // 已删 `workflows` / `subtasks`（2026-10-07）：其元素类型
     //   `WorkflowMemory` / `SubtaskMemory` 全仓**零消费者**、**零构造点**
     //   （实测，含排除 `.worktrees/` 后的全仓统计）⇒ 恒为空容器。
     //   ⇒ 保留它们等于宣称「存了三类记忆」而实际只存一类。
@@ -81,7 +81,7 @@ impl TripleMemoryStore {
         })
     }
 
-    /// 总统计：⚠️ 原为 `(workflows, subtasks, functions)` 三元组，
+    /// 总统计：原为 `(workflows, subtasks, functions)` 三元组，
     ///   但前两项对应的容器**恒为空**（死代码已删）⇒ 返回值里有两个恒为 0 的数字，
     ///   **看起来像统计，实际是假的**。
     /// ⇒ 改为只返回**真实的**函数记忆条数。

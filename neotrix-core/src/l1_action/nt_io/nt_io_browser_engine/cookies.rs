@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::error::BrowserError;
 
 /// 自研 CookieJar：host → cookies（支持 Domain 后缀匹配 + Secure 语义简化版）
-//⛔ 不`derive(Debug)`：它会递归打印 `entries` 里的每个 `CookieEntry`。
+// 不`derive(Debug)`：它会递归打印 `entries` 里的每个 `CookieEntry`。
 //   改用手工实现（见文件末尾），保证 `{:?}` 只出现 host 与条目**数**。
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct CookieJar {    pub(crate) entries: HashMap<String, Vec<CookieEntry>>,
@@ -29,7 +29,7 @@ pub(crate) struct CookieEntry {
 /// 【实测现状（2026-10-03）】
 /// 全仓当前**没有**任何 `{:?}` 打印 `CookieJar`/`CookieEntry`
 /// ⇒泄漏是**潜在的**，不是活的。
-/// ⛔ 但「当前没人打印」**不是**护栏：将来任何人给错误类型加一个
+/// 但「当前没人打印」**不是**护栏：将来任何人给错误类型加一个
 /// `CookieJar` 字段、或在日志里打一个 `{:?}`，就会**静默**开始泄露，
 /// 而 `cookiejar`/`CookieJar` 这种类型名**不会提醒他**。
 ///

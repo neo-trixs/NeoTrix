@@ -35,7 +35,7 @@ pub struct EntropyMonitor {
     pub stimulus_attempts: u64,
     /// Max stimulus attempts before triggering rollback.
     ///
-    /// ⛔ 2026-10-04 由 `pub` 收为**私有**，并新增带钳位的构造器
+    /// 2026-10-04 由 `pub` 收为**私有**，并新增带钳位的构造器
     /// [`with_max_stimulus_before_rollback`](Self::with_max_stimulus_before_rollback)。
     ///
     /// 【为什么】`crisis_level()`（`:154`）拿它**做除数**：
@@ -51,7 +51,7 @@ pub struct EntropyMonitor {
     /// · **外部读写皆 0**（`neotrix-core/src` + `crates/` 内除本文件外无命中）
     /// · 本文件内 5 处：声明 / 默认值(`:55` = 3) / `should_rollback` 读 / `crisis_level` 除
     ///   / **两个测试各自赋 2**（`:392`、`:438`）
-    /// · ⛔ **无 setter** ⇒ 此前唯一改法就是**直接给`pub` 字段赋值**。
+    /// · **无 setter** ⇒ 此前唯一改法就是**直接给`pub` 字段赋值**。
     /// ⇒ 收私有**不破坏任何外部调用方**（外部本就没有）。
     ///
     /// 【同一模式的第三处】与
@@ -95,7 +95,7 @@ impl EntropyMonitor {
 
     /// 设置「触发回滚前的最大刺激次数」，**钳位到 ≥ 1**。
     ///
-    /// ⛔ 钳位不是防御性冗余，而是**让坏状态不可达**：
+    /// 钳位不是防御性冗余，而是**让坏状态不可达**：
     /// `crisis_level()` 把它当除数，为 0 会让结果恒为 1.0（见字段注释）。
     /// ⇒ 与 `SalienceCalculator::with_max_access_count`（`.max(1.0)`）同一模式。
     pub fn with_max_stimulus_before_rollback(mut self, max: u64) -> Self {

@@ -154,7 +154,7 @@ pub(crate) fn distill_output(content: &str, max_tokens: usize) -> String {
     // 本路径口径统一 = estimate_tokens, 逐字符裁剪至估算达标（真计数: nt_core_llm::count_tokens）。
     if estimate_tokens(&out) > max_tokens {
         // 保留头部信息密度: 从尾部逐步裁减到预算内。
-        // ⛔⛔ 死循环修复（2026-10-07，对齐 neobot `nt_output_distill.rs` 已修范式 `8196dd10`）：
+        // 死循环修复（2026-10-07，对齐 neobot `nt_output_distill.rs` 已修范式 `8196dd10`）：
         // 原写法「truncate 到 0.7×len 后 push 固定 11 字符标记」在 `len≈50` 形成不动点 ⇒ 永不退出。
         // 修法：每轮强制砍字符 + 收敛 guard，不依赖「乘 0.7」启发式。
         const TAIL_MARK: &str = "…[truncated]…";
@@ -528,7 +528,7 @@ impl AgentLoop {
     ///   映射偏保守（`last` 取全量 ⇒ 只会早报不会漏报）。`Over` 等价
     ///   `should_summarize(..) == true`，但本仓尚无摘要执行器 ⇒ **仍放行**
     ///   （阻断等于杀死 loop，fail-open 记录、fail-closed 上报）。
-    ///   ⛔ 不删除/不改写任何对话内容；⛔ 不改 loop 主流程返回值。
+    ///   不删除/不改写任何对话内容；不改 loop 主流程返回值。
     ///   状态注记：`pressure` 未入 `AgentLoop` struct——其定义在
     ///   `nt_loop_types.rs`（W3 排他范围外），故仅日志（等价"无则仅日志"）。
     pub(crate) fn check_conversation_budget(&self) {

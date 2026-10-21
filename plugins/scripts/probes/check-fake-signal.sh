@@ -2,7 +2,7 @@
 # 非空门证明：check-fake-signal
 # 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
-# ⭐ 本探针的价值在于「新门」：`check-fake-signal` 是 2026-10-07 新建的，
+# 本探针的价值在于「新门」：`check-fake-signal` 是 2026-10-07 新建的，
 #   而本会话最大的教训（L8 / R-SCAN-3）就是——
 #   「**一条保证须同时满足：能被触发 + 被消费为门 + 抑制器不遮视野**」
 #   ⇒ 「本会话 3 条 P0 有 2 条是报 PASS 却结构上不可能失败」。
@@ -16,14 +16,14 @@ fail() { echo "probe FAIL: $*" >&2; exit 1; }
 # 注入 1：R1 —— 结论型字段只有布尔字面量赋值
 probe_r1() {
   local T="neotrix-core/src/l0_substrate/nt_core_capability_types.rs"
-  # 锚点用**实测存在**的字段（L333）⇒ ⛔ 不用记忆里的字段名
-  # ⚠️ 首版锚点写 `pub vision: bool,` ⇒ 探针报「锚点不唯一: 0」⇒ 失败。
-  #    这正是探针契约的价值：**注入失败必须显式报错**，⛔ 不可静默通过。
+  # 锚点用**实测存在**的字段（L333）⇒ 不用记忆里的字段名
+  # 首版锚点写 `pub vision: bool,` ⇒ 探针报「锚点不唯一: 0」⇒ 失败。
+  #    这正是探针契约的价值：**注入失败必须显式报错**，不可静默通过。
   local anchor='pub success: bool,'
   [ -f "$T" ] || fail "R1: 目标文件不存在"
   cp "$T" "$T.bak"
   # 在 vision 之后插入一个**纯字面量赋值**的结论型字段 probe_ok
-  # ⭐ 注入**独立 struct + 独立 Default** ⇒ R1 判据
+  # 注入**独立 struct + 独立 Default** ⇒ R1 判据
   #    「只有布尔字面量赋值、无其他赋值点」可被完整构造。
   python3 - "$T" <<'PY'
 import sys
@@ -160,7 +160,7 @@ PY
   echo "  ok: R4 被触发（无测量证据的健康字段）"
 }
 
-# ⛔⛔ **绝对禁止** `git checkout -- <dir>` 作为清理手段！
+# **绝对禁止** `git checkout -- <dir>` 作为清理手段！
 #
 # 实测事故预防：共享工作区里 `neotrix-core/src` 与 `crates` 有**他窗 WIP**
 # （`nt_store/mod.rs` / `lib.rs` / `nt_judge.rs` 等）⇒ 目录级 checkout
@@ -169,17 +169,17 @@ PY
 #
 # ⇒ 本探针**只用 `.bak` 文件**做还原（每个 probe_* 内部已 `cp "$T.bak" "$T"`），
 #    此处**不设**全局 checkout trap。
-# ⛔⛔ **第 4 次污染后的加固**：EXIT 时**核对**注入是否真的清干净。
+# **第 4 次污染后的加固**：EXIT 时**核对**注入是否真的清干净。
 #
 # 实测事故（2026-10-07，本会话第 3 次）：探针的 `.bak` 还原在某些路径下失效
 # ⇒ `nt_core_traits.rs` 残留 `probe_cadence_ok`（R4 探针注入）
-# ⇒ ⛔ 下一次 `cargo build` 直接编译失败（`missing field probe_cadence_ok`）
+# ⇒ 下一次 `cargo build` 直接编译失败（`missing field probe_cadence_ok`）
 # ⇒ 而当时我正在改**别的**文件 ⇒ 第一反应是「build 坏了」而不是「探针污染」。
 #
-# ⭐ 教训：**探针的还原逻辑不可信** ⇒ 必须在退出时**验证**，⛔ 不能假定。
+# 教训：**探针的还原逻辑不可信** ⇒ 必须在退出时**验证**，不能假定。
 # 做法：EXIT 时 grep 本探针的全部注入标记（`probe_cadence_ok` /
 # `probe_probe_ok` / `probe_environment` / `score_probe`），
-# 任一残留 ⇒ **显式报错**（⛔ 不静默），让污染立刻可见。
+# 任一残留 ⇒ **显式报错**（不静默），让污染立刻可见。
 probe_targets="neotrix-core/src/l0_substrate/nt_core_traits.rs
 neotrix-core/src/l0_substrate/nt_core_capability_types.rs
 crates/neotrix-neobot/src/nt_engine.rs

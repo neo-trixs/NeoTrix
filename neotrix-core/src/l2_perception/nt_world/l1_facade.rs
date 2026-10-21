@@ -109,7 +109,7 @@ impl KnowledgeStore for KnowledgeBase {
 // ALLOW: 类型/函数直访，trait-object 不可行（同本文件 :64-71 KnowledgeStore
 // 解耦注释一脉相承 —— 长期方向是 trait 化，本段是过渡收敛点）。
 //
-// ⚠️ `EgressRule` / `KnowledgeBase` / `NodeType` **本文件已导出**（:60/:6/:7），
+// `EgressRule` / `KnowledgeBase` / `NodeType` **本文件已导出**（:60/:6/:7），
 //    故消费方直接改道即可。三处同源已核实：
 //    · `EgressRule` = l1 `egress_types.rs:12 SandboxEgressRule`；
 //      l3 `nt_shield_sandbox/mod.rs:75` 同样 `SandboxEgressRule as EgressRule`

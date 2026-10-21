@@ -5,7 +5,7 @@
 //! 包成晶体的同步 `NtLlmAsk`：
 //!
 //! ```text
-//! NtCrystalTaskLoop ──▶ NtFreePoolAsk::ask(prompt)
+//! NtCrystalTaskLoop ──NtFreePoolAsk::ask(prompt)
 //!                          │  轮转起点 + 跳过冷却中模型
 //!                          ▼
 //!                       逐个 NtModelCliAsk 调用 → 首个成功即返回（游标前移）

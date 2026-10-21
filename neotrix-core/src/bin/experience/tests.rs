@@ -210,7 +210,7 @@
         });
     }
 
-    /// ⭐ 2026-10-19 (F9 吸收批): dry-run 曾早退于去重检查之前 (exp_absorb.rs 旧序)
+    /// 2026-10-19 (F9 吸收批): dry-run 曾早退于去重检查之前 (exp_absorb.rs 旧序)
     /// ⇒ 恒报 would_insert、duplicated 恒 0 —— 试跑预测是谎报。
     /// 实测: 同一 payload, dry-run「11 inserted, 0 duplicated」vs 实跑「10 inserted, 1 duplicated」。
     /// 变异证明: 把 dry-run 分支还原为无条件 `would_insert; inserted += 1; continue`
@@ -268,13 +268,13 @@
         });
     }
 
-    /// ⭐ 2026-10-12: 节点/仓库吸收路径的 REA→RSI 养料收据。
+    /// 2026-10-12: 节点/仓库吸收路径的 REA→RSI 养料收据。
     ///
     /// 缺口背景: `kv_set(…, "rea_smelt", …)` 原本**只在 `cmd_absorb` 一处**,
     /// 而「熔炼万物」(外部仓库 → KB 节点) 走 `absorb-node` ⇒ 从不产养料
     /// ⇒ URL 吸收这条主干在 RSI 侧是断的。本测试钉住接线 + 三条 fail-closed。
     ///
-    /// ⛔ 重点是第 ③ 条: **重复吸收不产养料**。没有它,反复重跑同一批 URL
+    /// 重点是第 ③ 条: **重复吸收不产养料**。没有它,反复重跑同一批 URL
     ///    就能把 RSI 养料无限刷高 (自喂料),迁移门再严也会被喂饱。
     #[test]
     fn test_absorb_node_writes_rea_smelt_receipt_fail_closed() {
@@ -325,7 +325,7 @@
                 .expect("RSI reader must accept the receipt");
             assert_eq!(u.source_ref, format!("kv:rea_smelt/{key}"));
 
-            // ③ ⛔ 重复吸收 (URL 已存在 ⇒ inserted=0) 不产养料 —— 防自喂料
+            // ③ 重复吸收 (URL 已存在 ⇒ inserted=0) 不产养料 —— 防自喂料
             cmd_absorb_node(conn, p, false, false);
             assert_eq!(smelt_rows(conn), 1,
                 "re-absorbing the same node must NOT produce another receipt (anti self-feeding)");

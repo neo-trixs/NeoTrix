@@ -5,12 +5,12 @@
  * `Cmd/Ctrl+K` 聚焦搜索 · `Esc` 清空搜索。两条都是**全局**快捷键，
  * 而「全局」正是危险所在：ⓘ 一次按键改了**两个**无关状态，用户不会预期。
  *
- * # ⭐ 本门重点在 E/F：**与对话框的 Esc 归属**
+ * # 本门重点在 E/F：**与对话框的 Esc 归属**
  *
  * 日志/记忆弹窗自己处理 Esc（`shell.tsx` 用 capture + `stopPropagation`）。
  * 若搜索的 Esc 无条件生效，用户**关弹窗的同一个 Esc 会顺手清空搜索**
  * —— 两个状态被一次按键改掉。
- * ⛔ 而「靠 `stopPropagation` 的顺序」是**脆的**：它依赖监听器注册次序，
+ * 而「靠 `stopPropagation` 的顺序」是**脆的**：它依赖监听器注册次序，
  *    不是一条可读、可测的规则。
  * ⇒ 实现里显式检查 `[role=dialog]` 让路；E/F 就是守这条让路。
  *
@@ -22,14 +22,14 @@
  * | B | 聚焦后输入真的过滤列表 | 焦点是假的 |
  * | C | `Esc` 清空搜索文本 | 功能本体 |
  * | D | `Esc` 时搜索为空 ⇒ **不清空别的东西、不乱跳焦点** | 空搜索时的误伤 |
- * | E ⭐ | 弹窗打开时 `Esc` **只关弹窗**，搜索**保持原样** | 一次按键改两个状态 |
- * | F ⭐ | 弹窗打开时 `Cmd+K` **不抢焦点** | 把焦点从模态里抢走 ⇒ 读屏用户丢位置 |
+ * | E | 弹窗打开时 `Esc` **只关弹窗**，搜索**保持原样** | 一次按键改两个状态 |
+ * | F | 弹窗打开时 `Cmd+K` **不抢焦点** | 把焦点从模态里抢走 ⇒ 读屏用户丢位置 |
  * | G | 搜索框有**无障碍名**（`aria-label` 非空） | 读屏用户不知道这是啥 |
  * | H | 零未捕获异常 | — |
  *
- * ⛔ **E/F 不可省**：只测 A~C 的话，最危险的那条路径（与模态交互）**完全没测**，
+ * **E/F 不可省**：只测 A~C 的话，最危险的那条路径（与模态交互）**完全没测**，
  *    而它恰恰是「全局快捷键」最可能出事的地方。
- * ⛔ **D 不可省**：只在有内容时清空很容易写错成「无条件清空」。
+ * **D 不可省**：只在有内容时清空很容易写错成「无条件清空」。
  *
  * 退出码：0 = PASS，1 = FAIL。
  */
@@ -40,24 +40,24 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-// ⭐⭐⭐ 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
-// ⭐⭐ 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
-// ⭐⭐ **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ ⭐⭐ CI 里必然加载失败
-// ⭐⭐ ⇒ ⭐⭐⭐ 这 9 道 UI 门在 CI 上等于不存在。
-// ⭐⭐ 另：`neobot-ui` 无 `pnpm-workspace.yaml`，⭐⭐ 故用**具体版本**
-// ⭐⭐ 而非 vendored 那套 `catalog:testing`。⭐⭐ 许可 Apache-2.0（不在 deny 名单）。
+// 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
+// 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
+// **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ CI 里必然加载失败
+// ⇒ 这 9 道 UI 门在 CI 上等于不存在。
+// 另：`neobot-ui` 无 `pnpm-workspace.yaml`，故用**具体版本**
+// 而非 vendored 那套 `catalog:testing`。许可 Apache-2.0（不在 deny 名单）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-shortcuts');
 const PORT = 8871
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
 
-// ⛔⛔ 桩形状必须是**已被实证可渲染**的那个：1000 会话 + 1000 消息。
+// 桩形状必须是**已被实证可渲染**的那个：1000 会话 + 1000 消息。
 //   我第一版图省事写 60 会话 + **0 消息** ⇒ 应用挂载期就崩
 //   （`root=0`、`Cannot read properties of null (reading '0')`），
 //   表现为「搜索框找不到」—— 看起来像选择器写错，**其实是我的夹具不对**。
@@ -107,7 +107,7 @@ async function open() {
   const page = await ctx.newPage()
   const errs = []
   page.on('pageerror', (e) => errs.push(e.message))
-  // ⛔⛔⛔ 传参必须与读取**一致**：这里直接传 STUB，读 `t[c]`。
+  // 传参必须与读取**一致**：这里直接传 STUB，读 `t[c]`。
   //   我第一版传的是 `{ t: STUB }` 而读 `t[c]`（抄了 neobot-check-markdown
   //   的形却没抄它的 `a.t`）⇒ `t` = `{t: STUB}` ⇒ **每个命令都返回 null**
   //   ⇒ `neobot_convo_list` 为 null ⇒ 应用读 `null[0]`
@@ -127,7 +127,7 @@ async function open() {
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
   }, STUB)
   await page.goto(`http://127.0.0.1:${PORT}/app/index.html`, { waitUntil: 'load' })
-  // ⛔ 诊断优先：桩/环境错会表现为「元素不出现」，不先分清就改选择器 = 改错地方
+  // 诊断优先：桩/环境错会表现为「元素不出现」，不先分清就改选择器 = 改错地方
   await page.waitForTimeout(1500)
   const diag = await page.evaluate(() => ({
     root: document.getElementById('root')?.children.length ?? -1,
@@ -165,12 +165,12 @@ console.log('键盘快捷键门\n')
 {
   const { ctx, page, errs } = await open()
   const before = await state(page)
-  // ⛔ 过滤效果**不能靠 DOM 行数**判定：列表是虚拟化的，DOM 行数恒 ~20，
+  // 过滤效果**不能靠 DOM 行数**判定：列表是虚拟化的，DOM 行数恒 ~20，
   //   过滤前后都一样（实测 20 → 20）。我第一版据此报「过滤没生效」——**判据错**。
   //   ⇒ 改量两件真正反映过滤的东西：
   //     ① sizer 高度（= 未虚拟化的总内容高度，过滤后应变小）
   //     ② 可见会话标题**是否都命中**查询
-  // ⛔ 量**会话**列表的 sizer（`nb-convo-sizer`），不是 `nb-msg-sizer`。
+  // 量**会话**列表的 sizer（`nb-convo-sizer`），不是 `nb-msg-sizer`。
   //   我第一版量了消息列表的 sizer ⇒ 搜索不改变消息 ⇒ 高度恒定
   //   ⇒ 报「过滤未缩小结果集」，**判据量错了对象**（又一次）。
   const sizerH = () => page.evaluate(() => Math.round(
@@ -216,7 +216,7 @@ console.log('键盘快捷键门\n')
   await ctx.close()
 }
 
-// E / F ⭐：弹窗打开时，Esc 归弹窗、Cmd+K 不抢焦点
+// E / F：弹窗打开时，Esc 归弹窗、Cmd+K 不抢焦点
 {
   const { ctx, page, errs } = await open()
   // 先给搜索框填内容，验证「关弹窗不会顺手清掉它」
@@ -226,9 +226,9 @@ console.log('键盘快捷键门\n')
   const pre = await state(page)
 
   // 打开日志弹窗
-  // ⭐ 2026-10-09：按 testid 精确定位。⛔ 原来按文本 /日志/ 找，
+  // 2026-10-09：按 testid 精确定位。原来按文本 /日志/ 找，
   //   而空态里有个「运行日志」按钮（开的是**检查器**不是弹窗）⇒
-  //   门点了它，然后抱怨「没有弹窗」—— ⛔ 点错了对象。
+  //   门点了它，然后抱怨「没有弹窗」—— 点错了对象。
   //   判据仍是「能打开日志弹窗」，只是不再靠文本猜是哪个按钮。
   const opened = await page.evaluate(() => {
     const b =
@@ -262,7 +262,7 @@ console.log('键盘快捷键门\n')
       return d?.contains(document.activeElement) ?? false
     })
     console.log(`  F 弹窗开时 Cmd+K：焦点在弹窗内 ${fBefore}→${fInDialog}，搜索 focused=${f.focused}`)
-    // ⛔ 我第一版把这条**写反了**：`fInDialog === true` 意味着焦点**仍在弹窗内**
+    // 我第一版把这条**写反了**：`fInDialog === true` 意味着焦点**仍在弹窗内**
     //   （正确行为），我却判它失败。判据写错 ≠ 代码有缺陷。
     if (f.focused) bad('Cmd+K 在弹窗打开时把焦点抢到了搜索框 ⇒ 读屏用户丢失模态内位置')
     if (!fInDialog) bad('Cmd+K 把焦点移出了弹窗（焦点应留在模态内）')

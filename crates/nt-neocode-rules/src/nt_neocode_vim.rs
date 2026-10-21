@@ -145,8 +145,8 @@ impl VimBuffer {
     }
 
     /// 撤销深度（供 UI 徽／测试）。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本方法零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本方法零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     ///    （2026-10-20 F9 零消费普查登记：文档承诺的 UI 徽未实现、测试也未引用 ⇒ 撤销深度不可见）
     pub fn undo_depth(&self) -> usize {
         self.undo.len()
@@ -659,7 +659,7 @@ mod tests {
 
     #[test]
     fn operators_x_dd_and_undo() {
-        // ★ x 改字进撤销栈（变异探针：去 checkpoint 即红）
+        // x 改字进撤销栈（变异探针：去 checkpoint 即红）
         let mut b = buf("abc");
         assert_eq!(b.feed(VimKey::Char('x')), VimOutcome::Continue);
         assert_eq!(b.lines(), &["bc".to_string()]);
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn search_state_machine_and_wrap() {
-        // ★ v2.1：`/` 开子态——草稿/取消/确认/巡靶（n/N 环形）；无搜索串 n/N 不动。
+        // v2.1：`/` 开子态——草稿/取消/确认/巡靶（n/N 环形）；无搜索串 n/N 不动。
         let mut b = buf("abc\nxbc");
         // 从未搜过：n 不动
         assert_eq!(b.feed(VimKey::Char('n')), VimOutcome::Continue);

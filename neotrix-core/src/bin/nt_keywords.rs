@@ -25,7 +25,7 @@
 //! # ["所有权", "很安全"]
 //! ```
 //!
-//! ⚠️ 依赖 `CrystalConsciousness::keywords` 是 `pub(crate)`。本 bin 与它在同一 crate，
+//! 依赖 `CrystalConsciousness::keywords` 是 `pub(crate)`。本 bin 与它在同一 crate，
 //! 故可调用。**若哪天把它降级为私有不 pub(crate)，本 bin 会编译失败** ——
 //! 那正是我们要的：改动权威分词时，导出点会强制你同步。
 

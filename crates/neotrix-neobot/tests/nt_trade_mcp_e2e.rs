@@ -6,7 +6,7 @@
 //!
 //! 本测是修复的自动门：用 `McpStdioSession`（agent 自主链跑的同一套客户端）
 //! **逐字**驱动默认配置里的 command/args，断言 initialize + tools/list 通过、
-//! 且每域工具数与冻结契约一致。⛔ 不做 tools/call（那需 trade 后端；
+//! 且每域工具数与冻结契约一致。不做 tools/call（那需 trade 后端；
 //! 成功/失败路径在 `nt_trade_mcp` 单元测与两进程冒烟里）。
 
 use neotrix_neobot::nt_mcp_bridge::default_procurement_mcp_servers;

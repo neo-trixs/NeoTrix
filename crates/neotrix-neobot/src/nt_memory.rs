@@ -24,7 +24,7 @@ pub const MEMORY_CAP: usize = 8 * 1024;
 
 /// 历史版本保留条数上限（`MEMORY.rev.jsonl` 里的完整快照数）。
 ///
-/// ⛔ 不设上限 = 用户每记一行就永久留一份 8KiB 文件，磁盘只增不减。
+/// 不设上限 = 用户每记一行就永久留一份 8KiB 文件，磁盘只增不减。
 /// 20 版 ≈ 160KiB 上界，够回退又不至于变成垃圾场。
 pub const MEMORY_REV_CAP: usize = 20;
 
@@ -47,7 +47,7 @@ pub fn memory_history_path(data_dir: &Path) -> PathBuf {
 
 /// 原子写（tmp + rename）。
 ///
-/// ⛔ 之前用 `fs::write` 直写：`write` 是「截断 → 写」，中途崩/断电 = 整份记忆
+/// 之前用 `fs::write` 直写：`write` 是「截断 → 写」，中途崩/断电 = 整份记忆
 /// 归零。记忆是用户手打、不可再生的东西（不像用量数字能重算），拿它赌一次
 /// 直写不值得。同款修法见 `nt_cost::UsageLedger::save`。
 fn write_atomic(data_dir: &Path, body: &str) -> Result<(), NtBotError> {
@@ -65,7 +65,7 @@ fn write_atomic(data_dir: &Path, body: &str) -> Result<(), NtBotError> {
 
 /// 追加一条历史（超 `MEMORY_REV_CAP` 就重写收敛，只留最近若干条）。
 ///
-/// ⛔ 历史先写、正式文件后写：崩在两步之间 = 记忆没记上但历史多一条，
+/// 历史先写、正式文件后写：崩在两步之间 = 记忆没记上但历史多一条，
 /// undo 会「撤」一版不存在的内容（幂等判等拦得住，见 `memory_undo`）。
 /// 反过来（先写文件后写历史）崩了 = 记上了但撤不回去 —— 那种丢法更难解释。
 fn push_revision(data_dir: &Path, content: &str) -> Result<(), NtBotError> {
@@ -88,7 +88,7 @@ fn push_revision(data_dir: &Path, content: &str) -> Result<(), NtBotError> {
 
 /// 读历史（旧 → 新）。
 ///
-/// ⛔ 坏行 = Err，不跳过：跳过会让 undo 拿回一个「看起来合法、其实不是上一版」
+/// 坏行 = Err，不跳过：跳过会让 undo 拿回一个「看起来合法、其实不是上一版」
 /// 的内容 —— 静默回退错版本比拒绝回退坏得多。崩在追加中途最容易出坏行，
 /// 真遇到了看一眼文件尾部即可。
 pub fn memory_revisions(data_dir: &Path) -> Result<Vec<MemoryRevision>, NtBotError> {
@@ -104,7 +104,7 @@ pub fn memory_revisions(data_dir: &Path) -> Result<Vec<MemoryRevision>, NtBotErr
 
 /// 撤一版（返回恢复后的内容；`None` = 无可撤 / 已在历史顶端）。
 ///
-/// ⛔ 先把当前内容存进历史再回退 —— 于是「撤」也能再「撤」回来。
+/// 先把当前内容存进历史再回退 —— 于是「撤」也能再「撤」回来。
 pub fn memory_undo(data_dir: &Path) -> Result<Option<String>, NtBotError> {
     let revs = memory_revisions(data_dir)?;
     let Some(previous) = revs.last() else {
@@ -164,7 +164,7 @@ pub fn append_memory(data_dir: &Path, line: &str) -> Result<bool, NtBotError> {
     }
     out.push_str(trimmed);
     out.push('\n');
-    // ⛔ 历史记的是「写之前」的整份内容，不是这一行：
+    // 历史记的是「写之前」的整份内容，不是这一行：
     // 撤销的单位是「回到上一版记忆」，不是「删掉最后一行」（中间可能重写过）。
     push_revision(data_dir, &current)?;
     write_atomic(data_dir, &out)?;
@@ -236,7 +236,7 @@ mod tests {
         let dir = tmp("dedup");
         append_memory(&dir, "x").expect("记");
         append_memory(&dir, "x").expect("重复");
-        // ⛔ 历史记的是「写之前」的整份内容，所以第一次 append 也留一条
+        // 历史记的是「写之前」的整份内容，所以第一次 append 也留一条
         //    （内容为空 = 回到「没记过」）。要守的是「第二次没再留一条」：
         //    重复行若也推历史，undo 会撤到一个与它一模一样的版本（原地踏步）。
         let revs = memory_revisions(&dir).expect("读历史");

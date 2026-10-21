@@ -36,11 +36,11 @@
 #   --update-baseline：把当前 docs/plans/*.md 写入基线（**只用于立门当日**，
 #     之后调用等于给违规发永久通行证 —— 见文件末尾的警告）。
 #
-# ⛔ 本门**只读**：不写任何被扫对象（唯一写入是 --update-baseline 写基线本身）。
+# 本门**只读**：不写任何被扫对象（唯一写入是 --update-baseline 写基线本身）。
 #    抄 check-disk.sh 的教训（R-SCAN-4）：门脚本里不得有会真的执行的示例命令。
 set -uo pipefail
 
-# ⛔ 2026-10-17 修：原来是 `cd "$(dirname "$0")/.."`（迁移 skills/scripts→plugins/ 后
+# 2026-10-17 修：原来是 `cd "$(dirname "$0")/.."`（迁移 skills/scripts→plugins/ 后
 #    落到 plugins/），而下方 TEMPLATE/PLANS_DIR 等全是**仓库根**相对路径 ⇒ 在 CI 与
 #    任何调用方式下 7 项全红（C1/C2/C3/C5/C6×3）。改为与 check-unwrap.sh /
 #    check-fake-signal.sh 同款 `git rev-parse --show-toplevel` + 层数回退。
@@ -89,7 +89,7 @@ fi
 n_ref=0
 if [ -f "$REVIEW_AGENT" ]; then
   if grep -q 'REVIEW\.md' "$REVIEW_AGENT"; then
-    # ⛔ 反向断言：自造的 3 级词表若还在，引用完整性是假的（它会同时指向两个正典）
+    # 反向断言：自造的 3 级词表若还在，引用完整性是假的（它会同时指向两个正典）
     if grep -qE 'Blocker *[/／] *Warning|Blocker/Warning/Info' "$REVIEW_AGENT"; then
       fail "C3 $REVIEW_AGENT 仍带自造词表 'Blocker/Warning/Info' —— 与 REVIEW.md §1 的 Severity 正典并存 ⇒ 两套口径"
     else
@@ -104,13 +104,13 @@ else
 fi
 
 # ── C4 工件链棘轮 ──────────────────────────────────────────────────
-#   ⛔ 存量 66 件工件一节都不全（实测）⇒ **普查即出生恒红**，恒红的门等于
+#   存量 66 件工件一节都不全（实测）⇒ **普查即出生恒红**，恒红的门等于
 #   没有门（本仓门纪律）。故只对**基线之后新增**的工件判红。
 REQUIRED=("## 问题" "## 目标" "## 影响面" "## 约束" "## 未决问题" \
           "## 改动文件" "## 施工顺序" "## 风险" "## 证据")
 
 if [ "$UPDATE_BASE" -eq 1 ]; then
-  # ⛔⛔ 只在立门当日用。之后调用 = 给当前所有违规发永久通行证，
+  # 只在立门当日用。之后调用 = 给当前所有违规发永久通行证，
   #    而基线是「记录」不是「赦免」—— 故每次写入都留时间戳，便于事后分辨。
   {
     echo "# 变更工件链棘轮基线 — 每行一件 (path|条数) 形式为 'path'。"
@@ -157,7 +157,7 @@ fi
 
 # ── C5 任务索引自审 ────────────────────────────────────────────────
 #   nt_find.py --audit 校验索引指向的 scripts/* 路径与 make target 真的存在。
-#   ⛔ 索引漂移的后果是**静默**：agent 照着旧路径跑，得到「工具不存在」而
+#   索引漂移的后果是**静默**：agent 照着旧路径跑，得到「工具不存在」而
 #   不是报错（pre-commit:74-76 原话：静默失败比报错更贵）。
 if [ -f .neotrix/task-index.json ] && [ -f plugins/scripts/ops/nt_find.py ]; then
   audit_out=$(python3 plugins/scripts/ops/nt_find.py --audit 2>&1)
@@ -173,7 +173,7 @@ else
 fi
 
 # ── C6 防空转（本门自己的扫描对象必须非空）──────────────────────────
-#   ⛔ 若 docs/plans/ 整个空了、或者模板路径写错，上面所有 for 循环一次都不进，
+#   若 docs/plans/ 整个空了、或者模板路径写错，上面所有 for 循环一次都不进，
 #     C4 就会「全绿」—— 那是一个**从来没跑过的门**，不是通过。
 if [ "$n_artifact" -eq 0 ]; then
   fail "C6 防空转失败: $PLANS_DIR/*.md 扫描到 0 件工件 ⇒ C4 是空门"

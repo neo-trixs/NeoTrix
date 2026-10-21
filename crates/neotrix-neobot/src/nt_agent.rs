@@ -59,14 +59,14 @@ const STOPPED_PREFIX: &str = "stopped by user";
 // > **能不能安全地中止，是动作可逆性的性质，不是超时配置的性质。**
 // > 中途杀掉不可逆动作，会留下一个谁也没选过的世界状态；杀掉一次读是免费的。
 //
-// ## ⛔ 影子阶段：**不改变任何执行行为**
+// ## 影子阶段：**不改变任何执行行为**
 //
 // 本段只做两件事：① 分类 + 纯决策函数（可单测）；② 在真实 funnel 上
 // **记录**「这次调用本该适用哪条策略」。**没有任何一处分支去改超时、
 // 改 kill、改 await。** 目的是让「这个类别到底有没有住户、分布如何」
 // 用**我们自己运行的数据**回答，而不是继续辩论。
 //
-// ## ⛔ 同名 ≠ 同一符号（`RUST-STANDARDS.md` §4.2 L15）
+// ## 同名 ≠ 同一符号（`RUST-STANDARDS.md` §4.2 L15）
 //
 // 本枚举刻意**不叫** `ToolReversibility`：那个名字已经属于
 // `neotrix_gateway::gate::ToolReversibility`（crates/neotrix-gateway/src/gate.rs:111），
@@ -79,7 +79,7 @@ const STOPPED_PREFIX: &str = "stopped by user";
 
 /// neobot 本地的工具可逆性分级（**影子**）。
 ///
-/// ⛔ 本类型**不改变任何执行行为**；见本节顶部说明。
+/// 本类型**不改变任何执行行为**；见本节顶部说明。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NeobotReversibility {
     /// 中止免费：没写过任何外部状态。
@@ -113,7 +113,7 @@ impl NeobotReversibility {
 
 /// 「如果这条策略今天生效，这次调用会被怎么办」的裁决（**影子**）。
 ///
-/// ⛔ 影子阶段**没有任何生产分支读这个值**；它只被记录下来。
+/// 影子阶段**没有任何生产分支读这个值**；它只被记录下来。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimeoutPolicy {
     /// 越过超时也不中止：看门狗告警一次，然后**等它跑完**。
@@ -133,7 +133,7 @@ impl TimeoutPolicy {
 
 /// neobot 的 `ToolName` → 可逆性。**穷尽匹配，无兜底分支**。
 ///
-/// ⛔ 兜底分支在这里是**缺陷**，不是稳健：新增变体时若有 `_ =>`，新工具会
+/// 兜底分支在这里是**缺陷**，不是稳健：新增变体时若有 `_ =>`，新工具会
 /// 静默落进某个类（默认多半是可杀的那个）⇒ 未来某个版本悄悄杀掉一个不可逆
 /// 动作，且没有编译错误。Rust 的穷尽匹配正是我们要的编译器保险。
 /// `Unknown(_)` 本身则显式判 `Irreversible`：**未知名按最危险处理**。
@@ -171,7 +171,7 @@ pub fn reversibility_of(tool: &ToolName) -> NeobotReversibility {
         // 查询，也可能是不可逆的下单。而本 crate 在派发前**拿不到能力的
         // 副作用元数据**（市场条目里没有这一项）⇒ 无法逐能力判可逆性。
         //
-        // ⛔ 刻意**不**把它归成 `ReadOnly`（那会让不可逆的能力白捡一个可逆
+        // 刻意**不**把它归成 `ReadOnly`（那会让不可逆的能力白捡一个可逆
         //   标签，进而在超时策略里享受更宽的窗口）—— 与 `Unknown(_)` 同理：
         //   **认不出来就按不可逆**。
         ToolName::CapabilityInvoke
@@ -204,7 +204,7 @@ pub fn enforced_timeout_ms(tool: &ToolName) -> Option<f64> {
         | ToolName::QwenSaveView => Some(90_000.0),
         ToolName::WebSearch | ToolName::WebFetch => Some(15_000.0),
         // `CapabilityInvoke` ⇒ 30s。它派发的是**别人写的**能力 ⇒ 本 crate
-        // 无法假设它会自己收尾 ⇒ 必须有上限。⛔ 不给 `None`（无超时）：
+        // 无法假设它会自己收尾 ⇒ 必须有上限。不给 `None`（无超时）：
         // 能力本体若卡住，这轮对话就永久挂起 —— 而它是 `Irreversible`，
         // 卡住的同时用户等不到任何反馈。
         ToolName::CapabilityInvoke
@@ -287,7 +287,7 @@ pub fn class_digest(class: NeobotReversibility, tool: &ToolName) -> u64 {
 
 /// 记进 steps 行的那一行影子遥测（**追加**，不改既有内容）。
 ///
-/// ⛔ 追加在**工具结果的 steps 行**上而不是另开一行，也不是审计行：
+/// 追加在**工具结果的 steps 行**上而不是另开一行，也不是审计行：
 /// · 审计行的「先写后执」是网关律（见本文件 `run_local_turn` 的顺序注释），
 ///   事后往里补执行耗时等于倒着写账 ⇒ 审计行**不碰**。
 /// · 另开一行会破「每个被请求过的工具都有且只有一行归属」的纪律
@@ -435,7 +435,7 @@ impl<'a> RunContext<'a> {
 }
 
 /// 跑一轮本地任务 (创建 task → 有界 loop → 落库), 返回终态.
-/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
 /// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn(
     store: &NeobotStore,
@@ -461,7 +461,7 @@ pub fn run_local_turn(
 /// 发起方具名版（routine firing 审计记 `routine:<name>`；审计 actor 即发起方）。
 /// `convo_id`: 指定会话则任务归属该会话；None 则自动新建群组会话
 /// （IM 语义：调用方传选中会话 id 即可追加）。
-/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
 /// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn_as(
     store: &NeobotStore,
@@ -488,7 +488,7 @@ pub fn run_local_turn_as(
 }
 
 /// 流式版 — 模型增量内容经 `on_delta` 回调 (SSE 真流式引擎).
-/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
 /// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn_stream(
     store: &NeobotStore,
@@ -513,7 +513,7 @@ pub fn run_local_turn_stream(
 }
 
 /// 流式具名版.
-/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
 /// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn_stream_as(
     store: &NeobotStore,
@@ -584,7 +584,7 @@ pub fn run_local_turn_stream_as_with_stop(
 /// `bin/neobot.rs` 的 `load_plugins_reporting_gaps`），否则本轮的工具循环里
 /// `nt_plugins::lookup` 恒 miss ⇒ 模型看到的插件工具全是 `unknown tool`。
 ///
-/// ⛔ **不要改成在这里逐轮装载**：`init` 是 `*all = loaded;` **整表替换**，
+/// **不要改成在这里逐轮装载**：`init` 是 `*all = loaded;` **整表替换**，
 /// 逐轮调用会静默擦掉调用方用 [`nt_plugins::register_one`] 做的程序化注册
 /// （本仓实测：并行单测里另一个用例跑一轮就把注册擦没，生产链测试假红）。
 /// 库函数逐轮改全局态也会让库消费者措手不及。
@@ -614,7 +614,7 @@ pub fn run_local_turn_cancellable(
 /// （历史真源是 `messages` 表，由调用方在本轮写入前读好）。空切片与
 /// [`run_local_turn_cancellable`] 逐位等价。
 ///
-/// ⛔ **调用方顺序**：先 `store.history_seed(...)`，再写本轮 user；反过来
+/// **调用方顺序**：先 `store.history_seed(...)`，再写本轮 user；反过来
 /// 会把当前这句话读进历史，模型收到同一句两次。
 pub fn run_local_turn_cancellable_seeded(
     ctx: &RunContext<'_>,
@@ -643,7 +643,7 @@ pub fn run_local_turn_cancellable_seeded(
 /// - 失败工具调用按 antibody 规则归一指纹 → 认领簿认领（`Claimed` 静默、
 ///   `PeerOnIt`/`Fixed` 写一行 `tool="antibody"` 的 step + 注入 history）。
 ///
-/// ⚠️ 配额是**每轮独立**的 `NoticeBudget::default()`（内环构造，不经 bundle）：
+/// 配额是**每轮独立**的 `NoticeBudget::default()`（内环构造，不经 bundle）：
 /// 一轮灌 3 条就到顶，防模型自产失败把上下文烧穿。
 pub fn run_local_turn_cancellable_assisted(
     ctx: &RunContext<'_>,
@@ -699,7 +699,7 @@ fn run_local_turn_inner(
 
     // 本轮是新的观察窗口：金丝雀计数归零。
     //
-    // ⚠️ 位置：**必须在 `convo_id` 解析出来之后**再 reset（会话键化，
+    // 位置：**必须在 `convo_id` 解析出来之后**再 reset（会话键化，
     // 2026-10-07 修 OPEN-DEFECTS P1-5）—— 旧实现在此处用进程全局窗口，
     // 任何会话的一轮开始都会清掉**所有会话**的计数。判据见下方 `reset` 处。
     // 检查点 C0（取消）：**入轮清一次旗**。
@@ -758,13 +758,13 @@ fn run_local_turn_inner(
     // `fired>0 || ticks<3`，ticks 只增不减会让第一项一旦为真就永不失效，
     // 于是「早已坏掉的能力」看起来一直健康。
     //
-    // ⚠️ 键化（2026-10-07，修 OPEN-DEFECTS P1-5）：`convo_id` 是唯一会话键
+    // 键化（2026-10-07，修 OPEN-DEFECTS P1-5）：`convo_id` 是唯一会话键
     // ⇒ A 会话起轮不碰 B 会话的窗口/计数。
     nt_capability_canary::reset(&convo_id);
     // 会话级预算准入闸（2026-10-12）: 本仓此前**无任何跨轮次累计计数**
     // （`run_local_turn` 每轮 `Uuid::new_v4()` 新建任务、`attempts: 1`）⇒
     // 「一个会话跑 5000 轮」无人拦。这里是**建任务的唯一收敛点**，故闸装在这。
-    // ⛔ fail-closed: 超限不静默截断, 而是返回 Blocked + 中文原因让人看见;
+    // fail-closed: 超限不静默截断, 而是返回 Blocked + 中文原因让人看见;
     //   被拦下的这一轮**不消耗额度**（判据与消费分离, 见 nt_budget::admit_turn）。
     match crate::nt_budget::admit_turn(store, &convo_id) {
         Ok(crate::nt_budget::BudgetDecision::Allow) => {}
@@ -927,10 +927,10 @@ fn run_loop(
     // 跨轮工具记忆（2026-10-20 P1-1）：本会话**早前几轮**的工具事实（工具名 +
     // 成功与否 + 脱敏摘要）拼成纯文本块，注入本轮 prompt。
     //
-    // ⛔ 为什么走文本而不是 transcript：`messages` 表不存 tool_calls/tool_call_id
+    // 为什么走文本而不是 transcript：`messages` 表不存 tool_calls/tool_call_id
     // ⇒ 硬编 tool 行会产生没有配对的孤儿 tool 消息（OpenAI 兼容端点直接 400）。
     // ⇒ 事实只走**纯文本**通道（与附件上下文同形），不动 transcript 形状。
-    // ⛔ 本轮不注入：这里在轮**开始**取事实 ⇒ 本轮刚跑的工具不在块里。
+    // 本轮不注入：这里在轮**开始**取事实 ⇒ 本轮刚跑的工具不在块里。
     let facts = crate::nt_tool_memory::facts_block(store, ctx.convo_id);
     let user_text_owned = match facts {
         Some(block) if !block.is_empty() => format!("{block}\n{}", ctx.user_text),
@@ -938,8 +938,8 @@ fn run_loop(
     };
     let user_text: &str = &user_text_owned;
     // P1-7 直接多模态：本轮**待处理**的图片附件 ⇒ 真多模态部件（不是工具提示）。
-    // ⛔ 非视觉引擎 ⇒ 空（引擎送不了图，不假绿）；⛔ 读图失败 ⇒ 跳过该张，不挡整轮。
-    // ⚠️ 轮**开始**算一次：轮内多次跳共用同一批图（不每跳重算）。
+    // 非视觉引擎 ⇒ 空（引擎送不了图，不假绿）；读图失败 ⇒ 跳过该张，不挡整轮。
+    // 轮**开始**算一次：轮内多次跳共用同一批图（不每跳重算）。
     let user_images: Vec<crate::nt_types::ImagePart> = match ctx.convo_id {
         Some(cid) => crate::nt_attachment_context::pending_image_parts(
             store,
@@ -1015,7 +1015,7 @@ fn run_loop(
         // T-R4b-3 的 body 级覆盖落在网关侧预取（见 `turn_hop_override`）。
         // `HopDoneGuard` 解耦：跳内任一退出路（break/`return`/`?`）自动置旗，
         // 看门只杀超时跳（落旗本身纯卫生，跳/轮结束后置旗无人再读，不单独立门）。
-        // ⛔ 算子注意：此看门把子进程类引擎的默认上限收敛到跳上限
+        // 算子注意：此看门把子进程类引擎的默认上限收敛到跳上限
         // （此前 CLI 300s / bash 60s 各行其是）——长任务请同步调高跳变量，
         // 而不是只调 `NEOBOT_CLI_TIMEOUT_SECS`。
         let hop_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1330,7 +1330,7 @@ fn run_loop(
             } else if will_execute {
                 // P1-5 panic 隔离：工具链上仍有可达的 panic 面（索引/裸切片/expect），
                 // 而 run_loop 之上没有 unwind 边界 ⇒ 一次 panic 带走整个进程。
-                // ⛔ 隔离**不改语义**：panic ⇒ `Err` ⇒ 既有失败路径把它变成
+                // 隔离**不改语义**：panic ⇒ `Err` ⇒ 既有失败路径把它变成
                 // 模型看得见的 `tool error: …`（可换路），不是整轮崩。
                 let raw = crate::nt_panic_guard::guard("tool", || {
                     execute_tool(config, engine, call, &mut turn_written, &sink, stop)
@@ -1432,8 +1432,8 @@ fn run_loop(
             };
             // 跨轮工具记忆（2026-10-20 P1-1）：**真执行**的调用留一条事实
             // （成功与否都留 —— 失败也是事实，下轮别再踩同一个坑）。
-            // ⛔ 只记真发生的：dry-run / 被拒不进这个分支（证据纪律同 `record_tool_evidence`）。
-            // ⛔ 键用 `{:?}` 而非 `as_str`：`Plugin("bash")` 与 `Bash` 的 as_str
+            // 只记真发生的：dry-run / 被拒不进这个分支（证据纪律同 `record_tool_evidence`）。
+            // 键用 `{:?}` 而非 `as_str`：`Plugin("bash")` 与 `Bash` 的 as_str
             // 都是 "bash"，混记会丢「谁调的」这层信息。
             if will_execute {
                 if let Some(cid) = ctx.convo_id {
@@ -1449,7 +1449,7 @@ fn run_loop(
             if will_execute && outcome.result.ok {
                 seen_calls.insert(dup_key, outcome.result.output.clone());
             }
-            // 实测耗时 → 纯决策 → 记账。⛔ `policy` **不被任何分支读**：
+            // 实测耗时 → 纯决策 → 记账。`policy` **不被任何分支读**：
             // 它只被追加进下面的 steps 行（外加一条 debug 日志）。
             let rev_elapsed_ms = will_execute.then(|| rev_started.elapsed().as_secs_f64() * 1000.0);
             let rev_policy =
@@ -1477,12 +1477,12 @@ fn run_loop(
             // 凭据检测（工具**输出**面）：steps 表持久化、`on_step` 外发到
             // 前端 / IM ⇒ 命中的凭据会四处扩散。
             //
-            // ⛔ 与 `nt_audit::redact_detail` **不重复**：后者靠行内 key 名
+            // 与 `nt_audit::redact_detail` **不重复**：后者靠行内 key 名
             //   （`api_key=` / `password=`）整行替换，而真实泄露常是**裸值**
             //   —— `read_file` 读到的 .env 内容可能没有可识别的前缀格式。
-            // ⛔ 与 core 侧 `AgentLoop::call_tool` 的扫描**也不重复**：那个拦
+            // 与 core 侧 `AgentLoop::call_tool` 的扫描**也不重复**：那个拦
             //   工具**参数**（模型即将送出的），这里拦工具**输出**（读回的）。
-            // ⛔ 只报告不改写：用户可能**故意**让我们看自己的配置，自动截断
+            // 只报告不改写：用户可能**故意**让我们看自己的配置，自动截断
             //   会让模型拿不到它需要的上下文。处置决策交人。
             let output = &result.output;
             let step_output = match crate::nt_secret_scan::summarize(&crate::nt_secret_scan::scan(
@@ -1529,7 +1529,7 @@ fn run_loop(
             // （网页 / 文件 / MCP / 媒体元数据），也是本 crate 里**唯一**
             // 绕过 `on_inbound` 与 gateway 正门的回灌通道。
             //
-            // ⛔ 处置 = spotlighting（标注），不是阻断：读安全资料时正文满是
+            // 处置 = spotlighting（标注），不是阻断：读安全资料时正文满是
             //    `ignore previous instructions` 例句，阻断会让 agent 读不了这类文件。
             //    判据与标注格式由叶子 crate 唯一提供（与桌面 `process()` 逐字一致）。
             let tool_content = {
@@ -1558,7 +1558,7 @@ fn run_loop(
             history.push(TranscriptItem {
                 role: TranscriptRole::Tool,
                 // 蒸馏已**下沉到 truncate_output**（见该函数文档），这里原样带上。
-                // ⛔ 原先的 truncate_history（砍尾留头）已从本路径移除；
+                // 原先的 truncate_history（砍尾留头）已从本路径移除；
                 //   变异验证：接回来 ⇒ 接线守门测试立刻红（exit code 丢失）。
                 content: tool_content,
                 tool_calls: Vec::new(),
@@ -1714,7 +1714,7 @@ fn run_loop(
     }
     // N6.2：本轮发生过「工具输出整体丢弃」⇒ 账本落一行 `degraded`。
     //
-    // ⛔ 为什么**单独一行**而不是并进费用行：降级不是花钱（cost=0），
+    // 为什么**单独一行**而不是并进费用行：降级不是花钱（cost=0），
     //   也不是失败（工具本身可能 ok）⇒ 混进任一行都会让「这轮为什么
     //   什么都没拿到」变成查不出来的问题。
     //   best-effort 记账：写不进去不挡本轮（与续租/清扫同款纪律）。
@@ -1822,7 +1822,7 @@ fn enforce_transcript_budget(history: &mut Vec<crate::nt_types::TranscriptItem>)
 /// 历史回填截断 (4KiB/条, 防上下文爆炸; 全量仍在 steps 表).
 /// 旧的无脑截断。**保留但已不用于 transcript**。
 ///
-/// ⛔ 勿再拿它当工具输出的截断手段：砍尾留头会丢 exit code（见接线处注释）。
+/// 勿再拿它当工具输出的截断手段：砍尾留头会丢 exit code（见接线处注释）。
 #[allow(dead_code)]
 fn truncate_history(output: &str) -> String {
     const LIMIT: usize = 4096;
@@ -1884,7 +1884,7 @@ fn record_output_governance(
         summary.push_str(" | ");
         summary.push_str(&report.violations.join("; "));
     }
-    // 同时落 steps（可按 task 查）与 audit（可按最近查）。⛔ 治理**不判红**
+    // 同时落 steps（可按 task 查）与 audit（可按最近查）。治理**不判红**
     // audit 的 decision：`violations.is_empty()` 已经写进 steps 的 `ok` 列，
     // 而 audit 是「执行决策」账本 —— 把「输出质量」塞进去会污染它的语义
     // （下游有按 decision=deny 统计安全事件的逻辑）。
@@ -2183,8 +2183,8 @@ fn gate(
     // ── P1-4 会话级授权：命中「工具 + 命令首词」前缀 ⇒ 直接放行（不再问）──
     //
     // 口径：键 = `工具名[ 命令首词]`（例：`bash git`）⇒ 授权「bash git」只放行
-    // 这一类，⛔ 不会放行整个 bash（前缀匹配的方向见 nt_store_grants 的模块头）。
-    // ⛔ 查库失败（会话不存在/库坏）⇒ **当未授权**（fail-closed）。
+    // 这一类，不会放行整个 bash（前缀匹配的方向见 nt_store_grants 的模块头）。
+    // 查库失败（会话不存在/库坏）⇒ **当未授权**（fail-closed）。
     let mut grant_tag: Option<String> = None;
     if matches!(decision, PolicyDecision::Ask { .. }) {
         let key = grant_key(call);
@@ -2202,12 +2202,12 @@ fn gate(
     // **不进审批收件箱**（`nt_config::blocks()` 里的 shortcut 记录）⇒ 桌面
     // 「审批」面板在默认档**没有产生方**，人批了也没地方批 ⇒ 整环缺失。
     //
-    // ⛔ 作用域：**单次**（`allow_once`）+ 进程内消费标记 ⇒ 批一次只放行一次
+    // 作用域：**单次**（`allow_once`）+ 进程内消费标记 ⇒ 批一次只放行一次
     //    （与 Plan 档同法，见 `consumed_plans`）。
-    // ⛔ **不发明「白名单」概念**（`nt_store_ledger.rs` 的既往裁决仍成立）：
+    // **不发明「白名单」概念**（`nt_store_ledger.rs` 的既往裁决仍成立）：
     //    这里只做「人批了这一条 ⇒ 这一条放行」。
-    // ⛔ 人已**拒绝** ⇒ 明确转 Deny（模型看到「被拒」，不再空等批准）。
-    // ⛔ Plan 档**不走**本段：它有自己的 plan_id 消费口径（整 plan 一次批）。
+    // 人已**拒绝** ⇒ 明确转 Deny（模型看到「被拒」，不再空等批准）。
+    // Plan 档**不走**本段：它有自己的 plan_id 消费口径（整 plan 一次批）。
     //    两者都处理会生出第二条 finding，并把「批 plan」的语义搅乱。
     let (decision, approval_tag) = if plan_tag.is_none()
         && matches!(decision, PolicyDecision::Ask { .. })
@@ -2292,7 +2292,7 @@ fn gate(
 /// 授权键（= 可被「记住」的最小单位）：`工具名[ 命令首词]`。
 ///
 /// 口径（与 `nt_store_grants` 的前缀匹配同向）：存「bash git」只放行
-/// `bash git …` 这一类，⛔ 不会放行整个 bash ⇒ 授权粒度不失控。
+/// `bash git …` 这一类，不会放行整个 bash ⇒ 授权粒度不失控。
 fn grant_key(call: &crate::nt_types::ToolCall) -> String {
     let name = call.name.wire_name();
     let cmd = call
@@ -2312,7 +2312,7 @@ fn grant_key(call: &crate::nt_types::ToolCall) -> String {
 /// 为什么稳定：人批的是「这一条调用」；下一轮模型再要同一条调用时，
 /// 同一个 id 才能把「批」对上（否则每次都是新的一条 ⇒ 永远批不完）。
 /// hop **不参身份**（同 Plan 档 `nt_plan_id` 的口径：跳数会变，调用不会）。
-/// ⚠️ 调用名用 `{:?}` 而非 `as_str`：`Plugin("bash")` 与 `Bash` 的 as_str 都是
+/// 调用名用 `{:?}` 而非 `as_str`：`Plugin("bash")` 与 `Bash` 的 as_str 都是
 /// "bash"，混记会丢「谁调的」这层信息（与同调用去重键同因）。
 fn approval_call_id(
     convo_id: &str,
@@ -2375,7 +2375,7 @@ struct ToolOutcome {
     image: Option<crate::nt_types::ImagePart>,
     /// NTH-A3 (2026-10-11): 结果的取得边界。由 `nt_dispatch_spine` 标注。
     ///
-    /// ⚠️ 这是**权威声明**，不是装饰。`Undeclared` = 「我们不知道结果在哪取得」，
+    /// 这是**权威声明**，不是装饰。`Undeclared` = 「我们不知道结果在哪取得」，
     /// 与 `nt_core_capability_tree::epistemic::Epistemic::LowerBound` 同律。
     authority: crate::nt_plugins::ProcessAuthority,
 }
@@ -2401,10 +2401,10 @@ fn execute_tool(
     stop: &StopToken,
 ) -> Result<ToolOutcome, NtBotError> {
     // S2 真调用：MCP 工具走 **JSON-RPC `tools/call`**（不是裸 spawn）。
-    // ⛔ 必须在脊柱派发**之前**拦：MCP 工具不在 `TOOL_ROUTES` 里，落进去会被
-    //    判成「未知工具」。⛔ 也必须在策略放行之后（策略对 `mcp__*` 判 Ask，
+    // 必须在脊柱派发**之前**拦：MCP 工具不在 `TOOL_ROUTES` 里，落进去会被
+    //    判成「未知工具」。也必须在策略放行之后（策略对 `mcp__*` 判 Ask，
     //    人批一次才到这里 —— 外部服务默认要人点头）。
-    // ⚠️ 用 `wire_name()`（保留原名）而非 `as_str()`（Unknown 恒为 "unknown_tool"）。
+    // 用 `wire_name()`（保留原名）而非 `as_str()`（Unknown 恒为 "unknown_tool"）。
     if let Some((server, tool)) = crate::nt_mcp_bridge::split_mcp_tool_name(call.name.wire_name()) {
         let out = crate::nt_mcp_bridge::call_mcp_tool(
             &config.data_dir,
@@ -3060,7 +3060,7 @@ fn execute_computer(call: &crate::nt_types::ToolCall) -> Result<ToolResult, NtBo
 /// - `error`  = 人话原因 + **处置建议**（retry / change_auth / stop / ask_human）
 ///   + `backend=<registered|noop>`（派发后端身份，R-P79 可见面）。
 ///
-/// ⛔ `outcome_unknown` **不允许**被上层当失败自动重试 —— 这行账本就是那道闸的证据。
+/// `outcome_unknown` **不允许**被上层当失败自动重试 —— 这行账本就是那道闸的证据。
 fn record_computer_receipt(
     store: &crate::NeobotStore,
     action: &str,
@@ -3184,7 +3184,7 @@ struct CrystalProxyOutcome {
 ///
 /// 返回 `None` 表示**无法代理**（打不开 store / 未配对 / `via=="cli"` /
 /// 网络失败）—— 调用方据此保持原 fail-closed 判词，
-/// ⛔ 绝不把「代理不通」包装成「能力不可用」或反之。
+/// 绝不把「代理不通」包装成「能力不可用」或反之。
 fn proxy_to_crystal(
     config: &NeobotConfig,
     id: &str,
@@ -3237,7 +3237,7 @@ fn execute_capability_invoke(
     .map_err(NtBotError::Store)?;
     let entry = market.iter().find(|e| e.id == id);
     let Some(entry) = entry else {
-        // ⛔ 区分「没这个能力」与「有能力但没上架」—— 后者要给出可行动的原因
+        // 区分「没这个能力」与「有能力但没上架」—— 后者要给出可行动的原因
         //    （补 market.* 元数据），否则模型只会一次次重试同一个 id。
         let registered = crate::nt_capability_registry::has_node(id);
         let reason = if registered {
@@ -3272,12 +3272,12 @@ fn execute_capability_invoke(
 
     // ③ 调用计数：**此处只取 before 快照，不在这里计数。**
     //
-    // ⚠️ 原实现在此调用 `record_dispatch`，即**先计数、后（永不）执行**，
+    // 原实现在此调用 `record_dispatch`，即**先计数、后（永不）执行**，
     // 而返回 `ok: true`（见下）⇒ 上游账本读到的是「调用成功」，
     // `never_invoked` 也被污染成「有调用」。这违反生产闭环
     // 「… → fail-closed → 真实执行 → **成功后**计数」。
     //
-    // ⭐ 现状（2026-10-10）：计数已在**两条执行路各自成功之后**做
+    // 现状（2026-10-10）：计数已在**两条执行路各自成功之后**做
     // （本地派发臂 + 线 A 代理臂各一处 `record_dispatch`）。
     // ⇒ 早先「计数待执行端口落地后补上」的表述**已过期**，端口已落地。
     let before = crate::nt_capability_registry::invoke_count(id);
@@ -3293,11 +3293,11 @@ fn execute_capability_invoke(
     // 本执行端口没有会话上下文 ⇒ 用默认会话键（与 CLI 冷启动视图同源）。
     //
     // S2 迁移（2026-10-09）：`dispatch::dispatch` → `spine::dispatch`。
-    // ⛔ 这**不是**行为变更而是口径统一 —— `register_dispatcher` 在写入
+    // 这**不是**行为变更而是口径统一 —— `register_dispatcher` 在写入
     //    派发表的**同一次调用内**自动登记脊柱（`dispatch.rs:106-148`），
     //    故两套口径当前同集（差分测试实测 2/2 同集，见
     //    `CAPABILITY-SOURCE-OF-TRUTH-TODO-2026-10-09.md` §S2.0）。
-    // ⛔ 若某 id 在派发表却不在脊柱，迁移后会从「找到实现」变成 `Ok(None)`
+    // 若某 id 在派发表却不在脊柱，迁移后会从「找到实现」变成 `Ok(None)`
     //    ⇒ 本函数**已按 `None` fail-closed**（见下方 `Ok(None)` 臂：
     //    `ok:false` + `CAPABILITY_BODY_NOT_EXECUTED`），不会静默成功。
     let dispatched = nt_core_capability_tree::spine::dispatch(
@@ -3311,16 +3311,16 @@ fn execute_capability_invoke(
     // `neotrix-core` 的 L1（`nt_act_trade`），而 `neotrix-neobot` **不依赖
     // neotrix-core**（core → neobot 是既有方向，反过来会循环依赖）。
     //
-    // ⭐ 2026-10-10 更新：真执行现在有**两条**路 ——
+    // 2026-10-10 更新：真执行现在有**两条**路 ——
     //   ① 本进程派发端口（下方 `Ok(Some(_))` 臂）；
     //   ② **线 A 代理**：本进程无实现时转发给晶体能力宿主
     //      （`Ok(None)` 臂 → `proxy_to_crystal`）。晶体是唯一同时持有
     //      core+neobot 的进程 ⇒ 不必反转依赖也能真执行。
     //   ⇒ 早先「本函数只能说明未执行」的表述**已过期**，勿再照抄。
     //
-    // ⛔ 刻意**不**在这里编造一个「看起来执行了」的假结果 —— 那会让调用数
+    // 刻意**不**在这里编造一个「看起来执行了」的假结果 —— 那会让调用数
     //   变成绿灯而能力依然不可用，正是本仓一路在治的「建成未用却看着健康」。
-    // ⛔ **fail-closed**：两条路都没执行 ⇒ 判词必须是 `ok: false`（不变）。
+    // **fail-closed**：两条路都没执行 ⇒ 判词必须是 `ok: false`（不变）。
     //
     // 首版返回 `ok: true` 而 payload 里写 `"execution": "dispatched_to_..."`，
     // 同时 `note` 自认未执行 —— **机器可读判词与文字说明互相矛盾**。
@@ -3330,7 +3330,7 @@ fn execute_capability_invoke(
     let (ok, executed, counted, reason, exec_out): (bool, bool, bool, String, Option<serde_json::Value>) = match dispatched {
         // 有实现 ⇒ **真实执行**（驱动 future，按上下文安全分流）。
         //
-        // ⚠️ 超时是**真的强制**（2026-10-08）：此前 `enforced_timeout_ms` 只是
+        // 超时是**真的强制**（2026-10-08）：此前 `enforced_timeout_ms` 只是
         //    影子值（只喂日志/策略），卡死的能力会永久挂住整轮，而它又被标成
         //    `Irreversible` ⇒ 挂住且不可回滚。现改为 `drive_with_timeout`，
         //    超时即 fail-closed 返回（被判词消费），调用方不被挂住。
@@ -3339,9 +3339,9 @@ fn execute_capability_invoke(
             crate::nt_agent::enforced_timeout_ms(&ToolName::CapabilityInvoke)
                 .map(|ms| ms as u64),
         ) {
-            // ⚠️ `drive` 的 `Result` **嵌套**实现自身的 `Result`
-            //（外层=能否驱动，内层=实现执行结果）⇒ 必须三层全匹配，⛔ 不可 `?` 混掉。
-            // ✅ 真实执行成功 ⇒ 现在才计数（闭环要求「成功后计数」）
+            // `drive` 的 `Result` **嵌套**实现自身的 `Result`
+            //（外层=能否驱动，内层=实现执行结果）⇒ 必须三层全匹配，不可 `?` 混掉。
+            // 真实执行成功 ⇒ 现在才计数（闭环要求「成功后计数」）
             Ok(Ok(out)) => {
                 let after = crate::nt_capability_registry::record_dispatch(id)
                     .map_err(NtBotError::Store)?;
@@ -3744,7 +3744,7 @@ fn join_workspace(workspace: &Path, rel: &str) -> Result<std::path::PathBuf, NtB
 ///   ② 8 KiB 之后的 `error:` / `FAIL:` 行一起被砍 ⇒ 模型看到一段正常的前缀，
 ///      **得到「命令成功」的错觉** —— 这是最坏的一类错误（假成功）。
 ///
-/// ⛔⛔⛔ **本轮实测踩到的坑，比这更重要**：我一开始只在**外层**
+/// **本轮实测踩到的坑，比这更重要**：我一开始只在**外层**
 ///   （写进 transcript 前）接了 `distill_output`，测试红 ⇒ 查下去发现
 ///   `truncate_output` 早已在内层砍过一刀 ⇒ **外层拿到的是残缺文本**，
 ///   错误行在内层就没了，**外层再怎么蒸馏也救不回来**。
@@ -3762,11 +3762,11 @@ fn truncate_output(tool: &str, text: String, ok: bool) -> ToolResult {
             truncated: false,
         };
     }
-    // ⚠️ 预算按 token 算，不是字节：8 KiB 的中文 ≈ 2730 token，
+    // 预算按 token 算，不是字节：8 KiB 的中文 ≈ 2730 token，
     // 而 8 KiB 的 ASCII ≈ 2048 token ⇒ 用字节当 token 会高估中文的可用量。
     let budget_tokens = OUTPUT_CAP / 4;
     // RTK（2026-10-13 P1-RTK2）：按工具类型预重写（删模型用不上的字节），
-    // 再走蒸馏硬预算。⛔ 小输出原样透传（上面 early return）⇒ 既有行为不变，
+    // 再走蒸馏硬预算。小输出原样透传（上面 early return）⇒ 既有行为不变，
     // 只在大输出路径上叠加。统计（rtk.saved/命中规则）暂不落账 —— 记 P1-RTK3。
     let (pre, _rtk) = crate::nt_output_distill::prewrite_tool_output(tool, &text);
     let distilled = crate::nt_output_distill::distill_output(&pre, budget_tokens);
@@ -4547,7 +4547,7 @@ mod tests {
 
     ///  **接线守门：超预算工具输出进 transcript 时必须保留尾部错误与 exit code。**
     ///
-    /// ⛔ 判别式必须区分两件事，否则就是**拿正确实现当缺陷**：
+    /// 判别式必须区分两件事，否则就是**拿正确实现当缺陷**：
     ///   - 「被蒸馏」（长度收缩）
     ///   - 「超预算」（本该蒸馏）
     /// 我第一版夹具只写 200 行 ≈ 8206 字节 ≈ **2051 token**，落在 3000 预算
@@ -4565,7 +4565,7 @@ mod tests {
     /// 元数据）造一个能力。这样测的是「市场 ⇒ 模型 ⇒ 派发 ⇒ 计数」这条链
     /// 本身，而不是「core 的播种器有没有被调到」—— 后者不在本 crate 的边界内。
     ///
-    /// ⛔ id 带纳秒 ⇒ 避免与并行测试撞同 id（注册对同 id 幂等，但撞了会让
+    /// id 带纳秒 ⇒ 避免与并行测试撞同 id（注册对同 id 幂等，但撞了会让
     /// 「before == after」类断言失真）。
     fn seed_market_capability_for_test() -> String {
         use nt_core_capability_tree::node::{CapabilityKind, CapabilityNode, Domain};
@@ -4631,7 +4631,7 @@ mod tests {
     /// 链条: 模型 tool_call → `execute_tool` → `nt_dispatch_spine::dispatch`
     ///   → `nt_plugins::invoke` → `check_args`（spawn 之前）。
     ///
-    /// ⛔ 判据不能只是「`check_args` 单测过」——那只证明函数正确，不证明
+    /// 判据不能只是「`check_args` 单测过」——那只证明函数正确，不证明
     /// **生产路径真的走到它**。本用例注册一个声明了 schema 的插件，用违规
     /// 入参走完整条链，要求拿到**契约拒绝**而不是 `unknown tool` 或 spawn 错。
     /// R-P79 落地：`ProcessAuthority::Undeclared`（默认值）第一次真正参与决策。
@@ -4939,7 +4939,7 @@ mod tests {
     /// `invoked` 全为 0、`never_invoked` 列满 —— 能力在市场上「可上架」，
     /// 而模型**没有任何通路**能调它们。
     ///
-    /// ⛔ 判据不能是「schema 里出现了 capability_invoke」—— 那只证明模型
+    /// 判据不能是「schema 里出现了 capability_invoke」—— 那只证明模型
     /// **看得见**，不证明它**调得动**。必须走完 tool_call → execute → 计数。
     #[test]
     fn 能力市场调用让调用数变正() {
@@ -4961,12 +4961,12 @@ mod tests {
 
         let result = run_cap_invoke(&config, &cap_invoke_call(&target));
 
-        // ⚠️ 契约（2026-10-06，按派发端口分流）：
+        // 契约（2026-10-06，按派发端口分流）：
         //   ·本进程**未注册**该能力的派发实现 ⇒ `ok:false` +
         //     `CAPABILITY_BODY_NOT_EXECUTED` 且**不计数**（fail-closed）；
         //   · 已注册且执行成功 ⇒ `ok:true`、**此时才计数**（闭环要求「成功后计数」）。
         //   端口：`nt_core_capability_tree::dispatch::dispatch`（core 注册 / 本 crate 消费）。
-        // ⚠️ 契约已变更（2026-10-06 B2 修复）：能力本体**尚未执行**，
+        // 契约已变更（2026-10-06 B2 修复）：能力本体**尚未执行**，
         // 故判词必须是 `ok:false`、计数**不得增加**。
         // 本用例原先断言 `ok:true` 且计数 +1 —— **那固化了缺陷行为**：
         // 「先计数、后永不执行」正是「能力恒 0 调用」被掩盖成「有调用」的原因。
@@ -4999,7 +4999,7 @@ mod tests {
 
     ///  **未上架的 id 必须被拒**（fail-closed 这道门）。
     ///
-    /// ⛔ 这条比上一条更重要：上一条证明「能调」，这条证明「不该调的调不了」。
+    /// 这条比上一条更重要：上一条证明「能调」，这条证明「不该调的调不了」。
     ///   其中最要紧的是 `consciousness::gap::*` —— 意识登记的**缺口**
     ///   若能被当能力调用，「我不会」就变成「我会」，语义直接反了。
     #[test]
@@ -5097,7 +5097,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// ⭐ 间接注入闸：工具输出里的隐藏载荷进 transcript 前**必须**被标注
+    /// 间接注入闸：工具输出里的隐藏载荷进 transcript 前**必须**被标注
     /// （spotlighting），且原文不得丢失。
     ///
     /// 为什么这里要测：`read_file` / MCP / 网页抓取的输出是**唯一**绕过
@@ -5160,7 +5160,7 @@ mod tests {
     ///  **接线守门：最终输出必须产生一条 `reply_governance` step。**
     ///
     /// 这条断言的作用：证明治理**真的在生产派发路径上跑过**，而不只是编译通过。
-    /// ⛔ 若把 `record_output_governance(...)` 那行删掉，本用例立刻红
+    /// 若把 `record_output_governance(...)` 那行删掉，本用例立刻红
     /// （查不到任何 `reply_governance` 行）⇒ 零证明力的写法是只断言
     /// 「调用返回 Ok」。
     #[test]
@@ -5288,7 +5288,7 @@ mod tests {
     /// `cat <凭据文件>` ⇒ 凭据经 `execute_bash` 的输出回到 `result.output`
     /// ⇒ 必经 `add_step` 之前那段扫描。
     ///
-    /// ⛔ 第一版我写成「直接调 `nt_secret_scan::scan()` + `summarize()`」，
+    /// 第一版我写成「直接调 `nt_secret_scan::scan()` + `summarize()`」，
     ///   那只测了模块与 audit API，**没跑到接线点** ⇒ 把整段 `match` 删掉
     ///   它仍全绿 ⇒ 零证明力。现在改为端到端。
     #[test]
@@ -5320,7 +5320,7 @@ mod tests {
         };
         config.validate().expect("validate");
         let store = NeobotStore::open(":memory:").expect("open");
-        // ⛔ Bash 是**恒定 deny**（nt_policy.rs:172-173 的 `default-deny`），
+        // Bash 是**恒定 deny**（nt_policy.rs:172-173 的 `default-deny`），
         //   所以这条用例必须走 `ReadFile`（allow 分支）才能真正执行。
         //   我第一版用 bash ⇒ 每次都 `(denied)`，接线根本没被执行到 ——
         //   报错信息（audit tools 只有 ["bash"]）才是定位线索。
@@ -5336,7 +5336,7 @@ mod tests {
         );
         let tid: Vec<String> = Vec::new();
         let _ = tid;
-        // 直接用 store 查所有 task 的 step 不可行（★ task_id 内部 UUID），
+        // 直接用 store 查所有 task 的 step 不可行（task_id 内部 UUID），
         // 改为在 bash 审计后看是否有 output_secret_scan。
         let hits: Vec<_> = audits
             .iter()
@@ -5347,7 +5347,7 @@ mod tests {
             "★ 生产路径未产生凭据扫描审计 ⇒ 接线被删或没跑到；audit tools: {:?}",
             audits.iter().map(|a| &a.tool).collect::<Vec<_>>()
         );
-        // ⛔ 报告不得含凭据原文（报告本身也是泄露面）
+        // 报告不得含凭据原文（报告本身也是泄露面）
         assert!(
             !hits[0].detail.contains("sk-abcdefghijklmnop"),
             "警告文案泄露凭据原文: {}",
@@ -5362,12 +5362,12 @@ mod tests {
         let gov = OutputGovernor::new();
         // R02（禁止模糊对冲）判据是 `total >= 3`，且词表**只有 14 个**
         // （可能/或许/大概/也许/我觉得/我猜/我认为/好像 + 6 个英文）。
-        // ⛔ 我第一版写的「综上所述 / 总体来看」**不在词表里** ⇒ R02 放过、
+        // 我第一版写的「综上所述 / 总体来看」**不在词表里** ⇒ R02 放过、
         //   实际命中的是 AI-smell（绕开 rule_results）⇒ 变异能漏过。
-        // ⛔ 第二版补了 3 处但仍用表外词 ⇒ 依旧漏过。⇒ 样本必须取自 HEDGES。
+        // 第二版补了 3 处但仍用表外词 ⇒ 依旧漏过。⇒ 样本必须取自 HEDGES。
         let bad = "可能完成了。\n或许还需要再看看。\n大概就这样。";
         let report = gov.govern(bad);
-        // ⛔ 必须**只**断言 violations：smells 由 AiSmellDetector 独立计算，
+        // 必须**只**断言 violations：smells 由 AiSmellDetector 独立计算，
         // 绕开 rule_results ⇒ 用 `|| smells` 会让「治理器恒满分」的变异漏过
         // （我第一版就是这么写的，变异测试当场抓出来）。
         assert!(
@@ -5377,7 +5377,7 @@ mod tests {
             report.smells.len()
         );
         // 干净文本不该被误伤 ⇒ 治理不是「一律判红」
-        // ⛔ 样本必须**不含文件引用**：R07 会真读文件系统校验「引用的文件
+        // 样本必须**不含文件引用**：R07 会真读文件系统校验「引用的文件
         // 是否存在」，随便写个 src/main.rs 就会被判违规（我第一版就踩了这个，
         // 报错信息反而暴露了 R07 在正常工作）。
         let good = "读取完成。\n共处理 3 个请求。\n未发现问题。";
@@ -7073,7 +7073,7 @@ mod tests {
         };
         let err = super::execute_web_fetch(&non_string).expect_err("非串 url 必拒");
         assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
-        // ⛔ 无 probe 行：联网结果不可控 ⇒ 「ok 或 Engine」两分支都放行等于
+        // 无 probe 行：联网结果不可控 ⇒ 「ok 或 Engine」两分支都放行等于
         // 恒真断言（假门，2026-10-15 自查拆除）。count 默认值钉在
         // `execute_web_search` 函数体（`unwrap_or(5)`），行为由 `nt_web::web_search`
         // 的 clamp 单测覆盖，本门只钉**入口拒否**形状。
@@ -7759,7 +7759,7 @@ done
 
     // ══════════════════ 影子层（shadow）：按可逆性分流 ══════════════════
     //
-    // ⛔ 这些用例**全部只测纯函数**：本影子层不改任何执行行为，所以
+    // 这些用例**全部只测纯函数**：本影子层不改任何执行行为，所以
     // 「行为没变」这件事**没有**测试能证明 —— 它由「决策值无人读」这句话
     // 保证（`timeout_policy` 的返回值在 funnel 里只被 format! 吃掉）。
     // 能测的只有：分类对不对、决策对不对、记账那行长什么样。

@@ -322,11 +322,11 @@ pub mod inference {
     /// offset = 当前输入在全序列中的起始位置；单步只喂新 token。
     pub const SOT: i64 = 50257;
     pub const EOT: i64 = 50256;
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
     pub const TRANSCRIBE: i64 = 50358;
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
     pub const NO_TIMESTAMPS: i64 = 50362;
     pub const TIMESTAMP_BEGIN: i64 = 50363;
     const N_MELS: usize = 80;

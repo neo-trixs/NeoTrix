@@ -23,8 +23,8 @@ impl InstagramExtractor {
         username: &str,
         limit: usize,
     ) -> SocialAccessResult<Vec<UnifiedPost>> {
-        // ⭐ 2026-10-07：与 `reddit.rs` 一并从 `HttpPool::standard()`（panic 契约）
-        //   迁到 `try_standard()?` ⇒ 错误以值传播，⛔ 不再带走进程。
+        // 2026-10-07：与 `reddit.rs` 一并从 `HttpPool::standard()`（panic 契约）
+        //   迁到 `try_standard()?` ⇒ 错误以值传播，不再带走进程。
         let pool = HttpPool::try_standard()
             .map_err(SocialAccessError::Network)?;
         let j: serde_json::Value = pool

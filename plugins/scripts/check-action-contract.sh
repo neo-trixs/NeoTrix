@@ -14,7 +14,7 @@
 #   ② inputs.prompt 存在
 #   ③ 有 Install 步（name: Install NeoTrix）
 #   ④ 安装两态：含 NEOTRIX_INSTALL_FROM_SOURCE 标记（源码态 / 显式失败态）
-#   ⑤ ⛔ 无历史死链 URL（github.com/neotrix/neotrix 或 raw.githubusercontent.com/neotrix/）
+#   ⑤ 无历史死链 URL（github.com/neotrix/neotrix 或 raw.githubusercontent.com/neotrix/）
 # 注：本门只做文本级契约断言，**不执行**任何被检查内容（R-SCAN-4 同构）。
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

@@ -9,7 +9,7 @@
 #   > Heavy commands wait their turn behind a lock, so several worktrees can
 #   > run checks without running out of memory.
 #
-# 这正是本仓**反复踩到**的坑：AGENTS.md §2 写着「⛔ 禁多窗口同时跑
+# 这正是本仓**反复踩到**的坑：AGENTS.md §2 写着「禁多窗口同时跑
 # `--all-targets` / `--test`」，但那是**散文纪律**，没有任何机制保证。
 # 2026-09-30 一个会话内因此**两次**因他窗 cargo 而构建超时/被中断。
 #
@@ -97,7 +97,7 @@ reap_if_stale() {
   return 0
 }
 
-# ⛔ 只删**自己持有的**锁（比对 pid），不能无条件 `rm -rf`。
+# 只删**自己持有的**锁（比对 pid），不能无条件 `rm -rf`。
 # 这是自证用例 ⑦ 抓到的**真 bug**：原实现无条件删，
 # 于是「A 超时 → exec 绕过 trap → B 拿到锁 → A 的后续清理把 B 的锁删了」
 # ⇒ 第三个进程能同时进入 ⇒ 互斥失效（实测 A-end 与 B-start 重叠 1 秒）。

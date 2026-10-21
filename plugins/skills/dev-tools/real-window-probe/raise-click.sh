@@ -4,7 +4,7 @@
 # raise → verify frontmost → click at {x,y}
 #   成功：打印「被点中的元素名」（如 "radio button 插件 of tab group 设置分区 ..."）
 #   raise 被抢焦点（用户在操作别的 app）：重试 4 次；仍失败打印 FRONTMOST-FAIL-4x
-#   且**不点击**（⛔ 绝不盲点 —— 盲点会打进用户别的 app）。
+#   且**不点击**（绝不盲点 —— 盲点会打进用户别的 app）。
 #
 # 判据：见 SKILL.md「核心判据」1/2/5。
 #   · click at 只对带 press 动作的 AX 元素有效（button/radio/link）；

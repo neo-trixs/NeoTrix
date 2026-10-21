@@ -90,7 +90,7 @@ impl SuccessProbe {
 pub struct ProbeOutcome {
     /// 哪个探针命中了（未命中则为 `None`）。
     pub matched_by: Option<String>,
-    /// 已观测到的 cookie **名字**（⛔ 不含值）。
+    /// 已观测到的 cookie **名字**（不含值）。
     pub cookie_names: Vec<String>,
     /// 观测到的当前 URL。
     pub current_url: Option<String>,
@@ -135,7 +135,7 @@ impl LoginRegistry {
 
     /// cookie 存储的绝对路径。
     ///
-    /// ⛔ 不使用 `dirs::home_dir().unwrap_or_default()` ——
+    /// 不使用 `dirs::home_dir().unwrap_or_default()` ——
     /// 那样在无 HOME 时会静默落到当前目录，把凭据写进意外位置。
     /// 无 HOME 时**返回错误**，让调用方显式处理。
     pub fn cookie_path(&self, id: &str) -> Result<std::path::PathBuf, String> {
@@ -159,7 +159,7 @@ impl LoginRegistry {
 
 /// 构造默认登录注册表 —— **由 [`PlatformCatalog`] 派生，不重复维护**。
 ///
-/// # ⛔ 2026-10-03：此前这里是**第二份手写平台清单**
+/// # 2026-10-03：此前这里是**第二份手写平台清单**
 ///
 /// 上一个版本本函数硬编码 5 个 [`LoginTarget`]，而
 /// [`crate::l2_perception::nt_world::social_access::nt_catalog::default_catalog`]
@@ -170,7 +170,7 @@ impl LoginRegistry {
 /// $ neotrix social sites    --json  →  5 个平台
 /// ```
 ///
-/// ⛔ 即 `catalog` 声称支持某平台，`auth` 却拒接它 —— 用户看到的是
+/// 即 `catalog` 声称支持某平台，`auth` 却拒接它 —— 用户看到的是
 /// 「自相矛盾的工具」，而非「明确不支持」。
 ///
 /// ⇒ 现改为**从目录派生**：登录能力是平台的**属性**，不是独立清单。
@@ -179,7 +179,7 @@ pub fn default_registry() -> LoginRegistry {
     let catalog = crate::l2_perception::nt_world::social_access::nt_catalog::default_catalog();
     let mut r = LoginRegistry::new();
     for spec in catalog.all() {
-        // ⛔ 无探针 / 无登录 URL 的平台**不注册**到登录表：
+        // 无探针 / 无登录 URL 的平台**不注册**到登录表：
         //    「没有可验证的登录判据」与「有判据但未登录」必须可区分。
         let (Some(login_url), false) = (spec.login_url.clone(), spec.login_probes.is_empty()) else {
             continue;
@@ -252,7 +252,7 @@ pub struct Observation {
     pub cookie_names: Vec<String>,
     /// 哪些 cookie 有**非空值**（只记布尔，不记值本身）。
     ///
-    /// ⛔ 存「值是否非空」而非值：前者足以判定登录态，
+    /// 存「值是否非空」而非值：前者足以判定登录态，
     /// 后者会把凭据带进内存与调试输出。
     pub non_empty_cookies: Vec<String>,
     /// 当前 URL。
@@ -267,7 +267,7 @@ impl Observation {
         self.non_empty_cookies.iter().any(|c| c == name)
     }
 
-    /// 从 `(name, value)` 对构造观测 —— ⛔ **只保留 name 与「值非空」**。
+    /// 从 `(name, value)` 对构造观测 —— **只保留 name 与「值非空」**。
     pub fn from_cookies(pairs: &[(String, String)], url: Option<String>, body: Option<String>) -> Self {
         let mut cookie_names = Vec::new();
         let mut non_empty_cookies = Vec::new();
@@ -283,7 +283,7 @@ impl Observation {
 
 /// 真实浏览器观测 + 校验。
 ///
-/// ⛔ **需要 `stealth-net` feature**（chromiumoxide）。
+/// **需要 `stealth-net` feature**（chromiumoxide）。
 ///
 /// # 为何复用 [`UniversalBrowser::fetch`] 而非自己开页面
 ///
@@ -308,7 +308,7 @@ pub async fn observe_and_verify(
         .map(|c| (c.name.clone(), c.value.clone()))
         .collect();
 
-    // ⚠️ `BrowserResult` 无 URL 字段（已核实），故 UrlContains 探针
+    // `BrowserResult` 无 URL 字段（已核实），故 UrlContains 探针
     //    在此路径上无法求值。诚实处理：只用 cookie 与 body 判据，
     //    并在返回里标注 URL 未知 —— 而不是假装 URL 已核对。
     let observation = Observation {
@@ -324,7 +324,7 @@ pub async fn observe_and_verify(
 
     let mut outcome = evaluate(target, &observation);
 
-    // ⛔ 若目标**只**配了 URL 探针，此处必然判不出成功 —— 明确告知，
+    // 若目标**只**配了 URL 探针，此处必然判不出成功 —— 明确告知，
     //    否则用户会看到「一直登录不上」却不知原因。
     if !outcome.is_authenticated() && target.probes.iter().all(|p| matches!(p, SuccessProbe::UrlContains { .. })) {
         return Err(format!(
@@ -375,7 +375,7 @@ mod tests {
         assert!(hit.is_authenticated());
         assert!(hit.matched_by.unwrap().contains("auth_token"));
 
-        // ⛔ 存在但**空值** ⇒ 不算登录（X 的 auth_token 为空即未登录）
+        // 存在但**空值** ⇒ 不算登录（X 的 auth_token 为空即未登录）
         let empty = evaluate(&t, &obs(&[("auth_token", "")], None, None));
         assert!(!empty.is_authenticated(), "an empty cookie value must not count as logged in");
 
@@ -389,7 +389,7 @@ mod tests {
         let t = target(vec![SuccessProbe::UrlContains { needle: "/home".into() }]);
         assert!(evaluate(&t, &obs(&[], Some("https://x.com/home"), None)).is_authenticated());
         assert!(evaluate(&t, &obs(&[], Some("https://x.com/login"), None)).is_authenticated() == false);
-        // ⛔ URL 未知不得 panic
+        // URL 未知不得 panic
         assert!(!evaluate(&t, &obs(&[], None, None)).is_authenticated());
     }
 
@@ -414,7 +414,7 @@ mod tests {
         assert!(out.matched_by.unwrap().contains("user_session"));
     }
 
-    // ── ⛔ 凭据不外泄 ────────────────────────────────────────
+    // ── 凭据不外泄 ────────────────────────────────────────
 
     #[test]
     fn outcome_never_contains_cookie_values() {
@@ -437,7 +437,7 @@ mod tests {
         let o = obs(&[("a", "secret1"), ("b", "")], None, None);
         assert!(o.cookie_has_value("a"));
         assert!(!o.cookie_has_value("b"), "empty value must not be recorded as non-empty");
-        // ⛔ 结构里根本没有存放值的字段
+        // 结构里根本没有存放值的字段
         let dumped = format!("{:?}", o);
         assert!(!dumped.contains("secret1"));
     }
@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn every_target_has_at_least_one_probe_and_cookie_file() {
-        // ⛔ 没有探针的目标永远判不出登录成功 —— 注册时就该拦住
+        // 没有探针的目标永远判不出登录成功 —— 注册时就该拦住
         let r = default_registry();
         for t in r.all() {
             assert!(!t.probes.is_empty(), "{} has no success probe", t.id);
@@ -514,7 +514,7 @@ mod drift_guard_tests {
 
     /// **漂移守卫** —— 本轮审计的核心缺陷。
     ///
-    /// ⛔ 此前 `default_registry()` 是**第二份手写平台清单**，与
+    /// 此前 `default_registry()` 是**第二份手写平台清单**，与
     /// `nt_catalog` 的漂移后果已实测：
     /// ```text
     /// $ social catalog --json → 10 个平台

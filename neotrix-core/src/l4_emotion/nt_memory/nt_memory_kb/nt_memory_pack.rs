@@ -231,13 +231,13 @@ pub struct PackDecoder {
 
 /// 有边界检查的字节游标。
 ///
-/// ⚠️ 2026-10-05 新增。此前头部解析用裸 `bytes[pos]` / `bytes[pos..pos+n]`，
+/// 2026-10-05 新增。此前头部解析用裸 `bytes[pos]` / `bytes[pos..pos+n]`，
 /// 而 `decode` 的唯一长度守卫是 `:236` 的 `len() < 16` ⇒ 畸形 `.ntpack`
 /// （`ncols` 取自 1 字节、`dict_len` 取自 4 字节）会让索引越界 panic。
 /// 生产路径 `nt_geo_ntpack_cold.rs:78` 直接 `fs::read` 后 `decode`，
 /// 且 `Cargo.toml:77` release `panic = "abort"` ⇒ **进程中止**，不是可捕获错误。
 ///
-/// ⛔ 为什么不是既有判据的问题：同文件 `:321`/`:350` 已有
+/// 为什么不是既有判据的问题：同文件 `:321`/`:350` 已有
 /// `ok_or("truncated …")?` 的正确范式，头部解析是唯一例外 ⇒ 是遗漏不是设计。
 /// `shield_core/vault.rs:164-167` 对同类操作亦有守卫，反证这是应有规范。
 struct Cursor<'a> {
@@ -252,7 +252,7 @@ impl<'a> Cursor<'a> {
 
     /// 取 `n` 字节并前移游标；越界 ⇒ `Err`（**不 panic**）。
     fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
-        // ⛔ 用 checked_add：`pos + n` 在 n 很大时会溢出 usize 变回绕，
+        // 用 checked_add：`pos + n` 在 n 很大时会溢出 usize 变回绕，
         //   `self.pos + n <= len` 这类判断在溢出后为假/真都可能，反而漏检。
         let end = self
             .pos
@@ -339,10 +339,10 @@ impl PackDecoder {
         }
 
         // 列描述段
-        // ⚠️ 改用有边界检查的游标（见 `Cursor` 的文档：畸形文件曾在此 panic）。
+        // 改用有边界检查的游标（见 `Cursor` 的文档：畸形文件曾在此 panic）。
         let mut cur = Cursor::new(bytes, 15);
         let ncols = cur.u8()? as usize;
-        // ⛔ 每个列条目占 2 字节 ⇒ `ncols` 不可能超过剩余字节数的一半。
+        // 每个列条目占 2 字节 ⇒ `ncols` 不可能超过剩余字节数的一半。
         //   不设上限时，`Vec::with_capacity(ncols)` 会按伪造值预分配（ncols ≤255，
         //   危害有限），而下面 `dict_len` 可达 4 GiB —— 那里才是真正的分配炸弹。
         let mut cols = Vec::with_capacity(ncols.min(cur.remaining() / 2));
@@ -364,7 +364,7 @@ impl PackDecoder {
         }
 
         // 字符串段
-        // ⛔ `dict_len` 来自字节流（最大 4 294 967 295）⇒ 原先
+        // `dict_len` 来自字节流（最大 4 294 967 295）⇒ 原先
         //   `Vec::with_capacity(dict_len)` 是**分配炸弹**：16 字节文件即可让解码器
         //   申请 4 GiB 而后越界 panic。现在每个元素至少占 4 字节长度前缀，
         //   故 `dict_len ≤ remaining/4` 是硬上界。
@@ -551,10 +551,10 @@ fn compress_data_section(out: &mut Vec<u8>) {
         return;
     }
     let payload = out.split_off(split);
-    // ⚠️ 原为 `.expect("zstd encoder")`，而**紧邻下一行**已是
+    // 原为 `.expect("zstd encoder")`，而**紧邻下一行**已是
     //   `write_all(...).is_ok()` 与 `if let Ok(compressed) = finish()`。
     // ⇒ 同函数内两种错误风格并存，panic 那个纯属漏改。
-    // ⇒ 统一为 `if let Ok`：编码器不可用 ⇒ **原样保留未压缩数据**（⛔ 不 panic）。
+    // ⇒ 统一为 `if let Ok`：编码器不可用 ⇒ **原样保留未压缩数据**（不 panic）。
     let Ok(mut encoder) = zstd::stream::write::Encoder::new(Vec::new(), 9) else {
         return;
     };
@@ -605,7 +605,7 @@ mod tests {
 
     /// 畸形 `.ntpack` 必须返回 `Err`，**不得 panic**。
     ///
-    /// ⚠️ 2026-10-05 回归锁。修复前：16 字节文件即可让头部解析越界 panic，
+    /// 2026-10-05 回归锁。修复前：16 字节文件即可让头部解析越界 panic，
     /// 而生产路径 `nt_geo_ntpack_cold.rs:78` 是 `fs::read` + `decode`，
     /// 且 release `panic = "abort"` ⇒ **整个进程中止**。
     ///
@@ -642,7 +642,7 @@ mod tests {
 
         let r = PackDecoder::decode(&b);
         assert!(r.is_err(), "伪造 dict_len 必须 Err");
-        // ⛔ 若守卫失效，这里会先尝试分配 4 GiB 再 panic（abort ⇒ 整进程死）
+        // 若守卫失效，这里会先尝试分配 4 GiB 再 panic（abort ⇒ 整进程死）
         //   故本测试通过本身就是「未分配」的证据。
     }
 
@@ -654,7 +654,7 @@ mod tests {
         assert_eq!(c.remaining(), 3);
         assert_eq!(c.u8().ok(), Some(3));
         assert_eq!(c.remaining(), 2);
-        // ⛔ 只剩 2 字节却要 4 ⇒ 必须 Err（这一条正是旧代码 panic 的形态）
+        // 只剩 2 字节却要 4 ⇒ 必须 Err（这一条正是旧代码 panic 的形态）
         assert!(c.u32le().is_err(), "不足 4 字节须Err");
 
         // 字节序：独立游标读全 4 字节，little-endian

@@ -436,7 +436,7 @@ pub fn demand_row_text(d: &NtDemand, detailed: bool) -> String {
 
 /// 需求单配色 —— 已平移至 [`crate::l1_action::nt_tui_theme::demand`]。
 ///
-/// ⛔ 2026-10-05：本函数原为唯一定义，现改为**纯转出**（不是第二份定义）。
+/// 2026-10-05：本函数原为唯一定义，现改为**纯转出**（不是第二份定义）。
 /// 理由：配色真源必须唯一，否则 v1/v2 会各自漂移。
 /// 保留旧名 `demand_style` 是为了不动 2 个渲染调用点与 4 条测试断言；
 /// 若直接删名，测试里钉死调色板的断言会一并失效（那是覆盖率的倒退）。
@@ -2001,13 +2001,13 @@ mod tests {
             "[retry-1] 失败重试".to_string()
         );
         assert!(demand_row_text(&d, true).contains("重试子任务"));
-        // ⚠️ 2026-10-05 移走 4 条调色板断言到 `nt_tui_theme::tests`。
+        // 2026-10-05 移走 4 条调色板断言到 `nt_tui_theme::tests`。
         //
         // 理由：`demand_style` 已改为从 `nt_tui_theme::demand` **纯转出**，
         // 配色真源唯一。若断言留在这里，会让人以为本文件是配色真源；
         // 留在真源模块里才能保证「改配色必改测试」。
         //
-        // ⛔ 覆盖面**未减少**：新位置的 `demand_palette_is_stable` 逐字覆盖
+        // 覆盖面**未减少**：新位置的 `demand_palette_is_stable` 逐字覆盖
         // 全部 **7 个**变体（旧处只断言 4 个），另新增
         // `same_color_different_semantics` 钉住「一色一名」不变量。
         //
@@ -2031,7 +2031,7 @@ mod tests {
 
     #[test]
     fn test_vim_toggle_type_esc_x() {
-        // ★ L9 接线证明：`/vim` 开→打字进 vim 缓冲→Esc 切 NORMAL→x 删字→回写输入
+        // L9 接线证明：`/vim` 开→打字进 vim 缓冲→Esc 切 NORMAL→x 删字→回写输入
         let mut s = state();
         type_text(&mut s, "/vim");
         apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
@@ -2180,7 +2180,7 @@ mod tests {
 
     #[test]
     fn test_vim_slash_opens_search_bar() {
-        // ★ v2.1：`/` 开搜索子态——提示条入 status_line 尾缀，搜索键不入正文
+        // v2.1：`/` 开搜索子态——提示条入 status_line 尾缀，搜索键不入正文
         // （不改写输入）；Esc 取消。
         let mut s = state();
         type_text(&mut s, "/vim");
@@ -2211,7 +2211,7 @@ mod tests {
 
     #[test]
     fn test_vim_search_confirm_jumps_and_n_n_cycles() {
-        // ★ v2.1：Enter 确认跳首命中；n/N 环形巡靶；正文不被搜索改写。
+        // v2.1：Enter 确认跳首命中；n/N 环形巡靶；正文不被搜索改写。
         let mut s = state();
         type_text(&mut s, "/vim");
         apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
@@ -2271,7 +2271,7 @@ mod tests {
 
     #[test]
     fn picker_tabs_scope_and_wrap() {
-        // ★ provider 维：Tab 圈定当前家模型；BackTab 回绕；无 tabs 逐字扁平（探针红色）。
+        // provider 维：Tab 圈定当前家模型；BackTab 回绕；无 tabs 逐字扁平（探针红色）。
         use nt_neocode_rules::NtModelEntry;
         let models = vec![
             "ds-v3".to_string(),
@@ -2320,7 +2320,7 @@ mod tests {
 
     #[test]
     fn picker_local_only_entries_have_no_tabs() {
-        // ★ 全 local / 无条目 ⇒ providers 空（旧池零行为变化；合成 tabs 即红）。
+        // 全 local / 无条目 ⇒ providers 空（旧池零行为变化；合成 tabs 即红）。
         use nt_neocode_rules::NtModelEntry;
         let entries = vec![
             NtModelEntry::from_id("m1"),
@@ -2337,7 +2337,7 @@ mod tests {
 
     #[test]
     fn picker_serde_roundtrip_with_tabs() {
-        // ★ 检查点前向兼容：新键（providers/provider_idx）进出逐字一致。
+        // 检查点前向兼容：新键（providers/provider_idx）进出逐字一致。
         let mut p = NtPicker::new();
         p.providers = vec!["a".to_string(), "b".to_string()];
         p.provider_idx = 1;
@@ -2441,7 +2441,7 @@ mod tests {
 
     #[test]
     fn test_with_keymap_feeds_help_line() {
-        // ★ B11 接线证明：with_keymap 的表决定 help 一览行（删注入即红）
+        // B11 接线证明：with_keymap 的表决定 help 一览行（删注入即红）
         use nt_neocode_rules::Keymap;
         let human = NtTuiHuman::new("pool").with_keymap({
             let mut m = Keymap::defaults();
@@ -2484,7 +2484,7 @@ mod tests {
 
     #[test]
     fn sweep_approved_prunes_expired() {
-        // ★ TTL 接线证明：15min 外批准被清扫（删清扫调用即过期 id 仍藏身而红）。
+        // TTL 接线证明：15min 外批准被清扫（删清扫调用即过期 id 仍藏身而红）。
         use std::time::{Duration, SystemTime};
         let t0 = SystemTime::now();
         let mut m = HashMap::new();
@@ -2502,7 +2502,7 @@ mod tests {
 
     #[test]
     fn live_approved_wires_sweep_into_prompt_path() {
-        // ★ 接线证明：`prompt` 上窗前走 `live_approved`（删清扫调用即过期 id 藏身而红）。
+        // 接线证明：`prompt` 上窗前走 `live_approved`（删清扫调用即过期 id 藏身而红）。
         use std::time::{Duration, SystemTime};
         let human = NtTuiHuman::new("pool");
         let now = SystemTime::now();
@@ -2520,7 +2520,7 @@ mod tests {
 
     #[test]
     fn record_approvals_feeds_live_set() {
-        // ★ 接线证明：`prompt` 回灌走 `record_approvals`（删记录即批准永不上窗而红）。
+        // 接线证明：`prompt` 回灌走 `record_approvals`（删记录即批准永不上窗而红）。
         let human = NtTuiHuman::new("pool");
         human.record_approvals(&[NtHumanReply {
             demand_id: Some("k-1".to_string()),
@@ -2613,7 +2613,7 @@ mod tests {
 
     #[test]
     fn ask_float_decide_yes_means_approve() {
-        // ★ B-1 接线证明：y/yes 各种形式均放行（删 decide_ask_answer 调用即红）。
+        // B-1 接线证明：y/yes 各种形式均放行（删 decide_ask_answer 调用即红）。
         assert!(ask_float_decide("y"), "小写 y 应批准");
         assert!(ask_float_decide("Y"), "大写 Y 应批准");
         assert!(ask_float_decide("yes"), "小写 yes 应批准");
@@ -2623,7 +2623,7 @@ mod tests {
 
     #[test]
     fn ask_float_decide_non_yes_means_reject() {
-        // ★ B-1 接线证明：非 yes 均拒绝（fail-closed）。
+        // B-1 接线证明：非 yes 均拒绝（fail-closed）。
         assert!(!ask_float_decide("n"), "n 应拒绝");
         assert!(!ask_float_decide("no"), "no 应拒绝");
         assert!(!ask_float_decide(""), "空行应拒绝");
@@ -2642,7 +2642,7 @@ mod tests {
 
     #[test]
     fn checkpoint_round_trip_preserves_state() {
-        // ★ P1-1a 接线证明：存→读恒等（删任一字段持久化即红；vim 恢复为关）。
+        // P1-1a 接线证明：存→读恒等（删任一字段持久化即红；vim 恢复为关）。
         let mut s = state();
         s.history = vec!["h1".to_string()];
         s.collected = vec!["c1".to_string()];
@@ -2670,7 +2670,7 @@ mod tests {
 
     #[test]
     fn checkpoint_missing_file_is_err_not_panic() {
-        // ★ 缺文件即 Err（本函数永不 panic；调用方按失败提示）。
+        // 缺文件即 Err（本函数永不 panic；调用方按失败提示）。
         let p = ckpt_path("missing");
         let _ = std::fs::remove_file(&p);
         assert!(NtTuiState::load_checkpoint(&p).is_err());
@@ -2678,7 +2678,7 @@ mod tests {
 
     #[test]
     fn checkpoint_old_file_without_new_keys_still_loads() {
-        // ★ 前向兼容：老检查点无 held/keymap/turn_running 键仍可读（serde default）。
+        // 前向兼容：老检查点无 held/keymap/turn_running 键仍可读（serde default）。
         let p = ckpt_path("oldkeys");
         std::fs::write(&p, r#"{"goal":"G","fused_line":"","transcript":[],"demands":[],"pool_line":"","round_no":1,"input":"","cursor":0,"scroll":0,"history":[],"hist_idx":null,"stash":null,"show_sidebar":false,"show_details":false,"show_help":false,"picker":null,"pool_models":[],"collected":[]}"#)
             .expect("fixture");
@@ -2718,7 +2718,7 @@ mod tests {
 
     #[test]
     fn checkpoint_arg_path_parses() {
-        // ★ 纯部：裸命令取 None（调用方走默认／报用法），带参取 path。
+        // 纯部：裸命令取 None（调用方走默认／报用法），带参取 path。
         assert_eq!(checkpoint_arg_path("/checkpoint"), None);
         assert_eq!(checkpoint_arg_path("/resume"), None);
         assert_eq!(checkpoint_arg_path("/resume   "), None);
@@ -2734,7 +2734,7 @@ mod tests {
 
     #[test]
     fn slash_checkpoint_saves_and_notes() {
-        // ★ `/checkpoint <path>` 存档＋实录留痕，不进收集。
+        // `/checkpoint <path>` 存档＋实录留痕，不进收集。
         let mut s = state();
         s.history = vec!["hh".to_string()];
         let p = ckpt_path("slash");
@@ -2752,7 +2752,7 @@ mod tests {
 
     #[test]
     fn slash_resume_restores_state() {
-        // ★ `/resume <path>` 整体替换（含 goal/history），输入清空，留恢复痕。
+        // `/resume <path>` 整体替换（含 goal/history），输入清空，留恢复痕。
         let mut s1 = state();
         s1.history = vec!["keep-me".to_string()];
         let p = ckpt_path("resumefrom");
@@ -2771,7 +2771,7 @@ mod tests {
 
     #[test]
     fn slash_resume_missing_keeps_state_and_notes() {
-        // ★ 缺文件／缺参：保旧态＋留痕，不炸。
+        // 缺文件／缺参：保旧态＋留痕，不炸。
         let mut s = state();
         type_text(&mut s, "/resume /nonexistent-xyz.json");
         assert_eq!(
@@ -2928,7 +2928,7 @@ mod tests {
 
     #[test]
     fn test_tab_idle_cycles_primary_agent() {
-        // ★ T4 探针 P2：摘空闲臂 primary_next 调用 ⇒ 本测试红。
+        // T4 探针 P2：摘空闲臂 primary_next 调用 ⇒ 本测试红。
         let mut s = state();
         assert!(s.active_agent.is_empty(), "缺省＝空（有效值由表回退）");
         assert_eq!(
@@ -3164,7 +3164,7 @@ mod tests {
 
     #[test]
     fn test_keymap_remap_fires_typed() {
-        // ★ B-4 typed 查表：remap 后 Ctrl+Y ⇒ Details（默认表无 ctrl+y；
+        // B-4 typed 查表：remap 后 Ctrl+Y ⇒ Details（默认表无 ctrl+y；
         // 探针：摘 vim 门后的查表块 ⇒ 本测红）。
         let mut s = state();
         s.keymap.remap("ctrl+y", Action::Details).expect("remap");
@@ -3174,7 +3174,7 @@ mod tests {
 
     #[test]
     fn test_keymap_unbind_disables_default_arm() {
-        // ★ 表即权威：unbind 默认键后，旧内置臂不得复活该动作
+        // 表即权威：unbind 默认键后，旧内置臂不得复活该动作
         // （探针：恢复内置 ctrl+o 臂 ⇒ 本测红）。
         let mut s = state();
         assert!(s.keymap.unbind("ctrl+o"), "默认表应有 ctrl+o");
@@ -3188,7 +3188,7 @@ mod tests {
 
     #[test]
     fn test_keymap_help_guard_nonempty_input() {
-        // ★ Help 守卫：非空输入时 `?` 是普通字符（插入），空输入才切帮助
+        // Help 守卫：非空输入时 `?` 是普通字符（插入），空输入才切帮助
         // （探针：摘 apply_keymap_action 的守卫 ⇒ 本测第一步红）。
         let mut s = state();
         type_chars(&mut s, "hi");
@@ -3209,7 +3209,7 @@ mod tests {
 
     #[test]
     fn test_keymap_zoom_action_toggles_sidebar() {
-        // ★ ZoomPanel 臂体：alt+z（默认绑定）翻转 sidebar_zoomed
+        // ZoomPanel 臂体：alt+z（默认绑定）翻转 sidebar_zoomed
         // （探针：回 Wave A 首版 no-op 臂 ⇒ 本测红）。
         let mut s = state();
         assert!(!s.sidebar_zoomed);
@@ -3219,7 +3219,7 @@ mod tests {
 
     #[test]
     fn test_keymap_below_picker_gate() {
-        // ★ 门序：字符改键不得抢选择器输入（查表必须在 picker 门之后；
+        // 门序：字符改键不得抢选择器输入（查表必须在 picker 门之后；
         // 探针：把查表块移回 picker 之前 ⇒ 本测红）。
         let mut s = state();
         s.keymap.remap("q", Action::Details).expect("remap");
@@ -3238,7 +3238,7 @@ mod tests {
 
     #[test]
     fn test_keymap_shifted_symbol_matches_bare_combo() {
-        // ★ SHIFT 归一：kitty 协议下 `?` 报 shift 修饰，仍须匹配配置面 "?"
+        // SHIFT 归一：kitty 协议下 `?` 报 shift 修饰，仍须匹配配置面 "?"
         // （探针：去掉 combo_from_key 的 SHIFT 归一 ⇒ 本测红）。
         let mut s = state();
         apply_key(&mut s, KeyCode::Char('?'), KeyModifiers::SHIFT);
@@ -3281,7 +3281,7 @@ mod tests {
     #[test]
     fn test_completion_opens_on_at_and_ranks() {
         // T9：`@` 词首触发；候选＝invocable profiles，rank 排序（前缀命中在前）。
-        // ★ T9 探针 P1（反向变异：`==` 改 `!=`）⇒ 本测试红（证明分类门被消费）。
+        // T9 探针 P1（反向变异：`==` 改 `!=`）⇒ 本测试红（证明分类门被消费）。
         let mut s = state();
         type_chars(&mut s, "@exp");
         let comp = s.completion.as_ref().expect("补全菜单应开");
@@ -3293,7 +3293,7 @@ mod tests {
 
     #[test]
     fn test_completion_accept_keeps_at() {
-        // ★ T9 探针 P2：摘接受臂的 `@` 保留（改纯插入）⇒ 本测试红。
+        // T9 探针 P2：摘接受臂的 `@` 保留（改纯插入）⇒ 本测试红。
         // 接受律：替换 [start+1, end) 为选中名，`@` 保留（T4 行首唤起语义不破）。
         let mut s = state();
         type_chars(&mut s, "@expl");
@@ -3311,7 +3311,7 @@ mod tests {
     #[test]
     fn test_completion_esc_closes_only() {
         // T9：Esc 只关当前 token（不落 Esc 阶梯——草稿不吞）；同 token 续打不重开。
-        // ★ T9 探针 P6：摘 `completion_muted` 检查（Esc 后任由重算）⇒ 本测试红。
+        // T9 探针 P6：摘 `completion_muted` 检查（Esc 后任由重算）⇒ 本测试红。
         let mut s = state();
         type_chars(&mut s, "@gen");
         assert!(s.completion.is_some(), "先开");
@@ -3331,7 +3331,7 @@ mod tests {
     #[test]
     fn test_completion_path_scoped_no_menu() {
         // T9 行为锁：路径形不弹（文件源 defer——§T9-7）。
-        // ⚠️ 诚实注记：当前候选集（agent 名）不含 `/`，路径形 fragment 的
+        // 诚实注记：当前候选集（agent 名）不含 `/`，路径形 fragment 的
         // rank 必然为空 ⇒ 本测试与「无门」在当前候选集下**观察等价**；门对
         // 文件源未来候选生效。证明「分类门被消费」的探针＝P1 反向变异
         // （`==` 改 `!=`）配 `test_completion_opens_on_at_and_ranks`。

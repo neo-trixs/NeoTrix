@@ -3,7 +3,7 @@
 //! ## 吸收来源
 //!
 //! dsh-TUI `docs/interaction.en.md`「Session management」（MIT，零逐字复制）：
-//! workspace rail＋sessions＋live 状态＋过滤＋★pin＋source strip 他 agent 页签；
+//! workspace rail＋sessions＋live 状态＋过滤＋pin＋source strip 他 agent 页签；
 //! `held by pid` 红行不可点；occupancy 2s tick；`Unknown directory` 组；
 //! 新会话卡；手动选择刷新保持；标题优先级（log title→ledger→首消息→未命名）。
 //!
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn held_row_not_enterable() {
-        // ★ 红行不可点（两 writer 交错日志，不猜不进）
+        // 红行不可点（两 writer 交错日志，不猜不进）
         let mut r = row("a", "t", "w", 1);
         assert!(enterable(&r));
         r.held_by_other = true;
@@ -140,7 +140,7 @@ mod tests {
         rows[0].pinned = true;
         sort_newest_first(&mut rows);
         let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-        // ★ pinned 不提权：排序只看时间（变异探针：pinned 置顶即红）
+        // pinned 不提权：排序只看时间（变异探针：pinned 置顶即红）
         assert_eq!(ids, vec!["b", "c", "a"]);
     }
 

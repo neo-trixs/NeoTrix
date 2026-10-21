@@ -53,7 +53,7 @@ mod tests {
     fn idle_hides_at_threshold() {
         assert!(cursor_shown(0));
         assert!(cursor_shown(499));
-        // ★ 达阈值即熄（变异探针：改 <= 即红）
+        // 达阈值即熄（变异探针：改 <= 即红）
         assert!(!cursor_shown(500));
         assert!(!cursor_shown(60_000));
     }

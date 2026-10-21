@@ -23,8 +23,8 @@ use crate::l3_embodiment::l1_facade::{
 pub struct ApiProxyConfig {
     pub listen_addr: String,
     pub upstream_timeout: Duration,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub debug: bool,
 }
 
@@ -149,7 +149,7 @@ struct AnthropicUsage {
     input_tokens: u32,
     output_tokens: u32,
     /// Anthropic 原生 `cache_read_input_tokens`：命中 prompt cache 的输入。
-    /// 恒序列化（无缓存时为零）—— 客户端按字段存在性记账，⛔ 不得 skip。
+    /// 恒序列化（无缓存时为零）—— 客户端按字段存在性记账，不得 skip。
     cache_read_input_tokens: u32,
     /// Anthropic 原生 `cache_creation_input_tokens`：重新写入 cache 的输入。
     cache_creation_input_tokens: u32,

@@ -4,8 +4,8 @@
 //! 浏览器发起请求。chromiumoxide 内置 `enable_stealth_mode()` 处理
 //! 大部分反检测，我们补充 proxy 注入 + 页面内容提取。
 //!
-//! ⚠️ 状态判据（2026-10-19 审计，BROWSER-CHAIN-AUDIT-2026-10-19.md §2/§4）：
-//! **KEEP-DEAD** —— 零生产消费者；⚠️ 勿删（删除即销毁规格），**亦勿按原样复活**：
+//! 状态判据（2026-10-19 审计，BROWSER-CHAIN-AUDIT-2026-10-19.md §2/§4）：
+//! **KEEP-DEAD** —— 零生产消费者；勿删（删除即销毁规格），**亦勿按原样复活**：
 //! 其指纹注入用 `Runtime.evaluate`（导航即失效 ⇒ 实交付 0 伪装），复活前提＝
 //! 先定义具体反检测场景与可验证判据。泄露防护增量已移植至活 Cdp 后端
 //! （`nt_io_browser_engine/engine/nt_cdp.rs::CDP_LAUNCH_ARGS`，有单测钉住）。

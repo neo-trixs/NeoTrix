@@ -69,7 +69,7 @@ impl ContextAnalyzer {
         // Build common patterns
         let mut common_patterns = Vec::new();
 
-        // ⚠️ `HashMap::iter().max_by_key()` 在**计数并列**时返回**任意一个**
+        // `HashMap::iter().max_by_key()` 在**计数并列**时返回**任意一个**
         // （取决于哈希迭代序）⇒ 「主导者」不确定。
         // 实测症状：3 个快照里 agent_a / agent_b 计数**相同**（各 3 次），
         // 输出的 `common_patterns` 有时含 agent_a、有时含 agent_b

@@ -38,14 +38,14 @@ impl WebSourceType {
     ///
     /// # 2026-10-03：**只把域名规则**改为 host 判定
     ///
-    /// ⛔ 原实现前三条用裸 `contains("wikipedia.org")` 等，会把
+    /// 原实现前三条用裸 `contains("wikipedia.org")` 等，会把
     /// `https://wikipedia.org.evil.net/` 判成 Wikipedia 并派发
     /// CodeAnalysis 任务。
     ///
-    /// ⚠️ **但末尾的关键词启发式刻意保持 `contains` 不变** ——
+    /// **但末尾的关键词启发式刻意保持 `contains` 不变** ——
     ///    `contains("wiki") / ("knowledge") / ("encyclopedia")` 是**有意的内容
     ///    启发式**（URL 里含这些词就当知识库），不是域名判定。
-    ///    ⛔ 若一并收紧，`wiki.foo.com` / `example.org/wiki/1` 会从
+    ///    若一并收紧，`wiki.foo.com` / `example.org/wiki/1` 会从
     ///    KnowledgeBase 变成 GenericUrl ⇒ **那是行为变更，不是修 bug**。
     ///
     /// 二者共存无冲突：域名规则在前（精确），关键词兜底在后（宽松）。
@@ -193,11 +193,11 @@ impl WebKnowledgeMiner {
                     );
                     bank.store(mem);
 
-//                    details.push(format!("[{}] ✅ {} — {} ({} edits, reward {:.2})",
+//                    details.push(format!("[{}] {} — {} ({} edits, reward {:.2})",
 //                        i+1, knowledge.source_type.name(), knowledge.title, edits_count, reward));
                 }
                 Err(_e) => {
-//                    details.push(format!("[{}] ❌ {} — {}", i+1, url, e));
+//                    details.push(format!("[{}] {} — {}", i+1, url, e));
                 }
             }
         }
@@ -697,7 +697,7 @@ mod detect_host_match_tests {
 
     /// 判定面收窄：伪装域名不再命中**域名规则**。
     ///
-    /// ⚠️ 注意 `wikipedia.org.evil.net/` 收紧后落 `KnowledgeBase`
+    /// 注意 `wikipedia.org.evil.net/` 收紧后落 `KnowledgeBase`
     ///    而非 `GenericUrl` —— 因为 URL 里仍含 "wiki" 关键词。
     ///    这是**正确**的：关键词启发式是刻意保留的语义，
     ///    我们只收紧了域名规则，没有偷偷删掉启发式。

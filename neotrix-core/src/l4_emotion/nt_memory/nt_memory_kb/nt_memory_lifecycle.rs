@@ -206,7 +206,7 @@ impl KnowledgeBase {
 
     /// 声明的留存天数（`privacy.rs` 的 `data_retention_days`）。
     ///
-    /// ⛔ **该字段声明了 90 天但全仓无任何读取方**（2026-10-12 实测：仅
+    /// **该字段声明了 90 天但全仓无任何读取方**（2026-10-12 实测：仅
     /// `privacy.rs:21/30` 与 `kb_trust.rs:127` 三处赋值，唯一另一处命中是
     /// `privacy.rs:358` 断言默认值本身）⇒ **声明了，未执行**。
     /// 本方法只做「让它可见」，**不假装它生效**；执行方缺失是登记在
@@ -221,7 +221,7 @@ impl KnowledgeBase {
     /// 2026-10-12：把 `data_retention_days` 从**纯声明**变成**可核验的数字**。
     /// 只读，不删。删除走 [`Self::purge_expired_kv`]，须显式 opt-in。
     ///
-    /// ⛔ 为什么不默认就删：`kv_store` 的 `experience` 命名空间实测有 1.9 万行，
+    /// 为什么不默认就删：`kv_store` 的 `experience` 命名空间实测有 1.9 万行，
     ///   而它们的 `updated_at` 语义是「这条经验最近一次被写入的时刻」，不是
     ///   「它描述的事件发生时刻」⇒ 按墙钟删可能删掉**仍然有效**的经验。
     ///   本仓只有 `canmi/rfcs` 的先例可循：**不可重算的东西先备份再动**
@@ -250,7 +250,7 @@ impl KnowledgeBase {
 
     /// 真正删除超期行。**默认不执行**——须调用方显式确认。
     ///
-    /// 返回删除行数。⚠️ 不可逆：删除前请确认 [`Self::retention_report`] 的数字
+    /// 返回删除行数。不可逆：删除前请确认 [`Self::retention_report`] 的数字
     /// 就是你想删的那些。
     pub fn purge_expired_kv(&self) -> Result<usize, String> {
         let days = self.declared_retention_days()?;

@@ -255,8 +255,8 @@ impl HookAction for LogHook {
 
 /// 提供所有预定义的 HookEvent 常量名
 pub mod events {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
     pub const ALL_HOOKS: &[&str] = &[
         "seal_before_each",
         "seal_after_each",

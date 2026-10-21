@@ -5,7 +5,7 @@
 //! `social_access` 模块此前**整模块零生产接线**：`SocialAccessManager`、
 //! `run_doctor`、`login_x_auto`、`default_channels` 在全仓都没有外部调用方。
 //!
-//! ⛔ 关键在于这种状态**编译期完全看不出来**：`pub` 出现在 `pub mod` 内部时，
+//! 关键在于这种状态**编译期完全看不出来**：`pub` 出现在 `pub mod` 内部时，
 //! rustc 的 `dead_code` lint **不会**触发。`cargo check` 全绿、12k+ 测试全绿，
 //! 而这个模块一行都没跑过 —— 告警全绿 ≠ 代码在跑。
 //!
@@ -13,7 +13,7 @@
 //! （对齐 OpenCLI 的 `sysexits.h`：0 成功 / 1 通用错 / 78 配置错），
 //! 使其在 CI 中可判定。
 
-// ⚠️ 路径前缀是 `neotrix::` 而非 `crate::`：本文件位于**二进制 crate 根**下
+// 路径前缀是 `neotrix::` 而非 `crate::`：本文件位于**二进制 crate 根**下
 //    （`src/main.rs` 与 `src/lib.rs` 是两个 crate），`crate::` 在此指向 bin crate，
 //    而这些类型定义在 lib crate 里。
 use neotrix::l2_perception::nt_world::social_access::auth::AuthService;
@@ -42,7 +42,7 @@ pub fn run_social_doctor(json: bool) -> i32 {
     let mut registry: ChannelRegistry = default_channels();
 
     // 必须真正跑一遍 probe 才能填 `active_backend`。
-    // ⛔ `run_doctor` 只读 `channel.active_backend`，而 `Channel::new`
+    // `run_doctor` 只读 `channel.active_backend`，而 `Channel::new`
     //    把它初始化为 `None` —— 不先 probe 的话报告会全显示 `active: none`，
     //    而后端其实可能是好的。这是「导出的诊断函数」与「可用的诊断」之间的差别。
     registry.probe_all();
@@ -143,7 +143,7 @@ pub fn run_social_probe(platform: &str, json: bool) -> i32 {
 /// cookie 路线无需任何 client 凭据，故默认走它。
 ///
 /// `auth_token` / `ct0` 从环境变量读取，**不从命令行参数读**：
-/// ⚠️ 命令行参数会进入 shell history 与 `ps` 输出，等于把凭据泄露给同机其他用户。
+/// 命令行参数会进入 shell history 与 `ps` 输出，等于把凭据泄露给同机其他用户。
 // 仅测试引用；dispatch 真身为 run_social_auth_site（X 专用 legacy 面）
 #[cfg(test)]
 pub fn run_social_auth_x() -> i32 {
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn probe_of_known_platform_does_not_panic() {
-        // ⛔ 之前 twitter 渠道的三个后端全部 Missing；命令仍须正常返回
+        // 之前 twitter 渠道的三个后端全部 Missing；命令仍须正常返回
         let rc = run_social_probe("twitter", true);
         assert!(rc == 0 || rc == EXIT_CONFIG);
     }
@@ -354,7 +354,7 @@ pub fn run_social_weights(json: bool) -> i32 {
         }
     }
 
-    // ⛔ 有未建模 head ⇒ 退出码非 0，让 CI 发现「枚举与权重表脱节」
+    // 有未建模 head ⇒ 退出码非 0，让 CI 发现「枚举与权重表脱节」
     if unmodeled.is_empty() { 0 } else { EXIT_CONFIG }
 }
 
@@ -442,7 +442,7 @@ pub fn run_social_rank(json: bool) -> i32 {
 /// 站点只贡献**数据**（[`LoginTarget`]），流程与判据全部共用。
 /// 新增一个平台 = 往注册表加一条记录，**不改控制流**。
 ///
-/// ⛔ 本函数**不代为输入凭据** —— 它只打印目标与指引，
+/// 本函数**不代为输入凭据** —— 它只打印目标与指引，
 /// 真实登录由浏览器打开、用户本人完成。凭据落盘到
 /// `~/.neotrix/cookies/<site>.json`，**值不进任何输出**。
 pub fn run_social_login(site: &str, json: bool) -> i32 {
@@ -509,7 +509,7 @@ pub fn run_social_login(site: &str, json: bool) -> i32 {
         }
     }
 
-    // ⛔ 不代为登录 ⇒ 退出码 78（待用户操作），不是 0（假成功）
+    // 不代为登录 ⇒ 退出码 78（待用户操作），不是 0（假成功）
     EXIT_CONFIG
 }
 
@@ -571,7 +571,7 @@ mod login_cli_tests {
 
     #[test]
     fn login_is_generic_not_x_only() {
-        // ⛔ 修复前只有 `auth x`。若这个测试失败，说明又退化成 X 专用。
+        // 修复前只有 `auth x`。若这个测试失败，说明又退化成 X 专用。
         for id in ["github", "reddit", "bilibili", "zhihu"] {
             let rc = run_social_login(id, true);
             assert_eq!(rc, EXIT_CONFIG, "non-X site `{}` must be supported", id);
@@ -668,7 +668,7 @@ pub fn run_social_catalog(json: bool) -> i32 {
         println!("   no code change to SocialPlatform / can_handle / login flow.");
     }
 
-    // ⛔ 目录非空是恒真的；用「是否至少有一个平台支持登录」做实质校验，
+    // 目录非空是恒真的；用「是否至少有一个平台支持登录」做实质校验，
     //    避免目录退化却无人察觉。
     if rows.is_empty() { EXIT_FAIL } else { 0 }
 }
@@ -762,7 +762,7 @@ mod catalog_cli_tests {
 
     #[test]
     fn auth_site_is_generic_not_x_only() {
-        // ⛔ 修复前只有 `auth x`。
+        // 修复前只有 `auth x`。
         for site in ["github", "reddit", "bilibili", "zhihu"] {
             let rc = run_social_auth_site(site);
             assert_eq!(rc, EXIT_CONFIG, "{} without env must report 78", site);

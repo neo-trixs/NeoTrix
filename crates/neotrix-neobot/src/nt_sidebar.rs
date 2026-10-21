@@ -218,7 +218,7 @@ impl TabRegistry {
 /// `with_builtins()`）。本函数把构造点收敛到一处；插件页签的装载
 /// （读 D-b manifest 表面）在 T1 重写落地时接进来 —— 在此之前内容
 /// 恒等于内置四页签（行为零变化，由单测锁）。
-/// ⛔ 诚实标注：本步**没有**关闭“插件结构上不可能加页签”（缺装载器），
+/// 诚实标注：本步**没有**关闭“插件结构上不可能加页签”（缺装载器），
 /// 只是让“加进来”从“改三处”变成“改一处”。
 static SHARED_TABS: std::sync::OnceLock<TabRegistry> = std::sync::OnceLock::new();
 

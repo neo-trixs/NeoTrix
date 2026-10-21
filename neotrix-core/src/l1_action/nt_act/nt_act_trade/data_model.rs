@@ -1,6 +1,6 @@
 //! Trade Data Model — 外贸领域数据模型
 //!
-//! ⛔ **2026-10-08 撤下 SSOT 承诺（ROADMAP T1-2）**：本头曾声明
+//! **2026-10-08 撤下 SSOT 承诺（ROADMAP T1-2）**：本头曾声明
 //! 「统一数据模型 (Single Source of Truth) / 所有 trade 子模块共用的领域数据结构统一在此定义」
 //! —— 该承诺**三条断言里有两条实证为假**，且 `unified_types.rs:1-4` **逐字重复同一条承诺**，
 //! 同一模块树里两个文件自称 SSOT。事实如下：
@@ -14,7 +14,7 @@
 //!   **字段集不同**（同名不同概念，AGENTS.md L15），且**零外部消费者** ——
 //!   唯一消费者是 `tests/data_model_tests.rs`，它在**一次 glob 里同时断言两个世界**
 //!   （`:14-26` 断 unified 的 `Product`，`:29-74` 断本文件的 `code`/`status`/`order_no`）。
-//! - ⛔ **不要按名字删这 8 个 struct**：`scripts/ops/nt_dup_types.py:225-230` 逐字记录了
+//! - **不要按名字删这 8 个 struct**：`scripts/ops/nt_dup_types.py:225-230` 逐字记录了
 //!   上一轮按名字删 15 个类型的后果 —— `cargo check` 报 `E0119`+`E0560`，已回滚。
 //!   按字段判据（`nt_dup_types.py`）复测 13 个名字，**真重复组为 0**。
 //!
@@ -44,7 +44,7 @@ use uuid::Uuid;
 // **消费方零改动**（本文件内 `Product`/`Quote`/`Inquiry` 等结构体与
 // `tests/data_model_tests.rs:7` 的 glob 导入都无需修改）。
 //
-// ⛔ **不融合的是结构体**：`Product`/`Quote`/`Order`/`Inquiry`/`InquiryItem`/
+// **不融合的是结构体**：`Product`/`Quote`/`Order`/`Inquiry`/`InquiryItem`/
 // `QuoteItem`/`Supplier` 在两处的**字段集不同**（如 `Inquiry`：本文件
 // `{inquiry_no, trade_terms, metadata}` vs unified `{customer, created_at, updated_at}`；
 // `currency: String` vs `Currency`），且可见性不同（`pub(crate)` vs `pub`）。
@@ -65,7 +65,7 @@ pub use super::unified_types::{
 //
 // 保留 re-export 供本文件下方的本地 struct 引用 ——
 // 注意：`Product` **不在本文件定义**（只在下一行被再导出），`Quote` 是本文件 `:236` 的本地类型。
-// ⛔ 2026-10-08 修正腐化指针：原文写「本文件内 `Product`(:260) / `Quote`(:353)」，
+// 2026-10-08 修正腐化指针：原文写「本文件内 `Product`(:260) / `Quote`(:353)」，
 // 但本文件仅 338 行且 `:353` 不存在，`Product` 也不是本地定义 ⇒ 该指针已随编辑漂移。
 pub use super::unified_types::MaterialSpec;
 // 2026-09-29 自动融合（nt_fuse_types.py）：`PressureRating` 原在本文件与

@@ -21,11 +21,11 @@
 //!
 //! ## 设计纪律（**不可回退**）
 //!
-//! 1. ⛔ **底层不存结论**：`NtRelationState` 里**没有** `love` / `affection` 这类字段。
+//! 1. **底层不存结论**：`NtRelationState` 里**没有** `love` / `affection` 这类字段。
 //!    「喜欢」只能是解释层从**变量组合**里推导出来的**话语**，不是被存下来的数字。
-//! 2. ⛔ **不硬编码结论值**：没有 `love = 0.8` 这种常量；只有**披露门槛**
+//! 2. **不硬编码结论值**：没有 `love = 0.8` 这种常量；只有**披露门槛**
 //!    （`RELATION_AFFECTION_THRESHOLD`）—— 它决定「能不能说」，不决定「是什么」。
-//! 3. ⛔ **分层披露**：讲义的「先意识到在意 → 再意识到总想到他 → 再后来才意识到好像喜欢这个人」
+//! 3. **分层披露**：讲义的「先意识到在意 → 再意识到总想到他 → 再后来才意识到好像喜欢这个人」
 //!    是一条**意识阶梯**，本模块实现为 `interpret_at(depth)`；
 //!    且**证据不足时连深度都会被压回去**（`max_depth()`）。
 //! 4. **封存 ≠ 自我毁灭**：讲义的「意识封存」是**停止交互**，不是删除记忆。
@@ -52,7 +52,7 @@ pub const RELATION_FACET_LOW: f64 = 0.25;
 
 /// **披露门槛**：变量组合算出的「在意信号」超过它，才**允许**说出「喜欢」这个结论。
 ///
-/// ⛔ 这不是结论值 —— 它只决定「能不能开口」，不决定「结论是什么」。
+/// 这不是结论值 —— 它只决定「能不能开口」，不决定「结论是什么」。
 /// 讲义没给阈值，属本仓自定工程口径。
 pub const RELATION_AFFECTION_THRESHOLD: f64 = 0.55;
 
@@ -91,7 +91,7 @@ pub const RELATION_MAX_DELTA: f64 = 5.0;
 
 /// 状态量化精度（十进制小数位）。
 ///
-/// ⛔ **为什么要有它**：二进制浮点会积尘（`0.15 + 0.3 = 0.44999999999999996`），
+/// **为什么要有它**：二进制浮点会积尘（`0.15 + 0.3 = 0.44999999999999996`），
 /// 这类噪声会渗进持久化快照，并让「serde 往返等价」这条断言变得脆弱。
 /// ⇒ 落盘前统一量化到 6 位小数（`0.44999999999999996 → 0.45`）。
 ///
@@ -168,7 +168,7 @@ fn weighted_mean(pairs: &[(f64, f64)]) -> f64 {
 
 /// 讲义列出的**十个长期变化变量**。
 ///
-/// ⛔ 枚举里**没有**「喜欢」/「爱」这类结论项 —— 结论只能由组合推导。
+/// 枚举里**没有**「喜欢」/「爱」这类结论项 —— 结论只能由组合推导。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NtRelationVariable {
     /// 外貌吸引力。
@@ -417,7 +417,7 @@ pub struct NtRelationChange {
 
 /// 一段关系的**底层状态** —— 只有长期变量，**没有任何结论**。
 ///
-/// ⛔ 这里**没有** `love` / `affection` 字段：「喜欢」是解释层从这十个变量
+/// 这里**没有** `love` / `affection` 字段：「喜欢」是解释层从这十个变量
 /// 组合里**推导出来的话语**，不是被存下来的数字。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NtRelationState {
@@ -487,7 +487,7 @@ pub struct NtRelationState {
 impl NtRelationState {
     /// 新建一段关系 —— **十个变量全部从 0 起步**。
     ///
-    /// ⛔ 十个变量都是 0 意味着「还没有任何相处记录」，
+    /// 十个变量都是 0 意味着「还没有任何相处记录」，
     /// **不是**「这段关系很差」—— 区分这两者是解释层的责任。
     pub fn new(key: impl Into<String>) -> Self {
         Self {
@@ -693,7 +693,7 @@ impl NtRelationState {
 
     /// 「在意信号」—— 由变量组合算出的**披露依据**（不是结论值）。
     ///
-    /// ⛔ 它**不是**「喜欢多少」：它只回答「这些积累够不够让我说出那句话」。
+    /// 它**不是**「喜欢多少」：它只回答「这些积累够不够让我说出那句话」。
     pub fn affection_signal(&self) -> f64 {
         let v = 0.30 * self.attachment_care
             + 0.22 * self.trust
@@ -734,7 +734,7 @@ impl NtRelationState {
 
     /// 关系风险倾向（讲义七档 DefenseLevel 的**简化三档**）。
     ///
-    /// ⚠️ **封存 ≠ 自我毁灭**：讲义的「意识封存」是**停止交互**，不是删除记忆。
+    /// **封存 ≠ 自我毁灭**：讲义的「意识封存」是**停止交互**，不是删除记忆。
     /// 本方法只**报告倾向**，动作由上层决定。
     pub fn risk(&self) -> NtRelationRisk {
         let control = self.control();
@@ -840,7 +840,7 @@ impl NtRelationState {
     /// - 2：允许说"我总想到他"；
     /// - 3：允许说"我好像喜欢这个人"（**且必须变量组合撑得住**）。
     ///
-    /// ⚠️ 实际生效深度 = `min(depth, max_depth())` ——
+    /// 实际生效深度 = `min(depth, max_depth())` ——
     /// **证据不够时，说不出来就是说不出来**（不是换个说法绕过去）。
     pub fn interpret_at(&self, depth: u8) -> NtRelationInterpretation {
         let effective = depth.min(self.max_depth());
@@ -1248,7 +1248,7 @@ pub enum NtRelationRisk {
     Guard,
     /// 封存 —— 持续高伤害 + 无法逃离 / 无法阻止 + 控制感接近零。
     ///
-    /// ⚠️ **封存 ≠ 自我毁灭**：讲义语义是**停止交互**，不删记忆。
+    /// **封存 ≠ 自我毁灭**：讲义语义是**停止交互**，不删记忆。
     Seal,
 }
 
@@ -1517,7 +1517,7 @@ mod tests {
     #[test]
     fn test_evidence_compresses_requested_depth() {
         // 证据不足时，**请求多深都只能说到证据支持的那一层**
-        // （⛔ 不是「换个说法把结论绕过去」）。
+        // （不是「换个说法把结论绕过去」）。
         let mut s = NtRelationState::new("他");
         s.update(&NtRelationEvent::new(NtRelationEventKind::Replied));
         assert!(s.max_depth() < 3, "证据不足时不应支持到最深一层");

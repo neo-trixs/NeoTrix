@@ -77,7 +77,7 @@ impl NeobotStore {
     }
 
     /// 消费一次轮次 + 一次任务（准入通过后才调）。
-    /// ⛔ **不在此处判上限**（那是 `nt_budget::admit_turn` 的事，判据与消费分离，
+    /// **不在此处判上限**（那是 `nt_budget::admit_turn` 的事，判据与消费分离，
     ///    避免「先消费再发现超限」把额度吃掉）。
     pub fn consume_turn(&self, convo_id: &str, now_epoch: i64) -> Result<(), NtBotError> {
         let changed = self.conn.execute(

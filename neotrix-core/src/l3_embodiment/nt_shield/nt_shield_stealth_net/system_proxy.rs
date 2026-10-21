@@ -56,7 +56,7 @@ pub struct SystemProxyConfig {
     pub no_proxy: Vec<String>,
     // nt-unwired-spec: 未接线规格 —— 分析器**填了**这个字段，但全仓**无人读**。
     // D2 切片实测（2026-10-07）：本文件内零读点，所属 struct 也没有界面/契约消费者。
-    // ⛔ B 类（功能没做，不是不要了）⇒ 保留并标注：删掉等于抹掉「系统代理「自动探测」开关」这个规格。
+    // B 类（功能没做，不是不要了）⇒ 保留并标注：删掉等于抹掉「系统代理「自动探测」开关」这个规格。
     pub auto_detect: bool,
 }
 
@@ -507,8 +507,8 @@ pub struct SystemProxyStatus {
     pub https_proxy: Option<String>,
     pub socks_proxy: Option<String>,
     pub no_proxy: Option<String>,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub dynamic_chain_bound: bool,
 }
 

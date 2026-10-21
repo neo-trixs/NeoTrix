@@ -6,7 +6,7 @@
 //! （`register()` 可新增节点）、依赖边、成熟度模型、反虚标审计（`maturity_audit()`）、
 //! CLI、以及 CI 的 `audit-maturity --strict` 门。
 //!
-//! ⛔ 但**运行时不消费它** —— 实测 `neotrix-core/src` 与 `crates/neotrix-neobot/src`
+//! 但**运行时不消费它** —— 实测 `neotrix-core/src` 与 `crates/neotrix-neobot/src`
 //! 对 `nt-core-capability-tree` **零引用**；全仓只有它自己的 crate、`Cargo.toml`、
 //! 两份文档与两个门脚本的基线提到它。
 //!
@@ -22,7 +22,7 @@
 //!
 //! ##  为什么放在 `crates/neotrix-neobot/`（层归属裁决）
 //!
-//! 候选 A：`neotrix-core/src/l1_action/` —— ⛔ 会被 L2–L6 依赖，
+//! 候选 A：`neotrix-core/src/l1_action/` —— 会被 L2–L6 依赖，
 //! 且 `check-layer-deps.sh` 的 `SRC` **就是** `neotrix-core/src` ⇒ 选错会被门拦。
 //!
 //! 候选 B（**采纳**）：`crates/neotrix-neobot/` ——
@@ -31,7 +31,7 @@
 //! ⇒ 意识侧的生产者（`neotrix-core/src/l4_emotion/nt_feel_facade.rs`，
 //! 实测已有生产消费者）**可以直接调用本模块**，**零层违规**。
 //!
-//! ⛔ 刻意**不重造** maturity 词汇表 / 节点判据 —— 一律用 `nt-core-capability-tree`
+//! 刻意**不重造** maturity 词汇表 / 节点判据 —— 一律用 `nt-core-capability-tree`
 //! 的真类型。理由：重造会产生第二套判据，而那正是「反虚标」要防的东西。
 
 use std::sync::{Mutex, OnceLock};
@@ -72,8 +72,8 @@ fn slot() -> &'static Mutex<CapabilityTreeRegistry> {
 //  **但「注册了」与「被用了」是两个不同的事实**， 只有后者能靠计数证伪。
 //
 //  计数放**旁挂表**而非改 `CapabilityNode`：
-//  ⛔ 不改另一个 crate 的节点类型（那会把 `nt-core-capability-tree`
-//  ⛔ 变成「为了加一个计数器而承担语义」）。
+//  不改另一个 crate 的节点类型（那会把 `nt-core-capability-tree`
+//  变成「为了加一个计数器而承担语义」）。
 /// 每个能力的调用次数（ **单调递增**， 只增不减）。
 ///
 ///  用 `OnceLock` + `Mutex<HashMap<String, u64>>` 而非 per-node `AtomicU64`：
@@ -94,7 +94,7 @@ fn counts() -> &'static Mutex<std::collections::HashMap<String, u64>> {
 /// # Errors
 /// · 注册表锁投毒
 /// · `id` 未登记 ⇒ `Ok(None)`（ **不是 Err**： 「没这个能力」是正常查询结果，
-///   ⛔ 把它变成 Err 会让调用方分不清「不存在」与「系统坏了」）
+///   把它变成 Err 会让调用方分不清「不存在」与「系统坏了」）
 pub fn lookup(id: &str) -> Result<Option<CapabilityNode>, String> {
     let found = {
         let reg = slot().lock().map_err(|e| format!("注册表锁投毒: {e}"))?;
@@ -155,7 +155,7 @@ pub fn resolve_by_capability(capability_tag: &str) -> Result<Vec<CapabilityNode>
 
 /// 同 [`resolve_by_capability`]，但**纯解析、不计数**。
 ///
-/// ⚠️ 修复记录（OPEN-DEFECTS #4）：原实现在解析到节点后即 `counts += 1`，
+/// 修复记录（OPEN-DEFECTS #4）：原实现在解析到节点后即 `counts += 1`，
 /// ⇒ 「解析但未执行」被记成「已调用」，`registered_never_invoked()` 清单
 /// 因此被污染（解析一次就永久消失）。现改为**无副作用的纯解析**。
 ///
@@ -168,7 +168,7 @@ pub fn dispatch_by_capability(capability_tag: &str) -> Result<Vec<CapabilityNode
 ///  **「注册了但一次都没被调用」的清单** ——  **三家参考仓库都没有的能力**。
 ///
 ///  返回 `(id, 已调用次数)`， **只含次数为 0 的**。
-///  ⛔ 刻意**不做**覆盖率百分比： 分母（「本该被调用多少次」） 无从定义，
+///  刻意**不做**覆盖率百分比： 分母（「本该被调用多少次」） 无从定义，
 ///  造一个假分母会得到一个 **看起来精确、实则无法证伪**的数字
 ///  （ 对标 `lcu/tested.py` 的原则：「Informational, never refuses」）。
 pub fn registered_never_invoked() -> Result<Vec<String>, String> {
@@ -192,7 +192,7 @@ pub fn registered_never_invoked() -> Result<Vec<String>, String> {
 /// `dispatch_by_capability` 只按**标签**解析（`hybrid_retrieval` 这类路由标签），
 /// 是纯解析、不计数；而「模型按 id 调用一个已上架能力」这条通路**还需要记账原语**。
 ///
-/// ⛔ 刻意**不**在 executor 里直接操作 `counts()`：那是本模块的私有状态，
+/// 刻意**不**在 executor 里直接操作 `counts()`：那是本模块的私有状态，
 ///   绕过它就等于把计数规则散到多处 ⇒ 将来改规则会漏改。
 ///
 /// ## 与「查到的次数」的关系
@@ -225,7 +225,7 @@ pub fn invoke_count(id: &str) -> usize {
 /// -  **同 id 重复登记 = 幂等成功**（底层 `register()` 返回 `AlreadyExists`），
 ///    且 `node_count()` **不变** ⇒ 「同一能力被多处发现」天然收敛。
 /// - 结构性失败 ⇒ 返回 `Err`（如锁投毒），由调用方决定是否上报。
-///   ⛔ 刻意**不**在这里 `log::warn!` 后返回 `Ok` —— 那会让「登记失败」
+///   刻意**不**在这里 `log::warn!` 后返回 `Ok` —— 那会让「登记失败」
 ///   与「登记成功」不可区分，正是 `check-silent-failure` 要抓的形态。
 ///
 /// # Errors
@@ -235,7 +235,7 @@ pub fn register_node(node: CapabilityNode) -> Result<(), String> {
     //  `register()` 对同 id **直接返回 `AlreadyExists`**（实测 `registry.rs:169-171`）。
     //    ⓰ 我一度以为它是 upsert —— 那是 **`merge_overlay`** 的行为（`:552-556` 就地更新），
     //    两者职责不同。⇒ 「同一能力被多处发现」必须在此**显式**收敛成幂等成功。
-    //  按**错误变体**匹配（`RegistryError::AlreadyExists`），⛔ 不用字符串 ——
+    //  按**错误变体**匹配（`RegistryError::AlreadyExists`），不用字符串 ——
     //   字符串匹配会在文案改动时静默失效（我第一版就踩了：写的是英文
     //   `already exists`，而真实文案是中文，且我连变体名都没核实）。
     match reg.register(node) {
@@ -252,7 +252,7 @@ pub fn register_node(node: CapabilityNode) -> Result<(), String> {
 /// ```ignore
 /// pub fn register_xxx_capability(registry: &mut CapabilityTreeRegistry) -> CapabilityNode
 /// ```
-/// ⇒ 它们**只认 `&mut`**，⛔ 无法通过 `register_node(node)` 那个「传成品」的入口。
+/// ⇒ 它们**只认 `&mut`**，无法通过 `register_node(node)` 那个「传成品」的入口。
 ///  若为此给每个生产者改签名，就是**为接线改 8 处生产代码**；
 /// 而本函数让它们**原样调用**，接线成本降为一个 `with_registry`。
 ///
@@ -260,7 +260,7 @@ pub fn register_node(node: CapabilityNode) -> Result<(), String> {
 /// 也就**能绕过本模块的 `AlreadyExists` 幂等语义**（`register_node` 会把
 /// `AlreadyExists` 吞成 `Ok`，而这里不会）。
 /// ⇒  因此 `bootstrap` 类调用方**必须自己断言结果**，
-/// ⛔ 否则拓扑序写错会**静默失败**（详见 `bootstrap_trade_capabilities`）。
+/// 否则拓扑序写错会**静默失败**（详见 `bootstrap_trade_capabilities`）。
 ///
 /// # Errors
 /// 注册表锁投毒。
@@ -283,7 +283,7 @@ pub fn with_registry<R>(f: impl FnOnce(&mut CapabilityTreeRegistry) -> R) -> Res
 /// 症状：模型/用户被展示了一批**调不动**的能力，每次尝试都白跑一轮。
 /// ⇒ 上架面必须按 `dispatch::is_registered(id)` 求交集。
 ///
-/// # ⛔ 为什么**不**直接把不可调动的从市场里删掉
+/// # 为什么**不**直接把不可调动的从市场里删掉
 ///
 /// 那会让「能力缺口」重新变成**不可见**——正是 `nt_capability_market.rs`
 /// 自己文档反对的（「若市场只显示可上架…不可见又回来了」）。
@@ -311,7 +311,7 @@ pub fn dispatchable_ids() -> Result<Vec<String>, String> {
     // 与本函数原有的 `listable()` + `is_registered()` 同量级。
     // `replace` 不等待在途调用（drain=0），且在途者各自持有 Arc 不受影响。
     //
-    // ⛔ 被拒项**不静默吞**：由 `spine_sync_rejections()` 显式暴露
+    // 被拒项**不静默吞**：由 `spine_sync_rejections()` 显式暴露
     //（S1.4 的「不静默」纪律）。
     let _ = with_registry(|reg| {
         let (_ok, rejected) = nt_core_capability_tree::dispatch::sync_node_into_spine(reg);
@@ -377,7 +377,7 @@ pub fn listed_but_not_dispatchable() -> Result<Vec<String>, String> {
     // S2 迁移：与 `dispatchable_ids()` **必须用同一套判据**，否则两者会
     // 互为补集却口径不同（一个问 Table 有没有 fn，一个问脊柱派生的
     // executability）⇒ 「调不动」的清单里会混进「其实调得动」的项。
-    // ⛔ 故这里判 `!= Executable`（而非 `== DeclaredOnly`）：
+    // 故这里判 `!= Executable`（而非 `== DeclaredOnly`）：
     //    不健康 / 清单声称 Scaffold 的项**也**属于「此处调不动」。
     let spine = nt_core_capability_tree::spine::global_spine();
     let guard = spine.lock().map_err(|_| "脊柱锁投毒".to_owned())?;
@@ -414,7 +414,7 @@ pub fn maturity_findings() -> Vec<String> {
 ///
 /// ## 为什么需要它（2026-10-05）
 ///
-/// 涌现探针原先只能报 `node_count()` 与若干计数。⛔ **计数不足以判定涌现**：
+/// 涌现探针原先只能报 `node_count()` 与若干计数。**计数不足以判定涌现**：
 /// 「5 个能力节点」既可能是 5 次真实生长，也可能是同一次 bootstrap 的重复登记；
 /// 更糟的是**节点换了一对而数量不变**时，计数完全看不见 —— 而那正是
 /// 「能力被悄悄换掉」最需要被发现的形态。
@@ -435,9 +435,9 @@ pub fn maturity_findings() -> Vec<String> {
 ///    换成 `HashMap`，指纹会**静默**开始漂移，而**没有任何测试会红**。
 ///    排序把这个隐患变成不可能，代价 2 行。
 /// 2. 与 [`crate::nt_determinism::sorted_keys`] 同款纪律，跨调用方可读。
-/// 3. ⚠️ 附带收益：排序对**顺序敏感型容器**同样正确，不依赖「有序映射」假设。
+/// 3. 附带收益：排序对**顺序敏感型容器**同样正确，不依赖「有序映射」假设。
 ///
-/// ## ⛔ 锁投毒返回 `Err` 而非 `0`
+/// ## 锁投毒返回 `Err` 而非 `0`
 ///
 /// 「无法测量」绝不能长得像「空树」—— 那会让探针把测量失败读成「涌现尚未发生」。
 ///
@@ -531,7 +531,7 @@ mod tests {
     ///  这是 `capability_digest` 存在的全部理由：若它不可复现，
     /// 「比指纹判涌现」就退化成「比噪声」，比没有指纹更坏。
     ///
-    /// ⛔ 注册表是**进程全局**且 `cargo test` **并行跑** ⇒ 必须持 `SERIAL`
+    /// 注册表是**进程全局**且 `cargo test` **并行跑** ⇒ 必须持 `SERIAL`
     /// 才能对「两次取值相等」下断言（否则别的测试中途 register 会打破它）。
     #[test]
     fn 涌现指纹可复现() {
@@ -544,7 +544,7 @@ mod tests {
 
     ///  指纹必须对**节点集变化**敏感 —— 否则它测不出涌现。
     ///
-    /// ⚠️ 这里断言的是**敏感**（指纹变了），不是「等于某个常量」：
+    /// 这里断言的是**敏感**（指纹变了），不是「等于某个常量」：
     /// 注册表是进程全局的，具体数值依赖其它测试是否已 register ⇒ 钉常量必假失败。
     /// golden 常量对「全局可变状态」本就不适用（`ra2.exe` 全仓也没有）。
     #[test]
@@ -665,18 +665,18 @@ mod read_side_tests {
 ///
 /// ## 它做什么 / 不做什么
 ///
-/// - ✅ 把**「这个能力是什么」**（`id` / `category` / `description`）播种进注册表 ——
+/// - 把**「这个能力是什么」**（`id` / `category` / `description`）播种进注册表 ——
 ///   这些是 `nt_core_capability_tree::market::TRADE_MANIFEST` 里的**纯数据**；
-/// - ✅ 补 `version`（本 crate 的 `env!("CARGO_PKG_VERSION")`）与
+/// - 补 `version`（本 crate 的 `env!("CARGO_PKG_VERSION")`）与
 ///   `license`（共享串）—— `is_listable()` 要求二者齐备；
-/// - ⛔ **不**在这里注册可执行实现（那在 core）⇒ 本函数**只让能力「可见」**，
+/// - **不**在这里注册可执行实现（那在 core）⇒ 本函数**只让能力「可见」**，
 ///   调用仍会 fail-closed（`CAPABILITY_BODY_NOT_EXECUTED`）。
 ///
 /// ## 为什么 version 可以取本 crate 的
 ///
 /// 两个 crate 都是 `version.workspace = true` ⇒ 当前同为 `0.23.0`，
 /// 由 `scripts/ops/check_version_sync.py` 守护；一旦分叉门会红。
-/// ⚠️ 这**不是**「谁离实现近谁报」——而是两侧共享同一个 workspace 版本号，
+/// 这**不是**「谁离实现近谁报」——而是两侧共享同一个 workspace 版本号，
 /// 故本 crate 的 `env!` 与 core 的 `env!` **解析结果相同**。
 ///
 /// **幂等**：已存在的 id 直接跳过，可反复调用。
@@ -686,7 +686,7 @@ pub fn seed_from_market_manifest() -> Result<usize, String> {
     let ver = env!("CARGO_PKG_VERSION").to_owned();
     let mut added = 0usize;
     // 运行时清单（JSON 优先，编译期 const 回退）是**唯一 id 源**：
-    // ⛔ 不再直接迭代 `TRADE_MANIFEST` —— 那会漏掉 Office 与 JSON-only 新增，
+    // 不再直接迭代 `TRADE_MANIFEST` —— 那会漏掉 Office 与 JSON-only 新增，
     //    重演「已上架却报未上架」。
     for e in all_manifest_entries() {
         with_registry(|reg| {
@@ -728,7 +728,7 @@ mod market_seed_tests {
     /// 且带齐 `market.version` / `market.license` / `market.category`
     /// —— 缺任一项都会被 `is_listable()` 判为不可上架。
     ///
-    /// ⛔ 本文件另有一个 `mod tests`，此处**必须单开 mod**，
+    /// 本文件另有一个 `mod tests`，此处**必须单开 mod**，
     /// 否则 `serial()` 锁不同步、且会与那边共享全局注册表状态。
     #[test]
     fn trade能力被自动播种进市场注册表() {
@@ -765,7 +765,7 @@ mod market_seed_tests {
 
     /// Office 能力随双清单播种，且三键齐备（version/license/category）。
     ///
-    /// ⛔ 不断言节点总数：注册表是进程全局，并行测试随时会加节点，
+    /// 不断言节点总数：注册表是进程全局，并行测试随时会加节点，
     /// 钉总数必假失败（本文件 `mod tests` 已有实测 `left: 2, right: 1`）。
     #[test]
     fn office能力被播种且三键齐备() {
@@ -807,7 +807,7 @@ mod spine_sync_tests {
 
     /// 与 `mod tests` 的 `SERIAL` **不同的锁**，但保护**同一个**进程级注册表。
     ///
-    /// ⚠️ 两把锁互不排斥 ⇒ 两个 mod 的测试仍可能并发。
+    /// 两把锁互不排斥 ⇒ 两个 mod 的测试仍可能并发。
     /// 本仓既有事实：`tests` mod 的注释已记录过「测试并行打破节点数断言」
     /// （实测 `left: 2, right: 1`）。为不扩大问题面，本 mod 的断言
     /// **只针对单 id 的脊柱描述符**，不做节点数比较 ⇒ 无需与他 mod 串行。
@@ -846,7 +846,7 @@ mod spine_sync_tests {
             let ids = dispatchable_ids().expect("取可调度 id");
             assert!(ids.iter().any(|x| x == id), "⭐ trade 能力应在可调度清单里：{ids:?}");
 
-            // ⭐⭐ 核心断言：脊柱描述符拿到了契约字段
+            // 核心断言：脊柱描述符拿到了契约字段
             let sp = nt_core_capability_tree::spine::global_spine();
             let g = sp.lock().expect("脊柱锁");
             let d = g.descriptor(id).expect("脊柱里应有 trade 能力");
@@ -867,7 +867,7 @@ mod spine_sync_tests {
     ///
     /// TODO 写「该测试在 S1 完成前**必然失败**」—— 实测**不必然**：
     /// `spine::executability()` 的派生条件是「未登记 / health 异常 / 清单
-    /// 声称 Scaffold」，⛔ **并不检查 license/version**
+    /// 声称 Scaffold」，**并不检查 license/version**
     /// ⇒ 即便 S1 未做（描述符里没有契约字段），两边也可能已经同集。
     ///
     /// ⇒ 本测试的定位应是**迁移期的回归锁**（保证替换口径后行为不变），
@@ -876,7 +876,7 @@ mod spine_sync_tests {
     #[test]
     fn 两套口径差分() {
         serial(|| {
-            // ⛔ fixture **自己造**（LESSONS L6：别依赖环境里恰好存在的东西）。
+            // fixture **自己造**（LESSONS L6：别依赖环境里恰好存在的东西）。
             //    首版没造 ⇒ 单跑时 Table/spine 双空 ⇒ 两边都是空集 ⇒ 差分无意义
             //    （实测 `旧口径 {} / 新口径 {}`，断言「新口径不应为空」直接红）。
             for id in [
@@ -905,7 +905,7 @@ mod spine_sync_tests {
             let old_scoped: std::collections::BTreeSet<String> =
                 old.into_iter().filter(|id| !id.starts_with("plugin::")).collect();
             // 实测（2026-10-09）：两套口径**完全同集**，迁移在当前状态下行为等价。
-            // ⛔ 故下面是**真断言**而非"先记录现状"：若将来某次改动让两者分叉，
+            // 故下面是**真断言**而非"先记录现状"：若将来某次改动让两者分叉，
             //    这条会立刻指出差异，而那正是迁移期的回归信号。
             let only_old: Vec<_> = old_scoped.difference(&new).collect();
             let only_new: Vec<_> = new.difference(&old_scoped).collect();
@@ -921,7 +921,7 @@ mod spine_sync_tests {
 
     /// **S1.4「不静默」纪律**：被拒清单必须**可查**。
     ///
-    /// ⛔ 若 fail-closed 的被拒项无处可查，就等于「能力静默消失」。
+    /// 若 fail-closed 的被拒项无处可查，就等于「能力静默消失」。
     #[test]
     fn 被拒清单可查而非静默() {
         serial(|| {

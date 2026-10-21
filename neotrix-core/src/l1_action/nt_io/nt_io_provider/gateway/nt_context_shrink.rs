@@ -5,7 +5,7 @@
 //! - 两路确定性压缩：JSON（同构表格先无损折叠，否则保首尾/错误/数值离群/等距采样）、
 //!   日志（保错误 ± 上下文/首尾；无 warn 去重）。
 //! - 原文按内容哈希存入有界 TTL 存储，标记带 `id=`，`retrieve` 可取回。
-//! - ⛔ 必须在 `egress_privacy_guard` **之后**调用：先让隐私闸看全文，再压缩，
+//! - 必须在 `egress_privacy_guard` **之后**调用：先让隐私闸看全文，再压缩，
 //!   否则被省略的密钥/隐私内容会绕过出口扫描。
 //! - 默认开（`NEOTRIX_CONTEXT_SHRINK=0|off|false|no` 关）；
 //!   压缩率不足 30% 或结构不匹配时原样返回，不做任何改写。
@@ -133,7 +133,7 @@ impl ShrinkKind {
 /// 一次请求的出口压缩字符账（Unicode 标量数，不是 UTF-8 字节）。
 ///
 /// 只统计**实际被替换**的 `Role::Tool` 消息；无压缩时为 `Default`。
-/// 用 owned 值随调用链传递，⛔ 不用全局原子量（并发流会串账）。
+/// 用 owned 值随调用链传递，不用全局原子量（并发流会串账）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ShrinkStats {
     pub kind: ShrinkKind,
@@ -335,7 +335,7 @@ fn shrink_content(content: &str, config: ShrinkConfig) -> Option<String> {
 /// 粗粒度源码探测：命中则不走日志压缩。
 ///
 /// 只看前 80 行非空行，满足 ≥50% 的「代码形状」即判源码：行首语言关键字、
-/// 行尾 `{` / `;` / `}`，或 diff 标记。⛔ 这是**保守**启发式：宁可少压日志，
+/// 行尾 `{` / `;` / `}`，或 diff 标记。这是**保守**启发式：宁可少压日志，
 /// 也不把源码当日志丢掉中间行（headroom 的 CodeCompressor 未吸收）。
 fn looks_like_code(content: &str) -> bool {
     const KEYWORDS: &[&str] = &[

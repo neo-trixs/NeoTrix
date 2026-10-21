@@ -257,7 +257,7 @@ impl DownloadEngine {
         //   `File::create(dest)` **整体覆写** `dest` ⇒ 预分配的内容必被丢弃。
         //   真正的「早失败」价值由上面的 `check_disk_space` 提供；
         //   真 ENOSPC 会在 `merge_chunks` 的 `create` 处以可读错误浮出。
-        // ⛔ 不用 let-chain（本仓 edition < 2024， 编译不过）。
+        // 不用 let-chain（本仓 edition < 2024， 编译不过）。
         if total_size > 0 && !dest.exists() {
             check_disk_space(&dest, total_size, self.config.min_disk_space)?
         }
@@ -269,14 +269,14 @@ impl DownloadEngine {
             0
         };
 
-        // ⛔⛔ 2026-10-02 **删除**了这里的「长度够就算完成」早退。
+        // 2026-10-02 **删除**了这里的「长度够就算完成」早退。
         //    原码：`if total_size > 0 && existing >= total_size { write_done_marker(…); return Ok(existing); }`
         //    它本意是「续传时发现已经下完」；但在上面预分配被删之后，
         //    这个条件仍会在**上一次崩溃留下半截 dest** 时误判为完成
         //    —— 「文件够长」从来**不是**完成的证据，**`.done` 才是**。
         //    ⓰ 「已完成」的权威判据在函数开头 `:236` 的 `is_done(&dest)`，
         //       它读 `.done` marker ⇒ 那里已覆盖真正的完成态，**这里不需要第二份**。
-        //    ⛔ 保留它就是保留一个「零字节下载报成功」的入口。
+        //    保留它就是保留一个「零字节下载报成功」的入口。
 
         // Chunk sizing
         let remaining = total_size.saturating_sub(existing);

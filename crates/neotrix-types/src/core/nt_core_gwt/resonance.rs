@@ -42,7 +42,7 @@ impl ResonanceMatrix {
     /// Compute effective salience for each module given raw salience vector.
     /// effective[i] = raw[i] + mean_j(resonance[i][j] × raw[j] × 0.1)
     ///
-    /// ⛔ 2026-10-03 **修正一个真实算法缺陷**（非测试期望错）。
+    /// 2026-10-03 **修正一个真实算法缺陷**（非测试期望错）。
     ///
     /// 【原式】`raw[i] + Σ(resonance[i][j] × raw[j] × 0.1)`，最后 `.min(1.0)`
     /// 【问题】Σ 对**全部 (N-1)=13 个邻居**求和，而阻尼系数 `0.1` 是**固定**的
@@ -69,7 +69,7 @@ impl ResonanceMatrix {
                 let boost = self.strengths[i][j] as f64 * r * 0.1;
                 resonance_boost += boost;
             }
-            // ⛔ 2026-10-03：除以邻居数，见上方文档的缺陷分析。
+            // 2026-10-03：除以邻居数，见上方文档的缺陷分析。
             let mean_boost = resonance_boost / (MODULE_COUNT - 1) as f64;
             *item = (*item + mean_boost).min(1.0);
         }
@@ -92,7 +92,7 @@ impl ResonanceMatrix {
 
 /// 浮点比较，**NaN 恒排最小**（即永不当赢家、永不进入 `take(n)` 的头部）。
 ///
-/// ⛔ 为什么不能用 `partial_cmp().expect("no NaN")`：那行断言**不 enforce 任何东西**，
+/// 为什么不能用 `partial_cmp().expect("no NaN")`：那行断言**不 enforce 任何东西**，
 /// 它只是把「我认为不会有 NaN」写成一句注释。NaN 一旦真的进来（`cost_sensitivity`
 /// 是 NaN、或 `cost` 是 NaN —— 注意 `NaN <= 0.0` 为 false ⇒ 能穿过
 /// `if cost <= 0.0 { continue }` 那道守卫），`partial_cmp` 返回 `None`，
@@ -274,8 +274,8 @@ pub struct ResonanceReport {
     pub raw_saliences: [f64; MODULE_COUNT],
     pub entropy: f64,
     pub resonator_clusters: Vec<Vec<usize>>,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub complement_activated: bool,
     /// Budget-modulated saliences (if budget gate was applied).
     pub budget_saliences: Option<[f64; MODULE_COUNT]>,

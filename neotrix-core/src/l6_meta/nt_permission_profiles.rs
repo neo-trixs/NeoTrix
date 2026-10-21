@@ -137,7 +137,7 @@ impl ProfileStore {
             }
         }
         // ══════════════════════════════════════════════════════════════
-        // ⚠️ 2026-10-05 **撤回一次错误的「修复」** —— 留痕，因为它的教训比它的
+        // 2026-10-05 **撤回一次错误的「修复」** —— 留痕，因为它的教训比它的
         //    正确版本更值钱。
         //
         // 【我一度做了什么】把 `merged.insert(k, *v)`（子档无条件覆盖）
@@ -202,8 +202,8 @@ fn profiles_path() -> PathBuf {
 }
 
 /// Global profile manager fallback — prefer `CliContext` injection instead.
-/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
-///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
+/// **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub static PROFILE_MANAGER: LazyLock<Mutex<ProfileStore>> = LazyLock::new(|| {
     let path = profiles_path();
       let store = if path.exists() {
@@ -214,7 +214,7 @@ pub static PROFILE_MANAGER: LazyLock<Mutex<ProfileStore>> = LazyLock::new(|| {
           // `switch_profile` / `create_profile` / `remove_profile` / `set_rule`
           // 都会 `save_profiles_to_disk` 用 builtin+增量**整文件覆写**
           // ⇒ 损坏文件里尚可抢救的内容被永久销毁。
-          // ⛔ 此处**只补可观测性，不加 `create_dir_all` 之类「顺手修复」** ——
+          // 此处**只补可观测性，不加 `create_dir_all` 之类「顺手修复」** ——
           //    补可观测性与行为变更必须分开，否则会像 cleanup 那次一样
           //    凭空创建原本不存在的东西（那次被测试当场抓出）。
           let store = match std::fs::read_to_string(&path) {
@@ -299,14 +299,14 @@ impl ProfileSwitchPlan {
         self.resulting_mode.is_some()
     }
 
-    /// ⚠️ 该次切换是否**放宽**了审批严格程度。
+    /// 该次切换是否**放宽**了审批严格程度。
     ///
     /// `ApprovalMode` 的排序是 Ask 最严 ⇒ Allow 最松
     /// （`FullAuto` 最松、`Suggest` 最严）。
     /// ⇒ 从严到松才是「放宽」，反向则是「收紧」。
     pub fn loosens_approval(&self, current: crate::l6_meta::nt_approval::ApprovalMode) -> bool {
         match self.resulting_mode {
-            // ⛔ `None` ⇒ 该档不改审批模式 ⇒ 谈不上「放宽」
+            // `None` ⇒ 该档不改审批模式 ⇒ 谈不上「放宽」
             Some(target) => rank(target) > rank(current),
             None => false,
         }
@@ -321,7 +321,7 @@ fn rank(mode: crate::l6_meta::nt_approval::ApprovalMode) -> u8 {
 
 /// **只算不做**：给出切到 `name` 会有什么副作用，**不改任何状态**。
 ///
-/// ⛔ 不落盘、不改全局单例 —— 纯查询，可安全地用于「要不要先问一句」。
+/// 不落盘、不改全局单例 —— 纯查询，可安全地用于「要不要先问一句」。
 pub fn plan_profile_switch(name: &str) -> Result<ProfileSwitchPlan, String> {
     let guard = global_profile_manager().lock().map_err(|e| e.to_string())?;
     if !guard.profiles.contains_key(name) {
@@ -330,7 +330,7 @@ pub fn plan_profile_switch(name: &str) -> Result<ProfileSwitchPlan, String> {
     let override_str = guard.resolve_approval_mode(name);
     drop(guard);
 
-    // ⚠️ 档位里的 override 字符串**可能写错**（手改 profiles.toml、复制粘贴…）。
+    // 档位里的 override 字符串**可能写错**（手改 profiles.toml、复制粘贴…）。
     // `ApprovalMode::from_str` 现返回 `Result` ⇒ 拼错时**硬拒绝**，
     //   而不是 `Option` 的静默 `None`（那会让该档的覆盖被无声忽略）。
     let resulting_mode = match override_str.as_deref() {
@@ -357,7 +357,7 @@ pub fn plan_profile_switch(name: &str) -> Result<ProfileSwitchPlan, String> {
 
 /// 切换当前权限档位（**匿名入口**）。
 ///
-/// ⛔ **仅当该档位不会改动全局审批模式时才允许走本函数** ——
+/// **仅当该档位不会改动全局审批模式时才允许走本函数** ——
 /// 否则它会 `Err`，要求调用方改用 [`switch_profile_with_audit`] 并给出 actor。
 ///
 /// ## 为什么不给「匿名也能改模式」的后门（方案 A 的核心）
@@ -387,7 +387,7 @@ pub fn switch_profile(name: &str) -> Result<String, String> {
 /// 方案 A 的执行入口：切档 + **写审计**。
 ///
 /// `actor` 是**谁批准的**（用户输入、CLI 参数名、自动化通道名…）。
-/// ⛔ `actor` 为空 ⇒ 拒绝执行：**改全局审批模式这件事不许匿名发生**。
+/// `actor` 为空 ⇒ 拒绝执行：**改全局审批模式这件事不许匿名发生**。
 pub fn switch_profile_with_audit(name: &str, actor: &str) -> Result<String, String> {
     if actor.trim().is_empty() {
         return Err("switch_profile_with_audit 需要非空 actor：改变全局审批模式不许匿名发生".into());
@@ -574,7 +574,7 @@ pub fn list_profiles() -> Vec<String> {
 /// （粗粒度键仍会被 `is_action_denied` 之外的查询用到，
 /// 直接删掉会让依赖它们的代码静默失效 —— 那比多一个键更危险）。
 ///
-/// ⛔ 未知子动作的判据是**「含关键词才进细粒度键，否则回退粗粒度键」**
+/// 未知子动作的判据是**「含关键词才进细粒度键，否则回退粗粒度键」**
 ///   —— 而不是 `unreachable!()`：生产路径不能因一个没见过的
 ///   git 子命令而 panic（AGENTS.md：生产代码禁 panic）。
 pub fn action_type_to_key(action: &crate::l6_meta::nt_approval::ActionType) -> &'static str {
@@ -711,7 +711,7 @@ mod tests {
     /// 【为什么不用 `serial_test`】本仓 `neotrix-core` 无该 dev-dependency，
     /// 为几条测试引入新依赖不划算 ⇒ 用标准库 `Mutex` 做**手写串行化**。
     ///
-    /// ⚠️ 若将来给本模块加 `#[serial]`，记得**删掉这个锁**（否则双重串行化，
+    /// 若将来给本模块加 `#[serial]`，记得**删掉这个锁**（否则双重串行化，
     /// 无害但会让人困惑）。
     static TEST_GLOBAL_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -903,7 +903,7 @@ mod tests {
         assert_eq!(action_type_to_key(&ActionType::FileEdit { path: "x".into(), diff: "".into() }), "write_file");
         assert_eq!(action_type_to_key(&ActionType::ShellCommand { command: "ls".into() }), "execute_command");
 
-        // ⚠️ 2026-10-05 **语义变更**：git 动作**不再一律映射成 `git_push`**。
+        // 2026-10-05 **语义变更**：git 动作**不再一律映射成 `git_push`**。
         // 原断言 `commit → "git_push"` 正是缺陷来源 ——
         // 它让 `git push --force` 与 `git commit` 落到同一个键，
         // 于是画像里那条 `git_force_push` 的 `Deny` **永不可达**。
@@ -1023,7 +1023,7 @@ mod tests {
     /// ⇒ 本锁的作用是：**下一个 agent 再看到「合并无单调」时，
     ///   会先读到这里，而不是再「修」一遍。**
     ///
-    /// ⚠️ **不要**照搬 `codewhale-hq/Codewhale` 的「overlay 只能收紧」：
+    /// **不要**照搬 `codewhale-hq/Codewhale` 的「overlay 只能收紧」：
     ///   它能这么写是因为它**只有一个 profile** + per-project overlay，
     ///   用户没有「切到宽松档」这个需求。
     ///   前提不同，结论不同（详见 `resolve` 里的留痕注释）。
@@ -1211,7 +1211,7 @@ mod tests {
             .unwrap()
             .set_mode(crate::l6_meta::nt_approval::ApprovalMode::Suggest);
 
-        // ⚠️ 本仓的 profile 测试**共享全局单例**（`global_profile_manager` /
+        // 本仓的 profile 测试**共享全局单例**（`global_profile_manager` /
         // `global_approval`），而 cargo test **默认多线程** ⇒ 同模块其它测试
         // 可能在「读基线」与「断言」之间改动它 ⇒ 表现为**间歇性失败**。
         // 本仓无 `serial_test` 依赖（同模块 13 处测试同样靠 `reset_profile_manager()`

@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/interaction.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/interaction.en.md`
 //! 「Launchpad」+「Image preview card」两节（CODE-ENFORCED）：
 //!
 //! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
@@ -20,7 +20,7 @@
 //! （它已有 bar/panel/table/tree/sparkline 五族）。
 //! ⇒ 本模块是 `nt_neocode` 的**终端呈现规则**层，与渲染原语分层。
 //!
-//! ## ⚠️ 与 `nt-term-viz` 的边界
+//! ## 与 `nt-term-viz` 的边界
 //!
 //! 本模块按**字符**计宽（上游写的 `chars`）；`nt-term-viz` 的 `truncate_to`
 //! 按**显示列**（`display_width`，含 East Asian wide / emoji）。
@@ -43,7 +43,7 @@ use crate::ContextReadout;
 ///
 /// `max_chars == 0` ⇒ 返回空串（无空间可显示）。
 ///
-/// ⚠️ `max_chars` 是**字符数**，不是显示列宽。需要列宽语义请用
+/// `max_chars` 是**字符数**，不是显示列宽。需要列宽语义请用
 /// `nt_term_viz::truncate_to`（它按 `display_width` 计）。
 pub fn truncate_tail(s: &str, max_chars: usize) -> String {
     if max_chars == 0 {

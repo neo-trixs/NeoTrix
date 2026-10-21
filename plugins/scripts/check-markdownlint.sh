@@ -22,7 +22,7 @@ if [ "${1:-}" = "--selftest" ]; then
   printf '# T\n\n```\nx\n```\n' >"$T/bad.md"
   printf '# T\n\n```text\nx\n```\n' >"$T/good.md"
   # 活：无语言围栏必须被抓到
-  # ⛔ 不用 `| grep -q` 直接判：grep 提前关管道致 markdownlint SIGPIPE，
+  # 不用 `| grep -q` 直接判：grep 提前关管道致 markdownlint SIGPIPE，
   #   输出刷不出 ⇒ 永远 FAIL（2026-10-16 实测踩中）。先落变量再判。
   out_bad=$(markdownlint "$T/bad.md" 2>&1 || true)
   if printf '%s' "$out_bad" | grep -q "MD040"; then

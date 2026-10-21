@@ -1,7 +1,7 @@
 /**
  * markdown / 代码块门 —— 判据 A~H，**先定后写**。
  *
- * # ⭐ 它守的是一个**至今无人验证**的前提
+ * # 它守的是一个**至今无人验证**的前提
  *
  * `neobot-root.tsx` 的 `renderBot()` 依赖 `window.Markdown`（vendored
  * `openghost/markdown.js` 挂到全局）。一旦它没了，`renderBot` 静默返回
@@ -26,10 +26,10 @@
  * | G | 复制按钮文案**跟随应用语言**（切 en ⇒ 变英文） | vendored 垫片的 `lang()` 脱钩 |
  * | H | 零未捕获异常 | 渲染期炸了却只显示半截 |
  *
- * ⛔ **F 必须两套主题都查**：深浅是**两套** token，只测一套等于没测。
- * ⛔ **A 的判据是「看不到原始标记」**，不是「有 `.nb-md`」——
+ * **F 必须两套主题都查**：深浅是**两套** token，只测一套等于没测。
+ * **A 的判据是「看不到原始标记」**，不是「有 `.nb-md`」——
  *    两者不等价：部分降级会渲染出容器但把内容原样塞进去。
- * ⛔ **D 不接受「没撑宽」当通过**：那也可能是 `overflow` 被写成了 `hidden`
+ * **D 不接受「没撑宽」当通过**：那也可能是 `overflow` 被写成了 `hidden`
  *    （内容被**裁掉**而不是可滚动）—— 用户同样看不到。
  *
  * 退出码：0 = PASS，1 = FAIL。
@@ -41,19 +41,19 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-// ⭐⭐⭐ 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
-// ⭐⭐ 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
-// ⭐⭐ **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ ⭐⭐ CI 里必然加载失败
-// ⭐⭐ ⇒ ⭐⭐⭐ 这 9 道 UI 门在 CI 上等于不存在。
-// ⭐⭐ 另：`neobot-ui` 无 `pnpm-workspace.yaml`，⭐⭐ 故用**具体版本**
-// ⭐⭐ 而非 vendored 那套 `catalog:testing`。⭐⭐ 许可 Apache-2.0（不在 deny 名单）。
+// 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
+// 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
+// **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ CI 里必然加载失败
+// ⇒ 这 9 道 UI 门在 CI 上等于不存在。
+// 另：`neobot-ui` 无 `pnpm-workspace.yaml`，故用**具体版本**
+// 而非 vendored 那套 `catalog:testing`。许可 Apache-2.0（不在 deny 名单）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-markdown');
 const PORT = 8863
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
@@ -73,7 +73,7 @@ const convos = Array.from({ length: N }, (_, i) => ({
   id: `c${i}`, kind: 'direct', title: `会话 ${i}`, members: ['u1'], task_count: 0,
   last_active: new Date(Date.now() - i * 6e4).toISOString(), muted: false, unread: 0,
 }))
-// ⛔⛔ markdown **只放 assistant 消息**。
+// markdown **只放 assistant 消息**。
 //   我第一版在末尾 6 条里都放 MD，而其中 3 条是 `user` 角色 ——
 //   **user 消息按设计就显示原文**（`m.who === 'me' ? <span>原文</span>`），
 //   用户在聊天里敲的 markdown 不该被渲染。
@@ -87,15 +87,15 @@ const msgs = Array.from({ length: N }, (_, i) => ({
 }))
 const STUB = {
   neobot_convo_list: convos,
-  // ⭐ 2026-10-07 修：本仓**第 4/5 次**同型病 —— 命令改名后桩没跟。
+  // 2026-10-07 修：本仓**第 4/5 次**同型病 —— 命令改名后桩没跟。
   //
   //   `neobot_convo_messages`（全量）已被 `neobot_convo_messages_page` 取代并
   //   从注册表**删除**（api.rs:117 记着这条复发链）。桩里仍写着旧名
   //   ⇒ 前端 invoke 新命令 → 桩不命中 → 抛 UNMOCKED → **一条消息都不渲染**
   //   ⇒ 门报「等不到 / 代码块未渲染」，而真凶在桩自己身上。
-  //   ⛔ 差一步就会去「修」**正确的前端代码**去迁就错的桩。
+  //   差一步就会去「修」**正确的前端代码**去迁就错的桩。
   //   ⇒ 前两次同款修法见 `nt_check_layout.mjs` / `nt_check_interact.mjs` 的注释。
-  //   ⚠️ `seq` 必须给：前端拿它算分页游标；`hasMore/nextSeq` 形状同 MessagePage。
+  //   `seq` 必须给：前端拿它算分页游标；`hasMore/nextSeq` 形状同 MessagePage。
   neobot_convo_messages_page: { messages: msgs, hasMore: false, nextSeq: null },
   neobot_member_list: [],
   neobot_usage_summary: { days: 1, tokens: 0 },
@@ -153,9 +153,9 @@ async function open(theme) {
   }, { theme, t: STUB })
   await page.goto(`http://127.0.0.1:${PORT}/app/index.html`, { waitUntil: 'load' })
   await page.waitForTimeout(1800)
-  // ⛔ 滚到底**并重试**：虚拟列表默认停在底部，但滚容器上溯在实测中不稳定
+  // 滚到底**并重试**：虚拟列表默认停在底部，但滚容器上溯在实测中不稳定
   //   （从 sizer 上溯有时找不到 overflow-y:auto/scroll 的祖先）。
-  //   ⛔ 固定 sleep 当等待是竞态 ⇒ 找不到就如实报错，不假装通过。
+  //   固定 sleep 当等待是竞态 ⇒ 找不到就如实报错，不假装通过。
   for (let i = 0; i < 6; i++) {
     const n = await page.evaluate(() => {
       let sc = document.querySelector('[data-testid="nb-msg-sizer"]'), hops = 0
@@ -180,7 +180,7 @@ for (const theme of ['light', 'dark']) {
   const { ctx, page, errs } = await open(theme)
   const d = await page.evaluate(() => {
     const blocks = [...document.querySelectorAll('.nb-md .md-code')]
-    // ⛔ 只在**已渲染的 .nb-md 内**找残留标记；扫整个 .nb-main 会把
+    // 只在**已渲染的 .nb-md 内**找残留标记；扫整个 .nb-main 会把
     //   user 消息的**正确**原文也算进来（见夹具注释）。
     const txt = [...document.querySelectorAll('.nb-md')].map((n) => n.innerText).join('\n')
     const first = blocks[0]
@@ -189,11 +189,11 @@ for (const theme of ['light', 'dark']) {
     const codeEl = first?.querySelector('pre code')
     return {
       theme: document.documentElement.getAttribute('data-theme'),
-      // ⭐ 2026-10-09 新增：渲染器**本身在不在**。
-      //   ⛔ 此前只有「有没有 .nb-md」这个**代理**，而 .nb-md 在降级分支里
+      // 2026-10-09 新增：渲染器**本身在不在**。
+      //   此前只有「有没有 .nb-md」这个**代理**，而 .nb-md 在降级分支里
       //   也会出现 ⇒ 「渲染器挂了」与「降级了」报出来一模一样，无法区分。
       mdGlobal: typeof window.Markdown,
-      // ⭐ 同时报「.nb-md 里到底有没有元素」—— 只数 .nb-md 会把
+      // 同时报「.nb-md 里到底有没有元素」—— 只数 .nb-md 会把
       //   「降级分支的 1000 个空壳」误读成「渲染成功」。
       mdWithKids: [...document.querySelectorAll('.nb-md')].filter((e) => e.children.length > 0).length,
       nbMd: document.querySelectorAll('.nb-md').length,
@@ -212,11 +212,11 @@ for (const theme of ['light', 'dark']) {
       ofx: pre ? getComputedStyle(pre).overflowX : null,
       scrollW: pre?.scrollWidth ?? 0, clientW: pre?.clientWidth ?? 0,
       codeColor: codeEl ? getComputedStyle(codeEl).color : null,
-      // ⭐ 2026-10-09 **修本门指错对象**：`code` 元素坐在 **`pre`** 上面
+      // 2026-10-09 **修本门指错对象**：`code` 元素坐在 **`pre`** 上面
       //   （pre 有自己的背景色），而门此前拿 **`.nb-md` 容器**的背景去比 ——
       //   容器是透明的 ⇒ 报出「代码文字对比 1.23:1」这种**假低**。
-      //   ⛔ 判据强度不减：改为按代码**实际所坐的背景**（pre）比，仍要 ≥4.5:1；
-      //   ⛔ 且容器没有背景时**回落到容器**，保持「兜底也要量」的语义。
+      //   判据强度不减：改为按代码**实际所坐的背景**（pre）比，仍要 ≥4.5:1；
+      //   且容器没有背景时**回落到容器**，保持「兜底也要量」的语义。
       codeBg: (() => {
         const pb = pre ? getComputedStyle(pre).backgroundColor : null
         if (pb && !/rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(pb)) return pb
@@ -268,21 +268,21 @@ for (const theme of ['light', 'dark']) {
   const { ctx, page } = await open('light')
   const sel = '[data-testid="nb-lang-select"]'
   const zh = await page.evaluate(() => document.querySelector('.nb-md .md-copy')?.getAttribute('aria-label') ?? null)
-  // ⛔⛔ 不 `.catch(() => {})` 吞掉失败：上一版正是这么把「选择器 disabled 导致
+  // 不 `.catch(() => {})` 吞掉失败：上一版正是这么把「选择器 disabled 导致
   //   selectOption 超时」变成了「文案没变」的**假象**，差点去「修」一个没坏的地方。
   //   那个 select 带 `disabled={busy}` ⇒ Playwright 会等它可交互直到超时。
   //   ⇒ 先证明语言**真的**切了，再判文案是否跟随。
   let selErr = null
-  // ⭐⭐ 2026-10-03：控件已移进设置弹窗 ⇒ 不在常驻 DOM。
-  // ⭐⭐⭐ 而上面那段注释正是在警告「`.catch()` 把失败变成假象」——
-  // ⭐⭐ **我本轮在另外两个脚本里恰好犯了它自己警告过的错**（已一并修），
-  // ⭐⭐ 此处 ⛔ 不再吞：失败要么抛，要么记进 `selErr` 并被下方判据看见。
+  // 2026-10-03：控件已移进设置弹窗 ⇒ 不在常驻 DOM。
+  // 而上面那段注释正是在警告「`.catch()` 把失败变成假象」——
+  // **我本轮在另外两个脚本里恰好犯了它自己警告过的错**（已一并修），
+  // 此处 不再吞：失败要么抛，要么记进 `selErr` 并被下方判据看见。
   if (!(await page.$(sel))) {
     await page.click('[data-testid="nb-settings-open"]')
     await page.waitForSelector(sel, { timeout: 8000 })
   }
   await page.selectOption(sel, 'en-US', { timeout: 8000 }).catch((e) => { selErr = String(e).split('\n')[0] })
-  // ⭐⭐⭐ 必须**关掉设置弹窗**：否则 ⭐⭐ 模态遮罩残留 ⇒ 后续判据全被挡
+  // 必须**关掉设置弹窗**：否则 模态遮罩残留 ⇒ 后续判据全被挡
   // （实测：neobot-ui-smoke 因遮罩残留，失败项 4 → 10）
   if (await page.$('[data-testid="nb-settings-close"]')) {
     await page.keyboard.press('Escape')

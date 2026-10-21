@@ -11,7 +11,7 @@
 //! 超时执行直接复用**同层** `social_access::probe::run_with_timeout` ——
 //! 它已经解决了「假 timeout」（子进程不 kill ⇒ 永久挂死）与
 //! 「管道死锁」（大输出填满 64 KiB 缓冲区）两个坑。
-//! ⛔ 不自己写一套 `Command` + `try_wait` 轮询：那是复制缺陷的最短路径。
+//! 不自己写一套 `Command` + `try_wait` 轮询：那是复制缺陷的最短路径。
 //!
 //! ## 失败必须 fail-closed
 //!
@@ -64,7 +64,7 @@ fn probe_uncached(binary: &str) -> ReProbe {
     }
 
     // ── 阶段 2：能跑起来吗（装了≠能跑：缺 JDK/依赖的二进制在 PATH 里也有） ──
-    // ⚠️ 版本号取 `--version` 的**首行**：这些工具普遍在首行给版本
+    // 版本号取 `--version` 的**首行**：这些工具普遍在首行给版本
     //    （jadx/otool/ghidra/mitmproxy/frida 都如此），后续行是 banner/帮助。
     let version_args: Vec<String> = vec!["--version".to_string()];
     match run_with_timeout(binary, &version_args, PROBE_TIMEOUT) {
@@ -83,7 +83,7 @@ fn probe_uncached(binary: &str) -> ReProbe {
                 .collect::<String>();
             ReProbe::Available { version }
         }
-        // ⛔ 跑挂了（含超时/非零退出）⇒ 报 Missing，不报 Available：
+        // 跑挂了（含超时/非零退出）⇒ 报 Missing，不报 Available：
         //    「装了但跑不起来」对调用者等价于「没有」，因为都调不动。
         Ok(out) => ReProbe::Missing {
             hint: format!(
@@ -107,7 +107,7 @@ fn probe_uncached(binary: &str) -> ReProbe {
 /// （minimal 容器里常缺），且它会输出 `alias`/shell 内建的处理差异。
 /// 自己拼目录 = 零外部依赖、可测、语义明确。
 fn which(binary: &str) -> Option<std::path::PathBuf> {
-    // ⛔ 绝对路径直接探（用户显式给了路径，不该再过 PATH）。
+    // 绝对路径直接探（用户显式给了路径，不该再过 PATH）。
     let direct = std::path::Path::new(binary);
     if direct.is_absolute() {
         return is_executable(direct).then(|| direct.to_path_buf());
@@ -273,7 +273,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn test_probe_available_for_real_tool() {
-        // ⛔ 2026-10-19：原断言假设「CI 上 sh 必然可跑 --version」——**不成立**：
+        // 2026-10-19：原断言假设「CI 上 sh 必然可跑 --version」——**不成立**：
         // ubuntu 的 /bin/sh 是 dash，`sh --version` 打印 "Illegal option" 且
         // 退出码 2 ⇒ 真探测器按 fail-closed 报 Missing ⇒ coverage job 恒红。
         // 改为探测**自建脚本**（绝对路径分支）：与系统工具旗标语义解耦，
@@ -305,7 +305,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn test_probe_report_sorted_available_first() {
-        // ⛔ 2026-10-19：原用 "sh" 作可用项，依赖 `sh --version` 成功 —— dash
+        // 2026-10-19：原用 "sh" 作可用项，依赖 `sh --version` 成功 —— dash
         // 上不成立（见 test_probe_available_for_real_tool 注记）。改用自建脚本
         // ⇒ 可用性确定，排序断言才真正测到「可用优先」。
         let dir = tempfile::TempDir::new().expect("tempdir");

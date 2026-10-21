@@ -32,13 +32,13 @@ pub struct ExternalCliPlugin {
     /// 继承调用方 cwd 意味着同一条插件在不同目录下跑会分裂成互不可见的历史。
     /// `#[serde(default)]` 保证旧 descriptor（无 cwd 字段）照旧载入。
     ///
-    /// ⚠️ **F2 约束（项目身份 = 目录名）**：交互式 agent 常把项目历史存在
+    /// **F2 约束（项目身份 = 目录名）**：交互式 agent 常把项目历史存在
     /// 「cwd 的目录名」下 —— 判据是**目录名**，不是仓库内容。
     /// ⇒ 想用哪个项目的会话，就必须让 cwd **落在那个目录上**；descriptor 里的
     /// `cwd` 就是这个「项目身份」的声明位。
-    /// ⛔ JSON 里放不了注释（加 `"//"` 键会被 descriptor 门的 C2「未知字段」
+    /// JSON 里放不了注释（加 `"//"` 键会被 descriptor 门的 C2「未知字段」
     /// 判红），故这条约束的文档落在这里与 `ntcode` 的 usage 字符串里。
-    /// ⚠️ `ntcode --workdir` 的优先级**高于**本字段（见 `merge_cli_workdir`）
+    /// `ntcode --workdir` 的优先级**高于**本字段（见 `merge_cli_workdir`）
     /// ⇒ 显式 `--workdir` 会顶掉这里的项目绑定，等于换到另一个项目的历史。
     #[serde(default)]
     pub cwd: Option<PathBuf>,
@@ -122,7 +122,7 @@ impl ExternalCliPlugin {
     /// 同 `launch()`，但把 `extra_args` 追加到 `self.args` 之后（F1：调用方
     /// 透传给插件的启动参数，如 `--continue <会话 id>`）。
     ///
-    /// ⚠️ `extra_args` **只**进这里，**绝不**进 `probe_argv()`：探活必须仍然只跑
+    /// `extra_args` **只**进这里，**绝不**进 `probe_argv()`：探活必须仍然只跑
     /// `probe_args`。否则「续接一个已归档会话」这种一次性参数会让探活失败，
     /// 而探活失败的语义是「这个 CLI 装不上」，不是「这个会话 id 不存在」。
     pub fn launch_with(
@@ -220,7 +220,7 @@ pub async fn find_cli_agent_by_name(
 /// `launch_with` 只有 `--agent` 那条线会调），且它必须能被单测覆盖 ——
 /// `ntcode` 是 bin，不在 `cargo test -p neotrix --lib` 的测试面内。
 ///
-/// ⛔ 绝**不**静默忽略：模型池 / chat 那条线根本不 spawn 插件，用户在
+/// 绝**不**静默忽略：模型池 / chat 那条线根本不 spawn 插件，用户在
 /// 那里给的 `--agent-arg` 会被丢掉；静默丢掉等于让用户以为 `--continue`
 /// 传进去了，实际没有任何子进程收到它。
 pub fn ensure_agent_args_need_agent(
@@ -373,7 +373,7 @@ mod tests {
 
     /// 测试用 descriptor。
     ///
-    /// ⛔ 刻意不碰 `NEOTRIX_PLUGINS_DIR`：env 是**进程级**的，与既有
+    /// 刻意不碰 `NEOTRIX_PLUGINS_DIR`：env 是**进程级**的，与既有
     /// `load_and_find_from_temp_plugins_dir` 并行跑会互相污染对方的插件目录。
     fn demo_plugin(command: &str, args: Vec<String>, probe_args: Vec<String>) -> ExternalCliPlugin {
         ExternalCliPlugin {
@@ -392,7 +392,7 @@ mod tests {
     /// （`pwd > nt_cwd_probe.txt`），该文件必然落在**子进程自己的 cwd**。
     /// 若 `launch()` 漏掉 `current_dir`，文件就会落到进程 cwd（仓库根），
     /// `tmp` 下读不到 ⇒ 下面的读取断言必红。
-    /// ⛔ 这里刻意**不**沿用既有测试「读不到就 return」的容错写法 ——
+    /// 这里刻意**不**沿用既有测试「读不到就 return」的容错写法 ——
     /// 那样失败会被吞成绿，等于没测（L8：绿色≠有效）。
     ///
     /// 为什么不用「直接把子进程 stdout 捕获来比」：`launch()` 对 stdio 是
@@ -438,7 +438,7 @@ mod tests {
         };
         let printed = printed.trim();
         assert!(!printed.is_empty(), "子进程没打印出自己的 cwd（marker 为空）");
-        // ⛔ macOS 上 `/var` 是 `/private/var` 的软链：子进程 `pwd` 报的是**物理**
+        // macOS 上 `/var` 是 `/private/var` 的软链：子进程 `pwd` 报的是**物理**
         // 路径，我们手里的是**逻辑**路径 ⇒ 两侧都必须 canonicalize 后再比。
         let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         assert_eq!(
@@ -590,8 +590,8 @@ mod tests {
     /// 写进 cwd 内的 marker 文件。纯函数断言（上面那条）只能证明**我们算出了**
     /// 什么，这一条证明**子进程真收到了**什么 —— 中间隔着 `Command::args` 与
     /// OS exec，漏掉任一环都红。
-    /// ⚠️ 同时钉住 F0+F1 的组合：marker 落在 `tmp` ⇒ 带透传参数启动时 cwd 仍生效。
-    /// ⛔ 刻意不沿用「读不到就 return」的容错写法（L8：绿色≠有效）。
+    /// 同时钉住 F0+F1 的组合：marker 落在 `tmp` ⇒ 带透传参数启动时 cwd 仍生效。
+    /// 刻意不沿用「读不到就 return」的容错写法（L8：绿色≠有效）。
     #[test]
     fn launch_with_passes_extra_args_to_child() {
         let tmp = unique_tmp_dir("argv-launch");
@@ -651,7 +651,7 @@ mod tests {
     /// 的写法，且看起来能工作），`probe_argv()` 就会跟着拿到 `--continue <id>`，
     /// 而 `probe_args` 就形同虚设 —— 探活失败的语义会从「CLI 装不上」漂移成
     /// 「这次会话参数不对」。
-    /// ⛔ 末尾的**正例对照**是防退化的关键（L8）：没有它，一个「透传压根没实现」
+    /// 末尾的**正例对照**是防退化的关键（L8）：没有它，一个「透传压根没实现」
     /// 的版本也能让上面两条 `!contains` 断言恒绿。
     #[test]
     fn probe_argv_never_sees_launch_extra_args() {
@@ -709,7 +709,7 @@ mod tests {
             "给了 --agent 时透传参数必须放行"
         );
 
-        // 分支 2：没给 --agent 却给了透传 ⇒ 必须报错（⛔ 不得静默忽略）。
+        // 分支 2：没给 --agent 却给了透传 ⇒ 必须报错（不得静默忽略）。
         let err = match ensure_agent_args_need_agent(None, &one) {
             Err(e) => e,
             Ok(()) => panic!("没给 --agent 却带透传参数时必须报错，否则参数被静默丢弃"),

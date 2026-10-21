@@ -1,4 +1,4 @@
-//! ⛔ **孤儿接线**：本文件仅被同目录 `cache_warmer.rs` 消费，而 `cache_warmer`
+//! **孤儿接线**：本文件仅被同目录 `cache_warmer.rs` 消费，而 `cache_warmer`
 //! 仅被 `source/mod.rs:248` 的 `pub use` 再导出 ⇒ **全仓零外部消费者**
 //! （已实测：`MultiLevelCache` 在本目录外零命中）。
 //!
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn test_lru_eviction() {
-        // ⛔ 2026-10-08 补强：原序列是 `set a, set b, set c` 后断言 `a` 被淘汰 ——
+        // 2026-10-08 补强：原序列是 `set a, set b, set c` 后断言 `a` 被淘汰 ——
         // 该序列在 **LRU 与 FIFO 下输出完全相同**（`a` 都是最老的那个），
         // ⇒ 旧断言**结构上不可能失败**，它证明不了本类型是 LRU 而非 FIFO。
         // 仓外探针实测（逐字复刻两份策略）：

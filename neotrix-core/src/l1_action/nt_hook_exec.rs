@@ -921,7 +921,7 @@ mod tests {
 
     #[test]
     fn http_2xx_body_parsed_as_decision() {
-        // ★ 变异探针：摘 body 解析（恒 Silent）⇒ 本测红。
+        // 变异探针：摘 body 解析（恒 Silent）⇒ 本测红。
         let (port, h) = serve_once(http_resp("200 OK", r#"{"decision":"deny","reason":"h"}"#));
         let r = run_http(&format!("http://127.0.0.1:{port}/x"), 3000);
         assert_eq!(
@@ -941,7 +941,7 @@ mod tests {
 
     #[test]
     fn http_non_2xx_is_failure() {
-        // ★ 变异探针：非 2xx 改判成功 ⇒ 本测红。
+        // 变异探针：非 2xx 改判成功 ⇒ 本测红。
         let (port, h) = serve_once(http_resp("500 Internal Server Error", "boom"));
         let r = run_http(&format!("http://127.0.0.1:{port}/x"), 3000);
         assert_eq!(r.decision, HookDecision::Silent);
@@ -951,7 +951,7 @@ mod tests {
 
     #[test]
     fn http_does_not_follow_redirect() {
-        // ★ 变异探针：改回默认重定向策略 ⇒ 302 被跟随 ⇒ sink 收到连接 ⇒ 本测红。
+        // 变异探针：改回默认重定向策略 ⇒ 302 被跟随 ⇒ sink 收到连接 ⇒ 本测红。
         let sink = TcpListener::bind("127.0.0.1:0").expect("bind");
         let sink_port = sink.local_addr().expect("addr").port();
         sink.set_nonblocking(true).expect("nonblocking");
@@ -990,7 +990,7 @@ mod tests {
 
     #[test]
     fn http_header_env_interpolation_and_fail_closed() {
-        // ★ 变异探针：插值改恒传原样／白名单校验摘除 ⇒ 本测红。
+        // 变异探针：插值改恒传原样／白名单校验摘除 ⇒ 本测红。
         let home = std::env::var("HOME").expect("HOME 须在测试环境存在");
         let dir = tmp_dir("http_env");
         let (port, h) = serve_once_capture(http_resp("200 OK", ""));
@@ -1095,7 +1095,7 @@ done
 
     #[test]
     fn mcp_resolves_server_by_name_and_injects_event() {
-        // ★ 变异探针：改为取首条 server ⇒ 双 server 测红（names 不同）。
+        // 变异探针：改为取首条 server ⇒ 双 server 测红（names 不同）。
         let dir = tmp_dir("mcp");
         let script = write_fake_script(&dir);
         write_mcp_json(
@@ -1139,7 +1139,7 @@ done
 
     #[test]
     fn mcp_unknown_server_fails_closed() {
-        // ★ 变异探针：未登记名改猜/回退默认 ⇒ 本测红。
+        // 变异探针：未登记名改猜/回退默认 ⇒ 本测红。
         let dir = tmp_dir("mcp_unknown");
         let script = write_fake_script(&dir);
         write_mcp_json(
@@ -1191,7 +1191,7 @@ done
     fn mcp_tool_input_substitution_reaches_args_and_fails_closed() {
         // C4b（§D8.13）：`${tool_input.<key>}` → payload tool_input 值（含嵌套）；
         // fail-closed 四态（缺键／未闭合／坏键／事件无 tool_input）＝拒发。
-        // ★ 变异探针：fail-closed 改空串 ⇒ 本测红；删对象递归 ⇒ 嵌套断言红。
+        // 变异探针：fail-closed 改空串 ⇒ 本测红；删对象递归 ⇒ 嵌套断言红。
         let dir = tmp_dir("mcp_subst");
         let script = write_fake_script(&dir);
         write_mcp_json(
@@ -1260,7 +1260,7 @@ done
 
     #[test]
     fn fire_deny_stops_and_reports_handler_id() {
-        // ★ 变异探针：去掉 deny 短断 ⇒ rows 变 2 条本测红。
+        // 变异探针：去掉 deny 短断 ⇒ rows 变 2 条本测红。
         let dir = tmp_dir("fire_deny");
         let specs = vec![
             spec_cmd(
@@ -1294,7 +1294,7 @@ done
 
     #[test]
     fn fire_advisory_deny_does_not_stop() {
-        // ★ 变异探针：把短断扩到所有事件 ⇒ rows 变 1 条本测红（Stop 为 advisory）。
+        // 变异探针：把短断扩到所有事件 ⇒ rows 变 1 条本测红（Stop 为 advisory）。
         let dir = tmp_dir("fire_advisory");
         let specs = vec![
             spec_cmd(
@@ -1314,7 +1314,7 @@ done
 
     #[test]
     fn fire_managed_only_skips_with_note() {
-        // ★ 变异探针：managed_only 不跳过 ⇒ rows verdict 非 SkippedManaged 本测红。
+        // 变异探针：managed_only 不跳过 ⇒ rows verdict 非 SkippedManaged 本测红。
         let dir = tmp_dir("fire_managed");
         let specs = vec![spec_cmd(HookEvent::PreToolUse, &["/bin/echo", ""])];
         let out = fire_hooks(
@@ -1335,7 +1335,7 @@ done
 
     #[test]
     fn fire_if_rule_only_with_tool_context() {
-        // ★ `if` 语义：PreToolUse 有 ctx 时求值（不命中＝SkippedIf 静默）；
+        // `if` 语义：PreToolUse 有 ctx 时求值（不命中＝SkippedIf 静默）；
         // Stop 配 if（无工具上下文）＝不跑（fail-closed）。
         let dir = tmp_dir("fire_if");
         let mk = |event: HookEvent, hit: bool| {
@@ -1390,7 +1390,7 @@ done
 
     #[test]
     fn fire_session_start_skips_mcp_launch() {
-        // ★ 变异探针：不跳 ⇒ 未登记 server 会走 Failed 而非 SkippedMcpLaunch 本测红。
+        // 变异探针：不跳 ⇒ 未登记 server 会走 Failed 而非 SkippedMcpLaunch 本测红。
         let dir = tmp_dir("fire_launch");
         let mut s = spec_cmd(HookEvent::SessionStart, &["/bin/echo", ""]);
         s.delivery = HookDelivery::McpTool {
@@ -1405,7 +1405,7 @@ done
 
     #[test]
     fn fire_session_end_shared_budget() {
-        // ★ 变异探针：改共享预算为逐条全额 ⇒ 第二条会跑完（Silent）本测红。
+        // 变异探针：改共享预算为逐条全额 ⇒ 第二条会跑完（Silent）本测红。
         let dir = tmp_dir("fire_budget");
         let specs = vec![
             spec_cmd(HookEvent::SessionEnd, &["/bin/sleep", "1"]),
@@ -1431,7 +1431,7 @@ done
 
     #[test]
     fn fire_session_start_async_does_not_block() {
-        // ★ 变异探针：async 改同步 ⇒ 本测 elapsed 爆表红。
+        // 变异探针：async 改同步 ⇒ 本测 elapsed 爆表红。
         let dir = tmp_dir("fire_async");
         let mut s = spec_cmd(HookEvent::SessionStart, &["/bin/sleep", "2"]);
         s.async_mode = AsyncMode::Async;

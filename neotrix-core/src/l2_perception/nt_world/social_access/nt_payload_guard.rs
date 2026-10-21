@@ -27,7 +27,7 @@ use std::fmt;
 
 /// HTML 前导标签白名单 —— 与 OpenCLI 的正则 alternation 逐项对应。
 ///
-/// ⛔ 末尾的 `[\s>/]` 终止符守卫必须保留：OpenCLI 原文注释说明它是为了让
+/// 末尾的 `[\s>/]` 终止符守卫必须保留：OpenCLI 原文注释说明它是为了让
 /// `<htmlfoo` **不**匹配。去掉守卫会把自定义元素名误判成登录墙。
 const HTML_LEAD_TAGS: [&str; 5] = ["!doctype", "html", "head", "body", "title"];
 
@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn tag_name_terminator_guard_prevents_false_positive() {
-        // ⛔ 少了终止符守卫，`<htmlfoo` 会被误判成登录墙（OpenCLI 原文注释同此）
+        // 少了终止符守卫，`<htmlfoo` 会被误判成登录墙（OpenCLI 原文注释同此）
         assert!(!body_starts_with_html("<htmlfoo>"));
         assert!(!body_starts_with_html("<bodyguard"));
         assert!(!body_starts_with_html("<titling"));

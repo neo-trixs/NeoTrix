@@ -69,7 +69,7 @@ impl EvolvingEvaluator {
 //    一旦那里 panic，是在**持锁状态**下 panic ⇒ 同时毒化多个锁
 //    ⇒ 之后每个 `.unwrap()` 都 panic ⇒ **一次瞬时失败升级为该 evaluator 的永久拒绝服务**。
 //    只修 `:168`（`remove_criterion`，实测 0 调用者）等于没修。
-// ⛔ 若将来锁内引入互相约束的多字段结构，则应改回 panic（`into_inner()` 会把
+// 若将来锁内引入互相约束的多字段结构，则应改回 panic（`into_inner()` 会把
 //    「不一致」读成有效数据）。这条判据已写在 `session_replay` 的同批改动里。
 let criteria = self.criteria.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

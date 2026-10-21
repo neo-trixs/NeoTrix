@@ -12,7 +12,7 @@ pub fn show_status(json: bool) {
         println!("{}", status);
         return;
     }
-    // ⚠️ 2026-10-05 迁移到 nt_term_viz::panel。
+    // 2026-10-05 迁移到 nt_term_viz::panel。
     //
     // 首版缺陷：**每一行的补空格数都不同**，而顶/底边是手数横线。
     // 实测（可见宽，ANSI 已剥）：

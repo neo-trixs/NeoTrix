@@ -11,7 +11,7 @@
 #     漂移文件进基线豁免，只拦**新增**漂移；文件被格式化后 `--update-baseline`
 #     收缩基线（棘轮只向下）。全量清理排期见 TODO.yml `ci-fmt-drift-sweep`。
 #
-# ⚠️ 版本纪律：基线口径 = rust-toolchain.toml 钉版的 rustfmt。本机验证请用
+# 版本纪律：基线口径 = rust-toolchain.toml 钉版的 rustfmt。本机验证请用
 #   rustup 的 cargo/rustfmt（~/.cargo/bin，读 rust-toolchain.toml），别用 brew
 #   等旁路工具链 —— 版本不同会假红/假绿。抬钉版 = 显式事件，抬完重跑
 #   `--update-baseline` 重记口径（同 rust-toolchain.toml 头注纪律）。
@@ -50,9 +50,9 @@ done
 
 # ── 漂移集合解析（唯一解析点）──────────────────────────────────────────
 # rustfmt --check 输出：每个 diff 块前一行 `Diff in <abs-path>:<line>:`。
-# ⚠️ 行内 diff 与路径都可能带 ANSI（CI 全局 CARGO_TERM_COLOR=always；本机 tty）。
+# 行内 diff 与路径都可能带 ANSI（CI 全局 CARGO_TERM_COLOR=always；本机 tty）。
 #   `\x1b(B` 为 charset 切换序列（实测出现在 rustfmt 彩色输出里）。
-# ⚠️ rustfmt 输出的是**物理路径**（/tmp → /private/tmp 类符号链接会被展开）
+# rustfmt 输出的是**物理路径**（/tmp → /private/tmp 类符号链接会被展开）
 #   ⇒ 同时按 $PWD 与 pwd -P 去前缀，再统一为仓库相对路径与基线比对。
 extract_drift() { # $1 = 捕获了 stdout+stderr 的文件；输出：仓库相对路径（sorted -u）
   local phys
@@ -159,7 +159,7 @@ if [ "$RC" -eq 0 ]; then
 fi
 
 if [ -f "$BASELINE" ]; then BASE="$BASELINE"; else BASE=$(mktemp); : >"$BASE"; fi
-# ⚠️ 2026-10-19 修法：comm 对**两侧排序同一性**有强依赖 —— 基线文件在 A 机
+# 2026-10-19 修法：comm 对**两侧排序同一性**有强依赖 —— 基线文件在 A 机
 #   sort、CI 在 B 机 sort，跨平台 collation 差异会让 comm 误报（假红/假绿）。
 #   ⇒ 改 grep 集合差（-F 定长 -x 整行 -f 模式文件），对排序零依赖。
 NEW=$(grep -vxF -f "$BASE" "$DRIFT" | grep . || true)
@@ -168,9 +168,9 @@ N_NEW=$(printf '%s' "$NEW" | grep -c . || true); N_NEW=${N_NEW:-0}
 N_GONE=$(printf '%s' "$GONE" | grep -c . || true); N_GONE=${N_GONE:-0}
 BASE_N=$(grep -c . "$BASE" || true); BASE_N=${BASE_N:-0}
 
-# ⚠️ 全角标点吃字节（本仓 R36–R46 血泪）：`$TOTAL（` 在 C locale 下会把全角
+# 全角标点吃字节（本仓 R36–R46 血泪）：`$TOTAL（` 在 C locale 下会把全角
 #   `（` 首字节并进变量名 ⇒ set -u 崩。此处起所有与全角/中文相邻的变量一律
-#   ${VAR} 花括号化 —— ⛔ 别改回裸 $VAR。
+#   ${VAR} 花括号化 —— 别改回裸 $VAR。
 echo "  漂移文件: ${TOTAL}（基线 ${BASE_N}，新增 ${N_NEW}，已清偿 ${N_GONE}）"
 if [ "$N_GONE" -gt 0 ]; then
   echo "  已清偿 $N_GONE 个（--update-baseline 收缩基线）："

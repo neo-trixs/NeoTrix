@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn drop_order_tail_first() {
-        // ★ 先截断、再整段丢；丢弃尾先行：permission→mode→effort→model
+        // 先截断、再整段丢；丢弃尾先行：permission→mode→effort→model
         // 预算 40：全留，mode 被截（12+6+2+15＋9＝44＞40，截 mode 到 2 列即 fits）
         let out = layout_row(&row(), 40);
         assert_eq!(out[3], SegOut::Kept("workspace-write".to_string()));
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn permission_never_truncated() {
-        // ★ permission：留 whole 或整段丢，永不截断
+        // permission：留 whole 或整段丢，永不截断
         let mut r = row();
         r.permission = "a-very-long-permission-name-that-exceeds".to_string();
         let out = layout_row(&r, 200);

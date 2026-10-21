@@ -120,9 +120,9 @@ pub fn embed_text(config: &EmbeddingConfig, text: &str) -> Result<Vec<f32>, Stri
 
 /// 内嵌 hash-kernel 文本嵌入 (Cycle 207): 确定性、零依赖、任意维度。
 ///
-/// ⛔ **核已下沉到 `neotrix_types::core::nt_core_embedder`**（2026-10-08）。
+/// **核已下沉到 `neotrix_types::core::nt_core_embedder`**（2026-10-08）。
 /// 本函数保留原名做**薄委托**，让 neotrix-core / neobot 共享同一向量口径；
-/// ⛔ 不要在此处再写一份 hash kernel —— 那正是「同一段文本在不同地方
+/// 不要在此处再写一份 hash kernel —— 那正是「同一段文本在不同地方
 ///    向量不同」的根因（下游 cosine 会静默劣化）。
 pub fn local_embed_texts(texts: &[&str], dim: usize) -> Vec<Vec<f32>> {
     neotrix_types::core::nt_core_embedder::embed_texts(texts, dim)

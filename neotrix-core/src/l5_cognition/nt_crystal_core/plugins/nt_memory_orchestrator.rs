@@ -220,11 +220,11 @@ impl MemoryOrchestrator {
             let before = keep.len();
             // 衰减
             //
-            // ⚠️ 此行曾编译不过（E0502）：`records` 是 `self.records.values_mut()`
+            // 此行曾编译不过（E0502）：`records` 是 `self.records.values_mut()`
             //    借出的 `&mut`，闭包里再调 `self.decay_score(..)` 又要 `&self`
             //    ⇒ 同一 `self` 同时可变与不可变借用。
             //
-            // ✅ `decay_score` 实际只读 `self.decay_config`（我核对过它的函数体：
+            // `decay_score` 实际只读 `self.decay_config`（我核对过它的函数体：
             //    唯一用到 self 的地方是 `self.decay_config.half_life_ms`），
             //    而 `decay_config` 不参与 `self.records` 的借用
             //    ⇒ 在循环外先克隆一份，彻底切断闭包对 `self` 的依赖。

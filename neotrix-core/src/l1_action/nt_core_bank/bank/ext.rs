@@ -296,7 +296,7 @@ mod tests {
         let id = bank.memories()[0].id.clone();
         assert!(bank.index_memory(&id).is_ok());
         let traverse = bank.hypergraph_traverse(&id, 1);
-        // ⚠️ 2026-10-05 修重言式断言：原为
+        // 2026-10-05 修重言式断言：原为
         // `assert!(traverse.is_empty() || !traverse.is_empty())` —— **恒真**。
         // 与 `neotrix-types/…/bank/mod.rs` 的同名测试是同一个 bug（两份镜像）。
         // 钉真实语义：超图已启用 ⇒ 起点自身必在遍历结果中。

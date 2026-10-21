@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 mod handlers_core;
 // 2026-10-20 收编为规范布局（原先 `handlers_consciousness.rs` + `#[path]` 六连，
 // 冗余且被空模块棘轮计为 stub；模块树路径 `handlers_consciousness::nt_*` 不变）。
-// ⚠️ `run.rs` 是文件模块，裸 `mod` 会查 `run/` 子目录 ⇒ 此处必须保留 `#[path]`。
+// `run.rs` 是文件模块，裸 `mod` 会查 `run/` 子目录 ⇒ 此处必须保留 `#[path]`。
 #[path = "handlers_consciousness/mod.rs"]
 mod handlers_consciousness;
 #[path = "handlers_maintenance.rs"]
@@ -33,7 +33,7 @@ const AGENT_DISCOVERY_INTERVAL_SECS: u64 = 60;
 const NEXUS_WEAVER_INTERVAL_SECS: u64 = 1800; // 30min 跨会话模式挖掘
 const PENDING_ABSORPTION_INTERVAL_SECS: u64 = 60; // pending-absorb.json 检查 (cycle 1053)
 const DAILY_INTEL_INTERVAL_SECS: u64 = 86_400; // 每日例行感知检查 (cycle 1107)
-// ⛔ `ALWAYS_ON_INTERVAL_SECS` 已于 2026-10-09 删除：它硬编码了 always_on 的间隔，
+// `ALWAYS_ON_INTERVAL_SECS` 已于 2026-10-09 删除：它硬编码了 always_on 的间隔，
 //    使 `BackgroundConfig::always_on_interval_secs` 成了「改了完全没影响」的死配置。
 //    现由该字段驱动（`spawn_handler!(cfg, always_on_interval_secs, …)`），
 //    默认值 120 仍写在 `BackgroundConfig::default()` 里，语义不变。
@@ -51,7 +51,7 @@ const SECOND_BRAIN_TICK_INTERVAL_SECS: u64 = 600;
 const EMOTION_RESTORE_DEFER_SECS: u64 = 5;
 const LOOP_READINESS_INTERVAL_SECS: u64 = 300;
 const MARKET_RE_EVAL_INTERVAL_SECS: u64 = 300;
-// ⛔ 2026-10-07 删除：`TELEMETRY_INTERVAL_SECS = 60` —— 它硬编码覆盖了
+// 2026-10-07 删除：`TELEMETRY_INTERVAL_SECS = 60` —— 它硬编码覆盖了
 //   `config.telemetry_interval_secs`（Default 300）⇒ 配置项形同虚设，
 //   且实际间隔与声明值不一致。现已改读 `cfg.telemetry_interval_secs`。
 const SYSTEM_HEALTH_HEAL_INTERVAL_SECS: u64 = 300; // 5min NT-REPAIR 自愈巡检 (Track 3: D22/D26/D27/D28)
@@ -71,7 +71,7 @@ impl Default for _ConsciousnessThresholds {
             warn_quality: 0.3,
             critical_quality: 0.2,
             // 2026-10-03：下沉到 L0（见 `nt_core_event_bus::CONSCIOUSNESS_EVENTBUS_CRITICAL`
-            // 的论证）。⛔ 此前这里是**另一份独立字面量** `0.2`，与事件总线各写一遍
+            // 的论证）。此前这里是**另一份独立字面量** `0.2`，与事件总线各写一遍
             // ⇒ 两处可以静默漂移。现在是单一真源。
             eventbus_critical: crate::l0_substrate::nt_core_event_bus::CONSCIOUSNESS_EVENTBUS_CRITICAL,
         }
@@ -286,21 +286,21 @@ impl _AutonomyTier {
 #[derive(Debug, Clone, Copy)]
 pub struct _LoopReadyScore {
     pub score: u8,
-    /// ✅ 真实信号：`self.started`（2026-10-07 接线，此前硬编码 `true`）
+    /// 真实信号：`self.started`（2026-10-07 接线，此前硬编码 `true`）
     pub handlers_ok: bool,
-    /// ✅ 真实信号：`self.kb.is_some()`
+    /// 真实信号：`self.kb.is_some()`
     pub kb_ok: bool,
-    /// ✅ **真实信号**（2026-10-08 接线，此前恒 `true`）：
+    /// **真实信号**（2026-10-08 接线，此前恒 `true`）：
     ///    代理心跳引擎自启动以来**成功**回报过心跳 ⇒ 无停滞。
     ///    数据源：`ProxyHeartbeatEngine::last_heartbeat()`
     ///    （`proxy_heartbeat.rs:163`，返回 `Option<HeartbeatRecord>`）。
-    ///    ⛔ 心跳引擎缺失（`--no-default-features` 或未挂）时**保守判为停滞** ——
+    ///    心跳引擎缺失（`--no-default-features` 或未挂）时**保守判为停滞** ——
     ///    「测不到」不等于「没停」。
     pub no_stall: bool,
-    /// ✅ **真实信号**（2026-10-08 接线，此前恒 `true`）：
+    /// **真实信号**（2026-10-08 接线，此前恒 `true`）：
     ///    上次 tick 距今未超过 `LOOP_READINESS_INTERVAL_SECS` 的 3 倍容差。
     ///    数据源：`BackgroundLoopHandle::last_readiness_tick: Option<Instant>`。
-    ///    ⛔ 首 tick 无历史（`None`）时判为 `true` —— 首见不是「迟到」。
+    ///    首 tick 无历史（`None`）时判为 `true` —— 首见不是「迟到」。
     pub cadence_ok: bool,
 }
 
@@ -313,11 +313,11 @@ impl Default for _LoopReadyScore {
 impl _LoopReadyScore {
     /// 权重: handlers 40 / kb 25 / no_stall 20 / cadence 15（满分 100）
     ///
-    /// ⭐ 2026-10-08：**两个信号已从「恒 true 装饰」变为真实测量**
+    /// 2026-10-08：**两个信号已从「恒 true 装饰」变为真实测量**
     /// （`no_stall` ← 心跳引擎 `last_heartbeat()`；`cadence_ok` ← tick 间隔）。
     /// 它们重新计入总分 ⇒ 满分回到 100。
     ///
-    /// ⚠️ **阈值联动是强制的**：`autonomy_tier` 的门槛若留在降权期的 65/40，
+    /// **阈值联动是强制的**：`autonomy_tier` 的门槛若留在降权期的 65/40，
     ///    「handlers+kb 双真但心跳停摆」会与「一切正常」拿同一个 L3。
     ///    现按满分 100 重标定为 **90 / 55**：
     ///      · L3 = 90 ⇒ 四信号全真（缺一即降级，这是「自治」的含义）；
@@ -348,7 +348,7 @@ impl _LoopReadyScore {
     /// 派生自治梯度（满分 100 口径）：
     ///   `>=90` → L3（四信号全真）；`>=55` → L2（handlers 真但有信号缺失）；else L1。
     ///
-    /// ⚠️ **阈值必须与 `compute` 的权重同步**。
+    /// **阈值必须与 `compute` 的权重同步**。
     /// 历史轨迹（保留作证）：降权期满分只有 65，阈值被改成 `65/40`；
     /// 那两个数字在信号重新计分后**会把「心跳停摆」判成 L3** ⇒ 自治升级。
     pub(crate) fn _autonomy_tier(&self) -> _AutonomyTier {
@@ -507,7 +507,7 @@ impl BackgroundLoop {
         // 2026-10-10：以下 coeffect 声明 + 资产/脑状态/吸收报告等导入全是**同步 DB 写**，
         // 与上方 session-start 同理移入 blocking 池，避免占用 tokio worker。
         //
-        // ⚠️ `kb_pipeline` 必须在闭包**外**声明：它不参与这些导入，而是被后面的
+        // `kb_pipeline` 必须在闭包**外**声明：它不参与这些导入，而是被后面的
         // handler 构造消费（原先声明在 coeffect 块内，搬进闭包会变成局部变量）。
         let mut kb_pipeline = KnowledgeAbsorptionPipeline::new();
         if let Some(ref kb_ref) = kb {
@@ -772,9 +772,9 @@ impl BackgroundLoop {
             },
             kb,
             nexus_weaver: {
-                // ⭐ 2026-10-07 消除 `.expect`（`check-unwrap` 4 → 1）。
+                // 2026-10-07 消除 `.expect`（`check-unwrap` 4 → 1）。
                 //
-                // ⛔ **原实现的缺陷**：首次 `open(None)` 失败后，fallback
+                // **原实现的缺陷**：首次 `open(None)` 失败后，fallback
                 //    **再次打开完全相同的路径**（参数一模一样）。
                 //    而 `open` 失败的原因通常是**路径不可写 / 目录不存在 /
                 //    磁盘满 / 锁冲突** ⇒ 这些原因**不会因重试而消失**
@@ -782,11 +782,11 @@ impl BackgroundLoop {
                 //    ⇒ 那段 fallback 是**无效的**：它把「KB 路径故障」升级成
                 //      「进程崩溃」，还**谎称**在 "creating temp"（实际没建 temp）。
                 //
-                // ⭐ 正解：**单次** open，失败即 `None`（如实表达缺失）。
+                // 正解：**单次** open，失败即 `None`（如实表达缺失）。
                 //    缺失 ⇒ nexus 整体不接线 ⇒ `handle_nexus_weaver` 直接返回
-                //    ⛔ 但**不杀掉**其余 20+ 个后台 handler。
+                //    但**不杀掉**其余 20+ 个后台 handler。
                 //
-                // ⚠️ 我在此处先后试过 3 个**错误**方案并全部作废，
+                // 我在此处先后试过 3 个**错误**方案并全部作废，
                 //    记录在此避免后人重走（都是同一类错误：绕过门而非修问题）：
                 //      ① 「内存库失败 → 再 open 一次 + `.expect`」= 原样重复；
                 //      ② 「内存库失败 → `unreachable!()`」= 换皮的 panic；
@@ -839,7 +839,7 @@ impl BackgroundLoop {
         }));
 
         // ═══════════════════════════════════════════════════════════════════
-        // ⭐ 裁定 A（2026-10-07）：配置驱动的 handler 一律直接在此宏里校验
+        // 裁定 A（2026-10-07）：配置驱动的 handler 一律直接在此宏里校验
         //     「间隔字段 ↔ handler 名」接线一致性。
         //
         // # 为什么（实测两个真 bug，都是「功能在跑、改配置无效」）
@@ -849,7 +849,7 @@ impl BackgroundLoop {
         // | telemetry_interval_secs | 300 | 硬编码常量 60 | 改配置无效 |
         // | evolve_interval_secs     | 120 | evolution_interval_secs(300) | 改配置无效 |
         //
-        // # ⛔ 为什么 D2 门抓不到（这是本校验存在的唯一理由）
+        // # 为什么 D2 门抓不到（这是本校验存在的唯一理由）
         //
         // `rg evolve_interval_secs run.rs` 返回 0 命中 —— 看起来像「死配置忘了接线」，
         // D2 会这么报；真正问题是**接错了另一个字段**。D2 只看「有无读点」，
@@ -896,7 +896,7 @@ impl BackgroundLoop {
                 spawn_handler!(@impl $cfgv.$field, "handler", |$lock| $body);
             }};
             // ── 旧分支：常量间隔，字段路径直接拒绝 ──
-            // ⛔ 内部委托分支（不参与 ban 检查）—— 禁止直接手写 `spawn_handler!(@impl ...)`
+            // 内部委托分支（不参与 ban 检查）—— 禁止直接手写 `spawn_handler!(@impl ...)`
             (@impl $interval:expr, $name:literal, |$lock:ident| $body:expr) => {{
                 let h = this.clone();
                 let mut rx = shutdown_rx.clone();
@@ -994,10 +994,10 @@ impl BackgroundLoop {
         spawn_handler!(cfg, refinement_interval_secs, "refinement", |h| h.handle_refinement().await);
         spawn_handler!(cfg, nt_act_voice_interval_secs, |h| h.handle_nt_act_voice_tick().await);
         spawn_handler!(cfg, plugin_interval_secs, |h| h.handle_plugin_tick().await);
-        // ⭐ **接线 `enable_exploration`**（2026-10-07，此前是「未接线规格」）：
+        // **接线 `enable_exploration`**（2026-10-07，此前是「未接线规格」）：
         //   探索 handler **本来就在跑**（本行一直在 spawn 它），
         //   但开关 `cfg.enable_exploration` **零读点** ⇒ 用户无法关闭探索。
-        //   ⇒ 这是典型的「**功能已实现、开关没接**」，正解是**接线**⛔ 不是删字段。
+        //   ⇒ 这是典型的「**功能已实现、开关没接**」，正解是**接线** 不是删字段。
         //   `cfg` 是 `self.config.clone()`（L779），故按值捕获使闭包能带走它。
         let exploration_on = cfg.enable_exploration;
         spawn_handler!(cfg, exploration_interval_secs, "exploration", |h| {
@@ -1023,27 +1023,27 @@ impl BackgroundLoop {
         // ── 每日信息例行感知检查 (cycle 1107): 每日 1 次检查今日信息是否落盘,
         //    缺失则记录感知盲区到 KB (NT-WORLD 感知缺失信号)。
         spawn_handler!(DAILY_INTEL_INTERVAL_SECS, "daily_intel", |h| h.handle_daily_intel_check().await);
-        // ⭐ 2026-10-09 接线：此前是 `spawn_handler!(ALWAYS_ON_INTERVAL_SECS, "always_on", …)`，
+        // 2026-10-09 接线：此前是 `spawn_handler!(ALWAYS_ON_INTERVAL_SECS, "always_on", …)`，
         //    即**硬编码常量** ⇒ `BackgroundConfig::always_on_interval_secs` 是一个
         //    「改了完全没影响」的死配置字段（用户设成 600 也还是 120 秒跑）。
         //    这正是本宏 panic 文案警告的「改配置无效」，只是常量形式的那一支
         //    **编译期检测不到**（arm 1/2 都要求字段路径，字面量分支不校验）。
         //    现改为读 `cfg` ⇒ 字段真正成为读点。
-        //    ⚠️ arm 1 会校验「字段名去后缀 == handler 名」：去后缀是 `always_on`，
-        //    handler 名是 `always_on` ⇒ 一致。⚠️ 且它**不在**豁免表里
+        //    arm 1 会校验「字段名去后缀 == handler 名」：去后缀是 `always_on`，
+        //    handler 名是 `always_on` ⇒ 一致。且它**不在**豁免表里
         //    （豁免表登记的是 `metacog_interval_secs` 那一类命名例外）。
         spawn_handler!(cfg, always_on_interval_secs, "always_on", |h| h.handle_always_on().await);
         spawn_handler!(cfg, scheduler_interval_secs, "scheduler", |h| h.handle_scheduler_tick().await);
-        // ⭐ 2026-10-07 接线：此前错读 `evolution_interval_secs`（**另一个字段**，
+        // 2026-10-07 接线：此前错读 `evolution_interval_secs`（**另一个字段**，
         //   Default 3600），而 `handle_evolve` 的**正确驱动项**是
         //   `evolve_interval_secs`（Default 120）⇒ 改 `evolve_interval_secs`
         //   完全无效，且实际间隔是声明值的 30 倍。
         spawn_handler!(cfg, evolve_interval_secs, "evolve", |h| h.handle_evolve().await);
         spawn_handler!(cfg, nt_world_sense_interval_secs, "world_sense", |h| h.handle_world_sense().await);
         #[cfg(feature = "stealth-net")]
-        // ⭐ **接线 `proxy_enabled`**（2026-10-07，此前是「未接线规格」）：
+        // **接线 `proxy_enabled`**（2026-10-07，此前是「未接线规格」）：
         //   心跳 handler **本来就在跑**，但开关零读点 ⇒ 用户无法关闭代理心跳。
-        //   ⚠️ 取证陷阱：`grep proxy_enabled` 会命中 `proxy_client` /
+        //   取证陷阱：`grep proxy_enabled` 会命中 `proxy_client` /
         //      `proxy_heartbeat_interval_secs` 的**子串** ⇒ 误判为「已接线」。
         //      ⇒ 本次用**精确读点**（`cfg.proxy_enabled` 全仓 0 处）确认后才接线。
         let proxy_on = cfg.proxy_enabled;
@@ -1124,7 +1124,7 @@ impl BackgroundLoop {
         spawn_handler!(MARKET_RE_EVAL_INTERVAL_SECS, "market_re_eval", |h| h.handle_market_re_evaluation().await);
         // ── G29 隐私聚合遥测 (R-P79): 60s 周期把全局 TelemetryStore 数值指标喂
         //    AnomalyDetector 做 spike/drop 检测, 告警经 EventBus 注入意识监控 ──
-        // ⭐ 2026-10-07 接线（裁定 A：接线而非删字段）：此前用**硬编码常量**
+        // 2026-10-07 接线（裁定 A：接线而非删字段）：此前用**硬编码常量**
         //   `TELEMETRY_INTERVAL_SECS = 60`，而 `config.telemetry_interval_secs`
         //   的 Default 是 **300** ⇒ 配置项形同虚设，用户改它无效，
         //   且实际间隔（60）与声明值（300）**不一致** —— 典型的
@@ -1219,7 +1219,7 @@ pub struct BackgroundLoopHandle {
     heartbeat_engine: Option<crate::l3_embodiment::nt_shield::nt_shield_stealth_net::ProxyHeartbeatEngine>,
     #[cfg(feature = "stealth-net")]
     proxy_client: Option<crate::l3_embodiment::nt_shield::nt_shield_stealth_net::proxy_control::ProxyClient>,
-    /// ⭐ 2026-10-08：`cadence_ok` 的数据源 —— 上次 readiness 重算的时刻。
+    /// 2026-10-08：`cadence_ok` 的数据源 —— 上次 readiness 重算的时刻。
     /// 首 tick 为 `None`（`_recompute_readiness` 里判为「未迟到」）。
     last_readiness_tick: Option<std::time::Instant>,
     consciousness_runtime: Option<crate::l5_cognition::nt_core_consciousness::consciousness_runtime::ConsciousnessRuntime>,
@@ -1245,7 +1245,7 @@ pub struct BackgroundLoopHandle {
     meta_shell: Option<crate::l5_cognition::nt_mind::nt_mind::MetaAgentShell>,
     kb: Option<Arc<KnowledgeBase>>,
     /// 跨会话模式挖掘 (nexus-weaver) — 定期扫描 experience 命名空间识别跨会话模式。
-    /// ⭐ 2026-10-07 改为 `Option`：KB 不可用时**不接线** nexus，
+    /// 2026-10-07 改为 `Option`：KB 不可用时**不接线** nexus，
     /// 而不是在构造期 panic。KB 缺失只让**这一个** handler 降级为 no-op。
     nexus_weaver:
         Option<crate::l5_cognition::nt_mind::nt_mind::experience_tree::NexusWeaverScheduler>,
@@ -1296,33 +1296,33 @@ impl BackgroundLoopHandle {
 
     /// G9: 从真实运行时信号重算 Loop Ready 评分 + 自治梯度
     ///
-    /// ⭐ 2026-10-07 接线 `handlers_ok`（此前硬编码 `true`）。
+    /// 2026-10-07 接线 `handlers_ok`（此前硬编码 `true`）。
     ///
-    /// ⛔ **原实现的缺陷**：本方法注释写「**从真实运行时信号**重算」，
+    /// **原实现的缺陷**：本方法注释写「**从真实运行时信号**重算」，
     ///    但 4 个信号里只有 `kb_ok` 是真的：
     ///      `compute(true, kb_ok, true, true)` ⇒ 其余 3 个是**字面量**。
     ///    ⇒ 权重表宣称「handlers 40 / kb 25 / no_stall 20 / cadence 15」，
     ///      而 75 分（handlers+no_stall+cadence）**恒定到手**
     ///      ⇒ `no_stall`/`cadence_ok` 两个字段**零读点**且**永不变化**。
     ///
-    /// ⭐ 正解：`handlers_ok` 改用**真实信号** `self.started`
+    /// 正解：`handlers_ok` 改用**真实信号** `self.started`
     ///    （`BackgroundLoop::start()` L389 置 true；`shutdown()` L24
-    ///    已在用它做守卫 ⇒ 该信号**确已存在**，⛔ 不是新造）。
+    ///    已在用它做守卫 ⇒ 该信号**确已存在**，不是新造）。
     ///
-    /// ⭐ 2026-10-08：`no_stall` / `cadence_ok` 也改用**真实测量**
+    /// 2026-10-08：`no_stall` / `cadence_ok` 也改用**真实测量**
     ///   （此前恒 `true` ⇒ 恒定 35 分 ⇒ 自治梯度被两个假信号托着）。
     ///
     ///   * `no_stall` ← 心跳引擎 `last_heartbeat()` 是否 `Some`。
-    ///     ⛔ 引擎整体缺失 ⇒ 判 `false`（「测不到」≠「没停」，宁可保守）。
+    ///     引擎整体缺失 ⇒ 判 `false`（「测不到」≠「没停」，宁可保守）。
     ///   * `cadence_ok` ← 距上次 tick 的间隔是否在 `3 × LOOP_READINESS_INTERVAL_SECS` 内。
     ///     首 tick（无历史）判 `true`。
-    ///     ⭐ **2026-10-08 起是 `async`**：`no_stall` 的数据源
+    ///     **2026-10-08 起是 `async`**：`no_stall` 的数据源
     ///     `ProxyHeartbeatEngine::last_heartbeat()` 读内部 `RwLock`，是 async。
     ///     唯一调用方 `handle_loop_readiness` 本就是 async ⇒ 无连带改动。
     pub(crate) async fn _recompute_readiness(&mut self) -> _LoopReadyScore {
         let kb_ok = self.kb.is_some();
-        // ⭐ 真实信号：handler 循环是否真的启动过（⛔ 原为字面量 `true`）
-        // ⚠️ 踩坑留痕（**两次**编译错误）：
+        // 真实信号：handler 循环是否真的启动过（原为字面量 `true`）
+        // 踩坑留痕（**两次**编译错误）：
         //  ① 我第一版写 `self.started` ⇒ `no field 'started' on
         //     BackgroundLoopHandle` ⇒ 它在 **BackgroundLoop**（父类型）上；
         //  ② 改用 `shutdown_coordinator` ⇒ 同样 `no field` ⇒ 它也在父类型。
@@ -1332,9 +1332,9 @@ impl BackgroundLoopHandle {
         //    ⇒ `is_some()` 精确表达「心跳引擎在跑」＝ handlers 存活。
         let handlers_ok = self.heartbeat_engine.is_some();
         // no_stall: 心跳引擎**最近一次成功**回报过 ⇒ 未停滞。
-        //   ⛔ 只看「有记录」不够：历史里可能全是失败记录 ⇒ 那恰恰是停滞。
+        //   只看「有记录」不够：历史里可能全是失败记录 ⇒ 那恰恰是停滞。
         //     故取最后一条的 `success`，而非 `is_some()`。
-        //   ⛔ 引擎缺失 = 测不到 ⇒ 判停滞（保守）。
+        //   引擎缺失 = 测不到 ⇒ 判停滞（保守）。
         let no_stall = match self.heartbeat_engine.as_ref() {
             None => false,
             Some(hb) => hb.last_heartbeat().await.is_some_and(|r| r.success),
@@ -1496,8 +1496,8 @@ impl BackgroundLoopHandle {
     /// 跨会话模式挖掘 handler — 每 30min 扫描 experience 命名空间
     /// 识别跨会话模式并触发 nexus-weaver 调度。
     pub async fn handle_nexus_weaver(&mut self) {
-        // ⭐ 2026-10-07：KB 不可用 ⇒ nexus 未接线 ⇒ 本 handler 降级为 no-op。
-        // ⛔ 不 fabricate 空 KB：那会让 `weave_patterns` 返回 `Ok(0)`，
+        // 2026-10-07：KB 不可用 ⇒ nexus 未接线 ⇒ 本 handler 降级为 no-op。
+        // 不 fabricate 空 KB：那会让 `weave_patterns` 返回 `Ok(0)`，
         //    把「KB 缺失」**伪装成「已挖掘但无模式」**。
         let Some(sched) = self.nexus_weaver.as_mut() else {
             tracing::debug!("[nexus-weaver] 未接线（KnowledgeBase 不可用）⇒ 本轮跳过");
@@ -1559,11 +1559,11 @@ mod tests {
 
     // ── 循环启动 smoke：真实接线计划走一遍 spawn_handler! 校验 (CI 覆盖) ──
     //
-    // ⭐ 为什么需要本测试：arm1/arm2 的校验语句**只在 `start()` 运行时执行**
+    // 为什么需要本测试：arm1/arm2 的校验语句**只在 `start()` 运行时执行**
     //    （`stringify!` 实参埋在宏调用点里），上面的纯函数单测只覆盖「判据
     //    函数」本身 ⇒ 新接线写错（字段↔handler 错配）此前能溜过 CI。
     //
-    // ⭐ 可行性依据（裁定选 a，未退化为 audit 函数 b）：
+    // 可行性依据（裁定选 a，未退化为 audit 函数 b）：
     //    ① `BackgroundLoop::new(brain)` 已被 mod.rs 既有测试使用
     //       （构造副作用与先例相同，无新增外部进程依赖）；
     //    ② `start()` 函数体自身**零 `.await`**（L394–L1083 全同步），
@@ -1571,7 +1571,7 @@ mod tests {
     //       ⇒ 48 个 handler body 一律不执行，只有宏里的校验 `if` 真跑；
     //    ③ 校验失败即 `panic!`（消息带字段名）⇒ 本测试红，CI 可见。
     //
-    // ⛔ 故意**不**调 `shutdown()`：shutdown 内部 `await` 会让 runtime
+    // 故意**不**调 `shutdown()`：shutdown 内部 `await` 会让 runtime
     //    调度已 spawn 的任务 ⇒ `tokio::time::interval` 首 tick 立即就绪
     //    ⇒ 全部 handler 真实执行一轮（扫 ~/.claude/skills、cwd 等）。
     //    直接 drop：JoinHandle detach，runtime drop 时任务未 poll 即弃。
@@ -1737,7 +1737,7 @@ mod tests {
         assert_eq!(s._autonomy_tier(), _AutonomyTier::L3);
     }
 
-    /// ⭐ 2026-10-08 接线后的核心断言：`no_stall`/`cadence_ok` **真的影响分数**。
+    /// 2026-10-08 接线后的核心断言：`no_stall`/`cadence_ok` **真的影响分数**。
     /// 降权期这两条只断言「不影响分数」——那正是它们是装饰的证据。
     #[test]
     fn no_stall与cadence_现在真的影响分数() {
@@ -1754,7 +1754,7 @@ mod tests {
         );
     }
 
-    /// ⛔ 阈值联动的回归钉子：**信号缺失不得拿 L3**。
+    /// 阈值联动的回归钉子：**信号缺失不得拿 L3**。
     /// 若 `_autonomy_tier` 仍留在降权期的 65 门槛，这条会红。
     #[test]
     #[allow(non_snake_case)]
@@ -1823,16 +1823,16 @@ mod tests {
 mod nexus_degrade_tests {
     use crate::l5_cognition::nt_mind::nt_mind::experience_tree::NexusWeaverScheduler;
 
-    /// ⭐ **变异证据**：KB 缺失时调度器必须能构造，且不 panic。
+    /// **变异证据**：KB 缺失时调度器必须能构造，且不 panic。
     ///
-    /// ⛔ 原实现在此路径 `.expect("nexus KB fallback must succeed")` ——
+    /// 原实现在此路径 `.expect("nexus KB fallback must succeed")` ——
     /// 而 fallback **重开同一路径**，故真实故障下必崩。
     #[test]
     #[allow(non_snake_case)]
     fn 无KB时调度器构造成功且挖掘返回Err() {
         // 承重：Option 化后，KB 缺失**不是构造期 panic**
         let mut sched = NexusWeaverScheduler::new(None);
-        // ⭐ 且挖掘必须返回 **Err**，⛔ 不是 `Ok(0)` ——
+        // 且挖掘必须返回 **Err**，不是 `Ok(0)` ——
         //    `Ok(0)` 会把「KB 缺失」伪装成「已挖掘但无模式」。
         let r = sched.weave_patterns();
         assert!(
@@ -1859,7 +1859,7 @@ mod nexus_degrade_tests {
 mod readiness_wiring_tests {
     use super::_LoopReadyScore;
 
-    /// ⭐ **变异证据**：`compute()` 的 4 个信号**必须各自独立影响分数**。
+    /// **变异证据**：`compute()` 的 4 个信号**必须各自独立影响分数**。
     ///
     /// 历史轨迹（保留作证，三次修复）：
     ///   ① `_recompute_readiness` 传 `compute(true, kb_ok, true, true)`
@@ -1870,7 +1870,7 @@ mod readiness_wiring_tests {
     ///   ③ 2026-10-08 真正接线（心跳 `last_heartbeat().success` + tick 间隔）
     ///      ⇒ 四个信号**全部**有读点，权重全部生效，本测试改为钉「必须改变分数」。
     ///
-    /// ⛔ 变异证据（2026-10-08 实测，非推理）：把 `compute()` 里的
+    /// 变异证据（2026-10-08 实测，非推理）：把 `compute()` 里的
     ///    `if no_stall { score += 20 }` 改回 `let _ = no_stall;` 后，
     ///    本测试 + `no_stall与cadence_现在真的影响分数` + `心跳停摆不得拿自治L3`
     ///    **三条同时 FAILED**（rc=101）。⇒ 这些断言能真的抓住「装饰字段复活」。
@@ -1879,7 +1879,7 @@ mod readiness_wiring_tests {
         let all_on = _LoopReadyScore::compute(true, true, true, true);
         assert_eq!(all_on.score, 100, "满分 = 40+25+20+15");
 
-        // ⭐ 逐个关闭 ⇒ 分数必须**精确**减少对应权重
+        // 逐个关闭 ⇒ 分数必须**精确**减少对应权重
         let no_handlers = _LoopReadyScore::compute(false, true, true, true);
         assert_eq!(no_handlers.score, 60, "关 handlers ⇒ 100-40=60");
         assert!(!no_handlers.handlers_ok, "字段必须反映传入值");
@@ -1899,14 +1899,14 @@ mod readiness_wiring_tests {
         assert_eq!(all_off.score, 0, "全关 = 0");
     }
 
-    /// ⭐ 自治梯度必须**真的**随分数变化 ——
+    /// 自治梯度必须**真的**随分数变化 ——
     /// 若任何信号恒真，则分数永远够高 ⇒ 梯度永不降级。
     #[test]
     fn 自治梯度随handlers_ok下降() {
         let healthy = _LoopReadyScore::compute(true, true, true, true);
         assert_eq!(healthy._autonomy_tier(), super::_AutonomyTier::L3, "100 分 ⇒ L3");
 
-        // ⭐ handlers 挂掉但仍判 L3 = 最严重的假信号形态
+        // handlers 挂掉但仍判 L3 = 最严重的假信号形态
         let degraded = _LoopReadyScore::compute(false, true, true, true);
         assert_eq!(
             degraded._autonomy_tier(),
@@ -1927,7 +1927,7 @@ fn nt_strip_interval_suffix(f: &str) -> &str {
         .unwrap_or(f)
 }
 
-/// ⭐ arm1 判据：字段名去 `_interval_*` 后缀后应等于 handler 名；例外表放行。
+/// arm1 判据：字段名去 `_interval_*` 后缀后应等于 handler 名；例外表放行。
 fn nt_bg_wiring_name_ok(field: &str, name: &str) -> bool {
     if NT_BG_WIRING_EXEMPT.iter().any(|(f, _)| *f == field) {
         return true;
@@ -1935,7 +1935,7 @@ fn nt_bg_wiring_name_ok(field: &str, name: &str) -> bool {
     nt_strip_interval_suffix(field) == name
 }
 
-/// ⭐ arm2 判据：body 文本里必须出现 `handle_<去后缀字段名>`；例外表放行。
+/// arm2 判据：body 文本里必须出现 `handle_<去后缀字段名>`；例外表放行。
 fn nt_bg_wiring_body_ok(field: &str, body_txt: &str) -> bool {
     if NT_BG_WIRING_EXEMPT.iter().any(|(f, _)| *f == field) {
         return true;
@@ -1943,7 +1943,7 @@ fn nt_bg_wiring_body_ok(field: &str, body_txt: &str) -> bool {
     body_txt.contains(&format!("handle_{}", nt_strip_interval_suffix(field)))
 }
 
-/// ⭐ `spawn_handler!` 接线一致性的**例外白名单**（裁定 A，2026-10-07）。
+/// `spawn_handler!` 接线一致性的**例外白名单**（裁定 A，2026-10-07）。
 /// 每一项必须附理由：字段名去掉 `_interval_secs` 后与 handler 名不一致的原因。
 /// 本表是**有界开集** —— 每项都是一个待消除的债，不是永久豁免。
 const NT_BG_WIRING_EXEMPT: &[(&str, &str)] = &[

@@ -41,7 +41,7 @@ runs:
         # 恒红。契约门 plugins/scripts/check-action-contract.sh 守此形态回归。
         #   ① 源码态（CI/自建）：NEOTRIX_INSTALL_FROM_SOURCE=1 ⇒ 从检出构建 bin；
         #   ② 发布态：显式失败并给指引 —— 本仓暂无 GitHub releases 发布通道。
-        # ⛔ 宁显式失败也不静默 404（静默是恒红被拖延的同族，见 run-66 报告）。
+        # 宁显式失败也不静默 404（静默是恒红被拖延的同族，见 run-66 报告）。
         if [ "${NEOTRIX_INSTALL_FROM_SOURCE:-}" = "1" ]; then
           echo "neotrix: install from source (cargo build -p neotrix --bin neotrix)"
           cargo build -p neotrix --bin neotrix

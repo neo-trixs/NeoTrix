@@ -1,6 +1,6 @@
 //! OpenKnowledge Markdown IDE
 //!
-//! 吸收 OpenKnowledge (3.8K★) markdown IDE + LLM wiki:
+//! 吸收 OpenKnowledge (3.8K) markdown IDE + LLM wiki:
 //! - WYSIWYG markdown 编辑
 //! - LLM wiki 系统 (知识库/规格/笔记)
 //! - MCP + skills + agentic search

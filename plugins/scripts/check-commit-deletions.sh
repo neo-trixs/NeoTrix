@@ -45,8 +45,8 @@ if [ "${1:-}" = "--selftest" ]; then
   P=0; F=0
   ok() { P=$((P + 1)); echo "  ✅ $1"; }
   no() { F=$((F + 1)); echo "  ❌ $1"; }
-  # ⛔ 不用子 shell 包 cd：子 shell 内 P/F 自增传不回父 shell，
-  #   会全 ✅ 却 "0 通过 / 0 失败"（本轮实锤）。自证后直接 exit，无需 cd 回。
+  # 不用子 shell 包 cd：子 shell 内 P/F 自增传不回父 shell，
+  #   会全 却 "0 通过 / 0 失败"（本轮实锤）。自证后直接 exit，无需 cd 回。
   cd "$T" || { echo "SELFTEST FAIL: cd"; exit 1; }
   git init -q . && git config user.email t@t && git config user.name t
   echo x > keep.txt && echo y > gone.txt
@@ -78,7 +78,7 @@ cd "$ROOT" || exit 2
 #
 #   原注释写「pre-commit 时 git 把它作为 $1 传入」—— **这是错的**。
 #   git 对 pre-commit **传 0 个参数**（三种 commit 方式皆然，AGENTS.md 的
-#   「⛔ pre-commit 门防不了」记的正是这件事）。⇒ "$1" 恒为空。
+#   「pre-commit 门防不了」记的正是这件事）。⇒ "$1" 恒为空。
 #   于是 MSG_FILE 恒走 COMMIT_EDITMSG 回退，而 **`git commit --only` 不写
 #   COMMIT_EDITMSG**（该文件只由编辑器提交路径写入）⇒ 门读到的是**上一次
 #   提交的消息**，本次声明永远判不出。
@@ -88,14 +88,14 @@ cd "$ROOT" || exit 2
 #   门与「--only 防共享 index 误提交」这两条纪律因此互锁死：正是最需要
 #   删除声明的场景（--only）让声明失效。
 #
-# ⛔⛔ 2026-10-04：**上面那段根因诊断是错的**，实测推翻（一次性仓库，4 组合全测）：
+# 2026-10-04：**上面那段根因诊断是错的**，实测推翻（一次性仓库，4 组合全测）：
 #
 #   | 提交方式                 | pre-commit 读到的 COMMIT_EDITMSG | prepare-commit-msg 的 $1 |
 #   |--------------------------|----------------------------------|--------------------------|
-#   | 已暂存删 + --only -m     | **上一次**的 message             | 本次 ✅                   |
-#   | 未暂存删 + --only -m     | **上一次**的 message             | 本次 ✅                   |
-#   | 未暂存删 + --only -F     | **上一次**的 message             | 本次 ✅                   |
-#   | 已暂存删 + commit -m     | **上一次**的 message             | 本次 ✅                   |
+#   | 已暂存删 + --only -m     | **上一次**的 message             | 本次                   |
+#   | 未暂存删 + --only -m     | **上一次**的 message             | 本次                   |
+#   | 未暂存删 + --only -F     | **上一次**的 message             | 本次                   |
+#   | 已暂存删 + commit -m     | **上一次**的 message             | 本次                   |
 #
 #   ⇒ **不是「--only 不写 COMMIT_EDITMSG」**，而是
 #     **pre-commit 运行时本次消息尚未落盘，该文件装的是上一次的消息**。
@@ -149,7 +149,7 @@ missing=""
 while IFS= read -r p; do
   [ -n "$p" ] || continue
   # 用 awk 做**精确字段比较**，不用 grep + 正则。
-  # ⚠️ 曾经的 bug：`${p//./\\.}` 转义后，含数字的路径（如 D2551_xxx.md）会让
+  # 曾经的 bug：`${p//./\\.}` 转义后，含数字的路径（如 D2551_xxx.md）会让
   #    grep 报 "invalid backreference number" —— 反斜杠+数字被当成反向引用。
   # 声明格式固定为 `DELETION-INTENT: <path>`，取第 2 个字段精确比对即可。
   if ! awk -v want="$p" '

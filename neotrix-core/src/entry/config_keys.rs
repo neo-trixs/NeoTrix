@@ -185,7 +185,7 @@ pub(crate) fn display_value(key: &str, value: &Option<String>) -> String {
 
 /// `neotrix config list [--json]` — 只读展示配置键，secret 一律脱敏。
 ///
-/// ⛔ 安全边界：`api_key` 无论明文/密文一律打印 `<redacted>` ——
+/// 安全边界：`api_key` 无论明文/密文一律打印 `<redacted>` ——
 /// 本命令**绝不**输出任何可能作为凭据的值（含密文形态，避免被误作可用）。
 /// 如需轮换 key，请走 `encrypt-keys` 流程，不走查看。
 pub fn run_config_list(json: bool) {

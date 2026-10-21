@@ -6,7 +6,7 @@
 //! 命令/模型/后缀全是构造参数。
 //!
 //! ```text
-//! NtCrystalTaskLoop ──▶ NtModelCliAsk::ask(prompt)
+//! NtCrystalTaskLoop ──NtModelCliAsk::ask(prompt)
 //!                          │  <cmd> run [--dir W] [-m M] [--log-level ERROR] <prompt>
 //!                          ▼
 //!                       stdout（trim 后）→ NtLlmReply { text, 结构置信度, model }
@@ -426,7 +426,7 @@ pub(crate) fn run_capture(
 /// 「大输出 = 假超时」那个坑）。
 ///
 /// ## 为什么必须是**一个**出口（而不是两个调用方各写一份）
-/// ⛔ 2026-10-03 教训：我删掉旧的转发层时**没查全部调用方**
+/// 2026-10-03 教训：我删掉旧的转发层时**没查全部调用方**
 /// ⇒ `run_once`（模型询问主路径）被一起打断。
 /// ⇒ 所以本函数是**唯一**实现，`run_once` 与 `run_capture` **共用**它。
 ///
@@ -440,18 +440,18 @@ fn capture_model_command(
     args: &[String],
     timeout: Duration,
 ) -> Result<String, String> {
-    // ⚠️ 2026-10-05 路径收敛（L2 批次）：原为直引
+    // 2026-10-05 路径收敛（L2 批次）：原为直引
     // `crate::l2_perception::nt_world::social_access::probe::run_with_timeout`，
     // 而 `check-layer-deps.sh` 的规则是「层不得引用更高层」⇒ L1 引 L2 记违规。
     // 现经**本层** facade 转出（走目标层 facade 无效：路径仍含层名）。
-    // ⛔ 只改引用路径，**不改语义**：超时/失败判定逻辑一字未动
+    // 只改引用路径，**不改语义**：超时/失败判定逻辑一字未动
     //   （下方 `timed_out` 必须先判那条注释仍成立）。
     let outcome = crate::l1_action::nt_action_facade::run_with_timeout(
         program, args, timeout,
     )
     .map_err(|e| format!("spawn failed: {e}"))?;
     // **必须先判 `timed_out`**：超时被 kill 的子进程**必然** `success == false`
-    // ⇒ ⛔ 不先判就会把「超时」误报成「命令失败」（我第一版正是这样，
+    // ⇒ 不先判就会把「超时」误报成「命令失败」（我第一版正是这样，
     //    被既有测试 `test_ask_timeout_kills` 当场抓住）。
     if outcome.timed_out {
         return Err(format!(
@@ -733,7 +733,7 @@ mod tests {
         );
     }
 
-    // ⛔ 仅 unix（run-69 windows ledger 首曝 ×1）：夹具是 `/bin/echo`，Windows
+    // 仅 unix（run-69 windows ledger 首曝 ×1）：夹具是 `/bin/echo`，Windows
     //   无此路径；兄弟用例 `test_ask_stream_parses_json_chunks` 同为 unix 门。
     #[cfg(unix)]
     #[test]
@@ -972,14 +972,14 @@ mod run_capture_regression_tests {
     /// **与 `probe.rs:363` 的 `test_large_output_does_not_deadlock` 同源**，
     /// 但守的是**另一条路径**（`run_capture` → 免费模型发现）。
     ///
-    /// ⛔ 旧实现（轮询 `try_wait`、从不并发读管道）在 >64 KiB 输出下
+    /// 旧实现（轮询 `try_wait`、从不并发读管道）在 >64 KiB 输出下
     /// **必然假超时**（macOS/Linux 管道缓冲通常 64 KiB，子进程阻塞在 write
     /// ⇒ `try_wait()` 永远 `Ok(None)` ⇒ 被判超时）。
     #[cfg(unix)]
     #[test]
     fn 大输出不被误判超时() {
         // 生成 > 256 KiB（管道缓冲的 4 倍）⇒ 旧实现必挂。
-        // ⛔ 2026-10-19：不再把 256 KiB 当 argv 传（原 `printf '%s' '<256KiB>'`）——
+        // 2026-10-19：不再把 256 KiB 当 argv 传（原 `printf '%s' '<256KiB>'`）——
         // Linux 单参数上限 MAX_ARG_STRLEN=128 KiB ⇒ CI 上 `sh -c` 直接
         // E2BIG（"Argument list too long (os error 7)"），测试根本没跑到管道逻辑。
         // 改为 shell 内生成同样字节数：yes/head/tr 在 macOS 与 CI ubuntu 均可用，

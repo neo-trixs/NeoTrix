@@ -54,7 +54,7 @@ fn src_path() -> String {
 
 /// Recursively find all .rs files under a directory.
 ///
-/// ⛔ 2026-10-19 改纯 Rust 遍历（原实现 = `Command::new("find")`）：windows 上
+/// 2026-10-19 改纯 Rust 遍历（原实现 = `Command::new("find")`）：windows 上
 /// `find` 解析到 System32 的 find.exe（语法完全不同）→ 空 stdout ⇒ 文件列表为空
 /// ⇒ 所有依赖扫描**真空通过**（run-71 test(windows) 实证：同树 ubuntu/macos 全红、
 /// windows 全 PASS）。纯 Rust 版无 PATH 依赖，且空列表直接 panic（绝不真空通过）。
@@ -589,13 +589,13 @@ fn test_facade_count() {
 /// Report crate-level #[allow(dead_code)] — dead items should be tracked by
 /// auto-patrol, not compilation gate.
 ///
-/// ⛔ **2026-10-07 改名的理由**：原名 `test_no_global_allow_dead_code` 与其行为
+/// **2026-10-07 改名的理由**：原名 `test_no_global_allow_dead_code` 与其行为
 /// **不符** —— 它**从不 fail**，只在命中时 `println!` 一句 WARNING。
 /// 一个名字说"验证没有 X"、实际"X 存在也不报"的测试，是 README
 /// 「claimed-but-not-enforced」清单的典型条目：它读起来像绿灯。
 ///
 /// ⇒ 改名 `test_reports_crate_level_allow_dead_code`，让名字陈述真实行为
-/// （报告，而非门禁）。**⛔ 本轮刻意不把它改成 assert** ——
+/// （报告，而非门禁）。** 本轮刻意不把它改成 assert** ——
 /// 那会让 CI 立刻红，而红的原因（`lib.rs:23`）是**已登记在案的架构决策**
 /// （见 `l5_cognition/nt_core_arch_fitness.rs:299` 把 crate 级 allow 记为违规，
 /// 但该检测件的结果**未接入任何门**，见 roadmap `T0-1`）。
@@ -677,7 +677,7 @@ fn test_layer_naming() {
 /// 2026-10-19 转**递减棘轮**（先例：check-naming.sh / naming-baseline.txt 同套信任模型）：
 /// 存量 15 个 stub 是已登记的债（TODO.yml `architecture-constraints-ratchet`），
 /// 本门只管「别再欠新债」：COUNT > BASELINE ⇒ 判红；COUNT <= BASELINE ⇒ 无回归。
-/// ⚠️ 绿 ≠ 合规；基线只许下调（上调需独立裁决记录）。
+/// 绿 ≠ 合规；基线只许下调（上调需独立裁决记录）。
 ///
 /// 2026-10-20 burn-down（`architecture-constraints-ratchet` 收口批）：**实存 9 → 1**
 /// （基线 15 的另 7 个系判据误报，已由 bd95a98e0 re-export 门面识别修正）。

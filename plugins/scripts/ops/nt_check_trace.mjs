@@ -14,11 +14,11 @@
  *   ② 轮次行是否渲染、状态是否**原样**显示（库侧不解析，前端也不映射）；
  *   ③ 展开是否真去调 `neobot_run_trace` 并画出每一步 + 改了哪些文件；
  *   ④ 长输出是否折叠成「还有 N 行」且可展开；
- *   ⑤ ⭐ **轨迹页是否真的没有用量数字**（库里每轮没有可信费用可摊，
+ *   ⑤ **轨迹页是否真的没有用量数字**（库里每轮没有可信费用可摊，
  *      一个会话级数字摆在逐轮行旁边会诱导用户拿它去除）；
  *   ⑥ 跑轮信号是否真的换掉了「正在想…」（`started` 应显示「开始跑…」）。
  *
- * ⛔ **不复用 `nt_check_layout` / `nt_check_interact` 的断言位置**：那两道门
+ * **不复用 `nt_check_layout` / `nt_check_interact` 的断言位置**：那两道门
  *    刚被复活（它们此前指向**冻结**的 `frontend/dist`，`.gitignore` 第 334 行
  *    显式忽略 ⇒ CI 永远构建不出来 ⇒ 从来没跑过）。复活它们时实测发现它们的
  *    路径、命令名、CSS 类名、键名**全部**停在旧形态 —— 这道门因此**自己持有**
@@ -27,10 +27,10 @@
  * # 判据纪律
  *
  * · 全部断言都基于**稳定 testid**（`nb-tab-trace` / `nb-trace-run` …）或
- *   **量 computed style**，⛔ 不用「四层后代链」那种 DOM 快照式选择器
+ *   **量 computed style**，不用「四层后代链」那种 DOM 快照式选择器
  *   （`nt_check_interact` 那处就是这么坏的，见它的注释）。
  * · **零 JS 异常**是总判据之一；任何 `waitFor` 等不到都报「环境问题」并
- *   附现场（调用序列 + body 文本 + 异常），⛔ 不把「没等到」说成「界面坏」。
+ *   附现场（调用序列 + body 文本 + 异常），不把「没等到」说成「界面坏」。
  */
 
 import { spawn } from "node:child_process";
@@ -43,8 +43,8 @@ import { neobotDistFresh } from './nt_dist_freshness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('nt_check_trace');
 const W = Number(process.env["NB_W"] || 1280);
 const H = Number(process.env["NB_H"] || 840);
@@ -59,7 +59,7 @@ if (!existsSync(join(DIST, "index.html"))) {
 const bad = [];
 
 // ── stub-boot ────────────────────────────────────────────────────
-// ⛔ 本段在**模板字符串**里 ⇒ 注释中不得出现反引号或美元加大括号
+// 本段在**模板字符串**里 ⇒ 注释中不得出现反引号或美元加大括号
 //    （STATUS §9 记过的坑：node 报 Unexpected identifier，bash -n 与 tsc 都抓不到）。
 const STUB = `(() => {
   window.__CALLS__ = [];
@@ -362,7 +362,7 @@ function findChrome() {
   return "";
 }
 
-/** 等探针满足条件；等不到抛「等不到」并附现场（⛔ 不说成「界面坏」）。 */
+/** 等探针满足条件；等不到抛「等不到」并附现场（不说成「界面坏」）。 */
 async function waitFor(send, expr, what, tries = 30) {
   let last = null;
   for (let i = 0; i < tries; i++) {
@@ -440,7 +440,7 @@ try {
     if (!failedRow || !failedRow.danger) bad.push("失败步数 > 0 的那一行应当用危险色标出");
     if (okRow && okRow.danger) bad.push("0 个失败步的行不该出现危险色（那是纯噪声）");
 
-    // ③ ⭐ 轨迹页**不得**出现用量数字。
+    // ③ 轨迹页**不得**出现用量数字。
     if (/tokens|\b4242\b/.test(snap.rootText)) {
       bad.push(
         `轨迹页出现了用量数字：${(snap.rootText.match(/.{0,20}(tokens|4242).{0,20}/) || ['?'])[0]} ` +
@@ -462,9 +462,9 @@ try {
           " ⇒ 折叠按行数不按字符：字符截断丢掉的是尾部且「多大」这个信息也丢了",
       );
     }
-    // ⭐⭐ `content_omitted` 必须**被显示**。
+    // `content_omitted` 必须**被显示**。
     //
-    // ⛔ 这条是 2026-10-07 由 `check-dead-config-flag` 反向发现的：
+    // 这条是 2026-10-07 由 `check-dead-config-flag` 反向发现的：
     //   store 段头写明「UI 据此说『内容已略去』」，而界面把它一路传到
     //   TS 接口后**从不渲染** ⇒ 只写不读 ⇒ 门报「新增死开关」。
     //   ⇒ 与本轮开头修的 `AgentRunResult.trace` **同型**：数据到了最后一格被丢。
@@ -527,8 +527,8 @@ try {
       if (v && v.hasPane && /读不到|读取轨迹失败/.test(v.paneText)) break;
     }
     let failSnap = (await send("Runtime.evaluate", { expression: PROBE_TRACE, returnByValue: true })).result.value;
-    // ⭐ 2026-10-09 修本门**自相矛盾**：上面第 ⑦ 步的**等待循环**判据是
-    //   `/读不到|读取轨迹失败/`（两种说法都认），⛔ 而紧接着的**断言**只认
+    // 2026-10-09 修本门**自相矛盾**：上面第 ⑦ 步的**等待循环**判据是
+    //   `/读不到|读取轨迹失败/`（两种说法都认），而紧接着的**断言**只认
     //   `读取轨迹失败` ⇒ 于是「读不到跑轮记录」这种**同样合法**的说法
     //   会让等待循环正常退出、却被断言判红。
     //   ⇒ 断言与等待循环**对齐**（两者口径一致），判据强度不减。
@@ -539,7 +539,7 @@ try {
     await send("Runtime.evaluate", { expression: `window.__NB_FAIL__ = {}` });
 
     // ── ⑧ 跑轮信号：先把「正在想…」换成「开始跑…」 ─────────────
-    // ⛔ 必须先回到**对话页**：第 ⑦ 步结束时屏幕停在轨迹页（且还挂着「读不到」态），
+    // 必须先回到**对话页**：第 ⑦ 步结束时屏幕停在轨迹页（且还挂着「读不到」态），
     //   而「正在想…」那个气泡只在消息流里 ⇒ 在轨迹页上验它等于验错对象
     //   （这与 STATUS §7 记的「门报错对但指错对象」是同一条纪律）。
     await send("Runtime.evaluate", {
@@ -554,7 +554,7 @@ try {
       });
       if (out.result.value) break;
     }
-    // ⛔ 先真发一条：改前的第 ⑧ 步**没有发送**就去查文案 ⇒ 那是在断言
+    // 先真发一条：改前的第 ⑧ 步**没有发送**就去查文案 ⇒ 那是在断言
     //   一个从未发生过的状态。门里的这种断言要么恒真、要么恒假，
     //   两种都提供不了信息（STATUS §4 教训 7：空洞的测试）。
     await send("Runtime.evaluate", {
@@ -587,8 +587,8 @@ try {
       bad.push("发送后没有出现「正在想…」（本地 await 未回来时也该有运行态提示）");
     }
 
-    // ⭐ 派发**真实**的 started 信号：文案必须从「正在想…」变成「开始跑…」。
-    //   ⛔ 这一步验的是「信号真被接上并改了渲染」，不是「有个 listen 调用」——
+    // 派发**真实**的 started 信号：文案必须从「正在想…」变成「开始跑…」。
+    //   这一步验的是「信号真被接上并改了渲染」，不是「有个 listen 调用」——
     //   后者只证明代码跑到了那一行。
     const emitted = (await send("Runtime.evaluate", {
       expression: `window.__EMIT__('neobot:run', { phase: 'started', convo_id: 'c1', elapsed_ms: 0, trace: [], error: null })`,

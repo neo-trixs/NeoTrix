@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 /// 沙箱**权限级别**（不是后端选择）。
 ///
-/// ⚠️ **同名不同物**：`l3_embodiment/nt_shield/nt_shield_sandbox_entry.rs`
+/// **同名不同物**：`l3_embodiment/nt_shield/nt_shield_sandbox_entry.rs`
 /// 里另有一个 `SandboxMode { Local, Docker, Wasm, Remote }`，
 /// 那是**后端选择**（用哪个隔离机制），与本枚举**语义完全不同**。
 /// ⇒ 本枚举回答「能写多少」，那个回答「在哪跑」。
@@ -26,7 +26,7 @@ use std::sync::Mutex;
 /// 只能选 `Disabled` ⇒ **被迫全放开**。这是缺口，不是设计。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxMode {
-    /// 不设沙箱级别限制。⚠️ 规则引擎与显式 deny **仍然生效**。
+    /// 不设沙箱级别限制。规则引擎与显式 deny **仍然生效**。
     Disabled,
     /// 任何写入都拒。
     ReadOnly,
@@ -138,13 +138,13 @@ pub fn global_sandbox() -> &'static Mutex<SandboxEnforcer> {
 /// （`ShieldEnforcer::new()` 里独立构造），两者从不联通。
 ///
 /// ## 修法：同时推进 `global_shield()` 的那一份
-/// ⚠️ 为什么这**不是**「一个单例写两份」的坏味道，而是必须的：
+/// 为什么这**不是**「一个单例写两份」的坏味道，而是必须的：
 /// `ShieldEnforcer` 才是活路径上真正执行 sandbox 闸的那个对象
 /// （`check_all` 的生产调用方是 `seal_loop.rs:47`）。
 /// 保留 `global_sandbox()` 是为了不破既有签名；两份都写 ⇒ 判据仍只有一份
 /// （`SandboxMode::is_read_only`），不会漂移。
 ///
-/// ## ⚠️ 安全性：默认档**零行为变化**
+/// ## 安全性：默认档**零行为变化**
 /// `ShieldEnforcer::new()` 的 sandbox 默认是 `SandboxMode::Disabled`，
 /// 而 `--sandbox` 的 `default_value` 同样是 `disabled`
 /// ⇒ 不传 flag 时推过去的是同一个值，行为逐位相同。
@@ -163,7 +163,7 @@ pub fn init_sandbox(mode: SandboxMode) {
         s.sandbox.set_mode(mode);
         s.sandbox.mode()
     };
-    // ⚠️ 两份必须一致；不一致说明有第三份判据（那就是要漂移的信号）
+    // 两份必须一致；不一致说明有第三份判据（那就是要漂移的信号）
     debug_assert_eq!(
         pushed, mode,
         "init_sandbox: 两处 SandboxEnforcer 档位不一致 ⇒ 存在第三份判据"

@@ -1,7 +1,7 @@
 /**
  * 自持性门 —— 断言 `neobot-ui` 的构建**只依赖版本控制里的文件**。
  *
- * # ⭐ 它守的是一类**已经发生过的阻断级缺陷**
+ * # 它守的是一类**已经发生过的阻断级缺陷**
  *
  * `neobot-root.tsx` 直接 import：
  *   `./vendor/openghost/tex.js` → `markdown.js` → `highlight.js` + `shim.ts`
@@ -25,11 +25,11 @@
  * | B | 没有 import **逃出** `neobot-ui/`（如伸进 `../frontend/`） | 自持树偷偷依赖参考树 ⇒ 删参考树即崩 |
  * | C | 相对 import 全部**可解析**（不悬空） | 改名/移动留下的死 import |
  *
- * ⛔ **A 是重点**：本机 `dist` 正常 ≠ 仓库完整。判据必须查**版本控制**，
+ * **A 是重点**：本机 `dist` 正常 ≠ 仓库完整。判据必须查**版本控制**，
  *    而不是查文件系统 —— 文件在磁盘上但不在 git 里，等于不存在。
- * ⛔ **B 不可省**：`neobot-ui` 的全部意义就是自持；一旦它依赖
+ * **B 不可省**：`neobot-ui` 的全部意义就是自持；一旦它依赖
  *    `frontend/`（ slated for 删除），删参考树就会同时打掉自持 UI。
- * ⛔ **C 用扩展名解析表**：TS 源码写 `./x` 可能对应 `x.ts`/`x.tsx`/`x.js`/
+ * **C 用扩展名解析表**：TS 源码写 `./x` 可能对应 `x.ts`/`x.tsx`/`x.js`/
  *    `x.css` 或 `x/index.ts`。只试 `.ts` 会把好代码误判成悬空。
  *
  * 退出码：0 = PASS，1 = FAIL。
@@ -55,14 +55,14 @@ function walk(dir, out = []) {
   return out
 }
 
-// ⛔ 一次性取 git 跟踪集合：**只看文件系统会漏掉「文件在但没进版本控制」**
+// 一次性取 git 跟踪集合：**只看文件系统会漏掉「文件在但没进版本控制」**
 //    这正是本门存在的理由。
 const tracked = new Set(
   execFileSync('git', ['ls-files'], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 })
     .split('\n').filter(Boolean).map((p) => resolve(REPO, p)))
 
 const files = walk(SRC)
-// ⛔⛔ 必须**按文件**收集，不能拍平成一个 Set 再回头找「哪个文件导入它」。
+// 必须**按文件**收集，不能拍平成一个 Set 再回头找「哪个文件导入它」。
 //   我第一版用 `content.includes("'./x'")` 反查导入方，只认**单引号**；
 //   而 `api-panel.ts` 写的是**双引号** `from "./dom.ts"` ⇒ 反查落空 ⇒
 //   `from` 为空 ⇒ `dirname(SRC)` 把基准算到了 `neobot-ui/`（而不是 `neobot-ui/src/`）
@@ -70,7 +70,7 @@ const files = walk(SRC)
 const imports = []
 for (const f of files) {
   const src = readFileSync(f, 'utf8')
-  // `import ... from './x'` / `import './x'`（⛔ 不含 bare specifier，那是包依赖）
+  // `import ... from './x'` / `import './x'`（不含 bare specifier，那是包依赖）
   for (const m of src.matchAll(/(?:from|import)\s*\(?\s*(['"])(\.[^'"]+)\1/g)) imports.push({ file: f, spec: m[2] })
 }
 const specs = [...new Set(imports.map((i) => i.spec))]
@@ -101,7 +101,7 @@ for (const spec of specs.sort()) {
     continue
   }
 
-  // A：必须被 git 跟踪 ⭐ 本门重点
+  // A：必须被 git 跟踪 本门重点
   if (!tracked.has(hit)) {
     untracked++
     bad(`未跟踪：\`${spec}\` → ${relative(REPO, hit)}`

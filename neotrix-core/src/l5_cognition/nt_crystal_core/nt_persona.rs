@@ -117,7 +117,7 @@ pub const PERSONA_AXIS_AROUSAL: &str = "起伏";
 
 /// 维度措辞表：`(维度名, 正极措辞, 负极措辞)`。
 ///
-/// ⚠️ 这里存的是**坐标系**（给人看的维度与措辞），**不是人格结论**：
+/// 这里存的是**坐标系**（给人看的维度与措辞），**不是人格结论**：
 /// 每个维度的分数与「是否出现」完全由 `NtPersonaInput` 现算（见 `derive_persona`）。
 const PERSONA_AXES: &[(&str, &str, &str)] = &[
     (PERSONA_AXIS_FOCUS, "心思集中", "兴趣分散"),
@@ -219,7 +219,7 @@ impl NtBeliefView {
 
 /// 关系的**最小只读视图** —— 刻意不与 `nt_relation` 抢定义。
 ///
-/// ⚠️ 与 `nt_relation::NtRelationState` 的差别：本视图**多带一个 `evidence`**
+/// 与 `nt_relation::NtRelationState` 的差别：本视图**多带一个 `evidence`**
 /// （这段关系里发生过多少件事）—— 那是「证据量」的来源，
 /// 关系模块自己**不存**这个数（它的日志长度可由上层换算）。
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -665,7 +665,7 @@ fn relation_stats(rels: &[NtRelationView]) -> RelationStats {
 
 /// 由输入**现算**一份人格画像（**唯一**的画像来源）。
 ///
-/// ⛔ 全模块**没有**直写接口：想让画像变，只能改输入（经历）。
+/// 全模块**没有**直写接口：想让画像变，只能改输入（经历）。
 pub fn derive_persona(input: &NtPersonaInput) -> NtPersonaProfile {
     let ps = pref_stats(input.preferences);
     let bs = belief_stats(input.beliefs);

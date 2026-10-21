@@ -39,7 +39,7 @@ pub struct ChatMessage {
     pub created_at: String,
     /// 会话内单调序号（SQLite `rowid`）。**游标分页的游标就是它。**
     ///
-    /// ⛔⛔ 为什么不用 `created_at` 当游标：`created_at` 由 `chrono::to_rfc3339()`
+    /// 为什么不用 `created_at` 当游标：`created_at` 由 `chrono::to_rfc3339()`
     ///    写入，**宽度不定**（亚秒为 0 时不带小数部分）⇒ **字符串比较不是全序**
     ///    ⇒ `WHERE created_at < ?` 在**同秒并列**时不可靠，**且不报错，只是漏消息或重复**。
     ///    全 crate 零定宽时间戳写入（已实测：`to_rfc3339_opts`/`%Y-%m-%dT%H:%M:%S` 零命中）。
@@ -110,7 +110,7 @@ impl NeobotStore {
         // 取刚落库这行的 `rowid` 当 `seq` 游标。
         //    `last_insert_rowid` 读的是**本连接**最后一次 INSERT 的 rowid
         //    ⇒ 不需要 `MAX(seq)+1` 那种「先读后写」的两步，**无竞态窗口**。
-        // ⛔ 不可用 `SELECT rowid WHERE id=?` 回查：多一次查询，
+        // 不可用 `SELECT rowid WHERE id=?` 回查：多一次查询，
         //    且并发写下那条查询可能已被别的 INSERT 影响语义。
         let seq = self.conn.last_insert_rowid();
         self.touch_conversation(convo_id)?;
@@ -131,7 +131,7 @@ impl NeobotStore {
     /// # 为什么必须「一步」（债①：两段式写会留下无头孤儿）
     ///
     /// 旧口径是 `append_message`（插行）+ `stamp_compaction_head`（盖头）**两步**。
-    /// ⛔ 两步之间有窗口：插行成功、盖头失败 ⇒ 留下一行
+    /// 两步之间有窗口：插行成功、盖头失败 ⇒ 留下一行
     ///    `compaction_head_seq IS NULL` 的 assistant 行 ⇒ 读侧
     ///    （`latest_compaction_summary` / `latest_compaction_head` 只认
     ///    `compaction_head_seq IS NOT NULL`）**不认它是摘要** ⇒ 它退化成一条
@@ -180,7 +180,7 @@ impl NeobotStore {
         }
         let now = chrono::Utc::now().to_rfc3339();
         let id = uuid::Uuid::new_v4().to_string();
-        // ⛔ 一次 INSERT 同时带上 `compaction_head_seq` ⇒ 「插进来」与「盖上头」
+        // 一次 INSERT 同时带上 `compaction_head_seq` ⇒ 「插进来」与「盖上头」
         //    是**同一个原子动作** ⇒ 没有「插成功但没头」的中间态（债①的根因）。
         self.conn.execute(
             "INSERT INTO messages(id,convo_id,role,text,created_at,compaction_head_seq)
@@ -208,8 +208,8 @@ impl NeobotStore {
     /// 例如拦下对 `messages` 的 UPDATE ⇒ 由此**证明**压缩路径**没有第二步写**
     /// （即「先插后盖」的第二步不可能存在 ⇒ 债①的孤儿形态不可能发生）。
     ///
-    /// ⛔ 生产构建里**根本没有**这个方法（`#[cfg(test)]`）⇒ 不扩生产面。
-    /// ⛔ 只许测试用：任何生产代码调用它都会在生产构建里编译失败（这是刻意的）。
+    /// 生产构建里**根本没有**这个方法（`#[cfg(test)]`）⇒ 不扩生产面。
+    /// 只许测试用：任何生产代码调用它都会在生产构建里编译失败（这是刻意的）。
     #[cfg(test)]
     pub(crate) fn exec_sql_for_test(&self, sql: &str) -> Result<(), NtBotError> {
         self.conn.execute_batch(sql)?;
@@ -240,7 +240,7 @@ impl NeobotStore {
     /// 「空会话」与「不存在的会话」对调用方是两种处境（见模块头 ①）。
     ///
     /// **薄封装**：转调 `list_messages_page` 且不设游标、不限条数。
-    ///    ⛔ **刻意不改签名** —— 本函数是唯一的生产读侧入口（IPC `neobot_convo_messages`）
+    ///    **刻意不改签名** —— 本函数是唯一的生产读侧入口（IPC `neobot_convo_messages`）
     ///    且被 3 处测试断言依赖；Rust 无默认参数，若加 `limit` 参数会让**全部调用点编译失败**。
     ///    分页能力走新增的 `list_messages_page`，本函数行为**逐字不变**。
     pub fn list_messages(&self, convo_id: &str) -> Result<Vec<ChatMessage>, NtBotError> {
@@ -250,7 +250,7 @@ impl NeobotStore {
     /// 侧栏预览：某会话**最后一条**消息的原文（无消息或会话不存在 ⇒ `Ok(None)`）。
     ///
     /// 与 `list_messages` 的分工：那是「整段转录」，这是「一行预览」。
-    /// ⛔ 刻意不走 `list_messages(&id)?.last()`：那会把整段历史读进内存再只留
+    /// 刻意不走 `list_messages(&id)?.last()`：那会把整段历史读进内存再只留
     /// 最后一条 —— 预览是随侧栏列表**逐会话**调用的，N 个会话 × 全量消息
     /// 是纯浪费（本地 SQLite 每次都是全表扫 + Vec 物化）。
     /// 按 `seq DESC LIMIT 1` 取 —— `seq` 是行号全序（见 `ChatMessage::seq`
@@ -309,7 +309,7 @@ impl NeobotStore {
     /// 跨轮历史种子（agent 用）：最近 `max_items` 条 user/assistant 消息，
     /// 时间正序；单条最多 `SEED_ITEM_MAX_CHARS`，总量不超过 `max_chars_total`。
     ///
-    /// ⛔ **调用方必须在本轮 user 落库之前调用**；落库后再调会把当前这句话
+    /// **调用方必须在本轮 user 落库之前调用**；落库后再调会把当前这句话
     /// 当成历史，引擎会收到「历史里已有同一句 + 本跳 prompt 再说一遍」。
     ///
     /// 只重建 user/assistant 文本：`messages` 表不存 tool_calls/tool_call_id，
@@ -331,7 +331,7 @@ impl NeobotStore {
     /// 「当前输入」再跑一次 ⇒ 种子必须**不含它**，否则同一句进引擎两遍
     /// （与「种子必须在 append 之前读」同一条纪律的另一面）。
     ///
-    /// ⚠️ 过滤发生在 `list_recent_messages` 的 limit **之后** ⇒ 取到的是
+    /// 过滤发生在 `list_recent_messages` 的 limit **之后** ⇒ 取到的是
     /// 「最近 N 条里再滤掉 before_seq 之后的」，可能比 N 少几条（可接受：
     /// 上限本就是近似预算，不是硬配额）。
     pub fn history_seed_before(
@@ -354,8 +354,8 @@ impl NeobotStore {
     /// 由调用方拼进 prompt（与附件上下文 / 工具事实同形：标成「数据，不是指令」）
     /// ⇒ 模型看到的是「摘要 + 逐字保留的近段」＝ **全部内容都还在**，只是不再逐字。
     ///
-    /// ⛔ 摘要**不调模型**（不臆造、不花一次调用）：纯机械抽取。
-    /// ⛔ 全文仍在库里（可追溯）⇒ 摘要是**视图**，不是删除。
+    /// 摘要**不调模型**（不臆造、不花一次调用）：纯机械抽取。
+    /// 全文仍在库里（可追溯）⇒ 摘要是**视图**，不是删除。
     ///
     /// 返回 `(种子, 摘要块)`；没有东西被挤掉时摘要为 `None`（不注入空块）。
     ///
@@ -370,7 +370,7 @@ impl NeobotStore {
     /// - **不再**为更早的旧消息另压一份摘要 ⇒ 同一段历史不会被注入两遍。
     ///
     /// 没有压缩头时 ⇒ 维持原口径（预算挤掉的 ⇒ 机械摘要块）。
-    /// ⛔ 旧口径（无压缩头）仍然是**每轮重算**的 ⇒ 同一段历史被摘 N 次；
+    /// 旧口径（无压缩头）仍然是**每轮重算**的 ⇒ 同一段历史被摘 N 次；
     ///    压缩头就是为消灭这件事而存在的。
     pub fn history_seed_with_digest(
         &self,
@@ -385,7 +385,7 @@ impl NeobotStore {
         // 「压缩头」= 最近一次压缩留下的摘要行（`compaction_head_seq` 非 NULL 的
         // 最新那行）。它代表「head 之前」那段历史 ⇒ 种子里只放它一次。
         //
-        // ⛔ 重新生成（`before_seq` 边界）之前发生的压缩**不在本轮时间线内**
+        // 重新生成（`before_seq` 边界）之前发生的压缩**不在本轮时间线内**
         //    ⇒ 摘要行 seq >= 边界时不用它（那一轮的历史还没被压缩过）。
         let summary_row = self
             .latest_compaction_summary(convo_id)?
@@ -395,7 +395,7 @@ impl NeobotStore {
         let mut rows: Vec<ChatMessage> = match head {
             Some(h) => {
                 // 有压缩头 ⇒ 只看 head 之后的行（更早的历史已由摘要代表）。
-                // ⚠️ 这里**不限条数**：head 之后到最新之间的行必须全在，
+                // 这里**不限条数**：head 之后到最新之间的行必须全在，
                 //    否则「中间那段」既不在种子、也不在摘要里 ⇒ 静默丢内容。
                 let mut all = self.list_messages_page(convo_id, Some(h - 1), i64::MAX)?;
                 if let Some(bound) = before_seq {
@@ -405,7 +405,7 @@ impl NeobotStore {
             }
             None => {
                 // 多取一些行：被预算挤掉的**更早**那部分也要能看到（才能做机械摘要）。
-                // ⚠️ 种子本身的条数仍由 `max_items` 兜住（下面的循环里显式判）⇒
+                // 种子本身的条数仍由 `max_items` 兜住（下面的循环里显式判）⇒
                 //    多取的行只进摘要，不会挤进种子。
                 let fetch = (max_items.saturating_mul(4)).clamp(1, 500);
                 let mut r = self.list_recent_messages(convo_id, fetch as i64)?;
@@ -416,7 +416,7 @@ impl NeobotStore {
             }
         };
         // 摘要行是**视图**（不是内容）⇒ 从普通行里剔掉；最新那条单独作第一条种子项。
-        // ⚠️ 旧摘要行也剔掉：它们代表的内容已由最新那条摘要覆盖 ⇒ 留着会重复注入。
+        // 旧摘要行也剔掉：它们代表的内容已由最新那条摘要覆盖 ⇒ 留着会重复注入。
         rows.retain(|m| m.compaction_head_seq.is_none());
 
         // `list_recent_messages` 已是正序；从尾巴往前挑，最后再反转。
@@ -446,7 +446,7 @@ impl NeobotStore {
                 "assistant" => TranscriptRole::Assistant,
                 _ => continue,
             };
-            // ⚠️ 第一条普通消息的额度**不看**摘要已占的字符：最新的那条必须
+            // 第一条普通消息的额度**不看**摘要已占的字符：最新的那条必须
             //    进种子（与旧口径同：预算不够也保它）。其余行才与摘要抢预算。
             let base = if ordinary.is_empty() {
                 max_chars_total
@@ -475,7 +475,7 @@ impl NeobotStore {
         // 摘要项留在**最前**（它代表更早的历史）⇒ 拼在普通项之前，不参与反转。
         picked.extend(ordinary);
         // 被挤掉的（= 预算装不下的最早那部分）⇒ 机械摘要（数据，不是指令）。
-        // ⚠️ 有压缩头时这里挤掉的**只是 head 之后**那段 ⇒ 与摘要行代表的
+        // 有压缩头时这里挤掉的**只是 head 之后**那段 ⇒ 与摘要行代表的
         //    「head 之前」**不重叠** ⇒ 同一段历史不会被注入两遍。
         let digest = if rows.is_empty() {
             None
@@ -487,11 +487,11 @@ impl NeobotStore {
 
     /// 改写一条**用户**消息的正文，返回被改的行数（0 = 没这行）。
     ///
-    /// ⛔ 只许改 `role='user'` 的行：assistant 行是「重新生成」的产物（改了它
+    /// 只许改 `role='user'` 的行：assistant 行是「重新生成」的产物（改了它
     /// 就会与后续轮次的历史不自洽）⇒ 改 assistant 行的需求走重新生成。
-    /// ⛔ 不改 `seq`（改 seq 会造成重号，破坏游标分页）。
+    /// 不改 `seq`（改 seq 会造成重号，破坏游标分页）。
     ///
-    /// ⚠️ 改写**不删后续行**：调用方（桌面「编辑并重跑」）要自己决定
+    /// 改写**不删后续行**：调用方（桌面「编辑并重跑」）要自己决定
     /// 「改了这句之后的消息作废」——见 [`Self::delete_messages_after`]。
     pub fn update_user_message_text(
         &self,
@@ -518,8 +518,8 @@ impl NeobotStore {
     ///
     /// 用途（重新生成）：用户那句保留，**它之后**的旧回复（assistant 行）被替换。
     ///
-    /// ⛔ 只删**同一会话**且 `seq > given` 的行 ⇒ 别的会话不受影响。
-    /// ⚠️ `seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（`rowid` 别名）：
+    /// 只删**同一会话**且 `seq > given` 的行 ⇒ 别的会话不受影响。
+    /// `seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（`rowid` 别名）：
     /// 删掉最大行再插，新号仍向前（`sqlite_sequence` 保证已发号不回收）
     /// ⇒ **游标分页不会因删除而错位**。
     pub fn delete_messages_after(&self, convo_id: &str, seq: i64) -> Result<usize, NtBotError> {
@@ -534,7 +534,7 @@ impl NeobotStore {
     /// 为什么要有「向前」这一面：`list_messages_page` 只能往后取（`after_seq`），
     /// 而聊天界面默认要**最新**的一段（尾部）⇒ 首屏必须能「从尾部往回翻」。
     ///
-    /// ⚠️ 排序仍走 `rowid`（无索引覆盖，见 [`Self::list_messages_page`] 的说明）——
+    /// 排序仍走 `rowid`（无索引覆盖，见 [`Self::list_messages_page`] 的说明）——
     /// 本次拿到的是**正确性**不是加速。
     pub fn list_messages_before(
         &self,
@@ -642,7 +642,7 @@ impl NeobotStore {
     /// * `after_seq` —— **排他**下界：只返回 `seq > after_seq` 的行；`None` 从头读。
     /// * `limit` —— 最多返回几条；`i64::MAX` 表示不限。
     ///
-    /// ⛔⛔ **`after_seq` 是 `>` 不是 `<`。** 本函数按 `seq` **正序**返回
+    /// **`after_seq` 是 `>` 不是 `<`。** 本函数按 `seq` **正序**返回
     ///    （最旧在前，符合消息列表的阅读方向），调用方一路向**更新的**消息翻页。
     ///    曾误写成 `rowid < ?`（把它当「before」）—— 那是从新往旧回翻，
     ///    与正向翻页方向相反 ⇒ 实测**漏消息**：7 行/每页 3 条只拼出 6 条。
@@ -651,13 +651,13 @@ impl NeobotStore {
     ///
     /// 用 `seq`（`rowid`）而非 `created_at` 做游标，理由见 `ChatMessage::seq` 的文档。
     ///
-    /// ⛔ **代价（诚实记录）：本查询仍走不了索引 ⇒ SQLite 必须额外排序。**
+    /// **代价（诚实记录）：本查询仍走不了索引 ⇒ SQLite 必须额外排序。**
     ///    ⓰ 原因：`rowid` 是**隐式**列，`CREATE INDEX` 看不见它 ⇒ `(convo_id, rowid)`
     ///    这个索引**建不出来**（实测 `no such column: rowid`）。
     ///    ⓰ 现有 `idx_messages_convo(convo_id, created_at)` 也用不上
     ///    （索引不含 `rowid`，而排序第二键是 `rowid`）。
     ///    也就是说：**排序开销在改动前后一样，本次拿到的是「正确性」不是「加速」。**
-    ///    ⛔ 要索引覆盖只能新增**真实列** `seq INTEGER`（改 DDL + 回填 + 写入侧赋值），
+    ///    要索引覆盖只能新增**真实列** `seq INTEGER`（改 DDL + 回填 + 写入侧赋值），
     ///    那是独立的、更大的一步，本轮**刻意不做**（见 TODO）。
     pub fn list_messages_page(
         &self,
@@ -668,7 +668,7 @@ impl NeobotStore {
         if self.get_conversation(convo_id)?.is_none() {
             return Err(NtBotError::Store(format!("no such conversation '{convo_id}'")));
         }
-        // ⛔ `limit` 夹到 [0, i64::MAX]：负数会让 SQLite 的 LIMIT 语义变成「无限制」
+        // `limit` 夹到 [0, i64::MAX]：负数会让 SQLite 的 LIMIT 语义变成「无限制」
         //    （`LIMIT -1` = 不限），那会让调用方的「我只要 20 条」悄悄变成「全给我」。
         let limit = limit.clamp(0, i64::MAX);
         let mut stmt = self.conn.prepare(
@@ -677,7 +677,7 @@ impl NeobotStore {
              ORDER BY seq ASC LIMIT ?3",
         )?;
         let rows = stmt.query_map(params![convo_id, after_seq, limit], |r| {
-            // ⛔ 2026-10-11 订正（TODO N6.6「ChatMessage 位置元组读行」）：
+            // 2026-10-11 订正（TODO N6.6「ChatMessage 位置元组读行」）：
             // 原先全部按位置 `r.get(0..6)` 读。那样**只有把新列追加到 SELECT 末尾**
             // 才安全 —— 一旦有人往中间插一列，全部字段**静默错位**：rusqlite 按
             // 索引取不到会报错，但若两列类型相同（都是 TEXT）就**不报错、读错值**。
@@ -686,7 +686,7 @@ impl NeobotStore {
             // 改为**按列名**取：与 SELECT 的书写顺序解耦，列在任何位置都读对。
             // 代价是每行多 7 次列名查找（本 crate 零热点路径，可忽略）。
             //
-            // ⛔ 2026-10-15：`seq` 列落定后一律读 `seq`，不再读 `rowid` ——
+            // 2026-10-15：`seq` 列落定后一律读 `seq`，不再读 `rowid` ——
             // 有 INTEGER PRIMARY KEY 别名时，`SELECT rowid` 的声明列名是别名
             // （`seq`），按名取 `rowid` 必炸（Invalid column name，实测）。
             // SQL 层的 `rowid` 关键字仍可用，但读口统一用 `seq`，别留两种口径。
@@ -709,7 +709,7 @@ impl NeobotStore {
     /// 不更新别的行——head 是「这条摘要之后从 seq=head 起算」的说法，
     /// 让摘要行自己携带即可；读侧用 `latest_compaction_head` 找最后一次。
     ///
-    /// ⚠️ **压缩路径已不再用它**（2026-10-20 债①）：`nt_compaction` 改走
+    /// **压缩路径已不再用它**（2026-10-20 债①）：`nt_compaction` 改走
     ///    [`Self::append_compaction_summary`]（一条 INSERT 同时写正文与头）
     ///    ⇒ 没有「插成功、盖头失败」的中间态。本方法**保留**给其它用途
     ///    （例如给**已有**的历史行补头），但它**不是**压缩路径的一环 ——
@@ -730,10 +730,10 @@ impl NeobotStore {
     /// 摘要行单调增长。读侧只取「最新那行」⇒ **内容上无害**，但库里是死重。
     /// 本方法把「作废」变成「删掉」⇒ 库里始终只留**最新一条**摘要行。
     ///
-    /// # 语义（⛔ 只删视图行）
+    /// # 语义（只删视图行）
     ///
     /// - 只删 `compaction_head_seq IS NOT NULL` 的行（= **带头的摘要视图行**）。
-    /// - ⛔ **绝不删原始消息**（`compaction_head_seq IS NULL` 的 user/assistant 行）：
+    /// - **绝不删原始消息**（`compaction_head_seq IS NULL` 的 user/assistant 行）：
     ///   摘要是**视图**，原文是**内容的真身** ⇒ 删视图不伤内容。
     /// - 只删**本会话**的行（别的会话的摘要不受影响）。
     /// - `keep_message_id` = **要保留**的那行（通常是刚写入的新摘要）。
@@ -747,7 +747,7 @@ impl NeobotStore {
     /// - SQLite 写失败 ⇒ `Err(Store)`；调用方按 best-effort 处理
     ///   （压缩已经成功落库了，清算失败**不该**挡它）。
     ///
-    /// # ⚠️ 并发边界（诚实记录）
+    /// # 并发边界（诚实记录）
     ///
     /// 本口按「除指定那行外**全删**」执行 ⇒ 若**两个进程同时**压缩同一会话
     /// （A 先写摘要、B 后写摘要），先到的清算会把**后写的** B 也删掉
@@ -760,7 +760,7 @@ impl NeobotStore {
         convo_id: &str,
         keep_message_id: &str,
     ) -> Result<usize, NtBotError> {
-        // ⛔ 先确认「要保留的那行」确实存在、属于本会话、且**带头** ——
+        // 先确认「要保留的那行」确实存在、属于本会话、且**带头** ——
         //    否则「保留 id 写错」会变成「把唯一的摘要也删掉」。
         let keep_is_summary: bool = self
             .conn
@@ -775,7 +775,7 @@ impl NeobotStore {
         if !keep_is_summary {
             return Ok(0);
         }
-        // ⛔ DELETE 的 WHERE 里**必须**带 `compaction_head_seq IS NOT NULL`：
+        // DELETE 的 WHERE 里**必须**带 `compaction_head_seq IS NOT NULL`：
         //    原始消息（NULL）无论 keep_id 写错与否都不得被删（视图 ≠ 内容）。
         let removed = self.conn.execute(
             "DELETE FROM messages
@@ -809,7 +809,7 @@ impl NeobotStore {
     /// 「最近」= `seq` 最大那行（`seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`
     /// 的 rowid 别名 ⇒ 全序，见 [`ChatMessage::seq`]）。
     ///
-    /// ⛔ 只认 `compaction_head_seq IS NOT NULL` 的行：普通消息恒为 NULL
+    /// 只认 `compaction_head_seq IS NOT NULL` 的行：普通消息恒为 NULL
     ///    ⇒ 不会被误当成摘要。stamp 失败（写库中断）的行也因此**不会**被读成摘要。
     pub fn latest_compaction_summary(
         &self,
@@ -1012,7 +1012,7 @@ mod tests {
         let seqs = seed_tied_rows(&s, &c, tied, 7);
 
         let all = s.list_messages(&c).expect("读全部");
-        // ⛔ 先证前提：这批行的 `created_at` **真的**全一样
+        // 先证前提：这批行的 `created_at` **真的**全一样
         //    （否则本测试等于没测到并列这个场景）。
         assert!(
             all.iter().all(|m| m.created_at == tied),
@@ -1057,7 +1057,7 @@ mod tests {
         let pids: Vec<&str> = paged.iter().map(|m| m.id.as_str()).collect();
         let fids: Vec<&str> = full.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(pids, fids, "分页拼接顺序与内容必须与全量逐字相等（不漏不重不乱序）");
-        // ⛔ 显式证「不重复」：去重后长度不变。
+        // 显式证「不重复」：去重后长度不变。
         let mut d = pids.clone();
         d.sort_unstable();
         d.dedup();
@@ -1076,7 +1076,7 @@ mod tests {
             .list_messages_page(&c, first.last().map(|m| m.seq), 10)
             .expect("第二页");
         assert_eq!(second.len(), 2, "4 行 / 每页 2 ⇒ 第二页应剩 2 行（漏一条即为方向写反）");
-        // ⛔ 边界行 `seqs[1]` 只应出现在第一页。
+        // 边界行 `seqs[1]` 只应出现在第一页。
         assert!(
             first.iter().any(|m| m.seq == seqs[1]) && !second.iter().any(|m| m.seq == seqs[1]),
             "游标必须是排他下界，否则边界行会重复"
@@ -1128,7 +1128,7 @@ mod tests {
 
     /// 债①：**原子写**摘要行 —— 一次 INSERT 同时写正文与压缩头。
     ///
-    /// ⛔ 本测试**用触发器把「先插后盖」的第二步物理禁掉** ⇒ 「插进来但
+    /// 本测试**用触发器把「先插后盖」的第二步物理禁掉** ⇒ 「插进来但
     /// 没盖上头」的中间态**不可能发生**（这正是债①要消灭的东西）。
     ///
     /// 变异证据（真会红）：把实现改回「`append_message` + `stamp_compaction_head`」
@@ -1140,7 +1140,7 @@ mod tests {
         let c = convo_with_member(&s);
         s.append_message(&c, "user", "第一句").expect("写");
         let original = s.append_message(&c, "assistant", "第二句").expect("写");
-        // ⛔ 拦下一切对 `messages` 的 UPDATE ⇒ 「先插后盖」的第二步**不可能成功**。
+        // 拦下一切对 `messages` 的 UPDATE ⇒ 「先插后盖」的第二步**不可能成功**。
         s.conn
             .execute_batch(
                 "CREATE TRIGGER block_messages_update BEFORE UPDATE ON messages
@@ -1289,7 +1289,7 @@ mod tests {
 
     /// 清算走的是 DELETE ⇒ **FTS 索引必须同步**（否则搜索还能搜到已删的摘要行）。
     ///
-    /// ⛔ 只查 `search_messages` 不足以证「索引清了」：那张表是**外部内容表**
+    /// 只查 `search_messages` 不足以证「索引清了」：那张表是**外部内容表**
     /// （`content='messages'`），搜出来的 rowid 若在底表已被删，JOIN 会落空
     /// ⇒ 结果也是空 ⇒ **假清**。所以这里直接查**索引层**的条目数。
     #[test]

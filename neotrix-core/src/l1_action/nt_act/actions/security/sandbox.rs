@@ -124,12 +124,12 @@ impl ActionSandbox {
 
     /// 找出最匹配的规则：**最长前缀优先**。
     ///
-    /// ⚠️ 2026-09-30 修正：原先用 `max_by_key(|r| r.action_prefix.len())`。
+    /// 2026-09-30 修正：原先用 `max_by_key(|r| r.action_prefix.len())`。
     /// `max_by_key` **签名里没有 tie-break 的位置** ⇒ 前缀长度并列时
     /// 返回**任意一条**。而 `add_rule` **不做去重** ⇒ 完全可以注册
     /// 两条**同前缀**规则（一条 `allowed=true`、一条 `allowed=false`）。
     ///
-    /// ⛔ 这是**安全路径**：命中哪条决定沙箱裁决
+    /// 这是**安全路径**：命中哪条决定沙箱裁决
     /// （`Approved` / `RequiresApproval` / `Denied`）
     /// ⇒ 并列时**裁决结果随机**，同一份规则集会时而放行时而拒绝。
     /// 且本模块**无任何测试覆盖重复前缀**。
@@ -143,7 +143,7 @@ impl ActionSandbox {
         self.rules
             .iter()
             .filter(|r| action.starts_with(&r.action_prefix))
-            // ⚠️ tie-break 键必须是**能区分两条规则**的量。
+            // tie-break 键必须是**能区分两条规则**的量。
             // 第一版我用了 `action_prefix` 字典序 —— 但重复前缀场景下
             // 两条规则的 prefix **完全相同** ⇒ tie-break 恒等 ⇒
             // 裁决**仍然随机**（实测一 Denied 一 Approved）。
@@ -341,7 +341,7 @@ mod tests {
             SandboxRule { action_prefix: "git".into(), allowed: false, requires_approval: false },
             SandboxRule { action_prefix: "git".into(), allowed: true, requires_approval: false },
         ]);
-        // ⚠️ tie-break 采用「后注册者优先」⇒ 顺序不同结果**本就应当不同**
+        // tie-break 采用「后注册者优先」⇒ 顺序不同结果**本就应当不同**
         //   （allow_first 的最后一条是 denied ⇒ Denied；
         //     deny_first 的最后一条是 allowed ⇒ Approved）。
         // ⇒ 真正要断言的是：**同一份规则集重复求值结果一致**（可复现）。

@@ -14,7 +14,7 @@
 # （⇒ 指针守恒被破坏，下一窗照着找不到索引）。
 #
 # 两者都不会让任何现有门变红：死链数确实降了、其余门也 PASS。
-# ⛔ **报 PASS 比报东西更危险** —— 所以补这个**只做校验、不改文件**的门。
+# **报 PASS 比报东西更危险** —— 所以补这个**只做校验、不改文件**的门。
 #
 # ## 四条判据（任一命中 ⇒ 红）
 #
@@ -71,7 +71,7 @@ missing_ptr=0
 for f in $ROOTDOCS; do
   [ -f "$f" ] || continue
   # 该文件若含 architecture/README 引用，必须带 docs/ 前缀
-  # ⛔ 判据不写反引号字面量：反引号在 bash 里是命令替换（R36 铁律，
+  # 判据不写反引号字面量：反引号在 bash 里是命令替换（R36 铁律，
   #    实测本门曾因 `'\`architecture/README'` 而报 `f?: unbound variable`）。
   #    改为「`architecture/README` 形态但**前面没有 docs/**」——
   #    用 grep -o 取引用，再用前一次匹配判断前缀是否存在。

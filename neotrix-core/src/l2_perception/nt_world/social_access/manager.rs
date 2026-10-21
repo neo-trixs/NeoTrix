@@ -110,15 +110,15 @@ impl SocialAccessManager {
 
     /// 取某个平台的 feed。
     ///
-    /// # ⛔ 2026-10-03：原实现是**桩**（无视 `feed_service` 直接 `vec![]`）
+    /// # 2026-10-03：原实现是**桩**（无视 `feed_service` 直接 `vec![]`）
     ///
     /// 原签名还是 `&self`，而 `FeedService::get_recommended(&self, ...)`
     /// 恰好也是 `&self` —— 也就是说**它本来就能委托**，桩纯属未完成。
     ///
-    /// ⚠️ `feed_type` 在原实现里被 `let _ = feed_type;` 丢弃。现按变体分派：
+    /// `feed_type` 在原实现里被 `let _ = feed_type;` 丢弃。现按变体分派：
     /// `Following` 走 adapter 的 `get_following`（时间序，不参与排序），
     /// `Latest`/`Trending` 走 `get_ranked`。
-    /// ⛔ 局限（据实记录，非静默降级）：`SocialPlatformAdapter` 没有独立的
+    /// 局限（据实记录，非静默降级）：`SocialPlatformAdapter` 没有独立的
     /// trending-推荐实现，故 `Trending` 目前复用推荐流。真正的 trending
     /// 需要 adapter 补 `get_trending` → FeedItem 的转换。
     pub fn get_feed(
@@ -129,7 +129,7 @@ impl SocialAccessManager {
     ) -> SocialAccessResult<FeedResponse> {
         let session = self.get_session(platform.clone())?.clone();
         let outcome = match feed_type {
-            // ⛔ FeedType 只有 Latest/Trending/Following 三个变体（已核实）。
+            // FeedType 只有 Latest/Trending/Following 三个变体（已核实）。
             //    Latest 与 Trending 都走 adapter 的 recommended 通道 ——
             //    `SocialPlatformAdapter` 没有独立的 trending 推荐实现。
             FeedType::Latest | FeedType::Trending => {
@@ -159,11 +159,11 @@ impl SocialAccessManager {
 
     /// `FeedItem` → `UnifiedPost`。
     ///
-    /// ⛔ `created_at` 取 Unix epoch(0) 表示「未知」——
+    /// `created_at` 取 Unix epoch(0) 表示「未知」——
     /// [`FeedItem`] 结构里没有时间字段（已核实），填 `SystemTime::now()`
     /// 会伪造出「刚刚发布」这个**错误的**语义。
     ///
-    /// ⚠️ `ranked` 必须由调用方传入：`to_unified` 是关联函数（非方法），
+    /// `ranked` 必须由调用方传入：`to_unified` 是关联函数（非方法），
     /// 读不到 `self.last_ranked`。传错会让 `platform_meta.ranked` 说谎。
     fn to_unified(
         item: &FeedItem,
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn registered_adapter_is_actually_reachable() {
-        // ⛔ 原实现在这里无条件返回 vec![]，且无视 feed_service ——
+        // 原实现在这里无条件返回 vec![]，且无视 feed_service ——
         //    register_adapter 注册的东西永远读不到。
         let mut m = manager_with(vec![0.1, 0.2]);
         let r = m
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn following_feed_is_not_claimed_as_ranked() {
-        // ⛔ Following 是时间序，不经排序 ⇒ 必须记为 false
+        // Following 是时间序，不经排序 ⇒ 必须记为 false
         let mut m = manager_with(vec![0.5]);
         let r = m
             .get_feed(SocialPlatform::Twitter, FeedType::Following, 3)
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn created_at_is_epoch_not_now_when_time_unknown() {
-        // ⛔ FeedItem 无时间字段 ⇒ 必须用 epoch(0) 表示「未知」，
+        // FeedItem 无时间字段 ⇒ 必须用 epoch(0) 表示「未知」，
         //    填 SystemTime::now() 会伪造「刚刚发布」。
         let mut m = manager_with(vec![0.1]);
         let r = m

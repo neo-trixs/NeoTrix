@@ -4,7 +4,7 @@
 //! 回放（nth 自有 `nt_workspace::{read_text, write_text}`，同相对路径、全新
 //! temp 根）→ `nt_parity::Door` 比字节 + 错误形。
 //!
-//! ## ⛔ 形状纪律（两边各走各的 jail，根不同，比“形”不比“径”）
+//! ## 形状纪律（两边各走各的 jail，根不同，比“形”不比“径”）
 //!
 //! - `ok`：写成功（`b""`）/ 读成功（内容字节全等）。
 //! - `refused`：越界拒绝（DSH 串含 `escap`；nth 侧 `Denied{..}`）。

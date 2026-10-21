@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # 给 NeoBot.app 补上**包级**签名。
 #
-# ⭐ 为什么需要这一步（实测，非理论）：
+# 为什么需要这一步（实测，非理论）：
 #   `cargo tauri build --bundles app` 产出的 .app 里，**只有 Mach-O 的
-#   linker 签名**，⛔ 没有 `Contents/_CodeSignature/CodeResources`
+#   linker 签名**，没有 `Contents/_CodeSignature/CodeResources`
 #   ⇒ `codesign -dv` 显示 "adhoc" 看着像签了，
-#   ⛔ 但 `spctl -a -vvv`（Gatekeeper 自己的检查器）直接判
+#   但 `spctl -a -vvv`（Gatekeeper 自己的检查器）直接判
 #      「code has no resources but signature indicates they must be present」。
-#   ⇒ 症状：本地双击能开（无 quarantine），⛔ 一旦拷到别的 Mac 就被拦。
+#   ⇒ 症状：本地双击能开（无 quarantine），一旦拷到别的 Mac 就被拦。
 #
-# ⛔ 本脚本只做 **ad-hoc 签名**：能过本机，⛔ 过不了 Gatekeeper 分发
+# 本脚本只做 **ad-hoc 签名**：能过本机，过不了 Gatekeeper 分发
 #   （那需要 Developer ID + 公证票，见 handoff 的「发布」一节）。
 set -euo pipefail
 APP="${1:?用法: nt_sign_app.sh <NeoBot.app 路径>}"

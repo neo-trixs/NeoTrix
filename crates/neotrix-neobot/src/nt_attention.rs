@@ -2,7 +2,7 @@
 //!
 //! # 补的是什么缺口
 //!
-//! `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 第 5 行：「Attention（协调者简报）⛔ 无 ——
+//! `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 第 5 行：「Attention（协调者简报）无 ——
 //! 多任务时的待办/阻塞/承诺汇总」。实测基线：neobot 有 `tasks`（每轮一条）、
 //! `routines`、`handoffs`、`review_queue`，但**没有任何一处把它们汇成「现在该看谁」**。
 //!
@@ -17,10 +17,10 @@
 //!    我方取其**帧声明**形状：`nt_attention` 帧显式告诉模型「没轮到你时回 [PASS]」。
 //! 3. **参与者状态即简报**（`slotLabel` 六态：`speaking`/`posted`/`passed`/
 //!    `missed (no answer)`/`failed (could not answer: error)`/`left`）。
-//!    ⭐ 我方取其最关键的一处区分：**`missed`（没答）与 `failed`（答错）不可混同** ——
+//!    我方取其最关键的一处区分：**`missed`（没答）与 `failed`（答错）不可混同** ——
 //!    协调者据此知道该催谁、还是该救谁。
 //!
-//! # 与我方已落地面��关系（⛔ 不重复造）
+//! # 与我方已落地面��关系（不重复造）
 //!
 //! - [`crate::nt_budget`]：会话级**总量**闸（每会话 200 轮/500 任务）。
 //! - 本模块：**跨任务**的「该看谁」视图 + **每参与者**发言预算 + pass 帧。
@@ -37,11 +37,11 @@ pub const TURNS_EACH: i64 = 2;
 pub const ADMIN_TURNS_EACH: i64 = 4;
 /// 简报里最多列出多少个条目（NTH-A5 有界：简报不是垃圾桶）。
 pub const MAX_BRIEF_ITEMS: usize = 50;
-/// 「无人需要我」那一行也要列出（⛔ 不静默省略：空与「都好了」必须能分开）。
+/// 「无人需要我」那一行也要列出（不静默省略：空与「都好了」必须能分开）。
 pub const QUIET_MARKER: &str = "all-clear";
 
 /// 显式沉默退出的标记（对齐 DS Bot 的 `[PASS]`）。
-/// ⛔ 只认整段等于该标记；文本里出现字样不算（避免模型随口写「我 pass 一下」被当真）。
+/// 只认整段等于该标记；文本里出现字样不算（避免模型随口写「我 pass 一下」被当真）。
 pub const PASS_MARKER: &str = "[PASS]";
 
 /// 协调者视角的条目（对齐 `slotLabel` 的状态区分）。
@@ -77,7 +77,7 @@ impl AttentionKind {
         }
     }
 
-    /// 排序权重：⛔ **中断最高**（副作用可能已发生一半），其次等人批。
+    /// 排序权重：**中断最高**（副作用可能已发生一半），其次等人批。
     pub fn priority(self) -> u8 {
         match self {
             Self::HandoffInterrupted => 0,
@@ -106,7 +106,7 @@ pub struct Brief {
     pub needs_attention: bool,
 }
 
-/// ⭐ 生成协调者简报（跨任务）。
+/// 生成协调者简报（跨任务）。
 ///
 /// 判据（取自 DS Bot 的状态区分）：
 /// - `handoff_interrupted`：`handoff_attempts` 里 `finished_at=0` 且委托非终态
@@ -114,7 +114,7 @@ pub struct Brief {
 /// - `needs_review`：`review_queue` 待批。
 /// - `handoff_pending`：委托处于 `queued_local` / `running`。
 /// - `routine_due`：例行到期（`next_run_at <= now`）。
-/// - 全空 ⇒ `items` 为空且 `needs_attention=false`；⛔ 「空」与「都好了」由
+/// - 全空 ⇒ `items` 为空且 `needs_attention=false`；「空」与「都好了」由
 ///   `needs_attention` 区分，简报文本会显式写 all-clear，不靠省略表达。
 pub fn brief(store: &NeobotStore, now_epoch: i64) -> Result<Brief, NtBotError> {
     let mut items: Vec<AttentionItem> = Vec::new();
@@ -174,7 +174,7 @@ pub fn brief(store: &NeobotStore, now_epoch: i64) -> Result<Brief, NtBotError> {
     })
 }
 
-/// 简报的中文渲染（⛔ 全空时显式写 all-clear，不靠「没输出」表达「都好了」）。
+/// 简报的中文渲染（全空时显式写 all-clear，不靠「没输出」表达「都好了」）。
 pub fn render_brief(brief: &Brief) -> String {
     if !brief.needs_attention || brief.items.is_empty() {
         return format!("{QUIET_MARKER}：没有待你处理的事（待批 0 / 委托在途 0 / 例行到期 0）。");
@@ -193,7 +193,7 @@ pub fn render_brief(brief: &Brief) -> String {
 }
 
 /// 发给某参与者的注意力帧：显式声明「没轮到你」怎么回。
-/// ⛔ 与 `nt_routine::frame_firing` / `nt_handoff::frame_handoff` 同型（帧声明三件事）。
+/// 与 `nt_routine::frame_firing` / `nt_handoff::frame_handoff` 同型（帧声明三件事）。
 /// `is_coordinator` 只影响额度提示，不影响诚实要求。
 pub fn frame_attention(subject: &str, note: &str, is_coordinator: bool) -> String {
     let quota = if is_coordinator {
@@ -224,7 +224,7 @@ pub fn now_epoch() -> i64 {
     Utc::now().timestamp()
 }
 
-/// 构造一条待批 review 的占位（测试与 CLI 复用；⛔ 不是审批入口）。
+/// 构造一条待批 review 的占位（测试与 CLI 复用；不是审批入口）。
 pub fn pending_review_ids(store: &NeobotStore) -> Result<Vec<ReviewItem>, NtBotError> {
     store.list_pending_reviews()
 }
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn interrupted_handoff_outranks_review() {
         let s = store();
-        // 一个待批 review。⚠️ id 用 `a-review`（**字母序在 handoff 之前**）：
+        // 一个待批 review。id 用 `a-review`（**字母序在 handoff 之前**）：
         // 这样「按 subject 排序」会给出**错误**顺序，只有 priority 排序才对
         // （初版用 `r1` 时按 subject 排恰好也把 handoff 放前面 ⇒ 变异测不出问题）。
         let item = ReviewItem {
@@ -337,7 +337,7 @@ mod tests {
         assert_eq!(b.items.len(), MAX_BRIEF_ITEMS);
     }
 
-    /// ⭐ 变异钉子：把「中断优先」排序去掉 ⇒ 本测试必须红。
+    /// 变异钉子：把「中断优先」排序去掉 ⇒ 本测试必须红。
     #[test]
     fn interrupted_priority_is_load_bearing() {
         assert!(
@@ -351,7 +351,7 @@ mod tests {
     fn pass_marker_is_strict_whole_text() {
         assert!(is_pass("[PASS]"));
         assert!(is_pass("  [PASS]  "));
-        // ⛔ 文本里出现标记不算（防止随口写一句被当真）
+        // 文本里出现标记不算（防止随口写一句被当真）
         assert!(!is_pass("我先 [PASS] 一下"));
         assert!(!is_pass("pass"));
         assert!(!is_pass(""));

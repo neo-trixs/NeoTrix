@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/interaction.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/interaction.en.md`
 //! 「Input and global shortcuts」`Esc` 一行（CODE-ENFORCED）：
 //!
 //! > `Esc` — Ladder: close help → close the image preview → close the command
@@ -36,7 +36,7 @@
 
 /// 双击 Esc 的时间窗（毫秒）。
 ///
-/// ⚠️ **UNVERIFIED**：上游只写 "double-tap on empty input = rewind"，
+/// **UNVERIFIED**：上游只写 "double-tap on empty input = rewind"，
 /// **未给具体阈值**。此处取 300ms（终端双击手势的常见值）。
 /// 改这个值等于改 rewind 的触发灵敏度，故显式常量化而非内联魔数。
 pub const DOUBLE_ESC_MS: u64 = 300;
@@ -134,7 +134,7 @@ impl EscContext {
 /// 10. 双击（距上次 < [`DOUBLE_ESC_MS`]）⇒ `Rewind`
 /// 11. 否则 ⇒ `Noop`
 ///
-/// ⚠️ 调用方负责在返回 `Close*` / `Clear*` 后把对应字段置 false ——
+/// 调用方负责在返回 `Close*` / `Clear*` 后把对应字段置 false ——
 /// 本模块**只读上下文 + 记录时刻**，不改字段（避免把 UI 状态搬进纯函数）。
 pub fn esc_step(ctx: &EscContext, now_ms: u64) -> EscAction {
     if ctx.help_open {

@@ -33,7 +33,7 @@
 //! | 结果未夹紧 | `fused()` 的值恒在 `[0,1]` |
 //! | 不共享 | 寄存器挂在 `SelfIteratingBrain` 上 —— 每个 stage 本来就收到同一个 `&mut SelfIteratingBrain` |
 //!
-//! ## ⭐ 共享化本身会引入的一个新错误（必须防）
+//! ## 共享化本身会引入的一个新错误（必须防）
 //!
 //! `QuantumSuperposition` 的纠缠度度量的是**信号之间的一致性**。
 //! 若寄存器对同一来源**追加**而非覆盖，一个话多的检测源每轮多发一次，
@@ -45,8 +45,8 @@
 //!
 //! ## 边界
 //!
-//! ⛔ 无 `unsafe`；⛔ 生产路径无 `unwrap`/`expect`/`panic!`；⛔ 不做 I/O、不引外部依赖。
-//! ⛔ 与 `l5_cognition::nt_core_quantum_fusion` 是**互补而非重复**：那个模块是
+//! 无 `unsafe`；生产路径无 `unwrap`/`expect`/`panic!`；不做 I/O、不引外部依赖。
+//! 与 `l5_cognition::nt_core_quantum_fusion` 是**互补而非重复**：那个模块是
 //!    「一次性融合一个已拼好的叠加态」的纯算法；本模块是「跨调用点共享状态」。
 //!    消费方可用 [`QuantumFusionView::to_superposition`] 把本寄存器交给那个算法，
 //!    或直接用本模块的 [`QuantumFusionView`]。
@@ -414,7 +414,7 @@ mod tests {
 
     #[test]
     fn same_source_overwrites_rather_than_accumulates() {
-        // ⭐ 反「虚假共识」回归：话多的源不得靠重复发布把离散度压成 0。
+        // 反「虚假共识」回归：话多的源不得靠重复发布把离散度压成 0。
         let mut r = reg();
         r.publish_at("chatty", 0.9, 0.9, 1);
         r.publish_at("other", 0.1, 0.9, 2);

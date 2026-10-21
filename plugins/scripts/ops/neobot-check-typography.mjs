@@ -13,7 +13,7 @@
  * ChunUI 的做法正好补这个洞：字号是**定档铁律**，枚举定档 + 全局校验，
  * 违反即失败 —— 即「规则被机器执行」而非「写在文档里等人遵守」。
  *
- * ⚠️ **本门只查我们自己的代码。** `apps/neobot-desktop/frontend/` 是
+ * **本门只查我们自己的代码。** `apps/neobot-desktop/frontend/` 是
  * **vendored 第三方代码**（dsh-harness-desktop 0.19.1, MIT，见其 `VENDOR.md`），
  * 用我们的规矩去判它的字号是错的 —— vendored 改动必须走 vendor 流程。
  * ⇒ 扫描范围显式排除它。
@@ -40,7 +40,7 @@
  *    ⇒ **门漏了它没看见的东西**。
  *    ⇒ 纪律：门必须以**产物/实测量**为准，扫源文件不等于覆盖。
  *
- * ④ **⛔ 零命中 ⇒ FAIL**，拒绝报 PASS。
+ * ④ ** 零命中 ⇒ FAIL**，拒绝报 PASS。
  *    判据形同不存在时必须显式失败 —— 与 `neobot-check-contrast.mjs` 同纪律。
  *
  * 退出码：0 = PASS，1 = FAIL。
@@ -80,7 +80,7 @@ for await (const file of walk(ROOT)) {
   const rel = relative('.', file)
 
   lines.forEach((line, i) => {
-    // ⛔ 跳过注释行：注释里的 font-size 不是声明（AGENTS.md R-SCAN-1b 同源纪律 ——
+    // 跳过注释行：注释里的 font-size 不是声明（AGENTS.md R-SCAN-1b 同源纪律 ——
     // 本仓 nt_meta/scanner.rs 就因把禁词当数据持有而误报）。
     const t = line.trim()
     if (t.startsWith('/*') || t.startsWith('*') || t.startsWith('//')) return

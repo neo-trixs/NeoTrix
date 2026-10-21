@@ -614,7 +614,7 @@ impl OsintSource for CryptoPubBridge {
 // ───────────────────────────────────────────────────────────────────────────
 // Placeholder bridges (modules without standalone investigate functions)
 //
-// ⛔⛔ **ZERO_PRODUCTION_CONSUMER**（2026-10-08 取证；判据落 scripts/security-wiring-baseline.txt）
+// **ZERO_PRODUCTION_CONSUMER**（2026-10-08 取证；判据落 scripts/security-wiring-baseline.txt）
 //
 // 本文件 788 行看着像「15 个真桥已接进生产」，实测**生产零消费**，且现有门抓不到：
 //
@@ -630,11 +630,11 @@ impl OsintSource for CryptoPubBridge {
 //    ⇒ 这正是 `nt_security_wiring.py` 抓不到的原因：**它只做一跳**——
 //      `create_osint_bridges` 确实有非测试调用方，所以不算 ZERO_CONSUMER；
 //      而那个调用方自己零消费，门就停了。**判据缺的是「消费方是否也零消费」这一跳。**
-// 3. ⚠️ **不是「整块零消费」**：osint/mod.rs:702 `doctor_osint` 与 :676 `run_osint` 是**生产代码**，
+// 3. **不是「整块零消费」**：osint/mod.rs:702 `doctor_osint` 与 :676 `run_osint` 是**生产代码**，
 //    经 backend_router.rs 分发真实 investigate —— 但它们同样零外部调用者。
 //    ⇒ 准确表述：**15 真桥 + 2 条真实分发路径，全部止步于零生产消费者**。
 //
-// ⛔ 为什么门抓不到（已实测，非推测）：check-truth-surface.sh 的 UNREACHABLE 判的是
+// 为什么门抓不到（已实测，非推测）：check-truth-surface.sh 的 UNREACHABLE 判的是
 //    「文件能否从 crate root 编译」，而 source/mod.rs:89 已 `pub mod osint_bridge;`
 //    ⇒ 可达 ⇒ 不报；nt_orphan_dir.py 判「目录是否被 mod 挂载」，同理不报。
 //    ⇒ **「编译进库但生产零消费」是现有门体系的结构性盲区**（L8「绿色≠有效」）。

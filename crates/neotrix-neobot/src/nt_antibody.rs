@@ -1,11 +1,11 @@
 //! `nt_antibody` —— 舰队免疫纯层（吸收 antibody，MIT，2026-10-13）。
 //!
-//! **对标源**：`github.com/Shyboy0499/antibody`（296★ MIT，NOTICE 另有 dsh-errkb MIT）。
+//! **对标源**：`github.com/Shyboy0499/antibody`（296MIT，NOTICE 另有 dsh-errkb MIT）。
 //! 机制照搬，代码零抄（原仓 TS；本仓 Rust）。上表七件全部**纯函数/纯状态**：
 //! 文件 I/O（记忆落盘）、网络（relay）、壳（hooks）全不在本模块 ——
 //! 接线票据见文末 §8。
 //!
-//! ## ⛔ 三条安全律（从原仓实测纪律照搬）
+//! ## 三条安全律（从原仓实测纪律照搬）
 //!
 //! 1. **入池必脱敏**：指纹化之前先 redact（keys/tokens/emails/paths），
 //!    错误原文永不落共享记忆（原仓 "mandatory redaction"）。

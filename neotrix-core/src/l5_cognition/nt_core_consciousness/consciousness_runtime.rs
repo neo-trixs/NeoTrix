@@ -113,7 +113,7 @@ impl ConsciousnessRuntime {
     /// `consciousness::gap::q*` ⇒ **注册表里只有「缺口」，没有「能力」**
     /// —— **恰好是「知道自己不会」而没有「自己会」**。
     ///
-    /// **不因播种失败而 panic**： 能力注册失败 ⛔ 不该让意识 runtime
+    /// **不因播种失败而 panic**： 能力注册失败 不该让意识 runtime
     /// 起不来 ⇒ `log::warn!`（与 `observe_from_critique` 的处置一致：
     /// **记录缺口不许反过来损害启动**）。
     pub fn new() -> Self {
@@ -151,7 +151,7 @@ impl ConsciousnessRuntime {
         // 派发接线：与上面的树播种**同一生命周期、同一处**——
         // 树里有了能力节点，派发表里就该有对应执行器，否则「树上有名、无人可派」。
         //
-        // ⚠️ 只注册**已有权威 schema**的 2 个（`register_tree_dispatchers` 内已说明）；
+        // 只注册**已有权威 schema**的 2 个（`register_tree_dispatchers` 内已说明）；
         //    其余 3 个无单一执行入口 ⇒ 保持 `None` ⇒ 调用方 fail-closed。
         let reg_failed =
             crate::l1_action::nt_act::nt_act_trade::tree_dispatch::register_tree_dispatchers();
@@ -366,9 +366,9 @@ impl ConsciousnessRuntime {
             // neotrix-neobot ⇒ L5 可以直接调它，而 `check-layer-deps.sh:36` 的
             // `SRC` 只扫 `neotrix-core/src` 内部的**相对层引用** ⇒ 不受影响。
             //
-            // ⛔ 刻意**不因登记失败而中断**自愈流程（那会让「记录缺口」反过来
+            // 刻意**不因登记失败而中断**自愈流程（那会让「记录缺口」反过来
             // 损害「修复缺口」）⇒ 但**不静默**：失败走 `log::warn!`。
-            // ⛔ 刻意用 `new_primitive`（最低档 `C0Compile`）：登记时我们只知道
+            // 刻意用 `new_primitive`（最低档 `C0Compile`）：登记时我们只知道
             // 「有缺口」，还不知道新能力是否真被造出来 ⇒ 由 `maturity_audit()`
             // 拒绝任何虚标。这是判据的后半段。
             {
@@ -1123,7 +1123,7 @@ mod tests {
 ///
 /// ## 为什么需要它（2026-10-03 实测，`EMERGENCE-ROADMAP-2026-10-03.md` 附录 A）
 /// 仓里有 5 个 `register_xxx_capability(registry: &mut CapabilityTreeRegistry)`，
-/// ⛔ 而**全工作区零个生产调用方** ⇒ **启动时能力树是空的**。
+/// 而**全工作区零个生产调用方** ⇒ **启动时能力树是空的**。
 /// ⇒ 涌现判据虽然通了（意识会自生 `consciousness::gap::q*` 节点），
 /// 但那些节点**不是系统真实能力的目录**。
 ///
@@ -1141,7 +1141,7 @@ mod tests {
 ///                                     production_logistics, finance_compliance]
 /// ```
 ///
-/// ## ⛔⛔ 为什么**必须有断言**（本函数最容易踩的坑）
+/// ## 为什么**必须有断言**（本函数最容易踩的坑）
 /// `CapabilityTreeRegistry::register()` 对**已存在的 id** 返回
 /// `RegistryError::AlreadyExists`（实测 `registry.rs:169-171`），
 /// 而 `register_node()` 把 `AlreadyExists` **幂等化为 `Ok(())`**。
@@ -1156,7 +1156,7 @@ mod tests {
 ///
 /// ## 为什么需要它（2026-10-03 实测，`EMERGENCE-ROADMAP-2026-10-03.md` 附录 A）
 /// 仓里有 5 个 `register_xxx_capability(registry: &mut CapabilityTreeRegistry)`，
-/// ⛔ 而**全工作区零个生产调用方** ⇒ **启动时能力树是空的**。
+/// 而**全工作区零个生产调用方** ⇒ **启动时能力树是空的**。
 ///
 /// ## 为什么必须**按 id 预检**（本函数第一版最大的坑，由测试抓出）
 /// 第一版直接顺序调用 5 个 registrar， **两条测试当场炸出**：
@@ -1167,12 +1167,12 @@ mod tests {
 /// 该 panic **已实际发生过一次**，原文记录于
 /// `EMERGENCE-WIRING-DEFECT-2026-10-03.md`。
 ///
-/// ## ⛔ 2026-10-03 两处修正（本文档的旧结论已被推翻，勿照旧结论改代码）
-/// ① 旧结论「⛔ 刻意**不**去改那 5 处 `.expect()`（本函数只需不把重复注册喂给它们）」
-///    ⛔ **已作废**：5 个生产者已改为 `Result<CapabilityNode, RegistryError>`，
+/// ## 2026-10-03 两处修正（本文档的旧结论已被推翻，勿照旧结论改代码）
+/// ① 旧结论「刻意**不**去改那 5 处 `.expect()`（本函数只需不把重复注册喂给它们）」
+///    **已作废**：5 个生产者已改为 `Result<CapabilityNode, RegistryError>`，
 ///    内部 `registry.register(node.clone())?`，**不再 panic**。
 ///    只把 `AlreadyExists` 当幂等成功是不够的 —— 那样 `CircularDependency`
-///    只能被 `eprintln!` 放过 ⛔ 那是**吞错误**，而它恰是**真bug 信号**（依赖成环）。
+///    只能被 `eprintln!` 放过 那是**吞错误**，而它恰是**真bug 信号**（依赖成环）。
 /// ② 「先按 id 预检」**仍然保留**，但它已从「唯一防线」降为**第二道防线**：
 ///    第一道是 registrar 自身的 `?` 传播。保留 `already()` 的理由变了——
 ///    现在是为了让重复 bootstrap 保持 `newly = 0`（合法），而非报错。
@@ -1205,7 +1205,7 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
     use nt_core_capability_tree::registry::CapabilityTreeRegistry;
 
     /// 实测得到的节点 id（与各 registrar 内部硬编码的字符串一致）。
-    /// ⛔ 若上游改了 id，这里会**静默跳过** ⇒ 故 `expected` 断言校验总数。
+    /// 若上游改了 id，这里会**静默跳过** ⇒ 故 `expected` 断言校验总数。
     const ID_PRODUCT_SPEC: &str = "NT-MEMORY::trade::trade_product_spec";
     const ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
     const ID_LOGISTICS: &str = "NT-MIND::trade::trade_production_logistics";
@@ -1213,7 +1213,7 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
     const ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
 
     /// 已注册则跳过。
-    /// ⛔ 2026-10-03 起这**不再是**唯一手段：5 个 registrar 已改用 `?` 传播
+    /// 2026-10-03 起这**不再是**唯一手段：5 个 registrar 已改用 `?` 传播
     ///    `RegistryError`（`AlreadyExists` / `CircularDependency`），**不再 panic**。
     ///    但 `already()` 仍保留：它让重复 bootstrap 保持 `newly=0`（合法）而非报错。
     fn already(reg: &CapabilityTreeRegistry, id: &str) -> bool {
@@ -1221,9 +1221,9 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
     }
 
     /// 注册后回查 —— **常开校验**。
-    /// ⛔ 2026-10-02 起此处是 `debug_assert!`，**release 构建会被编译掉**
+    /// 2026-10-02 起此处是 `debug_assert!`，**release 构建会被编译掉**
     ///    ⇒ 「注册了但没生效」在生产环境无人发现。
-    /// ⛔ 2026-10-03 改为调用点 `?` 传播：既**常开**，又**不 panic**（返回 `Err`）。
+    /// 2026-10-03 改为调用点 `?` 传播：既**常开**，又**不 panic**（返回 `Err`）。
     ///    （不用 `assert!`：那会把校验失败变成新的 panic 源。）
     fn must_be_registered(
         reg: &mut CapabilityTreeRegistry,
@@ -1239,7 +1239,7 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
         //
         // **为什么挑这个函数当改动点**（三个理由，全部可核）：
         // ① **每个 registrar 必经** ⇒ 不会漏掉任何一个
-        // （⛔ 改 5 个 registrar = 5 个文件的侵入， 且必有一处漏）
+        // （改 5 个 registrar = 5 个文件的侵入， 且必有一处漏）
         // ② 它**本来就是校验点** ⇒ 在「必须被回查」的位置
         // 顺手把「必须可上架」也补上， **语义同源**：
         // 「登记了」与「能被人找到」是**同一个承诺的两半**
@@ -1247,7 +1247,7 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
         // ⇒ **可重复执行**， 且**版本号一处升版即全生效**
         // （这正是「市场元数据集中在一处」的全部收益）。
         //
-        // **⚠️ 为什么重复 bootstrap 也要补**：
+        // ** 为什么重复 bootstrap 也要补**：
         // 上面的 `already(...)` 分支会跳过 registrar，
         // 若只在首次登记时打标，
         // **升级版本号后老进程里的节点永远不会更新** 
@@ -1406,7 +1406,7 @@ mod capability_seeding_tests {
     #[test]
     fn 构造runtime就会播种真实能力_而不是只有缺口() {
         // 先直接确认这些节点此刻**不存在**（若存在 ⇒ 测试无区分力，
-        // ⛔ 因为别的测试可能已播种过 ⇒ 必须如实说明而不是硬绿）
+        // 因为别的测试可能已播种过 ⇒ 必须如实说明而不是硬绿）
         let already = neotrix_neobot::nt_capability_registry::with_registry(|reg| {
             reg.nodes.contains_key("NT-MEMORY::trade::trade_product_spec")
         })
@@ -1447,9 +1447,9 @@ mod capability_seeding_tests {
     /// ⇒ 「节点数是否增长」 **至今无法判定** ⇒ 静态门全绿
     /// **不等于能力真的长出来了**。
     ///
-    /// **契约（⛔ 请勿改动输出格式）**：打印**单行** `EMERGENCE_PROBE`
+    /// **契约（请勿改动输出格式）**：打印**单行** `EMERGENCE_PROBE`
     /// JSON， 门按此解析。 格式变了门会解析失败 ⇒ **门会立刻发现**
-    /// （而门设计成「解析不到 ⇒ FAIL」， ⛔ 不静默放过）。
+    /// （而门设计成「解析不到 ⇒ FAIL」， 不静默放过）。
     #[test]
     fn 运行期探针_打印真实节点数与能力清单() {
         // 走**构造函数**这条真实路径（而不是直接调 bootstrap，
@@ -1500,15 +1500,15 @@ mod capability_seeding_tests {
         // 计数不足以判定涌现 ——「数量不变但节点被换掉」计数完全看不见。
         // 判据抄 `rust-alert/ra2.exe` `tests/engine/persistence/digest.rs:8-61`
         //     的**同进程双胞胎差分**（该仓全仓无 golden hash，`rg EXPECTED_HASH`=0 命中）。
-        //   ⚠️ 纠错记录：注册表 `nodes` 是 `IndexMap`（插入序，本就确定），
+        //   纠错记录：注册表 `nodes` 是 `IndexMap`（插入序，本就确定），
         //     故摘要前的排序**不是**在修现存 bug，而是让「可复现」不依赖
         //     「某字段恰好是插入序映射」这一实现细节（换容器也不会静默漂移）。
-        //   ⛔ 锁投毒 ⇒ 显式记 `null`，绝不让「无法测量」长得像「空树」。
+        //   锁投毒 ⇒ 显式记 `null`，绝不让「无法测量」长得像「空树」。
         let digest = neotrix_neobot::nt_capability_registry::capability_digest().ok();
         // 「注册了但没调用」清单（**三家对标仓库全都没有**）。
         // 这是 backburner「三段式能力播报」的第三段： 消费者据此判断
         // 「注册了」与「被用了」**是不是同一件事**。
-        // ⛔ 只报告 **不阻断**（照 lcu `tested.py` 的
+        // 只报告 **不阻断**（照 lcu `tested.py` 的
         // 「Informational, never refuses」原则）—— 因为
         // 「本次进程该调用几次」**没有可证伪的定义**， 阻断它就是造假。
         let never_invoked =

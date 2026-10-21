@@ -181,7 +181,7 @@ impl IdentityPool {
 
         let idx = match self.rotation_strategy {
             _RotationStrategy::LeastUsed => {
-                // ⚠️ 2026-09-30 修正：原先 `min_by_key(|id| …use_count)`。
+                // 2026-09-30 修正：原先 `min_by_key(|id| …use_count)`。
                 // `min_by_key` **签名里没有 tie-break 的位置** ⇒ `use_count`
                 // 并列时返回**任意一个**。
                 // 而**并列是常态**：新建身份的 `use_count` 全为 0

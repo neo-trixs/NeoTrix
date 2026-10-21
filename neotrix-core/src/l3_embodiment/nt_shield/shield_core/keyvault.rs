@@ -18,7 +18,7 @@ const MASTER_KEY_ENV: &str = "NEOTRIX_KEYVAULT_KEY";
 /// 持久化 master key 路径 (0600)。xiryn 熔炼: key 永不与数据同处明文，
 /// 但必须可找回 —— 此前缺省生成随机 key 只打印不存盘，重启即换 key ⇒
 /// 存量全变砖 (静默丢数据)。现顺序: env → keyfile → 生成并存盘。
-/// ⛔ 永不在存量存在时静默重建 (与其 VaultLockedError 同纪律):
+/// 永不在存量存在时静默重建 (与其 VaultLockedError 同纪律):
 /// keyfile 丢失 + 存量存在 ⇒ 后续 decrypt 报 Crypto 错 (响亮失败, 非静默)。
 const MASTER_KEY_FILE: &str = "~/.neotrix/.keyvault.key";
 
@@ -285,7 +285,7 @@ impl KeyVault {
     pub fn set(&self, key: &str, value: &str) -> L1Result<()> {
         self.local_store.set(key, value)?;
         self.local_store.save()?;
-        // ⛔ 测试构建移除 keyring 写 (无操作员 keychain 污染、无沙箱 flake)。
+        // 测试构建移除 keyring 写 (无操作员 keychain 污染、无沙箱 flake)。
         // 生产构建行为不变。keyring 集成靠 OS 侧手工验证, 非单测域。
         #[cfg(all(feature = "keyring", not(test)))]
         self.keyring.set(key, value)?;
@@ -305,7 +305,7 @@ impl KeyVault {
     pub fn delete(&self, key: &str) -> L1Result<()> {
         self.local_store.delete(key)?;
         self.local_store.save()?;
-        // ⛔ 同上: 测试构建不碰 OS keychain。
+        // 同上: 测试构建不碰 OS keychain。
         #[cfg(all(feature = "keyring", not(test)))]
         self.keyring.delete(key)?;
         Ok(())
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn test_v1_ciphertext_bound_to_key_name() {
-        // ⛔ xiryn 熔炼 (AAD 行绑定): v1 密文换 key 名解密必须失败 (防条目剪贴)。
+        // xiryn 熔炼 (AAD 行绑定): v1 密文换 key 名解密必须失败 (防条目剪贴)。
         let key = test_key();
         let cipher = Aes256Gcm::new_from_slice(&key).expect("AES key init");
         let enc = encrypt_value(&cipher, "key-a", "secret").expect("enc");
@@ -427,7 +427,7 @@ mod tests {
 
     #[test]
     fn test_master_key_persists_across_restarts() {
-        // ⛔ 回归 (xiryn 熔炼): 缺省曾生成随机 key 只打印不存盘 ⇒ 重启即换 key，
+        // 回归 (xiryn 熔炼): 缺省曾生成随机 key 只打印不存盘 ⇒ 重启即换 key，
         // 存量全变砖。两次 load (模拟重启) 必须同一 key。
         // env 经 EnvSource::Fixed(None) 注入 (不碰进程 env, 无并行 cross-talk)。
         let dir = std::env::temp_dir().join(format!("nt-kv-key-{}", std::process::id()));
@@ -463,7 +463,7 @@ mod tests {
 
     #[test]
     fn test_legacy_ciphertext_still_readable() {
-        // ⛔ 迁移纪律: 无前缀 legacy 条目必须可读 (不静默丢存量); 写只产 v1。
+        // 迁移纪律: 无前缀 legacy 条目必须可读 (不静默丢存量); 写只产 v1。
         use aes_gcm::aead::Aead;
         let key = test_key();
         let cipher = Aes256Gcm::new_from_slice(&key).expect("AES key init");

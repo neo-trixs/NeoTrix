@@ -181,7 +181,7 @@ mod tests {
         let rows = bar_rows(&[("core", 3.0), ("types", 5.0)]);
         assert_eq!(rows.len(), 2);
         // 条的起始**列**必须相同 ⇒ 标签右对齐有效。
-        // ⚠️ 探测只能用**方块**定位：首版写成 `BLOCKS.contains(&c) || c == ' '`
+        // 探测只能用**方块**定位：首版写成 `BLOCKS.contains(&c) || c == ' '`
         // 会命中「第一个空格」，而空格位置随标签长度变化 ⇒ 假失败。
         let bar_start_col = |s: &str| {
             s.chars()

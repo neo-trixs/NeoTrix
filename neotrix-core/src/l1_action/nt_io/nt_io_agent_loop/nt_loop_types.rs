@@ -31,8 +31,8 @@ pub(crate) const COMPACTION_SUMMARY_INPUT_MAX_TOKENS: usize = 24_000;
 pub struct ToolInvocation {
     pub name: String,
     pub arguments: String,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub success: bool,
     pub output: String,
 }

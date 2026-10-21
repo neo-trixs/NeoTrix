@@ -54,7 +54,7 @@ pub fn apply_market_meta(node: &mut CapabilityNode, category: TradeCategory, des
         serde_json::Value::String(TRADE_ABILITY_VERSION.to_owned()),
     );
     // **许可**（纪律③ 的关键字段）。
-    // 本仓能力是**仓内自有实现**（⛔ 不是 vendored 第三方），
+    // 本仓能力是**仓内自有实现**（不是 vendored 第三方），
     // ⇒ 许可 = 本仓许可。**显式写出** 而不是留空
     // 因为留空 会被市场判「不可上架」，
     // 而**那需要人先想清楚凭什么**才能填。
@@ -92,7 +92,7 @@ pub fn assert_market_ready(node: &CapabilityNode, step: &str) -> Result<(), Stri
         ));
     }
     // 用**市场自己的投影函数**回查 ⇒ 
-    // **判据与市场准入是同一份逻辑**（⛔ 不复制一份判据：
+    // **判据与市场准入是同一份逻辑**（不复制一份判据：
     // 两份判据必然漂，那正是本轮治的第三种状态）。
     let entry = neotrix_neobot::nt_capability_market::project(node);
     match entry.blocked_reason() {
@@ -105,7 +105,7 @@ pub fn assert_market_ready(node: &CapabilityNode, step: &str) -> Result<(), Stri
 mod market_meta_tests {
     use super::*;
     // `CapabilityTreeRegistry` **只有测试用** ⇒ 留在测试块内，
-    // ⛔ 不在模块级引入（否则是无用的公开依赖面）。
+    // 不在模块级引入（否则是无用的公开依赖面）。
     use nt_core_capability_tree::registry::CapabilityTreeRegistry;
 use nt_core_capability_tree::node::Domain as CapabilityTreeDomain;
 
@@ -129,7 +129,7 @@ use nt_core_capability_tree::node::Domain as CapabilityTreeDomain;
         assert_eq!(e.description, "报价谈判能力");
     }
 
-    /// **⛔ 不填元数据 ⇒ 不可上架**（**反向可证伪**）。
+    /// ** 不填元数据 ⇒ 不可上架**（**反向可证伪**）。
     #[test]
     fn 未填市场元数据的能力不可上架且必须报出原因() {
         let n = CapabilityNode::new_primitive(
@@ -161,12 +161,12 @@ mod market_end_to_end_tests {
     /// **没有人证明过「真源 → 市场」这条链是通的**。
     #[test]
     fn 真实贸易能力在市场里可见且可上架() {
-        // 走**真实构造路径**（⛔ 不直接调 registrar）
-        // ⚠️ 2026-10-05 路径收敛（L5 第二批）：原先直引 L5 的
+        // 走**真实构造路径**（不直接调 registrar）
+        // 2026-10-05 路径收敛（L5 第二批）：原先直引 L5 的
         // `ConsciousnessRuntime::new()`，
         // 而层门规定 L1 不得引用 L5 ⇒ 记违规。
         // 现经**本层** facade 转出（走目标层 facade 无效：路径仍含层名）。
-        // ⛔ 只改引用路径，不改测试语义（仍走真实构造路径播种）。
+        // 只改引用路径，不改测试语义（仍走真实构造路径播种）。
         let _rt = crate::l1_action::nt_action_facade::ConsciousnessRuntime::new();
 
         let (listable, blocked) =
@@ -184,7 +184,7 @@ mod market_end_to_end_tests {
             trade.len(),
             blocked.len()
         );
-        // 五类必须**各一个**（⛔ 类别串了 = 市场目录错乱）
+        // 五类必须**各一个**（类别串了 = 市场目录错乱）
         let mut cats: Vec<&str> = trade.iter().map(|e| e.category.as_str()).collect();
         cats.sort();
         assert_eq!(

@@ -317,7 +317,7 @@ impl UpdaterSigner {
     }
 
     /// 候选版本是否严格新于当前版本（semver；任一解析失败即 Err，
-    /// ⛔ 不默认放行——解析不了的版本号不能证明"不是降级"）。
+    /// 不默认放行——解析不了的版本号不能证明"不是降级"）。
     pub fn is_upgrade(current: &str, candidate: &str) -> Result<bool, SigningError> {
         let cur = semver::Version::parse(current)
             .map_err(|e| SigningError::InvalidVersion(format!("current {current:?}: {e}")))?;

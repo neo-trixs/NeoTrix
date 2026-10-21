@@ -740,7 +740,7 @@ fn ingest_arxiv_complete_metadata(ingester: &mut ResourceIngester) -> Result<Vec
 fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<String>, String> {
     let mut ids = Vec::new();
 
-    // ── 1. OpenHuman — Personal AI superintelligence (39.9k★) ──
+    // ── 1. OpenHuman — Personal AI superintelligence (39.9k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "tinyhumansai", "openhuman",
         "tinyhumansai/openhuman — OpenHuman: Personal AI Superintelligence",
@@ -764,7 +764,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
     ]).with_importance(0.95).with_confidence(0.95))?;
     ids.push(r.node_id);
 
-    // ── 2. Splash — Local inference engine for Apple silicon (413★) ──
+    // ── 2. Splash — Local inference engine for Apple silicon (413) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "incoai", "splash",
         "incoai/splash — Splash: Local Inference Engine for Apple Silicon",
@@ -786,7 +786,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
     ]).with_importance(0.85).with_confidence(0.9))?;
     ids.push(r.node_id);
 
-    // ── 3. ccodex-sleep-state — Codex connection quality tool (441★) ──
+    // ── 3. ccodex-sleep-state — Codex connection quality tool (441) ──
     let r = ingester.ingest(
         &ResourceDescriptor::github(
             "gylive",
@@ -818,7 +818,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
     )?;
     ids.push(r.node_id);
 
-    // ── 4. Laya — Non-autoregressive decision engine (2.5k★) ──
+    // ── 4. Laya — Non-autoregressive decision engine (2.5k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "NandhaKishorM", "laya",
         "NandhaKishorM/laya — Laya: Non-Autoregressive Decision Engine",
@@ -840,7 +840,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
     ]).with_importance(0.85).with_confidence(0.9))?;
     ids.push(r.node_id);
 
-    // ── 5. Cutter — Reverse engineering platform (19.7k★) ──
+    // ── 5. Cutter — Reverse engineering platform (19.7k) ──
     let r = ingester.ingest(
         &ResourceDescriptor::github(
             "rizinorg",
@@ -872,7 +872,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
     )?;
     ids.push(r.node_id);
 
-    // ── 6. maka-cu — macOS Computer Use execution layer (17★) ──
+    // ── 6. maka-cu — macOS Computer Use execution layer (17) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "maka-agent", "maka-cu",
         "maka-agent/maka-cu — Maka Computer Use: Native macOS Execution Layer",
@@ -893,7 +893,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
     ]).with_importance(0.70).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 7. jev-skill — Jev use cases and agent skills (85★) ──
+    // ── 7. jev-skill — Jev use cases and agent skills (85) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "wuyoscar", "jev-skill",
         "wuyoscar/jev-skill — Awesome Jev Skills: Decision-Making for Agents",
@@ -949,7 +949,7 @@ fn ingest_crystal_core_repos(ingester: &mut ResourceIngester) -> Result<Vec<Stri
 fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<String>, String> {
     let mut ids = Vec::new();
 
-    // ── 1. LifeOS — Universal AI Harness (19.1k★) ──
+    // ── 1. LifeOS — Universal AI Harness (19.1k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "danielmiessler", "LifeOS",
         "danielmiessler/LifeOS — LifeOS: Universal AI Harness",
@@ -965,7 +965,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     ]).with_importance(0.80).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 2. OpenBiliClaw — Cross-platform AI content discovery (3.3k★) ──
+    // ── 2. OpenBiliClaw — Cross-platform AI content discovery (3.3k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "whiteguo233", "OpenBiliClaw",
         "whiteguo233/OpenBiliClaw — Cross-platform AI Content Discovery Agent",
@@ -982,7 +982,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     ]).with_importance(0.75).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 3. Bitterbot — Mesh of agents (2.5k★) ──
+    // ── 3. Bitterbot — Mesh of agents (2.5k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "Bitterbot-AI", "bitterbot-desktop",
         "Bitterbot-AI/bitterbot-desktop — Bitterbot: Agent Mesh for Collective Capability",
@@ -1000,7 +1000,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     ]).with_importance(0.75).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 4. Memmy Agent — Personal memory hub (2k★) ──
+    // ── 4. Memmy Agent — Personal memory hub (2k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "MemTensor", "memmy-agent",
         "MemTensor/memmy-agent — Memmy: Personal AI Memory Hub",
@@ -1017,7 +1017,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     ]).with_importance(0.80).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 5. Personal Model — Build your HUMAN.md (1.3k★) ──
+    // ── 5. Personal Model — Build your HUMAN.md (1.3k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "Intuition-Lab", "personal-model",
         "Intuition-Lab/personal-model — Personal Model: Build Your HUMAN.md",
@@ -1033,7 +1033,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     ]).with_importance(0.75).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 6. FYAgent — Digital persona (1.1k★) ──
+    // ── 6. FYAgent — Digital persona (1.1k) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "fy-agent", "fyagent",
         "fy-agent/fyagent — FYAgent: Digital Persona for AI Era",
@@ -1049,7 +1049,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     ]).with_importance(0.75).with_confidence(0.85))?;
     ids.push(r.node_id);
 
-    // ── 7. Elephant Agent — Self-evolving AI (585★) ──
+    // ── 7. Elephant Agent — Self-evolving AI (585) ──
     let r = ingester.ingest(
         &ResourceDescriptor::github(
             "agentic-in",
@@ -1075,7 +1075,7 @@ fn ingest_personal_ai_ecosystem(ingester: &mut ResourceIngester) -> Result<Vec<S
     )?;
     ids.push(r.node_id);
 
-    // ── 8. Sentient OS — On-device proactive intelligence (518★) ──
+    // ── 8. Sentient OS — On-device proactive intelligence (518) ──
     let r = ingester.ingest(&ResourceDescriptor::github(
         "Sentient-OS-Labs", "sentient-os",
         "Sentient-OS-Labs/sentient-os — Sentient OS: On-device Proactive Intelligence",

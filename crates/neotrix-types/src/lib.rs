@@ -77,7 +77,7 @@ pub use core::{
     WalshMemoryIndex,
     // 2026-09-30: nt_core_self 冻结镜像的类型随镜像一并移除（真身在 neotrix-core l6_meta）
     // 2026-09-30: nt_core_meta 冻结镜像整簇的类型随之移除（真身在 neotrix-core l6_meta/nt_meta）。
-    // ⚠️ 其中 RiskLevel 与 core l3_embodiment/nt_shield_approval 的 RiskLevel **同名不同源**
+    // 其中 RiskLevel 与 core l3_embodiment/nt_shield_approval 的 RiskLevel **同名不同源**
     //   （两边各自 pub enum 定义）—— core 用的是 shield 那个，删此处不影响 core。
 };
 pub use core::shared_types as shared;

@@ -1,6 +1,6 @@
 //! Twitter/X 免登录读取 — 基于实测端点的重写（2026-10-03）
 //!
-//! # ⛔ 被替换掉的死端点（历史缺陷）
+//! # 被替换掉的死端点（历史缺陷）
 //!
 //! 原实现两个方法都打 `https://api.fxtwitter.com/search?q=...&f=jpeg`，
 //! 期望响应形如 `{"tweets":[{"id","text","author":{"name"},"media":{"photos":[...]}}]}`。
@@ -20,9 +20,9 @@
 //! | `api.vxtwitter.com/<user>` | 200 JSON | 用户档案 |
 //! | `api.vxtwitter.com/<user>/status/<id>` | 200 JSON | 单条推文（**已知 id**） |
 //! | `cdn.syndication.twimg.com/tweet-result?id=<id>&token=<any>` | 200 JSON | 单条推文（**已知 id**）|
-//! | `api.vxtwitter.com/search?q=` | 200 `{"error":"User not found."}` | ⛔ **无搜索** |
-//! | `x.com/<user>` 直连 | 200 但是 React 空壳 | ⛔ 零内容 |
-//! | `r.jina.ai/https://x.com/...` | 403 | ⛔ 已封 |
+//! | `api.vxtwitter.com/search?q=` | 200 `{"error":"User not found."}` | **无搜索** |
+//! | `x.com/<user>` 直连 | 200 但是 React 空壳 | 零内容 |
+//! | `r.jina.ai/https://x.com/...` | 403 | 已封 |
 //!
 //! **能力边界（诚实声明）**：本 extractor 只提供
 //! **档案查询 + 按已知 id 取单条推文**。**搜索与时间线不存在免登录路径**，
@@ -56,7 +56,7 @@ const SYNDICATION_TWEET: &str = "https://cdn.syndication.twimg.com/tweet-result"
 ///
 /// 必要原因：两个上游对同一语义字段的类型并不一致 —— 例如 OpenCLI 的
 /// `views` 是**字符串**（`tweet.views?.count || '0'`），而 AutoCLI 用
-/// `parseInt` 转成数。⛔ 在此处只按数字解析会把合法载荷判成缺失。
+/// `parseInt` 转成数。在此处只按数字解析会把合法载荷判成缺失。
 fn num_field(v: &Value, key: &str) -> u64 {
     match v.get(key) {
         Some(Value::Number(n)) => n.as_u64().unwrap_or(0),
@@ -278,7 +278,7 @@ impl TwitterExtractor {
 
     /// 查询某用户最近推文 — 免登录**不可用**（历史接口已 404）。
     ///
-    /// ⛔ 保留此方法是为兼容既有调用方签名，但**恒返回错误**。
+    /// 保留此方法是为兼容既有调用方签名，但**恒返回错误**。
     /// 绝不返回空列表：空列表会被上游读成「该用户没有推文」，
     /// 那比一个显式错误有害得多。
     pub async fn get_user_tweets(
@@ -298,7 +298,7 @@ impl TwitterExtractor {
     /// 搜索 — 免登录**不存在**此能力（实测 `api.vxtwitter.com/search`
     /// 返回 `{"error":"User not found."}`）。
     ///
-    /// ⛔ 同上：返回显式错误而非伪装成空结果。
+    /// 同上：返回显式错误而非伪装成空结果。
     pub async fn search(
         &self,
         _session: &SessionEntry,
@@ -331,7 +331,7 @@ impl SocialPlatformAdapter for TwitterExtractor {
         Some("twitter")
     }
 
-    // ⛔ 以下三个返回空结果的方法（历史实现）会制造**假成功**：
+    // 以下三个返回空结果的方法（历史实现）会制造**假成功**：
     //    上游无法区分「平台无内容」与「本适配器根本没实现」。
     //    改为显式错误，失败模式才可被下游观测到。
 
@@ -369,7 +369,7 @@ impl SocialPlatformAdapter for TwitterExtractor {
         _query: &str,
         _limit: usize,
     ) -> Result<FeedResult, SocialAccessError> {
-        // ⛔ 历史实现在此 `Handle::current()` + `block_on`：
+        // 历史实现在此 `Handle::current()` + `block_on`：
         //    ① `Handle::current()` 在非 runtime 上下文**直接 panic**；
         //    ② `self.search(..)` 在这里同时匹配 trait 方法与同名 inherent
         //       async 方法，属**无限递归风险**的命名冲突。
@@ -406,7 +406,7 @@ impl SocialPlatformAdapter for TwitterExtractor {
 /// 带查询串与 fragment 的变体。
 pub fn extract_tweet_id(url: &str) -> Option<String> {
     // 去掉 scheme：取最后一个 `://` 之后的部分。
-    // ⛔ 不用 `split("://").next_back()` —— `Split<&str>` 不实现
+    // 不用 `split("://").next_back()` —— `Split<&str>` 不实现
     //    `DoubleEndedIterator`（pattern 是 &str 而非 char）。
     let after_scheme = match url.rfind("://") {
         Some(idx) => &url[idx + 3..],
@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(extract_tweet_id("https://x.com/jack"), None);
         assert_eq!(extract_tweet_id("https://x.com/"), None);
         assert_eq!(extract_tweet_id("not a url"), None);
-        // ⛔ 非数字段必须拒绝，否则会把 /status/latest 当成 id
+        // 非数字段必须拒绝，否则会把 /status/latest 当成 id
         assert_eq!(extract_tweet_id("https://x.com/jack/status/latest"), None);
         assert_eq!(extract_tweet_id("https://x.com/jack/status/"), None);
     }
@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(str_field(&v, "name"), Some("Elon Musk"));
         assert_eq!(num_field(&v, "followers_count"), 241726131);
         assert_eq!(num_field(&v, "tweet_count"), 109243);
-        // ⛔ 空串必须视同缺失（`location` 实测就是空串）
+        // 空串必须视同缺失（`location` 实测就是空串）
         assert_eq!(str_field(&v, "location"), None);
     }
 
@@ -525,7 +525,7 @@ mod tests {
     #[test]
     fn num_field_tolerates_string_and_missing() {
         let v: Value = serde_json::from_str(r#"{"views":"1234","n":42}"#).expect("parse");
-        // ⛔ OpenCLI 的 views 是字符串；只按数字解析会误判缺失
+        // OpenCLI 的 views 是字符串；只按数字解析会误判缺失
         assert_eq!(num_field(&v, "views"), 1234);
         assert_eq!(num_field(&v, "n"), 42);
         assert_eq!(num_field(&v, "absent"), 0);
@@ -547,7 +547,7 @@ mod tests {
         assert_eq!(item.title.chars().count(), 100);
     }
 
-    // ── ⛔ 能力边界的诚实性：这些方法必须报错，不能假装成功 ──────────
+    // ── 能力边界的诚实性：这些方法必须报错，不能假装成功 ──────────
 
     #[test]
     fn unauthenticated_capabilities_error_instead_of_faking_empty() {
@@ -558,15 +558,15 @@ mod tests {
             .build()
             .expect("runtime builds");
 
-        // ⛔ 若任一这些返回 Ok(空)，上游就会把「没实现」读成「没数据」
+        // 若任一这些返回 Ok(空)，上游就会把「没实现」读成「没数据」
         assert!(rt.block_on(ex.get_user_tweets(&session, "jack", 10)).is_err());
         assert!(rt.block_on(ex.search(&session, "rust", 0)).is_err());
 
-        // ⚠️ 同步壳必须用 UFCS 显式指定 trait 方法：
+        // 同步壳必须用 UFCS 显式指定 trait 方法：
         // `TwitterExtractor` 有一个**同名**的 inherent async `search`，
         // 而 inherent 方法在名字解析上**优先于** trait 方法 ——
         // 裸写 `ex.search(..)` 会拿到那个 Future，而不是这里的同步版本。
-        // ⛔ 这正是历史实现里的隐患：trait `search` 内部写 `self.search(..)`
+        // 这正是历史实现里的隐患：trait `search` 内部写 `self.search(..)`
         //    时解析到的是 inherent async 版本，意图（复用异步实现）纯属侥幸，
         //    一旦有人删掉 inherent 版本就变成 trait 无限递归。
         assert!(SocialPlatformAdapter::search(&ex, &session, "rust", 10).is_err());

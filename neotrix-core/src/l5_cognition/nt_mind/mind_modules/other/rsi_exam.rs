@@ -90,7 +90,7 @@ impl VersionHistory {
     /// 迁移性指标: 隐藏集相对可见集的评分保留比 (kept rollouts 平均)。
     /// 空时返回 0.0 (无迁移证据)。
     ///
-    /// ⛔ 裸比值不是推荐口径: 它分不清 Task/Retained/Improver 三级
+    /// 裸比值不是推荐口径: 它分不清 Task/Retained/Improver 三级
     /// (awesome-rsi §Scope & Terminology 熔炼) —— 报告级语义见
     /// `GainLevel`/`classify_gain_level`, 历史路径桥接见 `_gain_level`。
     pub(crate) fn _transfer_ratio(&self) -> f64 {
@@ -321,7 +321,7 @@ pub enum NourishmentKind {
     EvolutionPattern,
     /// 外部趋势观测 (trendshift.io 榜单排名) — **弱信号, 非熔炼证据**。
     ///
-    /// ⛔ 与 `ReaSmelt` 严格区分: 本类仅表示"某仓在外部榜单上有排名",
+    /// 与 `ReaSmelt` 严格区分: 本类仅表示"某仓在外部榜单上有排名",
     /// 我们**从未逆向它**。置信度由采集端刻意压低 (0.25~0.45), 见
     /// `scripts/ops/nt_trendshift_feed.py`。混用会把"它 trending"
     /// 误读成"我们已熔炼它" ⇒ 伪造证据 (NTS-B10.4 记录真伪是唯一硬停)。
@@ -565,7 +565,7 @@ pub struct NourishmentUnit {
     /// 养料内容摘要 (自然语言)。
     pub content: String,
     /// 置信度 [0,1] — 来源证据强度 (REA: ProofAuthority 保守打分)。
-    /// ⛔ 只能经 `NourishmentUnit::new` 构造 (由 tier 封顶);
+    /// 只能经 `NourishmentUnit::new` 构造 (由 tier 封顶);
     ///    直接 struct 字面量可绕过, 故 `new` 是全模块唯一的构造入口,
     ///    下方测试 `test_nourishment_confidence_always_capped_by_tier` 钉住这点。
     pub confidence: f64,
@@ -798,7 +798,7 @@ impl RsiCycleReport {
     /// (无归因则 none); safety=门限+证据封顶; goal-gen=单轮 n/a
     /// (目标生成需跨轮证据, 单报告诚实标 n/a, 不编造)。
     ///
-    /// ⛔ 只读: 不参与任何 keep/discard 判定, 不进门, 不写 KB。
+    /// 只读: 不参与任何 keep/discard 判定, 不进门, 不写 KB。
     pub fn six_axis_line(&self, budget: usize, epoch: u64, threshold: f64) -> String {
         let ops = if self.operator_tags.is_empty() {
             "none".to_string()
@@ -926,7 +926,7 @@ fn localize_fault(
 pub struct RsiCycle {
     /// 评估准则共演化器 — **迁移比门限的唯一真源**。
     ///
-    /// ⛔ 此前本结构有独立的 `min_transfer_ratio: f64` 字段, 现已移除:
+    /// 此前本结构有独立的 `min_transfer_ratio: f64` 字段, 现已移除:
     ///    门若有两个真源, 迟早会被只改其一的路径绕过 (单一真源原则)。
     ///    epoch 内门限由 `evaluator.frozen_threshold()` 给出且冻结不变。
     pub evaluator: EvaluatorCoevolution,
@@ -1119,7 +1119,7 @@ impl RsiCycle {
             }
         }
         // 小集合保底: hidden 空且 visible ≥ 2 条 ⇒ 调入 hash 桶值最小的一条。
-        // ⛔ 仅当 hidden_fraction > 0.0 时生效: hidden_fraction == 0.0 是调用方
+        // 仅当 hidden_fraction > 0.0 时生效: hidden_fraction == 0.0 是调用方
         //    显式声明"不要 hidden 集"(用于强制 fail-closed 路径), 此时兜底
         //    会摧毁该表达能力 ⇒ 必须尊重。
         //    回归证据: test_run_cycle_fail_closed_empty_hidden /
@@ -1146,7 +1146,7 @@ impl RsiCycle {
 
     /// 把养料切分为 (visible, hidden, sentinel)。
     ///
-    /// ⛔ sentinel 是**第三集合**, 不参与 visible/hidden 切分:
+    /// sentinel 是**第三集合**, 不参与 visible/hidden 切分:
     ///   它永不被用来判定 kept/discard, 只在 epoch 边界审计门本身是否过松。
     ///   复用仓内既有 holdout 模式 (`nt_core_rule_memory::crystallize_group`
     ///   的「末尾 ceil(20%) 只测不编, 防背答案式伪压缩」)。
@@ -1503,7 +1503,7 @@ pub fn nourishment_from_rea_smelt_kv(key: &str, value: &str) -> Option<Nourishme
             "rea_smelt session={} cycle={} written={} avg_conf={:.2}",
             session, cycle, written, avg_conf
         ),
-        // ⚠️ 收据里的 avg_confidence 由 exp_absorb 自报, 可被高估。
+        // 收据里的 avg_confidence 由 exp_absorb 自报, 可被高估。
         //    我们真做过的是「读代码 + 产出工件」⇒ Analyzed 档 (上限 0.70),
         //    不到 RuntimeVerified —— 因为没有独立复现过。
         avg_conf,
@@ -1560,7 +1560,7 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
 /// 真实缺口不是「没有引擎」, 而是「二进制分析结果不落 rea_smelt 收据,
 /// 不进 RSI 养料池」—— 二进制域证据无法参与 visible/hidden 切分与 transfer 门。
 ///
-/// ⛔ 2026-10-14 更正: 本注释 2026-10-12 版曾把引擎指认为
+/// 2026-10-14 更正: 本注释 2026-10-12 版曾把引擎指认为
 /// `nt_shield_audit/binary_analyzer.rs` (267 行小实现) —— 经全树 rg 核实,
 /// 该小实现**零生产消费者** (仅自身测试), 生产 nourishment 实际由大引擎
 /// 经 `nt_reabin` 供给。文件身份以本次更正为准, 旧指认为作废 (小文件头
@@ -1570,7 +1570,7 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
 /// tier=RuntimeVerified: 这是真反汇编/解析得到的结构化事实, 可独立复现,
 /// 是四档里最高的一档 (对比 trendshift 观测的 Observed)。
 ///
-/// ## ⚠️ 引擎能力边界 (以生产引擎实测为准, 2026-10-14)
+/// ## 引擎能力边界 (以生产引擎实测为准, 2026-10-14)
 ///
 /// 生产引擎 (`nt_shield::BinaryAnalyzer`) 在本机真实样本上的实测
 /// (`neotrix-reabin --json`, 零写模式):
@@ -1579,7 +1579,7 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
 /// `/usr/bin/true` ⇒ `sections=3 imports=1 conf=0.90`。
 /// 均为 `tier=runtime_verified` —— fat/universal 切片正常工作, 结构事实非空。
 ///
-/// ⛔ 本注释 2026-10-12 版曾记录「三样本全 Unknown/全零」—— 那是用
+/// 本注释 2026-10-12 版曾记录「三样本全 Unknown/全零」—— 那是用
 /// 非生产小实现量的数, 对生产路径作废, 仅保留教训: **量错了文件,
 /// 结论就反了** (R-GRAN: 先确认读的是哪一个符号)。
 /// fail-closed 铁律不变 (见下): 0 即无结构事实, 与引擎无关。
@@ -1627,7 +1627,7 @@ pub fn nourishment_from_binary_analysis(
         (true, true, true, _, false) => 0.90,
         (true, true, false, _, _) => 0.85,
         (true, false, false, _, _) => 0.75,
-        // ⛔ 全零: 引擎未填充 sections/imports —— 不得因 format 已知就抬高置信度
+        // 全零: 引擎未填充 sections/imports —— 不得因 format 已知就抬高置信度
         (false, false, false, true, _) => 0.70,
         _ => 0.75,
     };
@@ -1649,7 +1649,7 @@ mod tests {
 
     #[test]
     fn test_nourishment_confidence_always_capped_by_tier() {
-        // ⛔ 核心保证: 声称再高也超不过 tier 上限 ⇒ 伪造高置信度结构上不可能。
+        // 核心保证: 声称再高也超不过 tier 上限 ⇒ 伪造高置信度结构上不可能。
         for (tier, cap) in [
             (EvidenceTier::Observed, 0.35),
             (EvidenceTier::Analyzed, 0.70),
@@ -1776,7 +1776,7 @@ mod tests {
 
     #[test]
     fn test_evaluator_empty_sentinel_never_moves_gate() {
-        // ⛔ 哨兵空 ⇒ 不因无证据而动门 (这是最容易被"顺便调参"破坏的不变式)
+        // 哨兵空 ⇒ 不因无证据而动门 (这是最容易被"顺便调参"破坏的不变式)
         let mut ev = EvaluatorCoevolution::default();
         let before = ev.threshold;
         let verdict = ev.audit_against_sentinel(&[], 99);
@@ -1868,7 +1868,7 @@ mod tests {
 
     #[test]
     fn test_run_cycle_trims_to_budget_not_discards() {
-        // ⛔ 超预算的候选是 budget-trimmed 而非被丢弃:
+        // 超预算的候选是 budget-trimmed 而非被丢弃:
         // 它们没被判过拟合, 只是本轮不打包 ⇒ kept 仍为 true。
         let mut cycle = RsiCycle::default();
         cycle.edit_budget = EditBudget { base: 5, decay: 1.0, min_budget: 1, seen_sources: Default::default() };
@@ -1942,7 +1942,7 @@ mod tests {
 
     #[test]
     fn test_binary_evidence_outranks_trend_observation() {
-        // ⛔ 关键不变式: 二进制证据的置信度必须**高于**榜单观测 ——
+        // 关键不变式: 二进制证据的置信度必须**高于**榜单观测 ——
         // 前者是真反汇编得到的事实, 后者只是「它 trending」。
         let bin = nourishment_from_binary_analysis("b", "ELF64", Some(0), 8, 20, 2, false, 10, "");
         let trend_v = r#"{"smelted":false,"confidence":0.30,"board":"daily","rank":1,"name":"x/y"}"#;
@@ -1979,7 +1979,7 @@ mod tests {
     fn test_fault_localization_identifies_degraded_module() {
         // data_rsi 模块在 hidden 侧显著退化 ⇒ 它应被指为嫌疑源。
         //
-        // ⛔ 不走 split(): split 按 hash 分桶, 无法保证每个模块两侧都 ≥2 样本,
+        // 不走 split(): split 按 hash 分桶, 无法保证每个模块两侧都 ≥2 样本,
         //    会让归因返回 None 而测试静默通过 (= 假门)。直接构造 visible/hidden
         //    两组, 保证可判定。
         let mk = |id: &str, module: &str, conf: f64| NourishmentUnit::new(
@@ -2018,7 +2018,7 @@ mod tests {
 
     #[test]
     fn test_fault_localization_single_sample_is_not_attributed() {
-        // ⛔ fail-closed: 某模块在任一侧只有 <2 样本 ⇒ 不参与归因
+        // fail-closed: 某模块在任一侧只有 <2 样本 ⇒ 不参与归因
         // (单样本噪声不得主导归因结论)。
         let mk = |id: &str, module: &str, conf: f64| NourishmentUnit::new(
             id.into(), NourishmentKind::MetaRsiOperator,
@@ -2531,7 +2531,7 @@ mod tests {
 
     #[test]
     fn test_injection_alone_can_trigger_cycle() {
-        // ⛔ 关键不变式: 只有 2 条常规养料 (< min 4) 时, 注入 4 条经验
+        // 关键不变式: 只有 2 条常规养料 (< min 4) 时, 注入 4 条经验
         //    应让 cycle 从 deferred 变为可评估 —— 这是「经验回流」的意义。
         let mk = |id: &str| NourishmentUnit::new(
             id.into(), NourishmentKind::ReaSmelt, format!("smelt {id}"),
@@ -2556,7 +2556,7 @@ mod tests {
 
     #[test]
     fn test_binary_full_structure_reaches_092() {
-        // ⛔ 证据递进: sections+imports+exports+import_functions 全非空
+        // 证据递进: sections+imports+exports+import_functions 全非空
         //    ⇒ 0.92 (RuntimeVerified 上限)。这是 REA 二进制分析的完整形态。
         let u = nourishment_from_binary_analysis(
             "full", "MachO", Some(0x1000), 12, 3, 1, false, 273, "",

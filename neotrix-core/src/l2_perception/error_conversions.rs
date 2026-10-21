@@ -36,7 +36,7 @@ mod tests {
     ///
     /// 这些测试住在本文件里 ⇒ 它们**本身**也只有在本文件被编译时才存在。
     ///   即「文件缺席」会让这 4 个测试一起消失，而不只是让断言失败。
-    /// ⚠️ 局限（如实记录）：测试计数变化不是 CI 会主动失败的信号 ——
+    /// 局限（如实记录）：测试计数变化不是 CI 会主动失败的信号 ——
     ///   兜底靠 `self_audit` 的 mod-tree 扫描 + feature-gates 的 6 次 check。
     #[test]
     fn from_parse_error_maps_to_operation_failed() {
@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn from_offline_error_maps_to_operation_failed() {
-        // ⚠️ OfflineError::Io 的载荷是 `std::io::Error`（带 #[from]），
+        // OfflineError::Io 的载荷是 `std::io::Error`（带 #[from]），
         //    不是 String —— 我第一版按 String 写，编译直接报错。
         let e: NeoTrixError = OfflineError::Io(std::io::Error::other("disk")).into();
         match e {

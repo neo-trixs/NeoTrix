@@ -80,7 +80,7 @@ pub fn web_act_blocking(
     // 逐 op 新建 runtime 会随 block_on 结束被 drop、连带杀死连接任务
     //（2026-10-19 实测：表现为每 op 静默重拉 Chrome + 新页，"续存"名存实亡）。
     let runtime = browser_runtime()?;
-    // ⛔ `clippy::await_holding_lock`（**单点**豁免，附理由，非整片遮盖）：
+    // `clippy::await_holding_lock`（**单点**豁免，附理由，非整片遮盖）：
     // 这里的 `hold_slot` 锁**故意**跨 await 持有 —— 目的是把「引擎+会话」的取出与
     // CDP 调用**串成一次 op**（2026-10-19 实测：跨 op 断锁会让会话续存失效、
     // 每 op 静默重拉 Chrome）。风险面已逐条核过：

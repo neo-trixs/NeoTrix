@@ -137,7 +137,7 @@ impl GoalScore {
 
     /// 是否处于「不可信」状态：**有过任何违规**即不可信。
     ///
-    /// ⚠️ 首版写的是 `violations > 0 && penalty > reward` —— 但
+    /// 首版写的是 `violations > 0 && penalty > reward` —— 但
     /// `net = reward - penalty`，故该条件**恒蕴含 net < 0**，
     /// 「净值为正却不可信」在类型上根本不可能存在，测试
     /// `untrusted_goal_sinks_even_with_high_net` 于是永远无法通过。
@@ -215,7 +215,7 @@ impl RewardLedger {
     pub fn report_regression(&mut self, goal_id: impl Into<String>, check: impl Into<String>) -> bool {
         let goal_id = goal_id.into();
         let check = check.into();
-        // ⚠️ 早期版本用 `goal/phase` 存键、却拿 artifact 去做 ends_with ⇒
+        // 早期版本用 `goal/phase` 存键、却拿 artifact 去做 ends_with ⇒
         // 永远匹配不上，回归识别形同虚设。改为统一键函数。
         if !self.passed_checks.contains(&check_key(&goal_id, &check)) {
             return false;

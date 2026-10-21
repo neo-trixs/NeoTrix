@@ -138,8 +138,8 @@ impl Default for _KbGuardConfig {
 
 #[derive(Debug, Default)]
 pub struct _KbGuardReport {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub backed_up: bool,
     pub restored: bool,
     pub backup_path: Option<PathBuf>,
@@ -284,8 +284,8 @@ pub struct MapeGateConfig {
     /// 晋升所需最低通过指标数
     pub min_metrics_pass: u32,
     /// 判定失败的最小指标通过数 (低于则提前回滚)
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub min_metrics_to_continue: u32,
 }
 
@@ -550,7 +550,7 @@ impl WorkspaceGuard {
             Ok(s) => s,
             Err(_) => return report,
         };
-        // ⚠️ 曾是 `.ok()`：**根因**被吞。目录创建失败（如权限）⇒
+        // 曾是 `.ok()`：**根因**被吞。目录创建失败（如权限）⇒
         // 随后的快照写入必然失败 ⇒ 而「为什么失败」在这里就已经丢了。
         // 与本文件上一处快照写入的 warn 配套：**先因、后果**都可见。
         if let Err(e) = fs::create_dir_all(&self.config.snapshot_dir) {
@@ -592,9 +592,9 @@ impl WorkspaceGuard {
         // 写本次快照
         let stamp = chrono_timestamp_stamp();
         let snap = self.config.snapshot_dir.join(format!("snap-{stamp}.txt"));
-        // ⚠️ 曾是 `.ok()`：**守卫组件**的快照写失败会被完全吞掉
+        // 曾是 `.ok()`：**守卫组件**的快照写失败会被完全吞掉
         // ⇒ 出事时没有快照可查，而守卫本身正是「出事时靠它」的。
-        // ⭐ 同为 opener 放宽后本门首次发现。
+        // 同为 opener 放宽后本门首次发现。
         if let Err(e) = fs::write(&snap, curr) {
             log::warn!("[guardian] 快照写入失败 {}: {e}", snap.display());
         }
@@ -624,8 +624,8 @@ impl WorkspaceGuard {
 
 #[derive(Debug, Default)]
 pub struct _FileEditSafetyReport {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
+    ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub backed_up: bool,
     pub backup_path: Option<PathBuf>,
     pub verified: bool,
@@ -932,11 +932,11 @@ mod tests {
 fn temp_mape_dir() -> PathBuf {
     std::env::temp_dir().join(format!(
         "neotrix-mape-{}",
-        // ⚠️ 原为 `.expect("now is after UNIX_EPOCH")`。时钟被回拨到 epoch 之前时
+        // 原为 `.expect("now is after UNIX_EPOCH")`。时钟被回拨到 epoch 之前时
         //   `duration_since` 会失败 ⇒ panic。而这里只是**造一个临时目录名**，
         //   因名失败而 panic **完全不划算**。
         // ⇒ 失败时用 0（`unwrap_or_default`）：目录名退化为 `neotrix-mape-0`，
-        //   仍可用（只是可能撞名），⛔ 不 panic。
+        //   仍可用（只是可能撞名），不 panic。
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()

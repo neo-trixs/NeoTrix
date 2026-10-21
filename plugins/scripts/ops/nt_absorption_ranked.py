@@ -13,7 +13,7 @@
 评分器**不联网、不克隆**。这样「信号从哪来」可以换采集器而不动评分语义 ——
 评分也因此能被穷举测试，而采集器这种要处理网络失败的东西不需要。
 
-## ⛔ 本脚本不替你做许可裁决
+## 本脚本不替你做许可裁决
 
 许可核实主路径是 **`raw.githubusercontent.com`，不是 API**（匿名 API 403 会把不可用误判）。
 本脚本**只**把 `GITHUB_TOKEN` 可选地用于读提交历史；**不做**许可判定 ——
@@ -184,7 +184,7 @@ def collect_github(owner_repo: str, token: str | None, window_days: int) -> dict
             "active_days": len(active_days),
             "days_since_update": days_since,
             "automation": automation,
-            # ⛔ 许可与内容核实**不在这里**裁决 —— 默认 false，由调用方用 --verified 声明。
+            # 许可与内容核实**不在这里**裁决 —— 默认 false，由调用方用 --verified 声明。
             "verified": False,
             "artifact_count": int(repo.get("size") or 0),
             "popularity": int(repo.get("stargazers_count") or 0),

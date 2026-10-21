@@ -49,7 +49,7 @@ impl Default for GameEvolutionConfig {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GameEvolutionState {
     pub current_constellation: u8,
-    /// ⭐ **单调递增的 tick 计数**。此前只有 `total_episodes`，而活路径
+    /// **单调递增的 tick 计数**。此前只有 `total_episodes`，而活路径
     /// （`handlers_game.rs::handle_game_training`）的日志需要「第几个 tick」。
     /// 这与渲染层调研强调的「每条响应必须带单调递增序号」是同一条纪律：
     /// 没有它，丢帧/漏事件后接收方无法判断自己缺了什么、也无法对齐。
@@ -79,7 +79,7 @@ pub struct GameTickReport {
     pub phi_avg: f64,
     pub health_score: f64,
     pub constellation_advanced: bool,
-    /// ⭐ 本次是第几个 tick（单调）。**消费方对齐与丢帧检测都靠它。**
+    /// 本次是第几个 tick（单调）。**消费方对齐与丢帧检测都靠它。**
     pub tick: usize,
     pub timestamp: String,
 }
@@ -107,9 +107,9 @@ impl GameEvolutionLoop {
         }
     }
 
-    /// ⭐ 按 constellation 造一个**正式游戏**（`NtGameEnv` 实现者）。
+    /// 按 constellation 造一个**正式游戏**（`NtGameEnv` 实现者）。
     ///
-    /// ⛔ 此前这里造的是 `AutoTicTacToe`/`Auto2048`/`AutoHexCrucible` ——
+    /// 此前这里造的是 `AutoTicTacToe`/`Auto2048`/`AutoHexCrucible` ——
     ///   那三个是为「避免跨模块依赖」而**重写的内联副本**（见被删区块的
     ///   原注释「Inline Game Engines (self-contained, no cross-module imports)」）。
     ///   但它们与 `builtin/hex_tictactoe.rs` / `builtin/game_2048.rs` /
@@ -117,7 +117,7 @@ impl GameEvolutionLoop {
     ///   而后者才是唯一实现了完整 `NtGameEnv` 契约（含 `get_game_rules` /
     ///   `to_hexagram` / `phi_contribution` / `difficulty`）的那份。
     ///
-    /// ✅ 之所以当初能删掉 `Auto*`，是因为它比 `NtGameEnv` 多两个方法
+    /// 之所以当初能删掉 `Auto*`，是因为它比 `NtGameEnv` 多两个方法
     ///   （`reward(player)` 与 `board_hexagrams()`）—— 而**这两个都能从
     ///   `NtGameEnv::state()` 推出**，不需要另立接口：
     ///   · `reward(player)`  ⇒ `state().scores.get(&player)`
@@ -163,13 +163,13 @@ impl GameEvolutionLoop {
         let episodes = self.config.episodes_per_round;
 
         for ep in 0..episodes {
-            // ⭐ `NtGameEnv::reset` 收 `Option<u64>` 并返回 `Observation`
+            // `NtGameEnv::reset` 收 `Option<u64>` 并返回 `Observation`
             //（被删的 `AutoGame::reset(u64)` 不返回）。返回值此处无用，丢弃。
             let _ = game.reset(Some(seed.wrapping_add(ep as u64)));
             let mut steps = 0usize;
             let ep_seed = seed.wrapping_add(ep as u64);
 
-            // ⭐ 有效回合预算 = max(外层安全帽, 本局预算)。
+            // 有效回合预算 = max(外层安全帽, 本局预算)。
             //   此前只用 `self.config.max_turns`(50)，把 constellation 4/5 所需的
             //   60/80 硬砍掉 ⇒ 永不到终局 ⇒ 全判 draw（实测，见 `NtGameEnv::turn_budget`）。
             let budget = self
@@ -178,7 +178,7 @@ impl GameEvolutionLoop {
                 .max(game.turn_budget().unwrap_or(0));
 
             while !game.is_terminal() && steps < budget {
-                // ⭐ `NtGameEnv::legal_actions()` **无 player 参数**
+                // `NtGameEnv::legal_actions()` **无 player 参数**
                 //（被删的 `AutoGame::legal_actions(player)` 有）。
                 let actions = game.legal_actions();
                 if actions.is_empty() {
@@ -189,10 +189,10 @@ impl GameEvolutionLoop {
                 let idx = ((ep_seed.wrapping_add(steps as u64)) % actions.len() as u64) as usize;
                 let result = game.step(&actions[idx]);
                 total_reward += result.reward;
-                // ⭐ phi 改从 `NtGameEnv::phi_contribution()` 取（被删的
+                // phi 改从 `NtGameEnv::phi_contribution()` 取（被删的
                 //   `AutoGame::phi()`）。`result.info["phi"]` 是内联副本的私有约定，
                 //   正式游戏不保证写这个键 ⇒ 旧写法在正式游戏上恒为 0。
-                // ⭐ `phi_contribution()` 现返回 `Option<f64>`：只有定义了 phi 语义
+                // `phi_contribution()` 现返回 `Option<f64>`：只有定义了 phi 语义
                 //   的游戏（当前仅 `HexCrucible`）才计入，`None` 不再被洗成 0.0 数据。
                 if let Some(phi) = game.phi_contribution() {
                     total_phi += phi;
@@ -202,10 +202,10 @@ impl GameEvolutionLoop {
             }
 
             total_turns += steps as f64;
-            // ⭐ 胜负改由 `NtGameEnv::outcome()` 给出 —— 该方法读取各游戏**早已算好**
+            // 胜负改由 `NtGameEnv::outcome()` 给出 —— 该方法读取各游戏**早已算好**
             //   的 `winner`，不再从 `state().scores` 猜（实测 `scores` 从不填胜负，
             //   猜测导致 `win_rate` 恒 0 ⇒ constellation 进阶成为死逻辑）。
-            // ⛔ 记分制游戏（2048）终局报 `Draw`（无胜者概念），故「输」只可能
+            // 记分制游戏（2048）终局报 `Draw`（无胜者概念），故「输」只可能
             //   出现在有胜者语义的对局里 —— 这与真实定义一致，不是缺口。
             let outcome = game.outcome();
             let reward = match outcome {
@@ -250,7 +250,7 @@ impl GameEvolutionLoop {
         } else {
             0.0
         };
-        // ⭐ 分母用 `phi_defined_episodes` 而非 `episodes`：未定义 phi 的游戏
+        // 分母用 `phi_defined_episodes` 而非 `episodes`：未定义 phi 的游戏
         //   （HexTicTacToe / 2048 在补齐前）根本不该让分母变大，否则会把
         //   「无 phi 语义」稀释成「phi 很小」。0 则如实报 0。
         let phi_avg = if phi_defined_episodes > 0 {
@@ -271,7 +271,7 @@ impl GameEvolutionLoop {
 
         // Health: win_rate + phi 的复合分。
         //
-        // ⚠️ **本公式当前不可作为决策依据**，原因已实测定位（勿再怀疑公式本身）：
+        // **本公式当前不可作为决策依据**，原因已实测定位（勿再怀疑公式本身）：
         //   `tick()` 的动作选择仍是
         //   `idx = (ep_seed + steps) % actions.len()` —— 一个**对种子取模**的
         //   自占位策略（注释自称 "simulating a policy network"）。它不学习、不记忆、
@@ -431,7 +431,7 @@ mod tests {
         assert_eq!(evo.state.current_constellation, 1);
     }
 
-    // ⭐ 以下三个测试原先打在被删的 `Auto*` 内联副本上，现改为打
+    // 以下三个测试原先打在被删的 `Auto*` 内联副本上，现改为打
     //   **正式游戏实现**（`create_game` 返回的 `Box<dyn NtGameEnv>`）。
     //   这是「副本已消失」的判别力证据：换错符号 cargo 才报错，
     //   所以额外断言 `meta().name`，确保拿到的是预期那个游戏。
@@ -464,14 +464,14 @@ mod tests {
         assert_eq!(game.meta().name, "HexCrucible");
         // `Option<f64>`：`HexCrucible` 是唯一定义了 phi 语义的游戏 ⇒ 必须 `Some`。
         assert!(game.phi_contribution().is_some());
-        // ⭐ `board_hexagrams` 的等价物现在从 state() 直接拿 —— 曾是 Auto* 独有方法。
+        // `board_hexagrams` 的等价物现在从 state() 直接拿 —— 曾是 Auto* 独有方法。
         assert!(!game.state().hexagram_states.is_empty());
     }
 
 
 
 
-    /// ⭐ 回归护栏：六个星位**都**必须能真正走到终局并产出胜负分类。
+    /// 回归护栏：六个星位**都**必须能真正走到终局并产出胜负分类。
     ///
     /// 这条测试锁住三个曾被实测抓出的缺陷，任一复发即红：
     /// ① `NtGameEnv` 无终局出口 ⇒ `wins+losses+draws` 恒 0（实测全 draw / win_rate≡0）；
@@ -520,7 +520,7 @@ mod tests {
         );
     }
 
-    /// ⭐ 回归护栏：`HexCrucible` 高星位声明的预算**必须**大于外层默认安全帽，
+    /// 回归护栏：`HexCrucible` 高星位声明的预算**必须**大于外层默认安全帽，
     /// 否则 D6 会以「某个平帽」的形式复发（本次实测：4/5 星位被 50 砍断）。
     #[test]
     fn test_high_constellation_budget_exceeds_flat_cap() {
@@ -538,7 +538,7 @@ mod tests {
         }
     }
 
-    /// ⭐ 回归护栏：三局都必须**真的定义** phi（`Some`），不得再吃默认 `0.0`。
+    /// 回归护栏：三局都必须**真的定义** phi（`Some`），不得再吃默认 `0.0`。
     /// 若某局phi 未定义，`Option` 契约要求它如实报 `None`，而不是伪装成 0.0。
     #[test]
     fn test_all_games_declare_phi_or_honestly_none() {
@@ -552,7 +552,7 @@ mod tests {
             if let Some(v) = phi {
                 // 非负是**全游戏**的共识。
                 assert!(v >= 0.0, "phi 不得为负，实得 {v}");
-                // ⛔ 只有 constellation 0/1 的 phi 是本次**新写且明确归一到 [0,1]** 的
+                // 只有 constellation 0/1 的 phi 是本次**新写且明确归一到 [0,1]** 的
                 //   （棋盘多样性比例 / 分数÷2048）。`HexCrucible::compute_phi()` 是
                 //   游戏内部的共鸣度量，**按设计不归一**（实测 53/49≈1.08）——
                 //   此处不得替它强加 [0,1] 上限，那会篡改游戏语义。

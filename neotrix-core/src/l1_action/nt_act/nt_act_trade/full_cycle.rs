@@ -417,12 +417,12 @@ pub struct Milestone {
 // 真源是 `trade_core` —— 依据是同目录 `production_logistics.rs:14-15` 已声明
 // 「SSOT imports: 底层类型统一从 trade_core 引用」并 `use super::trade_core::MilestoneStatus`。
 //
-// ⛔ 唯一的真实差异：trade_core 版**多一个 `Hash` 派生**，本文件版没有。
+// 唯一的真实差异：trade_core 版**多一个 `Hash` 派生**，本文件版没有。
 // ⇒ 归并取 `trade_core` 版（`Hash` 是自动派生的超集），
 // 本文件内的用法只需 `PartialEq`（`:435` 的 `m.status == MilestoneStatus::Completed`），
 // 不受加 `Hash` 影响。
 //
-// ⛔ **不归并父结构体**：`trade_core::Milestone`(:548) 带 `dependencies: Vec<String>`
+// **不归并父结构体**：`trade_core::Milestone`(:548) 带 `dependencies: Vec<String>`
 // 与 `Milestone::new`，本文件的用法不需要它 ⇒ 属不同设计，保留两份。
 pub use super::trade_core::MilestoneStatus;
 pub use super::quote_negotiation::NegotiationRecord;
@@ -761,13 +761,13 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
         }
     };
 
-    // ⚠️⚠️ **本函数当前是阶段脚手架，不是贸易引擎**（2026-10-06 实测）。
+    // **本函数当前是阶段脚手架，不是贸易引擎**（2026-10-06 实测）。
     //
     // 17 个阶段的业务逻辑**全是注释**（`// ... execute FTXX logic`），
     // 本函数只设置 `current_phase` 并推进状态机。
     // ⇒ 它能被派发、能计数、能打金丝雀，**但没有真正做任何贸易逻辑**。
     //
-    // ⛔ 不要把「执行成功」当作「该能力在工作」的证据。
+    // 不要把「执行成功」当作「该能力在工作」的证据。
     //    真实缺口见 `docs/architecture/FOLLOWUP-TASKS-2026-10-06.md` P0.4。
     //
     // 阶段推进失败原先是 `.ok()` **静默丢弃**（10 处）⇒ 现改为 warn：

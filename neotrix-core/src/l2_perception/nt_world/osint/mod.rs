@@ -758,7 +758,7 @@ impl AbsorbSource {
     ///
     /// # 2026-10-03：改为 host 判定
     ///
-    /// ⛔ 原实现用裸 `url.contains("github.com")`。此处决定
+    /// 原实现用裸 `url.contains("github.com")`。此处决定
     ///    **用哪个处理器去抓取**（GitHub API / arXiv / Wikipedia / 通用网页）——
     ///    误判意味着向攻击者域名发请求，或把钓鱼站当 GitHub 仓库处理。
     ///    `https://github.com.evil.net/owner/repo` 会被原实现
@@ -780,7 +780,7 @@ impl AbsorbSource {
             let topic = url.split('/').next_back().unwrap_or(url).replace('_', " ");
             return Some(AbsorbSource::Wikipedia(topic));
         }
-        // ⚠️ 兜底仍是 WebPage —— 未知站点按通用网页处理是既有语义，
+        // 兜底仍是 WebPage —— 未知站点按通用网页处理是既有语义，
         //    本次不改（是否该对未知域名拒绝，属产品决策）。
         Some(AbsorbSource::WebPage(url.to_string()))
     }
@@ -1157,7 +1157,7 @@ impl UnifiedAbsorber {
         //    （读侧 `:1094` 的 `unwrap_or(None)` 会把它当成首轮）。
         // 本函数签名**已经是** `Result<(), String>` 且三个调用方全用 `?`
         //    ⇒ 传播通道现成，无需改任何调用方。
-        // ⛔ 不用 `.ok()`/`.unwrap_or()`：那正是本门要抓的「伪装成功」。
+        // 不用 `.ok()`/`.unwrap_or()`：那正是本门要抓的「伪装成功」。
         self.kb
             .kv_set("absorber", "last_cycle", &json)
             .map_err(|e| format!("persist last_cycle: {e}"))?;
@@ -1186,7 +1186,7 @@ impl UnifiedAbsorber {
             Some("nvda"),
         )?;
         // 2026-10-06（审计 D1）：状态写失败原本静默。
-        // ⛔ 刻意**不**用 `?`：这只是一条附带状态记录，让它失败掉整次生产
+        // 刻意**不**用 `?`：这只是一条附带状态记录，让它失败掉整次生产
         // 会把「缓存写失败」升级成「生产失败」⇒ 属过度传播。
         // ⇒ 降级为告警：状态会陈旧，但调用方看得见。
         if let Err(e) = self.kb.kv_set("absorber", "last_video_production", &summary) {
@@ -1469,7 +1469,7 @@ mod absorb_source_host_tests {
 
     /// 判定面收窄：伪装域名不再走 GitHub/arXiv 适配器。
     ///
-    /// ⛔ 这是本次改动的**全部意义**：原实现会把
+    /// 这是本次改动的**全部意义**：原实现会把
     /// `https://github.com.evil.net/owner/repo` 判成 GitHubUrl，
     /// 进而用 GitHub API 去请求攻击者的域名。
     #[test]

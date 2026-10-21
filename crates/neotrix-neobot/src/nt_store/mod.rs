@@ -25,13 +25,13 @@ pub struct Conversation {
     pub last_active: String,
     /// 免打扰（不亮未读、不打扰）。
     ///
-    /// ⭐ 2026-10-07 查证（D2 切片实测）：**活的**跨语言字段。
+    /// 2026-10-07 查证（D2 切片实测）：**活的**跨语言字段。
     ///   写者 `set_conversation_muted`；`list_conversations` 把它查出来；
-    ///   ⭐ 消费者在**界面**：`neobot-root.tsx` 的 `c.muted &&` 渲染静音条 ▬。
+    ///   消费者在**界面**：`neobot-root.tsx` 的 `c.muted &&` 渲染静音条 ▬。
     ///   ⇒ Rust 生产代码只写不「读字段」，纯 Rust 读点统计**结构上看不见**
     ///   （`dead-flag-baseline.txt` 记为 `cross-language-consumer`）。
     /// 已接线（2026-10-12 显示层）：`neobot convo list` 打印 `[静音]` 标记
-    /// （`bin/neobot.rs::cmd_convo_list`）。⛔ **行为层**（静音会话不跑轮）
+    /// （`bin/neobot.rs::cmd_convo_list`）。**行为层**（静音会话不跑轮）
     /// 仍未接，属产品决策 —— 接线时再拆开。
     pub muted: bool,
     /// 未读数（已读水位本地版：水位之后新建任务数）。
@@ -101,7 +101,7 @@ pub struct FileChange {
     pub kind: String,
     /// 读=读到的长度；写/改=**改后**内容长度（真实增删行数由前端 diff 算）。
     pub bytes: i64,
-    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_store_changes.rs:51` 的**生产**
+    /// **已接线**（2026-10-12 复核撤标）：`nt_store_changes.rs:51` 的**生产**
     ///   代码在读它（`i64::from(change.content_omitted)`，持久化为 0/1），
     ///   另有 `nt_run_trace.rs:144` 复制进 `ChangeView`。候选由 `--audit` 给出。
     pub content_omitted: bool,
@@ -142,7 +142,7 @@ pub struct LedgerEntry {    pub id: String,
     pub in_tokens: i64,
     pub out_tokens: i64,
     pub cost_usd: f64,
-    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_store_ledger.rs:69/88` 的**生产**
+    /// **已接线**（2026-10-12 复核撤标）：`nt_store_ledger.rs:69/88` 的**生产**
     ///   代码在读它 —— `let cost = if entry.measured { … }`，且「`measured=false`
     ///   ⇒ 费用强制为 0」是「永不猜测」律的一部分。候选由 `--audit` 给出。
     pub measured: bool,
@@ -163,8 +163,8 @@ pub struct ChannelRow {
     pub title: String,
     /// nt-unwired-spec: 未接线规格 —— 渠道「启用/停用」**声明了但没人读**
     /// （D2 切片实测：读点**只有单测**，界面无渠道页、契约里 0 条渠道命令）。
-    /// ⛔ 按 D2-b 的两类划分，这是 **B 类（功能没做，不是不要了）**
-    /// ⇒ **保留并标注**，⛔ 不删：删掉就把「渠道该有开关」这个规格从代码里抹掉。
+    /// 按 D2-b 的两类划分，这是 **B 类（功能没做，不是不要了）**
+    /// ⇒ **保留并标注**，不删：删掉就把「渠道该有开关」这个规格从代码里抹掉。
     pub enabled: bool,
     /// 缺省访问模式（新机器人继承）。
     pub access_mode: String,
@@ -578,13 +578,13 @@ impl NeobotStore {
             "ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE core_pair ADD COLUMN via TEXT NOT NULL DEFAULT 'http'",
             "ALTER TABLE core_pair ADD COLUMN token_env TEXT NOT NULL DEFAULT 'CRYSTAL_TOKEN'",
-            // ⛔ 存量库补列：`CREATE TABLE IF NOT EXISTS` 对**已有表静默跳过**，
+            // 存量库补列：`CREATE TABLE IF NOT EXISTS` 对**已有表静默跳过**，
             //    SQLite 又不支持 `ADD COLUMN IF NOT EXISTS` ⇒ 只有 ALTER 一条路。
             //    照抄上面 outbox 的同款语句；重复执行报 duplicate column，
             //    由下面的 `.ok()` 吞掉 ⇒ 幂等成立（同 mod.rs:361-362 的先例）。
             "ALTER TABLE pending_deliveries ADD COLUMN available_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00Z'",
             "ALTER TABLE pending_deliveries ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0",
-            // ⛔ `steps.tool_call_id`：配平「工具调用 ↔ 工具结果」两半的**同一把钥匙**。
+            // `steps.tool_call_id`：配平「工具调用 ↔ 工具结果」两半的**同一把钥匙**。
             //    缺它时两侧用不同键（transcript 侧 `TranscriptItem.tool_call_id`
             //    走内存 history、`steps` 侧什么都没有）⇒ join **无法表达**，
             //    `ToolCallJoinCheck` 对真实落库数据只能诚实回 `NOT_EVALUABLE`。
@@ -695,7 +695,7 @@ impl NeobotStore {
         // `bundled` 构建恒带 FTS5，分支只为异构建保命）。
         // 幂等：VIRTUAL TABLE/TRIGGER 全 `IF NOT EXISTS`；回填只在
         // “本轮新建 FTS 表且消息非空”时跑一次（`rebuild` 全量，此后触发器
-        // 接管增量）。⛔ 不用 `COUNT(*) FROM messages_fts` 判空 —— 外部内容表
+        // 接管增量）。不用 `COUNT(*) FROM messages_fts` 判空 —— 外部内容表
         // 的 COUNT 读穿到底表（恒等于消息数），实测永远判不满；
         // 表存在性（sqlite_master）才是可靠的一次性信号。
         let fts5: bool = self
@@ -749,7 +749,7 @@ impl NeobotStore {
         // `Vec` 里（`nt_agent.rs:694`），进程一退就没了 ⇒ join 对**真实落库数据**
         // 无从表达，`ToolCallJoinCheck` 只能诚实回 `NOT_EVALUABLE`。
         //
-        // ⛔ **为什么不是 `messages` 的一列**：那张表**结构上装不下调用**。
+        // **为什么不是 `messages` 的一列**：那张表**结构上装不下调用**。
         //   ① `append_message` 硬拒 `role` 非 `user`/`assistant`
         //      （`nt_store_messages.rs:69-71`），而调用在 OpenAI 兼容形状里正是
         //      `tool` role 的一条 ⇒ 想借 `messages` 落地，就得先废掉一条**前端
@@ -759,7 +759,7 @@ impl NeobotStore {
         //   ③ 调用有自己的字段（工具名、参数、跳数），`messages` 一列给不出。
         //   ⇒ 调用是**另一个实体**，单开一张表。
         //
-        // ⛔ **为什么 `call_id` 不是 PRIMARY KEY**（本表最重要的一条设计）：
+        // **为什么 `call_id` 不是 PRIMARY KEY**（本表最重要的一条设计）：
         //   实测两个生产 id 源**都会重复**同一个 id ——
         //   ① `nt_engine.rs:272` 的 CLI 引擎把 id 写死成常量 `"cli-status-1"`
         //      ⇒ **每一次** CLI 调用都叫这名；
@@ -776,7 +776,7 @@ impl NeobotStore {
         //      ⇒ `INVALID_ARTIFACT`，理由「配平键失去单射性」）⇒ 重复必须
         //      **能被记下来**供检查读，绝不能由主键在入库前掐掉。
         //
-        // ⛔ `convo_id` 可空：`run_loop` 的作用域里**只有 `task_id`、没有 `convo_id`**
+        // `convo_id` 可空：`run_loop` 的作用域里**只有 `task_id`、没有 `convo_id`**
         //   （签名 `nt_agent.rs:677-685`；实测该函数体 `:677-970` 内 `convo_id`
         //   零出现）⇒ 调用侧此刻拿不到会话归属 ⇒ 存 `NULL`，**不拿
         //   `tasks.conversation_id` 反查编造**。无 DEFAULT ⇒ 不知道就是不知道。
@@ -803,14 +803,14 @@ impl NeobotStore {
             "CREATE INDEX IF NOT EXISTS idx_tool_calls_task ON tool_calls(task_id, seq)",
             [],
         )?;
-        // ⛔⛔ **这里刻意没有 `(convo_id, rowid)` 索引**，而且**加不了**：
+        // **这里刻意没有 `(convo_id, rowid)` 索引**，而且**加不了**：
         //    `rowid` 是 SQLite 的**隐式** rowid 列，在 `SELECT`/`WHERE`/`ORDER BY`
         //    里可用（别名 `_rowid_`、`oid`），但 **索引定义看不见它** ⇒
         //    `CREATE INDEX … ON messages(convo_id, rowid)` 直接报
         //    `no such column: rowid`（实测：`nt_store_messages` 4 个测试当场红）。
         //    故 `ORDER BY rowid` 仍需 SQLite 排序 —— 但那是**性能**问题，
         //    而游标分页的**正确性**来自「`rowid` 是全序整数」，与此无关。
-        //    ⛔ 若日后要索引覆盖，必须新增**真实列** `seq INTEGER` 并把
+        //    若日后要索引覆盖，必须新增**真实列** `seq INTEGER` 并把
         //    `rowid` 的值写进去（见 `nt_store_messages.rs` 里 seq 游标的取舍注释）。
 
         // 存量任务回填默认群组（仅当有无归属任务时；用户删掉全体后不再复活）。
@@ -918,7 +918,7 @@ pub use nt_store_ui_telemetry::{UiAction, UiEventRow, UI_TELEMETRY_PURPOSE};
 mod nt_store_upkeep;
 
 impl NeobotStore {
-    /// ⛔ **仅测试**：执行裸 SQL。存在的唯一理由是**制造真实的存储错误**
+    /// **仅测试**：执行裸 SQL。存在的唯一理由是**制造真实的存储错误**
     /// 来验证 fail-closed 分支（如「预算表被删 ⇒ 闸必须拒」）；生产代码不得调用。
     #[cfg(test)]
     pub fn exec_raw_for_test(&self, sql: &str) -> Result<(), NtBotError> {

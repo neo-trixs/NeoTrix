@@ -26,7 +26,7 @@ pub struct LastStep {
     pub output: String,
     /// `steps.tool_call_id`：配平键（工具调用 ↔ 工具结果用同一把钥匙）。
     ///
-    /// ⛔ `None` = **本列存在之前写入的旧行**，**不是**「这一步没调工具」。
+    /// `None` = **本列存在之前写入的旧行**，**不是**「这一步没调工具」。
     /// 判定方必须自己分辨这两种情况：把旧行当成「无对应调用」会把**每一行
     /// 存量账**报成孤儿结果（假阳性）。加字段是**加法**（老调用点仍只读
     /// `.ok` / `.output`，编译不受影响）。
@@ -229,14 +229,14 @@ impl NeobotStore {
     ///
     /// **2026-10-02 语义变更：不再打回 `pending`。**
     /// 原实现 `SET status='pending'` 隐含一个假设：**重跑是安全的**。
-    /// ⛔ 但崩溃窗口里存在「**外部副作用已落地、结果未落库**」的缝隙
+    /// 但崩溃窗口里存在「**外部副作用已落地、结果未落库**」的缝隙
     /// （例：`neobot_send` 已把消息发出去、还没写进 `messages`），
     /// 此时打回 `pending` ⇒ 重跑**二次执行**该副作用，而界面完全看不出异常。
     ///
     /// ⇒ 改为落到 `TaskStatus::OutcomeUnknown`：**不自动重试，等人工裁决**。
     /// ⓘ `lease_id/lease_until` 仍清空 —— 不清的话 `renew_lease`（`:173`）
     /// 会把已死进程的租约续活，那才是真正的泄漏。
-    /// ⛔ `error` 仍是**硬编码覆盖**（原值丢失）：这是既有性质，本笔不改，
+    /// `error` 仍是**硬编码覆盖**（原值丢失）：这是既有性质，本笔不改，
     ///    但它是下一个可查的缺陷（真实原因被这句常量吃掉）。
     pub fn recover_stale_running(&self, now: &str) -> Result<usize, NtBotError> {
         self.mark_outcome_unknown(now, "lease expired (crash recovery)")
@@ -246,9 +246,9 @@ impl NeobotStore {
     ///
     /// 这是「启动刷残留」的**唯一**入口：`bin/neobot.rs` 的 `cmd_doctor` 与
     /// `cmd_channel_serve` 各调一次（真·启动一次，不是每轮）。
-    /// ⛔ 刻意**不挂** `lib.rs:76 open_store()` —— 那会让 `task list` 这类纯读命令
+    /// 刻意**不挂** `lib.rs:76 open_store()` —— 那会让 `task list` 这类纯读命令
     /// 也触发一次 UPDATE，「启动一次」的语义名不副实。
-    /// ⛔ 刻意**不复用** `nt_stale_guard.rs:43 recover_stale_best_effort` ——
+    /// 刻意**不复用** `nt_stale_guard.rs:43 recover_stale_best_effort` ——
     ///    实测它**零调用方**，是死代码；挂上去等于让死代码复活，那是「新增接线」
     ///    不是「复用」，得让属主知道。
     pub fn mark_outcome_unknown(&self, now: &str, note: &str) -> Result<usize, NtBotError> {
@@ -441,7 +441,7 @@ mod tests {
 
     /// A1 的核心回归：租约过期**不再**自动重排队。
     ///
-    /// ⛔ 这条测试的存在理由是「防止有人把 `mark_outcome_unknown` 改回 `pending`」——
+    /// 这条测试的存在理由是「防止有人把 `mark_outcome_unknown` 改回 `pending`」——
     /// 那不会让任何现有测试变红（它们断言的是 lease/error，不是终态），
     /// 但会把二次执行的 bug 原样放回来。
     #[test]

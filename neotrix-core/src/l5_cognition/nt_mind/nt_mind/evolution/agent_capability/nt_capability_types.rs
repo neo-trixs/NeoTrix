@@ -184,7 +184,7 @@ pub struct DialogueExperience {
 pub struct DialogueAbsorbConfig {
     /// 单次最多吸收的条目数 (默认 8)
     pub max_entries: usize,
-    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_capability_compose.rs:35` 的**生产**代码在读它
+    /// **已接线**（2026-10-12 复核撤标）：`nt_capability_compose.rs:35` 的**生产**代码在读它
     ///    （`min_importance: config.min_importance`，复制进上层结构并随 `config` 留存）。
     ///    候选由 `--audit` + 归因判据给出。
     pub min_importance: f64,

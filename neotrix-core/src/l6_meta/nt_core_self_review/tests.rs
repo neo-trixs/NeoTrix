@@ -100,9 +100,9 @@
         assert_eq!(br.module_crossings, 1);
     }
 
-    /// 裁定 ②B：断言**真实层目录名**，⛔ 不再断言历史词汇。
+    /// 裁定 ②B：断言**真实层目录名**，不再断言历史词汇。
     ///
-    /// ⛔ 旧断言用的是 `/src/core/`、`l1_body_impl`、`l2_world_impl`、
+    /// 旧断言用的是 `/src/core/`、`l1_body_impl`、`l2_world_impl`、
     /// `l3_memory_impl`、`l8_autonomic_impl` —— **这些目录在本仓不存在**。
     /// 旧实现正是靠匹配它们工作的，而那导致 `check_architecture_layer_depth`
     /// 的可分类文件 = 0（该检查结构上不可能失败）。
@@ -142,7 +142,7 @@
 
     /// 归一的回归护栏：`REAL_DIRS` 是**唯一定义处**，层名与目录名必须逐字一致。
     ///
-    /// ⛔ 若有人在别处再写一份字符串匹配（= 四套词汇的成因），本测试发现不了；
+    /// 若有人在别处再写一份字符串匹配（= 四套词汇的成因），本测试发现不了；
     ///    但若有人改了 `REAL_DIRS` 里的名字使其不再对应真实目录，本测试会红。
     #[test]
     fn test_real_dirs_are_the_single_source() {

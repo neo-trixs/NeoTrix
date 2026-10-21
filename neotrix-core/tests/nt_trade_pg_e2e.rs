@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-// ⛔ 整文件 feature 门（2026-10-19）：原走 `Cargo.toml required-features=["postgres"]`，
+// 整文件 feature 门（2026-10-19）：原走 `Cargo.toml required-features=["postgres"]`，
 // 但该声明与 CI 的 `--test '*'` 显式点名互斥（cargo 硬错，三平台 T2 构建全挂）。
 // 改 cfg 后：不开 feature ⇒ 空目标（0 测试，任何选择器都能绿）；真跑命令见下方。
 #![cfg(feature = "postgres")]

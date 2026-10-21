@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ⛔ 只读仓库 + 只写临时目录。本脚本**绝不可**碰仓库里的任何文件。
+# 只读仓库 + 只写临时目录。本脚本**绝不可**碰仓库里的任何文件。
 #
 # 门：能力注册表快照的**跨进程确定性**与**无损往返**。
 #
@@ -11,7 +11,7 @@
 #
 # 实测：同一输入连跑 5 次 → 5 个互不相同的 md5。
 #
-# ⛔ **单进程内的任何测试都抓不到它** —— 同一进程里同一个 HashMap 的迭代
+# **单进程内的任何测试都抓不到它** —— 同一进程里同一个 HashMap 的迭代
 #   顺序是稳定的。曾经我为此写了 3 条单测，变异验证时**全部照样绿**
 #   ⇒ 零区分力。唯一的判据是「起多个真进程比对字节」。
 #
@@ -31,7 +31,7 @@ BIN="$ROOT/target/debug/neotrix-capability"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/nt-registry-det.XXXXXX")"
 RUNS=5
 
-# ⛔ 绝不吞 stderr —— 零命中要先确认退出码 1 而非 2（见 AGENTS.md §4.2）
+# 绝不吞 stderr —— 零命中要先确认退出码 1 而非 2（见 AGENTS.md §4.2）
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
@@ -51,7 +51,7 @@ base_edges="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(l
 echo "[registry-determinism] 基准：$base_nodes 节点 / $base_edges 边；跑 $RUNS 次独立进程"
 
 # 每次都从同一份基准复制 ⇒ 输入完全相同，输出必须逐字节相同。
-# ⚠️ 写盘目标全在 $WORK 里：overlay 路径 = registry 同目录 ⇒ 也不会碰仓库。
+# 写盘目标全在 $WORK 里：overlay 路径 = registry 同目录 ⇒ 也不会碰仓库。
 first_md5=""
 for i in $(seq 1 "$RUNS"); do
   cp "$SRC" "$WORK/r$i.json"

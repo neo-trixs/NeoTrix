@@ -106,7 +106,7 @@ echo "  root:   $ROOT"
 # cargo metadata fails BEFORE compiling when a workspace member has no
 # manifest or a declared target's file is absent. Cheap, and it is the tier
 # that catches the "a fresh clone cannot even load the workspace" class.
-# ⛔ 2026-10-18：CI 全局 `CARGO_TERM_COLOR: always` ⇒ 日志带 ANSI（实测行首
+# 2026-10-18：CI 全局 `CARGO_TERM_COLOR: always` ⇒ 日志带 ANSI（实测行首
 # 字节为 ESC `[` 1 m ⇒ `grep -cE '^error'` 数零），失败时尾部报告会写成
 # 「0 errors across 0 files」这类与事实相反的假信息。本门三处 cargo 调用
 # 强制 never，使 `^error` 锚定的计数/摘录与真实输出一致。
@@ -152,7 +152,7 @@ if (cd "$ROOT" && CARGO_TERM_COLOR=never cargo check --lib -p "$PKG") >"$CHK_LOG
         echo "${GRN}PASS${NC} (targets tier: lib + tests + benches + examples all compile)"
         exit 0
       fi
-      # ⛔ Distinguish OOM from a real compile error. Reporting "code is
+      # Distinguish OOM from a real compile error. Reporting "code is
       # broken" when the kernel killed rustc trains people to ignore the gate
       # — the same "a permanently-red gate is worse than no gate" lesson.
       if grep -qiE 'signal: 9|out of memory| Killed$|memory exhausted' "$TGT_LOG"; then

@@ -2,7 +2,7 @@
 //!
 //! ## 吸收来源（零克隆取源，2026-10-12）
 //!
-//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k★）`docs/architecture.en.md`
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT，4.3k）`docs/architecture.en.md`
 //! 「Rendering and long-session performance」+ `docs/interaction.en.md`
 //! 「Editing keys」两节（CODE-ENFORCED）。
 //!

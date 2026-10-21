@@ -38,7 +38,7 @@ use std::collections::HashSet;
 //      且 `u8 >> i` 在 i≥8 时 debug 段 panic、release 段回绕，
 //      跨 profile 不一致）。
 //
-// ⛔ 已知未修：字段是 `pub u8` ⇒ 94 处直接元组构造可绕过 `new()`，
+// 已知未修：字段是 `pub u8` ⇒ 94 处直接元组构造可绕过 `new()`，
 //    `new()` 不是真正的值域闸门。改私有化会波及 320 处引用，
 //    留作独立批次。
 pub use neotrix_types::core::nt_core_hex::ReasoningHexagram;

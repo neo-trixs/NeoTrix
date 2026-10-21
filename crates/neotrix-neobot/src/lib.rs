@@ -47,11 +47,11 @@ pub mod nt_channel_serve;
 pub mod nt_channel_telegram;
 /// 企业微信渠道 —— 非默认 feature（`wecom-channel`）。
 ///
-/// ⛔ 为什么门控：它需要回调加解密依赖（`aes`/`cbc`/`sha1`），
+/// 为什么门控：它需要回调加解密依赖（`aes`/`cbc`/`sha1`），
 /// 对只做 telegram 的部署是纯负担；且企业微信的入站**没有拉取 API**，
 /// 必须挂回调服务才收得到消息 ⇒ 默认构建它等于「多一份依赖、零可用性」。
 ///
-/// ⭐ 2026-10-08 起**不再打不存在的端点**（旧实现请求 `/heartbeat`、`/send`），
+/// 2026-10-08 起**不再打不存在的端点**（旧实现请求 `/heartbeat`、`/send`），
 /// 改为真实的 `/cgi-bin/gettoken` 与 `/cgi-bin/message/send`，并实现
 /// 回调验签/解密（`nt_channel_wecom::wecom_crypto`）与进程内收件箱
 /// （`WecomInbox`）。`poll()` 从收件箱取消息 —— **没有回调服务时它返回空，
@@ -212,7 +212,7 @@ pub use nt_audit::{redact_detail, AuditDecision, AuditEvent};
 // 必须写全路径（core 的 nt_capability_bridge.rs、CLI 都是在写全路径）。
 // 与本文件既有惯例（nt_audit / nt_changes 等均有门面）保持一致。
 //
-// ⚠️ 只导出**外部真实消费过**的符号，不做全量转出——
+// 只导出**外部真实消费过**的符号，不做全量转出——
 //    全量转出等于替外部代码决定它需要什么，反而掩盖「哪个被真的用」。
 pub use nt_capability_canary::{
     expected_but_unregistered, signal as canary_signal, status as canary_status,

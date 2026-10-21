@@ -7,8 +7,8 @@
  * （`nt_check_visual` / `neobot-ui-smoke` …）**只量几何，不量对比度**。
  * ⇒ 「达可读对比」这句话此前**无人执行**。
  *
- * 它也确实抓到了东西：建门前的实测显示 `--nb-muted` 深色 5.50:1 ✅
- * 而**浅色仅 3.32:1 ⛔**（AA 正文需 4.5）—— 那个值是**我**当初补 HeroUI
+ * 它也确实抓到了东西：建门前的实测显示 `--nb-muted` 深色 5.50:1
+ * 而**浅色仅 3.32:1**（AA 正文需 4.5）—— 那个值是**我**当初补 HeroUI
  * 语义色时随手定的，从没量过。已修（浅色档单独给值，按 4.5:1 反推）。
  *
  * # 判据（先定）
@@ -18,7 +18,7 @@
  *   · 大字 / UI 控件边界 ≥ **3.0:1**（AA large text & non-text）
  *   · 两档（dark / light）**都要过**
  *
- * ⛔ 量的是 **computed color vs 实际生效的背景色**（向上找第一个非透明
+ * 量的是 **computed color vs 实际生效的背景色**（向上找第一个非透明
  *   background-color），不是 CSS 里写的变量值 —— 变量值不反映叠层与
  *   透明度。这与 `f38acb0f` §7.2「每个量都要问『我量的这个元素，是用户
  *   看到的东西吗』」是同一条纪律。
@@ -32,19 +32,19 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
-// ⭐⭐⭐ 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
-// ⭐⭐ 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
-// ⭐⭐ **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ ⭐⭐ CI 里必然加载失败
-// ⭐⭐ ⇒ ⭐⭐⭐ 这 9 道 UI 门在 CI 上等于不存在。
-// ⭐⭐ 另：`neobot-ui` 无 `pnpm-workspace.yaml`，⭐⭐ 故用**具体版本**
-// ⭐⭐ 而非 vendored 那套 `catalog:testing`。⭐⭐ 许可 Apache-2.0（不在 deny 名单）。
+// 2026-10-04：playwright 改从**自持交付树** `neobot-ui/` 解析。
+// 改前锚定 `frontend/`（vendored 冻结树）的 devDependency，而
+// **CI 只在 `neobot-ui/` 跑 `pnpm install`** ⇒ CI 里必然加载失败
+// ⇒ 这 9 道 UI 门在 CI 上等于不存在。
+// 另：`neobot-ui` 无 `pnpm-workspace.yaml`，故用**具体版本**
+// 而非 vendored 那套 `catalog:testing`。许可 Apache-2.0（不在 deny 名单）。
 const require = createRequire(
   new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('neobot-check-contrast');
 const PORT = 8841
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }

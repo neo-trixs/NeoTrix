@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn breaker_trips_on_third_consecutive_rejection() {
-        // ★ dscode M2 原语义：连 3 拒跳闸（变异探针：阈值 3→4 即红）。
+        // dscode M2 原语义：连 3 拒跳闸（变异探针：阈值 3→4 即红）。
         let mut b = NtBreaker::new();
         assert!(!b.observe(true));
         assert!(!b.observe(true));
@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn breaker_resets_on_any_approval() {
-        // ★ 任一批准清零（删清零即红；沉默不喂由调用方保证，另见 drive 测）。
+        // 任一批准清零（删清零即红；沉默不喂由调用方保证，另见 drive 测）。
         let mut b = NtBreaker::new();
         assert!(!b.observe(true));
         assert!(!b.observe(true));
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn breaker_resume_keeps_streak() {
-        // ★ park 续跑带走连击（置零即防挂起洗连击失效，drive 测锁端到端）。
+        // park 续跑带走连击（置零即防挂起洗连击失效，drive 测锁端到端）。
         let b = NtBreaker::resume(2);
         assert_eq!(b.streak(), 2);
         let mut b = b;
@@ -109,7 +109,7 @@ mod tests {
 
     #[test]
     fn budget_split_caps_and_defers() {
-        // ★ M6 原数 20：超限截断＋顺延（改 20→21 即红）。
+        // M6 原数 20：超限截断＋顺延（改 20→21 即红）。
         assert_eq!(split_demands_for_round(0), (0, 0));
         assert_eq!(split_demands_for_round(20), (20, 0));
         assert_eq!(split_demands_for_round(21), (20, 1));

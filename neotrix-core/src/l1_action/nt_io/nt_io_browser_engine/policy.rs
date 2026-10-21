@@ -66,7 +66,7 @@ fn ssrf_refused_octets(o: [u8; 4]) -> bool {
 }
 
 /// inet_aton 风格解析：`2130706433` / `0x7f000001` / `127.1` / `0x7f.0.0.1`。
-/// ⚠️ 前导 0 按十进制而非八进制解释（Chrome 用八进制）⇒ 可能**过度拒绝**
+/// 前导 0 按十进制而非八进制解释（Chrome 用八进制）⇒ 可能**过度拒绝**
 /// 少数公网写法（安全方向，接受）。
 fn inet_aton_octets(parts: &[&str]) -> Option<[u8; 4]> {
     if parts.is_empty() || parts.len() > 4 {

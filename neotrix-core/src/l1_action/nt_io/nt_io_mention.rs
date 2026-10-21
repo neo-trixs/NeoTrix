@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn test_mention_resolves_tilde_path() {
-        // ⚠️ 2026-10-05 修并发竞态（本测试曾随机失败，CI 红）。
+        // 2026-10-05 修并发竞态（本测试曾随机失败，CI 红）。
         //
         // 症状：全量 `cargo test --lib` 时 `results.len()` 得 0；单跑则 ok。
         // 根因：`shellexpand::tilde`（`resolve_path:147`）展开的是**进程真实
@@ -344,8 +344,8 @@ mod tests {
         // 测试二进制可多实例并行 ⇒ 实例 A 的清理 `remove_file` 会删掉实例 B
         // 刚写的同一路径 ⇒ B 解析时文件已不存在 ⇒ `results.len() == 0`。
         //
-        // ⛔ 不能改生产实现去迁就测试：那会动 `resolve_path` 的真实语义。
-        // ✅ 修法：文件名带上本进程唯一 id（pid + 测试计数器），消除跨实例碰撞。
+        // 不能改生产实现去迁就测试：那会动 `resolve_path` 的真实语义。
+        // 修法：文件名带上本进程唯一 id（pid + 测试计数器），消除跨实例碰撞。
         // `cwd` 传 `test_dir()`：该参数对 `~` 分支无影响（`~` 走 HOME 分支），
         // 但避免测试依赖调用方目录。
         let uniq = format!(

@@ -3,7 +3,7 @@
 //! 本文件只放**不碰内环签名**就能验证的纯逻辑；内环接线（steer 轮询、
 //! deadline  enforcement、report 返工、facts 落点）是单独一项
 //! 「turn-loop 接线」，等冷文件窗口做 ——
-//! ⛔ 纯部件先行不是死代码：每个都有单测真消费者 + 接线票据见各节 `WIRE:`。
+//! 纯部件先行不是死代码：每个都有单测真消费者 + 接线票据见各节 `WIRE:`。
 //!
 //! ## 三件
 //!
@@ -198,7 +198,7 @@ pub fn spawn_deadline_cancel(
 }
 
 /// 同步闭包限时执行（H-E 纯部件）：超时返回 `Err`，闭包跑完返回 `Ok`。
-/// ⛔ 超时**不杀**闭包线程（Rust 杀不了安全线程）—— 调用方必须把
+/// 超时**不杀**闭包线程（Rust 杀不了安全线程）—— 调用方必须把
 /// 超时转成取消（StopToken），否则“超时了但活还在干”是双花。
 /// 实现：worker 线程 + 主线程 `recv_timeout`；worker 结果经 channel 回传。
 pub fn run_with_deadline<T, F>(limit: Duration, task: F) -> Result<T, DeadlineExceeded>

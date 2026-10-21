@@ -81,7 +81,7 @@ impl BM25Index {
 
             for (doc_id, info) in &self.docs {
                 let tf = info.term_freqs.get(token).copied().unwrap_or(0) as f64;
-                // ⛔ 真正的缺陷：原先对**每个**文档都 `entry().or_insert(0.0)`，
+                // 真正的缺陷：原先对**每个**文档都 `entry().or_insert(0.0)`，
                 // 于是**不含该查询词**（tf=0）的文档也会留下一条 0 分记录。
                 // 词级过滤（上面 `df == 0.0 → continue`）挡不住这种情况：
                 // 只要 df>0，所有文档都会被建条目 ⇒ `search("rust", 3)` 把
@@ -104,7 +104,7 @@ impl BM25Index {
             .map(|(id, score)| ScoredDoc { id, score })
             .collect();
 
-        // ⚠️ 原先只有 `b.score.partial_cmp(&a.score)`，**同分时顺序未定义**
+        // 原先只有 `b.score.partial_cmp(&a.score)`，**同分时顺序未定义**
         // ⇒ 结果由 `HashMap` 迭代顺序决定，**不可复现**。
         // 实测证据：查询 "rust" 时 doc1("rust programming language") 与
         // doc3("rust performance optimization") 的 BM25 分数

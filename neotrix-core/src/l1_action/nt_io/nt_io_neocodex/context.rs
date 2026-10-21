@@ -10,7 +10,7 @@ use crate::l1_action::nt_io::nt_io_provider::context_budget::estimate_tokens;
 /// counted 态优先（tiktoken cl100k_base，词表编译期嵌入、进程级 `OnceLock` 单例），
 /// 构建不可用才回退 CJK 感知估算（`estimate_tokens` 口径）。
 ///
-/// ⚠️ 2026-10-19 勘误：旧文档宣称"tiktoken 精确计数优先 + BPE OnceLock"，
+/// 2026-10-19 勘误：旧文档宣称"tiktoken 精确计数优先 + BPE OnceLock"，
 /// 但实现一直只是 `estimate_tokens` 穿透（tiktoken-rs 为在树死依赖）——
 /// T4 接线后（2026-10-19）本文档所述语义才成真。
 pub fn count_tokens(text: &str) -> usize {
@@ -20,7 +20,7 @@ pub fn count_tokens(text: &str) -> usize {
 /// 按 token 预算截断字符串 (Layer-3 microcompact 口径)。
 /// 用 `estimate_tokens`（**estimated 口径**）二分查找最大字符前缀，不再用
 /// `chars().take(200)` 字符口径。
-/// ⚠️ T4 (2026-10-19)：截断口径 = estimated；截断后记账由调用方以 counted 态重算
+/// T4 (2026-10-19)：截断口径 = estimated；截断后记账由调用方以 counted 态重算
 /// （二叉搜索若改用 counted 每次迭代一次 BPE 编码，成本过高；两态微差见 `count_tokens`）。
 /// 字符边界安全 (按 char 迭代, 不会切坏 UTF-8 / CJK)。
 fn truncate_to_token_budget(text: &str, budget: usize) -> String {

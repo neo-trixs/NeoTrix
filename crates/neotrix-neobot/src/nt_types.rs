@@ -109,7 +109,7 @@ impl TaskStatus {
             "done" => Some(Self::Done),
             "failed" => Some(Self::Failed),
             "cancelled" => Some(Self::Cancelled),
-            // ⛔⛔ 这一支**必须**与 `as_str` 同批加。只改 `as_str` 会**编译通过、
+            // 这一支**必须**与 `as_str` 同批加。只改 `as_str` 会**编译通过、
             //    测试也可能过**（现有测试库里没有 outcome_unknown 行），
             //    然后在生产上让新状态的任务：
             //    · `get_task`（nt_store_routines.rs:245）直接返 `Err`
@@ -240,7 +240,7 @@ pub enum ToolName {
     ///
     /// 那个函数按**标签**解析（`hybrid_retrieval` 等路由标签），本工具按
     /// **条目 id** 调用。前者服务于「经验路由到能力网络」，后者服务于
-    /// 「模型直接使用一个能力」。⛔ 两者都不**执行**能力本体 ——
+    /// 「模型直接使用一个能力」。两者都不**执行**能力本体 ——
     /// 能力本体的执行入口在各自的 executor（trade 域等），
     /// 本工具走的是那条链（见 `execute_capability_invoke`）。
     CapabilityInvoke,
@@ -363,8 +363,8 @@ impl ToolName {
             Self::QwenVisualize => "visualize_file",
             Self::QwenSaveView => "write_view_file",
             Self::PdfGroundText => "locate_text_in_pdf",
-            // 能力市场调用：intent 是"invoke_capability"（★ 不是 read/write），
-            // ★ 因为它**执行的是能力本体**，★ 具体副作用由该能力自己决定。
+            // 能力市场调用：intent 是"invoke_capability"（不是 read/write），
+            // 因为它**执行的是能力本体**，具体副作用由该能力自己决定。
             Self::CapabilityInvoke => "invoke_capability",
             // DSH 面与本地文件同效果类（政策/审计按“改变了什么”归类）。
             Self::DshFileRead => "read_file",

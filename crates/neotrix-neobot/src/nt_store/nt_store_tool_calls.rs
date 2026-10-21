@@ -19,7 +19,7 @@
 //! ② 基数不同（一次 assistant 消息带**若干**调用），一行一消息装不下；
 //! ③ 调用有自己的字段（工具名、跳数），`messages` 补一列给不出。
 //!
-//! # ⛔ `call_id` 不唯一 —— 所以有代理键
+//! # `call_id` 不唯一 —— 所以有代理键
 //!
 //! 本表的行**键**是自增的 `seq`，`call_id` 上只有**非唯一**索引。实测两个
 //! 生产 id 源都会让同一个 id 反复出现：
@@ -55,7 +55,7 @@ use crate::nt_types::ToolCall;
 
 /// `tool_calls` 一行（读口返回）。
 ///
-/// ⛔ **`call_id` 是 `String` 而非 `Option<String>`，且本表无 `NULL` 行。**
+/// **`call_id` 是 `String` 而非 `Option<String>`，且本表无 `NULL` 行。**
 /// 这与 `steps.tool_call_id` 的可空语义**故意相反**，别照抄那边的读口：
 /// * `steps.tool_call_id` 可空，因为那张表**有存量行**，`NULL` = 「本列存在之前
 ///   写的旧行」，是合法且必须保留的历史状态；
@@ -63,7 +63,7 @@ use crate::nt_types::ToolCall;
 ///   空白键在写口就被拒（见 [`NeobotStore::record_tool_calls`]），
 ///   因为空白键会与其它空白键互相配平（`CODE_BLANK_JOIN_KEY` 判其为畸形产物）。
 ///
-/// ⚠️ 而「有值」**不等于**「唯一」：同一 `call_id` 出现多行是**正常可记**的
+/// 而「有值」**不等于**「唯一」：同一 `call_id` 出现多行是**正常可记**的
 /// 现象（见模块头），判定方要自己数行数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolCallRow {
@@ -75,7 +75,7 @@ pub struct ToolCallRow {
     pub n: i64,
     /// 配平键。与 `steps.tool_call_id` 取值同一形态。
     ///
-    /// ⛔ **不保证唯一**：重复是允许记下的**发现**，不是要拦的错。
+    /// **不保证唯一**：重复是允许记下的**发现**，不是要拦的错。
     pub call_id: String,
     /// 工具名（`ToolCall::name.as_str()`）。
     pub tool: String,
@@ -97,7 +97,7 @@ impl NeobotStore {
     ///
     /// ## 拒绝什么
     ///
-    /// ⛔ **`call_id` 为空白（`trim().is_empty()`）即拒**：空白键配不上任何东西，
+    /// **`call_id` 为空白（`trim().is_empty()`）即拒**：空白键配不上任何东西，
     ///   且两行空白键会互相「配平」⇒ 造出假配平。与 `steps` 侧不同，
     ///   这里**没有** `Some("")` 的合法用法（本表无存量行），故直接拒而不是存下来。
     ///
@@ -195,7 +195,7 @@ impl NeobotStore {
     /// 某任务内**重复**的配平键（`call_id` → 出现次数，**只含 ≥2 次的**）。
     ///
     /// 这是「重复键」这一类发现的直读口：让判定方不必把全集拉回自己内存里数。
-    /// ⛔ 只查 `steps` 侧之外的本表 —— `steps` 侧的重复由判定方按**方向**分别数
+    /// 只查 `steps` 侧之外的本表 —— `steps` 侧的重复由判定方按**方向**分别数
     /// （`nt_core_artifact_verdict.rs:696-699` 记录了为什么：同一键本就出现两次，
     /// 一次 Call 一次 Result，共用一个计数桶会把**每一对正常配平**都误判成重复）。
     pub fn duplicate_call_keys(&self, task_id: &str) -> Result<Vec<(String, i64)>, NtBotError> {
@@ -215,7 +215,7 @@ impl NeobotStore {
 
 /// 按列序读一行（`seq, task_id, n, call_id, tool, convo_id, created_at`）。
 ///
-/// ⛔⛔ 取列**按位置**，故 SELECT 列表与此处 `r.get` 的序号必须同进同出 ——
+/// 取列**按位置**，故 SELECT 列表与此处 `r.get` 的序号必须同进同出 ——
 /// 往表尾追加列是安全的（`get` 取不到不存在的序号就不该用），
 /// 往中间插列会让读口**静默错位**（`mod.rs` `pending_deliveries` 那条事故同款）。
 /// `convo_id` 用 `r.get::<_, Option<String>>` ⇒ **SQL `NULL` 读成 `None`、
@@ -274,7 +274,7 @@ mod tests {
         assert!(store.list_tool_calls("nope").expect("list").is_empty());
     }
 
-    /// ⛔ `NULL` 与空串**必须可区分**：`None` = 不知道归属（`run_loop` 的常态），
+    /// `NULL` 与空串**必须可区分**：`None` = 不知道归属（`run_loop` 的常态），
     /// `Some("")` = 有一个（已知为空串的）会话。折成同一个值就是撒谎。
     #[test]
     fn null_convo_id_is_distinguishable_from_empty_string() {
@@ -390,7 +390,7 @@ mod tests {
         );
     }
 
-    /// ⛔ 空白 `call_id` 拒收：它会与别的空白键互相配平 ⇒ 假配平。
+    /// 空白 `call_id` 拒收：它会与别的空白键互相配平 ⇒ 假配平。
     #[test]
     fn blank_call_id_is_refused() {
         let store = NeobotStore::open(":memory:").expect("open memory db");
@@ -484,7 +484,7 @@ mod tests {
     /// **存量库迁移**：没有 `tool_calls` 表的旧库必须能开，且**旧
     /// `steps`/`messages` 行全部存活**。
     ///
-    /// ⛔ 直接用 `rusqlite` 手搓旧 schema，不用 `NeobotStore::open` ——
+    /// 直接用 `rusqlite` 手搓旧 schema，不用 `NeobotStore::open` ——
     ///    后者会自己建表，那样就测不到「表缺失时能否迁移」了。
     #[test]
     fn legacy_db_without_table_migrates_and_keeps_rows() {

@@ -39,8 +39,8 @@ import { neobotDistFresh } from './nt_dist_freshness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = join(ROOT, "apps/neobot-desktop/neobot-ui/dist");
-// ⭐⭐ 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
-//    ⛔ 不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
+// 2026-10-07 P0-1：产物新鲜度断言（公用件，17 道读 dist 的门统一走这条）。
+//    不新鲜就在**开浏览器之前**退出 —— 否则白等几十秒再失败。
 neobotDistFresh('nt_check_interact');
 const W = 1280, H = 820;
 const PORT = 9342;
@@ -222,18 +222,18 @@ const server = createServer((req, res) => {
 });
 
 /**
- * 等 CDP 端点就绪 —— ⛔ **轮询**，不是固定 sleep。
+ * 等 CDP 端点就绪 —— **轮询**，不是固定 sleep。
  *
  * # 为什么必须轮询（实测，非推理）
  *
- * ⛔ 改前是 `await new Promise(r => setTimeout(r, 1500))` 然后直接连。
+ * 改前是 `await new Promise(r => setTimeout(r, 1500))` 然后直接连。
  * ⓘ 实测：Chrome **冷启动**时 1500ms 不够 ⇒ `connect ECONNREFUSED` ⇒
  *   门报「环境问题」红。热态复跑则绿 ⇒ 表现为**间歇性**失败。
- * ⓘ 而 GitHub Actions 的 runner **每次都是冷的** ⇒ ⛔ 固定 sleep 在 CI 上
+ * ⓘ 而 GitHub Actions 的 runner **每次都是冷的** ⇒ 固定 sleep 在 CI 上
  *   近乎必然踩中 ⇒ 门红 ⇒ **跳过后续步骤** ⇒ 正是本轮刚修的那个老问题复发。
  *
- * ✅ 这里改成「连不上就重试，直到超时」，并把**超时**做成硬失败
- *   （⛔ 不把「跑不出结果」当「没问题」）。
+ * 这里改成「连不上就重试，直到超时」，并把**超时**做成硬失败
+ *   （不把「跑不出结果」当「没问题」）。
  */
 async function waitForCdp(port, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -294,7 +294,7 @@ const bad = [];
 
 async function evaluate(send, expression) {
   const out = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  // ⭐ 2026-10-09：异常信息**只取 text** 时，CDP 给的一律是 "Uncaught"
+  // 2026-10-09：异常信息**只取 text** 时，CDP 给的一律是 "Uncaught"
   //   ⇒ 报错等于没报（本轮据此查了好几轮）。⇒ 补上真正的
   //   `exception.description`（含 message + stack 首行）。
   if (out.exceptionDetails) {
@@ -306,7 +306,7 @@ async function evaluate(send, expression) {
   return out.result.value;
 }
 
-// ⛔ 注入前必须验桩语法：addScriptToEvaluateOnNewDocument 对语法错
+// 注入前必须验桩语法：addScriptToEvaluateOnNewDocument 对语法错
 // 静默丢弃（页面空白、无调用、无报错）， symptoms 与「应用没启动」
 // 一模一样 —— 本轮为此烧掉四轮 debug。node 侧 new Function 有语法错
 // 直接抛，比进浏览器猜快一个数量级。
@@ -324,7 +324,7 @@ async function waitFor(send, expression, timeoutMs, label) {
     const v = await evaluate(send, expression);
     if (v) return v;
     if (Date.now() - t0 > timeoutMs) {
-      // ⛔ 超时必须带现场：光说"等不到"等于盲查，上次为此多花一轮 debug 脚本。
+      // 超时必须带现场：光说"等不到"等于盲查，上次为此多花一轮 debug 脚本。
       const diag = await evaluate(send, `(() => ({
         errors: window.__ERRORS__ || [],
         calls: [...new Set(window.__CALLS__ || [])],
@@ -350,7 +350,7 @@ try {
     "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
   child.on("error", () => {});
-  // ⭐ 2026-10-07：固定 1500ms sleep 改为**轮询就绪**（见 waitForCdp 的理由）。
+  // 2026-10-07：固定 1500ms sleep 改为**轮询就绪**（见 waitForCdp 的理由）。
   const targets = await waitForCdp(9335);
   const page = targets.find((t) => t.type === "page") || targets[0];
   const { ws, send } = await connect(page.webSocketDebuggerUrl);
@@ -393,11 +393,11 @@ try {
       return { bubbles: msgs.length, args: window.__SEND_ARGS__ };
     })()`, 8000, "bot 回复富文本气泡");
     console.log(`  发送链：气泡 ${sent.bubbles} 个 · 后端收到 convoId=${sent.args && sent.args.convoId} text=${sent.args && sent.args.text}`);
-    // 2026-10-07 修：⛔ 本断言此前要求 **convo_id**（snake_case），是**反的**。
+    // 2026-10-07 修：本断言此前要求 **convo_id**（snake_case），是**反的**。
     //   Tauri 从 IPC body 取的是 **camelCase** 键（宏把形参名转成 camelCase），
     //   而 Option 形参在键名不匹配时**静默变 None**（不报错）⇒ 那正是
     //   STATUS §4 教训 28 记的 P0：「界面正常显示回复、但一条都没落库」。
-    //   ⛔⛔ 后果的方向性很要命：门若这样长期红着，人会去「修」**正确的前端代码**
+    //   后果的方向性很要命：门若这样长期红着，人会去「修」**正确的前端代码**
     //     去迁就错的门 —— 把 P0 装回产品。真实 IPC 往返那道
     //     `tests/ipc_roundtrip.rs`（2026-10-02 起）才是这条的正解，
     //     本门只做「生产包里真的发出去了没有」的补充。
@@ -406,7 +406,7 @@ try {
     }
 
     // 切会话 → 历史必须换到 c2。
-    // ⛔ 按标题文本点，不按 `aside button[n]` 下标：侧栏顶部现在有搜索框与「+」，
+    // 按标题文本点，不按 `aside button[n]` 下标：侧栏顶部现在有搜索框与「+」，
     //    下标整体位移 —— 按下标点的可能是「+」或搜索区，门却照样可能绿。
     //    （这正是上一轮写进 STATUS 教训 28 的那件事，本轮自己又踩了一次。）
     await evaluate(send, `(() => {
@@ -438,7 +438,7 @@ try {
     await import("node:fs").then((fs) => fs.writeFileSync("/tmp/nb-main.png", Buffer.from(shot.data, "base64")));
     console.log("  主页截图 → /tmp/nb-main.png");
     // ── 记忆面板：展开 → 记一条 → 撤一版 ──
-    // ⛔ 侧栏按钮顺序：记忆按钮是**最后一个**（`aside button` 的末位），
+    // 侧栏按钮顺序：记忆按钮是**最后一个**（`aside button` 的末位），
     //    不是索引 0/1。用「按文本找」而非按下标 —— 追加面板后下标全漂，
     //    门会改成一个「点错按钮也绿」的假绿。
     await evaluate(send, `(() => {
@@ -487,7 +487,7 @@ try {
     console.log(`  记忆撤销：调用 ${memUndo.n} 次`);
 
     // ── 新建对话：展开 → 填标题/成员 → 建 ──
-    // ⛔ 这条必须在门里跑：这些调用只存在于默认收起的表单里，
+    // 这条必须在门里跑：这些调用只存在于默认收起的表单里，
     //    「没跑过」与「跑通了」在门眼里长得一模一样。
     await evaluate(send, `(() => {
       const b = [...document.querySelectorAll('[data-testid="neobot-root"] aside button')]

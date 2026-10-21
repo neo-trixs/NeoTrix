@@ -18,6 +18,6 @@ pub mod gate;
 // decision_engine` 一并移除 —— 该 crate 已归档至
 // ~/Downloads/Neo/neotrix-archive/crates/neotrix-decision-engine/。
 // 移除前实测：全仓 0 处启用该 feature，此 re-export 别名从未被解引用
-// （`OWNERSHIP.md:59` 与 `DIR-AUDIT-2026-09-27.md:221` 均已标 ⛔ 死）。
+// （`OWNERSHIP.md:59` 与 `DIR-AUDIT-2026-09-27.md:221` 均已标 死）。
 // 其中唯一有价值的确定性采样器（NtSampler）已萃取至
 // `neotrix-core/src/l0_substrate/nt_sampler.rs`。

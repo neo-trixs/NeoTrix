@@ -5,7 +5,7 @@
 //! 进程退出码。**不在 L0 放 CLI** —— L0 是所有层共用的地基，让它依赖 clap /
 //! 进程语义会把地基绑死在最上层。
 //!
-//! ⛔ 契约：只读文件、不 mmap、不执行目标、不调用任何外部反汇编器。
+//! 契约：只读文件、不 mmap、不执行目标、不调用任何外部反汇编器。
 //! 报告里的地址一律是**链接期虚拟地址**，不是运行时地址（本解析器不做重定位）。
 //!
 //! 来源与许可见 `docs/architecture/ABSORPTION-rea-elf-2026-10-10.md`。
@@ -15,7 +15,7 @@ use neotrix::l0_substrate::nt_elf_layout::{self, ElfError, ElfLayout, ElfParseLi
 
 /// 文本模式下每个表最多打印多少行。
 ///
-/// ⛔ 触顶时**必须显式声明**还剩多少行（与解析器自身的「绝不静默截断」同一条纪律）：
+/// 触顶时**必须显式声明**还剩多少行（与解析器自身的「绝不静默截断」同一条纪律）：
 /// 静默截断会让一份只列了 200 节的清单看起来像「该二进制只有 200 节」。
 const TEXT_ROW_CAP: usize = 200;
 
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn truncate_cell_cuts_on_char_boundaries_not_bytes() {
-        // ⛔ 按字节切会 panic 在多字节字符中间；本函数按字符切。
+        // 按字节切会 panic 在多字节字符中间；本函数按字符切。
         assert_eq!(truncate_cell("你好世界", 3), "你好…");
         assert_eq!(truncate_cell("short", 10), "short");
         assert_eq!(truncate_cell("abcdef", 6), "abcdef");

@@ -191,7 +191,7 @@ async fn handle_command_headless(
             bridge.evaluate_cognitive_health();
             let state = bridge.silicon.current_state();
 
-            // ⚠️ 2026-10-02 迁移到 nt_term_viz::panel（本会话第二批面板）。
+            // 2026-10-02 迁移到 nt_term_viz::panel（本会话第二批面板）。
             //
             // 原实现 20 行全部手写边框 + 手数空格，缺陷有三层：
             // ① **emoji 宽度**：`🧠 📦 🔧 ⚡` 实测均占 **2 列**
@@ -231,14 +231,14 @@ async fn handle_command_headless(
                 bridge.archive.snapshots.len()
             ));
             rows.push(format!("{}  {}", "🔧 Repairs:", bridge.self_repair_count));
-            // ⚠️ ③ 修复：`status_summary()` 可能多行，逐行拆开各自成行，
+            // ③ 修复：`status_summary()` 可能多行，逐行拆开各自成行，
             //    否则原代码的 `│ {} │` 只会框住第一行。
             for line in bridge.status_summary().lines() {
                 rows.push(line.to_string());
             }
 
             let content_w = rows.iter().map(|l| display_width(l)).max().unwrap_or(0);
-            // ⛔ 刻意**不加** ANSI 染色：原面板本就是纯文本，
+            // 刻意**不加** ANSI 染色：原面板本就是纯文本，
             //    迁移只改对齐，不改行为（染色属超范围变更）。
             println!("{}", panel_top("SiliconSelf Status", content_w));
             for r in &rows {

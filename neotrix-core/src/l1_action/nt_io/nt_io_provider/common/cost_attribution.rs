@@ -213,7 +213,7 @@ impl Attribution {
 /// 前 `cached` 个 token 是 cache-read，接着 `rewrote` 个是 cache-write，其余是 fresh。
 /// 这是**前缀扫描**而非逐块打标 —— cost-xray 的做法。
 ///
-/// ⚠️ 该前提对 Anthropic 的显式 `cache_control` 成立；对 OpenAI 的自动前缀缓存，
+/// 该前提对 Anthropic 的显式 `cache_control` 成立；对 OpenAI 的自动前缀缓存，
 /// 边界由 provider 选定、必须推断。`ProviderUsage` 把 `cached`/`rewrote` 作为
 /// **输入**而非推导，正是为了让调用方在不确定时显式传入真实值。
 pub fn cut_at_cache_boundary(blocks: &[ContentBlock], usage: &ProviderUsage) -> Vec<PricedBlock> {

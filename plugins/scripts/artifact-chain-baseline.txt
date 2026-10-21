@@ -1,6 +1,6 @@
 # 变更工件链棘轮基线 — 每行一件 (path|条数) 形式为 'path'。
 # 生成于 2026-10-06。既有工件早于本约定，不追溯。
-# ⛔ 绝不要为了让门变绿而删条目（那等于让违规永久合法化）。
+# 绝不要为了让门变绿而删条目（那等于让违规永久合法化）。
 docs/plans/2026-09-20-agent-guardrail-architecture.md
 docs/plans/2026-09-20-bend-absorption-analysis.md
 docs/plans/2026-09-20-decision-engine-gap-analysis.md

@@ -170,7 +170,7 @@ impl RoutingEngine {
     /// 塑形请求沿用与 `run_turn_with_history` **完全相同**的 failover/计量顺序 ——
     /// 两套顺序若分叉，同一次故障会记到不同成员身上，账本就不可信了。
     ///
-    /// ⛔ 这条路径是**真机验证逼出来的**：路由组把引擎包进 `RoutingEngine`，
+    /// 这条路径是**真机验证逼出来的**：路由组把引擎包进 `RoutingEngine`，
     ///   trait 新方法默认落到「不支持」，于是带 `tools` 的请求一律 400
     ///   `caller_tools_unsupported`，而组里明明是支持 tools 的 `HttpEngine`。
     ///   单测直接构造 `HttpEngine` 时看不见这层包装。
@@ -225,9 +225,9 @@ impl EngineAdapter for RoutingEngine {
             .unwrap_or(false)
     }
 
-    /// ⭐ 与 `vision_capable` 同一判据：仅当**首选成员**支持调用方 tools 时才宣称。
+    /// 与 `vision_capable` 同一判据：仅当**首选成员**支持调用方 tools 时才宣称。
     ///
-    /// ⛔ 不下沉的后果是真机可见的：带 `tools` 的请求被网关 400 掉，
+    /// 不下沉的后果是真机可见的：带 `tools` 的请求被网关 400 掉，
     ///    而组里装的就是支持 tools 的 `HttpEngine` —— 用户只会看到「nth 不支持工具」。
     fn honors_caller_tools(&self) -> bool {
         self.members
@@ -246,7 +246,7 @@ impl EngineAdapter for RoutingEngine {
         self.run_turn_with_history_shaped_inner(prompt, history, shape)
     }
 
-    /// ⛔ 路由组**不**支持塑形流式：failover 判定依赖「一次调用整体成败」，而流式
+    /// 路由组**不**支持塑形流式：failover 判定依赖「一次调用整体成败」，而流式
     ///    一旦开始就已对调用方吐出增量，中途换成员会产出拼接错乱的输出。
     ///    与其半支持（下游以为在流式、实则拿不到），不如显式报不支持。
     fn run_turn_stream_shaped(
@@ -256,11 +256,11 @@ impl EngineAdapter for RoutingEngine {
         shape: &crate::nt_engine::CallerShape,
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<EngineTurn, NtBotError> {
-        // ⭐ 与 `run_turn_stream` **逐字同构**：只有「还没吐出任何增量」时才可换成员，
+        // 与 `run_turn_stream` **逐字同构**：只有「还没吐出任何增量」时才可换成员，
         //   一旦吐过就锁定该成员（换过去会把两段内容拼在一起，输出错乱且无法回退）。
         //
-        // ⚠️ 我先前把本方法写成「一律拒绝」，理由是「failover 依赖整次成败」——
-        //    ⛔ 那个理由是错的：`run_turn_stream` 早就有 `produced` 标志解决了这个问题。
+        // 我先前把本方法写成「一律拒绝」，理由是「failover 依赖整次成败」——
+        //    那个理由是错的：`run_turn_stream` 早就有 `produced` 标志解决了这个问题。
         //    而「一律拒绝」是**真会打断使用**的：DSH/pi-ai 默认就发 `stream: true`，
         //    模型挂在路由组上时对话会直接报错。
         let mut last = None;
@@ -968,7 +968,7 @@ mod tests {
         );
     }
 
-    /// ⭐ 真机回归（2026-10-12）：路由组**必须**把塑形下沉给成员。
+    /// 真机回归（2026-10-12）：路由组**必须**把塑形下沉给成员。
     ///
     /// 这条断言是**真机跑出来的**：网关上带 `tools` 的请求被 400 掉，
     /// 而组里装的就是支持 tools 的引擎 —— 因为 `RoutingEngine` 没实现
@@ -1007,7 +1007,7 @@ mod tests {
         assert_eq!(turn.assistant_text, "shaped:Q|tools=1|system=DSH_SYS");
     }
 
-    /// ⭐ 塑形流式必须**能用**——DSH/pi-ai 默认就发 `stream: true`，
+    /// 塑形流式必须**能用**——DSH/pi-ai 默认就发 `stream: true`，
     /// 若这里一律拒绝，模型挂在路由组上时 DSH 的对话会直接报错。
     /// （我先前正是这么写的，理由还是错的；真机接线时才暴露出来。）
     #[test]
@@ -1036,7 +1036,7 @@ mod tests {
         );
     }
 
-    /// ⛔ 已吐过增量就**不得** failover —— 否则两段内容会被拼在一起，输出错乱。
+    /// 已吐过增量就**不得** failover —— 否则两段内容会被拼在一起，输出错乱。
     #[test]
     fn 路由组在吐过增量后不failover() {
         let e = RoutingEngine::new(
@@ -1059,7 +1059,7 @@ mod tests {
         assert!(!err.to_string().is_empty(), "必须带错误说明");
     }
 
-    /// ⛔ 反过来：**还没吐过**增量时仍可 failover（与 `run_turn_stream` 同规则）。
+    /// 反过来：**还没吐过**增量时仍可 failover（与 `run_turn_stream` 同规则）。
     #[test]
     fn 路由组在未吐增量时可failover() {
         let e = RoutingEngine::new(
