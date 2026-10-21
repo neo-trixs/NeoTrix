@@ -1704,3 +1704,27 @@ check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 
 必须先判「被挡的是谁」再判「我的门坏了没有」——门返回 rc=2 是**正确**行为
 （判据拒绝在依赖编不过时给绿），不是门失灵。
 ⇒ 权威口径仍取**干净检出 @HEAD**（CI 口径），见 §26.10 的元门结果与本节末记。
+
+### 26.12 收尾复验（干净检出 @HEAD ＝ CI 口径）
+
+| 判据 | 结果 |
+|---|---|
+| `check-clippy-baseline.sh --strict`（13 crate 作用域） | **rc=0**（`SUMMARY crates=13 new=0 fixed=0`） |
+| `nt_clippy_baseline.py --selftest` | rc=0（**17 态**） |
+| `nt_capability_duplication.py --selftest` | rc=0（**25 态**）；真仓 rc=1（真缺陷） |
+| `nt_test_registration_check.py --selftest` | rc=0（**10 态**）；真仓 rc=0（3025 文件／18626 属性） |
+| `nt_neocode_readout.py --selftest` | rc=0（**11 态**）；真仓 rc=1（3 项漂移全来自他窗 WIP） |
+| `nt_molt.py --check` | OK（**87 条**在账，无重复 id） |
+| `nt_lock_audit.py` | rc=0（可疑 0 处） |
+| `nt_ci_wiring.py` | rc=1 ＝ **既存**（改动前同样红；缺陷在「Reflex-mechanism gate 设了 continue-on-error」⇒ 失败不红，非本窗引入） |
+| `check-ci-refs.sh --strict` | rc=0（12 workflow、bad refs 0）⇒ 我新接的门不是幻影门 |
+| 装饰符号 | 本窗文件不在 `nt-no-star-noise.sh` 的 FAIL 名单 |
+
+**Windows 腿的前置核对**：读数门靠「行数」判定，而 Windows runner 上 git 默认 CRLF 转换 ⇒
+若按字节数算行会漂 ⇒ 实测该门用 `path.read_text().splitlines()`（Python 通用换行 ⇒ CRLF 与 LF
+同行数）⇒ **CRLF 安全** ⇒ Windows 腿不会假红。
+
+⇒ ⇒ 本窗结论：**16 个 workspace crate 里 15 个进了 CI 的 `-D warnings` 硬腿**（余
+`nt-core-capability-tree`，36 条存量受阻于他窗在飞改动）；**clippy 棘轮门作用域 13 个 crate、
+存量 0、干净检出 rc=0**；**四道新门中两道已接 CI ＋ 两道有明确不接理由与条件触发点**；
+**门审计 F2–F9 共 8 条缺陷全部落地**（F1/F10 见表内状态）。
