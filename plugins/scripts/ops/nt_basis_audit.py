@@ -34,9 +34,20 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
    op、运行时悄悄忽略」——新增动词必须**同时**改 Rust 执行器与本门。
    本门会**回读 Rust 源文件的 `PURE_OPS`/`FIELD_CMP_OPS` 常量**做逐字交叉核对
    （解析不出来即判红 ⇒ 闭集漂移不会被静默放过）。
-7. **provides 去重**：同一 `provides` 不得被两个 cell 声明（无区分证据的重复）；
-   纯 recipe 的 `provides` 必须**由 pipeline 动词集合唯一决定**（端口 = 契约，
-   契约错配 = 调用方拿到错误形状的结果）。
+7. **切片声明 `implements`**（2026-10-21 新增）：形状固定为
+   `{contract, slice}` 两段且都非空、不得有未知键（少一段 = 声明半截 ⇒ 判红）。
+   ⛔ 本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
+   `config/capability-square.json`（由幻方台账 + `nt_square_audit.py` 判）；
+   在这里抄一份名单 = 两处必然漂移（运行期同口径：只管形状，不管归属）。
+8. **契约切片恰好被认领一次**（2026-10-21 口径变更，见下）：
+   同**契约切片** `(contract, slice)` 被两条清单同时认领 ⇒ 判红
+   （ADR §4.2 不变量 11：每个切片恰好出现一次，重复认领 = 谎报覆盖度）。
+9. **实例端口可共享**（2026-10-21 口径变更）：**同一 `provides` 不再判红**
+   （ADR §4.8 裁决一：实例端口是「实现属性」，**多个实现可共享同一实例端口
+   ⇒ 身份靠 recipe id，不靠端口**）。旧判据假定 `provides` = 契约端口，
+   已被 2026-10-21 裁决（两套命名空间分离）取代 ⇒ 判红点从「端口重复」
+   移到「同一切片被重复认领」（第 8 条）。共享实例如实报进
+   `cells.shared_ports`（不藏）。
 
 **不做的**：不实现完整 term 类型检查器（P2，soundness 必须在核）；
 不执行 cell 的 `selftest`（执行证明由 Rust 单测
@@ -53,11 +64,13 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 
 `--selftest` 不依赖工作树：在 `tempfile.TemporaryDirectory()` 内注入
 重复 primitive / 未知 law / 未知 kind / evidence 缺失 / H_basis 增 /
-baseline 换元 / recipe 悬空 ref / 缺 license / provides 重复 /
+baseline 换元 / recipe 悬空 ref / 缺 license / 契约切片重复认领 /
+implements 形状四类（空串 / 缺段 / 未知键 / 非 object）/
 H_cache 超限 / primitive_kind 未知 / `p.pure.kernel` 缺 pipeline /
 未知 pipeline op / 未知 op 参数 / 未知比较符 / 比较值缺失 / 比较值类型错 /
-`exists` 带 value / 端口与动词不一致 / 纯 recipe 声明 requires /
-纯 recipe 用 evict≠lru，共 22 类必须判红；活夹具必须判绿。
+`exists` 带 value / 长度阈值非负整数三类（负数 / 小数 / 缺 value）/
+端口与动词不一致 / 纯 recipe 声明 requires / 纯 recipe 用 evict≠lru，
+共 30 类必须判红；活夹具必须判绿（含**实例端口共享**的形态）。
 """
 
 from __future__ import annotations
@@ -123,7 +136,23 @@ EVICTS = {"lru", "ttl"}
 PURE_OPS = {"field_match", "flow_match"}
 # `field_match` 的封闭比较符集（不是表达式求值器：只有有界的谓词才能让门与
 # 运行时保持一致）。
-FIELD_CMP_OPS = {"equals", "exists", "gte", "in", "lte", "prefix"}
+#
+# **2026-10-21 新增 `len_gte` / `len_lte`**（ADR §4.8 裁决五）：长度准入是纯谓词，
+# 而既有比较符**只能比值、不能比长度** ⇒ 没有它们，第一条诚实的纯 recipe
+# （长度准入切片）写不出来。闭集**只按真实需要增长** ⇒ 不顺手加别的比较符。
+FIELD_CMP_OPS = {
+    "equals",
+    "exists",
+    "gte",
+    "in",
+    "len_gte",
+    "len_lte",
+    "lte",
+    "prefix",
+}
+# 长度比较符的阈值必须是**非负整数**（与运行期 `validate_field_value` 同口径：
+# `Value::as_u64` 对负数与小数都返回 None ⇒ 两边都拒）。
+LEN_CMP_OPS = {"len_gte", "len_lte"}
 # 每个动词允许的参数键（未知键 ⇒ 判红；`op` 是动词名本身，不是参数）。
 PURE_PIPELINE_KEYS: dict[str, set[str]] = {
     "flow_match": {"op", "ports", "protos", "host_prefixes"},
@@ -488,6 +517,35 @@ def validate_cell(
             _fail(failures, f"{label}: contract.input 必填且非空")
         if not _nonempty_str(contract.get("output")):
             _fail(failures, f"{label}: contract.output 必填且非空")
+    # 切片声明（`implements`）：形状固定为 `{contract, slice}` 两段。
+    #
+    # **可选** ⇒ 老 recipe 没有它也合法（向后兼容）。
+    # ⛔ 本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
+    # `config/capability-square.json`（幻方台账 + `nt_square_audit.py` 判），
+    # 在这里抄一份名单 = 两处必然漂移（与运行期同口径：只管形状，不管归属）。
+    implements = cell.get("implements")
+    claim: dict[str, str] | None = None
+    if implements is not None:
+        if not isinstance(implements, dict):
+            _fail(failures, f"{label}: implements 必须是 object")
+        else:
+            extra = sorted(set(implements) - {"contract", "slice"})
+            if extra:
+                _fail(
+                    failures,
+                    f"{label}: implements 含未知键: {extra}"
+                    "（形状固定为 contract + slice；多写一个键 = 声明半截）",
+                )
+            for key in ("contract", "slice"):
+                if not _nonempty_str(implements.get(key)):
+                    _fail(failures, f"{label}: implements.{key} 必填且非空")
+            if _nonempty_str(implements.get("contract")) and _nonempty_str(
+                implements.get("slice")
+            ):
+                claim = {
+                    "contract": str(implements["contract"]).strip(),
+                    "slice": str(implements["slice"]).strip(),
+                }
     if not _nonempty_str(cell.get("selftest")):
         _fail(failures, f"{label}: selftest 必填且非空")
     if not _str_list(cell.get("source_refs")) or not cell.get("source_refs"):
@@ -642,6 +700,13 @@ def validate_cell(
                                     failures,
                                     f"{olabel} cmp={cmp_name} 的 value 必须是数字",
                                 )
+                        elif cmp_name in LEN_CMP_OPS:
+                            # 长度阈值必须是**非负整数**（运行期同口径 ⇒ 两边一致拒）。
+                            if not _is_int(value) or value < 0:
+                                _fail(
+                                    failures,
+                                    f"{olabel} cmp={cmp_name} 的 value 必须是非负整数",
+                                )
                         elif cmp_name == "prefix":
                             if not isinstance(value, str):
                                 _fail(
@@ -696,6 +761,7 @@ def validate_cell(
         "id": cid,
         "kind": kind,
         "provides": list(provides) if isinstance(provides, list) else [],
+        "claim": claim,
     }
 
 
@@ -707,11 +773,14 @@ def validate_cells(cells_dir: Path, view: dict[str, Any], failures: list[str]) -
         "primitives": 0,
         "ids": [],
         "provides": [],
+        "shared_ports": [],
+        "slices": [],
     }
     if not cells_dir.is_dir():
         return summary
     files = sorted(cells_dir.rglob("*.json"))
     summary["files"] = len(files)
+    infos: list[dict[str, Any]] = []
     for path in files:
         try:
             cell = _load_json(path)
@@ -721,6 +790,7 @@ def validate_cells(cells_dir: Path, view: dict[str, Any], failures: list[str]) -
         info = validate_cell(cell, path, view, failures)
         if info is None:
             continue
+        infos.append(info)
         summary["ids"].append(info["id"])
         summary["provides"].extend(info["provides"])
         if info["kind"] == "recipe":
@@ -730,15 +800,35 @@ def validate_cells(cells_dir: Path, view: dict[str, Any], failures: list[str]) -
     dup_ids = _dups(summary["ids"])
     if dup_ids:
         _fail(failures, f"cell id 重复: {dup_ids}")
-    seen: dict[str, str] = {}
-    for provide in summary["provides"]:
-        if provide in seen:
+    # **实例端口可共享**（ADR §4.8 裁决一：实例端口是「实现属性」，
+    # **多个实现可共享同一实例端口 ⇒ 身份靠 recipe id，不靠端口**）。
+    # ⇒ 旧判据「provides 重复 ⇒ 判红」已被 ADR 取代（它假定 provides = 契约端口，
+    #    而 2026-10-21 裁决明确把两套命名空间分开）。
+    # ⇒ 但**契约切片必须恰好被认领一次**（ADR §4.2 不变量 11）：
+    #    同一切片被两条清单同时认领 ⇒ 判红（重复认领 = 谎报覆盖度）。
+    port_owners: dict[str, list[str]] = {}
+    for info in infos:
+        for provide in info["provides"]:
+            port_owners.setdefault(provide, []).append(info["id"])
+    for provide, owners in sorted(port_owners.items()):
+        if len(owners) > 1:
+            summary["shared_ports"].append({"port": provide, "cells": owners})
+    slice_owner: dict[tuple[str, str], str] = {}
+    for info in infos:
+        claim = info.get("claim")
+        if not claim:
+            continue
+        key = (claim["contract"], claim["slice"])
+        summary["slices"].append(f"{key[0]}#{key[1]}")
+        if key in slice_owner:
             _fail(
                 failures,
-                f"provides 重复: {provide!r} 同时被 {seen[provide]} 与另一个 cell 声明",
+                f"契约切片 {key[0]}#{key[1]} 被重复认领："
+                f"{slice_owner[key]} 与 {info['id']}"
+                "（ADR §4.2 不变量 11：每个切片恰好出现一次）",
             )
         else:
-            seen[provide] = "cell"
+            slice_owner[key] = info["id"]
     max_recipes = (view.get("cache") or {}).get("max_recipes")
     if _is_int(max_recipes) and summary["recipes"] > max_recipes:
         _fail(
@@ -850,6 +940,8 @@ def run_validation(
             "files": cells["files"],
             "recipes": cells["recipes"],
             "primitives": cells["primitives"],
+            "shared_ports": cells.get("shared_ports", []),
+            "slices": cells.get("slices", []),
         },
     }
 
@@ -992,11 +1084,29 @@ def _pure_recipe_cell(cell_id: str) -> dict[str, Any]:
     }
 
 
+def _slice_claim_recipe(cell_id: str, slice_id: str) -> dict[str, Any]:
+    """与 `_pure_recipe_cell` **共享实例端口** `field.match.v1`，但声明了契约切片。
+
+    依据 ADR §4.8 裁决一（2026-10-21）：**实例端口可被多个实现共享**
+    （它是「实现属性」，身份靠 recipe id，不靠端口）⇒ 共享必须是**绿的**。
+    活夹具必须显式覆盖这个形态，否则「共享即红」的旧判据被悄悄删掉也没人发现。
+    """
+    cell = _pure_recipe_cell(cell_id)
+    cell["implements"] = {
+        "contract": "perception.guard.v1",
+        "slice": slice_id,
+    }
+    return cell
+
+
 def _base_cells() -> list[dict[str, Any]]:
     return [
         _recipe_cell("nt_selftest_recipe", "selftest.recipe.v1"),
         _primitive_cell("nt_selftest_primitive", "selftest.primitive.v1"),
         _pure_recipe_cell("nt_selftest_pure_recipe"),
+        # 与 `nt_selftest_pure_recipe` **共享实例端口** `field.match.v1`
+        # （ADR §4.8 裁决一：实例端口可共享）⇒ 活夹具必须绿。
+        _slice_claim_recipe("nt_selftest_slice_recipe", "input_length_admission"),
     ]
 
 
@@ -1110,8 +1220,33 @@ def run_selftest() -> int:
     def missing_license(cells: list[dict[str, Any]]) -> None:
         cells[0].pop("license", None)
 
-    def duplicate_provides(cells: list[dict[str, Any]]) -> None:
-        cells[1]["provides"] = list(cells[0]["provides"])
+    # ⚠️ **2026-10-21 口径变更**：同实例端口被两条清单声明**不再判红**
+    # （ADR §4.8 裁决一：实例端口是实现属性，多个实现可共享）。
+    # ⇒ 旧死夹具 `duplicate-provides` 已被 `duplicate-slice-claim` 取代
+    #    （判红点从「端口重复」移到「**同一切片被重复认领**」）。
+
+    def duplicate_slice_claim(cells: list[dict[str, Any]]) -> None:
+        # 两条清单认领**同一个契约切片** ⇒ 判红（ADR §4.2 不变量 11：
+        # 每个切片恰好出现一次；重复认领 = 谎报覆盖度）。
+        cells.append(
+            _slice_claim_recipe("nt_selftest_slice_recipe_2", "input_length_admission")
+        )
+
+    def implements_empty_contract(cells: list[dict[str, Any]]) -> None:
+        cells[3]["implements"] = {"contract": "   ", "slice": "input_length_admission"}
+
+    def implements_missing_slice(cells: list[dict[str, Any]]) -> None:
+        cells[3]["implements"] = {"contract": "perception.guard.v1"}
+
+    def implements_unknown_key(cells: list[dict[str, Any]]) -> None:
+        cells[3]["implements"] = {
+            "contract": "perception.guard.v1",
+            "slice": "input_length_admission",
+            "extra": 1,
+        }
+
+    def implements_not_object(cells: list[dict[str, Any]]) -> None:
+        cells[3]["implements"] = "perception.guard.v1"
 
     def cache_overflow(basis: dict[str, Any], cells: list[dict[str, Any]]) -> None:
         basis["cache"]["max_recipes"] = 1
@@ -1158,6 +1293,29 @@ def run_selftest() -> int:
     def pure_field_in_mixed_kinds(cells: list[dict[str, Any]]) -> None:
         cells[2]["pipeline"][1]["value"] = ["cn-east", 3]
 
+    def pure_field_len_value_negative(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0] = {
+            "op": "field_match",
+            "field": "env",
+            "cmp": "len_lte",
+            "value": -1,
+        }
+
+    def pure_field_len_value_float(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0] = {
+            "op": "field_match",
+            "field": "env",
+            "cmp": "len_gte",
+            "value": 4096.5,
+        }
+
+    def pure_field_len_missing_value(cells: list[dict[str, Any]]) -> None:
+        cells[2]["pipeline"][0] = {
+            "op": "field_match",
+            "field": "env",
+            "cmp": "len_lte",
+        }
+
     def pure_port_verb_mismatch(cells: list[dict[str, Any]]) -> None:
         cells[2]["provides"] = ["flow.match.v1"]
 
@@ -1177,7 +1335,33 @@ def run_selftest() -> int:
         _selftest_case("baseline-swap", "primitive_ids 与 baseline 不一致", mutate_baseline=baseline_swap),
         _selftest_case("recipe-unknown-ref", "basis_ref 不在基中", mutate_cells=unknown_basis_ref),
         _selftest_case("missing-license", "license 必填且非空", mutate_cells=missing_license),
-        _selftest_case("duplicate-provides", "provides 重复", mutate_cells=duplicate_provides),
+        # ⚠️ 2026-10-21：`duplicate-provides` 死夹具被移除（实例端口可共享，
+        #    ADR §4.8 裁决一）⇒ 判红点换成「同一切片被重复认领」。
+        _selftest_case(
+            "duplicate-slice-claim",
+            "被重复认领",
+            mutate_cells=duplicate_slice_claim,
+        ),
+        _selftest_case(
+            "implements-empty-contract",
+            "implements.contract 必填且非空",
+            mutate_cells=implements_empty_contract,
+        ),
+        _selftest_case(
+            "implements-missing-slice",
+            "implements.slice 必填且非空",
+            mutate_cells=implements_missing_slice,
+        ),
+        _selftest_case(
+            "implements-unknown-key",
+            "implements 含未知键",
+            mutate_cells=implements_unknown_key,
+        ),
+        _selftest_case(
+            "implements-not-object",
+            "implements 必须是 object",
+            mutate_cells=implements_not_object,
+        ),
         _selftest_case(
             "unknown-primitive-kind",
             "primitive_kind 不在 effect_kinds/pure 中",
@@ -1217,6 +1401,21 @@ def run_selftest() -> int:
             "pure-field-value-type",
             "的 value 必须是数字",
             mutate_cells=pure_field_value_type,
+        ),
+        _selftest_case(
+            "pure-field-len-value-negative",
+            "必须是非负整数",
+            mutate_cells=pure_field_len_value_negative,
+        ),
+        _selftest_case(
+            "pure-field-len-value-float",
+            "必须是非负整数",
+            mutate_cells=pure_field_len_value_float,
+        ),
+        _selftest_case(
+            "pure-field-len-missing-value",
+            "必须带 value 参数",
+            mutate_cells=pure_field_len_missing_value,
         ),
         _selftest_case(
             "pure-field-in-mixed-kinds",
@@ -1320,6 +1519,18 @@ def main(argv: list[str] | None = None) -> int:
             f"[basis] cache: recipes={report['h_cache']}/{report['max_recipes']}; "
             f"cell_manifests={cells_label}"
         )
+        # 实例端口共享与契约切片认领**如实报出**（不藏：共享是 ADR 裁决一
+        # 允许的形态，但它值得被看见 ⇒ 人工可核「谁共享了端口、谁认领了切片」）。
+        shared = cells.get("shared_ports") or []
+        if shared:
+            for item in shared:
+                print(
+                    "[basis] 实例端口共享（ADR §4.8 裁决一：身份靠 recipe id）: "
+                    f"{item['port']} <- {item['cells']}"
+                )
+        slices = cells.get("slices") or []
+        if slices:
+            print(f"[basis] 契约切片认领: {slices}")
         cross = report.get("verb_cross_check") or {}
         if cross.get("checked"):
             # 摘要行**不许在失败时说「逐字一致」**（非作者读 2026-10-20 实测缺陷）：

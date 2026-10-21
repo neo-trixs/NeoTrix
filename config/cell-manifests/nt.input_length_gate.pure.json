@@ -1,0 +1,40 @@
+{
+  "schema": "nt.cell/v1",
+  "id": "nt.input_length_gate.pure",
+  "version": "1.0.0",
+  "row": "P",
+  "col": "G",
+  "tier": "declarative",
+  "kind": "recipe",
+  "trust": "first-party",
+  "provides": ["field.match.v1"],
+  "requires": [],
+  "implements": {
+    "contract": "perception.guard.v1",
+    "slice": "input_length_admission"
+  },
+  "contract": {
+    "input": "InputAdmission { text: String }",
+    "output": "MatchVerdict { match: bool }"
+  },
+  "selftest": "config/cell-selftests/nt.input_length_gate.pure.json",
+  "term": "p.pure.kernel",
+  "basis_refs": ["p.pure.kernel"],
+  "pipeline": [
+    {
+      "op": "field_match",
+      "field": "text",
+      "cmp": "len_lte",
+      "value": 4096
+    }
+  ],
+  "fallback": "deny",
+  "cache": {"ttl_s": 60, "evict": "lru"},
+  "cost": {"latency_ms": 0, "tokens": 0},
+  "source_refs": [
+    "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.8",
+    "neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/input_validator.rs",
+    "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_data_cell.rs"
+  ],
+  "license": "MIT"
+}

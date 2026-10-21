@@ -26,10 +26,25 @@
 //! | 动词 | 语义 | 端口 |
 //! |---|---|---|
 //! | `flow_match` | 复用既有纯谓词：port/proto/host 三元组 | `flow.match.v1` |
-//! | `field_match` | 输入对象**某字段**的谓词（`equals`/`in`/`gte`/`lte`/`prefix`/`exists`） | `field.match.v1` |
+//! | `field_match` | 输入对象**某字段**的谓词（`equals`/`exists`/`gte`/`in`/`len_gte`/`len_lte`/`lte`/`prefix`） | `field.match.v1` |
 //!
 //! 混用两种动词 ⇒ 端口 `flow.field.match.v1`（端口由动词集合唯一决定，见
 //! [`port_for_verbs`]）。
+//!
+//! ### 长度比较符 `len_lte` / `len_gte`（2026-10-21 裁决五新增）
+//!
+//! **为什么必须加**：长度准入（input length admission）是**纯布尔谓词**
+//! （`max_length` 阈值），但既有比较符**只能比值、不能比长度**
+//! （`gte`/`lte` 比的是数值本身）⇒ 没有长度比较符，第一条诚实的纯 recipe
+//! （长度准入切片）就写不出来。
+//!
+//! **精确语义**（闭集只按真实需要增长 ⇒ 只加这两个，不顺手加别的）：
+//! - 字段必须**存在**（缺 ⇒ `Err`，fail-closed）；
+//! - 字段必须是**字符串**（非字符串 ⇒ `Err`，fail-closed —— 不做隐式转换，
+//!   因为「长度」对数字/数组没有唯一定义）；
+//! - 阈值必须是**非负整数**（装载期校验；负数/小数 ⇒ 清单被拒）；
+//! - 长度口径 = **UTF-8 字节数**（`str::len()`）⇒ 与 legacy
+//!   `LengthValidator` 的 `input.len()` **同口径**（差在哪见「诚实缺口」）。
 //!
 //! **闭集纪律**：Python 门 [`plugins/scripts/ops/nt_basis_audit.py`] 与本模块的
 //! [`PURE_OPS`] / [`FIELD_CMP_OPS`] **必须逐字一致**（门会**回读本文件的常量**做交叉
@@ -51,6 +66,26 @@
 //! 缺 cache / TTL 超限 / 输入类型不对 / 输入缺字段 ⇒ 一律 `Err`，
 //! 绝不返回 `{"match": false}` 冒充「已判过」。
 //!
+//! ## 切片声明 `implements`（2026-10-21 裁决新增）
+//!
+//! **两套命名空间**（ADR §4.8 裁决一）：清单的 `provides` 是**实例端口**
+//! （`field.match.v1` 等，由 pipeline 动词集合派生 ⇒ **多个实现可共享同一实例
+//! 端口，身份靠 recipe id**）；**契约端口**（`perception.guard.v1` 等 16 族）
+//! 由幻方台账唯一定义 ⇒ recipe 用 `implements` **引用**它：
+//!
+//! ```json
+//! "implements": {"contract": "perception.guard.v1", "slice": "input_length_admission"}
+//! ```
+//!
+//! - **可选字段** ⇒ 老 recipe（`nt.flow_filter.pure` / `nt.field_filter.pure`）
+//!   没有它也**继续合法**（向后兼容：不声明切片 = 不声称落进任何格，诚实）。
+//! - **运行期只校验形状**：两段都非空、不得有未知键（`deny_unknown_fields`）。
+//!   ⛔ 运行期**不**校验 `contract` 是否属于 16 族之一 —— 那是**门**的事
+//!   （运行期硬编码 16 族名单 = 把台账抄进代码，台账一变就得改代码）。
+//! - **落进生产面**：`PluginRecord.summary` 里带 `[implements <contract>#<slice>]`
+//!   ⇒ 登记后的插件名录**看得见**这条声明（为什么放 `summary` 而不是
+//!   `capabilities`/`payload_contract`，见 [`DataCell::to_plugin_record`]）。
+//!
 //! ## 已知捷径
 //!
 //! `shortcut: 试点不做 memoization` —— 纯谓词是 O(1)，缓存只会增加锁与失效面；
@@ -59,11 +94,17 @@
 //!
 //! ## 诚实缺口（不要当成「已完成」）
 //!
-//! - **幻方仍无格子长出来**：两条 recipe 的端口是 `flow.match.v1` / `field.match.v1`，
-//!   与幻方 16 格的端口（`perception.*` / `cognition.*` / `action.*` / `evolution.*`）
-//!   **逐字不同** ⇒ 幻方台账的 `derived` 仍为 0（16 格全是 legacy）。
-//!   要让一格变 `derived`，前提是「某条 recipe 的 provides 与该格 provides 逐字相同
-//!   **且**它真的实现了那个端口的契约」—— 本轮两条 recipe 都不满足 ⇒ **不改台账**。
+//! - **幻方仍无格子长出来**：recipe 的端口是**实例端口**（`flow.match.v1` /
+//!   `field.match.v1`），与幻方 16 格的**契约端口**（`perception.*` /
+//!   `cognition.*` / `action.*` / `evolution.*`）**逐字不同** ⇒ 幻方台账的
+//!   `derived` 仍为 0（16 格全是 legacy）。投影靠 `implements` 声明
+//!   （`nt.input_length_gate.pure` 声明 `perception.guard.v1#input_length_admission`），
+//!   但**台账与门在另一条并行流** ⇒ 本流**不改台账**。
+//! - **长度切片 ⇔ `LengthValidator` 不是完全等价**（不许含糊成「等价」）：
+//!   legacy `LengthValidator` 校验**整段输入**长度并产出
+//!   `InputViolation{severity}`；本 recipe 只校验**声明字段**长度并产出
+//!   `{match: bool}` ⇒ 阈值也是**清单里烤死的常量**（4096），不是调用方传入的
+//!   `max_length` ⇒ 切片只能声称覆盖「声明字段的长度准入」这一子集。
 //! - **没有 term 类型检查器**：本模块只认 `term = p.pure.kernel` + 封闭动词，
 //!   `seq`/`bind`/`guard` 等法则的项语言检查仍未做（ADR §7.2 的 P2 项）。
 //! - **`requires` 不支持**：纯 recipe 不得声明外部依赖；跨 recipe 组合未实现。
@@ -115,7 +156,13 @@ pub const PURE_OPS: &[&str] = &["field_match", "flow_match"];
 ///
 /// `field_match` 只是**字段谓词**，不是「任意表达式求值」：没有算术、没有函数调用、
 /// 没有正则 —— 有界的比较符集合才可能让门与运行时保持一致。
-pub const FIELD_CMP_OPS: &[&str] = &["equals", "exists", "gte", "in", "lte", "prefix"];
+///
+/// **2026-10-21 新增 `len_gte` / `len_lte`**（ADR §4.8 裁决五）：长度准入是纯谓词，
+/// 而既有比较符**只能比值、不能比长度** ⇒ 没有它们，第一条诚实的纯 recipe
+/// （长度准入切片）写不出来。闭集**只按真实需要增长** ⇒ 不顺手加别的比较符。
+pub const FIELD_CMP_OPS: &[&str] = &[
+    "equals", "exists", "gte", "in", "len_gte", "len_lte", "lte", "prefix",
+];
 
 /// `flow_match` op 允许的参数键（三个维度都必须显式写出来，空数组 = 该维不限）。
 const FLOW_MATCH_KEYS: [&str; 3] = ["ports", "protos", "host_prefixes"];
@@ -138,6 +185,31 @@ struct CellCache {
 struct CellCost {
     latency_ms: f64,
     tokens: f64,
+}
+
+/// 切片声明（清单字段 `implements`）：本 recipe 声称实现「**契约端口的某个切片**」。
+///
+/// ## 为什么是**可选**字段
+///
+/// 2026-10-21 裁决（ADR §4.8）之前的老 recipe（`nt.flow_filter.pure` /
+/// `nt.field_filter.pure`）**没有**切片声明 ⇒ 它们必须**继续合法**
+/// （向后兼容）。而且「不声明」是**诚实**的：没落进任何幻方格，就不该声称切片。
+///
+/// ## 为什么 `deny_unknown_fields`
+///
+/// `implements` 的形状被**写死**为 `{contract, slice}` 两段 ⇒ 多写一个键
+/// （例如把 `slice` 拼成 `slcie`）必须**判红**，不能「悄悄忽略」——
+/// 忽略掉拼错的键 = 声明看起来合法、实际切片没被声明 ⇒ 谎报覆盖度。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SliceClaim {
+    /// **契约端口**（如 `perception.guard.v1`）—— 由幻方台账唯一定义的 16 族。
+    ///
+    /// ⛔ 运行期**不**校验它属于 16 族之一（那是门的事）：运行期硬编码名单
+    /// = 把台账抄进代码，台账一变就得改代码 ⇒ 两处必然漂移。
+    pub contract: String,
+    /// **切片 id**（如 `input_length_admission`）—— 契约端口内部的具名切片。
+    pub slice: String,
 }
 
 /// 一个 pipeline op 的**原始**形状。
@@ -163,6 +235,11 @@ struct CellManifest {
     trust: String,
     provides: Vec<String>,
     requires: Vec<String>,
+    /// 切片声明（**可选**）：本 recipe 实现「哪个契约端口的哪个切片」。
+    ///
+    /// 老 recipe 没有它 ⇒ **向后兼容**（`Option` + `default` ⇒ 缺省即 `None`）。
+    #[serde(default)]
+    implements: Option<SliceClaim>,
     contract: CellContract,
     selftest: String,
     #[serde(default)]
@@ -185,6 +262,10 @@ enum FieldCmp {
     Exists,
     Gte,
     In,
+    /// 字符串长度 ≥ 阈值（字节数）。
+    LenGte,
+    /// 字符串长度 ≤ 阈值（字节数）。
+    LenLte,
     Lte,
     Prefix,
 }
@@ -196,6 +277,8 @@ impl FieldCmp {
             "exists" => Ok(Self::Exists),
             "gte" => Ok(Self::Gte),
             "in" => Ok(Self::In),
+            "len_gte" => Ok(Self::LenGte),
+            "len_lte" => Ok(Self::LenLte),
             "lte" => Ok(Self::Lte),
             "prefix" => Ok(Self::Prefix),
             other => Err(format!(
@@ -211,6 +294,8 @@ impl FieldCmp {
             Self::Exists => "exists",
             Self::Gte => "gte",
             Self::In => "in",
+            Self::LenGte => "len_gte",
+            Self::LenLte => "len_lte",
             Self::Lte => "lte",
             Self::Prefix => "prefix",
         }
@@ -399,6 +484,38 @@ impl FieldPredicate {
                 // 主机前缀大小写不敏感语义不同 ⇒ 这里显式写死并写进文档）。
                 Ok(actual.starts_with(expected))
             }
+            // 长度比较符（2026-10-21 新增）：比的是**字符串长度**，不是值。
+            FieldCmp::LenLte | FieldCmp::LenGte => {
+                // 阈值必须是**非负整数**（装载期已校验 ⇒ 这里只兜底「清单损坏」）。
+                let limit_raw = self.value.as_ref().and_then(Value::as_u64).ok_or_else(|| {
+                    format!(
+                        "field_match cmp={} 缺非负整数 value（清单损坏）",
+                        self.cmp.name()
+                    )
+                })?;
+                // 阈值换到 `usize` 空间再比（`u64 → usize` 在 32 位平台上可能截断
+                // ⇒ 用 `try_from` 显式失败，不静默截）。
+                let limit =
+                    usize::try_from(limit_raw).map_err(|_| "长度阈值超出 usize 范围".to_owned())?;
+                // 字段必须是**字符串** ⇒ 非字符串 fail-closed（不做隐式转换：
+                // 「长度」对数字/数组没有唯一定义，转换即等于发明新语义）。
+                let actual = raw.as_str().ok_or_else(|| {
+                    format!(
+                        "input.{} 必须是字符串（比较符 {}）",
+                        self.field,
+                        self.cmp.name()
+                    )
+                })?;
+                // 长度口径 = **UTF-8 字节数**（`str::len()`）⇒ 与 legacy
+                // `LengthValidator` 的 `input.len()` **同口径**（不是字符数：
+                // 字符数会让「同一段文本在两种口径下判定不同」⇒ 迁移即行为漂移）。
+                let len = actual.len();
+                Ok(if self.cmp == FieldCmp::LenGte {
+                    len >= limit
+                } else {
+                    len <= limit
+                })
+            }
         }
     }
 }
@@ -503,6 +620,25 @@ fn validate_field_value(cmp: FieldCmp, value: Option<&Value>) -> Result<(), Stri
                 value.ok_or_else(|| "field_match cmp=prefix 必须带 value 参数".to_owned())?;
             if !value.is_string() {
                 return Err("field_match cmp=prefix 的 value 必须是字符串".to_owned());
+            }
+            Ok(())
+        }
+        // 长度阈值：必须是**非负整数**（负数/小数 ⇒ 清单在**装载期**被拒，
+        // 不留到运行期才发现；`as_u64` 对负数与小数都返回 `None`）。
+        FieldCmp::LenGte | FieldCmp::LenLte => {
+            let value =
+                value.ok_or_else(|| format!("field_match cmp={} 必须带 value 参数", cmp.name()))?;
+            if !value.is_number() {
+                return Err(format!(
+                    "field_match cmp={} 的 value 必须是数字",
+                    cmp.name()
+                ));
+            }
+            if value.as_u64().is_none() {
+                return Err(format!(
+                    "field_match cmp={} 的 value 必须是非负整数",
+                    cmp.name()
+                ));
             }
             Ok(())
         }
@@ -791,6 +927,25 @@ impl DataCell {
                 manifest.id
             ));
         }
+        // 切片声明（`implements`）：**存在时**两段都非空 ⇒ 「不半截」。
+        //
+        // ⛔ 这里**不**校验 `contract` 是否属于幻方 16 族之一 —— 那是**门**的
+        // 判据（`nt_basis_audit.py` / 幻方台账）。运行期硬编码 16 族名单 =
+        // 把台账抄进代码 ⇒ 台账一改就得改代码，两处必然漂移。
+        if let Some(claim) = &manifest.implements {
+            if claim.contract.trim().is_empty() {
+                return Err(format!(
+                    "CellManifest {} 的 implements.contract 不得为空（切片声明不得半截）",
+                    manifest.id
+                ));
+            }
+            if claim.slice.trim().is_empty() {
+                return Err(format!(
+                    "CellManifest {} 的 implements.slice 不得为空（切片声明不得半截）",
+                    manifest.id
+                ));
+            }
+        }
         if manifest.selftest.trim().is_empty() {
             return Err(format!("CellManifest {} selftest 不得为空", manifest.id));
         }
@@ -928,6 +1083,13 @@ impl DataCell {
         &self.descriptor.id
     }
 
+    /// 切片声明（`implements`）：本 recipe 声称实现「哪个契约端口的哪个切片」。
+    ///
+    /// `None` = 未声明（老 recipe；不声明 = 不声称落进任何格，**诚实**）。
+    pub fn implements(&self) -> Option<&SliceClaim> {
+        self.manifest.implements.as_ref()
+    }
+
     /// 同步求值；`execute` 只是把它包成 `BoxFuture`。
     ///
     /// 输入字段集合由 pipeline 决定（flow 三元组 + field_match 的字段）；
@@ -979,6 +1141,23 @@ impl DataCell {
         } else {
             "field.verdict.v1".to_owned()
         };
+        // 切片声明落点：**`summary`**。
+        //
+        // 为什么不是 `capabilities`：那个字段是「本插件**提供**哪些端口」
+        // （= 实例端口，来自 `provides`）⇒ 把契约端口/切片塞进去 = **谎报**
+        // 「我提供 perception.guard.v1」（本插件提供的是 `field.match.v1`）。
+        // 为什么不是 `payload_contract`：那个字段是「输出载荷的形状 id」
+        // ⇒ 把切片声明塞进去 = **谎报输出契约**。
+        // `summary` 是 `PluginRecord` 里唯一语义为「自由文本描述」的字段 ⇒
+        // 声明放这里既不污染机器可读字段，又能在**生产面**（插件名录）被看见。
+        // 格式固定为 `[implements <contract>#<slice>]` ⇒ 可 grep、可机器解析。
+        let mut summary = format!(
+            "DataCell {}: {} -> {}",
+            self.manifest.id, self.manifest.contract.input, self.manifest.contract.output
+        );
+        if let Some(claim) = &self.manifest.implements {
+            summary.push_str(&format!(" [implements {}#{}]", claim.contract, claim.slice));
+        }
         PluginRecord {
             id: self.descriptor.id.clone(),
             version: self.manifest.version.clone(),
@@ -992,10 +1171,7 @@ impl DataCell {
             fan_out_safe: true,
             tool_quota: 20,
             capabilities: self.manifest.provides.clone(),
-            summary: format!(
-                "DataCell {}: {} -> {}",
-                self.manifest.id, self.manifest.contract.input, self.manifest.contract.output
-            ),
+            summary,
         }
     }
 }
@@ -1267,6 +1443,11 @@ mod tests {
         include_str!("../../../../../config/cell-manifests/nt.field_filter.pure.json");
     const FIELD_SELFTEST: &str =
         include_str!("../../../../../config/cell-selftests/nt.field_filter.pure.json");
+    /// 长度准入 recipe（2026-10-21 新增：带 `implements` 切片声明）。
+    const LENGTH_MANIFEST: &str =
+        include_str!("../../../../../config/cell-manifests/nt.input_length_gate.pure.json");
+    const LENGTH_SELFTEST: &str =
+        include_str!("../../../../../config/cell-selftests/nt.input_length_gate.pure.json");
 
     /// 测试用的宽松配额（真实配额由基台账决定，这里显式给）。
     fn test_limits() -> CacheLimits {
@@ -1302,6 +1483,28 @@ mod tests {
             Ok(cell) => cell,
             Err(e) => panic!("仓库内 field CellManifest 应可构造: {e}"),
         }
+    }
+
+    /// 长度准入 recipe（带切片声明）。
+    fn length_cell() -> DataCell {
+        match DataCell::from_json_str_with_limits(LENGTH_MANIFEST, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("仓库内长度准入 CellManifest 应可构造: {e}"),
+        }
+    }
+
+    /// 造一条只含**单个长度比较符**的清单（用于测 `len_lte` / `len_gte` 语义）。
+    fn len_cmp_manifest(cmp: &str, value: Option<Value>) -> String {
+        let mut op = Map::new();
+        op.insert("op".to_owned(), json!("field_match"));
+        op.insert("field".to_owned(), json!("text"));
+        op.insert("cmp".to_owned(), json!(cmp));
+        if let Some(value) = value {
+            op.insert("value".to_owned(), value);
+        }
+        mutate_manifest(FIELD_MANIFEST, |manifest| {
+            manifest["pipeline"] = json!([Value::Object(op)]);
+        })
     }
 
     /// 夹具与运行期对账：夹具里的每个 case 都必须在运行期得到同样的结果。
@@ -1615,5 +1818,198 @@ mod tests {
         assert!(limits.max_recipes > 0);
         assert!(limits.max_ttl_s > 0);
         assert_eq!(limits.evict, "lru");
+    }
+
+    // ── 切片声明（`implements`）· 2026-10-21 ──────────────────────────────
+
+    /// 切片声明必须**落进生产面**：插件记录里看得见（且不污染机器字段）。
+    #[test]
+    fn 切片声明落进插件记录() {
+        let cell = length_cell();
+        let claim = match cell.implements() {
+            Some(claim) => claim,
+            None => panic!("长度准入 recipe 应带 implements 切片声明"),
+        };
+        assert_eq!(claim.contract, "perception.guard.v1");
+        assert_eq!(claim.slice, "input_length_admission");
+        let record = cell.to_plugin_record();
+        assert!(
+            record
+                .summary
+                .contains("[implements perception.guard.v1#input_length_admission]"),
+            "插件记录应带切片声明: {}",
+            record.summary
+        );
+        // `capabilities` 只放**实例端口**：放契约端口 = 谎报「我提供那个端口」。
+        assert_eq!(record.capabilities, vec!["field.match.v1".to_owned()]);
+        // `payload_contract` 是**输出载荷形状** ⇒ 不得被切片声明占用。
+        assert_eq!(record.payload_contract, "field.verdict.v1");
+    }
+
+    /// 切片声明**形状非法** ⇒ 清单被拒（不得半截、不得有未知键）。
+    #[test]
+    fn 切片声明形状非法被拒() {
+        // contract 为空白
+        let bad = mutate_manifest(LENGTH_MANIFEST, |value| {
+            value["implements"]["contract"] = json!("   ");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // slice 为空白
+        let bad = mutate_manifest(LENGTH_MANIFEST, |value| {
+            value["implements"]["slice"] = json!(" ");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 缺 slice（半截声明）
+        let bad = mutate_manifest(LENGTH_MANIFEST, |value| {
+            if let Some(map) = value["implements"].as_object_mut() {
+                map.remove("slice");
+            }
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 未知键（把 slice 拼错 ⇒ 声明看起来合法、实际没声明切片）
+        let bad = mutate_manifest(LENGTH_MANIFEST, |value| {
+            value["implements"]["slcie"] = json!("input_length_admission");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 不是 object
+        let bad = mutate_manifest(LENGTH_MANIFEST, |value| {
+            value["implements"] = json!("perception.guard.v1");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// 老 recipe（没有 `implements`）必须**继续合法**（可选字段 ⇒ 向后兼容）。
+    #[test]
+    fn 老配方无切片声明仍合法() {
+        assert!(cell().implements().is_none());
+        assert!(field_cell().implements().is_none());
+    }
+
+    /// 长度准入 recipe 的夹具走**同一套**对账（不许新 recipe 走另一条路）。
+    #[test]
+    fn 长度准入夹具与运行期一致() {
+        assert_fixture_matches_runtime(LENGTH_MANIFEST, LENGTH_SELFTEST, "input_length_gate");
+    }
+
+    // ── 长度比较符（`len_lte` / `len_gte`）· 2026-10-21 ────────────────────
+
+    /// `len_lte`：字段**字符串长度** ≤ 阈值（边界含等号）。
+    #[test]
+    fn 长度上界比较符合语义() {
+        let manifest = len_cmp_manifest("len_lte", Some(json!(4)));
+        let cell = match DataCell::from_json_str_with_limits(&manifest, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("长度清单应可构造: {e}"),
+        };
+        assert_eq!(
+            cell.evaluate(&json!({"text": "abcd"})),
+            Ok(json!({"match": true})),
+            "长度恰好等于阈值 ⇒ 真"
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"text": "abc"})),
+            Ok(json!({"match": true})),
+            "长度小于阈值 ⇒ 真"
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"text": "abcde"})),
+            Ok(json!({"match": false})),
+            "长度超过阈值 ⇒ 假"
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"text": ""})),
+            Ok(json!({"match": true})),
+            "空串长度 0 ⇒ 真"
+        );
+        // fail-closed：缺字段 / 非字符串 / 未知字段
+        assert!(cell.evaluate(&json!({})).is_err(), "缺字段应 fail-closed");
+        assert!(
+            cell.evaluate(&json!({"text": 4})).is_err(),
+            "非字符串应 fail-closed"
+        );
+        assert!(
+            cell.evaluate(&json!({"text": ["a"]})).is_err(),
+            "数组应 fail-closed"
+        );
+        assert!(
+            cell.evaluate(&json!({"text": "ab", "extra": 1})).is_err(),
+            "未知字段应 fail-closed"
+        );
+    }
+
+    /// `len_gte`：字段**字符串长度** ≥ 阈值（边界含等号）。
+    #[test]
+    fn 长度下界比较符合语义() {
+        let manifest = len_cmp_manifest("len_gte", Some(json!(4)));
+        let cell = match DataCell::from_json_str_with_limits(&manifest, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("长度清单应可构造: {e}"),
+        };
+        assert_eq!(
+            cell.evaluate(&json!({"text": "abcd"})),
+            Ok(json!({"match": true}))
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"text": "abcde"})),
+            Ok(json!({"match": true}))
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"text": "abc"})),
+            Ok(json!({"match": false}))
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"text": ""})),
+            Ok(json!({"match": false}))
+        );
+        assert!(cell.evaluate(&json!({})).is_err(), "缺字段应 fail-closed");
+        assert!(
+            cell.evaluate(&json!({"text": 4})).is_err(),
+            "非字符串应 fail-closed"
+        );
+    }
+
+    /// 长度口径 = **UTF-8 字节数**（与 legacy `LengthValidator` 的 `input.len()` 同口径）。
+    ///
+    /// 这条判据**判别口径**：字符数口径下「中中」（2 字符 / 6 字节）会判真，
+    /// 字节数口径下判假 ⇒ 两套口径**行为不同** ⇒ 迁移即漂移，必须钉死。
+    #[test]
+    fn 长度口径是字节数() {
+        let manifest = len_cmp_manifest("len_lte", Some(json!(4)));
+        let cell = match DataCell::from_json_str_with_limits(&manifest, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("长度清单应可构造: {e}"),
+        };
+        // 「中中」= 2 字符 = 6 字节 ⇒ 字节口径下超阈值。
+        assert_eq!(
+            cell.evaluate(&json!({"text": "中中"})),
+            Ok(json!({"match": false})),
+            "多字节字符按字节数计长"
+        );
+        // 「中」= 1 字符 = 3 字节 ⇒ 未超阈值。
+        assert_eq!(
+            cell.evaluate(&json!({"text": "中"})),
+            Ok(json!({"match": true})),
+            "多字节字符按字节数计长"
+        );
+    }
+
+    /// 长度阈值必须是**非负整数**（负数 / 小数 / 缺 value ⇒ 装载期拒）。
+    #[test]
+    fn 长度阈值形状被拒() {
+        let negative = len_cmp_manifest("len_lte", Some(json!(-1)));
+        assert!(
+            DataCell::from_json_str_with_limits(&negative, &test_limits()).is_err(),
+            "负阈值应被拒"
+        );
+        let fractional = len_cmp_manifest("len_lte", Some(json!(4096.5)));
+        assert!(
+            DataCell::from_json_str_with_limits(&fractional, &test_limits()).is_err(),
+            "小阈值应被拒"
+        );
+        let missing = len_cmp_manifest("len_gte", None);
+        assert!(
+            DataCell::from_json_str_with_limits(&missing, &test_limits()).is_err(),
+            "缺阈值应被拒"
+        );
     }
 }
