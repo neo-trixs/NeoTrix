@@ -190,8 +190,40 @@ W1 实测发现 5 条 dead 判定失真（实有 `tests/examples` 消费者）�
 锁审计 0 可疑 · molt 98 条 0 违规 · 跨层 PASS 0 · 技能契约 71/71（0 违规）·
 零消费者棘轮 1252 rc=0 · 四个探针（taint / structured / zero-consumer / nt_locate）selftest 全 rc=0。
 
-### 8.7 仍未交付
+### 8.7 全量 lib 的最终状态（**未取得，不写成通过**）
 
-- **全量 lib 仍无绿证据**：本轮重跑两次（一次链接期 SIGKILL、一次被服务器重启打断）⇒ 第三次已重启。
-- nt_shield 40 条删除待合入（§8.1）。
-- ts 批次符号级复核待重跑深读（§8.4）。
+三次尝试，全部被**环境**挡住，不是代码错：
+
+| # | 方式 | 结局 | 判读 |
+|---|---|---|---|
+| 1 | 隔离 worktree + 独立 target | `14728 passed / 1 failed`（那 1 条 = 过期期望清单，已修） | 修前的数 |
+| 2 | 修后重跑 | **链接期 SIGKILL（signal 9）** ⇒ 一条测试都没跑 | 内存压力 |
+| 3 | `launchctl submit` 脱离会话重跑 | 编译到 27 crate 后**随会话消亡**（服务器重启 ×2） | 环境反复重启 |
+
+⇒ **没有「全量绿」的证据**，不得宣称通过。已取得的**定向**证据（全部 rc=0）：
+
+| 范围 | 结果 |
+|---|---|
+| `cargo test -p neotrix --lib phase_template` | **19 passed / 0 failed** |
+| `cargo test -p neotrix --lib code_context` | **4 passed / 0 failed** |
+| `cargo test -p neotrix-multi-agent --lib`（本窗改动过的 crate） | **39 passed / 0 failed** |
+| `cargo test -p neotrix --lib nt_cas` / `build_capped` / `nt_world` / `traits` | 7/1/1296/26 全绿 |
+| 四个探针 selftest（taint / structured / zero-consumer / nt_locate） | 全 rc=0 |
+
+**下一窗怎么补**（编译产物已留，续编约 3–5 分钟而非 30）：
+
+```bash
+D=/private/var/folders/jr/dt_13j7x24l1ny74bk23dp080000gn/T/opencode
+cd "$D/nt_full_verify/neotrix-core"
+CARGO_TARGET_DIR="$D/nt_full_target" CARGO_INCREMENTAL=0 RUSTC_WRAPPER= \
+CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true cargo test -p neotrix --lib
+```
+
+⇒ 该 worktree 与 target **故意保留**（1.7G），用完请走
+`bash plugins/scripts/ops/nt_worktree_gate.sh prune-one <path> --now` 回收（⛔ 勿手删）。
+
+### 8.8 仍未交付
+
+- **全量 lib 绿证据**（见 §8.7，环境所阻，命令已备好）
+- nt_shield 40 条删除待合入（§8.1）
+- ts 批次符号级复核待重跑深读（§8.4）
