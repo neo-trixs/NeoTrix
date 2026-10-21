@@ -4,9 +4,9 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 55
+  total_items: 54
   conflicts: 0
-  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · crystal-cross-cocoon-id-collision 跨茧 id 冲突 69 处 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
     · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg
     复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正
@@ -534,16 +534,25 @@ items:
     验收：单测「落库后改市场汇率，读回快照仍为旧值」＋ 结算/退款带快照不现查。
 
 - id: trade-idempotency-same-transaction
-  title: 贸易 D4 幂等 —— 消除「业务写成功、remember 之前崩溃」的重放窗口期（幂等表并入贸易库或 in-flight 状态机）
+  title: 贸易 D4 幂等 —— 悬空 PENDING 键永久 409（可用性缺口）；裁决选 B（过期回收）先做、A 第二阶段、C 不做
   status: pending
   priority: high
   created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: HTTP 幂等已落地并全绿（commit b9f78df3c 存储层 ＋ 92af1a84f HTTP 层；判据：同键同体重放/异体 409/无键行为不变/
-    存储故障 fail-closed 503；--test nt_trade_web_launch_gate 7 passed）。⛔ **已知缺口**：裁决与业务写**不在同一事务**
-    ⇒ 进程若在「业务写成功、remember 之前」崩溃，重放**仍会再建一单**。两条候选：A 幂等表并入贸易库走同一事务；
-    B 引入 in-flight(PENDING) 占位状态机（重放遇 PENDING ⇒ 409/425 而非重复写），但需处理崩溃后的悬挂行。
-    施工单与方案对比：docs/plans/2026-10-20-trade-persistence-layer-plan.md。
+  updated: '2026-10-21'
+  evidence: 2026-10-21 取证**推翻了原登记的前提**：现状**不会**「重放再建一单」——
+    `reserve` 是 `INSERT OR IGNORE` ＋ UNIQUE 的**原子占位** ⇒ 重放得 `InFlight` ⇒ 409
+    （`nt_trade_idempotency.rs:199-206`；中间件 `nt_io_web/server.rs:526-536`）。
+    ⛘ **真残余缺陷**：占位行是 autocommit 落盘（`rg -c 'BEGIN|COMMIT|transaction()'` ⇒ 0 命中）
+    ⇒ 进程若在「业务写成功、complete 之前」崩溃 ⇒ 留下一条**悬空 PENDING** ⇒ **该键此后永久 409**，
+    且 `release` 只在业务写失败时调用 ⇒ 崩溃路径**不自愈** ⇒ **可用性**缺口（非安全性）。
+    ⇒ 裁决（docs/architecture/misc/governance/ADJUDICATION-2026-10-21.md T7）：
+    **B 先做**（悬空超过阈值 ⇒ 条件 UPDATE 原子夺取 ⇒ 归还 Proceed；**必须**加所有权令牌防 ABA：
+    旧持有者晚到的 complete 会覆盖新持有者）· **A 列第二阶段**（store 层同事务；但中间件与 handler 分离
+    ⇒ 无法跨 await 持事务，共享 Mutex 还会与 handler 自锁死锁 ⇒ 需下沉到 store ＋ 逐端点 42 个 POST ＋ PG 侧重做）
+    · **C 不做**（`ON CONFLICT(id) DO UPDATE` 下 UNIQUE 冲突抛错 ⇒ 无重放语义、老库加列路径缺失）。
+    验收：①崩溃后重放不重复建单（已有测）②悬空键**阈值后可重试成功**（新增）③旧持有者晚到 complete
+    **不覆盖**新持有者（新增，须有变异证据：去掉 owner 条件 ⇒ 见红）④回收不得让两请求同时 Proceed（并发测）。
+    ⛔ 悬空回收的落点：贸易面**无现成后台 tick** ⇒ 宜在 server 侧自 spawn interval（不跨层挂 L5）。
 
 - id: bench-bin-rusqlite-type-mismatch
   title: bin neotrix-shanhai-link 编译不过 —— rusqlite 类型不匹配（expected rusqlite::Connection, found Connection）
@@ -606,16 +615,6 @@ items:
     媒体请求）⇒ 需逐条重试/换 UA 组合。产出脚本：plugins/scripts/ops/nt_douyin_capture.py（清单，逐条一行）＋
     nt_douyin_fetch.py（音轨；关键机制=移动 UA ＋ CDN Referer）。证据：DISTILLATION-2026-10-20.md §0/§3。
 
-- id: crystal-cross-cocoon-id-collision
-  title: 跨茧记忆 id 冲突（69 处既有债）会让后写者遮蔽先写者
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 实测：~/.neotrix/crystal_core/cocoons.json 内 69,909 条记忆只有 **69,840 个唯一 id**
-    ⇒ cocoon-feed-* 与 cocoon-jev-builds-* 共享 M-0000xx ⇒ sync_to_consciousness 先到者胜 ⇒ 另 69 条被遮蔽（静默）。
-    ⛔ 本窗已修「摄入撞号覆盖旧记忆」的**新增路径**（2d52b81fb：id 改内容哈希 + remember_with_key），
-    但**盘上既有债未清** ⇒ 需一次性 id 空间重编号 + 一个「跨茧 id 冲突」门（防复发）。证据：同轮实测计数。
 
 - id: nt-ingest-scheduler
   title: 持续摄入缺统一调度面（心跳/抓取/摘要三套节奏互不统一）
