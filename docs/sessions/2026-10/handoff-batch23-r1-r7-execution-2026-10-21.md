@@ -144,26 +144,39 @@
 | **R7 变异** | 同上 | 去掉脱敏 ⇒ **3 项转红**，输出打印 `SecretHandle(sk-neobot-secret-sample-0123456789)` ⇒ 泄密被当场抓住 | 同上（探针只在隔离树内） |
 | **R6** 投机解码 | 纯注释改动 | 剥离 design-only 标注 ⇒ `rg -c "design-only"` **6→0**（rc=1 判红）⇒ 还原 sha256 一致 | 子代理 R6 实测；按纪律纯注释不跑 cargo |
 | **守卫门** | 共享树（只读判据） | **6/6 判据 PASS**；`--selftest` **4/4**（夹具1 绿 / 夹具2 红于 G2 / 夹具3 红于 G4b / 夹具4 红于 G4b） | 本窗实跑 |
-| **R1/R3/R4 + 协议序修复** | 干净 worktree（HEAD `9ab5b5a4c`）+ 只注入 6 个 core 文件（+ 1 处环境补丁，见 §6.1b） | **未取得**：隔离树冷编译 ~55 分钟未完（本机同时有 8+ 窗在构建，load 30+）⇒ **不是红，是没跑完**。复跑命令见 §6.1d | 本窗发起，日志 `/tmp/b23_core_verify3.log` |
+| **R3** 指纹复核接线 | 干净检出（HEAD `ecace1fab`，含本窗提交 `717fd06da`） | **3 passed / 0 failed**（`agentloop_approval_fingerprint` 三条：同内容放行 / 指纹不符⇒拒执行且无账本 / 生产路径进账本）；**变异见红**：把生产路径退回 `guard.approve(pending_id)` ⇒ **只有「指纹不符」那条转红**（另两条仍绿 ⇒ 测试确实在测指纹复核，不是泛绿），rc=101 | 子代理 R3 实测；探针只在一次性 worktree，还原后逐字节一致 |
+| **R1/R4 + 协议序修复** | 同上（整 crate 编译） | **整 crate 编译通过**（HEAD `ecace1fab` 含本窗 6 个 core 文件）⇒ **编译证据成立**；⚠️ **R1/R4 自己的测试未跑**（R3 代理只跑了 R3 的 3 条）⇒ 用 §6.1d 命令或 CI 补跑 | 子代理 R3 的整 crate 编译 + 本窗请求 |
+| **R4** `resolve()` 校验（隔离夹具） | 隔离夹具（改动后同 3 文件＋同相对模块路径） | **11 passed / 0 failed**（exit 0）；**变异见红**：把 `resolve` 摘成回显 ⇒ **5 failed / 6 passed**（exit 101），见红的含原单测 `bind_checks_seq_then_target` ⇒ 不是空门；还原后逐字节一致、探针残留 `rg 'let _ = is_table_id'` **rc=1**（零命中） | 子代理 R4 实测 |
+| **R4** crate 级 | 干净树（HEAD＋本轮补丁＋2 处仅限干净树的修补） | `cargo check -p neotrix --lib --tests` ⇒ **lib 与 lib-test 目标 0 error**（无一条指向 `nt_io_browser_engine`）；唯一 error 在 `bin "neotrix" test` 的 `entry/wiki.rs:349`（**HEAD 既有破损，本窗未碰**）⇒ EXIT=101 因该条。**运行期未跑成**（主树红在他窗 WIP ＋ 链接期内存被并发 rustc 吃光）⇒ 已在清单文档 §7.1.3 如实标注 | 子代理 R4 实测 |
+| **R1/R3/R4 本机全量档** | 本机 | **未取得**：隔离树冷编译 ~55 分钟未完（同机 8+ 窗在构建，load 30+）⇒ **不是红，是没跑完**。复跑命令见 §6.1d | 本窗发起，日志 `/tmp/b23_core_verify3.log` |
 
 > **诚实边界**：本机全量/大档测试由 **CI 承担**（`ci.yml` 的 test job 跑 `cargo test --lib -p neotrix`，
 > 2026-10-21 新规明写「本机不必硬扛全量」）；本机大件请用 `bash plugins/scripts/ops/nt_test_lib.sh --shards N`
 > （分片只链接一次，避开链接期 SIGKILL 这个本机主要失败点）。
-> ⇒ **本窗的 core 侧三项（R1/R3/R4 + 协议序修复）在本机未取得编译证据**，CI 首次跑会给出结论；
-> 若 CI 报红，优先查这 6 个文件（本窗声明集内）⇒ 入口命令已备好在 §6.1d。
+> ⇒ **仍缺**：R1 屏障测试与 R4 `resolve()` 测试的**运行**结果（编译已证）⇒ CI 首跑即可给出，
+> 若红优先查本窗声明集内的 6 个 core 文件。
+> ⇒ 另记一条机器层教训（子代理实测）：同机 ~13 个并发 cargo 编译同一个 90 万行 crate 时，
+> 16GB 内存 + swap 涨到 26GB ⇒ 编译被 `signal 9`（OOM）杀 **6 次**；**拿到干净编译的判据**是
+> 「等机器安静再开编」：running rustc ≤ 2 或空闲内存 ≥ 60% ⇒ 之后单次编译约 10 分钟。
 
 > **诚实边界**：共享工作树当前**编译不过**，原因是他窗把 `crates/nt-core-capability-tree/src/market.rs`
 > 清成 0 字节（在途重构，7 个 E0432/E0433）⇒ **不是本窗引入**，也不属本窗可碰的文件。
 > ⇒ 一切「编译/测试」结论一律走**干净检出**（仓规：数字只信干净检出）。
 > 另：`cargo` 的退出码必须**不带管道**取（管道 `$?` 是最后一个命令的 ⇒ `tail` 恒 0 ⇒ 门永远看起来是绿的）。
 
-### 6.1b 验证环境的**已提交破损**（非本窗引入，但**挡住了**本窗验证）
+### 6.1b 已提交破损与**归因更正**（非本窗引入，但**挡住了**本窗验证）
+
+> ⛔ 归因更正（按 AGENTS.md「归因被证伪须书面纠正」）：本窗任务书里写「`resolve()` 只回显 id、**不做校验**」
+> **不准确** —— 旧实现**有**成员检查，未命中返回 `None`；R4 这一轮改的是**把 `None` 换成明确 Err 并区分错误种类**
+> （`MalformedId` / `UnknownId`），**接受集合与旧版完全相同** ⇒ 原记录（无论在我这轮还是台账里）把差距说大了。
+> 另：`bind()` 的判定同步改为 `is_err()`，错误集合仍是 `Stale` / `Occluded`。
+> ⇒ 教训同前：**「谁在偷懒」这类判断也要开码复核**，否则会把「返回值形态不同」误写成「没有校验」。
 
 `neotrix` lib 在 **HEAD 本身就编译不过**（CI 在 HEAD 是红的）：
 
 | 位置 | 现象 | 状态 |
 |---|---|---|
-| `neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs:738-739` | `E0433 could not find production_logistics / finance_compliance in super`（测试模块里 `super` ＝ `tree_dispatch`，不是 `nt_act_trade`） | **他窗 WIP 已修**（`super::super::…`），但**未提交** ⇒ 本窗验证树里**搬入了他窗的修复**（仅限验证树，**不入本窗提交**） |
+| `neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs:738-739` | `E0433 could not find production_logistics / finance_compliance in super`（测试模块里 `super` ＝ `tree_dispatch`，不是 `nt_act_trade`） | **已修**（别窗 `18fe561bb`「修三处 HEAD 已提交损坏（core 编译红）」）⇒ 本窗登记的 `head-compile-broken-tree-dispatch` **已随之退场**（内容上确实解决）；本窗验证树当时搬入的是他窗工作树版修复（仅限验证树，不入本窗提交） |
 | `crates/neotrix-neobot/src/nt_store/nt_store_changes.rs:63` | `E0425 cannot find type FileChangeView` | 已被别窗提交修复（当前 HEAD 已有 import）⇒ 无需处理 |
 
 ⇒ 教训并入报告 §7：**「已提交破损」会让任何「干净检出」也红** ⇒ 隔离验证时必须把
@@ -231,7 +244,8 @@ cd /tmp/nt_b23_core && CARGO_TARGET_DIR=<专属目录> \
 |---|---|---|
 | 退场 | `approval-not-a-barrier`（R1）· `approve-if-unchanged-zero-consumer`（R3）· `speculative-decoding-zero-consumer`（R6） | HEAD 中计数 **0**（已不在）✔ |
 | 保留 ＋ 补 evidence | `nt-web-redirect-not-rechecked` · `evo04-browser-target-id-wiring` · `secret-vault-key-not-agent-visible` · `experience-hub-zero-consumer` | HEAD 中各 **1**，且 4 段「并行执行轮」evidence 都在 ✔ |
-| 新登记 | `head-compile-broken-tree-dispatch`（HEAD 自身编译不过，E0433 ×2）· `tool-message-protocol-order-other-sites`（协议序反序点 3 处）· `fmt-gate-missing`（HEAD 非 rustfmt 干净且无 fmt 门） | HEAD 中各 **1** ✔ |
+| 新登记 | `tool-message-protocol-order-other-sites`（协议序反序点 3 处）· `fmt-gate-missing`（HEAD 非 rustfmt 干净且无 fmt 门） | HEAD 中各 **1** ✔ |
+| 新登记后**已退场** | `head-compile-broken-tree-dispatch`（HEAD 自身 E0433 ×2）—— 别窗 `18fe561bb` 已修「三处 HEAD 已提交损坏」⇒ 该债**内容上解决**，条目随之退场 | HEAD 中计数 **0** ✔（符合 molt「完成即退场」纪律） |
 
 `nt_molt.py --check` → **OK（113 条，0 违规）**。
 
