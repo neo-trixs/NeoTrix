@@ -391,8 +391,8 @@ jobs:
       #    它防的是「新增明显的外泄路径」，不是判定漏洞。
       - name: "Taint-flow probe (3 positive + 3 negative fixtures must each be judged right)"
         run: python3 plugins/scripts/ops/nt_taint_flow.py --selftest
-      - name: "Taint-flow ratchet (taint findings must not grow; baseline 41)"
-        run: python3 plugins/scripts/ops/nt_taint_flow.py --root neotrix-core/src --max-findings 41
+      - name: "Taint-flow ratchet (taint findings must not grow; baseline 3 after 4 noise fixes)"
+        run: python3 plugins/scripts/ops/nt_taint_flow.py --root neotrix-core/src --max-findings 3
       # ── 结构化模式门（2026-10-21 建议 8：抄 semgrep 的判据，不抄它的引擎）──
       # AST 级匹配 ⇒ 注释/字符串里的同形文本**结构上不可能命中**；
       # tree-sitter 缺失 ⇒ **可见降级**到行级匹配（stderr 说明，可能误报），

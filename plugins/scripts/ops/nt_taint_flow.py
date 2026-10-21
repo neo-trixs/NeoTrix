@@ -110,14 +110,58 @@ def is_code_line(raw):
     return True
 
 
+
+def _tainted_in_sql_text(code, name):
+    """污染是否落在 **SQL 文本参数**（⇒ 拼接/文本污染）而非**绑定参数**。
+
+    判据（2026-10-21 实测修正）：`conn.execute(<文本>, params![<值>])` 里
+    第一个参数是 SQL 文本、其后是绑定值 ⇒ 绑定**不是**注入面。
+    ⇒ 只看「污染名是否出现在 execute( 之后的**第一个逗号之前**」；
+    逗号之后出现的（如 params![key]）判为绑定 ⇒ 不报。
+    """
+    pos = code.find("execute")
+    if pos < 0:
+        pos = 0
+    seg = code[pos:]
+    comma = seg.find(",")
+    text_end = pos + comma if comma >= 0 else len(code)
+    m = re.search(r"\b%s\b" % re.escape(name), code)
+    if not m:
+        return False
+    if m.start() < text_end:
+        return True
+    # 也算「污染名出现在 SQL 字面量里」（format! 内联拼接）
+    for lit in re.findall(r'"(?:[^"\\]|\\.)*"', code):
+        if re.search(r"\b%s\b" % re.escape(name), lit):
+            return True
+    return False
+
 def scan_text(text, path="<text>"):
     """扫一段 Rust 文本 ⇒ 命中列表 [{line, sink, source_line, source, snippet}]。"""
     lines = text.splitlines()
     taint = {}          # 变量名 -> (声明行号, 来源描述)
     findings = []
+    fn_re = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+\w+")
+    test_block_indent = None
     for idx, raw in enumerate(lines, start=1):
         if not is_code_line(raw):
             continue
+        # ② 测试块（#[cfg(test)] / mod tests）内不报
+        stripped = raw.strip()
+        indent = len(raw) - len(raw.lstrip())
+        if test_block_indent is not None:
+            if stripped.startswith("}") and indent <= test_block_indent:
+                test_block_indent = None
+            else:
+                continue
+        if "cfg(test)" in raw or re.search(r"\bmod\s+\w*tests?\b", stripped):
+            test_block_indent = indent
+            continue
+        # ① **函数作用域**：形参污染只在本函数内有效
+        #    （2026-10-21 修：原实现跨函数累积 ⇒ 一个形参把整个文件都标脏，
+        #      41 条里 20+ 是「别的函数/测试函数里提到同名变量」⇒ 噪声）
+        if fn_re.match(raw):
+            taint = {}
         code = strip_comment(raw)
         if not code.strip():
             continue
@@ -143,9 +187,15 @@ def scan_text(text, path="<text>"):
         am = ASSIGN_RE.match(code)
         if am:
             lhs, rhs = am.group(1), am.group(2)
-            for name, (sline, slabel) in list(taint.items()):
-                if re.search(r"\b%s\b" % re.escape(name), rhs):
-                    tainted_here.append((slabel, sline))
+            # 传播规则：**调用返回值不传播**（2026-10-21 实测修正）——
+            # `let conn = Connection::open(&tainted_path)` ⇒ conn 是**句柄**不是污染数据，
+            # 原规则把句柄也标脏 ⇒ 报出「conn.execute( 污染」的假阳性。
+            # 真正的污染源（env::var / read_line / 形参）由各自的源规则单独覆盖。
+            rhs_is_call = bool(re.match(r"^\s*[A-Za-z_][\w:]*\s*\(", rhs))
+            if not rhs_is_call:
+                for name, (sline, slabel) in list(taint.items()):
+                    if re.search(r"\b%s\b" % re.escape(name), rhs):
+                        tainted_here.append((slabel, sline))
             for var in FORMAT_VAR_RE.findall(rhs):
                 if var in taint:
                     tainted_here.append((taint[var][1], taint[var][0]))
@@ -168,17 +218,24 @@ def scan_text(text, path="<text>"):
                 continue
             reported = False
             for name, (sline, slabel) in taint.items():
-                if re.search(r"\b%s\b" % re.escape(name), code):
-                    if not reported:
-                        findings.append({
-                            "file": path,
-                            "line": idx,
-                            "sink": sink,
-                            "source": slabel,
-                            "source_line": sline,
-                            "snippet": raw.strip()[:120],
-                        })
-                        reported = True
+                if not re.search(r"\b%s\b" % re.escape(name), code):
+                    continue
+                # SQL 汇的**两种写法**要分开（2026-10-21 实测修正）：
+                # ① 拼接：`format!("... {}", tainted)` / `"..." + tainted` ⇒ 注入面
+                # ② 绑定：`conn.execute("... ?1 ...", params![tainted])` ⇒ **不是**注入
+                #    （写库本身是合法用途）⇒ 只有「污染出现在 SQL 字符串字面量里」才算命中。
+                if sink == "sql.execute" and not _tainted_in_sql_text(code, name):
+                    continue
+                if not reported:
+                    findings.append({
+                        "file": path,
+                        "line": idx,
+                        "sink": sink,
+                        "source": slabel,
+                        "source_line": sline,
+                        "snippet": raw.strip()[:120],
+                    })
+                    reported = True
             if reported:
                 break
     return findings
@@ -270,6 +327,14 @@ def selftest():
 RUST_EXT = (".rs",)
 
 
+def is_test_file(path):
+    """测试文件？（tests/ 目录 · test_*.rs · *_tests.rs）"""
+    norm = path.replace("\\", "/")
+    base = os.path.basename(norm)
+    return ("/tests/" in norm + "/" or base.startswith("test_")
+            or base.endswith("_test.rs") or base.endswith("_tests.rs"))
+
+
 def iter_rust_files(root):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in (".git", "target", ".project-map")]
@@ -294,6 +359,8 @@ def main():
 
     findings = []
     for path in iter_rust_files(args.root):
+        if is_test_file(path):
+            continue
         try:
             with open(path, encoding="utf-8", errors="ignore") as fh:
                 text = fh.read()
