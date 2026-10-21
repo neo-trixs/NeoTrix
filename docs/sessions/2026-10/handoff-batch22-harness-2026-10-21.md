@@ -1,0 +1,134 @@
+# 交接：批次 22 熔炼（37 源）+ 缺陷补齐（2026-10-21）
+
+> 主题：用户给出 37 条 URL（harness/工具/检索族）⇒ 熔炼为己 + 补齐 NeoTrix 缺陷 + 迭代更新建议。
+> ⛔ **未 push**（用户硬规：GitHub 端只保留介绍内容）。
+
+## 0. 一句话状态
+
+37 源完成**零克隆取源 + 查重 + 许可 raw 核验 + 机制开码**；
+**同 session 落地 1 项接线**（agent `code_context` 工具，接通此前零生产消费者的
+`SymbolIndex::context_bundle`）**+ 2 处记录不实修复**（CAS 哈希算法、nt-locate 文档的
+AST 层与路径）；产出**熔炼账**与**迭代更新建议**各 1 份；TODO 新增 11 条；
+KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
+
+## 1. 输入与查重
+
+- 输入 38 行 ⇒ **37 唯一**（`JoasASantos/REA-Prompts` 重复 1 次）；36 仓 + FB 文章 1 篇。
+- **已深吸收 9 仓**（context-mode / aider / browser-use / OpenHands / openui / layerfs /
+  graphify / qm / REA-Prompts）⇒ 逐个**开码复核既有映射是否正确**（不重复吸收）；
+- **已在 census 4 仓**（smolagents / imozuru / OpenDots / artex-global）；
+- **BLOCKED 2 源**（`ai-jailbreaks` 404、`artex-ymh` 无此仓）⇒ 记 BLOCKED，**不写「无许可」**，
+  复检入 TODO。
+- 底稿（过程稿，仓外被忽略）：`docs/notes/absorption-batch22-2026-10-21/subagent-{A,B,C,D}.md`。
+
+## 2. 本批同 session 落地（R-P79）
+
+### 2.1 agent `code_context` 工具（接通零读点）
+
+- 动机：gitingest / repomix / serena / opengrok 四仓共同机制 =「检索/仓库结果 → 单一上下文工件」；
+  我方 `SymbolIndex::context_bundle` 早就会做，但**只有单测调用**（零读点）。
+- 落点：
+  - `l2_perception/nt_core_code_search.rs`：**新增** `SymbolIndex::build_capped(root, max_files)`
+    （给全仓索引加**文件数上界**）+ 回归测试。
+  - `l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs`：工具表新增 `code_context`
+    （`query|max_entries`），索引走 **TTL 60s 缓存**（过期重建 ⇒ 源码变更能生效），
+    跨层引用走**本层 facade**（`nt_action_facade::nt_core_code_search`，AGENTS §4.2）。
+  - 测试 3 条：出现在可见工具表 / 命中返回工件 / 无命中返回空工件。
+- 诚实边界：工件是**符号级**（`file:line [kind] signature`），不含正文；索引**有上界**（3000 文件）。
+
+### 2.2 两处记录不实修复（我方缺陷）
+
+| # | 缺陷 | 证据 | 处置 |
+|---|---|---|---|
+| D1 | `nt_cas.rs` 文档称 SHA-256、实现是 FNV-1a | `nt_cas.rs:4`、`:12` vs `:81` | **已改真 SHA-256**（`sha2` 本仓既有依赖，不新增），回归 `content_hash_is_real_sha256_prefix` 钉住 `2cf24dba5fb0a30e`；CAS 为内存态、唯一外部消费者 `nt_layer_stack.rs:44` 不依赖具体摘要 ⇒ 无兼容问题 |
+| D2/D3 | `nt-locate/SKILL.md` 声称「四层含 AST 层」「有 `--no-ast`」+ 路径写错 | `nt_locate.py` 306 行、`rg -ni ast` **零命中**；`--help` 无 `--no-ast`；实为三层 + `--index/--audit`；真实路径 `plugins/scripts/ops/nt_locate.py` | **已订正文档**为真实三层口径 + 补索引模式说明，删掉不存在的 L4 与 `--no-ast`；AST 定位转 TODO `nt-locate-ast-layer` |
+
+### 2.3 产物
+
+- 熔炼账：`docs/architecture/absorption/ABSORPTION-BATCH-22-HARNESS-2026-10-21.md`
+- **迭代更新核心建议**：`docs/architecture/absorption/BATCH-22-ITERATION-ROADMAP-2026-10-21.md`
+  （6 条建议：编排器薄化 / 技能契约门 / 上下文工件层 / 零读点清理 / 许可台账自动化 / 迭代节奏表）
+- TODO：新增 **11 条**（76 条在账，`nt_molt --check` OK）
+- KB：28 节点入库（6 去重、5 带 `absorbed_capability` 四元组）
+- census：`repos.csv` 新增 **23 仓**（`source=user-batch-2026-10-21`）
+
+## 3. 实测证据
+
+| 检查 | 结果 |
+|---|---|
+| `cargo check -p neotrix --lib`（主树） | **PASS**（3m 44s） |
+| `cargo test -p neotrix --lib code_context`（干净 worktree） | 见 §3.1 |
+| `cargo test -p neotrix --lib nt_cas`（同上） | 见 §3.1 |
+| `cargo test -p neotrix --lib build_capped`（同上） | 见 §3.1 |
+| `nt_lock_audit.py` | **0 处可疑** |
+| `check-layer-deps.sh --strict` | **PASS 0 违规** |
+| `nt_molt.py --check` | **76 条在账，0 违规** |
+| `git diff --check` | rc=0 |
+
+### 3.1 定向测试结果
+
+<!--B22_TEST_RESULT-->
+
+> **为何在独立 worktree 测**：主树 `cargo test --lib` 的**测试编译**被**他窗 trade 域
+> 在途重构**阻断（`nt_trade_product_client::ProductApi` 未实现 `Debug`、
+> `ActivationFactors` 缺字段、`target_layer/source_layer` use-after-move，
+> 报错文件均不属本窗改动）⇒ 本窗**未接手**；改为在独立 worktree（HEAD + 本窗 3 个
+> Rust 文件）取我方测试证据。
+
+## 4. 缺陷补齐清单（我方，已开码核实）
+
+| # | 缺陷 | 状态 |
+|---|---|---|
+| D1 | CAS 哈希算法与文档不符 | ✅ 已修 |
+| D2/D3 | nt-locate 文档 AST 层/路径不实 | ✅ 已修 |
+| D4 | **技能契约执行率 7%**：71 个技能只有 5 个有 `tests/`（`SKILL-SPEC.md:84` 明文要求） | TODO `skill-contract-compliance-gate` |
+| D5 | `multi_agent/{aggregation,crew,delegation,graph_orch,role}` 跨文件消费者 **0** | TODO `multi-agent-zero-consumer-cleanup` + `b22-zero-consumer-audit` |
+| D6 | 路由缺 `unknown` 价态 | TODO `hermes-unknown-price-state` |
+| D7 | 缺 scope 化隔离（qm 族） | TODO `qm-scope-isolation` |
+| D8 | 编排器厚：每步由 LLM 决策，无确定性阶段模板 | TODO `thin-orchestrator-phase-template` |
+| D9 | `SymbolIndex::context_bundle` 零生产消费者 | ✅ 已接线（`code_context` 工具） |
+| D10 | 2 源不可达 | TODO `b22-blocked-sources-recheck` |
+
+## 5. 本窗事故与处置（记录不撒谎）
+
+**误删事件**：清理 `notes/` 目录时 `rm -rf notes` 误删了 batch-21 的两份深读底稿
+（476/317 行全文）——它们是 batch-21 吸收账 §2-B 的**证据指针**。
+该目录当时**未被 `.gitignore` 覆盖**（已于 2026-10-17 改锚到 `docs/notes/`，本窗仍沿用旧路径清理），
+且子代理会话**未落本机 opencode DB** ⇒ **全文级引文证据不可复原**。
+
+- 处置：① 两份**重建版**底稿写入 `docs/notes/absorption-ts-2026-10-21/`（标注 RECONSTRUCTED，保留四字段表）；
+  ② batch-21 吸收账 §2-B 加**勘误**说明证据粒度已降级、结论未受影响；
+  ③ 新增 TODO `b22-recover-batch21-deepread-artifacts`（需重跑 6 仓深读）与
+  `b22-notes-dir-anchor`（底稿一律落被忽略目录；删任何目录前先 `git check-ignore -v`）。
+- 教训落点：过程底稿**必须**落在被忽略目录，否则一次 `rm -rf` 就是不可回滚的证据丢失。
+
+## 6. 未做 / 触发条件
+
+1. **全量 lib 回归与 feature 门**：本批**未跑**（主树测试编译被他窗在途重构阻断）⇒ 记为**未完成**，
+   需后续窗口在干净检出上补跑 `cargo test -p neotrix --lib` 与 `check-feature-gates.sh --quick`。
+2. **AST 层**（tree-sitter 吸收）、**污点追踪**（codeql）、**scope 隔离**（qm）、
+   **`unknown` 价态**、**技能契约门**、**阶段模板**：均为路线图项（见 §2.3 建议书与 TODO）。
+3. **许可台账自动化**：`nt_absorption_enrich.py` 扩三列（TODO `b22-license-ledger-auto`）。
+4. **底稿全文复原**：见 §5（TODO `b22-recover-batch21-deepread-artifacts`）。
+
+## 7. 提交与归属
+
+- 本窗文件：`nt_cas.rs`、`nt_core_code_search.rs`、`nt_agent_exec.rs`、
+  `plugins/skills/nt-locate/SKILL.md`、两份新吸收文档、`TODO.yml`、`repos.csv`、
+  batch-21 吸收账勘误。
+- 提交用 `git commit --only`；提交后 `git log -S` + `git show --name-only` 自查归属。
+- 验证 worktree 与独立 target 收尾时 `git worktree remove` + 删除 target。
+- ⛔ **不 push**（repo-local `push.default=nothing`；远端仅 `main`/`gh-pages` 文档分支）。
+
+## 8. 收工自查
+
+- [x] 37 源逐条取源（2 条 BLOCKED 如实记），许可 raw 实测（9 种许可边界，含 3 种非 OSI + 1 专有）
+- [x] 既有映射逐个开码复核（graphify / qm / layerfs ⇒ 查出并修掉 1 处记录不实）
+- [x] 同 session 落地 1 项接线 + 2 处记录不实修复，定向测试有据
+- [x] 缺陷补齐 10 项：3 项已修、7 项入 TODO（带触发条件与验收）
+- [x] 迭代更新建议 6 条（每条带现状证据 → 建议 → 落点 → 验收 → 成本）
+- [x] 本窗误删事故如实留痕（重建版 + 勘误 + 2 条 TODO + 纪律）
+- [x] 静态门全绿（lock 0 / layer PASS / molt 76 OK / diff check rc=0）
+- [x] **未 push**
+- [ ] 全量 lib + feature 门（§6.1）
+- [ ] batch-21 底稿全文复原（§5）

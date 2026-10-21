@@ -7,6 +7,7 @@
 //! - 零拷贝 fork：分支共享未修改的对象
 
 use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use std::collections::HashMap;
 
 /// 内容哈希（SHA-256 的 hex 前 16 字符，足够去重）
@@ -78,13 +79,15 @@ impl ContentAddressedStore {
     }
 
     fn compute_hash(content: &[u8]) -> ContentHash {
-        // 简化：用 FNV-1a 代替 SHA-256（生产应换成 sha2 crate）
-        let mut hash: u64 = 0xcbf29ce484222325;
-        for &b in content {
-            hash ^= b as u64;
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-        ContentHash(format!("{:016x}", hash))
+        // 2026-10-21 真修复：此前实现是 **FNV-1a**（64 bit），而本文件头与
+        // `ContentHash` 的文档都声称 **SHA-256** ⇒ 记录与实现不一致。
+        // 本仓 `sha2` 已是既有依赖（nt_context_shrink 在用）⇒ 不新增依赖。
+        // 语义影响：内容寻址的 id 强度从 64 bit 提到 128 bit（取 SHA-256 hex
+        // 前 16 字符）；CAS 为**内存态**（`HashMap`，无落盘格式）⇒ 无历史数据
+        // 兼容问题。唯一外部消费者 `nt_layer_stack.rs` 只做构造，不依赖具体摘要值。
+        let digest = sha2::Sha256::digest(content);
+        let hex = format!("{:x}", digest);
+        ContentHash(hex[..16].to_string())
     }
 }
 
@@ -95,6 +98,21 @@ impl Default for ContentAddressedStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 2026-10-21 回归：内容摘要必须是**真 SHA-256**（hex 前 16 字符）。
+    ///
+    /// 钉住已知摘要 ⇒ 若实现退回 FNV-1a（或换别的算法）本测试必红。
+    /// SHA-256("hello") = 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
+    #[test]
+    fn content_hash_is_real_sha256_prefix() {
+        let mut store = ContentAddressedStore::new();
+        let h = store.put(b"hello");
+        assert_eq!(
+            h.0, "2cf24dba5fb0a30e",
+            "内容摘要必须是 SHA-256 的 hex 前 16 字符（文档口径），实际：{}",
+            h.0
+        );
+    }
 
     #[test]
     fn put_creates_hash() {

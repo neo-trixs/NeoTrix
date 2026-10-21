@@ -19,6 +19,10 @@ use nt_neocode_rules::nt_neocode_agent::visible_tool_schemas;
 use crate::l1_action::nt_action_facade::{
     GuardrailContext, GuardrailVerdict, PolicyEngine, ViolationSeverity,
 };
+// `code_context` 工具要用符号索引打「代码上下文工件」：索引本体在 L2
+// （`l2_perception::nt_core_code_search`），L1 **只能经本层 facade 取**
+// （`nt_action_facade` 再导出该模块）⇒ 不引入跨层直引。
+use crate::l1_action::nt_action_facade::nt_core_code_search::SymbolIndex;
 
 /// shell 护栏引擎（进程内构造一次）。
 ///
@@ -31,6 +35,44 @@ fn shell_guardrail() -> &'static PolicyEngine {
     ENGINE.get_or_init(PolicyEngine::production_default)
 }
 use super::super::wire::WireEvent;
+
+/// `code_context` 工具的符号索引缓存（TTL 60s）。
+///
+/// 为什么要缓存：索引要读全仓源码（大仓秒级），而 agent 可能连续多次调用
+/// `code_context` ⇒ 缓存命中时是纯内存查询。
+/// 为什么要有 TTL：源码会变 ⇒ 索引必须能失效重建，否则 agent 拿到的是过期结构。
+/// 上界：最多索引 `CODE_CONTEXT_MAX_FILES` 个文件（`build_capped`），
+/// 保证单次构建成本有界（大仓不至于把交互拖垮）。
+const CODE_CONTEXT_INDEX_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+const CODE_CONTEXT_MAX_FILES: usize = 3000;
+
+type CodeContextCache = std::sync::Mutex<Option<(std::time::Instant, SymbolIndex)>>;
+
+fn code_context_cache() -> &'static CodeContextCache {
+    static CACHE: std::sync::OnceLock<CodeContextCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// 取符号上下文工件：命中缓存直接查；过期或首次则重建（有界）后查。
+fn code_context_bundle(root: &std::path::Path, query: &str, max_entries: usize) -> String {
+    let mut guard = match code_context_cache().lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let now = std::time::Instant::now();
+    let stale = match guard.as_ref() {
+        Some((built_at, _)) => now.duration_since(*built_at) >= CODE_CONTEXT_INDEX_TTL,
+        None => true,
+    };
+    if stale {
+        let index = SymbolIndex::build_capped(root, CODE_CONTEXT_MAX_FILES);
+        *guard = Some((now, index));
+    }
+    match guard.as_ref() {
+        Some((_, index)) => index.context_bundle(query, max_entries),
+        None => String::new(),
+    }
+}
 
 /// 工具返回值是**外部不可信数据**（网页 / 文件 / MCP 输出）。
 ///
@@ -822,6 +864,13 @@ impl NeoCodexAgent {
                 serde_json::json!({"type": "object", "properties": {"command": {"type": "string"}}}),
             ),
             (
+                "code_context",
+                "Get a packed symbol-context bundle for a query: one line per hit \
+                 (file:line [kind] signature). Args format: <query>|<max_entries> \
+                 (split on the first pipe; max_entries defaults to 40).",
+                serde_json::json!({"type": "object", "properties": {"query": {"type": "string"}, "max_entries": {"type": "string"}}}),
+            ),
+            (
                 "mcp_call",
                 "Call a registered MCP tool. Args format: <tool_name>|<json_args> (split on the first pipe). List available tools with mcp_list.",
                 serde_json::json!({"type": "object", "properties": {"name": {"type": "string"}, "args": {"type": "string"}}}),
@@ -1010,8 +1059,7 @@ impl NeoCodexAgent {
 
     /// Execute a concrete tool. Wired to real FS + shell (no external binaries,
     /// consistent with R-P48 zero third-party binary dependency).
-    async fn execute_tool(&mut self, name: &str, args: &str) -> String {
-        match name {
+    async fn execute_tool(&mut self, name: &str, args: &str) -> String {        match name {
             "read" => {
                 let path = match self.guard_path(args) {
                     Ok(p) => p,
@@ -1086,6 +1134,35 @@ impl NeoCodexAgent {
                     format!("No matches for {:?} in {}", pattern, cwd.display())
                 } else {
                     hits.join("\n")
+                }
+            }
+            // 代码上下文工件（吸收 gitingest / repomix / serena / opengrok 族的
+            // 「检索结果 → 单一上下文工件」模式）：把符号级命中压成
+            // `file:line [kind] signature` 每行一条，供模型一次性取走结构信息，
+            // 而不必逐个 read 猜上下文。`SymbolIndex::context_bundle` 此前**零生产
+            // 消费者**（只有单测调用）⇒ 本工具是它唯一的生产挂载点。
+            "code_context" => {
+                let (query, max_entries) = match args.split_once('|') {
+                    Some((q, m)) => (
+                        q.trim().to_string(),
+                        m.trim()
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| *n > 0)
+                            .unwrap_or(40)
+                            .min(200),
+                    ),
+                    None => (args.trim().to_string(), 40),
+                };
+                if query.is_empty() {
+                    return "[code_context error] expected format: <query>[|<max_entries>]".to_string();
+                }
+                let cwd = std::env::current_dir().unwrap_or_default();
+                let bundle = code_context_bundle(&cwd, &query, max_entries);
+                if bundle.is_empty() {
+                    format!("No symbol context for {:?} in {}", query, cwd.display())
+                } else {
+                    bundle
                 }
             }
             // P0-1: native write tool (Claude Write parity). Unlike shell
@@ -1238,6 +1315,55 @@ impl NeoCodexAgent {
                 .map(|tree| tree.snapshots())
                 .unwrap_or_default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod code_context_tests {
+    use super::super::super::nt_agent_types::NeoCodexAgent;
+
+    /// `code_context` 必须出现在请求可见的工具表里（否则模型永远调不到）。
+    #[test]
+    fn code_context_出现在可见工具表() {
+        let agent = NeoCodexAgent::new("t");
+        let names: Vec<String> = agent
+            .visible_request_tools()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "code_context"),
+            "可见工具表必须含 code_context，实际：{names:?}"
+        );
+    }
+
+    /// 核心行为：查询命中符号 ⇒ 返回 `file:line [kind] signature` 工件。
+    #[test]
+    fn code_context_返回符号工件() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("widget.rs"),
+            "pub fn alpha_widget() -> u32 { 7 }\n",
+        )
+        .expect("写夹具");
+        let bundle = super::code_context_bundle(dir.path(), "alpha_widget", 10);
+        assert!(
+            bundle.contains("alpha_widget"),
+            "工件必须含命中符号名，实际：{bundle}"
+        );
+        assert!(
+            bundle.contains("widget.rs"),
+            "工件必须含文件名，实际：{bundle}"
+        );
+    }
+
+    /// 查不到时给空工件（调用方据此提示「无命中」），不报错。
+    #[test]
+    fn code_context_无命中时返回空工件() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("a.rs"), "pub fn present_fn() {}\n").expect("写夹具");
+        let bundle = super::code_context_bundle(dir.path(), "absent_symbol_xyz", 10);
+        assert!(bundle.is_empty(), "无命中必须是空工件，实际：{bundle}");
     }
 }
 

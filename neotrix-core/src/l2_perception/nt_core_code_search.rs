@@ -230,6 +230,16 @@ impl SymbolIndex {
     }
 
     pub fn build(root: &Path) -> Self {
+        Self::build_capped(root, usize::MAX)
+    }
+
+    /// 与 `build` 同款，但**最多索引 `max_files` 个文件**（预算耗尽即停）。
+    ///
+    /// 用途：给「一次性打包整个仓库上下文」的生产调用方（agent 的
+    /// `code_context` 工具）一个**有界**成本上限 —— 大仓全量索引要读全部源码，
+    /// 无上限时单次调用可达秒级，超出交互可接受范围。
+    /// 预算按**实际读取的代码文件**计数（跳过 target/node_modules/隐藏目录）。
+    pub fn build_capped(root: &Path, max_files: usize) -> Self {
         let mut index = Self::new();
         if root.is_file() {
             if let Ok(content) = std::fs::read_to_string(root) {
@@ -237,15 +247,25 @@ impl SymbolIndex {
             }
             return index;
         }
-        index.walk_dir(root);
+        let mut budget = max_files;
+        index.walk_dir_budgeted(root, &mut budget);
         index
     }
 
     fn walk_dir(&mut self, dir: &Path) {
+        let mut unlimited = usize::MAX;
+        self.walk_dir_budgeted(dir, &mut unlimited);
+    }
+
+    /// 递归遍历，`budget` 递减；为 0 时不再读文件（目录仍会走下去，但只做目录判定）。
+    fn walk_dir_budgeted(&mut self, dir: &Path, budget: &mut usize) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
         for entry in entries.flatten() {
+            if *budget == 0 {
+                return;
+            }
             let path = entry.path();
             let fname = path
                 .file_name()
@@ -255,7 +275,7 @@ impl SymbolIndex {
                 continue;
             }
             if path.is_dir() {
-                self.walk_dir(&path);
+                self.walk_dir_budgeted(&path, budget);
             } else if path.is_file() {
                 let ext = path
                     .extension()
@@ -266,6 +286,7 @@ impl SymbolIndex {
                 }
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     self.add_file(&path, &content);
+                    *budget = budget.saturating_sub(1);
                 }
             }
         }
@@ -695,6 +716,27 @@ mod tests {
         assert!(!bundle.is_empty());
         assert!(bundle.contains("alpha"));
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 2026-10-21：`build_capped` 必须真的按**文件数**封顶
+    /// （agent 的 `code_context` 工具靠它给「全仓索引」上界成本）。
+    #[test]
+    fn test_build_capped_respects_file_budget() {
+        let dir = std::env::temp_dir().join(format!("neotrix_cap_idx_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        for i in 0..5 {
+            std::fs::write(dir.join(format!("f{i}.rs")), format!("pub fn sym_{i}() {{}}\n")).unwrap();
+        }
+        let all = SymbolIndex::build(&dir);
+        assert!(all.len() >= 5, "不封顶时应索引全部 5 个文件，实际 {}", all.len());
+        let capped = SymbolIndex::build_capped(&dir, 2);
+        assert!(
+            capped.len() < all.len(),
+            "封顶 2 个文件时索引条目必须少于不封顶（实际 {} vs {}）",
+            capped.len(),
+            all.len()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

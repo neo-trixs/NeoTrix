@@ -85,7 +85,13 @@
 | `JoasASantos/REA-Prompts`（LICENSE-UNVERIFIED） | 事实/推断/未知三桶 + 未确认标 UNKNOWN；提示八槽契约 | `l3_embodiment/nt_shield/dual_evidence.rs`、`l5_cognition/nt_core_prm/verifier.rs` | **强化**（三桶显式分离）；触发：证据结构要三桶化时 |
 
 > 深度底稿（证据引用 / CODE-ENFORCED vs PROSE-ONLY 逐条分级）：
-> `notes/absorption-ts-2026-10-21/subagent-A.md`（476 行）、`subagent-B.md`（317 行）。
+> `docs/architecture/absorption/absorption-sources/batch21-reconstructed-2026-10-21/subagent-A.md`、`subagent-B.md`（**重建版**，见下方勘误）。
+>
+> ⚠️ **2026-10-21 勘误**：这两份底稿的**原文件**（476/317 行全文）于同日被**误删**
+> （本窗清理 `notes/` 目录时误伤，该目录当时未被 `.gitignore` 覆盖）。
+> 现存的是**重建版**（保留四字段表，标注 RECONSTRUCTED），**引文级证据已丢失**，
+> 需重跑深读方可复原（TODO `b22-recover-batch21-deepread-artifacts`）。
+> **不影响**本账的机制结论与许可结论（二者已落在本文 §2-B/§3）。
 
 ### 2-C 路线图降级（现有能力已覆盖）
 
