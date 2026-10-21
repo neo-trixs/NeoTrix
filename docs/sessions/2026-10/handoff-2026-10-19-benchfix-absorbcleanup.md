@@ -1298,3 +1298,27 @@ C 渲染/编码器 · D 环境/真机 · E 上游吸收 · F 架构决策）× 4
 - **同一份事实写在两处 ⇒ 必然漂移**：命令表的两份副本里，测试夹具那 5 条已陈旧（含不存在的 `/new` `/compact`）
   ⇒ **生产没出事纯属侥幸**（TUI 传自己的表）⇒ ⇒ 修法不是「同步两份」，是**迁到单一事实源 ＋ 引用**。
 
+---
+
+## §21 「按推荐执行」轮：统一交互内核·第 1 步（2026-10-21 10:0x–11:4x）
+
+用户 2026-10-21 答复「**按推荐执行**」⇒ 方向类 6 项 ＋ 架构 D1/D2/D3 全部采纳（记录见
+`DIRECTION-RECOMMENDATIONS-2026-10-21.md` 附章 ＋ `UNIFIED-INTERACTION-ARCHITECTURE-2026-10-21.md`）。
+
+### 21.1 第 1 步（纯收敛）三项的进度
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| ③ **能力重复检测门** | ✅ **本窗交付** | `plugins/scripts/ops/nt_capability_duplication.py`（1046 行）＋ `check-capability-duplication.sh`（18 行薄壳）＋ `gate-registry.tsv` 登记（**只登记薄壳**）· `--selftest` **10 夹具**（死态红 ＋ 活态绿）⇒ **门可失败** · 真实仓库 `SUMMARY rc=1 caps=3 violations=1` ⇒ **rc=1 是预期**（ACP 真有两处实现） |
+| ② **提示加固合并成一处** | ✅ **本窗落地** | neobot 侧成唯一实现 ＋ 新增 `harden_system_prompt_if(prompt, enabled)`（保住 `enabled` 开关）＋ 文案取 shield 原版；core 侧 `PropagationGuard::harden_system_prompt` 改为**委托** ⇒ **新门的 `prompt-hardening` 条目由红转绿**（门用判据证明收敛）· `cargo test -p neotrix-neobot --lib nt_prompt_guard` ⇒ **3 passed** · ⏳ core lib 的 `cargo check` 在飞（本机并发编译极慢，rc 未出 ⇒ **不宣称已验证通过**） |
+| ① **ACP 薄适配** | ⏳ **待方向前置** | 须先答「**编辑器对哪个协议说话**」⇒ 推荐**只说 neobot 的标准 ACP**（已对齐 `ACP-MAPPING-2026-10-13.md`）⇒ core 的 mini JSON-RPC 面**降级为内部测试面**（F9 规则「不删＝不销毁规格」） |
+
+⇒ **重复三处的收敛进度**：命令表 ✅（上轮）· 提示加固 ✅（本轮）· ACP ⏳（待协议方向）。
+⇒ 新门的实时读数即这条进度的**判据**（`prompt-hardening`/`slash-command-table` 合规、`acp-server` 违例）。
+
+### 21.2 本轮的可复用做法
+
+- **「同一能力两处实现」的门化**：登记表（能力名 ⇒ 允许数 ＋ 识别规则）＋「**定义 vs 引用**」判据
+  （const 看右侧是不是路径 · fn 看有没有函数体 ＋ 函数体是不是一次路径调用）⇒ 别名引用与 trait 声明**不算**实现
+  ⇒ 于是 TUI 的 `SLASH_COMMANDS = nt_neocode_rules::UI_COMMANDS` 与「core 改为委托」都能被正确识别。
+- **⛔ 不得为让门变绿而放宽登记**（门红是它在报事）⇒ 登记里写死这条。
