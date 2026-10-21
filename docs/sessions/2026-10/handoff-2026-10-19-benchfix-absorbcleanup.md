@@ -2418,11 +2418,22 @@ agent 两道面接上（`denied_tool_names` ＋ `policy_gate`）＋ `NeoCodexUI:
 
 **8.3 门状态（全部本窗亲自复跑，不是沿用旧值）**
 - `nt_lock_audit.py` ⇒ 「可疑 0 处」（改过 `.rs` ⇒ 已重跑）
-- `nt-no-star-noise.sh` ⇒ rc=0（本轮新写的注释/文档未引入装饰符号）
+- `nt-no-star-noise.sh` ⇒ **rc=1**（**更正**：本窗初稿写「rc=0」是**管道假绿** ——
+  我用 `门 | tail` 后读 `$?` ⇒ 拿到的是 `tail` 的 0；单独跑则是 rc=1）
+  ⇒ 实情：全仓 **34 个文件**带装饰符号（⚠ ⛔ ✅ ★ 等），**全是既有债**
+  （他窗的 nt_neobot / capability-tree / ci.yml 等）⇒ **本窗自己的 4 个文件
+  （TODO.yml / 本交接件 / RUST-STANDARDS.md / HANDOFF-TEMPLATE.md）新增行命中 0 处**
+  ⇒ 既有债已登记为 `decor-noise-r6-stock-debt`（该条按**干净检出**口径记 116 个文件）
+  ⇒ 本窗**不代改**（他窗在途文件，批量清会把他们的在途编辑卷进来）
 - `nt_molt.py --check` ⇒ OK，**128 条在账，无违规**（头数字＝实数）
 - `check-commit-attribution.sh --commit 18fe561bb --declared <14 条>` ⇒ **rc=0**
   （`declared=14 commit_files=14 undeclared=0 missing_lines=0 extra_lines=0`）
-- `nt_worktree_gate.sh check` ⇒ rc=0
+- `nt_worktree_gate.sh check` ⇒ **rc=4**（**更正**：本窗初稿写「rc=0」同样是**管道假绿**；
+  单独跑的 rc=4）。该门退出码定义（`nt_worktree_gate.sh:12`）＝
+  **0 无可回收 / 3 有可回收 target / 4 有脏 worktree** ⇒ rc=4 是**如实反映共享树现状**：
+  4 棵带未提交改动的 worktree（`nt_cache_verify` · `nt_r3_verify2` · `nt_barrier_wt` ·
+  `nt_r3_fp`）**全是���窗的** ⇒ 按纪律**不 prune** ⇒ **rc=4 属预期值**，不是本窗引入。
+  本窗**没有**新建 git worktree（隔离树用 `git archive` ⇒ 只是目录副本 ⇒ 不进门的账，已删）
 - 提交方式：`nt_commit_safe.sh --declared`（临时索引 ⇒ 共享 index 不被扰动；提交后脚本把**我声明的**
   文件在共享 index 里的条目复位到 HEAD ⇒ 别窗扫进来的「我的旧副本」被踢出，别窗条目不动）
 
@@ -2486,3 +2497,47 @@ deny4 那一轮，我**在它运行途中**把改名后的文件同步进了隔�
   `capability-tree-clippy-debt`（改 `--all-targets` 口径 35 条）· `neocode-config-loader-unify`（补 ACP 路径）
   · `neobot-all-targets-debt`（复测确认 15 条未过期）· `head-compile-broken-tree-dispatch`（已退场）
 - 头数字：**126 → 128 → 127**（新增 2 ＋ 退场 1 ⇒ 净 +1；每步都用 `nt_molt.py --check` 核过）
+
+### 30.12 经验吸收：三条教训沉到「必翻的那一份」（`RUST-STANDARDS.md §17.11`）
+
+本轮踩到的三条，按 AGENTS「纪律散在 12 档 LESSONS 里拦不住人 ⇒ 收工时会翻的规则放在 §17.11」
+⇒ 全部写进 `RUST-STANDARDS.md §17.11`，并各自配了自查清单条目：
+
+| 教训 | 落点 | 本轮实证（一句话） |
+|---|---|---|
+| **R-GRAN-10**「**没报错** ≠ **被检查过**」 | §17.11 新规则 ＋ 自查清单 2 条 | 隔离树在 `cargo check` 运行途中被改 ⇒ cargo 指纹在启动时算 ⇒ 某目标被当作「新鲜」**跳过** ⇒ 该目标从未被编译 ⇒ 日志 0 error 而「改名」根本没进过编译器 |
+| **R-GRAN-11**「**人工可读的批注不算账**」 | §17.11 新规则 ＋ 自查清单 1 条 | 「未接线规格…」人读批注插在 impl 块尾部 ⇒ 悬空 doc ⇒ rustc ×3 ⇒ HEAD 编译红；而它**不带机器标记** ⇒ 棘轮 195==195（rc=0）⇒ **门全绿 ＋ HEAD 编译红同时成立** |
+| **门退出码不得从管道取** | §17.11 自查清单 1 条 | 本窗把装饰门（真 rc=1）与 worktree 门（真 rc=4）用管道读成了「rc=0」⇒ **假绿** ⇒ 已在 §30.9 **原处书面更正**（不删原判）⇒ 对应 `LESSONS-2026-10-08-cli-plugin-and-shared-index.md` **L11**（我复踩了它） |
+
+**门状态的真值（单独跑取 rc，不经管道）**：
+`lock-audit` rc=0（可疑 0 处）· `molt --check` rc=0（132 条在账，无违规）·
+`check-commit-attribution` rc=0（三笔提交分别 14/14 · 3/3 · 3/3，undeclared=0）·
+`handoff-attest verify` rc=0（OK）· `nt-no-star-noise.sh` **rc=1**（既有债 34 文件，我方 0）·
+`nt_worktree_gate.sh check` **rc=4**（他窗的 4 棵脏 worktree ⇒ 预期）。
+
+### 30.13 核心建议 → 落点表（下一窗从哪儿接）
+
+| 建议 | 落点（可直接点开） |
+|---|---|
+| 人工可读的批注不算账（要机器可数 ＋ 机器可验） | TODO `unwired-spec-annotation-must-attach-to-item`（含「悬空 doc 扫描门」的判据与 rc 约定） |
+| `entry/` 下的 lib 层路径必须写 `neotrix::` | TODO `entry-crate-path-prefix-confusion`（含合法用法 `crate::entry::…` 的排除项） |
+| 「没报错」≠「被检查过」⇒ 验证要写明目标/轮次/被编没有 | `RUST-STANDARDS.md §17.11` **R-GRAN-10** ＋ TODO `isolated-verify-postrun-guard`（把「跑完不核对树」「不记录被编目标」两条补进隔离验证器） |
+| 门退出码不得从管道取 | `RUST-STANDARDS.md §17.11` 自查清单 ＋ 本节 §30.12 |
+| 共享工作树里「我的改动编不过」有相当比例不是我的 | `docs/sessions/HANDOFF-TEMPLATE.md` **§8.6「破损归属」** ＋ TODO `entry-crate-path-prefix-confusion`（该条是本轮三处 HEAD 既有损坏的同源类） |
+| 裁决类问题留给裁决窗（本窗只给实测事实 ＋ 两个选项 ＋ 成本/后果） | TODO `neocode-config-loader-unify`（ACP 路径：装载器下沉独立 crate ／ neobot 另写一份 ＋ 一致性门 ⇒ 依赖方向属裁决题） |
+| 「跑不动」先分清是机器被占满还是代码有问题 | §30.6（并发 cargo 数 ＋ 「0% CPU ＋ 目标目录无写入 ＝ 等文件锁」的判别） |
+
+### 30.14 后续任务总入口（全部在 `TODO.yml`，132 条在账）
+
+**本窗新增 3 条**：`unwired-spec-annotation-must-attach-to-item`（批注挂载 ＋ 机器标记 ＋ 悬空 doc 门）·
+`entry-crate-path-prefix-confusion`（entry 路径前缀门）· `isolated-verify-postrun-guard`
+（隔离验证器两道闸）**本窗退场 1 条**：`head-compile-broken-tree-dispatch`（HEAD 编译红已修并验证）。
+
+**其余后续（原样在账，未动）**：
+① `neocode-deny-source-merge` —— core 侧 3 个用例**还没跑**（链接期瓶颈）⇒ 退场条件在条目里
+② `capability-tree-clippy-debt` —— 17 条在干净文件可清（清完才进 `--all-targets` 硬腿）
+③ `neobot-all-targets-debt` —— 11 条在干净文件 `nt_agent.rs`，改法清单在交接件 §30.7 第 8 条
+④ `neocode-tool-arms-consistency-gate` —— 暴露面 8 与执行面 8 逐项一致但**无门钉住** ⇒ core 内一个单测即可
+⑤ `neocode-config-loader-unify` —— ACP 路径的装载器归属（**依赖方向裁决题**）
+⑥ `core-all-targets-debt` —— core 的 `--all-targets` 存量
+⑦ `decor-noise-r6-stock-debt` —— 装饰符号存量（116 文件，干净检出口径）⇒ **不能批量清**（他窗在途）
