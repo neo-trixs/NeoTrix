@@ -1253,3 +1253,39 @@ note: there are multiple different versions of crate `rusqlite` in the dependenc
   内存峰值远低于默认并行 ⇒ **可与其它窗共存**（不再要求独占）。⏳ **在飞，rc 未出前不宣称通过**。
 - **KB 经验吸收**：本轮未走 `neotrix-experience`（需重编 CLI，机器内存吃紧）⇒ 教训已落本文档。
 
+---
+
+## §21 neocode 并行修复轮（2026-10-21 08:2x–09:0x）
+
+四路并行：**两条子会话**（写码/写文档，⛔ 不编译以免抢内存）＋ **主窗两条**（单文件改动 ＋ 审计）。
+
+### 21.1 三条已闭（提交 `b7445673e` / `c68118397` / `26b511ef2` / `b34c2f938`）
+
+| 项 | 修法 | 判据 |
+|---|---|---|
+| **D7 描述过滤**（C 组「有表无消费」） | `visible_tools` 只被 re-export 引用，而工具 schema 由 `nt_agent_exec.rs` **硬编码**组装 ⇒ **被 deny 的工具照样把描述交给模型**（模块头承诺的「模型不尝试」不成立）。⇒ 新增 `visible_tool_schemas`（`(名,描述)` 整条移除）＋ `visible_request_tools()`（按**执行期同一个** `PermissionSystem::check` 判 `Deny` ⇒ 名与描述一起移出） | `cargo test -p nt-neocode-rules --lib` ⇒ **494 passed**；`cargo test -p neotrix --lib nt_tui_app` ⇒ **106 passed** |
+| **slash 命令表两份漂移** | TUI 的 `SLASH_COMMANDS`（13 条）与规则侧**测试夹具**的 `UI`（5 条，含 TUI 没有的 `/new` `/compact`）各写一份 ⇒ 表体**迁到** `nt_neocode_rules::UI_COMMANDS`（依赖方向 `neotrix-core` → rules 正确）⇒ TUI 只做**引用** ⇒ 漂移**结构上不可能**再发生；另加不变量测试（形如 `/名` ＋ 无重复） | 同上 ＋ 既有「表↔分发同步钉」仍绿 |
+| **E 组文档一致性 8 条** | 审计 §2「差」列 7 格 ＋ D1/D2/D4/D6 缺口列 3 处 ＋ 计划行陈旧 4 处 ＋ neocli 总表过期 5 行 ＋ 悬空指针 H1–H4 ＋ 编号同名不同物 ＋ dsh-TUI 快照数 ＋ 陈旧路径 ⇒ 逐条带 commit/file:line 订正 ＋ 留痕（原陈述保留） | 改后行数 164/259/300（TTY 矩阵 76 未动）⇒ 未截空 |
+
+### 21.2 E5b 收敛到 **1 个真实站点**（新文 `NEOCODE-PERMISSION-COVERAGE-2026-10-21.md`）
+
+- **已覆盖 3 处**：`policy_gate`×2（agent exec 两路径）＋ `interactive_check`×1（流式 CLI）。
+- **N/A 2 处**：`mcp_call`/`mcp_list` 是 **MCP registry removed** 后的 stub；ACP `tools/list` 是 **F9 零消费**面 ⇒ 按「不假接」纪律**不接线**。
+- **真实缺口 1 处**：**子会话 spawn** —— `dispatch_subagents` → `SubagentDispatch::run_parallel_with_context` 链上 **0 次**权限 consult ⇒ Plan 档下仍可派 `Coder` 子会话（会写代码）⇒ 与 `gate_write`/`gate_exec` 的「Plan 只许读」不一致。
+- ⛔ **未落码**：修它需先裁决两件事（`SubagentKind`↔`Risk` 映射；用运行时 tool 级门还是规则层 preset 级门 ⇒ 属**设计新增**）⇒ 不猜改，交棒形态见该文 §5（E5b-1/2/3）。
+
+### 21.3 ⛔ 本窗**新发现**：crate `nt-neocode-rules` **整体从未被 clippy 扫过**（20 条存量欠账）
+
+`RUSTFLAGS="-D warnings" cargo clippy --no-deps -p nt-neocode-rules --lib` ⇒ **rc=101 / 20 条**，
+且 **20 条全在本窗未改的文件里** ⇒ 2026-10-20 的 clippy 清账范围是 `-p neotrix --lib`
+（只含 neotrix lib）⇒ **该 crate 一次都没被扫过**。⇒ 已登记 TODO `neocode-rules-clippy-debt`
+（附逐条 file:line ＋ 修法 ＋ 验收：`clippy … -p nt-neocode-rules --lib` rc=0 ＋ 494 测试仍绿）。
+⇒ **本窗改动未引入任何新 lint**（20 条全在未改文件里）。
+
+### 21.4 教训（接 §2 的 A/D 类）
+
+- **「有表无消费」的判定要落到「描述文本」层**：D7 的 helper 早就存在，但它过滤的是**名字**；
+  真正进模型的是**描述** ⇒ 只看名字 ⇒ 模型仍会照描述去调 ⇒ ⇒ 门/判据要问「**哪一段文本会到模型手上**」。
+- **同一份事实写在两处 ⇒ 必然漂移**：命令表的两份副本里，测试夹具那 5 条已陈旧（含不存在的 `/new` `/compact`）
+  ⇒ **生产没出事纯属侥幸**（TUI 传自己的表）⇒ ⇒ 修法不是「同步两份」，是**迁到单一事实源 ＋ 引用**。
+
