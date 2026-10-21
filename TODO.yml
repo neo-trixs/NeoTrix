@@ -1059,17 +1059,6 @@ items:
     - `trade_finance_compliance` 的 3 个 op **故意不接**（`verify_settlement` /
       `declare_tax_refund` / `reconcile_accounts`）：引擎里是空占位，接上等于把「什么都没干」
       报成「已核对/已申报/已对账」⇒ 要真接得先有银行结算接口、税务机关提交通道、对账数据源。
-    **2026-10-21 现状（运行期清单 8 条：可执行 7 / 脚手架 1）**：
-    - `trade_product_spec`（规格）、`trade_production_logistics`（生产物流）、
-      `trade_finance_compliance`（金融合规）三条**都补上了真执行器**并**各自自注册**
-      ⇒ 运行期清单已是 `executable`；**编译期清单**仍是 `DeclaredOnly` ⇒ 漂移见上一条。
-    - `foreign_trade_full_cycle` 仍是**脚手架**：17/17 段全是注释占位、处理器注册表生产侧空、
-      返回值恒空 ⇒ `scaffold` 标签**准确**（改了就是擦掉唯一诚实的描述）⇒
-      只读审计还查出**一处接线缺口**：`run_phase` 只在 7 个阶段被调用 ⇒ 其余 **10 段根本不查注册表**
-      ⇒ 将来注册了处理器这 10 段也不会执行 ⇒ 补实现的顺序必须是「先补那 10 处 run_phase」。
-    - `trade_finance_compliance` 的 3 个 op **故意不接**（`verify_settlement` /
-      `declare_tax_refund` / `reconcile_accounts`）：引擎里是空占位，接上等于把「什么都没干」
-      报成「已核对/已申报/已对账」⇒ 要真接得先有银行结算接口、税务机关提交通道、对账数据源。
   status: pending
   priority: medium
   created: '2026-10-21'
