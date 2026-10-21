@@ -108,6 +108,20 @@
 —— **全部不在本窗改动文件里**。叠加同机 25+ rustc / load 40+ 的并发风暴，
 ⇒ 本窗无法在本机把 `neotrix-core` 编译到绿。**接手窗请在主树恢复可编译后先跑 §3.6 那两条命令。**
 
+### 3.7 ✅ 后续复核：P1-4 与 D 轨**已取得绿灯**（本节推翻 §3.6 的部分标注）
+
+- 他窗以 `18fe561bb`（21:39「修三处 HEAD 已提交损坏（core 编译红）」）把主树修回可编译 ⇒
+  `cargo test -p neotrix --lib nt_trade_idempotency` ⇒ **21 passed / 0 failed** ⇒
+  **P1-4（幂等键裸 SQL 钉基质）已验证**。
+- D 轨子代理在**干净检出**里跑完：`cargo test -p neotrix --lib cache_detector` ⇒ **3 passed / 0 failed**
+  （含其新增的守卫用例 `test_measurement_uses_unified_symlink_policy`）·
+  `cargo test -p neotrix --lib nt_act_cleanup` ⇒ **56 passed / 0 failed**；
+  层门 `check-layer-deps.sh --strict` ⇒ **PASS 0 new**；归属门（对 `82077db71`）⇒ **rc=0 / undeclared=0**。
+  ⇒ **D 轨（口径统一）已验证**，`82077db71` 的提交信息里那句「未跑 cargo」**已被本节取代**
+  （按「纠错写在原处」规矩：原 caveat 保留，追加实测结论）。
+- **仍缺验证的只剩 B′ 一条**（`absorb_summary_line`）：本窗最后一次尝试仍在等 artifact 锁，
+  未见结果 ⇒ 已登记为 TODO 条目 `absorb-summary-line-verify`（含完成定义与变异探针要求）。
+
 **E 的实测结论（推翻了我下委托时的前提，如实记）**：我当时的委托前提是「`TermError::TypeMismatch`
 装箱重构未完成 ⇒ 31 个 error」。**开码核实后该前提已过期**：
 - 装箱重构早在 `3432ec578`（2026-10-21 15:33）就**完整落地**（6 个构造点 + 8 个 `matches!` 全改完）；
