@@ -66,70 +66,78 @@ def iter_rust_files(root: Path) -> list[Path]:
     return out
 
 
-def defs_in_file(path: Path) -> list[tuple[str, int]]:
-    """返回 [(名字, 定义行号)]（行号从 0 起）。"""
-    names: list[tuple[str, int]] = []
+def defs_in_file(path: Path) -> list[tuple[str, int, str]]:
+    """返回 [(名字, 定义行号, 该行原文)]（行号从 0 起）。"""
+    names: list[tuple[str, int, str]] = []
     try:
         for idx, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines()):
             if COMMENT_RE.match(line):
                 continue
             m = DEF_RE.match(line)
             if m:
-                names.append((m.group(1), idx))
+                names.append((m.group(1), idx, line))
     except OSError:
         return []
     return names
 
 
-def reference_counts(
-    name: str, defining: Path, def_line: int, files: list[Path]
-) -> tuple[int, int]:
-    """返回 (refs_total, refs_outside_file)。
+TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
-    `refs_total` = 全仓引用次数（**定义行整行跳过**，不算引用）；
-    `refs_outside_file` = 定义文件之外的引用次数。
-    计数排除整行注释。
+
+def audit(root: Path) -> list[dict]:
+    """单遍倒排索引：先收全部定义名，再扫一遍源码累计引用计数。
+
+    ⛔ 不用「每个定义扫一遍全仓」的朴素写法（O(defs × files) ⇒ 4000 文件
+    要跑十几分钟，工具本身就成了垃圾）。这里一遍扫源文件、按 token 计数。
     """
-    pat = re.compile(rf"\b{re.escape(name)}\b")
-    total = 0
-    outside = 0
+    files = iter_rust_files(root)
+    # ① 收集定义：(文件, 行号, 名字)
+    defs: list[tuple[Path, int, str, str]] = []
+    name_set: set[str] = set()
+    for f in files:
+        for name, line, text in defs_in_file(f):
+            defs.append((f, line, name, text))
+            name_set.add(name)
+    if not name_set:
+        return []
+    # ② 单遍扫源码累计 token 出现次数（按文件）
+    per_file: dict[Path, dict[str, int]] = {f: {} for f in files}
     for f in files:
         try:
             lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             continue
-        for idx, line in enumerate(lines):
+        counter = per_file[f]
+        for line in lines:
             if COMMENT_RE.match(line):
                 continue
-            if f == defining and idx == def_line:
-                continue  # 定义行本身不算引用
-            n = len(pat.findall(line))
-            if n == 0:
-                continue
-            total += n
-            if f != defining:
-                outside += n
-    return total, outside
-
-
-def audit(root: Path) -> list[dict]:
-    files = iter_rust_files(root)
+            for tok in TOKEN_RE.findall(line):
+                if tok in name_set:
+                    counter[tok] = counter.get(tok, 0) + 1
+    # ③ 逐定义扣掉「定义行本身」那一次，再判两档
     out = []
-    for f in files:
-        for name, def_line in defs_in_file(f):
-            total, outside = reference_counts(name, f, def_line, files)
-            if total == 0:
-                kind = "dead"
-            elif outside == 0:
-                kind = "file_local"
-            else:
-                continue
-            out.append({
-                "file": str(f.relative_to(REPO)) if f.is_relative_to(REPO) else str(f),
-                "name": name,
-                "kind": kind,
-                "refs_total": total,
-            })
+    totals: dict[str, int] = {}
+    for cc in per_file.values():
+        for name, cnt in cc.items():
+            totals[name] = totals.get(name, 0) + cnt
+    for f, _def_line, name, def_text in defs:
+        # 只扣掉**自身定义行上**自身名字的出现次数
+        # （⛔ 不可跳过整条定义行：同一行上可能还引用着别的条目）
+        self_occ = len([t for t in TOKEN_RE.findall(def_text) if t == name])
+        total = totals.get(name, 0) - self_occ
+        outside = sum(cnt for g, cc in per_file.items() if g != f for cnt in [cc.get(name, 0)])
+        if total == 0:
+            kind = "dead"
+        elif outside == 0:
+            kind = "file_local"
+        else:
+            continue
+        out.append({
+            "file": str(f.relative_to(REPO)) if f.is_relative_to(REPO) else str(f),
+            "name": name,
+            "kind": kind,
+            "refs_total": total,
+        })
     return out
 
 
