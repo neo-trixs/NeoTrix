@@ -212,7 +212,9 @@ fn enclosing_fn_name<'a>(lines: &'a [&'a str], idx: usize) -> Option<&'a str> {
         let t = lines[i as usize].trim_start();
         if t.starts_with("fn ") || t.contains(" fn ") {
             let rest = t.split_once("fn ")?.1;
-            return rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next();
+            return rest
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next();
         }
         i -= 1;
     }
@@ -266,10 +268,11 @@ impl SelfTest for TreeSingletonFitness {
                     }
                     // owner 维度豁免: 命中 TREE_SINGLETON_EXEMPTIONS 的
                     // (文件后缀, 所属函数) 对即为「非持有者」实例化点, 不计入。
-                    let exempt = TREE_SINGLETON_EXEMPTIONS.iter().any(|(suf, fn_name, _reason)| {
-                        file.ends_with(suf)
-                            && enclosing_fn_name(&lines, i) == Some(*fn_name)
-                    });
+                    let exempt = TREE_SINGLETON_EXEMPTIONS
+                        .iter()
+                        .any(|(suf, fn_name, _reason)| {
+                            file.ends_with(suf) && enclosing_fn_name(&lines, i) == Some(*fn_name)
+                        });
                     if exempt {
                         continue;
                     }
@@ -579,13 +582,22 @@ pub struct ConfidenceLabelFitness;
 const CLEAN_PAIRS: &[(&str, &str)] = &[("l2", "l6"), ("l3", "l4"), ("l4", "l6")];
 
 /// 真实层子目录 (L0 无上游可违，L6 无下游可违，故只扫 L1–L5)。
-const LAYER_DIRS: &[&str] = &[
-    "l1_action",
-    "l2_perception",
-    "l3_embodiment",
-    "l4_emotion",
-    "l5_cognition",
-];
+///
+/// ⭐ 2026-10-21（T0-4）：层名**不再自写一份** ⇒ 改用 L0 基座的
+/// `ArchLayer::REAL_DIRS`（唯一真源）。⛔ 本文件在 L5 ⇒ **不能**引 L6
+/// （跨层门禁止低层引高层）⇒ 真源必须住在 **L0**，人人可依赖。
+fn layer_dirs_scannable() -> impl Iterator<Item = &'static str> {
+    crate::l0_substrate::nt_core_layer::ArchLayer::REAL_DIRS
+        .iter()
+        .filter(|(_, l)| {
+            !matches!(
+                l,
+                crate::l0_substrate::nt_core_layer::ArchLayer::L0Substrate
+                    | crate::l0_substrate::nt_core_layer::ArchLayer::L6Meta
+            )
+        })
+        .map(|(d, _)| *d)
+}
 
 /// 层序号: "l1_action" → 1。未知返回 99 (保守: 未知目标视为上层，宁可多报)。
 fn layer_rank(name: &str) -> u32 {
@@ -622,7 +634,7 @@ impl SelfTest for ConfidenceLabelFitness {
         let re = Regex::new(r"crate::(l[0-6]_[a-z0-9_]+)").expect("valid regex");
         let mut clean_violations = Vec::new();
         let mut extracted_total = 0usize;
-        for dir in LAYER_DIRS {
+        for dir in layer_dirs_scannable() {
             let root = src_root().join(dir);
             for file in rs_files(&root) {
                 let rel = file
@@ -699,7 +711,9 @@ pub fn arch_fitness_tests() -> Vec<Box<dyn SelfTest>> {
         Box::new(ConfidenceLabelFitness),
         // recursive-harness 产物审计（frozen 面/账本恒等式/棘轮/经验桥）——
         // 与架构 fitness 同层同表，结果经 run_all 进入分支健康。
-        Box::new(crate::l5_cognition::nt_core_recursive_harness::HarnessSurfaceSelfTest::discover()),
+        Box::new(
+            crate::l5_cognition::nt_core_recursive_harness::HarnessSurfaceSelfTest::discover(),
+        ),
     ]
 }
 
@@ -771,7 +785,7 @@ mod tests {
         assert_eq!(super::layer_rank("l0_substrate"), 0);
         assert_eq!(super::layer_rank("l1_action"), 1);
         assert_eq!(super::layer_rank("l5_cognition"), 5);
-        assert_eq!(super::layer_rank("l6_meta"), 6); // ALLOW: S-3/S-4 已裁决：⛔ 门的**误报**。layer_rank("l6_meta") 是自检断言里的层名字符串，不是 import。同属门刻意多报的 string literal 类
+        assert_eq!(super::layer_rank("l6_meta"), 6); // ALLOW: S-3/S-4 已裁决：门的**误报**。layer_rank("l6_meta") 是自检断言里的层名字符串，不是 import。同属门刻意多报的 string literal 类
         assert_eq!(super::layer_rank("neotrix"), 99);
         assert_eq!(super::layer_rank("traits"), 99);
     }
@@ -780,7 +794,7 @@ mod tests {
     fn test_is_forbidden_direction() {
         // 方向即层级: 低层 (小编号) 引用高层 (大编号) 才算越层。
         assert!(super::is_forbidden("l1_action", "l2_perception"));
-        assert!(super::is_forbidden("l2_perception", "l6_meta")); // ALLOW: S-3/S-4 已裁决：⛔ 门的**误报**——层名字符串 is_forbidden("l3_embodiment","l6_meta") 是越层判据自检，且这行在 assert 内，不是跨层 import
+        assert!(super::is_forbidden("l2_perception", "l6_meta")); // ALLOW: S-3/S-4 已裁决：门的**误报**——层名字符串 is_forbidden("l3_embodiment","l6_meta") 是越层判据自检，且这行在 assert 内，不是跨层 import
         assert!(!super::is_forbidden("l2_perception", "l1_action"));
         assert!(!super::is_forbidden("l3_embodiment", "l3_embodiment"));
         // 未知目标保守判违规 (宁可多报)。
@@ -837,7 +851,7 @@ mod tests {
 /// 读取死代码检测的豁免基线 —— `.neotrix/arch-fitness-exempt.txt`，每行一条子串。
 ///
 /// 语义：某条 failure 含任一豁免子串 ⇒ 跳过。空文件 ⇒ 无豁免（最严）。
-/// ⛔ 豁免必须**逐条**、带理由（写在文件内 `#` 注释里）；本函数只取子串。
+/// 豁免必须**逐条**、带理由（写在文件内 `#` 注释里）；本函数只取子串。
 pub fn arch_fitness_exemptions() -> Vec<String> {
     let p = repo_root().join(".neotrix/arch-fitness-exempt.txt");
     let Ok(s) = std::fs::read_to_string(&p) else {
@@ -867,7 +881,7 @@ mod dead_code_gate {
     /// 把 `SelfTestResult.passed` 丢弃 ⇒ 该检测件检出了也没人看。
     /// 判据③（抑制器不遮视野）的补法是**显式豁免基线**，不是删 allow。
     ///
-    /// ⛔ 本测试只覆盖 `self_test()` 的**静态 allow 扫描**层；
+    /// 本测试只覆盖 `self_test()` 的**静态 allow 扫描**层；
     /// `cargo check` 层按 `skip_cargo_check_tier()` 在 `cargo test` 内跳过
     /// （见本文件内 2026-09-27 除根注释：测试进程内起 cargo 会与外层抢 target 锁）。
     #[test]

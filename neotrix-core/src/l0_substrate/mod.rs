@@ -2,6 +2,7 @@
 
 pub mod nt_core_error;
 pub mod nt_core_hot_data;
+pub mod nt_core_layer;
 /// Shared time utilities (now_secs, now_millis)
 pub mod nt_core_time;
 

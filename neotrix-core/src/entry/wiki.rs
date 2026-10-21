@@ -25,6 +25,28 @@ use neotrix::l6_meta::nt_auto_orchestrator::AutoOrchestrator;
 const PREVIEW_MAX: usize = 80;
 const PREVIEW_KEEP: usize = 77;
 
+/// 层目录名 → 展示名（`l0_substrate` → `L0 Substrate`）。
+///
+/// ⭐ 2026-10-21（T0-4）：展示名**机械派生**，不再与目录名成对维护第二份清单
+/// （成对维护 ＝ 两份事实漂移的温床）。
+fn layer_label(dir: &str) -> String {
+    dir.split('_')
+        .enumerate()
+        .map(|(i, part)| {
+            if i == 0 {
+                part.to_uppercase()
+            } else {
+                let mut c = part.chars();
+                match c.next() {
+                    Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                    None => String::new(),
+                }
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// 按**字符**截断到 `max` 个字符（不足 `max` 则原样返回）。
 ///
 /// 不能写 `&s[..max]`：`max` 是**字节**偏移，`&str` 按非边界字节切会 panic
@@ -320,18 +342,26 @@ fn collect_stats(src_dir: &Path) -> Result<CodebaseStats, String> {
                 stats.file_count += 1;
                 stats.total_lines += line_count;
                 let path_str = path.display().to_string();
-                for (layer_key, layer_prefix) in &[
-                    ("L0 Substrate", "l0_substrate"),
-                    ("L1 Action", "l1_action"),
-                    ("L2 Perception", "l2_perception"),
-                    ("L3 Embodiment", "l3_embodiment"),
-                    ("L4 Emotion", "l4_emotion"),
-                    ("L5 Cognition", "l5_cognition"),
-                    ("L6 Meta", "l6_meta"),
-                    ("Entry", "entry"),
-                    ("Agent", "agent"),
-                    ("Server", "server"),
-                ] {
+                // ⭐ 2026-10-21（T0-4）：**目录层名**不再自写一份 ⇒ 用 L0 基座的
+                // `ArchLayer::REAL_DIRS`（唯一真源）；此处只保留**展示名**（不是层词汇）。
+                // 展示名按层号顺序排列（与真源同序 ⇒ 不会漂移）。
+                let mut layer_pairs: Vec<(String, String)> = {
+                    use crate::l0_substrate::nt_core_layer::ArchLayer;
+                    let mut v: Vec<(String, String)> = ArchLayer::REAL_DIRS
+                        .iter()
+                        .filter_map(|(dir, layer)| {
+                            layer.dir_name().map(|d| (d.to_string(), layer_label(d)))
+                        })
+                        .collect();
+                    v.sort_by_key(|(_, l)| l.len());
+                    v
+                };
+                layer_pairs.extend([
+                    ("entry".to_string(), "Entry".to_string()),
+                    ("agent".to_string(), "Agent".to_string()),
+                    ("server".to_string(), "Server".to_string()),
+                ]);
+                for (layer_prefix, layer_key) in &layer_pairs {
                     if path_str.contains(layer_prefix) {
                         let entry =
                             stats

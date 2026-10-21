@@ -378,14 +378,20 @@ impl AutoInspector {
         let mut issues = Vec::new();
 
         // 层级映射：层名 -> 层编号（编号越小越底层）
-        let layer_map = [
-            ("l1_action", 1),
-            ("l2_perception", 2),
-            ("l3_embodiment", 3),
-            ("l4_emotion", 4),
-            ("l5_cognition", 5),
-            ("l6_meta", 6),
-        ];
+        // 2026-10-21（T0-4）：层名**不再自写一份** ⇒ 用 L0 基座的
+        // `ArchLayer::REAL_DIRS`（唯一真源），按层号升序。
+        let mut layer_map: Vec<(&str, i32)> = crate::l0_substrate::nt_core_layer::ArchLayer::REAL_DIRS
+            .iter()
+            .filter_map(|(d, l)| {
+                // 不用 `as u8` 强转：`Outside` 是 -1 ⇒ 强转会变成 255。
+                let n = l.layer_index();
+                if n < 0 {
+                    return None;
+                }
+                Some((*d, n))
+            })
+            .collect();
+        layer_map.sort_by_key(|(_, n)| *n);
 
         // 扫描每个层目录中的 use 语句
         for (layer_name, layer_num) in &layer_map {

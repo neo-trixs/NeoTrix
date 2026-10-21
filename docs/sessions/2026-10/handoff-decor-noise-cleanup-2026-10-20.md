@@ -395,3 +395,77 @@ C legacy **已死**（无目录匹配）。
 4 个文件与他窗 WIP 重叠（`node.rs` / `evolution.rs` / 两个 JSON）⇒ 本窗**把语义改动
 拼在他窗版本上**（他窗 WIP 保留），未整文件覆盖。`--only` 提交时带入了这两个
 `.rs` 的他窗在途内容 ⇒ 按 AGENTS「要么移出工作树要么说明」取**说明**之。
+
+## 14. T0-4 第三份层名清单的迁移（2026-10-21，用户指令「改」）
+
+### 14.1 改了什么
+
+`nt_layer_vocab.py` 门原本登记了 **3 处「已知待迁移的第三份层名清单」**（棘轮清单）。
+本轮把 3 处**全部迁完**，清单现为空：
+
+| 原第三份清单 | 位置 | 迁移后 |
+|---|---|---|
+| 层序号表（只列 L1–L5） | `neotrix-core/src/l5_cognition/nt_core_arch_fitness.rs` | `layer_dirs_scannable()` ⇒ 读 L0 真源 |
+| 层序号表（L1–L6） | `neotrix-core/src/l6_meta/nt_meta/auto_inspector/mod.rs` | `layer_map` ⇒ 由 L0 真源派生（按层号升序） |
+| 展示名表（目录名＋展示名成对） | `neotrix-core/src/entry/wiki.rs` | 目录名取自 L0 真源；展示名**机械派生**（`layer_label`） |
+
+### 14.2 关键裁决：真源必须住在 **L0 基座**
+
+层目录名原先住在 **L6**（`l6_meta/nt_core_self_review/nt_review_types.rs` 的
+`ArchLayer::REAL_DIRS`）。但 **`nt_core_arch_fitness.rs` 在 L5** ⇒ 跨层依赖门
+**禁止低层引高层** ⇒ L5 的代码**引用不到**那份表 ⇒ 「同一份层名表被迫写三遍」
+不是疏忽，是**结构性的诱因**。
+
+⇒ 把 `ArchLayer`（枚举＋`REAL_DIRS`＋`from_path`/`from_dir_name`/`layer_index`）
+整体搬到 **L0**（新文件 `neotrix-core/src/l0_substrate/nt_core_layer.rs`）：
+L1–L6 全都能依赖 L0（L0 不依赖任何人）⇒ **一份定义，所有层共用**；
+L6 侧保留 `pub use crate::l0_substrate::nt_core_layer::ArchLayer;` 转发
+⇒ 既有调用点（`ArchLayer::REAL_DIRS` / `from_path`）**零改动**。
+
+⚠️ 这也解释了「注入点必须放在能力自己所在的层」这条老教训在**层依赖**语境下的
+新形态：不是「放在消费方那一层」，而是「放在**人人可依赖**的那一层」。
+
+### 14.3 自审抓到的真缺陷（全部**跑出来**的，不是读出来的）
+
+| 缺陷 | 现象 | 根因 |
+|---|---|---|
+| `ArchLayer` 搬家后残留 `#[derive(...)]` | E0774 derive 不能用在 `pub use` 上 | 抽取代码块时向前回溯只吃 `///` 文档行，漏掉紧邻的属性行 |
+| L0 模块缺 `use std::path::Path;` / `use serde::{…};` | E0425 / 找不到 derive 宏 | 原文件顶部 import 随「代码块」没一起搬 |
+| `layer_index() as u8` 强转 | `Outside` 是 -1 ⇒ 强转成 255 | 手写强转绕过负值；改 `filter_map` 显式判 `< 0` |
+| `wiki.rs` 的 `layer_label` **插在 `truncate_chars` 的 doc 注释与函数之间** | `truncate_chars` 的文档被抢走 | 插入点选在「第一个 `fn ` 之前」而非「文档块之前」 |
+| **门的 `KNOWN_THIRD_TABLES` 未定义**（committed 版本） | 潜伏 `NameError`；门只因 `and` 短路而「看着是绿的」 | 多次编辑后定义被删、使用点还在 ⇒ **报 PASS 却结构上不可能失败**（L8 纪律的又一实例） |
+| 门里残留重复 `def scan` / `def scan_text` | Python 取最后一个 ⇒ 跑的是旧版 | 重复编辑未清理 |
+
+⇒ 再次印证：**每一次都是「先跑出来、再发现」**；且**「门是绿的」本身要当作待证命题**。
+
+### 14.4 门的判据收紧
+
+判据 B（自建层名清单）原先会把 `nt_core_arch_fitness.rs` 判红 —— 因为它的
+**测试断言**合法地引用了层名（`assert_eq!(layer_rank("l0_substrate"), 0)`）。
+⇒ 判据 B 补上与判据 A 相同的 **`#[cfg(test)]` 区域排除**（测试断言是正当用法）。
+散文式提及仍是合法（判据只认**引号里**的层名）。
+
+### 14.5 验证
+
+- `cargo check -p neotrix --lib`（隔离树 `/private/tmp/nt_v`，HEAD ＋ 本窗 7 个文件）⇒ **rc=0**
+- `cargo test -p neotrix --lib -- arch_fitness layer_depth self_review arch_rules` ⇒ **59 passed / 0 failed**（rc=0）
+- `nt_layer_vocab.py --selftest` ⇒ 绿；全仓扫描 ⇒ **PASS**
+- `nt-no-star-noise.sh` ⇒ PASS
+- `rustfmt --check`（本窗 5 个 `.rs`）⇒ **0 处漂移**（我的 +1 行模块注册也 0）
+
+⚠️ **环境说明（非本窗缺陷）**：主工作树的 lib-test 构建在 **HEAD 上就已红**
+（`nt_trade_product_client::ProductApi` 缺 `Debug`；他窗 WIP 已修），
+lib 构建另受他窗在途的 `nt_recall.rs`（`fts_max_rowid`/`meta_max_rowid` 尚未落地）影响
+⇒ 本窗**在隔离树**验证（并借入他窗那两个已修文件**仅供验证**，未提交）。
+另：本机多窗并行构建时 rustc 会被 **SIGKILL（OOM）** ⇒ 验证须 `-j 1` ＋ 独立
+`CARGO_TARGET_DIR`；本次复跑曾被 SIGKILL（rc=101，`signal: 9`，**无 `error[E…]` 诊断**），
+非编译错误。
+
+### 14.6 共享工作树：本次**没用 `--only`**
+
+`l0_substrate/mod.rs` 与 `auto_inspector/mod.rs` 上有他窗的 `cargo fmt` 噪声
+（模块重排 + rustfmt 重排）。AGENTS 记载：`--only` 取的是这些路径的**工作树**内容
+⇒ 会把同文件里他人的 WIP 一并带入。⇒ 本次改用
+**「在隔离树里生成只含本窗改动的补丁 → `git apply --cached` 入 index → 提交 index」**，
+提交后他窗的 fmt 噪声仍留在工作树（未提交）⇒ 两边都不被污染。
+提交后用 `git show --stat` 自查归属。
