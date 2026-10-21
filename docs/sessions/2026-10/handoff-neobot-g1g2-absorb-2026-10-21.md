@@ -299,3 +299,29 @@ neobot lib 1298 passed / 0 failed；desktop-ui `cargo check` rc=0。**主树当�
 ⇒ 这两件事的共性：**「文件在不在」与「index 记的是什么」是两件事**；
 共享工作树里任何一次 `git add`/`git rm` 都会让两者脱节 ⇒ 收工时必须逐个自查
 「`git status` 里的 `D`/`M` 是不是我造成的」。
+
+### 10.8 第二轮并行：三条子代理的最终结果 ＋ 两个「交卷 ≠ 可提交」的实例
+
+第一轮 4 个子代理全被限流打回；第二轮换 3 个（技能 / 就绪度门 / GenUI 路由）全部成功交卷。
+**交卷不等于可提交** —— 本窗复验抓到两件事：
+
+| 实例 | 现象 | 处置 |
+|---|---|---|
+| 技能子代理 | 交卷时带 **2 个红测**（`skill_body_reads_body_after_frontmatter` / `skill_body_truncates_and_marks_total_lines`）⇒ 根因是 `split_frontmatter_body` 命中**收尾围栏**时偏移没跳过围栏那一行（「---」被算进正文） | 本窗修 1 行（`text[offset..]` ⇒ `text[offset + line.len()..]`）⇒ 干净检出 9 passed / 全量 1313 passed |
+| GenUI 子代理 | 交卷的 `nt_genui_routing_check.py` 注释里有 2 处装饰符号（R-DECOR-1） | 本窗清掉（字符串里的运行时输出符号不动） |
+
+**还有一个更隐蔽的**：验收树里 `cp A B "$WT/src/"` 把 `src/bin/neobot.rs` 拷成了 `src/neobot.rs`
+（cp 到目录**不保留目录层级**）⇒ 验收时编的是 HEAD 的旧 bin ⇒ **CLI 那一半等于没验**，
+而归属门只管「文件集」，抓不到这种「文件在、内容是旧的」。⇒ 已补交 `0871efba7`（含 bin）
+并重验（`cargo build --bin neobot` rc=0 ＋ 1313 passed）。
+⇒ 教训：**验收树的副本必须逐个 diff 过 HEAD**，不能只看「文件名对得上」。
+
+三条的最终落点：
+- 技能（`7ce55ef83` ＋ `0871efba7`）：块标量 `>`/`>-`/`|`/`|-` ＋ `skill_body` ＋
+  `neobot skill show --body/--lines N`
+- 就绪度门（`5f4d2e210`）：`nt_readiness_parity.py`（must/should/could=3/2/1、partial=0.5、
+  original=no 整行排除、最弱区域在前、`--fail-under` rc=1、坏输入 rc=2）＋ task-index 接线
+  （103 条，`nt_find.py --audit` rc=0）；**仍缺**矩阵本体与「must 未完成即红」
+- GenUI 路由（`585fe4d4f` ＋ `96bc1c4db`）：14 条固定映射、未知类型**抛错不兜底**、
+  渲染器一一对应、表格 4 条硬约束、契约产物在干净检出重生
+  ⇒ 本窗另跑 `node --check`（06-12 parts 拼装）rc=0 ＋ 行为冒烟 **22/22**
