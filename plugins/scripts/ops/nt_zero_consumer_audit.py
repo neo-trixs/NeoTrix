@@ -147,18 +147,23 @@ def audit(root: Path) -> list[dict]:
             kind = "file_local"
         else:
             continue
+        # 可见性（⛔ 2026-10-21 修）：`pub _Foo` 在 Rust 里**仍是公开 API**（下划线只是
+        # 命名约定，不是可见性）⇒ 只看「下划线开头」会把公开面误判成私有 ⇒ 可被误删。
+        stripped_def = def_text.lstrip()
+        vis = "pub" if stripped_def.startswith("pub") or stripped_def.startswith("pub(") else "private"
         out.append({
             "file": str(f.relative_to(REPO)) if f.is_relative_to(REPO) else str(f),
             "name": name,
             "kind": kind,
             "refs_total": total,
+            "vis": vis,
         })
     return out
 
 
 # ── 处置规则（2026-10-21）────────────────────────────────────────────
 # 逐条处置的口径。⛔ **不自动删**：删除只对 R5 成立，且仍需逐条开码确认。
-LEDGER_RULES = """R1 基线已登记 => design-only | R2 模块未接线 => design-only | R3 构造器 => 接线候选 | R4 规格/兼容面 => design-only | R5 私有风格且全仓零引用 => 删除 | R6 其余 => 待逐条复核"""
+LEDGER_RULES = """R1 基线已登记 => design-only | R2 模块未接线 => design-only | R3 构造器 => 接线候选 | R4 规格/兼容面 => design-only | R5 **私有**（非 pub）且全仓零引用 => 删除 | R6 其余 => 待逐条复核"""
 
 
 def classify(item: dict, baseline_items: set[str], module_live: dict[str, bool]) -> tuple[str, str]:
@@ -172,8 +177,12 @@ def classify(item: dict, baseline_items: set[str], module_live: dict[str, bool])
         return "design-only", "R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）"
     if re.match(r"^(create|make|build)_|^new$", name):
         return "wiring-candidate", "R3 构造器：有实现有意图，缺消费者 ⇒ 接线候选"
+    if name.startswith("_") and item.get("vis", "private") != "pub":
+        return "delete-candidate", "R5 **私有**（非 pub）且全仓零引用 ⇒ 删除候选（需逐条开码确认）"
     if name.startswith("_"):
-        return "delete-candidate", "R5 私有风格且全仓零引用 ⇒ 删除候选（需逐条开码确认）"
+        # ⛔ `pub _Foo` 是**公开 API**（下划线只是命名约定）⇒ 删它是破坏性变更
+        return "pending-review", ("R6 公开 API（pub + 下划线命名）且零消费者 ⇒ "
+                                  "非删除候选；下线须走 API 变更裁决")
     return "pending-review", "R6 活模块内的零引用条目，需下一批逐条开码"
 
 
@@ -291,7 +300,13 @@ def selftest() -> None:
         assert not any(n == "outside_only_fn" for n, _ in kinds), (
             "根外文件里的消费者必须被看见（否则 tests/examples 里的消费者被误判 dead）"
         )
-    print("[zero-consumer-audit] selftest ok: 孤儿判 dead / 被引用者不判 / 注释不计 / 文件内自用判 file_local")
+    # ⑥ 可见性判据：`pub _Foo` 是公开 API ⇒ **不得**判 delete-candidate
+    #    （2026-10-21 修：原规则只看「下划线开头」⇒ 会把 40 个 pub 项误列为删除候选）
+    for vis, expect in (("pub", "pending-review"), ("private", "delete-candidate")):
+        d, _r = classify({"file": "live.rs", "name": "_helper", "vis": vis}, set(), {"live.rs": True})
+        assert d == expect, "vis=%s 的下划线项应判 %s（实得 %s）" % (vis, expect, d)
+    print("[zero-consumer-audit] selftest ok: 孤儿判 dead / 被引用者不判 / 注释不计 / "
+          "文件内自用判 file_local / 可见性判据（pub 下划线不判删除）")
 
 
 def main() -> int:

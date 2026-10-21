@@ -73,6 +73,12 @@ impl std::fmt::Debug for ConfirmationGate {
             .field("approval_callback", &self.approval_callback.as_ref().map(|_| "..."))
             .finish()
     }
+    /// 外部处理确认结果
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
+    /// 设置批准回调 (用于集成外部确认 UI)
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
+    /// 请求确认
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 }
 
 impl ConfirmationGate {

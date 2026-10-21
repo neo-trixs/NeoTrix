@@ -10,6 +10,8 @@ pub mod guardrail_sentinel;
 pub use output_filter::OutputFilter;
 pub use behavior_monitor::BehaviorMonitor;
 pub use resonance_detector::ResonanceDetector;
+/// 外环验证结果
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub use guardrail_sentinel::GuardrailSentinel;
 
 /// 外环验证结果

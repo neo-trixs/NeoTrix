@@ -370,7 +370,10 @@ jobs:
       # 「已建成未接线」是系统性欠债：实测 dead 1348 条；首批处置 12 条 → 1336；
       # nt_memory 145 条处置（0 删/144 标注）→ 1335；nt_shield 首批删 40 条；
       # ⛔ 2026-10-21 修**引用面漏扫**（只扫 neotrix-core/src，漏 tests/examples/benches/crates）
-      #   ⇒ 去掉 83 条**误判**（含 W1 指出的 5 条假 dead）⇒ 现 1252 条（棘轮上限 1252）。
+      #   ⇒ 去掉 83 条**误判**（含 W1 指出的 5 条假 dead）⇒ 1252 条；
+      # ⛔ 2026-10-21 再修**R5 判据**（`pub _Foo` 是公开 API，下划线只是命名约定）：
+      #   原规则把「下划线开头」当私有 ⇒ 曾把 40 个 pub 项列为删除候选 ⇒ 已全部还原，
+      #   delete-candidate 归零；真实现值 **1287**（棘轮上限 1287）。
       # 处置台账：docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv
       # （逐条：file / name / kind / refs_total / disposition / reason，
       #  处置口径 R1–R6 见工具内 LEDGER_RULES）。
@@ -379,7 +382,7 @@ jobs:
       - name: "Zero-consumer probe (synthetic fixtures: dead states must each redden)"
         run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --selftest
       - name: "Zero-consumer ratchet (dead items must not grow; ledger records each disposition)"
-        run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --max-dead 1252
+        run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --max-dead 1287
       # ── 污点流门（2026-10-21 建议 8：抄 CodeQL 的判据，不抄它的引擎）────
       # 源→汇可达性：源（env/args/stdin/形参）→ 传播（赋值/format!/push_str/+）→ 汇
       # （Command/fs::write/SQL/shell）。非空性由 --selftest 承担：3 正例 + 3 反例
