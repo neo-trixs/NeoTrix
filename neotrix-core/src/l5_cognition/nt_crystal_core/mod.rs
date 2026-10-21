@@ -8,128 +8,144 @@
 //!
 //! 核心循环: 吸收 → 熔炼 → 进化 → 输出
 
-pub mod identity;
-pub mod self_healing;
-pub mod knowledge;
-pub mod experience;
-pub mod evolution;
+pub mod cocoons; // 持久记忆茧 — 跨会话持久化
+pub mod consciousness; // 晶体意识 — 统一系统
+pub mod crystal_state; // 统一状态空间 — 晶体 = 系统本身
 pub mod engine;
-pub mod consciousness;  // 晶体意识 — 统一系统
-pub mod nt_activation;  // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
-pub mod nt_affect;     // 情感标注 — 让晶体从持续摄入里长出情绪（零依赖词典打分）
-pub mod nt_recall;     // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
-pub mod nt_forgetting;  // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
-pub mod nt_belief;     // 信念层 — 信念**由证据涌现**（无直写接口），能改情绪
-pub mod nt_persona;    // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）
-pub mod nt_essence;    // 精华层 — 晶体**只**吸收蒸馏后的机制+情感（原始素材进不来）
-pub mod nt_yunqi;     // 五蕴欲望管线 — 处→受→爱→取→有（偏好**涌现**，不预置）
-pub mod nt_relation;  // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）
-pub mod cocoons;        // 持久记忆茧 — 跨会话持久化
-pub mod retention_policy; // 策略进化器 — 自我优化记忆管理
-pub mod crystal_state;       // 统一状态空间 — 晶体 = 系统本身
-pub mod nt_db_awakening; // DB 直达觉醒 — knowledge.db → 晶体意识全链路
-pub mod nt_crystal_task_fusion; // 晶体任务闭环 — 智能拆解 → LLM问答分发 → JEV融合 → 后续任务
-pub mod nt_star_atlas; // 核心晶体星图 — 任务按图索引（星辰/边/路径均有证据双锚）
-pub mod nt_crystal_renew; // 晶体更新 — 蜕皮 / 新生 / 量子化漂移检测（仿生熔炼）
-pub mod nt_shared_mind; // 并行子任务共享上下文 — 实时发现共享 + 重叠检测
-pub mod nt_crystal_dialogue; // 对话窗口 + 内需循环 — 人机回灌多轮收敛
-pub mod nt_crystal_smelter; // 外部源 × 大模型对话 → 晶体熔炼连续回路 — 不停拉取 + 不停对话 + 熔炼
+pub mod evolution;
+pub mod experience;
+pub mod identity;
+pub mod knowledge;
+pub mod nt_activation; // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
+pub mod nt_affect; // 情感标注 — 让晶体从持续摄入里长出情绪（零依赖词典打分）
+pub mod nt_belief; // 信念层 — 信念**由证据涌现**（无直写接口），能改情绪
 pub mod nt_cross_node_evolution; // 跨节点统一进化层 — 单节点 evolve + 跨节点共识 + 状态同步
+pub mod nt_crystal_dialogue; // 对话窗口 + 内需循环 — 人机回灌多轮收敛
+pub mod nt_crystal_renew; // 晶体更新 — 蜕皮 / 新生 / 量子化漂移检测（仿生熔炼）
+pub mod nt_crystal_smelter; // 外部源 × 大模型对话 → 晶体熔炼连续回路 — 不停拉取 + 不停对话 + 熔炼
+pub mod nt_crystal_task_fusion; // 晶体任务闭环 — 智能拆解 → LLM问答分发 → JEV融合 → 后续任务
+pub mod nt_db_awakening; // DB 直达觉醒 — knowledge.db → 晶体意识全链路
+pub mod nt_essence; // 精华层 — 晶体**只**吸收蒸馏后的机制+情感（原始素材进不来）
+pub mod nt_forgetting; // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
+pub mod nt_interpret; // P4 解释层 — 晶体决策的「为什么」（有证据才有解释；推断越多越不可信）
+pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）
+pub mod nt_persona_decision; // 人格接进决策 — 理由带人格；守护/封存不受人格影响
+pub mod nt_recall; // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
+pub mod nt_relation; // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）
+pub mod nt_shared_mind; // 并行子任务共享上下文 — 实时发现共享 + 重叠检测
+pub mod nt_star_atlas; // 核心晶体星图 — 任务按图索引（星辰/边/路径均有证据双锚）
+pub mod nt_yunqi; // 五蕴欲望管线 — 处→受→爱→取→有（偏好**涌现**，不预置）
 /// 插件子树（2026-10-09 内核/插件分离）：可热插拔能力的孵化位。
 /// 判据 — 内核 = 有生产构造/调用点或被内核使用；插件 = 两者皆无。
 /// 方向律 — 内核文件禁止引用 `plugins::`（门强制）；插件可引用内核。
 /// 路径兼容 — 下方 `pub use plugins::{…}` 让全部旧模块路径继续可用，零 API 破坏。
 pub mod plugins;
+pub mod retention_policy; // 策略进化器 — 自我优化记忆管理
+pub mod self_healing;
 
-pub use identity::{CrystalIdentity, Axiom, ValueWeights};
-pub use knowledge::{CrystalKnowledge, Theory, CausalPattern, Contradiction, NtInferenceFact, NtInferenceStep, NtForwardChainReport, NtChainStop, NtResolutionReport};
-pub use experience::{CrystalExperience, Episode, Lesson, Solution};
-pub use evolution::{CrystalEvolution, GrowthCycle, CapabilityScores, GrowthPhase};
-pub use engine::CrystalEngine;
+pub use cocoons::*;
 pub use consciousness::*;
+pub use crystal_state::{CrystalState, PresentState};
+pub use engine::CrystalEngine;
+pub use evolution::{CapabilityScores, CrystalEvolution, GrowthCycle, GrowthPhase};
+pub use experience::{CrystalExperience, Episode, Lesson, Solution};
+pub use identity::{Axiom, CrystalIdentity, ValueWeights};
+pub use knowledge::{
+    CausalPattern, Contradiction, CrystalKnowledge, NtChainStop, NtForwardChainReport,
+    NtInferenceFact, NtInferenceStep, NtResolutionReport, Theory,
+};
 pub use nt_activation::*;
 pub use nt_affect::*;
-pub use nt_recall::*;
-pub use nt_forgetting::*;
-pub use nt_essence::{
-    content_fingerprint, NtEssence, NtEssenceEvidence, MAX_ESSENCE_CHARS, MAX_MECHANISM_CHARS,
-    MAX_QUOTE_CHARS,
-};
 pub use nt_belief::{
     NtBelief, NtBeliefChange, NtBeliefConfig, NtBeliefEvent, NtBeliefEventKind, NtBeliefState,
 };
-pub use nt_persona::{
-    derive_persona, revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile,
-    NtPersonaTrait, NtRelationView,
-};
-pub use nt_yunqi::{
-    NtCraving, NtFeeling, NtPreference, NtPreferenceDelta, NtTendency, NtYunqiConfig,
-    NtYunqiInput, NtYunqiOutcome, NtYunqiPipeline, NtYunqiStage, NtYunqiState, NtYunqiStep,
-};
-pub use nt_relation::{
-    NtRelationChange, NtRelationError, NtRelationEvent, NtRelationEventKind, NtRelationFacet,
-    NtRelationInterpretation, NtRelationRisk, NtRelationState, NtRelationVariable,
-};
-pub use crystal_state::{CrystalState, PresentState};
-pub use plugins::nt_ingestion::{IngestionEngine, IngestionReport};
-pub use plugins::nt_ctm::*;
-pub use cocoons::*;
-pub use retention_policy::*;
-pub use plugins::nt_meta_metrics::*;
-pub use plugins::modules::*;
-pub use plugins::nt_meta_cognitive::*;
-pub use plugins::nt_memory_architecture::*;
-pub use plugins::nt_failure_diagnosis::*;
-pub use plugins::nt_arbitrator::*;
-pub use plugins::nt_developmental_training::*;
-pub use plugins::nt_link_graph_active::*;
-pub use plugins::nt_cross_source::CrossSourceFusionEngine;
-pub use nt_db_awakening::{AwakenBudget, AwakenReport, NtDbAwakening};
-pub use plugins::nt_archive_train::{ArchiveTrainConfig, ArchiveTrainReport, NtArchiveTrain};
-pub use plugins::nt_train_export::NtTrainExport;
-pub use plugins::nt_awaken_loop::{AwakenCycleReport, NtAwakenLoop, VerifyScores};
-pub use plugins::nt_hf_bridge::{HfCatalogEntry, HfMemory, NtHfBridge};
-pub use plugins::nt_predict_loop::NtPredictLoop;
-pub use plugins::nt_jev_calibration::{CalibRow, NtJevCalibration, PlattBucketTable, PlattParams, GOLD_FLOOR};
-pub use plugins::nt_jev_agentjev::{AgentJevQuestion, NtJevAgentJev, DEFAULT_PORT};
-pub use plugins::nt_orchestrator::{InferenceSource, NtOrchestrator, NtOrchestratorConfig, OrchestratorReport};
-pub use plugins::nt_eval_loop::{EvalAction, EvalLoopReport, NtEvalLoop};
-pub use plugins::nt_self_iterate::{NtSelfIterate, NtSelfIterateConfig, NtSelfIterateReport, RoundReport};
-pub use plugins::nt_conversation_budget::{BudgetPressure, ConversationBudget};
-pub use nt_crystal_task_fusion::{
-    NtAnswerCluster, NtCodeVerify, NtCrystalSubtask, NtCrystalTaskLoop, NtFusedAnswer, NtLlmReply,
-    NtProgressSink, NtScoredAnswer, NtSubtaskRoute, NtTaskFusionError, NtTaskLoopConfig, NtTaskLoopReport, NtLlmAsk,
-    extract_code_block,
-};
-pub use nt_shared_mind::{Discovery, SharedMind};
 pub use nt_crystal_dialogue::{
     NtDemand, NtDemandKind, NtDialogueWindow, NtHumanChannel, NtHumanReply, NtInnerLoop,
     NtInnerLoopOutcome, NtLoopStatus,
 };
-pub use nt_crystal_smelter::{NtExternalFetch, NtExternalItem, NtRefluxItem, NtRoamGuide, NtSmelter, NtSmelterConfig, NtSmelterReport};
+pub use nt_crystal_smelter::{
+    NtExternalFetch, NtExternalItem, NtRefluxItem, NtRoamGuide, NtSmelter, NtSmelterConfig,
+    NtSmelterReport,
+};
+pub use nt_crystal_task_fusion::{
+    extract_code_block, NtAnswerCluster, NtCodeVerify, NtCrystalSubtask, NtCrystalTaskLoop,
+    NtFusedAnswer, NtLlmAsk, NtLlmReply, NtProgressSink, NtScoredAnswer, NtSubtaskRoute,
+    NtTaskFusionError, NtTaskLoopConfig, NtTaskLoopReport,
+};
+pub use nt_db_awakening::{AwakenBudget, AwakenReport, NtDbAwakening};
+pub use nt_essence::{
+    content_fingerprint, NtEssence, NtEssenceEvidence, MAX_ESSENCE_CHARS, MAX_MECHANISM_CHARS,
+    MAX_QUOTE_CHARS,
+};
+pub use nt_forgetting::*;
+pub use nt_interpret::*;
+pub use nt_persona::{
+    derive_persona, revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile, NtPersonaTrait,
+    NtRelationView,
+};
+pub use nt_persona_decision::{
+    apply_persona_to_action, is_hard_constraint_kind, persona_basis_for, persona_confidence_delta,
+    persona_reason_suffix, persona_trace, NtPersonaDecisionTrace, PERSONA_DECISION_MAX_CONF_DELTA,
+    PERSONA_DECISION_REASON_TAG,
+};
+pub use nt_recall::*;
+pub use nt_relation::{
+    NtRelationChange, NtRelationError, NtRelationEvent, NtRelationEventKind, NtRelationFacet,
+    NtRelationInterpretation, NtRelationRisk, NtRelationState, NtRelationVariable,
+};
+pub use nt_shared_mind::{Discovery, SharedMind};
+pub use nt_yunqi::{
+    NtCraving, NtFeeling, NtPreference, NtPreferenceDelta, NtTendency, NtYunqiConfig, NtYunqiInput,
+    NtYunqiOutcome, NtYunqiPipeline, NtYunqiStage, NtYunqiState, NtYunqiStep,
+};
+pub use plugins::modules::*;
+pub use plugins::nt_arbitrator::*;
+pub use plugins::nt_archive_train::{ArchiveTrainConfig, ArchiveTrainReport, NtArchiveTrain};
+pub use plugins::nt_awaken_loop::{AwakenCycleReport, NtAwakenLoop, VerifyScores};
+pub use plugins::nt_conversation_budget::{BudgetPressure, ConversationBudget};
+pub use plugins::nt_cross_source::CrossSourceFusionEngine;
+pub use plugins::nt_ctm::*;
+pub use plugins::nt_developmental_training::*;
+pub use plugins::nt_eval_loop::{EvalAction, EvalLoopReport, NtEvalLoop};
+pub use plugins::nt_failure_diagnosis::*;
+pub use plugins::nt_hf_bridge::{HfCatalogEntry, HfMemory, NtHfBridge};
+pub use plugins::nt_ingestion::{IngestionEngine, IngestionReport};
+pub use plugins::nt_jev_agentjev::{AgentJevQuestion, NtJevAgentJev, DEFAULT_PORT};
+pub use plugins::nt_jev_calibration::{
+    CalibRow, NtJevCalibration, PlattBucketTable, PlattParams, GOLD_FLOOR,
+};
+pub use plugins::nt_link_graph_active::*;
+pub use plugins::nt_memory_architecture::*;
+pub use plugins::nt_meta_cognitive::*;
+pub use plugins::nt_meta_metrics::*;
+pub use plugins::nt_orchestrator::{
+    InferenceSource, NtOrchestrator, NtOrchestratorConfig, OrchestratorReport,
+};
+pub use plugins::nt_predict_loop::NtPredictLoop;
+pub use plugins::nt_self_iterate::{
+    NtSelfIterate, NtSelfIterateConfig, NtSelfIterateReport, RoundReport,
+};
+pub use plugins::nt_train_export::NtTrainExport;
+pub use retention_policy::*;
 // ── 模块路径兼容：符号级 `pub use` 在上方；这里保留模块级路径。
 // （2026-10-09 命名合规：21 个遗留非 nt_ 名已改真名，旧模块路径如
 // `nt_crystal_core::ctm` 不再存在 —— 符号路径（`Chunk` 等）保持可用。）
 pub use plugins::{
-    nt_agent_orchestrator, nt_arbitrator, nt_cross_source, nt_ctm, nt_developmental_training,
-    nt_failure_diagnosis, nt_ingestion, nt_knowledge_graph, nt_link_graph_active,
-    nt_local_model, nt_memory_architecture, nt_memory_orchestrator, nt_meta_cognitive,
-    nt_meta_metrics, modules,
-    nt_multi_graph_memory, nt_archive_train, nt_awaken_loop, nt_cosmo_frames, nt_eval_loop,
-    nt_graph_index, nt_hf_bridge, nt_huangji_atlas, nt_jev_agentjev, nt_jev_calibration,
-    nt_orchestrator, nt_predict_loop, nt_premise_selector, nt_self_iterate, nt_train_export,
-    nt_observability, nt_conversation_budget,
-    nt_traffic_inspect, nt_reading_overlay, nt_checkpoint, nt_campaign, nt_health_probes,
-    nt_session_receipt, nt_session_map, nt_figure_verify, nt_cad_handoff, nt_plugin_contract,
-    nt_hook_rules, nt_bof_surface, nt_workspace,
-    nt_enforce_mode, nt_playbook, nt_payload_taxonomy, nt_discovery_index,
-    nt_skill_scaffold, nt_session_report, nt_cost_estimate,
-    nt_incremental_index, nt_radial_layout, nt_blast_radius, nt_jsonrpc,
-    nt_resume_journal, nt_skill_loader, nt_flow_filter, nt_reading_session,
-    nt_identity_set, nt_suite_select, nt_policy_sequence, nt_coverage_matrix,
-    nt_op_state, nt_dashboard_cards, nt_seed_ledger, nt_tool_runner,
-    nt_task_queue, nt_threshold_calibrate,
-    nt_runbook, nt_geom3, nt_shared_context,
+    modules, nt_agent_orchestrator, nt_arbitrator, nt_archive_train, nt_awaken_loop,
+    nt_blast_radius, nt_bof_surface, nt_cad_handoff, nt_campaign, nt_checkpoint,
+    nt_conversation_budget, nt_cosmo_frames, nt_cost_estimate, nt_coverage_matrix, nt_cross_source,
+    nt_ctm, nt_dashboard_cards, nt_developmental_training, nt_discovery_index, nt_enforce_mode,
+    nt_eval_loop, nt_failure_diagnosis, nt_figure_verify, nt_flow_filter, nt_geom3, nt_graph_index,
+    nt_health_probes, nt_hf_bridge, nt_hook_rules, nt_huangji_atlas, nt_identity_set,
+    nt_incremental_index, nt_ingestion, nt_jev_agentjev, nt_jev_calibration, nt_jsonrpc,
+    nt_knowledge_graph, nt_link_graph_active, nt_local_model, nt_memory_architecture,
+    nt_memory_orchestrator, nt_meta_cognitive, nt_meta_metrics, nt_multi_graph_memory,
+    nt_observability, nt_op_state, nt_orchestrator, nt_payload_taxonomy, nt_playbook,
+    nt_plugin_contract, nt_policy_sequence, nt_predict_loop, nt_premise_selector, nt_radial_layout,
+    nt_reading_overlay, nt_reading_session, nt_resume_journal, nt_runbook, nt_seed_ledger,
+    nt_self_iterate, nt_session_map, nt_session_receipt, nt_session_report, nt_shared_context,
+    nt_skill_loader, nt_skill_scaffold, nt_suite_select, nt_task_queue, nt_threshold_calibrate,
+    nt_tool_runner, nt_traffic_inspect, nt_train_export, nt_workspace,
 };
 
 #[cfg(test)]
@@ -184,9 +200,18 @@ mod backup_plan_tests {
             }
         }
         // v3→.1，v2→.2，v1→.3（最老代覆盖，无丢失错位）
-        assert_eq!(std::fs::read_to_string(dir.join("crystal.json.1")).unwrap(), "v3");
-        assert_eq!(std::fs::read_to_string(dir.join("crystal.json.2")).unwrap(), "v2");
-        assert_eq!(std::fs::read_to_string(dir.join("crystal.json.3")).unwrap(), "v1");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("crystal.json.1")).unwrap(),
+            "v3"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("crystal.json.2")).unwrap(),
+            "v2"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("crystal.json.3")).unwrap(),
+            "v1"
+        );
         assert!(!dir.join("crystal.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -196,8 +221,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// save() 并发 tmp 序列号（见 `CrystalCore::save`）
-static SAVE_TMP_SEQ: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
+static SAVE_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// 代际快照深度（缺陷 #6 修复）：保留最近 N 代 crystal.json.{1..N}。
 pub const BACKUP_GENERATIONS: usize = 5;
@@ -272,7 +296,8 @@ impl CrystalCore {
                 Ok(data) => match serde_json::from_str(&data) {
                     Ok(core) => return Ok(core),
                     Err(e) => {
-                        first_err = format!("Failed to parse crystal core ({}): {}", cand.display(), e);
+                        first_err =
+                            format!("Failed to parse crystal core ({}): {}", cand.display(), e);
                     }
                 },
                 Err(e) => {
@@ -302,8 +327,7 @@ impl CrystalCore {
         ));
         let data = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize crystal: {}", e))?;
-        std::fs::write(&tmp, data)
-            .map_err(|e| format!("Failed to write crystal tmp: {}", e))?;
+        std::fs::write(&tmp, data).map_err(|e| format!("Failed to write crystal tmp: {}", e))?;
         if path.exists() {
             // 代际轮转（缺陷 #6 修复）：.N-1→.N … .1→.2，current→.1。
             // 单 .bak 时代两次坏 save 即永失好状态；5 代可扛连续坏写。
@@ -312,14 +336,11 @@ impl CrystalCore {
                 match std::fs::rename(&src, &dst) {
                     Ok(()) => {}
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => {
-                        return Err(format!("Failed to rotate crystal backup: {}", e))
-                    }
+                    Err(e) => return Err(format!("Failed to rotate crystal backup: {}", e)),
                 }
             }
         }
-        std::fs::rename(&tmp, &path)
-            .map_err(|e| format!("Failed to commit crystal: {}", e))
+        std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to commit crystal: {}", e))
     }
 
     /// 获取当前状态摘要
@@ -360,9 +381,16 @@ impl std::fmt::Display for CrystalStatus {
         writeln!(f, "  Phase: {:?}", self.current_phase)?;
         writeln!(f, "  Overall Score: {:.2}", self.overall_score)?;
         writeln!(f, "  L1 Identity: {} axioms", self.axioms_count)?;
-        writeln!(f, "  L2 Knowledge: {} theories, {} patterns", self.theories_count, self.patterns_count)?;
-        writeln!(f, "  L3 Experience: {} episodes, {} failures, {} successes",
-            self.episodes_count, self.failures_count, self.successes_count)?;
+        writeln!(
+            f,
+            "  L2 Knowledge: {} theories, {} patterns",
+            self.theories_count, self.patterns_count
+        )?;
+        writeln!(
+            f,
+            "  L3 Experience: {} episodes, {} failures, {} successes",
+            self.episodes_count, self.failures_count, self.successes_count
+        )?;
         writeln!(f, "  L4 Evolution: {} growth cycles", self.growth_cycles)?;
         Ok(())
     }

@@ -1979,17 +1979,12 @@ mod tests {
         assert_eq!(NtGrowthStage::ALL.len(), 7, "讲义给的是七段");
         let missing = NtGrowthStage::missing();
         let names: Vec<&str> = missing.iter().map(|s| s.zh()).collect();
-        assert_eq!(
-            names,
-            vec!["解释"],
-            "当前缺口应当恰好是：解释（实现任一段都要改本断言）"
+        assert!(
+            names.is_empty(),
+            "七段应当全部落地（解释层已于 P4 接上：nt_interpret::interpret_action）；当前缺口：{:?}",
+            names
         );
-        for s in [
-            NtGrowthStage::Experience,
-            NtGrowthStage::Emotion,
-            NtGrowthStage::Memory,
-            NtGrowthStage::Action,
-        ] {
+        for s in NtGrowthStage::ALL {
             assert!(s.crystal_node().is_some(), "{} 应当已实现", s.zh());
         }
     }

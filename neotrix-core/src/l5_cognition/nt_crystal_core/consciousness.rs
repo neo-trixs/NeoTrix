@@ -19,9 +19,14 @@ use super::nt_affect::{NtAffect, NtAffectPoint, AFFECT_TRAIL_CAP};
 use super::nt_belief::{NtBeliefChange, NtBeliefEvent, NtBeliefEventKind, NtBeliefState};
 use super::nt_essence::NtEssence;
 use super::nt_forgetting::{NtMemoryVars, NtReconstruction};
+use super::nt_interpret::{
+    interpret_action, NtEvidenceAnchor, NtEvidenceKind, NtGrounding, NtExplanation,
+    NtInterpretAction,
+};
 use super::nt_persona::{
     revise_persona, NtBeliefView, NtPersonaInput, NtPersonaProfile, NtRelationView,
 };
+use super::nt_persona_decision::apply_persona_to_action;
 use super::nt_recall::{NtRecallIndex, NtSearchHit, FTS5_MIN_CORPUS};
 use super::nt_relation::{
     NtRelationEvent, NtRelationInterpretation, NtRelationRisk, NtRelationState,
@@ -1430,7 +1435,22 @@ impl CrystalConsciousness {
     /// 优先级：防御 > 消歧 > 推进目标 > 巩固 > 深化 > 探索。
     /// 防御排第一的依据是讲义「保护机制」：极端情况下持续高伤害 ⇒
     /// 警觉/回避/拒绝/沉默/离开，此时其他一切议程都应让位。
+    ///
+    /// 人格层（P8）在决策**算完之后**过一道闸：理由里补上「这个决定体现了什么人格」，
+    /// 置信度按有界规则微调（上限 `PERSONA_DECISION_MAX_CONF_DELTA`）。
+    /// 守护（`Guard`）与封存（`Seal`）**逐字节原样返回** ——
+    /// 人格不得稀释保护机制的优先级。
     pub fn decide_next(&self) -> NtAction {
+        let action = self.decide_next_core();
+        apply_persona_to_action(&action, &self.state.persona)
+    }
+
+    /// 决策内核 —— 原有硬约束顺序（防御 > 消歧 > 推进 > 巩固 > 深化 > 探索）一字不改。
+    ///
+    /// 单独拆出来只为让 `decide_next()` 能在**外面**加人格闸：
+    /// 三处早退分支（封存 ⇒ Seal；关系层风险 ⇒ Seal/Guard；威胁 ⇒ Guard）
+    /// 全部留在这里，优先级顺序不变 ⇒ 人格闸只对「已选定的动作」做后处理。
+    fn decide_next_core(&self) -> NtAction {
         // ⓪ **意识封存**（最高优先）：已封存 ⇒ 维持封存态。
         //    封存 ≠ 自我毁灭：记忆/身份连续性/物理安全/审计日志保持 on。
         if self.state.sealed {
@@ -1564,6 +1584,68 @@ impl CrystalConsciousness {
             ),
             0.55,
         )
+    }
+
+    /// P4 解释层 —— 「我为什么这么做」的**可审计**回答。
+    ///
+    /// 证据只取四类（讲义）：记忆 / 目标 / 身份（公理）/ 关系。
+    /// **无可指认的证据 ⇒ 返回 `None`**（不给泛泛而谈的解释）；
+    /// 推断成分越高 ⇒ 可信度越低（公式见 `nt_interpret::confidence_for`）。
+    ///
+    /// 只**解释**，不改任何状态；要不要把解释挂进 `self_report` 由上层决定。
+    pub fn explain_action(&self, action: &NtAction) -> Option<NtExplanation> {
+        let mut ev: Vec<NtEvidenceAnchor> = Vec::new();
+
+        // 证据一：焦点域里**最强**的几条记忆（记忆 id 天然可指认）。
+        let domain = action.target.clone().or_else(|| self.focus_domain());
+        if let Some(domain) = domain {
+            let mut ms: Vec<&Memory> = self
+                .memories
+                .values()
+                .filter(|m| m.domain == domain && !m.expired)
+                .collect();
+            ms.sort_by(|a, b| b.strength.total_cmp(&a.strength));
+            for m in ms.into_iter().take(3) {
+                ev.push(NtEvidenceAnchor::new(
+                    m.id.clone(),
+                    NtEvidenceKind::Memory,
+                    m.content.clone(),
+                    NtGrounding::Evidence,
+                ));
+            }
+        }
+
+        // 证据二：当前目标（目标是**承诺**，本身就是「为什么」的凭据）。
+        if let Some(g) = self.state.goal_stack.first() {
+            ev.push(NtEvidenceAnchor::new(
+                format!("goal@{}", g.set_at_tick),
+                NtEvidenceKind::Goal,
+                g.text.clone(),
+                NtGrounding::Evidence,
+            ));
+        }
+
+        // 证据三：身份公理 —— 公理到本次行动之间隔了一步推理 ⇒ 记**推断**档。
+        for (i, axiom) in self.identity.axioms.iter().take(2).enumerate() {
+            ev.push(NtEvidenceAnchor::new(
+                format!("axiom-{}", i),
+                NtEvidenceKind::Identity,
+                axiom.clone(),
+                NtGrounding::Inference,
+            ));
+        }
+
+        if ev.is_empty() {
+            return None;
+        }
+
+        let view = NtInterpretAction::new(
+            action.kind.as_str(),
+            action.target.clone(),
+            action.reason.clone(),
+            action.confidence,
+        );
+        interpret_action(&view, &ev)
     }
 
     /// 意识水平 0..1 —— 复合指标。
@@ -1704,6 +1786,9 @@ impl CrystalConsciousness {
         self.state.attention_focus = new_focus;
 
         // ⑤ 意识水平 + 决策
+        //    人格画像先刷新（决策的人格闸读 `state.persona`）⇒ 不刷新的话画像恒为空，
+        //    人格闸会按「无依据不动手」原样返回 ⇒ 接线等于没接。
+        self.refresh_persona();
         self.state.awareness = self.compute_awareness();
         let action = self.decide_next();
 

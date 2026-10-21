@@ -692,7 +692,9 @@ impl NtGrowthStage {
     pub fn crystal_node(self) -> Option<&'static str> {
         match self {
             NtGrowthStage::Experience => Some("remember_with_depth / nt_yunqi::Contact（处）"),
-            NtGrowthStage::Interpretation => None, // 缺口：解释层（讲义：留给上层模型）
+            NtGrowthStage::Interpretation => {
+                Some("nt_interpret::interpret_action（P4 解释层）")
+            }
             NtGrowthStage::Emotion => Some("nt_affect::NtAffect + CrystalConsciousness::react"),
             NtGrowthStage::Memory => Some(
                 "Memory + MemoryDepth（识海四层）+ ActivationFactors 八因子（内容匹配六因子 + 关系权重 + 身份相关性）",
@@ -718,7 +720,7 @@ impl NtGrowthStage {
     pub fn activation_factor_hint(self) -> &'static str {
         match self {
             NtGrowthStage::Experience => "显著性 / 记忆线索",
-            NtGrowthStage::Interpretation => "（无 —— 解释层尚未落地）",
+            NtGrowthStage::Interpretation => "（无 —— 解释层不参与激活打分）",
             NtGrowthStage::Emotion => "情绪强度 / 威胁",
             NtGrowthStage::Memory => "内容匹配六因子 / 关系权重 / 身份相关性",
             NtGrowthStage::Belief => "目标相关",
