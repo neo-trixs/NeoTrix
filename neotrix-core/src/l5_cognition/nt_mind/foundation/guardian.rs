@@ -128,11 +128,23 @@ fn find_latest_backup(dir: &Path) -> Option<PathBuf> {
 #[derive(Debug, Clone)]
 pub struct _KbGuardConfig {
     pub keep_n: usize,
+    /// 备份目录**总字节上限**（2026-10-21 新增）。
+    ///
+    /// 为什么必须有：原实现只按**份数**保留（默认 10 份），而每份是**整库副本**
+    /// ⇒ 库越大备份越致命：实测活库 6.8G × 10 份 = 68G（2026-10-21 磁盘分析）。
+    /// 份数上限在体积增长时是**乘法项** ⇒ 必须再有一个**字节上限**兜底。
+    pub max_total_bytes: u64,
 }
 
 impl Default for _KbGuardConfig {
     fn default() -> Self {
-        Self { keep_n: 10 }
+        Self {
+            // 2026-10-21：10 → 2。备份的用途是「最近一次可恢复」，
+            // 留 2 份已足够（最新 + 上一份兜底），3 份以上是纯占用。
+            keep_n: 2,
+            // 备份目录总占用上限 15 GiB（实测单份 6.8G ⇒ 约留 2 份）。
+            max_total_bytes: 15 * 1024 * 1024 * 1024,
+        }
     }
 }
 
@@ -214,15 +226,35 @@ impl KbGuard {
                 .and_then(|m| m.modified())
                 .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
         });
-        while backups.len() > self.config.keep_n {
-            if let Some(oldest) = backups.first() {
-                let stem = oldest.with_extension("db-shm");
-                let _ = fs::remove_file(stem);
-                let wal = oldest.with_extension("db-wal");
-                let _ = fs::remove_file(wal);
-                let _ = fs::remove_file(oldest);
-                backups.remove(0);
+        // 删除一个备份（含它的 shm/wal 残片）。
+        let drop_oldest = |list: &mut Vec<PathBuf>| {
+            if list.is_empty() {
+                return;
             }
+            let oldest = list[0].clone();
+            let _ = fs::remove_file(oldest.with_extension("db-shm"));
+            let _ = fs::remove_file(oldest.with_extension("db-wal"));
+            let _ = fs::remove_file(&oldest);
+            list.remove(0);
+        };
+        // ① 份数上限
+        while backups.len() > self.config.keep_n {
+            drop_oldest(&mut backups);
+        }
+        // ② 字节上限（2026-10-21 新增）：份数是**乘法项**，库变大时必须再压一道。
+        //    **至少保留最新 1 份** —— 恢复路径（`_restore_latest`）必须始终有候选。
+        let mut total: u64 = backups
+            .iter()
+            .map(|p| fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+            .sum();
+        while total > self.config.max_total_bytes && backups.len() > 1 {
+            let oldest_size = backups
+                .first()
+                .and_then(|p| fs::metadata(p).ok())
+                .map(|m| m.len())
+                .unwrap_or(0);
+            drop_oldest(&mut backups);
+            total = total.saturating_sub(oldest_size);
         }
     }
 
@@ -688,6 +720,70 @@ mod tests {
         assert!(!db_healthy(Path::new("/nonexistent/kb.db")));
     }
 
+    /// 造一个「健康」的备份文件（真实 sqlite + kv_store 表），并给定 mtime。
+    fn _fake_backup(dir: &Path, name: &str, mtime_secs: i64) -> PathBuf {
+        use rusqlite::Connection;
+        let path = dir.join(name);
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE kv_store (namespace TEXT, key TEXT, value TEXT, PRIMARY KEY(namespace,key));
+                 INSERT INTO kv_store VALUES ('experience','hub','{}');",
+            )
+            .unwrap();
+        }
+        let ft = filetime::FileTime::from_unix_time(mtime_secs, 0);
+        filetime::set_file_mtime(&path, ft).unwrap();
+        path
+    }
+
+    /// 2026-10-21 回归：备份轮转必须受**字节上限**约束（份数是乘法项）。
+    ///
+    /// 缺陷背景：原实现只按份数保留（默认 10 份）⇒ 6.8G 整库 ⇒ 备份可达 68G。
+    /// 本测试把字节上限设成 1 ⇒ 轮转后**只应剩 1 份**（且必须留有恢复候选）。
+    #[test]
+    fn test_rotate_enforces_byte_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..3i64 {
+            _fake_backup(dir.path(), &format!("knowledge-{i}.db"), 1_700_000_000 + i);
+        }
+        let guard = KbGuard::new(_KbGuardConfig {
+            keep_n: 10,
+            max_total_bytes: 1,
+        });
+        guard.rotate(dir.path());
+        let left: Vec<PathBuf> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().starts_with("knowledge-"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        assert_eq!(left.len(), 1, "字节上限必须生效（至少保留 1 份）");
+        assert!(
+            left[0].to_string_lossy().ends_with("knowledge-2.db"),
+            "留下的必须是最新那份，实际：{}",
+            left[0].display()
+        );
+    }
+
+    /// 字节上限**不得**吃掉最后一份（恢复路径必须始终有候选）。
+    #[test]
+    fn test_rotate_keeps_at_least_one_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        _fake_backup(dir.path(), "knowledge-0.db", 1_700_000_000);
+        let guard = KbGuard::new(_KbGuardConfig {
+            keep_n: 10,
+            max_total_bytes: 1,
+        });
+        guard.rotate(dir.path());
+        let left = fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(left, 1, "只剩一份时不得继续删除");
+    }
+
     #[test]
     fn test_kb_guard_restore_with_no_backup() {
         let _ge = crate::l0_substrate::nt_core_self_test::TEST_ENV_LOCK
@@ -700,7 +796,7 @@ mod tests {
             std::process::id()
         ));
         std::env::set_var("HOME", &test_home);
-        let guard = KbGuard::new(_KbGuardConfig { keep_n: 3 });
+        let guard = KbGuard::new(_KbGuardConfig { keep_n: 3, ..Default::default() });
         let report = guard.guard();
         // 无备份可恢复, 但不应 panic
         assert!(!report.healthy);
@@ -731,7 +827,7 @@ mod tests {
         assert!(db_healthy(&kb));
 
         std::env::set_var("HOME", &test_home);
-        let guard = KbGuard::new(_KbGuardConfig { keep_n: 3 });
+        let guard = KbGuard::new(_KbGuardConfig { keep_n: 3, ..Default::default() });
 
         // 备份
         let backup_path = guard.backup().expect("backup should succeed");
@@ -807,7 +903,7 @@ mod tests {
 
         // rotate 应清理坏文件
         std::env::set_var("HOME", &test_home);
-        let guard = KbGuard::new(_KbGuardConfig { keep_n: 10 });
+        let guard = KbGuard::new(_KbGuardConfig { keep_n: 10, ..Default::default() });
         guard.rotate(&bdir);
         assert!(!bad_empty.exists(), "0-byte corrupt backup must be cleaned");
         assert!(!bad_noschema.exists(), "noschema corrupt backup must be cleaned");

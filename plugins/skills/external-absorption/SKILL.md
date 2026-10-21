@@ -194,6 +194,45 @@ extract → dedup → categorize → capability map → insert + 显式 FTS → 
 - **R-P42 落地验证** — 每节点映射到现有能力树分支 (NT-IO/SHIELD/ACT/MIND/CORE/WORLD/MEMORY)，零新建平行模块
 - **数据可追溯** — 吸收来源、能力分支、证据链接全部落位 KB
 
+### ⭐ 吸收的产能瓶颈在「判定」，不在「取源」（2026-10-21 实测后固化）
+
+> 依据：批次 22 实测 37 源 —— 同 session 真正接线的只有 **1 项**（唯一「已建成却
+> 零消费者」的能力），而**查 9 个已深吸收仓的既有映射**就查出 1 处记录不实
+> + 1 处映射缺口。⇒ 再抓 50 个仓的边际收益，低于把「已建成未接线」清一遍。
+
+| 环节 | 建议配比 | 说明 |
+|---|---|---|
+| ① 查已有节点的映射**对不对** | **40%** | 命中已有节点 ⇒ 先开码复核映射（查重命中 ≠ 可跳过） |
+| ② 接「已建成零消费者」 | **40%** | 一次接线消灭一个零读点；用 `nt_zero_consumer_audit.py` 找靶子 |
+| ③ 上游新机制（design-only） | **20%** | 无消费面只记设计 + **触发条件**，不强接 |
+
+**每轮收工必答一句**：**这一轮消灭了几个零读点？**（答 0 ⇒ 本轮只增不减，
+下一轮只会更臃肿。）证据入口：`plugins/scripts/ops/nt_zero_consumer_audit.py`
+（`dead` = 真死；`file_local` = 只在自家文件被用 ⇒ 模块级零消费者）。
+
+### ⭐ 记录真值：文档声称 ⇒ 必须开码核实那一行（2026-10-21 固化）
+
+- 吸收对象**自己的文档**与**我方文档**都会说假话。本窗两例我方实例：
+  `nt_cas.rs` 文档称 SHA-256、实现却是 FNV-1a；`nt-locate/SKILL.md` 声称的
+  L4 AST 层与 `--no-ast` 开关**根本不存在**。
+- **子代理的缺口断言也要双向核实**：既可能夸大（把「我方已如实写明」说成隐藏缺陷），
+  也可能低估（把「我方文档造假」说成上游缺能力）。
+- 上游**量化声明**一律二分标注：`CODE-ENFORCED`（读到代码强制）/ `PROSE-ONLY`（仅散文），
+  不可当能力证据（实例：impeccable 自称「61 条规则」，实读 64 行 / 63 个唯一 id）。
+- 工具：技能文档里的**命令/开关是否存在**由
+  `plugins/scripts/ops/nt_skill_contract_audit.py` 机械核对（已接 CI）。
+
+### ⭐ 过程底稿与清理纪律（2026-10-21 固化，源于一次不可回滚的误删）
+
+- **底稿必须落被忽略目录**：`docs/notes/<批次>/`（`.gitignore` 已覆盖）。
+  未跟踪文件躲不过 `git clean -fd`，也躲不过一次手滑的 `rm -rf`。
+  本窗 `rm -rf notes` 误删 batch-21 两份深读底稿全文（子代理会话未落本机 DB ⇒ 不可复原）。
+- **删任何目录前两道取证**：① `git check-ignore -v <path>`（被忽略 ≠ 可删，里面
+  可能是唯一副本）② `lsof +D <dir>`（占用检查替代 mtime 判断）。
+- `git clean -fd` **只列不删**（`git clean -nd`）：仓内未跟踪项常是**他窗在途 WIP**。
+- **验证用的独立 `CARGO_TARGET_DIR` 用完即删**（否则每窗积 2–9G）；
+  编译链被环境杀掉时**先别删 target**（依赖已编好可复用）。
+
 ### Phase 2: Gap Identification
 1. For each feature found in external repos, search NeoTrix source to confirm presence/absence:
    ```bash

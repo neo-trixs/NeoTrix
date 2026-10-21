@@ -3,7 +3,7 @@ name: project-map
 description: 生成全仓 code map（codemap.json）供定位与审计
 when_to_use: 需要全仓结构视图，或索引陈旧需重建时
 tools:
-  - dev-tools/project-map/map-project.sh
+  - plugins/skills/dev-tools/project-map/map-project.sh
 # 产物 .project-map/codemap.json 是**快照**，会随编辑漂移。
 # ⚠️ 与 scripts/ops/nt_mapgen.py 强重复（后者是实际后端），
 # 且 neotrix-core/src/l2_perception/nt_core_code_search.rs（670 行含 RRF
@@ -34,7 +34,7 @@ tools:
 
 ```bash
 # 生成项目映射
-bash skills/dev-tools/project-map/map-project.sh
+bash plugins/skills/dev-tools/project-map/map-project.sh
 
 # 查看结构
 cat .project-map/structure.txt

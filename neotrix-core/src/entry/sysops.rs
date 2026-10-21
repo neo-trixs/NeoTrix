@@ -315,6 +315,16 @@ fn cmd_status() {
         })
         .collect();
     lines.push(format!("     {} 份备份 @ {}", backups.len(), bdir.display()));
+    // 2026-10-21：报**总字节**（只报份数会掩盖乘法膨胀 —— 实测 6.8G × 份数）。
+    let backup_bytes: u64 = backups
+        .iter()
+        .filter_map(|e| e.metadata().ok())
+        .map(|m| m.len())
+        .sum();
+    lines.push(format!(
+        "     备份总占用 {:.2} GiB",
+        backup_bytes as f64 / (1024.0 * 1024.0 * 1024.0)
+    ));
     for (name, path) in [
         ("kb-guard", kb_guard_plist_path()),
         ("kb-backup", kb_backup_plist_path()),

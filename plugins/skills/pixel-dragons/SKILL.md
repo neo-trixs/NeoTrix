@@ -20,7 +20,7 @@ description: 手绘像素风龙图集——纯 PIL 程序化绘制（无 AI 模�
 ## 复现
 
 ```sh
-python3 skills/pixel-dragons/draw_dragons.py
+python3 plugins/skills/pixel-dragons/draw_dragons.py
 ```
 
 输出 4 张 PNG 到 `skills/assets/pixel-dragons/`。

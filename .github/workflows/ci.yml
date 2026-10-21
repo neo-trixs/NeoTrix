@@ -289,6 +289,21 @@ jobs:
         run: bash plugins/scripts/probes/nt_adr_landing.sh
       - name: "ADR-landing gate (landed needs a verifiable commit; every ADR indexed)"
         run: python3 plugins/scripts/ops/check_adr_landing.py
+      # ── 技能契约门（2026-10-21，批次 22 建议 3）──────────────────────────
+      # 依据：`plugins/skills/SKILL-SPEC.md:84` 明文「❌ No tests/ directory」，
+      # 但此前**没有任何门检查它** ⇒ 实测 71 个技能只有 5 个有 tests/（7%）。
+      # 同族更隐蔽的缺陷：技能文档里写的命令/开关可能**根本不存在**
+      # （本窗实测 nt-locate 的 `--no-ast` 与 L4 AST 层；本门当场又抓到 2 处
+      #  他技能的命令路径断链，已修）。
+      # 判读顺序同上：**先探针（证明门非空）再门（真判）**。
+      # 棘轮语义：存量违规进 `plugins/scripts/skill-contract-baseline.txt` 豁免，
+      # **新增**违规判红 ⇒ 存量可收敛、不新增。
+      # ⛔ 不登记进 `plugins/scripts/gate-registry.tsv`（该元门的发现口径只认
+      #   `check-*.sh` + 字面 `--strict`；登记 .py 门会造出假的「已审」印象）。
+      - name: "Skill-contract probe (synthetic fixtures: dead states must each redden)"
+        run: python3 plugins/scripts/ops/nt_skill_contract_audit.py --selftest
+      - name: "Skill-contract gate (skills need tests/; their documented commands must exist)"
+        run: python3 plugins/scripts/ops/nt_skill_contract_audit.py
       # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
       # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
       # source 不可解析 / skill loader 锚点不存在），必须逐类判红。
