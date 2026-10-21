@@ -325,3 +325,25 @@ neobot lib 1298 passed / 0 failed；desktop-ui `cargo check` rc=0。**主树当�
 - GenUI 路由（`585fe4d4f` ＋ `96bc1c4db`）：14 条固定映射、未知类型**抛错不兜底**、
   渲染器一一对应、表格 4 条硬约束、契约产物在干净检出重生
   ⇒ 本窗另跑 `node --check`（06-12 parts 拼装）rc=0 ＋ 行为冒烟 **22/22**
+
+### 10.9 台账生存检查（2026-10-21 新立规第 ③ 步的实测）
+
+新规要求：动了 `TODO.yml` 这类整文件台账，提交后必须验「新增条目仍在 HEAD」
+（「提交成功」≠「内容还在」——他窗基于旧 HEAD 的整文件提交会静默回退）。
+
+本窗对本窗 4 次台账提交做了逐条核验（`git show HEAD:TODO.yml | rg -c '<id>'`）：
+
+| 类别 | 条目 | HEAD 计数 | 期望 |
+|---|---|---|---|
+| 退场 | neobot-mcp-image-multimodal / neobot-declarative-policy / neobot-background-lease-recovery / neobot-cli-e2e-in-ci / nt-marker-restore-in-gate / neobot-desktop-export-restore-ui / neobot-ipc-output-contract | 0 | 0（已退场） |
+| 退场 | neobot-genui-render-routing / neobot-skill-frontmatter-blockscalar / neobot-skill-body-readout | 0 | 0（已退场） |
+| 存在 | neobot-nightly-launchd-schedule / neobot-skill-bundled-tools / neobot-readiness-parity-gate / neobot-shuttle-mcp-optional / neobot-genui-table-limits / market-manifest-executability-drift | 1 | 1（在账） |
+
+产物文件同样核了 HEAD 存活（`git ls-tree HEAD <path>`）：`nt_readiness_parity.py`、
+`nt_genui_routing_check.py`、`nt_neobot_nightly.sh`、`nt_tool_exec.rs`、`nt_policy.rs`、
+`nt_mcp_bridge.rs`、`nt_routine.rs`、`11-script-genui.html`、四份吸收/设计记录、
+本交接件 —— 全部在 HEAD。
+
+⇒ 本窗 18 笔提交的内容**全部存活**。⛔ 唯一一次险情已处置：§10.7 记的「4 份文档被
+index 标成删除」（内容在磁盘上且与 HEAD 逐字节相同）⇒ 只对我自己的 4 个路径 `git add`
+把 index 对齐（内容零改动），未动他人 index 条目。
