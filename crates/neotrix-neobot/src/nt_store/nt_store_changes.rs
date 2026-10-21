@@ -8,11 +8,12 @@
 //! 超限则**不存内容、只存元信息**并置 `content_omitted`——**不截断存半份**：
 //! 半份 diff 比没有 diff 更骗人。
 //!
-//! `content_omitted` 当前**只被写入与传递，全仓无消费方**（无任何代码按它分支）
-//! ⇒ 它是**预留待 UI 接入**的信号，不是「界面已经会这么说」的既成事实。
+//! `content_omitted` 自 2026-10-21（T0-3）起**已有消费方**：桌面端「本轮文件」
+//! 页按它分支（`desktop-ui/src/main.rs` + `desktop-ui/parts/08-script-loaders.html`），
+//! 即「不存内容时读方知道没存」这件事已落地。
 //! 它的**用途**是确定的：不存内容时必须能让读方知道「**没存**」，
 //! 否则界面会渲染空 diff 假装「没变化」——那才是说谎。
-//! 落地账与选项见 `TODO.yml` 的 `judge-content-omitted-zero-consumer`。
+//! 落地账见 `TODO.yml` 的 `neobot-changes-panel-ui`。
 //!
 //! 留存律：`prune_changes` 按任务保留最近 N 条 + 按时间切掉老账，
 //! 与 `prune_audit` 同律（append-only 但要留得住也放得掉）。

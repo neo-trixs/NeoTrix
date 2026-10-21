@@ -9,9 +9,11 @@
 //! 并置 `content_omitted`。**不截半份**——半份 diff 渲染出来是错的，
 //! 比明说「内容过大，去打开文件对比」危险得多。
 //!
-//! `content_omitted` 正是给那句「明说」用的**预留信号**：它只被写入与传递，
-//! 全仓**无消费方** ⇒ 界面尚未会这么说（落地账见 `TODO.yml` 的
-//! `judge-content-omitted-zero-consumer`）。
+//! `content_omitted` 正是给那句「明说」用的**信号**：2026-10-21（T0-3）起，
+//! 桌面端「本轮文件」页成为它的**第一个真实读点**（读面见
+//! `desktop-ui/src/main.rs`，分支见 `desktop-ui/parts/08-script-loaders.html`）
+//! —— 读方据此显示「内容已略去」，而不是渲染空 diff。
+//! 落地账见 `TODO.yml` 的 `neobot-changes-panel-ui`。
 //!
 //! 记账失败律：记在**写盘之后**，故失败**不掀翻主流程**（文件已经落盘了，
 //! 掀翻只会留下更糊涂的半成品），但失败原因会拼进工具返回值，让模型和人都
