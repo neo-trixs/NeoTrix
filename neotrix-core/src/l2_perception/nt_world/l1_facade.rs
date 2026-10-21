@@ -61,6 +61,13 @@ pub use crate::l1_action::nt_io::nt_io_provider::common::egress_types::{
     SandboxEgressPolicy as EgressPolicy,
 };
 
+// 磁盘计量口径 — 单一事实源在 L1 清理子系统 (nt_act_cleanup::shared)。
+// 口径: 目录大小只算表观长度且不跟随符号链接; 文件计数与它同口径。
+// 本文件只做转出, 不复制实现 — 复制会让两套口径各自漂移。
+pub use crate::l1_action::nt_act::nt_act_cleanup::shared::{
+    calculate_directory_size, count_files,
+};
+
 // ── KnowledgeStore trait — 打断 L2→L1 KnowledgeBase 直接依赖 ──────
 //
 // L2 数据源只需 KnowledgeBase 的读写子集，通过此 trait 解耦。

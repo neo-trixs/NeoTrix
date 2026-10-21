@@ -6,6 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
+// 目录大小与文件计数走 L1 清理子系统的单一事实源 (经本层 facade 转出)。
+// 口径: 不跟随符号链接, 与清理子系统一致。此处不再保留本地副本。
+use super::super::l1_facade::{calculate_directory_size, count_files};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CacheType {
     NodeJs,
@@ -28,44 +32,6 @@ pub struct CacheInfo {
     pub file_count: u64,
     pub last_modified: Option<std::time::SystemTime>,
     pub safe_to_clean: bool,
-}
-
-fn calculate_directory_size(path: &Path) -> u64 {
-    std::fs::read_dir(path)
-        .ok()
-        .map(|entries| {
-            entries
-                .filter_map(|e| e.ok())
-                .map(|e| {
-                    let p = e.path();
-                    if p.is_dir() {
-                        calculate_directory_size(&p)
-                    } else {
-                        std::fs::metadata(&p).ok().map(|m| m.len()).unwrap_or(0)
-                    }
-                })
-                .sum()
-        })
-        .unwrap_or(0)
-}
-
-fn count_files(path: &Path) -> u64 {
-    std::fs::read_dir(path)
-        .ok()
-        .map(|entries| {
-            entries
-                .filter_map(|e| e.ok())
-                .map(|e| {
-                    let p = e.path();
-                    if p.is_dir() {
-                        count_files(&p)
-                    } else {
-                        1
-                    }
-                })
-                .sum()
-        })
-        .unwrap_or(0)
 }
 
 fn get_last_modified(path: &Path) -> Option<std::time::SystemTime> {
@@ -121,7 +87,7 @@ impl CacheDetector {
             let path = (entry.path_resolver)()?;
             if !path.exists() { return None; }
             let size = calculate_directory_size(&path);
-            let file_count = count_files(&path);
+            let file_count = count_files(&path) as u64;
             Some(CacheInfo {
                 name: entry.name.clone(), cache_type: entry.cache_type.clone(),
                 path: path.clone(), size_bytes: size, file_count,
@@ -156,5 +122,26 @@ mod tests {
         for c in &caches {
             assert!(!c.name.is_empty());
         }
+    }
+
+    #[test]
+    fn test_measurement_uses_unified_symlink_policy() {
+        // 目录大小与文件计数走 L1 清理子系统的统一口径：不跟随符号链接。
+        // 若本文件放回本地副本（跟随链接的旧口径），本测试会红。
+        let dir = tempfile::TempDir::new().unwrap();
+        let outside = tempfile::TempDir::new().unwrap();
+        let big = outside.path().join("big.bin");
+        std::fs::write(&big, vec![7u8; 64 * 1024]).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&big, dir.path().join("link")).unwrap();
+
+        // 链接只算自身（目标路径字符串的长度），不算目标内容。
+        assert!(
+            calculate_directory_size(dir.path()) < 64 * 1024,
+            "跟随了符号链接: size={}",
+            calculate_directory_size(dir.path())
+        );
+        #[cfg(unix)]
+        assert_eq!(count_files(dir.path()), 1);
     }
 }
