@@ -1350,24 +1350,24 @@ impl<'a> Ctx<'a> {
             // 预检：某个参数是「值」⇒ 这条 law 需要调用方提供 ⇒ 缺口并跳过。
             let mut veto = false;
             for p in &resolved {
-                if let ParamShape::Value(t) = param_shape(p) {
-                    if let Ty::Var(name) = &t {
-                        if !occurs_in(name, &law.result) {
-                            self.gap(Gap::MissingSubstitution {
-                                law: law.id.clone(),
-                                note: "该参数不是函数签名（基里产不出「值」）⇒ 只能由调用方提供"
-                                    .to_owned(),
-                            });
-                            if record {
-                                self.note(
-                                    &law.id,
-                                    ExaminedRole::Law,
-                                    &scope,
-                                    "需要调用方提供替换项（已报缺口）",
-                                );
-                            }
-                            veto = true;
+                // 注意：两层 `if let` 合成一层模式（`ParamShape::Value(Ty::Var(name))`）
+                // ⇒ 等价：外层臂的 `t` 只用于内层模式，未在别处使用。
+                if let ParamShape::Value(Ty::Var(name)) = param_shape(p) {
+                    if !occurs_in(&name, &law.result) {
+                        self.gap(Gap::MissingSubstitution {
+                            law: law.id.clone(),
+                            note: "该参数不是函数签名（基里产不出「值」）⇒ 只能由调用方提供"
+                                .to_owned(),
+                        });
+                        if record {
+                            self.note(
+                                &law.id,
+                                ExaminedRole::Law,
+                                &scope,
+                                "需要调用方提供替换项（已报缺口）",
+                            );
                         }
+                        veto = true;
                     }
                 }
             }
@@ -1486,12 +1486,17 @@ impl<'a> Ctx<'a> {
                 if record {
                     self.note(&law.id, ExaminedRole::Law, &scope, "已合成候选");
                 }
-                out.push(Cand { term, subst: combo.subst, cost, depth: depth });
+                out.push(Cand { term, subst: combo.subst, cost, depth });
             }
         }
 
         // 排序（总成本 → 描述长度 → 项文本）+ 截断。
-        out.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
+        // 注意：用 `sort_by_cached_key` 而不是 clippy 建议的 `sort_by_key` ——
+        // `sort_key` 每次调用都 `term.render()` 分配一个 String；`sort_by_key` 会对每个
+        // 元素**多次**调用键函数 ⇒ 分配次数从 O(n) 涨到 O(n log n)。
+        // `sort_by_cached_key` 每元素算一次键并缓存 ⇒ 分配次数与原来的 `sort_by` 相同，
+        // 且两者都是**稳定排序**（键相等时保持原相对次序）⇒ 排序结果一致。
+        out.sort_by_cached_key(sort_key);
         out.truncate(self.opts.max_candidates);
         out
     }
@@ -2669,9 +2674,18 @@ fn slice_gap_phrase(gap: &Gap) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SliceOutcome {
     /// 找到了项（附机器生成的 `implements`）。
-    Found(SliceSolution),
+    ///
+    /// 注意：载荷**装箱**（`Box`）—— `SliceSolution` 比 `SliceHole` 大出一个量级
+    /// （clippy 的 large_enum_variant：变体尺寸差 >200 字节）⇒ 不装箱则每个
+    /// `SliceOutcome` 值都要按大变体的尺寸搬运。消费方不受影响：`Box<T>` 自动解引用，
+    /// 字段访问与 `Display` 都照旧。
+    Found(Box<SliceSolution>),
     /// 没找到（附「这个切片缺什么」）。
-    Hole(SliceHole),
+    ///
+    /// 同样**装箱**：`SliceHole` 也带一份 `HoleReport`（3 个 String ＋ 2 个 Vec ＋
+    /// 2 个 usize）⇒ 与 `Found` 的尺寸差仍 >200 字节 ⇒ 只箱一边 clippy 仍会报
+    /// `large_enum_variant`。两个变体都箱 ⇒ 枚举本体降到 2 个字。
+    Hole(Box<SliceHole>),
 }
 
 impl std::fmt::Display for SliceOutcome {
@@ -2783,19 +2797,19 @@ fn synthesize_slice_inner(
                 row: cell.row.clone(),
                 col: cell.col.clone(),
             };
-            Ok(SliceOutcome::Found(SliceSolution {
+            Ok(SliceOutcome::Found(Box::new(SliceSolution {
                 goal,
                 solution: sol,
                 implements,
                 draft,
                 covered_by,
-            }))
+            })))
         }
-        SynthOutcome::Hole(report) => Ok(SliceOutcome::Hole(SliceHole {
+        SynthOutcome::Hole(report) => Ok(SliceOutcome::Hole(Box::new(SliceHole {
             goal,
             report,
             covered_by,
-        })),
+        }))),
     }
 }
 

@@ -87,9 +87,9 @@ impl CapabilityTreeRegistry {
     /// 能力树与能力路由**用两个不同的 id 空间**：
     /// - 能力树节点 id：`NT-MEMORY::trade::trade_product_spec`
     /// - 路由表标签（`nt_capability_bridge::ROUTE_TABLE` 第三列）：
-    ///  `hybrid_retrieval` / `vector_storage` / `consciousness_tree` …
-    /// ⇒ **两者之间没有任何通路**，所以「路由决策」永远变不成
-    /// 「一个可派发的能力」⇒ **这正是「注册了但没调用」的结构性根因**。
+    ///   `hybrid_retrieval` / `vector_storage` / `consciousness_tree` …
+    ///   ⇒ **两者之间没有任何通路**，所以「路由决策」永远变不成
+    ///   「一个可派发的能力」⇒ **这正是「注册了但没调用」的结构性根因**。
     ///
     /// 而 `provides` **本来就是这两者的连接键**：
     /// `CapabilityNode::new_primitive(id, domain, vec![provides…])` 的第三参

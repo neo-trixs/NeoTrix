@@ -20,7 +20,7 @@ use std::collections::HashMap;
 ///
 /// **不要把它塞进 `supported` 数字里** —— 数字表示「我们能证明的地板」,
 /// 本枚举表示「我们对这个地板之上的真相是否已解析」。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum Epistemic {
     /// 精确: 节点显式声明 `metadata.evidence_exhaustive == "true"`,
     /// 即「我的证据已穷尽」, 故 `supported` 就是真实上限。
@@ -32,13 +32,8 @@ pub enum Epistemic {
     ///
     /// 选它作默认, 是因为**默认值必须说真话**: 宁可说「未解析」,
     /// 也不可把「没登记证据」粉饰成「已查清不够格」。
+    #[default]
     LowerBound,
-}
-
-impl Default for Epistemic {
-    fn default() -> Self {
-        Epistemic::LowerBound
-    }
 }
 
 impl Epistemic {

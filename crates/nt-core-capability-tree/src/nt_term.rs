@@ -559,7 +559,7 @@ impl Basis {
             }
             // primitive 的 kind 必须是 8 类世界接口之一或 `pure`（fail-closed：
             // 未知 kind 意味着「这个 primitive 触碰世界的方式没被声明」）。
-            if p.kind != "pure" && !effect_kinds.iter().any(|k| *k == p.kind) {
+            if p.kind != "pure" && !effect_kinds.contains(&p.kind) {
                 return Err(TermError::BasisLoad {
                     path: "<内存>".to_owned(),
                     message: format!(
@@ -1260,6 +1260,21 @@ pub struct HoleHint {
     pub note: String,
 }
 
+/// `TypeMismatch` 的载荷（**装箱**存放，见 [`TermError::TypeMismatch`]）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeMismatchDetail {
+    /// 出错位置（路径描述）。
+    pub path: String,
+    /// 期望的类型（展示用户写的原文）。
+    pub expected: String,
+    /// 实际判定的类型。
+    pub actual: String,
+    /// 补充说明。
+    pub note: String,
+    /// 缺口线索（可为空）。
+    pub hole: Option<HoleHint>,
+}
+
 /// 项语言与类型检查的错误。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TermError {
@@ -1283,13 +1298,12 @@ pub enum TermError {
         path: String,
     },
     /// 类型不匹配。
-    TypeMismatch {
-        path: String,
-        expected: String,
-        actual: String,
-        note: String,
-        hole: Option<HoleHint>,
-    },
+    ///
+    /// 载荷**装箱**：本变体是整个枚举里最大的（4 个 String ＋ 一个 `Option<HoleHint>`）
+    /// ⇒ 不装箱则 `TermError` 本身约 184 字节 ⇒ 本文件 17 处 `Result<_, TermError>`
+    /// 全部触发 clippy 的 `result_large_err`。装箱后枚举降到约 56 字节，
+    /// 而**所有函数签名不变**（错误类型仍是 `TermError`，不是 `Box<TermError>`）。
+    TypeMismatch(Box<TypeMismatchDetail>),
     /// `par` 的两个分支效果冲突。
     EffectConflict {
         path: String,
@@ -1343,13 +1357,14 @@ impl std::fmt::Display for TermError {
             } => {
                 write!(f, "{path}：law `{law}` 需要 {expected} 个参数，实得 {got}")
             }
-            Self::TypeMismatch {
-                path,
-                expected,
-                actual,
-                note,
-                hole,
-            } => {
+            Self::TypeMismatch(detail) => {
+                let TypeMismatchDetail {
+                    path,
+                    expected,
+                    actual,
+                    note,
+                    hole,
+                } = &**detail;
                 write!(
                     f,
                     "{path}：类型不匹配 —— 期望 {expected}，实际 {actual}{note}"
@@ -1499,7 +1514,7 @@ pub fn typecheck_term(
         let goal_ty = parse_ty(goal_text, TyMode::Goal, &concrete)
             .map_err(|message| TermError::GoalSyntax { message })?;
         if let Err(reason) = unify(&sig, &goal_ty, &mut ctx.subst) {
-            return Err(TermError::TypeMismatch {
+            return Err(TermError::TypeMismatch(Box::new(TypeMismatchDetail {
                 path: "项根（与期望签名比对）".to_owned(),
                 // 展示**用户写的原文**（而不是解析后的 `?A -> (?B, ?C)`）：
                 // 报错要让人一眼看到「我写的是什么、你判定成了什么」。
@@ -1507,7 +1522,7 @@ pub fn typecheck_term(
                 actual: sig.to_string(),
                 note: format!("（{reason}）"),
                 hole: Some(goal_hole_hint(basis, &goal_ty, &ctx.subst, goal_text)),
-            });
+            })));
         }
     }
 
@@ -1550,23 +1565,23 @@ fn infer(t: &Term, ctx: &mut Ctx<'_>, path: &str) -> Result<Ty, TermError> {
                     let concrete = BTreeSet::new();
                     let input =
                         parse_ty(&p.input, TyMode::Contract, &concrete).map_err(|message| {
-                            TermError::TypeMismatch {
+                            TermError::TypeMismatch(Box::new(TypeMismatchDetail {
                                 path: path.to_owned(),
                                 expected: format!("primitive `{}` 的契约可解析", p.id),
                                 actual: format!("`{}`", p.input),
                                 note: format!("（{message}）"),
                                 hole: None,
-                            }
+                            }))
                         })?;
                     let output =
                         parse_ty(&p.output, TyMode::Contract, &concrete).map_err(|message| {
-                            TermError::TypeMismatch {
+                            TermError::TypeMismatch(Box::new(TypeMismatchDetail {
                                 path: path.to_owned(),
                                 expected: format!("primitive `{}` 的契约可解析", p.id),
                                 actual: format!("`{}`", p.output),
                                 note: format!("（{message}）"),
                                 hole: None,
-                            }
+                            }))
                         })?;
                     Ok(Ty::Arrow(Box::new(input), Box::new(output)))
                 }
@@ -1744,7 +1759,7 @@ fn apply_law(ctx: &mut Ctx<'_>, law_id: &str, args: &[Ty], path: &str) -> Result
             // 所有实参必须与族元素类型合一 ⇒ 全体同签名（反合一的前提）。
             for (i, a) in args.iter().enumerate() {
                 if let Err(reason) = unify(&elem, a, &mut ctx.subst) {
-                    return Err(TermError::TypeMismatch {
+                    return Err(TermError::TypeMismatch(Box::new(TypeMismatchDetail {
                         path: format!("{path}·第 {} 个子项", i + 1),
                         expected: elem.to_string(),
                         actual: ctx.subst.resolve(a).to_string(),
@@ -1755,7 +1770,7 @@ fn apply_law(ctx: &mut Ctx<'_>, law_id: &str, args: &[Ty], path: &str) -> Result
                             candidates: ctx.basis.primitive_ids(),
                             note: "compress 的各子项必须能合一到同一个签名".to_owned(),
                         }),
-                    });
+                    })));
                 }
             }
             // 结果取**基里声明的结果类型**（alpha-改名后）⇒ 合一代换自动把族
@@ -1773,13 +1788,13 @@ fn apply_law(ctx: &mut Ctx<'_>, law_id: &str, args: &[Ty], path: &str) -> Result
             }
             for (i, (expected, actual)) in xs.iter().zip(args.iter()).enumerate() {
                 if let Err(reason) = unify(expected, actual, &mut ctx.subst) {
-                    return Err(TermError::TypeMismatch {
+                    return Err(TermError::TypeMismatch(Box::new(TypeMismatchDetail {
                         path: format!("{path}·第 {} 个参数", i + 1),
                         expected: expected.to_string(),
                         actual: ctx.subst.resolve(actual).to_string(),
                         note: format!("（{reason}）"),
                         hole: law_hole_hint(ctx.basis, law, expected, actual),
-                    });
+                    })));
                 }
             }
             Ok(ctx.subst.resolve(&res_ty))
@@ -1795,13 +1810,13 @@ fn apply_law(ctx: &mut Ctx<'_>, law_id: &str, args: &[Ty], path: &str) -> Result
             }
             let actual = &args[0];
             if let Err(reason) = unify(&other, actual, &mut ctx.subst) {
-                return Err(TermError::TypeMismatch {
+                return Err(TermError::TypeMismatch(Box::new(TypeMismatchDetail {
                     path: format!("{path}·操作数"),
                     expected: other.to_string(),
                     actual: ctx.subst.resolve(actual).to_string(),
                     note: format!("（{reason}）"),
                     hole: law_hole_hint(ctx.basis, law, &other, actual),
-                });
+                })));
             }
             Ok(ctx.subst.resolve(&res_ty))
         }
@@ -2240,7 +2255,7 @@ mod tests {
         let err = check_term_text(&basis, "p.pure.kernel", Some("A -> (B, C)"), 64)
             .expect_err("类型不匹配必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
         let text = err.to_string();
@@ -2341,7 +2356,7 @@ mod tests {
         let err = check_term_text(&basis, "seq(p.int.read, p.bool.read)", None, 64)
             .expect_err("接不上必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
     }
@@ -2360,7 +2375,7 @@ mod tests {
         let err = check_term_text(&basis, "alt(p.int.read, p.text.write)", None, 64)
             .expect_err("异签名 alt 必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
     }
@@ -2376,7 +2391,7 @@ mod tests {
         let err = check_term_text(&basis, "iter(p.int.read, 3)", None, 64)
             .expect_err("非同型迭代必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
     }
@@ -2395,7 +2410,7 @@ mod tests {
         let err = check_term_text(&basis, "compress(p.int.read, p.text.write)", None, 64)
             .expect_err("异签名 compress 必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
         let text = err.to_string();
@@ -2412,7 +2427,7 @@ mod tests {
         let err = check_term_text(&basis, "guard(p.int.read, p.text.write)", None, 64)
             .expect_err("非 Evidence 验证器必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
         assert!(err.to_string().contains("Evidence"), "{}", err);
@@ -2429,7 +2444,7 @@ mod tests {
         let err = check_term_text(&basis, "bind(p.int.read, schema)", None, 64)
             .expect_err("非二元组契约必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
         assert!(err.to_string().contains("Hole"), "{}", err);
@@ -2444,7 +2459,7 @@ mod tests {
         let err = check_term_text(&basis, "adapt(p.int.read, p.bool.read)", None, 64)
             .expect_err("接不上必须报错");
         assert!(
-            matches!(&err, TermError::TypeMismatch { .. }),
+            matches!(&err, TermError::TypeMismatch(_)),
             "实得 {err:?}"
         );
     }

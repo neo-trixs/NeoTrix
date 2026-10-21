@@ -55,9 +55,12 @@ use crate::spine::{CapabilityDescriptor, CapabilityExecutor, CapabilityHealth};
 /// 取 8 = 足够覆盖「改了 8 次才发现坏」；再深对内存不划算。
 pub const MAX_VERSIONS_PER_ID: usize = 8;
 
+/// 回滚栈的内部类型（只在本模块内用 ⇒ 私有别名）。
+type RollbackStack = Mutex<HashMap<String, Vec<Arc<dyn CapabilityExecutor>>>>;
+
 /// 全局回滚栈：`id → 版本栈（栈顶最新）`。
-fn store() -> &'static Mutex<HashMap<String, Vec<Arc<dyn CapabilityExecutor>>>> {
-    static STORE: OnceLock<Mutex<HashMap<String, Vec<Arc<dyn CapabilityExecutor>>>>> = OnceLock::new();
+fn store() -> &'static RollbackStack {
+    static STORE: OnceLock<RollbackStack> = OnceLock::new();
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 

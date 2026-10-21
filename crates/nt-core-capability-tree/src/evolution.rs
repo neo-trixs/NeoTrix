@@ -68,6 +68,12 @@ pub struct EvolutionEngine<'a> {
     registry: &'a mut CapabilityTreeRegistry,
 }
 
+/// 晋升候选扫描的返回：`(eligible: [(id, from, to)], blocked: [(id, 门拒绝理由)])`。
+///
+/// 单独立名只为让签名可读（clippy 的 type_complexity）；**语义与原来的元组完全相同**
+/// —— 同一对元组，只是给了名字 ⇒ 调用方的解构写法不变。
+pub type MatureScanResult = (Vec<(String, String, String)>, Vec<(String, String)>);
+
 impl<'a> EvolutionEngine<'a> {
     pub fn new(registry: &'a mut CapabilityTreeRegistry) -> Self {
         Self { registry }
@@ -213,15 +219,17 @@ impl<'a> EvolutionEngine<'a> {
         let now = chrono::Utc::now();
         for e in node.evolution_log.iter() {
             match e.op {
-                EvolutionOp::Strengthen => {
-                    if now.signed_duration_since(e.timestamp).num_days() <= 90 {
-                        out.push(Position {
-                            stance: Stance::Support,
-                            weight: 1.0,
-                            confidence: 0.9,
-                            note: "recent-strengthen".to_string(),
-                        });
-                    }
+                // 注意：守卫不命中时**落到后面的 `_ => {}` 臂**（该臂什么都不做）
+                // ⇒ 与原「if 不成立就不 push」完全等价。
+                EvolutionOp::Strengthen
+                    if now.signed_duration_since(e.timestamp).num_days() <= 90 =>
+                {
+                    out.push(Position {
+                        stance: Stance::Support,
+                        weight: 1.0,
+                        confidence: 0.9,
+                        note: "recent-strengthen".to_string(),
+                    });
                 }
                 EvolutionOp::Maturation => {
                     out.push(Position {
@@ -262,7 +270,7 @@ impl<'a> EvolutionEngine<'a> {
     /// 返回 (eligible: [(id, from, to)], blocked: [(id, gate拒绝理由)])。
     /// 只读: 不修改 self.registry。调用方 --apply 时再对存活 registry 逐个 execute
     /// (门会二次校验, 证据若在扫描后消失则该节点失败, 见 cmd_mature_candidates 全有全无语义)。
-    pub fn mature_candidates(&mut self) -> (Vec<(String, String, String)>, Vec<(String, String)>) {
+    pub fn mature_candidates(&mut self) -> MatureScanResult {
         let ids: Vec<(String, String)> = self
             .registry
             .promotable_nodes()
