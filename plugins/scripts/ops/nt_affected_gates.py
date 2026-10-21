@@ -95,7 +95,16 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
             "cargo:workspace",
             "plugins/scripts/check-feature-gates.sh",
             "plugins/scripts/check-license.sh",
+            # 2026-10-21：workspace 成员变了 ⇒ 「每个 crate 都得进 CI 的 clippy 命令」
+            # 这条承诺可能破（手写名单漏了新 crate）⇒ 复验覆盖门。
+            "plugins/scripts/check-clippy-coverage.sh",
         ],
+    ),
+    # 工具链钉版文件变了 —— CI 跑的工具链可能与仓库钉版脱节 ⇒ 复验钉版门。
+    (
+        "toolchain",
+        ["rust-toolchain.toml"],
+        ["plugins/scripts/check-toolchain-pin.sh"],
     ),
     # neocode 读数面 —— 2026-10-21 立读数门（四个域的文件数/行数/测试数 vs 基线）。
     # 刻意放在 core 规则**之前**：本文件的顺序即优先级（先命中先生效）⇒

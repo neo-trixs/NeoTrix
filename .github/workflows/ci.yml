@@ -294,6 +294,23 @@ jobs:
       - name: "Dead-test-registration gate (a #[test] must actually reach the test manifest)"
         run: bash plugins/scripts/check-test-registration.sh --strict
 
+      # ── 2026-10-21 两道结构性门（防「立了规矩没人守」）──────────────────
+      # 工具链钉版门：真源 rust-toolchain.toml 的 channel ⇒ 每个 workflow 的工具链
+      # 动作必须服从它（`@stable` 跟随最新 ⇒ 覆盖钉版 ⇒ CI 跑的工具链 ≠ 本地验证面
+      # ⇒「本地 0 告警」不迁移到 CI；run-65/66 两条 clippy 腿因此双红）。
+      # 立门当日就抓到 3 处真缺口（lint.yml 的 test 腿 ＋ performance.yml ＋
+      # bench.yml 仍用 @stable）⇒ 已钉成 1.95.0 ⇒ 现 violations=0 ⇒ 硬门。
+      - name: "Toolchain-pin gate (every workflow's toolchain must obey rust-toolchain.toml)"
+        run: bash plugins/scripts/check-toolchain-pin.sh --strict
+      # clippy 覆盖门：真源＝根 Cargo.toml 的 [workspace] members ⇒ 每个 crate
+      # 都得在某条 `cargo clippy ... -p <包名>` 里（手写名单 ⇒ 新增 crate 漏进腿）。
+      # ⚠️ 本步**刻意用 advisory**（不带 --strict）：它当前如实报出
+      # nt_core_capability_tree 未进腿（该 crate 还剩 8 条存量且其中 6 个文件在
+      # 他窗未提交改动里 ⇒ 暂不动，见 TODO capability-tree-clippy-debt）
+      # ⇒ 报告留在 CI 日志里可见，但不因此把 CI 判红 ⇒ 待该 crate 入腿后改 --strict。
+      - name: "Clippy-coverage report (every workspace crate must appear in a clippy command; advisory until capability-tree is in the leg)"
+        run: bash plugins/scripts/check-clippy-coverage.sh
+
       # ── 记忆层两道门（2026-10-12，ADR-0006）────────────────────────────
       # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
       # 只跑门的话，「门是空的」与「仓是干净的」输出同样是绿。
@@ -597,6 +614,47 @@ jobs:
           [ "${{ steps.mcp_schema_real.outcome }}" = "success" ] || { echo "❌ MCP schema drift"; fail=1; }
           if [ "$fail" -eq 0 ]; then echo "✅ test job: 9/9 步全绿"; fi
           exit "$fail"
+
+  # ── 桌面 IPC 面的**无 GUI 端到端**（2026-10-21 路线 2.2）────────────
+  # 现状（接这道 job 之前）：plugins/scripts/ops/nt_neobot_cli_e2e.py
+  #   （3 格：跨轮工具事实 / 直接多模态 / 跨轮压缩的**模型摘要**）**只有
+  #   `--selftest` 形态进了 CI**（desktop job 里那一步）⇒ **端到端形态
+  #   从未在任何 CI 路径上跑过** = 「立了门但没人跑」= 门不存在。
+  # 本 job 跑**端到端**：编出 neobot CLI ⇒ 起本地假模型端点（不联网）⇒
+  #   真跑 4 轮 ⇒ 断言「模型实际收到了什么」（请求体落盘取证）。
+  # 为什么单开 job：`test` job 是 --lib 档（不编 bin），`desktop` job 编的是
+  #   Tauri 壳（desktop-ui 是独立 workspace，产物不落 target/debug/neobot）。
+  #   ⇒ 这个 job 自己编 `cargo build -p neotrix-neobot --bin neobot`。
+  # ⛔ **不许静默跳过**：脚本 rc=2（测不了，如编不出二进制）在本 job 里
+  #   **判红**（不设 continue-on-error、不加恒假 if）⇒ 缺依赖当场暴露，
+  #   而不是悄悄绿过去。若某天确需跳过，必须在日志里写明理由并显式标记
+  #   （本仓纪律：静默跳过 = 报 PASS 却结构上不可能失败）。
+  neobot-cli-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - name: Build neobot CLI (the e2e drives the real binary, not a stub)
+        run: cargo build -p neotrix-neobot --bin neobot
+      - name: "neobot CLI e2e (3 cells, no GUI, local stub model endpoint)"
+        run: |
+          set -euo pipefail
+          python3 plugins/scripts/ops/nt_neobot_cli_e2e.py \
+            --cli target/debug/neobot \
+            --evidence "$RUNNER_TEMP/nt-cli-e2e"
+      # 取证（模型收到的请求体）留档：红了要人看时，证据就在 artifact 里。
+      # 路径用 ${{ runner.temp }}（运行期才求值）⇒ check-ci-refs.sh 豁免。
+      - name: Upload request-body evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nt-cli-e2e-evidence
+          path: ${{ runner.temp }}/nt-cli-e2e
 
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
   # 为什么单开一个 job 而不是塞进 `test`：
