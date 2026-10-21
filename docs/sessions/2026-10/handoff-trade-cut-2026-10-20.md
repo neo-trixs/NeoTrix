@@ -618,6 +618,15 @@
   - ⛔ **未验证**：共享树此刻 **428 个文件是另一个窗口的在途改动**（`nt_core_capability_tree` 等）
     ⇒ **编译与测试未能在共享树跑** ⇒ 接线本身是文本改动（4 个调用点 + 2 个 JSON），
     但**必须**在干净检出里补一次 `cargo test -p neotrix --lib nt_act_trade`（配方见下）。
+  - ⚠️ **台账生存检查（当场实测到一次回退）**：本窗 `cd3de6073` 提交里的贸易账目
+    （`trade-domain-missing-executors` 的现状段）**已被别窗基于旧 HEAD 的整文件提交静默回退**
+    ⇒ 「提交成功」≠「你的内容还在 HEAD」⇒ ⇒ 本轮已**重加**并按新立规逐条复验
+    （`git show HEAD:TODO.yml | rg -c '<条目 id>'`）✓。
+  - ⚠️ **本次提交带上了他窗已暂存的 2 条台账条目**（`neobot-skill-body-readout` /
+    `neobot-skill-frontmatter-blockscalar` ＋ 计数 99→101）⇒ 内容完整、无回退
+    ⇒ 按 AGENTS.md「要提交的文件若含非本会话改动，**要么移出工作树要么说明**」取**说明**路径；
+    另：共享树里 `TODO.yml` 的**工作树副本曾是旧版**（缺他窗那 2 条）⇒ 已从 index 复位
+    （该副本无任何独有内容，复位不丢东西）⇒ 提交走**临时索引**（`nt_commit_safe.sh`）⇒ 共享 index 不动 ✓。
   - ⚠️ **下一手的新配方（此前没写过）**：等 `market.rs` 脱手、把这三条改成 `Executable` 之后，
     对账门判据 (b)「声称 Executable ⇒ 必须在本文件 `pairs` 里」会**当场报红**（它们是自注册）
     ⇒ ⇒ **门必须先学会认自注册模式**（认「同一 id 在其能力自己的模块里有 `ensure_*_dispatcher`
