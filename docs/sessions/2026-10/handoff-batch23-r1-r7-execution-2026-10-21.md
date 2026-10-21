@@ -109,7 +109,7 @@
 2. 批次 23 报告**内部两套数字**（§5.2 13/2/95 vs §8 11/1/94）⇒ §8 已改为 13/2/95 并注明「第一批 11/1 + 第二批 2/1」。
 3. 交接件里给接手方的**抽审命令口径错**（`… | grep -v evidence_ledger/mod.rs` 应零命中，实跑 4 条）⇒ 已改写为「按 `.rs` 源文件无截断枚举 + 逐条归类」。
 
-### 5.3 最后审计：本窗**亲自读码**查出的一个既有协议缺陷（已修）
+### 5.3 最后审计：本窗**亲自读码**查出的协议面缺陷（已修 4 处）
 
 **现象**：`Message::tool` 的签名是 `tool(tool_call_id, content)`（唯一真源
 `crates/neotrix-types/src/llm_types.rs:189`；类型链 `nt_io_provider::types` → `common::types` →
@@ -128,6 +128,11 @@
 **处置**：本窗修三处（`nt_loop_core.rs` 的 231/414/453 行）+ 在 R1 测试里补断言
 （被拒那条的 `tool_call_id` 必须是 `call_1`，且 `content` 不得混入 id）⇒ **反序回退即转红**。
 
+**追加（第 4 处，R1 子代理收尾时报告）**：`nt_loop_step.rs:408`（`execute_tools` 回填 Tool 消息处）
+也是反序 ⇒ 本窗一并修掉（提交 `abd347ac2`）。**全仓再扫 content-first 形态**：只剩
+`nt_agent_exec.rs:1040` 与 `:1091` 两处，**在他窗未提交 WIP 里** ⇒ 按归属约定不碰，已在 TODO 登记
+（连同「这两处的断言需要 LLM mock」这一前置条件写清楚 ⇒ 下一窗可直接接）。
+
 > 方法论落点：**「同类修复」不能只按文件记，要按「协议序」记** ——
 > `Message::tool` 的参数序是**协议**（进 JSON 的字段名），凡是构造该消息的地方都属于同一个协议面。
 > 修一处不修另一处，等于把 bug 挪了位置。
@@ -145,6 +150,7 @@
 | **R6** 投机解码 | 纯注释改动 | 剥离 design-only 标注 ⇒ `rg -c "design-only"` **6→0**（rc=1 判红）⇒ 还原 sha256 一致 | 子代理 R6 实测；按纪律纯注释不跑 cargo |
 | **守卫门** | 共享树（只读判据） | **6/6 判据 PASS**；`--selftest` **4/4**（夹具1 绿 / 夹具2 红于 G2 / 夹具3 红于 G4b / 夹具4 红于 G4b） | 本窗实跑 |
 | **R3** 指纹复核接线 | 干净检出（HEAD `ecace1fab`，含本窗提交 `717fd06da`） | **3 passed / 0 failed**（`agentloop_approval_fingerprint` 三条：同内容放行 / 指纹不符⇒拒执行且无账本 / 生产路径进账本）；**变异见红**：把生产路径退回 `guard.approve(pending_id)` ⇒ **只有「指纹不符」那条转红**（另两条仍绿 ⇒ 测试确实在测指纹复核，不是泛绿），rc=101 | 子代理 R3 实测；探针只在一次性 worktree，还原后逐字节一致 |
+| **R1** 回合级审批屏障 | 共享主树（落地态，含本窗的 `Message::tool` 修复与新断言） | **1 passed / 0 failed**（`approval_barrier` 过滤，rc=0，退出码取 cargo 本身**未接管道**）；**变异见红**：只把 `approval_barrier = true;` 摘成注释 ⇒ **0 passed / 1 failed**（rc=101，连跑 2 次均红 ⇒ 确定性），红点正是「屏障生效时同回合的兄弟工具不得执行」；判别设计：审批回调拒第一个、批兄弟 ⇒ 兄弟没执行只可能由屏障解释 | 子代理 R1 实测；探针只在其临时 worktree，主树 `git grep MUTATION-PROBE` **rc=1**（零命中）；worktree 已 `prune-one --now` 回收 |
 | **R1/R4 + 协议序修复** | 同上（整 crate 编译） | **整 crate 编译通过**（HEAD `ecace1fab` 含本窗 6 个 core 文件）⇒ **编译证据成立**；⚠️ **R1/R4 自己的测试未跑**（R3 代理只跑了 R3 的 3 条）⇒ 用 §6.1d 命令或 CI 补跑 | 子代理 R3 的整 crate 编译 + 本窗请求 |
 | **R4** `resolve()` 校验（隔离夹具） | 隔离夹具（改动后同 3 文件＋同相对模块路径） | **11 passed / 0 failed**（exit 0）；**变异见红**：把 `resolve` 摘成回显 ⇒ **5 failed / 6 passed**（exit 101），见红的含原单测 `bind_checks_seq_then_target` ⇒ 不是空门；还原后逐字节一致、探针残留 `rg 'let _ = is_table_id'` **rc=1**（零命中） | 子代理 R4 实测 |
 | **R4** crate 级 | 干净树（HEAD＋本轮补丁＋2 处仅限干净树的修补） | `cargo check -p neotrix --lib --tests` ⇒ **lib 与 lib-test 目标 0 error**（无一条指向 `nt_io_browser_engine`）；唯一 error 在 `bin "neotrix" test` 的 `entry/wiki.rs:349`（**HEAD 既有破损，本窗未碰**）⇒ EXIT=101 因该条。**运行期未跑成**（主树红在他窗 WIP ＋ 链接期内存被并发 rustc 吃光）⇒ 已在清单文档 §7.1.3 如实标注 | 子代理 R4 实测 |
