@@ -144,7 +144,13 @@
 | **R7 变异** | 同上 | 去掉脱敏 ⇒ **3 项转红**，输出打印 `SecretHandle(sk-neobot-secret-sample-0123456789)` ⇒ 泄密被当场抓住 | 同上（探针只在隔离树内） |
 | **R6** 投机解码 | 纯注释改动 | 剥离 design-only 标注 ⇒ `rg -c "design-only"` **6→0**（rc=1 判红）⇒ 还原 sha256 一致 | 子代理 R6 实测；按纪律纯注释不跑 cargo |
 | **守卫门** | 共享树（只读判据） | **6/6 判据 PASS**；`--selftest` **4/4**（夹具1 绿 / 夹具2 红于 G2 / 夹具3 红于 G4b / 夹具4 红于 G4b） | 本窗实跑 |
-| **R1/R3/R4 + 协议序修复** | 干净 worktree（HEAD `9ab5b5a4c`）+ 只注入 6 个 core 文件 | **编译中**（脱离会话的守护进程，日志 `/tmp/b23_core_verify.log`）⇒ 结果以该日志为准 | 本窗发起 |
+| **R1/R3/R4 + 协议序修复** | 干净 worktree（HEAD `9ab5b5a4c`）+ 只注入 6 个 core 文件（+ 1 处环境补丁，见 §6.1b） | **未取得**：隔离树冷编译 ~55 分钟未完（本机同时有 8+ 窗在构建，load 30+）⇒ **不是红，是没跑完**。复跑命令见 §6.1d | 本窗发起，日志 `/tmp/b23_core_verify3.log` |
+
+> **诚实边界**：本机全量/大档测试由 **CI 承担**（`ci.yml` 的 test job 跑 `cargo test --lib -p neotrix`，
+> 2026-10-21 新规明写「本机不必硬扛全量」）；本机大件请用 `bash plugins/scripts/ops/nt_test_lib.sh --shards N`
+> （分片只链接一次，避开链接期 SIGKILL 这个本机主要失败点）。
+> ⇒ **本窗的 core 侧三项（R1/R3/R4 + 协议序修复）在本机未取得编译证据**，CI 首次跑会给出结论；
+> 若 CI 报红，优先查这 6 个文件（本窗声明集内）⇒ 入口命令已备好在 §6.1d。
 
 > **诚实边界**：共享工作树当前**编译不过**，原因是他窗把 `crates/nt-core-capability-tree/src/market.rs`
 > 清成 0 字节（在途重构，7 个 E0432/E0433）⇒ **不是本窗引入**，也不属本窗可碰的文件。
@@ -183,6 +189,20 @@
 > 经 diff 核实是**别窗的 rustfmt 重排**（`use`/`mod` 顺序），⛔ **不在本窗声明清单内** ⇒ 提交工具不会带它们。
 > 另：`agent_loop/mod.rs`（他窗 1 行）同样不在清单内。
 
+### 6.1d core 侧复跑命令（下一窗/CI 直接用）
+
+```sh
+# 干净树 + 只放本窗 6 个 core 文件 + 1 处环境补丁（他窗的 tree_dispatch 修复，不入库）
+git worktree add --detach /tmp/nt_b23_core HEAD
+cp neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/{nt_loop_core.rs,nt_loop_step.rs} /tmp/nt_b23_core/neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/
+cp neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/{nt_snapshot.rs,types.rs} /tmp/nt_b23_core/neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/
+cp neotrix-core/src/l1_action/nt_io/nt_io_inference/{speculative_decoding.rs,inference_runtime.rs} /tmp/nt_b23_core/neotrix-core/src/l1_action/nt_io/nt_io_inference/
+cp neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs /tmp/nt_b23_core/neotrix-core/src/l1_action/nt_act/nt_act_trade/   # 环境补丁（HEAD 自身破损，见 §6.1b）
+cd /tmp/nt_b23_core && CARGO_TARGET_DIR=<专属目录> \
+  cargo test -p neotrix --lib nt_loop -- --test-threads=2 && \
+  cargo test -p neotrix --lib nt_snapshot -- --test-threads=2
+```
+
 ### 6.2 门状态
 
 - `check-base-url-guard.py` → **6/6 PASS**（含新增 G4b）；`--selftest` → **4/4 见红**；`--strict` rc=0
@@ -194,19 +214,44 @@
 
 ### 6.3 提交记录
 
-- 见 §6.6（提交后填，含 `git log -S` **路径限定版**归属自查）。
+- **代码与文档：`717fd06da`**（走 `nt_commit_safe.sh` 的临时索引 ⇒ 共享 index 未被扰动）
+  · 17 条声明路径：6 个 core 文件（R1/R3/R4/R6 ＋ 本窗协议序修复）· 3 个 neobot 文件（R2/R7 ＋ 出网守卫注释清理）·
+  1 个门脚本（G4b 新判据）· `.github/workflows/ci.yml`（门接进 CI）· 1 份动作清单文档 ·
+  1 份批次报告（含新增「证据与引文」段，吸收引文门从「存量豁免」升为**合规**）· 3 份交接/审阅文档。
+- **台账（TODO.yml）**：内容最终在 HEAD（113 条：退场 3 条已不在，我保留/新增 7 条都在，4 段 evidence 都在），
+  但**提交归属被别窗的 `--only TODO.yml` 带走**（`274362b04` / `c0b749049`）⇒ 内容对、归属混。
+  ⚠️ 共享台账是**活文件**，本窗两次实测到别窗的整文件写回把本窗内容覆盖（详见 §6.4b）。
+- **归属自查**（路径限定版；裸串搜索会命中别窗文档里的「提及」）：
+  `git log -S 'nt_base_url_guard' --oneline --all -- crates/neotrix-neobot/src/nt_base_url_guard.rs` → **只有 `717fd06da`**（该文件的历史仅一条）⇒ 本窗代码改动只出现在本窗提交。
+- ⛔ **未推 GitHub**（AGENTS.md 硬规：源码不推，本分支仅本地开发）。
 
-### 6.4 台账
+### 6.4 台账（最终态，逐条复验过）
 
-- 完成的 3 条（R1/R3/R6）按 molt 纪律**退场删条**（`status` 只允许 pending/in_progress/blocked，`done` 残留被门判红）；
-- 部分完成的 4 条（R2/R4/R5/R7）**保留**并把「已做 / 未做 / 下一窗怎么做」写进 evidence；
-- `total_items` 与 `updated_at` 同步；
-- 提交后按新规做**台账生存检查**：`git show HEAD:TODO.yml | rg -c '<条目 id>'` 逐条验（本次教训：别窗基于旧 HEAD 的整文件提交会**静默回退**你的条目）。
+| 处置 | 条目 | 复验 |
+|---|---|---|
+| 退场 | `approval-not-a-barrier`（R1）· `approve-if-unchanged-zero-consumer`（R3）· `speculative-decoding-zero-consumer`（R6） | HEAD 中计数 **0**（已不在）✔ |
+| 保留 ＋ 补 evidence | `nt-web-redirect-not-rechecked` · `evo04-browser-target-id-wiring` · `secret-vault-key-not-agent-visible` · `experience-hub-zero-consumer` | HEAD 中各 **1**，且 4 段「并行执行轮」evidence 都在 ✔ |
+| 新登记 | `head-compile-broken-tree-dispatch`（HEAD 自身编译不过，E0433 ×2）· `tool-message-protocol-order-other-sites`（协议序反序点 3 处）· `fmt-gate-missing`（HEAD 非 rustfmt 干净且无 fmt 门） | HEAD 中各 **1** ✔ |
+
+`nt_molt.py --check` → **OK（113 条，0 违规）**。
+
+### 6.4b 共享台账的两次实测事故（可复用教训）
+
+1. **写入中途被读到**：`nt_molt.py --check` 报 YAML 解析失败（line 98 col 860）⇒ 数十秒后复跑即 OK，
+   而同一时刻 `yaml.safe_load` 已能解析 ⇒ 是**别窗正在写**的瞬态，不是坏数据。
+   ⇒ 并发下共享台账报错**先复跑再定责**（本会话早前已记过同类，这是第二次）。
+2. **基于旧内容的整文件写回把本窗内容覆盖**：本窗的 3 条退场被别窗的整文件写回恢复过一次，
+   4 段 evidence 也被覆盖过一次（条目 id 仍在、说明没了）⇒ 两次都靠
+   「在**当前**内容上重施 ＋ 提交后**逐条复验**」挽回。
+   ⇒ 对整文件台账，**「提交成功」不等于「你的内容还在」**：必须 `git show HEAD:TODO.yml | rg -c '<id>'` 逐条验。
+   ⇒ 更根本的解法是**台账分文件**（每人一个文件），而不是所有人共用一个整文件 YAML。
 
 ### 6.5 worktree 去向
 
-- 本窗新建过 2 棵验证树，**均已按 `nt_worktree_gate.sh prune-one --now` 回收**（⛔ 未手删目录）；
-- 门报的其余 8 棵带改动 worktree **全属他窗** ⇒ ⛔ 不得 prune。
+- 本窗新建过 **2 棵验证树**（`nt_b23_verify`、`nt_b23_core`），**均已按 `nt_worktree_gate.sh prune-one --now` 回收**（⛔ 未手删目录）；
+- 隔离 target 目录（`nt_b23_target2`，1.7G）已删；
+- 门报的其余 8 棵带改动 worktree **全属他窗** ⇒ ⛔ 不得 prune；
+- 本窗**未在共享树里留下任何验证残留**（探针全程只在隔离树内，还原后逐字节比对）。
 
 （子代理回报后补齐；提交时用 `git commit --only` + 新立的归属门
 `bash plugins/scripts/check-commit-attribution.sh --commit <sha> --declared <声明清单文件> --strict`，
