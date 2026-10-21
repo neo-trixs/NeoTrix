@@ -32,6 +32,16 @@
 
 ### 台账
 
+- 台账 132 → **141** 条在账（本窗新收 10 条、退场 2 条；另有别窗同期并入 1 条）：
+  退场 `crystal-core-test-crate-path-break`（HEAD 实测 E0433 已不复存在）·
+  `agents-pointer-drift-roadmap-path`（33 处死链已修完）；
+  新收 `unified-task-registry` · `bare-name-pointer-attribution` · `open-defects-stale-reconcile` ·
+  `sessions-readme-index-stale` · `ci-wire-3-uncovered-gates` · `release-version-line-divergence` ·
+  `crystal-plugin-compat-path-nt-data-cell` · `task-index-blindspot-unregistered-gates` ·
+  `doc-pointer-drift-repo-wide`；另更新 3 条既有条目的证据。
+- **旧文件清理**：本轮**没删任何仓内文件** —— 归档目录按政策不碰；零消费者脚本改为在
+  `.neotrix/task-index.json` 的 excluded 表登记（写明理由）而非删除；子代理报的「docs/notes 有
+  7 组字节重复」经 sha256 逐组复核**不成立** ⇒ 不据此删任何东西。
 - 137 → 138 条在账：退场 1 条（`crystal-core-test-crate-path-break`，HEAD 实测 E0433 已不复存在），
   新收 2 条（`ci-wire-3-uncovered-gates` / `release-version-line-divergence`），
   更新 3 条证据（反射门收口条件 / 门登记面 / 统一清单进展）。
