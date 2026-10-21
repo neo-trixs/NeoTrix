@@ -1191,3 +1191,76 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
    两版并存期内以**已入库的那版**为准，等持有者自己提交时自然替换。
    ⇒ 顺带一条可复用经验：门名越「通用」越容易被并行实现撞车 ⇒ 新门名最好带**本窗特有的限定词**
    （如 `nt_ledger_survival` 可考虑更具体的 `nt_todo_ledger_survival`），并在门头写明「本门由谁建于何时」。
+
+---
+
+## §22 收尾批（2026-10-21 夜）—— 复验订正 + 后续任务交接 + 核心建议
+
+### §22.1 按 AGENTS.md 新立的 R-GRAN 升级，复验本批写下的三条否定断言
+
+AGENTS.md 于本批新增「否定断言还须带**对照探针**」（本机 `rg` 在重 I/O 竞争下会**静默返回 0**）
+并给了工具 `plugins/scripts/ops/rg_reliable.py`（对照探针 + `git grep` 异源兜底 + 词边界）。
+⇒ 本窗用它复验 §21.3 写下的三条否定断言，**其中两条措辞不精确，已就地订正**：
+
+| 断言 | 复验（`rg_reliable.count_hits`，trusted=True） | 结论 |
+|---|---|---|
+| 无按 domain 值穷举分派的分支（`"act" =>` 形态） | hits = **0** | 成立 |
+| 25 个 id 在生产代码里的字符串引用 | hits = **36** | **措辞不精确**：36 处**全在测试与自测夹具**（`crates/nt-core-capability-tree/src/registry.rs` 的 test 模块、`neotrix-core/src/l1_action/nt_file_ability/selftest.rs`），**生产路由代码确实零引用** |
+| `fuse_trait_nodes` 无生产调用方 | hits = **5** | 成立但要加限定：**5 处全在 `fusion.rs` 内**（doc + 定义 + 3 处测试调用）⇒ 无外部生产调用方 |
+
+⇒ 订正后的措辞：「**生产路由代码**对这 25 个 id 零字符串引用（36 处命中全在测试/自测夹具）」
+与「`fuse_trait_nodes` 只在 `fusion.rs` 内出现（无外部调用方）」。
+⇒ 教训（第三次同族）：**「零引用」这类断言必须带命中位置的口径**，否则「36 处」会被读成「有引用」、
+而「0 处」会被读成「连测试都没有」—— 两种读法都会误导下一窗。
+
+### §22.2 后续任务（已入 `TODO.yml`，本窗只登记不实施）
+
+1. `domain-prefix-adjudication` —— 余下**类 2（17 条）**：写进门的**显式**「模块组前缀 → 允许的域」表
+   （不做模糊匹配）；**类 3（5 条）**：能规范成 `nt_<domain>_<模块>::<能力>` 就规范。
+   （类 1 的 25 条本窗已迁：`d80a053c8`。）
+2. `market-manifest-carryover` —— **新增**：`market.rs` 的工作树版被别窗在途重构删空，
+   本窗三条修正以 **HEAD+补丁** 形式入库（`ec19be9f0`）⇒ 重构落地后**必须带回**，否则漂移复发
+   （红测 `market::two_manifest_tests::json清单是编译期清单的超集`）。
+3. `neobot-changes-panel-ui` —— 读取面已抽成 `crates/nt-neobot-changes-surface`（带 6 个契约测试）
+   ⇒ 余下是**桌面端 UI 本身**与轨迹门对省略态分支的覆盖（真机/浏览器探针）。
+4. `gate-noeffect-coverage` —— 实测边界已入条目：61 道登记门里**只有 2 道支持 `--root`**
+   ⇒ 「抽走输入 ⇒ 必须非 0」对多数门**不可机械推导** ⇒ 需逐门设计等价形态
+   （如「扫描目标集合为空 ⇒ PASS 是否空洞」）。
+5. `commit-safe-wrapper` —— 已工具化（`nt_commit_safe.sh --repair-index`）⇒ 余下是把
+   「收工时自动跑 repair-index + 生存检查」接进收工脚本（而不是靠人记得）。
+
+### §22.3 核心建议（项目层面，按优先级）
+
+1. **台账并发写要结构性根治（最高优先）**：`TODO.yml` 是**整文件台账**，
+   别窗基于旧 HEAD 的写入会**整体替换** ⇒ 本批已被覆盖两次（提交在史里、内容却不在 HEAD）。
+   ⇒ 两条路：① 台账改成**按条目分文件**（`TODO/<id>.md` + 索引）⇒ 并发写互不覆盖；
+   ② 或规定**台账写者必须基于最新 HEAD**（提交前 rebase 语义）⇒ 至少让「静默回退」变成
+   「三方合并冲突」（会吵，会被人看见）而不是无声覆盖。
+   ⇒ 配套：`nt_ledger_survival.py` 已能点名被回退的条目（本批实测能点名我丢的 4 条），
+   但它只是**检测**；根治要靠上面两条。
+2. **共享工作树的「成果保护」常态化**：现在有 `nt_commit_safe.sh`（临时索引提交 + `--repair-index`）
+   ⇒ 建议把「收工时自动 repair-index + 生存检查」接进**收工脚本**（本批实测：别窗一次
+   `git rm --cached` 就足以让我的新 crate 从 HEAD 消失）。
+3. **所有「合法值闭集」都从 canonical 源派生**：本批实测 `capability_inventory_gate.py` 的
+   `LEGAL_DOMAIN` 落后 4 个值（12/16）却一直没人撞上，直到有数据用了新值才爆红
+   ⇒ 凡手抄的闭集都是**潜伏的定时炸弹**；能从 canonical 源派生的就别手抄。
+4. **数据迁移的「五问」固化成 checklist**：值在 schema 层合法吗 / 有无按该值穷举分派 /
+   索引与统计是否泛型 / 派生标识会不会变 / **谁会覆盖这个字段**（第⑤问最易漏：
+   本批靠「overlay 不复制 domain」才敢改）。
+5. **「否定断言」的交接口径**：凡交接件/报告里写「零引用 / 无调用方」，必须附
+   `rg_reliable.py` 的 `hits` 与 `trusted`，**并说明命中位置的类别**（生产 / 测试 / 夹具）
+   ⇒ 建议写进交接件模板（§8「收工自查」旁）。
+6. **「抽走输入 ⇒ 必须非 0」要能批量落到门**：当前只有 2/61 ⇒ 建议给门加统一约定
+   （如 `--no-effect-selftest`）并由工具从登记表生成声明，否则这道象限的覆盖永远停在个位数。
+
+### §22.4 本批终态
+
+- 提交（8 笔）：`ec19be9f0`（market 三条修正）· `93e45dd62`+`e9cde3c61`（拆面 crate + 导入修正 + AGENTS.md 纪律）
+  · `d80a053c8`（25 条域迁移 + 闭集补齐 + 基线收缩）· `234f1ca4a`（台账生存门 + CI）
+  · `28d59448b`/`…`（TODO 退场与证据更新）· `14fc25c8d`+`114e2bd1a`（本交接件）
+  · `nt_commit_safe.sh --repair-index`（工具）
+- 门状态：`nt_domain_prefix` / `nt_exempt_audit` / `nt_gate_noeffect_audit` / `nt_ledger_survival` /
+  `nt_molt` 全绿；`capability_inventory_gate` PASS；隔离工作树
+  `cargo test -p nt_core_capability_tree --lib` ⇒ **241/0**、
+  `cargo test -p neotrix-neobot --lib` ⇒ **1314/0**、`cargo test -p nt-neobot-changes-surface` ⇒ **6/0**。
+- 经验：cycle 2073（6 条）+ 本批收尾条目（见 KB）；交接件重新宣誓见文末。
