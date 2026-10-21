@@ -4,9 +4,9 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 85
+  total_items: 84
   conflicts: 0
-  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
     · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg
     复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正
@@ -729,28 +729,6 @@ items:
     判据：连续 2 个 cycle rc=0 ＋ 回读能看到条目；另挑 3 条可复用的（A1 死用例 / B1 只读判重不是幂等 /
     D3 nice 不降内存）写成规则候选，交人工/用户裁决。入口：同上 §3 R3。
 
-- id: neocode-rules-clippy-debt
-  title: nt-neocode-rules crate 的 20 条 clippy 欠账（该 crate 从未进过 clippy 清账范围）
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 实测：RUSTFLAGS="-D warnings" cargo clippy --no-deps -p nt-neocode-rules --lib ⇒ **rc=101，20 条**。
-    ⛔ 20 条**全部**落在本窗未改的文件里（⇒ 是**存量欠账**，非本窗引入）：
-    nt_neocode_gate.rs:148（trim_start 先于 split_whitespace）· nt_neocode_esc.rs:98（impl 可 derive）·
-    nt_neocode_focus.rs:70（方法名 next 易与 Iterator::next 混）· nt_neocode_keymap.rs:128/130（doc 列表缩进）·
-    nt_neocode_keymap.rs:249（传 unit 值）· nt_neocode_permission.rs:157（可用 matches!）·
-    nt_neocode_hooks.rs:258（字符比较可用数组）· nt_neocode_hooks.rs:512（if 两分支相同）·
-    nt_neocode_hooks.rs:624（contains 优于 iter().any()）· nt_neocode_theme.rs:194（部分序上的取反比较）·
-    nt_neocode_source.rs:120（多余闭包）· nt_neocode_migrate.rs:254 / nt_neocode_sessions.rs:249 /
-    nt_neocode_gallery.rs:240（可用 sort_by_key）· nt_neocode_trajectory.rs:151（DoubleEndedIterator 用 last）·
-    nt_neocode_trace_query.rs:256（类型过复杂，建议拆 type）· nt_neocode_img_probe.rs:238/239 与
-    nt_neocode_kitty.rs:120（可手写 div_ceil）。
-    ⇒ 为何欠债：2026-10-20 的 clippy 清账范围是 `cargo clippy --no-deps -p neotrix --lib`
-    （只含 neotrix lib）⇒ **crate nt-neocode-rules 整体从未被扫过** ⇒ CI 若不单独扫它就一直带病。
-    修法：按批改（机器批 ＋ 人工批分两笔），改后复跑 `cargo clippy --no-deps -p nt-neocode-rules --lib` rc=0。
-    验收：该命令 rc=0 ＋ `cargo test -p nt-neocode-rules --lib` 仍 494 passed。
-
 - id: neocode-doc-stale-round2
   title: neocode 第二轮陈旧陈述订正（4 条新发现 ＋ 基准文档过期行）
   status: pending
@@ -822,7 +800,7 @@ items:
     复审触发条件：用户/产品给出取向，或出现真用户需求。
 
 - id: ci-clippy-leg-not-gating
-  title: CI 两条 clippy 腿口径不一致（一条判红一条不判红），且 nt-neocode-rules 等 16 个 workspace crate 从未被 CI lint
+  title: CI clippy 覆盖：两条腿口径已统一、nt-neocode-rules 已入腿（16 个未 lint crate 的第 1 个）⇒ 余 15 个 crate 待净身入腿
   status: pending
   priority: high
   created: '2026-10-21'
@@ -838,6 +816,17 @@ items:
     `unwrap-baseline.txt` 第 5 行）③target 从 `--lib` 扩到 `--all-targets`（`bin/nt_neocode.rs` 4000+ 行现在没人看）
     ④**净身再入基线**（先清 20 条存量，再纳入 CI 腿，不要先登记再慢慢还债）。
     验收：CI 两条腿口径一致 ＋ `nt-neocode-rules` 出现在腿里 ＋ 该 crate 的 clippy rc=0 ＋ 棘轮门能判红（变异探针）。
+    2026-10-21 晚 实做（提交 6f4e29cb8）：①已做 —— ci.yml clippy job 补 job 级 `RUSTFLAGS`＝`-D warnings`
+    （与 lint.yml 的 workflow 级口径统一）②已做 —— 逐 crate 清单式棘轮门 `plugins/scripts/check-clippy-baseline.sh`
+    ＋ 判据体 `plugins/scripts/ops/nt_clippy_baseline.py` ＋ 基线 `plugins/scripts/clippy-baseline.txt`
+    （**清单式**，含 crate/文件:行/lint 名/内容锚点 sha1 前 16 位 ⇒ 行号漂移不误报新增）③部分 ——
+    门的采集口径默认 `--lib`；`--all-targets` 已可用（修掉了 argparse 缺参数导致真实采集必崩的真缺陷）
+    但 CI 腿与基线**仍是 --lib** ⇒ `bin/nt_neocode.rs`（4000+ 行）仍无人看 ④已做 1/16 ——
+    `nt-neocode-rules` 20 条存量全清（clippy 0 告警 ＋ 494 测试全绿）并**已进入两条腿**。
+    门的设计补强（重要）：基线新增 `# scope` 作用域行把**棘轮范围**与**位点清单**分开记 ⇒ 原设计作用域＝全仓
+    （实跑去编 core ⇒ 紧机器上 OOM ⇒ 门跑不动），且位点清零后作用域退化为空 ⇒ **门永绿**（结构上不可能失败）；
+    现按 scope 判定，scope 缺失 ⇒ 退出码 2（不猜、不当绿）。自证 12 态全绿（含「空存量基线 + 新增 ⇒ 仍判红」）。
+    余项：其余 15 个 crate 逐个「先净身再入腿」；腿的 target 口径是否扩到 --all-targets 待定。
 - id: neocode-readout-ratchet
   title: neocode 成熟度读数（文件/行/测试数）手工维护 ⇒ 已漂移；改为门重算比对
   status: pending
