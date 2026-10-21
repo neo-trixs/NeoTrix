@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 132
+  total_items: 136
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯 —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式 ⇒ 该单测红：27 passed / 1 failed，报「摘要须点名被拒类别 invalid: [absorb] 1 entries from sess_demo」）＋ 探针**已立即还原**（好版本在 HEAD，`git checkout --` 即可复位）⇒ 完成定义①②③全达成 ⇒ 退场，证据入交接 §3.7。2026-10-21 晚 disktree+paperclip 双吸收窗（提交 13e4d0bfd / fe4cccefe / af0928b7d / e5e2ccd7d / 82077db71 / 14234bf2e）：磁盘清理补齐（落盘占用口径 ＋ 有界两段式删除 ＋ 任意树扫描）＋ 审批一次性改库内原子认领（跨进程/跨重启只成立一次）＋ 假绿断言普查（1 条已证伪假绿已修：裸 SQL 钉基质）＋ 经验落盘 17 条（cycle disk1021a/c/d/e/f）。新收 4 条（absorb-summary-line-verify · shared-index-stale-market-entry · restart-evidence-census · disk-usage-semantic-adoption）⇒ 132→136 条在账。2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1688,6 +1688,9 @@ items:
     单 job 也只拿到 **~8~9% CPU**（同机别窗构建挤压）⇒ **本窗主动停止**该复算并删掉自建 cron 行（不留全局痕迹）
     ⇒ 单测交 CI（ci.yml 的 test job 已跑 cargo test --lib -p neotrix）⇒ 判定：**「跑不完」不写成「跑过」**。
     留证：$TMPDIR/opencode/nt_r3_verify_stopped.log（首次链接失败日志 nt_r3_verify_linkfail.log）。
+    本窗第五次环境挡/口径补充（2026-10-21 晚，**统一任务清单轮**）：全域任务盘点时顺带核实
+    本条仍是「无全量绿证据」状态 ⇒ 本窗**没有**新的全量绿证据（晶体域改动只拿到类型检查级别）；
+    统一清单生成器（nt_unified_tasks.py）**不跑 cargo** ⇒ 与本条无冲突。留证口径不变。
 - id: taint-hits-manual-triage
   title: 污点门 3 条命中的**人工处置**（降噪后真候选：MDREAM_BIN 选命令 / CLI 输出路径 / 用户输入进 .arg）
   status: pending
@@ -1910,3 +1913,31 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: "本窗 disktree 熔炼把口径统一到**落盘占用**（`st_blocks×512` ＋ 硬链接 `(dev,ino)` 去重 ＋ 不跟随符号链接），落点是 `nt_act_cleanup/shared.rs`；但 D 轨收口时**刻意没**让 `calculate_disk_usage` 接管 `CacheInfo.size_bytes`（`l2_perception/nt_world/explore/cache_detector.rs`）—— 那是**语义变更**（报告的体积口径会从「表观长度」变成「落盘占用」），超出最小改动。⇒ 需独立裁决。**三个选项**：① 保持现状（两套口径并存，**但**已由 facade 统一到同一份实现，不存在代码重复）② 让 `size_bytes` 改用落盘占用（口径更诚实，但**所有按体积排序/阈值判定的读点**都要重验）③ 拆成两个字段（`apparent_bytes` + `allocated_bytes`）并让读点显式选。**完成定义**：① 列出 `size_bytes` 的**全部读点**（排序？阈值？展示？）逐个写明「它想表达哪个口径」② 裁决并落到 ADR（`ADR-DISK-USAGE-ACCOUNTING-2026-10-21.md` 的「非 Unix 回落 `len()`」一节也要一并复核）③ 变更后跑 `cargo test -p neotrix --lib cache_detector` ＋ `nt_act_cleanup` 双绿。**同族待办**（演化账本，非阻塞）：回收站优先删除（macOS `NSFileManager` / Windows Recycle Bin / Linux `trash-put`→`gio trash`→XDG；不可撤销的永久删除**总是先问**）＋ `ReclaimReason` 接入 `catalog.rs` 的固定目标表（现在只有 `scan_tree` 用）。"
+- id: unified-task-registry
+  title: "统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）—— 生成物 + 门 + 未入账分诊队列"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 本窗实测：交接件 291 份（docs/sessions/{2025-09,2026-09,2026-10}）＋ 遗留缺陷入口 1 份 ＋ 排期正典 2 份 ＋ 台账 132 条，**此前无任何机器可读的合并视图**（nt-handoff-hygiene.sh 头注记「这个请求 2026-10-06 被提了三遍」）。**已落地**：① 生成器 plugins/scripts/ops/nt_unified_tasks.py（确定性输出，无时间戳 ⇒ --check 才能当门）② 人读产物 docs/sessions/2026-10/UNIFIED-TASK-LIST.md ＋ 机读产物 docs/sessions/2026-10/unified-tasks.yml（分层：台账/缺陷/排期/特性/需裁决/交接件候选，带出处行号）③ --selftest 自证 14 条（含「产物被篡改 ⇒ 判红」「产物缺失 ⇒ 判红」两态）。**口径铁律**：并集去重，⛔ 数字不相加（依据 OPEN-DEFECTS §去重说明：真实待办量级是并集）；散文提取**不自动晋升**台账。**当前读数**：台账 132 / 缺陷 7 / 排期 6 / 特性 12 / 需裁决 9 / 去重后并集 165；交接件抽出候选 1258 条 ⇒ 已指到台账 id 22、同题 128、已闭环剔除 51、**未入账 1034**（分诊队列，机器只给候选，登记是人的裁决动作）。**未完成**：① 分诊队列尚未人工分诊（1034 条是散文候选，噪声高）② 尚未接 CI 腿 ③ 未登记进 plugins/scripts/gate-noeffect.tsv（仓内政策要求新门登记，否则「未登记 = 缺审」判红）④ Makefile 尚无目标。"
+- id: agents-pointer-drift-roadmap-path
+  title: "指针漂移：AGENTS.md 与 OPEN-DEFECTS.md 指向根目录的 FINAL-ROADMAP/FEATURE-MAP-TASKS，实际已迁到 docs/architecture/misc/roadmap/"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 本窗实测：AGENTS.md「Key Locations」表写「唯一排期真源 = `FINAL-ROADMAP-2026-09-29.md` · `FEATURE-MAP-TASKS-2026-09-29.md`」，而该表的约定是「裸文件名默认指根目录」⇒ **两个文件在根目录不存在**（ls 实测 No such file or directory）⇒ 真身在 docs/architecture/misc/roadmap/。docs/sessions/OPEN-DEFECTS.md 的总账表也按旧路径引用（影响「去重说明」里的口径核验）。**修法**：AGENTS.md 两处改全路径（或加「见 docs/architecture/misc/roadmap/」一句）；OPEN-DEFECTS.md 同步。⛔ 未擅自改 AGENTS.md（宪法文件，多窗在改 ⇒ 需与在途编辑协商）。**验收**：AGENTS.md 中的路径全部可在磁盘上定位。"
+- id: open-defects-stale-reconcile
+  title: "遗留缺陷单一入口 OPEN-DEFECTS.md 的对账停在 2026-10-06/08（距今 15 天）⇒ 未关闭 7 条需重新对账"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 本窗实测（统一清单生成时读出）：该文件的「总账」表自述「22 条（已修/已处置 15 / 待处理 7）（2026-10-08 对账）」、「待处理」小节标题写「2026-10-08 对账：P1-4/P1-5/P1-6/P2-8/C1~C5 已关闭」⇒ 与磁盘现状一致（生成器按明细表状态列解析出**未关闭 7 条**：P1-3 / P1-13 / P2-10 / P2-11 / P2-12 / N1 / N3）✔ 口径自洽。但**该文件是 15 天前的快照**，期间仓内变化很大（台账已从 34 条长到 132 条）⇒ 这 7 条里哪些已被别的窗口修掉、哪些已进台账、哪些已失效，**无人对账**。**完成定义**：逐条核实现状（已修 ⇒ 在本文件标注闭环 ＋ 台账退场；未修 ⇒ 迁进 TODO.yml 并指向 id）⇒ 文件头部的对账日期更新。⛔ 本窗只报不改（该文件是「单一入口」，改动需与在途窗口协商）。"
+- id: sessions-readme-index-stale
+  title: "docs/sessions/README.md 的「全量清单」滞后于磁盘（表头写 256 份，磁盘已 291 份）⇒ 交接卫生门判红"
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 本窗实测：nt-handoff-hygiene.sh 判据 1 要求「磁盘上 docs/sessions 下全部 .md ↔ README 表格行逐份对齐」⇒ 当前门**判红**（差集全是别窗在途的新交接件，例：handoff-trade-reply-absorb-2026-10-21.md / handoff-trendshift-composition-2026-10-21.md / neobot-self-review-2026-10-21.md / nonauthor-read-batch23-2026-10-21.md 等）。本窗只补了自己新增的那一行（UNIFIED-TASK-LIST.md）⇒ **别窗的缺口不代改**（他们提交时自己会补）。**完成定义**：磁盘与表格逐份对齐 ⇒ 卫生门转绿；表头份数与日期同步。⛔ 纪律：新增交接必须同时补本表一行，否则门判红。"
