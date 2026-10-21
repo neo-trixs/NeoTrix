@@ -221,6 +221,99 @@ function renderSettingsGeneral(snap) {
   hint.className = "set-hint";
   hint.textContent = "电脑操作由 neobot 自动治理：需要动手时，具体操作会在对话流里逐条说明。";
   box.appendChild(hint);
+
+  // ③ 备份与恢复（2026-10-21 路线 1.4）：设置面一键备份 / 恢复，桌面不用再敲命令。
+  //    与 CLI **同源**：invoke backup_export / backup_restore ⇒ 库函数 export_bundle /
+  //    nt_restore::restore_bundle ⇒ 与 `neobot export` / `neobot restore` 同一套逻辑。
+  //    路径走**输入框**（不引原生 NSOpenPanel：macOS view-bridge XPC 不可用时返回 NULL，
+  //    生成码直接 panic 带走进程且本仓 catch 不住 —— 见 TODO install-dialog-null-panel-crash）。
+  //    恢复**有副作用** ⇒ 两步确认；确认文案逐条写清会动什么（不写「会覆盖」了事）。
+  const bk = setCard("备份与恢复", "导出 = 把本机数据目录打成单个 zip；恢复 = 把备份包合并回本机（与 neobot export / neobot restore 同源）。");
+  const bkCap = (t) => { const h = document.createElement("div"); h.className = "set-h"; h.textContent = t; bk.appendChild(h); };
+  const bkPathInput = (ph, label) => {
+    const i = document.createElement("input");
+    i.placeholder = ph; i.setAttribute("aria-label", label);
+    return i;
+  };
+  // 导出
+  bkCap("导出备份");
+  const bkOutRow = document.createElement("div"); bkOutRow.className = "mini-actions";
+  const bkOut = bkPathInput("备份包路径（可写 ~/Desktop/neobot-backup.zip）", "备份包输出路径");
+  const bkExportBtn = document.createElement("button");
+  bkExportBtn.className = "btn-sm"; bkExportBtn.textContent = "导出备份";
+  bkOutRow.appendChild(bkOut); bkOutRow.appendChild(bkExportBtn); bk.appendChild(bkOutRow);
+  const bkOutNote = el("p", ""); bkOutNote.className = "set-hint tight"; bk.appendChild(bkOutNote);
+  bkExportBtn.onclick = async () => {
+    const p = (bkOut.value || "").trim();
+    if (!p) { bkOutNote.textContent = "先填备份包要写到哪（绝对路径，或以 ~/ 开头）。"; return; }
+    bkOutNote.textContent = "导出中…";
+    try {
+      const r = await invoke("backup_export", { outPath: p });
+      bkOutNote.textContent = "已导出：" + (r.path || p) + "（" + (r.files || 0) + " 个文件 · " + (r.convos || 0) + " 个会话）"
+        + (r.user_content ? "。注意：包内含你自己写的内容（MEMORY.md/附件），转交前自查是否粘过密钥。" : "");
+    } catch (e) { bkOutNote.textContent = "导出失败：" + e; }
+  };
+  // 恢复（先看确认，再动手）
+  bkCap("恢复备份");
+  const bkInRow = document.createElement("div"); bkInRow.className = "mini-actions";
+  const bkIn = bkPathInput("要恢复的备份包路径（.zip）", "要恢复的备份包路径");
+  const bkRestoreBtn = document.createElement("button");
+  bkRestoreBtn.className = "btn-sm"; bkRestoreBtn.textContent = "恢复…";
+  bkInRow.appendChild(bkIn); bkInRow.appendChild(bkRestoreBtn); bk.appendChild(bkInRow);
+  const bkNote = el("p", ""); bkNote.className = "set-hint tight"; bk.appendChild(bkNote);
+  const bkConfirm = document.createElement("div");
+  bkConfirm.className = "set-card"; bkConfirm.hidden = true; bk.appendChild(bkConfirm);
+  const bkConfirmText = document.createElement("div"); bkConfirm.appendChild(bkConfirmText);
+  const bkConfirmRow = document.createElement("div"); bkConfirmRow.className = "mini-actions";
+  const bkYes = document.createElement("button");
+  bkYes.className = "btn-sm danger"; bkYes.textContent = "确认恢复";
+  const bkNo = document.createElement("button");
+  bkNo.className = "btn-sm"; bkNo.textContent = "取消";
+  bkConfirmRow.appendChild(bkYes); bkConfirmRow.appendChild(bkNo);
+  bkConfirm.appendChild(bkConfirmRow);
+  const bkHideConfirm = () => { bkConfirm.hidden = true; bkRestoreBtn.disabled = false; };
+  bkRestoreBtn.onclick = () => {
+    const p = (bkIn.value || "").trim();
+    if (!p) { bkNote.textContent = "先填要恢复的备份包路径（绝对路径，或以 ~/ 开头）。"; return; }
+    bkNote.textContent = "";
+    // 确认文案照实写：写清**动什么**（库先被备份成 .bak、会话被合并、同 id 跳过、
+    // config.json 不动、MEMORY.md 仅在本机没有同名文件时写入）。
+    // 逐行一个 <p>（不用 "\n"：CSS 不开 pre-line ⇒ 换行会被吞成一行）。
+    bkConfirmText.replaceChildren();
+    for (const line of [
+      "恢复会改动本机数据目录：",
+      "· 先把当前数据库备份成 neobot.db.bak-<时间戳>（本机还没有库时没有可备份对象）；",
+      "· 把备份包里的会话 / 消息 / 附件 / 这些会话的任务合并进本机；",
+      "· 同 id 的会话跳过不覆盖（会报跳过几条）；",
+      "· 本机 config.json 不会被包里的覆盖；MEMORY.md 只在本机没有同名文件时才写入。",
+      "确认继续？",
+    ]) {
+      const p = el("p", line); p.className = "set-hint"; bkConfirmText.appendChild(p);
+    }
+    bkConfirm.hidden = false;
+    bkRestoreBtn.disabled = true;
+  };
+  bkNo.onclick = bkHideConfirm;
+  bkYes.onclick = async () => {
+    const p = (bkIn.value || "").trim();
+    bkYes.disabled = true; bkNote.textContent = "恢复中…";
+    try {
+      const r = await invoke("backup_restore", { bundlePath: p });
+      const notes = Array.isArray(r.notes) ? r.notes : [];
+      bkNote.textContent = "恢复完成：会话 " + (r.restored_sessions || 0)
+        + " · 消息 " + (r.restored_messages || 0)
+        + " · 附件 " + (r.attachments_restored || 0)
+        + "（跳过会话 " + (r.skipped_sessions || 0) + " · 消息 " + (r.skipped_messages || 0) + "）"
+        + (r.backup_path ? "。恢复前已备份：" + r.backup_path : "。本机原无数据库，本次没有可备份对象。")
+        + (notes.length ? "。" + notes.join(" ") : "");
+      toast("恢复完成（会话 " + (r.restored_sessions || 0) + "）", "success");
+    } catch (e) {
+      bkNote.textContent = "恢复失败：" + e;
+    } finally {
+      bkYes.disabled = false; bkRestoreBtn.disabled = false; bkConfirm.hidden = true;
+    }
+  };
+  box.appendChild(bk);
 }
 function resetProviderForm() {
   for (const id of ["pv-name", "pv-url", "pv-key", "pv-secret", "pv-model"]) { const n = $(id); if (n) n.value = ""; }

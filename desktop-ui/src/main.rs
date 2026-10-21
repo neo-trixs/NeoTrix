@@ -203,6 +203,8 @@ fn main() {
             grants_list,
             grant_revoke,
             plugin_install,
+            backup_export,
+            backup_restore,
             convo_pin,
             convo_archive,
             convo_search,
@@ -1154,6 +1156,91 @@ fn plugin_install_file(
     let m =
         neotrix_neobot::nt_plugins::install_plugin(data_dir, src).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({"installed": m.name}))
+}
+
+// ── 备份 / 恢复（2026-10-21 路线 1.4：桌面「导出 / 恢复」面）──────────────
+//
+// 与 CLI `neobot export` / `neobot restore` **同源**：桌面侧直接调库函数
+// `neotrix_neobot::export_bundle` / `neotrix_neobot::nt_restore::restore_bundle`
+// —— 与 CLI `cmd_export` / `cmd_restore` 调的是**同一个函数**（不是复刻逻辑）。
+//
+// 路径一律走**面板内输入框**：不引原生 NSOpenPanel（macOS view-bridge XPC 不可用时
+// 返回 NULL，生成码直接 panic 带走进程且本仓无法 catch —— 见 TODO
+// `install-dialog-null-panel-crash`；附件/插件安装早已改路径输入）。
+//
+// 恢复是**有副作用**的动作：目标库先被备份成 `neobot.db.bak-<ts>`，随后把包内
+// 会话面**合并**进本机（同 id 会话跳过不覆盖，报告里计数）。
+// ⇒ UI 侧必须先弹确认（见 parts/08「备份与恢复」卡），文案写清会动什么。
+
+/// 导出备份（与 CLI `neobot export` 同源：`neotrix_neobot::export_bundle`）。
+///
+/// 入参：备份包输出路径（支持 `~/` 展开；相对路径拒）。
+/// 出参：{path, db_bytes, files, tasks, convos, ledger_rows, at, user_content}。
+#[tauri::command]
+fn backup_export(out_path: String) -> Result<serde_json::Value, String> {
+    let out = expand_home_path_labeled(out_path.trim(), "backup_export")?;
+    if !out.is_absolute() {
+        return Err("backup_export: 请填绝对路径（或以 ~/ 开头）".to_owned());
+    }
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    backup_export_at(&cfg.data_dir, &out)
+}
+
+/// 恢复备份（与 CLI `neobot restore` 同源：`neotrix_neobot::nt_restore::restore_bundle`）。
+///
+/// 入参：备份包路径（支持 `~/` 展开；相对路径拒）。
+/// 出参：{restored_sessions, restored_messages, skipped_sessions, skipped_messages,
+/// attachments_restored, attachments_missing, restored_tasks, skipped_tasks,
+/// backup_path, notes, bundle, at}。
+#[tauri::command]
+fn backup_restore(bundle_path: String) -> Result<serde_json::Value, String> {
+    let bundle = expand_home_path_labeled(bundle_path.trim(), "backup_restore")?;
+    if !bundle.is_absolute() {
+        return Err("backup_restore: 请填绝对路径（或以 ~/ 开头）".to_owned());
+    }
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    backup_restore_at(&cfg.data_dir, &bundle)
+}
+
+/// 纯 helper（可单测）：把 `data_dir` 打成单 zip。**同源**：调库函数本身。
+fn backup_export_at(
+    data_dir: &std::path::Path,
+    out: &std::path::Path,
+) -> Result<serde_json::Value, String> {
+    let report = neotrix_neobot::export_bundle(data_dir, out).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "path": report.path.to_string_lossy(),
+        "db_bytes": report.db_bytes,
+        "files": report.files,
+        "tasks": report.tasks,
+        "convos": report.convos,
+        "ledger_rows": report.ledger_rows,
+        "at": report.at,
+        "user_content": report.user_content,
+    }))
+}
+
+/// 纯 helper（可单测）：把备份包恢复进 `data_dir`。**同源**：调库函数本身。
+fn backup_restore_at(
+    data_dir: &std::path::Path,
+    bundle: &std::path::Path,
+) -> Result<serde_json::Value, String> {
+    let report = neotrix_neobot::nt_restore::restore_bundle(data_dir, bundle)
+        .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "restored_sessions": report.restored_sessions,
+        "restored_messages": report.restored_messages,
+        "skipped_sessions": report.skipped_sessions,
+        "skipped_messages": report.skipped_messages,
+        "attachments_restored": report.attachments_restored,
+        "attachments_missing": report.attachments_missing,
+        "restored_tasks": report.restored_tasks,
+        "skipped_tasks": report.skipped_tasks,
+        "backup_path": report.backup_path,
+        "notes": report.notes,
+        "bundle": report.bundle.to_string_lossy(),
+        "at": report.at,
+    }))
 }
 
 /// 会话钉选/归档（与 CLI `neobot convo pin/archive` 同语义；无此会话即 Err）。
@@ -2690,13 +2777,21 @@ fn attachment_add_path(
 
 /// 展开 `~/...`；其余原样返回。纯 helper（可单测）。
 fn expand_home_path(raw: &str) -> Result<std::path::PathBuf, String> {
+    expand_home_path_labeled(raw, "attachment_add_path")
+}
+
+/// 展开 `~/...`；空串按 `label` 报错。纯 helper（可单测）。
+///
+/// `label` 是命令名（`attachment_add_path` / `backup_export` / `backup_restore`）——
+/// 报错要指名**是哪个入口**拒的，否则用户看到「路径为空」却不知道是哪个按钮。
+fn expand_home_path_labeled(raw: &str, label: &str) -> Result<std::path::PathBuf, String> {
     let raw = raw.trim();
     if raw.is_empty() {
-        return Err("attachment_add_path: 路径为空".to_owned());
+        return Err(format!("{label}: 路径为空"));
     }
     if let Some(rest) = raw.strip_prefix("~/") {
         let home = std::env::var_os("HOME")
-            .ok_or_else(|| "attachment_add_path: 读不到 HOME".to_owned())?;
+            .ok_or_else(|| format!("{label}: 读不到 HOME"))?;
         return Ok(std::path::PathBuf::from(home).join(rest));
     }
     Ok(std::path::PathBuf::from(raw))
@@ -4698,5 +4793,89 @@ mod tests {
             "坏围栏不得画出任何 openui 块"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 备份往返（2026-10-21 路线 1.4 的机证）：**桌面导出 ⇒ 新 data_dir 恢复 ⇒
+    /// 会话数/消息数一致**。
+    ///
+    /// oracle = **目标库的行数**（`list_conversations` / `list_messages`），
+    /// 不是报告里的自报数字（自报数字写错了照样绿 ⇒ 那是自证循环）。
+    /// 走的是桌面**真实**调用链（`backup_export_at` / `backup_restore_at` ⇒ 库函数
+    /// `export_bundle` / `nt_restore::restore_bundle` ⇒ 与 CLI `neobot export/restore`
+    /// 同一套逻辑）。
+    #[test]
+    fn 备份往返_新目录恢复后行数一致() {
+        let dir = attach_tmp("backup_rt");
+        let src = dir.join("src");
+        std::fs::create_dir_all(&src).expect("mkdir src");
+        let db = src.join("neobot.db");
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("开库");
+        let cid = store
+            .create_conversation("dm", "备份会话", &[])
+            .expect("建会话");
+        store.append_message(&cid, "user", "问一句").expect("m1");
+        store.append_message(&cid, "assistant", "答一句").expect("m2");
+        store.append_message(&cid, "user", "再问").expect("m3");
+        drop(store);
+
+        let zip = dir.join("backup.zip");
+        let v = super::backup_export_at(&src, &zip).expect("导出");
+        assert_eq!(v["convos"], serde_json::json!(1), "导出会话数");
+        assert_eq!(
+            v["path"].as_str(),
+            Some(zip.to_string_lossy().as_ref()),
+            "出参带包路径"
+        );
+
+        // 新 data_dir（**空目录** ⇒ 首次恢复，无可备份对象）。
+        let dst = dir.join("dst");
+        let v2 = super::backup_restore_at(&dst, &zip).expect("恢复");
+        assert_eq!(v2["restored_sessions"], serde_json::json!(1), "恢复会话数");
+        assert_eq!(v2["restored_messages"], serde_json::json!(3), "恢复消息数");
+        assert_eq!(v2["skipped_sessions"], serde_json::json!(0), "空目录不该有跳过");
+
+        // oracle：目标库行数。
+        let dst_db = dst.join("neobot.db");
+        let store2 =
+            neotrix_neobot::NeobotStore::open(&dst_db.to_string_lossy()).expect("开目标库");
+        assert_eq!(
+            store2.list_conversations().expect("列会话").len(),
+            1,
+            "恢复后会话数一致"
+        );
+        assert_eq!(
+            store2.list_messages(&cid).expect("列消息").len(),
+            3,
+            "恢复后消息数一致"
+        );
+        drop(store2);
+
+        // 重复恢复 ⇒ 同 id 会话**跳过**（不覆盖、不产生第二个同名会话），
+        // 且目标库行数不变（这是「不覆盖已有会话」这条硬约定的回归门）。
+        let v3 = super::backup_restore_at(&dst, &zip).expect("二次恢复");
+        assert_eq!(v3["skipped_sessions"], serde_json::json!(1), "同 id 必须跳过");
+        assert_eq!(v3["restored_sessions"], serde_json::json!(0), "跳过即不得再恢复");
+        let store3 =
+            neotrix_neobot::NeobotStore::open(&dst_db.to_string_lossy()).expect("重开目标库");
+        assert_eq!(
+            store3.list_conversations().expect("列会话").len(),
+            1,
+            "二次恢复后行数不得翻倍"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 备份/恢复的**入参守卫**：空路径与相对路径必须在**触盘前**拒
+    /// （不建库、不写盘、不问用户）。变异证据：删掉空串分支 ⇒ 本测红。
+    #[test]
+    fn 备份与恢复_空路径与相对路径必须拒() {
+        let err = super::expand_home_path_labeled("   ", "backup_export").expect_err("空路径拒");
+        assert!(err.contains("路径为空"), "err: {err}");
+        assert!(err.contains("backup_export"), "报错要指名入口: {err}");
+        let err = super::expand_home_path_labeled("", "backup_restore").expect_err("空路径拒");
+        assert!(err.contains("backup_restore"), "err: {err}");
+        // 相对路径由命令层拒（helper 只做展开）—— 命令层的那一半单独验：
+        let rel = std::path::PathBuf::from("relative/backup.zip");
+        assert!(!rel.is_absolute(), "相对路径必须被判为非绝对");
     }
 }

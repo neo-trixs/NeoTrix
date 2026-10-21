@@ -1,7 +1,8 @@
 {
   "about": "desktop-ui UI 契约（生成物，勿手改；真源 = desktop-ui/parts/*.html + desktop-ui/src/main.rs）。生成/检查：plugins/scripts/ops/nt_ui_contract.py。方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档 + 框架自带检查 + 拒绝信息教修法」三纪律；代码为自成实现。",
-  "schema": 1,
+  "schema": 2,
   "regen": "python3 plugins/scripts/ops/nt_ui_contract.py --update",
+  "outputs_about": "outputs 段 = 每条 invoke 命令的**出参**契约（路线 2.1，2026-10-21）。keys = 出参顶层键集，**静态派生**口径：命令体与 ≤2 层同文件 helper 体内所有**非嵌套** `json!({...})` 对象字面量的顶层键并集（⇒ 是真出参的**超集**：局部构造对象的键也在内；静态派不出时记 null = 未声明）。error = 错误形状（统一 String）。success = 成功出参类型。改一条命令的出参 ⇒ 本段变化 ⇒ --check 判红（漂移门）。",
   "parts": [
     {
       "file": "01-head.html",
@@ -33,7 +34,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 36112
+      "bytes": 42111
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -54,26 +55,30 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 198060,
+    "bytes": 204059,
     "ids": 101,
     "interactive": 50,
     "actions": 16,
-    "invokes": 62,
+    "invokes": 64,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 69,
+    "handlers": 71,
+    "outputs": 71,
+    "outputs_declared": 63,
     "findings_blocking": 0,
     "findings_info": 3
   },
   "rust": {
-    "handler_count": 69,
+    "handler_count": 71,
     "commands": [
       "approvals_pending",
       "approve_finding",
       "attachment_add_path",
       "attachment_list",
       "attachment_remove",
+      "backup_export",
+      "backup_restore",
       "change_detail",
       "changes_recent",
       "chat_cancel",
@@ -139,6 +144,744 @@
       "web_fetch",
       "web_search"
     ]
+  },
+  "outputs": {
+    "approvals_pending": {
+      "keys": [
+        "actor",
+        "at",
+        "decision",
+        "detail",
+        "finding_id",
+        "findings",
+        "note",
+        "severity",
+        "verdict"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "approve_finding": {
+      "keys": [
+        "finding_id",
+        "verdict"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "attachment_add_path": {
+      "keys": [
+        "convo_id",
+        "id",
+        "kind",
+        "name",
+        "size"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "attachment_list": {
+      "keys": [
+        "attachments",
+        "created_at",
+        "id",
+        "kind",
+        "name",
+        "size"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "attachment_remove": {
+      "keys": [
+        "id",
+        "removed"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "backup_export": {
+      "keys": [
+        "at",
+        "convos",
+        "db_bytes",
+        "files",
+        "ledger_rows",
+        "path",
+        "tasks",
+        "user_content"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "backup_restore": {
+      "keys": [
+        "at",
+        "attachments_missing",
+        "attachments_restored",
+        "backup_path",
+        "bundle",
+        "notes",
+        "restored_messages",
+        "restored_sessions",
+        "restored_tasks",
+        "skipped_messages",
+        "skipped_sessions",
+        "skipped_tasks"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "change_detail": {
+      "keys": [
+        "after",
+        "at",
+        "before",
+        "bytes",
+        "content_omitted",
+        "id",
+        "kind",
+        "path",
+        "task_id"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "changes_recent": {
+      "keys": [
+        "at",
+        "bytes",
+        "changes",
+        "edits",
+        "files",
+        "id",
+        "kind",
+        "last_at",
+        "last_change",
+        "path",
+        "reads",
+        "task_id",
+        "writes"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "chat_cancel": {
+      "keys": [
+        "cancelled",
+        "convo_id"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "chat_edit_message": {
+      "keys": [
+        "assistant_rows",
+        "convo_id",
+        "delta",
+        "engine",
+        "error",
+        "removed",
+        "started",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "chat_regenerate_stream": {
+      "keys": [
+        "assistant_rows",
+        "convo_id",
+        "delta",
+        "engine",
+        "error",
+        "replaced",
+        "started",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "chat_send": {
+      "keys": [
+        "assistant_rows",
+        "convo_id",
+        "engine",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "chat_send_stream": {
+      "keys": [
+        "assistant_rows",
+        "convo_id",
+        "delta",
+        "engine",
+        "error",
+        "started",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "convo_archive": {
+      "keys": [
+        "archived",
+        "id"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "convo_cost": {
+      "keys": [
+        "convo_id",
+        "degraded",
+        "measured",
+        "note",
+        "total_usd",
+        "trims",
+        "turns",
+        "unmeasured"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "convo_list": {
+      "keys": [
+        "archived",
+        "convos",
+        "has_more",
+        "id",
+        "last_at",
+        "limit",
+        "muted",
+        "note",
+        "offset",
+        "pinned",
+        "preview",
+        "task_count",
+        "title",
+        "unread"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "convo_messages": {
+      "keys": [
+        "at",
+        "convo_id",
+        "has_more",
+        "id",
+        "messages",
+        "role",
+        "seq",
+        "text"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "convo_pin": {
+      "keys": [
+        "id",
+        "pinned"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "convo_search": {
+      "keys": [
+        "hits",
+        "note"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "deny_finding": {
+      "keys": [
+        "finding_id",
+        "verdict"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "diagnostics": {
+      "keys": [
+        "assembly",
+        "db",
+        "disabled",
+        "error",
+        "plugins"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "get_surfaces": {
+      "keys": null,
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "grant_from_finding": {
+      "keys": [
+        "convo",
+        "granted",
+        "key"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "grant_revoke": {
+      "keys": [
+        "id",
+        "revoked"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "grants_list": {
+      "keys": [
+        "created_at",
+        "grants",
+        "id",
+        "note",
+        "revoked",
+        "tool_prefix"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "mcp_list": {
+      "keys": [
+        "args",
+        "command",
+        "description",
+        "disabled",
+        "name",
+        "note",
+        "registered",
+        "servers",
+        "tools",
+        "wire"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "mcp_set_disabled": {
+      "keys": [
+        "disabled",
+        "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "mcp_set_tool_disabled": {
+      "keys": [
+        "disabled",
+        "server",
+        "tool"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "memory_clear": {
+      "keys": [
+        "cleared"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "memory_get": {
+      "keys": [
+        "text"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "memory_set": {
+      "keys": [
+        "recorded"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "memory_undo": {
+      "keys": [
+        "undone"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "open_local_terminal": {
+      "keys": [
+        "cwd",
+        "opened"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "panel_view": {
+      "keys": [
+        "actor",
+        "at",
+        "blocks",
+        "decision",
+        "detail",
+        "finding_id",
+        "findings",
+        "id",
+        "items",
+        "kind",
+        "n",
+        "note",
+        "ok",
+        "output",
+        "recording",
+        "routines",
+        "severity",
+        "source",
+        "spec",
+        "steps",
+        "task_id",
+        "tasks",
+        "tool",
+        "tool_call_id",
+        "verdict"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "pet_asset": {
+      "keys": null,
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "pet_list": {
+      "keys": null,
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "pet_pick": {
+      "keys": null,
+      "error": null,
+      "success": "Option<usize>"
+    },
+    "pet_throw_path": {
+      "keys": [
+        "bounced",
+        "rest",
+        "samples",
+        "thrown"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "pet_wander": {
+      "keys": null,
+      "error": null,
+      "success": "Option<f64>"
+    },
+    "ping": {
+      "keys": null,
+      "error": null,
+      "success": "&'static str"
+    },
+    "plugin_disable": {
+      "keys": [
+        "disabled"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "plugin_enable": {
+      "keys": [
+        "enabled"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "plugin_install": {
+      "keys": [
+        "installed"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "plugins_list": {
+      "keys": [
+        "authority",
+        "command",
+        "complete",
+        "description",
+        "disabled",
+        "gaps",
+        "loaded",
+        "name",
+        "safe_mode",
+        "schema_version"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "probe_chat_target": {
+      "keys": [
+        "base_url",
+        "detail",
+        "kind",
+        "name",
+        "ok"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "provider_clear_key": {
+      "keys": [
+        "base_url",
+        "enabled",
+        "key_env",
+        "key_present",
+        "key_source",
+        "model",
+        "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "provider_remove": {
+      "keys": [
+        "removed"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "provider_save": {
+      "keys": [
+        "base_url",
+        "enabled",
+        "key_env",
+        "key_present",
+        "key_source",
+        "model",
+        "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "provider_set_enabled": {
+      "keys": [
+        "enabled",
+        "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "provider_set_key": {
+      "keys": [
+        "base_url",
+        "enabled",
+        "key_env",
+        "key_present",
+        "key_source",
+        "model",
+        "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "routine_register": {
+      "keys": [
+        "registered"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "routine_remove": {
+      "keys": [
+        "removed"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "routines_list": {
+      "keys": [
+        "note",
+        "routines"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_record_delete": {
+      "keys": [
+        "error",
+        "id",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_record_is_recording": {
+      "keys": [
+        "recording"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_record_list": {
+      "keys": [
+        "bytes",
+        "created_at_ms",
+        "duration_ms",
+        "error",
+        "fps",
+        "id",
+        "path",
+        "recordings",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_record_start": {
+      "keys": [
+        "bytes",
+        "created_at_ms",
+        "duration_ms",
+        "error",
+        "fps",
+        "id",
+        "path",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_record_status": {
+      "keys": [
+        "bytes",
+        "created_at_ms",
+        "duration_ms",
+        "error",
+        "fps",
+        "id",
+        "path",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_record_stop": {
+      "keys": [
+        "bytes",
+        "created_at_ms",
+        "duration_ms",
+        "error",
+        "fps",
+        "id",
+        "path",
+        "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "screen_snapshot": {
+      "keys": [
+        "bytes",
+        "captured_at_ms",
+        "data_url",
+        "max_width"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "set_chat_target": {
+      "keys": [
+        "chat_target",
+        "kind",
+        "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "set_panel_width": {
+      "keys": [
+        "panel_width"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "set_theme": {
+      "keys": [
+        "theme"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "settings_snapshot": {
+      "keys": [
+        "chat_model",
+        "computer_allow",
+        "computer_hosts",
+        "dsh_api_configured",
+        "engine",
+        "extra_deny",
+        "human_has_control",
+        "kind",
+        "max_steps",
+        "name",
+        "policy_mode",
+        "providers",
+        "write_budget"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "task_steps": {
+      "keys": [
+        "id",
+        "n",
+        "ok",
+        "output",
+        "steps",
+        "task_id",
+        "tool",
+        "tool_call_id"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "tasks_recent": {
+      "keys": [
+        "note",
+        "tasks"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "updater_keygen": {
+      "keys": null,
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "updater_sign": {
+      "keys": null,
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "web_fetch": {
+      "keys": [
+        "text",
+        "url"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "web_search": {
+      "keys": [
+        "query",
+        "text"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    }
   },
   "ids": [
     {
@@ -1551,9 +2294,33 @@
       "has_computed": false
     },
     {
+      "cmd": "backup_export",
+      "part": "08-script-loaders.html",
+      "line": 251,
+      "has_args": true,
+      "args_keys": [
+        "outPath"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "backup_restore",
+      "part": "08-script-loaders.html",
+      "line": 301,
+      "has_args": true,
+      "args_keys": [
+        "bundlePath"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "provider_set_enabled",
       "part": "08-script-loaders.html",
-      "line": 281,
+      "line": 374,
       "has_args": true,
       "args_keys": [
         "name",
@@ -1566,7 +2333,7 @@
     {
       "cmd": "provider_clear_key",
       "part": "08-script-loaders.html",
-      "line": 289,
+      "line": 382,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1578,7 +2345,7 @@
     {
       "cmd": "provider_remove",
       "part": "08-script-loaders.html",
-      "line": 303,
+      "line": 396,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1590,7 +2357,7 @@
     {
       "cmd": "settings_snapshot",
       "part": "08-script-loaders.html",
-      "line": 346,
+      "line": 439,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1600,7 +2367,7 @@
     {
       "cmd": "changes_recent",
       "part": "08-script-loaders.html",
-      "line": 377,
+      "line": 470,
       "has_args": true,
       "args_keys": [
         "taskLimit",
@@ -1613,7 +2380,7 @@
     {
       "cmd": "change_detail",
       "part": "08-script-loaders.html",
-      "line": 407,
+      "line": 500,
       "has_args": true,
       "args_keys": [
         "id"
@@ -1625,7 +2392,7 @@
     {
       "cmd": "mcp_list",
       "part": "08-script-loaders.html",
-      "line": 446,
+      "line": 539,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1635,7 +2402,7 @@
     {
       "cmd": "mcp_set_disabled",
       "part": "08-script-loaders.html",
-      "line": 470,
+      "line": 563,
       "has_args": true,
       "args_keys": [
         "name",
@@ -1648,7 +2415,7 @@
     {
       "cmd": "mcp_set_tool_disabled",
       "part": "08-script-loaders.html",
-      "line": 486,
+      "line": 579,
       "has_args": true,
       "args_keys": [
         "server",
@@ -1662,7 +2429,7 @@
     {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 506,
+      "line": 599,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -1672,7 +2439,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 556,
+      "line": 649,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1684,7 +2451,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 577,
+      "line": 670,
       "has_args": true,
       "args_keys": [
         "name"
@@ -1696,7 +2463,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 587,
+      "line": 680,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -1708,7 +2475,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 647,
+      "line": 740,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1720,7 +2487,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 653,
+      "line": 746,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1732,7 +2499,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "08-script-loaders.html",
-      "line": 663,
+      "line": 756,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -1744,7 +2511,7 @@
     {
       "cmd": "grants_list",
       "part": "08-script-loaders.html",
-      "line": 681,
+      "line": 774,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -1756,7 +2523,7 @@
     {
       "cmd": "grant_revoke",
       "part": "08-script-loaders.html",
-      "line": 698,
+      "line": 791,
       "has_args": true,
       "args_keys": [
         "grantId"
