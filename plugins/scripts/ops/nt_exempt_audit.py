@@ -288,7 +288,14 @@ def _selftest():
     assert rep["audited_path_entries"] == 2, rep["audited_path_entries"]
     assert any(x["file"].endswith("naming-baseline.txt")
                for x in rep["not_auditable"]), rep["not_auditable"]
-    print("selftest ok: nt_exempt_audit（活 2 绿 / 死 3 红 / 数字基线不误判）")
+
+    # 判据没生效时必须非 0（空根 ⇒ 无可判条目 ⇒ 不许报绿）
+    empty_root = os.path.join(os.environ.get("TMPDIR", "/tmp"),
+                              "nt_exempt_audit_selftest_empty")
+    os.makedirs(empty_root, exist_ok=True)
+    rc = main(["--root", empty_root, "--strict"])
+    assert rc == 2, "空根应返回 2（判据未生效），实得 %r" % rc
+    print("selftest ok: nt_exempt_audit（活 2 绿 / 死 3 红 / 数字基线不误判 / 空根不报绿）")
 
 
 def main(argv=None):
@@ -305,6 +312,12 @@ def main(argv=None):
 
     root = os.path.abspath(args.root)
     rep = run(root)
+
+    if rep["audited_path_entries"] == 0:
+        # 判据没生效（根目录不对 / 基线格式变了 / 基线被搬走）⇒ 不许报绿
+        print("[exempt-audit] ERROR: 没有可判的路径条目 ⇒ 判据未生效"
+              "（--root 指错？基线格式变了？）", file=sys.stderr)
+        return 2
 
     if args.json:
         print(json.dumps(rep, ensure_ascii=False, indent=2))

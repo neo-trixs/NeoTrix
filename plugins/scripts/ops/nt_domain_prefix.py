@@ -50,7 +50,9 @@ REGISTRY_REL = ".neotrix/capability_registry.json"
 # 每种返回 (kind, 推断出的域)。
 PATTERNS = (
     # 严格：nt_<domain>::...
-    (re.compile(r"^nt_([a-z_]+?)::"), "prefixed"),
+    # 前缀里允许数字（`nt_l4_emotion::...` 这类「层前缀」形态也要能报出真实前缀，
+    # 否则会退化成「无法判定」，看不到它究竟指哪儿）
+    (re.compile(r"^nt_([a-z0-9_]+?)::"), "prefixed"),
     # 旧式：exp::nt-<domain>::...
     (re.compile(r"^exp::nt-([a-z_]+)::"), "exp"),
 )
@@ -67,7 +69,7 @@ def infer_domain(node_id):
         if m:
             return kind, m.group(1)
     # 裸域名开头：<domain>::...
-    m = re.match(r"^([a-z_]+?)::", node_id)
+    m = re.match(r"^([a-z0-9_]+?)::", node_id)
     if m:
         return "bare", m.group(1)
     return "unknown", None
@@ -154,7 +156,7 @@ def scan(root, registry=None):
         if verdict == "ok":
             kinds[info] = kinds.get(info, 0) + 1
         else:
-            all_mismatch.append((nid, dom, info or "?"))
+            all_mismatch.append((nid, dom, info or "无法判定"))
 
     exempt = {(nid, dom) for nid, (dom, _) in base.items()}
     findings = [m for m in all_mismatch if (m[0], m[1]) not in exempt]
@@ -221,6 +223,8 @@ def _selftest():
         ("exp::nt-mind::x", "core", ("mismatch", "mind")),
         ("core::x::y", "meta", ("mismatch", "core")),
         ("weird-id-without-prefix", "act", ("unknown", None)),
+        # 前缀含数字（层前缀形态）也要能报出真实前缀，而不是退化成「无法判定」
+        ("nt_l4_emotion::a::b", "emotion", ("mismatch", "l4_emotion")),
     ]
     for nid, dom, want in cases:
         got = classify(nid, dom)
@@ -257,6 +261,14 @@ def _selftest():
 
     os.remove(p)
     os.remove(os.path.join(tmp, ".neotrix", "capability_registry.json"))
+
+    # 判据没生效时必须非 0（空注册表 ⇒ 不许报绿）
+    empty_reg = os.path.join(tmp, "empty.json")
+    with io.open(empty_reg, "w", encoding="utf-8") as f:
+        json.dump({"nodes": []}, f)
+    rc = main(["--root", tmp, "--registry", empty_reg])
+    assert rc == 2, "空注册表应返回 2（判据未生效），实得 %r" % rc
+    os.remove(empty_reg)
     print("selftest ok: nt_domain_prefix")
 
 
@@ -278,6 +290,11 @@ def main(argv=None):
         findings, stats, stale, all_mismatch = scan(root, args.registry)
     except (OSError, ValueError) as e:
         print("[domain-prefix] ERROR: %s" % e, file=sys.stderr)
+        return 2
+    if stats["total"] == 0:
+        # 判据没生效（注册表读到了但没有节点）⇒ 不许报绿
+        print("[domain-prefix] ERROR: 注册表里没有节点 ⇒ 判据未生效（--registry 指错？）",
+              file=sys.stderr)
         return 2
 
     if args.update_baseline:
