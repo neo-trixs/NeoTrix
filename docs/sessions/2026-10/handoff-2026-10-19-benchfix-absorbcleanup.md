@@ -1849,3 +1849,26 @@ check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 
 ⇒ 两条活样本已补进 TODO `commit-attribution-gate` 的证据（那正是治这个病的门，另一窗登记）。
 ⇒ **给下一窗的提醒**：`ci.yml` 是共享热文件 ⇒ 改它之前先 `git diff` 看有没有他窗的未提交改动；
 若有 ⇒ 要么把自己的 hunk 做成补丁只入索引，要么在提交信息里写明夹带了什么。
+
+### 27.9 收尾自查（模板 §8 逐项）
+
+- ☐ 关键动作当轮硬验：本窗 7 笔提交（`3432ec578` / `c8c70c9b8` / `4959cf453` / `d20e5c1a9` /
+  `385ba4605` / `3227f2671` / `bd34e32c0`）逐笔用 `git show --stat` 核对文件清单；
+  去重后本窗触及 **21 个文件**（全是本窗声明范围内的）。
+- ☐ 时间戳实测：本节时间取自 `date "+%Y-%m-%d %H:%M"`（16:0x）。
+- ☐ 三载体对账：TODO.yml（`nt_molt.py --check` ⇒ 94 条在账、无重复 id、YAML 可解析）·
+  本节 27.6 在飞清单 · 交接件状态表 ⇒ 无「已完成滞留」。
+- ☐ 门记录带核实时间戳：§27.7 的复核表全部为 16:0x 实跑（干净检出 @HEAD ＋ 补丁）。
+- ☐ 门自证态数（全部本窗亲自复跑）：clippy-coverage 6 · toolchain-pin 6 ·
+  clippy-baseline 17 · capability-duplication 25 ⇒ 全 rc=0。
+- ☐ 干净检出口径复验：`check-clippy-baseline.sh --strict` 在 `git archive HEAD` 造的干净树上
+  ⇒ **rc=0**（crates=13 new=0 fixed=0）；`check-gate-satisfiable.sh` 元门在干净树上
+  本轮 4 门 Q2/Q1 ＝ 0/0 · 0/0 · 0/0 · 1/0（cap-dup 的 1 是当时的真缺陷，本轮已收敛 ⇒ 现 0/0）。
+- ☐ `nt_lock_audit.py` rc=0 · `nt_molt.py --check` rc=0 · 装饰符号门：我的文件不在 FAIL 名单。
+- ☐ 重章：本件写完即 `nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0。
+
+⚠️ **另需说明**：`TODO.yml` 是**共享追加台账**（各窗都往里写）⇒ 本窗用 `--only` 提交它时，
+**他窗同期新增的条目**（本窗期间从 89 涨到 94 条）随工作树内容一并落盘 ⇒ 内容不丢、
+条目都在账上，只是**归属被混在一起** ⇒ 同属 AGENTS.md 已记的 `--only` 取工作树内容的副作用。
+⇒ TODO 的这类「共享追加」与 ci.yml 的「共享改写」不同：前者是**设计上的共享台账**，
+后者是**同文件并行改**（风险更高，见 §27.5/§27.8）。
