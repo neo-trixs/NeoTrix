@@ -45,9 +45,15 @@
     "domain": "mind",
     "category": "trade/finance",
     "description": "金融合规",
-    "executability": "declared_only",
+    "executability": "executable",
     "tags": ["trade", "finance", "compliance"],
-    "input_schema": null
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "op": {"type": "string", "description": "操作名（review_contract / record_payment / review_lc / process_collection / complete_settlement / apply_tax_refund）"}
+      },
+      "required": ["op"]
+    }
   },
   {
     "id": "NT-MIND::trade::foreign_trade_full_cycle",

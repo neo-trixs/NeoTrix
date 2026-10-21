@@ -18,22 +18,22 @@
   "NT-MEMORY::trade::trade_product_spec": {
     "executability": "DeclaredOnly",
     "owner": "业务侧（贸易产品规格）",
-    "reason": "只有 get_product_knowledge_pack（知识包工厂），无顶层执行器 ⇒ 派发必返 None",
-    "unblocked_when": "给出产品规格的权威输入 schema + 一个顶层执行入口",
+    "reason": "执行器已补上并在 memory 层自注册（走跨进程薄端口读产品侧知识包）；但**编译期清单**（crates/nt-core-capability-tree/src/market.rs）仍记作 DeclaredOnly ⇒ 按编译期清单继续记账，等那处同步",
+    "unblocked_when": "编译期清单把这行改成 Executable（并补 input_schema）",
     "schema_source": null
   },
   "NT-MIND::trade::trade_production_logistics": {
     "executability": "DeclaredOnly",
     "owner": "业务侧（生产物流）",
-    "reason": "顶层执行器数为 0（只有 LogisticsEngine 方法），无单一入口",
-    "unblocked_when": "给出生产物流的权威输入 schema + 一个顶层执行入口",
+    "reason": "执行器已补上并在本层自注册（10 个 op，其中 4 个故意不接）；但**编译期清单**（crates/nt-core-capability-tree/src/market.rs）仍记作 DeclaredOnly ⇒ 按编译期清单继续记账，等那处同步",
+    "unblocked_when": "编译期清单把这行改成 Executable（并补 input_schema）",
     "schema_source": null
   },
   "NT-MIND::trade::trade_finance_compliance": {
     "executability": "DeclaredOnly",
     "owner": "业务侧（金融合规）",
-    "reason": "顶层执行器数为 0（只有 FinanceEngine 方法），无单一入口",
-    "unblocked_when": "给出金融合规的权威输入 schema + 一个顶层执行入口",
+    "reason": "执行器已补上并在本层自注册（6 个 op 跑真实引擎）；但**编译期清单**（crates/nt-core-capability-tree/src/market.rs）仍记作 DeclaredOnly ⇒ 按编译期清单继续记账，等那处同步",
+    "unblocked_when": "编译期清单把这行改成 Executable（并补 input_schema）",
     "schema_source": null
   },
   "NT-MIND::trade::foreign_trade_full_cycle": {

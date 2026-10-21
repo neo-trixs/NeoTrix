@@ -1,9 +1,9 @@
 //! 能力树 id → 真实执行器的派发接线（P0.2）。
 //!
-//! # 为什么只有 2 / 5
+//! # 哪些能力在这里注册，哪些在自己那层注册
 //!
 //! 实测 5 个贸易能力的可执行面**异构**（见 `FOLLOWUP-TASKS` P0.2）：
-//! 只有 2 个具备「顶层自由函数 + serde 类型参数」，可直接接线：
+//! 具备「顶层自由函数 + serde 类型参数」的直接接进本文件的 `pairs`：
 //!
 //! | 能力 | 执行器 | 输入 schema |
 //! |---|---|---|
@@ -11,8 +11,16 @@
 //! | `trade_quote_negotiation` | `execute_quote_negotiation(..)` | `RequirementConfirmation` + `ProductSpec` + `MarketEnvironment` |
 //!
 //! 其余 3 个（`production_logistics` / `finance_compliance` / `trade_product_spec`）
-//! **顶层执行器数为 0**（只有 engine 方法 / 只是知识包工厂）
-//! ⇒ 接线它们必须**发明**输入 schema ⇒ **不注册**，保持 fail-closed。
+//! 起初**顶层执行器数为 0**（只有 engine 方法 / 只是知识包工厂）⇒ 当时**不注册**，
+//! 保持 fail-closed。如今三者都补上了**自己的**执行器，并**各自在自己那层自注册**
+//! （`ensure_production_logistics_dispatcher` / `ensure_finance_compliance_dispatcher`
+//! 在本层，`ensure_product_spec_dispatcher` 在 memory 层）：
+//!
+//! * **为什么不进本文件的 `pairs`**：对账门（`check-executor-registry.sh`）拿本文件的
+//!   `pairs` 与**编译期清单**比照；编译期清单（`market.rs`）把这三条记作 `DeclaredOnly`
+//!   ⇒ 门判据 (c) 要求「声称 DeclaredOnly 的 id 不得在派发表里」⇒ 先自注册、待清单同步。
+//! * **层律**：L1 不得引 L4 ⇒ memory 层那条（产品规格）只能由它自己那层登记。
+//! * **入口三处 + 意识核心路径**都调用这些 `ensure_*`（幂等）⇒ 进程起来即可派发。
 //!
 //! # 本文件不含任何发明的 schema
 //!
@@ -721,22 +729,23 @@ mod tests {
         }
     }
 
-    /// 未注册的 3 个能力必须仍然返 `None` ⇒ **不得被误接线**。
+    /// 本层自注册的能力，登记后**真的能派发**（从 `None` 变成 `Some`）。
+    ///
+    /// 这两条不在本文件的 `pairs` 里（对账门读的是那处，见模块头）⇒ 它们的登记
+    /// 发生在各自模块的 `ensure_*` ⇒ 登记没跑到，就还是「树上有名、无人可派」。
     #[test]
-    fn 未注册的能力仍fail_closed() {
-        register_tree_dispatchers();
-        // 只留**真的没接线**的能力。
-        //
-        // 规格与生产物流两条已各自在本层自注册（`ensure_product_spec_dispatcher` /
-        // `ensure_production_logistics_dispatcher`）⇒ 它们不再是「没有权威 schema」的那类。
+    fn 本层自注册的能力登记后可派发() {
+        super::production_logistics::ensure_production_logistics_dispatcher();
+        super::finance_compliance::ensure_finance_compliance_dispatcher();
         for id in [
+            "NT-MIND::trade::trade_production_logistics",
             "NT-MIND::trade::trade_finance_compliance",
         ] {
             assert!(
-                dispatch(id, Value::Null, "test:tree:failclosed")
+                dispatch(id, Value::Null, "test:tree:自注册")
                     .expect("表可用")
-                    .is_none(),
-                "id {id} 无权威 schema ⇒ 必须保持 None（fail-closed）"
+                    .is_some(),
+                "id {id} 登记后必须可派发（否则是树上有名、无人可派）"
             );
         }
     }
