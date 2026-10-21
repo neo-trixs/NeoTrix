@@ -145,9 +145,12 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         domain: crate::node::Domain::Memory,
         category: "trade/product-spec",
         description: "贸易产品规格生成（L4 memory 侧）",
-        // 实测：只有 `get_product_knowledge_pack`（知识包工厂），**无执行器**
-        executability: Executability::DeclaredOnly,
-        // ⛔ 无执行器 ⇒ 无适配器 ⇒ 入参形状**无从取证** ⇒ 保持未声明。
+        // 2026-10-21 订正：执行器已就位（`dispatch_trade_product_spec`，
+        //   neotrix-core/src/l4_emotion/nt_memory/nt_trade_product_spec.rs:902，
+        //   自注册 + 5 处调用点）⇒ 可执行性改 `Executable`，与
+        //   config/market-manifest.json 的 `executable` 对齐。
+        executability: Executability::Executable,
+        // 入参 schema 仍**未声明**（JSON 侧同为 null ⇒ 一致）：
         //    填一个"看起来合理"的 schema 就是臆造（正是 planner 判据要治的病）。
         tags: &["trade", "product", "spec"],
         input_schema_json: None,
@@ -174,20 +177,32 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         domain: crate::node::Domain::Mind,
         category: "trade/logistics",
         description: "生产物流",
-        // 实测：顶层执行器数为 **0**（只有 engine 方法）⇒ 无单一入口
-        executability: Executability::DeclaredOnly,
+        // 2026-10-21 订正：执行器已就位（`ensure_production_logistics_dispatcher`，
+        //   neotrix-core/src/l1_action/nt_act/nt_act_trade/production_logistics.rs:1424，
+        //   内部 register_dispatcher；被 entry/nt_capabilities.rs、nt_crystal_serve.rs ×3、
+        //   consciousness_runtime.rs、tree_dispatch.rs 调用）⇒ 可执行性改 `Executable`，
+        //   与 config/market-manifest.json 的 `executable` 对齐。
+        executability: Executability::Executable,
         tags: &["trade", "logistics", "production"],
-        input_schema_json: None, // 同上：无执行器 ⇒ 无从取证
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"op":{"type":"string","description":"操作名（create_production_order / aql_plan / …）"}},"required":["op"]}"#,
+        ),
     },
     ManifestEntry {
         id: "NT-MIND::trade::trade_finance_compliance",
         domain: crate::node::Domain::Mind,
         category: "trade/finance",
         description: "金融合规",
-        // 实测：顶层执行器数为 **0**（只有 FinanceEngine 方法）
-        executability: Executability::DeclaredOnly,
+        // 2026-10-21 订正：执行器已就位（`ensure_finance_compliance_dispatcher`，
+        //   neotrix-core/src/l1_action/nt_act/nt_act_trade/finance_compliance.rs:943，
+        //   内部 register_dispatcher；被 entry/nt_capabilities.rs、nt_crystal_serve.rs ×3、
+        //   tree_dispatch.rs 调用）⇒ 可执行性改 `Executable`，
+        //   与 config/market-manifest.json 的 `executable` 对齐。
+        executability: Executability::Executable,
         tags: &["trade", "finance", "compliance"],
-        input_schema_json: None, // 同上：无执行器 ⇒ 无从取证
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"op":{"type":"string","description":"操作名（review_contract / record_payment / review_lc / process_collection / complete_settlement / apply_tax_refund）"}},"required":["op"]}"#,
+        ),
     },
     ManifestEntry {
         id: "NT-MIND::trade::foreign_trade_full_cycle",
