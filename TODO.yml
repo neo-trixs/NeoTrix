@@ -513,12 +513,12 @@ items:
     （例如 CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
 
 - id: neobot-realwindow-nightly-window
-  title: neobot 真窗 e2e：**跑法/调度/状态产出物都已验过**，缺一次真跑与「红了被门看见」
+  title: neobot 真窗 e2e：**门已存在（不是 pass 就判红）**，仍缺一次真跑与 CI 接线
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 三层都验过：① 跑法脚本（`nt_neobot_nightly.sh`：原子锁 ＋ PID 存活检查、无论成败留 report.md、失败写 status.json/status.md/TODO-ITEM.md）② 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest` 7/7）③ **产出物真跑了一次**：`--check-only` 真跑 ⇒ 生成 `~/.neobot-nightly/status.json`（outcome=check_only、rc=0、detail=只查状态）、`status.md`、`last-run.log`，日志里带前置条件读数（「屏幕未锁；构建进程 22 个」）⇒ 管线是活的，且**如实写「不是过也不是红」**。**仍缺**：① 一次**真跑**（抢前台 + 真鼠标 ⇒ 副作用，须显式指令；且此刻他窗有 22 个构建进程在跑，按纪律也不该跑）② 红了 ⇒ 退出码非 0 ＋ **被门看见**（目前只落在文件里，没有门消费 status.json）③ TODO-ITEM.md 草稿到 TODO.yml 的登记链路仍是人工。**完成定义**：① 真跑一次产出 report.md ② 一道门读 `status.json`：outcome≠pass ⇒ rc≠0（不许只在文件里写一行）③ 草稿自动登记链路。"
+  evidence: "2026-10-21 三层都验过：① 跑法脚本（原子锁 ＋ PID 存活检查、无论成败留 report.md、失败写 status.json/status.md/TODO-ITEM.md）② 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest` 7/7）③ **产出物真跑过一次**：`--check-only` 真跑 ⇒ 生成 `~/.neobot-nightly/status.json`（outcome=check_only，rc=0）、`status.md`、`last-run.log`，日志带前置条件读数（「屏幕未锁；构建进程 22 个」）⇒ 管线是活的，且**如实写「不是过也不是红」**。④ 2026-10-21 提交 4cbad08bd 落了**状态门** `plugins/scripts/ops/nt_nightly_status_gate.py`：读 status.json ⇒ 只有 outcome=pass 才算过（fail/skipped_*/unknown/**check_only** ⇒ rc=1；读不到/JSON 坏/无 outcome 字段 ⇒ rc=2 判据没生效）；`--selftest` 7/7；真机读数（刚跑过 check_only）⇒ 判 rc=1。**仍缺**：① **一次真跑**（抢前台 + 真鼠标 ⇒ 副作用，须显式指令；且此刻他窗有 22 个构建进程在跑，按纪律也不该跑）② **门没被消费**：`.github/workflows/ci.yml` 此刻是他窗在途文件 ⇒ 本窗没接 CI（接线片段：`- name: 夜间真窗 e2e 状态门` / `run: python3 plugins/scripts/ops/nt_nightly_status_gate.py --status-dir $HOME/.neobot-nightly`；**注意**：CI runner 上没有那份 status.json ⇒ 会 rc=2 ⇒ CI 里应写成「读不到就跳过而不是判红」，否则每夜必红）③ TODO-ITEM.md 草稿到 TODO.yml 的登记链路仍人工。**完成定义**：① 真跑一次产出 report.md ② 门被 CI/常驻门消费（读不到 ⇒ 跳过并说明，不判红）③ 草稿自动登记链路。"
 
 - id: neobot-tool-exec-isolation
   title: neobot 工具执行隔离：**路径牢笼 + 环境洗白已落地**（G1），命令面仍可碰宿主
