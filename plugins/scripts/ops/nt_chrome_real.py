@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """**像人一样用已打开的 Chrome**（正常账号 / 登录态 / 书签都在里面）。
 
-⛔ **为什么不再「每次新开一个浏览器」**（2026-10-21 用户指出）：
+**为什么不再「每次新开一个浏览器」**（2026-10-21 用户指出）：
 `nt_cdp_exec.py --launch` 默认用**临时 profile** ⇒ **每次都要用户重新扫码登录**
 ⇒ 纯属自找麻烦（浏览器的登录态**早就存好了**）。
 ⇒ 本脚本**只驱动用户已经开着的那个 Chrome**（AppleScript + 真窗截图），
@@ -25,7 +25,7 @@
     python3 plugins/scripts/ops/nt_chrome_real.py --selftest
         # 纯逻辑自检（不需要浏览器）
 
-⛔ **纪律**：
+**纪律**：
 - 只动**任务相关**的窗口/标签；收工**把自己开的标签关掉**（像人一样收拾）。
 - 「像人」≠「绕过风控」：只用**页面自己开的口**（正常滚动 / 正常点击 / 正常网络请求）。
 """
@@ -76,7 +76,7 @@ def osa(script: str) -> str:
 def list_tabs() -> List[Dict[str, Any]]:
     """所有 Chrome 窗口的标签（标题 + URL）—— 像人看标签栏。
 
-    ⛔ AppleScript 的 `every tab of every window` 返回的是**扁平**列表
+    AppleScript 的 `every tab of every window` 返回的是**扁平**列表
     （title, url, title, url, …），窗口归属要靠「每个窗口的标签数」还原。
     """
     raw = osa(
@@ -108,7 +108,7 @@ def list_tabs() -> List[Dict[str, Any]]:
 def _parse_osa(raw: str) -> Any:
     """解析 AppleScript 的列表字面量。
 
-    ⛔ 实测两种形态：
+    实测两种形态：
     - **扁平**（`every tab of every window`）⇒ `"a", "b", "c", "d"`（**无花括号**）；
     - **嵌套**（`every window`）⇒ `{"a", "b"}, {"c", "d"}`。
     ⇒ 两种都要吃；元素里的逗号按「引号内不算分隔」处理。
@@ -256,7 +256,7 @@ def shot(win_id: int, out_path: str) -> str:
 
 def _selftest() -> int:
     """纯逻辑自检（不需要浏览器）：解析器 + 判据。"""
-    # ⛔ AppleScript 的 `every tab of every window` 是**扁平**列表：
+    # AppleScript 的 `every tab of every window` 是**扁平**列表：
     #    {title1, url1, title2, url2, …}（窗口归属靠「每窗口标签数」还原）。
     cases = [
         ('"a", "b", "c", "d"', 4),

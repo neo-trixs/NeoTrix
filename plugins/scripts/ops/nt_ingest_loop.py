@@ -24,7 +24,7 @@
     | 摘要摄入   | `nt_video_digest.py`      | 文件 size+mtime_ns（或 sha256 前 8 位）| `~/.neotrix/video_digest_seen.json`|
     | 精华摄入   | `nt-train-export --essence` | 内容派生 id（title+mechanism 哈希）  | 晶体 cocoons 内部                 |
 
-    ⚠️ **时间戳只出现在「调度」里，不出现在「幂等」里**：
+    **时间戳只出现在「调度」里，不出现在「幂等」里**：
     退避需要墙钟（下次何时可重试），但它决定的是**何时再问一次**，
     不是**要不要摄入** ⇒ 「这段内容摄入过没有」一律问内容指纹。
 
@@ -55,9 +55,9 @@
     # 自检（合成夹具；死/活两态都必须判对）
     python3 plugins/scripts/ops/nt_ingest_loop.py --selftest
 
-⛔ 本脚本**不碰**摄入队列、不碰各段的 seen 文件 ⇒ 幂等责任在既有脚本里，
+本脚本**不碰**摄入队列、不碰各段的 seen 文件 ⇒ 幂等责任在既有脚本里，
    调度面只负责「调谁、何时调、失败了怎么办」。
-⛔ **不新增 `[[bin]]`**（ADR-RUST-PYTHON-SEAM §3.2）⇒ 能力脚本走 Python stdlib。
+**不新增 `[[bin]]`**（ADR-RUST-PYTHON-SEAM §3.2）⇒ 能力脚本走 Python stdlib。
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ def fresh_state() -> Dict[str, Any]:
 def load_state(path: Path) -> Dict[str, Any]:
     """读状态文件。坏文件 ⇒ 空状态 **并在 stderr 告警**（不静默吞）。
 
-    ⚠️ 坏状态文件 ⇒ 退避记录全丢 ⇒ 失败的源会被立刻重试一次。
+    坏状态文件 ⇒ 退避记录全丢 ⇒ 失败的源会被立刻重试一次。
     这不掩盖失败（第一次重试照样失败、照样记新的退避），但会多打一次源 ⇒ 告警。
     """
     if not path.exists():
@@ -294,7 +294,7 @@ def compute_backoff(consecutive_failures: int, base: float, factor: float, max_d
     """指数退避：base × factor^(n-1)，封顶 max_delay。
 
     n = 1 ⇒ base；n = 2 ⇒ base×factor；… ⇒ 封顶。
-    ⛔ **必须有上限**（否则连续失败会把重试推到天荒地老 ⇒ 等于静默停摆）。
+    **必须有上限**（否则连续失败会把重试推到天荒地老 ⇒ 等于静默停摆）。
     """
     if consecutive_failures <= 0:
         return 0.0
@@ -305,7 +305,7 @@ def compute_backoff(consecutive_failures: int, base: float, factor: float, max_d
 def stage_is_in_backoff(prev: Dict[str, Any], now: float) -> bool:
     """**退避闸门**：该段此刻是否处于退避期（该跑 ⇒ False）。
 
-    ⚠️ 这是"失败不被掩盖"的核心：退避**只**跳过执行，
+    这是"失败不被掩盖"的核心：退避**只**跳过执行，
     绝不把 `status` 改回健康（那才是掩盖）。
     """
     nxt = prev.get("next_retry_epoch")

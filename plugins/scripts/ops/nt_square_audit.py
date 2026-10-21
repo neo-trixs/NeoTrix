@@ -23,7 +23,7 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
     `kind=recipe` 条目（甚至 id 完全是编的），门就会报 `derived=1` 并 PASS
     （实测 exit 0）——「derived 计数」当时是**不可证伪**的。现在必须拿得出
     一份纯、可执行的 recipe 清单当凭据。
-    ⚠️ v2 修订：清单的 `provides`（**实例端口**）**不再**要求与格的 `provides`
+    v2 修订：清单的 `provides`（**实例端口**）**不再**要求与格的 `provides`
     （**契约端口**）逐字相同（那正是两套命名空间混用的病根）；两者的桥是
     清单的 `implements: {contract, slice}`（见下方 schema v2 一节）。
 4c. **legacy 可执行项必须被切片认领**（2026-10-21 补强 ⇒ 关掉已知缺口）：
@@ -1429,7 +1429,7 @@ def _write_fixture(
 
 # 合成「落格凭据」：一份纯 recipe 清单 + 它的 selftest 夹具。
 #
-# ⛔ **两套命名空间**（ADR §4.8 裁决一）：
+# **两套命名空间**（ADR §4.8 裁决一）：
 #   - 清单 `provides` = **实例端口**（运行期按动词集合派生）⇒ 这里写
 #     `guard.length.v1`，**故意不等于**契约端口 `perception.guard.v1`；
 #   - 契约端口 + 切片 id 由清单的 `implements` 引用（ADR §6.1）。

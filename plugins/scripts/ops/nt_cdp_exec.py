@@ -274,7 +274,7 @@ def network_event_line(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
     只认 `Network.requestWillBeSent` / `Network.responseReceived` 两类：
     前者给「app 请求了什么 URL」，后者给「服务端回了什么（状态码/类型/大小）」。
-    ⛔ **只观察，不合成**：这里没有任何签名/风控相关逻辑。
+    **只观察，不合成**：这里没有任何签名/风控相关逻辑。
     """
     method = event.get("method")
     params = event.get("params")
@@ -321,12 +321,12 @@ def capture_network(
     返回里有没有 `has_more`/`max_cursor`，正是判定「还能不能再翻页」的**机制证据**
     ⇒ 必须看 Network 事件（+ 可选抓响应体）。
 
-    ⚠️ `script`：在同一连接里**顺手**执行一段 JS（不另开连接）。
+    `script`：在同一连接里**顺手**执行一段 JS（不另开连接）。
        理由：**Chrome 的一个 page target 同时只允许一个 DevTools 客户端**
        ⇒ 监听期间若另开连接去驱动页面，会把监听连接**顶掉**（实测：连断）。
        ⇒ 「边监听边滚动」必须**同连接**完成。
 
-    ⚠️ `body_pattern`：非空时，对匹配的响应额外调 `Network.getResponseBody`
+    `body_pattern`：非空时，对匹配的响应额外调 `Network.getResponseBody`
        ⇒ 拿到 **app 自己收到的响应体**（不重发请求、不合成签名 ⇒ 只观察）。
     """
     target = pick_page(list_targets(port))
@@ -338,7 +338,7 @@ def capture_network(
     try:
         client.send_text(json.dumps({"id": 1, "method": "Network.enable", "params": {}}))
         if script:
-            # ⛔ 不 awaitPromise：脚本若是异步的（导航/滚动），等它返回会毁掉监听窗口
+            # 不 awaitPromise：脚本若是异步的（导航/滚动），等它返回会毁掉监听窗口
             client.send_text(json.dumps({
                 "id": 2, "method": "Runtime.evaluate",
                 "params": {"expression": script, "returnByValue": True, "awaitPromise": False},
@@ -450,7 +450,7 @@ def launch_chrome(
     |---|---|---|
     | **默认：持久 profile**（`~/.neotrix/chrome-profile`） | **agent 自己的浏览器**（可 `--headless` 无 UI）⇒ 自己取 URL 信息、自由穿梭各站点 | **持久存在** ⇒ 登录**只需一次**（且只在需要时） |
     | `--profile <真实 profile>` | 复用**用户**浏览器里那份（带书签/账号） | 在 |
-    | `--allow-temp-profile` | 一次性临时实例 | ⛔ 无（**每次都要重新扫码**） |
+    | `--allow-temp-profile` | 一次性临时实例 | 无（**每次都要重新扫码**） |
 
     ⇒ 默认**不再**用「每次新建的临时 profile」：那既没有书签也没有登录态，
     等于每次都去索要用户的登录（用户已明确纠正过两次）。
@@ -468,7 +468,7 @@ def launch_chrome(
         "--no-default-browser-check",
     ]
     if headless:
-        # ⛔ Chrome 新版要 `--headless=new` 才保留 CDP 能力（旧 headless 无 CDP）。
+        # Chrome 新版要 `--headless=new` 才保留 CDP 能力（旧 headless 无 CDP）。
         cmd.append("--headless=new")
     if url:
         cmd.append(url)
@@ -695,7 +695,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not args.url:
                 print("[nt-cdp-exec] --launch 需要 --url", file=sys.stderr)
                 return 3
-            # ⛔ **默认不再起临时 profile 的浏览器**（2026-10-21 用户指出）：
+            # **默认不再起临时 profile 的浏览器**（2026-10-21 用户指出）：
             #    临时 profile ⇒ **没有书签、没有登录态** ⇒ 每次都要用户重新扫码，
             #    而用户浏览器里的登录态**早就存好了** ⇒ 这是自找麻烦。
             #    ⇒ 默认要求 `--profile <真实 profile>`（复用登录态）或先 `--attach`；

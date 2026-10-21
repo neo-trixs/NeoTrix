@@ -162,7 +162,7 @@ R8_FILES: Tuple[Tuple[str, str], ...] = (
 #: R1/R2 的「阻塞结论」触发词 —— **逐字取自反射自身的机制化方案**：
 #: EVOLUTION-ROADMAP §3 R1 行「一个 lint 扫「未取到/拿不到/无法获取」段落是否带分层表」
 #: ＋ LESSONS §9 R2 行「文档里出现「做不到」时同段必有分层表」。
-#: ⛔ 不用「未解决/不可用」等宽词：那类词在「许可不可用」「方案不可用」里
+#: 不用「未解决/不可用」等宽词：那类词在「许可不可用」「方案不可用」里
 #: 是**中性描述**，不是「我做不到」⇒ 会造成假红。
 R1_TRIGGER = re.compile(r"未取到|拿不到|取不到|无法获取|做不到")
 
@@ -244,12 +244,12 @@ R7_DERIVATION_MARK = re.compile(
 R5_CLEAN_MARK = re.compile(r"干净检出|worktree\s+add|隔离\s*target|独立\s*target|复算")
 R5_MAIN_MARK = re.compile(r"主工作树|主树")
 #: 「自称权威」= 明确把某个数字**称为**权威。
-#: ⛔ 窄化：只认「权威数字/权威口径/为权威/是权威」这类**宣称**，
+#: 窄化：只认「权威数字/权威口径/为权威/是权威」这类**宣称**，
 #:    **不**认「较 P0 基线 +17」这种**对照基线**（实测：宽口径会把一份
 #:    诚实标注为「主工作树」的交接件误判成红）。
 R5_AUTHORITY_MARK = re.compile(r"权威(数字|口径|值|：|:)|为权威|是权威|本窗.{0,4}权威")
 #: 全量测试数：三位数以上 + `passed`（两位数的是定向跑，不受他窗 WIP 影响 ⇒ 不判）。
-#: ⛔ 必须能吃**千分位**写法：本仓的大测试数一律写成 `14,386 passed`，
+#: 必须能吃**千分位**写法：本仓的大测试数一律写成 `14,386 passed`，
 #:    漏掉它 = 判据在自己的主场景下静默失效（首版实测漏判 1 份交接件）。
 R5_NUMBER = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{3,})\s*passed")
 #: 共享树 crate 的测试命令（他窗 WIP 会污染的只有这几个 crate）。
@@ -649,7 +649,7 @@ def _run_selftest(script: Path, timeout: int = 300) -> int:
 def _ops_copy(dest: Path) -> Path:
     """把 ops 目录整份拷到临时目录（脚本之间有同族 import ⇒ 必须整份拷）。
 
-    ⛔ 变异探针**只在临时副本**上做：仓规「变异探针不得在工作树里停留」
+    变异探针**只在临时副本**上做：仓规「变异探针不得在工作树里停留」
     （他窗随时可能提交 ⇒ 探针会被提交进主干）。
     """
     shutil.copytree(OPS_DIR, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -809,7 +809,7 @@ def _clean_tree(root: Path, tmp: Path) -> Optional[Path]:
 
 
 def check_r6(root: Path) -> Result:
-    """R6 判据（机器）：注释里不得有装饰符号（⛔ ⚠ ✅ …）。
+    """R6 判据（机器）：注释里不得有装饰符号（…）。
 
     复用既有扫描器 `nt_decor_noise.py --scan`（**不重造**：他窗已落地，
     且它按语言精确定位注释区、字符串字面量不误判）。
@@ -1169,7 +1169,7 @@ def _selftest() -> int:
     try:
         # 判据用的是**登记清单**（R3_TARGETS），夹具里放的是 fixture_capability
         # ⇒ 自检里临时把登记换成夹具符号。
-        # ⛔ 必须改**本模块的 globals**（脚本以 `__main__` 运行时，
+        # 必须改**本模块的 globals**（脚本以 `__main__` 运行时，
         #    `import nt_reflex_gate` 会拿到**第二份副本** ⇒ 改了不生效，
         #    自检会「假红」——这正是 LESSONS L9「照抄屏幕」的同类坑）。
         old_targets = globals()["R3_TARGETS"]

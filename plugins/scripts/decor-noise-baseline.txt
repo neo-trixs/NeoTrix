@@ -11,8 +11,6 @@ crates/nt-core-capability-tree/src/evolution.rs	4	待清理
 crates/nt-core-capability-tree/src/market.rs	28	待清理
 crates/nt-core-capability-tree/src/node.rs	8	待清理
 crates/nt-core-capability-tree/src/nt_hub.rs	1	待清理
-crates/nt-core-capability-tree/src/nt_rollback.rs	6	待清理
-crates/nt-core-capability-tree/src/nt_synth.rs	6	待清理
 crates/nt-core-capability-tree/src/nt_term.rs	1	待清理
 crates/nt-core-capability-tree/src/nt_verdict.rs	1	待清理
 crates/nt-core-capability-tree/src/planner.rs	4	待清理
@@ -20,7 +18,6 @@ crates/nt-core-capability-tree/src/spine.rs	10	待清理
 crates/nt-core-capability-tree/tests/spine_planner_e2e.rs	5	待清理
 crates/nt-jailbreak-detect/tests/heldout_eval.rs	1	待清理
 crates/nt-neocode-rules/src/nt_neocode_markdown.rs	1	待清理
-neotrix-core/src/bin/nt_crystal_serve.rs	1	待清理
 neotrix-core/src/bin/nt_neocode.rs	28	待清理
 neotrix-core/src/l0_substrate/nt_elf_layout_tests.rs	40	待清理
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs	1	待清理

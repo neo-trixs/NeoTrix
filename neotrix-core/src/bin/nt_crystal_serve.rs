@@ -201,7 +201,7 @@ struct PluginReload {
 /// 换上之后**体检**：新执行器**自报不健康** ⇒ 立刻换回上一版 ⇒ 响应里的
 /// `auto_rolled_back` 如实列出被换回的 id。
 ///
-/// ⚠️ **入栈与体检都在枢纽内部完成**（`reload_plugin_entries_keeping`）：
+/// **入栈与体检都在枢纽内部完成**（`reload_plugin_entries_keeping`）：
 /// 顺序不变量是「**旧版本先入回滚栈，再体检**」——体检时才知道「上一版」是谁。
 /// 两步若分居两处 ⇒ 顺序迟早会错（一错就变成「自动回滚换回了更老的版本」
 /// 或「无版本可退」）。⇒ 本函数**不再**重复入栈。
@@ -520,7 +520,7 @@ impl CrystalState {
 ///
 /// # 为什么是独立函数（而不是塞进某个端点）
 ///
-/// 巡检是**周期**动作：⛔ **绝不在请求路径上同步跑**
+/// 巡检是**周期**动作：**绝不在请求路径上同步跑**
 /// （一轮 = 每个候选一次 `health()`；对插件执行器 = 一次文件系统 `metadata`
 /// ⇒ 阻塞 IO ⇒ 会拖慢正在服务的请求）。
 ///
@@ -553,7 +553,7 @@ fn run_rollback_sweep(
             .take(64)
             .collect();
     }
-    // 日志：换回的、「不健康却没换回」的、「已消失因而未复活」的都要留痕（⛔ 不静默）。
+    // 日志：换回的、「不健康却没换回」的、「已消失因而未复活」的都要留痕（不静默）。
     for v in &report.verdicts {
         match (&v.health, v.swapped_back) {
             (_, true) => eprintln!(
@@ -579,7 +579,7 @@ fn run_rollback_sweep(
 ///
 /// # 机制选择（为什么是 tokio 定时器 + 独立任务）
 ///
-/// - ⛔ **不在请求路径上**：巡检有自己的任务，请求处理器一行都不碰它；
+/// - **不在请求路径上**：巡检有自己的任务，请求处理器一行都不碰它；
 /// - 每轮用 `spawn_blocking` 执行（`health()` 对插件执行器 = 一次文件系统
 ///   `metadata` ⇒ 阻塞 IO ⇒ 不能占住 async worker）；
 /// - `MissedTickBehavior::Delay` ⇒ 机器卡顿时**不**堆积补偿轮次
@@ -2802,7 +2802,7 @@ fn real_main() -> Result<(), String> {
         .build()
         .map_err(|e| format!("runtime: {e}"))?;
     runtime.block_on(async move {
-        // 后台回滚巡检（ADR §6.3）：⛔ **不在请求路径上**。
+        // 后台回滚巡检（ADR §6.3）：**不在请求路径上**。
         spawn_rollback_sweeper(Arc::clone(&state), sweep_interval_secs);
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
         let listener = tokio::net::TcpListener::bind(addr)
@@ -3602,7 +3602,7 @@ mod tests {
             .map(|d| d.description);
         assert_eq!(live.as_deref(), Some("v1"), "⛔ 换回后活着的必须是旧版");
 
-        // 如实计数（⛔ 不静默）：轮数 / 换回数 / 最近一轮明细。
+        // 如实计数（不静默）：轮数 / 换回数 / 最近一轮明细。
         let view = state.sweep_view();
         assert_eq!(view["sweeps"].as_u64(), Some(2), "{view}");
         assert_eq!(view["rolled_back"].as_u64(), Some(1), "{view}");
