@@ -18,7 +18,7 @@
 `neobot-check-ipc-keys.mjs` 的**核心判据**（Tauri 载荷键 = lowerCamel，无 snake_case
 回退）—— 那类缺陷造成过 P0「消息从不落库且静默」（见该文件头注释与 git 历史）。
 
-⛔ 本工具**不**做的事（如实声明边界）：
+本工具**不**做的事（如实声明边界）：
   · 不做运行时往返 —— 真判据仍需真 app 跑一次（门 `nt_neobot_realprobe.py`）；
   · 不解析完整 JS/Rust 语法 —— 正则 + 括号配平；**抓不到的会明说**（unparsed 计数），
     绝不「静默跳过」（静默跳过 = 报 PASS 却结构上不可能失败）。
@@ -85,6 +85,10 @@ ID_RE = re.compile(r"\bid\s*=\s*\"([^\"]*)\"")
 ATTR_RE = re.compile(r"\b([a-zA-Z-]+)\s*=\s*(\"([^\"]*)\"|'([^']*)')")
 HANDLER_RE = re.compile(r"generate_handler!\s*\[([\s\S]*?)\]")
 CMD_RE = re.compile(r"#\[tauri::command\]\s*(?:#\[[^\]]*\]\s*)*fn\s+([a-z_][a-z0-9_]*)\s*\(")
+# 出参面（J11/J12，2026-10-21 路线 2.1）：本文件内的 fn 定义、`json!` 宏、调用点。
+FN_RE = re.compile(r"\bfn\s+([a-z_][a-z0-9_]*)\s*(?:<[^>]*>)?\s*\(")
+JSON_MACRO_RE = re.compile(r"(?:serde_json::)?json!\s*\(")
+CALL_RE = re.compile(r"\b([a-z_][a-z0-9_]*)\s*\(")
 
 
 def _space_pad(m: re.Match) -> str:
@@ -107,7 +111,7 @@ SCRIPT_RE = re.compile(r"<(script|style)[^>]*>([\s\S]*?)</\1>")
 def code_view(text: str) -> str:
     """把 JS 注释变等长空白（保留字符串字面量；`//`、`/*` 出现在**字符串里**不再误吞）。
 
-    ⛔ 2026-10-19 实测教训：对整段 JS 朴素跑 `//[^\\n]*` / `/\\*[\\s\\S]*?\\*/`，
+    2026-10-19 实测教训：对整段 JS 朴素跑 `//[^\\n]*` / `/\\*[\\s\\S]*?\\*/`，
     字符串里的 `data_dir/plugins/*.json`、`https://…` 会被当注释起头，吞掉其后一大片
     ⇒ `wire("sb-close")` 等调用从扫描里消失、J8 假报「无任何 JS 引用」。
     这里做字符串感知扫描：`"` `'` `` ` `` 内不认注释（模板插值 `${}` 内的代码会整体
@@ -152,7 +156,7 @@ def code_view(text: str) -> str:
 def split_views(concat: str):
     """返回 (html_view, js_view)。
 
-    ⛔ 注释剥离**只允许作用于 script/style 区域内部**（2026-10-19 实测教训）：
+    注释剥离**只允许作用于 script/style 区域内部**（2026-10-19 实测教训）：
     HTML 文本里出现的 `data_dir/plugins/*.json`（含 `/*`）若参与全局块注释掩码，
     会把**到下一个 `*/` 为止的一大片**（含整个 script 区）误吞成空白。
     区域内部再用 code_view（字符串感知）剥离注释。
@@ -227,7 +231,7 @@ def object_keys(obj_text: str):
 
     成员态状态机（expect_member）—— 只把「成员起始处」的标识符当键：
       `{ kind, name: x }`  shorthand `kind` ✓ / `name:` ✓；
-      `{ pinned: !wasPinned }` 值位置的 `wasPinned` ⛔ 不当键（2026-10-19 假阳性教训）；
+      `{ pinned: !wasPinned }` 值位置的 `wasPinned` 不当键（2026-10-19 假阳性教训）；
       `{...rest}` → has_spread；`{[k]: v}` → has_computed（键集不完整，调用方须跳过 missing 判定）；
       `{ "a-b": 1 }` 引号键与 `{ foo() {} }` 方法简写 ✓。
     """
@@ -323,7 +327,7 @@ def object_keys(obj_text: str):
 # ─────────────────────────── 解析 ───────────────────────────
 
 def parse_parts(root: str):
-    """解析 parts —— ⭐ 必须先按 build-prototype.sh 同款**拼接**再解析。
+    """解析 parts —— 必须先按 build-prototype.sh 同款**拼接**再解析。
 
     实测（2026-10-19 首跑）：`<script>` 开口不在 06–11 各自文件里（06–11 是裸 JS，
     开口/收口由**拼接后**的 index.html 给出）⇒ 逐文件解析时 js_view 全空、
@@ -494,6 +498,248 @@ def parse_parts(root: str):
     }
 
 
+def balanced_rust(text: str, start: int, open_ch: str, close_ch: str):
+    """Rust 版括号配平：**认识生命周期**（`'_` 不是字符串）。
+
+    `balanced` 把 `'` 当字符串开头 ⇒ `tauri::State<'_, ScreenRecorder>` 的引号永不闭合
+    ⇒ 整个签名解析失败（`panel_view` 的形参/返回类型因此一直是空的）。
+    Rust 里 `'` 有三种用法：字符字面量 `'x'`、生命周期 `'_`、字符串（本文件用 `"`）。
+    这里按「后面紧跟闭合引号」判字符字面量，否则当生命周期跳过。
+    """
+    depth = 0
+    i = start
+    quote = None
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch == '"':
+            quote = '"'
+            i += 1
+            continue
+        if ch == "'":
+            j = i + 1
+            if j < n and text[j] == "\\":
+                k = j + 1
+                while k < n and text[k] != "'":
+                    k += 1
+                if k < n:
+                    i = k + 1
+                    continue
+            elif j + 1 < n and text[j + 1] == "'":
+                i = j + 2
+                continue
+            i += 1  # 生命周期：跳过这个引号
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1], i
+        i += 1
+    return None, start
+
+
+def split_params(inner: str):
+    """切分 Rust 形参列表（顶层逗号切分；字符串/字符/嵌套括号不切）。"""
+    params, cur, depth, quote = [], [], 0, None
+    for ch in inner:
+        if quote:
+            cur.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch == '"':
+            quote = '"'
+            cur.append(ch)
+            continue
+        if ch == "'":
+            j = len(cur)
+            rest = inner[j:]
+            m = re.match(r"'(?:\\.|[^\\'])'", rest)
+            if m:
+                cur.append(m.group(0))
+                continue
+            cur.append(ch)  # 生命周期
+            continue
+        if ch in "<([":
+            depth += 1
+            cur.append(ch)
+        elif ch in ">)]":
+            depth -= 1
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            params.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    if "".join(cur).strip():
+        params.append("".join(cur))
+    return params
+
+
+def split_top_level(text: str, sep: str):
+    """按 `sep` 切分，**顶层**才算分隔（`<>`/`()`/`[]` 内与字符串内不算）。"""
+    parts, cur, depth, quote = [], [], 0, None
+    for ch in text:
+        if quote:
+            cur.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in "\"'`":
+            quote = ch
+            cur.append(ch)
+            continue
+        if ch in "<([{":
+            depth += 1
+        elif ch in ">)]}":
+            depth -= 1
+        if ch == sep and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+            continue
+        cur.append(ch)
+    parts.append("".join(cur))
+    return parts
+
+
+def parse_return_type(ret: str):
+    """返回类型 → {success, error}。`Result<A, B>` ⇒ error=B；非 Result ⇒ error=None。"""
+    ret = re.sub(r"\s+", " ", (ret or "").strip())
+    if ret.startswith("->"):
+        ret = ret[2:].strip()
+    if " where " in ret:
+        ret = ret.split(" where ")[0].strip()
+    m = re.match(r"^Result\s*<", ret)
+    if not m:
+        return {"success": ret, "error": None}
+    open_at = ret.index("<", m.start())
+    inner, _ = balanced(ret, open_at, "<", ">")
+    if not inner:
+        return {"success": ret, "error": None}
+    parts = split_top_level(inner[1:-1], ",")
+    success = parts[0].strip() if parts else ""
+    error = parts[1].strip() if len(parts) > 1 else None
+    return {"success": success, "error": error}
+
+
+def parse_fns(text: str):
+    """本文件内所有 `fn` 定义 → {name: [(函数体, 返回类型串)]}（同名多定义全收）。"""
+    out = {}
+    for m in FN_RE.finditer(text):
+        name = m.group(1)
+        p = text.find("(", m.end() - 1)
+        sig, _ = balanced_rust(text, p, "(", ")")
+        if not sig:
+            continue
+        after = p + len(sig)
+        brace = text.find("{", after)
+        if brace == -1:
+            continue
+        body, _ = balanced_rust(text, brace, "{", "}")
+        if body is None:
+            continue
+        out.setdefault(name, []).append((body[1:-1], text[after:brace].strip()))
+    return out
+
+
+def rust_no_strings(text: str) -> str:
+    """Rust 字符串字面量内容 → 等长空白（保留引号与行数）。
+
+    只为「函数调用扫描」服务：字符串里出现的 `foo(` 不是调用。
+    注释已由 `rust_code_view` 负责掩码。
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    break
+                j += 1
+            for k in range(i + 1, min(j, n)):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = j + 1
+            continue
+        i += 1
+    return "".join(out)
+
+
+def json_macro_spans(body: str):
+    """body 内所有 `json!(...)` 宏调用的区间 [(起, 止)]（止 = 右括号位置）。"""
+    spans = []
+    for m in JSON_MACRO_RE.finditer(body):
+        blk, end = balanced(body, m.end() - 1, "(", ")")
+        if blk:
+            spans.append((m.end() - 1, end))
+    return spans
+
+
+def json_keys_of(body: str):
+    """**非嵌套** `json!({...})` 对象字面量的顶层键并集。
+
+    嵌套的 `json!`（数组元素/对象值里的）不是「出参顶层键」——
+    例 `json!({"convos": [json!({"id": 1})]})` 的出参顶层键只有 `convos`。
+    """
+    spans = json_macro_spans(body)
+    keys = set()
+    for (s, e) in spans:
+        nested = any(s2 < s and e <= e2 for (s2, e2) in spans if (s2, e2) != (s, e))
+        if nested:
+            continue
+        inner = body[s + 1:e].strip()
+        if not inner.startswith("{"):
+            continue
+        obj, _ = balanced(inner, 0, "{", "}")
+        if not obj:
+            continue
+        k, _sp, _cp = object_keys(obj)
+        keys.update(k)
+    return keys
+
+
+def output_keys_for(name: str, fns: dict, depth: int = 2):
+    """命令的出参顶层键集 = 命令体 + 其（≤depth 层）同文件 helper 体内
+    **非嵌套** `json!` 对象字面量的顶层键并集。
+
+    口径如实声明（写进契约 `outputs_about`）：这是**静态派生的超集**——
+    「局部构造对象」的键也会在内（例如分页列表里每行的键）。
+    静态派不出（`serde_json::to_value(&struct)` 等）⇒ 空集 ⇒ 契约记 `null`（未声明）。
+    """
+    keys = set()
+    seen = {name}
+
+    def walk(fname, d):
+        nonlocal keys
+        for (body, _ret) in fns.get(fname, []):
+            keys |= json_keys_of(body)
+            if d <= 0:
+                continue
+            for m in CALL_RE.finditer(rust_no_strings(body)):
+                cn = m.group(1)
+                if cn in fns and cn not in seen:
+                    seen.add(cn)
+                    walk(cn, d - 1)
+
+    walk(name, depth)
+    return sorted(keys)
+
+
 def parse_rust(root: str):
     path = os.path.join(root, MAIN_RS)
     text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
@@ -502,33 +748,10 @@ def parse_rust(root: str):
     commands = {}
     for cm in CMD_RE.finditer(text):
         name = cm.group(1)
-        sig, _ = balanced(text, cm.end() - 1, "(", ")")
+        sig, _ = balanced_rust(text, cm.end() - 1, "(", ")")
         params = []
         if sig:
-            inner = sig[1:-1]
-            depth, cur, quote = 0, [], None
-            for ch in inner:
-                if quote:
-                    cur.append(ch)
-                    if ch == quote:
-                        quote = None
-                    continue
-                if ch in "\"'":
-                    quote = ch
-                    cur.append(ch)
-                elif ch in "<([":
-                    depth += 1
-                    cur.append(ch)
-                elif ch in ">)]":
-                    depth -= 1
-                    cur.append(ch)
-                elif ch == "," and depth == 0:
-                    params.append("".join(cur))
-                    cur = []
-                else:
-                    cur.append(ch)
-            if "".join(cur).strip():
-                params.append("".join(cur))
+            params = split_params(sig[1:-1])
         parsed_params = []
         for p in params:
             pm = re.match(r"\s*(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([\s\S]+)$", p.strip())
@@ -539,7 +762,24 @@ def parse_rust(root: str):
                 continue  # Tauri 注入，不经载荷
             parsed_params.append({"param": pname, "type": ptype, "expect": to_lower_camel(pname)})
         commands[name] = parsed_params
-    return {"handlers": handlers, "commands": commands}
+    # ── 出参面（2026-10-21 路线 2.1）：返回类型 + 错误形状 + 出参顶层键集 ──
+    fns = parse_fns(text)
+    returns, out_keys = {}, {}
+    for cm in CMD_RE.finditer(text):
+        name = cm.group(1)
+        sig, _ = balanced_rust(text, cm.end() - 1, "(", ")")
+        if not sig:
+            continue
+        after = cm.end() - 1 + len(sig)
+        brace = text.find("{", after)
+        if brace == -1:
+            continue
+        returns[name] = parse_return_type(text[after:brace])
+        out_keys[name] = output_keys_for(name, fns)
+    return {
+        "handlers": handlers, "commands": commands,
+        "returns": returns, "output_keys": out_keys,
+    }
 
 
 # ─────────────── OpenUI 白名单漂移（J10：serde 真源 ↔ 桌面渲染器）───────────────
@@ -755,6 +995,17 @@ def judge(parsed, rust):
             add("command_not_registered", True,
                 f"`#[tauri::command] fn {name}` 未列入 generate_handler! ⇒ 前端 invoke 必死于「command not found」。"
                 f" 修法：把 {name} 加进 desktop-ui/src/main.rs 的 generate_handler![...]", MAIN_RS, 0)
+    # J11：错误形状统一（2026-10-21 路线 2.1）
+    #   桌面 IPC 的错误形状统一是 `Err(String)`：前端只需 `catch (e) => 提示(e)`。
+    #   改一条命令的错误类型（如 `Result<_, i32>`）⇒ 形状不再统一 ⇒ 判红。
+    for name in sorted(rust.get("returns", {})):
+        err = rust["returns"][name].get("error")
+        if err and err != "String":
+            add("ipc_error_shape_not_unified", True,
+                f"命令 `{name}` 的错误类型是 `{err}`，不是统一的 `String` ⇒ 前端的"
+                f" `catch (e) => 提示(e)` 拿到的不是字符串（会渲染成 [object Object]）。"
+                f" 修法：统一成 `Result<_, String>`，错误用 `.map_err(|e| e.to_string())` 转字符串。",
+                MAIN_RS, 0)
     # J1/J2：JS invoke 侧
     for inv in parsed["invokes"]:
         cmd, where = inv["cmd"], f"{inv['part']}:{inv['line']}"
@@ -835,17 +1086,44 @@ def judge(parsed, rust):
 
 # ─────────────────────────── 组装 ───────────────────────────
 
+def build_outputs(rust):
+    """出参契约段：每条命令的 {keys, error, success}。
+
+    · `keys`   —— 出参顶层键集（**静态派生**：`json!` 对象字面量的顶层键并集，
+                   含命令体与 ≤2 层同文件 helper 体；派不出 ⇒ `null` = 未声明）。
+    · `error`  —— 错误形状（统一 `String`；非 Result ⇒ `null`）。
+    · `success`—— 成功出参类型。
+    """
+    out = {}
+    for name in sorted(rust.get("commands", {})):
+        ret = rust.get("returns", {}).get(name, {})
+        keys = rust.get("output_keys", {}).get(name) or []
+        out[name] = {
+            "keys": keys if keys else None,
+            "error": ret.get("error"),
+            "success": ret.get("success"),
+        }
+    return out
+
+
 def build_contract(root: str):
     parsed = parse_parts(root)
     rust = parse_rust(root)
     findings = judge(parsed, rust)
     interactive = [e for e in parsed["ids"] if e["interactive"]]
+    outputs = build_outputs(rust)
     contract = {
         "about": "desktop-ui UI 契约（生成物，勿手改；真源 = desktop-ui/parts/*.html + desktop-ui/src/main.rs）。"
                  "生成/检查：plugins/scripts/ops/nt_ui_contract.py。方法论来源：longbridge/nsh（Apache-2.0）的"
                  "「模型可读文档 + 框架自带检查 + 拒绝信息教修法」三纪律；代码为自成实现。",
-        "schema": 1,
+        "schema": 2,
         "regen": "python3 plugins/scripts/ops/nt_ui_contract.py --update",
+        "outputs_about": "outputs 段 = 每条 invoke 命令的**出参**契约（路线 2.1，2026-10-21）。"
+                         "keys = 出参顶层键集，**静态派生**口径：命令体与 ≤2 层同文件 helper 体内"
+                         "所有**非嵌套** `json!({...})` 对象字面量的顶层键并集（⇒ 是真出参的**超集**："
+                         "局部构造对象的键也在内；静态派不出时记 null = 未声明）。"
+                         "error = 错误形状（统一 String）。success = 成功出参类型。"
+                         "改一条命令的出参 ⇒ 本段变化 ⇒ --check 判红（漂移门）。",
         "parts": parsed["parts"],
         "totals": {
             "parts": len(parsed["parts"]),
@@ -858,10 +1136,13 @@ def build_contract(root: str):
             "flow_tags": len(parsed["flow_tags"]),
             "dynamic_ids": len(parsed["dyn_ids"]),
             "handlers": len(rust["handlers"]),
+            "outputs": len(outputs),
+            "outputs_declared": sum(1 for v in outputs.values() if v.get("keys")),
             "findings_blocking": sum(1 for f in findings if f["blocking"]),
             "findings_info": sum(1 for f in findings if not f["blocking"]),
         },
         "rust": {"handler_count": len(rust["handlers"]), "commands": sorted(rust["handlers"])},
+        "outputs": outputs,
         "ids": parsed["ids"],
         "dynamic_ids": parsed["dyn_ids"],
         "class_refs": parsed["class_refs"],
@@ -901,6 +1182,51 @@ def print_report(contract):
         print("[契约] 无 findings。")
 
 
+def judge_output_drift(committed: dict, fresh: dict):
+    """J12：已提交契约的出参形状 ↔ 当前代码派生的出参形状。
+
+    与「契约整体漂移」互补：这里给的是**点名**的差集（少了哪个键 / 多了哪个键），
+    而不是几百行 diff。判定只吃两份契约（已提交 vs 现算）⇒ 纯函数 ⇒ 可自证。
+    """
+    findings = []
+    c_out = committed.get("outputs") or {}
+    f_out = fresh.get("outputs") or {}
+
+    def add(code, detail):
+        findings.append({"code": code, "blocking": True, "detail": detail,
+                         "part": MAIN_RS, "line": 0})
+
+    for name in sorted(f_out):
+        fc = f_out[name] or {}
+        cc = c_out.get(name)
+        if cc is None:
+            add("ipc_output_unregistered",
+                f"命令 `{name}` 没有出参契约条目（契约过期）⇒ 它的出参不受契约约束。"
+                f" 修法：python3 plugins/scripts/ops/nt_ui_contract.py --update")
+            continue
+        ck = sorted(cc.get("keys") or [])
+        fk = sorted(fc.get("keys") or [])
+        if ck != fk:
+            gone = [k for k in ck if k not in fk]
+            added = [k for k in fk if k not in ck]
+            add("ipc_output_drift",
+                f"命令 `{name}` 的出参键集变了：少了 {gone or '无'}；多了 {added or '无'}"
+                f"（已提交契约 {ck} ↔ 当前代码 {fk}）"
+                f" 修法：若是有意改出参 ⇒ 重生成契约（--update）；若不是 ⇒ 把出参改回去。")
+        ce = cc.get("error")
+        fe = fc.get("error")
+        if (ce or None) != (fe or None):
+            add("ipc_error_shape_drift",
+                f"命令 `{name}` 的错误形状变了：{ce or '无'} → {fe or '无'}"
+                f" 修法：错误形状统一 String；改了就重生成契约（--update）。")
+    for name in sorted(c_out):
+        if name not in f_out:
+            add("ipc_output_stale",
+                f"契约里有命令 `{name}` 的出参条目，但代码里已没有这条命令"
+                f" 修法：重生成契约（--update）。")
+    return findings
+
+
 def cmd_check(root: str) -> int:
     path = os.path.join(root, CONTRACT_REL)
     fresh = serialize(build_contract(root))
@@ -913,6 +1239,21 @@ def cmd_check(root: str) -> int:
         print(f"[check] FAIL：{CONTRACT_REL} 不存在。修法：跑 --update 并提交。")
         return 1
     committed = open(path, encoding="utf-8").read()
+    # J12：出参漂移（点名差集；比整体 diff 更能指认「哪个命令少了哪个键」）。
+    out_findings = []
+    try:
+        committed_json = json.loads(committed)
+    except (ValueError, TypeError) as e:
+        committed_json = {}
+        out_findings.append({
+            "code": "ipc_output_unreadable", "blocking": True,
+            "detail": f"{CONTRACT_REL} 不是合法 JSON（{e}）⇒ 出参契约无法比对。修法：跑 --update 重生成。",
+            "part": CONTRACT_REL, "line": 0,
+        })
+    else:
+        out_findings.extend(judge_output_drift(committed_json, json.loads(fresh)))
+    for f in out_findings:
+        print(f"[BLOCK] {f['code']} {f['part']}:{f['line']} {f['detail']}")
     if committed != fresh:
         import difflib
         diff = list(difflib.unified_diff(committed.splitlines()[:4000], fresh.splitlines()[:4000],
@@ -921,6 +1262,9 @@ def cmd_check(root: str) -> int:
         for line in diff[:30]:
             print("  " + line)
         print("  修法：python3 plugins/scripts/ops/nt_ui_contract.py --update && git add desktop-ui/ui-contract.json")
+        return 1
+    if out_findings:
+        print(f"[check] FAIL：出参契约漂移（{len(out_findings)} 条）。")
         return 1
     if drift:
         print(f"[check] FAIL：J10 openui 白名单漂移（{len(drift)} 条）——渲染器与 Rust 枚举不同步。")
@@ -1031,11 +1375,18 @@ const ACTIONS = [ { label: "好动作", cli: "读口 good_read", run: () => {} }
 async function boot() { wire("btn-ok", () => {}); await invoke("real_cmd", { realThing: "1" }); }
 </script></body></html>
 """
-    open(os.path.join(parts, "01-x.html"), "w", encoding="utf-8").write(clean)
-    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write("""#[tauri::command]
+    # 干净夹具的 main.rs 带一条**有出参**的命令（real_cmd3）—— 出参契约（J11/J12）
+    # 的死/活两态夹具要靠它：出参键集从 `json!` 字面量派生。
+    clean_rs = """#[tauri::command]
 fn real_cmd(real_thing: String) -> Result<(), String> { Ok(()) }
-fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![real_cmd]); }
-""")
+#[tauri::command]
+fn real_cmd3() -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({"alpha": 1, "beta": 2}))
+}
+fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![real_cmd, real_cmd3]); }
+"""
+    open(os.path.join(parts, "01-x.html"), "w", encoding="utf-8").write(clean)
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write(clean_rs)
     c2 = build_contract(tmp)
     ok = not any(f["blocking"] for f in c2["findings"])
     checks.append((ok, f"夹具B 干净 ⇒ 0 blocking（实际 {[f['code'] for f in c2['findings'] if f['blocking']]}）"))
@@ -1085,6 +1436,46 @@ fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![re
     # 恢复干净 parts 后重生成契约，确保 red 只来自 J10。
     open(path, "w", encoding="utf-8").write(serialize(build_contract(tmp)))
     checks.append((cmd_check(tmp) == 1, "夹具D 契约新鲜时 --check 仍 FAIL（J10 有牙）"))
+
+    # ── 夹具E/F/G：出参契约（J11 错误形状 / J12 出参漂移）死/活两态 ──
+    # 先把 J10 两侧恢复完整（否则 --check 的红会混进 J10 ⇒ 判据不纯）。
+    open(os.path.join(tmp, OPENUI_RS), "w", encoding="utf-8").write(openui_rs)
+    open(js_path, "w", encoding="utf-8").write(openui_js)
+    open(html_path, "w", encoding="utf-8").write(clean)
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write(clean_rs)
+    live = build_contract(tmp)
+    open(path, "w", encoding="utf-8").write(serialize(live))
+    # 活态：契约与代码一致 ⇒ J12 无 finding，--check 绿。
+    ok_e = judge_output_drift(live, live) == []
+    checks.append((ok_e, "夹具E 出参契约一致 ⇒ J12 绿（活态）"))
+    checks.append((cmd_check(tmp) == 0, "夹具E 契约新鲜 ⇒ --check PASS（活态）"))
+    ok_keys = sorted((live["outputs"].get("real_cmd3") or {}).get("keys") or []) == ["alpha", "beta"]
+    checks.append((ok_keys,
+                   f"夹具E 出参键集派生 = ['alpha','beta']（实际 "
+                   f"{(live['outputs'].get('real_cmd3') or {}).get('keys')}）"))
+    ok_err = (live["outputs"].get("real_cmd3") or {}).get("error") == "String"
+    checks.append((ok_err, "夹具E 错误形状记为 String（活态）"))
+
+    # 死态F：出参**少一个键**（beta）⇒ J12 必红，且点名少了哪个键。
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write(
+        clean_rs.replace('{"alpha": 1, "beta": 2}', '{"alpha": 1}'))
+    dead = build_contract(tmp)
+    f_f = judge_output_drift(live, dead)
+    ok_f = any(f["code"] == "ipc_output_drift" and "beta" in f["detail"] for f in f_f)
+    checks.append((ok_f, "夹具F 出参少一个键(beta) ⇒ J12 红并点名 beta"))
+    checks.append((cmd_check(tmp) == 1, "夹具F 出参变了 ⇒ --check FAIL（漂移门有牙）"))
+
+    # 死态G：错误形状不是 String ⇒ J11 必红（错误形状统一这条硬约定）。
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write(
+        clean_rs.replace("Result<serde_json::Value, String>", "Result<serde_json::Value, i32>"))
+    g = build_contract(tmp)
+    ok_g = any(f["code"] == "ipc_error_shape_not_unified" and "real_cmd3" in f["detail"]
+               for f in g["findings"])
+    checks.append((ok_g, "夹具G 错误形状非 String ⇒ J11 红（统一 Err(String)）"))
+
+    # 还原：夹具跑完不留脏状态（夹具目录是 tmp，但契约文件要回到「与代码一致」）。
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write(clean_rs)
+    open(path, "w", encoding="utf-8").write(serialize(build_contract(tmp)))
 
     fails = [name for ok, name in checks if not ok]
     for ok, name in checks:

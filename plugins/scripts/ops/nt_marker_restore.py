@@ -12,6 +12,19 @@
 ⇒ 唯一可靠判据＝按 UTF-8 **字节**计数：
    `` = `E2 9B 94` · `` = `E2 9A A0`（可带 `E2 80 8D` 变体选择符）· `` = `E2 9C 85`。
 
+## 审计域（2026-10-21 路线 2.4 接线时的关键取舍）
+
+**默认只审 markdown 文档层**（`--scope md`）：
+
+- 文档层（`AGENTS.md` / `docs/**.md` / 交接件）：这三个符号是**语义载体**
+  （禁行 / 注意 / 已过）⇒ 抹掉 = 纪律语义丢失 = **真损坏** ⇒ 本门该红。
+- 代码注释层：这三个符号是**规则明列禁用**的（R-DECOR-1，规则正文
+  `RUST-STANDARDS.md` §17.12；机械化门 `plugins/scripts/ops/nt-no-star-noise.sh`
+  + 棘轮清单 `plugins/scripts/decor-noise-baseline.txt`）⇒ 代码文件里少一个符号
+  是**在执行政策**，不是损坏。
+  ⇒ 若不按域过滤，本门会与那道门对着干（把刻意清理报成损坏）⇒ 恒红 ⇒ 门等于没有门。
+  ⇒ 确需全量审计时用 `--scope all`（那时看到的是「代码文件少了符号」= 政策执行记录）。
+
 ## 用法
 
 ```sh
@@ -27,6 +40,9 @@ python3 plugins/scripts/ops/nt_marker_restore.py --restore
 
 # ④ 只出一份报告文件（交接用）
 python3 plugins/scripts/ops/nt_marker_restore.py --check --report /tmp/marker-report.md
+
+# ⑤ 自证能失败（合成夹具：死态必红 / 活态必绿 / 域过滤生效）
+python3 plugins/scripts/ops/nt_marker_restore.py --selftest
 ```
 
 ## 设计口径
@@ -36,7 +52,8 @@ python3 plugins/scripts/ops/nt_marker_restore.py --check --report /tmp/marker-re
   内容变了的行**原样保留**工作树版本。
 - 写前**重校验哈希**（竞态保护）：文件在分析后被他人改写 ⇒ 跳过并报告，不覆盖。
 - 只处理**已跟踪**文件（未跟踪的新文件没有 HEAD 对照 ⇒ 跳过）。
-- 退出码：`0` = 无损失（`--check`）；`1` = 有损失/有跳过项；`2` = 用法错。
+- 退出码：`0` = 无损失（`--check`）；`1` = 有损失/有跳过项；`2` = 用法错；
+  `--selftest` 期望不满足 ⇒ `1`。
 """
 from __future__ import annotations
 
@@ -56,9 +73,21 @@ MARKERS: dict[str, tuple[bytes, ...]] = {
     "✅": (b"\xe2\x9c\x85",),
 }
 
+# 审计域：md = 只审 markdown 文档层（默认；理由见模块头「审计域」一节）；all = 全文件。
+SCOPES = ("md", "all")
 
-def _sh(*args: str) -> bytes:
-    return subprocess.run(list(args), cwd=str(REPO), capture_output=True).stdout
+
+def scope_ok(path: str, scope: str) -> bool:
+    """域过滤：文档层（md）之外，代码文件里的三个符号是**规则明列禁用**的
+    ⇒ 代码文件少一个符号 = 执行政策（nt-no-star-noise.sh 那一道门管），
+    **不是损坏** ⇒ 不按域过滤就会与那道门对着干（恒红 = 门等于没有门）。"""
+    if scope == "all":
+        return True
+    return path.lower().endswith(".md")
+
+
+def _sh(*args: str, repo: Path | None = None) -> bytes:
+    return subprocess.run(list(args), cwd=str(repo or REPO), capture_output=True).stdout
 
 
 def strip_line(line: bytes) -> bytes:
@@ -90,8 +119,8 @@ def marker_counts(blob: bytes) -> dict[str, int]:
     return {name: sum(blob.count(mk) for mk in variants) for name, variants in MARKERS.items()}
 
 
-def head_blob(path: str) -> bytes | None:
-    out = _sh("git", "show", f"HEAD:{path}")
+def head_blob(path: str, repo: Path | None = None) -> bytes | None:
+    out = _sh("git", "show", f"HEAD:{path}", repo=repo)
     return out or None
 
 
@@ -167,15 +196,17 @@ def merge_restore(head: bytes, cur: bytes) -> bytes:
     return b"\n".join(out)
 
 
-def check_worktree() -> list[tuple[str, str, int]]:
-    files = _sh("git", "diff", "--name-only").decode("utf-8", "replace").split()
+def check_worktree(repo: Path | None = None, scope: str = "md") -> list[tuple[str, str, int]]:
+    files = _sh("git", "diff", "--name-only", repo=repo).decode("utf-8", "replace").split()
     out: list[tuple[str, str, int]] = []
     for f in files:
-        p = REPO / f
+        if not scope_ok(f, scope):
+            continue
+        p = (repo or REPO) / f
         if not p.exists():
             continue
         cur = p.read_bytes()
-        head = head_blob(f)
+        head = head_blob(f, repo=repo)
         if not head:
             continue
         hc, cc = marker_counts(head), marker_counts(cur)
@@ -185,14 +216,20 @@ def check_worktree() -> list[tuple[str, str, int]]:
     return out
 
 
-def check_range(base: str, head: str) -> list[tuple[str, str, str, int]]:
-    commits = _sh("git", "log", "--format=%h", f"{base}..{head}").decode().split()
+def check_range(
+    base: str, head: str, repo: Path | None = None, scope: str = "md"
+) -> list[tuple[str, str, str, int]]:
+    commits = _sh("git", "log", "--format=%h", f"{base}..{head}", repo=repo).decode().split()
     out: list[tuple[str, str, str, int]] = []
     for c in commits:
-        files = _sh("git", "show", "--name-only", "--format=", "-m", c).decode("utf-8", "replace").split()
+        files = _sh(
+            "git", "show", "--name-only", "--format=", "-m", c, repo=repo
+        ).decode("utf-8", "replace").split()
         for f in sorted(set(x for x in files if x)):
-            a = _sh("git", "show", f"{c}~1:{f}")
-            b = _sh("git", "show", f"{c}:{f}")
+            if not scope_ok(f, scope):
+                continue
+            a = _sh("git", "show", f"{c}~1:{f}", repo=repo)
+            b = _sh("git", "show", f"{c}:{f}", repo=repo)
             if not a or not b:
                 continue
             ac, bc = marker_counts(a), marker_counts(b)
@@ -202,16 +239,18 @@ def check_range(base: str, head: str) -> list[tuple[str, str, str, int]]:
     return out
 
 
-def restore_worktree() -> tuple[int, int]:
-    files = _sh("git", "diff", "--name-only").decode("utf-8", "replace").split()
+def restore_worktree(repo: Path | None = None, scope: str = "md") -> tuple[int, int]:
+    files = _sh("git", "diff", "--name-only", repo=repo).decode("utf-8", "replace").split()
     restored = 0
     raced = 0
     for f in files:
-        p = REPO / f
+        if not scope_ok(f, scope):
+            continue
+        p = (repo or REPO) / f
         if not p.exists():
             continue
         cur = p.read_bytes()
-        head = head_blob(f)
+        head = head_blob(f, repo=repo)
         if not head or cur == head:
             continue
         if marker_counts(cur) == marker_counts(head):
@@ -228,28 +267,138 @@ def restore_worktree() -> tuple[int, int]:
     return restored, raced
 
 
+def selftest() -> int:
+    """合成夹具自证**能失败**（新门必须先证明自己会失败）。
+
+    夹具在**临时 git 仓库**里造（不碰本仓、不碰他窗工作树）：
+      死态① 提交把标记抹掉   ⇒ `--check --range` 必须命中
+      活态① 提交没动标记     ⇒ `--check --range` 必须不命中
+      死态② 工作树抹掉标记   ⇒ `--check` 必须命中
+      活态② 工作树干净       ⇒ `--check` 必须不命中
+      域过滤 代码文件(.rs)里少标记 ⇒ md 域**不**命中 / all 域命中
+    """
+    import shutil
+    import tempfile
+
+    checks: list[tuple[bool, str]] = []
+    tmp = Path(tempfile.mkdtemp(prefix="nt-marker-selftest-"))
+    repo = tmp / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+            cwd=str(repo),
+            capture_output=True,
+            text=True,
+        )
+
+    try:
+        git("init", "-q")
+        # 初始提交：markdown 里带一个标记（U+26D4），代码文件里也带一个。
+        mk = b"\xe2\x9b\x94"  # 标记字节（U+26D4）——按**字节**造，不经字符层（掩码事故的教训）
+        (repo / "a.md").write_bytes("标题 ".encode("utf-8") + mk + " 禁行\n".encode("utf-8"))
+        (repo / "b.rs").write_bytes("// ".encode("utf-8") + mk + " 禁行\n".encode("utf-8"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "init")
+
+        # 死态①：提交把 markdown 里的标记抹掉。
+        (repo / "a.md").write_bytes("标题 禁行\n".encode("utf-8"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "strip marker")
+        hits = check_range("HEAD~1", "HEAD", repo=repo, scope="md")
+        checks.append(
+            (
+                len(hits) == 1 and hits[0][1] == "a.md" and hits[0][3] == 1,
+                f"死态① 提交抹掉标记 ⇒ range 审计命中（实得 {hits}）",
+            )
+        )
+        # 死态① 的代码侧对照：.rs 里也抹一个 ⇒ all 域命中两个。
+        (repo / "b.rs").write_bytes("// 禁行\n".encode("utf-8"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "strip marker in rs")
+        hits_md = check_range("HEAD~1", "HEAD", repo=repo, scope="md")
+        hits_all = check_range("HEAD~1", "HEAD", repo=repo, scope="all")
+        checks.append(
+            (len(hits_md) == 0, f"域过滤 代码文件(.rs)少标记 ⇒ md 域不命中（实得 {hits_md}）")
+        )
+        checks.append(
+            (
+                len(hits_all) == 1 and hits_all[0][1] == "b.rs",
+                f"域过滤 all 域仍能命中 .rs（实得 {hits_all}）",
+            )
+        )
+
+        # 活态①：提交没动标记 ⇒ range 审计不命中。
+        (repo / "c.md").write_bytes("新文件 正常内容\n".encode("utf-8"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "no marker change")
+        hits = check_range("HEAD~1", "HEAD", repo=repo, scope="all")
+        checks.append((not hits, f"活态① 提交没动标记 ⇒ range 审计不命中（实得 {hits}）"))
+
+        # 活态②：工作树干净 ⇒ 工作树审计不命中。
+        hits = check_worktree(repo=repo, scope="md")
+        checks.append((not hits, f"活态② 工作树干净 ⇒ 工作树审计不命中（实得 {hits}）"))
+
+        # 死态②：HEAD 里带标记、工作树里被抹掉 ⇒ 工作树审计命中。
+        # （口径：工作树审计比的是「相对 HEAD 少了多少」⇒ 夹具必须先让 HEAD 里有标记。）
+        (repo / "a.md").write_bytes("标题 ".encode("utf-8") + mk + " 禁行\n".encode("utf-8"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "restore marker in md")
+        hits = check_worktree(repo=repo, scope="md")
+        checks.append(
+            (not hits, f"活态③ 工作树与 HEAD 一致 ⇒ 不命中（实得 {hits}）")
+        )
+        (repo / "a.md").write_bytes("标题 禁行\n".encode("utf-8"))
+        hits = check_worktree(repo=repo, scope="md")
+        checks.append(
+            (
+                len(hits) == 1 and hits[0][0] == "a.md" and hits[0][2] == 1,
+                f"死态② 工作树抹掉标记 ⇒ 工作树审计命中（实得 {hits}）",
+            )
+        )
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    fails = [name for ok, name in checks if not ok]
+    for ok, name in checks:
+        print(f"[selftest] {'PASS' if ok else 'FAIL'} {name}")
+    print(f"[selftest] {len(checks) - len(fails)}/{len(checks)} PASS")
+    return 1 if fails else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="只审计（默认行为）")
     ap.add_argument("--restore", action="store_true", help="把丢掉的标记放回（保留其他改动）")
     ap.add_argument("--range", help="审计提交区间 base..head")
     ap.add_argument("--report", help="把报告写到该文件")
+    ap.add_argument(
+        "--scope",
+        choices=SCOPES,
+        default="md",
+        help="审计域：md=只审 markdown 文档层（默认；代码注释层那三个符号是规则禁用的）· all=全文件",
+    )
+    ap.add_argument("--selftest", action="store_true", help="合成夹具自证能失败（死/活两态）")
     args = ap.parse_args()
+
+    if args.selftest:
+        return selftest()
 
     lines: list[str] = []
     rc = 0
     if args.range:
         base, _, head = args.range.partition("..")
-        findings = check_range(base, head or "HEAD")
-        lines.append(f"# 标记损失审计：{args.range}")
+        findings = check_range(base, head or "HEAD", scope=args.scope)
+        lines.append(f"# 标记损失审计：{args.range}（域：{args.scope}）")
         lines.append(f"受损项：{len(findings)}")
         for c, f, name, n in findings:
             lines.append(f"- `{c}` {f} [{name}] -{n}")
         if findings:
             rc = 1
     else:
-        findings = check_worktree()
-        lines.append("# 标记损失审计：工作树 vs HEAD")
+        findings = check_worktree(scope=args.scope)
+        lines.append(f"# 标记损失审计：工作树 vs HEAD（域：{args.scope}）")
         lines.append(f"受损项：{len(findings)}（合计 {sum(x[2] for x in findings)} 个标记）")
         for f, name, n in findings[:200]:
             lines.append(f"- {f} [{name}] -{n}")
@@ -258,9 +407,9 @@ def main() -> int:
         if findings:
             rc = 1
         if args.restore:
-            restored, raced = restore_worktree()
+            restored, raced = restore_worktree(scope=args.scope)
             lines.append(f"恢复：{restored} 个文件；竞态跳过 {raced}")
-            after = check_worktree()
+            after = check_worktree(scope=args.scope)
             lines.append(f"恢复后残余受损项：{len(after)}（合计 {sum(x[2] for x in after)}）")
             for f, name, n in after[:50]:
                 lines.append(f"- {f} [{name}] -{n}")
