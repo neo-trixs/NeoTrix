@@ -184,6 +184,7 @@ clean  nt_core_consciousness_tree/lifecycle.rs  clean  l5_cognition/mod.rs   cle
 | 6 真机格 | ◑ 8 格降级为「本机可机证」（`nt_tty_pseudo_probe.py`）· 余 T6/手感/NSOpenPanel 需物理硬件 |
 | 7 bench rc | ◑ **首次取得 rc=101**（`-j 1` 单作业 ⇒ 不再需独占整机）· 失败点＝bin `neotrix-shanhai-link`（TODO 已登记） |
 | 8 贸易 P0 | ◑◑ 三个上线阻断 ✅ ＋ D4 幂等接 HTTP ✅（含原子占位修并发洞）＋ D1/D2 纯逻辑面 ✅ · ⛔ 落库面等 store（TODO 3 条 ＋ 施工单） |
+| **neocode 技术裁决** | ✅ **已出**：`docs/architecture/neocode/NEOCODE-ADJUDICATION-2026-10-21.md`（F1–F5 架构形态 ＋ B1–B8 接线 ＋ A1–A4 门体系 ＋ 四支柱长期路线 ＋ 复审触发器总表）⇒ **方向类仍待用户定**（SSRF/scheduling · 要不要做 daemon · 真机格优先级） |
 
 **本窗关闭的 15 条缺陷**（A 类假绿/假红 3 · B 类功能 3 · C 类真实性 2 · D 类流程事故 5 · E 类判断错误 3；已改判留痕）
 ⇒ **仍未关闭的是「未做的活」不是缺陷**：贸易落库面 3 条 · `neotrix-shanhai-link` bin · 建议 6 真机格 · 建议 7。
