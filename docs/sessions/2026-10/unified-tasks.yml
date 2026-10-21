@@ -1,7 +1,7 @@
 dedupe:
   defect_to_roadmap: {}
   handoff_linked_count: 22
-  handoff_probable_duplicate_count: 129
+  handoff_probable_duplicate_count: 128
   roadmap_alias_to_feature:
     roadmap:A3: feature:N-3
 meta:
@@ -14,17 +14,17 @@ meta:
     handoff_candidates: 1258
     handoff_closed_skipped: 51
     handoff_linked: 22
-    handoff_probable_dup: 129
-    handoff_unregistered: 1033
+    handoff_probable_dup: 128
+    handoff_unregistered: 1034
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 140
-    todo_total: 141
+    todo_pending: 144
+    todo_total: 145
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 242006
+  - bytes: 247093
     exists: true
     source: TODO.yml
   - bytes: 28152
@@ -36,7 +36,7 @@ meta:
   - bytes: 26206
     exists: true
     source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
-  union_size: 172
+  union_size: 176
 tasks:
   audit:
   - confidence: exact
@@ -2425,21 +2425,6 @@ tasks:
     title: 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）—— 生成物 + 门 + 未入账分诊队列
     uid: todo:unified-task-registry
   - confidence: exact
-    evidence: 2026-10-21 本窗实测（统一清单生成时读出）：该文件的「总账」表自述「22 条（已修/已处置 15 / 待处理 7）（2026-10-08 对账）」、「待处理」小节标题写「2026-10-08
-      对账：P1-4/P1-5/P1-6/P2-8/C1~C5 已关闭」⇒ 与磁盘现状一致（生成器按明细表状态列解析出**未关闭 7 条**：P1-3 / P1-13 / P2-10 / P2-11
-      / P2-12 / N1 / N3）✔ 口径自洽。但**该文件是 15 天前的快照**，期间仓内变化很大（台账已从 34 条长到 132 条）⇒ 这 7 条里哪些已被别的窗口修掉、哪些已进台账、哪些已失效，**无人对账**。**完成定义**：逐条核实现状（已修
-      ⇒ 在本文件标注闭环 ＋ 台账退场；未修 ⇒ 迁进 TODO.yml 并指向 id）⇒ 文件头部的对账日期更新。⛔ 本窗只报不改（该文件是「单
-    id: open-defects-stale-reconcile
-    links: []
-    loc: '- id: open-defects-stale-reconcile'
-    owner: 台账（TODO.yml）
-    priority: medium
-    source: TODO.yml
-    status: pending
-    tier: todo
-    title: 遗留缺陷单一入口 OPEN-DEFECTS.md 的对账停在 2026-10-06/08（距今 15 天）⇒ 未关闭 7 条需重新对账
-    uid: todo:open-defects-stale-reconcile
-  - confidence: exact
     evidence: 2026-10-21 本窗实测：nt-handoff-hygiene.sh 判据 1 要求「磁盘上 docs/sessions 下全部 .md ↔ README 表格行逐份对齐」⇒
       当前门**判红**（差集全是别窗在途的新交接件，例：handoff-trade-reply-absorb-2026-10-21.md / handoff-trendshift-composition-2026-10-21.md
       / neobot-self-review-2026-10-21.md / nonauthor-read-batch23-2026-10-21.md 等）。本窗只补了自己新增的那一行（UNIFIED-TASK-LIST.md）⇒
@@ -2560,6 +2545,84 @@ tasks:
     tier: todo
     title: 裸名指针归属：54 处引用只写文件名不写路径（重构后落到 22 个子目录）⇒ 需逐条判定归属目录才能写成完整路径
     uid: todo:bare-name-pointer-attribution
+  - confidence: exact
+    evidence: 2026-10-21 实测（遗留缺陷入口逐条复核）：文件**仍在磁盘上**（neotrix-core/tests/nt_meta_integration.rs.disabled，mtime
+      2026-10-09）⇒ 集成测试面仍关着；文件头自记「为什么禁用」（5 个 E0432 import + 3 条前置），复现命令写在文件里 ⇒ **前置已知，不是无解**。⛔ 既有台账条目
+      `integration-surface-burndown` **不覆盖**它（那条枚举的是**已编译**的测试面，禁用的文件连编译都没进 ⇒ 天然不可见）。⇒ 本条是「零消费者台账也看不见、枚举门也看不见」的那一类。**完成定义**：①
+      按文件头的前置清单逐条修（import 路径 + 签名核对 + 去后缀）② 文件去掉 .disabled 后能进 `cargo test -p neotrix --lib` 且绿
+    id: integration-test-reenable-nt-meta
+    links: []
+    loc: '- id: integration-test-reenable-nt-meta'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 集成测试仍被禁用：neotrix-core/tests/nt_meta_integration.rs.disabled（5 处 E0432 import + 3 条前置）⇒ 当前无人跟踪
+    uid: todo:integration-test-reenable-nt-meta
+  - confidence: exact
+    evidence: '2026-10-21 实测（遗留缺陷入口逐条复核）：`bash plugins/scripts/check-license.sh` ⇒ 「clean: 未发现 vendored
+      树（无 THIRD_PARTY_NOTICES/VENDOR/LICENSE.upstream）」⇒ 许可门**当前是绿的**；全仓 VENDOR.md 计数 0、LICENSE.details
+      计数 0；被豁免的树 apps/neobot-desktop/frontend 已随 d006aff7d（2026-10-15）删除。⇒ **旧缺陷 P2-10（license status:
+      void）的触发条件已消失**（不再需要所有者裁决）⇒ 但**残留**是登记本身：.neotrix/LICENSE-EXCEPTIONS.md 仍记着对已删树的例外（ACKNOWLEDG-2）⇒
+      例外表变死链 ⇒ 日后有人「照着例外'
+    id: license-exception-stale-record
+    links: []
+    loc: '- id: license-exception-stale-record'
+    owner: 台账（TODO.yml）
+    priority: low
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 许可例外登记陈旧：.neotrix/LICENSE-EXCEPTIONS.md 里的 ACKNOWLEDG-2 指向已删除的 vendored 树 ⇒ 例外记录本身成了死链
+    uid: todo:license-exception-stale-record
+  - confidence: exact
+    evidence: 2026-10-21 实测（遗留缺陷入口逐条复核）：① API/CLI **已修**（GET /v1/capabilities 与 POST /v1/capabilities/invoke
+      真执行，证据 config/capability_systems.toml:165 与 handoff-hot-reload-rollback-2026-10-20.md:238-242；CLI
+      入口 neotrix-core/src/entry/nt_capabilities.rs；neobot 侧消费者 crates/neotrix-neobot/src/nt_core.rs:215）⇒
+      旧缺陷 P2-11 的 API 半边已闭环；② **UI 半边仍缺**：desktop-ui/parts/05-main-panel.html 的 5 个 pmode（computer / routine
+      / ta
+    id: capability-market-ui-panel
+    links: []
+    loc: '- id: capability-market-ui-panel'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 能力市场缺桌面 UI 面板（API/CLI 两面已齐备）⇒ desktop-ui 的 5 个 pmode 里都没有能力市场入口
+    uid: todo:capability-market-ui-panel
+  - confidence: exact
+    evidence: 2026-10-21 实测（遗留缺陷入口逐条复核，本窗独立复核）：`InnerVerification` 的结构定义在 neotrix-core/src/l3_embodiment/nt_shield/defense/ring_inner/mod.rs:19，**全仓无生产消费方**（rg_reliable
+      实测命中里，除定义处只有一处 doc 注释（ring_core/mod.rs:33）与零消费者台账 zero-consumer-ledger-2026-10-21.tsv:365 的 `dead
+      / design-only` 判定）⇒ `retrieval_allowed` 亦零读点 ⇒ 「KB namespace/sensitivity → 结果层判定」这条通路**根本不存在**（旧缺陷
+      P2-11 的第三半）。⚠️ 零消费者台账同条注明「模块级未接线，删＝销毁规格」⇒ **不能当死
+    id: capability-ring-inner-verification-wiring
+    links: []
+    loc: '- id: capability-ring-inner-verification-wiring'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: ring_inner 的结果层判定从未接线：InnerVerification 零消费者、retrieval_allowed 零读点 ⇒ KB namespace/sensitivity
+      到结果层的通路不存在
+    uid: todo:capability-ring-inner-verification-wiring
+  - confidence: exact
+    evidence: 2026-10-21 实测（遗留缺陷入口逐条复核）：排期正源 docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+      §5 的批次表里，**状态列与裁决列互相矛盾**（例：A4 的裁决列写「本轮完成」而状态列仍是 ⬜；B5 已被提交 fdd17081 关闭但状态列仍 ⬜）⇒ 逐项真实状态未核 ⇒ 统一清单生成器按「状态列
+      + 完成标记」双口径判定（`row_state_done`：反向标记未完成/待做/半落地 ⇒ 未闭环；完成标记 ⇒ 闭环）⇒ **两处矛盾会被算作已闭环**，可能少报 1~2 条待办。⇒ **完成定义**：逐行重判
+      §5 的 31 个 ⬜（每行给出结论 ＋ 证据）⇒ 状态列与裁决列一致 ⇒ 生成器的双口径可以收敛成单口径。⚠️ 排期真源的 A5 注记已被 skill_loader.rs:1019 的 menu_
+    id: roadmap-status-column-stale
+    links: []
+    loc: '- id: roadmap-status-column-stale'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 排期正源的 ⬜ 状态列整体陈旧（A4 裁决列写「本轮完成」但状态列仍是 ⬜、B5 已被 fdd17081 关闭仍 ⬜）⇒ 不能照抄状态列
+    uid: todo:roadmap-status-column-stale
 triage_queue:
   items:
   - confidence: candidate
@@ -11896,6 +11959,18 @@ triage_queue:
     tier: handoff
     title: ledger 加 outcome_unknown INTEGER DEFAULT 0 + 恢复路径置位（吸收 P1-2）。
     uid: handoff:docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md#2
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 0 (## 阻塞 / 未核实)
+    owner: docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md
+    status: candidate
+    tier: handoff
+    title: OPEN-DEFECTS：#3（裁决）、#10（所有者）、#11/#12（需先复现）、#13（定位污染源，需二分测试序）、N1（集成测试禁用原因）、N3（装饰星号，CI 层拦）。
+    uid: handoff:docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md#0
   - confidence: candidate
     evidence: ''
     id: null

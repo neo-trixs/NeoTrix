@@ -15,13 +15,13 @@
 
 | 口径 | 数量 | 说明 |
 |---|---:|---|
-| 台账在账（TODO.yml 全部） | 141 | 其中待办 140 / 进行中 1 |
+| 台账在账（TODO.yml 全部） | 145 | 其中待办 144 / 进行中 1 |
 | 遗留缺陷入口未关闭 | 2 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
 | 排期正典未完成（批次 A~E） | 6 | `FINAL-ROADMAP` §5，去掉已标完成行 |
 | 特性级清单未完成（第 1 部分） | 12 | `FEATURE-MAP-TASKS` 第 1 部分 |
 | 需裁决项（排期 + 特性两侧） | 9 | 需项目所有者裁决，agent 不能自裁 |
 | 架构审计非绿门 | 3 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
-| **去重后并集** | **172** | 同一件事只算一次；映射见 §4 |
+| **去重后并集** | **176** | 同一件事只算一次；映射见 §4 |
 
 ## 2. 台账（TODO.yml，唯一真源）
 
@@ -70,6 +70,8 @@
 | medium | `arch-gates-windows-vacuous-pass` | 未开始 | architecture_constraints 测试在 windows 真空通过（find 解析为 System32 find.exe → 文件列表空 → 结构上不可能判红）；本 |
 | medium | `b22-recover-batch21-deepread-artifacts` | 未开始 | batch-21 两份深读底稿原文被误删（引文级证据丢失）—— 需重跑 QuorumForge/axuse/agentrun 与 DeepInfer/invisible_selen |
 | medium | `bare-name-pointer-attribution` | 未开始 | 裸名指针归属：54 处引用只写文件名不写路径（重构后落到 22 个子目录）⇒ 需逐条判定归属目录才能写成完整路径 |
+| medium | `capability-market-ui-panel` | 未开始 | 能力市场缺桌面 UI 面板（API/CLI 两面已齐备）⇒ desktop-ui 的 5 个 pmode 里都没有能力市场入口 |
+| medium | `capability-ring-inner-verification-wiring` | 未开始 | ring_inner 的结果层判定从未接线：InnerVerification 零消费者、retrieval_allowed 零读点 ⇒ KB namespace/sensitiv |
 | medium | `capability-tree-clippy-debt` | 未开始 | nt-core-capability-tree 的 --all-targets 余 35 条 clippy 存量（18 条在他窗在途文件 ＋ 17 条在干净文件可清）⇒ 该 cra |
 | medium | `capability-tree-market-manifest-drift` | 未开始 | nt-core-capability-tree 的 market 清单测试在干净检出 @HEAD 上就是红的（既存失败，非本窗引入） |
 | medium | `cargo-audit-findings-triage` | 未开始 | 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf- |
@@ -93,6 +95,7 @@
 | medium | `headroom-real-traffic-validation` | 未开始 | Headroom 压缩缺真实出口流量验证 —— 节省率与 retrieve 需求均未测 |
 | medium | `headroom-shrink-retrieve-wiring` | 未开始 | 压缩存储 retrieve/stored_entries 无生产调用方 —— marker 只带 id，模型无法自动取回 |
 | medium | `install-dialog-null-panel-crash` | 未开始 | 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（选项 a 已实施=面板内路径输入；余真机探针复跑） |
+| medium | `integration-test-reenable-nt-meta` | 未开始 | 集成测试仍被禁用：neotrix-core/tests/nt_meta_integration.rs.disabled（5 处 E0432 import + 3 条前置）⇒ 当前无 |
 | medium | `judge-three-layer-vocabulary-conflict` | 未开始 | 「修裁判」P0-4 —— 三套层词汇融合为一套（裁决：不做拍平，做「一套规范 + 显式轴分离 + 一道门」） |
 | medium | `layerfs-clean-end-refuse-uncommitted` | 未开始 | 「收工拒绝未提交」机制 —— 交接完成前若本窗声明路径仍有未提交改动 ⇒ 不得标完成 |
 | medium | `main-worktree-shared-wip-attribution` | 未开始 | 主工作树 59 处未提交改动与 TODO.yml 22 条属他窗（trade/headroom 窗）WIP —— 须由属主窗口自行提交 |
@@ -111,7 +114,6 @@
 | medium | `neocode-readout-ratchet` | 未开始 | neocode 成熟度读数（文件/行/测试数）手工维护 ⇒ 已漂移；改为门重算比对 |
 | medium | `neocode-tool-arms-consistency-gate` | 未开始 | neocode 暴露面工具表与 execute_tool 的臂表无门钉住 —— 现在逐项一致（8 == 8），但改了任一边不会红 |
 | medium | `nt-locate-ast-layer` | 未开始 | nt_locate 缺 AST 定位层（tree-sitter 吸收待做）—— 旧文档的 L4/--no-ast 说法已订正为「待做」 |
-| medium | `open-defects-stale-reconcile` | 未开始 | 遗留缺陷单一入口 OPEN-DEFECTS.md 的对账停在 2026-10-06/08（距今 15 天）⇒ 未关闭 7 条需重新对账 |
 | medium | `orphan-dir-gate-path-attr-blindspot` | 未开始 | check-orphan-dirs.sh 不识别 |
 | medium | `qm-scope-isolation` | 未开始 | 缺 scope 化隔离（qm 族缺口）—— 有命令 denylist，但没有「按作用域」的执行隔离面 |
 | medium | `reflex-gate-full-green-then-block` | 未开始 | 反射门 8 条机器判据全绿 ⇒ 才把 CI 真判那步从 continue-on-error: true 改成阻断 |
@@ -119,6 +121,7 @@
 | medium | `repo-hooks-path-audit` | 未开始 | 共享工作树的隐形总闸：core.hooksPath 指向不存在目录 ⇒ 所有 pre-commit 门静默失效 |
 | medium | `restart-evidence-census` | 未开始 | 『重开库当重启证据』的断言普查 —— 剩 2 条疑似 + 3 处零证据 |
 | medium | `reusable-probe-scripts` | 未开始 | 把本轮两个可复用手法做成脚本（bench 取 rc 的标准姿势 ＋ 收工自检清单） |
+| medium | `roadmap-status-column-stale` | 未开始 | 排期正源的 ⬜ 状态列整体陈旧（A4 裁决列写「本轮完成」但状态列仍是 ⬜、B5 已被 fdd17081 关闭仍 ⬜）⇒ 不能照抄状态列 |
 | medium | `security-wiring-gate-preexisting-red` | 未开始 | security-wiring 门既存红（新增 76 条，非本窗引入）—— 归因与处置 |
 | medium | `sessions-readme-index-stale` | 未开始 | docs/sessions/README.md 的「全量清单」滞后于磁盘（表头写 256 份，磁盘已 291 份）⇒ 交接卫生门判红 |
 | medium | `shared-tree-cargo-fmt-hygiene` | 未开始 | 共享树上 cargo fmt -p <包> 会把整个包格式化 ⇒ 上千个文件变脏且混入他窗 WIP |
@@ -150,6 +153,7 @@
 | low | `headroom-shrink-persistence` | 未开始 | 压缩可恢复存储仅进程内（128 条/30min TTL），重启失效；跨重启需求未裁决 |
 | low | `hermes-unknown-price-state` | 未开始 | 路由缺 unknown 价态（oh-my-hermes 对账缺口）—— 未知来源的模型价态没有一等表示 |
 | low | `layerfs-per-step-checkpoint` | 未开始 | 每步 checkpoint（每次工具调用一个可回退点）—— 本轮判「不追」，只记再开条件 |
+| low | `license-exception-stale-record` | 未开始 | 许可例外登记陈旧：.neotrix/LICENSE-EXCEPTIONS.md 里的 ACKNOWLEDG-2 指向已删除的 vendored 树 ⇒ 例外记录本身成了死链 |
 | low | `neobot-acp-stub-http-flaky` | 未开始 | nt_acp 的 stub HTTP 用例在满负载并行下偶发红（环境性 flake，须登记或修） |
 | low | `neobot-desktop-ci-package` | 未开始 | neobot 桌面壳无 CI 打包流水线（release.yml 只发 Rust 二进制，不含 NeoBot.app） |
 | low | `neobot-new-gates-ci-wiring` | 未开始 | 本轮三道新门（夜间状态门 / GenUI 路由门 / 门自证）还没接进 CI |
@@ -216,7 +220,7 @@
 
 ## 5. 未入账分诊队列（交接件散落的候选）
 
-交接件待办类小节共抽出 1258 条候选：已指到台账 id 22 条、与在账条目同题（机器判）129 条、**未入账 1033 条**；另有 51 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
+交接件待办类小节共抽出 1258 条候选：已指到台账 id 22 条、与在账条目同题（机器判）128 条、**未入账 1034 条**；另有 51 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
 
 按出处月份分布：
 
@@ -224,7 +228,7 @@
 |---|---:|
 | 2025-09 | 6 |
 | 2026-09 | 151 |
-| 2026-10 | 876 |
+| 2026-10 | 877 |
 
 最近出处的前 60 条（同题已合并，全量见机读产物 `unified-tasks.yml` 的 `triage_queue`）：
 
@@ -290,13 +294,13 @@
 | `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | 阻塞 3（历史归属事故 · 两轮）：本窗的产出两度被别窗的 git commit --only 卷走 —— |
 | `docs/sessions/2026-10/handoff-batch22-parallel-2026-10-21.md` | W5 9 仓映射复核（被限流）⇒ 建议下一窗优先做（它是「产能瓶颈在判定」的验证面）， |
 | `docs/sessions/2026-10/handoff-batch22-parallel-2026-10-21.md` | AST 作用域遍历段错误 ⇒ TODO nt-locate-ast-scope-walk-segfault（边界校验修法已写明）。 |
-| … | 其余 973 条见机读产物 |
+| … | 其余 974 条见机读产物 |
 
 ## 6. 源健康（文件在否）
 
 | 源 | 在 | 字节 |
 |---|---|---:|
-| `TODO.yml` | 是 | 242006 |
+| `TODO.yml` | 是 | 247093 |
 | `docs/sessions/OPEN-DEFECTS.md` | 是 | 28152 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |
