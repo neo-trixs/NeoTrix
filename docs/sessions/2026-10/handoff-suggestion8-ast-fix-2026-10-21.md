@@ -287,3 +287,19 @@ nt_locate / absorption-evidence / nt_locate AST 守卫）· `multi-agent` crate 
 `546f7dcdf` 判据订正（还原 40 pub + 棘轮 1287）· `68483bece` coordinator 口径订正 ·
 `85d5ee80b` TODO 消歧条目 · `5c117976c` 吸收引文门 + 三条纪律 ·
 `0f47e6c62` 污点降噪 41→3 + 第二层决策文档 · `553550457` 本机测试三档脚本。
+
+### 9.6 收尾补记（交接盖章后追加的两个提交）
+
+- `7f36424b0`：剩余任务与核心建议入 TODO（5 条：`full-lib-green-evidence` /
+  `taint-hits-manual-triage` / `zero-consumer-next-batch-scope` /
+  `suggestion8-structured-rules-extension` / `security-wiring-gate-preexisting-red`，
+  每条带触发条件/验收/成本）＋ 补 `doc_parse.rs` 的 **MDREAM_BIN 信任边界注释**
+  （该变量指向的可执行文件等同任意代码执行，部署侧须固定）＋ 修 `nt_test_lib.sh` 的
+  **仓根解析**（脚本被挪位置时按 $PWD 兜底）。
+- `4ed1eb429`：`rg_reliable.py` 增补 `find_hits`（返回**命中行**而不只是计数，供逐条开码）
+  ＋ 词边界贯通 ＋ 修掉包装器注释里的自匹配示例。
+
+门禁终态（本次收尾实测）：锁审计 0 可疑 · molt **114 条** 0 违规 · 跨层 PASS 0 ·
+技能契约 0 违规 / 71 合规 · 零消费者棘轮 1287 rc=0 · 五个探针 selftest 全 rc=0 ·
+CI YAML 合法（149 steps）· 我方 24 个提交全在 HEAD 链 · **未 push**（远端仍只有
+`main`/`gh-pages` 文档分支）。
