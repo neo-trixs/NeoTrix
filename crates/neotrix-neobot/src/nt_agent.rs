@@ -2007,6 +2007,12 @@ fn nt_plan_id(convo_id: &str, calls: &[(String, serde_json::Value)]) -> String {
 /// plan 内每条调用各执行一次 —— 整 plan 只记一个键，则同轮第二条即 hold，
 /// 下一轮“仅执行 plan 内调用”（复数）即落空；只记 plan_id 则重放封不死。
 /// 测试隔离：plan_id 含 convo_id，各用例天然不撞。
+///
+/// ⛔ **已退役（2026-10-21）**：消费标记改由库里的原子认领承担
+/// （`NeobotStore::claim_approval_once`，见本文件 `gate()` 的 plan 分支）。
+/// 进程内集合「重启即清」⇒ 同一条 plan 决议在重启后能被再花一次；
+/// 且多进程各花各的 ⇒ 双花。保留此函数只为留痕，**不再有调用点**。
+#[allow(dead_code)]
 fn consumed_plans() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
     static CONSUMED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
         std::sync::OnceLock::new();
@@ -2170,24 +2176,36 @@ fn gate(
         }
         plan_tag = match hit {
             Some(plan_id) => {
-                // 已批 ⇒ 查消费标记：已消费即 hold（重放封死），
-                // 未消费即放行并标记。
+                // 已批 ⇒ **原子认领**这批 plan 里的一条调用：认领成功即放行，
+                // 认领不到（已被认领过）即 hold（重放封死）。
+                //
+                // 2026-10-21（吸收 paperclip「Durable state governs competing
+                // effects」＋「Process-local coordination cannot establish
+                // authority over another process」）：认领从进程内的
+                // `Mutex<HashSet>` 换成库里的一行原子插入 ⇒ 跨进程、跨重启
+                // 都只成立一次。此前重启即清 ⇒ 同一条 allow_once 能被再花一次。
                 let key = format!("{plan_id}\x00{want_name}\x00{want_args}");
-                let spent = consumed_plans()
-                    .lock()
-                    .map(|m| m.contains(&key))
-                    .unwrap_or(false);
-                if spent {
-                    decision = PolicyDecision::Ask {
-                        rule: "plan-consumed".to_string(),
-                        reason: "plan 决议已消费，不重放".to_string(),
-                    };
-                    Some(format!("plan={plan_id} replay-held"))
-                } else {
-                    if let Ok(mut m) = consumed_plans().lock() {
-                        m.insert(key);
+                match store.claim_approval_once(&key, actor.as_str()) {
+                    Ok(true) => {
+                        decision = PolicyDecision::Allow;
+                        Some(format!("plan={plan_id} consumed"))
                     }
-                    Some(format!("plan={plan_id} consumed"))
+                    Ok(false) => {
+                        decision = PolicyDecision::Ask {
+                            rule: "plan-consumed".to_string(),
+                            reason: "plan 决议已消费，不重放".to_string(),
+                        };
+                        Some(format!("plan={plan_id} replay-held"))
+                    }
+                    // 认领写不进去 ⇒ 不知道有没有被花过 ⇒ 不放行
+                    // （不确定必须可见；宁可少放一次，不可多放一次）。
+                    Err(e) => {
+                        decision = PolicyDecision::Ask {
+                            rule: "plan-claim-unavailable".to_string(),
+                            reason: format!("plan 消费状态不可判定，不放行：{e}"),
+                        };
+                        Some(format!("plan={plan_id} claim-unavailable"))
+                    }
                 }
             }
             None => {
@@ -2304,27 +2322,36 @@ fn gate(
             .unwrap_or_default();
         match verdict.as_str() {
             "allow_once" => {
+                // **原子认领**这条批准：认领成功即放行，认领不到即 hold。
+                //
+                // 2026-10-21（吸收 paperclip「Durable state governs competing
+                // effects」＋「Process-local coordination cannot establish
+                // authority over another process」）：认领从进程内的
+                // `Mutex<HashSet>` 换成库里的一行原子插入 ⇒ 跨进程、跨重启
+                // 都只成立一次。此前进程内集合「重启即清」⇒ 同一条 allow_once
+                // 能被再花一次（重放）；多进程各花各的 ⇒ 双花。
                 let key = format!("{finding_id}\x00{}", call.name.as_str());
-                let spent = consumed_approvals()
-                    .lock()
-                    .map(|m| m.contains(&key))
-                    .unwrap_or(false);
-                if spent {
-                    (
+                match store.claim_approval_once(&key, actor.as_str()) {
+                    Ok(true) => (
+                        PolicyDecision::Allow,
+                        Some(format!("approval={finding_id} consumed")),
+                    ),
+                    Ok(false) => (
                         PolicyDecision::Ask {
                             rule: "approval-consumed".to_string(),
                             reason: "批准已消费，不重放".to_string(),
                         },
                         Some(format!("approval={finding_id} replay-held")),
-                    )
-                } else {
-                    if let Ok(mut m) = consumed_approvals().lock() {
-                        m.insert(key);
-                    }
-                    (
-                        PolicyDecision::Allow,
-                        Some(format!("approval={finding_id} consumed")),
-                    )
+                    ),
+                    // 认领写不进去 ⇒ 不知道有没有被花过 ⇒ 不放行
+                    // （不确定必须可见；宁可少放一次，不可多放一次）。
+                    Err(e) => (
+                        PolicyDecision::Ask {
+                            rule: "approval-claim-unavailable".to_string(),
+                            reason: format!("批准消费状态不可判定，不放行：{e}"),
+                        },
+                        Some(format!("approval={finding_id} claim-unavailable")),
+                    ),
                 }
             }
             "deny" => (
@@ -2410,6 +2437,12 @@ fn approval_call_id(
 }
 
 /// 批准消费标记（进程级；重启即清 —— 与 Plan 档同口径「批一次只放行一次」）。
+///
+/// ⛔ **已退役（2026-10-21）**：消费标记改由库里的原子认领承担
+/// （`NeobotStore::claim_approval_once`，见本文件 `gate()` 的 `allow_once` 分支）。
+/// 进程内集合「重启即清」⇒ 同一条 allow_once 在重启后能被再花一次；
+/// 且多进程各花各的 ⇒ 双花。保留此函数只为留痕，**不再有调用点**。
+#[allow(dead_code)]
 fn consumed_approvals() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
     static CONSUMED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
         std::sync::OnceLock::new();
@@ -6718,6 +6751,66 @@ for line in sys.stdin:
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 审批「一次性」的封死必须**跨重启成立**（2026-10-21，吸收 paperclip
+    /// 「Durable state governs competing effects」＋「Process-local
+    /// coordination cannot establish authority over another process」）。
+    ///
+    /// 变异证据：把 `gate()` 的认领换回进程内的 `Mutex<HashSet>` ⇒ 本测试红
+    /// （清掉进程内集合后，进程内实现会把同一条 allow_once 再放行一次）。
+    /// 这条断言是本窗吸收的**核心证据**，不是装饰。
+    #[test]
+    fn approval_once_is_not_replayable_after_restart() {
+        let dir = crate::nt_testutil::temp_dir("neobot-approval-restart");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("neobot.db");
+        let db_path = db.to_str().expect("utf8").to_owned();
+        let (_wd, config) = cancel_fixture("approval-restart", 2);
+        // 会话 id 固定 ⇒ finding_id 跨重开稳定（它由 convo_id + 调用算出）。
+        let cid = "appr-fixed-convo";
+        let call = crate::nt_types::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo3.txt"}),
+        };
+        let finding_id = super::approval_call_id(cid, &call.name, &call.args);
+
+        {
+            let store = NeobotStore::open(&db_path).expect("开库");
+            store
+                .record_approval_decision(&finding_id, "allow_once", "human", "批了")
+                .expect("记批准");
+            let (decision, _rule, tag) =
+                super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, cid, 0)
+                    .expect("gate");
+            assert!(
+                matches!(decision, crate::nt_policy::PolicyDecision::Allow),
+                "批了就必须放行：{decision:?}"
+            );
+            assert!(tag.unwrap_or_default().contains("consumed"));
+        } // 库在这里关闭（= 进程退出 / 重启）
+
+        // 模拟**进程重启**：进程内的消费集合随进程一起没了 ——
+        // 这正是「重启即清」那个洞的本体。库里的认领不在进程里 ⇒ 应当还在。
+        super::consumed_approvals()
+            .lock()
+            .expect("消费集合锁")
+            .clear();
+
+        let store = NeobotStore::open(&db_path).expect("重开");
+        let (decision, _rule, tag) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, cid, 0)
+                .expect("gate");
+        assert!(
+            matches!(decision, crate::nt_policy::PolicyDecision::Ask { .. }),
+            "重启后同一条 allow_once 不得被再花一次：{decision:?}"
+        );
+        assert!(
+            tag.unwrap_or_default().contains("replay-held"),
+            "重放要被显式标记"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     /// S1 审批闭环：人**拒绝** ⇒ 明确转 Deny（模型看到「被拒」，不再空等）。
     #[test]
     fn approval_loop_deny_becomes_deny() {
