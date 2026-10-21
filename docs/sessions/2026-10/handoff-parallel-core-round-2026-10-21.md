@@ -275,6 +275,38 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   不许当绿）**。
 - 本窗本轮三个提交都用这两个工具自查过（rc=0、undeclared=0）。
 
+### 9.10 本轮提交清单（`git cat-file -t` 验过为 commit；归属门 rc=0、undeclared=0）
+
+| commit | 内容 | 归属自查 |
+|---|---|---|
+| `5c6b2d4ce` | `fix(gate)` 反射门 R3 两处判据修正 ＋ 夹具（自检 20/20） | 归属门 rc=0；`git log -S 'endswith("::" + sym)'` ⇒ 本提交 |
+| `b3e711304` | `docs(absorption)` LayerFS 吸收记录 | 归属门 rc=0 |
+| `630589f94` | `docs(lessons)` L10「有调用点 ≠ 那条路径会被走到」 | 归属门 rc=0 |
+| `c6ac414ae` | `docs(handoff)` 本交接件 §9/§10 ＋ 重新 stamp | 归属门 rc=0（2 文件：md ＋ attest） |
+| `fe22e1119` | `feat(crystal)` R3 生产接线 ＋ 假接线修复（5 个 .rs） | 归属门 rc=0（declared=5、commit_files=5、undeclared=0） |
+
+### 9.11 复算的**诚实状态**（不是「已验」）
+
+- 验证对象：**干净检出 `f51f26687`（`b825ecac4^`，因 HEAD 被别窗在途重构打断）
+  ＋ 恰好本窗这 5 个文件**（已逐文件 `diff` 核对一致）⇒ 验证的就是这一份代码。
+- 隔离 target：`$TMPDIR/nt_r3_target`（不与别窗抢共享 `target/` 的锁）。
+- ⛔ **本窗会话在本轮反复重启（实测 5 次以上）** ⇒ 会话内的 `nohup`/`disown`/
+  `launchctl submit` 作业**全部被杀**，一次编译（`neotrix` 大 crate，机器负载 30+ 时
+  需 30~60 分钟）永远跑不完 ⇒ 改用**cron 拉起**（与别窗 `nt_build_runner.sh` 同模式）：
+  - 入口：`$TMPDIR/opencode/nt_r3_verify_runner.sh`（幂等闸：已有同 target 的 cargo
+    在跑就退出；完成闸：出结果后不再重编）。
+  - cron 行：`* * * * * /bin/zsh $TMPDIR/opencode/nt_r3_verify_runner.sh`。
+  - 日志：`$TMPDIR/opencode/nt_r3_verify.log`；完成标记：`$TMPDIR/opencode/nt_r3_verify.done`。
+  - ⛔ **收工时必须删掉这条 cron 行**（本窗自建，不留给下个窗口）。
+- 手工类型审计（已做，结论：应能编译）：`from_consciousness` 全仓**仅 1 个调用点**
+  （签名从值改引用不破别人）· `save(&self)` 用 UFCS 调用合法 · `CrystalState::exists()`
+  新名无冲突 · 新增字段的 `capabilities/attention_focus/current_goal` 类型均为 `Clone`
+  （`HashMap<String,f64>` / `Option<String>`）· `FullRefineReport` **只有 1 处**字面量构造
+  （加字段不漏改）· `&mut CrystalConsciousness` → `&CrystalConsciousness` 可自动重借用。
+- ⇒ **接手方第一件事**：读 `$TMPDIR/opencode/nt_r3_verify.log` 末行
+  （`EXIT=0` ⇒ `cargo test -p neotrix --lib nt_crystal_core` 的结果在紧邻的
+  `test result:` 行）⇒ 若非 0，按日志里的失败用例修（改动应只在晶体域 5 个文件里）。
+
 ## 10. 本轮 worktree 与清理
 
 | 名称 | 位置 | 用途 | 去向 |
