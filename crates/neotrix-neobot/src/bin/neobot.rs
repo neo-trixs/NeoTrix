@@ -30,7 +30,6 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use ureq;
 use neotrix_neobot::{
     Actor, CliEngine, EngineAdapter, EngineKind, HttpEngine, LocalEchoEngine, NeobotConfig,
     NeobotStore, NtBotError, OpencodeEngine, Provider, fire_routine, load_config,
@@ -1714,11 +1713,11 @@ fn resolve_engine(
             base_url: http.base_url,
             model: http.model,
         };
-        let memory = neotrix_neobot::nt_memory::memory_for_config(&cfg);
+        let memory = neotrix_neobot::nt_memory::memory_for_config(cfg);
         Ok(Box::new(
             HttpEngine::from_env()?
                 .with_memory_context(memory)
-                .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(&cfg))
+                .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(cfg))
                 // 被管理员关停的 MCP 工具 ⇒ 模型面看不见（2026-10-21 governed MCP）。
                 .with_disabled_mcp_tools(neotrix_neobot::nt_mcp_bridge::disabled_tool_names(
                     &cfg.data_dir,
@@ -2669,7 +2668,7 @@ fn cmd_quota(snapshot: bool, kind: Option<&str>, json: bool) -> Result<(), NtBot
                     "cost_usd": cost,
                 },
                 "remaining_cost_usd": l.limit_cost_usd.map(|lim| lim - cost),
-                "over_limit": l.limit_cost_usd.map_or(false, |lim| cost > lim),
+                "over_limit": l.limit_cost_usd.is_some_and(|lim| cost > lim),
                 "source": l.source,
                 "updated_at": l.updated_at,
             }));

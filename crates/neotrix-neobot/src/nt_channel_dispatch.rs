@@ -1359,6 +1359,22 @@ pub fn upkeep_best_effort(store: &NeobotStore) {
 #[cfg(test)]
 const ALL_DUE_NOW: &str = "9999-12-31T23:59:59Z";
 
+/// 测试辅助：把 `Handled` 的 reply 拿出来（避免在断言里写两遍长结构）。
+#[cfg(test)]
+trait ReplyOf {
+    fn reply(&self) -> String;
+}
+
+#[cfg(test)]
+impl ReplyOf for InboundOutcome {
+    fn reply(&self) -> String {
+        match self {
+            InboundOutcome::Handled { reply, .. } => reply.clone(),
+            _ => String::new(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2074,7 +2090,7 @@ mod tests {
             .expect("drain");
         let payload_of = |id: &str| {
             rows.iter()
-                .find(|(row_id, _, _)| row_id == &id)
+                .find(|(row_id, _, _)| row_id == id)
                 .map(|(_, _, payload)| payload.clone())
                 .unwrap_or_default()
         };
@@ -3129,18 +3145,3 @@ mod tests {
     }
 }
 
-/// 测试辅助：把 `Handled` 的 reply 拿出来（避免在断言里写两遍长结构）。
-#[cfg(test)]
-trait ReplyOf {
-    fn reply(&self) -> String;
-}
-
-#[cfg(test)]
-impl ReplyOf for InboundOutcome {
-    fn reply(&self) -> String {
-        match self {
-            InboundOutcome::Handled { reply, .. } => reply.clone(),
-            _ => String::new(),
-        }
-    }
-}

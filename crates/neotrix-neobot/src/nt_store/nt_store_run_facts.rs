@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn run_facts_roundtrip_and_overwrite() {
         let store = NeobotStore::open(":memory:").expect("open");
-        assert_eq!(store.load_run_facts("nope").expect("load").is_none(), true);
+        assert!(store.load_run_facts("nope").expect("load").is_none());
         store.save_run_facts(&sample("t1")).expect("save");
         let back = store.load_run_facts("t1").expect("load").expect("row");
         assert_eq!(back, sample("t1"));

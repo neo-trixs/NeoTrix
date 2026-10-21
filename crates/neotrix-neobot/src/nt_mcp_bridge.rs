@@ -695,12 +695,12 @@ for line in sys.stdin:
         let baseline = manifest_fingerprint(&v1);
         assert!(!manifest_drifted(&baseline, &v1));
         // 说明改了 → 漂移。
-        assert!(manifest_drifted(&baseline, &vec![listed("echo", "echo back v2")]));
+        assert!(manifest_drifted(&baseline, &[listed("echo", "echo back v2")]));
         // 删了 → 漂移；增了 → 漂移。
         assert!(manifest_drifted(&baseline, &[]));
         assert!(manifest_drifted(
             &baseline,
-            &vec![listed("echo", "echo back"), listed("new_tool", "x")]
+            &[listed("echo", "echo back"), listed("new_tool", "x")]
         ));
     }
 

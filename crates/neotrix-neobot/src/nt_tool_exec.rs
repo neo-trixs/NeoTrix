@@ -123,10 +123,7 @@ fn resolve_real(path: &Path) -> PathBuf {
     }
     let mut tail: Vec<OsString> = Vec::new();
     let mut cur = path;
-    loop {
-        let Some(parent) = cur.parent() else {
-            break;
-        };
+    while let Some(parent) = cur.parent() {
         if parent == cur {
             break;
         }
@@ -184,7 +181,7 @@ mod tests {
         // 区外一律拒。
         assert!(!jail_ok(&dir, Path::new("/etc/passwd")), "绝对路径必须拒");
         assert!(!jail_ok(&dir, &dir.join("../escape.txt")), "上一级必须拒");
-        assert!(!jail_ok(&dir, &Path::new("/")), "根目录必须拒");
+        assert!(!jail_ok(&dir, Path::new("/")), "根目录必须拒");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

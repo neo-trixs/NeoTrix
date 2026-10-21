@@ -203,8 +203,8 @@ mod tests {
     fn append_dedups_rejects_secrets_and_caps() {
         let dir = tmp("a");
         assert_eq!(read_memory(&dir), "");
-        assert_eq!(append_memory(&dir, "喜欢深色模式").expect("append"), true);
-        assert_eq!(append_memory(&dir, "喜欢深色模式").expect("append"), false);
+        assert!(append_memory(&dir, "喜欢深色模式").expect("append"));
+        assert!(!append_memory(&dir, "喜欢深色模式").expect("append"));
         assert!(append_memory(&dir, "OPENAI_API_KEY=sk-x").is_err());
         assert!(append_memory(&dir, "   ").is_err());
         assert!(memory_block(&dir).is_some());

@@ -606,7 +606,7 @@ fn merge_bundle(
         // 源行的 path 是**源机绝对路径** ⇒ 只取文件名（导出侧也只存文件名）。
         let old_path = cell_str(row, "path");
         let file_name = old_path
-            .rsplit(|c| c == '/' || c == '\\')
+            .rsplit(['/', '\\'])
             .next()
             .unwrap_or("")
             .to_owned();

@@ -305,7 +305,7 @@ impl ScreenRecorder {
     pub fn list_recordings(&self) -> Result<Vec<RecordingEntry>, NtBotError> {
         let entries = self.entries.lock().map_err(|e| NtBotError::Io(e.to_string()))?;
         let mut out: Vec<RecordingEntry> = entries.values().cloned().collect();
-        out.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms));
+        out.sort_by_key(|a| std::cmp::Reverse(a.created_at_ms));
         Ok(out)
     }
 

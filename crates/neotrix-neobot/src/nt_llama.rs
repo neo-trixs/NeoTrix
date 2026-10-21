@@ -1080,8 +1080,10 @@ mod tests {
 
     #[test]
     fn router_predict_is_spec_only_no_flag() {
-        let mut cfg = LlamaServerConfig::default();
-        cfg.router_predict = true;
+        let cfg = LlamaServerConfig {
+            router_predict: true,
+            ..Default::default()
+        };
         // 未接线规格：打开字段也不得凭空发 flag（零读点开关红线）。
         assert!(
             !cfg.to_args().iter().any(|a| a.contains("router") || a.contains("prerouter")),
@@ -1203,7 +1205,7 @@ mod tests {
             let v: serde_json::Value = serde_json::from_str(line).expect("行必须是合法 JSON");
             assert!(v.get("ts").is_some() && v.get("bypass").is_some() && v.get("vetoed").is_some());
         }
-        let first: serde_json::Value = serde_json::from_str(&text.lines().next().unwrap()).expect("首行合法 JSON");
+        let first: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).expect("首行合法 JSON");
         assert_eq!(first.get("best").and_then(|b| b.get("name")).and_then(|n| n.as_str()), Some("qwen-9b"));
         let size_gb: f64 = first
             .get("best")
@@ -1211,7 +1213,7 @@ mod tests {
             .and_then(|s| s.as_f64())
             .unwrap_or(0.0);
         assert!((size_gb - 5.24).abs() < 1e-9);
-        let second: serde_json::Value = serde_json::from_str(&text.lines().nth(1).unwrap()).expect("二行合法 JSON");
+        let second: serde_json::Value = serde_json::from_str(text.lines().nth(1).unwrap()).expect("二行合法 JSON");
         assert!(second.get("best").is_none() || second["best"].is_null());
         assert!(second.get("bypass").and_then(|b| b.as_bool()).unwrap_or(false));
         // 轮转：预填超限 → 下一次写轮转旧文件并重开。

@@ -296,10 +296,10 @@ mod tests {
         let (root, store, map) = setup_three();
         let scan = scan_harness(&root).expect("清单");
         let entries = &scan.entries;
-        let imp = import_sessions(&entries, &store, &map).expect("导入");
+        let imp = import_sessions(entries, &store, &map).expect("导入");
         assert_eq!(imp.imported_count(), 3);
         let plan = SamplePlan { n_longest: 1, n_risky: 1, n_random: 0, ..SamplePlan::default() };
-        let sampled = sample_for_verify(&entries, &imp, &plan);
+        let sampled = sample_for_verify(entries, &imp, &plan);
         let ids: Vec<&str> = sampled.iter().map(|s| s.dsh_id.as_str()).collect();
         assert!(ids.contains(&"s-long"), "最长层命中 s-long：{ids:?}");
         assert!(ids.contains(&"s-risky"), "风险层命中 s-risky：{ids:?}");
@@ -314,9 +314,9 @@ mod tests {
         let (root, store, map) = setup_three();
         let scan = scan_harness(&root).expect("清单");
         let entries = &scan.entries;
-        let imp = import_sessions(&entries, &store, &map).expect("导入");
+        let imp = import_sessions(entries, &store, &map).expect("导入");
         let plan = SamplePlan { n_longest: 3, n_risky: 0, n_random: 0, ..SamplePlan::default() };
-        let sampled = sample_for_verify(&entries, &imp, &plan);
+        let sampled = sample_for_verify(entries, &imp, &plan);
         assert_eq!(sampled.len(), 3);
         // 篡改：给 s-long 追加一条（模拟库中多写 / 源少读）。
         let long_cid = sampled.iter().find(|s| s.dsh_id == "s-long").expect("s-long").convo_id.clone();
@@ -333,9 +333,9 @@ mod tests {
         let (root, store, map) = setup_three();
         let scan = scan_harness(&root).expect("清单");
         let entries = &scan.entries;
-        let imp = import_sessions(&entries, &store, &map).expect("导入");
+        let imp = import_sessions(entries, &store, &map).expect("导入");
         let plan = SamplePlan { n_longest: 1, n_risky: 0, n_random: 0, ..SamplePlan::default() };
-        let sampled = sample_for_verify(&entries, &imp, &plan);
+        let sampled = sample_for_verify(entries, &imp, &plan);
         // 导入后源文件被破坏（磁盘坏 / 被他物覆盖）。
         std::fs::write(&sampled[0].source_path, b"garbage-now").expect("破坏源");
         let rep = verify_sample(&sampled, &store).expect("复核本身不炸");
@@ -348,7 +348,7 @@ mod tests {
         let (root, store, map) = setup_three();
         let scan = scan_harness(&root).expect("清单");
         let entries = &scan.entries;
-        let imp = import_sessions(&entries, &store, &map).expect("导入");
+        let imp = import_sessions(entries, &store, &map).expect("导入");
         let count_rows = || {
             store
                 .list_all_conversations()
@@ -359,7 +359,7 @@ mod tests {
         };
         let before = (store.list_all_conversations().expect("c").len(), count_rows());
         let plan = SamplePlan::default();
-        let sampled = sample_for_verify(&entries, &imp, &plan);
+        let sampled = sample_for_verify(entries, &imp, &plan);
         let _ = verify_sample(&sampled, &store).expect("复核");
         let after = (store.list_all_conversations().expect("c2").len(), count_rows());
         assert_eq!(before, after, "复核必须零写（会话数+消息数不变）");

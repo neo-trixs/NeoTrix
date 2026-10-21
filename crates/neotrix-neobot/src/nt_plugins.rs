@@ -205,7 +205,7 @@ fn nearest_known_key(unknown: &str) -> Option<&'static str> {
     let mut best: Option<(&'static str, usize)> = None;
     for k in PluginManifest::known_keys() {
         let d = levenshtein(&norm(k), &target);
-        if d <= 2 && best.map_or(true, |(_, bd)| d < bd) {
+        if d <= 2 && best.is_none_or(|(_, bd)| d < bd) {
             best = Some((k, d));
         }
     }
@@ -1325,7 +1325,7 @@ mod tests {
         let (complete, gaps) = audit_registered();
         assert!(gaps.iter().any(|g| g.contains("audit_incomplete_legacy")),
                 "契约不齐的插件必须出现在缺口摘要里: {gaps:?}");
-        assert!(complete < 1 || gaps.len() > 0);
+        assert!(complete < 1 || !gaps.is_empty());
     }
 
     /// `init_and_audit` 生产位: 装载**目录真源**后审计的就是本次上桌的插件。

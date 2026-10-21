@@ -471,7 +471,7 @@ mod tests {
         assert!(!audit.is_complete(), "surface 有 gap ⇒ complete = false");
     }
 
-    /// is_complete: 有能力未接线 ⇒ false。
+    // is_complete: 有能力未接线 ⇒ false。
 
     /// 单一决策面：配了 MCP 但**未注册**时必须给出行动项（规格违约优先）。
     ///

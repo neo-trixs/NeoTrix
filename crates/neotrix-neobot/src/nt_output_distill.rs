@@ -525,10 +525,9 @@ mod tests {
             "退出码被丢弃（★ 这正是砍尾留头的核心损失）：\n{out}"
         );
         // 错误段必须排在最前 ⇒ 模型先看到问题
-        let err_pos = out.find("## errors").unwrap_or_else(|| {
-            let p = out.find("error: something broke").unwrap();
-            p
-        });
+        let err_pos = out
+            .find("## errors")
+            .unwrap_or_else(|| out.find("error: something broke").unwrap());
         let body_pos = out.find("## body").unwrap_or(out.len());
         assert!(err_pos <= body_pos, "errors 段必须在 body 之前");
     }

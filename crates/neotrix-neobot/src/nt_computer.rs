@@ -990,7 +990,7 @@ mod tests {
         assert!(st.active);
         assert_eq!(st.remaining_ms, 5000);
         assert_eq!(lease_status(now + 2500).remaining_ms, 2500);
-        assert!(lease_status(now + 5000).active == false, "到点即失效并清位");
+        assert!(!lease_status(now + 5000).active, "到点即失效并清位");
         register_lease("desktop", now, 5).expect("re-grant");
         revoke_lease();
         assert!(!lease_status(now).active, "撤销后立即无租约");

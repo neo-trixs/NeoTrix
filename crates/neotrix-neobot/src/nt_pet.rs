@@ -1247,18 +1247,18 @@ pub fn pet_throw_step_region(
     let mut b = pet_bound_at(space, pick(cur));
     let panel = pet_panel_at(space, pick(cur));
     let cy = y + pet_body_height(space.size) / 2.0;
-    if x < b.min_x {
-        if locked.is_some() || pet_index_at_point(&space.panels, panel.x - 1.0, cy) < 0 {
-            x = b.min_x;
-            vx = vx.abs() * physics.restitution;
-            bounced = true;
-        }
-    } else if x > b.max_x {
-        if locked.is_some() || pet_index_at_point(&space.panels, pet_rect_right(panel), cy) < 0 {
-            x = b.max_x;
-            vx = -vx.abs() * physics.restitution;
-            bounced = true;
-        }
+    if x < b.min_x
+        && (locked.is_some() || pet_index_at_point(&space.panels, panel.x - 1.0, cy) < 0)
+    {
+        x = b.min_x;
+        vx = vx.abs() * physics.restitution;
+        bounced = true;
+    } else if x > b.max_x
+        && (locked.is_some() || pet_index_at_point(&space.panels, pet_rect_right(panel), cy) < 0)
+    {
+        x = b.max_x;
+        vx = -vx.abs() * physics.restitution;
+        bounced = true;
     }
 
     // ---- 纵向（横向若被夹回，身体中心可能已换屏，重新定位）----
@@ -1435,6 +1435,9 @@ pub fn pet_anchor_pixel(
 ///
 /// `h` 仅为与上游签名对齐（单矩形分支只用 `w`；比例换算由调用方做），
 /// 故此处不参与判定。
+// 豁免理由：该函数的参数表刻意与上游契约逐项对齐（`_h` 仅为占位对齐），
+// 改成结构体传参会破坏「与上游同签名」这条对齐关系。
+#[allow(clippy::too_many_arguments)]
 pub fn pet_plan_move(
     cx: f64,
     cy: f64,
@@ -1614,9 +1617,9 @@ mod tests {
         // 非 PNG 直接拒。
         assert!(seed_dolphin(&root, b"nope").is_err());
         let png = png_bytes(32, 32);
-        assert_eq!(seed_dolphin(&root, &png).expect("播种"), true);
+        assert!(seed_dolphin(&root, &png).expect("播种"));
         // 第二次是 Ok(false)，不是覆盖。
-        assert_eq!(seed_dolphin(&root, &png).expect("重播"), false);
+        assert!(!seed_dolphin(&root, &png).expect("重播"));
         let items = list_pets(&root, PetSource::Codex).expect("列表");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, "codex:neobot-dolphin");

@@ -664,12 +664,9 @@ fn search(workspace: &Path, query: &str, limits: SearchLimits) -> (SearchResults
     // 访问数上限是**收敛闸门**：撞到就 `break 'bfs`，连外层 BFS 一起停。
     // 早先只 `break` 了内层 `for`，外层继续把队列里剩下的目录各读一遍 ——
     // 上限写着「总访问上限」却不做这件事，读的人会以为撞顶后搜索就停了。
-    'bfs: loop {
-        // 先看队首再出队：上限判定放在 `pop_front()` **之前**，
-        // 故每次因上限 break 时队列都还非空（= 确证有没读的目录）。
-        let Some(front_depth) = queue.front().map(|(_, _, depth)| *depth) else {
-            break; // 队列空了 = 全扫完，不是截断。
-        };
+    // 先看队首再出队：上限判定放在 `pop_front()` **之前**，
+    // 故每次因上限 break 时队列都还非空（= 确证有没读的目录）。
+    'bfs: while let Some(front_depth) = queue.front().map(|(_, _, depth)| *depth) {
         if hits.len() >= limits.max_hits {
             if cap.is_none() {
                 cap = Some(SearchCap::Hits);
@@ -1188,7 +1185,7 @@ mod tests {
         assert!(remove(&ws, "d").is_err());
         // `remove` 返回的是「删的是不是目录」：删文件为 `false`，删空目录为 `true`。
         assert!(!remove(&ws, "f.txt").expect("rm file"));
-        assert!(!remove(&ws, "f.txt").is_ok(), "已删再删应失败");
+        assert!(remove(&ws, "f.txt").is_err(), "已删再删应失败");
         // 重命名跨目录。
         std::fs::create_dir_all(ws.join("dst")).expect("mkdir");
         std::fs::write(ws.join("a.txt"), "z").expect("write");

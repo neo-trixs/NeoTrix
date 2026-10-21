@@ -659,7 +659,7 @@ fn tool_rule_hits(want: &str, tool: &ToolName) -> bool {
 
 /// 命令首词前缀匹配：取命令的第一个词做前缀比较。
 fn command_prefix_hits(want: &str, cmd: &str) -> bool {
-    let first = cmd.trim().split_whitespace().next().unwrap_or("");
+    let first = cmd.split_whitespace().next().unwrap_or("");
     !first.is_empty() && first.starts_with(want)
 }
 
@@ -1382,17 +1382,17 @@ mod tests {
             PolicyDecision::Allow
         ));
         let (a1, _d1, k1) = super::policy_decision_counts();
-        assert!(a1 >= a0 + 1, "Allow 必须计数：{a0} -> {a1}");
+        assert!(a1 >= a0.saturating_add(1), "Allow 必须计数：{a0} -> {a1}");
         let c = PolicyContext { command: Some("rm foo".into()), ..ctx(ToolName::Bash) };
         assert!(matches!(evaluate_policy(&c), PolicyDecision::Ask { .. }));
         let (a2, d2, k2) = super::policy_decision_counts();
-        assert!(k2 >= k1 + 1, "Ask 必须计数：{k1} -> {k2}");
+        assert!(k2 >= k1.saturating_add(1), "Ask 必须计数：{k1} -> {k2}");
         assert!(matches!(
             evaluate_policy(&ctx(ToolName::Unknown("nope".into()))),
             PolicyDecision::Deny { .. }
         ));
         let (_a3, d3, k3) = super::policy_decision_counts();
-        assert!(d3 >= d2 + 1, "Deny 必须计数：{d2} -> {d3}");
+        assert!(d3 >= d2.saturating_add(1), "Deny 必须计数：{d2} -> {d3}");
         let _ = (a2, d2, k3);
     }
 

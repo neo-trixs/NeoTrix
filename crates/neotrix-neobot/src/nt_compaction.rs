@@ -168,12 +168,15 @@ pub fn maybe_persist_compaction(
 /// 为什么要有这一层：机械摘录是「每条首 160 字」，**不理解语义** ⇒
 /// 长会话里「结论」往往不在首句 ⇒ 模型复述早期结论会失真。
 /// 注入模型摘要器后，摘要能保住**结论**（代价：一次模型调用）。
+/// 摘要器：收到「将被压掉的那批原始消息」，返回摘要正文（`None` ⇒ 回落机械摘录）。
+type Summarizer<'a> = &'a dyn Fn(&[ChatMessage]) -> Option<String>;
+
 pub fn maybe_persist_compaction_with(
     store: &NeobotStore,
     convo_id: &str,
     keep_recent: usize,
     max_chars: usize,
-    summarize: Option<&dyn Fn(&[ChatMessage]) -> Option<String>>,
+    summarize: Option<Summarizer<'_>>,
 ) -> Result<Option<CompactionReceipt>, NtBotError> {
     // 保留段至少 1 条（0 条 ⇒ 什么也留不住 ⇒ 压了等于把整段历史变成摘要）。
     let keep_recent = keep_recent.max(1);

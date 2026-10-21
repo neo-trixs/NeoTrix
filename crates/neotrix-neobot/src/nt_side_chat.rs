@@ -299,7 +299,7 @@ mod tests {
     fn snippet_cuts_on_char_boundaries() {
         assert_eq!(snippet("  abc  ", 10), "abc");
         let long = "中文字符串很长很长";
-        let cut = snippet(&long, 4);
+        let cut = snippet(long, 4);
         assert_eq!(cut, "中文字符…");
         // 不切碎多字节字符。
         assert!(cut.chars().count() <= 5);
