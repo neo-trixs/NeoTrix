@@ -194,7 +194,7 @@ impl UnifiedCapability for SupervisorL1Bridge {
             id: self.id.clone(),
             name: "SupervisorL1Bridge".to_string(),
             layer: Layer::L5Cognition,
-            domain: Domain::NtAct,
+            domain: Domain::Act,
             version: "0.1.0".to_string(),
             description: "L7 orchestrator bridged to L1 trait".to_string(),
             tags: vec!["bridge".to_string(), "l7".to_string(), "l1".to_string()],
@@ -232,7 +232,7 @@ impl Agent for SupervisorL1Bridge {
     fn agent_id(&self) -> &str { &self.id }
     fn agent_name(&self) -> &str { "SupervisorL1Bridge" }
     fn agent_layer(&self) -> Layer { Layer::L5Cognition }
-    fn agent_domain(&self) -> Domain { Domain::NtAct }
+    fn agent_domain(&self) -> Domain { Domain::Act }
 
     async fn initialize(&mut self) -> Result<(), PlatformAgentError> { Ok(()) }
     async fn start(&self) -> Result<(), PlatformAgentError> { Ok(()) }
@@ -247,7 +247,7 @@ impl UnifiedCapability for L7OrchestratorRegistry {
             id: "l7_orchestrator_registry".to_string(),
             name: "L7OrchestratorRegistry".to_string(),
             layer: Layer::L5Cognition,
-            domain: Domain::NtAct,
+            domain: Domain::Act,
             version: "0.1.0".to_string(),
             description: "L7 orchestrator registration center".to_string(),
             tags: vec!["registry".to_string(), "l7".to_string(), "orchestrator".to_string()],
@@ -285,7 +285,7 @@ impl Agent for L7OrchestratorRegistry {
     fn agent_id(&self) -> &str { "l7_orchestrator_registry" }
     fn agent_name(&self) -> &str { "L7OrchestratorRegistry" }
     fn agent_layer(&self) -> Layer { Layer::L5Cognition }
-    fn agent_domain(&self) -> Domain { Domain::NtAct }
+    fn agent_domain(&self) -> Domain { Domain::Act }
 
     async fn initialize(&mut self) -> Result<(), PlatformAgentError> { Ok(()) }
     async fn start(&self) -> Result<(), PlatformAgentError> { Ok(()) }

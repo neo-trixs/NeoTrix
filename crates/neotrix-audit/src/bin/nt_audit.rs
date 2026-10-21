@@ -21,7 +21,7 @@
 
 use clap::{Parser, Subcommand};
 use neotrix_audit::{
-    AuditFinding, Layer, RuleResolver, compare_baseline, review_filter_prompt,
+    AuditFinding, RuleScope, RuleResolver, compare_baseline, review_filter_prompt,
 };
 use neotrix_audit::nt_rules::builtin_system_rules;
 
@@ -107,10 +107,10 @@ fn real_main() -> Result<(), String> {
         Cmd::Rules { cmd: RulesCmd::Explain { path, rule, pattern } } => {
             let mut resolver = RuleResolver::new();
             if !rule.trim().is_empty() {
-                resolver.add(Layer::Custom, pattern.trim(), rule.trim());
+                resolver.add(RuleScope::Custom, pattern.trim(), rule.trim());
             }
             for entry in builtin_system_rules() {
-                resolver.add(Layer::System, &entry.pattern, &entry.rule);
+                resolver.add(RuleScope::System, &entry.pattern, &entry.rule);
             }
             match resolver.resolve(path.trim()) {
                 Some(hit) => {

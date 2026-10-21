@@ -22,7 +22,7 @@ impl NlpCapability {
                 id: "nt-world-nlp".into(),
                 name: "NT-WORLD NLP".into(),
                 layer: Layer::L2Perception,
-                domain: Domain::NtWorld,
+                domain: Domain::World,
                 version: "0.1.0".into(),
                 description: "自然语言处理能力".into(),
                 tags: vec!["nlp".into(), "regex".into(), "similarity".into()],

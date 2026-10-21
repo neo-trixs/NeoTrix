@@ -23,7 +23,7 @@ impl _AssetMapCapability {
                 id: "nt-world-asset-map".into(),
                 name: "NT-WORLD Asset Map".into(),
                 layer: Layer::L2Perception,
-                domain: Domain::NtWorld,
+                domain: Domain::World,
                 version: "0.1.0".into(),
                 description: "互联网资产测绘能力".into(),
                 tags: vec!["asset".into(), "scan".into(), "fingerprint".into()],
@@ -99,7 +99,7 @@ mod tests {
         let meta = cap.meta();
         assert_eq!(meta.id, "nt-world-asset-map");
         assert_eq!(meta.layer, Layer::L2Perception);
-        assert_eq!(meta.domain, Domain::NtWorld);
+        assert_eq!(meta.domain, Domain::World);
     }
 
     #[test]

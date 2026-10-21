@@ -107,3 +107,105 @@ impl ArchLayer {
         Self::REAL_DIRS.get(i as usize).map(|(_, l)| *l)
     }
 }
+
+/// **能力层轴**（L1–L6）—— 「能力属于哪一层」。
+///
+/// ⚠️ 与 [`ArchLayer`] 是**两条不同的轴**，别混：
+/// | 轴 | 取值 | 含义 |
+/// |---|---|---|
+/// | **目录层轴** | `ArchLayer`：L0–L6 ＋ `Outside` | **代码**在第几层 |
+/// | **能力层轴**（本枚举） | L1–L6 | **能力**归属哪一层 |
+///
+/// ⇒ 能力**不在** L0 基座、也**不是** `Outside` ⇒ 能力层轴是目录层轴的
+/// **L1–L6 子集视图**，不能直接用 `ArchLayer`（那会让 `Outside` 混进来）。
+///
+/// 2026-10-21（域轴/层轴裁决）：本枚举是能力层轴的**唯一真源** ——
+/// 此前本仓有 **3 份** `Layer` 定义（`nt_core_capability_types.rs` /
+/// `nt_file_ability/capability.rs` / `nt_core/capability/types.rs`），
+/// 其中第三份的 L6 叫 **`L6MetaCognition`**（L6 的第三种拼写）⇒ 归一为 `L6Meta`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Layer {
+    /// L1: 行动层 - 资源获取、执行、IO
+    L1Action,
+    /// L2: 感知层 - 环境感知、感官处理
+    L2Perception,
+    /// L3: 具身层 - 物理实体、安全、情感具身
+    L3Embodiment,
+    /// L4: 情感层 - 情感标签、情感分析
+    L4Emotion,
+    /// L5: 认知层 - 推理、决策、学习
+    L5Cognition,
+    /// L6: 元认知层 - 监控、修复、进化
+    ///
+    /// 旧拼写 `L6MetaCognition` 仍可解析（serde alias）⇒ 数据可分批迁移。
+    #[serde(alias = "L6MetaCognition")]
+    L6Meta,
+}
+
+impl Layer {
+    /// 层级编号（**1..=6**，与目录层轴的 0-based `ArchLayer::layer_index()` 不同！）
+    pub fn number(&self) -> u8 {
+        match self {
+            Layer::L1Action => 1,
+            Layer::L2Perception => 2,
+            Layer::L3Embodiment => 3,
+            Layer::L4Emotion => 4,
+            Layer::L5Cognition => 5,
+            Layer::L6Meta => 6,
+        }
+    }
+
+    /// 层级名称
+    pub fn name(&self) -> &'static str {
+        match self {
+            Layer::L1Action => "Action",
+            Layer::L2Perception => "Perception",
+            Layer::L3Embodiment => "Embodiment",
+            Layer::L4Emotion => "Emotion",
+            Layer::L5Cognition => "Cognition",
+            Layer::L6Meta => "Meta-Cognition",
+        }
+    }
+
+    /// 层级中文名称
+    pub fn name_cn(&self) -> &'static str {
+        match self {
+            Layer::L1Action => "行动层",
+            Layer::L2Perception => "感知层",
+            Layer::L3Embodiment => "具身层",
+            Layer::L4Emotion => "情感层",
+            Layer::L5Cognition => "认知层",
+            Layer::L6Meta => "元认知层",
+        }
+    }
+
+
+    /// 简写别名（兼容旧的 `Layer::L1`…`Layer::L6` 写法）。
+    ///
+    /// 2026-10-21（层轴裁决）：原在 `nt_file_ability/capability.rs` 的本地
+    /// `Layer` 上 ⇒ 转发到 canonical 后**必须搬过来**，否则兼容面断裂。
+    pub const L1: Self = Self::L1Action;
+    pub const L2: Self = Self::L2Perception;
+    pub const L3: Self = Self::L3Embodiment;
+    pub const L4: Self = Self::L4Emotion;
+    pub const L5: Self = Self::L5Cognition;
+    pub const L6: Self = Self::L6Meta;
+
+    /// 所有层级
+    pub fn all() -> &'static [Layer] {
+        &[
+            Layer::L1Action,
+            Layer::L2Perception,
+            Layer::L3Embodiment,
+            Layer::L4Emotion,
+            Layer::L5Cognition,
+            Layer::L6Meta,
+        ]
+    }
+}
+
+impl std::fmt::Display for Layer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "L{} {}", self.number(), self.name())
+    }
+}

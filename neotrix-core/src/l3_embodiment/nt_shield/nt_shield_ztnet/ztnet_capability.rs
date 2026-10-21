@@ -98,7 +98,7 @@ impl ZtNetUnifiedCapability {
                 id: "nt-shield-ztnet".into(),
                 name: "NT-SHIELD ZT-Net".into(),
                 layer: Layer::L3Embodiment,
-                domain: Domain::NtShield,
+                domain: Domain::Shield,
                 version: "0.1.0".into(),
                 description: "零信任网络安全能力".into(),
                 tags: vec!["zero-trust".into(), "network".into(), "security".into()],

@@ -238,7 +238,7 @@ mod tests {
     #[tokio::test]
     async fn pipeline_registry_get_by_domain_empty() {
         let reg = PipelineRegistry::new();
-        let ids = reg.get_by_domain(Domain::NtCore).await;
+        let ids = reg.get_by_domain(Domain::Core).await;
         assert!(ids.is_empty());
     }
 

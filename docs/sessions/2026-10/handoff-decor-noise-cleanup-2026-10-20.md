@@ -693,3 +693,60 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
 - `TODO.yml` 条目 `domain-axis-vocab-fusion` 的 evidence 已写入**裁决**（不再只是「待裁决」），
   完成定义细化到 7 条 ⇒ 下一位接手者拿到的是**决策 + 执行序**，不是开放问题
 - 提交态自洽性已校验（`total_items` 88 = 实数 88）
+
+## 18. 域轴/层轴裁决的**实施**（2026-10-21，用户指令「肯定要做，按核心建议执行最优解实施方案」）
+
+按 §17 的核心建议**分两批**执行（先补兼容 → 再改定义 → 迁数据；反序则存量数据一读就炸）。
+
+### 18.1 Batch 1：兼容 + 扩集
+
+- canonical `Domain`（`crates/nt-core-capability-tree/src/node.rs`）12 → **16** 变体
+  （补 `Physical`/`Feel`/`FileAbility`/`Trade`），各带 `serde(alias="nt_*")`。
+- **兼容面统一**（原先 `parse` 接受裸名＋`NT-*`，而 serde 只接受 snake_case ⇒ **两个兼容面**）：
+  给 16 个变体各补 serde alias（**34 个**）⇒ 两面对齐。
+- 扩集让编译器点名**穷尽性缺口**：全仓**只 1 处**（`fusion.rs::domain_slug`），
+  且那处本就是**第三份**「域 → 名字」映射 ⇒ 顺势改为复用 `Domain::as_str()`。
+  ⇒ 「先扩集再改名」确实比「只改名」更暴露真相（§17.2 第 3 条成立）。
+
+### 18.2 Batch 2：转发 + 改名 + 消歧
+
+- L0 `nt_core_layer.rs` 新增**能力层轴 canonical** `Layer`（L1–L6）：
+  带 `number`/`name`/`name_cn`/`all`/`Display`、旧 `L1`..`L6` 简写别名、
+  `serde(alias="L6MetaCognition")` ⇒ 旧拼写仍可解析。
+- L0 `nt_core_capability_types.rs`：`Domain` 与 `Layer` 改 `pub use` 转发。
+- `nt_file_ability/capability.rs`：本地 `Layer`/`CapabilityMeta`/`CapabilityStatus`/
+  `CapabilityMetrics`/`CapabilityState` 全部改转发（实测与 L0 那份**逐项相同** ⇒ 纯重复）。
+- `nt_core/capability/types.rs`：本地 `Layer`＋其 impl＋Display 改转发；`L6MetaCognition` → `L6Meta`。
+- `nt_rules.rs::Layer` → `RuleScope`；`unified_consciousness.rs::Layer` → `LayerDescriptor`
+  （两者都**不是**层轴 ⇒ 同名不同义）。
+- 全仓 `Domain::Nt*` → `Domain::*`（13 个文件）。
+
+### 18.3 过程中撞到的真缺陷（都是**跑出来**的）
+
+| 缺陷 | 根因 |
+|---|---|
+| `derive` 不能用在 `pub use` 上（E0774） | 抽取代码块时把紧邻的属性留下了（**与上一批同款**，第二次犯） |
+| `CapabilityStatus` 类型不匹配 | 转发 `CapabilityMeta` 后，它的 `status`/`metrics` 字段类型必须与 canonical 一致 ⇒ 那一族也得一起转发 |
+| `impl Default for CapabilityMetrics` 冲突（E0119） | 转发类型后，**它的 impl 也必须跟着走** |
+| `neotrix-audit` 的 `Layer` import 断链 | 改名 `RuleScope` 后，crate 的 re-export 与 bin 两处都要改 |
+| 门发现第 4 处同名 `Layer` | `unified_consciousness.rs` 的 `Layer` 是**运行时层描述符**（`id`+`name`）⇒ 改名 `LayerDescriptor` |
+
+⇒ ⇒ **「同名 ≠ 同一符号」实测是 8 处 `Domain` + 5 处 `Layer` + 2 处 `CapabilityMeta` + …**
+⇒ 不是命名洁癖，是**读代码的人根本不知道 `Domain::World` 是哪条轴**。
+
+### 18.4 顺手查出的**既有**红测（与本轮无关）
+
+`market::two_manifest_tests::json清单是编译期清单的超集` 红：
+`NT-MEMORY::trade::trade_product_spec` 的 `executability` 两边不一致 ——
+`config/market-manifest.json`（已提交、干净）说 `executable`，编译期 `TRADE_MANIFEST` 说
+`DeclaredOnly`。⇒ 已立 `market-manifest-executability-drift` 条目（**不擅自改任一边**：
+改任一边都能让测试绿，但那是**掩盖**漂移而不是修漂移）。
+
+### 18.5 验证
+
+- `cargo check -p nt_core_capability_tree --lib` ⇒ rc=0
+- `cargo check -p neotrix --lib` ⇒ **rc=0**
+- `cargo check -p neotrix-audit --lib` ⇒ rc=0
+- `cargo test -p nt_core_capability_tree --lib` ⇒ **240 passed / 1 failed**（那 1 条是 §18.4 的既有漂移）
+- `nt_domain_vocab.py --selftest` ⇒ 绿；全仓扫描 ⇒ **PASS**（基线归零）
+- `nt_molt.py --check` ⇒ OK（94 条在账，头数字与实数一致）

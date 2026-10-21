@@ -58,18 +58,22 @@ CANONICAL_DOMAINS = {
     "neotrix-core/src/l0_substrate/nt_core_capability_types.rs",
 }
 
-# 同名族的其余成员：**已知**重复定义处（只许收缩，不许新增）
-# ⇒ 每融合掉一处就删一行 ⇒ 基线单调收缩。
+# 同名族的其余成员（`Layer` / `CapabilityMeta`）的**正典定义处**
+# ⇒ 2026-10-21 收敛后，每族只剩**一处**定义（其余全是 `pub use` 转发）
+# ⇒ 「已知重复处」基线**归零** ⇒ 以后任何新增同名定义都判红。
+CANONICAL_LAYERS = {
+    # 能力层轴（L1–L6）：neotrix-core/src/l0_substrate/nt_core_layer.rs
+    "neotrix-core/src/l0_substrate/nt_core_layer.rs",
+}
+CANONICAL_METAS = {
+    # 能力元数据：neotrix-core/src/l0_substrate/nt_core_capability_types.rs
+    "neotrix-core/src/l0_substrate/nt_core_capability_types.rs",
+}
+
+# 已知的**重复定义处**（只许收缩，不许新增）。2026-10-21 收敛后为**空**：
+# 8 个 `Domain` → 2 个正典；3 个 `Layer` → 1 个正典；2 个 `CapabilityMeta` → 1 个正典；
+# `nt_rules.rs` 的 `Layer` → 改名 `RuleScope`（本就不是层轴）。
 KNOWN_DUPLICATE_SITES = {
-    # Layer
-    "neotrix-core/src/l0_substrate/nt_core_capability_types.rs",
-    "neotrix-core/src/l1_action/nt_file_ability/capability.rs",
-    "neotrix-core/src/l5_cognition/nt_core/capability/types.rs",
-    "crates/neotrix-types/src/core/nt_core_gwt/unified_consciousness.rs",
-    "crates/neotrix-audit/src/nt_rules.rs",
-    # CapabilityMeta
-    "neotrix-core/src/l0_substrate/nt_core_capability_types.rs",
-    "neotrix-core/src/l1_action/nt_file_ability/capability.rs",
 }
 
 SKIP_DIRS = {
@@ -97,11 +101,12 @@ def scan_text(text, rel):
         if s.startswith("pub enum Domain {") or s.startswith("pub struct Domain {"):
             if rel not in CANONICAL_DOMAINS:
                 findings.append((rel, i, "Domain", "同名定义(非正典处)"))
-        # 判据 B：`Layer` / `CapabilityMeta` 定义出现在基线之外
-        for name in ("Layer", "CapabilityMeta"):
+        # 判据 B：`Layer` / `CapabilityMeta` 定义必须落在**各自**的正典处
+        for name, canon in (("Layer", CANONICAL_LAYERS),
+                            ("CapabilityMeta", CANONICAL_METAS)):
             if s.startswith("pub enum %s {" % name) or s.startswith("pub struct %s {" % name):
-                if rel not in KNOWN_DUPLICATE_SITES:
-                    findings.append((rel, i, name, "同名族新增定义"))
+                if rel not in canon and rel not in KNOWN_DUPLICATE_SITES:
+                    findings.append((rel, i, name, "同名族定义不在正典处"))
     return findings
 
 
@@ -140,14 +145,24 @@ def selftest():
     expect("非正典处判红",
            bool(scan_text("pub enum Domain {\n    Core,\n}\n", "neotrix-core/src/x.rs")))
 
-    # 死态：同名族新增（Layer 出现在基线之外）⇒ 判红
+    # 死态：同名族新增（Layer 出现在非正典处）⇒ 判红
     expect("同名族新增判红",
-           bool(scan_text("pub enum Layer {\n    L0,\n}\n", "neotrix-core/src/y.rs")))
+           bool(scan_text("pub enum Layer {\n    L1Action,\n}\n", "neotrix-core/src/y.rs")))
 
-    # 活态：同名族在基线之内 ⇒ 不判红
-    expect("同名族基线内不判红",
-           not scan_text("pub enum Layer {\n    L0,\n}\n",
-                         "neotrix-core/src/l5_cognition/nt_core/capability/types.rs"))
+    # 活态：同名族在**正典处** ⇒ 不判红
+    expect("Layer 正典处不判红",
+           not scan_text("pub enum Layer {\n    L1Action,\n}\n",
+                         "neotrix-core/src/l0_substrate/nt_core_layer.rs"))
+    expect("CapabilityMeta 正典处不判红",
+           not scan_text("pub struct CapabilityMeta {\n    pub id: String,\n}\n",
+                         "neotrix-core/src/l0_substrate/nt_core_capability_types.rs"))
+    # 死态：同名族出现在**非正典处** ⇒ 判红（原「基线内豁免」已随收敛取消）
+    expect("Layer 非正典处判红",
+           bool(scan_text("pub enum Layer {\n    L1Action,\n}\n",
+                          "neotrix-core/src/somewhere/else.rs")))
+    expect("CapabilityMeta 非正典处判红",
+           bool(scan_text("pub struct CapabilityMeta {\n    pub id: String,\n}\n",
+                          "neotrix-core/src/somewhere/else.rs")))
 
     if fails:
         print("selftest FAIL: %s" % ", ".join(fails))

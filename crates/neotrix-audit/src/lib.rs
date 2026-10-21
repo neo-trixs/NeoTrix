@@ -25,7 +25,7 @@ pub mod nt_select;
 pub use nt_baseline::{BaselineDiff, compare_baseline};
 pub use nt_finding::{AuditFinding, Category, Severity};
 pub use nt_identity::{finding_fingerprint, finding_key};
-pub use nt_rules::{Layer, ResolvedRule, RuleResolver};
+pub use nt_rules::{ResolvedRule, RuleResolver, RuleScope};
 pub use nt_select::{ExclusionReason, SelectConfig, SelectOutcome, select_files};
 
 /// 误报抑制 prompt (OCR `review_filter_task` 方法论的语言无关版).

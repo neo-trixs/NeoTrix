@@ -58,16 +58,16 @@ mod inline_tests {
             Layer::L6Meta,
         ];
         let domains = vec![
-            Domain::NtCore,
-            Domain::NtMind,
-            Domain::NtMemory,
-            Domain::NtWorld,
-            Domain::NtAct,
-            Domain::NtIo,
-            Domain::NtShield,
-            Domain::NtPhysical,
-            Domain::NtFeel,
-            Domain::NtFileAbility,
+            Domain::Core,
+            Domain::Mind,
+            Domain::Memory,
+            Domain::World,
+            Domain::Act,
+            Domain::Io,
+            Domain::Shield,
+            Domain::Physical,
+            Domain::Feel,
+            Domain::FileAbility,
             Domain::Trade,
         ];
         assert_eq!(layers.len(), 6);
@@ -78,8 +78,8 @@ mod inline_tests {
     fn moe_cost_optimized_routes_cheapest_first() {
         // Spotify Portal Shunt pattern: route to cheapest capable model
         let mut registry = CapabilityRegistry::new();
-        let cheap_cap = Arc::new(MockCapability::new("cheap", Domain::NtWorld, 0.1));
-        let expensive_cap = Arc::new(MockCapability::new("expensive", Domain::NtWorld, 0.9));
+        let cheap_cap = Arc::new(MockCapability::new("cheap", Domain::World, 0.1));
+        let expensive_cap = Arc::new(MockCapability::new("expensive", Domain::World, 0.9));
         registry.register(cheap_cap);
         registry.register(expensive_cap);
 

@@ -8,89 +8,38 @@ use crate::l0_substrate::nt_core_capability_types::Domain;
 
 // ─── 本地能力接口类型 — 消除对 crate::l6_meta::nt_core_capability 的硬耦合 ───
 
-/// 层级定义
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Layer {
-    L1Action,
-    L2Perception,
-    L3Embodiment,
-    L4Emotion,
-    L5Cognition,
-    L6Meta,
-}
-
-/// 简写别名 (兼容 nt_core_capability 原有 L1/L2/... 命名)
-impl Layer {
-    pub const L1: Self = Self::L1Action;
-    pub const L2: Self = Self::L2Perception;
-    pub const L3: Self = Self::L3Embodiment;
-    pub const L4: Self = Self::L4Emotion;
-    pub const L5: Self = Self::L5Cognition;
-    pub const L6: Self = Self::L6Meta;
-}
+// 能力层轴 —— **转发**到 L0 canonical（2026-10-21 层轴裁决）。
+// 简写别名 `Layer::L1`..`Layer::L6` 已搬进 canonical（见 `nt_core_layer::Layer`）。
+pub use crate::l0_substrate::nt_core_capability_types::Layer;
 
 // 域定义：改用 L0 正典 `nt_core_capability_types::Domain`（2026-10-21）。
 // ⛔ 原先这里**自建**一份同名 `Domain`（少一个 `Trade` 变体），而**同一文件**
 //    另一处又用全路径调 L0 那份 ⇒ 同文件两套「域」事实 ⇒ 漂移是必然的。
-//    且「同名 ≠ 同一符号」：本仓曾有 8 个 `Domain` 枚举（取值集各不相同）。
+//    且「同名 ≠ 同一符号」：本仓曾有 5 个 `Domain` 枚举（取值集各不相同）。
 // ⇒ 删掉本地那份，只留一份事实。
 
-/// 能力元数据
-#[derive(Debug, Clone)]
-pub struct CapabilityMeta {
-    pub id: String,
-    pub name: String,
-    pub layer: Layer,
-    pub domain: Domain,
-    pub version: String,
-    pub description: String,
-    pub tags: Vec<String>,
-    pub status: CapabilityStatus,
-    pub metrics: CapabilityMetrics,
-    pub cost_weight: f64,
-    pub priority: f64,
-}
+// 能力元数据 —— **转发**到 L0 canonical（2026-10-21 层轴裁决）。
+// 实测两份的字段**逐字相同**（11 个）⇒ 纯重复 ⇒ 只留一份事实。
+pub use crate::l0_substrate::nt_core_capability_types::CapabilityMeta;
 
 /// 能力状态指示器
-#[derive(Debug, Clone)]
-#[derive(Default)]
-pub enum CapabilityStatus {
-    #[default]
-    Healthy,
-    Degraded,
-    Unhealthy,
-}
+// CapabilityStatus —— **转发**到 L0 canonical（2026-10-21 层轴/类型族裁决）。
+// 实测与 L0 那份**逐项相同** ⇒ 纯重复 ⇒ 只留一份事实。
+pub use crate::l0_substrate::nt_core_capability_types::CapabilityStatus;
 
 
 /// 能力指标
-#[derive(Debug, Clone)]
-pub struct CapabilityMetrics {
-    pub total_calls: u64,
-    pub total_errors: u64,
-    pub avg_latency_ms: f64,
-    pub last_called: Option<std::time::Instant>,
-}
+// CapabilityMetrics —— **转发**到 L0 canonical（2026-10-21 层轴/类型族裁决）。
+// 实测与 L0 那份**逐项相同** ⇒ 纯重复 ⇒ 只留一份事实。
+pub use crate::l0_substrate::nt_core_capability_types::CapabilityMetrics;
 
-impl Default for CapabilityMetrics {
-    fn default() -> Self {
-        Self {
-            total_calls: 0,
-            total_errors: 0,
-            avg_latency_ms: 0.0,
-            last_called: None,
-        }
-    }
-}
+// `Default for CapabilityMetrics` 已随类型转发到 L0 canonical
+// （2026-10-21 类型族裁决）⇒ 本 impl 删除，否则与 canonical 的实现**冲突**。
 
 /// 能力状态
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CapabilityState {
-    Ready,
-    Healthy,
-    Running,
-    Error(String),
-    Disabled,
-}
+// CapabilityState —— **转发**到 L0 canonical（2026-10-21 层轴/类型族裁决）。
+// 实测与 L0 那份**逐项相同** ⇒ 纯重复 ⇒ 只留一份事实。
+pub use crate::l0_substrate::nt_core_capability_types::CapabilityState;
 
 /// 能力健康度
 #[derive(Debug, Clone)]
@@ -178,7 +127,7 @@ impl UnifiedCapability for PdfEnhanceCapability {
             id: "nt-file-pdf-enhance".to_string(),
             name: "PDF Enhancement".to_string(),
             layer: Layer::L1Action,
-            domain: Domain::NtFileAbility,
+            domain: Domain::FileAbility,
             version: "1.0.0".to_string(),
             description: "PDF icon/image super-resolution enhancement".to_string(),
             tags: vec!["pdf".to_string(), "enhance".to_string(), "super-resolution".to_string()],
@@ -251,7 +200,7 @@ impl crate::l0_substrate::nt_core_capability_types::UnifiedCapability for PdfEnh
             id: "nt-file-pdf-enhance".to_string(),
             name: "PDF Enhancement".to_string(),
             layer: crate::l0_substrate::nt_core_capability_types::Layer::L1Action,
-            domain: crate::l0_substrate::nt_core_capability_types::Domain::NtFileAbility,
+            domain: crate::l0_substrate::nt_core_capability_types::Domain::FileAbility,
             version: "1.0.0".to_string(),
             description: "PDF icon/image super-resolution enhancement".to_string(),
             tags: vec!["pdf".to_string(), "enhance".to_string(), "super-resolution".to_string()],
@@ -312,7 +261,7 @@ mod tests {
         let cap = PdfEnhanceCapability::new();
         let meta = cap.meta();
         assert_eq!(meta.id, "nt-file-pdf-enhance");
-        assert_eq!(meta.domain, Domain::NtFileAbility);
+        assert_eq!(meta.domain, Domain::FileAbility);
         assert_eq!(meta.layer, Layer::L1);
     }
 

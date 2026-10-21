@@ -90,6 +90,23 @@
 > 而是**执行问题**（见 `TODO.yml` 的 `domain-axis-vocab-fusion`，含 5 条完成定义与分批序）。
 > ⇒ **执行序（不可颠倒）**：先补兼容（alias + 双写法解析）→ 再改定义 → 最后迁数据。
 > 反序 ⇒ 存量数据一读就炸。
+
+> ### ✅ 2026-10-21 落地（上述裁决已实施）
+>
+> | 落地项 | 实测结果 |
+> |---|---|
+> | **X 轴取值集并集 16** | canonical `Domain` 12 → **16** 变体（补 `Physical`/`Feel`/`FileAbility`/`Trade`）；实测扩集只让**1 处**穷尽性匹配变红（`fusion.rs::domain_slug`）⇒ 且那处本就是**第三份**「域→名字」映射 ⇒ 顺势改为复用 `Domain::as_str()` |
+> | **兼容面统一** | `Domain::parse` 早已同时接受裸名与 `NT-*`，但 **serde 只接受 snake_case** ⇒ 两个兼容面（老坑：同一事实两份真相）⇒ 给 16 个变体各补 serde alias（**34 个**）⇒ 两面对齐 |
+> | **L0 转发** | `nt_core_capability_types::Domain` → `pub use nt_core_capability_tree::node::Domain;`；`Layer` → `pub use nt_core_layer::Layer;`；`nt_file_ability` 的本地 `Layer`/`CapabilityMeta`/`CapabilityStatus`/`CapabilityMetrics`/`CapabilityState`（实测与 L0 那份**逐项相同**）⇒ 全部改转发 |
+> | **能力层轴 canonical** | L0 `nt_core_layer.rs` 新增 `Layer`（L1–L6，含 `number`/`name`/`name_cn`/`all`/`Display` ＋ 旧 `L1`..`L6` 简写别名 ＋ `serde(alias="L6MetaCognition")`）；另 3 处改转发；`L6MetaCognition` 归一为 `L6Meta` |
+> | **同名消歧** | `nt_rules.rs::Layer`（Custom/Project/Global/System）→ `RuleScope`；`unified_consciousness.rs::Layer`（运行时层描述符 `id`+`name`）→ `LayerDescriptor` |
+> | **门** | `nt_domain_vocab.py` 基线**归零**（8 个 `Domain` → 2 正典；3 个 `Layer` → 1 正典；2 个 `CapabilityMeta` → 1 正典）⇒ 任何新增同名定义即红；`--selftest` 绿、全仓 **PASS** |
+> | **数据** | 实测**无需迁移**：`registry` 的 326 个节点域值已是 snake_case 裸名（旧格式 `NT-*` 只出现在**无类型**的 `experience_targets` 段，不参与反序列化）⇒ 零数据风险 |
+>
+> ⇒ `TODO.yml` 的 `domain-axis-vocab-fusion` 已**退场**（7 条完成定义全部达成）。
+> ⇒ 顺带查出一条**既有红测**（与本轮无关，pristine HEAD 同样红）：
+> `market::two_manifest_tests::json清单是编译期清单的超集` ⇒ JSON 清单说 `executable`、
+> 编译期清单说 `DeclaredOnly` ⇒ 已立 `market-manifest-executability-drift` 条目。
 > ⇒ 与 `TODO.yml` 的 `judge-*` 四条的对应关系见该文件同批裁决。
 
 ### T0-1 ⛔ `DeadCodeFitness` 结构上无法失败

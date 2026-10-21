@@ -336,7 +336,7 @@ impl OcrCapability {
                 id: "nt-world-ocr".into(),
                 name: "NT-WORLD OCR".into(),
                 layer: crate::l0_substrate::nt_core_capability_types::Layer::L2Perception,
-                domain: crate::l0_substrate::nt_core_capability_types::Domain::NtWorld,
+                domain: crate::l0_substrate::nt_core_capability_types::Domain::World,
                 version: "0.1.0".into(),
                 description: "基于 ONNX Runtime 的 OCR 文字识别能力".into(),
                 tags: vec!["ocr".into(), "paddleocr".into(), "onnx".into()],
@@ -475,7 +475,7 @@ mod tests {
         let engine = create_ocr_engine(OcrConfig::default());
         let cap = OcrCapability::new(engine);
         assert_eq!(cap.meta().id, "nt-world-ocr");
-        assert_eq!(cap.meta().domain, crate::l0_substrate::nt_core_capability_types::Domain::NtWorld);
+        assert_eq!(cap.meta().domain, crate::l0_substrate::nt_core_capability_types::Domain::World);
         assert_eq!(cap.meta().layer, crate::l0_substrate::nt_core_capability_types::Layer::L2Perception);
     }
 

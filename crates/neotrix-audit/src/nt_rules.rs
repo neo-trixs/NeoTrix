@@ -9,14 +9,14 @@ use serde::{Deserialize, Serialize};
 
 /// 规则层 (优先级从高到低).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Layer {
+pub enum RuleScope {
     Custom,
     Project,
     Global,
     System,
 }
 
-impl Layer {
+impl RuleScope {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Custom => "custom",
@@ -37,7 +37,7 @@ pub struct PathRule {
 /// 解析结果.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolvedRule {
-    pub layer: Layer,
+    pub layer: RuleScope,
     pub pattern: String,
     pub text: String,
 }
@@ -56,16 +56,16 @@ impl RuleResolver {
         Self::default()
     }
 
-    pub fn add(&mut self, layer: Layer, pattern: &str, rule: &str) {
+    pub fn add(&mut self, layer: RuleScope, pattern: &str, rule: &str) {
         let entry = PathRule {
             pattern: pattern.to_owned(),
             rule: rule.to_owned(),
         };
         match layer {
-            Layer::Custom => self.custom.push(entry),
-            Layer::Project => self.project.push(entry),
-            Layer::Global => self.global.push(entry),
-            Layer::System => self.system.push(entry),
+            RuleScope::Custom => self.custom.push(entry),
+            RuleScope::Project => self.project.push(entry),
+            RuleScope::Global => self.global.push(entry),
+            RuleScope::System => self.system.push(entry),
         }
     }
 
@@ -73,10 +73,10 @@ impl RuleResolver {
     /// glob 语法与 doublestar 同语义子集 (`*`/`**`/`?`), 经 `glob` crate.
     pub fn resolve(&self, path: &str) -> Option<ResolvedRule> {
         for (layer, rules) in [
-            (Layer::Custom, &self.custom),
-            (Layer::Project, &self.project),
-            (Layer::Global, &self.global),
-            (Layer::System, &self.system),
+            (RuleScope::Custom, &self.custom),
+            (RuleScope::Project, &self.project),
+            (RuleScope::Global, &self.global),
+            (RuleScope::System, &self.system),
         ] {
             for entry in rules {
                 if glob_match(&entry.pattern, path) {
@@ -119,18 +119,18 @@ pub fn builtin_system_rules() -> Vec<PathRule> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Layer, RuleResolver};
+    use super::{RuleScope, RuleResolver};
 
     #[test]
     fn layer_priority_first_match() {
         let mut resolver = RuleResolver::new();
-        resolver.add(Layer::System, "**/*.rs", "sys");
-        resolver.add(Layer::Project, "src/*.rs", "proj");
+        resolver.add(RuleScope::System, "**/*.rs", "sys");
+        resolver.add(RuleScope::Project, "src/*.rs", "proj");
         let hit = resolver.resolve("src/a.rs").expect("hit");
-        assert_eq!(hit.layer, Layer::Project);
+        assert_eq!(hit.layer, RuleScope::Project);
         assert_eq!(hit.text, "proj");
         let sys = resolver.resolve("other/b.rs").expect("hit");
-        assert_eq!(sys.layer, Layer::System);
+        assert_eq!(sys.layer, RuleScope::System);
         assert!(resolver.resolve("x.py").is_none());
     }
 
@@ -138,7 +138,7 @@ mod tests {
     fn builtin_rules_cover_rs() {
         let mut resolver = RuleResolver::new();
         for rule in super::builtin_system_rules() {
-            resolver.add(Layer::System, &rule.pattern, &rule.rule);
+            resolver.add(RuleScope::System, &rule.pattern, &rule.rule);
         }
         assert!(resolver.resolve("crates/x/src/lib.rs").is_some());
     }

@@ -869,7 +869,7 @@ impl UnifiedCapability for RecoveryOrchestrator {
             id: "core.recovery_orchestrator".into(),
             name: "RecoveryOrchestrator".into(),
             layer: Layer::L6Meta,
-            domain: Domain::NtCore,
+            domain: Domain::Core,
             version: env!("CARGO_PKG_VERSION").into(),
             description: "Error recovery orchestrator".into(),
             tags: vec!["core".into(), "recovery".into()],
@@ -899,7 +899,7 @@ impl Agent for RecoveryOrchestrator {
     fn agent_id(&self) -> &str { "core.recovery_orchestrator" }
     fn agent_name(&self) -> &str { "RecoveryOrchestrator" }
     fn agent_layer(&self) -> Layer { Layer::L6Meta }
-    fn agent_domain(&self) -> Domain { Domain::NtCore }
+    fn agent_domain(&self) -> Domain { Domain::Core }
 
     async fn initialize(&mut self) -> Result<(), PlatformAgentError> { Ok(()) }
     async fn start(&self) -> Result<(), PlatformAgentError> { Ok(()) }

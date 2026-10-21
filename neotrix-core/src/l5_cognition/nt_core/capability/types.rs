@@ -5,78 +5,10 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// 6层架构层级枚举
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Layer {
-    /// L1: 行动层 - 资源获取、执行、IO
-    L1Action,
-    /// L2: 感知层 - 环境感知、感官处理
-    L2Perception,
-    /// L3: 具身层 - 物理实体、安全、情感具身
-    L3Embodiment,
-    /// L4: 情感层 - 情感标签、情感分析
-    L4Emotion,
-    /// L5: 认知层 - 推理、决策、学习
-    L5Cognition,
-    /// L6: 元认知层 - 监控、修复、进化
-    L6MetaCognition,
-}
-
-impl Layer {
-    /// 获取层级编号
-    pub fn number(&self) -> u8 {
-        match self {
-            Layer::L1Action => 1,
-            Layer::L2Perception => 2,
-            Layer::L3Embodiment => 3,
-            Layer::L4Emotion => 4,
-            Layer::L5Cognition => 5,
-            Layer::L6MetaCognition => 6,
-        }
-    }
-
-    /// 获取层级名称
-    pub fn name(&self) -> &'static str {
-        match self {
-            Layer::L1Action => "Action",
-            Layer::L2Perception => "Perception",
-            Layer::L3Embodiment => "Embodiment",
-            Layer::L4Emotion => "Emotion",
-            Layer::L5Cognition => "Cognition",
-            Layer::L6MetaCognition => "Meta-Cognition",
-        }
-    }
-
-    /// 获取层级中文名称
-    pub fn name_cn(&self) -> &'static str {
-        match self {
-            Layer::L1Action => "行动层",
-            Layer::L2Perception => "感知层",
-            Layer::L3Embodiment => "具身层",
-            Layer::L4Emotion => "情感层",
-            Layer::L5Cognition => "认知层",
-            Layer::L6MetaCognition => "元认知层",
-        }
-    }
-
-    /// 所有层级
-    pub fn all() -> &'static [Layer] {
-        &[
-            Layer::L1Action,
-            Layer::L2Perception,
-            Layer::L3Embodiment,
-            Layer::L4Emotion,
-            Layer::L5Cognition,
-            Layer::L6MetaCognition,
-        ]
-    }
-}
-
-impl fmt::Display for Layer {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "L{} {}", self.number(), self.name())
-    }
-}
+// 能力层轴 —— **转发**到 L0 canonical（2026-10-21 层轴裁决）。
+// 本文件的 L6 曾叫 `L6Meta`（L6 的**第三种拼写**）⇒ 归一为 `L6Meta`，
+// 旧拼写由 canonical 的 `serde(alias = "L6Meta")` 继续接受 ⇒ 数据可分批迁移。
+pub use crate::l0_substrate::nt_core_capability_types::Layer;
 
 /// 能力类型枚举
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -136,7 +68,7 @@ impl CapabilityKind {
             CapabilityKind::Learn | CapabilityKind::Plan => Layer::L5Cognition,
             
             CapabilityKind::Monitor | CapabilityKind::Repair | 
-            CapabilityKind::Evolve | CapabilityKind::MetaCognition => Layer::L6MetaCognition,
+            CapabilityKind::Evolve | CapabilityKind::MetaCognition => Layer::L6Meta,
         }
     }
 }
@@ -325,7 +257,7 @@ impl Wisdom {
             Wisdom::Perception { .. } => Layer::L2Perception,
             Wisdom::Emotion { .. } => Layer::L4Emotion,
             Wisdom::Cognition { .. } => Layer::L5Cognition,
-            Wisdom::MetaCognition { .. } => Layer::L6MetaCognition,
+            Wisdom::MetaCognition { .. } => Layer::L6Meta,
         }
     }
 

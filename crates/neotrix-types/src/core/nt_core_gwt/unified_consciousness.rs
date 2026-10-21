@@ -122,9 +122,9 @@ pub struct ConsciousnessSnapshot {
 // 4. Capability-layer ConsciousnessState (backward compat)
 // ════════════════════════════════════════════════════════════════
 
-/// Layer identifier (capability layer).
+/// LayerDescriptor identifier (capability layer).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Layer {
+pub struct LayerDescriptor {
     pub id: u8,
     pub name: String,
 }
@@ -133,7 +133,7 @@ pub struct Layer {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CapabilityConsciousnessState {
     /// Currently active layers.
-    pub active_layers: Vec<Layer>,
+    pub active_layers: Vec<LayerDescriptor>,
     /// Wisdom pool size.
     pub wisdom_pool_size: usize,
     /// Consciousness tree health.

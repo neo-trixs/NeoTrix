@@ -7,16 +7,27 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Domain {
+    #[serde(alias = "NT-CORE", alias = "nt_core")]
     Core,
+    #[serde(alias = "NT-MIND", alias = "nt_mind")]
     Mind,
+    #[serde(alias = "NT-MEMORY", alias = "nt_memory")]
     Memory,
+    #[serde(alias = "NT-WORLD", alias = "nt_world")]
     World,
+    #[serde(alias = "NT-ACT", alias = "nt_act")]
     Act,
+    #[serde(alias = "NT-SHIELD", alias = "nt_shield")]
     Shield,
+    #[serde(alias = "NT-IO", alias = "nt_io")]
     Io,
+    #[serde(alias = "NT-META", alias = "nt_meta")]
     Meta,
+    #[serde(alias = "NT-NEXUS", alias = "nt_nexus")]
     Nexus,
+    #[serde(alias = "NT-GOVERNANCE", alias = "nt_governance")]
     Governance,
+    #[serde(alias = "NT-REPAIR", alias = "nt_repair")]
     Repair,
     /// `neobot` 独立 crate 的能力域。
     ///
@@ -31,7 +42,34 @@ pub enum Domain {
     /// 与 AGENTS.md §6 的裁决不冲突：那条讲的是**架构台账**
     /// （R-P199 口径限 neotrix-core L1–L6，neobot 不占 L 层），
     /// 不是能力树的 Domain 取值集。
+    #[serde(alias = "NT-NEOBOT", alias = "nt_neobot")]
     Neobot,
+    /// 具身/物理域（2026-10-21 域轴并集裁决）。
+    ///
+    /// 来自 L0 `nt_core_capability_types::Domain::Physical` ⇒ 并集时**去前缀**。
+    /// `serde(alias)` 保留旧拼写 ⇒ 旧数据仍可解析。
+    #[serde(alias = "nt_physical")]
+    #[serde(alias = "NT-PHYSICAL", alias = "nt_physical")]
+    Physical,
+    /// 情绪/感受域（2026-10-21 域轴并集裁决）。
+    ///
+    /// 来自 L0 `Domain::Feel` ⇒ 去前缀；与**层轴**的 `L4Emotion` 正交
+    /// （层＝代码在第几层，域＝能力属哪一支）。
+    #[serde(alias = "nt_feel")]
+    #[serde(alias = "NT-FEEL", alias = "nt_feel")]
+    Feel,
+    /// 文件能力域（2026-10-21 域轴并集裁决）。
+    ///
+    /// 来自 L0 `Domain::FileAbility` ⇒ 去前缀。
+    #[serde(alias = "nt_file_ability")]
+    #[serde(alias = "NT-FILE-ABILITY", alias = "nt_file_ability", alias = "NT-FILEABILITY", alias = "nt_fileability")]
+    FileAbility,
+    /// 交易域（2026-10-21 域轴并集裁决）。
+    ///
+    /// 来自 L0 `Domain::Trade` ⇒ 去前缀。
+    #[serde(alias = "nt_trade")]
+    #[serde(alias = "NT-TRADE", alias = "nt_trade")]
+    Trade,
 }
 
 impl Domain {
@@ -49,6 +87,10 @@ impl Domain {
             Domain::Governance => "governance",
             Domain::Repair => "repair",
             Domain::Neobot => "neobot",
+            Domain::Physical => "physical",
+            Domain::Feel => "feel",
+            Domain::FileAbility => "file_ability",
+            Domain::Trade => "trade",
         }
     }
 
@@ -67,6 +109,12 @@ impl Domain {
             "GOVERNANCE" | "NT-GOVERNANCE" => Some(Domain::Governance),
             "REPAIR" | "NT-REPAIR" => Some(Domain::Repair),
             "NEOBOT" | "NT-NEOBOT" => Some(Domain::Neobot),
+            "PHYSICAL" | "NT-PHYSICAL" => Some(Domain::Physical),
+            "FEEL" | "NT-FEEL" => Some(Domain::Feel),
+            "FILE_ABILITY" | "NT-FILE_ABILITY" | "FILEABILITY" | "NT-FILEABILITY" => {
+                Some(Domain::FileAbility)
+            }
+            "TRADE" | "NT-TRADE" => Some(Domain::Trade),
             _ => None,
         }
     }

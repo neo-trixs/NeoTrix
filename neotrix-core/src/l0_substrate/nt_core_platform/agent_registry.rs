@@ -291,7 +291,7 @@ mod tests {
     #[tokio::test]
     async fn agent_registry_get_by_domain_empty() {
         let reg = AgentRegistry::new();
-        let ids = reg.get_by_domain(Domain::NtCore).await;
+        let ids = reg.get_by_domain(Domain::Core).await;
         assert!(ids.is_empty());
     }
 

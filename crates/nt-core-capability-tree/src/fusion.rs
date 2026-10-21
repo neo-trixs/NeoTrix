@@ -51,21 +51,13 @@ pub struct FusionReport {
 
 impl CapabilityTreeRegistry {
     /// 域 → 短名 (归一化前缀用): Core→"core", Mind→"mind", ...
+    ///
+    /// 2026-10-21（域轴并集裁决）：本函数原是**第三份**「域 → 名字」映射
+    /// （另两份：`Domain::as_str()` 与各处的 match）⇒ 扩到 16 变体时它变成
+    /// 编译器点名的穷尽性缺口 ⇒ 顺势改为**复用 canonical** `Domain::as_str()`
+    /// ⇒ 域名单一真源，且新增变体时**不需要**改这里。
     fn domain_slug(domain: Domain) -> &'static str {
-        match domain {
-            Domain::Core => "core",
-            Domain::Mind => "mind",
-            Domain::Memory => "memory",
-            Domain::World => "world",
-            Domain::Act => "act",
-            Domain::Shield => "shield",
-            Domain::Io => "io",
-            Domain::Meta => "meta",
-            Domain::Nexus => "nexus",
-            Domain::Governance => "governance",
-            Domain::Repair => "repair",
-            Domain::Neobot => "neobot",
-        }
+        domain.as_str()
     }
 
     /// 归一化 trait node_id 为注册表命名: `nt_<domain>::<module>::<cap>`。

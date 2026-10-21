@@ -5,32 +5,17 @@
 
 use std::collections::HashMap;
 
-/// 层级定义
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Layer {
-    L1Action,
-    L2Perception,
-    L3Embodiment,
-    L4Emotion,
-    L5Cognition,
-    L6Meta,
-}
+/// 能力层轴 —— **转发**到 L0 canonical（2026-10-21 层轴裁决）。
+/// 定义处：`crate::l0_substrate::nt_core_layer::Layer`（L1–L6）。
+pub use crate::l0_substrate::nt_core_layer::Layer;
 
-/// 域定义
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Domain {
-    NtCore,
-    NtMind,
-    NtMemory,
-    NtWorld,
-    NtAct,
-    NtIo,
-    NtShield,
-    NtPhysical,
-    NtFeel,
-    NtFileAbility,
-    Trade,
-}
+/// 域定义 —— **转发**到 canonical（2026-10-21 域轴裁决）。
+///
+/// 正典在 `crates/nt-core-capability-tree/src/node.rs` 的 `Domain`
+/// （依赖方向 `neotrix-core → capability-tree` ⇒ 能力树**不能**反向引 L0
+///   ⇒ 正典必须住在**数据主人**那边；且能力树拥有真实数据 ⇒ 数据主人即正典主人）。
+/// ⇒ 本仓曾有 **8 个** `pub enum Domain`（取值集各不相同）⇒ 「同名 ≠ 同一符号」。
+pub use nt_core_capability_tree::node::Domain;
 
 /// 能力元数据
 #[derive(Debug, Clone)]
@@ -675,13 +660,13 @@ impl CapabilityRouter {
         }
 
         match &input {
-            CapabilityInput::Text(_) => self.route_to_domain(input, Domain::NtWorld),
-            CapabilityInput::Network(_) => self.route_to_domain(input, Domain::NtShield),
-            CapabilityInput::Security(_) => self.route_to_domain(input, Domain::NtShield),
-            CapabilityInput::Nlp(_) => self.route_to_domain(input, Domain::NtWorld),
-            CapabilityInput::Asset(_) => self.route_to_domain(input, Domain::NtWorld),
-            CapabilityInput::FileEnhance(_) => self.route_to_domain(input, Domain::NtFileAbility),
-            CapabilityInput::Kv(_) => self.route_to_domain(input, Domain::NtMemory),
+            CapabilityInput::Text(_) => self.route_to_domain(input, Domain::World),
+            CapabilityInput::Network(_) => self.route_to_domain(input, Domain::Shield),
+            CapabilityInput::Security(_) => self.route_to_domain(input, Domain::Shield),
+            CapabilityInput::Nlp(_) => self.route_to_domain(input, Domain::World),
+            CapabilityInput::Asset(_) => self.route_to_domain(input, Domain::World),
+            CapabilityInput::FileEnhance(_) => self.route_to_domain(input, Domain::FileAbility),
+            CapabilityInput::Kv(_) => self.route_to_domain(input, Domain::Memory),
         }
     }
 
@@ -748,7 +733,7 @@ mod tests {
             id: "test".into(),
             name: "Test".into(),
             layer: Layer::L1Action,
-            domain: Domain::NtCore,
+            domain: Domain::Core,
             version: "1.0".into(),
             description: "test".into(),
             tags: vec![],
