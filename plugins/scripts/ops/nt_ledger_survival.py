@@ -53,26 +53,30 @@
 - commit 不存在 / 不是 commit；目标 ref 不存在；
 - commit **不在**目标 ref 的历史里（不是祖先）=> 「内容应仍在 HEAD」这个前提不成立；
 - git 命令本身失败；
-- 台账文件后缀不认识（没有对应解析器）。
+- 台账文件后缀不认识（没有对应解析器）；
+- **一条条目都没查成**（所有台账都无 id 级增删）=> 见「空检查」口径。
 
-「commit 没动台账」**不算**判据失效（那是事实：没有条目可查）=> 见「空检查」口径。
+「commit 没动台账」**算**判据失效（一条都没查成 => 不许当绿）=> 见「空检查」口径。
 
 ## 空检查口径（不许用「全部存活」这种空话）
 
 模式 A 里，如果这个 commit 对给定台账**没有任何条目 id 级别的增删**（文件压根没被碰，
-或被碰了但没有 id 行），本门**不判红**，但也**不报「全部存活」**：
+或被碰了但没有 id 行），本门**不判红**（不是违规），但也**不报「全部存活」**：
 
 - 文本输出：明确写「本 commit 无台账变更（未检查任何条目 id，不等于全部存活）」；
 - `--json` 输出：`status` 字段给 `no-ledger-change`（与 `ok` 明确区分），
-  `checked_count` 给 0 => 机器能分辨「查过了且都活着」与「压根没查」。
+  `checked_count` 给 0 => 机器能分辨「查过了且都活着」与「压根没查」；
+- 退出码给 **`2`**（判据没生效）=> 查了 0 条还回 0 就是结构上的假 PASS。
+  只在**所有**台账都没查到任何条目时给 2；若另有台账查到了条目并全部符合期望，
+  则按那份台账的结论给 0/1。
 
 ## 退出码
 
 模式 A：
 
-- `0` = 通过（所有被查条目都符合期望），**或**空检查（见上，输出里有显式说明）。
+- `0` = 通过（所有被查条目都符合期望）。
 - `1` = 有违规（逐条点名是哪个 id 被回退 / 被撤销）。
-- `2` = 用法错 / IO 错 / **判据根本没生效**（见上）。
+- `2` = 用法错 / IO 错 / **判据根本没生效**（见上；含「一条都没查成」的空检查）。
 
 模式 B：
 
@@ -112,6 +116,11 @@
   ⇒ **CI 腿的无参调用语义必须保持不变**：无参 => 模式 B => advisory => rc=0。
 - **模式 A（逐笔核对 `--commit`/`--ledger`）**：由另一窗于 2026-10-21 晚些时候建成
   （未入库），带 4 态合成夹具自证。
+- **2026-10-21 19:0x 再校（第三窗）**：模式 A 的**空检查退出码**由 rc=0 改为 **rc=2**
+  （理由：「0 = 全部存活」是退出码表的定义；查了 0 条条目还回 0 就是结构上的假 PASS
+  ——与 AGENTS.md「新门必须先证明自己会失败」「报 PASS 却结构上不可能失败」同源）。
+  同步把文本输出的空检查措辞统一成「本 commit 无台账变更」，并让 `--json` 形态
+  与文本形态给同一个 rc。**模式 B 的行为逐字节未动**（CI 腿的无参调用仍 rc=0）。
 
 两份实现曾互相覆盖（交接件 §21.9 已登记此撞名，并给出「门头写明谁建于何时」的教训）。
 本文件是**合并版**：两个模式并存，CI 腿的行为不变，模式 A 额外提供「逐笔核对 + 两种台账
@@ -463,7 +472,16 @@ def report_text(result: Dict[str, object]) -> int:
         entries = ledger["entries"]  # type: ignore[index]
         if not entries:
             print("  判定: %s" % ledger["note"])
-            print("  结论: 无台账变更（空检查；**不等于「全部存活」**）")
+            if ledger["touched"]:
+                print(
+                    "  结论: 本 commit 改了台账但无条目 id 级增删"
+                    "（未检查任何条目 id，不等于「全部存活」）"
+                )
+            else:
+                print(
+                    "  结论: 本 commit 无台账变更"
+                    "（未检查任何条目 id，不等于「全部存活」）"
+                )
             continue
         for entry in entries:
             tag = "OK  " if entry["ok"] else "VIOLATION"
@@ -477,6 +495,13 @@ def report_text(result: Dict[str, object]) -> int:
         else:
             print("  结论: %s" % ledger["note"])
     rc = EXIT_VIOLATION if status == "violation" else EXIT_OK
+    if status == "no-ledger-change":
+        # 空检查 = 判据没生效（一条条目 id 都没核）=> 不许当绿。
+        # rc=0 只留给「查过了且都符合期望」；查了 0 条还回 0 就是结构上的假 PASS。
+        rc = EXIT_ERROR
+        print("")
+        print("  说明: 本 commit 无台账变更 => 判据没生效（一条条目 id 都没核）")
+        print("        退出码 2 = 没判成，**不等于「全部存活」**")
     print("")
     print("SUMMARY rc=%d status=%s commit=%s ledgers=%d checked=%d violations=%d" % (
         rc, status, sha[:9], len(result["ledgers"]),  # type: ignore[arg-type]
@@ -488,6 +513,9 @@ def report_json(result: Dict[str, object]) -> int:
     """模式 A 的 JSON 输出 => 退出码。"""
     status = str(result["status"])
     rc = EXIT_VIOLATION if status == "violation" else EXIT_OK
+    if status == "no-ledger-change":
+        # 与文本输出口径一致：空检查（判据没生效）=> rc=2，不许当绿
+        rc = EXIT_ERROR
     payload = dict(result)
     payload["rc"] = rc
     payload["mode"] = "commit"
@@ -746,20 +774,21 @@ def selftest() -> int:
         else:
             bad("模式A 死态2：删除被撤销没被抓住", "rc=%d out=%s" % (rc, out.strip()[:300]))
 
-        # 模式 A 判据未生效：commit 不动台账 => 明确说明，不判红，也不许说「全部存活」
+        # 模式 A 判据未生效：commit 不动台账 => 明说空检查，rc=2（不许当绿）
         _st_write(repo, "other.txt", "跟台账无关的改动\n")
         c_other = _st_commit(repo, "touch other file only")
         rc, out = _call(["--root", repo, "--commit", c_other, "--ledger", "TODO.yml"])
         detail = "rc=%d, 明说空检查=%s, 误报「全部符合期望」=%s" % (
             rc,
-            "是" if "无台账变更" in out and "未检查任何条目 id" in out else "否",
+            "是" if "本 commit 无台账变更" in out and "未检查任何条目 id" in out else "否",
             "是" if "全部符合期望" in out else "否",
         )
-        if (rc == EXIT_OK and "无台账变更" in out and "未检查任何条目 id" in out
+        if (rc == EXIT_ERROR and "本 commit 无台账变更" in out
+                and "未检查任何条目 id" in out
                 and "全部符合期望" not in out):
-            ok("模式A 判据未生效态：commit 不动台账 => 明说空检查（不判红）", detail)
+            ok("模式A 判据未生效态：commit 不动台账 => 明说空检查且 rc=2（不判红、不当绿）", detail)
         else:
-            bad("模式A 判据未生效态：说法不对", "rc=%d out=%s" % (rc, out.strip()[:300]))
+            bad("模式A 判据未生效态：说法或退出码不对", "rc=%d out=%s" % (rc, out.strip()[:300]))
 
         # 模式 A JSON 形态活态：task-index.json 加一条 => 绿
         _st_write(repo, ".neotrix/task-index.json", json_base)
@@ -877,8 +906,8 @@ def selftest() -> int:
                 payload.get("status"), payload.get("checked_count"))
         except (ValueError, KeyError):
             detail += ", JSON 解析失败"
-        if rc == EXIT_OK and parsed_ok:
-            ok("模式A JSON 空检查形态：status=no-ledger-change（与 ok 明确区分）", detail)
+        if rc == EXIT_ERROR and parsed_ok:
+            ok("模式A JSON 空检查形态：status=no-ledger-change 且 rc=2（不当绿）", detail)
         else:
             bad("模式A JSON 空检查形态：不对", detail)
 
@@ -938,8 +967,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "给了 --commit 走模式 A（逐笔核对）；不给走模式 B（扫最近 N 笔，CI 腿用的形态）"
         ),
         epilog=(
-            "退出码（模式 A）：0=通过（或空检查且已显式说明）/ 1=有违规（逐条点名）/ "
-            "2=用法错或判据没生效。\n"
+            "退出码（模式 A）：0=查过的条目全部符合期望 / 1=有违规（逐条点名）/ "
+            "2=用法错，或判据没生效（含「一条都没查成」的空检查 => 不许当绿）。\n"
             "退出码（模式 B）：0=没有条目被回退（默认 advisory）/ 1=--strict 且有回退 / 2=用法错。\n"
             "例：python3 plugins/scripts/ops/nt_ledger_survival.py --commit HEAD --ledger TODO.yml"
         ),
