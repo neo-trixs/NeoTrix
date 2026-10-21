@@ -30,9 +30,15 @@
     "domain": "mind",
     "category": "trade/logistics",
     "description": "生产物流",
-    "executability": "declared_only",
+    "executability": "executable",
     "tags": ["trade", "logistics", "production"],
-    "input_schema": null
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "op": {"type": "string", "description": "操作名（create_production_order / aql_plan / …）"}
+      },
+      "required": ["op"]
+    }
   },
   {
     "id": "NT-MIND::trade::trade_finance_compliance",

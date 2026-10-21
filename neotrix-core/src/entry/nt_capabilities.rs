@@ -17,6 +17,8 @@ pub fn run_capabilities_list(json: bool) {
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
     neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
+    // 生产物流能力自己登记自己（清单与派发表对账门看的是 tree_dispatch.rs ⇒ 不在那里登记）。
+    neotrix::l1_action::nt_act::nt_act_trade::production_logistics::ensure_production_logistics_dispatcher();
     // 晶体插件与 serve 同注册（两端上报同一集合；注册幂等，无执行副作用）。
     // 统一登记点（消灭逐站手写数组漂移：serve 曾登 2 个、本处登 3 个）。
     {

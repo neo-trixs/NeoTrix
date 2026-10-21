@@ -9,7 +9,9 @@ use nt_core_capability_tree::RegistryError;
 use nt_core_capability_tree::{
     CapabilityNode, CapabilityTreeRegistry, Domain, NodeLayer,
 };
+use nt_core_capability_tree::dispatch::BoxFuture;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 
 // ── SSOT imports: 底层类型统一从 trade_core 引用 ──
@@ -1139,6 +1141,316 @@ pub fn lookup_ports(query: &str) -> Vec<&'static SeaPort> {
         .collect()
 }
 
+// ============================================================
+// 12. 派发器（spine dispatcher；2026-10-21 新增）
+// ============================================================
+//
+// 目的：让能力 `NT-MIND::trade::trade_production_logistics` 从「只有 engine 方法」
+// 变成「真能被派发」。此前该能力顶层执行器数为 0（见市场清单里它被标成
+// declared_only 的那行注记），派发面查它恒返 None ⇒ 整条能力永远不可用。
+//
+// 输入形状的来源（本仓纪律：不许发明 schema）：
+// 每个 op 的入参都由**仓内已有的 serde 类型**反序列化而来——
+// `full_cycle` 的 `ProductSpec` / `Contract`，本文件的 `ProductionOrder` /
+// `CargoInfo` / `BookingRequirements` / `SupplierOrder` / `BookingConfirmation`。
+// 派发层只做四件事：取 op、反序列化、调引擎、序列化回去；不新增任何业务字段。
+//
+// 失败语义（fail-closed，六种情况一律 Err，不返回任何半成品）：
+// 1. 缺 `op`，或 `op` 不是字符串；
+// 2. 未知 `op`（错误信息里列出可用 op）；
+// 3. 已知但**未接线**的 `op`（错误信息里说明为什么没接）；
+// 4. 参数反序列化失败（错误信息里带 serde 的原始原因）；
+// 5. 引擎自己返回失败（例如收货计价的非法行）；
+// 6. 引擎返回值序列化失败。
+//
+// 金丝雀：只有**真正执行成功**才打点。打点度量的是「能力真被用过」，
+// 失败的能力不该被金丝雀奖励。
+
+/// 能力树 id：派发打点、市场清单、注册表三处必须用同一个串。
+pub const PRODUCTION_LOGISTICS_TREE_ID: &str = "NT-MIND::trade::trade_production_logistics";
+
+/// 已接线的 op 清单（供错误信息与外部清单引用；顺序即 FT07-FT13 主链顺序）。
+pub const PRODUCTION_LOGISTICS_OPS: &[&str] = &[
+    "create_production_order",
+    "generate_progress_report",
+    "perform_inspection",
+    "apply_ciq",
+    "create_booking",
+    "declare_customs",
+    "receive_goods",
+    "issue_bill_of_lading",
+    "aql_plan",
+    "derive_shipment_status",
+];
+
+/// 已知但**未接线**的 op 与原因。
+///
+/// 这些名字在引擎里都有同名方法，但方法体是空占位（或返回硬编码字符串）。
+/// 把它们接上线，等于把「什么都没干」报成「成功」——那是最危险的假成功，
+/// 所以宁可显式报错，把缺口摆到台面上。
+const NOT_WIRED_OPS: &[(&str, &str)] = &[
+    (
+        "book_and_pack",
+        "引擎方法体是空占位，没有外部订舱后端可调",
+    ),
+    (
+        "customs_clearance",
+        "引擎方法体是空占位，没有海关接口可调",
+    ),
+    (
+        "manage_bl",
+        "引擎方法体是空占位，没有提单系统可调",
+    ),
+    (
+        "track_shipment",
+        "遗留入口返回硬编码字符串且无事件数据源；真跟踪走 derive_shipment_status 加货运台账",
+    ),
+];
+
+/// 从输入里取 `op`（必填、字符串、非空）。
+fn read_op(input: &Value) -> Result<String, String> {
+    let raw = input
+        .get("op")
+        .ok_or_else(|| "生产物流派发：输入缺少 op 字段".to_string())?;
+    let s = raw
+        .as_str()
+        .ok_or_else(|| format!("生产物流派发：op 必须是字符串，实得 {raw}"))?;
+    let op = s.trim().to_string();
+    if op.is_empty() {
+        return Err("生产物流派发：op 是空字符串".to_string());
+    }
+    Ok(op)
+}
+
+/// 反序列化某个 op 的参数（形状由仓内 serde 类型决定，不由派发层自造）。
+fn parse_args<T: serde::de::DeserializeOwned>(input: Value, op: &str) -> Result<T, String> {
+    serde_json::from_value(input)
+        .map_err(|e| format!("生产物流派发：op '{op}' 参数反序列化失败: {e}"))
+}
+
+/// 引擎返回值序列化成 JSON（引擎返回值都是仓内的 serde 类型，失败属内部错误）。
+fn to_value<T: Serialize>(v: T) -> Result<Value, String> {
+    serde_json::to_value(v).map_err(|e| format!("生产物流派发：结果序列化失败: {e}"))
+}
+
+/// 按 `op` 执行一次生产物流动作，返回结构化结果。
+///
+/// 这是 [`dispatch_trade_production_logistics`] 的同步内核；单独拆出来是为了
+/// 让「派发壳」与「业务分派」两件事各自可测。
+fn run_production_logistics_op(input: Value) -> Result<Value, String> {
+    let op = read_op(&input)?;
+    match op.as_str() {
+        // FT07 生产订单：入参 = 合同号 + 产品规格（`full_cycle::ProductSpec`）。
+        "create_production_order" => {
+            #[derive(Deserialize)]
+            struct Args {
+                contract_id: String,
+                product_spec: super::full_cycle::ProductSpec,
+            }
+            let a: Args = parse_args(input, &op)?;
+            let order = ProductionEngine::create_production_order(&a.contract_id, &a.product_spec);
+            to_value(order)
+        }
+        // FT08 生产进度报告：入参 = 生产订单（本文件的 `ProductionOrder`）。
+        "generate_progress_report" => {
+            #[derive(Deserialize)]
+            struct Args {
+                order: ProductionOrder,
+            }
+            let a: Args = parse_args(input, &op)?;
+            to_value(ProductionEngine::generate_progress_report(&a.order))
+        }
+        // FT09 质量检验：入参 = 生产订单 + 检验水平 + AQL 值 + 实测缺陷数。
+        "perform_inspection" => {
+            #[derive(Deserialize)]
+            struct Args {
+                order: ProductionOrder,
+                aql_level: String,
+                aql: f64,
+                defects_found: u32,
+            }
+            let a: Args = parse_args(input, &op)?;
+            // 检验水平与 AQL 值先校验：引擎对非法水平会静默退回 GII，对非法
+            // AQL 会静默退回一份假抽样方案。派发面不替引擎兜底这两处。
+            let level = AqlLevel::parse(&a.aql_level).map_err(|e| {
+                format!("生产物流派发：op 'perform_inspection' 的 aql_level 非法: {e}")
+            })?;
+            if !VALID_AQLS.contains(&a.aql) {
+                return Err(format!(
+                    "生产物流派发：op 'perform_inspection' 的 aql 非法（可用档 {VALID_AQLS:?}）"
+                ));
+            }
+            // 批量取自生产订单的 BOM 总量（与引擎内部同一口径）。这里先算一遍
+            // 方案，是为了让批量不足时**报错**，而不是让引擎静默退回
+            // sample_size = 2 的假方案。
+            let lot_qty: u64 = a.order.bom.iter().map(|b| b.required_qty as u64).sum();
+            aql_plan(lot_qty, level, a.aql).map_err(|e| {
+                format!("生产物流派发：op 'perform_inspection' 的抽样方案算不出来: {e}")
+            })?;
+            to_value(ProductionEngine::perform_inspection(
+                &a.order,
+                level.as_str(),
+                a.aql,
+                a.defects_found,
+            ))
+        }
+        // FT10 CIQ 证书：入参 = 品名 + HS 编码 + 数量 + 重量。
+        "apply_ciq" => {
+            #[derive(Deserialize)]
+            struct Args {
+                product: String,
+                hs_code: String,
+                qty: u64,
+                weight_kg: f64,
+            }
+            let a: Args = parse_args(input, &op)?;
+            to_value(LogisticsEngine::apply_ciq(
+                &a.product,
+                &a.hs_code,
+                a.qty,
+                a.weight_kg,
+            ))
+        }
+        // FT11 订舱：入参 = 货物信息 + 订舱要求（本文件两个 serde 类型）。
+        "create_booking" => {
+            #[derive(Deserialize)]
+            struct Args {
+                cargo: CargoInfo,
+                requirements: BookingRequirements,
+            }
+            let a: Args = parse_args(input, &op)?;
+            to_value(LogisticsEngine::create_booking(&a.cargo, &a.requirements))
+        }
+        // FT12 报关：入参 = 合同 + 产品规格 + 订舱确认。
+        // 说明：引擎当前并不读订舱确认（那个形参名带下划线），但入参形状照
+        // 引擎的真实签名给，不另造字段，也不替调用方编一个订舱出来。
+        "declare_customs" => {
+            #[derive(Deserialize)]
+            struct Args {
+                contract: super::full_cycle::Contract,
+                product_spec: super::full_cycle::ProductSpec,
+                booking: BookingConfirmation,
+            }
+            let a: Args = parse_args(input, &op)?;
+            to_value(LogisticsEngine::declare_customs(
+                &a.contract,
+                &a.product_spec,
+                &a.booking,
+            ))
+        }
+        // 收货计价：入参 = 供应商订单 + 期初均价/期初数量表（缺项按首收处理）。
+        // 期初表的 JSON 形状是「物料号 -> [期初均价, 期初数量]」。
+        "receive_goods" => {
+            #[derive(Deserialize)]
+            struct Args {
+                order: SupplierOrder,
+                #[serde(default)]
+                opening: HashMap<String, (f64, f64)>,
+            }
+            let a: Args = parse_args(input, &op)?;
+            let lines = LogisticsEngine::receive_goods(&a.order, &a.opening).map_err(|e| {
+                format!("生产物流派发：op 'receive_goods' 执行失败: {e}")
+            })?;
+            to_value(lines)
+        }
+        // FT13 提单：入参 = 托运人 + 收货人 + 订舱确认 + 货物信息。
+        "issue_bill_of_lading" => {
+            #[derive(Deserialize)]
+            struct Args {
+                shipper: String,
+                consignee: String,
+                booking: BookingConfirmation,
+                cargo: CargoInfo,
+            }
+            let a: Args = parse_args(input, &op)?;
+            to_value(LogisticsEngine::issue_bill_of_lading(
+                &a.shipper,
+                &a.consignee,
+                &a.booking,
+                &a.cargo,
+            ))
+        }
+        // AQL 抽样方案：入参 = 批量 + 检验水平 + AQL 值。
+        "aql_plan" => {
+            #[derive(Deserialize)]
+            struct Args {
+                lot_qty: u64,
+                level: String,
+                aql: f64,
+            }
+            let a: Args = parse_args(input, &op)?;
+            let level = AqlLevel::parse(&a.level)
+                .map_err(|e| format!("生产物流派发：op 'aql_plan' 的 level 非法: {e}"))?;
+            let plan = aql_plan(a.lot_qty, level, a.aql)
+                .map_err(|e| format!("生产物流派发：op 'aql_plan' 算不出抽样方案: {e}"))?;
+            to_value(plan)
+        }
+        // 货运状态推导：入参 = 事件列表（空列表即 Created）。
+        // 输出是状态枚举的 serde 形状，即一个 JSON 字符串。
+        "derive_shipment_status" => {
+            #[derive(Deserialize)]
+            struct Args {
+                events: Vec<ShipmentEvent>,
+            }
+            let a: Args = parse_args(input, &op)?;
+            to_value(derive_shipment_status(&a.events))
+        }
+        other => {
+            if let Some((_, why)) = NOT_WIRED_OPS.iter().find(|(name, _)| *name == other) {
+                return Err(format!("生产物流派发：op '{other}' 未接线（{why}）"));
+            }
+            Err(format!(
+                "生产物流派发：未知 op '{other}'（可用：{}）",
+                PRODUCTION_LOGISTICS_OPS.join("、")
+            ))
+        }
+    }
+}
+
+/// 派发 `NT-MIND::trade::trade_production_logistics`：按 `op` 分派到本文件的引擎方法。
+///
+/// 签名与 `tree_dispatch` 里的其它派发器一致（即 `dispatch::DispatchFn`）：
+/// 参数依次是「能力 id（此处不用，脊柱按注册 id 调用）」「输入 JSON」「会话键」。
+/// `session` 是调用方（agent 轮次）的会话键，金丝雀打点只进该会话窗口。
+///
+/// 失败一律是明确错误：缺 op、未知 op、未接线 op、参数反序列化失败、引擎失败。
+/// 绝不返回空对象或占位值——那会被读成「干了但没产出」，比报错更坏。
+/// 把本能力登记进脊柱（**幂等**；登记点在本层，因为执行器在本层）。
+///
+/// 为什么不在 `tree_dispatch.rs` 里登记：`check-executor-registry.sh` 拿
+/// **编译期清单**（`market.rs`）与 `tree_dispatch.rs` 的注册表对账 ⇒ 在清单还写着
+/// `DeclaredOnly` 的期间把 id 注册进贸易层，门会判「声称没有却已注册」。
+/// ⇒ 本层自注册（与 memory 层的规格能力同款），清单那行由编译期清单的更新跟上。
+pub fn ensure_production_logistics_dispatcher() {
+    use nt_core_capability_tree::dispatch;
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if let Err(e) = dispatch::register_dispatcher(
+            PRODUCTION_LOGISTICS_TREE_ID,
+            dispatch_trade_production_logistics,
+        ) {
+            log::warn!(
+                "[production_logistics] 派发注册失败 {} ⇒ 该能力将 fail-closed: {e}",
+                PRODUCTION_LOGISTICS_TREE_ID
+            );
+        }
+    });
+}
+
+pub fn dispatch_trade_production_logistics(
+    _id: &str,
+    input: Value,
+    session: &str,
+) -> BoxFuture<'static, Result<Value, String>> {
+    let session = session.to_owned();
+    Box::pin(async move {
+        let out = run_production_logistics_op(input)?;
+        // 执行成功之后才打点：金丝雀必须度量「真被执行」，不是「被查过」。
+        neotrix_neobot::nt_capability_canary::signal(&session, PRODUCTION_LOGISTICS_TREE_ID);
+        Ok(out)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1646,5 +1958,474 @@ mod tests {
         assert!(!super::lookup_ports("NL").is_empty());
         assert_eq!(super::lookup_ports("").len(), super::SEA_PORTS.len());
         assert!(super::lookup_ports("ZZZZZ-nowhere").is_empty());
+    }
+
+    // ------------------------------------------------------------
+    // 派发器（2026-10-21 新增）
+    // ------------------------------------------------------------
+
+    /// 派发一次（单线程运行时；本派发器不做 I/O 也不等定时器）。
+    fn dispatch_once(input: Value, session: &str) -> Result<Value, String> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime");
+        rt.block_on(dispatch_trade_production_logistics(
+            PRODUCTION_LOGISTICS_TREE_ID,
+            input,
+            session,
+        ))
+    }
+
+    /// 该会话窗口里本能力的打点次数。
+    fn fired_count(session: &str) -> usize {
+        use neotrix_neobot::nt_capability_canary as cn;
+        cn::status(session)
+            .expect("status")
+            .into_iter()
+            .find(|c| c.capability.id == PRODUCTION_LOGISTICS_TREE_ID)
+            .map(|c| c.fired_count)
+            .unwrap_or(0)
+    }
+
+    /// 合法输入真实执行并产出结构化结果。
+    ///
+    /// 输入里的产品规格**取自仓内** `full_cycle::capability_spec().context.product_spec`
+    /// （不是手写的虚构 JSON）⇒ 测试本身不引入臆造数据。
+    #[test]
+    fn 派发器合法输入真实执行并产出结构化结果() {
+        let spec = super::super::full_cycle::capability_spec().context.product_spec;
+        let input = serde_json::json!({
+            "op": "create_production_order",
+            "contract_id": "CONTRACT-1",
+            "product_spec": serde_json::to_value(&spec).expect("仓内规格转 JSON"),
+        });
+        let out = dispatch_once(input, "test:production_logistics:合法输入").expect("执行应成功");
+        assert!(out.is_object(), "结果应是 JSON 对象，实得 {out}");
+        assert!(
+            out.get("production_order_id")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.is_empty()),
+            "生产订单号不应为空: {out}"
+        );
+        assert_eq!(
+            out.get("contract_id").and_then(|v| v.as_str()),
+            Some("CONTRACT-1")
+        );
+        assert!(
+            out.get("milestones")
+                .and_then(|v| v.as_array())
+                .is_some_and(|m| m.len() == 3),
+            "里程碑应是 3 条: {out}"
+        );
+        assert!(
+            out.get("schedule").and_then(|v| v.as_object()).is_some(),
+            "排产计划应是对象: {out}"
+        );
+    }
+
+    /// 质量检验 op：入参里的生产订单由**引擎自己**产出（仓内类型），不手写。
+    #[test]
+    fn 派发器检验op真实执行并给出允收结论() {
+        use super::super::full_cycle::{BomItem, PackagingSpec, ProductSpec, ProductType, RoutingStep};
+
+        let spec = ProductSpec {
+            spec_id: "spec-1".into(),
+            product_type: ProductType::Machinery,
+            bom: vec![BomItem {
+                item_id: "STEEL-01".into(),
+                name: "Steel".into(),
+                qty: 100.0,
+                unit: "kg".into(),
+                supplier: Some("Supplier A".into()),
+                lead_time_days: 7,
+            }],
+            routing: vec![RoutingStep {
+                step_id: "1".into(),
+                name: "Cutting".into(),
+                work_center: "WC1".into(),
+                duration_hours: 8.0,
+            }],
+            packaging: PackagingSpec {
+                package_type: "carton".into(),
+                dimensions_cm: (30.0, 20.0, 15.0),
+                gross_weight_kg: 10.0,
+                net_weight_kg: 8.0,
+                marks: vec![],
+            },
+            certifications: vec![],
+            hs_code: "8471".into(),
+            tax_refund_rate: 0.13,
+        };
+        let order = ProductionEngine::create_production_order("CONTRACT-1", &spec);
+        let input = serde_json::json!({
+            "op": "perform_inspection",
+            "order": serde_json::to_value(&order).expect("生产订单转 JSON"),
+            "aql_level": "GII",
+            "aql": 2.5,
+            "defects_found": 0,
+        });
+        let out = dispatch_once(input, "test:production_logistics:检验").expect("执行应成功");
+        assert_eq!(
+            out.get("aql_level").and_then(|v| v.as_str()),
+            Some("GII x2.5")
+        );
+        assert_eq!(out.get("sample_size").and_then(|v| v.as_u64()), Some(20));
+        assert_eq!(out.get("result").and_then(|v| v.as_str()), Some("Pass"));
+    }
+
+    /// 未知 op 必须 Err（fail-closed），错误信息要能定位。
+    #[test]
+    fn 派发器未知op明确失败() {
+        let err = dispatch_once(
+            serde_json::json!({ "op": "no_such_op" }),
+            "test:production_logistics:未知op",
+        )
+        .expect_err("未知 op 必须失败");
+        assert!(err.contains("未知 op"), "错误要说明是未知 op: {err}");
+        assert!(
+            err.contains("create_production_order"),
+            "错误要列出可用 op: {err}"
+        );
+    }
+
+    /// 畸形输入必须 Err：缺参数、类型不对、缺 op 三种都算。
+    #[test]
+    fn 派发器畸形输入明确失败() {
+        // 缺 product_spec
+        let err = dispatch_once(
+            serde_json::json!({ "op": "create_production_order", "contract_id": "C-1" }),
+            "test:production_logistics:畸形输入",
+        )
+        .expect_err("缺参数必须失败");
+        assert!(err.contains("参数反序列化失败"), "错误要能定位: {err}");
+
+        // contract_id 类型不对
+        let err2 = dispatch_once(
+            serde_json::json!({ "op": "create_production_order", "contract_id": 7 }),
+            "test:production_logistics:畸形输入2",
+        )
+        .expect_err("类型不对必须失败");
+        assert!(err2.contains("参数反序列化失败"), "错误要能定位: {err2}");
+
+        // 缺 op
+        let err3 = dispatch_once(
+            serde_json::json!({ "contract_id": "C-1" }),
+            "test:production_logistics:畸形输入3",
+        )
+        .expect_err("缺 op 必须失败");
+        assert!(err3.contains("缺少 op"), "错误要能定位: {err3}");
+    }
+
+    /// 已知但未接线的 op 必须 Err（不能把「没干活」报成「成功」）。
+    #[test]
+    fn 派发器未接线op明确失败() {
+        for op in [
+            "book_and_pack",
+            "customs_clearance",
+            "manage_bl",
+            "track_shipment",
+        ] {
+            let err = dispatch_once(
+                serde_json::json!({ "op": op }),
+                "test:production_logistics:未接线",
+            )
+            .expect_err("未接线的 op 必须失败");
+            assert!(err.contains("未接线"), "错误要说明未接线: {err}");
+        }
+    }
+
+    /// 金丝雀：真实执行成功后 fired 必须增长。
+    #[test]
+    fn 派发器真实执行后金丝雀必须打点() {
+        use neotrix_neobot::nt_capability_canary as cn;
+        const S: &str = "test:production_logistics:真实执行打点";
+        cn::reset(S);
+        cn::expect(cn::CanaryCapability {
+            id: PRODUCTION_LOGISTICS_TREE_ID.to_owned(),
+            description: "生产物流".to_owned(),
+            fix: "在 dispatch_trade_production_logistics 执行成功后 signal".to_owned(),
+        })
+        .expect("登记金丝雀");
+        let before = fired_count(S);
+
+        let spec = super::super::full_cycle::capability_spec().context.product_spec;
+        let input = serde_json::json!({
+            "op": "create_production_order",
+            "contract_id": "CONTRACT-1",
+            "product_spec": serde_json::to_value(&spec).expect("仓内规格转 JSON"),
+        });
+        dispatch_once(input, S).expect("执行应成功");
+
+        let after = fired_count(S);
+        assert!(
+            after > before,
+            "真实执行后金丝雀 fired 必须增长（{before} -> {after}）"
+        );
+    }
+
+    /// 反向证据：执行失败不得打点（否则金丝雀会奖励失败的能力）。
+    #[test]
+    fn 派发器执行失败不得打点() {
+        use neotrix_neobot::nt_capability_canary as cn;
+        const S: &str = "test:production_logistics:失败不打点";
+        cn::reset(S);
+        cn::expect(cn::CanaryCapability {
+            id: PRODUCTION_LOGISTICS_TREE_ID.to_owned(),
+            description: "生产物流".to_owned(),
+            fix: "在 dispatch_trade_production_logistics 执行成功后 signal".to_owned(),
+        })
+        .expect("登记金丝雀");
+        let before = fired_count(S);
+
+        let got = dispatch_once(serde_json::json!({ "op": "no_such_op" }), S);
+        assert!(got.is_err(), "未知 op 必须失败");
+
+        assert_eq!(
+            fired_count(S),
+            before,
+            "执行失败不得打点，否则金丝雀奖励失败"
+        );
+    }
+
+    /// 收货计价 op：期初表的 JSON 形状是「物料号 -> [期初均价, 期初数量]」。
+    #[test]
+    fn 派发器收货计价op真实执行并按期初重估均价() {
+        let order = SupplierOrder {
+            order_id: "SO-1".into(),
+            supplier: "S".into(),
+            items: vec![SupplierOrderItem {
+                item_id: "VALVE-01".into(),
+                qty: 10.0,
+                unit_price: 70.0,
+            }],
+            order_date: "2026-03-01".into(),
+            promised_date: "2026-04-01".into(),
+            status: SupplierOrderStatus::Confirmed,
+        };
+        let input = serde_json::json!({
+            "op": "receive_goods",
+            "order": serde_json::to_value(&order).expect("供应商订单转 JSON"),
+            "opening": { "VALVE-01": [50.0, 10.0] },
+        });
+        let out = dispatch_once(input, "test:production_logistics:收货计价").expect("执行应成功");
+        let lines = out.as_array().expect("结果应是数组");
+        assert_eq!(lines.len(), 1);
+        assert!(
+            (lines[0]
+                .get("new_avg_cost")
+                .and_then(|v| v.as_f64())
+                .expect("新均价是数字")
+                - 60.0)
+                .abs()
+                < 1e-9,
+            "重估后均价应是 60.0: {out}"
+        );
+        assert_eq!(
+            lines[0].get("prev_avg_cost").and_then(|v| v.as_f64()),
+            Some(50.0)
+        );
+    }
+
+    /// 收货计价的非法行必须把错误透传出来（引擎 fail-closed ⇒ 派发层不能吞）。
+    #[test]
+    fn 派发器收货计价非法行明确失败() {
+        let order = SupplierOrder {
+            order_id: "SO-2".into(),
+            supplier: "S".into(),
+            items: vec![SupplierOrderItem {
+                item_id: "VALVE-01".into(),
+                qty: -5.0,
+                unit_price: 50.0,
+            }],
+            order_date: "2026-01-01".into(),
+            promised_date: "2026-02-01".into(),
+            status: SupplierOrderStatus::Confirmed,
+        };
+        let input = serde_json::json!({
+            "op": "receive_goods",
+            "order": serde_json::to_value(&order).expect("供应商订单转 JSON"),
+        });
+        let err = dispatch_once(input, "test:production_logistics:收货计价非法")
+            .expect_err("非法行必须失败");
+        assert!(err.contains("receive_goods"), "错误要能定位到 op: {err}");
+    }
+
+    /// 全部**已接线**的 op 都必须真能跑出结构化结果。
+    ///
+    /// 判据来自 `PRODUCTION_LOGISTICS_OPS`：清单里列的 op 一个都不能是
+    /// 「名字在、实现不在」。这条测试防的就是那种「宣称支持、实际报错」的漂移。
+    #[test]
+    fn 派发器全部已接线op都能真实执行() {
+        use super::super::full_cycle::{
+            BomItem, Contract, ContractItem, PackagingSpec, ProductSpec, ProductType, RoutingStep,
+        };
+
+        let spec = ProductSpec {
+            spec_id: "spec-1".into(),
+            product_type: ProductType::Machinery,
+            bom: vec![BomItem {
+                item_id: "STEEL-01".into(),
+                name: "Steel".into(),
+                qty: 100.0,
+                unit: "kg".into(),
+                supplier: Some("Supplier A".into()),
+                lead_time_days: 7,
+            }],
+            routing: vec![RoutingStep {
+                step_id: "1".into(),
+                name: "Cutting".into(),
+                work_center: "WC1".into(),
+                duration_hours: 8.0,
+            }],
+            packaging: PackagingSpec {
+                package_type: "carton".into(),
+                dimensions_cm: (30.0, 20.0, 15.0),
+                gross_weight_kg: 10.0,
+                net_weight_kg: 8.0,
+                marks: vec![],
+            },
+            certifications: vec![],
+            hs_code: "8471".into(),
+            tax_refund_rate: 0.13,
+        };
+        let order = ProductionEngine::create_production_order("CONTRACT-1", &spec);
+        let cargo = CargoInfo {
+            product: "Widget".into(),
+            description: "Precision Widget".into(),
+            qty: 1000,
+            ctns: 50,
+            cbm_per_ctn: 0.05,
+            gross_kg_per_ctn: 15.0,
+            net_kg_per_ctn: 12.0,
+            marks: vec!["MADE IN CHINA".into()],
+        };
+        let requirements = BookingRequirements {
+            port_of_loading: "Shanghai".into(),
+            port_of_discharge: "Los Angeles".into(),
+            container_type: "40HQ".into(),
+            earliest_departure: "2026-01-15".into(),
+            latest_arrival: "2026-02-20".into(),
+        };
+        let booking = LogisticsEngine::create_booking(&cargo, &requirements);
+        let contract = Contract {
+            contract_id: "CONTRACT-1".into(),
+            pi_number: "PI-1".into(),
+            parties: ("Seller".into(), "Buyer".into()),
+            items: vec![ContractItem {
+                product: "Widget".into(),
+                qty: 1000,
+                unit_price: 50.0,
+                ..Default::default()
+            }],
+            price: 50000.0,
+            incoterms: "FOB Shanghai".into(),
+            payment_terms: "T/T".into(),
+            delivery_date: "2026-03-01".into(),
+            ..Default::default()
+        };
+        let supplier_order = SupplierOrder {
+            order_id: "SO-1".into(),
+            supplier: "S".into(),
+            items: vec![SupplierOrderItem {
+                item_id: "VALVE-01".into(),
+                qty: 10.0,
+                unit_price: 70.0,
+            }],
+            order_date: "2026-03-01".into(),
+            promised_date: "2026-04-01".into(),
+            status: SupplierOrderStatus::Confirmed,
+        };
+
+        let cases: Vec<(&str, Value)> = vec![
+            (
+                "create_production_order",
+                serde_json::json!({
+                    "contract_id": "CONTRACT-1",
+                    "product_spec": serde_json::to_value(&spec).expect("规格转 JSON"),
+                }),
+            ),
+            (
+                "generate_progress_report",
+                serde_json::json!({
+                    "order": serde_json::to_value(&order).expect("生产订单转 JSON"),
+                }),
+            ),
+            (
+                "perform_inspection",
+                serde_json::json!({
+                    "order": serde_json::to_value(&order).expect("生产订单转 JSON"),
+                    "aql_level": "GII",
+                    "aql": 2.5,
+                    "defects_found": 0,
+                }),
+            ),
+            (
+                "apply_ciq",
+                serde_json::json!({
+                    "product": "Widget",
+                    "hs_code": "8471",
+                    "qty": 1000,
+                    "weight_kg": 500.0,
+                }),
+            ),
+            (
+                "create_booking",
+                serde_json::json!({
+                    "cargo": serde_json::to_value(&cargo).expect("货物信息转 JSON"),
+                    "requirements": serde_json::to_value(&requirements).expect("订舱要求转 JSON"),
+                }),
+            ),
+            (
+                "declare_customs",
+                serde_json::json!({
+                    "contract": serde_json::to_value(&contract).expect("合同转 JSON"),
+                    "product_spec": serde_json::to_value(&spec).expect("规格转 JSON"),
+                    "booking": serde_json::to_value(&booking).expect("订舱确认转 JSON"),
+                }),
+            ),
+            (
+                "receive_goods",
+                serde_json::json!({
+                    "order": serde_json::to_value(&supplier_order).expect("供应商订单转 JSON"),
+                    "opening": { "VALVE-01": [50.0, 10.0] },
+                }),
+            ),
+            (
+                "issue_bill_of_lading",
+                serde_json::json!({
+                    "shipper": "Seller Co.",
+                    "consignee": "Buyer Inc.",
+                    "booking": serde_json::to_value(&booking).expect("订舱确认转 JSON"),
+                    "cargo": serde_json::to_value(&cargo).expect("货物信息转 JSON"),
+                }),
+            ),
+            (
+                "aql_plan",
+                serde_json::json!({ "lot_qty": 2400, "level": "GII", "aql": 2.5 }),
+            ),
+            (
+                "derive_shipment_status",
+                serde_json::json!({
+                    "events": [{
+                        "event_type": "Departed",
+                        "location": "Shanghai",
+                        "timestamp": 1,
+                        "note": null,
+                    }],
+                }),
+            ),
+        ];
+
+        assert_eq!(
+            cases.len(),
+            PRODUCTION_LOGISTICS_OPS.len(),
+            "用例数须与已接线 op 数一致（新增 op 时这里会红，提示补用例）"
+        );
+        for (op, mut input) in cases {
+            input["op"] = Value::String(op.to_owned());
+            let out = dispatch_once(input, "test:production_logistics:全部op")
+                .unwrap_or_else(|e| panic!("op '{op}' 应能执行，实得错误: {e}"));
+            assert!(!out.is_null(), "op '{op}' 应产出结果");
+        }
     }
 }

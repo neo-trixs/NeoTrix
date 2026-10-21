@@ -725,9 +725,11 @@ mod tests {
     #[test]
     fn 未注册的能力仍fail_closed() {
         register_tree_dispatchers();
+        // 只留**真的没接线**的能力。
+        //
+        // 规格与生产物流两条已各自在本层自注册（`ensure_product_spec_dispatcher` /
+        // `ensure_production_logistics_dispatcher`）⇒ 它们不再是「没有权威 schema」的那类。
         for id in [
-            "NT-MEMORY::trade::trade_product_spec",
-            "NT-MIND::trade::trade_production_logistics",
             "NT-MIND::trade::trade_finance_compliance",
         ] {
             assert!(

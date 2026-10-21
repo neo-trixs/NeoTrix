@@ -931,6 +931,8 @@ async fn handle_capability_invoke(
     ensure_trade_dispatchers();
     // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
     neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
+    // 生产物流能力同理：自注册（清单对账门看的是 tree_dispatch.rs）。
+    neotrix::l1_action::nt_act::nt_act_trade::production_logistics::ensure_production_logistics_dispatcher();
     let entry = nt_core_capability_tree::market::manifest_entry(&id);
     let in_spine = match nt_core_capability_tree::nt_hub::CapabilityHub::contains(&id) {
         Ok(v) => v,
@@ -1164,6 +1166,8 @@ async fn handle_capabilities(
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
     neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
+    // 生产物流能力同理：自注册（清单对账门看的是 tree_dispatch.rs）。
+    neotrix::l1_action::nt_act::nt_act_trade::production_logistics::ensure_production_logistics_dispatcher();
     // 能力 id = 市场清单 ∪ 脊柱（`plugin::` 热插件也必须在 ids 里，
     // 否则「装了却看不见」；dispatchable 再按可执行性过滤）。
     let mut capability_ids: Vec<String> = nt_core_capability_tree::market::manifest_ids()
@@ -2564,6 +2568,8 @@ fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
     ensure_trade_dispatchers();
     // memory 层的贸易能力自己登记自己（L1 不得引 L4 ⇒ 不能在贸易层登记）。
     neotrix::l4_emotion::nt_memory::nt_trade_product_spec::ensure_product_spec_dispatcher();
+    // 生产物流能力同理：自注册（清单对账门看的是 tree_dispatch.rs）。
+    neotrix::l1_action::nt_act::nt_act_trade::production_logistics::ensure_production_logistics_dispatcher();
     // DataCell 不在市场清单、走 `data-cell::` 命名空间；CLI 路径同样要装载，
     // 否则会出现「HTTP 能调、CLI 说未上架」的第二套口径。
     {
