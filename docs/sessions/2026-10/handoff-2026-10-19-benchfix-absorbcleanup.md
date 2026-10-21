@@ -1364,3 +1364,22 @@ C 渲染/编码器 · D 环境/真机 · E 上游吸收 · F 架构决策）× 4
 ⇒ 连带：本窗**终止**了那个跑了 1h20m 未出 rc 的 core lib check（它与他窗抢资源无收益）⇒
 ⇒ 「本窗提示加固合并」的 **core 侧编译验证仍未取得 rc**（neobot 侧 3 测绿 ＋ 新门该条目由红转绿 ＝ 部分证据）⇒
 **下一窗开工第一件事**：在**空闲窗口**跑 `cargo check -p neotrix --lib` 取 rc（路径见上一节登记）。
+
+### 22.3 clippy 逐 crate **清单式棘轮门**（裁决 T2 落地，单文件 bash 形态）
+
+- `plugins/scripts/check-clippy-baseline.sh`（243 行）—— 与仓内 **rustfmt 棘轮同型**（`check-fmt-baseline.sh`）：
+  **存量进基线、只拦新增**；基线**逐 crate 一份**（⛔ 不用计数，理由同 `unwrap-baseline.txt:5`），
+  每行 `<crate> TAB <file>:<line> TAB <lint名>`；采集走
+  `cargo clippy --no-deps -p <crate> --lib --message-format json` ⇒ lint 名取 **`code.code`**（稳定标识）。
+- 自证：`--selftest` **6 夹具全绿**（一致⇒放行 · 新增⇒判红 · 已清偿⇒放行 · 基线缺失⇒**rc=2（≠通过）** ·
+  采集缺失⇒rc=2 · 阳性对照⇒再判红）⇒ **门可失败**。
+- ⛔ **基线尚未生成**（需安静机器跑一次 `--update-baseline`）⇒ 首跑报 **rc=2** ＋ 明确提示 ⇒ **不冒充通过**；
+  登记行已写明「本门当前恒 rc=2 ＝ 在报『基线还没生成』，⛔ 不得为让门变绿而放宽判据」。
+
+### 22.4 ⛔ 两条**实现期踩到的 bash 坑**（已修，留作提醒）
+
+1. **`comm` 要求输入按同一 locale 排序** ⇒ `sort` 与 `comm` 必须**都** `LC_ALL=C`
+   （混用 locale ⇒ `comm` 拿未排序输入 ⇒ 输出无意义 ⇒ 表现为「与基线一致却判红」）。
+2. **bash 会把 `$VAR` 后面的多字节字符吞进变量名** ⇒ `echo "基线 $BASELINE｜…"` 报
+   `BASELINE?: unbound variable` ⇒ 一律写 **`${VAR}`**（CJK 标点紧跟变量名时必踩）。
+⇒ ⇒ 两坑都由**自证夹具**当场抓住（不是靠肉眼）⇒ 又一次印证「新门先证明自己会失败」的价值。
