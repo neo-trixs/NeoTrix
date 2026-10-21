@@ -1,5 +1,5 @@
 use clap::Parser;
-use nt_core_capability_tree::nt_synth::{self, SynthOptions, SynthOutcome};
+use nt_core_capability_tree::nt_synth::{self, CostLedger, SynthOptions, SynthOutcome};
 use nt_core_capability_tree::nt_term::{self, Basis};
 use nt_core_capability_tree::CapabilityCli;
 
@@ -56,9 +56,17 @@ struct SynthCli {
     #[arg(value_name = "SUBCOMMAND", default_value = "synthesize", hide = true)]
     subcommand: String,
 
-    /// 目标签名（如 `Any -> Any`、`Int -> Bool`）
+    /// 目标签名（如 `Any -> Any`、`Int -> Bool`）；与 `--cell/--slice` 二选一
     #[arg(long)]
-    goal: String,
+    goal: Option<String>,
+
+    /// 幻方格 id（如 `p_g`）—— 目标由**该格的切片契约**给出
+    #[arg(long)]
+    cell: Option<String>,
+
+    /// 切片 id（如 `input_length_admission`）—— 须与 `--cell` 同时给
+    #[arg(long)]
+    slice: Option<String>,
 
     /// 描述长度预算（ADR §4.5.4：成本里必须含 description length）
     #[arg(long, default_value_t = 64)]
@@ -125,7 +133,47 @@ fn run_synthesize(argv: Vec<String>) -> i32 {
         trust: cli.trust,
         ..SynthOptions::default()
     };
-    match nt_synth::synthesize(&basis, &cli.goal, &opts) {
+    // 两条路径：**显式目标**（`--goal`）与**切片契约**（`--cell/--slice`）。
+    let has_cell = cli.cell.is_some() || cli.slice.is_some();
+    if has_cell {
+        let (Some(cell_id), Some(slice_id)) = (cli.cell.as_deref(), cli.slice.as_deref()) else {
+            eprintln!("synthesize: 参数错误: `--cell` 与 `--slice` 必须同时给");
+            return 2;
+        };
+        let ledger = match CostLedger::load() {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("synthesize: FAIL\n  原因: {e}");
+                return 1;
+            }
+        };
+        let square = match nt_synth::SquareLedger::load() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("synthesize: FAIL\n  原因: {e}");
+                return 1;
+            }
+        };
+        return match nt_synth::synthesize_slice(&basis, &ledger, &square, cell_id, slice_id, &opts) {
+            Ok(outcome) => {
+                print!("{outcome}");
+                if matches!(outcome, nt_synth::SliceOutcome::Found(_)) {
+                    0
+                } else {
+                    1
+                }
+            }
+            Err(e) => {
+                eprintln!("synthesize: FAIL\n  原因: {e}");
+                1
+            }
+        };
+    }
+    let Some(goal) = cli.goal.as_deref() else {
+        eprintln!("synthesize: 参数错误: 必须给 `--goal` 或 `--cell` + `--slice`");
+        return 2;
+    };
+    match nt_synth::synthesize(&basis, goal, &opts) {
         Ok(SynthOutcome::Found(sol)) => {
             print!("{sol}");
             0

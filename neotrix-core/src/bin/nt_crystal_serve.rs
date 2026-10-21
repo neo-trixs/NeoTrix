@@ -332,7 +332,50 @@ struct CrystalState {
     /// 热插件清单的数据目录（`<dir>/plugins/*.json`；默认 `~/.neobot`）。
     /// `/v1/capabilities/reload` 从这里重新发现 → 脊柱 + 进程内名录。
     plugin_data_dir: PathBuf,
+    /// 回滚巡检的**统计**（如实上报，不静默）。
+    sweep: Mutex<SweepStats>,
+    /// 回滚巡检间隔（秒；`0` = 禁用）。
+    sweep_interval_secs: u64,
 }
+
+/// 回滚巡检的**统计**（进程内计数）。
+///
+/// # 为什么要有计数（而不只记日志）
+///
+/// 日志会滚走、也会被人忽略 ⇒「坏版本还在服役」这件事必须有一个
+/// **可查询**的出口（`/healthz` + `/v1/capabilities`）。
+/// 特别地：**判不健康但没换回**的计数是本轮的关键读数
+/// （它 =「坏能力仍在服役」的直接证据；不报 = 静默）。
+#[derive(Debug, Default, Clone)]
+struct SweepStats {
+    /// 已完成的巡检轮数。
+    sweeps: u64,
+    /// 累计巡检的候选数（= 曾被热替换过、此刻仍活跃的 id 数）。
+    inspected: u64,
+    /// 累计**换回上一版**的次数。
+    rolled_back: u64,
+    /// 累计「判不健康但**没换回**」的次数（坏版本仍在服役 ⇒ 必须看得见）。
+    unhealthy_not_swapped: u64,
+    /// 累计「已从脊柱摘除 ⇒ 未复活」的次数（回滚栈随之清理）。
+    not_in_spine: u64,
+    /// 最近一轮的明细（id / 是否换回 / 依据；最多 64 条）。
+    last: Vec<SweepStatEntry>,
+}
+
+/// 一条巡检明细（对外读数用）。
+#[derive(Debug, Clone)]
+struct SweepStatEntry {
+    id: String,
+    swapped_back: bool,
+    reason: String,
+}
+
+/// 回滚巡检间隔（秒）的环境变量名。`0` = 禁用巡检。
+///
+/// **依据（诚实标注：待实测校准）**：仓内**没有**实测数据（能力从健康到
+/// 不健康的时间分布无统计）⇒ **默认阈值 = 保守值**，理由与
+/// `nt_rollback::DEFAULT_SWEEP_INTERVAL_SECS` 的注记相同。
+const SWEEP_INTERVAL_ENV: &str = "CRYSTAL_ROLLBACK_SWEEP_SECS";
 
 /// 连续失败达此数即降级（冷却期内排后面）。
 const DEGRADE_AFTER: u32 = 2;
@@ -441,6 +484,129 @@ impl CrystalState {
         let degraded = self.degraded_ids();
         (ids, degraded)
     }
+
+    /// 回滚巡检的对外读数（如实：含「坏版本仍在服役」的计数）。
+    fn sweep_view(&self) -> serde_json::Value {
+        let stats = self.sweep.lock().map(|s| s.clone()).unwrap_or_default();
+        let last: Vec<serde_json::Value> = stats
+            .last
+            .iter()
+            .map(|e| {
+                serde_json::json!({
+                    "id": e.id,
+                    "swapped_back": e.swapped_back,
+                    "reason": e.reason,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            // 巡检间隔（秒；0 = 禁用）。
+            "interval_secs": self.sweep_interval_secs,
+            // 确认窗口（连续几次判不健康才换回）。
+            "confirm_sweeps": nt_core_capability_tree::nt_rollback::DEFAULT_CONFIRM_SWEEPS,
+            "sweeps": stats.sweeps,
+            "inspected": stats.inspected,
+            "rolled_back": stats.rolled_back,
+            // 「判不健康但没换回」= 坏能力**仍在服役**的次数（不许悄悄留着）。
+            "unhealthy_not_swapped": stats.unhealthy_not_swapped,
+            // 「已从脊柱摘除 ⇒ 未复活」的次数（能力都没了 ⇒ 不算「仍在服役」）。
+            "not_in_spine": stats.not_in_spine,
+            "last": last,
+        })
+    }
+}
+
+/// 跑一轮回滚巡检并**如实**记账 + 记日志。
+///
+/// # 为什么是独立函数（而不是塞进某个端点）
+///
+/// 巡检是**周期**动作：⛔ **绝不在请求路径上同步跑**
+/// （一轮 = 每个候选一次 `health()`；对插件执行器 = 一次文件系统 `metadata`
+/// ⇒ 阻塞 IO ⇒ 会拖慢正在服务的请求）。
+///
+/// # 判据
+///
+/// 见 `nt_rollback::sweep_unhealthy` 的文档（判据候选与**否决理由**都在那里）；
+/// 本函数只负责**接线 + 如实上报**。
+fn run_rollback_sweep(
+    state: &CrystalState,
+) -> Result<nt_core_capability_tree::nt_rollback::SweepReport, String> {
+    use nt_core_capability_tree::nt_rollback::{sweep_unhealthy, SweepPolicy};
+    let report = sweep_unhealthy(SweepPolicy::default())?;
+    {
+        let Ok(mut stats) = state.sweep.lock() else {
+            return Err("巡检统计锁中毒".to_owned());
+        };
+        stats.sweeps += 1;
+        stats.inspected += report.inspected as u64;
+        stats.rolled_back += report.rolled_back.len() as u64;
+        stats.unhealthy_not_swapped += report.unhealthy_not_swapped.len() as u64;
+        stats.not_in_spine += report.not_in_spine.len() as u64;
+        stats.last = report
+            .verdicts
+            .iter()
+            .map(|v| SweepStatEntry {
+                id: v.id.clone(),
+                swapped_back: v.swapped_back,
+                reason: v.reason.clone(),
+            })
+            .take(64)
+            .collect();
+    }
+    // 日志：换回的、「不健康却没换回」的、「已消失因而未复活」的都要留痕（⛔ 不静默）。
+    for v in &report.verdicts {
+        match (&v.health, v.swapped_back) {
+            (_, true) => eprintln!(
+                "nt_crystal_serve: 巡检自动回滚 {}（{}）: {}",
+                v.id, v.reason, v.detail
+            ),
+            (None, false) => eprintln!(
+                "nt_crystal_serve: 巡检发现 {} 已不在脊柱里 ⇒ 未复活: {}",
+                v.id, v.detail
+            ),
+            (Some(h), false) if !h.is_healthy() => eprintln!(
+                "nt_crystal_serve: 巡检判不健康但未换回 {}（{}）: {}",
+                v.id, v.reason, v.detail
+            ),
+            _ => {}
+        }
+    }
+    Ok(report)
+}
+
+/// 后台巡检任务：周期性地把「**换上之后**才坏」的能力换回上一版
+/// （ADR §6.3「回归指标越线自动 `replace(old)`」的持续版）。
+///
+/// # 机制选择（为什么是 tokio 定时器 + 独立任务）
+///
+/// - ⛔ **不在请求路径上**：巡检有自己的任务，请求处理器一行都不碰它；
+/// - 每轮用 `spawn_blocking` 执行（`health()` 对插件执行器 = 一次文件系统
+///   `metadata` ⇒ 阻塞 IO ⇒ 不能占住 async worker）；
+/// - `MissedTickBehavior::Delay` ⇒ 机器卡顿时**不**堆积补偿轮次
+///   （堆积 = 连续快速换回 = 抖动）。
+///
+/// `interval_secs = 0` ⇒ **禁用**（不 spawn 任务；日志明说）。
+fn spawn_rollback_sweeper(state: Arc<CrystalState>, interval_secs: u64) {
+    if interval_secs == 0 {
+        eprintln!("nt_crystal_serve: 回滚巡检已禁用（间隔=0）");
+        return;
+    }
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(interval_secs));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // `interval` 的**首次** tick 立即返回 ⇒ 吞掉它：启动期的体检由
+        // `/reload` 那一步（换上那一刻）做 ⇒ 不必在启动瞬间重复一轮。
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let st = Arc::clone(&state);
+            match tokio::task::spawn_blocking(move || run_rollback_sweep(&st)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => eprintln!("nt_crystal_serve: 回滚巡检失败: {e}"),
+                Err(e) => eprintln!("nt_crystal_serve: 回滚巡检任务异常: {e}"),
+            }
+        }
+    });
 }
 
 /// Bearer 校验：token 为空即 legacy 开放（true）；否则必须
@@ -709,6 +875,8 @@ async fn handle_health(
         "crystal_version": CRYSTAL_VERSION,
         "pool": ids,
         "degraded": degraded,
+        // 回滚巡检读数（如实：含「坏能力仍在服役」的计数）。
+        "rollback_sweep": state.sweep_view(),
     }))
 }
 
@@ -1052,6 +1220,8 @@ async fn handle_capabilities(
             "rollback_path": "/v1/capabilities/rollback",
             // 有几项能力存着上一版（可回滚）。
             "rollback_ready": nt_core_capability_tree::nt_rollback::rollbackable_ids().len(),
+            // 回滚巡检读数（如实：换回了几个 / 几个不健康却没换回）。
+            "rollback_sweep": state.sweep_view(),
             "ids": capability_ids,
             "dispatchable_now": dispatchable,
         },
@@ -2582,6 +2752,17 @@ fn real_main() -> Result<(), String> {
             .map_err(|_| "CRYSTAL_PORT must be a number".to_owned())?,
         _ => file_port.unwrap_or(3000),
     };
+    // 回滚巡检间隔（秒）：环境优先，缺省 = 保守默认（`0` = 禁用）。
+    let sweep_interval_secs = match std::env::var(SWEEP_INTERVAL_ENV) {
+        Ok(v) if !v.trim().is_empty() => v.trim().parse::<u64>().unwrap_or(
+            nt_core_capability_tree::nt_rollback::DEFAULT_SWEEP_INTERVAL_SECS,
+        ),
+        _ => nt_core_capability_tree::nt_rollback::DEFAULT_SWEEP_INTERVAL_SECS,
+    };
+    eprintln!(
+        "nt_crystal_serve: 回滚巡检间隔 {sweep_interval_secs}s（0=禁用；确认窗口 {} 次连续不健康）",
+        nt_core_capability_tree::nt_rollback::DEFAULT_CONFIRM_SWEEPS
+    );
     let state = Arc::new(CrystalState {
         inner: RwLock::new(CrystalInner {
             models: pool,
@@ -2592,6 +2773,8 @@ fn real_main() -> Result<(), String> {
         health: Mutex::new(HashMap::new()),
         cdp: WebActHost::default(),
         plugin_data_dir,
+        sweep: Mutex::new(SweepStats::default()),
+        sweep_interval_secs,
     });
     let app = axum::Router::new()
         .route("/v1/models", axum::routing::get(handle_models))
@@ -2612,13 +2795,15 @@ fn real_main() -> Result<(), String> {
         .route("/v1/agents/run", axum::routing::post(handle_agent_run))
         .route("/v1/admin/reload", axum::routing::post(handle_reload))
         .route("/healthz", axum::routing::get(handle_health))
-        .with_state(state);
+        .with_state(Arc::clone(&state));
     eprintln!("nt_crystal_serve: single model `{CRYSTAL_MODEL}` v{CRYSTAL_VERSION} on 127.0.0.1:{port}");
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|e| format!("runtime: {e}"))?;
     runtime.block_on(async move {
+        // 后台回滚巡检（ADR §6.3）：⛔ **不在请求路径上**。
+        spawn_rollback_sweeper(Arc::clone(&state), sweep_interval_secs);
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
         let listener = tokio::net::TcpListener::bind(addr)
             .await
@@ -2643,8 +2828,56 @@ fn main() -> ExitCode {
 mod tests {
     use super::{
         known_capability_ids, parse_context_ops, plugin_reload_json, recall_keywords,
-        reload_manifest_plugins, resolve_workspace, snip, AgentOp,
+        reload_manifest_plugins, resolve_workspace, snip, AgentOp, CrystalInner, CrystalState,
+        SweepStats,
     };
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex, RwLock};
+
+    /// **可翻面的执行器** —— 巡检的判据是「**持续**采样」⇒ 测试必须能让
+    /// 执行器在**换上之后**才变坏（固定健康的执行器测不出这个缺口）。
+    struct FlipExec {
+        desc: nt_core_capability_tree::spine::CapabilityDescriptor,
+        health: Arc<Mutex<nt_core_capability_tree::spine::CapabilityHealth>>,
+    }
+
+    impl nt_core_capability_tree::spine::CapabilityExecutor for FlipExec {
+        fn descriptor(&self) -> nt_core_capability_tree::spine::CapabilityDescriptor {
+            self.desc.clone()
+        }
+        fn execute(
+            &self,
+            input: serde_json::Value,
+            _session: &str,
+        ) -> nt_core_capability_tree::dispatch::BoxFuture<'static, Result<serde_json::Value, String>>
+        {
+            Box::pin(async move { Ok(input) })
+        }
+        fn health(&self) -> nt_core_capability_tree::spine::CapabilityHealth {
+            self.health
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|e| e.into_inner().clone())
+        }
+    }
+
+    /// 造一个**最小**的晶体状态（测试用；不碰网络、不起端口）。
+    fn test_state() -> Arc<CrystalState> {
+        Arc::new(CrystalState {
+            inner: RwLock::new(CrystalInner {
+                models: Vec::new(),
+                token: String::new(),
+                discover_limit: 5,
+                file_upstreams: Vec::new(),
+            }),
+            health: Mutex::new(HashMap::new()),
+            cdp: super::WebActHost::default(),
+            plugin_data_dir: PathBuf::from("/nonexistent-nt-sweep-test"),
+            sweep: Mutex::new(SweepStats::default()),
+            sweep_interval_secs: 60,
+        })
+    }
 
     /// 测试间**串行化**插件命名空间的串行化守卫。
     ///
@@ -3310,5 +3543,108 @@ mod tests {
         );
         nt_core_capability_tree::nt_rollback::forget("plugin::t_auto_ok");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── 回滚巡检（ADR §6.3：换上**之后**才坏 ⇒ 换回上一版）──────────────
+
+    /// **巡检接线（端到端）**：换上时健康、**之后**才坏的能力 ⇒ 巡检把它
+    /// 换回上一版，并**如实计数**（换回了几个 / 几个不健康却没换回）。
+    ///
+    /// 变异证据：把 [`super::run_rollback_sweep`] 里的巡检那一步去掉
+    /// ⇒ 本用例**必须变红**（活着的会停在 "v2"，且 `rolled_back` 计数为 0）。
+    #[test]
+    fn 巡检_换上之后变坏则换回旧版且如实计数() {
+        use nt_core_capability_tree::nt_hub::CapabilityHub;
+        use nt_core_capability_tree::nt_rollback;
+        use nt_core_capability_tree::spine::{CapabilityDescriptor, CapabilityHealth};
+
+        let _g = plugin_guard();
+        let id = "plugin::t_sweep_echo";
+        nt_rollback::forget(id);
+        let _ = CapabilityHub::unregister(id, 0);
+
+        // v1 登记（健康）。
+        let _ = CapabilityHub::replace_executor(Arc::new(FlipExec {
+            desc: CapabilityDescriptor::new(id.to_owned(), "v1"),
+            health: Arc::new(Mutex::new(CapabilityHealth::Healthy)),
+        }))
+        .expect("登记 v1");
+        // 换上 v2（**此刻健康**）⇒ 旧版入栈（= 有上一版可退）。
+        let v2_cell = Arc::new(Mutex::new(CapabilityHealth::Healthy));
+        let old = CapabilityHub::replace_executor(Arc::new(FlipExec {
+            desc: CapabilityDescriptor::new(id.to_owned(), "v2"),
+            health: Arc::clone(&v2_cell),
+        }))
+        .expect("换 v2")
+        .expect("应换下 v1");
+        nt_rollback::push_version(id, old).expect("压栈");
+
+        // v2 **之后**坏掉（二进制被删 ⇒ 引擎自报不健康）。
+        {
+            let mut guard = v2_cell.lock().expect("健康开关锁");
+            *guard = CapabilityHealth::Unhealthy("二进制已消失".to_owned());
+        }
+
+        let state = test_state();
+        // 第 1 轮：未达确认窗口 ⇒ 不换。
+        let first = super::run_rollback_sweep(&state).expect("巡检");
+        assert!(!first.rolled_back.contains(&id.to_owned()), "{first:?}");
+        // 第 2 轮：连续两次 ⇒ 换回上一版。
+        let second = super::run_rollback_sweep(&state).expect("巡检");
+        assert!(
+            second.rolled_back.contains(&id.to_owned()),
+            "⛔ 换上之后才坏的能力必须被巡检换回: {second:?}"
+        );
+        let live = nt_core_capability_tree::spine::global_spine()
+            .lock()
+            .ok()
+            .and_then(|g| g.descriptor(id))
+            .map(|d| d.description);
+        assert_eq!(live.as_deref(), Some("v1"), "⛔ 换回后活着的必须是旧版");
+
+        // 如实计数（⛔ 不静默）：轮数 / 换回数 / 最近一轮明细。
+        let view = state.sweep_view();
+        assert_eq!(view["sweeps"].as_u64(), Some(2), "{view}");
+        assert_eq!(view["rolled_back"].as_u64(), Some(1), "{view}");
+        assert!(
+            view["last"]
+                .as_array()
+                .map(|a| a
+                    .iter()
+                    .any(|e| e["id"] == id && e["swapped_back"] == true))
+                .unwrap_or(false),
+            "最近一轮的明细要能看到这条换回: {view}"
+        );
+
+        // 清场。
+        let _ = CapabilityHub::unregister(id, 0);
+        nt_rollback::forget(id);
+    }
+
+    /// **后台巡检任务真的会跑**（周期巡检必须是活的接线，不是死代码）。
+    ///
+    /// 用 1s 间隔起一个巡检任务 ⇒ 等它跑完第一轮 ⇒ 计数必须增长。
+    /// 守护：最多等 15s；超时即红（= 证明「巡检压根没跑」）。
+    #[test]
+    fn 后台巡检任务会周期执行() {
+        let _g = plugin_guard();
+        let state = test_state();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("建 runtime");
+        runtime.block_on(async {
+            super::spawn_rollback_sweeper(Arc::clone(&state), 1);
+            for _ in 0..150 {
+                if state.sweep_view()["sweeps"].as_u64().unwrap_or(0) >= 1 {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        });
+        assert!(
+            state.sweep_view()["sweeps"].as_u64().unwrap_or(0) >= 1,
+            "⛔ 后台巡检任务压根没跑（周期巡检必须是活的接线，不是死代码）"
+        );
     }
 }

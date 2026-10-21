@@ -42,7 +42,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::dispatch::BoxFuture;
-use crate::spine::{CapabilityDescriptor, CapabilityExecutor, SpineError};
+use crate::spine::{CapabilityDescriptor, CapabilityExecutor, CapabilityHealth, SpineError};
 
 /// 插件能力 id 的统一命名空间前缀。
 ///
@@ -565,6 +565,24 @@ impl CapabilityHub {
     pub fn contains(id: &str) -> Result<bool, HubError> {
         crate::spine::with_spine(|s| s.contains(id)).map_err(HubError::from)
     }
+
+    /// 某 id **当前活着**的执行器的自述健康（**脊柱侧读数**）。
+    ///
+    /// # 谁在用
+    ///
+    /// 回滚巡检（[`crate::nt_rollback::sweep_unhealthy`]）用它取「活着的版本」
+    /// 的判据；[`crate::nt_rollback::auto_rollback_unhealthy`] 取的是**刚换上**
+    /// 那一版的同一读数（换上前后的差别只在**何时**取，不在**取什么**）。
+    ///
+    /// `Ok(None)` = 该 id 此刻**不在脊柱里**（已摘除 ⇒ 巡检不得复活它）。
+    ///
+    /// # 为什么放在枢纽而不是让调用方直接问脊柱
+    ///
+    /// 脊柱是唯一真源，但**读法**（拿执行器 → 问 `health()`）应当只有一处，
+    /// 否则各处会各自解释「不在脊柱里」⇒ 一处说「跳过」、另一处说「复活」。
+    pub fn health_of(id: &str) -> Result<Option<CapabilityHealth>, HubError> {
+        crate::spine::with_spine(|s| s.health(id)).map_err(HubError::from)
+    }
 }
 
 // ─── 测试 ────────────────────────────────────────────────────────────────
@@ -873,6 +891,49 @@ mod tests {
             .map(|d| d.description)
     }
 
+    /// **可翻面的执行器** —— 巡检的判据是「**持续**采样」⇒ 测试必须能让
+    /// 执行器在**换上之后**才变坏（固定健康的执行器根本测不出这个缺口）。
+    struct FlipExec {
+        desc: CapabilityDescriptor,
+        health: std::sync::Arc<std::sync::Mutex<crate::spine::CapabilityHealth>>,
+    }
+
+    impl CapabilityExecutor for FlipExec {
+        fn descriptor(&self) -> CapabilityDescriptor {
+            self.desc.clone()
+        }
+        fn execute(&self, input: Value, _session: &str) -> BoxFuture<'static, Result<Value, String>> {
+            Box::pin(async move { Ok(input) })
+        }
+        fn health(&self) -> crate::spine::CapabilityHealth {
+            self.health
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|e| e.into_inner().clone())
+        }
+    }
+
+    /// 可翻面的条目（返回：条目 + 健康开关）。
+    fn entry_flip(
+        id: &str,
+        version: &str,
+        health: crate::spine::CapabilityHealth,
+    ) -> (
+        PluginCapabilityEntry,
+        std::sync::Arc<std::sync::Mutex<crate::spine::CapabilityHealth>>,
+    ) {
+        let desc = CapabilityDescriptor::new(format!("{PLUGIN_NAMESPACE}{id}"), format!("{id}@{version}"));
+        let cell = std::sync::Arc::new(std::sync::Mutex::new(health));
+        let entry = PluginCapabilityEntry::new(
+            desc.clone(),
+            Arc::new(FlipExec {
+                desc,
+                health: std::sync::Arc::clone(&cell),
+            }),
+        );
+        (entry, cell)
+    }
+
     #[test]
     fn 热替换_未变能力全程有执行器_不产生空窗() {
         let _g = guard();
@@ -1145,6 +1206,72 @@ mod tests {
             Some("t_hub_auto_ok@v1"),
             "手动回滚 ⇒ 回到旧版"
         );
+        unreg(&p);
+        crate::nt_rollback::forget(&p);
+    }
+
+    /// **热替换 + 巡检**：换上时健康、**之后**才坏的版本 ⇒ 巡检换回上一版。
+    ///
+    /// 这条把「枢纽的热替换」与「回滚巡检」**接起来**：
+    /// 热替换把旧版压栈（⇒ 有上一版可退），换上那一刻体检通过（健康），
+    /// 之后执行器变坏 ⇒ 巡检把它换回。
+    ///
+    /// 变异证据：把 [`crate::nt_rollback::sweep_unhealthy`] 里的换回那一步去掉
+    /// ⇒ 本用例**必须变红**（活着的会停在 "@v2"）。
+    #[test]
+    fn 热替换_换上之后才坏的版本被巡检换回() {
+        let _g = guard();
+        let p = pid("t_hub_sweep");
+        unreg(&p);
+        crate::nt_rollback::forget(&p);
+
+        // v1 登记。
+        let (v1, _c1) = entry_flip(
+            "t_hub_sweep",
+            "v1",
+            crate::spine::CapabilityHealth::Healthy,
+        );
+        let _ = CapabilityHub::replace(v1);
+
+        // 热替换到 v2（**此刻健康** ⇒ 换上那一刻的体检不会回滚）。
+        let (v2, v2_cell) = entry_flip(
+            "t_hub_sweep",
+            "v2",
+            crate::spine::CapabilityHealth::Healthy,
+        );
+        let outcome = CapabilityHub::reload_plugin_entries(vec![v2]);
+        assert!(outcome.failures.is_empty(), "{outcome:?}");
+        assert_eq!(outcome.applied, vec![p.clone()], "{outcome:?}");
+        assert!(
+            outcome.auto_rolled_back.is_empty(),
+            "换上时健康 ⇒ 体检不该回滚: {outcome:?}"
+        );
+        assert_eq!(live_version(&p).as_deref(), Some("t_hub_sweep@v2"));
+        assert_eq!(outcome.superseded.len(), 1, "旧版应入回滚栈: {outcome:?}");
+
+        // v2 **之后**坏掉（模拟二进制被删/被摘执行位）。
+        {
+            let mut guard = v2_cell.lock().expect("健康开关锁");
+            *guard = crate::spine::CapabilityHealth::Unhealthy("二进制已消失".to_owned());
+        }
+
+        // 巡检：确认窗口 = 2 ⇒ 第 1 轮不换、第 2 轮换回。
+        let first = crate::nt_rollback::sweep_unhealthy(crate::nt_rollback::SweepPolicy::default())
+            .expect("巡检");
+        assert!(!first.rolled_back.contains(&p), "{first:?}");
+        assert_eq!(live_version(&p).as_deref(), Some("t_hub_sweep@v2"));
+        let second = crate::nt_rollback::sweep_unhealthy(crate::nt_rollback::SweepPolicy::default())
+            .expect("巡检");
+        assert!(
+            second.rolled_back.contains(&p),
+            "⛔ 换上之后才坏的版本必须被巡检换回: {second:?}"
+        );
+        assert_eq!(
+            live_version(&p).as_deref(),
+            Some("t_hub_sweep@v1"),
+            "⛔ 换回后活着的必须是旧版"
+        );
+
         unreg(&p);
         crate::nt_rollback::forget(&p);
     }
