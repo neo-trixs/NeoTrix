@@ -28,21 +28,28 @@ TODO.yml 两条：
        且表格渲染分支真的调用 `genuiValidateTable`
        （「有函数」≠「在渲染路径上」——本仓铁律：导出 ≠ 调用）
 
-无 JS 运行时 ⇒ 本门读源码锚点，**不**执行 JS。行为级验证由桌面端实机点击承担。
+结构级判据只能证明「分支在不在」，不能证明「行为对不对」⇒ 另配**运行时断言**
+（`nt_genui_js_test.mjs`，node 真跑真判）：路由命中、未知类型抛错、四条表格拒绝分支、
+合法表放行、算式求值与注入串拒绝。
+
+无 node ⇒ 运行时断言**未验成**：本门明确报「SKIP」并用非零码退出，
+禁止把「没验成」当「验过了」（本仓教训：绿 ≠ 有效）。
 
 自证可失败
 ----------
 `--selftest` 把真文件复制到临时目录做**变异**（改掉一条映射 / 把上限改 99 /
 删掉 provenance 分支）⇒ 每条变异都必须判红；原件必须判绿。
 「报 PASS 却结构上不可能失败」是不可接受的（本仓教训：RUST-STANDARDS.md §17.11）。
+变异探针有**两套**：结构级（本文件读源码）与运行时（node 真跑）⇒ 两套都要红。
 
 用法
 ----
     python3 plugins/scripts/ops/nt_genui_routing_check.py --check desktop-ui/parts/11-script-genui.html
+    python3 plugins/scripts/ops/nt_genui_routing_check.py --node-smoke desktop-ui/parts/11-script-genui.html
     python3 plugins/scripts/ops/nt_genui_routing_check.py --selftest
     python3 plugins/scripts/ops/nt_genui_routing_check.py          # 查真文件
 
-退出码：全部判据通过 = 0；有红 = 1。
+退出码：全部判据通过 = 0；有红 = 1；未验成（无 node / 被测模块装不进）= 2。
 """
 
 from __future__ import annotations
@@ -50,12 +57,17 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 TARGET_REL = "desktop-ui/parts/11-script-genui.html"
 TARGET = os.path.join(REPO, TARGET_REL)
+# 运行时断言脚本（node 真跑真判）。
+SMOKE_REL = "plugins/scripts/ops/nt_genui_js_test.mjs"
+SMOKE = os.path.join(REPO, SMOKE_REL)
 
 # 源码锚点（标记不是装饰符号，是解析入口）。
 ROUTES_BEGIN = "// @genui-routes-begin"
@@ -353,6 +365,67 @@ def check_file(path: str) -> list[tuple[str, bool, str]]:
     return results
 
 
+# ── 运行时断言（node 真跑真判）────────────────────────────────────
+def find_node() -> str | None:
+    """找 node 可执行文件；找不到 ⇒ None（调用方必须显式报「未验成」）。"""
+    return shutil.which("node")
+
+
+def node_version(node: str) -> str:
+    try:
+        out = subprocess.run(
+            [node, "--version"], capture_output=True, text=True, timeout=30
+        )
+        return (out.stdout or out.stderr or "").strip()
+    except Exception as exc:  # noqa: BLE001 —— 版本查不到不该崩门
+        return f"(版本查询失败：{exc})"
+
+
+def run_node_smoke(path: str, node: str | None = None) -> tuple[int, str]:
+    """跑运行时断言脚本。返回 (退出码, 合并后的输出)。
+
+    退出码：0 = 全过；1 = 有断言不过；2 = 脚本装不进模块（未验成）。
+    """
+    if node is None:
+        node = find_node()
+    if node is None:
+        return 2, "SKIP: 无 node，运行时断言未执行（未验成，勿当通过）"
+    if not os.path.exists(SMOKE):
+        return 2, f"FAIL: 运行时断言脚本不存在：{SMOKE}"
+    try:
+        proc = subprocess.run(
+            [node, SMOKE, path], capture_output=True, text=True, timeout=180
+        )
+    except subprocess.TimeoutExpired:
+        return 2, f"FAIL: 运行时断言超时（180s）：{SMOKE}"
+    except Exception as exc:  # noqa: BLE001 —— 起不来必须显式报红
+        return 2, f"FAIL: 运行时断言起不来：{exc}"
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0 and "FAIL LOAD" in out:
+        # 被测模块没装进来（源码读不到 / 求值失败）⇒ **未验成**，不是行为判红。
+        return 2, out
+    return proc.returncode, out
+
+
+def node_smoke(path: str) -> int:
+    """`--node-smoke` 模式：跑运行时断言并如实报结果。"""
+    node = find_node()
+    if node is None:
+        print("SKIP: 无 node，运行时断言未执行（未验成，勿当通过）")
+        print("[genui-node-smoke] 未验成：0 条断言被执行（本模式没有验证任何行为）")
+        return 2
+    rc, out = run_node_smoke(path, node)
+    print(out.rstrip("\n"))
+    if rc == 0:
+        print(f"[genui-node-smoke] 运行时断言通过（node {node_version(node)}；被测 {path}）")
+        return 0
+    if rc == 2:
+        print(f"[genui-node-smoke] 运行时断言**未验成**（node {node_version(node)}；被测 {path}）")
+        return 2
+    print(f"[genui-node-smoke] 运行时断言**有红**（node {node_version(node)}；被测 {path}）")
+    return 1
+
+
 # ── 变异（自证可失败） ────────────────────────────────────────────────
 def mut_route(src: str) -> tuple[str, str]:
     """改掉一条映射：text→chat 改成 text→text。"""
@@ -364,6 +437,12 @@ def mut_cols(src: str) -> tuple[str, str]:
     """把列上限改成 99。"""
     new = src.replace("GENUI_TABLE_MAX_COLS = 12;", "GENUI_TABLE_MAX_COLS = 99;", 1)
     return new, "GENUI_TABLE_MAX_COLS=99（期望 12）"
+
+
+def mut_rows(src: str) -> tuple[str, str]:
+    """把行上限改成 9999。"""
+    new = src.replace("GENUI_TABLE_MAX_ROWS = 200;", "GENUI_TABLE_MAX_ROWS = 9999;", 1)
+    return new, "GENUI_TABLE_MAX_ROWS=9999（期望 200）"
 
 
 def mut_provenance(src: str) -> tuple[str, str]:
@@ -441,6 +520,72 @@ MUTATIONS = [
     ("删掉列宽一致分支", "G5c", mut_width_branch),
 ]
 
+# 运行时自证用的变异：判红的是**运行时断言**（node 真跑），不是结构判据。
+# 期望打红的断言 id ⇒ 该 id 必须出现在 node 输出的 FAIL 行里（不是「随便红一条」）。
+# id 用**断言编号**（如 T01）而不是整句描述：描述会改，编号是契约。
+RUNTIME_MUTATIONS = [
+    ("把上限 12 改成 99", "T01", mut_cols),
+    ("把行上限 200 改成 9999", "T02", mut_rows),
+    ("未知类型改为默认渲染器", "R04", mut_drop_throw),
+    ("删掉 provenance 分支", "T04", mut_provenance),
+]
+
+
+def selftest_runtime(src: str, tmp: str) -> tuple[list[str], bool]:
+    """运行时自证：原件全绿；每条变异都必须在**指定断言**上打红。
+
+    返回 (失败说明列表, 是否因无 node 而跳过)。空列表 = 全过。
+    """
+    failures: list[str] = []
+    node = find_node()
+    if node is None:
+        print("SKIP: 无 node，运行时自证未执行（未验成，勿当通过）")
+        return [], True
+
+    # 夹具 0：原件 ⇒ 运行时断言必须全绿
+    orig = os.path.join(tmp, "node-orig-11-script-genui.html")
+    write(orig, src)
+    rc, out = run_node_smoke(orig, node)
+    if rc != 0:
+        failures.append(f"运行时夹具0（原件）应全绿，实际 rc={rc}：\n{out}")
+        print(f"FAIL selftest-node-0 原件运行时断言未全绿（rc={rc}）")
+    else:
+        lines = [ln for ln in out.splitlines() if ln.startswith("PASS ")]
+        print(f"PASS selftest-node-0 原件运行时断言全绿（{len(lines)} 条 PASS；node {node_version(node)}）")
+        for ln in lines:
+            print(f"     {ln}")
+
+    # 夹具 1..n：每条变异 ⇒ 必须在指定断言上打红
+    for i, (name, expect_red, mutate) in enumerate(RUNTIME_MUTATIONS, start=1):
+        mutated, note = mutate(src)
+        if mutated == src:
+            failures.append(f"运行时变异{i}（{name}）：未命中 ⇒ 变异不成立（源码形态变了）")
+            continue
+        path = os.path.join(tmp, f"node-mut{i:02d}-11-script-genui.html")
+        write(path, mutated)
+        rc, out = run_node_smoke(path, node)
+        fail_lines = [ln for ln in out.splitlines() if ln.startswith("FAIL ")]
+        if rc == 0:
+            failures.append(f"运行时变异{i}（{name}）：应判红，实际全绿（{note}）")
+            continue
+        if rc == 2:
+            failures.append(
+                f"运行时变异{i}（{name}）：被测模块没装进来（未验成），不是行为判红（{note}）：\n{out}"
+            )
+            continue
+        if not any(ln.startswith(f"FAIL {expect_red} ") or ln.startswith(f"FAIL {expect_red}:")
+                   for ln in fail_lines):
+            failures.append(
+                f"运行时变异{i}（{name}）：应打红于「{expect_red}」，实际打红于 {fail_lines}（{note}）"
+            )
+            continue
+        print(
+            f"PASS selftest-node-{i} 变异[{name}] ⇒ 打红于「{expect_red}」（实际值 {note}）"
+        )
+        for ln in fail_lines:
+            print(f"     {ln}")
+    return failures, False
+
 
 def selftest() -> int:
     """自证：原件判绿；每条变异都必须判红（且红在预期判据上）。"""
@@ -479,24 +624,45 @@ def selftest() -> int:
                 continue
             print(f"PASS selftest-{i} 变异[{name}] ⇒ 判红于 {expect_red}（实际值 {note}；红于 {red}）")
 
+        # 运行时自证（node 真跑）
+        rt_failures, rt_skipped = selftest_runtime(src, tmp)
+        failures.extend(rt_failures)
+
     if failures:
         for f in failures:
             print(f"selftest FAIL: {f}")
         return 1
-    print(f"selftest: {1 + len(MUTATIONS)}/{1 + len(MUTATIONS)} 通过（原件绿 + {len(MUTATIONS)} 条变异红）")
+    if rt_skipped:
+        print("selftest: 结构级自证通过；运行时自证**未执行**（无 node，未验成）")
+        return 2
+    total = 2 + len(MUTATIONS) + len(RUNTIME_MUTATIONS)
+    print(
+        f"selftest: {total}/{total} 通过"
+        f"（结构：原件绿 + {len(MUTATIONS)} 条变异红；运行时：原件绿 + {len(RUNTIME_MUTATIONS)} 条变异红）"
+    )
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="GenUI 选面路由 + 表格硬约束门")
     ap.add_argument("--check", metavar="PATH", help="检查指定文件（默认真文件）")
+    ap.add_argument(
+        "--node-smoke",
+        action="store_true",
+        help="运行时断言（node 真跑真判）；可跟一个路径",
+    )
     ap.add_argument("--selftest", action="store_true", help="自证本门能判红（变异真文件）")
+    ap.add_argument("path_pos", nargs="?", help="被测文件路径（与 --check 同义）")
     args = ap.parse_args()
 
     if args.selftest:
         return selftest()
 
-    path = args.check or TARGET
+    path = args.check or args.path_pos or TARGET
+
+    if args.node_smoke:
+        return node_smoke(path)
+
     results = check_file(path)
     failed = 0
     for gid, ok, why in results:
