@@ -660,6 +660,44 @@
   - ⚠️ **收工时 `molt` 门红（本窗无责）**：他窗正在改 `TODO.yml`，此刻文件是**坏的 YAML**
     （第 6/10 行）⇒ `nt_molt.py --check` 解析失败 ⇒ **本窗提交时它是绿的**（80 条在账 ✓），
     红是他窗的在途状态 ⇒ **不碰他的文件**（碰了会与他打架）⇒ 接手者若见红，先看是不是在途编辑 ✓。
+- [x] **第三十五次执行（2026-10-21 晚：收尾交接 —— 后续任务与核心建议落账 ＋ 经验吸收 ＋ 收尾义务）**：
+  - **台账落账**：`TODO.yml` **新增 8 条**（116→124）——
+    `trade-product-object-drafts`（N3 对象动作产出草稿：询价给采购/催尾款/生产同步；机制已就位但对象动作没接上）·
+    `trade-product-policy-checks`（N4 政策型校验：利润率下限/交期下限/评审否决，对应红线 3/4/5；门槛是租户数据，产品只负责校验与拒绝）·
+    `trade-product-sla-and-redaction`（N2 逐节点时限 ＋ N5 字段级保密：成本/供应商按角色脱敏，**服务端返回即脱敏**；对应红线 1/2）·
+    `trade-product-customer-receivables`（N7 客户侧预付款与应收台账缺位：节点 27/37/38）·
+    `trade-product-extension-as-client`（扩展改造成产品客户端；须先补写端点的幂等键/审计归因/审批三项）·
+    `trade-product-full-cycle-17-stages`（全链路 17 阶段：先补 10 处 `run_phase`，再接已有执行器）·
+    `trade-product-g0-decisions`（产品 G0 决策 Q1–Q7 需用户拍板：试点客户/目标市场/定价/数据驻留/密钥托管/首发范围/内嵌域处置）·
+    `trade-platform-clean-checkout-verify`（平台侧接线在干净检出上未验证）⇒
+    **更新 1 条**：`trade-product-market-manifest-sync`（复测后配方简化，见下）⇒
+    `nt_molt.py --check` **OK（124 条在账，advisory 0）** ✓、`yaml.safe_load` 解析通过 ✓、
+    `total_items` 与实数一致（124 = 124）✓。
+  - **清单漂移复测（2026-10-21 晚，21:0x）**：`nt_registry_audit.py --strict` **rc=0**
+    （输出 `market: json=9 compiled=7 runtime_only=2`）、`check-executor-registry.sh --strict` **PASS**
+    （7 条 / 声称可执行 6 / 阻塞记录 1）⇒ ⇒ **上轮担心的三条漂移已消**（HEAD 的 `market.rs` 已把
+    `trade_product_spec` / `trade_production_logistics` / `trade_finance_compliance` 改成 `Executable`
+    并补了 op schema；对账门也已扩面到「认各层自注册」）⇒ **剩下 2 条** 就是
+    `trade_product_queue` 与 `trade_product_customers`，而它们的**本地派发器就在**
+    `tree_dispatch.rs` 的 `pairs` 里（:364-365）⇒ ⇒ **配方比原写的那条更简单**：
+    在 `market.rs` 加两条 `Executable` 条目 ＋ 补 `input_schema` 即可，**判据 (b) 不必再扩面**
+    （原配方担心的「自注册不在 pairs 里」只适用于已修的那三条）⇒ ⛔ 仍阻塞：`market.rs` 在共享树里
+    仍是他窗在途（`git status` 为 `MM`）⇒ 等脱手再落，已写进条目 ✓。
+  - **经验吸收（第六手 6 条）**：契约里的重复键必须判红（YAML 取最后一个 ⇒ 字段静默消失）·
+    能力动作的前置状态闸要在写任何东西之前判定且不满足时**不留痕**（409 ＋ 不留草稿）·
+    守卫型步骤不满足要**整步拒绝并回滚**（静默跳过会让阶段落后）·
+    领域函数保持纯，「隔壁对象在不在」由调用方把事实传进来（`quote_steps(quote, has_contract)`）·
+    子代理交付的实现仍要主窗复核**产品判据**（本轮子代理的「回话」漏了状态闸与 404）·
+    交接件盖了章又改内容 ⇒ **改后必须重新盖章** ⇒ ＋ **6** 条 route ⇒
+    `route-verify --clean` → **0 ghost**，routes **351**，KB 条目 **1410** ✓。
+  - ⛔ **二进制级真调用证明仍未取到**（如实记账）：子代理在干净检出 ＋ 独立 target 构建
+    `nt-crystal-serve` 的那一步**没有产出二进制**（2026-10-21 晚核：临时树里无 `target` 目录、
+    无 `nt-crystal-serve` 产物）⇒ 当前只能声称「**登记与接线在库级成立**」，
+    不能说「真跑一次拿到真实输出」⇒ 已登记为 `trade-platform-clean-checkout-verify`，
+    验收含「干净检出 ＋ `cargo test -p neotrix --lib nt_act_trade` ＋ 二进制级 `capability-call`」。
+  - **产品仓本轮无改动**：`main` **80 commits**、工作树干净、**543 测试**绿（本轮只落账与吸收经验）。
+  - ⚠️ **本轮没有碰他窗在途的 `.rs`**：共享树 304 个脏文件（其中 `nt_act_trade/` 6 个）**全是他的** ⇒
+    本窗只改了 `TODO.yml` ＋ 本交接件两个文件。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -683,8 +721,9 @@
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
 |---|---|---|
-| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；**68 个提交**（本轮 +3：`a164c8e` / `1a9281d` / `89e77f9`） | 是（已在 nt-trade 提交） |
+| `/Users/neo/Downloads/nt-trade/**` | 独立仓，工作树干净；**80 个提交**（本轮 +3：`a164c8e` / `1a9281d` / `89e77f9`；此后主窗补了 `32ca398` 等） | 是（已在 nt-trade 提交） |
 | `docs/sessions/2026-10/handoff-trade-cut-2026-10-20.md` | 本交接件 | 是（NeoTrix 仅此文件） |
+| `TODO.yml` | **第三十五次执行**：新增 8 条 ＋ 更新 1 条（116→124）⇒ `molt` 门绿 | 是（本轮唯一改的台账文件） |
 | `docs/architecture/absorption/OPENDESK-UNIFIED-QUEUE-2026-10-21.md` | 本轮吸收记录（新增） | 是（已提交 `4d86fa303`） |
 | `docs/architecture/sim/SIM-69-OPENDESK-UNIFIED-QUEUE-2026-10-21.md` | 本轮 SIM（新增） | 是（已提交 `4d86fa303`） |
 | `docs/architecture/sim/SIM-PROTOCOL.md` | 登记表末尾追加 SIM-69 一行 | 是（已提交 `4d86fa303`） |
@@ -702,6 +741,11 @@
 
 **完整清单以 `nt-trade/docs/ROADMAP.md` 为准**（状态快照 + G0–G9 分组任务 + 关键路径/波次 + 反重复规则）。以下只是入口顺序：
 
+0. **【2026-10-21 晚新增】产品侧 8 条后续已落进 `TODO.yml`**（116→124，`molt` 门绿）⇒
+   **接手者从台账读，不要从本件读**（本件会老）：N3 对象动作产出草稿 · N4 政策型校验 ·
+   N2 ＋ N5 时限与字段级保密 · N7 客户侧应收台账 · 扩展改造成产品客户端 ·
+   全链路 17 阶段 · 产品 G0 决策（**需用户拍板**）· 平台侧干净检出验证。
+   逐条的落点、判据与成本都写在台账条目的 `evidence` 里。
 1. **G0 决策闸门（7 条，需用户/产品拍板）**：远端与分支保护、首个试点客户与目标市场、部署形态与定价、内嵌贸易域处置、数据驻留与合规、密钥托管、首发范围。**这些不落，后面全是猜。**
 2. **G1 交付可信度（容器/TLS/备份恢复已真跑通过）**：D1 容器首部署、D3 备份恢复演练、D9 部署后自动冒烟
    **已于 2026-10-20 实跑通过**（验收 20/20，记录 `nt-trade/docs/GO-LIVE-TEST.md`）；
@@ -735,6 +779,14 @@
 - **共享主树未提交**：gate 运行时 49 处；写入本交接件后 50 处（本件自身未跟踪）。本窗不能安全提交他窗 WIP；`TODO.yml` 未改。
 - **gWorktree gate rc=4**：4 个 worktree 带未提交改动，5 个近 3h 活跃；按门禁不 prune。
 - **旧内嵌贸易域仍是 WIP**：`nt_trade_pipeline.rs` / `nt_trade_store.rs` 有他窗未提交改动；产品仓不 copy 它们，迁移前要 owner 确认。
+- **【2026-10-21 晚】清单同步仍被 `market.rs` 占着**：他窗在途（`git status` 为 `MM`）⇒ 按文件归属约定不碰 ⇒
+  剩下 2 条（`trade_product_queue` / `trade_product_customers`）的配方已简化写进台账条目。
+- **【2026-10-21 晚】二进制级真调用证明没有取到**：干净检出 ＋ 独立 target 的构建那一步没产出二进制 ⇒
+  当前只有库级证据 ⇒ 台账条目 `trade-platform-clean-checkout-verify` 承接。
+- **【2026-10-21 晚】HEAD 自身有一处编译破损**：`tree_dispatch.rs` 的测试用错 `super` 层级
+  （在 `mod tests` 里 `super` ＝ `tree_dispatch` 不是 `nt_act_trade`）⇒ **干净检出编不过** ⇒
+  他窗工作树里已修但未提交 ⇒ 台账条目 `head-compile-broken-tree-dispatch` 承接 ⇒
+  ⛔ 它没进 HEAD 之前，「干净检出跑 `cargo test -p neotrix --lib nt_act_trade`」这条验收跑不了。
 
 ## 7. 给接手会话的话
 
@@ -1133,8 +1185,29 @@
           routes **298**，KB 条目 **1244** ✓
     - [x] 本仓提交 `8d96445cf`（5 个文件：上架清单 + 产品调用面 + MCP 产品域 + CLI 子命令）✓
 - [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
+      **【2026-10-21 晚 第三十五次执行已更新】**：他窗那阵过了，本窗用**临时索引**提交，
+      新增 8 条 ＋ 更新 1 条（116→124）⇒ `molt` 门绿（124 条在账，`total_items` 与实数一致）✓ ⇒
+      上行这条「仍未更新」的记述**已被本轮事实取代**（不改原判，按纪律在原处补记）。
 - [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
       `19721a1`（`docs: map the company SOP onto system nodes…`）。本轮复核时用
       `git log --format=%h` 与清单**对差**找出（不是靠印象），现已按仓库实际列出全部 **46** 个，
       并逐个 `git cat-file -t` 验证为 `commit`（45/45 → 46/46 → 47/47）。
+- [x] **第三十五次执行（收尾轮）的收工自查**：
+  - [x] **worktree 去向**：本窗**没有开 worktree**（产品仓是独立仓，共享树的脏文件全是他窗的 ⇒
+        本窗只在共享树上改了 `TODO.yml` ＋ 本交接件两个文件）⇒ 无本窗 worktree 要 prune ✓
+  - [x] **台账**：新增 8 条 ＋ 更新 1 条，`molt` 门绿、`yaml.safe_load` 解析通过、
+        `total_items`（124）＝ 实数（124）✓ ⇒ 提交后做**台账生存检查**
+        （`git show HEAD:TODO.yml | rg -c '<条目 id>'` 逐条验）✓
+  - [x] **提交走临时索引**（`nt_commit_safe.sh --declared <清单> --message`）⇒ 共享 index 不动 ✓；
+        提交后跑归属门 `check-commit-attribution.sh --commit HEAD --declared <清单>`（rc=0）✓
+  - [x] **经验吸收**（第六手 6 条 ＋ 6 条 route）⇒ `route-verify --clean` → **0 ghost**，
+        routes **351**，KB 条目 **1410** ✓
+  - [x] **重章**：本件改完后重新 `stamp` ✓
+  - [x] **门记录带核实时间戳**：`nt_registry_audit.py --strict` rc=0（`runtime_only=2`）、
+        `check-executor-registry.sh --strict` PASS、`nt_molt.py --check` OK —— 三条都是
+        **2026-10-21 晚现取**的值，不是沿用旧值 ✓
+  - [ ] **未完成且已如实记账**：二进制级真调用证明（`trade-platform-clean-checkout-verify`）·
+        清单最后 2 条同步（`trade-product-market-manifest-sync`，被 `market.rs` 占着）·
+        HEAD 的 `tree_dispatch.rs` 编译破损（`head-compile-broken-tree-dispatch`）——
+        三条都**不在本窗的可达范围**（前者缺构建产出，后两者是他窗在途文件）⇒ 不追改、不假装完成。
