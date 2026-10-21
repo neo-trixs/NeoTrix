@@ -452,6 +452,20 @@
     `nt_plugins.py audit` ⇒ **PASS 0 finding（29 records）** ✓。
   - ⛔ **本条 ADR 不决定**：产品仓 `nt-trade` 的部署形态（仍独立仓独立部署 ✓）、贸易域与产品仓的代码关系
     （当前同源不同码 ✓）⇒ 触发条件写在 ADR §4，命中即另立 ADR。
+- [x] **第二十四次执行（2026-10-21：agent 跨进程驱动产品数据 —— 薄 HTTP 端口）**：
+  - **裁定命中**：`ADR-TRADE-DOMAIN-AS-PLUGIN` §4 的触发条件第 1 条（「agent 直接驱动产品仓的贸易数据」）
+    ⇒ 另立 **ADR-TRADE-PRODUCT-CROSS-PROCESS** 裁决派发面 ✓。
+  - **薄端口**（`nt_trade_product_client.rs` ✓）：`ProductApi` 只做 GET ✓、**无业务规则** ✓、
+    **不缓存** ✓、**无写方法** ✓（`reqwest` 是仓内既有依赖 ⇒ **零新 crate** ✓）。
+  - **两条脊柱派发器**：`trade_product_queue` → `GET /v1/queue`、
+    `trade_product_customers` → `GET /v1/customers` ✓；工具清单 4→**6**、派发器 4→**6**（同增）✓。
+  - **失败一律显式报错**：未配置 / 不可达 / 非 2xx / 非 JSON 四种错误 ⇒
+    **绝不返回空列表**（空列表会被读成「没有待办」＝最危险的假成功 ✓）。
+  - **门加 T6**（端口在位 + 只读 + 产品派发器与产品工具清单同数）⇒ `--selftest` **7/7 夹具判对** ✓；
+    真实树 **PASS** ✓。
+  - **变异探针 AG（已还原）**：给端口塞一个 `post_json` ⇒ 门 **T6 判红、rc=1** ✓ ⇒ 还原后 **rc=0** ✓。
+  - ⚠️ **如实记录「已接线、未上架」**：能力市场清单条目**没加**（`market.rs` 是**他窗 WIP** ⇒ 本轮不碰，
+    碰了会把他的改动卷进我的提交 ✓）⇒ 配方写在 ADR §4.2 与 SIM-71 的 G-1 ✓。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -810,6 +824,20 @@
 > 本窗用的干净检出：`git worktree add --detach <临时目录> HEAD`（含本窗提交 `16872be22`），
 > 跑完即 `git worktree remove` 收掉 ⇒ **不留新 worktree** ✓。
 
+### 9.2n 第二十四次执行追加（跨进程接线：薄 HTTP 端口）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 编译 | `cargo check -p neotrix --lib`（走 `nt_build_lock.sh --strict` 排队） | **rc=0** ✓ |
+| 端口测试 | `cargo test -p neotrix --lib nt_trade_product_client` | **5 passed / 0 failed**（14694 filtered out）✓ |
+| 门自证可失败 | `python3 plugins/scripts/ops/nt_trade_plugin_wiring.py --selftest` | **7/7 夹具判对**（6 死态红 + 1 活态绿） |
+| 门（真实树） | `bash plugins/scripts/check-trade-plugin-wiring.sh --strict` | **PASS rc=0**（T1 47 .rs / T5 6==6 / T6 端口只读 + 产品派发器 2==2） |
+| 变异探针 AG（已还原） | 给端口塞 `post_json` ⇒ 跑门 | **T6 判红、rc=1** ⇒ 还原后 **rc=0** ✓ |
+| 装饰符号门 | `nt_decor_noise.py --scan --ext .py,.sh,.rs` | 本窗新文件零命中 ✓（全仓红项是他窗文件） |
+
+端口的 4 个测试覆盖：缺配置被拒（**不猜默认地址**）、产品 JSON **原样**取回、
+非 2xx 带状态码与响应体片段、响应非 JSON 报解码错、连不上报传输错（**不是空列表**）。
+
 ### 9.3 本窗未做 / 不能由本件证明
 
 - **门不查「装载点是否真被调用」**（SIM-70 的 G-1）：那需要反向调用链 + 判定 `#[cfg(test)]`，
@@ -820,6 +848,14 @@
 - **贸易域与产品仓两码并存**（G-4）：同源不同码（NeoTrix 侧进程内域 vs 独立仓产品）⇒ 触发即另立 ADR。
 - **能力台账 `config/capability_systems.toml` 里贸易域的条目**（G-5）描述的是**市场元数据层**，
   不是整个域 ⇒ 本窗**不制造第二处贸易域登记**。
+- **跨进程接线的四个缺口**（SIM-71）：
+  - **G-1（HIGH）能力市场清单未加** ⇒ 两条产品能力当前是**「已接线、未上架」**
+    （`market.rs` 是他窗 WIP ⇒ 本窗不碰，配方见 ADR §4.2）⇒ **不假装已上架**。
+  - **G-2（MEDIUM）只读**：写端点（建合同/推进信用证/收款）**刻意未接**
+    （写要带幂等键 + 审计归因 + 审批，旁路写入会绕过它们 ⇒ ADR §4.1）。
+  - **G-3（MEDIUM）门不查「产品端点还在不在」**：产品改路径时仓里不会红，
+    只在运行时显式报错 ⇒ 归契约/观测面。
+  - **G-4（LOW）端口还没有调用方**：接线完成，**用起来未完成** ⇒ 下一轮业务流。
 
 
 - **控制台未接 `/v1/queue`**（G-1）：队列只走 API，控制台仍是四张实体表 ⇒
@@ -868,6 +904,16 @@
   - [x] 经验吸收（本轮第二手 **5** 条：裁定落地三件套 / 抽象层克制 / 元门干净检出 /
         缺口打印不判红 / 快照漂移点）+ **5** 条 route + `route-verify --clean` → **0 ghost**，
         routes **289**，KB 条目 **1231** ✓
+- [x] **第二十四次执行（跨进程接线：薄 HTTP 端口）**：
+  - [x] `cargo check -p neotrix --lib` **rc=0** ✓（走 `nt_build_lock.sh --strict` 排队，未与他窗并发构建 ✓）
+  - [x] 端口测试 **5 passed / 0 failed** ✓（`cargo test -p neotrix --lib nt_trade_product_client`）
+  - [x] 门自证 **7/7 夹具判对** ✓；真实树 **PASS rc=0** ✓
+  - [x] 变异探针 AG（已还原）：端口塞 `post_json` ⇒ **T6 判红 rc=1** ⇒ 还原后 **rc=0** ✓
+        （取 rc 时**不接管道** —— 管道里 `$?` 是 `tail` 的，不是门的）
+  - [x] 提交用 `--only`（8 个文件全本窗）✓；**他窗 WIP 的 `market.rs` 未碰** ✓
+  - [x] 经验吸收（第三手 **5** 条：薄端口形态 / 端口失败不返空集 / 能力面不重叠判据 /
+        他窗 WIP 不碰 / expect_err 要 Debug）+ **5** 条 route + `route-verify --clean` →
+        **0 ghost**，routes **294**，KB 条目 **1238** ✓
 - [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
 - [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
