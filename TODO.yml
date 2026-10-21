@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 90
+  total_items: 89
   conflicts: 0
   context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1241,19 +1241,6 @@ items:
     （断言 `NT-MEMORY::trade::trade_product_spec executability 漂移`）⇒ **既存**失败，非 clippy 债
     ⇒ 见 capability-tree-market-manifest-drift。"
 
-- id: cap-dup-acp-server-converge
-  title: acp-server 能力有两处实现 ⇒ 能力重复门恒红（真缺陷，非误报）
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 实测（`python3 plugins/scripts/ops/nt_capability_duplication.py`）：`acp-server: 找到
-    2 处实现（允许 1）` ⇒ `crates/neotrix-neobot/src/nt_acp.rs:143` 与 `:436`，另一处在
-    `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs` ⇒ 门 rc=1。这是**真重复**（两个文件均已提交、
-    无未提交改动）⇒ 不是误报。修法：把 core 侧收敛成薄适配（转调 neobot 的实现）⇒ 门自动转绿；
-    门的判据已能识别「纯转发＝引用」（2026-10-21 已钉进 selftest）⇒ 收敛后不会被误判成两处定义。
-    ⛔ 不得为了让门变绿而调大登记表的 allow —— 2026-10-21 已给 allow 加硬上限 ALLOW_MAX=1（超限须在该条
-    note 同时含「allow>1」与「exempt:」两个豁免串，否则判红 rc=2）。"
 - id: edgar-kb-ingest-wiring
   title: EDGAR 的 XBRL 事实抓取与 KB 入库路径已实现但零消费者（待接线）
   status: pending

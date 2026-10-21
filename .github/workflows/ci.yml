@@ -311,6 +311,16 @@ jobs:
       - name: "Clippy-coverage report (every workspace crate must appear in a clippy command; advisory until capability-tree is in the leg)"
         run: bash plugins/scripts/check-clippy-coverage.sh
 
+      # 能力重复门（2026-10-21 接进 CI）：同一能力在仓内有**两处实现**即判红。
+      #   这道门此前**恒红**（acp-server 真有两处实现：neobot nt_acp.rs ＋ core
+      #   nt_io_neocodex/acp.rs）⇒ 接线即 CI 常红 ⇒ 故先收敛（core 侧改成薄适配，
+      #   ACP 方法表与 stdio 入口只留在 neobot ⇒ 公开面冻结不变）⇒ 真仓现 rc=0
+      #   （实测：acp-server 只记 1 个实现文件；prompt-hardening / slash-command-table
+      #   仍各 1 处 ⇒ 全绿）⇒ 现在可以当硬门接。
+      #   ⛔ 不得为了让门变绿而放宽登记（登记表 allow 的硬上限＝1，超限须显式豁免串）。
+      - name: "Capability-duplication gate (one capability, one implementation site)"
+        run: bash plugins/scripts/check-capability-duplication.sh --strict
+
       # ── 记忆层两道门（2026-10-12，ADR-0006）────────────────────────────
       # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
       # 只跑门的话，「门是空的」与「仓是干净的」输出同样是绿。
@@ -933,6 +943,42 @@ jobs:
       # 但**超过登记数**即判红 ⇒ 清单不会变成永久遮蔽罩。
       - name: No decorative symbols in code comments
         run: bash plugins/scripts/ops/nt-no-star-noise.sh
+
+      # 纪律标记（**文档层**）的字节级完整性门（2026-10-21 路线 2.4）
+      #
+      # 建门动机：编辑工具的**读路径会间歇性掩码非 ASCII** ⇒ 「读 → 改 → 回写」
+      #   把掩码结果落盘 ⇒ 文档里的「禁行 / 注意 / 已过」标记被抹 = **纪律语义丢失**；
+      #   而**编译与测试全绿**（注释不影响行为）⇒ 只能靠字节级审计发现。
+      #   肉眼 diff 也会被骗（同一层掩码把符号从 diff 里藏起来）⇒ 判据＝按 UTF-8 字节计数。
+      #
+      # 域 = **markdown 文档层**（工具默认 --scope md）：代码注释层那三个符号是
+      #   **规则明列禁用**的（R-DECOR-1，规则正文 RUST-STANDARDS.md §17.12；机械化门
+      #   nt-no-star-noise.sh + 棘轮清单 decor-noise-baseline.txt）⇒ 代码文件里少一个
+      #   符号是**在执行政策**，不是损坏；不分域就会与那道门对着干（把刻意清理报成损坏
+      #   ⇒ 恒红 ⇒ 门等于没有门）。裁决原文：docs/architecture/decision/
+      #   DECISION-decor-noise-semantic-trio-2026-10-20.md §4/§6。
+      #
+      # 审计区间 = **本次引入的提交**（HEAD~1..HEAD）：
+      #   PR 事件里 HEAD 是**合并提交** ⇒ HEAD~1 = 目标分支 tip
+      #   ⇒ 该区间 = 本次 PR 的改动（**不含**历史存量 ⇒ 存量不红 ⇒ 门不是恒红）。
+      #   存量债务（2026-10-21 实测：全历史区间 124 项 md 域受损）由专项处置，
+      #   不在本门射程内 —— 本门只管**新增**损伤（棘轮语义）。
+      # 浅检出（checkout 默认 depth=1）⇒ 取回父提交；取不到 ⇒ fail-closed 判红
+      #   （宁可红，也不用「没审计到」冒充「过」）。
+      - name: "Discipline-marker integrity gate (byte-level, doc layer, new commits only)"
+        run: |
+          set -euo pipefail
+          python3 plugins/scripts/ops/nt_marker_restore.py --selftest
+          if ! git rev-parse --verify -q HEAD~1 >/dev/null 2>&1; then
+            git fetch --no-tags --depth=2 origin "$GITHUB_SHA" \
+              || git fetch --no-tags --depth=2 origin HEAD \
+              || git fetch --no-tags --depth=2 origin
+          fi
+          if ! git rev-parse --verify -q HEAD~1 >/dev/null 2>&1; then
+            echo "⛔ 取不到父提交（HEAD~1）⇒ 区间审计**未执行** ⇒ fail-closed 判红（不当「过」）"
+            exit 1
+          fi
+          python3 plugins/scripts/ops/nt_marker_restore.py --check --range "HEAD~1..HEAD"
 
       # 2026-10-08：外部 CLI descriptor 探活门（TODO.md F3）接 **--self-test**。
       #
