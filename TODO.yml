@@ -506,12 +506,12 @@ items:
   evidence: "2026-10-21 三层都验过：① 跑法脚本（原子锁 ＋ PID 存活检查、无论成败留 report.md、失败写 status.json/status.md/TODO-ITEM.md）② 调度面（`--install-launchd`/`--uninstall-launchd`/`--launchd-status`/`--selftest` 7/7）③ **产出物真跑过一次**：`--check-only` 真跑 ⇒ 生成 `~/.neobot-nightly/status.json`（outcome=check_only，rc=0）、`status.md`、`last-run.log`，日志带前置条件读数（「屏幕未锁；构建进程 22 个」）⇒ 管线是活的，且**如实写「不是过也不是红」**。④ 2026-10-21 提交 4cbad08bd 落了**状态门** `plugins/scripts/ops/nt_nightly_status_gate.py`：读 status.json ⇒ 只有 outcome=pass 才算过（fail/skipped_*/unknown/**check_only** ⇒ rc=1；读不到/JSON 坏/无 outcome 字段 ⇒ rc=2 判据没生效）；`--selftest` 7/7；真机读数（刚跑过 check_only）⇒ 判 rc=1。**仍缺**：① **一次真跑**（抢前台 + 真鼠标 ⇒ 副作用，须显式指令；且此刻他窗有 22 个构建进程在跑，按纪律也不该跑）② **门没被消费**：`.github/workflows/ci.yml` 此刻是他窗在途文件 ⇒ 本窗没接 CI（接线片段：`- name: 夜间真窗 e2e 状态门` / `run: python3 plugins/scripts/ops/nt_nightly_status_gate.py --status-dir $HOME/.neobot-nightly`；**注意**：CI runner 上没有那份 status.json ⇒ 会 rc=2 ⇒ CI 里应写成「读不到就跳过而不是判红」，否则每夜必红）③ TODO-ITEM.md 草稿到 TODO.yml 的登记链路仍人工。**完成定义**：① 真跑一次产出 report.md ② 门被 CI/常驻门消费（读不到 ⇒ 跳过并说明，不判红）③ 草稿自动登记链路。"
 
 - id: neobot-tool-exec-isolation
-  title: neobot 工具执行隔离：**路径牢笼 + 环境洗白已落地**（G1），命令面仍可碰宿主
+  title: neobot 工具执行隔离：**文件面 + 命令面都上了路径牢笼**（词法），剩沙箱级缺口
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 G1 已落地（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）+ `scrubbed_env`（白名单 + `HOME`/`TMPDIR` 指向工作区）＋ `nt_agent::require_in_workspace` 接线（read/write/edit 越界 ⇒ `Denied{workspace-jail}` 且落审计）。**仍开的原因（诚实边界，不是没做）**：① **bash 命令面**不设防 —— 牢笼只管路径参数，命令里的绝对路径照样能碰宿主；② TOCTOU（判定与实际写入之间路径可变）；③ MCP server 是独立进程，不经洗白；④ `read_image` 仍是词法 jail。**完成定义（剩余）**：① 命令面越界可被拦（或明写「本机自用接受」，不得留空口承诺）② 越界尝试**全部**落审计（含 bash 命令面）③ 一道变异门：把 jail 摘掉 ⇒ 真能写出工作区外文件 ⇒ 门红。已验入场：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ 1298 passed（含 `file_tool_refuses_symlink_escape_and_audits_it`）。"
+  evidence: "2026-10-21 两道都落地了：① 文件面（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）＋ `scrubbed_env`（白名单 + HOME/TMPDIR 指向工作区）＋ read/write/edit 过 `require_in_workspace`（越界 ⇒ Denied{workspace-jail} ＋ 落审计）。② **命令面**（提交 2d74a4850）：`command_escapes_workspace(command, workspace)` 按 shell 分词逐 token 判逃逸（绝对路径 / 上跳 `../` / `~` 开头），`execute_bash` 在 **spawn 之前**拦 ⇒ 越界**不执行** ＋ 点名越界路径与工作区根 ＋ 落审计（rule=workspace-jail、decision=Deny、tool=bash）。**误报控制**：选项（-x/--flag=value）不当路径、`grep -r "http://x" .` 不误判。**剩余缺口（诚实边界，写在函数文档里）**：① 判定是**词法**的 ⇒ 变量展开、命令替换、`cd` 之后的相对路径挡不住 ② `file://` URL 放行（真漏判）③ 符号链接竞态（TOCTOU）④ MCP server 是独立进程、不经这道 ⑤ `read_image` 仍是词法 jail ⑥ 要「连 bash 也不能越界」得上容器/沙箱（本层做不到）。验收：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ **1340 passed / 0 failed**（含 4 条新测：越界拒/区内放行/像路径的形态不误判/越界时区外文件没被写出且审计有 workspace-jail）。**完成定义（剩余）**：① 决定要不要上容器/沙箱，或明写「本机自用接受词法边界」② 若接受 ⇒ 写进本条证据并退场 ③ 变异门：把命令面守卫摘掉 ⇒ 真能写出区外文件 ⇒ 门红。"
 
 - id: neobot-nightly-launchd-schedule
   title: neobot 夜间真窗 e2e 的调度：**真机装载/卸载已验通**，剩「一次真跑」
