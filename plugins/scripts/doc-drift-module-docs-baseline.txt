@@ -8,7 +8,6 @@ neotrix-core/src/l0_substrate/nt_core_schema_watchdog.rs
 neotrix-core/src/l0_substrate/nt_core_span.rs
 neotrix-core/src/l0_substrate/nt_core_state.rs
 neotrix-core/src/l0_substrate/nt_core_telemetry.rs
-neotrix-core/src/l1_action/nt_core_graph.rs
 neotrix-core/src/l1_action/nt_core_harness.rs
 neotrix-core/src/l1_action/nt_core_simulate_engine.rs
 neotrix-core/src/l1_action/nt_io/nt_io_avatar_channel.rs

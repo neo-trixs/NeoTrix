@@ -47,7 +47,6 @@ UNDECLARED neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/context_budget.rs
 UNDECLARED neotrix-core/src/l5_cognition/l1_facade_meta.rs
 UNDECLARED neotrix-core/src/l5_cognition/l1_facade_observer.rs
 UNDECLARED neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_absorption.rs
-UNDECLARED neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness.rs
 UNDECLARED neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_core.rs
 UNDECLARED neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_daily_intel.rs
 UNDECLARED neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_game.rs

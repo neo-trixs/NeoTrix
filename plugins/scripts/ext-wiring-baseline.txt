@@ -12,7 +12,6 @@ neotrix-core/src/l0_substrate/nt_core_event_bus.rs::subscribe_all_layers
 neotrix-core/src/l1_action/nt_act/actions/infra/multi_region_scheduler.rs::register_region
 neotrix-core/src/l1_action/nt_act/actions/media/seo.rs::register_capability
 neotrix-core/src/l1_action/nt_act/actions/orchestration/operator_runbook.rs::register_runbook
-neotrix-core/src/l1_action/nt_act/mcp_protocol/protocol.rs::register_resource
 neotrix-core/src/l1_action/nt_act/nt_act_trade/finance_compliance.rs::register_finance_compliance_capability
 neotrix-core/src/l1_action/nt_act/nt_act_trade/full_cycle.rs::register_trade_full_cycle_capability
 neotrix-core/src/l1_action/nt_act/nt_act_trade/process_engine.rs::register_definition
