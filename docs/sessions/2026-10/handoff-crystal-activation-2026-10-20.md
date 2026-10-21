@@ -223,6 +223,9 @@ id 改用内容哈希。
 
 ### 8.3 门状态
 
+> **2026-10-21 P1 收尾验证（干净检出，权威）** —— 见本节末尾的「P1 复算」块。
+> 下面是**上一窗**写的原始记录（保留，不删原判）。
+
 - `cargo test -p neotrix --lib nt_crystal_core` → 晶体域全绿（新增 40+ 项，全 ok）
 - **干净检出复算（权威）**：`14410 / 14434 / 14597 passed / 0 failed`（三次，含后续提交）
   ⇒ 最后一轮数字**含本轮全部新模块**（五蕴/关系/检索/信念/人格/遗忘 + 采集工具）
@@ -240,6 +243,50 @@ id 改用内容哈希。
 - `python3 plugins/scripts/ops/nt_video_digest.py --selftest` → 3/3（变异证据已做：守卫摘除 ⇒ exit 1）
 - `python3 plugins/scripts/ops/nt_feed_watch.py --selftest` → 3/3（变异证据已做：解析抛错改 `return []` ⇒ exit 1）
 - 未改 `TODO.yml` ⇒ 蜕皮门不涉及。
+
+#### P1 复算（2026-10-21，干净检出，**当前权威**）
+
+**方法**（遵 P1 约束）：`git worktree add --detach $TMPDIR/nt_p1_verify HEAD` +
+**独立 `CARGO_TARGET_DIR`**（`$TMPDIR/nt_p1_target`）⇒ **不在主树跑全量构建**、
+不与别窗半成品纠缠；⛔ 未改他窗 dirty 的文件。
+
+**测试结果（原文）**：
+
+```
+test result: FAILED. 14644 passed; 1 failed; 41 ignored; 0 measured; 0 filtered out; finished in 66.97s
+```
+
+- **基线 = `1008e8c65` + 两处修正**（均只改**副本**，主树未动）：
+  1. `neotrix-core/src/l5_cognition/nt_crystal_core/tests.rs:2078` 的
+     `use neotrix::…` ⇒ **crate 内不能用 `neotrix::` 路径**（E0433，来自别窗提交
+     `26ed8fbe3`；别窗随后在主树已自行修掉）；
+  2. `nt_trade_product_client.rs`（别窗提交 `9d4bb2d42` 新增）⇒ E0277
+     （`ProductApi` 未实现 `Debug`）⇒ **在副本里回退该提交新增的文件 + `tree_dispatch.rs`/`mod.rs`**
+     ⇒ **回退了什么已如实写明**。
+- **唯一失败的出处（不属本窗，且别窗正在修）**：
+  `l5_cognition::nt_crystal_core::tests::tests::test_cross_cocoon_duplicate_ids_are_rekeyed`
+  ⇒ 来自别窗提交 `26ed8fbe3`（跨茧重键）；该文件 `tests.rs` 在**主树里是 dirty**
+  ⇒ 别窗正在改它 ⇒ 本窗**不碰**、**如实报出处**。
+  ⇒ 与 P9 反思门挖出的问题同源（见 `docs/architecture/REFLEX-MECHANIZATION-2026-10-21.md` §5.1/§5.2）。
+- **P1(a) 诊断：精华 id 派生的两条路径一致，断言写错** ——
+  `NtEssence::new` 与 `absorb_essence` 同口径（`content_fingerprint(title + U+0001 + mechanism)`
+  前 10 位 ⇒ `E-xxxxxxxxxx`）；但 id 是**构造时**一次性派生 ⇒ **事后改 `mechanism` 不会改 id**
+  ⇒ 原断言「改 mechanism ⇒ id 变」与实现真实语义矛盾（实测 left/right 同为 `E-2f36f3ff5b`）。
+  ⇒ 已按实现语义改测试（同内容⇒同 id / 带 `E-` 前缀 / **事后改字段⇒id 不变** /
+  **构造时内容不同⇒id 不同**）⇒ 该测现已绿。
+
+**三道门（干净检出，原文）**：
+
+```
+[lock-audit] 扫描 neotrix-core/src — 可疑 0 处
+PASS: no layer violations detected.        # check-layer-deps --strict（0 违规 / 0 基线）
+[molt] OK —— TODO.yml: 60 条在账，无违规（advisory 0 条）
+```
+
+**⛔ 范围声明**：本次验证**不涉及任何抖音/浏览器/登录** —— 它是纯 Rust 单测
+（抖音相关代码只有**纯函数**：URL 规范化 / HTML 解析，测试读本地字符串）；
+抖音采集是 **Python 脚本**，不在 `cargo test` 路径上；且按 2026-10-21 用户边界
+（`LESSONS-2026-10-21-parallel-round.md` L9）**agent 不代用户登录第三方账号**。
 
 ### 8.4 记录硬核验
 
