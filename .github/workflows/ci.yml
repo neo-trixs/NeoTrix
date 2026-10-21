@@ -1049,8 +1049,14 @@ jobs:
       # lint 的 workspace crate 里的**第 1 个**。前置：该 crate 20 条存量 lint 已清零
       # （本地 `cargo clippy --no-deps -p nt-neocode-rules --lib` 0 告警；
       #  `cargo test -p nt-neocode-rules --lib` 494 测试全绿）。
+      # 2026-10-21 扩面：口径从 --lib 改为 --all-targets（含 tests/benches/bin）。
+      # 依据＝干净检出（git archive HEAD）上 `cargo clippy --no-deps --all-targets`
+      # 对这 13 个 crate 实测 0 条（原口径漏掉的正是测试代码里的 20 条，见提交 1d54d3165）。
+      # 跨平台迁移无假红面：这 13 个 crate 的 tests/benches/bin 目标里**零**平台 cfg
+      # （neotrix-sysctl 的 2 处 cfg(target_os="macos") 在 lib 目标内，已被原腿覆盖），
+      # 且 CI 不带 --all-features ⇒ 编译面与本地一致。
       # 本步 job 级 `RUSTFLAGS: -D warnings` ⇒ 任何新增 warning 即判红。
-      - run: cargo clippy --no-deps -p nt-neocode-rules --lib
+      - run: cargo clippy --no-deps -p nt-neocode-rules --all-targets
         env:
           RUSTFLAGS: -D warnings
       # 2026-10-21：再纳入 12 个已净身的 crate（与 lint.yml 同批）。
@@ -1058,7 +1064,8 @@ jobs:
       # 仓库的 rust-toolchain.toml（钉 1.95.0）⇒ 与本地验证面同版本。
       # 纳入前置＝「先净身再入腿」（裁决 A1 ④）；本地 1.95.0 实测 0 告警，
       # 且 CI 确切命令（RUSTFLAGS="-D warnings"）合并一次跑 rc=0。
-      - run: cargo clippy --no-deps -p nt-design-tokens -p neotrix-memmap -p neotrix-sysctl -p nt-term-viz -p neotrix-audit -p neotrix-consciousness -p neotrix-multi-agent -p nt-computer-cdp -p nt-jailbreak-detect -p neotrix-types -p neotrix-gateway -p neotrix-reasoning --lib
+      # 2026-10-21 同批扩面到 --all-targets（依据同上：13 crate 在该口径下实测 0 条）。
+      - run: cargo clippy --no-deps -p nt-design-tokens -p neotrix-memmap -p neotrix-sysctl -p nt-term-viz -p neotrix-audit -p neotrix-consciousness -p neotrix-multi-agent -p nt-computer-cdp -p nt-jailbreak-detect -p neotrix-types -p neotrix-gateway -p neotrix-reasoning --all-targets
         env:
           RUSTFLAGS: -D warnings
 
