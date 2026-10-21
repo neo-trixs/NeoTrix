@@ -1,6 +1,6 @@
 {
-  "schema": "nt.square/v1",
-  "version": "2026-10-20",
+  "schema": "nt.square/v2",
+  "version": "2026-10-21",
   "rows": ["P", "K", "A", "E"],
   "cols": ["Q", "T", "V", "G"],
   "diagonals": [
@@ -122,9 +122,29 @@
       "label": "P-G",
       "row": "P",
       "col": "G",
-      "status": "legacy",
+      "status": "hybrid",
       "provides": ["perception.guard.v1"],
       "requires": ["perception.verify.v1"],
+      "contract": {
+        "slices": [
+          {
+            "id": "input_length_admission",
+            "input": "InputAdmission { text: String, max_length: Number }",
+            "output": "AdmissionVerdict { admitted: bool }",
+            "recipeable": true
+          },
+          {
+            "id": "content_security",
+            "input": "SecurityInput { text: String }",
+            "output": "InputValidationResult { violations: List<Violation> }",
+            "recipeable": false
+          }
+        ]
+      },
+      "coverage": [
+        {"slice": "input_length_admission", "recipe": "nt.input_length_gate.pure"},
+        {"slice": "content_security", "legacy": "nt_shield.input_gate"}
+      ],
       "executables": [
         {
           "id": "nt_shield.input_gate",
@@ -137,6 +157,13 @@
           "kind": "legacy",
           "backend": "crates/nt-jailbreak-detect",
           "evidence": "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.1-坐标"
+        },
+        {
+          "id": "nt.input_length_gate.pure",
+          "kind": "recipe",
+          "recipe": "nt.input_length_gate.pure",
+          "basis_refs": ["p.pure.kernel"],
+          "evidence": "config/cell-manifests/nt.input_length_gate.pure.json"
         }
       ],
       "verifiers": [

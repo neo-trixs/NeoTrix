@@ -1,6 +1,6 @@
 {
-  "schema": "nt.square-baseline/v1",
-  "updated": "2026-10-20",
+  "schema": "nt.square-baseline/v2",
+  "updated": "2026-10-21",
   "cell_ids": [
     "p_q",
     "p_t",
@@ -23,7 +23,6 @@
     "p_q",
     "p_t",
     "p_v",
-    "p_g",
     "k_q",
     "k_t",
     "k_v",
@@ -37,5 +36,6 @@
     "e_v",
     "e_g"
   ],
-  "derived_cell_ids": []
+  "derived_cell_ids": [],
+  "hybrid_cell_ids": ["p_g"]
 }

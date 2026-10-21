@@ -12,38 +12,72 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 4. **可执行/可验证**：每格至少 1 个 `executable`、至少 1 个 `verifier`；
    legacy 后端必须带可追溯 evidence 路径；derived cell 的可执行项必须带
    `basis_refs` 且全部落在 `config/capability-basis.json` 的有限基内。
-4b. **落格凭据必须真实存在**（2026-10-20 补强）：`status=derived` 的格必须
-   至少 1 个 `kind=recipe` 的可执行项，且该可执行项用 `recipe` 字段指向
-   `config/cell-manifests/` 里**真实存在**的 CellManifest，并满足：
-   `provides` 与该格 `provides` **逐字相同**、`row`/`col` 与该格一致、
-   `kind=recipe`、`term=p.pure.kernel`（纯）、`trust=first-party`、
-   `fallback=deny`、`requires` 为空、`basis_refs` 与清单一致、
-   且清单的 `selftest` 夹具文件存在且 `cell` 字段对得上。
-   ⇒ 修掉了一个真实门洞：**改动前**只要把某格改成 `derived` 并随手写一个
-   `kind=recipe` 条目（甚至 id 完全是编的），门就会报 `derived=1` 并 PASS
-   （实测 exit 0）——「derived 计数」当时是**不可证伪**的。现在必须拿得出
-   一份端口逐字对得上、纯、可执行的 recipe 清单当凭据。
+4b. **落格凭据必须真实存在**（2026-10-20 补强 / 2026-10-21 按 v2 修订）：
+    `status=derived`/`hybrid` 的格必须至少 1 个 `kind=recipe` 的可执行项，
+    且该可执行项用 `recipe` 字段指向 `config/cell-manifests/` 里**真实存在**的
+    CellManifest，并满足：`row`/`col` 与该格一致、`kind=recipe`、
+    `term=p.pure.kernel`（纯）、`trust=first-party`、`fallback=deny`、
+    `requires` 为空、`basis_refs` 与清单一致、
+    且清单的 `selftest` 夹具文件存在且 `cell` 字段对得上。
+    ⇒ 修掉了一个真实门洞：**改动前**只要把某格改成 `derived` 并随手写一个
+    `kind=recipe` 条目（甚至 id 完全是编的），门就会报 `derived=1` 并 PASS
+    （实测 exit 0）——「derived 计数」当时是**不可证伪**的。现在必须拿得出
+    一份纯、可执行的 recipe 清单当凭据。
+    ⚠️ v2 修订：清单的 `provides`（**实例端口**）**不再**要求与格的 `provides`
+    （**契约端口**）逐字相同（那正是两套命名空间混用的病根）；两者的桥是
+    清单的 `implements: {contract, slice}`（见下方 schema v2 一节）。
 5. **无环**：provider → consumer 依赖图不得有环。
 6. **无孤儿**：恰好一个根（`p_q`），且 16 格都能从根到达、都能到达某个 sink。
 7. **对角线可解析**：两条 ADR 指定的端到端链必须存在，且每条 `via` 端口
    同时出现在 source.provides 与 target.requires 中。
 8. **跳数预算**：根到任意格的最短路径 ≤ 8 跳。
-9. **状态棘轮**：cell 集合、legacy 集合、derived 集合必须与 baseline 逐项一致；
-   新增 legacy cell 或回退 derived → legacy 都判红，必须显式更新 baseline。
+9. **状态棘轮**：cell 集合、legacy 集合、derived 集合、**hybrid 集合**必须与
+   baseline 逐项一致；新增 legacy cell 或回退 derived → legacy 都判红，必须显式
+   更新 baseline。
+
+## schema v2（2026-10-21 裁决，ADR §4.8）
+
+**两套命名空间**（ADR §4.8 裁决一）：
+
+- **契约端口**（16 族）：幻方格对系统其余部分承诺的契约，由幻方台账**唯一定义**
+  ⇒ 格侧 `provides` 是它，`contract.slices[].id` 是它的具名切片。
+- **实例端口**（`field.match.v1` 等）：一次实现的能力标签，运行期按 pipeline 动词
+  集合派生 ⇒ recipe 清单侧 `provides` 是它。
+- ⇒ **两者不得混用**：recipe 清单的 `provides` **不再**要求与格的 `provides` 逐字相同；
+  两者的桥是清单新增字段 `implements: {contract, slice}`（ADR §6.1）。
+
+**格状态三档**（ADR §4.8 裁决二）：
+
+- `legacy`：全 legacy 后端；不要求 `contract`/`coverage`（现状保持）。
+- `hybrid`：部分切片被 recipe 覆盖，其余由**列明的** legacy 可执行项承担。
+- `derived`：**全部** recipeable 切片被 recipe 覆盖，且**不留** legacy 可执行项。
+
+**投影 = 格级 `coverage`：一个覆盖「分区」**（ADR §4.2 不变量 11）：
+
+- `contract.slices` 的**每一个**切片必须在 `coverage` 里**恰好出现一次** ——
+  要么被某条 recipe 覆盖（`{"slice":…, "recipe": "<清单 id>"}`），
+  要么由保留下来的 legacy 后端承担（`{"slice":…, "legacy": "<legacy 可执行项 id>"}`）。
+- ⇒ **不允许有切片被遗忘**（遗忘 = 谎报覆盖度）⇒ 漏覆盖 / 重复认领都判红。
+- `recipe` 条目：清单必须**真实存在**，且其 `implements` **逐字**等于
+  `{"contract": <格 provides[0]>, "slice": <slice id>}`（投影逐字可核）。
+- `legacy` 条目：其 id 必须是本格 `executables` 里 `kind=legacy` 的某一项。
 
 ## 刻意不查什么
 
 - 不执行 backend / selftest / health。静态门只能证明「声明存在 + 端口闭合」，
   不能证明运行时健康；运行证明由 `check_capability_liveness.py` 与 cell runtime 负责。
 - 不判断「recipe 真的实现了该端口的**语义**契约」——那是**语义**判据，静态门
-  判不了；本门能判的是**结构对账**（端口串逐字相同 + 纯 + 坐标一致 +
+  判不了；本门能判的是**结构对账**（`implements` 逐字对得上 + 纯 + 坐标一致 +
   清单/夹具真实存在）。语义对账靠 recipe 自己的 selftest 夹具 + Rust 单测
-  （`nt_data_cell::tests`）承担 ⇒ 「端口对得上」≠「语义也对得上」，后者仍
+  （`nt_data_cell::tests`）承担 ⇒ 「投影对得上」≠「语义也对得上」，后者仍
   需人/复核方读实现。
 - 不计算 §4.2 的 `S(cell)` 加权闭合分；本门只做 §7.2 的结构判据。
-- 不把 legacy 后端伪装成 derived：当前 16 格全部 legacy，门会如实打印
-  `derived=0 legacy=16`，并以 baseline 锁定；新增 legacy 会红，迁移到 recipe 后
-  必须显式更新 baseline 才能继续。
+- 不把 legacy 后端伪装成 derived/hybrid：门会如实打印 `derived=0 hybrid=1
+  legacy=15`，并以 baseline 锁定；新增 legacy 会红，迁移到 recipe 后必须显式
+  更新 baseline（`legacy_cell_ids` / `derived_cell_ids` / `hybrid_cell_ids`）才能继续。
+- **不强制反向记账**：本格 `kind=legacy` 的可执行项**可以**不被任何 coverage
+  条目认领（ADR §4.8 裁决四只点名了一个 legacy 承担者）；⇒ 「legacy 可执行项
+  是否全部被切片认领」是**已知缺口**，不是通过判据。
 
 ## 用法
 
@@ -52,8 +86,9 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
     python3 plugins/scripts/ops/nt_square_audit.py --json
     python3 plugins/scripts/ops/nt_square_audit.py --selftest
 
-`--selftest` 在临时目录内构造合成幻方，逐类注入 26 种死因；
-活夹具必须绿（两个：**全 legacy** + **一格 derived 且带真实纯 recipe 凭据**）。
+`--selftest` 在临时目录内构造合成幻方，逐类注入死因；活夹具必须绿（三个：
+**全 legacy** + **一格 hybrid（切片 + 完整 coverage + 真实 recipe 清单）** +
+**一格 derived（全部切片被 recipe 覆盖、无 legacy）**）。
 """
 
 from __future__ import annotations
@@ -72,12 +107,13 @@ DEFAULT_BASELINE = ROOT / "config" / "capability-square-baseline.json"
 DEFAULT_BASIS = ROOT / "config" / "capability-basis.json"
 DEFAULT_CELLS = ROOT / "config" / "cell-manifests"
 
-SQUARE_SCHEMA = "nt.square/v1"
-BASELINE_SCHEMA = "nt.square-baseline/v1"
+SQUARE_SCHEMA = "nt.square/v2"
+BASELINE_SCHEMA = "nt.square-baseline/v2"
 
 ROWS = ["P", "K", "A", "E"]
 COLS = ["Q", "T", "V", "G"]
-STATUSES = {"legacy", "derived"}
+# 格状态三档（ADR §4.8 裁决二）：`derived` 仍是合法状态。
+STATUSES = {"legacy", "derived", "hybrid"}
 EXEC_KINDS = {"legacy", "recipe", "primitive"}
 HOP_BUDGET = 8
 
@@ -189,22 +225,25 @@ def _check_derived_cell(
     root: Path,
     failures: list[str],
 ) -> None:
-    """`status=derived` 的格：**落格凭据必须真实存在且逐字对得上**。
+    """`status=derived`/`hybrid` 的格：**落格凭据必须真实存在且逐字对得上**。
 
-    判据（派生自 ADR §4.2「端口 = 契约」+ §6.1 CellManifest 最小字段）：
+    判据（派生自 ADR §4.8「端口双命名空间」+ §6.1 CellManifest 最小字段）：
 
     1. 至少 1 个 `kind=recipe` 的可执行项（`kind=primitive` 至今没有运行期
        ⇒ 不能作落格凭据：导出 ≠ 接入）；
     2. 该可执行项用 `recipe` 字段指向 `config/cell-manifests/` 里**真实存在**的
        CellManifest；
-    3. 清单的 `provides` 与该格 `provides` **逐字相同**；
+    3. 清单的 `provides` 是**实例端口**（运行期按动词派生）⇒ 只要求**非空字符串
+       数组**；**不再**要求与格的 `provides`（契约端口）逐字相同 —— 两套命名空间
+       各司其职（ADR §4.8 裁决一）；两者的桥是清单的 `implements`（见
+       `_check_coverage_recipe`）；
     4. 清单的 `row`/`col` 与该格一致；
     5. 清单是**纯** recipe：`kind=recipe`、`term=p.pure.kernel`、
        `trust=first-party`、`fallback=deny`、`requires` 为空；
     6. 可执行项的 `basis_refs` 与清单的 `basis_refs` 集合一致；
     7. 清单的 `selftest` 夹具文件存在、`cell` 字段对得上、`cases` 非空。
 
-    缺任一条 ⇒ 判红：**「derived」必须是可证伪的事实，不是台账上的一个词。**
+    缺任一条 ⇒ 判红：**「derived/hybrid」必须是可证伪的事实，不是台账上的一个词。**
     """
     label = f"cell {cell_id}"
     executables = cell.get("executables")
@@ -217,7 +256,7 @@ def _check_derived_cell(
     if not recipe_execs:
         _fail(
             failures,
-            f"{label}: status=derived 至少需要 1 个 kind=recipe 的可执行项"
+            f"{label}: status=derived/hybrid 至少需要 1 个 kind=recipe 的可执行项"
             "（primitive 尚无运行期 ⇒ 不能作落格凭据）",
         )
         return
@@ -225,10 +264,9 @@ def _check_derived_cell(
         _fail(
             failures,
             f"{label}: 无法核实落格凭据：CellManifest 目录 {cells_dir} 不可读"
-            "（derived 格必须指向真实存在的清单）",
+            "（derived/hybrid 格必须指向真实存在的清单）",
         )
         return
-    cell_provides = cell.get("provides") if isinstance(cell.get("provides"), list) else []
     for index, executable in recipe_execs:
         elabel = f"{label}.executables[{index}]"
         recipe_id = executable.get("recipe")
@@ -248,13 +286,12 @@ def _check_derived_cell(
             )
             continue
         manifest_provides = manifest.get("provides")
-        if manifest_provides != cell_provides:
+        if not _str_list(manifest_provides) or not manifest_provides:
             _fail(
                 failures,
-                f"{elabel}: recipe {recipe_id!r} 的 provides {manifest_provides!r} "
-                f"与格端口 {cell_provides!r} 逐字不一致"
-                f"（清单：{manifest_paths.get(recipe_id)}）"
-                "（端口 = 契约；契约错配 = 调用方拿到错误形状的结果）",
+                f"{elabel}: recipe {recipe_id!r} 的 provides（实例端口）"
+                f"{manifest_provides!r} 必须是非空字符串数组"
+                f"（清单：{manifest_paths.get(recipe_id)}）",
             )
         if manifest.get("row") != cell.get("row") or manifest.get("col") != cell.get("col"):
             _fail(
@@ -347,6 +384,332 @@ def _check_derived_cell(
             )
 
 
+def _check_contract_slices(
+    label: str,
+    cell: dict[str, Any],
+    failures: list[str],
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """契约必须**可切**：`contract.slices` 非空，每片带 `id`/`input`/`output`/
+    `recipeable`，`recipeable` 是**布尔**，`id` 唯一（ADR §4.8 裁决二）。
+
+    返回 `(slice id → slice, slice id 列表)`；切片本身坏掉时该片不入表 ⇒
+    后续分区检查会同时报「漏覆盖」，两处失败都指向同一个病根。
+    """
+    contract = cell.get("contract")
+    if not isinstance(contract, dict):
+        _fail(
+            failures,
+            f"{label}: status=derived/hybrid 必须声明 contract"
+            "（object，含 slices；契约此前没有内容 ⇒ 「实现了吗」不可判）",
+        )
+        return {}, []
+    raw = contract.get("slices")
+    if not isinstance(raw, list) or not raw:
+        _fail(
+            failures,
+            f"{label}: contract.slices 必须是非空数组（契约必须可切）",
+        )
+        return {}, []
+    by_id: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for i, sl in enumerate(raw):
+        slabel = f"{label}.contract.slices[{i}]"
+        if not isinstance(sl, dict):
+            _fail(failures, f"{slabel} 必须是 object")
+            continue
+        sid = sl.get("id")
+        if not _nonempty_str(sid):
+            _fail(failures, f"{slabel}.id 必填且非空（切片必须具名）")
+            continue
+        for field in ("input", "output"):
+            if not _nonempty_str(sl.get(field)):
+                _fail(
+                    failures,
+                    f"{slabel}.{field} 必填且非空"
+                    "（切片契约串必须能核；差异不许含糊成「等价」）",
+                )
+        if not isinstance(sl.get("recipeable"), bool):
+            _fail(
+                failures,
+                f"{slabel}.recipeable 必须是布尔（true/false），"
+                f"实得 {sl.get('recipeable')!r}",
+            )
+        if sid in by_id:
+            _fail(failures, f"{label}: slice id 重复: {sid!r}")
+            continue
+        by_id[sid] = sl
+        order.append(sid)
+    return by_id, order
+
+
+def _check_coverage_recipe(
+    elabel: str,
+    cell: dict[str, Any],
+    slice_id: str,
+    recipe_id: str,
+    contract_port: str | None,
+    manifests: dict[str, dict[str, Any]],
+    manifest_paths: dict[str, Path],
+    cells_dir: Path,
+    failures: list[str],
+) -> None:
+    """`coverage` 的 `recipe` 条目：清单必须**真实存在**且 `implements` **逐字**对得上。
+
+    判据（ADR §6.1「新增可选字段 `implements`」+ §4.8 裁决二）：
+
+    1. 清单在 `config/cell-manifests/` 里**真实存在**（不存在 ⇒ 判红）；
+    2. 清单的 `implements` **逐字**等于 `{"contract": <格 provides[0]>, "slice": <slice id>}`
+       —— 契约端口与切片 id 都在**契约侧**，逐字可核；
+    3. 清单的 `provides`（**实例端口**）是非空字符串数组（另一套命名空间，
+       不与契约端口逐字比较）；
+    4. 该清单必须在本格 `executables` 里被声明为 `kind=recipe`（coverage 与
+       可执行项是同一事实的两个视图 ⇒ 必须对账）。
+    """
+    manifest = manifests.get(recipe_id)
+    if manifest is None:
+        _fail(
+            failures,
+            f"{elabel}: recipe {recipe_id!r} 在 {cells_dir} 中不存在"
+            "（覆盖凭据必须真实存在）",
+        )
+        return
+    expected = {"contract": contract_port, "slice": slice_id}
+    actual = manifest.get("implements")
+    if actual != expected:
+        _fail(
+            failures,
+            f"{elabel}: recipe {recipe_id!r} 的 implements {actual!r} "
+            f"与期望 {expected!r} 逐字不符（投影必须逐字可核；"
+            f"清单：{manifest_paths.get(recipe_id)}）",
+        )
+    manifest_provides = manifest.get("provides")
+    if not _str_list(manifest_provides) or not manifest_provides:
+        _fail(
+            failures,
+            f"{elabel}: recipe {recipe_id!r} 的 provides（实例端口）"
+            f"{manifest_provides!r} 必须是非空字符串数组",
+        )
+    executables = cell.get("executables")
+    executables = executables if isinstance(executables, list) else []
+    declared = any(
+        isinstance(e, dict)
+        and e.get("kind") == "recipe"
+        and e.get("recipe") == recipe_id
+        for e in executables
+    )
+    if not declared:
+        _fail(
+            failures,
+            f"{elabel}: recipe {recipe_id!r} 未在本格 executables 中声明为 "
+            "kind=recipe（coverage 与可执行项必须对账）",
+        )
+
+
+def _check_coverage_partition(
+    label: str,
+    cell: dict[str, Any],
+    slice_ids: list[str],
+    manifests: dict[str, dict[str, Any]],
+    manifest_paths: dict[str, Path],
+    cells_dir: Path,
+    failures: list[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """**投影 = 格级 `coverage`：一个覆盖「分区」**（ADR §4.2 不变量 11）。
+
+    判据：
+
+    1. `coverage` 是数组；每条是 object，带 `slice`（必须是已声明的切片）；
+    2. 每条 entry **二选一**：`recipe` 或 `legacy`（不能都写、都不能不写）；
+    3. **每一个**切片在 `coverage` 里**恰好出现一次**（漏覆盖 = 谎报覆盖度；
+       重复认领 = 一个切片被两个实现同时声称）；
+    4. `recipe` 条目 ⇒ 清单真实存在 + `implements` 逐字对得上（见
+       `_check_coverage_recipe`）；
+    5. `legacy` 条目 ⇒ 其 id 必须是本格 `executables` 里 `kind=legacy` 的某一项。
+
+    返回 `(recipe 条目, legacy 条目)`，供状态语义检查使用。
+    """
+    coverage = cell.get("coverage")
+    if not isinstance(coverage, list):
+        _fail(
+            failures,
+            f"{label}: coverage 必须是数组（覆盖分区；缺它 = 谎报覆盖度）",
+        )
+        return [], []
+    provides = cell.get("provides")
+    contract_port = provides[0] if isinstance(provides, list) and provides else None
+    executables = cell.get("executables")
+    executables = executables if isinstance(executables, list) else []
+    legacy_exec_ids = {
+        e.get("id")
+        for e in executables
+        if isinstance(e, dict)
+        and e.get("kind") == "legacy"
+        and _nonempty_str(e.get("id"))
+    }
+    recipe_entries: list[dict[str, Any]] = []
+    legacy_entries: list[dict[str, Any]] = []
+    claimed: list[str] = []
+    for i, entry in enumerate(coverage):
+        elabel = f"{label}.coverage[{i}]"
+        if not isinstance(entry, dict):
+            _fail(failures, f"{elabel} 必须是 object")
+            continue
+        sid = entry.get("slice")
+        if not _nonempty_str(sid):
+            _fail(failures, f"{elabel}.slice 必填且非空（必须指名切片）")
+            continue
+        if sid not in slice_ids:
+            _fail(
+                failures,
+                f"{elabel}.slice {sid!r} 不在 contract.slices 里"
+                "（覆盖只能认领已声明的切片）",
+            )
+        claimed.append(sid)
+        has_recipe = "recipe" in entry
+        has_legacy = "legacy" in entry
+        if has_recipe and has_legacy:
+            _fail(
+                failures,
+                f"{elabel}: recipe 与 legacy 二选一（不能都写："
+                "一个切片只能有一个承担者）",
+            )
+            continue
+        if not has_recipe and not has_legacy:
+            _fail(
+                failures,
+                f"{elabel}: 必须写 recipe 或 legacy（二选一，不能都不写："
+                "漏写 = 该切片无人承担）",
+            )
+            continue
+        if has_recipe:
+            recipe_id = entry.get("recipe")
+            if not _nonempty_str(recipe_id):
+                _fail(failures, f"{elabel}.recipe 必填且非空（CellManifest 的 id）")
+                continue
+            recipe_entries.append(entry)
+            _check_coverage_recipe(
+                elabel,
+                cell,
+                sid,
+                recipe_id,
+                contract_port,
+                manifests,
+                manifest_paths,
+                cells_dir,
+                failures,
+            )
+        else:
+            legacy_id = entry.get("legacy")
+            if not _nonempty_str(legacy_id):
+                _fail(failures, f"{elabel}.legacy 必填且非空（legacy 可执行项 id）")
+                continue
+            legacy_entries.append(entry)
+            if legacy_id not in legacy_exec_ids:
+                _fail(
+                    failures,
+                    f"{elabel}.legacy {legacy_id!r} 不是本格 executables 里 "
+                    "kind=legacy 的可执行项（承担者必须真实存在）",
+                )
+    missing = [s for s in slice_ids if s not in claimed]
+    if missing:
+        _fail(
+            failures,
+            f"{label}: coverage 漏覆盖切片（谎报覆盖度）: {missing}",
+        )
+    dups = _dups(claimed)
+    if dups:
+        _fail(failures, f"{label}: coverage 重复认领切片: {dups}")
+    return recipe_entries, legacy_entries
+
+
+def _check_status_semantics(
+    label: str,
+    status: str,
+    cell: dict[str, Any],
+    slice_by_id: dict[str, dict[str, Any]],
+    recipe_entries: list[dict[str, Any]],
+    legacy_entries: list[dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """三档状态的语义（ADR §4.8 裁决二）：
+
+    - `derived`：**全部** recipeable 切片被 recipe 覆盖 ∧ **不留** legacy 可执行项
+      ∧ coverage 里**没有** legacy 条目；
+    - `hybrid`：至少一个切片被 recipe 覆盖 ∧ 至少一个切片由 legacy 承担
+      （**只做部分覆盖却写成 derived ⇒ 判红**）。
+    """
+    if status == "derived":
+        if legacy_entries:
+            _fail(
+                failures,
+                f"{label}: status=derived 的 coverage 里不得有 legacy 条目"
+                "（derived = 全部由 recipe 覆盖）",
+            )
+        recipe_slices = {e.get("slice") for e in recipe_entries}
+        for sid, sl in slice_by_id.items():
+            if sl.get("recipeable") is True and sid not in recipe_slices:
+                _fail(
+                    failures,
+                    f"{label}: status=derived 的 recipeable 切片 {sid!r} "
+                    "未被 recipe 覆盖",
+                )
+            if sl.get("recipeable") is not True:
+                _fail(
+                    failures,
+                    f"{label}: status=derived 的切片 {sid!r} 必须 recipeable=true"
+                    "（不可 recipe 的切片需要 legacy 承担 ⇒ 那就不是 derived）",
+                )
+    elif status == "hybrid":
+        if not recipe_entries:
+            _fail(
+                failures,
+                f"{label}: status=hybrid 至少需要 1 个切片被 recipe 覆盖",
+            )
+        if not legacy_entries:
+            _fail(
+                failures,
+                f"{label}: status=hybrid 至少需要 1 个切片由 legacy 承担",
+            )
+
+
+def _check_recipe_claim_ledger(
+    label: str,
+    cell: dict[str, Any],
+    recipe_entries: list[dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """反向对账：每个 `kind=recipe` 可执行项必须被**恰好一条** coverage 条目认领。
+
+    为什么必须反向也核：清单的 `implements` 只声明**一个** `slice` ⇒ 一个清单
+    最多认领一个切片 ⇒ 「可执行项在册、coverage 不认领」= 实现存在但没人记账，
+    「被两条认领」= 一个实现被当成两个切片的凭据。两种都判红。
+    """
+    executables = cell.get("executables")
+    executables = executables if isinstance(executables, list) else []
+    recipe_exec_ids = [
+        e.get("recipe")
+        for e in executables
+        if isinstance(e, dict)
+        and e.get("kind") == "recipe"
+        and _nonempty_str(e.get("recipe"))
+    ]
+    claimed = [e.get("recipe") for e in recipe_entries]
+    for recipe_id in recipe_exec_ids:
+        count = claimed.count(recipe_id)
+        if count == 0:
+            _fail(
+                failures,
+                f"{label}: recipe 可执行项 {recipe_id!r} 未被任何 coverage 条目"
+                "认领（落格凭据必须被某个切片认领）",
+            )
+        elif count > 1:
+            _fail(
+                failures,
+                f"{label}: recipe 可执行项 {recipe_id!r} 被 {count} 条 coverage "
+                "条目认领（一个清单只实现一个切片）",
+            )
+
+
 def _find_cycle(nodes: list[str], edges: dict[str, list[str]]) -> list[str] | None:
     color: dict[str, int] = {node: 0 for node in nodes}
     stack: list[str] = []
@@ -400,6 +763,7 @@ def validate_square(
         "cells": 0,
         "derived": 0,
         "legacy": 0,
+        "hybrid": 0,
         "edges": 0,
         "max_hop": 0,
         "diagonals": 0,
@@ -429,6 +793,7 @@ def validate_square(
     cell_by_id: dict[str, dict[str, Any]] = {}
     legacy_ids: list[str] = []
     derived_ids: list[str] = []
+    hybrid_ids: list[str] = []
 
     for i, cell in enumerate(cells):
         label = f"cells[{i}]"
@@ -456,8 +821,10 @@ def validate_square(
             _fail(failures, f"{label}: status 必须是 {sorted(STATUSES)} 之一，实得 {status!r}")
         elif status == "legacy":
             legacy_ids.append(cid)
-        else:
+        elif status == "derived":
             derived_ids.append(cid)
+        else:
+            hybrid_ids.append(cid)
 
         provides = cell.get("provides")
         if not _str_list(provides) or not provides:
@@ -547,6 +914,7 @@ def validate_square(
                 for e in executables
             ):
                 _fail(failures, f"{label}: status=derived 至少需要 1 个 recipe/primitive executable")
+        if status in {"derived", "hybrid"}:
             # 落格凭据必须真实存在且逐字对得上（见 `_check_derived_cell` 文档）。
             _check_derived_cell(
                 cid,
@@ -557,6 +925,27 @@ def validate_square(
                 root,
                 failures,
             )
+            # schema v2：契约切片 + 覆盖分区（ADR §4.2 不变量 11 / §4.8 裁决二）。
+            slice_by_id, slice_ids = _check_contract_slices(label, cell, failures)
+            recipe_entries, legacy_entries = _check_coverage_partition(
+                label,
+                cell,
+                slice_ids,
+                manifests if manifests is not None else {},
+                manifest_paths if manifest_paths is not None else {},
+                cells_dir if cells_dir is not None else DEFAULT_CELLS,
+                failures,
+            )
+            _check_status_semantics(
+                label,
+                status,
+                cell,
+                slice_by_id,
+                recipe_entries,
+                legacy_entries,
+                failures,
+            )
+            _check_recipe_claim_ledger(label, cell, recipe_entries, failures)
         else:
             target = cell.get("migration_target")
             if not _nonempty_str(target):
@@ -690,6 +1079,7 @@ def validate_square(
             ("cell_ids", cell_ids),
             ("legacy_cell_ids", legacy_ids),
             ("derived_cell_ids", derived_ids),
+            ("hybrid_cell_ids", hybrid_ids),
         ):
             saved = baseline.get(field)
             if not _str_list(saved):
@@ -706,6 +1096,7 @@ def validate_square(
 
     summary["legacy"] = len(legacy_ids)
     summary["derived"] = len(derived_ids)
+    summary["hybrid"] = len(hybrid_ids)
     return summary
 
 
@@ -725,6 +1116,7 @@ def run_validation(
             "cells": 0,
             "derived": 0,
             "legacy": 0,
+            "hybrid": 0,
             "edges": 0,
             "max_hop": 0,
             "diagonals": 0,
@@ -863,6 +1255,7 @@ def _fixture_baseline() -> dict[str, Any]:
         "cell_ids": list(FIXTURE_ORDER),
         "legacy_cell_ids": list(FIXTURE_ORDER),
         "derived_cell_ids": [],
+        "hybrid_cell_ids": [],
     }
 
 
@@ -903,10 +1296,34 @@ def _write_fixture(
 
 
 # 合成「落格凭据」：一份纯 recipe 清单 + 它的 selftest 夹具。
-# 端口逐字取自 `FIXTURE_GRAPH["p_g"]`（= 幻方 P-G 的端口）⇒ 活夹具证明
-# 「derived 格 + 真实纯 recipe」是**能**绿的（门不是恒红）。
+#
+# ⛔ **两套命名空间**（ADR §4.8 裁决一）：
+#   - 清单 `provides` = **实例端口**（运行期按动词集合派生）⇒ 这里写
+#     `guard.length.v1`，**故意不等于**契约端口 `perception.guard.v1`；
+#   - 契约端口 + 切片 id 由清单的 `implements` 引用（ADR §6.1）。
+# ⇒ 活夹具证明「hybrid / derived 格 + 真实纯 recipe」是**能**绿的（门不是恒红）。
 FIXTURE_RECIPE_ID = "nt.selftest_guard"
 FIXTURE_RECIPE_SELFTEST = "cells/nt.selftest_guard.selftest.json"
+# 契约端口（= 幻方 P-G 的 provides）与具名切片（ADR §4.8 裁决四的落法）。
+FIXTURE_CONTRACT_PORT = FIXTURE_GRAPH["p_g"][1]
+FIXTURE_INSTANCE_PORT = "guard.length.v1"
+FIXTURE_SLICE_RECIPE = "input_length_admission"
+FIXTURE_SLICE_LEGACY = "content_security"
+# 契约切片的形状：**差异写进契约串**（不许含糊成「等价」）。
+FIXTURE_SLICES: list[dict[str, Any]] = [
+    {
+        "id": FIXTURE_SLICE_RECIPE,
+        "input": "InputAdmission { text: String, max_length: Number }",
+        "output": "AdmissionVerdict { admitted: bool }",
+        "recipeable": True,
+    },
+    {
+        "id": FIXTURE_SLICE_LEGACY,
+        "input": "SecurityInput { text: String }",
+        "output": "InputValidationResult { violations: List<Violation> }",
+        "recipeable": False,
+    },
+]
 
 
 def _fixture_recipe_manifest() -> dict[str, Any]:
@@ -919,9 +1336,15 @@ def _fixture_recipe_manifest() -> dict[str, Any]:
         "tier": "declarative",
         "kind": "recipe",
         "trust": "first-party",
-        "provides": [FIXTURE_GRAPH["p_g"][1]],
+        # 实例端口（≠ 契约端口：两套命名空间）。
+        "provides": [FIXTURE_INSTANCE_PORT],
         "requires": [],
-        "contract": {"input": "Any", "output": "Any"},
+        "contract": {
+            "input": FIXTURE_SLICES[0]["input"],
+            "output": FIXTURE_SLICES[0]["output"],
+        },
+        # 契约端口 + 切片（逐字可核的桥）。
+        "implements": {"contract": FIXTURE_CONTRACT_PORT, "slice": FIXTURE_SLICE_RECIPE},
         "selftest": FIXTURE_RECIPE_SELFTEST,
         "term": PURE_TERM,
         "basis_refs": ["p.pure.kernel"],
@@ -941,30 +1364,77 @@ def _fixture_recipe_selftest() -> dict[str, Any]:
     }
 
 
-def _fixture_derived_square() -> dict[str, Any]:
-    """把 P-G 改成 derived（带真实 recipe 凭据）⇒ 活夹具的基线形状。"""
-    square = _fixture_square()
+def _fixture_p_g(square: dict[str, Any]) -> dict[str, Any]:
     for cell in square["cells"]:
-        if cell["id"] != "p_g":
-            continue
-        cell["status"] = "derived"
-        cell.pop("migration_target", None)
-        cell["executables"] = [
-            {
-                "id": FIXTURE_RECIPE_ID,
-                "kind": "recipe",
-                "recipe": FIXTURE_RECIPE_ID,
-                "basis_refs": ["p.pure.kernel"],
-                "evidence": "cells/nt.selftest_guard.json",
-            }
-        ]
-        cell["verifiers"] = [
-            {
-                "id": f"{FIXTURE_RECIPE_ID}.selftest",
-                "kind": "recipe",
-                "evidence": FIXTURE_RECIPE_SELFTEST,
-            }
-        ]
+        if cell["id"] == "p_g":
+            return cell
+    raise AssertionError("fixture square 缺 p_g")
+
+
+def _fixture_derived_square() -> dict[str, Any]:
+    """把 P-G 改成 derived（全部切片被 recipe 覆盖、无 legacy）⇒ 活夹具之三。"""
+    square = _fixture_square()
+    cell = _fixture_p_g(square)
+    cell["status"] = "derived"
+    cell.pop("migration_target", None)
+    cell["contract"] = {"slices": [copy.deepcopy(FIXTURE_SLICES[0])]}
+    cell["coverage"] = [{"slice": FIXTURE_SLICE_RECIPE, "recipe": FIXTURE_RECIPE_ID}]
+    cell["executables"] = [
+        {
+            "id": FIXTURE_RECIPE_ID,
+            "kind": "recipe",
+            "recipe": FIXTURE_RECIPE_ID,
+            "basis_refs": ["p.pure.kernel"],
+            "evidence": "cells/nt.selftest_guard.json",
+        }
+    ]
+    cell["verifiers"] = [
+        {
+            "id": f"{FIXTURE_RECIPE_ID}.selftest",
+            "kind": "recipe",
+            "evidence": FIXTURE_RECIPE_SELFTEST,
+        }
+    ]
+    return square
+
+
+def _fixture_hybrid_square() -> dict[str, Any]:
+    """把 P-G 改成 hybrid（切片 + 完整 coverage + 真实 recipe 清单）⇒ 活夹具之二。"""
+    square = _fixture_square()
+    cell = _fixture_p_g(square)
+    cell["status"] = "hybrid"
+    cell["contract"] = {"slices": copy.deepcopy(FIXTURE_SLICES)}
+    cell["coverage"] = [
+        {"slice": FIXTURE_SLICE_RECIPE, "recipe": FIXTURE_RECIPE_ID},
+        {"slice": FIXTURE_SLICE_LEGACY, "legacy": "p_g.legacy"},
+    ]
+    cell["executables"] = [
+        {
+            "id": "p_g.legacy",
+            "kind": "legacy",
+            "backend": "fixture::p_g",
+            "evidence": "evidence.txt",
+        },
+        {
+            "id": FIXTURE_RECIPE_ID,
+            "kind": "recipe",
+            "recipe": FIXTURE_RECIPE_ID,
+            "basis_refs": ["p.pure.kernel"],
+            "evidence": "cells/nt.selftest_guard.json",
+        },
+    ]
+    cell["verifiers"] = [
+        {
+            "id": "p_g.legacy.selftest",
+            "kind": "legacy",
+            "evidence": "evidence.txt",
+        },
+        {
+            "id": f"{FIXTURE_RECIPE_ID}.selftest",
+            "kind": "recipe",
+            "evidence": FIXTURE_RECIPE_SELFTEST,
+        },
+    ]
     return square
 
 
@@ -975,6 +1445,43 @@ def _fixture_derived_baseline() -> dict[str, Any]:
     return baseline
 
 
+def _fixture_hybrid_baseline() -> dict[str, Any]:
+    baseline = _fixture_baseline()
+    baseline["legacy_cell_ids"] = [cid for cid in baseline["legacy_cell_ids"] if cid != "p_g"]
+    baseline["hybrid_cell_ids"] = ["p_g"]
+    return baseline
+
+
+def _fixture_base(
+    kind: str,
+) -> tuple[
+    dict[str, Any],
+    dict[str, Any],
+    dict[str, dict[str, Any]],
+    dict[str, dict[str, Any]],
+]:
+    """夹具基线：`legacy`（全 legacy）/ `hybrid` / `derived`。
+
+    返回 `(square, baseline, manifests, selftest 夹具)`；`manifests` 里的清单
+    **写进临时目录**（不入库）⇒ 活夹具能证明新判据**可满足**（门不是恒红）。
+    """
+    if kind == "derived":
+        return (
+            _fixture_derived_square(),
+            _fixture_derived_baseline(),
+            {FIXTURE_RECIPE_ID: _fixture_recipe_manifest()},
+            {"nt.selftest_guard.selftest.json": _fixture_recipe_selftest()},
+        )
+    if kind == "hybrid":
+        return (
+            _fixture_hybrid_square(),
+            _fixture_hybrid_baseline(),
+            {FIXTURE_RECIPE_ID: _fixture_recipe_manifest()},
+            {"nt.selftest_guard.selftest.json": _fixture_recipe_selftest()},
+        )
+    return (_fixture_square(), _fixture_baseline(), {}, {})
+
+
 def _selftest_case(
     name: str,
     expect: str,
@@ -983,20 +1490,15 @@ def _selftest_case(
     mutate_basis: Callable[[dict[str, Any]], None] | None = None,
     mutate_manifest: Callable[[dict[str, Any]], None] | None = None,
     mutate_fixture: Callable[[dict[str, Any]], None] | None = None,
-    derived_base: bool = False,
+    base: str = "legacy",
 ) -> bool:
     with tempfile.TemporaryDirectory(prefix="nt_square_selftest_") as tmp:
         root = Path(tmp)
-        if derived_base:
-            square = copy.deepcopy(_fixture_derived_square())
-            baseline = copy.deepcopy(_fixture_derived_baseline())
-            manifest = _fixture_recipe_manifest()
-            fixture = _fixture_recipe_selftest()
-        else:
-            square = copy.deepcopy(_fixture_square())
-            baseline = copy.deepcopy(_fixture_baseline())
-            manifest = None
-            fixture = None
+        square, baseline, manifests, fixtures = _fixture_base(base)
+        square = copy.deepcopy(square)
+        baseline = copy.deepcopy(baseline)
+        manifests = copy.deepcopy(manifests)
+        fixtures = copy.deepcopy(fixtures)
         basis = copy.deepcopy(_fixture_basis())
         if mutate_square:
             mutate_square(square)
@@ -1004,14 +1506,10 @@ def _selftest_case(
             mutate_baseline(baseline)
         if mutate_basis:
             mutate_basis(basis)
-        if mutate_manifest and manifest is not None:
-            mutate_manifest(manifest)
-        if mutate_fixture and fixture is not None:
-            mutate_fixture(fixture)
-        manifests = {manifest["id"]: manifest} if manifest is not None else {}
-        fixtures = (
-            {"nt.selftest_guard.selftest.json": fixture} if fixture is not None else {}
-        )
+        if mutate_manifest and manifests:
+            mutate_manifest(manifests[FIXTURE_RECIPE_ID])
+        if mutate_fixture and fixtures:
+            mutate_fixture(fixtures["nt.selftest_guard.selftest.json"])
         square_path, baseline_path, basis_path = _write_fixture(
             root, square, baseline, basis, manifests, fixtures
         )
@@ -1048,19 +1546,31 @@ def run_selftest() -> int:
             return 1
         print("[selftest] alive: GREEN (expected)")
 
-    # 活夹具之二：**derived 格 + 真实纯 recipe 凭据**必须绿
-    # （证明新判据可满足 ⇒ 门不是恒红；也证明「derived」这条路径真的存在）。
+    # 活夹具之二：**hybrid 格 + 完整 coverage 分区 + 真实纯 recipe 清单**必须绿
+    # （证明 schema v2 的判据**可满足** ⇒ 门不是恒红；也证明「hybrid」这条路径存在）。
+    with tempfile.TemporaryDirectory(prefix="nt_square_selftest_hybrid_") as tmp:
+        root = Path(tmp)
+        square, baseline, manifests, fixtures = _fixture_base("hybrid")
+        square_path, baseline_path, basis_path = _write_fixture(
+            root, square, baseline, _fixture_basis(), manifests, fixtures
+        )
+        report = run_validation(
+            square_path, baseline_path, basis_path, root, cells_dir=root / "cells"
+        )
+        if report["failures"]:
+            print("[selftest] alive-hybrid: ⛔ RED (expected GREEN)")
+            for failure in report["failures"]:
+                print(f"    - {failure}")
+            return 1
+        print("[selftest] alive-hybrid: GREEN (expected)")
+
+    # 活夹具之三：**derived 格（全部切片被 recipe 覆盖、无 legacy）**必须绿
+    # （证明「derived」这条路径真的存在，且 derived 不要求「格 provides == 清单 provides」）。
     with tempfile.TemporaryDirectory(prefix="nt_square_selftest_derived_") as tmp:
         root = Path(tmp)
-        manifest = _fixture_recipe_manifest()
-        fixture = _fixture_recipe_selftest()
+        square, baseline, manifests, fixtures = _fixture_base("derived")
         square_path, baseline_path, basis_path = _write_fixture(
-            root,
-            _fixture_derived_square(),
-            _fixture_derived_baseline(),
-            _fixture_basis(),
-            {manifest["id"]: manifest},
-            {"nt.selftest_guard.selftest.json": fixture},
+            root, square, baseline, _fixture_basis(), manifests, fixtures
         )
         report = run_validation(
             square_path, baseline_path, basis_path, root, cells_dir=root / "cells"
@@ -1138,9 +1648,6 @@ def run_selftest() -> int:
         cell = next(c for c in square["cells"] if c["id"] == "p_g")
         cell["executables"][0]["recipe"] = "nt.ghost.recipe"
 
-    def derived_port_mismatch(manifest: dict[str, Any]) -> None:
-        manifest["provides"] = ["flow.match.v1"]
-
     def derived_rowcol_mismatch(manifest: dict[str, Any]) -> None:
         manifest["row"] = "K"
 
@@ -1180,6 +1687,99 @@ def run_selftest() -> int:
     def derived_selftest_empty_cases(fixture: dict[str, Any]) -> None:
         fixture["cases"] = []
 
+    # ── schema v2：契约切片 + 覆盖分区（ADR §4.8 裁决二）──────────────
+    def v2_bad_status(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["status"] = "partial"
+
+    def v2_no_contract(square: dict[str, Any]) -> None:
+        _fixture_p_g(square).pop("contract", None)
+
+    def v2_empty_slices(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["contract"]["slices"] = []
+
+    def v2_slice_missing_input(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["contract"]["slices"][0].pop("input")
+
+    def v2_slice_missing_output(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["contract"]["slices"][0].pop("output")
+
+    def v2_slice_duplicate_id(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["contract"]["slices"][1]["id"] = cell["contract"]["slices"][0]["id"]
+
+    def v2_slice_recipeable_not_bool(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["contract"]["slices"][0]["recipeable"] = "true"
+
+    def v2_coverage_missing_slice(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["coverage"] = [cell["coverage"][0]]
+
+    def v2_coverage_duplicate_slice(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["coverage"].append(
+            {"slice": FIXTURE_SLICE_RECIPE, "recipe": FIXTURE_RECIPE_ID}
+        )
+
+    def v2_coverage_both_recipe_and_legacy(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["coverage"][0]["legacy"] = "p_g.legacy"
+
+    def v2_coverage_neither(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["coverage"][0].pop("recipe")
+
+    def v2_coverage_unknown_slice(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["coverage"][0]["slice"] = "ghost.slice"
+
+    def v2_coverage_recipe_manifest_missing(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["coverage"][0]["recipe"] = "nt.ghost.recipe"
+
+    def v2_coverage_recipe_not_declared(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["executables"] = [
+            e for e in cell["executables"] if e.get("kind") != "recipe"
+        ]
+
+    def v2_legacy_target_missing(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["coverage"][1]["legacy"] = "nt.ghost.legacy"
+
+    def v2_implements_contract_mismatch(manifest: dict[str, Any]) -> None:
+        manifest["implements"]["contract"] = "perception.ingest.v1"
+
+    def v2_implements_slice_mismatch(manifest: dict[str, Any]) -> None:
+        manifest["implements"]["slice"] = FIXTURE_SLICE_LEGACY
+
+    def v2_implements_missing(manifest: dict[str, Any]) -> None:
+        manifest.pop("implements", None)
+
+    def v2_manifest_provides_empty(manifest: dict[str, Any]) -> None:
+        manifest["provides"] = []
+
+    def v2_derived_keeps_legacy_exec(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["executables"].append(
+            {
+                "id": "p_g.legacy",
+                "kind": "legacy",
+                "backend": "fixture::p_g",
+                "evidence": "evidence.txt",
+            }
+        )
+
+    def v2_derived_missing_recipeable_slice(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["coverage"] = []
+
+    def v2_derived_nonrecipeable_slice(square: dict[str, Any]) -> None:
+        _fixture_p_g(square)["contract"]["slices"][0]["recipeable"] = False
+
+    def v2_hybrid_without_recipe(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["coverage"][0] = {"slice": FIXTURE_SLICE_RECIPE, "legacy": "p_g.legacy"}
+
+    def v2_hybrid_without_legacy(square: dict[str, Any]) -> None:
+        cell = _fixture_p_g(square)
+        cell["coverage"][1] = {"slice": FIXTURE_SLICE_LEGACY, "recipe": FIXTURE_RECIPE_ID}
+
+    def v2_hybrid_baseline_missing(baseline: dict[str, Any]) -> None:
+        baseline["hybrid_cell_ids"].pop()
+
     checks = [
         _selftest_case("missing-cell", "必须恰为 16 格", mutate_square=missing_cell),
         _selftest_case("duplicate-coord", "坐标重复", mutate_square=duplicate_coord),
@@ -1203,85 +1803,230 @@ def run_selftest() -> int:
             "derived-recipe-field-missing",
             "必须声明 recipe",
             mutate_square=derived_no_recipe_field,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-recipe-manifest-missing",
             "中不存在",
             mutate_square=derived_recipe_missing,
-            derived_base=True,
-        ),
-        _selftest_case(
-            "derived-recipe-port-mismatch",
-            "逐字不一致",
-            mutate_manifest=derived_port_mismatch,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-recipe-rowcol-mismatch",
             "的 row/col",
             mutate_manifest=derived_rowcol_mismatch,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-recipe-not-pure",
             "term 必须是 p.pure.kernel",
             mutate_manifest=derived_not_pure,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-recipe-trust-mismatch",
             "trust 必须是 first-party",
             mutate_manifest=derived_trust_mismatch,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-recipe-fallback-mismatch",
             "fallback 必须是 deny",
             mutate_manifest=derived_fallback_mismatch,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-recipe-requires-not-empty",
             "不得声明 requires",
             mutate_manifest=derived_requires_not_empty,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-basis-refs-mismatch",
             "basis_refs",
             mutate_square=derived_basis_refs_mismatch,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-only-primitive",
             "至少需要 1 个 kind=recipe",
             mutate_square=derived_only_primitive,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-selftest-file-missing",
             "selftest 文件不存在",
             mutate_manifest=derived_selftest_missing,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-selftest-cell-mismatch",
             "夹具 cell 字段",
             mutate_fixture=derived_selftest_cell_mismatch,
-            derived_base=True,
+            base="derived",
         ),
         _selftest_case(
             "derived-selftest-empty-cases",
             "cases 必须是非空数组",
             mutate_fixture=derived_selftest_empty_cases,
-            derived_base=True,
+            base="derived",
+        ),
+        # ── schema v2（ADR §4.8 裁决二）：契约切片 + 覆盖分区 ──────────
+        _selftest_case(
+            "v2-status-invalid",
+            "status 必须是",
+            mutate_square=v2_bad_status,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-contract-missing",
+            "必须声明 contract",
+            mutate_square=v2_no_contract,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-slices-empty",
+            "contract.slices 必须是非空数组",
+            mutate_square=v2_empty_slices,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-slice-input-missing",
+            ".input 必填且非空",
+            mutate_square=v2_slice_missing_input,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-slice-output-missing",
+            ".output 必填且非空",
+            mutate_square=v2_slice_missing_output,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-slice-id-duplicate",
+            "slice id 重复",
+            mutate_square=v2_slice_duplicate_id,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-slice-recipeable-not-bool",
+            "recipeable 必须是布尔",
+            mutate_square=v2_slice_recipeable_not_bool,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-missing-slice",
+            "coverage 漏覆盖切片",
+            mutate_square=v2_coverage_missing_slice,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-duplicate-slice",
+            "coverage 重复认领切片",
+            mutate_square=v2_coverage_duplicate_slice,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-both-recipe-and-legacy",
+            "recipe 与 legacy 二选一",
+            mutate_square=v2_coverage_both_recipe_and_legacy,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-neither",
+            "必须写 recipe 或 legacy",
+            mutate_square=v2_coverage_neither,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-unknown-slice",
+            "不在 contract.slices 里",
+            mutate_square=v2_coverage_unknown_slice,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-recipe-manifest-missing",
+            "中不存在",
+            mutate_square=v2_coverage_recipe_manifest_missing,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-recipe-not-declared",
+            "未在本格 executables 中声明为",
+            mutate_square=v2_coverage_recipe_not_declared,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-coverage-legacy-target-missing",
+            "不是本格 executables 里",
+            mutate_square=v2_legacy_target_missing,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-implements-contract-mismatch",
+            "逐字不符",
+            mutate_manifest=v2_implements_contract_mismatch,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-implements-slice-mismatch",
+            "逐字不符",
+            mutate_manifest=v2_implements_slice_mismatch,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-implements-missing",
+            "逐字不符",
+            mutate_manifest=v2_implements_missing,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-manifest-provides-empty",
+            "provides（实例端口）",
+            mutate_manifest=v2_manifest_provides_empty,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-derived-keeps-legacy-exec",
+            "不得保留 legacy executable",
+            mutate_square=v2_derived_keeps_legacy_exec,
+            base="derived",
+        ),
+        _selftest_case(
+            "v2-derived-missing-recipeable-slice",
+            "未被 recipe 覆盖",
+            mutate_square=v2_derived_missing_recipeable_slice,
+            base="derived",
+        ),
+        _selftest_case(
+            "v2-derived-non-recipeable-slice",
+            "必须 recipeable=true",
+            mutate_square=v2_derived_nonrecipeable_slice,
+            base="derived",
+        ),
+        _selftest_case(
+            "v2-hybrid-without-recipe",
+            "至少需要 1 个切片被 recipe 覆盖",
+            mutate_square=v2_hybrid_without_recipe,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-hybrid-without-legacy",
+            "至少需要 1 个切片由 legacy 承担",
+            mutate_square=v2_hybrid_without_legacy,
+            base="hybrid",
+        ),
+        _selftest_case(
+            "v2-hybrid-baseline-missing",
+            "hybrid_cell_ids 与当前集合不一致",
+            mutate_baseline=v2_hybrid_baseline_missing,
+            base="hybrid",
         ),
     ]
     if all(checks):
         print(
             f"[selftest] PASS: {len(checks)} dead fixtures red, "
-            "2 alive green (legacy + derived)"
+            "3 alive green (legacy + hybrid + derived)"
         )
         return 0
     print("[selftest] FAIL: 至少一个夹具判错（门自身不可信）")
@@ -1321,7 +2066,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "[square] "
-            f"cells={report['cells']} derived={report['derived']} legacy={report['legacy']} "
+            f"cells={report['cells']} derived={report['derived']} hybrid={report['hybrid']} "
+            f"legacy={report['legacy']} "
             f"edges={report['edges']} max_hop={report['max_hop']} "
             f"diagonals={report['diagonals']}"
         )
@@ -1331,9 +2077,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {failure}")
         else:
             print("[square] PASS: 16 格坐标/契约/无环/无孤儿/对角线/跳数/baseline 全部闭合")
-            if report["derived"] == 0:
+            if report["derived"] == 0 and report["hybrid"] == 0:
                 print(
-                    "[square] NOTE: derived=0，16 格仍为 legacy；"
+                    "[square] NOTE: derived=0 hybrid=0，16 格仍为 legacy；"
                     "新增 legacy 会红，迁移 recipe 须显式更新 baseline"
                 )
 
