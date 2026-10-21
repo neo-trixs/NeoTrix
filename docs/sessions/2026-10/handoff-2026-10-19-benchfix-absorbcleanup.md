@@ -1610,3 +1610,26 @@ $ sh plugins/scripts/ops/nt_worktree_gate.sh check     # rc=4
 - ☐ 三载体对账：TODO.yml（`nt_molt.py --check` ⇒ 85 条）· 本节 26.6 六项在飞 · 本窗状态表 ⇒ 无「已完成滞留」。
 - ☐ 门记录带核实时间戳：26.5 各条均为本轮实跑（工具链钉版实测 14:2x–14:4x）。
 - ☐ 重章：本件写完即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0。
+
+### 26.9 补记（F1 的另一半：两道门接进 CI，2026-10-21 15:0x）
+
+§26.3 把 F1 记成「决策转 TODO」后，本窗继续把**可做的那一半**做掉了：
+
+- **接进 CI 的两道**（纯 Python、平台无关、秒级；按仓内惯例先探针后门）：
+  `check-neocode-readout.sh`（探针 ＋ `--strict`）、`check-test-registration.sh`（探针 ＋ `--strict`）
+  ⇒ 进入 `.github/workflows/ci.yml` 的 `check` job（该 job 现有 53 步）。
+  接前实测：**干净检出 @HEAD** 两门均 rc=0（drift=0；3025 文件／18608 处测试属性／0 发现）⇒ CI 上是绿的。
+- **刻意不接的两道**（理由已写进 ci.yml 注释，防下一窗误判「漏了」）：
+  `check-clippy-baseline.sh` —— 12 个已入腿 crate 存量为 0 ⇒ CI 的 `cargo clippy -D warnings`
+  硬腿比棘轮门**更严** ⇒ 边际价值小；且本门在 CI 要真跑 cargo（慢），基线又是在 macOS 上录的
+  ⇒ 跨平台 lint 集合差异会让它假红 ⇒ 待有 crate 带存量 lint 时再接。
+  `check-capability-duplication.sh` —— 真仓 rc=1（acp-server 两处实现＝**真缺陷**）⇒ 接线即 CI 常红
+  ⇒ 先收敛再接（TODO `cap-dup-acp-server-converge`）。
+- **触发路径登记**：`nt_affected_gates.py` 新增 `neocode` 规则（读数门四个域）＋ 把死用例门挂进
+  `core`/`crate` 两条。**新规则刻意排在 `core` 之前** —— 该文件顺序即优先级（先命中先生效）
+  ⇒ 排在 `core` 之后时，core 里的 neocode 改动会先命中 `core` 规则 ⇒ 这道门**永远不被触发**。
+  规则命中实测 6/6 符合期望（四域 ⇒ neocode；core 其它路径 ⇒ core；crates/* ⇒ crate）。
+- 门登记表两条 note 随之更正（此前写「本窗只立门 + 登记，未改 ci.yml」已不成立）。
+
+⇒ **F1 现状**：4 门里 2 门已接 CI ＋ 2 门有明确不接的理由与复审条件；剩余的
+「cap-dup 常红」与「clippy 棘轮门接线」两个尾巴都挂在 TODO 上，不是遗漏。
