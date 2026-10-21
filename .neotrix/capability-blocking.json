@@ -15,27 +15,6 @@
     "⛔ 门只对账「声称 vs 事实」，**不判定 Scaffold 实现了几成** —— 那是人工裁决，门去猜就等于发明。",
     "⇒ 业务侧接入的唯一动作：把 schema 落到某个文件，把路径写进 `schema_source`。不需要改门、不需要改适配器。"
   ],
-  "NT-MEMORY::trade::trade_product_spec": {
-    "executability": "DeclaredOnly",
-    "owner": "业务侧（贸易产品规格）",
-    "reason": "执行器已补上并在 memory 层自注册（走跨进程薄端口读产品侧知识包）；但**编译期清单**（crates/nt-core-capability-tree/src/market.rs）仍记作 DeclaredOnly ⇒ 按编译期清单继续记账，等那处同步",
-    "unblocked_when": "编译期清单把这行改成 Executable（并补 input_schema）",
-    "schema_source": null
-  },
-  "NT-MIND::trade::trade_production_logistics": {
-    "executability": "DeclaredOnly",
-    "owner": "业务侧（生产物流）",
-    "reason": "执行器已补上并在本层自注册（10 个 op，其中 4 个故意不接）；但**编译期清单**（crates/nt-core-capability-tree/src/market.rs）仍记作 DeclaredOnly ⇒ 按编译期清单继续记账，等那处同步",
-    "unblocked_when": "编译期清单把这行改成 Executable（并补 input_schema）",
-    "schema_source": null
-  },
-  "NT-MIND::trade::trade_finance_compliance": {
-    "executability": "DeclaredOnly",
-    "owner": "业务侧（金融合规）",
-    "reason": "执行器已补上并在本层自注册（6 个 op 跑真实引擎）；但**编译期清单**（crates/nt-core-capability-tree/src/market.rs）仍记作 DeclaredOnly ⇒ 按编译期清单继续记账，等那处同步",
-    "unblocked_when": "编译期清单把这行改成 Executable（并补 input_schema）",
-    "schema_source": null
-  },
   "NT-MIND::trade::foreign_trade_full_cycle": {
     "executability": "Scaffold",
     "owner": "业务侧（外贸全链）",

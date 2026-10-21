@@ -15,7 +15,10 @@
 #
 # 对每条 manifest 条目，三条判据：
 #   (a) `executability` 字段**必须存在**（缺字段 ⇒ 编译不过，本门跑不了 ⇒ 已成立）
-#   (b) 声称 `Executable` 的 id ⇒ **必须真的**在 `tree_dispatch.rs` 里注册
+#   (b) 声称 `Executable` 的 id ⇒ **必须真的**被注册（`tree_dispatch.rs` 的 pairs
+#       **或**各层自注册的 `dispatch::register_dispatcher(<id>, ...)`）——
+#       2026-10-21 扩面：原口径只看 tree_dispatch 的 pairs ⇒ 各层自注册的能力被误判
+#       ⇒ 门在已提交状态上就红（实测 rc=1）⇒ 口径过窄，不是代码错。
 #   (c) 声称 `DeclaredOnly`/`Scaffold` 的 id ⇒ **必须不在**派发实现表里
 #
 # **不做**的事：不判定「Scaffold 到底实现了几成」—— 那是人工裁决，
@@ -38,6 +41,8 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." &
 
 MANIFEST="crates/nt-core-capability-tree/src/market.rs"
 DISPATCH="neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs"
+# 2026-10-21：注册抽取扩到「各层自注册」⇒ 扫描面是整个 core 的 src 树。
+CORE_ROOT="neotrix-core/src"
 STRICT=0
 [ "${1:-}" = "--strict" ] && STRICT=1
 
@@ -49,44 +54,108 @@ fail=0
 #  - 只取 `register_tree_dispatchers` 函数体（真正的注册处）
 #  - 排除 `#[cfg(test)]` 块（测试里出现的 id 不是注册）
 #  - 只认被注册进 `pairs` 数组的字面量
-REGISTERED=$(python3 - "$DISPATCH" <<'PY'
-import re, sys
+# 2026-10-21 扩面：**各层自注册**（`dispatch::register_dispatcher(<id>, ...)`）也是注册
+#   —— 实测：三条贸易能力（trade_product_spec / trade_production_logistics /
+#   trade_finance_compliance）由各自模块自注册，**不在** tree_dispatch.rs 的 pairs 里
+#   ⇒ 原口径把它们判成「声称可执行却未注册」⇒ 门在**已提交状态**上就红
+#   （干净检出 @HEAD 实测 rc=1）⇒ 口径过窄，不是代码错。
+#   ⇒ 扩展口径：全 core 扫 `register_dispatcher(` 调用点，id 既可以是字面量，
+#   也可以是**同文件**的 `const X: &str = "NT-..."`（注册处刻意用常量免漂移）。
+#   ⇒ 仍守原纪律：**去行注释**（文档里的 id 不算注册）＋ **去 `#[cfg(test)]` 块**
+#   （测试里的注册不是生产注册）⇒ 不把「字符串命中」当证据。
+REGISTERED=$(python3 - "$DISPATCH" "$CORE_ROOT" <<'PY'
+import re, sys, pathlib
+
+def strip_line_comments(s: str) -> str:
+    return "\n".join(re.sub(r"//.*$", "", l) for l in s.split("\n"))
+
+
+def strip_cfg_test(s: str) -> str:
+    """去掉 `#[cfg(test)]` 之后的模块块（花括号配平）—— 测试里的注册不是生产注册。"""
+    out = []
+    i = 0
+    while True:
+        m = re.search(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]", s[i:])
+        if not m:
+            out.append(s[i:])
+            break
+        st = i + m.start()
+        out.append(s[i:st])
+        b = s.find("{", st)
+        if b < 0:
+            out.append(s[st:])
+            break
+        d = 0
+        j = b
+        while j < len(s):
+            if s[j] == "{":
+                d += 1
+            elif s[j] == "}":
+                d -= 1
+                if d == 0:
+                    break
+            j += 1
+        i = j + 1
+    return "".join(out)
+
+
+# ── ① tree_dispatch.rs 的 pairs（原口径，保持不变） ──
 try:
     src = open(sys.argv[1], encoding="utf-8").read()
 except OSError:
-    sys.exit(0)
+    src = ""
 m = re.search(r"fn register_tree_dispatchers\(\)[^{]*\{", src)
-if not m:
-    sys.exit(0)
-i = src.index("{", m.start())
-d = 0
-j = i
-while j < len(src):
-    if src[j] == "{":
-        d += 1
-    elif src[j] == "}":
-        d -= 1
-        if d == 0:
-            break
-    j += 1
-body = src[i + 1 : j]
-# 去掉行注释，避免文档里出现的 id 被当成注册
-body = "\n".join(re.sub(r"//.*$", "", l) for l in body.split("\n"))
-# 注册只发生在 pairs 数组里
-# 解析 `const _TREE_ID_X: &str = "..."` —— 注册处**刻意**用常量而非字面量
-# （避免「注册 id」与「打点 id」两处漂移），故本门必须跟着解析常量，
-# 否则会把「已注册」误判成「未注册」（实测踩到）。
-consts = dict(re.findall(r'const\s+(\w+)\s*:\s*&\s*str\s*=\s*"([^"]+)"', src))
-arr = re.search(r"pairs:[^=]*=\s*\[(.*?)\];", body, re.S)
-if arr:
-    inner = arr.group(1)
-    # 形式一：常量名
-    for name in re.findall(r"(_?[A-Za-z_]\w*)\s*,", inner):
-        if name in consts:
-            print(consts[name])
-    # 形式二：直接字面量
-    for lit in re.findall(r'"([^"]+)"', inner):
-        print(lit)
+if m:
+    i = src.index("{", m.start())
+    d = 0
+    j = i
+    while j < len(src):
+        if src[j] == "{":
+            d += 1
+        elif src[j] == "}":
+            d -= 1
+            if d == 0:
+                break
+        j += 1
+    body = src[i + 1 : j]
+    # 去掉行注释，避免文档里出现的 id 被当成注册
+    body = "\n".join(re.sub(r"//.*$", "", l) for l in body.split("\n"))
+    # 注册只发生在 pairs 数组里
+    # 解析 `const _TREE_ID_X: &str = "..."` —— 注册处**刻意**用常量而非字面量
+    # （避免「注册 id」与「打点 id」两处漂移），故本门必须跟着解析常量，
+    # 否则会把「已注册」误判成「未注册」（实测踩到）。
+    consts = dict(re.findall(r'const\s+(\w+)\s*:\s*&\s*str\s*=\s*"([^"]+)"', src))
+    arr = re.search(r"pairs:[^=]*=\s*\[(.*?)\];", body, re.S)
+    if arr:
+        inner = arr.group(1)
+        # 形式一：常量名
+        for name in re.findall(r"(_?[A-Za-z_]\w*)\s*,", inner):
+            if name in consts:
+                print(consts[name])
+        # 形式二：直接字面量
+        for lit in re.findall(r'"([^"]+)"', inner):
+            print(lit)
+
+# ── ② 各层自注册：register_dispatcher(<id | CONST>, ...) ──
+core = pathlib.Path(sys.argv[2])
+if core.is_dir():
+    for p in sorted(core.rglob("*.rs")):
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        text = strip_cfg_test(strip_line_comments(text))
+        consts = dict(
+            re.findall(r'const\s+(\w+)\s*:\s*&\s*str\s*=\s*"([^"]+)"', text)
+        )
+        for call in re.finditer(
+            r"register_dispatcher\s*\(\s*([A-Za-z_]\w*|\"[^\"]+\")", text
+        ):
+            arg = call.group(1)
+            if arg.startswith('"'):
+                print(arg.strip('"'))
+            elif arg in consts:
+                print(consts[arg])
 PY
 )
 

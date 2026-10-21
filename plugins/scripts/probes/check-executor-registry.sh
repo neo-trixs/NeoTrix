@@ -20,7 +20,12 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../..
 . plugins/scripts/probes/_lib.sh
 
 MANIFEST="crates/nt-core-capability-tree/src/market.rs"
-ID="NT-MIND::trade::trade_production_logistics"
+# 2026-10-21 改注入目标：注入一条**注册表里没有**的假 id（而不是谎报已有 id）。
+#   旧形态（把某条 DeclaredOnly 改成 Executable）**已失效**：清单里现在没有
+#   DeclaredOnly 条目了（7 条＝6 Executable ＋ 1 Scaffold，且都真注册）
+#   ⇒ 谎报已有 id 不再是违规 ⇒ 门不会红 ⇒ 探针会误判「门是空的」。
+#   ⇒ 改成注入一条**没有任何注册**的 id ⇒ 门必须按判据 (b) 报出它。
+ID="NT-MEMORY::trade::trade_probe_no_executor"
 
 [ -f "$MANIFEST" ] || PROBE_FAIL "manifest 不存在: $MANIFEST"
 BAK="$(mktemp "${TMPDIR:-/tmp}/nt_probe_manifest.XXXXXX")" || PROBE_FAIL "mktemp 失败"
@@ -37,13 +42,25 @@ import re, sys
 manifest, bak, entry_id = sys.argv[1], sys.argv[2], sys.argv[3]
 s = open(manifest, encoding="utf-8").read()
 open(bak, "w", encoding="utf-8").write(s)
-pat = re.compile(
-    r'(id: "' + re.escape(entry_id) + r'",.*?)executability: Executability::DeclaredOnly',
-    re.S,
+# 注入：在 TRADE_MANIFEST 头部**插入一条**声称可执行、却没有任何注册的假条目。
+# 门按判据 (b) 扫「声称 Executable 但未注册」⇒ 必须指名报出它。
+anchor = "pub const TRADE_MANIFEST: &[ManifestEntry] = &[\n"
+assert s.count(anchor) == 1, f"锚点未唯一命中：{anchor!r}"
+entry = (
+    "    // 探针注入：一条**注册表里没有**的能力，却声称可执行 ⇒ 门必须按 (b) 报出它。\n"
+    "    ManifestEntry {\n"
+    '        id: "%s",\n' % entry_id
+    + "        domain: crate::node::Domain::Memory,\n"
+    '        category: "trade/probe",\n'
+    '        description: "探针注入的假条目（注册表里没有它）",\n'
+    "        executability: Executability::Executable,\n"
+    '        tags: &["probe"],\n'
+    "        input_schema_json: None,\n"
+    "    },\n"
 )
-bad, n = pat.subn(r'\1executability: Executability::Executable', s, count=1)
-assert n == 1, f"注入点未命中：{entry_id} 之后找不到 DeclaredOnly"
-assert bad != s, "替换后内容未变化"
+bad = s.replace(anchor, anchor + entry, 1)
+assert bad != s, "注入后内容未变化"
+assert entry_id in bad, "注入的 id 不在文件里"
 open(manifest, "w", encoding="utf-8").write(bad)
 PY
 
