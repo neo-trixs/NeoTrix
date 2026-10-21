@@ -1174,3 +1174,20 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
    通用补登记**不可机械推导**（shell 门多为全仓扫描型，缺「空输入」模式）⇒
    需要逐门设计「判据未生效」的等价形态（例如「扫描目标集合为空 ⇒ PASS 是否空洞」）。
 4. `market.rs` 的别窗重构若落地：把我那 3 条修正带进新清单文件（`git show ec19be9f0`）。
+
+### §21.9 收尾时又撞两起 index 污染（新形态，**都不是我造成的**）
+
+1. **别窗把我的新 crate 暂存成了「删除」**：`git status` 显示
+   `D  crates/nt-neobot-changes-surface/{Cargo.toml,src/lib.rs}` ＋ 工作树里同路径是 `??`（未跟踪）
+   ⇒ 这是 `git rm --cached` 的典型形态（从 index 移除、文件留在工作树）。
+   **后果**：别窗下一次 commit 就会把我的 crate **从 HEAD 里删掉**（而我的提交 `93e45dd62` 还在史里）。
+   ⇒ 处置：`git restore --staged --source=HEAD -- <我的文件>` 把 index 条目复位到 HEAD
+   ⇒ 复核：crate 仍在 HEAD、工作树文件完好、别窗其余暂存条目未动。
+   ⇒ 纪律（已写进 AGENTS.md「安全提交三步」第②步）：**收工前把自己的文件在 index 里的条目复位到 HEAD**，
+   否则别人的一次 `rm --cached` / 目录级 `git add` 就能把你的成果从 HEAD 带走。
+2. **别窗独立实现了同名门**：`plugins/scripts/ops/nt_ledger_survival.py` 在工作树里被替换成
+   另一份 **790 行**的实现（我入库的是 183 行版，commit `234f1ca4a`）⇒ 同一思路被两边同时做出来。
+   ⇒ 处置：**不提交他们的版本**（那是他们在途 WIP），也不覆盖回去；
+   两版并存期内以**已入库的那版**为准，等持有者自己提交时自然替换。
+   ⇒ 顺带一条可复用经验：门名越「通用」越容易被并行实现撞车 ⇒ 新门名最好带**本窗特有的限定词**
+   （如 `nt_ledger_survival` 可考虑更具体的 `nt_todo_ledger_survival`），并在门头写明「本门由谁建于何时」。
