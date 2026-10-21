@@ -186,6 +186,9 @@ fn absolute(path: &Path) -> PathBuf {
 /// - `file://` 开头的 URL 也被放行（它指本地文件 ⇒ 这是一条真漏判）；
 /// - 变量展开（`$HOME/...`）、命令替换（`$(pwd)`）、`cd` 之后的相对路径、
 ///   引号内的分隔文本（`sed 's|/a|/b|'`）都不解析；
+/// - **引号里的整段命令算一个 token**（实测：`bash -c 'cat /etc/passwd'` 放行）
+///   —— 拆开引号内容能看见里面的路径，但会把「`echo "看看 /etc/passwd"`」
+///   这类散文也判成逃逸 ⇒ 取「误报要低」，不拆；
 /// - 判定是**词法**的：挡不住符号链接竞态（TOCTOU），也挡不住刻意绕过
 ///   （把路径拆成变量、用解释器再拼）。
 pub fn command_escapes_workspace(command: &str, workspace: &Path) -> Option<String> {
@@ -211,15 +214,16 @@ fn token_escapes_workspace(token: &str, root: &Path) -> Option<String> {
     if trimmed.starts_with('-') {
         return None;
     }
-    // URL（含 `://`）：不是文件系统路径。
-    if trimmed.contains("://") {
+    // URL（含 `://` 或协议相对 `//host/x`）：不是文件系统路径。
+    if trimmed.contains("://") || trimmed.starts_with("//") {
         return None;
     }
     // `~` 开头 ⇒ 家目录（展开到工作区外）。
     if trimmed.starts_with('~') {
         return Some(format!(
             "command path '{trimmed}' expands to the home directory, which is outside \
-             the workspace root '{}': 被工作区边界挡住 —— 请改用工作区内的相对路径",
+             the workspace root\nworkspace='{}'\n\
+             被工作区边界挡住 —— 请改用工作区内的相对路径",
             root.display()
         ));
     }
@@ -234,7 +238,7 @@ fn token_escapes_workspace(token: &str, root: &Path) -> Option<String> {
     // 相对路径：挂到工作区根上解析；`..` 越过根 ⇒ 逃逸。
     let Some(resolved) = resolve_relative(root, trimmed) else {
         return Some(format!(
-            "command path '{trimmed}' climbs out of the workspace root '{}': \
+            "command path '{trimmed}' climbs out of the workspace root\nworkspace='{}'\n\
              被工作区边界挡住 —— 请改用工作区内的相对路径",
             root.display()
         ));
@@ -246,9 +250,14 @@ fn token_escapes_workspace(token: &str, root: &Path) -> Option<String> {
 }
 
 /// 越界理由（诚实文案）：点名**哪条路径**越界、**工作区根**在哪。
+///
+/// 排版有意：`workspace=` **单独成行** —— 审计写入面按**行**洗白（命中敏感词
+/// 的整行会被替换成 `[redacted]`），根路径单独成行 ⇒ 根路径里带了敏感词时
+/// 只丢那一行，**理由行仍然留得住**（理由行里只有路径，没有密钥）。
 fn escape_reason(token: &str, resolved: &Path, root: &Path) -> String {
     format!(
-        "command path '{token}' resolves to '{}', which is outside the workspace root '{}': \
+        "command path '{token}' resolves to '{}', which is outside the workspace root\n\
+         workspace='{}'\n\
          被工作区边界挡住（不是「文件不存在」）—— 请改用工作区内的相对路径",
         resolved.display(),
         root.display()
@@ -472,12 +481,14 @@ mod tests {
 
     /// 命令面：命令里自带的路径越界 ⇒ 判逃逸。
     ///
-    /// 变异点（已实测：摘掉后本测试变红）：
-    /// - 把 `token_escapes_workspace` 里的「绝对路径分支」摘掉（绝对路径一律
-    ///   放行）⇒ 本测试红（`cat /etc/passwd` 那条断言）。
-    /// - 把「相对路径分支」里 `resolve_relative` 的越界判定摘掉（上跳一律
-    ///   放行）⇒ 本测试红（`cp a ../b` 那条断言）。
-    /// - 把「家目录分支」摘掉（`~` 一律放行）⇒ 本测试红（`ls ~/x` 那条断言）。
+    /// 变异点（**实测过** —— 2026-10-21 在独立副本上逐个摘分支跑）：
+    /// - 摘掉「绝对路径分支」（绝对路径一律放行）⇒ 本测试红
+    ///   （`cat /etc/passwd` 那条断言）。
+    /// - 摘掉「家目录分支」（`~` 一律放行）⇒ 本测试红（`ls ~/x` 那条断言）。
+    /// - 摘掉「`..` 越过工作区根 ⇒ 逃逸」⇒ 本测试红，但**只在下面那条
+    ///   「工作区根还没建」的断言上**红：`cp a ../b` 那条断言**不红** ——
+    ///   根已存在时真实路径判定（canonicalize）已经把 `../b` 判成区外，
+    ///   那条断言由它兜住（**实测**：摘掉上跳分支后本测试仍绿）。
     #[test]
     fn command_with_escaping_paths_is_refused() {
         let dir = workspace("cmd-escape");
@@ -495,6 +506,15 @@ mod tests {
         assert!(
             command_escapes_workspace("cp a ../b", &dir).is_some(),
             "上跳路径必须判逃逸"
+        );
+        // 工作区根**还没建**时的上跳：这条是「`..` 越过根 ⇒ 逃逸」分支的承重
+        // 场景 —— 根不存在时真实路径判定兜不住（resolve_real 会退化成不归一
+        // 的绝对路径），只有这条分支能判出越界（生产里首次运行就是这个状态：
+        // 判定发生在 create_dir_all 之前）。
+        let missing = dir.join("not-created-yet");
+        assert!(
+            command_escapes_workspace("cp a ../b", &missing).is_some(),
+            "工作区根还没建时，上跳也必须判逃逸"
         );
         // 家目录（`~` 展开到工作区外）。
         assert!(
@@ -571,13 +591,15 @@ mod tests {
 
     /// 命令面：常见「像路径但不是路径」的形态 ⇒ 不判逃逸。
     ///
-    /// 变异点（已实测：摘掉后本测试变红）：把「相对路径分支」里
-    /// `resolve_relative` 的越界判定摘掉（相对路径一律判逃逸）⇒ 本测试红
-    /// （`grep -r "http://x" .` 那条断言）。
+    /// 变异点（**实测过** —— 2026-10-21 在独立副本上摘分支跑）：
+    /// - 摘掉「URL 放行」分支（含 `://` 或 `//host/x` 就不是本地路径）⇒ 本测试红
+    ///   （协议相对 URL `//example.com/x` 会被当成区外绝对路径判成逃逸）；
+    /// - 把「相对路径分支」里 `resolve_relative` 的越界判定摘掉（相对路径一律
+    ///   判逃逸）⇒ 本测试红（`grep -r "http://x" .` 那条断言）。
     ///
-    /// 说明：「URL 放行」分支（含 `://` 就不是本地路径）本身**判别力为零** ——
-    /// URL 形状的 token 也不是绝对路径、同样爬不出工作区，摘掉它判定结果不变
-    /// （实测摘掉后本测试仍绿）。它是防御性写法，不是本测试的承重结构。
+    /// 说明：「选项放行」分支（`-la` 之类）本身**判别力为零** —— 选项形状的
+    /// token 既不是绝对路径、也爬不出工作区，摘掉它判定结果不变（实测摘掉
+    /// 后本测试仍绿）。它是防御性写法，不是本测试的承重结构。
     #[test]
     fn command_shapes_that_look_like_paths_are_not_flagged() {
         let dir = workspace("cmd-fp");
@@ -585,6 +607,11 @@ mod tests {
         assert!(
             command_escapes_workspace("grep -r \"http://x\" .", &dir).is_none(),
             "URL 不该被判逃逸"
+        );
+        // 协议相对 URL：开头的 `//` 不是绝对路径（否则会误判成区外绝对路径）。
+        assert!(
+            command_escapes_workspace("curl //example.com/x", &dir).is_none(),
+            "协议相对 URL 不该被判逃逸"
         );
         // sed 的行号参数不是路径。
         assert!(

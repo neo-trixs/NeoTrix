@@ -3774,7 +3774,20 @@ fn require_command_in_workspace(
     let Some(reason) = crate::nt_tool_exec::command_escapes_workspace(command, workspace) else {
         return Ok(());
     };
-    let detail = format!("task={} tool={tool} command={command} reason={reason}", sink.task_id);
+    // 审计里**不写命令原文**（命令里可能带密钥/令牌：`export TOKEN=…`、
+    // `curl -H 'X-Api-Key: sk-…'` 这类连写法连 `nt_audit::redact_detail` 的
+    // 关键词表都躲不过 ⇒ 整行洗白也救不了）⇒ 只写**程序名**（首 token）+ 长度。
+    // 越界路径本身已在 `reason` 里，排查要的信息不丢。
+    let program = command.split_whitespace().next().unwrap_or("");
+    let program = crate::nt_audit::redact_detail(program);
+    // **分两行写**：`nt_audit::redact_detail` 是**整行**粒度（命中任一敏感词就
+    // 把整行换成 [redacted]）⇒ 若把 program/len 与 reason 写在同一行，
+    // 命令里的敏感词会把**越界理由**一起抹掉（排查就瞎了）⇒ 命令信息单独成行。
+    let detail = format!(
+        "task={} tool={tool} reason={reason}\nprogram={program} len={}",
+        sink.task_id,
+        command.chars().count()
+    );
     if let Err(err) = sink.store.record_audit(&AuditEvent::new(
         "bot",
         tool,
@@ -4483,6 +4496,54 @@ mod tests {
     /// 命令面路径牢笼的**接线**证据：命令里的区外路径必须被拒、**不许执行**，
     /// 并落一条 deny 审计。
     ///
+    /// 命令里带密钥 ⇒ **审计 detail 不得含密钥原文**（只记程序名 + 长度）。
+    ///
+    /// 变异自证：把 detail 里的 `program=` 改回 `command={command}` ⇒ 本测试红。
+    #[test]
+    fn bash_jail_audit_does_not_leak_command_secrets() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let (dir, config) = cancel_fixture("bash-jail-key", 2);
+        let store = NeobotStore::open(":memory:").expect("store");
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "task-1",
+            workspace: &config.workspace_dir,
+        };
+        let secret = "sk-live-abcdef0123456789";
+        let call = ToolCall {
+            id: "call-secret".to_owned(),
+            name: ToolName::Bash,
+            args: serde_json::json!({"command": format!("curl -H 'X-Api-Key: {secret}' https://example.invalid /etc/passwd")}),
+        };
+        let err = super::execute_bash(&config, &call, &sink, &super::StopToken::new())
+            .expect_err("越界命令必须被拒");
+        assert!(
+            err.to_string().contains("workspace-jail"),
+            "错误文案要点名越界规则：{err}"
+        );
+        let events = store.list_audit(20).expect("读审计");
+        let hit = events
+            .iter()
+            .find(|e| e.rule.as_deref() == Some("workspace-jail"))
+            .expect("越界拒绝必须落审计");
+        assert!(
+            !hit.detail.contains(secret),
+            "审计里不许出现命令原文里的密钥：{}",
+            hit.detail
+        );
+        assert!(
+            hit.detail.contains("program=curl"),
+            "审计里要留程序名（单独成行，不被整行洗白抹掉）：{}",
+            hit.detail
+        );
+        assert!(
+            hit.detail.contains("workspace-jail") || hit.detail.contains("reason="),
+            "越界理由要留在审计里：{}",
+            hit.detail
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 变异点（已实测：摘掉后本测试变红）：把 `execute_bash` 里的
     /// `require_command_in_workspace(...)?` 那一行摘掉 ⇒ 本测试红（命令会真的
     /// 跑起来，区外文件会被写出来，审计里也不会有 deny 行）。

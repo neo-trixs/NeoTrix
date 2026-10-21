@@ -39,8 +39,33 @@ pub fn temp_dir(tag: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
+    // 进程内原子计数器：同一进程里的并行线程可能拿到**同一个纳秒**
+    // （实测撞名 ⇒ 两个用例共用 data_dir ⇒ 互相读��对方的租约/夹具，
+    // 表现为「我的用例读到别人的数据」这类难查的红）⇒ 纳秒之外再加序号。
+    let seq = TEMP_DIR_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "neobot-test-{}-{nanos}-{tag}",
+        "neobot-test-{}-{nanos}-{seq}-{tag}",
         std::process::id()
     ))
+}
+
+/// 进程内临时目录序号（保证同一进程内多次取名不撞）。
+static TEMP_DIR_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(test)]
+mod tests {
+    /// 同一进程内连续取名必须互不相同（并行线程会撞同一个纳秒 ⇒
+    /// 两个用例共用 data_dir ⇒ 互相读到对方写的状态，表现为难查的红）。
+    #[test]
+    fn temp_dir_names_are_unique_even_in_the_same_nanosecond() {
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..64 {
+            let path = super::temp_dir(&format!("seq-{i}"));
+            assert!(
+                seen.insert(path.to_string_lossy().to_string()),
+                "临时目录名撞了：{}",
+                path.display()
+            );
+        }
+    }
 }
