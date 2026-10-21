@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 85
+  total_items: 87
   conflicts: 0
   context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -563,6 +563,27 @@ items:
   evidence: 路线 2.3；本轮已在**干净检出**真跑 49 PASS/0 FAIL（证据 `rp-fix7-1792559348`）⇒ 底子有了，缺的是**定时出口**。
     ⇒ 验收：夜间定时跑出 `report.md`；失败**进 TODO 而不是静默**；退出码非 0 要被 CI/门看见。
 
+- id: neobot-tool-exec-isolation
+  title: neobot 工具**在进程内执行**（无 OS 级隔离）⇒ 装一个会乱删文件的工具就能伤到宿主机
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 对标 CopilotKit/OpenBot + OpenMuse（吸收记录 ABSORPTION-COPILOTKIT-2026-10-21.md §3.2 G1）：两仓给每个 agent 一台容器（独立 Chromium 登录态 + 工作区卷 + loopback + 每容器 token，可选 gVisor）；neobot 只有策略判级，**没有隔离层** ⇒ 「正式使用」的最大缺口（本机自用口径下）。验收：装一个会写/删宿主文件的工具 ⇒ 宿主机**不受影响**（隔离层挡住），且该动作仍留在审计里。
+- id: neobot-declarative-policy
+  title: neobot 策略只有**档位判级**（bash 默认 Ask / headless 的 Ask 按拒），没有**声明式规则面**，也没有「缺规则 ⇒ 一律不许」
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 对标 OpenBot 的 CEL 策略（吸收记录 §3.2 G2）：deny 先于 allow、**缺策略许可为零**、坏规则**拒绝而非放行**；neobot 现状＝没有规则面（坏规则=没规则=落默认档）⇒ 治理面比三仓低一档。验收：写一条坏规则 ⇒ 动作**被拒**（不是放行）；规则可声明「只读工具白名单」。
+- id: neobot-background-lease-recovery
+  title: neobot 后台工作（routine/任务）**没有租约式可恢复**：worker 崩溃后重跑可能重复执行
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 对标 OpenMuse 的 SQL 租约 + 中断标记 +「review 后重试」（吸收记录 §3.2 G4）；neobot 现状＝有 routine 守护与连续失败降级，但**无租约** ⇒ 中断后重跑无「不重复执行」保证。验收：worker 中途崩溃后重跑 ⇒ 同一任务**不重复执行**（有执行记录可核）。
 - id: nt-marker-restore-in-gate
   title: '`nt_marker_restore.py --check` 未进常驻门 ⇒ 非 ASCII 损坏（装饰符号被抹）只能事后发现'
   status: pending
@@ -571,15 +592,6 @@ items:
   updated: '2026-10-21'
   evidence: 路线 2.4；工具已存在（字节级审计/恢复兜底；本轮实测编辑工具读路径会间歇性掩码非 ASCII ⇒ 回写即落盘损坏）。
     ⇒ 验收：故意损坏一个文件 ⇒ 门红；**新门必须先证明自己会失败**（配 `--selftest` 死/活两态夹具）。
-
-- id: neobot-mcp-tool-level-toggle
-  title: neobot 插件/MCP 面板只有 **server 级**开关 ⇒ 不能只关掉某个 MCP 工具
-  status: pending
-  priority: low
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 路线 2.5；现状 `plugin_patch.json` 的键是注册名 `mcp__<name>`（server 级）⇒ 模型面只能整 server 拿掉。
-    ⇒ 验收：关掉**一个 MCP 工具** ⇒ 模型工具面里没有它（**请求体 oracle**）。
 
 - id: trade-d1-minor-columns
   title: 贸易 D1 金额整数化落库 —— 双写过渡（REAL 列旁加 *_minor INTEGER），⛔ 阻塞于 nt_trade_store.rs 他窗 WIP
