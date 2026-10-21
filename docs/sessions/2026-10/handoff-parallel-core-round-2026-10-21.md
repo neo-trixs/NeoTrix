@@ -391,9 +391,9 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   ① **不发明真源** —— TODO.yml 仍是唯一任务数据源，本清单只是视图；
   ② **并集去重，数字不相加** —— 依据 `OPEN-DEFECTS.md` §去重说明（真实待办量级是并集，不是两个数字相加）；
   ③ **散文提取不自动晋升台账** —— 候选一律进「未入账分诊队列」，登记是人的裁决动作。
-- 当前读数（干净检出实测）：台账 **141** / 遗留缺陷 7 / 排期 6 / 特性 12 / 需裁决 9 /
-  架构审计非绿门 3 ⇒ **去重后并集 172**；交接件候选 1258 ⇒ 已指到台账 id 22、同题 128、
-  已闭环剔除 51、**未入账 1033**（分诊队列，机器只给候选）。
+- 当前读数（干净检出实测）：台账 **145** / 遗留缺陷 **2**（对账后：7 → 2，见 §11.3）· 排期 6 /
+  特性 12 / 需裁决 9 / 架构审计非绿门 3 ⇒ **去重后并集 176**；交接件候选 1258 ⇒ 已指到台账 id 22、
+  同题 128、已闭环剔除 51、**未入账 1034**（分诊队列，机器只给候选）。
 - 可再生性已验证：干净检出重跑生成器 ⇒ 产物与仓内**逐字节一致**（唯一差异来自当时正在被改的
   `OPEN-DEFECTS.md` 字节数 ⇒ 证明生成器本身确定）。
 - 前置事实：该诉求在 2026-10-06 **被提过三遍**（见 `nt-handoff-hygiene.sh` 头注）一直没人做成；
@@ -419,7 +419,7 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
 | 代理 | 任务 | 结果 |
 |---|---|---|
 | A | 裁决「文档 claims」那道红：文档错还是门错 | 见 §11.6 待补 |
-| B | `OPEN-DEFECTS.md` 的 7 条未关闭缺陷逐条对账 | 见 §11.6 待补 |
+| B | `OPEN-DEFECTS.md` 的 7 条未关闭缺陷逐条对账 | **已完成**（提交 `a4989de3e`）：7 条 → **只开 2 条**（P2-11 / N1），闭环 5 条（P1-3 / P1-13 / P2-10 / P2-12 / N3），每条附 file:line 证据；文件头部总账 22 条(15/7) → 23 条(已关闭 21/仍开 2) ＋ 新增「2026-10-21 对账记录」小节 ＋ 排期/特性清单路径修正。**主代理独立复核 4 项关键结论全部通过**（`.disabled` 文件仍在、许可门 clean 且 VENDOR 计数 0、`desktop-ui/parts` 的 `capabilit` 命中全 0、`InnerVerification` 确认只有定义处无生产消费方、handlers_game 的「判据看状态」修复在位）⇒ 且**我的解析器独立读出的未关闭项 = ['P2-11','N1']**，与代理判定一致（交叉验证） |
 | C | 旧文件清理盘点（只读，带证据） | 已交回：24 处失效指针 / 15 个零消费者脚本 / 11 份「已取代却从未归档」文档 / 7 组字节重复（**该条经本窗复核不成立**） |
 | D | 修 24 处失效文档指针 | **已完成**：14 个文件、45 行纯路径替换，33 处死链消除（另 2 处是 `AGENTS.md` 勘误段里故意引用的历史指针，不动）；主代理用 numstat 对称性 ＋ 抽样 diff 复验 |
 
@@ -443,14 +443,17 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   （`Cargo.lock` 正被别窗改动 ⇒ 夹带风险）⇒ **裁决入口已入台账** `release-version-line-divergence`
   （agent 不能自裁：发布线的真源是哪个载体？crate 的 version 要不要对齐？）。
 
-### 11.6 台账蜕皮（141 条在账）
+### 11.6 台账蜕皮（**145** 条在账）
 
-- **退场 2 条**：`crystal-core-test-crate-path-break`（HEAD 实测 `nt_crystal_core/tests.rs` 内 crate 外
-  路径命中 0 ⇒ E0433 已不复存在）· `agents-pointer-drift-roadmap-path`（33 处死链已修完）。
-- **新收**：`unified-task-registry` · `bare-name-pointer-attribution` · `open-defects-stale-reconcile` ·
+- **退场 3 条**：`crystal-core-test-crate-path-break`（HEAD 实测 `nt_crystal_core/tests.rs` 内 crate 外
+  路径命中 0 ⇒ E0433 已不复存在）· `agents-pointer-drift-roadmap-path`（33 处死链已修完）·
+  `open-defects-stale-reconcile`（缺陷入口对账已完成：7 条 ⇒ 只开 2 条）。
+- **新收 15 条**：`unified-task-registry` · `bare-name-pointer-attribution` ·
   `sessions-readme-index-stale` · `ci-wire-3-uncovered-gates`（后补第 4 道 `nt_plugin_register.py`）·
   `release-version-line-divergence` · `crystal-plugin-compat-path-nt-data-cell` ·
-  `task-index-blindspot-unregistered-gates` · `doc-pointer-drift-repo-wide`。
+  `task-index-blindspot-unregistered-gates` · `doc-pointer-drift-repo-wide` ·
+  `integration-test-reenable-nt-meta` · `license-exception-stale-record` · `capability-market-ui-panel` ·
+  `capability-ring-inner-verification-wiring` · `roadmap-status-column-stale`。
 - **两处真缺陷只报不改**（文件在别窗在途）：
   `nt_data_cell` 缺顶层兼容导出（两道门独立复现：G3 与 `no-compat-path`；`nt_crystal_core/{mod.rs,plugins/mod.rs}`
   当前 `git status` ＝ M）· 反射门 CI 步的 `continue-on-error`（接上就常红）。
@@ -479,13 +482,15 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
 | `cfd3d1c09` | 审计层并入统一清单 + 反射门 CI 接线记录 + CHANGELOG v0.26.0 + 台账蜕皮 + 门登记制接线 | 归属门 rc=0（declared=12） |
 | `7be3431c2` | 台账 140 条（晶体兼容路径缺陷 + 门索引盲区）+ 任务索引登记表纠正 | 归属门 rc=0（declared=4） |
 | `58b19156c` | 修 33 处失效指针 + 新建文档指针门 + CI 接线 + 台账退场/新收 | 归属门 rc=0（declared=21） |
+| `30ca39a16` | 统一清单措辞修正（清装饰符号时产生的叠字） | 归属门 rc=0 |
+| `a4989de3e` | 遗留缺陷入口逐条对账（7 → 只开 2）＋ 台账 141 → 145（退场 1、新收 5） | 归属门 rc=0（declared=4） |
 
 ### 11.9 本轮门终态（干净检出实测）
 
 | 门 | 读数 | 说明 |
 |---|---|---|
 | 反射门 | PASS 5 / FAIL 3 | R1/R5＝别窗在途文档，R6＝存量装饰符号债 |
-| 台账蜕皮 | OK（141 条在账） | `nt_molt.py --check` |
+| 台账蜕皮 | OK（**145** 条在账） | `nt_molt.py --check` |
 | 门登记审计 | PASS（5/5） | 5 道门都能证明「判据未生效 ⇒ 非 0」 |
 | 文档指针门 | rc=0 | 正典文档集 hard ＝ 0 |
 | CI 接线元门 | 1 条结构性红 | 反射门那步的 `continue-on-error`（条件已入台账） |
