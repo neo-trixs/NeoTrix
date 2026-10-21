@@ -121,4 +121,6 @@
 |---|---|---|
 | 2026-10-21 | 接线落地（`nt_memory_lead` + `nt_action_facade` + `nt_io_web/nt_api_leads.rs` 运行期端点） | 单测 5 条；`nt_lock_audit.py` 扫描 `neotrix-core/src` = 0 处可疑 |
 | 2026-10-21 | 变异证据（两次，各一次）：① 去掉「未知占比超限即拒绝」⇒ `test_capture_conversation_lead_rejects_when_unknown_ratio_exceeds_limit` **见红**；② 去掉「无买家消息即拒绝」⇒ `test_capture_conversation_lead_rejects_when_no_buyer_message` **见红**；两次还原后均 **5/5 绿** ⇒ 守卫**能被触发**（非「结构上不可能失败」的门） | 离仓 harness（`/private/var/folders/jr/dt_13j7x24l1ny74bk23dp080000gn/T/opencode/nt_lead_harness`，按行号原文抽取 `nt_memory_lead.rs` 的新代码） |
+| 2026-10-21 | 离仓 harness 扩到 **9/9**（仓内 9 条新单测逐条镜像：5 条规则 + 4 条 API 解析/契约）⇒ 绿；变异①「去未知占比超限即拒绝」⇒ **2 条 FAILED**，变异②「去无买家消息即拒绝」⇒ **1 条 FAILED**，还原后 9/9 绿且 `lib.rs` 字节一致 | 离仓 harness（`/private/var/.../opencode/nt_lead_harness`）|
+| 2026-10-21 | **仓内类型面**：`cargo check -p neotrix --lib` = **rc=0**（干净检出 + 本窗文件 + 他窗 2 处编译必需修补，仅沙箱）⇒ 仓内可编译 | `git worktree add --detach … HEAD` 沙箱，2026-10-21 17:30:04 |
 | 2026-10-21 | 落账：SIM-72 登记表行（末尾追加）+ 蓝图 D-13 索引表新增一行 | `docs/architecture/sim/SIM-PROTOCOL.md §5` · `docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md §16` |

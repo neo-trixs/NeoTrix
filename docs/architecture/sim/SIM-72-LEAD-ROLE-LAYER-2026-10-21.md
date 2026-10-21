@@ -56,8 +56,10 @@
   `nt_action_facade.rs` 转出三类型；**`orchestrator.rs` 的 FT02b 入口（`capture_conversation_inquiry`）
   已撤回**（实测零生产消费方 ⇒ 仓内 `zero-consumer-ledger` 标 dead ⇒ 不留死入口，`orchestrator.rs`
   最终相对 HEAD **零改动**）。
-- E-7 **门/测试**：单测 5 条（角色分层 / 超限拒绝 / 无买家拒绝 / 未知丢弃 / 依据落库），
-  断言写成「去掉守卫必红」形态；边界用例（未知恰 25%）证明阈值不是一刀切。
+- E-7 **门/测试**：单测 **9 条**（`nt_memory_lead.rs` 5 条：角色分层 / 超限拒绝 / 无买家拒绝 /
+  未知丢弃 / 依据落库；`nt_api_leads.rs` 4 条：角色/依据/来源「不猜」/ 未知占比契约 / JSON 形状），
+  断言写成「去掉守卫必红」形态；离仓 harness **9/9 绿**（逐条镜像）⇒ 变异①见红 2 条、变异②见红 1 条、
+  还原后 9/9 绿且字节一致；**仓内类型面** `cargo check -p neotrix --lib` = **rc=0**（干净检出沙箱）。
 - E-8b **运行期接线（G-1 闭合）**：`nt_io_web/nt_api_leads.rs` 的 `trade_capture_conversation_lead`
   解析带角色的轮次 → 调 `capture_conversation_lead` → `store.upsert_customer` 落**既有**客户表；
   路由 `/v1/trade/leads/conversation` 注册于 `server.rs`（+1 路由 ⇒ 110 条）。
@@ -124,7 +126,7 @@
 - **D-13 能力补齐矩阵**（`docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md §16` 索引表）新增一行：
   缺口「对话询盘分不清谁说的」⇒ 外部方案「本地扩展 v1.5.9（无 LICENSE，只取设计）」⇒
   落点「`nt_memory_lead` 角色分层 + fail-closed（ADR-LEAD-ROLE-LAYER + SIM-72）」⇒
-  变硬条件「单测 5 条（含去掉守卫必红）+ **运行期消费方已到位**（`POST /v1/trade/leads/conversation`，
+  变硬条件「单测 9 条（含去掉守卫必红）+ **运行期消费方已到位**（`POST /v1/trade/leads/conversation`，
   400 拒绝且不写库）」。
 
 ## 放行判定

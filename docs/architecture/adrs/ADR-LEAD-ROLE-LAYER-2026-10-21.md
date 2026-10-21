@@ -87,17 +87,31 @@
 
 - [x] 单测：`neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs` 内 5 条
       （角色分层 / 超限拒绝 / 无买家拒绝 / 未知丢弃 / 依据落库），
-      断言写成「去掉守卫必红」形态。
+      断言写成「去掉守卫必红」形态；`nt_io_web/nt_api_leads.rs` 内 4 条
+      （角色/依据/来源「不猜」+ 未知占比契约 + JSON 形状）⇒ **共 9 条**。
 - [x] 变异证据：临时移除守卫 ⇒ 对应用例见红（记录于 §6）。
+- [x] 离仓 harness **9/9 绿**（9 条新单测逐条镜像抽取）⇒ 变异①见红 2 条、变异②见红 1 条，
+      还原后 9/9 绿且文件字节一致（守卫**能被触发**，非「结构上不可能失败」）。
+- [x] **仓内类型面**：`cargo check -p neotrix --lib` = **rc=0**
+      （干净检出 `git worktree add --detach HEAD` + 本窗文件 + 他窗 2 处「编译必需但未提交」的
+      修补，**仅沙箱**；2026-10-21 17:30:04）。
 - [x] 门：`bash plugins/scripts/check-layer-deps.sh --strict` = PASS（0 违规）·
       `bash plugins/scripts/check-naming.sh` 无回归（1530 == baseline）·
       `python3 plugins/scripts/ops/nt_lock_audit.py` = 0 处可疑 ·
-      `python3 plugins/scripts/ops/check_adr_landing.py` = PASS。
+      `python3 plugins/scripts/ops/check_adr_landing.py` = PASS ·
+      `bash plugins/scripts/check-test-registration.sh` = rc=0（9 条新单测确已注册）·
+      `bash plugins/scripts/check-commit-attribution.sh` = rc=0（提交归属）。
 - [x] 运行期消费点：`POST /v1/trade/leads/conversation`
       （`neotrix-core/src/l1_action/nt_io/nt_io_web/nt_api_leads.rs` + 路由注册于 `server.rs`）
       —— 400 拒绝且**不写库**；落库走既有 `trade_customers` 表（`status=Lead`）。
-- [ ] 指标：`rg -n 'capture_conversation_lead' neotrix-core/src` 命中
+      生产链核实：`build_router`（`server.rs:609`）← `start_server_with`（`server.rs:1115`）←
+      `entry/daemon_common.rs:60`（守护进程）⇒ **在生产链上**，非仅测试起服。
+- [x] 指标：`rg -n 'capture_conversation_lead' neotrix-core/src` 命中
       `nt_io_web/nt_api_leads.rs`（运行期调用点）⇒ G-1 已闭合（2026-10-21 实测命中）。
+- [ ] **端到端 HTTP 用例**（起真服打一次真实请求）：本轮未做 —— 端点已有单测与类型面证据，
+      但「真跑一次 HTTP」是更强的证据形态（仓内 `neotrix-core/tests/nt_trade_*_e2e.rs`
+      是现成模板：`build_router` + `apply_auth_layer` + 内存 `TradeStore`）。
+      ⇒ 登记为下一步，⛔ 不得把「端点已注册」当成「端到端已验证」。
 
 ## 6. 变更记录
 

@@ -33,7 +33,9 @@
   - ⛔ **撤回**：`orchestrator.rs` 的 FT02b 入口（`capture_conversation_inquiry`）——
         落地后实测**零生产消费方**（仓内 `zero-consumer-ledger` 标 dead）⇒ 撤回，
         `orchestrator.rs` 最终相对 HEAD **零改动**（教训见 §6）。
-- [x] **变异证据**（两条守卫各一次，去掉守卫 ⇒ 对应用例见红；还原 ⇒ 5/5 绿）。
+- [x] **变异证据**（两条守卫各一次，去掉守卫 ⇒ 对应用例见红；还原 ⇒ 绿）：
+      离仓 harness **9/9 绿**（仓内 9 条新单测逐条镜像）⇒ 变异①「去未知占比超限即拒绝」
+      ⇒ **2 条 FAILED**；变异②「去无买家消息即拒绝」⇒ **1 条 FAILED**；还原后 9/9 绿、`lib.rs` 字节一致。
 - [x] **门**：`check-layer-deps.sh --strict` = PASS（0 违规）· `check-naming.sh` 无回归（1530 == baseline）·
       `nt_lock_audit.py` = 0 处可疑 · `check_adr_landing.py` = PASS。
 - [x] **落账**：SIM-72（登记表末尾追加一行）· ADR-LEAD-ROLE-LAYER · 蓝图 D-13 索引表新增一行 ·
@@ -242,8 +244,8 @@
 |---|---|---|
 | **仓内类型面**：`cargo check -p neotrix --lib`（干净检出 + 我的文件） | 整个 crate 的类型检查（含 `nt_api_leads.rs`、facade 转出、路由注册、FT02b 撤回后的最终形态） | ✅ **rc=0**（2026-10-21 17:30:04，6m26s） |
 | **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` | 9 条新单测（5 条规则 + 4 条解析） | ⏳ **运行中**（detached runner `nt_verify_runner.sh`，日志 `nt_lead_verify.log`）——机器 34 个 cargo / load 14，rustc 被饿到 2.7% CPU，尚未出结果 |
-| **离仓 harness**：7/7 绿 + 2 次变异见红 | 5 条**规则**单测的逻辑 | ✅ 绿（但**只证规则，不证接线** —— 见 §6 教训） |
-| **静态门**：layer-deps / lock-audit / adr-landing / test-registration / commit-attribution | 结构与登记 | ✅ 全绿（naming 判红系他窗文件，见 §8.3） |
+| **离仓 harness**：9/9 绿 + 2 次变异见红 | 仓内 **9 条新单测的逻辑**（5 条规则 + 4 条 API 解析/契约，逐条镜像抽取） | ✅ 绿；变异：① 去「未知占比超限即拒绝」⇒ **2 条 FAILED**；② 去「无买家消息即拒绝」⇒ **1 条 FAILED**；还原后 9/9 绿且 `lib.rs` **字节一致**（`diff -q` 通过） |
+| **静态门**：layer-deps / lock-audit / adr-landing / test-registration / commit-attribution | 结构与登记 | ✅ 全绿（naming 判红系他窗文件，见 §8.3）；`check-test-registration.sh` = rc=0（18877 处 test 属性、0 findings ⇒ 9 条新单测**确已注册**） |
 | **生产接线链**：`build_router` ← `start_server_with` ← `entry/daemon_common.rs:60` | 端点是否真在生产链上 | ✅ 实测（`rg` 穷举） |
 
 > ⛔ **未验证项（如实登记）**：① 仓内 9 条新单测**尚未跑出结果**（上表第 2 行），
