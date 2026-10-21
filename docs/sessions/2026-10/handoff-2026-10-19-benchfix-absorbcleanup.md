@@ -1872,3 +1872,164 @@ check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 
 条目都在账上，只是**归属被混在一起** ⇒ 同属 AGENTS.md 已记的 `--only` 取工作树内容的副作用。
 ⇒ TODO 的这类「共享追加」与 ci.yml 的「共享改写」不同：前者是**设计上的共享台账**，
 后者是**同文件并行改**（风险更高，见 §27.5/§27.8）。
+
+---
+
+## §28 「按推荐执行」第六轮：--all-targets 扩面落地 ＋ 提交归属门 ＋ neobot 净身 60 条（2026-10-21 16:4x–17:39）
+
+### 28.1 本轮五笔提交
+
+| 提交 | 内容 | 文件数 |
+|---|---|---|
+| `1d54d3165` | 13 个小 crate 的 `--all-targets` 存量 20 条清零 ＋ **修掉他窗留下的已提交损坏**（neotrix-types 的 `Layer` 改名残留） | 12 |
+| `c47fd319f` | 提交归属门（判据体 ＋ 薄壳）＋ AGENTS.md 接线 | 3 |
+| `d17f6986b` | 13 个 crate 的 clippy 腿从 `--lib` 扩到 `--all-targets`（裁决 A1 ③ 落地） | 2 |
+| `9df8854d2` | neobot 的 `--all-targets` 存量清掉 **60** 条（余 14 条全在他窗 WIP 文件里） | 19 |
+| `828294db6` | 提交归属门登记进 gate-registry（opaque 类） | 1 |
+
+### 28.2 顺手修掉的**已提交损坏**：neotrix-types 在 HEAD 上编不过
+
+`git archive HEAD` 造的干净检出上 `cargo check -p neotrix-types --lib` ⇒ **E0432 x3**
+（`core/nt_core_gwt/mod.rs:36` / `core/mod.rs:128` / `lib.rs:99`）。
+
+根因＝**他窗**提交 `b825ecac4`（「域轴/层轴按裁决落地」）把 `pub struct Layer` 改名成
+`LayerDescriptor`，但 3 处 `pub use` 没跟着改 ⇒ **已提交状态编不过 ⇒ CI 该 crate 是红的**。
+
+本窗只改这 3 个**干净**文件（无人编辑）⇒ 仓外无人依赖 `neotrix_types::Layer`
+（同名 `Layer` 是 `l0_substrate::nt_core_capability_types` 的另一个类型，实测 4 处引用
+都在 core 内部且指的是后者）⇒ 改名不波及下游。判据：`clippy -D warnings --all-targets
+-p neotrix-types` ⇒ rc=0。
+
+⇒ **方法论**：这不是「他窗的锅」，是**已提交状态的锅** ⇒ 谁先看见谁修，别等作者回头。
+
+### 28.3 裁决 A1 ③：clippy 腿从 `--lib` 扩到 `--all-targets`
+
+此前两条腿都是 `--lib` ⇒ **tests / benches / bin 目标从来没人 lint**。今天实测：
+13 个 crate 在 `--all-targets` 下有 **20 条**存量（`field_reassign_with_default` x12、
+`assertions_on_constants` x4、`double_comparisons` / `manual_range_contains` /
+`useless_vec` / `manual_repeat_n` 各 x1），**全在测试代码里** ⇒ 清零后扩面。
+
+改法里两处值得记：
+
+- **`assertions_on_constants`**：采纳 clippy 建议把断言挪进 `const { .. }` ⇒ 断言改在
+  **编译期**成立（比运行时 `assert!` 更早暴露），不是「换个写法骗过 lint」。
+- **`double_comparisons` 的一处恒真断言**：`assert!(bill.fog_domains > 0 || bill.fog_domains == 0)`
+  而 `fog_domains: usize` ⇒ 该断言**对任何取值恒真、从未失败过** ⇒ 改写成 `>= 0` 会撞上
+  `absurd_extreme_comparisons` ⇒ 正确处置是**删掉**（它本就没断言任何东西 ⇒ 不损失覆盖），
+  并在原地写下「为何删」的理由 ⇒ 不在原地另造断言（凭空加断言会让测试因无关理由变红）。
+
+判据（干净检出 ＋ 补丁，工具链 1.95.0）：
+- `cargo clippy --no-deps --all-targets` 对 13 crate ⇒ **0 条**
+- CI 确切命令 `RUSTFLAGS="-D warnings" cargo clippy --no-deps -p nt-neocode-rules --all-targets` ⇒ **rc=0**
+- 同上 12 crate 合并一次跑 ⇒ **rc=0**
+- `cargo test` 同 4 个受影响 crate ⇒ **698 passed / 0 failed**
+- 门：`check-clippy-coverage` rc=0（仍如实报 capability-tree 未入腿）· `check-toolchain-pin --strict`
+  rc=0（workflows=12 channel=1.95.0 violations=0）· 两门 `--selftest` rc=0 · 两个 workflow YAML 可解析
+
+**跨平台无假红面**（这是扩面能不能进 CI 的前置判据）：这 13 个 crate 的
+tests/benches/bin 目标里**零**平台 cfg（`neotrix-sysctl` 的 2 处
+`cfg(target_os = "macos")` 在 **lib** 目标内，已被原腿覆盖）⇒ macOS 上未编译的
+Linux-only 代码不存在 ⇒ 迁移无差异；且 CI 不带 `--all-features` ⇒ 编译面与本地一致。
+
+**边界（不扩的 2 个）**：`neotrix` 与 `neotrix-neobot` 的腿**保持 `--lib`**，实测依据：
+- neobot 在 `--all-targets` 下 **73 条**存量（完整采集，`build-finished success=true`）
+- core 在该口径下**已见 3 条**（`nt_elf_layout_tests.rs` / `nt_io_provider/gateway/mod.rs`），
+  全量条数未测完（core 的 14k 测试目标编译代价过高，本窗机器负载 11+ 未强行重跑）
+
+⇒ 二者进不了 `-D warnings` 硬腿 ⇒ 债务记账于 §28.7。
+
+### 28.4 提交归属门（治 `--only` 夹带的复发）
+
+治的病：`git commit --only` 取的是**工作树内容**（无视 index）⇒ 共享工作树里会把他窗
+未提交的改动一起提交。本仓实测复发两次（`4959cf453` 夹带别窗 `neobot-cli-e2e` job、
+`3227f2671` 夹带 `Discipline-marker` gate），另有他窗反向夹带本窗 `TODO.yml` 改动。
+
+判据（`plugins/scripts/ops/nt_commit_attribution.py` ＋ 薄壳 `plugins/scripts/check-commit-attribution.sh`）：
+- 核心：**commit 的文件集 ⊆ 本窗声明的路径集**，差集非空即逐个点名
+- 补丁模式：给 `--patch` 时，commit 的 diff 必须含该补丁全部改动行；超出部分逐行点名
+  （默认只报告，`--extra-fatal` 才判红）—— 夹带**允许存在但必须被点名**
+- 退出码：`0` 通过 / `1` 夹带 / `2` **判据没生效**（声明集空、commit 不存在或为合并提交、
+  声明文件读不出）⇒ 不许「没声明就当全声明」的空转绿
+
+可失败性证据（**本窗亲自复跑**，不是转述）：
+- `--selftest` **16 态 rc=0**（活态 6 / 判红 3 / rc=2 死态 7，两态都在输出里）
+- 真仓活态：`1d54d3165` ＋ 正确声明 12 条 ⇒ **rc=0**（undeclared=0）
+- 真仓死态：同一提交只声明 2 条 ⇒ **rc=1**，逐条点名 10 个未声明文件
+- 变异：把 `⊆` 比较改成恒真 ⇒ selftest 死态转红（14 通过 / 2 失败）
+
+接线：`AGENTS.md` 的「提交用 `--only`」条目下加了机械版自查命令与 rc=2 语义
+（该文件本窗开工时干净 ⇒ 无夹带）。登记：gate-registry.tsv 追加一行，**opaque 类**
+——理由是本门需调用时提供声明集，无参数调用按纪律返回 rc=2 ⇒ 元门的 Q2 恒红检测会把它
+误记为恒红 ⇒ 不登记成 injectable。元门口径（干净检出 ＋ 补丁）⇒ rc=0、未登记 0、
+opaque 10、恒红 15（与登记前同数，**名单不含本门**）。
+
+已知边界：**同文件内**他窗 hunk 混进已声明文件时，文件级判据看不见（需 `--patch` 逐行对账）。
+
+### 28.5 neobot 净身 60 条（只碰干净文件）
+
+73 条存量里 **59 条在干净文件**，本窗清掉 59 条 ＋ 另 1 条（`op_ref`，首轮脚本漏改，
+补后复测才归零）＝ **60 条**；余 14 条**全在他窗在途的 `nt_agent.rs`（11）与 `nt_web.rs`（3）**里。
+
+判据（干净检出 ＋ 补丁）：
+- `cargo clippy --no-deps --all-targets -p neotrix-neobot` ⇒ rc=0，**剩余 14 条**且逐条可归到那 2 个文件
+- `cargo test -p neotrix-neobot` ⇒ rc=0，**1328 passed / 0 failed**
+
+四处改法值得记：
+- **`too_many_arguments`**（`pet_plan_move` 12/10 参数）⇒ **标注豁免并写明理由**：该参数表是
+  **刻意与上游契约逐项对齐**的（其 doc 自述 `_h` 仅为占位对齐）⇒ 改成结构体传参会破坏
+  「与上游同签名」这条对齐关系 ⇒ 这是**有理由的豁免**，不是躲 lint。
+- **`items_after_test_module`** ⇒ 只把 `mod tests` 之后的两个小 item（`trait ReplyOf` ＋
+  impl，共 15 行）前移，**不搬整块测试模块**（否则是 1700 行噪音 diff，且共享树里必撞行）。
+- **`while_let_loop` ×2**（`nt_tool_exec` / `nt_workspace`）⇒ 循环头那个 `let ... else`
+  本就是 while-let 的形状 ⇒ 改写等价（`'bfs` 标签的 `break 'bfs` 语义不变）。
+- **`type_complexity`** ⇒ 引入具名别名 `Summarizer` 压低复合度（**不改公开签名**）。
+
+**故意没提交的一处**：`nt_http_engine.rs` 的 `len_zero` 1 行（描述非空断言改 `is_empty`）——
+该文件在本窗改完后落进他窗 **299 行**的出网守卫 WIP（`nt_base_url_guard` /
+`nt_redirect_guard`）⇒ 混提会把他的在途代码卷进本窗提交 ⇒ 只留工作树，等他提交时随之落地
+⇒ **已提交状态里 neobot 的 `--all-targets` 存量是 15 条**（他 14 ＋ 这 1 条），
+neobot 因此**仍不进** `--all-targets` 硬腿。
+
+### 28.6 market 清单漂移：取证明白，但修法在别人手里
+
+`capability-tree-market-manifest-drift`（干净检出 @HEAD 就红的既存失败）已由子代理取证到底：
+
+- **真实状态＝可执行**：`nt_trade_product_spec.rs:902` 有真执行器 `:944` `ensure_product_spec_dispatcher()`
+  → `:948-950` `register_dispatcher`，且 `:19` 的生产入口在调
+- **`config/market-manifest.json` 是运行期真源且正确**（`executability: executable`），
+  `market.rs:146` 的编译期兜底（`DeclaredOnly`）是**陈旧的** ⇒ 错的是 `market.rs`
+- **全部漂移项**（不止一条）：`trade_product_spec`::executability ·
+  `trade_production_logistics`::executability · `trade_production_logistics`::input_schema
+  · 运行期独有 `trade_product_queue` · `trade_product_customers`
+- 唯一不撒谎的修法在 `market.rs`（他窗在飞 ⇒ 不碰），且须**原子落地 4 个文件**：
+  ① `market.rs` 改 2 个能力的 executability ＋ 补 JSON 那份 op schema（`input_schema_json`
+  留 `None` 才与 JSON 的 `null` 一致）② `.neotrix/capability-blocking.json` 删这 2 条
+  （reason 已过时）③ `plugins/scripts/probes/check-executor-registry.sh:23` 改注入目标
+  ④ `plugins/scripts/check-executor-registry.sh` 判据 (b) 扩抽取范围（两个 id 是各层自注册）
+  ⇒ 单改任一个都会把当前绿的门弄红
+
+### 28.7 未做与阻塞（带位点，便于下一窗直接接手）
+
+| 事项 | 阻塞原因 | 位点 / 处方 |
+|---|---|---|
+| capability-tree 余 8 条 clippy | 他窗在途改动占 2 个含 lint 的文件 | `dispatch.rs:104/212/407/537`（4 条）· `fusion.rs:207`（1 条）· `market.rs:226/234/235`（3 条）⇒ 净身后即可 16/16 入腿，且 `check-clippy-coverage` 可从 advisory 改 `--strict` |
+| neobot 余 14 条 `--all-targets` 存量 | 他窗在途 | `nt_agent.rs:2362/4719-4722/5640/5938/7570/7982`（11 条）· `nt_web.rs:145/968`（3 条） |
+| neobot 的 `len_zero` 1 行 | 同上文件有他窗 299 行 WIP ⇒ 未提交 | `nt_http_engine.rs:3418`（工作树里已改好，等他提交时落地） |
+| core 的 `--all-targets` 全量条数 | 14k 测试目标编译代价过高，本窗机器负载 11+ | 已见 3 条（`nt_elf_layout_tests.rs:2113` ×2 · `nt_io_provider/gateway/mod.rs:1984` ×1）⇒ 需专项测量窗口 |
+| market 清单漂移 | 修法在他窗在飞文件 | 见 §28.6 的 4 文件原子处方 |
+| `TODO.yml` 补记本轮新债 | 该文件本窗全程含他窗在途改动（46 增 41 删）⇒ 不混提 | 本节 §28.3/§28.5/§28.7 即待入账条目：`neobot-all-targets-debt`（14 条 + 1 条待落地）· `core-all-targets-debt`（已见 3 条）· `clippy-leg-all-targets`（已落地 13/16）· `capability-tree-clippy-debt`（余 8 条，位点已更新） |
+| 提交归属门登记 | 本窗已补（`828294db6`）⇒ 已解除 | 后续：CI 侧接不了（CI 不知道声明集）⇒ 该门是**本地纪律门**，靠 AGENTS.md 接线 |
+
+### 28.8 收工自查
+
+- 关键动作当轮硬验：本窗 5 笔提交（`1d54d3165` / `c47fd319f` / `d17f6986b` / `9df8854d2` /
+  `828294db6`）逐笔 `git show --name-only` 核对文件清单 ⇒ 每笔都等于本窗声明的文件集
+- 否定断言无截断：余 14 条 neobot 存量逐条归到 2 个文件；core 存量只写「已见 3 条」
+  （**未写总量**）⇒ 不把「测到 3 条」说成「共 3 条」
+- 门记录带核实时间戳：§28.3 的命令与退出码全部为 17:0x–17:3x 在**干净检出**上实跑
+- 门自证态数（本窗亲自复跑）：commit-attribution 16 · clippy-coverage 6 · toolchain-pin 6
+  ⇒ 全 rc=0；元门（干净树）rc=0 且未登记 0、恒红名单不含本门
+- `nt_lock_audit.py` rc=0（改过 `.rs` ⇒ 已重跑，不是沿用旧值）
+- 装饰符号门：本窗新写的注释与文档未引入装饰符号（`AGENTS.md` 那一处初稿写了 `⚠️`，
+  已被本窗自己改掉 ⇒ 说明门在跑、纪律在生效）
+- 重章：本节写完即 `nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0
