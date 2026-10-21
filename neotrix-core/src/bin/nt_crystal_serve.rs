@@ -2622,7 +2622,13 @@ fn block_on_dispatch<T>(
             "已在 async runtime 内，⛔ 不能 block_on；该路径需改走 async 入口".to_owned(),
         );
     }
+    // **定时器与 IO 必须开**：派发器里只要有一个带超时的异步调用
+    // （例如跨进程读产品的 HTTP 端口），没有 timer driver 的 runtime 会
+    // 直接 panic（"A Tokio 1.x context was found, but timers are disabled"）。
+    // ⇒ 这不是那类派发器的缺陷，是这里的 runtime 少开了两样东西。
     tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .enable_io()
         .build()
         .map_err(|e| format!("runtime 初始化失败: {e}"))
         .map(|rt| rt.block_on(fut))

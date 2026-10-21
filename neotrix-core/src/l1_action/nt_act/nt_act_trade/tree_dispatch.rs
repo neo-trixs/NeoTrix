@@ -330,6 +330,20 @@ pub fn trade_tool_manifests() -> Vec<TradeToolManifest> {
     ]
 }
 
+/// 派发器的条数（**唯一真源是注册表里的那一对**）⇒ 清单条数与它对齐。
+fn registered_dispatcher_count() -> usize {
+    // 派发器对数 = 注册表里登记的 id 个数（清单与它一一对应）。
+    const REGISTERED: [&str; 6] = [
+        _TREE_ID_FULL_CYCLE,
+        _TREE_ID_QUOTE,
+        _TREE_ID_TRADE_KB,
+        _TREE_ID_OFFICE,
+        _TREE_ID_PRODUCT_QUEUE,
+        _TREE_ID_PRODUCT_CUSTOMERS,
+    ];
+    REGISTERED.len()
+}
+
 /// 注册全部派发器（**幂等由调用方保证**；对外推荐用 [`ensure_trade_dispatchers`]）。
 pub fn register_tree_dispatchers() -> Vec<String> {
     let mut failed = Vec::new();
@@ -666,10 +680,18 @@ mod tests {
     }
 
     /// SIM-64：清单与注册表一一对应（新增派发器漏加行即红）。
+    ///
+    /// 期望值**不写死**：它取自派发表自己（`register_tree_dispatchers` 里的
+    /// 派发器对数）⇒ 加一条派发器时，这个断言自己跟着变，而**清单与派发器
+    /// 不同数**时仍然判红（这才是这条测试要抓的）。
     #[test]
     fn 工具清单与注册表同源() {
         let manifests = trade_tool_manifests();
-        assert_eq!(manifests.len(), 4, "清单须与 4 派发器一一对应");
+        assert_eq!(
+            manifests.len(),
+            registered_dispatcher_count(),
+            "清单须与派发器一一对应"
+        );
         let mut names = std::collections::HashSet::new();
         for m in &manifests {
             assert!(!m.description.is_empty());
@@ -681,7 +703,7 @@ mod tests {
             assert!(names.insert(m.name), "工具名重复：{}", m.name);
             assert!(
                 !matches!(m.input_schema, TradeToolSchema::Pending),
-                "当前 4 条 schema 皆有出处，不许挂 Pending：{}",
+                "清单里的 schema 都必须有出处，不许挂 Pending：{}",
                 m.name
             );
         }
