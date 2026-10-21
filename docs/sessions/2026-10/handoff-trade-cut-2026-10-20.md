@@ -539,6 +539,18 @@
   - **TODO 退场**：`trade-product-core-port-caller` ⇒ **85 条在账**、`molt` 门绿 ✓。
   - **经验**：再入 KB 3 条（runtime 要开 timer / 真跑一次才算数 / 期望值取自真源）
     ⇒ routes **306**、KB **1269**、0 ghost ✓。
+- [x] **第三十次执行（2026-10-21：**并行**补贸易能力的执行器 —— Track A 已落地）**：
+  - **Track A：产品规格能力从「仅声明」变成真能干活** ✓
+    （memory 层的知识包工厂 + 派发器 + **自己登记自己**；层律禁止 L1 引 L4 ⇒
+    **不能在贸易层登记** ⇒ 登记点在本层、三个入口各自调用 ✓）；
+    真实调用返回**真知识包**（BOM/工艺/包装/认证/HS 码/退税率）✓；
+    运行期清单的可执行数 **2 → 5**（8 条里 5 条）✓ ⇒ 提交 `40675ec70` ✓。
+  - **编译期清单仍落后**（`market.rs` 是他窗 WIP ⇒ 本轮只改运行期 JSON）⇒
+    门现在**两侧都报**（`check-trade-plugin-wiring.sh` 的两条 note ✓）⇒ 缺口不再被藏 ✓
+    ⇒ 提交 `1fe080684` ✓。
+  - **层门绿** ✓（`check-layer-deps.sh --strict` ⇒ 0 违规）⇒ 登记表自注册这条路**合律** ✓。
+  - **Track B（生产物流执行器）**：已并行交给子代理（独立改 `production_logistics.rs`，
+    注册行由本窗统一接 ⇒ **不同文件、不并发改同一处** ✓）⇒ 交付后并入本轮。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；

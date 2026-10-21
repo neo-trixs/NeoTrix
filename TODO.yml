@@ -6,106 +6,81 @@ meta:
   updated_at: '2026-10-21'
   total_items: 80
   conflicts: 0
-? 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条
-  clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types
-  判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。  context
-: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）·
-  crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus
-  语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场
-  5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49， 22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface
-  五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场
-  layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg 复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f
-  的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正 4→3）。现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。
-  icons-spiral-stale-out 同日退场（他窗 5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。本窗（phase3）23:4x 新收 1 条：absorb-loop-failsoft（吸收时实测
-  launchd 常年 exit 1，证据 §9.6 / KB E7）。2026-10-18 实修退场：phase_archive fail-soft（探针前 CRASHED→后 RETURNED (0,0)；生产等价
-  e2e rc=0；loop 入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。2026-10-18 用户裁决：supply-chain-evals-verdict=保留（check-layout
-  登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。2026-10-18 终局：molt-policy-batch2 逐文件评估 followup/ 5
-  件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。2026-10-18 本窗再收 5 条（CI 全量实况首轮定性 + 三类结构缺陷修复轮，证据 handoff §9.12）：
-  cargo-audit-findings-triage（cargo-deny 实测 22 vuln + 9 unmaintained + 5 wildcard；zip 升级被 office_oxide
-  ^8.6 阻塞）· security-wiring-baseline-refresh（基线路径已修 124a8b39f； 289 新增待逐条定性后 --baseline）· ci-fmt-drift（全仓
-  2080 文件无 rustfmt 基线）· test-action-install-url（安装步 404：org 名错 + 仓内无 install.sh）· ci-residual-failures（check(windows)「0
-  errors across 0 files」疑 .sh rustc-wrapper 不兼容 + nt-core-capability-tree 33 test warnings / 12 clippy
-  lints）。2026-10-18 ci-fix 轮实修（证据 §9.12 续）：neotrix-neobot 20 lib + 23 test-cfg lints（含 HEAD 内 4 处重复行、1
-  处 test 属性丢失重建）、nt-computer-cdp 4 lints、a1-recovery.mjs root 补层（''../..''→''../../..''）、nt_handoff_attest.py
-  REPO 补层（3→4 层 dirname）、docs/sessions/README.md 补 trade-p1 行（他窗 5151a2a8b 提交漏刷索引，门实证捕获）。期间门链实况：codemap
-  本地红=scratch 陈旧（重生即绿，4356 文件）；handoff 门红=上述索引缺行（补行即绿）。 新收 1 条：ops-root-drift-census（CI 未触达的同族 root 漂移脚本，≥8
-  处已列名）。2026-10-18 CI 定性战役收尾（证据 §9.12 续）： security-wiring-baseline-refresh 退场（基线重定 2167，--strict 基线=当前=2167
-  / 新增 0 实证）⇒ 收 security-wiring-zero-consumer-triage （242 条 ZERO_CONSUMER 逐条 triage + 2 例实锤安全资产零消费）；同轮收
-  unwrap-97-per-owner-triage（门修复后新可见 97 并入基线 429→526；--strict rc=0 + selftest 3/3）；ci-residual-failures
-  收窄（告警面全清：neotrix 306→0 / neobot 50→0 / capability-tree 19→0 与 silent 15→0 / unwrap strict 绿实证；仅余 windows
-  侧「0 errors across 0 files」疑团）。2026-10-18 census 批一收口：12 活工具根计算修复 + api_contract 死引用/fail-closed（c8d0e0141）+
-  video-decode 门内 3 处 E0425 修复（cfg 门盲区：批量 clippy 重命名残留，C14）+ doc-claims 登记性例外补注册表 ⇒ ops-root-drift-census
-  退场（全量普查完成：13 修 + selfcall/symbols 复核自有 + 死目标族 16 处登记待桌面线；证据 C13/C14 + §9.12）。2026-10-18 终段（第五轮吸收 + run-63/64
-  定性 + C15–C17，证据 §9.14）：ci-residual-failures 换血（windows unix 门 + ubuntu 8 测试清单）+ 新收 ci-clippy-1.99-lint-drift
-  ⇒ total_items 7。 【2026-10-19 追加】C23 批（run-66 全腿定性 + 全量枚举，证据 §9.16）：rust-toolchain.toml=1.94.0 钉版 + 2
-  条残余 scoped allow； rg 双 job 守卫供给 + 元门 portable timeout 三态 + T2 四片聚合（job 末 verdict 唯一出口；nt_ci_wiring (U)
-  扩展 verdict 模式双模式×双态自证） + nextest/llvm-cov 版本钉死 + test-action 换血（契约门 + 探针三态 + 第二 workflow 假自测修复）+ CLI
-  化石族实改写 + breaker/secret/xlsx 三处测试修正 ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类 A 已修 10
-  / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
+2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+    22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
+    · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg
+    复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正
+    4→3）。现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。 icons-spiral-stale-out 同日退场（他窗
+    5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。本窗（phase3）23:4x 新收 1 条：absorb-loop-failsoft（吸收时实测 launchd 常年 exit
+    1，证据 §9.6 / KB E7）。2026-10-18 实修退场：phase_archive fail-soft（探针前 CRASHED→后 RETURNED (0,0)；生产等价 e2e rc=0；loop
+    入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。2026-10-18 用户裁决：supply-chain-evals-verdict=保留（check-layout
+    登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。2026-10-18 终局：molt-policy-batch2 逐文件评估 followup/
+    5 件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。2026-10-18 本窗再收 5 条（CI 全量实况首轮定性 + 三类结构缺陷修复轮，证据 handoff
+    §9.12）： cargo-audit-findings-triage（cargo-deny 实测 22 vuln + 9 unmaintained + 5 wildcard；zip 升级被 office_oxide
+    ^8.6 阻塞）· security-wiring-baseline-refresh（基线路径已修 124a8b39f； 289 新增待逐条定性后 --baseline）· ci-fmt-drift（全仓
+    2080 文件无 rustfmt 基线）· test-action-install-url（安装步 404：org 名错 + 仓内无 install.sh）· ci-residual-failures（check(windows)「0
+    errors across 0 files」疑 .sh rustc-wrapper 不兼容 + nt-core-capability-tree 33 test warnings / 12 clippy
+    lints）。2026-10-18 ci-fix 轮实修（证据 §9.12 续）：neotrix-neobot 20 lib + 23 test-cfg lints（含 HEAD 内 4 处重复行、1
+    处 test 属性丢失重建）、nt-computer-cdp 4 lints、a1-recovery.mjs root 补层（''../..''→''../../..''）、nt_handoff_attest.py
+    REPO 补层（3→4 层 dirname）、docs/sessions/README.md 补 trade-p1 行（他窗 5151a2a8b 提交漏刷索引，门实证捕获）。期间门链实况：codemap
+    本地红=scratch 陈旧（重生即绿，4356 文件）；handoff 门红=上述索引缺行（补行即绿）。 新收 1 条：ops-root-drift-census（CI 未触达的同族 root
+    漂移脚本，≥8 处已列名）。2026-10-18 CI 定性战役收尾（证据 §9.12 续）： security-wiring-baseline-refresh 退场（基线重定 2167，--strict
+    基线=当前=2167 / 新增 0 实证）⇒ 收 security-wiring-zero-consumer-triage （242 条 ZERO_CONSUMER 逐条 triage + 2 例实锤安全资产零消费）；同轮收
+    unwrap-97-per-owner-triage（门修复后新可见 97 并入基线 429→526；--strict rc=0 + selftest 3/3）；ci-residual-failures
+    收窄（告警面全清：neotrix 306→0 / neobot 50→0 / capability-tree 19→0 与 silent 15→0 / unwrap strict 绿实证；仅余 windows
+    侧「0 errors across 0 files」疑团）。2026-10-18 census 批一收口：12 活工具根计算修复 + api_contract 死引用/fail-closed（c8d0e0141）+
+    video-decode 门内 3 处 E0425 修复（cfg 门盲区：批量 clippy 重命名残留，C14）+ doc-claims 登记性例外补注册表 ⇒ ops-root-drift-census
+    退场（全量普查完成：13 修 + selfcall/symbols 复核自有 + 死目标族 16 处登记待桌面线；证据 C13/C14 + §9.12）。2026-10-18 终段（第五轮吸收 +
+    run-63/64 定性 + C15–C17，证据 §9.14）：ci-residual-failures 换血（windows unix 门 + ubuntu 8 测试清单）+ 新收 ci-clippy-1.99-lint-drift
+    ⇒ total_items 7。 【2026-10-19 追加】C23 批（run-66 全腿定性 + 全量枚举，证据 §9.16）：rust-toolchain.toml=1.94.0 钉版 +
+    2 条残余 scoped allow； rg 双 job 守卫供给 + 元门 portable timeout 三态 + T2 四片聚合（job 末 verdict 唯一出口；nt_ci_wiring
+    (U) 扩展 verdict 模式双模式×双态自证） + nextest/llvm-cov 版本钉死 + test-action 换血（契约门 + 探针三态 + 第二 workflow 假自测修复）+
+    CLI 化石族实改写 + breaker/secret/xlsx 三处测试修正 ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类
+    A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
 
-  【2026-10-21 T0-3 裁决落地批】用户选 (c)：保留 content_omitted 字段 + 两处 Rust doc 改事实陈述 + 补 UI 作新功能另立条目。⇒ `judge-content-omitted-zero-consumer`
-  **退场**（(c) 已落地：假承诺已删、「已接线」改「只写不读」、三处字段/段头标注「预留待 UI 接入」；验证 cargo check rc=0 + 1262 tests passed + lock
-  audit 0）；补 UI 拆为新条目 `neobot-changes-panel-ui`（含 5 条完成定义）。T0-4（层词汇融合）已按「一套规范 + 显式轴分离 + 一道门」裁决记入，仍待实施。
-  【2026-10-21 隔离验证批】本窗收尾实测踩中「脏树结论不可信」三次（变异探针被脏树编译错误伪装 / 门的红绿分不清责任 / 手工搭干净树 3 次）⇒ 登记 2 条：verify-isolated-clean-tree（隔离验证器：干净树
-  + 只放我声明的路径，产出机器可读裁决）· commit-attribution-gate（提交归属门：机械判定 commit 文件集 ⊆ 声明路径集，治 --only 夹带复发 —— 活样本：他窗
-  776d8d496 把本窗 TODO.yml 改动卷进它自己的 commit）。两条同族于 judge-* 的「保证无机制 ⇒ 靠纪律 ⇒ 复发」。 【2026-10-20 修裁判复核批】按 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07
-  §2 复核 4 条 P0（变异探针 + 实测，非读代码推断）：T0-1 DeadCodeFitness **已修**（82fc2c11d 裁定 1A：`.passed` 被断言 + 专测 `arch_fitness_dead_code_result_is_consumed`；本窗变异探针注入合成违规
-  ⇒ 该测试真转红）；T0-2 ArchLayer **已修**（d539e8d3e 裁定 ②B 层词汇归一 + 235cacce8 裁定 5C 报告层不报绿灯谎 + 递归进层目录 + `REAL_DIRS`
-  真实目录名 + 回归护栏）⇒ **两条退场**（35→33，证据在路线文档 §2 裁决表 + 上述 commit）。T0-3 content_omitted **仍开但前提已变**：原证据链的 UI
-  树（apps/neobot-desktop/neobot-ui）已于 2026-10-18 整体删除 ⇒ 现状是「写端在、UI 端整棵树没了」；2026-10-07 交接件声称的「渲染+i18n+轨迹门（已变异验证）」**不在树里**
-  ⇒ 该声称不可采信；假承诺仍在 nt_store_changes.rs:8。T0-4 三套层词汇 **仍开**（词表 A 已与目录名归一，但旧名仍在注释/历史路径；`l0-l6` 前缀面实测 2480
-  个 .rs，比路线文档记的 1071 大）。 【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 /
-  Ghidra 适配 / llms 决策（证据 ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
+    【2026-10-21 T0-3 裁决落地批】用户选 (c)：保留 content_omitted 字段 + 两处 Rust doc 改事实陈述 + 补 UI 作新功能另立条目。⇒ `judge-content-omitted-zero-consumer` **退场**（(c) 已落地：假承诺已删、「已接线」改「只写不读」、三处字段/段头标注「预留待 UI 接入」；验证 cargo check rc=0 + 1262 tests passed + lock audit 0）；补 UI 拆为新条目 `neobot-changes-panel-ui`（含 5 条完成定义）。T0-4（层词汇融合）已按「一套规范 + 显式轴分离 + 一道门」裁决记入，仍待实施。
+    【2026-10-21 隔离验证批】本窗收尾实测踩中「脏树结论不可信」三次（变异探针被脏树编译错误伪装 / 门的红绿分不清责任 / 手工搭干净树 3 次）⇒ 登记 2 条：verify-isolated-clean-tree（隔离验证器：干净树 + 只放我声明的路径，产出机器可读裁决）· commit-attribution-gate（提交归属门：机械判定 commit 文件集 ⊆ 声明路径集，治 --only 夹带复发 —— 活样本：他窗 776d8d496 把本窗 TODO.yml 改动卷进它自己的 commit）。两条同族于 judge-* 的「保证无机制 ⇒ 靠纪律 ⇒ 复发」。
+    【2026-10-20 修裁判复核批】按 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 复核 4 条 P0（变异探针 + 实测，非读代码推断）：T0-1 DeadCodeFitness **已修**（82fc2c11d 裁定 1A：`.passed` 被断言 + 专测 `arch_fitness_dead_code_result_is_consumed`；本窗变异探针注入合成违规 ⇒ 该测试真转红）；T0-2 ArchLayer **已修**（d539e8d3e 裁定 ②B 层词汇归一 + 235cacce8 裁定 5C 报告层不报绿灯谎 + 递归进层目录 + `REAL_DIRS` 真实目录名 + 回归护栏）⇒ **两条退场**（35→33，证据在路线文档 §2 裁决表 + 上述 commit）。T0-3 content_omitted **仍开但前提已变**：原证据链的 UI 树（apps/neobot-desktop/neobot-ui）已于 2026-10-18 整体删除 ⇒ 现状是「写端在、UI 端整棵树没了」；2026-10-07 交接件声称的「渲染+i18n+轨迹门（已变异验证）」**不在树里** ⇒ 该声称不可采信；假承诺仍在 nt_store_changes.rs:8。T0-4 三套层词汇 **仍开**（词表 A 已与目录名归一，但旧名仍在注释/历史路径；`l0-l6` 前缀面实测 2480 个 .rs，比路线文档记的 1071 大）。
+    【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 / Ghidra 适配 / llms 决策（证据
+    ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
 
-  【2026-10-19 执行批（本窗）】T1（567dab744，5 单测绿）与 T7（464da8c69，--strict=0）实修退场；T2 侦察完成（a0bea1e2f，退役/接线待维护者裁决）；
-  T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。【2026-10-19 吸收批 USER-BATCH-10（本窗）】andee 图标深吸收提交 6a21fdcce
-  + 7 仓熔炼裁决（记录 ABSORPTION-USER-BATCH-10-2026-10-19.md；3 仓检出前批痕迹：semantica 前批已深吸收 PROV-O / juliobsz=MISC8
-  前批 awwwards / ruflo 前批 mapper 收编；KB 四元组闭环 batch_1792382491_d7a69949653606b4）；他窗 run-67 4 条同文件已入库（80cf03b8a）⇒
-  total_items 21。【2026-10-19 T5 落地（本窗）】experience session 作用域查询隔离（query --session-id，81c657737；bin 23✓；源
-  BATCH-9 §2.1）⇒ total_items 20。【2026-10-19 T2 余项落地（本窗）】extract_symbols 正则升级（限定符组合/泛型 impl/macro_rules/def
-  + 块注释嵌套剥离 + 名字净化；真/假阳性双夹具 9✓；无新增依赖，cdc3ad895）+ 同批修 consciousness_bridge 单例测试串行锁（全量 lib 14207✓，5fb8d8242）⇒
-  total_items 19。 【2026-10-19 §9.20 窗】cli-errors-hang 退场（E0 修复 8bd263329：首启向导非 tty 死循环；§9.18-G 递延义务清偿）⇒
-  total_items 21。 【2026-10-19 arch 门批（本窗）】architecture_constraints 7 红面收敛（f95c73ad6：依赖扫描对齐已裁决豁免 + 命名规则现代化
-  + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass （windows 名下全 PASS 系 find 空列表真空通过，结构上不可能判红）⇒
-  total_items 22。 【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费 5bb6c72ad）· independent-read-protocol
-  退场（模板 §8.5 + octomind 首测）⇒ total_items 20。 【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14
-  用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19 本窗（arch/fmt/egress
-  批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg fail-loud/守卫自证
-  12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk 存量豁免、只拦新增；selftest
-  5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11 tests 运行时复证，旧
-  filter 0 tests 实证）⇒ total_items 20。
+    【2026-10-19 执行批（本窗）】T1（567dab744，5 单测绿）与 T7（464da8c69，--strict=0）实修退场；T2 侦察完成（a0bea1e2f，退役/接线待维护者裁决）；
+    T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。【2026-10-19 吸收批 USER-BATCH-10（本窗）】andee 图标深吸收提交
+    6a21fdcce + 7 仓熔炼裁决（记录 ABSORPTION-USER-BATCH-10-2026-10-19.md；3 仓检出前批痕迹：semantica 前批已深吸收 PROV-O /
+    juliobsz=MISC8 前批 awwwards / ruflo 前批 mapper 收编；KB 四元组闭环 batch_1792382491_d7a69949653606b4）；他窗 run-67
+    4 条同文件已入库（80cf03b8a）⇒ total_items 21。【2026-10-19 T5 落地（本窗）】experience session 作用域查询隔离（query --session-id，81c657737；bin
+    23✓；源 BATCH-9 §2.1）⇒ total_items 20。【2026-10-19 T2 余项落地（本窗）】extract_symbols 正则升级（限定符组合/泛型 impl/macro_rules/def
+    + 块注释嵌套剥离 + 名字净化；真/假阳性双夹具 9✓；无新增依赖，cdc3ad895）+ 同批修 consciousness_bridge 单例测试串行锁（全量 lib 14207✓，5fb8d8242）⇒
+    total_items 19。 【2026-10-19 §9.20 窗】cli-errors-hang 退场（E0 修复 8bd263329：首启向导非 tty 死循环；§9.18-G 递延义务清偿）⇒
+    total_items 21。 【2026-10-19 arch 门批（本窗）】architecture_constraints 7 红面收敛（f95c73ad6：依赖扫描对齐已裁决豁免 + 命名规则现代化
+    + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass （windows 名下全 PASS 系 find
+    空列表真空通过，结构上不可能判红）⇒ total_items 22。 【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费
+    5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。 【2026-10-19 本窗续】skill-tests-coverage
+    退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19
+    本窗（arch/fmt/egress 批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg
+    fail-loud/守卫自证 12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk
+    存量豁免、只拦新增；selftest 5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11
+    tests 运行时复证，旧 filter 0 tests 实证）⇒ total_items 20。
 
-  【2026-10-19 裁决批（browser 窗）】qtest-prefix-drift 退场（2c24a093f：①前缀修正至回流后布局 + 真仓路径用例×2；本窗 22:10 全 lib 14315✓
-  复核含 6 qtest 用例全绿——他窗修复 + 本窗独立复跑双证）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决并落 ci.yml：check-fmt-baseline.sh
-  --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。 【2026-10-19 夜（mcp-gate/absorb-cleanup
-  窗）】mcp-tool-schema-drift-gate 退场（60b1c031c：快照入仓 + 门壳 + 元门登记 + CI test job 双步 + e2e 快照比对）、新收 performance-bench-name-drift（performance.yml
-  六名无目标，实证触发即恒红）、motion-taste-merge 退场（BATCH-10 §2.2 已折叠 15→9 全量映射表：9 强化/2 对照/4 拒绝；Step 4 数值表 bfbe6c6e4）、decision-provenance-map
-  退场（BATCH-10 §2.5 字段级对照 7 行；PRECEDENT_FOR/find_similar_decisions 当前拒绝 + 重评触发 T1–T3 可机检）⇒ total_items
-  16。 【2026-10-19 深夜（benchfix 窗）】ci-residual-failures 退场：覆盖度 8 条已由 0e6e489ec 确定化（cache tie-break / cleaning
-  fixture / streaming 显式 sh / model_cli 大输出 / re_probe 两测试 / docker 回退 / lan_router ip 地址；逐点复核）、windows
-  疑团已由 b6c76efa1 定位（PyYAML pwsh scriptblock）、windows 编译错 10/11 已修（a11ff7a1d），余 proxy_control+bins 已在 windows-leg-compile-2of2
-  ⇒ total_items 15。 【2026-10-19 批 XII 收口（browser 窗）】pdf-font-finder-linux-scan-gap 退场（46b999e36：候选补 4
-  条 Noto CJK 发行版路径 + scan_font_files 递归深扫 MAX_DEPTH=6、TTC 多 face/扩展名过滤语义不变；变异 RED「深扫 fixture 用例 FAILED（实际得到
-  []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。 【2026-10-19/20 收尾窗（benchfix 二轮）】unwrap-97-per-owner-triage
-  退场：Top-42 修毕（TradeStore 33→fn conn() 单一路径（含 3 处既有 map_err 归一）· api.rs 8→match+SERVICE_UNAVAILABLE ·
-  neobot screen counter 1→into_inner；基线 528→486；check+test 双绿 14321✓ + neobot 1180✓；--selftest 3/3）+ 余
-  57 分族保留（内部短锁/CLI/设计豁免，见基线头注与交接 §9）⇒ total_items 13。 【2026-10-20 本窗登记】按 ADJUDICATION-2026-10-20 建议 4：把路线文档
-  ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 的 4 条「修裁判」P0 显式登记入账（judge-deadcode-fitness-structural-vacuous
-  · judge-archlayer-always-pass · judge-content-omitted-zero-consumer · judge-three-layer-vocabulary-conflict），
-  14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的 TODO.yml WIP**（+12 条 headroom/trade/github
-  票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21
-  贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller
-  仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2
-  条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；同日再收
-  2 条（shared-tree-cargo-fmt-hygiene 整包格式化污染共享树 · trade-lc-guarded-steps-need-a-note 信用证带守卫的迁移）⇒ 75→77；同日退场
-  1 条（trade-product-core-port-caller：**跨进程真证已拿到** —— 核心 CLI 入口 capability-call 真实拉到产品的合同队列）⇒ 77→76；total_items
-  同步（头数字不许撒谎）。【2026-10-21 neobot 真窗窗】本窗把「后续待办」落进本真源：① 退场 `neobot-mcp-e2e-verify`（真 MCP 门 `nt_neobot_mcp_e2e.py`
-  本轮实测 rc=0：真 server 收到 tools/call、文本真回模型 ⇒ 完成退场，证据在提交 2ade595ad）；② 更新 `neobot-desktop-realwindow-e2e`（已真跑
-  ⇒ 覆盖 9 环 / 49 PASS 0 FAIL / 证据 rp-fix7-1792559348 ⇒ 收窄为**仍缺 4 项**：重生成 · 编辑用户消息 · 分页 · 压缩摘要可见）；③ 新登记
-  8 条（路线 1.3–1.5 与 2.1–2.5）：neobot-mcp-image-multimodal · neobot-desktop-export-restore-ui · neobot-approval-two-surfaces
-  · neobot-ipc-output-contract · neobot-cli-e2e-in-ci · neobot-realwindow-nightly-window · nt-marker-restore-in-gate
-  · neobot-mcp-tool-level-toggle；④ 路线阶段 3/4（会话生命周期闭环 / 成本面 / 子代理 / 分发更新 / 进化机制）**未登记**：≥2 周量级且「需要时再做」⇒
-  留在路线文档（NEOBOT-EVOLUTION-ROADMAP-2026-10-21.md）不占本真源。⇒ 79 → 86（-1 退场 +8 新增）。'
+    【2026-10-19 裁决批（browser 窗）】qtest-prefix-drift 退场（2c24a093f：①前缀修正至回流后布局 + 真仓路径用例×2；本窗 22:10 全 lib 14315✓
+    复核含 6 qtest 用例全绿——他窗修复 + 本窗独立复跑双证）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决并落 ci.yml：check-fmt-baseline.sh
+    --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。 【2026-10-19 夜（mcp-gate/absorb-cleanup
+    窗）】mcp-tool-schema-drift-gate 退场（60b1c031c：快照入仓 + 门壳 + 元门登记 + CI test job 双步 + e2e 快照比对）、新收 performance-bench-name-drift（performance.yml
+    六名无目标，实证触发即恒红）、motion-taste-merge 退场（BATCH-10 §2.2 已折叠 15→9 全量映射表：9 强化/2 对照/4 拒绝；Step 4 数值表 bfbe6c6e4）、decision-provenance-map
+    退场（BATCH-10 §2.5 字段级对照 7 行；PRECEDENT_FOR/find_similar_decisions 当前拒绝 + 重评触发 T1–T3 可机检）⇒ total_items
+    16。 【2026-10-19 深夜（benchfix 窗）】ci-residual-failures 退场：覆盖度 8 条已由 0e6e489ec 确定化（cache tie-break / cleaning
+    fixture / streaming 显式 sh / model_cli 大输出 / re_probe 两测试 / docker 回退 / lan_router ip 地址；逐点复核）、windows
+    疑团已由 b6c76efa1 定位（PyYAML pwsh scriptblock）、windows 编译错 10/11 已修（a11ff7a1d），余 proxy_control+bins 已在
+    windows-leg-compile-2of2 ⇒ total_items 15。 【2026-10-19 批 XII 收口（browser 窗）】pdf-font-finder-linux-scan-gap
+    退场（46b999e36：候选补 4 条 Noto CJK 发行版路径 + scan_font_files 递归深扫 MAX_DEPTH=6、TTC 多 face/扩展名过滤语义不变；变异 RED「深扫
+    fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。 【2026-10-19/20
+    收尾窗（benchfix 二轮）】unwrap-97-per-owner-triage 退场：Top-42 修毕（TradeStore 33→fn conn() 单一路径（含 3 处既有 map_err
+    归一）· api.rs 8→match+SERVICE_UNAVAILABLE · neobot screen counter 1→into_inner；基线 528→486；check+test
+    双绿 14321✓ + neobot 1180✓；--selftest 3/3）+ 余 57 分族保留（内部短锁/CLI/设计豁免，见基线头注与交接 §9）⇒ total_items 13。 【2026-10-20
+    本窗登记】按 ADJUDICATION-2026-10-20 建议 4：把路线文档 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 的 4 条「修裁判」P0
+    显式登记入账（judge-deadcode-fitness-structural-vacuous · judge-archlayer-always-pass · judge-content-omitted-zero-consumer
+    · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的
+    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；同日再收 2 条（shared-tree-cargo-fmt-hygiene 整包格式化污染共享树 · trade-lc-guarded-steps-need-a-note 信用证带守卫的迁移）⇒ 75→77；同日退场 1 条（trade-product-core-port-caller：**跨进程真证已拿到** —— 核心 CLI 入口 capability-call 真实拉到产品的合同队列）⇒ 77→76；total_items 同步（头数字不许撒谎）。【2026-10-21 neobot 真窗窗】本窗把「后续待办」落进本真源：① 退场 `neobot-mcp-e2e-verify`（真 MCP 门 `nt_neobot_mcp_e2e.py` 本轮实测 rc=0：真 server 收到 tools/call、文本真回模型 ⇒ 完成退场，证据在提交 2ade595ad）；② 更新 `neobot-desktop-realwindow-e2e`（已真跑 ⇒ 覆盖 9 环 / 49 PASS 0 FAIL / 证据 rp-fix7-1792559348 ⇒ 收窄为**仍缺 4 项**：重生成 · 编辑用户消息 · 分页 · 压缩摘要可见）；③ 新登记 8 条（路线 1.3–1.5 与 2.1–2.5）：neobot-mcp-image-multimodal · neobot-desktop-export-restore-ui · neobot-approval-two-surfaces · neobot-ipc-output-contract · neobot-cli-e2e-in-ci · neobot-realwindow-nightly-window · nt-marker-restore-in-gate · neobot-mcp-tool-level-toggle；④ 路线阶段 3/4（会话生命周期闭环 / 成本面 / 子代理 / 分发更新 / 进化机制）**未登记**：≥2 周量级且「需要时再做」⇒ 留在路线文档（NEOBOT-EVOLUTION-ROADMAP-2026-10-21.md）不占本真源。⇒ 79 → 86（-1 退场 +8 新增）。'
 items:
 - id: neobot-changes-panel-ui
   title: neobot 桌面端「本轮文件」页 —— 列出本轮文件改动并渲染 diff（content_omitted 的第一个真实读点）
@@ -113,46 +88,21 @@ items:
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 从 `judge-content-omitted-zero-consumer` 拆出（**新功能**，非「修裁判」）。**具体功能** ＝ 桌面端**侧边栏「本轮文件」页**（不是右栏
-    —— `PanelKind` 只有 `Clarification`/`Comparison`，那是「问用户」面板不是数据展示面），三点：① **文件列表**：按最近任务分组，显示 path / 读-写-改计数
-    / 最近改动时间（后端 `tally_recent_task_paths` 已就绪）；② **单条详情**：点开 → `get_change(id)`（**渲染 diff 的唯一入口**，返回 `FileChangeView`
-    = change + before/after）→ 渲染 diff；③ **省略态的诚实呈现**（`content_omitted=true` 的**唯一**用途）：**不渲染空 diff**（那会假装「没变化」＝说谎），改为显示「内容已略去（超过
-    N 字符上限），请打开文件对比」＋「打开文件」动作。**后端已全齐**（4 个入口实测）：`list_changes` / `get_change` / `tally_task_paths` /
-    `tally_recent_task_paths` ⇒ 缺的只有 UI 消费。**完成定义** —— ① 侧边栏有「本轮文件」页且能列出 ≥1 个文件改动（真机/探针实测，非单测）② 点开一条能渲染
-    before/after diff（**非空**）③ `content_omitted=true` 的那条**渲染的是提示文案而非空 diff**（变异探针：把该分支改成渲染空 diff ⇒ 轨迹门变红）④
-    `content_omitted` 从「只写不读」变为**有真实读点**（即 `rg content_omitted` 能命中一处按它分支的代码）⑤ 一道轨迹门断言「省略态必须显示提示、不得渲染空
-    diff」。 **为何拆出**：补 UI 是**新功能**（工作量在一个数量级），塞进「修裁判」条目会让那条目的**完成定义**失真。
+  evidence: "2026-10-21 从 `judge-content-omitted-zero-consumer` 拆出（**新功能**，非「修裁判」）。**具体功能** ＝ 桌面端**侧边栏「本轮文件」页**（不是右栏 —— `PanelKind` 只有 `Clarification`/`Comparison`，那是「问用户」面板不是数据展示面），三点：① **文件列表**：按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间（后端 `tally_recent_task_paths` 已就绪）；② **单条详情**：点开 → `get_change(id)`（**渲染 diff 的唯一入口**，返回 `FileChangeView` = change + before/after）→ 渲染 diff；③ **省略态的诚实呈现**（`content_omitted=true` 的**唯一**用途）：**不渲染空 diff**（那会假装「没变化」＝说谎），改为显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**后端已全齐**（4 个入口实测）：`list_changes` / `get_change` / `tally_task_paths` / `tally_recent_task_paths` ⇒ 缺的只有 UI 消费。**完成定义** —— ① 侧边栏有「本轮文件」页且能列出 ≥1 个文件改动（真机/探针实测，非单测）② 点开一条能渲染 before/after diff（**非空**）③ `content_omitted=true` 的那条**渲染的是提示文案而非空 diff**（变异探针：把该分支改成渲染空 diff ⇒ 轨迹门变红）④ `content_omitted` 从「只写不读」变为**有真实读点**（即 `rg content_omitted` 能命中一处按它分支的代码）⑤ 一道轨迹门断言「省略态必须显示提示、不得渲染空 diff」。 **为何拆出**：补 UI 是**新功能**（工作量在一个数量级），塞进「修裁判」条目会让那条目的**完成定义**失真。"
 - id: verify-isolated-clean-tree
   title: 隔离验证器 —— 在「干净树 + 只放我声明的路径」里跑门，产出机器可读裁决（治「脏树结论不可信」）
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-20/21 本窗**实测踩中 3 次**（同一根因的三个面）：① **变异探针被脏树编译错误伪装** —— T0-1 探针第一次跑出的是「nt_trade_idempotency.rs
-    编译失败」而非「断言转红」（该文件是他窗在途 WIP）⇒ 差点误判「T0-1 未修」；改在 git worktree add --detach 的干净树里跑才拿到真结论（探针真的转红）。② **门的红绿在脏树里分不清责任**
-    —— 本窗的门红是因为他窗新提交带的装饰符号，不是本窗的债。③ **本窗手工搭了 3 次干净树**（nt_mine_only / nt_final_verify / nt_t01_probe）来隔离验证
-    ⇒ 这是**重复的手工步骤**，值得工具化。**仓内现状**：无此工具 —— rg 'worktree add --detach' plugins/scripts/ .githooks/ 只命中
-    4 个门/基线文件，都不是「隔离验证器」；nt_worktree_gate.sh 只做清理/体积，不建验证树。**修法方向** —— 新增 plugins/scripts/ops/nt_verify_isolated.py（Python
-    stdlib，nt_ 前缀 + --selftest + 退出码 0/1/2，ADR-RUST-PYTHON-SEAM §3）：--paths 我声明的路径 --gates 门列表 ⇒ ① git
-    worktree add --detach 到临时树 ② 只把我的路径拷进去 ③ 逐门跑并收集退出码 ④ 拆树 ⑤ 出**机器可读**裁决（JSON：每道门 PASS/FAIL + 失败输出）⇒
-    可直接贴进交接件。**完成定义** —— --selftest 绿（死/活两态）；用它复跑本窗 6 道门（nt-no-star-noise / nt_molt / check-todo-molt
-    / check-claims-numbers / check-layout / check-doc-drift）⇒ 结论与手工干净树**一致**；**至少一个他窗**在交接件里引用过它。**判据（为什么它比「靠纪律」好）**
-    —— 本仓对「主工作树不是可信地面真相」只有**约定**（AGENTS.md 承接前必读），**无机制**；本窗三次实测证明约定会被脏树击穿 ⇒ 缺的是**机制**不是纪律。 勿删理由：它是本窗踩坑的直接产物，删掉就丢了「为什么需要隔离验证」的证据。
+  evidence: "2026-10-20/21 本窗**实测踩中 3 次**（同一根因的三个面）：① **变异探针被脏树编译错误伪装** —— T0-1 探针第一次跑出的是「nt_trade_idempotency.rs 编译失败」而非「断言转红」（该文件是他窗在途 WIP）⇒ 差点误判「T0-1 未修」；改在 git worktree add --detach 的干净树里跑才拿到真结论（探针真的转红）。② **门的红绿在脏树里分不清责任** —— 本窗的门红是因为他窗新提交带的装饰符号，不是本窗的债。③ **本窗手工搭了 3 次干净树**（nt_mine_only / nt_final_verify / nt_t01_probe）来隔离验证 ⇒ 这是**重复的手工步骤**，值得工具化。**仓内现状**：无此工具 —— rg 'worktree add --detach' plugins/scripts/ .githooks/ 只命中 4 个门/基线文件，都不是「隔离验证器」；nt_worktree_gate.sh 只做清理/体积，不建验证树。**修法方向** —— 新增 plugins/scripts/ops/nt_verify_isolated.py（Python stdlib，nt_ 前缀 + --selftest + 退出码 0/1/2，ADR-RUST-PYTHON-SEAM §3）：--paths 我声明的路径 --gates 门列表 ⇒ ① git worktree add --detach 到临时树 ② 只把我的路径拷进去 ③ 逐门跑并收集退出码 ④ 拆树 ⑤ 出**机器可读**裁决（JSON：每道门 PASS/FAIL + 失败输出）⇒ 可直接贴进交接件。**完成定义** —— --selftest 绿（死/活两态）；用它复跑本窗 6 道门（nt-no-star-noise / nt_molt / check-todo-molt / check-claims-numbers / check-layout / check-doc-drift）⇒ 结论与手工干净树**一致**；**至少一个他窗**在交接件里引用过它。**判据（为什么它比「靠纪律」好）** —— 本仓对「主工作树不是可信地面真相」只有**约定**（AGENTS.md 承接前必读），**无机制**；本窗三次实测证明约定会被脏树击穿 ⇒ 缺的是**机制**不是纪律。 勿删理由：它是本窗踩坑的直接产物，删掉就丢了「为什么需要隔离验证」的证据。"
 - id: commit-attribution-gate
   title: 提交归属门 —— 机械判定「本次 commit 的文件集合 ⊆ 本窗声明的路径集」（治 --only 夹带的复发）
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测**复发一次**（活样本）：他窗 776d8d496（提交信息为「记录幂等原子占位修复 ＋ bench 第 8 次取得 rc=101 ＋ 登记 bin 缺陷」）用
-    git commit --only 提交时，把**本窗** TODO.yml 的 2 条「修裁判」退场 + meta 上下文更新**一起卷进了它自己的 commit**（--only 取的是**工作树内容**
-    ⇒ 无视 index ⇒ 同文件带他人 WIP 必夹带；AGENTS.md 2026-10-12 已记此坑，实测仍在复发）。该窗**主动书面说明**了（其 commit message 的「归属说明」段）⇒
-    接受不回退，但**机制仍缺**。**仓内现状**：无任何门机械判定「这次 commit 里的文件是否都在我声明的路径集内」—— rg 'declared|声明的路径' plugins/scripts/check-*.sh
-    只命中 DELETION-INTENT 类声明（check-push-deletions.sh），**不是路径归属**；AGENTS.md 只要求人工 git log -S 自查。**修法方向**
-    —— 提交前检查：本次 commit 的实际文件集 ⊆ 本窗声明清单（清单可由交接件的改动清单导出）⇒ 不符即红并**指名**多出的文件。**完成定义** —— 能对活样本 776d8d496 判红（指名
-    TODO.yml）；**不误伤**纯本窗提交（本窗 4 笔 86d179a31 / 85263c5cf / e95d204bf / 96d6723f5 走该检查应全绿）；--selftest 绿（死/活两态）。**判据**
-    —— 本仓已有 check-commit-deletions.sh（删除意图声明）+ prepare-commit-msg hook ⇒ **同类机制已存在**，缺的只是「路径归属」这一维 ⇒ 增量小、与既有纪律同形。
-    勿删理由：它是「共享工作树夹带」这个复发型事故的**机制化收口**，与 judge-* 四条同族。
+  evidence: "2026-10-21 实测**复发一次**（活样本）：他窗 776d8d496（提交信息为「记录幂等原子占位修复 ＋ bench 第 8 次取得 rc=101 ＋ 登记 bin 缺陷」）用 git commit --only 提交时，把**本窗** TODO.yml 的 2 条「修裁判」退场 + meta 上下文更新**一起卷进了它自己的 commit**（--only 取的是**工作树内容** ⇒ 无视 index ⇒ 同文件带他人 WIP 必夹带；AGENTS.md 2026-10-12 已记此坑，实测仍在复发）。该窗**主动书面说明**了（其 commit message 的「归属说明」段）⇒ 接受不回退，但**机制仍缺**。**仓内现状**：无任何门机械判定「这次 commit 里的文件是否都在我声明的路径集内」—— rg 'declared|声明的路径' plugins/scripts/check-*.sh 只命中 DELETION-INTENT 类声明（check-push-deletions.sh），**不是路径归属**；AGENTS.md 只要求人工 git log -S 自查。**修法方向** —— 提交前检查：本次 commit 的实际文件集 ⊆ 本窗声明清单（清单可由交接件的改动清单导出）⇒ 不符即红并**指名**多出的文件。**完成定义** —— 能对活样本 776d8d496 判红（指名 TODO.yml）；**不误伤**纯本窗提交（本窗 4 笔 86d179a31 / 85263c5cf / e95d204bf / 96d6723f5 走该检查应全绿）；--selftest 绿（死/活两态）。**判据** —— 本仓已有 check-commit-deletions.sh（删除意图声明）+ prepare-commit-msg hook ⇒ **同类机制已存在**，缺的只是「路径归属」这一维 ⇒ 增量小、与既有纪律同形。 勿删理由：它是「共享工作树夹带」这个复发型事故的**机制化收口**，与 judge-* 四条同族。"
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
   status: pending
@@ -519,38 +469,27 @@ items:
     他窗文件（AGENTS.md 同文件不两窗并行改 + `--only` 无法排除同文件他人 hunk）。验收——① 属主窗口自行 `git commit --only <其文件>` 或整批提交；②
     提交后 `git log -S` 自查归属；③ `sh plugins/scripts/ops/nt_worktree_gate.sh check` 的「未提交改动不在任何提交里」清单归零；④ 本窗追加的
     TODO 条目 若被回滚，按 `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` §5 重建。
+
 - id: judge-three-layer-vocabulary-conflict
   title: 「修裁判」P0-4 —— 三套层词汇融合为一套（裁决：不做拍平，做「一套规范 + 显式轴分离 + 一道门」）
   status: pending
   priority: medium
   created: '2026-10-20'
   updated: '2026-10-21'
-  evidence: 2026-10-21 裁决（用户定调「融合为一套」）＋ 代码面复核。**关键发现：三个词表里只有两个是活的，且它们是正交的两条轴** —— A = 代码物理层（l0_substrate..l6_meta，7
-    个，＝目录名＋跨层依赖 DAG，唯一真源 ArchLayer::REAL_DIRS，d539e8d3e 已归一）；B = 能力抽象层（NodeLayer 12 变体，＝能力树 Z 轴「抽象度/升迁链」）；C
-    = legacy（l0_core/l1_body/.. 10 个）**已死**（全仓无任何目录匹配 ⇒ 只剩注释与历史路径残留）。**A 与 B 正交的实证**：能力树**完全不记录**代码层（rg
-    'layer_map|l0_substrate' crates/nt-core-capability-tree/ 只命中一处同名 trait 注释）；且能力树**已有三轴模型**（Domain=X
-    领域 / ConstellationLevel=Y 成熟度 C0-C6 / NodeLayer=Z 抽象层，另加 CapabilityKind 能力类型）⇒ 所谓「L4Cognition 与 l4_emotion
-    的撞车」是**跨轴同名**，不是语义冲突。⇒ **「融合为一套」的最优解不是拍平成一张表**（拍平 = 12×7=84 个空格，并把「L4Cognition 等于 l4_emotion」这类伪等价永久化），而是**一套命名规范
-    + 显式轴分离 + 一道机械门**。**四步**：(1) A **不动**（改名要动 2480 个 .rs 的目录名）；它是「代码层轴」，真源已归一。(2) B **去掉 lN 前缀**（L0Primitive→Primitive
-    .. L8Autonomic→Autonomic），保留枚举声明序（Ord 派生＝升迁链次序，靠它）；⇒ 影响面 **18 个 .rs 引用 NodeLayer ＋ 326 个数据节点**（.neotrix/capability_registry.json
-    是 checked-in 源，722KB，layer 存字面量）⇒ 需**数据迁移 + 旧值兼容读**。(3) C **归档**到 _superseded，代码里只留一行「旧词汇已废，见 X」。(4)
-    **加机械门**：禁止 lN 形式层名出现在非目录名位置 ⇒ 新层名必须来自两个唯一定义处之一。**顺带勘误路线文档两条已过时的断言**（4e1aae769 已修，路线文档未跟上）：as_str()
-    **不再塌缩**（现 l2orchestrator 与 l2world 区分）；parse_layer **未知值拒绝**（不再静默沉底 L0Primitive）。**残留**：bare l2 映射
-    L2Orchestrator、bare l4 映射 L4Application 的歧义仍在。 **完成定义** —— ① 全仓 rg 只剩两个唯一定义处（REAL_DIRS / NodeLayer）无第三份字符串匹配
-    ② registry JSON 迁移完且 326 节点 layer 值全为新名、旧值仍可读 ③ 新门能对「手写一个 lN 层名」判红（变异探针两态）④ 能力树三轴文档与代码层轴的正交关系写进 node.rs
-    顶部。 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。
+  evidence: "2026-10-21 裁决（用户定调「融合为一套」）＋ 代码面复核。**关键发现：三个词表里只有两个是活的，且它们是正交的两条轴** —— A = 代码物理层（l0_substrate..l6_meta，7 个，＝目录名＋跨层依赖 DAG，唯一真源 ArchLayer::REAL_DIRS，d539e8d3e 已归一）；B = 能力抽象层（NodeLayer 12 变体，＝能力树 Z 轴「抽象度/升迁链」）；C = legacy（l0_core/l1_body/.. 10 个）**已死**（全仓无任何目录匹配 ⇒ 只剩注释与历史路径残留）。**A 与 B 正交的实证**：能力树**完全不记录**代码层（rg 'layer_map|l0_substrate' crates/nt-core-capability-tree/ 只命中一处同名 trait 注释）；且能力树**已有三轴模型**（Domain=X 领域 / ConstellationLevel=Y 成熟度 C0-C6 / NodeLayer=Z 抽象层，另加 CapabilityKind 能力类型）⇒ 所谓「L4Cognition 与 l4_emotion 的撞车」是**跨轴同名**，不是语义冲突。⇒ **「融合为一套」的最优解不是拍平成一张表**（拍平 = 12×7=84 个空格，并把「L4Cognition 等于 l4_emotion」这类伪等价永久化），而是**一套命名规范 + 显式轴分离 + 一道机械门**。**四步**：(1) A **不动**（改名要动 2480 个 .rs 的目录名）；它是「代码层轴」，真源已归一。(2) B **去掉 lN 前缀**（L0Primitive→Primitive .. L8Autonomic→Autonomic），保留枚举声明序（Ord 派生＝升迁链次序，靠它）；⇒ 影响面 **18 个 .rs 引用 NodeLayer ＋ 326 个数据节点**（.neotrix/capability_registry.json 是 checked-in 源，722KB，layer 存字面量）⇒ 需**数据迁移 + 旧值兼容读**。(3) C **归档**到 _superseded，代码里只留一行「旧词汇已废，见 X」。(4) **加机械门**：禁止 lN 形式层名出现在非目录名位置 ⇒ 新层名必须来自两个唯一定义处之一。**顺带勘误路线文档两条已过时的断言**（4e1aae769 已修，路线文档未跟上）：as_str() **不再塌缩**（现 l2orchestrator 与 l2world 区分）；parse_layer **未知值拒绝**（不再静默沉底 L0Primitive）。**残留**：bare l2 映射 L2Orchestrator、bare l4 映射 L4Application 的歧义仍在。 **完成定义** —— ① 全仓 rg 只剩两个唯一定义处（REAL_DIRS / NodeLayer）无第三份字符串匹配 ② registry JSON 迁移完且 326 节点 layer 值全为新名、旧值仍可读 ③ 新门能对「手写一个 lN 层名」判红（变异探针两态）④ 能力树三轴文档与代码层轴的正交关系写进 node.rs 顶部。 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。"
+
 - id: neobot-desktop-realwindow-e2e
   title: neobot 桌面真窗 e2e —— 已真跑并覆盖 9 环，**仍缺 4 项新功能**（重生成 / 编辑用户消息 / 分页 / 压缩摘要可见）
   status: pending
   priority: medium
   created: '2026-10-20'
   updated: '2026-10-21'
-  evidence: 2026-10-21 在**干净检出**里真跑（避免他窗在途 WIP 混入）：**49 PASS / 0 FAIL**，证据 `$TMPDIR/rp-fix7-1792559348/report.md`（R1
-    boot/横幅 · R2 重试 · R3 粘贴发送 · R4 任务账本 · R5 面板收起 · R6 插件卡+MCP 面板+安装+panic 归因 · R7 端点表单（填→存→库核对→删→清零）·
-    R8 审批往返 · R9 跨轮工具记忆）。 同轮抓到并修了 **1 个真缺陷**（MCP 服务器列表在插件分区**永不渲染** ⇒ 用户看不到自己的 MCP 服务器 ⇒ 提交 2b5cf4296
-    + 2 条桌面回归门，变异已验）与 **3 处探针陈旧判据**（placeholder 精确匹配 / 滚动单位常量传错 / 删除钮 AX 锚点可能不在 AX 枚举里）。 仍缺：重生成 · 编辑用户消息
-    · 分页 · 压缩摘要可见。 验收：补齐 4 环各留截图或 DB/请求体 oracle；红了按**真缺陷** 处置（⛔ 不当 flake）。 ⚠️ 新增判据的纪律（本轮教训）：判据要绑**稳定 id**或做**前缀容错**
-    ⇒ 否则改一次 UI 措辞就恒红（红得与产品无关，还会掩盖真缺陷）。
+  evidence: 2026-10-21 在**干净检出**里真跑（避免他窗在途 WIP 混入）：**49 PASS / 0 FAIL**，证据
+    `$TMPDIR/rp-fix7-1792559348/report.md`（R1 boot/横幅 · R2 重试 · R3 粘贴发送 · R4 任务账本 · R5 面板收起 · R6 插件卡+MCP 面板+安装+panic
+    归因 · R7 端点表单（填→存→库核对→删→清零）· R8 审批往返 · R9 跨轮工具记忆）。 同轮抓到并修了 **1 个真缺陷**（MCP 服务器列表在插件分区**永不渲染**
+    ⇒ 用户看不到自己的 MCP 服务器 ⇒ 提交 2b5cf4296 + 2 条桌面回归门，变异已验）与 **3 处探针陈旧判据**（placeholder 精确匹配 / 滚动单位常量传错 /
+    删除钮 AX 锚点可能不在 AX 枚举里）。 仍缺：重生成 · 编辑用户消息 · 分页 · 压缩摘要可见。 验收：补齐 4 环各留截图或 DB/请求体 oracle；红了按**真缺陷**
+    处置（⛔ 不当 flake）。 ⚠️ 新增判据的纪律（本轮教训）：判据要绑**稳定 id**或做**前缀容错** ⇒ 否则改一次 UI 措辞就恒红（红得与产品无关，还会掩盖真缺陷）。
 - id: neobot-desktop-ci-package
   title: neobot 桌面壳**无 CI 打包流水线**（release.yml 只发 Rust 二进制，不含 NeoBot.app）
   status: pending
@@ -561,14 +500,16 @@ items:
     现状：CI 的 desktop job 只做 `cargo build --locked`（能编译）+ 契约门 + realprobe --selftest； 桌面壳的**单测**已在本轮补进 CI（`cargo
     test --bin neobot`）。⛔ 用户已明确「不做官方发布渠道、本机自用」 ⇒ 本条**不阻塞**当前目标；回访条件 = 将来需要给别的机器装一份（自用也可走本地构建配方）。 验收（若将来要做）：CI
     产出可安装的 .app 产物并留档。
+
 - id: neobot-mcp-image-multimodal
   title: neobot：MCP 工具返回的 **image 块被丢弃**（只回文本路径）⇒ 「MCP 工具看图」不可用
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 现状 `McpCallResult.saved_images` 只把图片落盘并回**文本路径** ⇒ 图像不进多模态部件 ⇒ 模型看不见 MCP 给的图（路线 1.3）。 验收：mock
-    MCP 返回 image 块 ⇒ **模型请求体含 `image_url` 部件**（base64 data URL）⇒ 图像不落进历史文本（历史只留短引用）。
+  evidence: 现状 `McpCallResult.saved_images` 只把图片落盘并回**文本路径** ⇒ 图像不进多模态部件 ⇒ 模型看不见 MCP 给的图（路线 1.3）。
+    验收：mock MCP 返回 image 块 ⇒ **模型请求体含 `image_url` 部件**（base64 data URL）⇒ 图像不落进历史文本（历史只留短引用）。
+
 - id: neobot-desktop-export-restore-ui
   title: neobot 桌面**没有导出/恢复面**（CLI 已有 `neobot export/restore`）⇒ 备份/换机只能敲命令
   status: pending
@@ -577,22 +518,25 @@ items:
   updated: '2026-10-21'
   evidence: CLI 面已有 export/restore（判据可复用）⇒ 桌面设置面补「一键备份 + 恢复向导」（**路径输入**，不引入原生 NSOpenPanel —— 已被真窗判为崩溃面）。
     验收：桌面导出 ⇒ **新 data_dir** 恢复 ⇒ conversations/messages 行数与导出一致（DB oracle）。
+
 - id: neobot-approval-two-surfaces
   title: neobot 审批面**两套并存**（ledger findings vs `review_queue` 选择题面板）⇒ 语义分裂（桌面走前者、CLI 走后者）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 1.5。 ⇒ 验收：① 裁决记录落 `docs/architecture/decision/`（保留哪套、另一套退役或明写「未接」）；② 门能验「**不存在两套并行**」 （例如
-    CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
+  evidence: 路线 1.5。 ⇒ 验收：① 裁决记录落 `docs/architecture/decision/`（保留哪套、另一套退役或明写「未接」）；② 门能验「**不存在两套并行**」
+    （例如 CLI 那套要么接到 ledger findings，要么显式标注未接且不再自称审批面）。
+
 - id: neobot-ipc-output-contract
   title: neobot 桌面 IPC 只有**入参**契约（`ui-contract.json` 校验 invoke 键名）⇒ **出参键集与错误形状**无门
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 2.1。 ⇒ 验收：改一条命令的出参 ⇒ 契约门红；`Err(String)` 的**错误形状**也要进契约。 ⚠️ 纪律（本轮实测）：契约产物只能**在干净检出**里重生成
-    —— 主树含他窗未提交的 parts 改动 ⇒ 在主树重生成会夹带他窗 WIP（门当时还报 +5 ids 的假漂移）。
+  evidence: 路线 2.1。 ⇒ 验收：改一条命令的出参 ⇒ 契约门红；`Err(String)` 的**错误形状**也要进契约。
+    ⚠️ 纪律（本轮实测）：契约产物只能**在干净检出**里重生成 —— 主树含他窗未提交的 parts 改动 ⇒ 在主树重生成会夹带他窗 WIP（门当时还报 +5 ids 的假漂移）。
+
 - id: neobot-cli-e2e-in-ci
   title: neobot 无 GUI 端到端门**只在本地跑**（`nt_neobot_cli_e2e.py` 3 格全绿），未进 CI ⇒ 回归无守门
   status: pending
@@ -601,91 +545,109 @@ items:
   updated: '2026-10-21'
   evidence: 路线 2.2；现门 3 格 = 工具事实 / 直接多模态 / **跨轮压缩的模型摘要**（种 60 条会话 ⇒ stderr「压掉 20 条 ⇒ 摘要 61 字」⇒ 下一轮请求体含早期结论）。
     ⇒ 验收：CI 里该门 rc=0（需先能编出 CLI 二进制）；**失败要红而非静默跳过**。
+
 - id: neobot-realwindow-nightly-window
   title: neobot 真窗 e2e **只在有人盯着时**跑（守门器等空闲）⇒ 无定时出口，红了容易沉底
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 2.3；本轮已在**干净检出**真跑 49 PASS/0 FAIL（证据 `rp-fix7-1792559348`）⇒ 底子有了，缺的是**定时出口**。 ⇒ 验收：夜间定时跑出
-    `report.md`；失败**进 TODO 而不是静默**；退出码非 0 要被 CI/门看见。
+  evidence: 路线 2.3；本轮已在**干净检出**真跑 49 PASS/0 FAIL（证据 `rp-fix7-1792559348`）⇒ 底子有了，缺的是**定时出口**。
+    ⇒ 验收：夜间定时跑出 `report.md`；失败**进 TODO 而不是静默**；退出码非 0 要被 CI/门看见。
+
 - id: nt-marker-restore-in-gate
   title: '`nt_marker_restore.py --check` 未进常驻门 ⇒ 非 ASCII 损坏（装饰符号被抹）只能事后发现'
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 2.4；工具已存在（字节级审计/恢复兜底；本轮实测编辑工具读路径会间歇性掩码非 ASCII ⇒ 回写即落盘损坏）。 ⇒ 验收：故意损坏一个文件 ⇒ 门红；**新门必须先证明自己会失败**（配
-    `--selftest` 死/活两态夹具）。
+  evidence: 路线 2.4；工具已存在（字节级审计/恢复兜底；本轮实测编辑工具读路径会间歇性掩码非 ASCII ⇒ 回写即落盘损坏）。
+    ⇒ 验收：故意损坏一个文件 ⇒ 门红；**新门必须先证明自己会失败**（配 `--selftest` 死/活两态夹具）。
+
 - id: neobot-mcp-tool-level-toggle
   title: neobot 插件/MCP 面板只有 **server 级**开关 ⇒ 不能只关掉某个 MCP 工具
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 路线 2.5；现状 `plugin_patch.json` 的键是注册名 `mcp__<name>`（server 级）⇒ 模型面只能整 server 拿掉。 ⇒ 验收：关掉**一个
-    MCP 工具** ⇒ 模型工具面里没有它（**请求体 oracle**）。
+  evidence: 路线 2.5；现状 `plugin_patch.json` 的键是注册名 `mcp__<name>`（server 级）⇒ 模型面只能整 server 拿掉。
+    ⇒ 验收：关掉**一个 MCP 工具** ⇒ 模型工具面里没有它（**请求体 oracle**）。
+
 - id: trade-d1-minor-columns
   title: 贸易 D1 金额整数化落库 —— 双写过渡（REAL 列旁加 *_minor INTEGER），⛔ 阻塞于 nt_trade_store.rs 他窗 WIP
   status: pending
   priority: high
   created: '2026-10-20'
   updated: '2026-10-20'
-  evidence: 纯逻辑面已落地（commit 4ef20ef04，Money{minor:i64,exponent:u8} ＋ 十进制 half-up 解析，⛔零 f64，16 测）； 落库面待做：九张表的金额列加
-    *_minor INTEGER ＋ 写路径双写 ＋ 读路径优先 minor ＋ 对账 SQL 差异=0。 ⛔ 前置：migrate() 现版只在 schema_version<10 时整段重跑 V1..V10
-    且只记一个版本号 ⇒ SQLite 无 ADD COLUMN IF NOT EXISTS ⇒ V11 的 ALTER TABLE 重复执行会报 duplicate column ⇒ 必须先改成**逐版本记账**（含
-    PG 对等门与 migrations/001..003）。 验收：cargo test -p neotrix --lib nt_act_trade 绿 ＋ 对账差异=0 ＋ TRADE_PG_DSN
-    下 nt_trade_pg_e2e 表清单扩列后绿。 施工单：docs/plans/2026-10-20-trade-persistence-layer-plan.md。
+  evidence: 纯逻辑面已落地（commit 4ef20ef04，Money{minor:i64,exponent:u8} ＋ 十进制 half-up 解析，⛔零 f64，16 测）；
+    落库面待做：九张表的金额列加 *_minor INTEGER ＋ 写路径双写 ＋ 读路径优先 minor ＋ 对账 SQL 差异=0。
+    ⛔ 前置：migrate() 现版只在 schema_version<10 时整段重跑 V1..V10 且只记一个版本号 ⇒ SQLite 无 ADD COLUMN IF NOT EXISTS
+    ⇒ V11 的 ALTER TABLE 重复执行会报 duplicate column ⇒ 必须先改成**逐版本记账**（含 PG 对等门与 migrations/001..003）。
+    验收：cargo test -p neotrix --lib nt_act_trade 绿 ＋ 对账差异=0 ＋ TRADE_PG_DSN 下 nt_trade_pg_e2e 表清单扩列后绿。
+    施工单：docs/plans/2026-10-20-trade-persistence-layer-plan.md。
+
 - id: trade-d2-fx-snapshot-columns
   title: 贸易 D2 汇率快照落库 —— PO/报价/付款三表各加快照列，结算与退款引用快照而非现查
   status: pending
   priority: high
   created: '2026-10-20'
   updated: '2026-10-20'
-  evidence: 纯逻辑面已落地（commit b9f78df3c，FxSnapshot{rate_minor(1e-6),base_currency,quoted_at,source} ＋ i128
-    half-up 换算，15 测）。 ⛔ 仓内**无外部汇率源** ⇒ rate 只能来自调用方 ⇒ FxSource 须区分 Manual/Api；报价快照要**复制进 PO**（不重查汇率），
-    付款与退款**引用快照**。落库面（列 ＋ 写路径 ＋ 读路径）待 nt_trade_store.rs clean 后按施工单做。 验收：单测「落库后改市场汇率，读回快照仍为旧值」＋ 结算/退款带快照不现查。
+  evidence: 纯逻辑面已落地（commit b9f78df3c，FxSnapshot{rate_minor(1e-6),base_currency,quoted_at,source} ＋ i128 half-up 换算，15 测）。
+    ⛔ 仓内**无外部汇率源** ⇒ rate 只能来自调用方 ⇒ FxSource 须区分 Manual/Api；报价快照要**复制进 PO**（不重查汇率），
+    付款与退款**引用快照**。落库面（列 ＋ 写路径 ＋ 读路径）待 nt_trade_store.rs clean 后按施工单做。
+    验收：单测「落库后改市场汇率，读回快照仍为旧值」＋ 结算/退款带快照不现查。
+
 - id: trade-idempotency-same-transaction
   title: 贸易 D4 幂等 —— 悬空 PENDING 键永久 409（可用性缺口）；裁决选 B（过期回收）先做、A 第二阶段、C 不做
   status: pending
   priority: high
   created: '2026-10-20'
   updated: '2026-10-21'
-  evidence: 2026-10-21 取证**推翻了原登记的前提**：现状**不会**「重放再建一单」—— `reserve` 是 `INSERT OR IGNORE` ＋ UNIQUE 的**原子占位**
-    ⇒ 重放得 `InFlight` ⇒ 409 （`nt_trade_idempotency.rs:199-206`；中间件 `nt_io_web/server.rs:526-536`）。 ⛘ **真残余缺陷**：占位行是
-    autocommit 落盘（`rg -c 'BEGIN|COMMIT|transaction()'` ⇒ 0 命中） ⇒ 进程若在「业务写成功、complete 之前」崩溃 ⇒ 留下一条**悬空
-    PENDING** ⇒ **该键此后永久 409**， 且 `release` 只在业务写失败时调用 ⇒ 崩溃路径**不自愈** ⇒ **可用性**缺口（非安全性）。 ⇒ 裁决（docs/architecture/misc/governance/ADJUDICATION-2026-10-21.md
-    T7）： **B 先做**（悬空超过阈值 ⇒ 条件 UPDATE 原子夺取 ⇒ 归还 Proceed；**必须**加所有权令牌防 ABA： 旧持有者晚到的 complete 会覆盖新持有者）· **A
-    列第二阶段**（store 层同事务；但中间件与 handler 分离 ⇒ 无法跨 await 持事务，共享 Mutex 还会与 handler 自锁死锁 ⇒ 需下沉到 store ＋ 逐端点 42
-    个 POST ＋ PG 侧重做） · **C 不做**（`ON CONFLICT(id) DO UPDATE` 下 UNIQUE 冲突抛错 ⇒ 无重放语义、老库加列路径缺失）。 验收：①崩溃后重放不重复建单（已有测）②悬空键**阈值后可重试成功**（新增）③旧持有者晚到
-    complete **不覆盖**新持有者（新增，须有变异证据：去掉 owner 条件 ⇒ 见红）④回收不得让两请求同时 Proceed（并发测）。 ⛔ 悬空回收的落点：贸易面**无现成后台 tick**
-    ⇒ 宜在 server 侧自 spawn interval（不跨层挂 L5）。
+  evidence: 2026-10-21 取证**推翻了原登记的前提**：现状**不会**「重放再建一单」——
+    `reserve` 是 `INSERT OR IGNORE` ＋ UNIQUE 的**原子占位** ⇒ 重放得 `InFlight` ⇒ 409
+    （`nt_trade_idempotency.rs:199-206`；中间件 `nt_io_web/server.rs:526-536`）。
+    ⛘ **真残余缺陷**：占位行是 autocommit 落盘（`rg -c 'BEGIN|COMMIT|transaction()'` ⇒ 0 命中）
+    ⇒ 进程若在「业务写成功、complete 之前」崩溃 ⇒ 留下一条**悬空 PENDING** ⇒ **该键此后永久 409**，
+    且 `release` 只在业务写失败时调用 ⇒ 崩溃路径**不自愈** ⇒ **可用性**缺口（非安全性）。
+    ⇒ 裁决（docs/architecture/misc/governance/ADJUDICATION-2026-10-21.md T7）：
+    **B 先做**（悬空超过阈值 ⇒ 条件 UPDATE 原子夺取 ⇒ 归还 Proceed；**必须**加所有权令牌防 ABA：
+    旧持有者晚到的 complete 会覆盖新持有者）· **A 列第二阶段**（store 层同事务；但中间件与 handler 分离
+    ⇒ 无法跨 await 持事务，共享 Mutex 还会与 handler 自锁死锁 ⇒ 需下沉到 store ＋ 逐端点 42 个 POST ＋ PG 侧重做）
+    · **C 不做**（`ON CONFLICT(id) DO UPDATE` 下 UNIQUE 冲突抛错 ⇒ 无重放语义、老库加列路径缺失）。
+    验收：①崩溃后重放不重复建单（已有测）②悬空键**阈值后可重试成功**（新增）③旧持有者晚到 complete
+    **不覆盖**新持有者（新增，须有变异证据：去掉 owner 条件 ⇒ 见红）④回收不得让两请求同时 Proceed（并发测）。
+    ⛔ 悬空回收的落点：贸易面**无现成后台 tick** ⇒ 宜在 server 侧自 spawn interval（不跨层挂 L5）。
+
 - id: bench-bin-rusqlite-type-mismatch
   title: bin neotrix-shanhai-link 编译不过 —— rusqlite 类型不匹配（expected rusqlite::Connection, found Connection）
   status: pending
   priority: high
   created: '2026-10-20'
   updated: '2026-10-20'
-  evidence: 2026-10-20 20:13–22:40 实测：cargo bench --no-run -j 1 -neotrix ⇒ **rc=101**（建议 7 首次取得 rc，此前
-    7 次均被 OOM 打断）。失败点 = package 的 **bin** neotrix-shanhai-link（neotrix-core/src/bin/shanhai_link.rs:32：
-    shanhai_edge_count(&conn) 期望 rusqlite::Connection、实得 Connection；rustc 提示「依赖图里有多个不同版本的 rusqlite」）。**bench
-    目标本身已编出**（release/deps 15 个 bench 产物）⇒ 失败在编 bin 这一步。 ⛔ 根因「为何出现两个 rusqlite 实例」**未定位**（Cargo.toml 只有一处
-    rusqlite=0.31，Cargo.lock 也只有一条 0.31.0） ⇒ 勿猜改，先复现再修。修法候选：bin 改用 lib 导出的连接类型/工厂，或统一走 neotrix-neobot
-    的 rusqlite 面。 ⛔ 连带：cargo bench --no-run（不带 --benches）会编 bins ⇒ 该 bin 不修，bench 腿永远红。 验收：cargo check
-    -p neotrix --bin neotrix-shanhai-link rc=0 ＋ cargo bench --no-run --benches rc=0。 证据：docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md
-    §20.5b。
+  evidence: 2026-10-20 20:13–22:40 实测：cargo bench --no-run -j 1 -neotrix ⇒ **rc=101**（建议 7 首次取得 rc，此前 7 次均被
+    OOM 打断）。失败点 = package 的 **bin** neotrix-shanhai-link（neotrix-core/src/bin/shanhai_link.rs:32：
+    shanhai_edge_count(&conn) 期望 rusqlite::Connection、实得 Connection；rustc 提示「依赖图里有多个不同版本的
+    rusqlite」）。**bench 目标本身已编出**（release/deps 15 个 bench 产物）⇒ 失败在编 bin 这一步。
+    ⛔ 根因「为何出现两个 rusqlite 实例」**未定位**（Cargo.toml 只有一处 rusqlite=0.31，Cargo.lock 也只有一条 0.31.0）
+    ⇒ 勿猜改，先复现再修。修法候选：bin 改用 lib 导出的连接类型/工厂，或统一走 neotrix-neobot 的 rusqlite 面。
+    ⛔ 连带：cargo bench --no-run（不带 --benches）会编 bins ⇒ 该 bin 不修，bench 腿永远红。
+    验收：cargo check -p neotrix --bin neotrix-shanhai-link rc=0 ＋ cargo bench --no-run --benches rc=0。
+    证据：docs/sessions/2026-10/handoff-2026-10-19-benchfix-absorbcleanup.md §20.5b。
+
 - id: dead-test-and-false-green-detectors
   title: 把「死用例」与「假绿」从个人纪律做成机器可查的门（死用例静态检出 + 端到端判据必须走生产接线点）
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-20 实测两类缺陷：A1 死用例（#[test] fn 落在另一 fn 内 ⇒ Rust 允许嵌套 fn ⇒ 编译过但**不注册进测试清单** ⇒ 用例从未执行；filter
-    匹配 0 条才暴露）· A2 假绿（端到端判据用 build_router 起服，而生产在 start_server_with 套鉴权层 ⇒ 鉴权层根本没挂 ⇒ 实测拿到 200）⇒ 修法分别是「--list
-    证明注册」与「抽出 apply_auth_layer 生产/判据共用」。 本条要做的：①新门 nt-test-registration-check.py（静态近似检出「#[test] fn 在函数体内」+
-    --selftest 两态自证 + 真仓变异探针）②端到端判据「直接调 build_router(」清单（advisory 不阻断）③判据文件头必须写「生产接线点＝X」。 ⛔ 诚实边界：真判定要
-    cargo test --list（需完整构建 ⇒ 太重）⇒ 门只能做静态近似，文件头须写明边界。 入口：docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md
-    §3 R1。
+  evidence: 2026-10-20 实测两类缺陷：A1 死用例（#[test] fn 落在另一 fn 内 ⇒ Rust 允许嵌套 fn ⇒ 编译过但**不注册进测试清单**
+    ⇒ 用例从未执行；filter 匹配 0 条才暴露）· A2 假绿（端到端判据用 build_router 起服，而生产在 start_server_with
+    套鉴权层 ⇒ 鉴权层根本没挂 ⇒ 实测拿到 200）⇒ 修法分别是「--list 证明注册」与「抽出 apply_auth_layer 生产/判据共用」。
+    本条要做的：①新门 nt-test-registration-check.py（静态近似检出「#[test] fn 在函数体内」+ --selftest 两态自证
+    + 真仓变异探针）②端到端判据「直接调 build_router(」清单（advisory 不阻断）③判据文件头必须写「生产接线点＝X」。
+    ⛔ 诚实边界：真判定要 cargo test --list（需完整构建 ⇒ 太重）⇒ 门只能做静态近似，文件头须写明边界。
+    入口：docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md §3 R1。
+
 - id: reusable-probe-scripts
   title: 把本轮两个可复用手法做成脚本（bench 取 rc 的标准姿势 ＋ 收工自检清单）
   status: pending
@@ -693,178 +655,223 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: 2026-10-20 实测：①bench 取 rc 靠「cargo bench --no-run -j 1 ＋ nice -n 19 ＋ 独立 release target ＋ 先跑
-    nt_mem_gate.sh」⇒ ⛔ nice 不降内存、✅ -j 1 才降 ⇒ 不再需要独占整机（第 8 次首次取得 rc=101；前 7 次全被 OOM 打断）。 ②收工自检散落各处（改动文件是否残留、新增测试是否真被注册、worktree/target
-    是否收干净、门是否复跑）。 本条要做的：nt_bench_probe.sh（含 --isolate-bins：先 --benches 判 bench 目标、再全量判 bins）＋ nt_window_selfcheck.sh（--selftest
-    两态自证）。入口：同上 §3 R2。
+    nt_mem_gate.sh」⇒ ⛔ nice 不降内存、✅ -j 1 才降 ⇒ 不再需要独占整机（第 8 次首次取得 rc=101；前 7 次全被 OOM 打断）。
+    ②收工自检散落各处（改动文件是否残留、新增测试是否真被注册、worktree/target 是否收干净、门是否复跑）。
+    本条要做的：nt_bench_probe.sh（含 --isolate-bins：先 --benches 判 bench 目标、再全量判 bins）＋
+    nt_window_selfcheck.sh（--selftest 两态自证）。入口：同上 §3 R2。
+
 - id: absorb-window-lessons-into-kb
   title: 把 2026-10-20 两轮并行窗口的 15 条缺陷/教训入 KB（experience 命名空间，cycle 连续）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-20 两轮窗口共 15 条缺陷（A 假绿/假红 3 · B 功能 3 · C 真实性 2 · D 流程事故 5 · E 判断错误 3）已落 交接件 docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md
-    §2 ⇒ **尚未入 KB**。 ⛔ 本窗未做：neotrix-experience absorb 需重编 CLI（机器 free 仅 ~130 MB 且有他窗构建 ⇒ 会 OOM 杀他窗）⇒ 留待机器空时。
-    判据：连续 2 个 cycle rc=0 ＋ 回读能看到条目；另挑 3 条可复用的（A1 死用例 / B1 只读判重不是幂等 / D3 nice 不降内存）写成规则候选，交人工/用户裁决。入口：同上
-    §3 R3。
+  evidence: 2026-10-20 两轮窗口共 15 条缺陷（A 假绿/假红 3 · B 功能 3 · C 真实性 2 · D 流程事故 5 · E 判断错误 3）已落
+    交接件 docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md §2 ⇒ **尚未入 KB**。
+    ⛔ 本窗未做：neotrix-experience absorb 需重编 CLI（机器 free 仅 ~130 MB 且有他窗构建 ⇒ 会 OOM 杀他窗）⇒ 留待机器空时。
+    判据：连续 2 个 cycle rc=0 ＋ 回读能看到条目；另挑 3 条可复用的（A1 死用例 / B1 只读判重不是幂等 /
+    D3 nice 不降内存）写成规则候选，交人工/用户裁决。入口：同上 §3 R3。
+
 - id: neocode-doc-stale-round2
   title: neocode 第二轮陈旧陈述订正（4 条新发现 ＋ 基准文档过期行）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 E 组订正轮**顺带查出**的 4 条（证据已在 docs/architecture/neocode/NEOCODE-EVOLUTION-ROADMAP-2026-10-21.md
-    §1.1 A-2/A-3）： ① 审计 §2「确定性导入」差列＝`P1（B5 系）`，与同文 §0「P1-5 已落地」矛盾 ⇒ 实为已关（`11a173f86`； `nt_neocode.rs:1542-1563`
-    ＋ `:4311`）② REFRESH 的 `nt_tui_app.rs:512/529-530` 指针失效 （实为 `:549-550`、存取 `:2141/:2154`、测试 `:5182`）③
-    REFRESH 的 `nt_tui_app.rs:3269-3270` 失效 （实为 `:3395` render_latex_ascii、`:3436` render_latex_inline）④
-    计划 §2 七维评分卡缺口列仍写 「跨进程宿主/崩溃终态无/证据门未进真环/HTTP-MCP v2」⇒ 已被 `ab0b3ebdb` / `bdce2feed`+`2f973795d` / `518b5b6ea`+`3ceae0614`
-    / `2907c0055` 关闭。另 REFRESH §5 波次 1 要求「审计/计划/**基准**三文档」 同时勘误 ⇒ 基准 `NEOCODE-FIRST-TIER-BENCHMARK-2026-10-17.md`
-    上轮不在范围。 验收：逐条订正 ＋ 行数核对未截空 ＋ 每条带 commit 依据 ＋ nt_molt --check rc=0。
+  evidence: 2026-10-21 E 组订正轮**顺带查出**的 4 条（证据已在 docs/architecture/neocode/NEOCODE-EVOLUTION-ROADMAP-2026-10-21.md §1.1 A-2/A-3）：
+    ① 审计 §2「确定性导入」差列＝`P1（B5 系）`，与同文 §0「P1-5 已落地」矛盾 ⇒ 实为已关（`11a173f86`；
+    `nt_neocode.rs:1542-1563` ＋ `:4311`）② REFRESH 的 `nt_tui_app.rs:512/529-530` 指针失效
+    （实为 `:549-550`、存取 `:2141/:2154`、测试 `:5182`）③ REFRESH 的 `nt_tui_app.rs:3269-3270` 失效
+    （实为 `:3395` render_latex_ascii、`:3436` render_latex_inline）④ 计划 §2 七维评分卡缺口列仍写
+    「跨进程宿主/崩溃终态无/证据门未进真环/HTTP-MCP v2」⇒ 已被 `ab0b3ebdb` / `bdce2feed`+`2f973795d` /
+    `518b5b6ea`+`3ceae0614` / `2907c0055` 关闭。另 REFRESH §5 波次 1 要求「审计/计划/**基准**三文档」
+    同时勘误 ⇒ 基准 `NEOCODE-FIRST-TIER-BENCHMARK-2026-10-17.md` 上轮不在范围。
+    验收：逐条订正 ＋ 行数核对未截空 ＋ 每条带 commit 依据 ＋ nt_molt --check rc=0。
+
 - id: neocode-deny-source-merge
   title: neocode 两套 deny 源未合并 —— config rules 的 deny 未进暴露面（工具描述仍可能给模型）
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 D7 接线轮遗留：描述过滤（`visible_request_tools()`）只按**运行时** `PermissionSystem::check` 判 Deny；而**规则层**
-    config `[rules]` 的 deny 走 `nt_neocode_permission::evaluate_file`（另一层）⇒ ⇒ 被 config 规则 deny 的工具，**其名称与描述仍会进模型请求**（执行期会被拦，但模型已看见并会尝试）。
-    ⇒ 两套 deny 源须合并到暴露面判定（暴露面与执行期门控**恒一致**、同源判定）。 验收：config deny 的工具**不出现**在请求 tools 里（正反两例单测）＋ 494/106
-    测试仍绿。
+  evidence: 2026-10-21 D7 接线轮遗留：描述过滤（`visible_request_tools()`）只按**运行时** `PermissionSystem::check`
+    判 Deny；而**规则层** config `[rules]` 的 deny 走 `nt_neocode_permission::evaluate_file`（另一层）⇒
+    ⇒ 被 config 规则 deny 的工具，**其名称与描述仍会进模型请求**（执行期会被拦，但模型已看见并会尝试）。
+    ⇒ 两套 deny 源须合并到暴露面判定（暴露面与执行期门控**恒一致**、同源判定）。
+    验收：config deny 的工具**不出现**在请求 tools 里（正反两例单测）＋ 494/106 测试仍绿。
+
 - id: neocode-keymap-remains
   title: neocode keymap 改键接线余项（改键接线主体已落 99002af67，余项见设计文档）
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 复核 REFRESH §3.1 C 组「B11 残留」行：改键接线主体已落（`99002af67`）， 余项清单在 neocode 设计文档里 ⇒ 需先读出余项再逐条落码。
+  evidence: 2026-10-21 复核 REFRESH §3.1 C 组「B11 残留」行：改键接线主体已落（`99002af67`），
+    余项清单在 neocode 设计文档里 ⇒ 需先读出余项再逐条落码。
     验收：余项逐条落码 ＋ 键位回归钉（键位与文档/帮助文案一致）。
+
 - id: neocode-doctor-verify-spec
   title: neocode 规格缺口：bundled /doctor 四区 与 /verify＋/run 食谱闭环（先出规格，勿自造）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: REFRESH §3.1 C 组：CC-H7「bundled /doctor 四区」＝**文档级**（「随 N3 落码」）与 N4/CC-H8 「/verify＋/run 食谱闭环」（落点待设计
-    PLANNED）⇒ 两项**规格缺失**：审计只记了竞品的 「doctor 只读预检」与「doctor OSC11」查询，**「四区是哪四区」没有落纸** ⇒ ⛔ 不得自造规格 （自造＝假接线）。建议四区候选：环境/终端能力
-    · 模型/网关连通 · 权限/预设 · hooks/插件。 验收：先出裁决（四区清单 ＋ 每区判据）⇒ 再落码 ⇒ 4 区各有可贴输出。
+  evidence: REFRESH §3.1 C 组：CC-H7「bundled /doctor 四区」＝**文档级**（「随 N3 落码」）与 N4/CC-H8
+    「/verify＋/run 食谱闭环」（落点待设计 PLANNED）⇒ 两项**规格缺失**：审计只记了竞品的
+    「doctor 只读预检」与「doctor OSC11」查询，**「四区是哪四区」没有落纸** ⇒ ⛔ 不得自造规格
+    （自造＝假接线）。建议四区候选：环境/终端能力 · 模型/网关连通 · 权限/预设 · hooks/插件。
+    验收：先出裁决（四区清单 ＋ 每区判据）⇒ 再落码 ⇒ 4 区各有可贴输出。
+
 - id: neocode-upstream-dsh-remainder
   title: neocode 上游余量：dsh-TUI interaction 剩余约 240 行续取（须同会话接到生产可用）
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: REFRESH §3.1 F 组：dsh-TUI interaction 上游约 913 行里「剩余 ~240 行」未续取（融合任务清单 §6）。 ⛔ R-P79：吸收必须**同会话接到生产可用**才算做完（导出
-    ≠ 接入）⇒ 取上游源后须当窗落码 ＋ 落账。 验收：落码文件 ＋ 调用点（生产消费，非仅导出）＋ 落账表更新。
+  evidence: REFRESH §3.1 F 组：dsh-TUI interaction 上游约 913 行里「剩余 ~240 行」未续取（融合任务清单 §6）。
+    ⛔ R-P79：吸收必须**同会话接到生产可用**才算做完（导出 ≠ 接入）⇒ 取上游源后须当窗落码 ＋ 落账。
+    验收：落码文件 ＋ 调用点（生产消费，非仅导出）＋ 落账表更新。
+
 - id: neocode-z-props-verdict
   title: neocode Z-props ×3 待拍板（指令上限 / SSRF / scheduling）
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: REFRESH §3.1 F 组：Z-props 三项 PROPOSED、未拍板 ⇒ 属**需用户/产品裁决**（工程侧无法自行决定）⇒ 与建议 8 的 D5（vendor_invoice，审计原判
-    P1）同类：**登记等裁决，不自行开做**。 复审触发条件：用户/产品给出取向，或出现真用户需求。
+  evidence: REFRESH §3.1 F 组：Z-props 三项 PROPOSED、未拍板 ⇒ 属**需用户/产品裁决**（工程侧无法自行决定）⇒
+    与建议 8 的 D5（vendor_invoice，审计原判 P1）同类：**登记等裁决，不自行开做**。
+    复审触发条件：用户/产品给出取向，或出现真用户需求。
+
 - id: ci-clippy-leg-not-gating
   title: CI clippy 覆盖：两条腿口径已统一、nt-neocode-rules 已入腿（16 个未 lint crate 的第 1 个）⇒ 余 15 个 crate 待净身入腿
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测 CI —— **两条腿口径不一致**：`.github/workflows/lint.yml` 第 11 行有 workflow 级 `RUSTFLAGS`
-    环境项（值为 `-D warnings`）⇒ 其 clippy 步骤（:40-41）**判红**；而 `.github/workflows/ci.yml` 的 clippy 步骤（:859）同命令但该
-    workflow 的 env **没有** `-D warnings` ⇒ **不判红**。 且两条腿都带 `--no-deps` ⇒ 依赖 crate 不被 lint ⇒ **`nt-neocode-rules`
-    及其余 15 个 workspace crate 从未被 CI lint 过** ⇒ 20 条存量欠账的根因在此。 裁决 A1（见 docs/architecture/neocode/NEOCODE-ADJUDICATION-2026-10-21.md
-    第 3 节）⇒ 四步： ①统一两条腿口径 ②逐 crate **清单式**棘轮基线（照抄仓内 rustfmt 已有形态 —— `ci.yml:873-883` 的决策 ＋ `check-fmt-baseline.sh`
-    骨架；基线键含 crate/文件/行/lint 名；⛔不用计数，理由见 `unwrap-baseline.txt` 第 5 行）③target 从 `--lib` 扩到 `--all-targets`（`bin/nt_neocode.rs`
-    4000+ 行现在没人看） ④**净身再入基线**（先清 20 条存量，再纳入 CI 腿，不要先登记再慢慢还债）。 验收：CI 两条腿口径一致 ＋ `nt-neocode-rules` 出现在腿里
-    ＋ 该 crate 的 clippy rc=0 ＋ 棘轮门能判红（变异探针）。 2026-10-21 晚 实做（提交 6f4e29cb8）：①已做 —— ci.yml clippy job 补 job
-    级 `RUSTFLAGS`＝`-D warnings` （与 lint.yml 的 workflow 级口径统一）②已做 —— 逐 crate 清单式棘轮门 `plugins/scripts/check-clippy-baseline.sh`
-    ＋ 判据体 `plugins/scripts/ops/nt_clippy_baseline.py` ＋ 基线 `plugins/scripts/clippy-baseline.txt` （**清单式**，含
-    crate/文件:行/lint 名/内容锚点 sha1 前 16 位 ⇒ 行号漂移不误报新增）③部分 —— 门的采集口径默认 `--lib`；`--all-targets` 已可用（修掉了 argparse
-    缺参数导致真实采集必崩的真缺陷） 但 CI 腿与基线**仍是 --lib** ⇒ `bin/nt_neocode.rs`（4000+ 行）仍无人看 ④已做 1/16 —— `nt-neocode-rules`
-    20 条存量全清（clippy 0 告警 ＋ 494 测试全绿）并**已进入两条腿**。 门的设计补强（重要）：基线新增 `# scope` 作用域行把**棘轮范围**与**位点清单**分开记 ⇒
-    原设计作用域＝全仓 （实跑去编 core ⇒ 紧机器上 OOM ⇒ 门跑不动），且位点清零后作用域退化为空 ⇒ **门永绿**（结构上不可能失败）； 现按 scope 判定，scope 缺失 ⇒
-    退出码 2（不猜、不当绿）。自证 12 态全绿（含「空存量基线 + 新增 ⇒ 仍判红」）。 余项：其余 15 个 crate 逐个「先净身再入腿」；腿的 target 口径是否扩到 --all-targets
-    待定。
+  evidence: 2026-10-21 实测 CI —— **两条腿口径不一致**：`.github/workflows/lint.yml` 第 11 行有 workflow 级
+    `RUSTFLAGS` 环境项（值为 `-D warnings`）⇒ 其 clippy 步骤（:40-41）**判红**；而 `.github/workflows/ci.yml`
+    的 clippy 步骤（:859）同命令但该 workflow 的 env **没有** `-D warnings` ⇒ **不判红**。
+    且两条腿都带 `--no-deps` ⇒ 依赖 crate 不被 lint ⇒ **`nt-neocode-rules` 及其余 15 个 workspace crate
+    从未被 CI lint 过** ⇒ 20 条存量欠账的根因在此。
+    裁决 A1（见 docs/architecture/neocode/NEOCODE-ADJUDICATION-2026-10-21.md 第 3 节）⇒ 四步：
+    ①统一两条腿口径 ②逐 crate **清单式**棘轮基线（照抄仓内 rustfmt 已有形态 —— `ci.yml:873-883` 的决策
+    ＋ `check-fmt-baseline.sh` 骨架；基线键含 crate/文件/行/lint 名；⛔不用计数，理由见
+    `unwrap-baseline.txt` 第 5 行）③target 从 `--lib` 扩到 `--all-targets`（`bin/nt_neocode.rs` 4000+ 行现在没人看）
+    ④**净身再入基线**（先清 20 条存量，再纳入 CI 腿，不要先登记再慢慢还债）。
+    验收：CI 两条腿口径一致 ＋ `nt-neocode-rules` 出现在腿里 ＋ 该 crate 的 clippy rc=0 ＋ 棘轮门能判红（变异探针）。
+    2026-10-21 晚 实做（提交 6f4e29cb8）：①已做 —— ci.yml clippy job 补 job 级 `RUSTFLAGS`＝`-D warnings`
+    （与 lint.yml 的 workflow 级口径统一）②已做 —— 逐 crate 清单式棘轮门 `plugins/scripts/check-clippy-baseline.sh`
+    ＋ 判据体 `plugins/scripts/ops/nt_clippy_baseline.py` ＋ 基线 `plugins/scripts/clippy-baseline.txt`
+    （**清单式**，含 crate/文件:行/lint 名/内容锚点 sha1 前 16 位 ⇒ 行号漂移不误报新增）③部分 ——
+    门的采集口径默认 `--lib`；`--all-targets` 已可用（修掉了 argparse 缺参数导致真实采集必崩的真缺陷）
+    但 CI 腿与基线**仍是 --lib** ⇒ `bin/nt_neocode.rs`（4000+ 行）仍无人看 ④已做 1/16 ——
+    `nt-neocode-rules` 20 条存量全清（clippy 0 告警 ＋ 494 测试全绿）并**已进入两条腿**。
+    门的设计补强（重要）：基线新增 `# scope` 作用域行把**棘轮范围**与**位点清单**分开记 ⇒ 原设计作用域＝全仓
+    （实跑去编 core ⇒ 紧机器上 OOM ⇒ 门跑不动），且位点清零后作用域退化为空 ⇒ **门永绿**（结构上不可能失败）；
+    现按 scope 判定，scope 缺失 ⇒ 退出码 2（不猜、不当绿）。自证 12 态全绿（含「空存量基线 + 新增 ⇒ 仍判红」）。
+    余项：其余 15 个 crate 逐个「先净身再入腿」；腿的 target 口径是否扩到 --all-targets 待定。
 - id: neocode-readout-ratchet
   title: neocode 成熟度读数（文件/行/测试数）手工维护 ⇒ 已漂移；改为门重算比对
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测漂移（rg --files ＋ 逐文件计数）：nt-neocode-rules 489→**494** 测试、 nt_io_neocodex 69→**73**、总行数
-    33,150→**33,554** ⇒ 而 docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md §1.1 仍写旧数 ⇒
-    手工维护的读数**必然漂移**，而读数是能力面决策依据。裁决 A2：新增 nt-neocode-readout.py 门（重算 ＋ 与基线比对）。验收：门绿 ＋ 读数与代码一致 ＋ 变异探针能判红。
+  evidence: 2026-10-21 实测漂移（rg --files ＋ 逐文件计数）：nt-neocode-rules 489→**494** 测试、
+    nt_io_neocodex 69→**73**、总行数 33,150→**33,554** ⇒ 而
+    docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md §1.1 仍写旧数 ⇒
+    手工维护的读数**必然漂移**，而读数是能力面决策依据。裁决 A2：新增 nt-neocode-readout.py
+    门（重算 ＋ 与基线比对）。验收：门绿 ＋ 读数与代码一致 ＋ 变异探针能判红。
+
 - id: neocode-tool-list-single-source
   title: neocode 工具清单无真源 —— ACP 静态 6 项与生产 execute_tool 7 臂不一致（plan 不可执行、mcp_* 是 stub）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测：ACP 的 tools/list 返回静态 6 项（read/search/shell/edit/write/plan）， 而生产 `execute_tool`（nt_agent_exec.rs:1013）是
-    7 臂（read/search/write/edit/shell/mcp_call/mcp_list） ⇒ `rg -n '"plan"' nt_agent_exec.rs` ⇒ **0 命中**（plan
-    可列出**不可执行**）； `mcp_call`/`mcp_list` 可执行但返回「MCP registry not available」（:1192-1197，**stub**）且不在 ACP
-    表内。 裁决 B4-①：以 execute_tool 的臂表为**单一真源**，ACP 改为派生。 验收：ACP tools/list 与生产臂表**逐项一致**（门或单测钉住）。
+  evidence: 2026-10-21 实测：ACP 的 tools/list 返回静态 6 项（read/search/shell/edit/write/plan），
+    而生产 `execute_tool`（nt_agent_exec.rs:1013）是 7 臂（read/search/write/edit/shell/mcp_call/mcp_list）
+    ⇒ `rg -n '"plan"' nt_agent_exec.rs` ⇒ **0 命中**（plan 可列出**不可执行**）；
+    `mcp_call`/`mcp_list` 可执行但返回「MCP registry not available」（:1192-1197，**stub**）且不在 ACP 表内。
+    裁决 B4-①：以 execute_tool 的臂表为**单一真源**，ACP 改为派生。
+    验收：ACP tools/list 与生产臂表**逐项一致**（门或单测钉住）。
+
 - id: neocode-provider-ssrf-guard
   title: neocode provider base_url 的 SSRF 最小闭环（出网白名单校验）—— 现在做最便宜，开放自定义地址后就变贵
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 方向建议（docs/architecture/misc/governance/DIRECTION-RECOMMENDATIONS-2026-10-21.md
-    第 1 节）： ⛘ **当前风险几乎为零** —— base_url 来自受控 provider 列表（非用户随手填）⇒ 攻击面**尚未打开**； 但「**哪天开放自定义 base_url，这条就自动变成远程可触发的内网探测/凭证窃取**」⇒
-    提前关掉成本最低。 最小闭环（**不做通用 SSRF 框架**）：① base_url 必须 https（http 仅允许 127.0.0.1/localhost）； ② 解析后的 IP 不得落在
-    10/8 · 172.16/12 · 192.168/16 · 169.254/16 · 127/8 —— 除非**显式白名单**放行 （自建内网模型要能配）③ 做成**一个纯函数 ＋ 一个门**（可测
-    ＋ 变异自证），⛔ 不散落成各处 if。 验收：纯函数单测（私网/回环/元数据地址被判拒 ＋ 白名单放行）＋ 门绿 ＋ 配置解析路径确实调它。 ⛔ **实施受阻**：网关/provider 目录（neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/**）**正被别的
-    窗口改（未提交 WIP）** ⇒ 按文件归属约定本窗不代改 ⇒ 下一窗在对方提交后接手。 复审触发条件：产品决定支持用户自定义 base_url ⇒ 必须连同本条一起上；若永远只支持受控列表 ⇒
-    可降级为 「文档写清 ＋ 一条断言」。
+  evidence: 2026-10-21 方向建议（docs/architecture/misc/governance/DIRECTION-RECOMMENDATIONS-2026-10-21.md 第 1 节）：
+    ⛘ **当前风险几乎为零** —— base_url 来自受控 provider 列表（非用户随手填）⇒ 攻击面**尚未打开**；
+    但「**哪天开放自定义 base_url，这条就自动变成远程可触发的内网探测/凭证窃取**」⇒ 提前关掉成本最低。
+    最小闭环（**不做通用 SSRF 框架**）：① base_url 必须 https（http 仅允许 127.0.0.1/localhost）；
+    ② 解析后的 IP 不得落在 10/8 · 172.16/12 · 192.168/16 · 169.254/16 · 127/8 —— 除非**显式白名单**放行
+    （自建内网模型要能配）③ 做成**一个纯函数 ＋ 一个门**（可测 ＋ 变异自证），⛔ 不散落成各处 if。
+    验收：纯函数单测（私网/回环/元数据地址被判拒 ＋ 白名单放行）＋ 门绿 ＋ 配置解析路径确实调它。
+    ⛔ **实施受阻**：网关/provider 目录（neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/**）**正被别的
+    窗口改（未提交 WIP）** ⇒ 按文件归属约定本窗不代改 ⇒ 下一窗在对方提交后接手。
+    复审触发条件：产品决定支持用户自定义 base_url ⇒ 必须连同本条一起上；若永远只支持受控列表 ⇒ 可降级为
+    「文档写清 ＋ 一条断言」。
 - id: crystal-core-test-crate-path-break
   title: HEAD 上 nt_crystal_core/tests.rs 在 crate 内用 `neotrix::` 外部路径 ⇒ 全仓 lib 测试编译红（属主：crystal 域）
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测——`cargo test -p neotrix --lib` 编译失败： `neotrix-core/src/l5_cognition/nt_crystal_core/tests.rs:2078`
-    报 E0433 `use of unresolved module or unlinked crate neotrix`（crate 内部单测里用了外部 crate 路径）。 提交方为 `26ed8fbe3`（fix(crystal)
-    — 跨茧重号导致检索结果不稳定），属已提交状态 ⇒ 阻断全仓 lib 测试。 修法：改为 `use crate::l5_cognition::nt_crystal_core::cocoons::CocoonStore;`。
-    2026-10-21 复核：属主**已在自己工作树改好该行但未提交**（HEAD 仍错）⇒ 本条只需盯他提交， 提交后本条即可退场；本窗**未改**该文件（并发公约：别人在写不接手）， 验证时在独立
-    worktree 里本地改那一行取得本窗测试证据。 验收：`cargo test -p neotrix --lib` 编译通过（无 E0433）。
+  evidence: 2026-10-21 实测——`cargo test -p neotrix --lib` 编译失败：
+    `neotrix-core/src/l5_cognition/nt_crystal_core/tests.rs:2078` 报 E0433
+    `use of unresolved module or unlinked crate neotrix`（crate 内部单测里用了外部 crate 路径）。
+    提交方为 `26ed8fbe3`（fix(crystal) — 跨茧重号导致检索结果不稳定），属已提交状态 ⇒ 阻断全仓 lib 测试。
+    修法：改为 `use crate::l5_cognition::nt_crystal_core::cocoons::CocoonStore;`。
+    2026-10-21 复核：属主**已在自己工作树改好该行但未提交**（HEAD 仍错）⇒ 本条只需盯他提交，
+    提交后本条即可退场；本窗**未改**该文件（并发公约：别人在写不接手），
+    验证时在独立 worktree 里本地改那一行取得本窗测试证据。
+    验收：`cargo test -p neotrix --lib` 编译通过（无 E0433）。
 - id: trendshift-context-event-ledger
   title: 上下文事件账（compaction/prune/inject/model/mode + turn/step 归因）未建 —— 当前无消费者故 design-only
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 dsh-context（Apache-2.0，raw 实测）时取到的机制：其 `src/shared/types.ts` 的 `ContextEventRecord`（kind：compaction|prune|inject|model|mode，带
-    tokens/count/ sub/name 与 fromTurn/fromStep→toTurn/toStep 归因）。我方现状：只有压缩账（shrink_*）与组成账 （ctx_composition），**没有**「窗口为什么变小/谁注入了什么」的事件账。按
-    2026-10-09/10-12 教训 （无消费者不硬接 ⇒ 只会造新的零读点），本轮记 design-only。触发条件：出现「窗口为什么变小」 的产品需求，或 exit/summary 机制落地后再接线。落点：l1_action/nt_io/nt_io_provider/gateway/
-    出口账侧。 证据：docs/architecture/absorption/ABSORPTION-TRENDSHIFT-2026-10-21.md §2-C。
+  evidence: 2026-10-21 吸收 dsh-context（Apache-2.0，raw 实测）时取到的机制：其
+    `src/shared/types.ts` 的 `ContextEventRecord`（kind：compaction|prune|inject|model|mode，带 tokens/count/
+    sub/name 与 fromTurn/fromStep→toTurn/toStep 归因）。我方现状：只有压缩账（shrink_*）与组成账
+    （ctx_composition），**没有**「窗口为什么变小/谁注入了什么」的事件账。按 2026-10-09/10-12 教训
+    （无消费者不硬接 ⇒ 只会造新的零读点），本轮记 design-only。触发条件：出现「窗口为什么变小」
+    的产品需求，或 exit/summary 机制落地后再接线。落点：l1_action/nt_io/nt_io_provider/gateway/ 出口账侧。
+    证据：docs/architecture/absorption/ABSORPTION-TRENDSHIFT-2026-10-21.md §2-C。
 - id: trendshift-agentrun-workflow-dsl
   title: agentrun 的闭集词汇表 + 「图即文档」工作流 DSL 未接（Apache-2.0，可取码）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 Parcha-ai/agentrun（Apache-2.0，raw 实测）：17 类节点闭集词汇表（验证器与文档 共用常量）、图即文档 + JSON Pointer
-    执行路径 + MAX_DEPTH=128、决策回执 DecisionReceipt + rederiveDecision 不调模型重算。我方现状：l1_action/nt_act/actions/core/nt_act_workflow.rs
-    是 Rust 结构体直建，无文档/schema 层、无图与深度上限。design-only（触发：工作流需要图语义/深度上限时）。 证据：notes/absorption-ts-2026-10-21/subagent-A.md；ABSORPTION-TRENDSHIFT-2026-10-21.md
-    §2-B。
+  evidence: 2026-10-21 吸收 Parcha-ai/agentrun（Apache-2.0，raw 实测）：17 类节点闭集词汇表（验证器与文档
+    共用常量）、图即文档 + JSON Pointer 执行路径 + MAX_DEPTH=128、决策回执 DecisionReceipt +
+    rederiveDecision 不调模型重算。我方现状：l1_action/nt_act/actions/core/nt_act_workflow.rs 是 Rust
+    结构体直建，无文档/schema 层、无图与深度上限。design-only（触发：工作流需要图语义/深度上限时）。
+    证据：notes/absorption-ts-2026-10-21/subagent-A.md；ABSORPTION-TRENDSHIFT-2026-10-21.md §2-B。
 - id: trendshift-quorumforge-adjudication
   title: 多 agent 证据裁决层（加权投票/弃权/四档判定）未接；前置问题是 aggregation 零生产调用方
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 StoopwenpueNq/QuorumForge（MIT，raw 实测）：polarity=(S−C)/mass、弃权零权重 + confidence
-    clamp、四档 Consensus/Contested/Split/Unsupported（0.66/0.34/1e-9）、词法归一化聚簇。 我方现状：l5_cognition/nt_core/multi_agent/aggregation.rs
-    仅字符串 plurality 且**全仓零生产调用方** ⇒ 按纪律先「强化聚合层本身」再谈裁决层，不新建零读点。触发条件：aggregation 出现生产调用方。 证据：notes/absorption-ts-2026-10-21/subagent-A.md。
+  evidence: 2026-10-21 吸收 StoopwenpueNq/QuorumForge（MIT，raw 实测）：polarity=(S−C)/mass、弃权零权重 +
+    confidence clamp、四档 Consensus/Contested/Split/Unsupported（0.66/0.34/1e-9）、词法归一化聚簇。
+    我方现状：l5_cognition/nt_core/multi_agent/aggregation.rs 仅字符串 plurality 且**全仓零生产调用方**
+    ⇒ 按纪律先「强化聚合层本身」再谈裁决层，不新建零读点。触发条件：aggregation 出现生产调用方。
+    证据：notes/absorption-ts-2026-10-21/subagent-A.md。
 - id: trendshift-axuse-element-ref-diff
   title: 浏览器元素级 ref 身份 + 差分（axuse）未接 —— 许可为 PolyForm Noncommercial，禁抄码只能 clean-room
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 ctoldigital/axuse：raw LICENSE 全文实读 = **PolyForm Noncommercial 1.0.0** （非 OSI）⇒
-    ⛔ 禁复制源码，只能 clean-room 复现机制：元素 ref 注册表（插入不重编号）、动作时实时解引用、 state_id 陈旧守卫（STALE_STATE→reobserve）、逐 ref
-    差分 + 文本多重集差分 + 成本决策回退全量。 我方现状：l1_action/nt_io/nt_io_browser_engine/nt_snapshot.rs 是扁平文本表，无 diff、无元素身份。
+  evidence: 2026-10-21 吸收 ctoldigital/axuse：raw LICENSE 全文实读 = **PolyForm Noncommercial 1.0.0**
+    （非 OSI）⇒ ⛔ 禁复制源码，只能 clean-room 复现机制：元素 ref 注册表（插入不重编号）、动作时实时解引用、
+    state_id 陈旧守卫（STALE_STATE→reobserve）、逐 ref 差分 + 文本多重集差分 + 成本决策回退全量。
+    我方现状：l1_action/nt_io/nt_io_browser_engine/nt_snapshot.rs 是扁平文本表，无 diff、无元素身份。
     design-only。证据：notes/absorption-ts-2026-10-21/subagent-A.md。
 - id: thin-orchestrator-phase-template
   title: 编排器薄化 —— 缺确定性阶段模板（FB Thin Orchestrator 对账的实缺口）
@@ -872,46 +879,59 @@ items:
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收对账（Meta《Thin Orchestrator》+ 36 仓）实读——我方主循环是**厚编排器**： `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs:431
-    react_loop` 每步由 LLM 决定下一步（工具选择/下一跳）；有状态机但**无阶段模板**： `l1_action/nt_act/actions/core/nt_act_workflow.rs:94
-    TaskEdge` / `:126 TaskState` / `:224 step()`。 上游做法：编排器零领域工作，7 步固定协议（读指令→查重→收集字段→自动发现→可靠性闸→委派→处理），
-    阶段序是**数据**（workflow template），新增用例写模板而不新增 agent。 建议见 docs/architecture/absorption/BATCH-22-ITERATION-ROADMAP-2026-10-21.md
-    §建议 1。 落点：nt_act_workflow.rs（模板数据）+ nt_agent_exec.rs（阶段推进与确定性闸）。 验收：阶段模板下步数上限可静态推导；跨阶段动作被拒且有可读原因；模板可注册多用例而无需新
-    agent 代码。 成本：中。风险：阶段过细会打断探索型任务 ⇒ 须留自由模式旁路且旁路要记账。
+  evidence: 2026-10-21 吸收对账（Meta《Thin Orchestrator》+ 36 仓）实读——我方主循环是**厚编排器**：
+    `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs:431 react_loop`
+    每步由 LLM 决定下一步（工具选择/下一跳）；有状态机但**无阶段模板**：
+    `l1_action/nt_act/actions/core/nt_act_workflow.rs:94 TaskEdge` / `:126 TaskState` / `:224 step()`。
+    上游做法：编排器零领域工作，7 步固定协议（读指令→查重→收集字段→自动发现→可靠性闸→委派→处理），
+    阶段序是**数据**（workflow template），新增用例写模板而不新增 agent。
+    建议见 docs/architecture/absorption/BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 1。
+    落点：nt_act_workflow.rs（模板数据）+ nt_agent_exec.rs（阶段推进与确定性闸）。
+    验收：阶段模板下步数上限可静态推导；跨阶段动作被拒且有可读原因；模板可注册多用例而无需新 agent 代码。
+    成本：中。风险：阶段过细会打断探索型任务 ⇒ 须留自由模式旁路且旁路要记账。
 - id: skill-contract-compliance-gate
   title: 技能契约执行率仅 7%（71 个技能只有 5 个有 tests/），且 SKILL.md 的命令/开关可能不存在
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测——`plugins/skills/SKILL-SPEC.md:84` 明文「❌ No tests/ directory （Dark Forest：compile
-    + test + connect or delete）」，但递归 71 个 SKILL.md 实测： 有 tests/ **5**（security-audit / ui-direction /
-    design-audit / design-core / design-identity）、 有 references/ **4**、有 scripts/ **3**。同族缺陷（本窗实抓）：`plugins/skills/nt-locate/SKILL.md`
-    声称「四层定位含 AST 层」与 `--no-ast` 开关，**脚本里都不存在**（`nt_locate.py` 306 行， `rg -ni ast` 零命中；`--help` 无 `--no-ast`；实为三层
-    + `--index/--audit`）⇒ 文档漂移。 建议：落只读审计脚本（基线式豁免 + 新增即红），并**必须含「命令/开关可执行性」检查** （只查目录存在性 ⇒ 变成「报 PASS 却没人在乎」的门）。落点：plugins/skills/SKILL-SPEC.md
-    + 新脚本。 验收：对造出来的违规技能判红（变异证据：删一个技能的 tests/ 必红）；存量豁免不得被当成合规。 成本：小–中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md
-    §建议 2。
+  evidence: 2026-10-21 实测——`plugins/skills/SKILL-SPEC.md:84` 明文「❌ No tests/ directory
+    （Dark Forest：compile + test + connect or delete）」，但递归 71 个 SKILL.md 实测：
+    有 tests/ **5**（security-audit / ui-direction / design-audit / design-core / design-identity）、
+    有 references/ **4**、有 scripts/ **3**。同族缺陷（本窗实抓）：`plugins/skills/nt-locate/SKILL.md`
+    声称「四层定位含 AST 层」与 `--no-ast` 开关，**脚本里都不存在**（`nt_locate.py` 306 行，
+    `rg -ni ast` 零命中；`--help` 无 `--no-ast`；实为三层 + `--index/--audit`）⇒ 文档漂移。
+    建议：落只读审计脚本（基线式豁免 + 新增即红），并**必须含「命令/开关可执行性」检查**
+    （只查目录存在性 ⇒ 变成「报 PASS 却没人在乎」的门）。落点：plugins/skills/SKILL-SPEC.md + 新脚本。
+    验收：对造出来的违规技能判红（变异证据：删一个技能的 tests/ 必红）；存量豁免不得被当成合规。
+    成本：小–中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 2。
 - id: nt-locate-ast-layer
   title: nt_locate 缺 AST 定位层（tree-sitter 吸收待做）—— 旧文档的 L4/--no-ast 说法已订正为「待做」
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 `tree-sitter/tree-sitter`（MIT，27.2k★）后确认：选择器定位只有 L1 basename / L2 token 覆盖度
-    / L3 原串兜底三层 + codemap 索引模式，**无 AST 层**。 上游可取机制：增量解析 + 命中行标**最内层作用域**（fn/impl/struct），component 命中定义名
-    直接给定义行；缺包自动降级。本窗已把 `plugins/skills/nt-locate/SKILL.md` 的假声明 （四层 L4 + `--no-ast`）订正为真实三层口径，并注明 AST
-    为待做项。 落点：plugins/scripts/ops/nt_locate.py（+ Rust 侧 nt_core_code_search 的作用域标注）。 验收：AST 命中返回定义行与最内层作用域；无
-    tree-sitter 环境自动降级且**降级可见**（不静默）。 成本：中（tree-sitter 依赖需过供应链审查；许可 MIT）。
+  evidence: 2026-10-21 吸收 `tree-sitter/tree-sitter`（MIT，27.2k★）后确认：选择器定位只有
+    L1 basename / L2 token 覆盖度 / L3 原串兜底三层 + codemap 索引模式，**无 AST 层**。
+    上游可取机制：增量解析 + 命中行标**最内层作用域**（fn/impl/struct），component 命中定义名
+    直接给定义行；缺包自动降级。本窗已把 `plugins/skills/nt-locate/SKILL.md` 的假声明
+    （四层 L4 + `--no-ast`）订正为真实三层口径，并注明 AST 为待做项。
+    落点：plugins/scripts/ops/nt_locate.py（+ Rust 侧 nt_core_code_search 的作用域标注）。
+    验收：AST 命中返回定义行与最内层作用域；无 tree-sitter 环境自动降级且**降级可见**（不静默）。
+    成本：中（tree-sitter 依赖需过供应链审查；许可 MIT）。
 - id: multi-agent-zero-consumer-cleanup
   title: multi_agent 五个子模块跨文件消费者为 0 —— 「已建成未接线」的多 agent 能力面
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测——`neotrix-core/src/l5_cognition/nt_core/multi_agent/` 下 `aggregation.rs` / `crew.rs`
-    / `delegation.rs` / `graph_orch.rs` / `role.rs` 的**跨文件引用数为 0** （只有 `coordinator` 有 2 处同文件命中）。旁证：`nt_code_graph.rs`
-    曾同类零消费者，后被删除 （本窗 find 确认已不存在）⇒ 仓内已有先例但**无门**，同类问题会再长。 建议：先接线（至少一条真实调用链）再谈能力；否则按既有纪律「删或标 design-only」，
-    **不许既不接线也不标**。落点：同目录 + `l5_cognition/nt_core/mod.rs`。 验收：每个模块有明确处置记录（接线/删除/design-only 标记），且不留「占位又无人认领」的形态。
+  evidence: 2026-10-21 实测——`neotrix-core/src/l5_cognition/nt_core/multi_agent/` 下
+    `aggregation.rs` / `crew.rs` / `delegation.rs` / `graph_orch.rs` / `role.rs` 的**跨文件引用数为 0**
+    （只有 `coordinator` 有 2 处同文件命中）。旁证：`nt_code_graph.rs` 曾同类零消费者，后被删除
+    （本窗 find 确认已不存在）⇒ 仓内已有先例但**无门**，同类问题会再长。
+    建议：先接线（至少一条真实调用链）再谈能力；否则按既有纪律「删或标 design-only」，
+    **不许既不接线也不标**。落点：同目录 + `l5_cognition/nt_core/mod.rs`。
+    验收：每个模块有明确处置记录（接线/删除/design-only 标记），且不留「占位又无人认领」的形态。
     成本：中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 4。
 - id: b22-zero-consumer-audit
   title: 缺「零消费者巡检」工具 —— 每次吸收都靠人肉 grep，同类零读点会反复长出来
@@ -919,9 +939,13 @@ items:
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 批次 22 的实际收获来自**命中已有节点但映射对不对**的复核 （graphify / qm / layerfs 三个既有映射全部开码复核，layerfs
-    还查出证据不实）。 代价是纯人肉 grep（multi_agent 五个模块逐个 rg）。建议落只读脚本：统计 l0–l6 的 pub fn/类型在**模块外**的引用数，输出清单 + 处置建议（接线/删/design-only），**不得自动删**。
-    判据纪律：引用数必须用**无截断**枚举统计（截断的 grep 只能支持「存在某调用点」）， 且注释/文档里的提及要排除（否则文档类比会被误计为消费者）。 验收：对造出来的零消费者模块判红；对已有模块给出可核对的引用数。
+  evidence: 2026-10-21 批次 22 的实际收获来自**命中已有节点但映射对不对**的复核
+    （graphify / qm / layerfs 三个既有映射全部开码复核，layerfs 还查出证据不实）。
+    代价是纯人肉 grep（multi_agent 五个模块逐个 rg）。建议落只读脚本：统计 l0–l6 的
+    pub fn/类型在**模块外**的引用数，输出清单 + 处置建议（接线/删/design-only），**不得自动删**。
+    判据纪律：引用数必须用**无截断**枚举统计（截断的 grep 只能支持「存在某调用点」），
+    且注释/文档里的提及要排除（否则文档类比会被误计为消费者）。
+    验收：对造出来的零消费者模块判红；对已有模块给出可核对的引用数。
     成本：小–中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 4。
 - id: qm-scope-isolation
   title: 缺 scope 化隔离（qm 族缺口）—— 有命令 denylist，但没有「按作用域」的执行隔离面
@@ -929,19 +953,27 @@ items:
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 `yc-software/qm`（MIT，15.5k★）对账实读——我方 `neotrix-core/src/l3_embodiment/nt_shield/shield_core/guard.rs:255`
-    已有命令 denylist （sudo / rm -rf / / dd if= / chmod 777 / | sh / mkfs / reboot 等）与硬路径前缀黑名单， `context_boundary.rs:118`
-    有上下文边界；**但没有按作用域（scope）限定执行范围**的机制。 上游机制：权限单调 + 命令 denylist + 破坏性 SQL 拦截 + scope 化隔离。 落点：l3_embodiment/nt_shield/shield_core（scope
-    判定）+ nt_contract_registry 的 authority 侧。 验收：越出 scope 的调用被拒且原因可读；scope 收窄不影响既有合法路径。 成本：中–大。
+  evidence: 2026-10-21 吸收 `yc-software/qm`（MIT，15.5k★）对账实读——我方
+    `neotrix-core/src/l3_embodiment/nt_shield/shield_core/guard.rs:255` 已有命令 denylist
+    （sudo / rm -rf / / dd if= / chmod 777 / | sh / mkfs / reboot 等）与硬路径前缀黑名单，
+    `context_boundary.rs:118` 有上下文边界；**但没有按作用域（scope）限定执行范围**的机制。
+    上游机制：权限单调 + 命令 denylist + 破坏性 SQL 拦截 + scope 化隔离。
+    落点：l3_embodiment/nt_shield/shield_core（scope 判定）+ nt_contract_registry 的 authority 侧。
+    验收：越出 scope 的调用被拒且原因可读；scope 收窄不影响既有合法路径。
+    成本：中–大。
 - id: hermes-unknown-price-state
   title: 路由缺 `unknown` 价态（oh-my-hermes 对账缺口）—— 未知来源的模型价态没有一等表示
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收 `rlaope/oh-my-hermes`（MIT，3.5k★）对账实读——我方 `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/routing/`
-    有打分信号与准入三态 （`admission_control/gate.rs`），但**缺 `unknown` 价态**：模型价格未知时没有一等表示， 只能落到「不估」或默认价。既有原则（同仓 `nt_act/resource_budget.rs`）是
-    「宁可不估也不编价」⇒ 需确认 `unknown` 是否已在别处表达，避免重复造。 落点：gateway/routing/pricing.rs + 准入三态的价态维度。 验收：未知价态在路由与报表中都可区分，且不会被当成免费或默认价。
+  evidence: 2026-10-21 吸收 `rlaope/oh-my-hermes`（MIT，3.5k★）对账实读——我方
+    `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/routing/` 有打分信号与准入三态
+    （`admission_control/gate.rs`），但**缺 `unknown` 价态**：模型价格未知时没有一等表示，
+    只能落到「不估」或默认价。既有原则（同仓 `nt_act/resource_budget.rs`）是
+    「宁可不估也不编价」⇒ 需确认 `unknown` 是否已在别处表达，避免重复造。
+    落点：gateway/routing/pricing.rs + 准入三态的价态维度。
+    验收：未知价态在路由与报表中都可区分，且不会被当成免费或默认价。
     成本：小。⚠️ 动手前先 grep 现有 `unknown` 表达（别重复造）。
 - id: b22-blocked-sources-recheck
   title: 批次 22 两个源不可达（ai-jailbreaks / artex-ymh）—— 需复检是否改名或下线
@@ -949,9 +981,11 @@ items:
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 零克隆取源实测——`AndreSzymanski15/ai-jailbreaks` 的 owner+repo 组合 404； `enwjx/artex-ymh`
-    的 owner 存在但无此 repo/分支（可能改名）。两者许可与机制均未取到 ⇒ 按纪律记 **BLOCKED**（不写「无许可」）。复检：按 `api.github.com/repos/<o>/<r>`
-    查 301 改名链（Cycle 232 教训：改名仓要跟 `-L` 跟到新 full_name，并更新 KB 节点 url）。 验收：拿到 raw LICENSE 首行 + 机制指针，或明确记「源已下线/不可用」并从台账移除待核行。
+  evidence: 2026-10-21 零克隆取源实测——`AndreSzymanski15/ai-jailbreaks` 的 owner+repo 组合 404；
+    `enwjx/artex-ymh` 的 owner 存在但无此 repo/分支（可能改名）。两者许可与机制均未取到
+    ⇒ 按纪律记 **BLOCKED**（不写「无许可」）。复检：按 `api.github.com/repos/<o>/<r>` 查 301
+    改名链（Cycle 232 教训：改名仓要跟 `-L` 跟到新 full_name，并更新 KB 节点 url）。
+    验收：拿到 raw LICENSE 首行 + 机制指针，或明确记「源已下线/不可用」并从台账移除待核行。
     成本：小。
 - id: b22-license-ledger-auto
   title: 许可核验仍是人肉步骤 —— 37 源里 9 种许可边界（含 3 种非 OSI + 1 专有）靠人记
@@ -959,121 +993,163 @@ items:
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 批次 22 实测许可分布：MIT 14、Apache-2.0 6，其余为 ELv2（context-mode）、 LGPL-2.1（semgrep）、CDDL-1.0+例外许可（opengrok）、AGPL-3.0（artex-global）、
-    GPL-3.0-or-later（serena 应用本体）、Sourcegraph Enterprise License（专有，禁再分发）、 非 OSI 自定义（pandacode「MIT+强制署名」）、LICENSE-UNVERIFIED
-    3 个。 纪律已写死「raw 全文是唯一主路径」「未取到 ≠ 无许可」，但**靠人执行** ⇒ 建议扩 `plugins/scripts/ops/nt_absorption_enrich.py`（已有
-    enrich 面）加「raw 首行 + SPDX + 抄码边界」三列并自动追加待核行到 `docs/architecture/absorption-sources/LICENSES.md`。 验收：新增仓的许可行必来自
-    raw 实测；台账里没有「未核实却当已核实」的行。 成本：小。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 5。
+  evidence: 2026-10-21 批次 22 实测许可分布：MIT 14、Apache-2.0 6，其余为 ELv2（context-mode）、
+    LGPL-2.1（semgrep）、CDDL-1.0+例外许可（opengrok）、AGPL-3.0（artex-global）、
+    GPL-3.0-or-later（serena 应用本体）、Sourcegraph Enterprise License（专有，禁再分发）、
+    非 OSI 自定义（pandacode「MIT+强制署名」）、LICENSE-UNVERIFIED 3 个。
+    纪律已写死「raw 全文是唯一主路径」「未取到 ≠ 无许可」，但**靠人执行** ⇒ 建议扩
+    `plugins/scripts/ops/nt_absorption_enrich.py`（已有 enrich 面）加「raw 首行 + SPDX +
+    抄码边界」三列并自动追加待核行到 `docs/architecture/absorption-sources/LICENSES.md`。
+    验收：新增仓的许可行必来自 raw 实测；台账里没有「未核实却当已核实」的行。
+    成本：小。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 5。
 - id: trade-product-market-manifest-sync
   title: 贸易产品两条能力只在上架清单的运行期 JSON 里，编译期兜底清单缺 ⇒ 运行期 JSON 缺失或损坏时能力从市场消失
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测：`config/market-manifest.json` 已有 9 条（7 编译期 + 2 运行期新增， `nt_registry_audit.py
-    --strict` 绿（输出 `runtime_only=2`））；但编译期兜底（`TRADE_MANIFEST` + `OFFICE_MANIFEST`，market.rs）仍是 7 条 ⇒ 运行期
-    JSON 缺失或损坏时（`runtime_manifest_entries` 回退编译期清单）这两条能力从市场消失。修法：market.rs 加 `TRADE_PRODUCT_MANIFEST`（2
-    条， Executable，input_schema 与产品的 `{limit?}` 一致）并在 `compiled_manifest_entries()` 处并链 （与 `OFFICE_MANIFEST`
-    同款）。⛔ 本轮没做：`crates/nt-core-capability-tree/src/market.rs` 是他窗 WIP（git status 为 M），碰它会把他的改动卷进我的提交 ⇒
-    缺口如实记录，配方已写死。 验收：`nt_registry_audit.py --strict` 输出 `runtime_only=0`；`manifest_ids()` 查得到 `trade_product_queue`。成本：小。ADR-TRADE-PRODUCT-CROSS-PROCESS-2026-10-21
-    §4.2。
+  evidence: '2026-10-21 实测：`config/market-manifest.json` 已有 9 条（7 编译期 + 2 运行期新增，
+    `nt_registry_audit.py --strict` 绿（输出 `runtime_only=2`））；但编译期兜底（`TRADE_MANIFEST` +
+    `OFFICE_MANIFEST`，market.rs）仍是 7 条 ⇒ 运行期 JSON 缺失或损坏时（`runtime_manifest_entries`
+    回退编译期清单）这两条能力从市场消失。修法：market.rs 加 `TRADE_PRODUCT_MANIFEST`（2 条，
+    Executable，input_schema 与产品的 `{limit?}` 一致）并在 `compiled_manifest_entries()` 处并链
+    （与 `OFFICE_MANIFEST` 同款）。⛔ 本轮没做：`crates/nt-core-capability-tree/src/market.rs`
+    是他窗 WIP（git status 为 M），碰它会把他的改动卷进我的提交 ⇒ 缺口如实记录，配方已写死。
+    验收：`nt_registry_audit.py --strict` 输出 `runtime_only=0`；`manifest_ids()` 查得到
+    `trade_product_queue`。成本：小。ADR-TRADE-PRODUCT-CROSS-PROCESS-2026-10-21 §4.2。'
 - id: trade-product-write-endpoints
   title: 产品的写端点（建合同/推进信用证/收款）刻意未接到 agent 侧 ⇒ 旁路写入会绕过幂等键与审批
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 裁决（ADR-TRADE-PRODUCT-CROSS-PROCESS-2026-10-21 §2.1/§4.1）：端口只读， 门 T6 见到 `post_json`
-    / `put_json` / `delete_json` / `patch_json` 即判红（变异探针 AG 实测： 塞一个 `post_json` ⇒ 门 T6 判红 rc=1 ⇒ 还原后 rc=0）。⇒
-    写要等产品侧具备幂等键 + 审计归因 + 审批三项，才另立 ADR 扩端口。验收：三项齐备的证据 + 新 ADR + 门 T6 的写方法白名单显式放开 （不是删判据）。成本：中。
+  evidence: '2026-10-21 裁决（ADR-TRADE-PRODUCT-CROSS-PROCESS-2026-10-21 §2.1/§4.1）：端口只读，
+    门 T6 见到 `post_json` / `put_json` / `delete_json` / `patch_json` 即判红（变异探针 AG 实测：
+    塞一个 `post_json` ⇒ 门 T6 判红 rc=1 ⇒ 还原后 rc=0）。⇒ 写要等产品侧具备幂等键 + 审计归因 +
+    审批三项，才另立 ADR 扩端口。验收：三项齐备的证据 + 新 ADR + 门 T6 的写方法白名单显式放开
+    （不是删判据）。成本：中。'
 - id: trade-domain-missing-executors
   title: 贸易能力 6 条里只有 2 条可执行（3 条仅声明 + 1 条脚手架）⇒ 「上架」不等于「能干活」
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测（装载点门 T6 的 note 行）：可执行 2 / 仅声明 3 / 脚手架 1 —— `trade_product_spec` / `trade_production_logistics`
-    / `trade_finance_compliance` 仅声明， `foreign_trade_full_cycle` 是脚手架。门只打印不判红（判红会让「如实标缺口」变成「不敢标缺口」）。 修法：为这
-    4 条补真实执行器，或把声明改成与事实一致的语义。验收：note 行的「可执行」计数上升， 且每条补出来的执行器有非桩证据测试（沿用 tree_dispatch 的「执行成功后才打点」纪律）。 成本：大（域层工作量）。ADR-TRADE-DOMAIN-AS-PLUGIN-2026-10-21
-    §6。
+  evidence: '2026-10-21 实测（装载点门 T6 的 note 行）：可执行 2 / 仅声明 3 / 脚手架 1 ——
+    `trade_product_spec` / `trade_production_logistics` / `trade_finance_compliance` 仅声明，
+    `foreign_trade_full_cycle` 是脚手架。门只打印不判红（判红会让「如实标缺口」变成「不敢标缺口」）。
+    修法：为剩下的补真实执行器，或把声明改成与事实一致的语义。验收：note 行的「可执行」计数上升，
+    且每条补出来的执行器有非桩证据测试（沿用 tree_dispatch 的「执行成功后才打点」纪律）。
+    成本：大（域层工作量）。ADR-TRADE-DOMAIN-AS-PLUGIN-2026-10-21 §6。
+    **2026-10-21 进展**：`trade_product_spec` 已补上**真执行器**（memory 层的知识包工厂 + 派发器 +
+    自己登记自己；层律禁止 L1 引 L4 ⇒ 不能在贸易层登记）⇒ 真实调用返回真知识包；
+    运行期清单的可执行数 **2 → 5**（8 条里 5 条可执行）。⚠️ **编译期清单仍落后**
+    （`market.rs` 是他窗 WIP ⇒ 本轮只改运行期 JSON）⇒ 两侧数字由门同时报出
+    （`check-trade-plugin-wiring.sh` 的两条 note）⇒ 缺口不再被藏。'
 - id: b22-recover-batch21-deepread-artifacts
-  title: batch-21 两份深读底稿原文被误删（引文级证据丢失）—— 需重跑 QuorumForge/axuse/agentrun 与 DeepInfer/invisible_selenium/REA-Prompts
-    深读
+  title: batch-21 两份深读底稿原文被误删（引文级证据丢失）—— 需重跑 QuorumForge/axuse/agentrun 与 DeepInfer/invisible_selenium/REA-Prompts 深读
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 事故——本窗清理 `notes/` 目录（当时**未被 .gitignore 覆盖**，现已改锚到 `docs/notes/`）时 `rm -rf notes`
-    误删了 `notes/absorption-ts-2026-10-21/subagent-A.md`（476 行） 与 `subagent-B.md`（317 行）——它们是 batch-21 吸收账
-    §2-B 的**证据指针**。 尝试恢复：子代理会话**未落本机 opencode DB**（`opencode.db` 无对应 part）⇒ 全文级引文**不可复原**。 当前处置：两份**重建版**底稿已放
-    `docs/notes/absorption-ts-2026-10-21/`（标注 RECONSTRUCTED， 保留四字段表），并在 `docs/architecture/absorption/ABSORPTION-TRENDSHIFT-2026-10-21.md`
-    §2-B 加勘误。 影响面：仅**证据粒度**（引文丢失），机制结论与许可结论未受影响。 验收：重跑两组深读（6 仓）并把带文件指针与引文的原文写回 `docs/notes/`； ⛔ 新底稿一律落
-    `docs/notes/`（已被 .gitignore 覆盖）而不是 `notes/`。 附带纪律：过程底稿落**被忽略**目录才不会被 `rm -rf` 误伤（2026-10-16 教训已被 2026-10-17
-    改锚打脸）。
+  evidence: 2026-10-21 事故——本窗清理 `notes/` 目录（当时**未被 .gitignore 覆盖**，现已改锚到
+    `docs/notes/`）时 `rm -rf notes` 误删了 `notes/absorption-ts-2026-10-21/subagent-A.md`（476 行）
+    与 `subagent-B.md`（317 行）——它们是 batch-21 吸收账 §2-B 的**证据指针**。
+    尝试恢复：子代理会话**未落本机 opencode DB**（`opencode.db` 无对应 part）⇒ 全文级引文**不可复原**。
+    当前处置：两份**重建版**底稿已放 `docs/notes/absorption-ts-2026-10-21/`（标注 RECONSTRUCTED，
+    保留四字段表），并在 `docs/architecture/absorption/ABSORPTION-TRENDSHIFT-2026-10-21.md` §2-B 加勘误。
+    影响面：仅**证据粒度**（引文丢失），机制结论与许可结论未受影响。
+    验收：重跑两组深读（6 仓）并把带文件指针与引文的原文写回 `docs/notes/`；
+    ⛔ 新底稿一律落 `docs/notes/`（已被 .gitignore 覆盖）而不是 `notes/`。
+    附带纪律：过程底稿落**被忽略**目录才不会被 `rm -rf` 误伤（2026-10-16 教训已被 2026-10-17 改锚打脸）。
 - id: b22-notes-dir-anchor
   title: 过程底稿目录从 notes/ 改锚到 docs/notes/ 之后，旧路径的清理习惯仍在制造误删风险
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 事故同源——`.gitignore:20-23` 已把过程底稿改锚到 `docs/notes/`（`notes/` 不再被忽略）， 但仓内仍有「底稿放 notes/」的旧习惯与清理命令
-    ⇒ 本窗 `rm -rf notes` 造成不可回滚的证据丢失。 建议：① 底稿统一落 `docs/notes/<批次>/`（被忽略 ⇒ `git clean -fd` 不碰）；② 任何 `rm
-    -rf` 前先 `git check-ignore -v <path>` 确认是否被忽略，被忽略目录里也可能有**唯一副本** ⇒ 删前先确认别处有副本或先转存。 验收：仓内不再有新的 `notes/`
-    顶层目录；`docs/notes/` 下按批次分层。 成本：极小（纪律 + 一次目录约定）。
+  evidence: 2026-10-21 事故同源——`.gitignore:20-23` 已把过程底稿改锚到 `docs/notes/`（`notes/` 不再被忽略），
+    但仓内仍有「底稿放 notes/」的旧习惯与清理命令 ⇒ 本窗 `rm -rf notes` 造成不可回滚的证据丢失。
+    建议：① 底稿统一落 `docs/notes/<批次>/`（被忽略 ⇒ `git clean -fd` 不碰）；② 任何 `rm -rf` 前先 `git check-ignore -v <path>`
+    确认是否被忽略，被忽略目录里也可能有**唯一副本** ⇒ 删前先确认别处有副本或先转存。
+    验收：仓内不再有新的 `notes/` 顶层目录；`docs/notes/` 下按批次分层。
+    成本：极小（纪律 + 一次目录约定）。
 - id: shared-tree-cargo-fmt-hygiene
   title: 共享树上 `cargo fmt -p <包>` 会把**整个包**格式化 ⇒ 上千个文件变脏且混入他窗 WIP
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测踩中：误跑 `cargo fmt -p neotrix` ⇒ neotrix-core 的 **1826** 个 .rs 变脏 （他窗 WIP 也在其中，改动被重写
-    ⇒ mtime 全变成同一时刻，靠 mtime 分不出谁写的）。恢复办法（本轮已用）： 逐文件判据「工作区内容 == rustfmt(HEAD 内容)」⇒ 纯格式化的 **1614** 个可安全
-    `git checkout --` 还原， 含别人改动的 **212** 个一律不动 ⇒ 树复位。⚠️ **不可用 `git diff -w` 判定**（rustfmt 的换行重排在 `-w` 下仍算差异
-    ⇒ 1786 个全被判「语义变化」）。⇒ 纪律：共享树上只对**自己动的文件**跑 `rustfmt <file>`，或只用 `--check`；要跑整包格式化，必须在**干净检出**里。 验收：①
-    工具化（把上面的判据做成脚本，参考既有 `nt_verify_isolated.py` 那条待办的方向）； ② 门：共享树里出现「整包格式化」的痕迹时给出提示。成本：中。
+  evidence: '2026-10-21 实测踩中：误跑 `cargo fmt -p neotrix` ⇒ neotrix-core 的 **1826** 个 .rs 变脏
+    （他窗 WIP 也在其中，改动被重写 ⇒ mtime 全变成同一时刻，靠 mtime 分不出谁写的）。恢复办法（本轮已用）：
+    逐文件判据「工作区内容 == rustfmt(HEAD 内容)」⇒ 纯格式化的 **1614** 个可安全 `git checkout --` 还原，
+    含别人改动的 **212** 个一律不动 ⇒ 树复位。⚠️ **不可用 `git diff -w` 判定**（rustfmt 的换行重排在 `-w`
+    下仍算差异 ⇒ 1786 个全被判「语义变化」）。⇒ 纪律：共享树上只对**自己动的文件**跑
+    `rustfmt <file>`，或只用 `--check`；要跑整包格式化，必须在**干净检出**里。
+    验收：① 工具化（把上面的判据做成脚本，参考既有 `nt_verify_isolated.py` 那条待办的方向）；
+    ② 门：共享树里出现「整包格式化」的痕迹时给出提示。成本：中。'
 - id: trade-lc-guarded-steps-need-a-note
   title: 信用证流程里**带守卫的迁移**（备注/角色）不能由信用证自己的端点推进 ⇒ 流程阶段会落后于记录
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测（产品仓 nt-trade，提交 2e36597）：信用证已能跑在租户的工作流定义上 （建单同事务开实例 + 每步同事务 raise 事件），但**带备注/角色要求的迁移不由信用证端点
-    raise** （那条路既没有备注也没有角色）⇒ 出厂定义里的 `present`（要备注）与 `close`（要备注+admin） **不会**由信用证端点推进流程 ⇒ 流程阶段停在最后一个无守卫的迁移
-    ⇒ **两个状态机可能分叉**。 修法方向：要么信用证的端点接受可选备注并透传（守卫由真实输入满足）， 要么让工作流的推进成为信用证状态的唯一权威（工作流 advance 同时改信用证）——后者是更大的裁决。
-    验收：带守卫的迁移要么能被真实输入满足，要么流程与记录**不可能分叉**（二选一，必须写进 ADR）。 成本：中。
+  evidence: '2026-10-21 实测（产品仓 nt-trade，提交 2e36597）：信用证已能跑在租户的工作流定义上
+    （建单同事务开实例 + 每步同事务 raise 事件），但**带备注/角色要求的迁移不由信用证端点 raise**
+    （那条路既没有备注也没有角色）⇒ 出厂定义里的 `present`（要备注）与 `close`（要备注+admin）
+    **不会**由信用证端点推进流程 ⇒ 流程阶段停在最后一个无守卫的迁移 ⇒ **两个状态机可能分叉**。
+    修法方向：要么信用证的端点接受可选备注并透传（守卫由真实输入满足），
+    要么让工作流的推进成为信用证状态的唯一权威（工作流 advance 同时改信用证）——后者是更大的裁决。
+    验收：带守卫的迁移要么能被真实输入满足，要么流程与记录**不可能分叉**（二选一，必须写进 ADR）。
+    成本：中。'
 - id: kb-backup-retention-by-bytes
   title: KB 备份按「份数」保留（keep_n=10）⇒ 库越大越致命：6.8G × 10 = 68G 备份
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 磁盘垃圾分析实测——`Application Support/NeoTrix/backups` 5 份 knowledge-*.db 各 6–7G（合计 33G）。生成点：`neotrix-core/src/l5_cognition/nt_mind/
-    foundation/guardian.rs:161 backup()` → `snapshot_to` 整库复制 → `:190 rotate()` 轮转； **保留份数固定 `keep_n =
-    10`**（`guardian.rs:135`）⇒ 库越大备份越致命 （6.8G × 10 = 68G）。轮转逻辑本身正确，**问题是参数按份数而非按字节**。 旁证：kb-backup 是 launchd
-    守护（`neotrix-core/src/entry/sysops.rs:357` 生成 `com.neotrix.kb-backup.plist`，间隔 6h），`doctor` 只报「N 份备份」不报体积（`sysops.rs:307-317`）。
-    建议：① `keep_n` 降到 2；② 或改「按总字节上限」（如备份总量 ≤15G）而非份数； ③ `doctor` 增加「备份总占用」一行，别只报份数。 验收：跑一轮备份后 `du -sm backups`
-    稳定在上限内；doctor 能报出备份总字节。 成本：小。⚠️ 改 `keep_n` 前先确认「至少留 1 份可恢复」的恢复路径（`_restore_latest`）。
+  evidence: 2026-10-21 磁盘垃圾分析实测——`Application Support/NeoTrix/backups` 5 份
+    knowledge-*.db 各 6–7G（合计 33G）。生成点：`neotrix-core/src/l5_cognition/nt_mind/
+    foundation/guardian.rs:161 backup()` → `snapshot_to` 整库复制 → `:190 rotate()` 轮转；
+    **保留份数固定 `keep_n = 10`**（`guardian.rs:135`）⇒ 库越大备份越致命
+    （6.8G × 10 = 68G）。轮转逻辑本身正确，**问题是参数按份数而非按字节**。
+    旁证：kb-backup 是 launchd 守护（`neotrix-core/src/entry/sysops.rs:357` 生成
+    `com.neotrix.kb-backup.plist`，间隔 6h），`doctor` 只报「N 份备份」不报体积（`sysops.rs:307-317`）。
+    建议：① `keep_n` 降到 2；② 或改「按总字节上限」（如备份总量 ≤15G）而非份数；
+    ③ `doctor` 增加「备份总占用」一行，别只报份数。
+    验收：跑一轮备份后 `du -sm backups` 稳定在上限内；doctor 能报出备份总字节。
+    成本：小。⚠️ 改 `keep_n` 前先确认「至少留 1 份可恢复」的恢复路径（`_restore_latest`）。
 - id: temp-target-recycle-discipline
   title: 每个验证窗口各建独立 CARGO_TARGET_DIR 且从不回收 —— 临时区已积 5 个 2–9G
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 实测——`$TMPDIR/opencode/` 下并存的独立 target： `nt_p16b_verify`(9.2G，含 worktree)、`nt_p7_target`(2.5G)、`nt_p2p3_target`(2.5G)、
-    `nt_t04_target`(2.2G)、`nt_xproc_target`(1.7G)，加本窗的 `nt_b22_target`(2.2G) ⇒ 单窗一个 target，每个 2–9G，**用完不删**（我方本窗也犯过：测试链被环境杀掉后
-    target 残留）。仓内 `target/` 另有 debug 43G + release 22G（release 近 24h 仅 2 个文件变动 ⇒ 陈旧）。 建议：① 收工义务加一条「本窗建的独立
-    target 必须删」（AGENTS.md 收工义务② 旁边）； ② 验证 worktree 与其 target 一起收（`git worktree remove` + `rm -rf` 独立 target）；
-    ③ `nt_worktree_gate.sh clean` 只清 worktree 内的 target，**不覆盖** `$TMPDIR` 里的独立 target ⇒ 需要一个覆盖临时区的回收口径。
-    验收：临时区无超过 24h 且无进程占用的独立 target；`target/release` 有明确保留策略。 成本：小（纪律 + 一条脚本）。
+  evidence: 2026-10-21 实测——`$TMPDIR/opencode/` 下并存的独立 target：
+    `nt_p16b_verify`(9.2G，含 worktree)、`nt_p7_target`(2.5G)、`nt_p2p3_target`(2.5G)、
+    `nt_t04_target`(2.2G)、`nt_xproc_target`(1.7G)，加本窗的 `nt_b22_target`(2.2G)
+    ⇒ 单窗一个 target，每个 2–9G，**用完不删**（我方本窗也犯过：测试链被环境杀掉后
+    target 残留）。仓内 `target/` 另有 debug 43G + release 22G（release 近 24h 仅 2 个文件变动 ⇒ 陈旧）。
+    建议：① 收工义务加一条「本窗建的独立 target 必须删」（AGENTS.md 收工义务② 旁边）；
+    ② 验证 worktree 与其 target 一起收（`git worktree remove` + `rm -rf` 独立 target）；
+    ③ `nt_worktree_gate.sh clean` 只清 worktree 内的 target，**不覆盖** `$TMPDIR` 里的独立 target
+    ⇒ 需要一个覆盖临时区的回收口径。
+    验收：临时区无超过 24h 且无进程占用的独立 target；`target/release` 有明确保留策略。
+    成本：小（纪律 + 一条脚本）。
 - id: zero-consumer-backlog-1348
   title: 全仓零消费者条目 7804 个（真死 1348 / 文件内自用 6456）——「已建成未接线」是系统性欠债
   status: pending
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 用新工具 `plugins/scripts/ops/nt_zero_consumer_audit.py`（单遍倒排索引， 4000 文件 15.8s）实测：neotrix-core/src
-    下 **7804** 个零消费者条目，涉 1531 个文件 ——其中 `dead`（全仓零引用）**1348** 个、`file_local`（只在自家文件被用 ⇒ 模块级零消费者）**6456**
-    个。 multi_agent 命中 31 个（delegation 7 / role 5 / monitor 5 / scheduler 4 / optimizer 3 / crew 2 / coordinator
-    2 / task_routing 2 / dag 1），**真死 0** ⇒ 与本窗 rg 结论一致 （该模块「跨文件消费者为 0」但内部自洽，属**未接线**而非死代码）。 处置纪律（沿用既有纪律）：不许既不接线也不标
-    —— 每个条目须落到 ①接线 ②删除 ③显式 design-only 三选一；**不许自动删**。 建议分批：先取 `dead` 且**不在任何测试里**的（真死候选），逐个开码确认后处理； `file_local`
-    大多是 builder/类型（正常），只审**模块级**（整模块零外部引用）那批。 验收：每批处理后重跑巡检，`dead` 数单调下降且每次下降都有 commit 依据。 成本：中（工具已就位，剩下是逐条判定的工作量）。
+  evidence: 2026-10-21 用新工具 `plugins/scripts/ops/nt_zero_consumer_audit.py`（单遍倒排索引，
+    4000 文件 15.8s）实测：neotrix-core/src 下 **7804** 个零消费者条目，涉 1531 个文件
+    ——其中 `dead`（全仓零引用）**1348** 个、`file_local`（只在自家文件被用 ⇒ 模块级零消费者）**6456** 个。
+    multi_agent 命中 31 个（delegation 7 / role 5 / monitor 5 / scheduler 4 / optimizer 3 /
+    crew 2 / coordinator 2 / task_routing 2 / dag 1），**真死 0** ⇒ 与本窗 rg 结论一致
+    （该模块「跨文件消费者为 0」但内部自洽，属**未接线**而非死代码）。
+    处置纪律（沿用既有纪律）：不许既不接线也不标 —— 每个条目须落到
+    ①接线 ②删除 ③显式 design-only 三选一；**不许自动删**。
+    建议分批：先取 `dead` 且**不在任何测试里**的（真死候选），逐个开码确认后处理；
+    `file_local` 大多是 builder/类型（正常），只审**模块级**（整模块零外部引用）那批。
+    验收：每批处理后重跑巡检，`dead` 数单调下降且每次下降都有 commit 依据。
+    成本：中（工具已就位，剩下是逐条判定的工作量）。
