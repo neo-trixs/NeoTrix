@@ -3,6 +3,22 @@
 //! resolve → `evaluate_policy` → 先写 audit → 再执行；deny 优先、
 //! 缺省拒绝、损坏规则拒绝；`HumanHasControl` 时拒一切 Bot 动作。
 //! 另有 `workspace-jail` 越狱拦截（工作区外路径一律拒）。
+//!
+//! ## 两层叠加
+//!
+//! - **档位判级**（`evaluate_policy`）：纯函数，按工具/发起方/路径判
+//!   `Allow`/`Deny`/`Ask`，不读任何文件。
+//! - **声明式规则面**（`evaluate_rules`）：读数据目录下的
+//!   `policy_rules.json`，按 `tool` / `command_prefix` / `path_prefix`
+//!   匹配规则，语义为 **deny 先于 allow、缺规则许可为零、坏规则即 Ask**
+//!   （逐条语义见 `evaluate_rules` 的文档）。
+//!
+//! 两层用 `apply_rule_decision` 合并，合并是**单调**的：任一层拒或问 ⇒
+//! 结果拒或问；两层都放行才放行（规则面的 allow **不得**绕过档位判级的
+//! 硬门：越狱路径、逃逸命令、人接管）。
+//! 规则文件**不存在** ⇒ 规则面不介入 ⇒ 档位判级的既有行为一字不变。
+
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -359,6 +375,301 @@ fn tool_name_raw(tool: &ToolName) -> &str {
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 声明式规则面（`data_dir/policy_rules.json`）
+//
+// 为什么要有这一层：档位判级是**代码内写死**的判据，operator 改不了；
+// 「谁能跑哪条命令、能碰哪个目录」这类经营口径必须能被声明式地写出来。
+// 语义对齐「声明式策略」通行做法（CopilotKit / OpenBot 的 CEL 风格规则）：
+//   deny 先于 allow、缺策略许可为零、坏规则拒绝而非放行。
+//
+// 与档位判级的关系（叠加次序）：规则面是**叠加层**，不是替代层。
+//   规则文件不存在 ⇒ 本层不介入（`evaluate_rules` 返 `None`）⇒
+//   档位判级的既有行为一字不改；
+//   规则文件存在 ⇒ 本层裁决，合并用 `apply_rule_decision`（单调：拒/问优先）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// 规则文件在数据目录里的文件名（`data_dir/policy_rules.json`）。
+pub const POLICY_RULES_FILE: &str = "policy_rules.json";
+
+/// 规则的效果（`allow` / `deny`）。
+///
+/// 只有两档，没有 `ask`：需要人点头的场景由「缺规则许可为零」与
+/// 「坏规则即 Ask」两条语义天然覆盖；多一档反而多一个能被悄悄绕过的口子。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleEffect {
+    /// 命中即放行（**不**绕过档位判级的硬门，见 `apply_rule_decision`）。
+    Allow,
+    /// 命中即拒（优先级最高：deny 先于 allow）。
+    Deny,
+}
+
+impl RuleEffect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Deny => "deny",
+        }
+    }
+}
+
+/// 一条声明式规则。
+///
+/// 匹配维度之间是**合取**（写了几个就要几个都命中）；至少要写一个维度，
+/// 否则这条规则匹配一切（等于没写）⇒ 算坏规则。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyRule {
+    /// 规则名 / id（审计与面板显示用；缺省用 `policy-rule-<序号>` 兜底）。
+    #[serde(default)]
+    pub id: Option<String>,
+    /// 工具名。`mcp__<server>__<tool>` 原样写即精确匹配；
+    /// 写成以 `__` 结尾的 `mcp__<server>__` 则匹配该 server 的**全部**工具。
+    #[serde(default)]
+    pub tool: Option<String>,
+    /// 命令**首词前缀**（对命令切出的第一个词做前缀匹配；如 `git` 命中 `git push`）。
+    #[serde(default)]
+    pub command_prefix: Option<String>,
+    /// 路径前缀（锚定在规范化相对路径的开头；如 `secrets/` 命中 `secrets/a.key`）。
+    #[serde(default)]
+    pub path_prefix: Option<String>,
+    /// 效果（缺这个字段 = 坏规则 ⇒ 整层 Ask）。
+    pub effect: RuleEffect,
+    /// 理由（命中 deny 时进审计与面板；缺省用兜底文案）。
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// 规则文件的顶层形状（`data_dir/policy_rules.json`）。
+///
+/// 形如 `{"rules":[{"id":"no-git","tool":"bash","effect":"deny","reason":"..."}]}`。
+/// 未知字段 ⇒ 解析失败 ⇒ 整层 Ask（坏规则不放行）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyRulesFile {
+    /// 规则列表（命中多条时 deny 优先；allow 取命中里的第一条）。
+    pub rules: Vec<PolicyRule>,
+}
+
+/// 声明式规则的**匹配上下文**（工具名 / 命令 / 路径三个维度）。
+///
+/// 与 `PolicyContext` 的关系：`PolicyContext` 是档位判级的**完整**入参
+/// （人接管、computer allowlist、scratch…），规则面只关心
+/// 「这次调用动了什么」⇒ 这里只留三个匹配维度，并提供
+/// `From<&PolicyContext>` 转换：**不另造一套平行入参口径**。
+#[derive(Debug, Clone)]
+pub struct RuleContext {
+    /// 工具名（`mcp__<server>__<tool>` 走 `Unknown(raw)`，原名保留）。
+    pub tool: ToolName,
+    /// bash 命令原文（`command_prefix` 匹配它的首词）。
+    pub command: Option<String>,
+    /// 规范化相对路径（`path_prefix` 匹配它的开头）。
+    pub file_path: Option<String>,
+}
+
+impl From<&PolicyContext> for RuleContext {
+    fn from(ctx: &PolicyContext) -> Self {
+        Self {
+            tool: ctx.tool.clone(),
+            command: ctx.command.clone(),
+            file_path: ctx.file_path.clone(),
+        }
+    }
+}
+
+/// 声明式规则面：读 `data_dir/policy_rules.json` 裁决一次调用。
+///
+/// 返回 `None` = **本层不介入**（没有规则文件 ⇒ 继续走档位判级，
+/// 既有行为一字不改）；返回 `Some(decision)` = 本层已裁决。
+///
+/// 四条语义（各有单测钉住）：
+///
+/// 1. **deny 先于 allow**：命中 allow 的同时命中 deny ⇒ 返 `Deny`
+///    （规则名与理由取自 deny 那条；理由缺省时用兜底文案）。
+/// 2. **缺规则许可为零**：文件在、但没有规则命中这次调用 ⇒ 返 `Ask`
+///    （headless 下 Ask 即拒，沿用仓内既有语义），**不是** `Allow`。
+/// 3. **坏规则拒绝而非放行**：文件畸形 / 不可读 / 某条规则没有可匹配维度
+///    ⇒ 整层返 `Ask`，理由里写明「规则文件坏了」，**不是** `Allow`。
+///    为什么是 Ask 而不是 Allow：规则文件是**唯一的许可来源**，
+///    读不懂它就等于不知道这次调用许不允许 ⇒ 只能交人点头
+///    （headless 下即拒）；放行等于把「看不懂」当成「可以」。
+/// 4. **无规则文件** ⇒ 返 `None`（本层不介入）。
+///
+/// 纯函数（不写文件、不改全局计数器）；计数器仍只反映档位判级。
+pub fn evaluate_rules(data_dir: &Path, ctx: &RuleContext) -> Option<PolicyDecision> {
+    let path = data_dir.join(POLICY_RULES_FILE);
+    if !path.exists() {
+        // 语义 4：没有规则文件 ⇒ 本层不介入。
+        return None;
+    }
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => {
+            // 语义 3：读不到 = 规则文件坏了 ⇒ 整层 Ask（不是 Allow）。
+            return Some(ask(
+                "policy-rules-unreadable",
+                &format!("规则文件坏了：读不到 {}（{e}）", path.display()),
+            ));
+        }
+    };
+    let file: PolicyRulesFile = match serde_json::from_str(&text) {
+        Ok(file) => file,
+        Err(e) => {
+            // 语义 3：解析不了 = 规则文件坏了 ⇒ 整层 Ask（不是 Allow）。
+            return Some(ask(
+                "policy-rules-malformed",
+                &format!("规则文件坏了：解析 {} 失败（{e}）", path.display()),
+            ));
+        }
+    };
+    // 逐条校验：坏的一条 ⇒ 整层 Ask。不敢只丢那一条 ——
+    // 丢掉的若是 deny，operator 会以为门还开着（实际已被放行）。
+    for (idx, rule) in file.rules.iter().enumerate() {
+        if let Err(why) = rule.validate() {
+            return Some(ask(
+                "policy-rules-invalid",
+                &format!("规则文件坏了：第 {} 条规则不合法（{why}）", idx + 1),
+            ));
+        }
+    }
+    let mut allow_hit = false;
+    for (idx, rule) in file.rules.iter().enumerate() {
+        if !rule.hits(ctx) {
+            continue;
+        }
+        let name = rule.name(idx);
+        match rule.effect {
+            // 语义 1：deny 先于 allow —— 命中 deny 立刻返回，
+            // 不管前面是否已经命中过 allow。
+            RuleEffect::Deny => {
+                let reason = rule
+                    .reason
+                    .clone()
+                    .unwrap_or_else(|| format!("matched deny rule '{name}'"));
+                return Some(deny(&name, &reason));
+            }
+            RuleEffect::Allow => allow_hit = true,
+        }
+    }
+    if allow_hit {
+        return Some(PolicyDecision::Allow);
+    }
+    // 语义 2：文件在但没有规则命中 ⇒ Ask（不是 Allow）。
+    Some(ask(
+        "policy-rules-no-match",
+        "规则文件存在但没有规则命中该调用（缺策略许可为零，交人批）",
+    ))
+}
+
+/// 便捷入口：直接吃档位判级的 `PolicyContext`（内部转成 `RuleContext`）。
+pub fn evaluate_rules_for(data_dir: &Path, ctx: &PolicyContext) -> Option<PolicyDecision> {
+    evaluate_rules(data_dir, &RuleContext::from(ctx))
+}
+
+/// 把规则面的裁决与档位判级的裁决**合并**（deny > ask > allow）。
+///
+/// 为什么要有这个函数：`evaluate_rules` 返 `Some(Allow)` 只表示
+/// 「operator 的规则认为这次调用可以」——它**不得**绕过档位判级的硬门
+/// （越狱路径、逃逸命令、人接管…）。⇒ 合并是**单调**的：
+/// 任何一层拒或问 ⇒ 结果拒或问；两层都放行才放行。
+///
+/// 层次顺序：档位判级在前（它更具体：jail/escape 的理由比规则名更有诊断价值），
+/// 规则面在后（它能把「本来允许」的调用提成 Ask/Deny）。
+pub fn apply_rule_decision(base: PolicyDecision, overlay: Option<PolicyDecision>) -> PolicyDecision {
+    let Some(overlay) = overlay else {
+        return base;
+    };
+    match (&base, &overlay) {
+        (PolicyDecision::Deny { .. }, _) => base,
+        (_, PolicyDecision::Deny { .. }) => overlay,
+        (PolicyDecision::Ask { .. }, _) => base,
+        (_, PolicyDecision::Ask { .. }) => overlay,
+        (_, PolicyDecision::Allow) => base,
+    }
+}
+
+impl PolicyRule {
+    /// 规则名：显式 `id` 优先；缺省用 `policy-rule-<序号>` 兜底（1 起）。
+    fn name(&self, index: usize) -> String {
+        match self.id.as_deref().map(str::trim) {
+            Some(id) if !id.is_empty() => id.to_owned(),
+            _ => format!("policy-rule-{}", index + 1),
+        }
+    }
+
+    /// 语义校验：至少要给一个匹配维度（空串视作没给）。
+    fn validate(&self) -> Result<(), String> {
+        if self.has_dimension() {
+            Ok(())
+        } else {
+            Err("没有可匹配维度（tool / command_prefix / path_prefix 至少给一个）".to_owned())
+        }
+    }
+
+    /// 是否给了至少一个非空匹配维度。
+    fn has_dimension(&self) -> bool {
+        self.tool.as_deref().is_some_and(|v| !v.trim().is_empty())
+            || self.command_prefix.as_deref().is_some_and(|v| !v.trim().is_empty())
+            || self.path_prefix.as_deref().is_some_and(|v| !v.trim().is_empty())
+    }
+
+    /// 是否命中这次调用（维度之间是**合取**）。
+    fn hits(&self, ctx: &RuleContext) -> bool {
+        if let Some(want) = self.tool.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            if !tool_rule_hits(want, &ctx.tool) {
+                return false;
+            }
+        }
+        if let Some(want) = self
+            .command_prefix
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            let Some(cmd) = ctx.command.as_deref() else {
+                return false;
+            };
+            if !command_prefix_hits(want, cmd) {
+                return false;
+            }
+        }
+        if let Some(want) = self.path_prefix.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            let Some(path) = ctx.file_path.as_deref() else {
+                return false;
+            };
+            if !path_prefix_hits(want, path) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// 工具名匹配：`as_str()` 或原名任一相等即命中；
+/// 规则值以 `__` 结尾时按**前缀**匹配（MCP server 级规则：
+/// `mcp__github__` 命中 `mcp__github__create_issue`）。
+fn tool_rule_hits(want: &str, tool: &ToolName) -> bool {
+    let raw = tool_name_raw(tool);
+    if want == tool.as_str() || want == raw {
+        return true;
+    }
+    want.ends_with("__") && raw.starts_with(want)
+}
+
+/// 命令首词前缀匹配：取命令的第一个词做前缀比较。
+fn command_prefix_hits(want: &str, cmd: &str) -> bool {
+    let first = cmd.trim().split_whitespace().next().unwrap_or("");
+    !first.is_empty() && first.starts_with(want)
+}
+
+/// 路径前缀匹配：锚定在规范化相对路径的开头。
+fn path_prefix_hits(want: &str, path: &str) -> bool {
+    let normalized = path.trim().trim_start_matches("./");
+    let want = want.trim().trim_start_matches("./");
+    !normalized.is_empty() && normalized.starts_with(want)
+}
+
 fn is_jailbreak_path(path: &str) -> bool {
     let trimmed = path.trim();
     if trimmed.is_empty() || trimmed.starts_with('/') || trimmed.starts_with('~') {
@@ -543,7 +854,7 @@ fn looks_like_escape(cmd: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Actor, PolicyContext, PolicyDecision, ToolName, evaluate_policy};
+    use super::{Actor, PolicyContext, PolicyDecision, RuleContext, ToolName, evaluate_policy};
 
     ///  反向锁：**多余的一个 `path` 参数不得跳过 bash 逃逸检查**。
     ///
@@ -1149,5 +1460,252 @@ mod tests {
                 "「{cmd}」只是含破坏词的普通命令名，不应被误杀（Ask 不算杀）"
             );
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 声明式规则面（`data_dir/policy_rules.json`）
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// 造一个带规则文件的数据目录（`policy_rules.json` 写原文）。
+    fn rules_dir(tag: &str, body: &str) -> std::path::PathBuf {
+        let dir = crate::nt_testutil::temp_dir(tag);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(dir.join(super::POLICY_RULES_FILE), body).expect("write rules");
+        dir
+    }
+
+    /// 规则匹配上下文（三个维度：工具 / 命令 / 路径）。
+    fn rule_ctx(tool: ToolName) -> RuleContext {
+        RuleContext {
+            tool,
+            command: None,
+            file_path: None,
+        }
+    }
+
+    /// 语义一：两条都命中 ⇒ deny 赢（allow 不得把 deny 盖掉）。
+    #[test]
+    fn 规则面_deny先于allow() {
+        let dir = rules_dir(
+            "policy-rules-deny-first",
+            r#"{"rules":[
+                {"id":"allow-bash","tool":"bash","effect":"allow"},
+                {"id":"deny-rm","tool":"bash","command_prefix":"rm","effect":"deny","reason":"不许删东西"}
+            ]}"#,
+        );
+        let c = RuleContext {
+            tool: ToolName::Bash,
+            command: Some("rm -rf build".to_owned()),
+            file_path: None,
+        };
+        match super::evaluate_rules(&dir, &c).expect("规则文件存在 ⇒ 本层必须裁决") {
+            PolicyDecision::Deny { rule, reason } => {
+                assert_eq!(rule, "deny-rm", "命中的 deny 规则名要透出");
+                assert_eq!(reason, "不许删东西", "理由要原样透出（面板/审计要用）");
+            }
+            other => panic!("deny 必须赢（deny 先于 allow）：{other:?}"),
+        }
+    }
+
+    /// 语义二：文件在但没有规则命中 ⇒ Ask（缺规则许可为零，**不是** Allow）。
+    #[test]
+    fn 规则面_缺规则即问询() {
+        let dir = rules_dir(
+            "policy-rules-no-match",
+            r#"{"rules":[{"id":"allow-git","tool":"bash","command_prefix":"git","effect":"allow"}]}"#,
+        );
+        let c = RuleContext {
+            tool: ToolName::Bash,
+            command: Some("ls -la".to_owned()),
+            file_path: None,
+        };
+        match super::evaluate_rules(&dir, &c).expect("规则文件存在 ⇒ 本层必须裁决") {
+            PolicyDecision::Ask { rule, .. } => {
+                assert_eq!(rule, "policy-rules-no-match", "Ask 的规则名要能定位");
+            }
+            other => panic!("缺规则必须 Ask（缺许可为零），实为 {other:?}"),
+        }
+    }
+
+    /// 语义三：规则文件坏了 ⇒ 整层 Ask（**不是** Allow），理由里说明「规则文件坏了」。
+    #[test]
+    fn 规则面_坏规则即问询() {
+        let c = rule_ctx(ToolName::ReadFile);
+        // ① 畸形 JSON ⇒ 解析失败 ⇒ Ask
+        let malformed = rules_dir("policy-rules-malformed", "{ this is not json ");
+        match super::evaluate_rules(&malformed, &c).expect("文件存在 ⇒ 本层必须裁决") {
+            PolicyDecision::Ask { rule, reason } => {
+                assert_eq!(rule, "policy-rules-malformed");
+                assert!(reason.contains("规则文件坏了"), "理由要说明规则文件坏了：{reason}");
+            }
+            other => panic!("坏规则必须 Ask（fail-closed 到要人点头），实为 {other:?}"),
+        }
+        // ② 语法合法但某条规则没有可匹配维度 ⇒ 同样整层 Ask
+        let invalid = rules_dir(
+            "policy-rules-invalid",
+            r#"{"rules":[{"id":"empty","effect":"deny","reason":"空规则"}]}"#,
+        );
+        match super::evaluate_rules(&invalid, &c).expect("文件存在 ⇒ 本层必须裁决") {
+            PolicyDecision::Ask { rule, reason } => {
+                assert_eq!(rule, "policy-rules-invalid");
+                assert!(reason.contains("规则文件坏了"), "理由要说明规则文件坏了：{reason}");
+            }
+            other => panic!("坏规则必须 Ask，实为 {other:?}"),
+        }
+        // ③ 未知 effect（ask 不在两档内）⇒ 解析失败 ⇒ 同样是 Ask
+        let bad_effect = rules_dir(
+            "policy-rules-bad-effect",
+            r#"{"rules":[{"id":"x","tool":"bash","effect":"ask"}]}"#,
+        );
+        assert!(
+            matches!(
+                super::evaluate_rules(&bad_effect, &c),
+                Some(PolicyDecision::Ask { .. })
+            ),
+            "未知 effect 必须按坏规则处理（Ask），不得放行"
+        );
+        // ④ 读不到（把规则文件占成目录）⇒ 同样是 Ask，且理由要说清是坏了
+        let unreadable = crate::nt_testutil::temp_dir("policy-rules-unreadable");
+        std::fs::create_dir_all(unreadable.join(super::POLICY_RULES_FILE)).expect("mkdir");
+        match super::evaluate_rules(&unreadable, &c).expect("文件存在 ⇒ 本层必须裁决") {
+            PolicyDecision::Ask { rule, reason } => {
+                assert_eq!(rule, "policy-rules-unreadable");
+                assert!(reason.contains("规则文件坏了"), "理由要说明规则文件坏了：{reason}");
+            }
+            other => panic!("读不到的规则文件必须 Ask，实为 {other:?}"),
+        }
+    }
+
+    /// 语义四：没有规则文件 ⇒ 本层不介入（返 None，档位判级行为不变）。
+    #[test]
+    fn 规则面_没有规则文件则不介入() {
+        let dir = crate::nt_testutil::temp_dir("policy-rules-absent");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let c = rule_ctx(ToolName::Bash);
+        assert!(
+            super::evaluate_rules(&dir, &c).is_none(),
+            "没有规则文件时本层必须不介入（否则既有档位判级行为被改了）"
+        );
+        // 数据目录本身都不存在 ⇒ 同样不介入。
+        assert!(
+            super::evaluate_rules(&dir.join("nope"), &c).is_none(),
+            "数据目录不存在时本层必须不介入"
+        );
+    }
+
+    /// 命中 allow 规则 ⇒ 本层放行；但 allow **不得**绕过档位判级的硬门。
+    #[test]
+    fn 规则面_allow不得绕过档位判级硬门() {
+        let dir = rules_dir(
+            "policy-rules-allow-merge",
+            r#"{"rules":[{"id":"allow-read","tool":"read_file","effect":"allow"}]}"#,
+        );
+        let c = RuleContext {
+            tool: ToolName::ReadFile,
+            command: None,
+            file_path: Some("notes/todo.md".to_owned()),
+        };
+        assert_eq!(
+            super::evaluate_rules(&dir, &c),
+            Some(PolicyDecision::Allow),
+            "命中 allow 规则 ⇒ 本层放行"
+        );
+        // 档位判级拒（越狱路径）时，合并结果仍是 Deny。
+        let base = PolicyDecision::Deny {
+            rule: "workspace-jail".to_owned(),
+            reason: "path escapes workspace".to_owned(),
+        };
+        let merged = super::apply_rule_decision(base, super::evaluate_rules(&dir, &c));
+        assert!(
+            matches!(merged, PolicyDecision::Deny { .. }),
+            "规则面的 allow 不得盖掉档位判级的硬门：{merged:?}"
+        );
+        // 反向：档位判级放行但规则面 Ask ⇒ 合并后 Ask（缺许可为零）。
+        let merged = super::apply_rule_decision(
+            PolicyDecision::Allow,
+            Some(PolicyDecision::Ask {
+                rule: "policy-rules-no-match".to_owned(),
+                reason: "没命中".to_owned(),
+            }),
+        );
+        assert!(
+            matches!(merged, PolicyDecision::Ask { .. }),
+            "规则面的 Ask 不得被档位判级的 Allow 盖掉：{merged:?}"
+        );
+    }
+
+    /// MCP 工具：`mcp__<server>__` 规则按 server 前缀命中该 server 的全部工具。
+    #[test]
+    fn 规则面_mcp工具按server前缀匹配() {
+        let dir = rules_dir(
+            "policy-rules-mcp",
+            r#"{"rules":[{"id":"no-github","tool":"mcp__github__","effect":"deny","reason":"GitHub MCP 不许用"}]}"#,
+        );
+        let hit = RuleContext {
+            tool: ToolName::Unknown("mcp__github__create_issue".to_owned()),
+            command: None,
+            file_path: None,
+        };
+        match super::evaluate_rules(&dir, &hit).expect("文件存在 ⇒ 本层必须裁决") {
+            PolicyDecision::Deny { rule, reason } => {
+                assert_eq!(rule, "no-github");
+                assert_eq!(reason, "GitHub MCP 不许用");
+            }
+            other => panic!("MCP server 前缀规则必须命中：{other:?}"),
+        }
+        // 另一个 server 不命中 ⇒ 缺规则 ⇒ Ask。
+        let other = RuleContext {
+            tool: ToolName::Unknown("mcp__linear__list".to_owned()),
+            command: None,
+            file_path: None,
+        };
+        assert!(
+            matches!(
+                super::evaluate_rules(&dir, &other),
+                Some(PolicyDecision::Ask { .. })
+            ),
+            "别的 server 不该命中前缀规则"
+        );
+    }
+
+    /// 命令首词前缀与路径前缀两个维度（维度之间是合取）。
+    #[test]
+    fn 规则面_命令前缀与路径前缀匹配() {
+        let dir = rules_dir(
+            "policy-rules-dims",
+            r#"{"rules":[{"id":"no-secret-push","command_prefix":"git","path_prefix":"secrets/","effect":"deny"}]}"#,
+        );
+        let both = RuleContext {
+            tool: ToolName::Bash,
+            command: Some("git push origin main".to_owned()),
+            file_path: Some("secrets/a.key".to_owned()),
+        };
+        assert!(
+            matches!(super::evaluate_rules(&dir, &both), Some(PolicyDecision::Deny { .. })),
+            "两个维度都命中 ⇒ deny"
+        );
+        let half = RuleContext {
+            tool: ToolName::Bash,
+            command: Some("git push origin main".to_owned()),
+            file_path: Some("notes/todo.md".to_owned()),
+        };
+        assert!(
+            matches!(super::evaluate_rules(&dir, &half), Some(PolicyDecision::Ask { .. })),
+            "只命中一个维度 ⇒ 不命中（维度之间是合取）"
+        );
+    }
+
+    /// `RuleContext` 复用既有 `PolicyContext` 的口径（不另造一套平行入参）。
+    #[test]
+    fn 规则面_上下文复用既有判级入参() {
+        let policy_ctx = PolicyContext {
+            file_path: Some("notes/todo.md".to_owned()),
+            command: Some("ls -la".to_owned()),
+            ..ctx(ToolName::ReadFile)
+        };
+        let rule_ctx = RuleContext::from(&policy_ctx);
+        assert_eq!(rule_ctx.tool, ToolName::ReadFile, "工具名要原样带过来");
+        assert_eq!(rule_ctx.file_path.as_deref(), Some("notes/todo.md"));
+        assert_eq!(rule_ctx.command.as_deref(), Some("ls -la"));
     }
 }

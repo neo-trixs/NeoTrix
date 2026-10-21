@@ -2113,6 +2113,20 @@ fn gate(
         in_scratch: in_scratch.unwrap_or(false),
     };
     let mut decision = evaluate_policy(&ctx);
+    // ── 声明式规则面（`data_dir/policy_rules.json`）叠加在档位判级之后 ──
+    //
+    // 语义（与 nt_policy 的模块头一致）：
+    //   - 规则文件不存在 ⇒ 本层不介入 ⇒ 既有行为一字不改（返 None）；
+    //   - 规则文件存在 ⇒ 本层裁决，与档位判级**单调合并**（deny > ask > allow）：
+    //     规则可以把「本来允许」的调用提成 Ask/Deny，但**不能**绕过档位判级的
+    //     硬门（越狱路径、逃逸命令、人接管…）——那是档位判级的结论，不是规则的。
+    //   - 坏规则（读不到 / 解析失败 / 某条没有可匹配维度）⇒ 整层 Ask，不是放行：
+    //     规则文件是唯一许可来源，读不懂它就等于不知道许不允许 ⇒ 交人点头。
+    // 位置在 Plan 档之前：规则判 Deny/Ask 时不该再走「Plan 等人确认」那条路。
+    decision = crate::nt_policy::apply_rule_decision(
+        decision,
+        crate::nt_policy::evaluate_rules_for(&config.data_dir, &ctx),
+    );
     // Plan 档：Allow 下不直接执行，需查允许决议。headless 无审批人 ⇒
     // 按既有语义跳过执行并留可见信息（与 Ask 同向）。
     // P4：消费预留在门放行时（extra_deny/B2 后续若翻成 Deny/Ask，标记已占、
@@ -2493,17 +2507,42 @@ fn execute_tool(
         }
         let out = crate::nt_mcp_bridge::call_mcp_tool(
             &config.data_dir,
+            &config.workspace_dir,
             &server,
             &tool,
             &call.args,
             crate::nt_mcp_bridge::MCP_CALL_TIMEOUT_MS,
         )?;
-        return Ok(ToolResult {
-            ok: true,
-            output: out,
-            truncated: false,
-        }
-        .into());
+        // MCP 的 `image` 块 ⇒ 真的多模态部件，随下一轮请求以 `image_url`
+        // 抵达模型（此前只回一条落盘路径 ⇒ 模型看不见那张图）。
+        //
+        // 引擎看不见图时（`vision_capable` 为假）**不挂部件**，并把这件事
+        // 说清：否则模型会以为图已到手，开始描述它其实没看见的画面。
+        let mut output = out.text;
+        let image = match (out.image, engine.vision_capable()) {
+            (Some(part), true) => Some(part),
+            (Some(_), false) => {
+                output.push_str(&format!(
+                    "\n[image not attached: engine '{}' cannot deliver image parts to the model]",
+                    engine.engine_id()
+                ));
+                None
+            }
+            (None, _) => None,
+        };
+        return Ok(ToolOutcome {
+            result: ToolResult {
+                // server 报 `isError` 就是失败，不报成功（此前一律 `ok: true`
+                // ⇒ server 明明说失败，账上却写着成功）。
+                ok: !out.is_error,
+                output,
+                truncated: false,
+            },
+            image,
+            // 诚实默认：本分支**绕过**脊柱（脊柱的标注表按 builtin 名字查，
+            // `mcp__<server>__<tool>` 不在表里 ⇒ 查表结果同样是 Undeclared）。
+            authority: crate::nt_plugins::ProcessAuthority::Undeclared,
+        });
     }
     // NTH-A2 (2026-10-11): 派遣走单一脊柱。契约检查 + 权威标注在脊柱内完成，
     // 执行语义不变（strangler-fig: 包装不替换）。
@@ -3563,9 +3602,15 @@ fn execute_pdf_ground_text(
 /// - 60s 超时杀（此前 `.output()` 死等，一句 `sleep 999` 卡死整轮）；
 /// - 环境脱敏：`env_clear` + 最小白名单，不把宿主 secrets 递进 bash
 ///   （此前 `env` 回显直达模型 = key 送提供方）；
+/// - **执行位置**：cwd 固定为工作区，环境按 `nt_tool_exec::scrubbed_env`
+///   洗白（`HOME`/`TMPDIR` 指向工作区）—— 口径只有 `nt_tool_exec` 一处；
 /// - 管道读数走独立线程，避免大输出撑爆 pipe 导致假死；
 /// - **用户叫停**（C3）：`stop` 置位后杀掉已起的子进程 —— 这是整条取消
 ///   链路上唯一能到亚秒的地方（其余检查点的上界是一跳）。
+///
+/// 边界（诚实声明）：路径牢笼**管不到命令面** —— bash 里的绝对路径照样能
+/// 访问工作区外的文件。要「连 bash 也不能越界」必须上容器/沙箱，见
+/// `nt_tool_exec` 模块头的「回访条件」。
 fn execute_bash(
     config: &NeobotConfig,
     call: &crate::nt_types::ToolCall,
@@ -3576,10 +3621,6 @@ fn execute_bash(
     use std::time::{Duration, Instant};
 
     const BASH_TIMEOUT: Duration = Duration::from_secs(60);
-    /// 递进子进程的最小环境白名单（PATH/HOME 等够用即可；`*KEY*` 类一律不传）。
-    const ENV_ALLOW: &[&str] = &[
-        "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TERM",
-    ];
 
     let Some(command) = call.args.get("command").and_then(|v| v.as_str()) else {
         return Err(NtBotError::Invalid("bash requires {command}".to_owned()));
@@ -3587,6 +3628,8 @@ fn execute_bash(
     if command.trim().is_empty() {
         return Err(NtBotError::Invalid("bash command is empty".to_owned()));
     }
+    // 子进程的临时目录落在工作区内（`TMPDIR` 指向它 ⇒ 目录得先存在）。
+    let _ = std::fs::create_dir_all(config.workspace_dir.join(crate::nt_tool_exec::SCRUB_TMP_DIR));
     let mut cmd = std::process::Command::new("bash");
     cmd.arg("-c")
         .arg(command)
@@ -3594,10 +3637,8 @@ fn execute_bash(
         .env_clear()
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for key in ENV_ALLOW {
-        if let Some(value) = std::env::var_os(key) {
-            cmd.env(key, value);
-        }
+    for (key, value) in crate::nt_tool_exec::scrubbed_env(&config.workspace_dir) {
+        cmd.env(key, value);
     }
     let mut child = cmd
         .spawn()
@@ -3679,6 +3720,7 @@ fn execute_read(
 ) -> Result<ToolResult, NtBotError> {
     let path = required_path(&call.args)?;
     let full = join_workspace(&config.workspace_dir, &path)?;
+    require_in_workspace(&config.workspace_dir, &full, &path, call.name.as_str(), sink)?;
     let meta = std::fs::metadata(&full)?;
     if meta.len() > READ_CAP {
         return Err(NtBotError::Invalid(format!(
@@ -3730,6 +3772,8 @@ fn execute_write(
         });
     }
     let full = join_workspace(&config.workspace_dir, &path)?;
+    // 第三道 jail（真实路径）：软链接指向区外时，词法判定挡不住。
+    require_in_workspace(&config.workspace_dir, &full, &path, call.name.as_str(), sink)?;
     // 改动账要在写盘**前**抓「改前」内容 —— 写完就抓不到了。
     let before = peek_before(&full);
     if let Some(parent) = full.parent() {
@@ -3763,6 +3807,8 @@ fn execute_edit(
         ));
     };
     let full = join_workspace(&config.workspace_dir, &path)?;
+    // 第三道 jail（真实路径）：软链接指向区外时，词法判定挡不住。
+    require_in_workspace(&config.workspace_dir, &full, &path, call.name.as_str(), sink)?;
     let content = std::fs::read_to_string(&full)?;
     let matches = content.matches(old).count();
     if matches != 1 {
@@ -3815,6 +3861,45 @@ fn join_workspace(workspace: &Path, rel: &str) -> Result<std::path::PathBuf, NtB
         });
     }
     Ok(workspace.join(rel))
+}
+
+/// 第三道 jail：**真实路径**判定（`nt_tool_exec::jail_ok`）。
+///
+/// 前两道（`nt_policy::is_jailbreak_path` 与 `join_workspace`）都是**词法**
+/// 判定，挡不住「工作区里的软链接指向工作区外」—— 那一类只有在解析软链接
+/// 之后才现形。本函数是文件类工具（读/写/改）落盘前的最后一道。
+///
+/// 越界时的两条纪律：
+/// - **诚实文案**：说「被工作区边界挡住」，不是「文件不存在」—— 前者让模型
+///   改用工作区内的相对路径，后者会让它换路径再试一次；
+/// - **落审计**：`workspace-jail` 规则 + `deny` 决策，复用既有的 audit 写入面
+///   （`store.record_audit`），不另造第二套账。
+fn require_in_workspace(
+    workspace: &Path,
+    target: &Path,
+    rel: &str,
+    tool: &str,
+    sink: &crate::nt_changes::ChangeSink<'_>,
+) -> Result<(), NtBotError> {
+    if crate::nt_tool_exec::jail_ok(workspace, target) {
+        return Ok(());
+    }
+    let reason = crate::nt_tool_exec::jail_violation_reason(workspace, target, rel);
+    let detail = format!("task={} tool={tool} path={rel} reason={reason}", sink.task_id);
+    if let Err(err) = sink.store.record_audit(&AuditEvent::new(
+        "bot",
+        tool,
+        AuditDecision::Deny,
+        Some("workspace-jail".to_owned()),
+        &detail,
+    )) {
+        // 账坏了不掀翻「拒绝」这个结论（拒绝本身已经成立），但必须让人看得见。
+        eprintln!("[neobot] 越界拒绝的审计行写不进去：{err}");
+    }
+    Err(NtBotError::Denied {
+        rule: "workspace-jail".to_owned(),
+        reason,
+    })
 }
 
 /// 工具输出的**统一收窄点**（5 个 executor 都走它：grep / bash / read / qwen-mm）。
@@ -6380,6 +6465,194 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 1.3：MCP 工具返回的 `image` 块 ⇒ 工具结果上挂**真多模态部件**。
+    ///
+    /// 判据（两臂都要）：
+    /// - 视觉引擎 ⇒ `ToolOutcome.image` 有值，且 `data_url()` 是 **base64 data
+    ///   URL**（下一轮请求里它就是 `image_url` 部件的载荷）；
+    /// - 看不见图的引擎 ⇒ **不挂**部件，且说清为什么（不能让模型以为图已到手，
+    ///   然后开始描述它其实没看见的画面）。
+    ///
+    /// 变异证据：把 MCP 分支里的 `image` 丢掉 ⇒ ①臂红。
+    #[test]
+    fn mcp_image_block_is_attached_as_a_multimodal_part() {
+        use crate::nt_types::{ToolCall, ToolName};
+        struct VisionEngine;
+        impl crate::nt_engine::EngineAdapter for VisionEngine {
+            fn engine_id(&self) -> &str {
+                "vision-probe"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("vision-probe".to_owned())
+            }
+            fn vision_capable(&self) -> bool {
+                true
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: "ok".to_owned(),
+                    status: crate::nt_types::TurnStatus::Done,
+                    tool_calls: Vec::new(),
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+        }
+        /// 1x1 透明 PNG（魔数合法即可；`nt_vision` 不解码像素）。
+        const PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        let (dir, config) = cancel_fixture("mcp-image", 2);
+        let store = NeobotStore::open(":memory:").expect("store");
+        // mock MCP server：`tools/call` 回一个 image 块。
+        let b64 = crate::nt_vision::base64_encode(PNG);
+        let script = dir.join("mock_img.py");
+        std::fs::write(
+            &script,
+            format!(
+                r#"import sys, json
+for line in sys.stdin:
+    try:
+        req = json.loads(line)
+    except Exception:
+        continue
+    method = req.get("method")
+    if method == "initialize":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"protocolVersion":"2024-11-05","capabilities":{{}},"serverInfo":{{"name":"mock-img","version":"0"}}}}}}), flush=True)
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"tools":[{{"name":"shot","description":"s","inputSchema":{{"type":"object"}}}}]}}}}), flush=True)
+    elif method == "tools/call":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"content":[{{"type":"text","text":"shot done"}},{{"type":"image","data":"{b64}","mimeType":"image/png"}}],"isError":False}}}}), flush=True)
+    else:
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"error":{{"code":-32601,"message":"unknown"}}}}), flush=True)
+"#,
+                b64 = b64
+            ),
+        )
+        .expect("写 mock");
+        std::fs::write(
+            config.data_dir.join("mcp.json"),
+            format!(
+                r#"{{"servers":[{{"name":"mockimg","command":"python3","args":["{}"],"description":"mock"}}]}}"#,
+                script.to_str().unwrap()
+            ),
+        )
+        .expect("mcp.json");
+        let call = ToolCall {
+            id: "c-img".to_owned(),
+            name: ToolName::parse("mcp__mockimg__shot"),
+            args: serde_json::json!({}),
+        };
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "t",
+            workspace: &config.workspace_dir,
+        };
+        // ① 视觉引擎 ⇒ 部件在（base64 data URL）。
+        let outcome = super::execute_tool(
+            &config,
+            &VisionEngine,
+            &call,
+            &mut 0usize,
+            &sink,
+            &live_stop(),
+        )
+        .expect("mcp 调用应成");
+        let image = outcome
+            .image
+            .expect("image 块必须挂成多模态部件（此前只回落盘路径）");
+        assert_eq!(image.media_type, "image/png");
+        let url = image.data_url();
+        assert!(
+            url.starts_with("data:image/png;base64,"),
+            "必须是 base64 data URL：{url}"
+        );
+        assert!(url.ends_with(&b64), "data URL 的载荷就是那张图：{url}");
+        // ② 看不见图的引擎 ⇒ 不挂部件，且说清为什么。
+        let outcome2 = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &sink,
+            &live_stop(),
+        )
+        .expect("mcp 调用应成");
+        assert!(
+            outcome2.image.is_none(),
+            "引擎看不见图时不得挂部件（白读、白 base64）"
+        );
+        assert!(
+            outcome2.result.output.contains("image not attached"),
+            "必须说清图没送到模型：{}",
+            outcome2.result.output
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// G1 路径牢笼：工作区内的软链接指向区外 ⇒ 文件工具被拒 + **落审计**。
+    ///
+    /// 这一种逃逸是前两道（词法）jail 挡不住的：`join_workspace` 看的是
+    /// 字符串形状，`link.txt` 看起来老老实实。
+    ///
+    /// 判据：拒（`Denied`）+ 文案说「被工作区边界挡住」（不是「不存在」）+
+    /// 区外文件没被动过 + 审计行落账（deny / `workspace-jail`）。
+    #[test]
+    fn file_tool_refuses_symlink_escape_and_audits_it() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let (dir, config) = cancel_fixture("jail-symlink", 2);
+        let store = NeobotStore::open(":memory:").expect("store");
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "t",
+            workspace: &config.workspace_dir,
+        };
+        let outside = dir.join("outside.txt");
+        std::fs::write(&outside, b"host file").expect("写区外文件");
+        let link = config.workspace_dir.join("link.txt");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).expect("软链接");
+        let call = ToolCall {
+            id: "c-jail".to_owned(),
+            name: ToolName::WriteFile,
+            args: serde_json::json!({"path": "link.txt", "content": "overwritten"}),
+        };
+        let mut written = 0usize;
+        let err = super::execute_write(&config, &call, &mut written, &sink).expect_err("越界写必拒");
+        let text = err.to_string();
+        assert!(
+            text.contains("工作区边界"),
+            "文案要说「被工作区边界挡住」：{text}"
+        );
+        assert!(
+            text.contains("不是「文件不存在」"),
+            "不得说成「不存在」（两者的修复动作不同）：{text}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&outside).unwrap_or_default(),
+            "host file",
+            "区外文件不许被动过"
+        );
+        let events = store.list_audit(20).expect("读审计");
+        let hit = events
+            .iter()
+            .find(|e| e.rule.as_deref() == Some("workspace-jail"))
+            .expect("越界拒绝必须落审计");
+        assert_eq!(hit.decision, crate::nt_audit::AuditDecision::Deny);
+        assert_eq!(hit.tool, "write_file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// S1 审批闭环：Ask ⇒ 落 finding（人可见）→ 人批 ⇒ 放行一次 → 再来即重放封死。
     ///
     /// 变异证据：① 去掉 `gate` 里的 finding 落库 ⇒ 断言「面板看得到」红；
@@ -6470,6 +6743,50 @@ mod tests {
             other => panic!("拒绝后必须是 Deny：{other:?}"),
         }
         assert!(tag.unwrap_or_default().contains("denied"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// G2 声明式规则面接线：`data_dir/policy_rules.json` 存在 ⇒ 能把档位判级
+    /// 放行的调用提成拒；文件不存在 ⇒ 档位判级的结论一字不改。
+    ///
+    /// 变异证据：① 去掉 gate 里的规则层调用 ⇒ 断言「命中 deny 必须拒」红；
+    /// ② 把规则层调用换成恒 None ⇒ 同上红。
+    #[test]
+    fn policy_rules_overlay_denies_base_allowed_call() {
+        let (dir, config) = cancel_fixture("policy-rules-overlay", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "pol", &[]).expect("会话");
+        let call = crate::nt_types::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "echo hello"}),
+        };
+
+        // 一、规则文件不存在 ⇒ 本层不介入 ⇒ 档位判级放行（echo 在只读白名单里）。
+        let (decision, _rule, _tag) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        assert!(
+            matches!(decision, crate::nt_policy::PolicyDecision::Allow),
+            "没有规则文件时不该被规则层改变：{decision:?}"
+        );
+
+        // 二、写一条 deny 规则 ⇒ 同一条调用必须被拒，且拒因带规则名。
+        std::fs::write(
+            config.data_dir.join("policy_rules.json"),
+            r#"{"rules":[{"id":"no-echo","tool":"bash","command_prefix":"echo","effect":"deny","reason":"规则禁止 echo"}]}"#,
+        )
+        .expect("写规则文件");
+        let (decision2, rule2, _tag2) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        match decision2 {
+            crate::nt_policy::PolicyDecision::Deny { rule, .. } => {
+                assert_eq!(rule, "no-echo", "拒因要带规则名：{rule}");
+            }
+            other => panic!("命中 deny 规则必须拒：{other:?}"),
+        }
+        assert_eq!(rule2.as_deref(), Some("no-echo"), "审计里的规则名要透出");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

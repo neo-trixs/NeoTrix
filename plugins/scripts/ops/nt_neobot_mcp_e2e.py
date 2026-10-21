@@ -21,6 +21,10 @@ S2（提交 eac79b8ed）把 MCP 真调用落地了：`nt_mcp_bridge::prime_tool_
   A3 **模型收到了工具返回的文本**
      —— 第二轮请求体（role=tool 的那条 message）的 content 含固定串
      `MCP-ECHO-OK:MCP-E2E-PROBE`；终局回答里也含它（桩把 tool 消息回显）。
+  A4 **MCP 返回的 image 块进了模型的多模态部件**（1.3）
+     —— mock server 的 `tools/call` 回包里带一个 `image` 块；断言第二轮
+     请求体里有 `{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}}`
+     部件，且该 base64 载荷解码后与 server 给的那张 PNG **逐字节相等**。
 
 ## 隔离（不碰人类状态）
 
@@ -74,6 +78,7 @@ CI 接线由主窗做（本脚本只提供 `--selftest` 形态）。
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -113,6 +118,18 @@ ECHO_PREFIX = "MCP-ECHO-OK"                            # mock server 加的固�
 ECHO_MARKER = f"{ECHO_PREFIX}:{ECHO_TEXT}"              # ⇒ 断言用固定串
 TOOL_ARGS = {"text": ECHO_TEXT}
 
+# ── MCP 返回的 image 块（1.3 多模态用）────────────────────────────────────────
+# 1x1 透明 PNG（魔数合法即可：Rust 侧按魔数认类型，不解码像素）。
+# 断言用「解码后逐字节相等」而不是比字符串 —— 免得被 URL 编码/换行骗过。
+MCP_IMAGE_PNG = bytes([
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+    0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+    0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+    0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+    0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+])
+MCP_IMAGE_B64 = base64.b64encode(MCP_IMAGE_PNG).decode("ascii")
+
 # ── mock MCP server（stdio JSON-RPC 2.0，行分隔）──────────────────────────────
 # 协议实现要点（对齐 crates/neotrix-neobot/src/nt_qwen_mm.rs 的 McpStdioSession）：
 #   * 客户端连写三帧：`initialize`(id=1) → `notifications/initialized`(无 id) →
@@ -126,7 +143,7 @@ TOOL_ARGS = {"text": ECHO_TEXT}
 MOCK_MCP_PY = r'''#!/usr/bin/env python3
 """最小 MCP stdio server（JSON-RPC 2.0 over stdin/stdout，行分隔）。
 
-argv: <call_log> <tool_name> <echo_prefix>
+argv: <call_log> <tool_name> <echo_prefix> <image_b64>
 """
 import json
 import sys
@@ -151,6 +168,8 @@ def log_call(entry):
 CALL_LOG = sys.argv[1] if len(sys.argv) > 1 else ""
 TOOL_NAME = sys.argv[2] if len(sys.argv) > 2 else "echo"
 ECHO_PREFIX = sys.argv[3] if len(sys.argv) > 3 else "MCP-ECHO-OK"
+# image 块的 base64 载荷（1.3：MCP 返回的图要进模型的多模态部件）。
+IMAGE_B64 = sys.argv[4] if len(sys.argv) > 4 else ""
 
 TOOLS = [{
     "name": TOOL_NAME,
@@ -190,10 +209,15 @@ def main():
             name = params.get("name")
             args = params.get("arguments") or {}
             marker = ECHO_PREFIX + ":" + str(args.get("text", ""))
+            content = [{"type": "text", "text": marker}]
+            if IMAGE_B64:
+                # MCP 协议里的 image 块：base64 载荷 + mimeType。
+                content.append({"type": "image", "data": IMAGE_B64,
+                                "mimeType": "image/png"})
             log_call({"method": "tools/call", "tool": name, "arguments": args,
-                      "text": marker})
+                      "text": marker, "image_b64": IMAGE_B64})
             send({"jsonrpc": "2.0", "id": rid, "result": {
-                "content": [{"type": "text", "text": marker}],
+                "content": content,
                 "isError": False,
             }})
         elif rid is not None:
@@ -251,6 +275,12 @@ def text_response(body):
             c = m.get("content")
             if isinstance(c, str):
                 seen += c
+            elif isinstance(c, list):
+                # 带图时 tool 消息的 content 升级成数组（文本段 + image_url 段）；
+                # 桩只把**文本段**回显出去（图像部件不进最终回答）。
+                for part in c:
+                    if isinstance(part, dict) and isinstance(part.get("text"), str):
+                        seen += part["text"]
     return {
         "choices": [{
             "message": {"role": "assistant", "content": FINAL_PREFIX + seen},
@@ -350,7 +380,8 @@ def write_mock_server(dest: Path, log_path: Path) -> Path:
 
 
 def mcp_server_argv(mock_py: Path, log_path: Path):
-    return [sys.executable, str(mock_py), str(log_path), TOOL_NAME, ECHO_PREFIX]
+    return [sys.executable, str(mock_py), str(log_path), TOOL_NAME, ECHO_PREFIX,
+            MCP_IMAGE_B64]
 
 
 def read_mcp_calls(log_path: Path):
@@ -496,6 +527,29 @@ def tool_message_texts(body):
     return out
 
 
+def image_urls_in_body(body):
+    """取请求体里的 **image_url 部件**的 url（多模态部件的取证 oracle）。
+
+    形状：`{"type":"image_url","image_url":{"url":"data:image/png;base64,..."}}`
+    —— 出现在 role=tool 消息的 content 数组里（带图时 tool 消息的 content
+    从字符串升级成数组：文本段 + image_url 段）。
+    """
+    out = []
+    for m in body.get("messages") or []:
+        c = m.get("content")
+        if not isinstance(c, list):
+            continue
+        for part in c:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") != "image_url":
+                continue
+            url = (part.get("image_url") or {}).get("url")
+            if isinstance(url, str):
+                out.append(url)
+    return out
+
+
 # ───────────────────────── neobot CLI 夹具 ─────────────────────────
 
 def find_cli(explicit=None):
@@ -533,6 +587,10 @@ def cli_env(data_dir: Path, port: int, policy=None):
     env["NEOBOT_BASE_URL"] = f"http://127.0.0.1:{port}/v1"
     env["NEOBOT_MODEL"] = "stub-model"
     env.pop("NEOBOT_API_KEY", None)
+    # 桩模型不是视觉模型（`model_likely_vision("stub-model")` 为假）⇒ 引擎会
+    # 判定「送不了图」并**不挂**多模态部件。本门要验的正是「部件进请求体」
+    # 这条路 ⇒ 显式打开该开关（它只影响「能不能送部件」这一判定，不改形状）。
+    env["NEOBOT_VISION"] = "1"
     if policy:
         env["NEOBOT_POLICY"] = policy
     return env
@@ -544,7 +602,8 @@ def write_mcp_json(data_dir: Path, mock_py: Path, log_path: Path):
         "servers": [{
             "name": SERVER_NAME,
             "command": sys.executable,
-            "args": [str(mock_py), str(log_path), TOOL_NAME, ECHO_PREFIX],
+            "args": [str(mock_py), str(log_path), TOOL_NAME, ECHO_PREFIX,
+                     MCP_IMAGE_B64],
             "description": "e2e 探针用的最小 MCP server",
         }]
     }
@@ -723,6 +782,22 @@ def selftest() -> int:
              len(calls) == 1 and calls[0].get("tool") == TOOL_NAME
              and calls[0].get("arguments") == TOOL_ARGS,
              f"calls={calls}")
+    # S2e mock server 真的回了 image 块 —— 否则 A4 的红分不清是「夹具没给图」
+    # 还是「agent 没把图送进请求体」。
+    img_blocks = [c for c in content if c.get("type") == "image"]
+    img_ok = False
+    img_detail = f"content 块类型={[c.get('type') for c in content]}"
+    if len(img_blocks) == 1:
+        try:
+            raw = base64.b64decode(img_blocks[0].get("data") or "", validate=True)
+            img_ok = (img_blocks[0].get("mimeType") == "image/png"
+                      and raw == MCP_IMAGE_PNG)
+            img_detail = (f"mimeType={img_blocks[0].get('mimeType')!r}；"
+                          f"解码 {len(raw)} 字节；与常量逐字节相等={raw == MCP_IMAGE_PNG}")
+        except Exception as e:
+            img_detail = f"base64 解不开：{e}"
+    rep.step("S2e tools/call 回包含 image 块（base64 载荷 = 那张 PNG）",
+             img_ok, img_detail)
 
     # S3 mcp.json 生成形状
     data_dir = tmp / "data"
@@ -1009,6 +1084,34 @@ def e2e(args) -> int:
     rep.step("A3c 工具执行的落盘输出含该固定串（steps 表工具行）",
              any(ECHO_MARKER in out and tool != "reply" for tool, _ok, out in steps),
              f"工具行={[ (tool, out[:80]) for tool, _ok, out in steps if tool != 'reply' and ECHO_MARKER in out][:1]}")
+
+    # ── A4（1.3）：MCP 返回的 image 块 ⇒ 真多模态部件进了**模型请求体** ──
+    #
+    # 判据是**进程级**的：读模型桩落盘的请求体（不是 agent 的自述），
+    # 找 `{"type":"image_url","image_url":{"url":...}}` 部件，并核对它的
+    # 载荷是 base64 data URL 且解码后与 mock server 给的那张 PNG 逐字节相等。
+    img_urls = [u for b in bodies for u in image_urls_in_body(b)]
+    hit_url = None
+    for u in img_urls:
+        if not u.startswith("data:image/png;base64,"):
+            continue
+        payload = u.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(payload, validate=True)
+        except Exception:
+            continue
+        if raw == MCP_IMAGE_PNG:
+            hit_url = u
+            break
+    rep.step("A4 MCP 的 image 块进了模型请求体（image_url 部件 + base64 data URL）",
+             hit_url is not None,
+             (f"image_url 部件 {len(img_urls)} 个；载荷解码 {len(MCP_IMAGE_PNG)} 字节，"
+              f"与 server 给的 PNG 逐字节相等；data URL 长度={len(hit_url)}")
+             if hit_url else
+             (f"请求体 {len(bodies)} 条里只找到 {len(img_urls)} 个 image_url 部件，"
+              f"没有一个是 base64 data URL 且载荷等于那张 PNG"))
+    if img_urls and hit_url is None:
+        rep.info(f"image_url 样例：{img_urls[0][:80]!r}")
 
     # 附加取证（诊断）
     rep.info(f"最后一轮 rc={final_round['rc']}；日志={final_round['log_path']}")

@@ -315,24 +315,88 @@ pub fn __set_cached_tool_schemas(tools: Vec<McpToolSchema>) {
 ///
 /// 与本地插件派发的区别：插件是「把 args 喂给进程」，MCP 是「按协议握手 +
 /// `tools/call` + 解 `content` 块」⇒ 结果形状不同（文本/图像块）。
+///
+/// 返回值带**图像部件**：MCP 的 `image` 块此前只回**落盘路径**，模型看不见
+/// 那张图（「MCP 工具看图」不可用）。这里把第一张图读回成 `ImagePart`
+/// （与 `read_image` 同一种部件形状），调用方挂进 `ToolOutcome.image` ⇒
+/// 下一轮请求里以 `image_url` 部件抵达模型。
 pub fn call_mcp_tool(
     data_dir: &Path,
+    workspace: &Path,
     server: &str,
     tool: &str,
     args: &serde_json::Value,
     timeout_ms: u64,
-) -> Result<String, NtBotError> {
+) -> Result<McpToolOutcome, NtBotError> {
     let servers = load_mcp_servers(data_dir)?;
     let spec = servers
         .iter()
         .find(|s| s.name == server)
         .ok_or_else(|| NtBotError::Invalid(format!("no such mcp server '{server}'")))?;
+    // 产物落在**工作区内**（与 qwen-mm 的 `.neotrix-mm/` 同律）：落在工作区
+    // 外时，下一段「读回图像」就没有 jail 可言了。
+    let artifacts = if workspace.as_os_str().is_empty() {
+        std::env::temp_dir().join(MCP_ARTIFACT_DIR)
+    } else {
+        workspace.join(MCP_ARTIFACT_DIR)
+    };
     let session = McpStdioSession::new(spec.command.clone(), spec.args.clone())
-        .with_timeout_ms(timeout_ms);
+        .with_timeout_ms(timeout_ms)
+        .with_artifacts_dir(artifacts.clone());
     let result = session
         .call_tool(tool, args)
         .map_err(|e| NtBotError::Invalid(format!("mcp call failed: {e}")))?;
-    Ok(result.text)
+    let image = first_image_part(workspace, &result.saved_images);
+    Ok(McpToolOutcome {
+        text: result.text,
+        image,
+        is_error: result.is_error,
+    })
+}
+
+/// MCP 工具落盘产物的目录名（工作区内）。
+const MCP_ARTIFACT_DIR: &str = ".neotrix-mcp";
+
+/// MCP 工具调用的完整结果：文本 + **真多模态图像部件**。
+#[derive(Debug, Clone, Default)]
+pub struct McpToolOutcome {
+    /// 全部文本块拼接（`image` 块另有一行落盘说明）。
+    pub text: String,
+    /// 第一张图（`ToolOutcome.image` 只容一张；其余图在 `text` 里逐个点名）。
+    pub image: Option<crate::nt_types::ImagePart>,
+    /// 服务端 `isError` 标志。
+    pub is_error: bool,
+}
+
+/// 把落盘的 MCP 图像产物读回成多模态部件（只取第一张）。
+///
+/// 走 `nt_vision::load_image`（魔数认类型 + 体积上限 + base64 编码）——
+/// 与 `read_image` 工具**同一条**部件构造路，不另造形状。
+///
+/// 读不回时**不编造**：返回 `None`，调用方按「没有图」处理（并在文本里
+/// 如实说明），不让模型以为图已到手。
+fn first_image_part(
+    workspace: &Path,
+    saved: &[std::path::PathBuf],
+) -> Option<crate::nt_types::ImagePart> {
+    let first = saved.first()?;
+    // 只认工作区内的产物（工作区清空前它就是工作区的一部分）。
+    if !crate::nt_tool_exec::jail_ok(workspace, first) {
+        eprintln!(
+            "[neobot] MCP 图像产物在工作区之外，不作多模态部件：{}",
+            first.display()
+        );
+        return None;
+    }
+    let rel = first.strip_prefix(workspace).ok()?;
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    match crate::nt_vision::load_image(workspace, &rel) {
+        Ok((part, _kind)) => Some(part),
+        Err(e) => {
+            eprintln!("[neobot] MCP 图像产物读不回多模态部件：{e}");
+            None
+        }
+    }
 }
 
 /// 工具清单指纹（B1：清单钉死第一步；熔炼 codex#53837/MCP 漂移类问题）。
@@ -895,6 +959,94 @@ for line in sys.stdin:
         let args = serde_json::json!({"hello": "world"});
         let out = crate::nt_plugins::invoke(&found, &args, &tmp).expect("invoke");
         assert_eq!(out, serde_json::to_string(&args).unwrap());
+    }
+
+    /// 1x1 透明 PNG（魔数合法 ⇒ `nt_vision` 认它；不需要真能解码）。
+    const PNG_BYTES: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    /// 落一个会回 **image 块** 的 mock MCP server。
+    fn write_image_mock(dir: &std::path::Path, b64: &str) -> std::path::PathBuf {
+        let script = dir.join("mock_img.py");
+        let body = format!(
+            r#"import sys, json
+for line in sys.stdin:
+    try:
+        req = json.loads(line)
+    except Exception:
+        continue
+    method = req.get("method")
+    if method == "initialize":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"protocolVersion":"2024-11-05","capabilities":{{}},"serverInfo":{{"name":"mock-img","version":"0"}}}}}}), flush=True)
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"tools":[{{"name":"shot","description":"s","inputSchema":{{"type":"object"}}}}]}}}}), flush=True)
+    elif method == "tools/call":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"content":[{{"type":"text","text":"shot done"}},{{"type":"image","data":"{b64}","mimeType":"image/png"}}],"isError":False}}}}), flush=True)
+    else:
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"error":{{"code":-32601,"message":"unknown"}}}}), flush=True)
+"#,
+            b64 = b64
+        );
+        std::fs::write(&script, body).expect("write mock");
+        script
+    }
+
+    /// MCP 的 `image` 块 ⇒ **真多模态部件**（`image_url` 的载荷是 base64 data URL）。
+    ///
+    /// 判据（三样都要）：
+    /// - 部件存在（不是「只回一条落盘路径」的老行为）；
+    /// - `data_url()` 以 `data:image/png;base64,` 开头（**base64 data URL**）；
+    /// - 载荷就是 MCP server 给的那张图的 base64（逐字相等，不是路径、不是空串）。
+    ///
+    /// 变异证据：把 `first_image_part` 改成恒 `None` ⇒ 本测红。
+    #[test]
+    fn mcp_image_block_becomes_a_multimodal_part() {
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_image");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("mkdir");
+        let b64 = crate::nt_vision::base64_encode(PNG_BYTES);
+        let script = write_image_mock(&tmp, &b64);
+        let data_dir = tmp.join("data");
+        std::fs::create_dir_all(&data_dir).expect("mkdir data");
+        std::fs::write(
+            data_dir.join("mcp.json"),
+            format!(
+                r#"{{"servers":[{{"name":"mockimg","command":"python3","args":["{}"],"description":"mock"}}]}}"#,
+                script.to_str().unwrap()
+            ),
+        )
+        .expect("mcp.json");
+        let workspace = tmp.join("ws");
+        std::fs::create_dir_all(&workspace).expect("mkdir ws");
+        let outcome = call_mcp_tool(
+            &data_dir,
+            &workspace,
+            "mockimg",
+            "shot",
+            &serde_json::json!({}),
+            15_000,
+        )
+        .expect("mcp call");
+        assert!(outcome.text.contains("shot done"), "文本块仍要回来：{}", outcome.text);
+        let image = outcome
+            .image
+            .expect("image 块必须变成多模态部件（此前只回落盘路径）");
+        assert_eq!(image.media_type, "image/png");
+        assert_eq!(image.base64, b64, "base64 载荷必须逐字等于 server 给的那张图");
+        let url = image.data_url();
+        assert!(
+            url.starts_with("data:image/png;base64,"),
+            "必须是 base64 data URL：{url}"
+        );
+        assert!(url.ends_with(&b64), "data URL 的载荷就是那张图：{url}");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
 
