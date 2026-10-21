@@ -428,6 +428,34 @@ PYMUT
     echo "[selftest] PASS 非法时刻被拒（rc≠0）"
   fi
 
+  # 死态4：跑法脚本**没给 NT_E2E_JSON 摘要行**（被打断/异常退出）⇒
+  # 结论不是 pass ⇒ **退出码必须非 0**（曾经给 0 ⇒ 看退出码的调用方会误以为过了）。
+  fake_runner="$tmp/fake_runner_no_summary.sh"
+  # 假跑法是 **python**（真跑法就是 python3 起的）⇒ 正常退出但**不给摘要行**
+  {
+    echo 'import sys'
+    echo 'print("被中断的跑法脚本，什么摘要行都不给")'
+    echo 'sys.exit(0)'
+  } >"$fake_runner"
+  chmod +x "$fake_runner"
+  fake_out="$tmp/fake_out"
+  mkdir -p "$fake_out"
+  set +e
+  (
+    NEOBOT_NIGHTLY_RUNNER="$fake_runner" \
+      NEOBOT_NIGHTLY_DIR="$fake_out" \
+      bash "$SCRIPT_ABS" --force
+  ) >"$fake_out/run.log" 2>&1
+  fake_rc=$?
+  set -e
+  if [ "$fake_rc" -ne 0 ]; then
+    pass=$((pass + 1))
+    echo "[selftest] PASS 死态4：没摘要行 ⇒ 退出码非 0（实得 ${fake_rc}）"
+  else
+    fail=$((fail + 1))
+    echo "[selftest] FAIL 死态4：没摘要行竟然退出码 0（会被当成过）"
+  fi
+
   rm -rf "$tmp"
   echo "[selftest] $((pass + fail)) 态：$pass PASS / $fail FAIL"
   [ "$fail" -eq 0 ]
@@ -572,4 +600,12 @@ write_todo_item "$OUTCOME" "$RC" "$DETAIL" "$EVIDENCE"
 echo "⛔ 这一轮没过（outcome=${OUTCOME}，rc=${RC}）"
 echo "   状态：$OUT_DIR/status.json"
 echo "   待登记进 TODO.yml 的条目草稿：$OUT_DIR/TODO-ITEM.md"
+# 退出码：**只有 pass 才给 0**。
+# 2026-10-21 实测：跑法脚本被 SIGTERM 打断 ⇒ 没有 NT_E2E_JSON 摘要行 ⇒
+# OUTCOME=unknown 而 RC=0 ⇒ 原先 `exit "$RC"` 会给 **0** ⇒ 看退出码的调用方
+# （CI 步骤 / 守门器）会以为「过了」⇒ 这里兜住：不是 pass 一律非 0。
+if [ "$RC" -eq 0 ]; then
+    echo "   （跑法脚本没给失败退出码，但结论不是 pass ⇒ 退出码按 2 计）"
+    RC=2
+fi
 exit "$RC"
