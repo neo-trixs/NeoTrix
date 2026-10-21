@@ -347,3 +347,34 @@ neobot lib 1298 passed / 0 failed；desktop-ui `cargo check` rc=0。**主树当�
 ⇒ 本窗 18 笔提交的内容**全部存活**。⛔ 唯一一次险情已处置：§10.7 记的「4 份文档被
 index 标成删除」（内容在磁盘上且与 HEAD 逐字节相同）⇒ 只对我自己的 4 个路径 `git add`
 把 index 对齐（内容零改动），未动他人 index 条目。
+
+### 10.11 CI 接线片段（本窗三道新门，交给 ci.yml 的持有者）
+
+`.github/workflows/ci.yml` 在本窗全程**他窗在途**（最近改动 18:06）⇒ 本窗没动它。
+三道门都已在仓内自证通过，只差接线。片段可直接粘（**注意各自的「读不到」语义不同**）：
+
+```yaml
+      # 夜间真窗 e2e 状态门：只有 outcome=pass 才算过。
+      # ⛔ CI runner 上没有 ~/.neobot-nightly/status.json ⇒ 门会 rc=2（判据没生效）
+      #    ⇒ 这里必须「读不到就跳过并说明」，不能判红，否则每夜必红。
+      - name: "Nightly realwindow e2e status gate (skip when no local run)"
+        run: |
+          if [ -f "$HOME/.neobot-nightly/status.json" ]; then
+            python3 plugins/scripts/ops/nt_nightly_status_gate.py --status-dir "$HOME/.neobot-nightly"
+          else
+            echo "跳过：本机没有夜间 e2e 状态文件（CI runner 无本地跑）"
+          fi
+
+      # GenUI 选面路由/表格硬约束：结构级判据（9 条）＋ 运行时冒烟（有 node 才跑）。
+      - name: "GenUI routing + table limits gate"
+        run: |
+          python3 plugins/scripts/ops/nt_genui_routing_check.py --selftest
+          python3 plugins/scripts/ops/nt_genui_routing_check.py --check desktop-ui/parts/11-script-genui.html
+
+      # 加权就绪度分工具的合成夹具自证（不含真实矩阵 ⇒ 不判项目分数）。
+      - name: "Readiness parity tool selftest"
+        run: python3 plugins/scripts/ops/nt_readiness_parity.py --selftest
+```
+
+⛔ 三道门里只有「状态门」会读**本机状态**（CI 上必读不到 ⇒ 必须写成跳过），
+另外两道是**合成夹具 + 源码判据** ⇒ 可以直接进 CI 判红。
