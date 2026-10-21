@@ -57,16 +57,16 @@ jobs:
       # 本 workflow 级 `RUSTFLAGS: -D warnings`（:11）⇒ 任何新增 warning 即判红。
       # 剩余 crate 的纳入顺序＝**先净身再入腿**（裁决 A1 ④，TODO `ci-clippy-leg-not-gating`）。
       - run: cargo clippy --no-deps -p nt-neocode-rules --lib
-      # 2026-10-21：再纳入 9 个已净身的 crate（16 个 workspace crate 的第 2～10 个）。
-      # 纳入前置＝「先净身再入腿」（裁决 A1 ④）：这 9 个 crate 在本地 1.95.0 上
+      # 2026-10-21：再纳入 12 个已净身的 crate（16 个 workspace crate 的第 2～13 个）。
+      # 纳入前置＝「先净身再入腿」（裁决 A1 ④）：这 12 个 crate 在本地 1.95.0 上
       # `cargo clippy --no-deps -p <crate> --lib` 实测 0 告警，且
-      # `RUSTFLAGS="-D warnings" cargo clippy --no-deps`（CI 确切命令）10 crate 合并
-      # 一次跑 rc=0（依赖 crate 的 rustc 告警也一并核过）。
+      # `RUSTFLAGS="-D warnings" cargo clippy --no-deps`（CI 确切命令）合并一次跑 rc=0
+      # （依赖 crate 的 rustc 告警也一并核过）。
       # 本 workflow 级 `RUSTFLAGS: -D warnings`（:11）⇒ 任何新增 warning 即判红。
-      # 仍**未**入腿的 4 个（16 个 crate 里已入腿 12 个）：
-      # nt-core-capability-tree（36 条存量，且 6 个文件有他窗未提交改动 ⇒ 本窗不动）、
-      # neotrix-types（11 条）、neotrix-gateway（14 条）、neotrix-reasoning（7 条）。
-      - run: cargo clippy --no-deps -p nt-design-tokens -p neotrix-memmap -p neotrix-sysctl -p nt-term-viz -p neotrix-audit -p neotrix-consciousness -p neotrix-multi-agent -p nt-computer-cdp -p nt-jailbreak-detect --lib
+      # 仍**未**入腿的 1 个（16 个 crate 里已入腿 15 个）：
+      # nt-core-capability-tree（36 条存量，且 6 个文件有他窗未提交改动 ⇒ 本窗不动，
+      # 见 TODO capability-tree-clippy-debt）。
+      - run: cargo clippy --no-deps -p nt-design-tokens -p neotrix-memmap -p neotrix-sysctl -p nt-term-viz -p neotrix-audit -p neotrix-consciousness -p neotrix-multi-agent -p nt-computer-cdp -p nt-jailbreak-detect -p neotrix-types -p neotrix-gateway -p neotrix-reasoning --lib
 
   test:
     name: Test
