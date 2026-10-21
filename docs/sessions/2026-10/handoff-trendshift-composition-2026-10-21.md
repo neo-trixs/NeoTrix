@@ -81,7 +81,25 @@ OpenAI 原生即含缓存）⇒ 同 provider 内可比；provider 未报时**只
 （该文件 10 分钟内仍在被改），本窗**未改不碰**。本窗改动面（gateway 5 文件 + 报表脚本）
 对应测试全绿：组成账 6/6、出口账 12/12。
 
-### 4.2 验证环境说明（为何用独立 worktree）
+### 4.2 提交夹带记录（共享工作树 `--only` 的已知局限）
+
+提交 `fec67fd0c` 的 `.neotrix/capability_overrides.json` 实际带入 **661 行**，
+其中本窗改动只有 4 行（`provides` 增 `context_composition`、`wiring_evidence`、
+`input_schema`），其余是**另一窗口的 layer 改名迁移**（327 处
+`l0primitive`→`primitive`、`l1composite`→`composite` …）。
+根因即 AGENTS 已记载的硬规：`--only` 取的是这些路径的**工作树内容**，
+共享工作树里无法排除**同文件**的他人 hunk。
+
+- 影响评估：**非回归**。能力树代码同时接受新旧两种写法
+  （`crates/nt-core-capability-tree/src/node.rs:161` 的 `alias = "l0primitive"`、
+  `src/roadmap.rs:73-86` 的兼容表），overlay JSON 有效、327 nodes、
+  `get nt_io_provider::context_shrink` 探针 rc=0。
+- 处置：**不回滚**（回滚会推翻该窗口正在推进的迁移），改为留痕；
+  该窗口的 layer 迁移由此进入主干，其工作树对该文件已干净。
+- 下一步建议：迁移属主确认这批改名是否已可入库；若还需分批，
+  后续窗口用**独立 worktree + 定向 patch**提交，避免同文件夹带。
+
+### 4.3 验证环境说明（为何用独立 worktree）
 
 主树 `cargo test --lib` 当时被**他窗已提交**的坏提交阻断：
 `neotrix-core/src/l5_cognition/nt_crystal_core/tests.rs:2078` 在 crate 内用 `neotrix::` 外部路径
