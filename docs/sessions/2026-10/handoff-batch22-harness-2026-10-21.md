@@ -146,6 +146,15 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
 | 5 零消费者巡检成工具 | 新增 `plugins/scripts/ops/nt_zero_consumer_audit.py`（两档口径：`dead` 真死 / `file_local` 模块级零消费者；单遍倒排索引，4000 文件 **15.8s**） | selftest PASS（两轮口径修正都被 selftest 抓到：① 把「自家文件内被调用」误判；② 跳过整条定义行会丢掉同行的他项引用）。**实跑：7804 个零消费者条目（真死 1348 / 文件内自用 6456，1531 文件）**；multi_agent 31 个且**真死 0** ⇒ 与本窗 rg 结论一致（未接线 ≠ 死代码）⇒ 欠债清单入 TODO `zero-consumer-backlog-1348` |
 | 1/4/7 流程修复 | `external-absorption/SKILL.md` 写入三节：产能配比 4:4:2 + 收工必答「消灭了几个零读点」｜文档声称 ⇒ 开码核实那一行 + 量化声明二分｜底稿落被忽略目录 + 删目录两道取证 | — |
 
+## 4.4 建议修复的执行结果（2026-10-21 追加，用户点名执行四项）
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| **真死 1348 条逐条处置** | 首批 **12 条已删**（playback 5 / nt_world_scrape 2 / nt_world_e8 1 / nt_world_model_v2 2 / nt_world_adsb 1 / frontier 1）；**8 条逐条开码判为规格/兼容面或待接线 ⇒ 代码内标注保留**（⛔ 不删，避免销毁规格）。处置台账 `docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv`（1336 行，逐条含 disposition/reason，规则 R1–R6）；工具加 `--ledger` 与 `--max-dead`；**棘轮接 CI**（dead 1336 只许降） | 干净 worktree（HEAD + 本窗 10 文件）：`cargo check` rc=0；`nt_world` **1296 passed**、`traits` **26 passed**、rc=0 |
+| **66 条技能缺 tests/** | **清零**：先建**能红的跑测器** `nt_skill_tests_check.py`（编造 prompt / expect 失效 / 缺契约 ⇒ 判红），再回填 **71 份** `tests/contract.json`（prompt 取自各技能自己的触发段，expect 取它声明的路径/章节）；审计基线随之清空 | 跑测器 selftest PASS；71 份契约全绿；审计 **0 违规**；已接 CI（先探针后门） |
+| **跨窗层违规** | **已由属主自行修掉**（`nt_act_trade/tree_dispatch.rs` 的越层引用消失）⇒ 层门现 **PASS 0 违规**；本窗未重复改他窗文件 | `check-layer-deps.sh --strict` rc=0 |
+| **建议 2/3/8 路线图项** | 建议 2（编排器阶段模板）**已落地机制 + 闸门 + 9 条测试**（`nt_phase_template.rs` + `step_with_template` + `register_workflow`），**但生产消费者仍缺**（react_loop 阶段化未做 ⇒ 不宣称 R-P79 闭环）；建议 3（AST 层）与建议 8（污点流 / 结构化匹配）**仍是路线图**，已各建 TODO（`nt-locate-ast-layer` / `codeql-taint-state-machine` / `semgrep-structured-matching`） | `phase_template` **9/9 PASS**；`cargo check` rc=0；TODO 87 条在账、molt 0 违规 |
+
 ## 4.3 跨窗阻断（**非我方改动**，只报不碰）
 
 `check-layer-deps.sh --strict` 现报 **1 处新违规**：

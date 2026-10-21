@@ -919,7 +919,13 @@ items:
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: 2026-10-21 吸收对账（Meta《Thin Orchestrator》+ 36 仓）实读——我方主循环是**厚编排器**：
+  evidence: 2026-10-21 进展——**机制已落地**：`nt_act/actions/core/nt_phase_template.rs`
+    （阶段序是数据 + 允许动作集 + 前置依赖，校验 fail-closed）+ `nt_act_workflow::step_with_template`
+    （两道确定性闸门：越阶段动作整轮拒绝、前置未满足则跳过）+ 9 条测试（5 单元 + 4 集成）PASS；
+    并补了 `register_workflow`（此前 workflows 私有且无注册入口 ⇒ 引擎在模块外根本不可用）。
+    ⛔ **生产消费者仍缺**：对话主路径 react_loop 的阶段化未做 ⇒ 本条保留，转为「把阶段模板接进
+    react_loop 或把 actions/core 引擎接进 orchestrator/production_orchestrator」。
+    原账（实读依据）——我方主循环是**厚编排器**：
     `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs:431 react_loop`
     每步由 LLM 决定下一步（工具选择/下一跳）；有状态机但**无阶段模板**：
     `l1_action/nt_act/actions/core/nt_act_workflow.rs:94 TaskEdge` / `:126 TaskState` / `:224 step()`。
