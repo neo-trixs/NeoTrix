@@ -52,10 +52,12 @@ import argparse
 import os
 import sys
 
-# 域轴的**正典定义处**（两处都是真域轴，取值集待融合）
+# 域轴的**正典定义处**（2026-10-21 收敛后只剩 1 处）
+# ⇒ L0 `nt_core_capability_types.rs` 已改 `pub use nt_core_capability_tree::node::Domain;`
+#   ⇒ 它**不再是定义处**，必须从本集合删除 —— 否则有人在那儿重新加回
+#   `pub enum Domain {` 时本门会**静默放过**（「豁免集只许收缩」）。
 CANONICAL_DOMAINS = {
     "crates/nt-core-capability-tree/src/node.rs",
-    "neotrix-core/src/l0_substrate/nt_core_capability_types.rs",
 }
 
 # 同名族的其余成员（`Layer` / `CapabilityMeta`）的**正典定义处**

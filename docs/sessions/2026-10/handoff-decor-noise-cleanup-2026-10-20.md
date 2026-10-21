@@ -777,3 +777,19 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
 - `cargo test -p nt_core_capability_tree --lib` ⇒ **240 passed / 1 failed**（那 1 条是 §18.4 的既有漂移）
 - `nt_domain_vocab.py --selftest` ⇒ 绿；全仓扫描 ⇒ **PASS**（基线归零）
 - `nt_molt.py --check` ⇒ OK（94 条在账，头数字与实数一致）
+
+### 18.7 收尾时又发现的一处**门自身**失效（同一批里的第四次）
+
+`nt_domain_vocab.py` 的 `CANONICAL_DOMAINS` 里仍列着
+`neotrix-core/src/l0_substrate/nt_core_capability_types.rs` —— 那是**收敛前**它是定义处时
+登记的；本轮它已改 `pub use` 转发 ⇒ **不再是定义处**，但豁免集没跟着收缩
+⇒ **有人在那儿重新加回 `pub enum Domain {` 时门会静默放过**（豁免集只许收缩，这条同样适用于「正典集」）。
+
+⇒ 修：`CANONICAL_DOMAINS` 2 → 1（只留 capability-tree 的 `node.rs`）。
+⇒ **变异探针**（证明修完的门真的会失败）：往 L0 那个文件末尾追加
+`pub enum Domain { FakeVariant, }` ⇒ 门 **FAIL**（`nt_core_capability_types.rs:809 Domain (同名定义(非正典处))`）；
+还原 ⇒ **PASS**。稳妥记录：`--selftest` 绿、全仓 PASS 均是在此修之后取的。
+
+⇒ 元教训（第四次同型）：**「报 PASS 却结构上不可能失败」往往不是判定逻辑写错，
+而是判定所依赖的『豁免/正典集合』没有随收敛一起收缩** ⇒ 每次融合掉一处，除了删基线行，
+还要检查它是否还挂在**任何**豁免集合里。
