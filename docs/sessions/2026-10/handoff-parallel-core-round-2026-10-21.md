@@ -303,6 +303,14 @@ test result: FAILED. 14707 passed; 3 failed; 42 ignored; 0 measured; 0 filtered 
   新名无冲突 · 新增字段的 `capabilities/attention_focus/current_goal` 类型均为 `Clone`
   （`HashMap<String,f64>` / `Option<String>`）· `FullRefineReport` **只有 1 处**字面量构造
   （加字段不漏改）· `&mut CrystalConsciousness` → `&CrystalConsciousness` 可自动重借用。
+- 否定断言的可复算证据（按 2026-10-21 升级的 R-GRAN：否定断言须带对照探针）：
+  - `python3 plugins/scripts/ops/rg_reliable.py 'CrystalState::from_consciousness'`
+    ⇒ `hits=4 trusted=True`；逐条列出后：**.rs 调用点只有 1 处**
+    （`engine.rs` 的 `CrystalState::from_consciousness(consciousness)`），
+    另 3 处是**文档/登记项**（`REFLEX-MECHANIZATION-2026-10-21.md`、本档 L10、
+    `nt_reflex_gate.py` 的 `R3_TARGETS`）⇒ 「改签名不破别人」成立。
+  - `FullRefineReport` 的字面量构造点：`rg -F 'FullRefineReport {'` ⇒ 仅 `engine.rs` 一处
+    ⇒ 新增两个字段不漏改别处。
 - ⇒ **接手方第一件事**：读 `$TMPDIR/opencode/nt_r3_verify.log` 末行
   （`EXIT=0` ⇒ `cargo test -p neotrix --lib nt_crystal_core` 的结果在紧邻的
   `test result:` 行）⇒ 若非 0，按日志里的失败用例修（改动应只在晶体域 5 个文件里）。
