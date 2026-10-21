@@ -2075,11 +2075,13 @@ mod tests {
     /// ⇒「检索可命中」是**假阳性**。
     #[test]
     fn test_cross_cocoon_duplicate_ids_are_rekeyed() {
-        use neotrix::l5_cognition::nt_crystal_core::cocoons::CocoonStore;
+        use crate::l5_cognition::nt_crystal_core::cocoons::CocoonStore;
 
         let mut store = CocoonStore::new(std::path::PathBuf::from("/tmp/nt-dup-test.json"));
         store.cocoons.clear();
         // 造两个茧、共享同一个 id
+        // ⚠️ 不能用 `create_cocoon` 造两个：它的 id 带 `timestamp_now()`（秒级）
+        //    ⇒ 同一秒内两次调用会**撞成同一个茧 id** ⇒ 测不到跨茧重号。
         for cid in ["cocoon-a-1", "cocoon-b-1"] {
             let m = Memory {
                 id: "M-000001".to_string(),
@@ -2101,9 +2103,19 @@ mod tests {
                 last_accessed: 0,
                 access_count: 0,
             };
-            let id = store.create_cocoon("d");
-            let _ = cid;
-            let _ = store.store_memory(&id, m);
+            // 直接塞进指定 id 的茧（绕过 create_cocoon 的秒级 id）
+            let mut cocoon = store
+                .cocoons
+                .values()
+                .next()
+                .cloned()
+                .unwrap_or_else(|| {
+                    let id = store.create_cocoon("d");
+                    store.cocoons.get(&id).cloned().expect("新建茧")
+                });
+            cocoon.id = cid.to_string();
+            cocoon.memories.push(m);
+            store.cocoons.insert(cid.to_string(), cocoon);
         }
         let n = store.rekey_duplicate_ids();
         assert!(n >= 1, "跨茧重号必须被重键，实际 {n}");

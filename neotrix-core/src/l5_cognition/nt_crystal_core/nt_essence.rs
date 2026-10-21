@@ -301,10 +301,12 @@ mod tests {
 
     #[test]
     fn test_id_is_content_derived_and_stable() {
+        // 同一份内容 ⇒ 同一个 id（幂等：重摄入是同一条）
         let a = sample();
-        let mut b = sample();
-        b.id = String::new();
+        let b = sample();
         assert_eq!(a.id, b.id, "id 必须由内容派生（⇒ 幂等）");
+        assert!(a.id.starts_with("E-"), "id 应带精华前缀，实际={}", a.id);
+        // 内容不同 ⇒ id 不同
         let mut c = sample();
         c.mechanism = "另一个机制".to_string();
         assert_ne!(a.id, c.id, "内容不同 ⇒ id 不同");
