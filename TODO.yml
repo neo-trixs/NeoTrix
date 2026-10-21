@@ -511,7 +511,7 @@ items:
   priority: high
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 两道都落地了：① 文件面（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）＋ `scrubbed_env`（白名单 + HOME/TMPDIR 指向工作区）＋ read/write/edit 过 `require_in_workspace`（越界 ⇒ Denied{workspace-jail} ＋ 落审计）。② **命令面**（提交 2d74a4850）：`command_escapes_workspace(command, workspace)` 按 shell 分词逐 token 判逃逸（绝对路径 / 上跳 `../` / `~` 开头），`execute_bash` 在 **spawn 之前**拦 ⇒ 越界**不执行** ＋ 点名越界路径与工作区根 ＋ 落审计（rule=workspace-jail、decision=Deny、tool=bash）。**误报控制**：选项（-x/--flag=value）不当路径、`grep -r "http://x" .` 不误判。**剩余缺口（诚实边界，写在函数文档里）**：① 判定是**词法**的 ⇒ 变量展开、命令替换、`cd` 之后的相对路径挡不住 ② `file://` URL 放行（真漏判）③ 符号链接竞态（TOCTOU）④ MCP server 是独立进程、不经这道 ⑤ `read_image` 仍是词法 jail ⑥ 要「连 bash 也不能越界」得上容器/沙箱（本层做不到）。验收：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ **1340 passed / 0 failed**（含 4 条新测：越界拒/区内放行/像路径的形态不误判/越界时区外文件没被写出且审计有 workspace-jail）。**完成定义（剩余）**：① 决定要不要上容器/沙箱，或明写「本机自用接受词法边界」② 若接受 ⇒ 写进本条证据并退场 ③ 变异门：把命令面守卫摘掉 ⇒ 真能写出区外文件 ⇒ 门红。"
+  evidence: "2026-10-21 两道都落地了：① 文件面（提交 047ec37b2）：`nt_tool_exec` 的 `jail_ok`/`jail_violation_reason`（canonicalize 真实路径，挡软链接逃逸）＋ `scrubbed_env`（白名单 + HOME/TMPDIR 指向工作区）＋ read/write/edit 过 `require_in_workspace`（越界 ⇒ Denied{workspace-jail} ＋ 落审计）。② **命令面**（提交 2d74a4850）：`command_escapes_workspace(command, workspace)` 按 shell 分词逐 token 判逃逸（绝对路径 / 上跳 `../` / `~` 开头），`execute_bash` 在 **spawn 之前**拦 ⇒ 越界**不执行** ＋ 点名越界路径与工作区根 ＋ 落审计（rule=workspace-jail、decision=Deny、tool=bash）。**误报控制**：选项（-x/--flag=value）不当路径、`grep -r 「http://x」 .` 这类不误判。**剩余缺口（诚实边界，写在函数文档里）**：① 判定是**词法**的 ⇒ 变量展开、命令替换、`cd` 之后的相对路径挡不住 ② `file://` URL 放行（真漏判）③ 符号链接竞态（TOCTOU）④ MCP server 是独立进程、不经这道 ⑤ `read_image` 仍是词法 jail ⑥ 要「连 bash 也不能越界」得上容器/沙箱（本层做不到）。验收：干净检出 `cargo test -p neotrix-neobot --lib` ⇒ **1340 passed / 0 failed**（含 4 条新测：越界拒/区内放行/像路径的形态不误判/越界时区外文件没被写出且审计有 workspace-jail）。**完成定义（剩余）**：① 决定要不要上容器/沙箱，或明写「本机自用接受词法边界」② 若接受 ⇒ 写进本条证据并退场 ③ 变异门：把命令面守卫摘掉 ⇒ 真能写出区外文件 ⇒ 门红。"
 
 - id: neobot-nightly-launchd-schedule
   title: neobot 夜间真窗 e2e 的调度：**真机装载/卸载已验通**，剩「一次真跑」
@@ -783,19 +783,6 @@ items:
     docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md §1.1 仍写旧数 ⇒
     手工维护的读数**必然漂移**，而读数是能力面决策依据。裁决 A2：新增 nt-neocode-readout.py
     门（重算 ＋ 与基线比对）。验收：门绿 ＋ 读数与代码一致 ＋ 变异探针能判红。
-
-- id: neocode-tool-list-single-source
-  title: neocode 工具清单无真源 —— ACP 静态 6 项与生产 execute_tool 7 臂不一致（plan 不可执行、mcp_* 是 stub）
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 实测：ACP 的 tools/list 返回静态 6 项（read/search/shell/edit/write/plan），
-    而生产 `execute_tool`（nt_agent_exec.rs:1013）是 7 臂（read/search/write/edit/shell/mcp_call/mcp_list）
-    ⇒ `rg -n '"plan"' nt_agent_exec.rs` ⇒ **0 命中**（plan 可列出**不可执行**）；
-    `mcp_call`/`mcp_list` 可执行但返回「MCP registry not available」（:1192-1197，**stub**）且不在 ACP 表内。
-    裁决 B4-①：以 execute_tool 的臂表为**单一真源**，ACP 改为派生。
-    验收：ACP tools/list 与生产臂表**逐项一致**（门或单测钉住）。
 
 - id: neocode-provider-ssrf-guard
   title: neocode provider base_url 的 SSRF 最小闭环（出网白名单校验）—— 现在做最便宜，开放自定义地址后就变贵
@@ -1470,3 +1457,20 @@ items:
     验收：① 把这些脚本的否定断言切到 rg_reliable（或等价探针）；
     ② 门能证明自己会失败：注入「rg 静默失败」场景 ⇒ 结论必须判「不可信」而非「0 命中」。
     成本：小–中。
+- id: neocode-tool-arms-consistency-gate
+  title: neocode 暴露面工具表与 execute_tool 的臂表**无门钉住** —— 现在逐项一致（8 == 8），但改了任一边不会红
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测（复核 TODO neocode-tool-list-single-source 时发现其前提已不成立）：
+    原条目说「ACP 静态 6 项 vs 生产 execute_tool 7 臂」⇒ 实测：生产 execute_tool 实为 **8 臂**
+    （read / search / code_context / write / edit / shell / mcp_call / mcp_list，
+    nt_agent_exec.rs:1419 起），**暴露面** builtin_tool_table 是**同样 8 个**（同一文件）
+    ⇒ 两面天然一致；那张「6 项」表在**测试模块**里（:1967 / :2065）不是生产静态表；
+    ACP（已收敛到 neobot，见提交 385ba4605）**没有** tools/list ⇒ 无从对照
+    ⇒ 原条目按「前提不成立」退场。**但真缺口还在**：两面一致这件事**没有门钉住**
+    ⇒ 改了 execute_tool 的臂（加一个臂）而忘了改暴露面（或反过来）⇒ 只有跑起来才发现
+    （模型看得见却调不动，或调得动却不在请求里）。门应比「**逐项名字相等**」，
+    不只比数量。落点建议：core 内一个单测即可（暴露面表与臂表同文件 ⇒ 可直接比对），
+    或做成门（跨 crate 时才需要）。
