@@ -1740,6 +1740,37 @@
       "read_only": true,
       "when_not": "它判的是**桌面 part 文件**（源码锚点 + node:vm 运行时断言），不是真实浏览器里的像素/点击；`--node-smoke` 在**无 node** 的环境里返 rc=2（未验成）⇒ 别把 rc=2 当绿、也别把它当红去判 CI（CI 上要写成「无 node ⇒ 跳过并说明」）",
       "spec": "plugins/scripts/ops/nt_genui_routing_check.py 顶部文档（结构级 9 条 ＋ 运行时 20 条断言 ＋ 13/13 变异自证）"
+    },
+    {
+      "id": "ledger-survival",
+      "query": [
+        "台账生存",
+        "条目被回退",
+        "ledger survival",
+        "整文件台账",
+        "静默回退",
+        "条目还在不在"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_ledger_survival.py --commit HEAD --ledger TODO.yml",
+      "kind": "gate",
+      "read_only": true,
+      "when_not": "它判的是**条目 id 的存在性**，不是内容一致性；**合法退场**（你自己把一条退役）也会被判红 ⇒ 红不等于真事故，须人工复核；无参形态是「扫最近 N 笔」的另一模式（CI 腿在用），与 `--commit` 的逐笔模式判据不同",
+      "spec": "plugins/scripts/ops/nt_ledger_survival.py 顶部文档（模式 A 逐笔核对 ＋ 模式 B 扫历史；selftest 15/15）"
+    },
+    {
+      "id": "verify-copy",
+      "query": [
+        "验收树拷贝",
+        "干净检出 拷贝",
+        "verify copy",
+        "落位校验",
+        "目录层级 丢"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_verify_copy.py --worktree <路径> --file <仓库相对路径> [--file ...]",
+      "kind": "ops",
+      "read_only": false,
+      "when_not": "它只回答「带进去的东西对不对」（落位 ＋ 哈希 ＋ 与源仓 HEAD 的差异摘要），**不跑 cargo、不判编译**；符号链接按链接目标复制、子模块不展开 ⇒ 那两类要手工处理",
+      "spec": "plugins/scripts/ops/nt_verify_copy.py --help（退出码 0/1/2；selftest 6/6）"
     }
   ],
   "excluded": {
