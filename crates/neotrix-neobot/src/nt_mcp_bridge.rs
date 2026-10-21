@@ -267,6 +267,42 @@ pub fn mcp_tool_schemas() -> Vec<McpToolSchema> {
         .unwrap_or_default()
 }
 
+/// 该 MCP 工具是否被管理员关停（**逐工具**与**整台服务器**两级都算）。
+///
+/// 键位口径：
+/// - 逐工具：`mcp__<server>__<tool>`（精确键）
+/// - 整台服务器：`mcp__<server>`（上位键 ⇒ 该 server 的工具**全部**关停）
+///
+/// 为什么两级都要（2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP）：
+/// 那两套的 per-tool grant 是**逐工具**粒度，而用户日常也想整台关；
+/// 两级键都必须生效 ⇒ 上位键必须覆盖下位。
+/// 名字解析统一走 `split_mcp_tool_name` ⇒ 名字格式知识只此一处。
+pub fn tool_disabled(
+    patches: &[crate::nt_plugins::PluginPatch],
+    wire_name: &str,
+) -> bool {
+    if crate::nt_plugins::is_disabled(patches, wire_name) {
+        return true;
+    }
+    match split_mcp_tool_name(wire_name) {
+        Some((server, _)) => crate::nt_plugins::is_disabled(patches, &format!("mcp__{server}")),
+        None => false,
+    }
+}
+
+/// 被关停的 MCP 工具的**模型面名字**（供引擎剔除工具面）。
+///
+/// 口径 = 已缓存工具面 ∩ 禁用名单（含整台 server 的展开）。
+/// 读不到 patch ⇒ 空名单（**不**因读不到就全禁 —— 那是另一种失败模式）。
+pub fn disabled_tool_names(data_dir: &std::path::Path) -> Vec<String> {
+    let patches = crate::nt_plugins::load_patch(data_dir).unwrap_or_default();
+    mcp_tool_schemas()
+        .into_iter()
+        .filter(|m| tool_disabled(&patches, &mcp_tool_name(&m.server, &m.tool)))
+        .map(|m| mcp_tool_name(&m.server, &m.tool))
+        .collect()
+}
+
 /// 仅测试用：直接注入工具面缓存（避免测试里 spawn 真实 MCP 进程）。
 #[cfg(test)]
 pub fn __set_cached_tool_schemas(tools: Vec<McpToolSchema>) {

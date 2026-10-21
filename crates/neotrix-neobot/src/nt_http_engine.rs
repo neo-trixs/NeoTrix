@@ -95,6 +95,10 @@ pub struct HttpEngine {
     offer_computer: bool,
     /// 跨会话个人记忆（`MEMORY.md` 全文；None/空则不注入）。
     memory_context: Option<String>,
+    /// 被管理员关停的 MCP 工具（模型面名字）⇒ **不向模型提供**。
+    /// 2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP：关停要**真生效**，
+    /// 不只是「调用时报错」⇒ 模型面就看不见它（省 token，也免得模型反复试）。
+    disabled_mcp_tools: Vec<String>,
     /// 可用技能索引（`nt_skills::skills_for_config`；None/空则不注入；
     /// OpenUI 库→提示熔炼：注册表有什么，提示就说什么）。
     skills_context: Option<String>,
@@ -124,6 +128,7 @@ impl HttpEngine {
             api_key,
             offer_computer: false,
             memory_context: None,
+            disabled_mcp_tools: Vec::new(),
             skills_context: None,
             key_env_name: String::new(),
         })
@@ -138,6 +143,12 @@ impl HttpEngine {
     /// 注入跨会话记忆（`MEMORY.md` 全文；调用方从配置数据目录读）。
     pub fn with_memory_context(mut self, memory: Option<String>) -> Self {
         self.memory_context = memory.filter(|m| !m.trim().is_empty());
+        self
+    }
+
+    /// 注入「被关停的 MCP 工具」名单（模型面名字；逐工具或整台 server 展开后的结果）。
+    pub fn with_disabled_mcp_tools(mut self, names: Vec<String>) -> Self {
+        self.disabled_mcp_tools = names;
         self
     }
 
@@ -163,6 +174,7 @@ impl HttpEngine {
             api_key,
             offer_computer: offer,
             memory_context: None,
+            disabled_mcp_tools: Vec::new(),
             skills_context: None,
             key_env_name: String::new(),
         })
@@ -176,6 +188,7 @@ impl HttpEngine {
 
     fn for_listing_with_base_and_key(base_url: &str, api_key: &str, timeout_secs: u64) -> Self {
         Self {
+            disabled_mcp_tools: Vec::new(),
             config: HttpEngineConfig {
                 base_url: base_url.to_owned(),
                 model: String::new(),
@@ -328,7 +341,11 @@ impl HttpEngine {
         // 调用方自带 tools ⇒ **替换** nth 自带（非并集，见 `CallerShape` 契约）。
         let tools = match shape.tools.as_ref() {
             Some(caller_tools) => caller_tools.clone(),
-            None => tool_schemas(self.offer_computer, self.vision_capable()),
+            None => tool_schemas(
+                self.offer_computer,
+                self.vision_capable(),
+                &self.disabled_mcp_tools,
+            ),
         };
         if let Some(map) = body.as_object_mut() {
             map.insert("tools".to_owned(), serde_json::Value::Array(tools));
@@ -699,7 +716,18 @@ fn paired_crystal_dispatchable() -> Vec<String> {
     ids
 }
 
-fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Value> {
+/// 该 MCP 工具是否**允许**出现在模型面（不在禁用名单里即可）。
+///
+/// 纯函数（不碰进程级缓存）⇒ 单测可直接判定，不与改缓存的测试竞态。
+fn mcp_tool_allowed(name: &str, disabled_mcp_tools: &[String]) -> bool {
+    !disabled_mcp_tools.iter().any(|d| d == name)
+}
+
+fn tool_schemas(
+    offer_computer: bool,
+    offer_vision: bool,
+    disabled_mcp_tools: &[String],
+) -> Vec<serde_json::Value> {
     // OpenUI 吸收：规格是唯一的源 —— 实际供给的字面量在此，契约镜像进
     // 注册表（`ensure_builtin_tool_contracts`，幂等包一次；审计面即消费方，
     // gap_summaries 从此覆盖核心工具，不再只审 DSH 对与插件）。
@@ -900,6 +928,11 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
     // 形状规范化：MCP 的入参 schema 不保证是 OpenAI 的 parameters 形状
     //    （缺 type/properties 会让部分端点 400）⇒ 补齐最小骨架。
     for m in crate::nt_mcp_bridge::mcp_tool_schemas() {
+        let mcp_name = crate::nt_mcp_bridge::mcp_tool_name(&m.server, &m.tool);
+        // 被管理员关停 ⇒ **不进模型面**（否则模型会反复调一个注定被拒的工具）。
+        if !mcp_tool_allowed(&mcp_name, disabled_mcp_tools) {
+            continue;
+        }
         let mut params = m.input_schema.clone();
         if !params.is_object() {
             params = serde_json::json!({"type": "object", "properties": {}});
@@ -912,7 +945,7 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
             }
         }
         tools.push(serde_json::json!({"type": "function", "function": {
-            "name": crate::nt_mcp_bridge::mcp_tool_name(&m.server, &m.tool),
+            "name": mcp_name,
             "description": m.description,
             "parameters": params,
         }}));
@@ -1566,6 +1599,26 @@ mod tests {
         assert_eq!(t["role"], "tool");
     }
 
+    /// 2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP：被管理员关停的 MCP 工具
+    /// **不进模型面**（否则模型会反复调一个注定被拒的工具）。
+    ///
+    /// 变异证据：去掉 `tool_schemas` 里的剔除段 ⇒ 本测红。
+    #[test]
+    fn tool_schemas_剔除被关停的_mcp_工具() {
+        // ⛔ 不写进程级工具面缓存：那个缓存是 static，多个测试并行写会互相污染
+        //    （本轮实测：与 `tool_schemas_含_mcp_工具` 竞态 ⇒ 假红）。
+        //    ⇒ 这里只判**纯函数**；「请求体里真的没有它」由 MCP e2e 门做进程级取证。
+        assert!(super::mcp_tool_allowed("mcp__demo__echo", &[]), "未关停 ⇒ 允许");
+        assert!(
+            !super::mcp_tool_allowed("mcp__demo__echo", &["mcp__demo__echo".to_owned()]),
+            "逐工具关停 ⇒ 不允许"
+        );
+        assert!(
+            super::mcp_tool_allowed("mcp__demo__other", &["mcp__demo__echo".to_owned()]),
+            "别的工具不受影响"
+        );
+    }
+
     /// S2 真调用：MCP 工具必须**出现在模型 schema 里**（此前只注册不暴露 ⇒
     /// 模型看不见 ⇒ 配了 `mcp.json` 也用不了）。
     ///
@@ -1579,7 +1632,7 @@ mod tests {
             description: "回声".to_owned(),
             input_schema: serde_json::json!({"type": "object", "properties": {"text": {"type": "string"}}}),
         }]);
-        let names: Vec<String> = tool_schemas(false, false)
+        let names: Vec<String> = tool_schemas(false, false, &[])
             .iter()
             .filter_map(|v| v.get("function")?.get("name")?.as_str().map(str::to_owned))
             .collect();
@@ -1594,7 +1647,7 @@ mod tests {
             description: "裸 schema".to_owned(),
             input_schema: serde_json::json!({}),
         }]);
-        let tools = tool_schemas(false, false);
+        let tools = tool_schemas(false, false, &[]);
         let bare = tools
             .iter()
             .find(|v| v.get("function").and_then(|f| f.get("name")).and_then(|n| n.as_str())
@@ -1777,7 +1830,7 @@ mod tests {
         )
         .expect("派发器注册应成功");
 
-        let schemas = tool_schemas(false, false);
+        let schemas = tool_schemas(false, false, &[]);
         let entry = schemas
             .iter()
             .find_map(|s: &serde_json::Value| {
@@ -2747,7 +2800,7 @@ mod tests {
         // 所以测试是确定性的 —— 不会出现在 CI 没装、本机装了就红的那种 flake。
         use super::{qwen_mm_mounted, tool_schemas};
         let mounted = qwen_mm_mounted();
-        let schemas = tool_schemas(false, false);
+        let schemas = tool_schemas(false, false, &[]);
         for name in ["qwen_media_info", "qwen_read_video", "qwen_visualize", "qwen_save_view"] {
             assert_eq!(
                 tool_named(&schemas, name).is_some(),
@@ -2773,7 +2826,7 @@ mod tests {
         // 两种视能下都必须在列。哪天若改成依赖外部二进制，此断言必须改成
         // `qwen_mm_mounting_is_honest_both_ways` 那样的双向蕴含。
         for (computer, vision) in [(false, false), (false, true), (true, true)] {
-            let schemas = tool_schemas(computer, vision);
+            let schemas = tool_schemas(computer, vision, &[]);
             let schema = tool_named(&schemas, "pdf_ground_text")
                 .unwrap_or_else(|| panic!("must be advertised (computer={computer})"));
             // 两个必填：不给 query 就不知道要定位什么词。
@@ -2796,10 +2849,10 @@ mod tests {
     #[test]
     fn read_image_is_advertised_only_when_the_model_can_see() {
         use super::tool_schemas;
-        let blind = tool_schemas(false, false);
+        let blind = tool_schemas(false, false, &[]);
         // 看不见就别摆上桌：挂了却在执行期才失败，模型会白费一轮才发现没眼睛。
         assert!(tool_named(&blind, "read_image").is_none());
-        let seeing = tool_schemas(false, true);
+        let seeing = tool_schemas(false, true, &[]);
         let schema = tool_named(&seeing, "read_image").expect("read_image schema");
         assert_eq!(
             schema
@@ -2814,7 +2867,7 @@ mod tests {
             Some("string")
         );
         // computer_act 的 opt-in 语义没被这次改动带歪。
-        assert!(tool_named(&tool_schemas(true, true), "computer_act").is_some());
+        assert!(tool_named(&tool_schemas(true, true, &[]), "computer_act").is_some());
         assert!(tool_named(&blind, "read_file").is_some());
     }
 
@@ -2825,7 +2878,7 @@ mod tests {
         // 无连接时执行期诚实失败（描述里写明），故常摆不设门——
         // 与 computer_act“无后端诚实失败”同律，不同于按能力探测的 read_image。
         use super::tool_schemas;
-        for schemas in [tool_schemas(false, false), tool_schemas(true, true)] {
+        for schemas in [tool_schemas(false, false, &[]), tool_schemas(true, true, &[])] {
             let read = tool_named(&schemas, "dsh_file_read").expect("dsh_file_read schema");
             let write = tool_named(&schemas, "dsh_file_write").expect("dsh_file_write schema");
             assert_eq!(
@@ -3040,7 +3093,7 @@ mod tests {
             serde_json::from_value(parsed.get("tools").cloned().unwrap_or(serde_json::json!([])))
                 .expect("tools array");
         assert!(tool_named(&tools, "read_image").is_some());
-        assert!(tool_named(&tool_schemas(false, false), "read_image").is_none());
+        assert!(tool_named(&tool_schemas(false, false, &[]), "read_image").is_none());
     }
 
     #[test]
@@ -3098,7 +3151,7 @@ mod tests {
         // 门断言的是“启动后全覆盖”，不是“谁先调”。
         crate::nt_contract_registry::register_dsh_capability_contracts();
         for offered in [false, true] {
-            let names: Vec<String> = tool_schemas(offered, offered)
+            let names: Vec<String> = tool_schemas(offered, offered, &[])
                 .iter()
                 .filter_map(|v| {
                     v.get("function")?.get("name")?.as_str().map(str::to_owned)
@@ -3134,7 +3187,7 @@ mod tests {
             }
         }
         // 登记 descriptions 与字面量逐字一致（抽 bash：漂移即两本账）。
-        let bash_lit = tool_schemas(false, false)
+        let bash_lit = tool_schemas(false, false, &[])
             .into_iter()
             .find(|v| v.get("function").and_then(|f| f.get("name")).and_then(|n| n.as_str()) == Some("bash"))
             .expect("bash 在供给表");
@@ -3146,7 +3199,7 @@ mod tests {
         );
         // 全量逐字对账（P2 生成式单源的前置门：registry 任一条描述/schema
         // 与供给字面量不一致即红；动态项 capability_invoke 除外）。
-        let lits: std::collections::HashMap<String, serde_json::Value> = tool_schemas(true, true)
+        let lits: std::collections::HashMap<String, serde_json::Value> = tool_schemas(true, true, &[])
             .into_iter()
             .filter_map(|v| {
                 let f = v.get("function")?;

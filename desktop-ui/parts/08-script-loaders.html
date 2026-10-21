@@ -474,6 +474,24 @@ async function renderSettingsMcp() {
     };
     row.appendChild(tgl);
     card.appendChild(row);
+    // 逐工具开关（2026-10-21 governed MCP）：关掉一个工具 ⇒ 模型面里就没有它。
+    const tools = s.tools || [];
+    if (tools.length) {
+      const tl = el("div", "逐工具开关"); tl.className = "card-desc"; card.appendChild(tl);
+      for (const t of tools) {
+        const tr = document.createElement("div"); tr.className = "btn-row";
+        const btn = el("button", t.disabled ? "启用 " + t.name : "停用 " + t.name);
+        btn.onclick = async () => {
+          try {
+            await invoke("mcp_set_tool_disabled", { server: s.name, tool: t.name, disabled: !t.disabled });
+            toast(t.disabled ? "已启用工具 " + t.name : "已停用工具 " + t.name, "success");
+          } catch (e) { toast("操作失败：" + e, "error"); }
+          renderSettingsMcp();
+        };
+        tr.appendChild(btn);
+        card.appendChild(tr);
+      }
+    }
     box.appendChild(card);
   }
 }

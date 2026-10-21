@@ -2474,7 +2474,23 @@ fn execute_tool(
     //    判成「未知工具」。也必须在策略放行之后（策略对 `mcp__*` 判 Ask，
     //    人批一次才到这里 —— 外部服务默认要人点头）。
     // 用 `wire_name()`（保留原名）而非 `as_str()`（Unknown 恒为 "unknown_tool"）。
+    // 补丁（plugin_patch.json）读一次：MCP 关停门与插件关停门共用。
+    // 读失败（畸形/不可读）按**空表** fail-open —— 「读不到补丁」≠「没有补丁」，
+    // 本地 0600 文件的 malformed 是意外态而非攻击面；与「无补丁」同态比一次性
+    // 禁掉全部更合理（逐个禁的语义保留在 `set_disabled` 侧）。
+    let patches = crate::nt_plugins::load_patch(&config.data_dir).unwrap_or_default();
     if let Some((server, tool)) = crate::nt_mcp_bridge::split_mcp_tool_name(call.name.wire_name()) {
+        // 治理门（2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP）：
+        // 被管理员关停的 MCP 工具（**逐工具**键或**整台 server**键）不得被调用。
+        // ⛔ 此前这条分支在 `is_disabled` 判定**之前**就 return ⇒ 关停对 MCP
+        //    形同虚设（面板显示「已停用」，模型照样能调）。
+        //    失败姿态要说实话：「在禁用名单里」≠「不存在」⇒ 两者的修复动作不同。
+        if crate::nt_mcp_bridge::tool_disabled(&patches, call.name.wire_name()) {
+            return Err(NtBotError::Invalid(format!(
+                "MCP 工具 '{}' 已被管理员关停（plugin_patch.json）—— 它在禁用名单里，不是不存在",
+                call.name.wire_name()
+            )));
+        }
         let out = crate::nt_mcp_bridge::call_mcp_tool(
             &config.data_dir,
             &server,
@@ -2497,11 +2513,7 @@ fn execute_tool(
             return handler(config, engine, c, turn_written, sink, stop);
         }
         // Unknown to the core routes: check plugins registered from data_dir/plugins.
-        // R-P79（2026-10-13）：插件禁用门上线。patch 读失败（畸形/不可读）按
-        // **空表** fail-open 处理 —— 「读不到补丁」≠「没有补丁」，但本地 0600
-        // 文件的 malformed 是意外态而非攻击面，与「无补丁」同态比一次性禁掉
-        // 全部插件更合理（逐个禁的语义保留在 `set_disabled` 侧）。
-        let patches = crate::nt_plugins::load_patch(&config.data_dir).unwrap_or_default();
+        // R-P79（2026-10-13）：插件禁用门上线（`patches` 已在上方载入）。
         if let Some(plugin) = crate::nt_plugins::lookup_enabled(c.name.as_str(), &patches) {
             // R-P79 落地（2026-10-12）：**未声明取得边界的插件不得执行**。
             //
@@ -6275,6 +6287,61 @@ mod tests {
             !matches!(d2, crate::nt_policy::PolicyDecision::Allow),
             "授权不得跨前缀放行：{d2:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP：**被关停的 MCP 工具不得被调用**。
+    ///
+    /// 回归对象：此前 MCP 分支在 `is_disabled` 判定**之前**就 return ⇒
+    /// 关停对 MCP 形同虚设（面板显示「已停用」，模型照样能调）。
+    /// 变异证据：去掉 MCP 分支里的关停判定 ⇒ 本测红。
+    #[test]
+    fn 被关停的_mcp工具调用被拒() {
+        let (dir, config) = cancel_fixture("mcp-disabled", 2);
+        let store = NeobotStore::open(":memory:").expect("store");
+        // 逐工具键：`mcp__nope__echo`
+        crate::nt_plugins::set_disabled(&config.data_dir, "mcp__nope__echo", true).expect("写 patch");
+        let call = crate::nt_types::ToolCall {
+            id: "c-mcp-off".to_owned(),
+            name: crate::nt_types::ToolName::parse("mcp__nope__echo"),
+            args: serde_json::json!({"text": "hi"}),
+        };
+        let err = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect_err("被关停的工具必须被拒")
+        .to_string();
+        assert!(
+            err.contains("禁用名单"),
+            "错误姿态要说「在禁用名单里」而非「不存在」：{err}"
+        );
+        // 整台 server 的键也覆盖其工具（上位键 ⇒ 下位键）。
+        crate::nt_plugins::set_disabled(&config.data_dir, "mcp__nope__echo", false).expect("清逐工具键");
+        crate::nt_plugins::set_disabled(&config.data_dir, "mcp__nope", true).expect("写 server 键");
+        let err2 = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect_err("整台 server 关停 ⇒ 其工具也被拒")
+        .to_string();
+        assert!(err2.contains("禁用名单"), "整台关停也要说清：{err2}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1718,7 +1718,11 @@ fn resolve_engine(
         Ok(Box::new(
             HttpEngine::from_env()?
                 .with_memory_context(memory)
-                .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(&cfg)),
+                .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(&cfg))
+                // 被管理员关停的 MCP 工具 ⇒ 模型面看不见（2026-10-21 governed MCP）。
+                .with_disabled_mcp_tools(neotrix_neobot::nt_mcp_bridge::disabled_tool_names(
+                    &cfg.data_dir,
+                )),
         ))
     } else if trimmed.is_empty() || trimmed == "echo" {
         Ok(Box::new(LocalEchoEngine))
@@ -1980,9 +1984,12 @@ fn resolve_run_engine(
                 let memory = neotrix_neobot::nt_memory::memory_for_config(cfg);
                 eprintln!("neobot: soul online, routing via crystal core");
                 Box::new(
-                    http.with_memory_context(memory).with_skills_context(
-                        neotrix_neobot::nt_skills::skills_for_config(cfg),
-                    ),
+                    http.with_memory_context(memory)
+                        .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(cfg))
+                        // 被管理员关停的 MCP 工具 ⇒ 模型面看不见（2026-10-21 governed MCP）。
+                        .with_disabled_mcp_tools(
+                            neotrix_neobot::nt_mcp_bridge::disabled_tool_names(&cfg.data_dir),
+                        ),
                 )
             } else if let Ok(Some(pair)) = store.get_core_pair() {
                 if pair.via == "cli" {

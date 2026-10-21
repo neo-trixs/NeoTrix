@@ -57,7 +57,7 @@ S2（提交 eac79b8ed）把 MCP 真调用落地了：`nt_mcp_bridge::prime_tool_
 
   0 = 全部断言成立
   1 = 有断言失败（打印哪条失败 + 取证路径）
-  2 = 测不了（前置不满足：找不到/编不出 neobot 二进制等）——⛔ 不当作通过
+  2 = 测不了（前置不满足：找不到/编不出 neobot 二进制等）——不当作通过
 
 ## 用法
 
@@ -69,7 +69,7 @@ S2（提交 eac79b8ed）把 MCP 真调用落地了：`nt_mcp_bridge::prime_tool_
       --evidence <dir>    取证目录（缺省=临时目录；**保留不删**，路径会打印）
       --no-build          找不到二进制时不自动 cargo build（⇒ rc=2）
 
-⛔ CI 接线由主窗做（本脚本只提供 `--selftest` 形态）。
+CI 接线由主窗做（本脚本只提供 `--selftest` 形态）。
 """
 from __future__ import annotations
 
@@ -299,7 +299,7 @@ HTTPServer(("127.0.0.1", PORT), H).serve_forever()
 '''
 
 # ledger 表结构（与 crates/neotrix-neobot/src/nt_store/mod.rs 的 CREATE TABLE 对齐）。
-# ⚠️ 抄一份就有漂移风险 ⇒ selftest 断言列名集合，e2e 靠真库写入成功与否兜底。
+# 抄一份就有漂移风险 ⇒ selftest 断言列名集合，e2e 靠真库写入成功与否兜底。
 LEDGER_DDL = """
 CREATE TABLE IF NOT EXISTS ledger(
   id TEXT PRIMARY KEY, at TEXT NOT NULL, engine TEXT NOT NULL, model TEXT NOT NULL,
@@ -589,7 +589,7 @@ def approvals_findings(cli: Path, data_dir: Path):
 def write_allow_once(db_path: Path, finding_id: str, note="e2e 人批一次"):
     """把一条 `allow_once` 决议写进 ledger（approval-decision 行）。
 
-    ⛔ 为什么不用 `neobot approvals approve`：那条路要**主人认证**
+    为什么不用 `neobot approvals approve`：那条路要**主人认证**
     （Touch ID / 登录密码，`nt_owner_auth::require_owner_auth`）⇒ headless 测不了。
     ⇒ 直接写库；行的形状对齐 `nt_store_ledger::record_approval_decision`。
     """
@@ -871,7 +871,7 @@ def e2e(args) -> int:
                 detail = json.loads(f.get("detail") or "{}")
             except ValueError:
                 continue
-            # ⚠️ 判据只用**稳定**字段（convo + 规则名 + 入参）：`grant_key` 是
+            # 判据只用**稳定**字段（convo + 规则名 + 入参）：`grant_key` 是
             #    后加的字段，旧二进制没有 ⇒ 拿它当过滤条件会把「闭环在」误判成
             #    「闭环不在」（2026-10-20 实测踩中：finding 有 1 条但按 grant_key
             #    过滤命中 0 条 ⇒ 误退到 bypass）。
@@ -946,6 +946,34 @@ def e2e(args) -> int:
                  params.get("type") == "object" and isinstance(params.get("properties"), dict),
                  f"parameters={json.dumps(params, ensure_ascii=False)[:160]}")
 
+    # ── E5（2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP）：
+    #    关停一个 MCP 工具 ⇒ ① 模型面里没有它（请求体 tools[]）
+    #    ② 直接调用被拒（姿态说「在禁用名单里」，不是「不存在」）。
+    #    这两格是**进程级**取证：单测只判纯函数，证明不了「请求体里真的没有」。
+    calls_before = len(read_mcp_calls(mcp_log))
+    patch_file = data_dir / "plugin_patch.json"
+    patch_file.write_text(
+        json.dumps([{"id": MODEL_TOOL_NAME, "disabled": True}], ensure_ascii=False),
+        encoding="utf-8")
+    r5 = run_round(cli, data_dir, evidence, convo_id, "round5-tool-disabled", policy="bypass")
+    rounds.append(r5)
+    names5 = [n for b in r5["bodies"] for n in tool_names_in_body(b)]
+    rep.step("E5a 关停后请求体里没有该 MCP 工具（模型面剔除）",
+             bool(r5["bodies"]) and not any(n == MODEL_TOOL_NAME for n in names5),
+             f"本轮请求体 {len(r5['bodies'])} 条；tools 名={sorted(set(names5))[:12]}")
+    # E5b 的判据用**真 MCP server 侧的调用次数**：被关停的工具**不得**被真调用。
+    # （此前想用 CLI 日志里的拒绝文案做判据 —— 错：工具错误进的是**对话**，
+    #   不进 CLI 的 stdout/stderr ⇒ 那个判据结构上不可能通过。）
+    calls_after = len(read_mcp_calls(mcp_log))
+    rep.step("E5b 关停后该工具没被真调用（server 侧调用次数没涨）",
+             calls_after == calls_before,
+             f"server tools/call 次数 {calls_before} → {calls_after}")
+    # 复原（后续轮次若还有，别被这一格的状态污染）。
+    try:
+        patch_file.unlink()
+    except OSError:
+        pass
+
     # A2 MCP server 真被打到
     calls = read_mcp_calls(mcp_log)
     echo_calls = [c for c in calls if c.get("tool") == TOOL_NAME]
@@ -970,7 +998,7 @@ def e2e(args) -> int:
              got_text is not None,
              f"固定串={ECHO_MARKER!r}" + (f"；命中长度={len(got_text)}" if got_text else "；未命中"))
     # A3b 终局回答（assistant 的最后一句话）里也含该固定串 ⇒ 往返闭合。
-    # ⚠️ 证据面：`neobot run` **不把回答打到 stdout**（stdout 只有
+    # 证据面：`neobot run` **不把回答打到 stdout**（stdout 只有
     #    `neobot run ok: status=…`）⇒ 落盘面是 steps 表的 `reply` 行。
     steps = read_steps(data_dir / "neobot.db")
     replies = [out for tool, _ok, out in steps if tool == "reply"]

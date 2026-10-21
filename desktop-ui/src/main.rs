@@ -198,6 +198,7 @@ fn main() {
             plugin_enable,
             mcp_list,
             mcp_set_disabled,
+            mcp_set_tool_disabled,
             grant_from_finding,
             grants_list,
             grant_revoke,
@@ -1708,7 +1709,11 @@ fn resolve_chat_engine(
             let (skills, _) = neotrix_neobot::nt_skills::scan_skills(data_dir);
             let engine = engine
                 .with_memory_context(memory)
-                .with_skills_context(neotrix_neobot::nt_skills::skills_context_line(&skills));
+                .with_skills_context(neotrix_neobot::nt_skills::skills_context_line(&skills))
+                // 被管理员关停的 MCP 工具 ⇒ 模型面看不见（2026-10-21 governed MCP）。
+                .with_disabled_mcp_tools(
+                    neotrix_neobot::nt_mcp_bridge::disabled_tool_names(data_dir),
+                );
             let b: Box<dyn EngineAdapter> = Box::new(engine);
             Ok((cfg, b))
         }
@@ -2042,10 +2047,26 @@ fn mcp_list_at(data_dir: &std::path::Path) -> serde_json::Value {
     let servers = neotrix_neobot::nt_mcp_bridge::load_mcp_servers(data_dir).unwrap_or_default();
     let registered = neotrix_neobot::nt_plugins::mcp_registered_servers();
     let patches = neotrix_neobot::nt_plugins::load_patch(data_dir).unwrap_or_default();
+    // 逐工具关停态（2026-10-21 governed MCP）：键 `mcp__<server>__<tool>`；
+    // 整台 server 的键 `mcp__<server>` ⇒ 该 server 的工具**全部**关停。
+    let tool_schemas = neotrix_neobot::nt_mcp_bridge::mcp_tool_schemas();
     let items: Vec<serde_json::Value> = servers
         .iter()
         .map(|s| {
             let rid = format!("mcp__{}", s.name);
+            let tools: Vec<serde_json::Value> = tool_schemas
+                .iter()
+                .filter(|m| m.server == s.name)
+                .map(|m| {
+                    let wire = neotrix_neobot::nt_mcp_bridge::mcp_tool_name(&m.server, &m.tool);
+                    serde_json::json!({
+                        "name": m.tool,
+                        "wire": wire,
+                        "description": m.description,
+                        "disabled": neotrix_neobot::nt_mcp_bridge::tool_disabled(&patches, &wire),
+                    })
+                })
+                .collect();
             serde_json::json!({
                 "name": s.name,
                 "command": s.command,
@@ -2053,6 +2074,7 @@ fn mcp_list_at(data_dir: &std::path::Path) -> serde_json::Value {
                 "description": s.description,
                 "registered": registered.iter().any(|r| r == &rid),
                 "disabled": neotrix_neobot::nt_plugins::is_disabled(&patches, &rid),
+                "tools": tools,
             })
         })
         .collect();
@@ -2061,6 +2083,32 @@ fn mcp_list_at(data_dir: &std::path::Path) -> serde_json::Value {
         "registered": registered,
         "note": "MCP 逐工具调用已接通（真 JSON-RPC tools/call）；服务器级 invoke 仍走裸 spawn，模型面只见逐工具",
     })
+}
+
+/// 停用/启用**一个 MCP 工具**（写 `plugin_patch.json`，键 = `mcp__<server>__<tool>`）。
+///
+/// 与「整台 server」的键（`mcp__<server>`）并存：后者覆盖前者
+/// （核内判定见 `nt_mcp_bridge::tool_disabled`）。
+#[tauri::command]
+fn mcp_set_tool_disabled(
+    server: String,
+    tool: String,
+    disabled: bool,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let wire = neotrix_neobot::nt_mcp_bridge::mcp_tool_name(&server, &tool);
+    neotrix_neobot::nt_plugins::set_disabled(&cfg.data_dir, &wire, disabled).map_err(|e| e.to_string())?;
+    emit_ui(
+        &cfg.data_dir,
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(if disabled {
+            "mcp_tool_disable"
+        } else {
+            "mcp_tool_enable"
+        }),
+    );
+    Ok(serde_json::json!({"server": server, "tool": tool, "disabled": disabled}))
 }
 
 /// 停用/启用一个 MCP server（写 `plugin_patch.json`，键 = 注册名 `mcp__<name>`）。
