@@ -793,3 +793,138 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
 ⇒ 元教训（第四次同型）：**「报 PASS 却结构上不可能失败」往往不是判定逻辑写错，
 而是判定所依赖的『豁免/正典集合』没有随收敛一起收缩** ⇒ 每次融合掉一处，除了删基线行，
 还要检查它是否还挂在**任何**豁免集合里。
+
+---
+
+## §19 「执行核心建议」批（2026-10-21 续）—— 5 条建议的落地与两处前提订正
+
+本批把上一轮给出的 5 条核心建议逐条执行。**两处前提被实测推翻，已就地订正**
+（不删原判，见下 §19.3 / §19.5）。
+
+### §19.1 建议 1：豁免集只许收缩 ⇒ 机器判据（新建 `nt_exempt_audit.py`）
+
+- 门：`plugins/scripts/ops/nt_exempt_audit.py`（commit `8cd9e964c`）
+- 覆盖：15 个路径型基线（实测 5182 条路径条目）＋ 5 个门脚本内的正典集
+  （`CANONICAL_DOMAINS` / `CANONICAL_LAYERS` / `CANONICAL_METAS` /
+  `KNOWN_DUPLICATE_SITES` / `LEGACY_MAP_SITES`，用 `ast` 取字面量，不靠正则猜）
+- 判据：条目指向的路径不存在 ⇒ STALE；正典集条目所在文件**不再含该族定义标记**
+  ⇒ STALE（这正是 §18.7 记录的「已改成 `pub use` 转发却还挂在正典集里」那类）
+- **不认识的格式显式列为「不可审计」**（数字型 11 个文件、符号型 2 个文件），
+  不假装审计过
+- 自证：`--selftest` 绿（活 2 绿 / 死 3 红 / 数字基线不误判）
+- 注入探针：`plugins/scripts/probes/nt_exempt_audit.sh`（临时根放死条目 ⇒ 判红并指名；
+  换成活条目 ⇒ 判绿），rc=0
+- **首跑就抓出 3 条真死条目**（豁免还挂着，但它指向的东西已经不算数）：
+  - `doc-drift-module-docs-baseline.txt`：`neotrix-core/src/l1_action/nt_core_graph.rs`
+    → 该文件已搬到 `crates/neotrix-types/src/core/nt_core_graph.rs`
+  - `ext-wiring-baseline.txt`：`neotrix-core/src/l1_action/nt_act/mcp_protocol/protocol.rs`
+    → 已搬到 `neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/protocol.rs`
+  - `truth-surface-baseline.txt`：`…/nt_mind_background_loop/handlers_consciousness.rs`
+    → 只在 `.backup/2026-10-19_132414/` 里，正本已删
+  - 三行按「只许收缩」删除（行为等价：死路径本就不会被任何门命中）
+
+### §19.2 建议 2：提交归属门 —— 归他窗，本窗只做**用起来**的验证
+
+- 现状（实测）：`plugins/scripts/check-commit-attribution.sh`、`.neotrix/declared-files.txt`、
+  `plugins/scripts/ops/nt_commit_attribution.py` **仍未入库**（他窗 WIP），
+  而 `AGENTS.md` 已把它写进纪律（2026-10-21 改动）⇒ **本窗不接管、不接线**
+- 本窗的贡献：**用它自查自己的提交** —— `bash plugins/scripts/check-commit-attribution.sh
+  --commit HEAD --declared /tmp/mine_gates.txt` ⇒
+  `SUMMARY rc=0 commit=8cd9e964c declared=9 commit_files=9 undeclared=0 missing_lines=0 extra_lines=0`
+- 顺带发现一条**可复用的提交手法**（治「共享 index 里躺着别人的暂存文件」）：
+  实测本窗 `git add` 后暂存区里躺着**他窗 4 个文件**（pet 吸收那批）⇒ 若直接提交就又是一次
+  `--only` 夹带。改用**临时索引**：`GIT_INDEX_FILE=/tmp/idx git read-tree HEAD` ⇒
+  `git add/apply --cached` 只放我声明的路径 ⇒ `git commit`；共享 index 完全不动
+  （提交后复核：那 4 个他窗文件仍原样暂存）。⇒ **本批 3 笔提交全部走临时索引**
+
+### §19.3 建议 3：market 清单漂移 —— 裁决已查清（**不是**未决了）
+
+- 原未决点：「trade_product_spec 到底已实现可执行（JSON 对）还是仅声明（编译期对）」
+- 结论：**JSON 对，编译期 `TRADE_MANIFEST` 是旧值**
+- 证据（无截断枚举，`rg -c` 复核）：
+  - 执行器存在：`neotrix-core/src/l4_emotion/nt_memory/nt_trade_product_spec.rs:902`
+    `pub fn dispatch_trade_product_spec(...)`
+  - 自注册存在：同文件 `:944` `ensure_product_spec_dispatcher()` → 内部
+    `dispatch::register_dispatcher(TRADE_PRODUCT_SPEC_CAPABILITY_ID, dispatch_trade_product_spec)`
+  - 调用点 5 处：`entry/nt_capabilities.rs:19`、`bin/nt_crystal_serve.rs:933 / 1168 / 2570`、
+    `tree_dispatch.rs:730` 注释确认「已各自在本层自注册」
+  - 该文件自己的 doc 写着：「所以清单里那条 `declared_only` 的能力**现在真的能被派发**了」
+- ⇒ 修法是**一行**：`crates/nt-core-capability-tree/src/market.rs:148`
+  `Executability::DeclaredOnly` ⇒ `Executability::Executable`，随后复跑 `market::two_manifest_tests`
+- 仍未做（不得擅动）：`market.rs` 有他窗**在途 137 行**改动（`git diff --numstat` = 77+/64−，
+  非纯格式化）⇒ 按纪律不碰。裁决与修法已写回 TODO 条目 `market-manifest-executability-drift`
+
+### §19.4 建议 4：T0-3 ①② 的可验证性方案（拆面到 workspace crate）
+
+- 前提订正：`desktop-ui` **不是 workspace 成员** ⇒ Rust 侧的门无法编译验证，
+  只能靠人肉/真机探针 ⇒ 每轮改动都要重建证据、不可持续
+- 方案（已写进 TODO 条目 `neobot-changes-panel-ui` 的证据里）：
+  把「本轮文件」的**读取面**（`list_changes` / `get_change` / `tally_task_paths` /
+  `tally_recent_task_paths` 的数据形状、分组排序、省略态判定）抽成 workspace crate
+  （如 `crates/neobot-changes-surface`，纯逻辑 + 契约测试），`desktop-ui` 只做渲染消费
+  ⇒ 门可 `cargo test` 断言，真机/浏览器探针降级为冒烟
+- **边界**：`get_change` 是渲染 diff 的唯一入口，而 diff 渲染本身（省略态分支）
+  必须留在 UI 侧并由轨迹门覆盖 ⇒ 抽面只搬「数据形状与判定」，**不搬渲染**
+- 本窗**未实施**（新建 crate + 改桌面端构建链 = 独立工作量，且桌面端在本仓不可构建验证）
+
+### §19.5 建议 5：**前提被推翻**，改按实测口径交付（`nt_domain_prefix.py`）
+
+- 原提法「做一张域 → 目录/模块映射表」的前提是**错的**：`Domain` 不是目录轴，
+  它是能力分类命名空间（`CapabilityMeta { domain, layer }` 里的 `domain`），
+  仓里也从来没有「域对应哪个目录」这回事
+- 实测真正的缺口在**节点 id 与 `domain` 字段不同源**（`.neotrix/capability_registry.json`，
+  326 个节点）：严格一致 118 / 域名+模块前缀一致 120 / 旧式可判 41 / **真正不一致 47**
+- 不一致分布：`nt_file_ability::` 却写 `domain=act` **24**（最大类）、
+  无前缀 `repair` 4 / `neobot` 4、`mind_repair`→`repair` 3、`core_meta`→`meta` 3、
+  `agent_orchestrator`→`act` 2，其余零散
+- 为什么是问题：`fusion.rs::normalize_trait_node_id` 按 `nt_<domain>::<模块>::<能力>` 生成 id
+  ⇒ 同一条能力归一化后前缀会从 `nt_file_ability::` 变成 `nt_act::` ⇒ **同一节点两种 id**
+- 交付：门 `plugins/scripts/ops/nt_domain_prefix.py`（commit `8cd9e964c`）
+  - 只判「漂移有没有变多」，**不判哪边是对的**（那是产品裁决 ⇒ 新 TODO 条目
+    `domain-prefix-adjudication`）
+  - 基线 `plugins/scripts/domain-prefix-baseline.txt` **只许收缩**：首次建立登记存量 47 条，
+    之后 `--update-baseline` 只保留仍存在的条目，**新出现的漂移一律不登记**
+    （否则把新债洗成旧债）
+  - 自证：`--selftest` 绿；注入探针 `plugins/scripts/probes/nt_domain_prefix.sh`
+    （注入 1 个新漂移节点 ⇒ 判红并指名，对照 ⇒ 判绿），rc=0
+
+### §19.6 本批的 5 条教训（都是本窗自己踩的）
+
+1. **自研判据首版不可采信**：`nt_exempt_audit.py` 首版把
+   `doc-drift-baseline.txt` 当成「路径型基线」⇒ 报出 **222 条 STALE**，其中绝大多数是
+   **假阳性** —— 该文件是**死链账本**（门自己写着：死链记录形如 `|docs/xxx.md:12`），
+   **路径不存在才是预期**。⇒ 读到消费侧（`check-doc-drift.sh:59-62` 的注释）才发现判据反了。
+   ⇒ 修正：单列 `inverted` 语义，明确不判。修正后真 STALE = **3 条**（§19.1）。
+2. **全角标点会吃进变量名**（本仓 R36–R46 记过）：探针里 `"...（rc=$RC，期望 1）"` ⇒
+   bash 把 `RC，` 当成变量名 ⇒ `unbound variable`。⇒ 一律写 `${RC}`。
+3. **探针里的相对根少退一级**：探针放在 `plugins/scripts/probes/` ⇒ 仓库根要 `../../..`
+   而不是 `../..` ⇒ 错版会把 `plugins/` 当根 ⇒ 门找不到脚本 ⇒ 假红。
+4. **提交后必须自检「计数与实际条目一致」**：本窗按「`total_items: 98` → 99」替换，
+   但当时 HEAD 的 TODO 只有 **97** 条 ⇒ 替换没命中 ⇒ 提交出版本出现
+   `items=98 / total_items=97` 不一致（本窗靠提交后自检发现，已用 `0d305a6f2` 补正为 98）。
+   ⇒ 教训：替换类改动要按**实际值**算，不要按记忆里的值。
+5. **读共享工作树的文件会读到别人写到一半的瞬时态**：`nt_molt.py --check` 曾报
+   `found character '\`' that cannot start any token`（第 566 行），
+   复核发现那是**他窗正在写入**的条目标题；片刻后同一文件解析正常。
+   ⇒ 共享文件的报错**先复跑一次**再定性，别急着当缺陷修。
+
+### §19.7 本批提交与门状态
+
+| 提交 | 内容 |
+|---|---|
+| `8cd9e964c` | 两道门 + 两个注入探针 + 域前缀基线（47 条）+ 门登记表 2 行 + 3 条死条目删除（9 文件，+795/−3） |
+| `b2e69c7a9` | TODO：market 裁决写回 + 新增 `domain-prefix-adjudication`（+8/−1） |
+| `0d305a6f2` | TODO 补正：`total_items` 97→98 + `neobot-changes-panel-ui` 补可验证性方案（+2/−2） |
+
+- 两道门与两个探针：自证绿、探针 rc=0、真仓 `--strict` PASS
+- 门登记表已登记 2 行（`injectable`）
+- 元门 `check-gate-satisfiable.sh` **本窗未干跑**：工作树有他窗 374 个未提交改动，
+  该门自己会**写 tracked 文件再还原**（脏树上无法区分「他窗改动」与「探针假工件」），
+  且它提供 `--allow-dirty` 开关 —— 本窗**不用**（新增门干跑前先审有无写操作）
+- TODO：99 条在账（工作树），`nt_molt.py --check` 绿
+
+### §19.8 留给下一窗的三件事
+
+1. `market.rs` 那行 `DeclaredOnly` ⇒ `Executable`（§19.3 裁决已定，等该文件无在途改动）
+2. `domain-prefix-adjudication` 的 47 处逐类裁决（§19.5）
+3. `crates/neobot-changes-surface` 拆面（§19.4），先定 crate 边界再动桌面端构建链
