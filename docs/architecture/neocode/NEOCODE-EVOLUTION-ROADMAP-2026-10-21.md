@@ -5,6 +5,9 @@
 > 基线：`NEOCODE-MATURITY-REFRESH-2026-10-20.md`（能力面）＋ `NEOCODE-PERMISSION-COVERAGE-2026-10-21.md`
 > （权限面）＋ `NEOCODE-TTY-MATRIX.md`（真机面）＋ `docs/sessions/2026-10/handoff-2026-10-21-defect-digest-and-route.md`。
 > ⛔ 本路线**只排期与定判据**，不替下一窗落码（架构未决策项必须先裁决，见 §2.1）。
+> ✅ **2026-10-21 晚：技术裁决已出** ⇒ `docs/architecture/neocode/NEOCODE-ADJUDICATION-2026-10-21.md`
+> （F1–F5 架构形态 · B1–B8 接线 · A1–A4 门体系 ＋ 四支柱长期路线 ＋ 复审触发器总表）。
+> ⇒ 本路线中「**待裁决**」的字样**以裁决书为准**（其中两条被推翻，见裁决书附录）。
 
 ---
 
@@ -50,10 +53,10 @@
 | ID | 任务 | 落点 | 判据 | 状态 |
 |---|---|---|---|---|
 | B-1 | **D7 描述过滤** | `nt_neocode_agent.rs::visible_tool_schemas` ＋ `nt_agent_exec.rs::visible_request_tools()` | deny ⇒ 名与描述都不进请求；`Ask` 仍暴露 | **已关**（`b7445673e`） |
-| B-2 | **E5b 子会话 spawn 权限门** | `nt_agent_subagents.rs::dispatch_subagents` → `subagent.rs::run_parallel_with_context`（链上 **0 次**权限 consult） | Plan 档派 `Coder` ⇒ 被拒 ＋ 拒绝原因可见；Standard 档放行 | **待裁决**（见 §2.1 C-3） |
+| B-2 | **E5b 子会话 spawn 权限门** | `nt_agent_subagents.rs::dispatch_subagents` → `subagent.rs::run_parallel_with_context`（链上 **0 次**权限 consult） | Plan 档派 `Coder` ⇒ 被拒 ＋ 拒绝原因可见；Standard 档放行 | **已裁决**（裁决书 B2）⇒ ⛔ **不单独落门**：派发链本身 **0 生产调用方** ⇒ 门须与「接真实消费者」**同批**（否则＝给零消费面加功能） |
 | B-3 | **两套 deny 源合并**（运行时 `PermissionSystem` ＋ config `rules` 的 deny）⇒ 现在的暴露面只按运行时表过滤 ⇒ **config deny 的工具其描述仍可能进模型** | `nt_agent_exec.rs::visible_request_tools` ＋ `nt_neocode_permission::evaluate_file` | config deny 的工具**不出现**在请求 tools 里（正反两例） | 待做 |
 | B-4 | **slash 命令表单一事实源** | `nt_neocode_rules::UI_COMMANDS` | TUI 与分类器共用一份；不变量测试 | **已关**（`c68118397`） |
-| B-5 | **CC-H7 bundled `/doctor` 四区**（只读预检） | 需先定「4 区」清单（⛔ 勿猜） | 裁决 → 落码 → 4 区各有判据 | **待规格**（§2.2） |
+| B-5 | **CC-H7 bundled `/doctor` 四区**（只读预检） | 四区**已落纸在代码里**（N3 四维：安装健康／技能成本／配置审计／权限预批，`nt_neocode.rs:2338`）⇒ 剩**加固**三件：工具清单单一事实源（ACP 静态 6 vs 生产 7 臂不一致）· 命名撞车裁决（另有 `entry/nt_doctor.rs` 等）· 9 项有副作用探针显式排除 | **已闭**（裁决书 B4） |
 | B-6 | **N4/CC-H8 `/verify` ＋ `/run` 食谱闭环** | 落点待设计 | 同上 | **待规格** |
 | B-7 | **B11 残留 keymap 改键接线余项** | 设计文档余项表 | 逐项落码 ＋ 键位回归钉 | 待做（余项表待读） |
 
@@ -101,7 +104,7 @@
 
 ## 2. 需要裁决的项（**落码前必须先出裁决文档**）
 
-### 2.1 C-3（= 线 B-2 的前置）：子会话 spawn 受不受 preset 约束？
+### 2.1 C-3（= 线 B-2 的前置）：子会话 spawn 受不受 preset 约束？ ✅ **已裁决**（裁决书 B2）
 
 **缺口形状**：`dispatch_subagents` → `SubagentDispatch::run_parallel_with_context` 链上 **0 次**权限 consult
 ⇒ Plan 档下仍可派 `SubagentKind::Coder`（会写代码）⇒ 与 `gate_write`/`gate_exec` 的「Plan 只许读」**不一致**。
@@ -113,13 +116,15 @@
 
 **落码后的判据**：Plan 档派 Coder ⇒ 被拒 ＋ **拒绝原因可见**（不许静默丢弃）；Standard 档 ⇒ 放行。
 
-### 2.2 B-5（`/doctor` 四区）：**规格缺失，勿猜**
+### 2.2 B-5（`/doctor` 四区）：**规格缺失，勿猜** ✅ **已裁决**（裁决书 B4：四区已落纸在代码里 ⇒ CC-H7 已闭）
 
 现状：审计把 doctor 记为竞品能力（「doctor 只读预检」＋「doctor OSC11」查询），但**「四区」具体是哪四区没有落纸**。
 ⇒ 需先出「四区 = 哪四个诊断面」的裁决（建议从 neocode 已有的四个诊断面取：环境/终端能力 · 模型/网关连通 · 权限/预设 · hooks/插件）
 ⇒ **本路线不代定**（自造规格＝造假接线）。
 
 ### 2.3 E-2（Z-props ×3）：指令上限 / SSRF / scheduling —— **未拍板** ⇒ 需用户或产品裁决。
+> ⚠️ 2026-10-21 晚：其中「指令上限」已由裁决书 **B5** 给出技术口径（`steps`＝兜底默认 ＋ L5 动态 cap 取 min）
+> ⇒ 剩「SSRF」与「scheduling」两项仍待方向决策。
 
 ---
 
@@ -136,10 +141,11 @@
 - B-3：config deny 的工具**不出现**在请求 tools 里（正反两例单测）＋ 暴露面与执行期门控**恒一致**（同源判定）；
 - B-7：余项逐条落码 ＋ 键位回归钉。
 
-### 波次 2（**需裁决** ⇒ 先出裁决文档，再落码）
+### 波次 2（**需裁决** ⇒ 先出裁决文档，再落码） ✅ 裁决已出（`NEOCODE-ADJUDICATION-2026-10-21.md`）
 **内容**：F-1/F-2/F-3/F-4 ＋ C-3（子会话权限门）＋ B-5（`/doctor` 四区）＋ B-6（`/verify`/`/run`）
-**DoD**：每条都有裁决条目（`ADJUDICATION-2026-10-20.md` 同款格式：决策 ＋ 依据 ＋ 复审触发器）⇒ **裁决先行**；
-裁决落地后才有波次 3 的落码。
+**DoD**：每条都有裁决条目（决策 ＋ 依据 ＋ 复审触发器）⇒ **裁决先行**；裁决落地后才有波次 3 的落码。
+⇒ **2026-10-21 晚状态**：F1–F5 / B1–B8 / A1–A4 **已裁**（17 条）⇒ 波次 2 的「出裁决」这一步**已完成**；
+剩余「落码」部分按裁决书的波次表执行（F4 的 parity 矩阵门 ＋ B6 的 `/verify`/`/run` 食谱 ＋ 门入 CI 那一组）。
 
 ### 波次 3（环境 ⇒ **专用窗口**，机器独占）
 **内容**：D-1（Kitty 像素）＋ D-2（手感）＋ D-3（T1-3 清输入臂）＋ D-4（NSOpenPanel）＋ C-4/C-5

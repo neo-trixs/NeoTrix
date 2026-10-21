@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 52
+  total_items: 56
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · crystal-cross-cocoon-id-collision 跨茧 id 冲突 69 处 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -757,3 +757,55 @@ items:
   evidence: REFRESH §3.1 F 组：Z-props 三项 PROPOSED、未拍板 ⇒ 属**需用户/产品裁决**（工程侧无法自行决定）⇒
     与建议 8 的 D5（vendor_invoice，审计原判 P1）同类：**登记等裁决，不自行开做**。
     复审触发条件：用户/产品给出取向，或出现真用户需求。
+
+- id: ci-clippy-leg-not-gating
+  title: CI 的 clippy 腿不带 -D warnings ⇒ warning 不判红（门形同虚设），且 nt-neocode-rules 根本没进腿
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测 CI：.github/workflows/lint.yml:40-41 与 ci.yml:859 只跑
+    `cargo clippy --no-deps -p <crate> --lib`，**没有 -D warnings** ⇒ clippy 的 warning **不使 job 失败**
+    ⇒ 2026-10-20 的「126 条 clippy 清账」只是**本地纪律**，不是 CI 门；且 `nt-neocode-rules`
+    **不在任何 clippy 腿里**（该 crate 从未被 CI lint 过 ⇒ 才有 20 条存量欠账）。
+    裁决（docs/architecture/neocode/NEOCODE-ADJUDICATION-2026-10-21.md §3 A1）：
+    ①逐 crate 棘轮（新门 nt_clippy_ratchet.py ＋ .neotrix/clippy-baseline/<crate>.txt，只拦新增）
+    ②存量逐 crate 清零 ⇒ 清零后该 crate 切 -D warnings 硬门 ③**新 crate 从第一天起进腿**（写进守则）。
+    验收：CI 腿里出现 nt-neocode-rules ＋ 该 crate 的 clippy rc=0 ＋ 棘轮门能判红（变异探针）。
+
+- id: neocode-readout-ratchet
+  title: neocode 成熟度读数（文件/行/测试数）手工维护 ⇒ 已漂移；改为门重算比对
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测漂移（rg --files ＋ 逐文件计数）：nt-neocode-rules 489→**494** 测试、
+    nt_io_neocodex 69→**73**、总行数 33,150→**33,554** ⇒ 而
+    docs/architecture/neocode/NEOCODE-MATURITY-REFRESH-2026-10-20.md §1.1 仍写旧数 ⇒
+    手工维护的读数**必然漂移**，而读数是能力面决策依据。裁决 A2：新增 nt-neocode-readout.py
+    门（重算 ＋ 与基线比对）。验收：门绿 ＋ 读数与代码一致 ＋ 变异探针能判红。
+
+- id: neocode-tool-list-single-source
+  title: neocode 工具清单无真源 —— ACP 静态 6 项与生产 execute_tool 7 臂不一致（plan 不可执行、mcp_* 是 stub）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：ACP 的 tools/list 返回静态 6 项（read/search/shell/edit/write/plan），
+    而生产 `execute_tool`（nt_agent_exec.rs:1013）是 7 臂（read/search/write/edit/shell/mcp_call/mcp_list）
+    ⇒ `rg -n '"plan"' nt_agent_exec.rs` ⇒ **0 命中**（plan 可列出**不可执行**）；
+    `mcp_call`/`mcp_list` 可执行但返回「MCP registry not available」（:1192-1197，**stub**）且不在 ACP 表内。
+    裁决 B4-①：以 execute_tool 的臂表为**单一真源**，ACP 改为派生。
+    验收：ACP tools/list 与生产臂表**逐项一致**（门或单测钉住）。
+
+- id: neocode-hooks-wired-ratchet
+  title: neocode hooks 留表 27/33 加棘轮 —— 留表数不得增长（接线须有真实触发源）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：事件表 33 值在 crates/nt-neocode-rules/src/nt_neocode_hooks.rs:45；
+    已接线 6 个可由 nt_neocode_hook_run.rs:130 `wired_events()` 读出 ⇒ 留表数 = 33 − 已接线数（数据源现成）；
+    nt_neocode_config.rs:295 `hook_config_notes(cfg)` 已是现成的「留表无触发点」注记生成器。
+    裁决 B7：保持留表（不假接）＋ 加棘轮（门判「留表数不得增长」）＋ 接线判据＝每族须有真实触发源。
+    验收：门绿 ＋ 留表数 ≤ 27 ＋ 变异探针（加一个留表事件 ⇒ 门红）。
