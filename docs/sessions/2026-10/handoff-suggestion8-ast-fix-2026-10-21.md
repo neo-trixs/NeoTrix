@@ -227,3 +227,63 @@ CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true cargo test -p neotrix --lib
 - **全量 lib 绿证据**（见 §8.7，环境所阻，命令已备好）
 - nt_shield 40 条删除待合入（§8.1）
 - ts 批次符号级复核待重跑深读（§8.4）
+
+## 9. 第二轮：七条核心建议的**执行结果**（同一会话续做）
+
+### 9.0 逐条结果
+
+| # | 建议 | 执行 | 产出 / 证据 |
+|---|---|---|---|
+| 1 | 先修裁判：否定断言须带对照探针 | ✅ | `rg_reliable.py`（对照探针 + `git grep` 异源 + `-w` 词边界）+ AGENTS.md R-GRAN 升级；**顺带修掉审计工具三处判据缺陷**（见 §9.2） |
+| 2 | 共享工作树纪律制度化 | ✅（部分由他窗先做） | 他窗已加「安全提交三步」；我补「**逐文件判纯注释**」+「`pub _Foo` 是公开 API」两条（AGENTS.md） |
+| 3 | 全量测试要能稳定跑 | ✅ | CI **本就承担全量**（ci.yml test job 跑 `cargo test --lib -p neotrix`）⇒ 本机新增 `nt_test_lib.sh`（`--quick/--shards N/--full`；`--shards` **只链接一次** ⇒ 避开链接期 SIGKILL） |
+| 4 | 两套 multi-agent coordinator 二选一 | ✅（改为**同名消歧**） | 逐条开码后**推翻我原先的「重复实现」判断**（见 §9.1②）⇒ 改为登记 TODO `multi-agent-coordinator-name-collision` + 代码内消歧注释 |
+| 5 | 零消费者只做那 11 条 | ✅ | 逐条开码后**可删 0 条**：11 条全是 `pub`（4 条 traits.rs / `_search_raw` / `_OfacSdnEntry` / EDGAR 两条，后者**已有 TODO 处置**）⇒ 3 条 wiring-candidate 已落标注（含同族证据：异步孪生已被消费、阻塞孪生零消费者） |
+| 6 | 建议 8 第二层按数据决策 | ✅ | 结论：**不做**。依据：污点门四处降噪 **41 → 3**，3 条逐条可解释（信号率 3/3）⇒ 0 条需要跨函数 ⇒ 边际收益近零。文档 `SUGGESTION8-SECOND-LAYER-DECISION-2026-10-21.md` + 启动条件写进 TODO |
+| 7 | 深吸收引文当场落仓 | ✅ | 新门 `nt_absorption_evidence_gate.py`（证据段 + ≥3 条可核条目 + 落点文件存在）+ 194 份存量豁免基线 + CI 两腿 + AGENTS.md「吸收引文纪律」 |
+
+### 9.1 两处**我自己的错判**（书面订正，原记录保留）
+
+① **「下划线 = 私有」⇒ 误列 40 个 `pub` 公开 API 为删除候选**（`546f7dcdf` 订正）：
+   Rust 的 `pub _Foo` **仍是公开 API**（下划线只是命名约定）；那 40 条所在模块又全是 `pub mod`
+   ⇒ 删除即**破坏性变更**。已：还原 40 条删除（保留 99 条标注）、撤回基线 40 行、
+   修 R5 判据（须**非 pub**）、selftest 加第 ⑥ 态（pub 下划线项不得判 delete-candidate）。
+   ⇒ 台账 1287 条、**delete-candidate 归零**、CI 棘轮 1252 → **1287**。
+   教训：**判据类工具的「风格规则」必须带可见性语义**，否则会系统性产出「可删清单」。
+
+② **「两套 coordinator 重复实现、活的是 neotrix-core」⇒ 有误**（`68483bece` 订正）：
+   实测活的是**本 crate 那套**（`nt_crystal_serve.rs:45` import、`:2021` new(2)；
+   `:2018` 注释明说「coordinator 只读规划（create_plan，不 execute_plan）」
+   ⇒ 计划**执行**面未接线是**有意设计**）；neotrix-core 那套是**另一个同名类型**（分派面），
+   上层 mod.rs 只是 24 行 facade。⇒ 真实问题＝**同名不同义**（消歧负担），非重复实现。
+   已改口径 + 登记 TODO `multi-agent-coordinator-name-collision`。
+
+### 9.2 工具判据缺陷汇总（本轮撞出并修掉的 4 处）
+
+| 工具 | 缺陷 | 后果 | 修法 |
+|---|---|---|---|
+| `nt_zero_consumer_audit.py` | `_module_liveness` 相对 vs 绝对路径 | 同目录兄弟引用被误算成仓外消费者 ⇒ R2/R6 全错 | 两边统一到相对仓根 |
+| 同上 | 引用面只扫 `neotrix-core/src` | 漏 `tests/examples/benches/crates` 的消费者 ⇒ **83 条误判** | 引用面改扫全仓（跳过 target/隐藏目录） |
+| 同上 | R5「下划线 = 私有」 | **40 个 pub 公开 API** 被列为删除候选 | 判据加**可见性**；`pub _Foo` 改判 pending-review |
+| `rg`（本机工具） | 重 I/O 下**静默返回 0** | 否定断言不可信 ⇒ **两次翻案** | `rg_reliable.py`：对照探针 + 异源兜底 + 词边界 |
+
+### 9.3 仍未交付（不写成通过）
+
+- **全量 lib 绿证据**：三次尝试全被环境挡（链接 SIGKILL ×1、会话重启 ×2）⇒ 仍未取得；
+  续编条件与命令见 §8.7（编译产物已留 1.7G，`--shards` 路径已就绪）。
+- **ts 批次符号级复核**：须重跑 6 源深读（引文底稿不可复原）⇒ 建议 7 的门正是为防再次发生。
+- **multi-agent coordinator 消歧**：跨层改名，另开窗口。
+- **结构化匹配规则扩展**：按建议 6 结论暂缓（先做完现有 3 条规则的人工处置）。
+
+### 9.4 门禁终态（实测）
+
+锁审计 0 可疑 · molt 98 条 0 违规 · 跨层 PASS 0 · 技能契约 71/71 ·
+零消费者棘轮 **1287** rc=0 · 六个探针 selftest 全 rc=0（taint / structured / zero-consumer /
+nt_locate / absorption-evidence / nt_locate AST 守卫）· `multi-agent` crate 39/39 ·
+`phase_template` 19/19 · `code_context` 4/4。
+
+### 9.5 本轮提交
+
+`546f7dcdf` 判据订正（还原 40 pub + 棘轮 1287）· `68483bece` coordinator 口径订正 ·
+`85d5ee80b` TODO 消歧条目 · `5c117976c` 吸收引文门 + 三条纪律 ·
+`0f47e6c62` 污点降噪 41→3 + 第二层决策文档 · `553550457` 本机测试三档脚本。
