@@ -496,3 +496,25 @@ CARGO_TARGET_DIR** 自行复验后提交（1340 passed）⇒ 它的产物是被�
 **环境性 flaky（不是缺陷，但要知道）**：`nt_acp::tests::prompt_worker_turn_against_stub_http`
 在满负载并行跑时偶发失败（本地 stub HTTP 服务器 `os error 22`），单独跑必绿
 ⇒ 判为环境性；已在此登记，避免下一个人当代码缺陷去追。
+
+### 10.16 收尾自查：按 2026-10-21 新立的两条规复核
+
+**① 吸收引文纪律**（深吸收当场把逐条引文写进**仓内**文档 + 新门 `nt_absorption_evidence_gate.py`）
+- `python3 plugins/scripts/ops/nt_absorption_evidence_gate.py` ⇒ 198 份吸收文档：
+  **合规 4 ｜ 存量豁免 194 ｜ 新增违规 0**（rc=0）⇒ 本窗那四份
+  （shuttle / OpenIntelligentUI / replica-skill / sumus）**正是已合规的那 4 份**
+  （各含「许可 raw 核」表 ＋ 逐条 file:line/URL ＋ 我方落点）。
+
+**② R-GRAN 升级**（否定断言须带**对照探针**；本机 rg 在重 I/O 竞争下会**静默返 0**）
+本窗用裸 rg 下过的否定断言，全部用 `plugins/scripts/ops/rg_reliable.py` 重做：
+
+| 断言 | 结果 |
+|---|---|
+| 全仓仍引用已退役的 `should_jailbreak_joke` | 命中 0，**可信 True** |
+| `nt_tool_exec.rs` 注释里残留装饰符号 | 命中 0，**可信 True** |
+| 我的两笔提交的新增行里混入他窗 WIP（`2d74a4850` / `575e645d1`） | 命中 0，**可信 True**（第一轮探针不健康 ⇒ 判「不可信」⇒ 补对照词后重跑才下结论） |
+| `nt_agent.rs` 注释里的装饰符号 7 处 | 命中 7 ⇒ **存量**（门基线已登记 9 处），非本窗引入 ⇒ 不动 |
+
+⇒ 教训照抄新规：**「只跑一次 rg 的 0 命中」不可信**。本窗至少一次「探针不健康」
+（对照词 `pub fn` 在小 diff 里不存在）⇒ 工具直接判「不可信」而不是「0 命中」——
+这个设计救了我一次：否则会把「未验证」写成「已验证没有」。
