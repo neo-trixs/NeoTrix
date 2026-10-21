@@ -225,10 +225,77 @@ def gates_for(path: str) -> tuple[list[str], str | None]:
             else:
                 out.append(f"cargo test -p {template.replace('{pkg}', pkg)} --lib")
         elif gate == "SELF":
-            out.append(path if path.startswith("scripts/") else "")
+            out.extend(self_gates_for(path))
         else:
             out.append(gate.replace("{pkg}", pkg))
     return [g for g in out if g], rule
+
+
+def _shell_candidates(stem: str) -> list[str]:
+    """判据体文件名 → 可能对应的薄壳名（逐个试存在性，不猜）。
+
+    `nt_clippy_baseline.py` ⇒ `check-clippy-baseline.sh`；
+    `nt_test_registration_check.py` ⇒ 先试 `check-test-registration-check.sh`，
+    再试去掉尾部 `_check` 的 `check-test-registration.sh`。
+    ⇒ 注意**要剥掉 `nt_` 前缀**（判据体的命名约定带它，薄壳不带）。
+    """
+    out: list[str] = []
+    bases: list[str] = []
+    for base in (stem, stem.removesuffix("_check")):
+        if base and base not in bases:
+            bases.append(base)
+    for base in bases:
+        name = base[3:] if base.startswith("nt_") else base
+        kebab = name.replace("_", "-")
+        cand = kebab + ".sh" if kebab.startswith("check-") else "check-" + kebab + ".sh"
+        if cand not in out:
+            out.append(cand)
+    return out
+
+
+def _is_runnable_gate(path: str) -> bool:
+    """该路径是否**本身就是**某条规则里可直呼的门（判据体也有这种形态）。"""
+    for _name, _pat, spec in GATE_RULES:
+        for g in spec:
+            if g == path:
+                return True
+    return False
+
+
+def self_gates_for(path: str) -> list[str]:
+    """改了门 ⇒ 要重验**哪些**门（`SELF` 分支的真身）。
+
+    2026-10-21 实测修掉的缺陷：原实现是
+    `out.append(path if path.startswith("scripts/") else "")`
+    ⇒ 而规则里的路径都是仓库根相对（`plugins/scripts/...`）⇒ **恒为空串**
+    ⇒ 「改了门就要重验它自己」这条承诺**结构上不可能发生**（所有门都中招：
+    改判据体 `ops/nt_clippy_baseline.py` 与改薄壳 `check-clippy-baseline.sh`
+    得到的复验集里都**没有**那道门自己 ⇒ 实测确认）。
+
+    现在的口径：
+    - 改的是薄壳（`plugins/scripts/check-*.sh`）⇒ 它自己。
+    - 改的是判据体（`plugins/scripts/ops/nt_*.py`）⇒ 它的薄壳（若存在；
+      名字映射逐个试存在性，不猜）＋ 它自己（仅当它在某条规则里被**直呼**
+      ⇒ 那才是可跑的复验对象）。
+    - 改的是 `plugins/scripts/` 下的**非门**文件 ⇒ 不硬塞（只出规则里的固定门）。
+    """
+    out: list[str] = []
+    p = path.replace("\\", "/")
+    if p.startswith("scripts/"):
+        p = "plugins/" + p
+    if not p.startswith("plugins/scripts/"):
+        return out
+    rel = p[len("plugins/scripts/"):]
+    if rel.startswith("ops/") and rel.endswith(".py"):
+        if _is_runnable_gate(p):
+            out.append(p)
+        for cand in _shell_candidates(Path(rel).stem):
+            cand_path = "plugins/scripts/" + cand
+            if (REPO_ROOT / cand_path).exists():
+                out.append(cand_path)
+    elif rel.startswith("check-") and rel.endswith(".sh"):
+        out.append(p)
+    return out
 
 
 def workflow_gates() -> set[str]:
@@ -317,7 +384,23 @@ def selftest():
     r = _sp.run([_sys.executable, __file__, "--help"],
                 capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
-    print("selftest ok: L1 smoke (--help 出口)")
+    # L2（2026-10-21 修 SELF 恒空之后补）：改了门 ⇒ 该门自己必须出现在复验集里。
+    # 这条在修之前**恒不成立**（SELF 分支恒返空串 ⇒ 任何门都不进复验集），
+    # 故它是本项修复的活判据，不是装饰断言。
+    g, _rule = gates_for("plugins/scripts/ops/nt_isolated_verify.py")
+    assert "plugins/scripts/check-isolated-verify.sh" in g, (
+        "改了判据体 ⇒ 对应薄壳必须进复验集，实际：%s" % g)
+    g2, _r2 = gates_for("plugins/scripts/check-isolated-verify.sh")
+    assert "plugins/scripts/check-isolated-verify.sh" in g2, (
+        "改了薄壳 ⇒ 它自己必须进复验集，实际：%s" % g2)
+    g3, _r3 = gates_for("plugins/scripts/ops/nt_clippy_baseline.py")
+    assert "plugins/scripts/check-clippy-baseline.sh" in g3, (
+        "改了棘轮门判据体 ⇒ 对应薄壳必须进复验集，实际：%s" % g3)
+    # 非门文件不得被硬塞进复验集（不许把「什么都复验」当修法）。
+    g4, _r4 = gates_for("plugins/scripts/ops/nt_find.py")
+    assert "plugins/scripts/ops/nt_find.py" not in g4, (
+        "非门文件不该被硬塞，实际：%s" % g4)
+    print("selftest ok: L1 smoke ＋ L2 SELF 解析（改了门必进复验集）")
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(
         description="变更路径 → 需重跑的门（最小集合）"
