@@ -2520,6 +2520,30 @@ fn json_string(s: &str) -> String {
     out
 }
 
+/// 切片视角的缺口排序：**指名这个切片的目标类型**的缺口排前面。
+///
+/// 为什么：合成器会报一批**与目标无关**的缺口（`bind` 的二元组、`guard` 的
+/// `Evidence`……，来自 `probe_laws`）⇒ 混在前面会盖住「这个切片缺什么」的真话。
+fn slice_gap_order<'a>(gaps: &'a [Gap], goal: &SliceGoal) -> Vec<&'a Gap> {
+    let mut specific: Vec<&Gap> = Vec::new();
+    let mut rest: Vec<&Gap> = Vec::new();
+    for g in gaps {
+        let names_goal = match g {
+            Gap::MissingProducer { ty, .. } | Gap::MissingInput { ty, .. } => {
+                goal.concrete_names.contains(ty)
+            }
+            _ => false,
+        };
+        if names_goal {
+            specific.push(g);
+        } else {
+            rest.push(g);
+        }
+    }
+    specific.extend(rest);
+    specific
+}
+
 /// **合成成功（切片视角）**：项 + 机器生成的 `implements` + 清单片段。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SliceSolution {
@@ -2593,7 +2617,9 @@ impl std::fmt::Display for SliceHole {
             writeln!(f, "  这个切片缺什么: （无归类缺口）")?;
         } else {
             writeln!(f, "  这个切片缺什么:")?;
-            for g in &self.report.gaps {
+            // **切片自己的缺口排前面**：`probe_laws` 报的缺口（`bind`/`guard`/`Evidence`）
+            // 与目标无关 ⇒ 混在前面会盖住「这个切片缺什么」的真话。
+            for g in slice_gap_order(&self.report.gaps, &self.goal) {
                 writeln!(f, "    · {}", slice_gap_phrase(g))?;
             }
         }
@@ -3871,10 +3897,6 @@ mod tests {
         let SliceOutcome::Hole(hole) = outcome else {
             panic!("仓里没有任何 primitive 能产出 `PhantomVerdict` ⇒ 必须报 Hole，不许通过");
         };
-        eprintln!("=== SCRATCH HOLE REPORT ===\n{hole}");
-        let sq2 = synth_square("t_w2", "perception.live.v1", vec![slice_spec("live_slice", "Any", "Any", true)]);
-        let o2 = synthesize_slice(&basis, &ledger, &sq2, "t_w2", "live_slice", &SynthOptions::default()).expect("x");
-        if let SliceOutcome::Found(f) = o2 { eprintln!("=== SCRATCH FOUND REPORT ===\n{f}"); }
         assert!(
             hole.report.gaps.iter().any(|g| matches!(g, Gap::MissingProducer { ty, .. } if ty == "PhantomVerdict")),
             "缺口必须点名 `PhantomVerdict`：{:?}",

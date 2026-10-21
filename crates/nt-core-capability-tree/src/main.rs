@@ -134,10 +134,21 @@ fn run_synthesize(argv: Vec<String>) -> i32 {
         ..SynthOptions::default()
     };
     // 两条路径：**显式目标**（`--goal`）与**切片契约**（`--cell/--slice`）。
-    let has_cell = cli.cell.is_some() || cli.slice.is_some();
+    // `--slice` 也接受**合并写法** `<格 id>/<切片 id>`（与子代理给的接口一致 ⇒ 两种都能用）。
+    let mut cell_arg = cli.cell.clone();
+    let mut slice_arg = cli.slice.clone();
+    if cell_arg.is_none() {
+        if let Some(spec) = slice_arg.as_deref() {
+            if let Some((cell_id, slice_id)) = spec.split_once('/') {
+                cell_arg = Some(cell_id.to_owned());
+                slice_arg = Some(slice_id.to_owned());
+            }
+        }
+    }
+    let has_cell = cell_arg.is_some() || slice_arg.is_some();
     if has_cell {
-        let (Some(cell_id), Some(slice_id)) = (cli.cell.as_deref(), cli.slice.as_deref()) else {
-            eprintln!("synthesize: 参数错误: `--cell` 与 `--slice` 必须同时给");
+        let (Some(cell_id), Some(slice_id)) = (cell_arg.as_deref(), slice_arg.as_deref()) else {
+            eprintln!("synthesize: 参数错误: `--cell` 与 `--slice` 必须同时给（或 `--slice <格id>/<切片id>`）");
             return 2;
         };
         let ledger = match CostLedger::load() {

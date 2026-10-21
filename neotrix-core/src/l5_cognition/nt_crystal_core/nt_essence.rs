@@ -122,7 +122,10 @@ impl NtEssence {
     ) -> Self {
         let title = title.into();
         let mechanism = mechanism.into();
-        let id = format!("E-{}", &content_fingerprint(&format!("{title}\u{1}{mechanism}"))[..10]);
+        let id = format!(
+            "E-{}",
+            &content_fingerprint(&format!("{title}\u{1}{mechanism}"))[..10]
+        );
         Self {
             id,
             title,
@@ -142,7 +145,10 @@ impl NtEssence {
     pub fn body(&self) -> String {
         let mut lines = vec![
             format!("【机制】{}", self.mechanism),
-            format!("【出处】{} {}", self.evidence.source_id, self.evidence.source_ts),
+            format!(
+                "【出处】{} {}",
+                self.evidence.source_id, self.evidence.source_ts
+            ),
         ];
         if !self.evidence.quote.is_empty() {
             lines.push(format!("【原文】{}", self.evidence.quote));
@@ -151,7 +157,10 @@ impl NtEssence {
             "【情感】valence={:+.2} arousal={:.2}",
             self.affect.valence, self.affect.arousal
         ));
-        lines.push(format!("【意义 S={:.2} / 细节 D={:.2}】", self.significance, self.detail));
+        lines.push(format!(
+            "【意义 S={:.2} / 细节 D={:.2}】",
+            self.significance, self.detail
+        ));
         if !self.tags.is_empty() {
             lines.push(format!("【标签】{}", self.tags.join(" · ")));
         }
@@ -267,7 +276,11 @@ mod tests {
         let mut e = sample();
         e.mechanism = "很长很长的机制".repeat(120);
         let err = e.validate().expect_err("超长机制必须被拒");
-        assert!(err.contains("原始素材"), "错误信息应指出是原始素材：{}", err);
+        assert!(
+            err.contains("原始素材"),
+            "错误信息应指出是原始素材：{}",
+            err
+        );
     }
 
     #[test]
@@ -276,7 +289,11 @@ mod tests {
         let mut e = sample();
         e.mechanism = "原始转写。".to_string() + &"很长".repeat(2000);
         let err = e.validate().expect_err("原始长文本必须被拒");
-        assert!(err.contains("原始素材"), "错误信息应指出是原始素材：{}", err);
+        assert!(
+            err.contains("原始素材"),
+            "错误信息应指出是原始素材：{}",
+            err
+        );
     }
 
     #[test]
@@ -306,10 +323,33 @@ mod tests {
         let b = sample();
         assert_eq!(a.id, b.id, "id 必须由内容派生（⇒ 幂等）");
         assert!(a.id.starts_with("E-"), "id 应带精华前缀，实际={}", a.id);
-        // 内容不同 ⇒ id 不同
+        // **构造时**内容不同 ⇒ id 不同。
+        //
+        // ⛔ 推导（2026-10-21 P1 诊断）：id 是 `NtEssence::new` 里
+        //    `content_fingerprint(format!("{title}\u{1}{mechanism}"))[..10]`
+        //    **一次性派生**的 ⇒ 事后改 `mechanism` **不会**改已派生的 id
+        //    （原断言正是这么写的 ⇒ 它与实现的真实语义矛盾 ⇒ 判红）。
+        //    ⇒ 正确的比较方式是「用**不同的内容构造**另一个 essence」。
         let mut c = sample();
         c.mechanism = "另一个机制".to_string();
-        assert_ne!(a.id, c.id, "内容不同 ⇒ id 不同");
+        // 事后改字段 ⇒ id 不变（这是实现的真实语义：id 在构造时定）。
+        assert_eq!(a.id, c.id, "id 在构造时由内容派生 ⇒ 事后改字段不改 id");
+        // 构造时内容不同 ⇒ id 必须不同。
+        let different = NtEssence::new(
+            "另一个标题",
+            "另一个机制",
+            NtEssenceEvidence {
+                quote: "意义强度和细节完整度必须分开".to_string(),
+                source_id: "video:7683930568145161506".to_string(),
+                source_ts: "00:01:37".to_string(),
+                source_kind: "video".to_string(),
+            },
+            NtAffect::new(-0.2, 0.4),
+        );
+        assert_ne!(
+            a.id, different.id,
+            "构造时内容不同 ⇒ id 不同（内容派生 ⇒ 幂等且区分）"
+        );
     }
 
     #[test]
