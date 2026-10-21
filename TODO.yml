@@ -1056,11 +1056,22 @@ items:
     修法：为剩下的补真实执行器，或把声明改成与事实一致的语义。验收：note 行的「可执行」计数上升，
     且每条补出来的执行器有非桩证据测试（沿用 tree_dispatch 的「执行成功后才打点」纪律）。
     成本：大（域层工作量）。ADR-TRADE-DOMAIN-AS-PLUGIN-2026-10-21 §6。
-    **2026-10-21 进展**：`trade_product_spec` 已补上**真执行器**（memory 层的知识包工厂 + 派发器 +
-    自己登记自己；层律禁止 L1 引 L4 ⇒ 不能在贸易层登记）⇒ 真实调用返回真知识包；
-    运行期清单的可执行数 **2 → 5**（8 条里 5 条可执行）。⚠️ **编译期清单仍落后**
-    （`market.rs` 是他窗 WIP ⇒ 本轮只改运行期 JSON）⇒ 两侧数字由门同时报出
-    （`check-trade-plugin-wiring.sh` 的两条 note）⇒ 缺口不再被藏。'
+    **2026-10-21 进展（两条已补上真执行器）**：
+    ① `trade_product_spec`（memory 层的知识包工厂 + 派发器 + **自己登记自己**；层律禁止 L1 引 L4
+    ⇒ 不能在贸易层登记）⇒ 真实调用返回真知识包；
+    ② `trade_production_logistics`（10 个 op 跑真引擎；**4 个故意不接**并写明理由：
+    引擎里是给外部订舱/海关/提单系统的空占位，接上等于把「什么都没干」报成成功；
+    另把引擎两处**静默兜底**（非法 AQL 档退回 GII、档外值退回 2 件抽样）改成派发层先拒绝）。
+    ⇒ 运行期清单的可执行数 **2 → 6**（8 条里 6 条）⇒ **只剩 2 条**：
+    `trade_finance_compliance`（仅声明）与 `foreign_trade_full_cycle`（脚手架：入口在、业务阶段未实现）。
+    ⚠️ **编译期清单仍落后**（`market.rs` 是他窗 WIP ⇒ 本轮只改运行期 JSON）⇒ 两侧数字由门同时报出
+    （`check-trade-plugin-wiring.sh` 的两条 note）⇒ 缺口不再被藏。
+    ⚠️ **登记位置有讲究**：`check-executor-registry.sh` 拿**编译期清单**与 `tree_dispatch.rs` 的
+    注册表对账 ⇒ 清单还写 `DeclaredOnly` 期间把 id 注册进贸易层，门会判「声称没有却已注册」⇒
+    所以这两个能力**各层自注册**（入口与 serve 三处调用）⇒ 门绿（`PASS 7 条全部对账一致`）✓。
+    ⇒ 待办：等 `market.rs` 脱手后，把编译期清单的两行改成 `Executable`（并补 `input_schema_json`）
+    ⇒ 配方：改 `TRADE_MANIFEST` 里那两条 + 同步 `config/market-manifest.json` + 划掉
+    `.neotrix/capability-blocking.json` 里的对应阻塞条目。'
 - id: b22-recover-batch21-deepread-artifacts
   title: batch-21 两份深读底稿原文被误删（引文级证据丢失）—— 需重跑 QuorumForge/axuse/agentrun 与 DeepInfer/invisible_selenium/REA-Prompts 深读
   status: pending

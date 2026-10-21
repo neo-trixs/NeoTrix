@@ -551,6 +551,21 @@
   - **层门绿** ✓（`check-layer-deps.sh --strict` ⇒ 0 违规）⇒ 登记表自注册这条路**合律** ✓。
   - **Track B（生产物流执行器）**：已并行交给子代理（独立改 `production_logistics.rs`，
     注册行由本窗统一接 ⇒ **不同文件、不并发改同一处** ✓）⇒ 交付后并入本轮。
+  - **Track B 已并入** ✓：10 个 op 跑真引擎（输入形状全部取自仓内已有 serde 类型 ✓），
+    **4 个故意不接并写明理由**（引擎里是给外部订舱/海关/提单系统的空占位 ⇒ 接上等于把
+    「什么都没干」报成成功 ✓）；另把引擎两处**静默兜底**（非法 AQL 档退回 GII、档外值退回
+    2 件抽样）改成派发层先拒绝 ✓ ⇒ 10 个新测试（该模块 26 个全绿）✓。
+  - **登记位置的讲究**（本轮实测的门行为）：`check-executor-registry.sh` 拿**编译期清单**与
+    `tree_dispatch.rs` 的注册表对账 ⇒ 清单还写 `DeclaredOnly` 期间把 id 注册进贸易层，
+    门会判「声称没有却已注册」⇒ ⇒ **两个新能力各层自注册**（入口 + serve 三处调用）⇒
+    门 **PASS（7 条全部对账一致）** ✓、`check-layer-deps.sh --strict` 绿 ✓。
+  - **贸易域子树的测试**：**842 passed / 0 failed** ✓（含子代理的 26 + 我的 22 + 派发面 11）。
+  - ⚠️ **二进制级的真调用证明未取**（物流那条）：共享树此刻被他窗的 cleanup/capability-tree
+    在途重构挡住（`remove_tree` 未挂进 mod.rs ⇒ 编译不过 ⇒ **非我方**）⇒ 库级已绿、门已绿，
+    **二进制真证待共享树恢复后补**（配方：重建 `nt-crystal-serve` 后
+    `capability-call 'NT-MIND::trade::trade_production_logistics' '{"op":"aql_plan","lot_qty":100,"level":"GII","aql":2.5}'`）。
+  - **运行期清单可执行数 2 → 6**（8 条里 6 条）⇒ 只剩 2 条：
+    `trade_finance_compliance`（仅声明）与 `foreign_trade_full_cycle`（脚手架：入口在、业务阶段未实现）✓。
   - ⚠️ **提交归属如实记录**：本轮 `2bc157535` 里 `TODO.yml` 的 diff 有 **790 行**（448+/360-），
     而**没有一行是新增条目** ⇒ 那是**他窗把整个 TODO.yml 重排/重排版**，
     被我的 `--only` 提交**一起带走**（取工作树内容 ⇒ 反向夹带，本会话第三次）⇒
