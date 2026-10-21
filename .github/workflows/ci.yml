@@ -845,6 +845,13 @@ jobs:
           path: lcov.info
 
   clippy:
+    # 2026-10-21（裁决 A1 ①统一两条腿口径）：本 workflow 的 env **没有** `-D warnings`
+    # ⇒ 这条 clippy 腿**不因 warning 失败**（只是「跑一下」）；而 `.github/workflows/lint.yml`
+    # 在 workflow 级有 `RUSTFLAGS: -D warnings`（:11）⇒ 两条腿口径不一致（一个判红一个不判红）。
+    # ⇒ 此处补**job 级** `-D warnings`（⛔ 不动 workflow 级 env，免得影响本 workflow 的其它 job）。
+    # ⇒ 判据：`cargo clippy --no-deps -p neotrix --lib`（`-D warnings`）本地 rc=0（2026-10-21 实测）。
+    # ⛔ 其它 15 个 workspace crate 尚未纳入任何 clippy 腿（`--no-deps` ⇒ 依赖 crate 不被 lint）
+    # ⇒ 纳入顺序＝**先净身再入腿**（裁决 A1 ④，见 TODO `ci-clippy-leg-not-gating`）。
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false          # 2026-10-19：同上
@@ -857,6 +864,8 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --no-deps -p neotrix --lib
+        env:
+          RUSTFLAGS: -D warnings
 
   fmt:
     runs-on: ${{ matrix.os }}
