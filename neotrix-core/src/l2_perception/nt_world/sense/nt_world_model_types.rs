@@ -49,7 +49,7 @@ impl LatentState {
 pub struct Context {
     pub task_type: TaskType,
     pub complexity: f64,
-    pub domain: Domain,
+    pub domain: TechStack,
     pub input_features: Vector,
     pub metadata: HashMap<String, String>,
 }
@@ -59,7 +59,7 @@ impl Context {
         Self {
             task_type,
             complexity: 0.5,
-            domain: Domain::General,
+            domain: TechStack::General,
             input_features: vec![0.0; 64],
             metadata: HashMap::new(),
         }
@@ -123,13 +123,13 @@ impl Context {
         };
 
         let domain = if desc_lower.contains("web") || desc_lower.contains("前端") {
-            Domain::WebDev
+            TechStack::WebDev
         } else if desc_lower.contains("mobile") || desc_lower.contains("移动") {
-            Domain::Mobile
+            TechStack::Mobile
         } else if desc_lower.contains("ai") || desc_lower.contains("机器学习") {
-            Domain::AI
+            TechStack::AI
         } else {
-            Domain::General
+            TechStack::General
         };
 
         let mut ctx = Context::new(task_type);
@@ -141,7 +141,7 @@ impl Context {
 
 /// Application domain for task context classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Domain {
+pub enum TechStack {
     General = 0,
     WebDev = 1,
     Mobile = 2,

@@ -65,7 +65,7 @@ pub use catalog::gateway_adapter::GatewayV2Adapter;
 // ── 公共类型 / 工厂 ────────────────────────────────────────
 pub use common::{
     create_gateway, create_provider, create_provider_from_type, LlmProviderType, ProviderConfig,
-    Classification, Complexity, Domain, GenerationAnalytics, GenerationClassifier,
+    Classification, Complexity, GenerationClass, GenerationAnalytics, GenerationClassifier,
     GenerationRecord, TaskType,
 };
 pub use common::types::{

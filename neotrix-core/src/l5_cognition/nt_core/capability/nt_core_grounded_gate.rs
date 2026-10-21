@@ -173,7 +173,7 @@ impl Field {
 
 /// 编排域枚举（契约的 domain 字段）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Domain {
+pub enum GroundDomain {
     Core,
     World,
     Act,
@@ -183,7 +183,7 @@ pub enum Domain {
     Shield,
 }
 
-impl Domain {
+impl GroundDomain {
     /// 从共享语言全名解析（NT-CORE / NT-WORLD / ...）。
     pub fn from_full_name(name: &str) -> Option<Self> {
         match name.to_uppercase().as_str() {
@@ -203,7 +203,7 @@ impl Domain {
 #[derive(Debug, Clone)]
 pub struct AgentContract {
     /// 目标域。
-    pub domain: Domain,
+    pub domain: GroundDomain,
     /// 期望输入字段。
     pub input_schema: Vec<Field>,
     /// 承诺输出字段。
@@ -217,7 +217,7 @@ pub struct AgentContract {
 impl AgentContract {
     /// 构造新契约。
     pub fn new(
-        domain: Domain,
+        domain: GroundDomain,
         input_schema: Vec<Field>,
         output_schema: Vec<Field>,
         success_criteria: Vec<GroundedCheck>,
@@ -460,7 +460,7 @@ mod tests {
     #[test]
     fn test_contract_validates_output_schema() {
         let contract = AgentContract::new(
-            Domain::World,
+            GroundDomain::World,
             vec![],
             vec![
                 Field::req("title", FieldType::String),
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn test_contract_optional_field_missing_is_ok() {
         let contract = AgentContract::new(
-            Domain::Act,
+            GroundDomain::Act,
             vec![],
             vec![Field::opt("ref_file", FieldType::File)],
             vec![],
@@ -500,7 +500,7 @@ mod tests {
 
     #[test]
     fn test_contract_non_object_artifact_fails() {
-        let contract = AgentContract::new(Domain::Mind, vec![], vec![], vec![]);
+        let contract = AgentContract::new(GroundDomain::Mind, vec![], vec![], vec![]);
         let errors = contract.validate_output(&json!([1, 2]));
         assert_eq!(errors.len(), 1);
         assert!(errors[0].contains("not a JSON object"));
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn test_contract_success_criteria_evaluates() {
         let contract = AgentContract::new(
-            Domain::Core,
+            GroundDomain::Core,
             vec![],
             vec![],
             vec![GroundedCheck::Compile {
@@ -524,10 +524,10 @@ mod tests {
 
     #[test]
     fn test_domain_from_full_name() {
-        assert_eq!(Domain::from_full_name("NT-CORE"), Some(Domain::Core));
-        assert_eq!(Domain::from_full_name("nt-world"), Some(Domain::World));
-        assert_eq!(Domain::from_full_name("NT-ACT"), Some(Domain::Act));
-        assert_eq!(Domain::from_full_name("crawler"), None); // 模糊词 → None
-        assert_eq!(Domain::from_full_name(""), None);
+        assert_eq!(GroundDomain::from_full_name("NT-CORE"), Some(GroundDomain::Core));
+        assert_eq!(GroundDomain::from_full_name("nt-world"), Some(GroundDomain::World));
+        assert_eq!(GroundDomain::from_full_name("NT-ACT"), Some(GroundDomain::Act));
+        assert_eq!(GroundDomain::from_full_name("crawler"), None); // 模糊词 → None
+        assert_eq!(GroundDomain::from_full_name(""), None);
     }
 }

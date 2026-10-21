@@ -567,3 +567,91 @@ update 不新增 / update 收缩到实际值 / 清零即消失 / 漂移可见。
 
 ⚠️ 仍未做：**他窗那 15 个文件的装饰符号**本窗不代劳（那是他们的 WIP），
 ⇒ 门会一直红到他们各自清理为止 —— 这是**正确**的红，不是本窗的红。
+
+## 16. 剩余未做项并行落地（2026-10-21，用户指令「按推荐执行剩余未做并行」）
+
+两条线并行：**T0-3 轨迹门分级失灵**（Stream A）与**域轴去重 + 立门**（Stream B）。
+
+### 16.1 Stream A：轨迹门**分级**（门绿着，但抓不到完成定义 ③ 点名的变异）
+
+TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
+「**变异探针**：把该分支改成渲染空 diff ⇒ 轨迹门变红」。
+⇒ 本轮照做，**探针失败了**：把 `desktop-ui/parts/08-script-loaders.html` 的
+`if (d.content_omitted)` 改成 `if (false)`（提示文案**仍留在文件里**），
+`nt_changes_ui_gate.py` **照样报 PASS**。
+
+根因：③ 判据是**文件级字符串查找**（「文件里有没有 `content_omitted`」
+＋「文件里有没有提示文案」）⇒ 分支条件被改掉，字符串还在 ⇒ 绿。
+⇒ **报 PASS 却结构上不可能失败**的又一实例（本会话第三次遇到这族）。
+
+**改法**：③ 改成**分支级**判定 ——
+`if (...content_omitted...) {` 之后**按花括号配平**取整块，
+块内必须同时满足：① 有提示文案 ② 不渲染 before/after。
+⇒ 「条件 / 文案 / 不渲染 diff」被绑成**一个单元**，任何一处坏掉都判红。
+
+**同一变异重跑**：**门转红**（rc=1，报「前端没有按 content_omitted 分支」），还原后转绿。
+⇒ 完成定义 **③⑤ 达成**、**④ 达成**（`content_omitted` 有真实读点：
+`desktop-ui/parts/08-script-loaders.html` 的 `renderChangeDetail` 分支）；
+**①② 仍缺「真机/探针实测」** ⇒ 该 TODO 条目**保持 pending**，不早退。
+
+⚠️ 另订正：完成定义 ① 原写「**侧边栏**」—— 本 app **没有独立侧边栏数据页**
+（左栏是会话列表，右边主面板才是数据展示面）。原文把「Tauri 侧问用户面板
+（`PanelKind`）与「HTML 侧主面板」混为一谈 ⇒ 已订正为「主面板的『本轮文件』页」。
+
+### 16.2 Stream B：域轴去重（「同名 ≠ 同一符号」）
+
+**实测**：本仓曾有 **8 个** `pub enum Domain`（不是先前以为的 5 个），取值集各不相同：
+
+| 位置 | 变体数 | 实际是什么 | 本轮处置 |
+|---|---|---|---|
+| `crates/nt-core-capability-tree/src/node.rs` | 12 | **域轴正典**（含 `Neobot`） | 保留（正典之一） |
+| `neotrix-core/src/l0_substrate/nt_core_capability_types.rs` | 11 | **域轴正典**（`Nt` 前缀，含 `Trade`） | 保留（正典之二） |
+| `nt_file_ability/capability.rs` | 10 | 域轴近重复（**同文件另一处已在用 L0 正典**） | **删除** ⇒ 改用 L0 正典 |
+| `experience_tree/mod.rs` | 11 | 域轴近重复 | 改名 `ExperienceDomain` |
+| `nt_core_grounded_gate.rs` | 7 | 域轴的**子集**（门禁局部） | 改名 `GroundDomain` |
+| `generation_classifier.rs` | 6 | **不是域轴**（生成类别） | 改名 `GenerationClass` |
+| `nt_world_model_types.rs` | 6 | **不是域轴**（技术栈） | 改名 `TechStack` |
+| `slang_norm.rs` | 6 | **不是域轴**（安全俚语类） | 改名 `SlangClass` |
+
+⇒ 现在只剩 **2 个** `pub enum Domain`，且都是真域轴。
+
+**连带修了 4 处 re-export 断链**（`nt_io_provider/mod.rs` / `nt_world_model.rs` /
+`nt_core/capability/mod.rs` / `nt_mind/nt_mind/mod.rs`）——
+「导出 ≠ 调用」的老坑：**类型改名后，re-export 处先断**，编译期才暴露。
+
+**立门** `plugins/scripts/ops/nt_domain_vocab.py`：
+- 判据 A（精确）：`pub enum Domain` 出现在**正典之外** ⇒ 判红（同名不能复活）
+- 判据 B（只许收缩）：`Layer`（5 处）/ `CapabilityMeta`（2 处）同名族，
+  已知处不再新增 ⇒ 新增即红
+- ⛔ **刻意不做**「引号里出现域名」的字符串匹配：**域名是普通英文词**
+  （`Core`/`Mind`/`Memory`/`World`/`Act`/`Io`/`Shield`）⇒ 实测现网 **18 个文件**命中，
+  逐个核实**全是** i18n key / 搜索关键词 / 领域分类词等无关用法
+  ⇒ 判据宁窄勿宽：**只判「同名定义」，不判「同名出现」**（该理由已写进门注释，
+  免得下一个人把它加回来）。
+
+### 16.3 仍开的部分（**产品决策**，不擅自定）
+
+两份正典的**取值集不一致**（12 变体裸名 vs 11 变体 `Nt` 前缀；`Neobot` / `Trade` /
+`NtPhysical` / `NtFeel` 各归各的）⇒ 「哪些域存在」「裸名还是 Nt 前缀」是产品/命名决策，
+合并会改数据文件里的取值 ⇒ **记 TODO 不擅自合并**：
+新条目 `domain-axis-vocab-fusion`（含 5 条完成定义与完整取值集对照）。
+
+### 16.4 验证
+
+- `cargo check -p neotrix --lib`（隔离树 HEAD + 本窗 10 个文件）⇒ **rc=0**
+  （主工作树的构建被他窗在途的 `nt-jailbreak-detect/src/lib.rs` 打断 ⇒ 与本窗无关）
+- `nt_changes_ui_gate.py --selftest` ⇒ 绿（新增 2 条分支级夹具）
+- `nt_domain_vocab.py --selftest` ⇒ 绿；全仓扫描 ⇒ **PASS**
+- `nt_molt.py --check` ⇒ **OK（81 条在账，无违规）**
+  ⚠️ 顺带修了他窗遗留的 `meta.total_items` 与实数不符（头数字撒谎 ⇒ 下一个 agent 读到错总量）
+
+### 16.5 共享工作树：又一次用 index 补丁
+
+本轮 10 个 Rust 文件里有 **5 个**带他窗在途 WIP（`experience_tree/mod.rs`
+工作树版 198/123 行 diff，而本窗的改动只有 29/29；`nt_mind/nt_mind/mod.rs`
+147/142 vs 1/1）⇒ 再次走「**从 HEAD 出发只施加本窗变换 → 生成补丁 → `git apply --cached`**」
+⇒ 他窗 WIP 留在工作树未提交，本窗提交只含自己的改动。
+
+⚠️ 新踩的坑：生成补丁时按**整行精确匹配**定位锚点会失效 ——
+他窗把 `nt_io_provider/mod.rs` 整行 use 清单重写了 ⇒ 锚点文本已变
+⇒ 改成「**按行定位（同行含兄弟标识符）+ 行内替换独立词**」才稳。

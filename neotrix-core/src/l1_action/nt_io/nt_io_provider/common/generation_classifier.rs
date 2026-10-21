@@ -69,7 +69,7 @@ impl Complexity {
 
 /// 领域 — 知识所属行业/技术域
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Domain {
+pub enum GenerationClass {
     /// 软件工程 / 编程
     Code,
     /// 数据 / 数据库
@@ -84,7 +84,7 @@ pub enum Domain {
     General,
 }
 
-impl Domain {
+impl GenerationClass {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Code => "code",
@@ -102,7 +102,7 @@ impl Domain {
 pub struct Classification {
     pub task_type: TaskType,
     pub complexity: Complexity,
-    pub domain: Domain,
+    pub domain: GenerationClass,
     /// 命中信号比例 (0.0-1.0), 越低越可能是误判
     pub confidence: f64,
 }
@@ -176,7 +176,7 @@ impl GenerationRecord {
 #[derive(Debug, Default, Clone)]
 pub struct GenerationClassifier {
     task_keywords: HashMap<TaskType, Vec<&'static str>>,
-    domain_keywords: HashMap<Domain, Vec<&'static str>>,
+    domain_keywords: HashMap<GenerationClass, Vec<&'static str>>,
 }
 
 impl GenerationClassifier {
@@ -238,41 +238,41 @@ impl GenerationClassifier {
             ]),
             domain_keywords: HashMap::from([
                 (
-                    Domain::Code,
+                    GenerationClass::Code,
                     vec![
                         "rust", "python", "typescript", "cargo", "code", "function", "module",
                         "crate", "compiler", "unit test", "api design", "src/", "refactor",
                     ],
                 ),
                 (
-                    Domain::Data,
+                    GenerationClass::Data,
                     vec![
                         "data", "database", "sql", "csv", "dataset", "query", "schema", "table",
                         "pandas", "json",
                     ],
                 ),
                 (
-                    Domain::Research,
+                    GenerationClass::Research,
                     vec![
                         "paper", "research", "arxiv", "study", "survey", "citation", "benchmark",
                         "experiment", "literature",
                     ],
                 ),
                 (
-                    Domain::Security,
+                    GenerationClass::Security,
                     vec![
                         "security", "vulnerability", "exploit", "attack", "xss", "injection",
                         "auth", "encrypt", "malware", "bypass",
                     ],
                 ),
                 (
-                    Domain::Creative,
+                    GenerationClass::Creative,
                     vec![
                         "poem", "story", "creative", "essay", "slogan", "letter", "novel",
                         "script", "dialogue",
                     ],
                 ),
-                (Domain::General, Vec::new()),
+                (GenerationClass::General, Vec::new()),
             ]),
         }
     }
@@ -326,20 +326,20 @@ impl GenerationClassifier {
     }
 
     /// 领域检测: 优先 Code/Data/Research/Security/Creative, 无命中 → General
-    fn detect_domain(&self, prompt: &str, response: &str) -> Domain {
+    fn detect_domain(&self, prompt: &str, response: &str) -> GenerationClass {
         let order = [
-            Domain::Code,
-            Domain::Data,
-            Domain::Research,
-            Domain::Security,
-            Domain::Creative,
+            GenerationClass::Code,
+            GenerationClass::Data,
+            GenerationClass::Research,
+            GenerationClass::Security,
+            GenerationClass::Creative,
         ];
         for d in order {
             if self.matches(&self.domain_keywords[&d], prompt, response) {
                 return d;
             }
         }
-        Domain::General
+        GenerationClass::General
     }
 
     /// 复杂度启发式: 长度 + 深度关键词
@@ -445,7 +445,7 @@ mod tests {
             "fn sort(v: &mut Vec<i32>) { v.sort(); }",
         );
         assert_eq!(cls.task_type, TaskType::Code);
-        assert_eq!(cls.domain, Domain::Code);
+        assert_eq!(cls.domain, GenerationClass::Code);
         assert!(cls.confidence > 0.5);
     }
 
@@ -565,7 +565,7 @@ mod tests {
         let c = GenerationClassifier::new();
         let cls = c.classify("", "");
         assert_eq!(cls.task_type, TaskType::General);
-        assert_eq!(cls.domain, Domain::General);
+        assert_eq!(cls.domain, GenerationClass::General);
         assert_eq!(cls.complexity, Complexity::Trivial);
         assert_eq!(cls.confidence, 0.0);
     }

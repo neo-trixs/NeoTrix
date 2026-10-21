@@ -32,7 +32,7 @@ pub struct ExperienceEntry {
     pub session_id: String,
     pub cycle: String,
     pub ts: u64,
-    pub domain: Domain,
+    pub domain: ExperienceDomain,
     pub content: String,
     pub evidence: String,
     pub source: Source,
@@ -105,7 +105,7 @@ pub enum EntryType {
 /// 7 域 + 扩展域
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[derive(Default)]
-pub enum Domain {
+pub enum ExperienceDomain {
     #[default]
     Core,
     Mind,
@@ -121,20 +121,20 @@ pub enum Domain {
 }
 
 
-impl std::fmt::Display for Domain {
+impl std::fmt::Display for ExperienceDomain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
-            Domain::Core => "NT-CORE",
-            Domain::Mind => "NT-MIND",
-            Domain::Memory => "NT-MEMORY",
-            Domain::World => "NT-WORLD",
-            Domain::Act => "NT-ACT",
-            Domain::Io => "NT-IO",
-            Domain::Shield => "NT-SHIELD",
-            Domain::Meta => "NT-META",
-            Domain::Repair => "NT-REPAIR",
-            Domain::Governance => "NT-GOVERNANCE",
-            Domain::Nexus => "NT-NEXUS",
+            ExperienceDomain::Core => "NT-CORE",
+            ExperienceDomain::Mind => "NT-MIND",
+            ExperienceDomain::Memory => "NT-MEMORY",
+            ExperienceDomain::World => "NT-WORLD",
+            ExperienceDomain::Act => "NT-ACT",
+            ExperienceDomain::Io => "NT-IO",
+            ExperienceDomain::Shield => "NT-SHIELD",
+            ExperienceDomain::Meta => "NT-META",
+            ExperienceDomain::Repair => "NT-REPAIR",
+            ExperienceDomain::Governance => "NT-GOVERNANCE",
+            ExperienceDomain::Nexus => "NT-NEXUS",
         };
         write!(f, "{}", s)
     }
@@ -158,7 +158,7 @@ pub struct Snapshot {
     pub session_id: String,
     pub cycle: String,
     pub task: String,
-    pub domain: Domain,
+    pub domain: ExperienceDomain,
     pub ts: u64,
     /// 会话期间的上下文标记
     pub context_tags: Vec<String>,
@@ -188,7 +188,7 @@ pub struct ClassifyResult {
 pub struct ClassifiedEntry {
     pub entry: ExperienceEntry,
     pub matched_nodes: Vec<String>,
-    pub domain: Domain,
+    pub domain: ExperienceDomain,
     pub confidence: f64,
 }
 
@@ -209,7 +209,7 @@ pub struct AbsorptionResult {
 // ============================================================================
 
 /// 阶段 1 — 会话快照: 记录当前上下文状态。
-pub fn snapshot(session_id: &str, cycle: &str, task: &str, domain: Domain) -> Snapshot {
+pub fn snapshot(session_id: &str, cycle: &str, task: &str, domain: ExperienceDomain) -> Snapshot {
     let mut consciousness_state = HashMap::new();
     consciousness_state.insert("phase".to_string(), "active".to_string());
     consciousness_state.insert("last_tick".to_string(), now_ts().to_string());
@@ -295,7 +295,7 @@ fn extract_insights(content: &str) -> Vec<String> {
 /// 阶段 3 — 分类: 将蒸馏出的经验归类到领域和节点。
 pub fn classify(
     distill: &DistillResult,
-    domain: Domain,
+    domain: ExperienceDomain,
     session_id: &str,
     cycle: &str,
     evidence: &str,
@@ -499,7 +499,7 @@ impl ExperienceEngine {
         session_id: &str,
         cycle: &str,
         task: &str,
-        domain: Domain,
+        domain: ExperienceDomain,
         content: &str,
         evidence: &str,
     ) -> Result<AbsorptionResult, String> {
@@ -869,7 +869,7 @@ impl ExperienceQuery {
     }
 
     /// 按域检索 — 返回指定 domain 的所有条目。
-    pub fn query_by_domain(&self, domain: &Domain, limit: usize) -> Result<Vec<ExperienceEntry>, String> {
+    pub fn query_by_domain(&self, domain: &ExperienceDomain, limit: usize) -> Result<Vec<ExperienceEntry>, String> {
         let entries = self.kb.experience_entries()?;
         let mut results = Vec::new();
         let domain_str = domain.to_string();
@@ -1081,17 +1081,17 @@ mod tests {
 
     #[test]
     fn test_snapshot() {
-        let snap = snapshot("sess_001", "100", "test task", Domain::Core);
+        let snap = snapshot("sess_001", "100", "test task", ExperienceDomain::Core);
         assert_eq!(snap.session_id, "sess_001");
         assert_eq!(snap.cycle, "100");
         assert_eq!(snap.task, "test task");
-        assert_eq!(snap.domain, Domain::Core);
+        assert_eq!(snap.domain, ExperienceDomain::Core);
         assert_eq!(snap.context_tags.len(), 0);
     }
 
     #[test]
     fn test_snapshot_with_tags() {
-        let mut snap = snapshot("sess_001", "100", "test", Domain::Core);
+        let mut snap = snapshot("sess_001", "100", "test", ExperienceDomain::Core);
         snapshot_with_tags(&mut snap, vec!["tag1".to_string(), "tag2".to_string()]);
         assert_eq!(snap.context_tags.len(), 2);
         assert_eq!(snap.context_tags[0], "tag1");
@@ -1126,10 +1126,10 @@ mod tests {
             insights: vec!["insight_a".to_string()],
             generated_at: now_ts(),
         };
-        let classify = classify(&distill, Domain::Mind, "sess_001", "100", "file:10");
+        let classify = classify(&distill, ExperienceDomain::Mind, "sess_001", "100", "file:10");
         assert_eq!(classify.entries.len(), 4);
         for entry in &classify.entries {
-            assert_eq!(entry.domain, Domain::Mind);
+            assert_eq!(entry.domain, ExperienceDomain::Mind);
             assert!(entry.confidence > 0.0);
             assert!(!entry.matched_nodes.is_empty());
         }
@@ -1137,8 +1137,8 @@ mod tests {
 
     #[test]
     fn test_domain_display() {
-        assert_eq!(Domain::Core.to_string(), "NT-CORE");
-        assert_eq!(Domain::Mind.to_string(), "NT-MIND");        assert_eq!(Domain::Nexus.to_string(), "NT-NEXUS");
+        assert_eq!(ExperienceDomain::Core.to_string(), "NT-CORE");
+        assert_eq!(ExperienceDomain::Mind.to_string(), "NT-MIND");        assert_eq!(ExperienceDomain::Nexus.to_string(), "NT-NEXUS");
     }
 
     #[test]
@@ -1148,7 +1148,7 @@ mod tests {
 
     #[test]
     fn test_domain_default() {
-        assert_eq!(Domain::default(), Domain::Core);
+        assert_eq!(ExperienceDomain::default(), ExperienceDomain::Core);
     }
 
     #[test]
@@ -1199,7 +1199,7 @@ mod provenance_tests {
             session_id: "s".into(),
             cycle: "c".into(),
             ts: 0,
-            domain: Domain::Core,
+            domain: ExperienceDomain::Core,
             content: "x".into(),
             evidence: "e".into(),
             source,

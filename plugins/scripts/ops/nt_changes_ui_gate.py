@@ -29,6 +29,27 @@ PROTO = os.path.join(REPO, "desktop-ui", "prototype", "index.html")
 # 省略态必须说的那句话（判据：界面里出现**其中之一**且**不**同时渲染空 diff）
 NOTICE_MARKERS = ("内容已略去", "整笔不存内容", "超过 256 KiB")
 
+# 省略分支的**条件**（`if (...content_omitted...) {`）
+# 判据必须落到**分支块**上，而不是「文件里有没有这些字符串」。
+# 旧口径是文件级字符串查找 ⇒ 把条件改成 `if (false)` 后提示文案仍在文件里
+# ⇒ 门照样绿 ⇒ **报 PASS 却抓不到完成定义 ③ 点名的那个变异**（2026-10-21 实测复现）。
+OMISSION_RE = re.compile(r"if\s*\(([^)]*content_omitted[^)]*)\)\s*\{")
+
+
+def _extract_block(src, open_idx):
+    """从 `{` 开始按**花括号配平**取出整个块（找不到配平则返回空串）。"""
+    depth = 0
+    i = open_idx
+    while i < len(src):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return src[open_idx:i + 1]
+        i += 1
+    return ""
+
 
 def _read(path):
     try:
@@ -67,20 +88,27 @@ def check():
         if 'invoke("%s"' % cmd not in proto:
             problems.append("拼装产物里没有调用：" + cmd + "（parts 与产物漂移？）")
 
-    # ③ 省略态诚实
-    if 'content_omitted' not in parts_src:
-        problems.append("前端没有读 content_omitted ⇒ 无从知道「没存」")
+    # ③ 省略态诚实（**分支级**判定：条件 / 提示文案 / 不渲染 diff 必须同属一块）
+    branches = list(OMISSION_RE.finditer(parts_src))
+    if not branches:
+        problems.append("前端没有按 content_omitted 分支 ⇒ 无从知道「没存」"
+                        "（哪怕提示文案还在文件里，也说明分支条件被改掉了）")
     else:
-        if not any(m in parts_src for m in NOTICE_MARKERS):
+        ok = False
+        for m in branches:
+            blk = _extract_block(parts_src, m.end() - 1)
+            if not blk:
+                continue
+            has_notice = any(x in blk for x in NOTICE_MARKERS)
+            renders_diff = ("before" in blk and "after" in blk)
+            if has_notice and not renders_diff:
+                ok = True
+                break
+        if not ok:
             problems.append(
-                "省略态没有提示文案（应含 %s 之一）⇒ 会静默渲染空 diff"
+                "省略态分支里要么没有提示文案（应含 %s 之一），要么仍在渲染 before/after"
+                " ⇒ 可能渲染空 diff（把「没存」说成「没变化」）"
                 % " / ".join(NOTICE_MARKERS))
-    # 空 diff 渲染：省略分支里不得直接渲染 before/after
-    for m in re.finditer(r"content_omitted", parts_src):
-        seg = parts_src[m.start(): m.start() + 1200]
-        if "before" in seg and "after" in seg and not any(x in seg for x in NOTICE_MARKERS):
-            problems.append("省略态分支里出现了 before/after 渲染 ⇒ 可能渲染空 diff")
-            break
     return problems
 
 
@@ -113,6 +141,18 @@ def selftest():
             fh.write('x = await invoke("changes_recent", {}); y = await invoke("change_detail", {});'
                      " if (d.content_omitted) { box.append(pre(d.before, d.after)); }")
         expect("死态判红", bool(check()))
+        # 死态【完成定义 ③ 点名的变异】：分支条件被改成 `if (false)`，
+        #   提示文案**仍留在文件里** ⇒ 旧口径（文件级字符串查找）会误判为绿
+        #   ⇒ 新口径必须按**分支块**判定 ⇒ 判红
+        with open(os.path.join(parts, "a.html"), "w") as fh:
+            fh.write('x = await invoke("changes_recent", {}); y = await invoke("change_detail", {});'
+                     " if (false) { box.append(内容已略去); }")
+        expect("分支条件被改掉 ⇒ 判红", bool(check()))
+        # 死态：分支里同时有提示文案**和** before/after 渲染 ⇒ 判红
+        with open(os.path.join(parts, "a.html"), "w") as fh:
+            fh.write('x = await invoke("changes_recent", {}); y = await invoke("change_detail", {});'
+                     " if (d.content_omitted) { box.append(内容已略去); box.append(d.before, d.after); }")
+        expect("省略分支仍渲染 diff ⇒ 判红", bool(check()))
         # 死态：命令没注册 ⇒ 判红
         globals()["MAIN_RS"] = rs
         with open(rs, "w") as fh:

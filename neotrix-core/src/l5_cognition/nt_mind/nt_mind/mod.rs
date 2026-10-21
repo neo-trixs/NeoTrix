@@ -108,7 +108,7 @@ pub mod lsp_client;
 // ============================================================================
 pub mod experience_tree;
 pub use experience_tree::{
-    ExperienceEngine, ExperienceEntry, ExperienceQuery, EntryType, Domain, Source,
+    ExperienceEngine, ExperienceEntry, ExperienceQuery, EntryType, ExperienceDomain, Source,
     Snapshot, DistillResult, ClassifyResult, ClassifiedEntry, AbsorptionResult,
     SessionEndHook, NexusWeaverScheduler,
     snapshot, distill, classify, persist, feedback,

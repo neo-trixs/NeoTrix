@@ -42,7 +42,7 @@ pub use group_evolve::{
 };
 pub use mature::*;
 pub use nt_core_grounded_gate::{
-    AgentContract, Domain, Field, FieldType, GroundedCheck, GroundedDecision, GroundedGate,
+    AgentContract, GroundDomain, Field, FieldType, GroundedCheck, GroundedDecision, GroundedGate,
 };
 
 pub use observer::*;
