@@ -1494,8 +1494,9 @@ fn chat_send_at(
 
 /// 跨轮历史上限：最近 40 条 / 60k 字符（约 15k token 量级；超出由存储层
 /// 从最旧一侧截，并留 `[history truncated]` 可见标记）。
-const CHAT_HISTORY_MAX_ITEMS: usize = 40;
-const CHAT_HISTORY_MAX_CHARS: usize = 60_000;
+// 预算口径**单一真源**在存储层（压缩写侧与读侧必须同口径 ⇒ 只留一份）。
+const CHAT_HISTORY_MAX_ITEMS: usize = neotrix_neobot::nt_store::HISTORY_SEED_MAX_ITEMS;
+const CHAT_HISTORY_MAX_CHARS: usize = neotrix_neobot::nt_store::HISTORY_SEED_MAX_CHARS;
 
 /// 建会话 + 记 user（同步快段；流式命令先调它拿 cid 再起线程跑轮）。
 /// 返回 `(cid, title, seed)`；空文本即 Err（跑轮前拦，不建空会话）。
@@ -1535,15 +1536,9 @@ fn prepare_convo_at(
         _ => store.create_conversation("dm", &t, &[]).map_err(|e| e.to_string())?,
     };
     // 先读跨轮历史（当前 user 尚未落库；新会话为空）。
-    // P1-6/S5 跨轮压缩的**生产触发点**：预算装不下时把最早的对话压成**摘要行**
-    // （`compaction_head_seq` 的第一个生产写方）⇒ 读侧随后只带「摘要 + 近段」。
-    // best-effort：压不动就让种子照旧裁剪，**不让本轮失败**。
-    let _ = neotrix_neobot::nt_compaction::maybe_persist_compaction(
-        &store,
-        &cid,
-        CHAT_HISTORY_MAX_ITEMS,
-        CHAT_HISTORY_MAX_CHARS,
-    );
+    // ⛔ 压缩的**生产触发点已移到 agent 层**（`nt_agent::run_loop`）：那里有引擎
+    //    ⇒ 摘要可以是**模型摘要**（保住结论），而不只是机械摘录。
+    //    桌面这层只负责**读**种子（读侧会取到已落库的摘要行）。
     // 种子 + **被预算挤掉的早期对话的机械摘要**（P1-6）：摘要由调用方拼进
     // prompt ⇒ 模型不会「忘了」前面聊过什么（全文仍在库里，可追溯）。
     let (seed, digest) = store
