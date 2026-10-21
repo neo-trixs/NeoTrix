@@ -210,9 +210,6 @@ impl BrowserScraper {
         self.do_fetch(url, Some("https://www.google.com/"))
     }
 
-    pub fn _cf_get(&self, url: &str) -> ScrapeResult {
-        self.do_fetch(url, None)
-    }
 }
 
 pub struct RequestScraper {
@@ -423,9 +420,6 @@ impl RequestScraper {
         }
     }
 
-    pub fn _google_get(&mut self, url: &str) -> ScrapeResult {
-        self.fetch(url, Some("https://www.google.com/"))
-    }
 }
 
 pub struct AntiDetect {

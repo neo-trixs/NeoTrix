@@ -304,6 +304,27 @@ jobs:
         run: python3 plugins/scripts/ops/nt_skill_contract_audit.py --selftest
       - name: "Skill-contract gate (skills need tests/; their documented commands must exist)"
         run: python3 plugins/scripts/ops/nt_skill_contract_audit.py
+      # ── 技能 tests/ 契约跑测（2026-10-21）──────────────────────────────
+      # SKILL-SPEC 规则 4：tests/ 是 **prompt+expected 对**；规则 84：无 tests/ 是反模式。
+      # 本跑测器让契约**可判红**（编造触发语 / expect 失效 / 缺契约 ⇒ 红），
+      # 否则 71 个 tests/contract.json 只是装饰文件。
+      # 诚实边界：这是**漂移守卫**（技能改了必须显式确认契约），不是行为测试。
+      - name: "Skill-tests probe (synthetic fixtures: 4 dead states must each redden)"
+        run: python3 plugins/scripts/ops/nt_skill_tests_check.py --selftest
+      - name: "Skill-tests gate (every skill's prompt+expected contract must still hold)"
+        run: python3 plugins/scripts/ops/nt_skill_tests_check.py
+
+      # ── 零消费者棘轮（2026-10-21，批次 22 建议 5）────────────────────────
+      # 「已建成未接线」是系统性欠债：实测 dead 1348 条，本窗首批处置 12 条后为 1336 条（棘轮上限 1336）。
+      # 处置台账：docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv
+      # （逐条：file / name / kind / refs_total / disposition / reason，
+      #  处置口径 R1–R6 见工具内 LEDGER_RULES）。
+      # 棘轮语义：dead 条目数**只许降不许升**；新增死代码 ⇒ 判红，
+      # 处置（接线/删除/design-only 三选一，⛔ 不许自动删）后更新台账与上限。
+      - name: "Zero-consumer probe (synthetic fixtures: dead states must each redden)"
+        run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --selftest
+      - name: "Zero-consumer ratchet (dead items must not grow; ledger records each disposition)"
+        run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --max-dead 1336
       # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
       # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
       # source 不可解析 / skill loader 锚点不存在），必须逐类判红。

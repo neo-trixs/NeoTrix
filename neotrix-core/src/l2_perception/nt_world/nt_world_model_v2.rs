@@ -141,18 +141,8 @@ impl WorldModelV2 {
         (fe_report, phi_value, anomaly)
     }
 
-    pub fn _train_jepa(&mut self, x: &[f64], y: &[f64]) -> f64 {
-        self.jepa.train_step(x, y).map(|(loss, _, _, _)| loss).unwrap_or(0.0)
-    }
-
     pub fn detect_anomaly(&self, features: &[f64], threshold: f64) -> bool {
         self.jepa.detect_anomaly(features, threshold).unwrap_or(false)
-    }
-
-    pub fn _free_energy_report(&mut self) -> FreeEnergyReport {
-        self.nt_world_infer.compute_free_energy(
-            self.last_jepa_energy, 0.0, 0.0,
-        )
     }
 
     pub fn phi_report(&self) -> PhiReport {

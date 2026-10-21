@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pathlib
 import re
 import sys
 from pathlib import Path
@@ -141,6 +142,90 @@ def audit(root: Path) -> list[dict]:
     return out
 
 
+# ── 处置规则（2026-10-21）────────────────────────────────────────────
+# 逐条处置的口径。⛔ **不自动删**：删除只对 R5 成立，且仍需逐条开码确认。
+LEDGER_RULES = """R1 基线已登记 => design-only | R2 模块未接线 => design-only | R3 构造器 => 接线候选 | R4 规格/兼容面 => design-only | R5 私有风格且全仓零引用 => 删除 | R6 其余 => 待逐条复核"""
+
+
+def classify(item: dict, baseline_items: set[str], module_live: dict[str, bool]) -> tuple[str, str]:
+    """返回 (disposition, reason)。⛔ 只做**建议**，删除需人工逐条确认。"""
+    name = item["name"]
+    file = item["file"]
+    loc = f"{file}::{name}"
+    if loc in baseline_items:
+        return "design-only", "R1 已在 security-wiring 基线登记（含定性理由）"
+    if not module_live.get(file, False):
+        return "design-only", "R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）"
+    if re.match(r"^(create|make|build)_|^new$", name):
+        return "wiring-candidate", "R3 构造器：有实现有意图，缺消费者 ⇒ 接线候选"
+    if name.startswith("_"):
+        return "delete-candidate", "R5 私有风格且全仓零引用 ⇒ 删除候选（需逐条开码确认）"
+    return "pending-review", "R6 活模块内的零引用条目，需下一批逐条开码"
+
+
+def write_ledger(path: Path, findings: list[dict], baseline_items: set[str], module_live: dict[str, bool]) -> int:
+    """写逐条处置台账（TSV）。⛔ 只收 `dead`（file_local 多为模块内正常用法）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = 0
+    with path.open("w", encoding="utf-8") as f:
+        f.write("# 零消费者逐条处置台账（2026-10-21 起）\n")
+        f.write("# 生成：python3 plugins/scripts/ops/nt_zero_consumer_audit.py --ledger\n")
+        f.write(f"# 规则：{LEDGER_RULES}\n")
+        f.write("# 列：file\tname\tkind\trefs_total\tdisposition\treason\n")
+        for it in findings:
+            if it["kind"] != "dead":
+                continue
+            disp, reason = classify(it, baseline_items, module_live)
+            f.write(
+                f"{it['file']}\t{it['name']}\t{it['kind']}\t{it.get('refs_total', 0)}\t{disp}\t{reason}\n"
+            )
+            n += 1
+    return n
+
+
+def _load_security_baseline() -> set[str]:
+    """从 security-wiring 基线里取已登记的零消费者定位符（``file::name``）。"""
+    p = REPO / "plugins" / "scripts" / "security-wiring-baseline.txt"
+    out: set[str] = set()
+    if not p.is_file():
+        return out
+    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        loc = parts[1]
+        if "::" in loc:
+            out.add(loc)
+    return out
+
+
+def _module_liveness(root: Path, findings: list[dict]) -> dict[str, bool]:
+    """文件所在模块**在自身子树之外**是否被引用 ⇒ 该模块是否已接线。"""
+    src = list(root.rglob("*.rs"))
+    texts = {p: p.read_text(encoding="utf-8", errors="replace") for p in src}
+
+    def mod_path(rel: str) -> str:
+        parts = list(pathlib.Path(rel).with_suffix("").parts)
+        if "src" in parts:
+            parts = parts[parts.index("src") + 1:]
+        return "::".join(parts)
+
+    live: dict[str, bool] = {}
+    for f in sorted({x["file"] for x in findings}):
+        mp = mod_path(f)
+        own_dir = pathlib.Path(f).parent
+        hits = 0
+        for p, txt in texts.items():
+            if p == own_dir or own_dir in p.parents:
+                continue
+            if mp in txt:
+                hits += 1
+        live[f] = hits > 0
+    return live
+
 def selftest() -> None:
     import tempfile
 
@@ -184,6 +269,9 @@ def main() -> int:
     ap.add_argument("--root", default="neotrix-core/src", help="扫描根（相对仓根）")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--ledger", action="store_true", help="输出逐条处置台账（TSV）")
+    ap.add_argument("--ledger-path", default="docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv")
+    ap.add_argument("--max-dead", type=int, default=0, help="dead 条目数上限（棘轮）：超过即 rc=1")
     args = ap.parse_args()
 
     if args.selftest:
@@ -195,6 +283,19 @@ def main() -> int:
         print(f"[zero-consumer-audit] 根不存在：{root}", file=sys.stderr)
         return 2
     findings = audit(root)
+    if args.ledger:
+        baseline_items = _load_security_baseline()
+        module_live = _module_liveness(root, findings)
+        out = REPO / args.ledger_path
+        n = write_ledger(out, findings, baseline_items, module_live)
+        from collections import Counter
+        c = Counter(
+            classify(i, baseline_items, module_live)[0] for i in findings if i["kind"] == "dead"
+        )
+        print(f"[zero-consumer-audit] 台账已写：{out}（{n} 条）")
+        for k, v in c.most_common():
+            print(f"  {k}: {v}")
+        return 0
     if args.json:
         print(json.dumps({"root": args.root, "count": len(findings), "findings": findings}, ensure_ascii=False, indent=1))
     else:

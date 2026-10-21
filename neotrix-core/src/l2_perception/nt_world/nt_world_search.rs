@@ -904,6 +904,7 @@ impl UnifiedSearch {
     }
 
     /// 原始搜索 (不评分) — 兼容旧接口语义。
+    /// 未接线规格（兼容旧接口语义）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _search_raw(&self, query: &str, count: usize) -> Result<Vec<SearchResult>, String> {
         let mut guard = self.router.lock().map_err(|_| "router lock poisoned".to_string())?;
         super::nt_world_blocking::run_blocking(|| guard.search(query, count))

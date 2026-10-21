@@ -57,6 +57,7 @@ pub struct AgentResult {
 
 /// 质量信号 — Sentrux 吸收
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// 未接线规格（Sentrux 吸收）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct _QualitySignal {
     pub score: u32, // 0-10000
     pub metrics: QualityMetrics,
@@ -85,6 +86,7 @@ pub struct QualityViolation {
 
 /// R&D 自动化任务 — RD-Agent 吸收
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// 未接线规格（RD-Agent 吸收）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct _RndTask {
     pub hypothesis: String,
     pub experiment_design: String,
@@ -94,6 +96,7 @@ pub struct _RndTask {
 
 /// R&D 自动化结果
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// 未接线规格（RD-Agent 吸收）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct _RndResult {
     pub hypothesis: String,
     pub outcome: String,
@@ -104,6 +107,7 @@ pub struct _RndResult {
 
 /// 认知状态快照
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct _CognitionSnapshot {
     pub active_tasks: usize,
     pub completed_tasks: u64,

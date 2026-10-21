@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// OFAC SDN Entry (serde 模型, 供未来 serde_xml_rs 使用)
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+/// 未接线规格（供未来 serde_xml_rs 使用）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub struct _OfacSdnEntry {
     #[serde(default)]
     pub uid: String,

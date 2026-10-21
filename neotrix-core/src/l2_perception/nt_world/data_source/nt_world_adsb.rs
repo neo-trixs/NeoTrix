@@ -197,7 +197,6 @@ pub struct AdsbBackend {
 
 impl AdsbBackend {
     pub fn new() -> Self { Self::default() }
-    pub fn _with_point(lat: f64, lon: f64) -> Self { Self { fetcher: AdsbFetcher::new(lat, lon) } }
 }
 
 impl crate::l2_perception::nt_world::nt_world_search::SearchBackend for AdsbBackend {

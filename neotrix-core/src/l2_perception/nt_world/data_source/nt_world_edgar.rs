@@ -336,6 +336,7 @@ impl EdgarFetcher {
     }
 
     /// 抓取公司 XBRL 财务事实 (网络依赖)。
+    /// 待接线（XBRL 事实抓取，见 TODO edgar-kb-ingest-wiring）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _fetch_companyfacts(&self, cik: &str) -> Result<_EdgarCompanyFacts, String> {
         self.rate_limit();
         let url = self._build_companyfacts_url(cik);
@@ -369,6 +370,7 @@ impl EdgarFetcher {
     }
 
     /// E2E 入库：fetch submissions → 解析 → KB `insert_or_get_node` (Filing, domain=edgar)。
+    /// 待接线（KB 入库路径，见 TODO edgar-kb-ingest-wiring）（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
     pub fn _ingest_submissions(
         &self,
         kb: &dyn super::super::l1_facade::KnowledgeStore,

@@ -906,22 +906,6 @@ items:
     落点：nt_act_workflow.rs（模板数据）+ nt_agent_exec.rs（阶段推进与确定性闸）。
     验收：阶段模板下步数上限可静态推导；跨阶段动作被拒且有可读原因；模板可注册多用例而无需新 agent 代码。
     成本：中。风险：阶段过细会打断探索型任务 ⇒ 须留自由模式旁路且旁路要记账。
-- id: skill-contract-compliance-gate
-  title: 技能契约执行率仅 7%（71 个技能只有 5 个有 tests/），且 SKILL.md 的命令/开关可能不存在
-  status: pending
-  priority: high
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 实测——`plugins/skills/SKILL-SPEC.md:84` 明文「❌ No tests/ directory
-    （Dark Forest：compile + test + connect or delete）」，但递归 71 个 SKILL.md 实测：
-    有 tests/ **5**（security-audit / ui-direction / design-audit / design-core / design-identity）、
-    有 references/ **4**、有 scripts/ **3**。同族缺陷（本窗实抓）：`plugins/skills/nt-locate/SKILL.md`
-    声称「四层定位含 AST 层」与 `--no-ast` 开关，**脚本里都不存在**（`nt_locate.py` 306 行，
-    `rg -ni ast` 零命中；`--help` 无 `--no-ast`；实为三层 + `--index/--audit`）⇒ 文档漂移。
-    建议：落只读审计脚本（基线式豁免 + 新增即红），并**必须含「命令/开关可执行性」检查**
-    （只查目录存在性 ⇒ 变成「报 PASS 却没人在乎」的门）。落点：plugins/skills/SKILL-SPEC.md + 新脚本。
-    验收：对造出来的违规技能判红（变异证据：删一个技能的 tests/ 必红）；存量豁免不得被当成合规。
-    成本：小–中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 2。
 - id: nt-locate-ast-layer
   title: nt_locate 缺 AST 定位层（tree-sitter 吸收待做）—— 旧文档的 L4/--no-ast 说法已订正为「待做」
   status: pending
@@ -950,20 +934,6 @@ items:
     **不许既不接线也不标**。落点：同目录 + `l5_cognition/nt_core/mod.rs`。
     验收：每个模块有明确处置记录（接线/删除/design-only 标记），且不留「占位又无人认领」的形态。
     成本：中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 4。
-- id: b22-zero-consumer-audit
-  title: 缺「零消费者巡检」工具 —— 每次吸收都靠人肉 grep，同类零读点会反复长出来
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 批次 22 的实际收获来自**命中已有节点但映射对不对**的复核
-    （graphify / qm / layerfs 三个既有映射全部开码复核，layerfs 还查出证据不实）。
-    代价是纯人肉 grep（multi_agent 五个模块逐个 rg）。建议落只读脚本：统计 l0–l6 的
-    pub fn/类型在**模块外**的引用数，输出清单 + 处置建议（接线/删/design-only），**不得自动删**。
-    判据纪律：引用数必须用**无截断**枚举统计（截断的 grep 只能支持「存在某调用点」），
-    且注释/文档里的提及要排除（否则文档类比会被误计为消费者）。
-    验收：对造出来的零消费者模块判红；对已有模块给出可核对的引用数。
-    成本：小–中。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 4。
 - id: qm-scope-isolation
   title: 缺 scope 化隔离（qm 族缺口）—— 有命令 denylist，但没有「按作用域」的执行隔离面
   status: pending
@@ -1153,7 +1123,7 @@ items:
     验收：临时区无超过 24h 且无进程占用的独立 target；`target/release` 有明确保留策略。
     成本：小（纪律 + 一条脚本）。
 - id: zero-consumer-backlog-1348
-  title: 全仓零消费者条目 7804 个（真死 1348 / 文件内自用 6456）——「已建成未接线」是系统性欠债
+  title: 零消费者欠债 1336 条（真死）—— 首批已处置 12 条，余项待逐条开码
   status: pending
   priority: high
   created: '2026-10-21'
@@ -1168,6 +1138,14 @@ items:
     ①接线 ②删除 ③显式 design-only 三选一；**不许自动删**。
     建议分批：先取 `dead` 且**不在任何测试里**的（真死候选），逐个开码确认后处理；
     `file_local` 大多是 builder/类型（正常），只审**模块级**（整模块零外部引用）那批。
+    2026-10-21 进展（第一批已执行）：按「全仓零引用 + 活模块 + 私有风格」三条件筛出 **12 条**残留助手
+    （playback 5 / nt_world_scrape 2 / nt_world_e8 1 / nt_world_model_v2 2 / nt_world_adsb 1 / frontier 1）⇒ **已删**；
+    另 **8 条**逐条开码判定为「规格/兼容面」或「待接线」⇒ **代码内加标注保留**（⛔ 不删，避免销毁规格）。
+    处置台账已落 `docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv`（1336 行，逐条含
+    disposition/reason，规则 R1–R6 见工具内 LEDGER_RULES）；工具 `nt_zero_consumer_audit.py --ledger` 可复跑。
+    棘轮已接 CI（`--max-dead 1336`）：dead 数**只许降不许升**。
+    余项分布：design-only 1004（已定性/模块未接线，⛔ 不删）/ pending-review 318（下一批逐条开码）/
+    delete-candidate 11（需逐条确认后删）/ wiring-candidate 3（有实现有意图，缺消费者 ⇒ 接线）。
     验收：每批处理后重跑巡检，`dead` 数单调下降且每次下降都有 commit 依据。
     成本：中（工具已就位，剩下是逐条判定的工作量）。
 
@@ -1226,3 +1204,31 @@ items:
     门的判据已能识别「纯转发＝引用」（2026-10-21 已钉进 selftest）⇒ 收敛后不会被误判成两处定义。
     ⛔ 不得为了让门变绿而调大登记表的 allow —— 2026-10-21 已给 allow 加硬上限 ALLOW_MAX=1（超限须在该条
     note 同时含「allow>1」与「exempt:」两个豁免串，否则判红 rc=2）。"
+- id: edgar-kb-ingest-wiring
+  title: EDGAR 的 XBRL 事实抓取与 KB 入库路径已实现但零消费者（待接线）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 零消费者巡检发现（`neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs`）：
+    `_fetch_companyfacts`（抓取公司 XBRL 财务事实）与 `_ingest_submissions`
+    （E2E 入库：fetch submissions → 解析 → KB `insert_or_get_node`(Filing, domain=edgar)）
+    **全仓零引用** ⇒ 代码已写好但没人调用。两处已在代码内加标注「待接线（见本条）」。
+    接线口径：① 找一个真实触发点（知识摄取流水线 / world 层周期任务 / 摄入器调度）把 filings 拉进 KB；
+    ② 接线后该技能在**同一层**消费（禁跨层直引）。
+    验收：至少一条生产调用链；`nt_zero_consumer_audit.py` 中这两条从 dead 消失（棘轮数下降）。
+    成本：小–中。
+- id: skill-manifest-missing-71
+  title: 71 个技能全部没有 `.ntx-manifest.json`（SKILL-SPEC 规则 7 的「薄索引」未落地）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测——递归 71 个 SKILL.md，`.ntx-manifest.json` **0 个存在**；
+    SKILL-SPEC.md 规则 7 明文「Manifest (.ntx-manifest.json) 是薄索引 —— summary + outputs[] paths only」，
+    规则 5 又说「Stateless atoms —— 任何技能都不依赖别的技能的运行态（用 manifest 隔离）」。
+    ⇒ 本仓的 manifest 纪律**整族未落地**：技能间没有声明式隔离，跨技能耦合无处查。
+    连带影响：tests/ 契约对无法从 manifest 的 outputs[] 取期望值（只能从 SKILL.md 抽 ⇒ 漂移守卫而非行为测试）。
+    建议：① 挑 3–5 个代表性技能先落 manifest（summary + outputs[]），验证消费路径；
+    ② 再决定是否全族回填。验收：至少一个**被别的技能/工具消费**的 manifest（非摆设）。
+    成本：中。

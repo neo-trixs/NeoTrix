@@ -407,14 +407,6 @@ impl E8WorldModel {
         self.current_state.vector.iter().map(|&v| v * v).sum::<f64>()
     }
 
-    /// 检测稳定态
-    pub fn _is_stable(&self, lookback: usize) -> bool {
-        if self.prediction_history.len() < lookback { return false; }
-        let start = self.prediction_history.len().saturating_sub(lookback);
-        let recent = &self.prediction_history[start..];
-        recent.iter().all(|s| s.dominant == self.current_state.dominant)
-    }
-
     /// 融合 JEPA 预测到 E8 状态空间
     /// 将 JEPA 的 latent 预测投影到 64 卦，计算 E8 演化
     pub fn _fuse_jepa_prediction(&self, jepa_latent: &[f64], steps: usize) -> Vec<f64> {

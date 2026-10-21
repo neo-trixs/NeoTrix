@@ -109,10 +109,6 @@ impl DualQueueFrontier {
         self.len() == 0
     }
 
-    pub fn _total_seen(&self) -> usize {
-        self.seen.len()
-    }
-
     pub fn stats(&self) -> FrontierStats {
         FrontierStats {
             total_pushed: self.total_pushed,

@@ -51,13 +51,6 @@ impl PlaybackController {
         self.queue.push_back(item);
     }
 
-    pub fn _play_next(&mut self) -> Option<&MediaItem> {
-        if self.current.is_none() {
-            self.current = self.queue.pop_front();
-        }
-        self.current.as_ref()
-    }
-
     pub fn state(&self) -> PlaybackState {
         self.state.clone()
     }
@@ -96,9 +89,6 @@ impl PlaybackController {
         self.queue.len()
     }
 
-    pub fn _clear_queue(&mut self) {
-        self.queue.clear();
-    }
 }
 
 impl Default for PlaybackController {
@@ -183,14 +173,6 @@ impl PlaybackQueue {
         self.queue.get(self.current_index)
     }
 
-    pub fn _set_repeat(&mut self, mode: RepeatMode) {
-        self.repeat_mode = mode;
-    }
-
-    pub fn _toggle_shuffle(&mut self) {
-        self.shuffle = !self.shuffle;
-    }
-
     pub fn current(&self) -> Option<&MediaItem> {
         self.queue.get(self.current_index)
     }
@@ -244,10 +226,6 @@ pub enum EnginePlaybackState {
 }
 
 impl EnginePlaybackState {
-    pub fn _is_idle(&self) -> bool {
-        matches!(self, EnginePlaybackState::Idle)
-    }
-
     pub fn current_item(&self) -> Option<&MediaItem> {
         match self {
             EnginePlaybackState::Loading { item } => Some(item),
