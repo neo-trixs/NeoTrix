@@ -112,9 +112,10 @@ R3_TARGETS: Tuple[Tuple[str, str], ...] = (
 R4_TARGETS: Tuple[Dict[str, Any], ...] = (
     {
         "script": "nt_douyin_fetch.py",
-        "guard": 'raise FetchError("下载内容为空")',
+        "guard": 'raise FetchError("下载内容为空", code="empty")',
         "replacement": "pass  # 变异探针：摘掉「200 空体」守卫",
-        "why": "LESSONS §4 现象A：HTTP 200 + 响应体长度 0 ⇒ 必须写成守卫",
+        "why": "LESSONS §4 现象A：HTTP 200 + 响应体长度 0 ⇒ 必须写成守卫"
+                "（2026-10-21 更新：P6 把守卫改成带失败码 code=\"empty\" ⇒ 片段同步）",
     },
     {
         "script": "nt_feed_watch.py",
@@ -602,11 +603,18 @@ def check_r3(root: Path) -> Result:
     for sym, why in R3_TARGETS:
         if "::" in sym:
             type_name, method = sym.rsplit("::", 1)
-            hit = sym in calls
+            # 限定名调用有两种写法：`Type::method(...)` 与带路径前缀的
+            # `super::mod::Type::method(...)` ⇒ 解析器记的是**完整链**
+            # ⇒ 认「结尾匹配」才算数（2026-10-21 实测：此前只认精确相等，
+            #    而生产代码写的是带 `super::` 前缀的形式 ⇒ 真实调用被误判成零调用）。
+            hit = sym in calls or any(c.endswith("::" + sym) for c in calls)
             if not hit and method in mcalls and defs.get(method, 0) == 1:
                 hit = True  # 方法语法调用 + 全树同名方法唯一 ⇒ 只能它
         else:
-            hit = sym in calls or sym in mcalls
+            # 裸名：直接调用直接采信；**方法语法**调用要求全树同名定义唯一
+            # （否则「另一个类型上的同名方法」会把零调用能力伪装成已接线
+            #  ⇒ 假绿；advisory 里承诺的「同名唯一才采信」在这里兑现）。
+            hit = sym in calls or (sym in mcalls and defs.get(sym, 0) == 1)
         (wired if hit else unwired).append(sym)
     adv = [
         "本门只看**直接**调用点：函数指针 / trait 对象 / 宏展开的间接调用不在射程内"
@@ -1053,6 +1061,57 @@ def _fixture_r3(root: Path, call_in_test: bool) -> None:
                "pub mod fixture;\n")
 
 
+def _fixture_r3_qualified(root: Path, call_in_test: bool) -> None:
+    """R3 限定名夹具：能力是**类型上的方法**，生产代码用**带路径前缀**的限定调用。
+
+    为什么单独造这个夹具（2026-10-21 实测）：解析器记的是**完整调用链**
+    （`super::fixture::FixtureType::fixture_method`）⇒ 门若只认精确相等，
+    真实存在的生产调用会被误判成「零调用」⇒ 这是一条**假红**方向的门缺陷。
+    ⇒ 本夹具把两种写法都钉住：活态（限定调用在生产）判绿、死态（挪进
+    `#[cfg(test)]`）判红。
+    """
+    _write(root / "neotrix-core" / "src" / "fixture.rs",
+           "pub struct FixtureType;\n"
+           "impl FixtureType {\n"
+           "    pub fn fixture_method() -> u8 {\n        7\n    }\n}\n")
+    if call_in_test:
+        _write(root / "neotrix-core" / "src" / "caller.rs",
+               "#[cfg(test)]\nmod tests {\n"
+               "    use super::fixture::FixtureType;\n"
+               "    #[test]\n    fn t() {\n"
+               "        let _ = super::fixture::FixtureType::fixture_method();\n"
+               "    }\n}\n")
+    else:
+        _write(root / "neotrix-core" / "src" / "caller.rs",
+               "use super::fixture::FixtureType;\n"
+               "pub fn call_it() -> u8 {\n"
+               "    super::fixture::FixtureType::fixture_method()\n"
+               "}\n")
+
+
+def _fixture_r3_method(root: Path, duplicate: bool) -> None:
+    """R3 方法语法夹具：唯一方法名 ⇒ 采信；同名方法两处 ⇒ 门无法归属 ⇒ 判红。
+
+    为什么单独造这个夹具（2026-10-21 实测）：裸名目标原先只判
+    「方法语法调用出现过」⇒ 另一个类型上的**同名方法**会把零调用能力
+    伪装成已接线（假绿）。⇒ 门现在要求「全树同名定义唯一」才采信。
+    """
+    _write(root / "neotrix-core" / "src" / "fixture_a.rs",
+           "pub struct FixtureA;\n"
+           "impl FixtureA {\n"
+           "    pub fn lens_mark(&self) -> u8 {\n        1\n    }\n}\n")
+    if duplicate:
+        _write(root / "neotrix-core" / "src" / "fixture_b.rs",
+               "pub struct FixtureB;\n"
+               "impl FixtureB {\n"
+               "    pub fn lens_mark(&self) -> u8 {\n        2\n    }\n}\n")
+    _write(root / "neotrix-core" / "src" / "caller.rs",
+           "pub struct Caller;\n"
+           "pub fn call_it(a: &Caller) -> u8 {\n"
+           "    a.lens_mark()\n"
+           "}\n")
+
+
 def _fixture_r4(root: Path, guard_present: bool) -> None:
     """R4 夹具：一个带守卫 + `--selftest` 的小脚本。
 
@@ -1183,6 +1242,34 @@ def _selftest() -> int:
             tmp = with_fixture(_fixture_r3, True)
             r = check_r3(tmp)
             case("R3 死态（变异探针：调用点挪进 #[cfg(test)]）判红", not r.ok, r.evidence)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+            # 限定名方向（2026-10-21）：解析器把调用记成**完整路径链**
+            # （`super::fixture::FixtureType::fixture_method`）⇒ 门若只做精确相等，
+            # 真实生产调用会被误判零调用（假红方向）。本例钉住结尾匹配这一支。
+            globals()["R3_TARGETS"] = (("fixture_method", "夹具类型方法"),)
+            tmp = with_fixture(_fixture_r3_qualified, False)
+            r = check_r3(tmp)
+            case("R3 活态：限定名调用（带路径前缀）判绿", r.ok, r.evidence)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+            tmp = with_fixture(_fixture_r3_qualified, True)
+            r = check_r3(tmp)
+            case("R3 死态（变异探针：限定名调用挪进 #[cfg(test)]）判红", not r.ok, r.evidence)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+            # 方法语法方向（2026-10-21）：裸名目标若只看「出现过方法调用」，
+            # 另一个类型上的**同名方法**会把零调用能力伪装成已接线（假绿）
+            # ⇒ 要求「全树同名定义唯一」才采信。
+            globals()["R3_TARGETS"] = (("lens_mark", "夹具方法名"),)
+            tmp = with_fixture(_fixture_r3_method, False)
+            r = check_r3(tmp)
+            case("R3 活态：方法语法调用且同名定义唯一 ⇒ 判绿", r.ok, r.evidence)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+            tmp = with_fixture(_fixture_r3_method, True)
+            r = check_r3(tmp)
+            case("R3 死态（变异探针：同名方法两处 ⇒ 无法归属）判红", not r.ok, r.evidence)
             shutil.rmtree(tmp, ignore_errors=True)
         finally:
             globals()["R3_TARGETS"] = old_targets
