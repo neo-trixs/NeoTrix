@@ -1724,6 +1724,22 @@
       "read_only": true,
       "when_not": "它只读 `status.json`（默认 ~/.neobot-nightly/）⇒ 判的是**上一轮**结论，不是实时健康度；没有 status.json ⇒ rc=2（没跑过，不是过）；`outcome=check_only`（只查状态）**不算过** ⇒ rc=1",
       "spec": "plugins/scripts/ops/nt_nightly_status_gate.py 顶部文档（rc：0=pass / 1=不是 pass / 2=判据没生效）"
+    },
+    {
+      "id": "genui-routing-check",
+      "query": [
+        "GenUI 路由",
+        "选面路由",
+        "生成式 UI 判据",
+        "genui",
+        "表格硬约束",
+        "A2UI 口径"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_genui_routing_check.py --check desktop-ui/parts/11-script-genui.html",
+      "kind": "gate",
+      "read_only": true,
+      "when_not": "它判的是**桌面 part 文件**（源码锚点 + node:vm 运行时断言），不是真实浏览器里的像素/点击；`--node-smoke` 在**无 node** 的环境里返 rc=2（未验成）⇒ 别把 rc=2 当绿、也别把它当红去判 CI（CI 上要写成「无 node ⇒ 跳过并说明」）",
+      "spec": "plugins/scripts/ops/nt_genui_routing_check.py 顶部文档（结构级 9 条 ＋ 运行时 20 条断言 ＋ 13/13 变异自证）"
     }
   ],
   "excluded": {
