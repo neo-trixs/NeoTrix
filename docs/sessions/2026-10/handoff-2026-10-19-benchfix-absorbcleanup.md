@@ -1493,3 +1493,20 @@ $ sh plugins/scripts/ops/nt_worktree_gate.sh check     # rc=4
 - ☐ 时间戳实测：本节标题时间取自 `date "+%Y-%m-%d %H:%M"`（不凭印象）。
 - ☐ 三载体对账：TODO.yml（`nt_molt.py --check` ⇒ 84 条）· session 工单（§24 六项）· 本交接件状态表 ⇒ 无「已完成滞留」。
 - ☐ 重章：本件写完即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0。
+
+### 25.5 跨窗文件演化（交接时点的实况，防下一窗误判「谁写的」）
+
+`plugins/scripts/ops/nt_clippy_baseline.py` 在本窗提交（`6f4e29cb8`）**之后**被另一窗继续扩写
+⇒ 提交后 `git status` 显示该文件 M ⇒ **不是本窗漏提交**，是他窗的续作。实测核实：
+
+- 他的版本**保留**本窗的作用域机制（`format_baseline(sites, version, scope=None)` ＋ `# scope:` 首行
+  ＋ `baseline_scope()` ＋ scope 缺失⇒退出码 2）⇒ 是**在我版本之上的扩写**，不是替换。
+- 自证从本窗的 **12 态扩到 13 态**（新增「JSONL 逐行解析 ⇒ 采到 2 条位点」回归钉）
+  ⇒ `python3 plugins/scripts/ops/nt_clippy_baseline.py --selftest` ⇒ rc=0（ALL PASS）。
+- 装饰符号 0 处（本窗清的 6 处未被重新引入）。
+- **兼容性实测**：本窗提交的基线文件（首行 `# scope: nt-neocode-rules`）能被他的版本正常读取
+  ⇒ `check-clippy-baseline.sh --strict` ⇒ rc=0（crates=1 / new=0）⇒ **两版基线互通**。
+
+⇒ ⇒ 故本窗**不争抢该文件**（AGENTS.md「同文件不要两个窗口并行改」）⇒ 待他窗提交后，
+基线与门仍一致 ⇒ 无需返工。⚠️ 若后续两窗同时改同一判据体 ⇒ 以**自证态数更多**且
+`--strict` 在干净检出上 rc=0 者为准。
