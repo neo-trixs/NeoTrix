@@ -462,21 +462,21 @@ items:
     提交后 `git log -S` 自查归属；③ `sh plugins/scripts/ops/nt_worktree_gate.sh check` 的「未提交改动不在任何提交里」清单归零；④ 本窗追加的
     TODO 条目 若被回滚，按 `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` §5 重建。
 - id: judge-content-omitted-zero-consumer
-  title: 「修裁判」P0-3 —— content_omitted 跨语言零读点 + 假 UI 承诺（显示"已省略"但无人消费该信号）
+  title: 「修裁判」P0-3 —— content_omitted 只写不读 + 假 UI 承诺（桌面端补 UI 的具体功能已定，待拍板 a/b/c）
   status: pending
   priority: medium
   created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 复核（**前提已变**）：原证据链的 UI 端 `apps/neobot-desktop/neobot-ui/src/neobot-root.tsx` 所属整棵树已于 2026-10-18 删除（`apps/` 不存在，全仓无 `neobot-ui/`）⇒ 现状是「写端在、UI 端整棵树没了」。`rg -c 'content_omitted' --glob '*.tsx' --glob '*.ts'` = 0 命中。⚠️ 2026-10-07 交接件声称的「渲染 + i18n 两语 + 轨迹门断言（已变异验证）」**不在树里** ⇒ 该声称不可采信。**仍存的假承诺**：`crates/neotrix-neobot/src/nt_store/nt_store_changes.rs:8` 仍写「UI 据此说…」而当前无任何 UI 消费。写端仍在：`rg -l content_omitted --glob '*.rs' crates/ neotrix-core/` = nt_changes.rs、nt_run_trace.rs、nt_store/mod.rs、nt_store/nt_store_changes.rs。来源同份路线文档 §2 T0-3。危害：对外声称「内容已省略/已脱敏」而实际无消费方 ⇒ 承诺与实现脱节。**完成定义需按新前提重定**（新增候选：桌面端 `desktop-ui/` 是否重建该渲染面？）。 修法方向——要么接一个真读点（能消费该标志的调用方），要么把该标志从对外文案里去掉。 ⛔
-    勿删理由：属「说谎承诺」族，与本仓已登记的「名不符实计数字段」同族（本窗 12:4x 刚清过一批）。
+  updated: '2026-10-21'
+  evidence: "2026-10-21 裁决：**桌面端补 UI 的具体功能已定**（用户问「补 UI 具体是什么功能」）。**后端已全齐**（4 个入口，实测）：list_changes(task_id, limit)（列表：id/task_id/at/path/kind/bytes/content_omitted）· get_change(id)（**渲染 diff 的唯一入口**，返回 FileChangeView = change + before/after）· tally_task_paths(task_id)（按文件分组的读/写/改计数 + 最近一笔，用 MAX(rowid) 避同秒撞车）· tally_recent_task_paths（跨最近若干任务，给侧边栏「本轮文件」页）。**缺的只有 UI 消费**。content_omitted=true 的语义 = **该笔 diff 内容超限被整笔略去，只存元信息**（before/after 皆 NULL，bytes 记改后长度）。⇒ **具体功能 ＝ 桌面端侧边栏「本轮文件」页**（不是右栏 —— PanelKind 只有 Clarification/Comparison，那是「问用户」面板不是数据展示面），三点：① 文件列表（按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间）；② 单条详情：点开 → get_change → 渲染 before/after diff；③ **省略态的诚实呈现**（这就是 content_omitted 的用途）：为 true 时**不渲染空 diff**（那会假装「没变化」＝说谎），而是显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**并且本窗实测出更根本的一条**：content_omitted 现在是**只写不读** —— 全仓无任何代码按它分支，只有 DB→struct→trace 的搬运（rg content_omitted 的命中全是赋值/取列/搬字段）⇒ 违反 R-P79「导出 ≠ 接入」。**三个选项（待用户拍板）**：(a) 补 UI 兑现承诺（1 个侧边栏页签 + 3 功能点 + 1 个轨迹门）；(b) 删字段 + 删假承诺（两处 Rust doc 改事实陈述「不存内容，只存元信息」）；(c) **本窗推荐**：保留字段（它是**正确的信息** —— 不存内容时必须知道「没存」，否则前端会渲染空 diff 假装没变化）、把 doc 的「UI 据此说」改成事实陈述、把 (a) 作为**新功能**排进路线而不是塞进本条「修裁判」条目。 **完成定义** —— 选定 (a)/(b)/(c) 之一并落地；(c) 的验收＝两处 Rust doc 不再声称 UI 会说什么，且 content_omitted 的每个字段都有明确读点或明确标注为「预留待 UI 接入」。 勿删理由：属「说谎承诺」族，与本仓已登记的「名不符实计数字段」同族。"
+
 - id: judge-three-layer-vocabulary-conflict
-  title: 「修裁判」P0-4 —— 三套层词汇并存且互斥（l0–l6 前缀 vs role 字段 vs 其它命名面），跨域错位的裁决面
+  title: 「修裁判」P0-4 —— 三套层词汇融合为一套（裁决：不做拍平，做「一套规范 + 显式轴分离 + 一道门」）
   status: pending
   priority: medium
   created: '2026-10-20'
-  updated: '2026-10-20'
-  evidence: 2026-10-20 复核：来源同份路线文档 §2 T0-4 与 §4 T2-2。⚠️ **影响面修正**：路线文档记「1071 个 .rs 文件名含 l[0-6]_ 前缀」，实测 `find neotrix-core/src crates -name '*.rs' | rg -c '/l[0-6]_'` = **2480** ⇒ 比记的**大 2.3 倍**（以实测为准）。**已缩小但未清**：词表 A 已与目录名归一（`REAL_DIRS` 改为真实目录名，d539e8d3e 裁定 ②B ⇒ T0-2 顺带修掉一处「同名不同义」），但旧名（`l1_body_impl`/`l2_world_impl`/`::act::` 等）仍在注释与历史路径里出现（如 `nt_core_guard_chain.rs:10`）⇒ 词汇冲突面缩小但未清。 裁决性质＝**架构决策**（保留哪一套、其它如何映射），不是纯重构
-    ⇒ 需用户/架构裁决后再排期。 ⛔ 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。
+  updated: '2026-10-21'
+  evidence: "2026-10-21 裁决（用户定调「融合为一套」）＋ 代码面复核。**关键发现：三个词表里只有两个是活的，且它们是正交的两条轴** —— A = 代码物理层（l0_substrate..l6_meta，7 个，＝目录名＋跨层依赖 DAG，唯一真源 ArchLayer::REAL_DIRS，d539e8d3e 已归一）；B = 能力抽象层（NodeLayer 12 变体，＝能力树 Z 轴「抽象度/升迁链」）；C = legacy（l0_core/l1_body/.. 10 个）**已死**（全仓无任何目录匹配 ⇒ 只剩注释与历史路径残留）。**A 与 B 正交的实证**：能力树**完全不记录**代码层（rg 'layer_map|l0_substrate' crates/nt-core-capability-tree/ 只命中一处同名 trait 注释）；且能力树**已有三轴模型**（Domain=X 领域 / ConstellationLevel=Y 成熟度 C0-C6 / NodeLayer=Z 抽象层，另加 CapabilityKind 能力类型）⇒ 所谓「L4Cognition 与 l4_emotion 的撞车」是**跨轴同名**，不是语义冲突。⇒ **「融合为一套」的最优解不是拍平成一张表**（拍平 = 12×7=84 个空格，并把「L4Cognition 等于 l4_emotion」这类伪等价永久化），而是**一套命名规范 + 显式轴分离 + 一道机械门**。**四步**：(1) A **不动**（改名要动 2480 个 .rs 的目录名）；它是「代码层轴」，真源已归一。(2) B **去掉 lN 前缀**（L0Primitive→Primitive .. L8Autonomic→Autonomic），保留枚举声明序（Ord 派生＝升迁链次序，靠它）；⇒ 影响面 **18 个 .rs 引用 NodeLayer ＋ 326 个数据节点**（.neotrix/capability_registry.json 是 checked-in 源，722KB，layer 存字面量）⇒ 需**数据迁移 + 旧值兼容读**。(3) C **归档**到 _superseded，代码里只留一行「旧词汇已废，见 X」。(4) **加机械门**：禁止 lN 形式层名出现在非目录名位置 ⇒ 新层名必须来自两个唯一定义处之一。**顺带勘误路线文档两条已过时的断言**（4e1aae769 已修，路线文档未跟上）：as_str() **不再塌缩**（现 l2orchestrator 与 l2world 区分）；parse_layer **未知值拒绝**（不再静默沉底 L0Primitive）。**残留**：bare l2 映射 L2Orchestrator、bare l4 映射 L4Application 的歧义仍在。 **完成定义** —— ① 全仓 rg 只剩两个唯一定义处（REAL_DIRS / NodeLayer）无第三份字符串匹配 ② registry JSON 迁移完且 326 节点 layer 值全为新名、旧值仍可读 ③ 新门能对「手写一个 lN 层名」判红（变异探针两态）④ 能力树三轴文档与代码层轴的正交关系写进 node.rs 顶部。 勿删理由：它是 T2 跨域错位两条的共同裁决面；先删条目会让影响面无处登记。"
+
 - id: neobot-mcp-e2e-verify
   title: neobot MCP 真调用的端到端验证 —— 代码已通（工具进 schema + JSON-RPC tools/call），但**没跑过真 MCP server**
   status: pending
