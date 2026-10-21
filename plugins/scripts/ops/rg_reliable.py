@@ -97,3 +97,27 @@ if __name__ == "__main__":
     n, trusted = count_hits(pat)
     print("pattern=%r hits=%d trusted=%s" % (pat, n, trusted))
     raise SystemExit(0 if trusted else 3)
+
+
+def find_hits(pattern, extra_globs=None, paths=None, word=False, limit=20):
+    """返回 (命中行列表, 可信)。带对照探针；探针不健康 ⇒ 换异源 git grep。"""
+    globs = ["!target/**", "!.git/**", "!.worktrees/**"]
+    globs += list(extra_globs or [])
+    for _attempt in range(3):
+        ctl, _rc, _err = _rg_count(CONTROL, globs, paths, word=word)
+        if ctl > 0:
+            args = ["rg", "-n", "--no-heading"]
+            if word:
+                args.append("-w")
+            args += [pattern, "--glob", *globs, *(paths or [])]
+            r = _run(args)
+            return [ln for ln in r[1].splitlines() if ln][:limit], True
+        time.sleep(0.5)
+    ctl, _rc, _err = _git_grep_count(CONTROL, paths)
+    if ctl > 0:
+        pat = r"\b%s\b" % re.escape(pattern) if word else pattern
+        n, _rc, _err = _git_grep_count(pat, paths)
+        r = _run(["git", "grep", "-n", "-I", "--no-color", pat]
+                 + (["--"] + list(paths) if paths else []))
+        return [ln for ln in r[1].splitlines() if ln][:limit], True
+    return [], False
