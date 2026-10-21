@@ -428,6 +428,30 @@
   - **计数**：测试 503 → **527** ✓；OpenAPI 103 → **104 paths** ✓；clippy 净 ✓。
   - **产品仓提交**：`a164c8e`（信用证流程定义）、`1a9281d`（队列 + 会话规则 + 两份 ADR）、
     `89e77f9`（演练记录 + 架构说明）；**本仓提交** `4d86fa303`（吸收记录 + SIM-69 + 登记表 + 蓝图回写）。
+- [x] **第二十三次执行（2026-10-21：贸易域**以插件的形式存在于 NeoTrix**）**：
+  - **用户裁定落地**：「外贸电商贸易域作为插件的形式存在于 neotrix」⇒ 之前这句话**没有任何机器可查的凭据**
+    （实测：插件清单 5 族无贸易域、登记表 28 行无贸易域行、65 个 `check-*.sh` 无一道看这件事 ⇒
+    **删掉整个贸易域目录，清单门仍全绿**）。
+  - **族 6 `[family.trade_domain]`**（`config/plugin-manifest.toml` ✓）：四要素 =
+    真源 `nt_act_trade/`（46 .rs）· 能力面 `market.rs::TRADE_MANIFEST`（6 条）·
+    装载点 `tree_dispatch::ensure_trade_dispatchers` · 门 `check-trade-plugin-wiring.sh` ✓；
+    另在 `plugins/scripts/plugin-registry.tsv` 增 `trade_domain` 数据行 ✓（表头同步说明「本表也承载域插件行」）。
+  - **新门 `check-trade-plugin-wiring.sh`**（逻辑在 `plugins/scripts/ops/nt_trade_plugin_wiring.py` ✓）：
+    T1 载体 / T2 装载锚点 / T3 家族已登记 / T4 登记表 loader 非空且真源可解析 /
+    **T5 工具清单条数 == 派发器个数**（防「能力面虚标」✓）。
+  - **先红后绿**：立门未登记 ⇒ **2 finding（T3/T4）、rc=1** ✓；登记后 ⇒ **PASS rc=0** ✓。
+  - **门可失败**：`--selftest` **6/6 夹具判对**（5 死态各自判红 + 1 活态判绿）✓ ⇒ 不是恒绿门。
+  - **连带修正清单门 C5 漂移**：`crystal_kernel_plugins.count_top_level` 73→**74**、
+    `scripts.gate_count` 63→**66**（按实测改）⇒ `check-plugin-manifest.sh --strict` **PASS 0 finding（29 records）** ✓。
+  - **如实记录不判红**：能力市场清单里贸易能力 **可执行 2 / 仅声明 3 / 脚手架 1** ⇒ 门打印不判红
+    （判红会让「如实标缺口」变成「不敢标缺口」✓）。
+  - **记录**：ADR `ADR-TRADE-DOMAIN-AS-PLUGIN-2026-10-21` ✓ + SIM-70 ✓ + 蓝图 D-13 一行 ✓ +
+    本仓提交 `16872be22` ✓。
+  - **不止是声明：插件发现面已能看见它**（R-P79「导出 ≠ 接入」的反面）——
+    `python3 plugins/scripts/ops/nt_plugins.py list` ⇒ `trade_domain  [rust-module] loader=✓` ✓；
+    `nt_plugins.py audit` ⇒ **PASS 0 finding（29 records）** ✓。
+  - ⛔ **本条 ADR 不决定**：产品仓 `nt-trade` 的部署形态（仍独立仓独立部署 ✓）、贸易域与产品仓的代码关系
+    （当前同源不同码 ✓）⇒ 触发条件写在 ADR §4，命中即另立 ADR。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
@@ -770,7 +794,33 @@
 三个产品提交用 `git cat-file -t` 逐个核为 `commit` ✓；本仓提交用
 `git log -S 'OPENDESK-UNIFIED-QUEUE'` 自查归属（只有 `4d86fa303` 命中 ✓）。
 
+### 9.2m 第二十三次执行追加（`16872be22`，贸易域以插件形式存在于 NeoTrix）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| 新门自证可失败 | `python3 plugins/scripts/ops/nt_trade_plugin_wiring.py --selftest` | **6/6 夹具判对**（5 死态红 + 1 活态绿） |
+| 门先红 | `bash plugins/scripts/check-trade-plugin-wiring.sh --strict`（登记前） | **2 finding（T3 家族未登记 / T4 登记表无行）、rc=1** |
+| 门后绿 | 同上（登记后） | **PASS、rc=0**（T1 46 .rs / T2 两个锚点 / T3 族已登记 / T4 loader 非空且真源可解析 / T5 清单 4 == 派发器 4） |
+| 插件清单门 | `bash plugins/scripts/check-plugin-manifest.sh --strict` | **PASS 0 finding（29 records）**（含两处 C5 快照按实测改正） |
+| 元门（干净检出） | `git worktree add --detach` 干净树 → `bash plugins/scripts/check-gate-satisfiable.sh` | 本窗的门 **Q2=0（可满足）+ Q1=0（非空门）** ✓；`check-plugin-manifest.sh` 同为 Q2=0/Q1=0 ✓。⚠️ 元门整体 **DONE(advisory)**：唯一红项是 `check-orphan-dirs.sh` 的探针失败（**他窗的门，与本窗无关**） |
+| 装饰符号门（本窗文件） | `python3 plugins/scripts/ops/nt_decor_noise.py --scan --ext .py,.sh` | 本窗两个新文件**零命中**（全仓红项是他窗的 `nt_basis_audit.py` / `nt_square_audit.py`） |
+
+> 元门**拒在脏树跑**（它要写 tracked 文件再还原 ⇒ 脏树上无法区分他窗 WIP 与探针工件）⇒
+> 必须在**干净检出**上跑（AGENTS：数字只信干净检出）。
+> 本窗用的干净检出：`git worktree add --detach <临时目录> HEAD`（含本窗提交 `16872be22`），
+> 跑完即 `git worktree remove` 收掉 ⇒ **不留新 worktree** ✓。
+
 ### 9.3 本窗未做 / 不能由本件证明
+
+- **门不查「装载点是否真被调用」**（SIM-70 的 G-1）：那需要反向调用链 + 判定 `#[cfg(test)]`，
+  文本正则必有假阳性 ⇒ 归 `check_tool_entrypoints.py`。**如实记录，不假装已做**。
+- **跨进程派发未裁决**（G-2）：若要求「agent 直接驱动产品仓的贸易数据」，需另立 ADR 裁决派发面
+  （SIM-64 的 G-3）。**本窗不做**（触发条件写在 ADR §4）。
+- **市场清单里 4 条贸易能力无可用执行器**（G-3）：3 条仅声明 + 1 条脚手架 ⇒ 门如实打印、不判红。
+- **贸易域与产品仓两码并存**（G-4）：同源不同码（NeoTrix 侧进程内域 vs 独立仓产品）⇒ 触发即另立 ADR。
+- **能力台账 `config/capability_systems.toml` 里贸易域的条目**（G-5）描述的是**市场元数据层**，
+  不是整个域 ⇒ 本窗**不制造第二处贸易域登记**。
+
 
 - **控制台未接 `/v1/queue`**（G-1）：队列只走 API，控制台仍是四张实体表 ⇒
   操作员在控制台里看不到那个「一处看完」的清单。**本轮如实记为缺口**（SIM-69 的 tripwire）。
@@ -807,6 +857,17 @@
       **未改任何 NeoTrix `.rs`** ⇒ `cargo xl` 不适用于本窗，**不声称**。
 - [x] 经验吸收：`neotrix-experience absorb`（本轮 **6** 条，cycle `2026-10-21-trade-cut`）
       + **6** 条 route + `route-verify --clean` → **0 ghost**，routes **284**，KB 条目 **1221**。
+- [x] **第二十三次执行（贸易域以插件形式存在）**：
+  - [x] 新门先证明自己会失败：`--selftest` **6/6 夹具判对**（5 死态红 + 1 活态绿）✓
+  - [x] 门**先红后绿**：登记前 2 finding rc=1 ⇒ 登记后 PASS rc=0 ✓
+  - [x] 新门进 `gate-registry.tsv`（injectable，probe `--selftest`）⇒ 元门可发现 ✓
+  - [x] 装饰符号门：本窗两个新文件**零命中**（全仓红项是他窗文件）✓
+  - [x] 元门在**干净检出**（detached worktree）上复跑 ⇒ 见 §9.2m ✓
+  - [x] 提交用 `--only`（9 个文件，全部本窗）⇒ `git show --stat` 逐个核对 ✓；
+        `git log -S 'family.trade_domain'` 自查归属 ✓
+  - [x] 经验吸收（本轮第二手 **5** 条：裁定落地三件套 / 抽象层克制 / 元门干净检出 /
+        缺口打印不判红 / 快照漂移点）+ **5** 条 route + `route-verify --clean` → **0 ghost**，
+        routes **289**，KB 条目 **1231** ✓
 - [ ] `TODO.yml` 仍未更新（共享 WIP，他窗在改）——按约定不碰。
 - [x] 重章：本件改动后重新 `stamp`（见同名 `.attest` sidecar）。
 - [x] **记录纠正（不改原判）**：§8.4 原写「核 44 个 hash」但清单只列了 43 个——漏的是
