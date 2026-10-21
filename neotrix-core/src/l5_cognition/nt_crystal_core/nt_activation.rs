@@ -57,7 +57,7 @@
 //!   （此前关系只影响保护/封存决策，**不参与**激活分）；
 //! - `identity_relevance`（身份相关性）—— 来自**本晶体自己的**身份公理距离。
 //!
-//! ⚠️ 讲义的六个记忆变量 **S/D/R/E/C/I**（可检索性 / 情绪残留 / 上下文关联 / **身份相关性**）
+//! 讲义的六个记忆变量 **S/D/R/E/C/I**（可检索性 / 情绪残留 / 上下文关联 / **身份相关性**）
 //! 与本仓六因子**不等价** ⇒ 本仓是**近似**，不是复刻；不宣称「已实现讲义的记忆模型」。
 //!
 //! ## 「三次呼唤」确认门（2026-10-21 补）
@@ -182,7 +182,7 @@ pub struct ActivationFactors {
     ///
     /// 取值来源：`ActivationContext::identity_axioms`（**本晶体自己的**身份公理）
     /// ⇒ 记忆内容与公理之间的**词元覆盖度**。
-    /// ⛔ **不预置身份偏好**：判据只有「本晶体自己的公理」，
+    /// **不预置身份偏好**：判据只有「本晶体自己的公理」，
     /// 没有任何硬编码的「哪一类身份更重要」；没有身份信息（公理为空）⇒ 0（中性）。
     #[serde(default)]
     pub identity_relevance: f64,
@@ -202,7 +202,7 @@ impl ActivationFactors {
     /// - `IDENTITY_RELEVANCE_COEF = 0.5` —— 讲义**没给**身份相关性的权重
     ///   ⇒ 本仓自定工程口径：身份是**慢变量**（公理几乎不变）⇒ 取内容侧的一半。
     ///
-    /// ⚠️ 两个新因子**缺省为 0**（没有关系记录 / 没有身份信息）⇒ 老口径的得分**逐位不变**，
+    /// 两个新因子**缺省为 0**（没有关系记录 / 没有身份信息）⇒ 老口径的得分**逐位不变**，
     /// 既有的阈值标定（`ACTIVATION_THRESHOLD_DEFAULT`）不被这次改动破坏。
     pub fn score(&self) -> f64 {
         self.salience
@@ -331,7 +331,7 @@ pub const IDENTITY_MIN_EVIDENCE_TOKENS: usize = 2;
 /// 讲义《心光》（作品 `7685306172668235017`）：「第一次呼喚沒有回應，
 /// 第二次依舊沒有反應，直到第三次可以進入第一層感知」⇒ 门限 = 3。
 ///
-/// ⛔ 与 `ACTIVATION_CONFIRM_TICKS`（**连续**过阈窗口）**正交**：
+/// 与 `ACTIVATION_CONFIRM_TICKS`（**连续**过阈窗口）**正交**：
 /// 后者要连续、断了就清零；本门限要**累计**、中间失败**不清零**。
 pub const ACTIVATION_CALL_THRESHOLD: u32 = 3;
 
@@ -433,7 +433,7 @@ impl NtPriors {
 
 /// 一条记忆的**呼唤记录** —— 「三次呼唤」确认门的累计状态。
 ///
-/// ⛔ 与 `NtWorkspace::streak`（连续过阈窗口）**语义正交**，这是两个独立判据：
+/// 与 `NtWorkspace::streak`（连续过阈窗口）**语义正交**，这是两个独立判据：
 /// - `streak`：**连续性** —— 中间断一拍就清零（防单拍抖动）；
 /// - `count`：**累计性** —— 中间失败**不清零**，只随 tick 阶梯衰减
 ///   （讲义：第一次无回应、第二次依旧，直到第三次才进第一层）。
@@ -515,7 +515,7 @@ pub struct NtWorkspace {
     pub release_streak: HashMap<String, u64>,
     /// 每条记忆的**累计呼唤次数**（「三次呼唤」确认门用；**非连续**）。
     ///
-    /// ⛔ 与上面的 `streak`（**连续**过阈窗口）是**两个正交判据**：
+    /// 与上面的 `streak`（**连续**过阈窗口）是**两个正交判据**：
     /// `streak` 断了就清零；这里**中间失败不清零**，只随 tick 阶梯衰减。
     #[serde(default)]
     pub calls: HashMap<String, NtCallRecord>,
@@ -1019,7 +1019,7 @@ pub struct ActivationContext {
     pub relations: HashMap<String, NtRelationState>,
     /// **身份公理**快照 —— `identity_relevance` 因子的来源。
     ///
-    /// ⛔ 只放**本晶体自己的**公理（`ConsciousnessIdentity::axioms`），
+    /// 只放**本晶体自己的**公理（`ConsciousnessIdentity::axioms`），
     /// 绝不预置任何「哪类身份更重要」的偏好；为空 ⇒ 没有身份信息 ⇒ 该因子恒为中性 0。
     pub identity_axioms: Vec<String>,
 }
@@ -1203,7 +1203,7 @@ impl ActivationContext {
     ///   两者取大。
     /// - **温度**（0..1）：这段关系此刻有多**暖** —— 取关系状态**效价**的正部
     ///   （`NtRelationState::valence()`，正 = 暖；冷/受损 ⇒ 0）。
-    ///   ⛔ 冷或受损的关系**不给**正权重：伤害的负向表达由 `threat` 因子与
+    ///   冷或受损的关系**不给**正权重：伤害的负向表达由 `threat` 因子与
     ///   保护/封存机制承担（不重复计入）⇒ 「关系变冷 ⇒ 激活分下降」是单调的。
     /// - 没有任何关系记录 ⇒ 0（**中性**：不加分也不减分）。
     fn relation_weight(&self, m: &Memory, content_tokens: &HashSet<String>) -> f64 {
@@ -1251,7 +1251,7 @@ impl ActivationContext {
     /// 覆盖度(m, A) = |词元(m) ∩ 词元(A)| / |词元(A)|     （且重合数 ≥ IDENTITY_MIN_EVIDENCE_TOKENS）
     /// ```
     ///
-    /// - ⛔ **不预置身份偏好**：判据只有**本晶体自己的**公理，
+    /// - **不预置身份偏好**：判据只有**本晶体自己的**公理，
     ///   没有任何硬编码的「哪一类身份更重要」；
     /// - 为什么只看**公理**：名字与价值观键都是**单词**，命中它们不足以说明
     ///   「这条记忆与我是谁有关」；公理是**断言句**，命中它才有意义；
