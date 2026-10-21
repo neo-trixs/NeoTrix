@@ -49,6 +49,26 @@
 **⚠️ 第一版测试是假绿**：最初写成「重开库后仍 hold」，但进程内静态集合在同进程内**跨重开依然存在** ⇒
 变异体也能过。改法是显式 `consumed_approvals().lock().clear()` 模拟进程重启 —— 这才把两态分开。
 
+### 3.3 经验吸收（experience-tree 五阶段，2026-10-21）
+
+| 项 | 值 |
+|---|---|
+| cycle | `disk1021a`（8 条）+ `disk1021c`（2 条）＝ **10 条**；hub `total_entries` 1311 → **1323**（另 2 条来自自动维度蒸馏） |
+| 落点 | KB `kv_store` `experience` 命名空间；`neotrix-experience list --cycle disk1021a` 可逐条核对 |
+| 路由 | 新增 8 条 `route_table`（`route-verify` ⇒ **330 routes / 0 ghost**） |
+| 吸收的判据类经验 | ①「重开库 ≠ 重启进程」⇒ 变异探针会假绿 ②同文件含他窗 WIP 时 `--only` 不可提交 + 归属三件套 ③Rust 字符串里的 SQL 注释含双引号会提前终止字面量 ④计量口径三查（稀疏/硬链接/符号链接）⑤删除两段式 + 两条硬边界 ⑥「落地 ≠ 闭环」（R-P79 判据＝有活的生产调用点）⑦raw 取件是主路径 ⑧`attest stamp` 必须带文件名 ⑨**absorb 对非法 domain 静默丢弃**（本条是本窗实测发现的门缺陷） |
+
+**⚠️ 吸收期实测到的门缺陷（已记入 KB）**：`neotrix-experience absorb` 对**非法 domain** 的条目
+**静默丢弃且不点名**（写 9 条只报「8 entries」，无报错）。本窗那条用 `NT-ABSORB`（不在合法域清单内）
+被吞。⇒ 吸收后**必须** `list --cycle` 逐条核对，缺条则换合法域 + **新 session_id** 单独重吸
+（复用同 session_id 会被幂等门禁拒）。这是「报 PASS 却少吞了一条」的典型形态。
+
+### 3.4 收尾动作
+
+- 隔离 worktree `nt_disk_verify` ⇒ `prune-one --now` **removed，rc=0**（未用全量 `prune --force`，避免带走他窗 10 个活动 worktree）。
+- `nt_worktree_gate.sh check` ⇒ 本窗 worktree 已不在列表（余 10 个为他窗的）。
+- 交接宣誓 `b445f86a23ff` ⇒ `verify` **OK**。
+
 ## 4. 正在改的文件（关键！逐个列）
 
 | 文件 | 状态 |
