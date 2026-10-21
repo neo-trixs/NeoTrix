@@ -25,6 +25,10 @@ harness 绿 ≠ 真窗绿；真窗才有原生对话框 / occlusion / 焦点争�
 | **需要登录/人工验证**（且不能自主注册） | 复用**用户已开着的那个 Chrome**：`nt_chrome_real.py --list` / `--goto` / `--dom`（真窗口 ⇒ 用户的账号与书签都在）⇒ 必要时让用户**验证一次**，之后该站点的登录态在**自己那份**里持久 | 让用户反复扫码 |
 | 已在跑且带调试端口 | `nt_cdp_exec.py --attach`（**不新开窗口**） | `--launch` |
 
+⛔ **边界（用户 2026-10-21 明确）**：**agent 不代用户登录第三方账号** ——
+不扫码代登、不填密码、不绕验证码 ⇒ 命中需登录的页面 ⇒ 报 `needs_login` 并**停下**，
+把选择权交回用户（只读公开内容不受此限）。
+
 **两把钥匙**：
 - `plugins/scripts/ops/nt_cdp_exec.py` —— **自己的**浏览器（headless、持久 profile、CDP 求值/任意方法/网络事件）。
 - `plugins/scripts/ops/nt_chrome_real.py` —— **用户的**窗口（AppleScript 导航/取 DOM + 真窗截图）。
