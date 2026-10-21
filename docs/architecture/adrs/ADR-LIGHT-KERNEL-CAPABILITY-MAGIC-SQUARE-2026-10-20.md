@@ -229,6 +229,13 @@ E 演化   E-Q 吸收      E-T 熔炼/训练  E-V 评估闭环    E-G 蜕皮/退
 8. **生成闭包**：每格的可执行项必须可由有限基 `(P, L)` 推导；格内不得藏「私有 primitive」。
 9. **基预算**：`|P| + |L|` 只减不增；新增 primitive/law 必须附证据、复用数与 ADR。
 10. **缓存有界**：派生项只进 recipe 缓存（TTL/LRU），不进基、不进注册表。
+11. **覆盖分区（2026-10-21 裁决新增）**：格状态为 `derived`/`hybrid` 时，
+    `contract.slices` 的**每个**切片必须在 `coverage` 里**恰好出现一次**
+    （被某条 recipe 覆盖，或由保留下来的 legacy 可执行项承担）⇒
+    **没有切片被遗忘**，也没有切片被重复认领。
+12. **端口双命名空间（2026-10-21 裁决新增）**：**契约端口**（16 族，幻方唯一定义）
+    与**实例端口**（运行期按动词派生）**必须分离**；`derived`/`hybrid` 格的
+    `coverage` 只能引用**契约端口**（= 该格 `provides`）⇒ 新增实现**不得**产生新契约端口。
 
 > **「幻和」的工程含义**：不是每格数字相等，而是**每行/每列/每条对角线的闭合分都达到阈值 τ**。
 > 归一化分：`S(cell) = w1*derivability + w2*health + w3*evidence + w4*coverage − w5*cost`。
@@ -405,6 +412,75 @@ seq(http_get,
 - **内核**：内核 = 8 个 effect handler + 9 条求值规则 + 类型检查器 +（可选）合成器。内核表面是 8 个 effect kind + 9 条法则 + 16 个契约族，不是能力数。
 - **熵**：`H_basis = |P| + |L|` 是主棘轮；`H_cache = |recipes|` 有界；派生项再多也不进 `H_basis`。**熵的上界是基的大小，不是能力数。**
 
+### 4.8 端口、契约与切片（2026-10-21 裁决）
+
+> **为什么现在裁决**：实施记录 VII 的逐格证否把根因钉在**本 ADR 自己** ——
+> §6.1 的示例清单用 `provides: [hook.eval.v1]`，而幻方 K-G 是 `cognition.policy.v1`；
+> 运行期的实例端口又由 pipeline 动词集合派生（`port_for_verbs`）⇒
+> **契约端口与实例端口是两套命名空间，而投影规则从未被定义** ⇒
+> 运行期可产出端口 ∩ 幻方 16 格端口 = **∅（0/16）** ⇒ 16 格无一能诚实落格。
+> 本节把三条开放问题**正式裁决**，并给出第一格的落法。
+>
+> **依据（实际代码，不是印象）**：
+> - 幻方台账 `config/capability-square.json`：16 格的 `provides` 是 16 个**契约族**
+>   （`perception.{ingest,fuse,verify,guard}.v1` / `cognition.*` / `action.*` / `evolution.*`），
+>   每格带 `requires`（DAG 计划）与 `migration_target`（`config/cell-manifests/<格 id>.json`）；
+>   ⚠️ 16 格的 `contract` 字段**全为 `None`** ⇒ **契约此前根本没有内容**（"实现了吗"不可判）。
+> - 运行期 `nt_data_cell.rs::port_for_verbs`：实例端口 = 动词集合的函数
+>   （`flow.match.v1` / `field.match.v1` / `flow.field.match.v1`）⇒ **实现属性**，不是契约。
+> - K-G 的 legacy `nt_hook_rules::nt_hook_eval`：**同事件规则首个命中** + 三值
+>   （`Warn`/`Block`/`Allow`）⇒ 纯合取谓词**表达不了**（首命中 + 分档）。
+> - P-G 的 legacy `nt_shield.input_gate::CompositeInputValidator`：4 个校验器
+>   （`PromptInjectionDetector` / `CredentialLeakDetector` / `ToolAbuseDetector` /
+>   `LengthValidator`）⇒ **只有 `LengthValidator` 是纯布尔谓词**（`max_length`），
+>   其余三项要模式表 / 语义判断 / severity 分档 ⇒ **纯 recipe 覆盖不了**。
+>
+> **裁决一（端口命名空间）**：**两套命名空间，各司其职** ——
+> - **契约端口**（16 族）：幻方格**对系统其余部分承诺的契约**，由幻方台账**唯一定义**；
+>   **不随实现变**（新增实现**不得**产生新契约端口 ⇒ 幻方不膨胀）。
+> - **实例端口**（`field.match.v1` 等）：**一次实现的能力标签**，运行期按动词集合派生 ⇒
+>   它是**实现属性**（多个实现可共享同一实例端口 ⇒ 身份靠 recipe id，不靠端口）。
+> - ⇒ §6.1 的 `provides: [hook.eval.v1]` 属**实例端口**（写法不误），但 ADR 必须**写明属于哪一套**
+>   （此前两套混用且无投影规则 ⇒ 零交集）。
+>
+> **裁决二（切片与覆盖）**：契约必须**可切** ⇒
+> - 每个幻方格的契约声明**具名切片** `contract.slices`：`id` / `input` / `output` / `recipeable`；
+> - **覆盖 = 分区**：每个切片在 `coverage` 里**恰好出现一次**，要么被某条 recipe 覆盖
+>   （`{"slice":…, "recipe": "<清单 id>"}`），要么由保留下来的 legacy 后端承担
+>   （`{"slice":…, "legacy": "<legacy 可执行项 id>"}`）⇒ **不允许切片被遗忘**
+>   （遗忘 = 谎报覆盖度）。
+> - 格状态三档：`legacy` / `hybrid`（部分切片被 recipe 覆盖）/ `derived`
+>   （**全部** recipeable 切片被覆盖且**不留** legacy 可执行项）。
+> - recipe 侧新增清单字段 `implements: {contract, slice}` ⇒ 投影**逐字可核**。
+>
+> **裁决三（`requires` 双层语义）**：**两层都合法，但含义不同** ——
+> - **格级 `requires` = 计划**（该格在 4×4 DAG 上的位置与上游依赖）⇒ 拓扑，**不随实现变**；
+> - **recipe 级 `requires` = 实际接线**（该 recipe 运行期真正消费的端口）⇒ 纯 recipe 必须为空；
+> - 判据：`recipe.requires ⊆ cell.requires`（recipe 不得比计划要得多）；
+>   差额（计划了但 recipe 没实接的部分）由 `coverage` 记录（legacy 承担 / 尚未覆盖）。
+>
+> **裁决四（第一格怎么落）**：**不靠收窄契约来「造」derived** ——
+> - 纯谓词**覆盖不了**内容级安全（注入 / 凭据 / 工具滥用 ⇒ 需模式表 + 语义判断 + severity 分档）
+>   ⇒ **任何把内容级安全标成 derived 的做法都是谎报覆盖度**；
+> - 故第一格落为 **hybrid**：P-G（`perception.guard.v1`）——
+>   切片 `input_length_admission`（纯谓词）由新 recipe `nt.input_length_gate.pure` 覆盖；
+>   切片 `content_security` 由 legacy `nt_shield.input_gate` 承担；
+> - ⛔ **差异必须写在契约里**：「长度切片 ⇔ `LengthValidator`」**不是完全等价** ——
+>   后者校验**整段输入**长度并产出 `InputViolation{severity}`；recipe 校验**某个字段**长度
+>   并产出 `admitted: bool` ⇒ 该切片只能声称覆盖「声明字段的长度准入」这一子集
+>   ⇒ 差异写进切片的 `input`/`output` 契约串（机器可核），**不许含糊成「等价」**。
+>
+> **裁决五（闭集只按需增长）**：`field_match` 的比较符闭集**新增** `len_lte` / `len_gte`
+> （长度准入是纯谓词，而现有比较符**只能比值、不能比长度**）⇒ **两处同步**
+> （Rust 常量 + Python 门；门**回读 Rust 常量** ⇒ 漂移即红）⇒ 闭集**只按真实需要增长**。
+>
+> **长期进化路线（这才是裁决的目的）**：
+> ① 幻方格的契约从「未定义」逐步变成「具名切片」⇒ 每落一格就多一个**机器可核**的契约；
+> ② 每格的状态沿 `legacy → hybrid → derived` 单向收敛（`coverage` 的分区必须**逐切片**可核）；
+> ③ 切片与 recipe **都不进基** ⇒ `H_basis` 不增（幻方 16 族契约端口固定 ⇒ 幻方不膨胀）；
+> ④ 契约端口与实例端口**永远分离** ⇒ 新实现只增加**实例**（recipe），
+>    不增加契约 ⇒ 幻方的 16 格**始终是 16 格**。
+
 ---
 
 ## 5. 沉积阶梯：每次吸收先问「最低充分层是哪层」
@@ -510,6 +586,22 @@ cost: {latency_ms: 1, tokens: 0}
 source_refs: [ABSORPTION-...]
 license: MIT
 ```
+
+> **2026-10-21 裁决的字段增补（§4.8）**：
+>
+> - `provides` 在本清单里是**实例端口**（本次实现的能力标签，运行期按 pipeline 动词集合派生）；
+>   **契约端口**（16 族）由幻方台账唯一定义，recipe 通过下面的 `implements` 引用它。
+> - **新增可选字段 `implements`**（`kind=recipe` 且该 recipe 要**落进某个幻方格**时必填）：
+>   ```yaml
+>   implements:
+>     contract: perception.guard.v1   # 契约端口（必须逐字等于该格的 provides）
+>     slice: input_length_admission   # 该契约下的具名切片（必须存在于该格的 contract.slices）
+>   ```
+>   ⇒ 投影（哪个实现覆盖了哪个契约的哪个切片）因此**逐字可核**（§4.8 裁决二）。
+> - `requires` 在本清单里是**实际接线**（运行期真正消费的端口；纯 recipe 必须为空），
+>   与幻方格的**计划级** `requires` 是**两层**（§4.8 裁决三），判据 `recipe.requires ⊆ cell.requires`。
+> - 幻方格侧对应新增 `contract.slices`（切片清单）与 `coverage`（**覆盖分区**），
+>   格状态新增 `hybrid`（部分切片被 recipe 覆盖）⇒ 见 §4.2 的不变量 11/12。
 
 ### 6.2 信任分级（热层的安全边界）
 
