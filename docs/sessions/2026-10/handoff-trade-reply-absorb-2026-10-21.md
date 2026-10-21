@@ -213,26 +213,18 @@
 （exit code 4）
 ```
 
-- 本会话**新建** 1 个 worktree：`/private/var/.../opencode/nt_lead_verify`
+- 本会话**新建过** 1 个 worktree：`/private/var/.../opencode/nt_lead_verify`
   （`git worktree add --detach … HEAD`，**干净检出**）—— 用途：仓内编译/测试取证
-  （主树被他窗持续改，不可用）。独立 `CARGO_TARGET_DIR` = `nt_lead_verify_target`（约 2.9G，临时目录）。
-  **当前状态：仓内单元测试仍在跑**（机器被多窗 60+ 个 cargo 占满、load 36，rustc 只拿到 2.2% CPU），
-  期间**服务器重启 3 次把构建打断 3 次**（detached / `start_new_session` / `launchd` 三种托管都被重启带走，
-  launchd 作业随用户会话一起没了）⇒ 最终改用 **cron 每分钟自愈**：
-  - cron 条目：`* * * * * /bin/zsh /private/.../opencode/nt_cron_runner.sh`
-  - 自愈逻辑：PID 锁文件判活（上一轮被重启打断 ⇒ 下一分钟自动续跑）＋ 跑完写 `.done` 不再重启；
-    每步 rc 取 **cargo 本身**的退出码（不接管道 —— LESSONS-2026-10-08 L11，尾命令 `tail` 恒 0 会骗人）。
-  - 结果日志：`/private/.../opencode/nt_lead_cron.log`（`STEP … rc=` 行 = 各步真实退出码）
-  - 完成标记：同目录 `nt_lead_verify.done`（出现即跑完）
-  - **收尾一条命令**：`bash /private/.../opencode/nt_finish.sh`
-    ⇒ 先确认 `.done` 存在，再 `git -C $W checkout -- . && git -C $W clean -fd`
-    （沙箱内容全部已在 HEAD 或他窗已提交 ⇒ 清理不丢东西），再
-    `sh plugins/scripts/ops/nt_worktree_gate.sh prune-one <路径> --now`（**⛔ 禁手删目录**），
-    最后删临时 target 目录 + 撤掉 cron 条目。
-  - 沙箱里**唯一**非我本窗的文件是他窗的 `crates/neotrix-types` 3 行修补与
-    `neotrix-neobot/src/nt_tool_exec.rs` —— 两者**均已进 HEAD**（实测 `git cat-file -e`）⇒ 清理无损失。
-- 离仓 harness 在 `/private/var/.../opencode/nt_lead_harness`（普通目录，不是 git worktree）。
-- 上表其余 worktree 均**非本会话创建**，有未提交改动 ⇒ **不删**。
+  （主树被他窗持续改，不可用）。独立 `CARGO_TARGET_DIR` = `nt_lead_verify_target`。
+  **✅ 已收（2026-10-21 20:1x，收工义务 ②）**：
+  `sh plugins/scripts/ops/nt_worktree_gate.sh prune-one <路径> --now` ⇒ **rc=0（removed）**；
+  临时 target 目录（4.5 G）已删；cron 自愈条目已撤；本窗遗留构建进程已停。
+  （⛔ **手删目录是禁止的**，本窗全程走门。）沙箱内容**全部已在 HEAD 或他窗已提交**
+  （他窗的 `neotrix-types` 3 行修补与 `neotrix-neobot/src/nt_tool_exec.rs` 实测**均已进 HEAD**）
+  ⇒ 清理**无损失**。
+- 离仓 harness 在 `/private/var/.../opencode/nt_lead_harness`（普通目录，不是 git worktree）——
+  9/9 绿 + 2 次变异见红的取证件，**保留**（可复跑：`cd <harness> && cargo test --offline`）。
+- 其余 worktree（5 个，其中 4 个带未提交改动）**均非本会话创建** ⇒ **不删**。
 
 ### 8.2 未提交改动的去向
 
@@ -266,7 +258,9 @@
 
 ### 8.3 门状态
 
-- `sh plugins/scripts/ops/nt_worktree_gate.sh check` 的 exit code：**4**（2026-10-21 18:00 实测）
+- `sh plugins/scripts/ops/nt_worktree_gate.sh check` 的 exit code：**4**（2026-10-21 20:1x 收工复跑）
+  —— **本窗自建的 worktree 已收掉（`prune-one` rc=0）**；门仍红是**他窗**的 4 个脏 worktree
+  （worktree 总数 12→5）⇒ ⛔ 不动他窗的。
   —— 门列出 12 个 worktree / 10 个带未提交改动，其中**本窗的 `nt_lead_verify` 在列**（沙箱），
   其余为他窗（`nt_r3_verify` / `nt_pet_verify` / `nt_exp_verify` / `nt_game_clean` / `nt_v3_verify` …）⇒
   **不手删、不动他窗的**。本窗沙箱的收口见 §8.1。
@@ -310,12 +304,12 @@
 | 证据 | 覆盖什么 | 状态 |
 |---|---|---|
 | **仓内类型面**：`cargo check -p neotrix --lib`（干净检出 + 我的文件） | 整个 crate 的类型检查（含 `nt_api_leads.rs`、facade 转出、路由注册、FT02b 撤回后的最终形态） | ✅ **rc=0**（2026-10-21 17:30:04，6m26s） |
-| **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` / 全量 | 9 条新单测（5 条规则 + 4 条解析） | ⏳ **仍待跑**：19:32 那轮 rustc 被 **SIGKILL（OOM）**——16 GB 内存、swap 用 13.6/14.3 GB、37 个 cargo 并发（**非编译错误**，见 §6 阻塞 4）。cron runner 已加**内存闸**（free < 1.5 GB 就跳过）+ **失败即停**，等机器缓过来自动续跑：日志 `nt_lead_cron.log`、完成标记 `nt_lead_verify.done` |
+| **仓内单元测试**：`cargo test -p neotrix --lib nt_memory_lead` / `api_leads` / 全量 | 9 条新单测（5 条规则 + 4 条解析） | ⛔ **本窗未拿到结果，按「CI 承担全量」原则收掉**：19:32 那轮 rustc 被 **SIGKILL（OOM）**——16 GB 内存、swap 用 13.6/14.3 GB、37 个 cargo 并发（**非编译错误**，见 §6 阻塞 4）；期间服务器重启又打断 2 次。⇒ 收工时已停自愈作业、收掉沙箱（收工义务 ②），**仓内 9 条单测的绿证据留给**：① CI（ci.yml test job 跑 `cargo test --lib -p neotrix`）② 安静时段的 `bash plugins/scripts/ops/nt_test_lib.sh --shards N`（只链接一次，避开链接峰值） |
 | **离仓 harness**：9/9 绿 + 2 次变异见红 | 仓内 **9 条新单测的逻辑**（5 条规则 + 4 条 API 解析/契约，逐条镜像抽取） | ✅ 绿；变异：① 去「未知占比超限即拒绝」⇒ **2 条 FAILED**；② 去「无买家消息即拒绝」⇒ **1 条 FAILED**；还原后 9/9 绿且 `lib.rs` **字节一致**（`diff -q` 通过） |
 | **静态门**：layer-deps / lock-audit / adr-landing / test-registration / commit-attribution | 结构与登记 | ✅ 全绿（naming 判红系他窗文件，见 §8.3）；`check-test-registration.sh` = rc=0（18877 处 test 属性、0 findings ⇒ 9 条新单测**确已注册**） |
 | **生产接线链**：`build_router` ← `start_server_with` ← `entry/daemon_common.rs:60` | 端点是否真在生产链上 | ✅ 实测（`rg` 穷举） |
 
-> ⛔ **未验证项（如实登记）**：① 仓内 9 条新单测**尚未跑出结果**（上表第 2 行），
+> ⛔ **未验证项（如实登记）**：① 仓内 9 条新单测**未跑出结果**（上表第 2 行；本窗按「CI 承担全量」收掉，不是「跑过是红的」）；② 端点**无端到端 HTTP 用例**（未起真服打一次真实请求）——仓内既有的 `nt_trade_*_e2e.rs` 是现成模板（`build_router` + `apply_auth_layer` + 内存 `TradeStore`）⇒ 已登记为 TODO 条目 `trade-lead-role-layer-e2e-http`；③ 端点**无幂等/去重**（每次成功捕获新建一条客户记录），已在模块头「已知边界」登记；④ 端点**未进 neobot 贸易白名单**（agent 打不到）⇒ TODO 条目 `trade-gateway-allowlist-leads-conversation`；⑤ 非分层版 `capture_inquiry` 仍零消费方 ⇒ TODO 条目 `trade-lead-nonlayered-capture-inquiry-disposition`。
 > 不得在总结里写成「测试通过」；② 端点**无端到端 HTTP 用例**（未起真服打一次真实请求），
 > 仓内既有的 `nt_trade_*_e2e.rs` 模式可作模板（起 `build_router` + 内存 `TradeStore`）；
 > ③ 端点**无幂等/去重**（每次成功捕获新建一条客户记录），已在模块头「已知边界」登记。
