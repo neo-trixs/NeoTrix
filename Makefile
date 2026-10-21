@@ -555,3 +555,18 @@ t2-shard:
 
 t3:
 	@cargo nextest run -P t3 --workspace --run-ignored --features network_tests,integration_tests
+
+# ── 统一任务清单（2026-10-21 新增）──────────────────────────────────────
+# 全域交接文档 + 遗留缺陷入口 + 排期正典 + TODO.yml 台账 → 一份可再生视图。
+# ⛔ 为什么是生成器不是快照：交接件每天新增、台账每天蜕皮 ⇒ 手写快照必腐坏。
+unified-tasks:
+	@python3 plugins/scripts/ops/nt_unified_tasks.py
+
+# 门形态：产物与源不一致 ⇒ rc=1（⛔ 不接 CI 阻断：清单随任何交接件变化 ⇒ 会恒红）
+unified-tasks-check:
+	@python3 plugins/scripts/ops/nt_unified_tasks.py --check
+
+# ── 架构审计快照（2026-10-21 新增）──────────────────────────────────────
+# 跑仓内**既有**判据（不自造口径）⇒ 产出带 HEAD sha 与脏文件数的快照。
+arch-audit:
+	@python3 plugins/scripts/ops/nt_arch_audit.py

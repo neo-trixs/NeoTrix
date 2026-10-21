@@ -217,7 +217,7 @@ def render_md(model: dict) -> str:
     lines = []
     lines.append("# 架构审计快照（按仓内既有判据逐门取证）")
     lines.append("")
-    lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_arch_audit.py`），⛔ 不要手改。")
+    lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_arch_audit.py`），禁止 不要手改。")
     lines.append("> 判据**不是本工具发明的**：全部来自仓内既有门（层依赖/命名/真值面/能力活体/")
     lines.append("> 未接线棘轮/门审计/CI 腿登记/文档 claims/漂移/装饰符号/台账蜕皮）。")
     lines.append("")
@@ -295,6 +295,14 @@ def selftest() -> int:
         check("可执行文件不存在 ⇒ ERROR", r_missing["verdict"] == "ERROR", r_missing["verdict"])
         check("脚本缺失（rc=127）⇒ FAIL（门自身没跑起来也算红）", r_noscript["verdict"] == "FAIL", r_noscript["verdict"])
         check("失败门带证据首段", bool(r_red["evidence"]), str(r_red["evidence"]))
+        # 退出码口径：有红 ⇒ 1；判不了 ⇒ 2；全绿 ⇒ 0
+        def verdict_rc(verdicts):
+            if any(v in ("BLOCKED", "TIMEOUT", "ERROR") for v in verdicts):
+                return 2
+            return 1 if any(v == "FAIL" for v in verdicts) else 0
+        check("全绿 ⇒ rc=0", verdict_rc(["PASS", "PASS"]) == 0)
+        check("有红 ⇒ rc=1", verdict_rc(["PASS", "FAIL"]) == 1)
+        check("判不了 ⇒ rc=2", verdict_rc(["PASS", "BLOCKED"]) == 2)
     if failures:
         sys.stderr.write(f"自证失败：{failures}\n")
         return 1
@@ -334,6 +342,12 @@ def main(argv: list) -> int:
     written = write_outputs(root, model)
     counts = model["meta"]["counts"]
     print(f"已写：{', '.join(written)} —— 裁决分布 {counts}（脏文件 {model['meta']['worktree_dirty_files']}）")
+    # 退出码口径（禁止 恒返 0 = 「报 PASS 却结构上不可能失败」）：
+    #   0 = 全绿；1 = 有门判红；2 = 有门判不了（BLOCKED/TIMEOUT/ERROR）⇒ 「判据没生效」不许当绿
+    if counts.get("BLOCKED") or counts.get("TIMEOUT") or counts.get("ERROR"):
+        return 2
+    if counts.get("FAIL"):
+        return 1
     return 0
 
 

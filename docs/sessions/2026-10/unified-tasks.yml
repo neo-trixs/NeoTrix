@@ -1,29 +1,30 @@
 dedupe:
   defect_to_roadmap: {}
   handoff_linked_count: 22
-  handoff_probable_duplicate_count: 128
+  handoff_probable_duplicate_count: 129
   roadmap_alias_to_feature:
     roadmap:A3: feature:N-3
 meta:
   canonical_source: TODO.yml
   counts:
+    audit_red: 3
     decisions_open: 9
     defects_open: 7
     feature_open: 12
     handoff_candidates: 1258
     handoff_closed_skipped: 51
     handoff_linked: 22
-    handoff_probable_dup: 128
-    handoff_unregistered: 1034
+    handoff_probable_dup: 129
+    handoff_unregistered: 1033
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 131
-    todo_total: 132
+    todo_pending: 137
+    todo_total: 138
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 225082
+  - bytes: 236082
     exists: true
     source: TODO.yml
   - bytes: 16814
@@ -35,8 +36,48 @@ meta:
   - bytes: 26206
     exists: true
     source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
-  union_size: 165
+  union_size: 174
 tasks:
+  audit:
+  - confidence: exact
+    evidence: '[decor-noise] FAIL —— 注释里存在装饰符号： /   .github/workflows/ci.yml  (9 处: ⚠⛔❌) /   crates/neotrix-multi-agent/src/coordinator.rs  (8
+      处: ⚠) /   crates/neotrix-neobot/Cargo.toml  (7 处: ★⚠⛔⭐)'
+    id: 装饰符号
+    links: []
+    loc: gate=装饰符号 rc=1
+    owner: python3 plugins/scripts/ops/nt_decor_noise.py --scan --root .
+    priority: unset
+    source: docs/sessions/2026-10/arch-audit.json
+    status: audit-red
+    tier: audit
+    title: '[FAIL] 装饰符号：注释里的装饰符号（R-DECOR-1；只看 .rs，字符串字面量不算）'
+    uid: audit:装饰符号
+  - confidence: exact
+    evidence: === CI 步骤接线结构检查 === / ── (O) 依赖排序：读 dist 必须在 build 之后 ── /   ✅ 通过 / ── (U) 不可达/静默放行检测 ──
+    id: CI 腿登记
+    links: []
+    loc: gate=CI 腿登记 rc=1
+    owner: python3 plugins/scripts/ops/nt_ci_wiring.py
+    priority: unset
+    source: docs/sessions/2026-10/arch-audit.json
+    status: audit-red
+    tier: audit
+    title: '[FAIL] CI 腿登记：新门是否真接进 CI（未接 = 绿色无效）'
+    uid: audit:CI 腿登记
+  - confidence: exact
+    evidence: '[doc-claims] ⏭  跳过（同名文件 3 个，basename 无法定位消费者）: nt_agent/presets.rs / [doc-claims] ❌ 断言被代码反驳：docs/architecture/absorption/ABSORPTION-TRADE-REPLY-EXT-2026-10-21.md
+      /                行：| M5 | **输出语言优先级**：用户设置 > 买家语言 > 短确认消息（OK/谢谢）继承上一条有效语言；最终 lock 覆盖一切；写完再检测语言不符即自修（`background.js:147-181,
+      272-2 /                声称「nt_agent」零消费者；以下 24 个文件引用了 `nt_agent`：'
+    id: 文档 claims
+    links: []
+    loc: gate=文档 claims rc=1
+    owner: bash plugins/scripts/check-doc-claims.sh
+    priority: unset
+    source: docs/sessions/2026-10/arch-audit.json
+    status: audit-red
+    tier: audit
+    title: '[FAIL] 文档 claims：文档里的「已接线/已实现」等断言是否可证'
+    uid: audit:文档 claims
   decisions:
   - confidence: exact
     evidence: 未澄清前不进正典索引
@@ -1265,21 +1306,6 @@ tasks:
     title: neocode provider base_url 的 SSRF 最小闭环（出网白名单校验）—— 现在做最便宜，开放自定义地址后就变贵
     uid: todo:neocode-provider-ssrf-guard
   - confidence: exact
-    evidence: 2026-10-21 实测——`cargo test -p neotrix --lib` 编译失败： `neotrix-core/src/l5_cognition/nt_crystal_core/tests.rs:2078`
-      报 E0433 `use of unresolved module or unlinked crate neotrix`（crate 内部单测里用了外部 crate 路径）。 提交方为 `26ed8fbe3`（fix(crystal)
-      — 跨茧重号导致检索结果不稳定），属已提交状态 ⇒ 阻断全仓 lib 测试。 修法：改为 `use crate::l5_cognition::nt_crystal_core::cocoons::CocoonStore;`。
-      2026-10-21 复核：属主**已在自己工作树改好该行但未提交**（HEAD 仍错）⇒ 本条只需盯他提交， 提
-    id: crystal-core-test-crate-path-break
-    links: []
-    loc: '- id: crystal-core-test-crate-path-break'
-    owner: 台账（TODO.yml）
-    priority: high
-    source: TODO.yml
-    status: pending
-    tier: todo
-    title: 'HEAD 上 nt_crystal_core/tests.rs 在 crate 内用 neotrix:: 外部路径 ⇒ 全仓 lib 测试编译红（属主：crystal 域）'
-    uid: todo:crystal-core-test-crate-path-break
-  - confidence: exact
     evidence: 2026-10-21 吸收 dsh-context（Apache-2.0，raw 实测）时取到的机制：其 `src/shared/types.ts` 的 `ContextEventRecord`（kind：compaction|prune|inject|model|mode，带
       tokens/count/ sub/name 与 fromTurn/fromStep→toTurn/toStep 归因）。我方现状：只有压缩账（shrink_*）与组成账 （ctx_composition），**没有**「窗口为什么变小/谁注入了什么」的事件账。按
       2026-10-09/10-12 教训 （无消费者不硬接 ⇒ 只会造新的零读点），本轮记 design-only。触发条件：出现「窗口为什么变小」 的产品需求，或 exit/summary 机制落地后再接线。落点：l1_action/nt_io/nt_i
@@ -2294,10 +2320,10 @@ tasks:
     title: 产品 G0 决策 Q1–Q7 需用户拍板（试点客户 / 目标市场 / 定价 / 数据驻留 / 密钥托管 / 首发范围 / 内嵌域处置）
     uid: todo:trade-product-g0-decisions
   - confidence: exact
-    evidence: 本窗在共享树上把合规执行器与接线交付入库（97f7805a3 / 799634324），**库级证据齐**（执行器对账门 7/7 PASS、插件接线门 PASS、登记审计 rc=0、运行期清单标
-      executable + input_schema），但**二进制级真调用证明没取到**：子代理在干净检出 + 独立 target 构建 nt-crystal-serve 的那一步没有产出二进制（2026-10-21
-      晚核：临时树里无 target 目录、无 nt-crystal-serve 产物）⇒ ⛔ 当前只能说「登记与接线在库级成立」，不能说「真跑一次拿到真实输出」。另外共享树有他窗在途改动 ⇒ 干净检出上的
-      `cargo test -p neotrix --lib nt_act_trade` 仍未跑过。验收：① 干净检出（git worktree add --detach HEAD）+ 独
+    evidence: 2026-10-21 晚更新：**二进制级真证已拿到**（此前记的是「没取到」，按纪律在原处改判不删原判）。 子代理在**干净检出**（git archive 0d305a6f2
+      ⇒ 5227 文件逐文件 hash 与仓内一致，rc=0）＋**独立 target** （CARGO_TARGET_DIR 独立目录，未碰主树 target）构建出真实二进制 nt-crystal-serve（85,668,352
+      B， sha256 47d7e482…，构建 124m50s，CARGO_EXIT=0）⇒ 真实派发拿到真实输出： ① NT-MIND::trade::trade_production_logistics
+      的 aql_plan ⇒ 真实 ISO 2859-1 表结果 （100/GII/2.5 ⇒ code_letter F、sample_size 20、accept 1 / rejec
     id: trade-platform-clean-checkout-verify
     links: []
     loc: '- id: trade-platform-clean-checkout-verify'
@@ -2306,7 +2332,7 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 平台侧：贸易能力接线在干净检出上未验证（二进制级真调用证明未取到）⇒ 接线状态只有库级证据
+    title: 平台侧：贸易能力的二进制级真调用已取到（曾记「未取到」）—— 接线状态现在有真跑证据
     uid: todo:trade-platform-clean-checkout-verify
   - confidence: exact
     evidence: 从 LayerFS 吸收（2026-10-21，MIT）带来的缺口 §4.2（记录：docs/architecture/absorption/ABSORPTION-LAYERFS-2026-10-21.md）：LayerFS
@@ -2443,6 +2469,113 @@ tasks:
     tier: todo
     title: 磁盘计量口径：落盘占用（calculate_disk_usage）要不要接管 size_bytes？—— 语义裁决，非纯重构
     uid: todo:disk-usage-semantic-adoption
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测：交接件 291 份（docs/sessions/{2025-09,2026-09,2026-10}）＋ 遗留缺陷入口 1 份 ＋ 排期正典 2
+      份 ＋ 台账 132 条，**此前无任何机器可读的合并视图**（nt-handoff-hygiene.sh 头注记「这个请求 2026-10-06 被提了三遍」）。**已落地**：① 生成器
+      plugins/scripts/ops/nt_unified_tasks.py（确定性输出，无时间戳 ⇒ --check 才能当门）② 人读产物 docs/sessions/2026-10/UNIFIED-TASK-LIST.md
+      ＋ 机读产物 docs/sessions/2026-10/unified-tasks.yml（分层：台账/缺陷/排期/特性/需裁决/交接件候选，带出处行号）③ --selftest 自证 14
+      条（含
+    id: unified-task-registry
+    links: []
+    loc: '- id: unified-task-registry'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）—— 生成物 + 门 + 未入账分诊队列
+    uid: todo:unified-task-registry
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测：AGENTS.md「Key Locations」表写「唯一排期真源 = `FINAL-ROADMAP-2026-09-29.md` · `FEATURE-MAP-TASKS-2026-09-29.md`」，而该表的约定是「裸文件名默认指根目录」⇒
+      **两个文件在根目录不存在**（ls 实测 No such file or directory）⇒ 真身在 docs/architecture/misc/roadmap/。docs/sessions/OPEN-DEFECTS.md
+      的总账表也按旧路径引用（影响「去重说明」里的口径核验）。**修法**：AGENTS.md 两处改全路径（或加「见 docs/architecture/misc/roadmap/」一句）；OPEN-DEFECTS.md
+      同步。⛔ 未擅自改 AGENTS.md（宪法文件，多窗在改 ⇒ 需与在
+    id: agents-pointer-drift-roadmap-path
+    links: []
+    loc: '- id: agents-pointer-drift-roadmap-path'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 指针漂移：AGENTS.md 与 OPEN-DEFECTS.md 指向根目录的 FINAL-ROADMAP/FEATURE-MAP-TASKS，实际已迁到 docs/architecture/misc/roadmap/
+    uid: todo:agents-pointer-drift-roadmap-path
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测（统一清单生成时读出）：该文件的「总账」表自述「22 条（已修/已处置 15 / 待处理 7）（2026-10-08 对账）」、「待处理」小节标题写「2026-10-08
+      对账：P1-4/P1-5/P1-6/P2-8/C1~C5 已关闭」⇒ 与磁盘现状一致（生成器按明细表状态列解析出**未关闭 7 条**：P1-3 / P1-13 / P2-10 / P2-11
+      / P2-12 / N1 / N3）✔ 口径自洽。但**该文件是 15 天前的快照**，期间仓内变化很大（台账已从 34 条长到 132 条）⇒ 这 7 条里哪些已被别的窗口修掉、哪些已进台账、哪些已失效，**无人对账**。**完成定义**：逐条核实现状（已修
+      ⇒ 在本文件标注闭环 ＋ 台账退场；未修 ⇒ 迁进 TODO.yml 并指向 id）⇒ 文件头部的对账日期更新。⛔ 本窗只报不改（该文件是「单
+    id: open-defects-stale-reconcile
+    links: []
+    loc: '- id: open-defects-stale-reconcile'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 遗留缺陷单一入口 OPEN-DEFECTS.md 的对账停在 2026-10-06/08（距今 15 天）⇒ 未关闭 7 条需重新对账
+    uid: todo:open-defects-stale-reconcile
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测：nt-handoff-hygiene.sh 判据 1 要求「磁盘上 docs/sessions 下全部 .md ↔ README 表格行逐份对齐」⇒
+      当前门**判红**（差集全是别窗在途的新交接件，例：handoff-trade-reply-absorb-2026-10-21.md / handoff-trendshift-composition-2026-10-21.md
+      / neobot-self-review-2026-10-21.md / nonauthor-read-batch23-2026-10-21.md 等）。本窗只补了自己新增的那一行（UNIFIED-TASK-LIST.md）⇒
+      **别窗的缺口不代改**（他们提交时自己会补）。**完成定义**：磁盘与表格逐份对齐 ⇒ 卫生门转绿；表头份数与日期同步。⛔ 纪律：新增交接必须同时补本表一行，否
+    id: sessions-readme-index-stale
+    links: []
+    loc: '- id: sessions-readme-index-stale'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: docs/sessions/README.md 的「全量清单」滞后于磁盘（表头写 256 份，磁盘已 291 份）⇒ 交接卫生门判红
+    uid: todo:sessions-readme-index-stale
+  - confidence: exact
+    evidence: 2026-10-21 晚二进制级实测（干净检出 0d305a6f2 ＋ 独立 target 构建的 nt-crystal-serve）： 派发失败时错误被**序列化进 JSON**（形如
+      Err 键的输出）却没有走到 main() 的 Err 分支 ⇒ 退出码仍是 0。 根因：neotrix-core/src/entry/nt_crystal_serve.rs 的 run_capability_call
+      里 `let out = block_on_dispatch(fut)?;` 的内层类型是 Result<Value,String> ⇒ 外层的 ? 只取到 Ok(Err(..))； 只有「能力未上架」那条才
+      exit 1。**实测到的三类失败都返回 0**：产品未配置（NotConfigured）、 产品不可达（连不上）、以及未接线 op。⇒ 任何只检查退出码的脚本（CI 步骤、发布门、
+    id: nt-crystal-serve-capability-call-exit-zero
+    links: []
+    loc: '- id: nt-crystal-serve-capability-call-exit-zero'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: nt-crystal-serve capability-call 派发失败时仍返回退出码 0 —— 只看退出码的调用方会把失败当成功
+    uid: todo:nt-crystal-serve-capability-call-exit-zero
+  - confidence: exact
+    evidence: 2026-10-21 架构审计实测（干净检出，产物 docs/sessions/2026-10/arch-audit.json）：nt_gate_coverage.py（门覆盖元门，59
+      道 kind=gate）的 P1 判据判红 —— 3 道门既未接 CI、也未在 EXEMPT 豁免表登记：genui-routing-check · harness-scan · nightly-status-gate。同门
+      P2/P3/P5/P6 全绿（无死豁免、索引脚本都在、59 道门索引可解析、签字态自洽）；P4 跳过（neobot-ui 已迁出本仓 ⇒ 无 subject）。完成定义：三道门要么接进 ci.yml（先探针后门），要么在
+      plugins/scripts/ops/nt_gate_coverage.py 的 EXEMPT 里写明理由登记（含复审条件）⇒ P1 转绿。⛔ 不得为了转绿而把「
+    id: ci-wire-3-uncovered-gates
+    links: []
+    loc: '- id: ci-wire-3-uncovered-gates'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 三道门既没接 CI 也没登记豁免（门覆盖元门 P1 判红）：genui-routing-check / harness-scan / nightly-status-gate
+    uid: todo:ci-wire-3-uncovered-gates
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测（为「版本更新」查口径时发现）：① 仓内唯一的 CHANGELOG.md 标题是「NeoTrix Desktop V2 — Changelog」，最新段
+      v0.25.4 (2026-09-17)，其后依次 v0.25.3 / v0.25.2 / v0.25.1 / v0.25.0 / v0.24.0 / v0.23.1 (2026-09-09)
+      ⇒ 桌面线已到 0.25.4；② Cargo.toml 的 workspace.package version = 0.23.0，17 个本地 crate 用 version.workspace
+      = true 继承 ⇒ crate 线停在 0.23.0；③ Cargo.lock 里 17 个本地包版本 0.23.0（外部包 darling*/tungstenite 同号但无关）；④ 桌面侧另有
+      desktop-ui/t
+    id: release-version-line-divergence
+    links: []
+    loc: '- id: release-version-line-divergence'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 发布版本线与 crate 版本字段脱节：CHANGELOG（Desktop V2 线）已到 v0.25.4，而 Cargo.toml 的 workspace version 仍是 0.23.0
+    uid: todo:release-version-line-divergence
 triage_queue:
   items:
   - confidence: candidate
@@ -11779,18 +11912,6 @@ triage_queue:
     tier: handoff
     title: ledger 加 outcome_unknown INTEGER DEFAULT 0 + 恢复路径置位（吸收 P1-2）。
     uid: handoff:docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md#2
-  - confidence: candidate
-    evidence: ''
-    id: null
-    links: []
-    loc: line 0 (## 阻塞 / 未核实)
-    owner: docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md
-    priority: unset
-    source: docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md
-    status: candidate
-    tier: handoff
-    title: OPEN-DEFECTS：#3（裁决）、#10（所有者）、#11/#12（需先复现）、#13（定位污染源，需二分测试序）、N1（集成测试禁用原因）、N3（装饰星号，CI 层拦）。
-    uid: handoff:docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md#0
   - confidence: candidate
     evidence: ''
     id: null

@@ -296,7 +296,7 @@ def load_open_defects(root: Path) -> list:
         if not re.fullmatch(r"\d+", num):
             continue
         status = cells[3]
-        if any(m in status for m in DONE_MARKERS) or "✅" in status:
+        if any(m in status for m in DONE_MARKERS) or "已完成" in status:
             continue
         did = f"{label.group(1)}-{num}"
         out.append(
@@ -495,6 +495,45 @@ def load_feature_map(root: Path) -> list:
     return out
 
 
+AUDIT_REL = "docs/sessions/2026-10/arch-audit.json"
+
+
+def load_audit(root: Path) -> list:
+    """架构审计层：读审计器产出的 JSON（跑仓内既有判据的结果），非绿门即一行。
+
+    禁止 审计器是**快照**（带 HEAD sha 与脏文件数）⇒ 本层只作定位用，
+    权威绿证据以 CI 干净检出为准。
+    """
+    path = root / AUDIT_REL
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for g in data.get("gates", []):
+        if g.get("verdict") == "PASS":
+            continue
+        out.append(
+            {
+                "tier": "audit",
+                "uid": f"audit:{g.get('gate')}",
+                "id": g.get("gate"),
+                "title": f"[{g.get('verdict')}] {g.get('gate')}：{g.get('scope')}",
+                "status": "audit-red",
+                "priority": "unset",
+                "owner": g.get("cmd"),
+                "source": AUDIT_REL,
+                "loc": f"gate={g.get('gate')} rc={g.get('rc')}",
+                "evidence": " / ".join((g.get("evidence") or [])[:4])[:400],
+                "links": [],
+                "confidence": "exact",
+            }
+        )
+    return out
+
+
 def load_handoff_candidates(root: Path) -> list:
     """交接文档里待办类小节的候选项（散文提取，未分类）。"""
     base = root / SESSIONS_REL
@@ -636,8 +675,9 @@ def build_model(root: Path) -> dict:
     roadmap = load_roadmap(root)
     features = load_feature_map(root)
     decisions = load_decisions(root)
+    audits = load_audit(root)
 
-    known = todo + defects + roadmap + features + decisions
+    known = todo + defects + roadmap + features + decisions + audits
     candidates = load_handoff_candidates(root)
     linked, dup, unregistered, closed_skipped = classify_candidates(candidates, known)
 
@@ -669,6 +709,7 @@ def build_model(root: Path) -> dict:
         "handoff_probable_dup": len(dup),
         "handoff_unregistered": len(unregistered),
         "handoff_closed_skipped": closed_skipped,
+        "audit_red": len(audits),
     }
 
     # 并集：台账 + 排期/特性/缺陷中**未与其它层重合**的条目
@@ -693,6 +734,7 @@ def build_model(root: Path) -> dict:
         "roadmap": roadmap,
         "features": features,
         "decisions": decisions,
+        "audits": audits,
         "candidates_linked": linked,
         "candidates_dup": dup,
         "candidates_unregistered": unregistered,
@@ -723,6 +765,7 @@ def render_yaml(model: dict) -> str:
             "roadmap": model["roadmap"],
             "features": model["features"],
             "decisions": model["decisions"],
+            "audit": model["audits"],
         },
         "dedupe": {
             "roadmap_alias_to_feature": model["alias_map"],
@@ -754,7 +797,7 @@ def render_md(model: dict) -> str:
     lines = []
     lines.append("# 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）")
     lines.append("")
-    lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_unified_tasks.py`），⛔ 不要手改。")
+    lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_unified_tasks.py`），禁止 不要手改。")
     lines.append("> 改判据改生成器再重跑；`--check` 是门（产物与源不一致 ⇒ rc=1）。")
     lines.append("")
     lines.append("## 0. 口径与铁律")
@@ -765,7 +808,7 @@ def render_md(model: dict) -> str:
     lines.append("3. **散文提取不自动晋升** —— 交接文档正文里的待办是自由散文，机器只给候选；")
     lines.append("   候选一律进 §5 分诊队列，**登记进台账是人的裁决动作**。")
     lines.append("")
-    lines.append("## 1. 总量（按口径分列，⛔ 不要横向相加）")
+    lines.append("## 1. 总量（按口径分列，禁止 不要横向相加）")
     lines.append("")
     lines.append("| 口径 | 数量 | 说明 |")
     lines.append("|---|---:|---|")
@@ -773,7 +816,8 @@ def render_md(model: dict) -> str:
     lines.append(f"| 遗留缺陷入口未关闭 | {c['defects_open']} | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |")
     lines.append(f"| 排期正典未完成（批次 A~E） | {c['roadmap_open']} | `FINAL-ROADMAP` §5，去掉已标完成行 |")
     lines.append(f"| 特性级清单未完成（第 1 部分） | {c['feature_open']} | `FEATURE-MAP-TASKS` 第 1 部分 |")
-    lines.append(f"| 需裁决项（排期 + 特性两侧） | {c['decisions_open']} | ⛔ 需项目所有者裁决，agent 不能自裁 |")
+    lines.append(f"| 需裁决项（排期 + 特性两侧） | {c['decisions_open']} | 禁止 需项目所有者裁决，agent 不能自裁 |")
+    lines.append(f"| 架构审计非绿门 | {c['audit_red']} | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |")
     lines.append(f"| **去重后并集** | **{model['union_size']}** | 同一件事只算一次；映射见 §4 |")
     lines.append("")
     lines.append("## 2. 台账（TODO.yml，唯一真源）")
@@ -798,6 +842,7 @@ def render_md(model: dict) -> str:
         (model["roadmap"], "排期"),
         (model["features"], "特性"),
         (model["decisions"], "需裁决"),
+        (model["audits"], "审计"),
     ):
         for t in group:
             lines.append(
@@ -875,7 +920,7 @@ def write_outputs(root: Path, model: dict) -> list:
 
 
 def check_outputs(root: Path) -> int:
-    """门：产物必须与源一致（不一致 ⇒ rc=1，⛔ 不写文件）。"""
+    """门：产物必须与源一致（不一致 ⇒ rc=1，禁止 不写文件）。"""
     model = build_model(root)
     problems = []
     for rel, text in ((OUT_YML_REL, render_yaml(model)), (OUT_MD_REL, render_md(model))):

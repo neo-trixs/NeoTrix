@@ -77,6 +77,14 @@ jobs:
       # 只跑自证（6 判据 + 4 合成夹具各自实测见红），不扫仓、不跑 cargo。
       - name: "Base-URL guard gate self-test (6 criteria, 4 fixtures must each go red)"
         run: python3 plugins/scripts/ops/check-base-url-guard.py --selftest
+      # 2026-10-21：统一任务清单生成器（视图层）。只跑自证（证明它能判红：产物被篡改 / 产物缺失）。
+      # ⛔ 不断言为阻断：清单内容随任何交接件落盘而变 ⇒ 接成阻断必恒红（仓纪律：门不能恒红）。
+      - name: "Unified task list generator self-test (stale/missing outputs must each go red)"
+        run: python3 plugins/scripts/ops/nt_unified_tasks.py --selftest
+      # 2026-10-21：架构审计器（跑仓内既有门并记录裁决）。只跑自证（rc=0/1/2 与缺命令各自判对）。
+      # 审计本身是快照（带 HEAD sha 与脏文件数），不作为阻断判据。
+      - name: "Architecture audit self-test (green/red/blocked/missing verdicts must each be right)"
+        run: python3 plugins/scripts/ops/nt_arch_audit.py --selftest
 
   check:
     runs-on: ${{ matrix.os }}

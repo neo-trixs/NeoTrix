@@ -1,5 +1,42 @@
 # NeoTrix Desktop V2 — Changelog
 
+## v0.26.0 (2026-10-21) — 跨域任务盘点轮（统一清单 + 架构审计 + 晶体域接线）
+
+> **版本线说明**：本仓存在多条版本载体（桌面线以本文件为准，crate 的 `version` 字段另在
+> `Cargo.toml [workspace.package]`）⇒ 本段只更新**桌面/发布线**；crate 版本字段**未动**
+> （理由与裁决入口见 `TODO.yml` 条目 `release-version-line-divergence`）。
+
+### 任务面：全域交接文档 + 待办清单 + 台账 ⇒ 一份统一清单
+
+- 新增 `plugins/scripts/ops/nt_unified_tasks.py`：**确定性**生成器（无时间戳 ⇒ `--check` 可当门）。
+  分层解析 `TODO.yml`（唯一任务数据源）/ `docs/sessions/OPEN-DEFECTS.md`（遗留缺陷入口）/
+  排期正典（`docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md`）/
+  特性级清单（`FEATURE-MAP-TASKS-2026-09-29.md`）/ 291 份交接件的待办类小节。
+- 产物 `docs/sessions/2026-10/UNIFIED-TASK-LIST.md`（人读）＋ `unified-tasks.yml`（机读，含出处行号）。
+- 三条口径铁律：**不发明真源** / **并集去重（数字不相加）** / **散文提取不自动晋升台账**。
+- 读数：台账 138 / 遗留缺陷 7 / 排期 6 / 特性 12 / 需裁决 9 / 架构审计非绿门 3 / 去重后并集 173；
+  交接件候选 1258 ⇒ 已指到台账 id 22、同题 128、已闭环剔除 51、**未入账分诊 1033**（机器只给候选，登记由人裁决）。
+
+### 架构审计：复用仓内既有判据，不自造第二套真相
+
+- 新增 `plugins/scripts/ops/nt_arch_audit.py`：逐门跑既有判据（层依赖 / 命名 / 真值面 / 台账蜕皮 /
+  门判据未生效审计 / 装饰符号 / 未接线棘轮 / 能力活体 / CI 腿登记 / 工具入口 / 文档 claims / 文档漂移），
+  记录裁决 + 耗时 + 证据首段 ⇒ 产物 `docs/sessions/2026-10/arch-audit.json` ＋ `ARCH-AUDIT.md`（带 HEAD sha 与脏文件数）。
+- 干净检出实测：**PASS 9 / FAIL 3**（装饰符号存量债、CI 腿登记、文档 claims）⇒ 失败项已入台账。
+
+### 晶体域：R3 能力带接线（含一处「假接线」修复）
+
+- `fe22e1119`：7 个零调用符号接进晶体回合；修复 `CrystalState::load()` 失败路径返回非空身份名
+  ⇒ 「首跑判据永不成立」⇒ 改用新增的 `CrystalState::exists()`。
+- `5c6b2d4ce`：反射门 R3 两处判据修正 ＋ 合成夹具自证 20/20 ⇒ R3 由红转绿。
+
+### 台账
+
+- 137 → 138 条在账：退场 1 条（`crystal-core-test-crate-path-break`，HEAD 实测 E0433 已不复存在），
+  新收 2 条（`ci-wire-3-uncovered-gates` / `release-version-line-divergence`），
+  更新 3 条证据（反射门收口条件 / 门登记面 / 统一清单进展）。
+
+
 ## v0.25.4 (2026-09-17)
 
 ### Universal Model Gateway — 通用模型网关 + 全流程实现
