@@ -1633,3 +1633,53 @@ $ sh plugins/scripts/ops/nt_worktree_gate.sh check     # rc=4
 
 ⇒ **F1 现状**：4 门里 2 门已接 CI ＋ 2 门有明确不接的理由与复审条件；剩余的
 「cap-dup 常红」与「clippy 棘轮门接线」两个尾巴都挂在 TODO 上，不是遗漏。
+
+### 26.10 子代理两路落地（2026-10-21 15:2x–15:5x）＋ 本窗独立复核
+
+两路子代理（`neotrix-types` 11 条；`neotrix-gateway` 14 条 + `neotrix-reasoning` 7 条）跑完后，
+**主代理逐条读了 diff 并自己实跑判据**（不采信转述）：
+
+| crate | 存量 | 现状（我实跑） | 测试 |
+|---|---|---|---|
+| neotrix-types | 11（另 5 条在测试代码） | `--lib` 0 条、**`--all-targets` 0 条** | 431 passed |
+| neotrix-gateway | 14 | 0 条 | 35 passed |
+| neotrix-reasoning | 7 | 0 条 | 13 passed |
+
+- CI 确切命令（`RUSTFLAGS="-D warnings"`）三 crate 合并跑 **rc=0**。
+- `neotrix-types` 带 `#![deny(warnings)]` ⇒ 另核 **`cargo build` / `cargo check` rc=0**
+  （重点核 `#[expect]` 未兑现会不会变成构建错误：实测 `unfulfilled` 命中 **0** ⇒
+  rustc 不检查未激活工具 lint 的期望 ⇒ 安全）。
+- 我额外核了两处等价性前提：`reasoning/kron.rs` 的 `angles` 长度 == `dim / DEFAULT_BLOCK_SIZE`
+  由构造函数保证且 `dim` 构造后不再改；`types` 的 `needless_range_loop` 里索引 `i` 仍被用作
+  `module_costs` 下标 ⇒ 语义未变。
+
+**本轮最有价值的一条不是 lint，是语义**：gateway 裁决链存在**真 fail-open** ——
+`DebiasConfig.self_preference_penalty` 是外部可写的 f64 ⇒ NaN 进入 `median`/`agreement` ⇒
+「NaN < 阈值」恒为 false ⇒ 裁决从 Review 翻成 **Pass（放行方向）**。
+修法＝`clamp_unit_score(v)`（NaN 落 0，保留旧 `v.max(0.0).min(1.0)` 语义）＋ 两条回归钉。
+⇒ **教训**：把 `max/min` 机械换成 `clamp` 时，**NaN 语义变化可能翻转安全裁决**；
+本仓的 lint 修复必须带「这个值从哪来、能不能是 NaN」的取证，不能只看类型。
+
+**元门（门可满足性）在干净检出 @HEAD 上的实测**（共享工作树脏 ⇒ 门 exit 4 拒跑 ⇒ 改用
+`git archive HEAD` 造干净树）：
+
+```
+check-clippy-baseline.sh        Q2=0  Q1=0   ← 绿且被证
+check-neocode-readout.sh        Q2=0  Q1=0
+check-test-registration.sh      Q2=0  Q1=0
+check-capability-duplication.sh Q2=1  Q1=0   ← Q2=1 是真缺陷（acp-server 两处实现），不是门坏了
+```
+
+（整门 rc=1：全仓 14 道恒红 ＋ 4 道探针失败 ⇒ **仓级既存状态，非本窗引入**。）
+
+**本窗最终口径**：
+
+- **CI clippy 硬腿：16 个 workspace crate 里 15 个已入腿**（余 `nt-core-capability-tree`：
+  36 条存量且 6 个文件有他窗未提交改动 ⇒ 本窗不动 ⇒ TODO `capability-tree-clippy-debt`）。
+- **clippy 棘轮门基线作用域：13 个 crate**（存量 0 条 ⇒ `--strict` rc=0，
+  `SUMMARY crates=13 new=0 fixed=0`）。
+  口径对照：硬腿 15 个（含 `neotrix` 与 `neotrix-neobot`）／棘轮作用域 13 个（不含那两个）
+  ⇒ **不矛盾**：那两个的存量是 0 且已被更严的 `-D warnings` 硬腿覆盖 ⇒
+  棘轮作用域只收「带存量、需要豁免」的 crate。
+- 本窗共 **12 笔提交**（含 2 笔子代理产出、2 笔门判据修复、2 笔 CI 接线、2 笔文档），
+  全部 `--only` 提交并用 `git show --stat` ＋ `git log -S` 自查归属。
