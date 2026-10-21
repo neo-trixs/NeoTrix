@@ -50,13 +50,14 @@
 
 | 面（域键） | 文件 | 行数 | 测试属性 |
 |---|---:|---:|---:|
-| `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/` | 22 | 5,650 | 78 |
-| `crates/nt-neocode-rules/src`（能力模块） | 43 | 16,860 | **494** |
+| `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/` | 22 | 5,690 | 79 |
+| `crates/nt-neocode-rules/src`（能力模块） | 43 | 16,858 | **494** |
 | `neotrix-core/src/bin/nt_neocode.rs` | 1 | 4,515 | 74 |
 | `neotrix-core/src/l1_action/nt_tui_app.rs`（TUI 宿主） | 1 | 6,611 | 108 |
-| **合计（neocode 域）** | **67** | **38,636** | **754** |
+| **合计（neocode 域）** | **67** | **33,674** | **755** |
 
 （上表为 **2026-10-21 干净检出 @HEAD 的快照**；⚠️ **以门为准** ⇒ 本表只作阅读便利，改代码后以门输出为准。）
+- ⛘ **合计行勘误（2026-10-21）**：原合计写 **38,636** 行，与本表四行之和（33,636）**不符**（差 5,000，疑为早期域集合的旧值未随表更新）⇒ 现按表内四行实算改为 **33,674**；文件数 67 ＋ 测试数 755 与表内一致。依据＝读数门口径重算（`check-neocode-readout.sh --strict` rc=0）。
 
 - 域内 `nt-unwired-spec`（未接线规格）标记：**仅 2 处**（`nt_io_neocodex/agent/nt_agent_types.rs`）
   ⇒ 对照全仓 190 处 ⇒ **neocode 域几乎不存在「声明了但没人用」的规格**。
