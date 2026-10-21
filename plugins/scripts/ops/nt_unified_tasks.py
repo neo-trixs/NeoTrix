@@ -501,7 +501,7 @@ AUDIT_REL = "docs/sessions/2026-10/arch-audit.json"
 def load_audit(root: Path) -> list:
     """架构审计层：读审计器产出的 JSON（跑仓内既有判据的结果），非绿门即一行。
 
-    禁止 审计器是**快照**（带 HEAD sha 与脏文件数）⇒ 本层只作定位用，
+    审计器是**快照**（带 HEAD sha 与脏文件数）⇒ 本层只作定位用，
     权威绿证据以 CI 干净检出为准。
     """
     path = root / AUDIT_REL
@@ -797,7 +797,7 @@ def render_md(model: dict) -> str:
     lines = []
     lines.append("# 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）")
     lines.append("")
-    lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_unified_tasks.py`），禁止 不要手改。")
+    lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_unified_tasks.py`），不要手改。")
     lines.append("> 改判据改生成器再重跑；`--check` 是门（产物与源不一致 ⇒ rc=1）。")
     lines.append("")
     lines.append("## 0. 口径与铁律")
@@ -808,7 +808,7 @@ def render_md(model: dict) -> str:
     lines.append("3. **散文提取不自动晋升** —— 交接文档正文里的待办是自由散文，机器只给候选；")
     lines.append("   候选一律进 §5 分诊队列，**登记进台账是人的裁决动作**。")
     lines.append("")
-    lines.append("## 1. 总量（按口径分列，禁止 不要横向相加）")
+    lines.append("## 1. 总量（按口径分列，不要横向相加）")
     lines.append("")
     lines.append("| 口径 | 数量 | 说明 |")
     lines.append("|---|---:|---|")
@@ -816,7 +816,7 @@ def render_md(model: dict) -> str:
     lines.append(f"| 遗留缺陷入口未关闭 | {c['defects_open']} | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |")
     lines.append(f"| 排期正典未完成（批次 A~E） | {c['roadmap_open']} | `FINAL-ROADMAP` §5，去掉已标完成行 |")
     lines.append(f"| 特性级清单未完成（第 1 部分） | {c['feature_open']} | `FEATURE-MAP-TASKS` 第 1 部分 |")
-    lines.append(f"| 需裁决项（排期 + 特性两侧） | {c['decisions_open']} | 禁止 需项目所有者裁决，agent 不能自裁 |")
+    lines.append(f"| 需裁决项（排期 + 特性两侧） | {c['decisions_open']} | 需项目所有者裁决，agent 不能自裁 |")
     lines.append(f"| 架构审计非绿门 | {c['audit_red']} | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |")
     lines.append(f"| **去重后并集** | **{model['union_size']}** | 同一件事只算一次；映射见 §4 |")
     lines.append("")
@@ -920,7 +920,7 @@ def write_outputs(root: Path, model: dict) -> list:
 
 
 def check_outputs(root: Path) -> int:
-    """门：产物必须与源一致（不一致 ⇒ rc=1，禁止 不写文件）。"""
+    """门：产物必须与源一致（不一致 ⇒ rc=1，不写文件）。"""
     model = build_model(root)
     problems = []
     for rel, text in ((OUT_YML_REL, render_yaml(model)), (OUT_MD_REL, render_md(model))):
