@@ -7,7 +7,7 @@
   （握手 + 掩码文本帧 + 帧解析），只够与 Chrome DevTools Protocol 通信。
 
 用法：
-  # 启动一个带调试端口的 Chrome 并打开页面（临时 profile ⇒ 无登录态，但能过反爬挑战）
+  # 启动一个带调试端口的 Chrome 并打开页面（默认用 agent 自己的持久 profile）
   python3 plugins/scripts/ops/nt_cdp_exec.py --launch --url <URL> --port 9222 --wait 5
 
   # 对已开着的浏览器求值（JS 表达式作为**最后一个参数**）
@@ -19,7 +19,8 @@
       --page-url "https://www.douyin.com/user/<sec_uid>"
 
 本脚本**只做**「把一段 JS 丢给浏览器、拿回结果」；
-导航/滚动/登录一律归上层（`nt_douyin_capture.py` 负责发哪段 JS）。
+导航/滚动一律归上层（`nt_douyin_capture.py` 负责发哪段 JS）；
+本层**不执行任何登录动作**（账号态由用户自己建立，本层只负责别反复索要）。
 
 退出码：0 成功 / 1 执行失败（网络/握手/JS 异常）/ 3 用法错。
 """
@@ -446,14 +447,15 @@ def launch_chrome(
 
     ## profile 口径（2026-10-21 用户两次纠正后的定案）
 
-    | 模式 | 用途 | 登录态 |
+    | 模式 | 用途 | 账号态 |
     |---|---|---|
-    | **默认：持久 profile**（`~/.neotrix/chrome-profile`） | **agent 自己的浏览器**（可 `--headless` 无 UI）⇒ 自己取 URL 信息、自由穿梭各站点 | **持久存在** ⇒ 登录**只需一次**（且只在需要时） |
+    | **默认：持久 profile**（`~/.neotrix/chrome-profile`） | **agent 自己的浏览器**（可 `--headless` 无 UI）⇒ 自己取 URL 信息、自由穿梭各站点 | **持久存在** ⇒ 账号态**只需建立一次**（且只在需要时；建立动作由用户自己完成） |
     | `--profile <真实 profile>` | 复用**用户**浏览器里那份（带书签/账号） | 在 |
-    | `--allow-temp-profile` | 一次性临时实例 | 无（**每次都要重新扫码**） |
+    | `--allow-temp-profile` | 一次性临时实例 | 无（**每次都要重新建立**） |
 
-    ⇒ 默认**不再**用「每次新建的临时 profile」：那既没有书签也没有登录态，
-    等于每次都去索要用户的登录（用户已明确纠正过两次）。
+    ⇒ 默认**不再**用「每次新建的临时 profile」：那既没有书签也没有账号态，
+    等于每次都去要用户重新建立账号态（用户已明确纠正过两次）。
+    ⇒ 本层**不执行登录动作**（不扫码代登、不填密码、不绕验证）。
     """
     chrome = find_chrome()
     profile = profile_dir or os.path.join(
@@ -598,10 +600,10 @@ def _selftest() -> int:
 
 
 def find_live_debug_port(ports: Optional[List[int]] = None) -> Optional[int]:
-    """找**已经在跑**且带调试端口的浏览器（⇒ 复用既有登录态，不新开窗口）。
+    """找**已经在跑**且带调试端口的浏览器（⇒ 复用既有账号态，不新开窗口）。
 
     为什么要有（2026-10-21 用户指出）：`--launch` 默认用**临时 profile**
-    ⇒ **每次都要重新扫码登录**（浏览器里明明已经存好登录态）。
+    ⇒ **每次都要重新建立账号态**（浏览器里明明已经存好了）。
     ⇒ 正确姿势：**先 attach 既有实例**；实在没有才 `--launch --profile <真实 profile>`。
     """
     candidates = ports if ports is not None else list(DEFAULT_PORTS)
@@ -621,8 +623,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument(
         "--launch",
         action="store_true",
-        help="启动一个带调试端口的 Chrome（⚠️ 默认用**临时 profile** ⇒ 无登录态；"
-        "要复用登录态请用 --profile <真实 profile>，或先 --attach）",
+        help="启动一个带调试端口的 Chrome（默认用 agent 自己的**持久 profile**；"
+        "要复用用户浏览器那份请用 --profile <真实 profile 目录>，或先 --attach）",
     )
     ap.add_argument(
         "--profile",
@@ -632,7 +634,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument(
         "--attach",
         action="store_true",
-        help="**复用既有**带调试端口的浏览器（不新开窗口 ⇒ 不用重新登录）；"
+        help="**复用既有**带调试端口的浏览器（不新开窗口 ⇒ 不用重新建立账号态）；"
         "找不到就报错并给出可复制的启动命令",
     )
     ap.add_argument(

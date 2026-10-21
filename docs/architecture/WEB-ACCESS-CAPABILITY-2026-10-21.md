@@ -13,10 +13,10 @@
 1. **通用层已落地**：`nt_web_access.py` = 「URL → 统一结果形状」的一层，**不含任何站点专属逻辑**
    （站点名只出现在**文档字符串的否定说明**里——第 10 行「里面没有抖音、没有小红书、没有 B 站」；
    代码路径**零**站点分支 ⇒ 站点专属属于**消费方**）。
-2. **两档会话**（`--session self|user`）：档 1 = **自己的** headless 浏览器（持久 profile，登录态留住）；
+2. **两档会话**（`--session self|user`）：档 1 = **自己的** headless 浏览器（持久 profile，账号态留住）；
    档 2 = **用户的**真窗口（需账号时显式声明）。**绝不静默降级**：要 `user` 而不可用 ⇒ 报 `session_unavailable`。
 3. **统一结果形状**：20 个键，**两档键集合逐键相等**（实测 + 自检双证）⇒ 消费方只吃一份。
-4. **失败可区分**：站点级 8 类（`dns`/`connect`/`timeout`/`http_status`/`needs_login`/`blocked_or_challenge`/`parse`/`budget_exceeded`）
+4. **失败可区分**：站点级 8 类（`dns`/`connect`/`timeout`/`http_status`/`requires_account`/`blocked_or_challenge`/`parse`/`budget_exceeded`）
    **各有独立退出码 + 独立文案 + 独立处置建议**；另列 4 类**能力/策略级**扩展，避免把「会话不可用」误当「站点失败」。
 5. **礼貌**：同 host **锁覆盖整个请求**（不是只锁「等间隔」）⇒ 绝不并发；限速默认 1.0s/host；
    每次抓取有**页数/字节配额**；`robots.txt` **读取并尊重**，拿不到 ⇒ 如实标 **「未判定」**（不假装尊重）。
@@ -24,7 +24,11 @@
    **先查再用**（按 URL 查缓存 ⇒ 不发网络请求；按**内容指纹**查 ⇒ `duplicate=true` ⇒ **不重复产出**）。
 7. **观测**：每次抓取一行 JSONL（`ts/url/final_url/status/ms/bytes/fp/fail/session/cache/dup`）⇒ `~/.neotrix/web_access.log`。
 8. **本轮真机抓到 2 个公开站点**（`example.com` / `docs.python.org/3/`）：200 / 标题 / 正文字数 / 指纹见 §7。
-9. **本能力已登记进脚本插件注册表**（`plugins/scripts/plugin-registry.tsv` 行
+9. **⛔ 本能力不含任何登录动作，也不按登录 URL 判定**（2026-10-21 用户指令「移除登陆登陆url」）：
+   没有扫码代登、没有填密码、没有绕验证码，也没有「登录 URL 后缀表」；
+   页面要账号 ⇒ 判 `requires_account` 并**停下**（处置建议只说「换公开来源或自取」，
+   **不引导去用谁的账号态**）。
+10. **本能力已登记进脚本插件注册表**（`plugins/scripts/plugin-registry.tsv` 行
    `tool:nt-web-access`，装载锚 = `python3 scripts/ops/nt_web_access.py --url <URL>`）
    ⇒ **模型侧可选用**。（登记前的状态：只有 `tool:ops-nt-toolset` 那条 glob 行覆盖，
    没有指名行 ⇒ 可发现但不可指名。）
@@ -64,7 +68,7 @@
 
 | 档 | `--session` | 用谁的浏览器 | 何时用 | 代价 | 实测状态（2026-10-21） |
 |---|---|---|---|---|---|
-| 档 1（默认） | `self` | **agent 自己的** headless Chrome（`--headless=new`，持久 profile `~/.neotrix/chrome-profile`） | 公开页面、无需账号 | 无 UI；登录态**持久** | ✅ **跑通**（§7） |
+| 档 1（默认） | `self` | **agent 自己的** headless Chrome（`--headless=new`，持久 profile `~/.neotrix/chrome-profile`） | 公开页面、无需账号 | 无 UI；账号态**持久** | ✅ **跑通**（§7） |
 | 档 2（显式） | `user` | **用户的**真窗口（AppleScript 导航 + JS 取 DOM） | 需要账号 / 人工验证 | 占用用户窗口；取 DOM 需用户**一次性**开关 | ⚠️ **跑通但降级**（JS 开关未开 ⇒ 只取标题/URL，§7.3） |
 
 **三条硬纪律**：
@@ -78,7 +82,7 @@
 
 - **复用优先**：先找**活着的 headless** 实例（`Browser.getVersion` 的 UA 含 `HeadlessChrome` 才算）
   ⇒ **绝不**把用户自己的 GUI 浏览器当成档 1 去驱动。
-- **否则自己起**：`--headless=new --user-data-dir=~/.neotrix/chrome-profile`（**持久** ⇒ 登录态留住，不用每次扫码）
+- **否则自己起**：`--headless=new --user-data-dir=~/.neotrix/chrome-profile`（**持久** ⇒ 账号态留住，不用每次重新建立）
   ⇒ 冷启动等 DevTools 端口 `--boot-timeout`（默认 60s；**首启建 profile 实测 >30s**，这是把 30 当超时会被打脸的原因）。
 - **收工**：只杀**自己**启动的那个（`ps -o comm=` 核对进程是 Chrome 再 SIGTERM）⇒ 实测**无残留**。
 
@@ -147,7 +151,7 @@
 | `connect` | 11 | `ERR_CONNECTION_REFUSED/RESET/…`、`ERR_ADDRESS_UNREACHABLE` | 检查网络/代理/目标是否在线 |
 | `timeout` | 12 | `ERR_TIMED_OUT`、socket 超时、CDP 命令超时 | 加大 `--timeout` 或换更快的站点 |
 | `http_status` | 13 | `status < 200 或 ≥ 400` | 看 status：404=不存在；403/429=被限/被禁 |
-| `needs_login` | 14 | URL 含 `/login|/signin|/passport|/auth` 或标题/正文含「登录/sign in/log in」 | 改用 `--session user` |
+| `requires_account` | 14 | 标题/正文含「请先登录 / 登录后查看 / sign in / log in」等**账号提示** | 本能力只取公开内容 ⇒ 换公开来源或自己取（**不代登录、不处理登录 URL**） |
 | `blocked_or_challenge` | 15 | 标题/正文含「验证码/人机验证/captcha/just a moment/checking your browser…」 | 降速（`--rate`）/换档；勿硬刚风控 |
 | `parse` | 16 | 抽取脚本抛错 / 返回不是 JSON / 拿不到正文 | 该站可能纯前端渲染；检查 `--wait` |
 | `budget_exceeded` | 17 | 页数或字节配额用尽 | 提高 `--max-pages/--max-bytes` 或分批抓 |
@@ -162,7 +166,7 @@
 | `usage` | 3 | URL 非法/参数缺 |
 | `unclassified` | 1 | 未分类（带原文） |
 
-⚠️ `needs_login`/`blocked_or_challenge` 是**启发式**（`detect_obstacle()`）⇒ 结果里带 `detected_by="heuristic"`，
+⚠️ `requires_account`/`blocked_or_challenge` 是**启发式**（`detect_obstacle()`）⇒ 结果里带 `detected_by="heuristic"`，
 调用方据此**降级**处理，**别据此做风控决策**。自检里正例/反例都有（正常页**不得**被误判）。
 
 **退出码口径**：单 URL ⇒ 就是该 URL 的失败码；批量 ⇒ 0 全成 / 2 部分失败 / 全灭取首个失败码。
@@ -193,7 +197,7 @@
 - **先查再用**（两级）：
   1. **按 URL 查缓存**（`scope`=档位）⇒ 命中且未过期 ⇒ **不发网络请求**（实测 `duration_ms=1`）。
   2. **按内容指纹查** ⇒ 不同 URL 同内容 ⇒ `duplicate=true` + `duplicate_of` ⇒ **不重复产出**。
-- **按档隔离**：`scope`（`self`/`user`）进缓存键 ⇒ 档 2（用户登录态）**不**吃档 1 的匿名内容（否则「要登录态」却拿到匿名内容 = 静默错答）。
+- **按档隔离**：`scope`（`self`/`user`）进缓存键 ⇒ 档 2（用户浏览器那一档）**不**吃档 1 的匿名内容（否则跨档拿到错内容 = 静默错答）。
 - **判定一起缓存**：404 的判定也写进缓存 ⇒ 缓存命中时**结论一致**（404 仍是 404，不会变成成功）。
 - **落盘位置**：`~/.neotrix/web_cache/<指纹>.json` + `index.json`（**不在仓内**）。
 - **`--offline`**：只读缓存 ⇒ 未命中即 `cache_miss`（**不发任何网络请求**）。
@@ -284,7 +288,7 @@ python3 plugins/scripts/ops/nt_web_access.py --url https://example.com/ --sessio
 ```
 
 ⇒ **导航是真的**（用户的 Chrome 真的打开了 example.com，`title`/`final_url` 都对），
-**正文没拿到**（用户没开「允许 Apple 事件中的 JavaScript」）⇒ **如实降级**、**不假装尊重**、**不索要登录**。
+**正文没拿到**（用户没开「允许 Apple 事件中的 JavaScript」）⇒ **如实降级**、**不假装尊重**、**不索要账号**。
 
 **收工纪律实测**：跑完后 `count of windows = 0`、我们开的标签已关、
 `--allow-launch-user-chrome` 启动的 Chrome **自动退出** ⇒ 用户桌面恢复原状。
@@ -325,7 +329,7 @@ python3 plugins/scripts/ops/nt_web_access.py --url https://example.com/ --sessio
 | G4 | **限速默认值 1.0s 的依据是「通行礼貌下限」** | 无权威标准；站点有 `Crawl-delay` 时未自动采用 | 高频抓取应显式 `--rate`；`Crawl-delay` 自动采用列入待办 |
 | G5 | **档 2 的 JS 开关** | 需要用户**一次性**手动开关（Chrome「查看 > 开发者 > 允许 Apple 事件中的 JavaScript」）⇒ 开关未开时档 2 **只能取标题/URL** | 已如实表达：`degraded` + `status=null` + `text=""`；**不索要登录**、不代为改设置 |
 | G6 | **档 2 默认不代为启动用户 Chrome** | 需显式 `--allow-launch-user-chrome`（会在用户桌面弹窗） | 保守取向；启动后我们**自动退出**它 |
-| G7 | **`needs_login`/`blocked_or_challenge` 是启发式** | 基于 URL/标题/正文关键词；可能误报（正文里提到「登录」也算） | 已标 `detected_by="heuristic"`；别据此做风控决策 |
+| G7 | **`requires_account`/`blocked_or_challenge` 是启发式** | 基于标题/正文关键词；可能误报（正文里提到「登录」也算） | 已标 `detected_by="heuristic"`；别据此做风控决策。⛔ **已移除按登录 URL 判定**（`/login|/signin|/passport|/auth` 那张表）：URL 带 login 字样不等于要账号，按 URL 判会误伤正常页面，而「登录路径怎么处理」不属于本能力 |
 | G8 | **`dns` 类本机未真机复现** | 本机 DNS 被透明代理接管 ⇒ Chrome 报 `ERR_CONNECTION_CLOSED`（判 `connect`） | `dns` 判据由自检覆盖；真机需在无透明 DNS 的网络复测 |
 | G9 | **单页正文/链接有上限** | `--max-text` 200k / `--max-links` 200 | 超长页面会截断（**截断长度**在结果里未单列字段，靠 `bytes` 可看出是否触顶；属已知取舍） |
 | G10 | **无跨进程限速** | `HostGate` 只在**单次进程内**生效；多次运行之间不共享节流状态 | 频繁起进程批量抓 ⇒ 可能突破站点期望的速率（**用 `--rate` 显式压低**） |

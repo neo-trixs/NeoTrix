@@ -14,7 +14,7 @@
 
 | 档 | `--session` | 用谁��浏览器 | 什么时候用 | 代价 |
 |---|---|---|---|---|
-| 档 1（默认） | `self` | **agent 自己的**浏览器（`--headless`，持久 profile `~/.neotrix/chrome-profile`） | 公开页面、无需账号 | 无 UI；登录态**持久**（只在真需要时登录一次） |
+| 档 1（默认） | `self` | **agent 自己的**浏览器（`--headless`，持久 profile `~/.neotrix/chrome-profile`） | 公开页面、无需账号 | 无 UI；profile 持久（cookie/缓存留住 ⇒ **不需要重复登录**） |
 | 档 2（显式） | `user` | **用户的**真窗口（`nt_chrome_real.py` ⇒ AppleScript 导航 + JS 取 DOM） | 需要账号 / 人工验证 | 占用用户窗口；取 DOM 需要用户**一次性**开关 |
 
 ⇒ 接口必须**显式声明**用哪档（`--session self|user`），结果里 `session` 字段
@@ -44,7 +44,7 @@
 | `connect` | 11 | 连接被拒/重置/不可达 |
 | `timeout` | 12 | 超时 |
 | `http_status` | 13 | HTTP 状态码非成功（4xx/5xx） |
-| `needs_login` | 14 | 需要登录/账号（启发式判定） |
+| `requires_account` | 14 | 该内容需要账号才能查看（启发式判定；**不代登录、不处理登录 URL**） |
 | `blocked_or_challenge` | 15 | 被拦截 / 人机验证（启发式判定） |
 | `parse` | 16 | 内容解析失败（拿不到正文） |
 | `budget_exceeded` | 17 | 超出本次抓取配额（页数/字节） |
@@ -121,7 +121,7 @@ EXIT_DNS = 10
 EXIT_CONNECT = 11
 EXIT_TIMEOUT = 12
 EXIT_HTTP_STATUS = 13
-EXIT_NEEDS_LOGIN = 14
+EXIT_REQUIRES_ACCOUNT = 14
 EXIT_BLOCKED = 15
 EXIT_PARSE = 16
 EXIT_BUDGET = 17
@@ -136,7 +136,11 @@ FAILURE_KINDS: Dict[str, Tuple[int, str, str]] = {
     "connect": (EXIT_CONNECT, "连接失败（拒绝/重置/不可达）", "检查网络/代理/目标是否在线"),
     "timeout": (EXIT_TIMEOUT, "超时", "加大 --timeout 或换更快的站点"),
     "http_status": (EXIT_HTTP_STATUS, "HTTP 状态码非成功", "看 status：404=不存在；403/429=被限或被禁"),
-    "needs_login": (EXIT_NEEDS_LOGIN, "需要登录/账号", "改用 --session user（用户的登录态）"),
+    "requires_account": (
+        EXIT_REQUIRES_ACCOUNT,
+        "该内容需要账号才能查看",
+        "本能力只取公开内容（不代登录、不处理登录 URL）⇒ 换公开来源或自取",
+    ),
     "blocked_or_challenge": (EXIT_BLOCKED, "被拦截或遇到人机验证", "降速（--rate）/换档；勿硬刚风控"),
     "parse": (EXIT_PARSE, "内容解析失败（拿不到正文）", "该站可能是纯前端渲染；检查 --wait"),
     "budget_exceeded": (EXIT_BUDGET, "超出本次抓取配额", "提高 --max-pages/--max-bytes 或分批抓"),
@@ -151,7 +155,7 @@ FAILURE_KINDS: Dict[str, Tuple[int, str, str]] = {
 #: 站点级 8 类（对外承诺的「失败可区分」口径）
 SITE_FAILURE_KINDS = (
     "dns", "connect", "timeout", "http_status",
-    "needs_login", "blocked_or_challenge", "parse", "budget_exceeded",
+    "requires_account", "blocked_or_challenge", "parse", "budget_exceeded",
 )
 
 # ── 统一结果形状 ──────────────────────────────────────────────────────────
@@ -325,13 +329,19 @@ def classify_exception(exc: BaseException) -> str:
     return "unclassified"
 
 
-# ── 登录墙 / 人机挑战的**启发式**判定（纯逻辑）────────────────────────
+# ── 「需要账号才能看」的**启发式**判定 ＋ 人机挑战判定（纯逻辑）────────────
 #: 启发式 ⇒ 结果里会带 `detected_by="heuristic"`，调用方别当权威判定。
-_LOGIN_PATTERNS = (
-    "登录", "登入", "请先登录", "登录后查看", "登录以继续", "sign in", "log in",
-    "login required", "please log in", "登录/注册",
+#:
+#: **本能力不含任何登录动作，也不按登录 URL 判定**：
+#:    早期版本有一张「登录 URL 后缀表」（`/login`、`/signin`、`/passport`…），
+#:    命中即判「需要登录」—— 那是**登录路径的处理**，与本能力「只取公开内容」
+#:    的定位相冲突，且会把「URL 里带 login 字样的正常页面」误判 ⇒ 已移除。
+#:    现在只按**页面内容**（标题/正文）判定「这页要账号才能看」⇒ 判完就**停下**，
+#:    不代登录、不构造登录链接、不绕验证。
+_ACCOUNT_PATTERNS = (
+    "请先登录", "登录后查看", "登录以继续", "登录后可见", "需要登录",
+    "sign in", "log in", "login required", "please log in",
 )
-_LOGIN_URL_PATTERNS = ("/login", "/signin", "/sign-in", "/passport", "/auth", "/account/login")
 _CHALLENGE_PATTERNS = (
     "验证码", "人机验证", "安全验证", "滑动验证", "拖动滑块", "请完成验证", "访问被拒绝",
     "captcha", "are you a robot", "verify you are human", "checking your browser",
@@ -340,31 +350,31 @@ _CHALLENGE_PATTERNS = (
 
 
 def detect_obstacle(status: Optional[int], final_url: str, title: str, text: str) -> Optional[Dict[str, str]]:
-    """判定「登录墙 / 人机挑战」。返回 `{"kind","matched"}` 或 None。
+    """判定「需要账号才能看 / 人机挑战」。返回 `{"kind","matched"}` 或 None。
 
     **启发式**：命中不等于站点一定如此（页面正文里提到「登录」也算命中 ⇒ 误报可能）。
     ⇒ 调用方据此**降级**处理，不要据此做风控决策。
+
+    **不按登录 URL 判定**（早期版本的 `_LOGIN_URL_PATTERNS` 已移除）：
+    URL 里带 `login` 字样不等于要账号 ⇒ 按 URL 判会误伤正常页面，
+    而「登录路径怎么处理」不属于本能力（只取公开内容，不代登录）。
     """
-    url_l = (final_url or "").lower()
     title_l = (title or "").strip()
     head = (text or "")[:1500].lower()
 
-    # 人机挑战优先（挑战页常同时含「登录」字样）
+    # 人机挑战优先（挑战页常同时含「账号」字样）
     for pat in _CHALLENGE_PATTERNS:
         if pat in title_l.lower() or pat in head:
             return {"kind": "blocked_or_challenge", "matched": pat}
     if status in (403, 429) and not (title_l or head):
         return {"kind": "blocked_or_challenge", "matched": f"status={status}"}
 
-    for pat in _LOGIN_URL_PATTERNS:
-        if pat in url_l:
-            return {"kind": "needs_login", "matched": pat}
-    for pat in _LOGIN_PATTERNS:
+    for pat in _ACCOUNT_PATTERNS:
         if pat in title_l.lower():
-            return {"kind": "needs_login", "matched": pat}
-    for pat in _LOGIN_PATTERNS:
+            return {"kind": "requires_account", "matched": pat}
+    for pat in _ACCOUNT_PATTERNS:
         if pat in head:
-            return {"kind": "needs_login", "matched": pat}
+            return {"kind": "requires_account", "matched": pat}
     return None
 
 
@@ -716,8 +726,8 @@ class WebCache:
 
     - **先查再用**：按 URL 查（命中且未过期 ⇒ 不发网络请求）
     - 按**内容指纹**查 ⇒ 不同 URL 同内容 ⇒ `duplicate=true` ⇒ **不重复产出**
-    - **按档隔离**（`scope` = 会话档）：档 2（用户登录态）的内容**不**给档 1 用，
-      反之亦然 ⇒ 否则「要用户登录态」却拿到匿名内容 ⇒ **静默错答**。
+    - **按档隔离**（`scope` = 会话档）：档 2（用户浏览器）的内容**不**给档 1 用，
+      反之亦然 ⇒ 否则「要用户那一档」却拿到另一档的内容 ⇒ **静默错答**。
     """
 
     def __init__(self, root: Optional[Path] = None, enabled: bool = True):
@@ -1080,7 +1090,7 @@ class CdpSession:
 
 
 class SelfSession(SessionAdapter):
-    """档 1：**agent 自己的** headless 浏览器（持久 profile ⇒ 登录态留住）。"""
+    """档 1：**agent 自己的** headless 浏览器（持久 profile ⇒ cookie/缓存留住）。"""
 
     kind = "self"
     session_label = "self(headless)"
@@ -1711,7 +1721,7 @@ class WebAccess:
         fingerprint = content_fingerprint(result["title"], result["text"])
         result["fingerprint"] = fingerprint
 
-        # ⑧ 失败分类（状态码 / 登录墙 / 挑战）—— **先算结论，不急着抛**：
+        # ⑧ 失败分类（状态码 / 需要账号 / 挑战）—— **先算结论，不急着抛**：
         #    结论要**一起写进缓存**，否则「缓存命中」会把 404 当成功（实测过的真 bug）。
         verdict = self._judge(result, raw)
 
@@ -1918,20 +1928,20 @@ def _selftest() -> int:
     except Exception as e:  # noqa: BLE001
         results.append(("纯逻辑：网络错误分类", False, f"异常 {e!r}"))
 
-    # ④ 登录墙 / 人机挑战启发式（正例 + 反例）
+    # ④ 需要账号 / 人机挑战启发式（正例 + 反例；**不按登录 URL 判**）
     try:
         problems = []
-        if (detect_obstacle(200, "https://x.com/login", "", "") or {}).get("kind") != "needs_login":
-            problems.append("login URL 未判 needs_login")
-        if (detect_obstacle(200, "https://x.com/", "请登录后查看", "") or {}).get("kind") != "needs_login":
-            problems.append("登录标题未判 needs_login")
+        if (detect_obstacle(200, "https://x.com/login", "", "") or {}).get("kind") is not None:
+            problems.append("登录 URL 不得被判成需要账号（登录 URL 处理已移除）")
+        if (detect_obstacle(200, "https://x.com/", "请登录后查看", "") or {}).get("kind") != "requires_account":
+            problems.append("标题里的账号提示未判 requires_account")
         if (detect_obstacle(200, "https://x.com/", "安全验证", "请拖动滑块") or {}).get("kind") != "blocked_or_challenge":
             problems.append("验证页未判 blocked_or_challenge")
         if (detect_obstacle(200, "https://x.com/", "captcha", "") or {}).get("kind") != "blocked_or_challenge":
             problems.append("captcha 未判 blocked_or_challenge")
         if detect_obstacle(200, "https://example.com/", "Example Domain", "This domain is for use in examples."):
             problems.append("正常页被误判成障碍")
-        results.append(("纯逻辑：登录墙/挑战启发式（正例 + 反例）", not problems, "; ".join(problems)))
+        results.append(("纯逻辑：需要账号/挑战启发式（正例 + 反例；登录 URL 不判）", not problems, "; ".join(problems)))
     except Exception as e:  # noqa: BLE001
         results.append(("纯逻辑：障碍启发式", False, f"异常 {e!r}"))
 
@@ -2109,7 +2119,7 @@ def _selftest() -> int:
         problems = []
         for kind, want_code in (("dns", EXIT_DNS), ("timeout", EXIT_TIMEOUT),
                                 ("http_status", EXIT_HTTP_STATUS), ("parse", EXIT_PARSE),
-                                ("needs_login", EXIT_NEEDS_LOGIN),
+                                ("requires_account", EXIT_REQUIRES_ACCOUNT),
                                 ("blocked_or_challenge", EXIT_BLOCKED),
                                 ("budget_exceeded", EXIT_BUDGET)):
             sess = SelfSession(transport=_fake_transport({}, error=FetchFailure(kind, "注入的失败")))
@@ -2237,7 +2247,7 @@ def _selftest() -> int:
     except Exception as e:  # noqa: BLE001
         results.append(("纯逻辑：缓存判定一致性", False, f"异常 {e!r}"))
 
-    # ⑫c 缓存**按档隔离**：档 1 的内容**不**能给档 2 用（否则「要登录态」拿到匿名内容）
+    # ⑫c 缓存**按档隔离**：档 1 的内容**不**能给档 2 用（否则跨档拿到错内容）
     try:
         problems = []
         cache5 = WebCache(root=tmp / "cache_scope", enabled=True)
@@ -2378,7 +2388,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="档 1 的 CDP 端口（默认 9222）")
     ap.add_argument("--no-headless", action="store_true", help="档 1 不带 --headless（会开 UI 窗口，慎用）")
     ap.add_argument("--no-attach", action="store_true", help="档 1 不复用已有 headless 实例（每次新起）")
-    ap.add_argument("--profile", default="", help="档 1 的 profile 目录（默认 ~/.neotrix/chrome-profile ⇒ 登录态持久）")
+    ap.add_argument("--profile", default="", help="档 1 的 profile 目录（默认 ~/.neotrix/chrome-profile ⇒ cookie/缓存持久）")
     ap.add_argument("--user-window", type=int, default=1, help="档 2 的窗口序号（1 起）")
     ap.add_argument("--allow-launch-user-chrome", action="store_true",
                     help="档 2：允许**代为启动**用户的 Chrome（会在用户桌面弹窗 ⇒ 默认关闭）")
