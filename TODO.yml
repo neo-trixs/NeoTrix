@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 98
+  total_items: 96
   conflicts: 0
   context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -89,14 +89,14 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: "2026-10-21 从 `judge-content-omitted-zero-consumer` 拆出（**新功能**，非「修裁判」）。**具体功能** ＝ 桌面端**主面板的「本轮文件」页**（2026-10-21 **事实订正**：原文写「侧边栏」，但本 app **没有独立侧边栏数据页** —— 左栏是**会话列表**，右边的**主面板**才是数据展示面（`pmode` 分区：任务/审批/本轮文件/设置）；`PanelKind` 的 `Clarification`/`Comparison` 是**问用户**面板，与本页无关。原措辞把「Tauri 侧问用户面板」与「HTML 侧主面板」混为一谈了），三点：① **文件列表**：按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间（后端 `tally_recent_task_paths` 已就绪）；② **单条详情**：点开 → `get_change(id)`（**渲染 diff 的唯一入口**，返回 `FileChangeView` = change + before/after）→ 渲染 diff；③ **省略态的诚实呈现**（`content_omitted=true` 的**唯一**用途）：**不渲染空 diff**（那会假装「没变化」＝说谎），改为显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**后端已全齐**（4 个入口实测）：`list_changes` / `get_change` / `tally_task_paths` / `tally_recent_task_paths` ⇒ 缺的只有 UI 消费。**完成定义** —— ① 侧边栏有「本轮文件」页且能列出 ≥1 个文件改动（真机/探针实测，非单测）② 点开一条能渲染 before/after diff（**非空**）③ `content_omitted=true` 的那条**渲染的是提示文案而非空 diff**（变异探针：把该分支改成渲染空 diff ⇒ 轨迹门变红）④ `content_omitted` 从「只写不读」变为**有真实读点**（即 `rg content_omitted` 能命中一处按它分支的代码）⑤ 一道轨迹门断言「省略态必须显示提示、不得渲染空 diff」。 **为何拆出**：补 UI 是**新功能**（工作量在一个数量级），塞进「修裁判」条目会让那条目的**完成定义**失真。
-    【2026-10-21 门分级补完批】完成定义 ③ 的**变异探针实测失败** ⇒ 查出 `nt_changes_ui_gate.py` 的 ③ 判据是**文件级字符串查找**（只要提示文案还在文件里就判绿）⇒ 把省略分支条件改成 `if (false)` 后门**照样绿** ⇒ **报 PASS 却抓不到完成定义 ③ 点名的那个变异**。已把 ③ 改成**分支级**判定（`if (...content_omitted...) {` 后面按花括号配平取块，块内必须同时有提示文案、且不得渲染 before/after）⇒ 重跑同一变异：**门转红**（rc=1），还原后转绿。⇒ 现状：**③⑤ 已达成**（轨迹门断言「省略态必须显示提示、不得渲染空 diff」，且已被变异探针证实有效）；**④ 已达成**（`content_omitted` 有真实读点：`desktop-ui/parts/08-script-loaders.html` 的 `renderChangeDetail` 分支）；**①② 仍缺「真机/探针实测」**（列出 ≥1 个文件改动、点开渲染非空 diff）⇒ 本条目**保持 pending**，不早退。 【2026-10-21 本窗补充：可验证性方案】该条目的完成定义要求「真机/探针实测」与「变异探针」，但 desktop-ui 不是 workspace 成员 ⇒ Rust 侧门无法编译验证，每次改动都要重建人肉证据、不可持续。**建议拆面**：把「本轮文件」的读取面（`list_changes` / `get_change` / `tally_task_paths` / `tally_recent_task_paths` 的数据形状、分组排序与省略态判定）抽成 workspace crate（如 `crates/neobot-changes-surface`，纯逻辑 + 契约测试），desktop-ui 只做渲染消费 ⇒ 门可 `cargo test` 断言，真机/浏览器探针降级为冒烟。**边界**：`get_change` 是渲染 diff 的唯一入口，而 diff 渲染本身（省略态分支）必须留在 UI 侧并由轨迹门覆盖 ⇒ 抽面只搬「数据形状与判定」，不搬渲染。"
+    【2026-10-21 门分级补完批】完成定义 ③ 的**变异探针实测失败** ⇒ 查出 `nt_changes_ui_gate.py` 的 ③ 判据是**文件级字符串查找**（只要提示文案还在文件里就判绿）⇒ 把省略分支条件改成 `if (false)` 后门**照样绿** ⇒ **报 PASS 却抓不到完成定义 ③ 点名的那个变异**。已把 ③ 改成**分支级**判定（`if (...content_omitted...) {` 后面按花括号配平取块，块内必须同时有提示文案、且不得渲染 before/after）⇒ 重跑同一变异：**门转红**（rc=1），还原后转绿。⇒ 现状：**③⑤ 已达成**（轨迹门断言「省略态必须显示提示、不得渲染空 diff」，且已被变异探针证实有效）；**④ 已达成**（`content_omitted` 有真实读点：`desktop-ui/parts/08-script-loaders.html` 的 `renderChangeDetail` 分支）；**①② 仍缺「真机/探针实测」**（列出 ≥1 个文件改动、点开渲染非空 diff）⇒ 本条目**保持 pending**，不早退。"
 - id: market-manifest-executability-drift
   title: market 清单 executability 漂移 —— JSON 说 executable、编译期说 DeclaredOnly（既有红测）
   status: pending
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 域轴收敛批**顺手查出**（与该批无关）。红测：`crates/nt-core-capability-tree/src/market.rs` 的 `market::two_manifest_tests::json清单是编译期清单的超集` ⇒ `NT-MEMORY::trade::trade_product_spec executability 漂移`。**实测两边取值**：`config/market-manifest.json`（已提交、干净）该条 `executability: 'executable'`；编译期 `TRADE_MANIFEST`（market.rs 内）该条 `Executability::DeclaredOnly`。**归属取证（文件史，比跑测试硬）**：`git log -1 -- market.rs` ⇒ ffe451e42（2026-10-20）；`git log -1 -- config/market-manifest.json` ⇒ 62c518e2b（2026-10-21）；两文件最后改动**都早于** 2026-10-21 的域轴提交 b825ecac4，且该提交未触碰任一文件 ⇒ 漂移**先于**本窗存在。（62c518e2b「生产物流能力真的能跑」只改了 JSON 与 code，**未同步** market.rs 的编译期清单 ⇒ 单边改动是漂移来源的方向之一。）**未决**：trade_product_spec 到底「已实现可执行」（JSON 对）还是「仅声明」（编译期对）⇒ 需查它有无真实执行者后再定；**不擅自改任一边**（改任一边都能让测试绿，但那是掩盖漂移）。⛔ 本窗**未修**的理由：`market.rs` 有他窗在途改动（实测近 30 分钟内有 mtime 变更）⇒ 按项目纪律不碰。**完成定义**：① 查清 trade_product_spec 有无真实执行者（rg + 消费者）② 据实修正**错的那一份**（不是为让测试绿而改）③ 复跑 market::two_manifest_tests 全绿 ④ 若两份清单本就允许不同（JSON=声明的意图 / 编译期=实测可达）⇒ 把差异写进测试的允许清单并注明理由。 【2026-10-21 裁决（已查清，不再是未决）】trade_product_spec **有真实执行者且已接线**：执行器 `dispatch_trade_product_spec`（neotrix-core/src/l4_emotion/nt_memory/nt_trade_product_spec.rs:902）+ 自注册 `ensure_product_spec_dispatcher()`（同文件 :944，内部 `register_dispatcher(TRADE_PRODUCT_SPEC_CAPABILITY_ID, ...)`）；调用点 5 处（`entry/nt_capabilities.rs:19`、`bin/nt_crystal_serve.rs:933/1168/2570`、`tree_dispatch.rs:730` 注释确认「已各自在本层自注册」），且该文件自己的 doc 写着「所以清单里那条 declared_only 的能力现在真的能被派发了」⇒ **JSON 的 executable 是对的，编译期 TRADE_MANIFEST 的 Executability::DeclaredOnly 是旧值**。修法（一行）：`crates/nt-core-capability-tree/src/market.rs:148` 改 DeclaredOnly ⇒ Executable，随后复跑 `market::two_manifest_tests`。⛔ 仍未做：该文件有他窗 137 行在途改动（77+/64−，非纯格式化）⇒ 按纪律不碰，留给持有该文件的那一窗。"
+  evidence: "2026-10-21 域轴收敛批**顺手查出**（与该批无关）。红测：`crates/nt-core-capability-tree/src/market.rs` 的 `market::two_manifest_tests::json清单是编译期清单的超集` ⇒ `NT-MEMORY::trade::trade_product_spec executability 漂移`。**实测两边取值**：`config/market-manifest.json`（已提交、干净）该条 `executability: 'executable'`；编译期 `TRADE_MANIFEST`（market.rs 内）该条 `Executability::DeclaredOnly`。**归属取证（文件史，比跑测试硬）**：`git log -1 -- market.rs` ⇒ ffe451e42（2026-10-20）；`git log -1 -- config/market-manifest.json` ⇒ 62c518e2b（2026-10-21）；两文件最后改动**都早于** 2026-10-21 的域轴提交 b825ecac4，且该提交未触碰任一文件 ⇒ 漂移**先于**本窗存在。（62c518e2b「生产物流能力真的能跑」只改了 JSON 与 code，**未同步** market.rs 的编译期清单 ⇒ 单边改动是漂移来源的方向之一。）**未决**：trade_product_spec 到底「已实现可执行」（JSON 对）还是「仅声明」（编译期对）⇒ 需查它有无真实执行者后再定；**不擅自改任一边**（改任一边都能让测试绿，但那是掩盖漂移）。⛔ 本窗**未修**的理由：`market.rs` 有他窗在途改动（实测近 30 分钟内有 mtime 变更）⇒ 按项目纪律不碰。**完成定义**：① 查清 trade_product_spec 有无真实执行者（rg + 消费者）② 据实修正**错的那一份**（不是为让测试绿而改）③ 复跑 market::two_manifest_tests 全绿 ④ 若两份清单本就允许不同（JSON=声明的意图 / 编译期=实测可达）⇒ 把差异写进测试的允许清单并注明理由。"
 - id: verify-isolated-clean-tree
   title: 隔离验证器 —— 在「干净树 + 只放我声明的路径」里跑门，产出机器可读裁决（治「脏树结论不可信」）
   status: pending
@@ -1284,26 +1284,6 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: 2026-10-21 接入 `nt_game/nt_generator` 时按「深度优先于广度」只做 3 个**完整可玩**内核（每个都有纯度门 6 项全绿 + 单测）：`BoardDuel`（占据）/ `MergePuzzle`（滑动合并）/ `CardDuel`（抽取抉择，私有手牌 ⇒ 信息隐藏有实证场）。上游 `gamedev-skills/awesome-gamedev-agent-skills` 的 genre 面是 9 个（platformer · roguelike · rpg · fps-shooter · tower-defense · card-game · visual-novel · survival-crafting · puzzle）⇒ **多数未覆盖**。这是**有意取舍**，不是漏做：内核是「转移函数形态」，题材（西部/太空/侦探）不该进内核。后续要做的不是「加 genre」，而是**按需加内核**（例如塔防需要「波次 + 路径 + 建造」这一族新内核），且每个新内核都要自带纯度门 6 项与单测。触发条件：出现真实需求要生成某类游戏时，按需加对应内核，不预先铺开。
-- id: nt-locate-ast-scope-walk-segfault
-  title: nt_locate 的 AST 作用域遍历在真实 .rs 文件上段错误（子进程 rc=-11）⇒ 本机 AST 层一律降级
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 实测（吸收 tree-sitter 后的 AST 层接线）：
-    `python3 plugins/scripts/ops/nt_locate.py --component RsiCycle --source-file nt_rsi_cycle --root .`
-    ⇒ AST 增强子进程 **rc=-11（SIGSEGV）**，父进程按设计**可见降级**（stderr 打印原因），
-    `--ast on` 则 rc=3 失败退出（禁静默降级）—— 安全行为已就位，**功能未交付**。
-    faulthandler 栈指向 `bytes_subscript` ⇒ 节点 `start_byte/end_byte` 偏移非法（切片越界）。
-    ⛔ 已排除的可能：① 解析本身（隔离复现 parse 与增量 parse 均 rc=0，slice 长度正常）；
-    ② tree-sitter API 版本（`Language(capsule)` 新 API 已兼容，冒烟 400 函数体通过）。
-    ⇒ 嫌疑集中在作用域遍历 helper：`_innermost_scope` / `_scope_chain` / `_defs_named`
-    （`plugins/scripts/ops/nt_locate.py`）。修法：给节点偏移加**边界校验**
-    （`0 <= start <= end <= len(src)`，越界即跳过该节点并记 warn），而不是直接切片。
-    验收：`--component` 命中真实 .rs 文件时输出含 `scope=`/`def_line=` 且 rc=0；
-    `--ast on` 不再失败；`--selftest` 三段（grep / AST 夹具 / 降级夹具）全绿。
-    成本：小–中（边界校验 + 一条真实文件回归）。
-
 - id: capability-tree-market-manifest-drift
   title: nt-core-capability-tree 的 market 清单测试在**干净检出 @HEAD 上就是红的**（既存失败，非本窗引入）
   status: pending
@@ -1444,10 +1424,3 @@ items:
     验收：① 规则能匹配「生产代码里的 `unwrap()`」且**不匹配**注释/字符串里的同形文本（正反例各 3）；
     ② 缺 tree-sitter 时**可见降级**（不许静默当成 0 命中）；③ 变异探针：把「跳过注释」去掉 ⇒ 门见红。
     成本：中（依赖 AST 层修复先行）。
-- id: domain-prefix-adjudication
-  title: 节点 id 前缀与 domain 字段不同源 47 处 —— 裁决「以哪边为准」（门只防增长，不判对错）
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 新建 `plugins/scripts/ops/nt_domain_prefix.py`（commit 8cd9e964c）时实测：326 个节点里 id 前缀与 domain 字段**严格一致 118 / 域名+模块前缀一致 120 / 旧式可判 41 / 真正不一致 47**（基线 `plugins/scripts/domain-prefix-baseline.txt` 只许收缩）。分布：`nt_file_ability::` 却写 `domain=act` 24（最大类）、无前缀 `repair` 4 / `neobot` 4、`mind_repair`→`repair` 3、`core_meta`→`meta` 3、`agent_orchestrator`→`act` 2，其余零散。**为什么是问题**：`fusion.rs::normalize_trait_node_id` 按 `nt_<domain>::<模块>::<能力>` 生成新 id ⇒ 同一条能力经归一化后前缀会从 `nt_file_ability::` 变成 `nt_act::`，即**同一节点两种 id**。**为什么要裁决而不是自动改**：`file_ability` 自 2026-10-21 起已是 canonical `Domain` 取值 ⇒ 那 24 条很可能是迁移前旧值（该把 domain 改成 file_ability）；但另一些（`mind_repair`→`repair`、`core_meta`→`meta`）看起来是「模块名前缀 vs 归类域」的正常差异（该改 id 或该保留差异）。**动作**：① 逐类裁决「以 domain 为准 / 以 id 为准 / 允许差异并写进门的允许规则」② 按裁决迁移数据（`.neotrix/capability_registry.json` 有他窗 WIP ⇒ 迁移需与持有该文件的窗协同）③ 每清一类就 `nt_domain_prefix.py --update-baseline` 收缩基线，基线归零时本条退场。**完成定义**：基线清零（或剩余项全部有书面理由并写进门的允许规则），且门仍能对新增漂移判红（变异探针已固化：`plugins/scripts/probes/nt_domain_prefix.sh`）。"
