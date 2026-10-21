@@ -106,6 +106,17 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
 | D9 | `SymbolIndex::context_bundle` 零生产消费者 | ✅ 已接线（`code_context` 工具） |
 | D10 | 2 源不可达 | TODO `b22-blocked-sources-recheck` |
 
+## 4.1 磁盘垃圾清理与分析（同窗追加任务）
+
+| 项 | 数值 |
+|---|---|
+| 清理前可用 | **6.2Gi** |
+| 清理后可用 | **102Gi**（回收约 99G） |
+| 删掉的 | `desktop-ui/target` 31.9G（gitignore + 0 占用 + 近 24h 无变动）｜KB 旧备份 3 份 19G + wal/shm 残片｜4 个 worktree（含 target，2 个脏的先 patch 兜底）｜临时区无人占用的 target 8.1G｜Go 构建缓存 3G｜Homebrew 缓存 1G｜仓根 2 个测试残渣 |
+| 刻意保留 | 主树 `target/debug` 43G（528 进程在用）｜`target/release` 22G（陈旧但可能是分发产物，**留待用户裁决**）｜`opencode.db` 21G（会话历史）｜sccache 10.3G（清掉=下次全量重编）｜模型权重 11G｜他窗 5 个 worktree/target｜仓内 5 项他窗未跟踪 WIP（`git clean -fd` 会吃掉）｜21 份兜底 patch |
+| 落账的两条根因 | TODO `kb-backup-retention-by-bytes`（`guardian.rs:135` `keep_n=10` 按份数保留 6.8G 整库 ⇒ 备份可达 68G）｜TODO `temp-target-recycle-discipline`（每窗独立 target 从不回收；门的 clean 只覆盖 worktree 内 target） |
+| 磁盘纪律 | 删目录前两道取证：`git check-ignore -v`（被忽略≠可删）+ `lsof +D`（占用检查替代 mtime 判断） |
+
 ## 5. 本窗事故与处置（记录不撒谎）
 
 **误删事件**：清理 `notes/` 目录时 `rm -rf notes` 误删了 batch-21 的两份深读底稿
@@ -118,6 +129,15 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
   ③ 新增 TODO `b22-recover-batch21-deepread-artifacts`（需重跑 6 仓深读）与
   `b22-notes-dir-anchor`（底稿一律落被忽略目录；删任何目录前先 `git check-ignore -v`）。
 - 教训落点：过程底稿**必须**落在被忽略目录，否则一次 `rm -rf` 就是不可回滚的证据丢失。
+
+## 5.2 经验吸收（同窗追加）
+
+- session `sess_batch22_cleanup_20261021b` / cycle `2026-10-21-b22`：**7 条**落盘
+  （pattern 3 / defect 1 / rule 1 / insight 2），`query --session-id` **7 match**，
+  `route-verify` **0 ghost / 300 routes**。
+- 主题：底稿必须落被忽略目录（附本窗误删事故）｜子代理断言须双向核实｜
+  删目录前 check-ignore + lsof｜按份数轮转 = 乘法膨胀｜同文件夹带的留痕处置｜
+  能力缺口分「零消费者⇒接线」与「无消费面⇒design-only」｜编译链被杀后别删 target。
 
 ## 6. 未做 / 触发条件
 
