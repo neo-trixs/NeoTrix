@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 97
+  total_items: 96
   conflicts: 0
   context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -571,12 +571,12 @@ items:
   evidence: "2026-10-21 实测：replica-skill 的 SKILL.md 用 YAML 块标量写 description，我方两套解析器都读成字面量 `\">-\"` ⇒ 技能描述静默退化（装进来的技能描述全是符号）。⇒ 验收：① 两套解析器都支持 `>` / `>-` / `|` / `|-` ② 夹具：同一份 frontmatter 的 description 解析结果等于块内容 ③ 变异门：把块标量支持摘掉 ⇒ 测试红。"
 
 - id: neobot-readiness-parity-gate
-  title: 技能/插件**加权就绪度分**没有门（对标 replica-skill 的 features.csv 口径）
+  title: 技能/插件加权就绪度分：**打分器已入库**，缺矩阵本体与「必须项未完成即红」
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 对标 `Jakeschincariol/replica-skill` 的 `features.csv` 加权对等分（must=3/should=2/could=1，partial=0.5，skip 与 original=no 排除，最弱区域优先；`--fail-under` 退出码）。我方无此口径 ⇒ 无法回答「这个技能/插件与目标形态差多远」。⚠️ 落点待定：`nt_capability_canary` / `nt-core-capability-tree` 是**他窗在途 WIP**，本条不碰它们，等收口后再选落点。⇒ 验收：① 一份加权表 + 一个纯函数算分（可单测）② `--fail-under` 非 0 时进程退出码非 0 ③ 自证：摘掉一个 must ⇒ 分数下降。"
+  evidence: "2026-10-21 提交 5f4d2e210 落 `plugins/scripts/ops/nt_readiness_parity.py`（纯标准库）：must/should/could=3/2/1、partial=0.5、original=no 整行排除、总分=100×Σ(权重×credit)/Σ(权重)、区域分**最弱在前**、`--fail-under` 退出码、`--json` 机器可读；`--selftest` 7/7（活态/死态/排除态/排除规则变异探针/坏输入 rc=2/partial/排序）＋ 4 条变异各自打红对应那条 ⇒ 门不是恒绿；接线 `.neotrix/task-index.json`（103 条，`nt_find.py --audit` rc=0）。**仍缺**：① **矩阵本体没建**（哪些行、current 取什么、证据指针填哪，需逐行 grounding；仓里的样例是演示数据）② 没有「must 未完成 ⇒ 不可交付」这条口径（当前只有总分阈值）③ 未接 CI/门注册。**完成定义**：① 逐行 grounding 的 neobot 矩阵 CSV ② `--require-must-complete`（或等价）开关 ③ 两者都进仓后接进常驻门。"
 
 - id: neobot-shuttle-mcp-optional
   title: shuttle-mcp 可当**被测 stdio MCP server**（条件性，不接其部署能力）
@@ -586,21 +586,13 @@ items:
   updated: '2026-10-21'
   evidence: "2026-10-21 吸收 `shuttle-hq/shuttle`（Apache-2.0，记录 ABSORPTION-SHUTTLE-2026-10-21.md）：`mcp/` = `shuttle-mcp` v0.57.2，`rmcp` features `[\"server\",\"transport-io\",\"macros\"]`，`lib.rs` 里 `serve(stdio())` ⇒ **stdio MCP server**；工具面 deploy/deployment_list/deployment_status/logs/project_status/project_list/project_create（raw 读到 80 行）。主体域不同（托管部署平台）⇒ **不吸收**。⇒ 条件性用途：拿它当**被测 server** 验我方 client 的 image 块/结构化返回。回访条件：需要外部 stdio server 夹具 + 有 Shuttle 账号/API key。"
 
-- id: neobot-genui-render-routing
-  title: GenUI 缺**选面路由层**（有渲染面，没有「按答案类型选渲染器」）
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 对标 `CopilotKit/OpenIntelligentUI`（MIT，记录 ABSORPTION-OPENINTELLIGENTUI-2026-10-21.md）：它对每个用户消息做**一次类型化呈现决策**（Text/Table/柱线散点/流程图/计算器/地图），渲染器由**校验过的选择派生**（结构上排除矛盾对）；决策随 user message id 存 thread state，工具续跑复用；**决策失败 ⇒ 回合失败（可重试），不静默兜底假装决策过**。我方：`desktop-ui/parts/11-script-genui.html` 有渲染面，但**没有选面路由**（模型/工具直接产出）。⇒ 验收：① 5 类答案各一条 ⇒ 选中渲染器 id 唯一且固定（单测）② 非法类型 ⇒ 可重试错误，**不得**静默用默认渲染器 ③ 路由表是数据（一处定义），改表即改行为。"
-
 - id: neobot-genui-table-limits
-  title: GenUI 表格无硬约束（列数/行数/列宽一致性/provenance）
+  title: GenUI 表格硬约束：四条拒绝分支**已实装**，但运行时断言还没进仓
   status: pending
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 对标 OpenIntelligentUI 的 A2UI 表格目录（记录 §3）：最多 12 列 / 200 行；**拒绝列宽不一致的行**；必须带 provenance 标签；键盘可聚焦横向滚动。我方渲染器未见这些约束。⇒ 验收：① 13 列 / 201 行 ⇒ 拒绝并说明上限 ② 列宽不一致的行 ⇒ 拒绝（不是画歪）③ 缺 provenance ⇒ 拒绝 ④ 四条各一条断言。"
+  evidence: "2026-10-21 提交 585fe4d4f 已实装 4 条拒绝分支（`genuiValidateTable`：列数>12 / 行数>200 / 逐行单元格数≠表头列数 / 缺 provenance；上限常量在 `// @genui-limits-begin/end` 里唯一真源 ⇒ 文案数字不漂移），并在 `plugins/scripts/ops/nt_genui_routing_check.py` 里做了**结构级**判据（G5a–G5d 断言四个分支存在）＋ 8/8 变异自证（删掉任一分支 ⇒ 对应判据转红）。**仍缺**：**运行时断言没进仓** —— 四条「13 列 / 201 行 / ragged 行 / 缺 provenance ⇒ 真的返回拒绝」目前只有本窗一次性的 node 冒烟（4/4 通过），仓里没有可复跑的测试文件（桌面端无 JS 测试框架）。**完成定义**：① 把那四条运行时断言落成仓内可复跑的测试（建议：在 `nt_genui_routing_check.py` 加 `--node-smoke` 模式，或给 desktop-ui 引入最小 JS 测试入口）② 该模式在无 node 环境下**明确判红或跳过并说明**，不许静默当过 ③ 变异：把某个上限改大 ⇒ 运行时断言必须转红。"
 
 - id: trade-d1-minor-columns
   title: 贸易 D1 金额整数化落库 —— 双写过渡（REAL 列旁加 *_minor INTEGER），⛔ 阻塞于 nt_trade_store.rs 他窗 WIP
