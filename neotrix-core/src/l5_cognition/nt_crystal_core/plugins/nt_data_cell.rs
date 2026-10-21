@@ -27,9 +27,10 @@
 //! |---|---|---|
 //! | `flow_match` | 复用既有纯谓词：port/proto/host 三元组 | `flow.match.v1` |
 //! | `field_match` | 输入对象**某字段**的谓词（`equals`/`exists`/`gte`/`in`/`len_gte`/`len_lte`/`lte`/`prefix`） | `field.match.v1` |
+//! | `policy` | **策略求值**：清单里的规则表（**数据**）⇒ 同事件**首个命中** ⇒ 三值裁决（`allow`/`warn`/`block`） | `policy.match.v1` |
 //!
-//! 混用两种动词 ⇒ 端口 `flow.field.match.v1`（端口由动词集合唯一决定，见
-//! [`port_for_verbs`]）。
+//! 混用两种**布尔**动词 ⇒ 端口 `flow.field.match.v1`（端口由动词集合唯一决定，见
+//! [`port_for_verbs`]）；`policy` **不与布尔动词混用**（理由见「`policy` 动词」）。
 //!
 //! ### 长度比较符 `len_lte` / `len_gte`（2026-10-21 裁决五新增）
 //!
@@ -47,9 +48,66 @@
 //!   `LengthValidator` 的 `input.len()` **同口径**（差在哪见「诚实缺口」）。
 //!
 //! **闭集纪律**：Python 门 [`plugins/scripts/ops/nt_basis_audit.py`] 与本模块的
-//! [`PURE_OPS`] / [`FIELD_CMP_OPS`] **必须逐字一致**（门会**回读本文件的常量**做交叉
-//! 核对，解析不出来即判红）：清单写新动词而运行时悄悄忽略 ⇒ 假 recipe；
-//! 运行时多认一个动词而门不认 ⇒ 门形同虚设。
+//! [`PURE_OPS`] / [`FIELD_CMP_OPS`] / [`POLICY_ACTIONS`] **必须逐字一致**（门会
+//! **回读本文件的常量**做交叉核对，解析不出来即判红）：清单写新动词而运行时悄悄
+//! 忽略 ⇒ 假 recipe；运行时多认一个动词而门不认 ⇒ 门形同虚设。
+//!
+//! ### `policy` 动词：策略即数据（2026-10-21 裁决后新增）
+//!
+//! **为什么需要它**：幻方 K-G（`cognition.policy.v1`）的 legacy 后端是
+//! `nt_hook_rules::nt_hook_eval`，其语义是「**同事件规则中首个命中** +
+//! **三值**（`Warn` / `Block` / 无命中=放行）」⇒ **纯合取谓词表达不了**：
+//! 合取只能给出一个 bool（分不出档），也没有「首个命中」这个**次序**语义
+//! ⇒ 这正是上一轮把 K-G 判否的根因之一。
+//!
+//! ⇒ 本轮的做法：**把策略的表达力做成运行期的一个闭集动词**（`policy`），
+//! 规则**作为数据**写在清单里（不写 Rust）⇒ **策略即数据** ⇒ 规则集可变、
+//! 行为可对账 ⇒ K-G 才有机会落 **hybrid / derived**。
+//!
+//! **精确语义**（规则字段 / 匹配方式 / 首命中 / 无命中 / 三值映射）：
+//! - **输入**：对象 `{"event": String, "text": String}` —— 两个字段都**必填**、
+//!   都**必须是字符串**；出现其它字段 ⇒ `Err`（fail-closed，与既有 recipe
+//!   同一口径：输入字段集 = op 用到的字段集）。
+//! - **规则**：清单里 `op: "policy"` 的 `rules` 数组，**数组顺序即优先级**；
+//!   每条规则 = `{id, event, action, contains?}`：
+//!   - `id`：非空字符串（**规则身份** ⇒ 输出的 `matched_rule` 可机器核）；
+//!   - `event`：非空字符串，**精确相等**匹配（大小写敏感）；
+//!   - `action`：**`warn` / `block`**（闭集 [`POLICY_ACTIONS`]）；
+//!   - `contains`：可选字符串，**子串**匹配（大小写敏感）；**空串 = 无条件命中**
+//!     （与 legacy 空 `pattern` 同义）。
+//! - **求值**：按规则数组顺序扫描 ⇒ **第一个**「`event` 相等 **且**（`contains`
+//!   为空 **或** `text` 含该子串）」的规则命中 ⇒ 取它的 `action`；
+//! - **无命中 ⇒ `allow`**（`matched_rule` = `null`）。
+//!
+//! **与 legacy `nt_hook_eval` 的可观测行为差异（逐条）**：
+//!
+//! | 维度 | legacy `nt_hook_eval` | 本动词 | 判定 |
+//! |---|---|---|---|
+//! | 事件匹配 | `r.event == event`（精确、大小写敏感） | 同 | **一致** |
+//! | 条件匹配 | `r.pattern.is_empty() \|\| text.contains(r.pattern)` | 同（`contains` 缺省/空串 = 无条件） | **一致** |
+//! | 命中选取 | 过滤后取**第一个** | 同（按 `rules` 数组顺序） | **一致** |
+//! | 无命中 | `None` ⇒ 调用方解释为放行 | `allow`（显式三值之一） | **一致**（观察到的行为相同） |
+//! | 动作集合 | `NtHookAction = {Warn, Block}`（**没有 Allow 变体**） | 规则动作闭集 = `{warn, block}`；`allow` **只**由「无命中」产生 | **一致**（且更保守，见下） |
+//! | 规则身份 | 无（`NtHookRule` 只有 event/action/pattern） | 规则必须带 `id` | **扩展**（`matched_rule` 需要可核身份；**不改变裁决**） |
+//! | 输出形状 | `Option<NtHookAction>`（二值 + `None`） | `{action, matched_rule}`（三值 + 命中规则 id） | **扩展**（**不压成 bool**：压了就丢掉 legacy 的分档语义 = 谎报覆盖度） |
+//! | 事件词汇表 | `nt_hook_eval` **不查** `NT_HOOK_EVENTS`（`nt_event_known` 只是给调用方的辅助函数） | 同（**不查**） | **一致**（含「事件名写错 ⇒ 静默放行」这个 legacy 缺口，见「诚实缺口」） |
+//!
+//! ⛔ **为什么规则动作闭集里没有 `allow`**：legacy 的「放行」= **没有规则命中**。
+//! 若允许规则显式写 `allow`，则「首个命中 = allow」会**屏蔽**后面的 `block` 规则
+//! ⇒ 制造**静默策略洞**（比 legacy 更宽松 = 更危险）⇒ 装载期直接拒。
+//!
+//! ### 输出形状随动词变化（混合 pipeline 的契约）
+//!
+//! **输出形状由 pipeline 的动词集合唯一决定**：
+//! - 动词集合 ⊆ `{field_match, flow_match}` ⇒ `{"match": bool}`（**不变**）；
+//! - 动词集合 = `{policy}` ⇒ `{"action": "allow"|"warn"|"block",
+//!   "matched_rule": String|null}`。
+//!
+//! ⛔ **`policy` 与布尔谓词动词不得混用**（装载期拒）：`policy` 产出**三值**、
+//! 布尔谓词产出 **bool** ⇒ 「合取」在这两者之间**没有定义**（门开 = 放行？
+//! 门不开 = 拒绝？两说都不成立于 legacy）⇒ 允许混用就必须**发明**一条组合规则
+//! （= 谎报语义）⇒ 宁可**拒装载**，也不发一条语义不明的 recipe。
+//! ⇒ 所以**混合 pipeline 的输出契约 = 不存在**（不是「未定义」，是「装载期被拒」）。
 //!
 //! ## `H_cache` 配额（运行期强制，不是台账上的死数字）
 //!
@@ -108,6 +166,17 @@
 //! - **没有 term 类型检查器**：本模块只认 `term = p.pure.kernel` + 封闭动词，
 //!   `seq`/`bind`/`guard` 等法则的项语言检查仍未做（ADR §7.2 的 P2 项）。
 //! - **`requires` 不支持**：纯 recipe 不得声明外部依赖；跨 recipe 组合未实现。
+//! - **`policy` 只覆盖 K-G 的一半**：幻方 K-G（`cognition.policy.v1`）的 legacy
+//!   后端有**两个**：`nt_hook_rules`（首个命中 + 三值 ⇒ 本动词覆盖）与
+//!   `nt_policy_sequence`（**相邻对扫描 + BFS 最短有害路径** ⇒ **不在**本动词的
+//!   表达力内：那是**序列/图**语义，不是「事件 + 文本 + 规则表」语义）。
+//!   ⇒ 本 recipe 只能声称覆盖「规则级策略求值」这**一个切片**；
+//!   **K-G 不得因此被标成 `derived`**（序列切片仍由 legacy 承担 ⇒ 最多 `hybrid`）。
+//! - **`policy` 不查事件词汇表**：与 legacy `nt_hook_eval` 一致（它也不查
+//!   `NT_HOOK_EVENTS`）⇒ **事件名写错 ⇒ 静默放行**（无规则命中 = `allow`）。
+//!   这是**继承自 legacy 的缺口**，本轮不发明新语义去「修」它（⇒ 行为漂移风险）。
+//! - **`policy` 与布尔动词不可混用**：见「输出形状随动词变化」⇒ 混合 recipe 在
+//!   装载期被拒（这不是缺陷，是**明确不发明语义**的取舍）。
 //!
 //! 注册面：脊柱 id 用 `data-cell::` 前缀（与 `plugin::` 分开，`/reload` 摘
 //! `plugin::` 时不会误摘 DataCell）；插件名录用同一前缀整体替换。
@@ -135,8 +204,13 @@ pub const PURE_TERM: &str = "p.pure.kernel";
 pub const FLOW_MATCH_PORT: &str = "flow.match.v1";
 /// `field_match` 动词产出的契约端口。
 pub const FIELD_MATCH_PORT: &str = "field.match.v1";
-/// 两种动词混用时的契约端口。
+/// 两种**布尔**动词混用时的契约端口。
 pub const FLOW_FIELD_MATCH_PORT: &str = "flow.field.match.v1";
+/// `policy` 动词产出的实例端口。
+///
+/// ⛔ 这是**实例端口**（实现属性），**不是**幻方的契约端口 `cognition.policy.v1`
+/// （ADR §4.8 裁决一：两套命名空间分离）⇒ 契约端口由清单的 `implements` 引用。
+pub const POLICY_MATCH_PORT: &str = "policy.match.v1";
 /// 脊柱/名录的 DataCell 命名空间（与 `plugin::` 分开，reload 不互摘）。
 pub const DATA_CELL_NAMESPACE: &str = "data-cell::";
 /// 默认清单目录（相对仓库根；宿主可用 `NT_CELL_MANIFESTS` 覆盖）。
@@ -150,7 +224,37 @@ pub const BASIS_ENV: &str = "NT_CAPABILITY_BASIS";
 ///
 /// 任何一侧新增动词都必须**同时**改另一侧并写明理由；否则要么门放行假 recipe，
 /// 要么运行期多认一个门看不见的动词（门形同虚设）。
-pub const PURE_OPS: &[&str] = &["field_match", "flow_match"];
+///
+/// **2026-10-21 新增 `policy`**（ADR §4.8 裁决后的「纯策略」能力面）：策略求值
+/// 不是纯合取谓词（首命中 + 三值）⇒ 做成一个闭集动词，规则当**数据**写进清单。
+pub const PURE_OPS: &[&str] = &["field_match", "flow_match", "policy"];
+
+/// `policy` 的**规则动作**闭集（与 `nt_basis_audit.py` 的 `POLICY_ACTIONS` 逐字一致）。
+///
+/// ⛔ 闭集里**没有 `allow`**：legacy 的「放行」= **无规则命中**
+/// （`nt_hook_eval` 返回 `None`，调用方解释为放行）；若允许规则显式写 `allow`，
+/// 则「首个命中 = allow」会**屏蔽**后面的 `block` 规则 ⇒ 制造静默策略洞
+/// （比 legacy 更宽松 = 更危险）⇒ 装载期直接拒。
+pub const POLICY_ACTIONS: &[&str] = &["block", "warn"];
+
+/// 纯 recipe 允许登记的**坐标**闭集（`row-col`）。
+///
+/// **为什么从 P-G 扩到 K-G**：P1 试点期把纯 recipe 限死在 P-G（输入安全）；
+/// 2026-10-21 裁决后的「纯策略」能力面要落 **K-G**（认知策略）⇒ 坐标闭集
+/// 显式写成 `{P-G, K-G}`（**闭集**，不是「任意坐标都能落」）。
+const PURE_COORDS: [&str; 2] = ["K-G", "P-G"];
+
+/// 坐标的**行** ⇒ 插件名录里的组（`P` ⇒ 感知、`K` ⇒ 认知）。
+///
+/// 为什么要有：名录里的 `group` 说的是「这条能力属于哪一层」⇒ 硬写
+/// `perception` 会把 K-G 的策略 recipe 说成感知能力（**错位**）。
+fn group_for_row(row: &str) -> &'static str {
+    match row {
+        "P" => "perception",
+        "K" => "cognition",
+        _ => "perception",
+    }
+}
 
 /// `field_match` 的**比较符闭集**（与 `nt_basis_audit.py` 的 `FIELD_CMP_OPS` 必须逐字一致）。
 ///
@@ -168,6 +272,10 @@ pub const FIELD_CMP_OPS: &[&str] = &[
 const FLOW_MATCH_KEYS: [&str; 3] = ["ports", "protos", "host_prefixes"];
 /// `field_match` op 允许的参数键。
 const FIELD_MATCH_KEYS: [&str; 3] = ["field", "cmp", "value"];
+/// `policy` op 允许的参数键（规则表**作为数据**写在清单里）。
+const POLICY_KEYS: [&str; 1] = ["rules"];
+/// `policy` 的一条规则允许的键（多写一个键 ⇒ 装载期拒 ⇒ 不「悄悄忽略」）。
+const POLICY_RULE_KEYS: [&str; 4] = ["action", "contains", "event", "id"];
 
 #[derive(Debug, Clone, Deserialize)]
 struct CellContract {
@@ -311,11 +419,123 @@ struct FieldPredicate {
     value: Option<Value>,
 }
 
-/// pipeline 的一个步骤（已校验、已编译的纯谓词）。
+/// 策略动作（**三值**）：`allow` / `warn` / `block`。
+///
+/// **三值的来源**（与 legacy 观察到的行为一致）：legacy 的 `NtHookAction` 其实
+/// **只有** `Warn` / `Block` 两个变体，「放行」是**没有规则命中**时的
+/// `None`（`nt_hook_eval` 的返回值，由调用方解释）⇒ 观察到的行为是三值。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PolicyAction {
+    /// 放行：**无规则命中**（legacy：`nt_hook_eval` 返回 `None`）。
+    Allow,
+    /// 警告：命中 `action = "warn"` 的规则。
+    Warn,
+    /// 阻断：命中 `action = "block"` 的规则。
+    Block,
+}
+
+impl PolicyAction {
+    /// 闭集名的稳定写法（输出 JSON / 错误信息用）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Warn => "warn",
+            Self::Block => "block",
+        }
+    }
+
+    /// 解析**规则里的**动作：闭集只有 `warn` / `block`。
+    ///
+    /// ⛔ `allow` **不是**规则动作（见 [`POLICY_ACTIONS`] 的理由）：若允许，
+    /// 「首个命中 = allow」会屏蔽后面的 `block` 规则 ⇒ 静默策略洞。
+    fn parse_rule_action(raw: &str) -> Result<Self, String> {
+        match raw {
+            "warn" => Ok(Self::Warn),
+            "block" => Ok(Self::Block),
+            other => Err(format!(
+                "未知 policy 规则动作 {other:?}（规则动作闭集只有 {POLICY_ACTIONS:?}；\
+                 `allow` 只能由「无规则命中」产生）"
+            )),
+        }
+    }
+}
+
+/// `policy` 的一条规则（**清单里的数据**，不是 Rust 代码 ⇒ 改策略不改代码）。
+#[derive(Debug, Clone)]
+pub struct PolicyRule {
+    /// 规则身份（**必填**）⇒ 输出的 `matched_rule` 可机器核。
+    pub id: String,
+    /// 事件名（**精确相等**匹配；与 legacy `NtHookRule.event` 同口径）。
+    pub event: String,
+    /// 动作（`warn` / `block`）。
+    pub action: PolicyAction,
+    /// 子串条件（**空 ⇒ 无条件命中**，与 legacy 空 `pattern` 同义）。
+    pub contains: String,
+}
+
+/// `policy` 的求值结果（**三值 + 命中规则**）。
+#[derive(Debug, Clone)]
+pub struct PolicyVerdict {
+    /// 裁决动作（`allow` / `warn` / `block`）。
+    pub action: PolicyAction,
+    /// 命中的规则 id（无命中 ⇒ `None` ⇒ 输出 `null`）。
+    pub matched_rule: Option<String>,
+}
+
+/// `policy` 步骤的已编译形态（规则表，**数组顺序即优先级**）。
+#[derive(Debug, Clone)]
+struct PolicySpec {
+    rules: Vec<PolicyRule>,
+}
+
+impl PolicySpec {
+    /// 策略求值：**按规则顺序**扫描 ⇒ 首个命中者胜出；无命中 ⇒ `allow`。
+    ///
+    /// 与 legacy `nt_hook_eval` 的过滤顺序**逐条一致**：
+    /// `event` 精确相等 **且**（`contains` 为空 **或** `text` 含该子串）。
+    fn evaluate(&self, object: &Map<String, Value>) -> Result<PolicyVerdict, String> {
+        let event_raw = object.get("event").ok_or_else(|| {
+            "input 缺字段 \"event\"（policy 要求 event + text 两个字段；缺字段不是「不匹配」而是「判不了」）"
+                .to_owned()
+        })?;
+        let event = event_raw
+            .as_str()
+            .ok_or_else(|| "input.event 必须是字符串".to_owned())?;
+        let text_raw = object.get("text").ok_or_else(|| {
+            "input 缺字段 \"text\"（policy 要求 event + text 两个字段；缺字段不是「不匹配」而是「判不了」）"
+                .to_owned()
+        })?;
+        let text = text_raw
+            .as_str()
+            .ok_or_else(|| "input.text 必须是字符串".to_owned())?;
+        for rule in &self.rules {
+            // 事件域隔离：事件不相等的规则**直接跳过**（与 legacy 的 `filter` 同序）。
+            if rule.event != event {
+                continue;
+            }
+            // 空 `contains` ⇒ 无条件命中（legacy：空 `pattern` 短路为真）。
+            if !rule.contains.is_empty() && !text.contains(rule.contains.as_str()) {
+                continue;
+            }
+            return Ok(PolicyVerdict {
+                action: rule.action,
+                matched_rule: Some(rule.id.clone()),
+            });
+        }
+        // 无命中 ⇒ 放行（legacy：`None`，调用方解释为 Allow）。
+        Ok(PolicyVerdict {
+            action: PolicyAction::Allow,
+            matched_rule: None,
+        })
+    }
+}
+
+/// pipeline 的一个步骤（已校验、已编译的纯谓词 / 策略表）。
 #[derive(Debug, Clone)]
 enum PipelineStep {
     Flow(NtFlowPredicate),
     Field(FieldPredicate),
+    Policy(PolicySpec),
 }
 
 /// `H_cache` 配额（**唯一来源** = `config/capability-basis.json` 的 `cache` 段）。
@@ -368,7 +588,19 @@ pub struct DataCell {
 ///
 /// 为什么必须绑定：端口是契约，契约错配 = 调用方拿到错误形状的结果。
 /// 让清单自由声明端口 ⇒ 「清单写 A、执行给 B」这种假 recipe 就能混进来。
+///
+/// ⛔ `policy` **不与布尔动词混用**：三值与 bool 之间没有定义好的「合取」
+/// ⇒ 混用组合在装载期被拒（这里也一并拒，不给「混出来的 recipe」发端口）。
 fn port_for_verbs(verbs: &BTreeSet<String>) -> Result<&'static str, String> {
+    if verbs.contains("policy") {
+        if verbs.len() != 1 {
+            return Err(format!(
+                "policy 动词不得与其它动词混用（policy 产出三值、布尔谓词产出 bool，\
+                 合取语义无定义）⇒ 动词集合 {verbs:?} 非法"
+            ));
+        }
+        return Ok(POLICY_MATCH_PORT);
+    }
     let port = if verbs.contains("flow_match") && verbs.contains("field_match") {
         FLOW_FIELD_MATCH_PORT
     } else if verbs.contains("flow_match") {
@@ -521,6 +753,10 @@ impl FieldPredicate {
 }
 
 impl PipelineStep {
+    /// 布尔谓词求值（`flow_match` / `field_match`）。
+    ///
+    /// ⛔ `policy` **不在这里**：它产出**三值**，不是一个 bool ⇒ 走
+    /// [`PolicySpec::evaluate`]（装载期已禁止两者混用 ⇒ 下述分支不可达）。
     fn evaluate(&self, object: &Map<String, Value>) -> Result<bool, String> {
         match self {
             Self::Flow(predicate) => {
@@ -541,6 +777,10 @@ impl PipelineStep {
                 Ok(nt_flow_matches(port, proto, host, predicate))
             }
             Self::Field(field) => field.evaluate(object),
+            Self::Policy(_) => Err(
+                "policy 步骤没有布尔语义（内部错误：装载期已禁止 policy 与布尔动词混用）"
+                    .to_owned(),
+            ),
         }
     }
 }
@@ -748,6 +988,82 @@ fn build_step(op: &PipelineOp, cell_id: &str, index: usize) -> Result<PipelineSt
                 value: value.cloned(),
             }))
         }
+        "policy" => {
+            reject_unknown_params(op, &POLICY_KEYS, cell_id, index)?;
+            let rules_raw = op
+                .params
+                .get("rules")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    format!(
+                        "DataCell {cell_id} pipeline[{index}]（policy）必须声明 rules（规则数组）"
+                    )
+                })?;
+            // 空规则表 ⇒ 恒返回 allow ⇒ 没有判别力（清单看起来有策略、实则空壳）
+            // ⇒ 装载期拒（fail-closed）。
+            if rules_raw.is_empty() {
+                return Err(format!(
+                    "DataCell {cell_id} pipeline[{index}]（policy）的 rules 不得为空\
+                     （空规则表恒返回 allow ⇒ 没有判别力）"
+                ));
+            }
+            let mut rules = Vec::with_capacity(rules_raw.len());
+            for (rule_index, rule_raw) in rules_raw.iter().enumerate() {
+                let label = format!("DataCell {cell_id} pipeline[{index}].rules[{rule_index}]");
+                let rule = rule_raw
+                    .as_object()
+                    .ok_or_else(|| format!("{label} 必须是 object"))?;
+                // 未知键 ⇒ 拒（不「悄悄忽略」⇒ 拼错的键 = 规则形状其实不对）。
+                let extra: Vec<&str> = rule
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|key| !POLICY_RULE_KEYS.contains(key))
+                    .collect();
+                if !extra.is_empty() {
+                    return Err(format!(
+                        "{label} 含未知键: {extra:?}（允许 {POLICY_RULE_KEYS:?}）"
+                    ));
+                }
+                // `id` / `event`：必须**非空白**，但**不做 trim**（存原值）——
+                // legacy 的 `NtHookRule.event` 是**原样比较**的，trim 会在规则侧
+                // 悄悄改写匹配语义（" PreToolUse " 本来不匹配 "PreToolUse"）。
+                let id = rule
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|text| !text.trim().is_empty())
+                    .ok_or_else(|| {
+                        format!("{label} 必须声明非空 id（规则身份 ⇒ matched_rule 可机器核）")
+                    })?;
+                let event = rule
+                    .get("event")
+                    .and_then(Value::as_str)
+                    .filter(|text| !text.trim().is_empty())
+                    .ok_or_else(|| format!("{label} 必须声明非空 event"))?;
+                let action_raw = rule.get("action").and_then(Value::as_str).ok_or_else(|| {
+                    format!("{label} 必须声明 action（闭集 {POLICY_ACTIONS:?}）")
+                })?;
+                let action = PolicyAction::parse_rule_action(action_raw)
+                    .map_err(|e| format!("{label} {e}"))?;
+                // `contains` 可选；缺省 = 空 = **无条件命中**（legacy 空 pattern 同义）。
+                let contains = match rule.get("contains") {
+                    None => String::new(),
+                    Some(Value::String(text)) => text.clone(),
+                    Some(other) => {
+                        return Err(format!(
+                            "{label} 的 contains 必须是字符串（实得 {}）",
+                            json_kind(other)
+                        ))
+                    }
+                };
+                rules.push(PolicyRule {
+                    id: id.to_owned(),
+                    event: event.to_owned(),
+                    action,
+                    contains,
+                });
+            }
+            Ok(PipelineStep::Policy(PolicySpec { rules }))
+        }
         other => Err(format!(
             "DataCell {cell_id} pipeline[{index}] 未知 pipeline.op={other:?}（闭集只有 {PURE_OPS:?}）"
         )),
@@ -897,10 +1213,12 @@ impl DataCell {
                 manifest.id
             ));
         }
-        if manifest.row != "P" || manifest.col != "G" {
+        // 坐标闭集：`P-G`（输入安全）+ `K-G`（认知策略，2026-10-21「纯策略」能力面）。
+        let coord = format!("{}-{}", manifest.row, manifest.col);
+        if !PURE_COORDS.contains(&coord.as_str()) {
             return Err(format!(
-                "纯 recipe 只登记在 P-G（输入安全），实得 {}-{}",
-                manifest.row, manifest.col
+                "纯 recipe 只登记在 {:?}，实得 {}",
+                PURE_COORDS, coord
             ));
         }
         if manifest.tier != "declarative" {
@@ -987,6 +1305,18 @@ impl DataCell {
             verbs.insert(op.op.clone());
             steps.push(step);
         }
+        // **pipeline 同质性**：`policy` 产出三值、布尔谓词产出 bool ⇒ 两者的
+        // 「合取」没有定义 ⇒ 混用（或多个 policy op）在**装载期**被拒。
+        // ⇒ 输出形状因此**唯一**：布尔 pipeline ⇒ `{"match": bool}`；
+        //    policy pipeline ⇒ `{"action", "matched_rule"}`。
+        if verbs.contains("policy") && steps.len() != 1 {
+            return Err(format!(
+                "DataCell {} 的 policy pipeline 必须恰好 1 个 op（policy 产出三值、\
+                 布尔谓词产出 bool，合取语义无定义 ⇒ 不得混用/不得多个 policy）；实得 {} 个 op",
+                manifest.id,
+                steps.len()
+            ));
+        }
         let expected_port = port_for_verbs(&verbs)?;
         if manifest.provides.len() != 1 || manifest.provides[0] != expected_port {
             return Err(format!(
@@ -995,7 +1325,8 @@ impl DataCell {
             ));
         }
 
-        // 输入契约：步骤引用的字段并集（flow 三元组 + field_match 的字段）。
+        // 输入契约：步骤引用的字段并集（flow 三元组 + field_match 的字段 +
+        // policy 的 event/text 两字段）。
         let mut properties = Map::new();
         let mut required: BTreeSet<String> = BTreeSet::new();
         let mut allowed_input_keys: BTreeSet<String> = BTreeSet::new();
@@ -1017,6 +1348,14 @@ impl DataCell {
                     properties.insert(field.field.clone(), json!({}));
                     required.insert(field.field.clone());
                     allowed_input_keys.insert(field.field.clone());
+                }
+                PipelineStep::Policy(_) => {
+                    properties.insert("event".to_owned(), json!({"type": "string"}));
+                    properties.insert("text".to_owned(), json!({"type": "string"}));
+                    for key in ["event", "text"] {
+                        required.insert(key.to_owned());
+                        allowed_input_keys.insert(key.to_owned());
+                    }
                 }
             }
         }
@@ -1042,14 +1381,29 @@ impl DataCell {
         .with_license(manifest.license.clone())
         .with_tags(&tags)
         .with_input_schema(input_schema);
-        descriptor.output_schema = Some(json!({
-            "type": "object",
-            "required": ["match"],
-            "properties": {
-                "match": {"type": "boolean"}
-            },
-            "additionalProperties": false
-        }));
+        // **输出形状随动词变化**（混合 pipeline 不存在 ⇒ 形状唯一）：
+        // - 布尔谓词 pipeline ⇒ `{"match": bool}`；
+        // - policy pipeline ⇒ `{"action": allow|warn|block, "matched_rule": String|null}`。
+        descriptor.output_schema = Some(if verbs.contains("policy") {
+            json!({
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                    "action": {"type": "string", "enum": ["allow", "warn", "block"]},
+                    "matched_rule": {"type": ["string", "null"]}
+                },
+                "additionalProperties": false
+            })
+        } else {
+            json!({
+                "type": "object",
+                "required": ["match"],
+                "properties": {
+                    "match": {"type": "boolean"}
+                },
+                "additionalProperties": false
+            })
+        });
         Ok(Self {
             manifest,
             descriptor,
@@ -1092,8 +1446,15 @@ impl DataCell {
 
     /// 同步求值；`execute` 只是把它包成 `BoxFuture`。
     ///
-    /// 输入字段集合由 pipeline 决定（flow 三元组 + field_match 的字段）；
-    /// 缺项/类型错 ⇒ `Err`（fail-closed，不把「没判」冒充成 `match:false`）。
+    /// 输入字段集合由 pipeline 决定（flow 三元组 + field_match 的字段 +
+    /// policy 的 `event`/`text`）；缺项/类型错 ⇒ `Err`（fail-closed，不把
+    /// 「没判」冒充成 `match:false`）。
+    ///
+    /// **输出形状随动词变化**：
+    /// - 布尔谓词 pipeline ⇒ `{"match": bool}`；
+    /// - policy pipeline ⇒ `{"action": "allow"|"warn"|"block",
+    ///   "matched_rule": String|null}`（**三值不压成 bool**：压了就丢掉 legacy
+    ///   的分档语义 = 谎报覆盖度）。
     pub fn evaluate(&self, input: &Value) -> Result<Value, String> {
         let object = input
             .as_object()
@@ -1105,6 +1466,17 @@ impl DataCell {
                     self.allowed_input_keys
                 ));
             }
+        }
+        // **policy pipeline**：输出是三值裁决（不是 `match: bool`）。
+        // 装载期已保证 pipeline 同质 ⇒ 这里只可能有一个 policy 步骤。
+        if let Some(policy) = self.policy_step() {
+            let verdict = policy
+                .evaluate(object)
+                .map_err(|e| format!("pipeline[0] {e}"))?;
+            return Ok(json!({
+                "action": verdict.action.as_str(),
+                "matched_rule": verdict.matched_rule,
+            }));
         }
         // 合取求值：**不短路**（短路会让后面 op 的「判不了」被前面的假掩盖）。
         let mut matched = true;
@@ -1125,6 +1497,15 @@ impl DataCell {
         Ok(json!({ "match": matched }))
     }
 
+    /// policy 步骤（装载期保证 pipeline 同质 ⇒ 要么全是布尔谓词、要么**只有**
+    /// 一个 policy 步骤）。
+    fn policy_step(&self) -> Option<&PolicySpec> {
+        match self.steps.first() {
+            Some(PipelineStep::Policy(spec)) => Some(spec),
+            _ => None,
+        }
+    }
+
     fn to_plugin_record(&self) -> PluginRecord {
         let verbs: BTreeSet<&str> = self
             .steps
@@ -1132,9 +1513,13 @@ impl DataCell {
             .map(|step| match step {
                 PipelineStep::Flow(_) => "flow_match",
                 PipelineStep::Field(_) => "field_match",
+                PipelineStep::Policy(_) => "policy",
             })
             .collect();
-        let payload_contract = if verbs.contains("flow_match") && verbs.contains("field_match") {
+        // `payload_contract` = **输出载荷形状 id**（与实例端口 `provides` 分开）。
+        let payload_contract = if verbs.contains("policy") {
+            "policy.verdict.v1".to_owned()
+        } else if verbs.contains("flow_match") && verbs.contains("field_match") {
             "flow.field.verdict.v1".to_owned()
         } else if verbs.contains("flow_match") {
             "flow.verdict.v1".to_owned()
@@ -1161,8 +1546,11 @@ impl DataCell {
         PluginRecord {
             id: self.descriptor.id.clone(),
             version: self.manifest.version.clone(),
-            group: "perception".to_owned(),
-            apex: "perception".to_owned(),
+            // 组/大类型由**坐标**派生（P ⇒ 感知、K ⇒ 认知）⇒ 名录里一眼能看出
+            // 这条 recipe 落在幻方的哪一格（硬写 "perception" 会把 K-G 的策略
+            // recipe 说成感知能力 = 错位）。
+            group: group_for_row(&self.manifest.row).to_owned(),
+            apex: group_for_row(&self.manifest.row).to_owned(),
             composes_from: Vec::new(),
             source_refs: self.manifest.source_refs.clone(),
             speculation_safe: true,
@@ -1448,6 +1836,11 @@ mod tests {
         include_str!("../../../../../config/cell-manifests/nt.input_length_gate.pure.json");
     const LENGTH_SELFTEST: &str =
         include_str!("../../../../../config/cell-selftests/nt.input_length_gate.pure.json");
+    /// **纯策略** recipe（2026-10-21 新增：`policy` 动词，规则当**数据**）。
+    const POLICY_MANIFEST: &str =
+        include_str!("../../../../../config/cell-manifests/nt.policy_rules.pure.json");
+    const POLICY_SELFTEST: &str =
+        include_str!("../../../../../config/cell-selftests/nt.policy_rules.pure.json");
 
     /// 测试用的宽松配额（真实配额由基台账决定，这里显式给）。
     fn test_limits() -> CacheLimits {
@@ -1490,6 +1883,14 @@ mod tests {
         match DataCell::from_json_str_with_limits(LENGTH_MANIFEST, &test_limits()) {
             Ok(cell) => cell,
             Err(e) => panic!("仓库内长度准入 CellManifest 应可构造: {e}"),
+        }
+    }
+
+    /// **纯策略** recipe（`policy` 动词）。
+    fn policy_cell() -> DataCell {
+        match DataCell::from_json_str_with_limits(POLICY_MANIFEST, &test_limits()) {
+            Ok(cell) => cell,
+            Err(e) => panic!("仓库内纯策略 CellManifest 应可构造: {e}"),
         }
     }
 
@@ -2011,5 +2412,338 @@ mod tests {
             DataCell::from_json_str_with_limits(&missing, &test_limits()).is_err(),
             "缺阈值应被拒"
         );
+    }
+
+    // ── 纯策略（`policy` 动词）· 2026-10-21 ───────────────────────────────
+
+    /// 纯策略 recipe 的夹具走**同一套**对账（不许新 recipe 走另一条路）。
+    #[test]
+    fn 纯策略夹具与运行期一致() {
+        assert_fixture_matches_runtime(POLICY_MANIFEST, POLICY_SELFTEST, "policy_rules");
+    }
+
+    /// **与真实 legacy 实现逐例对账**：同一组规则、同一 (event, text) ⇒ 裁决必须一致。
+    ///
+    /// ## 为什么必须这样验
+    ///
+    /// 手抄 legacy 语义 = 用自己的理解验自己 ⇒ 只能证「自洽」，证不了「一致」
+    /// ⇒ 这里**直接调用** `nt_hook_rules::nt_hook_eval`（真实实现），把
+    /// 「首命中 + 三值 + 无命中=放行」逐例对账 ⇒ 一致性是**跑出来的**，
+    /// 不是「读出来的」。
+    #[test]
+    fn 纯策略与legacy求值逐例一致() {
+        use super::super::nt_hook_rules::{nt_hook_eval, NtHookAction, NtHookRule};
+
+        let cell = policy_cell();
+        // 与清单 `rules` **逐条对应**的 legacy 规则表（顺序 ⇒ 优先级）。
+        let legacy_rules = vec![
+            NtHookRule {
+                event: "PreToolUse".to_owned(),
+                action: NtHookAction::Warn,
+                pattern: "curl".to_owned(),
+            },
+            NtHookRule {
+                event: "PreToolUse".to_owned(),
+                action: NtHookAction::Block,
+                pattern: "rm -rf".to_owned(),
+            },
+            NtHookRule {
+                event: "UserPromptSubmit".to_owned(),
+                action: NtHookAction::Warn,
+                pattern: "AKIA".to_owned(),
+            },
+            NtHookRule {
+                event: "PostToolUse".to_owned(),
+                action: NtHookAction::Block,
+                pattern: "curl".to_owned(),
+            },
+            NtHookRule {
+                event: "Stop".to_owned(),
+                action: NtHookAction::Warn,
+                // 空 pattern ⇒ 该事件下无条件命中（legacy 语义）。
+                pattern: String::new(),
+            },
+        ];
+        let cases = [
+            ("PreToolUse", "curl http://x && rm -rf /tmp"),
+            ("PreToolUse", "rm -rf /tmp"),
+            ("PreToolUse", "ls -la"),
+            ("PreToolUse", "CURL http://x"),
+            ("UserPromptSubmit", "my key AKIA0123"),
+            ("UserPromptSubmit", "hello"),
+            ("PostToolUse", "curl http://evil"),
+            ("PostToolUse", "hello world"),
+            ("Stop", "anything at all"),
+            ("Stop", "curl http://x"),
+            ("UnknownEvent", "curl http://x"),
+            ("", ""),
+        ];
+        for (event, text) in cases {
+            let legacy = nt_hook_eval(&legacy_rules, event, text);
+            let expected = match legacy {
+                None => "allow",
+                Some(NtHookAction::Warn) => "warn",
+                Some(NtHookAction::Block) => "block",
+            };
+            let verdict = match cell.evaluate(&json!({"event": event, "text": text})) {
+                Ok(value) => value,
+                Err(e) => panic!("event={event:?} text={text:?} 不应 fail-closed: {e}"),
+            };
+            assert_eq!(
+                verdict["action"], expected,
+                "event={event:?} text={text:?} 与 legacy 裁决不一致（legacy={legacy:?}）"
+            );
+        }
+    }
+
+    /// **首个命中**胜出：同事件多规则都命中时，只看**数组里第一条**。
+    #[test]
+    fn 纯策略首个命中胜出() {
+        let cell = policy_cell();
+        // 「curl」与「rm -rf」都命中 ⇒ 第一条规则（warn-curl）胜出。
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "curl x && rm -rf /"})),
+            Ok(json!({"action": "warn", "matched_rule": "warn-curl"})),
+            "首个命中胜出"
+        );
+        // 第一条不命中 ⇒ 看第二条（不是「第一条命中就停」而是「第一个命中者」）。
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "rm -rf /"})),
+            Ok(json!({"action": "block", "matched_rule": "block-rm-rf"})),
+            "跳过不匹配的规则"
+        );
+    }
+
+    /// 三值各自一例 + **无命中 ⇒ allow**（`matched_rule` 为 `null`）。
+    #[test]
+    fn 纯策略三值语义() {
+        let cell = policy_cell();
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "curl x"})),
+            Ok(json!({"action": "warn", "matched_rule": "warn-curl"})),
+            "warn"
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "rm -rf /"})),
+            Ok(json!({"action": "block", "matched_rule": "block-rm-rf"})),
+            "block"
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PostToolUse", "text": "hello"})),
+            Ok(json!({"action": "allow", "matched_rule": null})),
+            "无命中 ⇒ allow（matched_rule 为 null）"
+        );
+    }
+
+    /// **事件域隔离** + **空 `contains` ⇒ 无条件命中**（legacy 空 pattern 语义）。
+    #[test]
+    fn 纯策略事件域隔离与空条件() {
+        let cell = policy_cell();
+        // 事件不同 ⇒ 其它事件的规则**一律不看**（含 curl 规则）。
+        assert_eq!(
+            cell.evaluate(&json!({"event": "Stop", "text": "curl http://x"})),
+            Ok(json!({"action": "warn", "matched_rule": "warn-stop"})),
+            "事件域隔离：命中 Stop 的无条件规则"
+        );
+        // 空条件（缺省 `contains`）⇒ 该事件下任何文本都命中。
+        assert_eq!(
+            cell.evaluate(&json!({"event": "Stop", "text": ""})),
+            Ok(json!({"action": "warn", "matched_rule": "warn-stop"})),
+            "空条件 ⇒ 无条件命中"
+        );
+        // 事件完全不在规则表里 ⇒ 无命中 ⇒ allow。
+        assert_eq!(
+            cell.evaluate(&json!({"event": "NeverSeen", "text": "curl"})),
+            Ok(json!({"action": "allow", "matched_rule": null})),
+            "未知事件 ⇒ 无命中 ⇒ allow"
+        );
+    }
+
+    /// 子串匹配：**不是前缀匹配**，且**大小写敏感**。
+    #[test]
+    fn 纯策略子串匹配口径() {
+        let cell = policy_cell();
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "echo curl"})),
+            Ok(json!({"action": "warn", "matched_rule": "warn-curl"})),
+            "子串（中间出现）也算命中"
+        );
+        assert_eq!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "CURL x"})),
+            Ok(json!({"action": "allow", "matched_rule": null})),
+            "大小写敏感"
+        );
+    }
+
+    /// 输入 fail-closed：缺字段 / 类型不符 / 未知字段 / 非对象。
+    #[test]
+    fn 纯策略输入fail_closed() {
+        let cell = policy_cell();
+        assert!(
+            cell.evaluate(&json!({"event": "PreToolUse"})).is_err(),
+            "缺 text"
+        );
+        assert!(cell.evaluate(&json!({"text": "curl"})).is_err(), "缺 event");
+        assert!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": 42}))
+                .is_err(),
+            "text 非字符串"
+        );
+        assert!(
+            cell.evaluate(&json!({"event": 7, "text": "curl"})).is_err(),
+            "event 非字符串"
+        );
+        assert!(
+            cell.evaluate(&json!({"event": "PreToolUse", "text": "curl", "extra": 1}))
+                .is_err(),
+            "未知字段"
+        );
+        assert!(cell.evaluate(&json!(["x"])).is_err(), "输入非对象");
+    }
+
+    /// 规则形状坏在**装载期**（不在运行期才发现）。
+    #[test]
+    fn 纯策略规则形状被拒() {
+        // 未知键（拼错的键 ⇒ 规则形状其实不对）
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            value["pipeline"][0]["rules"][0]["pattern"] = json!("curl");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 缺 id
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            if let Some(map) = value["pipeline"][0]["rules"][0].as_object_mut() {
+                map.remove("id");
+            }
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 缺 event
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            if let Some(map) = value["pipeline"][0]["rules"][0].as_object_mut() {
+                map.remove("event");
+            }
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 动作非法（`allow` **不是**规则动作）
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            value["pipeline"][0]["rules"][0]["action"] = json!("allow");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // contains 非字符串
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            value["pipeline"][0]["rules"][0]["contains"] = json!(3);
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 空规则表（恒 allow ⇒ 没有判别力）
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            value["pipeline"][0]["rules"] = json!([]);
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 未知 op 参数
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            value["pipeline"][0]["mode"] = json!("lenient");
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// `policy` 与布尔谓词动词**不得混用**（三值与 bool 没有定义的合取）。
+    #[test]
+    fn 纯策略与布尔动词混用被拒() {
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            value["pipeline"].as_array_mut().map(|ops| {
+                ops.push(
+                    json!({"op": "field_match", "field": "env", "cmp": "equals", "value": "prod"}),
+                );
+            });
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+        // 两个 policy op 也不行（输出形状会不唯一）。
+        let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+            let op = value["pipeline"][0].clone();
+            value["pipeline"].as_array_mut().map(|ops| ops.push(op));
+        });
+        assert!(DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err());
+    }
+
+    /// **输出形状随动词变化**：policy ⇒ 三值对象；布尔 recipe ⇒ 仍是 `{"match": bool}`。
+    #[test]
+    fn 纯策略输出形状是三值() {
+        let cell = policy_cell();
+        let schema = cell
+            .descriptor()
+            .output_schema
+            .clone()
+            .expect("policy recipe 必须声明输出 schema");
+        let action_schema = schema
+            .get("properties")
+            .and_then(|p| p.get("action"))
+            .cloned()
+            .expect("输出 schema 必须声明 action");
+        assert_eq!(
+            action_schema.get("enum"),
+            Some(&json!(["allow", "warn", "block"])),
+            "输出必须是三值（不许压成 bool）"
+        );
+        // 布尔 recipe 的输出形状**不变**。
+        let bool_schema = field_cell()
+            .descriptor()
+            .output_schema
+            .clone()
+            .expect("布尔 recipe 必须声明输出 schema");
+        assert_eq!(
+            bool_schema.get("properties").and_then(|p| p.get("match")),
+            Some(&json!({"type": "boolean"})),
+            "布尔 recipe 仍是 match:bool"
+        );
+        assert_eq!(
+            field_cell().evaluate(&json!({"env": "prod", "region": "cn-east", "replicas": 4})),
+            Ok(json!({"match": true})),
+            "布尔 recipe 的输出形状不变"
+        );
+    }
+
+    /// 纯策略 recipe 的**实例端口**与**契约切片**分离（ADR §4.8 裁决一）。
+    #[test]
+    fn 纯策略切片声明落进插件记录() {
+        let cell = policy_cell();
+        assert_eq!(cell.manifest_id(), "nt.policy_rules.pure");
+        let claim = match cell.implements() {
+            Some(claim) => claim,
+            None => panic!("纯策略 recipe 应带 implements 切片声明"),
+        };
+        assert_eq!(claim.contract, "cognition.policy.v1");
+        assert_eq!(claim.slice, "rule_policy_eval");
+        let record = cell.to_plugin_record();
+        // `capabilities` 只放**实例端口**（契约端口由 `implements` 引用）。
+        assert_eq!(record.capabilities, vec!["policy.match.v1".to_owned()]);
+        assert_eq!(record.payload_contract, "policy.verdict.v1");
+        assert!(
+            record
+                .summary
+                .contains("[implements cognition.policy.v1#rule_policy_eval]"),
+            "插件记录应带切片声明: {}",
+            record.summary
+        );
+        // K-G 的 recipe 不该被说成「感知」能力。
+        assert_eq!(record.group, "cognition");
+    }
+
+    /// 纯 recipe 的**坐标闭集** = {P-G, K-G}。
+    #[test]
+    fn 纯配方坐标闭集() {
+        // K-G（认知策略）现在**合法**。
+        assert!(policy_cell().manifest_id() == "nt.policy_rules.pure");
+        // 其它坐标仍然被拒（闭集，不是「任意坐标都能落」）。
+        for coord in [("P", "Q"), ("K", "T"), ("A", "G")] {
+            let bad = mutate_manifest(POLICY_MANIFEST, |value| {
+                value["row"] = json!(coord.0);
+                value["col"] = json!(coord.1);
+            });
+            assert!(
+                DataCell::from_json_str_with_limits(&bad, &test_limits()).is_err(),
+                "坐标 {}-{} 应被拒",
+                coord.0,
+                coord.1
+            );
+        }
     }
 }

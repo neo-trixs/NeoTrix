@@ -28,12 +28,18 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
    primitive/law 名，如 `seq` → `l.seq`）必须与 `basis_refs` 双向一致，
    且每个 ref 都在基里。`H_cache = recipe 数 ≤ cache.max_recipes`。
 6. **可执行 pipeline（`term=p.pure.kernel`）**：必须声明非空 `pipeline`，
-   `op` 只能取 `PURE_OPS`（当前 `field_match` / `flow_match`），且**每个动词的
-   参数集固定**（`flow_match`: `ports`/`protos`/`host_prefixes`；
-   `field_match`: `field`/`cmp`/`value`）、参数值形状合法。不允许「清单写新
-   op、运行时悄悄忽略」——新增动词必须**同时**改 Rust 执行器与本门。
-   本门会**回读 Rust 源文件的 `PURE_OPS`/`FIELD_CMP_OPS` 常量**做逐字交叉核对
-   （解析不出来即判红 ⇒ 闭集漂移不会被静默放过）。
+   `op` 只能取 `PURE_OPS`（当前 `field_match` / `flow_match` / `policy`），且
+   **每个动词的参数集固定**（`flow_match`: `ports`/`protos`/`host_prefixes`；
+   `field_match`: `field`/`cmp`/`value`；`policy`: `rules`）、参数值形状合法。
+   不允许「清单写新 op、运行时悄悄忽略」——新增动词必须**同时**改 Rust 执行器
+   与本门。
+   本门会**回读 Rust 源文件的 `PURE_OPS`/`FIELD_CMP_OPS`/`POLICY_ACTIONS`
+   常量**做逐字交叉核对（解析不出来即判红 ⇒ 闭集漂移不会被静默放过）。
+   **`policy`（纯策略）额外判据**（与运行期同口径）：`rules` 必须是非空数组；
+   每条规则 = `{id, event, action, contains?}`（未知键判红）；`id`/`event`
+   必填非空；`action` 闭集 = `{warn, block}`（**`allow` 不是规则动作** ⇒ 只能
+   由「无规则命中」产生）；`contains` 若声明必须是字符串；
+   ⇒ 且 `policy` 的 pipeline **必须恰好 1 个 op**（三值与 bool **不得合取**）。
 7. **切片声明 `implements`**（2026-10-21 新增）：形状固定为
    `{contract, slice}` 两段且都非空、不得有未知键（少一段 = 声明半截 ⇒ 判红）。
    ⛔ 本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
@@ -69,8 +75,11 @@ implements 形状四类（空串 / 缺段 / 未知键 / 非 object）/
 H_cache 超限 / primitive_kind 未知 / `p.pure.kernel` 缺 pipeline /
 未知 pipeline op / 未知 op 参数 / 未知比较符 / 比较值缺失 / 比较值类型错 /
 `exists` 带 value / 长度阈值非负整数三类（负数 / 小数 / 缺 value）/
-端口与动词不一致 / 纯 recipe 声明 requires / 纯 recipe 用 evict≠lru，
-共 30 类必须判红；活夹具必须判绿（含**实例端口共享**的形态）。
+端口与动词不一致 / 纯 recipe 声明 requires / 纯 recipe 用 evict≠lru /
+`policy` 形状十一类（未知参数 / rules 非数组 / rules 为空 / 规则未知键 /
+规则缺 id / 规则缺 event / 规则动作非法 / contains 非字符串 /
+与 field_match 混用 / 两个 policy op / 端口不匹配），
+共 41 类必须判红；活夹具必须判绿（含**实例端口共享**与**纯策略 recipe**的形态）。
 """
 
 from __future__ import annotations
@@ -133,7 +142,15 @@ FALLBACKS = {"allow", "deny", "degrade"}
 EVICTS = {"lru", "ttl"}
 # `term=p.pure.kernel` 的封闭 pipeline 动词集：新增动词必须同时改运行时与门，
 # 不允许“清单写一个新 op、运行时悄悄忽略”的假 recipe。
-PURE_OPS = {"field_match", "flow_match"}
+#
+# **2026-10-21 新增 `policy`**（ADR §4.8 裁决后的「纯策略」能力面）：策略求值
+# 不是纯合取谓词（首命中 + 三值）⇒ 做成一个闭集动词，规则当**数据**写进清单。
+PURE_OPS = {"field_match", "flow_match", "policy"}
+# `policy` 的**规则动作**闭集：与运行期 `POLICY_ACTIONS` 逐字一致。
+#
+# ⛔ 闭集里**没有 `allow`**：legacy 的「放行」= **无规则命中**；若允许规则显式写
+# `allow`，则「首个命中 = allow」会屏蔽后面的 `block` 规则 ⇒ 静默策略洞。
+POLICY_ACTIONS = {"block", "warn"}
 # `field_match` 的封闭比较符集（不是表达式求值器：只有有界的谓词才能让门与
 # 运行时保持一致）。
 #
@@ -157,18 +174,28 @@ LEN_CMP_OPS = {"len_gte", "len_lte"}
 PURE_PIPELINE_KEYS: dict[str, set[str]] = {
     "flow_match": {"op", "ports", "protos", "host_prefixes"},
     "field_match": {"op", "field", "cmp", "value"},
+    "policy": {"op", "rules"},
 }
+# `policy` 的一条规则允许的键（未知键 ⇒ 判红：拼错的键 = 规则形状其实不对）。
+POLICY_RULE_KEYS = {"id", "event", "action", "contains"}
 # 端口由**动词集合**唯一决定（清单不能自称别的端口）。
+#
+# ⛔ `policy` **不与布尔动词混用**（运行期装载期拒）：三值与 bool 之间没有定义
+# 好的「合取」⇒ 混用组合既没有端口、也不该被放行。
 PURE_PORTS: dict[frozenset[str], str] = {
     frozenset({"flow_match"}): "flow.match.v1",
     frozenset({"field_match"}): "field.match.v1",
     frozenset({"flow_match", "field_match"}): "flow.field.match.v1",
+    frozenset({"policy"}): "policy.match.v1",
 }
 # Rust 运行时的闭集常量（回读做交叉核对 ⇒ 两边不许悄悄漂移）。
 RUNTIME_CONST_PATTERNS = {
     "PURE_OPS": re.compile(r"pub const PURE_OPS: &\[&str\] = &\[(?P<body>[^\]]*)\];"),
     "FIELD_CMP_OPS": re.compile(
         r"pub const FIELD_CMP_OPS: &\[&str\] = &\[(?P<body>[^\]]*)\];"
+    ),
+    "POLICY_ACTIONS": re.compile(
+        r"pub const POLICY_ACTIONS: &\[&str\] = &\[(?P<body>[^\]]*)\];"
     ),
 }
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
@@ -651,6 +678,51 @@ def validate_cell(
                             _fail(failures, f"{olabel}.protos 必须是字符串数组")
                         if not _str_list(op.get("host_prefixes")):
                             _fail(failures, f"{olabel}.host_prefixes 必须是字符串数组")
+                    elif name == "policy":
+                        # 规则表（**数据**）：形状必须与运行期 `build_step` 同口径。
+                        rules = op.get("rules")
+                        if not isinstance(rules, list):
+                            _fail(failures, f"{olabel}.rules 必须是规则数组")
+                        elif not rules:
+                            # 空规则表 ⇒ 恒返回 allow ⇒ 没有判别力（运行期同样拒）。
+                            _fail(
+                                failures,
+                                f"{olabel}.rules 不得为空"
+                                "（空规则表恒返回 allow ⇒ 没有判别力）",
+                            )
+                        else:
+                            for ridx, rule in enumerate(rules):
+                                rlabel = f"{olabel}.rules[{ridx}]"
+                                if not isinstance(rule, dict):
+                                    _fail(failures, f"{rlabel} 必须是 object")
+                                    continue
+                                extra = sorted(set(rule) - POLICY_RULE_KEYS)
+                                if extra:
+                                    _fail(
+                                        failures,
+                                        f"{rlabel} 含未知键: {extra}"
+                                        "（拼错的键 = 规则形状其实不对）",
+                                    )
+                                if not _nonempty_str(rule.get("id")):
+                                    _fail(
+                                        failures,
+                                        f"{rlabel}.id 必填且非空"
+                                        "（规则身份 ⇒ matched_rule 可机器核）",
+                                    )
+                                if not _nonempty_str(rule.get("event")):
+                                    _fail(failures, f"{rlabel}.event 必填且非空")
+                                action = rule.get("action")
+                                if action not in POLICY_ACTIONS:
+                                    _fail(
+                                        failures,
+                                        f"{rlabel}.action 必须是 {sorted(POLICY_ACTIONS)} 之一"
+                                        "（`allow` 只能由「无规则命中」产生），"
+                                        f"实得 {action!r}",
+                                    )
+                                if "contains" in rule and not isinstance(
+                                    rule["contains"], str
+                                ):
+                                    _fail(failures, f"{rlabel}.contains 必须是字符串")
                     else:
                         if not _nonempty_str(op.get("field")):
                             _fail(failures, f"{olabel}.field 必填且非空")
@@ -714,11 +786,22 @@ def validate_cell(
                                     f"{olabel} cmp=prefix 的 value 必须是字符串",
                                 )
                 if verbs:
+                    # **pipeline 同质性**（与运行期 `from_manifest` 同口径）：
+                    # `policy` 产出三值、布尔谓词产出 bool ⇒ 「合取」没有定义
+                    # ⇒ 混用（或多个 policy op）必须判红（不许发明组合语义）。
+                    if "policy" in verbs and len(pipeline) != 1:
+                        _fail(
+                            failures,
+                            f"{label}: policy 动词的 pipeline 必须恰好 1 个 op"
+                            "（policy 产出三值、布尔谓词产出 bool，合取语义无定义"
+                            f" ⇒ 不得混用/不得多个 policy），实得 {len(pipeline)} 个 op",
+                        )
                     expected_port = PURE_PORTS.get(frozenset(verbs))
                     if expected_port is None:
                         _fail(
                             failures,
-                            f"{label}: pipeline 动词组合 {sorted(verbs)} 没有对应端口",
+                            f"{label}: pipeline 动词组合 {sorted(verbs)} 没有对应端口"
+                            "（policy 不得与布尔谓词动词混用）",
                         )
                     else:
                         provides = cell.get("provides")
@@ -848,7 +931,12 @@ def cross_check_runtime_verbs(failures: list[str]) -> dict[str, Any]:
     光靠「两边都写死」是**约定**不是**保证**；这里把约定变成**可执行判据**：
     直接读 Rust 源文件里的常量，解析不出来 ⇒ 判红（静默漂移不被放过）。
     """
-    report: dict[str, Any] = {"checked": False, "runtime_ops": [], "runtime_cmps": []}
+    report: dict[str, Any] = {
+        "checked": False,
+        "runtime_ops": [],
+        "runtime_cmps": [],
+        "runtime_policy_actions": [],
+    }
     if not RUNTIME_VERB_SOURCE.is_file():
         # 源码不在（如裁剪检出）⇒ 不做判断，但**必须显式说明**（不许静默跳过）。
         report["note"] = f"运行期源码不在（{RUNTIME_VERB_SOURCE}）⇒ 未做闭集交叉核对"
@@ -872,6 +960,7 @@ def cross_check_runtime_verbs(failures: list[str]) -> dict[str, Any]:
     report["checked"] = True
     report["runtime_ops"] = sorted(runtime["PURE_OPS"])
     report["runtime_cmps"] = sorted(runtime["FIELD_CMP_OPS"])
+    report["runtime_policy_actions"] = sorted(runtime["POLICY_ACTIONS"])
     if runtime["PURE_OPS"] != PURE_OPS:
         _fail(
             failures,
@@ -883,6 +972,12 @@ def cross_check_runtime_verbs(failures: list[str]) -> dict[str, Any]:
             failures,
             f"运行期 FIELD_CMP_OPS 与门不一致: 运行期={sorted(runtime['FIELD_CMP_OPS'])} "
             f"门={sorted(FIELD_CMP_OPS)}（新增比较符必须同时改两边）",
+        )
+    if runtime["POLICY_ACTIONS"] != POLICY_ACTIONS:
+        _fail(
+            failures,
+            f"运行期 POLICY_ACTIONS 与门不一致: 运行期={sorted(runtime['POLICY_ACTIONS'])} "
+            f"门={sorted(POLICY_ACTIONS)}（新增动作必须同时改两边）",
         )
     return report
 
@@ -989,7 +1084,7 @@ def _base_basis() -> dict[str, Any]:
             for lid in REQUIRED_LAWS
         ],
         "cache": {
-            "max_recipes": 4,
+            "max_recipes": 8,
             "default_ttl_s": 60,
             "max_ttl_s": 3600,
             "evict": "lru",
@@ -1084,6 +1179,56 @@ def _pure_recipe_cell(cell_id: str) -> dict[str, Any]:
     }
 
 
+def _pure_policy_recipe(cell_id: str) -> dict[str, Any]:
+    """合成**纯策略** recipe（`policy` 动词：规则表当**数据**）⇒ 活夹具覆盖新判据。
+
+    形状与运行期 `build_step` 同口径：`rules` 是数组，每条规则
+    `{id, event, action, contains?}`；`action` 闭集 = `{warn, block}`
+    （`allow` 只能由「无规则命中」产生）。
+    """
+    return {
+        "schema": CELL_SCHEMA,
+        "id": cell_id,
+        "version": "1.0.0",
+        "row": "K",
+        "col": "G",
+        "tier": "declarative",
+        "kind": "recipe",
+        "trust": "first-party",
+        "provides": ["policy.match.v1"],
+        "requires": [],
+        "contract": {"input": "Any", "output": "Any"},
+        "selftest": "selftest.json",
+        "term": "p.pure.kernel",
+        "basis_refs": ["p.pure.kernel"],
+        "pipeline": [
+            {
+                "op": "policy",
+                "rules": [
+                    {
+                        "id": "warn-curl",
+                        "event": "PreToolUse",
+                        "action": "warn",
+                        "contains": "curl",
+                    },
+                    {
+                        "id": "block-rm-rf",
+                        "event": "PreToolUse",
+                        "action": "block",
+                        "contains": "rm -rf",
+                    },
+                    {"id": "warn-stop", "event": "Stop", "action": "warn"},
+                ],
+            }
+        ],
+        "fallback": "deny",
+        "cache": {"ttl_s": 60, "evict": "lru"},
+        "cost": {"latency_ms": 0, "tokens": 0},
+        "source_refs": ["ADR-2026-10-20"],
+        "license": "MIT",
+    }
+
+
 def _slice_claim_recipe(cell_id: str, slice_id: str) -> dict[str, Any]:
     """与 `_pure_recipe_cell` **共享实例端口** `field.match.v1`，但声明了契约切片。
 
@@ -1107,6 +1252,8 @@ def _base_cells() -> list[dict[str, Any]]:
         # 与 `nt_selftest_pure_recipe` **共享实例端口** `field.match.v1`
         # （ADR §4.8 裁决一：实例端口可共享）⇒ 活夹具必须绿。
         _slice_claim_recipe("nt_selftest_slice_recipe", "input_length_admission"),
+        # **纯策略** recipe（`policy` 动词）：证明新判据**能**绿（门不是恒红）。
+        _pure_policy_recipe("nt_selftest_policy_recipe"),
     ]
 
 
@@ -1325,6 +1472,47 @@ def run_selftest() -> int:
     def pure_evict_not_lru(cells: list[dict[str, Any]]) -> None:
         cells[2]["cache"] = {"ttl_s": 60, "evict": "ttl"}
 
+    # ── `policy` 动词（纯策略）· 2026-10-21 ──────────────────────────────
+    #
+    # 索引 4 = `_pure_policy_recipe`（活夹具里的纯策略 recipe）。
+
+    def pure_policy_unknown_param(cells: list[dict[str, Any]]) -> None:
+        cells[4]["pipeline"][0]["mode"] = "lenient"
+
+    def pure_policy_rules_not_array(cells: list[dict[str, Any]]) -> None:
+        cells[4]["pipeline"][0]["rules"] = "curl"
+
+    def pure_policy_rules_empty(cells: list[dict[str, Any]]) -> None:
+        cells[4]["pipeline"][0]["rules"] = []
+
+    def pure_policy_rule_unknown_key(cells: list[dict[str, Any]]) -> None:
+        cells[4]["pipeline"][0]["rules"][0]["pattern"] = "curl"
+
+    def pure_policy_rule_missing_id(cells: list[dict[str, Any]]) -> None:
+        del cells[4]["pipeline"][0]["rules"][0]["id"]
+
+    def pure_policy_rule_missing_event(cells: list[dict[str, Any]]) -> None:
+        del cells[4]["pipeline"][0]["rules"][0]["event"]
+
+    def pure_policy_rule_bad_action(cells: list[dict[str, Any]]) -> None:
+        # `allow` **不是**规则动作（只能由「无规则命中」产生）⇒ 判红。
+        cells[4]["pipeline"][0]["rules"][0]["action"] = "allow"
+
+    def pure_policy_rule_contains_not_string(cells: list[dict[str, Any]]) -> None:
+        cells[4]["pipeline"][0]["rules"][0]["contains"] = 3
+
+    def pure_policy_mixed_with_field_match(cells: list[dict[str, Any]]) -> None:
+        # policy（三值）与 field_match（bool）**不得合取** ⇒ 判红。
+        cells[4]["pipeline"].append(
+            {"op": "field_match", "field": "env", "cmp": "equals", "value": "prod"}
+        )
+
+    def pure_policy_two_ops(cells: list[dict[str, Any]]) -> None:
+        cells[4]["pipeline"].append(json.loads(json.dumps(cells[4]["pipeline"][0])))
+
+    def pure_policy_port_mismatch(cells: list[dict[str, Any]]) -> None:
+        cells[4]["provides"] = ["field.match.v1"]
+
     checks = [
         _selftest_case("duplicate-primitive", "primitive id 重复", mutate_basis=duplicate_primitive),
         _selftest_case("unknown-law", "laws 必须恰为 9 条闭集", mutate_basis=unknown_law),
@@ -1437,6 +1625,62 @@ def run_selftest() -> int:
             "cache.evict 必须是 lru",
             mutate_cells=pure_evict_not_lru,
         ),
+        # ── `policy` 动词（纯策略）· 2026-10-21 ──────────────────────────
+        _selftest_case(
+            "pure-policy-unknown-param",
+            "含未知参数",
+            mutate_cells=pure_policy_unknown_param,
+        ),
+        _selftest_case(
+            "pure-policy-rules-not-array",
+            ".rules 必须是规则数组",
+            mutate_cells=pure_policy_rules_not_array,
+        ),
+        _selftest_case(
+            "pure-policy-rules-empty",
+            ".rules 不得为空",
+            mutate_cells=pure_policy_rules_empty,
+        ),
+        _selftest_case(
+            "pure-policy-rule-unknown-key",
+            "含未知键",
+            mutate_cells=pure_policy_rule_unknown_key,
+        ),
+        _selftest_case(
+            "pure-policy-rule-missing-id",
+            ".id 必填且非空",
+            mutate_cells=pure_policy_rule_missing_id,
+        ),
+        _selftest_case(
+            "pure-policy-rule-missing-event",
+            ".event 必填且非空",
+            mutate_cells=pure_policy_rule_missing_event,
+        ),
+        _selftest_case(
+            "pure-policy-rule-bad-action",
+            ".action 必须是",
+            mutate_cells=pure_policy_rule_bad_action,
+        ),
+        _selftest_case(
+            "pure-policy-rule-contains-not-string",
+            ".contains 必须是字符串",
+            mutate_cells=pure_policy_rule_contains_not_string,
+        ),
+        _selftest_case(
+            "pure-policy-mixed-with-field-match",
+            "policy 动词的 pipeline 必须恰好 1 个 op",
+            mutate_cells=pure_policy_mixed_with_field_match,
+        ),
+        _selftest_case(
+            "pure-policy-two-ops",
+            "policy 动词的 pipeline 必须恰好 1 个 op",
+            mutate_cells=pure_policy_two_ops,
+        ),
+        _selftest_case(
+            "pure-policy-port-mismatch",
+            "provides 必须恰为",
+            mutate_cells=pure_policy_port_mismatch,
+        ),
     ]
     # cache overflow 需要同时改 basis 与 cells，单独跑。
     with tempfile.TemporaryDirectory(prefix="nt_basis_selftest_cache_") as tmp:
@@ -1544,7 +1788,8 @@ def main(argv: list[str] | None = None) -> int:
             verdict = "与门逐字一致" if consistent else "**与门不一致**"
             print(
                 "[basis] verb cross-check: 运行期 PURE_OPS="
-                f"{cross.get('runtime_ops')} FIELD_CMP_OPS={cross.get('runtime_cmps')}（{verdict}）"
+                f"{cross.get('runtime_ops')} FIELD_CMP_OPS={cross.get('runtime_cmps')} "
+                f"POLICY_ACTIONS={cross.get('runtime_policy_actions')}（{verdict}）"
             )
         elif cross.get("note"):
             print(f"[basis] verb cross-check: {cross['note']}")

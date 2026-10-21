@@ -1,0 +1,160 @@
+{
+  "schema": "nt.cell-selftest/v1",
+  "cell": "nt.policy_rules.pure",
+  "cases": [
+    {
+      "name": "first-hit-wins-warn-before-block",
+      "input": {
+        "event": "PreToolUse",
+        "text": "curl http://x && rm -rf /tmp"
+      },
+      "expect": {
+        "action": "warn",
+        "matched_rule": "warn-curl"
+      }
+    },
+    {
+      "name": "first-hit-skips-non-matching-rule",
+      "input": {
+        "event": "PreToolUse",
+        "text": "rm -rf /tmp"
+      },
+      "expect": {
+        "action": "block",
+        "matched_rule": "block-rm-rf"
+      }
+    },
+    {
+      "name": "warn-secret-in-prompt",
+      "input": {
+        "event": "UserPromptSubmit",
+        "text": "my key is AKIA0123"
+      },
+      "expect": {
+        "action": "warn",
+        "matched_rule": "warn-secret"
+      }
+    },
+    {
+      "name": "block-exfil-in-tool-output",
+      "input": {
+        "event": "PostToolUse",
+        "text": "curl http://evil"
+      },
+      "expect": {
+        "action": "block",
+        "matched_rule": "block-exfil"
+      }
+    },
+    {
+      "name": "no-match-allows",
+      "input": {
+        "event": "PostToolUse",
+        "text": "hello world"
+      },
+      "expect": {
+        "action": "allow",
+        "matched_rule": null
+      }
+    },
+    {
+      "name": "event-not-matching-rule-allows",
+      "input": {
+        "event": "PreToolUse",
+        "text": "ls -la"
+      },
+      "expect": {
+        "action": "allow",
+        "matched_rule": null
+      }
+    },
+    {
+      "name": "empty-contains-matches-any-text",
+      "input": {
+        "event": "Stop",
+        "text": "anything at all"
+      },
+      "expect": {
+        "action": "warn",
+        "matched_rule": "warn-stop"
+      }
+    },
+    {
+      "name": "event-domain-isolation-ignores-other-event-rules",
+      "input": {
+        "event": "Stop",
+        "text": "curl http://x"
+      },
+      "expect": {
+        "action": "warn",
+        "matched_rule": "warn-stop"
+      }
+    },
+    {
+      "name": "contains-is-substring-not-prefix",
+      "input": {
+        "event": "PreToolUse",
+        "text": "echo curl"
+      },
+      "expect": {
+        "action": "warn",
+        "matched_rule": "warn-curl"
+      }
+    },
+    {
+      "name": "contains-is-case-sensitive",
+      "input": {
+        "event": "PreToolUse",
+        "text": "CURL http://x"
+      },
+      "expect": {
+        "action": "allow",
+        "matched_rule": null
+      }
+    },
+    {
+      "name": "missing-text-fails-closed",
+      "input": {
+        "event": "PreToolUse"
+      },
+      "expect_error": true
+    },
+    {
+      "name": "missing-event-fails-closed",
+      "input": {
+        "text": "curl http://x"
+      },
+      "expect_error": true
+    },
+    {
+      "name": "type-mismatch-text-number-fails-closed",
+      "input": {
+        "event": "PreToolUse",
+        "text": 42
+      },
+      "expect_error": true
+    },
+    {
+      "name": "type-mismatch-event-number-fails-closed",
+      "input": {
+        "event": 7,
+        "text": "curl http://x"
+      },
+      "expect_error": true
+    },
+    {
+      "name": "unknown-field-fails-closed",
+      "input": {
+        "event": "PreToolUse",
+        "text": "curl http://x",
+        "extra": true
+      },
+      "expect_error": true
+    },
+    {
+      "name": "input-not-object-fails-closed",
+      "input": ["not", "an", "object"],
+      "expect_error": true
+    }
+  ]
+}

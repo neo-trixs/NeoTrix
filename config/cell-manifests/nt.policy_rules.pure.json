@@ -1,0 +1,68 @@
+{
+  "schema": "nt.cell/v1",
+  "id": "nt.policy_rules.pure",
+  "version": "1.0.0",
+  "row": "K",
+  "col": "G",
+  "tier": "declarative",
+  "kind": "recipe",
+  "trust": "first-party",
+  "provides": ["policy.match.v1"],
+  "requires": [],
+  "implements": {
+    "contract": "cognition.policy.v1",
+    "slice": "rule_policy_eval"
+  },
+  "contract": {
+    "input": "PolicyInput { event: String, text: String }",
+    "output": "PolicyVerdict { action: \"allow\"|\"warn\"|\"block\", matched_rule: String|null }"
+  },
+  "selftest": "config/cell-selftests/nt.policy_rules.pure.json",
+  "term": "p.pure.kernel",
+  "basis_refs": ["p.pure.kernel"],
+  "pipeline": [
+    {
+      "op": "policy",
+      "rules": [
+        {
+          "id": "warn-curl",
+          "event": "PreToolUse",
+          "action": "warn",
+          "contains": "curl"
+        },
+        {
+          "id": "block-rm-rf",
+          "event": "PreToolUse",
+          "action": "block",
+          "contains": "rm -rf"
+        },
+        {
+          "id": "warn-secret",
+          "event": "UserPromptSubmit",
+          "action": "warn",
+          "contains": "AKIA"
+        },
+        {
+          "id": "block-exfil",
+          "event": "PostToolUse",
+          "action": "block",
+          "contains": "curl"
+        },
+        {
+          "id": "warn-stop",
+          "event": "Stop",
+          "action": "warn"
+        }
+      ]
+    }
+  ],
+  "fallback": "deny",
+  "cache": {"ttl_s": 60, "evict": "lru"},
+  "cost": {"latency_ms": 0, "tokens": 0},
+  "source_refs": [
+    "docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md#4.8",
+    "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_hook_rules.rs",
+    "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_data_cell.rs"
+  ],
+  "license": "MIT"
+}
