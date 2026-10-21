@@ -64,6 +64,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -80,6 +81,7 @@ REGISTRY_ROW_ID = "trade_domain"
 PRODUCT_CLIENT_REL = TRADE_DIR + "/nt_trade_product_client.rs"
 PRODUCT_DISPATCHERS = ("dispatch_trade_product_queue", "dispatch_trade_product_customers")
 WRITE_METHODS = ("post_json", "put_json", "delete_json", "patch_json")
+RUNTIME_MANIFEST_REL = "config/market-manifest.json"
 
 
 def _read(path: Path) -> str:
@@ -257,11 +259,35 @@ def check(root: Path) -> tuple[list[str], list[str]]:
         scaffold = len(re.findall(r'executability:\s*Executability::Scaffold', block))
         executable = len(re.findall(r'executability:\s*Executability::Executable', block))
         notes.append(
-            f"  note 贸易能力声明：可执行 {executable} / 仅声明 {declared} / 脚手架 {scaffold}"
-            "（仅声明与脚手架是如实记录的缺口，不判红）"
+            f"  note 贸易能力声明（编译期清单）：可执行 {executable} / 仅声明 {declared}"
+            f" / 脚手架 {scaffold}（仅声明与脚手架是如实记录的缺口，不判红）"
         )
     else:
         notes.append("  note 未在能力市场清单里找到 TRADE_MANIFEST 块（该缺口如实记录）")
+
+    # 运行期清单（**实际服务的那份**）也要报：两侧不同 = 编译期兜底落后的凭据。
+    runtime_text = _read(root / RUNTIME_MANIFEST_REL)
+    if runtime_text:
+        try:
+            runtime_entries = json.loads(runtime_text)
+        except json.JSONDecodeError as error:
+            notes.append(f"  note 运行期清单不可解析（{error}）")
+        else:
+            if isinstance(runtime_entries, list):
+                trade_entries = [
+                    e
+                    for e in runtime_entries
+                    if isinstance(e, dict) and "trade" in str(e.get("id", ""))
+                ]
+                runtime_exec = sum(
+                    1 for e in trade_entries if e.get("executability") == "executable"
+                )
+                runtime_other = len(trade_entries) - runtime_exec
+                notes.append(
+                    f"  note 贸易能力声明（运行期清单，实际服务的那份）：{len(trade_entries)} 条"
+                    f"，可执行 {runtime_exec} / 其余 {runtime_other}"
+                    "（与编译期不同 = 编译期兜底落后，已记账）"
+                )
 
     return findings, notes
 
