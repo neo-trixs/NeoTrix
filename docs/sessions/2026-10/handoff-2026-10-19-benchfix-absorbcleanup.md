@@ -1282,6 +1282,15 @@ note: there are multiple different versions of crate `rusqlite` in the dependenc
 （附逐条 file:line ＋ 修法 ＋ 验收：`clippy … -p nt-neocode-rules --lib` rc=0 ＋ 494 测试仍绿）。
 ⇒ **本窗改动未引入任何新 lint**（20 条全在未改文件里）。
 
+### 21.3b neocode **进化路线**（新文 `docs/architecture/neocode/NEOCODE-EVOLUTION-ROADMAP-2026-10-21.md`）
+
+把散在 6 份文档的 neocode 待办汇成**一条按波次执行的路线**：6 条线（A 一致性/门 · B 接线闭合 ·
+C 渲染/编码器 · D 环境/真机 · E 上游吸收 · F 架构决策）× 4 个波次，**每条给落点/判据/前置/风险**，
+并显式保留**不做清单**（已裁 8 类：W5 · skill 家族扩张 · React/Ink · 跨端动作层 · plan 例外口 ·
+`effort` 草稿 · D8.7 留表 · OC-7 降级 · Phase 3c/Sixel 条件未达 · 零消费面不假接）。
+⇒ **裁决先行**：线 F ＋「子会话 spawn 权限门（E5b-1）」「/doctor 四区规格」「Z-props ×3」三项**必须先出裁决**，
+不先写码；⇒ 波次 0（零风险）可任何窗做，波次 1 不需裁决，波次 3 需**专用机器独占**。
+
 ### 21.4 教训（接 §2 的 A/D 类）
 
 - **「有表无消费」的判定要落到「描述文本」层**：D7 的 helper 早就存在，但它过滤的是**名字**；

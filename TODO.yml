@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 46
+  total_items: 52
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · crystal-cross-cocoon-id-collision 跨茧 id 冲突 69 处 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -687,3 +687,73 @@ items:
     （只含 neotrix lib）⇒ **crate nt-neocode-rules 整体从未被扫过** ⇒ CI 若不单独扫它就一直带病。
     修法：按批改（机器批 ＋ 人工批分两笔），改后复跑 `cargo clippy --no-deps -p nt-neocode-rules --lib` rc=0。
     验收：该命令 rc=0 ＋ `cargo test -p nt-neocode-rules --lib` 仍 494 passed。
+
+- id: neocode-doc-stale-round2
+  title: neocode 第二轮陈旧陈述订正（4 条新发现 ＋ 基准文档过期行）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 E 组订正轮**顺带查出**的 4 条（证据已在 docs/architecture/neocode/NEOCODE-EVOLUTION-ROADMAP-2026-10-21.md §1.1 A-2/A-3）：
+    ① 审计 §2「确定性导入」差列＝`P1（B5 系）`，与同文 §0「P1-5 已落地」矛盾 ⇒ 实为已关（`11a173f86`；
+    `nt_neocode.rs:1542-1563` ＋ `:4311`）② REFRESH 的 `nt_tui_app.rs:512/529-530` 指针失效
+    （实为 `:549-550`、存取 `:2141/:2154`、测试 `:5182`）③ REFRESH 的 `nt_tui_app.rs:3269-3270` 失效
+    （实为 `:3395` render_latex_ascii、`:3436` render_latex_inline）④ 计划 §2 七维评分卡缺口列仍写
+    「跨进程宿主/崩溃终态无/证据门未进真环/HTTP-MCP v2」⇒ 已被 `ab0b3ebdb` / `bdce2feed`+`2f973795d` /
+    `518b5b6ea`+`3ceae0614` / `2907c0055` 关闭。另 REFRESH §5 波次 1 要求「审计/计划/**基准**三文档」
+    同时勘误 ⇒ 基准 `NEOCODE-FIRST-TIER-BENCHMARK-2026-10-17.md` 上轮不在范围。
+    验收：逐条订正 ＋ 行数核对未截空 ＋ 每条带 commit 依据 ＋ nt_molt --check rc=0。
+
+- id: neocode-deny-source-merge
+  title: neocode 两套 deny 源未合并 —— config rules 的 deny 未进暴露面（工具描述仍可能给模型）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 D7 接线轮遗留：描述过滤（`visible_request_tools()`）只按**运行时** `PermissionSystem::check`
+    判 Deny；而**规则层** config `[rules]` 的 deny 走 `nt_neocode_permission::evaluate_file`（另一层）⇒
+    ⇒ 被 config 规则 deny 的工具，**其名称与描述仍会进模型请求**（执行期会被拦，但模型已看见并会尝试）。
+    ⇒ 两套 deny 源须合并到暴露面判定（暴露面与执行期门控**恒一致**、同源判定）。
+    验收：config deny 的工具**不出现**在请求 tools 里（正反两例单测）＋ 494/106 测试仍绿。
+
+- id: neocode-keymap-remains
+  title: neocode keymap 改键接线余项（改键接线主体已落 99002af67，余项见设计文档）
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 复核 REFRESH §3.1 C 组「B11 残留」行：改键接线主体已落（`99002af67`），
+    余项清单在 neocode 设计文档里 ⇒ 需先读出余项再逐条落码。
+    验收：余项逐条落码 ＋ 键位回归钉（键位与文档/帮助文案一致）。
+
+- id: neocode-doctor-verify-spec
+  title: neocode 规格缺口：bundled /doctor 四区 与 /verify＋/run 食谱闭环（先出规格，勿自造）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: REFRESH §3.1 C 组：CC-H7「bundled /doctor 四区」＝**文档级**（「随 N3 落码」）与 N4/CC-H8
+    「/verify＋/run 食谱闭环」（落点待设计 PLANNED）⇒ 两项**规格缺失**：审计只记了竞品的
+    「doctor 只读预检」与「doctor OSC11」查询，**「四区是哪四区」没有落纸** ⇒ ⛔ 不得自造规格
+    （自造＝假接线）。建议四区候选：环境/终端能力 · 模型/网关连通 · 权限/预设 · hooks/插件。
+    验收：先出裁决（四区清单 ＋ 每区判据）⇒ 再落码 ⇒ 4 区各有可贴输出。
+
+- id: neocode-upstream-dsh-remainder
+  title: neocode 上游余量：dsh-TUI interaction 剩余约 240 行续取（须同会话接到生产可用）
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: REFRESH §3.1 F 组：dsh-TUI interaction 上游约 913 行里「剩余 ~240 行」未续取（融合任务清单 §6）。
+    ⛔ R-P79：吸收必须**同会话接到生产可用**才算做完（导出 ≠ 接入）⇒ 取上游源后须当窗落码 ＋ 落账。
+    验收：落码文件 ＋ 调用点（生产消费，非仅导出）＋ 落账表更新。
+
+- id: neocode-z-props-verdict
+  title: neocode Z-props ×3 待拍板（指令上限 / SSRF / scheduling）
+  status: pending
+  priority: low
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: REFRESH §3.1 F 组：Z-props 三项 PROPOSED、未拍板 ⇒ 属**需用户/产品裁决**（工程侧无法自行决定）⇒
+    与建议 8 的 D5（vendor_invoice，审计原判 P1）同类：**登记等裁决，不自行开做**。
+    复审触发条件：用户/产品给出取向，或出现真用户需求。
