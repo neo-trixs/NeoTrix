@@ -949,18 +949,61 @@ fn run_loop(
             }
             Some(text.chars().take(crate::nt_compaction::SUMMARY_OUTPUT_MAX_CHARS).collect())
         };
-        let _ = crate::nt_compaction::maybe_persist_compaction_with(
+        // ⛔ 压缩原本**静默**（早退无痕迹）⇒ 排查「为什么没压」只能靠猜。
+        //    ⇒ 这里留一行**可观测**（成功/无需/失败三态各一句）。
+        match crate::nt_compaction::maybe_persist_compaction_with(
             store,
             cid,
             crate::nt_store::HISTORY_SEED_MAX_ITEMS,
             crate::nt_store::HISTORY_SEED_MAX_CHARS,
             Some(&summarize),
-        );
+        ) {
+            Ok(Some(r)) => eprintln!(
+                "neobot: 跨轮压缩：压掉 {} 条 ⇒ 摘要 {} 字（保留 {} 条）",
+                r.compacted_messages, r.digest_chars, r.kept_messages
+            ),
+            Ok(None) => eprintln!("neobot: 跨轮压缩：无需压缩"),
+            Err(e) => eprintln!("neobot: 跨轮压缩失败：{e}"),
+        }
     }
     let facts = crate::nt_tool_memory::facts_block(store, ctx.convo_id);
-    let user_text_owned = match facts {
-        Some(block) if !block.is_empty() => format!("{block}\n{}", ctx.user_text),
-        _ => ctx.user_text.to_owned(),
+    // 跨轮压缩的**摘要**也由 agent 统一注入（读侧口径）：
+    // ⛔ 若种子已带摘要（桌面路径的 `history_seed_with_digest` 会带）⇒ **不重复注入**；
+    //    CLI 路径的种子不带摘要 ⇒ 这里补上 ⇒ 两条路径行为一致。
+    let summary_block: Option<String> = match ctx.convo_id {
+        Some(cid) => {
+            let already = seed_history
+                .iter()
+                .any(|i| i.content.contains("[历史摘要"));
+            if already {
+                None
+            } else {
+                store
+                    .latest_compaction_summary(cid)
+                    .ok()
+                    .flatten()
+                    .map(|row| row.text)
+            }
+        }
+        None => None,
+    };
+    let mut prefix = String::new();
+    if let Some(block) = summary_block {
+        if !block.trim().is_empty() {
+            prefix.push_str(&block);
+            prefix.push('\n');
+        }
+    }
+    if let Some(block) = facts {
+        if !block.is_empty() {
+            prefix.push_str(&block);
+            prefix.push('\n');
+        }
+    }
+    let user_text_owned = if prefix.is_empty() {
+        ctx.user_text.to_owned()
+    } else {
+        format!("{prefix}{}", ctx.user_text)
     };
     let user_text: &str = &user_text_owned;
     // P1-7 直接多模态：本轮**待处理**的图片附件 ⇒ 真多模态部件（不是工具提示）。

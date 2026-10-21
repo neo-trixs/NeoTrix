@@ -16,7 +16,7 @@
 
 ## 隔离（不碰人类状态、不碰真实 ~/.neobot）
 
-- `HOME` → 临时目录；`NEOBOT_DATA_DIR` → 临时目录（⛔ 绝不写真实 `~/.neobot`）。
+- `HOME` → 临时目录；`NEOBOT_DATA_DIR` → 临时目录（绝不写真实 `~/.neobot`）。
 - 假模型端点 = 本地 socket（不联网）。
 - 附件用**自己造的 1x1 PNG**（写在临时目录）。
 
@@ -88,6 +88,13 @@ class H(BaseHTTPRequestHandler):
         except Exception:
             pass
         count += 1
+        # 压缩摘要请求（agent 层的模型摘要器）=> 回一句**含早期结论**的摘要。
+        if "压缩成一份".encode("utf-8") in raw:
+            self._send({"choices": [{"message": {"role": "assistant",
+                                                "content": "模型摘要：结论是发布窗口定在周四"},
+                                     "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+            return
         if count == 1 and TOOL_FILE and os.path.exists(TOOL_FILE):
             try:
                 with open(TOOL_FILE, "r", encoding="utf-8") as fh:
@@ -240,6 +247,7 @@ def main() -> int:
     evid.mkdir(parents=True, exist_ok=True)
     tmpd = Path(tempfile.mkdtemp(prefix="nt-cli-e2e-work-"))
     results: list[tuple[str, bool, str]] = []
+    stub = None
     try:
         port = free_port()
         bodies = evid / "request-bodies.jsonl"
@@ -291,12 +299,9 @@ def main() -> int:
             # 第 2 轮：同 convo ⇒ 事实块 + 多模态部件都必须进请求体
             r2 = run_cli(cli, env, ["run", "-x", "再说一次", "--convo", convo])
             results.append(("第 2 轮", r2.returncode == 0, r2.stderr.strip()[-200:]))
-        finally:
-            stub.terminate()
-            try:
-                stub.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                stub.kill()
+        # 桩**继续活着**（格3 的第 3/4 轮还要用它）⇒ 终止挪到断言之后。
+        except Exception as e:  # noqa: BLE001
+            results.append(("轮次执行异常", False, repr(e)[:200]))
 
         text = bodies.read_text(encoding="utf-8", errors="replace") if bodies.exists() else ""
         lines = [l for l in text.splitlines() if l.strip()]
@@ -315,9 +320,52 @@ def main() -> int:
                 "找 image_url + data:image/png;base64,",
             )
         )
+
+        # ── 格3 跨轮压缩的**模型摘要** ──
+        # 种一条长会话（早期埋结论）⇒ 跑一轮触发压缩（agent 层真调模型）⇒
+        # 再跑一轮 ⇒ 下一轮请求体必须带该结论（= 模型能复述早期结论）。
+        db = tmpd / "data" / "neobot.db"
+        seed_sql = (
+            "insert into messages(id,convo_id,role,text,created_at) "
+            "values('cli-e2e-m0','" + convo + "','user','发布窗口定在周四', '2026-10-21T00:00:00+00:00');"
+        )
+        for i in range(1, 60):
+            seed_sql += (
+                "insert into messages(id,convo_id,role,text,created_at) values('cli-e2e-m"
+                + str(i) + "','" + convo + "','user','后续闲聊 " + str(i)
+                + "', '2026-10-21T00:00:01+00:00');"
+            )
+        sq = subprocess.run(["sqlite3", str(db), seed_sql], capture_output=True, text=True)
+        results.append(("种长会话（60 条）", sq.returncode == 0, sq.stderr.strip()[:160]))
+        body_mark = (
+            len(bodies.read_text(encoding="utf-8", errors="replace").splitlines())
+            if bodies.exists() else 0
+        )
+        r3 = run_cli(cli, env, ["run", "-x", "触发压缩", "--convo", convo])
+        results.append(("第 3 轮（触发压缩）", r3.returncode == 0, r3.stderr.strip()[-160:]))
+        r4 = run_cli(cli, env, ["run", "-x", "复述早期结论", "--convo", convo])
+        results.append(("第 4 轮", r4.returncode == 0, r4.stderr.strip()[-160:]))
+        text2 = bodies.read_text(encoding="utf-8", errors="replace") if bodies.exists() else ""
+        lines2 = [l for l in text2.splitlines() if l.strip()]
+        results.append(
+            (
+                "模型摘要进下一轮请求体（早期结论可复述）",
+                any("发布窗口定在周四" in l for l in lines2[body_mark:]),
+                "第 3-4 轮新增请求体 " + str(len(lines2) - body_mark) + " 条",
+            )
+        )
     except Exception as e:  # noqa: BLE001
         results.append(("执行异常", False, repr(e)[:200]))
     finally:
+        try:
+            if stub is not None:
+                stub.terminate()
+                try:
+                    stub.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    stub.kill()
+        except Exception:  # noqa: BLE001
+            pass
         shutil.rmtree(tmpd, ignore_errors=True)
 
     for name, ok, detail in results:
