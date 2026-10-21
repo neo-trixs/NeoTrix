@@ -65,7 +65,26 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
 | `nt_molt.py --check` | **76 条在账，0 违规** |
 | `git diff --check` | rc=0 |
 
-### 3.1 定向测试结果：**未取得（记为未完成）**
+### 3.1 定向测试结果（最终状态）
+
+| 测试 | 结果 | 说明 |
+|---|---|---|
+| `cargo test -p neotrix --lib nt_cas` | **7 passed / 0 failed**，rc=0 | 含新回归 `content_hash_is_real_sha256_prefix`（钉住 `2cf24dba5fb0a30e`）⇒ **改真 SHA-256 已验证** |
+| `cargo test -p neotrix --lib build_capped` | **1 passed / 0 failed**，rc=0 | 文件数上界确实生效 |
+| `cargo test -p neotrix --lib code_context` | **2 passed / 1 failed**（rc=101）⇒ **已定位并修复，重跑待补** | 失败项 `code_context_返回符号工件` 拿到**空工件**；根因是**我方实现的缓存没按 root 分键**（缓存只存「最近一次建的索引」⇒ 先跑的测试把别的目录索引留在全局缓存里，后跑者必然落空）⇒ 修复 `a10209f41`（缓存条目带 root，root 不同或超 60s TTL 即重建）+ 新增回归 `code_context_缓存按_root_分键`（同进程内先后查两个 root，与执行顺序无关 ⇒ 修复前必红） |
+| `cargo check -p neotrix --lib`（主树） | **PASS**（3m 44s） | 覆盖 `code_context` 与 `build_capped` 的编译 |
+| 全量 lib（**他窗**干净检出） | 14644 passed / 1 failed | 旁证：全量套件当前**同一条红**且不在本窗改动面（他窗提交 `59a13547d`） |
+
+⛔ **仍未取得**：`code_context` 修复后的重跑结果（编译链四度被环境/并发拖住：
+主树测试编译被他窗 trade 域在途重构阻断；独立 worktree 链在 11:56 与服务器重启时被杀；
+第四轮重跑在本窗收尾时仍在编译）。⇒ 接手窗口按 §7 复跑入口跑
+`cargo test -p neotrix --lib code_context -- --test-threads=1`（**干净检出**，
+4 条测试：可见工具表 / 命中返回工件 / 无命中空工件 / 缓存按 root 分键），
+拿到 rc 后回填本节。**在拿到之前，`code_context` 的行为不得当作已验证。**
+
+<details><summary>原始记录（未取得时的初版描述，保留供追溯）</summary>
+
+### 3.1-原始 定向测试结果：**未取得（记为未完成）**
 
 ⛔ **本窗未取得这 3 条定向测试的结果**，不写「通过」：
 
@@ -83,6 +102,8 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
 
 ⇒ 接手窗口请按 §7 的复跑入口在**干净检出**上跑这 3 条（`code_context` / `nt_cas` /
 `build_capped`），拿到 rc 后回填本节；在此之前，**这两处代码不得被当作已验证**。
+
+</details>
 
 <!--B22_TEST_RESULT-->
 
