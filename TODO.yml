@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 45
+  total_items: 46
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · crystal-cross-cocoon-id-collision 跨茧 id 冲突 69 处 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -38,6 +38,7 @@ meta:
     CLI 化石族实改写 + breaker/secret/xlsx 三处测试修正 ⇒ 新收 integration-surface-burndown（enum2：16 bin / 32 测试，分类
     A 已修 10 / B 真漂移 19 / C flake 3 + bin 级 SIGSEGV / D seal_drive 慢例）⇒ total_items 8。
 
+    【2026-10-21 T0-3 裁决落地批】用户选 (c)：保留 content_omitted 字段 + 两处 Rust doc 改事实陈述 + 补 UI 作新功能另立条目。⇒ `judge-content-omitted-zero-consumer` **退场**（(c) 已落地：假承诺已删、「已接线」改「只写不读」、三处字段/段头标注「预留待 UI 接入」；验证 cargo check rc=0 + 1262 tests passed + lock audit 0）；补 UI 拆为新条目 `neobot-changes-panel-ui`（含 5 条完成定义）。T0-4（层词汇融合）已按「一套规范 + 显式轴分离 + 一道门」裁决记入，仍待实施。
     【2026-10-21 隔离验证批】本窗收尾实测踩中「脏树结论不可信」三次（变异探针被脏树编译错误伪装 / 门的红绿分不清责任 / 手工搭干净树 3 次）⇒ 登记 2 条：verify-isolated-clean-tree（隔离验证器：干净树 + 只放我声明的路径，产出机器可读裁决）· commit-attribution-gate（提交归属门：机械判定 commit 文件集 ⊆ 声明路径集，治 --only 夹带复发 —— 活样本：他窗 776d8d496 把本窗 TODO.yml 改动卷进它自己的 commit）。两条同族于 judge-* 的「保证无机制 ⇒ 靠纪律 ⇒ 复发」。
     【2026-10-20 修裁判复核批】按 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 复核 4 条 P0（变异探针 + 实测，非读代码推断）：T0-1 DeadCodeFitness **已修**（82fc2c11d 裁定 1A：`.passed` 被断言 + 专测 `arch_fitness_dead_code_result_is_consumed`；本窗变异探针注入合成违规 ⇒ 该测试真转红）；T0-2 ArchLayer **已修**（d539e8d3e 裁定 ②B 层词汇归一 + 235cacce8 裁定 5C 报告层不报绿灯谎 + 递归进层目录 + `REAL_DIRS` 真实目录名 + 回归护栏）⇒ **两条退场**（35→33，证据在路线文档 §2 裁决表 + 上述 commit）。T0-3 content_omitted **仍开但前提已变**：原证据链的 UI 树（apps/neobot-desktop/neobot-ui）已于 2026-10-18 整体删除 ⇒ 现状是「写端在、UI 端整棵树没了」；2026-10-07 交接件声称的「渲染+i18n+轨迹门（已变异验证）」**不在树里** ⇒ 该声称不可采信；假承诺仍在 nt_store_changes.rs:8。T0-4 三套层词汇 **仍开**（词表 A 已与目录名归一，但旧名仍在注释/历史路径；`l0-l6` 前缀面实测 2480 个 .rs，比路线文档记的 1071 大）。
     【2026-10-19 吸收价值批】新收 7 条：截断诚实化 / AST 面收敛 / MCP 漂移门 / token 记账 / session 隔离 / Ghidra 适配 / llms 决策（证据
@@ -81,6 +82,13 @@ meta:
     · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的
     TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。'
 items:
+- id: neobot-changes-panel-ui
+  title: neobot 桌面端「本轮文件」页 —— 列出本轮文件改动并渲染 diff（content_omitted 的第一个真实读点）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 从 `judge-content-omitted-zero-consumer` 拆出（**新功能**，非「修裁判」）。**具体功能** ＝ 桌面端**侧边栏「本轮文件」页**（不是右栏 —— `PanelKind` 只有 `Clarification`/`Comparison`，那是「问用户」面板不是数据展示面），三点：① **文件列表**：按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间（后端 `tally_recent_task_paths` 已就绪）；② **单条详情**：点开 → `get_change(id)`（**渲染 diff 的唯一入口**，返回 `FileChangeView` = change + before/after）→ 渲染 diff；③ **省略态的诚实呈现**（`content_omitted=true` 的**唯一**用途）：**不渲染空 diff**（那会假装「没变化」＝说谎），改为显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**后端已全齐**（4 个入口实测）：`list_changes` / `get_change` / `tally_task_paths` / `tally_recent_task_paths` ⇒ 缺的只有 UI 消费。**完成定义** —— ① 侧边栏有「本轮文件」页且能列出 ≥1 个文件改动（真机/探针实测，非单测）② 点开一条能渲染 before/after diff（**非空**）③ `content_omitted=true` 的那条**渲染的是提示文案而非空 diff**（变异探针：把该分支改成渲染空 diff ⇒ 轨迹门变红）④ `content_omitted` 从「只写不读」变为**有真实读点**（即 `rg content_omitted` 能命中一处按它分支的代码）⑤ 一道轨迹门断言「省略态必须显示提示、不得渲染空 diff」。 **为何拆出**：补 UI 是**新功能**（工作量在一个数量级），塞进「修裁判」条目会让那条目的**完成定义**失真。"
 - id: verify-isolated-clean-tree
   title: 隔离验证器 —— 在「干净树 + 只放我声明的路径」里跑门，产出机器可读裁决（治「脏树结论不可信」）
   status: pending
@@ -461,13 +469,6 @@ items:
     他窗文件（AGENTS.md 同文件不两窗并行改 + `--only` 无法排除同文件他人 hunk）。验收——① 属主窗口自行 `git commit --only <其文件>` 或整批提交；②
     提交后 `git log -S` 自查归属；③ `sh plugins/scripts/ops/nt_worktree_gate.sh check` 的「未提交改动不在任何提交里」清单归零；④ 本窗追加的
     TODO 条目 若被回滚，按 `docs/sessions/2026-10/handoff-github-docs-only-2026-10-20.md` §5 重建。
-- id: judge-content-omitted-zero-consumer
-  title: 「修裁判」P0-3 —— content_omitted 只写不读 + 假 UI 承诺（桌面端补 UI 的具体功能已定，待拍板 a/b/c）
-  status: pending
-  priority: medium
-  created: '2026-10-20'
-  updated: '2026-10-21'
-  evidence: "2026-10-21 裁决：**桌面端补 UI 的具体功能已定**（用户问「补 UI 具体是什么功能」）。**后端已全齐**（4 个入口，实测）：list_changes(task_id, limit)（列表：id/task_id/at/path/kind/bytes/content_omitted）· get_change(id)（**渲染 diff 的唯一入口**，返回 FileChangeView = change + before/after）· tally_task_paths(task_id)（按文件分组的读/写/改计数 + 最近一笔，用 MAX(rowid) 避同秒撞车）· tally_recent_task_paths（跨最近若干任务，给侧边栏「本轮文件」页）。**缺的只有 UI 消费**。content_omitted=true 的语义 = **该笔 diff 内容超限被整笔略去，只存元信息**（before/after 皆 NULL，bytes 记改后长度）。⇒ **具体功能 ＝ 桌面端侧边栏「本轮文件」页**（不是右栏 —— PanelKind 只有 Clarification/Comparison，那是「问用户」面板不是数据展示面），三点：① 文件列表（按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间）；② 单条详情：点开 → get_change → 渲染 before/after diff；③ **省略态的诚实呈现**（这就是 content_omitted 的用途）：为 true 时**不渲染空 diff**（那会假装「没变化」＝说谎），而是显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**并且本窗实测出更根本的一条**：content_omitted 现在是**只写不读** —— 全仓无任何代码按它分支，只有 DB→struct→trace 的搬运（rg content_omitted 的命中全是赋值/取列/搬字段）⇒ 违反 R-P79「导出 ≠ 接入」。**三个选项（待用户拍板）**：(a) 补 UI 兑现承诺（1 个侧边栏页签 + 3 功能点 + 1 个轨迹门）；(b) 删字段 + 删假承诺（两处 Rust doc 改事实陈述「不存内容，只存元信息」）；(c) **本窗推荐**：保留字段（它是**正确的信息** —— 不存内容时必须知道「没存」，否则前端会渲染空 diff 假装没变化）、把 doc 的「UI 据此说」改成事实陈述、把 (a) 作为**新功能**排进路线而不是塞进本条「修裁判」条目。 **完成定义** —— 选定 (a)/(b)/(c) 之一并落地；(c) 的验收＝两处 Rust doc 不再声称 UI 会说什么，且 content_omitted 的每个字段都有明确读点或明确标注为「预留待 UI 接入」。 勿删理由：属「说谎承诺」族，与本仓已登记的「名不符实计数字段」同族。"
 
 - id: judge-three-layer-vocabulary-conflict
   title: 「修裁判」P0-4 —— 三套层词汇融合为一套（裁决：不做拍平，做「一套规范 + 显式轴分离 + 一道门」）
@@ -664,3 +665,25 @@ items:
     ⛔ 本窗未做：neotrix-experience absorb 需重编 CLI（机器 free 仅 ~130 MB 且有他窗构建 ⇒ 会 OOM 杀他窗）⇒ 留待机器空时。
     判据：连续 2 个 cycle rc=0 ＋ 回读能看到条目；另挑 3 条可复用的（A1 死用例 / B1 只读判重不是幂等 /
     D3 nice 不降内存）写成规则候选，交人工/用户裁决。入口：同上 §3 R3。
+
+- id: neocode-rules-clippy-debt
+  title: nt-neocode-rules crate 的 20 条 clippy 欠账（该 crate 从未进过 clippy 清账范围）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 实测：RUSTFLAGS="-D warnings" cargo clippy --no-deps -p nt-neocode-rules --lib ⇒ **rc=101，20 条**。
+    ⛔ 20 条**全部**落在本窗未改的文件里（⇒ 是**存量欠账**，非本窗引入）：
+    nt_neocode_gate.rs:148（trim_start 先于 split_whitespace）· nt_neocode_esc.rs:98（impl 可 derive）·
+    nt_neocode_focus.rs:70（方法名 next 易与 Iterator::next 混）· nt_neocode_keymap.rs:128/130（doc 列表缩进）·
+    nt_neocode_keymap.rs:249（传 unit 值）· nt_neocode_permission.rs:157（可用 matches!）·
+    nt_neocode_hooks.rs:258（字符比较可用数组）· nt_neocode_hooks.rs:512（if 两分支相同）·
+    nt_neocode_hooks.rs:624（contains 优于 iter().any()）· nt_neocode_theme.rs:194（部分序上的取反比较）·
+    nt_neocode_source.rs:120（多余闭包）· nt_neocode_migrate.rs:254 / nt_neocode_sessions.rs:249 /
+    nt_neocode_gallery.rs:240（可用 sort_by_key）· nt_neocode_trajectory.rs:151（DoubleEndedIterator 用 last）·
+    nt_neocode_trace_query.rs:256（类型过复杂，建议拆 type）· nt_neocode_img_probe.rs:238/239 与
+    nt_neocode_kitty.rs:120（可手写 div_ceil）。
+    ⇒ 为何欠债：2026-10-20 的 clippy 清账范围是 `cargo clippy --no-deps -p neotrix --lib`
+    （只含 neotrix lib）⇒ **crate nt-neocode-rules 整体从未被扫过** ⇒ CI 若不单独扫它就一直带病。
+    修法：按批改（机器批 ＋ 人工批分两笔），改后复跑 `cargo clippy --no-deps -p nt-neocode-rules --lib` rc=0。
+    验收：该命令 rc=0 ＋ `cargo test -p nt-neocode-rules --lib` 仍 494 passed。

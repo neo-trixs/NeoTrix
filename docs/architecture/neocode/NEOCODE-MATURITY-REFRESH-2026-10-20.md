@@ -104,11 +104,11 @@
 | **hooks 事件面** | — | — | — | **CL-3：33 事件** | — | ✅ **33 变体枚举齐**（`nt_neocode_hooks.rs`） | **触发点只覆盖部分**（§D8.7「其余 27 事件留表」）⇒ **表齐 ≠ 触发齐** |
 | **OSC 通知** | — | ✅（dsh-TUI 增量 10-19 `07adf2ded`） | — | — | — | ✅ `nt_neocode_notify.rs`（777/9/bel＋2048B 预算＋帧卫生） | ✅ 已取 |
 | **mermaid/LaTeX 文本 tier** | — | — | — | — | — | ✅ F7＋**F8**（10-19 `b72b45d96`，占位已退役 `139b334c6`） | ✅ 已取（**审计该行已过期**） |
-| **权限求值序（deny＞ask＞allow）** | — | — | OC-1 表内 glob last-match-wins | **CL-1 专度不改序** | — | ✅ **两级求值已落**（D3 `e443d3cca`）：`nt_neocode_permission.rs:725` 有 `last_match_wins_within_list` 专测；裸工具名 deny 即**移出模型上下文**未接（D7 描述过滤留 W3） | **半开**（移出上下文未接） |
+| **权限求值序（deny＞ask＞allow）** | — | — | OC-1 表内 glob last-match-wins | **CL-1 专度不改序** | — | ✅ **两级求值已落**（D3 `e443d3cca`）：`nt_neocode_permission.rs:725` 有 `last_match_wins_within_list` 专测；裸工具名 deny 即**移出模型上下文**已接（2026-10-21 `b7445673e`：deny 的工具连描述一起移出） | **半开**（移出上下文未接） |
 | **沙箱×审批两轴正交** | — | — | — | **CX-1 矩阵即产品面** | — | ✅ **矩阵已落**（CX-X1 `29480520e`）：`nt_neocode_permission.rs:380` `ApprovalPolicy{Untrusted,OnRequest,OnFailure,Never}`（Codex 四档）＋`exec_sandbox_arg` 透传 | **半开**（组合表 12 格覆盖度未逐格机证） |
 | **两级求值 / external_directory** | — | — | OC-1/OC-2 | — | — | ✅ **已落**（D3 `e443d3cca` ＋ D4 `b4d0e4d3e`）：`nt_neocode_permission.rs:434`「出工作区路径是否被显式放行（D4：OpenCode `external_directory` 独立键）」 | ✅ 已取 |
 | **doom_loop＝权限事件** | — | — | **OC-3** | — | — | ✅ 计数器已落（D5 `90a76b8cd`：`DoomWatch::observe` 连击判定）但**只提示不阻断**（`nt_tui_app.rs:890`「纯观测，禁自带阻断」） | **半开**（≠ OC-3 的「权限事件」语义） |
-| **agent 画像表（mode/permission/model/steps/hidden）** | — | — | **OC-6** | — | — | ✅ **纯表已落**（D6 `e321bd0de`）：`nt_neocode_agent.rs:46` `AgentProfile`（mode/permission/model/`steps`/`hidden`/color）＋`builtin_profiles()`；deny 即隐藏 ◑（D7 描述过滤留 W3） | **半开**（描述过滤＋主会话 steps 接线未接） |
+| **agent 画像表（mode/permission/model/steps/hidden）** | — | — | **OC-6** | — | — | ✅ **纯表已落**（D6 `e321bd0de`）：`nt_neocode_agent.rs:46` `AgentProfile`（mode/permission/model/`steps`/`hidden`/color）＋`builtin_profiles()`；deny 即隐藏 ✅（2026-10-21 `b7445673e`：描述过滤已接） | **半开**（描述过滤＋主会话 steps 接线未接） |
 | **`--auto` 指示器** | — | — | **OC-5**（deny 照拦＋弱指示） | — | — | ✅ 已落（D9 `890d86637`）：deny 照拦＋ask 转自动＋note 弱指示（`exec_gate_check_auto_turns_ask_into_pass_with_note`） | ✅ 已取 |
 
 ---
@@ -134,9 +134,9 @@
 | | W1-I3 | vision_capable 路的缩略图 | L | I2 附件表／I4 预览卡已落，I3 缩略图缺 |
 | | W2 | 侧栏 image viewer→TUI 图行 | — | 未做 |
 | | F8-残留 | `mathRendering:image` 像素排版 | P2 | 需 I3 探针 |
-| **C 接线半开**（有表无消费） | D7 | deny 即隐藏的**描述过滤** | M | helper 随 D6 落；过滤留 W3 |
+| | D7 | deny 即隐藏的**描述过滤** | M | **已关（2026-10-21，`b7445673e`）**：`visible_tool_schemas` ＋ `visible_request_tools()` ⇒ deny 的工具**连描述**都不进模型（`Ask` 仍暴露，只在执行期门控） |
 | | OC-7 | 主会话 steps 上限接线 | M | 画像字段已在（D6），执行面未接 |
-| | E5b | permission bin 强制门（全域） | M | 展示 ✅；`exec` 路径强制 ✅（`exec_gate_check`）；**其余站点**待 D10 后续 |
+| | E5b | permission bin 强制门（全域） | M | **已收敛到 1 个站点（2026-10-21）**：`NEOCODE-PERMISSION-COVERAGE-2026-10-21.md` 实测 ⇒ 已覆盖＝`policy_gate`×2 ＋ `interactive_check`×1；N/A＝`mcp_call`/`mcp_list`（MCP registry removed 后的 stub）＋ ACP `tools/list`（F9 零消费面）；**真实缺口＝子会话 spawn**（`dispatch_subagents` 链上 0 次权限 consult）⇒ 需先裁决 `SubagentKind`↔`Risk` 映射与用哪一层门 ⇒ **未落码** |
 | | CC-H9 | 权限 parity ②–⑥ | 开放 | 见 A 组 W8 |
 | | E10-effort | `effort` 草稿 | M | **无执行面不接**（接了即假承诺） |
 | | N4 / CC-H8 | `/verify`＋`/run` 食谱闭环 | M | 落点待设计（PLANNED） |
