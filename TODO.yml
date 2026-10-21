@@ -1009,6 +1009,18 @@ items:
     成本：小。参见 BATCH-22-ITERATION-ROADMAP-2026-10-21.md §建议 5。
 - id: trade-product-market-manifest-sync
   title: 贸易产品两条能力只在上架清单的运行期 JSON 里，编译期兜底清单缺 ⇒ 运行期 JSON 缺失或损坏时能力从市场消失
+    **2026-10-21 更新（合规能力接线后）**：现在**三条**能力在运行期清单里是 `executable`
+    （`trade_product_spec` / `trade_production_logistics` / `trade_finance_compliance`），
+    编译期清单（`crates/nt-core-capability-tree/src/market.rs`）仍是 `DeclaredOnly` ⇒ 两份清单继续漂移。
+    ⛔ **该文件当时被他窗在途重构占用**（141+221 行改动）⇒ 本轮不碰，等其脱手。
+    **同步时的配方（新增一条，此前没写）**：这三条**不在** `tree_dispatch.rs` 的 `pairs` 里
+    （它们**各自在自己那层自注册**：`ensure_product_spec_dispatcher` 在 memory 层，
+    `ensure_production_logistics_dispatcher` / `ensure_finance_compliance_dispatcher` 在 L1）
+    ⇒ 清单改成 `Executable` 之后，对账门 `check-executor-registry.sh` 的判据 (b)
+    「声称 Executable ⇒ 必须在本文件的 pairs 里」会**当场报红** ⇒
+    ⇒ **门必须先学会认自注册模式**（认「同一 id 在其能力自己的模块里有 `ensure_*_dispatcher`
+    且被入口/serve/意识核心调用」为已接线），**再**改清单 ⇒ 顺序反了就是自己把自己挂上。
+    ⇒ 判据变更须配 `--selftest` 合成夹具（死/活两态都要判对），且要有变异证据。
   status: pending
   priority: medium
   created: '2026-10-21'
@@ -1035,6 +1047,17 @@ items:
     （不是删判据）。成本：中。'
 - id: trade-domain-missing-executors
   title: 贸易能力 6 条里只有 2 条可执行（3 条仅声明 + 1 条脚手架）⇒ 「上架」不等于「能干活」
+    **2026-10-21 现状（运行期清单 8 条：可执行 7 / 脚手架 1）**：
+    - `trade_product_spec`（规格）、`trade_production_logistics`（生产物流）、
+      `trade_finance_compliance`（金融合规）三条**都补上了真执行器**并**各自自注册**
+      ⇒ 运行期清单已是 `executable`；**编译期清单**仍是 `DeclaredOnly` ⇒ 漂移见上一条。
+    - `foreign_trade_full_cycle` 仍是**脚手架**：17/17 段全是注释占位、处理器注册表生产侧空、
+      返回值恒空 ⇒ `scaffold` 标签**准确**（改了就是擦掉唯一诚实的描述）⇒
+      只读审计还查出**一处接线缺口**：`run_phase` 只在 7 个阶段被调用 ⇒ 其余 **10 段根本不查注册表**
+      ⇒ 将来注册了处理器这 10 段也不会执行 ⇒ 补实现的顺序必须是「先补那 10 处 run_phase」。
+    - `trade_finance_compliance` 的 3 个 op **故意不接**（`verify_settlement` /
+      `declare_tax_refund` / `reconcile_accounts`）：引擎里是空占位，接上等于把「什么都没干」
+      报成「已核对/已申报/已对账」⇒ 要真接得先有银行结算接口、税务机关提交通道、对账数据源。
   status: pending
   priority: medium
   created: '2026-10-21'

@@ -581,6 +581,48 @@
     审计多两个动作（`outbox.draft` / `outbox.approve` ✓）、控制台草稿行给「Approve for sending」✓。
   - **SQLite 不能就地放宽 CHECK** ⇒ 迁移 `023` 照 009 的同款做法**重建表并搬行** ✓
     ⇒ `schema_version` 22 → **23** ✓；产品测试 **530**、clippy 净、OpenAPI **105 paths** ✓。
+- [x] **第三十二次执行（2026-10-21：威斯迪 42 节点 → 产品对照表；N1 落地：报价与采购订单进队列）**：
+  - **来源**：`/Users/neo/Downloads/河南威斯迪业务部全流程节点清单.docx`
+    （五大阶段 42 节点 ＋ 责任岗位/部门/时效/输出 ＋ 五条红线）⇒ 用 stdlib 解
+    `word/document.xml`（无第三方依赖）逐节点取到 ⇒ **42 节点全表 + 5 条红线全表** ✓。
+  - **先定边界（这一步决定后面怎么做）**：这 42 个节点是**租户的数据**
+    （部门/岗位/时效/门槛/红线）⇒ **不写进产品代码** ⇒ 产品负责「节点怎么被记录、提醒、交接」，
+    租户负责「节点是什么、谁做、多久做完」⇒ 对照表里逐条标了「落点 = 哪个机制」✓。
+  - **对照表落库**：产品仓 `docs/FLOW-NODES-WEISTDI.md` ⇒ 逐节点覆盖状态
+    （已覆盖/部分/缺）＋ 五条红线的产品现状 ＋ **缺口编号 N1-N8** ＋ 下一步顺序 ✓。
+  - **N1 落地**（对照表查出的第一件事）：**报价与采购订单此前没有下一步步骤**
+    ⇒ 威斯迪的阶段二（询价与报价）与阶段四（订单执行与发运）在操作员的统一队列里
+    **根本看不见** ⇒ 领域层加 `quote_steps(quote, has_contract)` 与
+    `purchase_order_steps(order)`（新动作键 `accept`/`approve`/`convert`/`confirm`/`receive`）、
+    存储层队列加两类、`GET /v1/next-steps/{kind}/{id}` 加 `quote`/`purchase_order` 两个 kind、
+    OpenAPI 的 kind 枚举同步 ⇒ 产品 **535** 测试绿 ✓；**变异探针**（把两类从队列摘掉）
+    **见红** ⇒ 用**本轮现取的备份**还原 ＋ 重读 ⇒ 再跑绿 ✓。
+  - **一条诚实的取舍**：报价的「起草合同」步骤**不改变报价自身** ⇒ 领域函数是纯的、看不到别的记录
+    ⇒ 由**调用方**告知「合同是否已存在」⇒ 写在函数注释与模块头里 ✓。
+  - **分支**：产品仓 `feature/flow-nodes-weistdi-2026-10-21`（`dbf4014`）⇒ 待 cherry-pick 进 `main`。
+- [x] **第三十三次执行（2026-10-21：金融合规能力接线 —— 入口/serve 三处/意识核心 + 运行期清单）**：
+  - **子代理交付**：`finance_compliance.rs` **876 行纯增量**（0 删除）⇒ 6 个 op 跑**真实引擎**、
+    3 个 op（`verify_settlement` / `declare_tax_refund` / `reconcile_accounts`）**故意不接**
+    （引擎是空占位 ⇒ 接上等于把「什么都没干」报成成功）⇒ 隔离 worktree + 独立 target 下 **33 测试绿** ✓
+    ⇒ 提交 `97f7805a3` ✓。
+  - **主窗接线**（`799634324`）：入口 `nt_capabilities.rs` ＋ serve 三处 ＋
+    **意识核心路径**（`consciousness_runtime.rs`）—— 顺带补上**生产物流**那条在意识核心路径的同款缺口 ⇒
+    四处都调 `ensure_*`（幂等）⇒ 运行期清单改 `executable` ＋ 补 `input_schema`（6 个 op 的闭集）✓。
+  - **两处不实记录已改**：① `tree_dispatch.rs` 的模块头原写「其余 3 个顶层执行器数为 0 ⇒ 不注册」
+    ⇒ 已改成「各自在自己那层自注册」并写清**为什么不进本文件的 `pairs`**
+    （对账门判据 (c) 与编译期清单的 `DeclaredOnly` 相扣）✓；② 阻塞表里那三条的 reason 原写
+    「顶层执行器数为 0」⇒ 已改成「执行器已就位，**编译期清单**落后」✓。
+  - **门**：`check-executor-registry.sh --strict` **PASS（7 条对账一致）**、
+    `check-trade-plugin-wiring.sh --strict` **PASS**、`nt_molt.py --check` **OK（96 条在账）**、
+    `nt_registry_audit.py --strict` **PASS** ✓；归属门 `check-commit-attribution.sh` rc=0 ✓。
+  - ⛔ **未验证**：共享树此刻 **428 个文件是另一个窗口的在途改动**（`nt_core_capability_tree` 等）
+    ⇒ **编译与测试未能在共享树跑** ⇒ 接线本身是文本改动（4 个调用点 + 2 个 JSON），
+    但**必须**在干净检出里补一次 `cargo test -p neotrix --lib nt_act_trade`（配方见下）。
+  - ⚠️ **下一手的新配方（此前没写过）**：等 `market.rs` 脱手、把这三条改成 `Executable` 之后，
+    对账门判据 (b)「声称 Executable ⇒ 必须在本文件 `pairs` 里」会**当场报红**（它们是自注册）
+    ⇒ ⇒ **门必须先学会认自注册模式**（认「同一 id 在其能力自己的模块里有 `ensure_*_dispatcher`
+    且被入口/serve/意识核心调用」为已接线），**再**改清单 ⇒ 顺序反了就是自己把自己挂上；
+    判据变更须配 `--selftest` 合成夹具（死/活两态都要判对）＋ 变异证据。
   - ⚠️ **提交归属如实记录**：本轮 `2bc157535` 里 `TODO.yml` 的 diff 有 **790 行**（448+/360-），
     而**没有一行是新增条目** ⇒ 那是**他窗把整个 TODO.yml 重排/重排版**，
     被我的 `--only` 提交**一起带走**（取工作树内容 ⇒ 反向夹带，本会话第三次）⇒
