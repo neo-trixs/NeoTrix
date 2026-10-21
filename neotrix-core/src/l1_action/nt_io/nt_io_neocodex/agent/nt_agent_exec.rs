@@ -1847,6 +1847,10 @@ mod shell_switch_tests {
     }
 
     /// 缺省权限（无 deny）⇒ 工具表与接线前**逐条一致**（本次只加 deny 过滤）。
+    ///
+    /// 2026-10-21 订正：期望清单此前**漏了 `code_context`**（2026-10-20 加的
+    /// 「代码上下文工件」工具）⇒ 该断言与工具表漂移，本窗按实际工具表订正。
+    /// 含义不变：**无 deny 时不得隐藏任何工具**。
     #[test]
     fn 缺省权限下工具表不变() {
         let agent = 新agent();
@@ -1854,7 +1858,9 @@ mod shell_switch_tests {
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(
             names,
-            vec!["read", "search", "write", "edit", "shell", "mcp_call", "mcp_list"],
+            vec![
+                "read", "search", "write", "edit", "shell", "code_context", "mcp_call", "mcp_list"
+            ],
             "缺省权限下工具表必须与接线前一致（本次接线只加 deny 过滤）"
         );
     }
