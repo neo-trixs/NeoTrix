@@ -377,6 +377,24 @@ jobs:
         run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --selftest
       - name: "Zero-consumer ratchet (dead items must not grow; ledger records each disposition)"
         run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --max-dead 1336
+      # ── 污点流门（2026-10-21 建议 8：抄 CodeQL 的判据，不抄它的引擎）────
+      # 源→汇可达性：源（env/args/stdin/形参）→ 传播（赋值/format!/push_str/+）→ 汇
+      # （Command/fs::write/SQL/shell）。非空性由 --selftest 承担：3 正例 + 3 反例
+      # 必须逐条判对。棘轮语义：命中数**只许降不许升**（基线 41）。
+      # ⚠️ 本门是**粗筛器**（行级启发式，非类型推导）⇒ 命中须人工复核，
+      #    它防的是「新增明显的外泄路径」，不是判定漏洞。
+      - name: "Taint-flow probe (3 positive + 3 negative fixtures must each be judged right)"
+        run: python3 plugins/scripts/ops/nt_taint_flow.py --selftest
+      - name: "Taint-flow ratchet (taint findings must not grow; baseline 41)"
+        run: python3 plugins/scripts/ops/nt_taint_flow.py --root neotrix-core/src --max-findings 41
+      # ── 结构化模式门（2026-10-21 建议 8：抄 semgrep 的判据，不抄它的引擎）──
+      # AST 级匹配 ⇒ 注释/字符串里的同形文本**结构上不可能命中**；
+      # tree-sitter 缺失 ⇒ **可见降级**到行级匹配（stderr 说明，可能误报），
+      # ⛔ 不许静默当成 0 命中。棘轮上限取两档基线的大者（降级档 716 > AST 档 354）。
+      - name: "Structured-match probe (prod unwrap / test unwrap / swallow-err / comment-stray fixtures)"
+        run: python3 plugins/scripts/ops/nt_structured_match.py --selftest
+      - name: "Structured-match ratchet (findings must not grow; baseline 716 = degraded engine upper bound)"
+        run: python3 plugins/scripts/ops/nt_structured_match.py --root neotrix-core/src --max-findings 716
       # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
       # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
       # source 不可解析 / skill loader 锚点不存在），必须逐类判红。

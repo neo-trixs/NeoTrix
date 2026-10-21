@@ -23,6 +23,7 @@
   python3 plugins/scripts/ops/nt_locate.py --ast on ...    # 缺包即报错退出（禁静默降级）
 """
 import argparse
+import bisect
 import importlib
 import json
 import os
@@ -434,10 +435,70 @@ def degrade_notice(ctx):
             "缺失/不可用的包: %s%s" % (pkgs, tail))
 
 
+# ── 行号换算：⛔ 不用 tree-sitter 的 Point 结构 ────────────────────────
+# 2026-10-21 实测（本机 tree_sitter 0.26.0）：**读 `node.start_point` / `node.end_point`
+# 之后进程随即损坏** —— 随后的任何节点访问都 SIGSEGV（faulthandler 栈落在
+# bytes_subscript / PyNumber_InPlaceAdd）。同一次遍历里只读 `start_byte`/`end_byte`
+# 则完全正常（26201 节点跑通）⇒ 坏的**只有 Point 结构**（字节偏移是好的）。
+# ⇒ 行号一律由**字节偏移 + 行首索引**自己算，彻底不碰 Point。
+
+def _line_starts(src):
+    """src 每行的起始字节偏移（第 0 行起点为 0）。"""
+    starts = [0]
+    prev = 0
+    while True:
+        i = src.find(b"\n", prev)
+        if i < 0:
+            break
+        starts.append(i + 1)
+        prev = i + 1
+    return starts
+
+
+def _row_of(starts, offset):
+    """字节偏移 → 0-based 行号（bisect；offset 越界也不抛）。"""
+    if not starts:
+        return 0
+    return bisect.bisect_right(starts, offset) - 1
+
+
+# 越界切片计数（模块级）：tree-sitter 与语言包 ABI 不匹配时，节点的
+# start_byte/end_byte 可能是**垃圾值** ⇒ 直接切片会 SIGSEGV（faulthandler 实测
+# 崩在 bytes_subscript）⇒ 切前必须校验范围，越界就跳过并计数。
+AST_BAD_OFFSETS = 0
+
+
+def _safe_slice(src, start, end):
+    """按 (start, end) 切 src，**先校验范围**；越界返回 b"" 并计数。
+
+    ⛔ 不要用 `src[node.start_byte:node.end_byte]` 直接切：tree-sitter 在 ABI
+    不匹配时给出的偏移可能越界，CPython 会在 bytes_subscript 里段错误
+    （整个进程带走）。本函数是唯一的切片入口。
+    """
+    global AST_BAD_OFFSETS
+    try:
+        n = len(src)
+        a = int(start)
+        b = int(end)
+    except (TypeError, ValueError):
+        AST_BAD_OFFSETS += 1
+        return b""
+    if a < 0 or b < a or b > n:
+        AST_BAD_OFFSETS += 1
+        return b""
+    return src[a:b]
+
+
 def _node_text(node, src):
     if node is None:
         return ""
-    return src[node.start_byte:node.end_byte].decode("utf-8", errors="ignore").strip()
+    if isinstance(src, str):
+        # 偏移是**字节**偏移；给了 str 就无法安全对齐 ⇒ 不猜，返回空
+        global AST_BAD_OFFSETS
+        AST_BAD_OFFSETS += 1
+        return ""
+    raw = _safe_slice(src, node.start_byte, node.end_byte)
+    return raw.decode("utf-8", errors="ignore").strip()
 
 
 def _scope_name(node, src):
@@ -464,14 +525,22 @@ def _scope_text(node, src, lang):
     return "%s %s" % (kind, name) if kind and name else ""
 
 
-def _innermost_scope(root_node, row, lang):
-    """含 row（0-based 行）的**最内层**作用域节点；无 ⇒ None。"""
+def _innermost_scope(root_node, row, lang, starts=None):
+    """含 row（0-based 行）的**最内层**作用域节点；无 ⇒ None。
+
+    行号由**字节偏移**经 `starts` 索引换算（⛔ 不用 node.start_point，见上方说明）。
+    """
     kinds = AST_SCOPE_KINDS.get(lang, {})
     best, best_depth = None, -1
     stack = [(root_node, 0)]
     while stack:
         node, depth = stack.pop()
-        if node.start_point.row > row or node.end_point.row < row:
+        if starts is not None:
+            r0 = _row_of(starts, node.start_byte)
+            r1 = _row_of(starts, node.end_byte)
+        else:
+            r0 = r1 = row
+        if r0 > row or r1 < row:
             continue
         if node.type in kinds and depth > best_depth:
             best, best_depth = node, depth
@@ -559,8 +628,10 @@ def enrich_ast(hits, root, component, ctx):
             continue
         tree, src = parsed
         row = (h.get("line") or 0) - 1
+        starts = _line_starts(src)
         # ① 最内层作用域（命中行所在）
-        scope_node = _innermost_scope(tree.root_node, row, lang) if row >= 0 else None
+        scope_node = (_innermost_scope(tree.root_node, row, lang, starts)
+                      if row >= 0 else None)
         # ② component 的定义行
         defs = []
         if component:
@@ -569,7 +640,8 @@ def enrich_ast(hits, root, component, ctx):
             defs = defs_cache[path]
         def_node = None
         for d in defs:
-            if d.start_point.row <= row <= d.end_point.row:
+            if (_row_of(starts, d.start_byte) <= row
+                    <= _row_of(starts, d.end_byte)):
                 def_node = d
                 break
         if def_node is None and defs:
@@ -580,7 +652,7 @@ def enrich_ast(hits, root, component, ctx):
             h["scope"] = _scope_text(scope_node, src, lang)
             h["scope_path"] = " > ".join(_scope_chain(scope_node, src, lang))
         if def_node is not None:
-            h["def_line"] = def_node.start_point.row + 1
+            h["def_line"] = _row_of(starts, def_node.start_byte) + 1
             kind, _ = _scope_label(def_node, src, lang)
             h["def_kind"] = kind or ""
     return hits
@@ -638,6 +710,25 @@ def ast_selftest():
             assert outpy[0]["scope"] == "def method", outpy[0]
             assert outpy[0]["def_line"] == 1, outpy[0]
             assert outpy[0]["def_kind"] == "class", outpy[0]
+            # 守卫：⛔ 本机 tree_sitter 0.26 的 Point 结构（node.start_point/end_point）
+            # 一读就损坏进程（随后任何节点访问 SIGSEGV）⇒ 行号只准用字节偏移算。
+            # 这条断言把「谁又用回 Point 了」当场抓住（否则只在真实文件上才崩）。
+            import os as _os
+            with open(_os.path.abspath(__file__), encoding="utf-8") as _fh:
+                _code = _fh.read()
+            # 针脚**运行时拼接**：守卫自身源码里不能出现字面量，否则自指误报
+            for _bad in ("." + "start" + "_point", "." + "end" + "_point"):
+                _bad_lines = [
+                    ln for ln in _code.splitlines()
+                    if _bad in ln
+                    and not ln.strip().startswith("#")
+                    and "点结构" not in ln
+                    and "见上方说明" not in ln
+                ]
+                assert not _bad_lines, (
+                    "代码里不得再出现 %s（Point 结构在本机会损坏进程）：%s"
+                    % (_bad, _bad_lines[:2])
+                )
             print("[selftest] AST 层夹具 OK：scope=fn ast_probe_method / impl AstProbe / "
                   "def method；def_line=1 def_kind=struct", flush=True)
         else:

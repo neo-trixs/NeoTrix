@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "note": "结构化模式规则（抄 semgrep 的判据形态，不抄引擎）。kind 取值：method_call / method_call_prefix / macro_call / if_let_err。exclude=test_modules 表示跳过 #[cfg(test)] 模块与 mod tests 内的命中。",
+ "rules": [
+  {
+   "id": "unwrap-in-prod",
+   "kind": "method_call",
+   "method": "unwrap",
+   "lang": "rust",
+   "exclude": "test_modules",
+   "message": "生产代码里的 unwrap()：出错即 panic"
+  },
+  {
+   "id": "swallow-err",
+   "kind": "if_let_err",
+   "lang": "rust",
+   "message": "if let Err(..) = .. {} 吞错：错误被静默丢弃"
+  },
+  {
+   "id": "panic-macro",
+   "kind": "macro_call",
+   "macro": "panic",
+   "lang": "rust",
+   "message": "生产代码里的 panic!：不可恢复中断",
+   "exclude": "test_modules"
+  }
+ ]
+}

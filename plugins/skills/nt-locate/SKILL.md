@@ -46,11 +46,17 @@ python3 plugins/scripts/ops/nt_locate.py --audit --root .      # 索引 vs 文�
 >   缺失即降级）；本机实测 tree_sitter 0.26.0 与语言包需 `Language(capsule)` 新 API
 >   （旧式 `Parser(capsule)` 会 TypeError），脚本已兼容新旧两版。
 > - 解析对象按 `(mtime, 长度)` 缓存，文件未变则复用 ⇒ 重复定位不重复解析。
-> - ⚠️ **本机现状（2026-10-21 实测）**：AST 增强的**子进程在真实 .rs 文件上段错误**
->   （rc=-11；隔离复现显示 parse 与二次 parse 都正常 ⇒ 崩在作用域遍历 helper，
->   见 TODO `nt-locate-ast-scope-walk-segfault`）。⇒ 本机一律**可见降级**到三层，
->   `--ast on` 会**失败退出**（rc=3）。夹具级 AST 断言仍通过（`--selftest` 的
->   「AST 层夹具 OK」段），说明机制本身可用、只是真实文件的遍历路径有缺陷。
+> - ✅ **AST 增强在真实文件上可用**（2026-10-21 修复后实测）：`scope` / `scope_path` /
+>   `def_line` / `def_kind` 均正常给出（如 `scope=impl Default for RsiCycle`、`def_line=926`）。
+> - ⚠️ **本机最大的坑**：tree_sitter 0.26 的 **Point 结构**
+>   （`node.start_point` / `node.end_point`）**一读就损坏进程** —— 随后任何节点访问
+>   都 SIGSEGV（faulthandler 栈落在 `bytes_subscript`）。**字节偏移
+>   （`start_byte`/`end_byte`）是好的** ⇒ 本工具的行号一律用「字节偏移 + 行首索引」
+>   自己算，⛔ 不读 Point；`--selftest` 里有守卫断言（谁用回 Point 谁红）。
+>   ⛔ 误判陷阱：**「parse 成功」与「只读 offset 的遍历正常」都不足以排除这个坑**
+>   —— 必须**先读 Point 再读 offset** 才会崩（顺序敏感）。
+> - 子进程隔离**保留**：它防的是更粗的一类故障（语言包缺失/版本不匹配 ⇒ 解析期崩溃），
+>   与上面的 Point 坑是两件事。
 >
 > 另有**索引模式**：默认优先读 `.project-map/codemap.json`（`--index` 指定，
 > `--index=off` 强制 grep）；索引可能陈旧 ⇒ `--audit` 可查覆盖率，

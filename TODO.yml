@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 99
+  total_items: 97
   conflicts: 0
   context: '2026-10-21 晚 隔离验证轮（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1402,34 +1402,6 @@ items:
     不保证**运行期不可见**。
     验收：provider 调用路径上明文 key 不进入 agent 上下文/日志/回执（可加断言门 + 一次性取用）；
     密钥释放给「执行进程」而非「模型/对话面」。成本：中–大（涉调用链与日志面）。
-- id: codeql-taint-state-machine
-  title: 污点流分析（源→汇可达性）—— 把 codeql 的 taint tracking 化为静态检查的一条判据
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 批次 22 吸收（github/codeql 深读）后的建议 8。目标形态：**不是**引入 CodeQL 引擎
-    （许可与体量都不划算），而是抄它的**判据**——给现有扫描器补一条「污点源 → 汇」可达性检查：
-    ① 源集（用户输入 / 环境变量 / 网络响应）② 汇集（shell / SQL / 文件写 / 模板渲染）
-    ③ 中间传播（赋值 / 拼接 / 容器搬运）。判据可落到 `plugins/scripts/ops/` 的 Python 脚本，
-    先做**单语言 .rs 的字符串拼接传播**（覆盖 `format!` / `+` / `push_str`），
-    **误报优先**：宁可少报也不报不可达路径。验收：给 3 个正例（真可达）+ 3 个反例（不可达/已消毒）
-    的夹具，门必须 6/6 判对；变异探针（把传播规则删掉）必须见红。
-    成本：中（一个传播模型 + 夹具）。前置：无（可独立开工）。
-- id: semgrep-structured-matching
-  title: 结构化模式匹配（AST 级）—— 把 semgrep 的 pattern 匹配化为规则文件 + 匹配器
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: 2026-10-21 批次 22 吸收（semgrep/semgrep 深读）后的建议 8。目标形态：规则用**结构化模式**
-    描述（如 `$X.unwrap()` / `if let Err(_) = $E { }`），而不是正则——正则会匹配到注释与字符串
-    （本仓已有误报史）。落地路径：复用 `nt_locate.py` 的 tree-sitter 层（**先修
-    `nt-locate-ast-scope-walk-segfault` 的偏移越界**，否则匹配器同样会崩），
-    规则文件放 `docs/standards/` 或 `.neotrix/`，匹配器写成 Python（stdlib + tree-sitter 可选）。
-    验收：① 规则能匹配「生产代码里的 `unwrap()`」且**不匹配**注释/字符串里的同形文本（正反例各 3）；
-    ② 缺 tree-sitter 时**可见降级**（不许静默当成 0 命中）；③ 变异探针：把「跳过注释」去掉 ⇒ 门见红。
-    成本：中（依赖 AST 层修复先行）。
 - id: domain-prefix-adjudication
   title: 节点 id 前缀与 domain 字段不同源 47 处 —— 裁决「以哪边为准」（门只防增长，不判对错）
   status: pending
