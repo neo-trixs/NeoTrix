@@ -4,9 +4,9 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 80
+  total_items: 85
   conflicts: 0
-  context: '2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+  context: '2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
     · agents-md-sync-claim · agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST 死因实锤=8c5b4f7fd 熔炼删除未同步；rg
     复核无替代消费者⇒按实删条，8297bb7de； 主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正
@@ -88,7 +88,15 @@ items:
   priority: medium
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "2026-10-21 从 `judge-content-omitted-zero-consumer` 拆出（**新功能**，非「修裁判」）。**具体功能** ＝ 桌面端**侧边栏「本轮文件」页**（不是右栏 —— `PanelKind` 只有 `Clarification`/`Comparison`，那是「问用户」面板不是数据展示面），三点：① **文件列表**：按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间（后端 `tally_recent_task_paths` 已就绪）；② **单条详情**：点开 → `get_change(id)`（**渲染 diff 的唯一入口**，返回 `FileChangeView` = change + before/after）→ 渲染 diff；③ **省略态的诚实呈现**（`content_omitted=true` 的**唯一**用途）：**不渲染空 diff**（那会假装「没变化」＝说谎），改为显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**后端已全齐**（4 个入口实测）：`list_changes` / `get_change` / `tally_task_paths` / `tally_recent_task_paths` ⇒ 缺的只有 UI 消费。**完成定义** —— ① 侧边栏有「本轮文件」页且能列出 ≥1 个文件改动（真机/探针实测，非单测）② 点开一条能渲染 before/after diff（**非空**）③ `content_omitted=true` 的那条**渲染的是提示文案而非空 diff**（变异探针：把该分支改成渲染空 diff ⇒ 轨迹门变红）④ `content_omitted` 从「只写不读」变为**有真实读点**（即 `rg content_omitted` 能命中一处按它分支的代码）⑤ 一道轨迹门断言「省略态必须显示提示、不得渲染空 diff」。 **为何拆出**：补 UI 是**新功能**（工作量在一个数量级），塞进「修裁判」条目会让那条目的**完成定义**失真。"
+  evidence: "2026-10-21 从 `judge-content-omitted-zero-consumer` 拆出（**新功能**，非「修裁判」）。**具体功能** ＝ 桌面端**主面板的「本轮文件」页**（2026-10-21 **事实订正**：原文写「侧边栏」，但本 app **没有独立侧边栏数据页** —— 左栏是**会话列表**，右边的**主面板**才是数据展示面（`pmode` 分区：任务/审批/本轮文件/设置）；`PanelKind` 的 `Clarification`/`Comparison` 是**问用户**面板，与本页无关。原措辞把「Tauri 侧问用户面板」与「HTML 侧主面板」混为一谈了），三点：① **文件列表**：按最近任务分组，显示 path / 读-写-改计数 / 最近改动时间（后端 `tally_recent_task_paths` 已就绪）；② **单条详情**：点开 → `get_change(id)`（**渲染 diff 的唯一入口**，返回 `FileChangeView` = change + before/after）→ 渲染 diff；③ **省略态的诚实呈现**（`content_omitted=true` 的**唯一**用途）：**不渲染空 diff**（那会假装「没变化」＝说谎），改为显示「内容已略去（超过 N 字符上限），请打开文件对比」＋「打开文件」动作。**后端已全齐**（4 个入口实测）：`list_changes` / `get_change` / `tally_task_paths` / `tally_recent_task_paths` ⇒ 缺的只有 UI 消费。**完成定义** —— ① 侧边栏有「本轮文件」页且能列出 ≥1 个文件改动（真机/探针实测，非单测）② 点开一条能渲染 before/after diff（**非空**）③ `content_omitted=true` 的那条**渲染的是提示文案而非空 diff**（变异探针：把该分支改成渲染空 diff ⇒ 轨迹门变红）④ `content_omitted` 从「只写不读」变为**有真实读点**（即 `rg content_omitted` 能命中一处按它分支的代码）⑤ 一道轨迹门断言「省略态必须显示提示、不得渲染空 diff」。 **为何拆出**：补 UI 是**新功能**（工作量在一个数量级），塞进「修裁判」条目会让那条目的**完成定义**失真。
+    【2026-10-21 门分级补完批】完成定义 ③ 的**变异探针实测失败** ⇒ 查出 `nt_changes_ui_gate.py` 的 ③ 判据是**文件级字符串查找**（只要提示文案还在文件里就判绿）⇒ 把省略分支条件改成 `if (false)` 后门**照样绿** ⇒ **报 PASS 却抓不到完成定义 ③ 点名的那个变异**。已把 ③ 改成**分支级**判定（`if (...content_omitted...) {` 后面按花括号配平取块，块内必须同时有提示文案、且不得渲染 before/after）⇒ 重跑同一变异：**门转红**（rc=1），还原后转绿。⇒ 现状：**③⑤ 已达成**（轨迹门断言「省略态必须显示提示、不得渲染空 diff」，且已被变异探针证实有效）；**④ 已达成**（`content_omitted` 有真实读点：`desktop-ui/parts/08-script-loaders.html` 的 `renderChangeDetail` 分支）；**①② 仍缺「真机/探针实测」**（列出 ≥1 个文件改动、点开渲染非空 diff）⇒ 本条目**保持 pending**，不早退。"
+- id: domain-axis-vocab-fusion
+  title: 域轴取值集融合 —— 两份正典 Domain（12 变体裸名 vs 11 变体 Nt 前缀）+ Layer/CapabilityMeta 同名族 5+2 处
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 T0-4 后续（用户指令「按推荐执行剩余未做」）。**实测**：本仓曾有 **8 个** `pub enum Domain`，取值集各不相同 ⇒ 「同名 ≠ 同一符号」。已做的**机械**部分：① 删 `nt_file_ability/capability.rs` 的本地 Domain（10 变体，与同文件另一处用的 L0 正典重复）⇒ 改用 L0 正典；② `generation_classifier.rs` 的 Domain → `GenerationClass`（生成类别，**不是**域轴）；③ `nt_world_model_types.rs` 的 Domain → `TechStack`（技术栈，**不是**域轴）；④ `experience_tree/mod.rs` 的 Domain → `ExperienceDomain`；⑤ `nt_core_grounded_gate.rs` 的 Domain → `GroundDomain`（域轴的 7 变体子集）；⑥ `slang_norm.rs` 的 Domain → `SlangClass`（安全俚语类）⇒ 现在只剩 **2 个** `pub enum Domain`，且都是真域轴。已立门 `plugins/scripts/ops/nt_domain_vocab.py`（判据 A：正典外的同名定义即红；判据 B：`Layer`/`CapabilityMeta` 的已知重复处只许收缩不许新增）。**仍开的原因（产品决策，非机械）**：两份正典的**取值集不一致** —— `crates/nt-core-capability-tree/src/node.rs` 12 变体（Core/Mind/Memory/World/Act/Shield/Io/Meta/Nexus/Governance/Repair/**Neobot**）vs `neotrix-core/src/l0_substrate/nt_core_capability_types.rs` 11 变体（**Nt**Core/**Nt**Mind/…/**Nt**Physical/**Nt**Feel/**Nt**FileAbility/**Trade**）⇒ 「哪些域存在」与「裸名还是 Nt 前缀」是**产品/命名决策**，合并会改数据文件里的取值 ⇒ 不擅自定。**完成定义**：① 裁决一份**域轴取值集**（含 Neobot/Trade/NtPhysical/NtFeel 的去留）② 两份正典合并为**一份定义**（另一份改 `pub use` 转发，或反过来）③ 域名序列化**兼容**旧值（像 `NodeLayer` 那样 `serde(alias=旧值)`）④ `Layer`（5 处）与 `CapabilityMeta`（2 处）同名族按同一办法收敛 ⑤ 数据文件（registry/overrides/roadmap_modules）实测迁移。**门证据**：改名后 `cargo check -p neotrix --lib` 在隔离树 rc=0；`nt_domain_vocab.py --selftest` 绿、全仓 PASS。"
 - id: verify-isolated-clean-tree
   title: 隔离验证器 —— 在「干净树 + 只放我声明的路径」里跑门，产出机器可读裁决（治「脏树结论不可信」）
   status: pending
@@ -743,7 +751,7 @@ items:
     复审触发条件：用户/产品给出取向，或出现真用户需求。
 
 - id: ci-clippy-leg-not-gating
-  title: CI clippy 覆盖：两条腿口径已统一、nt-neocode-rules 已入腿（16 个未 lint crate 的第 1 个）⇒ 余 15 个 crate 待净身入腿
+  title: CI clippy 覆盖：12/16 crate 已入两条腿（含工具链钉回仓库钉版）⇒ 余 4 个 crate 待净身入腿
   status: pending
   priority: high
   created: '2026-10-21'
@@ -759,6 +767,15 @@ items:
     `unwrap-baseline.txt` 第 5 行）③target 从 `--lib` 扩到 `--all-targets`（`bin/nt_neocode.rs` 4000+ 行现在没人看）
     ④**净身再入基线**（先清 20 条存量，再纳入 CI 腿，不要先登记再慢慢还债）。
     验收：CI 两条腿口径一致 ＋ `nt-neocode-rules` 出现在腿里 ＋ 该 crate 的 clippy rc=0 ＋ 棘轮门能判红（变异探针）。
+    2026-10-21 本窗续（提交 25e4c59d4 / 9dcf0076f）：再纳入 9 个已净身 crate（nt-design-tokens · neotrix-memmap ·
+    neotrix-sysctl · nt-term-viz · neotrix-audit · neotrix-consciousness · neotrix-multi-agent · nt-computer-cdp ·
+    nt-jailbreak-detect）⇒ 16 个 crate 里已入腿 12 个。入腿前置（本地 1.95.0 实测）：这 9 个 crate 的 clippy
+    存量 0 条；CI 确切命令 `RUSTFLAGS="-D warnings" cargo clippy --no-deps` 10 crate 合并一次跑 rc=0（依赖 crate
+    的 rustc 告警一并核过）；5 个 crate 的 `cargo test --lib` 262 测试全绿。同时把 lint.yml 的工具链从
+    `dtolnay/rust-toolchain@stable` 改成 `@master` ＋ `toolchain`＝`1.95.0`（@stable 覆盖了 rust-toolchain.toml
+    的钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI ⇒ 本轮入腿若无此修正即为假门）。
+    余 4 个：nt-core-capability-tree（36 条存量，见 capability-tree-clippy-debt）· neotrix-types（11 条）·
+    neotrix-gateway（14 条）· neotrix-reasoning（7 条）。
     2026-10-21 晚 实做（提交 6f4e29cb8）：①已做 —— ci.yml clippy job 补 job 级 `RUSTFLAGS`＝`-D warnings`
     （与 lint.yml 的 workflow 级口径统一）②已做 —— 逐 crate 清单式棘轮门 `plugins/scripts/check-clippy-baseline.sh`
     ＋ 判据体 `plugins/scripts/ops/nt_clippy_baseline.py` ＋ 基线 `plugins/scripts/clippy-baseline.txt`
@@ -1153,3 +1170,59 @@ items:
     `file_local` 大多是 builder/类型（正常），只审**模块级**（整模块零外部引用）那批。
     验收：每批处理后重跑巡检，`dead` 数单调下降且每次下降都有 commit 依据。
     成本：中（工具已就位，剩下是逐条判定的工作量）。
+
+- id: ci-toolchain-pin-consistency
+  title: 工具链钉版一致性门：workflows 里显式的 toolchain 必须等于 rust-toolchain.toml 的 channel
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测：`.github/workflows/lint.yml` 用 `dtolnay/rust-toolchain@stable` ⇒ 装的是「最新
+    stable」⇒ **覆盖**了 `rust-toolchain.toml` 的钉版（1.95.0）⇒ CI 实际跑 rustc 1.99.1（run-66 实测）而本地
+    验证面是 1.95 ⇒「本地 0 告警」不迁移到 CI（run-65/66 两条 clippy 腿因此累积 142 条 deny 双红）。
+    本轮已把 lint.yml 的 fmt/clippy 两腿改成 `@master` ＋ `toolchain: 1.95.0`（dtolnay/rust-toolchain 只有
+    stable/beta/nightly/master 四个 ref，**没有版本 ref** —— 实测 refs/tags/1.95.0 与 1.85.0 均 404）。
+    ⇒ 由此产生新的漂移面：版本号写在两处（toml ＋ lint.yml）⇒ 需要一道机器门把两者钉在一起，防同类复发。
+    门判据：读 rust-toolchain.toml 的 channel ⇒ 逐个 workflow 断言显式 toolchain 输入与之相等；
+    含 `--selftest` 两态自证（死态＝版本不一致判红）。⛔ 不得靠人手同步（人手同步＝下一次漂移的成因）。"
+
+- id: gate-ci-wiring-new-gates
+  title: 四道新门未接任何 CI 腿（clippy-baseline / neocode-readout / capability-duplication / test-registration）
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 门审计实测：`grep -rl \"check-<门名>\" .github/workflows/` 命中 0 ⇒ 四道门**没有任何
+    CI 腿调用**；但四道薄壳都含字面 `--strict` ⇒ 被 `check-gate-satisfiable.sh` 的发现口径纳入 Q2 恒红探测
+    ⇒ cap-dup 真仓 rc=1（acp-server 两处实现＝**真缺陷**）⇒ 元门 ALWAYS_RED 计数只增不减（元门本就因
+    check-unwrap/check-doc-drift 恒红而红 ⇒ CI 非新增破坏，但恒红门从 2 道变 3 道）。两条可选路径：
+    (a) 把四门接进 ci.yml ＋ 在 `nt_affected_gates.py` 登记触发路径；(b) 先把 acp-server 收敛成薄适配
+    （见 cap-dup-acp-server-converge）再接线。⛔ 不得为了让元门少一条 ALWAYS_RED 而放宽登记或删条目
+    （放宽＝把门做成摆设）。注：`nt_affected_gates.py` 他窗在动 ⇒ 接线时须先复核归属。"
+
+- id: capability-tree-clippy-debt
+  title: nt-core-capability-tree 的 36 条 clippy 存量（6 个文件有他窗未提交改动 ⇒ 本窗不动）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测：`cargo clippy --no-deps -p nt-core-capability-tree --lib` 36 条 ——
+    result_large_err x16 · doc_lazy_continuation x5 · needless_borrow x2 · type_complexity x2 · collapsible_match x2 ·
+    unnecessary_sort_by x2 · redundant_field_names / empty_line_after_doc_comments / manual_unwrap_or_default /
+    map_identity / manual_contains / large_enum_variant / derivable_impls 各 1。受阻面：dispatch.rs · market.rs ·
+    nt_verdict.rs · planner.rs · spine.rs · tests/spine_planner_e2e.rs 六个文件在他窗工作树里有未提交改动 ⇒
+    本窗不动（文件归属纪律）。清零后按「先净身再入腿」把它加进两条 clippy 腿（见 ci-clippy-leg-not-gating）。"
+
+- id: cap-dup-acp-server-converge
+  title: acp-server 能力有两处实现 ⇒ 能力重复门恒红（真缺陷，非误报）
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: "2026-10-21 实测（`python3 plugins/scripts/ops/nt_capability_duplication.py`）：`acp-server: 找到
+    2 处实现（允许 1）` ⇒ `crates/neotrix-neobot/src/nt_acp.rs:143` 与 `:436`，另一处在
+    `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs` ⇒ 门 rc=1。这是**真重复**（两个文件均已提交、
+    无未提交改动）⇒ 不是误报。修法：把 core 侧收敛成薄适配（转调 neobot 的实现）⇒ 门自动转绿；
+    门的判据已能识别「纯转发＝引用」（2026-10-21 已钉进 selftest）⇒ 收敛后不会被误判成两处定义。
+    ⛔ 不得为了让门变绿而调大登记表的 allow —— 2026-10-21 已给 allow 加硬上限 ALLOW_MAX=1（超限须在该条
+    note 同时含「allow>1」与「exempt:」两个豁免串，否则判红 rc=2）。"

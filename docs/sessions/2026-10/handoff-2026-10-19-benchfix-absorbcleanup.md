@@ -1510,3 +1510,103 @@ $ sh plugins/scripts/ops/nt_worktree_gate.sh check     # rc=4
 ⇒ ⇒ 故本窗**不争抢该文件**（AGENTS.md「同文件不要两个窗口并行改」）⇒ 待他窗提交后，
 基线与门仍一致 ⇒ 无需返工。⚠️ 若后续两窗同时改同一判据体 ⇒ 以**自证态数更多**且
 `--strict` 在干净检出上 rc=0 者为准。
+
+## §26 「按推荐执行」第四轮：clippy 净身批量入腿 ＋ 门审计 F2/F3/F4/F5/F7/F8 落地（2026-10-21 14:1x–14:4x）
+
+### 26.1 四笔提交（归属已用 `git show --name-only` ＋ `git log -S` 自查）
+
+| 提交 | 内容 | 文件数 |
+|---|---|---|
+| `25e4c59d4` | 5 个 crate 的 11 条 clippy 存量清零 | 6 |
+| `754e6134d` | clippy 棘轮门：堵假绿通道 F4 ＋ 棘轮只向下 F5（强制）＋ 基线作用域扩到 10 crate ＋ 登记表两条陈旧 note 更正 | 3 |
+| `9dcf0076f` | 再纳入 9 个 crate 进两条 CI clippy 腿 ＋ lint.yml 工具链钉回仓库钉版 | 2 |
+| `6f9134b98` | 门审计 F2/F3/F7/F8 四条判据缺陷修复（子代理产出，主代理复核后提交） | 3 |
+
+### 26.2 本轮**推翻自己上一轮推荐**的一条事实：本地「0 告警」不迁移到 CI
+
+上一轮的推荐是「净身再入腿」。执行前复核 CI 现状时实测到：
+
+- `rust-toolchain.toml` 钉 **1.95.0**（2026-10-19 立，run-66 定性产物）；
+- 但 `.github/workflows/lint.yml` 用 `dtolnay/rust-toolchain@stable` ⇒ 装「最新 stable」
+  ⇒ **覆盖**了仓库的钉版 ⇒ CI 实际跑 rustc 1.99.1（run-66 实测）；
+- 仓内已记录后果：run-65/66 两条 clippy 腿**累积 142 条 deny 而双红**
+  （TODO `ci-clippy-1.99-lint-drift` 的原始证据）。
+
+⇒ ⇒ 若按原推荐直接「把净身好的 crate 加进 CI 腿」，本地 1.95 的 0 告警在 CI 的 1.99 上
+**不成立** ⇒ 加进去的是**假门**。⇒ 故本轮先修工具链口径，再入腿。
+
+- 修法：`lint.yml` 的 fmt/clippy 两腿改成 `dtolnay/rust-toolchain@master` ＋ `toolchain: 1.95.0`。
+  为什么不用版本 ref：实测 `refs/tags/1.95.0` 与 `refs/tags/1.85.0` **均 404**
+  ⇒ dtolnay/rust-toolchain 只有 stable/beta/nightly/master 四个 ref。
+- `ci.yml` 的 `setup-rust-toolchain@v1` 未给 toolchain 输入 ⇒ 按动作文档读仓库的
+  `rust-toolchain.toml` ⇒ 已是 1.95.0 ⇒ **本次不动其动作**。
+- 副作用（已知代价，写明以便复审）：版本号现在写在**两处**（toml ＋ lint.yml）⇒ 已登记
+  TODO `ci-toolchain-pin-consistency`（要一道机器门把两者钉在一起，防同类漂移复发）。
+
+### 26.3 门审计 10 条发现的处置（本轮 6 条落地、1 条决策、3 条转 TODO）
+
+| 编号 | 状态 | 证据 |
+|---|---|---|
+| F2 cap-dup 漏判 `pub(crate)/pub(in)/const/unsafe` 形态 | 已修 | 抽出 `_VIS`/`_FN_QUAL`/`_CONST_KW` 单一口径，def 规则与判据体共用；实测 15 种 fn 形态 × 两口径 0 不一致 |
+| F3 selftest 不打真登记表 ＋ allow 无上限 | 已修 | `ALLOW_MAX=1`（超限须 note 同时含「allow>1」与「exempt:」）；selftest 新增打真 `DEFAULT_CAPS` 两态 |
+| F4 clippy 门「采集全废＋基线为空 ⇒ 恒绿」 | 已修 | `parse_clippy_json` 回传解析对象数；只剩 1 个对象 ⇒ rc=2；`success=false` ⇒ rc=2。**该通道当时是开的**（基线为空） |
+| F5 `--update-baseline` 可把棘轮推高 | 已修 | 旧作用域内出现基线里没有的 lint ⇒ rc=2 且基线不被改写；新 crate 入棘轮允许但打印 NOTE |
+| F7 死用例门 `scanned==0` 假绿 | 已修 | `decide_rc`：`scanned==0 ⇒ rc=2`；输出加「扫描范围：N 个文件｜测试属性 M 处」 |
+| F8 读数门 `--update-baseline` 吸收他窗 WIP | 已修 | 写基线前查四域 `git status --porcelain`（目录域给目录、单文件域给该文件）⇒ 非空即 rc=2 并列出挡路文件 |
+| F1 4 门未接 CI ⇒ 元门 ALWAYS_RED 增 1 | **决策转 TODO** | 见 26.6；两条路径：(a) 接进 ci.yml ＋ `nt_affected_gates.py`（他窗在动，须先复核归属）；(b) 先把 acp-server 收敛成薄适配 |
+| F6 死用例门不抓「mod 未挂进模块树」 | 转 TODO（不重复实现） | 与 `check-truth-surface.sh` 的 UNDECLARED 判据重叠 ⇒ 只需在门头注明分工 |
+| F9 登记 note 陈旧（2 条） | 已修 | clippy 行「基线尚未生成／本门恒红」→ 现为基线已生成、rc=0；readout 行 → 已按干净检出重记 |
+| F10 clippy 作用域只覆盖 16 crate 中的 1 个 | **本轮已解** | 作用域扩到 **10 个 crate**（存量 0 条 ⇒ `SUMMARY crates=10 new=0 fixed=0`，`--strict` rc=0） |
+
+### 26.4 本窗自踩的坑（写下来防复犯）：**自证用例「通过」但不具备区分力**
+
+⑭ 号用例（格式漂移 ⇒ rc=2）首版**判绿但拦不住东西**：它靠「基线非空」判红，
+而不是靠新加的漂移判据 ⇒ 摘掉漂移判据后它照样绿 ⇒ **报 PASS 却结构上不可能失败**。
+发现方式：变异探针（摘掉漂移判据 ⇒ 期望变红，实测仍 rc=0）。
+⇒ 修法：用**空基线**夹具重做（没有漂移判据时它会走「两侧皆空 ⇒ 绿」⇒ 区分力成立），
+复测变异探针 ⇒ rc=1、`FAIL(14)`。
+⇒ **教训**：自证用例的「判红路径」必须与被测判据**同一条路径**，否则它测的是别的东西；
+每次新增判据都要问「去掉判据 ⇒ 本用例会红吗」。
+
+### 26.5 门自证与实测（全部主代理亲自复跑，不采信转述）
+
+- `nt_clippy_baseline.py --selftest`：**17 态全过 rc=0**（13⇒17，新增 ⑭⑮⑯⑰）。
+  变异证据（探针在临时目录，未进工作树）：摘掉漂移判据 ⇒ `FAIL(14)` rc=1；
+  摘掉棘轮判据 ⇒ `FAIL(16)` rc=1。
+- `nt_capability_duplication.py --selftest`：**25 态 rc=0**；真仓 rc=1（acp-server 2 处实现＝真缺陷，未放宽登记）。
+- `nt_test_registration_check.py --selftest`：**10 态 rc=0**；真仓 rc=0（3025 文件／18626 处测试属性）。
+- `nt_neocode_readout.py --selftest`：**11 态 rc=0**；真仓 rc=1（3 项漂移全部来自他窗未提交改动）。
+- `nt_lock_audit.py` rc=0 · `nt_molt.py --check` OK（**85 条**在账，无重复 id）· YAML 独立解析通过。
+- clippy 净身实测：`cargo clippy --no-deps -p <5 crate> --lib` 合计 **0 条**；
+  CI 确切命令 `RUSTFLAGS="-D warnings" cargo clippy --no-deps`（10 crate 合并一次）**rc=0**；
+  `cargo test --lib` 5 crate 合计 **262 测试全绿**。
+
+### 26.6 在飞与未验证项（交棒清单，诚实写）
+
+1. **子代理 B/C 仍在跑**（`neotrix-types` 11 条、`neotrix-gateway` 14 条、`neotrix-reasoning` 7 条）
+   ⇒ 本窗**未**把它们入腿、**未**提交其改动；等它们回来后复核再入腿。
+2. **`nt-core-capability-tree` 36 条** ⇒ 6 个文件他窗有未提交改动 ⇒ 本窗不动 ⇒ TODO `capability-tree-clippy-debt`。
+3. **F1（4 门未接 CI）** ⇒ 未决。裁决倾向：先做 (b) 收敛 acp-server（真缺陷，且能让 cap-dup 转绿），
+   再做 (a) 接线；禁止为了元门少一条 ALWAYS_RED 而放宽登记。
+4. **lint.yml 工具链改动**只能在 CI 上验 ⇒ 本地无法证明 CI 会绿（本地是 1.95，CI 改后也是 1.95，
+   但 runner 镜像/缓存差异未验）⇒ 待 CI 首跑观察。
+5. **`--all-targets` 扩面**（裁决 A1 ③）未做 ⇒ 本轮入腿仍是 `--lib`。
+6. **core lib 编译验证仍无 rc**（上轮 `cargo check -p neotrix --lib` 1h20m 未出）⇒ 本窗**不**宣称 core 侧已验证通过。
+
+### 26.7 跨窗文件演化（防下一窗误判「谁写的」）
+
+- `plugins/scripts/ops/nt_clippy_baseline.py` 与 `plugins/scripts/gate-registry.tsv` 在本窗提交前
+  含**他窗未提交**的改动（selftest ⑬ JSONL 回归钉、登记表 clippy 行的夹具清单补一句）
+  ⇒ 随本窗 `754e6134d` 一并落盘（`--only` 取的是工作树内容）⇒ **已在该提交信息里写明**，
+  并实测其自证态全绿。
+- `TODO.yml` 同样含他窗未提交的新增条目（他窗的「域轴取值集融合」1 条）⇒ 随本窗提交落盘
+  ⇒ 已在提交信息里写明。⇒ 内容不丢（两窗内容都在账上，85 条、无重复 id），只有归属被混在一起。
+
+### §26.8 收工自查（模板 §8 逐项）
+
+- ☐ 关键动作当轮硬验：四个提交号均用 `git show --stat` 核对过文件清单（6/3/2/3 个，全部等于我声明的清单）
+  ⇒ 另用 `git log -S` 核对改动归属。
+- ☐ 时间戳实测：本节标题时间取自 `date "+%Y-%m-%d %H:%M"`（14:48）。
+- ☐ 三载体对账：TODO.yml（`nt_molt.py --check` ⇒ 85 条）· 本节 26.6 六项在飞 · 本窗状态表 ⇒ 无「已完成滞留」。
+- ☐ 门记录带核实时间戳：26.5 各条均为本轮实跑（工具链钉版实测 14:2x–14:4x）。
+- ☐ 重章：本件写完即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp` ⇒ `verify` 得 rc=0。
