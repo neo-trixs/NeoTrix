@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 54
+  total_items: 55
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -799,3 +799,20 @@ items:
     裁决 B4-①：以 execute_tool 的臂表为**单一真源**，ACP 改为派生。
     验收：ACP tools/list 与生产臂表**逐项一致**（门或单测钉住）。
 
+- id: neocode-provider-ssrf-guard
+  title: neocode provider base_url 的 SSRF 最小闭环（出网白名单校验）—— 现在做最便宜，开放自定义地址后就变贵
+  status: pending
+  priority: medium
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 方向建议（docs/architecture/misc/governance/DIRECTION-RECOMMENDATIONS-2026-10-21.md 第 1 节）：
+    ⛘ **当前风险几乎为零** —— base_url 来自受控 provider 列表（非用户随手填）⇒ 攻击面**尚未打开**；
+    但「**哪天开放自定义 base_url，这条就自动变成远程可触发的内网探测/凭证窃取**」⇒ 提前关掉成本最低。
+    最小闭环（**不做通用 SSRF 框架**）：① base_url 必须 https（http 仅允许 127.0.0.1/localhost）；
+    ② 解析后的 IP 不得落在 10/8 · 172.16/12 · 192.168/16 · 169.254/16 · 127/8 —— 除非**显式白名单**放行
+    （自建内网模型要能配）③ 做成**一个纯函数 ＋ 一个门**（可测 ＋ 变异自证），⛔ 不散落成各处 if。
+    验收：纯函数单测（私网/回环/元数据地址被判拒 ＋ 白名单放行）＋ 门绿 ＋ 配置解析路径确实调它。
+    ⛔ **实施受阻**：网关/provider 目录（neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/**）**正被别的
+    窗口改（未提交 WIP）** ⇒ 按文件归属约定本窗不代改 ⇒ 下一窗在对方提交后接手。
+    复审触发条件：产品决定支持用户自定义 base_url ⇒ 必须连同本条一起上；若永远只支持受控列表 ⇒ 可降级为
+    「文档写清 ＋ 一条断言」。
