@@ -29,7 +29,7 @@
 
 | 节点 | 模块/文件 | 职责 | 剩余缺口 |
 |---|---|---|---|
-| N-rules | `crates/nt-neocode-rules/` | 纯规则（permission/hooks/breaker/picker/config/input/doom/source） | hooks v2 (`if`/HTTP/MCP/27 事件)、doom 端到端 mock、P0-3 预算帽+用量账本 `token`/`duration_ms`、P1-5 migrate 执行段、`effort` 草稿（待执行面） |
+| N-rules | `crates/nt-neocode-rules/` | 纯规则（permission/hooks/breaker/picker/config/input/doom/source） | hooks v2 (`if`/HTTP/MCP/27 事件) ⇒ 2026-10-21 订正：`if`/HTTP/MCP 已关（`2907c0055`），**27 事件按 D8.7 仍留表**；doom 端到端 mock ⇒ 已关（`0ed8d05e3`；`nt_tui_app.rs:1250-1261` 连击达限实录提示，只提示不阻断）；P0-3 预算帽+用量账本 `token`/`duration_ms` ⇒ 已关（`04ffce277`＋`93dac238e`；`nt_crystal_dialogue.rs:258-278` `NtRunUsage`）；P1-5 migrate 执行段 ⇒ 已关（`11a173f86`；`nt_neocode.rs:1542-1563` `existing` 真来源＝import-map）；`effort` 草稿（待执行面，**仍 open**）。（行号＝HEAD `6ee07fc18` 实测，工作树含他窗 WIP 会漂移 ⇒ 以符号名为准） |
 | N-bin | `neotrix-core/src/bin/nt_neocode.rs` | 门控装配、子命令、config 加载 | `--max-rounds` 后端 honor 与审计行落账、P1-3② `neocode img show <png>` 发射/回退闭环、config schema 漂移门、managed-only bin 生效（已加参数，确认调用） |
 | N-dialogue | `l1_action/nt_dialogue_tui.rs` | TUI 对话状态机、ask 浮层、检查点 | P0-2 Ask 浮层(D10 TTL 宿主)、B11 证据门进真输入环、Keymap→TUI 消费、L9 pending 键 |
 | N-tui_app | `l1_action/nt_tui_app.rs` | TUI 主循环、渲染、计量、doom | P1-3① TUI 预览窗 Kitty 发射、doom 促触发端到端、分栏/预览卡、meter 接线 |
@@ -94,6 +94,8 @@
 **量级**：Tier1（旗语义悬空，二选一并落文：透传后端支持值，或删旗；不留第三状态）。
 
 **状态**：✅ 2026-10-17（93dac238e；argv 透传断言 + `test_drive_max_rounds_when_never_resolved` 锁）。
+⇒ 2026-10-21 订正（**本行的「argv 透传」前提已于 10-19 证伪，勿照字面再改**）：`neotrix run` 无此旗（真机 RC=2，`unexpected argument`）
+⇒ 实际收口＝**回退注记** `e2814dcfb`（Bare 透传保留＝ntcode `NtInnerLoop` 真 honor；NeotrixRun 注记＋单测锁「勿再改回」）。
 
 #### A-3：P1-5 migrate 执行段（B5 系）：`existing` 传空 + 源侧内容枚举
 **缺陷**：`migrate --dry-run` 零写盘已验（T4-2），但执行段（非 dry-run）的 `existing` 传空 + 源侧内容枚举未接，重导入幂等（UUIDv5 审计）端到端未闭环。
@@ -151,6 +153,9 @@
 **状态**：✅ 2026-10-17（他窗实现：`cmd_reassemble` arm 证据门 + `InputReassembler` 六分支；`test_evidence_gate_arm_claim_release` 绿；bin 套件 59/0 核验）。
 
 ⚠️ **2026-10-17 深夜勘误（waveA 窗自查，原判不删）**：上条 ✅ 属**过报**——`cmd_reassemble` 是 `reassemble` **取证口**（CLI 逐字节喂入＋`--awaiting`），`InputReassembler` 六分支是**纯部契约**；两者皆非「真输入环」接线。真环判据按 `docs/architecture/design/DESIGN-NEOCODE-B11-INPUT-2026-10-16.md` §B1：**触发器＝首个 TUI 内查询发送点（Kitty query／键盘协议 query）；今日两处发送点（doctor OSC11 已定「不动」、鼠标跟踪走 crossterm 鼠标事件）皆非触发器 ⇒ 此前不造缝（R-P79 反向）**。B-2 实态：**open（设计性 defer，触发器未至；非可开码缺口）**。
+⇒ 2026-10-21 订正（**本行「open」状态已过期，勿再当 open 开工**）：触发器已至并已落地——`518b5b6ea`
+（B11 查询证据门真环接入 TUI 启动＋I4 预览卡 v1）⇒ B-2 实态＝**已关**（另 keymap 消费 `3ceae0614`、
+vim `0b6f469e7`＋`e402616f3`；证据门真输入环见 `nt_neocode_input.rs:370` `arm`＋`:468` `Claimed`）。
 
 #### B-3：P1-3② `neocode img show <png>` 发射/回退闭环
 **缺陷**：`nt_kitty_transmit_png` 生产 0 调用（Kitty 零发射，P1-3 已关传输正确性但无消费者，R-P79 反向）。
@@ -256,7 +261,7 @@
 | D-2 | T1-3 Esc / T1-4 分栏 / T1-5 鼠标手感 | 需物理终端＋物理鼠标事件 |
 | D-3 | Sixel 编码器（仅当 Foot/mlterm 真用户出现） | 选路已预留位，不冒充已验 |
 | D-4 | T6 光子级像素渲染（Kitty 物理终端） | 传输正确性已机证（APC 163 字节），光子级待真机 |
-| D-5 | 跨进程 TTL 文件宿主（未发明格式） | 如实 open，不发明文件格式 |
+| D-5 | 跨进程 TTL 文件宿主（未发明格式）⇒ 2026-10-21 订正：**已关**（`ab0b3ebdb`；`nt_dialogue_tui.rs:1321` `APPROVAL_FILE_SUFFIX`＋`:1325` `ApprovalFile`＋`:1393` `sweep_approved`＋`:1445` `with_approval_file`；跨进程用例在测试内） | 如实 open，不发明文件格式 ⇒ 2026-10-21 订正：**已关，无补验动作**（文件宿主已落地，见左） |
 
 ## 5. 统一验收门（DoD，全局）
 

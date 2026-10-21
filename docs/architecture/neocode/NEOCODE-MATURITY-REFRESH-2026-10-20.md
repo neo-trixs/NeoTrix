@@ -77,7 +77,7 @@
 > （那是各源**公开形状**的摘录，非本仓实测；本仓侧一律以代码面为准）。
 > 「差」列 = 今日仍未闭合的具体项（带本仓证据）。
 
-| 能力 | dscode 995★ | dsh-TUI 4.3k★ | OpenCode 213k★ | CC/Codex 系 | Pi 731★ | **neocode 现状（今日代码面）** | 差（今日） |
+| 能力 | dscode 995★ | dsh-TUI 4.6k★（10-15 快照） | OpenCode 213k★ | CC/Codex 系 | Pi 731★ | **neocode 现状（今日代码面）** | 差（今日） |
 |---|---|---|---|---|---|---|---|
 | 逐调用审批 | 模型评审员 per-call allow | — | ask once/always/reject | plan 模式＋TTL | auto approval | allowlist＋`--auto`＋三档 `PermissionMode`＋Ask 三态 | **模型评审员**（trade 窗已记，不判劣） |
 | 熔断 | 3 连拒取消 run | — | — | — | — | ✅ `nt_neocode_breaker.rs`（连击＋`BreakerTripped`） | **✅ 持平** |
@@ -149,14 +149,14 @@
 | | T6 | Kitty 真实像素渲染 | 环境 | 传输正确性已机证 |
 | | T3/T4/T5/T6 残留 | `esc_step` 统一路由 · 子会话流式并网 · `bundled_shadowed` · `filter_lines/retain_tail` | S–M | 各设计文档 defer 条 |
 | | D-4 | 光子级像素渲染 | 环境 | — |
-| **E 文档/一致性欠账**（不产生功能，但会误导下一窗） | 审计 §2 矩阵「差」列 | 仍列 P0-3/P1-1/P1-2/P1-3/P2-doom 为缺口 | S | **与同文 §0 落账表自相矛盾**（§0 标 ✅）⇒ 本篇 §2 已按代码面重写 |
-| | 审计 D1/D2/D4/D6 缺口列 | 「跨进程宿主」「崩溃终态」「F8 占位」三处陈述 | S | 三处均已落（见 §0 表）⇒ 原文需勘误 |
-| | 计划行陈旧 | B-2 证据门、A-2 `--max-rounds`、D-5 TTL 宿主、§1 N-rules 缺口列 | S | 计划行未随 10-18/10-19 更新 ⇒ 以审计＋落账为准 |
-| | neocli 总表系统性过期 | E2b/E8/E9/E10/N2（已由 T3/B-4/T6/E10/T5 关） | S | 总表未更新 ⇒ 勿按它排期 |
-| | 悬空指针 | neocli 总表 §1 的 H1–H4（§3 无对应行） | S | 指针断链 |
-| | 编号同名不同物 | EXEC-PLAN「W3-B*」≠ TASKLIST「W1–W8」 | S | 两表 ID 不可对齐（易误并账） |
-| | dsh-TUI 快照数不一致 | 4.3k★/1,692 commits vs 4.6k★/1,716 commits | S | 引用时须标快照日期 |
-| | 文档陈旧路径 | DSH 交付物 `l1_action/nt_neocli/*` 已于 10-18 全删（T10 `3f1c2fe32`） | S | 文档仍列 ⇒ 现役入口＝`nt-neocode` |
+| **E 文档/一致性欠账**（不产生功能，但会误导下一窗） | 审计 §2 矩阵「差」列 | 仍列 P0-3/P1-1/P1-2/P1-3/P2-doom 为缺口 | S | **与同文 §0 落账表自相矛盾**（§0 标 ✅）⇒ 本篇 §2 已按代码面重写 ⇒ **2026-10-21 订正：审计 §2 七格（熔断／用量账本／预算帽／输入证据门／图形传输／检查点恢复／完成定义）已就地改为「已关（commit 号）」并逐格留痕** |
+| | 审计 D1/D2/D4/D6 缺口列 | 「跨进程宿主」「崩溃终态」「F8 占位」三处陈述 | S | 三处均已落（见 §0 表）⇒ 原文需勘误 ⇒ **2026-10-21 订正：审计 §1 四格（D1／D2／D4／D6）缺口列已就地改为「已关（commit 号）」并逐格留痕**（D1/D6＝`ab0b3ebdb`；D2＝`bdce2feed`＋`2f973795d`；D4＝`b72b45d96`＋`139b334c6`） |
+| | 计划行陈旧 | B-2 证据门、A-2 `--max-rounds`、D-5 TTL 宿主、§1 N-rules 缺口列 | S | 计划行未随 10-18/10-19 更新 ⇒ 以审计＋落账为准 ⇒ **2026-10-21 订正：计划四行已就地订正并留痕**（§1 N-rules 缺口列＝hooks v2 `2907c0055`／doom `0ed8d05e3`／P0-3 `04ffce277`＋`93dac238e`／P1-5 `11a173f86` 已关，`effort` 仍 open；A-2＝`e2814dcfb` 回退注记；B-2＝`518b5b6ea` 已关；D-5＝`ab0b3ebdb` 已关） |
+| | neocli 总表系统性过期 | E2b/E8/E9/E10/N2（已由 T3/B-4/T6/E10/T5 关） | S | 总表未更新 ⇒ 勿按它排期 ⇒ **2026-10-21 订正：该总表（`docs/architecture/neocli/NEOCLI-MASTER-TASKLIST-2026-10-13.md`）已有 2026-10-20 勘误块，五行状态已更新**（E2b＝`26528d0aa`／E8＝`cd5c30e75`＋`3ceae0614`／E9＝`8883d75d3`／E10＝`4e1101f21`＋`8e69e904e`（effort 仍 open）／N2＝`aa0727e15`）⇒ **勿按本篇 E 组旧状态排期** |
+| | 悬空指针 | neocli 总表 §1 的 H1–H4（§3 无对应行） | S | 指针断链 ⇒ **2026-10-21 订正：断链四处已定位在该总表 §1（行 50／59／68／76），来源映射＝N1→H1／N2→H2／N3→H3／N4→H4（§3 实测无 H 行）**；该总表勘误块已注「悬空指针 ⇒ 需补行或撤引用」⇒ **引用 H1–H4 时按 N 编号回指，勿当独立任务行** |
+| | 编号同名不同物 | EXEC-PLAN「W3-B*」≠ TASKLIST「W1–W8」 | S | 两表 ID 不可对齐（易误并账） ⇒ **2026-10-21 订正：EXEC-PLAN 的 `W3-B1..B14`＝「波次×子链」编号（`EXEC-PLAN-NEOCODE-FUSION-2026-10-15.md` §2 行 147-161／§3 行 239-257），TASKLIST 的 `W1–W8`＝8 个独立任务（`TASKLIST-NEOCODE-TUI-IMAGE-FUSION-2026-10-15.md` 行 117-124，例：TASKLIST W3＝`TabRegistry::register` 接线，与 EXEC-PLAN W3 完全不同）⇒ 两表 ID 命名空间不同，勿跨表对齐**（两表不在本轮允许编辑范围，表旁注未加） |
+| | dsh-TUI 快照数不一致 | 4.3k★/1,692 commits vs 4.6k★/1,716 commits | S | 引用时须标快照日期 ⇒ **2026-10-21 订正：统一取 10-15 快照（4.6k★／1,716 commits，`TASKLIST-NEOCODE-TUI-IMAGE-FUSION-2026-10-15.md:14`）**；审计 §2 与本篇 §2 表头已改为「4.6k★（10-15 快照）」，审计 §4 方法行已同步；10-12 快照（4.3k★／1,692 commits，`ABSORPTION-DSH-TUI-2026-10-12.md:17-18`）在本篇 §3.3 保留并标日期 |
+| | 文档陈旧路径 | DSH 交付物 `l1_action/nt_neocli/*` 已于 10-18 全删（T10 `3f1c2fe32`） | S | 文档仍列 ⇒ 现役入口＝`nt-neocode` ⇒ **2026-10-21 订正：本句入口名有误——现役入口＝bin `neocode`（源 `neotrix-core/src/bin/nt_neocode.rs`，`neotrix-core/Cargo.toml` 的 `[[bin]] name = "neocode"`）＋纯规则 crate `nt-neocode-rules`（`crates/nt-neocode-rules/`）；仓内既无 `nt-neocode` crate 也无同名 bin**（`Cargo.toml` workspace 成员仅 `crates/nt-neocode-rules`）；旧路径代码面复核三处均已不存在：`neotrix-core/src/l1_action/nt_neocli`、`crates/nt-neocli-rules`、`neotrix-core/src/bin/nt_neocli.rs`（删于 T10 `3f1c2fe32`／`e909ed2b2`） |
 | **F 上游余量** | dsh-TUI interaction | 上游 913 行「剩余 ~240 行」未续取 | M | 融合任务清单 §6 |
 | | Z-props ×3 | 指令上限 / SSRF / scheduling | — | PROPOSED，未拍板 |
 | | P2-1 | serve 注册点不一致（`rg` 空） | M | ✅ **已关**（`1264a0dd9`，2026-10-20 12:20）—— `nt_crystal_serve.rs::real_main` 已调 `register_all_crystal_plugins()`；`nt_registry_audit.py` PASS（impls=71 registered=71 declared=71 files=71）⇒ **原判「OPEN」已过期** |
@@ -212,7 +212,10 @@
   导入**执行段**（当时只交付规划层＋只读枚举，后由 `11a173f86` 关）· `neocli run` 未驱动 `run_tui_session` ·
   只声称 SGR 鼠标（X10→Unrecognized）· `classify_csi` 只解析首条 CSI · `--armed` 语义简化。
 - **边界**：MIT 可取码但零逐字；同名陷阱（避 `nt_cli`）；**该族路径已于 10-18 全删**（T10 `3f1c2fe32`），
-  现役入口＝`nt-neocode`；上游 1,692 commits 快照与 10-15 快照不同。
+  现役入口＝bin `neocode`（源 `neotrix-core/src/bin/nt_neocode.rs`）＋crate `nt-neocode-rules`
+  ⇒ 2026-10-21 订正：原文写的 `nt-neocode` 既非 bin 名也非 crate 名，已改；
+  上游 1,692 commits（10-12 快照，`ABSORPTION-DSH-TUI-2026-10-12.md:18`）与 1,716 commits（10-15 快照）不同
+  ⇒ **全篇统一引用 10-15 快照（4.6k★／1,716 commits）并带日期**。
 
 ---
 

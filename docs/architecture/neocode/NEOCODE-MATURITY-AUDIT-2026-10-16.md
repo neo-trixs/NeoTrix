@@ -50,36 +50,42 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 
 | # | 维度 | 分 | 证据（现状） | 最大缺口 |
 |---|---|---|---|---|
-| D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋交互问＋hooks PreToolUse 门＋doom 观测提示＋permission 展示矩阵 | 模型评审员（trade 已记）；session-TTL 跨进程宿主 |
-| D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；TUI `/checkpoint`／`/resume` 已接；neobot 侧 L5 已关 | `--max-rounds` 后端定（注记锁）；崩溃终态记录无 |
+| D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋交互问＋hooks PreToolUse 门＋doom 观测提示＋permission 展示矩阵 | 模型评审员（trade 已记，**仍 open**，不判劣）；session-TTL 跨进程宿主 ⇒ 2026-10-21 订正：已关（`ab0b3ebdb`；`nt_dialogue_tui.rs:1321` `APPROVAL_FILE_SUFFIX`＋`:1325` `ApprovalFile`＋`:1393` `sweep_approved`＋`:1445` `with_approval_file`） |
+| D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；TUI `/checkpoint`／`/resume` 已接；neobot 侧 L5 已关 | `--max-rounds` 后端定（注记锁）；崩溃终态记录无 ⇒ 2026-10-21 订正：已关（`bdce2feed`＋`2f973795d`；`nt_crystal_dialogue.rs:249` `NtLoopStatus::Crashed`＋`:619` 终态＋transcript 留痕） |
 | D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显→**消费闭环（2026-10-18，`3ceae0614`：typed 表贯穿 rules→bin→TUI＋CLI 写路径）**；**证据门真环已落（2026-10-18，`518b5b6ea`）** | ~~证据门未进真输入环（W3-B11 首任务）~~ → **2026-10-18 真环落地（`518b5b6ea`）**；~~Keymap→TUI 零消费~~ → **2026-10-18 接入已落（`3ceae0614`）**；L10 需 E10 provider |
-| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）**；**I6 画廊＋caret-peek（2026-10-18，`457add3ca`：图源三路／`/gallery`／←→ 不回绕切图／peek 浮层升级不改稿·拒按／stale 删除守卫）**；**F7 mermaid 文本 tier 真渲染（2026-10-19，`db9cc5b80`＋`5a65365bc`：`parse_mermaid` 子集→`render_mermaid_ascii`＋TUI 围栏块替换／回退／滚动锚；失败原文回退不谎画）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；~~I6 画廊（既定 defer）~~ → **2026-10-18 落地（`457add3ca`）**；Sixel 无编码器（D-3 defer）；~~F7/F8 诚实占位~~ → **2026-10-19 F7 文本 tier 落地（零依赖，非外部引擎）**；F8 占位（LaTeX→Unicode，评估后 defer 新批） |
+| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）**；**I6 画廊＋caret-peek（2026-10-18，`457add3ca`：图源三路／`/gallery`／←→ 不回绕切图／peek 浮层升级不改稿·拒按／stale 删除守卫）**；**F7 mermaid 文本 tier 真渲染（2026-10-19，`db9cc5b80`＋`5a65365bc`：`parse_mermaid` 子集→`render_mermaid_ascii`＋TUI 围栏块替换／回退／滚动锚；失败原文回退不谎画）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；~~I6 画廊（既定 defer）~~ → **2026-10-18 落地（`457add3ca`）**；Sixel 无编码器（D-3 defer）；~~F7/F8 诚实占位~~ → **2026-10-19 F7 文本 tier 落地（零依赖，非外部引擎）**；F8 占位（LaTeX→Unicode，评估后 defer 新批） ⇒ 2026-10-21 订正：已关（`b72b45d96`＋`139b334c6`；`nt_tui_app.rs:3395` `render_latex_ascii`＋`:3436` `render_latex_inline`；`mermaid_placeholder`/`latex_placeholder` 占位已退役） |
 | D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
-| D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中；**hooks v2 运行中（2026-10-19，`2907c0055`：HTTP/MCP 投递＋六事件接线＋装载期注记）** | ~~HTTP/MCP 投递、27 无触发点事件（v2）~~ → **2026-10-19 关（`2907c0055`；27 事件按 D8.7 留表＋装载注记）**；跨进程 TTL 文件宿主 |
+| D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中；**hooks v2 运行中（2026-10-19，`2907c0055`：HTTP/MCP 投递＋六事件接线＋装载期注记）** | ~~HTTP/MCP 投递、27 无触发点事件（v2）~~ → **2026-10-19 关（`2907c0055`；27 事件按 D8.7 留表＋装载注记）**；跨进程 TTL 文件宿主 ⇒ 2026-10-21 订正：已关（`ab0b3ebdb`，同 D1 格） |
 | D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
 
 ## 2. 对标矩阵（吸收项目 × 能力）
 
-| 能力 | dscode 995★ | dsh-TUI 4.3k★ | OpenCode 213k★ | CC/Codex 系 | Pi 731★ | neocode 现状 | 差 |
+| 能力 | dscode 995★ | dsh-TUI 4.6k★（10-15 快照） | OpenCode 213k★ | CC/Codex 系 | Pi 731★ | neocode 现状 | 差 |
 |---|---|---|---|---|---|---|---|
 | 逐调用审批 | 模型评审员 per-call allow | — | ask once/always/reject | plan 模式＋TTL | auto approval | allowlist＋`--auto`＋D9 note | 无模型审（trade 已记，不判劣） |
-| 熔断 | 3 连拒取消 run | — | — | — | — | 只记总量，无连击 | **P0-3** |
-| 用量账本 | `/review-usage` 决策/token/耗时 | — | 成本表方法论 | — | — | 审计行无用量字段；但 meter 有 TPS/chunk 可喂 | **P0-3（可喂，不造零读点）** |
-| 预算帽 | 20＋100／轮转人工 | token 机＋预算 I2/I5 | MCP 1MiB 拒派发 | — | — | 规则有预算表，drive 轮出口未接 | **P0-3（打包）** |
+| 熔断 | 3 连拒取消 run | — | — | — | — | 只记总量，无连击 | **P0-3** ⇒ 2026-10-21 订正：已关（`04ffce277`；`nt_neocode_breaker.rs:24` `TRIP_LIMIT`＋`:27` `DEMANDS_PER_ROUND_CAP`＋`nt_crystal_dialogue.rs:246` `NtLoopStatus::BreakerTripped`） |
+| 用量账本 | `/review-usage` 决策/token/耗时 | — | 成本表方法论 | — | — | 审计行无用量字段；但 meter 有 TPS/chunk 可喂 | **P0-3（可喂，不造零读点）** ⇒ 2026-10-21 订正：已关（`04ffce277`＋`93dac238e`；`nt_crystal_dialogue.rs:258-278` `NtRunUsage` 含 `tokens_in`/`tokens_out`/`duration_ms`） |
+| 预算帽 | 20＋100／轮转人工 | token 机＋预算 I2/I5 | MCP 1MiB 拒派发 | — | — | 规则有预算表，drive 轮出口未接 | **P0-3（打包）** ⇒ 2026-10-21 订正：已关（`04ffce277`；`nt_neocode_breaker.rs:27` `DEMANDS_PER_ROUND_CAP=20`＋`nt_crystal_dialogue.rs:838-840` drive 轮出口接 `BreakerTripped`） |
 | 会话锁 | 读不取写锁＋0600 sidecar | — | — | 计时器重置 issue | 任消息分支 | `held_by_other`＋`enterable` 已认领 | ✅ 持平 |
 | 凭据拦截 | 像凭据转人工 | — | 后果动词表 | — | — | `redact_assigned_secrets`＋Deny 已认领 | ✅ 持平 |
-| 输入证据门 | — | 6 分支认领律 | — | — | — | 纯部绿，未进 TUI 真环 | **P1-2 首任务** |
+| 输入证据门 | — | 6 分支认领律 | — | — | — | 纯部绿，未进 TUI 真环 | **P1-2 首任务** ⇒ 2026-10-21 订正：已关（`518b5b6ea` 证据门真输入环＋`3ceae0614` keymap 消费＋`0b6f469e7`/`e402616f3` vim；`nt_neocode_input.rs:370` `arm`＋`:468` `Claimed`） |
 | 确定性导入 | — | UUIDv5＋`\u{1f}` | — | — | — | migrate 规划＋幂等绿；执行段待真 existing | P1（B5 系） |
 | 计量头 | — | ctx 条＋TPS 1/8 块 | — | — | — | ctx/TPS＋合并绘制＋火花线 | ✅ 持平偏强 |
 | headless | `npm run doctor` | — | `-p`/print＋CI 语义 | — | print 模式 | `exec --json` stdout 0 字节已验 | ✅ 持平 |
 | ask 非交互 | 失败转人工 | — | ask→deny 消费者形态 | — | — | exec 非交互按拒（CX-X2） | ✅ 持平 |
-| 图形传输 | — | 预算＋回退律 | — | — | — | 选路＋回退＋Kitty 传输机证；零发射 | **P1-3** |
+| 图形传输 | — | 预算＋回退律 | — | — | — | 选路＋回退＋Kitty 传输机证；零发射 | **P1-3** ⇒ 2026-10-21 订正：已关（`d436c74f3`；`nt_neocode_kitty.rs:58` `nt_kitty_transmit_png`＋`img` 子命令真发射 163B APC） |
 | 终端分级 | — | — | — | — | — | ratatui-image 14 端矩阵＋T0 分级＋保守 query 律 | ✅ 对标领先 |
 | 流式呈现 | — | — | 流式＋中断 | turning 中断 | — | Chunk＋合并绘制＋steer/打断＋held | ✅ 持平 |
-| 检查点恢复 | — | — | — | checkpoint Lunar 模式 | worktree 侧栏 | neobot L5 已关；TUI 未落盘 | **P1-1** |
-| 完成定义 | auditor 背书才 done | — | 意图 review | — | — | doom 只观测；done 无背书门 | P2（doom 促触发） |
+| 检查点恢复 | — | — | — | checkpoint Lunar 模式 | worktree 侧栏 | neobot L5 已关；TUI 未落盘 | **P1-1** ⇒ 2026-10-21 订正：已关（`bf87103e7`；`nt_tui_app.rs:549-550` `/checkpoint`＋`/resume` 接线＋`:2141`/`:2154` 存取＋`:5182` `test_checkpoint_resume_roundtrip`） |
+| 完成定义 | auditor 背书才 done | — | 意图 review | — | — | doom 只观测；done 无背书门 | P2（doom 促触发） ⇒ 2026-10-21 订正：已关（`0ed8d05e3`；`nt_tui_app.rs:1250-1261` 连击达限实录提示）⇒ 余「done 无背书门」**仍 open** |
 | 服务形态 | 常驻 | 插件主机 | daemon＋API | — | loopback 默认 | 文件即真源；无 daemon（未决策） | 记账（架构决策先行） |
 | 跨端动作层 | — | 禁止复制宿主服务 | 共享动作层 Tier4 | — | — | TUI 命令 vs agent 工具两套（已记 Tier4） | 不做（已裁） |
+
+> ⇒ 2026-10-21 订正：上表「neocode 现状」列＝**2026-10-16 快照**（本文档头已声明），
+> 本轮只更新「差」列并逐格标 commit ⇒ **两列勿混读**（例：「熔断」行现状列的「只记总量，无连击」
+> 是 10-16 说法，今日已是连击计数＋熔断终态；「图形传输」行的「零发射」同理）。
+> 「差」列现为 10-21 代码面判定，权威复核对账表见 `NEOCODE-MATURITY-REFRESH-2026-10-20.md` §2。
+> （本篇新引行号＝**HEAD `6ee07fc18` 实测**；工作树含他窗未提交 WIP（`nt_tui_app.rs` 等）会漂移 ⇒ 复核以符号名为准。）
 
 ## 3. 缺陷总表（按优先级，验收标准＋量级）
 
@@ -153,4 +159,6 @@ Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃�
 
 - 否定断言（T2-2 无剪贴板路径、零发射、零调用方）均用无截断枚举，R-GRAN 合规。
 - 数字皆快照＋日期；干净检出可复跑（`cargo test -p nt-neocode-rules --lib` 今测 413）。
-- 引用外部量化（dscode 995★／dsh 4.3k★／OpenCode 213k★／Pi 731★／kitty spec／terminfo 二分）只用其机制与分类，不用其性能数字（PROSE-ONLY 纪律）。
+- 引用外部量化（dscode 995★／dsh 4.6k★（10-15 快照）／OpenCode 213k★／Pi 731★／kitty spec／terminfo 二分）只用其机制与分类，不用其性能数字（PROSE-ONLY 纪律）。
+  ⇒ 2026-10-21 订正：dsh-TUI 量化**统一取 10-15 快照（4.6k★／1,716 commits，`TASKLIST-NEOCODE-TUI-IMAGE-FUSION-2026-10-15.md:14`）**；
+  10-12 快照（4.3k★／1,692 commits，`ABSORPTION-DSH-TUI-2026-10-12.md:17-18`）为更早值，引用时须带日期。
