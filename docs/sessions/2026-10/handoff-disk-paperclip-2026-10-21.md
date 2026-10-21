@@ -133,3 +133,18 @@
 - `git log -S 'claim_approval_once' -- crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs` ⇒ `13e4d0bfd` ✓
 - 提交时索引里已有他窗暂存的 `pet.rs` / `nt_pet_presence.rs` / 两份 pet 文档 ——
   `--only` 未把它们带走（`git show --name-only` 已核）。
+- **机械版归属门**（AGENTS.md 2026-10-21 新规，本窗首批使用）：
+  - `check-commit-attribution.sh --commit 13e4d0bfd --declared <18 路径清单>` ⇒
+    `rc=0 declared=18 commit_files=18 undeclared=0`；
+  - `check-commit-attribution.sh --commit 006aaa804 --declared <1 路径>` ⇒
+    `rc=0 declared=1 commit_files=1 undeclared=0`；
+  - `check-commit-attribution.sh --commit a7fbf0297 --declared <1 路径>` ⇒ `.attest` 侧车。
+  - ⚠️ 该门**无声明输入时返 rc=2（判据没生效），不许当绿** —— 本窗第一次跑就是 rc=2，补声明清单后才得 rc=0。
+  - ⚠️ 已知边界：**同文件内**他窗的 hunk 混进已声明文件时，文件级判据看不见 ⇒
+    `nt_agent.rs` 因此**整文件不进本窗提交**（见 §4）。
+- **隔离 worktree 已定向回收**：`prune-one <nt_disk_verify> --now` ⇒ `removed`，rc=0。
+  回收前先 `git checkout -- . && git clean -fdq`（13 项脏文件全为冗余副本：
+  代码已在 `13e4d0bfd`，`nt_agent.rs` 的 hunk 在主树工作副本里）。
+  ⛔ 未用全量 `prune --force`（会带走他窗 10 个活动 worktree）。
+- **交接宣誓**：`nt_handoff_attest.py stamp <本文件>` ⇒ `0dc25ae1fbd8`（侧车 `.attest` 已提交 `a7fbf0297`）。
+  ⚠️ 该脚本 **`stamp` 必须带文件名参数**；不带参数只打印用法、**不落章**（本窗踩过一次）。
