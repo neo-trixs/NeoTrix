@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 76
+  total_items: 75
   conflicts: 0
   context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -80,7 +80,7 @@ meta:
     本窗登记】按 ADJUDICATION-2026-10-20 建议 4：把路线文档 ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07 §2 的 4 条「修裁判」P0
     显式登记入账（judge-deadcode-fitness-structural-vacuous · judge-archlayer-always-pass · judge-content-omitted-zero-consumer
     · judge-three-layer-vocabulary-conflict）， 14 → 26 → 30 条；每条带代码面复核证据（rg 命中数/文件数）与「勿删理由」。 ⚠️ 本次提交同时包含**他窗未提交的
-    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-console-queue-page 产品控制台没有统一队列页 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；total_items 同步 69→74（头数字不许撒谎）。'
+    TODO.yml WIP**（+12 条 headroom/trade/github 票， total_items 14→26，mmin>20 未再改动）——按 AGENTS「要提交的文件若含非本会话改动，要么移出工作树要么说明」取「说明」路径，其内容**一字未改**。2026-10-21 贸易域插件化窗：新增 5 条（trade-product-market-manifest-sync 产品两条能力只在上架清单的运行期 JSON 里 · trade-product-core-port-caller 仓内薄端口尚无生产调用方 · trade-product-write-endpoints 产品写端点刻意未接 · trade-domain-missing-executors 贸易能力 6 条里只 2 条可执行）⇒ 69→74；同日退场 1 条（trade-product-console-queue-page：控制台队列页已落地，证据在 nt-trade 提交 c756bce）⇒ 74→75；total_items 同步（头数字不许撒谎）。'
 items:
 - id: neobot-changes-panel-ui
   title: neobot 桌面端「本轮文件」页 —— 列出本轮文件改动并渲染 diff（content_omitted 的第一个真实读点）
@@ -1035,17 +1035,6 @@ items:
     执行函数是同步的，与网关异步手写客户端分属两运行时，不复用），不是同一处的平行实现，但确实
     重复 ⇒ 需要一个调用方把仓内这条也用起来。验收：仓内端口在生产路径上被调用（调用计数 > 0），
     或明确裁决「仓内这条只作 SPI，agent 走 neobot」。成本：中。SIM-71 的 G-4。'
-- id: trade-product-console-queue-page
-  title: 贸易产品的控制台没有统一待办队列页 —— 操作员在界面里看不到那个「一处看完」的清单
-  status: pending
-  priority: medium
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: '2026-10-21 实测：产品仓 `nt-trade` 已有 `GET /v1/queue`（统一待办队列，跨信用证/出运/
-    合同/询盘，E2E `the_queue_gathers_what_is_waiting` 绿），但 `crates/trade-api/assets/console.*`
-    没有队列页 ⇒ 控制台仍是四张实体表。ABSORPTION-OPENDESK-UNIFIED-QUEUE-2026-10-21 的 G-1。
-    验收：控制台有队列页，渲染 `kind/reference/next_action/urgency/due_at` 五列，缺配置时显式提示
-    （不静默显示空表）。成本：中。产品侧 ADR-0007。'
 - id: trade-product-write-endpoints
   title: 产品的写端点（建合同/推进信用证/收款）刻意未接到 agent 侧 ⇒ 旁路写入会绕过幂等键与审批
   status: pending
