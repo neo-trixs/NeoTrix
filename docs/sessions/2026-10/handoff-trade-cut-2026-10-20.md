@@ -490,6 +490,9 @@
   - **产品仓提交** `c756bce` ✓（69 commits，工作树干净）；全量测试 **527**（**不变** —— 新断言并入既有用例 ✓）、
     clippy 净 ✓。
   - **TODO 退场**（蜕皮制 ✓）：`trade-product-console-queue-page` 完成即退场 ⇒ 75 条在账、门绿 ✓。
+  - **门又红了一次（同一会话第二次）**：`scripts.gate_count` 快照又漂移（他窗加了门 ⇒ 实测 67）
+    ⇒ 按实测刷新 + 提交 `83ebd9c5e` ✓ ⇒ 清单门回绿 ✓。⇒ 这条快照是**每加一道门的常驻成本**，
+    而门抓到它正是它的职责 ⇒ 规矩是「改清单就按实测刷新」，**不是放宽判据** ✓。
 - [x] ⛔ 2026-10-20 用户新规「源码不推 GitHub」已落地：`nt-trade` 无远端，本地 `push.default=nothing`，README/ROADMAP 已写明分发策略。
 - [x] **上线测试实跑（2026-10-20 晚，ROADMAP G1-D1/D3/D9 退场）**：
   - 装上容器运行时（Colima + Docker 29.5.2 + Compose 5.6.0，linux/arm64，4 vCPU / 6 GB）；
