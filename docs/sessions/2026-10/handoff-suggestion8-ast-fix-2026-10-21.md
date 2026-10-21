@@ -299,6 +299,12 @@ nt_locate / absorption-evidence / nt_locate AST 守卫）· `multi-agent` crate 
 - `4ed1eb429`：`rg_reliable.py` 增补 `find_hits`（返回**命中行**而不只是计数，供逐条开码）
   ＋ 词边界贯通 ＋ 修掉包装器注释里的自匹配示例。
 
+**全量 lib 的第 4 次尝试**（分片模式 `nt_test_lib.sh --shards 12`，经 `launchctl submit`
+脱离会话启动）：编译到 `neotrix-neobot` 时**作业随用户会话消亡**（服务器重启 ⇒ launchd
+作业同样被回收，macOS 无 `setsid`）⇒ 仍**无全量绿证据**。⇒ 该项的唯一可靠出口是
+**CI 的 test job**（已跑 `cargo test --lib -p neotrix`）或下一窗择内存空档用
+`--shards` 跑（编译产物已留 1.7G）。TODO `full-lib-green-evidence` 已记此路径。
+
 门禁终态（本次收尾实测）：锁审计 0 可疑 · molt **114 条** 0 违规 · 跨层 PASS 0 ·
 技能契约 0 违规 / 71 合规 · 零消费者棘轮 1287 rc=0 · 五个探针 selftest 全 rc=0 ·
 CI YAML 合法（149 steps）· 我方 24 个提交全在 HEAD 链 · **未 push**（远端仍只有
