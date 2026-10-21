@@ -35,15 +35,17 @@ DECL=""
 MSG=""
 DRY=0
 SELFTEST=0
+REPAIR=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --declared) DECL="${2:-}"; shift 2 ;;
     --message) MSG="${2:-}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
+    --repair-index) REPAIR=1; shift ;;
     --selftest) SELFTEST=1; shift ;;
-    -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "用法：--declared <清单> --message <信息> [--dry-run] [--selftest]" >&2; exit 1 ;;
+    -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) echo "用法：--declared <清单> --message <信息> [--dry-run] [--repair-index] [--selftest]" >&2; exit 1 ;;
   esac
 done
 
@@ -86,12 +88,35 @@ if [ "$SELFTEST" = "1" ]; then
     echo "selftest FAIL: 他窗的暂存被本脚本动掉了"
     exit 1
   fi
-  echo "selftest ok: nt_commit_safe（提交只含声明文件 / 他窗暂存原样保留）"
+  # ── 第二态：--repair-index（治「别窗把我的文件暂存成删除」）──────────
+  # 模拟：别窗 `git rm --cached` 把我的文件从 index 移除（文件留在工作树）
+  git rm --cached -q mine.txt
+  if ! git diff --cached --name-status -- mine.txt | grep -q '^D'; then
+    echo "selftest FAIL: 夹具没造出「暂存删除」形态"
+    exit 1
+  fi
+  OUT2="$(NT_COMMIT_SAFE_ROOT="$TMP" bash "$REPO_ROOT/plugins/scripts/ops/nt_commit_safe.sh" \
+          --declared "$TMP/decl.txt" --repair-index 2>&1)"
+  RC2=$?
+  if [ "$RC2" -ne 0 ]; then
+    echo "selftest FAIL: --repair-index 返回 $RC2"
+    printf '%s\n' "$OUT2" | tail -5
+    exit 1
+  fi
+  if git diff --cached --name-status -- mine.txt | grep -q '^D'; then
+    echo "selftest FAIL: --repair-index 没能把「暂存删除」复位回 HEAD"
+    exit 1
+  fi
+  if ! git diff --cached --name-only | grep -q foreign.txt; then
+    echo "selftest FAIL: --repair-index 动掉了别窗的暂存"
+    exit 1
+  fi
+  echo "selftest ok: nt_commit_safe（提交只含声明文件 / 他窗暂存原样保留 / --repair-index 复位暂存删除）"
   exit 0
 fi
 
-if [ -z "$DECL" ] || [ -z "$MSG" ]; then
-  echo "用法：--declared <清单> --message <信息> [--dry-run]" >&2
+if [ -z "$DECL" ]; then
+  echo "用法：--declared <清单> --message <信息> [--dry-run] [--repair-index] [--selftest]" >&2
   exit 1
 fi
 if [ ! -f "$DECL" ]; then
@@ -104,6 +129,27 @@ PATHS="$(grep -v '^[[:space:]]*$' "$DECL" | grep -v '^[[:space:]]*#' | tr '\n' '
 if [ -z "$PATHS" ]; then
   echo "错误：声明清单为空：$DECL" >&2
   exit 1
+fi
+
+# ── 模式：只修复 index（收工自检用）────────────────────────────────────
+# 治「别窗的 rm --cached / 目录级 git add 把**我的**文件在 index 里弄成删除或旧版」
+# ⇒ 别窗一提交就会把我的成果从 HEAD 带走（实测：我的新 crate 被暂存成删除）。
+if [ "$REPAIR" = "1" ]; then
+  BEFORE="$(git diff --cached --name-status -- $PATHS 2>/dev/null | sort)"
+  git restore --staged --source=HEAD -- $PATHS 2>/dev/null || true
+  AFTER="$(git diff --cached --name-status -- $PATHS 2>/dev/null | sort)"
+  if [ -n "$BEFORE" ]; then
+    echo "index 里你的文件曾被改动为："
+    printf '%s\n' "$BEFORE" | sed 's/^/  /'
+    echo "已复位到 HEAD（别窗那一次提交就不会再把它们带走）。"
+  else
+    echo "index 里你的文件本来就是 HEAD 版本，无需修复。"
+  fi
+  if [ "$AFTER" != "$BEFORE" ]; then
+    echo "剩余差异（若非空，说明还有别窗条目在同路径上）："
+    printf '%s\n' "$AFTER" | sed 's/^/  /'
+  fi
+  exit 0
 fi
 
 IDX="$(mktemp "${TMPDIR:-/tmp}/nt_commit_safe_idx.XXXXXX")"
