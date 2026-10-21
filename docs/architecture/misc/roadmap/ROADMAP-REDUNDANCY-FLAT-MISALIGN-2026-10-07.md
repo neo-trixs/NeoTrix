@@ -69,6 +69,27 @@
 >
 > ⇒ **可退场的**：T0-1、T0-2（已修且经变异探针证明能判红）。
 > ⇒ **仍开**：T0-3（前提已变，需重新定形）、T0-4（需架构裁决）。
+
+> ### ⚖️ 2026-10-21 裁决 —— 域轴（X 轴）与层轴（Y 轴）收敛（用户指令「技术产品裁决按设定给出核心建议」）
+>
+> 2026-10-21 实测（**非推断**）：本仓曾有 **8 个** `pub enum Domain`（取值集各不相同）、
+> **4 个** `pub enum Layer`（其中 3 个是层轴、1 个同名不同义）、**2 个** `pub struct CapabilityMeta`。
+> ⇒ 「同名 ≠ 同一符号」已是**结构性**问题，不是命名洁癖。
+>
+> | 条目 | 2026-10-21 裁决 | 证据（实测，非推断） |
+> |---|---|---|
+> | **X 轴（域）canonical 定义处** | ✅ **定在 `crates/nt-core-capability-tree/src/node.rs` 的 `Domain`** | 依赖方向实测为 `neotrix-core → nt-core-capability-tree`（`neotrix-core/Cargo.toml:121` `nt_core_capability_tree = { workspace = true }`），而 capability-tree 的依赖表**没有** neotrix-core ⇒ 正典若放 L0，能力树**引用不到**（正是「真源必须住在人人可依赖处」那条教训的跨 crate 版本）⇒ 且能力树 crate **拥有真实数据**（registry 326 节点）⇒ 数据主人即正典主人 ⇒ L0 侧改 `pub use` **转发**（既有调用点零改动） |
+> | **X 轴取值集** | ✅ **并集 16**，全部**去 `Nt` 前缀** | 两份正典 7 对 1:1 重合（Core/Mind/Memory/World/Act/Io/Shield）；能力树独有 5（Meta/Nexus/Governance/Repair/**Neobot**）；L0 独有 4（**Nt**Physical/**Nt**Feel/**Nt**FileAbility/**Trade**，实测仍在用 8 处）⇒ 并集 16。命名依据：与同批 `NodeLayer` 去前缀（`primitive`/`world`/…）一致、与层轴 `l0_substrate` 风格一致 ⇒ 保留 `Nt` 会成为唯一例外。⚠️ **零数据风险**：L0 那份 `Domain` **没有 serde 派生**（`#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]`）⇒ 只在代码里用（实测 41 处），不落盘 |
+> | **X 轴旧值兼容** | ✅ `serde(rename=新, alias=旧)`（`NodeLayer` 先例） | canonical 侧 `#[serde(rename_all = "snake_case")]` ⇒ 线格式是 `core`/`mind`/… ⇒ 存量数据**已经是**新拼写 ⇒ 只需给**将来**可能出现的旧拼写留 alias |
+> | **Y 轴（层）canonical** | ✅ **复用本会话已落地的 `ArchLayer`**（L0 `nt_core_layer.rs`），但**能力层轴 = L1–L6 子集视图**，**不直接用** `ArchLayer` | 3 个 `Layer` 定义实测：`nt_core_capability_types.rs` 与 `nt_file_ability/capability.rs` 各 6 变体（**缺 `L0Substrate`**）、`nt_core/capability/types.rs` 6 变体但末位叫 **`L6MetaCognition`**（= L6 的**第三种拼写**）⇒ `ArchLayer` 是**目录轴**（L0–L6 + `Outside`），能力层轴语义**更窄**（能力不在 L0 基座、也不是 `Outside`）⇒ 裁决：能力层轴**定义在 L0 一处**（L1–L6），另两处 `pub use` 转发；`L6MetaCognition` 归一为 `L6Meta`（旧拼写留 alias） |
+> | `crates/neotrix-audit/src/nt_rules.rs` 的 `Layer` | ✅ **改名 `RuleScope`** | 实测变体 `Custom/Project/Global/System` = **规则作用域**，与层轴**毫无关系** ⇒ 属同名不同义 |
+> | `CapabilityMeta`（2 处） | ✅ **L0 为准**，`nt_file_ability/capability.rs` 那份删除 | 两处字段逐字相同（`id/name/layer/domain/version/description/tags`）⇒ 纯重复；且该文件 2026-10-21 已改用 L0 的 `Domain` ⇒ 删掉本地 `Domain` 后本地 `CapabilityMeta` 已成孤儿 |
+> | **门** | ✅ 扩 `nt_domain_vocab.py`：正典外的同名 `Domain`/`Layer`/`CapabilityMeta` 即红；已知重复处**只许收缩不许新增** | 2026-10-21 已落地 `nt_domain_vocab.py`（判据 A 正典外同名即红；判据 B 同名族只许收缩）⇒ 本裁决只是把**裁决结果**写进基线 ⇒ 基线每清一处收一行 |
+>
+> ⇒ **本裁决把 T0-4 的「需架构裁决」变成「有裁决、有执行序」** ⇒ 仍开，但**不再是决策问题**，
+> 而是**执行问题**（见 `TODO.yml` 的 `domain-axis-vocab-fusion`，含 5 条完成定义与分批序）。
+> ⇒ **执行序（不可颠倒）**：先补兼容（alias + 双写法解析）→ 再改定义 → 最后迁数据。
+> 反序 ⇒ 存量数据一读就炸。
 > ⇒ 与 `TODO.yml` 的 `judge-*` 四条的对应关系见该文件同批裁决。
 
 ### T0-1 ⛔ `DeadCodeFitness` 结构上无法失败

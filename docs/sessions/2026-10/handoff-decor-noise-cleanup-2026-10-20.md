@@ -655,3 +655,41 @@ TODO 条目 `neobot-changes-panel-ui` 的完成定义 ③ 要求：
 ⚠️ 新踩的坑：生成补丁时按**整行精确匹配**定位锚点会失效 ——
 他窗把 `nt_io_provider/mod.rs` 整行 use 清单重写了 ⇒ 锚点文本已变
 ⇒ 改成「**按行定位（同行含兄弟标识符）+ 行内替换独立词**」才稳。
+
+## 17. 域轴/层轴**产品裁决**（2026-10-21，用户指令「技术产品裁决按设定给出核心建议」）
+
+§16.3 说「两份正典取值集不一致 ⇒ 需产品裁决」⇒ 本节是**裁决本身**。
+裁决原文落进既定格式：`docs/architecture/misc/roadmap/ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`
+§2 的「⚖️ 2026-10-21 裁决」块（与 2026-10-20 那块同表同列）。
+
+### 17.1 裁决（全部有实测依据）
+
+| 事项 | 裁决 | 依据（实测） |
+|---|---|---|
+| X 轴（域）正典**定义处** | `crates/nt-core-capability-tree/src/node.rs` 的 `Domain` | 依赖方向 `neotrix-core → capability-tree`（`neotrix-core/Cargo.toml:121`），而 capability-tree 的依赖表**无** neotrix-core ⇒ 正典放 L0 则能力树**引用不到**；且能力树拥有真实数据（registry 326 节点）⇒ **数据主人即正典主人**；L0 侧改 `pub use` 转发 |
+| X 轴**取值集** | **并集 16**，去 `Nt` 前缀 | 7 对 1:1 重合 + 能力树独有 5（Meta/Nexus/Governance/Repair/Neobot）+ L0 独有 4（Physical/Feel/FileAbility/Trade，实测仍在用 8 处）⇒ 并集 16；命名与同批 `NodeLayer` 去前缀、与层轴 `l0_substrate` 风格一致 |
+| X 轴旧值兼容 | `serde(rename=新, alias=旧)` | canonical 侧已是 `rename_all = "snake_case"` ⇒ 线格式 `core`/`mind`/… ⇒ 存量数据**已经是**新拼写；L0 那份**无 serde 派生** ⇒ 只在代码里用（41 处）⇒ **零数据风险** |
+| Y 轴（层）正典 | 复用本会话已落地的 `ArchLayer`，但**能力层轴 = L1–L6 子集视图** | 3 个 `Layer` 定义：两份 6 变体（**缺 `L0Substrate`**）、一份末位叫 **`L6MetaCognition`**（L6 的**第三种拼写**）⇒ `ArchLayer` 是**目录轴**（L0–L6 + `Outside`），能力层轴语义**更窄** ⇒ 不直接用 `ArchLayer`，而是把 L1–L6 定义收到 L0 一处、另两处转发 |
+| `nt_rules.rs::Layer` | 改名 `RuleScope` | 变体 `Custom/Project/Global/System` = 规则作用域，与层轴无关 |
+| `CapabilityMeta`（2 处） | L0 为准，删 file_ability 那份 | 字段逐字相同 ⇒ 纯重复 |
+
+### 17.2 核心建议（执行序**不可颠倒**）
+
+1. **先补兼容再改定义**：canonical 加 `serde(alias=旧值)` + 双写法解析器
+   （照 `NodeLayer::parse_layer` 先例）⇒ 再动定义 ⇒ 最后迁数据。
+   **反序 ⇒ 存量数据一读就炸**。
+2. **分两批**：批一 = 纯改名/转发（不扩取值集）⇒ 批二 = 扩到 16 变体。
+   每批都能编译 + 过测 ⇒ 避免一次性大爆炸。
+3. **变体扩到 16 的额外收益**：所有 `match` 的穷尽性检查会**编译失败**
+   ⇒ 编译器替我们列出所有 match 点（这是「先扩集再改名」比「只改名」更暴露真相的地方）。
+4. **层轴注意语义差**：`ArchLayer::layer_index()` 是 **0-based 且含 `Outside`(-1)**，
+   旧 `Layer` 枚举无方法 ⇒ 转发时必须核对编号语义，别把 1-based 当 0-based 用。
+5. **门随合并收缩**：`nt_domain_vocab.py` 的基线每清一处收一行
+   ⇒ 门永远绿着，且绿得**有依据**（剩余项都在册）。
+
+### 17.3 落账
+
+- 裁决原文：roadmap §2「⚖️ 2026-10-21 裁决」块（21 行）
+- `TODO.yml` 条目 `domain-axis-vocab-fusion` 的 evidence 已写入**裁决**（不再只是「待裁决」），
+  完成定义细化到 7 条 ⇒ 下一位接手者拿到的是**决策 + 执行序**，不是开放问题
+- 提交态自洽性已校验（`total_items` 88 = 实数 88）
