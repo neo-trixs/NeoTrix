@@ -58,16 +58,92 @@
 | 路由 | 新增 8 条 `route_table`（`route-verify` ⇒ **330 routes / 0 ghost**） |
 | 吸收的判据类经验 | ①「重开库 ≠ 重启进程」⇒ 变异探针会假绿 ②同文件含他窗 WIP 时 `--only` 不可提交 + 归属三件套 ③Rust 字符串里的 SQL 注释含双引号会提前终止字面量 ④计量口径三查（稀疏/硬链接/符号链接）⑤删除两段式 + 两条硬边界 ⑥「落地 ≠ 闭环」（R-P79 判据＝有活的生产调用点）⑦raw 取件是主路径 ⑧`attest stamp` 必须带文件名 ⑨**absorb 对非法 domain 静默丢弃**（本条是本窗实测发现的门缺陷） |
 
-**⚠️ 吸收期实测到的门缺陷（已记入 KB）**：`neotrix-experience absorb` 对**非法 domain** 的条目
-**静默丢弃且不点名**（写 9 条只报「8 entries」，无报错）。本窗那条用 `NT-ABSORB`（不在合法域清单内）
-被吞。⇒ 吸收后**必须** `list --cycle` 逐条核对，缺条则换合法域 + **新 session_id** 单独重吸
-（复用同 session_id 会被幂等门禁拒）。这是「报 PASS 却少吞了一条」的典型形态。
+**⚠️ 吸收期的一条判据被证伪，已书面纠正（原判不删）**：
+我曾写下「`neotrix-experience absorb` 对非法 domain 的条目**静默丢弃且不点名**」—— **该判断错误**。
+开码复核实测：`neotrix-core/src/bin/experience/exp_absorb.rs:237-244` 确实打印
+`[absorb] ✗ entry #N: [...]` 并把该条写进 `audit_log`（`decision=invalid`）。
+**我误判的根因是取证粒度**：首次 absorb 我用了 `tail -12` **截断了输出** ⇒ 那一行被切掉 ⇒
+据此下了「关于整体的」否定断言（正是 R-GRAN-1 的形态）。
+⇒ 真实存在的（**较弱**）问题是：**摘要行只报成功数**（`[absorb] N entries from ...`），
+**不提示「另有 M 条被拒」** ⇒ 长输出被截断时仍会漏看。
+**本窗已修**：`absorb_summary_line()` 让摘要行自带「未落盘 N 条: invalid 1 条 (entry #0); …」，
+并加单测 `test_absorb_summary_names_rejected_entries`（变异证据：改回旧格式即红）。
+⇒ 经验条目 `branch_disk1021c_1_585646` 已**原位追加纠正**并重算 `content_hash`（不删原判）。
+⇒ 附带纪律：**吸收后仍要 `list --cycle` 逐条核对**（摘要行可被截断，核对不能）。
 
 ### 3.4 收尾动作
 
 - 隔离 worktree `nt_disk_verify` ⇒ `prune-one --now` **removed，rc=0**（未用全量 `prune --force`，避免带走他窗 10 个活动 worktree）。
 - `nt_worktree_gate.sh check` ⇒ 本窗 worktree 已不在列表（余 10 个为他窗的）。
 - 交接宣誓 `b445f86a23ff` ⇒ `verify` **OK**。
+
+### 3.5 核心建议的并行执行（第二轮，2026-10-21 17:2x–18:xx）
+
+| 轨道 | 任务 | 状态 |
+|---|---|---|
+| A | 闭环 `nt_agent.rs` 接线 | **已完成**：他窗 WIP 以 `047ec37b2` 落地后，我方 hunk 成为工作树**唯一**增量 ⇒ `fe4cccefe`（归属门 rc=0/undeclared=0） |
+| B | `absorb` 摘要行**点名被拒条目** | **已改**（`absorb_summary_line` + 单测），编译验证排队中（neotrix-core 重编） |
+| C | 扫「重开库 ≠ 重启进程」假绿断言 | **已完成**：全仓 15 条候选逐条回读实现 ⇒ **1 条已证伪假绿（我自己的）**、1 条已修好、2 条疑似、9 条有效、3 处覆盖缺口 |
+| D | `cache_detector.rs` 重复实现改指统一口径 | 子代理**已改完待收尾**：`cache_detector.rs` 改走 **L2 自己那层的 facade**（`l1_facade.rs` 加 `pub use crate::l1_action::nt_act::nt_act_cleanup::shared::{calculate_directory_size, count_files}`），本地副本删除 ⇒ 符合「改跨层引用的唯一合法通道是消费方自己那层的 facade」；**本窗未提交**（子代理的提交/验证未完成） |
+| E | 接手 `nt-core-capability-tree` 编译红 | **已完成**（子代理）：`14234bf2e`（只提交交接件，源码侧回填内容 == HEAD ⇒ 无差异可提交） |
+
+### 3.6 ⚠️ 两条改动**未完成编译验证**（下一窗第一件事就是跑它们）
+
+本机并发风暴（同机 25+ rustc、load 40+）使 `neotrix-core` 的每次重编都以「小时」计，
+本窗的验证任务被**服务重启**连续打断 3 次 ⇒ 以下两条**已写完但 cargo 未跑绿**：
+
+| 改动 | 文件 | 验证命令（下一窗跑） | 我做过的核对 |
+|---|---|---|---|
+| **B′** `absorb` 摘要行点名被拒条目 | `neotrix-core/src/bin/experience/exp_absorb.rs`（新增 `absorb_summary_line`）＋ `tests.rs`（新增 `test_absorb_summary_names_rejected_entries`） | `cargo test -p neotrix --bin neotrix-experience` | ①摘要行形态用**等价 Python 复算**逐字核对过（`[absorb] 1 entries from sess_demo (cycle=cycle_demo) | 未落盘 3 条: invalid 1 条 (entry #0); redundant 1 条 (entry #2); quality_gate 1 条 (entry #3)`，与测试断言逐字一致）②已按 clippy pedantic 去掉 `format_push_string`（改单次 `format!`）③⛔ **但未编译** |
+| **P1-4** 幂等键钉基质 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs`（`落盘持久性_重开库仍回放` 补裸 SQL 查行 + 纠正「关连接 = 进程重启」注释） | `cargo test -p neotrix --lib nt_trade_idempotency` | 表名/列名已对 `IDEMPOTENCY_DDL` 核过（`trade_idempotency_keys(key TEXT PRIMARY KEY, …)`）②⛔ **未编译** |
+
+⇒ 这两条的提交信息里**已明示「未编译验证」**，接手者请先跑上面两条命令再信任它们；
+若失败，改动很小（一个是 30 行的纯函数 + 一条测试，一个是一条裸 SQL 断言）。
+
+**ⓘ 验证被卡的环境原因（如实记，勿误判为我的改动所致）**：本窗最后一次尝试编译时，主树
+`neotrix-core` **红在别窗的 `nt_shield` 在途重构**（3 条 `expected item after doc comment`）：
+`l3_embodiment/nt_shield/nt_shield_approval/confirmation_gate/mod.rs:81` ·
+`l3_embodiment/nt_shield/http_intercept/mod.rs:59` ·
+`l3_embodiment/nt_shield/nt_shield_stealth_net/http_client/mod.rs:74`
+—— **全部不在本窗改动文件里**。叠加同机 25+ rustc / load 40+ 的并发风暴，
+⇒ 本窗无法在本机把 `neotrix-core` 编译到绿。**接手窗请在主树恢复可编译后先跑 §3.6 那两条命令。**
+
+**E 的实测结论（推翻了我下委托时的前提，如实记）**：我当时的委托前提是「`TermError::TypeMismatch`
+装箱重构未完成 ⇒ 31 个 error」。**开码核实后该前提已过期**：
+- 装箱重构早在 `3432ec578`（2026-10-21 15:33）就**完整落地**（6 个构造点 + 8 个 `matches!` 全改完）；
+  `git show 3432ec578^` 可见改前是**未装箱**形态 ⇒ **该 crate 在任何提交上都没红过**。
+- 18:13 主树的真红是 **7 个 error、零个 TypeMismatch**：`unresolved import crate::market::Executability` 等 ——
+  根因是 `crates/nt-core-capability-tree/src/market.rs` 自 **17:53:40 起是 0 字节**（别窗在途重构写盘）。
+- 处理：按 HEAD **逐字节回填** `market.rs`（`git diff HEAD` 为空 ⇒ 源码侧无差异可提交）⇒
+  `cargo check -p nt_core_capability_tree --all-targets` **0 error**、`cargo test` **241 + 3 + 3 全绿**、clippy 27 warning 0 error。
+
+**⚠️ 留给下一窗的共享 index 风险（子代理刻意未动，他人无权改）**：
+共享 index 里 `market.rs` 仍是**旧版本**（957 行、三条 `DeclaredOnly`）—— 那是某次 `--only` 提交留下的残留。
+**风险**：任何窗口若跑**不带 `--only`** 的 `git commit`，会把这份旧版本提交进去 ⇒ 撤销 `ec19be9f0`
+⇒ `market::two_manifest_tests::json清单是编译期清单的超集` 重新变红。
+⇒ 索引主人（该 index 的所有者）应先 `git restore --staged crates/nt-core-capability-tree/src/market.rs`
+再提交，或一律用 `nt_commit_safe.sh`（临时索引，不动共享 index）。
+
+**ⓘ 另一条并发取证教训**：`git log -S`/开码核实必须**先于**下结论 —— 我在派 E 时把「15:31 的改动」
+当成在途 WIP，实际那是**提交** `3432ec578` 的时间戳（它刻意没碰那 6 个文件），
+而那 6 个文件的 mtime 实为 **2026-10-20 22:36:01**（一次批量 rustfmt + 去符号）。
+
+**C 的主发现（并已修）**：`approval_claim_survives_reopen` **是假绿** —— 它只断言「重开库后仍 hold」，
+而进程内 `static` 集合在**同一进程内跨库重开依然存活** ⇒ 换回进程内**照样绿**；它 doc 里
+「进程内实现会红」的说法本身是错的（把「真实重启会清」偷换成了「重开库会清」）。
+⇒ 修法 = **裸 SQL 钉基质**（`SELECT COUNT(*) FROM approval_consumptions` 必须为 1；进程全局实现不写这张表 ⇒ 红）。
+**P1-3**：`plan` 分支的跨重启性质此前**零证据**（`consumed_plans()` 全仓无测试引用）⇒ 补 `plan_approval_is_not_replayable_after_restart`。
+**P1-4**：`nt_trade_idempotency.rs` 同族加固（裸 SQL 钉基质 + 纠正「关连接 = 进程重启」的错注释）。
+
+**变异证据（双向实跑，隔离检出 + 独立 target）**：
+- 认领换回进程内 `HashSet` ⇒ `approval_claim_survives_reopen` **红**（`left: 0, right: 1`，红在裸 SQL 断言）；
+- plan 分支门侧认领换回 `consumed_plans()` ⇒ `plan_approval_is_not_replayable_after_restart` **红**
+  （`重启后同一条 plan 决议不得被再花一次：Allow`）；
+- 还原 ⇒ `cargo test -p neotrix-neobot --lib approval` ⇒ **9 passed / 0 failed**。
+
+**ⓘ 并发验证的实操教训**：共享 `target` 排队 40 分钟未跑完（6+ 个 `neotrix-core` 并行重编互抢 CPU 与
+artifact 锁）⇒ 改用**独立 `CARGO_TARGET_DIR`** 跑小 crate（neobot crate：约 1 分钟跑完 9 条）。
+⇒ 结论已落 KB（`disk1021e_2`）：**小 crate 验证一律用独立 target，别排共享锁的队**。
 
 ## 4. 正在改的文件（关键！逐个列）
 
@@ -153,6 +229,17 @@
 - `git log -S 'claim_approval_once' -- crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs` ⇒ `13e4d0bfd` ✓
 - 提交时索引里已有他窗暂存的 `pet.rs` / `nt_pet_presence.rs` / 两份 pet 文档 ——
   `--only` 未把它们带走（`git show --name-only` 已核）。
+
+**第二轮（核心建议并行执行）的提交**：改用新立规的 `nt_commit_safe.sh`（**临时索引**，共享 index 不动）：
+
+| 提交 | 内容 | 归属门 |
+|---|---|---|
+| `fe4cccefe` | `nt_agent.rs` 门侧接线（`allow_once` + plan 两分支改持久认领 + 两条跨重启测试 + 共用 clear helper） | rc=0 / undeclared=0 |
+| `af0928b7d` | 认领持久性断言钉基质（裸 SQL）+ plan 分支证据 + 吸收记录同步 | rc=0 / undeclared=0 |
+
+- `nt_commit_safe.sh` 实测效果：提交后**共享 index 里别窗的 25 条暂存原样保留**（未被扰动）✔
+- **台账生存检查**：`git show HEAD:docs/.../ABSORPTION-PAPERCLIP-2026-10-21.md | rg -c '<关键条目>'` ⇒ 命中 2 ✔（内容真在 HEAD，不只是"提交成功"）。
+- 旧 `git commit --only` 在本轮仍用过一次（`fe4cccefe`，当时新脚本尚未入 AGENTS.md），事后核对：该文件在他窗 `047ec37b2` 落地后**仅剩我方增量** ⇒ 零夹带（`git show --name-only` 已核）。
 - **机械版归属门**（AGENTS.md 2026-10-21 新规，本窗首批使用）：
   - `check-commit-attribution.sh --commit 13e4d0bfd --declared <18 路径清单>` ⇒
     `rc=0 declared=18 commit_files=18 undeclared=0`；

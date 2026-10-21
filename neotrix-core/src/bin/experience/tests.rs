@@ -750,3 +750,38 @@
         // empty domain case already covered by audit with C0
     }
 
+
+    /// 吸收摘要行**必须点名被拒条目**（2026-10-21 改）。
+    ///
+    /// 背景：本窗实测「写了 9 条只落 8 条」而摘要行只报成功数，被拒条目只在更早的
+    /// 独立行里出现 ⇒ 输出被截断时看不见，缺口就这么漏了过去。
+    ///
+    /// 变异证据：把 `absorb_summary_line` 改回旧格式（只报成功数）⇒ 本测试红。
+    #[test]
+    fn test_absorb_summary_names_rejected_entries() {
+        let log = vec![
+            json!({"idx": 0, "decision": "invalid", "reason": "domain must be one of ..."}),
+            json!({"idx": 1, "decision": "written", "key": "branch_ok"}),
+            json!({"idx": 2, "decision": "redundant", "reason": "sim=0.91"}),
+            json!({"idx": 3, "decision": "quality_gate", "reason": "confidence=0.20"}),
+        ];
+        let line = absorb_summary_line(1, "sess_demo", "cycle_demo", &log);
+        assert!(line.contains("1 entries"), "摘要须报成功数: {line}");
+        for kind in ["invalid", "redundant", "quality_gate"] {
+            assert!(line.contains(kind), "摘要须点名被拒类别 {kind}: {line}");
+        }
+        assert!(line.contains("entry #0"), "摘要须点名被拒条目号: {line}");
+        assert!(line.contains("entry #2"), "摘要须点名被拒条目号: {line}");
+        assert!(
+            line.contains("未落盘 3 条"),
+            "摘要须报未落盘总条数（3 类各 1 条）: {line}"
+        );
+        // 全成功时不得提「未落盘」
+        let ok = absorb_summary_line(
+            2,
+            "sess_demo",
+            "cycle_demo",
+            &[json!({"idx": 0, "decision": "written"})],
+        );
+        assert!(!ok.contains("未落盘"), "全部落盘时摘要不得提未落盘: {ok}");
+    }

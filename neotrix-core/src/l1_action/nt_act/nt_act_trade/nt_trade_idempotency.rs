@@ -557,7 +557,22 @@ mod tests {
             "{\"id\":\"PO-1\"}",
         )
                 .expect("记录幂等键");
-        } // ← 显式关闭连接（模拟进程重启）
+        } // ← 显式关闭连接（**注意**：关连接 ≠ 进程重启；下面的裸 SQL 断言
+        //   才是「状态确实落在文件里」的决定性证据，见该行注释）
+        // 决定性断言：幂等键**落在表里**。若实现改成进程全局 map，这条会红
+        // （进程全局 map 不会往 trade_idempotency_keys 写行），而只断言
+        // 「重开后仍回放」的话同一进程内的全局 map 照样能过 ⇒ 零鉴别力。
+        {
+            let raw = rusqlite::Connection::open(&db_path).expect("裸连接");
+            let n: i64 = raw
+                .query_row(
+                    "SELECT COUNT(*) FROM trade_idempotency_keys WHERE key='po-key-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .expect("查幂等键行");
+            assert_eq!(n, 1, "幂等键必须落在 trade_idempotency_keys 表里（进程内 map 不算持久）");
+        }
         let store = IdempotencyStore::open(&db_path).expect("重开文件库");
         assert_eq!(
             store.reserve("po-key-1", "hash-1").expect("重开后查询"),

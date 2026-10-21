@@ -115,6 +115,55 @@ pub(crate) fn confidence_of(entry: &Value) -> f64 {
 }
 
 
+/// 吸收摘要行 —— **必须点名被拒条目**（2026-10-21 改）。
+///
+/// 改前摘要只报成功数（`[absorb] N entries from ...`），被拒条目（`invalid`
+/// 非法 domain/type、`redundant` 冗余、`quality_gate` 质量门）只出现在更早的
+/// 独立行里 ⇒ 输出被 `tail`/`head` 截断时**看不到**，于是「写了 9 条只落 8 条」
+/// 看上去像成功（2026-10-21 本窗实测踩到：首次 absorb 报 8 条，丢了 1 条却
+/// 未察觉，直到逐条 `list --cycle` 核对才发现）。
+///
+/// 改后：摘要行自带「未落盘」的分类计数与条目号，**一行之内**就能看出少了什么。
+///
+/// 退出码**保持 0**：后台吸收循环（60s tick）遇非 0 会无限重试同一条坏条目，
+/// 永久性坏条目不该卡住流水线 ⇒ 取「显式点名 + 审计留痕」，不取「整批失败」。
+pub(crate) fn absorb_summary_line(
+    written: usize,
+    sid: &str,
+    cycle: &str,
+    audit_log: &[Value],
+) -> String {
+    let mut by_kind: Vec<(String, Vec<usize>)> = Vec::new();
+    for rec in audit_log {
+        let Some(decision) = rec.get("decision").and_then(|d| d.as_str()) else {
+            continue;
+        };
+        if decision == "written" {
+            continue;
+        }
+        let idx = rec.get("idx").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+        match by_kind.iter_mut().find(|(k, _)| k == decision) {
+            Some((_, list)) => list.push(idx),
+            None => by_kind.push((decision.to_string(), vec![idx])),
+        }
+    }
+    if by_kind.is_empty() {
+        return format!("[absorb] {written} entries from {sid} (cycle={cycle})");
+    }
+    let total: usize = by_kind.iter().map(|(_, list)| list.len()).sum();
+    let detail: Vec<String> = by_kind
+        .iter()
+        .map(|(kind, list)| {
+            let ids: Vec<String> = list.iter().map(|i| i.to_string()).collect();
+            format!("{kind} {} 条 (entry #{})", list.len(), ids.join(", #"))
+        })
+        .collect();
+    format!(
+        "[absorb] {written} entries from {sid} (cycle={cycle}) | 未落盘 {total} 条: {}",
+        detail.join("; ")
+    )
+}
+
 pub(crate) fn cmd_absorb(conn: &mut Connection, input: &str) {
     let mut hub = ensure_hub(conn);
     // 输入直通: "-" 读 stdin (与 absorb-node 对称, 支持直写 KB 跳过本地文件),
@@ -396,7 +445,7 @@ pub(crate) fn cmd_absorb(conn: &mut Connection, input: &str) {
     field_solve(conn);
     refresh_hub_metrics(conn, &mut hub);
     save_hub(conn, &hub);
-    println!("[absorb] {} entries from {} (cycle={})", written, sid, cycle);
+    println!("{}", absorb_summary_line(written, &sid, &cycle, &audit_log));
     // 即时 promote (蒸馏延迟消除): 对已实际写入且 importance ≥ 0.6 的高信号经验立即
     // 路由并写入 experience_targets, 不等 distill 批处理 — 高信号发现当天生效,
     // 而不是等未蒸馏分支累积超阈值才被批量升维 (cycle 1191 教训: 接线完整性
