@@ -26,6 +26,8 @@
 - `LESSONS-2026-10-12-mutation-pins-shared-worktree-license.md` — **本窗口的教训档**：变异钉子为什么会骗人（L1）· 混合文件不能靠 hunk 暂存（L2）· 「记录声称已做而未做」（L3）· 入口点门看不见接收者调用（L4）· 许可别信 API（L5）。**写变异钉子 / 共享工作树提交前必读**
 
 - `ADR-HUB-UNIFIED-HOTPLUG-2026-10-13.md` — 统一热插拔五决策（spine 唯一真源/Hub 无状态/adapter 在 neobot/晶体宿主/neobot GUI）+ fail-closed 规则 + 冒烟证据。**改插件发现/派发/热重载前先读**
+- `REFLEX-MECHANIZATION-2026-10-21.md` — **八条反射的机制化**：每条反射的**机器可判据**（能机器判的自动化，判不了的明写 advisory，不做假绿门）+ 门 `plugins/scripts/ops/nt_reflex_gate.py` + 首轮实测（PASS 1 / FAIL 7，缺口逐条可指认）。**写判据/做门/自查前先读**
+- `INGEST-SCHEDULER-2026-10-21.md` — **持续摄入的统一调度面**：四段（心跳/RSS/摘要/精华）串成一条链、幂等靠**内容指纹**、失败退避有上限且可观测、launchd/crontab 样例。**动摄入链前先读**
 
 ## 已过时／别读（或只读备案）
 
