@@ -490,7 +490,7 @@ def run_tool(cfg: Config) -> Tuple[int, Dict[str, Any]]:
         if not cfg.run:
             raise Indeterminate("没给 --run：至少要有一条命令才能产出裁决")
 
-        # 3) 补丁来源二选一。
+        # 3) 补丁来源：三选一（工作树 / 补丁文件 / 显式基线自检）。
         sources = [bool(cfg.from_worktree), bool(cfg.patch), bool(cfg.baseline_only)]
         if sum(1 for s in sources if s) != 1:
             raise Indeterminate("补丁来源必须三选一：--from-worktree / --patch / --baseline-only")
