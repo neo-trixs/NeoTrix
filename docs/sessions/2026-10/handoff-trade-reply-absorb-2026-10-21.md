@@ -40,6 +40,19 @@
       `nt_lock_audit.py` = 0 处可疑 · `check_adr_landing.py` = PASS。
 - [x] **落账**：SIM-72（登记表末尾追加一行）· ADR-LEAD-ROLE-LAYER · 蓝图 D-13 索引表新增一行 ·
       吸收记录（含 6 条反面教材 + 4 条账本 intake）。
+- [x] **后续任务入 TODO.yml（本真源）**：6 条（`trade-lead-role-layer-e2e-http` 端点端到端 HTTP 用例 ·
+      `trade-gateway-allowlist-leads-conversation` neobot 白名单收录 ·
+      `trade-interaction-direction-default-ruling` G-2 缺省 direction 待裁定 ·
+      `trade-lead-nonlayered-capture-inquiry-disposition` 非分层旧入口待处置 ·
+      `trade-reply-semantic-self-repair` I-3 · `trade-reply-language-priority-lock` I-4）。
+      提交 `6ded8625c` ＋ 修正 `c0b749049`（见 §6 的**书面纠正**）。
+- [x] **吸收文档补引文段**（AGENTS.md 2026-10-21「吸收引文纪律」）：吸收记录加 `§7 证据与引文`
+      （逐条：外部包内 file:line + 许可 + **我方落点**仓内 file:line）⇒
+      `nt_absorption_evidence_gate.py --strict` = rc=0（合规 8/199；剩余 1 条新增违规是**他窗**的
+      `SUGGESTION8-SECOND-LAYER-DECISION-2026-10-21.md`，非本窗文件，未代改）。
+- [x] **经验成档**：`docs/architecture/lessons/LESSONS-2026-10-21-local-evidence-and-ledger-integrity.md`
+      （6 条：harness 绿≠接线绿 / 导出≠调用 / 旧 HEAD 构造整文件台账⇒静默回退 /
+      本机三坑（OOM-SIGKILL · 重启带走构建 · rg 静默 0）/ 管道 `$?` / 自愈脚本三件套）。
 
 ## 4. 改过的文件（逐个列，含去向）
 
@@ -147,7 +160,19 @@
   存量告警（`nt_trade_idempotency.rs:405` 的 `content_type` 未用）。
   ⇒ 处置：cron runner 加**内存闸**（free pages < 98304（约 1.5 GB）⇒ 本轮跳过，等机器缓过来），
   且**失败即停**（A 失败就退出，下轮从头再来，避免把 B/C 的 CPU 也烧掉）。
-  ⇒ 换机器/安静时段跑：`cargo test -p neotrix --lib nt_memory_lead` 即可（依赖已缓存）。
+  ⇒ 换机器/安静时段跑：`cargo test -p neotrix --lib nt_memory_lead` 即可（依赖已缓存）；
+  仓内官方跑法：`bash plugins/scripts/ops/nt_test_lib.sh --shards N`（**只链接一次**，避开链接峰值）。
+- **书面纠正（2026-10-21 19:58→20:0x，本窗自己犯的错，不推给他窗/环境）**：
+  往 `TODO.yml` 追加 6 条时，我用 **19:5x 抓的 HEAD 快照**构造新文件，19:58 用临时索引提交
+  ⇒ **把他窗 19:5x–19:58 之间刚提交的 5 条顶掉**（`full-lib-green-evidence` ·
+  `taint-hits-manual-triage` · `zero-consumer-next-batch-scope` ·
+  `suggestion8-structured-rules-extension` · security-wiring 既存红那条），
+  而**头数字还看着对**（105→106）⇒ 只看头数字发现不了。
+  **修正**：`c0b749049`（基线换成 `6ded8625c^` 的真基线 ⇒ 111 条 = 他窗 105 + 我 6），
+  并逐条复核 10 个 id 全在 HEAD。**成因与判据已写进 lessons L3**：
+  整文件台账的基线必须**提交那一刻现取**（`git show HEAD:<file>`），
+  提交后**双向复核**（我新增的还在 ＋ **他窗的没被我顶掉**），头数字不作数。
+  ⛔ 本条记我自己的错，不删原判、不改写成「环境问题」。
 
 ## 7. 给接手会话的话
 
@@ -165,6 +190,15 @@
 - ⚠️ **给接手窗的一条**：`nt_trade_routes.rs`（neobot 贸易网关白名单，冻结 v10/68 条）
   **未收录** `/v1/trade/leads/conversation` ⇒ agent 经 `trade_call` 打不到本端点。
   本窗刻意未改（该表正被 neobot 窗口活跃修改，且改动须同 SIM 走流程）⇒ 留给该窗口或用户裁定。
+- ⚠️ **本窗经验已成档**，接手前先读（每条都有当场证据）：
+  `docs/architecture/lessons/LESSONS-2026-10-21-local-evidence-and-ledger-integrity.md`
+  —— ① 离仓 harness 绿**证不了接线绿**；② 加了入口**不等于**接线（零消费方要撤回）；
+  ③ 整文件台账**基于旧 HEAD 构造 ⇒ 静默回退**（本窗真踩并已修）；④ 本机三坑
+  （编译/链接峰值 **OOM-SIGKILL** · 会话重启带走后台构建 ⇒ 只有 cron 自愈扛得住 · `rg` 重载下静默 0）；
+  ⑤ 管道后的 `$?` 是**尾命令**的；⑥ 自愈脚本三件套（PID 锁 · 失败即停 · 资源闸）。
+- ✅ **仓内测试的官方跑法**（AGENTS.md 2026-10-21 新增）：`bash plugins/scripts/ops/nt_test_lib.sh`
+  —— `--quick` 定向档 / `--shards N` 全量**分片**（**只链接一次**，避开本机主要失败点：链接期 SIGKILL）/
+  `--full` 单跑（链接峰值高，慎用）。**⛔ CI 承担全量**，本机不必硬扛。
 
 ## 8. 收工自查（必填）
 
@@ -216,6 +250,9 @@
 | `neotrix-core/src/l1_action/nt_io/nt_io_web/server.rs` | 路由注册 | ✅ 已提交 `940be1a31` |
 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/orchestrator.rs` | FT02b 入口 | ⛔ **明确弃用**（零生产消费方 ⇒ 撤回；相对 HEAD 零改动，未进提交） |
 | `docs/sessions/2026-10/handoff-trade-reply-absorb-2026-10-21.md` (+`.attest`) | 本交接件 | ☐ 提交 B（测试结果落地后） |
+| `TODO.yml` | 本窗 6 条后续入账 | ✅ 已提交 `6ded8625c`（含他窗 5 条被顶掉的错误版）＋ `c0b749049`（**修正版**：111 条 = 他窗 105 + 本窗 6，两侧 id 逐条复核过） |
+| `docs/architecture/lessons/LESSONS-2026-10-21-local-evidence-and-ledger-integrity.md` | 经验成档（6 条） | ☐ 本次提交（新建） |
+| `docs/architecture/absorption/ABSORPTION-TRADE-REPLY-EXT-2026-10-21.md`（`§7 证据与引文`） | 引文段（过 `nt_absorption_evidence_gate.py --strict` rc=0） | ☐ 本次提交（纯追加 30 行） |
 
 > 提交前**必须**确认 §4 表格里的路径与 `git status --short` 一致；⛔ 共享 index 下禁 `git add -A`。
 >
@@ -254,7 +291,15 @@
 - ☑ 台账生存检查（AGENTS.md 新规 ③）：`git show HEAD:docs/architecture/sim/SIM-PROTOCOL.md | rg -c 'SIM-72'` = 1；
   `git show HEAD:docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md | rg -c 'LEAD-ROLE-LAYER'` = 1；
   `git show HEAD:neotrix-core/src/l1_action/nt_io/nt_io_web/nt_api_leads.rs` 端点函数在 HEAD ⇒
-  **他窗后续 3 个提交没有把我的整文件内容回退**。
+  **他窗后续提交没有把我的整文件内容回退**；
+  `TODO.yml` 侧：`git show HEAD:TODO.yml` = **111 条**，本窗 6 条 id **逐条在**、
+  他窗那 5 条 id **逐条也在**（头数字不单独作数，见 §6 书面纠正）。
+- ☑ 门补跑（新增/改动后）：`nt_absorption_evidence_gate.py --dir docs/architecture/absorption`
+  = 我的文档合规（`--strict` rc=0；全目录合规 8/199，剩余 1 条新增违规是**他窗**的
+  `SUGGESTION8-SECOND-LAYER-DECISION-2026-10-21.md`，非本窗文件 ⇒ 未代改，只登记）·
+  `nt_molt.py --check` = rc=0（111 条在账）· `rg_reliable.py` 对本窗两条断言复核 =
+  `capture_conversation_inquiry` hits=6（**全文档**，`git grep -- '*.rs'` 零命中 ⇒ 撤回成立）·
+  `capture_conversation_lead` hits=38 trusted=True。
 - ☑ 时间戳实测：`date` 现取（16:57 我的 `nt_api_leads.rs` mtime、17:30:04 check 通过、17:39 提交）—— ⛔ 不凭印象写。
 - ☑ 三载体对账：`TODO.yml` **未改**（本窗不动共享台账：4 条 intake 已有明确触发条件，登记在吸收记录 §5 与本件 §5；
   `TODO.yml` 正被多个窗口并发修改，改它会撞车）· session 工单未建；本交接件状态表见 §8.2。

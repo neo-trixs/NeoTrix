@@ -124,3 +124,33 @@
 | 2026-10-21 | 离仓 harness 扩到 **9/9**（仓内 9 条新单测逐条镜像：5 条规则 + 4 条 API 解析/契约）⇒ 绿；变异①「去未知占比超限即拒绝」⇒ **2 条 FAILED**，变异②「去无买家消息即拒绝」⇒ **1 条 FAILED**，还原后 9/9 绿且 `lib.rs` 字节一致 | 离仓 harness（`/private/var/.../opencode/nt_lead_harness`）|
 | 2026-10-21 | **仓内类型面**：`cargo check -p neotrix --lib` = **rc=0**（干净检出 + 本窗文件 + 他窗 2 处编译必需修补，仅沙箱）⇒ 仓内可编译 | `git worktree add --detach … HEAD` 沙箱，2026-10-21 17:30:04 |
 | 2026-10-21 | 落账：SIM-72 登记表行（末尾追加）+ 蓝图 D-13 索引表新增一行 | `docs/architecture/sim/SIM-PROTOCOL.md §5` · `docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md §16` |
+
+## §7 证据与引文（逐条 file:line，2026-10-21 立引文纪律后补记）
+
+> 纪律来源：AGENTS.md「吸收引文纪律」（2026-10-21）—— 深吸收**当场**把逐条引文写进
+> `docs/architecture/absorption/` 的**仓内**文档，⛔ 不留在 `docs/notes/`（实测：ts 批次 221 行
+> 引文底稿在清理 `notes/` 时被误删且不可复原 ⇒ 映射复核只能验到「文件层」）。
+> 门：`python3 plugins/scripts/ops/nt_absorption_evidence_gate.py --dir docs/architecture/absorption`。
+>
+> **来源性质**：本地目录 `/Users/neo/Downloads/multi-platform-trade-reply-assistant-v1.5.9(10)`，
+> **无 URL、无上游仓库、无 LICENSE**（`INSTALL_AND_LICENSE.md` 是安装与授权说明，不含许可授予条款）
+> ⇒ 按 **NTS-B10.4 只取设计、不取逐字代码**；下表「外部」列的行号是**该包内文件**的行号，
+> 「落点」列是**我方仓内**文件行号（落点文件真实存在，门会逐条校验）。
+
+| # | 机制 | 外部证据（包内 file:line） | 许可 | 我方落点（仓内 file:line） |
+|---|---|---|---|---|
+| E1 | 角色**只由证据**判定（平台标记 > 位置几何 > class token），**绝不从措辞推断** | `content_multi.js:556`（身份判定入口）· `background.js:570`（校验不过即停止分析） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:93`（`TurnRole`）· `:105`（`RoleEvidence`） |
+| E2 | 身份冲突率 > 25% ⇒ **拒绝分析** | `content_multi.js:591`（冲突计数 + 阈值） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:125`（`UNKNOWN_ROLE_RATIO_MAX = 0.25`）· `:311`（超限即拒绝） |
+| E3 | 无法确认身份的消息 ⇒ **丢弃**，不送模型 | `content_multi.js:600`（丢弃分支） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:309`（未知计数）· `:373`（未知轮次不进需求面也不进互动记录） |
+| E4 | 买家/己方**分层**落库（需求面 vs 己方历史） | `content_multi.js:556`（左右气泡分流） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:318`（买家文本 ⇒ `inquiry_text`）· `:376`（方向 inbound/outbound） |
+| E5 | 判定**依据**留痕（可事后追溯与纠错） | `content_multi.js:597`（依据来源枚举） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:69`（`Lead.role_evidence`）· `:347`（依据摘要） |
+| E6 | 规则做成**代码守卫**而非提示词 | `background.js:328`（提示词侧同款约束）＋ `background.js:570`（代码侧兜底） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:299`（`capture_conversation_lead`）· `neotrix-core/src/l1_action/nt_io/nt_io_web/nt_api_leads.rs:144`（HTTP 端点） |
+| E7 | 对话捕获的**运行期接线**（规则不只停在定义） | `background.js:570`（分析前的身份校验门） | 无 LICENSE ⇒ 只取设计 | 落点 `neotrix-core/src/l1_action/nt_io/nt_io_web/nt_api_leads.rs:245`（运行期调用点）· `neotrix-core/src/l1_action/nt_io/nt_io_web/server.rs:702`（路由注册） |
+| E8 | 跨层引用的**唯一合法通道**（我方既有纪律，非外部） | — | — | 落点 `neotrix-core/src/l1_action/nt_action_facade.rs:154`（L1 facade 转出三类型）· `neotrix-core/src/l1_action/nt_io/nt_io_web/mod.rs:2`（模块声明） |
+
+**反面教材的外部行号索引**（详见 §4 表）：`background.js:57`（`DEVELOPMENT_LICENSE_BYPASS = true`
+⇒ 授权校验整体短路，A-1）· `background.js:239`（子串打分 + 阈值，A-2）· `background.js:208`
+（产品合并静默覆盖，A-3）· `background.js:594`（无 ground truth 的检索，A-4）· `background.js:286`
+（提示词膨胀，A-5）· `background.js:816`（硬编码产品标识，A-6）。
+
+**文件指纹**（sha256 前 16 位，2026-10-21 实测，源目录只读校验）：见 §0。
