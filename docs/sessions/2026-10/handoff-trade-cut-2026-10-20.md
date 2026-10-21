@@ -618,6 +618,26 @@
   - ⛔ **未验证**：共享树此刻 **428 个文件是另一个窗口的在途改动**（`nt_core_capability_tree` 等）
     ⇒ **编译与测试未能在共享树跑** ⇒ 接线本身是文本改动（4 个调用点 + 2 个 JSON），
     但**必须**在干净检出里补一次 `cargo test -p neotrix --lib nt_act_trade`（配方见下）。
+- [x] **第三十四次执行（2026-10-21：产品侧两条分支合入 `main` ＋ 契约文档的重复键判红）**：
+  - **子代理的「询盘回话」合入** ✓（`301f92e` → cherry-pick 冲突只有 `docs/ROADMAP.md` 一处，
+    手工解）⇒ 回话产出 **outbox 草稿**（`drafted`），投递口只取 `queued` ⇒ 草稿天然不会被发 ✓。
+  - **主窗复核后补两处**（子代理标为待复核的项）：
+    ① **「该回话的时候」才允许回话** ✓：领域加 `InquiryStatus::accepts_a_reply`
+    （`Valid`/`Allocated`）⇒ 存储层拒绝（**409 `inquiry_not_ready_for_reply`**，
+    **不留草稿**）⇒ 与产品其余端点一致（筛查/指派/登记都按状态机设闸）✓；
+    ② **询盘不存在 ⇒ 404**（此前全局映射成 400）⇒ **顺带删掉 handler 里的多余预查**
+    （一次查询即可，404 与 409 由存储层错误区分）✓。
+  - **产品侧「报价与采购单进队列」也合入** ✓（`67daf69` 合并）⇒ 队列 4 类 → **6 类** ✓。
+    冲突处理：`next_steps.rs` 的**模块头两条规则都保留**（回话是待办 ＋ 报价的合同步骤
+    是唯一不改自身状态的步骤）⇒ 规则文档与代码一致 ✓；`api_e2e.rs` 改为**以 HEAD 版为底
+    + 精确插入我的那条测试**（拼接式解冲突曾丢掉一个括号 ⇒ 报「unclosed delimiter」）✓。
+  - **契约文档的重复键 ⇒ 判红** ✓（产品侧）：`scripts/check-openapi.py` 改用**拒绝重复键**的
+    加载器 ＋ `--selftest` 合成夹具（死/活两态）⇒ **当场又查出两处真缺陷**：
+    `NewOutboxMessage` 两个 `properties:` 块（**`draft` 字段在生效 schema 里消失**）
+    ＋ `/v1/purchase-orders/{id}/invoices` **定义了两次**（少一个响应）⇒ ⇒
+    **路径数不变这件事本身证明了「路径数绿 ≠ 契约对」** ✓。
+  - **产品仓现状**：`main` **79 commits**、工作树干净、**543 测试**绿、clippy 净、fmt 净、
+    OpenAPI **106 paths** ✓、CHANGELOG 已补（Unreleased 段按 Added/Changed/Fixed 排序）✓。
   - ⚠️ **台账生存检查（当场实测到一次回退）**：本窗 `cd3de6073` 提交里的贸易账目
     （`trade-domain-missing-executors` 的现状段）**已被别窗基于旧 HEAD 的整文件提交静默回退**
     ⇒ 「提交成功」≠「你的内容还在 HEAD」⇒ ⇒ 本轮已**重加**并按新立规逐条复验
