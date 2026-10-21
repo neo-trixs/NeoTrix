@@ -122,6 +122,27 @@
 - **仍缺验证的只剩 B′ 一条**（`absorb_summary_line`）：本窗最后一次尝试仍在等 artifact 锁，
   未见结果 ⇒ 已登记为 TODO 条目 `absorb-summary-line-verify`（含完成定义与变异探针要求）。
 
+### 3.8 ✅ 全部收口：B′ 也拿到绿灯 ＋ 变异探针成立（TODO 已退场）
+
+- `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测
+  `test_absorb_summary_names_rejected_entries`）⇒ B′ **验证通过**。
+- **变异探针**：把 `absorb_summary_line` 退回旧格式（只报成功数）⇒ 该单测**红**
+  （`27 passed / 1 failed`，报「摘要须点名被拒类别 invalid: [absorb] 1 entries from sess_demo
+  (cycle=cycle_demo)」—— 旧格式里根本没有被拒信息）⇒ **该测试有鉴别力**，不是装饰。
+- 探针**已立即还原**（好版本在 HEAD ⇒ `git checkout -- <file>` 即可精确复位；`git status` 已验空）。
+- ⇒ TODO 条目 `absorb-summary-line-verify` 按**蜕皮制**（完成即退场）**已退场**，
+  证据留在本节与提交里；`nt_molt.py --check` ⇒ **OK，132 条在账，无违规**。
+
+**⇒ 本窗全部改动的验证终态**：
+
+| 改动 | 验证 | 变异证据 |
+|---|---|---|
+| 磁盘清理（落盘占用口径 / 有界两段式删除 / 任意树扫描） | `nt_act_cleanup` **56 passed / 0 failed** | 三条变异（改回 `len()` / 去掉兄弟判据 / 去掉挂载检查）各自变红 |
+| 审批一次性持久认领（门侧接线 + 库内原语） | `neotrix-neobot --lib approval` **9 passed / 0 failed** | ①认领换回进程内 `HashSet` ⇒ 裸 SQL 断言红（`left: 0, right: 1`）②plan 分支换回 `consumed_plans()` ⇒ 跨重启测试红（`Allow`） |
+| 幂等键钉基质（P1-4） | `nt_trade_idempotency` **21 passed / 0 failed** | 裸 SQL 查行（进程全局 map 即红） |
+| 磁盘口径统一到 L1（D 轨） | `cache_detector` **3 passed / 0 failed** ＋ `nt_act_cleanup` **56 passed** ＋ 层门 **PASS 0 new** | 子代理在干净检出跑完 |
+| `absorb` 摘要行点名被拒条目（B′） | `neotrix-experience` **28 passed / 0 failed** | 退回旧格式 ⇒ 该单测红 |
+
 **E 的实测结论（推翻了我下委托时的前提，如实记）**：我当时的委托前提是「`TermError::TypeMismatch`
 装箱重构未完成 ⇒ 31 个 error」。**开码核实后该前提已过期**：
 - 装箱重构早在 `3432ec578`（2026-10-21 15:33）就**完整落地**（6 个构造点 + 8 个 `matches!` 全改完）；
