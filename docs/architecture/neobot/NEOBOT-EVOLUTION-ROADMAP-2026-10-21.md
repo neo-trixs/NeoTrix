@@ -12,7 +12,7 @@
 
 | # | 事项 | 判据 |
 |---|---|---|
-| 0.1 | 真窗 e2e **真跑一次**（守门器 `nt_neobot_e2e_watch.py` 已挂后台，机器空闲即自动触发） | 证据目录 `$TMPDIR/rp-live-<ts>/` 产出 `report.md` + 各环截图；红了按**真缺陷**逐条修 |
+| 0.1 | 真窗 e2e **真跑一次** ✅（2026-10-21） | 已在**干净检出**里真跑：证据 `$TMPDIR/rp-fix7-1792559348/report.md` ⇒ **49 PASS / 0 FAIL**（R0–R9 八环全过）。抓到并修了 **1 个真缺陷**（MCP 服务器列表在插件分区**永不渲染** ⇒ 用户看不到自己的 MCP 服务器 ⇒ 修法 + 2 条桌面回归门，变异已验）与 **3 处探针陈旧判据**（详见交接 §3.28） |
 | 0.2 | 桌面 crate 在**干净检出**里复核一次（他窗 core WIP 频繁挡住主树） | `cargo test --bin neobot` 45/45 绿 + 记录检出身份与时间戳 |
 | 0.3 | TODO.yml 登记 4 条硬缺口（蜕皮制，**完成即退场**） | `neobot-desktop-realwindow-e2e` / `neobot-desktop-ci-package` / `neobot-grant-ui-button`（UI 已接 ⇒ 退场）/ 压缩模型摘要（见 1.2） |
 | 0.4 | 交接件补 §3.25（自审 + 路线指向本文），stamp + verify | `nt_handoff_attest.py verify` rc=0 |
