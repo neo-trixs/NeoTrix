@@ -46,30 +46,47 @@ use super::super::wire::WireEvent;
 const CODE_CONTEXT_INDEX_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 const CODE_CONTEXT_MAX_FILES: usize = 3000;
 
-type CodeContextCache = std::sync::Mutex<Option<(std::time::Instant, SymbolIndex)>>;
+/// 缓存条目：**必须带 root**（2026-10-21 修复）。
+///
+/// 教训：只缓存「最近一次建的索引」时，**先跑的调用会把索引留在全局缓存里**，
+/// 后续换一个 root 的查询会拿到**错目录的索引** ⇒ 查不到任何东西（实测：
+/// `code_context_返回符号工件` 拿到空工件）。⇒ 缓存键必须含 root。
+struct CodeContextEntry {
+    root: std::path::PathBuf,
+    built_at: std::time::Instant,
+    index: SymbolIndex,
+}
+
+type CodeContextCache = std::sync::Mutex<Option<CodeContextEntry>>;
 
 fn code_context_cache() -> &'static CodeContextCache {
     static CACHE: std::sync::OnceLock<CodeContextCache> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
-/// 取符号上下文工件：命中缓存直接查；过期或首次则重建（有界）后查。
+/// 取符号上下文工件：命中缓存（同 root 且未过期）直接查；否则重建（有界）后查。
 fn code_context_bundle(root: &std::path::Path, query: &str, max_entries: usize) -> String {
     let mut guard = match code_context_cache().lock() {
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
     let now = std::time::Instant::now();
-    let stale = match guard.as_ref() {
-        Some((built_at, _)) => now.duration_since(*built_at) >= CODE_CONTEXT_INDEX_TTL,
-        None => true,
+    let usable = match guard.as_ref() {
+        Some(entry) => {
+            entry.root == root && now.duration_since(entry.built_at) < CODE_CONTEXT_INDEX_TTL
+        }
+        None => false,
     };
-    if stale {
+    if !usable {
         let index = SymbolIndex::build_capped(root, CODE_CONTEXT_MAX_FILES);
-        *guard = Some((now, index));
+        *guard = Some(CodeContextEntry {
+            root: root.to_path_buf(),
+            built_at: now,
+            index,
+        });
     }
     match guard.as_ref() {
-        Some((_, index)) => index.context_bundle(query, max_entries),
+        Some(entry) => entry.index.context_bundle(query, max_entries),
         None => String::new(),
     }
 }
@@ -1364,6 +1381,29 @@ mod code_context_tests {
         std::fs::write(dir.path().join("a.rs"), "pub fn present_fn() {}\n").expect("写夹具");
         let bundle = super::code_context_bundle(dir.path(), "absent_symbol_xyz", 10);
         assert!(bundle.is_empty(), "无命中必须是空工件，实际：{bundle}");
+    }
+
+    /// 2026-10-21 回归：索引缓存**必须按 root 分键**。
+    ///
+    /// 缺陷复现：缓存只存「最近一次建的索引」时，先查 A 目录再查 B 目录，
+    /// B 会拿到 **A 的索引** ⇒ 查 B 的符号必然落空（本窗实测
+    /// `code_context_返回符号工件` 因测试顺序不同而偶发拿到空工件）。
+    /// 本测试**同进程内先后查两个 root**，与执行顺序无关 ⇒ 修复前必红。
+    #[test]
+    fn code_context_缓存按_root_分键() {
+        let dir_a = tempfile::tempdir().expect("tempdir a");
+        let dir_b = tempfile::tempdir().expect("tempdir b");
+        std::fs::write(dir_a.path().join("a.rs"), "pub fn alpha_only_in_a() {}\n")
+            .expect("写夹具 a");
+        std::fs::write(dir_b.path().join("b.rs"), "pub fn beta_only_in_b() {}\n")
+            .expect("写夹具 b");
+        let a = super::code_context_bundle(dir_a.path(), "alpha_only_in_a", 10);
+        let b = super::code_context_bundle(dir_b.path(), "beta_only_in_b", 10);
+        assert!(a.contains("alpha_only_in_a"), "A 目录必须命中自己的符号，实际：{a}");
+        assert!(
+            b.contains("beta_only_in_b"),
+            "第二个 root 不得复用第一个 root 的索引，实际：{b}"
+        );
     }
 }
 
