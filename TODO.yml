@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 84
+  total_items: 85
   conflicts: 0
 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。  context: '2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1187,3 +1187,21 @@ items:
     ⇒ 需要一个覆盖临时区的回收口径。
     验收：临时区无超过 24h 且无进程占用的独立 target；`target/release` 有明确保留策略。
     成本：小（纪律 + 一条脚本）。
+- id: zero-consumer-backlog-1348
+  title: 全仓零消费者条目 7804 个（真死 1348 / 文件内自用 6456）——「已建成未接线」是系统性欠债
+  status: pending
+  priority: high
+  created: '2026-10-21'
+  updated: '2026-10-21'
+  evidence: 2026-10-21 用新工具 `plugins/scripts/ops/nt_zero_consumer_audit.py`（单遍倒排索引，
+    4000 文件 15.8s）实测：neotrix-core/src 下 **7804** 个零消费者条目，涉 1531 个文件
+    ——其中 `dead`（全仓零引用）**1348** 个、`file_local`（只在自家文件被用 ⇒ 模块级零消费者）**6456** 个。
+    multi_agent 命中 31 个（delegation 7 / role 5 / monitor 5 / scheduler 4 / optimizer 3 /
+    crew 2 / coordinator 2 / task_routing 2 / dag 1），**真死 0** ⇒ 与本窗 rg 结论一致
+    （该模块「跨文件消费者为 0」但内部自洽，属**未接线**而非死代码）。
+    处置纪律（沿用既有纪律）：不许既不接线也不标 —— 每个条目须落到
+    ①接线 ②删除 ③显式 design-only 三选一；**不许自动删**。
+    建议分批：先取 `dead` 且**不在任何测试里**的（真死候选），逐个开码确认后处理；
+    `file_local` 大多是 builder/类型（正常），只审**模块级**（整模块零外部引用）那批。
+    验收：每批处理后重跑巡检，`dead` 数单调下降且每次下降都有 commit 依据。
+    成本：中（工具已就位，剩下是逐条判定的工作量）。

@@ -143,8 +143,15 @@ KB 新增 28 节点（6 去重 / 5 带四元组）；census 新增 23 仓。
 | 6 运维按**字节上限** | `guardian.rs` 轮转加 `max_total_bytes`（默认 15 GiB）+ `keep_n` 10→2；**至少留最新 1 份**（恢复路径必须有候选） | `test_rotate_enforces_byte_cap` / `test_rotate_keeps_at_least_one_backup`，`guardian` 36/36 PASS |
 | 6 doctor 报总字节 | `sysops.rs` doctor 增「备份总占用 X GiB」（此前只报份数） | `cargo check -p neotrix --lib` rc=0 |
 | 3 技能契约成门 | 新增 `plugins/scripts/ops/nt_skill_contract_audit.py`（`--selftest` 合成夹具自测）+ 基线 `plugins/scripts/skill-contract-baseline.txt`（66 条存量豁免，新增判红）＋ **接 CI**（先探针后门） | selftest PASS；CI YAML 有效；**当场抓到 2 处他技能命令路径断链并已修**（`pixel-dragons`、`dev-tools/project-map` 的 `skills/…` → `plugins/skills/…`） |
-| 5 零消费者巡检成工具 | 新增 `plugins/scripts/ops/nt_zero_consumer_audit.py`（两档口径：`dead` 真死 / `file_local` 模块级零消费者；`--selftest` 覆盖活/死两态） | selftest PASS（初版把「自家文件内被调用」误判 ⇒ 被 selftest 抓到后改口径） |
+| 5 零消费者巡检成工具 | 新增 `plugins/scripts/ops/nt_zero_consumer_audit.py`（两档口径：`dead` 真死 / `file_local` 模块级零消费者；单遍倒排索引，4000 文件 **15.8s**） | selftest PASS（两轮口径修正都被 selftest 抓到：① 把「自家文件内被调用」误判；② 跳过整条定义行会丢掉同行的他项引用）。**实跑：7804 个零消费者条目（真死 1348 / 文件内自用 6456，1531 文件）**；multi_agent 31 个且**真死 0** ⇒ 与本窗 rg 结论一致（未接线 ≠ 死代码）⇒ 欠债清单入 TODO `zero-consumer-backlog-1348` |
 | 1/4/7 流程修复 | `external-absorption/SKILL.md` 写入三节：产能配比 4:4:2 + 收工必答「消灭了几个零读点」｜文档声称 ⇒ 开码核实那一行 + 量化声明二分｜底稿落被忽略目录 + 删目录两道取证 | — |
+
+## 4.3 跨窗阻断（**非我方改动**，只报不碰）
+
+`check-layer-deps.sh --strict` 现报 **1 处新违规**：
+`l1_action/nt_act/nt_act_trade/tree_dispatch.rs:230` 引用 `l4_emotion`
+（声明层 l1_action ⇒ 越层）。属**他窗 trade 域在途 WIP**，本窗未接手；
+接手窗口需注意 CI 会因此红。
 
 ## 5. 本窗事故与处置（记录不撒谎）
 
