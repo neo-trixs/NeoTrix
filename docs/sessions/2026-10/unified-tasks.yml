@@ -18,16 +18,16 @@ meta:
     handoff_unregistered: 1033
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 137
-    todo_total: 138
+    todo_pending: 139
+    todo_total: 140
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 236082
+  - bytes: 239596
     exists: true
     source: TODO.yml
-  - bytes: 16814
+  - bytes: 17736
     exists: true
     source: docs/sessions/OPEN-DEFECTS.md
   - bytes: 28322
@@ -36,7 +36,7 @@ meta:
   - bytes: 26206
     exists: true
     source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
-  union_size: 174
+  union_size: 176
 tasks:
   audit:
   - confidence: exact
@@ -2558,7 +2558,7 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 三道门既没接 CI 也没登记豁免（门覆盖元门 P1 判红）：genui-routing-check / harness-scan / nightly-status-gate
+    title: 四道门既没接 CI 也没登记豁免（门覆盖元门 P1 判红）：genui-routing-check / harness-scan / nightly-status-gate / nt_plugin_register.py
     uid: todo:ci-wire-3-uncovered-gates
   - confidence: exact
     evidence: 2026-10-21 本窗实测（为「版本更新」查口径时发现）：① 仓内唯一的 CHANGELOG.md 标题是「NeoTrix Desktop V2 — Changelog」，最新段
@@ -2576,6 +2576,36 @@ tasks:
     tier: todo
     title: 发布版本线与 crate 版本字段脱节：CHANGELOG（Desktop V2 线）已到 v0.25.4，而 Cargo.toml 的 workspace version 仍是 0.23.0
     uid: todo:release-version-line-divergence
+  - confidence: exact
+    evidence: '2026-10-21 本窗实测（两道门独立复现，命令与输出逐字）：① bash plugins/scripts/check-crystal-plugins.sh --strict
+      ⇒ VIOLATION(G3): ''nt_data_cell'' has no compat path left in neotrix-core/src/l5_cognition/nt_crystal_core/mod.rs（old
+      paths must keep working）⇒ FAIL(strict) ② python3 plugins/scripts/ops/nt_plugin_register.py --strict
+      ⇒ VIOLATION: no-compat-path: nt_data_cell ⇒ rc=1。两道门都只被 .githooks/pre-push 链消费（或零消费者）⇒ **没有 CI'
+    id: crystal-plugin-compat-path-nt-data-cell
+    links: []
+    loc: '- id: crystal-plugin-compat-path-nt-data-cell'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 晶体插件边界门实测红：nt_data_cell 缺顶层兼容导出（旧路径必须继续可用），而该文件正被别窗改动
+    uid: todo:crystal-plugin-compat-path-nt-data-cell
+  - confidence: exact
+    evidence: 2026-10-21 本窗实测（子代理只读盘点 + 本窗复核）：plugins/scripts/ 下 352 个 .sh/.py/.mjs 里，**231 个不在 .neotrix/task-index.json**
+      ⇒ 元门 plugins/scripts/ops/nt_gate_coverage.py 只能看到索引里 kind=gate 的 59 道 ⇒ **未登记的门对它完全不可见**（这正是 nt_plugin_register.py
+      这道能抓真缺陷的门一直没被发现的原因）。⇒ 同时实测 task-index.json 的 excluded 登记表**陈旧 18 天**（平台采集那组写「nt_douyin_*.py (6)」实为
+      7 个 douyin 脚本、nt_deepseek_*.py 实为 1 个、nt_doubao_login.py 未点名）⇒ 本窗已把该组纠正并新登记「一
+    id: task-index-blindspot-unregistered-gates
+    links: []
+    loc: '- id: task-index-blindspot-unregistered-gates'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 门覆盖元门的盲区：仓内 352 个脚本里只有 59 个登记进索引 ⇒ 未登记的门（如 nt_plugin_register.py）元门根本看不见
+    uid: todo:task-index-blindspot-unregistered-gates
 triage_queue:
   items:
   - confidence: candidate

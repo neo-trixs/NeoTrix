@@ -15,13 +15,13 @@
 
 | 口径 | 数量 | 说明 |
 |---|---:|---|
-| 台账在账（TODO.yml 全部） | 138 | 其中待办 137 / 进行中 1 |
+| 台账在账（TODO.yml 全部） | 140 | 其中待办 139 / 进行中 1 |
 | 遗留缺陷入口未关闭 | 7 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
 | 排期正典未完成（批次 A~E） | 6 | `FINAL-ROADMAP` §5，去掉已标完成行 |
 | 特性级清单未完成（第 1 部分） | 12 | `FEATURE-MAP-TASKS` 第 1 部分 |
 | 需裁决项（排期 + 特性两侧） | 9 | 禁止 需项目所有者裁决，agent 不能自裁 |
 | 架构审计非绿门 | 3 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
-| **去重后并集** | **174** | 同一件事只算一次；映射见 §4 |
+| **去重后并集** | **176** | 同一件事只算一次；映射见 §4 |
 
 ## 2. 台账（TODO.yml，唯一真源）
 
@@ -30,6 +30,7 @@
 | high | `bench-bin-rusqlite-type-mismatch` | 未开始 | bin neotrix-shanhai-link 编译不过 —— rusqlite 类型不匹配（expected rusqlite::Connection, found Conne |
 | high | `ci-clippy-leg-not-gating` | 未开始 | CI clippy 覆盖：15/16 crate 已入两条腿（含工具链钉回仓库钉版）⇒ 余 1 个 crate 待净身入腿 |
 | high | `commit-safe-wrapper` | 未开始 | 安全提交包装 nt_commit_safe.sh —— 治共享 index 的双向污染（夹带 + 旧副本回滚） |
+| high | `crystal-plugin-compat-path-nt-data-cell` | 未开始 | 晶体插件边界门实测红：nt_data_cell 缺顶层兼容导出（旧路径必须继续可用），而该文件正被别窗改动 |
 | high | `dead-test-and-false-green-detectors` | 未开始 | 把「死用例」与「假绿」从个人纪律做成机器可查的门（死用例静态检出 + 端到端判据必须走生产接线点） |
 | high | `full-lib-green-evidence` | 未开始 | 全量 lib 测试的绿证据（本机三次被环境挡：链接 SIGKILL ×1 + 会话重启 ×2） |
 | high | `game-generator-clean-tree-integration-verify` | 未开始 | nt_game/nt_generator 的仓内集成验证（整个 neotrix crate 编译 + cargo xl 全量）尚未在本机完成 —— 只有离仓 harness 证据 |
@@ -73,7 +74,7 @@
 | medium | `capability-tree-market-manifest-drift` | 未开始 | nt-core-capability-tree 的 market 清单测试在干净检出 @HEAD 上就是红的（既存失败，非本窗引入） |
 | medium | `cargo-audit-findings-triage` | 未开始 | 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf- |
 | medium | `ci-clippy-1.99-lint-drift` | 未开始 | CI clippy 工具链漂移（已裁：钉 1.94.0 + 2 条残余 scoped allow；1.99 升级演练 140 条待做） |
-| medium | `ci-wire-3-uncovered-gates` | 未开始 | 三道门既没接 CI 也没登记豁免（门覆盖元门 P1 判红）：genui-routing-check / harness-scan / nightly-status-gate |
+| medium | `ci-wire-3-uncovered-gates` | 未开始 | 四道门既没接 CI 也没登记豁免（门覆盖元门 P1 判红）：genui-routing-check / harness-scan / nightly-status-gate / n |
 | medium | `core-all-targets-debt` | 未开始 | neotrix（core）的 --all-targets 存量已见 3 条、全量条数未测完 ⇒ 该 crate 暂保持 --lib 腿 |
 | medium | `decor-noise-r6-stock-debt` | 未开始 | R6「标记用文字」的存量装饰符号债 —— 干净检出 116 个文件带装饰符号（棘轮新增 0）⇒ 收口条件与分批口径 |
 | medium | `disk-usage-semantic-adoption` | 未开始 | 磁盘计量口径：落盘占用（calculate_disk_usage）要不要接管 size_bytes？—— 语义裁决，非纯重构 |
@@ -122,6 +123,7 @@
 | medium | `shared-tree-cargo-fmt-hygiene` | 未开始 | 共享树上 cargo fmt -p <包> 会把整个包格式化 ⇒ 上千个文件变脏且混入他窗 WIP |
 | medium | `skill-manifest-missing-71` | 未开始 | 71 个技能全部没有 .ntx-manifest.json（SKILL-SPEC 规则 7 的「薄索引」未落地） |
 | medium | `taint-hits-manual-triage` | 未开始 | 污点门 3 条命中的人工处置（降噪后真候选：MDREAM_BIN 选命令 / CLI 输出路径 / 用户输入进 .arg） |
+| medium | `task-index-blindspot-unregistered-gates` | 未开始 | 门覆盖元门的盲区：仓内 352 个脚本里只有 59 个登记进索引 ⇒ 未登记的门（如 nt_plugin_register.py）元门根本看不见 |
 | medium | `temp-target-recycle-discipline` | 未开始 | 每个验证窗口各建独立 CARGO_TARGET_DIR 且从不回收 —— 临时区已积 5 个 2–9G |
 | medium | `test-action-install-url` | 未开始 | 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修） |
 | medium | `trade-domain-missing-executors` | 未开始 | 贸易能力 6 条里只有 2 条可执行（3 条仅声明 + 1 条脚手架）⇒ 「上架」不等于「能干活」 2026-10-21 现状（运行期清单 8 条：可执行 7 / 脚手架 1）：  |
@@ -298,7 +300,7 @@
 
 | 源 | 在 | 字节 |
 |---|---|---:|
-| `TODO.yml` | 是 | 236082 |
-| `docs/sessions/OPEN-DEFECTS.md` | 是 | 16814 |
+| `TODO.yml` | 是 | 239596 |
+| `docs/sessions/OPEN-DEFECTS.md` | 是 | 17736 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |
