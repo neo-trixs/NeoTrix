@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-21'
-  total_items: 145
+  total_items: 144
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯 —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式 ⇒ 该单测红：27 passed / 1 failed，报「摘要须点名被拒类别 invalid: [absorb] 1 entries from sess_demo」）＋ 探针**已立即还原**（好版本在 HEAD，`git checkout --` 即可复位）⇒ 完成定义①②③全达成 ⇒ 退场，证据入交接 §3.7。2026-10-21 晚 disktree+paperclip 双吸收窗（提交 13e4d0bfd / fe4cccefe / af0928b7d / e5e2ccd7d / 82077db71 / 14234bf2e）：磁盘清理补齐（落盘占用口径 ＋ 有界两段式删除 ＋ 任意树扫描）＋ 审批一次性改库内原子认领（跨进程/跨重启只成立一次）＋ 假绿断言普查（1 条已证伪假绿已修：裸 SQL 钉基质）＋ 经验落盘 17 条（cycle disk1021a/c/d/e/f）。新收 4 条（absorb-summary-line-verify · shared-index-stale-market-entry · restart-evidence-census · disk-usage-semantic-adoption）⇒ 132→136 条在账。2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49， 2026-10-21 晚 统一任务清单轮：退场 1 条（crystal-core-test-crate-path-break —— HEAD 实测 nt_crystal_core/tests.rs 内 crate 外路径 neotrix 双冒号 命中 0 ⇒ E0433 已不复存在）＋ 新收 2 条（ci-wire-3-uncovered-gates · release-version-line-divergence）⇒ 137→138 条在账。 2026-10-21 晚 统一任务清单轮（第二批）：新收 2 条（crystal-plugin-compat-path-nt-data-cell —— 两道门独立复现该缺陷但无 CI 腿，且相关文件正被别窗在途改动 ⇒ 本窗只报不改；task-index-blindspot-unregistered-gates —— 352 脚本仅 59 入索引 ⇒ 元门看不见未登记的门）＋ 任务索引登记表纠正（平台采集组陈旧 18 天 ⇒ 已纠正并新登记一次性审计组）⇒ 138→140 条在账。 2026-10-21 晚 统一任务清单轮（第三批）：新收 1 条（doc-pointer-drift-repo-wide —— 仓级指针存量约 2037 处，本窗的门只扫正典文档集 ⇒ hard=0）＋ 新建文档指针门（先探针后门；空根 rc=2 判据未生效）⇒ 140→141 条在账。 2026-10-21 晚 统一任务清单轮（第四批）：退场 1 条（agents-pointer-drift-roadmap-path —— 已修完：带前缀死链 33 处消除（14 个文件、45 行纯路径替换，逐条 test -e 核实；新建的文档指针门在正典文档集上读数 hard=0）⇒ 残余的裸名指针另立条目 bare-name-pointer-attribution）⇒ 141→141 条在账。 2026-10-21 晚 统一任务清单轮（第五批，遗留缺陷入口对账落地）：退场 1 条（open-defects-stale-reconcile —— 对账已完成：7 条逐条复核 ⇒ 只开 2 条）＋ 新收 5 条（integration-test-reenable-nt-meta · license-exception-stale-record · capability-market-ui-panel · capability-ring-inner-verification-wiring · roadmap-status-column-stale）⇒ 遗留缺陷入口的未关闭数由 7 降到 2（P2-11 / N1）⇒ 141→145 条在账。
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1780,12 +1780,22 @@ items:
   updated: '2026-10-21'
   evidence: "演化账本 intake（吸收记录 §5 的 I-4 行）。触发条件：nt_agent/presets.rs 的 draft_reply **真正接上模型调用**时（当前只有能力卡、无执行体）。⛔ 别落在 salesperson_profiling.rs —— 实测该文件 generate_profile 零生产消费者（全仓仅本文件测试调用）⇒ 在零消费者节点上做增强等于造第二个没人用的功能。"
 - id: trade-product-object-drafts
-  title: 产品 N3：对象动作产出草稿（询价给采购 / 催尾款 / 生产同步）—— 机制已就位但对象动作还没接上
+  title: 产品 N3：对象动作产出草稿（询价给采购 / 催尾款 / 生产同步）—— **已接上**（一条通用路径，不是三份）
   status: pending
   priority: high
   created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "威斯迪 42 节点对照表（nt-trade/docs/FLOW-NODES-WEISTDI.md）查出的缺口 N3。机制侧已就位：outbox 有「已起草待审」状态（提交 af1a353，带迁移 023 重建表放宽 CHECK）＋ 唯一的放行端点（approve）＋ 投递口只取 queued ⇒ 草稿天然不会被发出去；询盘「回话」已是一个端到端样例（提交 57cc90c，主窗复核补状态闸与 404 后为 32ca398）。**缺的是「对象动作 → 草稿」这一步**：报价、催尾款、生产同步这些跨部门动作目前没有对象动作去产出草稿，机制空转。验收：① 任一对象动作能产出一封 drafted 草稿（同一渲染、同一收件人校验、同一附件）② 草稿不满足前置状态时 409 且不留痕 ③ 队列与草稿两条出口都能看到它。成本：中（store 的动作层 + 路由 + E2E + 契约）。⛔ 做法同款：领域函数保持纯，「隔壁对象在不在」由调用方把事实传进来。"
+  updated: '2026-10-22'
+  evidence: '**2026-10-22 已做**（产品仓提交 d0118e8，并入 main 的合并提交 f625eed）：
+    域层 next_steps.rs 加三个动作键（request_quote 询价给采购 / chase_balance 催尾款 /
+    sync_production 生产同步）＋ 合同催款步骤（contract_advice），步骤描述带标准节点集的槽位 code；
+    存储层**一条通用路径** draft_object_message（对象引用 ＋ 动作 ＋ 模板 ＋ 收件人 ＋ 载荷 ＋ 附件）
+    ⇒ 产出 drafted 草稿；**回话与跨部门消息共用同一个写点** write_drafted_message ⇒ 同一渲染、
+    同一收件人校验、同一附件；动作不满足即 409 且**不留痕**；端点 POST /v1/objects/{kind}/{id}/messages；
+    E2E 3 例（草稿生命周期 / 三条消息同路径 / 不满足即拒）＋ 变异探针两处见红后还原。
+    **未做（其余部分）**：报价侧的「发起询价」没做（标准节点集里 rfq_issue 的 subject_type 是
+    purchase_order ⇒ 只挂在采购单上）；**客户侧应收台账还没有**（见 trade-product-customer-receivables）
+    ⇒ 催尾款这条建议对每个已签合同都会出现，且只进逐记录建议、不进统一队列（队列的约定是
+    「做完的记录离开队列」）。'
 - id: trade-product-policy-checks
   title: 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 对应威斯迪红线 3/4/5
   status: pending
@@ -1794,12 +1804,19 @@ items:
   updated: '2026-10-21'
   evidence: "威斯迪对照表缺口 N4，对应客户五条红线里的第 3/4/5 条（利润率下限、交期下限、评审可否决）。机制侧已有先例可抄：tariff 的未校准规则本轮就按「规则未校准就不许出数」实现（未校准直接 409 tariff_not_calibrated，要估算必须显式声明放行）⇒ 政策型校验的形态是现成的：**数值与门槛是租户填的数据，产品在动作前校验并拒绝**，产品不内置任何具体门槛。验收：① 租户能设置门槛（值存租户侧，不进代码）② 动作前校验，不满足即拒且给出可读原因 ③ 未设置门槛时行为明确（放行还是拒绝，要有裁决并写进 ADR）。成本：中。⛔ 别把威斯迪的具体数值写进产品代码 —— 那是租户数据（见 42 节点对照表的口径）。"
 - id: trade-product-sla-and-redaction
-  title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— 对应红线 1/2
+  title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— **N5 已做，N2 仍缺**
   status: pending
   priority: medium
   created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "威斯迪对照表缺口 N2 与 N5，对应客户红线第 1/2 条（成本与供应商的可见范围）。SLA 侧：步骤目前不带「应完成时间」，因此既不能催也不能统计超时 ⇒ 缺的是「步骤带截止时间 + 超期可见」，而**时限值是租户数据**（每节点几小时是这一家的口径）。保密侧：角色能做什么已有机制（ScopeSet 那套，nt-trade 侧角色判据在域层），但**字段级**可见性没有 —— 采购成本与供应商名目前对所有能读采购单的角色都可见 ⇒ 需要按角色脱敏。注意红线 1 的原文是「成本/供应商不得对客户侧角色可见」⇒ 脱敏要在**响应塑形层**做，不能只在界面做（服务端也要保证）。验收：① 角色看不到采购成本与供应商名（服务端返回即已脱敏，不是前端隐藏）② 步骤带截止时间且超时可见 ③ 两者都有负向用例（不该看到的确实看不到）。成本：中。"
+  updated: '2026-10-22'
+  evidence: '**2026-10-22 N5 已做**（产品仓提交 faa3f70，并入 main 的合并提交 9d276fc）：
+    域层 visibility.rs（规则判定 ＋ 内建缺省）＋ 存储层 field_visibility.rs（读规则 ＋ **服务端响应塑形**）
+    ⇒ 客户与采购单的四条读路径按角色返回：visible 原样 / masked 字段在但值被扣住 / hidden 键根本不在响应里；
+    端点 GET /v1/tenant/field-visibility；E2E 7 例 ＋ 变异探针见红后还原。
+    **缺省裁决（租户没回答的问题的答案）**：缺规则**不等于**放行 —— 商业敏感字段（成本价 / 供应商 /
+    租户自定义列）对 sales 打码、对 viewer 不返回，admin/ops 原样；**租户自己写的规则永远优先**。
+    **N2（逐节点时限）仍未做**：节点表有 sla_hours、客户表有 next_remind_at，但**步骤还没带「应完成时间」**，
+    也没有「超期可见」这条读面 ⇒ 台账这一条仍开着。'
 - id: trade-product-customer-receivables
   title: 产品 N7：客户侧预付款与应收台账缺位（节点 27/37/38）—— 目前只有采购侧的钱，客户侧的钱没有落点
   status: pending
@@ -1934,22 +1951,6 @@ items:
   updated: '2026-10-21'
   evidence: "2026-10-21 本窗实测：nt-handoff-hygiene.sh 判据 1 要求「磁盘上 docs/sessions 下全部 .md ↔ README 表格行逐份对齐」⇒ 当前门**判红**（差集全是别窗在途的新交接件，例：handoff-trade-reply-absorb-2026-10-21.md / handoff-trendshift-composition-2026-10-21.md / neobot-self-review-2026-10-21.md / nonauthor-read-batch23-2026-10-21.md 等）。本窗只补了自己新增的那一行（UNIFIED-TASK-LIST.md）⇒ **别窗的缺口不代改**（他们提交时自己会补）。**完成定义**：磁盘与表格逐份对齐 ⇒ 卫生门转绿；表头份数与日期同步。⛔ 纪律：新增交接必须同时补本表一行，否则门判红。"
 
-- id: nt-crystal-serve-capability-call-exit-zero
-  title: nt-crystal-serve capability-call 派发失败时仍返回退出码 0 —— 只看退出码的调用方会把失败当成功
-  status: pending
-  priority: high
-  created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: '2026-10-21 晚二进制级实测（干净检出 0d305a6f2 ＋ 独立 target 构建的 nt-crystal-serve）：
-    派发失败时错误被**序列化进 JSON**（形如 Err 键的输出）却没有走到 main() 的 Err 分支 ⇒ 退出码仍是 0。
-    根因：neotrix-core/src/entry/nt_crystal_serve.rs 的 run_capability_call 里
-    `let out = block_on_dispatch(fut)?;` 的内层类型是 Result<Value,String> ⇒ 外层的 ? 只取到 Ok(Err(..))；
-    只有「能力未上架」那条才 exit 1。**实测到的三类失败都返回 0**：产品未配置（NotConfigured）、
-    产品不可达（连不上）、以及未接线 op。⇒ 任何只检查退出码的脚本（CI 步骤、发布门、agent 工具面）
-    都会把「派发没成」读成「跑过了」—— 这正是本仓反复记的那类「失败静默」。
-    **完成定义**：① 派发失败 ⇒ 退出码非 0（保留 JSON 里的 Err 文本供人看）② 加一条判据：注入一个必然失败的
-    派发 ⇒ CLI 退出码非 0（先红后绿，变异探针）③ 现有只判退出码的调用方复查一遍（CI 腿、门、agent 工具面）。
-    ⛔ 修的时候别把 Err 文本也吞掉：退出码给机器，文本给人。成本：小（一处错误传播 ＋ 一条断言）。'
 - id: ci-wire-3-uncovered-gates
   title: "四道门既没接 CI 也没登记豁免（门覆盖元门 P1 判红）：genui-routing-check / harness-scan / nightly-status-gate / nt_plugin_register.py"
   status: pending
