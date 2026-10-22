@@ -3,8 +3,8 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
-  updated_at: '2026-10-21'
-  total_items: 144
+  updated_at: '2026-10-22'
+  total_items: 152
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯 —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式 ⇒ 该单测红：27 passed / 1 failed，报「摘要须点名被拒类别 invalid: [absorb] 1 entries from sess_demo」）＋ 探针**已立即还原**（好版本在 HEAD，`git checkout --` 即可复位）⇒ 完成定义①②③全达成 ⇒ 退场，证据入交接 §3.7。2026-10-21 晚 disktree+paperclip 双吸收窗（提交 13e4d0bfd / fe4cccefe / af0928b7d / e5e2ccd7d / 82077db71 / 14234bf2e）：磁盘清理补齐（落盘占用口径 ＋ 有界两段式删除 ＋ 任意树扫描）＋ 审批一次性改库内原子认领（跨进程/跨重启只成立一次）＋ 假绿断言普查（1 条已证伪假绿已修：裸 SQL 钉基质）＋ 经验落盘 17 条（cycle disk1021a/c/d/e/f）。新收 4 条（absorb-summary-line-verify · shared-index-stale-market-entry · restart-evidence-census · disk-usage-semantic-adoption）⇒ 132→136 条在账。2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49， 2026-10-21 晚 统一任务清单轮：退场 1 条（crystal-core-test-crate-path-break —— HEAD 实测 nt_crystal_core/tests.rs 内 crate 外路径 neotrix 双冒号 命中 0 ⇒ E0433 已不复存在）＋ 新收 2 条（ci-wire-3-uncovered-gates · release-version-line-divergence）⇒ 137→138 条在账。 2026-10-21 晚 统一任务清单轮（第二批）：新收 2 条（crystal-plugin-compat-path-nt-data-cell —— 两道门独立复现该缺陷但无 CI 腿，且相关文件正被别窗在途改动 ⇒ 本窗只报不改；task-index-blindspot-unregistered-gates —— 352 脚本仅 59 入索引 ⇒ 元门看不见未登记的门）＋ 任务索引登记表纠正（平台采集组陈旧 18 天 ⇒ 已纠正并新登记一次性审计组）⇒ 138→140 条在账。 2026-10-21 晚 统一任务清单轮（第三批）：新收 1 条（doc-pointer-drift-repo-wide —— 仓级指针存量约 2037 处，本窗的门只扫正典文档集 ⇒ hard=0）＋ 新建文档指针门（先探针后门；空根 rc=2 判据未生效）⇒ 140→141 条在账。 2026-10-21 晚 统一任务清单轮（第四批）：退场 1 条（agents-pointer-drift-roadmap-path —— 已修完：带前缀死链 33 处消除（14 个文件、45 行纯路径替换，逐条 test -e 核实；新建的文档指针门在正典文档集上读数 hard=0）⇒ 残余的裸名指针另立条目 bare-name-pointer-attribution）⇒ 141→141 条在账。 2026-10-21 晚 统一任务清单轮（第五批，遗留缺陷入口对账落地）：退场 1 条（open-defects-stale-reconcile —— 对账已完成：7 条逐条复核 ⇒ 只开 2 条）＋ 新收 5 条（integration-test-reenable-nt-meta · license-exception-stale-record · capability-market-ui-panel · capability-ring-inner-verification-wiring · roadmap-status-column-stale）⇒ 遗留缺陷入口的未关闭数由 7 降到 2（P2-11 / N1）⇒ 141→145 条在账。
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -1797,12 +1797,25 @@ items:
     ⇒ 催尾款这条建议对每个已签合同都会出现，且只进逐记录建议、不进统一队列（队列的约定是
     「做完的记录离开队列」）。'
 - id: trade-product-policy-checks
-  title: 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 对应威斯迪红线 3/4/5
+  title: 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— **已做**（租户门槛在动作前被读出来并拒绝）
   status: pending
   priority: medium
   created: '2026-10-21'
-  updated: '2026-10-21'
-  evidence: "威斯迪对照表缺口 N4，对应客户五条红线里的第 3/4/5 条（利润率下限、交期下限、评审可否决）。机制侧已有先例可抄：tariff 的未校准规则本轮就按「规则未校准就不许出数」实现（未校准直接 409 tariff_not_calibrated，要估算必须显式声明放行）⇒ 政策型校验的形态是现成的：**数值与门槛是租户填的数据，产品在动作前校验并拒绝**，产品不内置任何具体门槛。验收：① 租户能设置门槛（值存租户侧，不进代码）② 动作前校验，不满足即拒且给出可读原因 ③ 未设置门槛时行为明确（放行还是拒绝，要有裁决并写进 ADR）。成本：中。⛔ 别把威斯迪的具体数值写进产品代码 —— 那是租户数据（见 42 节点对照表的口径）。"
+  updated: '2026-10-22'
+  evidence: '**2026-10-22 已做**（产品仓提交 a86196a，并入 main 的合并提交 b458118）：
+    域层 policy.rs（四个**纯**规则：check_margin_floor / check_discount_cap /
+    check_contract_delivery_floor / check_review_veto ＋ PolicyViolation 的机器标识与中文原因）
+    ＋ 存储层 tenant_policy.rs（读租户规则、按 scope 生效、写规则与价格行）⇒ **动作前判定**：
+    报价接受、报价转合同、合同签署三处，违规 ⇒ 409 ＋ 违规标识 ＋ 中文原因 ＋ **不写库**
+    （判定是只读的，被拒时业务事务根本没开）；端点 GET /v1/tenant/policy-rules；
+    E2E 7 例 ＋ 变异探针两处见红后还原（改阈值比较 ⇒ 域层与 E2E 同时红；把取事实那半改成恒 None ⇒ 同一例红）。
+    **已知限制（已写进代码注释与产品文档）**：① quotes 表没有成本列也没有 SKU ⇒ 参考价取自**租户价格表**
+    ⇒「按 SKU 分档的利润率规则」当前做不到（要报价先带 SKU）；② 交期事实取自 contracts.valid_until，
+    采购交期取流程节点里 threshold_kind=days 的最大天数；③ 评审否决项取自合同上的 checklist
+    （required 且未落定）—— 本仓没有独立的评审对象、workflow_tasks 至今没人写；④ effect=require_approval
+    一律按拒绝处理（本仓没有政策放行流程可走）；⑤ 判定放在 API 层（动作前）而不是 store 方法内部，
+    因为 store 方法区是别人的文件。**余下**：payment_approval_threshold 与 other 两类规则只有类型与解析、
+    没有判据。'
 - id: trade-product-sla-and-redaction
   title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— **N5 已做，N2 仍缺**
   status: pending
@@ -2028,3 +2041,59 @@ items:
   created: '2026-10-21'
   updated: '2026-10-21'
   evidence: "2026-10-21 实测（遗留缺陷入口逐条复核）：排期正源 docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md §5 的批次表里，**状态列与裁决列互相矛盾**（例：A4 的裁决列写「本轮完成」而状态列仍是 ⬜；B5 已被提交 fdd17081 关闭但状态列仍 ⬜）⇒ 逐项真实状态未核 ⇒ 统一清单生成器按「状态列 + 完成标记」双口径判定（`row_state_done`：反向标记未完成/待做/半落地 ⇒ 未闭环；完成标记 ⇒ 闭环）⇒ **两处矛盾会被算作已闭环**，可能少报 1~2 条待办。⇒ **完成定义**：逐行重判 §5 的 31 个 ⬜（每行给出结论 ＋ 证据）⇒ 状态列与裁决列一致 ⇒ 生成器的双口径可以收敛成单口径。⚠️ 排期真源的 A5 注记已被 skill_loader.rs:1019 的 menu_skills() 证伪 ⇒ 该行需一并订正。"
+- id: neocode-permission-mode-unreachable
+  title: "neocode 的 permission_mode 没有任何生产写点 ⇒ 模式永远 auto，shell 实际无审批"
+  status: pending
+  priority: high
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：唯一 mutator 是 `_set_permission_mode`（neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_session.rs:170），全仓零调用方；`AgentState.permission_mode` 默认 auto（同目录 nt_agent_types.rs:102）；`PermissionSystem::policy_gate` 对 Ask 在 auto 下放行（同目录 permissions.rs:40）⇒ `shell` 在默认配置下直接执行，manual/plan 档从 CLI/TUI/桌面都选不到。对位：Claude Code 的 plan/manual 模式是用户可见且可切的安全面。完成定义：① 选一个入口（TUI 斜杠命令或 CLI 旗标）写入该字段；② manual 档在无交互提示时的行为先裁决（拒绝还是排队）；③ 单测钉住 auto 与 manual 两态对 `shell` 的判定相反。"
+- id: neocode-hooks-trigger-density
+  title: "neocode hooks 只接了 6/33 个事件（其余 27 个配了也不触发）"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：单一事实源 `wired_events()`（crates/nt-neocode-rules/src/nt_neocode_hook_run.rs:130）只列 PreToolUse / SessionStart / SessionEnd / UserPromptSubmit / Stop / PostToolUse 六个；其余 27 个事件在装载期只留注记（同文件注释与 nt_neocode_config::hook_config_notes）。这是明示的留表设计，不是隐藏缺陷；但与竞品的全生命周期 hooks（PreCompact / SubagentStart / PermissionDenied / FileChanged 等）有对位差距。完成定义：逐事件裁决要接还是退役，接一个就在生产触发点 + 一条触发计数测试，退役就进废止表；不得只把名字加进 wired_events 而没有真实触发点。"
+- id: neocode-acp-editor-unwired
+  title: "neocode 的 ACP 服务零消费：AcpServer::run_stdio 没有任何生产入口"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：`AcpServer::run_stdio` 在 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs:132，全仓唯一引用是 mod.rs:18 的 `pub use acp::*`；neocode 的 bin 没有 `--acp` 之类入口。neobot 侧有另一套 ACP（crates/neotrix-neobot/src/bin/neobot.rs:2452），与 neocode 不是同一实现。⇒ 编辑器/IDE 接入面对 neocode 不存在。完成定义：① 选定 ACP 版本与握手流程；② 加一个真实入口（bin 旗标或子命令）并接上 `run_stdio`；③ 用一个假编辑器端到端跑一次 initialize + prompt，留下可复跑脚本。⛔ 当前 bin/nt_neocode.rs 是他窗在途文件，动它之前先确认归属。"
+- id: neocode-auto-compact-config-dead
+  title: "neocode 的 auto_compact 配置零读点，交互面也没有 /compact"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：`NeoCodexConfig.auto_compact`（neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_types.rs:26）除定义与默认值外零读点；`ContextPipeline::push` 无条件调用 `compact_if_needed`（同目录 context.rs:93）⇒ 压缩永远开、配置关不掉。`UI_COMMANDS`（crates/nt-neocode-rules/src/nt_neocode_gate.rs:41）没有 `/compact` ⇒ 交互会话只能等自动阈值。同批硬编码：`exec_agent` 固定 `react_loop(input, 4)`（agent/nt_agent_exec.rs:643）与 `ContextPipeline::new(100_000)`（nt_agent_types.rs:185）。完成定义：① 给 ContextPipeline 增加 auto_compact 字段并在 push 处判它；② 从 config 同步到 pipeline（要有生产调用方，不是只加 setter）；③ TUI 增加 `/compact` 且真的走到压缩流水线（不是只回显一行）；④ 上述两条硬编码改为从配置读取。"
+- id: neobot-http-retry-backoff
+  title: "neobot HTTP 单跳无重试：429/5xx 直接变成用户可见失败"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：`post_json_to`（crates/neotrix-neobot/src/nt_http_engine.rs:1196）只调一次 `guarded_request`；全文件没有 retry/backoff 循环（`sleep` 只出现在测试与轮询辅助）。`guarded_request` 的循环只处理重定向（同文件 1111 起），不处理 429/5xx。完成定义：① 先裁决可重试状态码、最大次数、以及对非幂等写请求是否重试；② 有界指数退避 + 可取消（与停止按钮同一令牌）；③ 用本地假服务器注入 429 两次后 200，断言请求次数与最终成功。⛔ 不要无界重试。"
+- id: neobot-mcp-cancel-unwired
+  title: "neobot 停止信号到不了 MCP 调用：单次最长 20s 无法中断"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：`call_mcp_tool`（crates/neotrix-neobot/src/nt_mcp_bridge.rs:361）签名只有 timeout_ms，没有取消参数；`MCP_CALL_TIMEOUT_MS` 为 20_000（同文件 204）。本地 bash 路径有取消令牌（agent 的停止面），MCP 路径没有 ⇒ 用户按停止后子进程仍走完超时。完成定义：① 把取消令牌传进 `McpStdioSession` 的等待循环（轮询子进程或分片读）；② 取消时杀掉子进程并回收；③ 用一个睡眠 mock server 断言取消后在 1s 量级返回而不是等满 20s。"
+- id: neobot-mcp-multi-image
+  title: "neobot MCP 多图只保留第一张：其余落盘但模型看不见"
+  status: pending
+  priority: low
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 代码面实测：`first_image_part`（crates/neotrix-neobot/src/nt_mcp_bridge.rs:420）只取首图；`call_mcp_tool` 返回单个 image 字段（同文件 361 起）。MCP content 里 N 个 image 块时，第 2..N 张虽落盘却不会以 image_url 进入下一轮请求。完成定义：① `McpToolOutcome` 的图像字段改为多张（或返回 Vec）；② 请求体按现有 `ImagePart` 形状全部挂上；③ 用一个返回两张图的 mock server 断言请求里有两个 image_url 部件。"
+- id: neobot-ui-contract-outputs
+  title: "desktop-ui/ui-contract.json 有 9 个命令的输出形状仍是 null"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测：`outputs` 下 `get_surfaces` / `pet_asset` / `pet_list` / `pet_pick` / `pet_presence` / `pet_wander` / `ping` / `updater_keygen` / `updater_sign` 九处的 `keys` 为 null ⇒ 契约生成器只能判入参漂移。出参改名时桌面端解析会静默失效而门仍绿（本仓「报 PASS 却结构上不可能失败」的形状）。完成定义：① 逐命令从 Rust 侧真实返回结构导出 keys（不手写猜）；② 生成器把 outputs 的 null 视为未声明并在 `--check` 里报红；③ 先证明新判据会失败（把某个 keys 改错 ⇒ 门红），再让真实清单转绿。"
