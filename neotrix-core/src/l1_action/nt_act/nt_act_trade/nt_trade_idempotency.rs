@@ -451,7 +451,7 @@ mod tests {
             IdempotencyDecision::Proceed,
             "k2 未记录 ⇒ Proceed（不因 k1 而冲突）"
         );
-        // ⚠️ 语义变更（2026-10-20 20:5x：`check` 只读 ⇒ `reserve` **占位**）：
+        // 语义变更（2026-10-20 20:5x：`check` 只读 ⇒ `reserve` **占位**）：
         // k2 已被 h1 占位 ⇒ 再用**异**哈希来 ⇒ **Conflict**（旧的只读语义会得 Proceed）。
         assert_eq!(
             store.reserve("k2", "h2").expect("再占位 k2 异哈希"),

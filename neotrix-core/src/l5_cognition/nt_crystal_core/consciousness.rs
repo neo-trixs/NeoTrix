@@ -552,7 +552,7 @@ impl CrystalConsciousness {
             semi_life: SHELF_LIFE_DEFAULT_DAYS,
             expired: false,
             vars: NtMemoryVars {
-                // ⚠️ **意义强度 S ≠ 置信度**：S 是「这件事对我多重要」，
+                // **意义强度 S ≠ 置信度**：S 是「这件事对我多重要」，
                 //    置信度是「我有多确定」⇒ 新建时 S 取 1.0（否则 strength
                 //    派生值不再是 1.0 ⇒ 与旧模型行为不一致）。
                 significance: 1.0,
@@ -1075,7 +1075,7 @@ impl CrystalConsciousness {
     /// ⇒ 呼唤**累计**到 `ACTIVATION_CALL_THRESHOLD`（= 3）次才放行进第一层；
     /// **中间可以失败**（不要求连续）。
     ///
-    /// ⛔ 与「连续过阈窗口」是**两个正交判据**（别混）：
+    /// 与「连续过阈窗口」是**两个正交判据**（别混）：
     /// - 连续性 = `NtWorkspace::streak`（`ACTIVATION_CONFIRM_TICKS`）——
     ///   自主激活路径的防抖门，中间断一拍就清零；
     /// - 累计性 = `NtWorkspace::calls`（本方法）—— 被呼唤路径的确认门，

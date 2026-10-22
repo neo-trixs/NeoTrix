@@ -147,7 +147,7 @@ pub struct ReloadOutcome {
     pub failures: Vec<HubFailure>,
     /// 被换下的**旧执行器**（= 可回滚的上一版）。
     ///
-    /// ⚠️ 本枢纽**已经**把旧执行器压进回滚栈（[`crate::nt_rollback`]）——
+    /// 本枢纽**已经**把旧执行器压进回滚栈（[`crate::nt_rollback`]）——
     /// 这份清单是给调用方**看**的（谁被换下了），不是让它再压一遍
     /// （压两遍 ⇒ 同一版本占两格 ⇒ 回滚栈虚高）。
     pub superseded: Vec<(String, Arc<dyn CapabilityExecutor>)>,

@@ -748,7 +748,7 @@ impl CapabilityCli {
         //   真 delta 化需改本函数：先加载「无 overlay 的基础」再 diff 出变更集；
         //   当前 `.neotrix/capability_overrides.json` 被他窗改脏，不能在此改语义。
         //   回访：能力熵棘轮 P1（`H_basis` 记账落地时一并做），勿只改读侧。
-        //   ⚠️ 但**墓碑已跨写命令存活**（2026-10-20 并行轮补）：写 overlay 时把旧
+        //   但**墓碑已跨写命令存活**（2026-10-20 并行轮补）：写 overlay 时把旧
         //   overlay 的 `deleted_nodes`/`deleted_edges` 原样带上 ⇒ 写命令不再抹掉删除记录。
         // 2026-09-30: 原为两处 `let _ =`（create_dir_all + write）后无条件 `Ok(())`。
         // 上方注释承诺「手动变更永不被覆盖丢弃」—— 写失败时 overlay 没落盘，
@@ -2033,7 +2033,7 @@ mod delta_cli_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// ⛔ **回归测试**：写命令**不许抹掉墓碑**（删除记录必须跨写命令存活）。
+    /// **回归测试**：写命令**不许抹掉墓碑**（删除记录必须跨写命令存活）。
     ///
     /// 缺陷（非作者读 2026-10-20 实测）：overlay 的落盘形状是 `RegistryExport`
     /// （装不下墓碑）⇒ 任何写命令都会把 `deleted_nodes`/`deleted_edges` 静默抹掉

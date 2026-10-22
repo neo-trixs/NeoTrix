@@ -583,8 +583,8 @@ const CLEAN_PAIRS: &[(&str, &str)] = &[("l2", "l6"), ("l3", "l4"), ("l4", "l6")]
 
 /// 真实层子目录 (L0 无上游可违，L6 无下游可违，故只扫 L1–L5)。
 ///
-/// ⭐ 2026-10-21（T0-4）：层名**不再自写一份** ⇒ 改用 L0 基座的
-/// `ArchLayer::REAL_DIRS`（唯一真源）。⛔ 本文件在 L5 ⇒ **不能**引 L6
+/// 2026-10-21（T0-4）：层名**不再自写一份** ⇒ 改用 L0 基座的
+/// `ArchLayer::REAL_DIRS`（唯一真源）。本文件在 L5 ⇒ **不能**引 L6
 /// （跨层门禁止低层引高层）⇒ 真源必须住在 **L0**，人人可依赖。
 fn layer_dirs_scannable() -> impl Iterator<Item = &'static str> {
     crate::l0_substrate::nt_core_layer::ArchLayer::REAL_DIRS
