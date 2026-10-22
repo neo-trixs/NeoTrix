@@ -38,6 +38,21 @@
 - 派生层置信度封顶 `DERIVED_CAP = 0.35`，与采集端 `OBSERVATION_CAP = 0.45` 及 Rust 侧 `EvidenceTier::Observed` (0.35) 三重保险，不出现伪造高置信度。
 - `smelted=false`、`entity=repo`、`kind=momentum` 三重过滤，非 repo/非 momentum 一律拒绝（单测 `test_nourishment_from_trendshift_momentum_kv_rejects_*` 钉住）。
 - `nt_rsi_cycle` 的 `min_confidence=0.5` 保持不变：trendshift 动量 score ≤0.35 ⇒ 弱观测，不会被 kept；fail-closed 语义未动。
+
+### 4.1 落点对账（我方仓内 file:line）
+
+| 落点 | 说明 |
+|---|---|
+| `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs:1532` | `nourishment_from_trendshift_momentum_kv` 定义处（消费端唯一入口） |
+| `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs:1574` | `EvidenceTier::Observed` + `source_ref=kv:trendshift_momentum/...` |
+| `neotrix-core/src/bin/nt_rsi_cycle.rs:201` | RSI 编排读取 `trendshift_momentum` KV 的行 |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_maintenance.rs:304` | 后台养料读取 `trendshift_momentum` 的 filter 段 |
+| `plugins/scripts/ops/nt_trendshift_derive.py:1` | 派生层独立脚本（纯本地计算，不联网） |
+
+### 4.2 外部引文
+
+- 本轮派生层无外部代码来源；数据来自本仓采集器写入的 KB `trendshift` namespace。
+- 相关上游吸收记录：`docs/architecture/absorption/ABSORPTION-BATCH-20-TRENDSHIFT-RSI-2026-10-18.md`（trendshift 四榜普查）、`docs/architecture/absorption/ABSORPTION-ECC-BUDGET-GRAPHIFY-CONFIDENCE-2026-10-22.md`（本轮 ECC/graphify/claude-mem 接线）。
 - `--derive` 独占模式不联网，只读本机 KB；二次运行幂等（ON CONFLICT 覆盖，计数不叠加，已实测 3675→3675）。
 
 ## 5. 验证

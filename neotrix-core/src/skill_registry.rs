@@ -21,6 +21,13 @@ pub struct SkillRegistry {
 }
 
 impl SkillRegistry {
+    /// 触发匹配的默认注入预算 (ECC 机制吸收)。
+    ///
+    /// 3 条 = 足够覆盖「同一触发词命中多个技能」的真实场景, 又不至于让
+    /// 模型在几十条技能描述里迷路。需求方可用
+    /// [`Self::match_trigger_bounded`] 覆盖。
+    pub const DEFAULT_TRIGGER_BUDGET: Option<usize> = Some(3);
+
     pub fn new() -> Self {
         Self {
             loader: SkillLoader::new(),
@@ -35,12 +42,28 @@ impl SkillRegistry {
     }
 
     /// 触发匹配（E3 Layer-3 入口）：子串语义与 loader 一致；空 keyword 返空。
+    ///
+    /// 注入预算 (ECC 机制吸收): 命中面一大, 模型要在几十条技能描述里挑真正相关的,
+    /// 等于没注入。这里给**注入预算**, 让「取前 N 条相关的」在检索层完成 ——
+    /// 排序与截断同处一地, 不会截到不相关的那些 (排序前截断会)。
     pub fn match_trigger(&mut self, keyword: &str) -> Vec<ResolvedSkill> {
+        self.match_trigger_bounded(keyword, Self::DEFAULT_TRIGGER_BUDGET)
+    }
+
+    /// 触发匹配 + 显式注入预算 (`None` = 不限)。
+    ///
+    /// 预算缺省见 [`Self::DEFAULT_TRIGGER_BUDGET`]。
+    pub fn match_trigger_bounded(
+        &mut self,
+        keyword: &str,
+        max_results: Option<usize>,
+    ) -> Vec<ResolvedSkill> {
         if keyword.trim().is_empty() {
             return Vec::new();
         }
         let filter = SkillFilter {
             triggers: vec![keyword.to_string()],
+            max_results,
             ..Default::default()
         };
         self.loader.search_skills(&filter).map_or_else(

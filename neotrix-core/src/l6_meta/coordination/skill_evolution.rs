@@ -404,9 +404,81 @@ impl SkillEvolver {
         recs
     }
 
+    /// Session-start 技能注入候选 (affaan-m/ECC 吸收, MIT)。
+    ///
+    /// ECC 的 continuous-learning-v2 机制: 会话开始时只注入**置信度达标**的
+    /// 前 N 条技能, 且按「与当前栈/领域相关」加权 —— 否则每个会话都被
+    /// 全量技能列表淹没, 注入面越大越等于没注入。
+    ///
+    /// 本函数是 ECC 机制在 NeoTrix 的落点, 与 `get_recommendations` 的差别:
+    /// - `get_recommendations`: 全量排序, 面向「评估选择」(可含低分候选);
+    /// - 本函数: **注入选择** —— fail-closed 过滤 (阈值以下不注入) + 栈相关加权
+    ///   + 预算上限截断, 面向「会话开始时真正要喂给 agent 的那几条」。
+    ///
+    /// fail-closed 要点:
+    /// - 低于 `min_confidence` 的技能一律不注入 (默认 0.7, 与 `SkillMaturity::TRUSTED_MIN_SCORE`
+    ///   同档 —— 未证明可靠的技能不占用注入预算);
+    /// - Retired 技能永不注入;
+    /// - `k == 0` ⇒ 返回空 (不注入), 不退化成「返回全部」。
+    ///
+    /// 栈相关加权: 候选的 `tags` / `triggers` / `domain` 任一命中
+    /// `TaskContext.domain` 或 `task_type` ⇒ 乘以 `STACK_MATCH_BOOST` (1.5),
+    /// 让与当前任务栈相关的技能优先占满注入预算。
+    pub fn session_start_candidates(
+        &self,
+        ctx: &TaskContext,
+        k: usize,
+        min_confidence: f64,
+    ) -> Vec<(String, f64)> {
+        if k == 0 {
+            return Vec::new();
+        }
+        const STACK_MATCH_BOOST: f64 = 1.5;
+        let maturity_weight = |m: &SkillMaturity| match m {
+            SkillMaturity::Trusted => 1.0,
+            SkillMaturity::Provisional => 0.6,
+            SkillMaturity::Candidate => 0.3,
+            SkillMaturity::Retired => 0.0,
+        };
+        let stack_terms: Vec<String> = [ctx.domain.as_str(), ctx.task_type.as_str()]
+            .iter()
+            .map(|s| s.to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        let mut picked: Vec<(String, f64)> = self
+            .candidates
+            .iter()
+            .filter(|c| c.maturity != SkillMaturity::Retired)
+            .map(|c| {
+                let base = self.bandit.skill_scores.get(&c.id).copied().unwrap_or(0.0);
+                let weight = maturity_weight(&c.maturity);
+                let mut score = base * weight;
+                // 栈相关加权: tags/triggers 命中当前领域或任务类型 ⇒ 提权
+                let mut haystack: Vec<String> = Vec::with_capacity(c.tags.len() + c.triggers.len());
+                haystack.extend(c.tags.iter().map(|t| t.to_lowercase()));
+                haystack.extend(c.triggers.iter().map(|t| t.to_lowercase()));
+                let matched = stack_terms.iter().any(|term| {
+                    !term.is_empty()
+                        && haystack
+                            .iter()
+                            .any(|h| !h.is_empty() && (h.contains(term.as_str()) || term.contains(h.as_str())))
+                });
+                if matched {
+                    score *= STACK_MATCH_BOOST;
+                }
+                (c.id.clone(), score)
+            })
+            .filter(|(_, score)| *score >= min_confidence)
+            .collect();
+
+        picked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        picked.truncate(k);
+        picked
+    }
+
     /// Summary stats
-    pub fn stats(&self) -> EvolverStats {
-        let by_maturity = |m: SkillMaturity| -> usize {
+    pub fn stats(&self) -> EvolverStats {        let by_maturity = |m: SkillMaturity| -> usize {
             self.candidates.iter().filter(|c| c.maturity == m).count()
         };
         EvolverStats {
@@ -813,6 +885,91 @@ mod tests {
         assert_eq!(recs.len(), 3);
         // s1 should be first (high score * provisional weight)
         assert_eq!(recs[0].0, "s1");
+    }
+
+    #[test]
+    fn test_session_start_candidates_respects_budget() {
+        // ECC 吸收: 注入面有上限, k=0 ⇒ 什么都不注入 (不退化成返回全部)
+        let mut ev = make_evolver();
+        ev.record_outcome("s1", true, 0.95);
+        ev.record_outcome("s2", true, 0.9);
+        ev.record_outcome("s3", true, 0.8);
+        for id in ["s1", "s2", "s3"] {
+            ev.promote(id);
+            ev.promote(id);
+        }
+        let ctx = TaskContext {
+            task_type: "refactor".into(),
+            complexity: 0.5,
+            domain: "code".into(),
+            model_id: "test".into(),
+            available_tokens: 1000,
+        };
+        assert!(ev.session_start_candidates(&ctx, 0, 0.7).is_empty());
+        let top = ev.session_start_candidates(&ctx, 2, 0.7);
+        assert_eq!(top.len(), 2, "注入数必须受 k 限制: {top:?}");
+    }
+
+    #[test]
+    fn test_session_start_candidates_excludes_retired_and_low_confidence() {
+        // fail-closed: Retired 永不注入; 低于阈值的也不注入
+        let mut ev = make_evolver();
+        ev.record_outcome("s1", true, 0.95);
+        ev.record_outcome("s2", true, 0.4);
+        ev.promote("s1");
+        ev.promote("s1");
+        ev.promote("s2");
+        ev.retire("s3");
+        let ctx = TaskContext {
+            task_type: "refactor".into(),
+            complexity: 0.5,
+            domain: "code".into(),
+            model_id: "test".into(),
+            available_tokens: 1000,
+        };
+        let picked = ev.session_start_candidates(&ctx, 10, 0.7);
+        assert!(
+            picked.iter().all(|(id, _)| id != "s3"),
+            "Retired 技能不得注入: {picked:?}"
+        );
+        assert!(
+            picked.iter().all(|(_, s)| *s >= 0.7),
+            "低于阈值者不得注入: {picked:?}"
+        );
+        // s2 的分数 0.4 * provisional 0.6 = 0.24 ⇒ 低于 0.7 阈值 ⇒ 不入选
+        assert!(
+            picked.iter().all(|(id, _)| id != "s2"),
+            "低分技能不得占用注入预算: {picked:?}"
+        );
+    }
+
+    #[test]
+    fn test_session_start_candidates_stack_match_boosts() {
+        // 栈相关加权: tags 命中当前 domain 的技能被提权, 排在同分候选之前
+        let mut ev = SkillEvolver::new(100, 1.41);
+        ev.register("a", "Alpha", "generic");
+        ev.register("b", "Beta", "generic");
+        for id in ["a", "b"] {
+            ev.record_outcome(id, true, 0.9);
+            ev.promote(id);
+            ev.promote(id);
+        }
+        // a 命中栈关键词, b 不命中
+        ev.candidates[0].tags = vec!["rust".to_string()];
+        let ctx = TaskContext {
+            task_type: "refactor".into(),
+            complexity: 0.5,
+            domain: "rust".into(),
+            model_id: "test".into(),
+            available_tokens: 1000,
+        };
+        let picked = ev.session_start_candidates(&ctx, 5, 0.0);
+        assert!(picked.len() >= 2, "应返回两条: {picked:?}");
+        assert_eq!(picked[0].0, "a", "栈命中者应排前: {picked:?}");
+        assert!(
+            picked[0].1 > picked[1].1,
+            "栈命中者分数应更高: {picked:?}"
+        );
     }
 
     #[test]

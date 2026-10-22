@@ -185,6 +185,10 @@ enum Cmd {
         /// 缺省 = 全库视图, 行为不变)
         #[arg(long)]
         session_id: Option<String>,
+        /// 索引层输出 (渐进披露第一层): 只给 key/ty/domain/cycle/score + content 短摘要
+        /// (<= 40 字符), 不含全文; 全文用 `experience get <key>` 按需取回。
+        #[arg(long)]
+        index: bool,
     },
     /// 列出条目
     List {
@@ -228,6 +232,14 @@ enum Cmd {
         stop: Vec<String>,
         #[arg(long)]
         stale_isolated: bool,
+    },
+    /// 森得: 按精确 key 从 branch_ namespace 取出单条完整记录。
+    /// 无 session 作用域限制 (始终全库检索)。
+    Get {
+        /// 经验键 (不含 branch_ 前缀)
+        key: String,
+        #[arg(long)]
+        json: bool,
     },
     /// 重建 Hebb 共现突触网络
     Hebb,
@@ -335,8 +347,12 @@ fn main() {
         Cmd::UpdateNodeMetadata { input, dry_run } => {
             exp_absorb::cmd_update_node_metadata(&conn, &input, dry_run)
         }
-        Cmd::Query { kw, r#type, domain, limit, no_hebb, json, semantic, include_distilled, session_id } => {
-            exp_query::cmd_query(&conn, &kw, r#type.as_deref(), domain.as_deref(), limit, no_hebb, json, semantic, include_distilled, session_id.as_deref());
+        Cmd::Query { kw, r#type, domain, limit, no_hebb, json, semantic, include_distilled, session_id, index } => {
+            if index {
+                exp_query::cmd_query_index(&conn, &kw, r#type.as_deref(), domain.as_deref(), limit, no_hebb, json, semantic, include_distilled, session_id.as_deref());
+            } else {
+                exp_query::cmd_query(&conn, &kw, r#type.as_deref(), domain.as_deref(), limit, no_hebb, json, semantic, include_distilled, session_id.as_deref());
+            }
         }
         Cmd::List { r#type, domain, cycle } => exp_query::cmd_list(&conn, r#type.as_deref(), domain.as_deref(), cycle.as_deref()),
         Cmd::Stale { domain } => exp_query::cmd_stale(&conn, domain.as_deref()),
@@ -346,6 +362,14 @@ fn main() {
         Cmd::Neuron { term, exact } => exp_query::cmd_neuron(&conn, &term, exact),
         Cmd::Backfill => exp_query::cmd_backfill(&conn),
         Cmd::Prune { stop, stale_isolated } => exp_query::cmd_prune(&conn, &stop, stale_isolated),
+        Cmd::Get { key, json } => {
+            // cmd_get 返回计数 (命中 GET_HIT / 未命中 GET_MISSING);
+            // 未命中时以非 0 退出码收尾, 便于脚本判定失败。
+            let n = exp_query::cmd_get(&conn, &key, json);
+            if n != exp_query::GET_HIT {
+                std::process::exit(1);
+            }
+        }
         Cmd::Hebb => exp_distill::cmd_hebb(&mut conn),
         Cmd::Dedup { dry_run } => exp_query::cmd_dedup(&conn, dry_run),
         Cmd::Distill { domain, min_group, dry_run } => {

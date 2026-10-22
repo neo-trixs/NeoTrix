@@ -353,7 +353,22 @@ impl SkillRegistry {
             .cloned()
             .collect();
 
-        // Apply limit
+        // 相关度排序 (ECC 机制吸收: 注入预算必须给「最相关的」那几条)。
+        //
+        // 修复前的缺陷: 结果取自 `HashMap::values()` ⇒ **无序**; 随后的
+        // `truncate(limit)` 截掉的是**任意子集** —— limit=1 时留下的可能
+        // 是最不相关的那条。排序后截断, 预算才真的表达「前 N 条相关的」。
+        //
+        // 同分时按 id 定序, 保证同一输入输出稳定 (否则「前 N 条」不稳定)。
+        results.sort_by(|a, b| {
+            let sa = relevance_score(a, query);
+            let sb = relevance_score(b, query);
+            sb.partial_cmp(&sa)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+
+        // Apply limit (排序之后 ⇒ 留下的是最相关的 N 条)
         if let Some(limit) = query.limit {
             results.truncate(limit);
         }
@@ -463,6 +478,84 @@ impl SkillRegistry {
 }
 
 // ============================================================================
+// 相关度评分 (ECC 机制吸收: 注入预算要留给最相关的)
+// ============================================================================
+
+/// 触发类型是否与查询要求的触发类型「同类」。
+///
+/// `SkillTrigger` 是带数据的枚举 (`Auto { task_patterns }` /
+/// `FileBased { file_patterns }` / `Keyword { keywords }`)，不能直接 `==`，
+/// 故按**变体**判定 (data 差异不影响「会不会因这类触发而命中」这个判断)。
+fn same_trigger_kind(a: &SkillTrigger, b: &SkillTrigger) -> bool {
+    matches!(
+        (a, b),
+        (SkillTrigger::Manual, SkillTrigger::Manual)
+            | (SkillTrigger::Auto { .. }, SkillTrigger::Auto { .. })
+            | (SkillTrigger::FileBased { .. }, SkillTrigger::FileBased { .. })
+            | (SkillTrigger::Keyword { .. }, SkillTrigger::Keyword { .. })
+    )
+}
+
+/// 技能相对查询的相关度分 (越高越相关)。
+///
+/// 判据 (确定性, 无随机/无时间因子):
+/// - 名字精确命中查询词: 100 (最强信号 —— 名字就是给检索用的)
+/// - 名字包含查询词: 50
+/// - 描述包含查询词: 20
+/// - 正文包含查询词: 5 (弱信号: 全文里出现不代表它是为此而写)
+/// - 触发类型与查询要求同类: 15 (把 `query.trigger` 从死字段变成活信号)
+/// - `Keyword` 触发词命中查询词: 30 (显式声明「这个词就该触发我」)
+/// - `Auto` 任务模式命中查询词: 25
+///
+/// 权重次序 = 「声明的强度」次序：显式声明 (名字/触发词) > 描述 > 正文。
+fn relevance_score(skill: &Skill, query: &SkillQuery) -> f64 {
+    let mut score = 0.0;
+    if let Some(ref text) = query.text {
+        let q = text.to_lowercase();
+        let name = skill.name.to_lowercase();
+        let desc = skill.description.to_lowercase();
+        if name == q {
+            score += 100.0;
+        } else if name.contains(&q) {
+            score += 50.0;
+        }
+        if desc.contains(&q) {
+            score += 20.0;
+        }
+        if skill.content.to_lowercase().contains(&q) {
+            score += 5.0;
+        }
+        match &skill.trigger {
+            SkillTrigger::Keyword { keywords } => {
+                if keywords.iter().any(|k| k.to_lowercase().contains(&q) || q.contains(&k.to_lowercase())) {
+                    score += 30.0;
+                }
+            }
+            SkillTrigger::Auto { task_patterns } => {
+                if task_patterns.iter().any(|p| p.to_lowercase().contains(&q)) {
+                    score += 25.0;
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(ref want) = query.trigger {
+        if same_trigger_kind(&skill.trigger, want) {
+            score += 15.0;
+        }
+    }
+    if !query.tags.is_empty() {
+        let hits = query
+            .tags
+            .iter()
+            .filter(|t| skill.frontmatter.tags.contains(t))
+            .count();
+        score += (hits as f64) * 10.0;
+    }
+    score
+}
+
+// ============================================================================
 // Errors
 // ============================================================================
 
@@ -506,5 +599,247 @@ mod tests {
         let stats = registry.stats().await;
         assert_eq!(stats.total, 0);
         assert_eq!(stats.active, 0);
+    }
+
+    // ── 注入预算 + 相关度排序 (ECC 机制吸收) ──────────────────────────
+    //
+    // 这些是**变异证据**测试: 把 `search()` 里的排序去掉 (或把 truncate 挪到
+    // 排序之前), 本组测试必须见红 —— 否则它们只是恒真断言。
+
+    /// 造一个带给定名字/描述/触发类型的技能 (测试夹具)。
+    fn mk_skill(id: &str, name: &str, desc: &str, trigger: SkillTrigger) -> Skill {
+        Skill {
+            id: id.to_string(),
+            name: name.to_string(),
+            description: desc.to_string(),
+            scope: SkillScope::Project,
+            skill_path: PathBuf::from("/tmp").join(format!("{id}/SKILL.md")),
+            skill_dir: PathBuf::from("/tmp").join(id),
+            trigger,
+            content: String::new(),
+            frontmatter: neotrix_types::nt_skill_frontmatter::SkillFrontmatter::default(),
+            supporting_files: Vec::new(),
+            last_modified: String::new(),
+            active: false,
+        }
+    }
+
+    /// 取结果 id 列表 (断言消息用)。
+    fn ids(results: &[Skill]) -> Vec<&str> {
+        results.iter().map(|s| s.id.as_str()).collect()
+    }
+
+    /// 注入预算必须给「最相关的」那几条, 而不是任意子集。
+    ///
+    /// 夹具要点: **多条都命中文本过滤**。若只有一条命中, 截断无论有无排序都只剩它
+    /// ⇒ 断言恒真 (变异探针下仍 PASS)。这里 8 条全部含查询词, 相关度各不相同
+    /// (名字命中 > 描述命中 > 正文命中), 排序缺失时截断结果几乎必然错。
+    ///
+    /// 变异证据: 去掉 `search()` 里的排序 ⇒ 本测试红。
+    #[tokio::test]
+    async fn test_search_limit_keeps_most_relevant() {
+        let registry = SkillRegistry::new(vec![]);
+        {
+            let mut skills = registry.skills.write().await;
+            // 名字命中 (相关度最高)
+            skills.insert(
+                "s-name".to_string(),
+                mk_skill("s-name", "alpha", "unrelated text", SkillTrigger::Manual),
+            );
+            // 描述命中 (次之)
+            skills.insert(
+                "s-desc".to_string(),
+                mk_skill("s-desc", "other", "mentions alpha here", SkillTrigger::Manual),
+            );
+            // 其余仅正文命中 (最弱), 数量足以让「任意截断」几乎必错
+            for i in 0..6 {
+                let id = format!("s-body-{i}");
+                let mut s = mk_skill(&id, "other", "unrelated", SkillTrigger::Manual);
+                s.content = "body mentions alpha".to_string();
+                skills.insert(id, s);
+            }
+        }
+        let query = SkillQuery {
+            text: Some("alpha".to_string()),
+            scope: None,
+            tags: vec![],
+            trigger: None,
+            limit: Some(1),
+        };
+        let results = registry.search(&query).await;
+        assert_eq!(results.len(), 1, "limit=1 只能留一条");
+        assert_eq!(
+            results[0].id, "s-name",
+            "limit=1 必须留下最相关的那条 (名字命中查询词), 实得 {}",
+            results[0].id
+        );
+    }
+
+    /// 结果必须按相关度**非递增**排列 (不限条数时)。
+    ///
+    /// 这是排序存在的**可判死**判据: 夹具里 8 条相关度互不相同, 若排序缺失,
+    /// 它们的顺序就是 HashMap 迭代序 ⇒ 几乎必然不是非递增 ⇒ 必红。
+    #[tokio::test]
+    async fn test_search_results_sorted_by_relevance() {
+        let registry = SkillRegistry::new(vec![]);
+        {
+            let mut skills = registry.skills.write().await;
+            skills.insert(
+                "s-name".to_string(),
+                mk_skill("s-name", "alpha", "unrelated text", SkillTrigger::Manual),
+            );
+            skills.insert(
+                "s-desc".to_string(),
+                mk_skill("s-desc", "other", "mentions alpha here", SkillTrigger::Manual),
+            );
+            for i in 0..6 {
+                let id = format!("s-body-{i}");
+                let mut s = mk_skill(&id, "other", "unrelated", SkillTrigger::Manual);
+                s.content = "body mentions alpha".to_string();
+                skills.insert(id, s);
+            }
+        }
+        let query = SkillQuery {
+            text: Some("alpha".to_string()),
+            scope: None,
+            tags: vec![],
+            trigger: None,
+            limit: None,
+        };
+        let results = registry.search(&query).await;
+        assert_eq!(results.len(), 8, "夹具: 8 条都应命中文本过滤");
+        // 第一条必须是名字命中的那条
+        assert_eq!(results[0].id, "s-name", "最相关的应排第一: {:?}", ids(&results));
+        // 整体非递增
+        let mut prev = f64::INFINITY;
+        for r in &results {
+            let s = relevance_score(r, &query);
+            assert!(
+                s <= prev + 1e-9,
+                "相关度须非递增, 实得 {} > {} (序: {:?})",
+                s,
+                prev,
+                ids(&results)
+            );
+            prev = s;
+        }
+    }
+
+    /// 排序的确定性: 同分时按 id 定序, 同一输入的「前 N 条」稳定。
+    #[tokio::test]
+    async fn test_search_order_is_deterministic_for_equal_scores() {
+        let registry = SkillRegistry::new(vec![]);
+        {
+            let mut skills = registry.skills.write().await;
+            for id in ["s-c", "s-a", "s-b"] {
+                skills.insert(
+                    id.to_string(),
+                    mk_skill(id, "same", "same description", SkillTrigger::Manual),
+                );
+            }
+        }
+        let query = SkillQuery {
+            text: Some("same".to_string()),
+            scope: None,
+            tags: vec![],
+            trigger: None,
+            limit: Some(2),
+        };
+        let first = registry.search(&query).await;
+        let second = registry.search(&query).await;
+        let names_a: Vec<&str> = first.iter().map(|s| s.id.as_str()).collect();
+        let names_b: Vec<&str> = second.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(names_a, names_b, "同分排序必须稳定: {names_a:?} vs {names_b:?}");
+        assert_eq!(names_a, vec!["s-a", "s-b"], "同分按 id 定序: {names_a:?}");
+    }
+
+    /// `query.trigger` 从死字段变成活信号: 触发类型匹配的技能排在前面。
+    ///
+    /// 夹具要点: 两条**完全同分的基础特征** (名字都命中查询词、描述相同、
+    /// 正文都空), 唯一差异 = 触发类型。`z-keyword` 的触发词故意**不含**查询词,
+    /// 于是它多出来的分**只可能**来自 `query.trigger` 的类型同类加权;
+    /// 且它的 id 排在 `a-manual` 之后 ⇒ 若该加权失效, 同分退化为 id 定序,
+    /// 结果会变成 `a-manual` ⇒ 本测试必红 (不会靠 id 侥幸通过)。
+    #[tokio::test]
+    async fn test_search_trigger_boosts_matching_kind() {
+        let registry = SkillRegistry::new(vec![]);
+        {
+            let mut skills = registry.skills.write().await;
+            skills.insert(
+                "a-manual".to_string(),
+                mk_skill("a-manual", "alpha", "same description", SkillTrigger::Manual),
+            );
+            skills.insert(
+                "z-keyword".to_string(),
+                mk_skill(
+                    "z-keyword",
+                    "alpha",
+                    "same description",
+                    SkillTrigger::Keyword {
+                        keywords: vec!["beta".to_string()],
+                    },
+                ),
+            );
+        }
+        let query = SkillQuery {
+            text: Some("alpha".to_string()),
+            scope: None,
+            tags: vec![],
+            trigger: Some(SkillTrigger::Keyword {
+                keywords: vec!["beta".to_string()],
+            }),
+            limit: Some(1),
+        };
+        let results = registry.search(&query).await;
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0].id, "z-keyword",
+            "触发类型匹配的那条应排前 (id 更大 ⇒ 不是 id 定序侥幸)"
+        );
+    }
+
+    /// 相关度评分判据: 名字 > 描述 > 正文 (声明强度次序)。
+    #[test]
+    fn test_relevance_score_orders_name_over_description_over_content() {
+        let query = SkillQuery {
+            text: Some("target".to_string()),
+            scope: None,
+            tags: vec![],
+            trigger: None,
+            limit: None,
+        };
+        let by_name = mk_skill("a", "target", "unrelated", SkillTrigger::Manual);
+        let by_desc = mk_skill("b", "other", "mentions target once", SkillTrigger::Manual);
+        let mut by_content = mk_skill("c", "other", "unrelated", SkillTrigger::Manual);
+        by_content.content = "body mentions target".to_string();
+        let s_name = relevance_score(&by_name, &query);
+        let s_desc = relevance_score(&by_desc, &query);
+        let s_content = relevance_score(&by_content, &query);
+        assert!(s_name > s_desc, "名字命中应强于描述: {s_name} vs {s_desc}");
+        assert!(s_desc > s_content, "描述命中应强于正文: {s_desc} vs {s_content}");
+    }
+
+    /// `limit = None` 保持既有行为 (不限), 不因新增排序而改变条数。
+    #[tokio::test]
+    async fn test_search_without_limit_returns_all() {
+        let registry = SkillRegistry::new(vec![]);
+        {
+            let mut skills = registry.skills.write().await;
+            for id in ["s-a", "s-b", "s-c"] {
+                skills.insert(
+                    id.to_string(),
+                    mk_skill(id, "alpha", "x", SkillTrigger::Manual),
+                );
+            }
+        }
+        let query = SkillQuery {
+            text: Some("alpha".to_string()),
+            scope: None,
+            tags: vec![],
+            trigger: None,
+            limit: None,
+        };
+        let results = registry.search(&query).await;
+        assert_eq!(results.len(), 3, "无 limit 时不得截断");
     }
 }

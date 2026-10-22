@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use crate::l0_substrate::nt_core_platform::agent::AgentError;
 use crate::l6_meta::nt_agent_identity::{
-    AgentIdentityRegistry, AgentPersona, AgentStatus as IdentityStatus,
+    AgentIdentityRegistry, AgentPersona, AgentPreset, AgentStatus as IdentityStatus,
     AutonomyLevel,
 };
 use crate::l6_meta::nt_agent_gallery::AgentGallery;
@@ -958,7 +958,6 @@ fn truncate(s: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nt_agent_identity::AgentPreset;
 
     #[test]
     fn test_classify_code_generation() {

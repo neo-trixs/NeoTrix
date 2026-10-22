@@ -332,6 +332,17 @@ pub struct SkillFilter {
     /// 要按名取用走 `load_skill`（Trusted，不隐藏），要浏览用户菜单走
     /// `list_visible_to_user`。
     pub audience: SkillAudience,
+    /// 注入预算：最多返回几条 (ECC 机制吸收)。
+    ///
+    /// 缺省 = 不限（保持既有行为）。`None` 与 `Some(0)` 不同：
+    /// `Some(0)` 表示「本轮不注入任何技能」，是合法的空注入决策。
+    ///
+    /// 为什么要它：`search_skills` 按相关度排序后一次性返回**全部**命中，
+    /// 调用方 (dispatch 的 `match_trigger`) 再自行取用；命中面一大，
+    /// 「注入面越大越等于没注入」—— 模型要在几十条技能描述里挑真正相关的那条。
+    /// 预算把「取前 N 条」这件事从调用方搬进检索层，**排序与截断同处一地**，
+    /// 避免调用方按错误的顺序截断 (截到不相关的那些)。
+    pub max_results: Option<usize>,
 }
 
 /// Search results with relevance ranking.
@@ -630,6 +641,19 @@ impl SkillLoader {
                 .partial_cmp(&a.score)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+        // 注入预算 (ECC 机制): 截断必须在**排序之后**, 否则留下的是排序前的任意前缀。
+        // 相同分数时按名字定序, 保证同一输入的输出稳定 (否则预算的「前 N 条」不稳定)。
+        if filter.max_results.is_some() {
+            results.sort_by(|a, b| {
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.skill.name.cmp(&b.skill.name))
+            });
+        }
+        if let Some(max) = filter.max_results {
+            results.truncate(max);
+        }
         Ok(results)
     }
 
@@ -1908,6 +1932,124 @@ mod tests {
         let resolved = loader.resolve_from_index(&policy_index());
         assert_eq!(resolved.len(), 4, "空目录列表下仍应解析出全部条目");
     }
+
+    /// 注入预算 (ECC 机制): 截断必须发生在**排序之后** ⇒ 留下最相关的 N 条。
+    ///
+    /// 变异证据: 把 `search_skills` 里的 truncate 挪到排序之前 (或删掉排序)
+    /// ⇒ 本测试红。
+    #[test]
+    fn test_search_skills_max_results_keeps_top_scored() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt_skill_loader_budget_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+
+        // 两条描述都含查询词 "zzz" ⇒ 两条都过 query 过滤 (否则只有 zzz 能过,
+        // 截断无差别, 断言就成恒真)。分数差异来自「名字命中」vs「仅描述命中」。
+        let mk = |name: &str| SkillEntry {
+            description: format!("{name} mentions zzz"),
+            tags: vec![],
+            triggers: vec!["trig".into()],
+            dependencies: vec![],
+            exclusions: vec![],
+            output_contract: Some("JSON".into()),
+            license: String::new(),
+            requirements: Vec::new(),
+            disable_model_invocation: false,
+            user_invocable: true,
+        };
+        let mut skills = HashMap::new();
+        skills.insert("aaa".to_string(), mk("aaa"));
+        skills.insert("zzz".to_string(), mk("zzz"));
+        let mut skill_index = HashMap::new();
+        for name in ["aaa", "zzz"] {
+            skill_index.insert(
+                name.to_string(),
+                SkillIndexEntry {
+                    category: "c".into(),
+                    file: format!("{name}/SKILL.md"),
+                },
+            );
+        }
+        let mut categories = HashMap::new();
+        categories.insert(
+            "c".to_string(),
+            SkillCategory {
+                description: "c".into(),
+                tags: vec![],
+                skills,
+            },
+        );
+        let index = SkillIndex {
+            version: "1.0.0".into(),
+            generated: "2026-10-05".into(),
+            categories,
+            skill_index,
+        };
+        std::fs::write(
+            dir.join("index.json"),
+            serde_json::to_string(&index).expect("ser"),
+        )
+        .expect("write index");
+
+        let mut loader = SkillLoader::with_dirs(vec![dir.clone()]);
+
+        // 两条都命中触发词 (+15); 只有 zzz 的名字命中查询词 (+50) ⇒ zzz 更相关。
+        let filter = SkillFilter {
+            query: Some("zzz".to_string()),
+            triggers: vec!["trig".to_string()],
+            max_results: Some(1),
+            ..Default::default()
+        };
+        let results = match loader.search_skills(&filter) {
+            Ok(r) => r,
+            Err(e) => {
+                assert!(false, "search must succeed: {e}");
+                return;
+            }
+        };
+        assert_eq!(results.len(), 1, "max_results=1 只能留一条");
+        assert_eq!(
+            results[0].skill.name, "zzz",
+            "必须留下最相关的那条 (名字命中查询词), 实得 {}",
+            results[0].skill.name
+        );
+
+        // 预算缺省 = 不限 (保持既有行为)。
+        let no_budget = SkillFilter {
+            query: Some("zzz".to_string()),
+            triggers: vec!["trig".to_string()],
+            ..Default::default()
+        };
+        let all = match loader.search_skills(&no_budget) {
+            Ok(r) => r,
+            Err(e) => {
+                assert!(false, "search must succeed: {e}");
+                return;
+            }
+        };
+        assert_eq!(all.len(), 2, "无预算时不得截断");
+
+        // 预算 0 ⇒ 零注入 (合法的空注入决策, 不退化成返回全部)。
+        let zero = SkillFilter {
+            query: Some("zzz".to_string()),
+            triggers: vec!["trig".to_string()],
+            max_results: Some(0),
+            ..Default::default()
+        };
+        let none = match loader.search_skills(&zero) {
+            Ok(r) => r,
+            Err(e) => {
+                assert!(false, "search must succeed: {e}");
+                return;
+            }
+        };
+        assert!(none.is_empty(), "max_results=0 必须零注入");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]
@@ -1950,4 +2092,5 @@ mod skill_requirements_tests {
         assert!(!meets_requirements(&v(&["gpu"]), &v(&[])));
         assert!(meets_requirements(&v(&[]), &v(&[])));
     }
+
 }

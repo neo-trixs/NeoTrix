@@ -170,10 +170,26 @@ pub(crate) struct QueryResult {
     semantic: f64,
 }
 
+/// 索引层短摘要上限 (字符数): 超出加省略标记。渐进披露第一层 (claude-mem 机制)。
+pub(crate) const INDEX_SUMMARY_MAX: usize = 40;
+
+/// 索引层 content 摘要: 取前 INDEX_SUMMARY_MAX 字符, 超出追加省略标记。
+pub(crate) fn index_summary(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= INDEX_SUMMARY_MAX {
+        chars.iter().collect()
+    } else {
+        let mut out: String = chars[..INDEX_SUMMARY_MAX].iter().collect();
+        out.push('…');
+        out
+    }
+}
+
+/// 内部实现: index_only=true 时只输出索引层 (key/ty/domain/cycle/score + content 短摘要
+/// <= 40 字符, 不含全文), 对应 claude-mem 渐进披露的第一层 (search 索引行)。
+/// 既有的 `cmd_query` 通过 `index_only=false` 调用本函数, 行为不变。
 #[allow(clippy::too_many_arguments)] // CLI 子命令参数面, 直白优于 struct
-
-
-pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: Option<&str>, limit: usize, no_hebb: bool, json: bool, semantic: bool, include_distilled: bool, session: Option<&str>) -> usize {
+fn cmd_query_inner(conn: &Connection, kw: &str, ty: Option<&str>, domain: Option<&str>, limit: usize, no_hebb: bool, json: bool, semantic: bool, include_distilled: bool, session: Option<&str>, index_only: bool) -> usize {
     ensure_hub(conn);
     // 蒸馏降权: 默认过滤已蒸馏原始条目 (模式已升维), --include-distilled 保留溯源
     let allow_distilled = |v: &Value| include_distilled
@@ -220,7 +236,11 @@ pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: O
                 cycle: cycle_opt(v.get("cycle")),
                 ty: v.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 domain: v.get("domain").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                content: truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 100),
+                content: if index_only {
+                    index_summary(v.get("content").and_then(|c| c.as_str()).unwrap_or(""))
+                } else {
+                    truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 100)
+                },
                 evidence: v.get("evidence").and_then(|e| e.as_str()).unwrap_or("").to_string(),
                 key,
                 verify_by: v.get("verify_by").cloned(),
@@ -272,7 +292,11 @@ pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: O
                 cycle: cycle_opt(v.get("cycle")),
                 ty: v.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 domain: v.get("domain").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                content: truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 100),
+                content: if index_only {
+                    index_summary(v.get("content").and_then(|c| c.as_str()).unwrap_or(""))
+                } else {
+                    truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 100)
+                },
                 evidence: v.get("evidence").and_then(|e| e.as_str()).unwrap_or("").to_string(),
                 key: key.clone(),
                 verify_by: v.get("verify_by").cloned(),
@@ -381,7 +405,11 @@ pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: O
                         cycle: cycle_opt(v.get("cycle")),
                         ty: v.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                         domain: v.get("domain").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        content: truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 100),
+                        content: if index_only {
+                            index_summary(v.get("content").and_then(|c| c.as_str()).unwrap_or(""))
+                        } else {
+                            truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 100)
+                        },
                         evidence: v.get("evidence").and_then(|e| e.as_str()).unwrap_or("").to_string(),
                         key,
                         verify_by: v.get("verify_by").cloned(),
@@ -452,6 +480,20 @@ pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: O
     );
     results.len()
 }
+
+/// 检索匹配分支 (既存签名, 不破坏调用方)。支持环境变量 `NT_EXP_INDEX_ONLY=1`
+/// 切换为索引层输出 (渐进披露第一层: 仅短摘要, 不含全文)。
+pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: Option<&str>, limit: usize, no_hebb: bool, json: bool, semantic: bool, include_distilled: bool, session: Option<&str>) -> usize {
+    let index_only = std::env::var("NT_EXP_INDEX_ONLY").ok().as_deref() == Some("1");
+    cmd_query_inner(conn, kw, ty, domain, limit, no_hebb, json, semantic, include_distilled, session, index_only)
+}
+
+/// 索引层检索: 只输出 key/ty/domain/cycle/score + content 短摘要 (<= 40 字符, 不含全文)。
+/// 渐进披露第一层 (claude-mem search 索引行); 全文由 `cmd_get` 按 key 取回。
+pub(crate) fn cmd_query_index(conn: &Connection, kw: &str, ty: Option<&str>, domain: Option<&str>, limit: usize, no_hebb: bool, json: bool, semantic: bool, include_distilled: bool, session: Option<&str>) -> usize {
+    cmd_query_inner(conn, kw, ty, domain, limit, no_hebb, json, semantic, include_distilled, session, true)
+}
+
 
 
 pub(crate) fn cmd_list(conn: &Connection, ty: Option<&str>, domain: Option<&str>, cycle: Option<&str>) {
@@ -891,4 +933,83 @@ pub(crate) fn cmd_dedup(conn: &Connection, dry_run: bool) {
     refresh_hub_metrics(conn, &mut hub);
     save_hub(conn, &hub);
     println!("[dedup] 已删除 {} 条重复分支, 概念图摘引用完成, hub 已刷新", to_delete.len());
+}
+
+/// 森得核心: 按精确 key 从 branch_ namespace 取出单条记录 (原始 JSON, 不截断)。
+///
+/// 返回 None = key 不存在。渐进披露第二层 (全文) 的取数入口。
+pub(crate) fn get_observation(conn: &Connection, key: &str) -> Option<Value> {
+    let branch_key = format!("branch_{}", key);
+    for (k, value) in scan_values(conn, "branch_") {
+        if k == branch_key {
+            return serde_json::from_str::<Value>(&value).ok();
+        }
+    }
+    None
+}
+
+/// cmd_get 返回计数约定: 1 = 命中并已打印, 2 = key 不存在 (或记录 JSON 不可解析)。
+/// key 不存在返回**非 0** (2), 供调用方/测试判定失败。
+pub(crate) const GET_HIT: usize = 1;
+pub(crate) const GET_MISSING: usize = 2;
+
+/// 森得：按精确 key 从 branch_ namespace 取出单条完整记录。
+///
+/// - 打印完整 content（**不截断**）+ evidence + type + domain + cycle + verify_by；
+/// - json=true 时输出结构化 JSON（字段：key/cycle/type/domain/content/evidence/verify_by/score/order/semantic）；
+/// - key 不存在 => 打印明确提示并返回非 0 计数 (GET_MISSING)。
+pub(crate) fn cmd_get(conn: &Connection, key: &str, json: bool) -> usize {
+    let branch_key = format!("branch_{}", key);
+    let Some(v) = get_observation(conn, key) else {
+        eprintln!("[get] key '{branch_key}' not found in branch_ namespace");
+        return GET_MISSING;
+    };
+    let cycle = cycle_opt(v.get("cycle"));
+    let ty = v.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let domain = v.get("domain").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let content = v.get("content").and_then(|c| c.as_str()).unwrap_or("");
+    let evidence = v.get("evidence").and_then(|e| e.as_str()).unwrap_or("");
+    let verify_by = v.get("verify_by").cloned();
+    let score = 0.0_f64; // cmd_get 无排序分数
+    let order = 0i64;
+    let semantic = 0.0_f64;
+    if json {
+        let obj = json!({
+            "key": branch_key,
+            "cycle": cycle.as_deref().unwrap_or(""),
+            "type": ty,
+            "domain": domain,
+            "content": content,
+            "evidence": evidence,
+            "verify_by": verify_by,
+            "score": score,
+            "order": order,
+            "semantic": semantic,
+        });
+        println!("{}", json!(obj));
+        return GET_HIT;
+    }
+    let now = now_ts();
+    let stale_mark = if is_stale(verify_by.as_ref(), now) {
+        "[STALE] "
+    } else {
+        ""
+    };
+    println!(
+        "[{}] {:8} {:16} {}{}",
+        cycle.as_deref().unwrap_or("None"),
+        ty,
+        domain,
+        stale_mark,
+        content
+    );
+    if !evidence.is_empty() {
+        println!("        evidence: {}", evidence);
+    }
+    println!("        key: {}", branch_key);
+    println!("        type: {}", ty);
+    println!("        domain: {}", domain);
+    println!("        cycle: {}", cycle.as_deref().unwrap_or(""));
+    println!("        verify_by: {:?}", verify_by);
+    GET_HIT
 }

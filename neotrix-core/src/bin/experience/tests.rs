@@ -785,3 +785,112 @@
         );
         assert!(!ok.contains("未落盘"), "全部落盘时摘要不得提未落盘: {ok}");
     }
+
+
+    /// 渐进披露第一层: 索引层 content 摘要长度被钉住 (<= 40 字符 + 省略标记)。
+    ///
+    /// 机制来源: claude-mem (Apache-2.0) 三层渐进披露 —— search 只给索引行,
+    /// 全文按 ID 再取, 避免全文塞进上下文导致 token 爆炸。
+    #[test]
+    fn test_index_summary_length_capped() {
+        // 短文本原样返回 (不追加省略标记)
+        let short = "short content";
+        assert_eq!(index_summary(short), short);
+        // 恰好 40 字符: 原样返回
+        let exact = "a".repeat(INDEX_SUMMARY_MAX);
+        assert_eq!(index_summary(&exact), exact);
+        // 超过 40 字符: 截到 40 + 省略标记, 总长 41
+        let long = "b".repeat(INDEX_SUMMARY_MAX + 50);
+        let got = index_summary(&long);
+        assert_eq!(got.chars().count(), INDEX_SUMMARY_MAX + 1, "索引层须 <= 40 字符 + 1 省略标记");
+        assert!(got.ends_with('\u{2026}'), "超出上限须带省略标记: {got}");
+        // 断言上限常量本身 (防止被悄悄放宽)
+        assert_eq!(INDEX_SUMMARY_MAX, 40);
+    }
+
+    /// 渐进披露第二层: cmd_get 取回的是**完整** content (比索引层长)。
+    #[test]
+    fn test_cmd_get_returns_full_content_longer_than_index_layer() {
+        let conn = Connection::open_in_memory().unwrap();
+        nt_memory_schema::initialize(&conn).unwrap();
+        let now = now_ts();
+        let key = "gradual_key";
+        let long_content =
+            "This is a very long content that must NOT be truncated by cmd_get, it spans many words              to prove the second layer of progressive disclosure returns the full text verbatim              rather than the short index summary.";
+        let v = json!({
+            "schema_version": 1, "type": "insight", "session_id": "t",
+            "cycle": "42", "ts": now, "domain": "NT-MEMORY",
+            "content": long_content,
+            "evidence": "tests.rs:1",
+            "verify_by": now + VERIFY_DEFAULT_DAYS * DAY,
+        });
+        conn.execute(
+            "INSERT INTO kv_store (namespace, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)",
+            params![NS, format!("branch_{}", key), value_encode(&v.to_string()), now],
+        )
+        .unwrap();
+
+        // 第二层: 全文逐字取回
+        let full = get_observation(&conn, key).expect("key must exist");
+        let full_content = full.get("content").and_then(|c| c.as_str()).unwrap_or("");
+        assert_eq!(full_content, long_content, "cmd_get 必须取回完整 content (不截断)");
+        assert!(
+            full_content.chars().count() > INDEX_SUMMARY_MAX,
+            "全文长度须超过索引层上限, 否则对比无意义"
+        );
+
+        // 第一层: 索引层摘要确实更短
+        let summary = index_summary(full_content);
+        assert!(
+            summary.chars().count() < full_content.chars().count(),
+            "索引层摘要须短于全文"
+        );
+        assert!(summary.chars().count() <= INDEX_SUMMARY_MAX + 1);
+    }
+
+    /// cmd_get: key 不存在时不 panic 且返回非 0 计数。
+    #[test]
+    fn test_cmd_get_missing_key_returns_nonzero() {
+        let conn = Connection::open_in_memory().unwrap();
+        nt_memory_schema::initialize(&conn).unwrap();
+        // 库中无任何条目
+        assert!(get_observation(&conn, "absent_key").is_none());
+        // 不 panic, 返回非 0
+        let res = cmd_get(&conn, "absent_key", false);
+        assert_ne!(res, 0, "key 不存在须返回非 0 计数");
+        assert_eq!(res, GET_MISSING, "key 不存在的计数须是 GET_MISSING");
+        let res_json = cmd_get(&conn, "absent_key", true);
+        assert_ne!(res_json, 0, "json 模式 key 不存在须返回非 0 计数");
+        assert_eq!(res_json, GET_MISSING, "json 模式 key 不存在的计数须是 GET_MISSING");
+        // 计数约定自检: 命中与缺失必须可区分 (否则"非 0"无判别力)
+        assert_ne!(GET_HIT, GET_MISSING, "命中与缺失计数须可区分");
+        assert_ne!(GET_HIT, 0, "命中计数须非 0");
+    }
+
+    /// cmd_get: 命中时返回计数 1 (无论 json 与否), 且 json 模式字段齐备。
+    #[test]
+    fn test_cmd_get_hit_returns_one_and_json_fields() {
+        let conn = Connection::open_in_memory().unwrap();
+        nt_memory_schema::initialize(&conn).unwrap();
+        let now = now_ts();
+        let key = "hit_key";
+        let v = json!({
+            "schema_version": 1, "type": "pattern", "session_id": "t",
+            "cycle": "7", "ts": now, "domain": "NT-CORE",
+            "content": "pattern body for hit test",
+            "evidence": "file.rs:42",
+            "verify_by": now + VERIFY_DEFAULT_DAYS * DAY,
+        });
+        conn.execute(
+            "INSERT INTO kv_store (namespace, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)",
+            params![NS, format!("branch_{}", key), value_encode(&v.to_string()), now],
+        )
+        .unwrap();
+        assert_eq!(cmd_get(&conn, key, false), GET_HIT, "命中须返回计数 GET_HIT");
+        assert_eq!(cmd_get(&conn, key, true), GET_HIT, "json 模式命中须返回计数 GET_HIT");
+        // json 字段契约
+        let v2 = get_observation(&conn, key).expect("must exist");
+        assert_eq!(v2.get("type").and_then(|x| x.as_str()), Some("pattern"));
+        assert_eq!(v2.get("domain").and_then(|x| x.as_str()), Some("NT-CORE"));
+        assert_eq!(v2.get("evidence").and_then(|x| x.as_str()), Some("file.rs:42"));
+    }
