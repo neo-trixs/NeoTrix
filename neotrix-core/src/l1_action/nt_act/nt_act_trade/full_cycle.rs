@@ -8,8 +8,9 @@
 //!
 //! 上面这三行描述的是**意图**，不是现状。实测（2026-10-21，逐段读码）：
 //! 17 个阶段的业务逻辑**全是注释占位** —— `execute_trade_full_cycle`
-//! （本文件 `:754-852`）每段只做三件事：设 `current_phase`、调 `run_phase`、
-//! 调 `advance`；返回值恒为空的 `TradeResult::default()`。
+//! （本文件 `execute_trade_full_cycle_with_registry`）每段只做三件事：
+//! 设 `current_phase`、查一次处理器注册表（`run_phase`）、调 `advance`；
+//! 默认空注册表下返回值恒为空的 `TradeResult::default()`。
 //! ⇒ 「能派发、能返回 200」**不等于**「该能力在做事」（金丝雀会把这记成「真被用过」）。
 //!
 //! | 阶段 | 本该由谁做 | 现状 |
@@ -23,11 +24,17 @@
 //! | FT14 尾款收款 / FT15 结算核销 / FT16 出口退税申报 | 财务合规 | 占位 |
 //! | FT17 复盘经验吸收 | 本模块自身 | 占位 |
 //!
-//! **接线机制还有一处缺口**：`run_phase` 只在 7 个阶段被调用（FT01/FT03/FT05/FT07/FT10/FT14/FT17），
-//! 其余 **10 段根本不查处理器注册表** ⇒ 将来即便注册了处理器，这 10 段也永远不会执行。
+//! **接线机制**：17 个阶段**每段都查一次处理器注册表**（`run_phase`）。
+//! 2026-10-22 之前只查了 7 段（FT01/FT03/FT05/FT07/FT10/FT14/FT17），
+//! 其余 **10 段根本不查处理器注册表** ⇒ 将来即便注册了处理器，那 10 段也永远不会执行。
+//! 这 10 处已补齐（FT02/FT04/FT06/FT08/FT09/FT11/FT12/FT13/FT15/FT16），
+//! 查询轨迹记在 `PhaseRegistry::queried_phases`（可数、可断言）。
+//!
+//! **但这只补了接线，没补业务逻辑**：上面那张「现状」表依旧成立 ——
+//! 17 段的实逻辑仍全是注释占位；默认空注册表下各段只推进状态机，什么都不做。
 //!
 //! 补实现的顺序（每一步都可独立验证）：
-//! ① 先补齐那 10 处 `run_phase`（否则注册了也不执行）；
+//! ① 补齐那 10 处 `run_phase`（否则注册了也不执行）—— **已做（2026-10-22）**；
 //! ② 再把已经有**真执行器**的能力接上：报价谈判（已接线）、生产物流（10 个 op 已接线）、
 //!    财务合规（待接线）；
 //! ③ 最后才是引擎侧本就要外部系统的那几段（FT11/FT12/FT13）—— 它们要么等外部系统，
@@ -752,6 +759,8 @@ pub type PhaseFn = fn(&mut TradeStateMachine) -> Result<(), String>;
 #[derive(Default)]
 pub struct PhaseRegistry {
     handlers: HashMap<TradePhase, PhaseFn>,
+    /// 本次编排**查询过**注册表的阶段序列（按查询顺序）。
+    queried: Vec<TradePhase>,
 }
 
 impl PhaseRegistry {
@@ -774,21 +783,42 @@ impl PhaseRegistry {
     }
 
     /// 执行已注册段；`None` = 未实现，调用方按现状推进。
+    ///
+    /// 每次查询（无论该段有没有注册处理器）都把该段记进 `queried`
+    /// ⇒ 「17 段都查过注册表」是可数的、可断言的（见 `queried_phases`）。
     pub fn run(
-        &self,
+        &mut self,
         machine: &mut TradeStateMachine,
         phase: TradePhase,
     ) -> Option<Result<(), String>> {
+        self.queried.push(phase);
         self.handlers.get(&phase).map(|f| f(machine))
+    }
+
+    /// 查询过的阶段序列（按查询顺序）。
+    pub fn queried_phases(&self) -> &[TradePhase] {
+        &self.queried
     }
 }
 
 /// Entry point for the Keystone capability
 pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
+    // SIM-66：默认空注册表 ⇒ 行为与现状一致（各段只推进状态机）。
+    let mut registry = PhaseRegistry::new();
+    execute_trade_full_cycle_with_registry(context, &mut registry)
+}
+
+/// Entry point with an explicit phase-handler registry.
+///
+/// 与 `execute_trade_full_cycle` 的唯一区别：注册表由调用方提供 ⇒ 可以注册处理器
+/// （默认入口用空表 ⇒ 17 段永远只推进状态机，什么都不做）。
+/// 查询轨迹留在 `registry.queried_phases()` 里 ⇒ 「17 段都查过注册表」可断言。
+pub fn execute_trade_full_cycle_with_registry(
+    context: TradeContext,
+    registry: &mut PhaseRegistry,
+) -> TradeResult {
     let mut machine = TradeStateMachine::new(context);
-    // SIM-66：默认空注册表 ⇒ 行为与现状逐字节一致（各段只推进）。
-    let registry = PhaseRegistry::new();
-    let run_phase = |machine: &mut TradeStateMachine, phase: TradePhase| {
+    let mut run_phase = |machine: &mut TradeStateMachine, phase: TradePhase| {
         if let Some(Err(e)) = registry.run(machine, phase) {
             log::warn!("[full_cycle] 阶段 {phase:?} 处理失败: {e}");
         }
@@ -797,7 +827,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     // **本函数当前是阶段脚手架，不是贸易引擎**（2026-10-06 实测）。
     //
     // 17 个阶段的业务逻辑**全是注释**（`// ... execute FTXX logic`），
-    // 本函数只设置 `current_phase` 并推进状态机。
+    // 本函数只设置 `current_phase`、查一次处理器注册表、推进状态机。
     // ⇒ 它能被派发、能计数、能打金丝雀，**但没有真正做任何贸易逻辑**。
     //
     // 不要把「执行成功」当作「该能力在工作」的证据。
@@ -805,14 +835,19 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     //
     // 阶段推进失败原先是 `.ok()` **静默丢弃**（10 处）⇒ 现改为 warn：
     // 推进失败意味着状态机与预期阶段序**已经不一致**，那是需要看见的。
+    //
+    // 2026-10-22：补齐原先缺的 10 处 `run_phase`（FT02/FT04/FT06/FT08/FT09/
+    // FT11/FT12/FT13/FT15/FT16）⇒ 现在 17 段每段都查一次注册表。
+    // `advance` 会把 `current_phase` 置成下一段 ⇒ 这 10 处不需要再显式赋值。
 
     // Phase 1: Customer Acquisition
     machine.current_phase = TradePhase::Ft01CustomerDevelopment;
     run_phase(&mut machine, TradePhase::Ft01CustomerDevelopment);
     // ... execute FT01 logic
     if let Err(e) = machine.advance(TradePhase::Ft02RequirementConfirmation) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft02RequirementConfirmation);
     // ... execute FT02 logic
 
     // Phase 2: Quotation & Negotiation (delegates to sub-skill)
@@ -820,8 +855,9 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     run_phase(&mut machine, TradePhase::Ft03DetailedQuotation);
     // ... execute FT03 logic (uses trade_quote_negotiation)
     if let Err(e) = machine.advance(TradePhase::Ft04NegotiationObjectionHandling) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft04NegotiationObjectionHandling);
     // ... execute FT04 logic
 
     // Phase 3: Contract & Payment (delegates to sub-skill)
@@ -829,8 +865,9 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     run_phase(&mut machine, TradePhase::Ft05ContractReviewSigning);
     // ... execute FT05 logic (uses trade_finance_compliance)
     if let Err(e) = machine.advance(TradePhase::Ft06PaymentCollection) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft06PaymentCollection);
     // ... execute FT06 logic
 
     // Phase 4: Production (delegates to sub-skill)
@@ -838,12 +875,14 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     run_phase(&mut machine, TradePhase::Ft07ProductionOrderMaterialPrep);
     // ... execute FT07 logic (uses trade_production_logistics)
     if let Err(e) = machine.advance(TradePhase::Ft08ProductionTrackingAlerting) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft08ProductionTrackingAlerting);
     // ... execute FT08 logic
     if let Err(e) = machine.advance(TradePhase::Ft09QualityInspectionRelease) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft09QualityInspectionRelease);
     // ... execute FT09 logic
 
     // Phase 5: Logistics (delegates to sub-skill)
@@ -851,16 +890,19 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     run_phase(&mut machine, TradePhase::Ft10InspectionCertification);
     // ... execute FT10 logic (uses trade_production_logistics)
     if let Err(e) = machine.advance(TradePhase::Ft11BookingPackingList) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft11BookingPackingList);
     // ... execute FT11 logic
     if let Err(e) = machine.advance(TradePhase::Ft12CustomsClearance) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft12CustomsClearance);
     // ... execute FT12 logic
     if let Err(e) = machine.advance(TradePhase::Ft13BillOfLadingManagement) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft13BillOfLadingManagement);
     // ... execute FT13 logic
 
     // Phase 6: Settlement (delegates to sub-skill)
@@ -868,17 +910,22 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     run_phase(&mut machine, TradePhase::Ft14FinalPaymentCollection);
     // ... execute FT14 logic (uses trade_finance_compliance)
     if let Err(e) = machine.advance(TradePhase::Ft15SettlementVerification) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft15SettlementVerification);
     // ... execute FT15 logic
     if let Err(e) = machine.advance(TradePhase::Ft16TaxRefundDeclaration) {
-                log::warn!("[full_cycle] 阶段推进失败: {e}");
-            }
+        log::warn!("[full_cycle] 阶段推进失败: {e}");
+    }
+    run_phase(&mut machine, TradePhase::Ft16TaxRefundDeclaration);
     // ... execute FT16 logic
 
     // Phase 7: Review
     machine.current_phase = TradePhase::Ft17OrderReviewExperienceAbsorption;
-    run_phase(&mut machine, TradePhase::Ft17OrderReviewExperienceAbsorption);
+    run_phase(
+        &mut machine,
+        TradePhase::Ft17OrderReviewExperienceAbsorption,
+    );
     // ... execute FT17 logic
 
     machine.partial_result
@@ -1133,7 +1180,7 @@ mod tests {
     /// SIM-66：默认空表 17 段全 `None`（未实现段诚实可数，不静默谎报）。
     #[test]
     fn test_phase_registry_empty_means_unimplemented() {
-        let reg = PhaseRegistry::new();
+        let mut reg = PhaseRegistry::new();
         assert!(reg.is_empty());
         assert_eq!(reg.len(), 0);
         let mut machine = TradeStateMachine::new(registry_test_ctx());
@@ -1176,5 +1223,73 @@ mod tests {
             .expect("已注册段应执行");
         assert!(err.is_err());
         assert!(reg.run(&mut machine, TradePhase::Ft03DetailedQuotation).is_none());
+    }
+
+    /// 处理器把「本段被调用过」记进结果（连同它看到的 `current_phase`）。
+    fn record_phase_run(machine: &mut TradeStateMachine) -> Result<(), String> {
+        let phase = machine.current_phase;
+        machine.partial_result.risk_alerts.push(RiskAlert {
+            alert_id: format!("ran-{phase:?}"),
+            phase,
+            level: RiskLevel::Info,
+            message: String::new(),
+            suggested_action: String::new(),
+        });
+        Ok(())
+    }
+
+    /// 17 段**每段都查一次注册表**（FT02/FT04/FT06/FT08/FT09/FT11/FT12/FT13/
+    /// FT15/FT16 那 10 段原先根本不查）。
+    #[test]
+    fn test_full_cycle_queries_registry_for_every_phase() {
+        let mut reg = PhaseRegistry::new();
+        let result = execute_trade_full_cycle_with_registry(registry_test_ctx(), &mut reg);
+        let queried = reg.queried_phases();
+        assert_eq!(queried.len(), TradePhase::all().len());
+        assert_eq!(queried, TradePhase::all().as_slice());
+        // 空注册表 ⇒ 没有处理器可执行 ⇒ 结果恒为空（诚实缺席仍在）。
+        assert!(result.risk_alerts.is_empty());
+    }
+
+    /// 注册了处理器的段**确实被调到**（FT02 与 FT16 属于原先不查注册表的那 10 段）。
+    #[test]
+    fn test_full_cycle_runs_registered_handler_on_previously_unwired_phase() {
+        fn mark(machine: &mut TradeStateMachine) -> Result<(), String> {
+            let phase = machine.current_phase;
+            machine.partial_result.risk_alerts.push(RiskAlert {
+                alert_id: "marked".into(),
+                phase,
+                level: RiskLevel::Info,
+                message: String::new(),
+                suggested_action: String::new(),
+            });
+            Ok(())
+        }
+        let mut reg = PhaseRegistry::new();
+        reg.register(TradePhase::Ft02RequirementConfirmation, mark);
+        reg.register(TradePhase::Ft16TaxRefundDeclaration, mark);
+        let result = execute_trade_full_cycle_with_registry(registry_test_ctx(), &mut reg);
+        let seen: Vec<TradePhase> = result.risk_alerts.iter().map(|a| a.phase).collect();
+        assert_eq!(
+            seen,
+            vec![
+                TradePhase::Ft02RequirementConfirmation,
+                TradePhase::Ft16TaxRefundDeclaration
+            ]
+        );
+    }
+
+    /// 每段的处理器都拿到与该段相符的 `current_phase`，顺序 FT01..FT17；
+    /// 且注册表**被问到的阶段**与处理器**看到的阶段**逐位相同。
+    #[test]
+    fn test_every_phase_handler_receives_matching_current_phase() {
+        let mut reg = PhaseRegistry::new();
+        for phase in TradePhase::all() {
+            reg.register(phase, record_phase_run);
+        }
+        let result = execute_trade_full_cycle_with_registry(registry_test_ctx(), &mut reg);
+        let seen: Vec<TradePhase> = result.risk_alerts.iter().map(|a| a.phase).collect();
+        assert_eq!(seen, TradePhase::all());
+        assert_eq!(reg.queried_phases(), seen.as_slice());
     }
 }
