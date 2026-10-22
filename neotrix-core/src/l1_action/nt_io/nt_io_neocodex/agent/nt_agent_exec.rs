@@ -1,6 +1,6 @@
 /// 工具结果消息（**协议序**：`Message::tool(tool_call_id, content)`）。
 ///
-/// ⛔ 2026-10-21 修：既往两处写成 `Message::tool(&result, format!("call-{}", step))`
+/// 2026-10-21 修：既往两处写成 `Message::tool(&result, format!("call-{}", step))`
 /// —— **反序**：结果进了 `tool_call_id`，而 `content`（**模型真正看得见的那一栏**）
 /// 变成了 `"call-N"` ⇒ 模型收不到工具结果正文。集中到本函数，避免再写反。
 pub(crate) fn tool_result_message(step: usize, body: &str) -> Message {
@@ -245,7 +245,7 @@ impl NeoCodexAgent {
     ///
     /// `None` = 放行（**含**未挂模板的情形 ⇒ 零回归）。
     ///
-    /// ⚠️ fail-closed：挂了模板但**当前阶段未定**（例如绕过 `set_phase_template`
+    /// fail-closed：挂了模板但**当前阶段未定**（例如绕过 `set_phase_template`
     /// 直接写 `config.phase_template`）⇒ 拒绝一切工具并说明原因 ——
     /// 宁可大声失败，也不要「以为有闸、其实没有」。
     fn phase_gate(&self, tool: &str) -> Option<String> {

@@ -96,7 +96,7 @@ TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 def audit(root: Path) -> list[dict]:
     """单遍倒排索引：先收全部定义名，再扫一遍源码累计引用计数。
 
-    ⛔ 不用「每个定义扫一遍全仓」的朴素写法（O(defs × files) ⇒ 4000 文件
+    不用「每个定义扫一遍全仓」的朴素写法（O(defs × files) ⇒ 4000 文件
     要跑十几分钟，工具本身就成了垃圾）。这里一遍扫源文件、按 token 计数。
     """
     files = iter_rust_files(root)
@@ -110,7 +110,7 @@ def audit(root: Path) -> list[dict]:
     if not name_set:
         return []
     # ② 单遍扫源码累计 token 出现次数（按文件）
-    #    ⛔ 2026-10-21 修（W1 实测暴露）：引用面必须扫**全仓**，不能只扫 root
+    #    2026-10-21 修（W1 实测暴露）：引用面必须扫**全仓**，不能只扫 root
     #    —— 原实现漏掉 tests/ examples/ benches/ crates/ 里的消费者，
     #    致 5 条被误判 dead（install_shutdown_handler / with_reference /
     #    to_detailed_findings / storm_breaker_recon / set_rule_engine 实有消费者）。
@@ -137,7 +137,7 @@ def audit(root: Path) -> list[dict]:
             totals[name] = totals.get(name, 0) + cnt
     for f, _def_line, name, def_text in defs:
         # 只扣掉**自身定义行上**自身名字的出现次数
-        # （⛔ 不可跳过整条定义行：同一行上可能还引用着别的条目）
+        # （不可跳过整条定义行：同一行上可能还引用着别的条目）
         self_occ = len([t for t in TOKEN_RE.findall(def_text) if t == name])
         total = totals.get(name, 0) - self_occ
         outside = sum(cnt for g, cc in per_file.items() if g != f for cnt in [cc.get(name, 0)])
@@ -147,7 +147,7 @@ def audit(root: Path) -> list[dict]:
             kind = "file_local"
         else:
             continue
-        # 可见性（⛔ 2026-10-21 修）：`pub _Foo` 在 Rust 里**仍是公开 API**（下划线只是
+        # 可见性（2026-10-21 修）：`pub _Foo` 在 Rust 里**仍是公开 API**（下划线只是
         # 命名约定，不是可见性）⇒ 只看「下划线开头」会把公开面误判成私有 ⇒ 可被误删。
         stripped_def = def_text.lstrip()
         vis = "pub" if stripped_def.startswith("pub") or stripped_def.startswith("pub(") else "private"
@@ -162,12 +162,12 @@ def audit(root: Path) -> list[dict]:
 
 
 # ── 处置规则（2026-10-21）────────────────────────────────────────────
-# 逐条处置的口径。⛔ **不自动删**：删除只对 R5 成立，且仍需逐条开码确认。
+# 逐条处置的口径。**不自动删**：删除只对 R5 成立，且仍需逐条开码确认。
 LEDGER_RULES = """R1 基线已登记 => design-only | R2 模块未接线 => design-only | R3 构造器 => 接线候选 | R4 规格/兼容面 => design-only | R5 **私有**（非 pub）且全仓零引用 => 删除 | R6 其余 => 待逐条复核"""
 
 
 def classify(item: dict, baseline_items: set[str], module_live: dict[str, bool]) -> tuple[str, str]:
-    """返回 (disposition, reason)。⛔ 只做**建议**，删除需人工逐条确认。"""
+    """返回 (disposition, reason)。只做**建议**，删除需人工逐条确认。"""
     name = item["name"]
     file = item["file"]
     loc = f"{file}::{name}"
@@ -180,14 +180,14 @@ def classify(item: dict, baseline_items: set[str], module_live: dict[str, bool])
     if name.startswith("_") and item.get("vis", "private") != "pub":
         return "delete-candidate", "R5 **私有**（非 pub）且全仓零引用 ⇒ 删除候选（需逐条开码确认）"
     if name.startswith("_"):
-        # ⛔ `pub _Foo` 是**公开 API**（下划线只是命名约定）⇒ 删它是破坏性变更
+        # `pub _Foo` 是**公开 API**（下划线只是命名约定）⇒ 删它是破坏性变更
         return "pending-review", ("R6 公开 API（pub + 下划线命名）且零消费者 ⇒ "
                                   "非删除候选；下线须走 API 变更裁决")
     return "pending-review", "R6 活模块内的零引用条目，需下一批逐条开码"
 
 
 def write_ledger(path: Path, findings: list[dict], baseline_items: set[str], module_live: dict[str, bool]) -> int:
-    """写逐条处置台账（TSV）。⛔ 只收 `dead`（file_local 多为模块内正常用法）。"""
+    """写逐条处置台账（TSV）。只收 `dead`（file_local 多为模块内正常用法）。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     n = 0
     with path.open("w", encoding="utf-8") as f:
@@ -239,7 +239,7 @@ def _module_liveness(root: Path, findings: list[dict]) -> dict[str, bool]:
     live: dict[str, bool] = {}
     for f in sorted({x["file"] for x in findings}):
         mp = mod_path(f)
-        # ⛔ 2026-10-21 修（路径 bug）：`own_dir` 是**相对仓根**的目录，
+        # 2026-10-21 修（路径 bug）：`own_dir` 是**相对仓根**的目录，
         # 而 `p.parents` 是**绝对**路径 ⇒ 永远比不中 ⇒ **同目录内的兄弟引用**
         # 被误算成「仓外消费者」⇒ R2/R6 划分全错（W2 实测 40 条需人工重算）。
         # ⇒ 两边统一到**相对仓根**再比。

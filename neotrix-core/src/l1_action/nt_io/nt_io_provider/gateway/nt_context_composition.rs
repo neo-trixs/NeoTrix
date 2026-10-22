@@ -188,7 +188,7 @@ pub fn anchored_tokens(chars: &ContextComposition, prompt_tokens: u32) -> Option
         }
     }
     // 余数（**有符号**：四舍五入可能使 assigned > total）落回最大的一带。
-    // ⛔ 不可用 saturating_sub：assigned > total 时它会吞成 0 ⇒ 各带之和 > total。
+    // 不可用 saturating_sub：assigned > total 时它会吞成 0 ⇒ 各带之和 > total。
     let residue = total as i64 - assigned as i64;
     if residue != 0 {
         out[largest] = (out[largest] as i64 + residue).max(0) as u64;

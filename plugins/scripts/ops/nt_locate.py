@@ -383,7 +383,7 @@ AST_SMOKE_CODE = (
 
 
 def ast_smoke() -> tuple[bool, str]:
-    """子进程冒烟解析：返回 (可用, 原因)。⛔ 绝不在本进程解析。"""
+    """子进程冒烟解析：返回 (可用, 原因)。绝不在本进程解析。"""
     try:
         r = subprocess.run(
             [sys.executable, "-c", AST_SMOKE_CODE],
@@ -409,7 +409,7 @@ def ast_enrich_subprocess(hits, root, component) -> tuple[list, str]:
     try:
         r = subprocess.run(
             [sys.executable, os.path.abspath(__file__), "--ast-enrich"],
-            # ⛔ input 必须是 **bytes**（传 str 会 TypeError: memoryview ... not 'str'）
+            # input 必须是 **bytes**（传 str 会 TypeError: memoryview ... not 'str'）
             input=payload.encode("utf-8"), capture_output=True, timeout=120,
         )
     except Exception as exc:  # noqa: BLE001
@@ -435,7 +435,7 @@ def degrade_notice(ctx):
             "缺失/不可用的包: %s%s" % (pkgs, tail))
 
 
-# ── 行号换算：⛔ 不用 tree-sitter 的 Point 结构 ────────────────────────
+# ── 行号换算：不用 tree-sitter 的 Point 结构 ────────────────────────
 # 2026-10-21 实测（本机 tree_sitter 0.26.0）：**读 `node.start_point` / `node.end_point`
 # 之后进程随即损坏** —— 随后的任何节点访问都 SIGSEGV（faulthandler 栈落在
 # bytes_subscript / PyNumber_InPlaceAdd）。同一次遍历里只读 `start_byte`/`end_byte`
@@ -471,7 +471,7 @@ AST_BAD_OFFSETS = 0
 def _safe_slice(src, start, end):
     """按 (start, end) 切 src，**先校验范围**；越界返回 b"" 并计数。
 
-    ⛔ 不要用 `src[node.start_byte:node.end_byte]` 直接切：tree-sitter 在 ABI
+    不要用 `src[node.start_byte:node.end_byte]` 直接切：tree-sitter 在 ABI
     不匹配时给出的偏移可能越界，CPython 会在 bytes_subscript 里段错误
     （整个进程带走）。本函数是唯一的切片入口。
     """
@@ -528,7 +528,7 @@ def _scope_text(node, src, lang):
 def _innermost_scope(root_node, row, lang, starts=None):
     """含 row（0-based 行）的**最内层**作用域节点；无 ⇒ None。
 
-    行号由**字节偏移**经 `starts` 索引换算（⛔ 不用 node.start_point，见上方说明）。
+    行号由**字节偏移**经 `starts` 索引换算（不用 node.start_point，见上方说明）。
     """
     kinds = AST_SCOPE_KINDS.get(lang, {})
     best, best_depth = None, -1
@@ -710,7 +710,7 @@ def ast_selftest():
             assert outpy[0]["scope"] == "def method", outpy[0]
             assert outpy[0]["def_line"] == 1, outpy[0]
             assert outpy[0]["def_kind"] == "class", outpy[0]
-            # 守卫：⛔ 本机 tree_sitter 0.26 的 Point 结构（node.start_point/end_point）
+            # 守卫：本机 tree_sitter 0.26 的 Point 结构（node.start_point/end_point）
             # 一读就损坏进程（随后任何节点访问 SIGSEGV）⇒ 行号只准用字节偏移算。
             # 这条断言把「谁又用回 Point 了」当场抓住（否则只在真实文件上才崩）。
             import os as _os

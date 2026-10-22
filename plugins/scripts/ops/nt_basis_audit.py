@@ -42,7 +42,7 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
    ⇒ 且 `policy` 的 pipeline **必须恰好 1 个 op**（三值与 bool **不得合取**）。
 7. **切片声明 `implements`**（2026-10-21 新增）：形状固定为
    `{contract, slice}` 两段且都非空、不得有未知键（少一段 = 声明半截 ⇒ 判红）。
-   ⛔ 本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
+   本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
    `config/capability-square.json`（由幻方台账 + `nt_square_audit.py` 判）；
    在这里抄一份名单 = 两处必然漂移（运行期同口径：只管形状，不管归属）。
 8. **契约切片恰好被认领一次**（2026-10-21 口径变更，见下）：
@@ -148,7 +148,7 @@ EVICTS = {"lru", "ttl"}
 PURE_OPS = {"field_match", "flow_match", "policy"}
 # `policy` 的**规则动作**闭集：与运行期 `POLICY_ACTIONS` 逐字一致。
 #
-# ⛔ 闭集里**没有 `allow`**：legacy 的「放行」= **无规则命中**；若允许规则显式写
+# 闭集里**没有 `allow`**：legacy 的「放行」= **无规则命中**；若允许规则显式写
 # `allow`，则「首个命中 = allow」会屏蔽后面的 `block` 规则 ⇒ 静默策略洞。
 POLICY_ACTIONS = {"block", "warn"}
 # `field_match` 的封闭比较符集（不是表达式求值器：只有有界的谓词才能让门与
@@ -180,7 +180,7 @@ PURE_PIPELINE_KEYS: dict[str, set[str]] = {
 POLICY_RULE_KEYS = {"id", "event", "action", "contains"}
 # 端口由**动词集合**唯一决定（清单不能自称别的端口）。
 #
-# ⛔ `policy` **不与布尔动词混用**（运行期装载期拒）：三值与 bool 之间没有定义
+# `policy` **不与布尔动词混用**（运行期装载期拒）：三值与 bool 之间没有定义
 # 好的「合取」⇒ 混用组合既没有端口、也不该被放行。
 PURE_PORTS: dict[frozenset[str], str] = {
     frozenset({"flow_match"}): "flow.match.v1",
@@ -547,7 +547,7 @@ def validate_cell(
     # 切片声明（`implements`）：形状固定为 `{contract, slice}` 两段。
     #
     # **可选** ⇒ 老 recipe 没有它也合法（向后兼容）。
-    # ⛔ 本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
+    # 本门**不**校验 `contract` 是否属于幻方 16 族之一 —— 16 族的真源是
     # `config/capability-square.json`（幻方台账 + `nt_square_audit.py` 判），
     # 在这里抄一份名单 = 两处必然漂移（与运行期同口径：只管形状，不管归属）。
     implements = cell.get("implements")
@@ -1367,7 +1367,7 @@ def run_selftest() -> int:
     def missing_license(cells: list[dict[str, Any]]) -> None:
         cells[0].pop("license", None)
 
-    # ⚠️ **2026-10-21 口径变更**：同实例端口被两条清单声明**不再判红**
+    # **2026-10-21 口径变更**：同实例端口被两条清单声明**不再判红**
     # （ADR §4.8 裁决一：实例端口是实现属性，多个实现可共享）。
     # ⇒ 旧死夹具 `duplicate-provides` 已被 `duplicate-slice-claim` 取代
     #    （判红点从「端口重复」移到「**同一切片被重复认领**」）。
@@ -1523,7 +1523,7 @@ def run_selftest() -> int:
         _selftest_case("baseline-swap", "primitive_ids 与 baseline 不一致", mutate_baseline=baseline_swap),
         _selftest_case("recipe-unknown-ref", "basis_ref 不在基中", mutate_cells=unknown_basis_ref),
         _selftest_case("missing-license", "license 必填且非空", mutate_cells=missing_license),
-        # ⚠️ 2026-10-21：`duplicate-provides` 死夹具被移除（实例端口可共享，
+        # 2026-10-21：`duplicate-provides` 死夹具被移除（实例端口可共享，
         #    ADR §4.8 裁决一）⇒ 判红点换成「同一切片被重复认领」。
         _selftest_case(
             "duplicate-slice-claim",

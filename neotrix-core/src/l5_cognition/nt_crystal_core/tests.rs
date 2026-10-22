@@ -2108,7 +2108,7 @@ mod tests {
         assert_eq!(c.memories.len(), before, "重复吸收不得新增记忆");
     }
 
-    /// ⛔ **原始素材进不来** —— 这是用户裁决的代码强制。
+    /// **原始素材进不来** —— 这是用户裁决的代码强制。
     #[test]
     fn test_raw_transcript_cannot_enter_crystal() {
         let mut c = CrystalConsciousness::new("Raw");
@@ -2144,7 +2144,7 @@ mod tests {
         let mut store = CocoonStore::new(std::path::PathBuf::from("/tmp/nt-dup-test.json"));
         store.cocoons.clear();
         // 造两个茧、共享同一个 id
-        // ⚠️ 不能用 `create_cocoon` 造两个：它的 id 带 `timestamp_now()`（秒级）
+        // 不能用 `create_cocoon` 造两个：它的 id 带 `timestamp_now()`（秒级）
         //    ⇒ 同一秒内两次调用会**撞成同一个茧 id** ⇒ 测不到跨茧重号。
         for cid in ["cocoon-a-1", "cocoon-b-1"] {
             let m = Memory {
@@ -2318,7 +2318,7 @@ mod tests {
         assert!((f_near.threat - f_far.threat).abs() < 1e-9);
     }
 
-    /// **没有身份信息 ⇒ 身份相关性取中性值 0**（⛔ 不许偷偷偏向某类身份）。
+    /// **没有身份信息 ⇒ 身份相关性取中性值 0**（不许偷偷偏向某类身份）。
     ///
     /// 「没有身份信息」在本仓的可复现形态 = 晶体身份里**没有公理**。
     /// 此时该因子必须恒为 0（既不加分也不减分）⇒ 老口径的得分**逐位不变**。

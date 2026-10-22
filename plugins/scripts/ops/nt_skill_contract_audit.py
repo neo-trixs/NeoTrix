@@ -3,7 +3,7 @@
 
 ## 为什么需要它
 
-`plugins/skills/SKILL-SPEC.md` 明文要求「❌ No tests/ directory
+`plugins/skills/SKILL-SPEC.md` 明文要求「No tests/ directory
 （Dark Forest: compile + test + connect or delete）」，但**没有任何门检查它**。
 2026-10-21 实测：**71 个技能只有 5 个有 `tests/`（7%）**、4 个有 `references/`、
 3 个有 `scripts/` ⇒ 契约是**愿望**而不是**门**。

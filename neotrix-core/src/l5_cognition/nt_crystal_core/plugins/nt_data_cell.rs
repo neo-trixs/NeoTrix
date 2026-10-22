@@ -92,7 +92,7 @@
 //! | 输出形状 | `Option<NtHookAction>`（二值 + `None`） | `{action, matched_rule}`（三值 + 命中规则 id） | **扩展**（**不压成 bool**：压了就丢掉 legacy 的分档语义 = 谎报覆盖度） |
 //! | 事件词汇表 | `nt_hook_eval` **不查** `NT_HOOK_EVENTS`（`nt_event_known` 只是给调用方的辅助函数） | 同（**不查**） | **一致**（含「事件名写错 ⇒ 静默放行」这个 legacy 缺口，见「诚实缺口」） |
 //!
-//! ⛔ **为什么规则动作闭集里没有 `allow`**：legacy 的「放行」= **没有规则命中**。
+//! **为什么规则动作闭集里没有 `allow`**：legacy 的「放行」= **没有规则命中**。
 //! 若允许规则显式写 `allow`，则「首个命中 = allow」会**屏蔽**后面的 `block` 规则
 //! ⇒ 制造**静默策略洞**（比 legacy 更宽松 = 更危险）⇒ 装载期直接拒。
 //!
@@ -103,7 +103,7 @@
 //! - 动词集合 = `{policy}` ⇒ `{"action": "allow"|"warn"|"block",
 //!   "matched_rule": String|null}`。
 //!
-//! ⛔ **`policy` 与布尔谓词动词不得混用**（装载期拒）：`policy` 产出**三值**、
+//! **`policy` 与布尔谓词动词不得混用**（装载期拒）：`policy` 产出**三值**、
 //! 布尔谓词产出 **bool** ⇒ 「合取」在这两者之间**没有定义**（门开 = 放行？
 //! 门不开 = 拒绝？两说都不成立于 legacy）⇒ 允许混用就必须**发明**一条组合规则
 //! （= 谎报语义）⇒ 宁可**拒装载**，也不发一条语义不明的 recipe。
@@ -138,7 +138,7 @@
 //! - **可选字段** ⇒ 老 recipe（`nt.flow_filter.pure` / `nt.field_filter.pure`）
 //!   没有它也**继续合法**（向后兼容：不声明切片 = 不声称落进任何格，诚实）。
 //! - **运行期只校验形状**：两段都非空、不得有未知键（`deny_unknown_fields`）。
-//!   ⛔ 运行期**不**校验 `contract` 是否属于 16 族之一 —— 那是**门**的事
+//!   运行期**不**校验 `contract` 是否属于 16 族之一 —— 那是**门**的事
 //!   （运行期硬编码 16 族名单 = 把台账抄进代码，台账一变就得改代码）。
 //! - **落进生产面**：`PluginRecord.summary` 里带 `[implements <contract>#<slice>]`
 //!   ⇒ 登记后的插件名录**看得见**这条声明（为什么放 `summary` 而不是
@@ -208,7 +208,7 @@ pub const FIELD_MATCH_PORT: &str = "field.match.v1";
 pub const FLOW_FIELD_MATCH_PORT: &str = "flow.field.match.v1";
 /// `policy` 动词产出的实例端口。
 ///
-/// ⛔ 这是**实例端口**（实现属性），**不是**幻方的契约端口 `cognition.policy.v1`
+/// 这是**实例端口**（实现属性），**不是**幻方的契约端口 `cognition.policy.v1`
 /// （ADR §4.8 裁决一：两套命名空间分离）⇒ 契约端口由清单的 `implements` 引用。
 pub const POLICY_MATCH_PORT: &str = "policy.match.v1";
 /// 脊柱/名录的 DataCell 命名空间（与 `plugin::` 分开，reload 不互摘）。
@@ -231,7 +231,7 @@ pub const PURE_OPS: &[&str] = &["field_match", "flow_match", "policy"];
 
 /// `policy` 的**规则动作**闭集（与 `nt_basis_audit.py` 的 `POLICY_ACTIONS` 逐字一致）。
 ///
-/// ⛔ 闭集里**没有 `allow`**：legacy 的「放行」= **无规则命中**
+/// 闭集里**没有 `allow`**：legacy 的「放行」= **无规则命中**
 /// （`nt_hook_eval` 返回 `None`，调用方解释为放行）；若允许规则显式写 `allow`，
 /// 则「首个命中 = allow」会**屏蔽**后面的 `block` 规则 ⇒ 制造静默策略洞
 /// （比 legacy 更宽松 = 更危险）⇒ 装载期直接拒。
@@ -313,7 +313,7 @@ struct CellCost {
 pub struct SliceClaim {
     /// **契约端口**（如 `perception.guard.v1`）—— 由幻方台账唯一定义的 16 族。
     ///
-    /// ⛔ 运行期**不**校验它属于 16 族之一（那是门的事）：运行期硬编码名单
+    /// 运行期**不**校验它属于 16 族之一（那是门的事）：运行期硬编码名单
     /// = 把台账抄进代码，台账一变就得改代码 ⇒ 两处必然漂移。
     pub contract: String,
     /// **切片 id**（如 `input_length_admission`）—— 契约端口内部的具名切片。
@@ -446,7 +446,7 @@ impl PolicyAction {
 
     /// 解析**规则里的**动作：闭集只有 `warn` / `block`。
     ///
-    /// ⛔ `allow` **不是**规则动作（见 [`POLICY_ACTIONS`] 的理由）：若允许，
+    /// `allow` **不是**规则动作（见 [`POLICY_ACTIONS`] 的理由）：若允许，
     /// 「首个命中 = allow」会屏蔽后面的 `block` 规则 ⇒ 静默策略洞。
     fn parse_rule_action(raw: &str) -> Result<Self, String> {
         match raw {
@@ -589,7 +589,7 @@ pub struct DataCell {
 /// 为什么必须绑定：端口是契约，契约错配 = 调用方拿到错误形状的结果。
 /// 让清单自由声明端口 ⇒ 「清单写 A、执行给 B」这种假 recipe 就能混进来。
 ///
-/// ⛔ `policy` **不与布尔动词混用**：三值与 bool 之间没有定义好的「合取」
+/// `policy` **不与布尔动词混用**：三值与 bool 之间没有定义好的「合取」
 /// ⇒ 混用组合在装载期被拒（这里也一并拒，不给「混出来的 recipe」发端口）。
 fn port_for_verbs(verbs: &BTreeSet<String>) -> Result<&'static str, String> {
     if verbs.contains("policy") {
@@ -755,7 +755,7 @@ impl FieldPredicate {
 impl PipelineStep {
     /// 布尔谓词求值（`flow_match` / `field_match`）。
     ///
-    /// ⛔ `policy` **不在这里**：它产出**三值**，不是一个 bool ⇒ 走
+    /// `policy` **不在这里**：它产出**三值**，不是一个 bool ⇒ 走
     /// [`PolicySpec::evaluate`]（装载期已禁止两者混用 ⇒ 下述分支不可达）。
     fn evaluate(&self, object: &Map<String, Value>) -> Result<bool, String> {
         match self {
@@ -1247,7 +1247,7 @@ impl DataCell {
         }
         // 切片声明（`implements`）：**存在时**两段都非空 ⇒ 「不半截」。
         //
-        // ⛔ 这里**不**校验 `contract` 是否属于幻方 16 族之一 —— 那是**门**的
+        // 这里**不**校验 `contract` 是否属于幻方 16 族之一 —— 那是**门**的
         // 判据（`nt_basis_audit.py` / 幻方台账）。运行期硬编码 16 族名单 =
         // 把台账抄进代码 ⇒ 台账一改就得改代码，两处必然漂移。
         if let Some(claim) = &manifest.implements {

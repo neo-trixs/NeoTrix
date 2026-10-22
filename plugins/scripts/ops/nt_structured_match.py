@@ -7,12 +7,12 @@
 
 实现要点：
 - 复用 `nt_locate.py` 的 AST 机制（AstCtx / 行号换算 / 可见降级）——
-  ⚠️ 其中包含一条硬纪律：**只用字节偏移、不读 tree-sitter 的 Point 结构**
+  其中包含一条硬纪律：**只用字节偏移、不读 tree-sitter 的 Point 结构**
   （本机 tree_sitter 0.26 读 Point 会损坏进程，见 nt_locate.py 顶部说明）。
 - 匹配在**子进程**里做（`--ast-match` 内部模式）：解析/遍历崩溃只降级，
   父进程不被带走。
 - tree-sitter 不可用 ⇒ 退到**保守的行级降级**（剥注释与字符串），
-  并在 stderr **可见**说明「已降级，可能误报」——⛔ 不许静默当成 0 命中。
+  并在 stderr **可见**说明「已降级，可能误报」——不许静默当成 0 命中。
 
 规则文件：`plugins/scripts/ops/nt_structured_rules.json`（可自行扩展）。
 
@@ -66,7 +66,7 @@ def rule_by_id(rules, rid):
 # ── AST 匹配（子进程内跑）──────────────────────────────────────────
 
 def _node_text(node, src, ntl):
-    """节点文本（按**字节偏移**取；⛔ 不读 Point）。"""
+    """节点文本（按**字节偏移**取；不读 Point）。"""
     if node is None:
         return ""
     raw = ntl._safe_slice(src, node.start_byte, node.end_byte)

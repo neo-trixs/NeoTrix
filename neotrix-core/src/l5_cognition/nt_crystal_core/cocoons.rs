@@ -393,7 +393,7 @@ impl CocoonStore {
 
     /// **一次性修复跨茧重号**（既有债）。
     ///
-    /// ⛔ 症状：同一个记忆 id 出现在多个茧里 ⇒ `sync_to_consciousness` 先到者胜
+    /// 症状：同一个记忆 id 出现在多个茧里 ⇒ `sync_to_consciousness` 先到者胜
     ///    ⇒ 胜者随 HashMap 迭代顺序翻转 ⇒ FTS5 索引按 id 覆盖 ⇒ **检索结果不稳定**。
     /// ⇒ 修法：把**后出现**的那些重键为 `{茧id}::{原id}`（确定性、可重复）。
     /// 返回被重键的条数。
@@ -425,7 +425,7 @@ impl CocoonStore {
             for memory in &cocoon.memories {
                 // 只同步意识中不存在的记忆
                 if consciousness.memories.contains_key(&memory.id) {
-                    // ⛔ **跨茧撞号**（既有债：69 处）：同一个 id 出现在多个茧里。
+                    // **跨茧撞号**（既有债：69 处）：同一个 id 出现在多个茧里。
                     //    旧行为是「先到者胜」⇒ 胜者取决于 **HashMap 迭代顺序**
                     //    ⇒ 同一 id 的内容会随运行翻转 ⇒ FTS5 索引按 id 覆盖后，
                     //    **检索结果在 3/4/5/7 条之间跳变**（2026-10-21 独立复核实测）。

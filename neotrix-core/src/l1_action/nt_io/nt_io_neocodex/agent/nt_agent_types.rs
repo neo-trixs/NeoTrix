@@ -44,7 +44,7 @@ pub struct NeoCodexConfig {
     /// 可读原因；阶段推进由「当前阶段允许动作全部成功执行过」判定，**不含
     /// 任何 LLM 决策**）。
     ///
-    /// ⛔ **必须经 `NeoCodexAgent::set_phase_template` 挂载**：直接写本字段
+    /// **必须经 `NeoCodexAgent::set_phase_template` 挂载**：直接写本字段
     /// 不会建立「当前阶段」⇒ 闸门 **fail-closed 拒绝一切工具**（宁可大声失败，
     /// 也不要「以为有闸、其实没有」的假闸门 —— 本仓反复踩过的那类坑）。
     pub phase_template: Option<Arc<PhaseTemplate>>,

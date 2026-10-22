@@ -13,7 +13,7 @@ use crate::l0_substrate::nt_core_capability_types::Domain;
 pub use crate::l0_substrate::nt_core_capability_types::Layer;
 
 // 域定义：改用 L0 正典 `nt_core_capability_types::Domain`（2026-10-21）。
-// ⛔ 原先这里**自建**一份同名 `Domain`（少一个 `Trade` 变体），而**同一文件**
+// 原先这里**自建**一份同名 `Domain`（少一个 `Trade` 变体），而**同一文件**
 //    另一处又用全路径调 L0 那份 ⇒ 同文件两套「域」事实 ⇒ 漂移是必然的。
 //    且「同名 ≠ 同一符号」：本仓曾有 5 个 `Domain` 枚举（取值集各不相同）。
 // ⇒ 删掉本地那份，只留一份事实。

@@ -933,8 +933,8 @@ fn run_loop(
     // 本轮不注入：这里在轮**开始**取事实 ⇒ 本轮刚跑的工具不在块里。
     // P1-6 跨轮压缩（**模型摘要**）：预算装不下时把最早的对话压成模型摘要并落库
     // ⇒ 后续轮次读「摘要 + 近段」⇒ 长会话里模型仍能复述早期结论。
-    // ⛔ best-effort：模型不可用/摘要失败 ⇒ 机械摘录回落；压不动 ⇒ 本轮照旧。
-    // ⛔ **echo 引擎跳过**：它只会回显提示词 ⇒ 「摘要」会是提示词回声（污染）。
+    // best-effort：模型不可用/摘要失败 ⇒ 机械摘录回落；压不动 ⇒ 本轮照旧。
+    // **echo 引擎跳过**：它只会回显提示词 ⇒ 「摘要」会是提示词回声（污染）。
     if let Some(cid) = ctx.convo_id {
         let engine = ctx.engine;
         let summarize = |msgs: &[crate::nt_store::ChatMessage]| -> Option<String> {
@@ -949,7 +949,7 @@ fn run_loop(
             }
             Some(text.chars().take(crate::nt_compaction::SUMMARY_OUTPUT_MAX_CHARS).collect())
         };
-        // ⛔ 压缩原本**静默**（早退无痕迹）⇒ 排查「为什么没压」只能靠猜。
+        // 压缩原本**静默**（早退无痕迹）⇒ 排查「为什么没压」只能靠猜。
         //    ⇒ 这里留一行**可观测**（成功/无需/失败三态各一句）。
         match crate::nt_compaction::maybe_persist_compaction_with(
             store,
@@ -968,7 +968,7 @@ fn run_loop(
     }
     let facts = crate::nt_tool_memory::facts_block(store, ctx.convo_id);
     // 跨轮压缩的**摘要**也由 agent 统一注入（读侧口径）：
-    // ⛔ 若种子已带摘要（桌面路径的 `history_seed_with_digest` 会带）⇒ **不重复注入**；
+    // 若种子已带摘要（桌面路径的 `history_seed_with_digest` 会带）⇒ **不重复注入**；
     //    CLI 路径的种子不带摘要 ⇒ 这里补上 ⇒ 两条路径行为一致。
     let summary_block: Option<String> = match ctx.convo_id {
         Some(cid) => {
@@ -2008,7 +2008,7 @@ fn nt_plan_id(convo_id: &str, calls: &[(String, serde_json::Value)]) -> String {
 /// 下一轮“仅执行 plan 内调用”（复数）即落空；只记 plan_id 则重放封不死。
 /// 测试隔离：plan_id 含 convo_id，各用例天然不撞。
 ///
-/// ⛔ **已退役（2026-10-21）**：消费标记改由库里的原子认领承担
+/// **已退役（2026-10-21）**：消费标记改由库里的原子认领承担
 /// （`NeobotStore::claim_approval_once`，见本文件 `gate()` 的 plan 分支）。
 /// 进程内集合「重启即清」⇒ 同一条 plan 决议在重启后能被再花一次；
 /// 且多进程各花各的 ⇒ 双花。保留此函数只为留痕，**不再有调用点**。
@@ -2438,7 +2438,7 @@ fn approval_call_id(
 
 /// 批准消费标记（进程级；重启即清 —— 与 Plan 档同口径「批一次只放行一次」）。
 ///
-/// ⛔ **已退役（2026-10-21）**：消费标记改由库里的原子认领承担
+/// **已退役（2026-10-21）**：消费标记改由库里的原子认领承担
 /// （`NeobotStore::claim_approval_once`，见本文件 `gate()` 的 `allow_once` 分支）。
 /// 进程内集合「重启即清」⇒ 同一条 allow_once 在重启后能被再花一次；
 /// 且多进程各花各的 ⇒ 双花。保留此函数只为留痕，**不再有调用点**。
@@ -2529,7 +2529,7 @@ fn execute_tool(
     if let Some((server, tool)) = crate::nt_mcp_bridge::split_mcp_tool_name(call.name.wire_name()) {
         // 治理门（2026-10-21 吸收 OpenBot/OpenDots 的 governed MCP）：
         // 被管理员关停的 MCP 工具（**逐工具**键或**整台 server**键）不得被调用。
-        // ⛔ 此前这条分支在 `is_disabled` 判定**之前**就 return ⇒ 关停对 MCP
+        // 此前这条分支在 `is_disabled` 判定**之前**就 return ⇒ 关停对 MCP
         //    形同虚设（面板显示「已停用」，模型照样能调）。
         //    失败姿态要说实话：「在禁用名单里」≠「不存在」⇒ 两者的修复动作不同。
         if crate::nt_mcp_bridge::tool_disabled(&patches, call.name.wire_name()) {

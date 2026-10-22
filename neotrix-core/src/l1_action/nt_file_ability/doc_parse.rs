@@ -63,7 +63,7 @@ pub fn parse_bytes(bytes: &[u8], format: Format) -> ParseResult<FileModel> {
 /// optimized for LLMs, supports streaming」——价值在于流式/表格/strikethrough
 /// 的保真，但本层只吃 bytes 不做流式（TODO）。
 pub fn html_to_markdown_via_mdream(bytes: &[u8]) -> Option<String> {
-    // ⚠️ **信任边界**（2026-10-21 由 `nt_taint_flow.py` 命中后人工复核所加）：
+    // **信任边界**（2026-10-21 由 `nt_taint_flow.py` 命中后人工复核所加）：
     // `MDREAM_BIN` 指向的**可执行文件等同任意代码执行**（同一用户可控 ⇒ 不是提权面，
     // 但若该环境变量被上游流程污染，即为执行面）。⇒ 部署侧须**固定**该变量；
     // 需要按不可信输入处理时，在调用点显式校验（例如限定到已登记的绝对路径白名单）。

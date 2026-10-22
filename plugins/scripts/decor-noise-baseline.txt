@@ -4,9 +4,3 @@
 # 口径（2026-10-21）：--update-baseline **只收缩、不新增** ——
 #   新出现的带符号文件**不登记**（仍判红）；已登记文件的登记数改为**实际数**
 #   （不留空头额度，否则清理过的文件可被无声塞回符号）。
-crates/nt-core-capability-tree/src/cli.rs	2	待清理
-crates/nt-core-capability-tree/src/nt_hub.rs	1	待清理
-crates/nt-core-capability-tree/src/nt_term.rs	1	待清理
-neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs	1	待清理
-neotrix-core/src/l5_cognition/nt_core_arch_fitness.rs	2	待清理
-neotrix-core/src/l5_cognition/nt_crystal_core/consciousness.rs	2	待清理

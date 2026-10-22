@@ -4419,7 +4419,7 @@ pub async fn trade_settlement_preview(
 // ─── Trade full cycle execution (SIM-73 FT17) ────────────────────
 // 执行外贸全链路 17 阶段（FT01–FT17）的**骨架**。
 //
-// ⚠️ **诚实更正（2026-10-21 实测）**：本注释原写「返回包含 lessons_learned 和
+// **诚实更正（2026-10-21 实测）**：本注释原写「返回包含 lessons_learned 和
 // knowledge_updates 的完整 TradeResult」——**与事实不符**。17 个阶段的业务逻辑
 // 全是注释占位（`full_cycle.rs:754-852`），返回的是恒为空的
 // `TradeResult::default()`，那两个字段永远为空数组 ⇒ 读成「跑通了，只是没数据」

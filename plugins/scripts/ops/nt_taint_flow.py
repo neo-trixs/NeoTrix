@@ -9,7 +9,7 @@ CodeQL 的 taint tracking 核心是三件事：① 源（source）② 汇（sink
 - 汇：`Command::new` / `.arg(` / `.args(` / `fs::write` / `execute(` / `query(` / `format!` 进 SQL
 - 传播：赋值（`let x = <污染>`）、`format!` 插值、`push_str`、`+` 拼接、`.clone()`、`&`
 
-⛔ **误报优先**：宁可漏报不可达路径，也不报「看起来可疑」的路径。
+**误报优先**：宁可漏报不可达路径，也不报「看起来可疑」的路径。
 已消毒的行（含 `escape` / `sanitize` / `quote` / `parse::<`）视为**切断传播**。
 
 边界（明示，不是遗漏）：
@@ -41,7 +41,7 @@ SOURCE_PATTERNS = [
     (re.compile(r"\benv::args(?:_os)?\s*\("), "env::args"),
     (re.compile(r"\bread_line\s*\("), "read_line"),
 ]
-# ⛔ **读文件不算外部输入**：磁盘内容与「用户输入」是不同信任级，混在一起会让
+# **读文件不算外部输入**：磁盘内容与「用户输入」是不同信任级，混在一起会让
 # 命中量淹没真问题（实测：加上它时 l1_action 区 45 条里 40 条来自读文件）。
 # 需要按「不可信文件」处理时，在调用点显式标注（另立规则），不要塞进源集。
 
@@ -181,7 +181,7 @@ def scan_text(text, path="<text>"):
         m = SOURCE_PARAM_RE.search(code)
         if m:
             # 形参本身即源：形参名直接进污染集（不靠赋值）
-            # ⛔ 元组序统一为 (源行号, 源标签)，与 taint 的解包一致
+            # 元组序统一为 (源行号, 源标签)，与 taint 的解包一致
             taint.setdefault(m.group(1), (idx, "param:" + m.group(1)))
         # 赋值传播：右侧出现已污染变量
         am = ASSIGN_RE.match(code)

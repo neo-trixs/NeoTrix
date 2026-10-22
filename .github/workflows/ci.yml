@@ -78,7 +78,7 @@ jobs:
       - name: "Base-URL guard gate self-test (6 criteria, 4 fixtures must each go red)"
         run: python3 plugins/scripts/ops/check-base-url-guard.py --selftest
       # 2026-10-21：统一任务清单生成器（视图层）。只跑自证（证明它能判红：产物被篡改 / 产物缺失）。
-      # ⛔ 不断言为阻断：清单内容随任何交接件落盘而变 ⇒ 接成阻断必恒红（仓纪律：门不能恒红）。
+      # 不断言为阻断：清单内容随任何交接件落盘而变 ⇒ 接成阻断必恒红（仓纪律：门不能恒红）。
       - name: "Unified task list generator self-test (stale/missing outputs must each go red)"
         run: python3 plugins/scripts/ops/nt_unified_tasks.py --selftest
       # 2026-10-21：架构审计器（跑仓内既有门并记录裁决）。只跑自证（rc=0/1/2 与缺命令各自判对）。
@@ -326,7 +326,7 @@ jobs:
         run: bash plugins/scripts/check-toolchain-pin.sh --strict
       # clippy 覆盖门：真源＝根 Cargo.toml 的 [workspace] members ⇒ 每个 crate
       # 都得在某条 `cargo clippy ... -p <包名>` 里（手写名单 ⇒ 新增 crate 漏进腿）。
-      # ⚠️ 本步**刻意用 advisory**（不带 --strict）：它当前如实报出
+      # 本步**刻意用 advisory**（不带 --strict）：它当前如实报出
       # nt_core_capability_tree 未进腿（该 crate 还剩 8 条存量且其中 6 个文件在
       # 他窗未提交改动里 ⇒ 暂不动，见 TODO capability-tree-clippy-debt）
       # ⇒ 报告留在 CI 日志里可见，但不因此把 CI 判红 ⇒ 待该 crate 入腿后改 --strict。
@@ -339,7 +339,7 @@ jobs:
       #   ACP 方法表与 stdio 入口只留在 neobot ⇒ 公开面冻结不变）⇒ 真仓现 rc=0
       #   （实测：acp-server 只记 1 个实现文件；prompt-hardening / slash-command-table
       #   仍各 1 处 ⇒ 全绿）⇒ 现在可以当硬门接。
-      #   ⛔ 不得为了让门变绿而放宽登记（登记表 allow 的硬上限＝1，超限须显式豁免串）。
+      #   不得为了让门变绿而放宽登记（登记表 allow 的硬上限＝1，超限须显式豁免串）。
       - name: "Capability-duplication gate (one capability, one implementation site)"
         run: bash plugins/scripts/check-capability-duplication.sh --strict
 
@@ -364,7 +364,7 @@ jobs:
       - name: "ADR-landing gate (landed needs a verifiable commit; every ADR indexed)"
         run: python3 plugins/scripts/ops/check_adr_landing.py
       # ── 技能契约门（2026-10-21，批次 22 建议 3）──────────────────────────
-      # 依据：`plugins/skills/SKILL-SPEC.md:84` 明文「❌ No tests/ directory」，
+      # 依据：`plugins/skills/SKILL-SPEC.md:84` 明文「No tests/ directory」，
       # 但此前**没有任何门检查它** ⇒ 实测 71 个技能只有 5 个有 tests/（7%）。
       # 同族更隐蔽的缺陷：技能文档里写的命令/开关可能**根本不存在**
       # （本窗实测 nt-locate 的 `--no-ast` 与 L4 AST 层；本门当场又抓到 2 处
@@ -372,7 +372,7 @@ jobs:
       # 判读顺序同上：**先探针（证明门非空）再门（真判）**。
       # 棘轮语义：存量违规进 `plugins/scripts/skill-contract-baseline.txt` 豁免，
       # **新增**违规判红 ⇒ 存量可收敛、不新增。
-      # ⛔ 不登记进 `plugins/scripts/gate-registry.tsv`（该元门的发现口径只认
+      # 不登记进 `plugins/scripts/gate-registry.tsv`（该元门的发现口径只认
       #   `check-*.sh` + 字面 `--strict`；登记 .py 门会造出假的「已审」印象）。
       - name: "Skill-contract probe (synthetic fixtures: dead states must each redden)"
         run: python3 plugins/scripts/ops/nt_skill_contract_audit.py --selftest
@@ -391,13 +391,13 @@ jobs:
       # ── 零消费者棘轮（2026-10-21，批次 22 建议 5）────────────────────────
       # 「已建成未接线」是系统性欠债：实测 dead 1348 条；首批处置 12 条 → 1336；
       # nt_memory 145 条处置（0 删/144 标注）→ 1335；nt_shield 首批删 40 条；
-      # ⛔ 2026-10-21 修**引用面漏扫**（只扫 neotrix-core/src，漏 tests/examples/benches/crates）
+      # 2026-10-21 修**引用面漏扫**（只扫 neotrix-core/src，漏 tests/examples/benches/crates）
       #   ⇒ 去掉 83 条**误判**（含 W1 指出的 5 条假 dead）⇒ 现 1252 条（棘轮上限 1252）。
       # 处置台账：docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv
       # （逐条：file / name / kind / refs_total / disposition / reason，
       #  处置口径 R1–R6 见工具内 LEDGER_RULES）。
       # 棘轮语义：dead 条目数**只许降不许升**；新增死代码 ⇒ 判红，
-      # 处置（接线/删除/design-only 三选一，⛔ 不许自动删）后更新台账与上限。
+      # 处置（接线/删除/design-only 三选一，不许自动删）后更新台账与上限。
       - name: "Zero-consumer probe (synthetic fixtures: dead states must each redden)"
         run: python3 plugins/scripts/ops/nt_zero_consumer_audit.py --selftest
       - name: "Zero-consumer ratchet (dead items must not grow; ledger records each disposition)"
@@ -406,7 +406,7 @@ jobs:
       # 源→汇可达性：源（env/args/stdin/形参）→ 传播（赋值/format!/push_str/+）→ 汇
       # （Command/fs::write/SQL/shell）。非空性由 --selftest 承担：3 正例 + 3 反例
       # 必须逐条判对。棘轮语义：命中数**只许降不许升**（基线 41）。
-      # ⚠️ 本门是**粗筛器**（行级启发式，非类型推导）⇒ 命中须人工复核，
+      # 本门是**粗筛器**（行级启发式，非类型推导）⇒ 命中须人工复核，
       #    它防的是「新增明显的外泄路径」，不是判定漏洞。
       - name: "Taint-flow probe (3 positive + 3 negative fixtures must each be judged right)"
         run: python3 plugins/scripts/ops/nt_taint_flow.py --selftest
@@ -415,7 +415,7 @@ jobs:
       # ── 结构化模式门（2026-10-21 建议 8：抄 semgrep 的判据，不抄它的引擎）──
       # AST 级匹配 ⇒ 注释/字符串里的同形文本**结构上不可能命中**；
       # tree-sitter 缺失 ⇒ **可见降级**到行级匹配（stderr 说明，可能误报），
-      # ⛔ 不许静默当成 0 命中。棘轮上限取两档基线的大者（降级档 716 > AST 档 354）。
+      # 不许静默当成 0 命中。棘轮上限取两档基线的大者（降级档 716 > AST 档 354）。
       - name: "Structured-match probe (prod unwrap / test unwrap / swallow-err / comment-stray fixtures)"
         run: python3 plugins/scripts/ops/nt_structured_match.py --selftest
       - name: "Structured-match ratchet (findings must not grow; baseline 716 = degraded engine upper bound)"
@@ -678,7 +678,7 @@ jobs:
   # 为什么单开 job：`test` job 是 --lib 档（不编 bin），`desktop` job 编的是
   #   Tauri 壳（desktop-ui 是独立 workspace，产物不落 target/debug/neobot）。
   #   ⇒ 这个 job 自己编 `cargo build -p neotrix-neobot --bin neobot`。
-  # ⛔ **不许静默跳过**：脚本 rc=2（测不了，如编不出二进制）在本 job 里
+  # **不许静默跳过**：脚本 rc=2（测不了，如编不出二进制）在本 job 里
   #   **判红**（不设 continue-on-error、不加恒假 if）⇒ 缺依赖当场暴露，
   #   而不是悄悄绿过去。若某天确需跳过，必须在日志里写明理由并显式标记
   #   （本仓纪律：静默跳过 = 报 PASS 却结构上不可能失败）。

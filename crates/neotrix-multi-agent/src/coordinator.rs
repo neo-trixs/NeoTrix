@@ -397,12 +397,12 @@ impl MultiAgentCoordinator {
     /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
     ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
     ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
-    /// ⚠️ **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
+    /// **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
     /// `neotrix-core/.../nt_core/multi_agent/coordinator/coordinator.rs` 里的
     /// `MultiAgentCoordinator` **同名但语义不同** ——
     /// 本 crate 这套是**计划编排面**，neotrix-core 那套是**智能体分派面**
     /// （register_agent / assign_task / rebalance）。
-    /// ⚠️ 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
+    /// 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
     /// 实测活的是**本 crate 这套**（`nt_crystal_serve.rs:45` import、`:2021` new(2)），
     /// 上一层 mod.rs 只是 24 行 facade（re-export）⇒ **不是重复实现，是同名不同义**。
     /// ⇒ 分工保留；消歧（改名/命名空间）见 TODO `multi-agent-coordinator-name-collision`。
@@ -463,12 +463,12 @@ impl MultiAgentCoordinator {
     /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
     ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
     ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
-    /// ⚠️ **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
+    /// **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
     /// `neotrix-core/.../nt_core/multi_agent/coordinator/coordinator.rs` 里的
     /// `MultiAgentCoordinator` **同名但语义不同** ——
     /// 本 crate 这套是**计划编排面**，neotrix-core 那套是**智能体分派面**
     /// （register_agent / assign_task / rebalance）。
-    /// ⚠️ 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
+    /// 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
     /// 实测活的是**本 crate 这套**（`nt_crystal_serve.rs:45` import、`:2021` new(2)），
     /// 上一层 mod.rs 只是 24 行 facade（re-export）⇒ **不是重复实现，是同名不同义**。
     /// ⇒ 分工保留；消歧（改名/命名空间）见 TODO `multi-agent-coordinator-name-collision`。
@@ -482,12 +482,12 @@ impl MultiAgentCoordinator {
     /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
     ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
     ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
-    /// ⚠️ **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
+    /// **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
     /// `neotrix-core/.../nt_core/multi_agent/coordinator/coordinator.rs` 里的
     /// `MultiAgentCoordinator` **同名但语义不同** ——
     /// 本 crate 这套是**计划编排面**，neotrix-core 那套是**智能体分派面**
     /// （register_agent / assign_task / rebalance）。
-    /// ⚠️ 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
+    /// 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
     /// 实测活的是**本 crate 这套**（`nt_crystal_serve.rs:45` import、`:2021` new(2)），
     /// 上一层 mod.rs 只是 24 行 facade（re-export）⇒ **不是重复实现，是同名不同义**。
     /// ⇒ 分工保留；消歧（改名/命名空间）见 TODO `multi-agent-coordinator-name-collision`。
@@ -501,12 +501,12 @@ impl MultiAgentCoordinator {
     /// （同名不同符号已逐条排除：`execute_plan` 的仓外命中是 neotrix-core 那个
     ///  coordinator 与文档；`nt_crystal_serve.rs:2018` 的注释还明说
     ///  「coordinator 只读规划（create_plan，不 execute_plan）」⇒ 计划执行面确实未接线。）
-    /// ⚠️ **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
+    /// **同名消歧**（2026-10-21 订正）：本 crate 的 `MultiAgentCoordinator` 与
     /// `neotrix-core/.../nt_core/multi_agent/coordinator/coordinator.rs` 里的
     /// `MultiAgentCoordinator` **同名但语义不同** ——
     /// 本 crate 这套是**计划编排面**，neotrix-core 那套是**智能体分派面**
     /// （register_agent / assign_task / rebalance）。
-    /// ⚠️ 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
+    /// 上一版此处写「活的在 neotrix-core、接线必须二选一」—— **该判断有误**：
     /// 实测活的是**本 crate 这套**（`nt_crystal_serve.rs:45` import、`:2021` new(2)），
     /// 上一层 mod.rs 只是 24 行 facade（re-export）⇒ **不是重复实现，是同名不同义**。
     /// ⇒ 分工保留；消歧（改名/命名空间）见 TODO `multi-agent-coordinator-name-collision`。

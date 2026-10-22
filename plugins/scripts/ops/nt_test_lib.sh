@@ -63,7 +63,7 @@ export CARGO_BUILD_RUSTC_WRAPPER=""
 run_filter() {
   local f="$1"
   log "── 跑 $f"
-  # ⚠️ 管道会让 $? 变成 tail 的 ⇒ 不用管道取退出码
+  # 管道会让 $? 变成 tail 的 ⇒ 不用管道取退出码
   cargo test -p neotrix --lib "$f" -- --test-threads=1
   local rc=$?
   if [ $rc -ne 0 ]; then

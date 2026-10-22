@@ -93,7 +93,7 @@ QUOTED_LAYER = re.compile(
 )
 
 # 判据 C：**键位**上的层名（`=>` match 分支 / `:` 字典键）
-# ⛔ 刻意**不认** `,`（路径片段如 `os.path.join(..., "l1_action", ...)` 长得一模一样
+# 刻意**不认** `,`（路径片段如 `os.path.join(..., "l1_action", ...)` 长得一模一样
 #    ⇒ 认了就是假红；实测现网认 `,` 会命中 2 处纯路径引用）
 KEYPOS_LAYER = re.compile(
     r"[\"'](l[0-6]_(?:substrate|action|perception|embodiment|emotion|cognition|meta))"
@@ -182,7 +182,7 @@ def scan_text(text, rel):
         # 判据 C：层名出现在**键位**（`=>` / `:`）⇒ 自建匹配表的强信号
         #   （判据 B 只在**单文件**内计数 ⇒ 一份清单被拆到多个文件、每文件只 1 个
         #    层名时会漏网；键位是跨文件都成立的信号）
-        # ⛔ 覆盖面**故意窄**：只认键位，不认 `,`（路径片段无法与真清单区分）。
+        # 覆盖面**故意窄**：只认键位，不认 `,`（路径片段无法与真清单区分）。
         #    「每个文件只放 1 个层名」的拆法因此**仍漏** ⇒ 宁可漏，不可假红。
         if not in_test and rel not in canon and rel not in LEGACY_MAP_SITES:
             for m in KEYPOS_LAYER.finditer(line):
