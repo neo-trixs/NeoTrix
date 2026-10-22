@@ -2987,7 +2987,11 @@ fn execute_qwen_mm(
         reason: e.to_string(),
     })?;
     let artifacts = config.workspace_dir.join(".neotrix-mm");
-    let session = launch.session(mm::CORE_TIMEOUT_MS, artifacts.clone());
+    let session = launch
+        .session(mm::CORE_TIMEOUT_MS, artifacts.clone())
+        // 子进程固定在工作区：不继承宿主环境（HOME/TMPDIR 指回工作区），
+        // cwd 也在工作区内（MCP server 此前拿到的是宿主环境与宿主 cwd）。
+        .with_workspace(config.workspace_dir.clone());
     execute_qwen_mm_with_session(config, call, &session, &artifacts)
 }
 

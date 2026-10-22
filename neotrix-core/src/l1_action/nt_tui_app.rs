@@ -514,6 +514,8 @@ pub enum NtSlash {
     Resume,
     /// T5 技能清单：`/skills` 列出可注入技能（`user_invocable` 面）。
     Skills,
+    /// 会话用量：`/usage` 显示最近一次完成 run 的轮次/token/耗时。
+    Usage,
     /// I4 图片预览：`/img <png 路径>` 开模态预览卡（Kitty 发射／文本回退）。
     Img,
     /// I6 会话图廊：`/gallery` 开卡并停在首项（←/→ 走全文提及与打开史）。
@@ -551,6 +553,7 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/checkpoint" => NtSlash::Checkpoint,
         "/resume" => NtSlash::Resume,
         "/skills" => NtSlash::Skills,
+        "/usage" => NtSlash::Usage,
         "/img" => NtSlash::Img,
         "/gallery" => NtSlash::Gallery,
         "/vim" => NtSlash::Vim,
@@ -586,8 +589,8 @@ struct WorkingView {
 // 数据来源声明（NTS-B10 强化，不新建渲染器）：
 // · TPS：`UiEvent::Chunk` 的到达间隔 + delta 字符数 → 瞬时吞吐样本。
 //   真实 sink 数据，非伪造；首块无前序时刻，只记时不采样。
-// · ctx：`UiEvent` 不带 token 用量 ⇒ `ctx=None` 时渲染留空位（dim 占位行），
-//   不编数字。`set_context` 是未来接线点（drive 若上报用量即点亮）。
+// · ctx：`UiEvent::Finished` 携 `NtRunUsage` ⇒ 完成时 `set_context(tokens_in+out,
+//   轮预算帽)` 点亮；未完成时 `ctx=None` 渲染留空位（dim 占位行），不编数字。
 // 渲染：`nt_neocode_rules::{context_bar, tps_line}`（底层走 nt-term-viz），
 // 像素仍经本文件既有 ratatui Paragraph 路径 + `nt_tui_theme`。
 // 行内/窄端降级：`meter_density` 纯函数（列数→显隐）：宽全显 → 中藏火花线
@@ -637,9 +640,8 @@ impl NtMeterState {
         Self::default()
     }
 
-    /// 未来接线点：drive 上报 ctx 用量时点亮 ctx 条（当前无调用方）。
-    /// 非测试构建暂无生产调用方，`dead_code` 豁免；行为由单测覆盖。
-    #[allow(dead_code)]
+    /// 点亮 ctx 条（`UiEvent::Finished` 携 `NtRunUsage` 时由 `on_event` 调用）。
+    /// 行为由单测覆盖。
     pub fn set_context(&mut self, used: u64, limit: u64) {
         self.ctx = Some((used, limit));
     }
@@ -763,6 +765,35 @@ impl NtMeterState {
             live,
         }
     }
+}
+
+/// 最近一次完成 run 的用量快照（来源 `NtInnerLoopOutcome::usage`）。
+///
+/// 只存 `/usage` 与 ctx 计量要用的字段；该数据源没有 cost 字段 ⇒ 不显示成本
+/// （不编数字；上游提供成本时再加）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct NtUsageSnapshot {
+    rounds: usize,
+    prompts: usize,
+    tokens_in: u64,
+    tokens_out: u64,
+    duration_ms: u64,
+}
+
+/// `/usage` 单行（纯函数，可单测）。
+fn usage_summary(usage: Option<&NtUsageSnapshot>, max_rounds: usize) -> String {
+    let Some(u) = usage else {
+        return "usage: no completed run yet".to_string();
+    };
+    let rounds = if max_rounds == 0 {
+        format!("rounds={}", u.rounds)
+    } else {
+        format!("rounds={}/max={max_rounds}", u.rounds)
+    };
+    format!(
+        "usage: {rounds} prompts={} tokens_in={} tokens_out={} duration_ms={}ms",
+        u.prompts, u.tokens_in, u.tokens_out, u.duration_ms
+    )
 }
 
 /// v2 会话应用（UI 线程拥有）。
@@ -909,6 +940,10 @@ pub struct NtTuiApp {
     active_tasks: Vec<WorkingView>,
     /// 计量头（ctx 条 + TPS 行，只消费 sink/UiEvent 数据）。
     meter: NtMeterState,
+    /// 最近一次完成 run 的用量（`UiEvent::Finished` 覆盖；`/usage` 读取）。
+    usage: Option<NtUsageSnapshot>,
+    /// 轮预算帽（`run_tui_session` 注入；`/usage` 的 `max=` 与 ctx 计量上限）。
+    max_rounds: usize,
     /// doom 检测器（W3-B3：同工具＋完全相同输入连 3 次即触发；纯观测，禁自带阻断）。
     #[allow(dead_code)]
     doom: nt_neocode_rules::DoomWatch,
@@ -1052,6 +1087,8 @@ impl NtTuiApp {
             skills: Vec::new(),
             active_tasks: Vec::new(),
             meter: NtMeterState::new(),
+            usage: None,
+            max_rounds: 0,
             doom: nt_neocode_rules::DoomWatch::new(),
             messages: Vec::new(),
             turn_starts: Vec::new(),
@@ -1083,6 +1120,12 @@ impl NtTuiApp {
     /// 与池模型注入同律：构造期 fresh 注入；不入 checkpoint（瞬态）。
     pub fn with_skills(mut self, skills: Vec<NtSkillBrief>) -> Self {
         self.skills = skills;
+        self
+    }
+
+    /// 装轮预算帽（`run_tui_session` 注入；`/usage` 的 `max=` 与 ctx 计量上限）。
+    pub fn with_max_rounds(mut self, max_rounds: usize) -> Self {
+        self.max_rounds = max_rounds;
         self
     }
 
@@ -1348,8 +1391,23 @@ impl NtTuiApp {
                     .request_repaint(NtRepaintCause::with_reason("note"));
                 self.state.transcript.push(fold_long_line(&text));
             }
-            UiEvent::Finished { .. } => {
-                // 终态由主循环直接处理，core 经工作线程 join 交还。
+            UiEvent::Finished { outcome } => {
+                // 用量落地（保留最近一次）：`/usage` 读取；ctx 计量同时点亮
+                // （此前只在 bin 退出时打印 ⇒ TUI 内不可见）。
+                let u = &outcome.usage;
+                self.usage = Some(NtUsageSnapshot {
+                    rounds: u.rounds,
+                    prompts: u.prompts,
+                    tokens_in: u.tokens_in,
+                    tokens_out: u.tokens_out,
+                    duration_ms: u.duration_ms,
+                });
+                self.meter.set_context(
+                    u.tokens_in.saturating_add(u.tokens_out),
+                    self.max_rounds as u64,
+                );
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("usage"));
             }
         }
     }
@@ -1631,6 +1689,7 @@ pub fn run_tui_session(
     // T4：门与启动器同批注入（`NtTuiApp::new` 签名不动——T5 先例）。
     let mut app = NtTuiApp::new(goal.clone(), pool, pool_lines, history)
         .with_skills(skills)
+        .with_max_rounds(max_rounds)
         .with_agent_gate(agent_gate.clone())
         .with_agent_spawner(agent_spawner)
         .with_keymap(keymap)
@@ -1724,8 +1783,9 @@ fn app_main_loop(
         // 1. 收工作线程事件（非阻塞 draining）
         while let Ok(ev) = ev_rx.try_recv() {
             match ev {
-                UiEvent::Finished { .. } => {
-                    // 终态到达：core 经 join 交还，这里只负责收尾退出
+                UiEvent::Finished { outcome } => {
+                    // 终态到达：先落用量快照（`/usage` 与 ctx 计量可见），再收尾退出。
+                    app.on_event(UiEvent::Finished { outcome });
                     draw_app(terminal, app);
                     return;
                 }
@@ -2240,6 +2300,11 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             for l in skills_menu_lines(&app.skills) {
                 app.state.transcript.push(l);
             }
+            false
+        }
+        NtSlash::Usage => {
+            let line = usage_summary(app.usage.as_ref(), app.max_rounds);
+            app.state.transcript.push(line);
             false
         }
         NtSlash::Img => {
@@ -3726,9 +3791,9 @@ fn help_lines() -> [&'static str; 8] {
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
         "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移 · @名补全",
         "  Ctrl+S 暂存 · Ctrl+O 详情 · F2/Ctrl+B 侧栏 · Alt+Z 缩放 · Alt+P 选模型",
-        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /img /gallery /vim",
+        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /usage /img /gallery /vim",
         "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复 · /img <png> 预览卡 · /gallery 会话图廊（←/→ 切图）",
-        "  /checkpoint 存检查点 · /resume 恢复（替换当前状态） · /vim 开 vim 模式（Esc 归 NORMAL）",
+        "  /checkpoint 存检查点 · /resume 恢复（替换当前状态） · /usage 本轮用量（轮次/token/耗时） · /vim 开 vim 模式（Esc 归 NORMAL）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
     ]
 }
@@ -3855,6 +3920,8 @@ mod tests {
         assert_eq!(dispatch_slash("/btw"), NtSlash::Btw);
         assert_eq!(dispatch_slash("/checkpoint"), NtSlash::Checkpoint);
         assert_eq!(dispatch_slash("/resume"), NtSlash::Resume);
+        assert_eq!(dispatch_slash("/usage"), NtSlash::Usage, "/usage 用量命令");
+        assert_eq!(dispatch_slash("/usage now"), NtSlash::Usage);
         assert_eq!(dispatch_slash("/img a.png"), NtSlash::Img, "I4 预览命令");
         assert_eq!(dispatch_slash("/img"), NtSlash::Img);
         assert_eq!(
@@ -3869,12 +3936,56 @@ mod tests {
     }
 
     #[test]
+    fn test_usage_summary_empty_and_seeded() {
+        // 空态：未跑完任何 run 时如实说，不编零。
+        assert_eq!(usage_summary(None, 8), "usage: no completed run yet");
+        let u = NtUsageSnapshot {
+            rounds: 2,
+            prompts: 5,
+            tokens_in: 123,
+            tokens_out: 45,
+            duration_ms: 678,
+        };
+        let line = usage_summary(Some(&u), 8);
+        assert!(line.contains("rounds=2/max=8"), "{line}");
+        assert!(line.contains("tokens_in=123"), "{line}");
+        assert!(line.contains("tokens_out=45"), "{line}");
+        assert!(line.contains("prompts=5"), "{line}");
+        assert!(line.contains("duration_ms=678ms"), "{line}");
+        // 未注入预算帽（单测/旧调用方）时省略 max，不显示 0。
+        assert!(!usage_summary(Some(&u), 0).contains("max="));
+    }
+
+    #[test]
+    fn test_slash_usage_renders_latest_run() {
+        // `/usage` 接线：app_slash 读 app.usage（不依赖终端）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_max_rounds(8);
+        app.state.input = "/usage".to_string();
+        assert!(!app_slash(&mut app));
+        let first = app.state.transcript.last().cloned().unwrap_or_default();
+        assert_eq!(first, "usage: no completed run yet");
+        app.usage = Some(NtUsageSnapshot {
+            rounds: 3,
+            prompts: 4,
+            tokens_in: 100,
+            tokens_out: 20,
+            duration_ms: 1500,
+        });
+        app.state.input = "/usage".to_string();
+        assert!(!app_slash(&mut app));
+        let last = app.state.transcript.last().cloned().unwrap_or_default();
+        assert!(last.contains("rounds=3/max=8"), "{last}");
+        assert!(last.contains("tokens_in=100"), "{last}");
+    }
+
+    #[test]
     fn test_help_covers_all_slash_variants() {
         // codex#53839 类 UI 漂移：命令活着，文案漏了。`NtSlash` 每个真实变体
         // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
         // 必须同步改本测试（有意识更新，而非静默漂移）。
         let text = help_lines().join("\n");
-        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/img", "/gallery", "/vim"] {
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/usage", "/img", "/gallery", "/vim"] {
             assert!(text.contains(token), "help 漏了 {token}");
         }
         assert_eq!(help_lines().len(), 8);
@@ -3884,6 +3995,7 @@ mod tests {
     fn test_slash_commands_table_sync() {
         // T5：命令表与 dispatch_slash 实现同步（漏一即红）。
         assert_eq!(dispatch_slash("/skills"), NtSlash::Skills);
+        assert_eq!(dispatch_slash("/usage"), NtSlash::Usage);
         for c in SLASH_COMMANDS {
             assert_ne!(
                 dispatch_slash(c),

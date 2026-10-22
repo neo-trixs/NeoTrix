@@ -29,7 +29,7 @@
 /// 本进程 UI 的 `/` 命令表（**单一事实源**）。
 ///
 ///  2026-10-21 迁入本模块：此前**两份**命令表并存 ——
-/// `neotrix-core/src/l1_action/nt_tui_app.rs::SLASH_COMMANDS`（13 条，TUI 真实实现）
+/// `neotrix-core/src/l1_action/nt_tui_app.rs::SLASH_COMMANDS`（当时 13 条，TUI 真实实现）
 /// 与本模块**测试夹具**里的 `UI`（5 条，含 TUI 并不存在的 `/new` `/compact`）⇒ 夹具陈旧。
 /// ⇒ 现由本常量定义，TUI 直接引用（`neotrix-core` 依赖 `nt-neocode-rules` ⇒ 依赖方向正确），
 /// 漂移**结构上不可能**再发生。
@@ -49,6 +49,7 @@ pub const UI_COMMANDS: &[&str] = &[
     "/checkpoint",
     "/resume",
     "/skills",
+    "/usage",
     "/img",
     "/gallery",
     "/vim",

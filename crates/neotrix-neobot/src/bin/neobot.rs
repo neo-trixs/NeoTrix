@@ -1850,7 +1850,11 @@ fn cmd_run(
     // S2 真调用：握手 MCP 工具面（`tools/list`）—— 此前 MCP 工具**不进模型
     // schema** ⇒ 模型看不见、配了也用不了。会 spawn 进程 ⇒ 只在**真正要跑轮**
     // 的路径上做（不放启动段）；单个 server 失败不挡本轮。
-    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(&cfg.data_dir, 5_000) {
+    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(
+        &cfg.data_dir,
+        &cfg.workspace_dir,
+        5_000,
+    ) {
         Ok(n) if n > 0 => eprintln!("neobot: mcp tool schemas primed: {n}"),
         Ok(_) => {}
         Err(e) => eprintln!("neobot: mcp tool schema priming failed ({e})"),

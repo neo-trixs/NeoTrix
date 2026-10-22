@@ -36,6 +36,10 @@ use crate::l1_action::nt_action_facade::{
 // （`l2_perception::nt_core_code_search`），L1 **只能经本层 facade 取**
 // （`nt_action_facade` 再导出该模块）⇒ 不引入跨层直引。
 use crate::l1_action::nt_action_facade::nt_core_code_search::SymbolIndex;
+// MCP 工具的注册表真身（L0 协议 trait）：`mcp_call` / `mcp_list` 的执行面。
+use crate::l0_substrate::nt_core_traits::NativeTool;
+// 子代理派发的真身（`task` 工具的执行面）。
+use super::super::subagent::{SubagentKind, SubagentResult};
 
 /// shell 护栏引擎（进程内构造一次）。
 ///
@@ -824,10 +828,10 @@ impl NeoCodexAgent {
                         // 参数序按 `Message::tool(tool_call_id, content)`（协议序）：
                         // 回执的 `tool_call_id` 与上一条 assistant 的 tool_call id
                         // 对齐（`call-{step}`），原因进 `content`（模型才看得见）。
-                        // ⛔ 同文件既有的两处 `Message::tool(&result, format!("call-{}", step))`
-                        // 是**反序**（内容进了 `tool_call_id`）—— 那是既存缺陷，
-                        // 本窗**不动**它（改它会改变无模板路径的行为 ⇒ 违反零回归），
-                        // 但**不要**照抄它的写法。
+                        // 2026-10-22 修：同文件流式回路的两处 `Message::tool(&result,
+                        // format!("call-{}", step))` 曾是**反序**（内容进了
+                        // `tool_call_id`，模型可见的 `content` 成了 "call-N"）——
+                        // 已一并改走 `tool_result_message`，全文件不再手写该调用。
                         messages.push(tool_result_message(step, reason.as_str()));
                         step += 1;
                         continue;
@@ -1037,7 +1041,7 @@ impl NeoCodexAgent {
                             duration_ms: 0,
                             success: false,
                         });
-                        messages.push(Message::tool(&denied, format!("call-{}", step)));
+                        messages.push(tool_result_message(step, denied.as_str()));
                         step += 1;
                         continue;
                     }
@@ -1050,7 +1054,7 @@ impl NeoCodexAgent {
                             duration_ms: 0,
                             success: false,
                         });
-                        messages.push(Message::tool(format!("call-{}", step), reason.as_str()));
+                        messages.push(tool_result_message(step, reason.as_str()));
                         step += 1;
                         continue;
                     }
@@ -1088,7 +1092,7 @@ impl NeoCodexAgent {
                             }),
                         }],
                     ));
-                    messages.push(Message::tool(&model_result, format!("call-{}", step)));
+                    messages.push(tool_result_message(step, model_result.as_str()));
                     self.context.push(
                         "assistant",
                         response_content.clone(),
@@ -1214,6 +1218,11 @@ impl NeoCodexAgent {
                 "mcp_list",
                 "List registered MCP servers and their available tools",
                 serde_json::json!({"type": "object", "properties": {}}),
+            ),
+            (
+                "task",
+                "Dispatch a subagent to analyze a task in parallel. Args: <kind>|<prompt> where kind is coder|explorer|planner. Subagents return text analysis only (no tool access).",
+                serde_json::json!({"type": "object", "properties": {"kind": {"type": "string"}, "prompt": {"type": "string"}}}),
             ),
         ]
     }
@@ -1622,12 +1631,30 @@ impl NeoCodexAgent {
                     Err(e) => format!("[shell error] {}", e),
                 }
             }
-            // P2-5: MCP tool call (MCP registry removed — stub)
+            // MCP 工具桥：真实注册表 = `crate::agent::tool::all_native_tools()`。
+            // 描述里承诺的 mcp_list / mcp_call 必须真执行（此前是两条固定错误串，
+            // 工具表却照旧宣传它们 ⇒ 模型看得到、点不着）。
             "mcp_call" => {
-                "[mcp_call error] MCP registry not available".to_string()
+                let (tool_name, json_args) = match args.split_once('|') {
+                    Some((n, a)) => (n.trim().to_string(), a.to_string()),
+                    None => {
+                        return "[mcp_call error] expected format: <tool_name>|<json_args>"
+                            .to_string()
+                    }
+                };
+                run_mcp_call(tool_name, json_args).await
             }
-            "mcp_list" => {
-                "[mcp_list] MCP registry not available".to_string()
+            "mcp_list" => run_mcp_list().await,
+            // 子代理派发（Claude Code Task parity）。`dispatch_subagents` 此前
+            // **零生产调用方** ⇒ 并行分析面对模型不可达；本工具是它的挂载点。
+            // 权限门控不在这里做：`policy_gate` 已在两个 ReAct 回路统一前置。
+            "task" => {
+                let (kind, prompt) = match parse_task_args(args) {
+                    Ok(parsed) => parsed,
+                    Err(e) => return e,
+                };
+                self.dispatch_subagents(vec![(kind, prompt)]).await;
+                format_subagent_results(&self.subagent_results)
             }
             _ => format!("Unknown tool: {}", name),
         }
@@ -1673,6 +1700,144 @@ impl NeoCodexAgent {
                 .unwrap_or_default(),
         }
     }
+}
+
+// MCP 工具桥：纯 helper + spawn_blocking 执行。
+//
+// 判据在 `crate::agent::tool::all_native_tools()`（进程级 `GLOBAL_MCP`）。纯 helper
+// 吃注入的切片 ⇒ 单测不碰全局状态，也不受其他测试注册 MCP 服务器的干扰。
+
+/// `mcp_list` 的格式化：每行一条 `id — description`。
+fn format_mcp_list(tools: &[Box<dyn NativeTool>]) -> String {
+    if tools.is_empty() {
+        return "[mcp_list] no MCP tools registered (configure them in mcp.json)".to_string();
+    }
+    tools
+        .iter()
+        .map(|t| format!("{} — {}", t.id(), t.description()))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `mcp_call` 的纯执行面：`json_args` 必须是 JSON 对象（工具自解析）。
+fn call_mcp_with(tools: &[Box<dyn NativeTool>], name: &str, json_args: &str) -> String {
+    let args: serde_json::Value = match serde_json::from_str(json_args.trim()) {
+        Ok(v) => v,
+        Err(e) => return format!("[mcp_call error] invalid json: {}", e),
+    };
+    let tool = match tools.iter().find(|t| t.id() == name) {
+        Some(tool) => tool,
+        None => {
+            let available: Vec<&str> = tools.iter().take(5).map(|t| t.id()).collect();
+            let suffix = if available.is_empty() {
+                "(none registered)".to_string()
+            } else {
+                available.join(", ")
+            };
+            return format!(
+                "[mcp_call error] tool `{}` not registered; available: {}",
+                name, suffix
+            );
+        }
+    };
+    // 工具自身返回的错误原样透出（只加 `[mcp_call error]` 前缀，便于
+    // 上层 `actual_ok = !result.starts_with('[')` 判失败）。
+    match tool.execute(&args) {
+        Ok(out) => out.content,
+        Err(e) => format!("[mcp_call error] {}", e),
+    }
+}
+
+/// 读真实注册表并格式化。注册表锁 + 读盘都可能在阻塞线程上做。
+async fn run_mcp_list() -> String {
+    match tokio::task::spawn_blocking(|| format_mcp_list(&crate::agent::tool::all_native_tools())).await {
+        Ok(text) => text,
+        Err(e) => format!("[mcp_list error] task join failed: {}", e),
+    }
+}
+
+/// 在 `spawn_blocking` 里执行 MCP 工具：stdio 服务器会等子进程 30s，
+/// 留在 async 线程上会卡住整个执行器。盒子是 `Send + Sync`，可整体搬进闭包。
+async fn run_mcp_call(name: String, json_args: String) -> String {
+    match tokio::task::spawn_blocking(move || {
+        let tools = crate::agent::tool::all_native_tools();
+        call_mcp_with(&tools, &name, &json_args)
+    })
+    .await
+    {
+        Ok(text) => text,
+        Err(e) => format!("[mcp_call error] task join failed: {}", e),
+    }
+}
+
+// task 工具：子代理派发。
+
+/// subagent 输出回灌模型的上限（8000 字符，与 shell 工具同一 8K 量级）。
+const SUBAGENT_OUTPUT_CAP: usize = 8_000;
+
+/// 纯解析：`<kind>|<prompt>`。未知 kind / 缺管道 / 空 prompt 都返回可读错误
+/// （不 panic：模型给什么串都可能）。
+fn parse_task_args(args: &str) -> Result<(SubagentKind, String), String> {
+    let (raw_kind, prompt) = args
+        .split_once('|')
+        .ok_or_else(|| "[task error] expected format: <kind>|<prompt>".to_string())?;
+    let kind = match raw_kind.trim().to_ascii_lowercase().as_str() {
+        "coder" => SubagentKind::Coder,
+        "explorer" => SubagentKind::Explorer,
+        "planner" => SubagentKind::Planner,
+        other => {
+            return Err(format!(
+                "[task error] unknown kind `{}` (expected coder|explorer|planner)",
+                other
+            ))
+        }
+    };
+    let prompt = prompt.trim();
+    if prompt.is_empty() {
+        return Err("[task error] prompt is empty".to_string());
+    }
+    Ok((kind, prompt.to_string()))
+}
+
+fn subagent_kind_name(kind: SubagentKind) -> &'static str {
+    match kind {
+        SubagentKind::Coder => "coder",
+        SubagentKind::Explorer => "explorer",
+        SubagentKind::Planner => "planner",
+    }
+}
+
+/// 纯格式化：kind / success / duration_ms / 截到 8000 字符的输出。
+fn format_subagent_results(results: &[SubagentResult]) -> String {
+    if results.is_empty() {
+        return "[task] no subagent results".to_string();
+    }
+    results
+        .iter()
+        .map(|r| {
+            let status = if r.success { "success" } else { "failure" };
+            let output = truncate_chars(&r.output, SUBAGENT_OUTPUT_CAP);
+            format!(
+                "[task:{}] {} ({} ms, {} tool calls)\n{}",
+                subagent_kind_name(r.kind),
+                status,
+                r.duration_ms,
+                r.tool_calls,
+                output
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// 按**字符**截断（不是字节）：CJK 输出按字节切会把一个汉字劈成无效 UTF-8。
+fn truncate_chars(text: &str, cap: usize) -> String {
+    let total = text.chars().count();
+    if total <= cap {
+        return text.to_string();
+    }
+    let kept: String = text.chars().take(cap).collect();
+    format!("{}... [output truncated {} chars]", kept, total - cap)
 }
 
 #[cfg(test)]
@@ -1964,7 +2129,8 @@ mod shell_switch_tests {
         assert_eq!(
             names,
             vec![
-                "read", "search", "write", "edit", "shell", "code_context", "mcp_call", "mcp_list"
+                "read", "search", "write", "edit", "shell", "code_context", "mcp_call", "mcp_list",
+                "task"
             ],
             "缺省权限下工具表必须与接线前一致（本次接线只加 deny 过滤）"
         );
@@ -2356,5 +2522,222 @@ mod phase_template_gate_tests {
             Some("call-3"),
             "tool_call_id 必须是与上一条 assistant 对齐的调用 id"
         );
+    }
+}
+
+// mcp_call / mcp_list 与 task 工具的回归锁。
+//
+// 全部走注入切片的纯 helper ⇒ 不依赖进程级 `GLOBAL_MCP`，也不起网络/子进程。
+#[cfg(test)]
+mod mcp_and_task_tool_tests {
+    use super::*;
+    use crate::l0_substrate::nt_core_traits::ToolOutput;
+
+    /// 测试替身：结果由构造时给定，不读写全局注册表。
+    struct DummyTool {
+        id: &'static str,
+        description: &'static str,
+        result: Result<ToolOutput, String>,
+    }
+
+    impl NativeTool for DummyTool {
+        fn id(&self) -> &str {
+            self.id
+        }
+        fn description(&self) -> &str {
+            self.description
+        }
+        fn input_schema(&self) -> serde_json::Value {
+            serde_json::json!({"type": "object"})
+        }
+        fn capability_tags(&self) -> Vec<&'static str> {
+            vec!["test"]
+        }
+        fn execute(&self, _args: &serde_json::Value) -> Result<ToolOutput, String> {
+            self.result.clone()
+        }
+    }
+
+    fn ok_tool(id: &'static str, description: &'static str, content: &str) -> Box<dyn NativeTool> {
+        Box::new(DummyTool {
+            id,
+            description,
+            result: Ok(ToolOutput {
+                success: true,
+                content: content.to_string(),
+            }),
+        })
+    }
+
+    fn failing_tool(id: &'static str) -> Box<dyn NativeTool> {
+        Box::new(DummyTool {
+            id,
+            description: "always fails",
+            result: Err("boom: backend down".to_string()),
+        })
+    }
+
+    fn two_tools() -> Vec<Box<dyn NativeTool>> {
+        vec![ok_tool("alpha", "first tool", "alpha ok"), failing_tool("beta")]
+    }
+
+    #[test]
+    fn mcp_list_每行一个工具() {
+        let text = format_mcp_list(&two_tools());
+        assert_eq!(text, "alpha — first tool\nbeta — always fails");
+    }
+
+    #[test]
+    fn mcp_list_空注册表给出配置提示() {
+        let empty: Vec<Box<dyn NativeTool>> = Vec::new();
+        assert_eq!(
+            format_mcp_list(&empty),
+            "[mcp_list] no MCP tools registered (configure them in mcp.json)"
+        );
+    }
+
+    #[test]
+    fn mcp_call_未知工具最多列出五个可用id() {
+        let mut tools = two_tools();
+        for id in ["gamma", "delta", "epsilon", "zeta"] {
+            tools.push(ok_tool(id, "extra", "extra ok"));
+        }
+        let text = call_mcp_with(&tools, "no_such_tool", "{}");
+        assert!(text.contains("not registered"), "{text}");
+        assert!(text.contains("alpha"), "前 5 个 id 要列出：{text}");
+        assert!(text.contains("epsilon"), "前 5 个 id 要列出：{text}");
+        assert!(
+            !text.contains("zeta"),
+            "只列前 5 个可用 id，第 6 个不列：{text}"
+        );
+    }
+
+    #[test]
+    fn mcp_call_非法json报错() {
+        let text = call_mcp_with(&two_tools(), "alpha", "{not-json");
+        assert!(
+            text.starts_with("[mcp_call error] invalid json: "),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn mcp_call_成功返回工具内容() {
+        assert_eq!(call_mcp_with(&two_tools(), "alpha", "{\"q\":1}"), "alpha ok");
+    }
+
+    #[test]
+    fn mcp_call_执行错误原样透出() {
+        let text = call_mcp_with(&two_tools(), "beta", "{}");
+        assert!(text.contains("boom: backend down"), "{text}");
+    }
+
+    #[test]
+    fn task参数解析_三种kind() {
+        let cases = [
+            ("coder", SubagentKind::Coder),
+            ("explorer", SubagentKind::Explorer),
+            ("planner", SubagentKind::Planner),
+        ];
+        for (raw, want) in cases {
+            let args = format!("{raw}|analyze this");
+            let (kind, prompt) = parse_task_args(&args).expect("合法 kind 必须解析成功");
+            assert_eq!(kind, want);
+            assert_eq!(prompt, "analyze this");
+        }
+    }
+
+    #[test]
+    fn task参数解析_未知kind不panic() {
+        let err = parse_task_args("wizard|do magic").expect_err("未知 kind 必须被拒");
+        assert!(err.contains("unknown kind"), "{err}");
+        assert!(err.contains("coder|explorer|planner"), "{err}");
+    }
+
+    #[test]
+    fn task参数解析_缺管道() {
+        let err = parse_task_args("coder with no pipe").expect_err("缺管道必须被拒");
+        assert!(err.contains("expected format"), "{err}");
+    }
+
+    #[test]
+    fn task参数解析_空prompt() {
+        let err = parse_task_args("coder|   ").expect_err("空 prompt 必须被拒");
+        assert!(err.contains("prompt is empty"), "{err}");
+    }
+
+    #[test]
+    fn task结果格式化_成功与失败() {
+        let results = vec![
+            SubagentResult {
+                kind: SubagentKind::Coder,
+                output: "wrote code".to_string(),
+                tool_calls: 2,
+                duration_ms: 1234,
+                success: true,
+            },
+            SubagentResult {
+                kind: SubagentKind::Explorer,
+                output: "found nothing".to_string(),
+                tool_calls: 0,
+                duration_ms: 7,
+                success: false,
+            },
+        ];
+        let text = format_subagent_results(&results);
+        assert!(
+            text.contains("[task:coder] success (1234 ms, 2 tool calls)\nwrote code"),
+            "{text}"
+        );
+        assert!(
+            text.contains("[task:explorer] failure (7 ms, 0 tool calls)\nfound nothing"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn task结果格式化_超长输出截断() {
+        let big = "a".repeat(SUBAGENT_OUTPUT_CAP + 500);
+        let results = vec![SubagentResult {
+            kind: SubagentKind::Planner,
+            output: big,
+            tool_calls: 0,
+            duration_ms: 1,
+            success: true,
+        }];
+        let text = format_subagent_results(&results);
+        let last = text.lines().last().unwrap_or_default();
+        let run = last.chars().take_while(|c| *c == 'a').count();
+        assert_eq!(run, SUBAGENT_OUTPUT_CAP, "输出必须截到上限：{last}");
+        assert!(last.contains("[output truncated 500 chars]"), "{last}");
+    }
+
+    #[test]
+    fn task结果格式化_空结果() {
+        assert_eq!(format_subagent_results(&[]), "[task] no subagent results");
+    }
+
+    /// CJK 输出按字符截断：按字节切会劈开汉字（旧实现用 `floor_char_boundary`
+    /// 只保证不 panic，但配额会缩水到约 1/3）。
+    #[test]
+    fn task结果格式化_中文按字符截断() {
+        let big = "汉".repeat(SUBAGENT_OUTPUT_CAP + 3);
+        let text = truncate_chars(&big, SUBAGENT_OUTPUT_CAP);
+        let kept = text.chars().take_while(|c| *c == '汉').count();
+        assert_eq!(kept, SUBAGENT_OUTPUT_CAP, "中文字符数必须到上限");
+        assert!(text.contains("[output truncated 3 chars]"), "{text}");
+    }
+
+    /// FIX 2 回归：流式回路两处回执（denied / model_result）都走
+    /// `tool_result_message` ⇒ `tool_call_id == "call-N"`、`content == 正文`。
+    /// 此前两处写反：正文进了 `tool_call_id`，模型可见的 `content` 成了 "call-N"。
+    #[test]
+    fn 流式回路拒绝与结果回执参数序正确() {
+        let denied = super::tool_result_message(5, "[denied] tool `shell` blocked");
+        assert_eq!(denied.tool_call_id.as_deref(), Some("call-5"));
+        assert_eq!(denied.content, "[denied] tool `shell` blocked");
+        let result = super::tool_result_message(6, "tool output body");
+        assert_eq!(result.tool_call_id.as_deref(), Some("call-6"));
+        assert_eq!(result.content, "tool output body");
     }
 }

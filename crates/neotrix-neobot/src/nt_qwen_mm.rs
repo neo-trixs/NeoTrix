@@ -147,12 +147,19 @@ pub struct McpCallResult {
 // ---------------------------------------------------------------------------
 
 /// MCP stdio 会话（无状态：每次调用独立 spawn + 全握手）。
+///
+/// 环境与工作目录（2026-10-22 收紧）：`workspace` 为 `Some` 时子进程
+/// **不继承宿主环境**（`env_clear` + `nt_tool_exec::scrubbed_env`），cwd 也
+/// 固定到该目录；MCP server 需要的凭据必须在 `env` 里**显式**配置。
+/// `None` 保持旧行为（继承宿主环境与 cwd）—— 仅为既有调用方兼容。
 #[derive(Debug, Clone)]
 pub struct McpStdioSession {
     command: String,
     args: Vec<String>,
     timeout_ms: u64,
     artifacts_dir: PathBuf,
+    workspace: Option<PathBuf>,
+    env: Vec<(String, String)>,
 }
 
 impl McpStdioSession {
@@ -163,6 +170,8 @@ impl McpStdioSession {
             args,
             timeout_ms: DEFAULT_TIMEOUT_MS,
             artifacts_dir: std::env::temp_dir().join("neotrix-mcp-artifacts"),
+            workspace: None,
+            env: Vec::new(),
         }
     }
 
@@ -176,6 +185,39 @@ impl McpStdioSession {
     pub fn with_artifacts_dir(mut self, dir: PathBuf) -> Self {
         self.artifacts_dir = dir;
         self
+    }
+
+    /// 把子进程固定到工作区：清空继承环境、cwd 设为该目录。
+    pub fn with_workspace(mut self, ws: PathBuf) -> Self {
+        self.workspace = Some(ws);
+        self
+    }
+
+    /// 显式给子进程的额外环境变量（server 凭据走这里，不从宿主继承）。
+    pub fn with_env(mut self, env: Vec<(String, String)>) -> Self {
+        self.env = env;
+        self
+    }
+
+    /// 构造子进程 `Command`（单独成函数以便单测 `get_current_dir` / `get_envs`）。
+    ///
+    /// 顺序固定：`env_clear` → 工作区洗白环境（`PATH` 等白名单 +
+    /// `HOME`/`TMPDIR` 指回工作区）→ 调用方显式配置的 `env`（可覆盖白名单）。
+    /// `workspace` 为 `None` 时不动环境（旧行为）；`env` 两种模式都生效。
+    fn command_for(&self) -> Command {
+        let mut cmd = Command::new(&self.command);
+        cmd.args(&self.args);
+        if let Some(ws) = &self.workspace {
+            cmd.current_dir(ws);
+            cmd.env_clear();
+            for (key, value) in crate::nt_tool_exec::scrubbed_env(ws) {
+                cmd.env(key, value);
+            }
+        }
+        for (key, value) in &self.env {
+            cmd.env(key, value);
+        }
+        cmd
     }
 
     /// `tools/list` —— 取服务器的真实工具清单（调用方不用再手写 manifest）。
@@ -234,8 +276,8 @@ impl McpStdioSession {
     ) -> Result<serde_json::Value, McpSessionError> {
         use std::sync::mpsc;
 
-        let mut child = Command::new(&self.command)
-            .args(&self.args)
+        let mut cmd = self.command_for();
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -877,6 +919,58 @@ done
         } else {
             "bash".to_string()
         }
+    }
+
+    /// 会话构造：workspace 生效时清空继承环境 + cwd 固定；显式 env 保留。
+    ///
+    /// 判据（四样）：current_dir == workspace；只在测试进程里设的哨兵变量
+    /// 不在子进程环境里；显式配置的键在；PATH 在（否则子进程找不到命令）。
+    #[test]
+    fn test_session_command_is_scrubbed_and_workspace_rooted() {
+        const SENTINEL: &str = "NEOBOT_MCP_TEST_ONLY_SENTINEL";
+        let dir = std::env::temp_dir().join(format!(
+            "nt_mcp_env_test_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::env::set_var(SENTINEL, "must-not-leak");
+        let session = McpStdioSession::new(bash_cmd(), Vec::new())
+            .with_workspace(dir.clone())
+            .with_env(vec![("MCP_TEST_TOKEN".to_string(), "explicit-ok".to_string())]);
+        let cmd = session.command_for();
+        std::env::remove_var(SENTINEL);
+        assert_eq!(cmd.get_current_dir(), Some(dir.as_path()));
+        let env: Vec<(String, Option<String>)> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|x| x.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(
+            !env.iter().any(|(k, _)| k == SENTINEL),
+            "宿主环境不得继承：{env:?}"
+        );
+        assert!(
+            env.iter()
+                .any(|(k, v)| k == "MCP_TEST_TOKEN" && v.as_deref() == Some("explicit-ok")),
+            "显式配置的 env 必须在：{env:?}"
+        );
+        assert!(
+            env.iter().any(|(k, v)| k == "PATH" && v.is_some()),
+            "PATH 必须在（否则子进程找不到命令）：{env:?}"
+        );
+        assert!(
+            env.iter().any(|(k, _)| k == "HOME"),
+            "HOME 必须显式给（指向工作区）：{env:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

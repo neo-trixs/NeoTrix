@@ -16,18 +16,19 @@
 //!
 //! 不是：容器、不是 OS 级沙箱、不是 namespace/seccomp 隔离。装在用户机器上的
 //! 工具仍然可以：
-//! - 用**词法**判定挡不住的形态碰宿主（变量展开 `$HOME/...`、命令替换
-//!   `$(pwd)`、`cd` 之后的相对路径、选项值里的路径 `--file=/etc/passwd`）——
-//!   命令面已补一道词法判定（`command_escapes_workspace`），它挡的是
-//!   「模型把路径直接写野」这一类常见形态，不承诺挡住蓄意绕过；
+//! - 用**词法**判定挡不住的形态碰宿主（间接构造的路径 `X=/etc/passwd; cat $X`、
+//!   `cd` 之后的相对路径、多层拼接）—— 命令面已补一道词法判定
+//!   （`command_escapes_workspace`）：绝对路径 / 上跳 / `~` / `$HOME` /
+//!   命令替换 / 解释器 `-c` `-e` 载荷 / `--flag=value` / `file://` 都已判，
+//!   但它仍是词法层，不承诺挡住蓄意绕过；
 //! - 起后台进程、改系统设置、访问网络；
 //! - 在「判定」与「使用」之间做符号链接竞态（TOCTOU）替换路径。
 //!
 //! ## 回访条件（缺口何时必须补）
 //!
 //! 出现下面任一需求时，本层不够，必须升级到容器或 OS 级沙箱：
-//! - 需要「连 bash 也不能越界」（本层做不到：命令面只有**词法**判定，变量
-//!   展开、命令替换、选项值里的路径都看不见）；
+//! - 需要「连 bash 也不能越界」（本层做不到：命令面只有**词法**判定，间接
+//!   构造的路径、`cd` 之后的相对路径、名单之外的解释器都看不见）；
 //! - 需要「装第三方 MCP server，但不许它碰宿主文件系统」（MCP server 是
 //!   独立进程，不走本模块的环境洗白）；
 //! - 需要可审计的「这次执行碰过哪些 inode」（本层只判路径，不追踪访问）。
@@ -47,7 +48,8 @@
 //!
 //! 命令面（bash 命令字符串）此前**一道都没有**：`cat /etc/passwd` 能直接读
 //! 宿主文件。本模块的 `command_escapes_workspace` 补的就是这一段 —— 判定
-//! 仍是词法的（绝对路径 / 上跳 / `~`），边界写在函数文档的「已知漏判」里。
+//! 仍是词法的（绝对路径 / 上跳 / `~` / `$HOME` / 解释器载荷 / 选项值 /
+//! `file://` / 命令替换），边界写在函数文档的「已知漏判」里。
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -177,52 +179,186 @@ fn absolute(path: &Path) -> PathBuf {
 ///   内的绝对路径放行（按**真实路径**比，软链接现形）；
 /// - **上跳**（`../b`）：以工作区根为基准解析，越过根即逃逸；`a/../b`
 ///   （解析后仍在区内）放行；
-/// - **`~` 开头**：家目录 ⇒ 逃逸（**一律**逃逸：即使工作区根恰好就是家目录，
-///   也照样判逃逸 —— 保守取向，误报比漏判便宜）；
-/// - 放行：工作区内的相对路径、无路径参数的命令（`ls`、`echo`）。
+/// - **`~` 开头 / `$HOME` / `${HOME}`**：家目录展开 ⇒ 一律逃逸（即使工作区
+///   根恰好就是家目录，也照样判逃逸 —— 保守取向，误报比漏判便宜）；
+/// - **解释器内联代码**（`bash`/`sh`/`zsh`/`dash`/`ksh` 的 `-c`，
+///   `python`/`python3` 的 `-c`，`perl`/`ruby`/`node` 的 `-e`）：载荷按同一套
+///   规则**递归**再判，并额外抽出载荷里「像路径」的连续片段逐个判
+///   （`open("/etc/passwd")` 分词后是一个 token，只看 token 首字符会漏）；
+/// - **选项值**：只看 `--flag=value` 的 value（`--file=/etc/passwd`）；
+///   单横线选项与「值在下一个 token」的写法不解析（见已知漏判）；
+/// - **`file://` URL**：按本地路径判（`file:///etc/passwd` ⇒ 逃逸）；
+/// - **命令替换**：`$(...)` 与反引号内的文本按同一套规则再判；单引号里的
+///   `$(...)` 是字面量，扫描时跳过（`echo '$(date)'` 不误报）；
+/// - **搜索命令的模式位**：`grep`/`egrep`/`fgrep`/`rg`/`ag`/`ack` 的第一个
+///   位置参数是模式串，不当路径（`grep "/etc/passwd" .` 放行）；
+/// - 放行：工作区内的相对路径、无路径参数的命令（`ls`、`echo`）、普通 URL。
 ///
 /// 已知漏判（诚实边界 —— 本层不是沙箱）：
-/// - 选项的**值**（`--file=/etc/passwd`）本门不看（口径取舍：误报要低）；
-/// - `file://` 开头的 URL 也被放行（它指本地文件 ⇒ 这是一条真漏判）；
-/// - 变量展开（`$HOME/...`）、命令替换（`$(pwd)`）、`cd` 之后的相对路径、
-///   引号内的分隔文本（`sed 's|/a|/b|'`）都不解析；
-/// - **引号里的整段命令算一个 token**（实测：`bash -c 'cat /etc/passwd'` 放行）
-///   —— 拆开引号内容能看见里面的路径，但会把「`echo "看看 /etc/passwd"`」
-///   这类散文也判成逃逸 ⇒ 取「误报要低」，不拆；
-/// - 判定是**词法**的：挡不住符号链接竞态（TOCTOU），也挡不住刻意绕过
-///   （把路径拆成变量、用解释器再拼）。
+/// - **TOCTOU**：判定与使用之间把路径换成软链接；
+/// - `cd` 之后的相对路径（`cd /; cat etc/passwd`）；
+/// - 间接构造（`X=/etc/passwd; cat "$X"`）、`eval`、`source`、别名；
+/// - 单横线选项与分离式选项值（`--file /etc/passwd`、`-o /tmp/x`）；
+/// - 组合短选项（`bash -lc '...'`）、包装命令（`sudo`、`env`、`xargs`）、
+///   名单之外的其它解释器；
+/// - `file://` 的百分号编码（`%2e%2e`）与远程 host 语义不展开；
+/// - `shell_words` 不是完整 shell 解析器：不支持 heredoc / glob 展开 / 别名，
+///   也挡不住把路径拆成多段再拼的蓄意绕过。
 pub fn command_escapes_workspace(command: &str, workspace: &Path) -> Option<String> {
-    let root = absolute(workspace);
-    for token in shell_words(command) {
-        if let Some(reason) = token_escapes_workspace(&token, &root) {
+    command_escapes_inner(command, &absolute(workspace), 0)
+}
+
+/// 命令替换的最大递归层数；超过即判逃逸（正常命令不会嵌这么深）。
+const MAX_SUBSTITUTION_DEPTH: usize = 8;
+
+/// 已知解释器与其「内联代码」选项。
+fn interpreter_flag(program: &str) -> Option<&'static str> {
+    match program {
+        "bash" | "sh" | "zsh" | "dash" | "ksh" | "python" | "python3" => Some("-c"),
+        "perl" | "ruby" | "node" => Some("-e"),
+        _ => None,
+    }
+}
+
+/// 搜索类命令：第一个位置参数是**模式**，不是路径。
+fn search_command(program: &str) -> bool {
+    matches!(program, "grep" | "egrep" | "fgrep" | "rg" | "ag" | "ack")
+}
+
+/// 取命令名（去掉路径前缀：`/bin/bash` ⇒ `bash`）。
+fn program_name(token: &str) -> &str {
+    token.rsplit('/').next().unwrap_or(token)
+}
+
+/// 命令面的递归主体：先扫命令替换，再按 token 判路径。
+fn command_escapes_inner(command: &str, root: &Path, depth: usize) -> Option<String> {
+    if depth > MAX_SUBSTITUTION_DEPTH {
+        return Some(format!(
+            "command substitution nesting deeper than {MAX_SUBSTITUTION_DEPTH} levels\n\
+             workspace='{}'\n\
+             被工作区边界挡住 —— 嵌套过深无法判定，请改用工作区内的相对路径",
+            root.display()
+        ));
+    }
+    // 命令替换必须先于分词：分词会按空白把 `$(cat /etc/passwd)` 拆散，
+    // 反引号里的引号与空格也会丢边界。
+    for body in substitution_bodies(command) {
+        if let Some(reason) = command_escapes_inner(&body, root, depth + 1) {
+            return Some(reason);
+        }
+        if let Some(reason) = scan_embedded_paths(&body, root) {
+            return Some(reason);
+        }
+    }
+    let tokens = shell_words(command);
+    let Some(first) = tokens.first() else {
+        return None;
+    };
+    let program = program_name(first);
+    let payload_flag = interpreter_flag(program);
+    let mut pattern_pending = search_command(program);
+    let mut skip_next = false;
+    for (idx, token) in tokens.iter().enumerate() {
+        if idx > 0 {
+            if skip_next {
+                skip_next = false;
+                continue;
+            }
+            // 解释器内联代码：载荷是代码，不是单个路径 ⇒ 走递归 + 片段抽取。
+            if payload_flag == Some(token.as_str()) {
+                if let Some(payload) = tokens.get(idx + 1) {
+                    if let Some(reason) = scan_interpreter_payload(payload, root, depth) {
+                        return Some(reason);
+                    }
+                }
+                skip_next = true;
+                continue;
+            }
+            // 搜索命令的模式位：`grep "/etc/passwd" .` 的第二个词是模式串。
+            if pattern_pending && !token.starts_with('-') {
+                pattern_pending = false;
+                continue;
+            }
+        }
+        if let Some(reason) = token_escapes_workspace(token, root) {
             return Some(reason);
         }
     }
     None
 }
 
+/// 解释器载荷：shell 载荷按命令再判；其它语言的代码抽路径片段再判。
+fn scan_interpreter_payload(payload: &str, root: &Path, depth: usize) -> Option<String> {
+    if let Some(reason) = command_escapes_inner(payload, root, depth + 1) {
+        return Some(reason);
+    }
+    scan_embedded_paths(payload, root)
+}
+
+/// 从任意文本里抽出「像路径」的连续片段并逐个判（解释器载荷 / 命令替换用）。
+///
+/// 为什么需要：`open("/etc/passwd")` 分词后是一个 token，首字符是 `o`，
+/// 按普通 token 判会被当成工作区内的相对名 ⇒ 必须按字符类切出 `/etc/passwd`。
+fn scan_embedded_paths(text: &str, root: &Path) -> Option<String> {
+    let mut run = String::new();
+    for c in text.chars().chain(std::iter::once(' ')) {
+        if is_path_char(c) {
+            run.push(c);
+        } else if !run.is_empty() {
+            if let Some(reason) = embedded_run_escapes(&run, root) {
+                return Some(reason);
+            }
+            run.clear();
+        }
+    }
+    None
+}
+
+/// 路径片段可能出现的字符（含 `:` 以便识别 `http://` 这类 URL）。
+fn is_path_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '~' | '$' | '{' | '}' | ':')
+}
+
+/// 单个路径片段的判定：URL 不是本地路径，`file://` 仍是本地文件。
+fn embedded_run_escapes(run: &str, root: &Path) -> Option<String> {
+    if run.is_empty() {
+        return None;
+    }
+    if !run.starts_with("file://") && (run.contains("://") || run.starts_with("//")) {
+        return None;
+    }
+    token_escapes_workspace(run, root)
+}
+
 /// 单个词（token）的路径判定：越界则给出**可读的理由**。
 ///
-/// 顺序有意：先放掉「明确不是路径」的形态（选项、URL），再看路径形态 ——
+/// 顺序有意：先放掉「明确不是路径」的形态（选项、普通 URL），再看路径形态 ——
 /// 这样 `grep -r "http://x" .` 这类命令不会被误判。
 fn token_escapes_workspace(token: &str, root: &Path) -> Option<String> {
     let trimmed = token.trim();
     if trimmed.is_empty() {
         return None;
     }
-    // 选项（`-x` / `--flag=value`）：一律不当路径（误报要低；代价见「已知漏判」）。
+    // `file://` 是本地文件 URL：它是路径，不是普通 URL。
+    if let Some(reason) = file_url_escapes(trimmed, root) {
+        return Some(reason);
+    }
+    // 选项：只有 `--flag=value` 的**值**可能是路径（`--file=/etc/passwd`）。
     if trimmed.starts_with('-') {
+        if let Some(value) = long_option_value(trimmed) {
+            return token_escapes_workspace(value, root);
+        }
         return None;
     }
-    // URL（含 `://` 或协议相对 `//host/x`）：不是文件系统路径。
+    // 其余 URL（含 `://` 或协议相对 `//host/x`）：不是文件系统路径。
     if trimmed.contains("://") || trimmed.starts_with("//") {
         return None;
     }
-    // `~` 开头 ⇒ 家目录（展开到工作区外）。
-    if trimmed.starts_with('~') {
+    // 家目录展开：`~user` / `$HOME` / `${HOME}` 都指向工作区外。
+    if let Some(kind) = home_expansion(trimmed) {
         return Some(format!(
-            "command path '{trimmed}' expands to the home directory, which is outside \
-             the workspace root\nworkspace='{}'\n\
+            "command path '{trimmed}' uses home-directory expansion ({kind}), which resolves \
+             outside the workspace root\nworkspace='{}'\n\
              被工作区边界挡住 —— 请改用工作区内的相对路径",
             root.display()
         ));
@@ -247,6 +383,37 @@ fn token_escapes_workspace(token: &str, root: &Path) -> Option<String> {
         return None;
     }
     Some(escape_reason(trimmed, &resolved, root))
+}
+
+/// `--flag=value` 的 value；不是这种形状 ⇒ `None`。
+fn long_option_value(token: &str) -> Option<&str> {
+    let rest = token.strip_prefix("--")?;
+    let (_, value) = rest.split_once('=')?;
+    Some(value)
+}
+
+/// 家目录展开的形态（返回命中的写法，用于理由文案）。
+fn home_expansion(token: &str) -> Option<&'static str> {
+    if token.starts_with('~') {
+        return Some("~");
+    }
+    if token.contains("${HOME}") {
+        return Some("${HOME}");
+    }
+    if token.contains("$HOME") {
+        return Some("$HOME");
+    }
+    None
+}
+
+/// `file://` URL 的本地路径部分按路径判；普通 URL 不归本函数。
+///
+/// `file:///etc/passwd` ⇒ `/etc/passwd`；`file://localhost/etc/passwd` ⇒
+/// `/etc/passwd`；没有路径段的 `file://host` 放行（不碰文件系统）。
+fn file_url_escapes(token: &str, root: &Path) -> Option<String> {
+    let rest = token.strip_prefix("file://")?;
+    let idx = rest.find('/')?;
+    token_escapes_workspace(&rest[idx..], root)
 }
 
 /// 越界理由（诚实文案）：点名**哪条路径**越界、**工作区根**在哪。
@@ -337,6 +504,152 @@ fn shell_words(command: &str) -> Vec<String> {
         out.push(cur);
     }
     out
+}
+
+/// 抽出命令替换的内文：`$(...)`（支持嵌套括号）与反引号。
+///
+/// 单引号里的 `$(...)` / 反引号是**字面量**，shell 不展开 ⇒ 跳过；
+/// 双引号里两者都展开 ⇒ 照收。反斜杠转义按 shell 口径跳过下一个字符。
+fn substitution_bodies(command: &str) -> Vec<String> {
+    let chars: Vec<char> = command.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    let mut quote: Option<char> = None;
+    while i < chars.len() {
+        let c = chars[i];
+        match quote {
+            Some('\'') => {
+                if c == '\'' {
+                    quote = None;
+                }
+                i += 1;
+            }
+            Some('"') => match c {
+                '\\' => i += 2,
+                '"' => {
+                    quote = None;
+                    i += 1;
+                }
+                '`' => {
+                    let (body, next) = take_backtick(&chars, i + 1);
+                    out.push(body);
+                    i = next;
+                }
+                '$' if chars.get(i + 1) == Some(&'(') => {
+                    let (body, next) = take_paren(&chars, i + 2);
+                    out.push(body);
+                    i = next;
+                }
+                _ => i += 1,
+            },
+            _ => match c {
+                '\\' => i += 2,
+                '\'' => {
+                    quote = Some('\'');
+                    i += 1;
+                }
+                '"' => {
+                    quote = Some('"');
+                    i += 1;
+                }
+                '`' => {
+                    let (body, next) = take_backtick(&chars, i + 1);
+                    out.push(body);
+                    i = next;
+                }
+                '$' if chars.get(i + 1) == Some(&'(') => {
+                    let (body, next) = take_paren(&chars, i + 2);
+                    out.push(body);
+                    i = next;
+                }
+                _ => i += 1,
+            },
+        }
+    }
+    out
+}
+
+/// 反引号内文；`start` 指向开引号之后。返回（内文，闭引号之后的下标）。
+fn take_backtick(chars: &[char], start: usize) -> (String, usize) {
+    let mut body = String::new();
+    let mut j = start;
+    while j < chars.len() {
+        match chars[j] {
+            '\\' if j + 1 < chars.len() => {
+                body.push(chars[j + 1]);
+                j += 2;
+            }
+            '`' => return (body, j + 1),
+            c => {
+                body.push(c);
+                j += 1;
+            }
+        }
+    }
+    (body, j)
+}
+
+/// `$(` 内文；`start` 指向 `(` 之后。括号按层数配对，引号内的括号不算。
+fn take_paren(chars: &[char], start: usize) -> (String, usize) {
+    let mut body = String::new();
+    let mut depth = 1usize;
+    let mut quote: Option<char> = None;
+    let mut j = start;
+    while j < chars.len() {
+        let c = chars[j];
+        match quote {
+            Some('\'') => {
+                if c == '\'' {
+                    quote = None;
+                }
+                body.push(c);
+                j += 1;
+            }
+            Some('"') => {
+                if c == '\\' && j + 1 < chars.len() {
+                    body.push(c);
+                    body.push(chars[j + 1]);
+                    j += 2;
+                } else {
+                    if c == '"' {
+                        quote = None;
+                    }
+                    body.push(c);
+                    j += 1;
+                }
+            }
+            _ => match c {
+                '\\' if j + 1 < chars.len() => {
+                    body.push(c);
+                    body.push(chars[j + 1]);
+                    j += 2;
+                }
+                '\'' | '"' => {
+                    quote = Some(c);
+                    body.push(c);
+                    j += 1;
+                }
+                '(' => {
+                    depth += 1;
+                    body.push(c);
+                    j += 1;
+                }
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return (body, j + 1);
+                    }
+                    body.push(c);
+                    j += 1;
+                }
+                _ => {
+                    body.push(c);
+                    j += 1;
+                }
+            },
+        }
+    }
+    (body, j)
 }
 
 /// 绝对路径的**词法**归一：消掉 `.` 与 `..`（`..` 越过根时停在根）。
@@ -580,12 +893,14 @@ mod tests {
             "解析后仍在区内的上跳不该被判逃逸"
         );
         // 无路径参数的命令。
-        for cmd in ["ls", "ls -la", "echo hello world", "echo $HOME"] {
+        for cmd in ["ls", "ls -la", "echo hello world", "echo $USER"] {
             assert!(
                 command_escapes_workspace(cmd, &dir).is_none(),
                 "无路径参数的命令不该被判逃逸：{cmd}"
             );
         }
+        // 注：`echo $HOME` 自 2026-10-22 起判逃逸（家目录展开必然指向区外），
+        // 断言在 `home_expansion_is_refused` 里，不在本测试。`$USER` 不是路径。
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -608,6 +923,16 @@ mod tests {
             command_escapes_workspace("grep -r \"http://x\" .", &dir).is_none(),
             "URL 不该被判逃逸"
         );
+        // 搜索命令的第一个位置参数是模式串（引号脱壳后仍是模式位）。
+        assert!(
+            command_escapes_workspace("grep \"/etc/passwd\" .", &dir).is_none(),
+            "grep 的模式串不该被判逃逸"
+        );
+        // echo 打印的散文不是路径（整词不以 `/` 开头）。
+        assert!(
+            command_escapes_workspace("echo \"see /etc/passwd\"", &dir).is_none(),
+            "echo 的散文参数不该被判逃逸"
+        );
         // 协议相对 URL：开头的 `//` 不是绝对路径（否则会误判成区外绝对路径）。
         assert!(
             command_escapes_workspace("curl //example.com/x", &dir).is_none(),
@@ -627,6 +952,160 @@ mod tests {
         assert!(
             command_escapes_workspace("cat a.txt | grep b && echo done", &dir).is_none(),
             "管道与连接符不该被判逃逸"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 解释器 `-c`/`-e` 的载荷必须递归再判（此前 `bash -c 'cat /etc/passwd'`
+    /// 整段被当成一个「引号里的 token」放行）。
+    #[test]
+    fn interpreter_payloads_are_rechecked() {
+        let dir = workspace("cmd-interp");
+        for cmd in [
+            "bash -c 'cat /etc/passwd'",
+            "sh -c 'cat /etc/passwd'",
+            "zsh -c 'cat /etc/passwd'",
+            "dash -c 'cat /etc/passwd'",
+            "ksh -c 'cat /etc/passwd'",
+            "python -c 'open(\"/etc/passwd\")'",
+            "python3 -c 'open(\"/etc/passwd\")'",
+            "perl -e 'open(F, \"/etc/passwd\")'",
+            "ruby -e 'File.read(\"/etc/passwd\")'",
+            "node -e 'require(\"fs\").readFileSync(\"/etc/passwd\")'",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_some(),
+                "解释器载荷里的区外路径必须判逃逸：{cmd}"
+            );
+        }
+        // 载荷里没有路径时不误报。
+        for cmd in [
+            "bash -c 'echo hi'",
+            "sh -c 'date'",
+            "python3 -c 'print(1+1)'",
+            "perl -e 'print 1'",
+            "ruby -e 'puts 1'",
+            "node -e 'console.log(1)'",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_none(),
+                "无路径的解释器载荷不该误报：{cmd}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `--flag=value` 的值可能是路径：只判值，不判整个 token。
+    #[test]
+    fn option_values_are_checked_like_paths() {
+        let dir = workspace("cmd-opt");
+        for cmd in [
+            "cat --file=/etc/passwd",
+            "tee --output=/tmp/evil",
+            "cat --file=../outside.txt",
+            "cat --path=~/notes.txt",
+            "cat --file=file:///etc/passwd",
+            "cat --file=$HOME/notes.txt",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_some(),
+                "选项值里的区外路径必须判逃逸：{cmd}"
+            );
+        }
+        for cmd in [
+            "git commit -m \"msg\" --author=me",
+            "cat --output=out.txt",
+            "cat --file=./a.txt",
+            "grep -r \"http://x\" .",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_none(),
+                "区内选项值不该误报：{cmd}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `file://` 是本地文件 URL：路径部分必须落在工作区内。
+    #[test]
+    fn file_urls_are_checked_as_local_paths() {
+        let dir = workspace("cmd-fileurl");
+        assert!(
+            command_escapes_workspace("cat file:///etc/passwd", &dir).is_some(),
+            "file:// 指向区外必须判逃逸"
+        );
+        let inside = format!("cat file://{}", dir.join("notes.txt").display());
+        assert!(
+            command_escapes_workspace(&inside, &dir).is_none(),
+            "file:// 指向区内不该误报：{inside}"
+        );
+        for cmd in [
+            "curl https://example.com/etc/passwd",
+            "curl //example.com/etc/passwd",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_none(),
+                "普通 URL 不是本地路径：{cmd}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 命令替换 `$(...)` 与反引号先于分词扫描；单引号里的字面量不误报。
+    #[test]
+    fn command_substitution_is_scanned() {
+        let dir = workspace("cmd-subst");
+        for cmd in [
+            "echo \"$(cat /etc/passwd)\"",
+            "echo $(cat /etc/passwd)",
+            "echo `cat /etc/passwd`",
+            "echo \"$(ls $HOME)\"",
+            "echo \"$(cat file:///etc/passwd)\"",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_some(),
+                "命令替换里的区外路径必须判逃逸：{cmd}"
+            );
+        }
+        for cmd in [
+            "echo '$(date)'",
+            "echo \"$(date)\"",
+            "echo `date`",
+            "echo \"$(pwd)\"",
+            "echo \"$(git log --oneline -3)\"",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_none(),
+                "无路径的命令替换不该误报：{cmd}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 家目录展开（`~` / `$HOME` / `${HOME}`）一律判逃逸。
+    #[test]
+    fn home_expansion_is_refused() {
+        let dir = workspace("cmd-home");
+        for cmd in [
+            "cat $HOME/notes.txt",
+            "cat ${HOME}/notes.txt",
+            "echo $HOME",
+            "echo ${HOME}",
+            "ls ~/x",
+            "ls ~neo/x",
+            "cat --file=$HOME/notes.txt",
+            "bash -c 'cat $HOME/notes.txt'",
+            "echo \"$(cat ${HOME}/notes.txt)\"",
+        ] {
+            assert!(
+                command_escapes_workspace(cmd, &dir).is_some(),
+                "家目录展开必须判逃逸：{cmd}"
+            );
+        }
+        // 其它变量不在本规则内（bash 的环境洗白另管，见 scrubbed_env）。
+        assert!(
+            command_escapes_workspace("echo $USER", &dir).is_none(),
+            "非 HOME 变量不该误报"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

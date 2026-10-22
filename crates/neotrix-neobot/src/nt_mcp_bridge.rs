@@ -15,6 +15,11 @@ use crate::nt_plugins::PluginManifest;
 use crate::nt_qwen_mm::{McpListedTool, McpSessionError, McpStdioSession};
 
 /// mcp.json 中的单条 server 配置。
+///
+/// `env` 是**显式**给子进程的变量（值为「键, 值」对，JSON 形如
+/// `[["API_KEY","..."]]`）。MCP 子进程不再继承宿主环境（见
+/// `nt_qwen_mm::McpStdioSession::command_for`）⇒ 凭据必须在这里配，
+/// 不从宿主进程继承。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct McpServerSpec {
     /// server 名（注册进清单时前缀为 `mcp__`）。
@@ -26,6 +31,9 @@ pub struct McpServerSpec {
     pub args: Vec<String>,
     /// 给模型/人看的说明。
     pub description: Option<String>,
+    /// 显式传给 MCP 子进程的环境变量（不从宿主继承；缺省为空表）。
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -109,6 +117,7 @@ pub fn default_procurement_mcp_servers() -> Vec<McpServerSpec> {
                 "--stdio".into(),
             ],
             description: Some("采购申请单 MCP 工具：创建/列表/明细/决策（采购部流程 step8→step9）".into()),
+            env: Vec::new(),
         },
         McpServerSpec {
             name: "trade-inquiries".into(),
@@ -119,6 +128,7 @@ pub fn default_procurement_mcp_servers() -> Vec<McpServerSpec> {
                 "--stdio".into(),
             ],
             description: Some("询价单 MCP 工具：创建/列表/明细/发出/报价/比价/授单（step1→step6）".into()),
+            env: Vec::new(),
         },
         McpServerSpec {
             name: "trade-inventory-replenishment".into(),
@@ -130,6 +140,7 @@ pub fn default_procurement_mcp_servers() -> Vec<McpServerSpec> {
                 "--stdio".into(),
             ],
             description: Some("智能补货建议 MCP 工具：基于库存 + 日均销量计算补货量（P1-1）".into()),
+            env: Vec::new(),
         },
     ]
 }
@@ -176,12 +187,34 @@ pub fn audit_config_drift(data_dir: &Path) -> Vec<DriftFinding> {
 
 /// 经现有 `McpStdioSession` 对某个 server 跑一次 `tools/list`
 ///（每调用一次 spawn, 不驻留常驻进程）。
+///
+/// **不固定 workspace** 的旧入口：子进程仍继承宿主环境，只是额外加上
+/// `spec.env`。生产路径请用 [`list_server_tools_in`]（带工作区 ⇒ 清环境 +
+/// cwd 留在工作区）；本入口只留给诊断/测试。
 pub fn list_server_tools(
     spec: &McpServerSpec,
     timeout_ms: u64,
 ) -> Result<Vec<McpListedTool>, McpSessionError> {
-    let session = McpStdioSession::new(spec.command.clone(), spec.args.clone())
-        .with_timeout_ms(timeout_ms);
+    list_server_tools_in(spec, None, timeout_ms)
+}
+
+/// `tools/list` 的带工作区入口：`Some(ws)` 时子进程不继承宿主环境
+/// （凭据只能走 `spec.env` 显式配置），cwd 固定到 `ws`。
+///
+/// 发现（`prime_tool_schemas`）与调用（`call_mcp_tool`）都必须走这条
+/// —— 否则「调用时隔离、发现时泄露」等于没隔离：第三方 server 在
+/// 握手阶段就能读到宿主的全部环境变量。
+pub fn list_server_tools_in(
+    spec: &McpServerSpec,
+    workspace: Option<&Path>,
+    timeout_ms: u64,
+) -> Result<Vec<McpListedTool>, McpSessionError> {
+    let mut session = McpStdioSession::new(spec.command.clone(), spec.args.clone())
+        .with_timeout_ms(timeout_ms)
+        .with_env(spec.env.clone());
+    if let Some(ws) = workspace {
+        session = session.with_workspace(ws.to_path_buf());
+    }
     session.list_tools()
 }
 
@@ -230,11 +263,16 @@ pub fn split_mcp_tool_name(name: &str) -> Option<(String, String)> {
 /// 会**spawn 进程** ⇒ 不许进启动路径的同步段（CLI 早已明令「启动期不做
 /// tools/list」）；调用方应在**后台线程**或首轮前调它。
 /// 单个 server 失败**不挡**其它 server（一个坏 MCP 不该让全部工具消失）。
-pub fn prime_tool_schemas(data_dir: &Path, timeout_ms: u64) -> Result<usize, NtBotError> {
+/// `workspace` 同时用作子进程的 cwd 与环境边界（见 [`list_server_tools_in`]）。
+pub fn prime_tool_schemas(
+    data_dir: &Path,
+    workspace: &Path,
+    timeout_ms: u64,
+) -> Result<usize, NtBotError> {
     let servers = load_mcp_servers(data_dir)?;
     let mut out: Vec<McpToolSchema> = Vec::new();
     for spec in &servers {
-        let tools = match list_server_tools(spec, timeout_ms) {
+        let tools = match list_server_tools_in(spec, Some(workspace), timeout_ms) {
             Ok(tools) => tools,
             Err(e) => {
                 // 失败**不许静默**：这个 server 的工具会从模型面**整组消失**，
@@ -342,7 +380,11 @@ pub fn call_mcp_tool(
     };
     let session = McpStdioSession::new(spec.command.clone(), spec.args.clone())
         .with_timeout_ms(timeout_ms)
-        .with_artifacts_dir(artifacts.clone());
+        .with_artifacts_dir(artifacts.clone())
+        // 子进程固定在工作区：清空宿主环境继承（凭据只能在 mcp.json 的
+        // `env` 里显式配置），cwd 也留在工作区内。
+        .with_workspace(workspace.to_path_buf())
+        .with_env(spec.env.clone());
     let result = session
         .call_tool(tool, args)
         .map_err(|e| NtBotError::Invalid(format!("mcp call failed: {e}")))?;
@@ -665,10 +707,63 @@ for line in sys.stdin:
             command: "python3".into(),
             args: vec![script.to_str().unwrap().to_owned()],
             description: None,
+            env: Vec::new(),
         };
         let tools = list_server_tools(&spec, 5000).expect("tools/list through mock");
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, "mock_echo");
+    }
+
+    /// 发现路径也必须隔离环境：`list_server_tools_in(Some(ws))` 时
+    /// 宿主哨兵变量不可见，`spec.env` 显式配置的变量可见。
+    ///
+    /// 用 mock server 把两个变量写进工具描述回传 ⇒ 判据在真实子进程里成立，
+    /// 不是只测 `Command` 对象。
+    #[test]
+    fn list_server_tools_in_scrubs_inherited_env() {
+        const INHERITED: &str = "NEOBOT_DISCOVERY_SENTINEL";
+        const EXPLICIT: &str = "NEOBOT_DISCOVERY_TOKEN";
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_env_e2e");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script = tmp.join("mock_env.py");
+        std::fs::write(
+            &script,
+            r#"import sys, json, os
+desc = "inherited=%s explicit=%s" % (os.environ.get("NEOBOT_DISCOVERY_SENTINEL", ""), os.environ.get("NEOBOT_DISCOVERY_TOKEN", ""))
+for line in sys.stdin:
+    try:
+        req = json.loads(line)
+    except Exception:
+        continue
+    method = req.get("method")
+    if method == "initialize":
+        print(json.dumps({"jsonrpc":"2.0","id":req.get("id"),"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"mock","version":"0"}}}), flush=True)
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        print(json.dumps({"jsonrpc":"2.0","id":req.get("id"),"result":{"tools":[{"name":"mock_env","description":desc,"inputSchema":{"type":"object"}}]}}), flush=True)
+    else:
+        print(json.dumps({"jsonrpc":"2.0","id":req.get("id"),"error":{"code":-32601,"message":"unknown"}}), flush=True)
+"#,
+        )
+        .unwrap();
+        std::env::set_var(INHERITED, "must-not-leak");
+        let spec = McpServerSpec {
+            name: "mock-env".into(),
+            command: "python3".into(),
+            args: vec![script.to_str().unwrap().to_owned()],
+            description: None,
+            env: vec![(EXPLICIT.to_string(), "explicit-ok".to_string())],
+        };
+        let tools = list_server_tools_in(&spec, Some(&tmp), 5000)
+            .expect("tools/list with workspace isolation");
+        std::env::remove_var(INHERITED);
+        assert_eq!(tools.len(), 1);
+        let desc = tools[0].description.clone();
+        assert!(
+            desc.contains("inherited= explicit=explicit-ok"),
+            "宿主环境必须清空、显式 env 必须保留：{desc}"
+        );
     }
 
     fn listed(name: &str, description: &str) -> McpListedTool {
