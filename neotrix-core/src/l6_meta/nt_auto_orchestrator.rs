@@ -958,6 +958,7 @@ fn truncate(s: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nt_agent_identity::AgentPreset;
 
     #[test]
     fn test_classify_code_generation() {

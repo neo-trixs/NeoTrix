@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn test_env_snapshot_id_defaults_none() {
         // daytona 吸收: 未绑定时为 None, 旧快照文件缺该字段也能反序列化。
-        let mgr = SessionRecoveryManager::new("env-none").with_interval(1);
+        let mut mgr = SessionRecoveryManager::new("env-none").with_interval(1);
         let snap = mgr.create_snapshot(&[0], &[], "b").expect("snapshot");
         assert_eq!(snap.env_snapshot_id, None);
         // 旧版快照 JSON 不含该字段 ⇒ serde(default) 补 None
