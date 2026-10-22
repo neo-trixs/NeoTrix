@@ -1817,7 +1817,7 @@ items:
     因为 store 方法区是别人的文件。**余下**：payment_approval_threshold 与 other 两类规则只有类型与解析、
     没有判据。'
 - id: trade-product-sla-and-redaction
-  title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— **N5 已做，N2 仍缺**
+  title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— **两条都已做**
   status: pending
   priority: medium
   created: '2026-10-21'
@@ -1828,8 +1828,13 @@ items:
     端点 GET /v1/tenant/field-visibility；E2E 7 例 ＋ 变异探针见红后还原。
     **缺省裁决（租户没回答的问题的答案）**：缺规则**不等于**放行 —— 商业敏感字段（成本价 / 供应商 /
     租户自定义列）对 sales 打码、对 viewer 不返回，admin/ops 原样；**租户自己写的规则永远优先**。
-    **N2（逐节点时限）仍未做**：节点表有 sla_hours、客户表有 next_remind_at，但**步骤还没带「应完成时间」**，
-    也没有「超期可见」这条读面 ⇒ 台账这一条仍开着。'
+    **N2（逐节点时限）也已做**（产品仓提交 a2d4de5 → 合并 b621e26）：域层 step_deadline 纯函数
+    （NextStep 带 due_at ＋ overdue）＋ 存储层 node_sla.rs 读租户的 sla_hours ⇒ next-steps 六类记录
+    都带到期时间；新端点 GET /v1/tenant/overdue-steps 看逾期清单；E2E 6 例 ＋ 变异探针两处见红后还原。
+    **缺省裁决**：没配时限就**不编造** deadline（due_at 为空、紧迫度不变）；节点↔动作按 code 约定认领
+    （精确或 `_` 前缀）⇒ 标准集里命名对不上的动作拿不到到期时间（现状数据与动作词表的缺口）。
+    **仍缺**：统一队列 GET /v1/queue 没带 SLA（队列的 due_at 语义不同，混用会让一个字段两种意思）、
+    控制台没画到期时间。'
 - id: trade-product-customer-receivables
   title: 产品 N7：客户侧预付款与应收台账缺位（节点 27/37/38）—— 目前只有采购侧的钱，客户侧的钱没有落点
   status: pending
@@ -1850,7 +1855,15 @@ items:
   priority: low
   created: '2026-10-21'
   updated: '2026-10-21'
-  evidence: "本轮只读审计（提交 76523efd2）查实的接线缺口：`foreign_trade_full_cycle` 的 17 个阶段里，`run_phase` **只在 7 个阶段被调用** ⇒ 其余 10 段根本不查处理器注册表 ⇒ 将来注册了处理器这 10 段也不会执行 ⇒ 补实现的顺序必须是「先补那 10 处 run_phase」。⛔ `scaffold` 标签**准确**，不要改（改了就是擦掉唯一诚实的描述；能力清单的 executability 是对外的承诺）。验收：① 17 段都查注册表 ② 已有的执行器（生产物流 / 金融合规）接进对应阶段 ③ 剩余阶段逐段补业务逻辑并有非桩证据测试。成本：大（跨阶段）。"
+  evidence: "**2026-10-22 接线已补齐**（平台仓提交 628526116）：17 个阶段**每段都查一次处理器注册表**
+    （原先只有 7 段查 ⇒ 将来注册了处理器，那 10 段也永远不会执行）。补的是 FT02/04/06/08/09/11/12/13/15/16
+    这 10 处；PhaseRegistry 增 queried 记录 ＋ 新增 execute_trade_full_cycle_with_registry
+    （旧签名不变 ⇒ api.rs / tree_dispatch.rs 的调用点不受影响）；三条新测试断言「17 段都查过注册表」
+    且「查询序列与处理器所见序列逐位相同」，**变异探针**（把 FT02 的调用改成 FT11）⇒ 3/3 全红
+    ⇒ 非空过。**但业务逻辑一段都没补**：17 段的实逻辑仍是注释占位、没有任何地方注册处理器、
+    生产路径行为与改前一致（返回恒为空的 TradeResult）⇒ FT11/FT12/FT13 的引擎方法本身还是空占位
+    （订舱/报关/提单无外部系统）。⇒ scaffold 标签与「阶段→谁做→现状」表**一字未动**。
+    **剩余**：逐段补业务逻辑并有非桩证据测试（按依赖顺序：生产物流的 FT07-FT13 → 财务合规的 FT05/06/14-16）。"
 - id: trade-product-g0-decisions
   title: 产品 G0 决策 Q1–Q7 需用户拍板（试点客户 / 目标市场 / 定价 / 数据驻留 / 密钥托管 / 首发范围 / 内嵌域处置）
   status: pending
@@ -2098,12 +2111,12 @@ items:
   updated: '2026-10-22'
   evidence: "2026-10-22 实测：`outputs` 下 `get_surfaces` / `pet_asset` / `pet_list` / `pet_pick` / `pet_presence` / `pet_wander` / `ping` / `updater_keygen` / `updater_sign` 九处的 `keys` 为 null ⇒ 契约生成器只能判入参漂移。出参改名时桌面端解析会静默失效而门仍绿（本仓「报 PASS 却结构上不可能失败」的形状）。完成定义：① 逐命令从 Rust 侧真实返回结构导出 keys（不手写猜）；② 生成器把 outputs 的 null 视为未声明并在 `--check` 里报红；③ 先证明新判据会失败（把某个 keys 改错 ⇒ 门红），再让真实清单转绿。"
 - id: judge-registry-ci-two-way-ledger
-  title: "门登记 ⇄ CI 双向对账缺失：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免"
+  title: "门登记 ⇄ CI 双向对账缺失：31 条登记门真没人跑、52 个 CI 脚本未登记、196 个脚本既无腿也无豁免"
   status: pending
   priority: high
   created: '2026-10-22'
   updated: '2026-10-22'
-  evidence: "2026-10-22 实测（读数命令：python3 plugins/scripts/ops/nt_domain_readout.py）：门登记表 plugins/scripts/gate-registry.tsv 共 63 条（48 injectable / 15 opaque）；.github/workflows/*.yml 实际引用脚本 85 个；交集仅 30 ⇒ **登记但 CI 不跑 33 条**（已逐条点名：check-naming.sh / check-dead-config-flag.sh / check-fake-signal.sh / check-hooks-consistency.sh / check-tool-entrypoints.sh 等）＋ **CI 跑但未登记 55 个**（ops/ 下的门大多未登记）＋ nt_ci_wiring.py 报告 **196 个脚本既无 CI 腿也未登记豁免**。⇒ 登记制只覆盖了 check-*.sh 的一部分，ops/ 层的门基本在制度外。完成定义：① 扩门登记制的范围到 ops/ 层（登记表加一列 source 层，或新增 ops 登记表）；② 「登记但 CI 不跑」逐条写豁免或补腿，归零；③ 「CI 跑但未登记」补登记；④ 做成门（覆盖缺口超出阈值即红），且门自己要有 --selftest 死活两态。⛔ 不要靠「把登记项改成 opaque」清零。"
+  evidence: "2026-10-22 实测（读数命令：python3 plugins/scripts/ops/nt_domain_readout.py）：门登记表 plugins/scripts/gate-registry.tsv 共 63 条（48 injectable / 15 opaque）；.github/workflows/*.yml 实际引用脚本 84 个（存在者）。⚠️ **数字必须分层**（本窗自查订正过一次）：按全路径字面比对会得出「登记但不跑 33 / 跑未登记 55」，那是错的 —— ① 同名不同路径的别名 1 处（check-agent-config.sh 登记 vs plugins/scripts/probes/check-agent-config.sh 在 CI 里跑）；② 传递覆盖（nt_arch_audit.py 本身在 CI 里跑，它又跑 12 道门）⇒ 正确分层 = **CI 直接跑 30 / 经聚合器传递跑 2 / 真没人跑 31**；CI 跑但未登记 **52**（按 basename）；无腿无豁免 **196**（已逐条点名：check-naming.sh / check-dead-config-flag.sh / check-fake-signal.sh / check-hooks-consistency.sh / check-tool-entrypoints.sh 等）＋ **CI 跑但未登记 55 个**（ops/ 下的门大多未登记）＋ nt_ci_wiring.py 报告 **196 个脚本既无 CI 腿也未登记豁免**。⇒ 登记制只覆盖了 check-*.sh 的一部分，ops/ 层的门基本在制度外。完成定义：① 扩门登记制的范围到 ops/ 层（登记表加一列 source 层，或新增 ops 登记表）；② 「登记但 CI 不跑」逐条写豁免或补腿，归零；③ 「CI 跑但未登记」补登记；④ 做成门（覆盖缺口超出阈值即红），且门自己要有 --selftest 死活两态。⛔ 不要靠「把登记项改成 opaque」清零。"
 - id: judge-exit-code-transparency
   title: "门/生成器脚本的退出码必须透传：报 FAIL 而进程 rc=0（结构上不可能失败）"
   status: pending
