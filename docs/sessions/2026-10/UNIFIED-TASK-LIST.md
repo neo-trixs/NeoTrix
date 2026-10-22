@@ -15,13 +15,13 @@
 
 | 口径 | 数量 | 说明 |
 |---|---:|---|
-| 台账在账（TODO.yml 全部） | 159 | 其中待办 158 / 进行中 1 |
+| 台账在账（TODO.yml 全部） | 161 | 其中待办 160 / 进行中 1 |
 | 遗留缺陷入口未关闭 | 2 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
 | 排期正典未完成（批次 A~E） | 6 | `FINAL-ROADMAP` §5，去掉已标完成行 |
 | 特性级清单未完成（第 1 部分） | 12 | `FEATURE-MAP-TASKS` 第 1 部分 |
 | 需裁决项（排期 + 特性两侧） | 9 | 需项目所有者裁决，agent 不能自裁 |
 | 架构审计非绿门 | 2 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
-| **去重后并集** | **189** | 同一件事只算一次；映射见 §4 |
+| **去重后并集** | **191** | 同一件事只算一次；映射见 §4 |
 
 ## 2. 台账（TODO.yml，唯一真源）
 
@@ -36,14 +36,14 @@
 | high | `game-generator-clean-tree-integration-verify` | 未开始 | nt_game/nt_generator 的仓内集成验证（整个 neotrix crate 编译 + cargo xl 全量）尚未在本机完成 —— 只有离仓 harness 证据 |
 | high | `gate-ci-wiring-new-gates` | 未开始 | 四道新门接 CI：一半已接（readout / test-registration），另一半有明确不接理由与复审条件 |
 | high | `gate-noeffect-coverage` | 未开始 | 门「判据未生效 ⇒ 必须非 0」的覆盖审计 —— 自证/探针证明不了的那一象限 |
+| high | `gate-strict-red-set-2026-10-22` | 未开始 | 10 道登记门在 --strict 下是红的：接进 CI 就会常红，缺口需逐条修 |
 | high | `github-docs-only-guard` | 未开始 | GitHub 仓库已重建为 docs-only —— 需防并发窗口把含源码的分支推回 |
 | high | `headroom-agent-egress-accounting` | 未开始 | 对话主路径压缩生效但出口账缺失 —— ShrinkProvider 未持有 CallEvent observer，JSONL shrink_* 仅覆盖 GatewayV2 |
 | high | `headroom-feature-gates-verify` | 未开始 | Headroom 压缩落地的 feature 门未跑完（本窗卡 desktop 后主动中止）；需复跑 7 个非默认 feature |
 | high | `integration-surface-burndown` | 未开始 | integration 红面收敛（enum2 全量枚举 16 bin / 32 测试；T2 聚合修复后全域首次可见） |
 | high | `isolated-verify-postrun-guard` | 未开始 | 隔离验证器缺两道闸 —— 跑完命令后不核对树（⇒ 判定可能来自「目标没编」）＋ 不记录「哪些目标真被编了」 |
-| high | `judge-exit-code-transparency` | 未开始 | 门/生成器脚本的退出码必须透传：报 FAIL 而进程 rc=0（结构上不可能失败） |
 | high | `judge-reflex-r1-r5-r6-close` | 未开始 | 反射门 R1/R5/R6 收口（PASS 5 / FAIL 3）⇒ 才能去掉 CI 的 continue-on-error |
-| high | `judge-registry-ci-two-way-ledger` | 未开始 | 门登记 ⇄ CI 双向对账缺失：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免 |
+| high | `judge-registry-ci-two-way-ledger` | 未开始 | 门登记 ⇄ CI 双向对账缺失：31 条登记门真没人跑、52 个 CI 脚本未登记、196 个脚本既无腿也无豁免 |
 | high | `kb-backup-retention-by-bytes` | 未开始 | KB 备份按「份数」保留（keep_n=10）⇒ 库越大越致命：6.8G × 10 = 68G 备份 |
 | high | `local-run77-commits-merge` | 未开始 | 本地 10 条提交（run-77 修复 + §9.27 交接 + TODO 14→13）只在 /tmp/nt_fix75 与 backup 分支 —— 须合并进主工作树 |
 | high | `mcp-snapshot-regenerate-after-game-tools` | 未开始 | MCP 发布面加了 game_generate / game_play 后，冻结面快照 config/mcp-tools-snapshot.json 尚未由 live 二进制重生（ |
@@ -94,7 +94,9 @@
 | medium | `game-generator-archetype-coverage` | 未开始 | 游戏生成器只覆盖 3 个内核（Placement / SlideMerge / Draft），上游 9 个 genre 里多数未覆盖 |
 | medium | `game-generator-web-artifact` | 未开始 | 游戏生成器的 Web 运行时缺产物出口（TargetRuntime::Web 只改计划书与能力束，不产出可玩网页） |
 | medium | `gate-data-sameness-selfcheck` | 未开始 | 核心建议：门要判的那份数据，必须与真正被读的那份同源 ⇒ 审计现有关于共享 index / 工作树的门 |
+| medium | `gate-registry-reverse-backlog` | 未开始 | 反向缺口 30 条：CI 在跑的门脚本没进门登记表（登记制只覆盖了一部分） |
 | medium | `github-push-ban-policy` | 未开始 | 「禁止推送源码到 GitHub」已写入 AGENTS.md Always-On Core Rules —— 扩面与复核待做 |
+| medium | `harness-always-on-cap-exceeded` | 未开始 | harness 的 always-on 内容 15271 字符 > 帽 14000 ⇒ 门当前红，已豁免但缺口在 |
 | medium | `headroom-real-traffic-validation` | 未开始 | Headroom 压缩缺真实出口流量验证 —— 节省率与 retrieve 需求均未测 |
 | medium | `headroom-shrink-retrieve-wiring` | 未开始 | 压缩存储 retrieve/stored_entries 无生产调用方 —— marker 只带 id，模型无法自动取回 |
 | medium | `install-dialog-null-panel-crash` | 未开始 | 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（选项 a 已实施=面板内路径输入；余真机探针复跑） |
@@ -149,7 +151,7 @@
 | medium | `trade-product-extension-as-client` | 未开始 | 产品：外贸回复扩展改造成产品客户端（读询盘 / 出草稿 / 回写）—— 依赖回话步骤落地后再定接口形态 |
 | medium | `trade-product-market-manifest-sync` | 未开始 | 贸易产品两条能力只在上架清单的运行期 JSON 里，编译期兜底清单缺 ⇒ 运行期 JSON 缺失或损坏时能力从市场消失 2026-10-21 更新（合规能力接线后）：现在三条能力在 |
 | medium | `trade-product-policy-checks` | 未开始 | 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 已做（租户门槛在动作前被读出来并拒绝） |
-| medium | `trade-product-sla-and-redaction` | 未开始 | 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— N5 已做，N2 仍缺 |
+| medium | `trade-product-sla-and-redaction` | 未开始 | 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— 两条都已做 |
 | medium | `trendshift-agentrun-workflow-dsl` | 未开始 | agentrun 的闭集词汇表 + 「图即文档」工作流 DSL 未接（Apache-2.0，可取码） |
 | medium | `trendshift-context-event-ledger` | 未开始 | 上下文事件账（compaction/prune/inject/model/mode + turn/step 归因）未建 —— 当前无消费者故 design-only |
 | medium | `trendshift-quorumforge-adjudication` | 未开始 | 多 agent 证据裁决层（加权投票/弃权/四档判定）未接；前置问题是 aggregation 零生产调用方 |
@@ -314,7 +316,7 @@
 
 | 源 | 在 | 字节 |
 |---|---|---:|
-| `TODO.yml` | 是 | 262097 |
+| `TODO.yml` | 是 | 269335 |
 | `docs/sessions/OPEN-DEFECTS.md` | 是 | 28152 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |

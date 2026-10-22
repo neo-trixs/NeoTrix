@@ -1,6 +1,6 @@
 {
   "meta": {
-    "tree": "dirty(310)",
+    "tree": "dirty(319)",
     "note": "脏树读数=主工作树参考数字（含他窗未提交 WIP）；权威绿证据看 CI 干净检出",
     "generator": "plugins/scripts/ops/nt_domain_readout.py"
   },
@@ -21,7 +21,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "模块命名与 nt_ 前缀（advisory：PASS 不等于合规）",
-      "duration_s": 3.0,
+      "duration_s": 2.6,
       "evidence": [
         "=== NeoTrix nt_ prefix check ===",
         "Files lacking nt_ prefix under neotrix-core/src: 1530   (baseline: 1530)"
@@ -32,7 +32,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "声称存在却未编译/未接线的代码面",
-      "duration_s": 14.9,
+      "duration_s": 6.9,
       "evidence": [
         "=== NeoTrix truth-surface gate ===",
         "baseline entries: 28   resolved since baseline: 0"
@@ -45,7 +45,7 @@
       "scope": "TODO.yml 只留开放项、已完成须退场",
       "duration_s": 0.1,
       "evidence": [
-        "[molt] OK —— TODO.yml: 159 条在账，无违规（advisory 0 条）"
+        "[molt] OK —— TODO.yml: 161 条在账，无违规（advisory 0 条）"
       ]
     },
     {
@@ -53,7 +53,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "门「判据未生效却报绿」的假保证审计（登记面：gate-noeffect.tsv）",
-      "duration_s": 0.3,
+      "duration_s": 0.2,
       "evidence": [
         "[noeffect] 声明 5 条：通过 5 / 假绿候选 0 / 门缺失 0 / 超时 0",
         "[noeffect] PASS —— 登记的门都能证明「判据未生效 ⇒ 非 0」"
@@ -64,10 +64,10 @@
       "verdict": "FAIL",
       "rc": 1,
       "scope": "注释里的装饰符号（R-DECOR-1；只看 .rs，字符串字面量不算）",
-      "duration_s": 2.7,
+      "duration_s": 2.5,
       "evidence": [
         "[decor-noise] FAIL —— 注释里存在装饰符号：",
-        "  .github/workflows/ci.yml  (10 处: ⚠⛔❌)"
+        "  crates/nt-core-capability-tree/src/market.rs  (27 处: ⚠⛔⭐)"
       ]
     },
     {
@@ -85,7 +85,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "能力注册项是否有真实消费方",
-      "duration_s": 1.9,
+      "duration_s": 1.8,
       "evidence": [
         "[liveness] PASS —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）；绝对判据，无基线",
         "[liveness]   = 已登记豁免 _mark_fresh：`pub(crate)` 别名 = `note_updated`，与 `kb_nodes.rs:24/215` 的直接调用重复。保留是因为它是「标记为新鲜」的命名入口；登记为重复债而非接入（同 `bot_allow_list` 的处置口径）"
@@ -107,7 +107,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "工具/脚本是否有合法入口（不被旁挂）",
-      "duration_s": 2.0,
+      "duration_s": 1.9,
       "evidence": [
         "[entrypoints] PASS —— 23 个跑轮点的反向链上均有装载点：",
         "[entrypoints]   + crates/neotrix-neobot/src/bin/neobot.rs::cmd_channel_once"
@@ -118,7 +118,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "文档里的「已接线/已实现」等断言是否可证",
-      "duration_s": 4.5,
+      "duration_s": 4.1,
       "evidence": [
         "[doc-claims] ⏭  跳过（同名文件 11 个，basename 无法定位消费者）: l5_cognition/nt_core/capability/registry.rs",
         "[doc-claims] ⏭  跳过（同名文件 2 个，basename 无法定位消费者）: nt_plugins.rs"
@@ -129,7 +129,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "文档指针是否漂移（路径/计数对不上）",
-      "duration_s": 58.8,
+      "duration_s": 55.8,
       "evidence": [
         "=== NeoTrix doc-drift check (R-P232) ===",
         "missing //! module docs: 116   ledger: 117   resolved since ledger: 1"
@@ -138,10 +138,28 @@
   ],
   "extras": [
     {
+      "readout": "门登记⇄CI 对账",
+      "rc": 1,
+      "detail": [
+        "     nt-audit.yml:41；它是注入探针，不是门本身；若它确实是门，请登记或扩启发式",
+        "",
+        "FAIL: 30 条缺口（正向 0 / 反向 30 / 豁免与防空转 0）"
+      ]
+    },
+    {
+      "readout": "退出码透传",
+      "rc": 0,
+      "detail": [
+        "  ? plugins/skills/design/ui-direction/tests/test_build_explorer.py:249",
+        "      入口裸调用：main()（if __name__ 守卫块 内，第 249 行）",
+        "      判定：调用目标未在本文件定义 ⇒ 拿不准它的返回语义"
+      ]
+    },
+    {
       "readout": "统一清单新鲜度",
       "rc": 0,
       "detail": [
-        "OK —— 统一任务清单与源一致 （台账 159 / 并集 189 / 分诊队列 1084）"
+        "OK —— 统一任务清单与源一致 （台账 161 / 并集 191 / 分诊队列 1084）"
       ]
     },
     {
@@ -164,7 +182,7 @@
       "readout": "零消费者存量",
       "rc": 0,
       "detail": {
-        "file_local": 6313,
+        "file_local": 6315,
         "dead": 1286
       }
     }
@@ -172,8 +190,8 @@
   "summary": {
     "gates_total": 12,
     "gates_red": 2,
-    "extras_total": 4,
-    "extras_red": 0
+    "extras_total": 6,
+    "extras_red": 1
   },
   "verdict": "FAIL"
 }

@@ -980,16 +980,135 @@ def render_md(model: dict) -> str:
     return "\n".join(lines)
 
 
+# ── 写出前指针自检（fail-closed）──────────────────────────────────────────────
+# 判据与仓内既有文档指针门（plugins/scripts/ops/nt_doc_pointer_gate.py）同口径：
+# 只认「仓内已知顶层目录前缀 + 相对路径 + 文档类扩展名」形态的指针。
+# 为什么要有这道自检：本仓已出现过「生成器写死了已搬走的目录层级 ⇒ 每次重建都把
+# 死链写进产物，而文档指针门只扫正典文档集 ⇒ 没人发现」（见 nt_topology.py）。
+# ⇒ 产物落盘前自己点名，死链就不落盘（宁可停在旧版，也不写进一份带死链的清单）。
+#
+# 与本文件已有的 `--check` 门是**两件事**：--check 判「产物与源不一致（新鲜度）」，
+# 本自检判「产物里的指针还活着（存活度）」⇒ 判据分开，不合并。
+PTR_PREFIXES = (
+    "docs/",
+    "plugins/",
+    "neotrix-core/",
+    "crates/",
+    "scripts/",
+    "config/",
+    ".neotrix/",
+    ".github/",
+    "deploy/",
+)
+PTR_EXTS = (".md", ".yml", ".yaml", ".json")
+BACKTICK_SPAN_RX = re.compile(r"`([^`\n]+)`")
+YAML_KEY_RX = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*:")
+
+
+def _is_repo_pointer(token: str) -> bool:
+    """token 是否形如「仓内相对路径指针」。
+
+    判据：含 `/`、以文档类扩展名结尾、以仓内已知顶层目录开头、无空格/通配/锚点。
+    ⇒ 散文里的目录名（`docs`）、通配（`docs/*.md`）、外部 URL、历史旧路径
+      （`notes/...`）都不算指针，不误判。
+    """
+    if not token or "/" not in token:
+        return False
+    if not token.endswith(PTR_EXTS):
+        return False
+    if not token.startswith(PTR_PREFIXES):
+        return False
+    if any(ch in token for ch in (" ", "\t", "*", "?", "#", '"', "'", "`", ":", "\\")):
+        return False
+    if token.startswith("/") or ".." in token.split("/"):
+        return False
+    return True
+
+
+def _looks_structured(text: str) -> bool:
+    """产物是否是机读产物（JSON 或 YAML）；散文（Markdown）不做结构化解析。"""
+    for line in text.splitlines()[:20]:
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        return s.startswith(("{", "[")) or bool(YAML_KEY_RX.match(s))
+    return False
+
+
+def _iter_string_values(text: str) -> list:
+    """把产物文本当机读产物解析（JSON 优先，其次 YAML），取出全部字符串值。
+
+    机读产物里的路径指针住在字符串值里（例：`source: docs/.../x.md`）⇒ 必须一并判。
+    """
+    data = None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        if not _looks_structured(text):
+            return []
+        try:
+            data = yaml.safe_load(text)
+        except Exception:
+            return []
+    if not isinstance(data, (dict, list)):
+        return []
+    out, stack = [], [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, str):
+            out.append(node)
+    return out
+
+
+def dead_doc_pointers(text: str, root) -> list:
+    """产物文本里**不存在的**仓内相对路径指针（写出前自检用）。
+
+    只认两种形态：
+      ① 反引号包住、独占一整段的相对路径（Markdown 产物的主形态）；
+      ② 机读产物（JSON/YAML）里独占一个字符串值的相对路径。
+    返回死链列表（按出现顺序去重）。
+    """
+    cands = []
+    for m in BACKTICK_SPAN_RX.finditer(text):
+        t = m.group(1).strip()
+        if _is_repo_pointer(t) and t not in cands:
+            cands.append(t)
+    for v in _iter_string_values(text):
+        t = v.strip()
+        if _is_repo_pointer(t) and t not in cands:
+            cands.append(t)
+    return [p for p in cands if not os.path.exists(os.path.join(root, p))]
+
+
 # ── 模式 ─────────────────────────────────────────────────────────────────────
-def write_outputs(root: Path, model: dict) -> list:
+def write_outputs(root: Path, model: dict) -> tuple:
+    """写出产物，返回 (已写清单, 死链清单)。
+
+    写出前先做指针自检：任一产物含死链 ⇒ **两份都不落盘**（fail-closed）
+    ⇒ 此时死链清单非空、已写清单为空。
+    """
+    texts = {OUT_YML_REL: render_yaml(model), OUT_MD_REL: render_md(model)}
+    bad = []
+    for rel, text in texts.items():
+        for p in dead_doc_pointers(text, root):
+            bad.append((rel, p))
+    if bad:
+        print("[unified-tasks] FAIL —— 产物含死链，已拒绝落盘：")
+        for rel, p in bad:
+            print("  x %s -> %s" % (rel, p))
+        return [], bad
     written = []
-    for rel, text in ((OUT_YML_REL, render_yaml(model)), (OUT_MD_REL, render_md(model))):
+    for rel, text in texts.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists() or path.read_text(encoding="utf-8") != text:
             path.write_text(text, encoding="utf-8")
             written.append(rel)
-    return written
+    return written, []
 
 
 def check_outputs(root: Path) -> int:
@@ -1117,7 +1236,9 @@ def selftest() -> int:
 
         # 夹具 5：门必须能判红（产物被篡改 ⇒ check rc=1）
         model = build_model(root)
-        write_outputs(root, model)
+        written, bad = write_outputs(root, model)
+        check("产物新鲜时无死链", bad == [], f"bad={bad}")
+        check("产物新鲜时已写出", len(written) == 2, f"written={written}")
         rc_ok = check_outputs(root)
         check("产物新鲜时 check 通过", rc_ok == 0, f"rc={rc_ok}")
         md_path = root / OUT_MD_REL
@@ -1128,10 +1249,41 @@ def selftest() -> int:
         rc_missing = check_outputs(root)
         check("产物缺失时 check 判红", rc_missing != 0, f"rc={rc_missing}")
 
+        # 夹具 6：写出前指针自检（死链必须被抓住；活链与散文不得误判）
+        (root / "docs" / "live").mkdir(parents=True, exist_ok=True)
+        (root / "docs" / "live" / "ok.md").write_text("x\n", encoding="utf-8")
+        live_rel = "docs/live/ok.md"
+        dead_rel = "docs/live/gone.md"
+        check("活链不判死", dead_doc_pointers(f"见 `{live_rel}`。", root) == [])
+        check("死链被判出", dead_doc_pointers(f"见 `{dead_rel}`。", root) == [dead_rel])
+        check("散文里的目录名不误判", dead_doc_pointers("见 `docs/live`。", root) == [])
+        check("通配不算指针", dead_doc_pointers("扫 `docs/live/*.md`。", root) == [])
+        check(
+            "机读产物里的死链被判出",
+            dead_doc_pointers(yaml.safe_dump({"source": dead_rel}), root) == [dead_rel],
+        )
+        check(
+            "机读产物里的活链不误判",
+            dead_doc_pointers(yaml.safe_dump({"source": live_rel}), root) == [],
+        )
+        # 端到端：产物含死链 ⇒ write_outputs 拒绝落盘（不写任何一份产物）
+        write_outputs(root, model)  # 先把产物补回（前面那条用例把它删了）
+        bad_model = json.loads(json.dumps(model, ensure_ascii=False))
+        bad_model["defects"][0]["source"] = dead_rel
+        yml_path = root / OUT_YML_REL
+        md_path2 = root / OUT_MD_REL
+        before = (yml_path.read_text(encoding="utf-8"), md_path2.read_text(encoding="utf-8"))
+        w2, b2 = write_outputs(root, bad_model)
+        check("含死链 ⇒ 拒绝落盘", w2 == [] and len(b2) >= 1, f"written={w2} bad={b2}")
+        check(
+            "含死链 ⇒ 旧产物原样保留",
+            (yml_path.read_text(encoding="utf-8"), md_path2.read_text(encoding="utf-8")) == before,
+        )
+
     if failures:
         sys.stderr.write(f"自证失败 {len(failures)} 条：{failures}\n")
         return 1
-    print("自证通过（6 类判据各自判红）")
+    print("自证通过（6 类判据 + 指针自检 9 条各自判红）")
     return 0
 
 
@@ -1154,8 +1306,11 @@ def main(argv: list) -> int:
         return check_outputs(root)
 
     model = build_model(root)
-    written = write_outputs(root, model)
+    written, bad = write_outputs(root, model)
     c = model["counts"]
+    if bad:
+        sys.stderr.write("FAIL —— 产物含死链，已拒绝落盘（见上；退出码非 0）\n")
+        return 1
     print(
         f"已生成：{', '.join(written) if written else '（内容未变，未写）'} "
         f"—— 台账 {c['todo_total']} / 并集 {model['union_size']} / "

@@ -21,13 +21,13 @@ meta:
     plan_unregistered: 48
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 158
-    todo_total: 159
+    todo_pending: 160
+    todo_total: 161
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 262097
+  - bytes: 269335
     exists: true
     source: TODO.yml
   - bytes: 28152
@@ -45,12 +45,13 @@ meta:
   - bytes: 10
     exists: true
     source: docs/architecture/misc/audit/*.md
-  union_size: 189
+  union_size: 191
 tasks:
   audit:
   - confidence: exact
-    evidence: '[decor-noise] FAIL —— 注释里存在装饰符号： /   .github/workflows/ci.yml  (10 处: ⚠⛔❌) /   crates/neotrix-multi-agent/src/coordinator.rs  (8
-      处: ⚠) /   crates/neotrix-neobot/src/nt_agent.rs  (7 处: ⛔)'
+    evidence: '[decor-noise] FAIL —— 注释里存在装饰符号： /   crates/nt-core-capability-tree/src/market.rs  (27
+      处: ⚠⛔⭐) /   plugins/scripts/ops/nt_feed_watch.py  (1 处: ⛔) /   plugins/scripts/probes/check-doc-claims.sh  (1
+      处: ⚠)'
     id: 装饰符号
     links: []
     loc: gate=装饰符号 rc=1
@@ -2188,8 +2189,8 @@ tasks:
     evidence: '**2026-10-22 N5 已做**（产品仓提交 faa3f70，并入 main 的合并提交 9d276fc）： 域层 visibility.rs（规则判定 ＋ 内建缺省）＋
       存储层 field_visibility.rs（读规则 ＋ **服务端响应塑形**） ⇒ 客户与采购单的四条读路径按角色返回：visible 原样 / masked 字段在但值被扣住 / hidden
       键根本不在响应里； 端点 GET /v1/tenant/field-visibility；E2E 7 例 ＋ 变异探针见红后还原。 **缺省裁决（租户没回答的问题的答案）**：缺规则**不等于**放行
-      —— 商业敏感字段（成本价 / 供应商 / 租户自定义列）对 sales 打码、对 viewer 不返回，admin/ops 原样；**租户自己写的规则永远优先**。 **N2（逐节点时限）仍未做**：节点表有
-      sl'
+      —— 商业敏感字段（成本价 / 供应商 / 租户自定义列）对 sales 打码、对 viewer 不返回，admin/ops 原样；**租户自己写的规则永远优先**。 **N2（逐节点时限）也已做**（产品仓提交
+      a'
     id: trade-product-sla-and-redaction
     links: []
     loc: '- id: trade-product-sla-and-redaction'
@@ -2198,7 +2199,7 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— N5 已做，N2 仍缺
+    title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— 两条都已做
     uid: todo:trade-product-sla-and-redaction
   - confidence: exact
     evidence: 威斯迪对照表缺口 N7：42 节点里的「客户预付款」「应收确认」「尾款催收」三类节点在产品里**没有对象承载** ⇒ 产品现在只记采购侧的钱（预付供应商、应付发票）。⇒ 与 N3
@@ -2228,9 +2229,10 @@ tasks:
     title: 产品：外贸回复扩展改造成产品客户端（读询盘 / 出草稿 / 回写）—— 依赖回话步骤落地后再定接口形态
     uid: todo:trade-product-extension-as-client
   - confidence: exact
-    evidence: 本轮只读审计（提交 76523efd2）查实的接线缺口：`foreign_trade_full_cycle` 的 17 个阶段里，`run_phase` **只在 7 个阶段被调用**
-      ⇒ 其余 10 段根本不查处理器注册表 ⇒ 将来注册了处理器这 10 段也不会执行 ⇒ 补实现的顺序必须是「先补那 10 处 run_phase」。⛔ `scaffold` 标签**准确**，不要改（改了就是擦掉唯一诚实的描述；能力清单的
-      executability 是对外的承诺）。验收：① 17 段都查注册表 ② 已有的执行器（生产物流 / 金融合规）接进对应阶段 ③ 剩余阶段逐段补业务逻辑并有非桩证据测试。成本：大（跨阶段）。
+    evidence: '**2026-10-22 接线已补齐**（平台仓提交 628526116）：17 个阶段**每段都查一次处理器注册表** （原先只有 7 段查 ⇒ 将来注册了处理器，那 10
+      段也永远不会执行）。补的是 FT02/04/06/08/09/11/12/13/15/16 这 10 处；PhaseRegistry 增 queried 记录 ＋ 新增 execute_trade_full_cycle_with_registry
+      （旧签名不变 ⇒ api.rs / tree_dispatch.rs 的调用点不受影响）；三条新测试断言「17 段都查过注册表」 且「查询序列与处理器所见序列逐位相同」，**变异探针**（把
+      FT02 的调用改成 FT11）⇒ 3/3 全红 ⇒ 非空过。**但业务逻辑一段都没补**：17 段的实逻辑仍是注释占位、没有任何地方注册处理器、 生产路径行为与改前一致（返回恒为空的'
     id: trade-product-full-cycle-17-stages
     links: []
     loc: '- id: trade-product-full-cycle-17-stages'
@@ -2724,9 +2726,9 @@ tasks:
     uid: todo:neobot-ui-contract-outputs
   - confidence: exact
     evidence: 2026-10-22 实测（读数命令：python3 plugins/scripts/ops/nt_domain_readout.py）：门登记表 plugins/scripts/gate-registry.tsv
-      共 63 条（48 injectable / 15 opaque）；.github/workflows/*.yml 实际引用脚本 85 个；交集仅 30 ⇒ **登记但 CI 不跑 33 条**（已逐条点名：check-naming.sh
-      / check-dead-config-flag.sh / check-fake-signal.sh / check-hooks-consistency.sh / check-tool-entrypoints.sh
-      等）＋ **CI 跑但未登记 55 个**（ops/ 下的门大多未登记）＋ nt_ci_wiring.py 报告 **196 个
+      共 63 条（48 injectable / 15 opaque）；.github/workflows/*.yml 实际引用脚本 84 个（存在者）。⚠️ **数字必须分层**（本窗自查订正过一次）：按全路径字面比对会得出「登记但不跑
+      33 / 跑未登记 55」，那是错的 —— ① 同名不同路径的别名 1 处（check-agent-config.sh 登记 vs plugins/scripts/probes/check-agent-config.sh
+      在 CI 里跑）；② 传递覆盖（nt_arch_audit.py 本身在 CI 里跑，它又跑 12 道门）⇒ 正确分层 = *
     id: judge-registry-ci-two-way-ledger
     links: []
     loc: '- id: judge-registry-ci-two-way-ledger'
@@ -2735,23 +2737,8 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 门登记 ⇄ CI 双向对账缺失：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免
+    title: 门登记 ⇄ CI 双向对账缺失：31 条登记门真没人跑、52 个 CI 脚本未登记、196 个脚本既无腿也无豁免
     uid: todo:judge-registry-ci-two-way-ledger
-  - confidence: exact
-    evidence: '2026-10-22 实测（本窗亲手踩到并修掉一个实例）：plugins/scripts/ops/nt_topology.py 的 main() 返回值被 `if __name__
-      == "__main__": main()` 丢弃 ⇒ 指针自检明明打印 FAIL，进程仍 rc=0 ⇒ 接入它的 CI 腿会一直绿。已修为 `raise SystemExit(main())`，并用变异探针证明：写回一条死链
-      ⇒ rc=1 且产物不被改写；还原后 rc=0。同类风险在仓内其它脚本普遍存在（凡 main() 有返回值而入口不 SystemExit 的都算候选）⇒ 需要一条仓级判据。完成定义：① 写一条门/脚本扫描（AST
-      或文本级）：入口处调用 main()/run() 但没有 SystemExit/exit 传递返回值 ⇒ 判红；② 先用 --selftest 证明它能判红（夹具：造一个吞返回'
-    id: judge-exit-code-transparency
-    links: []
-    loc: '- id: judge-exit-code-transparency'
-    owner: 台账（TODO.yml）
-    priority: high
-    source: TODO.yml
-    status: pending
-    tier: todo
-    title: 门/生成器脚本的退出码必须透传：报 FAIL 而进程 rc=0（结构上不可能失败）
-    uid: todo:judge-exit-code-transparency
   - confidence: exact
     evidence: 2026-10-22 实测（实例已修，类未清）：plugins/scripts/ops/nt_topology.py 曾写死已搬走的目录层级（DIR-REMEDY-2026-09-28.md
       的旧路径）⇒ **每次重建都把死链写进产物**，而文档指针门只扫正典文档集 ⇒ 没人发现（已修：改成真路径 ＋ 写出前自检指针存活，有死链则拒绝落盘并 rc=1 ＋ --selftest 死/活两态）。同类生成器还有：nt_unified_tasks.py（产物已修，产物新鲜度有
@@ -2828,6 +2815,52 @@ tasks:
     tier: todo
     title: 全域读数一条命令：已落地脚本，剩「接进 Makefile 与 CI 腿 + 覆盖缺口项」
     uid: todo:domain-readout-single-command
+  - confidence: exact
+    evidence: '2026-10-22 实测（对 31 条「登记门里没人跑」的门逐条跑 --strict）：**10 条红** —— check-skill-gate.sh（STRICT mode
+      → failing）· check-commit-deletions.sh · check-dead-config-flag.sh · check-fake-signal.sh · check-arch-rules.sh
+      · check-plugin-manifest.sh（manifest 写 70、实测 73 ⇒ 快照漂移）· check-crystal-plugins.sh（内核/插件边界 G1+G2+G3
+      未过）· check-path-rewrite-safety.sh · check-shfmt.sh · check-merge-ready.sh。另 8 条绿且零依赖 ⇒ 本窗已接 CI 腿；5
+      条 '
+    id: gate-strict-red-set-2026-10-22
+    links: []
+    loc: '- id: gate-strict-red-set-2026-10-22'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 10 道登记门在 --strict 下是红的：接进 CI 就会常红，缺口需逐条修
+    uid: todo:gate-strict-red-set-2026-10-22
+  - confidence: exact
+    evidence: 2026-10-22 实测（plugins/scripts/ops/nt_gate_ledger_gate.py，双向对账门）：正向缺口已清零（33 → 0），**反向仍有 30
+      条** —— CI（ci.yml 与 nt-audit.yml 等 12 个 workflow）里被引用、看起来像门、但既不在 plugins/scripts/gate-registry.tsv
+      也不在豁免表的脚本。⚠️ 口径提示：本门对「像门」的判定是两层启发式（basename 形态 + 正文里的门旗标/红退出码语义），拿不准的 21 条只进 advisory 不判红 ⇒ 30 是**确凿**的那批，真实数可能略多。⇒
+      根因是**两张门清单并存且不对账**：gate-registry.tsv（63 条，注入证据登记）与 .neotrix/task-index.json（59 条 kind=gate，检索宇宙）
+    id: gate-registry-reverse-backlog
+    links: []
+    loc: '- id: gate-registry-reverse-backlog'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 反向缺口 30 条：CI 在跑的门脚本没进门登记表（登记制只覆盖了一部分）
+    uid: todo:gate-registry-reverse-backlog
+  - confidence: exact
+    evidence: 2026-10-22 实测（python3 plugins/scripts/ops/nt_harness.py scan --tree . --surface .neotrix/harness/neotrix-surface.json
+      --mode repo --strict ⇒ rc=1，报「always-on content 15271 chars > cap 14000」）：该门此前在 nt_gate_coverage.py
+      的 P1 里是「未接 CI 且未豁免」⇒ 本窗逐条裁决时登记豁免（理由：门当前红，接进 CI 必常红）⇒ **豁免不等于已修**。⇒ 缺口 1271 字符：要么收窄 always-on 段（该段是常驻上下文，超帽即超预算），要么裁决提帽（需产品侧决定常驻预算）。完成定义：①
+      读 .neotrix/harness/neotrix-surface.json 与门内判
+    id: harness-always-on-cap-exceeded
+    links: []
+    loc: '- id: harness-always-on-cap-exceeded'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: harness 的 always-on 内容 15271 字符 > 帽 14000 ⇒ 门当前红，已豁免但缺口在
+    uid: todo:harness-always-on-cap-exceeded
 triage_queue:
   items:
   - confidence: candidate

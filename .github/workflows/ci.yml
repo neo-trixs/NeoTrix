@@ -843,6 +843,52 @@ jobs:
       # 本门**不**验证「门在真实 runner 上绿」—— 那是 CI 的事。
       - name: Gate — nt_ci_wiring (CI 步骤接线结构：build 排序 / 不可达 / 覆盖对账)
         run: python3 plugins/scripts/ops/nt_ci_wiring.py
+      # 2026-10-22（本窗）：GenUI 路由判据接进 CI。
+      # 为什么接：元门 nt_gate_coverage.py 的 P1（每道门「已接 CI 或带理由豁免」）
+      #   在 2026-10-22 实测为 **rc=1**（3 道未接）⇒ CI 当时是红的。
+      #   逐条裁决后：genui-routing-check 零依赖且实测 rc=0（9/9 判据通过）⇒ 接腿；
+      #   harness-scan 当前红（always-on 15271 > 帽 14000）⇒ 豁免并落台账；
+      #   nightly-status-gate 在 CI 上无 subject（rc=2「没跑过不是过」）⇒ 豁免。
+      - name: Gate — genui-routing (选面路由/表格硬约束/接线 9 条判据)
+        run: python3 plugins/scripts/ops/nt_genui_routing_check.py --check desktop-ui/parts/11-script-genui.html
+      # 2026-10-22（本窗）：退出码透传门接进 CI。
+      # 它防什么：脚本明明打印 FAIL 而进程退出码仍是 0 ⇒ 接进 CI 永远不会红
+      #   （仓内记为「报 PASS 却结构上不可能失败」的最坏形状）。
+      #   本窗在 nt_topology.py 上亲手踩到过一次（入口吞掉 main() 的返回值），已修。
+      # 为什么零依赖：纯 AST 静态判断，不跑 cargo、不联网 ⇒ 三条 OS 腿都能跑。
+      - name: "Exit-code transparency self-test (8 dead fixtures must each go red)"
+        run: python3 plugins/scripts/ops/nt_exit_code_gate.py --selftest
+      - name: "Gate — exit-code transparency (non-zero returns must reach the process)"
+        run: python3 plugins/scripts/ops/nt_exit_code_gate.py
+
+      # 2026-10-22（本窗）：把「登记在门登记表里、但既没接 CI 也没被豁免」的那批
+      # 零依赖门**接进 CI**。挑选口径（逐条实测过 --strict 的 rc）：
+      #   · 纯本地、无网络/无编译依赖、--strict 下 rc=0 ⇒ 接腿（可阻断）；
+      #   · 当前红（--strict rc=1）⇒ 不接，改为在豁免表里写明理由 + 落台账；
+      #   · 需 cargo / 需参数 / 需外部工具（markdownlint、node_modules）⇒ 不接，
+      #     在豁免表里写明「由 CI 的哪条腿或哪张台账负责」。
+      # 依据：门登记表 63 条里，31 条此前没有任何路径跑过（其中 3 条已被
+      # nt_gate_coverage.py 以另一种宇宙豁免登记，28 条是登记表特有）。
+      - name: Gate — capability-manifests (能力清单与锚点)
+        run: bash plugins/scripts/check-capability-manifests.sh --strict
+      - name: Gate — build-surface (构建面不许出现未登记的构建期行为)
+        run: bash plugins/scripts/check-build-surface.sh --strict
+      - name: Gate — privilege (破坏性动词必须走网关校验)
+        run: bash plugins/scripts/check-privilege.sh --strict
+      - name: Gate — fanout (单点扇出上限)
+        run: bash plugins/scripts/check-fanout.sh --strict
+      - name: Gate — state-hygiene (状态面卫生)
+        run: bash plugins/scripts/check-state-hygiene.sh --strict
+      - name: Gate — tool-entrypoints (工具入口不被旁挂)
+        run: bash plugins/scripts/check-tool-entrypoints.sh --strict
+      - name: Gate — trade-audit-wiring (贸易审计路由接线)
+        run: bash plugins/scripts/check-trade-audit-wiring.sh --strict
+      - name: Gate — hooks-consistency (hooks 事件表与触发点一致)
+        run: bash plugins/scripts/check-hooks-consistency.sh --strict
+      - name: Gate — trade-plugin-wiring (贸易域以插件形态在位)
+        run: bash plugins/scripts/check-trade-plugin-wiring.sh --strict
+      - name: Gate — capability-inventory (能力台账锚点/处置/证据)
+        run: python3 plugins/scripts/ops/capability_inventory_gate.py
       # `neobot-desktop`（Tauri 桌面）已随 d006aff7d（2026-10-10）退役，产品线切
       #   Go 版（仓库外 /Users/neo/neobot）。原「Desktop IPC + shell tests」步删除：
       #   包名全仓已无 manifest，`cargo test -p neobot-desktop` 必死于

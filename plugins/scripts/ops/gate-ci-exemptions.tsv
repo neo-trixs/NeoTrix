@@ -1,0 +1,55 @@
+# 门登记 与 CI 双向对账 —— 豁免表
+#
+# 谁消费本表：plugins/scripts/ops/nt_gate_ledger_gate.py（判红条件见该文件 docstring）
+#
+# 列（tab 分隔，四列，顺序固定）：
+#   1 gate     被豁免的门路径（相对仓库根；与门登记表 plugins/scripts/gate-registry.tsv 同口径）
+#   2 reason   豁免理由（非空必填；空理由判红）
+#   3 owner    登记人
+#   4 date     登记日期（YYYY-MM-DD）
+#
+# 语义：gate 出现在本表 ⇒ 该门「不接 CI 腿」是一个被登记过的决定，不是漏接线。
+#       门登记表里的每条门，要么在 CI 里被引用，要么在本表里有条目，两者都没有即缺口。
+#
+# 三条纪律：
+#   1. 理由必填：空理由行判红。本表不是「什么都往里塞」的桶，
+#      没有理由的豁免等于把门静默下线。
+#   2. 死豁免判红：某门既已登记在门登记表、又被 CI 引用时，这行豁免已无意义 ⇒ 请删行。
+#   3. 悬空豁免判红：gate 路径既不在门登记表、仓内也没有对应文件 ⇒ 请删行。
+#
+# 写入示例（tab 分隔，示范用，请勿照抄占位理由）：
+#   plugins/scripts/check-example.sh	工具型门，需传参才能跑，无参形态无法作为 CI 阻断项	某某	2026-10-22
+#
+# 当前状态（2026-10-22 首轮裁决完成）：
+#   · 登记门 63 条 ⇒ CI 直接跑 30 / 经 nt_arch_audit.py 传递跑 2 / 没人跑 31。
+#     其中 3 条已由 nt_gate_coverage.py 以**另一种宇宙**（task-index 的 kind=gate）豁免登记，
+#     余下 28 条是**登记表特有** ⇒ 本表是它们的裁决去处。
+#   · 28 条逐条裁决结果：10 条补了 CI 腿（零依赖且 --strict 实测 rc=0），
+#     余下 18 条写在本表（下方 21 行含另 3 条：check-disk 等在 31 条里的非登记表特有项）。
+#   · 每条豁免都注明**为什么不能接腿**，并写明「谁负责」；豁免只表示「不让 CI 常红」，
+#     **不等于已修** ⇒ 当前红的门已落台账 `gate-strict-red-set-2026-10-22`。
+#   · 剩余缺口：CI 在跑但未登记进门登记表的那批（反向缺口）⇒ 台账
+#     `gate-registry-reverse-backlog`（下一批补登记）。
+#
+# 注意：本表除以 # 开头的注释行与空行外，每一行都是一条豁免记录，四列齐全。
+plugins/scripts/check-skill-gate.sh	门当前红（2026-10-22 实测 --strict rc=1）⇒ 接腿会让 CI 常红；缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
+plugins/scripts/check-commit-deletions.sh	门当前红（实测 rc=1）⇒ 接腿会让 CI 常红；缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
+plugins/scripts/check-disk.sh	advisory 门（自身输出 DONE(advisory)、恒绿是其刻意设计）⇒ 不作 CI 阻断；磁盘用量由告警与 R-DISK 纪律承担	nt-main	2026-10-22
+plugins/scripts/check-license-js.sh	subject 随 Tauri 退役（apps/neobot-desktop/neobot-ui 不存在）⇒ 门自报不适用；CI 侧由 check-license.sh 覆盖 npm 侧	nt-main	2026-10-22
+plugins/scripts/check-dead-config-flag.sh	门当前红（实测 --strict rc=1：基线外新增探针文件）⇒ 接腿会让 CI 常红；缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
+plugins/scripts/check-fake-signal.sh	门当前红（实测 --strict rc=1）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-arch-rules.sh	门当前红（实测 --strict rc=1）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-plugin-manifest.sh	门当前红（实测 --strict rc=1：manifest 写 70、实测 73 ⇒ 快照漂移）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-crystal-plugins.sh	门当前红（实测 --strict rc=1：内核/插件边界 G1+G2+G3 未过）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-path-rewrite-safety.sh	门当前红（实测 --strict rc=1：四类路径改写违规未清）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-shfmt.sh	门当前红（实测 --strict rc=1：shfmt 格式棘轮有欠账）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-markdownlint.sh	需本地 markdownlint CLI（CI 侧由 lint.yml 的 markdownlint-cli2-action 覆盖同一口径）⇒ 不在 check job 重复接	nt-main	2026-10-22
+plugins/scripts/check-event-runtime.sh	cargo 类门（跑 nt_core_event_runtime 单测；本机实测 119s）⇒ CI 侧由 test 腿承担，不在 check job 重复跑编译	nt-main	2026-10-22
+plugins/scripts/check-cas-store.sh	cargo 类门（跑 nt_cas 单测）且无 --strict 档 ⇒ 由 CI 的 test 腿承担	nt-main	2026-10-22
+plugins/scripts/check-ontology.sh	cargo 类门（跑 nt_core_ontology 单测）且无 --strict 档 ⇒ 由 CI 的 test 腿承担	nt-main	2026-10-22
+plugins/scripts/check-goal.sh	cargo 类门（跑 nt_core_goal 单测）且无 --strict 档 ⇒ 由 CI 的 test 腿承担	nt-main	2026-10-22
+plugins/scripts/check-review-pipeline.sh	cargo 类门（跑 nt_core_review_pipeline 单测）且无 --strict 档 ⇒ 由 CI 的 test 腿承担	nt-main	2026-10-22
+plugins/scripts/check-merge-ready.sh	门当前红（实测 rc=1）且需 cargo ⇒ 缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
+plugins/scripts/check-clippy-baseline.sh	需 cargo clippy 实跑；CI 侧已有两条 clippy 腿（lint.yml / ci.yml）承担同一口径 ⇒ 本门作本机读数面	nt-main	2026-10-22
+plugins/scripts/check-commit-attribution.sh	工具型门（必须带 --commit/--declared 参数，仓纪律：注册表无声明输入时返 rc=2）⇒ 天然不能无参作 CI 阻断腿	nt-main	2026-10-22
+plugins/scripts/check-isolated-verify.sh	工具型门（需干净 worktree 与参数）⇒ 天然不能无参作 CI 阻断腿；由隔离验证器流程承担	nt-main	2026-10-22

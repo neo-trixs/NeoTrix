@@ -60,7 +60,7 @@ bash plugins/scripts/check-tool-entrypoints.sh           # rc=0
 |---|---|
 | 架构审计 12 道门 | PASS 10 / FAIL 2（装饰符号、CI 腿登记） |
 | 反射门 8 条机器判据 | PASS 5 / FAIL 3（R1 / R5 / R6） |
-| 门登记 ⇄ CI | 登记 63 / CI 引用 85 / 交集 30 / 登记不跑 33 / 跑未登记 55 / 无腿无豁免 196 |
+| 门登记 ⇄ CI | 登记 63 / CI 引用 84 / 直接跑 30 / 经 nt_arch_audit.py 传递跑 2 / **真没人跑 31** / 跑未登记 52 / 无腿无豁免 196 |
 | 零消费者 | dead 1286~1287、file_local 6313（台账：design-only 1052 / 待复核 232 / 接线候选 3） |
 | 统一清单 | 修后 rc=0（修前 rc=1，产物停在 2026-10-21 23:52） |
 | 拓扑产物指针 | 修后 0 死链（修前 1 处 ⇒ 重建即产出死链） |
@@ -85,7 +85,7 @@ bash plugins/scripts/check-tool-entrypoints.sh           # rc=0
 
 | id | 级别 | 主题 |
 |---|---|---|
-| `judge-registry-ci-two-way-ledger` | high | 门登记 ⇄ CI 双向对账（33/55/196 三个数字） |
+| `judge-registry-ci-two-way-ledger` | high | 门登记 ⇄ CI 双向对账（31 没人跑 / 52 跑未登记 / 196 无腿无豁免；**数字须分层**） |
 | `judge-exit-code-transparency` | high | 门/生成器退出码必须透传（仓级判据尚未写） |
 | `judge-generator-pointer-selfcheck` | medium | 生成器写出前自检指针存活（类未清，只清了拓扑一个实例） |
 | `judge-reflex-r1-r5-r6-close` | high | 反射门 R1/R5/R6 收口 ⇒ 才能去掉 CI 的 `continue-on-error` |
@@ -184,5 +184,8 @@ bash plugins/scripts/check-tool-entrypoints.sh           # rc=0
 
 - 本窗改动**未引入**编译/测试失败（本窗无 `.rs` 改动；Python 侧三处自证与两道 `--check` 全绿）。
 - 本窗**未触碰**他窗在途文件。
-- 观测到但**不代改**的 HEAD 既有项：反射门 R1/R5 的红点落在别窗文档上；装饰符号存量 123 文件；
-  CI 腿登记的 33/55/196 缺口 ⇒ 全部记入 §5 台账，不代改。
+- 观测到但**不代改**的 HEAD 既有项：反射门 R1 的红点落在别窗在途文档上；装饰符号存量；
+  CI 腿登记的 31/52/196 缺口 ⇒ 全部记入 §5 台账，不代改。
+- **数字勘误（2026-10-22 本窗自查）**：本件初版写的「登记但不跑 33 / 跑未登记 55」是**按全路径字面比对**的
+  结果，漏了「同名不同路径的别名」与「经 `nt_arch_audit.py` 的传递覆盖」⇒ 正确分层是
+  **直接跑 30 / 传递跑 2 / 真没人跑 31**，跑未登记 **52**。方案文档与台账已同步订正。

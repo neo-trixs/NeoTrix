@@ -3,36 +3,36 @@
 """
 元门：门必须「接了 CI」或「登记豁免且写明理由」。
 
-⭐⭐⭐ **立门理由（本仓复发型缺陷的第 N 次）**
-本轮实测：`kind=gate` 共 41 道，⭐⭐ **27 道从未在 CI 被引用**。
-其中 ⭐⭐⭐ `nt_api_contract.py` **一跑就抓到已发布的缺陷**
-（「已注册但契约表无条目」）⇒ ⭐⭐⭐ **门写了却没跑，缺陷就能长期存活**。
-⭐⭐ 同一病本轮已实证 **7 次**（孤儿刻度 / 规范化函数没人用 / pet.tsx 绕过
+**立门理由（本仓复发型缺陷的第 N 次）**
+本轮实测：`kind=gate` 共 41 道，**27 道从未在 CI 被引用**。
+其中 `nt_api_contract.py` **一跑就抓到已发布的缺陷**
+（「已注册但契约表无条目」）⇒ **门写了却没跑，缺陷就能长期存活**。
+同一病本轮已实证 **7 次**（孤儿刻度 / 规范化函数没人用 / pet.tsx 绕过
 统一出口 / `ring_*` 整棵没接进 mod.rs / 4b 只报告不阻断 /
-契约表落后于注册 / ⭐⭐ 本门）。
+契约表落后于注册 / 本门）。
 
-⭐⭐⭐ **为什么是「元门」而不是把 27 道全接进 CI**
-⭐⭐ 逐条实测后发现未接线者分三类，⭐⭐⭐ **只有一类该接**：
-① `advisory` 门（实测 9 道）⭐⭐ **就该是本地报告器** ⭐⭐ 接进 CI 只会
+**为什么是「元门」而不是把 27 道全接进 CI**
+逐条实测后发现未接线者分三类，**只有一类该接**：
+① `advisory` 门（实测 9 道）**就该是本地报告器** 接进 CI 只会
    让「恒红的门 = 没有门」（本仓门纪律）。
-② **需要参数**的门（`mutation-check` / `nt_absorb_denylist`）⭐⭐ 是**工具**，
-   ⭐⭐ 无法无参运行 ⇒ ⭐⭐ 天然不该进 CI 阻断。
-③ ⭐⭐ **隐式依赖未声明**：9 道 `neobot-check-*.mjs` `require('playwright')`，
-   ⭐⭐⭐ 而 `playwright` **未在 package.json 声明** ⇒ ⭐⭐⭐ 干净检出上跑不了
-   ⇒ ⭐⭐ 接进 CI 会**立刻红** ⇒ ⭐⭐⭐ 正是「恒红的门」。
+② **需要参数**的门（`mutation-check` / `nt_absorb_denylist`）是**工具**，
+   无法无参运行 ⇒ 天然不该进 CI 阻断。
+③ **隐式依赖未声明**：9 道 `neobot-check-*.mjs` `require('playwright')`，
+   而 `playwright` **未在 package.json 声明** ⇒ 干净检出上跑不了
+   ⇒ 接进 CI 会**立刻红** ⇒ 正是「恒红的门」。
 
-⇒ ⭐⭐⭐ 所以最优解不是「全接」，⭐⭐⭐ 而是 ⭐⭐ **让「接线状态」本身可判定**：
-每道门**必须**二选一，且豁免**必须写理由**，⭐⭐⭐ **死豁免判红**。
+⇒ 所以最优解不是「全接」，而是 **让「接线状态」本身可判定**：
+每道门**必须**二选一，且豁免**必须写理由**，**死豁免判红**。
 
-⭐⭐⭐ 五条判据（每条都能独立判红）：
-  P1 ⭐⭐ 覆盖率：每个 `kind=gate` 已接 CI **或** 已登记豁免
-  P2 ⭐⭐ 死豁免：登记了却已接 CI（或脚本已不存在）⇒ 请删除
-  P3 ⭐⭐ 索引漂移：豁免理由为「脚本不存在」时，⭐⭐ **脚本必须真的不存在**
-      （反向也成立：⭐⭐ 索引说有的，⭐⭐ 文件必须真的有）
-  P4 ⭐⭐⭐ **可运行性**：以「依赖未声明」豁免的门，⭐⭐ **该依赖必须真的未声明**
-      ⇒ ⭐⭐ 依赖一旦补上，⭐⭐ **豁免自动失效并判红**（⭐⭐ 逼人真去接）
-  P5 ⭐⭐ 防空转：⭐⭐ 索引解析失败 / 门数为 0 ⇒ 判红
-      （抄 better-sidebar：⭐⭐「a glob that silently matches nothing would
+五条判据（每条都能独立判红）：
+  P1 覆盖率：每个 `kind=gate` 已接 CI **或** 已登记豁免
+  P2 死豁免：登记了却已接 CI（或脚本已不存在）⇒ 请删除
+  P3 索引漂移：豁免理由为「脚本不存在」时，**脚本必须真的不存在**
+      （反向也成立：索引说有的，文件必须真的有）
+  P4 **可运行性**：以「依赖未声明」豁免的门，**该依赖必须真的未声明**
+      ⇒ 依赖一旦补上，**豁免自动失效并判红**（逼人真去接）
+  P5 防空转：索引解析失败 / 门数为 0 ⇒ 判红
+      （抄 better-sidebar：「a glob that silently matches nothing would
       make this contract vacuous」）
 """
 from __future__ import annotations
@@ -44,30 +44,29 @@ import sys
 
 # （深 2 层 → 深 3 层），而这行按旧深度写了 3 层 dirname ⇒ REPO 少剥一层落到
 # `plugins/`，于是 INDEX/WF 全指错 ⇒ 元门恒红（恒红的门 = 没有门）。
-# ⚠️ 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
+# 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 INDEX = os.path.join(REPO, '.neotrix/task-index.json')
 WF = os.path.join(REPO, '.github/workflows')
 UI = os.path.join(REPO, 'apps/neobot-desktop/neobot-ui')
 
-# ⭐⭐⭐ 豁免登记表：**每条必须写理由**。
-# ⭐⭐ ⛔ 裸字符串列表会让这道门退化成「什么都往里塞」——
-# ⭐⭐ 「有豁免」与「无约束」必须可区分（对标 better-sidebar：
-# ⭐⭐ 它的门只扫 `color:`，于是尺寸漂了它不会红）。
+# 豁免登记表：**每条必须写理由**。
+# 裸字符串列表会让这道门退化成「什么都往里塞」——
+# 「有豁免」与「无约束」必须可区分（对标 better-sidebar：
+# 它的门只扫 `color:`，于是尺寸漂了它不会红）。
 EXEMPT = {
     # ── ① advisory 门：实测自称 advisory，接进 CI 只会「恒红」──
     'check-naming': 'ratchet（2026-10-08 起）：基线 1612（scripts/naming-baseline.txt，干净检出实测）；新增违规 ⇒ 两个模式都判红，可接 CI；无回归 ⇒ exit 0 但输出明写 PASS≠合规（存量 1612 未清）',
     'check-skill-gate': 'advisory：门自身输出「advisory only (use --strict to enforce)」；⭐ --strict 形态是否阻断属另案',
     'check-doc-drift': 'advisory：只报 root-doc deadlinks 数量，不判失败',
     'check-supply-iocs': 'advisory-review：输出「packages above lack license metadata; check before…」',
-    'check-build-surface': 'advisory：门自身输出「DONE(advisory). Baseline: …」',
     'check-fuzz-ready': 'advisory：门自身输出「DONE(advisory).」',
     'check-api-surface': 'advisory：门自身输出「DONE(advisory). Baseline: …」',
     'check-disk': '本机门：按磁盘余量给「长期处方」，⭐⭐ 与仓库状态无关，接进 CI 无意义',
-    # ⭐ 2026-10-07：`check-layout` 的 advisory 豁免已**删除**（元门 P2 判为死豁免）。
+    # 2026-10-07：`check-layout` 的 advisory 豁免已**删除**（元门 P2 判为死豁免）。
     #   旧理由是「门自身输出 DONE(advisory)」—— 那说的是**无参默认模式**；
     #   而 CI 里接的是 `--strict` 形态，实测造违规时 rc=1 真会阻断 ⇒ 豁免无意义。
-    #   ⛔ 教训：豁免理由必须**指名它豁免的是哪个形态**（默认/advisory 还是 --strict），
+    #   教训：豁免理由必须**指名它豁免的是哪个形态**（默认/advisory 还是 --strict），
     #     否则「同一道门的两种退出码」会互相掩护 —— 与本仓「同名 ≠ 同一符号」同型。
     'nt-integration-evidence': 'report 类：产出证据文档，⭐⭐ 不判失败（⭐ 由人读）',
     'coverage-gaps': '⭐⭐ **report 器，非门**：门自身 docstring 写明「本工具是**筛选器**：能指出哪里可能有洞，⭐⭐ **不能证明哪里没问题**」⇒ 实测输出 24 项「调用了但没断言」，⭐⭐ 而**那是正常代码** ⇒ ⭐⭐ 接进 CI 必然恒红（本仓门纪律）',
@@ -78,15 +77,15 @@ EXEMPT = {
     'nt-absorb-denylist': '工具：命令形态是 `nt_absorb_denylist.py <清单文件|->`，⭐⭐ **需传清单** ⇒ 同上',
     'capability-gate': '工具（2026-10-15 登记）：`check-capability-scripts.sh` 无参 exit 2（"无待判文件"，须传文件或 --changed）⇒ 无法无参运行 ⇒ 与上两条同类。`--selftest` 自证有效（1 活过＋3 死红＋零残留）；`--changed` 在树脏时判他窗 WIP 红，故不接 CI（接了即把他人中间态变成全窗红）。改判条件：支持无参全量形态且树干净时 exit 0。',
 
-    # ── ③ ⭐⭐ 隐式依赖未声明 —— ⭐⭐ **已于 2026-10-04 清零** ──
-    # ⭐⭐⭐ 原来这里有 9 条 `UNDECLARED_DEP` 豁免（9 道 playwright UI 门）。
-    # ⭐⭐ 那 9 道门从 **vendored 冻结树** 解析 playwright，而 CI 只在
-    # ⭐⭐ `neobot-ui/` 跑 `pnpm install` ⇒ ⭐⭐ **CI 里必然加载失败**
-    # ⭐⭐ ⇒ ⭐⭐⭐ 它们在 CI 上等于不存在。
-    # ✅ 处置：playwright 已归位到 `neobot-ui/devDependencies`，
-    #    9 道门的 `createRequire` 锚点已改到交付树，⭐⭐ **全部已接进 CI**。
-    # ⭐⭐ P4 现在**故意不豁免任何门** ⇒ ⭐⭐ 一旦再出现「依赖未声明」的
-    # ⭐⭐ UI 门，它会**当场判红**（⭐⭐ 这道判据的价值就是「逼人真去接」）。
+    # ── ③ 隐式依赖未声明 —— **已于 2026-10-04 清零** ──
+    # 原来这里有 9 条 `UNDECLARED_DEP` 豁免（9 道 playwright UI 门）。
+    # 那 9 道门从 **vendored 冻结树** 解析 playwright，而 CI 只在
+    # `neobot-ui/` 跑 `pnpm install` ⇒ **CI 里必然加载失败**
+    # ⇒ 它们在 CI 上等于不存在。
+    # 处置：playwright 已归位到 `neobot-ui/devDependencies`，
+    #    9 道门的 `createRequire` 锚点已改到交付树，**全部已接进 CI**。
+    # P4 现在**故意不豁免任何门** ⇒ 一旦再出现「依赖未声明」的
+    # UI 门，它会**当场判红**（这道判据的价值就是「逼人真去接」）。
     # ── ④ 2026-10-15：前端退役 —— 校验 subject 已不存在，不是 advisory ──
     # d006aff7d「退役 Tauri 旧码，产品线切 Go 版」删掉了整个 apps/。
     # 以下 15 道门全部以已删的前端为 subject：
@@ -95,7 +94,7 @@ EXEMPT = {
     #   - nt-api-contract / nt-feature-viability：实测 exit=1
     #     「找不到契约表 apps/neobot-desktop/src/api.rs」
     #   - nt_token_themes：同批 UI 主题门，subject 同源
-    # ⛔ 它们**不能**接进 CI（跑起来就是红：ipc-keys 实测 exit=2「拒绝空过」）。
+    # 它们**不能**接进 CI（跑起来就是红：ipc-keys 实测 exit=2「拒绝空过」）。
     # 豁免 ≠ 放弃：复活条件写死 —— 新仓前端迁回本仓时删掉本节。
     'neobot-check-contrast': 'retired(d006aff7d)：subject apps/neobot-desktop/neobot-ui 已删，产品线切 Go 版；复活条件：前端迁回本仓',
     'neobot-check-convo-groups': 'retired(d006aff7d)：同上',
@@ -112,10 +111,14 @@ EXEMPT = {
     'nt-api-contract': 'retired(d006aff7d)：实测 exit=1「找不到契约表 apps/neobot-desktop/src/api.rs」；复活条件同上',
     'nt-feature-viability': 'retired(d006aff7d)：实测 exit=1，同上',
     'nt_token_themes': 'retired(d006aff7d)：同批 UI 主题门，subject 同源；复活条件同上',
+    # ── 2026-10-22（本窗）：3 个 P1 缺口的逐条裁决 ──────────────────────
+    # 裁决前状态：本元门 rc=1（P1 未接 CI 且未登记豁免 3 道）⇒ CI 在当时是**红的**。
+    'harness-scan': '2026-10-22 实测 rc=1（always-on 内容 15271 字符 > 帽 14000）⇒ 当前**红**，接进 CI 必常红 ⇒ 登记豁免并把缺口落台账（`harness-always-on-cap-exceeded`）；复活条件：always-on 收到帽内（收窄或提帽，需裁决）',
+    'nightly-status-gate': '2026-10-22 实测：无状态目录时 rc=2「没有状态文件（没跑过，不是「过」）」⇒ CI 上永远无 subject（夜间跑法在本机）⇒ 登记豁免；本门只作**本机**读数面，CI 侧由 nightly workflow 自身的失败出口负责',
 }
 
-# ⭐⭐ 纯本地、**零浏览器/网络/编译依赖** ⇒ 应该接 CI 的门。
-# ⭐⭐ 本轮实测它们的 rc=0，⭐⭐ ⛔ 但凡有一道不可无参运行，本元门就判红。
+# 纯本地、**零浏览器/网络/编译依赖** ⇒ 应该接 CI 的门。
+# 本轮实测它们的 rc=0，但凡有一道不可无参运行，本元门就判红。
 # 2026-10-15 修：删掉 4 个已退役 subject（d006aff7d 删 apps/）——
 #   nt-neobot-ui-wiring（实测 exit=1）/ neobot-check-selfcontained /
 #   neobot-check-ipc-keys（实测 exit=2「拒绝空过」）/ nt-feature-viability
@@ -197,10 +200,10 @@ def main() -> int:
         print(f'✅ P1 覆盖率：{len(gates)} 道门全部「已接 CI」或「已登记豁免」'
               f'（接 {len(wired)} / 豁免 {len(exempt_ok)}）')
 
-    # ── P2 死豁免（三种形态，⭐⭐ 变异测试只抓到第一种，⭐⭐ 靠补测才找全）──
+    # ── P2 死豁免（三种形态，变异测试只抓到第一种，靠补测才找全）──
     in_index = {t.get('id') for t in gates}
     gone = {gid for gid, _ in missing}
-    # ① 脚本已不存在  ② 已不在索引  ③ ⭐⭐**已接 CI**（豁免已无意义，最该删）
+    # ① 脚本已不存在  ② 已不在索引  ③**已接 CI**（豁免已无意义，最该删）
     dead = sorted((exempt_ok & gone) | (exempt_ok - in_index) | (exempt_ok & wired))
     if dead:
         why = []
@@ -227,10 +230,10 @@ def main() -> int:
     else:
         print('✅ P3 索引指向的脚本均存在')
 
-    # ── P4 ⭐⭐ 可运行性：以「依赖未声明」豁免的，依赖必须真的未声明 ──
+    # ── P4 可运行性：以「依赖未声明」豁免的，依赖必须真的未声明 ──
     # 2026-10-15 修：UI 已随 d006aff7d 迁出本仓（apps/ 不存在），P4 的读数
     # subject（apps/neobot-desktop/neobot-ui/package.json）已无。
-    # ⛔ 不造假读数：目录不存在 ⇒ 本判据**跳过并明说**，而不是判红
+    # 不造假读数：目录不存在 ⇒ 本判据**跳过并明说**，而不是判红
     # （判红会逼人给已退役的前端「补 package.json」，那是造假）。
     # 复活条件：前端迁回本仓时删掉本 guard。
     ui_exists = os.path.isdir(UI)
@@ -251,7 +254,7 @@ def main() -> int:
                    if 'UNDECLARED_DEP' in why
                    and 'playwright' not in declared
                    and g in {t.get('id') for t in gates})
-    # ⭐⭐ 反向：依赖已声明 ⇒ 豁免**必须**失效并判红（逼人真去接 CI）
+    # 反向：依赖已声明 ⇒ 豁免**必须**失效并判红（逼人真去接 CI）
     now_stale = sorted(g for g, why in EXEMPT.items()
                        if 'UNDECLARED_DEP' in why and 'playwright' in declared)
     if now_stale:
@@ -260,7 +263,7 @@ def main() -> int:
             f'{", ".join(now_stale)}')
         print(f'ℹ️  P4 playwright 已声明 ⇒ {len(now_stale)} 条 UNDECLARED_DEP 豁免已判红')
     elif not ui_exists:
-        pass  # 跳过态已在上文明说，不再补一句 ✅（说了跳过又说通过 = 自相矛盾）
+        pass  # 跳过态已在上文明说，不再补一句（说了跳过又说通过 = 自相矛盾）
     else:
         pw_count = sum(1 for g, why in EXEMPT.items() if 'UNDECLARED_DEP' in why)
         print(f'✅ P4 可运行性：{pw_count} 条「依赖未声明」豁免**仍然成立**'

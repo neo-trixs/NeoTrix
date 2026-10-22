@@ -17,7 +17,7 @@
 | 工作流 | 范围 | 结果 |
 |---|---|---|
 | **W1** | `nt_shield/**` 零消费者处置 | ⏳ 未交付（子代理仍在跑，未回报） |
-| **W2** | `nt_memory/**` 零消费者处置 | ✅ **已交付并提交**：145 条，**0 删除**（判据不可满足），144 条标注落 59 文件 |
+| **W2** | `nt_memory/**` 零消费者处置 | ✅ **已交付并提交**：145 条，**0 删除**（判据不可满足），144 条标注落 59 文件（该次清点跑的树未记录 ⇒ 出处未核，待原窗补注） |
 | **W3** | `multi_agent/**` + `crystal_core/plugins/**` | ❌ **被限流打掉**（rate limit）⇒ 未做，留在 TODO |
 | **W4** | 阶段模板接进 `react_loop` | ✅ **已交付并提交**（见 §2） |
 | **W5** | 9 个已深吸收仓的映射复核 | ❌ 被限流打掉 ⇒ 未做 |
@@ -40,6 +40,7 @@ W6 ⇒ `nt-locate-ast-scope-walk-segfault`。
   （宁可大声失败，也不要「以为有闸、其实没有」的假闸门）。
 - 测试 9 条（W4 写）+ 变异探针 7 个全部见红；其中「任一动作即推进」的探针**最初是绿的**
   ⇒ 暴露真实覆盖缺口（`requires` 依赖把提前推进挡住了）⇒ 已补无依赖模板用例。
+  （出处未核：这两组数字跑的树本窗未记录 ⇒ 待原窗补注，只当参考。）
 
 ## 3. 顺带修掉的**既存真缺陷**（对话主路径）
 
@@ -66,15 +67,17 @@ W6 ⇒ `nt-locate-ast-scope-walk-segfault`。
 
 ## 5. 实测证据
 
+**数字出处口径（2026-10-22 补注）**：本节与 §4.1 的数字分两类。① `cargo test -p neotrix --lib` 的通过数：带「隔离 worktree」标注的行是在 `worktree add` 出来的**干净检出**里跑的，基线 = HEAD + 本窗自己的未提交文件 ⇒ **不含他窗未提交的 WIP**（共享工作树当时正被另一窗口的 sequencer 反复 reset，故刻意隔离），取数时点 2026-10-21；未标树的行（`nt_cas`、`build_capped`、`nt_world`、`traits`）**出处未核，待原窗补注**。② `nt_zero_consumer_audit.py` / `nt_skill_tests_check.py` / `nt_molt.py` 等脚本输出：跑的树未记录 ⇒ **出处未核，待原窗补注**。所有数字都只当**参考**，不是「全量绿」的结论（§4.1 已记全量复跑未取得结果）。
+
 | 检查 | 结果 |
 |---|---|
-| `cargo test -p neotrix --lib phase_template`（隔离 worktree） | **19 passed / 0 failed**，rc=0 |
-| `cargo test -p neotrix --lib code_context`（同上） | **4 passed / 0 failed**，rc=0 |
-| `cargo test -p neotrix --lib nt_cas` | **7 passed / 0 failed**，rc=0 |
-| `cargo test -p neotrix --lib build_capped` | **1 passed / 0 failed**，rc=0 |
-| `cargo test -p neotrix --lib nt_world`（零消费者首批 12 删后） | **1296 passed / 0 failed**，rc=0 |
-| `cargo test -p neotrix --lib traits` | **26 passed / 0 failed**，rc=0 |
-| `cargo test -p neotrix --lib`（全量，隔离 worktree，修复前） | **14728 passed / 1 failed / 42 ignored**（失败项 = 过期期望清单，已修） |
+| `cargo test -p neotrix --lib phase_template`（隔离 worktree） | **19 passed / 0 failed**，rc=0（出处：隔离 worktree 的干净检出，2026-10-21 取，不含他窗 WIP） |
+| `cargo test -p neotrix --lib code_context`（同上） | **4 passed / 0 failed**，rc=0（出处：同上，隔离 worktree 的干净检出） |
+| `cargo test -p neotrix --lib nt_cas` | **7 passed / 0 failed**，rc=0（出处未核，待原窗补注） |
+| `cargo test -p neotrix --lib build_capped` | **1 passed / 0 failed**，rc=0（出处未核，待原窗补注） |
+| `cargo test -p neotrix --lib nt_world`（零消费者首批 12 删后） | **1296 passed / 0 failed**，rc=0（出处未核，待原窗补注 ⇒ 只当参考） |
+| `cargo test -p neotrix --lib traits` | **26 passed / 0 failed**，rc=0（出处未核，待原窗补注） |
+| `cargo test -p neotrix --lib`（全量，隔离 worktree，修复前） | **14728 passed / 1 failed / 42 ignored**（失败项 = 过期期望清单，已修）（出处：隔离 worktree 的干净检出，基线 = HEAD + 本窗文件，2026-10-21 取，不含他窗 WIP；该数含 1 failed ⇒ 不能当全量绿） |
 | `cargo test -p neotrix --lib`（全量，修复后重跑） | ❌ **未取得结果**：链接期被 **SIGKILL** 杀掉（内存压力，非代码错）⇒ 见 §4.1 |
 | `cargo test -p neotrix --lib 缺省权限下工具表不变` | 已按实际工具表订正期望（补 `code_context`），定向 `phase_template` 19/19 已证同文件可过 |
 | `nt_skill_contract_audit.py` | **0 违规**（66 条欠债清零、基线清空） |
@@ -89,6 +92,8 @@ W6 ⇒ `nt-locate-ast-scope-walk-segfault`。
 **结论：没有拿到「修复后全量绿」的证据，不得写成通过。** 事实链：
 
 1. 第一次全量（隔离 worktree，HEAD + 本窗文件）：`14728 passed / 1 failed / 42 ignored`，rc=101。
+   **出处（2026-10-22 补注）**：`worktree add` 出来的隔离 worktree **干净检出**，基线 = HEAD + 本窗自己的
+   未提交文件 ⇒ 不含他窗未提交的 WIP；取数时点 2026-10-21；该数只当**参考**（含 1 failed，不是全量绿）。
    唯一失败 = `shell_switch_tests::缺省权限下工具表不变` —— 期望清单是 `code_context`
    加入（2026-10-20）**之前**写的 ⇒ 断言与工具表漂移，**不是**本窗接线引入。
 2. 订正期望清单后重跑：编译通过（13 条 warning），**链接阶段进程被 `SIGKILL`（signal 9）杀掉**

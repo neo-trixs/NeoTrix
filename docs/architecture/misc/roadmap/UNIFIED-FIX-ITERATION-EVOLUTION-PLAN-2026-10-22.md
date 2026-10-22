@@ -36,11 +36,21 @@
 | 读数 | 数量 | 含义 |
 |---|---:|---|
 | 门登记条目 | 63 | `plugins/scripts/gate-registry.tsv`（48 injectable / 15 opaque） |
-| CI 实际引用的脚本 | 85 | `.github/workflows/*.yml` |
-| 登记 ∩ CI | 30 | 真正「登记了且 CI 跑」 |
-| **登记但 CI 不跑** | **33** | 登记了却没人跑 ⇒ 门的存在感是假的 |
-| **CI 跑但未登记** | **55** | 跑了却没进登记制 ⇒ 缺审（按仓内纪律「未登记 = 缺审」） |
+| CI 实际引用的脚本 | 84 | `.github/workflows/*.yml`（存在者；同名不同路径的别名 1 处，见下注） |
+| 登记门：CI **直接**跑 | 30 | 真正「登记了且 CI 直接跑」 |
+| 登记门：经聚合器**传递**跑 | 2 | `check-naming.sh`、`check-doc-drift.sh` —— 由 CI 里的 `nt_arch_audit.py` 跑（该聚合器本身另覆盖 12 道门） |
+| 登记门：**真没人跑**（裁决前） | 31 | 登记了却没有任何路径跑它 ⇒ 门的存在感是假的 |
+| ↳ **本窗裁决后** | **0** | 28 条登记表特有的门逐条裁决：10 条补 CI 腿 ＋ 18 条写豁免表（另 3 条已由 `nt_gate_coverage.py` 以 task-index 宇宙豁免） |
+| **CI 跑但未登记** | 52（确凿 30 ＋ 存疑 21） | 跑了却没进登记制 ⇒ 缺审（反向缺口，本窗未清，落 `gate-registry-reverse-backlog`） |
 | 无 CI 腿、也未登记豁免的脚本 | 196 | `plugins/scripts/ops/nt_ci_wiring.py` 报告项（advisory，不判红） |
+| `nt_gate_coverage.py`（另一张门清单的对账门） | 裁决前 **rc=1**（CI 当时是红的）⇒ 本窗 **rc=0** | P1 的 3 道缺口逐条裁决：genui-routing-check 接腿；harness-scan 当前红⇒豁免并落台账；nightly-status-gate 在 CI 上无 subject⇒豁免 |
+
+> **2026-10-22 勘误（本窗自查发现）**：本表初版写「登记但 CI 不跑 33 / CI 跑但未登记 55」。
+> 那是**按全路径字面比对**的结果，漏了两件事：
+> ① **同名不同路径的别名**：`check-agent-config.sh`（登记）vs `plugins/scripts/probes/check-agent-config.sh`（CI 跑）
+> —— 同一门两个路径，按全路径比会算成「没跑」；
+> ② **传递覆盖**：`nt_arch_audit.py` 本身在 CI 里跑，它又跑 12 道门 ⇒ 那 12 道门**间接在 CI 里**。
+> ⇒ 数字按三层分列（上表），**不相加**。这正是仓内「同名 ≠ 同一符号」的同款陷阱在**接线面**的重演。
 
 ### 1.3 死面与配置面
 
@@ -113,7 +123,7 @@
 
 形态：门只看某个子集 ⇒ 覆盖外的问题永远绿。
 
-- D1 CI 腿覆盖：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免。
+- D1 CI 腿覆盖：31 条登记门**真没人跑**、52 个 CI 脚本未登记、196 个脚本既无腿也无豁免。数字必须**分层**（直接跑 30 / 经 `nt_arch_audit.py` 传递跑 2 / 没人跑 31）——按全路径字面比对会把聚合器的传递覆盖算成缺口。
 - D2 文档指针门只扫正典文档集（仓级指针存量约 2037）。
 - D3 反射门 R5 只判 19 份交接件。
 - **判红口径**：覆盖面要么有腿，要么有**显式豁免登记**，二者皆无即红。
@@ -154,7 +164,7 @@
 | 动作 | 出口判据 |
 |---|---|
 | 反射门 8/8 全绿 ⇒ 去掉 CI 的 `continue-on-error` | 反射门 rc=0 且 `plugins/scripts/ops/nt_ci_wiring.py` 的 (U) 判据转绿 |
-| 门登记 ⇄ CI 双向对账 | 「登记但 CI 不跑」与「CI 跑但未登记」归零，或逐条写豁免 |
+| 门登记 ⇄ CI 双向对账 | 「真没人跑的 31 条」与「CI 跑但未登记的 52 个」归零，或逐条写豁免 |
 | 新门/新脚本一律：退出码透传 + `--selftest` 死活两态 + 变异探针 | 逐条自证记录在交接件 |
 | 生成器产物指针自检（fail-closed） | 每个生成器在写出前自检指针存活 |
 
@@ -234,19 +244,33 @@ TODO.yml（唯一真源）
 | 4 | `plugins/scripts/ops/nt_domain_readout.py`（新） | 一条命令复跑全域读数；**不自立判据**，只汇总既有工具；`--selftest` 证明「有红 ⇒ 整体红 / 全绿 ⇒ 整体绿」 | 见 §1 读数表 |
 | 5 | 本窗交接件 | 被 `plugins/scripts/ops/nt_reflex_gate.py` R5 判红（数字无出处）⇒ 自查补标「主工作树参考数字」⇒ 复跑该门不再点本件 | R5 红点由 3 降到 2（余下为别窗交接件） |
 
+**第二轮（并行执行，2026-10-22 09:0x–10:0x）**：把 §3 阶段 1 的四条并行铺开，文件线互不重叠、全部不提交、由主代理复核后统一提交。
+
+| # | 落点 | 做了什么 | 证据 |
+|---|---|---|---|
+| 6 | `plugins/scripts/ops/nt_gate_ledger_gate.py` + `plugins/scripts/ops/gate-ci-exemptions.tsv` | 门登记 ⇄ CI **双向对账门**（正向：登记门须有腿或豁免；反向：CI 跑的像门脚本须已登记；豁免理由必填；死豁免/悬空豁免/防空转各自判红） | `--selftest` 17 态全绿；`--mutation-check` 三条判据摘掉即由红转绿；实仓读数：正向 33 → **0**（本窗补 10 条 CI 腿 ＋ 18 条豁免），反向 30（转分诊工具） |
+| 7 | `plugins/scripts/ops/nt_exit_code_gate.py` | **退出码透传门**（AST 级：入口裸调用丢弃非零返回 ⇒ 判红；丢弃 `return 0` 只进 advisory） | `--selftest` 21 夹具（8 死态 ＋ 8 活态 ＋ 3 advisory ＋ 空目录 rc=2）；真仓阳性对照（把真 `nt_topology.py` 的入口改回裸调用 ⇒ 判红点名）；实仓 rc=0（tracked .py 229 个零遗漏） |
+| 8 | `nt_arch_audit.py` / `nt_reuse_report.py` / `nt_unified_tasks.py` / `nt_domain_readout.py` | 生成器**写出前指针自检**推广：死链 ⇒ 拒绝落盘 ＋ 退出码非 0（fail-closed） | 四个 `--selftest` 各带死/活两态；变异（摘掉自检 ⇒ 产物被写坏）＋ CLI 级 fail-closed 复核（四个 main() 退出码均 1 ＋ 产物不存在）；还原后逐字节一致 |
+| 9 | `.github/workflows/ci.yml` | 接线：genui-routing ＋ exit-code transparency ＋ **10 道零依赖门**（capability-manifests / build-surface / privilege / fanout / state-hygiene / tool-entrypoints / trade-audit-wiring / hooks-consistency / trade-plugin-wiring / capability_inventory） | 逐条 `--strict` 实测 rc=0 才接；接完 `nt_gate_coverage.py` 由 rc=1 变 **rc=0**（CI 的红点已修） |
+| 10 | 34 + 6 个文件（装饰符号） | 注释里的装饰符号清理（R-DECOR-1）＋ 基线收缩到 0 | 逐文件证明「与工具清理后的 HEAD 逐字节一致」⇒ 只动注释；干净检出的带符号文件数 **123 → 91**（余下 91 个里绝大多数是他窗已清未提交，3 个是他窗在途文件） |
+| 11 | 反射门 R1/R5 | R5 **转 PASS**（两份交接件补出处标注，数字一个没改）；R1 红点 **2 → 1**（余下那条属他窗在途文件） | `nt_reflex_gate.py` 复跑：PASS 5/FAIL 3 → **PASS 6/FAIL 2** |
+
 ---
 
 ## 7. 落账（新增台账条目）
 
 | id | 级别 | 主题 |
 |---|---|---|
-| `judge-registry-ci-two-way-ledger` | high | 门登记 ⇄ CI 双向对账（33 登记不跑 / 55 跑未登记 / 196 无腿无豁免） |
-| `judge-exit-code-transparency` | high | 门/生成器脚本的退出码必须透传（自造实例：拓扑生成器报 FAIL 而 rc=0） |
+| `judge-registry-ci-two-way-ledger` | high | 门登记 ⇄ CI 双向对账（**正向已清零**；反向 30 条 ⇒ `gate-registry-reverse-backlog`；数字须分层） |
+| ~~`judge-exit-code-transparency`~~ | high | **已退场**（2026-10-22）：门建成（`nt_exit_code_gate.py`）＋ 自证 ＋ 变异 ＋ 接 CI 腿 ⇒ 完成定义全达成 |
 | `judge-generator-pointer-selfcheck` | medium | 生成器写出前自检指针存活，fail-closed（自造实例：拓扑生成器写死旧目录层级 ⇒ 重建即死链） |
 | `judge-reflex-r1-r5-r6-close` | high | 反射门 R1/R5/R6 收口 ⇒ 才能去掉 CI 的 continue-on-error（已有 `reflex-gate-full-green-then-block` 记总案，本条记**本窗新证据**） |
 | `unified-tasks-triage-backlog` | medium | 统一清单分诊队列 1084 条的主题化裁决（原 `unified-task-registry` 的未完成项①） |
 | `zero-consumer-pending-review-232` | medium | 零消费台账 232 条待复核 + 3 条接线候选的逐条处置（原 `zero-consumer-backlog-1348` 的续案） |
 | `domain-readout-single-command` | low | 全域读数一条命令（已落地，登记为机制条目以便后续演进） |
+| `gate-strict-red-set-2026-10-22` | high | 10 道登记门在 `--strict` 下是红的（接 CI 会常红 ⇒ 写豁免，缺口另落台账） |
+| `gate-registry-reverse-backlog` | medium | 反向缺口 30 条：CI 在跑但未登记的门脚本（两张门清单不对账的根因） |
+| `harness-always-on-cap-exceeded` | medium | harness 的 always-on 内容 15271 字符 > 帽 14000（门当前红，已豁免但缺口在） |
 
 > 台账只登**未完成**项；已落地的不进台账（证据在本方案 §6 与提交 `67b207c9d`、本窗后续提交）。
 

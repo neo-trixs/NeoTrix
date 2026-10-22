@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -43,9 +44,113 @@ ARCH_AUDIT = "plugins/scripts/ops/nt_arch_audit.py"
 ARCH_JSON = "docs/sessions/2026-10/arch-audit.json"
 OUT_JSON = "docs/sessions/2026-10/domain-readout.json"
 
+# ── 写出前指针自检（fail-closed）──────────────────────────────────────────────
+# 判据与仓内既有文档指针门（plugins/scripts/ops/nt_doc_pointer_gate.py）同口径：
+# 只认「仓内已知顶层目录前缀 + 相对路径 + 文档类扩展名」形态的指针。
+# 为什么要有这道自检：本仓已出现过「生成器写死了已搬走的目录层级 ⇒ 每次重建都把
+# 死链写进产物，而文档指针门只扫正典文档集 ⇒ 没人发现」（见 nt_topology.py）。
+# ⇒ 产物落盘前自己点名，死链就不落盘（宁可停在旧版，也不写进一份带死链的读数）。
+PTR_PREFIXES = (
+    "docs/",
+    "plugins/",
+    "neotrix-core/",
+    "crates/",
+    "scripts/",
+    "config/",
+    ".neotrix/",
+    ".github/",
+    "deploy/",
+)
+PTR_EXTS = (".md", ".yml", ".yaml", ".json")
+BACKTICK_SPAN_RX = re.compile(r"`([^`\n]+)`")
+YAML_KEY_RX = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*:")
+
+
+def _is_repo_pointer(token: str) -> bool:
+    """token 是否形如「仓内相对路径指针」。
+
+    判据：含 `/`、以文档类扩展名结尾、以仓内已知顶层目录开头、无空格/通配/锚点。
+    ⇒ 散文里的目录名（`docs`）、通配（`docs/*.md`）、外部 URL、历史旧路径
+      （`notes/...`）都不算指针，不误判。
+    """
+    if not token or "/" not in token:
+        return False
+    if not token.endswith(PTR_EXTS):
+        return False
+    if not token.startswith(PTR_PREFIXES):
+        return False
+    if any(ch in token for ch in (" ", "\t", "*", "?", "#", '"', "'", "`", ":", "\\")):
+        return False
+    if token.startswith("/") or ".." in token.split("/"):
+        return False
+    return True
+
+
+def _looks_structured(text: str) -> bool:
+    """产物是否是机读产物（JSON 或 YAML）；散文（Markdown）不做结构化解析。"""
+    for line in text.splitlines()[:20]:
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        return s.startswith(("{", "[")) or bool(YAML_KEY_RX.match(s))
+    return False
+
+
+def _iter_string_values(text: str) -> list:
+    """把产物文本当机读产物解析（JSON 优先，其次 YAML），取出全部字符串值。
+
+    机读产物里的路径指针住在字符串值里（例：`"source": "docs/.../x.md"`）⇒ 必须一并判。
+    """
+    data = None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        if not _looks_structured(text):
+            return []
+        try:
+            import yaml
+
+            data = yaml.safe_load(text)
+        except Exception:
+            return []
+    if not isinstance(data, (dict, list)):
+        return []
+    out, stack = [], [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, str):
+            out.append(node)
+    return out
+
+
+def dead_doc_pointers(text: str, root) -> list:
+    """产物文本里**不存在的**仓内相对路径指针（写出前自检用）。
+
+    只认两种形态：
+      ① 反引号包住、独占一整段的相对路径（Markdown 产物的主形态）；
+      ② 机读产物（JSON/YAML）里独占一个字符串值的相对路径。
+    返回死链列表（按出现顺序去重）。
+    """
+    cands = []
+    for m in BACKTICK_SPAN_RX.finditer(text):
+        t = m.group(1).strip()
+        if _is_repo_pointer(t) and t not in cands:
+            cands.append(t)
+    for v in _iter_string_values(text):
+        t = v.strip()
+        if _is_repo_pointer(t) and t not in cands:
+            cands.append(t)
+    return [p for p in cands if not os.path.exists(os.path.join(root, p))]
+
 # 额外读数（只调用仓内既有工具，不新增判据）。
 # each: (名称, 命令, 解析模式)
 EXTRA = (
+    ("门登记⇄CI 对账", ["python3", "plugins/scripts/ops/nt_gate_ledger_gate.py"], "rc"),
+    ("退出码透传", ["python3", "plugins/scripts/ops/nt_exit_code_gate.py"], "rc"),
     ("统一清单新鲜度", ["python3", "plugins/scripts/ops/nt_unified_tasks.py", "--check"], "rc"),
     ("锁审计", ["python3", "plugins/scripts/ops/nt_lock_audit.py"], "rc"),
     ("文档指针", ["python3", "plugins/scripts/ops/nt_doc_pointer_gate.py", "--strict"], "rc"),
@@ -153,6 +258,24 @@ def collect(run_arch_audit: bool = True) -> dict:
     }
 
 
+def write_outputs(root, model: dict) -> tuple:
+    """写出机读产物，返回 (已写路径, 死链清单)。
+
+    写出前先做指针自检：产物含死链 ⇒ **不落盘**（fail-closed）⇒ 死链清单非空。
+    """
+    text = json.dumps(model, ensure_ascii=False, indent=2)
+    bad = dead_doc_pointers(text, root)
+    if bad:
+        print("[domain-readout] FAIL —— 产物含死链，已拒绝落盘：")
+        for p in bad:
+            print("  x %s" % p)
+        return "", bad
+    out = root / OUT_JSON
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    return OUT_JSON, []
+
+
 def selftest() -> int:
     """自证：合成夹具证明「有红 ⇒ 整体判红」，且「全绿 ⇒ 整体判绿」。"""
     failures = []
@@ -182,10 +305,35 @@ def selftest() -> int:
         allgreen = {"gates": [{"gate": "g", "verdict": "PASS", "rc": 0}]}
         red2 = [g for g in allgreen["gates"] if str(g.get("verdict", "")).upper() != "PASS"]
         check("全绿 ⇒ 整体 PASS", ("FAIL" if red2 else "PASS") == "PASS")
+
+    # 夹具 2：写出前指针自检（死链必须被抓住；活链与散文不得误判）
+    with tempfile_dir() as tmp:
+        root = Path(tmp)
+        (root / "docs").mkdir()
+        (root / "docs" / "live.md").write_text("x\n", encoding="utf-8")
+        live = "docs/live.md"
+        dead = "docs/gone.md"
+        check("活链不判死", dead_doc_pointers(f"见 `{live}`。", root) == [])
+        check("死链被判出", dead_doc_pointers(f"见 `{dead}`。", root) == [dead])
+        check("散文里的目录名不误判", dead_doc_pointers("见 `docs` 与 `README.md`。", root) == [])
+        check("通配不算指针", dead_doc_pointers("扫 `docs/*.md`。", root) == [])
+        check("机读产物里的死链被判出", dead_doc_pointers(json.dumps({"source": dead}), root) == [dead])
+        check("机读产物里的活链不误判", dead_doc_pointers(json.dumps({"source": live}), root) == [])
+        # 端到端：产物含死链 ⇒ write_outputs 拒绝落盘
+        bad_model = {
+            "meta": {"tree": "clean", "note": "x", "generator": dead},
+            "gates": [],
+            "extras": [],
+            "summary": {},
+            "verdict": "PASS",
+        }
+        w, b = write_outputs(root, bad_model)
+        check("含死链 ⇒ 拒绝落盘", w == "" and len(b) == 1, f"written={w} bad={b}")
+        check("含死链 ⇒ 产物文件不存在", not (root / OUT_JSON).exists())
     if failures:
         print(f"selftest FAIL —— {len(failures)} 条判据不成立")
         return 1
-    print("selftest ok: 有红判红 / 全绿判绿（各 1 态）")
+    print("selftest ok: 有红判红 / 全绿判绿（各 1 态）+ 指针自检 8 条")
     return 0
 
 
@@ -238,11 +386,14 @@ def main(argv: list) -> int:
         print("裁决：%s（门 %d 红 / 读数 %d 红）" % (
             model["verdict"], s["gates_red"], s["extras_red"]))
     try:
-        out = ROOT / OUT_JSON
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(model, ensure_ascii=False, indent=2), encoding="utf-8")
-    except OSError:
-        pass
+        written, bad = write_outputs(ROOT, model)
+    except OSError as exc:
+        sys.stderr.write("FAIL —— 产物写盘失败：%s\n" % exc)
+        return 2
+    if bad:
+        sys.stderr.write("FAIL —— 产物含死链，已拒绝落盘（见上；退出码非 0）\n")
+        return 1
+    print("已写：%s" % written)
     return 0 if model["verdict"] == "PASS" else 1
 
 
