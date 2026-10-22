@@ -237,7 +237,7 @@
 
 ## 5. 未入账分诊队列（交接件与路线/审计文档散落的候选）
 
-待办类小节共抽出 1348 条候选（交接件 1269 条 ＋ 路线/审计文档 79 条）：已指到台账 id 23 条、与在账条目同题（机器判）146 条、**未入账 1102 条**（其中路线/审计文档来源 60 条）；另有 54 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
+待办类小节共抽出 1357 条候选（交接件 1278 条 ＋ 路线/审计文档 79 条）：已指到台账 id 26 条、与在账条目同题（机器判）146 条、**未入账 1106 条**（其中路线/审计文档来源 60 条）；另有 55 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
 
 按出处月份分布：
 
@@ -245,13 +245,17 @@
 |---|---:|
 | 2025-09 | 6 |
 | 2026-09 | 151 |
-| 2026-10 | 885 |
+| 2026-10 | 889 |
 | misc | 60 |
 
 最近出处的前 60 条（同题已合并，全量见机读产物 `unified-tasks.yml` 的 `triage_queue`）：
 
 | 出处 | 候选 |
 |---|---|
+| `docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md` | 反射门 R1 剩 1 条 该文件（docs/architecture/absorption/ABSORPTION-DESKTOP-PET-CROSSPET-2026-10-21.md）是他窗在途（git status = AM）⇒ 本窗不碰 他窗提交后补一张分层表即转绿 |
+| `docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md` | 反射门 R6 仍红（干净检出 24 个文件） 全部是他窗在途 WIP（market.rs / dispatch.rs / nt_neocode.rs 等）⇒ 本窗不碰 各窗收尾时跑一次 nt_decor_noise.py --clean --apply 并提交；归因表见 docs/architect |
+| `docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md` | plugins/scripts/ops/nt_ci_wiring.py 仍红（反射门那步 continue-on-error） 依赖上面两条 R1+R6 全绿后去掉 continue-on-error ⇒ 该元门转绿 ⇒ 阶段 1 收官 |
+| `docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md` | 统一清单分诊队列 1102 条 抽样判读：绝大多数含规范性词（需要/待/缺/应…）⇒ 不是纯噪声，是未裁决的真实候选 按主题分批裁决，每批落台账后队列单调下降 |
 | `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 阻塞 归因 下一步 |
 | `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 反射门 R1 剩 1 条红点 该文件（docs/architecture/absorption/ABSORPTION-DESKTOP-PET-CROSSPET-2026-10-21.md）是他窗在途（git status = AM）⇒ 本窗不碰 他窗提交后补一张分层表即转绿 |
 | `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 反射门 R6 仍红（干净检出 91 个文件带装饰符号） 绝大多数是他窗已清但未提交的工作树改动；另有 3 个是他窗在途文件（market.rs / plugins/scripts/ops/nt_feed_watch.py / plugins/scripts/check-doc-claims.sh）⇒ |
@@ -308,11 +312,7 @@
 | `docs/sessions/2026-10/handoff-ingest-scheduler-2026-10-21.md` | 索引补行：docs/architecture/misc/misc/README.md 加一行指向本文档 |
 | `docs/sessions/2026-10/handoff-ingest-scheduler-2026-10-21.md` | （可选）统一幂等口径：现各段仍用各自口径（feed: guid/link/title；digest: size+mtime_ns； |
 | `docs/sessions/2026-10/handoff-ingest-scheduler-2026-10-21.md` | 无阻塞（本窗交付完整、可独立提交）。 |
-| `docs/sessions/2026-10/handoff-ingest-scheduler-2026-10-21.md` | 但有 2 个需上层裁决的缺口（详见设计文档 §9）： |
-| `docs/sessions/2026-10/handoff-ingest-scheduler-2026-10-21.md` | 另发现 1 个 Rust 侧既有缺陷（本窗没改，不在独占清单）： |
-| `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | 用干净树二进制重生快照： |
-| `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | git commit --only 只提交 §4 表里的前 7 项；提交后跑 |
-| … | 其余 1042 条见机读产物 |
+| … | 其余 1046 条见机读产物 |
 
 ## 6. 源健康（文件在否）
 

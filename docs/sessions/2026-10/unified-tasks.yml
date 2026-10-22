@@ -1,6 +1,6 @@
 dedupe:
   defect_to_roadmap: {}
-  handoff_linked_count: 23
+  handoff_linked_count: 26
   handoff_probable_duplicate_count: 146
   roadmap_alias_to_feature:
     roadmap:A3: feature:N-3
@@ -11,12 +11,12 @@ meta:
     decisions_open: 9
     defects_open: 2
     feature_open: 12
-    handoff_candidates: 1348
-    handoff_closed_skipped: 54
-    handoff_linked: 23
-    handoff_only_candidates: 1269
+    handoff_candidates: 1357
+    handoff_closed_skipped: 55
+    handoff_linked: 26
+    handoff_only_candidates: 1278
     handoff_probable_dup: 146
-    handoff_unregistered: 1102
+    handoff_unregistered: 1106
     plan_candidates: 79
     plan_unregistered: 60
     roadmap_open: 6
@@ -2895,6 +2895,59 @@ triage_queue:
   items:
   - confidence: candidate
     evidence: ''
+    id: null
+    links: []
+    loc: line 3 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 反射门 R1 剩 1 条 该文件（docs/architecture/absorption/ABSORPTION-DESKTOP-PET-CROSSPET-2026-10-21.md）是他窗在途（git
+      status = AM）⇒ 本窗不碰 他窗提交后补一张分层表即转绿
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md#3
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 反射门 R6 仍红（干净检出 24 个文件） 全部是他窗在途 WIP（market.rs / dispatch.rs / nt_neocode.rs 等）⇒ 本窗不碰 各窗收尾时跑一次
+      nt_decor_noise.py --clean --apply 并提交；归因表见 docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 5 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: plugins/scripts/ops/nt_ci_wiring.py 仍红（反射门那步 continue-on-error） 依赖上面两条 R1+R6 全绿后去掉 continue-on-error
+      ⇒ 该元门转绿 ⇒ 阶段 1 收官
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md#5
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 10 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 统一清单分诊队列 1102 条 抽样判读：绝大多数含规范性词（需要/待/缺/应…）⇒ 不是纯噪声，是未裁决的真实候选 按主题分批裁决，每批落台账后队列单调下降
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md#10
+  - also_seen_in:
+    - docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md line 1 (## 4. 仍开项与阻塞（如实声明）)
+    confidence: candidate
+    evidence: ' ｜同题出处：docs/sessions/2026-10/handoff-judge-repair-round3-2026-10-22.md line 1 (## 4. 仍开项与阻塞（如实声明）)'
     id: null
     links: []
     loc: line 1 (## 4. 仍开项与阻塞（如实声明）)

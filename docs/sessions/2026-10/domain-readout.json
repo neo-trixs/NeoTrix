@@ -1,6 +1,6 @@
 {
   "meta": {
-    "tree": "dirty(277)",
+    "tree": "dirty(241)",
     "note": "脏树读数=主工作树参考数字（含他窗未提交 WIP）；权威绿证据看 CI 干净检出",
     "generator": "plugins/scripts/ops/nt_domain_readout.py"
   },
@@ -10,7 +10,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "跨层依赖方向（棘轮口径：PASS 0 new）",
-      "duration_s": 1.2,
+      "duration_s": 1.3,
       "evidence": [
         "=== NeoTrix layer dependency check ===",
         "--- neotrix/ second tree (layer declared in .neotrix/layer-map.json) ---"
@@ -21,7 +21,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "模块命名与 nt_ 前缀（advisory：PASS 不等于合规）",
-      "duration_s": 2.7,
+      "duration_s": 3.8,
       "evidence": [
         "=== NeoTrix nt_ prefix check ===",
         "Files lacking nt_ prefix under neotrix-core/src: 1530   (baseline: 1530)"
@@ -32,7 +32,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "声称存在却未编译/未接线的代码面",
-      "duration_s": 7.3,
+      "duration_s": 14.6,
       "evidence": [
         "=== NeoTrix truth-surface gate ===",
         "baseline entries: 28   resolved since baseline: 0"
@@ -53,7 +53,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "门「判据未生效却报绿」的假保证审计（登记面：gate-noeffect.tsv）",
-      "duration_s": 0.2,
+      "duration_s": 0.3,
       "evidence": [
         "[noeffect] 声明 5 条：通过 5 / 假绿候选 0 / 门缺失 0 / 超时 0",
         "[noeffect] PASS —— 登记的门都能证明「判据未生效 ⇒ 非 0」"
@@ -64,7 +64,7 @@
       "verdict": "FAIL",
       "rc": 1,
       "scope": "注释里的装饰符号（R-DECOR-1；只看 .rs，字符串字面量不算）",
-      "duration_s": 2.6,
+      "duration_s": 3.5,
       "evidence": [
         "[decor-noise] FAIL —— 注释里存在装饰符号：",
         "  crates/nt-core-capability-tree/src/market.rs  (27 处: ⚠⛔⭐)"
@@ -75,7 +75,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "规格写了但没接线的增量棘轮",
-      "duration_s": 0.1,
+      "duration_s": 0.2,
       "evidence": [
         "[unwired-spec] 标记总数 195（基线 195）｜已复核非欠债 20｜**真实欠债 175**"
       ]
@@ -85,7 +85,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "能力注册项是否有真实消费方",
-      "duration_s": 1.8,
+      "duration_s": 2.5,
       "evidence": [
         "[liveness] PASS —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）；绝对判据，无基线",
         "[liveness]   = 已登记豁免 _mark_fresh：`pub(crate)` 别名 = `note_updated`，与 `kb_nodes.rs:24/215` 的直接调用重复。保留是因为它是「标记为新鲜」的命名入口；登记为重复债而非接入（同 `bot_allow_list` 的处置口径）"
@@ -107,7 +107,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "工具/脚本是否有合法入口（不被旁挂）",
-      "duration_s": 2.0,
+      "duration_s": 2.5,
       "evidence": [
         "[entrypoints] PASS —— 23 个跑轮点的反向链上均有装载点：",
         "[entrypoints]   + crates/neotrix-neobot/src/bin/neobot.rs::cmd_channel_once"
@@ -118,7 +118,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "文档里的「已接线/已实现」等断言是否可证",
-      "duration_s": 4.5,
+      "duration_s": 5.4,
       "evidence": [
         "[doc-claims] ⏭  跳过（同名文件 11 个，basename 无法定位消费者）: l5_cognition/nt_core/capability/registry.rs",
         "[doc-claims] ⏭  跳过（同名文件 2 个，basename 无法定位消费者）: nt_plugins.rs"
@@ -129,7 +129,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "文档指针是否漂移（路径/计数对不上）",
-      "duration_s": 63.5,
+      "duration_s": 74.2,
       "evidence": [
         "=== NeoTrix doc-drift check (R-P232) ===",
         "missing //! module docs: 116   ledger: 117   resolved since ledger: 1"
@@ -159,7 +159,7 @@
       "readout": "统一清单新鲜度",
       "rc": 0,
       "detail": [
-        "OK —— 统一任务清单与源一致 （台账 163 / 并集 193 / 分诊队列 1102）"
+        "OK —— 统一任务清单与源一致 （台账 163 / 并集 193 / 分诊队列 1106）"
       ]
     },
     {
