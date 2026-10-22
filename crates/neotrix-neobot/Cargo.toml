@@ -49,18 +49,18 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # nt_llama 的进程生命周期日志。`log` 是零后端 facade (~10KB, 仅 cfg-if),
 # 不引任何日志实现 —— 后端由最终二进制决定。与 neotrix-core 同一套口径。
 log = "0.4"
-regex = "1"   # nt_governance（从 neotrix-core 搬移，★ 与 core 同版本）
+regex = "1"   # nt_governance（从 neotrix-core 搬移，与 core 同版本）
 neotrix-types = { workspace = true }   # nt_governance 的 R09 语言一致性规则要用 is_cjk_wide
 # 越狱/注入判据：与 core 共用**同一份**叶子 crate（不是复制一份规则）。
-# ⛔ 依赖方向：neobot → nt-jailbreak-detect ← core。两边都指向叶子，谁也不反向依赖谁。
+# 依赖方向：neobot → nt-jailbreak-detect ← core。两边都指向叶子，谁也不反向依赖谁。
 nt-jailbreak-detect = { workspace = true }
 # 「本轮文件」读取面（数据形状与判定）归独立叶子 crate：
 # 依赖方向 neobot → nt-neobot-changes-surface（叶子，不反向依赖 neobot ⇒ 不成环）。
 nt-neobot-changes-surface = { workspace = true }
-# ⭐ 能力树（2026-10-03 接线）。此前本 crate 与 `neotrix-core` 都不依赖它
+# 能力树（2026-10-03 接线）。此前本 crate 与 `neotrix-core` 都不依赖它
 # ⇒ 那套「节点模型 + registry + 成熟度审计」只能被 CLI 读、运行时不消费
 # （实测：全仓仅自身 crate / Cargo.toml / 文档 / 门基线提到它）。
-# ⭐ 依赖它而不是**重造**节点与 maturity 判据：重造会产生第二套词汇表，
+# 依赖它而不是**重造**节点与 maturity 判据：重造会产生第二套词汇表，
 #   而反虚标审计（`maturity_audit`）要防的正是那种「谁说了算」的分叉。
 nt_core_capability_tree = { path = "../nt-core-capability-tree" }
 
@@ -69,16 +69,16 @@ nt_core_capability_tree = { path = "../nt-core-capability-tree" }
 # axum 选 0.8（与 neotrix-core 同版本），引入前已跑 check-feature-gates.sh。
 axum = { version = "0.8", optional = true }
 neotrix-gateway = { workspace = true, optional = true }
-# SSE 端点需要一个 `Stream` 实现。⚠️ axum 的 `Sse` 约束的是
+# SSE 端点需要一个 `Stream` 实现。axum 的 `Sse` 约束的是
 # `futures_util::stream::Stream`，而 futures-util **不是** axum 的对外 re-export
 # （`rg 'Stream' axum-0.8.9/src/lib.rs` 零命中），tokio 的 `stream` 模块是空壳
 # ⇒ 不加这一条，`axum::response::Sse` **根本无法构造**。
 # Cargo.lock 已固定 tokio-stream 0.1.19 ⇒ 只加图边，不新增下载。
 tokio-stream = { version = "0.1", optional = true }
-# ⛔ 企业微信回调加解密的密码学依赖（仅 wecom-channel 启用）。
+# 企业微信回调加解密的密码学依赖（仅 wecom-channel 启用）。
 # 版本必须与 Cargo.lock 里已有的那一份对齐 —— 只加图边，不新增下载：
 #   aes 0.8.4 / cbc 0.1.2 共用 cipher 0.4.4；sha1 0.10.7 用 digest 0.10.7。
-# ⚠️ lock 里另有一组 aes 0.9.3 + cbc 0.2.1（cipher 0.5.2），**不要混用**——
+# lock 里另有一组 aes 0.9.3 + cbc 0.2.1（cipher 0.5.2），**不要混用**——
 #    两组 cipher 主版本不同，混用会得到一个「能编译但签名恒不匹配」的组合。
 aes = { version = "0.8", optional = true }
 cbc = { version = "0.1", optional = true }

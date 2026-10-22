@@ -31,7 +31,7 @@ SRC = os.path.join(REPO, 'apps/neobot-desktop/frontend/src')
 
 # 复制件 → 原件（相对 neobot-ui/src 与 frontend/src）
 PAIRS: list[tuple[str, str]] = [
-    # ⚠️ neobot-root.tsx **刻意不在漂移对照内**。
+    # neobot-root.tsx **刻意不在漂移对照内**。
     #   我方副本已完成 R4 i18n 迁移（24 处硬编码中文 → t()，56 键词条），
     #   而 `frontend/src/neobot-root.tsx` **不能**跟着改，两个硬理由：
     #   ① 上游 `frontend/src/i18n/index.ts` 只导出 `i18n`（i18next 实例），
@@ -40,7 +40,7 @@ PAIRS: list[tuple[str, str]] = [
     #   ② M6 的结局是 vendored 树被删 —— 给一棵即将退役的树做 i18n 迁移
     #      是纯浪费，且要改他窗有 600+ 行在途改动的共享文件。
     #   ⇒ 迁移只落在自持树。原件保持 md5 5909ee44（仅含剪贴板降级修复）。
-    # ⚠️ api-panel.ts **刻意不在漂移对照内**（与 neobot-root.tsx 同理）。
+    # api-panel.ts **刻意不在漂移对照内**（与 neobot-root.tsx 同理）。
     #   我方副本已完成 R4 i18n 迁移（用户可见文案 8 处 → t()，8 个新键），
     #   且已改走 src/ipc.ts 单一出口。`frontend/src/api-panel.ts` **不能**跟着改：
     #   ① 它 import 的是 `@/i18n`（上游模块，只导出 i18next 实例、无 `t()`），
@@ -49,25 +49,25 @@ PAIRS: list[tuple[str, str]] = [
     #   ⇒ 迁移只落自持树。此条曾被漂移门正确报出（md5 不同），
     #     故在此登记为**有意分叉**，不是静默漂移。
     ('dom.ts', 'dom.ts'),
-    # ⚠️ `ui/nb-markdown.css`：**锚点已改到自持树**（2026-10-03 裁决，见 ANCHORED）。
+    # `ui/nb-markdown.css`：**锚点已改到自持树**（2026-10-03 裁决，见 ANCHORED）。
     #   实测差异**只有 2 行**：`.md-code-lang` 与 `.md-copy` 的
     #   `font-size: 11px → 12px`。
-    #   ⭐⭐ 裁决依据（实测，非品味）：自持树 `src/` 的 font-size 分布是
-    #   **12px × 9 / 13px × 1 / 11px × 0** ⇒ ⭐ **11px 是离群值**，
+    #   裁决依据（实测，非品味）：自持树 `src/` 的 font-size 分布是
+    #   **12px × 9 / 13px × 1 / 11px × 0** ⇒ **11px 是离群值**，
     #   副本的 12px **对齐设计系统** ⇒ **副本是修正，不是回归**。
-    #   ⇒ ⭐ **从原件重新同步反而会引入离群值**（那正是门建议的动作 ⛔ 不做）。
-    #   ⛔ 刻意**不**把修改推到 `frontend/src/`：该树是**他窗在途**资产
+    #   ⇒ **从原件重新同步反而会引入离群值**（那正是门建议的动作 不做）。
+    #   刻意**不**把修改推到 `frontend/src/`：该树是**他窗在途**资产
     #   （门自己写着「勿贸然同步（会与其竞速）」），且「M6 结局是 vendored 树被删」
-    #   ⇒ ⭐ 给即将退役的树做同步是纯浪费。
+    #   ⇒ 给即将退役的树做同步是纯浪费。
     #   ⓘ 时间证据：副本 2026-10-02 20:11 **新于** 原件 2026-09-30 21:21（**2 天**）
     #   ⇒ 门判「复制件更新 ⇒ 应从原件重新同步」在**归属上是对的**，
-    #   ⛔ 但**建议本身在这里是错的**（会退回离群值）。
+    #   但**建议本身在这里是错的**（会退回离群值）。
     #   ⇒ 故登记为有意分叉，保留该文件在对照内（门继续盯其它可能的漂移）。
     ('ui/nb-markdown.css', 'ui/nb-markdown.css'),
-    # ⚠️ i18n **刻意不在漂移对照内**：我方词条是**自有集合**（实测与上游
+    # i18n **刻意不在漂移对照内**：我方词条是**自有集合**（实测与上游
     # 452 键零重合），不再是上游文件的复制件。把它纳入漂移检查会强迫我方
     # 词条永久跟随上游 DSH 词汇表 —— 那等于把 DSH 概念重新引进自持树。
-    # ⚠️ vendor/openghost/shim.ts **刻意移出漂移对照**（2026-10-01）。
+    # vendor/openghost/shim.ts **刻意移出漂移对照**（2026-10-01）。
     #   理由与上方 neobot-root.tsx / api-panel.ts 同源，但有一条**更硬**：
     #   ① **shim.ts 是我们自己的代码，不是上游复制件。** 上游 md5 锁只锁
     #      markdown.js / highlight.js / tex.js 三个文件（见
@@ -104,13 +104,13 @@ def strip_comments(src: str) -> str:
     return re.sub(r'//[^\n]*', '', src)
 
 
-# ── ⭐ 锚点覆盖：PAIRS 里仍有该文件，但比对基准从「原件」改为「自持树的期望 md5」──
-# ⭐ 理由：把文件移出 PAIRS（既有先例）会**丢掉这颗牙**；改锚点则**牙还在**
+# ── 锚点覆盖：PAIRS 里仍有该文件，但比对基准从「原件」改为「自持树的期望 md5」──
+# 理由：把文件移出 PAIRS（既有先例）会**丢掉这颗牙**；改锚点则**牙还在**
 # —— 任何人再改这个文件都会被抓，而**刻意的那 2 行修正**不会误报。
-# ⭐ 裁决依据（实测，非品味）：自持树 `src/` 的 font-size 分布为
+# 裁决依据（实测，非品味）：自持树 `src/` 的 font-size 分布为
 # **12px × 9 / 13px × 1 / 11px × 0** ⇒ **11px 是离群值**，自持树的 12px
-# **对齐设计系统** ⇒ ⭐ **从原件重新同步反而会引入离群值**
-# ⇒ ⭐ 故同步**方向**是错的。⛔ 刻意**不**推到 `frontend/src/`（他窗在途，
+# **对齐设计系统** ⇒ **从原件重新同步反而会引入离群值**
+# ⇒ 故同步**方向**是错的。刻意**不**推到 `frontend/src/`（他窗在途，
 # 且「M6 结局是 vendored 树被删」）。
 ANCHORED: dict[str, str] = {
     # 上面的登记块记录了完整裁决与时间证据
@@ -119,7 +119,7 @@ ANCHORED: dict[str, str] = {
 
 
 def anchor_verdict(expect: str, got: str) -> str | None:
-    """⭐ 锚点比对（**纯函数**：只吃两个 md5 字符串 ⇒ 可用内联样本自测）。
+    """锚点比对（**纯函数**：只吃两个 md5 字符串 ⇒ 可用内联样本自测）。
 
     返回 `None` = 一致；返回字符串 = 漂移说明（含 file:line 级可读性）。
     """
@@ -134,18 +134,18 @@ def anchor_verdict(expect: str, got: str) -> str | None:
 
 
 def selftest() -> int:
-    """⭐⭐ 内联样本自测（**不读仓库**，对齐 `nt_docclaims.py` 的既有范式）。
+    """内联样本自测（**不读仓库**，对齐 `nt_docclaims.py` 的既有范式）。
 
-    ⭐ 覆盖：绿 / 红（单字符改动）/ 红（完全不同）/ 空前缀边界。
-    ⭐⭐ **变异方向必须与被测性质相关**：本门度量「字节漂移」
-    ⇒ 变异**必须改字节**，⛔ 不是改期望值（改期望值是「更新基线」，不是漂移）。
+    覆盖：绿 / 红（单字符改动）/ 红（完全不同）/ 空前缀边界。
+    **变异方向必须与被测性质相关**：本门度量「字节漂移」
+    ⇒ 变异**必须改字节**，不是改期望值（改期望值是「更新基线」，不是漂移）。
     """
     EXPECT = '9c0b5ae2179ee59f50471219b906b165'
     cases: list[tuple[str, bool]] = [
         ('锚点绿（完全一致）', anchor_verdict(EXPECT, EXPECT) is None),
         ('锚点绿（前缀一致+后续不同）',
          anchor_verdict(EXPECT[:8], EXPECT + 'deadbeef') is None),
-        # ⭐ 变异：改**实际字节**的最后一个十六进制位 ⇒ 必须红
+        # 变异：改**实际字节**的最后一个十六进制位 ⇒ 必须红
         ('锚点红（末位改动 1 bit）',
          anchor_verdict(EXPECT, EXPECT[:-1] + ('0' if EXPECT[-1] != '0' else '1')) is not None),
         ('锚点红（完全不同）', anchor_verdict(EXPECT, 'f' * 32) is not None),
@@ -189,22 +189,22 @@ for mine, orig in PAIRS:
         fail.append(f'复制件缺失 src/{mine}')
         continue
     if not os.path.isfile(b):
-        # ⭐⭐⭐ 2026-10-09：`apps/neobot-desktop/frontend/` 已随提交 `3f4b1d25`
+        # 2026-10-09：`apps/neobot-desktop/frontend/` 已随提交 `3f4b1d25`
         #   **整树删除**（1149 文件）⇒ 「原件」不再是「他窗删/已移」，
         #   而是**永久不存在** ⇒ 漂移判据的**主体**已经没了。
         #
-        # ⛔ 改前只 `warn` 一句「需确认去留」，然后照样打印
-        #   「✅ 1 漂移门：N 个复制件与原件逐字一致」——
+        # 改前只 `warn` 一句「需确认去留」，然后照样打印
+        #   「1 漂移门：N 个复制件与原件逐字一致」——
         #   ⇒ **一个什么都没比的集合报了绿**（本仓第 N 例「报 PASS 却没在查」）。
         #
-        # ✅ 改后：主体缺失时**只判复制件自身在位**，并如实说明「未做比对」；
+        # 改后：主体缺失时**只判复制件自身在位**，并如实说明「未做比对」；
         #   若**全部**原件都消失，则本项显式判为「已退役」而非「通过」。
         warn.append(
             f'原件 frontend/src/{orig} 已随 3f4b1d25 整树删除 ⇒ 本条**未做比对**'
             f'（复制件自身在位，仅此而已）'
         )
         continue
-    # ⭐ 锚点覆盖优先（见 ANCHORED 的裁决记录）
+    # 锚点覆盖优先（见 ANCHORED 的裁决记录）
     expect = ANCHORED.get(mine)
     if expect is not None:
         err = anchor_verdict(expect, md5(a))
@@ -229,7 +229,7 @@ for mine, orig in PAIRS:
             f'frontend={md5(b)[:8]}({mtime(b)})\n'
             f'       归属：{newer}'
         )
-# ⭐ 计数「真正比过」的条数 —— ⛔ 不能用 len(PAIRS)：原件全被删后它仍是 5，
+# 计数「真正比过」的条数 —— 不能用 len(PAIRS)：原件全被删后它仍是 5，
 #    而实际比过的是 **0** 条（那正是本段要修的「报绿却没在查」）。
 _compared = sum(
     1 for mine, orig in PAIRS
@@ -254,7 +254,7 @@ else:
     # 所以 `./x` 必然落在自持树内（不可疑）；真正危险的是能跨出本树的写法：
     #   ① `@/x`  —— 上游 vite alias，指向 vendored src/（删 vendored 即崩）
     #   ② `../..` —— 逃出 neobot-ui/
-    # ⚠️ 教训：初版把一切 `./x` 判为违规，误报 `./neobot-root`（那**就是**自持文件）。
+    # 教训：初版把一切 `./x` 判为违规，误报 `./neobot-root`（那**就是**自持文件）。
     bad = []
     for m in re.finditer(r"""from\s+['"]([^'"]+)['"]|import\s+['"]([^'"]+)['"]""", t):
         spec = m.group(1) or m.group(2)
@@ -315,24 +315,24 @@ else:
 # 活动面板依赖「所有 invoke 都经 src/ipc.ts」。直连者**不进入面板**
 # ⇒ 命令失败时用户看不到是哪条命令、多耗时。
 #
-# ⭐⭐⭐ **为什么从「报告式」升级为「阻断」**（⭐⭐ 这是本轮的核心裁定）：
-# ⭐⭐ 改前是 ℹ️ 级，理由是「唯一已知直连方 `src/pet/pet.tsx` 属另一窗口，
-# ⭐⭐ 把它做成红灯只会被忽略」（本仓门纪律：恒红的门 = 没有门）。
-# ⭐⭐⭐ 而那条**前提已消失**：`pet.tsx` 的 7 处调用已收敛到 `invokeCmd`
-# ⭐⭐ （`45886504`）⇒ ⭐⭐ **当前 DIRECT 为空** ⇒ ⭐⭐ 升级为阻断**不会恒红**。
-# ⭐⭐⭐ 升级的真正价值：⭐⭐ **本项目反复栽在同一处** ——
-# ⭐⭐ 「能力存在但没接线」已实证 **4 次**（UI 5 个孤儿刻度、
-# ⭐⭐ Rust 侧 `normalize_convo_arg` 存在却两处不用、本项 `pet.tsx`、
-# ⭐⭐ 以及 `ring_*` 四棵子树**整棵没接进 `mod.rs`**）。
-# ⭐⭐⭐ ⇒ ⭐⭐ **这类缺陷只能靠「门阻断」根治**，⭐⭐ 靠人记必然复发。
+# **为什么从「报告式」升级为「阻断」**（这是本轮的核心裁定）：
+# 改前是 ℹ️ 级，理由是「唯一已知直连方 `src/pet/pet.tsx` 属另一窗口，
+# 把它做成红灯只会被忽略」（本仓门纪律：恒红的门 = 没有门）。
+# 而那条**前提已消失**：`pet.tsx` 的 7 处调用已收敛到 `invokeCmd`
+# （`45886504`）⇒ **当前 DIRECT 为空** ⇒ 升级为阻断**不会恒红**。
+# 升级的真正价值：**本项目反复栽在同一处** ——
+# 「能力存在但没接线」已实证 **4 次**（UI 5 个孤儿刻度、
+# Rust 侧 `normalize_convo_arg` 存在却两处不用、本项 `pet.tsx`、
+# 以及 `ring_*` 四棵子树**整棵没接进 `mod.rs`**）。
+# ⇒ **这类缺陷只能靠「门阻断」根治**，靠人记必然复发。
 #
-# ⭐⭐⭐ **豁免机制**（⭐⭐ 保留「恒红的门 = 没有门」这条纪律）：
-# ⭐⭐ 直接调用**必须**登记进 `ALLOW_DIRECT` 并写清理由；
-# ⭐⭐ ⛔ **裸字符串列表会让这道门退化成「什么都往里塞」**
-# ⭐⭐ （对标 better-sidebar 的 `tests/theme.spec.ts`：⭐⭐ 它的门只扫 `color:`，
-# ⭐⭐ ⭐ 于是尺寸漂了它不会红 —— ⭐⭐ 「有豁免」与「无约束」必须可区分）。
+# **豁免机制**（保留「恒红的门 = 没有门」这条纪律）：
+# 直接调用**必须**登记进 `ALLOW_DIRECT` 并写清理由；
+# **裸字符串列表会让这道门退化成「什么都往里塞」**
+# （对标 better-sidebar 的 `tests/theme.spec.ts`：它的门只扫 `color:`，
+# 于是尺寸漂了它不会红 —— 「有豁免」与「无约束」必须可区分）。
 ALLOW_DIRECT = {
-    # ⭐ 示例（当前**故意为空**，⛔ 不要为省事预登记）：
+    # 示例（当前**故意为空**，不要为省事预登记）：
     # 'src/foo.ts': '理由：Tauri 插件 API 不经 ipc.ts 的 invokeCmd（须写明为何不可）',
 }
 DIRECT = []
@@ -345,12 +345,12 @@ for root, dirs, files in os.walk(os.path.join(UI, 'src')):
         rel = os.path.relpath(p_, UI)
         if rel == os.path.join('src', 'ipc.ts'):
             continue  # 单一出口本身
-        # ⛔⛔ 原来只匹配**单引号** ⇒ `api-panel.ts` 用双引号 ⇒ **门漏报**。
+        # 原来只匹配**单引号** ⇒ `api-panel.ts` 用双引号 ⇒ **门漏报**。
         #   这正是本项目反复出现的「按字面匹配 ⇒ 假阴性」：门说了「1 个文件直连」，
         #   实际有 2 个。**判据要覆盖写法变体，不能假设引号统一。**
         if re.search(r"""from\s+['"]@tauri-apps/api/core['"]""", read(p_)):
             DIRECT.append(rel)
-# ⭐⭐⭐ **豁免要生效，必须先「用掉」它** —— ⭐⭐ 未登记的豁免等于没有豁免。
+# **豁免要生效，必须先「用掉」它** —— 未登记的豁免等于没有豁免。
 ALLOW_UNUSED = sorted(set(ALLOW_DIRECT) - set(DIRECT))
 if ALLOW_UNUSED:
     fail.append('4b 豁免已失效（登记了却不再命中）⇒ ⭐⭐ 死豁免会让门失去约束力'
@@ -371,13 +371,13 @@ elif DIRECT:
 else:
     print('✅ 4b IPC 单一出口：全部经 src/ipc.ts（活动面板完整）')
 
-# ⭐⭐⭐ **防空转自检**（⭐⭐ 抄 better-sidebar 的教训）：
-# ⭐⭐ 「a glob that silently matches nothing would make this contract vacuous」
-# ⭐⭐ ⇒ 若扫描器一个文件都没扫到（路径写错 / 目录改名），
-# ⭐⭐ ⭐⭐ **这道门会「因为没发现问题」而假通过** ⇒ 判红。
+# **防空转自检**（抄 better-sidebar 的教训）：
+# 「a glob that silently matches nothing would make this contract vacuous」
+# ⇒ 若扫描器一个文件都没扫到（路径写错 / 目录改名），
+# **这道门会「因为没发现问题」而假通过** ⇒ 判红。
 def _count_sources():
-    """⭐⭐ 与主扫描**同一套遍历逻辑**（⭐⭐ 我第一版自己写了个不一致的，
-    ⭐⭐ 结果只数到 3 ⇒ ⭐⭐ **自检自己先坏了** ⇒ ⭐⭐ 差点把门改成永远红）。"""
+    """与主扫描**同一套遍历逻辑**（我第一版自己写了个不一致的，
+    结果只数到 3 ⇒ **自检自己先坏了** ⇒ 差点把门改成永远红）。"""
     n = 0
     for root, dirs, files in os.walk(os.path.join(UI, 'src')):
         dirs[:] = [x for x in dirs if x not in ('node_modules', 'dist', 'vendor')]
@@ -393,7 +393,7 @@ else:
     print(f'✅ 4b 防空转自检：扫描到 {_scanned} 个源文件（判据有效）')
 
 # ── 4c 工具类是否**真的编译进产物**（Tailwind 缺失守卫）───────────────
-# ⛔ 这条门来自一次**严重自伤**：neobot-root.tsx 逐字复制自 vendored 树，
+# 这条门来自一次**严重自伤**：neobot-root.tsx 逐字复制自 vendored 树，
 #    那边有 Tailwind v4 + CSS 变量主题；本自持树起初**两者都没有** ⇒
 #    实测产物 CSS 里工具类命中 **0**，而该文件用了 **230 个 token** ⇒
 #    全部是死的。表现不是"不好看"，是**布局坏掉**：
@@ -434,12 +434,12 @@ else:
               f'（产物 {len(css_text)} 字节）')
 
 # ── 4d i18n 键完整性（**注释感知**）────────────────────────────────────
-# ⛔ 这条门来自我亲手犯的缺陷：i18n 迁移时改了 42 处 `t('...')` 调用，
+# 这条门来自我亲手犯的缺陷：i18n 迁移时改了 42 处 `t('...')` 调用，
 #    却漏加 2 个键（chat.historyPaused / chat.inputPlaceholder）⇒
 #    界面**显示原始键名**。我此前只验「有文本、无报错」⇒ 放过了。
 #    而 `t()` 的诚实回退（缺键返回键名）**让缺陷看起来像功能**。
 #
-# ⚠️ 扫描必须**去注释**：本门第一版不感知注释 ⇒ 把注释里的 `t('x')`
+# 扫描必须**去注释**：本门第一版不感知注释 ⇒ 把注释里的 `t('x')`
 #    当成缺失键（我今天第三次栽在「用字面匹配解析代码」上）。
 def _strip_js_comments(src: str) -> str:
     src = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
@@ -460,12 +460,12 @@ for _root, _dirs, _files in os.walk(os.path.join(UI, 'src')):
     for _fn in _files:
         if _fn.endswith(('.ts', '.tsx')):
             _used_keys |= set(re.findall(
-                # ⛔ 词边界必须在字符类**外面**：写成 `[\b]` 是**退格符**(0x08)
+                # 词边界必须在字符类**外面**：写成 `[\b]` 是**退格符**(0x08)
                 #    不是锚点 ⇒ 永不匹配 ⇒ 扫出 0 键却判 PASS（绿色的谎言）。
                 #    且下方有最小数量断言兜底。
                 r"""\bt\(\s*['"]([A-Za-z0-9_.]+)['"]""",
                 _strip_js_comments(read(os.path.join(_root, _fn)))))
-# ⛔ 扫出 0 个键几乎必然是**扫描器坏了**（我已栽：`[\b]` 误写）。
+# 扫出 0 个键几乎必然是**扫描器坏了**（我已栽：`[\b]` 误写）。
 #    0 结果若判 PASS，门就成了「绿色的谎言」—— 比没有门更坏。
 if len(_used_keys) < 10:
     fail.append(
@@ -500,7 +500,7 @@ if fail:
     for f_ in fail:
         print(f'  ⛔ {f_}')
     sys.exit(1)
-# ⭐ 2026-10-09 措辞随漂移门退役一并改：上面已判「已退役」（原件随树删除，
+# 2026-10-09 措辞随漂移门退役一并改：上面已判「已退役」（原件随树删除，
 #   实际比对 0 条）⇒ 总结行**不得再说「复制无漂移」** ——
 #   那会让读回执的人以为「比对过且一致」，而实际是「没得比」。
 _verdict = '接线完整、产物无 vendored 混入' + (

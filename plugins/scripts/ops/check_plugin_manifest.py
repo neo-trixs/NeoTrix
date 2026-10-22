@@ -31,7 +31,7 @@
    `PathBuf::from("skills")` / `format!("skills/` ⇒ 红。收敛点
    `WORKSPACE_SKILLS_DIR` 是唯一合法出处（定义行本身不含这两种模式，无需白名单）。
 
-## ⛔ 本门刻意不做的事（如实声明边界）
+## 本门刻意不做的事（如实声明边界）
 
 - **不查「loader 是否真的被调用」**——那是 `check-tool-entrypoints.py` 的
   反向调用链职责，且需判定 `#[cfg(test)]`（文本正则必有假阳性，AGENTS.md R-SCAN-1）。
@@ -53,7 +53,7 @@
 ## 新门必须先证明自己会失败（AGENTS.md 2026-10-12 立规）
 
 `--selftest` 用**合成夹具**注入五类违规（C2/C3/C4/C5/C6），必须**逐类判红**；
-任一漏判 ⇒ rc≠0。合成夹具写在 `tempfile.mkdtemp()`，⛔ 不污染工作树、不碰真源。
+任一漏判 ⇒ rc≠0。合成夹具写在 `tempfile.mkdtemp()`，不污染工作树、不碰真源。
 """
 
 from __future__ import annotations

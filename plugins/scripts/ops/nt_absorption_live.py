@@ -74,7 +74,7 @@ def find_file(token):
             cands.append(token + ext)
     for c in cands:
         ap = os.path.join(REPO, c)
-        # ⚠️ 2026-09-30 实测 bug（由 --all-docs 撞出）：原实现用 `os.path.isfile`，
+        # 2026-09-30 实测 bug（由 --all-docs 撞出）：原实现用 `os.path.isfile`，
         # 而 skill / 门 / 目录型落地的 token **是目录** ⇒ isfile=False ⇒
         # `skills/design/ui-direction/` 被误报 dead-or-moved，而它明明存在
         # （commit 8810b0dc 落地，HEAD 至今在）。
@@ -161,7 +161,7 @@ def graph_verdicts(tokens, db):
     verdict ∈ 'reachable'（有传递调用者 ⇒ 生产可达）
             'no-callers'（是调用目标但零入边 ⇒ 生产不可达，R-P79 的「导出≠接入」）
             'not-call-target'（图里没有该节点 —— shell 脚本/类型名，不是调用目标）
-    ⛔ 不判死：'no-callers' 只标「生产不可达」，因为 F6 盲区（fn-as-value）
+    不判死：'no-callers' 只标「生产不可达」，因为 F6 盲区（fn-as-value）
     与 pub API 外部消费都可能让它仍然有用。裁决必须人工读代码（R-SCAN-1）。
     """
     if not os.path.isfile(db):

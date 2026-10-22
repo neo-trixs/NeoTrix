@@ -6,10 +6,10 @@
   lobehub/awesome-rsi                 LICENSE: CC0 1.0 Universal (公共领域)
   morluto/awesome-reverse-engineering LICENSE: CC0 1.0 Universal (公共领域)
 
-CC0: 无署名义务 / 无限制 / 可自由熔炼。⛔ 但「自由许可」≠「已完成熔炼」——
+CC0: 无署名义务 / 无限制 / 可自由熔炼。但「自由许可」≠「已完成熔炼」——
 本脚本只记录**已核实的对照结论**, 能力落地仍需逐条做 (见输出建议)。
 
-## ⛔ 命名空间语义纪律 (NTS-B10.4 记录真伪是唯一硬停)
+## 命名空间语义纪律 (NTS-B10.4 记录真伪是唯一硬停)
 
 写入 `rsi_rea_receipts` namespace, **不是** `rea_smelt`:
 - `rea_smelt` 语义 = 「REA 已成功熔炼某仓并留下收据」(我们真做过的事)

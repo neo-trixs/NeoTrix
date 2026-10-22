@@ -4,7 +4,7 @@
 抓取 trendshift.io 榜单 (daily/weekly/monthly/yearly/github-trending-repositories
 五主榜 + 全部 topics 榜), 解析仓库列表, 写入 KB `trendshift` namespace。
 
-⛔ 命名空间语义纪律 (NTS-B10.4「记录真伪是唯一硬停」):
+命名空间语义纪律 (NTS-B10.4「记录真伪是唯一硬停」):
   本脚本写的是 **`trendshift`**, 不是 `rea_smelt`。`rea_smelt` 的语义是
   「REA 已成功熔炼此仓并留下收据」—— 我们只看到了榜单排名, **从未熔炼过
   这些仓**。若混入 `rea_smelt`, RSI cycle 会把「它 trending」误读成
@@ -17,7 +17,7 @@
   - 主 4 榜 (daily/weekly/monthly/yearly): 页面 JSON-LD ItemList (含 description)。
   - github-trending-repositories + topics/*: HTML ranked 锚点:
       href="/repositories/<id>">owner/repo<span class="relative inline-block size-0"
-    ⛔ live-mentions 段 (X 帖引用) 的锚没有该 size-0 span; 赞助位不是
+    live-mentions 段 (X 帖引用) 的锚没有该 size-0 span; 赞助位不是
     /repositories/ 锚 —— 两者均不命中, selftest 有反证夹具。
   - 采样边界: 只取 SSR 首屏 (主榜 25 / topics 21 / gh-trending 25)。
     「Load more」是客户端 infinite query (next_cursor), 不在本脚本范围内。
@@ -80,7 +80,7 @@ JSON_LD_RE = re.compile(
     r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', re.S
 )
 # ranked 卡片锚: <a href="/repositories/<id>">owner/repo<span class="relative inline-block size-0"
-# ⛔ live-mentions 段 (X 帖) 的锚没有该 span; 赞助位不是 /repositories/ 锚
+# live-mentions 段 (X 帖) 的锚没有该 span; 赞助位不是 /repositories/ 锚
 #    ⇒ 均不命中 (selftest 有反证夹具, 2026-10-19 全榜解析三形态实测)。
 RANKED_RE = re.compile(
     r'href="/repositories/(\d+)">([^<]+)<span class="relative inline-block size-0'
@@ -318,7 +318,7 @@ def main() -> int:
         return 0
 
     # 写 KB: 直接写 ~/.neotrix/knowledge.db 的 kv_store 表 (生产代码同源)。
-    # ⛔ namespace = 'trendshift' 而非 'rea_smelt' — 见模块 docstring 的语义纪律。
+    # namespace = 'trendshift' 而非 'rea_smelt' — 见模块 docstring 的语义纪律。
     import sqlite3
     from pathlib import Path
 

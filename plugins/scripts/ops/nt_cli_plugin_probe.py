@@ -25,7 +25,7 @@ C1 必填字段：无 #[serde(default)] 的字段必须存在，且 String 型�
 C2 未知字段：doc 的键 ⊄ Rust 字段集 ⇒ 判红（serde 默认**静默忽略**未知字段
     ⇒ 写了等于没写，且作者以为它生效了）。
 C3 mode 枚举：mode ∉ {interactive, headless} ⇒ 判红。
-    ⚠️ 这一条是**策略**不是机器派生（Rust 侧 mode 是 String 不是 enum）：
+    这一条是**策略**不是机器派生（Rust 侧 mode 是 String 不是 enum）：
     capability() 只判 `== "interactive"`，别的值一律落到 "external_cli"。
     ⇒ 枚举集合在本文件里写死，并配一条 headless 的 WARN（见下）。
 C4 类型：Vec<String> 必须是非空元素全为字符串的数组；Option<PathBuf> 若出现
@@ -36,7 +36,7 @@ C5 JSON 可解析：解析失败 ⇒ 判红。**这是全门最阴的一条**：
 C6 防空转（fail-closed）：目录存在但 0 个 *.json ⇒ 判红
     （"a glob that silently matches nothing would make this contract vacuous"）。
 C7 目录不存在（CI runner 上就是这样）⇒ advisory 绿 + **显式说出口**，
-    ⛔ 不得静默绿（静默绿会让读者以为门验过了）。
+    不得静默绿（静默绿会让读者以为门验过了）。
 C8 探活：逐个跑 probe_available() 的等价检查，失败 ⇒ 判红并**指名文件**。
 
 ============================ C8 为什么不是 `command -v` ==============================
@@ -46,7 +46,7 @@ capture_model_command）是四步串联，缺一不可：
   2. **退出码为 0**
   3. 未超时（10s）
   4. stdout 经 strip_ansi + trim 后**非空**
-⛔ `command -v` 只判第 1 条（且对**绝对路径**会失败，而 descriptor 允许写
+`command -v` 只判第 1 条（且对**绝对路径**会失败，而 descriptor 允许写
 绝对路径 ⇒ 两者不等价）⇒ 用 command -v 会同时**漏报**（退出非 0 的命令、
 空 stdout 的命令）并**误报**（把合法的绝对路径判成不存在）。
 
@@ -55,12 +55,12 @@ capture_model_command）是四步串联，缺一不可：
   · 读：Rust 真源 + descriptor 目录（只 os.listdir / open(只读)）
   · 跑探活：subprocess.run([command, *args])，**shell=False**（与 Rust 的
     Command::new 同语义，且不经过 shell ⇒ 不存在命令注入面）
-⛔⛔ **必须说出口的副作用**：探活会**真的 spawn descriptor 里写的那个命令**
+**必须说出口的副作用**：探活会**真的 spawn descriptor 里写的那个命令**
    （带 probe_args，缺省 --version）。这是 C8 的定义本身（也是 Rust 侧
    probe_available 的定义）⇒ **「只读」指的是不写仓库/不写 HOME，不是
    「不执行任何东西」**。后果：一份恶意 descriptor 能让本门执行任意
    可执行文件。因此 CI **只接 --self-test**（夹具是本文件内的 /bin/echo 与
-   一个不存在的名字），⛔ 不接 live 探活（CI runner 上既没有插件目录，
+   一个不存在的名字），不接 live 探活（CI runner 上既没有插件目录，
    接了也只是结构上不可能失败的空门 —— L8）。
 唯一写入面是 --self-test，且夹具只能落在 tempfile.mkdtemp() 建的系统临时目录：
 见 _mk_fixture_dir() —— 它**结构性地**拒绝任何不在临时根下的路径
@@ -114,7 +114,7 @@ def extract_truth(path: str = TRUTH):
     """抽出 (字段名 -> Rust 类型, 必填字段集)。
 
     返回 (None, 原因字符串) 表示抽不到 ⇒ 判据无从执行 ⇒ 调用方必须 exit 3。
-    ⛔ 这是「宁可判红也不假装通过」：抽不到真源时若放行，等于退回手抄常量。
+    这是「宁可判红也不假装通过」：抽不到真源时若放行，等于退回手抄常量。
     """
     if not os.path.isfile(path):
         return None, f"真源文件不存在: {TRUTH_REL}"
@@ -154,7 +154,7 @@ def extract_truth(path: str = TRUTH):
 def type_kind(ty: str) -> str:
     """Rust 类型 -> 本门能判的类别。
 
-    ⛔ 返回 "opaque" 时本门**明确报出「类型判据未覆盖」**（WARN），
+    返回 "opaque" 时本门**明确报出「类型判据未覆盖」**（WARN），
       而不是静默放过 —— 盲区必须自己会说话。真正的硬拦是
       --self-test 的 TRUTH 断言：真源一改，它先红，逼人补映射。
     """
@@ -193,8 +193,8 @@ def strip_ansi(text: str) -> str:
 def probe_available(command: str, probe_args) -> tuple[bool, str]:
     """等价于 ExternalCliPlugin::probe_available()。
 
-    ⛔ 绝不改用 command -v（头注已论证两者不等价）。
-    ⛔ shell=False：与 Rust Command::new 同语义，不引入 shell 解释面。
+    绝不改用 command -v（头注已论证两者不等价）。
+    shell=False：与 Rust Command::new 同语义，不引入 shell 解释面。
     """
     args = list(probe_args) if probe_args else ["--version"]
     try:
@@ -375,7 +375,7 @@ def report(res: Scan, strict: bool, do_probe: bool, dirpath: str) -> int:
     # 2026-10-06 审计定的规矩：不标模式的话，读脚本的人看到 fails=N 会
     # 误以为门红了，而 advisory 其实放行。⇒ 如实标注**本次是否阻断**。
     #
-    # ⚠️ 2026-10-08 修正（LESSONS L8「绿色≠有效」的同型措辞缺陷）：
+    # 2026-10-08 修正（LESSONS L8「绿色≠有效」的同型措辞缺陷）：
     # 原实现按 `strict` 拼标签，于是 `--strict` 下 0 失败也会打「本次判红」，
     # 同行紧跟 `exit=0` —— 两句自相矛盾，读者无从判断真实阻断与否。
     # ⇒ 标签必须由**实际 rc** 决定，不是由 flag 决定。
@@ -390,7 +390,7 @@ def report(res: Scan, strict: bool, do_probe: bool, dirpath: str) -> int:
           f"{'' if do_probe else '（--list：未探活）'}")
 
     if res.dir_state == "MISSING":
-        # C7：CI runner 上就是这样。⛔ 不得静默绿。
+        # C7：CI runner 上就是这样。不得静默绿。
         print("  ℹ️ C7：插件目录不存在（CI runner 的常态）⇒ advisory 绿。"
               "**这不是「验过了」**，是「这里没有可验的 descriptor」。")
         return rc
@@ -418,7 +418,7 @@ def report(res: Scan, strict: bool, do_probe: bool, dirpath: str) -> int:
 def _mk_fixture_dir() -> str:
     """夹具目录。**结构性地**保证落在系统临时根下。
 
-    ⛔ 这是把「绝不碰 $HOME / 绝不落仓库」写成代码而不是写成承诺：
+    这是把「绝不碰 $HOME / 绝不落仓库」写成代码而不是写成承诺：
       任何不满足临时根的路径在这里就 raise，走不到写盘那一步。
     """
     d = tempfile.mkdtemp(prefix="nt-cli-plugin-probe-")
@@ -489,7 +489,7 @@ def self_test(fields: dict, required: set) -> int:
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
-    # ⭐ 正例对照（L8：绿色≠有效）——
+    # 正例对照（L8：绿色≠有效）——
     # 没有这条，一个「把所有 descriptor 都判红」的退化实现也能通过上面 7 条
     # 负向断言（它对任何东西都红）。⇒ 必须钉一条「合规 descriptor ⇒ 零失败」。
     d = _mk_fixture_dir()

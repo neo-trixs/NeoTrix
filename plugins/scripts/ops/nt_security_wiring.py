@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 r"""安全接线门 —— 抓「造了资产但没人调用」。
 
-## ⚠️ 写操作声明（R-SCAN-4 / R-SCAN-4 事故后置入）
+## 写操作声明（R-SCAN-4 / R-SCAN-4 事故后置入）
 
 **本脚本只读。** 除 `--baseline <路径>` 这一模式外，**没有任何写操作**：
 只读文件（open 只用 "r"）+ 只写 stdout/stderr。本脚本不执行任何子进程，
 不调用 cargo，不碰 target/。
 
-⛔ 本脚本的输出文案里**绝不出现反引号包裹的命令**。仓库历史上
+本脚本的输出文案里**绝不出现反引号包裹的命令**。仓库历史上
 `scripts/check-disk.sh` 在「建议」文案里写了反引号示例命令，bash 把它当命令
 替换真的执行了 `cargo clean`，删掉了 115.2 GiB。反引号在 bash 里不是排版。
 
@@ -15,16 +15,16 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 
 | 类别 | 谁能看到 | 状态 |
 |---|---|---|
-| EMPTY / UNDECLARED / TRACKED | `scripts/check-truth-surface.sh` | ✅ 已覆盖 |
-| 「编译了但零生产调用方」 | —— | ⛔ **本门新增** |
-| 「注册式命名扩展 API 零注册」 | `scripts/check-ext-wiring.py` | ✅ 已覆盖 |
+| EMPTY / UNDECLARED / TRACKED | `scripts/check-truth-surface.sh` | 已覆盖 |
+| 「编译了但零生产调用方」 | —— | **本门新增** |
+| 「注册式命名扩展 API 零注册」 | `scripts/check-ext-wiring.py` | 已覆盖 |
 
-⭐ **为什么不能只加一个 ext-wiring 的关键词**：`check-ext-wiring.py` 的 API 正则
+**为什么不能只加一个 ext-wiring 的关键词**：`check-ext-wiring.py` 的 API 正则
 是 `pub fn (on_|register_|add_hook|subscribe)\w*\s*\(`，即**只认注册式命名**。
 `DnsEgressPolicy` / `ToolSandbox` / `SecurityManager` 这类**非注册式的策略资产**
 它一条都看不见 —— 而它们恰恰是安全资产的主力形态。
 
-⭐ **五类发现**
+**五类发现**
 - `ORPHAN_MODULE` —— 目录里有 `.rs`、看起来像个模块（有自己的 `mod.rs`
   或目录内 ≥2 个 `.rs`），但**父目录下没有任何 `.rs` 声明 `mod <dirname>;`**
   ⇒ 这些文件**从未被编译**。抓 `nt_shield/guard/agent_guardrails/`（1,492 行）。
@@ -35,7 +35,7 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 - `TEST_ONLY` —— 被测试引用但无生产消费者（与 ZERO_CONSUMER 分开列）。
 - `WIRED_OK` —— 有 ≥1 个非测试非自身消费者的资产（**只计数，不逐个列出**）。
 
-## ⭐ 本门修掉的两处「现有门的缺陷」
+## 本门修掉的两处「现有门的缺陷」
 
 ### 缺陷 1：`#[cfg(test)]` 的切分必须是花括号配对，不能是 split
 
@@ -54,7 +54,7 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 
 本仓把禁词/示例签名**当数据持有**。裸 grep 会把字面量当代码。
 
-⭐ **已有实证（R-SCAN-1b 的实例）**：
+**已有实证（R-SCAN-1b 的实例）**：
 `neotrix-core/src/l5_cognition/nt_mind/nt_mind/infrastructure/code_review.rs:500`
 有 `let code = r#"Command::new("sh").args(["-c", &cmd])"#;` —— 那是**字符串字面量**
 （一个 OWASP 命令注入测试的输入样本），不是代码调用。
@@ -68,10 +68,10 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 `'a'` vs 生命周期 `'a`：前瞻判定 —— `'` 后若是反斜杠转义、或标识符紧跟
 第二个 `'` ⇒ 字符字面量；否则是生命周期（不动它，否则会吃掉后面整段代码）。
 
-## ⭐ 语义判定口径（requirement 4：不做关键词预筛）
+## 语义判定口径（requirement 4：不做关键词预筛）
 
 **先全量枚举所有 `pub` 项（定义文件 ≥ 60 行），再按语义分类。**
-⛔ **不用路径/名字先筛 `secur|policy|gate|...` 再枚举** —— 试过，
+**不用路径/名字先筛 `secur|policy|gate|...` 再枚举** —— 试过，
 `demote_mislabeled`、`SkillAudience::admits`、`ActionFacade` 全部漏掉
 （名字里根本没有安全词，但它们确实是策略/授权/治理动作资产）。
 
@@ -85,15 +85,15 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
    rollback|heal|repair|reconcile` 等**改变授权/等级/存续状态的动作**。
    这一路专治 `demote_mislabeled`（能力诚实度自愈动作）。
 
-### ⭐ `PATH_ONLY`：把「仅目录名命中」从 ZERO_CONSUMER 里拆出来（2026-10-06）
+### `PATH_ONLY`：把「仅目录名命中」从 ZERO_CONSUMER 里拆出来（2026-10-06）
 
-⭐ **为什么拆**：`classify()` 里 name / file / path / 方法名四路是**取或**的。
+**为什么拆**：`classify()` 里 name / file / path / 方法名四路是**取或**的。
 当三路都落空、只剩 path 一路命中时，「它是个安全资产」这件事的**全部**证据
 就是**它待在哪个目录里** —— 一个目录名会把该目录下**每一个** `pub` 项都算成
 安全资产。这类条目逐条**没有行动价值**，混在 ZERO_CONSUMER 里会让使用者
 对整个门失去信任（AGENTS.md §5：噪音门记录比没有门更危险）。
 
-⭐ **实测（2026-10-06，重算前的基线 1,969 条 ZERO_CONSUMER）**：
+**实测（2026-10-06，重算前的基线 1,969 条 ZERO_CONSUMER）**：
 
 | 判据 | 条数 |
 |---|---|
@@ -107,13 +107,13 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 `pub mod` / `pub type`）—— 对这三类 item **方法名那一路根本不会执行**
 （见 `classify()` 的 `if kind in (...)`）⇒ 连潜在的语义信号都没被看过。
 
-⭐ **为什么不把 `file` 一路也拆出去**（实测后确认边界是对的）：305 条 file-only
+**为什么不把 `file` 一路也拆出去**（实测后确认边界是对的）：305 条 file-only
 的文件名是 `nt_approval.rs` / `nt_judge.rs` / `nt_law_gate.rs` /
 `nt_permission_profiles.rs` 这种**具体治理模块名**，不是整 crate 的统称
 ⇒ 是可用判据，不是噪音。path 一路之所以不同，是因为它匹配的是**路径里任意
 一段**，包括 crate 名与中间层目录名。
 
-⚠️ **`TEST_ONLY` 未拆**：实测 168 条里有 53 条同样是仅目录名判据。本门只在
+**`TEST_ONLY` 未拆**：实测 168 条里有 53 条同样是仅目录名判据。本门只在
 `--audit` 里把这个残余数**显式报出来**，不改变其归类（拆它会动到另一类发现
 的语义，超出本次范围）。⇒ 弱信号总量 = `PATH_ONLY` + 该残余数。
 
@@ -129,16 +129,16 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 - **治理动作**：`demote promote revoke quarantine escalate rollback heal
   repair reconcile demotion promotion verdict judge`
 
-⭐ 口径的**已知泄漏**（必须明说）：词表终究是词表。
+口径的**已知泄漏**（必须明说）：词表终究是词表。
 `--all-items` 模式会把分类为 `OTHER`（非治理类）的资产也计数报出，
 让「漏了几条」可测量，而不是宣称零漏。
 
-⚠️ **弱消费者信号的口径**（呼应 DIR-REMEDY §2.5「导出 ≠ 调用」）：
+**弱消费者信号的口径**（呼应 DIR-REMEDY §2.5「导出 ≠ 调用」）：
 消费者 = 其它文件非测试区的**标识符出现**（含 `use` 导入与 `pub use` 再导出）。
 这是**弱信号** —— 只被 `use` 提到的资产算 `WIRED_OK`，但会被单独计数为
 `WEAK_ONLY`（info，不判红），让「只导出没调用」仍可见。
 
-## ⭐ ORPHAN_MODULE 与 check-truth-surface.sh 的重叠（必须说清）
+## ORPHAN_MODULE 与 check-truth-surface.sh 的重叠（必须说清）
 
 `check-truth-surface.sh` 的 `UNREACHABLE`/`UNDECLARED` 用**传递 mod 可达性**
 覆盖了同一批文件（含 `agent_guardrails/**` 4 个文件，见
@@ -164,13 +164,13 @@ r"""安全接线门 —— 抓「造了资产但没人调用」。
 基线默认路径：`scripts/security-wiring-baseline.txt`（格式对齐
 `scripts/truth-surface-baseline.txt`：`#` 理由注释行 + `KIND 定位符` 条目行）。
 
-⭐ **基线格式区分强弱信号靠的是 KIND 前缀本身**：`ZERO_CONSUMER <loc>` 与
+**基线格式区分强弱信号靠的是 KIND 前缀本身**：`ZERO_CONSUMER <loc>` 与
 `PATH_ONLY <loc>` 各占一种前缀，行尾的 `# L<n> (<判据>)` 注释同时把判据
 写进文件，所以「哪些条目只有目录名判据」在基线文件里也一眼可查。
 `read_baseline()` **不需要**为新 KIND 改动（它按 `KIND <loc>` 逐字读），
 拆分前的旧基线由 `fold_split_baseline()` 在比较阶段补齐。
 
-⛔ **建基线是需要判断的动作** —— 一旦建立，当前这些存量发现就被「合法化」。
+**建基线是需要判断的动作** —— 一旦建立，当前这些存量发现就被「合法化」。
 基线里必须逐条写理由（沿用 truth-surface 的做法：重算时保留既有 `#` 行）。
 """
 
@@ -182,7 +182,7 @@ import tempfile
 
 # （深 2 层 → 深 3 层），而这行按旧深度写了 3 层 dirname ⇒ REPO 少剥一层落到
 # `plugins/`，于是 INDEX/WF 全指错 ⇒ 元门恒红（恒红的门 = 没有门）。
-# ⚠️ 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
+# 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 ROOTS = ["neotrix-core/src", "neotrix-core/tests", "crates", "apps", "neobot", "desktop-ui/src"]
@@ -230,7 +230,7 @@ def mask_noncode(src, keep_strings=False):
     """把注释与字符串/字符字面量替换成等长空格，字节偏移保持不变。
 
     ``keep_strings=True`` 时**只**剥注释、保留字符串内容。
-    ⭐ 唯一用途：提取 ``#[path = "…"]`` 的属性值 —— 路径**就在字符串里**，
+    唯一用途：提取 ``#[path = "…"]`` 的属性值 —— 路径**就在字符串里**，
     用全掩码文本去匹配它必然什么都找不到（实测：`bin/experience` 因此
     被误报成孤儿，尽管 `bin/experience.rs` 用 7 个 `#[path]` 挂了它）。
     对属性值而言，剥注释已足够防误报，字符串内容是数据不是代码。
@@ -418,7 +418,7 @@ def test_spans(masked):
     for m in _CFG_ATTR.finditer(masked):
         if not _is_test_cfg(m.group(1)):
             continue
-        # ⛔ 两条容易漏的跳：
+        # 两条容易漏的跳：
         #   ① attribute 与 `mod` 之间有换行（`#[cfg(test)]\nmod tests {`），
         #      所以每轮都要先吃空白；
         #   ② `mod <name>` 本体本身。漏掉 ② 时 `masked[j]` 指向 `m` 而不是 `{`
@@ -442,7 +442,7 @@ def test_spans(masked):
             if mm:
                 j += mm.end()
                 continue
-            # ⭐ 2026-10-07 补：`#[cfg(test)]` 也可以**直接挂在 item 上**，
+            # 2026-10-07 补：`#[cfg(test)]` 也可以**直接挂在 item 上**，
             #    不带 `mod` 包裹。此前此处直接 `break` ⇒ `masked[j]` 指向 `fn`
             #    而非 `{` ⇒ 该属性**不产生任何区间** ⇒ 整个 item 被划进
             #    **生产区** ⇒ 报出假的 ZERO_CONSUMER。
@@ -456,7 +456,7 @@ def test_spans(masked):
             #   但 instrument 显示 test_spans 只产出 **1** 个区间（L145..L212）
             #   ⇒ L130/L138 两个属性被完全跳过。
             #
-            # ⚠️ 我曾两次提交「这里加个 item 正则」的修法，**两次都零效果**
+            # 我曾两次提交「这里加个 item 正则」的修法，**两次都零效果**
             #    （对照实验：修前修后 `当前/新增` 完全相同）。
             #    根因：单段 `item` 正则**连 `clear_for_tests` 都匹配不到**
             #    —— 因为 `fn` 之后还有**返回类型**才到 `{`。
@@ -600,7 +600,7 @@ def index_consumers(files):
     · ``tseen`` / ``tcalled``：**测试区** = ``#[cfg(test)]`` 块内的内容
       ∪ tests/ 目录下的文件内容 ⇒ 只用来区分 TEST_ONLY，不参与「已接线」判定。
 
-    ⭐ 为什么必须分两张表：TEST_ONLY 这一类**要求**能看到测试里的引用；
+    为什么必须分两张表：TEST_ONLY 这一类**要求**能看到测试里的引用；
     若只索引生产区，`test_hits` 恒为空 ⇒ TEST_ONLY 永远不会出现，
     「被测试引用但无生产消费者」会被错报成 ZERO_CONSUMER。
     """
@@ -656,7 +656,7 @@ POLICY_WORDS = re.compile(
 def _name_hit(text):
     """治理词表命中。
 
-    ⛔ 词表里**禁止出现空的分隔分支**（末尾多写一个 `|`）——
+    词表里**禁止出现空的分隔分支**（末尾多写一个 `|`）——
        `...|enforc|` 会编译成含空分支的正则，`search` 在任何位置都返回
        零宽匹配 ⇒ 谓词恒真 ⇒ 全仓每个资产都被判成治理类。
        本机实测症状：`_name_hit("tile")` 返回 True。
@@ -700,7 +700,7 @@ def classify(fi, kind, name, masked):
 
     返回 ``(是否治理类, 命中理由, 是否仅目录名)``。
 
-    ⛔ **不要用 `why == "path"` 反推「是否仅目录名」**：`why` 是
+    **不要用 `why == "path"` 反推「是否仅目录名」**：`why` 是
     `"+".join(reasons[:3])`，被截断到 3 段。虽然 path 在 reasons 里排第 3
     （下标 2）恰好不会被截掉、当前字符串比较是对的，但那是**巧合**：任何人
     往 reasons 里插一路信号就会静默改变语义。⇒ 显式返回第三项。
@@ -757,7 +757,7 @@ def find_orphan_modules(files, base):
                         hosts.append(os.path.join(parent, f))
             except OSError:
                 pass
-            # ⭐ Rust 的 `foo.rs` + `foo/` 约定：模块文件 `foo.rs` 与同名目录
+            # Rust 的 `foo.rs` + `foo/` 约定：模块文件 `foo.rs` 与同名目录
             #    `foo/` **平级**，且子模块声明写在 `foo.rs` 里，不在 `foo/` 里。
             #    只扫 `dirname(D)` 会漏掉这个宿主 ⇒ 把活目录误判成孤儿。
             #    实测：`neotrix-core/src/bin/experience.rs` 声明 `mod exp_absorb;`
@@ -787,9 +787,9 @@ def find_orphan_modules(files, base):
                     decl_test = True
             # `#[path = "experience/exp_util.rs"]` ⇒ 目录 experience 已接线
             # （模块名 exp_util 与目录名无关，故必须单看 path 属性）
-            # ⚠️ 属性值在**字符串**里，所以要在 pathattrs（保留字符串的掩码）
+            # 属性值在**字符串**里，所以要在 pathattrs（保留字符串的掩码）
             #    上匹配，不能用 prod/test（全掩码）。
-            # ⛔ pathattrs 不区分 cfg(test)：属性值在字符串里，剥注释后的
+            # pathattrs 不区分 cfg(test)：属性值在字符串里，剥注释后的
             #    文本已无法可靠区分生产/测试区。取**保守**方向：见到
             #    #[path] 指向该目录就算已接线（宁可漏报 ORPHAN_MODULE，
             #    不可误报一个活目录）。
@@ -873,7 +873,7 @@ def analyze(roots, base):
                     "weak": weak_path,
                 })
             else:
-                # ⭐ 仅目录名判据 ⇒ 归入 PATH_ONLY，不与真需要人工定性的
+                # 仅目录名判据 ⇒ 归入 PATH_ONLY，不与真需要人工定性的
                 #    ZERO_CONSUMER 混在一起（见模块 docstring 的实测表）。
                 findings.append({
                     "kind": PATH_ONLY if weak_path else "ZERO_CONSUMER",
@@ -916,7 +916,7 @@ def analyze(roots, base):
 def read_baseline(path):
     """读基线：忽略空行与 `#` 理由注释；返回 ``{kind: set(loc)}`` 与理由行列表。
 
-    ⚠️ **本函数刻意不认识 `PATH_ONLY`** —— 它按 `KIND <loc>` 逐字读，
+    **本函数刻意不认识 `PATH_ONLY`** —— 它按 `KIND <loc>` 逐字读，
     新的 KIND 前缀天然被接受（无需改动即可读回拆分后的基线），
     而拆分前的旧基线里那 693 条仍以 `ZERO_CONSUMER` 存在。
     那部分由 `fold_split_baseline()` 在**比较阶段**补齐，避免动到这里的
@@ -934,7 +934,7 @@ def read_baseline(path):
             s = s.strip()
             if not s:
                 continue
-            # ⛔ 键必须与 `baseline_keys()` 逐字一致：`KIND <loc>`，
+            # 键必须与 `baseline_keys()` 逐字一致：`KIND <loc>`，
             #    且要**剥掉条目行尾的 `# L123 (reason)` 注释**。
             #    漏了这一步 ⇒ 读回来的键与算出来的键对不上 ⇒ 每条都判成
             #    "新增" ⇒ 基线永远绿不了。（沿用 truth-surface 的读法。）
@@ -952,7 +952,7 @@ def baseline_keys(findings):
 def stale_verdict(stale, fail_on_stale):
     """基线里已消失的条目该不该判红。返回 ``(should_fail, reason)``。
 
-    ⭐ 2026-10-12 新增（吸收 `earendil-works/pi` 的白名单**双向棘轮**）。
+    2026-10-12 新增（吸收 `earendil-works/pi` 的白名单**双向棘轮**）。
 
     **为什么需要它**：本门原本只棘轮一个方向 ——
     `fresh`（新造资产没人调用）判红，`stale`（基线条目已消失）只打印一行
@@ -972,7 +972,7 @@ def stale_verdict(stale, fail_on_stale):
     本仓对应物就是这份基线；Cargo 没有 npm 的「生命周期脚本」概念，
     故**不搬那个具体机制，只搬「白名单条目失效必须报错」这条性质**。
 
-    ⛔ 默认仍**不判红**（`fail_on_stale=False`）：改了默认行为会让所有
+    默认仍**不判红**（`fail_on_stale=False`）：改了默认行为会让所有
     引用本门的 CI 立刻多出 N 条红，而其中 (a) 类是正常演进、不是缺陷。
     故做成显式开关，并把**判红逻辑抽成本函数以便单测**——
     判据写在别处就会和实际行为漂移，而漂移的方向通常是**永远不红**。
@@ -998,12 +998,12 @@ SPLIT_PAIRS = (("ZERO_CONSUMER", PATH_ONLY),)
 def fold_split_baseline(known, cur):
     """让拆分前的旧基线继续有效；返回 ``(有效键集, 被折叠的条数)``。
 
-    ⭐ 为什么要这一层：把 `PATH_ONLY` 从 `ZERO_CONSUMER` 里拆出来，会让
+    为什么要这一层：把 `PATH_ONLY` 从 `ZERO_CONSUMER` 里拆出来，会让
     旧基线里那 693 条 `ZERO_CONSUMER <loc>` 与新算出的 `PATH_ONLY <loc>`
     **键对不上** ⇒ `--strict` 会一次性报 693 条「新增」+ 693 条「已消失」。
     那不是新增技术债，只是**重新定性**，不该让门红。
 
-    ⛔ 折叠是**有条件的**：只有当旧基线里**逐字存在** `ZERO_CONSUMER <loc>`
+    折叠是**有条件的**：只有当旧基线里**逐字存在** `ZERO_CONSUMER <loc>`
     这一行时，才认为它覆盖了 `PATH_ONLY <loc>`。⇒ 基线已经重算成新格式后，
     本函数是**空操作**；且永远不会掩盖真正的新增条目（新条目在旧基线里
     不存在对应行）。返回的计数用于在报告里显式披露这次重新定性。
@@ -1127,7 +1127,7 @@ def main(argv):
         os.makedirs(os.path.dirname(os.path.abspath(target)) or ".", exist_ok=True)
         marker = "# generated by scripts/ops/nt_security_wiring.py --baseline"
         with open(target, "w", encoding="utf-8") as fh:
-            # ⛔ 既有 `#` 理由行会被原样保留（沿用 truth-surface 的做法）。
+            # 既有 `#` 理由行会被原样保留（沿用 truth-surface 的做法）。
             #    但 marker 本身也要保留 —— 原来这里无条件再写一遍 marker，
             #    于是**每重算一次就多一行重复表头**（实测 2026-10-06：已积累 2 行）。
             if reasons:
@@ -1179,7 +1179,7 @@ def main(argv):
         print(f"ℹ️ {folded} 条由旧基线的 ZERO_CONSUMER 重新定性为 {PATH_ONLY}"
               "（仅目录名判据）—— 不计入新增")
     if stale:
-        # ⭐ 2026-10-12: 这条从「可清理」升级为**点名盲区**。本门的棘轮是
+        # 2026-10-12: 这条从「可清理」升级为**点名盲区**。本门的棘轮是
         #    **单向**的 —— `fresh` 判红、`stale` 不判红。stale 有两种成因，
         #    而本门**无法区分**它们：
         #      (a) 资产真被修好/删掉了 ⇒ 应当清理基线（好）；
@@ -1292,7 +1292,7 @@ def self_test():
             "pub mod wired_ok;\n"
             "pub mod wired_ok_consumer;\n"
         ))
-        # ⚠️ (g)/(h) 的夹具目录必须**放在 `src/` 之下**：夹具根是 tmp 本身，
+        # (g)/(h) 的夹具目录必须**放在 `src/` 之下**：夹具根是 tmp 本身，
         #    根级目录的 `parent` 为空 ⇒ `find_orphan_modules()` 的宿主扫描
         #    整段被跳过 ⇒ 该目录必被判成 ORPHAN_MODULE，而 `analyze()` 会
         #    `continue` 跳过孤儿目录里的**全部**文件 ⇒ 分类根本不会执行。
@@ -1451,8 +1451,8 @@ def self_test():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    # ⭐ 掩码器单元断言：(源, 必须消失的标识符, 必须保留的标识符)
-    # ⛔ 不断言「标识符全集相等」—— 关键字（let/fn）也是标识符，那样写断言
+    # 掩码器单元断言：(源, 必须消失的标识符, 必须保留的标识符)
+    # 不断言「标识符全集相等」—— 关键字（let/fn）也是标识符，那样写断言
     #    既脆弱又与本门用途无关。本门只关心「字面量/注释里的词消失、代码里的词留下」。
     cases = [
         ('let s = r#"rm -rf Cmd::new"#; let x = 1;',
@@ -1468,8 +1468,8 @@ def self_test():
         ('let msg = "line1\\nline2"; let h = 3;',
          ["line1", "line2"], ["let", "msg", "h"]),
     ]
-    # ⭐ 谓词语义断言：治理词表必须「有命中 / 无命中」两头都对。
-    # ⛔ 这条是被真 bug 逼出来的：词表末尾多一个 `|` ⇒ 产生空分支 ⇒
+    # 谓词语义断言：治理词表必须「有命中 / 无命中」两头都对。
+    # 这条是被真 bug 逼出来的：词表末尾多一个 `|` ⇒ 产生空分支 ⇒
     #    `search` 在任意位置零宽匹配 ⇒ `_name_hit` 恒真 ⇒ 全仓每个 pub 项
     #    都被当成治理类（实测 `_name_hit("tile") == True`）。
     #    ⇒ 谓词型常量必须被断言，不能只靠「跑起来没崩」。
@@ -1478,7 +1478,7 @@ def self_test():
                        ("DnsEgressPolicy", True), ("ToolSandbox", True),
                        ("SecurityManager", True), ("demote_mislabeled", True),
                        ("AdmissionControl", True), ("verify_query", True),
-                       # ⭐ 下面 6 条是 (g)/(h) 两个夹具的**前提**：它们的资产名 /
+                       # 下面 6 条是 (g)/(h) 两个夹具的**前提**：它们的资产名 /
                        #    文件名 / 目录名必须**真的**不命中治理词表，否则夹具会
                        #    因为一个自己都没料到的词命中而被误判成强信号，
                        #    于是 (g)/(h) 变成永真的假测试。
@@ -1500,7 +1500,7 @@ def self_test():
         else:
             say(True, f"掩码器 {src[:34]!r} -> 剩余 {sorted(got)} · 偏移等长")
 
-    # ⭐ `fold_split_baseline()` 单元断言：拆分前的旧基线必须继续有效。
+    # `fold_split_baseline()` 单元断言：拆分前的旧基线必须继续有效。
     #    这段逻辑**只在比较阶段**生效，坏掉的表现是 `--strict` 一次性报
     #    693 条假「新增」—— 即门在基线重算之前一直红。
     L = "neotrix-core/src/x.rs::Thing"
@@ -1519,7 +1519,7 @@ def self_test():
         "fold: 旧基线里没有的定位符**不会**被折叠（不掩盖真正的新增）")
 
     # ---- 2026-10-12: `stale_verdict()` 单元断言（--fail-on-stale 棘轮）----
-    # ⭐ 这段**不是**锦上添花：判据写在别处就会和实际行为漂移，而漂移的
+    # 这段**不是**锦上添花：判据写在别处就会和实际行为漂移，而漂移的
     #    方向通常是「永远不红」。所以必须同时锁住**能红**与**不误红**两侧。
     S = ["ZERO_CONSUMER a.rs::A"]
     say(stale_verdict([], True) == (False, ""),

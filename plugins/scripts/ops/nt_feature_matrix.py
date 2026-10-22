@@ -83,7 +83,7 @@ def read_features(toml: Path) -> dict[str, list[str]]:
 def gate_counts(roots: list[Path]) -> dict[str, int]:
     """统计每个 feature 门控了多少 .rs 文件（死 feature 检测依据）。
 
-    ⛔ 2026-10-09 修正一个**假阳性盲区**：原先只扫 `neotrix-core/src`，
+    2026-10-09 修正一个**假阳性盲区**：原先只扫 `neotrix-core/src`，
     于是 `mail` 被判「零门控的死 feature」——
     但 `neotrix-core/tests/mail_integration_test.rs` 有
     `#![cfg(feature = "mail")]`，且该文件**1358 行**、是真集成测试。
@@ -109,14 +109,14 @@ def gate_counts(roots: list[Path]) -> dict[str, int]:
 
 def classify(declared: list[str], gates: dict[str, int],
              features: dict[str, list[str]] | None = None) -> list[dict]:
-    """⛔ 2026-10-09：新增「依赖转发旗标」这一类。
+    """2026-10-09：新增「依赖转发旗标」这一类。
 
     `X = ["dep:X"]` 是 cargo 的**可选依赖转发旗标**：它开/关一个 optional 依赖，
     按设计就**不会**有 `#[cfg(feature = "X")]` ⇒ 拿「零门控」判它死是**误判**。
     实测误判两例：
       - `anydoc`：`anydoc::Format` 在 3 个源文件里**真的被用着**，且在 default 集里；
       - `anyhow`：这才是真死依赖（`anyhow::` 全仓 0 引用）。
-    二者在旧输出里长得一模一样（都是「❌ 死 feature(零门控)」）⇒ 无法分辨。
+    二者在旧输出里长得一模一样（都是「死 feature(零门控)」）⇒ 无法分辨。
     """
     features = features or {}
     rows = []
@@ -189,7 +189,7 @@ def main() -> int:
         return 2
 
     declared = read_features(toml)
-    # ⛔ 必须含 tests/，否则会把「门控了集成测试的特性」误判成死 feature。
+    # 必须含 tests/，否则会把「门控了集成测试的特性」误判成死 feature。
     gates = gate_counts([src, root / "neotrix-core" / "tests"])
     rows = classify(list(declared), gates, declared)
 

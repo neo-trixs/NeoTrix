@@ -24,12 +24,12 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 
 ## 刻意不查什么
 
-- ⛔ 不扫描整个 `neotrix-core` 的 `pub trait`。那会把内部辅助 trait 全算成端口，
+- 不扫描整个 `neotrix-core` 的 `pub trait`。那会把内部辅助 trait 全算成端口，
   产生大量误报并训练人忽略门。本门只扫 **manifest 声明的 K1 端口锚文件**；
   新增端口必须落在这组锚文件里，否则它连“端口”都没登记。
-- ⛔ 不检查 trait 方法签名/值类型/Result 约束（完整端口契约检查需要 Rust 类型系统，
+- 不检查 trait 方法签名/值类型/Result 约束（完整端口契约检查需要 Rust 类型系统，
   属 P2）。本门只保证「端口集合不偷偷扩张 + 声明 trait 真实存在」。
-- ⛔ 不把 `materialized=7/9`（tool=module-only, clock=external）伪装成 9/9；
+- 不把 `materialized=7/9`（tool=module-only, clock=external）伪装成 9/9；
   输出会如实报告缺口。
 
 ## 用法

@@ -25,7 +25,7 @@
   4. 用**git 首次提交日期** + **仓内消费者数**给出「谁是冻结的旧分叉」的证据
      —— 但**不裁决**，只把证据摆出来（同 G7 / 无定点不改）。
 
-⛔ 为什么输出不是门
+为什么输出不是门
   「该删哪一份」是**产品/架构决策**，判据是意图而不是文本相似度。
   本工具把决策所需的**证据**备齐，删除动作留给 owner 裁决并单独立项。
 
@@ -120,7 +120,7 @@ def fn_map(fd, path):
 
 
 # ── 同名 impl 的方法集指纹（2026-09-30 新增）────────────────────────────
-# 起因：`MIRROR-BANK §7` 记录的 ⛔ P1 跨域错位 —— L0 里藏着 L5 的
+# 起因：`MIRROR-BANK §7` 记录的 P1 跨域错位 —— L0 里藏着 L5 的
 # `IITPhiCalculator` 陈旧分叉。原版本工具只比**同名模块**的函数重叠，
 # 而该分叉藏在两个**不同模块名**的文件里（`nt_core_consciousness_types.rs`
 # vs `nt_iit_phi.rs`）⇒ 按模块名匹配根本看不见它。
@@ -147,7 +147,7 @@ def _brace_end(clean: str, open_at: int) -> int:
 def impl_methods(fd, path, all_visibility=False):
     """该文件里每个 `impl <Type>` 的方法集合。返回 {Type: {method,...}}。
 
-    ⚠️ 2026-09-30 修正（真实误报）：首版**只收 `pub fn`**，于是把
+    2026-09-30 修正（真实误报）：首版**只收 `pub fn`**，于是把
     「方法存在但可见性不同」误报成「缺方法」。
     实测踩中：`WalshMemoryIndex` 的 l0 版把 `wh_dot`/`wh_inverse`/
     `wh_transform` 设为 `pub fn`（12 个全 pub），而 types 与 l5 版
@@ -379,7 +379,7 @@ def report_inverted_hierarchy(fd, roots, limit):
 # 起因：删掉 `l6_meta/nt_core_qtest.rs`（538 行，含 15 个测试）后发现 ——
 # 那个文件**从未被编译**，因为 `l6_meta/mod.rs` 里根本没有 `pub mod nt_core_qtest`。
 #
-# ⚠️ 这是**另外两个工具都看不见的盲区**：
+# 这是**另外两个工具都看不见的盲区**：
 # `nt_dup_dead` / `nt_pub_dead` 都基于源码**文本**分析「有什么」，
 # 而孤儿文件的问题是「**是否被编译**」—— 文本再丰富也不回答这个问题。
 # ⇒ 只能沿 **mod 声明链**核实：从 crate 根（lib.rs/main.rs）出发，
@@ -440,7 +440,7 @@ def reachable_mods(entry: str, fd=None):
             #   若当前文件是 `X/mod.rs`  ⇒ 候选 `X/name.rs`、`X/name/mod.rs`
             #   若当前文件是 `X.rs`        ⇒ 候选 `X/name.rs`（同名子目录优先）、
             #                                  `name.rs`（同级）
-            # ⚠️ 坑 3（首版修正时引入）：`lib.rs`/`main.rs` 是**特例** ——
+            # 坑 3（首版修正时引入）：`lib.rs`/`main.rs` 是**特例** ——
             #   它们没有同名目录，若按「去掉 .rs 得 x_stem」处理，
             #   `lib.rs` 会算出 `src/li/` 这个不存在的目录，
             #   候选全落空 ⇒ 可达数从 2187 掉到 **10**。
@@ -476,7 +476,7 @@ def report_orphan_files(roots, limit, fd=None):
         for cand in (os.path.join(base, 'lib.rs'), os.path.join(base, 'main.rs')):
             if os.path.isfile(cand):
                 entries.append(cand)
-        # ⚠️ 坑 4：`src/bin/*.rs` 与 `src/bin/<name>/main.rs` 由 **cargo 自动发现**，
+        # 坑 4：`src/bin/*.rs` 与 `src/bin/<name>/main.rs` 由 **cargo 自动发现**，
         #    **不经 `mod` 声明**。漏掉这条 ⇒ 每个 bin 都被误报成孤儿
         #    （实测 `src/bin` 下 20 个文件全是假孤儿）。
         binroot = os.path.join(base, 'bin')
@@ -517,7 +517,7 @@ def report_orphan_files(roots, limit, fd=None):
     shown = rows[:limit]
     for o, n in shown:
         print('   %-88s 测试 %d' % (os.path.relpath(o, REPO), n))
-    # ⛔ 计数与展示必须一致：否则读的人看到「孤儿 167」却只看到 21 行，
+    # 计数与展示必须一致：否则读的人看到「孤儿 167」却只看到 21 行，
     # 会把 21 当成全部 —— 这就是「声称 vs 实际」的失真。
     # 本轮实测：默认 limit 下报告 167、实显 21，差 146 条看不见。
     # 而 `compressor.rs`(7 测试) / `nt_crypto_util.rs`(3 测试) 恰好在被截断的那段里
@@ -543,13 +543,13 @@ def report_orphan_files(roots, limit, fd=None):
 # **4 个模块 / 约 4,300 行 / 129 个从不运行的测试**静默消失。
 # 其中 `hybrid_retrieval` 实测 **0 编译错误** —— 纯属**笼统注释的误伤**。
 #
-# ⚠️ 为什么 `--orphan` 抓不到：它报「文件不可达」，但**不解释原因**。
+# 为什么 `--orphan` 抓不到：它报「文件不可达」，但**不解释原因**。
 # 而「被注释掉的 mod 声明」正是最常见的**可修复**成因 ——
 # 它是一个**明确的、单行的、可撤销的开关**，比「忘记声明」好处理得多。
 #
 # 判据：`// pub mod X;` / `//mod X;` 形式，且对应文件在磁盘上存在。
 #   ⇒ 若文件不存在，说明是纯注释残留（无害），不报。
-# ⛔ 不判删：注释掉可能是有意的（等 ABI 决策 / 等修 bug），
+# 不判删：注释掉可能是有意的（等 ABI 决策 / 等修 bug），
 #    本工具只**把候选连同「开启后是否编译通过」的事实**呈现出来。
 
 _COMMENTED_MOD = re.compile(
@@ -570,7 +570,7 @@ def report_commented_mods(fd, roots, limit):
             if '/target' in norm or '/.worktrees' in norm:
                 continue
             for f in sorted(files):
-                # ⚠️ 这里**不能**跳过 `mod.rs`：被注释掉的 mod 声明
+                # 这里**不能**跳过 `mod.rs`：被注释掉的 mod 声明
                 # **恰恰绝大多数就写在 mod.rs 里**（Rust 的模块声明
                 # 惯例位置）。我第一版写了 `f == 'mod.rs': continue`
                 # —— 结果 0 命中，且原因极隐蔽：正则明明能匹配、
@@ -580,7 +580,7 @@ def report_commented_mods(fd, roots, limit):
                     continue
                 p = os.path.relpath(os.path.join(dirpath, f), REPO)
                 try:
-                    # ⚠️ 这里必须读**原文**、不能用 `strip_noise`：
+                    # 这里必须读**原文**、不能用 `strip_noise`：
                     # 本检查要找的**正是注释里的文本**，而 `strip_noise`
                     # 的职责就是把注释剥掉 ⇒ 用它会得到 0 命中（我第一版
                     # 就踩了这个坑：判据「看起来对」但恒为假）。

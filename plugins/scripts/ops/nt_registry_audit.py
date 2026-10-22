@@ -25,11 +25,11 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
 
 ## 刻意不查什么
 
-- ⛔ 不启动 Rust、不跑 `register_all_crystal_plugins()`；这是纯文本静态闭包，
+- 不启动 Rust、不跑 `register_all_crystal_plugins()`；这是纯文本静态闭包，
   运行期登记失败由 serve 的 fail-open 报告负责。
-- ⛔ 仓库当前没有 `ManifestPlugin` trait（`rg 'trait ManifestPlugin'` 零命中）；
+- 仓库当前没有 `ManifestPlugin` trait（`rg 'trait ManifestPlugin'` 零命中）；
   manifest 路径由 market JSON 孪生覆盖，不伪造一个不存在的 trait 检查。
-- ⛔ 不重复 `check-skill-gate.sh` 的 frontmatter/license/triggers 检查；本门只查
+- 不重复 `check-skill-gate.sh` 的 frontmatter/license/triggers 检查；本门只查
   「文件 ↔ 索引」覆盖，避免与既有门产生第二套判据。
 
 ## 用法

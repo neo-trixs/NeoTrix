@@ -19,7 +19,7 @@
 | `serde-shape` | 该字段所在 struct 派生了 Serialize/Deserialize | 对外数据形状 ⇒ 判「保留」还是「删」属设计决策 |
 | `noise` | 字段名在同 struct 内**异名近名**（`enabled`/`active` 等） | 配置噪声 ⇒ 不动 |
 
-# ⛔ 本工具不做的事
+# 本工具不做的事
 
 **不删任何字段。** 判据是「证据采集」，处置是「人的决策」。
 理由：`written-only` 只说明"生产区无人读"，**不说明**"值无意义" ——
@@ -34,7 +34,7 @@ python3 scripts/ops/nt_pending_fields_adjudicate.py --json      # 机读
 python3 scripts/ops/nt_pending_fields_adjudicate.py --field arb_opportunity
 ```
 
-# ⛔ 只读性（R-SCAN-4）
+# 只读性（R-SCAN-4）
 
 只做 `read` / `re`：读文件、正则匹配、打印。**无任何写操作**，
 不动仓库状态、不跑 cargo。
@@ -53,7 +53,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 ROOTS = [REPO / "neotrix-core" / "src", REPO / "crates"]
 
-# ⛔ 绝不用 `rg -E`（本机静默返回 0，见 AGENTS.md §4.2）；一律 `rg --no-config`。
+# 绝不用 `rg -E`（本机静默返回 0，见 AGENTS.md §4.2）；一律 `rg --no-config`。
 RG = ["rg", "--no-config", "--no-heading", "-n"]
 
 DERIVE_RE = re.compile(r"#\[derive\([^)]*\b(Serialize|Deserialize)\b[^)]*\)\]")
@@ -103,7 +103,7 @@ class Verdict:
 
     @property
     def confidence(self) -> str:
-        """证据强度。⚠️ `low` 一律要求人工复核，不自动处置。"""
+        """证据强度。`low` 一律要求人工复核，不自动处置。"""
         if self.prod_reads:
             return "high"                   # 有生产读取点，证据是文件:行
         if self.prod_writes:
@@ -116,7 +116,7 @@ class Verdict:
 def load_pending() -> list[tuple[str, int, str]]:
     """从 check-dead-config-flag.sh 的输出取「待人工判定」清单。
 
-    ⛔ **不硬编码任何数字** —— 门输出变了就跟着变（R-SCAN-3）。
+    **不硬编码任何数字** —— 门输出变了就跟着变（R-SCAN-3）。
     """
     script = REPO / "scripts" / "check-dead-config-flag.sh"
     if not script.exists():
@@ -138,7 +138,7 @@ def load_pending() -> list[tuple[str, int, str]]:
 def strip_test_and_comment_regions(lines: list[str]) -> list[bool]:
     """标出每行是否在 `#[cfg(test)]` 块内或属于注释。
 
-    ⛔ 这是本工具的**核心正确性来源**：D2 的「待人工判定」之所以需要人，
+    这是本工具的**核心正确性来源**：D2 的「待人工判定」之所以需要人，
     就是因为测试里的用法不算生产证据。
     """
     in_test_block = False
@@ -174,7 +174,7 @@ def classify_use(text: str) -> str:
 def collect_uses(fname: str, decl_path: str) -> list[FieldUse]:
     r"""收集该字段在全仓的用法。
 
-    # ⛔⛔ **第一版这个函数产出了大量假阳性**，实测暴露的问题：
+    # **第一版这个函数产出了大量假阳性**，实测暴露的问题：
     #   字段名 `debug` 命中了 `#[derive(Debug, Clone)]`；
     #   字段名 `text`   命中了 `let text = query.to_lowercase()`；
     #   字段名 `success` 命中了完全无关的局部变量。
@@ -207,7 +207,7 @@ def collect_uses(fname: str, decl_path: str) -> list[FieldUse]:
             is_decl_file = (rel == decl_path)
             for i, ln in enumerate(lines):
                 t = ln.strip()
-                # ⛔ 先剔除与字段访问语法无关的行（derive / use / 字符串字面量 / 宏）
+                # 先剔除与字段访问语法无关的行（derive / use / 字符串字面量 / 宏）
                 if re.search(r"#\[derive", ln) or re.search(r"^use\s", ln):
                     continue
                 # 字符串字面量里出现同名字段名 —— 不是字段使用

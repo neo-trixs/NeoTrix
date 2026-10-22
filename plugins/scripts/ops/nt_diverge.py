@@ -23,7 +23,7 @@
   python3 scripts/ops/nt_diverge.py --ours <low> --theirs <high> [--name <fn>]
   python3 scripts/ops/nt_diverge.py --ours <low> --theirs <high> --selftest
 
-⛔ 只报告不裁决：「谁的实现是对的」是领域判断，需要行为对位（nt_parity_ref）取
+只报告不裁决：「谁的实现是对的」是领域判断，需要行为对位（nt_parity_ref）取
 oracle 后逐条判定。本工具的产出是**待定性清单**，不是结论。
 """
 import argparse
@@ -48,7 +48,7 @@ def load(fn):
 def owner_before(clean, pos):
     """返回该 fn 所属的 impl/struct/enum 名；顶层 fn ⇒ '(free)'。
 
-    ⚠️ 不能靠 '\\nimpl' 找锚点：`clean` 是 `strip_noise` 的输出，**换行已被保留**，
+    不能靠 '\\nimpl' 找锚点：`clean` 是 `strip_noise` 的输出，**换行已被保留**，
     但本函数曾用 `head.rfind('\\nimpl')` 并在自证里失败 —— 真实原因是
     我在自证样例里把样例写成了**单行无换行**以外的各种形态，行为不稳定。
     ⇒ 改为**按位置向前扫描最近的类型/impl 关键字**，不依赖换行。
@@ -81,7 +81,7 @@ def owner_before(clean, pos):
 def extract_owner_fn(fd, src, name, owner):
     """按 (name, owner) 精确取函数体。
 
-    ⛔ **不能用 `fd.extract_fn(src, name)`**：它返回该文件中**同名函数的第一个**，
+    **不能用 `fd.extract_fn(src, name)`**：它返回该文件中**同名函数的第一个**，
     与 owner 无关。实测：`impl Gamma{pick}` 排在 `impl Alpha{pick}` 之前时，
     取 `Alpha::pick` 会拿到 `Gamma` 的身体 ⇒ 把逐字相同的两份判成 DIVERGENT。
     ⇒ 这里自己按 owner 边界切：找到 owner 的 impl 块，在**块内**找 fn。
@@ -200,7 +200,7 @@ def analyse(ours_root, theirs_root, only=None):
 
     rows = []
     for n in names:
-        # ⚠️ **必须按 owner 配对**，不能对同名函数做笛卡尔积
+        # **必须按 owner 配对**，不能对同名函数做笛卡尔积
         # （自证抓到：同名函数分属 2 个 owner 时，笛卡尔积会把
         #   「A::f 与 A::f 逐字相同」和「A::f 与 B::f 不同」交叉成假 DIVERGENT）。
         owners_a = {o for (o, _b) in a[n]}

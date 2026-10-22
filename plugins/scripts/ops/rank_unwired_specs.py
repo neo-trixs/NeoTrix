@@ -51,7 +51,7 @@ ADJUDICATION_HINTS = (
 CRATES = ("crates", "neotrix-core")
 
 FIELD_RE = re.compile(r"^\s*pub\s+(\w+)\s*:")
-# ⛔ 必须带 re.MULTILINE：`defs_of` 用 `finditer(整文件文本)`，没有 MULTILINE
+# 必须带 re.MULTILINE：`defs_of` 用 `finditer(整文件文本)`，没有 MULTILINE
 # 时 `^` 只匹配字符串开头 ⇒ **一条都匹配不到** ⇒ 同名类型检测恒为「无歧义」。
 # 2026-10-12 实测：据此 `A?` 档恒空，差点把同名类型当成干净 A 档。
 # （per-line 的 `.match(line)` 路径不受影响，故分档主体当时是对的。）
@@ -70,9 +70,9 @@ USAGE_RE = None  # 运行时按类型名构造
 def collect() -> list[dict]:
     """抽出每条标记：文件 / struct / 字段 / 该 struct 在**类型位置**被引用的文件。
 
-    ⚠️ 关键修正（2026-10-12）：初版把「同名 struct 的定义数」当引用数 ⇒ 恒为 0，
+    关键修正（2026-10-12）：初版把「同名 struct 的定义数」当引用数 ⇒ 恒为 0，
     A 档永远为空（实测 `Section` 明明出现在 8 个文件却判 0）。现按**类型位置**
-    出现判定，并输出引用文件清单供人复核。⛔ 名字碰撞仍可能造成误判 ⇒
+    出现判定，并输出引用文件清单供人复核。名字碰撞仍可能造成误判 ⇒
     分档只作**排序提示**，结论须看 `refs` 列复核。
     """
     sources: list[tuple[Path, str]] = []
@@ -99,7 +99,7 @@ def collect() -> list[dict]:
     for p, text in sources:
         rel = str(p.relative_to(REPO))
         crate_root = REPO / rel.split("/")[0]
-        # ⚠️ 必须在这里取：定义文件的 stem 是「本条目」的归因锚点。
+        # 必须在这里取：定义文件的 stem 是「本条目」的归因锚点。
         #   早前一版把它写在准备循环里 ⇒ 用的永远是**最后一个文件**的 stem，
         #   于是归因全判不中（A 档塌成 0，全部落进「存疑」）。
         mod_name = p.stem
@@ -132,7 +132,7 @@ def collect() -> list[dict]:
                 usage = re.compile(
                     rf"(?::|->|<)\s*{re.escape(cur_struct)}\b|\b{re.escape(cur_struct)}\s*\{{"
                 )
-                # ⭐ 归因判据（2026-10-12 修正）：光「别处出现这个名字」**不足** ——
+                # 归因判据（2026-10-12 修正）：光「别处出现这个名字」**不足** ——
                 # 实测有 30 条落到这一类，其中大量是**同名不同类型**（如 nt_shield 的
                 # `Section` 被成本核算文件引用）与**再导出**（`mod.rs` 的 pub use）。
                 # Rust 里用某类型要么 `use` 进来，要么写全限定路径 ⇒ 二者之一能指向
@@ -197,7 +197,7 @@ def find_stale_markers() -> list[dict]:
     `nt_detection.rs:129/152` 的生产代码正在读它。
 
     判据（可复核）：字段名出现在**本文件之外**、且所在行不在 `#[cfg(test)]`
-    之后、且不是注释。⛔ 只是**候选**清单，仍需人确认「那一读真的消费的是它」。
+    之后、且不是注释。只是**候选**清单，仍需人确认「那一读真的消费的是它」。
     """
     out: list[dict] = []
     sources = []
@@ -230,7 +230,7 @@ def find_stale_markers() -> list[dict]:
             if not field:
                 continue
             pat = re.compile(rf"\b{re.escape(field)}\b")
-            # ⛔ 排除「字段初始化」：`field: value,` 是**写**，不是**读**。
+            # 排除「字段初始化」：`field: value,` 是**写**，不是**读**。
             #   实测假阳性：`PerConfig::min_score_to_converge` 的唯一「读点」其实是
             #   `min_score_to_converge: 0.7,` 这个字面量初始化。
             init = re.compile(rf"^\s*(pub\s+)?{re.escape(field)}\s*:")
@@ -249,7 +249,7 @@ def find_stale_markers() -> list[dict]:
                         continue  # 初始化/赋值 = 写，不是读
                     if STRUCT_RE.match(ql):
                         continue
-                    # ⛔ 必须给**仓库相对路径**：只给 basename 时同名文件无法定位
+                    # 必须给**仓库相对路径**：只给 basename 时同名文件无法定位
                     #   （实测候选清单里出现过定位不到的文件名）。
                     readers.append(qrel)
                     break
@@ -395,7 +395,7 @@ def main() -> int:
         return 0
 
     all_items = collect()
-    # ⛔ 档位集合必须包含 "ambiguous"：漏掉会让总数比实际少一截（本轮实测 168→141，
+    # 档位集合必须包含 "ambiguous"：漏掉会让总数比实际少一截（本轮实测 168→141，
     # 因为 A? 项未被计入却仍被当成"已分档"）。
     TIERS = ("A", "ambiguous", "unknown", "adjudicated", "B", "C")
     counts = {t: sum(1 for it in all_items if it["tier"] == t) for t in TIERS}

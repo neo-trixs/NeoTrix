@@ -22,7 +22,7 @@ nt_ci_wiring — CI 步骤接线的结构性守门。
 
   (O) 依赖排序：任何 run 里引用了 `dist` / `UI_DIST` / `frontendDist` 的步骤，
       必须排在某个运行 `vite build` / `pnpm run build` / `pnpm build` 的步骤**之后**。
-      ⛔ 只查「读 dist 的前面是否有 build」—— 不查「build 是否成功」
+      只查「读 dist 的前面是否有 build」—— 不查「build 是否成功」
       （那是 cargo/pnpm 的职责，不是本门）。
 
   (U) 不可达检测：一个步骤若是 `continue-on-error: true`，或其 `if:` 条件里
@@ -37,7 +37,7 @@ nt_ci_wiring — CI 步骤接线的结构性守门。
       `nt_gate_coverage.py` 的豁免表里有 entry。
       ⇒ 本窗口第 1 条修复抓的正是这个缺口（11 道门不在任何 workflow）。
 
-# ⛔ 本门不做什么
+# 本门不做什么
 
 不验证「门在真实 runner 上绿」—— 那是 CI 的事，本门无法触达。
 本门只保证「**结构上**不可能跑不到、不可能在缺依赖时运行、不可能被无声跳过」。
@@ -79,7 +79,7 @@ def _yaml_steps() -> list[tuple[str, dict]]:
         # 其后的注释块一并吞入 ⇒ 任一 `- name:` 无配对 `run:`（或注释里出现路径
         # 字样）即整体错位。实证载体：CI macos runner 无 pyyaml（本机有 6.0.3），
         # 回退路径把 nt_ci_wiring 上方注释块（内含 "neobot-ui/dist" 等字样）配给了
-        # "neobot library tests" 步骤 ⇒ 假 ❌（run-64 desktop job；本机以
+        # "neobot library tests" 步骤 ⇒ 假（run-64 desktop job；本机以
         # PYTHONPATH 屏蔽 yaml 可一比一复现）。
         # 2026-10-18 rev2：rev1 只认带 dash 的 `- run:`，漏掉 `- name:` 变体里无
         # dash 的 `run:` 键（yaml 模式找得到的引用回退模式找不到 ⇒ (L) 假 ⓘ 多出
@@ -98,7 +98,7 @@ def _yaml_steps() -> list[tuple[str, dict]]:
                 indent = len(ln) - len(ln.lstrip(" "))
                 m = re.match(r"-\s*(name|uses|run)\s*:\s*(.*)$", s)
                 if not m and indent <= 8:
-                    # `- name:` 变体下无 dash 的步骤键；⛔ 只在浅缩进层认
+                    # `- name:` 变体下无 dash 的步骤键；只在浅缩进层认
                     # （深于 8 一律视作 run 块体，防把脚本正文里的 `run:` 字样当键）。
                     m = re.match(r"(name|uses|run)\s*:\s*(.*)$", s)
                 if m:
@@ -165,7 +165,7 @@ def _script_reads_dist(run_text: str) -> bool:
     2026-10-07 收紧：只有显式「要求 dist 就位」才是硬依赖。
       · `requireFreshDist(` / `neobotDistFresh(` = 公用件，缺 dist 就 exit 1 ⇒ 硬依赖
       · 存在性判断 + process.exit/sys.exit ⇒ 硬依赖
-    ⛔ 仅出现 "dist" 路径、`if os.path.isdir(dist)` 的**容忍性**读取
+    仅出现 "dist" 路径、`if os.path.isdir(dist)` 的**容忍性**读取
       （nt_neobot_ui_wiring 的产物纯净门「若有 dist」）、或把 dist 当**排除目录**
       的扫描（nt_feature_viability）—— 全部不算硬依赖，对它们判红是误报
       （本轮这两例都误报过）。
@@ -247,7 +247,7 @@ def check_unreachable(steps: list[tuple[str, dict]]) -> list[str]:
         return False
 
     for idx, (fn, st) in enumerate(steps):
-        # ⛔ 只对**门**步骤查 —— 外部 action 的 dry-run（dummy key + 明确
+        # 只对**门**步骤查 —— 外部 action 的 dry-run（dummy key + 明确
         #   允许失败）是合法 smoke，对它判红是误报。判据面限定在
         #   run 里引用了 scripts/ops/ 或 scripts/check- 的步骤。
         r = _read(st)
@@ -302,7 +302,7 @@ def selftest():
     print("selftest ok: L1 smoke (main 可调用)")
 
     # 2026-10-19：(U) verdict 模式双向自证（新判据必须先证明会失败，R-P16 同族）。
-    #   ⛔ 合成夹具，不依赖 ci.yml 现状（现状会漂移，夹具不会）。
+    #   合成夹具，不依赖 ci.yml 现状（现状会漂移，夹具不会）。
     coe = {"name": "gate", "id": "g1", "continue-on-error": True,
            "run": "bash plugins/scripts/ops/nt_worktree_gate.sh"}
     verdict = {"name": "verdict", "run": '[ "${{ steps.g1.outcome }}" = "success" ] || exit 1'}

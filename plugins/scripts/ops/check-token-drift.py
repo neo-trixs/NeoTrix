@@ -11,7 +11,7 @@
 扫描面（只扫样式/标记/矢量；.rs 不扫——Rust 侧消费走 nt-design-tokens crate，
 另有 semantic_resolves_to_primitive 门）：
   desktop-ui/（除 target/、gen/、node_modules/）、docs/.vitepress/（缺即跳过，
-  不报错）。⚠️ 2026-10-17 目录改名后 src-tauri 已死、扫描面收敛到 desktop-ui；
+  不报错）。2026-10-17 目录改名后 src-tauri 已死、扫描面收敛到 desktop-ui；
   新增生产表面目录必须同步进 main()。
 豁免（显式，非静默）：（当前无 —— desktop-ui/prototype/index.html 2026-10-17
 已生产化（Tauri frontendDist），其 rakazo 色值已登记进 nt_color.rs，豁免已清。

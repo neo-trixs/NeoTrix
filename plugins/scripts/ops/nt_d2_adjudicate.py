@@ -7,7 +7,7 @@
 「逐目录批量删字段」。**那条方案已被现场读码否证**：`BackgroundConfig` 里这批
 字段是 **interval 规格声明**，源码自带
 
-    ⛔ **不要因为「门报死配置」就删它们** —— 删掉等于把「要实现什么」抹掉。
+    **不要因为「门报死配置」就删它们** —— 删掉等于把「要实现什么」抹掉。
 
 ⇒ 批量删 61 个字段不会让系统更对，只会让**规格表变空白**。
 本工具把「逐项三判」变成**可重复运行的取证过程**，而不是一次性的手工裁决。
@@ -17,11 +17,11 @@
 | 判定 | 判据 | 处置 |
 |---|---|---|
 | `wire` 接线 | 存在 `handle_<name>` 函数或读点，但只是**没接到派发** | 在派发点加读点 + 单测 |
-| `spec` 转规格 | 字段带「已声明未实现」「⛔ 不要删」类维护注释 | 字段保留；写 SPEC 条目进 DEBT-LEDGER |
+| `spec` 转规格 | 字段带「已声明未实现」「不要删」类维护注释 | 字段保留；写 SPEC 条目进 DEBT-LEDGER |
 | `review` 待人判 | 零读点，但**有描述性注释**（作者写了打算做什么，只是没实现） | 人读注释后判 spec / wire |
-| `delete` 可删 | 字段**既无**读点、**又无**handler、**又无任何注释** | 删字段 + Default，⚠️ 必须逐条读码后再删 |
+| `delete` 可删 | 字段**既无**读点、**又无**handler、**又无任何注释** | 删字段 + Default，必须逐条读码后再删 |
 
-⚠️ 工具**只产出建议 + 证据**，不自动改代码。
+工具**只产出建议 + 证据**，不自动改代码。
 理由：R-SCAN-1（扫描器告警须先读现场证实/证伪）——把「无 handler」当成
 「可删」正是把假信号引进正确代码的路径。
 
@@ -29,7 +29,7 @@
 
 | 版本 | 缺陷 | 现象 | 修法 |
 |---|---|---|---|
-| v1 | 只按「无 handler + 无维护注释」判 delete | 把 `proxy_enabled` / `efe_epistemic_scale` / `enable_exploration` 全判 delete —— 而这三个字段的注释明写「✅ 已接线（2026-10-07）」 | 加**读点扫描**；`有读点 ⇒ 绝不判 delete` |
+| v1 | 只按「无 handler + 无维护注释」判 delete | 把 `proxy_enabled` / `efe_epistemic_scale` / `enable_exploration` 全判 delete —— 而这三个字段的注释明写「已接线（2026-10-07）」 | 加**读点扫描**；`有读点 ⇒ 绝不判 delete` |
 | v2 | 读点扫描把结构体字面量 `field: value`（Default impl）算成读点 | 39 个字段**全部**变成 `wire`，裁决表全绿且零信息量 | 区分**写**（`field:`/`field=`）与**读**（`.field` / 裸值传参） |
 | v3 | 「无注释」判据太窄 | 把 `whale_interval_secs` 判 delete，而它的注释明写「每间隔运行一次 WHALE phase detection → optimize → evaluate → decide next phase」—— 那就是规格 | 带描述性注释而零读点 ⇒ 降级为 `review` 交人判 |
 
@@ -111,7 +111,7 @@ def find_read_sites(repo_root: str, fields: list[str], skip_files: set[str]) -> 
 
     第一版工具只按「无 handler + 无维护注释」判 delete，结果把
     `proxy_enabled`、`enable_exploration`、`efe_epistemic_scale` 全判成 delete ——
-    而这三个字段在源码注释里明写「✅ 已接线（2026-10-07）：run.rs:837 现按此开关守门」。
+    而这三个字段在源码注释里明写「已接线（2026-10-07）：run.rs:837 现按此开关守门」。
 
     ⇒ 「没有同名 `fn handle_*`」**不等于**「没被消费」。
     「门看不见 handler」与「字段没人读」是两个不同的问题，工具必须都能看见，
@@ -134,7 +134,7 @@ def find_read_sites(repo_root: str, fields: list[str], skip_files: set[str]) -> 
             except OSError:
                 continue
             for f in fields:
-                # ⛔ **必须区分「写」与「读」**。`field: <value>` 是结构体字面量里的
+                # **必须区分「写」与「读」**。`field: <value>` 是结构体字面量里的
                 #    **写**（Default impl 就是这样），把它算成读点 ⇒ 每个字段都变成
                 #    "wire"，裁决表全绿且全无信息量（第二版的实测失败）。
                 # 读点的两种可靠形状：`.field`（点访问）或裸 `field` 作值（传参/比较）。
@@ -165,7 +165,7 @@ def adjudicate_field(
     is_interval = bool(re.search(r"interval|ttl|timeout", field))
     has_reads = bool(read_hits)
 
-    # ⚠️ 判据顺序很重要：**有读点 ⇒ 绝不能判 delete**。
+    # 判据顺序很重要：**有读点 ⇒ 绝不能判 delete**。
     #    「找不到 handler」只是「门看不见 handler」，不是「没人消费」。
     if has_reads:
         verdict = "wire"
@@ -183,7 +183,7 @@ def adjudicate_field(
         verdict = "spec"
         why = f"存在同名 handler 但字段本身零读点 ⇒ 要么 handler 名不对应，要么字段该被 handler 读：{hits}"
     elif doc.strip():
-        # ⭐ 「有注释但没命中 SPEC_MARKERS」不能判 delete。
+        # 「有注释但没命中 SPEC_MARKERS」不能判 delete。
         #    实测：`whale_interval_secs` 的注释是「每间隔运行一次 WHALE phase
         #    detection → optimize → evaluate → decide next phase」—— 没写「不要删」，
         #    但那**就是**规格声明（作者写清了打算做什么）。

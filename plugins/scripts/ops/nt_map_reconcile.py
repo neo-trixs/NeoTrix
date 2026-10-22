@@ -36,7 +36,7 @@
   needs:<路径>         前置产物声明（**本身不产生结论**）：该行所在的 ```assert
                        围栏里，此行**之后**的 test:/cmd: 断言若因缺该文件而无法
                        判定，记 SKIPPED 而非 VIOLATED。
-                       ⛔ SKIPPED 不等于 HOLDS —— 它是「本轮没验」，
+                       SKIPPED 不等于 HOLDS —— 它是「本轮没验」，
                        故汇总行与退出码都会把它显式报出来（见 L8）。
 
 用法：
@@ -281,7 +281,7 @@ def main(argv):
     print('[map-reconcile] assertions=%d holds=%d violated=%d unknown=%d '
           'skipped=%d' % (total, holds, violated, unknown, skipped))
     if skipped:
-        # L8「绿色≠有效」：未验 ≠ 已验。⛔ 绝不让 skip 混进 holds 看起来是绿的。
+        # L8「绿色≠有效」：未验 ≠ 已验。绝不让 skip 混进 holds 看起来是绿的。
         print('[map-reconcile] ⛔ %d 条断言本轮**未验证**（缺 gitignored 生成物），'
               '不是 HOLDS：补齐前置后复跑。' % skipped)
     if total == 0:

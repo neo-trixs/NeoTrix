@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """nt_ipc_keys.py — 前后端 IPC 键名静态核对器（2026-09-28 立项）.
 
-## ⛔⛔ 2026-10-09 补「本脚本的适用范围」—— 本仓跑它**必然 ABORT**，这是**设计如此**，不是坏了
+## 2026-10-09 补「本脚本的适用范围」—— 本仓跑它**必然 ABORT**，这是**设计如此**，不是坏了
 
 **实测（2026-10-09）**：在本仓直接 `python3 scripts/ops/nt_ipc_keys.py`
 ⇒ `ABORT: 缺路径: …/apps/neobot-desktop/src/nt_commands{,rs}`，退出码 **2**。
@@ -29,21 +29,21 @@ python3 scripts/ops/nt_ipc_keys.py --root "$HOME/Downloads/Neo/neobot"
 
 初判是「孤儿脚本，删」。读现场后推翻：
 
-- ⛔ 删掉会**打断 `nt_smoke.sh` 第 6 步那条有文档的委托路径**；
-- ⛔ 且 `nt_smoke.sh` 与本脚本**都不在本仓门网里**
+- 删掉会**打断 `nt_smoke.sh` 第 6 步那条有文档的委托路径**；
+- 且 `nt_smoke.sh` 与本脚本**都不在本仓门网里**
   （实测 `rg 'nt_smoke' .neotrix/task-index.json .github/workflows/*.yml` **零命中**）
   ⇒ 它不会给本仓制造「假绿」—— 没有门在跑它。
 
 ⇒ **最优解是补这段适用范围说明**，把「看起来坏掉的脚本」变成
 「范围明确的工具」。删文件换不来任何判据收益，只会断掉委托。
 
-## ⚠️ 那本仓自己的 IPC 键名门是哪个
+## 那本仓自己的 IPC 键名门是哪个
 
 **`scripts/ops/neobot-check-ipc-keys.mjs`** —— 那个是活的、指向本仓布局、
 且已在门网内。实测：本仓 `Rust #[tauri::command] 81 个 / 交付树 invoke 17 处 /
 26 个载荷键全部对齐`。
 
-⛔ **别把本脚本的 rc=2 当成本仓 IPC 有问题** —— 那是「默认路径指向别处」的必然结果。
+**别把本脚本的 rc=2 当成本仓 IPC 有问题** —— 那是「默认路径指向别处」的必然结果。
 
 ## 它补的是哪个洞
 

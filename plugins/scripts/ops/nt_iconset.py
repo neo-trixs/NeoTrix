@@ -18,7 +18,7 @@ macOS app icon 规范:
   · 描边在 16px 下只剩 ~1.07px（1.6/24×16），对比不足 ⇒ 16px 走
     `--stroke` 放大变体，其余尺寸用原描边。
 
-⚠️ cairosvg 的 -W/-H 不保证精确尺寸（viewBox 存在时按 intrinsic 比例），
+cairosvg 的 -W/-H 不保证精确尺寸（viewBox 存在时按 intrinsic 比例），
   渲染后**必须 resize 到目标尺寸**再合成，否则 putalpha 会因尺寸不匹配报错。
 """
 from __future__ import annotations

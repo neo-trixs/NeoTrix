@@ -6,7 +6,7 @@
 //! `packages/lang-core/src/parser/statements.ts::autoClose` 与
 //! `lexer.ts` 的字符串扫描。
 //!
-//! **本仓有意偏离上游一处**（见下「⛔ 为什么不补字符串」）：上游把未闭合的
+//! **本仓有意偏离上游一处**（见下「为什么不补字符串」）：上游把未闭合的
 //! 字符串**补齐**（`out += inStr`），因为它的消费场景是**渲染**——半个标题
 //! 画出来比不画好。本模块的消费场景是**执行工具**——半个 `edit_file.old`
 //! 拿去匹配是灾难。⇒ **未闭合字符串一律丢弃，绝不补齐。**
@@ -52,7 +52,7 @@ pub struct Salvaged {
     pub dropped_tail: bool,
 }
 
-/// 未闭合字符串的位置标记（用于「⛔ 不补字符串」的判定）。
+/// 未闭合字符串的位置标记（用于「不补字符串」的判定）。
 const _: () = {
     // 占位常量：文档里的不变量由下方 `scan` 的实现 + 单测共同保证。
 };
@@ -89,7 +89,7 @@ fn try_cut(raw: &str, cut: &CutPoint) -> Option<Value> {
 
 /// 解析一个**完整**的 JSON 值，返回它与结束位置。
 ///
-/// 与 `serde_json` 的区别：⛔ **不**做错误恢复 —— 任何残缺都返回 `None`。
+/// 与 `serde_json` 的区别：**不**做错误恢复 —— 任何残缺都返回 `None`。
 /// 「能不能救」由 [`collect_cuts`] 决定；本函数只回答「这段本身合法吗」。
 ///
 /// `value` 为 `None` 表示「这里没有值」（调用方据此判定不可救）。
@@ -198,7 +198,7 @@ fn parse_value(b: &[u8], mut i: usize, stack: &mut Vec<u8>) -> Option<(Option<se
             let (s, next) = parse_string(b, i)?;
             match s {
                 Some(s) => Some((Some(serde_json::Value::String(s)), next)),
-                None => Some((None, i)), // ⛔ 未闭合字符串：不补齐（见模块头）
+                None => Some((None, i)), // 未闭合字符串：不补齐（见模块头）
             }
         }
         b't' | b'f' | b'n' => {
@@ -240,7 +240,7 @@ fn parse_value(b: &[u8], mut i: usize, stack: &mut Vec<u8>) -> Option<(Option<se
 
 /// 解析一个 JSON 字符串字面量（`i` 指向起始 `"`）。
 ///
-/// 返回 `(None, ..)` 表示**未闭合** —— ⛔ 绝不返回半个字符串。
+/// 返回 `(None, ..)` 表示**未闭合** —— 绝不返回半个字符串。
 fn parse_string(b: &[u8], mut i: usize) -> Option<(Option<String>, usize)> {
     debug_assert_eq!(b.get(i), Some(&b'"'));
     i += 1;
@@ -285,12 +285,12 @@ fn parse_string(b: &[u8], mut i: usize) -> Option<(Option<String>, usize)> {
             }
         }
     }
-    Some((None, i)) // ⛔ 未闭合
+    Some((None, i)) // 未闭合
 }
 
 /// 收集所有「此处已有**至少一个完整成员**」的切分点。
 ///
-/// # ⛔ 只下探**一层**（根容器的直接成员/元素），绝不下探进成员的值
+/// # 只下探**一层**（根容器的直接成员/元素），绝不下探进成员的值
 ///
 /// 这是本模块最重要的一条纪律，且是**刻意**的不对称设计：
 ///
@@ -346,7 +346,7 @@ fn collect_cuts(raw: &str) -> Vec<CutPoint> {
                     None => return cuts,
                 };
                 if val.is_none() {
-                    // 该成员的值不完整 ⇒ 停在此处（⛔ 不抢救它的内部）。
+                    // 该成员的值不完整 ⇒ 停在此处（不抢救它的内部）。
                     if done > 0 {
                         cuts.push(CutPoint { offset: i, stack: stack.clone() });
                     }

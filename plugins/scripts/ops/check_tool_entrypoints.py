@@ -104,7 +104,7 @@ CALL_RE = re.compile(
 # `nt_core_hcube/dream_consolidation.rs`（650 行）生产调用方为零，而活性门
 # 因为「方法一律跳过」判它 PASS —— **报 PASS 却结构上不可能失败**。
 #
-# ⛔ 本组**不并入 `Unit.calls`**：`calls` 参与可达性传播（入口门 edges）与下行
+# 本组**不并入 `Unit.calls`**：`calls` 参与可达性传播（入口门 edges）与下行
 # 装载证据（guarded()），并进去等于给那两个方向加边、可能把 FAIL 悄悄变成
 # PASS。方法跳的可见性改走**独立反向边**（analyse()「方法调用反向边」，只进
 # reverse；2026-10-17 实测：ACP 链全程点号调用 ⇒ 反向链断裂、装载点在位也
@@ -219,7 +219,7 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
                        depth >= impl_depth and in_trait_impl)
             fn_depth = depth + _brace_delta(line)
             # 单行函数体（`pub fn f() -> u8 { g() }`）的调用在**定义行上**，
-            # 不扫就会漏 ⇒ 活性门会把活函数判成死的。⛔ 排除函数自身名，
+            # 不扫就会漏 ⇒ 活性门会把活函数判成死的。排除函数自身名，
             # 否则每个函数都「自调用」，什么都是活的（假阴性）。
             for called in CALL_RE.findall(line):
                 if called not in CALL_NOISE and called != name:
@@ -270,7 +270,7 @@ def collect(files: dict[str, str]) -> list[Unit]:
 def analyse(units: list[Unit]) -> tuple[list[Unit], list[Unit]]:
     """返回 (未覆盖的跑轮点, 已覆盖的跑轮点)。
 
-    节点身份 = **每个函数定义自己**（下标），⛔ 不按裸名共享：core 的
+    节点身份 = **每个函数定义自己**（下标），不按裸名共享：core 的
     `run_experiment` 曾因为调用了同名的 core `run_once`，而后者与 neobot 的
     `run_once` 共用名字索引，继承了后者的「可达 turn」身份 ⇒ 假告警。
     """
@@ -361,7 +361,7 @@ def analyse(units: list[Unit]) -> tuple[list[Unit], list[Unit]]:
         为什么需要这条（2026-10-12 实测假阳性）：`nt_gateway::turn_handler` →
         `stream_turn`（装载在 `stream_turn` 内，跑轮也在其后）⇒ 运行期语义正确，
         但只查「上游装载」会把它误报。判据是「跑轮前是否装载过」，
-        ⛔ 不是「装载点在不在调用栈的上方」。
+        不是「装载点在不在调用栈的上方」。
         """
         if node in loaders:
             return True
@@ -377,7 +377,7 @@ def analyse(units: list[Unit]) -> tuple[list[Unit], list[Unit]]:
     def covered(node: int, seen: set[int]) -> bool:
         """反向链上是否存在装载点。
 
-        ⛔ 根豁免**只为「不被报告」**，绝不可作为装载证据：否则 `real_main`
+        根豁免**只为「不被报告」**，绝不可作为装载证据：否则 `real_main`
         调用所有 cmd_* 处理器，任何入口都会因它而"已覆盖" ⇒ 门对最该管的
         入口完全失效（实测：摘掉 `cmd_print` 的装载点，门仍 PASS）。
         """

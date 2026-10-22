@@ -48,7 +48,7 @@ import re
 import sys
 from pathlib import Path
 
-# ⛔ 2026-10-19：`.backup/` 是 gitignore 的**本地全树备份**目录（实测 46M）。
+# 2026-10-19：`.backup/` 是 gitignore 的**本地全树备份**目录（实测 46M）。
 #   扫它会双重污染判据：① 每条死字段报两次（真身 + 副本）；
 #   ② 同名声明数翻倍 ⇒「同名多声明 ⇒ 只认本文件读点」规则被触发，
 #      跨文件读点被禁 ⇒ 实测同一棵树从 19 条真新增膨胀到 98 条（含 79 条假阳性）。
@@ -68,7 +68,7 @@ _RE_CHAR = re.compile(r"'(?:\\.|[^'\\])'")
 def strip_comments_and_strings(src: str) -> str:
     """把注释与字符串字面量清空，保留行结构（供按行定位）。
 
-    ⚠️ 这是**正则近似**而非完整词法分析：形如 `"//"` 或 `/* " */` 的
+    这是**正则近似**而非完整词法分析：形如 `"//"` 或 `/* " */` 的
     极端嵌套可能误判。对门而言可接受——误判只会让某字段的读点数偏多
     （漏报），不会产生误报（误报才是棘轮门的成本）。
     落实 R-SCAN-1b：裸 grep 命中不构成证据，故必须先剥离非代码。
@@ -112,7 +112,7 @@ def scan_once(root: Path, want: str = "bool"):
 
     复杂度 O(总行数)。首版是 O(文件 × 字段)，实测超时 RC=124。
 
-    ⚠️ 读点数必须**按声明所在文件**统计，不能按字段名全局聚合：
+    读点数必须**按声明所在文件**统计，不能按字段名全局聚合：
     AGENTS.md L15「同名 ≠ 同一符号」在本门内的复现 ——
     `enable_account_clustering` 在 `proxy_detection`（活，:290 真读）与
     `anti_distillation`（死）各有一份，全局聚合会把死的那个一并救活。
@@ -133,7 +133,7 @@ def scan_once(root: Path, want: str = "bool"):
         pending_serde = False
         for idx, line in enumerate(lines, start=1):
             # 属性行先暂存：derive 紧邻 struct 之前，必须由 struct 行消费。
-            # ⚠️ 早期版本在 struct 行直接把 derives_serde 重置为 False，
+            # 早期版本在 struct 行直接把 derives_serde 重置为 False，
             # 正好清掉紧邻其前的 #[derive(..., Serialize)] ⇒ 分类全部失真。
             if re.match(r"^\s*#\[", line):
                 # `uniffi::Record` 与 serde 同族：字段由**Rust 树外**的
@@ -189,7 +189,7 @@ def locate_read_sites(root: Path, field: str, limit: int = 3, only_file: Path | 
                       _corpus: dict | None = None):
     """零读点字段的定位复查（本应为空；有则说明索引口径需修正）。
 
-    ⚠️ `only_file` 必须按**声明所在文件**限定：首版全仓复查，
+    `only_file` 必须按**声明所在文件**限定：首版全仓复查，
     于是同名不同符号会互相救活 —— `enable_account_clustering` 在
     `proxy_detection` 的读点把 `anti_distillation` 的死声明救活，
     「二次复查」本身成了 D2 修复的漏斗（已实测复现）。
@@ -251,7 +251,7 @@ def locate_macro_arg_reads(root: Path, field: str, limit: int = 3,
                            _macro_index: dict | None = None):
     """二次复查（跨文件）：字段名以**宏实参**形式出现的读点。
 
-    ⭐ 2026-10-07 新增 —— 本门第 ⑤ 类盲区「宏间接」的修复。
+    2026-10-07 新增 —— 本门第 ⑤ 类盲区「宏间接」的修复。
 
     为什么需要：`spawn_handler!(cfg, cleanup_interval_secs, |lock| …)` 展开为
     `cfg.cleanup_interval_secs`（`nt_mind_background_loop/run.rs:821 → 854`），
@@ -260,11 +260,11 @@ def locate_macro_arg_reads(root: Path, field: str, limit: int = 3,
     ⇒ 二次复查也救不回。2026-10-07 实测 numeric 因此新增 **19 条假阳性**
     （全部 `*_interval_secs`，全部他窗已接线）。
 
-    ⚠️ 只认强形态 `宏名!(ident, FIELD, …)` —— 把**字段名本身**当第 2 个宏实参传，
+    只认强形态 `宏名!(ident, FIELD, …)` —— 把**字段名本身**当第 2 个宏实参传，
     在 Rust 里只可能是「传给会展开成 `$cfgv.$field` 的宏」；不匹配 `.field`
     之外的任意裸 ident，避免把 `stringify!(field)` 这类**非读点**算进来。
 
-    ⚠️ 调用方必须先确认 `name_decls[name] == 1`（字段名全仓唯一），
+    调用方必须先确认 `name_decls[name] == 1`（字段名全仓唯一），
     否则同名不同符号会互相救活 —— 这正是 `locate_read_sites` 收紧
     `only_file` 要防的坑（见其 docstring）。唯一时跨文件读点才成立。
     """
@@ -425,8 +425,8 @@ def main() -> int:
 
     rel = lambda p: str(Path(p).resolve().relative_to(root))  # noqa: E731
 
-    # ── ⭐ 本门已知的**四个盲区**（2026-10-07 实测逐个确认，记账在
-    #    `scripts/dead-flag-baseline.txt`，⛔ 本轮**不改门**）：
+    # ── 本门已知的**四个盲区**（2026-10-07 实测逐个确认，记账在
+    #    `scripts/dead-flag-baseline.txt`，本轮**不改门**）：
     #
     #   ⑤（**已修**）**宏间接** —— 2026-10-07 发现并修复。
     #      `spawn_handler!(cfg, cleanup_interval_secs, |lock| …)` 展开为
@@ -434,11 +434,11 @@ def main() -> int:
     #      **是真读点**，但文本无点号 ⇒ `_RE_DOT_TOKEN` 计不到，且读点在 run.rs
     #      而非声明文件 ⇒ `only_file` 限定的二次复查也救不回。
     #      实测代价：numeric 一次性新增 **19 条假阳性**（全部他窗已接线的 `*_interval_secs`）。
-    #      ⭐ 修法是补盲区**而非把 19 条塞进 baseline** —— 塞 baseline 会让
+    #      修法是补盲区**而非把 19 条塞进 baseline** —— 塞 baseline 会让
     #         「接线真被删掉」再也报不出来（陈旧账本比没账本更危险，AGENTS.md §5）。
-    #      ⭐ 修法见 `locate_macro_arg_reads()`：只认强形态 `宏名!(ident, FIELD, …)`
+    #      修法见 `locate_macro_arg_reads()`：只认强形态 `宏名!(ident, FIELD, …)`
     #         且**仅字段名全仓唯一时**跨文件查（防同名不同符号互相救活）。
-    #      ⭐ **变异证据（2026-10-07 实测，孤儿探针文件，用后即删）**：
+    #      **变异证据（2026-10-07 实测，孤儿探针文件，用后即删）**：
     #         - 真死字段 `zz_dead_alpha_interval_secs`（无点号、无宏实参）→ **仍被报为新增 1**
     #         - 宏实参字段 `zz_mactest_beta_interval_secs` → 不报
     #         ⇒ 召回未丢、精确度上升。
@@ -447,12 +447,12 @@ def main() -> int:
     #      字段经 serde 走 IPC → 由 TypeScript 界面读取 ⇒ Rust 侧**结构上**
     #      不可能有读点。例：`FileChange.content_omitted`（界面渲染「内容已略去」）。
     #      ⇒ 这类字段**必然**「零读点」，而它们往往是**活的**。
-    #      ⛔ 处置：记 `cross-language-consumer`，**必须写明界面在哪一行读了它**；
-    #         ⛔ 绝不可为过门而造一个 Rust 读点（那是为过门而造证据）。
+    #      处置：记 `cross-language-consumer`，**必须写明界面在哪一行读了它**；
+    #         绝不可为过门而造一个 Rust 读点（那是为过门而造证据）。
     #
     #   ② **读者在兄弟模块里，且全仓同名多声明**
     #      门按设计「同名多声明 ⇒ 只认本文件读点」（防同名不同符号互相救活）。
-    #      ⛔ 但当两处声明是**同一概念**时，这条规则产生**假阳性**。
+    #      但当两处声明是**同一概念**时，这条规则产生**假阳性**。
     #      实证：`LedgerEntry.measured`（nt_store/mod.rs）的真读点是
     #      `nt_store/nt_store_ledger.rs:69` 的 `if entry.measured {…}`，
     #      它承载「未计量则费用强制为 0」这条永不猜测律；
@@ -467,31 +467,31 @@ def main() -> int:
     #   ④ **字段总数会因他窗并发改动而漂**
     #      实测：同一份代码 30 分钟内 bool 字段数变了（`1603 → 1602`），
     #      而本窗**没碰** core ⇒ **账本必须带时间戳**（R-SCAN-3 的补充形态：
-    #      门输出也会因为别人在改而过期，⛔ 不能照抄上一份快照）。
+    #      门输出也会因为别人在改而过期，不能照抄上一份快照）。
 
 # ── 第四类：**未接线规格**（2026-10-07 新增）─────────────────
     # 「死配置」有两种**相反**成因：
     #   A. 已废弃        ⇒ 字段是残留，**应该删**
     #   B. 未接线规格    ⇒ 功能声明了但读者没写，字段是**意图声明**，**必须留**
-    # ⛔ 门只能回答「有没有人读」，**答不了「是没做还是不做了」**（意图问题）。
+    # 门只能回答「有没有人读」，**答不了「是没做还是不做了」**（意图问题）。
     # ⇒ 若把 B 类持续报成「待人工判定」，后来者只能二选一，
     #    而**两个都是错的**（删 A 会销毁规格，留 A 会留垃圾）。
     #
     # 处置：用**代码内的标记**声明「这个字段是 B 类」——
-    #   ⭐ 标记必须**长在字段旁边**（而非外部清单文件），
+    #   标记必须**长在字段旁边**（而非外部清单文件），
     #      否则清单会与代码漂移，变成第二份「关于代码的说法」。
     #
     # 标记语法：字段**上方 6 行内**出现
     #   `nt-unwired-spec:` 或 `nt-unwired-spec:`的中文变体 `未接线规格`
     SPEC_MARK_RE = re.compile(r"nt-unwired-spec|未接线规格")
     # ── 第五类：**产物未消费**（2026-10-08 新增）─────────────────
-    # ⛔ **本类是被上一轮的一次错误操作逼出来的**，记在这里防止重犯：
+    # **本类是被上一轮的一次错误操作逼出来的**，记在这里防止重犯：
     #   2026-10-08 有人（我）用脚本把 154 个「待人工判定」字段批量贴上 `未接线规格`，
     #   待人工归零、门转绿 —— 但**其中 94 个（61%）落在结果/DTO 类 struct 上**
     #   （`EvasionResult` / `IpFingerprint` / `MiniMap` / `TaskContext` / `ModuleLeaf` …）。
     #   那些 struct 的**其它字段读点很多**（`MiniMap.mode` 224 处、`TaskContext.domain` 296 处），
     #   只有被标的那一两个是 0 ⇒ 它们不是「未实现的规格」，而是**结果里算出来但没人读的一个维度**。
-    #   给它们贴「⛔ 不要删（删掉即销毁规格）」是**误标签**：它会让下一个 agent
+    #   给它们贴「不要删（删掉即销毁规格）」是**误标签**：它会让下一个 agent
     #   把一个纯粹的「产物无人消费」问题当成「规格资产」永久豁免掉。
     #
     # ⇒ 本类的正确处置与第四类**相反**：
@@ -529,7 +529,7 @@ def main() -> int:
     # 异名近名孪生（`apple_silicon` vs `is_apple_silicon`、`allowed` vs `allow`、
     # `active` vs `is_active`）是历史命名重复：活的那份已接线，死的那份是**遗留字段**。
     # 它们的危害不是「缺能力」而是**污染清单**——待人工判定量因此从 674 降到 513。
-    # ⚠️ 判据要求**异名**：同名不同结构体已由按声明文件计读点正确处理，
+    # 判据要求**异名**：同名不同结构体已由按声明文件计读点正确处理，
     #    若把同名也算「孪生」，会把那类正确情形误标成噪声（本轮实测踩过）。
     import difflib as _dl
     def _is_noise(nm):

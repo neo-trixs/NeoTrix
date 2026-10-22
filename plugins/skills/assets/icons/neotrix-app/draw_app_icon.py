@@ -89,7 +89,7 @@ def _se(shrink=0.0, n=NE):
 def draw_subject(subj: Image.Image) -> None:
     """主体层（虚线圆环 + 白螺旋 + 珊瑚 tape 刻度）画到 subj 上。
 
-    ⚠️ ImageDraw 在 RGBA 上默认**直写像素、不回混** —— 与 v2 主稿既有行为
+    ImageDraw 在 RGBA 上默认**直写像素、不回混** —— 与 v2 主稿既有行为
     一致：alpha<255 的笔触（环 130 / 刻度 235）保留自带 alpha 值。
     """
     scale = SPAN / 14.5

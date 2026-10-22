@@ -9,14 +9,14 @@ Stage 1-6「How to measure it」的**指标纪律**，用 git 可复算的量落
 原文给的是**口径**（如「PR 首次审查耗时」），不是实现。本文件只报**本仓真能
 从 git 复算**的量；报不出来的**如实报 UNMEASURED 并写明为何报不出**。
 
-⛔⛔ **禁止把测不出的报成 0。** 「0% 工件覆盖率」与「无法测」是两件事，
+**禁止把测不出的报成 0。** 「0% 工件覆盖率」与「无法测」是两件事，
   把后者写成前者是本仓明令禁止的 `evals/VERIFICATION.md:8-9`
   （没跑 ≠ 通过）。故每个指标有三种取值之一：`实测值` / `UNMEASURED(原因)` /
   `无基线(新机制，样本 0)`。三者在输出里**视觉可区分**。
 
 ================================ 设计约束 ================================
 1. **只读**：只跑 `git log/diff/name-only`，不写任何文件，不改 index。
-2. **确定性**：同一 commit 图两次跑必同结果（⛔ 不用时间窗的「当前」概念，
+2. **确定性**：同一 commit 图两次跑必同结果（不用时间窗的「当前」概念，
    全部锚在 `HEAD` 上）。
 3. **防空转**（抄 better-sidebar「a glob that silently matches nothing would
    make this contract vacuous」）：git 拿不到历史 ⇒ 报「无法测量」并 exit 非 0，
@@ -81,7 +81,7 @@ def metric_artifact_coverage(head_n: int) -> dict:
     artifact in the same commit as every code commit would report a healthy
     adoption rate as near-zero, which is the same 'metric lies' failure mode.
 
-    ⚠️ 早版把窗口建在「只含 product-code commit」的列表上 ⇒ **工件若单独成一个
+    早版把窗口建在「只含 product-code commit」的列表上 ⇒ **工件若单独成一个
     commit（docs-only），它压根不在该列表里，永远进不了窗口** ⇒ 指标恒 0。
     本仓恰恰就是这么提交的（工件与代码分开落）⇒ 该 bug 让指标在真实数据上
     **永远**报 0。是 --self-test 的合成夹具抓出来的，不是读代码看出来的。
@@ -99,7 +99,7 @@ def metric_artifact_coverage(head_n: int) -> dict:
 
     code_all = [l for l in git("log", *rng, "--format=%H",
                                "--", "neotrix-core/src", "crates").split("\n") if l.strip()]
-    # ⚠️ `-n N` 配 pathspec 时，git 数的是**匹配 path 的 N 个 commit**，
+    # `-n N` 配 pathspec 时，git 数的是**匹配 path 的 N 个 commit**，
     #    而 `full` 是**全部 commit 的前 N 个** ⇒ 两者窗口不同，
     #    `code_all` 会含 `full` 里没有的 sha（实测 KeyError）。
     #    ⇒ 必须按 `pos` 裁剪到同一窗口，否则覆盖率的分母就不是这个窗口的。
@@ -147,7 +147,7 @@ def metric_plan_drift(head_n: int) -> dict:
         path = next((l.strip() for l in lines[1:] if l.strip().endswith(".md")), None)
         if not path or not sha:
             continue
-        # ⛔ 排除模板自身：_TEMPLATE.md 里那些路径是**示例**，不是变更清单。
+        # 排除模板自身：_TEMPLATE.md 里那些路径是**示例**，不是变更清单。
         #    不排除它，drift 分析会把模板的示例路径当成真计划（实测：analyzed=1
         #    的那件就是它）⇒ 指标用假数据报 0%，比不报更坏。
         if path.rsplit("/", 1)[-1] == "_TEMPLATE.md":
@@ -158,7 +158,7 @@ def metric_plan_drift(head_n: int) -> dict:
             continue
         sec = body.split("## 改动文件", 1)[1]
         sec = re.split(r"\n##\s", sec)[0]
-        # ⚠️ 单个捕获组 + 可选反引号：group(1) 恒不为 None
+        # 单个捕获组 + 可选反引号：group(1) 恒不为 None
         #   （早版用双 alternation 导致 group(1)/group(2) 只有一个非 None，
         #    在 .strip() 处炸 AttributeError —— 跑出来才发现，不是想出来的）
         planned = {m.group(1) for m in
@@ -231,7 +231,7 @@ UNMEASURABLE = [
 
 
 # --------------------------------------------------------------------------
-# 自检：防空转（⛔ 否则这就是一个「永远输出 0」的假指标）
+# 自检：防空转（否则这就是一个「永远输出 0」的假指标）
 # --------------------------------------------------------------------------
 SELF_TEST_FIXTURE = """\
 ## 问题

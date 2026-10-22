@@ -3,7 +3,7 @@
 #
 # ## 为什么需要这道元门
 #
-# 依据 `i-have-adhd`（51.9k★）的回测报告：它的发布门有一条绝对规则
+# 依据 `i-have-adhd`（51.9k）的回测报告：它的发布门有一条绝对规则
 # *"It has no blocking findings."*，而**相邻规则是比较性的**。后果：
 # 一个把阻断项从 7 降到 3 的候选**仍然失败**。原文：
 #
@@ -21,18 +21,18 @@
 #
 #   **Q1 非空门（gate is not vacuous）**
 #     注入一个**已知违规**，该门必须变红。
-#     ⛔ 从不红的门 = 一个永远绿的假门。它比没有门更坏，因为没人知道它坏了。
+#     从不红的门 = 一个永远绿的假门。它比没有门更坏，因为没人知道它坏了。
 #
 #   **Q2 可满足性（gate is satisfiable）**
 #     存在一个**已知合规**的输入，该门必须变绿。
-#     ⛔ 永远红的门同样有害 —— 它训练人忽略红色。
+#     永远红的门同样有害 —— 它训练人忽略红色。
 #     依据 `awesome-dsh-plugin/.github/workflows/pr-gate.yml:44-60`：
 #     "A gate that dies before posting is indistinguishable from one that never
 #      needed to run."
 #
 # ## 本门刻意不做的事
 #
-# ⛔ **不替每道门写注入逻辑。** 14 道门结构各异，逐一注入要么写 14 份
+# **不替每道门写注入逻辑。** 14 道门结构各异，逐一注入要么写 14 份
 #   易腐的脚本，要么在元门里堆一堆 case 语句 —— 两者都会烂尾
 #   （`Agentero` 与本仓的 dependency 门都只有 3 条规则，正是因为规则一多就没人维护）。
 #   ⇒ **改为「登记制」**：每道门在 `scripts/gate-registry.tsv` 里声明
@@ -51,10 +51,10 @@ set -uo pipefail
 STRICT=0
 LIST=0
 GATE_TIMEOUT=120     # Q2「当前是否恒红」的单门上限
-PROBE_TIMEOUT=900    # Q1「注入后是否变红」的单探针上限（⛔ 2026-10-09 补，原为无上限）
+PROBE_TIMEOUT=900    # Q1「注入后是否变红」的单探针上限（2026-10-09 补，原为无上限）
 ALLOW_DIRTY=0
 ONLY=""
-# ⚠️ 2026-10-09 修正一个真 bug：原来用 `for arg in "$@"; do ... shift ... done`。
+# 2026-10-09 修正一个真 bug：原来用 `for arg in "$@"; do ... shift ... done`。
 #   `for` 在**进入循环前**就把 "$@" 展开成了固定列表 ⇒ 循环体内的 `shift`
 #   改不动那个列表 ⇒ `--only X` 里的 `X` 下一轮仍被当作独立参数，
 #   实测报 "unknown arg: X"（RC=2）。正确写法是 while + shift。
@@ -103,7 +103,7 @@ fi
 echo "=== 门可满足性元门 ==="
 
 # ─────────────────────────────────────────────────────────────────
-# ⛔ 前置：工作树必须干净。
+# 前置：工作树必须干净。
 #
 # 2026-10-09 实测（不是推演）：本门的 19 个 injectable 探针里有 12 个
 # 会**写 tracked 仓库文件** —— `.github/workflows/ci.yml`、`AGENTS.md`、
@@ -111,8 +111,8 @@ echo "=== 门可满足性元门 ==="
 # `neotrix-core/src/**/nt_arch_rules.rs` 等（逐个读 scripts/probes/*.sh 确认）。
 #
 # 各探针用 `trap cleanup EXIT` 还原。**实测边界**（喂真实信号跑，见下）：
-#   - `timeout` 默认发 **SIGTERM** ⇒ bash **会**跑 EXIT trap ⇒ 能还原 ✅
-#   - **SIGKILL** ⇒ trap **不跑** ⇒ 注入文件**原地残留** ⛔
+#   - `timeout` 默认发 **SIGTERM** ⇒ bash **会**跑 EXIT trap ⇒ 能还原
+#   - **SIGKILL** ⇒ trap **不跑** ⇒ 注入文件**原地残留**
 # ⇒ 干净树是硬要求：脏树上跑本门，若中途被 SIGKILL，
 #   我们会把「别的窗口的未提交改动」和一个**注入出来的假工件**混在一起，
 #   事后无法区分谁是谁。宁可拒绝跑。
@@ -140,7 +140,7 @@ echo "  超时工具：${TO_CMD:-（无 —— 裸跑降级，无超时保护）
 # class: injectable（可注入违规）/ opaque（无法在无副作用下注入）
 # probe_cmd: 注入违规后运行什么；用 {GATE} 占位脚本路径
 #
-# ⚠️ 不用 bash 关联数组：macOS 系统 bash 是 3.2，`declare -A` 不存在。
+# 不用 bash 关联数组：macOS 系统 bash 是 3.2，`declare -A` 不存在。
 # （这是本门开发时实测撞到的，注释留档以免下一个人再写一次。）
 reg_field() {  # reg_field <gate> <列号 1..4>
   [ -f "$REG" ] || return 1
@@ -156,7 +156,7 @@ TIMED_OUT=0
 RED_LIST=""; UNREG_LIST=""; FAIL_LIST=""; TIMEOUT_LIST=""
 
 for gate in $GATES; do
-  # `--only <path>` 过滤：⛔ 不是给 CI 用的逃生口，是给**人**缩小爆炸半径用的
+  # `--only <path>` 过滤：不是给 CI 用的逃生口，是给**人**缩小爆炸半径用的
   #   （本门会写仓库文件，单门试跑比全量安全）。
   if [ -n "$ONLY" ]; then
     case "$gate" in
@@ -182,7 +182,7 @@ for gate in $GATES; do
     continue
   fi
 
-  # ⛔ 本门**不探测自己**：`{GATE} --strict` 会递归调用本门，
+  # 本门**不探测自己**：`{GATE} --strict` 会递归调用本门，
   #   而本门又会探测自己 ⇒ 无限递归（第一版实测 exit=124 超时）。
   #   本门的自证方式不同：见文件末尾的「自检」段。
   if [ "$name" = "check-gate-satisfiable.sh" ]; then
@@ -191,7 +191,7 @@ for gate in $GATES; do
   fi
 
   # ── Q2：当前状态下该门是绿的吗？（恒红检测） ──
-  # ⚠️ ⛔ 超时**不等于**恒红。timeout 的退出码是 124，与「门返回 1」
+  # 超时**不等于**恒红。timeout 的退出码是 124，与「门返回 1」
   #   是完全不同的两件事。第一版把两者混为一谈（都进 ALWAYS_RED），
   #   等于「门跑太慢」被当成「门坏了」的证据 —— 指控错了对象。
   #   实测依据：`timeout` 的退出码 124 在 POSIX 与 coreutils 里是
@@ -201,8 +201,8 @@ for gate in $GATES; do
   case "$cur_rc" in
     0) ;;                                   # 绿 = 正常
     124) TIMED_OUT=$((TIMED_OUT+1))
-         # ⛔ 2026-10-09 修正本补丁自身的缺陷：曾把超时项也塞进 RED_LIST，
-         #   于是它被打印在「⛔ 恒红的门」标题下 —— 而那正是我要消除的**错误指控**。
+         # 2026-10-09 修正本补丁自身的缺陷：曾把超时项也塞进 RED_LIST，
+         #   于是它被打印在「恒红的门」标题下 —— 而那正是我要消除的**错误指控**。
          #   副作用还更难看：计数是 ALWAYS_RED=6，列表却有 7 行（自相矛盾）。
          #   ⇒ 超时走自己的表、自己的标题。
          TIMEOUT_LIST="$TIMEOUT_LIST  $name (⏱ 超时 ${GATE_TIMEOUT}s)\n" ;;
@@ -212,7 +212,7 @@ for gate in $GATES; do
 
   # ── Q1：注入违规后必须红（非空门证明） ──
   #
-  # ⚠️ 语义（2026-09-29 修正，本门第一版把这里写反了）：
+  # 语义（2026-09-29 修正，本门第一版把这里写反了）：
   #   **门变红 = 探针成功**。门返回 0 反而说明「注入的违规没被抓住」⇒ 门是空的。
   # 第一版用 `if ! eval ...; then PROBE_FAILED` 判断，等于把「门抓到了违规」
   # 记成失败 —— 结果 7 道门全部报 probe failed，而它们的门其实是对的。
@@ -223,14 +223,14 @@ for gate in $GATES; do
   probe_cmd=${probe//\{GATE\}/$gate}
   [ -n "$want_rc" ] && [ "$want_rc" != "—" ] || want_rc=1
 
-  # ⛔ 2026-10-09：**原实现在这里没有超时**。19 道 injectable 门里含
+  # 2026-10-09：**原实现在这里没有超时**。19 道 injectable 门里含
   #   需 cargo 的探针（实测 check-test-baseline 单独跑 174s），累加远超
   #   任何外层 wrapper 的耐心 ⇒ 外层 SIGTERM ⇒ **rc=124 且零输出**。
   #   零输出不是「门没说话」，而是**结构决定的**：本门把所有 print
   #   都攒到最后一行汇总才输出，中途被杀必然一个字都没有。
   #   ⇒ 加单探针上限 + 逐门流式输出（见下）。
-  #   ⚠️ 用 `bash -c` 而非直接 eval：让 timeout 能对整棵进程树计时。
-  #   ⚠️ timeout 默认发 SIGTERM ⇒ 探针的 `trap cleanup EXIT` **会**跑（实测），
+  #   用 `bash -c` 而非直接 eval：让 timeout 能对整棵进程树计时。
+  #   timeout 默认发 SIGTERM ⇒ 探针的 `trap cleanup EXIT` **会**跑（实测），
   #     故超时不会留下注入残留；只有 SIGKILL 才会，故前置强制干净树。
   to_run "$PROBE_TIMEOUT" bash -c "$probe_cmd" >/dev/null 2>&1
   got_rc=$?
@@ -245,7 +245,7 @@ for gate in $GATES; do
   esac
 
   # 流式：每道门跑完立刻打一行。
-  # ⛔ 为什么必须有：汇总行在循环**之后**才打印 ⇒ 外层一 kill 就全丢。
+  # 为什么必须有：汇总行在循环**之后**才打印 ⇒ 外层一 kill 就全丢。
   #   进度行是「被杀时唯一还在的证据」，它让部分结果仍然可用。
   printf '  … %-42s Q2=%-4s Q1=%s\n' "$name" "$cur_rc" "$got_rc"
 done
@@ -261,7 +261,7 @@ while IFS= read -r row; do
   r_klass=$(printf '%s' "$row" | cut -s -f2)
   [ -n "$r_gate" ] || continue
   [ "$r_klass" = "injectable" ] || continue
-  # ⛔ 必须精确行匹配：`scripts/x` 是 `plugins/scripts/x` 的子串，
+  # 必须精确行匹配：`scripts/x` 是 `plugins/scripts/x` 的子串，
   # 子串匹配会把旧路径幽灵行误判为"主循环已覆盖"（实测漏掉 20 行）。
   if printf '%s\n' "$GATES" | grep -qxF "$r_gate" 2>/dev/null; then continue; fi  # 主循环已覆盖
   if [ -n "$ONLY" ]; then

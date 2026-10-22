@@ -10,7 +10,7 @@
      依赖取自本机 cargo registry，不联网、不执行对方代码之外的东西）；
   3. 跑完把逐步观测写成 `<name>.reference.json` —— 这就是「对方产品的可观测行为」。
 
-⚠️ 为什么 runner 要**代码生成**而不是让 Rust 侧解析 JSON：临时工程只允许一个
+为什么 runner 要**代码生成**而不是让 Rust 侧解析 JSON：临时工程只允许一个
 依赖（对方 crate），加 serde 就得赌 registry 缓存命中。把 vectors 编译进
 runner 则零额外依赖，且 vectors 仍是唯一事实源（生成器直接读它）。
 

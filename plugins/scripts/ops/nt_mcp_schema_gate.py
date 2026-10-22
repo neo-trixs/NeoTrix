@@ -3,7 +3,7 @@
 
 模式出处: xerj（schema 自 live tools/list 生成、永不手写、快照入仓、门比对）。
 
-接线状态（2026-10-19 夜）：本文件头原为「机制就绪 · ⛔ 未接线（2026-10-19, T3）」——
+接线状态（2026-10-19 夜）：本文件头原为「机制就绪 · 未接线（2026-10-19, T3）」——
 该侦察在其写入时点（11:16 前）成立（当时 mcp_protocol 生产注册表为空 /
 acp.rs 的 run_stdio 无启动方 / 唯一活面是 neobot 内部能力面）；当天后续批次使
 条件齐备（`ada36d5de` 14:32 真 stdio MCP 宿主 + opencode 生产接线；`be46cb076`
@@ -11,7 +11,7 @@ acp.rs 的 run_stdio 无启动方 / 唯一活面是 neobot 内部能力面）；
   - 快照入仓：config/mcp-tools-snapshot.json（只经 --dump 从 live 生成，永不手写）；
   - 门壳：plugins/scripts/check-mcp-schema.sh（--check / --dump / --selftest）；
   - 取样器：plugins/scripts/ops/nt_mcp_live_frames.sh（initialize+tools/list 帧，HOME 隔离）；
-  - 元门：gate-registry.tsv 行 = injectable · Q1b 探针（--selftest）。⛔ 门壳刻意不含
+  - 元门：gate-registry.tsv 行 = injectable · Q1b 探针（--selftest）。门壳刻意不含
     元门 Q2 探测关键字（二字连字符+strict 形式）：真判需已构建的 neotrix 二进制，而
     Q2 语境（ci check job）无二进制 ⇒ 主循环口径会让 Q2 判「恒红」（同
     check-merge-ready 的窗口错配 / cas-store 族 Q1b 形态）；
@@ -42,10 +42,10 @@ def normalize(raw) -> dict:
       name / description / input_schema（inputSchema 别名归一）/
       title / output_schema（outputSchema 别名归一）/ annotations / _meta。
     其余未知字段仍丢弃（实现噪音）。
-    ⛔ `_meta` 只放**稳定**元数据（如 ui.resourceUri / visibility）；时间戳/随机 id 会令门 flapping。
-    ⛔ resources/list 不在本门覆盖面：server capabilities 目前仅 {"tools":{}}（无 resources 发布面）；
+    `_meta` 只放**稳定**元数据（如 ui.resourceUri / visibility）；时间戳/随机 id 会令门 flapping。
+    resources/list 不在本门覆盖面：server capabilities 目前仅 {"tools":{}}（无 resources 发布面）；
        待 nt_mcp_server 增 resources 能力时，先加 live 帧 + 独立快照面再扩门（勿加恒红检查）。
-    ✅ 2026-10-20 双侧口径对齐：Rust e2e（nt_mcp_server.rs 的 `normalize_tools`）已同扩至
+    2026-10-20 双侧口径对齐：Rust e2e（nt_mcp_server.rs 的 `normalize_tools`）已同扩至
        name/description/input_schema + title/output_schema/annotations/_meta（别名归一；
        null 跳过与 `is not None` 同义；单测 normalize_tools_keeps_official_extended_fields 钉住）。
        新增发布字段或 resources/list 能力时，仍须两侧同批扩 + `--dump` 快照随提交。

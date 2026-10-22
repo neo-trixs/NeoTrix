@@ -14,12 +14,12 @@
 
 而当时 `--lib` 有 **13041 条测试全绿**。
 
-## ⭐ 本门要防的正是这件事
+## 本门要防的正是这件事
 
 **「测试全绿」不等于「代码被编译过」。**
 一个从未被 `mod` 声明引入的目录，可以带着任意多测试安静地躺着。
 
-⛔ 现有门为何都没覆盖：
+现有门为何都没覆盖：
 · `check-layer-deps.sh` —— 管跨层引用，不管模块是否挂载；
 · `check-naming.sh` —— 管文件名，不管可达性；
 · `check-truth-surface.sh` / `nt_scan_surface.py` —— 管扫描器自身的面，
@@ -44,7 +44,7 @@
    ⇒ 已挂载，跳过；
 3. 否则记为孤儿。
 
-⚠️ 已知的三类**误报来源**，本门按「宁可多列、不可漏列」处理：
+已知的三类**误报来源**，本门按「宁可多列、不可漏列」处理：
 · 有意的死代码归档目录；
 · 通过 `#[path = "..."]` 挂载的非典型目录（本门不解析 `#[path]`）；
 · 未来可能引入的代码生成目录。
@@ -116,7 +116,7 @@ def find_orphans(root: str) -> list[tuple[str, int]]:
         if not os.path.isdir(abs_root):
             continue
         for dirpath, _dirnames, filenames in os.walk(abs_root):
-            # ⚠️ `mod.rs` 守卫是**承重**的，**不能删**：`SRC_ROOTS` 含 `crates`，
+            # `mod.rs` 守卫是**承重**的，**不能删**：`SRC_ROOTS` 含 `crates`，
             #   而 `crates/*/src` 是 crate 根（只有 `lib.rs`、**无 `mod.rs`**）。
             #   实测删掉它后 `src=""` ⇒ `declared` 恒空 ⇒ 孤儿从 15 虚增到 49
             #   （`crates/neotrix-audit/src` 等全被误报）。
@@ -139,7 +139,7 @@ def find_orphans(root: str) -> list[tuple[str, int]]:
                         extra_path_targets.extend(PATH_ATTR.findall(_read(sibling)))
             declared = _declared_names(src)
             # `#[path="..."]` 挂载：把被引用文件的目录名也算已挂载
-            # ⚠️ `#[path]` 通常指向**文件**（如 `handlers_consciousness/nt_audit.rs`）
+            # `#[path]` 通常指向**文件**（如 `handlers_consciousness/nt_audit.rs`）
             #   ⇒ 直接取 basename 得到的是 `nt_audit.rs`，而下面比对的是
             #   **子目录名** `handlers_consciousness` ⇒ 永不相等 ⇒ 假阳性。
             # ⇒ 必须取目标的**父目录名**；若目标本身就是目录，才取自身名。

@@ -1,7 +1,7 @@
 #!/bin/bash
 # npm 依赖许可门 —— 填补「许可防护真空」的 npm 侧。
 #
-# # ⭐ 为什么必须有这道门（子代理只读审计的结论，非推测）
+# # 为什么必须有这道门（子代理只读审计的结论，非推测）
 #
 # Rust 侧有**真门**：`deny.toml` 的 allow 列表穷举 15 项、`exceptions = []`，
 # AGPL/GPL/SSPL/Elastic/BUSL 全部不在 allow 里，且有两条阻断 job
@@ -16,9 +16,9 @@
 #   3. `declared` 只被提取、**从不与 DENY 比对**。
 #
 # ⇒ 实测后果：`neobot-ui/src/vendor/openghost` 的记录里写着
-#   「⛔ 非商用保留（禁取）…明文含 rebrand」，而该树**零 FAIL 通过**。
+#   「非商用保留（禁取）…明文含 rebrand」，而该树**零 FAIL 通过**。
 #
-# # ⭐ 为什么用「基线棘轮」而不是解析 lockfile
+# # 为什么用「基线棘轮」而不是解析 lockfile
 #
 # ⓔ **`pnpm-lock.yaml` 不含任何 license 字段**（实测零命中）⇒ 锁文件
 # **在结构上无法回答许可问题**。而 `node_modules` 被 gitignore
@@ -32,26 +32,26 @@
 # |  | 判据 | 拦住什么 |
 # |---|------|---------|
 # | A | 枚举 `neobot-ui/node_modules` 每个包的 `(name, version, license)` | — |
-# | B ⭐ | license 命中 **deny 名单** ⇒ FAIL，**零例外通道** | AGPL/GPL/SSPL/Elastic/BUSL/PolyForm-NC/Commons-Clause/CC-BY-NC |
-# | C ⭐ | license **缺失 / `NOASSERTION`** ⇒ FAIL | ⛔ 静默跳过 —— 这正是 `nt_absorption_audit.py:109` 犯过的错 |
-# | D ⭐ | **基线外**的包 ⇒ FAIL | 新引入的包不被自动放行 |
-# | E ⭐ | `node_modules` **不存在** ⇒ FAIL | ⛔「没扫成」与「没问题」必须可区分（`security-scan.yaml:80-84` 同款判据） |
+# | B | license 命中 **deny 名单** ⇒ FAIL，**零例外通道** | AGPL/GPL/SSPL/Elastic/BUSL/PolyForm-NC/Commons-Clause/CC-BY-NC |
+# | C | license **缺失 / `NOASSERTION`** ⇒ FAIL | 静默跳过 —— 这正是 `nt_absorption_audit.py:109` 犯过的错 |
+# | D | **基线外**的包 ⇒ FAIL | 新引入的包不被自动放行 |
+# | E | `node_modules` **不存在** ⇒ FAIL |「没扫成」与「没问题」必须可区分（`security-scan.yaml:80-84` 同款判据） |
 # | F | 基线里有、但实测**已不装** ⇒ 提示（不 FAIL） | 基线腐化 |
 #
-# ⛔ **C 不可省**：「缺 license 就跳过」是最容易静默通过失败的写法。
-# ⛔ **E 不可省**：门在没装依赖时若 exit 0，就是一个**永远绿的假门**。
-# ⛔ **B 的例外通道是零**：⛔ 授权不是 agent 能给的（见 `LICENSE-EXCEPTIONS.md`），
+# **C 不可省**：「缺 license 就跳过」是最容易静默通过失败的写法。
+# **E 不可省**：门在没装依赖时若 exit 0，就是一个**永远绿的假门**。
+# **B 的例外通道是零**：授权不是 agent 能给的（见 `LICENSE-EXCEPTIONS.md`），
 #    商用例外只能由人签署。
 #
 # 用法：
 #   bash scripts/check-license-js.sh            # 检查
 #   bash scripts/check-license-js.sh --strict   # 同上（`gate-registry` 枚举需要该标志）
-#   bash scripts/check-license-js.sh --update   # ⛔ 显式重生成基线（人工审过才用）
+#   bash scripts/check-license-js.sh --update   # 显式重生成基线（人工审过才用）
 #
 # 退出码：0 = PASS，1 = FAIL，2 = 用法错。
-set -uo pipefail   # ⛔ 不用 -e：断言要自己控制流（`scripts/probes/_lib.sh` 的教训）
+set -uo pipefail   # 不用 -e：断言要自己控制流（`scripts/probes/_lib.sh` 的教训）
 
-# ⛔ 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/，而 UI/NM/BASE
+# 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/，而 UI/NM/BASE
 #    是仓库根相对路径 ⇒ 扫描在错误 cwd 下进行（CI 与探针都受影响）。
 cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
 
@@ -68,8 +68,8 @@ for a in "$@"; do
   esac
 done
 
-# ⛔ deny 名单。SPDX 表达式形式；`OR`/`AND`/`WITH` 里的每个 token 都要过筛。
-#    ⛔ 不含中文标记（那是 `check-license.sh` 的缺口）：本门只读 SPDX 字段，
+# deny 名单。SPDX 表达式形式；`OR`/`AND`/`WITH` 里的每个 token 都要过筛。
+#    不含中文标记（那是 `check-license.sh` 的缺口）：本门只读 SPDX 字段，
 #       散文里的「非商用」不在 `package.json` 的 license 里。
 DENY='AGPL|GPL|SSPL|BUSL|Business Source|Elastic-2\.0|Elastic License|PolyForm Noncommercial|Commons Clause|CC-BY-NC|NonCommercial|No Commercial Use|UNLICENSED|NOASSERTION'
 
@@ -77,14 +77,14 @@ DENY='AGPL|GPL|SSPL|BUSL|Business Source|Elastic-2\.0|Elastic License|PolyForm N
 if [ ! -d "$UI" ]; then
   # ⓔ UI 树整棵不存在 ⇒ 本仓已无此资产（2026-10-10 d006aff7d 退役 Tauri，
   #    产品线切独立仓 /Users/neo/neobot Go）⇒「不适用」而非「没扫成」。
-  #    ⛔ 与 E 的分工：E 管「UI 在、依赖没装」；本条管「UI 根本不在」。
+  #    与 E 的分工：E 管「UI 在、依赖没装」；本条管「UI 根本不在」。
   #    重建 $UI 目录即自动恢复 A–F 全判据（探针注入同路径 ⇒ Q1 每次实跑）。
   #    2026-10-17 立：此前裸跑靠 wt 残渣里的 node_modules 才绿 —— 「绿≠有效」实测案例。
   echo "ⓔ $UI 不存在（Tauri 已退役 ⇒ 本门不适用；重建该目录即自动恢复）。"
   exit 0
 fi
 if [ ! -d "$NM" ]; then
-  # ⛔ E：不是「通过」，是「没扫成」。exit 0 会让门永远绿。
+  # E：不是「通过」，是「没扫成」。exit 0 会让门永远绿。
   echo "⛔ $NM 不存在 ⇒ **没扫成**，不是「没有问题」。"
   echo "   先装依赖：pnpm --dir $UI install --frozen-lockfile"
   exit 1
@@ -148,7 +148,7 @@ while IFS=$'\t' read -r name ver lic; do
     b_deny+=("$name@$ver  →  $lic")
     continue
   fi
-  # C：缺 license（⛔ 不静默跳过）
+  # C：缺 license（不静默跳过）
   if [ -z "$lic" ]; then
     b_no_lic+=("$name@$ver  →  <无 license 字段>")
     continue

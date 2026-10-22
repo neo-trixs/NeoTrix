@@ -23,7 +23,7 @@ Scion 吸收案 `docs/architecture/ABSORPTION-SCION-2026-10-13.md` §5 T12：
 - **FRESH**：有台账条目，sources 可解析，实测 `source_sha` == 台账值。
 - **STALE**：有台账条目，sources 可解析，sha 不符 ⇒ 源动过而产物没重算。
 - **UNKNOWN**：台账缺失 / 无条目 / 条目缺 `sources`/`source_sha` / 产物不存在 /
-  源不可解析。⛔ **这些情况绝不硬判 STALE** —— 违 R-SCAN（扫出告警 ≠ 缺陷，
+  源不可解析。**这些情况绝不硬判 STALE** —— 违 R-SCAN（扫出告警 ≠ 缺陷，
   先证实再动代码），宁可响「无法判定」也不造误报。
 
 退出码映射（**默认即严格态**，与 `--advisory` 显式降级）：
@@ -46,7 +46,7 @@ Scion 吸收案 `docs/architecture/ABSORPTION-SCION-2026-10-13.md` §5 T12：
 `source_sha` = 全部 sources 展开后按「relpath\\tsize\\t内容 sha256」排序拼接再
 sha256 —— 与文件系统顺序无关、与 mtime 无关（mtime 会因 git 检出漂移）。
 
-## ⛔ 本门刻意不做的事（如实声明边界）
+## 本门刻意不做的事（如实声明边界）
 
 - **不自动刷新台账** —— 只报 STALE，人（或 T12 后续批次）决定重算后回填。
 - **不重建 VCS/blob 仓** —— 不自建内容寻址存储（Scion S3 那条留作概念）。
@@ -65,7 +65,7 @@ sha256 —— 与文件系统顺序无关、与 mtime 无关（mtime 会因 git 
 
 `--selftest` 用**合成夹具**（`tempfile.TemporaryDirectory`，不污染工作树、不碰
 真源）注入三态：FRESH / STALE / UNKNOWN，逐个断言状态与退出码；任一漏判 ⇒ rc≠0。
-⚠️ 三夹具的 sha 由**被测函数自己算**，⛔ 不硬编码常量 —— 硬编码值会随实现漂移
+三夹具的 sha 由**被测函数自己算**，不硬编码常量 —— 硬编码值会随实现漂移
 而夹具静默失效（LESSONS-2026-10-08 L7：开关被常量短路成死开关）。
 """
 
@@ -134,7 +134,7 @@ def _file_sha(root: str, rel: str) -> str:
 def source_sha(root: str, sources: list[str]) -> tuple[str | None, str]:
     """聚合 sources 的内容指纹。返回 (sha | None, note)；None ⇒ 不可判定(UNKNOWN)。
 
-    ⛔ 不用 mtime/文件数：git 检出会改 mtime，纯文件数会漏「内容变、数量不变」。
+    不用 mtime/文件数：git 检出会改 mtime，纯文件数会漏「内容变、数量不变」。
     """
     if not sources:
         return None, "条目未声明 sources"
@@ -309,7 +309,7 @@ def selftest() -> int:
         else:
             print(f"  ❌ 夹具3b 未判 UNKNOWN → {st}（{reason}）"); ok_all = False
 
-        # 反向夹具：台账 sha == 实测 sha 时⛔不得判 STALE（防"永远红"的假门）
+        # 反向夹具：台账 sha == 实测 sha 时不得判 STALE（防"永远红"的假门）
         with open(os.path.join(tmp, LEDGER), "w", encoding="utf-8") as fh:
             fh.write(ledger_body(sha_now))
         st2, reason2 = freshness_check("out.json", tmp)

@@ -7,7 +7,7 @@
   2. mtime 距今（分钟）：近 10 分钟标 CAUTION（公约阈值，见 AGENTS.md）
   3. 是否在调用方声明的文件列表里（--claim 可重复）
 
-⛔ 能力边界（先说清楚，比报 PASS 重要）：
+能力边界（先说清楚，比报 PASS 重要）：
   - CAUTION ≠ 他人的，TOUCHABLE ≠ 安全的。git 作者元数据全是 openhands，
     "谁写的"不可判定，任何据此的自动门都会退化成静默通过。
   - 所以本工具**恒退出 0**：它是 reporter，不是 gate（R-GRAN-3：

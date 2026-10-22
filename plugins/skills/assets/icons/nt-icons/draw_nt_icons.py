@@ -13,7 +13,7 @@
   - 24×24 构造网格，live 区 [1.5, 22.5]（16px 下不裁）
   - 1.6px hairline 笔画，round 端点 / round 连接
   - 浅金渐变 url(#gold)：#F0E3C4 → #D6AC58 → #C2933F
-  - ⛔ 渐变必须 gradientUnits="userSpaceOnUse"：正交线段包围盒高度为 0，
+  - 渐变必须 gradientUnits="userSpaceOnUse"：正交线段包围盒高度为 0，
     objectBoundingBox 下 cairosvg 会丢弃这些笔画（同仓 nt_symbols.py 实测证据）
   - 点缀填充 #D6AC58（仅小元素：核心点 / 瞳孔 / 生长点）
   - 禁止裸 hex 漂移（颜色一律取自 gold 阶白名单）

@@ -30,7 +30,7 @@ repository where that is cloned」** —— 落地不是自称，是有一个能
 4. **每篇 ADR 都出现在 `docs/adr/README.md` 索引里，且状态字面一致**
    —— 索引缺席/不同步 = 下游引用必然读到过期状态（ADR-0004 那类漂移的机械面）。
 
-# ⛔ 本门不做什么（避免假装覆盖）
+# 本门不做什么（避免假装覆盖）
 
 - **不判断「该不该做这个决策」**：ADR 立不立是架构决策。本门只保证
   「它自称的状态」与「可验到的产物」不矛盾。
@@ -41,7 +41,7 @@ repository where that is cloned」** —— 落地不是自称，是有一个能
 # 判据强度：**绝对**，不是棘轮（2026-10-12 自我更正）
 
 初版此处写的是「棘轮语义 / 与 check-layer-deps.sh 同款 / 已知违反项登记在 `ALLOW` 里」，
-⛔ **代码里既没有 `ALLOW` 也没有 baseline**：出口是 `return 1 if violations else 0`
+**代码里既没有 `ALLOW` 也没有 baseline**：出口是 `return 1 if violations else 0`
 （`:309`），任何一条违反即红。**那段文字描述的是一个不存在的机制** ——
 而这恰恰是 `docs/adr/0006-decision-landing-anchor.md` 立门要抓的那一类
 （「文档说 A、代码做 B」）。故改为陈述实际行为：
@@ -101,7 +101,7 @@ def adr_files() -> list[Path]:
 def parse_adr(path: Path) -> dict:
     """取 frontmatter 块。**不**解析正文散文。
 
-    ⚠️ frontmatter **不在第 0 行**：本仓 ADR 的真实形状是
+    frontmatter **不在第 0 行**：本仓 ADR 的真实形状是
     `# ADR-NNNN: 标题` → 空行/引言块 → `---` → 字段。
     只认第 0 行的写法会让 5 篇真 ADR 全部报「status 缺失」。
     （2026-10-12 实跑抓到；自测夹具当时也没照这个形状写，
@@ -147,7 +147,7 @@ def commit_exists(hashes: list[str]) -> tuple[bool, list[str]]:
 def check(files: list[Path]) -> tuple[list[tuple[str, str]], set[str]]:
     """返回 (违反项, 已出现的 id 集合)。
 
-    ⚠️ 自行过滤掉非 ADR（`README.md` / `0000-template.md`）：`check` 是门判据的
+    自行过滤掉非 ADR（`README.md` / `0000-template.md`）：`check` 是门判据的
     入口，**过滤必须内建**——否则调用方一换（比如自测直接传目录 glob），
     索引文件就会被当成一篇没有 status 的 ADR 报红。
     （2026-10-12 自测当场抓到：夹具里 README.md 被当 ADR 判「status 缺失」。）
@@ -213,7 +213,7 @@ def check(files: list[Path]) -> tuple[list[tuple[str, str]], set[str]]:
 
 
 # ── 自测夹具（2026-10-12 立规：新门必须先证明自己会失败）────────────────
-# ⚠️ 夹具**照本仓 ADR 的真实形状**写：标题在前，frontmatter 在后。
+# 夹具**照本仓 ADR 的真实形状**写：标题在前，frontmatter 在后。
 #    只照自己想当然的形状写，门测的就是夹具而非仓（第一版就踩了：frontmatter
 #    写在第 0 行，而真 ADR 在标题之后 ⇒ 门全报「status 缺失」而夹具全绿）。
 SELFTEST = {

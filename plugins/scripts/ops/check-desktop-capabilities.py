@@ -9,7 +9,7 @@
 为什么存在：2026-10-19 实测根因链 —— 无 `desktop-ui/capabilities/default.json`
 ⇒ 生成物 `{}` ⇒ `plugin:event|listen` 被 ACL 拒 ⇒ 前端 `await listen()` 拒绝
 ⇒ **发送链路整条静默死**（无状态文案 / 无 invoke / 零 DB 行）。本门把该判据
-固化进 CI；⛔ 自证可失败：`--selftest` 用合成夹具证明「空表 / 缺 core / 坏 JSON
+固化进 CI；自证可失败：`--selftest` 用合成夹具证明「空表 / 缺 core / 坏 JSON
 判红，正常表判绿」两态都必须判对。
 
 用法：

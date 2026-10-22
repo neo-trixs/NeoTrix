@@ -6,7 +6,7 @@
 - `docs/architecture/adrs/ADR-RUST-PYTHON-SEAM-2026-10-15.md` §2 三层分工：
   L-Gate（Shell）只做「30 行内、只报告」的门；本探针要驱动 pty、解析 ANSI、
   重建屏幕 ⇒ 越界 ⇒ 归 L-Capability（Python3 stdlib-only）。
-- ⛔ **BSD `script` 不能当驱动用**（本仓已录，见
+- **BSD `script` 不能当驱动用**（本仓已录，见
   `docs/sessions/2026-10/handoff-2026-10-05-authorization-audit-and-inert-defenses.md`
   §236）：`printf … | script -q /dev/null cmd` 会先送 EOF（`^D`）再送正文，
   管道输入**到达顺序错乱** ⇒ 无法喂「Esc 阶梯」「Ctrl+B」「SGR 鼠标」这类
@@ -39,10 +39,10 @@
 - `HOME` → `mktemp -d`（晶体记忆/审批档案落临时家目录）。
 - `PATH` 前置一个**桩目录**，内含假 `opencode`（模式 fail/hang/stream）：
   子进程调模型 CLI 时命中桩 ⇒ 离线、确定性、无计费、无外联。
-  ⚠️ 桩**只对子进程生效**（本进程 env 不改），且只遮 `opencode` 一个名字。
+  桩**只对子进程生效**（本进程 env 不改），且只遮 `opencode` 一个名字。
 - 临时目录退出时删除（`--keep` 保留以便贴证据）。
 
-## ⛔ 纪律
+## 纪律
 - **本脚本绝不调用 cargo**（不构建、不测试）。只用**已存在**的
   `target/debug/{ntcode,neocode}`；缺失 ⇒ 判 BLOCKED（退出码 2），不代跑构建。
 - **不改仓库任何受版本控制文件**：全部产物落临时目录。

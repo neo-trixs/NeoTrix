@@ -19,7 +19,7 @@
 //! ```
 //! **第二项是整份设计的灵魂**：「还没到观察窗口」**不等于**
 //! 「坏了」⇒ **没有观测 ≠ 观测为否**。
-//! ⛔ 若缺这一项，任何「刚启动还没调用过」的进程都会被判红，
+//! 若缺这一项，任何「刚启动还没调用过」的进程都会被判红，
 //! 然后**这个门就会被整体关掉** —— 那比没有门更坏。
 //!
 //! # 为什么它能治「漏提交 / 脏树」
@@ -46,11 +46,11 @@
 //! - **登记（`expect`）全局** —— 它是「我主张这个能力接了线」的
 //!   接线事实，与哪个会话无关，一旦登记对所有会话可见；
 //! - **窗口（`ticks` / `slots` / `unmatched`）按会话字符串键分桶** ——
-//!   `reset("A")` 只清 A 的窗口，⛔ 不碰 B。
+//!   `reset("A")` 只清 A 的窗口，不碰 B。
 //!
 //! 因此本模块**所有读写窗口的函数都要求显式传会话键**。
 //! 无会话上下文的调用点（如 `AgentLoop` 默认值）用 [`DEFAULT_SESSION`]，
-//! ⛔ 它不是「共享兜底窗口」—— 显式传键的调用各走各的桶。
+//! 它不是「共享兜底窗口」—— 显式传键的调用各走各的桶。
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
@@ -58,7 +58,7 @@ use std::sync::{Mutex, OnceLock};
 /// 默认会话键 —— 供**确实没有会话上下文**的调用点使用
 ///（如 `AgentLoop` 的默认窗口、CLI 读冷启动视图）。
 ///
-/// ⛔ 这不是「进程共享窗口」：任何显式传自己会话键的调用都各走各的桶，
+/// 这不是「进程共享窗口」：任何显式传自己会话键的调用都各走各的桶，
 /// 不会与它互相影响。
 pub const DEFAULT_SESSION: &str = "<default>";
 
@@ -79,7 +79,7 @@ pub struct CanaryCapability {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanaryStatus {
     pub capability: CanaryCapability,
-    /// **本会话窗口内被观测到几次**（⛔ 不是累计值 —— 累计在 `invoke_count`）
+    /// **本会话窗口内被观测到几次**（不是累计值 —— 累计在 `invoke_count`）
     pub fired_count: usize,
     /// 是否健康（`fired_count > 0 || ticks < threshold`）
     pub healthy: bool,
@@ -115,9 +115,9 @@ struct SessionWindow {
 /// **全局金丝雀**（进程级）。
 ///
 /// 用 `OnceLock` + `Mutex`（照 `nt_capability_registry` 同一形态）
-/// ⛔ **不引任何新依赖**。
+/// **不引任何新依赖**。
 ///
-/// ⚠️ 全局的是**登记表**（接线主张）；窗口按会话分桶存在 `windows`，
+/// 全局的是**登记表**（接线主张）；窗口按会话分桶存在 `windows`，
 /// 故多会话互不干扰。
 static CANARY: OnceLock<Mutex<Canary>> = OnceLock::new();
 
@@ -150,7 +150,7 @@ fn canary() -> &'static Mutex<Canary> {
 
 /// **登记一条被监视的能力**（plur 的 `expect()`）。
 ///
-/// **显式手写清单 ⛔ 不是从目录扫出来的** —— 理由照 plur：
+/// **显式手写清单 不是从目录扫出来的** —— 理由照 plur：
 /// 「扫出来的东西天然可能被编译排除」**扫出来的清单无法表达
 /// 「我主张它接了线」** ⇒ 登记本身就是**一个主张**，要能被证伪。
 ///
@@ -158,11 +158,11 @@ fn canary() -> &'static Mutex<Canary> {
 /// 已有的描述）⇒ 多个模块监视同一能力时不会互相打架。
 ///
 /// **登记是全局的**（与会话无关）：接线主张一旦登记，对所有会话可见。
-/// ⇒ ⛔ `reset()` 不再清 `defs`（旧实现清，会让一个会话的重置
+/// ⇒ `reset()` 不再清 `defs`（旧实现清，会让一个会话的重置
 /// 抹掉别的会话的状态视图）。
 ///
 /// # Errors
-/// 金丝雀锁投毒（结构性失败 ⇒ 调用方应决定是否上报，⛔ 不静默吞）
+/// 金丝雀锁投毒（结构性失败 ⇒ 调用方应决定是否上报，不静默吞）
 pub fn expect(capability: CanaryCapability) -> Result<(), String> {
     let mut c = canary().lock().map_err(|e| format!("金丝雀锁投毒: {e}"))?;
     // 幂等：同一 id 重复 expect 不覆盖已有描述
@@ -176,14 +176,14 @@ pub fn expect(capability: CanaryCapability) -> Result<(), String> {
 ///
 /// **纪律（这一条决定金丝雀有没有意义）**：
 /// `signal()` **只许出现在 handler / 生产派发路径内**。
-/// ⛔ **绝不许**出现在 `register` 处、⛔ 绝不许出现在测试里
+/// **绝不许**出现在 `register` 处、绝不许出现在测试里
 /// （否则「注册即打点」会伪造健康，那就回到了「建成未用却看着健康」）。
 /// 参考 plur：它的两个打点都在**handler 体内**，
 /// 没有一个紧挨着 `expect()`。
 ///
 /// `session` = 本次执行所属的会话键 ⇒ 计数只进该会话的窗口。
 ///
-/// 打点一个**未登记**的 id ⇒ 记进该会话的 `unmatched`（⛔ 不是错误：
+/// 打点一个**未登记**的 id ⇒ 记进该会话的 `unmatched`（不是错误：
 /// 「打了没登记的点」是**常态**，真正的问题是反向的
 /// ——「登记了却没打点」，那由 `status()` 报）。
 pub fn signal(session: &str, id: &str) {
@@ -192,17 +192,17 @@ pub fn signal(session: &str, id: &str) {
     // `c.defs` 的不可变借用（E0502）。
     let known = c.defs.contains_key(id);
     let w = c.windows.entry(session.to_owned()).or_default();
-    // ⚠️ 判据必须是 `defs`（`expect()` 登记处），**不是** `slots`：
+    // 判据必须是 `defs`（`expect()` 登记处），**不是** `slots`：
     //    `slots` 是 `tick()`/status 计算时**懒建**的，`expect()` 并不建它
     //    ⇒ 查slots 会把**已登记**的 id 误判成未登记（实测踩到：
     //    5 条树 id 全部落进 unmatched）。
     if known {
         // slots 是懒建的 ⇒ 这里必须 entry().or_default()，
         // 否则首次打点落空（实测：5 条树id 的 fired 全是 0）。
-        // ⛔ 但仅限**已登记**的 id —— 首版的bug 正在于对未登记 id 也建槽。
+        // 但仅限**已登记**的 id —— 首版的bug 正在于对未登记 id 也建槽。
         w.slots.entry(id.to_owned()).or_default().fired += 1;
     } else {
-        // ⚠️ 首版是 `c.slots.entry(id).or_default().fired += 1` —— 对**未登记**的 id
+        // 首版是 `c.slots.entry(id).or_default().fired += 1` —— 对**未登记**的 id
         // 静默新建槽位。于是 id 空间不一致（`expect()` 登记的是能力树 id如
         // `NT-MEMORY::trade::trade_product_spec`，而 `signal()` 收到的是
         // 调用方给的其他形态 id）
@@ -249,9 +249,9 @@ pub fn tick(session: &str) {
 /// **清空本会话窗口**（**每会话开始时必须调**，照 plur `reset()`）。
 ///
 /// 键化修复（`OPEN-DEFECTS` P1-5）的核心：**只**清 `session` 的窗口 ——
-/// A 会话 reset ⛔ 不影响 B 会话的 `ticks` / `fired` / `unmatched`。
+/// A 会话 reset 不影响 B 会话的 `ticks` / `fired` / `unmatched`。
 ///
-/// ⛔ 与旧实现的另一处差别：**不再清 `defs`**。登记是进程级接线主张，
+/// 与旧实现的另一处差别：**不再清 `defs`**。登记是进程级接线主张，
 /// 清掉会让所有会话的状态视图一起变空。
 pub fn reset(session: &str) {
     if let Ok(mut c) = canary().lock() {
@@ -259,10 +259,10 @@ pub fn reset(session: &str) {
     }
 }
 
-/// 指定会话当前窗口的轮次（供门读取，⛔ 不暴露内部锁）。
+/// 指定会话当前窗口的轮次（供门读取，不暴露内部锁）。
 ///
 /// # Errors
-/// 金丝雀锁投毒（⛔ 不静默回 0：那会让「无法测量」长得像「冷启动」）
+/// 金丝雀锁投毒（不静默回 0：那会让「无法测量」长得像「冷启动」）
 pub fn window_ticks(session: &str) -> Result<usize, String> {
     let c = canary().lock().map_err(|e| format!("金丝雀锁投毒: {e}"))?;
     Ok(c.windows.get(session).map(|w| w.ticks).unwrap_or(0))
@@ -285,7 +285,7 @@ pub fn sessions() -> Result<Vec<String>, String> {
 /// 「坏了」⇒ 冷启动期的会话不会被误判红。
 ///
 /// **只含「登记过」的能力**（`defs`，全局），
-/// **没登记的不出现** —— 因为「没主张」⛔ 不是缺陷。
+/// **没登记的不出现** —— 因为「没主张」不是缺陷。
 pub fn status(session: &str) -> Result<Vec<CanaryStatus>, String> {
     let c = canary().lock().map_err(|e| format!("金丝雀锁投毒: {e}"))?;
     let w = c.windows.get(session);
@@ -316,7 +316,7 @@ pub fn status(session: &str) -> Result<Vec<CanaryStatus>, String> {
     Ok(out)
 }
 
-/// 不健康的告警（供门直接打印，⛔ 空 vec = 绿）。
+/// 不健康的告警（供门直接打印，空 vec = 绿）。
 ///
 /// # Errors
 /// 金丝雀锁投毒 / 透传 [`status`] 的错误
@@ -378,7 +378,7 @@ mod idspace_contract_tests {
             .expect("登记");
         }
         for e in TRADE_MANIFEST {
-            signal(S, e.id); // ⛔ 必须是**树 id**，不是 meta id
+            signal(S, e.id); // 必须是**树 id**，不是 meta id
         }
         let unmatched = unmatched_signals(S).expect("读未登记信号");
         assert!(
@@ -422,7 +422,7 @@ mod idspace_contract_tests {
     /// 清单与金丝雀清单必须同源：清单为空 ⇒ 无可登记项（防两处各写一份 id）。
     #[test]
     fn 清单非空且id为树形态() {
-        // ✅ 这 5 个 `NT-域::模块::实例` id 是**既有契约**（`7187e0b9`），
+        // 这 5 个 `NT-域::模块::实例` id 是**既有契约**（`7187e0b9`），
         // 与旧点号 id 空间无关（那一套已随旧注册表删除）。
         assert!(!nt_core_capability_tree::market::TRADE_MANIFEST.is_empty());
         for e in nt_core_capability_tree::market::TRADE_MANIFEST {
@@ -448,8 +448,8 @@ mod tests {
         }
     }
 
-    /// ⭐ **本缺陷（`OPEN-DEFECTS` P1-5）的回归测试**：
-    /// A 会话 `reset()` ⛔ 不得影响 B 会话的窗口。
+    /// **本缺陷（`OPEN-DEFECTS` P1-5）的回归测试**：
+    /// A 会话 `reset()` 不得影响 B 会话的窗口。
     #[test]
     fn 跨会话reset不互相重置() {
         let (a, b) = ("test:reset:会话A", "test:reset:会话B");
@@ -581,7 +581,7 @@ mod tests {
         assert!(after > 0, "⭐⭐ signal 后 fired 必须 >0");
     }
 
-    /// reset 一个**从未出现过**的会话是幂等的（⛔ 不建空窗、不报错）。
+    /// reset 一个**从未出现过**的会话是幂等的（不建空窗、不报错）。
     #[test]
     fn reset未知会话幂等() {
         reset("test:从未出现");

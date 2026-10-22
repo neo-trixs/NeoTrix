@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""⭐⭐⭐ L1 分层裁决的**可证伪信号**门 —— 让「继续用方案乙」这个决策**有牙**。
+"""L1 分层裁决的**可证伪信号**门 —— 让「继续用方案乙」这个决策**有牙**。
 
 ## 背景（`docs/architecture/CRYSTAL-CORE-LAYERING-RULING-2026-10-03.md`）
 
 裁决判定：`nt_crystal_core`（**20,849 行**的多智能体编排/仲裁/自愈）**留在 L5**；
-那 16 处 L1→L5 违规的根因是 ⭐**「L1 的文件在承载认知编排职责」**。
+那 16 处 L1→L5 违规的根因是**「L1 的文件在承载认知编排职责」**。
 
 裁决给出两条修法：
-· ⭐ **甲**：把这些 shell（TUI / CLI / stdin-human）**移出 L1**
-· ⭐ **乙**：承认它们是 L1 的 LLM 门面，经 **L1 自己的 facade** 转出（**已做两批**）
+· **甲**：把这些 shell（TUI / CLI / stdin-human）**移出 L1**
+· **乙**：承认它们是 L1 的 LLM 门面，经 **L1 自己的 facade** 转出（**已做两批**）
 
-⇒ 裁决**推荐乙**，但 ⭐⭐ **明确写下乙有天花板**：
+⇒ 裁决**推荐乙**，但 **明确写下乙有天花板**：
 
 > 「当 facade 转出符号**逼近整个 `nt_crystal_core`** 时，facade 就成了
 > **换名字的整包 re-export** ⇒ 那时必须回头认真考虑甲。」
 
-## ⭐⭐ 本门就是那个天花板的**探测器**
+## 本门就是那个天花板的**探测器**
 
-⛔ **若不把阈值变成门**，「继续用乙」会变成一个**没有牙齿的默认**——
+**若不把阈值变成门**，「继续用乙」会变成一个**没有牙齿的默认**——
 每次推进都「看起来没问题」，直到 facade 变成整包 re-export 才被发现。
-⇒ ⭐ 本门让它**在越线的那一刻就红**。
+⇒ 本门让它**在越线的那一刻就红**。
 
 ## 两个判据（任一越线即 FAIL ⇒ 方案乙的前提被推翻）
 
@@ -28,20 +28,20 @@
 | `JUDGE_MAX_FACADE_SYMBOLS` | **8** | facade 从 `nt_crystal_core` 转出的**符号数** |
 | `JUDGE_MIN_BASELINE` | **10** | `scripts/layer-deps-baseline.txt` 的**基线条数** |
 
-⭐⭐ 第二个判据是⭐**反向**的：基线**降到 10 以下**意味着「16 处违规几乎清完」，
-⭐⭐ 而清完的**唯一**途径是 facade 吸收（或甲方案）⇒ ⭐ 那正是「facade 变成整包
-re-export」的信号。⇒ ⭐ 两个判据从**两端**夹住同一个结论。
+第二个判据是**反向**的：基线**降到 10 以下**意味着「16 处违规几乎清完」，
+而清完的**唯一**途径是 facade 吸收（或甲方案）⇒ 那正是「facade 变成整包
+re-export」的信号。⇒ 两个判据从**两端**夹住同一个结论。
 
-## ⭐ 口径纪律（本日三次踩坑，故写进文件头）
-· ⭐ **必须处理嵌套花括号**：第一版正则把 `NtTaskFusionError}`
+## 口径纪律（本日三次踩坑，故写进文件头）
+· **必须处理嵌套花括号**：第一版正则把 `NtTaskFusionError}`
   与一个孤立的 `}` 当成符号 ⇒ 数出 8 而非 7 ⇒ **恰好等于阈值** ⇒ 会误报越线。
-· ⭐ **只数 `pub use` 语句里的标识符**，⛔ 不数注释与文档字符串。
-· ⭐ 基线只数**非注释、非空行**。
+· **只数 `pub use` 语句里的标识符**，不数注释与文档字符串。
+· 基线只数**非注释、非空行**。
 
 ## 用法
     python3 scripts/ops/nt_crystal_core_judge.py            # 判定
     python3 scripts/ops/nt_crystal_core_judge.py --audit    # 只打印
-    python3 scripts/ops/nt_crystal_core_judge.py --self-test # ⭐ 负向测试
+    python3 scripts/ops/nt_crystal_core_judge.py --self-test # 负向测试
 """
 from __future__ import annotations
 
@@ -56,15 +56,15 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 FACADE = "neotrix-core/src/l1_action/nt_action_facade.rs"
 BASELINE = "plugins/scripts/layer-deps-baseline.txt"
 
-# ⭐⭐ 裁决 §3④ 写下的两个阈值（**改这里等于改裁决，须同步改文档**）
+# 裁决 §3④ 写下的两个阈值（**改这里等于改裁决，须同步改文档**）
 JUDGE_MAX_FACADE_SYMBOLS = 8
 JUDGE_MIN_BASELINE = 10
 
-# ⭐⭐ 2026-10-03 新增第三个判据（补 §12 记录的覆盖缺口）
-# ⭐ **原缺口**：「门只覆盖『乙越做越大』，⛔ 不覆盖『乙已被证伪、该换路』」
+# 2026-10-03 新增第三个判据（补 §12 记录的覆盖缺口）
+# **原缺口**：「门只覆盖『乙越做越大』，不覆盖『乙已被证伪、该换路』」
 #                ——「该换路」当时只靠文档与人的判断，**无门**。
-# ⭐ 解法：⭐ **让门自己算出「把某个残留文件的违规全消掉，facade 会变成多少」**。
-# ⭐ 那个数字 > 阈值 ⇒ ⭐⭐ **方案乙对该文件已被证伪**（不是「越线」，是「走不通」）。
+# 解法：**让门自己算出「把某个残留文件的违规全消掉，facade 会变成多少」**。
+# 那个数字 > 阈值 ⇒ **方案乙对该文件已被证伪**（不是「越线」，是「走不通」）。
 JUDGE_SHELL_FILES = [
     "neotrix-core/src/l1_action/nt_tui_app.rs",
     "neotrix-core/src/l1_action/nt_core_task_dispatcher/nt_dispatcher_core.rs",
@@ -76,7 +76,7 @@ _USE_SYMBOLS = re.compile(
 
 
 def shell_symbols(rel_path: str) -> list[str]:
-    """⭐ 该文件若要消除全部 L1→L5 违规，facade 需**新增**多少转出符号。"""
+    """该文件若要消除全部 L1→L5 违规，facade 需**新增**多少转出符号。"""
     p = os.path.join(REPO, rel_path)
     if not os.path.exists(p):
         return []
@@ -89,9 +89,9 @@ def shell_symbols(rel_path: str) -> list[str]:
         if body.startswith("{"):
             for tok in body[1:-1].split(","):
                 tok = tok.strip()
-                # ⭐ 只算「可能是类型/常量」的标识符（首字母大写）。
-                # ⛔ 不试图判断它是类型还是 enum 变体 —— ⭐ 那是编译器的事，
-                #    ⭐ 本门只需给出一个**上界估计**用于判「走不通」。
+                # 只算「可能是类型/常量」的标识符（首字母大写）。
+                # 不试图判断它是类型还是 enum 变体 —— 那是编译器的事，
+                #    本门只需给出一个**上界估计**用于判「走不通」。
                 if not tok or tok in have:
                     continue
                 if tok[:1].isupper() and tok.isidentifier():
@@ -113,11 +113,11 @@ _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def facade_symbols(text: str) -> list[str]:
-    """⭐ 取出 facade 从 `nt_crystal_core` 转出的**符号名**。
+    """取出 facade 从 `nt_crystal_core` 转出的**符号名**。
 
-    ⭐⭐ 必须**按花括号配平**取 body —— 第一版用 `\\{?([^;]*);` 在
+    必须**按花括号配平**取 body —— 第一版用 `\\{?([^;]*);` 在
     `pub use …::{A, B};` 这种多行写法下会把 `B}` 与孤立 `}` 当成符号
-    （实测数出 8 而非 7，⭐ 恰好等于阈值 ⇒ 会误报越线）。
+    （实测数出 8 而非 7，恰好等于阈值 ⇒ 会误报越线）。
     """
     out: list[str] = []
     for m in _USE.finditer(text):
@@ -126,7 +126,7 @@ def facade_symbols(text: str) -> list[str]:
             inner = body[1:-1] if body.rstrip().endswith("}") else body[1:]
         else:
             inner = body
-        # ⭐ 只取标识符：`self`/`as` 等在 use 里不是符号
+        # 只取标识符：`self`/`as` 等在 use 里不是符号
         for tok in _IDENT.findall(inner):
             if tok in ("as", "self", "crate", "super", "pub", "use"):
                 continue
@@ -175,7 +175,7 @@ def verdict() -> tuple[list[str], list[str]]:
     else:
         bad.append(f"基线文件缺失: {BASELINE}")
 
-    # ── ⭐⭐ 判据三：方案乙是否**走不通**（§12 记录的覆盖缺口）──
+    # ── 判据三：方案乙是否**走不通**（§12 记录的覆盖缺口）──
     for rel in JUDGE_SHELL_FILES:
         need = shell_symbols(rel)
         after = len(syms) + len(need)
@@ -225,8 +225,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
-        # ⭐⭐ 变异必须**让判据越线**，而不是改阈值。
-        # ⭐ 教训（同型三次）：变异方向必须与被测性质相关。
+        # 变异必须**让判据越线**，而不是改阈值。
+        # 教训（同型三次）：变异方向必须与被测性质相关。
         before_ok, before_bad = verdict()
         target = os.path.join(REPO, FACADE)
         with open(target, encoding="utf-8") as fh:
@@ -250,7 +250,7 @@ if __name__ == "__main__":
                 sys.exit(1)
             print(f"SELFTEST OK: 注入 3 符号后判据一翻红 ⇒ {tripped[0].splitlines()[0]}")
 
-            # ⭐⭐ 判据三的负向：**缩减** 残留文件的符号需求 ⇒ 判据三应从红转绿
+            # 判据三的负向：**缩减** 残留文件的符号需求 ⇒ 判据三应从红转绿
             shell = JUDGE_SHELL_FILES[0]
             with open(os.path.join(REPO, shell), encoding="utf-8") as fh:
                 shell_orig = fh.read()

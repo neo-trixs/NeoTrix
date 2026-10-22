@@ -9,15 +9,15 @@
 | 指标 | 值 |
 |---|---|
 | 条目 | 493 |
-| ★=0 **且** language 为空 | **390（79%）** |
-| ★≥100 | 90 |
+|=0 **且** language 为空 | **390（79%）** |
+|≥100 | 90 |
 | **有 license 字段** | **0** |
 
 两个后果，都很硬：
 
 1. **79% 的条目根本无法评估** —— 没星数、没语言，等于只有名字。
    谈「吸收」无从谈起。
-2. ⛔ **没有 license 字段** —— 而本项目正走在**商用**路径上
+2. **没有 license 字段** —— 而本项目正走在**商用**路径上
    （见 `docs/architecture/FRONTEND-REBUILD-2026-10-01.md`）。
    **license 恰恰决定一段代码能不能被吸收商用。**
    我们的商用重构刚被 dsh-tauri 的附加条款卡了一整轮，
@@ -53,7 +53,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# ⚠️ 本脚本位于 plugins/scripts/ops/（3 级深）。2026-10-18 修：迁移（399812d27）搬深一层后
+# 本脚本位于 plugins/scripts/ops/（3 级深）。2026-10-18 修：迁移（399812d27）搬深一层后
 #    仍只退 2 级（落到 plugins/）⇒ 读写不到 repos.csv / absorption-cache.json。
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 LEDGER = os.path.join(REPO, 'docs/architecture/absorption-sources/repos.csv')
@@ -104,7 +104,7 @@ def fetch(slug: str) -> dict | None:
     return {
         'stars': d.get('stargazers_count'),
         'language': d.get('language'),
-        # ⛔ 没有 license 就明确记 None —— **不猜、不用「未知」糊过去**。
+        # 没有 license 就明确记 None —— **不猜、不用「未知」糊过去**。
         #    「未知」与「无限制」在商用决策里是天壤之别。
         'license': lic,
         'archived': bool(d.get('archived')),
@@ -114,8 +114,8 @@ def fetch(slug: str) -> dict | None:
     }
 
 
-# ⛔ 商用吸收必须警惕的许可（不构成法律意见，是**人工复核触发器**）
-# ⛔⛔ **必须小写归一化** —— 这是我自己的工具里一个**危险假阴性**：
+# 商用吸收必须警惕的许可（不构成法律意见，是**人工复核触发器**）
+# **必须小写归一化** —— 这是我自己的工具里一个**危险假阴性**：
 #   GitHub API 返回**大写** SPDX（'MIT' / 'Apache-2.0' / 'AGPL-3.0'），
 #   而我初版集合用小写 ⇒ 三个分类**全部恒为 0**，报告遂称
 #   「宽松 0 / 需复核 0」——**其中实际藏着一个 AGPL-3.0（copyleft，商用有风险）**。
@@ -161,7 +161,7 @@ def main() -> int:
 
     # 优先级：user-list 优先（用户明确给的，最可能被吸收），
     # 其次按星数降序（星数高的先抓，因为它们最值得判 license）。
-    # ⛔ 不按台账原序 —— 原序会把 375 条 trendshift 噪声排前面，
+    # 不按台账原序 —— 原序会把 375 条 trendshift 噪声排前面，
     #    配额宝贵时先抓它们等于浪费。
     def _prio(r):
         st = r.get('stars') or ''
@@ -215,13 +215,13 @@ def main() -> int:
     print(f'  已抓 {done} 条并落盘。')
 
     lic = [c for c in cache.values() if isinstance(c, dict) and c.get('license')]
-    # ⛔⛔ 必须走 `norm_lic()`：GitHub 返回**大写** SPDX（'MIT'/'AGPL-3.0'），
+    # 必须走 `norm_lic()`：GitHub 返回**大写** SPDX（'MIT'/'AGPL-3.0'），
     #   直接用 `in REVIEW_LICENSES`（小写集合）比较 ⇒ **恒为 0**。
     #   ⓘ 我"修"过这个问题一次，但**只加了 norm_lic 函数、报告段的替换没落盘**
     #   （Python 字符串 replace 的锚点没匹配），而我没验证 ⇒ 工具继续报假数据。
     #   ⇒ 这也是本项目第 3 次栽在「字符串替换未落盘却以为成功」。
     #   ⇒ 对策：**每次改完必须比对输出与原始分布**，不能只看 rc。
-    # ⛔⛔ 必须显式跳过 `_error`（404 / 网络失败）条目：
+    # 必须显式跳过 `_error`（404 / 网络失败）条目：
     #   `norm_lic(None)` 会返回 'noassertion' 落进 REVIEW ⇒ 把
     #   「**从未取到数据**」与「**取到了、GitHub 判不出**」混为一谈。
     #   后者更有误导性：它让人以为「查过了，结论是判不出」，

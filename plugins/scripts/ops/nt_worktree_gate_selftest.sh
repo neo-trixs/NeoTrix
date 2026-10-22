@@ -11,13 +11,13 @@
 #   1 rc=0   干净 worktree（无未提交改动、target 很小）
 #   2 rc=3   worktree 干净但 target 累计超阈值（NT_WT_TARGET_MB=1）
 #   3 rc=4   worktree 有已跟踪文件的未提交修改，且输出含**具体路径**
-#   4 rc=4   ⭐脏 + 体积**同时**超阈值 ⇒ 4（不是 3）
+#   4 rc=4  脏 + 体积**同时**超阈值 ⇒ 4（不是 3）
 #   5 rc=4   未跟踪新文件也算脏
-#   6 rc=0   ⭐主树脏但 worktree 干净 ⇒ 0，且 stdout 必须出现
+#   6 rc=0  主树脏但 worktree 干净 ⇒ 0，且 stdout 必须出现
 #              主树未提交处数与「只报告，不影响退出码」
-#   7        ⭐cwd 无关性：在 worktree 内部执行 check，被检查集合
+#   7       cwd 无关性：在 worktree 内部执行 check，被检查集合
 #              （"worktree=N 个" + 表格行）**不得含真正的主树**
-#   8        ⭐告警措辞契约：rc=3 与 rc=4 时 stdout 必须仍含
+#   8       告警措辞契约：rc=3 与 rc=4 时 stdout 必须仍含
 #              `worktree=` 与 `未提交改动` 两个子串
 #              （.githooks/pre-push:59 依赖它们做 grep；措辞改了会静默失效）
 #
@@ -26,7 +26,7 @@
 # 有人把判定逻辑抽出来喂 mock 数据，把 0/3/4 三档退出码**全部测对**，
 # 却没发现那段代码**根本不可达** —— 前面有一行 `exit 0` 提前返回。
 # ⇒ mock 只能证明「这段表达式算得对」，证不了「这行真的被执行」。
-# ⛔ 所以本脚本**不 mock 任何判定逻辑**：唯一被测物是真实脚本的真实进程，
+# 所以本脚本**不 mock 任何判定逻辑**：唯一被测物是真实脚本的真实进程，
 #    唯一被断言的是真实 rc + 真实 stdout。任何一段分支被 `exit 0`
 #    掐掉、或改成不可达，本脚本都会**变红**。
 #
@@ -40,22 +40,22 @@
 #     0 = 8 个用例全通过
 #     1 = 有失败（末尾会打印逐用例 PASS/FAIL 汇总）
 #
-# ⛔ 只测 check。**绝不执行 clean / prune**（它们会 rm -rf 目录）。
-# ⛔ 造脏 worktree 用普通文件（echo 追加），**绝不跑 cargo build**
+# 只测 check。**绝不执行 clean / prune**（它们会 rm -rf 目录）。
+# 造脏 worktree 用普通文件（echo 追加），**绝不跑 cargo build**
 #    造 target（太慢）；体积一律用 NT_WT_TARGET_MB=1 小阈值控制。
-# ⛔ 绝不在真实仓库里造 worktree：全部 fixture 在 mktemp -d 里，退出即删。
+# 绝不在真实仓库里造 worktree：全部 fixture 在 mktemp -d 里，退出即删。
 #
 # ==================== 关于真实仓库的当前预期 rc ====================
 # 写这份自测时（2026-10-01），**真实** neotrix 仓库跑
 #   `sh scripts/ops/nt_worktree_gate.sh check`
 # 的预期退出码是 **4**（确有 2 个带未提交改动的 worktree）。
-# ⛔ 但那是**真实仓库的时点状态**，会随别人的窗口变动。
+# 但那是**真实仓库的时点状态**，会随别人的窗口变动。
 #    **本自测完全不依赖它**：8 个用例全部在临时仓库里自造自销，
 #    结论与真实仓库脏不脏、几个 worktree 都无关。
 
 set -u
 set -o pipefail
-# ⛔ 故意**不** `set -e`：测试脚本要在断言失败时继续跑完剩下的用例，
+# 故意**不** `set -e`：测试脚本要在断言失败时继续跑完剩下的用例，
 #    一次性收集全部失败项，而不是第一个失败就哑掉。
 
 # --------------------------------------------------------------------------
@@ -68,7 +68,7 @@ if [ ! -r "$GATE" ]; then
     exit 1
 fi
 
-# ⛔ /tmp 在 macOS 是指向 /private/tmp 的**符号链接**，而 `git rev-parse
+# /tmp 在 macOS 是指向 /private/tmp 的**符号链接**，而 `git rev-parse
 #    --show-toplevel` 返回**物理路径** ⇒ 不做物理化的话，下面按路径断言
 #    （表格行、具体路径）会因前缀不同而假失败。故统一 physpath 归一。
 TMPROOT=$(mktemp -d /tmp/nt_wt_gate_selftest.XXXXXX) || exit 1
@@ -220,7 +220,7 @@ R7=$(make_repo r7) || exit 1
 W7=$(add_wt "$R7" wt-cwd) || exit 1
 printf 'wt-dirty\n' >> "$W7/seed.txt"   # worktree 脏 ⇒ 预期 rc=4
 printf 'main-dirty\n' >> "$R7/seed.txt" # 主树也脏 ⇒ 若被误当 worktree 检查，rc 仍是 4
-run_gate "$W7" 1024                    # ⭐ cwd = worktree 内部
+run_gate "$W7" 1024                    # cwd = worktree 内部
 expect_rc 4 "$LAST_RC" '在 worktree 内执行仍应正确识别脏 worktree ⇒ rc=4'
 expect_has 'worktree=1 个' '被检查集合恒为 1 个（主树若混入会变成 2 个）'
 # 表格行形如 "<path> | <head> | <branch> | ..."；主树只允许出现在「**主树**」那一行

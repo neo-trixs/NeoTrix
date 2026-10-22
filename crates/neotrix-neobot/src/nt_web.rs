@@ -391,7 +391,7 @@ pub fn percent_encode(s: &str) -> String {
 ///
 /// 判据逐条对齐 `nt_http.rs::is_private_ip_with`，包括 CGNAT `100.64/10`、
 /// benchmarking `198.18/15`、fake-ip ULA 三处**非 std 覆盖**段。
-/// ⛔ 本仓依赖方向 core → neobot **不可反向**，故此处只能镜像；
+/// 本仓依赖方向 core → neobot **不可反向**，故此处只能镜像；
 /// 改动任一侧必须同步另一侧（与 `nt_output_distill` 同款纪律）。
 fn is_private_ip(ip: std::net::IpAddr) -> bool {
     // fake-ip 放行开关：本机 DNS 被代理 fake-ip 污染（公网域名 → 198.18.x，
@@ -435,7 +435,7 @@ fn is_private_ip_with(ip: std::net::IpAddr, allow_fake_ip: bool) -> bool {
 
 /// 取 URL 的 **host 部分**，正确处理 `[v6]` 与 `user:pass@` 前缀。
 ///
-/// # ⛔ 为什么不能复用 [`host_of`]
+/// # 为什么不能复用 [`host_of`]
 ///
 /// `host_of` 按 `:` 切端口 ⇒ `http://[::1]/` 被切成 `"["`
 /// ⇒ 既解析不出 IP、DNS 也查不到 ⇒ 私有门**静默放行**。
@@ -916,7 +916,7 @@ mod tests {
     //
     // 这些是**纯离线**断言：字面 IP 与 `localhost` 不经 DNS ⇒ 单测不联网。
 
-    /// ⛔ **断言错误文案**，不能只断言 `is_err()`。
+    /// **断言错误文案**，不能只断言 `is_err()`。
     ///
     /// ## 为什么（这条是本轮实测抓到的真实失效，不是假想）
     ///
@@ -935,8 +935,8 @@ mod tests {
             "http://169.254.169.254/latest/meta-data/", // 云元数据
             "http://10.0.0.1/",
             "http://192.168.1.1/",
-            "http://[::1]/",                             // ⛔ IPv6 回环
-            "http://[fd00::1]/",                         // ⛔ IPv6 ULA
+            "http://[::1]/",                             // IPv6 回环
+            "http://[fd00::1]/",                         // IPv6 ULA
             "http://localhost:3000/",
             "http://100.64.0.1/",   // CGNAT (is_private 不覆盖)
             "http://0.0.0.0/",
@@ -963,7 +963,7 @@ mod tests {
     #[test]
     fn 公网字面ip不因ssrf门被误伤() {
         // 门只拦私有段；公网字面 IP 应走到「联网失败」而不是「被 SSRF 门拒」。
-        // ⛔ 本断言**可能联网**（93.184.216.34 是 example.com 的旧址，通常不通）
+        // 本断言**可能联网**（93.184.216.34 是 example.com 的旧址，通常不通）
         //    ⇒ 只判错误**类型**：Invalid=门拒（误伤）；Engine=网络层（正确）。
         match web_fetch("http://93.184.216.34/") {
             Err(NtBotError::Invalid(msg)) => panic!("★ 公网 IP 被 SSRF 门误伤: {msg}"),

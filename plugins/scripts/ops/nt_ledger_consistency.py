@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""台账一致性门：ABSORPTION-*.md 里 ✅ 行引用的代码路径必须存在。
+"""台账一致性门：ABSORPTION-*.md 里 行引用的代码路径必须存在。
 
 用法: nt_ledger_consistency.py [--strict] [--selftest]
-  扫描 docs/architecture/ABSORPTION-*.md 中 ✅ 行内 `*.rs*` 反引号引用，
+  扫描 docs/architecture/ABSORPTION-*.md 中 行内 `*.rs*` 反引号引用，
   按 basename 全仓定位：零命中 = 死引用（FAIL）；多命中 = 歧义（WARN，不红）。
   默认 advisory；--strict 死引用即 exit 1。
   --selftest 用合成夹具证明死引用能红、活引用能绿（新门先证失败）。

@@ -13,7 +13,7 @@ plugin-manifest.toml），给出**当前**状态。
 - 本工具的 `audit` 子命令**直接复用**该门的 `check()` 函数（import，非复制）。
 - 本工具不做新判据：`list` 是展示，`why-not-loaded` 是把门的 finding
   翻译成针对单个 id 的解释。
-- ⛔ 本工具**不替代**门：门红就是红，本工具只是让红的原因可读。
+- 本工具**不替代**门：门红就是红，本工具只是让红的原因可读。
 
 ## 用法
 
@@ -22,7 +22,7 @@ plugin-manifest.toml），给出**当前**状态。
     python3 scripts/ops/nt_plugins.py why-not-loaded <id>   # 解释某条为何未装载
     python3 scripts/ops/nt_plugins.py --selftest            # 自检：三子命令在真树上可跑
 
-## ⛔ 边界
+## 边界
 
 - 只读真源，不写任何文件。
 - `why-not-loaded` 的结论上限 = 门的判据上限：能说「声明缺 loader」/

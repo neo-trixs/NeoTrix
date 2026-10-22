@@ -317,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn stream_tracks_fence_state() {        // ★ 状态机：开→关配对（变异探针：关不复位即红）
+    fn stream_tracks_fence_state() {        // 状态机：开→关配对（变异探针：关不复位即红）
         let mut s = MdStream::new();
         assert!(matches!(
             s.feed_line("```rust"),
