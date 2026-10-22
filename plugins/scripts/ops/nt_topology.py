@@ -57,6 +57,21 @@ LAYERS = ["l0_substrate", "l1_action", "l2_perception",
 EXTRACTED = "EXTRACTED"
 INFERRED = "INFERRED"
 
+# ── 代码树分叉的中文标签（2026-10-22 修：引用处有、定义处无 ⇒ NameError）──
+# 此前 main() 的「维度 2 代码树分叉」表格引用 TREE_LABEL.get(t, t)，但本常量
+# **从未定义** ⇒ 生成器一跑就 NameError（rc=1）⇒ 拓扑图无法重生成、陈旧快照
+# 被当成现况。这是「报绿却结构上不可能工作」的反面：直接崩，故一直被看见。
+# 取值与 codemap.json 的 trees 键对齐（`nt_mapgen.py` 的 tree 字段口径）。
+TREE_LABEL = {
+    "layered": "L0–L6 分层树",
+    "second-tree": "第二棵树（re-export 面）",
+    "crate": "crate（仓外 crates/）",
+    "core-outside-layers": "层外（core 内非 L0–L6）",
+    "doc": "文档",
+    "tooling": "工具链",
+    "other": "其它",
+}
+
 
 def _is_extracted_path(p):
     """判断路径 p 是否为确定性提取的事实（use/mod 字面路径、layer-map 声明）。"""
