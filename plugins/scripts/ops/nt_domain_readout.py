@@ -149,7 +149,8 @@ def dead_doc_pointers(text: str, root) -> list:
 # 额外读数（只调用仓内既有工具，不新增判据）。
 # each: (名称, 命令, 解析模式)
 EXTRA = (
-    ("门登记⇄CI 对账", ["python3", "plugins/scripts/ops/nt_gate_ledger_gate.py"], "rc"),
+    # 用 --ratchet（与 CI 腿同一判据）：缺口收敛期内按基线判，超基线才红
+    ("门登记⇄CI 对账(棘轮)", ["python3", "plugins/scripts/ops/nt_gate_ledger_gate.py", "--ratchet"], "rc"),
     ("退出码透传", ["python3", "plugins/scripts/ops/nt_exit_code_gate.py"], "rc"),
     ("统一清单新鲜度", ["python3", "plugins/scripts/ops/nt_unified_tasks.py", "--check"], "rc"),
     ("锁审计", ["python3", "plugins/scripts/ops/nt_lock_audit.py"], "rc"),

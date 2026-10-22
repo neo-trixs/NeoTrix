@@ -13,7 +13,10 @@ SRC=".github/actions/neotrix-action/action.yml"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/nt-actprobe.XXXXXX")" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-fail() { echo "PROBE-BROKEN: $*" >&2; exit 2; }
+fail() {
+  echo "PROBE-BROKEN: $*" >&2
+  exit 2
+}
 
 # 活态：原样必须绿（若此步红，先修门/契约，再谈探针）
 if ! bash "$GATE" "$SRC" >/dev/null 2>&1; then
@@ -26,13 +29,13 @@ cp "$SRC" "$TMP/action.yml"
   echo ''
   echo '      # dead-link regression fixture'
   printf '      curl -fsSL https://raw.githubusercontent.com/%s/%s/main/scripts/install.sh\n' "neotrix" "neotrix"
-} >> "$TMP/action.yml"
+} >>"$TMP/action.yml"
 if bash "$GATE" "$TMP/action.yml" >/dev/null 2>&1; then
   fail "死态①未判红：注入死链 URL 后门仍 PASS（门是空的）"
 fi
 
 # 死态②：摘除两态标记 ⇒ 必须红
-grep -v 'NEOTRIX_INSTALL_FROM_SOURCE' "$SRC" > "$TMP/action.yml"
+grep -v 'NEOTRIX_INSTALL_FROM_SOURCE' "$SRC" >"$TMP/action.yml"
 if bash "$GATE" "$TMP/action.yml" >/dev/null 2>&1; then
   fail "死态②未判红：摘除两态标记后门仍 PASS"
 fi

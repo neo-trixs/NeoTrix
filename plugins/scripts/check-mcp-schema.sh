@@ -28,8 +28,8 @@ SNAP="$ROOT/config/mcp-tools-snapshot.json"
 LIVE="$ROOT/plugins/scripts/ops/nt_mcp_live_frames.sh"
 
 case "${1:-}" in
-  --check)    exec python3 "$GATE" --check --snapshot "$SNAP" --live bash "$LIVE" ;;
-  --dump)     exec python3 "$GATE" --dump  --snapshot "$SNAP" --live bash "$LIVE" ;;
+  --check) exec python3 "$GATE" --check --snapshot "$SNAP" --live bash "$LIVE" ;;
+  --dump) exec python3 "$GATE" --dump --snapshot "$SNAP" --live bash "$LIVE" ;;
   --selftest) exec python3 "$GATE" --selftest ;;
   *)
     echo "用法: bash plugins/scripts/check-mcp-schema.sh [--check | --dump | --selftest]" >&2

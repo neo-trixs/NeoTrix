@@ -173,20 +173,23 @@ crystal_index_state(id PK=1, corpus_fingerprint, corpus_count, synced_at)
 
 ### `neotrix-core/src/l5_cognition/nt_crystal_core/nt_recall.rs`
 
+> 行号对应**提交 `f8bab58b5`** 的 `nt_recall.rs`（`neotrix-core/src/l5_cognition/nt_crystal_core/nt_recall.rs`）。
+
 | 位置 | 语义 |
 |---|---|
-| 模块头「增量同步 / 成本口径 / 全量兜底」三节 | 口径的**唯一真源**（为什么这么算） |
-| `NtIndexFreshness` | 新鲜度结构（§3） |
-| `NtRecallReport` | 后端报告（后端 / 降级原因 / 说明 / 新鲜度） |
-| `report_slot()` + `NtRecallIndex::last_report()` | 进程内报告快照（让既有 `search_with_report` 也能读到新鲜度） |
-| `item_fingerprint` / `scan_corpus` / `fingerprint_u64` | 指纹口径（§2.1） |
-| `NtFts5Index::open` | 增建 `crystal_index_meta` / `crystal_index_state` 两张表；开库时读回上次条数 |
-| `NtFts5Index::sync_with_report` | **增量同步**主体（快路径 / 慢路径 / 删除趟 / 全量兜底） |
-| `NtFts5Index::sync` | 兼容旧签名的薄封装（返回值语义变为「索引里的条数」） |
-| `insert_fts_row` | 插行并取回 `rowid`（FTS5 虚表按 `rowid` 删才是 O(log n)） |
-| `NtRecallIndex::build_inner` | 后端选择 + 降级（§4） |
-| `NtRecallIndex::build_with_report` / `build_with_report_at` | 完整报告入口 |
-| `NtRecallIndex::freshness` / `is_empty` | 可观测入口 |
+| `:23-73` 模块头「增量同步 / 成本口径 / 全量兜底」三节 | 口径的**唯一真源**（为什么这么算） |
+| `:108` `NtIndexFreshness` | 新鲜度结构（§3） |
+| `:138` `NtRecallReport` | 后端报告（后端 / 降级原因 / 说明 / 新鲜度） |
+| `:157` `report_slot()` ＋ `:952` `NtRecallIndex::last_report()` | 进程内报告快照（让既有 `search_with_report` 也能读到新鲜度） |
+| `:379` `item_fingerprint` / `:413` `scan_corpus` / `:401` `fingerprint_u64` | 指纹口径（§2.1） |
+| `:434` `NtFts5Index::open` | 增建 `crystal_index_meta` / `crystal_index_state` 两张表；开库时读回上次条数 |
+| `:527` `NtFts5Index::sync_with_report` | **增量同步**主体（快路径 / 慢路径 / 删除趟 / 全量兜底） |
+| `:508` `NtFts5Index::sync` | 兼容旧签名的薄封装（返回值语义变为「索引里的条数」） |
+| `:487` `stored_state` / `:733` `meta_row_count` / `:745` `fts_max_rowid` / `:756` `meta_max_rowid` | 自洽性探针（**全部廉价**，§2.4） |
+| `:820` `insert_fts_row` | 插行并取回 `rowid`（FTS5 虚表按 `rowid` 删才是 O(log n)） |
+| `:888` `NtRecallIndex::build_inner` | 后端选择 + 降级（§4） |
+| `:869` `build_with_report` / `:877` `build_with_report_at` | 完整报告入口 |
+| `:982` `is_empty` / `:987` `freshness` | 可观测入口 |
 
 ### `plugins/scripts/ops/nt_index_freshness_gate.py`（新）
 
@@ -403,6 +406,17 @@ $ python3 plugins/scripts/ops/nt_index_freshness_gate.py
 
   ⇒ 该测试的前提写错了（要测「内容不同 ⇒ id 不同」应**改构造参数**再 `new`，
   而不是改字段）。**P7 不碰 `nt_essence.rs`**（任务明令）⇒ 留给主代理裁决。
+- **决定性对照实验**（把 P7 的改动**撤掉**，即 `nt_recall.rs` 换回 HEAD 版重跑）：
+
+  ```text
+  $ git show HEAD:neotrix-core/src/l5_cognition/nt_crystal_core/nt_recall.rs > <worktree>/neotrix-core/src/l5_cognition/nt_crystal_core/nt_recall.rs
+  $ cargo test -p neotrix --lib nt_essence
+  test l5_cognition::nt_crystal_core::nt_essence::tests::test_id_is_content_derived_and_stable ... FAILED
+  thread '...' panicked at neotrix-core/src/l5_cognition/nt_crystal_core/nt_essence.rs:312:9:
+  test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 14681 filtered out; finished in 0.06s
+  ```
+
+  ⇒ **同一条断言、同一个行号** ⇒ 该失败**与 P7 无关**，是 HEAD 既有缺陷。
 
 ---
 

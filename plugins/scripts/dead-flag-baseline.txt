@@ -860,3 +860,51 @@ shadow | behavioral
 significance | serde-mirror
 sixel_ok | behavioral
 speculative_decoding | serde-mirror
+
+# ── 2026-10-22 补登：2 条（扫描域修正后剩下的两条既有债，逐条裁决）────────
+#
+# 背景：check-dead-config-flag.sh --strict 实测「新增 6」。逐条查证后，
+#   其中 4 条（c0 / c5 / thinking_enabled 两处）**不是债，是扫描面污染**：
+#   `docs/notes/` 是 gitignore 的本地笔记草稿树（.gitignore:23 实测；
+#   `git ls-files docs/notes/` 实测 0 条 = 全部未入库），他窗在里面放了
+#   产品文件的整树备份（absorption-ts-2026-10-21/w4-backup/nt_agent_types.rs
+#   等）⇒ 备份副本与真身**同名同概念** ⇒ 触发本门「同名多声明 ⇒ 只认本文件读点」
+#   ⇒ **真身的活字段被误判成死的**（thinking_enabled 的真读点在
+#   nt_agent_exec.rs:707 与 :1362，只因副本存在而报死）。
+#   隔离台副本（absorption-desktop-pet-2026-10-21/harness/）同理。
+#   ⇒ 处置：nt_dead_flag.py 的 SKIP_DIRS 增 `notes`（与 2026-10-19 处理
+#      `.backup/` 同类同治；**判据本身未改**，只是把非源码移出扫描面）。
+#
+# 剩下的 2 条，逐条裁决如下。
+#
+sealed | same-concept-sibling-read
+#   声明：neotrix-core/src/l5_cognition/nt_crystal_core/nt_activation.rs:977
+#        （NtSelfReport.sealed）
+#   全仓 3 处同名声明，**是同一概念**「是否处于意识封存态」：
+#        consciousness.rs:242（CrystalConsciousnessState.sealed）
+#        crystal_state.rs:119（PresentState.sealed）
+#        nt_activation.rs:977（NtSelfReport.sealed）
+#   真读点在**声明文件之外**，本门按声明文件计读点 ⇒ 看不见 ⇒ 假阳性：
+#        写入 consciousness.rs:369（`sealed: cc.state.sealed`）
+#        读取 neotrix-core/src/bin/nt_train_export.rs:275（`"sealed": r.sealed`，
+#        进 heartbeat 的 JSON 输出）—— 这是它**真的被消费**的证据。
+#   ⇒ 归入本文件既有第四类（同 precedent：`measured`），根治要按类型解析读点，
+#      本轮只记账 + 记录盲区，不改门（改门易造假阴性）。
+#
+purity_passed | behavioral
+#   声明：neotrix-core/src/l5_cognition/nt_mind/nt_game/nt_generator/mod.rs:127
+#        （GenerationReport.purity_passed）
+#   写点：同文件 :141（`purity_passed: game.purity.passed()`）—— 值是真的。
+#   Rust 侧零读点（字段名全仓唯一 ⇒ 跨文件读点已计入 ⇒ 确为 0）。
+#   分类 behavioral 的依据：本文件头「behavioral = 本仓字段；零读点意味着
+#   该能力/该调度从未接线」—— 同类先例 `passed` / `success` / `ok` / `done`
+#   均为结果 DTO 的布尔量，归 behavioral；`serde-mirror` 在本仓一贯用于
+#   **配置数值旋钮**（阈值/尺寸/间隔），不是结果维度。
+#   **未闭合的部分（留给产品侧裁决，本门不代劳）**：
+#     GenerationReport 这个 DTO 目前**没有生产消费方** ——
+#     唯一的引用是单测（nt_generator/mod.rs:196），而真正对外的 MCP 面
+#     （nt_game/mcp.rs:463-491 的 game_generate 工具）出的是
+#     `game.purity.to_json()`，**不含** purity_passed。
+#     ⇒ 产品侧二选一：把它接进 MCP 输出，或删掉这个未接线的 DTO。
+#     本行只是**记账**（承认这条债），不代表债已还。
+

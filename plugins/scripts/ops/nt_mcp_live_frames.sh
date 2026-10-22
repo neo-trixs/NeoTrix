@@ -13,7 +13,10 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 BIN="${NEOTRIX_MCP_BIN:-}"
 if [ -z "$BIN" ]; then
   for c in "$ROOT/target/debug/neotrix" "$ROOT/target/debug/neotrix.exe"; do
-    if [ -x "$c" ]; then BIN="$c"; break; fi
+    if [ -x "$c" ]; then
+      BIN="$c"
+      break
+    fi
   done
 fi
 if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
@@ -26,5 +29,5 @@ trap 'rm -rf "$TMPHOME"' EXIT
 
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-| HOME="$TMPHOME" USERPROFILE="$TMPHOME" "$BIN" mcp-server
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' |
+  HOME="$TMPHOME" USERPROFILE="$TMPHOME" "$BIN" mcp-server

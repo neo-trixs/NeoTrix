@@ -29,9 +29,15 @@ for _arg in "$@"; do
 done
 A="${A:-$ROOT/.github/actions/neotrix-action/action.yml}"
 rc=0
-fail() { echo "❌ check-action-contract: $1"; rc=1; }
+fail() {
+  echo "❌ check-action-contract: $1"
+  rc=1
+}
 
-[ -f "$A" ] || { echo "❌ check-action-contract: action.yml 不存在: $A"; exit 1; }
+[ -f "$A" ] || {
+  echo "❌ check-action-contract: action.yml 不存在: $A"
+  exit 1
+}
 
 grep -qE "using: *'?composite'?" "$A" || fail "runs.using 不是 composite"
 grep -qE '^  prompt:' "$A" || fail "缺少 inputs.prompt"

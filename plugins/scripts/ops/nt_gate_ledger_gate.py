@@ -69,6 +69,7 @@ REPO_ROOT = os.path.dirname(
 DEFAULT_REGISTRY = os.path.join(REPO_ROOT, "plugins", "scripts", "gate-registry.tsv")
 DEFAULT_WORKFLOWS = os.path.join(REPO_ROOT, ".github", "workflows")
 DEFAULT_EXEMPTIONS = os.path.join(REPO_ROOT, "plugins", "scripts", "ops", "gate-ci-exemptions.tsv")
+DEFAULT_BASELINE = os.path.join(REPO_ROOT, "plugins", "scripts", "ops", "gate-ledger-baseline.txt")
 
 # 脚本引用识别：仓内脚本路径（plugins/scripts/... 或等价的 scripts/...）。
 # 前置否定断言避免把更长路径的后缀当独立引用。
@@ -693,6 +694,33 @@ def print_report(ctx: Ctx, result: Result, advisory_mode: bool) -> None:
     print("PASS: 登记表与 CI 双向对齐；每条登记门都接了 CI 或有理由豁免，CI 跑的每道门都已登记。")
 
 
+def load_baseline(path: str) -> dict:
+    """读棘轮基线（`forward <n>` / `reverse <n>` 两行 + `#` 注释）。
+
+    为什么要有它（2026-10-22）：本门在「缺口收敛期」里天然是红的
+    （反向 30 条待补登记）⇒ 若只有「无缺口才算过」，它永远接不进 CI
+    （恒红的门 = 没有门）。仓内既有同款棘轮：装饰符号基线 / `--max-dead` /
+    clippy 基线 —— 口径都是「**只许降不许升**」，且基线显式、随清零而收缩。
+    """
+    out: dict[str, int] = {}
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) != 2 or parts[0] not in ("forward", "reverse"):
+                raise EnvError(f"基线行格式不对（要 `forward <n>` 或 `reverse <n>`）：{line!r}")
+            try:
+                out[parts[0]] = int(parts[1])
+            except ValueError as exc:
+                raise EnvError(f"基线不是整数：{line!r}") from exc
+    for key in ("forward", "reverse"):
+        if key not in out:
+            raise EnvError(f"基线缺 {key} 段：{path}")
+    return out
+
+
 def print_json(ctx: Ctx, result: Result) -> None:
     """机器可读输出。"""
     payload = {
@@ -802,6 +830,50 @@ def selftest() -> int:
     root = tempfile.mkdtemp(prefix="nt-gate-ledger-selftest-")
     try:
         fx = make_fixture(root)
+
+        # ── 棘轮判据自证（2026-10-22）：缺口数超过基线 ⇒ 判红；不超过 ⇒ 绿；基线缺失 ⇒ rc=2
+        _base_path = os.path.join(root, "baseline.txt")
+        _common = [
+            "--registry", fx["registry"],
+            "--workflows", fx["workflows"],
+            "--exemptions", fx["exemptions"],
+            "--repo-root", fx["root"],
+        ]
+        # 造一个「反向缺口 1 条」的现场：登记表里多一条既没腿也没豁免的门
+        _write(
+            fx["registry"],
+            "# 合成夹具：门登记表\n"
+            "plugins/scripts/check-alpha.sh\tinjectable\tbash probe\t1\t注\n"
+            "plugins/scripts/check-beta.sh\topaque\tx\t1\t注\n"
+            "plugins/scripts/check-orphan.sh\tinjectable\tbash probe\t1\t注\n",
+        )
+        _write(fx["exemptions"], "# 合成夹具：豁免表\n")
+        # 活态：基线覆盖当前缺口数（正向 2）⇒ 收敛期允许
+        _write(_base_path, "forward 2\nreverse 5\n")
+        rc_ok = main(["--ratchet", "--baseline", _base_path] + _common)
+        expect(rc_ok == 0, f"棘轮活态：缺口数未超基线 ⇒ rc=0（实得 {rc_ok}）")
+        _write(_base_path, "forward 0\nreverse 0\n")
+        rc_bad = main(["--ratchet", "--baseline", _base_path] + _common)
+        expect(rc_bad == 1, f"棘轮死态：缺口数超基线 ⇒ rc=1（实得 {rc_bad}）")
+        rc_missing = main(
+            ["--ratchet", "--baseline", os.path.join(root, "no-such-baseline.txt")] + _common
+        )
+        expect(
+            rc_missing == 2,
+            f"棘轮环境态：基线缺失 ⇒ rc=2 不等于通过（实得 {rc_missing}）",
+        )
+        # 还原夹具，后续状态用例继续用活态登记表
+        _write(
+            fx["registry"],
+            "# 合成夹具：门登记表\n"
+            "plugins/scripts/check-alpha.sh\tinjectable\tbash probe\t1\t注\n"
+            "plugins/scripts/check-beta.sh\topaque\tx\t1\t注\n",
+        )
+        _write(
+            fx["exemptions"],
+            "# 合成夹具：豁免表\n"
+            "plugins/scripts/check-beta.sh\t理由写在这里\treg\t2026-10-22\n",
+        )
 
         # 状态一：活态（登记门有 CI 腿，且另一条有理由豁免）⇒ 绿
         ctx = _fixture_ctx(fx)
@@ -1040,6 +1112,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--workflows", default=DEFAULT_WORKFLOWS, help="workflow 目录")
     parser.add_argument("--exemptions", default=DEFAULT_EXEMPTIONS, help="豁免表路径")
     parser.add_argument(
+        "--ratchet",
+        action="store_true",
+        help="棘轮模式：缺口数不超过基线（forward/reverse）即通过；基线只许降不许升",
+    )
+    parser.add_argument("--baseline", default=DEFAULT_BASELINE, help="棘轮基线文件路径")
+    parser.add_argument(
         "--repo-root",
         default=REPO_ROOT,
         help="仓根（用于解析脚本路径；指向合成夹具仓时用）",
@@ -1069,12 +1147,41 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         print_json(ctx, result)
-        return 0 if result.ok or args.advisory else 1
+        return 0 if (result.ok or args.advisory) else 1
 
     print_report(ctx, result, args.advisory)
     if args.advisory:
         return 0
-    return 0 if result.ok else 1
+    if result.ok:
+        return 0
+
+    # 棘轮模式：缺口数不超过基线即通过（基线只许降不许升）。
+    # ⚠️ 这是**明确的过渡口径**，不是「把判据改绿」：缺口仍在报告里点名，
+    #    且缺口数一旦超过基线立刻判红（新增缺口 = 红灯）。
+    if args.ratchet:
+        try:
+            base = load_baseline(args.baseline)
+        except EnvError as exc:
+            print(f"BLOCKED: {exc}（退出码 2 不等于通过）")
+            return 2
+        except OSError as exc:
+            print(f"BLOCKED: 基线不可读：{args.baseline}：{exc}（退出码 2 不等于通过）")
+            return 2
+        over = []
+        if result.forward_gaps > base["forward"]:
+            over.append(f"正向 {result.forward_gaps} > 基线 {base['forward']}")
+        if result.reverse_gaps > base["reverse"]:
+            over.append(f"反向 {result.reverse_gaps} > 基线 {base['reverse']}")
+        if not over:
+            print(
+                f"RATCHET PASS：缺口数未超基线（正向 {result.forward_gaps}/{base['forward']}、"
+                f"反向 {result.reverse_gaps}/{base['reverse']}）⇒ 收敛期允许；"
+                f"基线只许降不许升，缺口清零后请把基线改成 0 并切回默认判据。"
+            )
+            return 0
+        print(f"RATCHET FAIL：缺口数超过基线（{'；'.join(over)}）⇒ 新增缺口判红")
+        return 1
+    return 1
 
 
 if __name__ == "__main__":

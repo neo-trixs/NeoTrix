@@ -1,7 +1,7 @@
 dedupe:
   defect_to_roadmap: {}
-  handoff_linked_count: 22
-  handoff_probable_duplicate_count: 133
+  handoff_linked_count: 23
+  handoff_probable_duplicate_count: 146
   roadmap_alias_to_feature:
     roadmap:A3: feature:N-3
 meta:
@@ -11,23 +11,23 @@ meta:
     decisions_open: 9
     defects_open: 2
     feature_open: 12
-    handoff_candidates: 1315
-    handoff_closed_skipped: 53
-    handoff_linked: 22
-    handoff_only_candidates: 1261
-    handoff_probable_dup: 133
-    handoff_unregistered: 1084
-    plan_candidates: 54
-    plan_unregistered: 48
+    handoff_candidates: 1348
+    handoff_closed_skipped: 54
+    handoff_linked: 23
+    handoff_only_candidates: 1269
+    handoff_probable_dup: 146
+    handoff_unregistered: 1102
+    plan_candidates: 79
+    plan_unregistered: 60
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 160
-    todo_total: 161
+    todo_pending: 162
+    todo_total: 163
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 269335
+  - bytes: 273781
     exists: true
     source: TODO.yml
   - bytes: 28152
@@ -42,15 +42,15 @@ meta:
   - bytes: 9
     exists: true
     source: docs/architecture/misc/roadmap/*.md
-  - bytes: 10
+  - bytes: 15
     exists: true
     source: docs/architecture/misc/audit/*.md
-  union_size: 191
+  union_size: 193
 tasks:
   audit:
   - confidence: exact
     evidence: '[decor-noise] FAIL —— 注释里存在装饰符号： /   crates/nt-core-capability-tree/src/market.rs  (27
-      处: ⚠⛔⭐) /   plugins/scripts/ops/nt_feed_watch.py  (1 处: ⛔) /   plugins/scripts/probes/check-doc-claims.sh  (1
+      处: ⚠⛔⭐) /   plugins/scripts/ops/nt_feed_watch.py  (1 处: ⛔) /   plugins/scripts/ops/nt_gate_ledger_gate.py  (1
       处: ⚠)'
     id: 装饰符号
     links: []
@@ -2832,21 +2832,6 @@ tasks:
     title: 10 道登记门在 --strict 下是红的：接进 CI 就会常红，缺口需逐条修
     uid: todo:gate-strict-red-set-2026-10-22
   - confidence: exact
-    evidence: 2026-10-22 实测（plugins/scripts/ops/nt_gate_ledger_gate.py，双向对账门）：正向缺口已清零（33 → 0），**反向仍有 30
-      条** —— CI（ci.yml 与 nt-audit.yml 等 12 个 workflow）里被引用、看起来像门、但既不在 plugins/scripts/gate-registry.tsv
-      也不在豁免表的脚本。⚠️ 口径提示：本门对「像门」的判定是两层启发式（basename 形态 + 正文里的门旗标/红退出码语义），拿不准的 21 条只进 advisory 不判红 ⇒ 30 是**确凿**的那批，真实数可能略多。⇒
-      根因是**两张门清单并存且不对账**：gate-registry.tsv（63 条，注入证据登记）与 .neotrix/task-index.json（59 条 kind=gate，检索宇宙）
-    id: gate-registry-reverse-backlog
-    links: []
-    loc: '- id: gate-registry-reverse-backlog'
-    owner: 台账（TODO.yml）
-    priority: medium
-    source: TODO.yml
-    status: pending
-    tier: todo
-    title: 反向缺口 30 条：CI 在跑的门脚本没进门登记表（登记制只覆盖了一部分）
-    uid: todo:gate-registry-reverse-backlog
-  - confidence: exact
     evidence: 2026-10-22 实测（python3 plugins/scripts/ops/nt_harness.py scan --tree . --surface .neotrix/harness/neotrix-surface.json
       --mode repo --strict ⇒ rc=1，报「always-on content 15271 chars > cap 14000」）：该门此前在 nt_gate_coverage.py
       的 P1 里是「未接 CI 且未豁免」⇒ 本窗逐条裁决时登记豁免（理由：门当前红，接进 CI 必常红）⇒ **豁免不等于已修**。⇒ 缺口 1271 字符：要么收窄 always-on 段（该段是常驻上下文，超帽即超预算），要么裁决提帽（需产品侧决定常驻预算）。完成定义：①
@@ -2861,8 +2846,129 @@ tasks:
     tier: todo
     title: harness 的 always-on 内容 15271 字符 > 帽 14000 ⇒ 门当前红，已豁免但缺口在
     uid: todo:harness-always-on-cap-exceeded
+  - confidence: exact
+    evidence: '2026-10-22 实测（首批 24 条逐条开码，判定表见 docs/architecture/misc/audit/ZERO-CONSUMER-BATCH1-2026-10-22.md，台账已并入
+      docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv）：13 条 **wiring-candidate**（该能力本仓该用、缺的是接线，逐条给了接线点建议；含
+      2 条接线点依赖尚未存在的策略/决策，已在文档第 5 节标风险）＋ 3 条 **delete-candidate**（真死代码，删除影响面已评估）⇒ 共 16 条待落地。⛔ 纪律：**不许自动删**；删除候选要等接线候选落地后再删（避免同族连带误判）。完成定义：①
+      13 条接线候选逐条接上生产调用方（可指出 file:line）或显式退役 ② '
+    id: zero-consumer-wiring-batch1-16
+    links: []
+    loc: '- id: zero-consumer-wiring-batch1-16'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 零消费首批 16 条待落地：13 条接线候选（记忆 KB 簇）＋ 3 条删除候选
+    uid: todo:zero-consumer-wiring-batch1-16
+  - confidence: exact
+    evidence: 2026-10-22 实测（check-crystal-plugins.sh --strict rc=1，G1+G2+G3 判据）：① G1 内核回指 `plugins::nt_ingestion`（neotrix-core/src/l5_cognition/nt_crystal_core/engine.rs:8）⇒
+      按门自己的定义 nt_ingestion 被内核使用 ⇒ 应提升为内核（移出 plugins/、顶层 pub mod、修符号级 re-export、改 use；涉 4 文件，其中 nt_crystal_core/mod.rs
+      与 plugins/mod.rs **当前 dirty**（他窗在途）⇒ 本窗不动）② G3 顶层 `pub use plugins::{…}` 块缺 `nt_data_cell,`（实测 75
+      个插件里只有它没被提及 ⇒ 单点遗漏，1 行可修，但落点文
+    id: crystal-plugins-boundary-real-defect
+    links: []
+    loc: '- id: crystal-plugins-boundary-real-defect'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 晶体内核/插件边界真缺陷：nt_ingestion 该提升为内核 + nt_data_cell 漏 re-export + purity_passed DTO 未接线
+    uid: todo:crystal-plugins-boundary-real-defect
+  - confidence: exact
+    evidence: 2026-10-22 实测（隔离复现：HEAD 版 `check-fake-signal.sh --strict` rc=0，工作树版 rc=1 ⇒ 红点由他窗在途改动触发）：他窗把
+      `if cond { f = true }` 展开成三行，R4 的右值提取随之从 `"true }"` 变成 `"true"` ⇒ **判据对书写格式敏感、与语义无关**；合成探针也证明该判据在
+      R1 判同一字段时**不报** ⇒ R1/R4 口径不一致（仓里已有先例：is_healthy 只有 R4 记录）。两个选项：A＝R4 补「守卫感知」（需 selftest ＋ 变异证据，推荐）B＝维持现状、按
+      R1 口径补豁免（会让 is_healthy 那条账本失效）。⇒ 两个选项都要改判据或账本语义 ⇒ **需裁决，不动手**。完成定义：① 裁决 A/B 并写进 docs/architecture/decisi
+    id: fake-signal-r4-guard-awareness
+    links: []
+    loc: '- id: fake-signal-r4-guard-awareness'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: check-fake-signal 的 R4 判据对「字面量赋值」格式敏感（同行不报、三行报）—— 需裁决口径
+    uid: todo:fake-signal-r4-guard-awareness
 triage_queue:
   items:
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 1 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 阻塞 归因 下一步
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md#1
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 3 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 反射门 R1 剩 1 条红点 该文件（docs/architecture/absorption/ABSORPTION-DESKTOP-PET-CROSSPET-2026-10-21.md）是他窗在途（git
+      status = AM）⇒ 本窗不碰 他窗提交后补一张分层表即转绿
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md#3
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: '反射门 R6 仍红（干净检出 91 个文件带装饰符号） 绝大多数是他窗已清但未提交的工作树改动；另有 3 个是他窗在途文件（market.rs / plugins/scripts/ops/nt_feed_watch.py
+      / plugins/scripts/check-doc-claims.sh）⇒ 本窗不碰（--only 会连带提交他窗 WIP） 他窗提交后 HEAD 降到 3 个文件 ⇒ 再清 3 个即转绿
+      ⇒ 方可去掉 CI 的 '
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 5 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: plugins/scripts/ops/nt_ci_wiring.py 仍红（反射门那步 continue-on-error） 依赖上面两条 R1+R6 全绿后去掉 continue-on-error
+      ⇒ 该元门转绿
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md#5
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 门登记反向缺口 30 条 CI 在跑但未登记进门登记表 台账 gate-registry-reverse-backlog
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 9 (## 4. 仍开项与阻塞（如实声明）)
+    owner: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 统一清单分诊队列 1084 条、零消费待复核 232 条 体量大、噪声高 按方案 §3 阶段 2，阶段 1 未做完前不开工
+    uid: handoff:docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md#9
   - confidence: candidate
     evidence: ''
     id: null
@@ -2887,6 +2993,150 @@ triage_queue:
     tier: handoff
     title: DOC_CLAIMS_SESSIONS=1 口径下本门仍报 3 处红（docs/sessions//handoff-*.md 的时点记录），
     uid: handoff:docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 1 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: 文件 装饰符号处数 归因
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#1
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 3 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-core-capability-tree/src/dispatch.rs 34 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#3
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-core-capability-tree/src/market.rs 27 他窗在途（git status = MM）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 5 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-core-capability-tree/src/nt_verdict.rs 1 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#5
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-core-capability-tree/src/planner.rs 4 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 7 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-core-capability-tree/src/spine.rs 10 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#7
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 8 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-core-capability-tree/tests/spine_planner_e2e.rs 5 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#8
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 9 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: crates/nt-jailbreak-detect/tests/heldout_eval.rs 1 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#9
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 23 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: plugins/scripts/ops/neobot-check-convo-keys.mjs 39 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#23
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 24 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: plugins/scripts/ops/neobot-check-emergence.mjs 189 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#24
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 25 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: plugins/scripts/ops/neobot-ui-smoke.mjs 277 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#25
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 26 (## 24 个阻塞文件（逐条归因）)
+    owner: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    priority: unset
+    source: docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md
+    status: candidate
+    tier: plan
+    title: plugins/scripts/ops/nt_feed_watch.py 6 他窗在途（git status = M）⇒ 本窗不碰
+    uid: plan:docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md#26
   - confidence: candidate
     evidence: ''
     id: null

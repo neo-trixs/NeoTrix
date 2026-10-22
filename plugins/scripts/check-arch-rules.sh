@@ -144,10 +144,32 @@ fi
 #
 # 双判据防空转：若两个 pattern 都命中不到 ⇒ 判红（断言失效）
 LAYER_SRC="plugins/scripts/check-layer-deps.sh"
-# 真源是 nt_review_types.rs（ArchLayer::REAL_DIRS 所在处），
-#    **不是** $SRC（那是 nt_arch_rules.rs，规则注册表所在处）。
+# 真源**不是** $SRC（那是 nt_arch_rules.rs，规则注册表所在处）。
 #    两者是不同的文件 —— 初版指错导致 R2 判据永久判红。
-ARCH_TYPES="neotrix-core/src/l6_meta/nt_core_self_review/nt_review_types.rs"
+# 真源位置**会随重构迁移**（2026-10-21 实测：从 `nt_core_self_review/nt_review_types.rs`
+#    下沉到 `l0_substrate/nt_core_layer.rs`，提交 ee33dac94「层目录名真源下沉到 L0」）。
+#    硬编码路径已因此让本判据**永久判红**（老路径仍在，但只剩 `pub use` 转发，
+#    里面已经没有层名清单 ⇒ 正则命中 0 条 ⇒ 5 个层名全部报「查不到」）。
+# ⇒ 改为**发现**：全仓找「REAL_DIRS **清单定义处**」，取层名命中数最多的那个文件。
+#    定义处的判别式 = `REAL_DIRS` 后面跟冒号（`pub const REAL_DIRS: &'static [...] = &[`）。
+#    不能只看「层名命中最多」：`nt_core_arch_fitness.rs` 这类**消费者**
+#    在文档/常量里也会写出 7 个层名（实测 9 处），取最多会挑中消费者
+#    ⇒ 它的层名子集与真源不同（实测漏 l4_emotion）⇒ 判据给出假结论。
+#    找不到 / 命中不足 5 ⇒ 判红（防空转：判据失效必须显红，不能静默通过）。
+ARCH_TYPES=""
+ARCH_TYPES_N=0
+for f in $(grep -rlE 'REAL_DIRS[[:space:]]*:' --include='*.rs' neotrix-core/src crates 2>/dev/null | sort); do
+  n=$(grep -cE '\("l[0-9]_[a-z]+"' "$f" 2>/dev/null)
+  case "$n" in '' | *[!0-9]*) n=0 ;; esac
+  if [ "$n" -gt "$ARCH_TYPES_N" ]; then
+    ARCH_TYPES="$f"
+    ARCH_TYPES_N="$n"
+  fi
+done
+if [ -z "$ARCH_TYPES" ] || [ "$ARCH_TYPES_N" -lt 5 ]; then
+  fail "找不到层名清单真源（REAL_DIRS 定义处）或层名不足 5 个 ⇒ 判据失效"
+  ARCH_TYPES=""
+fi
 if [ ! -f "$LAYER_SRC" ]; then
   fail "权威层序表不存在: $LAYER_SRC"
 else
@@ -157,6 +179,8 @@ else
   CANON=$(grep -cE '^check_layer "l[0-9]_' "$LAYER_SRC")
   if [ "$CANON" -lt 5 ]; then
     fail "权威层序表只解析出 $CANON 个层（期望 ≥5）⇒ 判据失效"
+  elif [ -z "$ARCH_TYPES" ]; then
+    : # 真源没找到 ⇒ 上面已 fail；此处跳过，避免用空路径 grep 产出假结论
   else
     # Rust 侧的 7 个（REAL_DIRS 表）
     # 不要用 `tr -d '("'`：它会把**每个词的首字符**也删掉
@@ -183,6 +207,12 @@ $(echo "$MISSING" | sed 's/^/    /')"
   #    的 l1_action/l2_perception 出现处全是**文档注释**（解释判据为何这样写），
   #    tests.rs 的 7 个层名是**测试断言真目录名**（归一 ②B 时刚写的）。
   #    把它们算成"第三份清单"是判据自身的缺陷，不是代码的。
+  #    排除名单 = 旧的转发门面 + 测试文件 + **本次发现到的真源**（真源若搬回本目录，
+  #    它自己当然含全部层名，不该被当成"第三份"）。
+  THIRD_EXCL='nt_review_types\.rs|(^|/)tests\.rs$|_test\.rs$|/tests/'
+  if [ -n "$ARCH_TYPES" ]; then
+    THIRD_EXCL="$THIRD_EXCL|$(printf '%s' "$ARCH_TYPES" | sed 's/[.[\*^$]/\\&/g')"
+  fi
   THIRD=$(for f in $(grep -rl 'l[0-9]_[a-z]' neotrix-core/src/l6_meta/nt_core_self_review/ 2>/dev/null); do
     n=$(grep -vE '^[[:space:]]*//' "$f" \
         | grep -oE 'l[0-9]_(substrate|action|perception|embodiment|emotion|cognition|meta)' \
@@ -191,7 +221,7 @@ $(echo "$MISSING" | sed 's/^/    /')"
     # ⚛ 测试文件（tests.rs / *_test.rs / 含 #[cfg(test)] 的文件）**天然会列出全部层名**
     #   —— 它们要断言"每个层都能被归类"。⇒ 排除测试文件，
     #   否则本判据会永久判红，而那是判据自身的缺陷。
-  done | grep -vE 'nt_review_types\.rs|(^|/)tests\.rs$|_test\.rs$|/tests/' | sed 's/^/    /')
+  done | grep -vE "$THIRD_EXCL" | sed 's/^/    /')
   if [ -n "$THIRD" ]; then
     fail "发现第三份层名清单（含 ≥3 个层名且非真源，R2 违规）:
 $THIRD"

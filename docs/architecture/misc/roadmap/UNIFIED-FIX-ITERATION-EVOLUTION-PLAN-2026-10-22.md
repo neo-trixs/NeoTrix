@@ -254,6 +254,18 @@ TODO.yml（唯一真源）
 | 9 | `.github/workflows/ci.yml` | 接线：genui-routing ＋ exit-code transparency ＋ **10 道零依赖门**（capability-manifests / build-surface / privilege / fanout / state-hygiene / tool-entrypoints / trade-audit-wiring / hooks-consistency / trade-plugin-wiring / capability_inventory） | 逐条 `--strict` 实测 rc=0 才接；接完 `nt_gate_coverage.py` 由 rc=1 变 **rc=0**（CI 的红点已修） |
 | 10 | 34 + 6 个文件（装饰符号） | 注释里的装饰符号清理（R-DECOR-1）＋ 基线收缩到 0 | 逐文件证明「与工具清理后的 HEAD 逐字节一致」⇒ 只动注释；干净检出的带符号文件数 **123 → 91**（余下 91 个里绝大多数是他窗已清未提交，3 个是他窗在途文件） |
 | 11 | 反射门 R1/R5 | R5 **转 PASS**（两份交接件补出处标注，数字一个没改）；R1 红点 **2 → 1**（余下那条属他窗在途文件） | `nt_reflex_gate.py` 复跑：PASS 5/FAIL 3 → **PASS 6/FAIL 2** |
+| 12 | `plugins/scripts/ops/gate-ledger-baseline.txt` + `nt_gate_ledger_gate.py --ratchet` | 给对账门加**棘轮模式**：缺口数不超过基线即通过，超过即判红（基线只许降不许升）⇒ 它在「反向 30 条待办」的收敛期里**能接 CI**（恒红的门 = 没有门）；缺口清零后把基线改成 0 0 并切回默认判据 | `--selftest` 增棘轮三态（未超基线 rc=0 / 超基线 rc=1 / 基线缺失 rc=2）；实仓 `--ratchet` rc=0（正向 0/0、反向 30/30） |
+| 13 | `.github/workflows/ci.yml` ＋ `plugins/scripts/gate-registry.tsv` | 对账门接进 CI（棘轮模式）＋ 登记进门登记表（含探针与变异摘要） | `nt_ci_wiring.py` 只剩反射门那一个红点；`nt_gate_noeffect_audit.py` rc=0（判据未生效审计仍全绿） |
+| 14 | 66 个文件（他窗已完成的装饰符号清理） | 落库他窗**已完成但未提交**的清理（纯注释，逐文件与「工具清理后的 HEAD」字节一致；该批 16 小时内无新改动 ⇒ 非在途）⇒ 干净检出的带符号文件数 **90 → 24** | 逐文件字节校验（66/66 与工具输出一致）；余下 24 个文件**全部**是他窗在途 WIP ⇒ 本窗不碰（R6 仍红，但缺口已归因到具体窗口） |
+
+**第三轮（并行执行，2026-10-22 10:0x–11:0x）**：把阶段 1 的尾巴与阶段 2 的入口并行铺开（4 条线，文件线互不重叠、代理不提交、主代理统一复核后提交）。
+
+| # | 落点 | 做了什么 | 证据 |
+|---|---|---|---|
+| 15 | `plugins/scripts/gate-registry.tsv` ＋ `plugins/scripts/ops/gate-ci-exemptions.tsv` | **反向缺口 30 → 0**：逐条判定 30 条（29 条是真门但没登记 ⇒ 补登记，含 6 条新设计的真实注入探针；1 条是已登记门的判据体 ⇒ 写豁免）⇒ 对账门在**默认判据**下也转绿 | 29/29 探针用元门同样的 `bash -c "<probe>"` 方式实跑通过；6 条新探针的干净夹具形态实测 rc=0；25 条 selftest 跑完 `git status` md5 前后一致（零残留） |
+| 16 | `nt_gate_ledger_gate.py` ＋ `plugins/scripts/ops/gate-ledger-baseline.txt` | 给对账门加**棘轮模式**（缺口数不超过基线即过，超过即红；基线只许降不许升）⇒ 收敛期能接 CI；缺口清零后切回默认判据（已切） | `--selftest` 增棘轮三态（未超 rc=0 / 超 rc=1 / 基线缺失 rc=2）；CI 腿已从 `--ratchet` 切回默认判据（阻断） |
+| 17 | `config/plugin-manifest.toml` ＋ `plugins/scripts/ops/nt_dead_flag.py` ＋ `plugins/scripts/check-arch-rules.sh` ＋ `plugins/scripts/check-path-rewrite-safety.sh` ＋ 12 个 `.sh` | **5 道红门修绿**（分类全是「快照/口径漂移」类，不动产品语义）：manifest 快照 74→75 / 70→73；dead-flag 扫描面漏跳 gitignore 的 `docs/notes/` 本地备份树（假红）；arch-rules 判据锚点写死了已搬走的旧真源 ⇒ 改为「发现真源」；path-rewrite 扩展名 tokenization 把 `.tsv` 截成 `.ts`；shfmt 基线后新增 12 个 `.sh` 未格式化 | 每条都有变异证据（改回即回红）；修后 `--strict` 逐条实测 rc=0；4 条已接 CI 腿（path-rewrite 按其作者建议定位为本地 pre-commit 门：干净检出下 `git diff` 为空会真空通过） |
+| 18 | `docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv` | **零消费台账首批 24 条逐条开码**（记忆 KB 簇：13 接线候选 / 3 删除候选 / 8 design-only / 0 待复核）⇒ `pending-review` 232 → **208** | 每条写清读了哪段代码、看到什么事实；台账就地更新（总行数 1287 不变，分布：design-only 1060 / pending 208 / wiring 16 / delete 3） |
 
 ---
 

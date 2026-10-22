@@ -85,7 +85,10 @@ case "${1:---quick}" in
     for f in "${QUICK_FILTERS[@]}"; do
       run_filter "$f" || fail=1
     done
-    if [ $fail -ne 0 ]; then log "[nt_test_lib] ❌ 定向档有失败"; exit 1; fi
+    if [ $fail -ne 0 ]; then
+      log "[nt_test_lib] ❌ 定向档有失败"
+      exit 1
+    fi
     log "[nt_test_lib] ✅ 定向档全绿"
     exit 0
     ;;
@@ -97,7 +100,10 @@ case "${1:---quick}" in
     for p in "${SHARD_PREFIXES[@]}"; do
       run_filter "$p" || fail=1
     done
-    if [ $fail -ne 0 ]; then log "[nt_test_lib] ❌ 分片档有失败片"; exit 1; fi
+    if [ $fail -ne 0 ]; then
+      log "[nt_test_lib] ❌ 分片档有失败片"
+      exit 1
+    fi
     log "[nt_test_lib] ✅ 分片档全绿"
     exit 0
     ;;

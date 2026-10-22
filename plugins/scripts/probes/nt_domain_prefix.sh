@@ -33,7 +33,10 @@ if [ "$RC" -ne 1 ]; then
 fi
 case "$OUT" in
   *nt_probe_bogus*) ;;
-  *) echo "probe FAIL: 注入后门变红了，但没指名注入的节点"; exit 1 ;;
+  *)
+    echo "probe FAIL: 注入后门变红了，但没指名注入的节点"
+    exit 1
+    ;;
 esac
 echo "probe ok: 注入新漂移 ⇒ FAIL 且指名；对照 ⇒ PASS"
 exit 0

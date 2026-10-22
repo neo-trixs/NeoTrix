@@ -11,11 +11,11 @@ trap 'rm -rf "$TMP"' EXIT
 cd "$ROOT" || exit 1
 
 mkdir -p "$TMP/crates/demo/src" "$TMP/plugins/scripts"
-: > "$TMP/crates/demo/src/live.rs"
+: >"$TMP/crates/demo/src/live.rs"
 
 # 死态：基线里挂着已删除的文件
 printf '# probe\ncrates/demo/src/ghost.rs\t1\t已删除\n' \
-  > "$TMP/plugins/scripts/decor-noise-baseline.txt"
+  >"$TMP/plugins/scripts/decor-noise-baseline.txt"
 OUT="$(python3 "$GATE" --root "$TMP" --strict 2>&1)"
 RC=$?
 if [ "$RC" -ne 1 ]; then
@@ -25,12 +25,15 @@ if [ "$RC" -ne 1 ]; then
 fi
 case "$OUT" in
   *ghost.rs*) ;;
-  *) echo "probe FAIL: 判红了但没指名死条目"; exit 1 ;;
+  *)
+    echo "probe FAIL: 判红了但没指名死条目"
+    exit 1
+    ;;
 esac
 
 # 活态：同一份基线换成仍存在的文件
 printf '# probe\ncrates/demo/src/live.rs\t1\t待清理\n' \
-  > "$TMP/plugins/scripts/decor-noise-baseline.txt"
+  >"$TMP/plugins/scripts/decor-noise-baseline.txt"
 python3 "$GATE" --root "$TMP" --strict >/dev/null 2>&1
 if [ $? -ne 0 ]; then
   echo "probe FAIL: 活条目被判红（假阳性）"

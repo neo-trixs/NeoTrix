@@ -126,8 +126,8 @@ neotrix-core/src/l4_emotion/nt_memory/evidence_ledger/mod.rs	positive_evidence_i
 neotrix-core/src/l4_emotion/nt_memory/distillation/persist.rs	default_dir	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/decay_forgetting/pruner.rs	select_prunable_indices	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l4_emotion/nt_memory/decay_forgetting/pruner.rs	prune_in_place	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_embed.rs	get_embedding	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_embed.rs	load_embeddings_page	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_embed.rs	get_embedding	dead	0	wiring-candidate	R3 接线候选：私有的 exact_vector_cosine(nt_memory_embed.rs:425-445) 手写了同一套「取 blob→解 f32」逻辑，且已有 blob_to_vector(:215)；接线点=exact_vector_cosine 改调 get_embedding + blob_to_vector，公私两份合成一份实现
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_embed.rs	load_embeddings_page	dead	0	wiring-candidate	R3 接线候选：本文件 load_all_embeddings(:281) 的 doc 明写「use load_embeddings_page for large datasets」，而活路径 kb_search.rs:533 semantic_search 正用 load_all_embeddings 整表载入；接线点=semantic_search 改按页载入+逐页打分（与 kb_core.rs:548-581 分页范式一致）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_graph_cache.rs	all_paths	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_lifecycle.rs	enable_confidence_writer	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_agent.rs	agent_memory_insert	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -153,25 +153,25 @@ neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_search.rs	search_diverse	d
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/file_centric_state.rs	WorkspaceSnapshot	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/context_budget.rs	set_priority	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_integration.rs	import_from_knowledge_engine	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_community.rs	WeightedResult	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_community.rs	get_communities	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	count_edges_by_type	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	count_nodes_by_domain_and_type	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_cluster	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	delete_cluster	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_cluster_children	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_nodes_in_cluster	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_node_children	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_node_ancestors	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_cluster_stats	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_stale_node_count	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_edges_page	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_procedural_memory	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	update_procedural_memory_success	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	find_matching_skills	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_community.rs	WeightedResult	dead	0	delete-candidate	R5 删除候选：活实现 weighted_fusion(:955) 把分数归一化进 CommunityResult 返回，从不构造 WeightedResult；全仓零引用/零测试/零文档（TS/JS 侧亦无），neotrix-core publish=false 无外部兼容面，删=只去掉一个从未使用的类型
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_community.rs	get_communities	dead	0	design-only	R4 兼容面：本函数 doc(:922) 明写「Alias for get_communities_leiden() — kept for backward compatibility」，是显式保留的兼容别名，删=销毁兼容承诺
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	count_edges_by_type	dead	0	design-only	R4 规格面：同族 count_nodes_by_type_map(:639)/count_nodes_by_domain(:654) 已接线，但 KnowledgeStats(nt_memory_types.rs:115) 只有 by_type/by_domain，无 relation_type 维度；接线须先改统计类型规格，删=销毁该统计维度
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	count_nodes_by_domain_and_type	dead	0	design-only	R4 规格面：domain×type 交叉表不在 KnowledgeStats(nt_memory_types.rs:115) 规格内，属跨维统计规格；纯接线不够，改类型才是规格变更，删=销毁交叉统计规格
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_cluster	dead	0	design-only	R4 规格面：domain_clusters 的 insert(:710)/list(:771)/update(:794)/delete(:807) 四动词齐全，get-by-id 是缺失的读动词；ensure_domain_cluster(:30) 返回的 id 在 handlers_maintenance.rs:1026 被持有但无人回读，删=销毁 cluster 读面 CRUD 规格
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	delete_cluster	dead	0	design-only	R4 规格面：唯一 cluster 删除动词；ensure_domain_cluster(:30) 只增不删且无剪枝策略，接线须先定策略（不是纯接线），删=销毁 cluster 生命周期规格
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_cluster_children	dead	0	design-only	R4 规格面 + 结构性恒空：ensure_domain_cluster(:39) 永远写 parent_cluster_id=None，集群树是平的，WHERE parent_cluster_id=?1 恒空；schema 有 idx_cluster_parent(nt_core_kb_primitives.rs:232) 索引说明层级是规格，现在接线必成假接线
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_nodes_in_cluster	dead	0	wiring-candidate	R3 接线候选：cluster_id 由 handle_clustering(handlers_maintenance.rs:1026) 真写入，读侧可用；handlers_maintenance.rs:957 的 doc 已承诺「聚类结果供 GWT 注意力路由和知识检索使用（域感知检索）」但未兑现；接线点=kb_search.rs finalize_search 做同簇邻居扩展（须先定域感知重排策略）
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_node_children	dead	0	design-only	R4 规格面 + 结构性恒空：nodes.parent_id 全仓从未被写（所有节点构造 parent_id=None，无 SET parent_id 语句），WHERE parent_id=?1 恒空；schema 有 parent_id/depth 列(nt_core_kb_primitives.rs:214-215)，删=销毁节点层级规格
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_node_ancestors	dead	0	design-only	R4 规格面 + 结构性恒空：沿 n.parent_id 上溯，parent_id 恒 None 故返回恒空；与 get_node_children 同族，删=销毁节点层级读取规格
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_cluster_stats	dead	0	delete-candidate	R5 删除候选：与活接口 list_clusters(:771，调用点 handlers_maintenance.rs:1041/1051) 加 update_cluster_stats(:794) 维护的 node_count 列重复（同一事实两种算法）；全仓零引用/零测试/零文档（TS 侧亦无），neotrix-core publish=false 无外部兼容面，删=只去掉一个重复算子
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_stale_node_count	dead	0	wiring-candidate	R3 接线候选：kb_core.rs:309-316 的 integrity_check 第三段「陈旧数据」查 last_accessed 列，而 nodes 表(nt_core_kb_primitives.rs:187-217) 无该列，prepare 失败被 if let Ok 静默跳过，该检查从未生效；接线点=用 get_stale_node_count(&conn,30) 替换内联 SQL（顺带修掉不存在的列）
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_edges_page	dead	0	wiring-candidate	R3 接线候选：活路径 get_all_edges(:990) 一次性载入全部边（消费者 nt_memory_graph_cache.rs:17 等 5 处），而同仓已有分页+内存预算范式（kb_core.rs:548-581 rebuild_tech_reserve 用 get_nodes_page + nt_core_memory_budget）；接线点=nt_memory_graph_cache.rs:17 GraphCache::new 改分页循环
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	get_procedural_memory	dead	0	wiring-candidate	R3 接线候选：程序性记忆写侧活（kb_catalog.rs:97 store_procedural_memory、procedural_memory.rs:86、nt_quality_stages.rs:323）、列表读侧活（:1072 list_procedural_memories），但按 skill_id 单条读取零消费，读写不成对；接线点=seal_core/self_iterating/procedural_memory.rs ProceduralMemoryStage::process 回写循环
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	update_procedural_memory_success	dead	0	wiring-candidate	R3 接线候选：唯一能改 success_rate/execution_count 的函数；创建时写死 success_rate=avg_reward、execution_count=1（procedural_memory.rs:71-84、nt_quality_stages.rs:309-322），成功率永不随执行更新=学习闭环缺失；接线点=procedural_memory.rs 用 outcomes 的 reward 回写（E8Outcome 有 task/mode/reward/iteration，无 skill_id，需靠 find_matching_skills 给出 skill_id）
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_store.rs	find_matching_skills	dead	0	wiring-candidate	R3 接线候选：trigger_pattern 有写方（procedural_memory.rs:77 写 vec![trigger]）无读方，「E8 态→技能匹配」能力建成未接线；接线点=procedural_memory.rs ProceduralMemoryStage 用 outcome.mode.0 查匹配技能，与 update_procedural_memory_success 组成回写闭环
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_evolution.rs	save_user_memory	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_evolution.rs	load_user_memory	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_types.rs	AdaptiveSearchResult	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_types.rs	AdaptiveSearchResult	dead	0	delete-candidate	R5 删除候选：被后继类型 AdaptiveRagResult(nt_memory_adaptive_rag.rs:392，活于 adaptive_rag.rs:272/339) 取代（同源字段且更全）；全仓零引用/零测试/零文档，其字段类型 nt_memory_types::GradedDocument(:225) 又是活 GradedDocument(nt_memory_adaptive_rag.rs:16) 的第二份拷贝（relevance 为 String 对 RelevanceGrade 枚举），删=同时消掉一个重复类型
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack.rs	FLAG_TRUNCATE	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack.rs	COL_U32	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack.rs	COL_F64	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -216,16 +216,16 @@ neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack_chunked.rs	dec
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_pack_chunked.rs	append_chunked	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_brain.rs	spread_activation	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_sweep_20260815.rs	is_trusted	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	embedding_available	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	run_crawl_cycle_and_refresh	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	query_tech_reserve	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	tech_profile	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	embedding_available	dead	0	wiring-candidate	R3 接线候选：embedding_config 有写方（kb_core.rs:420 with_embedding、nt_memory_api.rs:610）但只有内联读方（kb_search.rs:91-96/103 的 config.is_some()、kb_ingest.rs:121、nt_memory_api.rs:438）；接线点=kb_search.rs:96/103 改调 self.embedding_available()（注意语义差：锁被毒化时内联返 Err 而本函数返 false，会把失败降级成 BM25 兜底）
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	run_crawl_cycle_and_refresh	dead	0	wiring-candidate	R3 接线候选：crawl 后重建技术储备的组合封装；活路径 handlers_maintenance.rs:836-866 自己做了同一组合（逐条 absorb 后 kb.rebuild_tech_reserve()），而 osint/mod.rs:1561 跑完 run_crawl_cycle 后不刷新储备（储备因此陈旧）；接线点=osint/mod.rs:1561 改调 self.kb.run_crawl_cycle_and_refresh(10)（须先 drop(conn) 避免重入自锁）
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	query_tech_reserve	dead	0	wiring-candidate	R3 接线候选：技术储备是活结构（每次 crawl 后重建 handlers_maintenance.rs:864、kb_core.rs:523-586），但读侧只有本函数与 tech_profile；latest_mature_products(nt_memory_tech_reserve.rs:308) 的唯一调用点就是本函数；接线点=nt_memory_api.rs 路由(:41-56)加 /api/kb/tech-reserve/{domain} 处理函数（照抄 embeddings_status_handler 形态），或检索侧按域用成熟产品
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rs	tech_profile	dead	0	wiring-candidate	R3 接线候选：full_tech_profile(nt_memory_tech_reserve.rs:319) 的唯一调用点就是本函数；四维技术画像是活储备的读面却无人读；接线点=nt_memory_api.rs 路由加 /api/kb/tech-profile/{name}，与 query_tech_reserve 同批暴露
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_catalog.rs	find_code_snippets	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_absorb_mapper.rs	unknown_source	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_locks.rs	store_commitment	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_locks.rs	persist_commitments	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_locks.rs	load_commitments	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_galaxy_hygiene.rs	galaxy_hygiene_summary	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_galaxy_hygiene.rs	galaxy_hygiene_summary	dead	0	wiring-candidate	R3 接线候选：星系卫生检查是活的（galaxy_hygiene_check:221，经 kb_galaxy.rs:12 的 KnowledgeBase::galaxy_hygiene_check，调用点 handlers_consciousness/nt_audit.rs:301-303），而 nt_audit.rs:318-327 手写了同一份摘要格式；接线点=nt_audit.rs:318-327 改调 galaxy_hygiene_summary(&hygiene)（顺带把两处手写摘要格式合一）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_cleanup/rule_store.rs	get_rule	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_cleanup/rule_store.rs	enable_rule	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_cleanup/rule_store.rs	disable_rule	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）

@@ -39,13 +39,34 @@ REPAIR=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --declared) DECL="${2:-}"; shift 2 ;;
-    --message) MSG="${2:-}"; shift 2 ;;
-    --dry-run) DRY=1; shift ;;
-    --repair-index) REPAIR=1; shift ;;
-    --selftest) SELFTEST=1; shift ;;
-    -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "用法：--declared <清单> --message <信息> [--dry-run] [--repair-index] [--selftest]" >&2; exit 1 ;;
+    --declared)
+      DECL="${2:-}"
+      shift 2
+      ;;
+    --message)
+      MSG="${2:-}"
+      shift 2
+      ;;
+    --dry-run)
+      DRY=1
+      shift
+      ;;
+    --repair-index)
+      REPAIR=1
+      shift
+      ;;
+    --selftest)
+      SELFTEST=1
+      shift
+      ;;
+    -h | --help)
+      sed -n '2,34p' "${BASH_SOURCE[0]}"
+      exit 0
+      ;;
+    *)
+      echo "用法：--declared <清单> --message <信息> [--dry-run] [--repair-index] [--selftest]" >&2
+      exit 1
+      ;;
   esac
 done
 
@@ -57,18 +78,18 @@ if [ "$SELFTEST" = "1" ]; then
   git init -q .
   git config user.email selftest@example.com
   git config user.name selftest
-  printf 'a\n' > mine.txt
-  printf 'b\n' > theirs.txt
+  printf 'a\n' >mine.txt
+  printf 'b\n' >theirs.txt
   git add mine.txt theirs.txt
   git commit -qm init
   # 模拟「他窗的暂存文件躺在 index 里」
-  printf 'c\n' > foreign.txt
+  printf 'c\n' >foreign.txt
   git add foreign.txt
   # 我的工作树改动
-  printf 'a2\n' > mine.txt
-  printf '%s\n' "mine.txt" > decl.txt
+  printf 'a2\n' >mine.txt
+  printf '%s\n' "mine.txt" >decl.txt
   OUT="$(NT_COMMIT_SAFE_ROOT="$TMP" bash "$REPO_ROOT/plugins/scripts/ops/nt_commit_safe.sh" \
-          --declared "$TMP/decl.txt" --message "selftest commit" 2>&1)"
+    --declared "$TMP/decl.txt" --message "selftest commit" 2>&1)"
   RC=$?
   if [ "$RC" -ne 0 ]; then
     echo "selftest FAIL: 包装脚本返回 $RC"
@@ -77,11 +98,17 @@ if [ "$SELFTEST" = "1" ]; then
   fi
   FILES="$(git show --name-only --format= HEAD)"
   case "$FILES" in
-    *foreign.txt*) echo "selftest FAIL: 提交里混进了他窗的暂存文件"; exit 1 ;;
+    *foreign.txt*)
+      echo "selftest FAIL: 提交里混进了他窗的暂存文件"
+      exit 1
+      ;;
   esac
   case "$FILES" in
     *mine.txt*) ;;
-    *) echo "selftest FAIL: 提交里没有我声明的文件"; exit 1 ;;
+    *)
+      echo "selftest FAIL: 提交里没有我声明的文件"
+      exit 1
+      ;;
   esac
   # 他窗的暂存必须仍在（我不动他窗的工作面）
   if ! git diff --cached --name-only | grep -q foreign.txt; then
@@ -96,7 +123,7 @@ if [ "$SELFTEST" = "1" ]; then
     exit 1
   fi
   OUT2="$(NT_COMMIT_SAFE_ROOT="$TMP" bash "$REPO_ROOT/plugins/scripts/ops/nt_commit_safe.sh" \
-          --declared "$TMP/decl.txt" --repair-index 2>&1)"
+    --declared "$TMP/decl.txt" --repair-index 2>&1)"
   RC2=$?
   if [ "$RC2" -ne 0 ]; then
     echo "selftest FAIL: --repair-index 返回 $RC2"
@@ -155,7 +182,7 @@ fi
 IDX="$(mktemp "${TMPDIR:-/tmp}/nt_commit_safe_idx.XXXXXX")"
 rm -f "$IDX"
 MSGFILE="$(mktemp "${TMPDIR:-/tmp}/nt_commit_safe_msg.XXXXXX")"
-printf '%s\n' "$MSG" > "$MSGFILE"
+printf '%s\n' "$MSG" >"$MSGFILE"
 
 cleanup() { rm -f "$IDX" "$MSGFILE"; }
 trap cleanup EXIT

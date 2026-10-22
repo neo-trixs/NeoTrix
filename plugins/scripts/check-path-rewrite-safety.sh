@@ -87,9 +87,16 @@ done
 
 # ── ④ 新增的仓内路径 token 必须真实存在 ──
 # 只查本次新增行里以已知仓库根开头、且看起来是文件的 token。
+#
+# 2026-10-22 修 tokenization 缺陷（实测假红，非放宽判据）：
+# 扩展名清单里 `ts` 排在 `tsx` 之前，且没有 `tsv` ⇒ 正则把
+# `plugins/scripts/gate-registry.tsv` 截成 `plugins/scripts/gate-registry.ts`
+# （尾部 `v` 不在匹配内）⇒ 真实存在的文件被判成「不存在」。
+# 修法：补 `tsv`，并把同前缀的扩展名按长优先排序（`tsv|tsx|ts`）。
+# 判据本身不变（仓内路径 token 仍须真实存在），覆盖面反而增了 `.tsv` 一类。
 bad=""
 while IFS= read -r line; do
-  p=$(printf '%s' "$line" | grep -oE '\b(plugins|docs|neotrix-core|crates|scripts|skills)/[A-Za-z0-9_./-]+\.(md|rs|py|sh|json|toml|ts|tsx|html)' | head -1)
+  p=$(printf '%s' "$line" | grep -oE '\b(plugins|docs|neotrix-core|crates|scripts|skills)/[A-Za-z0-9_./-]+\.(md|rs|py|sh|json|toml|tsv|tsx|ts|html)' | head -1)
   [ -n "$p" ] || continue
   [ -e "$p" ] || bad="$bad
   $p"

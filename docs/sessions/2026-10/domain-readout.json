@@ -1,6 +1,6 @@
 {
   "meta": {
-    "tree": "dirty(319)",
+    "tree": "dirty(277)",
     "note": "脏树读数=主工作树参考数字（含他窗未提交 WIP）；权威绿证据看 CI 干净检出",
     "generator": "plugins/scripts/ops/nt_domain_readout.py"
   },
@@ -10,7 +10,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "跨层依赖方向（棘轮口径：PASS 0 new）",
-      "duration_s": 1.1,
+      "duration_s": 1.2,
       "evidence": [
         "=== NeoTrix layer dependency check ===",
         "--- neotrix/ second tree (layer declared in .neotrix/layer-map.json) ---"
@@ -21,7 +21,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "模块命名与 nt_ 前缀（advisory：PASS 不等于合规）",
-      "duration_s": 2.6,
+      "duration_s": 2.7,
       "evidence": [
         "=== NeoTrix nt_ prefix check ===",
         "Files lacking nt_ prefix under neotrix-core/src: 1530   (baseline: 1530)"
@@ -32,7 +32,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "声称存在却未编译/未接线的代码面",
-      "duration_s": 6.9,
+      "duration_s": 7.3,
       "evidence": [
         "=== NeoTrix truth-surface gate ===",
         "baseline entries: 28   resolved since baseline: 0"
@@ -45,7 +45,7 @@
       "scope": "TODO.yml 只留开放项、已完成须退场",
       "duration_s": 0.1,
       "evidence": [
-        "[molt] OK —— TODO.yml: 161 条在账，无违规（advisory 0 条）"
+        "[molt] OK —— TODO.yml: 163 条在账，无违规（advisory 0 条）"
       ]
     },
     {
@@ -64,7 +64,7 @@
       "verdict": "FAIL",
       "rc": 1,
       "scope": "注释里的装饰符号（R-DECOR-1；只看 .rs，字符串字面量不算）",
-      "duration_s": 2.5,
+      "duration_s": 2.6,
       "evidence": [
         "[decor-noise] FAIL —— 注释里存在装饰符号：",
         "  crates/nt-core-capability-tree/src/market.rs  (27 处: ⚠⛔⭐)"
@@ -75,7 +75,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "规格写了但没接线的增量棘轮",
-      "duration_s": 0.2,
+      "duration_s": 0.1,
       "evidence": [
         "[unwired-spec] 标记总数 195（基线 195）｜已复核非欠债 20｜**真实欠债 175**"
       ]
@@ -107,7 +107,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "工具/脚本是否有合法入口（不被旁挂）",
-      "duration_s": 1.9,
+      "duration_s": 2.0,
       "evidence": [
         "[entrypoints] PASS —— 23 个跑轮点的反向链上均有装载点：",
         "[entrypoints]   + crates/neotrix-neobot/src/bin/neobot.rs::cmd_channel_once"
@@ -118,7 +118,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "文档里的「已接线/已实现」等断言是否可证",
-      "duration_s": 4.1,
+      "duration_s": 4.5,
       "evidence": [
         "[doc-claims] ⏭  跳过（同名文件 11 个，basename 无法定位消费者）: l5_cognition/nt_core/capability/registry.rs",
         "[doc-claims] ⏭  跳过（同名文件 2 个，basename 无法定位消费者）: nt_plugins.rs"
@@ -129,7 +129,7 @@
       "verdict": "PASS",
       "rc": 0,
       "scope": "文档指针是否漂移（路径/计数对不上）",
-      "duration_s": 55.8,
+      "duration_s": 63.5,
       "evidence": [
         "=== NeoTrix doc-drift check (R-P232) ===",
         "missing //! module docs: 116   ledger: 117   resolved since ledger: 1"
@@ -138,12 +138,12 @@
   ],
   "extras": [
     {
-      "readout": "门登记⇄CI 对账",
-      "rc": 1,
+      "readout": "门登记⇄CI 对账(棘轮)",
+      "rc": 0,
       "detail": [
         "     nt-audit.yml:41；它是注入探针，不是门本身；若它确实是门，请登记或扩启发式",
         "",
-        "FAIL: 30 条缺口（正向 0 / 反向 30 / 豁免与防空转 0）"
+        "PASS: 登记表与 CI 双向对齐；每条登记门都接了 CI 或有理由豁免，CI 跑的每道门都已登记。"
       ]
     },
     {
@@ -159,7 +159,7 @@
       "readout": "统一清单新鲜度",
       "rc": 0,
       "detail": [
-        "OK —— 统一任务清单与源一致 （台账 161 / 并集 191 / 分诊队列 1084）"
+        "OK —— 统一任务清单与源一致 （台账 163 / 并集 193 / 分诊队列 1102）"
       ]
     },
     {
@@ -191,7 +191,7 @@
     "gates_total": 12,
     "gates_red": 2,
     "extras_total": 6,
-    "extras_red": 1
+    "extras_red": 0
   },
   "verdict": "FAIL"
 }

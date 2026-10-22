@@ -607,7 +607,7 @@ echo "   待登记进 TODO.yml 的条目草稿：$OUT_DIR/TODO-ITEM.md"
 # OUTCOME=unknown 而 RC=0 ⇒ 原先 `exit "$RC"` 会给 **0** ⇒ 看退出码的调用方
 # （CI 步骤 / 守门器）会以为「过了」⇒ 这里兜住：不是 pass 一律非 0。
 if [ "$RC" -eq 0 ]; then
-    echo "   （跑法脚本没给失败退出码，但结论不是 pass ⇒ 退出码按 2 计）"
-    RC=2
+  echo "   （跑法脚本没给失败退出码，但结论不是 pass ⇒ 退出码按 2 计）"
+  RC=2
 fi
 exit "$RC"

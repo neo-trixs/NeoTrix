@@ -860,6 +860,32 @@ jobs:
         run: python3 plugins/scripts/ops/nt_exit_code_gate.py --selftest
       - name: "Gate — exit-code transparency (non-zero returns must reach the process)"
         run: python3 plugins/scripts/ops/nt_exit_code_gate.py
+      # 2026-10-22（本窗）：门登记 ⇄ CI 双向对账门接进 CI。
+      # 口径演进：门建成时反向缺口 30 条（CI 在跑但未登记）⇒ 先以**棘轮模式**接
+      #   （缺口数不超过基线即通过，基线只许降不许升，收敛期口径）；
+      #   本窗把 30 条逐条裁决（29 条补登记 ＋ 1 条写豁免）⇒ 缺口归零 ⇒
+      #   切回**默认判据**（任何缺口都红）⇒ 它从此是真正的阻断腿。
+      #   棘轮基线仍在 plugins/scripts/ops/gate-ledger-baseline.txt（当前 0 0），
+      #   供「缺口是否回潮」复跑用；缺口再出现时默认判据立即判红。
+      - name: "Gate-ledger self-test (dead/live/ratchet fixtures must each be right)"
+        run: python3 plugins/scripts/ops/nt_gate_ledger_gate.py --selftest
+      - name: "Gate — gate-registry ledger (every registered gate is wired or exempted)"
+        run: python3 plugins/scripts/ops/nt_gate_ledger_gate.py
+      # 2026-10-22（本窗第三轮）：4 道**本窗刚修绿**的门接进 CI。
+      # 它们的红点都是「快照/口径漂移」类（不是真缺陷），修完 `--strict` 实测 rc=0：
+      #   · check-plugin-manifest：manifest 的 count 快照过期（74→75、70→73）
+      #   · check-dead-config-flag：扫描面把 docs/notes/ 的本地备份当源码（假红）＋ 2 条记账
+      #   · check-arch-rules：判据锚点写死了已搬走的旧真源（改为「发现真源」）
+      #   · check-shfmt：基线快照之后新增的 12 个 .sh 未格式化（已格式化，不动判据）
+      # 逐条接腿前都实跑过 `--strict`（rc=0），不是"看着绿就接"。
+      - name: Gate — plugin-manifest (清单快照与磁盘实测一致)
+        run: bash plugins/scripts/check-plugin-manifest.sh --strict
+      - name: Gate — dead-config-flag (死配置面零读点)
+        run: bash plugins/scripts/check-dead-config-flag.sh --strict
+      - name: Gate — arch-rules (规则开集每条可证伪且有消费者)
+        run: bash plugins/scripts/check-arch-rules.sh --strict
+      - name: Gate — shfmt (shell 格式棘轮)
+        run: bash plugins/scripts/check-shfmt.sh --strict
 
       # 2026-10-22（本窗）：把「登记在门登记表里、但既没接 CI 也没被豁免」的那批
       # 零依赖门**接进 CI**。挑选口径（逐条实测过 --strict 的 rc）：

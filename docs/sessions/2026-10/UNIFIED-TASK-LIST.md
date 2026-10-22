@@ -15,13 +15,13 @@
 
 | 口径 | 数量 | 说明 |
 |---|---:|---|
-| 台账在账（TODO.yml 全部） | 161 | 其中待办 160 / 进行中 1 |
+| 台账在账（TODO.yml 全部） | 163 | 其中待办 162 / 进行中 1 |
 | 遗留缺陷入口未关闭 | 2 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
 | 排期正典未完成（批次 A~E） | 6 | `FINAL-ROADMAP` §5，去掉已标完成行 |
 | 特性级清单未完成（第 1 部分） | 12 | `FEATURE-MAP-TASKS` 第 1 部分 |
 | 需裁决项（排期 + 特性两侧） | 9 | 需项目所有者裁决，agent 不能自裁 |
 | 架构审计非绿门 | 2 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
-| **去重后并集** | **191** | 同一件事只算一次；映射见 §4 |
+| **去重后并集** | **193** | 同一件事只算一次；映射见 §4 |
 
 ## 2. 台账（TODO.yml，唯一真源）
 
@@ -31,6 +31,7 @@
 | high | `ci-clippy-leg-not-gating` | 未开始 | CI clippy 覆盖：15/16 crate 已入两条腿（含工具链钉回仓库钉版）⇒ 余 1 个 crate 待净身入腿 |
 | high | `commit-safe-wrapper` | 未开始 | 安全提交包装 nt_commit_safe.sh —— 治共享 index 的双向污染（夹带 + 旧副本回滚） |
 | high | `crystal-plugin-compat-path-nt-data-cell` | 未开始 | 晶体插件边界门实测红：nt_data_cell 缺顶层兼容导出（旧路径必须继续可用），而该文件正被别窗改动 |
+| high | `crystal-plugins-boundary-real-defect` | 未开始 | 晶体内核/插件边界真缺陷：nt_ingestion 该提升为内核 + nt_data_cell 漏 re-export + purity_passed DTO 未接线 |
 | high | `dead-test-and-false-green-detectors` | 未开始 | 把「死用例」与「假绿」从个人纪律做成机器可查的门（死用例静态检出 + 端到端判据必须走生产接线点） |
 | high | `full-lib-green-evidence` | 未开始 | 全量 lib 测试的绿证据（本机三次被环境挡：链接 SIGKILL ×1 + 会话重启 ×2） |
 | high | `game-generator-clean-tree-integration-verify` | 未开始 | nt_game/nt_generator 的仓内集成验证（整个 neotrix crate 编译 + cargo xl 全量）尚未在本机完成 —— 只有离仓 harness 证据 |
@@ -90,11 +91,11 @@
 | medium | `evo04-browser-target-id-wiring` | 未开始 | 浏览器「目标寻址」只到数据契约 —— 快照表/单RTT操作包零生产消费者，且 resolve() 没映回 selector |
 | medium | `exp-distill-cjk-verify` | 未开始 | 50304f276 的 exp_distill CJK 二元字修复未经真二进制验证（本窗吸收用旧 bin ⇒ 蒸馏 0 组） |
 | medium | `experience-hub-zero-consumer` | 未开始 | 记忆索引（hub）零消费者 ⇒ 「会话开始注入索引」未接线，且记忆有用性未计量（MemCurrent 缺口） |
+| medium | `fake-signal-r4-guard-awareness` | 未开始 | check-fake-signal 的 R4 判据对「字面量赋值」格式敏感（同行不报、三行报）—— 需裁决口径 |
 | medium | `fmt-gate-missing` | 未开始 | 仓在 HEAD 不是 rustfmt 干净（各文件 5–65 处差异）且没有 fmt 门 ⇒ 格式债无人管 |
 | medium | `game-generator-archetype-coverage` | 未开始 | 游戏生成器只覆盖 3 个内核（Placement / SlideMerge / Draft），上游 9 个 genre 里多数未覆盖 |
 | medium | `game-generator-web-artifact` | 未开始 | 游戏生成器的 Web 运行时缺产物出口（TargetRuntime::Web 只改计划书与能力束，不产出可玩网页） |
 | medium | `gate-data-sameness-selfcheck` | 未开始 | 核心建议：门要判的那份数据，必须与真正被读的那份同源 ⇒ 审计现有关于共享 index / 工作树的门 |
-| medium | `gate-registry-reverse-backlog` | 未开始 | 反向缺口 30 条：CI 在跑的门脚本没进门登记表（登记制只覆盖了一部分） |
 | medium | `github-push-ban-policy` | 未开始 | 「禁止推送源码到 GitHub」已写入 AGENTS.md Always-On Core Rules —— 扩面与复核待做 |
 | medium | `harness-always-on-cap-exceeded` | 未开始 | harness 的 always-on 内容 15271 字符 > 帽 14000 ⇒ 门当前红，已豁免但缺口在 |
 | medium | `headroom-real-traffic-validation` | 未开始 | Headroom 压缩缺真实出口流量验证 —— 节省率与 retrieve 需求均未测 |
@@ -161,6 +162,7 @@
 | medium | `wired-criterion-reachability-condition` | 未开始 | 核心建议：接线类判据不能只数调用点 ⇒ 判据要能指出「在什么条件下这条路会被走到」 |
 | medium | `zero-consumer-next-batch-scope` | 未开始 | 零消费者余项 1287 条的下一批范围（只做可动项；⛔ 不再批量标注） |
 | medium | `zero-consumer-pending-review-232` | 未开始 | 零消费者台账 232 条待复核 + 3 条接线候选的逐条处置 |
+| medium | `zero-consumer-wiring-batch1-16` | 未开始 | 零消费首批 16 条待落地：13 条接线候选（记忆 KB 簇）＋ 3 条删除候选 |
 | low | `b22-license-ledger-auto` | 未开始 | 许可核验仍是人肉步骤 —— 37 源里 9 种许可边界（含 3 种非 OSI + 1 专有）靠人记 |
 | low | `b22-notes-dir-anchor` | 未开始 | 过程底稿目录从 notes/ 改锚到 docs/notes/ 之后，旧路径的清理习惯仍在制造误删风险 |
 | low | `ci-fmt-drift-sweep` | 未开始 | 全树 fmt 漂移清理（2098 文件/17334 hunk @1.95.0 钉版口径）—— 红线已改基线棘轮，存量待冻结窗口大扫 |
@@ -235,7 +237,7 @@
 
 ## 5. 未入账分诊队列（交接件与路线/审计文档散落的候选）
 
-待办类小节共抽出 1315 条候选（交接件 1261 条 ＋ 路线/审计文档 54 条）：已指到台账 id 22 条、与在账条目同题（机器判）133 条、**未入账 1084 条**（其中路线/审计文档来源 48 条）；另有 53 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
+待办类小节共抽出 1348 条候选（交接件 1269 条 ＋ 路线/审计文档 79 条）：已指到台账 id 23 条、与在账条目同题（机器判）146 条、**未入账 1102 条**（其中路线/审计文档来源 60 条）；另有 54 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
 
 按出处月份分布：
 
@@ -243,15 +245,33 @@
 |---|---:|
 | 2025-09 | 6 |
 | 2026-09 | 151 |
-| 2026-10 | 879 |
-| misc | 48 |
+| 2026-10 | 885 |
+| misc | 60 |
 
 最近出处的前 60 条（同题已合并，全量见机读产物 `unified-tasks.yml` 的 `triage_queue`）：
 
 | 出处 | 候选 |
 |---|---|
+| `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 阻塞 归因 下一步 |
+| `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 反射门 R1 剩 1 条红点 该文件（docs/architecture/absorption/ABSORPTION-DESKTOP-PET-CROSSPET-2026-10-21.md）是他窗在途（git status = AM）⇒ 本窗不碰 他窗提交后补一张分层表即转绿 |
+| `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 反射门 R6 仍红（干净检出 91 个文件带装饰符号） 绝大多数是他窗已清但未提交的工作树改动；另有 3 个是他窗在途文件（market.rs / plugins/scripts/ops/nt_feed_watch.py / plugins/scripts/check-doc-claims.sh）⇒ |
+| `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | plugins/scripts/ops/nt_ci_wiring.py 仍红（反射门那步 continue-on-error） 依赖上面两条 R1+R6 全绿后去掉 continue-on-error ⇒ 该元门转绿 |
+| `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 门登记反向缺口 30 条 CI 在跑但未登记进门登记表 台账 gate-registry-reverse-backlog |
+| `docs/sessions/2026-10/handoff-judge-repair-parallel-2026-10-22.md` | 统一清单分诊队列 1084 条、零消费待复核 232 条 体量大、噪声高 按方案 §3 阶段 2，阶段 1 未做完前不开工 |
 | `docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md` | 若要扩大门的覆盖面（未做，属另立一单）：门的解析器只能判文件/模块级断言， |
 | `docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md` | DOC_CLAIMS_SESSIONS=1 口径下本门仍报 3 处红（docs/sessions//handoff-*.md 的时点记录）， |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | 文件 装饰符号处数 归因 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-core-capability-tree/src/dispatch.rs 34 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-core-capability-tree/src/market.rs 27 他窗在途（git status = MM）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-core-capability-tree/src/nt_verdict.rs 1 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-core-capability-tree/src/planner.rs 4 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-core-capability-tree/src/spine.rs 10 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-core-capability-tree/tests/spine_planner_e2e.rs 5 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | crates/nt-jailbreak-detect/tests/heldout_eval.rs 1 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | plugins/scripts/ops/neobot-check-convo-keys.mjs 39 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | plugins/scripts/ops/neobot-check-emergence.mjs 189 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | plugins/scripts/ops/neobot-ui-smoke.mjs 277 他窗在途（git status = M）⇒ 本窗不碰 |
+| `docs/architecture/misc/audit/R6-BLOCKERS-2026-10-22.md` | plugins/scripts/ops/nt_feed_watch.py 6 他窗在途（git status = M）⇒ 本窗不碰 |
 | `docs/sessions/2026-10/handoff-trendshift-composition-2026-10-21.md` | Fleet UI / Context Browser：design-only（同上）。 |
 | `docs/sessions/2026-10/handoff-trendshift-composition-2026-10-21.md` | feature 门 check-feature-gates.sh --quick：本窗未跑（时间 + 他窗并发）， |
 | `docs/sessions/2026-10/handoff-trendshift-composition-2026-10-21.md` | census 许可字段：repos.csv 新增 379 行的 stars/language 为空（与既有 79% 存量同况）； |
@@ -292,33 +312,15 @@
 | `docs/sessions/2026-10/handoff-ingest-scheduler-2026-10-21.md` | 另发现 1 个 Rust 侧既有缺陷（本窗没改，不在独占清单）： |
 | `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | 用干净树二进制重生快照： |
 | `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | git commit --only 只提交 §4 表里的前 7 项；提交后跑 |
-| `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | 收工三步：nt_worktree_gate.sh check → prune 掉 nt_game_clean → 本文 stamp。 |
-| `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | 干净树要跟着 HEAD 走：本轮验证期间 HEAD 被他窗推进了 4 次（64b0ea7ee → 1d54d3165）， |
-| `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | 主工作树同时有至少四个他窗的在途改动，直接全量验证会红且归因不可靠（实测项： |
-| `docs/sessions/2026-10/handoff-game-generator-absorb-2026-10-21.md` | nt_game/render/mod.rs 有他窗改动（import 排序 + 一处逻辑），本窗未触碰，提交时排除。 |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | 改动 文件 验证命令（下一窗跑） 我做过的核对 |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | 等 nt_agent.rs 的他窗 WIP 落地/提交后，把我方 hunk（§7）单独提交。在此之前该文件不要 --only 提交。 |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | 跑 bash plugins/scripts/check-feature-gates.sh --quick（本窗改了 entry/ 与 nt_store/，非 feature 门控，但建议确认）。 |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | 后续迭代项（本窗刻意未做）： |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | l2_perception/nt_world/explore/cache_detector.rs 另有一份同名私有 calculate_directory_size/count_files |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | ReclaimReason 尚未接入 catalog.rs 的固定目标表（现在只有 scan_tree 用）。 |
-| `docs/sessions/2026-10/handoff-disk-paperclip-2026-10-21.md` | 回收站优先删除（见吸收记录 §4 演化账本）。 |
-| `docs/sessions/2026-10/handoff-cache-detector-unify-2026-10-21.md` | 无需后续动作：本次改动已提交并通过定向测试。 |
-| `docs/sessions/2026-10/handoff-cache-detector-unify-2026-10-21.md` | （可选）cache_detector.rs 的 CacheInfo / CacheType 仍与 shared.rs 的同名类型重复 |
-| `docs/sessions/2026-10/handoff-cache-detector-unify-2026-10-21.md` | 遗留环境事实（不是本改动引入）：HEAD 在本窗开工时编不过，红在别窗的提交 |
-| `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | R1+R3 同落：审批升级为回合级屏障 + 执行点改走内容指纹复核 |
-| `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | R4：浏览器动作空间改「表内下标」 —— 先出清单（逐条标本地判据能否覆盖），再分批接 |
-| `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | 阻塞 1（并发）：本窗两次撞到他窗未提交 WIP导致编译红 —— |
-| `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | 阻塞 3（历史归属事故 · 两轮）：本窗的产出两度被别窗的 git commit --only 卷走 —— |
-| … | 其余 1024 条见机读产物 |
+| … | 其余 1042 条见机读产物 |
 
 ## 6. 源健康（文件在否）
 
 | 源 | 在 | 字节 |
 |---|---|---:|
-| `TODO.yml` | 是 | 269335 |
+| `TODO.yml` | 是 | 273781 |
 | `docs/sessions/OPEN-DEFECTS.md` | 是 | 28152 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |
 | `docs/architecture/misc/roadmap/*.md` | 是 | 9 |
-| `docs/architecture/misc/audit/*.md` | 是 | 10 |
+| `docs/architecture/misc/audit/*.md` | 是 | 15 |

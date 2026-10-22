@@ -53,7 +53,28 @@ from pathlib import Path
 #   ② 同名声明数翻倍 ⇒「同名多声明 ⇒ 只认本文件读点」规则被触发，
 #      跨文件读点被禁 ⇒ 实测同一棵树从 19 条真新增膨胀到 98 条（含 79 条假阳性）。
 #   备份不是源码，扫描它只会制造误报（并让门在共享工作树上恒红）。
-SKIP_DIRS = {"target", ".git", "node_modules", ".worktrees", "models", "vendor", ".backup"}
+#
+# 2026-10-22：`docs/notes/` 是 **gitignore 的本地笔记/草稿树**（`.gitignore:23`，
+#   `git ls-files docs/notes/` 实测 0 条 ⇒ 全部未入库）。2026-10-21 有他窗把
+#   **产品文件的整树备份**放进去了：`docs/notes/absorption-ts-2026-10-21/w4-backup/`
+#   里有一份 `nt_agent_types.rs` 副本 ⇒ 该副本与真身**同名同概念** ⇒
+#   「同名多声明 ⇒ 只认本文件读点」被触发 ⇒ **真身的活字段被误判成死的**
+#   （`thinking_enabled` 在 `nt_agent_exec.rs:707/1362` 有真读点，却因副本存在而报死）。
+#   同理 `docs/notes/absorption-desktop-pet-2026-10-21/harness/` 里的隔离台
+#   影子类型（`c0`/`c5`）也把同名声明数翻倍 ⇒ 误报。
+#   ⇒ 与 `.backup/` 同类同治：笔记/备份树不是源码，不进判据。
+#   只排 `notes` 这一个**目录名**（实测全仓仅 `docs/notes` 一处叫 notes，
+#     见 `find . -type d -name notes`），不扩大到 `docs/` 整体。
+SKIP_DIRS = {
+    "target",
+    ".git",
+    "node_modules",
+    ".worktrees",
+    "models",
+    "vendor",
+    ".backup",
+    "notes",
+}
 FIELD_RE = re.compile(r"^\s*pub\s+([a-z_][a-z0-9_]*)\s*:\s*bool\b")
 CONFIG_HINT_RE = re.compile(r"\b(Config|Settings|Options|Params|Policy|Params)\b")
 

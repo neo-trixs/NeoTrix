@@ -37,13 +37,22 @@ SELFTEST=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --strict)          STRICT=1 ;;
+    --strict) STRICT=1 ;;
     --update-baseline) UPDATE=1 ;;
-    --list)            LIST=1 ;;
-    --selftest)        SELFTEST=1 ;;
-    --baseline)        shift; BASELINE="$1" ;;
-    -h|--help)         sed -n '2,30p' "$0"; exit 0 ;;
-    *) echo "unknown arg: $1" >&2; exit 2 ;;
+    --list) LIST=1 ;;
+    --selftest) SELFTEST=1 ;;
+    --baseline)
+      shift
+      BASELINE="$1"
+      ;;
+    -h | --help)
+      sed -n '2,30p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "unknown arg: $1" >&2
+      exit 2
+      ;;
   esac
   shift
 done
@@ -57,45 +66,59 @@ done
 extract_drift() { # $1 = 捕获了 stdout+stderr 的文件；输出：仓库相对路径（sorted -u）
   local phys
   phys="$(pwd -P)"
-  sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\x1b(B//g' "$1" \
-    | sed -n 's/^Diff in \(.*\):[0-9][0-9]*:$/\1/p' \
-    | sed -e "s|^$PWD/||" -e "s|^$phys/||" \
-    | sort -u
+  sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\x1b(B//g' "$1" |
+    sed -n 's/^Diff in \(.*\):[0-9][0-9]*:$/\1/p' |
+    sed -e "s|^$PWD/||" -e "s|^$phys/||" |
+    sort -u
 }
 
 selftest() {
-  command -v cargo >/dev/null 2>&1 || { echo "SELFTEST: cargo not found" >&2; return 2; }
+  command -v cargo >/dev/null 2>&1 || {
+    echo "SELFTEST: cargo not found" >&2
+    return 2
+  }
   local T RC=0
   T=$(mktemp -d)
   mkdir -p "$T/src"
-  printf '[package]\nname = "fmt-selftest"\nversion = "0.0.0"\nedition = "2021"\n' > "$T/Cargo.toml"
+  printf '[package]\nname = "fmt-selftest"\nversion = "0.0.0"\nedition = "2021"\n' >"$T/Cargo.toml"
   # 未格式化（必被任何 rustfmt 版本重排）与已格式化两态
-  printf 'pub fn f( )->u32{1+1}\n' > "$T/src/lib.rs"
-  : > "$T/empty.txt"
-  printf 'src/lib.rs\n' > "$T/base_hit.txt"
-  printf 'src/gone.rs\nsrc/lib.rs\n' > "$T/base_hit_gone.txt"
+  printf 'pub fn f( )->u32{1+1}\n' >"$T/src/lib.rs"
+  : >"$T/empty.txt"
+  printf 'src/lib.rs\n' >"$T/base_hit.txt"
+  printf 'src/gone.rs\nsrc/lib.rs\n' >"$T/base_hit_gone.txt"
 
   # (1) 漂移 + 空基线 ⇒ 必须判红（门活着）
   if (cd "$T" && bash "$SELF" --strict --baseline "$T/empty.txt" >/dev/null 2>&1); then
-    echo "SELFTEST FAIL(1): 漂移文件 + 空基线 未被判红"; RC=1
+    echo "SELFTEST FAIL(1): 漂移文件 + 空基线 未被判红"
+    RC=1
   else echo "SELFTEST ok(1): 漂移 + 空基线 ⇒ 判红"; fi
   # (2) 同一漂移登记进基线 ⇒ 必须放行（豁免生效、不假红）
   if (cd "$T" && bash "$SELF" --strict --baseline "$T/base_hit.txt" >/dev/null 2>&1); then
     echo "SELFTEST ok(2): 漂移在基线内 ⇒ 放行"
-  else echo "SELFTEST FAIL(2): 基线豁免未生效（假红）"; RC=1; fi
+  else
+    echo "SELFTEST FAIL(2): 基线豁免未生效（假红）"
+    RC=1
+  fi
   # (3) 基线含已清偿（不存在）条目 ⇒ 必须放行（comm 两侧不对齐不崩）
   if (cd "$T" && bash "$SELF" --strict --baseline "$T/base_hit_gone.txt" >/dev/null 2>&1); then
     echo "SELFTEST ok(3): 基线含已清偿项 ⇒ 放行（并报已清偿）"
-  else echo "SELFTEST FAIL(3): 已清偿条目导致假红"; RC=1; fi
+  else
+    echo "SELFTEST FAIL(3): 已清偿条目导致假红"
+    RC=1
+  fi
   # (4) 格式化后 + 空基线 ⇒ 必须放行（干净树不假红）
   (cd "$T" && cargo fmt --all >/dev/null 2>&1)
   if (cd "$T" && bash "$SELF" --strict --baseline "$T/empty.txt" >/dev/null 2>&1); then
     echo "SELFTEST ok(4): 干净文件 ⇒ 放行"
-  else echo "SELFTEST FAIL(4): 干净文件被假红"; RC=1; fi
+  else
+    echo "SELFTEST FAIL(4): 干净文件被假红"
+    RC=1
+  fi
   # (5) 阳性对照：恢复漂移 ⇒ 必须再判红（确认 (4) 的绿不是门已死）
-  printf 'pub fn f( )->u32{1+1}\n' > "$T/src/lib.rs"
+  printf 'pub fn f( )->u32{1+1}\n' >"$T/src/lib.rs"
   if (cd "$T" && bash "$SELF" --strict --baseline "$T/empty.txt" >/dev/null 2>&1); then
-    echo "SELFTEST FAIL(5): 阳性对照未红（门在 (4) 之后死亡）"; RC=1
+    echo "SELFTEST FAIL(5): 阳性对照未红（门在 (4) 之后死亡）"
+    RC=1
   else echo "SELFTEST ok(5): 阳性对照 ⇒ 判红"; fi
 
   rm -rf "$T"
@@ -119,15 +142,18 @@ if [ "$LIST" -eq 1 ]; then
   exit 0
 fi
 
-command -v cargo >/dev/null 2>&1 \
-  || { echo "cargo not found（CI: setup-rust-toolchain；本机: 用 rustup ~/.cargo/bin 的 cargo）" >&2; exit 2; }
+command -v cargo >/dev/null 2>&1 ||
+  {
+    echo "cargo not found（CI: setup-rust-toolchain；本机: 用 rustup ~/.cargo/bin 的 cargo）" >&2
+    exit 2
+  }
 
 if [ "$UPDATE" -eq 1 ]; then
   OUT=$(mktemp)
   trap 'rm -f "$OUT"' EXIT
   echo "=== 重跑全树 fmt 检查（rustfmt: $(rustfmt --version 2>/dev/null || echo '?')）==="
   cargo fmt --all --check >"$OUT" 2>&1 || true
-  extract_drift "$OUT" > "$BASELINE"
+  extract_drift "$OUT" >"$BASELINE"
   echo "baseline updated: $(grep -c . "$BASELINE" || true) 个漂移文件 -> $BASELINE"
   echo "NOTE: 棘轮只向下 —— 新增漂移会被 --strict 拦下；本命令把当前全量记为存量。"
   exit 0
@@ -140,7 +166,7 @@ echo "=== NeoTrix fmt drift ratchet ==="
 echo "  rustfmt: $(rustfmt --version 2>/dev/null || echo '?')  （基线口径=rust-toolchain.toml 钉版）"
 cargo fmt --all --check >"$OUT" 2>&1
 RC=$?
-extract_drift "$OUT" > "$DRIFT"
+extract_drift "$OUT" >"$DRIFT"
 
 if [ "$RC" -ge 2 ]; then
   echo "FAIL: cargo fmt 未能运行（rc=${RC}）："
@@ -148,7 +174,8 @@ if [ "$RC" -ge 2 ]; then
   exit 2
 fi
 
-TOTAL=$(grep -c . "$DRIFT" || true); TOTAL=${TOTAL:-0}
+TOTAL=$(grep -c . "$DRIFT" || true)
+TOTAL=${TOTAL:-0}
 
 if [ "$RC" -eq 0 ]; then
   echo "PASS: 全树无 fmt 漂移。"
@@ -158,15 +185,21 @@ if [ "$RC" -eq 0 ]; then
   exit 0
 fi
 
-if [ -f "$BASELINE" ]; then BASE="$BASELINE"; else BASE=$(mktemp); : >"$BASE"; fi
+if [ -f "$BASELINE" ]; then BASE="$BASELINE"; else
+  BASE=$(mktemp)
+  : >"$BASE"
+fi
 # 2026-10-19 修法：comm 对**两侧排序同一性**有强依赖 —— 基线文件在 A 机
 #   sort、CI 在 B 机 sort，跨平台 collation 差异会让 comm 误报（假红/假绿）。
 #   ⇒ 改 grep 集合差（-F 定长 -x 整行 -f 模式文件），对排序零依赖。
 NEW=$(grep -vxF -f "$BASE" "$DRIFT" | grep . || true)
 GONE=$(grep -vxF -f "$DRIFT" "$BASE" | grep . || true)
-N_NEW=$(printf '%s' "$NEW" | grep -c . || true); N_NEW=${N_NEW:-0}
-N_GONE=$(printf '%s' "$GONE" | grep -c . || true); N_GONE=${N_GONE:-0}
-BASE_N=$(grep -c . "$BASE" || true); BASE_N=${BASE_N:-0}
+N_NEW=$(printf '%s' "$NEW" | grep -c . || true)
+N_NEW=${N_NEW:-0}
+N_GONE=$(printf '%s' "$GONE" | grep -c . || true)
+N_GONE=${N_GONE:-0}
+BASE_N=$(grep -c . "$BASE" || true)
+BASE_N=${BASE_N:-0}
 
 # 全角标点吃字节（本仓 R36–R46 血泪）：`$TOTAL（` 在 C locale 下会把全角
 #   `（` 首字节并进变量名 ⇒ set -u 崩。此处起所有与全角/中文相邻的变量一律

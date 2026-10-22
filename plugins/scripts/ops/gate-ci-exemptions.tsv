@@ -33,16 +33,12 @@
 #
 # 注意：本表除以 # 开头的注释行与空行外，每一行都是一条豁免记录，四列齐全。
 plugins/scripts/check-skill-gate.sh	门当前红（2026-10-22 实测 --strict rc=1）⇒ 接腿会让 CI 常红；缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
-plugins/scripts/check-commit-deletions.sh	门当前红（实测 rc=1）⇒ 接腿会让 CI 常红；缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
+plugins/scripts/check-commit-deletions.sh	2026-10-22 实测：红点来自**共享 index 里他窗未提交的暂存删除**（属他窗在途状态，非本门缺陷）；且本门在 CI 上恒绿（无暂存删除可查）⇒ 它防的是共享 index 事故，属本地纪律门 ⇒ 登记豁免（本地跑）	nt-main	2026-10-22
 plugins/scripts/check-disk.sh	advisory 门（自身输出 DONE(advisory)、恒绿是其刻意设计）⇒ 不作 CI 阻断；磁盘用量由告警与 R-DISK 纪律承担	nt-main	2026-10-22
 plugins/scripts/check-license-js.sh	subject 随 Tauri 退役（apps/neobot-desktop/neobot-ui 不存在）⇒ 门自报不适用；CI 侧由 check-license.sh 覆盖 npm 侧	nt-main	2026-10-22
-plugins/scripts/check-dead-config-flag.sh	门当前红（实测 --strict rc=1：基线外新增探针文件）⇒ 接腿会让 CI 常红；缺口见台账 gate-strict-red-set-2026-10-22	nt-main	2026-10-22
 plugins/scripts/check-fake-signal.sh	门当前红（实测 --strict rc=1）⇒ 同上	nt-main	2026-10-22
-plugins/scripts/check-arch-rules.sh	门当前红（实测 --strict rc=1）⇒ 同上	nt-main	2026-10-22
-plugins/scripts/check-plugin-manifest.sh	门当前红（实测 --strict rc=1：manifest 写 70、实测 73 ⇒ 快照漂移）⇒ 同上	nt-main	2026-10-22
 plugins/scripts/check-crystal-plugins.sh	门当前红（实测 --strict rc=1：内核/插件边界 G1+G2+G3 未过）⇒ 同上	nt-main	2026-10-22
-plugins/scripts/check-path-rewrite-safety.sh	门当前红（实测 --strict rc=1：四类路径改写违规未清）⇒ 同上	nt-main	2026-10-22
-plugins/scripts/check-shfmt.sh	门当前红（实测 --strict rc=1：shfmt 格式棘轮有欠账）⇒ 同上	nt-main	2026-10-22
+plugins/scripts/check-path-rewrite-safety.sh	2026-10-22 修后 `--strict` 已 rc=0（假红：扩展名 tokenization 把 .tsv 截成 .ts），但**不建议作 CI 阻断项**：干净检出下 git diff 为空 ⇒ 提前退出 rc=0（真空通过）⇒ 定位应是 pre-commit/本地门（--staged）；本窗起改为本地纪律门，故登记豁免	nt-main	2026-10-22
 plugins/scripts/check-markdownlint.sh	需本地 markdownlint CLI（CI 侧由 lint.yml 的 markdownlint-cli2-action 覆盖同一口径）⇒ 不在 check job 重复接	nt-main	2026-10-22
 plugins/scripts/check-event-runtime.sh	cargo 类门（跑 nt_core_event_runtime 单测；本机实测 119s）⇒ CI 侧由 test 腿承担，不在 check job 重复跑编译	nt-main	2026-10-22
 plugins/scripts/check-cas-store.sh	cargo 类门（跑 nt_cas 单测）且无 --strict 档 ⇒ 由 CI 的 test 腿承担	nt-main	2026-10-22
@@ -53,3 +49,4 @@ plugins/scripts/check-merge-ready.sh	门当前红（实测 rc=1）且需 cargo �
 plugins/scripts/check-clippy-baseline.sh	需 cargo clippy 实跑；CI 侧已有两条 clippy 腿（lint.yml / ci.yml）承担同一口径 ⇒ 本门作本机读数面	nt-main	2026-10-22
 plugins/scripts/check-commit-attribution.sh	工具型门（必须带 --commit/--declared 参数，仓纪律：注册表无声明输入时返 rc=2）⇒ 天然不能无参作 CI 阻断腿	nt-main	2026-10-22
 plugins/scripts/check-isolated-verify.sh	工具型门（需干净 worktree 与参数）⇒ 天然不能无参作 CI 阻断腿；由隔离验证器流程承担	nt-main	2026-10-22
+plugins/scripts/ops/check-hooks-consistency.py	判据体已由已登记门 plugins/scripts/check-hooks-consistency.sh 承载（登记表的 probe 列正是调它的 --selftest）⇒ 补登记会变成同一道门两行 ⇒ 登记豁免；CI 腿已在跑该 .py（ci.yml 的 Hooks-consistency 步）	nt-main	2026-10-22
