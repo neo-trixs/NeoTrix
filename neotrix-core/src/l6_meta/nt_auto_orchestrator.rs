@@ -368,6 +368,12 @@ pub struct AgentInstance {
     pub last_active: u64,
     pub task_count: u64,
     pub current_task: Option<String>,
+    /// 子代理任务数上限 (orca 吸收: 并行 worktree 扇出时每个子代理独立限额,
+    /// 防止单实例独占预算或任务队列被单个实例挤占; None = 不限)。
+    pub max_tasks: Option<u64>,
+    /// 子代理绑定的模型标识 (hermes-agent 吸收: 子代理各自独立 provider/model,
+    /// 上下文互相隔离, 不与主代理串台; None = 跟随编排器默认路由)。
+    pub model_id: Option<String>,
 }
 
 /// 实例状态
@@ -498,6 +504,8 @@ impl AgentLifecycleManager {
             last_active: now_secs(),
             task_count: 0,
             current_task: None,
+            max_tasks: None,
+            model_id: None,
         };
 
         let persona_id = persona.id.clone();
@@ -1051,5 +1059,62 @@ mod tests {
         let mut orch = AutoOrchestrator::new();
         assert_eq!(orch.route_headless("今天天气怎么样"), None);
         assert_eq!(orch.route_headless("帮我实现一个解析器"), None);
+    }
+
+    #[test]
+    fn test_agent_instance_subagent_caps_default_none() {
+        // orca/hermes-agent 吸收: 子代理资源上限默认不限 (None), 由编排器按需绑定。
+        let persona = AgentPersona::from_preset(AgentPreset::Coder);
+        let inst = AgentInstance {
+            persona,
+            status: InstanceStatus::Idle,
+            last_active: 0,
+            task_count: 0,
+            current_task: None,
+            max_tasks: None,
+            model_id: None,
+        };
+        assert_eq!(inst.max_tasks, None);
+        assert_eq!(inst.model_id, None);
+    }
+
+    #[test]
+    fn test_agent_instance_subagent_caps_isolated_per_instance() {
+        // 每个子代理独立限额, 互不串台 (上下文隔离的最小语义)。
+        let mk = |max: Option<u64>, model: &str| AgentInstance {
+            persona: AgentPersona::from_preset(AgentPreset::Coder),
+            status: InstanceStatus::Running,
+            last_active: 0,
+            task_count: 0,
+            current_task: None,
+            max_tasks: max,
+            model_id: Some(model.to_string()),
+        };
+        let a = mk(Some(5), "claude-a");
+        let b = mk(Some(1), "codex-b");
+        assert_eq!(a.max_tasks, Some(5));
+        assert_eq!(a.model_id.as_deref(), Some("claude-a"));
+        assert_eq!(b.max_tasks, Some(1));
+        assert_eq!(b.model_id.as_deref(), Some("codex-b"));
+        assert_ne!(a.model_id, b.model_id);
+        assert_ne!(a.max_tasks, b.max_tasks);
+    }
+
+    #[test]
+    fn test_agent_instance_carries_caps_without_breaking_lifecycle() {
+        // 回归: 新字段不破坏既有生命周期语义 (task_count 累加由
+        // AgentLifecycleManager::mark_completed 负责, 这里只钉结构可携带上限)。
+        let inst = AgentInstance {
+            persona: AgentPersona::from_preset(AgentPreset::Coder),
+            status: InstanceStatus::Running,
+            last_active: 0,
+            task_count: 0,
+            current_task: Some("t".to_string()),
+            max_tasks: Some(3),
+            model_id: None,
+        };
+        assert_eq!(inst.status, InstanceStatus::Running);
+        assert_eq!(inst.current_task.as_deref(), Some("t"));
+        assert_eq!(inst.max_tasks, Some(3));
     }
 }

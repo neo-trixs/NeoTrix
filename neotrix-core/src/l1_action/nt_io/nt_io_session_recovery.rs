@@ -16,6 +16,11 @@ pub struct SessionSnapshot {
     pub bank_snapshot: String,
     pub created_at: u64,
     pub git_commit_hash: Option<String>,
+    /// 运行环境快照标识 (daytona 吸收: 会话中断后环境需可重建, 而不只是
+    /// 推理状态。上游 AGPL, 这里只取「环境快照需跨会话持久」这一设计, 不抄码;
+    /// None = 未绑定环境快照, 旧快照文件缺该字段时 serde 默认 None)。
+    #[serde(default)]
+    pub env_snapshot_id: Option<String>,
 }
 
 /// 会话恢复管理器
@@ -25,6 +30,8 @@ pub struct SessionRecoveryManager {
     snapshot_interval: u64,
     snapshot_count: u64,
     auto_recover: bool,
+    /// 绑定的运行环境快照标识 (daytona 吸收: 环境需与推理状态一并跨会话持久)。
+    env_snapshot_id: Option<String>,
 }
 
 impl SessionRecoveryManager {
@@ -39,7 +46,14 @@ impl SessionRecoveryManager {
             snapshot_interval: 5,
             snapshot_count: 0,
             auto_recover: true,
+            env_snapshot_id: None,
         }
+    }
+
+    /// 绑定运行环境快照 (会话恢复时据此重建环境, 不只恢复推理状态)。
+    pub fn with_env_snapshot(mut self, env_snapshot_id: &str) -> Self {
+        self.env_snapshot_id = Some(env_snapshot_id.to_string());
+        self
     }
 
     pub fn with_interval(mut self, interval: u64) -> Self {
@@ -67,6 +81,7 @@ impl SessionRecoveryManager {
             bank_snapshot: bank_state.to_string(),
             created_at: now,
             git_commit_hash: None,
+            env_snapshot_id: self.env_snapshot_id.clone(),
         };
         self.snapshot_count += 1;
         self.persist_snapshot(&snapshot)?;
@@ -319,5 +334,32 @@ mod tests {
         let mgr = SessionRecoveryManager::new("empty-handoff")
             .with_auto_recover(false);
         assert!(mgr.build_handoff().is_none());
+    }
+
+    #[test]
+    fn test_env_snapshot_id_defaults_none() {
+        // daytona 吸收: 未绑定时为 None, 旧快照文件缺该字段也能反序列化。
+        let mgr = SessionRecoveryManager::new("env-none").with_interval(1);
+        let snap = mgr.create_snapshot(&[0], &[], "b").expect("snapshot");
+        assert_eq!(snap.env_snapshot_id, None);
+        // 旧版快照 JSON 不含该字段 ⇒ serde(default) 补 None
+        let legacy = r#"{"session_id":"s","e8_state_sequence":[1],"message_count":0,
+            "active_topics":[],"plan_ids":[],"subagent_ids":[],"bank_snapshot":"b",
+            "created_at":1,"git_commit_hash":null}"#;
+        let parsed: SessionSnapshot = serde_json::from_str(legacy).expect("legacy parses");
+        assert_eq!(parsed.env_snapshot_id, None);
+    }
+
+    #[test]
+    fn test_env_snapshot_id_persisted_across_snapshot() {
+        // 绑定后快照携带该 ID, 恢复时据此重建环境 (不只恢复推理状态)。
+        let mut mgr = SessionRecoveryManager::new("env-bound")
+            .with_interval(1)
+            .with_env_snapshot("daytona-box-42");
+        let snap = mgr.create_snapshot(&[0], &[], "b").expect("snapshot");
+        assert_eq!(snap.env_snapshot_id.as_deref(), Some("daytona-box-42"));
+        // round-trip: 从磁盘读回仍保留
+        let loaded = mgr.load_latest_snapshot().expect("loaded");
+        assert_eq!(loaded.env_snapshot_id.as_deref(), Some("daytona-box-42"));
     }
 }

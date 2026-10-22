@@ -1517,6 +1517,13 @@ pub fn nourishment_from_rea_smelt_kv(key: &str, value: &str) -> Option<Nourishme
 /// 消费 `scripts/ops/nt_trendshift_feed.py` 写入的观测记录
 /// (source=trendshift_observation, smelted=false)。
 ///
+/// 2026-10-22 v2 采集器把非 repo 观测分到独立 namespace
+/// (`trendshift_developers` / `trendshift_mentions` / `trendshift_stats` /
+/// `trendshift_topics`)。本函数只消费 repo 榜, 故:
+/// - 缺 `entity` 字段 = v1 记录 = repo (向后兼容);
+/// - `entity` 不是 `repo` 一律拒绝 —— 开发者/提及/主题不是仓库养料,
+///   混入会把「某人 trending」当成「某仓可逆向」。
+///
 /// fail-closed 要点:
 /// - `smelted` 不为 `false` 的条目一律拒绝 —— 防止把真实熔炼收据
 ///   (或未来误写入本 namespace 的记录) 当作弱信号降级消费。
@@ -1528,6 +1535,11 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
     if v.get("smelted").and_then(|s| s.as_bool()) != Some(false) {
         return None;
     }
+    // entity 过滤 (v1 记录没有该字段, 默认按 repo 处理)
+    match v.get("entity").and_then(|e| e.as_str()) {
+        None | Some("repo") => {}
+        Some(_) => return None,
+    }
     let board = v.get("board").and_then(|b| b.as_str()).unwrap_or("unknown");
     let rank = v.get("rank").and_then(|r| r.as_u64()).unwrap_or(0);
     let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("unknown");
@@ -1537,14 +1549,97 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
         .get("confidence")
         .and_then(|c| c.as_f64())
         .unwrap_or(0.25);
+    // v2 富元数据 (均可选): 历史周期 / 语言 / 星数 / 上榜次数 / owner 榜单信号。
+    // 只进 content 供路由与人工溯源, 不进 confidence 计算 —— 证据档位不变。
+    let mut extra = String::new();
+    if let Some(period) = v.get("period").and_then(|p| p.as_str()) {
+        if !period.is_empty() {
+            extra.push_str(&format!(" period={period}"));
+        }
+    }
+    if let Some(lang) = v.get("language").and_then(|l| l.as_str()) {
+        if !lang.is_empty() {
+            extra.push_str(&format!(" lang={lang}"));
+        }
+    }
+    if let Some(stars) = v.get("stars").and_then(|s| s.as_u64()) {
+        extra.push_str(&format!(" stars={stars}"));
+    }
+    if let Some(featured) = v.get("featured_count").and_then(|f| f.as_u64()) {
+        extra.push_str(&format!(" featured={featured}"));
+    }
+    if let Some(owner) = v.get("owner_featured_count").and_then(|f| f.as_u64()) {
+        extra.push_str(&format!(" owner_trending={owner}"));
+    }
     Some(NourishmentUnit::new(
         key.to_string(),
         NourishmentKind::TrendObservation,
-        format!("trendshift {board} #{rank} {name} {url} — {desc}"),
+        format!("trendshift {board} #{rank} {name} {url}{extra} — {desc}"),
         claimed,
         // 榜单排名 = 仅观测, 未执行任何工具 ⇒ 最低档
         EvidenceTier::Observed,
         format!("kv:trendshift/{}", key),
+    ))
+}
+
+/// 从 `trendshift_momentum` namespace 的跨榜动量条目构造养料 (弱信号, 非熔炼证据)。
+///
+/// 消费 `scripts/ops/nt_trendshift_feed.py --derive` 重算出的聚合记录
+/// (source=trendshift_derived, entity=repo, kind=momentum, smelted=false)。
+/// 与单条榜单观测不同，动量条目把同一仓在多榜/多周期的出现次数、
+/// 最优排名、持有时长聚合为一条 score，更适合作为「持续受关注」的
+/// 弱养料。证据档位仍为 Observed (只看到了排名聚合，未执行任何东西)。
+pub fn nourishment_from_trendshift_momentum_kv(
+    key: &str,
+    value: &str,
+) -> Option<NourishmentUnit> {
+    let v: serde_json::Value = serde_json::from_str(value).ok()?;
+    if v.get("smelted").and_then(|s| s.as_bool()) != Some(false) {
+        return None;
+    }
+    match v.get("entity").and_then(|e| e.as_str()) {
+        None | Some("repo") => {}
+        Some(_) => return None,
+    }
+    if v.get("kind").and_then(|k| k.as_str()) != Some("momentum") {
+        return None;
+    }
+    let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("unknown");
+    let boards = v.get("boards_seen").and_then(|b| b.as_u64()).unwrap_or(1);
+    let best_rank = v.get("best_rank").and_then(|b| b.as_u64()).unwrap_or(25);
+    let score = v
+        .get("score")
+        .and_then(|s| s.as_f64())
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    let mut extra = String::new();
+    if let Some(lang) = v.get("language").and_then(|l| l.as_str()) {
+        if !lang.is_empty() {
+            extra.push_str(&format!(" lang={lang}"));
+        }
+    }
+    if let Some(stars) = v.get("stars").and_then(|s| s.as_u64()) {
+        extra.push_str(&format!(" stars={stars}"));
+    }
+    if let Some(fs) = v.get("first_seen").and_then(|f| f.as_str()) {
+        if !fs.is_empty() {
+            extra.push_str(&format!(" first_seen={fs}"));
+        }
+    }
+    if let Some(ls) = v.get("last_seen").and_then(|f| f.as_str()) {
+        if !ls.is_empty() {
+            extra.push_str(&format!(" last_seen={ls}"));
+        }
+    }
+    Some(NourishmentUnit::new(
+        key.to_string(),
+        NourishmentKind::TrendObservation,
+        format!(
+            "trendshift momentum boards={boards} best_rank=#{best_rank} score={score:.3} {name}{extra}"
+        ),
+        score,
+        EvidenceTier::Observed,
+        format!("kv:trendshift_momentum/{}", key),
     ))
 }
 
@@ -2866,6 +2961,104 @@ mod tests {
         assert!(
             u.confidence <= 0.45,
             "confidence must be capped at 0.45, got {}",
+            u.confidence
+        );
+    }
+
+    #[test]
+    fn test_nourishment_from_trendshift_kv_rejects_non_repo_entity() {
+        // v2 采集器把开发者/提及/主题分到独立 namespace; 若误入 trendshift
+        // 也必须拒绝, 否则人会变成"仓库养料"污染 RSI 内容。
+        for entity in ["developer", "mention", "topic", "language"] {
+            let v = format!(
+                r#"{{"smelted":false,"entity":"{entity}","board":"daily","rank":1,"name":"x/y"}}"#
+            );
+            assert!(
+                nourishment_from_trendshift_kv("k", &v).is_none(),
+                "entity={entity} 必须被拒绝"
+            );
+        }
+        // 缺 entity = v1 记录 = repo (向后兼容)
+        let legacy = r#"{"smelted":false,"board":"daily","rank":1,"name":"x/y"}"#;
+        assert!(nourishment_from_trendshift_kv("k", legacy).is_some());
+    }
+
+    #[test]
+    fn test_nourishment_from_trendshift_kv_carries_v2_metadata() {
+        // 归档周期/语言/星数/owner 榜单信号只进 content, 不改证据档位。
+        let v = r#"{"smelted":false,"entity":"repo","board":"weekly/2026/42",
+            "period":"2026-W42","rank":2,"name":"acme/one",
+            "url":"https://github.com/acme/one","description":"d",
+            "language":"Rust","stars":1234,"featured_count":9,
+            "owner_featured_count":314,"confidence":0.9}"#;
+        let u = nourishment_from_trendshift_kv("k", v).expect("repo observation");
+        assert_eq!(u.tier, EvidenceTier::Observed);
+        assert!(u.confidence <= 0.35, "Observed 上限 0.35, 实得 {}", u.confidence);
+        for needle in [
+            "weekly/2026/42",
+            "period=2026-W42",
+            "lang=Rust",
+            "stars=1234",
+            "featured=9",
+            "owner_trending=314",
+        ] {
+            assert!(u.content.contains(needle), "content 缺少 {needle}: {}", u.content);
+        }
+    }
+
+    #[test]
+    fn test_nourishment_from_trendshift_momentum_kv_ok() {
+        let v = r#"{"source":"trendshift_derived","entity":"repo","kind":"momentum",
+            "name":"acme/one","boards_seen":4,"best_rank":2,"score":0.32,
+            "confidence":0.32,"smelted":false,"language":"Rust","stars":999,
+            "first_seen":"2026-10-01","last_seen":"2026-10-22"}"#;
+        let u = nourishment_from_trendshift_momentum_kv(
+            "trendshift_momentum/acme/one",
+            v,
+        )
+        .expect("momentum observation should yield nourishment");
+        assert_eq!(u.kind, NourishmentKind::TrendObservation);
+        assert_eq!(u.tier, EvidenceTier::Observed);
+        // score 0.32 被 Observed 封顶到 0.35 ⇒ 保持 0.32
+        assert!((u.confidence - 0.32).abs() < 1e-9, "实得 {}", u.confidence);
+        for needle in ["boards=4", "best_rank=#2", "score=0.320", "acme/one", "lang=Rust", "stars=999", "first_seen=2026-10-01", "last_seen=2026-10-22"] {
+            assert!(u.content.contains(needle), "content 缺少 {needle}: {}", u.content);
+        }
+        assert_eq!(u.source_ref, "kv:trendshift_momentum/trendshift_momentum/acme/one");
+    }
+
+    #[test]
+    fn test_nourishment_from_trendshift_momentum_kv_rejects_non_momentum_kind() {
+        // kind 不等于 momentum ⇒ 拒绝 (防把 trendshift 原始观测误当动量消费)
+        let v = r#"{"smelted":false,"entity":"repo","kind":"repo_observation","name":"x/y"}"#;
+        assert!(
+            nourishment_from_trendshift_momentum_kv("k", v).is_none(),
+            "非 momentum kind 必须被拒绝"
+        );
+    }
+
+    #[test]
+    fn test_nourishment_from_trendshift_momentum_kv_rejects_non_repo_entity() {
+        for entity in ["developer", "mention", "topic", "language"] {
+            let v = format!(
+                r#"{{"smelted":false,"entity":"{entity}","kind":"momentum","name":"x/y","boards_seen":1,"best_rank":5,"score":0.3}}"#
+            );
+            assert!(
+                nourishment_from_trendshift_momentum_kv("k", &v).is_none(),
+                "entity={entity} 必须被拒绝"
+            );
+        }
+    }
+
+    #[test]
+    fn test_nourishment_from_trendshift_momentum_kv_confidence_capped() {
+        // 即使声称 score=0.99, Observed tier 仍封顶到 0.35
+        let v = r#"{"smelted":false,"entity":"repo","kind":"momentum","name":"x/y",
+            "boards_seen":1,"best_rank":1,"score":0.99,"confidence":0.99}"#;
+        let u = nourishment_from_trendshift_momentum_kv("k", v).expect("should yield");
+        assert!(
+            u.confidence <= 0.35,
+            "confidence must be capped at 0.35, got {}",
             u.confidence
         );
     }

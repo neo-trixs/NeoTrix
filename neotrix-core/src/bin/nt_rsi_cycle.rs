@@ -25,8 +25,8 @@
 
 use neotrix::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
     nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
-    nourishment_from_trendshift_kv, ChallengeBand, EvaluatorCoevolution, NourishmentKind,
-    NourishmentUnit, RsiCycle,
+    nourishment_from_trendshift_kv, nourishment_from_trendshift_momentum_kv,
+    ChallengeBand, EvaluatorCoevolution, NourishmentKind, NourishmentUnit, RsiCycle,
 };
 use rusqlite::Connection;
 
@@ -153,6 +153,7 @@ fn list_runs(conn: &Connection) {
             d.get("n_meta").and_then(|x| x.as_u64()).unwrap_or(0),
             d.get("n_rea").and_then(|x| x.as_u64()).unwrap_or(0),
             d.get("n_trend").and_then(|x| x.as_u64()).unwrap_or(0),
+            d.get("n_momentum").and_then(|x| x.as_u64()).unwrap_or(0),
             d.get("kept").and_then(|x| x.as_bool()).unwrap_or(false),
             d.get("transfer").and_then(|x| x.as_f64()).unwrap_or(-1.0),
             d.get("report_key").and_then(|x| x.as_str()).unwrap_or("?"),
@@ -199,7 +200,13 @@ fn main() {
     let meta_rows = kv_list(&conn, "meta_rsi");
     let rea_rows = kv_list(&conn, "rea_smelt");
     let trend_rows = kv_list(&conn, "trendshift");
-    let (n_meta, n_rea, n_trend) = (meta_rows.len(), rea_rows.len(), trend_rows.len());
+    let momentum_rows = kv_list(&conn, "trendshift_momentum");
+    let (n_meta, n_rea, n_trend, n_momentum) = (
+        meta_rows.len(),
+        rea_rows.len(),
+        trend_rows.len(),
+        momentum_rows.len(),
+    );
     let mut units: Vec<NourishmentUnit> = meta_rows
         .iter()
         .filter_map(|(k, v)| nourishment_from_meta_rsi_kv(k, v))
@@ -214,6 +221,9 @@ fn main() {
             .iter()
             .filter_map(|(k, v)| nourishment_from_trendshift_kv(k, v)),
     );
+    units.extend(momentum_rows.iter().filter_map(|(k, v)| {
+        nourishment_from_trendshift_momentum_kv(k, v)
+    }));
     let total_before_mix = units.len();
     units.retain(|u| match mix {
         "binary" => matches!(u.kind, NourishmentKind::ReaSmelt),
@@ -258,13 +268,15 @@ fn main() {
     let parent_cycle = best.as_ref().map(|(ts, _)| format!("cycle_{ts}"));
     if let Some((ts, ids)) = best {
         let want: std::collections::HashSet<&str> = ids.iter().map(|s| s.as_str()).collect();
-        for ns in ["rea_smelt", "trendshift"] {
+        for ns in ["rea_smelt", "trendshift", "trendshift_momentum"] {
             for (k, v) in kv_list(&conn, ns).iter() {
                 if !want.contains(k.as_str()) {
                     continue;
                 }
                 let unit = if ns == "rea_smelt" {
                     nourishment_from_rea_smelt_kv(k, v)
+                } else if ns == "trendshift_momentum" {
+                    nourishment_from_trendshift_momentum_kv(k, v)
                 } else {
                     nourishment_from_trendshift_kv(k, v)
                 };
@@ -411,7 +423,7 @@ fn main() {
     //    resume 不做: 单阶段秒级运行 + key 防碰撞已防重, resume 机制无收益 (已记录决策)。
     let run_rec = serde_json::json!({
         "mix": mix,
-        "n_meta": n_meta, "n_rea": n_rea, "n_trend": n_trend,
+        "n_meta": n_meta, "n_rea": n_rea, "n_trend": n_trend, "n_momentum": n_momentum,
         "units_after_mix": units.len(),
         "kept": report.kept,
         "transfer": report.transfer_ratio,

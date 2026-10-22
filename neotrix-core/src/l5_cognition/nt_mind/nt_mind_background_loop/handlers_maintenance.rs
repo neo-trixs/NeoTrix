@@ -276,7 +276,8 @@ impl BackgroundLoopHandle {
         {
             use crate::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
                 nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
-                nourishment_from_trendshift_kv, EvaluatorCoevolution, NourishmentUnit,
+                nourishment_from_trendshift_kv,
+                nourishment_from_trendshift_momentum_kv, EvaluatorCoevolution, NourishmentUnit,
                 RsiCycle,
             };
             let kb = self.kb.as_ref();
@@ -307,6 +308,20 @@ impl BackgroundLoopHandle {
                     entries
                         .iter()
                         .filter_map(|(k, v)| nourishment_from_trendshift_kv(k, v))
+                        .collect::<Vec<_>>()
+                })
+            {
+                units.extend(extra);
+            }
+            // 跨榜动量聚合 (trendshift_momentum — --derive 重算, 同弱信号语义)。
+            if let Some(extra) = kb
+                .and_then(|kb| kb.kv_list("trendshift_momentum").ok())
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(|(k, v)| {
+                            nourishment_from_trendshift_momentum_kv(k, v)
+                        })
                         .collect::<Vec<_>>()
                 })
             {
