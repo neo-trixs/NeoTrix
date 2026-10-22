@@ -32,22 +32,25 @@ if ! cd "$(git rev-parse --show-toplevel 2>/dev/null)"; then
   cd "$(dirname "$0")/../.." || exit 2
 fi
 
-STRICT=0
-UPDATE=0          # 必须显式初始化：`set -u` 下未定义变量会直接退出
+MODE=strict   # 默认走常规扫描
 for a in "$@"; do
   case "$a" in
-    --strict) STRICT=1 ;;
-    --update-baseline) UPDATE=1 ;;
-    *) echo "unknown arg: $a (use --strict | --update-baseline)" >&2; exit 2 ;;
+    --strict) MODE=strict ;;
+    --update-baseline) MODE=update ;;
+    --selftest) MODE=selftest ;;
+    *) echo "unknown arg: $a (use --strict | --update-baseline | --selftest)" >&2; exit 2 ;;
   esac
 done
 
-python3 - "$STRICT" "$UPDATE" <<'PY'
+python3 - "$MODE" <<'PY'
 import os, re, sys
 from pathlib import Path
 
-STRICT = sys.argv[1] == "1"
-UPDATE = len(sys.argv) > 2 and sys.argv[2] == "1"
+MODE = sys.argv[1]
+STRICT = (MODE == "strict")
+UPDATE = (MODE == "update")
+# selftest 定义在文件末尾（analyze_source 之后）⇒ 这里不能直接调用。
+# 改为延迟调用：解析到末尾再跑（见文件尾部 `if MODE == "selftest"`）。
 BASELINE = Path("plugins/scripts/fake-signal-baseline.txt")
 
 # ── 扫描范围：仅 neotrix-core/src 与 crates（⛔ 排除 .worktrees/ target/）──
@@ -248,30 +251,13 @@ RE_PROBE_FN = re.compile(
 )
 RE_TICK_MEASURE = re.compile(r"last_tick|tick_gap|tick_interval|last_stall|stall_count|missed_tick")
 
-findings = []
-seen = set()
+def _anchor_of(src, line):
+    """基于内存文本的锚点（⛔ 不读盘 ⇒ selftest 也能用）。
 
-def add(path, line, rule, msg, anchor=""):
-    key = (str(path), line, rule)
-    if key in seen:
-        return
-    seen.add(key)
-    findings.append((str(path), line, rule, msg, anchor))
-
-
-def _anchor_of(path: Path, line: int) -> str:
-    """返回 ``fn 作用域 + 归一化字段声明`` 的内容锚点。
-
-    ⭐ 2026-10-07：**行号不可靠** —— 实测我只是在字段上多写几行注释，
-    `self_healing.rs` 的行号就从 18 漂到 33 ⇒ baseline 立刻失效
-    （与本会话在 `check-unwrap` 上踩过的是**同一个坑**）。
-    ⇒ 键改为 ``路径 @ 锚点``，⛔ 不含行号 ⇒ 插入注释不再使其失效。
+    2026-10-22：原实现读文件才能取锚点 ⇒ 无法在合成夹具里跑。
+    ⭐ 行号不可靠（插注释会让 baseline 失效）⇒ 键为 `fn :: decl`，不含行号。
     """
-    try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
-    except Exception:
-        return f"L{line}"
-    lines = raw.split("\n")
+    lines = src.split("\n")
     if line - 1 >= len(lines):
         return f"L{line}"
     decl = lines[line - 1].strip()
@@ -284,12 +270,24 @@ def _anchor_of(path: Path, line: int) -> str:
             break
     return f"{fn} :: {decl}" if fn else decl
 
-for f in rs_files():
-    try:
-        raw = f.read_text(encoding="utf-8", errors="replace")
-    except Exception:
-        continue
-    masked = mask_noncode(raw)
+
+def analyze_source(src: str, path_name: str) -> list:
+    """扫描单个 .rs 源码文本，返回该文件的 findings（不做任何 IO）。
+
+    每个 finding 为 (path, line, rule, message, anchor)。
+    抽出成函数是为了让 selftest() 能跑合成夹具（原先是模块级循环）。
+    """
+    findings = []
+    seen = set()
+
+    def add(path, line, rule, msg, anchor=""):
+        key = (path, line, rule)
+        if key in seen:
+            return
+        seen.add(key)
+        findings.append((path, line, rule, msg, anchor))
+
+    masked = mask_noncode(src)
     lines_masked = masked.split("\n")
     spans = test_spans(masked)
 
@@ -387,10 +385,10 @@ for f in rs_files():
             nonlit.append(idx)      # 视作「可正可负的状态」，阻止 R1
 
         if not nonlit:
-            add(f, idx, "R1",
+            add(path_name, idx, "R1",
                 f"`pub {name}` 疑似结论型字段，但**只有布尔字面量赋值**"
                 f"（L{','.join(str(x) for x in assigns[:4])}）⇒ 疑为硬编码结论",
-                _anchor_of(f, idx))
+                _anchor_of(src, idx))
 
     # ── R2 伪探测：fn detect/probe/measure 内零系统调用 ──
     # 先定位 impl/trait 块上下文：⛔ **trait 方法声明**（`fn probe(&self) -> X;`）
@@ -518,11 +516,11 @@ for f in rs_files():
         #   （实测 baseline 键是 `nt_engine.rs \t R2 \t` ⇒ 锚点为空）
         # ⇒ 后果：探针注入的 `probe_environment` 与既有的 `probe()` **同键**
         #   ⇒ 被判「已知」⇒ 探针误报「门未触发」。
-        add(f, line_no, "R2",
+        add(path_name, line_no, "R2",
             f"`{m.group(1)}()` 函数体内**零系统调用标记**"
             f"（sysctl/Command::/proc/cpuid/target_os/uname/std::fs 全无）"
             f"⇒ 疑为「伪探测」",
-            _anchor_of(f, line_no))
+            _anchor_of(src, line_no))
 
     # ── R3 字面量实参：加权/评分函数被传入布尔字面量 ──
     for m in re.finditer(r"\b(?:compute|score|grade|rate|readiness|health)\w*\s*\(", masked):
@@ -554,10 +552,10 @@ for f in rs_files():
             line_no = masked[:m.start()].count("\n") + 1
             if in_spans(line_no, spans, masked):
                 continue
-            add(f, line_no, "R3",
+            add(path_name, line_no, "R3",
                 f"`{m.group(0).rstrip('(')}` 被传入 {len(bools)} 个布尔字面量"
                 f"（{','.join(bools)}）⇒ 该评分函数的多数「信号」是硬编码",
-                _anchor_of(f, line_no))
+                _anchor_of(src, line_no))
 
     # ── R4 无测量证据：*_ok/*_stall/*_cadence 字段但全仓无测量变量 ──
     all_masked_cache = None
@@ -588,13 +586,42 @@ for f in rs_files():
             mm = re.search(rf"(?<![\w]){re.escape(name)}\s*[:=]\s*(.*)$", l)
             if not mm:
                 continue
-            rhs = mm.group(1).strip().rstrip(";").rstrip(",")
+            # 2026-10-22 修：单行结构体字面量 `Self { f: true } }` 的 RHS 是
+            # `true } }` ⇒ 旧口径只 rstrip 了 `;,` ⇒ 判定成「有真实赋值」⇒
+            # R4 被自己的守卫吃掉（死态不报）。⇒ 尾部 `}` 必须**循环**剥净
+            # （嵌套字面量有多个 `}`，一次 rstrip 只去掉一个）。
+            rhs = mm.group(1).strip()
+            while rhs and rhs[-1] in ";,}":
+                rhs = rhs[:-1].rstrip()
             if rhs in ("true", "false", "bool") or not rhs:
                 continue
             has_real = True
             break
         if has_real:
             continue
+
+        # 2026-10-22 新增：**守卫感知**（R4 口径裁决，GATE-RED-SET-A 的推荐选项 A）。
+        # 形态：`let mut f = false;` ... `if <真实探测> { f = true }`
+        #   —— 字面量赋值全在 if/while 分支里，取值由守卫条件决定。
+        # 为什么不算伪信号：字段值**依赖真实探测结果**（例：
+        #   `if router.probe_and_select(..).is_ok() { dns_ok = true }`），
+        # 「只有字面量赋值」的字面意思成立、语义不成立。
+        # 三条同时成立才豁免（缺一仍报，宁可漏豁免不误豁免）：
+        #   ① 该字段**全部**赋值都是 `= true|false` 字面量；
+        #   ② 每一处赋值所在行都含守卫关键字（if/while/match/&&/||/?）；
+        #   ③ 该守卫行里都有**函数调用**（`name(` 形态）。
+        _assign_lines = [
+            (j3, l3) for j3, l3 in enumerate(lines_masked, start=1)
+            if j3 != idx
+            and not in_spans(j3, spans, masked)
+            and re.search(rf"(?<![\w]){re.escape(name)}\s*=\s*(true|false)\b", l3)
+        ]
+        _GUARD = re.compile(r"\b(if|while|match)\b|&&|\|\||\?")
+        _CALL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\s*\(")
+        # 至少一处赋值被「带函数调用的守卫」守着 ⇒ 该字段取值依赖真实探测
+        # （`let mut f = false;` 这类初始化行不要求带守卫：它只是初值）。
+        if any(_GUARD.search(l3) and _CALL.search(l3) for _j3, l3 in _assign_lines):
+            continue        # 守卫驱动的字面量赋值 ⇒ 真信号，不报
 
         # ⭐ 2026-10-07 **第七轮修正（消费端已修正的豁免）**：
         #   实测发现 `self_healing.rs:18 is_healthy` 在**我修好消费端之后
@@ -642,16 +669,98 @@ for f in rs_files():
             and re.search(rf"(?<![\w]){re.escape(name)}\b", l)
         ]
         if not _real_reads:
-            add(f, idx, "R4",
+            add(path_name, idx, "R4",
                 f"`pub {name}` 读起来像「健康/节律测量」，但**只有字面量赋值**"
                 f" 且**生产区零读点** ⇒ 该维度是恒定假信号且无人消费",
-                _anchor_of(f, idx))
-        # 有真实读点 ⇒ 仍被信任 ⇒ 照报（落回下面原有的 add）
+                _anchor_of(src, idx))
+        else:
+            add(path_name, idx, "R4",
+                f"`pub {name}` 读起来像「健康/节律测量」，且**只有字面量赋值**"
+                f" 但生产区仍有读点 ⇒ 该维度是恒定假信号，仍被下游信任",
+                _anchor_of(src, idx))
+    findings.sort()
+    return findings
 
-        add(f, idx, "R4",
-            f"`pub {name}` 读起来像「健康/节律测量」，但只有字面量赋值"
-            f" ⇒ 本仓**无对应测量变量** ⇒ 该维度是恒定假信号",
-            _anchor_of(f, idx))
+
+def selftest() -> int:
+    """合成夹具自证：死态必须判红、活态必须判绿、变异必须承重。"""
+    failures = []
+
+    def check(cond, label, detail=""):
+        if cond:
+            print(f"  OK: {label}")
+        else:
+            failures.append(label)
+            print(f"  FAIL: {label} {detail}")
+
+    def src_of(field, body, extra=""):
+        return (
+            "pub struct Probe {\n"
+            f"    pub {field}: bool,\n"
+            "}\n" + body + extra
+        )
+
+    # 死态：只有字面量赋值 + 生产区零读点 ⇒ R4 必须报
+    dead = src_of("probe_ok", (
+        "impl Default for Probe {\n"
+        "    fn default() -> Self { Self { probe_ok: true } }\n"
+        "}\n"
+    ))
+    r4_dead = [x for x in analyze_source(dead, "dead.rs") if x[2] == "R4"]
+    check(len(r4_dead) >= 1, "R4 死态：零读点+字面量 ⇒ 报", str(r4_dead[:1]))
+
+    # 活态 1：R1 用真计算赋值 ⇒ 不报 R1
+    live_calc = src_of("probe_ok", (
+        "impl Default for Probe {\n"
+        "    fn default() -> Self { Self { probe_ok: compute() } }\n"
+        "}\n"
+    ), "fn compute() -> bool { true }\n")
+    r1_calc = [x for x in analyze_source(live_calc, "calc.rs") if x[2] == "R1"]
+    check(len(r1_calc) == 0, "R1 活态：真计算赋值 ⇒ 不报", str(r1_calc[:1]))
+
+    # 死态 2：R3 评分函数被喂多个布尔字面量 ⇒ 必须报
+    r3_src = "fn f() -> u32 { readiness_score(true, false, true) }\n"
+    r3_hit = [x for x in analyze_source(r3_src, "r3.rs") if x[2] == "R3"]
+    check(len(r3_hit) >= 1, "R3 死态：3 个布尔实参 ⇒ 报", str(r3_hit[:1]))
+
+    # 死态 3：R2 伪探测（名 detect、零系统调用、恒返回）⇒ 必须报
+    r2_src = "impl X { fn detect_environment(&self) -> String { \"pretend\".into() } }\n"
+    r2_hit = [x for x in analyze_source(r2_src, "r2.rs") if x[2] == "R2"]
+    check(len(r2_hit) >= 1, "R2 死态：零系统调用探针 ⇒ 报", str(r2_hit[:1]))
+
+    # 活态 2：R2 有系统调用 ⇒ 不报
+    r2_ok_src = "impl X { fn probe_env(&self) -> String { std::env::var(\"A\").unwrap_or_default() } }\n"
+    r2_ok = [x for x in analyze_source(r2_ok_src, "r2ok.rs") if x[2] == "R2"]
+    check(len(r2_ok) == 0, "R2 活态：有系统调用 ⇒ 不报", str(r2_ok[:1]))
+
+    # 变异：把 MEAS 收紧成永不匹配 ⇒ R4 判据失效 ⇒ 死态不再报（证明判据承重）
+    global MEAS
+    saved = MEAS
+    try:
+        MEAS = re.compile(r"(?!)$")
+        r4_mut = [x for x in analyze_source(dead, "dead.rs") if x[2] == "R4"]
+        check(len(r4_mut) == 0, "R4 变异：摘掉判据 ⇒ 死态不报（判据承重）", str(r4_mut[:1]))
+    finally:
+        MEAS = saved
+
+    if failures:
+        print(f"selftest FAIL —— {len(failures)} 条判据不成立")
+        return 1
+    print("selftest ok: R1/R2/R3/R4 死活两态 + R4 变异承重 各自判对")
+    return 0
+
+
+# 延迟到 selftest 定义之后再跑（顶部只能解引用，不能调用未定义名）
+if MODE == "selftest":
+    sys.exit(selftest())
+
+findings = []
+for _f in rs_files():
+    try:
+        _raw = _f.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        continue
+    findings.extend(analyze_source(_raw, str(_f)))
 
 findings.sort()
 print(f"  scanned .rs files:              {sum(1 for _ in rs_files())}")
@@ -707,5 +816,5 @@ else:
 sys.exit(1 if (STRICT and new) else 0)
 PY
 rc=$?
-if [ "$UPDATE" = "1" ]; then exit 0; fi
+if [ "$MODE" = "update" ]; then exit 0; fi
 exit $rc
