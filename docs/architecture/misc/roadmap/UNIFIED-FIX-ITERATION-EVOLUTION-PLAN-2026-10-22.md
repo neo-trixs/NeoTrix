@@ -1,0 +1,292 @@
+# 统一修复 · 迭代 · 进化实施方案（2026-10-22）
+
+> **定位**：把本仓散在 9 个来源里的待办、缺陷、路线与判据读数，收成**一个可复跑的读数面** +
+> **三阶段修复次序** + **每轮固定的进化回路**。
+> **不替代任何正典**：`TODO.yml` 仍是唯一任务数据源；本方案只定**次序、判据与回路**。
+>
+> **口径铁律**
+> 1. **数字只信干净检出**：本方案 §1 的读数来自**主工作树（脏树，含他窗未提交 WIP）**
+>    ⇒ 属「主工作树参考数字」；权威绿证据看 CI 干净检出。代码面引用以提交 `67b207c9d` 为准。
+> 2. **并集不是相加**：不同来源指向同一件事时不重复计数（与 `plugins/scripts/ops/nt_unified_tasks.py` 同律）。
+> 3. **裁判优先于比赛**：任何清理动作之前，先证明**裁判会失败**；裁判不会失败的域，
+>    它的「绿」不算证据。
+> 4. **散文不自动晋升**：文档里读到的待办只是候选；登记进台账是裁决动作，不是抽取动作。
+
+---
+
+## 1. 全域读数（2026-10-22 实测，主工作树）
+
+一条命令复跑：`python3 plugins/scripts/ops/nt_domain_readout.py`（产物
+`docs/sessions/2026-10/domain-readout.json`）。本方案不新立判据，全部读数来自仓内既有工具。
+
+### 1.1 裁判面（门）
+
+| 读数 | 结果 | 出处 |
+|---|---|---|
+| 架构审计 12 道门 | PASS 10 / **FAIL 2**（装饰符号、CI 腿登记） | `plugins/scripts/ops/nt_arch_audit.py` → `docs/sessions/2026-10/arch-audit.json` |
+| 反射门 8 条机器判据 | PASS 5 / **FAIL 3**（R1 阻塞优先 / R5 数字只信干净检出 / R6 标记用文字） | `plugins/scripts/ops/nt_reflex_gate.py` |
+| 台账蜕皮 | PASS（152 条在账） | `nt_molt.py --check` |
+| 门判据未生效审计 | PASS | `plugins/scripts/ops/nt_gate_noeffect_audit.py` |
+| 能力活体 / 工具入口 / 文档 claims / 文档漂移 / 层依赖 / 命名 / 真值面 | PASS | `plugins/scripts/ops/nt_arch_audit.py` 同批 |
+| 锁审计 | 0 处 | `plugins/scripts/ops/nt_lock_audit.py` |
+| 任务索引 | 107 条，路径全在 | `nt_find.py --audit` |
+
+### 1.2 接线面（登记 ⇄ CI）
+
+| 读数 | 数量 | 含义 |
+|---|---:|---|
+| 门登记条目 | 63 | `plugins/scripts/gate-registry.tsv`（48 injectable / 15 opaque） |
+| CI 实际引用的脚本 | 85 | `.github/workflows/*.yml` |
+| 登记 ∩ CI | 30 | 真正「登记了且 CI 跑」 |
+| **登记但 CI 不跑** | **33** | 登记了却没人跑 ⇒ 门的存在感是假的 |
+| **CI 跑但未登记** | **55** | 跑了却没进登记制 ⇒ 缺审（按仓内纪律「未登记 = 缺审」） |
+| 无 CI 腿、也未登记豁免的脚本 | 196 | `plugins/scripts/ops/nt_ci_wiring.py` 报告项（advisory，不判红） |
+
+### 1.3 死面与配置面
+
+| 读数 | 数量 | 出处 |
+|---|---:|---|
+| 零消费者 `dead`（全仓零引用） | 1287 | `nt_zero_consumer_audit.py --json` |
+| ├ 已定性 design-only | 1052 | `docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv` |
+| ├ 待逐条复核 | 232 | 同上 |
+| └ 接线候选 | 3 | 同上 |
+| 零消费者 `file_local`（模块级零消费者） | 6313 | 同上 |
+| 装饰符号（注释，R-DECOR-1） | 123 个文件（含 HEAD 存量） | `nt_decor_noise.py --scan` |
+
+### 1.4 队列与视图面
+
+| 读数 | 数量 | 说明 |
+|---|---:|---|
+| 台账在账（`TODO.yml`） | 159 | 唯一真源 |
+| 遗留缺陷入口未关闭 | 2 | `docs/sessions/OPEN-DEFECTS.md` |
+| 排期正典未完成（FINAL-ROADMAP §5） | 6 | 去重后并集的一部分 |
+| 特性级清单未完成 | 12 | `FEATURE-MAP-TASKS` |
+| 需裁决项 | 9 | 排期 + 特性两侧 |
+| **去重后并集** | **189** | 同一件事只算一次 |
+| 候选总量（交接件 + 路线/审计文档） | 1315 | 散文提取 |
+| **未入账分诊队列** | **1084** | 机器只给候选，登记是人的裁决 |
+
+### 1.5 产物与生成器面
+
+| 读数 | 结果 | 说明 |
+|---|---|---|
+| 统一清单新鲜度 | **原为红**（产物与源不一致，rc=1）⇒ 本窗修后 rc=0 | 产物停在 2026-10-21 23:52，源已变 |
+| 拓扑生成器产物指针 | **原含死链** ⇒ 本窗修后 0 | 生成器写死旧目录层级 ⇒ **重建即产出死链** |
+| 拓扑生成器退出码 | **原不透传**（报 FAIL 而进程 rc=0）⇒ 本窗修后透传 | 自造的最坏形状：报 PASS 却结构上不可能失败 |
+
+---
+
+## 2. 六类结构性缺陷（taxonomy）
+
+「缺陷」在本方案里指**一类会自己再生的形态**，不是单点 bug。每类给判红口径与当前读数。
+
+### A 类 · 裁判不可失败（最优先）
+
+形态：门存在、能跑、能打印，但**失败不改变结论**。
+
+- A1 CI 里 `continue-on-error: true` 的门 ⇒ 失败不红，等于删了这道门
+  （`.github/workflows/ci.yml` 的「Reflex-mechanism gate」；已登记于台账
+  `reflex-gate-full-green-then-block`）。
+- A2 脚本返回值被丢弃 ⇒ 报 FAIL 而进程 rc=0（本窗在拓扑生成器上**亲手踩到并修掉**）。
+- A3 门只跑不判：产物陈旧没人看（统一清单产物停 6 天、门红，无人发现）。
+- **判红口径**：门脚本的失败必须体现在**进程退出码**上；`--check` 类门必须**有 CI 腿**。
+
+### B 类 · 导出即承诺，但无消费者
+
+形态：`pub` 接口对外承诺能力，实际零引用 ⇒ 模型/读者会当成已建成。
+
+- 当前读数：dead 1287、file_local 6313。
+- 处置纪律（沿用仓内既有纪律）：每个条目落 **①接线 ②删除 ③显式 design-only** 三选一，
+  ⛔ 不许既不接线也不标，⛔ 不许自动删。
+- **判红口径**：`nt_zero_consumer_audit.py --max-dead` 棘轮只许降不许升。
+
+### C 类 · 产物与源漂移
+
+形态：生成物、生成器、判据三者各说各话。
+
+- C1 统一清单产物陈旧（本窗已修）。
+- C2 拓扑生成器写死已搬走的目录 ⇒ 重建即产出死链（本窗已修）。
+- C3 路线文档的**状态列与裁决列互相矛盾**（台账 `roadmap-status-column-stale`）。
+- **判红口径**：生成器产物与源不一致即红（`--check`），且生成器自检指针存活。
+
+### D 类 · 判据覆盖面不足
+
+形态：门只看某个子集 ⇒ 覆盖外的问题永远绿。
+
+- D1 CI 腿覆盖：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免。
+- D2 文档指针门只扫正典文档集（仓级指针存量约 2037）。
+- D3 反射门 R5 只判 19 份交接件。
+- **判红口径**：覆盖面要么有腿，要么有**显式豁免登记**，二者皆无即红。
+
+### E 类 · 配置与参数死面
+
+形态：字段存在、有默认值、零读点 ⇒ 用户以为能调，实际调不了。
+
+- 典型（本窗 neocode 侧实测）：`auto_compact` 零读点、`permission_mode` 零生产写点、
+  `exec_agent` 轮数与上下文预算硬编码。
+- **判红口径**：新增配置项必须带**读点**与**生产调用方**；只加字段不加读点 ⇒ 判死面。
+
+### F 类 · 队列碎片化
+
+形态：同一件事在 9 处各说各话 ⇒ 没人知道真实待办量。
+
+- 当前读数见 §1.4：台账 152 + 缺陷 2 + 排期 6 + 特性 12 + 裁决 9 + 审计 2 +
+  交接候选 1315 + 零消费台账 1287 + 本窗缺陷清单 8。
+- **判红口径**：并集视图必须**一条命令可再生**（`nt_unified_tasks.py --check`），
+  且产物落后即红。
+
+---
+
+## 3. 三阶段修复次序（不可反）
+
+> 顺序理由：A 类不修，B/C/D 类的「绿」都不可信 ⇒ 先修裁判，再清比赛。
+
+### 阶段 0 · 基线固化（先做，否则后面无法度量）
+
+| 动作 | 出口判据（可机判） |
+|---|---|
+| 读数一条命令可复跑 | `plugins/scripts/ops/nt_domain_readout.py` rc 与 JSON 产物可再生 |
+| 台账与统一清单同步 | `nt_molt.py --check` rc=0；`nt_unified_tasks.py --check` rc=0 |
+| 读数带口径标记 | 产物 JSON 里 `meta.tree` 非空（clean / dirty(n)） |
+
+### 阶段 1 · 修裁判（A 类 + C 类的判据侧）
+
+| 动作 | 出口判据 |
+|---|---|
+| 反射门 8/8 全绿 ⇒ 去掉 CI 的 `continue-on-error` | 反射门 rc=0 且 `plugins/scripts/ops/nt_ci_wiring.py` 的 (U) 判据转绿 |
+| 门登记 ⇄ CI 双向对账 | 「登记但 CI 不跑」与「CI 跑但未登记」归零，或逐条写豁免 |
+| 新门/新脚本一律：退出码透传 + `--selftest` 死活两态 + 变异探针 | 逐条自证记录在交接件 |
+| 生成器产物指针自检（fail-closed） | 每个生成器在写出前自检指针存活 |
+
+**红线**：阶段 1 期间**不做任何存量清理**（不许边修边删）。
+
+### 阶段 2 · 修机制（B/C/D/E 类的机制侧）
+
+| 动作 | 出口判据 |
+|---|---|
+| 零消费台账逐条裁决（232 待复核 + 3 接线候选） | 台账每条有 disposition；`--max-dead` 棘轮下降 |
+| 接线候选（3 条）落地或显式退役 | 生产调用方可在代码面指出 |
+| 死配置面（E 类）接线或删除字段 | 每个字段至少 1 个读点（机判：`rg -w` 有非定义命中） |
+| 文档指针仓级漂移收口 | 仓级 hard 指针归零（分批棘轮） |
+
+### 阶段 3 · 清存量（大规模机械清理）
+
+| 动作 | 出口判据 |
+|---|---|
+| 装饰符号存量（123 文件） | `nt_decor_noise.py --scan` rc=0（只清注释，不动字符串字面量） |
+| 冗余 / 扁平 / 跨域错位（`docs/architecture/misc/roadmap/ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`） | 逐条 P1/P2 裁决并落账 |
+| 路线文档状态列与裁决列对齐 | `roadmap-status-column-stale` 退场 |
+
+---
+
+## 4. 进化回路（每轮固定五步）
+
+> 目标：让「修」变成**可重复的回路**，而不是一次性清仓。
+
+| 步 | 动作 | 产物 |
+|---|---|---|
+| 1 读数 | `plugins/scripts/ops/nt_domain_readout.py` | `docs/sessions/2026-10/domain-readout.json`（带 `meta.tree` 口径标记） |
+| 2 裁决 | 从统一清单的分诊队列里选本轮主题（按 §2 的 A→B→C→D→E→F 次序） | 选中的主题 + 目标出口判据 |
+| 3 落地 | 改代码/文档；**只改本窗声明的文件** | diff + 逐条 file:line 证据 |
+| 4 落账 | 落 `TODO.yml`（id + 证据）⇒ 提交后做**生存检查**（`git show HEAD:TODO.yml` 逐条计数） | 台账条目状态变化 |
+| 5 棘轮 | 把本轮的新读数写成**只许降不许升**的阈值（如 `--max-dead`） | 门参数 + 基线文件 |
+
+**每轮必须附的三样东西**（缺一即本轮不算完成）：
+
+1. **变异证据**：新判据/新测试必须证明「去掉守卫 ⇒ 变红」；
+2. **数字出处**：读数写明来自干净检出还是主工作树（`plugins/scripts/ops/nt_reflex_gate.py` R5 判这个）；
+3. **落账生存检查**：台账类文件提交后逐条验证内容仍在 HEAD（他窗整文件提交会静默回退）。
+
+**每轮的收工**：`bash plugins/scripts/ops/nt_worktree_gate.sh check` → 交接件（含 §8 收工自查）→ 盖章
+（`plugins/scripts/ops/nt_handoff_attest.py stamp`）→ 临时索引提交（`plugins/scripts/ops/nt_commit_safe.sh`）→ 归属门
+（`plugins/scripts/check-commit-attribution.sh`）。
+
+---
+
+## 5. 统一任务面（视图与台账的关系）
+
+```
+TODO.yml（唯一真源）
+   ↑ 落账（人的裁决）
+   │                              ┌─ 零消费台账 TSV（逐条处置）
+   │                              ├─ 路线/审计文档（散文候选）
+   │                              └─ 交接件（散文候选）
+   └─→ nt_unified_tasks.py ─→ unified-tasks.yml（机读） + UNIFIED-TASK-LIST.md（人读）
+                                  ↑ --check 是门（产物落后即红）
+```
+
+- 本窗已把统一清单的**源集合**从「交接件 + 缺陷入口 + 排期 + 特性 + 审计」扩到
+  **再加路线/审计文档**（`docs/architecture/misc/roadmap` 与 `.../audit` 下的待办类小节），
+  口径与交接件层完全一致（同一套小节关键词与列表提取器），仍然**只出候选、不自动晋升**。
+- 读数变化：候选 1258 → 1315，未入账分诊 1034 → 1084；台账 152 → 159（本方案 §7 落账 7 条）；并集 176 → 189。
+- **待办（阶段 2）**：1084 条分诊队列需要**按主题分批人工裁决**；这是噪声最高的一块，
+  机判只能给候选。
+
+---
+
+## 6. 本窗已落地的实例（可当模板用）
+
+| # | 落点 | 做了什么 | 证据 |
+|---|---|---|---|
+| 1 | `plugins/scripts/ops/nt_topology.py` | 生成器**写死的文档指针**修成真路径；加**产物指针自检**（有死链 ⇒ 拒绝落盘，fail-closed）；加 `--selftest` 死/活两态 | 变异探针：写回死链 ⇒ rc=1 且产物未被改写；还原后 rc=0 |
+| 2 | `plugins/scripts/ops/nt_topology.py` | `main()` 返回值原先被丢弃 ⇒ 报 FAIL 而进程 rc=0（自造的最坏形状）⇒ 改为 `raise SystemExit(main())` | 同上探针的 rc 从 0 变 1 |
+| 3 | `plugins/scripts/ops/nt_unified_tasks.py` | 源集合扩到路线/审计文档；新增 4 条自证夹具（路线候选被抽出 / tier=plan / 进分诊队列 / 非待办小节不收） | `--selftest` 全绿；`--check` 从 rc=1（产物陈旧）变 rc=0 |
+| 4 | `plugins/scripts/ops/nt_domain_readout.py`（新） | 一条命令复跑全域读数；**不自立判据**，只汇总既有工具；`--selftest` 证明「有红 ⇒ 整体红 / 全绿 ⇒ 整体绿」 | 见 §1 读数表 |
+| 5 | 本窗交接件 | 被 `plugins/scripts/ops/nt_reflex_gate.py` R5 判红（数字无出处）⇒ 自查补标「主工作树参考数字」⇒ 复跑该门不再点本件 | R5 红点由 3 降到 2（余下为别窗交接件） |
+
+---
+
+## 7. 落账（新增台账条目）
+
+| id | 级别 | 主题 |
+|---|---|---|
+| `judge-registry-ci-two-way-ledger` | high | 门登记 ⇄ CI 双向对账（33 登记不跑 / 55 跑未登记 / 196 无腿无豁免） |
+| `judge-exit-code-transparency` | high | 门/生成器脚本的退出码必须透传（自造实例：拓扑生成器报 FAIL 而 rc=0） |
+| `judge-generator-pointer-selfcheck` | medium | 生成器写出前自检指针存活，fail-closed（自造实例：拓扑生成器写死旧目录层级 ⇒ 重建即死链） |
+| `judge-reflex-r1-r5-r6-close` | high | 反射门 R1/R5/R6 收口 ⇒ 才能去掉 CI 的 continue-on-error（已有 `reflex-gate-full-green-then-block` 记总案，本条记**本窗新证据**） |
+| `unified-tasks-triage-backlog` | medium | 统一清单分诊队列 1084 条的主题化裁决（原 `unified-task-registry` 的未完成项①） |
+| `zero-consumer-pending-review-232` | medium | 零消费台账 232 条待复核 + 3 条接线候选的逐条处置（原 `zero-consumer-backlog-1348` 的续案） |
+| `domain-readout-single-command` | low | 全域读数一条命令（已落地，登记为机制条目以便后续演进） |
+
+> 台账只登**未完成**项；已落地的不进台账（证据在本方案 §6 与提交 `67b207c9d`、本窗后续提交）。
+
+---
+
+## 8. 复跑清单
+
+```sh
+# 0) 读数一条命令（本方案 §1 全表）
+python3 plugins/scripts/ops/nt_domain_readout.py
+
+# 1) 门与台账
+python3 plugins/scripts/ops/nt_arch_audit.py                 # 12 道门
+python3 plugins/scripts/ops/nt_reflex_gate.py                # 反射 8 条
+python3 plugins/scripts/ops/nt_molt.py --check               # 台账
+python3 plugins/scripts/ops/nt_unified_tasks.py --check      # 统一清单新鲜度
+python3 plugins/scripts/ops/nt_zero_consumer_audit.py --json # 死面
+python3 plugins/scripts/ops/nt_ci_wiring.py                  # CI 接线
+python3 plugins/scripts/ops/nt_lock_audit.py                 # 锁
+
+# 2) 生成器与产物
+python3 plugins/scripts/ops/nt_topology.py --selftest && python3 plugins/scripts/ops/nt_topology.py
+python3 plugins/scripts/ops/nt_unified_tasks.py --selftest
+
+# 3) 收工
+bash plugins/scripts/ops/nt_worktree_gate.sh check
+python3 plugins/scripts/ops/nt_handoff_attest.py stamp <交接件>
+bash plugins/scripts/ops/nt_commit_safe.sh --declared <清单> --message "<信息>"
+bash plugins/scripts/check-commit-attribution.sh --commit HEAD --declared <清单>
+```
+
+---
+
+## 9. 边界与不承诺
+
+- 本方案**不新增架构裁决**：需要产品/负责人裁决的项（9 条需裁决项）仍在台账里等裁决，
+  方案只规定它们在次序上的位置（D 类之后）。
+- 本方案**不承诺**「一轮清完」：§3 阶段 2/3 的存量以**千条**计（死面 1287、候选 1315、
+  装饰符号 123 文件），合理目标是**棘轮只许降不许升**，不是归零。
+- 本方案**不替代** CI：本地读数是参考，绿证据以 CI 干净检出为准。
+- 竞品对标（neocode/neobot 对 Claude Code / Codex CLI / OpenCode）见
+  `docs/architecture/misc/audit/NEOBOT-NEOCODE-PRODUCT-GAP-2026-10-22.md`，
+  本方案只承接它登记的**仍开项**（8 条），不重做对标。

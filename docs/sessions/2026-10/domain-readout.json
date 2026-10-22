@@ -1,0 +1,179 @@
+{
+  "meta": {
+    "tree": "dirty(310)",
+    "note": "脏树读数=主工作树参考数字（含他窗未提交 WIP）；权威绿证据看 CI 干净检出",
+    "generator": "plugins/scripts/ops/nt_domain_readout.py"
+  },
+  "gates": [
+    {
+      "gate": "层依赖",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "跨层依赖方向（棘轮口径：PASS 0 new）",
+      "duration_s": 1.1,
+      "evidence": [
+        "=== NeoTrix layer dependency check ===",
+        "--- neotrix/ second tree (layer declared in .neotrix/layer-map.json) ---"
+      ]
+    },
+    {
+      "gate": "命名",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "模块命名与 nt_ 前缀（advisory：PASS 不等于合规）",
+      "duration_s": 3.0,
+      "evidence": [
+        "=== NeoTrix nt_ prefix check ===",
+        "Files lacking nt_ prefix under neotrix-core/src: 1530   (baseline: 1530)"
+      ]
+    },
+    {
+      "gate": "真值面",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "声称存在却未编译/未接线的代码面",
+      "duration_s": 14.9,
+      "evidence": [
+        "=== NeoTrix truth-surface gate ===",
+        "baseline entries: 28   resolved since baseline: 0"
+      ]
+    },
+    {
+      "gate": "台账蜕皮",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "TODO.yml 只留开放项、已完成须退场",
+      "duration_s": 0.1,
+      "evidence": [
+        "[molt] OK —— TODO.yml: 159 条在账，无违规（advisory 0 条）"
+      ]
+    },
+    {
+      "gate": "门判据未生效审计",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "门「判据未生效却报绿」的假保证审计（登记面：gate-noeffect.tsv）",
+      "duration_s": 0.3,
+      "evidence": [
+        "[noeffect] 声明 5 条：通过 5 / 假绿候选 0 / 门缺失 0 / 超时 0",
+        "[noeffect] PASS —— 登记的门都能证明「判据未生效 ⇒ 非 0」"
+      ]
+    },
+    {
+      "gate": "装饰符号",
+      "verdict": "FAIL",
+      "rc": 1,
+      "scope": "注释里的装饰符号（R-DECOR-1；只看 .rs，字符串字面量不算）",
+      "duration_s": 2.7,
+      "evidence": [
+        "[decor-noise] FAIL —— 注释里存在装饰符号：",
+        "  .github/workflows/ci.yml  (10 处: ⚠⛔❌)"
+      ]
+    },
+    {
+      "gate": "未接线规格棘轮",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "规格写了但没接线的增量棘轮",
+      "duration_s": 0.2,
+      "evidence": [
+        "[unwired-spec] 标记总数 195（基线 195）｜已复核非欠债 20｜**真实欠债 175**"
+      ]
+    },
+    {
+      "gate": "能力活体",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "能力注册项是否有真实消费方",
+      "duration_s": 1.9,
+      "evidence": [
+        "[liveness] PASS —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）；绝对判据，无基线",
+        "[liveness]   = 已登记豁免 _mark_fresh：`pub(crate)` 别名 = `note_updated`，与 `kb_nodes.rs:24/215` 的直接调用重复。保留是因为它是「标记为新鲜」的命名入口；登记为重复债而非接入（同 `bot_allow_list` 的处置口径）"
+      ]
+    },
+    {
+      "gate": "CI 腿登记",
+      "verdict": "FAIL",
+      "rc": 1,
+      "scope": "新门是否真接进 CI（未接 = 绿色无效）",
+      "duration_s": 0.1,
+      "evidence": [
+        "=== CI 步骤接线结构检查 ===",
+        "── (O) 依赖排序：读 dist 必须在 build 之后 ──"
+      ]
+    },
+    {
+      "gate": "工具入口",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "工具/脚本是否有合法入口（不被旁挂）",
+      "duration_s": 2.0,
+      "evidence": [
+        "[entrypoints] PASS —— 23 个跑轮点的反向链上均有装载点：",
+        "[entrypoints]   + crates/neotrix-neobot/src/bin/neobot.rs::cmd_channel_once"
+      ]
+    },
+    {
+      "gate": "文档 claims",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "文档里的「已接线/已实现」等断言是否可证",
+      "duration_s": 4.5,
+      "evidence": [
+        "[doc-claims] ⏭  跳过（同名文件 11 个，basename 无法定位消费者）: l5_cognition/nt_core/capability/registry.rs",
+        "[doc-claims] ⏭  跳过（同名文件 2 个，basename 无法定位消费者）: nt_plugins.rs"
+      ]
+    },
+    {
+      "gate": "文档漂移",
+      "verdict": "PASS",
+      "rc": 0,
+      "scope": "文档指针是否漂移（路径/计数对不上）",
+      "duration_s": 58.8,
+      "evidence": [
+        "=== NeoTrix doc-drift check (R-P232) ===",
+        "missing //! module docs: 116   ledger: 117   resolved since ledger: 1"
+      ]
+    }
+  ],
+  "extras": [
+    {
+      "readout": "统一清单新鲜度",
+      "rc": 0,
+      "detail": [
+        "OK —— 统一任务清单与源一致 （台账 159 / 并集 189 / 分诊队列 1084）"
+      ]
+    },
+    {
+      "readout": "锁审计",
+      "rc": 0,
+      "detail": [
+        "[lock-audit] 扫描 neotrix-core/src — 可疑 0 处"
+      ]
+    },
+    {
+      "readout": "文档指针",
+      "rc": 0,
+      "detail": [
+        "扫描面：正典/导航文档集（7 份存在）",
+        "活指针失效（hard）：0",
+        "有意引用的历史路径（soft，只报不阻断）：3"
+      ]
+    },
+    {
+      "readout": "零消费者存量",
+      "rc": 0,
+      "detail": {
+        "file_local": 6313,
+        "dead": 1286
+      }
+    }
+  ],
+  "summary": {
+    "gates_total": 12,
+    "gates_red": 2,
+    "extras_total": 4,
+    "extras_red": 0
+  },
+  "verdict": "FAIL"
+}

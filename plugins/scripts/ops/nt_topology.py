@@ -17,7 +17,7 @@
 
 `neotrix-core/src/neotrix/` 曾是 130 文件 / 44,908 行的**第二棵树**，
 它**不参与 L0–L6**，且**完全逃过 `check-layer-deps.sh`**（见
-`docs/architecture/DIR-REMEDY-2026-09-28.md` §2.5）。
+`docs/architecture/misc/directory/DIR-REMEDY-2026-09-28.md` §2.5）。
 2026-09-30 B 方案回流后仅剩 1 个 `.rs`（40 行纯 re-export 面）——
 分叉保留，数字以实测为准，勿照抄此处。
 
@@ -471,6 +471,42 @@ def selftest():
         assert pa["all"]["unwrap"] == 1, pa
         assert pa["test"]["unwrap"] == 1 and pa["prod"]["unwrap"] == 0, pa
     print("selftest ok: L2 semantic (audit_unsafe + audit_panics 真值表)")
+    # L3 指针自检（2026-10-22）：产物里的仓内相对路径指针必须真实存在。
+    # 依据：本生成器曾写死 DIR-REMEDY-2026-09-28.md 的**旧目录层级**
+    # （真身在 misc/directory/ 下）⇒ **重建即产出死指针**，而产物门只扫
+    # 正典文档集 ⇒ 生成器回归时没人发现 ⇒ 自检必须 fail-closed。
+    with _tf.TemporaryDirectory() as tmp:
+        _os.makedirs(_os.path.join(tmp, "docs", "sub"))
+        live = "docs/sub/live.md"
+        dead = "docs/sub/dead.md"
+        with open(_os.path.join(tmp, live), "w") as f:
+            f.write("x\n")
+        text = "见 `%s` 与 `%s`。" % (live, dead)
+        bad = dead_doc_pointers(text, tmp)
+        assert len(bad) == 1 and bad[0] == dead, bad
+        assert dead_doc_pointers("见 `%s`。" % live, tmp) == []
+        # 对照：不带斜杠的词（散文）不判死链
+        assert dead_doc_pointers("见 `README.md`。", tmp) == []
+    print("selftest ok: L3 pointer self-check (dead link blocks the write)")
+
+
+def dead_doc_pointers(text, root):
+    """产物文本里**不存在的**仓内相对路径指针（生成器自检用）。
+
+    只认反引号包住、**不含行首斜杠**、带 `/` 且以 `.md` 结尾的相对路径
+    ⇒ 不误伤散文里的目录名，也不误伤绝对路径。
+    返回死链列表（按出现顺序去重）。
+    """
+    seen = []
+    for raw in re.findall(r"`([^`\s/][^`\s]*\.md)`", text):
+        if "/" not in raw:
+            continue
+        if raw in seen:
+            continue
+        seen.append(raw)
+    return [p for p in seen if not os.path.exists(os.path.join(root, p))]
+
+
 def main():
     if "--selftest" in sys.argv:
         selftest()
@@ -529,7 +565,7 @@ def main():
     A(">")
     A("> 上一版此处断言「8 个模块已全部显式登记 ⇒ 盲区已关」，**该断言已删除**：")
     A("> 本生成器无法验证「是否全部登记」，却把它写成结论。物理并成一棵目录的")
-    A("> B 方案进度见 `docs/architecture/DIR-REMEDY-2026-09-28.md`。")
+    A("> B 方案进度见 `docs/architecture/misc/directory/DIR-REMEDY-2026-09-28.md`。")
     A("")
     A("| 树 | 文件 | 行数 | 占比 | |")
     A("|---|---:|---:|---:|---|")
@@ -560,7 +596,7 @@ def main():
         A("> ⇒ 这一行不再是「盲区」，而是「**已知且被盯住的** legacy 区域」。")
         A(">")
         A("> 物理并入 L0–L6 目录属 B 方案，未做。依据：")
-        A("> `docs/architecture/DIR-REMEDY-2026-09-28.md` §2.5 —— 8 个模块**全部有")
+        A("> `docs/architecture/misc/directory/DIR-REMEDY-2026-09-28.md` §2.5 —— 8 个模块**全部有")
         A("> 真实消费者**（合计约 69 处引用，`nt_crystal_core` 20 / `nt_jev` 15 /")
         A("> `nt_file_ability` 17），搬目录 = 改 69 处调用点 + 130 个文件。")
         A("")
@@ -850,6 +886,15 @@ def main():
         L.append("<!-- MANUAL-END -->")
         print(f"  [topology] preserved {len(_manual)} manual block(s)")
 
+    # 指针自检（2026-10-22）：产物里的 `docs/...md` 必须真实存在。
+    # fail-closed ⇒ 有死链就**不落盘**（宁可产物停在旧版，也不写进一份带死链的拓扑图）。
+    _bad = dead_doc_pointers("\n".join(L), ROOT)
+    if _bad:
+        print("[topology] FAIL —— 产物含死链，已拒绝落盘（生成器/文档路径漂移）：")
+        for _p in _bad:
+            print("  x %s" % _p)
+        return 1
+
     with open(OUT, "w", encoding="utf-8") as fh:
         fh.write("\n".join(L))
     print(f"[topology] -> {OUT}  ({len(L)} lines)")
@@ -859,4 +904,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # 退出码必须透传（2026-10-22 修）：`main()` 的返回值此前被丢弃 ⇒
+    # 指针自检报 FAIL 而进程仍 rc=0 ⇒ 门绿着而问题还在（报 PASS 却结构上不可能失败）。
+    raise SystemExit(main())

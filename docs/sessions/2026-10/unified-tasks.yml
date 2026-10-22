@@ -1,30 +1,33 @@
 dedupe:
   defect_to_roadmap: {}
   handoff_linked_count: 22
-  handoff_probable_duplicate_count: 128
+  handoff_probable_duplicate_count: 133
   roadmap_alias_to_feature:
     roadmap:A3: feature:N-3
 meta:
   canonical_source: TODO.yml
   counts:
-    audit_red: 3
+    audit_red: 2
     decisions_open: 9
     defects_open: 2
     feature_open: 12
-    handoff_candidates: 1258
-    handoff_closed_skipped: 51
+    handoff_candidates: 1315
+    handoff_closed_skipped: 53
     handoff_linked: 22
-    handoff_probable_dup: 128
-    handoff_unregistered: 1034
+    handoff_only_candidates: 1261
+    handoff_probable_dup: 133
+    handoff_unregistered: 1084
+    plan_candidates: 54
+    plan_unregistered: 48
     roadmap_open: 6
     todo_in_progress: 1
-    todo_pending: 144
-    todo_total: 145
+    todo_pending: 158
+    todo_total: 159
   dedupe_rule: 并集去重：同一件事只算一次（排期项与台账项指向同一批工作时不相加）
   generator: plugins/scripts/ops/nt_unified_tasks.py
   schema: unified-tasks/1
   sources_health:
-  - bytes: 247093
+  - bytes: 262097
     exists: true
     source: TODO.yml
   - bytes: 28152
@@ -36,12 +39,18 @@ meta:
   - bytes: 26206
     exists: true
     source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
-  union_size: 176
+  - bytes: 9
+    exists: true
+    source: docs/architecture/misc/roadmap/*.md
+  - bytes: 10
+    exists: true
+    source: docs/architecture/misc/audit/*.md
+  union_size: 189
 tasks:
   audit:
   - confidence: exact
-    evidence: '[decor-noise] FAIL —— 注释里存在装饰符号： /   .github/workflows/ci.yml  (9 处: ⚠⛔❌) /   crates/neotrix-multi-agent/src/coordinator.rs  (8
-      处: ⚠) /   crates/neotrix-neobot/Cargo.toml  (7 处: ★⚠⛔⭐)'
+    evidence: '[decor-noise] FAIL —— 注释里存在装饰符号： /   .github/workflows/ci.yml  (10 处: ⚠⛔❌) /   crates/neotrix-multi-agent/src/coordinator.rs  (8
+      处: ⚠) /   crates/neotrix-neobot/src/nt_agent.rs  (7 处: ⛔)'
     id: 装饰符号
     links: []
     loc: gate=装饰符号 rc=1
@@ -64,20 +73,6 @@ tasks:
     tier: audit
     title: '[FAIL] CI 腿登记：新门是否真接进 CI（未接 = 绿色无效）'
     uid: audit:CI 腿登记
-  - confidence: exact
-    evidence: '[doc-claims] ⏭  跳过（同名文件 3 个，basename 无法定位消费者）: nt_agent/presets.rs / [doc-claims] ❌ 断言被代码反驳：docs/architecture/absorption/ABSORPTION-TRADE-REPLY-EXT-2026-10-21.md
-      /                行：| M5 | **输出语言优先级**：用户设置 > 买家语言 > 短确认消息（OK/谢谢）继承上一条有效语言；最终 lock 覆盖一切；写完再检测语言不符即自修（`background.js:147-181,
-      272-2 /                声称「nt_agent」零消费者；以下 24 个文件引用了 `nt_agent`：'
-    id: 文档 claims
-    links: []
-    loc: gate=文档 claims rc=1
-    owner: bash plugins/scripts/check-doc-claims.sh
-    priority: unset
-    source: docs/sessions/2026-10/arch-audit.json
-    status: audit-red
-    tier: audit
-    title: '[FAIL] 文档 claims：文档里的「已接线/已实现」等断言是否可证'
-    uid: audit:文档 claims
   decisions:
   - confidence: exact
     evidence: 未澄清前不进正典索引
@@ -2159,10 +2154,10 @@ tasks:
     title: I-4 语言优先级锁（设置 > 买家 > 短确认继承 > 写后校验）
     uid: todo:trade-reply-language-priority-lock
   - confidence: exact
-    evidence: 威斯迪 42 节点对照表（nt-trade/docs/FLOW-NODES-WEISTDI.md）查出的缺口 N3。机制侧已就位：outbox 有「已起草待审」状态（提交 af1a353，带迁移
-      023 重建表放宽 CHECK）＋ 唯一的放行端点（approve）＋ 投递口只取 queued ⇒ 草稿天然不会被发出去；询盘「回话」已是一个端到端样例（提交 57cc90c，主窗复核补状态闸与
-      404 后为 32ca398）。**缺的是「对象动作 → 草稿」这一步**：报价、催尾款、生产同步这些跨部门动作目前没有对象动作去产出草稿，机制空转。验收：① 任一对象动作能产出一封 drafted
-      草稿（同一渲染、同一收件人校验、同一附件）② 草稿不满足前置状态时 409 且不留痕 ③ 队列与草稿两条出口都能看到它。成本：中（store 的动作层 + 路由 + E2E + 契约）。⛔ 做法同款：领域函
+    evidence: '**2026-10-22 已做**（产品仓提交 d0118e8，并入 main 的合并提交 f625eed）： 域层 next_steps.rs 加三个动作键（request_quote
+      询价给采购 / chase_balance 催尾款 / sync_production 生产同步）＋ 合同催款步骤（contract_advice），步骤描述带标准节点集的槽位 code； 存储层**一条通用路径**
+      draft_object_message（对象引用 ＋ 动作 ＋ 模板 ＋ 收件人 ＋ 载荷 ＋ 附件） ⇒ 产出 drafted 草稿；**回话与跨部门消息共用同一个写点** write_drafted_message
+      ⇒ 同一渲染、 同一收件人校验、同一附件；动作不满足即 409 且**不留痕**；端点 POST /v1/objects/{kind}/{id}/messages； E2E'
     id: trade-product-object-drafts
     links: []
     loc: '- id: trade-product-object-drafts'
@@ -2171,13 +2166,14 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 产品 N3：对象动作产出草稿（询价给采购 / 催尾款 / 生产同步）—— 机制已就位但对象动作还没接上
+    title: 产品 N3：对象动作产出草稿（询价给采购 / 催尾款 / 生产同步）—— 已接上（一条通用路径，不是三份）
     uid: todo:trade-product-object-drafts
   - confidence: exact
-    evidence: 威斯迪对照表缺口 N4，对应客户五条红线里的第 3/4/5 条（利润率下限、交期下限、评审可否决）。机制侧已有先例可抄：tariff 的未校准规则本轮就按「规则未校准就不许出数」实现（未校准直接
-      409 tariff_not_calibrated，要估算必须显式声明放行）⇒ 政策型校验的形态是现成的：**数值与门槛是租户填的数据，产品在动作前校验并拒绝**，产品不内置任何具体门槛。验收：①
-      租户能设置门槛（值存租户侧，不进代码）② 动作前校验，不满足即拒且给出可读原因 ③ 未设置门槛时行为明确（放行还是拒绝，要有裁决并写进 ADR）。成本：中。⛔ 别把威斯迪的具体数值写进产品代码
-      —— 那是租户数据（见 42 节点对照表的口径）。
+    evidence: '**2026-10-22 已做**（产品仓提交 a86196a，并入 main 的合并提交 b458118）： 域层 policy.rs（四个**纯**规则：check_margin_floor
+      / check_discount_cap / check_contract_delivery_floor / check_review_veto ＋ PolicyViolation 的机器标识与中文原因）
+      ＋ 存储层 tenant_policy.rs（读租户规则、按 scope 生效、写规则与价格行）⇒ **动作前判定**： 报价接受、报价转合同、合同签署三处，违规 ⇒ 409 ＋ 违规标识 ＋
+      中文原因 ＋ **不写库** （判定是只读的，被拒时业务事务根本没开）；端点 GET /v1/tenant/policy-rules； E2E 7 例 ＋ 变异探针两处见红后还原（改阈值比较
+      ⇒ 域层与 '
     id: trade-product-policy-checks
     links: []
     loc: '- id: trade-product-policy-checks'
@@ -2186,13 +2182,14 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 对应威斯迪红线 3/4/5
+    title: 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 已做（租户门槛在动作前被读出来并拒绝）
     uid: todo:trade-product-policy-checks
   - confidence: exact
-    evidence: 威斯迪对照表缺口 N2 与 N5，对应客户红线第 1/2 条（成本与供应商的可见范围）。SLA 侧：步骤目前不带「应完成时间」，因此既不能催也不能统计超时 ⇒ 缺的是「步骤带截止时间
-      + 超期可见」，而**时限值是租户数据**（每节点几小时是这一家的口径）。保密侧：角色能做什么已有机制（ScopeSet 那套，nt-trade 侧角色判据在域层），但**字段级**可见性没有
-      —— 采购成本与供应商名目前对所有能读采购单的角色都可见 ⇒ 需要按角色脱敏。注意红线 1 的原文是「成本/供应商不得对客户侧角色可见」⇒ 脱敏要在**响应塑形层**做，不能只在界面做（服务端也要保证）。验收：①
-      角色看不到采购成本与供应商名（服务端返回即已脱敏，不是前端隐藏）② 步骤带截止时间且超时可见 ③ 两者都有负向用例（不该看到的确实看不到）。成本：中。
+    evidence: '**2026-10-22 N5 已做**（产品仓提交 faa3f70，并入 main 的合并提交 9d276fc）： 域层 visibility.rs（规则判定 ＋ 内建缺省）＋
+      存储层 field_visibility.rs（读规则 ＋ **服务端响应塑形**） ⇒ 客户与采购单的四条读路径按角色返回：visible 原样 / masked 字段在但值被扣住 / hidden
+      键根本不在响应里； 端点 GET /v1/tenant/field-visibility；E2E 7 例 ＋ 变异探针见红后还原。 **缺省裁决（租户没回答的问题的答案）**：缺规则**不等于**放行
+      —— 商业敏感字段（成本价 / 供应商 / 租户自定义列）对 sales 打码、对 viewer 不返回，admin/ops 原样；**租户自己写的规则永远优先**。 **N2（逐节点时限）仍未做**：节点表有
+      sl'
     id: trade-product-sla-and-redaction
     links: []
     loc: '- id: trade-product-sla-and-redaction'
@@ -2201,7 +2198,7 @@ tasks:
     source: TODO.yml
     status: pending
     tier: todo
-    title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— 对应红线 1/2
+    title: 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— N5 已做，N2 仍缺
     uid: todo:trade-product-sla-and-redaction
   - confidence: exact
     evidence: 威斯迪对照表缺口 N7：42 节点里的「客户预付款」「应收确认」「尾款催收」三类节点在产品里**没有对象承载** ⇒ 产品现在只记采购侧的钱（预付供应商、应付发票）。⇒ 与 N3
@@ -2440,21 +2437,6 @@ tasks:
     title: docs/sessions/README.md 的「全量清单」滞后于磁盘（表头写 256 份，磁盘已 291 份）⇒ 交接卫生门判红
     uid: todo:sessions-readme-index-stale
   - confidence: exact
-    evidence: 2026-10-21 晚二进制级实测（干净检出 0d305a6f2 ＋ 独立 target 构建的 nt-crystal-serve）： 派发失败时错误被**序列化进 JSON**（形如
-      Err 键的输出）却没有走到 main() 的 Err 分支 ⇒ 退出码仍是 0。 根因：neotrix-core/src/entry/nt_crystal_serve.rs 的 run_capability_call
-      里 `let out = block_on_dispatch(fut)?;` 的内层类型是 Result<Value,String> ⇒ 外层的 ? 只取到 Ok(Err(..))； 只有「能力未上架」那条才
-      exit 1。**实测到的三类失败都返回 0**：产品未配置（NotConfigured）、 产品不可达（连不上）、以及未接线 op。⇒ 任何只检查退出码的脚本（CI 步骤、发布门、
-    id: nt-crystal-serve-capability-call-exit-zero
-    links: []
-    loc: '- id: nt-crystal-serve-capability-call-exit-zero'
-    owner: 台账（TODO.yml）
-    priority: high
-    source: TODO.yml
-    status: pending
-    tier: todo
-    title: nt-crystal-serve capability-call 派发失败时仍返回退出码 0 —— 只看退出码的调用方会把失败当成功
-    uid: todo:nt-crystal-serve-capability-call-exit-zero
-  - confidence: exact
     evidence: 2026-10-21 架构审计实测（干净检出，产物 docs/sessions/2026-10/arch-audit.json）：nt_gate_coverage.py（门覆盖元门，59
       道 kind=gate）的 P1 判据判红 —— 3 道门既未接 CI、也未在 EXEMPT 豁免表登记：genui-routing-check · harness-scan · nightly-status-gate。同门
       P2/P3/P5/P6 全绿（无死豁免、索引脚本都在、59 道门索引可解析、签字态自洽）；P4 跳过（neobot-ui 已迁出本仓 ⇒ 无 subject）。完成定义：三道门要么接进 ci.yml（先探针后门），要么在
@@ -2623,8 +2605,255 @@ tasks:
     tier: todo
     title: 排期正源的 ⬜ 状态列整体陈旧（A4 裁决列写「本轮完成」但状态列仍是 ⬜、B5 已被 fdd17081 关闭仍 ⬜）⇒ 不能照抄状态列
     uid: todo:roadmap-status-column-stale
+  - confidence: exact
+    evidence: 2026-10-22 代码面实测：唯一 mutator 是 `_set_permission_mode`（neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_session.rs:170），全仓零调用方；`AgentState.permission_mode`
+      默认 auto（同目录 nt_agent_types.rs:102）；`PermissionSystem::policy_gate` 对 Ask 在 auto 下放行（同目录 permissions.rs:40）⇒
+      `shell` 在默认配置下直接执行，manual/plan 档从 CLI/TUI/桌面都选不到。对位：Claude Code 的 plan/manual 模式是用户可见且可切的安全面。完成定义：①
+      选一个入口（TUI 斜杠命令或 CLI 旗标）写
+    id: neocode-permission-mode-unreachable
+    links: []
+    loc: '- id: neocode-permission-mode-unreachable'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neocode 的 permission_mode 没有任何生产写点 ⇒ 模式永远 auto，shell 实际无审批
+    uid: todo:neocode-permission-mode-unreachable
+  - confidence: exact
+    evidence: 2026-10-22 代码面实测：单一事实源 `wired_events()`（crates/nt-neocode-rules/src/nt_neocode_hook_run.rs:130）只列
+      PreToolUse / SessionStart / SessionEnd / UserPromptSubmit / Stop / PostToolUse 六个；其余 27 个事件在装载期只留注记（同文件注释与
+      nt_neocode_config::hook_config_notes）。这是明示的留表设计，不是隐藏缺陷；但与竞品的全生命周期 hooks（PreCompact / SubagentStart
+      / PermissionDenied / FileChanged 等）有对位差距。完成定义：逐事件裁决要接还是退役，接一个就在生产触发点 + 一条触发计数测试，退役就进废止表；不得只把名字加进
+    id: neocode-hooks-trigger-density
+    links: []
+    loc: '- id: neocode-hooks-trigger-density'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neocode hooks 只接了 6/33 个事件（其余 27 个配了也不触发）
+    uid: todo:neocode-hooks-trigger-density
+  - confidence: exact
+    evidence: 2026-10-22 代码面实测：`AcpServer::run_stdio` 在 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/acp.rs:132，全仓唯一引用是
+      mod.rs:18 的 `pub use acp::*`；neocode 的 bin 没有 `--acp` 之类入口。neobot 侧有另一套 ACP（crates/neotrix-neobot/src/bin/neobot.rs:2452），与
+      neocode 不是同一实现。⇒ 编辑器/IDE 接入面对 neocode 不存在。完成定义：① 选定 ACP 版本与握手流程；② 加一个真实入口（bin 旗标或子命令）并接上 `run_stdio`；③
+      用一个假编辑器端到端跑一次 initialize + prompt，留下可复跑脚本。⛔ 当前 bin/nt_neocode.rs
+    id: neocode-acp-editor-unwired
+    links: []
+    loc: '- id: neocode-acp-editor-unwired'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neocode 的 ACP 服务零消费：AcpServer::run_stdio 没有任何生产入口
+    uid: todo:neocode-acp-editor-unwired
+  - confidence: exact
+    evidence: '2026-10-22 代码面实测：`NeoCodexConfig.auto_compact`（neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_types.rs:26）除定义与默认值外零读点；`ContextPipeline::push`
+      无条件调用 `compact_if_needed`（同目录 context.rs:93）⇒ 压缩永远开、配置关不掉。`UI_COMMANDS`（crates/nt-neocode-rules/src/nt_neocode_gate.rs:41）没有
+      `/compact` ⇒ 交互会话只能等自动阈值。同批硬编码：`exec_agent` 固定 `react_loop(input, 4)`（agent/nt_agent_exec.rs:643）与
+      `ContextPipeline::'
+    id: neocode-auto-compact-config-dead
+    links: []
+    loc: '- id: neocode-auto-compact-config-dead'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neocode 的 auto_compact 配置零读点，交互面也没有 /compact
+    uid: todo:neocode-auto-compact-config-dead
+  - confidence: exact
+    evidence: 2026-10-22 代码面实测：`post_json_to`（crates/neotrix-neobot/src/nt_http_engine.rs:1196）只调一次 `guarded_request`；全文件没有
+      retry/backoff 循环（`sleep` 只出现在测试与轮询辅助）。`guarded_request` 的循环只处理重定向（同文件 1111 起），不处理 429/5xx。完成定义：①
+      先裁决可重试状态码、最大次数、以及对非幂等写请求是否重试；② 有界指数退避 + 可取消（与停止按钮同一令牌）；③ 用本地假服务器注入 429 两次后 200，断言请求次数与最终成功。⛔ 不要无界重试。
+    id: neobot-http-retry-backoff
+    links: []
+    loc: '- id: neobot-http-retry-backoff'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neobot HTTP 单跳无重试：429/5xx 直接变成用户可见失败
+    uid: todo:neobot-http-retry-backoff
+  - confidence: exact
+    evidence: 2026-10-22 代码面实测：`call_mcp_tool`（crates/neotrix-neobot/src/nt_mcp_bridge.rs:361）签名只有 timeout_ms，没有取消参数；`MCP_CALL_TIMEOUT_MS`
+      为 20_000（同文件 204）。本地 bash 路径有取消令牌（agent 的停止面），MCP 路径没有 ⇒ 用户按停止后子进程仍走完超时。完成定义：① 把取消令牌传进 `McpStdioSession`
+      的等待循环（轮询子进程或分片读）；② 取消时杀掉子进程并回收；③ 用一个睡眠 mock server 断言取消后在 1s 量级返回而不是等满 20s。
+    id: neobot-mcp-cancel-unwired
+    links: []
+    loc: '- id: neobot-mcp-cancel-unwired'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neobot 停止信号到不了 MCP 调用：单次最长 20s 无法中断
+    uid: todo:neobot-mcp-cancel-unwired
+  - confidence: exact
+    evidence: 2026-10-22 代码面实测：`first_image_part`（crates/neotrix-neobot/src/nt_mcp_bridge.rs:420）只取首图；`call_mcp_tool`
+      返回单个 image 字段（同文件 361 起）。MCP content 里 N 个 image 块时，第 2..N 张虽落盘却不会以 image_url 进入下一轮请求。完成定义：① `McpToolOutcome`
+      的图像字段改为多张（或返回 Vec）；② 请求体按现有 `ImagePart` 形状全部挂上；③ 用一个返回两张图的 mock server 断言请求里有两个 image_url 部件。
+    id: neobot-mcp-multi-image
+    links: []
+    loc: '- id: neobot-mcp-multi-image'
+    owner: 台账（TODO.yml）
+    priority: low
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: neobot MCP 多图只保留第一张：其余落盘但模型看不见
+    uid: todo:neobot-mcp-multi-image
+  - confidence: exact
+    evidence: 2026-10-22 实测：`outputs` 下 `get_surfaces` / `pet_asset` / `pet_list` / `pet_pick` / `pet_presence`
+      / `pet_wander` / `ping` / `updater_keygen` / `updater_sign` 九处的 `keys` 为 null ⇒ 契约生成器只能判入参漂移。出参改名时桌面端解析会静默失效而门仍绿（本仓「报
+      PASS 却结构上不可能失败」的形状）。完成定义：① 逐命令从 Rust 侧真实返回结构导出 keys（不手写猜）；② 生成器把 outputs 的 null 视为未声明并在 `--check`
+      里报红；③ 先证明新判据会失败（把某个 keys 改错 ⇒ 门红），再让真实清单转绿。
+    id: neobot-ui-contract-outputs
+    links: []
+    loc: '- id: neobot-ui-contract-outputs'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: desktop-ui/ui-contract.json 有 9 个命令的输出形状仍是 null
+    uid: todo:neobot-ui-contract-outputs
+  - confidence: exact
+    evidence: 2026-10-22 实测（读数命令：python3 plugins/scripts/ops/nt_domain_readout.py）：门登记表 plugins/scripts/gate-registry.tsv
+      共 63 条（48 injectable / 15 opaque）；.github/workflows/*.yml 实际引用脚本 85 个；交集仅 30 ⇒ **登记但 CI 不跑 33 条**（已逐条点名：check-naming.sh
+      / check-dead-config-flag.sh / check-fake-signal.sh / check-hooks-consistency.sh / check-tool-entrypoints.sh
+      等）＋ **CI 跑但未登记 55 个**（ops/ 下的门大多未登记）＋ nt_ci_wiring.py 报告 **196 个
+    id: judge-registry-ci-two-way-ledger
+    links: []
+    loc: '- id: judge-registry-ci-two-way-ledger'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 门登记 ⇄ CI 双向对账缺失：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免
+    uid: todo:judge-registry-ci-two-way-ledger
+  - confidence: exact
+    evidence: '2026-10-22 实测（本窗亲手踩到并修掉一个实例）：plugins/scripts/ops/nt_topology.py 的 main() 返回值被 `if __name__
+      == "__main__": main()` 丢弃 ⇒ 指针自检明明打印 FAIL，进程仍 rc=0 ⇒ 接入它的 CI 腿会一直绿。已修为 `raise SystemExit(main())`，并用变异探针证明：写回一条死链
+      ⇒ rc=1 且产物不被改写；还原后 rc=0。同类风险在仓内其它脚本普遍存在（凡 main() 有返回值而入口不 SystemExit 的都算候选）⇒ 需要一条仓级判据。完成定义：① 写一条门/脚本扫描（AST
+      或文本级）：入口处调用 main()/run() 但没有 SystemExit/exit 传递返回值 ⇒ 判红；② 先用 --selftest 证明它能判红（夹具：造一个吞返回'
+    id: judge-exit-code-transparency
+    links: []
+    loc: '- id: judge-exit-code-transparency'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 门/生成器脚本的退出码必须透传：报 FAIL 而进程 rc=0（结构上不可能失败）
+    uid: todo:judge-exit-code-transparency
+  - confidence: exact
+    evidence: 2026-10-22 实测（实例已修，类未清）：plugins/scripts/ops/nt_topology.py 曾写死已搬走的目录层级（DIR-REMEDY-2026-09-28.md
+      的旧路径）⇒ **每次重建都把死链写进产物**，而文档指针门只扫正典文档集 ⇒ 没人发现（已修：改成真路径 ＋ 写出前自检指针存活，有死链则拒绝落盘并 rc=1 ＋ --selftest 死/活两态）。同类生成器还有：nt_unified_tasks.py（产物已修，产物新鲜度有
+      --check 门）、nt_topology.py 之外的 CODE-TOPOLOGY/ARCHITECTURE-MAP 类文档生成器等。完成定义：① 列出仓内全部「写文件的生成器」清单（按写出文件判定）；②
+      每个补上写出前自检（指针存活 / 关键数字可复算）；③ 逐个 --selftest 证明会失败；④ 若已有 --ch
+    id: judge-generator-pointer-selfcheck
+    links: []
+    loc: '- id: judge-generator-pointer-selfcheck'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 生成器写出前必须自检指针存活（fail-closed）：重建即产出死链
+    uid: todo:judge-generator-pointer-selfcheck
+  - confidence: exact
+    evidence: 2026-10-22 实测（plugins/scripts/ops/nt_reflex_gate.py，机器判据 8 条）：**PASS 5 / FAIL 3** —— R1
+      阻塞优先（新吸收文档 2 个小节缺同段分层表：ABSORPTION-DESKTOP-PET-CROSSPET / ABSORPTION-OPENINTELLIGENTUI）、R5 数字只信干净检出（2/19
+      份交接件的数字无出处标注）、R6 标记用文字（装饰符号存量 123 个文件，干净检出 HEAD 口径）。本窗已把 R5 红点从 3 降到 2（自己那份交接件补了「主工作树参考数字」标注后不再被点；余下为别窗
+      handoff-batch22-parallel-2026-10-21.md）。⇒ 与已有条目 reflex-gate-full-green-then-block 同源，本条只记本窗新读数与
+      R5 的部分进展
+    id: judge-reflex-r1-r5-r6-close
+    links: []
+    loc: '- id: judge-reflex-r1-r5-r6-close'
+    owner: 台账（TODO.yml）
+    priority: high
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 反射门 R1/R5/R6 收口（PASS 5 / FAIL 3）⇒ 才能去掉 CI 的 continue-on-error
+    uid: todo:judge-reflex-r1-r5-r6-close
+  - confidence: exact
+    evidence: 2026-10-22 实测（python3 plugins/scripts/ops/nt_unified_tasks.py）：本窗把统一清单的**源集合**从「交接件 + 缺陷入口
+      + 排期 + 特性 + 审计」扩到**再加路线/审计文档**（docs/architecture/misc/roadmap 与 .../audit 下的待办类小节，同一套小节关键词与列表提取器，仍只出候选不自动晋升）⇒
+      候选 1258 → 1315、未入账分诊 1034 → **1084**、去重后并集 176 → 182。⇒ 「统一」此前名不副实：路线正典里不在 FINAL-ROADMAP §5 的那几份（REDUNDANCY-FLAT-MISALIGN
+      的 P0 修裁判段、FOLLOWUP-TASKS 的 A~F 组、BLUEPRINT-EVO-DEFECT 的裁决表）从未进过分诊队列。完成定义：① 按主题
+    id: unified-tasks-triage-backlog
+    links: []
+    loc: '- id: unified-tasks-triage-backlog'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 统一清单分诊队列 1084 条的主题化裁决（机器只给候选，登记是人的裁决）
+    uid: todo:unified-tasks-triage-backlog
+  - confidence: exact
+    evidence: 2026-10-22 实测（python3 plugins/scripts/ops/nt_zero_consumer_audit.py --json）：neotrix-core/src
+      下 dead（全仓零引用）**1287** 条、file_local（模块级零消费者）6313 条；台账 docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv
+      的处置分布为 design-only 1052 / pending-review **232** / wiring-candidate **3**。本窗只做只读复核（rg_reliable.py
+      抽查 register_agent_card / save_field / public_catalog / AgentTeamResult / list_agent
+    id: zero-consumer-pending-review-232
+    links: []
+    loc: '- id: zero-consumer-pending-review-232'
+    owner: 台账（TODO.yml）
+    priority: medium
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 零消费者台账 232 条待复核 + 3 条接线候选的逐条处置
+    uid: todo:zero-consumer-pending-review-232
+  - confidence: exact
+    evidence: 2026-10-22 实测：**已落地** plugins/scripts/ops/nt_domain_readout.py（一条命令复跑 §1 全表读数；不自立判据，只汇总仓内既有工具：nt_arch_audit.py
+      的 12 道门 + 统一清单新鲜度 + 锁审计 + 文档指针 + 零消费者存量；产物 docs/sessions/2026-10/domain-readout.json 带 meta.tree
+      口径标记（clean/dirty(n)）⇒ 脏树读数被诚实标成「主工作树参考数字」；--selftest 证明「有红 ⇒ 整体红 / 全绿 ⇒ 整体绿」两态）。**未做**：① Makefile
+      无 domain-readout 目标（现有 unified-tasks / unified-tasks-check / arch-audit 三个）；② CI 无腿（按 judge-re
+    id: domain-readout-single-command
+    links: []
+    loc: '- id: domain-readout-single-command'
+    owner: 台账（TODO.yml）
+    priority: low
+    source: TODO.yml
+    status: pending
+    tier: todo
+    title: 全域读数一条命令：已落地脚本，剩「接进 Makefile 与 CI 腿 + 覆盖缺口项」
+    uid: todo:domain-readout-single-command
 triage_queue:
   items:
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 3 (## 5. 下一步（按优先级排序）)
+    owner: docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: 若要扩大门的覆盖面（未做，属另立一单）：门的解析器只能判文件/模块级断言，
+    uid: handoff:docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md#3
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## 5. 下一步（按优先级排序）)
+    owner: docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md
+    priority: unset
+    source: docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md
+    status: candidate
+    tier: handoff
+    title: DOC_CLAIMS_SESSIONS=1 口径下本门仍报 3 处红（docs/sessions//handoff-*.md 的时点记录），
+    uid: handoff:docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md#6
   - confidence: candidate
     evidence: ''
     id: null
@@ -4558,6 +4787,86 @@ triage_queue:
     tier: handoff
     title: 共享工作树当前被并发改坏：本窗全量测试曾在 nt_io_web/server.rs / neobot/nt_agent.rs
     uid: handoff:docs/sessions/2026-10/handoff-crystal-activation-2026-10-20.md#7
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）)
+    owner: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    status: candidate
+    tier: plan
+    title: 归属 未做条目（摘要） 可接性
+    uid: plan:docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）)
+    owner: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    status: candidate
+    tier: plan
+    title: llm-usage-stream 窗 P2 necessity enforce（裁决=保持 shadow，实现未做）· 影子数据采集（环境阻塞）· 报表发现性（未改 task-index/TODO）·
+      neobot TokenUsage 缓存列 · GenerationClassifier/InferenceRouter 启用 · P4 引擎分档+sticky 路由 · §12.6 六项（retrieve
+      工具注入 / sqlite 持
+    uid: plan:docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 7 (## 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）)
+    owner: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    status: candidate
+    tier: plan
+    title: trade-cut 窗 Docker/Compose 实跑 · live TLS/ACME · restore 演练（本机无 Docker）· 身份层 users/OIDC+token
+      CRUD · 产品纵深 contacts→RFQ→quote→contract→PO · TODO.yml/旧 trade handoff 冻结标记（三载体对账勾选框未打勾）· d3verify1020
+      未 prune 独立仓 /Users/neo/Do
+    uid: plan:docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md#7
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 8 (## 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）)
+    owner: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    status: candidate
+    tier: plan
+    title: harness2 窗 真实计分端到端 loop（域 security-audit，机制已冒烟但缺真实数字与候选）· autotrigger 未移植 · LLM selector 须同批移植候选匿名化
+      · 隧道判据只递归一层 sh -c · §8.5 非作者读为空 ⇒ 该件未取得「可采信」资格 需真实语料/候选，A 组无法替代
+    uid: plan:docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md#8
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 9 (## 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）)
+    owner: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    status: candidate
+    tier: plan
+    title: trade-procurement-p2 窗 §24.4 干净沙箱 cargo test 结果待回填 · D3 变异探针待绿 · §24.7 新 exp bin CJK 复验 · §24.8
+      探针二进制待填 · P0 三项（贸易面未鉴权 / 生产库内存态 / 无限流）只规划未修 ⇒ 该窗结论「当前不具备上线条件」 · D1/D2/D4–D7 未修 · D3/D8 两个 .rs 未提交
+      贸易域（nt_act_trade/* 正脏）⇒ 归属
+    uid: plan:docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md#9
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 10 (## 2.6 F 组｜他窗声明「未做」（跨窗汇总，认领前先与该窗对齐）)
+    owner: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md
+    status: candidate
+    tier: plan
+    title: jailbreak 窗 下一窗须新建 corpus-<新日期>.tsv 再校准 · 刻意保留 3 项（pos-frag-split 只到 High / pos-leet 仍 Safe
+      / 代码夹具仍 High） crates/nt-jailbreak-detect/tests/heldout/* 正脏
+    uid: plan:docs/architecture/misc/roadmap/FOLLOWUP-TASKS-2026-10-20.md#10
   - confidence: candidate
     evidence: ''
     id: null
@@ -9780,6 +10089,177 @@ triage_queue:
     evidence: ''
     id: null
     links: []
+    loc: line 4 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 项 状态 证据/备注
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: v1 help 修（去假广告）+ 契约测试 代码齐，单测 15/15 绿（含新门），留置未提交（同文件无他窗块，但 R1/C1 依赖链未解，见下） 实际留置原因是 crystal_dialogue
+      混入，下同
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 7 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: headless help（补 /hooks /path）+ 纯函数化 + 首个测试模组 代码齐，check --lib 绿；测试未跑（HEAD 红，见下） 留置未提交
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#7
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 8 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: R1/C1（tui）+ derives（dialogue/crystal） 工作树全绿（13462/0，含新测试） crystal_dialogue 混他窗 distill WIP（+173），整文件留置；tui
+      连带留置
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#8
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 9 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: HEAD 红 非本人：074caec36 引入 98 处 format! 无占位符（test 靶）+ nt_engine.rs trait 失配（E0407/E0599）；其后两笔他窗提交未修
+      check --lib 亦被 neobot 依赖链带红；只报不碰
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#9
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 10 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: types 437→436 他窗 074caec36 删死代码所致（本目录 log 为证），非本人 无需动作
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#10
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 11 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: B1/B2/R动词 已提交（5e3b65246），当时全绿；现因 HEAD 红不可复验 提交时证据有效（bridge 10/10、neobot 1008/0）
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#11
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 12 (## §8 下一步执行状态（2026-10-14 晚）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 待他窗 dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 本文件届时追加 §9 关闭项
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#12
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 本人遗留 零（R1/C1/threats/help/bridge/agent/漂移/动词表全在 HEAD，可复查；“留置中”表述已随 §16 纠正）
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 7 (## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 他窗 audit/binary_analyzer.rs +10 头注 独立确认双实现格局（审计侧零消费者、生产走 shield 大实现）——与 E2 接地同构会师，不碰
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#7
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 8 (## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 他窗 rsi_exam.rs 大 WIP（VersionHistory/故障定位系） HOT（10 分钟规则命中），不碰；威胁段契约（我方收据字段）不受影响
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#8
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 9 (## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 他窗三处红 B3/coordinator/star_atlas 仍红（star_atlas 系未跟踪半成品），等修
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#9
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 10 (## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: AGENTS.md 路径迁移 plugins/scripts/→plugins/scripts/；本文件命令已是新路径，无需改
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#10
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 11 (## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）)
+    owner: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md
+    status: candidate
+    tier: plan
+    title: 门/榜单/doctor/T0/配额 沿用 §11/§17，无新证据不开新口
+    uid: plan:docs/architecture/misc/roadmap/BLUEPRINT-EVO-DEFECT-2026-10-14.md#11
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
     loc: line 2 (## 3. 未做（诚实清单）)
     owner: docs/sessions/2026-10/handoff-unified-hotplug-2026-10-13.md
     priority: unset
@@ -10245,6 +10725,54 @@ triage_queue:
     tier: handoff
     title: preset 导入 CLI / CHAIN2 主循环 / RTK 落账 / provider 扩表 / pin / 记忆勘查 / tauri build。
     uid: handoff:docs/sessions/2026-10/handoff-20261013-musespark-main.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 0 (## T-D 阻塞项（归属他窗，定时探，不硬等）)
+    owner: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    status: candidate
+    tier: plan
+    title: 配对桥路由待贴（工作树已备 ~92 行；等 nt_gateway/mod.rs 那 +6 行先入库）。
+    uid: plan:docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md#0
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 1 (## T-D 阻塞项（归属他窗，定时探，不硬等）)
+    owner: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    status: candidate
+    tier: plan
+    title: 加密三接口：nt_identity 已入库（79f6d5476），X25519 并置/委托 chat
+    uid: plan:docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md#1
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 3 (## T-D 阻塞项（归属他窗，定时探，不硬等）)
+    owner: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    status: candidate
+    tier: plan
+    title: SafeMode 重试（等树静 + 构造点协调；回退记录即施工图）。
+    uid: plan:docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md#3
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## T-D 阻塞项（归属他窗，定时探，不硬等）)
+    owner: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md
+    status: candidate
+    tier: plan
+    title: preset 导入 CLI（bin/neobot.rs 干净，可随时做）。
+    uid: plan:docs/architecture/misc/roadmap/ROADMAP-EMITTER-2026-10-13.md#4
   - confidence: candidate
     evidence: ''
     id: null
@@ -12737,6 +13265,103 @@ triage_queue:
     evidence: ''
     id: null
     links: []
+    loc: line 1 (## 3. 🟡 阻塞项（**我不能自裁，需你或外部信息**）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: '# 阻塞 为什么卡住'
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#1
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 5 (## 3. 🟡 阻塞项（**我不能自裁，需你或外部信息**）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: B3 capability_invoke 不执行能力本体（只做市场校验+计数+回执） trade 执行入口在 core L1，neobot 不依赖 core ⇒ 需先裁决 A/B/C
+      接法（涉及 crate 依赖方向）
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#5
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 1 (## 8. 建议的处置顺序（按「解除阻塞收益 ÷ 成本」）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: D1 静默失败 5 处 —— 小改，且是「假健康」同型，收益最高
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#1
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 2 (## 8. 建议的处置顺序（按「解除阻塞收益 ÷ 成本」）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: 门会骗人 4 处（§4）—— 改默认阻断或改文案，纯配置/文案，零逻辑风险
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#2
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 3 (## 8. 建议的处置顺序（按「解除阻塞收益 ÷ 成本」）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: D2 清单漂移 19 处 —— skills/index.json 与文件对齐即可
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#3
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## 8. 建议的处置顺序（按「解除阻塞收益 ÷ 成本」）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: map-check 修好 + 地图刷新 —— 先修校验器再刷地图（顺序不可反）
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 5 (## 8. 建议的处置顺序（按「解除阻塞收益 ÷ 成本」）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: 孤儿 63 文件逐条裁决 —— 工作量最大，但「假绿」风险随之解除
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#5
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## 8. 建议的处置顺序（按「解除阻塞收益 ÷ 成本」）)
+    owner: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    priority: unset
+    source: docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md
+    status: candidate
+    tier: plan
+    title: B1/B2 需你裁决（许可 + 溯源）
+    uid: plan:docs/architecture/misc/audit/FULL-AUDIT-2026-10-06.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
     loc: line 1 (## 7. 剩余待办（**我未做，需决策**）)
     owner: docs/sessions/2026-10/handoff-2026-10-05-orphan-governance-and-gate-repair.md
     priority: unset
@@ -14142,6 +14767,206 @@ triage_queue:
     tier: handoff
     title: 未跑 check-doc-drift 全量 / check-naming：两者都是 advisory 且本地基线本身
     uid: handoff:docs/sessions/2026-09/handoff-20260929-b2-noise-final.md#12
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 7 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 状态 任务 2026-10-06 实测裁决
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#7
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 11 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ⬜ A3 ~~check-test-baseline.sh 账本填充（当前 0 字节）~~ ⛔ 不要填 —— 填出来的只会是虚构的债（同清单 :77）
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#11
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 12 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ⬜ A4 = N-5 ~~nt_manifest.py 查数字~~ → 已由 nt_claims_numbers.py 落地 ✅ 本轮完成：plugins/scripts/ops/nt_claims_numbers.py
+      + 探针 + claims-numbers.tsv
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#12
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 13 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ⬜ A5 = N-4 skill_loader policy 接线 ⚠️ 名义已接线：visible_to_model 经 SkillAudience::admits 在 search_skills
+      生产生效；但 visible_to_user 生产零路径（无任何生产代码构造 SkillAudience::User，只有 skill_loader.rs:1410 测试）⇒ :123 注释宣称的「用户
+      / 菜单」面尚不存在
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#13
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 14 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ✅ A6 改判 handoff-evo-20260926.md:68：admission 从 P0 降为观察项（依据 §2） 已执行（ad3309ea，2026-10-06，commit
+      标题即「执行批次 A 的 A3 + A6」）——本行原写「未动」与仓库事实冲突，2026-10-09 订正
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#14
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 15 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ⬜ A7⬛新增 Aegis 臂中立 veto 契约（M-1） 未动
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#15
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 16 (## 批次 A（零 `.rs`，~2 天）—— ⛔ **2026-10-06 裁决：「下一步仍是 A3」已陈旧，作废**)
+    owner: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ⬜ A8⬛新增 限制四段式（M-12）套用到本仓 15 条 ⛔ 需裁决项 未动
+    uid: plan:docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md#16
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 4 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: ID 特性 来源 落点 验收 状态
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#4
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 6 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: N-6b 三态工具策略（allow/allow+advice/deny） avibe/agent_tool_policy.py nt_policy.rs:75-145（二态）+ :225-246
+      16 词 needle 表 误报集非空 ⇒ 门可判定 ⬜⚠️
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#6
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 8 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: N-12b L1 执行设施接线缺失（结构性） 本地实测 2026-09-29 ActionFacade / AsyncToolExecutor / ToolContract / SecurityRegistry
+      设施被非测试、非自身文件消费 ⇒ 各 1 条 ⬔⚠️
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#8
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 41 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 1.4 非不可宽化策略地板 ironclaw nt_policy.rs:75（deny 全集+default-deny） 「允许绕过批准的集合」冻结数据 ⬜⚠️
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#41
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 42 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 1.1 DNS qtype 白名单 microsandbox + OpenAI 事故 egress_types.rs:14-21（仍 3 字段） qtype+长度上限+真过滤器<br>⛔
+      不拦 OSINT dns.rs:74 ⬜
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#42
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 43 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 1.2 attempt/outcome 解耦 OpenAI DNS 事故 nt_core_telemetry.rs outcome 不得衰减 attempt ⬜
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#43
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 44 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 5.2 MCP per-request capability 协商 MCP spec 2026 mcp_protocol/ 775 行 ✅；客户端命中 0 客户端发 protocolVersion
+      ⬜
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#44
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 45 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 4.4 「模型可见⇒必须已记日志」 deepseek-harness 238k★ telemetry + audit 门 ⬜
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#45
+  - confidence: candidate
+    evidence: ''
+    id: null
+    links: []
+    loc: line 46 (## 批次 C · 策略面（⚠️ 并发阻塞）)
+    owner: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    priority: unset
+    source: docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md
+    status: candidate
+    tier: plan
+    title: 0.5 三处同名不同型的第 4 次 本地 记忆/决策各画唯一裁决表 挂 check-api-surface.sh ⬜
+    uid: plan:docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md#46
   - confidence: candidate
     evidence: ''
     id: null

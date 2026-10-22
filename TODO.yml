@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-22'
-  total_items: 152
+  total_items: 159
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯 —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式 ⇒ 该单测红：27 passed / 1 failed，报「摘要须点名被拒类别 invalid: [absorb] 1 entries from sess_demo」）＋ 探针**已立即还原**（好版本在 HEAD，`git checkout --` 即可复位）⇒ 完成定义①②③全达成 ⇒ 退场，证据入交接 §3.7。2026-10-21 晚 disktree+paperclip 双吸收窗（提交 13e4d0bfd / fe4cccefe / af0928b7d / e5e2ccd7d / 82077db71 / 14234bf2e）：磁盘清理补齐（落盘占用口径 ＋ 有界两段式删除 ＋ 任意树扫描）＋ 审批一次性改库内原子认领（跨进程/跨重启只成立一次）＋ 假绿断言普查（1 条已证伪假绿已修：裸 SQL 钉基质）＋ 经验落盘 17 条（cycle disk1021a/c/d/e/f）。新收 4 条（absorb-summary-line-verify · shared-index-stale-market-entry · restart-evidence-census · disk-usage-semantic-adoption）⇒ 132→136 条在账。2026-10-21 晚 deny 源合并轮（提交 8189fba8d / 9754118a5 / 9b6cc56c7 / 74a22ac85 / 37c0192fb / 61db24e4c）：neocode 两套 deny 源合并（规则层加两个同源谓词 ＋ core 新增 config_loader ＋ agent 两道面接上 ＋ 生产构造点装载）＋ 隔离验证器落地（干净树 ＋ 只放声明路径 ＋ 机器可读裁决）＋ 修「改了门却没有复验它自己」（SELF 分支恒为空串 ⇒ 全部门中招）＋ 修已提交状态上就红的执行器登记制门（口径过窄：各层自注册不在 tree_dispatch 的 pairs 里）＋ 退场 2 条（verify-isolated-clean-tree · commit-attribution-gate）＋ 新收 1 条（neocode-config-loader-unify：装载器两份）（提交 8189fba8d）：隔离验证器落盘（plugins/scripts/ops/nt_isolated_verify.py ＋ 薄壳 check-isolated-verify.sh ＋ 登记）⇒ 退场 1 条（verify-isolated-clean-tree 已建成：干净树 ＋ 只放声明路径 ＋ 机器可读裁决 JSON，自证 9 态、变异证据成立、边界如实声明）⇒ 100 条在账。2026-10-21 晚 clippy 扩面轮（提交 1d54d3165 / c47fd319f / d17f6986b / 9df8854d2 / 828294db6 / 140d4b19f）：13 个 crate 的 CI clippy 腿从 --lib 扩到 --all-targets（裁决 A1 ③ 落地，此前 tests/benches/bin 目标根本没人 lint）＋ 修掉他窗 b825ecac4 留下的已提交损坏（neotrix-types 的 Layer 改名成 LayerDescriptor 后 3 处 pub use 未跟随 ⇒ 干净检出 E0432 x3 ⇒ CI 该 crate 是红的）＋ neobot 的 --all-targets 存量清 60 条（余 14 条在他窗在途文件）＋ 提交归属门建成并接线（治 --only 夹带的复发，登记为 opaque 类）＋ 退场 1 条（commit-attribution-gate 已建成）＋ 新收 2 条（neobot-all-targets-debt · core-all-targets-debt）⇒ 100→101 条在账。2026-10-21 clippy 覆盖轮二（提交 25e4c59d4 / 754e6134d / 9dcf0076f / 6f9134b98）：5 个 crate 的 11 条 clippy 存量清零（audit/consciousness/multi-agent/cdp/jailbreak，262 测试全绿）＋ 再纳入 9 个 crate 进两条 CI clippy 腿（16 个 crate 已入腿 12 个）＋ 把 lint.yml 工具链从 @stable 钉回 rust-toolchain.toml 的 1.95.0（@stable 覆盖钉版 ⇒ CI 跑 1.99 而本地 1.95 ⇒「本地 0 告警」不迁移到 CI）＋ clippy 棘轮门修假绿通道 F4（JSON 流只剩 build-finished ⇒ rc=2；success=false ⇒ rc=2）＋ 棘轮只向下 F5 变成强制（--update-baseline 遇新 lint ⇒ rc=2 且基线不被改写）＋ 门审计 F2/F3/F7/F8 四条判据缺陷修复（cap-dup 限定词形态漏判 / allow 硬上限 / 真登记表入自证 / 死用例门 scanned==0 判 2 / 读数门 update-baseline 拒绝脏树）＋ 新收 4 条（ci-toolchain-pin-consistency · gate-ci-wiring-new-gates · capability-tree-clippy-debt · cap-dup-acp-server-converge）。 2026-10-21 clippy 覆盖轮（提交 6f4e29cb8）：clippy 棘轮门成体（判据体＋壳＋基线，作用域机制补强）＋ nt-neocode-rules 20 条存量清零并入 CI 两条 clippy 腿（16 个未 lint crate 的第 1 个）＋ 退场 1 条（neocode-rules-clippy-debt：20 条已清且已入腿）＋ 裁决书 B3-1/B3-3 两条前提勘误（dup-types 判据不在 CI 且看不见 crates/；evaluate_slices 裁决只看存在性 ⇒ 表内顺序当前不影响裁决）＋ 两份施工单入库（deny 源合一 539 行 / dsh 批次 1 864 行）。 2026-10-21 晶体意识自持回路窗：新增 6 条（crystal-activation-value 记忆激活值缺关系权重/身份相关性 · （跨茧 id 冲突已于 26ed8fbe3 修复并退场）· crystal-three-call-gate 三次呼唤才进第一层 · crystal-interpretation-layer 成长链仅剩的解释层 · douyin-remaining-corpus 语料仍缺 8 作品+9 音轨 · nt-ingest-scheduler 持续摄入缺统一调度面）⇒ 34→40。蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49， 2026-10-21 晚 统一任务清单轮：退场 1 条（crystal-core-test-crate-path-break —— HEAD 实测 nt_crystal_core/tests.rs 内 crate 外路径 neotrix 双冒号 命中 0 ⇒ E0433 已不复存在）＋ 新收 2 条（ci-wire-3-uncovered-gates · release-version-line-divergence）⇒ 137→138 条在账。 2026-10-21 晚 统一任务清单轮（第二批）：新收 2 条（crystal-plugin-compat-path-nt-data-cell —— 两道门独立复现该缺陷但无 CI 腿，且相关文件正被别窗在途改动 ⇒ 本窗只报不改；task-index-blindspot-unregistered-gates —— 352 脚本仅 59 入索引 ⇒ 元门看不见未登记的门）＋ 任务索引登记表纠正（平台采集组陈旧 18 天 ⇒ 已纠正并新登记一次性审计组）⇒ 138→140 条在账。 2026-10-21 晚 统一任务清单轮（第三批）：新收 1 条（doc-pointer-drift-repo-wide —— 仓级指针存量约 2037 处，本窗的门只扫正典文档集 ⇒ hard=0）＋ 新建文档指针门（先探针后门；空根 rc=2 判据未生效）⇒ 140→141 条在账。 2026-10-21 晚 统一任务清单轮（第四批）：退场 1 条（agents-pointer-drift-roadmap-path —— 已修完：带前缀死链 33 处消除（14 个文件、45 行纯路径替换，逐条 test -e 核实；新建的文档指针门在正典文档集上读数 hard=0）⇒ 残余的裸名指针另立条目 bare-name-pointer-attribution）⇒ 141→141 条在账。 2026-10-21 晚 统一任务清单轮（第五批，遗留缺陷入口对账落地）：退场 1 条（open-defects-stale-reconcile —— 对账已完成：7 条逐条复核 ⇒ 只开 2 条）＋ 新收 5 条（integration-test-reenable-nt-meta · license-exception-stale-record · capability-market-ui-panel · capability-ring-inner-verification-wiring · roadmap-status-column-stale）⇒ 遗留缺陷入口的未关闭数由 7 降到 2（P2-11 / N1）⇒ 141→145 条在账。
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -2097,3 +2097,52 @@ items:
   created: '2026-10-22'
   updated: '2026-10-22'
   evidence: "2026-10-22 实测：`outputs` 下 `get_surfaces` / `pet_asset` / `pet_list` / `pet_pick` / `pet_presence` / `pet_wander` / `ping` / `updater_keygen` / `updater_sign` 九处的 `keys` 为 null ⇒ 契约生成器只能判入参漂移。出参改名时桌面端解析会静默失效而门仍绿（本仓「报 PASS 却结构上不可能失败」的形状）。完成定义：① 逐命令从 Rust 侧真实返回结构导出 keys（不手写猜）；② 生成器把 outputs 的 null 视为未声明并在 `--check` 里报红；③ 先证明新判据会失败（把某个 keys 改错 ⇒ 门红），再让真实清单转绿。"
+- id: judge-registry-ci-two-way-ledger
+  title: "门登记 ⇄ CI 双向对账缺失：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免"
+  status: pending
+  priority: high
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测（读数命令：python3 plugins/scripts/ops/nt_domain_readout.py）：门登记表 plugins/scripts/gate-registry.tsv 共 63 条（48 injectable / 15 opaque）；.github/workflows/*.yml 实际引用脚本 85 个；交集仅 30 ⇒ **登记但 CI 不跑 33 条**（已逐条点名：check-naming.sh / check-dead-config-flag.sh / check-fake-signal.sh / check-hooks-consistency.sh / check-tool-entrypoints.sh 等）＋ **CI 跑但未登记 55 个**（ops/ 下的门大多未登记）＋ nt_ci_wiring.py 报告 **196 个脚本既无 CI 腿也未登记豁免**。⇒ 登记制只覆盖了 check-*.sh 的一部分，ops/ 层的门基本在制度外。完成定义：① 扩门登记制的范围到 ops/ 层（登记表加一列 source 层，或新增 ops 登记表）；② 「登记但 CI 不跑」逐条写豁免或补腿，归零；③ 「CI 跑但未登记」补登记；④ 做成门（覆盖缺口超出阈值即红），且门自己要有 --selftest 死活两态。⛔ 不要靠「把登记项改成 opaque」清零。"
+- id: judge-exit-code-transparency
+  title: "门/生成器脚本的退出码必须透传：报 FAIL 而进程 rc=0（结构上不可能失败）"
+  status: pending
+  priority: high
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测（本窗亲手踩到并修掉一个实例）：plugins/scripts/ops/nt_topology.py 的 main() 返回值被 `if __name__ == \"__main__\": main()` 丢弃 ⇒ 指针自检明明打印 FAIL，进程仍 rc=0 ⇒ 接入它的 CI 腿会一直绿。已修为 `raise SystemExit(main())`，并用变异探针证明：写回一条死链 ⇒ rc=1 且产物不被改写；还原后 rc=0。同类风险在仓内其它脚本普遍存在（凡 main() 有返回值而入口不 SystemExit 的都算候选）⇒ 需要一条仓级判据。完成定义：① 写一条门/脚本扫描（AST 或文本级）：入口处调用 main()/run() 但没有 SystemExit/exit 传递返回值 ⇒ 判红；② 先用 --selftest 证明它能判红（夹具：造一个吞返回值的脚本 ⇒ 门红）；③ 扫出的候选逐个修或显式豁免。"
+- id: judge-generator-pointer-selfcheck
+  title: "生成器写出前必须自检指针存活（fail-closed）：重建即产出死链"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测（实例已修，类未清）：plugins/scripts/ops/nt_topology.py 曾写死已搬走的目录层级（DIR-REMEDY-2026-09-28.md 的旧路径）⇒ **每次重建都把死链写进产物**，而文档指针门只扫正典文档集 ⇒ 没人发现（已修：改成真路径 ＋ 写出前自检指针存活，有死链则拒绝落盘并 rc=1 ＋ --selftest 死/活两态）。同类生成器还有：nt_unified_tasks.py（产物已修，产物新鲜度有 --check 门）、nt_topology.py 之外的 CODE-TOPOLOGY/ARCHITECTURE-MAP 类文档生成器等。完成定义：① 列出仓内全部「写文件的生成器」清单（按写出文件判定）；② 每个补上写出前自检（指针存活 / 关键数字可复算）；③ 逐个 --selftest 证明会失败；④ 若已有 --check 类门则与自检合并，不新增第二套。"
+- id: judge-reflex-r1-r5-r6-close
+  title: "反射门 R1/R5/R6 收口（PASS 5 / FAIL 3）⇒ 才能去掉 CI 的 continue-on-error"
+  status: pending
+  priority: high
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测（plugins/scripts/ops/nt_reflex_gate.py，机器判据 8 条）：**PASS 5 / FAIL 3** —— R1 阻塞优先（新吸收文档 2 个小节缺同段分层表：ABSORPTION-DESKTOP-PET-CROSSPET / ABSORPTION-OPENINTELLIGENTUI）、R5 数字只信干净检出（2/19 份交接件的数字无出处标注）、R6 标记用文字（装饰符号存量 123 个文件，干净检出 HEAD 口径）。本窗已把 R5 红点从 3 降到 2（自己那份交接件补了「主工作树参考数字」标注后不再被点；余下为别窗 handoff-batch22-parallel-2026-10-21.md）。⇒ 与已有条目 reflex-gate-full-green-then-block 同源，本条只记本窗新读数与 R5 的部分进展（该条记总案与拆分阻断的前置）。完成定义：R1/R5/R6 三条全绿 ⇒ 删掉 .github/workflows/ci.yml 该步的 continue-on-error: true ⇒ 确认 nt_ci_wiring.py 的 (U) 判据转绿。⛔ 红点落在别窗在途文件上的部分只报不改。"
+- id: unified-tasks-triage-backlog
+  title: "统一清单分诊队列 1084 条的主题化裁决（机器只给候选，登记是人的裁决）"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测（python3 plugins/scripts/ops/nt_unified_tasks.py）：本窗把统一清单的**源集合**从「交接件 + 缺陷入口 + 排期 + 特性 + 审计」扩到**再加路线/审计文档**（docs/architecture/misc/roadmap 与 .../audit 下的待办类小节，同一套小节关键词与列表提取器，仍只出候选不自动晋升）⇒ 候选 1258 → 1315、未入账分诊 1034 → **1084**、去重后并集 176 → 182。⇒ 「统一」此前名不副实：路线正典里不在 FINAL-ROADMAP §5 的那几份（REDUNDANCY-FLAT-MISALIGN 的 P0 修裁判段、FOLLOWUP-TASKS 的 A~F 组、BLUEPRINT-EVO-DEFECT 的裁决表）从未进过分诊队列。完成定义：① 按主题分批裁决（先 A 类裁判 → B 类死面 → 其余）；② 每批裁决结果落 TODO.yml；③ 分诊队列里「未入账」数随裁决单调下降（做成棘轮）。⛔ 不要把散文候选直接批量登记进台账（噪声高，会把台账灌成散文镜像）。"
+- id: zero-consumer-pending-review-232
+  title: "零消费者台账 232 条待复核 + 3 条接线候选的逐条处置"
+  status: pending
+  priority: medium
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测（python3 plugins/scripts/ops/nt_zero_consumer_audit.py --json）：neotrix-core/src 下 dead（全仓零引用）**1287** 条、file_local（模块级零消费者）6313 条；台账 docs/architecture/absorption-sources/zero-consumer-ledger-2026-10-21.tsv 的处置分布为 design-only 1052 / pending-review **232** / wiring-candidate **3**。本窗只做只读复核（rg_reliable.py 抽查 register_agent_card / save_field / public_catalog / AgentTeamResult / list_agent_cards 五个 dead 条目：仓内仅文档提及、无代码引用 ⇒ 分类成立，工具口径可信）。⇒ 232 条待复核是**开码工作量**，不是批量可删量。完成定义：① 逐条开码落 ①接线 ②删除 ③显式 design-only；② 3 条接线候选要么接上生产调用方（可在代码面指出），要么显式退役；③ dead 棘轮（--max-dead）随之下降。⛔ 禁自动删（仓内既有纪律）。"
+- id: domain-readout-single-command
+  title: "全域读数一条命令：已落地脚本，剩「接进 Makefile 与 CI 腿 + 覆盖缺口项」"
+  status: pending
+  priority: low
+  created: '2026-10-22'
+  updated: '2026-10-22'
+  evidence: "2026-10-22 实测：**已落地** plugins/scripts/ops/nt_domain_readout.py（一条命令复跑 §1 全表读数；不自立判据，只汇总仓内既有工具：nt_arch_audit.py 的 12 道门 + 统一清单新鲜度 + 锁审计 + 文档指针 + 零消费者存量；产物 docs/sessions/2026-10/domain-readout.json 带 meta.tree 口径标记（clean/dirty(n)）⇒ 脏树读数被诚实标成「主工作树参考数字」；--selftest 证明「有红 ⇒ 整体红 / 全绿 ⇒ 整体绿」两态）。**未做**：① Makefile 无 domain-readout 目标（现有 unified-tasks / unified-tasks-check / arch-audit 三个）；② CI 无腿（按 judge-registry-ci-two-way-ledger 的口径，登记门必须有腿或豁免）；③ 覆盖缺口项（33/55/196）未进读数表。完成定义：① Makefile 目标 + CI 腿（或显式豁免登记）；② 读数表补「门登记 ⇄ CI 对账」一行（复用 nt_ci_wiring.py，不新写判据）；③ 读数门在 CI 里必须能判红（拿一个已知红项做变异探针）。"

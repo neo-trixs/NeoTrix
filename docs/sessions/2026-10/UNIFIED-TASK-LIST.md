@@ -1,4 +1,4 @@
-# 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）
+# 统一任务清单（全域交接文档 + 路线/审计文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）
 
 > 本文件是**生成物**（`plugins/scripts/ops/nt_unified_tasks.py`），不要手改。
 > 改判据改生成器再重跑；`--check` 是门（产物与源不一致 ⇒ rc=1）。
@@ -8,20 +8,20 @@
 1. **唯一任务数据源仍是 `TODO.yml`** —— 本清单是**视图**，不替代正典。
 2. **并集不是相加** —— 遗留缺陷入口、排期正典与特性级清单**指向同一批工作**
    （依据 `docs/sessions/OPEN-DEFECTS.md` §去重说明）⇒ 下面每个数都标了口径。
-3. **散文提取不自动晋升** —— 交接文档正文里的待办是自由散文，机器只给候选；
+3. **散文提取不自动晋升** —— 交接/路线/审计文档正文里的待办是自由散文，机器只给候选；
    候选一律进 §5 分诊队列，**登记进台账是人的裁决动作**。
 
 ## 1. 总量（按口径分列，不要横向相加）
 
 | 口径 | 数量 | 说明 |
 |---|---:|---|
-| 台账在账（TODO.yml 全部） | 145 | 其中待办 144 / 进行中 1 |
+| 台账在账（TODO.yml 全部） | 159 | 其中待办 158 / 进行中 1 |
 | 遗留缺陷入口未关闭 | 2 | `OPEN-DEFECTS.md`「待处理」表内未标已修的行 |
 | 排期正典未完成（批次 A~E） | 6 | `FINAL-ROADMAP` §5，去掉已标完成行 |
 | 特性级清单未完成（第 1 部分） | 12 | `FEATURE-MAP-TASKS` 第 1 部分 |
 | 需裁决项（排期 + 特性两侧） | 9 | 需项目所有者裁决，agent 不能自裁 |
-| 架构审计非绿门 | 3 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
-| **去重后并集** | **176** | 同一件事只算一次；映射见 §4 |
+| 架构审计非绿门 | 2 | 跑仓内既有判据的结果（快照，带 HEAD sha）⇒ 权威值看 CI |
+| **去重后并集** | **189** | 同一件事只算一次；映射见 §4 |
 
 ## 2. 台账（TODO.yml，唯一真源）
 
@@ -41,12 +41,15 @@
 | high | `headroom-feature-gates-verify` | 未开始 | Headroom 压缩落地的 feature 门未跑完（本窗卡 desktop 后主动中止）；需复跑 7 个非默认 feature |
 | high | `integration-surface-burndown` | 未开始 | integration 红面收敛（enum2 全量枚举 16 bin / 32 测试；T2 聚合修复后全域首次可见） |
 | high | `isolated-verify-postrun-guard` | 未开始 | 隔离验证器缺两道闸 —— 跑完命令后不核对树（⇒ 判定可能来自「目标没编」）＋ 不记录「哪些目标真被编了」 |
+| high | `judge-exit-code-transparency` | 未开始 | 门/生成器脚本的退出码必须透传：报 FAIL 而进程 rc=0（结构上不可能失败） |
+| high | `judge-reflex-r1-r5-r6-close` | 未开始 | 反射门 R1/R5/R6 收口（PASS 5 / FAIL 3）⇒ 才能去掉 CI 的 continue-on-error |
+| high | `judge-registry-ci-two-way-ledger` | 未开始 | 门登记 ⇄ CI 双向对账缺失：33 条登记门 CI 不跑、55 个 CI 脚本未登记、196 个脚本既无腿也无豁免 |
 | high | `kb-backup-retention-by-bytes` | 未开始 | KB 备份按「份数」保留（keep_n=10）⇒ 库越大越致命：6.8G × 10 = 68G 备份 |
 | high | `local-run77-commits-merge` | 未开始 | 本地 10 条提交（run-77 修复 + §9.27 交接 + TODO 14→13）只在 /tmp/nt_fix75 与 backup 分支 —— 须合并进主工作树 |
 | high | `mcp-snapshot-regenerate-after-game-tools` | 未开始 | MCP 发布面加了 game_generate / game_play 后，冻结面快照 config/mcp-tools-snapshot.json 尚未由 live 二进制重生（ |
 | high | `neobot-tool-exec-isolation` | 未开始 | neobot 工具执行隔离：文件面 + 命令面都上了路径牢笼（词法），实测漏判/误判清单已列，剩沙箱级缺口 |
 | high | `neocode-deny-source-merge` | 未开始 | neocode 两套 deny 源未合并 —— config rules 的 deny 未进暴露面（工具描述仍可能给模型） |
-| high | `nt-crystal-serve-capability-call-exit-zero` | 未开始 | nt-crystal-serve capability-call 派发失败时仍返回退出码 0 —— 只看退出码的调用方会把失败当成功 |
+| high | `neocode-permission-mode-unreachable` | 未开始 | neocode 的 permission_mode 没有任何生产写点 ⇒ 模式永远 auto，shell 实际无审批 |
 | high | `nt-web-redirect-not-rechecked` | 未开始 | 抓取链不逐跳复核重定向 ⇒ 私网可达性可绕（red-bean-qing-tuan 的每跳复核缺口） |
 | high | `rg-silent-failure-guard` | 未开始 | rg 在重 I/O 下静默返回 0 ⇒ 否定断言必须带对照探针（已有 rg_reliable.py，未接进门） |
 | high | `secret-vault-key-not-agent-visible` | 未开始 | 密钥金库的「agent 永远看不到明文」这一层没有 —— read_key 把明文交回调用方 |
@@ -60,7 +63,7 @@
 | high | `trade-idempotency-same-transaction` | 未开始 | 贸易 D4 幂等 —— 悬空 PENDING 键永久 409（可用性缺口）；裁决选 B（过期回收）先做、A 第二阶段、C 不做 |
 | high | `trade-lead-role-layer-e2e-http` | 未开始 | 对话询盘端点的端到端 HTTP 用例（起真服打一次 POST /v1/trade/leads/conversation） |
 | high | `trade-product-g0-decisions` | 未开始 | 产品 G0 决策 Q1–Q7 需用户拍板（试点客户 / 目标市场 / 定价 / 数据驻留 / 密钥托管 / 首发范围 / 内嵌域处置） |
-| high | `trade-product-object-drafts` | 未开始 | 产品 N3：对象动作产出草稿（询价给采购 / 催尾款 / 生产同步）—— 机制已就位但对象动作还没接上 |
+| high | `trade-product-object-drafts` | 未开始 | 产品 N3：对象动作产出草稿（询价给采购 / 催尾款 / 生产同步）—— 已接上（一条通用路径，不是三份） |
 | high | `trade-web-launch-blockers` | 未开始 | 外贸 Web 上线前 3 个 P0 阻断（贸易面未鉴权/生产库内存态/无限流）+ 业务链 E2E 与探活缺失 |
 | high | `unwired-spec-annotation-must-attach-to-item` | 未开始 | 零读点批注插错位置曾把 HEAD 打成红的 —— 批注缺机器标记 ＋ 无「悬空 doc 注释」扫描门 |
 | high | `windows-ledger-42-closure` | 未开始 | windows ledger 42 条修复收口（c1ad8bac5；run-71 验收 + hook×8/tui×7 他窗遗留 15 条） |
@@ -96,6 +99,7 @@
 | medium | `headroom-shrink-retrieve-wiring` | 未开始 | 压缩存储 retrieve/stored_entries 无生产调用方 —— marker 只带 id，模型无法自动取回 |
 | medium | `install-dialog-null-panel-crash` | 未开始 | 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（选项 a 已实施=面板内路径输入；余真机探针复跑） |
 | medium | `integration-test-reenable-nt-meta` | 未开始 | 集成测试仍被禁用：neotrix-core/tests/nt_meta_integration.rs.disabled（5 处 E0432 import + 3 条前置）⇒ 当前无 |
+| medium | `judge-generator-pointer-selfcheck` | 未开始 | 生成器写出前必须自检指针存活（fail-closed）：重建即产出死链 |
 | medium | `judge-three-layer-vocabulary-conflict` | 未开始 | 「修裁判」P0-4 —— 三套层词汇融合为一套（裁决：不做拍平，做「一套规范 + 显式轴分离 + 一道门」） |
 | medium | `layerfs-clean-end-refuse-uncommitted` | 未开始 | 「收工拒绝未提交」机制 —— 交接完成前若本窗声明路径仍有未提交改动 ⇒ 不得标完成 |
 | medium | `main-worktree-shared-wip-attribution` | 未开始 | 主工作树 59 处未提交改动与 TODO.yml 22 条属他窗（trade/headroom 窗）WIP —— 须由属主窗口自行提交 |
@@ -105,11 +109,17 @@
 | medium | `neobot-approval-two-surfaces` | 未开始 | neobot 审批面两套并存（ledger findings vs review_queue 选择题面板）⇒ 语义分裂（桌面走前者、CLI 走后者） |
 | medium | `neobot-changes-panel-ui` | 未开始 | neobot 桌面端「本轮文件」页 —— 列出本轮文件改动并渲染 diff（content_omitted 的第一个真实读点） |
 | medium | `neobot-desktop-realwindow-e2e` | 未开始 | neobot 桌面真窗 e2e —— 已真跑并覆盖 9 环，仍缺 4 项新功能（重生成 / 编辑用户消息 / 分页 / 压缩摘要可见） |
+| medium | `neobot-http-retry-backoff` | 未开始 | neobot HTTP 单跳无重试：429/5xx 直接变成用户可见失败 |
+| medium | `neobot-mcp-cancel-unwired` | 未开始 | neobot 停止信号到不了 MCP 调用：单次最长 20s 无法中断 |
 | medium | `neobot-nightly-launchd-schedule` | 未开始 | neobot 夜间真窗 e2e 的调度：真机装/卸已验通 ＋ 真跑在飞，剩「跑出 report.md」与常驻化 |
 | medium | `neobot-realwindow-nightly-window` | 未开始 | neobot 真窗 e2e：失败静默已修（退出码），门已存在；剩一次真跑与 CI 接线 |
 | medium | `neobot-skill-bundled-tools` | 未开始 | 技能自带工具没有授权口径（技能只能给指令，不能扩能力面） |
+| medium | `neobot-ui-contract-outputs` | 未开始 | desktop-ui/ui-contract.json 有 9 个命令的输出形状仍是 null |
+| medium | `neocode-acp-editor-unwired` | 未开始 | neocode 的 ACP 服务零消费：AcpServer::run_stdio 没有任何生产入口 |
+| medium | `neocode-auto-compact-config-dead` | 未开始 | neocode 的 auto_compact 配置零读点，交互面也没有 /compact |
 | medium | `neocode-doc-stale-round2` | 未开始 | neocode 第二轮陈旧陈述订正（4 条新发现 ＋ 基准文档过期行） |
 | medium | `neocode-doctor-verify-spec` | 未开始 | neocode 规格缺口：bundled /doctor 四区 与 /verify＋/run 食谱闭环（先出规格，勿自造） |
+| medium | `neocode-hooks-trigger-density` | 未开始 | neocode hooks 只接了 6/33 个事件（其余 27 个配了也不触发） |
 | medium | `neocode-provider-ssrf-guard` | 未开始 | neocode provider base_url 的 SSRF 最小闭环（出网白名单校验）—— 现在做最便宜，开放自定义地址后就变贵 |
 | medium | `neocode-readout-ratchet` | 未开始 | neocode 成熟度读数（文件/行/测试数）手工维护 ⇒ 已漂移；改为门重算比对 |
 | medium | `neocode-tool-arms-consistency-gate` | 未开始 | neocode 暴露面工具表与 execute_tool 的臂表无门钉住 —— 现在逐项一致（8 == 8），但改了任一边不会红 |
@@ -138,24 +148,28 @@
 | medium | `trade-product-customer-receivables` | 未开始 | 产品 N7：客户侧预付款与应收台账缺位（节点 27/37/38）—— 目前只有采购侧的钱，客户侧的钱没有落点 |
 | medium | `trade-product-extension-as-client` | 未开始 | 产品：外贸回复扩展改造成产品客户端（读询盘 / 出草稿 / 回写）—— 依赖回话步骤落地后再定接口形态 |
 | medium | `trade-product-market-manifest-sync` | 未开始 | 贸易产品两条能力只在上架清单的运行期 JSON 里，编译期兜底清单缺 ⇒ 运行期 JSON 缺失或损坏时能力从市场消失 2026-10-21 更新（合规能力接线后）：现在三条能力在 |
-| medium | `trade-product-policy-checks` | 未开始 | 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 对应威斯迪红线 3/4/5 |
-| medium | `trade-product-sla-and-redaction` | 未开始 | 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— 对应红线 1/2 |
+| medium | `trade-product-policy-checks` | 未开始 | 产品 N4：政策型校验（利润率下限 / 交期下限 / 评审否决）—— 已做（租户门槛在动作前被读出来并拒绝） |
+| medium | `trade-product-sla-and-redaction` | 未开始 | 产品 N2 逐节点时限（SLA）与 N5 字段级保密（成本/供应商按角色脱敏）—— N5 已做，N2 仍缺 |
 | medium | `trendshift-agentrun-workflow-dsl` | 未开始 | agentrun 的闭集词汇表 + 「图即文档」工作流 DSL 未接（Apache-2.0，可取码） |
 | medium | `trendshift-context-event-ledger` | 未开始 | 上下文事件账（compaction/prune/inject/model/mode + turn/step 归因）未建 —— 当前无消费者故 design-only |
 | medium | `trendshift-quorumforge-adjudication` | 未开始 | 多 agent 证据裁决层（加权投票/弃权/四档判定）未接；前置问题是 aggregation 零生产调用方 |
 | medium | `unified-task-registry` | 未开始 | 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）—— 生成物 + 门 + 未入账分诊队列 |
+| medium | `unified-tasks-triage-backlog` | 未开始 | 统一清单分诊队列 1084 条的主题化裁决（机器只给候选，登记是人的裁决） |
 | medium | `wip-claim-timeout` | 未开始 | WIP 认领 + 超时接管 —— 把「不碰他窗在途改动」从永久纪律改成有时限的等待 |
 | medium | `wired-criterion-reachability-condition` | 未开始 | 核心建议：接线类判据不能只数调用点 ⇒ 判据要能指出「在什么条件下这条路会被走到」 |
 | medium | `zero-consumer-next-batch-scope` | 未开始 | 零消费者余项 1287 条的下一批范围（只做可动项；⛔ 不再批量标注） |
+| medium | `zero-consumer-pending-review-232` | 未开始 | 零消费者台账 232 条待复核 + 3 条接线候选的逐条处置 |
 | low | `b22-license-ledger-auto` | 未开始 | 许可核验仍是人肉步骤 —— 37 源里 9 种许可边界（含 3 种非 OSI + 1 专有）靠人记 |
 | low | `b22-notes-dir-anchor` | 未开始 | 过程底稿目录从 notes/ 改锚到 docs/notes/ 之后，旧路径的清理习惯仍在制造误删风险 |
 | low | `ci-fmt-drift-sweep` | 未开始 | 全树 fmt 漂移清理（2098 文件/17334 hunk @1.95.0 钉版口径）—— 红线已改基线棘轮，存量待冻结窗口大扫 |
+| low | `domain-readout-single-command` | 未开始 | 全域读数一条命令：已落地脚本，剩「接进 Makefile 与 CI 腿 + 覆盖缺口项」 |
 | low | `headroom-shrink-persistence` | 未开始 | 压缩可恢复存储仅进程内（128 条/30min TTL），重启失效；跨重启需求未裁决 |
 | low | `hermes-unknown-price-state` | 未开始 | 路由缺 unknown 价态（oh-my-hermes 对账缺口）—— 未知来源的模型价态没有一等表示 |
 | low | `layerfs-per-step-checkpoint` | 未开始 | 每步 checkpoint（每次工具调用一个可回退点）—— 本轮判「不追」，只记再开条件 |
 | low | `license-exception-stale-record` | 未开始 | 许可例外登记陈旧：.neotrix/LICENSE-EXCEPTIONS.md 里的 ACKNOWLEDG-2 指向已删除的 vendored 树 ⇒ 例外记录本身成了死链 |
 | low | `neobot-acp-stub-http-flaky` | 未开始 | nt_acp 的 stub HTTP 用例在满负载并行下偶发红（环境性 flake，须登记或修） |
 | low | `neobot-desktop-ci-package` | 未开始 | neobot 桌面壳无 CI 打包流水线（release.yml 只发 Rust 二进制，不含 NeoBot.app） |
+| low | `neobot-mcp-multi-image` | 未开始 | neobot MCP 多图只保留第一张：其余落盘但模型看不见 |
 | low | `neobot-new-gates-ci-wiring` | 未开始 | 本轮三道新门（夜间状态门 / GenUI 路由门 / 门自证）还没接进 CI |
 | low | `neobot-readiness-parity-gate` | 未开始 | 技能/插件加权就绪度分：打分器已入库，缺矩阵本体与「必须项未完成即红」 |
 | low | `neobot-shuttle-mcp-optional` | 未开始 | shuttle-mcp 可当被测 stdio MCP server（条件性，不接其部署能力） |
@@ -208,7 +222,6 @@
 | 需裁决 | `decide-feature-6` | N-6b/N-7 何时做 | 第 4 部分 · ⛔ 需裁决（6 项，本清单不给答案） | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` |
 | 审计 | `装饰符号` | [FAIL] 装饰符号：注释里的装饰符号（R-DECOR-1；只看 .rs，字符串字面量不算） | python3 plugins/scripts/ops/nt_decor_noi | `docs/sessions/2026-10/arch-audit.json` |
 | 审计 | `CI 腿登记` | [FAIL] CI 腿登记：新门是否真接进 CI（未接 = 绿色无效） | python3 plugins/scripts/ops/nt_ci_wiring | `docs/sessions/2026-10/arch-audit.json` |
-| 审计 | `文档 claims` | [FAIL] 文档 claims：文档里的「已接线/已实现」等断言是否可证 | bash plugins/scripts/check-doc-claims.sh | `docs/sessions/2026-10/arch-audit.json` |
 
 ## 4. 去重映射（同一件事只算一次）
 
@@ -218,9 +231,9 @@
 
 （本次未发现缺陷项映射到排期项）
 
-## 5. 未入账分诊队列（交接件散落的候选）
+## 5. 未入账分诊队列（交接件与路线/审计文档散落的候选）
 
-交接件待办类小节共抽出 1258 条候选：已指到台账 id 22 条、与在账条目同题（机器判）128 条、**未入账 1034 条**；另有 51 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
+待办类小节共抽出 1315 条候选（交接件 1261 条 ＋ 路线/审计文档 54 条）：已指到台账 id 22 条、与在账条目同题（机器判）133 条、**未入账 1084 条**（其中路线/审计文档来源 48 条）；另有 53 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。
 
 按出处月份分布：
 
@@ -228,12 +241,15 @@
 |---|---:|
 | 2025-09 | 6 |
 | 2026-09 | 151 |
-| 2026-10 | 877 |
+| 2026-10 | 879 |
+| misc | 48 |
 
 最近出处的前 60 条（同题已合并，全量见机读产物 `unified-tasks.yml` 的 `triage_queue`）：
 
 | 出处 | 候选 |
 |---|---|
+| `docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md` | 若要扩大门的覆盖面（未做，属另立一单）：门的解析器只能判文件/模块级断言， |
+| `docs/sessions/2026-10/handoff-doc-claims-subject-binding-2026-10-22.md` | DOC_CLAIMS_SESSIONS=1 口径下本门仍报 3 处红（docs/sessions//handoff-*.md 的时点记录）， |
 | `docs/sessions/2026-10/handoff-trendshift-composition-2026-10-21.md` | Fleet UI / Context Browser：design-only（同上）。 |
 | `docs/sessions/2026-10/handoff-trendshift-composition-2026-10-21.md` | feature 门 check-feature-gates.sh --quick：本窗未跑（时间 + 他窗并发）， |
 | `docs/sessions/2026-10/handoff-trendshift-composition-2026-10-21.md` | census 许可字段：repos.csv 新增 379 行的 stars/language 为空（与既有 79% 存量同况）； |
@@ -292,15 +308,15 @@
 | `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | R4：浏览器动作空间改「表内下标」 —— 先出清单（逐条标本地判据能否覆盖），再分批接 |
 | `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | 阻塞 1（并发）：本窗两次撞到他窗未提交 WIP导致编译红 —— |
 | `docs/sessions/2026-10/handoff-batch23-smelt-2026-10-21.md` | 阻塞 3（历史归属事故 · 两轮）：本窗的产出两度被别窗的 git commit --only 卷走 —— |
-| `docs/sessions/2026-10/handoff-batch22-parallel-2026-10-21.md` | W5 9 仓映射复核（被限流）⇒ 建议下一窗优先做（它是「产能瓶颈在判定」的验证面）， |
-| `docs/sessions/2026-10/handoff-batch22-parallel-2026-10-21.md` | AST 作用域遍历段错误 ⇒ TODO nt-locate-ast-scope-walk-segfault（边界校验修法已写明）。 |
-| … | 其余 974 条见机读产物 |
+| … | 其余 1024 条见机读产物 |
 
 ## 6. 源健康（文件在否）
 
 | 源 | 在 | 字节 |
 |---|---|---:|
-| `TODO.yml` | 是 | 247093 |
+| `TODO.yml` | 是 | 262097 |
 | `docs/sessions/OPEN-DEFECTS.md` | 是 | 28152 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` | 是 | 28322 |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 是 | 26206 |
+| `docs/architecture/misc/roadmap/*.md` | 是 | 9 |
+| `docs/architecture/misc/audit/*.md` | 是 | 10 |

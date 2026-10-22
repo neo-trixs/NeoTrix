@@ -574,6 +574,63 @@ def load_handoff_candidates(root: Path) -> list:
     return out
 
 
+PLAN_DIRS = (
+    "docs/architecture/misc/roadmap",
+    "docs/architecture/misc/audit",
+)
+
+
+def load_plan_candidates(root: Path) -> list:
+    """路线/审计文档里的待办类小节候选（散文提取，未分类）。
+
+    为什么补这一层（2026-10-22）：统一清单原先只扫**交接件**
+    （`docs/sessions/handoff-*.md`）⇒ 路线正典里不在 FINAL-ROADMAP §5 的
+    那几份（REDUNDANCY-FLAT-MISALIGN 的 P0「修裁判」段、FOLLOWUP-TASKS 的
+    A~F 组、BLUEPRINT-EVO-DEFECT 的裁决表）与**审计类文档**里的「仍开项」
+    从未进入分诊队列 ⇒ 「统一」名不副实。
+
+    口径与交接件层**完全一致**（同一套小节关键词与列表提取器）：
+    提出来的只是**候选**，不自动晋升为台账条目（§0 铁律 3）。
+    """
+    out = []
+    for rel_dir in PLAN_DIRS:
+        base = root / rel_dir
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob("*.md")):
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeDecodeError):
+                continue
+            rel = str(path.relative_to(root))
+            for level, title, body in markdown_sections(lines):
+                if level == 0 or not any(k in title for k in TODO_SECTION_KEYWORDS):
+                    continue
+                for lineno, text in iter_candidates(body, 0):
+                    cleaned = clean_item(text)
+                    if len(cleaned) < 8:
+                        continue
+                    if re.fullmatch(r"(见|参见|详见|略|同上)\s*§?\s*\d*(\.\d+)*", cleaned):
+                        continue
+                    out.append(
+                        {
+                            "tier": "plan",
+                            "uid": f"plan:{rel}#{lineno}",
+                            "id": None,
+                            "title": cleaned[:220],
+                            "status": "candidate",
+                            "priority": "unset",
+                            "owner": rel,
+                            "source": rel,
+                            "loc": f"line {lineno} (## {title})",
+                            "evidence": "",
+                            "links": [],
+                            "confidence": "candidate",
+                        }
+                    )
+    return out
+
+
 def classify_candidates(candidates: list, known: list) -> tuple:
     """把交接件候选分三类：linked（已指到台账 id）/ dup（与已知条目同题）/ unregistered（未入账）。
 
@@ -678,7 +735,9 @@ def build_model(root: Path) -> dict:
     audits = load_audit(root)
 
     known = todo + defects + roadmap + features + decisions + audits
-    candidates = load_handoff_candidates(root)
+    handoff_cands = load_handoff_candidates(root)
+    plan_cands = load_plan_candidates(root)
+    candidates = handoff_cands + plan_cands
     linked, dup, unregistered, closed_skipped = classify_candidates(candidates, known)
 
     # 去重映射：roadmap 的 "A5 = N-4" 之类 ⇒ 同一件事
@@ -711,6 +770,9 @@ def build_model(root: Path) -> dict:
         "handoff_probable_dup": len(dup),
         "handoff_unregistered": len(unregistered),
         "handoff_closed_skipped": closed_skipped,
+        "handoff_only_candidates": len(handoff_cands),
+        "plan_candidates": len(plan_cands),
+        "plan_unregistered": sum(1 for c in unregistered if c.get("tier") == "plan"),
         "audit_red": len(audits),
     }
 
@@ -728,6 +790,12 @@ def build_model(root: Path) -> dict:
         p = root / rel
         sources_health.append(
             {"source": rel, "exists": p.exists(), "bytes": p.stat().st_size if p.exists() else 0}
+        )
+    for rel_dir in PLAN_DIRS:
+        p = root / rel_dir
+        n_files = len(list(p.rglob("*.md"))) if p.exists() else 0
+        sources_health.append(
+            {"source": rel_dir + "/*.md", "exists": p.exists(), "bytes": n_files}
         )
 
     return {
@@ -797,7 +865,7 @@ def render_md(model: dict) -> str:
     """人读产物。"""
     c = model["counts"]
     lines = []
-    lines.append("# 统一任务清单（全域交接文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）")
+    lines.append("# 统一任务清单（全域交接文档 + 路线/审计文档 + 遗留缺陷 + 排期正典 + TODO.yml 台账）")
     lines.append("")
     lines.append("> 本文件是**生成物**（`plugins/scripts/ops/nt_unified_tasks.py`），不要手改。")
     lines.append("> 改判据改生成器再重跑；`--check` 是门（产物与源不一致 ⇒ rc=1）。")
@@ -807,7 +875,7 @@ def render_md(model: dict) -> str:
     lines.append("1. **唯一任务数据源仍是 `TODO.yml`** —— 本清单是**视图**，不替代正典。")
     lines.append("2. **并集不是相加** —— 遗留缺陷入口、排期正典与特性级清单**指向同一批工作**")
     lines.append("   （依据 `docs/sessions/OPEN-DEFECTS.md` §去重说明）⇒ 下面每个数都标了口径。")
-    lines.append("3. **散文提取不自动晋升** —— 交接文档正文里的待办是自由散文，机器只给候选；")
+    lines.append("3. **散文提取不自动晋升** —— 交接/路线/审计文档正文里的待办是自由散文，机器只给候选；")
     lines.append("   候选一律进 §5 分诊队列，**登记进台账是人的裁决动作**。")
     lines.append("")
     lines.append("## 1. 总量（按口径分列，不要横向相加）")
@@ -869,13 +937,16 @@ def render_md(model: dict) -> str:
     else:
         lines.append("（本次未发现缺陷项映射到排期项）")
     lines.append("")
-    lines.append("## 5. 未入账分诊队列（交接件散落的候选）")
+    lines.append("## 5. 未入账分诊队列（交接件与路线/审计文档散落的候选）")
     lines.append("")
     lines.append(
-        f"交接件待办类小节共抽出 {c['handoff_candidates']} 条候选："
+        f"待办类小节共抽出 {c['handoff_candidates']} 条候选"
+        f"（交接件 {c.get('handoff_only_candidates', 0)} 条 ＋ "
+        f"路线/审计文档 {c.get('plan_candidates', 0)} 条）："
         f"已指到台账 id {c['handoff_linked']} 条、"
         f"与在账条目同题（机器判）{c['handoff_probable_dup']} 条、"
-        f"**未入账 {c['handoff_unregistered']} 条**；"
+        f"**未入账 {c['handoff_unregistered']} 条**"
+        f"（其中路线/审计文档来源 {c.get('plan_unregistered', 0)} 条）；"
         f"另有 {c.get('handoff_closed_skipped', 0)} 条候选自带「已完成/已闭环」标记 ⇒ 已剔除。"
     )
     lines.append("")
@@ -1023,6 +1094,26 @@ def selftest() -> int:
         check("同题 ⇒ probable-duplicate", len(dup) == 1, f"实际 {len(dup)}")
         check("未入账 ⇒ 进分诊队列", len(unreg) == 1, f"实际 {len(unreg)}")
         check("已闭环候选被剔除", closed_n == 0, f"实际 {closed_n}")
+
+        # 夹具 4b：路线/审计文档里的待办小节**也要进分诊队列**（2026-10-22 补的层）
+        plan_dir = root / PLAN_DIRS[0]
+        plan_dir.mkdir(parents=True, exist_ok=True)
+        (plan_dir / "R.md").write_text(
+            "# 路线\n\n## 下一步\n\n"
+            "- 修裁判：把恒 PASS 的分层检查改成能判红\n"
+            "\n## 设计说明\n\n"
+            "- 另一节（不含待办关键词）不该被收进来\n",
+            encoding="utf-8",
+        )
+        plan_cands = load_plan_candidates(root)
+        check("路线文档的待办小节被抽出", len(plan_cands) == 1, f"实际 {len(plan_cands)}")
+        check(
+            "路线候选 tier=plan",
+            plan_cands and plan_cands[0].get("tier") == "plan",
+            str(plan_cands[:1]),
+        )
+        _, _, unreg_plan, _ = classify_candidates(plan_cands, known)
+        check("路线候选进未入账分诊队列", len(unreg_plan) == 1, f"实际 {len(unreg_plan)}")
 
         # 夹具 5：门必须能判红（产物被篡改 ⇒ check rc=1）
         model = build_model(root)
