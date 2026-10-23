@@ -3,8 +3,8 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
-  updated_at: '2026-10-23'
-  total_items: 146
+  updated_at: '2026-10-24'
+  total_items: 145
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯
     —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式
@@ -1980,35 +1980,40 @@ items:
     232 → **208**。逐条依据见 docs/architecture/misc/audit/ZERO-CONSUMER-BATCH1-2026-10-22.md（每条写清读了哪段代码、看到什么事实）。**本轮不改产品代码**：13
     条接线候选与 3 条删除候选另立台账 `zero-consumer-wiring-batch1-16`（等接线点裁决与接线窗口），⛔ 禁自动删（仓内既有纪律）。
 - id: gate-strict-red-set-2026-10-22
-  title: 10 道登记门在 --strict 下是红的：接进 CI 就会常红，缺口需逐条修
+  title: 10 道登记门在 --strict 下是红的：接进 CI 就会常红，缺口需逐条修（2026-10-24：10/10 全绿）
   status: pending
   priority: high
   created: '2026-10-22'
-  updated: '2026-10-22'
-  evidence: 2026-10-22 实测（对 31 条「登记门里没人跑」的门逐条跑 --strict）：**10 条红** —— check-skill-gate.sh（STRICT mode
-    → failing）· check-commit-deletions.sh · check-dead-config-flag.sh · check-fake-signal.sh · check-arch-rules.sh
-    · check-plugin-manifest.sh（manifest 写 70、实测 73 ⇒ 快照漂移）· check-crystal-plugins.sh（内核/插件边界 G1+G2+G3
-    未过）· check-path-rewrite-safety.sh · check-shfmt.sh · check-merge-ready.sh。另 8 条绿且零依赖 ⇒ 本窗已接 CI 腿；5
-    条 cargo 类/需外部工具 ⇒ 写进豁免表。⇒ 豁免只是**不让 CI 常红**，不等于已修 ⇒ 这 10 条各自要修或改造（其中 check-plugin-manifest 是快照漂移，最轻）。完成定义：逐条修到
-    --strict rc=0（红的部分先分类：真缺陷 / 快照漂移 / 需裁决）⇒ 修完就从豁免表删行并接 CI 腿 ⇒ 豁免表里这批归零。【2026-10-22 本窗进展：10 条里 5 条已修绿并接
-    CI】① check-plugin-manifest（快照漂移：count_top_level 74→75、gate_count 70→73）② check-dead-config-flag（扫描面把
-    gitignore 的 docs/notes/ 本地备份当源码 ⇒ 假红；另 2 条按既有盲区记账）③ check-arch-rules（判据锚点写死了已搬走的旧真源 ⇒ 改为「发现真源」）④ check-path-rewrite-safety（扩展名
-    tokenization 把 .tsv 截成 .ts ⇒ 假红）⑤ check-shfmt（基线后新增的 12 个 .sh 未格式化）—— 这 5 条修后 `--strict` 实测 rc=0，其中
-    ①②③⑤ 已接 CI 腿（④ 按其作者建议定位为本地 pre-commit 门，干净检出下 git diff 为空会真空通过 ⇒ 不接 CI 阻断）。**剩 5 条**：check-fake-signal（C
-    类需裁决：R4 判据对「字面量赋值」格式敏感，HEAD 版绿而工作树版红，红点由他窗在途改动触发）· check-skill-gate（B+C：index 侧 55/62 条缺 exclusions/output_contract，产品资产欠账）·
-    check-crystal-plugins（B：产品码两处，文件他窗在途）· check-merge-ready（B+D：HEAD 上就红 + 需 cargo）· check-commit-deletions（D：红点来自共享
-    index 里他窗的暂存删除 ⇒ 本地纪律门，CI 上恒绿）。逐条裁决见 docs/architecture/misc/audit/GATE-RED-SET-A-2026-10-22.md 与 GATE-RED-SET-B-2026-10-22.md。
-- id: harness-always-on-cap-exceeded
-  title: harness 的 always-on 内容 15271 字符 > 帽 14000 ⇒ 门当前红，已豁免但缺口在
-  status: pending
-  priority: medium
-  created: '2026-10-22'
-  updated: '2026-10-22'
-  evidence: 2026-10-22 实测（python3 plugins/scripts/ops/nt_harness.py scan --tree . --surface .neotrix/harness/neotrix-surface.json
-    --mode repo --strict ⇒ rc=1，报「always-on content 15271 chars > cap 14000」）：该门此前在 nt_gate_coverage.py
-    的 P1 里是「未接 CI 且未豁免」⇒ 本窗逐条裁决时登记豁免（理由：门当前红，接进 CI 必常红）⇒ **豁免不等于已修**。⇒ 缺口 1271 字符：要么收窄 always-on 段（该段是常驻上下文，超帽即超预算），要么裁决提帽（需产品侧决定常驻预算）。完成定义：①
-    读 .neotrix/harness/neotrix-surface.json 与门内判据，确认超的是哪几段 ② 收窄到帽内或提帽（写裁决记录）③ 门转绿 ⇒ 从 nt_gate_coverage.py
-    的 EXEMPT 删行并接 CI 腿。
+  updated: '2026-10-24'
+  evidence: |
+    2026-10-24 本窗实测：10 条全部 rc=0，仅剩「接 CI 腿」一项。逐条复跑
+    `bash plugins/scripts/<门> --strict`：check-skill-gate rc=0 ·
+    check-commit-deletions rc=0 · check-dead-config-flag rc=0 ·
+    check-fake-signal rc=0 · check-arch-rules rc=0 · check-plugin-manifest rc=0 ·
+    check-crystal-plugins rc=0 · check-path-rewrite-safety rc=0 · check-shfmt rc=0；
+    check-merge-ready 本身不收 --strict（直接跑 ⇒ PASS: 全部通过）。
+
+    本窗修的三条：
+    ① check-skill-gate（55/62 缺 exclusions+output_contract）⇒ 新增
+       plugins/scripts/ops/nt_skill_index_backfill.py 按领域逐条补齐（每类的
+       「何时不用」与交付物契约各不相同，非同一模板）⇒ 62/62 三段完整、0 findings。
+    ② check-dead-config-flag（新增 2 个死开关）⇒ 接线而非记账豁免：
+       KeyLimit.count_cache_reads 给 UsageRecord 加 cache_read_tokens 字段并在
+       settle 按开关决定是否并入 used_tokens（此前无判定输入 ⇒ 开关结构上无从生效）；
+       MiddlewareResponse.streamed 加 streamed() 构造器 + is_streamed() 读点。
+       ⇒ 新增 0。
+    ③ check-crystal-plugins（G1+G3 违规）⇒ 把 nt_ingestion 从 plugins 提升为
+       内核模块（nt_crystal_core::nt_ingestion，因内核 engine.rs 需要它而 G1 禁
+       内核引用 plugins::），插件适配器拆到 nt_ingestion_plugin.rs；补 nt_data_cell
+       + nt_ingestion_plugin 的内核兼容导出 ⇒ G1/G2/G3 全 clean。
+
+    余下唯一动作：这 10 条现在都绿了 ⇒ 应从豁免表删行并接进 CI 腿（本窗未做：
+    CI 配置改动需单独验证，且 ci.yml 属共享文件）。判据：grep -c 豁免表里这批为 0
+    + CI 腿跑通。
+
+    原账（2026-10-22）：10 条红逐条分类（真缺陷/快照漂移/需裁决），5 条已修绿并接
+    CI；剩 5 条裁决见 docs/architecture/misc/audit/GATE-RED-SET-A-2026-10-22.md 与
+    GATE-RED-SET-B-2026-10-22.md。
 - id: zero-consumer-wiring-batch1-16
   title: 零消费首批 16 条待落地：13 条接线候选（记忆 KB 簇）＋ 3 条删除候选
   status: pending
