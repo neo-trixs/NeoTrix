@@ -122,6 +122,19 @@ impl TaskStatus {
     }
 }
 
+    /// `OutcomeUnknown` 的裁决两态。
+    ///
+    /// - `ConfirmedApplied`：外部副作用已落地 → 收口为 `done`（不二次执行）。
+    /// - `ConfirmedNotApplied`：外部副作用未落 → 打回 `pending`，允许重跑。
+    ///
+    /// 人工裁决入口见 `nt_store_tasks::NeobotStore::resolve_outcome_unknown`。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum OutcomeVerdict {
+        ConfirmedApplied,
+        ConfirmedNotApplied,
+    }
+
 /// 本地任务 (durable, SQLite 持久化).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTask {

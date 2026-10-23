@@ -2,7 +2,7 @@
 
 use super::{LedgerEntry, NeobotStore};
 use crate::nt_error::NtBotError;
-use crate::nt_types::AgentTask;
+use crate::nt_types::{AgentTask, OutcomeVerdict};
 use rusqlite::params;
 
 /// RFC3339 回退 N 秒（解析失败回原串，保证调用方永不崩）。
@@ -281,6 +281,72 @@ impl NeobotStore {
             });
         }
         Ok(n)
+    }
+
+    /// 人工裁决 `outcome_unknown`（**不动 `retry_task`，保留 A1 护栏**）。
+    ///
+    /// `outcome_unknown` 是「外部副作用是否落地无法判定」的终态；调度器永不碰它
+    /// （`retry_task` 拒接它，见 `lease_recovery_and_cancel_retry`），但**人**可以裁决：
+    /// - `ConfirmedApplied`：副作用确实落了 → 收口为 `done`（不二次执行）；
+    /// - `ConfirmedNotApplied`：副作用没落 → 打回 `pending`，允许重跑。
+    ///
+    /// 两种裁决都**写审计行 + ledger 行**（actor=`person`，带 verdict 词），
+    /// 留痕可追溯。若任务不是 `outcome_unknown`，返回 Err（拒裁决一个已知态）。
+    pub fn resolve_outcome_unknown(
+        &self,
+        id: &str,
+        verdict: OutcomeVerdict,
+    ) -> Result<(), NtBotError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let (new_status, purpose, detail) = match verdict {
+            OutcomeVerdict::ConfirmedApplied => (
+                "done",
+                "outcome-confirmed-applied",
+                "person confirmed side-effect applied; closed as done",
+            ),
+            OutcomeVerdict::ConfirmedNotApplied => (
+                "pending",
+                "outcome-confirmed-not-applied",
+                "person confirmed side-effect not applied; re-opened to pending",
+            ),
+        };
+        let n = self.conn.execute(
+            "UPDATE tasks SET status=?1, lease_id=NULL, lease_until=NULL, updated_at=?2
+             WHERE id=?3 AND status='outcome_unknown'",
+            params![new_status, now, id],
+        )?;
+        if n == 0 {
+            return Err(NtBotError::Store(format!(
+                "task {id} is not in outcome_unknown; nothing to resolve"
+            )));
+        }
+        // 裁决审计（记名、可查；与 take_control 同口径）。
+        let _ = self.record_audit(&crate::nt_audit::AuditEvent::new(
+            "person",
+            "task-recovery",
+            crate::nt_audit::AuditDecision::Allow,
+            Some(purpose.to_owned()),
+            &format!("resolve_outcome_unknown {id} -> {new_status}"),
+        ));
+        // 裁决遥测（token/cost 全 0，measured=false，按「永不猜测」律）。
+        let _ = self.record_ledger(&LedgerEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            at: now,
+            engine: "tasks-recovery".to_owned(),
+            model: String::new(),
+            actor: "person".to_owned(),
+            purpose: purpose.to_owned(),
+            in_tokens: 0,
+            out_tokens: 0,
+            cost_usd: 0.0,
+            measured: false,
+            status: new_status.to_owned(),
+            latency_ms: 0,
+            error: Some(detail.to_owned()),
+            session_id: None,
+            key_env: None,
+        });
+        Ok(())
     }
 
     /// 扫回过期认领（认领超 TTL 自动过期，默认见 `CLAIM_TTL_SECS`）。
@@ -702,4 +768,138 @@ mod tests {
             "无匹配行即 None，不编"
         );
     }
+
+    /// G4 人工裁决入口：`outcome_unknown` 经人裁决可分派到 done / pending。
+    ///
+    /// 护栏（与 A1 同向，且**不**改 `retry_task`）：`retry_task` 对
+    /// `outcome_unknown` 恒拒 —— 本次只加**新的显式入口**，不动旧护栏。
+    #[test]
+    fn resolve_outcome_unknown_routes_both_verdicts() {
+        use crate::nt_types::OutcomeVerdict;
+        let store = NeobotStore::open(":memory:").expect("open memory db");
+        let task = AgentTask {
+            id: "t1".to_owned(),
+            title: "t1".to_owned(),
+            status: TaskStatus::Running,
+            created_at: "2026-10-02T00:00:00Z".to_owned(),
+            updated_at: "2026-10-02T00:00:00Z".to_owned(),
+            claimed_by: None,
+            claimed_at: None,
+            visibility: crate::nt_types::default_visibility(),
+            lease_id: Some("lease".to_owned()),
+            lease_until: Some("2026-10-02T00:00:00Z".to_owned()),
+            attempts: 1,
+            error: None,
+            conversation_id: None,
+        };
+        store.save_task(&task).expect("save");
+        assert_eq!(
+            store
+                .mark_outcome_unknown("2026-10-02T01:00:00Z", "test note")
+                .expect("sweep"),
+            1
+        );
+        // A1 仍成立：retry 绝不接 outcome_unknown。
+        assert!(
+            store.retry_task("t1").is_err(),
+            "A1：outcome_unknown 绝不可被 retry"
+        );
+        // 裁决 A：副作用已落地 → done。
+        store
+            .resolve_outcome_unknown("t1", OutcomeVerdict::ConfirmedApplied)
+            .expect("resolve applied");
+        let got = store.get_task("t1").expect("get").expect("exists");
+        assert_eq!(got.status, TaskStatus::Done);
+        assert!(got.lease_id.is_none(), "裁决后租约必须清空");
+        // 已非 outcome_unknown ⇒ 再裁决被拒（拒裁决一个已知态）。
+        assert!(
+            store
+                .resolve_outcome_unknown("t1", OutcomeVerdict::ConfirmedApplied)
+                .is_err(),
+            "不是 outcome_unknown 的任务不许被再次裁决"
+        );
+    }
+
+    /// G4 裁决 B：副作用未落地 → 打回 pending，**此后 retry 才被允许**。
+    ///
+    /// 这条同时是「retry_task 护栏没被削弱」的反证：只有**经人确认未执行**的
+    /// 任务才回到可重跑集合；自动路径（租约过期）到不了这一步。
+    #[test]
+    fn resolve_outcome_unknown_reopens_pending_then_retry_allowed() {
+        use crate::nt_types::OutcomeVerdict;
+        let store = NeobotStore::open(":memory:").expect("open memory db");
+        let task = AgentTask {
+            id: "t2".to_owned(),
+            title: "t2".to_owned(),
+            status: TaskStatus::Running,
+            created_at: "2026-10-02T00:00:00Z".to_owned(),
+            updated_at: "2026-10-02T00:00:00Z".to_owned(),
+            claimed_by: None,
+            claimed_at: None,
+            visibility: crate::nt_types::default_visibility(),
+            lease_id: None,
+            lease_until: None,
+            attempts: 0,
+            error: None,
+            conversation_id: None,
+        };
+        store.save_task(&task).expect("save");
+        store
+            .mark_outcome_unknown("2026-10-02T01:00:00Z", "test note")
+            .expect("sweep");
+        assert!(store.retry_task("t2").is_err(), "A1 前置：retry 恒拒");
+        store
+            .resolve_outcome_unknown("t2", OutcomeVerdict::ConfirmedNotApplied)
+            .expect("resolve not-applied");
+        assert_eq!(
+            store.get_task("t2").expect("get").expect("exists").status,
+            TaskStatus::Pending
+        );
+        // ⓘ `retry_task` 只接 failed/cancelled ⇒ pending 本身即**可调度**，
+        //    不需要（也不能）再 retry 一次。这正是「ConfirmedNotApplied 打回
+        //    pending」的语义：人确认没执行 ⇒ 回到正常待办集合，由 worker 认领。
+        assert!(
+            store.retry_task("t2").is_err(),
+            "pending 不在 retry_task 的收件范围（failed/cancelled）—— 它本就待调度"
+        );
+        store.claim_task("t2", "worker").expect("pending is claimable");
+    }
+
+    /// G4 裁决留痕：审计行带 verdict 词（`rule` 列），actor=person。
+    #[test]
+    fn resolve_outcome_unknown_leaves_audit_trace() {
+        use crate::nt_types::OutcomeVerdict;
+        let store = NeobotStore::open(":memory:").expect("open memory db");
+        let task = AgentTask {
+            id: "t3".to_owned(),
+            title: "t3".to_owned(),
+            status: TaskStatus::Running,
+            created_at: "2026-10-02T00:00:00Z".to_owned(),
+            updated_at: "2026-10-02T00:00:00Z".to_owned(),
+            claimed_by: None,
+            claimed_at: None,
+            visibility: crate::nt_types::default_visibility(),
+            lease_id: None,
+            lease_until: None,
+            attempts: 0,
+            error: None,
+            conversation_id: None,
+        };
+        store.save_task(&task).expect("save");
+        store
+            .mark_outcome_unknown("2026-10-02T01:00:00Z", "test note")
+            .expect("sweep");
+        store
+            .resolve_outcome_unknown("t3", OutcomeVerdict::ConfirmedApplied)
+            .expect("resolve");
+        let audits = store.list_audit(50).expect("audits");
+        assert!(
+            audits
+                .iter()
+                .any(|a| a.rule.as_deref() == Some("outcome-confirmed-applied")
+                    && a.actor == "person"),
+            "裁决必须落审计行并带 verdict 词 + actor=person"
+        );
+    }
+
 }

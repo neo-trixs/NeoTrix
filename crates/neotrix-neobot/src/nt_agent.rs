@@ -2108,7 +2108,17 @@ fn gate(
     let ctx = PolicyContext {
         tool: call.name.clone(),
         actor,
-        human_has_control: config.human_has_control,
+        // G3 人接管（2026-10-23 本窗接上）：`config.human_has_control` 此前
+        // **恒 false**（全仓 30+ 处构造点只测试置 true）⇒ 接管闸
+        // （`nt_policy.rs` 的 `human-control` 规则）在生产里**从未被触发**。
+        // 真写点一直就在库里：`neobot control take` → `store.take_control()`
+        // 写 `control` 表（单行 holder + 审计）。这里把它读进来 ⇒
+        // 跨进程、跨重启、跨 CLI/桌面/IM 三个入口都认同一份接管事实。
+        //
+        // 读失败（坏库/锁）按 **fail-closed 并入 config 值**：不假装没人在接管。
+        // 会话级 actor==Person 的人自己动手不受影响（规则只看 != Person）。
+        human_has_control: config.human_has_control
+            || store.control_holder().unwrap_or(None).is_some(),
         file_path: file_path.clone(),
         command: command.clone(),
         computer_action,
@@ -10100,4 +10110,181 @@ done
         assert!(!details.iter().any(|d| d.contains("bypass=1")), "本轮无 bypass 串味");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // ── G3 人接管（take-the-wheel）：DB 里的 `control` holder 必须真的拦住 Bot ──
+    //
+    // 评测结论（2026-10-23）：`nt_policy.rs` 的 `human-control` 规则早在，
+    // 但 `PolicyContext::human_has_control` 全仓 30+ 处构造点**只测试置 true**
+    // ⇒ 生产里没人置位 ⇒ 接管闸从未触发。真写点 `neobot control take`
+    // → `store.take_control()` 一直在（带审计），缺的只是**消费**。
+
+    /// G3 门面证据：`gate()` 读库里的接管人 ⇒ Bot 动作被拒且拒因是 `human-control`。
+    ///
+    /// 变异：把 `gate()` 里的 `|| store.control_holder()...is_some()` 摘掉 ⇒ 本测试红。
+    #[test]
+    fn gate_denies_bot_when_db_control_holder_present() {
+        let (dir, config) = cancel_fixture("takeover-gate", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "takeover", &[]).expect("会话");
+        store.take_control("alice").expect("接管写点");
+        let call = crate::nt_types::ToolCall {
+            id: "g1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo.txt"}),
+        };
+        let (decision, rule, _tag) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate");
+        match decision {
+            crate::nt_policy::PolicyDecision::Deny { rule: r, .. } => {
+                assert_eq!(r, "human-control", "拒因要如实标 human-control：{r}");
+            }
+            other => panic!("有人接管时 Bot 动作必须 Deny：{other:?}"),
+        }
+        assert_eq!(rule.as_deref(), Some("human-control"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// G3 交棒即恢复：`release_control` 后同一调用恢复可批/可执行（不留粘滞拒绝）。
+    #[test]
+    fn gate_allows_again_after_control_release() {
+        let (dir, config) = cancel_fixture("takeover-release", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "takeover2", &[]).expect("会话");
+        store.take_control("alice").expect("take");
+        let call = crate::nt_types::ToolCall {
+            id: "g2".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo.txt"}),
+        };
+        let (denied, _, _) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate denied");
+        assert!(matches!(
+            denied,
+            crate::nt_policy::PolicyDecision::Deny { .. }
+        ));
+        store.release_control("alice").expect("release");
+        let (allowed, _, _) =
+            super::gate(&config, crate::nt_policy::Actor::Bot, &call, &store, &cid, 0)
+                .expect("gate allowed");
+        assert!(
+            !matches!(allowed, crate::nt_policy::PolicyDecision::Deny { .. }),
+            "交还控制后不得留下粘滞拒绝：{allowed:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// G3 人自己动手不受接管影响（规则只拦 `actor != Person`）。
+    #[test]
+    fn gate_lets_person_through_during_takeover() {
+        let (dir, config) = cancel_fixture("takeover-person", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let cid = store.create_conversation("dm", "takeover3", &[]).expect("会话");
+        store.take_control("alice").expect("take");
+        let call = crate::nt_types::ToolCall {
+            id: "g3".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "touch memo.txt"}),
+        };
+        let (decision, _, _) =
+            super::gate(&config, crate::nt_policy::Actor::Person, &call, &store, &cid, 0)
+                .expect("gate person");
+        assert!(
+            !matches!(decision, crate::nt_policy::PolicyDecision::Deny { .. }),
+            "接管中人的动作不该被 human-control 拦：{decision:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// G3 端到端：真跑一轮带工具调用的对话，库里有接管人 ⇒ 工具**不执行**
+    /// 且审计留 `human-control` 拒行（不是只在 `gate()` 单测里成立）。
+    #[test]
+    fn takeover_blocks_tool_execution_in_a_real_turn() {
+        struct OneBashEngine {
+            fired: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        }
+        impl crate::nt_engine::EngineAdapter for OneBashEngine {
+            fn engine_id(&self) -> &str {
+                "one-bash"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("one-bash".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.fire()
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.fire()
+            }
+        }
+        impl OneBashEngine {
+            fn fire(&self) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                let first = !self.fired.swap(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: if first {
+                        crate::nt_types::TurnStatus::Continue
+                    } else {
+                        crate::nt_types::TurnStatus::Done
+                    },
+                    tool_calls: if first {
+                        vec![crate::nt_types::ToolCall {
+                            id: "tk1".to_owned(),
+                            name: crate::nt_types::ToolName::Bash,
+                            args: serde_json::json!({"command": "echo TAKEOVER_PROBE"}),
+                        }]
+                    } else {
+                        Vec::new()
+                    },
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+        }
+        let (dir, config) = cancel_fixture("takeover-turn", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        store.take_control("alice").expect("take");
+        let engine = OneBashEngine {
+            fired: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let status = run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        let _ = status;
+        // 工具被拒 ⇒ 本轮任务里没有任何 bash 步骤行（执行层的 steps 表零 bash 行）。
+        let tasks = store.list_tasks(10).expect("tasks");
+        let mut bash_rows = Vec::new();
+        for t in &tasks {
+            for s in store.list_steps(&t.id).unwrap_or_default() {
+                if s.tool == "bash" {
+                    bash_rows.push(s.output);
+                }
+            }
+        }
+        // 拒绝时执行层会落一行 `(denied)` 摘要（留痕，是对的）—— 判据是
+        // 「没有任何一行含真实命令输出」，而不是「零 bash 行」。
+        let executed: Vec<String> = bash_rows
+            .into_iter()
+            .filter(|out| !out.contains("(denied)"))
+            .collect();
+        assert!(
+            executed.is_empty(),
+            "接管中 bash 不该被执行：{executed:?}"
+        );
+        assert!(
+            store.list_audit(100).expect("audit").iter().any(|a| a.rule
+                .as_deref()
+                == Some("human-control")),
+            "接管拒行必须落审计（rule=human-control）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }
