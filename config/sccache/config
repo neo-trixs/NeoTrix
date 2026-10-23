@@ -1,0 +1,21 @@
+# sccache 0.18.0 配置（2026-10-22 立）
+#
+# ## 为什么需要
+# sccache 0.18.0 的**默认上限 10 GiB**。本仓实测（16G 内存 / 10C）：
+# 缓存目录稳态占满 10G ⇒ 之后每次编译都是 miss ⇒
+# 「缓存开着」与「缓存没开」在命中率上等价（实测 hits rate 一度 0%）。
+# 磁盘余量 175 GiB ⇒ 扩到 20 GiB 有充足空间。
+#
+# ## 格式坑（实测踩过，勿照抄别版文档）
+# `size` **只认字节数**，不认 "20G" / "20 GiB"：
+#     size = 20           ⇒ 20 bytes
+#     size = 20480        ⇒ 20 KiB
+#     size = 21474836480  ⇒ 20 GiB   ✅
+# 写成 "20G" 会让 sccache **静默不解析**（--show-stats 里 "Max cache size" 整行消失）。
+#
+# ## 生效方式（关键）
+# 配置只在 **server 启动时**读 ⇒ 改完必须重启 server：
+#     sccache --stop-server && sccache --start-server
+# 验活：sccache --show-stats | grep "Max cache size"
+[cache.disk]
+size = 21474836480
