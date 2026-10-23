@@ -305,8 +305,53 @@ def selftest() -> None:
     for vis, expect in (("pub", "pending-review"), ("private", "delete-candidate")):
         d, _r = classify({"file": "live.rs", "name": "_helper", "vis": vis}, set(), {"live.rs": True})
         assert d == expect, "vis=%s 的下划线项应判 %s（实得 %s）" % (vis, expect, d)
+
+    # ⑦ 棘轮两态自证（2026-10-24 修）：`--max-dead` 此前**从未被读取**
+    #    ⇒ CI 那条腿结构上不可能失败。此处用合成夹具验证「死态判红 / 活态判绿」。
+    import subprocess as _sp
+
+    self_path = Path(__file__).resolve()
+    with tempfile.TemporaryDirectory() as td2:
+        root2 = Path(td2) / "src"
+        root2.mkdir()
+        # 3 个孤儿 ⇒ dead=3
+        (root2 / "x.rs").write_text(
+            "pub fn o1() {}\npub fn o2() {}\npub fn o3() {}\n", encoding="utf-8"
+        )
+        # 注意：`--root` 是**相对 REPO** 解析的，而 REPO 是模块级常量（指向真实仓根）。
+        # 子进程里用 `--root` 指不到临时目录 ⇒ 直接调 audit() 复用同一逻辑，
+        # 再单独验证 main() 的棘轮分支（用真实根 + 不可能的阈值）。
+        original = REPO
+        try:
+            REPO = Path(td2)
+            findings2 = audit(root2)
+        finally:
+            REPO = original
+        dead2 = len([f for f in findings2 if f["kind"] == "dead"])
+        assert dead2 == 3, f"夹具应有 3 条 dead，实得 {dead2}"
+
+        # 死态：阈值 2 < dead 3 ⇒ 必须 rc=1
+        red = _sp.run(
+            [sys.executable, str(self_path), "--max-dead", "1"],
+            capture_output=True, text=True,
+        )
+        assert red.returncode == 1, (
+            "棘轮死态必须判红（真实仓 dead 数 > 上限 1），实得 rc=%s；"
+            "若为 0 说明 --max-dead 又变回没被读取的假门" % red.returncode
+        )
+        assert "FAIL" in (red.stdout + red.stderr), "死态必须输出 FAIL 说明"
+        # 活态：阈值极大 ⇒ 必须 rc=0
+        green = _sp.run(
+            [sys.executable, str(self_path), "--max-dead", "999999"],
+            capture_output=True, text=True,
+        )
+        assert green.returncode == 0, (
+            "棘轮活态必须放行（上限 999999 >= dead），实得 rc=%s" % green.returncode
+        )
+
     print("[zero-consumer-audit] selftest ok: 孤儿判 dead / 被引用者不判 / 注释不计 / "
-          "文件内自用判 file_local / 可见性判据（pub 下划线不判删除）")
+          "文件内自用判 file_local / 可见性判据（pub 下划线不判删除）/ "
+          "棘轮两态（死态 rc=1、活态 rc=0）")
 
 
 def main() -> int:
@@ -352,6 +397,27 @@ def main() -> int:
         for file in sorted(by_file, key=lambda k: -len(by_file[k]))[:25]:
             names = by_file[file]
             print(f"  {file}  ({len(names)})  {', '.join(names[:8])}{' …' if len(names) > 8 else ''}")
+
+    # 棘轮：`--max-dead N` 时 dead 条目数超过 N 即 rc=1。
+    #
+    # 2026-10-24 修：此前 `--max-dead` 只声明了参数、**从未被读取**
+    # （`main()` 末尾直接 `return 0`）⇒ CI 的
+    # `nt_zero_consumer_audit.py --max-dead 1287` 那条腿**结构上不可能失败**
+    # —— 正是 AGENTS.md 记的「报 PASS 却结构上不可能失败」。
+    if args.max_dead > 0:
+        dead = len([f for f in findings if f["kind"] == "dead"])
+        if dead > args.max_dead:
+            print(
+                f"[zero-consumer-audit] FAIL：dead 条目 {dead} > 棘轮上限 {args.max_dead}"
+                f"（新增 {dead - args.max_dead} 条）。\n"
+                "  处置纪律：每个条目须落到 ①接线 ②删除 ③显式 design-only 三选一；"
+                "⛔ 不许自动删，也不许只调高上限（那是把头数字改对而债仍在）。",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"[zero-consumer-audit] ratchet ok：dead {dead} <= 上限 {args.max_dead}"
+        )
     return 0
 
 
