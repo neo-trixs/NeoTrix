@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-24'
-  total_items: 145
+  total_items: 144
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯
     —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式
@@ -1979,41 +1979,6 @@ items:
     design-only 1060 / pending-review **208** / wiring-candidate 16 / delete-candidate 3）⇒ pending-review
     232 → **208**。逐条依据见 docs/architecture/misc/audit/ZERO-CONSUMER-BATCH1-2026-10-22.md（每条写清读了哪段代码、看到什么事实）。**本轮不改产品代码**：13
     条接线候选与 3 条删除候选另立台账 `zero-consumer-wiring-batch1-16`（等接线点裁决与接线窗口），⛔ 禁自动删（仓内既有纪律）。
-- id: gate-strict-red-set-2026-10-22
-  title: 10 道登记门在 --strict 下是红的：接进 CI 就会常红，缺口需逐条修（2026-10-24：10/10 全绿）
-  status: pending
-  priority: high
-  created: '2026-10-22'
-  updated: '2026-10-24'
-  evidence: |
-    2026-10-24 本窗实测：10 条全部 rc=0，仅剩「接 CI 腿」一项。逐条复跑
-    `bash plugins/scripts/<门> --strict`：check-skill-gate rc=0 ·
-    check-commit-deletions rc=0 · check-dead-config-flag rc=0 ·
-    check-fake-signal rc=0 · check-arch-rules rc=0 · check-plugin-manifest rc=0 ·
-    check-crystal-plugins rc=0 · check-path-rewrite-safety rc=0 · check-shfmt rc=0；
-    check-merge-ready 本身不收 --strict（直接跑 ⇒ PASS: 全部通过）。
-
-    本窗修的三条：
-    ① check-skill-gate（55/62 缺 exclusions+output_contract）⇒ 新增
-       plugins/scripts/ops/nt_skill_index_backfill.py 按领域逐条补齐（每类的
-       「何时不用」与交付物契约各不相同，非同一模板）⇒ 62/62 三段完整、0 findings。
-    ② check-dead-config-flag（新增 2 个死开关）⇒ 接线而非记账豁免：
-       KeyLimit.count_cache_reads 给 UsageRecord 加 cache_read_tokens 字段并在
-       settle 按开关决定是否并入 used_tokens（此前无判定输入 ⇒ 开关结构上无从生效）；
-       MiddlewareResponse.streamed 加 streamed() 构造器 + is_streamed() 读点。
-       ⇒ 新增 0。
-    ③ check-crystal-plugins（G1+G3 违规）⇒ 把 nt_ingestion 从 plugins 提升为
-       内核模块（nt_crystal_core::nt_ingestion，因内核 engine.rs 需要它而 G1 禁
-       内核引用 plugins::），插件适配器拆到 nt_ingestion_plugin.rs；补 nt_data_cell
-       + nt_ingestion_plugin 的内核兼容导出 ⇒ G1/G2/G3 全 clean。
-
-    余下唯一动作：这 10 条现在都绿了 ⇒ 应从豁免表删行并接进 CI 腿（本窗未做：
-    CI 配置改动需单独验证，且 ci.yml 属共享文件）。判据：grep -c 豁免表里这批为 0
-    + CI 腿跑通。
-
-    原账（2026-10-22）：10 条红逐条分类（真缺陷/快照漂移/需裁决），5 条已修绿并接
-    CI；剩 5 条裁决见 docs/architecture/misc/audit/GATE-RED-SET-A-2026-10-22.md 与
-    GATE-RED-SET-B-2026-10-22.md。
 - id: zero-consumer-wiring-batch1-16
   title: 零消费首批 16 条待落地：13 条接线候选（记忆 KB 簇）＋ 3 条删除候选
   status: pending
