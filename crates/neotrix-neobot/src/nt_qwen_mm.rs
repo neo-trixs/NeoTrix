@@ -42,6 +42,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 
+use crate::nt_cancel::StopToken;
+
 /// 握手声明的协议版本 —— `mcp` 1.x 全系接受的地板版本。
 ///
 /// 服务端按规范回自己的版本；本客户端不校验回值（只要求它是合法响应），
@@ -84,6 +86,8 @@ pub enum McpSessionError {
     Server { code: i64, message: String },
     /// 本地 IO（写 stdin / 读 pipe / 落盘 image 块目录不可写等）。
     Io { detail: String },
+    /// 调用被取消令牌翻转（用户按停止等）；子进程已 kill+reap，副作用绝不补偿。
+    Cancelled { tool: String },
 }
 
 impl std::fmt::Display for McpSessionError {
@@ -113,6 +117,7 @@ impl std::fmt::Display for McpSessionError {
                 write!(f, "mcp server error {code}: {message}")
             }
             McpSessionError::Io { detail } => write!(f, "mcp io error: {detail}"),
+            McpSessionError::Cancelled { tool } => write!(f, "mcp tool '{tool}' cancelled"),
         }
     }
 }
@@ -160,6 +165,8 @@ pub struct McpStdioSession {
     artifacts_dir: PathBuf,
     workspace: Option<PathBuf>,
     env: Vec<(String, String)>,
+    /// 取消令牌：翻转为 true 时等待循环立即 kill+reap 并返回 `Cancelled`。
+    stop: Option<std::sync::Arc<StopToken>>,
 }
 
 impl McpStdioSession {
@@ -172,7 +179,14 @@ impl McpStdioSession {
             artifacts_dir: std::env::temp_dir().join("neotrix-mcp-artifacts"),
             workspace: None,
             env: Vec::new(),
+            stop: None,
         }
+    }
+
+    /// 注入取消令牌（`Arc` 以便调用方与等待循环共享同一份状态）。
+    pub fn with_stop_token(mut self, token: std::sync::Arc<StopToken>) -> Self {
+        self.stop = Some(token);
+        self
     }
 
     /// 覆盖调用超时（毫秒）。
@@ -223,7 +237,7 @@ impl McpStdioSession {
     /// `tools/list` —— 取服务器的真实工具清单（调用方不用再手写 manifest）。
     pub fn list_tools(&self) -> Result<Vec<McpListedTool>, McpSessionError> {
         let params = serde_json::json!({});
-        let result = self.run_request("tools/list", params, "tools/list")?;
+        let result = self.run_request("tools/list", params, "tools/list", None)?;
         let tools = result
             .get("tools")
             .and_then(|v| v.as_array())
@@ -258,9 +272,10 @@ impl McpStdioSession {
         &self,
         name: &str,
         arguments: &serde_json::Value,
+        stop: Option<&StopToken>,
     ) -> Result<McpCallResult, McpSessionError> {
         let params = serde_json::json!({"name": name, "arguments": arguments});
-        let result = self.run_request("tools/call", params, name)?;
+        let result = self.run_request("tools/call", params, name, stop)?;
         self.decode_call_result(&result)
     }
 
@@ -273,6 +288,7 @@ impl McpStdioSession {
         method: &str,
         params: serde_json::Value,
         label: &str,
+        stop: Option<&StopToken>,
     ) -> Result<serde_json::Value, McpSessionError> {
         use std::sync::mpsc;
 
@@ -367,6 +383,20 @@ impl McpStdioSession {
         let deadline = Instant::now() + Duration::from_millis(self.timeout_ms);
         let mut stdout_head = String::new();
         let response: Option<serde_json::Value> = loop {
+            // B4：取消轮询（每回合 ≤100ms）。调用方翻转 stop 令牌时立即 kill+reap。
+            if let Some(t) = stop {
+                if t.is_cancelled() {
+                    kill_and_reap(&mut child);
+                    let stderr_tail = drain_stderr(&err_rx);
+                    let mut detail = format!("tool '{label}' cancelled");
+                    if !stderr_tail.is_empty() {
+                        detail.push_str(&format!("; server stderr: {stderr_tail}"));
+                    }
+                    return Err(McpSessionError::Cancelled {
+                        tool: label.to_string(),
+                    });
+                }
+            }
             let remain = deadline.saturating_duration_since(Instant::now());
             if remain.is_zero() {
                 let stderr_tail = drain_stderr(&err_rx);
@@ -381,7 +411,9 @@ impl McpStdioSession {
                     detail,
                 });
             }
-            match out_rx.recv_timeout(remain) {
+            // 取 deadline 与取消轮询间隔 100ms 的较小值 ⇒ 取消延迟有上界（~100ms）。
+            let poll = remain.min(Duration::from_millis(100));
+            match out_rx.recv_timeout(poll) {
                 Ok(line) => {
                     let line = line.trim().to_string();
                     if line.is_empty() {
@@ -861,6 +893,7 @@ pub fn qwen_mm_tool_writes(tool: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nt_cancel::StopToken;
     use std::path::Path;
 
     const FAKE_SERVER: &str = r#"#!/usr/bin/env bash
@@ -987,7 +1020,7 @@ done
     fn test_session_call_text() {
         let (script, dir) = write_fake("call", FAKE_SERVER);
         let r = session_to(&script)
-            .call_tool("echo_text", &serde_json::json!({}))
+            .call_tool("echo_text", &serde_json::json!({}), None)
             .expect("call");
         assert!(!r.is_error);
         assert!(r.text.contains("hi"));
@@ -1001,7 +1034,7 @@ done
         let arts = dir.join("arts");
         let r = session_to(&script)
             .with_artifacts_dir(arts.clone())
-            .call_tool("make_image", &serde_json::json!({}))
+            .call_tool("make_image", &serde_json::json!({}), None)
             .expect("call image");
         assert!(!r.is_error);
         assert_eq!(r.saved_images.len(), 1);
@@ -1018,7 +1051,7 @@ done
     fn test_session_server_error_maps_to_variant() {
         let (script, dir) = write_fake("err", FAKE_SERVER);
         let e = session_to(&script)
-            .call_tool("nope", &serde_json::json!({}))
+            .call_tool("nope", &serde_json::json!({}), None)
             .expect_err("unknown tool must error");
         assert!(matches!(e, McpSessionError::Server { code: -32602, .. }));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1036,9 +1069,36 @@ done
         let (script, dir) = write_fake("hang", HANG_SERVER);
         let e = session_to(&script)
             .with_timeout_ms(400)
-            .call_tool("echo_text", &serde_json::json!({}))
+            .call_tool("echo_text", &serde_json::json!({}), None)
             .expect_err("hung server must time out");
         assert!(matches!(e, McpSessionError::Timeout { .. }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_session_call_cancelled_returns_1s() {
+        let (script, dir) = write_fake("hang", HANG_SERVER);
+        let stop = std::sync::Arc::new(StopToken::new());
+        let mut sess = session_to(&script).with_stop_token(stop.clone());
+        let started = std::time::Instant::now();
+        let handle = {
+            let stop_inner = stop.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                stop_inner.cancel();
+            })
+        };
+        let e = sess
+            .call_tool("echo_text", &serde_json::json!({}), Some(&stop))
+            .expect_err("cancelled must not hang");
+        handle.join().expect("joiner");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed.as_secs() < 2,
+            "cancelled should return in ~1s, took {:?}",
+            elapsed
+        );
+        assert!(matches!(e, McpSessionError::Cancelled { .. }));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

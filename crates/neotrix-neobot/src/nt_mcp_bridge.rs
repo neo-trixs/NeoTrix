@@ -386,7 +386,7 @@ pub fn call_mcp_tool(
         .with_workspace(workspace.to_path_buf())
         .with_env(spec.env.clone());
     let result = session
-        .call_tool(tool, args)
+        .call_tool(tool, args, None)
         .map_err(|e| NtBotError::Invalid(format!("mcp call failed: {e}")))?;
     let image = first_image_part(workspace, &result.saved_images);
     Ok(McpToolOutcome {

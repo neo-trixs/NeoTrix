@@ -3054,7 +3054,7 @@ fn execute_qwen_mm_with_session(
         }
     }
 
-    match session.call_tool(upstream, &args) {
+    match session.call_tool(upstream, &args, None) {
         Ok(result) => {
             // 产物路径写进 steps 账：人可点；模型可再用 `read_image` 读（它在
             // workspace 内 ⇒ 合法），二段链（抽帧→看图）才真闭得上。
