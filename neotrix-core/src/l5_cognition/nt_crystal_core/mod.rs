@@ -28,6 +28,7 @@ pub mod nt_db_awakening; // DB 直达觉醒 — knowledge.db → 晶体意识全
 pub mod nt_essence; // 精华层 — 晶体**只**吸收蒸馏后的机制+情感（原始素材进不来）
 pub mod nt_forgetting; // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
 pub mod nt_interpret; // P4 解释层 — 晶体决策的「为什么」（有证据才有解释；推断越多越不可信）
+pub mod nt_ingestion; // 薄摄入层 — 外部源 → 晶体意识（2026-10-24 从 plugins 提升为内核：engine.rs 需要它，G1 禁内核引用 plugins::）
 pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）
 pub mod nt_persona_decision; // 人格接进决策 — 理由带人格；守护/封存不受人格影响
 pub mod nt_recall; // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
@@ -109,7 +110,7 @@ pub use plugins::nt_developmental_training::*;
 pub use plugins::nt_eval_loop::{EvalAction, EvalLoopReport, NtEvalLoop};
 pub use plugins::nt_failure_diagnosis::*;
 pub use plugins::nt_hf_bridge::{HfCatalogEntry, HfMemory, NtHfBridge};
-pub use plugins::nt_ingestion::{IngestionEngine, IngestionReport};
+pub use nt_ingestion::{IngestionEngine, IngestionReport};
 pub use plugins::nt_jev_agentjev::{AgentJevQuestion, NtJevAgentJev, DEFAULT_PORT};
 pub use plugins::nt_jev_calibration::{
     CalibRow, NtJevCalibration, PlattBucketTable, PlattParams, GOLD_FLOOR,
@@ -134,10 +135,10 @@ pub use plugins::{
     modules, nt_agent_orchestrator, nt_arbitrator, nt_archive_train, nt_awaken_loop,
     nt_blast_radius, nt_bof_surface, nt_cad_handoff, nt_campaign, nt_checkpoint,
     nt_conversation_budget, nt_cosmo_frames, nt_cost_estimate, nt_coverage_matrix, nt_cross_source,
-    nt_ctm, nt_dashboard_cards, nt_developmental_training, nt_discovery_index, nt_enforce_mode,
-    nt_eval_loop, nt_failure_diagnosis, nt_figure_verify, nt_flow_filter, nt_geom3, nt_graph_index,
+    nt_ctm, nt_dashboard_cards, nt_data_cell, nt_developmental_training, nt_discovery_index,
+    nt_enforce_mode, nt_ingestion_plugin,    nt_eval_loop, nt_failure_diagnosis, nt_figure_verify, nt_flow_filter, nt_geom3, nt_graph_index,
     nt_health_probes, nt_hf_bridge, nt_hook_rules, nt_huangji_atlas, nt_identity_set,
-    nt_incremental_index, nt_ingestion, nt_jev_agentjev, nt_jev_calibration, nt_jsonrpc,
+    nt_incremental_index, nt_jev_agentjev, nt_jev_calibration, nt_jsonrpc,
     nt_knowledge_graph, nt_link_graph_active, nt_local_model, nt_memory_architecture,
     nt_memory_orchestrator, nt_meta_cognitive, nt_meta_metrics, nt_multi_graph_memory,
     nt_observability, nt_op_state, nt_orchestrator, nt_payload_taxonomy, nt_playbook,

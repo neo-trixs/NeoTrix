@@ -5,7 +5,7 @@ use std::path::Path;
 use super::consciousness::{CrystalConsciousness, EvolutionPhase};
 use super::crystal_state::CrystalState;
 use super::nt_activation::DECAY_RATE_PER_DAY;
-use super::plugins::nt_ingestion::IngestionEngine;
+use super::nt_ingestion::IngestionEngine;
 use super::{CrystalCore, crystal_root};
 use super::nt_db_awakening::{AwakenBudget, NtDbAwakening};
 

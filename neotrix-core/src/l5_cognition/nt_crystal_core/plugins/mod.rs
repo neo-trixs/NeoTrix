@@ -26,7 +26,11 @@ pub mod nt_cross_source;
 pub mod nt_ctm;
 pub mod nt_developmental_training;
 pub mod nt_failure_diagnosis;
-pub mod nt_ingestion;
+// 2026-10-24 边界修复：`nt_ingestion` 已提升为**内核模块**（`super::nt_ingestion`）——
+// 内核 `engine.rs` 需要它，而 G1 禁止内核引用 plugins::。此处保留兼容路径
+// （旧路径 `plugins::nt_ingestion::*` 必须继续可用）。
+pub use super::nt_ingestion;
+pub use nt_ingestion_plugin::NtIngestionPlugin;
 pub mod nt_knowledge_graph;
 pub mod nt_link_graph_active;
 pub mod nt_memory_architecture;
@@ -82,6 +86,7 @@ pub mod nt_resume_journal;
 pub mod nt_skill_loader;
 pub mod nt_flow_filter;
 pub mod nt_data_cell;
+pub mod nt_ingestion_plugin;
 pub mod nt_reading_session;
 pub mod nt_identity_set;
 pub mod nt_suite_select;
