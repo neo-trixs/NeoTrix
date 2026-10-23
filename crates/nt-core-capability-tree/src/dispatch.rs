@@ -213,10 +213,7 @@ pub fn spine_sync_failure_ids() -> Vec<String> {
 ///
 /// 锁投毒时返 `false`（fail-closed）。
 pub fn is_registered(id: &str) -> bool {
-    match crate::spine::with_spine(|sp| sp.get(id).is_some()) {
-        Ok(v) => v,
-        Err(_) => false,
-    }
+    crate::spine::with_spine(|sp| sp.get(id).is_some()).unwrap_or_default()
 }
 
 /// 清空**脊柱**（**仅测试用**：进程内注册是全局状态，测试之间需隔离）。
@@ -377,8 +374,7 @@ pub fn sync_one_into_spine(
     description: &str,
 ) -> Result<(), crate::spine::SpineError> {
     let desc = CapabilityDescriptor::new(id, description).with_category(category);
-    crate::spine::with_spine(|sp| sp.register(std::sync::Arc::new(SpineExecutor::new(desc, f))))
-        .map_err(|e| e)?
+    crate::spine::with_spine(|sp| sp.register(std::sync::Arc::new(SpineExecutor::new(desc, f))))?
 }
 
 /// **registry 元数据 → 脊柱描述符**（S1.2）。

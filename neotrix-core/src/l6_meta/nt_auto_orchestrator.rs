@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use crate::l0_substrate::nt_core_platform::agent::AgentError;
 use crate::l6_meta::nt_agent_identity::{
-    AgentIdentityRegistry, AgentPersona, AgentPreset, AgentStatus as IdentityStatus,
+    AgentIdentityRegistry, AgentPersona, AgentStatus as IdentityStatus,
     AutonomyLevel,
 };
 use crate::l6_meta::nt_agent_gallery::AgentGallery;
@@ -958,6 +958,8 @@ fn truncate(s: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // `AgentPreset` 只在测试里用（生产路径只读 persona），故局部导入。
+    use crate::l6_meta::nt_agent_identity::AgentPreset;
 
     #[test]
     fn test_classify_code_generation() {

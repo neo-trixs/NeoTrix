@@ -431,10 +431,12 @@ impl CocoonStore {
                     //    **检索结果在 3/4/5/7 条之间跳变**（2026-10-21 独立复核实测）。
                     //    ⇒ 这里按 (茧 id, 记忆 id) **确定性重键** ⇒ 不再依赖迭代顺序。
                     let rekeyed = format!("{}::{}", cocoon.id, memory.id);
-                    if !consciousness.memories.contains_key(&rekeyed) {
+                    if let std::collections::hash_map::Entry::Vacant(e) =
+                        consciousness.memories.entry(rekeyed.clone())
+                    {
                         let mut m = memory.clone();
-                        m.id = rekeyed.clone();
-                        consciousness.memories.insert(rekeyed, m);
+                        m.id = rekeyed;
+                        e.insert(m);
                     }
                     continue;
                 }

@@ -1167,7 +1167,7 @@ fn real_main() -> Result<(), NtBotError> {
             ConvoCmd::Search { query, convo, limit } => {
                 cmd_convo_search(&query, convo.as_deref(), limit)
             }
-            Cmd::Rewind { id, to_seq } => cmd_convo_rewind(&id, to_seq),
+            ConvoCmd::Rewind { id, to_seq } => cmd_convo_rewind(&id, to_seq),
         },
         Cmd::Attach { cmd } => match cmd {
             AttachCmd::Add { convo, path } => cmd_attach_add(&convo, &path),
@@ -3641,6 +3641,17 @@ fn cmd_convo_archive(id: &str, archived: bool) -> Result<(), NtBotError> {
     Ok(())
 }
 
+
+fn cmd_convo_rewind(id: &str, to_seq: Option<i64>) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    // 默认 to_seq 为 None，删掉最后一条之后的消息（即只撤最后一条）。
+    // to_seq 为 Some(N) 时，删掉 seq >= N 的消息（即保留 seq < N 的消息）。
+    let seq = to_seq.unwrap_or(0);
+    let removed = store.delete_messages_after(id, seq - 1.max(0))?;
+    println!("neobot convo rewind '{}': {} message(s) removed", id, removed);
+    Ok(())
+}
 fn split_members(raw: &str) -> Vec<String> {
     raw.split([',', ' ', '，', '、'])
         .map(str::trim)

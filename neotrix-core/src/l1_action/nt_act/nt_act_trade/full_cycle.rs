@@ -47,6 +47,7 @@
 //! 1. trade_quote_negotiation — 报价谈判闭环 (FT01-FT04)
 //! 2. trade_production_logistics — 生产物流闭环 (FT07-FT13)
 //! 3. trade_finance_compliance — 财务合规闭环 (FT05-FT06, FT14-FT16)
+//!
 //! **这三个目前只在本文件的注释里被提到，代码里一次都没调用**（见上表）。
 
 use nt_core_capability_tree::RegistryError;

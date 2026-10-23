@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::nt_activation::{
     ActivationContext, ActivationFactors, DomainStats, MemoryDepth, NtAction, NtActionKind,
-    NtCallRecord, NtCare, NtDisclosure, NtGoal, NtPriors, NtSelfReport, NtWorkspace,
+    NtCare, NtDisclosure, NtGoal, NtPriors, NtSelfReport, NtWorkspace,
     ABANDONED_GOAL_HISTORY_CAP, ACTIVATION_CONFIRM_TICKS, ACTIVATION_MIN_DWELL_TICKS,
     ACTIVATION_RELEASE_RATIO, ACTIVATION_THRESHOLD_DEFAULT, DEEPEN_MIN_MEMORIES,
     INITIATIVE_COOLDOWN_TICKS, RECENT_MEMORY_WINDOW, SEAL_CONTROL_THRESHOLD, SEAL_STREAK_TICKS,
@@ -1092,7 +1092,7 @@ impl CrystalConsciousness {
             .workspace
             .calls
             .entry(id.to_string())
-            .or_insert_with(NtCallRecord::default);
+            .or_default();
         record.count = record.count.saturating_add(1);
         record.last_call_tick = tick;
         Some(record.count)

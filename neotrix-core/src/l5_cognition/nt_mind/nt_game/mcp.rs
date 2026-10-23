@@ -812,7 +812,9 @@ mod tests {
     #[test]
     fn test_registry_tool_count() {
         let reg = GameToolRegistry::new();
-        assert_eq!(reg.tool_count(), 7);
+        // 9 个 game 工具：list/create/step/observe/legal_actions/train/metrics/
+        // generate/play。加新工具时同步改这里（旧值 7 是 generate/play 落地前的）。
+        assert_eq!(reg.tool_count(), 9);
     }
 
     #[test]

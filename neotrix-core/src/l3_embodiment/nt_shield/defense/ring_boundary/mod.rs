@@ -9,10 +9,9 @@ pub mod escape_detector;
 pub use containment::Containment;
 pub use circuit_breaker::CircuitBreaker;
 pub use escape_detector::EscapeDetector;
-/// 边界环验证结果
-/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 
 /// 边界环验证结果
+/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 #[derive(Debug, Clone)]
 pub struct BoundaryVerification {
     /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——

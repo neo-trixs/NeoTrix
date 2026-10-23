@@ -2167,10 +2167,18 @@ mod tests {
                 last_accessed: 0,
                 access_count: 0,
             };
-            // 直接塞进指定 id 的茧（绕过 create_cocoon 的秒级 id）
-            let mut cocoon = store.cocoons.values().next().cloned().unwrap_or_else(|| {
-                let id = store.create_cocoon("d");
-                store.cocoons.get(&id).cloned().expect("新建茧")
+            // 直接塞进指定 id 的茧（绕过 create_cocoon 的秒级 id）。
+            // ⛔ 不能 `store.cocoons.values().next().cloned()` —— 第二轮循环会克隆
+            //    **已含第一条记忆的茧** ⇒ 变成「同茧内重号」而非「跨茧重号」，
+            //    重键后仍重复（本测试 2026-10-23 实测踩过）。
+            let now = 0u64;
+            let mut cocoon = store.cocoons.get(cid).cloned().unwrap_or(PersistentCocoon {
+                id: cid.to_string(),
+                memories: Vec::new(),
+                retention_policy: store.strategy.clone(),
+                meta_metrics: CocoonMetrics::default(),
+                last_accessed: now,
+                created_at: now,
             });
             cocoon.id = cid.to_string();
             cocoon.memories.push(m);

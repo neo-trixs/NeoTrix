@@ -293,11 +293,14 @@ pub fn scan_tree(root: &Path, min_bytes: u64) -> Vec<TreeCandidate> {
     let mut seen = std::collections::HashSet::new();
     walk_tree(root, DataKind::Other, None, &mut seen, &mut out, min_bytes);
     // 大的在前：清理工具先让人看最大的那几坨。
-    out.sort_by(|left, right| right.disk_bytes.cmp(&left.disk_bytes));
+    out.sort_by_key(|c| std::cmp::Reverse(c.disk_bytes));
     out
 }
 
 /// 递归走树，找可回收的目录。
+// `min_bytes` 在叶节点判据（第 342 行）里被读；clippy 的 only_used_in_recursion
+// 只看直接函数体、不跟进条件分支 ⇒ 此处按规则豁免。
+#[allow(clippy::only_used_in_recursion)]
 fn walk_tree(
     dir: &Path,
     parent_kind: DataKind,

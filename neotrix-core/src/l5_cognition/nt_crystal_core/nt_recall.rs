@@ -47,6 +47,7 @@
 //!   要全扫内容表）⇒ **绝不能**放请求路径（否则本次改造的收益全被吐回去）；
 //! - `SELECT max(rowid) FROM crystal_memories_fts` ⇒ **0.0000 秒**（走 rowid B-tree 的尾）；
 //! - `SELECT count(*) FROM crystal_index_meta`（普通表）⇒ **0.6 毫秒**。
+//!
 //! ⇒ 漂移判据一律用后两者；「FTS 条数 vs meta 条数」的精确比对留给**离线门**
 //!   （`plugins/scripts/ops/nt_index_freshness_gate.py`，可以慢）。
 //!

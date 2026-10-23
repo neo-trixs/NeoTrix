@@ -1249,7 +1249,7 @@ impl NeoCodexAgent {
             .iter()
             .map(|(name, _, _)| *name)
             .filter(|name| {
-                matches!(self.permissions.check(*name), PermissionLevel::Deny)
+                matches!(self.permissions.check(name), PermissionLevel::Deny)
                     || nt_neocode_rules::rule_denies_tool(&self.config_deny_rules, name)
             })
             .collect()
