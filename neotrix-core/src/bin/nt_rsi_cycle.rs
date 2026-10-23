@@ -147,7 +147,7 @@ fn list_runs(conn: &Connection) {
     for (k, v) in rows {
         let d: serde_json::Value = serde_json::from_str(&v).unwrap_or_default();
         println!(
-            "{} mix={} in={}/{}/{} kept={} t={} report={}",
+            "{} mix={} in={}/{}/{}/{} kept={} t={} report={}",
             k,
             d.get("mix").and_then(|x| x.as_str()).unwrap_or("?"),
             d.get("n_meta").and_then(|x| x.as_u64()).unwrap_or(0),

@@ -666,7 +666,7 @@ mod tests {
 
         // 3) media_info → 真元数据。
         let mi = session
-            .call_tool("media_info", &serde_json::json!({"path": mp4}))
+            .call_tool("media_info", &serde_json::json!({"path": mp4}), None)
             .expect("media_info");
         assert!(!mi.is_error, "media_info error: {}", mi.text);
         assert!(mi.text.contains("Video stream"), "unexpected: {}", mi.text);
@@ -679,7 +679,7 @@ mod tests {
         let ri = session
             .call_tool(
                 "read_image",
-                &serde_json::json!({"image_path": png, "budget": "small"}),
+                &serde_json::json!({"image_path": png, "budget": "small"}), None
             )
             .expect("read_image");
         assert!(!ri.is_error, "read_image error: {}", ri.text);
@@ -692,7 +692,7 @@ mod tests {
         let rv = session
             .call_tool(
                 "read_video",
-                &serde_json::json!({"video_path": mp4, "fps": 1, "budget": "small"}),
+                &serde_json::json!({"video_path": mp4, "fps": 1, "budget": "small"}), None
             )
             .expect("read_video");
         assert!(!rv.is_error, "read_video error: {}", rv.text);
