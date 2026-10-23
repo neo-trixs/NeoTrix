@@ -14,3 +14,8 @@
    - `crates/neotrix-neobot/src/nt_agent.rs`
    - `TODO.yml`
 - 「他窗/环境问题」类归因：无。外部进程曾两次**整体覆写 TODO.yml**（内容由他人条目⇒旧版也被回滚），用 `git checkout -- TODO.yml` 恢复后重插。若再发生，**属他窗/环境问题**，本窗不再自行追因。
+
+## 续（同日第二段：G3 桌面消费落点）
+- `desktop-ui/src/main.rs` 新增 3 个 Tauri 命令 `control_take` / `control_release` / `control_status` 并注册（改前后 git status 均干净，bin/neobot.rs DIRTY 故意不碰）。签名与 `nt_store_upkeep.rs` 的 `take_control`/`release_control`/`control_holder` 逐字对齐（免编译级一致性靠该三方法签名人工复核 + desktop-ui 独立 workspace `cargo check`：预存在他窗 WIP 的 `prime_tool_schemas` 参数数误差，与本窗改动无关）。
+- TODO 侧 G3 条目完成并退场（molt --apply：168 条在账）。
+- 下一窗口建议：① 使用 desktop-ui「电脑：接管控制」按钮调 `control_take("local-user")`（与 CLI 同法）；② `stage-release` 按钮改调 `control_release`；③ `settings_snapshot` 的 `human_has_control` 读点可补一条 `control_status()` 投影，让前端指示条真反映接管状态。

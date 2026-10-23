@@ -185,6 +185,9 @@ fn main() {
             approvals_pending,
             approve_finding,
             deny_finding,
+            control_take,
+            control_release,
+            control_status,
             panel_view,
             convo_list,
             convo_messages,
@@ -1371,6 +1374,51 @@ fn deny_finding(finding_id: String, note: Option<String>) -> Result<serde_json::
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     decide_at(&cfg.db_path(), &finding_id, "deny", note.as_deref().unwrap_or(""))?;
     Ok(serde_json::json!({"finding_id": finding_id, "verdict": "deny"}))
+}
+
+/// G3 人接管（take-the-wheel）：桌面端生产写点。
+/// - `control_take(holder)`：持有接管；已被他人持有则拒。
+/// - `control_release(holder)`：持有人本人才能交棒。
+/// - `control_status()`：当前 holder，`null` = 未接管。
+/// 所有写入点都写审计行（与 `nt_store_upkeep` 的 `take_control`/`release_control` 同口径），
+/// 跨进程/跨重启/CLI-桌面-IM 三入口共享同一份接管事实。
+#[tauri::command]
+fn control_take(holder: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    if !cfg.db_path().exists() {
+        return Err("no store yet (neobot has not run here)".to_owned());
+    }
+    let path_str = cfg.db_path().to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    store
+        .take_control(&holder)
+        .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"holder": holder, "action": "take"}))
+}
+
+#[tauri::command]
+fn control_release(holder: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    if !cfg.db_path().exists() {
+        return Err("no store yet (neobot has not run here)".to_owned());
+    }
+    let path_str = cfg.db_path().to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    store
+        .release_control(&holder)
+        .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"holder": holder, "action": "release"}))
+}
+
+#[tauri::command]
+fn control_status() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    if !cfg.db_path().exists() {
+        return Ok(serde_json::json!({"holder": null}));
+    }
+    let path_str = cfg.db_path().to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"holder": store.control_holder().map_err(|e| e.to_string())?}))
 }
 
 /// 可单测内核（verdict 闭合 allow_once|deny，其它值 store 层拒）。
