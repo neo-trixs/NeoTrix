@@ -913,6 +913,26 @@ jobs:
         run: bash plugins/scripts/check-hooks-consistency.sh --strict
       - name: Gate — trade-plugin-wiring (贸易域以插件形态在位)
         run: bash plugins/scripts/check-trade-plugin-wiring.sh --strict
+      # 2026-10-24：3 道此前红的门修绿后接腿。接腿前逐条实测：
+      #   `--strict` rc=0 × 2 次（防偶发）＋ `--selftest` rc=0（证明会判红）。
+      #   · check-skill-gate：55/62 条缺 exclusions+output_contract ⇒ 已按领域补齐
+      #     （plugins/scripts/ops/nt_skill_index_backfill.py）⇒ 62/62 三段完整
+      #   · check-crystal-plugins：G1（内核 engine.rs 引用 plugins::）+ G3（nt_data_cell
+      #     缺兼容导出）⇒ nt_ingestion 提升为内核模块 + 补兼容导出 ⇒ G1/G2/G3 clean
+      #   · check-fake-signal：R4 判据对字面量赋值格式敏感（HEAD 版绿、工作树版曾红）
+      #     ⇒ 现工作树实测 rc=0 × 2 次；该门自带 12 处 selftest 断言
+      - name: Gate — skill-gate (skill 市场三段式 + 文件侧 frontmatter)
+        run: bash plugins/scripts/check-skill-gate.sh --strict
+      - name: Gate — crystal-plugins (内核/插件边界 G1+G2+G3)
+        run: bash plugins/scripts/check-crystal-plugins.sh --strict
+      - name: Gate — fake-signal (假信号：断言恒真/恒假)
+        run: bash plugins/scripts/check-fake-signal.sh --strict
+      # 2026-10-24：合并前快门聚合（tier1 秒级、无 cargo）。
+      # 5 道子门逐条实测 rc=0：nt_find --audit / crystal-plugins / layer-deps /
+      # naming / lock_audit。tier2（cargo check）**不接**：与 CI 已有的
+      # check job cargo 腿重复，且耗时；tier2 保留在豁免表。
+      - name: Gate — merge-ready tier1 (合并前快门聚合，秒级)
+        run: bash plugins/scripts/check-merge-ready.sh --light
       - name: Gate — capability-inventory (能力台账锚点/处置/证据)
         run: python3 plugins/scripts/ops/capability_inventory_gate.py
       # `neobot-desktop`（Tauri 桌面）已随 d006aff7d（2026-10-10）退役，产品线切
