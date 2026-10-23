@@ -319,6 +319,14 @@ pub struct MapeGateConfig {
     /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
     ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
     pub min_metrics_to_continue: u32,
+    /// 评估四主张 (selection/activation/attribution/improvement) 是否作为晋升的必选条件。
+    /// 依据《Harness Self-Evolution》评估四主张：判定一条演化是否真正成立，需同时满足
+    /// selection（增益独立于搜索）、activation（更新在 scored runs 中生效）、
+    /// attribution（差异由该更新造成）、improvement（超出产生任务的泛化）。
+    pub four_claims_required: bool,
+    /// 四主张指标名称。仅在 four_claims_required 为 true 且 last_metrics 中实际包含
+    /// 这些名称时才生效（无四主张字段的旧经验走原有 confidence/feedback/reuse 逻辑，向后兼容）。
+    pub four_claim_names: [String; 4],
 }
 
 impl Default for MapeGateConfig {
@@ -327,6 +335,13 @@ impl Default for MapeGateConfig {
             burn_in_cycles: 20,
             min_metrics_pass: 2,
             min_metrics_to_continue: 1,
+            four_claims_required: true,
+            four_claim_names: [
+                "selection".into(),
+                "activation".into(),
+                "attribution".into(),
+                "improvement".into(),
+            ],
         }
     }
 }
@@ -451,6 +466,34 @@ impl MapeGate {
         if state.evaluations >= self.config.burn_in_cycles {
             let avg_pass = state.pass_count as f64 / state.evaluations as f64;
             let last_pass = state.last_metrics.iter().filter(|m| m.passed).count() as u32;
+
+            // 四主张必选检查 (仅当 last_metrics 中实际包含四主张指标时生效，
+            // 无四主张字段的旧经验走原有 confidence/feedback/reuse 逻辑，向后兼容)
+            if self.config.four_claims_required {
+                let claims_present = self.config.four_claim_names.iter().all(|name| {
+                    state.last_metrics.iter().any(|m| m.name.as_str() == name.as_str())
+                });
+                if claims_present {
+                    let missing: Vec<String> = self.config.four_claim_names.iter()
+                        .filter(|name| !state.last_metrics.iter().any(|m| m.name.as_str() == name.as_str() && m.passed))
+                        .cloned()
+                        .collect();
+                    if !missing.is_empty() {
+                        let verdict = _MapeVerdict {
+                            candidate: candidate.to_string(),
+                            evaluations: state.evaluations,
+                            accepted: false,
+                            promoted: false,
+                            rollback: true,
+                            metrics,
+                            note: format!("四主张未全部通过，缺失 {} → rollback", missing.join(", ")),
+                        };
+                        let _ = std::fs::remove_file(self.state_path(candidate));
+                        return verdict;
+                    }
+                }
+            }
+
             if avg_pass >= self.config.min_metrics_pass as f64 && last_pass >= self.config.min_metrics_pass {
                 state.committed = true;
                 self.save(candidate, &state);
@@ -940,6 +983,7 @@ mod tests {
                 burn_in_cycles: 3,
                 min_metrics_pass: 2,
                 min_metrics_to_continue: 1,
+                ..Default::default()
             },
             temp_mape_dir(),
         );
@@ -967,6 +1011,7 @@ mod tests {
                 burn_in_cycles: 10,
                 min_metrics_pass: 2,
                 min_metrics_to_continue: 1,
+                ..Default::default()
             },
             temp_mape_dir(),
         );
@@ -991,6 +1036,7 @@ mod tests {
                 burn_in_cycles: 3,
                 min_metrics_pass: 2,
                 min_metrics_to_continue: 1,
+                ..Default::default()
             },
             temp_mape_dir(),
         );
@@ -1009,19 +1055,112 @@ mod tests {
 
     #[test]
     fn test_mape_gate_state_isolated_per_candidate() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = dir.path().to_path_buf();
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::create_dir_all(&state_dir);
         let mut gate = MapeGate::_with_state_dir(
             MapeGateConfig {
                 burn_in_cycles: 2,
                 min_metrics_pass: 1,
                 min_metrics_to_continue: 1,
+                ..Default::default()
             },
-            temp_mape_dir(),
+            state_dir,
         );
         for _ in 0..2 {
             let _ = gate.evaluate("exp-a", vec![MetricEval { name: "c".into(), score: 1.0, passed: true }]);
         }
         let vb = gate.evaluate("exp-b", vec![MetricEval { name: "c".into(), score: 0.0, passed: false }]);
         assert!(!vb.promoted);
+    }
+
+    #[test]
+    fn test_mape_gate_four_claims_all_pass_promotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = dir.path().to_path_buf();
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::create_dir_all(&state_dir);
+        let mut gate = MapeGate::_with_state_dir(
+            MapeGateConfig {
+                burn_in_cycles: 3,
+                min_metrics_pass: 1,
+                min_metrics_to_continue: 1,
+                ..Default::default()
+            },
+            state_dir,
+        );
+        let four_claims = vec![
+            MetricEval { name: "selection".into(), score: 0.9, passed: true },
+            MetricEval { name: "activation".into(), score: 0.9, passed: true },
+            MetricEval { name: "attribution".into(), score: 0.9, passed: true },
+            MetricEval { name: "improvement".into(), score: 0.9, passed: true },
+        ];
+        for _ in 0..2 {
+            let v = gate.evaluate("exp-claims-ok", four_claims.clone());
+            assert!(!v.rollback, "burn-in 期不应回滚: {:?}", v.note);
+        }
+        let final_v = gate.evaluate("exp-claims-ok", four_claims);
+        assert!(final_v.promoted, "四主张全通过且 burn-in 满应晋升: {:?}", final_v.note);
+    }
+
+    #[test]
+    fn test_mape_gate_four_claims_missing_one_rolls_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = dir.path().to_path_buf();
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::create_dir_all(&state_dir);
+        let mut gate = MapeGate::_with_state_dir(
+            MapeGateConfig {
+                burn_in_cycles: 3,
+                min_metrics_pass: 1,
+                min_metrics_to_continue: 1,
+                ..Default::default()
+            },
+            state_dir,
+        );
+        // improvement 已上报但未通过（passed=false），其余三项通过
+        let three_pass_one_fail = vec![
+            MetricEval { name: "selection".into(), score: 0.9, passed: true },
+            MetricEval { name: "activation".into(), score: 0.9, passed: true },
+            MetricEval { name: "attribution".into(), score: 0.9, passed: true },
+            MetricEval { name: "improvement".into(), score: 0.2, passed: false },
+        ];
+        for _ in 0..2 {
+            let v = gate.evaluate("exp-claims-missing", three_pass_one_fail.clone());
+            assert!(!v.rollback, "burn-in 期不应回滚: {:?}", v.note);
+        }
+        let final_v = gate.evaluate("exp-claims-missing", three_pass_one_fail);
+        assert!(final_v.rollback, "四主张缺一应回滚: {:?}", final_v.note);
+        assert!(final_v.note.contains("improvement"), "应点名缺失的主张，实际：{}", final_v.note);
+    }
+
+    #[test]
+    fn test_mape_gate_no_four_claims_fallback_to_legacy() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = dir.path().to_path_buf();
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::create_dir_all(&state_dir);
+        let mut gate = MapeGate::_with_state_dir(
+            MapeGateConfig {
+                burn_in_cycles: 3,
+                min_metrics_pass: 2,
+                min_metrics_to_continue: 1,
+                ..Default::default()
+            },
+            state_dir,
+        );
+        let legacy = vec![
+            MetricEval { name: "confidence".into(), score: 0.9, passed: true },
+            MetricEval { name: "feedback".into(), score: 0.9, passed: true },
+            MetricEval { name: "reuse".into(), score: 5.0, passed: true },
+        ];
+        for _ in 0..2 {
+            let v = gate.evaluate("exp-legacy", legacy.clone());
+            assert!(!v.rollback, "burn-in 期不应回滚: {:?}", v.note);
+        }
+        let final_v = gate.evaluate("exp-legacy", legacy);
+        assert!(final_v.promoted, "无四主张但 legacy 指标通过应晋升: {:?}", final_v.note);
     }
 }
 

@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-23'
-  total_items: 168
+  total_items: 167
   conflicts: 0
   context: '【2026-10-21 本窗退场】absorb-summary-line-verify：代码已落（提交 e5e2ccd7d），B′（absorb_summary_line）经本窗收尾复核取得绿灯
     —— `cargo test -p neotrix --bin neotrix-experience` ⇒ **28 passed / 0 failed**（含新单测 test_absorb_summary_names_rejected_entries）＋**变异探针成立**（摘要行退回旧格式
@@ -2145,15 +2145,6 @@ items:
   evidence: 2026-10-22 代码面实测：`post_json_to`（crates/neotrix-neobot/src/nt_http_engine.rs:1196）只调一次 `guarded_request`；全文件没有
     retry/backoff 循环（`sleep` 只出现在测试与轮询辅助）。`guarded_request` 的循环只处理重定向（同文件 1111 起），不处理 429/5xx。完成定义：① 先裁决可重试状态码、最大次数、以及对非幂等写请求是否重试；②
     有界指数退避 + 可取消（与停止按钮同一令牌）；③ 用本地假服务器注入 429 两次后 200，断言请求次数与最终成功。⛔ 不要无界重试。
-- id: neobot-mcp-cancel-unwired
-  title: neobot 停止信号到不了 MCP 调用：单次最长 20s 无法中断
-  status: pending
-  priority: medium
-  created: '2026-10-22'
-  updated: '2026-10-22'
-  evidence: 2026-10-22 代码面实测：`call_mcp_tool`（crates/neotrix-neobot/src/nt_mcp_bridge.rs:361）签名只有 timeout_ms，没有取消参数；`MCP_CALL_TIMEOUT_MS`
-    为 20_000（同文件 204）。本地 bash 路径有取消令牌（agent 的停止面），MCP 路径没有 ⇒ 用户按停止后子进程仍走完超时。完成定义：① 把取消令牌传进 `McpStdioSession`
-    的等待循环（轮询子进程或分片读）；② 取消时杀掉子进程并回收；③ 用一个睡眠 mock server 断言取消后在 1s 量级返回而不是等满 20s。
 - id: neobot-mcp-multi-image
   title: neobot MCP 多图只保留第一张：其余落盘但模型看不见
   status: pending

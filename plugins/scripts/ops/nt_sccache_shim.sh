@@ -34,7 +34,23 @@
 #   `CARGO_INCREMENTAL=1`（或某 crate 单独设了 profile），增量又回来了
 #   —— 此时 sccache 一次也命中不了。`Cargo.toml [profile.dev] incremental=false`
 #   必须与本 shim**成对存在**。
+#
+# ## SCCACHE_CONF 自愈（2026-10-23）
+#
+# sccache 0.18.0 **默认上限 10 GiB**，而本仓缓存目录稳态 11 GiB ⇒ 顶满后
+# 命中率塌陷（实测 0%）。仓内已写 `config/sccache/config`（`size = 21474836480`
+# = 20 GiB），但 sccache **不自动读仓内路径**：SCCACHE_CONF 未设时它走默认
+# 路径（`~/.config/sccache` 或平台默认）⇒ 实测 `Max cache size 10 GiB`，
+# 配置文件形同不存在。
+# 故本 shim 在转发前把 SCCACHE_CONF 指到仓内配置（未显式设过才设），
+# 让「缓存开着」真的等于「缓存开着」。改完仍需重启 server 才生效
+# （配置只在 server 启动时读，见 `make sccache-restart`）。
 if command -v sccache >/dev/null 2>&1; then
+    # 只在未显式设置时注入（尊重用户覆盖）。
+    if [ -z "${SCCACHE_CONF:-}" ]; then
+        SCCACHE_CONF="$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)/config/sccache/config"
+        export SCCACHE_CONF
+    fi
     exec sccache "$@"
 fi
 exec "$@"

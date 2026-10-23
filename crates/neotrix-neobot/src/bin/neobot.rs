@@ -303,6 +303,13 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ImportCmd,
     },
+    /// 联网检索/抓取（nt_web.rs 原生出网能力直查，不进引擎）：
+    /// search = Bing RSS → Wikipedia 回退（新闻/百科意图自动路由）；
+    /// fetch = SSRF 门 + 去标签 + 4000 字截断。
+    Web {
+        #[command(subcommand)]
+        cmd: WebCmd,
+    },
     /// 审批队列（R4c 三端 parity：list 看队列 / show 看单条明细 /
     /// approve 单次批准 / deny 拒绝；与 Tauri approvals_* 同后端同语义）。
     Approvals {
@@ -313,6 +320,26 @@ enum Cmd {
 
 /// 贸易域 MCP 子命令（三个域与 P1-4 默认采购配置的三条命令一一对应；
 /// `--stdio` 为配置逐字携带的形态旗标 —— 本命令只有 stdio 一种形态）。
+/// 联网子命令（search/fetch 一一对应 nt_web::web_search / web_fetch）。
+#[derive(Debug, Subcommand)]
+enum WebCmd {
+    /// 搜索：新闻类走中文热点直连，百科类走 Wikipedia，普通走 Bing RSS。
+    Search {
+        /// 查询词（空串拒绝）.
+        #[arg(long)]
+        query: String,
+        /// 结果条数（1..10）.
+        #[arg(long, default_value_t = 10)]
+        count: usize,
+    },
+    /// 抓取网页正文：只允许 http/https，拒私有/回环目标，4000 字截断。
+    Fetch {
+        /// 目标 URL（需 http/https）.
+        #[arg(long)]
+        url: String,
+    },
+}
+
 #[derive(Debug, Subcommand)]
 enum TradeMcpCmd {
     /// 采购申请单域（创建/列表/明细/决策）。
@@ -878,6 +905,16 @@ enum ConvoCmd {
         #[arg(long, default_value_t = 20)]
         limit: i64,
     },
+    /// 回退消息（R3-b：删除指定序号及之后的消息，保留前面的）。
+    /// 缺省（不给 --to-seq）⇒ 只撤最后一条。
+    /// --to-seq N ⇒ 删除 seq >= N 的消息，保留 seq < N 的消息。
+    Rewind {
+        /// 会话 ID.
+        id: String,
+        /// 回退到的序号（可选）。缺省为最后一条的上一条。
+        #[arg(long)]
+        to_seq: Option<i64>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -960,6 +997,10 @@ fn real_main() -> Result<(), NtBotError> {
             ImportCmd::Scan { harness } => cmd_import_scan(&harness),
             ImportCmd::Run { harness, map } => cmd_import_run(&harness, map.as_deref()),
             ImportCmd::Verify { map } => cmd_import_verify(map.as_deref()),
+        },
+        Cmd::Web { cmd } => match cmd {
+            WebCmd::Search { query, count } => cmd_web_search(&query, count),
+            WebCmd::Fetch { url } => cmd_web_fetch(&url),
         },
         Cmd::Approvals { cmd } => match cmd {
             ApprovalsCmd::List { limit, json } => cmd_approvals_list(limit, json),
@@ -1126,6 +1167,7 @@ fn real_main() -> Result<(), NtBotError> {
             ConvoCmd::Search { query, convo, limit } => {
                 cmd_convo_search(&query, convo.as_deref(), limit)
             }
+            Cmd::Rewind { id, to_seq } => cmd_convo_rewind(&id, to_seq),
         },
         Cmd::Attach { cmd } => match cmd {
             AttachCmd::Add { convo, path } => cmd_attach_add(&convo, &path),
@@ -1592,6 +1634,18 @@ fn cmd_import_verify(map: Option<&std::path::Path>) -> Result<(), NtBotError> {
             "dsh-import verify: 有不符项（见上），不改库，请核对源与库".to_owned(),
         ))
     }
+}
+
+fn cmd_web_search(query: &str, count: usize) -> Result<(), NtBotError> {
+    let out = neotrix_neobot::nt_web::web_search(query, count)?;
+    println!("{out}");
+    Ok(())
+}
+
+fn cmd_web_fetch(url: &str) -> Result<(), NtBotError> {
+    let out = neotrix_neobot::nt_web::web_fetch(url)?;
+    println!("{out}");
+    Ok(())
 }
 
 fn cmd_export(out: Option<&std::path::Path>) -> Result<(), NtBotError> {

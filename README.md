@@ -1,6 +1,6 @@
 # NeoTrix
 
-Self-evolving reasoning kernel. Rust workspace，10 个 crate，`neotrix-core` 按
+Self-evolving reasoning kernel. Rust workspace，16 个 crate，`neotrix-core` 按
 `l0_substrate` → `l6_meta` 七层组织。
 
 ## 快速开始

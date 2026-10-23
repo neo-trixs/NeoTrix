@@ -1079,7 +1079,7 @@ done
     fn test_session_call_cancelled_returns_1s() {
         let (script, dir) = write_fake("hang", HANG_SERVER);
         let stop = std::sync::Arc::new(StopToken::new());
-        let mut sess = session_to(&script).with_stop_token(stop.clone());
+        let sess = session_to(&script).with_stop_token(stop.clone());
         let started = std::time::Instant::now();
         let handle = {
             let stop_inner = stop.clone();
