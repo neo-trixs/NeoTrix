@@ -545,7 +545,9 @@ def main():
         for d in sorted(dirnames):
             if d in HARD_SKIP_DIRS:
                 continue
-            if d.startswith(".") and d != ".github":
+            # top-level hidden dirs with zero tracked files are handled
+            # by ignored_top below; do NOT blanket-skip all hidden dirs.
+            if dirpath == root and d.startswith(".") and d in ignored_top:
                 continue
             if dirpath == root and d in ignored_top:
                 # 顶层 vendored 根（git 跟踪数 0），整棵不进
