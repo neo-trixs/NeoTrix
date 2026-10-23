@@ -2395,12 +2395,10 @@ fn gate(
     } else {
         (decision, None)
     };
-    let mut tag_parts: Vec<String> = Vec::new();
-    for part in [plan_tag, grant_tag, approval_tag] {
-        if let Some(p) = part {
-            tag_parts.push(p);
-        }
-    }
+    let tag_parts: Vec<String> = [plan_tag, grant_tag, approval_tag]
+        .into_iter()
+        .flatten()
+        .collect();
     let tag = if tag_parts.is_empty() {
         None
     } else {

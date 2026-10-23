@@ -197,7 +197,7 @@ fn parse_url(url: &str) -> Option<ParsedUrl> {
         return None;
     }
     let authority_end = rest
-        .find(|c| c == '/' || c == '?' || c == '#')
+        .find(['/', '?', '#'])
         .unwrap_or(rest.len());
     let authority = rest[..authority_end].to_owned();
     let remainder = &rest[authority_end..];

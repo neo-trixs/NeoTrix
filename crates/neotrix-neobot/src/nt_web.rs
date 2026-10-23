@@ -142,7 +142,7 @@ pub fn hot_news(count: usize) -> Result<Vec<Row>, String> {
         return Err("hot news: all sources empty".to_owned());
     }
     // 新鲜度排序（ts=0 沉底），再截断。
-    rows.sort_by(|a, b| b.ts.cmp(&a.ts));
+    rows.sort_by_key(|r| std::cmp::Reverse(r.ts));
     rows.truncate(n);
     Ok(rows)
 }
@@ -965,9 +965,8 @@ mod tests {
         // 门只拦私有段；公网字面 IP 应走到「联网失败」而不是「被 SSRF 门拒」。
         // 本断言**可能联网**（93.184.216.34 是 example.com 的旧址，通常不通）
         //    ⇒ 只判错误**类型**：Invalid=门拒（误伤）；Engine=网络层（正确）。
-        match web_fetch("http://93.184.216.34/") {
-            Err(NtBotError::Invalid(msg)) => panic!("★ 公网 IP 被 SSRF 门误伤: {msg}"),
-            _ => {}
+        if let Err(NtBotError::Invalid(msg)) = web_fetch("http://93.184.216.34/") {
+            panic!("★ 公网 IP 被 SSRF 门误伤: {msg}");
         }
     }
 

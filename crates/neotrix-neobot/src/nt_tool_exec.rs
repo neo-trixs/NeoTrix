@@ -251,9 +251,7 @@ fn command_escapes_inner(command: &str, root: &Path, depth: usize) -> Option<Str
         }
     }
     let tokens = shell_words(command);
-    let Some(first) = tokens.first() else {
-        return None;
-    };
+    let first = tokens.first()?;
     let program = program_name(first);
     let payload_flag = interpreter_flag(program);
     let mut pattern_pending = search_command(program);
