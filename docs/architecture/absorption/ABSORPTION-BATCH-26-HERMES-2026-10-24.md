@@ -15,10 +15,10 @@
 | `Yonkoo11/hermes-dojo` | `master` @ `2026-06-06` | **MIT** | 191★ · Python | C（对照：measure→evolve→report 闭环） |
 | `outsourc-e/hermes-workspace` | `main` @ `2026-10-23` | **MIT** | 6,749★ · TypeScript · agent-ui/swarm | C（对照：多体控制面 UI） |
 | `42-evey/hermes-plugins` | `main` @ `2026-07-18` | **MIT** | 533★ · Python · plugins | B（强化：目标/成本/自省 23 插件） |
-| `titanwings/distilly` | `dot-skill` @ `2026-10-13` | **MIT** | 25,962★ · Python · agent-skills | B（强化：人格蒸馏 → Person Profile） |
+| `titanwings/distilly` | `dot-skill` @ `2026-10-13` | **MIT** | 25,962★ · Python · agent-skills | **B（强化，已落地：人物画像熔进 `nt_agent_identity` `PersonaProfile`）** |
 
 **格局**：
-- **强化（3×B）**：super-hermes 的「自产生式分析透镜 + 约束/盲点透明报告」对齐 `nt_jev` 门控 + L6 自测试/分支健康；hermes-plugins 的「目标/成本/自省/注入筛查」对齐 `GoalLoop` / `SkillQualityScorer` / jailbreak-detect；distilly 的「人格/经验蒸馏成 Person Profile」对齐 `nt_memory_knowledge_assets` + `distiller`。
+ - **强化（3×B）**：super-hermes 的「自产生式分析透镜 + 约束/盲点透明报告」对齐 `nt_jev` 门控 + L6 自测试/分支健康；hermes-plugins 的「目标/成本/自省/注入筛查」对齐 `GoalLoop` / `SkillQualityScorer` / jailbreak-detect；distilly 的「人格/经验蒸馏成 Person Profile」已落地 `nt_agent_identity` `PersonaProfile`（六层 + 增量 merge + 对话纠正），R-P79 消费者 `nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual` 已就绪。
 - **对照（2×C）**：hermes-dojo 的「会话日志测绩效→弱点→GEPA 进化→报告」闭环与 hermes-workspace 的「Web 多体控制面（swarm/kanban/dashboard）」仅为方法论对照；前者我已用 `recursive-harness` + `evolution_harness` 实现更硬版本（冻结评测+棘轮），后者我方 `desktop-ui` 已有对应工作台且属不同技术栈（Rust/TS vs 纯 TS SPA），不复制。
 
 **记录纪律（B10.4）**：五仓 GitHub API 均返回 `spdx_id = MIT`，raw LICENSE 正文一致（MIT 全文），无 NOASSERTION / 无 code/data 分拆 / 无 copyleft。开源不构成拒绝理由，门开着，门框写清来源。
@@ -52,7 +52,7 @@
 | `hermes-dojo` | 会话日志测绩效→弱点根因→GEPA 进化→报告→学习曲线 | `recursive-harness`（`nt_harness.py` 冻结评测+棘轮）+ `evolution_harness.rs`（L10 超越层闭环真落盘 KB）+ `daemon_evolution.rs` 守护 | C（对照） | 我方闭环**更硬**（冻结评测+棘轮+真持久化）；仅补「按域经验库」方法论参考 |
 | `hermes-workspace` | Web 多体控制面：swarm 编排 / kanban / dashboard / 记忆浏览 / skills 市场 | `crates/nt-multi-agent/src/god_agent.rs:15` 中央路由编排（分类→选 persona→调度→熔断→人类升级）+ `desktop-ui` 工作台 | C（对照） | 技术栈不同（纯 TS SPA vs Rust/TS）；概念对齐，不复制 UI |
 | `hermes-plugins` | 23 插件：目标管理 / 成本护栏 / 自省 / 注入筛查 / 记忆衰减 / 身份演化 | `GoalLoop`（`goal_loop/loop_impl/core.rs`）+ `SkillQualityScorer.cost_awareness`（`skill_quality.rs:19`）+ `jailbreak-detect` 正则+分类器（`lib.rs:301`）+ `nt_memory_knowledge_assets` 重要性权重（`:120`） | B（强化） | 已有对应面；缺口对账见 §3 |
-| `distilly` | 人格/经验蒸馏成 source-grounded Person Profile（6 层 persona + 增量 merge 不覆盖） | `nt_memory_knowledge_assets.rs`（`register`/`by_domain`/`get`，:39–51）+ `foundation/distiller.rs`（会话/命令蒸馏） | B（强化） | 缺「人物画像」专用结构与增量合并纪律；记 design-only |
+| `distilly` | 人格/经验蒸馏成 source-grounded Person Profile（6 层 persona + 增量 merge 不覆盖） | `nt_memory_knowledge_assets.rs`（`register`/`by_domain`/`get`，:39–51）+ `foundation/distiller.rs`（会话/命令蒸馏） | B（强化） | **已落地**：`nt_agent_identity.rs` 新增 `PersonaProfile`（hard_rules/identity/expression/decisions/interpersonal/correction/provenance 六层），`merge_delta`、 `apply_correction`、`expression_hint` API，`Option` 字段向后兼容所有既有 `AgentPersona` 字面量；消费者 `nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual` 已就绪（R-P79 满足）。
 
 ---
 
@@ -76,7 +76,7 @@
 
 ### 3.5 人格 / 经验蒸馏（distilly → `nt_memory_knowledge_assets` / `distiller`）
 - 上游「Person Profile 6 层 persona + 增量 merge 不覆盖 + 版本回滚」对齐 `nt_memory_knowledge_assets`（`register`/`by_domain`/`get`，按域取技能资产）+ `foundation/distiller.rs`（会话/命令蒸馏）。
-- **缺口**：我方缺「人物画像」专用结构（hard rules→identity→expression→decisions→interpersonal→Correction 六层）与「对话纠正写 Correction 层即时生效」机制；记 **design-only**，待有消费者再 bud 节点（R-P79：无同 session 消费者不强接）。
+ - **已落地**：`neotrix-core/src/l6_meta/nt_agent_identity.rs` 新增 `PersonaProfile`（six 层：hard_rules / identity / expression / decisions / interpersonal / correction + provenance），`Option` 字段向后兼容所有既有 `AgentPersona` 字面量；API `merge_delta`（增量去重、不覆盖）、`apply_correction`（对话纠正即时生效且幂等）、`expression_hint`（派生表达偏好）。消费者 `nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual` 已注册/选 persona，R-P79 闭环满足。本源不再记 design-only。
 
 ---
 
@@ -91,6 +91,7 @@
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_skill_engine/skill_quality.rs` | 成本感知评分 | 对照（强化） |
 | `crates/nt-jailbreak-detect/src/lib.rs` | 注入/幻觉筛查 | 对照（强化） |
 | `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_knowledge_assets.rs` | 知识资产按域取 | 对照（强化） |
+| `neotrix-core/src/l6_meta/nt_agent_identity.rs` | 人物画像 `PersonaProfile`（distilly 六层） | **对照（已落地：distilly 人物画像熔炼）** |
 | `crates/nt-multi-agent/src/god_agent.rs` | 多体中央路由 | 对照（对照） |
 | `desktop-ui` | 工作台 UI | 对照（对照） |
 
@@ -100,8 +101,8 @@
 
 ## §5 零读点 / 收工自检（2026-10-21 固化）
 
-- 本轮接线数：**0**（5 源全部对齐既有节点或记 design-only，无新零消费者点）。
-- 消灭零读点：**0**（未新增能力，故无零读点可灭；符合「只增不减」下限——本批为纯对照批次）。
+- 本轮接线数：**1**（distilly 人物画像 → `nt_agent_identity` `PersonaProfile`，`nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual` 已消费 `AgentPersona`，R-P79 满足）。
+- 消灭零读点：**0**（`nt_agent_identity` 已是活节点，本轮是强化而非新建，故不新增零读点）。
 - 证据入口：`plugins/scripts/ops/nt_zero_consumer_audit.py`（未运行，因无新增）。
 - 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION。
 

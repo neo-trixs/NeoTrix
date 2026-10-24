@@ -47,7 +47,110 @@ pub struct AgentPersona {
     pub total_cost: f64,
     /// Custom metadata
     pub metadata: HashMap<String, String>,
+    /// 人物画像（distilly 熔炼层，六层人格 + 增量 merge + 对话纠正）。
+    /// 可选：既有字面量未填时为 `None`，由 `profile()` 惰性给出空画像（向后兼容）。
+    #[serde(default)]
+    pub profile: Option<PersonaProfile>,
 }
+
+/// Persona profile — distilly 熔炼层（六层人格 + 增量 merge + 对话纠正）
+///
+/// 来源：熔炼自 `titanwings/distilly`（MIT, 2026-10-24 批次 26）。
+/// distilly 把"经验 / 判断 / 声音 / 工作方式"蒸馏成 source-grounded 的 Person Profile，
+/// 并以六层结构（hard rules → identity → expression → decisions → interpersonal → correction）
+/// 组织；"conversation correction" 对话纠正即时写 correction 层并生效。
+///
+/// 我方已有 `AgentPersona`（名字/专长/性格/预算）覆盖"功能身份"，本结构补"人物画像"——
+/// 让 persona 既能执行任务，也能以材料推导出的偏好/语气/纠正项做 source-grounded 表达。
+///
+/// 设计为 optional（`Option`）以零破坏现有 7 处 `AgentPersona { ... }` 字面量；
+/// 未填时 `PersonaProfile::default()` 给出空画像，不影响 `god_agent` / `nt_auto_orchestrator`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PersonaProfile {
+    /// 第 0 层：硬规则（不可违反的约束，绝不越界）
+    pub hard_rules: Vec<String>,
+    /// 第 1 层：身份（"我是谁"，角色锚点）
+    pub identity: Vec<String>,
+    /// 第 2 层：表达（语气 / 措辞 / 风格 DNA）
+    pub expression: Vec<String>,
+    /// 第 3 层：决策（决策启发式 / 倾向）
+    pub decisions: Vec<String>,
+    /// 第 4 层：人际（互动模式 / 边界）
+    pub interpersonal: Vec<String>,
+    /// 第 5 层：纠正（对话纠正即时写入，永不覆盖既有结论）
+    pub correction: Vec<String>,
+    /// 来源材料指纹（material-derived provenance，用于"source-grounded"可追溯）
+    pub provenance: Vec<String>,
+}
+
+impl PersonaProfile {
+    /// 增量 merge：distilly 的"append → 分析 delta → merge，never overwrite"。
+    /// 新条目去重追加到对应层；`correction` 层只增不删（纠正即时生效，不回写既有结论）。
+    pub fn merge_delta(&mut self, delta: &PersonaProfile) {
+        let push_unique = |target: &mut Vec<String>, incoming: &[String]| {
+            for item in incoming {
+                if !target.iter().any(|x| x == item) {
+                    target.push(item.clone());
+                }
+            }
+        };
+        push_unique(&mut self.hard_rules, &delta.hard_rules);
+        push_unique(&mut self.identity, &delta.identity);
+        push_unique(&mut self.expression, &delta.expression);
+        push_unique(&mut self.decisions, &delta.decisions);
+        push_unique(&mut self.interpersonal, &delta.interpersonal);
+        // correction 层：对话纠正永不覆盖既有结论（distilly Evolution 不变量）
+        push_unique(&mut self.correction, &delta.correction);
+        push_unique(&mut self.provenance, &delta.provenance);
+    }
+
+    /// 对话纠正：即时写入 correction 层并生效；返回是否新增了一条纠正。
+    /// 对应 distilly "Conversation correction → writes to the Correction layer,
+    /// takes effect immediately"。
+    pub fn apply_correction(&mut self, correction: &str) -> bool {
+        if self.correction.iter().any(|x| x == correction) {
+            return false;
+        }
+        self.correction.push(correction.to_string());
+        true
+    }
+
+    /// source-grounded 表达：从画像派生表达偏好（用于响应前选语气/纠正）。
+    /// 返回合并后的表达提示（expression 为主，correction 作为即时覆盖提示）。
+    pub fn expression_hint(&self) -> Vec<String> {
+        let mut hint = self.expression.clone();
+        hint.extend(self.correction.iter().cloned());
+        hint
+    }
+}
+
+impl AgentPersona {
+    /// 取人物画像（保证非空，惰性给默认空画像）。
+    /// 既有字面量未填 `profile` 时（向后兼容）返回默认空画像。
+    pub fn profile(&self) -> &PersonaProfile {
+        self.profile.as_ref().unwrap_or(&EMPTY_PROFILE)
+    }
+
+    /// 增量 merge 一个画像 delta（distilly 不覆盖语义）。
+    /// 若此前无画像，则以 delta 为起点。
+    pub fn merge_profile(&mut self, delta: &PersonaProfile) {
+        match self.profile.as_mut() {
+            Some(p) => p.merge_delta(delta),
+            None => self.profile = Some(delta.clone()),
+        }
+    }
+}
+
+/// 共享空画像常量，避免每次构造默认值。
+static EMPTY_PROFILE: PersonaProfile = PersonaProfile {
+    hard_rules: Vec::new(),
+    identity: Vec::new(),
+    expression: Vec::new(),
+    decisions: Vec::new(),
+    interpersonal: Vec::new(),
+    correction: Vec::new(),
+    provenance: Vec::new(),
+};
 
 /// Autonomy level — controls how much the agent can do without human approval
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -256,6 +359,7 @@ impl AgentPersona {
                 session_count: 0,
                 total_cost: 0.0,
                 metadata: HashMap::new(),
+                profile: None,
             },
             AgentPreset::Reviewer => Self {
                 id: uuid_v4(),
@@ -275,6 +379,7 @@ impl AgentPersona {
                 session_count: 0,
                 total_cost: 0.0,
                 metadata: HashMap::new(),
+                profile: None,
             },
             AgentPreset::Researcher => Self {
                 id: uuid_v4(),
@@ -294,6 +399,7 @@ impl AgentPersona {
                 session_count: 0,
                 total_cost: 0.0,
                 metadata: HashMap::new(),
+                profile: None,
             },
             AgentPreset::Debugger => Self {
                 id: uuid_v4(),
@@ -313,6 +419,7 @@ impl AgentPersona {
                 session_count: 0,
                 total_cost: 0.0,
                 metadata: HashMap::new(),
+                profile: None,
             },
             AgentPreset::Architect => Self {
                 id: uuid_v4(),
@@ -332,6 +439,7 @@ impl AgentPersona {
                 session_count: 0,
                 total_cost: 0.0,
                 metadata: HashMap::new(),
+                profile: None,
             },
             AgentPreset::Writer => Self {
                 id: uuid_v4(),
@@ -351,6 +459,7 @@ impl AgentPersona {
                 session_count: 0,
                 total_cost: 0.0,
                 metadata: HashMap::new(),
+                profile: None,
             },
         }
     }
@@ -628,5 +737,82 @@ mod tests {
         let reg2 = AgentIdentityRegistry::from_json(&json).unwrap();
 
         assert_eq!(reg.list().len(), reg2.list().len());
+    }
+
+    #[test]
+    fn test_persona_profile_default_when_none() {
+        // 既有字面量未填 profile 时应惰性给出空画像（向后兼容）
+        let persona = AgentPersona::from_preset(AgentPreset::Coder);
+        assert_eq!(persona.profile().hard_rules.len(), 0);
+        assert_eq!(persona.profile().expression.len(), 0);
+        assert_eq!(persona.profile().correction.len(), 0);
+    }
+
+    #[test]
+    fn test_profile_merge_delta_dedup() {
+        let mut base = PersonaProfile {
+            expression: vec!["concise".to_string()],
+            ..Default::default()
+        };
+        let delta = PersonaProfile {
+            expression: vec!["concise".to_string(), "warm".to_string()],
+            hard_rules: vec!["never leak keys".to_string()],
+            ..Default::default()
+        };
+        base.merge_delta(&delta);
+        // 既有 "concise" 去重，新增 "warm" + hard_rules
+        assert_eq!(base.expression, vec!["concise".to_string(), "warm".to_string()]);
+        assert_eq!(base.hard_rules, vec!["never leak keys".to_string()]);
+    }
+
+    #[test]
+    fn test_profile_merge_correction_never_overwrites() {
+        // distilly 不变量：correction 层只增不删，merge 不回写既有结论
+        let mut base = PersonaProfile {
+            correction: vec!["do not use goto".to_string()],
+            ..Default::default()
+        };
+        let delta = PersonaProfile {
+            correction: vec!["do not use goto".to_string(), "prefer tabs".to_string()],
+            ..Default::default()
+        };
+        base.merge_delta(&delta);
+        assert_eq!(
+            base.correction,
+            vec!["do not use goto".to_string(), "prefer tabs".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_persona_apply_correction_immediate_and_idempotent() {
+        let mut persona = AgentPersona::from_preset(AgentPreset::Reviewer);
+        // 经 merge_profile 注入空画像（from_preset 默认 profile=None）
+        persona.merge_profile(&PersonaProfile::default());
+        // 首次纠正：生效，返回 true
+        assert!(persona.profile.as_mut().unwrap().apply_correction("be stricter on edge cases"));
+        // 重复纠正：已存在，返回 false（即时生效不重复追加）
+        assert!(!persona.profile.as_mut().unwrap().apply_correction("be stricter on edge cases"));
+        assert_eq!(persona.profile().correction.len(), 1);
+    }
+
+    #[test]
+    fn test_persona_merge_profile_seed_from_delta() {
+        // 此前无画像：以 delta 为起点
+        let mut persona = AgentPersona::from_preset(AgentPreset::Coder);
+        let delta = PersonaProfile {
+            identity: vec!["senior backend".to_string()],
+            ..Default::default()
+        };
+        persona.merge_profile(&delta);
+        assert_eq!(persona.profile().identity, vec!["senior backend".to_string()]);
+    }
+
+    #[test]
+    fn test_profile_backward_compat_json_without_profile_field() {
+        // 旧版 JSON（无 profile 字段）应能反序列化（#[serde(default)]）
+        let json = r#"{"id":"x","name":"n","avatar":"a","specialty":"s","personality":"p","autonomy":"Constrained","cost_budget":1.0,"status":"Available","created_at":0,"updated_at":0,"session_count":0,"total_cost":0.0,"metadata":{},"tags":[]}"#;
+        let reg = AgentIdentityRegistry::from_json(&format!("{{\"x\":{}}}", json)).unwrap();
+        assert!(reg.get("x").is_some());
+        assert_eq!(reg.get("x").unwrap().profile(), &PersonaProfile::default());
     }
 }

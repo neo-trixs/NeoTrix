@@ -98,6 +98,7 @@ mod tests {
             session_count: 0,
             total_cost: 0.0,
             metadata: HashMap::new(),
+            profile: None,
         }
     }
 

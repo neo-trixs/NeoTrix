@@ -42,6 +42,7 @@ pub fn wsd_trade_individual() -> NtIndividual {
         session_count: 0,
         total_cost: 0.0,
         metadata: HashMap::new(),
+        profile: None,
     };
     let mut ind = NtIndividual::new(persona, "preset-trade-agent", Constitution::wsd_default());
     let mut mem = MemoryLink::new();
