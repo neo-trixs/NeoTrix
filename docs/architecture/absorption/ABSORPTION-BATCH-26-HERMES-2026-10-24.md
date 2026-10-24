@@ -61,7 +61,10 @@
 ### 3.1 自产生式透镜 + 盲点透明度（super-hermes → `nt_jev` / L6 自测试）
 - 上游「prism 是构造协议：写可证伪主张→三方攻击→深化→求守恒律→反转」与我方 `JevGate::evaluate` 的门控质询同族；「约束/盲点透明报告」对齐 `nt_core_recursive_harness.rs` 真算 `surface_ok/runs/adopted` 不变量（无 run 报 `runs=0`，不伪造绿）。
  - **已落地**：`HarnessAudit::blind_spots()`（从实测字段派生未覆盖面，**不写固定话术**）+ `constraint_footer()`（CONSTRAINT REPORT 形态）；`HarnessSurfaceSelfTest::self_test()` 失败时把页脚并入错误信息。消费点：自检失败路径（真实消费，非零读点）。
- - **同时修正一处文档谎言**：模块注释声称 `HarnessSurfaceSelfTest`「注册进 lightweight / architecture 两套 SelfTest 表」，实测**全仓零注册**（`SelfTestRegistry` 本身也无生产消费者）。该声称已不成立，属独立零读点问题，**本批不擅自接管**（只报不碰）。
+ - **【勘误 2026-10-24，原判被证伪】** 上一版本此处写「`HarnessSurfaceSelfTest` 全仓零注册、`SelfTestRegistry` 无生产消费者」——**该判断错误**。原判来自 `rg "HarnessSurfaceSelfTest::"` 的输出被压缩显示成 `ndiscover()`，我未开文件核对就下了否定断言（违反 R-GRAN「否定断言须无截断取证」）。
+   - 实测真相：`nt_core_self_test_integration.rs:386` 注册进 lightweight 表；`nt_core_arch_fitness.rs:715` 注册进 architecture 表。
+   - 消费链：`run_lightweight_self_tests()`（`nt_core_self_test_integration.rs:394`）← `consciousness_core/core.rs:217`（每个意识 tick 调用）。
+   - ⇒ 模块注释**没有撒谎**，无需修复；原判保留于此，不删（便于追溯错误归因）。
 
 ### 3.2 进化闭合环（hermes-dojo → `recursive-harness` / `evolution_harness`）
 - 上游 `measure→weakness→GEPA→report` 已被我方更硬版本覆盖：冻结评测 + 棘轮拒绝 + L10 超越层真落盘 KB（`evolution_harness.rs:30` `_persisted_total` 修复原 TranscendentLoop 假持久化）。
@@ -133,3 +136,4 @@
 ---
 
 *本批结束。底稿 `docs/notes/smelt-hermes-2026-10-24/readmes.txt`；结论入库 `docs/architecture/absorption/ABSORPTION-BATCH-26-HERMES-2026-10-24.md`。*
+- **顺带修复一个真缺陷（非吸收，但排查中发现）**：`NtAgentSession::set_permission_mode` 此前**只有一个写入点且该写入点零调用** ⇒ 权限模式永远锁在默认 `"auto"`，用户无法切到 `manual`/`accept_edits`/`plan`，`policy_gate` 的模式门控形同虚设。已在 `entry/desktop.rs` 补上唯一生产写入路径（从 `NEOTRIX_PERMISSION_MODE` 读，与 `NEOTRIX_PROVIDER` 同风格），并在 `desktop-ui` 的 `prime_tool_schemas` 2→3 参既有破损一并修复（传 `&cfg.workspace_dir`，与 CLI 两处调用口径一致）。

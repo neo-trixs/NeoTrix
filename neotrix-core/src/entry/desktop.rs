@@ -48,6 +48,24 @@ pub(crate) async fn run_tui(agent: Arc<RwLock<SelfIteratingBrain>>, _ephemeral: 
         }
     }
 
+    // 权限模式装配：`permission_mode` 此前**只有一个写入点且该写入点零调用**
+    // ⇒ 门控（`permissions.rs::policy_gate`）永远读默认值 "auto"，用户无法切到
+    // manual/accept_edits/plan。这里补上唯一的生产写入路径（env 口径与
+    // `NEOTRIX_PROVIDER` 同风格）。
+    // 合法值见 `policy_gate`：manual / accept_edits（acceptEdits）/ plan / 其它(agentic)。
+    // 未设置 ⇒ 不覆盖默认，保持原行为。
+    {
+        let requested = std::env::var("NEOTRIX_PERMISSION_MODE")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if !requested.is_empty() {
+            let mut agent = agent_ui.agent.lock().await;
+            agent.set_permission_mode(&requested);
+            eprintln!("[permission] mode = {requested}");
+        }
+    }
+
     loop {
         let input = {
             let agent = agent_ui.agent.lock().await;
@@ -149,7 +167,7 @@ pub(crate) async fn run_tui(agent: Arc<RwLock<SelfIteratingBrain>>, _ephemeral: 
             "/evo" => {
                 let mut a = agent_ui.agent.lock().await;
                 let before = a.evolution.iteration;
-                crate::entry::desktop::step_evolution(&mut a).await;
+                step_evolution(&mut a).await;
                 eprintln!(
                     "[evo] iteration {} → {} ({} fixes applied total)",
                     before, a.evolution.iteration, a.evolution.fixes_applied
