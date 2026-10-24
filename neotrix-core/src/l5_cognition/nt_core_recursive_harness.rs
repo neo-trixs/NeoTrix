@@ -95,6 +95,55 @@ impl HarnessAudit {
             self.failures.len()
         )
     }
+
+    /// 本次审计**没有覆盖**的面（熔炼自 `Cranot/super-hermes` 的约束透明报告）。
+    ///
+    /// 纪律：只从**实测字段**派生，不写固定话术。每个条目都对应一个真实的
+    /// 「本次没验」事实，因此不会出现「什么都没查却说全覆盖」。
+    pub fn blind_spots(&self) -> Vec<&'static str> {
+        let mut gaps = Vec::new();
+        if self.skipped {
+            // 没找到根 ⇒ 什么都没验，必须最先说。
+            gaps.push("surface/run 全部未检查（未发现仓库根）");
+            return gaps;
+        }
+        if !self.surface_ok {
+            gaps.push("surface 静态校验未通过，后续 run 审计结论不可信");
+        }
+        if self.runs == 0 {
+            gaps.push("无任何 harness run（未验证实际优化效果）");
+        } else if self.completed_runs == 0 {
+            gaps.push("有 run 但无已完成 run（未产生可复现的选择结果）");
+        }
+        if self.adopted.is_empty() && self.completed_runs > 0 {
+            gaps.push("有已完成 run 但无采纳条目（经验未沉淀）");
+        }
+        // 审计只读文件与哈希，不执行模型 ⇒ 质量面永远不在本次覆盖内。
+        gaps.push("未评估 harness 的**实际输出质量**（只验结构与不变量）");
+        gaps.push("未评估跨域迁移效果（经验库按目录即域，跨域未被验证）");
+        gaps
+    }
+
+    /// 约束/盲点页脚（super-hermes `/prism-reflect` 的 CONSTRAINT REPORT 形态）。
+    ///
+    /// 与 `summary()` 的分工：`summary` 说「查到了什么」，本函数说「**没查什么**」。
+    /// 两者必须一起看 —— 只报 PASS 不报盲点，正是本项目反复记录的「报 PASS 比报东西更危险」。
+    pub fn constraint_footer(&self) -> String {
+        let mut out = String::from("CONSTRAINT REPORT\n");
+        out.push_str(&format!("查到了: {}\n", self.summary()));
+        let gaps = self.blind_spots();
+        if gaps.is_empty() {
+            out.push_str("未覆盖: （无 —— 但请注意审计仍只验结构与不变量）\n");
+        } else {
+            out.push_str("未覆盖:\n");
+            for gap in gaps {
+                out.push_str("- ");
+                out.push_str(gap);
+                out.push('\n');
+            }
+        }
+        out
+    }
 }
 
 /// 审计探针。`new(root)` 指定仓库根（缺失 surface 即红）；`discover()` 自动找根
@@ -601,7 +650,11 @@ impl SelfTest for HarnessSurfaceSelfTest {
         if audit.ok() {
             Ok(())
         } else {
-            Err(audit.failures)
+            // 失败时把盲点页脚一并带上：只报失败不报「本次没查什么」，
+            // 会让人以为这些失败就是全部问题（super-hermes 约束透明报告的落点）。
+            let mut errors = audit.failures.clone();
+            errors.push(audit.constraint_footer());
+            Err(errors)
         }
     }
 }
@@ -996,6 +1049,103 @@ mod tests {
                 .iter()
                 .any(|c| c == "harness:task-a"),
             "a red audit must not teach the tree"
+        );
+    }
+
+    #[test]
+    fn blind_spots_never_claim_full_coverage() {
+        // 铁律：审计只验结构与不变量 ⇒ 质量面永远是盲点，不得声称全覆盖。
+        let audit = HarnessAudit {
+            surface_ok: true,
+            runs: 3,
+            completed_runs: 3,
+            adopted: vec!["task-a".into()],
+            ..HarnessAudit::default()
+        };
+        let gaps = audit.blind_spots();
+        assert!(
+            gaps.iter().any(|g| g.contains("实际输出质量")),
+            "质量面必须始终列为盲点"
+        );
+        assert!(gaps.iter().any(|g| g.contains("跨域迁移")));
+    }
+
+    #[test]
+    fn blind_spots_reflect_skipped_and_empty_runs() {
+        let skipped = HarnessAudit {
+            skipped: true,
+            ..HarnessAudit::default()
+        };
+        let gaps = skipped.blind_spots();
+        assert_eq!(gaps.len(), 1, "skipped 时只报「什么都没查」，不叠加无关项");
+        assert!(gaps[0].contains("未发现仓库根"));
+
+        let no_runs = HarnessAudit {
+            surface_ok: true,
+            runs: 0,
+            ..HarnessAudit::default()
+        };
+        assert!(no_runs.blind_spots().iter().any(|g| g.contains("无任何 harness run")));
+
+        let no_completed = HarnessAudit {
+            surface_ok: true,
+            runs: 2,
+            completed_runs: 0,
+            ..HarnessAudit::default()
+        };
+        assert!(no_completed
+            .blind_spots()
+            .iter()
+            .any(|g| g.contains("无已完成 run")));
+    }
+
+    #[test]
+    fn blind_spots_flag_red_surface_as_untrustworthy() {
+        let red = HarnessAudit {
+            surface_ok: false,
+            failures: vec!["boom".into()],
+            ..HarnessAudit::default()
+        };
+        assert!(red
+            .blind_spots()
+            .iter()
+            .any(|g| g.contains("结论不可信")));
+    }
+
+    #[test]
+    fn constraint_footer_reports_both_found_and_missed() {
+        let audit = HarnessAudit {
+            surface_ok: true,
+            runs: 1,
+            completed_runs: 1,
+            adopted: vec!["task-a".into()],
+            ..HarnessAudit::default()
+        };
+        let footer = audit.constraint_footer();
+        assert!(footer.starts_with("CONSTRAINT REPORT"));
+        // 必须同时有「查到了」与「未覆盖」两段 —— 只报 PASS 是本项目反复踩的坑。
+        assert!(footer.contains("查到了:"));
+        assert!(footer.contains("未覆盖:"));
+        assert!(footer.contains("surface_ok=true"));
+    }
+
+    #[test]
+    fn self_test_failure_carries_constraint_footer() {
+        // 失败时必须同时报「失败项」与「盲点」，否则读者会以为失败项就是全部。
+        let f = Fixture::new();
+        f.add_run(
+            "20261020-a",
+            RunOpts {
+                ratchet_ok: false,
+                ..RunOpts::default()
+            },
+        );
+        let err = HarnessSurfaceSelfTest::at_root(&f.root)
+            .self_test()
+            .expect_err("棘轮拒绝必须红");
+        assert!(
+            err.iter().any(|e| e.starts_with("CONSTRAINT REPORT")),
+            "失败信息必须附带盲点页脚，实际: {err:?}"
         );
     }
 }

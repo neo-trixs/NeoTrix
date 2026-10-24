@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use crate::l0_substrate::nt_core_platform::agent::AgentError;
 use crate::l6_meta::nt_agent_identity::{
     AgentIdentityRegistry, AgentPersona, AgentStatus as IdentityStatus,
-    AutonomyLevel, PersonaProfile,
+    AutonomyLevel, BudgetWaterLevel, PersonaProfile, SpendGate,
 };
 use crate::l6_meta::nt_agent_gallery::AgentGallery;
 
@@ -455,6 +455,24 @@ impl AgentLifecycleManager {
             return Err(AgentError::ExecutionFailed(
                 "Cost budget exceeded".into(),
             ));
+        }
+        // 3b. 80% 预警（evey-cost-guard 熔炼）：**只提示不阻断**。
+        // 与上面的硬拦截共用同一量纲（`SpendGate::water_level`），故不会出现
+        // 「预警说没事、实际被拦」或反向的口径漂移。
+        let water = SpendGate {
+            session_limit: self.cost_budget,
+            daily_limit: f64::INFINITY,
+            lifetime_limit: f64::INFINITY,
+            auto_disable: false,
+        }
+        .water_level(0.0, self.current_cost, 0.0, 0.0);
+        if water == BudgetWaterLevel::Warning {
+            log::warn!(
+                "[auto-orchestrator] 会话预算已用 {:.0}%（{:.2}/{:.2} USD），接近上限",
+                (self.current_cost / self.cost_budget.max(f64::MIN_POSITIVE)) * 100.0,
+                self.current_cost,
+                self.cost_budget
+            );
         }
 
         // 4. 创建新实例
@@ -1207,5 +1225,28 @@ mod tests {
             profile: None,
         };
         assert_eq!(AgentLifecycleManager::persona_system_prompt(&persona), "");
+    }
+
+    #[test]
+    fn test_budget_warning_threshold_matches_hard_block() {
+        // 不变量：硬拦截（current >= budget）与预警（80%）必须同口径 ——
+        // 预警不得比拦截更宽松，否则用户永远收不到提示就被拒。
+        let budget = 10.0_f64;
+        let gate = |spent: f64| {
+            SpendGate {
+                session_limit: budget,
+                daily_limit: f64::INFINITY,
+                lifetime_limit: f64::INFINITY,
+                auto_disable: false,
+            }
+            .water_level(0.0, spent, 0.0, 0.0)
+        };
+        // 79% 无预警
+        assert_eq!(gate(7.9), BudgetWaterLevel::Normal);
+        // 80% 起预警
+        assert_eq!(gate(8.0), BudgetWaterLevel::Warning);
+        // 达到上限即 Exceeded（与硬拦截同点）
+        assert_eq!(gate(10.0), BudgetWaterLevel::Exceeded);
+        assert!(gate(10.0).needs_alert());
     }
 }

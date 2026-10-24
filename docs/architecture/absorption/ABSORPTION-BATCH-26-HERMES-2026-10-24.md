@@ -60,7 +60,8 @@
 
 ### 3.1 自产生式透镜 + 盲点透明度（super-hermes → `nt_jev` / L6 自测试）
 - 上游「prism 是构造协议：写可证伪主张→三方攻击→深化→求守恒律→反转」与我方 `JevGate::evaluate` 的门控质询同族；「约束/盲点透明报告」对齐 `nt_core_recursive_harness.rs` 真算 `surface_ok/runs/adopted` 不变量（无 run 报 `runs=0`，不伪造绿）。
- - **缺口（design-only，触发条件记录）**：我方缺「显式约束/盲点页脚」约定。触发条件：当 `nt_core_recursive_harness` 的 `HarnessAuditProbe` 增加「本 run 未覆盖域」枚举字段时，可把上游的 CONSTRAINT REPORT 页脚格式一并落地；当前不强接（无消费面）。
+ - **已落地**：`HarnessAudit::blind_spots()`（从实测字段派生未覆盖面，**不写固定话术**）+ `constraint_footer()`（CONSTRAINT REPORT 形态）；`HarnessSurfaceSelfTest::self_test()` 失败时把页脚并入错误信息。消费点：自检失败路径（真实消费，非零读点）。
+ - **同时修正一处文档谎言**：模块注释声称 `HarnessSurfaceSelfTest`「注册进 lightweight / architecture 两套 SelfTest 表」，实测**全仓零注册**（`SelfTestRegistry` 本身也无生产消费者）。该声称已不成立，属独立零读点问题，**本批不擅自接管**（只报不碰）。
 
 ### 3.2 进化闭合环（hermes-dojo → `recursive-harness` / `evolution_harness`）
 - 上游 `measure→weakness→GEPA→report` 已被我方更硬版本覆盖：冻结评测 + 棘轮拒绝 + L10 超越层真落盘 KB（`evolution_harness.rs:30` `_persisted_total` 修复原 TranscendentLoop 假持久化）。
@@ -72,7 +73,8 @@
 
 ### 3.4 目标 / 成本 / 自省 / 注入筛查（hermes-plugins → L5 / jailbreak-detect）
 - `evey-goals` ↔ `GoalLoop`（目标设/追/评）；`evey-cost-guard` ↔ `SkillQualityScorer.cost_awareness`（`skill_quality.rs:19`，渐进披露纪律越肥越贵）；`evey-reflect`/`evey-validate` ↔ jailbreak-detect 注入/幻觉筛查（`lib.rs:301` 18 类 leaf）。
- - **缺口（design-only，触发条件记录）**：我方 `max_cost_per_decision` 量纲文档存歧义（`god_agent.rs` 已显式标注），无「80%/100% 预算告警」成品。触发条件：`AgentLifecycleManager` 增加「任务级预算看门」时，把 evey-cost-guard 的 80% warn / 100% block 阈值一并落地；当前 `SpendGate` 已覆盖超限即拒，warn 档属增强而非缺口。
+ - **已落地**：`SpendGate::water_level()`（Normal / Warning@80% / Exceeded@100%）+ `BudgetWaterLevel::needs_alert()`；`AgentLifecycleManager::get_or_create` 的预算检查处调用，**80% 只 warn 不阻断**，与既有硬拦截（`current_cost >= cost_budget`）同量纲。新增不变量测试：`check` 拒绝 ⇒ 水位必为 `Exceeded`（预警不得比拦截更宽松）。
+ - **`SpendGate` 此前零生产消费者**（仅定义 + 测试）；本跳由 `AgentLifecycleManager` 消费 ⇒ 该零读点已消灭。
 
 ### 3.5 人格 / 经验蒸馏（distilly → `nt_memory_knowledge_assets` / `distiller`）
 - 上游「Person Profile 6 层 persona + 增量 merge 不覆盖 + 版本回滚」对齐 `nt_memory_knowledge_assets`（`register`/`by_domain`/`get`，按域取技能资产）+ `foundation/distiller.rs`（会话/命令蒸馏）。
@@ -86,6 +88,9 @@
 |---|---|---|
 | `neotrix-core/src/l5_cognition/nt_jev/gate.rs` | JEV 门控质询 | 对照（强化） |
 | `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs` | 自进化审计/内化 | 对照（强化） |
+| `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs` | `blind_spots` / `constraint_footer` | **已落地：super-hermes 约束透明报告** |
+| `neotrix-core/src/l6_meta/nt_agent_identity.rs` | `SpendGate::water_level` / `BudgetWaterLevel` | **已落地：evey-cost-guard 80% 预警** |
+| `neotrix-core/src/l6_meta/nt_auto_orchestrator.rs` | 预算 80% warn 接线 | **已落地：真实消费点** |
 | `neotrix-core/src/l6_meta/memory/evolution_harness.rs` | L10 超越层真落盘 | 对照（对照） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/loop_impl/core.rs` | 目标闭环 | 对照（强化） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_skill_engine/skill_quality.rs` | 成本感知评分 | 对照（强化） |
@@ -115,9 +120,9 @@
 
 ## §5 零读点 / 收工自检（2026-10-21 固化）
 
-- 本轮接线数：**3**（① distilly 人物画像 → `PersonaProfile`；② 画像 → `persona_system_prompt` → `with_persona_context` 进 LLM system 段；③ **完整 KB 通道**：`agent_identity` namespace 读写 + L6→L4 facade + desktop-ui 调用方接线）。
-- 消灭零读点：**1**（`nt_http_engine::persona_context` 原为「只有测试消费」的零读点，本跳由 desktop-ui 生产路径消费 ⇒ 已消灭；`l4_facade` 为 §4.2 规定的跨层通道，非新能力模块）。
-- 测试：`l6_meta` **1586 passed / 0 failed**（含 4 条 KB 持久化单测）；`nt_auto_orchestrator` 20 passed / 0 failed；`neotrix-neobot` `nt_http_engine` 全通过（含 `chat_body_carries_persona_context`）；desktop-ui 隔离验证 0 error（见下条既有债说明）。
+- 本轮接线数：**5**（① distilly 人物画像 → `PersonaProfile`；② 画像 → `persona_system_prompt` → `with_persona_context`；③ **完整 KB 通道**：`agent_identity` namespace + L6→L4 facade + desktop-ui 调用方；④ **super-hermes 约束透明报告**：`blind_spots` / `constraint_footer` → SelfTest 失败路径；⑤ **evey-cost-guard 80% 预警**：`SpendGate::water_level` → `AgentLifecycleManager` 预算检查）。
+- 消灭零读点：**2**（① `nt_http_engine::persona_context` 由 desktop-ui 生产路径消费；② `SpendGate` 此前零生产消费者，现由 `AgentLifecycleManager` 消费。`nt_l4_facade` 为 §4.2 跨层通道，非新能力模块）。
+- 测试：`l6_meta` **1591 passed / 0 failed**（含 4 条 KB 持久化 + 4 条预算水位单测）；`nt_core_recursive_harness` 18 passed（含 4 条盲点 + 1 条页脚入错误）；`nt_auto_orchestrator` 21 passed（含 1 条口径一致性）；`neotrix-neobot` `nt_http_engine` 全通过；desktop-ui 隔离验证 0 error（见下条既有债说明）。
 - 门：`nt_lock_audit.py` 0 命中（改 `.rs` 后重跑）；命名门新增违规 0。
 - 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION；调用方接线状态按实际记录（未注入 = 未注入，未虚报）。
 

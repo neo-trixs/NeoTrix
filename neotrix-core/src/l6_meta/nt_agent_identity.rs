@@ -604,6 +604,64 @@ impl SpendGate {
             remaining_daily: self.daily_limit - total_daily,
         }
     }
+
+    /// 预算水位（evey-cost-guard 熔炼：80% 预警 / 100% 拦截）。
+    ///
+    /// 与 `check` 的分工：`check` 判「这次还能不能花」（拒绝即 `SpendVerdict`），
+    /// 本函数判「现在离上限多远」（供 UI/日志提前预警）。两者共用同一量纲，
+    /// 故 `check` 拒绝时本函数必然 ≥ `Exceeded`，不会出现「预警说没事、实际被拦」。
+    ///
+    /// 阈值刻意写死 80%（上游 `evey-cost-guard` 的语义）；要改口径须同时改测试，
+    /// 避免阈值漂移后预警静默失效。
+    pub fn water_level(
+        &self,
+        proposed: f64,
+        session_spent: f64,
+        daily_spent: f64,
+        lifetime_spent: f64,
+    ) -> BudgetWaterLevel {
+        let total_session = session_spent + proposed;
+        let total_daily = daily_spent + proposed;
+        let total_lifetime = lifetime_spent + proposed;
+
+        let ratio = |spent: f64, limit: f64| -> f64 {
+            if limit <= 0.0 {
+                // 上限为 0 = 不允许任何花费；有花费即视为超限（不除零）。
+                if spent > 0.0 { f64::INFINITY } else { 0.0 }
+            } else {
+                spent / limit
+            }
+        };
+        let worst = ratio(total_session, self.session_limit)
+            .max(ratio(total_daily, self.daily_limit))
+            .max(ratio(total_lifetime, self.lifetime_limit));
+
+        if worst >= 1.0 {
+            BudgetWaterLevel::Exceeded
+        } else if worst >= WARN_THRESHOLD {
+            BudgetWaterLevel::Warning
+        } else {
+            BudgetWaterLevel::Normal
+        }
+    }
+}
+
+/// 预算预警阈值（80%，熔炼自 `42-evey/hermes-plugins` 的 `evey-cost-guard`）。
+pub const WARN_THRESHOLD: f64 = 0.8;
+
+/// 预算水位：正常 / 接近上限（≥80%）/ 已超限（≥100%）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BudgetWaterLevel {
+    Normal,
+    Warning,
+    Exceeded,
+}
+
+impl BudgetWaterLevel {
+    /// 是否需要向用户/日志提示（Warning 与 Exceeded 都要）。
+    pub fn needs_alert(&self) -> bool {
+        !matches!(self, BudgetWaterLevel::Normal)
+    }
 }
 
 /// Spend gate verdict
@@ -905,5 +963,65 @@ mod tests {
         kb.kv_set(AGENT_IDENTITY_NS, AGENT_IDENTITY_KEY, "{not json")
             .expect("写入损坏记录");
         assert!(AgentIdentityRegistry::load_from_kb(&kb).is_err());
+    }
+
+    #[test]
+    fn test_water_level_thresholds() {
+        let gate = SpendGate {
+            session_limit: 10.0,
+            daily_limit: 100.0,
+            lifetime_limit: 1000.0,
+            auto_disable: true,
+        };
+        // 0% → Normal
+        assert_eq!(gate.water_level(0.0, 0.0, 0.0, 0.0), BudgetWaterLevel::Normal);
+        // 79% → Normal（阈值下沿）
+        assert_eq!(gate.water_level(7.9, 0.0, 0.0, 0.0), BudgetWaterLevel::Normal);
+        // 80% → Warning（阈值恰好命中）
+        assert_eq!(gate.water_level(8.0, 0.0, 0.0, 0.0), BudgetWaterLevel::Warning);
+        // 99% → Warning
+        assert_eq!(gate.water_level(9.9, 0.0, 0.0, 0.0), BudgetWaterLevel::Warning);
+        // 100% → Exceeded
+        assert_eq!(gate.water_level(10.0, 0.0, 0.0, 0.0), BudgetWaterLevel::Exceeded);
+    }
+
+    #[test]
+    fn test_water_level_never_contradicts_check() {
+        // 不变量：check 拒绝 ⇒ water_level 必为 Exceeded（预警不得比拦截更宽松）
+        let gate = SpendGate::default();
+        let cases = [
+            (5.0, 8.0, 0.0, 0.0),    // 超 session
+            (5.0, 0.0, 48.0, 0.0),   // 超 daily
+            (5.0, 0.0, 0.0, 999.0),  // 超 lifetime
+        ];
+        for (proposed, s, d, l) in cases {
+            assert!(!gate.check(proposed, s, d, l).is_allowed());
+            assert_eq!(
+                gate.water_level(proposed, s, d, l),
+                BudgetWaterLevel::Exceeded,
+                "check 拒绝但水位不是 Exceeded ⇒ 预警与拦截口径不一致"
+            );
+        }
+    }
+
+    #[test]
+    fn test_water_level_zero_limit_no_divide_by_zero() {
+        let gate = SpendGate {
+            session_limit: 0.0,
+            daily_limit: 0.0,
+            lifetime_limit: 0.0,
+            auto_disable: true,
+        };
+        // 无花费 → Normal（不因 0/0 变 NaN 而误判）
+        assert_eq!(gate.water_level(0.0, 0.0, 0.0, 0.0), BudgetWaterLevel::Normal);
+        // 有花费 → Exceeded（上限 0 即不允许花）
+        assert_eq!(gate.water_level(0.01, 0.0, 0.0, 0.0), BudgetWaterLevel::Exceeded);
+    }
+
+    #[test]
+    fn test_budget_water_level_needs_alert() {
+        assert!(!BudgetWaterLevel::Normal.needs_alert());
+        assert!(BudgetWaterLevel::Warning.needs_alert());
+        assert!(BudgetWaterLevel::Exceeded.needs_alert());
     }
 }
