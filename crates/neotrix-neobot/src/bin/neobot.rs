@@ -32,9 +32,13 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use neotrix_neobot::{
     Actor, CliEngine, EngineAdapter, EngineKind, HttpEngine, LocalEchoEngine, NeobotConfig,
-    NeobotStore, NtBotError, OpencodeEngine, Provider, fire_routine, load_config,
+    NeobotStore, NtBotError, OpencodeEngine, Provider, TurnStatus, fire_routine, load_config,
     open_store, run_local_turn_as, run_local_turn_stream_as, sweep_routines,
 };
+
+/// TOKEN_BUDGET 持续跳数硬上限（防「目标永远差一点」变死循环）。
+/// 上游无此常量；取 8 是「够长又不失控」的本仓裁决（可配化留给后续）。
+const TOKEN_BUDGET_MAX_HOPS: u32 = 8;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -101,6 +105,10 @@ enum Cmd {
         /// 流式输出增量内容 (仅 http 引擎).
         #[arg(long, default_value_t = false)]
         stream: bool,
+        /// Token 预算自动持续（TOKEN_BUDGET）：文本含 `+500k`/`spend 2M tokens`
+        /// 时自动解析目标并持续跑到 90% 才收尾；无预算语法则照常单轮。
+        #[arg(long, default_value_t = false)]
+        budget: bool,
     },
     /// 任务管理.
     Task {
@@ -154,6 +162,21 @@ enum Cmd {
     Review {
         #[command(subcommand)]
         cmd: ReviewCmd,
+    },
+    /// 三路代码审查（复用/质量/效率；默认只审不改，`--apply` 才修复）.
+    Simplify {
+        /// 额外关注点（可选）.
+        #[arg(long)]
+        focus: Option<String>,
+        /// 审查后执行修复轮（默认只输出报告）.
+        #[arg(long, default_value_t = false)]
+        apply: bool,
+        /// 审查用引擎（缺省跟随 NEOBOT_ENGINE/灵魂链）.
+        #[arg(long)]
+        engine: Option<String>,
+        /// 要审查的 git diff 基准（缺省 HEAD，即 `git diff HEAD`）.
+        #[arg(long, default_value = "HEAD")]
+        base: String,
     },
     /// 会话预算（轮次/任务限额：无限额=失控的账单）.
     Budget {
@@ -230,6 +253,11 @@ enum Cmd {
     Agent {
         #[command(subcommand)]
         cmd: AgentCmd,
+    },
+    /// 编排者模式（Agent/SendMessage/TaskStop 三工具硬白名单，复用 handoff）.
+    Coordinator {
+        #[command(subcommand)]
+        cmd: CoordinatorCmd,
     },
     /// IM 渠道（长轮询常驻 / 单轮收取 / 探活）.
     Channel {
@@ -315,6 +343,31 @@ enum Cmd {
     Approvals {
         #[command(subcommand)]
         cmd: ApprovalsCmd,
+    },
+    /// 卡死/迟钝会话诊断（吸收 claude-code /stuck）：扫本机同类进程，
+    /// 按 CPU 持续高 / D/T/Z 态 / 高 RSS / 卡死子进程判症状。
+    /// **诊断只读，绝不 signal 任何进程**。
+    Stuck {
+        /// 聚焦某个 PID（可选；给了先看它）.
+        #[arg(long)]
+        pid: Option<i32>,
+    },
+    /// 状态栏渲染（吸收 claude-code StatusLine）：把运行时状态打包成 JSON
+    /// 经 stdin 喂用户 shell 命令，stdout 一行文本回显。
+    /// 三道安全网关：配置缺失 / 全局 hooks 关闭 / 未接受信任 ⇒ 不执行。
+    Statusline {
+        /// 要执行的 shell 命令（覆盖配置里的 statusLine.command）.
+        #[arg(long)]
+        command: Option<String>,
+        /// 左右 padding（前缀空格数）.
+        #[arg(long, default_value_t = 0)]
+        padding: usize,
+    },
+    /// 信任标记：接受当前工作区信任（statusLine / hooks 的前置条件）.
+    Trust {
+        /// 撤销信任（删除标记文件）.
+        #[arg(long, default_value_t = false)]
+        revoke: bool,
     },
 }
 
@@ -556,6 +609,15 @@ enum RoutineCmd {
         #[arg(long)] instruction: String,
         #[arg(long, default_value = "owner")] owner: String,
     },
+    /// `/loop` 式登记：人类可读间隔语法（`5m /foo` / `check deploy every 20m`），
+    /// 解析成秒后落 routines 表（与 `add` 同表，不另建调度）。
+    Loop {
+        /// 名称.
+        #[arg(long)] name: String,
+        /// 输入串（含间隔语法 + prompt）.
+        input: String,
+        #[arg(long, default_value = "owner")] owner: String,
+    },
     List,
     Fire {
         #[arg(long)] name: String,
@@ -683,6 +745,9 @@ enum SkillCmd {
         #[arg(long, default_value_t = 200)]
         lines: usize,
     },
+    /// 捕获当前会话流程为新技能：采访用户（名称/目标/步骤/成功标准），
+    /// 生成 SKILL.md 并写入数据目录。
+    Capture,
 }
 
 /// 进化环状态（S2 只读面：模式是算出来的，不落库；首改需否决信号，零否决即门关）。
@@ -722,6 +787,10 @@ enum MemoryCmd {
     },
     /// 撤一版（回到上一次记忆；无历史时是 no-op，不是错）.
     Undo,
+    /// 记忆分层审查（吸收 claude-code remember）：对 auto-memory 逐条判定
+    /// 最佳目的地（个人 MEMORY.local.md / 项目 AGENTS.md / 留在 MEMORY.md），
+    /// 并检测跨层重复。**只读，只提方案不改任何文件**。
+    Review,
 }
 
 #[derive(Debug, Subcommand)]
@@ -850,6 +919,57 @@ enum AgentCmd {
         #[arg(long)]
         steps: Option<i64>,
     },
+    /// 从父会话 fork 一个子 agent（继承父历史；子级不得再 fork）.
+    Fork {
+        /// 子任务指令（必填；尾部唯一变化项）.
+        prompt: String,
+        /// 父会话 id（缺省取最近活跃的会话；无会话则明确报错）.
+        #[arg(long)]
+        convo: Option<String>,
+        /// 任务标题（缺省 `fork`）.
+        #[arg(long, default_value = "fork")]
+        title: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum CoordinatorCmd {
+    /// 派发一个新 worker（登记 handoff；`--fire` 才启动本机执行）.
+    Dispatch {
+        /// 人读任务描述.
+        #[arg(long)]
+        description: String,
+        /// 自包含的 worker 指令.
+        #[arg(long)]
+        prompt: String,
+        /// 发起方名称.
+        #[arg(long, default_value = "coordinator")]
+        requester: String,
+        /// 登记后立即启动 `neobot handoff fire`（缺省只登记，不执行）.
+        #[arg(long, default_value_t = false)]
+        fire: bool,
+        /// 指定引擎（仅 `--fire` 时生效；缺省跟随 NEOBOT_ENGINE/灵魂链）.
+        #[arg(long)]
+        engine: Option<String>,
+    },
+    /// 继续一个已有 worker（追加指令 + 新 attempt；`--fire` 才执行）.
+    Send {
+        #[arg(long)]
+        task_id: String,
+        #[arg(long)]
+        message: String,
+        #[arg(long, default_value_t = false)]
+        fire: bool,
+        #[arg(long)]
+        engine: Option<String>,
+    },
+    /// 停止一个 worker（sticky cancel）.
+    Stop {
+        #[arg(long)]
+        task_id: String,
+    },
+    /// 查看编排者简报 + worker 列表.
+    Status,
 }
 
 #[derive(Debug, Subcommand)]
@@ -1012,7 +1132,10 @@ fn real_main() -> Result<(), NtBotError> {
                 cmd_approvals_decide(&finding_id, "deny", note.as_deref())
             }
         },
-        Cmd::Run { title, text, engine, provider, model, convo, stream } => {
+        Cmd::Stuck { pid } => cmd_stuck(pid),
+        Cmd::Statusline { command, padding } => cmd_statusline(command.as_deref(), padding),
+        Cmd::Trust { revoke } => cmd_trust(revoke),
+        Cmd::Run { title, text, engine, provider, model, convo, stream, budget } => {
             // `--engine` 缺省 = None（未指定）⇒ 空串进 `resolve_run_engine`：
             // 该分支先看 env（NEOBOT_ENGINE），再走灵魂/回显缺省链。
             cmd_run(
@@ -1023,6 +1146,7 @@ fn real_main() -> Result<(), NtBotError> {
                 model.as_deref(),
                 convo.as_deref(),
                 stream,
+                budget,
             )
         }
         Cmd::Task { cmd } => match cmd {
@@ -1074,6 +1198,9 @@ fn real_main() -> Result<(), NtBotError> {
             RoutineCmd::Add { name, interval, instruction, owner } => {
                 cmd_routine_add(&name, interval, &instruction, &owner)
             }
+            RoutineCmd::Loop { name, input, owner } => {
+                cmd_routine_loop(&name, &input, &owner)
+            }
             RoutineCmd::List => cmd_routine_list(),
             RoutineCmd::Fire { name, engine } => cmd_routine_fire(&name, engine.as_deref()),
             RoutineCmd::Sweep { engine } => cmd_routine_sweep(engine.as_deref()),
@@ -1114,6 +1241,12 @@ fn real_main() -> Result<(), NtBotError> {
             } => cmd_review_decide(&id, &option, version, &by),
             ReviewCmd::Expire { thread } => cmd_review_expire(&thread),
         },
+        Cmd::Simplify {
+            focus,
+            apply,
+            engine,
+            base,
+        } => cmd_simplify(focus.as_deref(), apply, engine.as_deref(), &base),
         Cmd::Budget { cmd } => match cmd {
             BudgetCmd::Set {
                 convo,
@@ -1128,6 +1261,7 @@ fn real_main() -> Result<(), NtBotError> {
             SkillCmd::List => cmd_skill_list(),
             SkillCmd::Install { path } => cmd_skill_install(&path),
             SkillCmd::Show { name, body, lines } => cmd_skill_show(&name, body, lines),
+            SkillCmd::Capture => cmd_skill_capture(),
         },
         Cmd::Evolve { cmd } => match cmd {
             EvolveCmd::Status => cmd_evolve_status(),
@@ -1140,6 +1274,7 @@ fn real_main() -> Result<(), NtBotError> {
             MemoryCmd::Get => cmd_memory_get(),
             MemoryCmd::Clear { yes } => cmd_memory_clear(yes),
             MemoryCmd::Undo => cmd_memory_undo(),
+            MemoryCmd::Review => cmd_memory_review(),
         },
         Cmd::Member { cmd } => match cmd {
             MemberCmd::Add { id, kind } => cmd_member_add(&id, &kind),
@@ -1216,6 +1351,34 @@ fn real_main() -> Result<(), NtBotError> {
         },
         Cmd::Agent { cmd } => match cmd {
             AgentCmd::Run { goal, context, steps } => cmd_agent_run(&goal, context.as_deref(), steps),
+            AgentCmd::Fork {
+                prompt,
+                convo,
+                title,
+            } => cmd_agent_fork(&prompt, convo.as_deref(), &title),
+        },
+        Cmd::Coordinator { cmd } => match cmd {
+            CoordinatorCmd::Dispatch {
+                description,
+                prompt,
+                requester,
+                fire,
+                engine,
+            } => cmd_coordinator_dispatch(
+                &description,
+                &prompt,
+                &requester,
+                fire,
+                engine.as_deref(),
+            ),
+            CoordinatorCmd::Send {
+                task_id,
+                message,
+                fire,
+                engine,
+            } => cmd_coordinator_send(&task_id, &message, fire, engine.as_deref()),
+            CoordinatorCmd::Stop { task_id } => cmd_coordinator_stop(&task_id),
+            CoordinatorCmd::Status => cmd_coordinator_status(),
         },
     }
 }
@@ -1894,6 +2057,7 @@ fn cmd_run(
     model_override: Option<&str>,
     convo_id: Option<&str>,
     stream: bool,
+    budget: bool,
 ) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     // 2026-10-11 R-P79: 插件表在 run 进程内装载（目录真源 = data_dir/plugins）。
@@ -1975,13 +2139,30 @@ fn cmd_run(
     let is_http = provider_name.is_some()
         || engine_name.trim() == "http"
         || (engine_name.trim().is_empty() && matches!(cfg.engine, EngineKind::Http { .. }));
+    // TOKEN_BUDGET（吸收 claude-code-best）：`--budget` 时从输入解析目标 token，
+    // 未达 90% 前持续跑轮；无预算语法则照常单轮（与上游同口径：不猜、不硬撑）。
+    let parsed = if budget {
+        match neotrix_neobot::nt_token_budget::parse(text) {
+            Ok(p) => Some(p),
+            Err(neotrix_neobot::nt_token_budget::ParseError::NoBudget) => None,
+            Err(e) => {
+                eprintln!("neobot: token budget parse failed: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let run_text = parsed.as_ref().map(|p| p.text.as_str()).unwrap_or(text);
+    let target = parsed.as_ref().map(|p| p.target).unwrap_or(0);
+
     let status = if stream {
         if is_http {
             println!("--- stream ---");
         }
         let status = run_local_turn_stream_as(
-            &store, &cfg, engine.as_ref(), actor, &actor_name, title, text, convo_id, &mut emit,
-            None,
+            &store, &cfg, engine.as_ref(), actor, &actor_name, title, run_text, convo_id,
+            &mut emit, None,
         )?;
         if is_http {
             println!("\n--- end ---");
@@ -1989,11 +2170,50 @@ fn cmd_run(
         status
     } else {
         run_local_turn_as(
-            &store, &cfg, engine.as_ref(), actor, &actor_name, title, text, convo_id,
+            &store, &cfg, engine.as_ref(), actor, &actor_name, title, run_text, convo_id,
         )?
     };
+
+    // 预算持续：未达 90% ⇒ 注入一句 nudge 再跑（上限防失控）。
+    let mut used = last_turn_output_tokens(&store);
+    let mut hops = 0u32;
+    while target > 0
+        && neotrix_neobot::nt_token_budget::should_continue(used, target)
+        && hops < TOKEN_BUDGET_MAX_HOPS
+    {
+        hops += 1;
+        let p = neotrix_neobot::nt_token_budget::progress(used, target);
+        eprintln!(
+            "neobot: token budget target={} used={} ({:.1}%) ⇒ continuing (hop {})",
+            target, used, p.percent, hops
+        );
+        let nudge = "继续：尚未达到本轮 token 预算目标，请继续推进并给出下一步产出。";
+        let st = run_local_turn_as(
+            &store, &cfg, engine.as_ref(), actor, &actor_name, title, nudge, convo_id,
+        )?;
+        if !matches!(st, TurnStatus::Done) {
+            eprintln!("neobot: token budget stop at status={}", st.as_str());
+            break;
+        }
+        used = last_turn_output_tokens(&store);
+    }
+    if target > 0 {
+        let p = neotrix_neobot::nt_token_budget::progress(used, target);
+        eprintln!(
+            "neobot: token budget done: used={} target={} ({:.1}%)",
+            used, target, p.percent
+        );
+    }
     println!("neobot run ok: status={} actor={actor_name}", status.as_str());
     Ok(())
+}
+
+/// 读最近一轮的 output token 数（`run_facts` 落库口径）；无行 ⇒ 0。
+fn last_turn_output_tokens(store: &neotrix_neobot::NeobotStore) -> u64 {
+    match store.latest_run_facts() {
+        Ok(Some(f)) => f.out_tokens.max(0) as u64,
+        _ => 0,
+    }
 }
 
 /// `NEOBOT_ENGINE` 具名引擎投影（`from_env` 已解析进 `cfg.engine`）：
@@ -2985,6 +3205,24 @@ fn cmd_routine_add(name: &str, interval: i64, instruction: &str, owner: &str) ->
     Ok(())
 }
 
+/// `/loop` 式登记：`5m /foo` / `check deploy every 20m` ⇒ 解析成秒 + prompt，
+/// 落 routines 表（与 `add` 同表同语义，不另建第二套调度）。
+fn cmd_routine_loop(name: &str, input: &str, owner: &str) -> Result<(), NtBotError> {
+    let Some((interval, prompt)) = neotrix_neobot::nt_routine::parse_loop_interval(input) else {
+        return Err(NtBotError::Invalid(
+            "usage: neobot routine loop --name <名> \"[间隔] <prompt>\"（间隔如 5m/2h/1d；缺省 10m）".to_owned(),
+        ));
+    };
+    let effective = neotrix_neobot::nt_routine::effective_poll_secs(interval);
+    if effective < neotrix_neobot::nt_routine::MIN_INTERVAL_SECS {
+        return Err(NtBotError::Invalid(format!(
+            "interval {interval}s below 15min floor ({MIN_INTERVAL_SECS}s)",
+            MIN_INTERVAL_SECS = neotrix_neobot::nt_routine::MIN_INTERVAL_SECS,
+        )));
+    }
+    cmd_routine_add(name, effective, &prompt, owner)
+}
+
 fn cmd_routine_list() -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
@@ -3479,6 +3717,116 @@ fn cmd_skill_show(name: &str, body: bool, lines: usize) -> Result<(), NtBotError
     Ok(())
 }
 
+/// `neobot skill capture` — 捕获当前会话流程为新技能。
+/// 采访模式：用户提供过程描述，确认名称、目标、步骤、成功标准，
+/// 最后写入 `<data_dir>/skills/<name>/SKILL.md`。
+fn cmd_skill_capture() -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_skillify::{SkillContext, SkillDraft};
+    let cfg = load_config()?;
+    let data_dir = &cfg.data_dir;
+    // Step 1: 收集过程描述（用户粘贴，回车两次结束）。
+    println!("=== neobot skill capture ===");
+    println!("请提供本次会话的流程描述（可粘贴多行；空行即结束）：");
+    let mut input = String::new();
+    loop {
+        let mut line = String::new();
+        std::io::stdin()
+            .read_line(&mut line)
+            .map_err(|e| NtBotError::Io(format!("read input: {e}")))?;
+        if line.trim().is_empty() {
+            break;
+        }
+        input.push_str(&line);
+    }
+    let input = input.trim();
+    if input.is_empty() {
+        return Err(NtBotError::Invalid("过程描述不能为空".to_owned()));
+    }
+    // Step 2: 技能名称（仅字母/数字/下划线，无斜杠）。
+    println!("请输入技能名称（仅字母、数字、下划线，无斜杠）：");
+    let mut name = String::new();
+    std::io::stdin()
+        .read_line(&mut name)
+        .map_err(|e| NtBotError::Io(format!("read name: {e}")))?;
+    let name = name.trim();
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+        return Err(NtBotError::Invalid(format!("非法技能名称: '{name}'")));
+    }
+    // Step 3: 一行描述（缺省用过程描述）。
+    println!("请输入技能一行描述（或直接回车，使用默认）：");
+    let mut desc = String::new();
+    std::io::stdin()
+        .read_line(&mut desc)
+        .map_err(|e| NtBotError::Io(format!("read desc: {e}")))?;
+    let desc = desc.trim();
+    let desc = if desc.is_empty() { format!("用户流程：{}", input) } else { desc.to_owned() };
+    // Step 4: 触发短语（缺省通用）。
+    println!("请输入触发短语（如 'use when doing X'，或直接回车默认）：");
+    let mut when = String::new();
+    std::io::stdin()
+        .read_line(&mut when)
+        .map_err(|e| NtBotError::Io(format!("read when: {e}")))?;
+    let when = when.trim();
+    let when = if when.is_empty() { "Use when the user wants to run this process".to_owned() } else { when.to_owned() };
+    // Step 5: 步骤 + 成功标准。
+    println!("请输入步骤（每行一步；空行结束）：");
+    let mut steps_raw = String::new();
+    loop {
+        let mut line = String::new();
+        std::io::stdin()
+            .read_line(&mut line)
+            .map_err(|e| NtBotError::Io(format!("read steps: {e}")))?;
+        if line.trim().is_empty() {
+            break;
+        }
+        steps_raw.push_str(&line);
+    }
+    let steps_raw = steps_raw.trim();
+    let steps: Vec<String> = if steps_raw.is_empty() {
+        vec![input.to_owned()]
+    } else {
+        steps_raw.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect()
+    };
+    let mut success_criteria: Vec<String> = Vec::new();
+    for (i, s) in steps.iter().enumerate() {
+        println!("步骤 {} '{}' 的成功标准（直接回车使用默认）：", i + 1, s);
+        let mut c = String::new();
+        std::io::stdin()
+            .read_line(&mut c)
+            .map_err(|e| NtBotError::Io(format!("read criterion: {e}")))?;
+        let c = c.trim();
+        success_criteria.push(if c.is_empty() { format!("{} 完成", s) } else { c.to_owned() });
+    }
+    // Step 6: 运行上下文（inline / fork）。
+    println!("运行上下文（inline / fork，直接回车默认 inline）：");
+    let mut ctx = String::new();
+    std::io::stdin()
+        .read_line(&mut ctx)
+        .map_err(|e| NtBotError::Io(format!("read ctx: {e}")))?;
+    let ctx = ctx.trim();
+    let ctx = if ctx.is_empty() || ctx == "inline" {
+        SkillContext::Inline
+    } else if ctx == "fork" {
+        SkillContext::Fork
+    } else {
+        return Err(NtBotError::Invalid(format!("非法上下文: '{ctx}'")));
+    };
+    // Step 7: 写 SKILL.md。
+    let draft = SkillDraft {
+        name: name.to_owned(),
+        description: desc,
+        user_description: input.to_owned(),
+        steps,
+        success_criteria,
+        when_to_use: when,
+        context: ctx,
+    };
+    let sk = neotrix_neobot::nt_skillify::write_skill_draft(data_dir, &draft)
+        .map_err(|e| NtBotError::Store(format!("写入技能失败: {e}")))?;
+    println!("技能 '{}' 已写入: {}", draft.name, sk.display());
+    Ok(())
+}
+
 fn cmd_memory_set(text: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let added = neotrix_neobot::nt_memory::append_memory(&cfg.data_dir, text)?;
@@ -3514,6 +3862,89 @@ fn cmd_memory_undo() -> Result<(), NtBotError> {
         Some(_) => println!("neobot memory undone"),
         None => println!("neobot memory nothing to undo"),
     }
+    Ok(())
+}
+
+/// `neobot memory review` — 记忆分层审查（吸收 claude-code remember）。
+/// 只读：产出建议单，不写任何文件（语义决策不可逆，必须用户确认）。
+fn cmd_memory_review() -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let proposals = neotrix_neobot::nt_memory_layers::review_memory(&cfg.data_dir)?;
+    println!("{}", neotrix_neobot::nt_memory_layers::render_proposals(&proposals));
+    Ok(())
+}
+
+/// `neobot stuck [--pid <PID>]` — 卡死/迟钝会话诊断（吸收 claude-code /stuck）。
+/// 扫本机同类进程，按 CPU/D/T/Z/RSS 判症状；**只读，绝不 signal**。
+/// 给了 `--pid` 则只报该 PID（没有症状也直言健康，不虚构）。
+fn cmd_stuck(pid: Option<i32>) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_diag_stuck::{collect_stuck_findings, render_report};
+    let findings = collect_stuck_findings();
+    let filtered: Vec<_> = match pid {
+        Some(p) => findings.into_iter().filter(|f| f.proc.pid == p).collect(),
+        None => findings,
+    };
+    println!("{}", render_report(&filtered));
+    Ok(())
+}
+
+/// `neobot statusline` — 状态栏渲染（吸收 claude-code StatusLine）。
+/// 把运行时状态打包成 JSON 经 stdin 喂用户 shell，stdout 一行文本回显。
+fn cmd_statusline(command: Option<&str>, padding: usize) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_statusline::{
+        render_status_line, StatusLineConfig, StatusLineInput, StatusLineOutcome,
+    };
+    let cfg = load_config()?;
+    // 运行时状态：v1 只填环境可得的字段（成本/token 聚合留后续，
+    // 不给假数字 —— 状态栏显示假成本比不显示更坏）。
+    let (cost, in_tok, out_tok) = (0.0_f64, 0_u64, 0_u64);
+    let input = StatusLineInput {
+        session_id: cfg.data_dir.to_string_lossy().into_owned(),
+        model_id: std::env::var("NEOBOT_MODEL").unwrap_or_else(|_| "unknown".to_owned()),
+        model_display_name: std::env::var("NEOBOT_MODEL").unwrap_or_else(|_| "unknown".to_owned()),
+        current_dir: std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        project_dir: cfg.workspace_dir.to_string_lossy().into_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        output_style: "default".to_owned(),
+        total_cost_usd: cost,
+        total_duration_ms: 0,
+        total_lines_added: 0,
+        total_lines_removed: 0,
+        total_input_tokens: in_tok,
+        total_output_tokens: out_tok,
+        context_window_size: 200_000,
+    };
+    let sl = StatusLineConfig {
+        typ: "command".to_owned(),
+        command: command.map(str::to_owned).unwrap_or_default(),
+        refresh_interval: 0,
+        padding,
+    };
+    match render_status_line(&sl, &input, &cfg.data_dir) {
+        StatusLineOutcome::Display(text) => println!("{text}"),
+        StatusLineOutcome::Clear => {}
+        StatusLineOutcome::Ignore(reason) => {
+            eprintln!("statusline skipped: {reason}");
+        }
+    }
+    Ok(())
+}
+
+/// `neobot trust [--revoke]` — 信任标记（statusLine / hooks 的前置条件）。
+fn cmd_trust(revoke: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let path = neotrix_neobot::nt_statusline::trust_marker_path(&cfg.data_dir);
+    if revoke {
+        match std::fs::remove_file(&path) {
+            Ok(()) => println!("trust revoked"),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => println!("no trust marker"),
+            Err(e) => return Err(NtBotError::Io(format!("revoke trust: {e}"))),
+        }
+        return Ok(());
+    }
+    std::fs::create_dir_all(&cfg.data_dir)?;
+    std::fs::write(&path, "")?;
+    println!("trust accepted: {}", path.display());
     Ok(())
 }
 
@@ -3645,11 +4076,33 @@ fn cmd_convo_archive(id: &str, archived: bool) -> Result<(), NtBotError> {
 fn cmd_convo_rewind(id: &str, to_seq: Option<i64>) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
-    // 默认 to_seq 为 None，删掉最后一条之后的消息（即只撤最后一条）。
-    // to_seq 为 Some(N) 时，删掉 seq >= N 的消息（即保留 seq < N 的消息）。
-    let seq = to_seq.unwrap_or(0);
-    let removed = store.delete_messages_after(id, seq - 1.max(0))?;
-    println!("neobot convo rewind '{}': {} message(s) removed", id, removed);
+    // delete_messages_after 删除 seq > cutoff 的行。
+    // --to-seq N：保留 seq ≤ N（即删除 seq > N），cutoff = N。
+    //   测试语义：--to-seq 3 保留 1-3、删 4-5。
+    // 缺省（None）：只撤最后一条（删除 seq > last_seq-1，即仅删最后一条）；
+    //   空会话 ⇒ 诚实 Err（无可撤，不猜）。
+    let cutoff = match to_seq {
+        Some(s) => s,
+        None => {
+            let convo = store.get_conversation(id)?;
+            match convo {
+                Some(c) => {
+                    let messages = store.list_messages(&c.id)?;
+                    match messages.last() {
+                        Some(m) => m.seq - 1,
+                        None => return Err(NtBotError::Invalid(
+                            "no messages to rewind".to_owned(),
+                        )),
+                    }
+                }
+                None => return Err(NtBotError::Store(format!(
+                    "no such conversation '{id}'"
+                ))),
+            }
+        }
+    };
+    let removed = store.delete_messages_after(id, cutoff)?;
+    println!("neobot convo rewind '{}': deleted {}", id, removed);
     Ok(())
 }
 fn split_members(raw: &str) -> Vec<String> {
@@ -4089,6 +4542,510 @@ fn cmd_agent_run(goal: &str, context: Option<&str>, steps: Option<i64>) -> Resul
     Ok(())
 }
 
+/// 从父会话 fork 子 agent。
+///
+/// 关键顺序（与 `history_seed` 文档同律）：**先读父历史，再跑子轮**。
+/// 子轮会自己写 user/assistant 消息；若先跑再读，当前 directive 会被当成
+/// 父历史的一部分，模型收到同一句两次。
+///
+/// 只取 user/assistant 文本：`messages` 表不存跨轮 `tool_calls`，硬造 Tool
+/// 行会变成孤儿消息。故这里不声称「完整工具链继承」；完整轮内工具链只在
+/// 内存里，跨轮不可从库恢复。
+fn cmd_agent_fork(
+    prompt: &str,
+    convo: Option<&str>,
+    title: &str,
+) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_agent_fork::{run_fork, ForkPlan};
+
+    let mut cfg = load_config()?;
+    load_plugins_reporting_gaps(&cfg.data_dir);
+    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(
+        &cfg.data_dir,
+        &cfg.workspace_dir,
+        5_000,
+    ) {
+        Ok(n) if n > 0 => eprintln!("neobot: mcp tool schemas primed: {n}"),
+        Ok(_) => {}
+        Err(e) => eprintln!("neobot: mcp tool schema priming failed ({e})"),
+    }
+    let store = open_store(&cfg)?;
+
+    // 缺省父会话 = 最近活跃会话。没有会话时明确要求 `--convo`，不偷偷建空会话
+    // （那会让「继承父上下文」变成继承一个不存在的父）。
+    let parent_convo = match convo {
+        Some(id) => {
+            if store.get_conversation(id)?.is_none() {
+                return Err(NtBotError::Store(format!("no such conversation '{id}'")));
+            }
+            id.to_owned()
+        }
+        None => store
+            .list_conversations()?
+            .into_iter()
+            .next()
+            .map(|c| c.id)
+            .ok_or_else(|| {
+                NtBotError::Invalid(
+                    "no conversation to fork from; pass --convo <id> (see `neobot convo list`)"
+                        .to_owned(),
+                )
+            })?,
+    };
+    let mut parent_history = store.history_seed(
+        &parent_convo,
+        neotrix_neobot::nt_store::HISTORY_SEED_MAX_ITEMS,
+        neotrix_neobot::nt_store::HISTORY_SEED_MAX_CHARS,
+    )?;
+    let history_source = if parent_history.is_empty() {
+        parent_history = neotrix_neobot::nt_agent_fork::history_from_task_ledger(
+            &store,
+            &parent_convo,
+            20,
+        )?;
+        if parent_history.is_empty() {
+            "none"
+        } else {
+            eprintln!(
+                "neobot: fork parent history restored from task ledger \
+                 (original user prompts are not persisted; tool chains are not reconstructed)"
+            );
+            "task-ledger"
+        }
+    } else {
+        "messages"
+    };
+    if parent_history.is_empty() {
+        return Err(NtBotError::Invalid(format!(
+            "parent conversation '{parent_convo}' has no user/assistant history or completed task replies to fork"
+        )));
+    }
+    let engine = resolve_run_engine(&mut cfg, &store, "", None, None)?;
+    let outcome = run_fork(
+        &store,
+        &cfg,
+        engine.as_ref(),
+        Some(&parent_convo),
+        &parent_history,
+        prompt,
+        title,
+    )?;
+    let plan: ForkPlan = outcome.plan;
+    if plan.dropped_history_items > 0 {
+        eprintln!(
+            "neobot: fork history trimmed: {} item(s) dropped ({} tool result(s)); \
+             seeded prefix remains structurally paired",
+            plan.dropped_history_items, plan.dropped_tool_items
+        );
+    }
+    println!(
+        "neobot agent fork: status={} parent_convo={} child_convo={} source={} \
+         parent_items={} seeded_items={}",
+        outcome.status.as_str(),
+        parent_convo,
+        outcome.child_convo_id,
+        history_source,
+        parent_history.len(),
+        plan.history.len()
+    );
+    Ok(())
+}
+
+// ── 编排者模式（Agent/SendMessage/TaskStop）─────────────────────────────
+
+/// 启动一个已登记的 worker：走 `neobot handoff fire` 子进程。
+///
+/// 为什么不在当前进程里直接调 `fire_handoff`：coordinator 要能并行派发多个
+/// worker，而 `NeobotStore` 内含 SQLite `Connection`，不保证 `Send + Sync`。
+/// 子进程各自打开连接是既有生产路径，也避免把一个长任务阻塞编排者命令。
+/// 这里用 `spawn` 后立即回收子进程句柄（不等待），失败在 `status` 里可见；
+/// 若调用方要求同步结果，用 `neobot handoff show <id>`。
+fn spawn_handoff_fire(handoff_id: &str, engine: Option<&str>) -> Result<u32, NtBotError> {
+    let exe = std::env::current_exe()
+        .map_err(|e| NtBotError::Io(format!("current executable: {e}")))?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("handoff").arg("fire").arg("--id").arg(handoff_id);
+    if let Some(engine) = engine.map(str::trim).filter(|s| !s.is_empty()) {
+        cmd.arg("--engine").arg(engine);
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|e| NtBotError::Io(format!("spawn handoff fire: {e}")))?;
+    Ok(child.id())
+}
+
+fn cmd_coordinator_dispatch(
+    description: &str,
+    prompt: &str,
+    requester: &str,
+    fire: bool,
+    engine: Option<&str>,
+) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    let handoff = neotrix_neobot::nt_coordinator::dispatch_agent(
+        &store,
+        description,
+        prompt,
+        requester,
+        now,
+    )?;
+    println!(
+        "neobot coordinator dispatch: {} state={} (registered; not started)",
+        handoff.id,
+        handoff.state.as_str()
+    );
+    if fire {
+        // 装载点不可省：handoff fire 子进程会走真实工具循环。
+        load_plugins_reporting_gaps(&cfg.data_dir);
+        let pid = spawn_handoff_fire(&handoff.id, engine)?;
+        println!("neobot coordinator dispatch: fired pid={pid}");
+    } else {
+        println!(
+            "提示：worker 尚未执行；用 `neobot handoff fire --id {}` 或重跑 dispatch 加 --fire",
+            handoff.id
+        );
+    }
+    Ok(())
+}
+
+fn cmd_coordinator_send(
+    task_id: &str,
+    message: &str,
+    fire: bool,
+    engine: Option<&str>,
+) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    let (handoff, receipt) = neotrix_neobot::nt_coordinator::send_message(
+        &store, task_id, message, now,
+    )?;
+    println!(
+        "neobot coordinator send: {} state={} attempt={} continued_from={}",
+        receipt.handoff_id,
+        receipt.state.as_str(),
+        receipt
+            .attempt_id
+            .as_deref()
+            .unwrap_or("(created by fire)"),
+        receipt.continued_from.as_deref().unwrap_or("-")
+    );
+    if fire {
+        load_plugins_reporting_gaps(&cfg.data_dir);
+        let pid = spawn_handoff_fire(&handoff.id, engine)?;
+        println!("neobot coordinator send: fired pid={pid}");
+    } else {
+        println!(
+            "提示：续做指令已追加；用 `neobot handoff fire --id {}` 启动（attempt 由 fire 原子创建）",
+            handoff.id
+        );
+    }
+    Ok(())
+}
+
+fn cmd_coordinator_stop(task_id: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    neotrix_neobot::nt_coordinator::stop_worker(&store, task_id, now)?;
+    println!("neobot coordinator stop: {task_id} cancelled (sticky)");
+    Ok(())
+}
+
+fn cmd_coordinator_status() -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    println!(
+        "{}",
+        neotrix_neobot::nt_coordinator::worker_brief(&store, now)?
+    );
+    let rows = store.list_handoffs(None)?;
+    if rows.is_empty() {
+        println!("neobot coordinator: no workers");
+        return Ok(());
+    }
+    for h in rows {
+        println!(
+            "{} [{}] hop={}/{} requester={} :: {}",
+            h.id,
+            h.state.as_str(),
+            h.hop,
+            h.hop_max,
+            h.requester,
+            h.expected_output.chars().take(80).collect::<String>(),
+        );
+    }
+    Ok(())
+}
+
+// ── simplify：三路代码审查 ──────────────────────────────────────────────
+
+/// 跑 `git diff <base>`；空 diff 明确报错，不假装审查过。
+fn git_diff_for_simplify(base: &str) -> Result<String, NtBotError> {
+    let output = std::process::Command::new("git")
+        .arg("diff")
+        .arg(base)
+        .output()
+        .map_err(|e| NtBotError::Io(format!("run git diff: {e}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(NtBotError::Invalid(format!(
+            "git diff {base} failed: {}",
+            stderr.trim()
+        )));
+    }
+    let diff = String::from_utf8_lossy(&output.stdout).into_owned();
+    if diff.trim().is_empty() {
+        return Err(NtBotError::Invalid(format!(
+            "git diff {base} is empty; nothing to simplify"
+        )));
+    }
+    Ok(diff)
+}
+
+fn cmd_simplify(
+    focus: Option<&str>,
+    apply: bool,
+    engine_name: Option<&str>,
+    base: &str,
+) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_review_simplify::{
+        aggregate, apply_prompt, build_prompts, render_report_with_scope, ReviewReport,
+    };
+
+    let diff = git_diff_for_simplify(base)?;
+    let prompts = build_prompts(&diff, focus)?;
+    let mut cfg = load_config()?;
+    load_plugins_reporting_gaps(&cfg.data_dir);
+    let store = open_store(&cfg)?;
+    // 原始选择必须传进 reviewer 线程。`engine_id()` 只是语义名
+    //（http/route/opencode），会丢掉 provider、base URL、模型和灵魂链；
+    // 用它重建等于静默换引擎。这里先解析一次做校验，线程再按同一选择重建。
+    let selection = engine_name.unwrap_or("");
+    let engine = resolve_run_engine(&mut cfg, &store, selection, None, None)?;
+    let reports = run_simplify_reviewers(selection, prompts)?;
+    // 三路都失败时必须报错；部分失败时保留成功路径的发现并明示缺口，
+    // 不把「一个 reviewer 没跑成」伪装成「它没发现问题」。
+    let failed = reports
+        .iter()
+        .filter(|(_, report)| report.is_err())
+        .count();
+    let parse_failed = reports
+        .iter()
+        .filter(|(_, report)| {
+            matches!(report, Ok(report) if report.parse_failed)
+        })
+        .count();
+    let usable = reports
+        .iter()
+        .filter(|(_, report)| {
+            matches!(report, Ok(report) if !report.parse_failed)
+        })
+        .count();
+    if usable == 0 && apply {
+        let detail = reports
+            .iter()
+            .filter_map(|(kind, report)| {
+                match report {
+                    Err(err) => Some(format!("{}: {err}", kind.as_str())),
+                    Ok(report) if report.parse_failed => {
+                        Some(format!("{}: invalid JSON response", kind.as_str()))
+                    }
+                    Ok(_) => None,
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(NtBotError::Engine {
+            engine: engine.engine_id().to_owned(),
+            reason: format!("no usable simplify reviewer result: {detail}"),
+        });
+    }
+    if failed > 0 {
+        eprintln!(
+            "neobot simplify: {failed}/{} reviewer(s) failed; report below covers the rest",
+            reports.len()
+        );
+    }
+    if parse_failed > 0 {
+        eprintln!(
+            "neobot simplify: {parse_failed}/{} reviewer(s) returned invalid JSON; \
+             result is degraded and --apply will be refused",
+            reports.len()
+        );
+    }
+    let reviewer_summary = reports
+        .iter()
+        .filter_map(|(kind, report)| match report {
+            Ok(report) => Some(format!(
+                "{}={}f/{}r/{}p",
+                kind.as_str(),
+                report.findings.len(),
+                report.rejected,
+                usize::from(report.parse_failed)
+            )),
+            Err(_) => None,
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let reports = reports
+        .into_iter()
+        .filter_map(|(kind, report)| match report {
+            Ok(report) => {
+                eprintln!(
+                    "neobot simplify: {} reviewer => {} finding(s), {} rejected{}",
+                    kind.as_str(),
+                    report.findings.len(),
+                    report.rejected,
+                    if report.parse_failed {
+                        ", invalid JSON"
+                    } else {
+                        ""
+                    }
+                );
+                Some(report)
+            }
+            Err(err) => {
+                eprintln!("neobot simplify: {} reviewer failed: {err}", kind.as_str());
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let report: ReviewReport = aggregate(reports);
+    if usable == 0 {
+        println!("simplify reviewers: {}", reviewer_summary);
+        println!("{}", render_report_with_scope(&report, Some(0)));
+        return Err(NtBotError::Engine {
+            engine: engine.engine_id().to_owned(),
+            reason: "no usable simplify reviewer result; report-only mode still refuses to call it clean"
+                .to_owned(),
+        });
+    }
+    if apply {
+        println!(
+            "simplify reviewers: {}",
+            if reviewer_summary.is_empty() {
+                "-"
+            } else {
+                &reviewer_summary
+            }
+        );
+    }
+    println!("{}", render_report_with_scope(&report, Some(usable)));
+
+    if !apply {
+        println!("提示：默认只审不改；加 `--apply` 才会进入修复轮。");
+        return Ok(());
+    }
+    if report.parse_failed {
+        return Err(NtBotError::Invalid(
+            "simplify --apply refused: at least one reviewer returned invalid JSON; \
+             fix the engine output or rerun before applying"
+                .to_owned(),
+        ));
+    }
+    if report.findings.is_empty() {
+        println!("simplify: 无发现，跳过修复轮。");
+        return Ok(());
+    }
+    let prompt = apply_prompt(&report, &diff);
+    // `run_turn_with_history` 只是裸模型对话，不会进入 agent 工具循环。
+    // apply 必须走既有本地跑轮路径，模型才拿得到 read/write/bash 等工具。
+    let convo_id = store.create_conversation("group", "simplify apply", &[])?;
+    let status = run_local_turn_as(
+        &store,
+        &cfg,
+        engine.as_ref(),
+        Actor::Bot,
+        "simplify",
+        "simplify apply",
+        &prompt,
+        Some(&convo_id),
+    )?;
+    println!("--- simplify apply ---");
+    println!("status={}", status.as_str());
+    if let Some(task) = store.list_convo_tasks(&convo_id, 1)?.first() {
+        if let Some(reply) = store.last_step(&task.id, "reply")? {
+            println!("{}", reply.output);
+        } else if let Some(step) = store.list_steps(&task.id)?.last() {
+            println!("[{}] {}", step.tool, step.output);
+        }
+    }
+    println!("提示：修复轮不会自动提交；请复核 diff 并运行测试。");
+    Ok(())
+}
+
+/// 启动三路 reviewer。每个 reviewer 用独立引擎实例，在独立线程中并行跑；
+/// `EngineAdapter` 不要求 `Send + Sync`，所以不能把同一个 boxed engine 引用
+/// 跨线程共享。独立实例也避免共享 HTTP 连接/CLI 子进程状态。
+fn run_simplify_reviewers(
+    engine_selection: &str,
+    prompts: Vec<(neotrix_neobot::nt_review_simplify::ReviewKind, String)>,
+) -> Result<
+    Vec<(
+        neotrix_neobot::nt_review_simplify::ReviewKind,
+        Result<neotrix_neobot::nt_review_simplify::ReviewReport, NtBotError>,
+    )>,
+    NtBotError,
+> {
+    use neotrix_neobot::nt_review_simplify::{parse_findings, ReviewKind};
+    use std::sync::mpsc;
+
+    let engine_selection = engine_selection.to_owned();
+    let mut workers = Vec::with_capacity(prompts.len());
+    let (tx, rx) = mpsc::channel();
+    for (kind, prompt) in prompts {
+        let tx = tx.clone();
+        let engine_selection = engine_selection.clone();
+        let worker = std::thread::Builder::new()
+            .name(format!("simplify-{}", kind.as_str()))
+            .spawn(move || {
+                let result = review_with_fresh_engine(&engine_selection, &prompt)
+                    .map(|text| parse_findings(&text));
+                let _sent = tx.send((kind, result));
+            })
+            .map_err(|err| NtBotError::Io(format!("spawn simplify reviewer: {err}")))?;
+        workers.push(worker);
+    }
+    drop(tx);
+
+    let mut out = Vec::with_capacity(workers.len());
+    for (kind, report) in rx {
+        out.push((kind, report));
+    }
+    for worker in workers {
+        worker
+            .join()
+            .map_err(|_| NtBotError::Io("simplify reviewer thread panicked".to_owned()))?;
+    }
+    out.sort_by_key(|(kind, _)| match kind {
+        ReviewKind::Reuse => 0,
+        ReviewKind::Quality => 1,
+        ReviewKind::Efficiency => 2,
+    });
+    if out.is_empty() {
+        return Err(NtBotError::Invalid(
+            "simplify: no reviewer produced a result".to_owned(),
+        ));
+    }
+    Ok(out)
+}
+
+/// 在每个 reviewer 线程里按**原始 CLI 选择**重建独立引擎。
+///
+/// 这里走 `resolve_run_engine` 而不是 `resolve_engine`：缺省选择要保留
+/// 灵魂链与 `NEOBOT_ENGINE` 语义，显式 `http/opencode/CLI` 也要和主入口一致。
+fn review_with_fresh_engine(engine_selection: &str, prompt: &str) -> Result<String, NtBotError> {
+    let mut cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let engine = resolve_run_engine(&mut cfg, &store, engine_selection, None, None)?;
+    let turn = engine.run_turn_with_history(prompt, &[])?;
+    Ok(turn.assistant_text)
+}
+
 fn cmd_provider_remove(name: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
@@ -4315,6 +5272,21 @@ mod tests {
         let cli = Cli::try_parse_from(["neobot", "run"]).expect("run parses");
         match cli.cmd {
             Some(Cmd::Run { engine, .. }) => assert!(engine.is_none(), "缺省不得预填 echo"),
+            other => panic!("expected Run, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn run_budget_flag_defaults_off_and_parses_on() {
+        // TOKEN_BUDGET 旗标：缺省 false（无预算语法不启用持续），`--budget` 显式开。
+        let cli = Cli::try_parse_from(["neobot", "run"]).expect("run parses");
+        match cli.cmd {
+            Some(Cmd::Run { budget, .. }) => assert!(!budget, "缺省不开持续"),
+            other => panic!("expected Run, got {other:?}"),
+        }
+        let cli = Cli::try_parse_from(["neobot", "run", "--budget"]).expect("budget parses");
+        match cli.cmd {
+            Some(Cmd::Run { budget, .. }) => assert!(budget, "--budget 显式开"),
             other => panic!("expected Run, got {other:?}"),
         }
     }

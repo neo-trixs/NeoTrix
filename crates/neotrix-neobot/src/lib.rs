@@ -28,6 +28,8 @@ pub mod nt_prices;
 /// 舰队免疫纯层（antibody 吸收：指纹/脱敏/失败规则/认领/配额/审查门）。
 pub mod nt_antibody;
 pub mod nt_agent;
+/// fork 子 agent（继承父历史、单层递归防护；不宣称保证 cache hit）。
+pub mod nt_agent_fork;
 pub mod nt_agent_home;
 pub mod nt_assembly_audit;
 pub mod nt_attachment_context;
@@ -140,11 +142,15 @@ pub mod nt_compaction;
 pub mod nt_restore;
 /// 持久委托契约（durable handoff）：契约 + attempts + 重启恢复，永不自动重跑。
 pub mod nt_handoff;
+/// 编排者模式（Agent/SendMessage/TaskStop 三工具硬白名单，复用 handoff 表）。
+pub mod nt_coordinator;
 /// 声明式 hook 前检（TORCH 四钩子 + hookify 熔炼）：事件域规则表求值，
 /// Warn→Ask / Block→Deny；无命中走既有 gate（执行权留门）。
 pub mod nt_hooks;
 /// 版本绑定的审批队列（review queue）：持久化 + fail-closed 过期拒。
 pub mod nt_review;
+/// 三路代码审查（复用/质量/效率；默认只审不改，`--apply` 才修复）。
+pub mod nt_review_simplify;
 /// 会话级轮次/任务限额（补「无限额 = 失控的账单」缺口）。
 pub mod nt_budget;
 /// 协调者简报（attention brief）：跨任务的「该看谁」+ 显式 PASS 帧。
@@ -162,6 +168,10 @@ pub mod nt_secret_scan;
 pub mod nt_side_chat;
 pub mod nt_sidebar;
 pub mod nt_skills;
+pub mod nt_skillify;
+pub mod nt_diag_stuck;
+pub mod nt_memory_layers;
+pub mod nt_statusline;
 pub mod nt_stale_guard;
 pub mod nt_store;
 /// 宿主装配点 —— 组件声明的**唯一注册处**（见模块段头的三处「有能力没接线」实测）。
@@ -170,6 +180,9 @@ pub mod nt_surface;
 #[cfg(test)]
 mod nt_testutil;
 pub mod nt_token_guard;
+/// Token 预算自动持续模式（TOKEN_BUDGET，吸收 claude-code-best）：
+/// 用户输入 `+500k`/`spend 2M tokens` ⇒ 自动持续工作直到达到目标。
+pub mod nt_token_budget;
 /// 工具执行的**路径牢笼 + 环境洗白**层（不是容器/沙箱，见模块头「不是什么」）。
 pub mod nt_tool_exec;
 /// 工具执行的权威证据缓冲 (NTH-A3) —— core 侧 `evidence_ledger` 的 pull 载体。

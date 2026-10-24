@@ -44,6 +44,134 @@ pub const MAX_ENABLED_ROUTINES: i64 = 20;
 /// 指令上限（字符数）。
 pub const MAX_INSTRUCTION_CHARS: usize = 2000;
 
+/// `/loop` 缺省间隔的**本仓生效值**：上游（claude-code `loop.ts`）默认 10m，
+/// 但 neobot routine 有 15min 地板（模型哄不住，见 `MIN_INTERVAL_SECS`）
+/// ⇒ 缺省值取地板，否则「无间隔输入」结构性失败（默认路径永远被拒）。
+pub const LOOP_EFFECTIVE_DEFAULT_SECS: i64 = MIN_INTERVAL_SECS;
+
+/// `/loop` 间隔解析（吸收 claude-code `/loop` 的三态语法，落到 nt_routine 的
+/// interval 机制上 —— 不另建第二套调度）。
+///
+/// 三态（优先级从上到下）：
+/// 1. **首位 token**：`5m /foo` ⇒ 首 token 匹配 `^\d+[smhd]$` 即间隔，其余为 prompt；
+/// 2. **尾随 every 从句**：`check the deploy every 20m` ⇒ 结尾 `every <N><unit>`
+///    或 `every <N> <unit-word>` 即间隔，从句从 prompt 剥除；
+///    ⚠️ 负例：`check every PR` 的 `every` 后**不是时间表达** ⇒ 不产生间隔（默认）；
+/// 3. **默认**：不匹配前两条 ⇒ 间隔 10m，整段输入为 prompt。
+///
+/// 返回 `(间隔秒, 剥除间隔语法后的 prompt)`；prompt 为空 ⇒ `None`（调用方显示用法）。
+/// 秒被向上取整到分钟（cron/interval 地板 1 分钟，与上游同口径）。
+pub fn parse_loop_interval(input: &str) -> Option<(i64, String)> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    // 规则 1：首位 token。
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let head = parts.next().unwrap_or("");
+    let rest = parts.next().unwrap_or("").trim();
+    if let Some(secs) = parse_interval_token(head) {
+        return non_empty_prompt(secs, rest);
+    }
+    // 规则 2：尾随 `every <N><unit>` / `every <N> <unit-word>`。
+    let lower = trimmed.to_lowercase();
+    if let Some(prompt) = lower.strip_suffix(|c: char| c == '.' || c == '!' || c == '?') {
+        let _ = prompt; // 仅用于探测结尾标点，真正剥离在下方按原文长度做。
+    }
+    if let Some((secs, head_len)) = trailing_every_secs(trimmed) {
+        let prompt = trimmed[..head_len].trim();
+        return non_empty_prompt(secs, prompt);
+    }
+    // 规则 3：默认。
+    non_empty_prompt(LOOP_EFFECTIVE_DEFAULT_SECS, trimmed)
+}
+
+/// prompt 为空 ⇒ None（不产生间隔）。
+fn non_empty_prompt(secs: i64, prompt: &str) -> Option<(i64, String)> {
+    let prompt = prompt.trim();
+    if prompt.is_empty() {
+        return None;
+    }
+    Some((secs, prompt.to_owned()))
+}
+
+/// 解析单个间隔 token（`5m` / `2h` / `30s` / `1d`）；非间隔形态 ⇒ None。
+/// 秒向上取整到分钟（`59s` ⇒ 60s；`1s` ⇒ 60s）。
+fn parse_interval_token(token: &str) -> Option<i64> {
+    let lower = token.to_ascii_lowercase();
+    let (num, unit) = lower.split_at(lower.len().saturating_sub(1));
+    if num.is_empty() || !num.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let n: i64 = num.parse().ok()?;
+    let secs = match unit {
+        "s" => ceil_div(n, 60) * 60,
+        "m" => n * 60,
+        "h" => n * 3600,
+        "d" => n * 86400,
+        _ => return None,
+    };
+    Some(secs.max(60))
+}
+
+/// 尾随 every 从句：返回 `(间隔秒, 从句起点在原串中的字节偏移)`。
+/// 从句形态 `every <N><unit>` 或 `every <N> <unit-word>`；`every` 后非时间 ⇒ None。
+fn trailing_every_secs(text: &str) -> Option<(i64, usize)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let pos = words.iter().rposition(|w| w.eq_ignore_ascii_case("every"))?;
+    // `every` 后至少要有 1 个词，且不能是最后一个词（否则没有宾语）。
+    if pos + 1 >= words.len() {
+        return None;
+    }
+    let after = words[pos + 1].trim_end_matches(['.', '!', '?']);
+    // `every <N><unit>`（粘着形态）。
+    if let Some(secs) = parse_interval_token(after) {
+        let head_len = leading_byte_len(text, pos);
+        return Some((secs, head_len));
+    }
+    // `every <N> <unit-word>`（分写形态：5 minutes / 2 hours）。
+    if pos + 2 < words.len() && after.chars().all(|c| c.is_ascii_digit()) {
+        let unit_word = words[pos + 2].trim_end_matches(['.', '!', '?']);
+        if let Some(secs) = parse_unit_word(after, unit_word) {
+            let head_len = leading_byte_len(text, pos);
+            return Some((secs, head_len));
+        }
+    }
+    None
+}
+
+/// 分写单位词（`minutes` / `minute` / `hours` / `hour` / `days` / `day` / `secs`）。
+fn parse_unit_word(num: &str, unit: &str) -> Option<i64> {
+    let n: i64 = num.parse().ok()?;
+    let lower = unit.to_ascii_lowercase();
+    let secs = match lower.as_str() {
+        "s" | "sec" | "secs" | "second" | "seconds" => ceil_div(n, 60) * 60,
+        "m" | "min" | "mins" | "minute" | "minutes" => n * 60,
+        "h" | "hr" | "hrs" | "hour" | "hours" => n * 3600,
+        "d" | "day" | "days" => n * 86400,
+        _ => return None,
+    };
+    Some(secs.max(60))
+}
+
+/// 前 `pos` 个词的原文字节长度（用于从原串剥离尾随从句）。
+fn leading_byte_len(text: &str, pos: usize) -> usize {
+    let mut count = 0usize;
+    for (i, w) in text.split_whitespace().enumerate() {
+        if i >= pos {
+            break;
+        }
+        let idx = text[count..].find(w).map(|o| count + o).unwrap_or(count);
+        count = idx + w.len();
+    }
+    count
+}
+
+/// 向上取整除法。
+fn ceil_div(a: i64, b: i64) -> i64 {
+    (a + b - 1) / b
+}
+
 /// 例行行（`routines` 表 1:1）。
 #[derive(Debug, Clone)]
 pub struct Routine {
@@ -851,6 +979,7 @@ mod tests {
         DaemonHealth, DaemonState, LeaseDecision, RoutineFireOutcome, RoutineLeaseEntry,
         RoutineSkipReason, DAEMON_FAIL_LIMIT, DAEMON_MIN_POLL_SECS, ROUTINE_LEASE_SECS,
     };
+    use super::{parse_loop_interval, LOOP_EFFECTIVE_DEFAULT_SECS};
     use crate::nt_error::NtBotError;
     use crate::nt_types::TurnStatus;
 
@@ -865,6 +994,49 @@ mod tests {
         assert_eq!(read_firing("你的一个 routine 正在按计划 firing"), None);
         // 空指令整帧 → Some("")（是 firing，不撒谎）
         assert_eq!(read_firing(&frame_firing("")).as_deref(), Some(""));
+    }
+
+    /// `/loop` 三态解析（吸收 claude-code loop.ts 的优先级规则）。
+    #[test]
+    fn loop_interval_three_rules_and_negative_case() {
+        // 规则 1：首位 token。
+        assert_eq!(parse_loop_interval("5m /babysit-prs"), Some((300, "/babysit-prs".to_owned())));
+        assert_eq!(parse_loop_interval("2h check deploy"), Some((7200, "check deploy".to_owned())));
+        assert_eq!(parse_loop_interval("1d standup"), Some((86400, "standup".to_owned())));
+        // 规则 2：尾随 every 从句。
+        assert_eq!(
+            parse_loop_interval("check the deploy every 20m"),
+            Some((1200, "check the deploy".to_owned()))
+        );
+        assert_eq!(
+            parse_loop_interval("run tests every 5 minutes"),
+            Some((300, "run tests".to_owned()))
+        );
+        // ⚠️ 负例：`every` 后非时间表达 ⇒ 不产生间隔（默认 10m）。
+        assert_eq!(
+            parse_loop_interval("check every PR"),
+            Some((LOOP_EFFECTIVE_DEFAULT_SECS, "check every PR".to_owned()))
+        );
+        // 规则 3：默认。
+        assert_eq!(
+            parse_loop_interval("check the deploy"),
+            Some((LOOP_EFFECTIVE_DEFAULT_SECS, "check the deploy".to_owned()))
+        );
+        // 秒向上取整到分钟。
+        assert_eq!(parse_loop_interval("59s do it"), Some((60, "do it".to_owned())));
+        // 空 prompt ⇒ None（调用方显示用法）。
+        assert_eq!(parse_loop_interval("5m"), None);
+        assert_eq!(parse_loop_interval(""), None);
+        assert_eq!(parse_loop_interval("   "), None);
+    }
+
+    /// 首位 token 非间隔 ⇒ 整段当 prompt（不把 `abc` 当间隔）。
+    #[test]
+    fn loop_interval_non_interval_head_is_prompt() {
+        assert_eq!(
+            parse_loop_interval("abc do something"),
+            Some((LOOP_EFFECTIVE_DEFAULT_SECS, "abc do something".to_owned()))
+        );
     }
 
     fn cfg_and_store() -> (crate::nt_config::NeobotConfig, crate::nt_store::NeobotStore) {
