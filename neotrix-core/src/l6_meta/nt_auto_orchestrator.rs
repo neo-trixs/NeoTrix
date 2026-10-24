@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use crate::l0_substrate::nt_core_platform::agent::AgentError;
 use crate::l6_meta::nt_agent_identity::{
     AgentIdentityRegistry, AgentPersona, AgentStatus as IdentityStatus,
-    AutonomyLevel,
+    AutonomyLevel, PersonaProfile,
 };
 use crate::l6_meta::nt_agent_gallery::AgentGallery;
 
@@ -462,6 +462,35 @@ impl AgentLifecycleManager {
     }
 
     /// 查找空闲实例
+    /// 基于 persona 画像生成系统提示（distilly 人物画像）。
+    ///
+    /// 合并：`persona.system_prompt`（基础人设） + `persona.profile().expression_hint()`
+    ///（expression 六层 + correction 对话纠正，对话纠正即时生效且幂等）。
+    /// 若两者均为空，返回空字符串；不修改 persona，可被 LLM 调用层直接作为 system prompt。
+    pub fn persona_system_prompt(persona: &AgentPersona) -> String {
+        let mut prompt = String::new();
+
+        if let Some(base) = &persona.system_prompt {
+            prompt.push_str(base);
+            prompt.push('\n');
+        }
+
+        let hints = persona.profile().expression_hint();
+        if !hints.is_empty() {
+            if !prompt.is_empty() {
+                prompt.push('\n');
+            }
+            prompt.push_str("[人物画像表达偏好]\n");
+            for hint in &hints {
+                prompt.push_str("- ");
+                prompt.push_str(hint);
+                prompt.push('\n');
+            }
+        }
+
+        prompt
+    }
+
     fn find_idle_instance(
         &self,
         specialty: &str,
@@ -1118,5 +1147,65 @@ mod tests {
         assert_eq!(inst.status, InstanceStatus::Running);
         assert_eq!(inst.current_task.as_deref(), Some("t"));
         assert_eq!(inst.max_tasks, Some(3));
+    }
+
+    #[test]
+    fn test_persona_system_prompt_base_only() {
+        let persona = AgentPersona::from_preset(AgentPreset::Coder);
+        let prompt = AgentLifecycleManager::persona_system_prompt(&persona);
+        assert!(prompt.contains("编码助手"));
+        assert!(!prompt.contains("[人物画像表达偏好]"));
+    }
+
+    #[test]
+    fn test_persona_system_prompt_with_profile_hints() {
+        let mut persona = AgentPersona::from_preset(AgentPreset::Coder);
+        persona.merge_profile(&PersonaProfile {
+            expression: vec!["简洁".to_string(), "中文".to_string()],
+            correction: vec!["不使用 goto".to_string()],
+            ..Default::default()
+        });
+        let prompt = AgentLifecycleManager::persona_system_prompt(&persona);
+        assert!(prompt.contains("[人物画像表达偏好]"));
+        assert!(prompt.contains("- 简洁"));
+        assert!(prompt.contains("- 中文"));
+        assert!(prompt.contains("- 不使用 goto"));
+    }
+
+    #[test]
+    fn test_persona_system_prompt_correction_idempotent() {
+        let mut persona = AgentPersona::from_preset(AgentPreset::Reviewer);
+        persona.merge_profile(&PersonaProfile::default());
+        persona.profile.as_mut().unwrap().apply_correction("be stricter on edge cases");
+        persona.profile.as_mut().unwrap().apply_correction("be stricter on edge cases");
+        let prompt = AgentLifecycleManager::persona_system_prompt(&persona);
+        // 对话纠正幂等：只出现一次
+        let count = prompt.matches("be stricter on edge cases").count();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn test_persona_system_prompt_empty_when_nothing_set() {
+        let persona = AgentPersona {
+            id: "x".into(),
+            name: "n".into(),
+            avatar: "a".into(),
+            specialty: "s".into(),
+            personality: "p".into(),
+            autonomy: AutonomyLevel::ReadOnly,
+            cost_budget: 0.0,
+            status: IdentityStatus::Available,
+            provider: None,
+            model: None,
+            system_prompt: None,
+            tags: vec![],
+            created_at: 0,
+            updated_at: 0,
+            session_count: 0,
+            total_cost: 0.0,
+            metadata: Default::default(),
+            profile: None,
+        };
+        assert_eq!(AgentLifecycleManager::persona_system_prompt(&persona), "");
     }
 }
