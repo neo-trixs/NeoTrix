@@ -26,16 +26,22 @@ items:
       退场前 cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
 
   - id: neobot-auto-dream
-    title: neobot 吸收 claude-code auto-dream（先判补缺口 vs 造第二套，再落地）
+    title: neobot auto-dream 门控已落地（复用四件）；剩余：daemon 侧真实整理接线
     status: pending
     priority: medium
     updated: '2026-10-24'
     definition: >
-      第一步：与现有 nt_memory（MEMORY.md）+ nt_compaction（持久化压缩头）做「补缺口 vs 造第二套」
-      分界判定，写判定结论；
-      若判补缺口，新增 crates/neotrix-neobot/src/nt_memory_dream.rs：三重门控（全局开关/24h/5 会话）+
-      PID 锁 + forked agent 整理记忆；
-      cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+      已落地（2026-10-24 本窗，见 ABSORPTION-2026-10-24-CLAUDE-CODE-AUTO-DREAM.md）：
+      三重门控纯函数 dream_gate（开关/24h/5 会话）+ force 只放行频率门 +
+      配置三态回落 + CLI `neobot dream [--force]`。⛔ 锁/租约/fork/记忆写入
+      **全部复用** nt_routine::{DaemonGuard,lease} / nt_agent_fork / nt_memory，
+      未造第二套（分界判定原文见本条 2026-10-24 版，已随本轮 definition 更新覆盖）。
+      本条剩余判据（全部满足才可退场）：
+      ① daemon 侧接线：过门后真调 nt_agent_fork::run_fork 跑整理轮（当前只打印指令头）；
+      ② 真实整理时才 acquire 锁（当前门控只读探活，提前 acquire 会污染副作用）；
+      ③ 「活着但 1h 不动也算陈旧」的锁陈旧阈值（上游 HOLDER_STALE_MS=1h；当前只看进程活死）；
+      ④ min_sessions 改真「近期活跃会话」口径（当前 list_conversations().len() 偏松）；
+      ⑤ cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
 
   - id: absorb-12factor-agents
     title: 远端熔炼 humanlayer/12-factor-agents（agent 架构对照）

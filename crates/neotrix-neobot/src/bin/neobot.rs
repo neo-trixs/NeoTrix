@@ -363,6 +363,12 @@ enum Cmd {
         #[arg(long, default_value_t = 0)]
         padding: usize,
     },
+    /// auto-dream 后台记忆整理（三重门控；只出提案，⛔ 不静默写 MEMORY.md）.
+    Dream {
+        /// 跳过频率门（时间/会话数），但仍受全局开关与整理锁约束.
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
     /// 工作流脚本编排指令（agent / parallel / pipeline / phase）。
     /// 脚本文字从命令行参数传递，或从 stdin 通过 `-` 参数读取。
     /// `--budget <N>` / `--meta <JSON>` 可选覆盖。
@@ -1149,6 +1155,7 @@ fn real_main() -> Result<(), NtBotError> {
         Cmd::Stuck { pid } => cmd_stuck(pid),
         Cmd::Statusline { command, padding } => cmd_statusline(command.as_deref(), padding),
         Cmd::Workflow { script, budget, meta } => cmd_workflow(script, budget, meta),
+        Cmd::Dream { force } => cmd_dream(force),
         Cmd::Trust { revoke } => cmd_trust(revoke),
         Cmd::Run { title, text, engine, provider, model, convo, stream, budget } => {
             // `--engine` 缺省 = None（未指定）⇒ 空串进 `resolve_run_engine`：
@@ -3965,6 +3972,45 @@ fn cmd_workflow(script: Option<String>, budget: Option<i64>, meta: Option<String
     let plan = nt_wf::parse_workflow_script(&script_text)
         .ok_or_else(|| NtBotError::Invalid("无法解析工作流脚本（空输入或空 prompt）".to_owned()))?;
     nt_wf::execute_workflow(&plan, budget, meta_val.as_ref())
+}
+
+/// `neobot dream` — auto-dream 三重门控 + 提案输出。
+///
+/// 编排口径（吸收 claude-code `src/services/autoDream/` 的门控判据）：
+/// 门控纯函数判定 ⇒ 过门则打印「可整理」与指令头，⛔ **不静默写 MEMORY.md**。
+/// 真实整理由 `neobot agent fork` 承载（指令头经 stdin/参数传入），锁语义复用
+/// `nt_routine::DaemonGuard`（见 `nt_memory_dream::dream_lock_path`）。
+fn cmd_dream(force: bool) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_memory_dream::{self, DreamDecision};
+    let cfg = load_config()?;
+    let dcfg = nt_memory_dream::load_dream_config(&cfg.data_dir);
+    let now = neotrix_neobot::nt_routine::now_epoch();
+    let sessions = open_store(&cfg)?.list_conversations()?.len() as i64;
+    // 锁占用只读判定：DaemonGuard::acquire 会写 pidfile（副作用）⇒ 门控前只探活。
+    let guard = neotrix_neobot::nt_routine::DaemonGuard::new(&nt_memory_dream::dream_lock_path(&cfg.data_dir));
+    let lock_held = std::fs::read_to_string(nt_memory_dream::dream_lock_path(&cfg.data_dir))
+        .ok()
+        .and_then(|raw| raw.trim().parse::<i32>().ok())
+        .map(nt_memory_dream::pid_is_live)
+        .unwrap_or(false);
+    let _ = &guard; // 守卫仅在后续真实整理时 acquire；门控阶段只读。
+    let input = neotrix_neobot::nt_memory_dream::DreamInput {
+        hours_since_last: nt_memory_dream::hours_since_last_consolidation(&cfg.data_dir, now)
+            .unwrap_or(i64::MAX),
+        active_sessions: sessions,
+        lock_held,
+    };
+    match nt_memory_dream::decide(&dcfg, &input, force) {
+        DreamDecision::Trigger => {
+            println!("neobot dream: gate passed — consolidation may run");
+            println!("{}", nt_memory_dream::consolidation_directive());
+            println!("neobot dream: proposals only; MEMORY.md is NOT modified (see `neobot memory review`)");
+        }
+        DreamDecision::Skip(gate) => {
+            println!("neobot dream: skipped ({})", gate.as_str());
+        }
+    }
+    Ok(())
 }
 
 
