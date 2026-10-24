@@ -108,43 +108,10 @@ items:
   status: pending
   title: neocode 递归 harness 自进化（recursive-harness + nt_harness 冻结评测·棘轮·经验库）
   updated: '2026-10-25'
-- definition: '现状：`nt_memory_dream` 复用 `nt_routine::DaemonGuard` 的 `process_alive` 判活 —— 只看持有 PID 是否活着，不看它多久没动。缺口：整理进程假死/挂起但进程仍在
-    ⇒ 锁永不释放，后续整理被永久挡住。
-
-    判据（全部满足才可退场）：
-
-    ① 读锁文件 mtime，超过 HOLDER_STALE_MS（=1h）且 PID 仍活 ⇒ 判「陈旧」可抢占；
-
-    ② 陈旧抢占须写审计（谁在何时抢了谁的陈旧锁，防误抢真在跑的整理）；
-
-    ③ 纯函数判定（时间从参数进）+ 死夹具：活且新=Held、活且陈旧=Stale、死=可抢占三态各一测；
-
-    ④ cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。'
-  id: neobot-auto-dream-lock-staleness
-  priority: medium
-  status: pending
-  title: auto-dream 锁陈旧阈值（活着但 1h 不动也算陈旧；上游 HOLDER_STALE_MS=1h）
-  updated: '2026-10-25'
-- definition: '现状：`run_consolidation` / `cmd_dream` 用 `list_conversations().len()` 总会话数当活跃数 ⇒ 陈年老会话也计数，偏松（上游口径是「近期活跃会话」）。
-
-    判据（全部满足才可退场）：
-
-    ① 定义「近期活跃」窗口（建议复用上游 24h 口径，或按 `messages.created_at` 最近一条计）；
-
-    ② 纯函数计数（时间从参数进）+ 死夹具：窗口内/窗口外/边界各一测；
-
-    ③ 消费方 `run_consolidation` 改接新口径，且 CLI `neobot dream` 输出如实显示活跃数；
-
-    ④ cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。'
-  id: neobot-auto-dream-active-sessions
-  priority: medium
-  status: pending
-  title: auto-dream min_sessions 改真「近期活跃会话」口径（当前 list_conversations().len() 偏松）
-  updated: '2026-10-25'
 meta:
   conflicts: 0
   context: 本窗（2026-10-24）按用户指令熔炼 claude-code-2.8.4 / codex / opencode 及一批 GitHub 远端仓，产出 neotrix / neobot
     / neocode 进化迭代任务。条目按优先级排列，每条带可机器判的完成定义（判据）。已按 molt.py R1-R4 校验：meta.updated_at 合法，total_items 与条目实数一致，status
     仅 pending/in_progress/blocked，id 非空唯一，updated 合法日期。
-  total_items: 13
+  total_items: 11
   updated_at: '2026-10-25'
