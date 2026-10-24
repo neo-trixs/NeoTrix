@@ -232,6 +232,138 @@ pub fn pid_is_live(pid: i32) -> bool {
     }
 }
 
+/// 运行一次真实的记忆整理轮（`neobot-auto-dream` 的 daemon 侧接线）。
+///
+/// 这是 `neobot-auto-dream` 诚实遗留的补完：三重门控函数 `dream_gate` 此前只
+/// 做只读探活，未真正触发整理；本函数把「过门后」的真实动作接上：
+/// ① 按门控判断是否该整理；② 过门后 `DaemonGuard::acquire` 抢占整理锁（死
+///    PID 可抢占，与 `nt_routine` 同口径）；③ 以最近活跃会话的历史为父，
+///    经 `nt_agent_fork::run_fork` 跑整理（`consolidation_directive` 当指令）；
+///    ④ 整理结束释放锁。
+///
+/// 返回 `DreamOutcome`：`Skipped(gate)` ⇒ 未整理并给出原因；
+/// `Consolidated` ⇒ 锁已抢占、fork 已跑完、锁已释放。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DreamOutcome {
+    /// 未触发整理，带原因。
+    Skipped(DreamGate),
+    /// 已完成一次整理轮（锁已取得并释放，子会话已建）。
+    Consolidated {
+        /// 整理子会话的 ID（无历史可整理时为空串）。
+        child_convo_id: String,
+        /// fork 轮终态。
+        status: crate::nt_types::TurnStatus,
+    },
+}
+
+/// 运行一次记忆整理轮（副作用版）。
+///
+/// 参数全部由调用方现取（时间、引擎、父会话挑选策略），本模块只定义
+/// 编排顺序与锁生命周期，方便单测用桩替换每一步。
+pub fn run_consolidation(
+    cfg: &DreamConfig,
+    data_dir: &Path,
+    engine: &dyn crate::nt_engine::EngineAdapter,
+    now: i64,
+    store: &crate::nt_store::NeobotStore,
+    config: &crate::nt_config::NeobotConfig,
+    force: bool,
+) -> Result<DreamOutcome, crate::NtBotError> {
+    use crate::nt_agent_fork::run_fork;
+
+    // ── 1. 门控（纯函数判断，纯读）──────────────────────────────────
+    let sessions = store.list_conversations()?.len() as i64;
+    let hours = crate::nt_memory_dream::hours_since_last_consolidation(data_dir, now)
+        .unwrap_or(i64::MAX);
+    // 只读探活：不写 pidfile（门控阶段必须无副作用）。
+    let lock_path = dream_lock_path(data_dir);
+    let lock_held = std::fs::read_to_string(&lock_path)
+        .ok()
+        .and_then(|raw| raw.trim().parse::<i32>().ok())
+        .map(crate::nt_memory_dream::pid_is_live)
+        .unwrap_or(false);
+    let input = DreamInput {
+        hours_since_last: hours,
+        active_sessions: sessions,
+        lock_held,
+    };
+
+    match decide(cfg, &input, force) {
+        DreamDecision::Skip(gate) => return Ok(DreamOutcome::Skipped(gate)),
+        DreamDecision::Trigger => {}
+    }
+
+    // ── 2. 抢占整理锁（副作用：写 pidfile）───────────────────────────
+    // 与 `nt_routine::DaemonGuard` 同口径：死 PID 可抢占，写锁失败 ⇒ 他实例在整理。
+    let guard = crate::nt_routine::DaemonGuard::new(&lock_path);
+    guard.acquire()?;
+
+    // 锁抢占后，必须保证 release（即使 fork 失败也要释放，不永久锁死）。
+    struct GuardReleaser<'a>(&'a crate::nt_routine::DaemonGuard);
+    impl Drop for GuardReleaser<'_> {
+        fn drop(&mut self) {
+            self.0.release();
+        }
+    }
+    let _releaser = GuardReleaser(&guard);
+
+    // ── 3. 挑父会话并种父历史─────────────────────────────────────────
+    // 取最近活跃会话作为整理父；无会话 ⇒ 无历史可整理，视为成功但不跑 fork。
+    let parent_convo = store
+        .list_conversations()?
+        .into_iter()
+        .next()
+        .map(|c| c.id);
+
+    let parent_history = match &parent_convo {
+        Some(id) => {
+            // 优先跨轮消息种子；不足时回退到 task-ledger 恢复（与 `neobot agent fork`
+            // 同策略：消息先，ledger 后）。
+            let seed = store.history_seed(
+                id,
+                crate::nt_store::HISTORY_SEED_MAX_ITEMS,
+                crate::nt_store::HISTORY_SEED_MAX_CHARS,
+            )?;
+            if seed.is_empty() {
+                let from_ledger = crate::nt_agent_fork::history_from_task_ledger(store, id, 20)?;
+                if from_ledger.is_empty() {
+                    Vec::new()
+                } else {
+                    from_ledger
+                }
+            } else {
+                seed
+            }
+        }
+        None => Vec::new(),
+    };
+
+    let title = format!("neobot-dream @{}", now);
+    if parent_history.is_empty() {
+        // 无历史可整理 ⇒ 不跑 fork，锁正常释放，返回已完成（本轮无事可做）。
+        return Ok(DreamOutcome::Consolidated {
+            child_convo_id: parent_convo.unwrap_or_default(),
+            status: crate::nt_types::TurnStatus::Done,
+        });
+    }
+
+    // ── 4. 跑整理 fork────────────────────────────────────────────────
+    let outcome = run_fork(
+        store,
+        config,
+        engine,
+        parent_convo.as_deref(),
+        &parent_history,
+        consolidation_directive(),
+        &title,
+    )?;
+
+    Ok(DreamOutcome::Consolidated {
+        child_convo_id: outcome.child_convo_id,
+        status: outcome.status,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,5 +546,115 @@ mod tests {
             dir.join("dream-consolidate.pid"),
             "dream 锁必须与 nt_routine daemon pidfile 不同文件，否则互相抢占"
         );
+    }
+
+    // ── run_consolidation（副作用版）───────────────────────────────
+
+    fn consolidation_cfg() -> DreamConfig {
+        DreamConfig::default()
+    }
+
+    #[test]
+    fn consolidation_skips_when_lock_held() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-consolid-{}-skip", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let cfg = consolidation_cfg();
+        // 锁文件里塞一个「活」PID（本进程自己）⇒ lock_held=true ⇒ 跳过。
+        std::fs::write(
+            dir.join("dream-consolidate.pid"),
+            std::process::id().to_string(),
+        )
+        .expect("write lock");
+        let store = crate::NeobotStore::open(":memory:").expect("store");
+        let engine = crate::nt_engine::LocalEchoEngine;
+        let config = crate::nt_config::NeobotConfig {
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 1,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+            dsh_api_url: String::new(),
+            trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
+        };
+        let outcome = crate::nt_memory_dream::run_consolidation(
+            &cfg,
+            &dir,
+            &engine,
+            0,
+            &store,
+            &config,
+            false,
+        )
+        .expect("run consolidation");
+        assert!(
+            matches!(outcome, crate::nt_memory_dream::DreamOutcome::Skipped(crate::nt_memory_dream::DreamGate::LockHeld)),
+            "锁被占 ⇒ 应 Skipped(LockHeld)，实得 {outcome:?}"
+        );
+        // 锁文件还在（被占），未被删除。
+        assert!(dir.join("dream-consolidate.pid").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn consolidation_consolidates_when_gate_passes() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-consolid-{}-ok", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        // 首次运行：无锁文件 ⇒ hours=None(永久过去) ⇒ 时间门过；无会话 ⇒ 会话门不阻（sessions=0 < min_sessions=5 会阻！）。
+        // 故先建一会话，再跑。
+        let cfg = consolidation_cfg();
+        let store = crate::NeobotStore::open(":memory:").expect("store");
+        // min_sessions=5 ⇒ 需 5 个会话才过会话门。
+        for i in 0..5 {
+            let _ = store
+                .create_conversation("dm", &format!("梦话父 {i}"), &[])
+                .expect("建父会话");
+        }
+        let engine = crate::nt_engine::LocalEchoEngine;
+        let config = crate::nt_config::NeobotConfig {
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 1,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+            dsh_api_url: String::new(),
+            trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
+        };
+        let now = 0;
+        // 父会话无历史 ⇒ parent_history 为空 ⇒ 不跑 fork，返回 Consolidated(空 child)。
+        // 父会话 = 最近活跃会话（list_conversations 首个）；它无消息也无已完成 task
+        // ⇒ history_seed 空 + ledger 空 ⇒ parent_history 空 ⇒ 不跑 fork。
+        let outcome = crate::nt_memory_dream::run_consolidation(
+            &cfg, &dir, &engine, now, &store, &config,
+            false,
+        )
+        .expect("run consolidation");
+        assert!(
+            matches!(outcome, crate::nt_memory_dream::DreamOutcome::Consolidated { .. }),
+            "无历史 ⇒ 应 Consolidated（不跑 fork），实得 {outcome:?}"
+        );
+        // 锁已释放：pidfile 应不存在或被清。
+        // （若 pidfile 仍存、且存的是非本进程 PID，说明 release 没生效 ⇒ 后续会误判 LockHeld）
+        let pidfile = dir.join("dream-consolidate.pid");
+        let pid_content = std::fs::read_to_string(&pidfile).unwrap_or_default();
+        let locked = pid_content.trim().parse::<i32>().ok().map(|p| {
+            use std::process::Command;
+            Command::new("kill").args(["-0", &p.to_string()]).status().map(|s| s.success()).unwrap_or(false)
+        }).unwrap_or(false);
+        assert!(!locked, "整理锁应已释放，pidfile 内容：{pid_content:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

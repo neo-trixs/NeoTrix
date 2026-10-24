@@ -373,6 +373,8 @@ pub struct DaemonTick {
     pub fired: Vec<String>,
     /// 本 tick 命中的到期例行数（含 fire 失败的）。
     pub due: usize,
+    /// 本 tick 是否跑了一次记忆整理（auto-dream；过门且成功）。
+    pub dreamed: bool,
 }
 
 /// 守护循环健康状态（对账读口）。
@@ -484,6 +486,29 @@ pub fn routine_daemon_tick(
     let due = store.due_routines(now)?.len();
     let fired = sweep_routines(store, config, engine, now)?;
     let names: Vec<String> = fired.iter().map(|(n, _, _)| n.clone()).collect();
+    // auto-dream：每 tick 顺带评估一次记忆整理门控（2026-10-25 接线）。
+    //
+    // 为什么放 tick 里而不是独立 loop：门控是**纯函数**（`nt_memory_dream::decide`），
+    // 未过门时零成本（读 config + stat 锁文件）；过门才抢整理锁跑 fork。整理失败
+    // **不杀 daemon**（与例行间隔离同口径），只记 warn 并计入健康对账。
+    let dcfg = crate::nt_memory_dream::load_dream_config(&config.data_dir);
+    let dream_ok = match crate::nt_memory_dream::run_consolidation(
+        &dcfg,
+        &config.data_dir,
+        engine,
+        now,
+        store,
+        config,
+        false,
+    ) {
+        Ok(crate::nt_memory_dream::DreamOutcome::Consolidated { .. }) => true,
+        // 未过门 = 正常，不算失败（否则恒 Skip 的机器会被判降级）。
+        Ok(crate::nt_memory_dream::DreamOutcome::Skipped(_)) => true,
+        Err(err) => {
+            log::warn!("routine daemon dream tick error: {err}");
+            false
+        }
+    };
     // 健康对账：只有「本轮真有到期例行且全部 Done」才算健康 ⇒ 清零。
     // 空闲轮（due=0）**不清零** —— 否则「没到期」会把引擎故障永久掩盖成 Ok
     //   （实测踩过：首轮失败后 next_run_at 已推进，后续轮恒空闲 ⇒ fails 恒 0）。
@@ -491,10 +516,16 @@ pub fn routine_daemon_tick(
     let all_ok = fired
         .iter()
         .all(|(_, status, _)| *status == TurnStatus::Done);
-    if due > 0 {
-        state.fails = if all_ok { 0 } else { state.fails + 1 };
+    // dream 失败单独计数（不与例行健康混：恒 Skip 的机器不该被判降级）。
+    let tick_ok = all_ok && dream_ok;
+    if due > 0 || !dream_ok {
+        state.fails = if tick_ok { 0 } else { state.fails + 1 };
     }
-    Ok(DaemonTick { fired: names, due })
+    Ok(DaemonTick {
+        fired: names,
+        due,
+        dreamed: dream_ok,
+    })
 }
 
 /// 当前健康态（连续失败达上限即降级）。

@@ -3974,40 +3974,54 @@ fn cmd_workflow(script: Option<String>, budget: Option<i64>, meta: Option<String
     nt_wf::execute_workflow(&plan, budget, meta_val.as_ref())
 }
 
-/// `neobot dream` — auto-dream 三重门控 + 提案输出。
+/// `neobot dream` — auto-dream 三重门控 + 真实整理轮。
 ///
 /// 编排口径（吸收 claude-code `src/services/autoDream/` 的门控判据）：
-/// 门控纯函数判定 ⇒ 过门则打印「可整理」与指令头，⛔ **不静默写 MEMORY.md**。
-/// 真实整理由 `neobot agent fork` 承载（指令头经 stdin/参数传入），锁语义复用
-/// `nt_routine::DaemonGuard`（见 `nt_memory_dream::dream_lock_path`）。
+/// 门控纯函数判定 ⇒ 过门则**真跑整理轮**（`run_consolidation`：抢整理锁 →
+/// 以最近活跃会话历史为父 → `nt_agent_fork::run_fork` 跑整理 → 释放锁）。
+/// 整理只出提案，⛔ **不静默写 MEMORY.md**。
+///
+/// 2026-10-25 接线（诚实遗留补完）：此前只打印指令头不跑轮；现已接生产路径。
 fn cmd_dream(force: bool) -> Result<(), NtBotError> {
-    use neotrix_neobot::nt_memory_dream::{self, DreamDecision};
-    let cfg = load_config()?;
+    use neotrix_neobot::nt_memory_dream::{self, DreamOutcome};
+    let mut cfg = load_config()?;
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let dcfg = nt_memory_dream::load_dream_config(&cfg.data_dir);
+    let store = open_store(&cfg)?;
+    // 引擎解析（空串 ⇒ env/灵魂/回显缺省链，与 `run` 同口径）。
+    let engine = resolve_run_engine(&mut cfg, &store, "", None, None)?;
     let now = neotrix_neobot::nt_routine::now_epoch();
-    let sessions = open_store(&cfg)?.list_conversations()?.len() as i64;
-    // 锁占用只读判定：DaemonGuard::acquire 会写 pidfile（副作用）⇒ 门控前只探活。
-    let guard = neotrix_neobot::nt_routine::DaemonGuard::new(&nt_memory_dream::dream_lock_path(&cfg.data_dir));
-    let lock_held = std::fs::read_to_string(nt_memory_dream::dream_lock_path(&cfg.data_dir))
-        .ok()
-        .and_then(|raw| raw.trim().parse::<i32>().ok())
-        .map(nt_memory_dream::pid_is_live)
-        .unwrap_or(false);
-    let _ = &guard; // 守卫仅在后续真实整理时 acquire；门控阶段只读。
-    let input = neotrix_neobot::nt_memory_dream::DreamInput {
-        hours_since_last: nt_memory_dream::hours_since_last_consolidation(&cfg.data_dir, now)
-            .unwrap_or(i64::MAX),
-        active_sessions: sessions,
-        lock_held,
-    };
-    match nt_memory_dream::decide(&dcfg, &input, force) {
-        DreamDecision::Trigger => {
-            println!("neobot dream: gate passed — consolidation may run");
-            println!("{}", nt_memory_dream::consolidation_directive());
-            println!("neobot dream: proposals only; MEMORY.md is NOT modified (see `neobot memory review`)");
-        }
-        DreamDecision::Skip(gate) => {
+    // 门控（纯函数）+ 真实整理（副作用）由 run_consolidation 一次编排：
+    // 过门 ⇒ 抢锁 → fork 跑整理 → 释锁；不过门 ⇒ Skipped(gate)。
+    let outcome = nt_memory_dream::run_consolidation(
+        &dcfg,
+        &cfg.data_dir,
+        engine.as_ref(),
+        now,
+        &store,
+        &cfg,
+        force,
+    )?;
+    match outcome {
+        DreamOutcome::Skipped(gate) => {
             println!("neobot dream: skipped ({})", gate.as_str());
+        }
+        DreamOutcome::Consolidated {
+            child_convo_id,
+            status,
+        } => {
+            if child_convo_id.is_empty() {
+                println!("neobot dream: gate passed, nothing to consolidate (no history)");
+            } else {
+                println!(
+                    "neobot dream: consolidated child_convo={} status={}",
+                    child_convo_id,
+                    status.as_str()
+                );
+            }
+            println!(
+                "neobot dream: proposals only; MEMORY.md is NOT modified (see `neobot memory review`)"
+            );
         }
     }
     Ok(())

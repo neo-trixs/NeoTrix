@@ -100,3 +100,40 @@ CLI 实跑验证（非单测为证）：开关关 ⇒ `skipped (disabled)`，且
   ⛔ 未实现「活着但 1h 不动也算陈旧」—— 需要时在上游同点加，不在此处重写。
 - **`min_sessions` 用总会话数**：未按「近期活跃」过滤（上游口径是活跃会话）；
   当前 `list_conversations().len()` 是粗口径，偏松。
+
+---
+
+## §6 诚实遗留补完（2026-10-25）：daemon 侧真实整理接线
+
+> 本节记录 2026-10-25 本窗对 §5 头两条遗留的真实接线（落到生产代码的改动）。
+
+### 6.1 缺口（实测）
+
+- §5 遗留①：`cmd_dream` 过门后只打印指令头，**没有**真调 `run_fork` 跑整理轮；
+- §5 遗留②：门控阶段只读探活，真实整理时才该 `DaemonGuard::acquire`。
+
+### 6.2 落点（改动文件）
+
+| 文件 | 改动 | 说明 |
+|---|---|---|
+| `crates/neotrix-neobot/src/nt_memory_dream.rs` | 新增 `DreamOutcome` 枚举 + `run_consolidation(...)` | 门控（纯函数）→ 抢锁 → 挑父会话种历史 → `run_fork` 跑整理 → 释放锁（`GuardReleaser` Drop 兜底，fork 失败也释锁） |
+| `crates/neotrix-neobot/src/nt_routine.rs` | `DaemonTick` 新增 `dreamed` 字段；`routine_daemon_tick` 每 tick 顺带跑 dream | 未过门 = 正常（不计健康失败）；整理失败只 warn 不杀 daemon（与例行间隔离同口径） |
+| `crates/neotrix-neobot/src/bin/neobot.rs` | `cmd_dream` 改为调 `run_consolidation` | `--force` 一路透传到 `decide`（只放行频率门，不放行开关/锁） |
+
+### 6.3 门控（证据）
+
+- `cargo test -p neotrix-neobot --lib -- memory_dream` ⇒ **20 passed**（含 2 个新测：
+  `consolidation_skips_when_lock_held` 断言锁被占 ⇒ `Skipped(LockHeld)`；
+  `consolidation_consolidates_when_gate_passes` 断言过门 ⇒ `Consolidated` 且锁已释放）
+- `cargo test -p neotrix-neobot --lib` ⇒ **1466 passed, 1 ignored**（较接线前 1464，+2）
+- `cargo test -p neotrix-neobot --lib -- daemon` ⇒ **3 passed**
+- `cargo clippy -p neotrix-neobot --lib` / `--bin neobot` ⇒ 0 errors；本窗改动 0 新 warning
+
+### 6.4 判据对齐
+
+- 「过门后真跑整理」⇒ `run_consolidation` 把门控（纯函数）与副作用（锁/fork）串成
+  生产路径，CLI 与 daemon 共用同一入口（不造第二条编排）。
+- 「不静默写 MEMORY.md」⇒ 整理仍走 `consolidation_directive`（只出提案），
+  `nt_agent_fork::run_fork` 建的是 side-thread 子会话，不直接改记忆文件。
+- 「锁必须释放」⇒ `GuardReleaser` 在 `acquire` 后立即建立，Drop 兜底 ⇒ fork 失败
+  也释放，不会永久锁死后续整理。
