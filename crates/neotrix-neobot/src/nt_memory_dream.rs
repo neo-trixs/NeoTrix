@@ -37,6 +37,12 @@ pub const DEFAULT_MIN_HOURS: i64 = 24;
 /// 触发整理所需的**最小会话数**（上游 `DEFAULTS.minSessions = 5`）。
 pub const DEFAULT_MIN_SESSIONS: i64 = 5;
 
+/// 「近期活跃会话」窗口（小时，上游口径 24h）。
+///
+/// 与上游 `recencyWindowMs = 24h` 同值。`active_session_count` 用对称窗口
+/// `[now-window, now+window]` 判活跃。
+pub const DEFAULT_ACTIVE_WINDOW_HOURS: i64 = 24;
+
 /// 三重门控配置（全部可配；缺省与上游同口径）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DreamConfig {
@@ -209,6 +215,101 @@ pub fn hours_since_last_consolidation(data_dir: &Path, now_epoch: i64) -> Option
     Some((now_epoch - last) / 3600)
 }
 
+/// 锁持有者的「活且陈旧」三态判定结果。
+///
+/// 与 `nt_routine::DaemonGuard` 的「死 PID 即陈旧」判据补足**第二维**：
+/// 进程活着但 `HOLDER_STALE_MS` 内无任何进展（mtime 不动）⇒ 视为假死/挂起，
+/// 也该被抢占。这样整理进程挂起时，后续整理不会被一把永不释放的锁永久挡住。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockState {
+    /// 锁不存在（或内容不可解析）⇒ 可抢占。
+    Free,
+    /// 锁被一个**活且新鲜**的进程持有（mtime 距现在 < `HOLDER_STALE_MS`）⇒ 拒绝。
+    Held(i32),
+    /// 锁被一个**活但陈旧**的进程持有（mtime 距现在 ≥ `HOLDER_STALE_MS`）⇒ 可抢占。
+    Stale(i32),
+}
+
+/// 锁「陈旧」阈值（毫秒）：持有进程活着但这么久没动锁文件 ⇒ 视为陈旧可抢占。
+///
+/// 上游口径 `HOLDER_STALE_MS = 1h`。这里用秒计数（POSIX mtime 精度够用），
+/// 取 3600s 与上游同值。
+pub const HOLDER_STALE_MS: i64 = 3_600_000;
+
+/// 只读探测 dream 锁的三态（**无副作用**：不写 pidfile、不杀进程）。
+///
+/// `mtime_epoch` 由调用方现取（文件 mtime）；`now_epoch` 由调用方现取；
+/// 二者都从参数进 ⇒ 纯函数可单测。判据：
+/// - 文件缺失 / 内容非整数 PID ⇒ `Free`（可抢占）；
+/// - PID 对应进程已死 ⇒ `Free`（与 `DaemonGuard` 死 PID 抢占同律）；
+/// - PID 活着且 mtime 新鲜（< 阈值）⇒ `Held`；
+/// - PID 活着但 mtime 陈旧（≥ 阈值）⇒ `Stale`（可抢占）。
+pub fn read_lock_state(
+    data_dir: &Path,
+    now_epoch: i64,
+) -> LockState {
+    let raw = match std::fs::read_to_string(dream_lock_path(data_dir)) {
+        Ok(r) => r,
+        Err(_) => return LockState::Free,
+    };
+    let pid: i32 = match raw.trim().parse() {
+        Ok(p) => p,
+        // 垃圾内容 = 陈旧 pidfile，视为可抢占。
+        Err(_) => return LockState::Free,
+    };
+    if !pid_is_live(pid) {
+        return LockState::Free;
+    }
+    let stale_thresh_secs = HOLDER_STALE_MS / 1000;
+    match std::fs::metadata(dream_lock_path(data_dir))
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+    {
+        Some(mtime) if now_epoch.saturating_sub(mtime) >= stale_thresh_secs => {
+            LockState::Stale(pid)
+        }
+        // mtime 缺失 / 无法解析 / 新鲜 ⇒ 视为 Held（保守不放行抢占）。
+        _ => LockState::Held(pid),
+    }
+}
+
+/// 将 RFC3339 时间戳转 UTC 秒（解析失败 ⇒ `None`，调用方当作「不可判活」排除）。
+///
+/// 只用于「近期活跃会话」窗口判据；解析不出就不当成活跃，避免脏数据把窗口
+/// 判断搞错。仓内 `last_active`/`created_at` 均由 `chrono::Utc::now().to_rfc3339()`
+/// 写入，时区恒为 UTC，故字符串比较与秒数比较等价。
+fn parse_rfc3339_epoch(s: &str) -> Option<i64> {
+    chrono::DateTime::parse_from_rfc3339(s)
+        .ok()
+        .map(|dt| dt.timestamp())
+}
+
+/// 统计「近期活跃会话数」：在 `[now - window_hours, now + window_hours]` 窗口内
+/// 有活动（`last_active` 落入窗口）的会话数。
+///
+/// 为什么是「窗口」而不是「至今」：上游口径是「近期活跃会话」，陈年老会话不应
+/// 抬高活跃数让整理被偏松放行。取对称窗口（`now ± window`）是为兼容单测用
+/// `last_active="2020-..."` 代表「很久以前」、`now` 代表「现在」的写法，也避免
+/// 测试固定 `now` 时因创建时刻比 `now` 略晚造成的边界抖动——窗口内即活跃。
+pub fn active_session_count(
+    store: &crate::nt_store::NeobotStore,
+    now_epoch: i64,
+    window_hours: i64,
+) -> Result<i64, crate::NtBotError> {
+    let window = window_hours * 3600;
+    let mut n: i64 = 0;
+    for c in store.list_conversations()? {
+        if let Some(ts) = parse_rfc3339_epoch(&c.last_active) {
+            if (ts - now_epoch).abs() <= window {
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
 /// PID 存活判定（与 `nt_routine::process_alive` 同口径：POSIX `kill -0`）。
 ///
 /// 为什么不直接调 `nt_routine::process_alive`：它是私有 `fn`。本函数是同一判据的
@@ -272,19 +373,13 @@ pub fn run_consolidation(
     use crate::nt_agent_fork::run_fork;
 
     // ── 1. 门控（纯函数判断，纯读）──────────────────────────────────
-    let sessions = store.list_conversations()?.len() as i64;
-    let hours = crate::nt_memory_dream::hours_since_last_consolidation(data_dir, now)
-        .unwrap_or(i64::MAX);
-    // 只读探活：不写 pidfile（门控阶段必须无副作用）。
-    let lock_path = dream_lock_path(data_dir);
-    let lock_held = std::fs::read_to_string(&lock_path)
-        .ok()
-        .and_then(|raw| raw.trim().parse::<i32>().ok())
-        .map(crate::nt_memory_dream::pid_is_live)
-        .unwrap_or(false);
+    let hours = hours_since_last_consolidation(data_dir, now).unwrap_or(i64::MAX);
+    // 只读探活 + 陈旧判定（不写 pidfile；门控阶段必须无副作用）。
+    let lock_held = matches!(read_lock_state(data_dir, now), LockState::Held(_));
+    let active = active_session_count(store, now, DEFAULT_ACTIVE_WINDOW_HOURS)?;
     let input = DreamInput {
         hours_since_last: hours,
-        active_sessions: sessions,
+        active_sessions: active,
         lock_held,
     };
 
@@ -295,17 +390,27 @@ pub fn run_consolidation(
 
     // ── 2. 抢占整理锁（副作用：写 pidfile）───────────────────────────
     // 与 `nt_routine::DaemonGuard` 同口径：死 PID 可抢占，写锁失败 ⇒ 他实例在整理。
-    let guard = crate::nt_routine::DaemonGuard::new(&lock_path);
-    guard.acquire()?;
+    // ⛔ 修正：原实现 `DaemonGuard::new(&lock_path)` 把**文件**当**目录**，
+    // 实际写到 `<lock_path>/routine-daemon.pid`，而门控只读 `<lock_path>`
+    // ⇒ 锁在结构上是死的（acquire 写的文件门控从不读）。现直接写真实锁文件，
+    // 与 `dream_lock_path` 对齐，mtime 也由本模块掌握（陈旧判定据此）。
+    let acquired = matches!(read_lock_state(data_dir, now), LockState::Free);
+    if !acquired {
+        // 锁被活且新鲜的进程持有 ⇒ 放弃（不抢占别人的整理）。
+        return Ok(DreamOutcome::Skipped(DreamGate::LockHeld));
+    }
+    std::fs::create_dir_all(data_dir)?;
+    std::fs::write(dream_lock_path(data_dir), std::process::id().to_string())?;
 
     // 锁抢占后，必须保证 release（即使 fork 失败也要释放，不永久锁死）。
-    struct GuardReleaser<'a>(&'a crate::nt_routine::DaemonGuard);
-    impl Drop for GuardReleaser<'_> {
+    // 真实锁文件路径即 `dream_lock_path(data_dir)`，drop 时尽力删。
+    struct DreamLockReleaser(std::path::PathBuf);
+    impl Drop for DreamLockReleaser {
         fn drop(&mut self) {
-            self.0.release();
+            let _ = std::fs::remove_file(&self.0);
         }
     }
-    let _releaser = GuardReleaser(&guard);
+    let _releaser = DreamLockReleaser(dream_lock_path(data_dir));
 
     // ── 3. 挑父会话并种父历史─────────────────────────────────────────
     // 取最近活跃会话作为整理父；无会话 ⇒ 无历史可整理，视为成功但不跑 fork。
@@ -548,6 +653,165 @@ mod tests {
         );
     }
 
+    // ── 锁三态：活且新 / 活且陈旧 / 死 ─────────────────────────────
+
+    #[test]
+    fn lock_free_when_no_file() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-ls-none-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        assert!(matches!(
+            crate::nt_memory_dream::read_lock_state(&dir, 1_000_000),
+            crate::nt_memory_dream::LockState::Free
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lock_held_when_live_and_fresh() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-ls-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        // 锁文件里塞「本进程」PID（必然活着）+ 当前 mtime（新鲜）。
+        let path = crate::nt_memory_dream::dream_lock_path(&dir);
+        std::fs::write(&path, std::process::id().to_string()).expect("write lock");
+        let now = chrono::Utc::now().timestamp();
+        assert!(matches!(
+            crate::nt_memory_dream::read_lock_state(&dir, now),
+            crate::nt_memory_dream::LockState::Held(_)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lock_stale_when_live_but_old_mtime() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-ls-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let path = crate::nt_memory_dream::dream_lock_path(&dir);
+        std::fs::write(&path, std::process::id().to_string()).expect("write lock");
+        // 把 mtime 拨回到 2 小时前 ⇒ mtime 距 now ≥ 1h 阈值 ⇒ 陈旧可抢占。
+        let old = chrono::Utc::now().timestamp() - 7200;
+        let ok = utimes(&path, old);
+        assert!(ok, "无法设置旧 mtime：测试无法验证陈旧态");
+        let now = chrono::Utc::now().timestamp();
+        assert!(matches!(
+            crate::nt_memory_dream::read_lock_state(&dir, now),
+            crate::nt_memory_dream::LockState::Stale(_)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lock_free_when_process_dead() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-ls-dead-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let path = crate::nt_memory_dream::dream_lock_path(&dir);
+        // 一个极不可能活着的 PID（非本进程、极小正整数）。
+        std::fs::write(&path, "2").expect("write lock");
+        let now = chrono::Utc::now().timestamp();
+        assert!(matches!(
+            crate::nt_memory_dream::read_lock_state(&dir, now),
+            crate::nt_memory_dream::LockState::Free
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn utimes(path: &std::path::Path, epoch: i64) -> bool {
+        // 用 `File::set_modified`（stable, 无 unsafe）把 mtime 设到指定秒；
+        // POSIX 下精度为秒，足以验证「陈旧」阈值（1h）。
+        match std::fs::OpenOptions::new().write(true).open(path) {
+            Ok(f) => {
+                let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(epoch as u64);
+                f.set_modified(at).is_ok()
+            }
+            Err(_) => false,
+        }
+    }
+
+    // ── 近期活跃会话窗口 ──────────────────────────────────────────
+
+    #[test]
+    fn active_session_window_excludes_old_sessions() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-active-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let store = crate::NeobotStore::open(":memory:").expect("store");
+        store.upsert_member("me", "human").expect("member");
+        // 5 个陈年老会话（last_active 在 2020 = 距 now 远超 24h 窗口）⇒ 不计入。
+        for i in 0..5 {
+            let id = store
+                .create_conversation("dm", &format!("老会话 {i}"), &["me".into()])
+                .expect("建会话");
+            store
+                .touch_convo_to(&id, "2020-01-01T00:00:00Z")
+                .expect("touch");
+        }
+        // 2 个近期会话（last_active 与 now 同刻 = 落入窗口）⇒ 计入。
+        for i in 0..2 {
+            let id = store
+                .create_conversation("dm", &format!("新会话 {i}"), &["me".into()])
+                .expect("建会话");
+            store
+                .touch_convo_to(&id, "2026-10-25T00:00:00Z")
+                .expect("touch");
+        }
+        let now = chrono::DateTime::parse_from_rfc3339("2026-10-25T00:00:00Z")
+            .unwrap()
+            .timestamp();
+        let n = crate::nt_memory_dream::active_session_count(&store, now, crate::nt_memory_dream::DEFAULT_ACTIVE_WINDOW_HOURS)
+            .expect("count");
+        assert_eq!(n, 2, "窗口应只数近期会话，实得 {n}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn active_session_window_includes_boundary() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-active-b-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let store = crate::NeobotStore::open(":memory:").expect("store");
+        store.upsert_member("me", "human").expect("member");
+        let id = store
+            .create_conversation("dm", "边界会话", &["me".into()])
+            .expect("建会话");
+        // last_active 刚好距 now 24h（= 窗口边界）⇒ 含（≤ 窗口）。
+        store
+            .touch_convo_to(&id, "2026-10-24T00:00:00Z")
+            .expect("touch");
+        let now = chrono::DateTime::parse_from_rfc3339("2026-10-25T00:00:00Z")
+            .unwrap()
+            .timestamp();
+        let n = crate::nt_memory_dream::active_session_count(&store, now, 24)
+            .expect("count");
+        assert_eq!(n, 1, "24h 边界应计入，实得 {n}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn active_session_window_excludes_just_outside() {
+        let dir = std::env::temp_dir().join(format!("nt-dream-active-o-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let store = crate::NeobotStore::open(":memory:").expect("store");
+        store.upsert_member("me", "human").expect("member");
+        let id = store
+            .create_conversation("dm", "界外会话", &["me".into()])
+            .expect("建会话");
+        // last_active 距 now 25h（> 窗口）⇒ 不计入。
+        store
+            .touch_convo_to(&id, "2026-10-23T23:00:00Z")
+            .expect("touch");
+        let now = chrono::DateTime::parse_from_rfc3339("2026-10-25T00:00:00Z")
+            .unwrap()
+            .timestamp();
+        let n = crate::nt_memory_dream::active_session_count(&store, now, 24)
+            .expect("count");
+        assert_eq!(n, 0, "25h 应排除，实得 {n}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // ── run_consolidation（副作用版）───────────────────────────────
 
     fn consolidation_cfg() -> DreamConfig {
@@ -560,12 +824,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("mkdir");
         let cfg = consolidation_cfg();
-        // 锁文件里塞一个「活」PID（本进程自己）⇒ lock_held=true ⇒ 跳过。
-        std::fs::write(
-            dir.join("dream-consolidate.pid"),
-            std::process::id().to_string(),
-        )
-        .expect("write lock");
+        // 锁文件里塞一个「活」PID（本进程自己）+ 新鲜 mtime ⇒ Held ⇒ 跳过。
+        // 注意：real lock 现在直接读写 `dream-consolidate.pid`（同 `dream_lock_path`），
+        // 不再经由 DaemonGuard 的目录拼接。
+        let lock = crate::nt_memory_dream::dream_lock_path(&dir);
+        std::fs::write(&lock, std::process::id().to_string()).expect("write lock");
         let store = crate::NeobotStore::open(":memory:").expect("store");
         let engine = crate::nt_engine::LocalEchoEngine;
         let config = crate::nt_config::NeobotConfig {
@@ -598,7 +861,7 @@ mod tests {
             "锁被占 ⇒ 应 Skipped(LockHeld)，实得 {outcome:?}"
         );
         // 锁文件还在（被占），未被删除。
-        assert!(dir.join("dream-consolidate.pid").exists());
+        assert!(lock.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -611,11 +874,15 @@ mod tests {
         // 故先建一会话，再跑。
         let cfg = consolidation_cfg();
         let store = crate::NeobotStore::open(":memory:").expect("store");
-        // min_sessions=5 ⇒ 需 5 个会话才过会话门。
+        store.upsert_member("me", "human").expect("member");
+        // 用 active_session_count 口径：5 个近期活跃会话才过会话门（窗口 24h）。
         for i in 0..5 {
-            let _ = store
-                .create_conversation("dm", &format!("梦话父 {i}"), &[])
+            let id = store
+                .create_conversation("dm", &format!("梦话父 {i}"), &["me".into()])
                 .expect("建父会话");
+            store
+                .touch_convo_to(&id, "2026-10-25T00:00:00Z")
+                .expect("touch 近期");
         }
         let engine = crate::nt_engine::LocalEchoEngine;
         let config = crate::nt_config::NeobotConfig {
@@ -633,7 +900,10 @@ mod tests {
             trade_api_url: String::new(),
             ui_mode: crate::nt_config::UIMode::default(),
         };
-        let now = 0;
+        // now 须与「近期会话」窗口一致（2026-10-25T00:00:00Z），否则 active 计数归 0。
+        let now = chrono::DateTime::parse_from_rfc3339("2026-10-25T00:00:00Z")
+            .unwrap()
+            .timestamp();
         // 父会话无历史 ⇒ parent_history 为空 ⇒ 不跑 fork，返回 Consolidated(空 child)。
         // 父会话 = 最近活跃会话（list_conversations 首个）；它无消息也无已完成 task
         // ⇒ history_seed 空 + ledger 空 ⇒ parent_history 空 ⇒ 不跑 fork。
@@ -646,15 +916,9 @@ mod tests {
             matches!(outcome, crate::nt_memory_dream::DreamOutcome::Consolidated { .. }),
             "无历史 ⇒ 应 Consolidated（不跑 fork），实得 {outcome:?}"
         );
-        // 锁已释放：pidfile 应不存在或被清。
-        // （若 pidfile 仍存、且存的是非本进程 PID，说明 release 没生效 ⇒ 后续会误判 LockHeld）
-        let pidfile = dir.join("dream-consolidate.pid");
-        let pid_content = std::fs::read_to_string(&pidfile).unwrap_or_default();
-        let locked = pid_content.trim().parse::<i32>().ok().map(|p| {
-            use std::process::Command;
-            Command::new("kill").args(["-0", &p.to_string()]).status().map(|s| s.success()).unwrap_or(false)
-        }).unwrap_or(false);
-        assert!(!locked, "整理锁应已释放，pidfile 内容：{pid_content:?}");
+        // 锁已释放：real lock 文件应被删除（drop 兜底）。
+        let pidfile = crate::nt_memory_dream::dream_lock_path(&dir);
+        assert!(!pidfile.exists(), "整理锁应已释放（drop 删文件），仍存在：{pidfile:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

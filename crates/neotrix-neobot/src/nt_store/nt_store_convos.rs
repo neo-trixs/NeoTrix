@@ -466,6 +466,22 @@ impl NeobotStore {
         Ok(())
     }
 
+    /// 测试专用：把会话的 `created_at` 设到指定 RFC3339 时刻。
+    ///
+    /// `list_conversations_where` 的 `last_active` 取 `MAX(task, message, created_at)`，
+    /// 无任务/消息时即等于 `created_at`。单测用本方法把「最近活跃」拨到指定时刻，
+    /// 以验证活跃窗口判据。仅 `#[cfg(test)]` 编译，生产路径不可见。
+    #[cfg(test)]
+    pub(crate) fn touch_convo_to(&self, convo_id: &str, at: &str) -> Result<(), NtBotError> {
+        // `list_conversations_where` 的 last_active = MAX(task, message, created_at)；
+        // 无任务/消息时即等于 created_at，故只拨 created_at 即可控制「最近活跃」。
+        self.conn.execute(
+            "UPDATE conversations SET created_at=?1 WHERE id=?2",
+            params![at, convo_id],
+        )?;
+        Ok(())
+    }
+
     /// 默认个人对话：含我的 DM 按活跃取首个；没有则建“我的私聊”
     /// （单成员 DM，自己跟自己说话，Telegram 纸飞机思想）。
     pub fn ensure_default_dm(&self, me: &str) -> Result<String, NtBotError> {

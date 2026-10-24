@@ -3991,6 +3991,18 @@ fn cmd_dream(force: bool) -> Result<(), NtBotError> {
     // 引擎解析（空串 ⇒ env/灵魂/回显缺省链，与 `run` 同口径）。
     let engine = resolve_run_engine(&mut cfg, &store, "", None, None)?;
     let now = neotrix_neobot::nt_routine::now_epoch();
+    // 如实展示「近期活跃会话」口径（与 run_consolidation 同窗口）。
+    let active = neotrix_neobot::nt_memory_dream::active_session_count(
+        &store,
+        now,
+        neotrix_neobot::nt_memory_dream::DEFAULT_ACTIVE_WINDOW_HOURS,
+    )
+    .unwrap_or(0);
+    println!(
+        "neobot dream: active_sessions(last {}h)={}",
+        neotrix_neobot::nt_memory_dream::DEFAULT_ACTIVE_WINDOW_HOURS,
+        active
+    );
     // 门控（纯函数）+ 真实整理（副作用）由 run_consolidation 一次编排：
     // 过门 ⇒ 抢锁 → fork 跑整理 → 释锁；不过门 ⇒ Skipped(gate)。
     let outcome = nt_memory_dream::run_consolidation(
