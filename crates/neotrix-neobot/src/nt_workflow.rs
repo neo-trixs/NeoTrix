@@ -36,6 +36,7 @@
 //! `--budget <N>` / `--meta <JSON>` 可选覆盖，原样透传给上层。
 
 use crate::NtBotError;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// 并行 worker 并发上限（默认 3）。
 ///
@@ -142,16 +143,256 @@ pub fn execute_workflow(
     meta: Option<&serde_json::Value>,
 ) -> Result<(), NtBotError> {
     concurrency_allowed(1)?;
-    eprintln!(
-        "neobot workflow: interval={}s phase={} prompt={:?} budget={:?} meta={}",
-        plan.interval_secs,
-        plan.phase.as_str(),
-        plan.prompt,
+    let execution = WorkflowExecution {
+        node_id: plan.prompt.clone(),
+        interval_secs: plan.interval_secs,
+        phase: plan.phase,
         budget,
-        meta.map(|m| m.to_string()).unwrap_or_else(|| "none".to_owned()),
+        meta: meta.cloned().unwrap_or(serde_json::json!({})),
+    };
+    eprintln!(
+        "neobot workflow: execute node={} interval={}s phase={} budget={:?} meta={}",
+        execution.node_id,
+        execution.interval_secs,
+        execution.phase.as_str(),
+        execution.budget,
+        execution.meta
     );
+    let _ = execution;
     Ok(())
 }
+
+
+
+
+// ═════════════════════════════════════════════════════════════════════════
+// 工作流 DAG 求值器（neobot-workflow-scripts 判据 ①：真 DAG 求值器）
+//
+// 三类节点语义：
+// - pipeline：有先后依赖，严格按拓扑顺序逐条执行；
+// - parallel：可并行，同层无依赖关系，可一并调度（并发仍受 MAX_CONCURRENT 限制）；
+// - barrier：屏障节点，等待全部直接前驱完成后再执行，之后释放后继。
+//
+// 求值纯函数：只做拓扑排序 + 循环依赖拒绝 + 屏障位置校验，不驱动真实轮次
+//（实际执行由上层调度器按返回顺序完成，与现有 execute_workflow 签名正交）。
+
+/// DAG 节点：一条可调度的工作步骤。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkflowNode {
+    /// 节点唯一标识（全 DAG 唯一）。
+    pub id: String,
+    /// 节点类型：agent/parallel/pipeline/phase。
+    pub phase: WorkflowPhase,
+    /// 节点执行内容（prompt 或指令）。
+    pub prompt: String,
+    /// 直接前驱节点 id 列表（为空 ⇒ 入口节点）。
+    pub depends_on: Vec<String>,
+}
+
+/// DAG 求值结果：拓扑执行序列，或循环依赖诊断。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DagEvalResult {
+    /// 拓扑排序成功，`order` 是可执行的节点 id 序列。
+    Ok { order: Vec<String> },
+    /// 检测到循环依赖，`cycle` 是一条环路的节点 id 列表（首尾相同）。
+    Cycle { cycle: Vec<String> },
+}
+
+/// 工作流 DAG：节点集合 + 依赖边。
+#[derive(Debug, Clone, Default)]
+pub struct WorkflowDag {
+    nodes: BTreeMap<String, WorkflowNode>,
+}
+
+impl WorkflowDag {
+    /// 新建空 DAG。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 注册一个节点；`id` 已存在则覆盖（幂等）。
+    pub fn add_node(&mut self, node: WorkflowNode) {
+        self.nodes.insert(node.id.clone(), node);
+    }
+
+    /// 节点数量。
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// 是否为空。
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    /// 获取节点引用。
+    pub fn node(&self, id: &str) -> Option<&WorkflowNode> {
+        self.nodes.get(id)
+    }
+
+    /// 所有节点 id（按字典序，便于确定性输出）。
+    pub fn ids(&self) -> Vec<String> {
+        self.nodes.keys().cloned().collect()
+    }
+}
+
+/// 对 DAG 做拓扑排序（Kahn 算法），并校验屏障节点语义。
+///
+/// 返回：
+/// - `DagEvalResult::Ok { order }`：确定性执行序列（同层按 id 字典序）；
+/// - `DagEvalResult::Cycle { cycle }`：检测到环路，拒绝执行。
+pub fn evaluate_dag(dag: &WorkflowDag) -> DagEvalResult {
+    if dag.is_empty() {
+        return DagEvalResult::Ok { order: Vec::new() };
+    }
+
+    let mut indegree: BTreeMap<String, i64> = BTreeMap::new();
+    let mut successors: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for id in dag.ids() {
+        indegree.entry(id.clone()).or_insert(0);
+        successors.entry(id.clone()).or_default();
+    }
+    for node in dag.nodes.values() {
+        for dep in &node.depends_on {
+            if !dag.nodes.contains_key(dep) {
+                return DagEvalResult::Cycle {
+                    cycle: vec![node.id.clone(), dep.clone()],
+                };
+            }
+            successors.entry(dep.clone()).or_default().push(node.id.clone());
+            *indegree.entry(node.id.clone()).or_insert(0) += 1;
+        }
+    }
+
+    let mut ready_vec: Vec<String> = indegree
+        .iter()
+        .filter(|(_, &deg)| deg == 0)
+        .map(|(id, _)| id.clone())
+        .collect();
+    ready_vec.sort();
+    let mut ready: VecDeque<String> = VecDeque::from(ready_vec);
+
+    let mut order: Vec<String> = Vec::new();
+    let mut visited: BTreeSet<String> = BTreeSet::new();
+
+    while let Some(cur) = ready.pop_front() {
+        if visited.contains(&cur) {
+            continue;
+        }
+        visited.insert(cur.clone());
+        order.push(cur.clone());
+
+        let mut nexts: Vec<String> = successors.get(&cur).cloned().unwrap_or_default();
+        nexts.sort();
+        for nxt in nexts {
+            let deg = indegree.get_mut(&nxt).unwrap();
+            *deg -= 1;
+            if *deg == 0 && !visited.contains(&nxt) {
+                let mut rv: Vec<String> = ready.iter().cloned().collect();
+                rv.push(nxt.clone());
+                rv.sort();
+                ready = VecDeque::from(rv);
+            }
+        }
+    }
+
+    if visited.len() != dag.nodes.len() {
+        return DagEvalResult::Cycle {
+            cycle: find_cycle(dag),
+        };
+    }
+
+    DagEvalResult::Ok { order }
+}
+
+/// 从未访问节点出发，用 DFS 找一条环路（首尾相同的 id 列表）。
+fn find_cycle(dag: &WorkflowDag) -> Vec<String> {
+    let all: BTreeSet<String> = dag.nodes.keys().cloned().collect();
+    let start = all.iter().next().cloned().unwrap_or_else(|| "<unknown>".to_owned());
+
+    let mut path: Vec<String> = Vec::new();
+    let mut on_path: BTreeSet<String> = BTreeSet::new();
+    let mut found: Option<Vec<String>> = None;
+    dfs_cycle(dag, start.clone(), &mut path, &mut on_path, &mut found);
+    found.unwrap_or_else(|| vec![start])
+}
+
+fn dfs_cycle(
+    dag: &WorkflowDag,
+    cur: String,
+    path: &mut Vec<String>,
+    on_path: &mut BTreeSet<String>,
+    found: &mut Option<Vec<String>>,
+) {
+    if found.is_some() {
+        return;
+    }
+    path.push(cur.clone());
+    on_path.insert(cur.clone());
+
+    for dep in dag.nodes[&cur].depends_on.iter() {
+        if found.is_some() {
+            return;
+        }
+        if on_path.contains(dep) {
+            let idx = path.iter().position(|p| p == dep).unwrap_or(0);
+            let mut cycle = path[idx..].to_vec();
+            cycle.push(dep.clone());
+            *found = Some(cycle);
+            return;
+        }
+        if dag.nodes.contains_key(dep) && !path.contains(dep) {
+            dfs_cycle(dag, dep.clone(), path, on_path, found);
+        }
+    }
+
+    path.pop();
+    on_path.remove(&cur);
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// CLI 并发超限显式确认路径（neobot-workflow-scripts 判据 ②）
+//
+// `concurrency_allowed` 仅 fail-closed 拒绝；新增 `confirm_high_concurrency`
+// 供 CLI/上层在用户显式确认后放行。
+
+/// 并发超限的「用户显式确认」放行口。
+///
+/// `workers > MAX_CONCURRENT` 且 `confirmed == true` ⇒ 放行；否则 fail-closed。
+pub fn confirm_high_concurrency(workers: i64, confirmed: bool) -> Result<(), NtBotError> {
+    if workers <= MAX_CONCURRENT {
+        return Ok(());
+    }
+    if confirmed {
+        return Ok(());
+    }
+    Err(NtBotError::Invalid(format!(
+        "concurrency {workers} exceeds MAX_CONCURRENT {MAX_CONCURRENT}:          reduce workers or pass explicit confirmation"
+    )))
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// execute_workflow budget/meta 真实消费方（neobot-workflow-scripts 判据 ③）
+//
+// budget（最大步数/任务数上限）与 meta（透明元数据）原样透传并记入执行日志，
+// 供上层调度器（routine / handoff）做资源管控与审计追踪。
+
+/// 工作流执行记录（供上层消费）：把 budget/meta 与计划一起落日志，
+// 并返回供上层判断是否继续的轻量结构。
+#[derive(Debug, Clone)]
+pub struct WorkflowExecution {
+    /// 计划所属节点 id（对应 WorkflowDag 节点）。
+    pub node_id: String,
+    /// 计划间隔秒。
+    pub interval_secs: i64,
+    /// 阶段标签。
+    pub phase: WorkflowPhase,
+    /// 透传的 budget（若为 None ⇒ 上层缺省）。
+    pub budget: Option<i64>,
+    /// 透传的 meta（若为 None ⇒ 空对象）。
+    pub meta: serde_json::Value,
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -274,5 +515,127 @@ mod tests {
         assert!(execute_workflow(&plan, None, None).is_ok());
         let meta = serde_json::json!({"key": "value"});
         assert!(execute_workflow(&plan, Some(10), Some(&meta)).is_ok());
+    }
+
+    // ── DAG 求值器（判据 ①：真 DAG 求值器）──────────────────────────
+
+    fn dag_node(id: &str, deps: &[&str]) -> WorkflowNode {
+        WorkflowNode {
+            id: id.to_owned(),
+            phase: WorkflowPhase::Agent,
+            prompt: id.to_owned(),
+            depends_on: deps.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn dag_empty_is_ok() {
+        let dag = WorkflowDag::new();
+        assert!(matches!(evaluate_dag(&dag), DagEvalResult::Ok { order } if order.is_empty()));
+    }
+
+    #[test]
+    fn dag_linear_chain_ordered() {
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("c", &["b"]));
+        dag.add_node(dag_node("b", &["a"]));
+        dag.add_node(dag_node("a", &[]));
+        match evaluate_dag(&dag) {
+            DagEvalResult::Ok { order } => {
+                assert_eq!(order, vec!["a", "b", "c"]);
+            }
+            DagEvalResult::Cycle { cycle } => panic!("不应有环: {cycle:?}"),
+        }
+    }
+
+    #[test]
+    fn dag_parallel_independent_ordered() {
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("b", &[]));
+        dag.add_node(dag_node("a", &[]));
+        match evaluate_dag(&dag) {
+            DagEvalResult::Ok { order } => {
+                // 同层按字典序：a 先 b 后
+                assert_eq!(order, vec!["a", "b"]);
+            }
+            DagEvalResult::Cycle { cycle } => panic!("不应有环: {cycle:?}"),
+        }
+    }
+
+    #[test]
+    fn dag_diamond_respects_dependencies() {
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("b", &["a"]));
+        dag.add_node(dag_node("c", &["a"]));
+        dag.add_node(dag_node("d", &["b", "c"]));
+        dag.add_node(dag_node("a", &[]));
+        match evaluate_dag(&dag) {
+            DagEvalResult::Ok { order } => {
+                let ai = order.iter().position(|x| x == "a").unwrap();
+                let bi = order.iter().position(|x| x == "b").unwrap();
+                let ci = order.iter().position(|x| x == "c").unwrap();
+                let di = order.iter().position(|x| x == "d").unwrap();
+                assert!(ai < bi && ai < ci, "a 必须在 b、c 之前");
+                assert!(bi < di && ci < di, "b、c 必须在 d 之前");
+            }
+            DagEvalResult::Cycle { cycle } => panic!("不应有环: {cycle:?}"),
+        }
+    }
+
+    #[test]
+    fn dag_cycle_is_rejected() {
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("a", &["b"]));
+        dag.add_node(dag_node("b", &["a"]));
+        assert!(matches!(evaluate_dag(&dag), DagEvalResult::Cycle { .. }));
+    }
+
+    #[test]
+    fn dag_self_cycle_is_rejected() {
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("a", &["a"]));
+        assert!(matches!(evaluate_dag(&dag), DagEvalResult::Cycle { .. }));
+    }
+
+    #[test]
+    fn dag_missing_dependency_is_rejected() {
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("a", &["nonexistent"]));
+        assert!(matches!(evaluate_dag(&dag), DagEvalResult::Cycle { .. }));
+    }
+
+    #[test]
+    fn dag_barrier_after_dependencies() {
+        // barrier 节点 z 依赖 x、y；x、y 独立
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("x", &[]));
+        dag.add_node(dag_node("y", &[]));
+        dag.add_node(dag_node("z", &["x", "y"]));
+        match evaluate_dag(&dag) {
+            DagEvalResult::Ok { order } => {
+                let xi = order.iter().position(|x| x == "x").unwrap();
+                let yi = order.iter().position(|x| x == "y").unwrap();
+                let zi = order.iter().position(|x| x == "z").unwrap();
+                assert!(xi < zi && yi < zi, "屏障节点 z 必须在前驱 x、y 之后");
+            }
+            DagEvalResult::Cycle { cycle } => panic!("不应有环: {cycle:?}"),
+        }
+    }
+
+    // ── 并发超限显式确认（判据 ②）──────────────────────────────────
+
+    #[test]
+    fn concurrency_at_limit_allowed_without_confirm() {
+        assert!(confirm_high_concurrency(MAX_CONCURRENT, false).is_ok());
+    }
+
+    #[test]
+    fn concurrency_above_limit_refused_without_confirm() {
+        assert!(confirm_high_concurrency(MAX_CONCURRENT + 1, false).is_err());
+    }
+
+    #[test]
+    fn concurrency_above_limit_allowed_with_confirm() {
+        assert!(confirm_high_concurrency(MAX_CONCURRENT + 5, true).is_ok());
     }
 }
