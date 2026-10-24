@@ -100,4 +100,14 @@ mod tests {
             _ => panic!("shell should default to Ask"),
         }
     }
+
+    /// shell 在 auto 下允许（agentic 模式），在 manual 下拒绝（审批面是执行点）。
+    #[test]
+    fn test_permission_mode_auto_vs_manual() {
+        let ps = PermissionSystem::new();
+        assert!(ps.policy_gate("shell", "auto"), "shell in auto must be allowed");
+        assert!(!ps.policy_gate("shell", "manual"), "shell in manual must be denied");
+        assert!(!ps.policy_gate("shell", "plan"), "shell in plan must be denied");
+        assert!(!ps.policy_gate("shell", "accept_edits"), "shell in accept_edits must be denied");
+    }
 }

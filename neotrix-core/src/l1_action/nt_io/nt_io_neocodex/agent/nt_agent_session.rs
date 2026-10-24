@@ -167,7 +167,7 @@ impl NeoCodexAgent {
 
     /// Set the streaming-path permission policy (P0-2). Called by the desktop
     /// command layer from the UI's permission_mode (auto/manual/accept_edits/plan).
-    pub(crate) fn _set_permission_mode(&mut self, mode: &str) {
+    pub fn set_permission_mode(&mut self, mode: &str) {
         self.state.permission_mode = mode.to_string();
         if mode == "plan" {
             self.set_plan_mode();
