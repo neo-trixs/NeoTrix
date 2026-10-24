@@ -22,6 +22,54 @@
       "name": "consciousness_tick"
     },
     {
+      "description": "把一句自然语言 brief 变成可玩的游戏：返回 GameSpec（唯一真源）、PLAN.md 计划书与逻辑纯度门报告（确定性/无墙钟/可复现/非法动作不改状态/信息隐藏）",
+      "input_schema": {
+        "properties": {
+          "brief": {
+            "description": "游戏需求原文（如「做一个 4x4 的 2048 合并游戏」）",
+            "type": "string"
+          },
+          "seed": {
+            "description": "随机种子（默认 42；同种子必得同局）",
+            "type": "number"
+          }
+        },
+        "required": [
+          "brief"
+        ],
+        "type": "object"
+      },
+      "name": "game_generate"
+    },
+    {
+      "description": "无头推演一局游戏：按动作序列走，返回逐步观测、终局与最终状态（spec 与 brief 二选一）",
+      "input_schema": {
+        "properties": {
+          "actions": {
+            "description": "动作序列，每项 {kind, params}",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "brief": {
+            "description": "游戏需求原文（与 spec 二选一）",
+            "type": "string"
+          },
+          "seed": {
+            "description": "随机种子（默认 42）",
+            "type": "number"
+          },
+          "spec": {
+            "description": "GameSpec（与 brief 二选一；game_generate 的产物）",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "name": "game_play"
+    },
+    {
       "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；多标签 newtab/switchtab/closetab（switchtab 下标放 text）；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
       "input_schema": {
         "properties": {

@@ -526,15 +526,11 @@ fn relevance_score(skill: &Skill, query: &SkillQuery) -> f64 {
             score += 5.0;
         }
         match &skill.trigger {
-            SkillTrigger::Keyword { keywords } => {
-                if keywords.iter().any(|k| k.to_lowercase().contains(&q) || q.contains(&k.to_lowercase())) {
-                    score += 30.0;
-                }
+            SkillTrigger::Keyword { keywords } if keywords.iter().any(|k| k.to_lowercase().contains(&q) || q.contains(&k.to_lowercase())) => {
+                score += 30.0;
             }
-            SkillTrigger::Auto { task_patterns } => {
-                if task_patterns.iter().any(|p| p.to_lowercase().contains(&q)) {
-                    score += 25.0;
-                }
+            SkillTrigger::Auto { task_patterns } if task_patterns.iter().any(|p| p.to_lowercase().contains(&q)) => {
+                score += 25.0;
             }
             _ => {}
         }
