@@ -222,6 +222,34 @@ def manifest_diff(before: Dict[str, str], after: Dict[str, str]) -> List[str]:
     return sorted(changed)
 
 
+# ── 命令输出解析：提取真正被编译的 crate ─────────────────────────────────
+
+_RE_CHECKING = re.compile(r"\bChecking\s+([A-Za-z0-9_.\-]+)")
+_RE_COMPILING = re.compile(r"\bCompiling\s+([A-Za-z0-9_.\-]+)")
+
+
+def _extract_compiled_targets(records: List[Dict[str, Any]]) -> List[str]:
+    """从命令运行输出里提取 cargo 实际编译过的 crate 名。
+
+    cargo 输出形如：
+      Checking nt_foo v0.1.0 (/path/to/nt_foo)
+      Compiling nt_bar v0.2.0
+    只统计出现在「正在编译/检查」语句里的 crate；`Finished` 不计入
+    （它只表示本轮完成，不代表本次构建了这个 crate）。
+
+    返回去重后的 crate 名列表。调用方拿到这个列表，即可自证
+    「rc=0 不是因为所有目标都被缓存跳过了」。
+    """
+    found: set[str] = set()
+    for rec in records:
+        output = rec.get("output", "") or ""
+        for m in _RE_CHECKING.finditer(output):
+            found.add(m.group(1))
+        for m in _RE_COMPILING.finditer(output):
+            found.add(m.group(1))
+    return sorted(found)
+
+
 # ── 补丁路径解析与边界判定 ─────────────────────────────────────────
 
 RE_DIFF_GIT = re.compile(r"^diff --git (.+)$")
@@ -557,6 +585,22 @@ def run_tool(cfg: Config) -> Tuple[int, Dict[str, Any]]:
         # 10) 跑命令。
         env = command_env(tmpbase, target_dir)
         result["commands"] = run_commands(tree, cfg.run, cfg.tail, env, cfg.timeout)
+
+        # 闸1：跑完命令后再取一次树清单，与打补丁后的快照比对。
+        # 运行途中若树被外部改过（比如他窗在 WIP 时把文件同步进隔离树），
+        # cargo 指纹可能把「没编译」的目标当新鲜跳过 ⇒ 判定不可归因。
+        after_cmd = tree_manifest(tree)
+        changed_during_cmd = manifest_diff(after, after_cmd)
+        result["tree_changed_during_command"] = changed_during_cmd
+        if changed_during_cmd:
+            raise Indeterminate(
+                "隔离树在命令运行途中被改过 ⇒ 判定不可归因：%s"
+                % ", ".join(sorted(changed_during_cmd))
+            )
+
+        # 闸2：从命令输出里提取真正被编译的 crate，供调用方自证「不是被跳过的绿」。
+        compiled_targets = _extract_compiled_targets(result["commands"])
+        result["compiled_targets"] = sorted(set(compiled_targets))
 
         failed = [c for c in result["commands"] if c["rc"] != 0]
         if failed:
