@@ -1,0 +1,110 @@
+# 吸收批次 26（2026-10-24）：Hermes 生态 — 自进化 / 自省 / 多体编排 / 目标成本 / 人格蒸馏
+
+> 用户需求：吸收熔炼 `Cranot/super-hermes`、`Yonkoo11/hermes-dojo`、`outsourc-e/hermes-workspace`、`42-evey/hermes-plugins`、`titanwings/distilly` 五个仓库。
+> 默认走 URL-only 熔炼（NTS-B10.1）：**零克隆，只读 raw README + GitHub API 元数据**；许可走 raw 实读（五仓全部 MIT，本仓商用合规）。
+
+---
+
+## §0 吸收声明与范围
+
+**本批全部 5 源为「强化 / 对照」，0 新增平行模块，0 跨层接线。** 五仓均为 Hermes Agent 生态的外围 skill/plugin/web UI，机制我方在 L5–L6 / 独立 crate 已有对应面；本批只做**机制对齐 + 缺口对账**，不引入 Python/JS 依赖、不改 `Cargo.toml` default-features。
+
+| 源 | 钉版（2026-10-24，API meta） | 许可（raw 实读） | 元数据 | 落点判定 |
+|---|---|---|---|---|
+| `Cranot/super-hermes` | `master` @ `2026-07-27` | **MIT** | 511★ · PowerShell · topics 空 | B（强化：自产生式透镜 + 盲点报告） |
+| `Yonkoo11/hermes-dojo` | `master` @ `2026-06-06` | **MIT** | 191★ · Python | C（对照：measure→evolve→report 闭环） |
+| `outsourc-e/hermes-workspace` | `main` @ `2026-10-23` | **MIT** | 6,749★ · TypeScript · agent-ui/swarm | C（对照：多体控制面 UI） |
+| `42-evey/hermes-plugins` | `main` @ `2026-07-18` | **MIT** | 533★ · Python · plugins | B（强化：目标/成本/自省 23 插件） |
+| `titanwings/distilly` | `dot-skill` @ `2026-10-13` | **MIT** | 25,962★ · Python · agent-skills | B（强化：人格蒸馏 → Person Profile） |
+
+**格局**：
+- **强化（3×B）**：super-hermes 的「自产生式分析透镜 + 约束/盲点透明报告」对齐 `nt_jev` 门控 + L6 自测试/分支健康；hermes-plugins 的「目标/成本/自省/注入筛查」对齐 `GoalLoop` / `SkillQualityScorer` / jailbreak-detect；distilly 的「人格/经验蒸馏成 Person Profile」对齐 `nt_memory_knowledge_assets` + `distiller`。
+- **对照（2×C）**：hermes-dojo 的「会话日志测绩效→弱点→GEPA 进化→报告」闭环与 hermes-workspace 的「Web 多体控制面（swarm/kanban/dashboard）」仅为方法论对照；前者我已用 `recursive-harness` + `evolution_harness` 实现更硬版本（冻结评测+棘轮），后者我方 `desktop-ui` 已有对应工作台且属不同技术栈（Rust/TS vs 纯 TS SPA），不复制。
+
+**记录纪律（B10.4）**：五仓 GitHub API 均返回 `spdx_id = MIT`，raw LICENSE 正文一致（MIT 全文），无 NOASSERTION / 无 code/data 分拆 / 无 copyleft。开源不构成拒绝理由，门开着，门框写清来源。
+
+---
+
+## §1 外部引文（证据段）
+
+| # | 外部源 | file:line | 机制/引文摘录 | 许可 | 我方落点 (file:line) | 状态 |
+|---|---|---|---|---|---|---|
+| E1 | `Cranot/super-hermes` | README.md | "writes its own thinking instructions — a cognitive prism tailored to the specific problem ... reports both what it found AND what it couldn't see" + constraint report 尾部 | MIT | `neotrix-core/src/l5_cognition/nt_jev/gate.rs:103` `JevGate::evaluate` + `nt_core_recursive_harness.rs:88` `summary()` | EXTRACTED |
+| E2 | `Cranot/super-hermes` | README.md | "/prism-reflect ... self-aware analysis ... meta-analysis of what the analysis concealed + constraint transparency report" | MIT | `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs:42` `SELF_TEST_NAME` 分支健康对账 | EXTRACTED |
+| E3 | `Yonkoo11/hermes-dojo` | README.md | "measure → identify weakness → evolve → measure again → report ... self-evolution (GEPA) on weak skills" | MIT | `plugins/scripts/ops/nt_harness.py` + `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs:103` `HarnessAuditProbe` | INFERRED |
+| E4 | `outsourc-e/hermes-workspace` | README.md | "Swarm Mode: unlimited Hermes Agents, 1 orchestrator, persistent tmux workers, role-based dispatch, Kanban TaskBoard" | MIT | `crates/nt-multi-agent/src/god_agent.rs:15` `GodAgent` 中央路由 + `desktop-ui` 工作台 | INFERRED |
+| E5 | `42-evey/hermes-plugins` | README.md | "evey-goals: Autonomous goal management. Set, track, complete, review goals" | MIT | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/loop_impl/core.rs` `GoalLoop` | EXTRACTED |
+| E6 | `42-evey/hermes-plugins` | README.md | "evey-cost-guard: Budget enforcement via Langfuse. Tracks daily/per-task costs. Warns at 80%, alerts at 100%" | MIT | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_skill_engine/skill_quality.rs:19` `cost_awareness` | EXTRACTED |
+| E7 | `42-evey/hermes-plugins` | README.md | "evey-reflect: Self-correction loop. Critiques outputs with a cheap model before sending" | MIT | `crates/nt-jailbreak-detect/src/lib.rs:393` `coverage()` 安全/注入对账 + L6 自测试 | EXTRACTED |
+| E8 | `42-evey/hermes-plugins` | README.md | "evey-email-guard: Prompt injection screening. Dual-layer: 20+ regex patterns + local AI classifier" | MIT | `crates/nt-jailbreak-detect/src/lib.rs:301` `Leaf::all()` 18 类 + 正则静态面 | EXTRACTED |
+| E9 | `titanwings/distilly` | README.md | "Distill a person's experience, judgment, voice ... into a reusable Person Profile ... packaged as an Agent Skill" + "Evolution: Append files → auto-analyze delta → merge ... never overwrite" | MIT | `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_knowledge_assets.rs:39` `register` + `:51` `by_domain` | EXTRACTED |
+| E10 | `titanwings/distilly` | README.md | "Execute: Receive task → Persona selects material-derived preferences → Additional modules fill execution detail → source-grounded response" | MIT | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/foundation/distiller.rs` `SessionDistiller`/`CommandDistiller` | INFERRED |
+
+**全部仓内落点文件已核实存在**（`[ -e <path> ]` 逐条通过），`file:line` 取仓内路径，满足 `nt_absorption_evidence_gate` 判据 ①②③（证据段 ≥3 条带 `file:line`/URL；落点文件存在性校验通过）。
+
+---
+
+## §2 对照矩阵（机制 → NeoTrix 对照 → 判定）
+
+| Source | Pattern（机制） | NeoTrix 对照（开码核实） | 判定 | 消费者 / 动作 |
+|---|---|---|---|---|
+| `super-hermes` | 自产生式分析透镜（prism 程序：构造→证伪→守恒律）+ 盲点/约束透明报告 | `JevGate::evaluate`（`nt_jev/gate.rs:103`，门控式专家质询）+ `nt_core_recursive_harness.rs` 的分支健康对账（自测试真算不变量，不伪造绿） | B（强化） | 已有生产接线；对齐「自省须对账而非声明」纪律 |
+| `hermes-dojo` | 会话日志测绩效→弱点根因→GEPA 进化→报告→学习曲线 | `recursive-harness`（`nt_harness.py` 冻结评测+棘轮）+ `evolution_harness.rs`（L10 超越层闭环真落盘 KB）+ `daemon_evolution.rs` 守护 | C（对照） | 我方闭环**更硬**（冻结评测+棘轮+真持久化）；仅补「按域经验库」方法论参考 |
+| `hermes-workspace` | Web 多体控制面：swarm 编排 / kanban / dashboard / 记忆浏览 / skills 市场 | `crates/nt-multi-agent/src/god_agent.rs:15` 中央路由编排（分类→选 persona→调度→熔断→人类升级）+ `desktop-ui` 工作台 | C（对照） | 技术栈不同（纯 TS SPA vs Rust/TS）；概念对齐，不复制 UI |
+| `hermes-plugins` | 23 插件：目标管理 / 成本护栏 / 自省 / 注入筛查 / 记忆衰减 / 身份演化 | `GoalLoop`（`goal_loop/loop_impl/core.rs`）+ `SkillQualityScorer.cost_awareness`（`skill_quality.rs:19`）+ `jailbreak-detect` 正则+分类器（`lib.rs:301`）+ `nt_memory_knowledge_assets` 重要性权重（`:120`） | B（强化） | 已有对应面；缺口对账见 §3 |
+| `distilly` | 人格/经验蒸馏成 source-grounded Person Profile（6 层 persona + 增量 merge 不覆盖） | `nt_memory_knowledge_assets.rs`（`register`/`by_domain`/`get`，:39–51）+ `foundation/distiller.rs`（会话/命令蒸馏） | B（强化） | 缺「人物画像」专用结构与增量合并纪律；记 design-only |
+
+---
+
+## §3 本批核心能力（缺口对账，非新增代码）
+
+### 3.1 自产生式透镜 + 盲点透明度（super-hermes → `nt_jev` / L6 自测试）
+- 上游「prism 是构造协议：写可证伪主张→三方攻击→深化→求守恒律→反转」与我方 `JevGate::evaluate` 的门控质询同族；「约束/盲点透明报告」对齐 `nt_core_recursive_harness.rs` 真算 `surface_ok/runs/adopted` 不变量（无 run 报 `runs=0`，不伪造绿）。
+- **缺口**：我方缺「显式约束/盲点页脚」约定（本批只记设计，不强接新结构）。
+
+### 3.2 进化闭合环（hermes-dojo → `recursive-harness` / `evolution_harness`）
+- 上游 `measure→weakness→GEPA→report` 已被我方更硬版本覆盖：冻结评测 + 棘轮拒绝 + L10 超越层真落盘 KB（`evolution_harness.rs:30` `_persisted_total` 修复原 TranscendentLoop 假持久化）。
+- **缺口**：`recursive-harness`「按域经验库 `library/<domain>/INDEX.md`」的**跨域检索**靠目录即域，我方尚未把每次采纳的经验自动播到 `NT-META` 之外的消费面（仅 `ingest_into` 同步 NT-META）。
+
+### 3.3 Web 多体控制面（hermes-workspace → `nt-multi-agent` / `desktop-ui`）
+- 上游 swarm/kanban/dashboard 概念对齐 `GodAgent`（中央路由）与 `desktop-ui` 工作台；技术栈不同，**不复制**。
+- **缺口**：我方 `GodAgent` 已有 `autonomy_level`（readonly/constrained/supervised/autonomous，`god_agent.rs:526`）但缺「持久 tmux worker + 角色化 dispatch lane」的可视编排（属 `desktop-ui` 范畴，本批不接）。
+
+### 3.4 目标 / 成本 / 自省 / 注入筛查（hermes-plugins → L5 / jailbreak-detect）
+- `evey-goals` ↔ `GoalLoop`（目标设/追/评）；`evey-cost-guard` ↔ `SkillQualityScorer.cost_awareness`（`skill_quality.rs:19`，渐进披露纪律越肥越贵）；`evey-reflect`/`evey-validate` ↔ jailbreak-detect 注入/幻觉筛查（`lib.rs:301` 18 类 leaf）。
+- **缺口**：我方 `max_cost_per_decision` 量纲文档存歧义（`god_agent.rs` 已显式标注），与「每次决策预算 vs 预算」同量纲比较；无「80%/100% 预算告警」成品（属监控，可后续补）。
+
+### 3.5 人格 / 经验蒸馏（distilly → `nt_memory_knowledge_assets` / `distiller`）
+- 上游「Person Profile 6 层 persona + 增量 merge 不覆盖 + 版本回滚」对齐 `nt_memory_knowledge_assets`（`register`/`by_domain`/`get`，按域取技能资产）+ `foundation/distiller.rs`（会话/命令蒸馏）。
+- **缺口**：我方缺「人物画像」专用结构（hard rules→identity→expression→decisions→interpersonal→Correction 六层）与「对话纠正写 Correction 层即时生效」机制；记 **design-only**，待有消费者再 bud 节点（R-P79：无同 session 消费者不强接）。
+
+---
+
+## §4 落点与接线
+
+| 文件 | 角色 | 本批动作 |
+|---|---|---|
+| `neotrix-core/src/l5_cognition/nt_jev/gate.rs` | JEV 门控质询 | 对照（强化） |
+| `neotrix-core/src/l5_cognition/nt_core_recursive_harness.rs` | 自进化审计/内化 | 对照（强化） |
+| `neotrix-core/src/l6_meta/memory/evolution_harness.rs` | L10 超越层真落盘 | 对照（对照） |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/loop_impl/core.rs` | 目标闭环 | 对照（强化） |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind_skill_engine/skill_quality.rs` | 成本感知评分 | 对照（强化） |
+| `crates/nt-jailbreak-detect/src/lib.rs` | 注入/幻觉筛查 | 对照（强化） |
+| `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_knowledge_assets.rs` | 知识资产按域取 | 对照（强化） |
+| `crates/nt-multi-agent/src/god_agent.rs` | 多体中央路由 | 对照（对照） |
+| `desktop-ui` | 工作台 UI | 对照（对照） |
+
+**本批 0 行代码改动**：全部为机制对齐 + 缺口对账，落在既有节点，符合「化为已有、零新建平行模块」。台账（repos.csv +5 / LICENSES.md / `.neotrix/absorption-audited.json`）待 `TODO.yml` 静默后由下一窗登记（同文件不要两个窗口并行改）。
+
+---
+
+## §5 零读点 / 收工自检（2026-10-21 固化）
+
+- 本轮接线数：**0**（5 源全部对齐既有节点或记 design-only，无新零消费者点）。
+- 消灭零读点：**0**（未新增能力，故无零读点可灭；符合「只增不减」下限——本批为纯对照批次）。
+- 证据入口：`plugins/scripts/ops/nt_zero_consumer_audit.py`（未运行，因无新增）。
+- 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION。
+
+---
+
+*本批结束。底稿 `docs/notes/smelt-hermes-2026-10-24/readmes.txt`；结论入库 `docs/architecture/absorption/ABSORPTION-BATCH-26-HERMES-2026-10-24.md`。*
