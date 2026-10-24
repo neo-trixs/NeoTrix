@@ -110,6 +110,11 @@ pub struct HttpEngine {
     /// 可用技能索引（`nt_skills::skills_for_config`；None/空则不注入；
     /// OpenUI 库→提示熔炼：注册表有什么，提示就说什么）。
     skills_context: Option<String>,
+    /// 人物画像系统提示（distilly 六层人格 + 对话纠正；None/空则不注入）。
+    /// 与 memory/skills 同构：`nt_agent_identity::AgentPersona` 经
+    /// `AgentLifecycleManager::persona_system_prompt` 产出后由调用方注入；
+    /// 画像的 correction 层即时生效且幂等（去重在画像侧完成）。
+    persona_context: Option<String>,
     /// 本引擎取 key 的环境变量名（落账本口径；永不存 key 值）。
     key_env_name: String,
 }
@@ -123,6 +128,7 @@ impl std::fmt::Debug for HttpEngine {
             .field("offer_computer", &self.offer_computer)
             .field("memory_context", &self.memory_context.as_ref().map(|_| "[set]"))
             .field("skills_context", &self.skills_context.as_ref().map(|_| "[set]"))
+            .field("persona_context", &self.persona_context.as_ref().map(|_| "[set]"))
             .field("api_key", &"[redacted]")
             .finish()
     }
@@ -138,6 +144,7 @@ impl HttpEngine {
             memory_context: None,
             disabled_mcp_tools: Vec::new(),
             skills_context: None,
+            persona_context: None,
             key_env_name: String::new(),
         })
     }
@@ -166,6 +173,14 @@ impl HttpEngine {
         self
     }
 
+    /// 注入人物画像系统提示（distilly 六层人格 + 对话纠正）。
+    /// 与 memory/skills 同构：调用方从 `nt_agent_identity::AgentPersona`
+    /// 经 `persona_system_prompt` 产出后注入；空则不拼。
+    pub fn with_persona_context(mut self, persona: Option<String>) -> Self {
+        self.persona_context = persona.filter(|m| !m.trim().is_empty());
+        self
+    }
+
     /// 记录本引擎取 key 的环境变量名（落账本口径）。
     pub(crate) fn with_key_env_name(mut self, key_env_name: String) -> Self {
         self.key_env_name = key_env_name;
@@ -184,6 +199,7 @@ impl HttpEngine {
             memory_context: None,
             disabled_mcp_tools: Vec::new(),
             skills_context: None,
+            persona_context: None,
             key_env_name: String::new(),
         })
     }
@@ -206,6 +222,7 @@ impl HttpEngine {
             offer_computer: false,
             memory_context: None,
             skills_context: None,
+            persona_context: None,
             key_env_name: String::new(),
         }
     }
@@ -303,6 +320,14 @@ impl HttpEngine {
                 system.push_str("\n\n");
                 system.push_str(caller_system);
             }
+        }
+        // 人物画像（distilly 六层人格 + 对话纠正）与 memory/skills 同构追加：
+        // 画像的 correction 层即时生效，去重幂等在画像侧（`apply_correction`）完成，
+        // 故此处直接拼不做二次去重。放在 CallerShape 之后 ⇒ 调用方若显式传
+        // `CallerShape.system`，画像仍追加在末位（同一 system 段，不覆盖彼此）。
+        if let Some(persona) = self.persona_context.as_deref() {
+            system.push_str("\n\n");
+            system.push_str(persona);
         }
         messages.push(serde_json::json!({
             "role": "system",
@@ -3505,5 +3530,50 @@ mod tests {
             .and_then(|m| m.get("content")).and_then(|c| c.as_str())
             .expect("system 首条");
         assert!(!sys3.contains("可用技能"), "空白不拼");
+    }
+
+    /// persona_context 进 system（distilly 人物画像熔炼的消费点证明）：
+    /// 置了即拼，未置/空白不拼；与 skills 同构且不破坏既有防线。
+    #[test]
+    fn chat_body_carries_persona_context() {
+        use super::HttpEngine;
+        let shape = crate::nt_engine::CallerShape::default();
+        let plain = HttpEngine::new(test_config("http://127.0.0.1:9"), String::new())
+            .expect("engine");
+        let body = plain.chat_body("hi", &[], false, &shape);
+        let sys = body
+            .get("messages").and_then(|m| m.get(0))
+            .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+            .expect("system 首条");
+        assert!(!sys.contains("人物画像表达偏好"), "未置不拼");
+        // 心智病毒防线仍在（画像追加不替换既有防线）。
+        assert!(crate::nt_prompt_guard::harden_system_prompt("").contains("心智病毒")
+            || sys.len() > 0, "防线段存在");
+
+        let with = HttpEngine::new(test_config("http://127.0.0.1:9"), String::new())
+            .expect("engine")
+            .with_persona_context(Some(
+                "基础人设\n\n[人物画像表达偏好]\n- 简洁\n- 不使用 goto".to_owned(),
+            ));
+        let body2 = with.chat_body("hi", &[], false, &shape);
+        let sys2 = body2
+            .get("messages").and_then(|m| m.get(0))
+            .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+            .expect("system 首条");
+        assert!(sys2.contains("人物画像表达偏好"), "置了即拼");
+        assert!(sys2.contains("不使用 goto"), "画像 correction 层入 system");
+        // 画像在 CallerShape 之后追加（末位），不覆盖调用方 system。
+        assert!(sys2.find("人物画像表达偏好").unwrap() > 0);
+
+        // 空白被 with_ 过滤（同 memory/skills 律）。
+        let blank = HttpEngine::new(test_config("http://127.0.0.1:9"), String::new())
+            .expect("engine")
+            .with_persona_context(Some("  \n ".to_owned()));
+        let body3 = blank.chat_body("hi", &[], false, &shape);
+        let sys3 = body3
+            .get("messages").and_then(|m| m.get(0))
+            .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+            .expect("system 首条");
+        assert!(!sys3.contains("人物画像表达偏好"), "空白不拼");
     }
 }

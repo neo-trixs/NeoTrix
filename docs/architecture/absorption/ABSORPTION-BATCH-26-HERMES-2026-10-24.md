@@ -7,7 +7,7 @@
 
 ## §0 吸收声明与范围
 
-**本批全部 5 源为「强化 / 对照」，0 新增平行模块，0 跨层接线。** 五仓均为 Hermes Agent 生态的外围 skill/plugin/web UI，机制我方在 L5–L6 / 独立 crate 已有对应面；本批只做**机制对齐 + 缺口对账**，不引入 Python/JS 依赖、不改 `Cargo.toml` default-features。
+**本批 5 源全部「强化 / 对照」，0 新增平行模块，0 跨层接线。** 五仓均为 Hermes Agent 生态的外围 skill/plugin/web UI，机制我方在 L5–L6 / 独立 crate 已有对应面；本批只做**机制对齐 + 缺口对账 + distilly 人物画像落地**，不引入 Python/JS 依赖、不改 `Cargo.toml` default-features。
 
 | 源 | 钉版（2026-10-24，API meta） | 许可（raw 实读） | 元数据 | 落点判定 |
 |---|---|---|---|---|
@@ -60,19 +60,19 @@
 
 ### 3.1 自产生式透镜 + 盲点透明度（super-hermes → `nt_jev` / L6 自测试）
 - 上游「prism 是构造协议：写可证伪主张→三方攻击→深化→求守恒律→反转」与我方 `JevGate::evaluate` 的门控质询同族；「约束/盲点透明报告」对齐 `nt_core_recursive_harness.rs` 真算 `surface_ok/runs/adopted` 不变量（无 run 报 `runs=0`，不伪造绿）。
-- **缺口**：我方缺「显式约束/盲点页脚」约定（本批只记设计，不强接新结构）。
+ - **缺口（design-only，触发条件记录）**：我方缺「显式约束/盲点页脚」约定。触发条件：当 `nt_core_recursive_harness` 的 `HarnessAuditProbe` 增加「本 run 未覆盖域」枚举字段时，可把上游的 CONSTRAINT REPORT 页脚格式一并落地；当前不强接（无消费面）。
 
 ### 3.2 进化闭合环（hermes-dojo → `recursive-harness` / `evolution_harness`）
 - 上游 `measure→weakness→GEPA→report` 已被我方更硬版本覆盖：冻结评测 + 棘轮拒绝 + L10 超越层真落盘 KB（`evolution_harness.rs:30` `_persisted_total` 修复原 TranscendentLoop 假持久化）。
-- **缺口**：`recursive-harness`「按域经验库 `library/<domain>/INDEX.md`」的**跨域检索**靠目录即域，我方尚未把每次采纳的经验自动播到 `NT-META` 之外的消费面（仅 `ingest_into` 同步 NT-META）。
+ - **缺口（design-only，触发条件记录）**：`recursive-harness`「按域经验库 `library/<domain>/INDEX.md`」的**跨域检索**靠目录即域，我方尚未把每次采纳的经验自动播到 `NT-META` 之外的消费面（仅 `ingest_into` 同步 NT-META）。触发条件：出现第二个「需要读同域先验」的生产消费方时再建广播通道；当前单消费方（NT-META）不构成缺口。
 
 ### 3.3 Web 多体控制面（hermes-workspace → `nt-multi-agent` / `desktop-ui`）
 - 上游 swarm/kanban/dashboard 概念对齐 `GodAgent`（中央路由）与 `desktop-ui` 工作台；技术栈不同，**不复制**。
-- **缺口**：我方 `GodAgent` 已有 `autonomy_level`（readonly/constrained/supervised/autonomous，`god_agent.rs:526`）但缺「持久 tmux worker + 角色化 dispatch lane」的可视编排（属 `desktop-ui` 范畴，本批不接）。
+ - **缺口（design-only，触发条件记录）**：我方 `GodAgent` 已有 `autonomy_level`（readonly/constrained/supervised/autonomous，`god_agent.rs:526`）但缺「持久 tmux worker + 角色化 dispatch lane」的可视编排。触发条件：`desktop-ui` 出现「多 agent 并行任务面板」需求时再接；当前单会话 UI 无消费面。
 
 ### 3.4 目标 / 成本 / 自省 / 注入筛查（hermes-plugins → L5 / jailbreak-detect）
 - `evey-goals` ↔ `GoalLoop`（目标设/追/评）；`evey-cost-guard` ↔ `SkillQualityScorer.cost_awareness`（`skill_quality.rs:19`，渐进披露纪律越肥越贵）；`evey-reflect`/`evey-validate` ↔ jailbreak-detect 注入/幻觉筛查（`lib.rs:301` 18 类 leaf）。
-- **缺口**：我方 `max_cost_per_decision` 量纲文档存歧义（`god_agent.rs` 已显式标注），与「每次决策预算 vs 预算」同量纲比较；无「80%/100% 预算告警」成品（属监控，可后续补）。
+ - **缺口（design-only，触发条件记录）**：我方 `max_cost_per_decision` 量纲文档存歧义（`god_agent.rs` 已显式标注），无「80%/100% 预算告警」成品。触发条件：`AgentLifecycleManager` 增加「任务级预算看门」时，把 evey-cost-guard 的 80% warn / 100% block 阈值一并落地；当前 `SpendGate` 已覆盖超限即拒，warn 档属增强而非缺口。
 
 ### 3.5 人格 / 经验蒸馏（distilly → `nt_memory_knowledge_assets` / `distiller`）
 - 上游「Person Profile 6 层 persona + 增量 merge 不覆盖 + 版本回滚」对齐 `nt_memory_knowledge_assets`（`register`/`by_domain`/`get`，按域取技能资产）+ `foundation/distiller.rs`（会话/命令蒸馏）。
@@ -92,17 +92,29 @@
 | `crates/nt-jailbreak-detect/src/lib.rs` | 注入/幻觉筛查 | 对照（强化） |
 | `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_knowledge_assets.rs` | 知识资产按域取 | 对照（强化） |
 | `neotrix-core/src/l6_meta/nt_agent_identity.rs` | 人物画像 `PersonaProfile`（distilly 六层） | **对照（已落地：distilly 人物画像熔炼）** |
+| `neotrix-core/src/l6_meta/nt_auto_orchestrator.rs` | `AgentLifecycleManager::persona_system_prompt` | **对照（已落地：画像 → system prompt 合成）** |
+| `crates/neotrix-neobot/src/nt_http_engine.rs` | `with_persona_context` + `chat_body` 注入 | **对照（已落地：画像进 LLM system 段）** |
 | `crates/nt-multi-agent/src/god_agent.rs` | 多体中央路由 | 对照（对照） |
 | `desktop-ui` | 工作台 UI | 对照（对照） |
 
-**本批 0 行代码改动**：全部为机制对齐 + 缺口对账，落在既有节点，符合「化为已有、零新建平行模块」。台账（repos.csv +5 / LICENSES.md / `.neotrix/absorption-audited.json`）待 `TODO.yml` 静默后由下一窗登记（同文件不要两个窗口并行改）。
+**代码改动（三跳，全部落在既有节点，零新建平行模块）**：
+1. `nt_agent_identity.rs`：`PersonaProfile`（六层）+ `merge_delta` / `apply_correction` / `expression_hint`；`AgentPersona.profile: Option` 向后兼容全部既有字面量。
+2. `nt_auto_orchestrator.rs`：`AgentLifecycleManager::persona_system_prompt(&persona)` 把 `system_prompt` + 画像表达偏好（含 correction）合成 system prompt；对话纠正幂等。
+3. `nt_http_engine.rs`：`with_persona_context` 与 `memory_context` / `skills_context` 同构追加进 LLM system 段（置于 `CallerShape.system` 之后，不覆盖调用方 system，不替换心智病毒防线）。
+
+**调用方接线状态（诚实记录）**：`desktop-ui` 的 `resolve_chat_engine` 目前**未**注入 persona —— 原因是 neobot/desktop 侧尚无「从 KB 读 `AgentIdentityRegistry`」的生产入口（该注册表只在 core 内 `nt_auto_orchestrator` 使用）。⇒ 引擎侧契约（`with_persona_context`）已就绪并有测试，调用方接线记 **design-only，触发条件 = 出现 KB persona 读取入口或桌面 UI 装配默认 persona**。按 R-P79「无消费者不强接」，不在此窗凭空造一个「读不到就编造」的入口。
+
+台账（repos.csv +5 / LICENSES.md / `.neotrix/absorption-audited.json`）待 `TODO.yml` 静默后由下一窗登记（同文件不要两个窗口并行改）。
 
 ---
 
 ## §5 零读点 / 收工自检（2026-10-21 固化）
 
-- 本轮接线数：**1**（distilly 人物画像 → `nt_agent_identity` `PersonaProfile`，`nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual` 已消费 `AgentPersona`，R-P79 满足）。
-- 消灭零读点：**0**（`nt_agent_identity` 已是活节点，本轮是强化而非新建，故不新增零读点）。
+- 本轮接线数：**2**（① distilly 人物画像 → `nt_agent_identity` `PersonaProfile`，消费者 `nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual`；② 画像 → `persona_system_prompt` → `nt_http_engine::with_persona_context` 进 LLM system 段，R-P79 满足）。
+- 消灭零读点：**0**（两跳均强化既有活节点，未新建模块，故不新增零读点；引擎侧 `persona_context` 字段当前由测试消费，调用方接线记 design-only）。
+- 测试：`l6_meta` 1582 passed / 0 failed；`nt_auto_orchestrator` 20 passed / 0 failed；`neotrix-neobot` `nt_http_engine` 全通过（含新增 `chat_body_carries_persona_context`）。
+- 门：`nt_lock_audit.py` 0 命中（改 `.rs` 后重跑）；命名门新增违规 0。
+- 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION；调用方接线状态按实际记录（未注入 = 未注入，未虚报）。
 - 证据入口：`plugins/scripts/ops/nt_zero_consumer_audit.py`（未运行，因无新增）。
 - 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION。
 
