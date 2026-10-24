@@ -4,10 +4,52 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 items:
 - definition: '⛔ 本条**不是**「已完成」：原 definition 写「确定性 JS 工作流编排」+「单测覆盖 pipeline/parallel/barrier」，实际落地的是**判据子集**（阶段标签
+
+
+
+
+
+
+
     + 并发上限 3 + 间隔解析复用 nt_routine），⛔ 无 JS 解释器、⛔ 无 DAG 求值器、⛔ 无 barrier 语义。 已落地部分见 ABSORPTION-2026-10-24-CLAUDE-CODE-WORKFLOW.md
+
+
+
+
+
+
+
     §5「诚实遗留」。 本条剩余判据（全部满足才可退场）： ① 真 DAG 求值器（pipeline/parallel/barrier 三语义各 ≥1 单测，含循环依赖拒绝）； ② 或明确裁决「不做
+
+
+
+
+
+
+
     JS 引擎」并把 definition 改成已落地的判据子集口径； ③ 并发超限的「用户显式确认」CLI 路径（当前只 fail-closed 拒绝，无放行口）； ④ execute_workflow
+
+
+
+
+
+
+
     的 budget/meta 有真实消费方（当前零读点）。 退场前 cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: neobot-workflow-scripts
@@ -16,8 +58,36 @@ items:
   title: neobot workflow 编排判据子集已落地；剩余 JS 引擎/barrier/显式确认另立
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 对应模块（如 nt_agent / nt_coordinator），写吸收记录含
+
+
+
+
+
+
+
     ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
+
+
+
+
+
+
+
     可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-12factor-agents
@@ -26,8 +96,36 @@ items:
   title: 远端熔炼 humanlayer/12-factor-agents（agent 架构对照）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_agent / nt_handoff
+
+
+
+
+
+
+
     相关；写吸收记录含 ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
+
+
+
+
+
+
+
     可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-mini-swe-agent
@@ -36,7 +134,28 @@ items:
   title: 远端熔炼 SWE-agent/mini-swe-agent（agent 架构对照）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_agent；写吸收记录含 ≥3 条可核引证；
+
+
+
+
+
+
+
     nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-mini-coding-agent
@@ -45,7 +164,28 @@ items:
   title: 远端熔炼 rasbt/mini-coding-agent（agent 架构对照）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 对应模块；写吸收记录含 ≥3 条可核引证；
+
+
+
+
+
+
+
     nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-smolagents
@@ -54,8 +194,36 @@ items:
   title: 远端熔炼 huggingface/smolagents（agent 架构对照）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_neobot-changes-surface
+
+
+
+
+
+
+
     / nt_dsh_import 相关；写吸收记录含 ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot
+
+
+
+
+
+
+
     --lib 全绿；nt_lock_audit.py 可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-repomix
@@ -64,8 +232,36 @@ items:
   title: 远端熔炼 yamadashy/repomix（上下文打包，对照 nt_neobot-changes-surface / DSH import）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_neobot-changes-surface；写吸收记录含
+
+
+
+
+
+
+
     ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
+
+
+
+
+
+
+
     可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-gitingest
@@ -74,7 +270,28 @@ items:
   title: 远端熔炼 coderamp-labs/gitingest（上下文打包，对照 nt_neobot-changes-surface）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 静态分析面；写吸收记录含 ≥3 条可核引证；
+
+
+
+
+
+
+
     nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-tree-sitter
@@ -83,7 +300,28 @@ items:
   title: 远端熔炼 tree-sitter/tree-sitter（静态分析，对照 nt_governance / check-naming / nt_topology）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 代码检索面；写吸收记录含 ≥3 条可核引证；
+
+
+
+
+
+
+
     nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-serena
@@ -92,8 +330,36 @@ items:
   title: 远端熔炼 oraios/serena（语义代码检索）
   updated: '2026-10-24'
 - definition: '梳理 opencode 协议面（本地 .opencode 与远端）；与现有 OpencodeEngine (EngineKind::Opencode) 对齐，补缺协议面；写吸收记录含
+
+
+
+
+
+
+
     ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
+
+
+
+
+
+
+
     可疑 0。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     '
   id: absorb-opencode
@@ -101,17 +367,24 @@ items:
   status: in_progress
   title: 搜索与吸收 opencode 协议面（neobot 已有 OpencodeEngine，需查协议面）
   updated: '2026-10-24'
-- definition: recursive harness 已 wiring 完成（nt_core_recursive_harness + nt_harness），36/36 harness selftest
-    + 18/18 Rust tests 通过。剩余：definition cleanup（definition口径收尾） + 确保 CI 全目标通过。
-  id: neocode-evolve-harness
-  priority: high
-  status: pending
-  title: neocode 递归 harness 自进化（recursive-harness + nt_harness 冻结评测·棘轮·经验库）
-  updated: '2026-10-25'
 meta:
   conflicts: 0
-  context: 本窗（2026-10-24）按用户指令熔炼 claude-code-2.8.4 / codex / opencode 及一批 GitHub 远端仓，产出 neotrix / neobot
+  context: '本窗（2026-10-24）按用户指令熔炼 claude-code-2.8.4 / codex / opencode 及一批 GitHub 远端仓，产出 neotrix / neobot
+
+
+
+
+
+
+
     / neocode 进化迭代任务。条目按优先级排列，每条带可机器判的完成定义（判据）。已按 molt.py R1-R4 校验：meta.updated_at 合法，total_items 与条目实数一致，status
-    仅 pending/in_progress/blocked，id 非空唯一，updated 合法日期。
-  total_items: 11
+
+
+
+
+
+
+
+    仅 pending/in_progress/blocked，id 非空唯一，updated 合法日期。'
+  total_items: 10
   updated_at: '2026-10-25'
