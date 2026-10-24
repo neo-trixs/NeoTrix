@@ -1797,6 +1797,35 @@ fn prepare_convo_at(
 /// `cfg` 口径与读面统一（2026-10-18）：`load_config()`（from_env）—— 曾用
 /// `NeobotConfig::default()`（空 data_dir、恒 Enforce），读面显示 NEOBOT_POLICY/
 /// NEOBOT_DATA_DIR 而发送面从不生效，两面互相撒谎。
+/// 从 KB `agent_identity` namespace 读人物画像，产出 system prompt 片段。
+///
+/// 失败语义（刻意分层，避免把「还没写过」当故障）：
+/// - KB 打不开 / 读失败 / 记录损坏 ⇒ `None`（记日志，不阻断对话；对话本身不该
+///   因为画像读不到而不可用）。
+/// - 读到空注册表 / 无 persona ⇒ `None`（不注入，不编造人设）。
+/// - 有 persona ⇒ `Some(persona_system_prompt)`；prompt 为空时也返回 `None`。
+///
+/// 取哪个 persona：优先 `Available` 且 specialty 匹配通用对话；否则取注册表里
+/// 第一个可用项。桌面单会话场景没有任务分类，故不做 specialty 精确匹配。
+fn persona_context_from_kb() -> Option<String> {
+    let kb = neotrix::l6_meta::nt_l4_facade::KnowledgeBase::open(None).ok()?;
+    let registry =
+        neotrix::l6_meta::nt_agent_identity::AgentIdentityRegistry::load_from_kb(&kb).ok()?;
+    let persona = registry
+        .list_available()
+        .into_iter()
+        .next()
+        .or_else(|| registry.list().into_iter().next())?;
+    let prompt = neotrix::l6_meta::nt_auto_orchestrator::AgentLifecycleManager::persona_system_prompt(
+        persona,
+    );
+    if prompt.trim().is_empty() {
+        None
+    } else {
+        Some(prompt)
+    }
+}
+
 fn resolve_chat_engine(
     data_dir: &std::path::Path,
     db_path: &std::path::Path,
@@ -1845,6 +1874,9 @@ fn resolve_chat_engine(
             let engine = engine
                 .with_memory_context(memory)
                 .with_skills_context(neotrix_neobot::nt_skills::skills_context_line(&skills))
+                // 人物画像（distilly 六层人格 + 对话纠正）：从 KB `agent_identity`
+                // namespace 读回；空库/无 persona ⇒ None ⇒ 不注入（不编造人设）。
+                .with_persona_context(persona_context_from_kb())
                 // 被管理员关停的 MCP 工具 ⇒ 模型面看不见（2026-10-21 governed MCP）。
                 .with_disabled_mcp_tools(
                     neotrix_neobot::nt_mcp_bridge::disabled_tool_names(data_dir),

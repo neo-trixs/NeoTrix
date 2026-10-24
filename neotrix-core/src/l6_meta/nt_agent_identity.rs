@@ -215,6 +215,11 @@ pub struct AgentIdentityRegistry {
     personas: HashMap<String, AgentPersona>,
 }
 
+/// KB namespace（模块文档所称的 `agent_identity`；本常量是唯一事实源）。
+pub const AGENT_IDENTITY_NS: &str = "agent_identity";
+/// KB 内整表存储的 key（一个 JSON 存全部 persona，与 `to_json`/`from_json` 同形）。
+pub const AGENT_IDENTITY_KEY: &str = "registry";
+
 impl Default for AgentIdentityRegistry {
     fn default() -> Self {
         Self::new()
@@ -331,6 +336,32 @@ impl AgentIdentityRegistry {
         let personas: HashMap<String, AgentPersona> =
             serde_json::from_str(json).map_err(|e| e.to_string())?;
         Ok(Self { personas })
+    }
+
+    /// 从 KB 读回全部 persona（`agent_identity` namespace）。
+    ///
+    /// 无记录 ⇒ 返回空注册表（**不是错误**：首次运行没有 persona 是正常状态，
+    /// 报错会让调用方把「还没写过」误当故障）。记录损坏 ⇒ 返回 Err（不静默吞，
+    /// 否则会用空表覆盖掉用户已有的画像）。
+    pub fn load_from_kb(
+        kb: &crate::l6_meta::nt_l4_facade::KnowledgeBase,
+    ) -> Result<Self, String> {
+        match kb.kv_get(AGENT_IDENTITY_NS, AGENT_IDENTITY_KEY)? {
+            Some(json) => Self::from_json(&json),
+            None => Ok(Self::new()),
+        }
+    }
+
+    /// 把全部 persona 写回 KB（`agent_identity` namespace）。
+    ///
+    /// 整表覆盖写（与 `to_json` 同形）。空注册表也会写 —— 显式删除最后一个
+    /// persona 后必须能被持久化，否则重启会「复活」已删的 persona。
+    pub fn save_to_kb(
+        &self,
+        kb: &crate::l6_meta::nt_l4_facade::KnowledgeBase,
+    ) -> Result<(), String> {
+        let json = self.to_json()?;
+        kb.kv_set(AGENT_IDENTITY_NS, AGENT_IDENTITY_KEY, &json)
     }
 }
 
@@ -814,5 +845,65 @@ mod tests {
         let reg = AgentIdentityRegistry::from_json(&format!("{{\"x\":{}}}", json)).unwrap();
         assert!(reg.get("x").is_some());
         assert_eq!(reg.get("x").unwrap().profile(), &PersonaProfile::default());
+    }
+
+    /// 内存 KB（`:memory:`）—— 不碰用户真库。
+    fn mem_kb() -> crate::l6_meta::nt_l4_facade::KnowledgeBase {
+        crate::l6_meta::nt_l4_facade::KnowledgeBase::open(Some(
+            std::path::PathBuf::from(":memory:"),
+        ))
+        .expect("in-memory kb")
+    }
+
+    #[test]
+    fn test_kb_roundtrip_preserves_profile() {
+        let kb = mem_kb();
+        let mut reg = AgentIdentityRegistry::new();
+        let mut persona = AgentPersona::from_preset(AgentPreset::Coder);
+        persona.merge_profile(&PersonaProfile {
+            expression: vec!["简洁".to_string()],
+            correction: vec!["不使用 goto".to_string()],
+            ..Default::default()
+        });
+        let id = persona.id.clone();
+        reg.register(persona).unwrap();
+        reg.save_to_kb(&kb).expect("save");
+
+        let loaded = AgentIdentityRegistry::load_from_kb(&kb).expect("load");
+        let restored = loaded.get(&id).expect("persona 存在");
+        assert_eq!(restored.profile().expression, vec!["简洁".to_string()]);
+        assert_eq!(restored.profile().correction, vec!["不使用 goto".to_string()]);
+    }
+
+    #[test]
+    fn test_kb_load_empty_returns_empty_registry_not_error() {
+        // 首次运行：无记录是正常状态，不得报错（否则调用方会把「还没写过」当故障）
+        let kb = mem_kb();
+        let loaded = AgentIdentityRegistry::load_from_kb(&kb).expect("空库不是错误");
+        assert_eq!(loaded.list().len(), 0);
+    }
+
+    #[test]
+    fn test_kb_save_empty_registry_persists_deletion() {
+        // 删光后必须能持久化，否则重启会「复活」已删 persona
+        let kb = mem_kb();
+        let mut reg = AgentIdentityRegistry::new();
+        reg.register(AgentPersona::from_preset(AgentPreset::Coder))
+            .unwrap();
+        reg.save_to_kb(&kb).expect("save 1");
+        reg.remove(&reg.list()[0].id.clone());
+        reg.save_to_kb(&kb).expect("save empty");
+
+        let loaded = AgentIdentityRegistry::load_from_kb(&kb).expect("load");
+        assert_eq!(loaded.list().len(), 0, "删除必须持久化，不得复活");
+    }
+
+    #[test]
+    fn test_kb_corrupt_record_is_error_not_silent_empty() {
+        // 记录损坏必须报错：静默返回空表会让调用方用空表覆盖用户画像
+        let kb = mem_kb();
+        kb.kv_set(AGENT_IDENTITY_NS, AGENT_IDENTITY_KEY, "{not json")
+            .expect("写入损坏记录");
+        assert!(AgentIdentityRegistry::load_from_kb(&kb).is_err());
     }
 }

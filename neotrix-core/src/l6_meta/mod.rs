@@ -13,6 +13,7 @@ pub mod evolution;
 pub mod nt_kb_maintenance;
 /// L1 Facade
 pub mod l1_facade;
+pub mod nt_l4_facade;
 
 /// NT-CORE-GUARDIAN — 统一自守护模块
 /// 2026-10-08 修正括注：本行原文写「融合 8 个分散机制」，而该模块自己的

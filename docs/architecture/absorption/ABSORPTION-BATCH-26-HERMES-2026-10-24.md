@@ -94,6 +94,9 @@
 | `neotrix-core/src/l6_meta/nt_agent_identity.rs` | 人物画像 `PersonaProfile`（distilly 六层） | **对照（已落地：distilly 人物画像熔炼）** |
 | `neotrix-core/src/l6_meta/nt_auto_orchestrator.rs` | `AgentLifecycleManager::persona_system_prompt` | **对照（已落地：画像 → system prompt 合成）** |
 | `crates/neotrix-neobot/src/nt_http_engine.rs` | `with_persona_context` + `chat_body` 注入 | **对照（已落地：画像进 LLM system 段）** |
+| `neotrix-core/src/l6_meta/nt_l4_facade.rs` | L6→L4 facade（`KnowledgeBase` re-export） | **新增（§4.2 跨层唯一合法通道）** |
+| `neotrix-core/src/l6_meta/nt_agent_identity.rs` | `load_from_kb` / `save_to_kb`（`agent_identity` namespace） | **已落地：KB 持久化真接线** |
+| `desktop-ui/src/main.rs` | `persona_context_from_kb()` → `with_persona_context` | **已落地：桌面调用方真接线** |
 | `crates/nt-multi-agent/src/god_agent.rs` | 多体中央路由 | 对照（对照） |
 | `desktop-ui` | 工作台 UI | 对照（对照） |
 
@@ -102,7 +105,9 @@
 2. `nt_auto_orchestrator.rs`：`AgentLifecycleManager::persona_system_prompt(&persona)` 把 `system_prompt` + 画像表达偏好（含 correction）合成 system prompt；对话纠正幂等。
 3. `nt_http_engine.rs`：`with_persona_context` 与 `memory_context` / `skills_context` 同构追加进 LLM system 段（置于 `CallerShape.system` 之后，不覆盖调用方 system，不替换心智病毒防线）。
 
-**调用方接线状态（诚实记录）**：`desktop-ui` 的 `resolve_chat_engine` 目前**未**注入 persona —— 原因是 neobot/desktop 侧尚无「从 KB 读 `AgentIdentityRegistry`」的生产入口（该注册表只在 core 内 `nt_auto_orchestrator` 使用）。⇒ 引擎侧契约（`with_persona_context`）已就绪并有测试，调用方接线记 **design-only，触发条件 = 出现 KB persona 读取入口或桌面 UI 装配默认 persona**。按 R-P79「无消费者不强接」，不在此窗凭空造一个「读不到就编造」的入口。
+**调用方接线状态（已接线）**：`desktop-ui` 的 `resolve_chat_engine` 在 `http` 分支调用 `persona_context_from_kb()`，经 `l6_meta::nt_l4_facade::KnowledgeBase::open(None)` 读 `agent_identity` namespace → `AgentIdentityRegistry::load_from_kb` → `persona_system_prompt` → `with_persona_context`。失败语义分层：KB 打不开/读失败/记录损坏/空注册表 ⇒ `None`（不注入、不阻断对话、不编造人设）。
+
+**顺带修正的文档谎言**：`nt_agent_identity.rs` 模块注释长期声称「KB `agent_identity` namespace 持久化」，但改动前代码里**只有 `to_json`/`from_json`，没有任何 KB 读写**（§1 证据段的记录真伪纪律）。本跳把该声明变成事实，并以 4 条单测钉住：roundtrip、空库非错误、删光可持久化、损坏记录报错不静默。
 
 台账（repos.csv +5 / LICENSES.md / `.neotrix/absorption-audited.json`）待 `TODO.yml` 静默后由下一窗登记（同文件不要两个窗口并行改）。
 
@@ -110,11 +115,13 @@
 
 ## §5 零读点 / 收工自检（2026-10-21 固化）
 
-- 本轮接线数：**2**（① distilly 人物画像 → `nt_agent_identity` `PersonaProfile`，消费者 `nt_auto_orchestrator`/`nt_agent_gallery`/`nt_individual`；② 画像 → `persona_system_prompt` → `nt_http_engine::with_persona_context` 进 LLM system 段，R-P79 满足）。
-- 消灭零读点：**0**（两跳均强化既有活节点，未新建模块，故不新增零读点；引擎侧 `persona_context` 字段当前由测试消费，调用方接线记 design-only）。
-- 测试：`l6_meta` 1582 passed / 0 failed；`nt_auto_orchestrator` 20 passed / 0 failed；`neotrix-neobot` `nt_http_engine` 全通过（含新增 `chat_body_carries_persona_context`）。
+- 本轮接线数：**3**（① distilly 人物画像 → `PersonaProfile`；② 画像 → `persona_system_prompt` → `with_persona_context` 进 LLM system 段；③ **完整 KB 通道**：`agent_identity` namespace 读写 + L6→L4 facade + desktop-ui 调用方接线）。
+- 消灭零读点：**1**（`nt_http_engine::persona_context` 原为「只有测试消费」的零读点，本跳由 desktop-ui 生产路径消费 ⇒ 已消灭；`l4_facade` 为 §4.2 规定的跨层通道，非新能力模块）。
+- 测试：`l6_meta` **1586 passed / 0 failed**（含 4 条 KB 持久化单测）；`nt_auto_orchestrator` 20 passed / 0 failed；`neotrix-neobot` `nt_http_engine` 全通过（含 `chat_body_carries_persona_context`）；desktop-ui 隔离验证 0 error（见下条既有债说明）。
 - 门：`nt_lock_audit.py` 0 命中（改 `.rs` 后重跑）；命名门新增违规 0。
 - 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION；调用方接线状态按实际记录（未注入 = 未注入，未虚报）。
+
+**既有债（非本批引入，只报不碰）**：`desktop-ui/src/main.rs:126` 调 `prime_tool_schemas(&data_dir, 5_000)`（2 参），而 HEAD 的 `crates/neotrix-neobot/src/nt_mcp_bridge.rs:267` 签名为 3 参（`data_dir, workspace, timeout_ms`）⇒ `cargo check` 在 desktop-ui 独立 workspace 下**基线即红**（`git show HEAD:` 双端核对确认，与本次改动无关）。验证方式：临时补参 `&data_dir` 后编译 **0 error**，随即还原探针（未留工作树）。修复归属：desktop-ui 窗口或 `prime_tool_schemas` 调用方窗口。
 - 证据入口：`plugins/scripts/ops/nt_zero_consumer_audit.py`（未运行，因无新增）。
 - 记录真伪：五仓许可 raw 实读一致 MIT，无 UNVERIFIED / NOASSERTION。
 
