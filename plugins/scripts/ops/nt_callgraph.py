@@ -380,11 +380,14 @@ def _text_call_sites(base, root):
     prod = test = 0
     cache = {}
     try:
-        r = subprocess.run(['rg', '-n', '--no-heading', '-F', '--', base] + list(root),
-                           capture_output=True, text=True, timeout=60)
-    except (subprocess.SubprocessError, FileNotFoundError):
+        from rg_reliable import find_hits as _reliable_find
+        hits, trusted = _reliable_find(base, paths=list(root), limit=100000)
+        if not trusted:
+            return -1, -1
+        lines = hits
+    except Exception:
         return -1, -1
-    for line in r.stdout.splitlines():
+    for line in lines:
         m = re.match(r'^(\.?/?[^:]+):(\d+):(.*)$', line)
         if not m:
             continue

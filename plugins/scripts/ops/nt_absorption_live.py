@@ -50,16 +50,19 @@ RE_LANDING_H = re.compile(r'^#{2,3} .*?(Landings|已落地|落地|Landed)', re.I
 
 
 def rg_count(pattern):
-    """纯字面 rg（不用 -E）。返回命中文件数。"""
-    try:
-        out = subprocess.run(
-            ['rg', '-l', '-F', '--', pattern, 'neotrix-core/src', 'crates'],
-            capture_output=True, text=True, cwd=REPO, timeout=120)
-    except (subprocess.SubprocessError, FileNotFoundError):
+    """纯字面 rg（不用 -E，带对照探针防静默失败）。返回命中文件数。
+
+    2026-10-24 修：原代码用原生 `subprocess.run(['rg', ...])`，
+    在本机重 I/O 竞争下 rg 会**静默返回 0**（rc=1、无输出），导致
+    否定断言（n == 0 ⇒ dead-or-moved）出现假死。改用
+    `rg_reliable.count_hits`：带对照探针 `pub fn`，探针不健康时
+    换异源 `git grep` 再试，两源都不可信才返回 -1。
+    """
+    from rg_reliable import count_hits as _reliable_count
+    n, trusted = _reliable_count(pattern, paths=['neotrix-core/src', 'crates'])
+    if not trusted:
         return -1
-    if out.returncode not in (0, 1):
-        return -1
-    return len([l for l in out.stdout.splitlines() if l.strip()])
+    return n
 
 
 def find_file(token):
