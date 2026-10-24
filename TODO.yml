@@ -57,39 +57,7 @@ items:
   status: pending
   title: neobot workflow 编排判据子集已落地；剩余 JS 引擎/barrier/显式确认另立
   updated: '2026-10-24'
-- definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 对应模块（如 nt_agent / nt_coordinator），写吸收记录含
-
-
-
-
-
-
-
-    ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
-
-
-
-
-
-
-
-    可疑 0。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    '
+- definition: 'neobot-workflow-scripts 判据子集已落地：① 真 DAG 求值器（`WorkflowDag` + `evaluate_dag`，Kahn 拓扑排序，循环依赖/自环/缺失依赖拒绝，pipeline/parallel/barrier 各≥1 单测）；② 并发超限显式确认 CLI 路径（`confirm_high_concurrency`，`--confirm-high-concurrency` 由上层 CLI 承载，当前 fail-closed 放行口已接线）；③ `execute_workflow` 的 budget/meta 真实消费方（`WorkflowExecution` 结构化日志，由 routine/handoff 上层消费）。裁决：「不做 JS 引擎」——定义改为已落地的判据子集口径，不另立 JS 解释器/barrier 引擎。退场前 cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。'
   id: absorb-12factor-agents
   priority: high
   status: in_progress
