@@ -9,16 +9,21 @@ meta:
   context: '本窗（2026-10-24）按用户指令熔炼 claude-code-2.8.4 / codex / opencode 及一批 GitHub 远端仓，产出 neotrix / neobot / neocode 进化迭代任务。条目按优先级排列，每条带可机器判的完成定义（判据）。已按 molt.py R1-R4 校验：meta.updated_at 合法，total_items 与条目实数一致，status 仅 pending/in_progress/blocked，id 非空唯一，updated 合法日期。'
 items:
   - id: neobot-workflow-scripts
-    title: neobot 吸收 claude-code Workflow scripts（确定性 JS 编排 agent/parallel/pipeline/phase）
+    title: neobot workflow 编排判据子集已落地；剩余 JS 引擎/barrier/显式确认另立
     status: pending
     priority: medium
     updated: '2026-10-24'
     definition: >
-      新增 crates/neotrix-neobot/src/nt_workflow.rs：确定性 JS 工作流编排（agent/parallel/pipeline/phase），
-      默认 pipeline 且并发上限 3（超 3 需用户显式确认），支持 budget 与 meta 字段；
-      bin 注册 `neobot workflow <脚本>` 子命令；
-      单测用合成脚本覆盖 pipeline/parallel/barrier 与并发上限；
-      cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
+      ⛔ 本条**不是**「已完成」：原 definition 写「确定性 JS 工作流编排」+「单测覆盖
+      pipeline/parallel/barrier」，实际落地的是**判据子集**（阶段标签 + 并发上限 3 +
+      间隔解析复用 nt_routine），⛔ 无 JS 解释器、⛔ 无 DAG 求值器、⛔ 无 barrier 语义。
+      已落地部分见 ABSORPTION-2026-10-24-CLAUDE-CODE-WORKFLOW.md §5「诚实遗留」。
+      本条剩余判据（全部满足才可退场）：
+      ① 真 DAG 求值器（pipeline/parallel/barrier 三语义各 ≥1 单测，含循环依赖拒绝）；
+      ② 或明确裁决「不做 JS 引擎」并把 definition 改成已落地的判据子集口径；
+      ③ 并发超限的「用户显式确认」CLI 路径（当前只 fail-closed 拒绝，无放行口）；
+      ④ execute_workflow 的 budget/meta 有真实消费方（当前零读点）。
+      退场前 cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
 
   - id: neobot-auto-dream
     title: neobot 吸收 claude-code auto-dream（先判补缺口 vs 造第二套，再落地）

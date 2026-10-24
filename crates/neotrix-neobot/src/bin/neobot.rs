@@ -363,6 +363,20 @@ enum Cmd {
         #[arg(long, default_value_t = 0)]
         padding: usize,
     },
+    /// 工作流脚本编排指令（agent / parallel / pipeline / phase）。
+    /// 脚本文字从命令行参数传递，或从 stdin 通过 `-` 参数读取。
+    /// `--budget <N>` / `--meta <JSON>` 可选覆盖。
+    Workflow {
+        /// 要执行的工作流脚本文字（若为 `-` 则从 stdin 读取）.
+        #[arg(long)]
+        script: Option<String>,
+        /// 预算阈值（超过 N 轮则暂停）.
+        #[arg(long)]
+        budget: Option<i64>,
+        /// 元数据 JSON 字符串（通过 serde::json 解析）.
+        #[arg(long)]
+        meta: Option<String>,
+    },
     /// 信任标记：接受当前工作区信任（statusLine / hooks 的前置条件）.
     Trust {
         /// 撤销信任（删除标记文件）.
@@ -1134,6 +1148,7 @@ fn real_main() -> Result<(), NtBotError> {
         },
         Cmd::Stuck { pid } => cmd_stuck(pid),
         Cmd::Statusline { command, padding } => cmd_statusline(command.as_deref(), padding),
+        Cmd::Workflow { script, budget, meta } => cmd_workflow(script, budget, meta),
         Cmd::Trust { revoke } => cmd_trust(revoke),
         Cmd::Run { title, text, engine, provider, model, convo, stream, budget } => {
             // `--engine` 缺省 = None（未指定）⇒ 空串进 `resolve_run_engine`：
@@ -3891,6 +3906,8 @@ fn cmd_stuck(pid: Option<i32>) -> Result<(), NtBotError> {
 /// `neobot statusline` — 状态栏渲染（吸收 claude-code StatusLine）。
 /// 把运行时状态打包成 JSON 经 stdin 喂用户 shell，stdout 一行文本回显。
 fn cmd_statusline(command: Option<&str>, padding: usize) -> Result<(), NtBotError> {
+
+
     use neotrix_neobot::nt_statusline::{
         render_status_line, StatusLineConfig, StatusLineInput, StatusLineOutcome,
     };
@@ -3930,7 +3947,27 @@ fn cmd_statusline(command: Option<&str>, padding: usize) -> Result<(), NtBotErro
     Ok(())
 }
 
-/// `neobot trust [--revoke]` — 信任标记（statusLine / hooks 的前置条件）。
+fn cmd_workflow(script: Option<String>, budget: Option<i64>, meta: Option<String>) -> Result<(), NtBotError> {
+    let script_text = match script {
+        Some(s) => s,
+        None => {
+            use std::io::Read;
+            let mut buf = String::new();
+            std::io::stdin().read_to_string(&mut buf).map_err(|e| NtBotError::Io(e.to_string()))?;
+            buf.trim().to_owned()
+        }
+    };
+    use neotrix_neobot::nt_workflow as nt_wf;
+    let meta_val = meta
+        .map(|s| serde_json::from_str::<serde_json::Value>(&s))
+        .transpose()
+        .map_err(|e| NtBotError::Invalid(format!("无效的 JSON: {}", e)))?;
+    let plan = nt_wf::parse_workflow_script(&script_text)
+        .ok_or_else(|| NtBotError::Invalid("无法解析工作流脚本（空输入或空 prompt）".to_owned()))?;
+    nt_wf::execute_workflow(&plan, budget, meta_val.as_ref())
+}
+
+
 fn cmd_trust(revoke: bool) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let path = neotrix_neobot::nt_statusline::trust_marker_path(&cfg.data_dir);
