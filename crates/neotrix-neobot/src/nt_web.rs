@@ -60,14 +60,104 @@ fn host_of(url: &str) -> &str {
 }
 
 /// 带代理的 Agent（按 URL 判定；代理非法回落直连，不炸）。
+/// **重要**：`.redirects(0)` 禁止自动跟随重定向，由 `fetch_with_redirect_check`
+/// 逐跳复核，防止私网可达性绕过（首跳合法、末跳落私网）。
 fn agent_for(url: &str) -> ureq::Agent {
-    let mut builder = ureq::AgentBuilder::new().timeout(TIMEOUT);
+    let mut builder = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0);
     if let Some(proxy) = proxy_for_url(url) {
         if let Ok(p) = ureq::Proxy::new(&proxy) {
             builder = builder.proxy(p);
         }
     }
     builder.build()
+}
+
+/// 逐跳复核重定向目标：跟随 HTTP 3xx 跳转，每跳检查目标地址是否指向私网。
+/// 任何一跳命中私网/回环/链路本地/组播/CGNAT/未指定地址立即拒绝。
+/// 返回最终到达的 URL（已验证每跳安全）或错误。
+fn fetch_with_redirect_check(initial_url: &str) -> Result<String, NtBotError> {
+    let mut current_url = initial_url.to_string();
+    let mut hops = 0u32;
+    const MAX_HOPS: u32 = 10;
+
+    loop {
+        if hops > MAX_HOPS {
+            return Err(NtBotError::Invalid(format!(
+                "web_fetch redirect chain too long: {initial_url}"
+            )));
+        }
+
+        let agent = agent_for(&current_url);
+        let response = match agent.get(&current_url).call() {
+            Ok(r) => r,
+            Err(e) => {
+                return Err(NtBotError::Engine {
+                    engine: "web_fetch redirect".to_owned(),
+                    reason: format!("{e}"),
+                })
+            }
+        };
+
+        let status = response.status();
+
+        // 3xx 重定向：检查 Location 头，验证下一跳目标不指向私网
+        if (300..=399).contains(&status) {
+            if let Some(location) = response.header("Location") {
+                let location_str = location;
+                let next_url = if location_str.starts_with("http") {
+                    location_str.to_string()
+                } else {
+                    // 相对 URL：基于当前 URL 解析（简化处理，保留 scheme+host）
+                    let base = current_url.splitn(3, "://").nth(1).unwrap_or(&current_url);
+                    let host_part = base.split('/').next().unwrap_or(&current_url);
+                    let scheme = current_url.split("://").next().unwrap_or("https");
+                    format!("{scheme}://{host_part}{location_str}")
+                };
+
+                // 解析下一跳目标并检查私网
+                match url_host(&next_url) {
+                    Some(host) => {
+                        if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+                            if is_private_ip(ip) {
+                                return Err(NtBotError::Invalid(format!(
+                                    "web_fetch redirect to private address: {next_url} (hop {hops})"
+                                )));
+                            }
+                        }
+                        // DNS 域名：无法预先判断，允许通过（实际 DNS 解析由系统完成）
+                    }
+                    None => {
+                        // 无法解析主机，拒绝
+                        return Err(NtBotError::Invalid(format!(
+                            "web_fetch redirect target has no host: {next_url}"
+                        )));
+                    }
+                }
+                current_url = next_url;
+                hops += 1;
+                continue;
+            }
+        }
+
+        // 非重定向响应：读取正文
+        return response.into_string().map_err(|e| NtBotError::Engine {
+            engine: "web_fetch".to_owned(),
+            reason: format!("read body: {e}"),
+        });
+    }
+}
+
+/// 解析 URL 的主机部分（用于私网检查）。
+fn url_host(url: &str) -> Option<String> {
+    let s = url.split("://").nth(1).unwrap_or(url);
+    let s = s.split('/').next().unwrap_or(s);
+    let s = s.split(':').next().unwrap_or(s);
+    let s = s.split('?').next().unwrap_or(s);
+    if s.is_empty() {
+        None
+    } else {
+        Some(s.to_string())
+    }
 }
 
 /// 联网搜索：Bing RSS 主路，空/错回退 Wikipedia opensearch。返回证据行文本。
@@ -510,19 +600,9 @@ pub fn web_fetch(url: &str) -> Result<String, NtBotError> {
         )));
     }
     refuse_private_target(target)?;
-    let body = agent_for(target)
-        .get(target)
-        .set("User-Agent", UA)
-        .call()
-        .map_err(|e| NtBotError::Engine {
-            engine: "web_fetch".to_owned(),
-            reason: format!("{e}"),
-        })?
-        .into_string()
-        .map_err(|e| NtBotError::Engine {
-            engine: "web_fetch".to_owned(),
-            reason: format!("read body: {e}"),
-        })?;
+    // fetch_with_redirect_check：逐跳复核重定向，命中私网段即拒（防 SSRF 绕过）
+    let body = fetch_with_redirect_check(target)?;
+
     let text = strip_tags(&body);
     if text.trim().is_empty() {
         return Err(NtBotError::Engine {

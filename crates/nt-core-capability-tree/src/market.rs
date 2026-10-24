@@ -240,15 +240,14 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
 ];
 
 /// e2e 测试已真跑通（真 spawn 二进制）。
-
 /// Office 原生能力的市场清单（**1 条**，2026-10-14）。
 ///
 /// # 为什么是独立清单而不是并入 TRADE_MANIFEST
 ///
 /// - 域不同：本条是 `Act`（`nt_file_ability` L1 叶子），TRADE 条是 `Memory`/`Mind`；
 /// - TRADE 清单是**既有契约**（`7187e0b9`），不动它，只在 `all_manifest_entries` 处并链。
-/// 调用方一律走 [`manifest_entry`] / [`all_manifest_entries`]，⛔ 不得再直接
-/// `TRADE_MANIFEST.iter()`（那会漏掉本条，重演 2026-10-08「已上架却报未上架」）。
+///   调用方一律走 [`manifest_entry`] / [`all_manifest_entries`]，⛔ 不得再直接
+///   `TRADE_MANIFEST.iter()`（那会漏掉本条，重演 2026-10-08「已上架却报未上架」）。
 pub const OFFICE_MANIFEST: &[ManifestEntry] = &[
     ManifestEntry {
         id: "NT-ACT::nt_file_ability::office",

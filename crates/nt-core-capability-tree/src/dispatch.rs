@@ -102,7 +102,7 @@ pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
         Some(m) => {
             let mut d = CapabilityDescriptor::new(id, m.description).with_category(m.category);
             if !m.tags.is_empty() {
-                d = d.with_tags(&m.tags);
+                d = d.with_tags(m.tags);
             }
             if let Some(sc) = m.input_schema() {
                 d = d.with_input_schema(sc);
@@ -506,7 +506,7 @@ fn descriptor_from(
     if let Some(m) = m {
         desc = desc.with_category(m.category);
         if !m.tags.is_empty() {
-            desc = desc.with_tags(&m.tags);
+            desc = desc.with_tags(m.tags);
         }
         if let Some(s) = m.input_schema() {
             desc = desc.with_input_schema(s);

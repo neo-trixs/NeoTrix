@@ -204,7 +204,7 @@ impl CapabilityTreeRegistry {
                 (id.clone(), deg)
             })
             .collect();
-        degrees.sort_by(|a, b| b.1.cmp(&a.1));
+        degrees.sort_by_key(|r| std::cmp::Reverse(r.1));
         degrees.truncate(k);
         degrees
     }
