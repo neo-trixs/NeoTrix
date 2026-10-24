@@ -10,14 +10,14 @@
 //! 既然清单已经用「接口下沉共享 crate」解开，**派发也用同一手法**：
 //!
 //! ```text
-//!   neotrix-core（实现）  ──register_dispatcher()──▶┐
-//!                                                  ├─▶ nt-core-capability-tree
-//!   neotrix-neobot（消费）───dispatch()────────────▶┘
+//!   neotrix-core（实现）  ──register_dispatcher()──┐
+//!                                                  ├─nt-core-capability-tree
+//!   neotrix-neobot（消费）───dispatch()────────────┘
 //! ```
 //!
 //! ## 关键性质
 //!
-//! - **无实现时 `dispatch` 返回 `None`** ⛔ **不是**错误、**不是**空成功
+//! - **无实现时 `dispatch` 返回 `None`** **不是**错误、**不是**空成功
 //!   ⇒ 调用方据此保持 fail-closed（`CAPABILITY_BODY_NOT_EXECUTED`）。
 //!   这条最重要：端口存在**绝不能**让「未执行」看起来像「执行了」。
 //! - **注册与调用可在不同进程**：本进程内未注册就是 `None`，
@@ -35,7 +35,7 @@
 //! 金丝雀窗口已按会话分桶，若实现方拿不到会话键，打点就无处归属
 //! ⇒ 端口签名必须携带它。
 
-// ⛔ S4（2026-10-09）：`BTreeMap` 原为影子 `Table` 服务，表已删除 ⇒ import 去掉。
+// S4（2026-10-09）：`BTreeMap` 原为影子 `Table` 服务，表已删除 ⇒ import 去掉。
 //    `Mutex` / `OnceLock` 仅 `test_guard` 所需，而 `test_guard` 带 `#[cfg(test)]`
 //    ⇒ 本 import 必须**同门控**（否则非 test 构建下确为 unused import）。
 //    （2026-10-18 勘正：原文写 clippy「误报」—— **不对**。CI 首跑实证：
@@ -53,7 +53,7 @@ pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T
 
 /// 派发函数签名（**async**）。
 ///
-/// # ✅ 当前形态（2026-10-06修正签名，S系列落地，2026-10-10删旧注册表）
+/// # 当前形态（2026-10-06修正签名，S系列落地，2026-10-10删旧注册表）
 ///
 /// - 签名是装箱 future（`BoxFuture`），与 `async fn` 执行入口对齐；
 ///   端口只产出 future 不 drive（执行器归属调用方，防嵌套运行时死锁）。
@@ -76,7 +76,7 @@ pub type DispatchFn =
 /// 生产应由**实现所在 crate**（core）在播种/装配时调用，**不要**由消费方注册
 /// —— 否则消费方就能为别人的能力提供实现，端口就失去了隔离意义。
 ///
-/// # ⛔ S4（2026-10-09）：**单存储**。影子 `Table` 已删除。
+/// # S4（2026-10-09）：**单存储**。影子 `Table` 已删除。
 ///
 /// 此前是「派发表 + 脊柱」双写，且脊柱写失败被 `let _ =` 吞掉
 /// （S2 暴露的静默饿死形态，由 `spine_sync_failure_count()` 兜底观测）。
@@ -84,18 +84,18 @@ pub type DispatchFn =
 /// 先前之所以返 `Ok`（P0 修复时的判断）是因为「派发表已就位，报 Err 是过度宣称」——
 /// 那个前提随 Table 一起消失了，故此处**恢复诚实报错**。
 ///
-/// ⚠️ 故 `spine_sync_failure_count()` 的语义随之收紧：它现在是
+/// 故 `spine_sync_failure_count()` 的语义随之收紧：它现在是
 ///    「历史上失败过的登记次数」，而**当次**失败已由 `Err` 表达。
 pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
     //
-    // ⛔ **不再传硬编码描述**（S1.3）。修复前恒传
+    // **不再传硬编码描述**（S1.3）。修复前恒传
     //    `("", "经 dispatch::register_dispatcher 登记的执行器")`，其危害有二：
     //    ① `category` 空 ⇒ `score_descriptor` 的分组权重（2.0）整档失效；
     //    ② 那句常量描述对**每个**能力都一样 ⇒ 相关性打分只能靠 id 区分，
     //       且它是纯噪音，不是真实描述。
     //    ⇒ 改为从市场清单取真元数据；不在清单里的**如实说未声明**，
     //       不编造描述（S1.4 会用 registry 的 license/version 再补一轮）。
-    // ⛔ 不复用 `descriptor_from`：那条要求 license/version 非空（fail-closed 的门），
+    // 不复用 `descriptor_from`：那条要求 license/version 非空（fail-closed 的门），
     //    而此处是**播种前**的登记，此刻 registry 可能尚未填上这两个字段。
     //    ⇒ 此处只取「清单能给」的字段，契约门留给 `sync_node_into_spine`（S1.4）。
     let desc = match crate::market::manifest_entry(id) {
@@ -141,7 +141,7 @@ pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
 
 /// 脊柱登记失败累计次数（进程级，**历史**值）。
 ///
-/// ⛔ **S4 后语义已变**：单存储下当次失败已由 `register_dispatcher` 的 `Err`
+/// **S4 后语义已变**：单存储下当次失败已由 `register_dispatcher` 的 `Err`
 ///    表达，本计数不再是「当次是否静默饿死」的判据（那类形态随 `Table` 删除
 ///    而整体消失），而是**累计发生过多少次登记失败**的健康指标。
 /// 判活：持续增长 ⇒ 脊柱锁反复投毒或 id 非法，值得查。
@@ -149,7 +149,7 @@ static SPINE_SYNC_FAILURES: std::sync::atomic::AtomicU64 = std::sync::atomic::At
 
 /// 失败 id 环形缓冲（上限 [`SPINE_SYNC_FAILURE_CAP`]）。
 ///
-/// ⛔ **刻意不引 `log`**：本 crate 明令「共享 crate 的运行时依赖保持为零」
+/// **刻意不引 `log`**：本 crate 明令「共享 crate 的运行时依赖保持为零」
 ///    （见 `Cargo.toml`），加 `log` 会破这条纪律。
 ///    且门/健康面读的是**机器可读状态**，不是日志行 —— 失败必须能被
 ///    读出来并定位到**具体能力**，否则「计数 > 0」仍然答不出「谁饿死了」。
@@ -178,7 +178,7 @@ pub fn spine_sync_failure_count() -> u64 {
 
 /// 最近发生脊柱同步失败的能力 id（**新 → 旧**，已去重，上限 [`SPINE_SYNC_FAILURE_CAP`]）。
 ///
-/// ⛔ 锁投毒时返回空 vec —— **「读不到」不等于「没有失败」**，
+/// 锁投毒时返回空 vec —— **「读不到」不等于「没有失败」**，
 ///    故调用方须结合 [`spine_sync_failure_count`] 判读，不可只看本函数。
 pub fn spine_sync_failure_ids() -> Vec<String> {
     SPINE_SYNC_FAILURE_IDS
@@ -200,13 +200,13 @@ pub fn spine_sync_failure_ids() -> Vec<String> {
 
 /// 某个 id 在**本进程**是否可派发（**id 级**探针，只读）。
 ///
-/// ⛔ **S4（2026-10-09）：实现改道脊柱。**
+/// **S4（2026-10-09）：实现改道脊柱。**
 /// 原实现 `table().contains_key(id)` 问的是影子表；Table 已删除，
 /// 故改为问**生产派发面本身** —— `spine::dispatch` 是否能给出实现。
 /// 这比原语义**更准**：原表只答「登记过」，答不出「登记过但脊柱缺项」
 /// （那正是 S2 暴露的静默饿死形态）。
 ///
-/// # ⛔ 它**不执行**实现
+/// # 它**不执行**实现
 ///
 /// 只解析执行器并丢弃 future，不 drive ⇒ 探针零副作用、零金丝雀打点
 /// （打点语义是「真被执行过」，见本文件头）。
@@ -218,9 +218,9 @@ pub fn is_registered(id: &str) -> bool {
 
 /// 清空**脊柱**（**仅测试用**：进程内注册是全局状态，测试之间需隔离）。
 ///
-/// ⛔ **S4（2026-10-09）**：原先清的是影子 `Table`；Table 已删除 ⇒ 改清脊柱。
+/// **S4（2026-10-09）**：原先清的是影子 `Table`；Table 已删除 ⇒ 改清脊柱。
 ///
-/// ⚠️ 必须与 [`test_guard`] 一起用：脊柱是**进程级全局**，
+/// 必须与 [`test_guard`] 一起用：脊柱是**进程级全局**，
 /// 而测试**并行**执行 ⇒ 一个测试的 `clear_for_tests()` 会清掉另一个刚注册的
 /// 实现（这正是原注释记录的那次实测故障）。
 #[cfg(test)]
@@ -316,7 +316,7 @@ mod tests {
         clear_for_tests();
     }
 
-    /// ⭐ 探针答的是「**这个 id** 可不可跑」，不是「有没有接上实现」。
+    /// 探针答的是「**这个 id** 可不可跑」，不是「有没有接上实现」。
     #[test]
     fn 探针按id判定而非按数量() {
         let _g = test_guard();
@@ -324,7 +324,7 @@ mod tests {
         register_dispatcher("NT-MIND::trade::probe", ok_impl).expect("注册");
         assert!(crate::spine::global_spine().lock().expect("锁").len() >= 1, "脊柱非 0 却答不出 id ⇒ 探针没意义");
         assert!(is_registered("NT-MIND::trade::probe"), "刚注册的 id 必须为真");
-        // ⛔ 计数非 0 **不能**推出别的 id 可跑 ⇒ 这正是探针存在的理由。
+        // 计数非 0 **不能**推出别的 id 可跑 ⇒ 这正是探针存在的理由。
         assert!(
             !is_registered("some-other-id"),
             "未注册 id 必须为假（fail-closed 方向：不得高估可执行性）"
@@ -359,7 +359,7 @@ mod tests {
 // - **脊柱 ⇒ `Table` 反向**（[`sync_spine_into_dispatch`]）：**显式**调用。
 //   因为 `Table` 只存**无捕获 `fn` 指针**，带状态的插件塞进去会**悄悄丢状态**
 //   ⇒ 绝不能自动同步，只能由调用方在知情下选择。
-//   ⛔ 契约由 trait 方法保证：`CapabilityExecutor::as_fn_ptr()` 默认 `None`，
+//   契约由 trait 方法保证：`CapabilityExecutor::as_fn_ptr()` 默认 `None`，
 //   **只有** `SpineExecutor`（无捕获适配器）才返回 `Some`。
 
 use crate::spine::{CapabilityDescriptor, SpineExecutor};
@@ -413,7 +413,7 @@ pub fn sync_node_into_spine(
                     .unwrap_or("")
                     .to_owned()
             };
-            // ⛔ S4（2026-10-09）：原先此处用 `table().get(&n.id)?` 探测存在性，
+            // S4（2026-10-09）：原先此处用 `table().get(&n.id)?` 探测存在性，
             //    而 Table 已删除 ⇒ 改为**只探测脊柱里有没有**。
             //    这是 S4 的关键改法：登记表一旦删除，「fn 指针从哪来」就必须
             //    改由脊柱自己回答（`SpineExecutor::as_fn_ptr`），
@@ -440,7 +440,7 @@ pub fn sync_node_into_spine(
             continue;
         }
         let desc = descriptor_from(reg, &id, &license, &version);
-        // ⛔ S4：fn 指针改从**脊柱现有执行器**取（`as_fn_ptr`），
+        // S4：fn 指针改从**脊柱现有执行器**取（`as_fn_ptr`），
         //    不再经过影子表。带状态的执行器 `as_fn_ptr() == None`
         //    ⇒ 与原 `sync_spine_into_dispatch` 同一处置：**跳过并报出，绝不静默降级**。
         let Some(f) = crate::spine::global_spine()
@@ -454,7 +454,7 @@ pub fn sync_node_into_spine(
         };
         let exec: std::sync::Arc<dyn crate::spine::CapabilityExecutor> =
             std::sync::Arc::new(SpineExecutor::new(desc, f));
-        // ⚠️ `with_spine` 返回 `Result<R>`，而闭包本身也返回 `Result` ⇒
+        // `with_spine` 返回 `Result<R>`，而闭包本身也返回 `Result` ⇒
         //    须解两层（此处写成 `and_then` 避免 `?` 提前返回丢计数）。
         let r = crate::spine::with_spine(|sp| {
             if sp.contains(&id) {
@@ -515,7 +515,7 @@ fn descriptor_from(
     desc
 }
 
-/// ⛔ **`sync_spine_into_dispatch` 已随 `Table` 一并删除（S4，2026-10-09）。**
+/// **`sync_spine_into_dispatch` 已随 `Table` 一并删除（S4，2026-10-09）。**
 ///
 /// 它是「脊柱 ⇒ 派发表」的**反向灌入**，存在的唯一理由是维护双存储。
 /// 单存储下它**没有作用对象**，且它内置的
@@ -563,7 +563,7 @@ mod sync_node_tests {
 
     /// **正向**：license+version 齐备 ⇒ 登记进脊柱，且**契约字段真的带过去了**。
     ///
-    /// ⛔ 这条是 S1.2 的全部意义：修复前 `sync_one_into_spine` 传的
+    /// 这条是 S1.2 的全部意义：修复前 `sync_one_into_spine` 传的
     ///    description 是硬编码常量、license/version 恒空 ⇒ 脊柱里没有契约。
     #[test]
     fn 契约齐备者被登记且字段进脊柱() {
@@ -633,7 +633,7 @@ mod sync_node_tests {
 
     /// **S1.3 正向**：登记即进脊柱，且带的是**清单里的真元数据**。
     ///
-    /// ⛔ 这条是 S1.3 的全部意义：修复前脊柱里每个能力的 description 都是
+    /// 这条是 S1.3 的全部意义：修复前脊柱里每个能力的 description 都是
     ///    同一句 `"经 dispatch::register_dispatcher 登记的执行器"`、`category` 为空
     ///    ⇒ `score_descriptor` 的描述权重(1.0)喂的是常量噪音、分组权重(2.0)整档失效。
     #[test]
@@ -726,7 +726,7 @@ mod spine_bridge_tests {
         let id = "test::bridge::stateful";
         crate::spine::with_spine(|sp| sp.register(std::sync::Arc::new(Stateful))).expect("锁").expect("登记应成功");
 
-        // ⛔ **S4（2026-10-09）**：原断言是「带状态执行器**不得**被塞进
+        // **S4（2026-10-09）**：原断言是「带状态执行器**不得**被塞进
         //    无捕获 fn 指针表」（因为 `sync_spine_into_dispatch` 会**丢状态**）。
         //    该函数已随 Table 删除 ⇒ 那道门连同它的存在理由一起消失。
         //
@@ -761,7 +761,7 @@ mod spine_sync_failure_tests {
         test_guard,
     };
 
-    /// ⛔ **本模块的覆盖边界，先读再信**（对齐本仓「绿 ≠ 有效」纪律）：
+    /// **本模块的覆盖边界，先读再信**（对齐本仓「绿 ≠ 有效」纪律）：
     ///
     /// 真实失败路径只有 `SpineError::Poisoned`（`sp.register`/`sp.replace`
     /// 在 `contains()` 已判定后不会返回 `AlreadyExists`/`NotFound`）。
@@ -772,7 +772,7 @@ mod spine_sync_failure_tests {
     /// ⇒ 本模块**不**尝试触发投毒，而是分别锁死两件可确定性验证的事：
     ///   ① 记录机制本身（计数 + 去重 + 上限）；
     ///   ② 成功路径**不**污染计数（否则这条计数毫无意义）。
-    /// ⛔ 端到端「投毒 ⇒ register_dispatcher 仍返 Ok 且计数 +1」**未被测试覆盖**，
+    /// 端到端「投毒 ⇒ register_dispatcher 仍返 Ok 且计数 +1」**未被测试覆盖**，
     ///    这是**已知缺口**，不是已验证。此处不得据此宣称「已验证不会饿死」。
 
     /// 记录失败 ⇒ 计数增加且能定位到具体能力 id。
@@ -781,7 +781,7 @@ mod spine_sync_failure_tests {
     /// 后者无法回答「哪个能力饿死了」。
     #[test]
     fn 失败被计数且可定位到能力id() {
-        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        // 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
         //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
         let _g = test_guard();
         let before = spine_sync_failure_count();
@@ -805,7 +805,7 @@ mod spine_sync_failure_tests {
     /// 同一 id 多次失败：计数**照增**（次数有意义），但 id 列表**去重**。
     #[test]
     fn 重复失败计数累加但id去重() {
-        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        // 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
         //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
         let _g = test_guard();
         let before = spine_sync_failure_count();
@@ -824,7 +824,7 @@ mod spine_sync_failure_tests {
     /// 缓冲区有上限 ⇒ 无界增长不可能（否则计数器本身变成内存泄漏）。
     #[test]
     fn 失败id缓冲有上限() {
-        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        // 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
         //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
         let _g = test_guard();
         for i in 0..(super::SPINE_SYNC_FAILURE_CAP + 10) {
@@ -835,7 +835,7 @@ mod spine_sync_failure_tests {
             "id 列表必须受 SPINE_SYNC_FAILURE_CAP 约束"
         );
         // 推入 cap::0 .. cap::{CAP+9} ⇒ 最旧的 cap::0 **应当**被挤出，
-        // 最新的 cap::{CAP+9} 必须保留。（⛔ 早先误断言 cap::0 必须在 ——
+        // 最新的 cap::{CAP+9} 必须保留。（早先误断言 cap::0 必须在 ——
         // 它是最旧的一条，被挤出才是正确行为。断言写错 ≠ 实现错。）
         let oldest = "test::cap::0".to_owned();
         let newest = format!("test::cap::{}", super::SPINE_SYNC_FAILURE_CAP + 9);
@@ -852,7 +852,7 @@ mod spine_sync_failure_tests {
     /// 成功登记**不得**污染失败计数 —— 否则这条计数是纯噪音，门读了反而被误导。
     #[test]
     fn 成功登记不污染失败计数() {
-        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        // 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
         //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
         let _g = test_guard();
         let id = "test::sync::clean";

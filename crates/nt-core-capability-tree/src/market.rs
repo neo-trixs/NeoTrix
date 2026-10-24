@@ -17,7 +17,7 @@
 //! | `version` | **本仓实现版本** | 调用方（core 用 `env!`，neobot 用自己的） |
 //! | `license` | **本仓的许可决策** | 调用方，但**共用本文件的串** |
 //!
-//! ⚠️ `version` 刻意**不在本清单里**：它是「实现所在 crate 的包版本」。
+//! `version` 刻意**不在本清单里**：它是「实现所在 crate 的包版本」。
 //! 若把它写成 `env!("CARGO_PKG_VERSION")`，在 core 里解析为 core 的版本、
 //! 在 neobot 里解析为neobot 的版本 —— **同一份清单会静默报告不同版本**。
 //!
@@ -33,7 +33,7 @@ use std::sync::{OnceLock, RwLock};
 
 /// 市场元数据的**规范键名** —— 本 crate 是唯一定义处。
 ///
-/// ⛔ `neotrix-neobot::nt_capability_market::meta_keys` 必须**引用本处**，
+/// `neotrix-neobot::nt_capability_market::meta_keys` 必须**引用本处**，
 /// 不得再硬编码字符串：两份键名会分叉，而 `metadata` 是
 /// `HashMap<String, serde_json::Value>` ⇒ **键名拼错不会报错**，
 /// 只会让值「读不出来」而静默降级。
@@ -72,13 +72,13 @@ pub enum Executability {
     /// **无可调用入口**（只有 engine 方法 / 只是知识包工厂）
     ///
     /// ⇒ 派发必然返 `None` ⇒ 调用方 fail-closed。
-    /// ⚠️ 上架它**不等于**它能干活；描述里必须写明。
+    /// 上架它**不等于**它能干活；描述里必须写明。
     DeclaredOnly,
     /// **有可调用入口，且已通过非桩证据测试**
     Executable,
     /// **有入口，但是脚手架**（各阶段业务逻辑未实现）
     ///
-    /// ⚠️ 最危险的一档：能跑通、有产出、却没做实事
+    /// 最危险的一档：能跑通、有产出、却没做实事
     /// （本轮 `foreign_trade_full_cycle` 即此档）。
     Scaffold,
 }
@@ -95,15 +95,15 @@ pub struct ManifestEntry {
     pub category: &'static str,
     /// 人读描述
     pub description: &'static str,
-    /// ⭐ 可执行性记账（见 [`Executability`]）
+    /// 可执行性记账（见 [`Executability`]）
     pub executability: Executability,
     /// 检索标签 —— 投影成 `CapabilityDescriptor::tags`，
     /// 是 `planner::score_descriptor` 里**权重最高的一档（3.0）**。
-    /// ⛔ 不填则该维度整档失效，相关性退化为「只靠 id 与描述」。
+    /// 不填则该维度整档失效，相关性退化为「只靠 id 与描述」。
     pub tags: &'static [&'static str],
     /// 入参 schema（**JSON 文本**）—— 见 [`Self::input_schema`]。
     ///
-    /// ⛔ **刻意用 `&'static str` 而非 `serde_json::Value`**：
+    /// **刻意用 `&'static str` 而非 `serde_json::Value`**：
     /// 本结构是 `Copy` 且以 `const` 数组承载，而 `Value` 既非 `Copy`
     /// 也不可在 `const` 上下文构造 ⇒ 存文本、运行时解析。
     /// （改成 `Value` 会连带毁掉 `Copy` 与两个 `const` 清单，属过度改动。）
@@ -113,7 +113,7 @@ pub struct ManifestEntry {
 impl ManifestEntry {
     /// 解析入参 schema。`None` = 未声明。
     ///
-    /// ⛔ 解析失败**返回 `None` 而非 panic**：清单是 `const`，
+    /// 解析失败**返回 `None` 而非 panic**：清单是 `const`，
     /// 里面写坏 JSON 属编译期就该发现的事，但 `const` 无法校验 ⇒
     /// 这里静默降级为「未声明」，交由调用方的 fail-closed 门拒掉。
     pub fn input_schema(&self) -> Option<serde_json::Value> {
@@ -123,7 +123,7 @@ impl ManifestEntry {
 
 /// 贸易能力的市场清单（**5 条**）。
 ///
-/// # ⭐ 这 5 条是**既有契约**（`7187e0b9`，2026-10-03，早于本轮），不是编造
+/// # 这 5 条是**既有契约**（`7187e0b9`，2026-10-03，早于本轮），不是编造
 ///
 /// 每个 id 都能在对应实现模块里找到**字面同串 + 注册调用**：
 ///
@@ -166,7 +166,7 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         // 取证自 `tree_dispatch.rs:62-67` 的 `Args` 结构：
         //   requirement / product_spec / market_env —— serde **无 Option 无 default**
         //   ⇒ 三者**均为必填**，缺失会在反序列化处 fail-closed。
-        // ⛔ 内层结构未展开：RequirementConfirmation/ProductSpec/MarketEnvironment
+        // 内层结构未展开：RequirementConfirmation/ProductSpec/MarketEnvironment
         //    字段众多，未逐字段取证前**不臆造**，故留空 object（= any）。
         input_schema_json: Some(
             r#"{"type":"object","properties":{"requirement":{"type":"object"},"product_spec":{"type":"object"},"market_env":{"type":"object"}},"required":["requirement","product_spec","market_env"]}"#,
@@ -208,20 +208,20 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         id: "NT-MIND::trade::foreign_trade_full_cycle",
         domain: crate::node::Domain::Mind,
         category: "trade/full-cycle",
-        // ⚠️⚠️ **诚实标注**：该能力的执行器目前是**阶段脚手架**——
+        // **诚实标注**：该能力的执行器目前是**阶段脚手架**——
         // 17 个阶段的业务逻辑全是注释，函数只推进状态机（实测 2026-10-06）。
         // ⇒ 上架它不等于它能干活。详见 FOLLOWUP-TASKS P0.4。
         description: "外贸全链（⚠️ 当前为阶段脚手架，未含各阶段业务逻辑）",
-        // ⚠️ 能跑通、有产出、却**没做实事** ⇒ 最危险的一档
+        // 能跑通、有产出、却**没做实事** ⇒ 最危险的一档
         executability: Executability::Scaffold,
         tags: &["trade", "full-cycle"],
         // 取证自 `tree_dispatch.rs:45`：`input` 整体反序列化为 `TradeContext`。
-        // ⛔ `TradeContext` 字段未逐项取证 ⇒ 只声明"顶层是个 object"，
-        //    不编造字段名。⚠️ 该能力是 Scaffold：schema 能过不代表它能干活。
+        // `TradeContext` 字段未逐项取证 ⇒ 只声明"顶层是个 object"，
+        //    不编造字段名。该能力是 Scaffold：schema 能过不代表它能干活。
         input_schema_json: Some(r#"{"type":"object"}"#),
     },
     ManifestEntry {
-        // ⭐ 外贸知识库（2026-10-10）。与上面几个「只有知识包/没有执行器」的
+        // 外贸知识库（2026-10-10）。与上面几个「只有知识包/没有执行器」的
         //    trade 能力不同：这条**有真实数据后端**（SQLite KB，26 份已核对
         //    价格表 + 2616 客户 + 778 合同 + 30842 资产）与真实派发器
         //    （`tree_dispatch::dispatch_trade_kb`）。
@@ -246,7 +246,7 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
 ///
 /// - 域不同：本条是 `Act`（`nt_file_ability` L1 叶子），TRADE 条是 `Memory`/`Mind`；
 /// - TRADE 清单是**既有契约**（`7187e0b9`），不动它，只在 `all_manifest_entries` 处并链。
-///   调用方一律走 [`manifest_entry`] / [`all_manifest_entries`]，⛔ 不得再直接
+///   调用方一律走 [`manifest_entry`] / [`all_manifest_entries`]，不得再直接
 ///   `TRADE_MANIFEST.iter()`（那会漏掉本条，重演 2026-10-08「已上架却报未上架」）。
 pub const OFFICE_MANIFEST: &[ManifestEntry] = &[
     ManifestEntry {
@@ -275,7 +275,7 @@ const RUNTIME_MANIFEST_REL: &str = "config/market-manifest.json";
 
 /// 查找运行时清单：env 显式路径 > cwd > 可执行文件旁 > 源码树（测试/开发）。
 ///
-/// ⛔ 找不到**不是错误**：回退编译期 const（fail-safe）。
+/// 找不到**不是错误**：回退编译期 const（fail-safe）。
 fn find_runtime_manifest() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("NT_MARKET_MANIFEST") {
         let p = p.trim();
@@ -304,7 +304,7 @@ fn find_runtime_manifest() -> Option<PathBuf> {
 /// `&'static str`，而运行时外部化必然产生拥有所有权的 `String`。**一次性、
 /// 有界**（清单条数 × 字段数），不是每次调用泄漏 —— 这是保留既有 `Copy`
 /// 契约、避免把 `ManifestEntry` 改成 `String` 牵动 `dispatch.rs` 等全部调用方
-/// 的最小代价。⛔ 不得在热路径（每次 invoke）调用本函数。
+/// 的最小代价。不得在热路径（每次 invoke）调用本函数。
 fn parse_manifest_json(text: &str) -> Result<Vec<ManifestEntry>, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("JSON 解析失败: {e}"))?;
@@ -410,7 +410,7 @@ fn compiled_manifest_entries() -> &'static [ManifestEntry] {
 /// 里 ⇒ 增删一条能力要改 Rust + 全量重编。外部化后改 JSON 即可，重编只剩
 /// 真正的代码变更。
 ///
-/// ⚠️ 本函数是**一次性**解析（`OnceLock`）；热更走
+/// 本函数是**一次性**解析（`OnceLock`）；热更走
 /// [`reload_runtime_manifest`]（覆盖层），两者分工：
 /// `OnceLock` = 首次兜底（读一次，永久有效）；覆盖层 = 可替换的当前值。
 fn runtime_manifest_entries() -> &'static [ManifestEntry] {
@@ -428,7 +428,7 @@ fn runtime_manifest_entries() -> &'static [ManifestEntry] {
                 leaked
             }
             Err(e) => {
-                // ⛔ 不静默：坏清单若静默回退，改 JSON 的人会以为生效了。
+                // 不静默：坏清单若静默回退，改 JSON 的人会以为生效了。
                 eprintln!(
                     "[market] 运行时清单 {} 不可用（{e}）⇒ 回退编译期清单；本次改动不生效",
                     path.display()
@@ -487,7 +487,7 @@ pub const MAX_RUNTIME_RELOADS: usize = 256;
 ///
 /// # 失败语义（fail-closed）
 ///
-/// ⛔ 绝不「热更失败 ⇒ 换成编译期清单」—— 那会把「已上架能力」悄悄变成
+/// 绝不「热更失败 ⇒ 换成编译期清单」—— 那会把「已上架能力」悄悄变成
 /// 「没上架」，是比不热更更坏的结果。
 ///
 /// # 有界
@@ -521,7 +521,7 @@ pub fn reload_runtime_manifest_from(path: &std::path::Path) -> Result<usize, Str
     guard.reloads += 1;
     // 旧版本入历史栈 ⇒ 市场清单也有「一键退版」（与插件侧回滚栈对称）。
     //
-    // ⚠️ 覆盖层还没装过时（进程刚启动、当前生效的是 `OnceLock` 那份），
+    // 覆盖层还没装过时（进程刚启动、当前生效的是 `OnceLock` 那份），
     // **必须把那份也入栈** —— 否则第一次热更就没有「上一版」可退
     // （实测：启动后直接 `/reload` ⇒ `rollback_ready = 0` ⇒ 退不回启动态）。
     let previous = guard.entries.or_else(|| Some(runtime_manifest_entries()));
@@ -586,14 +586,14 @@ fn effective_runtime_manifest() -> &'static [ManifestEntry] {
 /// `TRADE_MANIFEST` 原是唯一 id 源，于是**只看贸易清单**的调用方
 /// 即「已上架且已接线的真实能力，在晶体 CLI 上被报成『能力未上架』」。
 /// ⇒ 需要「这个 id 是什么」的地方必须走本函数，
-/// ⛔ 不得再直接 `TRADE_MANIFEST.iter()`。
+/// 不得再直接 `TRADE_MANIFEST.iter()`。
 pub fn manifest_entry(id: &str) -> Option<&'static ManifestEntry> {
     all_manifest_entries().find(|e| e.id == id)
 }
 
 /// **全部清单条目** —— 两侧共读的唯一 id 源（运行时 JSON 优先，const 回退）。
 ///
-/// ⚠️ 热更后取的是**覆盖层**那份（[`reload_runtime_manifest`]）。
+/// 热更后取的是**覆盖层**那份（[`reload_runtime_manifest`]）。
 pub fn all_manifest_entries() -> impl Iterator<Item = &'static ManifestEntry> {
     effective_runtime_manifest().iter()
 }
@@ -628,7 +628,7 @@ mod tests {
 
     /// 清单 id 必须是**能力树 id 形态**（含两个 `::`），否则反向核对照不上。
     /// 清单 id 必须是**能力树 id** 形态（`域::模块::实例`，`::` 恰 2 次）。
-    /// ⛔ 走 `all_manifest_entries` 而非单清单：单清单迭代会漏掉另一份，形态门即失效。
+    /// 走 `all_manifest_entries` 而非单清单：单清单迭代会漏掉另一份，形态门即失效。
     #[test]
     fn 清单id是能力树形态() {
         for e in all_manifest_entries() {
@@ -664,7 +664,7 @@ mod two_manifest_tests {
 
 
     /// `manifest_ids()` 必须覆盖两个编译期清单（防止又有人只迭代贸易清单）。
-    /// ⛔ 不断言具体条数：运行时 JSON 可以**只改 JSON 新增**能力，条数会变；
+    /// 不断言具体条数：运行时 JSON 可以**只改 JSON 新增**能力，条数会变；
     /// 锁的是「编译期下界 + office 覆盖」，不是快照相等。
     #[test]
     fn ids覆盖两个清单() {
