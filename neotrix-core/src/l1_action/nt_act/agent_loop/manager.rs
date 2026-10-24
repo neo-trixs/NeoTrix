@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::l1_action::traits::{CapabilityError, Plan, PlanResult};
 use super::trait_::{AgentLoop, AgentPlan, AgentLoopError, Adaptation, AdaptationStrategy, Objective, ExecutionResult, VerificationResult, PlanStep, StepOutput};
 use super::config::LoopConfig;
-use super::executor::AgentExecutor;
+use super::executor::AgentExecutor as AgentExecutorConcrete;
 use super::auditor::Auditor;
 
 /// Task status tracked by the Manager.
@@ -48,7 +48,7 @@ pub struct ManagedTask {
 pub struct Manager {
     config: LoopConfig,
     tasks: Arc<Mutex<HashMap<String, ManagedTask>>>,
-    executor: Option<Arc<dyn AgentExecutor>>,
+    executor: Option<Arc<AgentExecutorConcrete>>,
     auditor: Option<Arc<Auditor>>,
     max_concurrent: usize,
 }
@@ -66,7 +66,7 @@ impl Manager {
     }
 
     /// Set the executor to use for task execution.
-    pub fn with_executor(mut self, executor: Arc<dyn AgentExecutor>) -> Self {
+    pub fn with_executor(mut self, executor: Arc<AgentExecutorConcrete>) -> Self {
         self.executor = Some(executor);
         self
     }

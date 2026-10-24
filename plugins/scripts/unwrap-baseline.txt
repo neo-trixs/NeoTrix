@@ -498,3 +498,4 @@ neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rsresetletmutinn
 neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rsstateletinner=self.inner.lock().unwrap();	unwrap
 neotrix-core/src/l6_meta/nt_core_self/evolution_loop/nt_actor.rsact_roundapply_execution_result(pool,self.feedback.history.last().unwrap());	unwrap
 neotrix-core/src/l6_meta/nt_core_self/nt_evolution_scheduler.rsadd_proposalscore:self.pool.get(&id).unwrap().score,	unwrap
+neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/nt_terminal.rs<toplevel>.expect("")	expect
