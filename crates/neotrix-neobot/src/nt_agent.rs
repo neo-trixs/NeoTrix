@@ -1432,6 +1432,7 @@ fn run_loop(
                                     .chars()
                                     .take(120)
                                     .collect::<String>(),
+                                image: o.image.clone(),
                             },
                         ),
                         Err(err) => record_computer_receipt(
@@ -2772,7 +2773,7 @@ fn computer_act_fn(
     _: &crate::nt_changes::ChangeSink<'_>,
     _: &StopToken,
 ) -> Result<ToolOutcome, NtBotError> {
-    Ok(execute_computer(call)?.into())
+    execute_computer(call)
 }
 
 fn web_search_fn(
@@ -3203,14 +3204,21 @@ fn peek_before(full: &std::path::Path) -> Option<String> {
 }
 
 /// computer 执行 — 当前 Noop 后端诚实失败 (调用方转失败结果回填模型).
-fn execute_computer(call: &crate::nt_types::ToolCall) -> Result<ToolResult, NtBotError> {
+///
+/// 截图类动作若后端能抓图，回执里带 `ImagePart`；经 `ToolOutcome.image` 在
+/// 下一次请求里升级成真正的 `image_url` 多模态部件（与 MCP 图像块同一条路）。
+fn execute_computer(call: &crate::nt_types::ToolCall) -> Result<ToolOutcome, NtBotError> {
     use crate::nt_computer::{execute_with_registered, parse_computer_call};
     let parsed = parse_computer_call(&call.args)?;
-    let output = execute_with_registered(&parsed)?;
-    Ok(ToolResult {
-        ok: true,
-        output,
-        truncated: false,
+    let receipt = execute_with_registered(&parsed)?;
+    Ok(ToolOutcome {
+        result: ToolResult {
+            ok: true,
+            output: receipt.output,
+            truncated: false,
+        },
+        image: receipt.image,
+        authority: crate::nt_plugins::ProcessAuthority::Undeclared,
     })
 }
 

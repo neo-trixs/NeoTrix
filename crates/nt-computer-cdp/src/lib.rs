@@ -198,7 +198,7 @@ impl neotrix_neobot::nt_computer::ComputerBackend for SharedCdp {
     fn execute(
         &self,
         call: &neotrix_neobot::nt_computer::ComputerCall,
-    ) -> Result<String, NtBotError> {
+    ) -> Result<neotrix_neobot::nt_computer::ComputerExecResult, NtBotError> {
         self.0.execute(call)
     }
 }

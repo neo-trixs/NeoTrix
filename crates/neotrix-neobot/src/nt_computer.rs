@@ -94,7 +94,30 @@ pub fn parse_computer_call(args: &serde_json::Value) -> Result<ComputerCall, NtB
 /// computer 后端接口 — 真实现 (浏览器/CDP) 按此 trait 接入.
 pub trait ComputerBackend {
     fn backend_id(&self) -> &str;
-    fn execute(&self, call: &ComputerCall) -> Result<String, NtBotError>;
+    /// 执行一次动作。返回文本输出（进账本/模型），截图类动作可附 `image`。
+    fn execute(&self, call: &ComputerCall) -> Result<ComputerExecResult, NtBotError>;
+}
+
+/// 一次 computer 动作的执行结果（文本输出 + 可选图像部件）。
+///
+/// 为什么把 `image` 锁在这一个结构体上：全仓只有一个动作（`Screenshot`）会
+/// 产出图像，散到 `String` 返回值里只会逼着每个后端都多想一个字段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComputerExecResult {
+    /// 文本输出（写动作带 `|verify=…` 三态后缀）。
+    pub output: String,
+    /// 截图类动作产出的图像部件（仅 `Screenshot` 且后端能抓图时有值）。
+    pub image: Option<crate::nt_types::ImagePart>,
+}
+
+impl ComputerExecResult {
+    /// 纯文本结果（无图像）。
+    pub fn text(output: impl Into<String>) -> Self {
+        Self {
+            output: output.into(),
+            image: None,
+        }
+    }
 }
 
 /// 空后端 — 永远诚实失败, 不伪造任何屏幕/点击结果.
@@ -106,7 +129,7 @@ impl ComputerBackend for NoopBackend {
         "noop"
     }
 
-    fn execute(&self, call: &ComputerCall) -> Result<String, NtBotError> {
+    fn execute(&self, call: &ComputerCall) -> Result<ComputerExecResult, NtBotError> {
         Err(NtBotError::Engine {
             engine: "computer".to_owned(),
             reason: format!(
@@ -157,6 +180,13 @@ pub struct ActionReceipt {
     pub advice: RetryAdvice,
     /// 人话原因（失败/未知时必填）。
     pub detail: String,
+    /// 截图类动作产出的图像部件（仅 `Screenshot` 且后端能抓图时有值）。
+    ///
+    /// 为什么单独开字段而不进 `detail`：`detail` 是纯文本通道，塞 base64 只
+    /// 会得到一堵字符墙；图像走这个侧信道，由上层经 `ToolOutcome.image` 在
+    /// 下一次请求里升级成真正的 `image_url` 多模态部件（与 MCP 图像块同一条路）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<crate::nt_types::ImagePart>,
 }
 
 /// 把网关/后端错误映射成「三态 + 四档建议」。
@@ -200,6 +230,7 @@ pub fn receipt_for_error(action: &str, err: &NtBotError) -> ActionReceipt {
         outcome,
         advice,
         detail,
+        image: None,
     }
 }
 
@@ -302,6 +333,18 @@ pub trait CdpTransport {
     fn current_url(&self) -> Option<String> {
         None
     }
+    /// 抓当前页截图，回传 PNG 原始字节（同步，宿主负责超时）。
+    ///
+    /// 默认实现明确报错：窄口本身不画像素，也没有任何「兜底成纯文本」的退化
+    /// —— 那样会**假装截图成功**，模型据此以为看见了画面（编造），比直说
+    /// 「这个后端抓不了图」坏得多。能抓图的后端（CDP/screen capture）必须显式
+    /// 覆写本方法，让 `Screenshot` 动作真的产出 `ImagePart`。
+    fn screenshot(&self) -> Result<Vec<u8>, NtBotError> {
+        Err(NtBotError::Engine {
+            engine: "computer".to_owned(),
+            reason: "this computer transport cannot capture a screenshot".to_owned(),
+        })
+    }
 }
 
 /// 把动作编译成**确定性 JS**（不拼字符串进 eval 之外的通道）。
@@ -370,7 +413,10 @@ fn compile_action(call: &ComputerCall) -> Result<(String, bool), NtBotError> {
                 true,
             )
         }
-        ComputerAction::Screenshot => ("'screenshot-not-supported-by-narrow-port'".to_owned(), false),
+        // 截图不在此编译成 JS：它走 transport 的 `screenshot()`（拿 PNG 字节），
+        // 不是 `evaluate`。标非写动作 ⇒ 不追加 verify 后缀、不触发「写动作非确认」
+        // 的未知判定。编译阶段若仍落到这里说明调用方没走截图分支（见 `execute`）。
+        ComputerAction::Screenshot => ("".to_owned(), false),
         // 文件类动作**不属于**浏览器窄口：workspace 文件读写走 nt_workspace jail，
         //    在这里重做一遍就是造第二条无门路径（合规问题，不是能力问题）。
         ComputerAction::ReadFile | ComputerAction::WriteFile | ComputerAction::ListFiles => {
@@ -402,8 +448,18 @@ impl<T: CdpTransport> ComputerBackend for CdpBackend<T> {
         "cdp"
     }
 
-    fn execute(&self, call: &ComputerCall) -> Result<String, NtBotError> {
+    fn execute(&self, call: &ComputerCall) -> Result<ComputerExecResult, NtBotError> {
         let (script, is_write) = compile_action(call)?;
+        // 截图走专属通道：transport 抓 PNG 字节 → 真 `ImagePart`（不是文本 stub）。
+        // 与 `MCP image 块 → ImagePart`、`read_image → ImagePart` 同一条多模态路。
+        if call.action == ComputerAction::Screenshot {
+            let bytes = self.transport.screenshot()?;
+            let part = crate::nt_vision::load_image_bytes(&bytes)?;
+            return Ok(ComputerExecResult {
+                output: format!("screenshot captured ({} bytes, {})", bytes.len(), part.media_type),
+                image: Some(part),
+            });
+        }
         let out = self.transport.evaluate(&script)?;
         // 回读语义：写动作若回执不是明确成功词 ⇒ 效果未知（**不许重试**）。
         // 确认词五元（吸收档 §D 原判：clicked/typed/navigating/keyed/scrolled；
@@ -426,7 +482,7 @@ impl<T: CdpTransport> ComputerBackend for CdpBackend<T> {
         } else {
             ""
         };
-        Ok(format!("{out}{suffix}"))
+        Ok(ComputerExecResult::text(format!("{out}{suffix}")))
     }
 }
 
@@ -481,7 +537,7 @@ pub fn register_computer_backend(factory: ComputerBackendFactory) {
 /// 解析后端执行（`execute_computer` 唯一入口）：已注册走工厂，
 /// 未注册走 [`NoopBackend`]。工厂错原样透出（`Io` ⇒ 回执 Unknown，
 /// 见 `receipt_for_error` —— 浏览器挂了不是“参数错”，不许 Stop 了事）。
-pub(crate) fn execute_with_registered(call: &ComputerCall) -> Result<String, NtBotError> {
+pub(crate) fn execute_with_registered(call: &ComputerCall) -> Result<ComputerExecResult, NtBotError> {
     match BACKEND_FACTORY.get() {
         Some(factory) => factory()?.execute(call),
         None => NoopBackend.execute(call),
@@ -758,7 +814,7 @@ mod tests {
         let out = CdpBackend::new(t)
             .execute(&mk(ComputerAction::Click, "#go", ""))
             .expect("click 应成");
-        assert_eq!(out, "clicked|verify=match", "{out}");
+        assert_eq!(out.output, "clicked|verify=match", "{out:?}");
         // 无元素 ⇒ Io（写动作非确认词）。
         let t = StubTransport::new("no-element", "absent");
         let err = CdpBackend::new(t)
@@ -778,7 +834,7 @@ mod tests {
         let out = backend
             .execute(&mk(ComputerAction::Type, "#q", "hi"))
             .expect("type 应成");
-        assert!(out.starts_with("typed|verify="), "{out}");
+        assert!(out.output.starts_with("typed|verify="), "{out:?}");
     }
 
     /// 编译形门（熔炼三点的文本证据）：点按/输入脚本含入视+二分分支；
@@ -810,6 +866,7 @@ mod tests {
     #[test]
     fn registered_factory_serves_dispatch() {
         use super::{ComputerBackend, ComputerCall, execute_with_registered};
+        use super::ComputerExecResult;
         use std::sync::atomic::{AtomicUsize, Ordering};
         static CALLS: AtomicUsize = AtomicUsize::new(0);
         struct Dummy;
@@ -817,9 +874,9 @@ mod tests {
             fn backend_id(&self) -> &str {
                 "dummy"
             }
-            fn execute(&self, _call: &ComputerCall) -> Result<String, crate::NtBotError> {
+            fn execute(&self, _call: &ComputerCall) -> Result<ComputerExecResult, crate::NtBotError> {
                 CALLS.fetch_add(1, Ordering::SeqCst);
-                Ok("dummy-ok".to_owned())
+                Ok(ComputerExecResult::text("dummy-ok"))
             }
         }
         fn factory() -> Result<Box<dyn ComputerBackend>, crate::NtBotError> {
@@ -832,7 +889,7 @@ mod tests {
             text: String::new(),
         };
         let out = execute_with_registered(&call).expect("工厂应接管");
-        assert_eq!(out, "dummy-ok");
+        assert_eq!(out.output, "dummy-ok");
         assert_eq!(CALLS.load(Ordering::SeqCst), 1, "恰好一次派发");
     }
 
@@ -885,8 +942,8 @@ mod tests {
         let ok = CdpBackend::new(Fake { calls: RefCell::new(vec![]), reply: "clicked".into() });
         let call = parse_computer_call(&serde_json::json!({"action":"click","target":"#go"})).expect("parse");
         let out = ok.execute(&call).expect("exec");
-        assert!(out.starts_with("clicked"), "{out}");
-        assert!(out.contains("verify="), "写动作必须带回读三态: {out}");
+        assert!(out.output.starts_with("clicked"), "{out:?}");
+        assert!(out.output.contains("verify="), "写动作必须带回读三态: {out:?}");
         let logged = ok.transport.calls.borrow()[0].clone();
         assert!(logged.contains("querySelector(\"#go\")"), "选择器必须是 JSON 转义后的字面量: {logged}");
 
@@ -914,6 +971,16 @@ mod tests {
                     Ok("clicked".to_owned())
                 }
             }
+            fn screenshot(&self) -> Result<Vec<u8>, NtBotError> {
+                // 1x1 透明 PNG（魔数合法即可；`nt_vision` 不解码像素）。
+                Ok(vec![
+                    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+                    0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+                    0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+                    0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+                    0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+                ])
+            }
         }
 
         let call = parse_computer_call(&serde_json::json!({"action":"click","target":"#go"})).expect("parse");
@@ -925,14 +992,66 @@ mod tests {
             let out = CdpBackend::new(Probe { probe_reply: reply })
                 .execute(&call)
                 .expect("exec");
-            assert!(out.ends_with(want), "reply={reply} out={out}");
+            assert!(out.output.ends_with(want), "reply={reply} out={out:?}");
         }
         // 读动作不追加 verify 后缀
         let read = parse_computer_call(&serde_json::json!({"action":"screenshot"})).expect("parse");
         let out = CdpBackend::new(Probe { probe_reply: "present" })
             .execute(&read)
             .expect("exec");
-        assert!(!out.contains("verify="), "{out}");
+        assert!(!out.output.contains("verify="), "{out:?}");
+    }
+
+    /// 截图动作经 transport 抓图 ⇒ 真的产出 `ImagePart`（不是文本 stub）。
+    ///
+    /// 这是 `neobot-multimodal` 的诚实遗留补完：computer `Screenshot` 此前只回
+    /// 一句文本，模型看不见图。本测断言回执带 `image`，且部件是**真 base64
+    /// data URL 形态**（魔数合法 PNG ⇒ `image/png`），与 MCP 图像块、`read_image`
+    /// 走同一条多模态路 ⇒ 下一轮请求里升级成 `image_url` 部件。
+    #[test]
+    fn screenshot_action_produces_real_image_part() {
+        use super::{CdpBackend, CdpTransport, ComputerBackend};
+        use crate::nt_error::NtBotError;
+        // 1x1 透明 PNG（魔数合法即可；`nt_vision` 不解码像素）。
+        const PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        struct Shot;
+        impl CdpTransport for Shot {
+            fn evaluate(&self, _script: &str) -> Result<String, NtBotError> {
+                Ok("clicked".to_owned())
+            }
+            fn screenshot(&self) -> Result<Vec<u8>, NtBotError> {
+                Ok(PNG.to_vec())
+            }
+        }
+        let call = parse_computer_call(&serde_json::json!({"action": "screenshot"})).expect("parse");
+        let out = CdpBackend::new(Shot).execute(&call).expect("exec");
+        let part = out.image.expect("截图必须产出 ImagePart");
+        assert_eq!(part.media_type, "image/png", "魔数嗅探应判 png");
+        assert!(part.data_url().starts_with("data:image/png;base64,"), "{}", part.data_url());
+        // 文本侧不泄漏 base64 墙：输出是结构化提示，不是整张图。
+        assert!(!out.output.contains(&part.base64), "{:?}", out.output);
+    }
+
+    /// 抓不到图的 transport ⇒ `Screenshot` 诚实失败（不伪造截图）。
+    #[test]
+    fn screenshot_without_capture_fails_honestly() {
+        use super::{CdpBackend, CdpTransport, ComputerBackend};
+        use crate::nt_error::NtBotError;
+        struct NoShot;
+        impl CdpTransport for NoShot {
+            fn evaluate(&self, _script: &str) -> Result<String, NtBotError> {
+                Ok("clicked".to_owned())
+            }
+        }
+        let call = parse_computer_call(&serde_json::json!({"action": "screenshot"})).expect("parse");
+        let err = CdpBackend::new(NoShot).execute(&call).expect_err("无抓图能力必须失败");
+        assert!(err.to_string().contains("cannot capture"), "{err}");
     }
 
     #[test]

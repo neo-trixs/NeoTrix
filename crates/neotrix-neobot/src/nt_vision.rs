@@ -181,6 +181,33 @@ pub fn load_image(workspace: &Path, rel: &str) -> Result<(ImagePart, ImageKind),
     ))
 }
 
+/// 从一段已抓到的图像字节直接造 `ImagePart`（无需落盘/工作区路径）。
+///
+/// 判据与 [`load_image`] 同款：魔数嗅探（不是扩展名） + `IMAGE_SIZE_CAP` 上限
+/// 且越线即拒。截图路径（computer `Screenshot`、CDP `transport.screenshot()`）
+/// 拿到的就是 PNG 字节，走这条比「先写盘再 `load_image`」少一次 IO。
+pub fn load_image_bytes(bytes: &[u8]) -> Result<ImagePart, NtBotError> {
+    if bytes.len() > IMAGE_SIZE_CAP {
+        return Err(NtBotError::Invalid(format!(
+            "image too large: {} bytes > {IMAGE_SIZE_CAP} cap (shrink it locally first)",
+            bytes.len()
+        )));
+    }
+    if bytes.is_empty() {
+        return Err(NtBotError::Invalid("empty image bytes (no pixels captured)".to_owned()));
+    }
+    let head: &[u8] = &bytes[..SNIFF_LEN.min(bytes.len())];
+    let Some(kind) = detect_kind(head) else {
+        return Err(NtBotError::Invalid(
+            "not a supported image: supported types are png/jpeg/gif/webp".to_owned(),
+        ));
+    };
+    Ok(ImagePart {
+        media_type: kind.media_type().to_owned(),
+        base64: base64_encode(bytes),
+    })
+}
+
 /// base64 标准字母表（RFC 4648 §4，带 `+` / `/` 与 `=` padding）。
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
