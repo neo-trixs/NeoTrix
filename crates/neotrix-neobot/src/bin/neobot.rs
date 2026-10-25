@@ -202,6 +202,15 @@ enum Cmd {
     },
     /// humanlayer/12-factor-agents 设计判据审计（纯规则，零 I/O）。
     TwelveFactorAudit,
+    /// 上下文打包（gitingest 吸收）：单文件/目录 → 模型易读文本。
+    ContextPack {
+        /// 打包路径（相对 workspace；缺省 workspace 根）。
+        #[arg(long)]
+        path: Option<String>,
+        /// 输出文件（缺省 stdout）。
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// 插件隔离（坏插件移入 disabled/，恢复移回；文件位置即状态）.
     Plugin {
         #[command(subcommand)]
@@ -1303,6 +1312,7 @@ fn real_main() -> Result<(), NtBotError> {
             MemoryCmd::Review => cmd_memory_review(),
         },
         Cmd::TwelveFactorAudit => cmd_twelve_factor_audit(),
+        Cmd::ContextPack { path, out } => cmd_context_pack(path.as_deref(), out.as_deref()),
         Cmd::Member { cmd } => match cmd {
             MemberCmd::Add { id, kind } => cmd_member_add(&id, &kind),
             MemberCmd::List => cmd_member_list(),
@@ -2767,11 +2777,71 @@ fn cmd_twelve_factor_audit() -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     let store = open_store(&cfg)?;
     let engine = resolve_run_engine(&mut cfg, &store, "", None, None)?;
-    let report = nt_twelve_factor::audit_twelve_factor(
-        &cfg,
-        engine.as_ref(),
-    );
+    let report = nt_twelve_factor::audit_twelve_factor(&cfg, engine.as_ref());
     println!("{}", nt_twelve_factor::format_report(&report));
+    Ok(())
+}
+
+/// `neobot context-pack` — 把工作区文件打包成模型易读的单文本。
+///
+/// 路径必须先过 `jail_join`，输出文件也限制在工作区内；二进制与不可读
+/// 文件进入结构化报告，不伪装成空正文。
+fn cmd_context_pack(path: Option<&str>, out: Option<&std::path::Path>) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_context_pack::{Pack, PackFilter, PackLimits};
+    use neotrix_neobot::nt_workspace::jail_join;
+
+    let cfg = load_config()?;
+    let rel = path.unwrap_or("");
+    let target = jail_join(&cfg.workspace_dir, rel)?;
+    if !target.exists() {
+        return Err(NtBotError::Invalid(format!(
+            "context-pack: path does not exist: {rel}"
+        )));
+    }
+
+    let mut pack = Pack::new(PackLimits::default(), PackFilter::default());
+    let mut text = String::new();
+    if target.is_dir() {
+        pack.pack_dir(&target, &mut text)?;
+    } else {
+        let bytes = std::fs::read(&target)?;
+        pack.add_file(rel, &bytes, &mut text)?;
+    }
+
+    let result = pack.result();
+    eprintln!(
+        "context-pack: files={} bytes={} tokens~{} skipped_binary={} skipped_unreadable={} unreadable_dirs={}",
+        pack.files(),
+        pack.written(),
+        Pack::count_tokens(&text),
+        result.skipped_binary,
+        result.skipped_unreadable,
+        result.unreadable_dirs,
+    );
+    if let Some(decision) = pack.decision() {
+        eprintln!("context-pack: limit reached: {decision:?}");
+    }
+
+    match out {
+        Some(path) => {
+            let out_path = jail_join(&cfg.workspace_dir, &path.to_string_lossy())?;
+            if let Some(parent) = out_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&out_path, text)?;
+            println!("context-pack ok: {}", out_path.to_string_lossy());
+        }
+        None => {
+            use std::io::Write as _;
+            let mut stdout = std::io::stdout();
+            if let Err(err) = stdout.write_all(text.as_bytes()) {
+                if err.kind() == std::io::ErrorKind::BrokenPipe {
+                    return Ok(());
+                }
+                return Err(NtBotError::Io(err.to_string()));
+            }
+        }
+    }
     Ok(())
 }
 
