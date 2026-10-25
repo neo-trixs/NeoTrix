@@ -29,6 +29,8 @@
 
 use std::path::PathBuf;
 
+use neotrix_neobot::nt_twelve_factor;
+
 use clap::{Parser, Subcommand};
 use neotrix_neobot::{
     Actor, CliEngine, EngineAdapter, EngineKind, HttpEngine, LocalEchoEngine, NeobotConfig,
@@ -198,6 +200,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: MemoryCmd,
     },
+    /// humanlayer/12-factor-agents 设计判据审计（纯规则，零 I/O）。
+    TwelveFactorAudit,
     /// 插件隔离（坏插件移入 disabled/，恢复移回；文件位置即状态）.
     Plugin {
         #[command(subcommand)]
@@ -1298,6 +1302,7 @@ fn real_main() -> Result<(), NtBotError> {
             MemoryCmd::Undo => cmd_memory_undo(),
             MemoryCmd::Review => cmd_memory_review(),
         },
+        Cmd::TwelveFactorAudit => cmd_twelve_factor_audit(),
         Cmd::Member { cmd } => match cmd {
             MemberCmd::Add { id, kind } => cmd_member_add(&id, &kind),
             MemberCmd::List => cmd_member_list(),
@@ -2750,6 +2755,23 @@ fn cmd_acp() -> Result<(), NtBotError> {
         std::sync::Arc::new(cfg),
     ));
     neotrix_neobot::nt_acp::serve_stdio(agent);
+    Ok(())
+}
+
+/// `neobot twelve-factor-audit`：对 neobot 的全部 12 因子做纯规则审计。
+///
+/// 审计本身零 I/O；CLI 只负责装载**真实配置与真实引擎**。旧实现另造
+/// `default_local` + 错位 `.neobot` 路径 + `CliEngine("echo")`，审计对象
+/// 与用户实际运行环境不是同一个东西。
+fn cmd_twelve_factor_audit() -> Result<(), NtBotError> {
+    let mut cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let engine = resolve_run_engine(&mut cfg, &store, "", None, None)?;
+    let report = nt_twelve_factor::audit_twelve_factor(
+        &cfg,
+        engine.as_ref(),
+    );
+    println!("{}", nt_twelve_factor::format_report(&report));
     Ok(())
 }
 

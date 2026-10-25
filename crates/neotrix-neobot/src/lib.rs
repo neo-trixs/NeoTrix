@@ -173,6 +173,9 @@ pub mod nt_syntax_tree;
 /// 符号级代码检索（吸收 oraios/serena 的 SolidLSP，MIT）：文档符号树 +
 /// 目录分组 + 名字匹配；模块头声明「不起真 LSP、不宣称语义引用」。
 pub mod nt_symbol_index;
+/// 上下文打包（吸收 coderamp-labs/gitingest，MIT）：目录树 + 文件内容 + 上限守门 +
+/// token 计数；模块头声明「不起真 gitingest、不算 gitignore」。
+pub mod nt_context_pack;
 pub mod nt_skills;
 pub mod nt_skillify;
 pub mod nt_diag_stuck;
@@ -192,6 +195,8 @@ pub mod nt_token_guard;
 /// Token 预算自动持续模式（TOKEN_BUDGET，吸收 claude-code-best）：
 /// 用户输入 `+500k`/`spend 2M tokens` ⇒ 自动持续工作直到达到目标。
 pub mod nt_token_budget;
+/// humanlayer/12-factor-agents 设计判据的纯规则审计（零 I/O，不引入上游依赖）。
+pub mod nt_twelve_factor;
 /// 工具执行的**路径牢笼 + 环境洗白**层（不是容器/沙箱，见模块头「不是什么」）。
 pub mod nt_tool_exec;
 /// 工具执行的权威证据缓冲 (NTH-A3) —— core 侧 `evidence_ledger` 的 pull 载体。
@@ -316,6 +321,8 @@ pub use nt_surface::{
     assemble_with_plugins, builtin_specs, host_bound_needs, AssembledSurfaces, RejectReason, Stage,
     SurfaceKind, SurfaceRejection, SurfaceRegistry, SurfaceSpec, Trust, HOST_VERSION,
 };
+/// humanlayer/12-factor-agents 设计判据门（纯规则审计，零 I/O）。
+pub use nt_twelve_factor::{audit_twelve_factor, format_report, TwelveFactorReport, FactorVerdict};
 pub use nt_store::{
     classify_attachment, sanitize_filename, Attachment, BotRow, ChannelRow, Conversation, CorePair,
     FileChange, FileChangeView, GrantRow, LedgerActorSum, LedgerEntry, LedgerSum, NeobotStore,
