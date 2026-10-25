@@ -60,6 +60,20 @@ NtCrystalReasoningKernel: HEAD~1=0  HEAD=4
 2. `cargo clippy -p neotrix --lib` 剩 37 条既有 warning（5×`PlanResult/Plan` + 3×`Deserialize/Serialize` + 3×`Arc` + 3×`AgentLoopError` + 2×`AgentLoop` + 2×`non-binding let on a future` + 1×`unused mut` + 1×`unused variable: objective`），集中在 `neotrix-core/src/l1_action/nt_act/agent_loop/`（他窗 WIP 区）⇒ 清 warning 前先与他窗划清文件归属。
 3. `nt_absorption_evidence_gate.py --strict` 存量豁免 190 份 —— 若要继续收窄豁免，按「新写文档必须 6 条引文」的规矩逐批转正即可。
 
+## 5.1 app 可用性实测（2026-10-25 本窗当轮）
+
+用户问过「neobot 和 neocode 当前是否可以用」—— 本窗实测三个 bin：
+
+| bin | 构建 | 实跑 | 结果 |
+|---|---|---|---|
+| `neobot` | `cargo build -p neotrix-neobot --bin neobot` ✅ 0 errors | `neobot --version` → `neobot 0.23.0` | ✅ 可用 |
+| `neobot` | 同上 | `neobot init` / `neobot doctor` | ✅ rc=0，`policy=smart engine=echo ready (no model required)` |
+| `neobot` | 同上 | `neobot twelve-factor-audit` | ✅ rc=0，9 ✅ / 3 ⚠️（诚实报缺口，非假装全过） |
+| `neobot` | 同上 | `neobot run -t smoke -x "..."` | ✅ `status=done actor=bot`，并自报 3 个 MCP `no_input_schema` 缺口 |
+| `neotrix`（neocode 核） | `cargo build -p neotrix --bin neotrix` ✅ 0 errors | `neotrix --help` / `neotrix reason "1+1=?"` | ✅ rc=0，正常产出推理回答 |
+
+**结论：两个 app 当前都可用**（本地 echo 引擎链路完整；接第三方模型只需配 env，不需改码）。
+
 ## 6. 阻塞点
 
 - 无（本窗接手时的唯一阻塞 `chunker.rs:64` 已解除）。
