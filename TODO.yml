@@ -101,104 +101,6 @@ items:
   status: in_progress
   title: 远端熔炼 SWE-agent/mini-swe-agent（agent 架构对照）
   updated: '2026-10-24'
-- definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_agent；写吸收记录含 ≥3 条可核引证；
-
-
-
-
-
-
-
-    nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    '
-  id: absorb-mini-coding-agent
-  priority: high
-  status: in_progress
-  title: 远端熔炼 rasbt/mini-coding-agent（agent 架构对照）
-  updated: '2026-10-24'
-- definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 对应模块；写吸收记录含 ≥3 条可核引证；
-
-
-
-
-
-
-
-    nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    '
-  id: absorb-smolagents
-  priority: medium
-  status: in_progress
-  title: 远端熔炼 huggingface/smolagents（agent 架构对照）
-  updated: '2026-10-24'
-- definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_neobot-changes-surface
-
-
-
-
-
-
-
-    / nt_dsh_import 相关；写吸收记录含 ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot
-
-
-
-
-
-
-
-    --lib 全绿；nt_lock_audit.py 可疑 0。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    '
-  id: absorb-repomix
-  priority: medium
-  status: in_progress
-  title: 远端熔炼 yamadashy/repomix（上下文打包，对照 nt_neobot-changes-surface / DSH import）
-  updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_neobot-changes-surface；写吸收记录含
 
 
@@ -236,36 +138,6 @@ items:
   priority: medium
   status: in_progress
   title: 远端熔炼 coderamp-labs/gitingest（上下文打包，对照 nt_neobot-changes-surface）
-  updated: '2026-10-24'
-- definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 静态分析面；写吸收记录含 ≥3 条可核引证；
-
-
-
-
-
-
-
-    nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    '
-  id: absorb-tree-sitter
-  priority: medium
-  status: in_progress
-  title: 远端熔炼 tree-sitter/tree-sitter（静态分析，对照 nt_governance / check-naming / nt_topology）
   updated: '2026-10-24'
 - definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot 代码检索面；写吸收记录含 ≥3 条可核引证；
 
@@ -354,5 +226,5 @@ meta:
 
 
     仅 pending/in_progress/blocked，id 非空唯一，updated 合法日期。'
-  total_items: 10
+  total_items: 6
   updated_at: '2026-10-25'

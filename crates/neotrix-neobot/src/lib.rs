@@ -167,6 +167,9 @@ pub mod nt_run_trace;
 pub mod nt_secret_scan;
 pub mod nt_side_chat;
 pub mod nt_sidebar;
+/// 轻量语法树机制（吸收 tree-sitter/tree-sitter，MIT）：增量编辑游标 +
+/// 前序遍历 + 形状查询，服务上下文压缩面（repomix --compress 同款判据）。
+pub mod nt_syntax_tree;
 pub mod nt_skills;
 pub mod nt_skillify;
 pub mod nt_diag_stuck;
