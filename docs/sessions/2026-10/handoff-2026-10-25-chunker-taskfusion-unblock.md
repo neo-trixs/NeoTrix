@@ -27,6 +27,33 @@
 
 > 注意：`nt_crystal_task_fusion.rs` 的**生产侧**（`dispatch`/`dispatch_parallel` 加 `core` 参、`with_reasoning_kernel`、`reasoning_kernel` 字段）是**他窗 WIP**，不在本窗声明清单内，本窗只动其 tests 模块。
 
+### 4.1 ⛔ 提交归属缺陷（2026-10-25 本窗自查发现，必须写在明处）
+
+提交 `9dbd2d9df` 的 `nt_crystal_task_fusion.rs` 实际是 **245 行 / +208 −37**，其中：
+
+- **本窗改动** ≈ 20 行：`fn core()` helper（+6）+ 18 处调用补 `&core()`（18 行 `-`/`+` 对）。
+- **夹带他窗 WIP** ≈ 225 行：`reasoning_kernel` 字段、`with_reasoning_kernel`、`NtCrystalReasoningKernel` import、`dispatch`/`dispatch_parallel` 加 `core` 参、二级本地兜底两段（`:713`/`:973`），以及他窗自己的 tests 段 WIP（`use super::super::knowledge::CausalPattern;` + 5 个新 `#[test]`）。
+
+**判定证据**（当轮硬验）：
+
+```
+reasoning_kernel: HEAD~1=0  HEAD=10
+with_reasoning_kernel: HEAD~1=0  HEAD=2
+NtCrystalReasoningKernel: HEAD~1=0  HEAD=4
+```
+
+**成因**：`nt_commit_safe.sh` 走临时索引只保证「文件级」只有声明路径，但 **`--only` 取的是工作树内容** —— 他窗在**同一文件**的未提交 hunk 被一并带入（AGENTS.md 2026-10-12 实测已记此边界，本窗仍踩中）。
+
+**为什么门没拦**：`check-commit-attribution.sh` 未喂 `--patch` 时 `extra_lines=0`，文件级判据对「同文件内他窗 hunk」结构性失明（AGENTS.md 原文即此判据）。
+
+**为什么没有 reset 重做**：
+
+1. 工作树与 HEAD 已一致（`git diff HEAD` 该文件 = 0 行）⇒ 内容零丢失，测试全绿（14997 passed）。
+2. `git reset --soft HEAD~1` 后**仍无法排除同文件他窗 hunk**（他在工作树里），除非先把他的 WIP 移出工作树 —— 那需要他窗配合，本窗无权动。
+3. 强改有把双方改动都弄丢的风险，收益仅是记账更干净。
+
+**遗留待办（治机制不是治这次）**：`nt_commit_safe.sh` 缺「同文件混入检测」—— 应在提交前对每个声明文件跑一次「本窗 hunk vs 工作树 hunk」的行级比对，发现非本窗新增行即拒提交（rc=1）而不是只做文件级集合判断。这条属机制缺口，需单独立台账条目。
+
 ## 5. 下一步（按优先级）
 
 1. 若他窗继续推进 `reasoning_kernel` 接线：`dispatch` 的 `core` 参是「读晶体记忆做二级兜底」的入口，`nt_crystal_reasoning.rs`（873 行）是内核本体 —— 下一步应是给 `NtCrystalTaskLoop` 补一个「默认接线推理内核」的生产路径（现在 `reasoning_kernel: None` 是零变更默认），并给 `:719` 那条判定点补「内核命中率」的可观测计数。
@@ -60,9 +87,15 @@
 | `docs/architecture/absorption/ABSORPTION-OPENCODE-EXPERIENCE-2026-10-25.md` | 证据段补 6 引文 | 提交（见 §8.4） |
 | `docs/sessions/2026-10/handoff-2026-10-25-chunker-taskfusion-unblock.md` | 本交接件 | 提交（见 §8.4） |
 
+> ⚠️ 修正：`nt_crystal_task_fusion.rs` 的提交**不是纯本窗改动** —— 详情见 §4.1（夹带他窗 ~225 行 WIP）。
+
 ### 8.3 门状态
 
-- `nt_worktree_gate.sh check`：见下（提交前贴输出）
+- `nt_worktree_gate.sh check`：exit **0**（主树 83 处未提交 = 他窗 WIP + 本窗已提交部分；worktree 0 个）
+- `check-commit-attribution.sh --commit HEAD --declared <清单> --strict`：**rc=0**（文件级 4/4，undeclared=0）—— 但 ⚠️ 未喂 `--patch`，同文件内他窗 hunk 失明，见 §4.1
+- `nt_lock_audit.py`：可疑 **0**
+- `nt_molt.py --check`：**6 条在账，无违规**
+- `nt_absorption_evidence_gate.py --strict`：227 份 / 合规 37 / 存量豁免 190 / **新增违规 0**
 - 提交前跑过 `cargo test -p neotrix --lib`：是 —— **14997 passed; 0 failed; 42 ignored**（接手时为 14990 passed / **2 failed**，且 lib test 编译期 18 errors）
 - 若有门红：无本轮引入的门红。
 
