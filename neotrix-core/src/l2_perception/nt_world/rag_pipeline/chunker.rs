@@ -8,11 +8,19 @@ use super::document::{Chunk, Document};
 /// `chunks` field is populated with the generated `Chunk` values (offsets
 /// are in **bytes**).
 ///
-/// # Panics
-/// Panics if `chunk_size == 0` or `overlap >= chunk_size`.
-pub fn chunk_document(doc: &Document, chunk_size: usize, overlap: usize) -> Document {
-    assert!(chunk_size > 0, "chunk_size must be > 0");
-    assert!(overlap < chunk_size, "overlap must be < chunk_size");
+/// # Errors
+/// Returns an error if `chunk_size == 0` or `overlap >= chunk_size`.
+pub fn chunk_document(
+    doc: &Document,
+    chunk_size: usize,
+    overlap: usize,
+) -> Result<Document, String> {
+    if chunk_size == 0 {
+        return Err("chunk_size must be > 0".to_string());
+    }
+    if overlap >= chunk_size {
+        return Err("overlap must be < chunk_size".to_string());
+    }
 
     let content_bytes = doc.content.as_bytes();
     let len = content_bytes.len();
@@ -53,12 +61,12 @@ pub fn chunk_document(doc: &Document, chunk_size: usize, overlap: usize) -> Docu
         start = actual_end - overlap;
     }
 
-    Document {
+    Ok(Document {
         id: doc.id.clone(),
         content: doc.content.clone(),
         metadata: doc.metadata.clone(),
         chunks,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -78,7 +86,7 @@ mod tests {
     #[test]
     fn basic_chunking() {
         let doc = make_doc("abcdefghij");
-        let result = chunk_document(&doc, 4, 1);
+        let result = chunk_document(&doc, 4, 1).unwrap();
         assert_eq!(result.chunks.len(), 3);
         assert_eq!(result.chunks[0].text, "abcd");
         assert_eq!(result.chunks[0].start_offset, 0);
@@ -89,7 +97,7 @@ mod tests {
     #[test]
     fn no_overlap() {
         let doc = make_doc("abcdef");
-        let result = chunk_document(&doc, 3, 0);
+        let result = chunk_document(&doc, 3, 0).unwrap();
         assert_eq!(result.chunks.len(), 2);
         assert_eq!(result.chunks[0].text, "abc");
         assert_eq!(result.chunks[1].text, "def");
@@ -98,7 +106,7 @@ mod tests {
     #[test]
     fn content_shorter_than_chunk_size() {
         let doc = make_doc("hi");
-        let result = chunk_document(&doc, 10, 2);
+        let result = chunk_document(&doc, 10, 2).unwrap();
         assert_eq!(result.chunks.len(), 1);
         assert_eq!(result.chunks[0].text, "hi");
         assert_eq!(result.chunks[0].end_offset, 2);
@@ -107,23 +115,21 @@ mod tests {
     #[test]
     fn utf8_preserved() {
         let doc = make_doc("日本語テスト");
-        let result = chunk_document(&doc, 6, 1);
+        let result = chunk_document(&doc, 6, 1).unwrap();
         for c in &result.chunks {
             assert!(std::str::from_utf8(c.text.as_bytes()).is_ok());
         }
     }
 
     #[test]
-    #[should_panic]
-    fn zero_chunk_size_panics() {
+    fn zero_chunk_size_errors() {
         let doc = make_doc("x");
-        chunk_document(&doc, 0, 0);
+        assert!(chunk_document(&doc, 0, 0).is_err());
     }
 
     #[test]
-    #[should_panic]
-    fn overlap_gte_chunk_size_panics() {
+    fn overlap_gte_chunk_size_errors() {
         let doc = make_doc("x");
-        chunk_document(&doc, 3, 3);
+        assert!(chunk_document(&doc, 3, 3).is_err());
     }
 }

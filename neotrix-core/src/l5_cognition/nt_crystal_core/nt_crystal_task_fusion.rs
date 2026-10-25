@@ -39,6 +39,7 @@
 
 use super::CrystalCore;
 use super::nt_star_atlas::NtStarAtlas;
+use super::nt_crystal_reasoning::NtCrystalReasoningKernel;
 use crate::l5_cognition::nt_jev::{
     abstain_if_contested, brier_score, is_abstained, ChoiceAnswer, JevDecision, JevResultSet,
     NoulAnswer, RiskDecision, RiskTier,
@@ -405,6 +406,9 @@ impl Default for NtTaskLoopConfig {
 pub struct NtCrystalTaskLoop {
     config: NtTaskLoopConfig,
     verifier: Option<std::sync::Arc<dyn NtCodeVerify>>,
+    /// 内置推理内核（2026-10-25 缺陷补齐）：Reasoning 分支在出网前的二级本地兜底。
+    /// `None` = 未接线，行为与从前逐字一致（零变更默认）。
+    reasoning_kernel: Option<NtCrystalReasoningKernel>,
 }
 
 /// 拆解候选（内部）。
@@ -428,12 +432,24 @@ impl NtCrystalTaskLoop {
         Self {
             config,
             verifier: None,
+            reasoning_kernel: None,
         }
     }
 
     /// 注入代码校验器（P1 接线入口）。默认 `None` 时行为零变更。
     pub fn with_verifier(mut self, verifier: Option<std::sync::Arc<dyn NtCodeVerify>>) -> Self {
         self.verifier = verifier;
+        self
+    }
+
+    /// 注入内置推理内核（P0 缺陷补齐接线入口，2026-10-25）。
+    ///
+    /// 接线后 Reasoning 分支的优先级变为：
+    /// ① `local_draft`（记忆原文草案）→ ② **内置推理内核**（前向/反向链 +
+    /// 模板合成）→ ③ 外部 LLM。①② 都不达标才出网。
+    /// 默认 `None` 时行为零变更（不接线 = 与从前逐字一致）。
+    pub fn with_reasoning_kernel(mut self, kernel: Option<NtCrystalReasoningKernel>) -> Self {
+        self.reasoning_kernel = kernel;
         self
     }
 
@@ -641,6 +657,7 @@ impl NtCrystalTaskLoop {
     fn dispatch(
         &self,
         subtasks: &[NtCrystalSubtask],
+        core: &CrystalCore,
         llm: &dyn NtLlmAsk,
         sink: Option<&dyn NtProgressSink>,
     ) -> (Vec<NtScoredAnswer>, Vec<(String, String)>) {
@@ -689,6 +706,30 @@ impl NtCrystalTaskLoop {
                                 confidence: conf,
                                 verdict: NoulAnswer::new(conf),
                                 model: "crystal-memory".to_string(),
+                            });
+                            if let Some(s) = sink {
+                                s.on_subtask_done(&st.id, true);
+                            }
+                            continue;
+                        }
+                    }
+                    // 二级本地兜底（2026-10-25 缺陷补齐）：内置推理内核
+                    // （前向/反向链 + 模板合成）先试，达标即免出网。
+                    // 未接线内核 = 本块整体跳过，行为与从前逐字一致。
+                    if let Some(kernel) = &self.reasoning_kernel {
+                        if let Some((text, conf)) =
+                            kernel.try_local(&st.question, core, self.config.local_draft_threshold)
+                        {
+                            if let Some(s) = sink {
+                                s.on_subtask_start(&st.id, &st.title);
+                            }
+                            let conf = conf.clamp(0.0, 1.0);
+                            answers.push(NtScoredAnswer {
+                                subtask_id: st.id.clone(),
+                                text,
+                                confidence: conf,
+                                verdict: NoulAnswer::new(conf),
+                                model: "crystal-reasoning".to_string(),
                             });
                             if let Some(s) = sink {
                                 s.on_subtask_done(&st.id, true);
@@ -768,7 +809,7 @@ impl NtCrystalTaskLoop {
         sink: Option<&dyn NtProgressSink>,
     ) -> NtTaskLoopReport {
         let subtasks = self.suggest(goal, core);
-        let (answers, failed) = self.dispatch(&subtasks, llm, sink);
+        let (answers, failed) = self.dispatch(&subtasks, core, llm, sink);
         let fused = self.fuse(&answers);
         let calibration = self.calibrate(&fused);
         let follow_ups = self.follow_ups(goal, &subtasks, &fused, &failed);
@@ -807,7 +848,7 @@ impl NtCrystalTaskLoop {
     ) -> NtTaskLoopReport {
         let subtasks = self.suggest(goal, core);
         let shared = super::SharedMind::new();
-        let (answers, failed) = self.dispatch_parallel(&subtasks, llm, sink, &shared);
+        let (answers, failed) = self.dispatch_parallel(&subtasks, core, llm, sink, &shared);
         let fused = self.fuse(&answers);
         let calibration = self.calibrate(&fused);
         let follow_ups = self.follow_ups(goal, &subtasks, &fused, &failed);
@@ -842,6 +883,7 @@ impl NtCrystalTaskLoop {
     fn dispatch_parallel(
         &self,
         subtasks: &[NtCrystalSubtask],
+        core: &CrystalCore,
         llm: &dyn NtLlmAsk,
         sink: Option<&dyn NtProgressSink>,
         shared: &super::SharedMind,
@@ -925,6 +967,33 @@ impl NtCrystalTaskLoop {
                     }
                     shared.post(super::Discovery {
                         text: draft.clone(),
+                        source_id: st.id.clone(),
+                        confidence: conf,
+                    });
+                    continue;
+                }
+            }
+            // 二级本地兜底（2026-10-25 缺陷补齐）：与串行路径同语义。
+            if let Some(kernel) = &self.reasoning_kernel {
+                if let Some((text, conf)) =
+                    kernel.try_local(&st.question, core, self.config.local_draft_threshold)
+                {
+                    if let Some(s) = sink {
+                        s.on_subtask_start(&st.id, &st.title);
+                    }
+                    let conf = conf.clamp(0.0, 1.0);
+                    answers.push(NtScoredAnswer {
+                        subtask_id: st.id.clone(),
+                        text: text.clone(),
+                        confidence: conf,
+                        verdict: NoulAnswer::new(conf),
+                        model: "crystal-reasoning".to_string(),
+                    });
+                    if let Some(s) = sink {
+                        s.on_subtask_done(&st.id, true);
+                    }
+                    shared.post(super::Discovery {
+                        text,
                         source_id: st.id.clone(),
                         confidence: conf,
                     });
@@ -1368,6 +1437,7 @@ fn split_goal(goal: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+    use super::super::knowledge::CausalPattern;
 
     struct StubAsk {
         replies: HashMap<String, NtLlmReply>,
@@ -1439,6 +1509,12 @@ mod tests {
 
     fn engine() -> NtCrystalTaskLoop {
         NtCrystalTaskLoop::new(NtTaskLoopConfig::default())
+    }
+
+    /// 测试用空晶核（`dispatch` 自 2026-10-25 起签名带 `core`：
+    /// Reasoning 二级本地兜底要读晶体记忆）。
+    fn core() -> CrystalCore {
+        CrystalCore::new("test")
     }
 
     fn engine_with_stars() -> NtCrystalTaskLoop {
@@ -1515,7 +1591,7 @@ mod tests {
         let eng = engine();
         assert!(eng.config.max_reasoning_calls.is_none());
         let subs = reasoning_pair();
-        let (answers, failed) = eng.dispatch(&subs, &StubAsk::new(), None);
+        let (answers, failed) = eng.dispatch(&subs, &core(), &StubAsk::new(), None);
         assert_eq!(answers.len(), 2);
         assert!(failed.is_empty());
     }
@@ -1527,7 +1603,7 @@ mod tests {
             ..NtTaskLoopConfig::default()
         });
         let subs = reasoning_pair();
-        let (answers, failed) = eng.dispatch(&subs, &StubAsk::new(), None);
+        let (answers, failed) = eng.dispatch(&subs, &core(), &StubAsk::new(), None);
         assert_eq!(answers.len(), 1);
         assert_eq!(
             failed,
@@ -1546,7 +1622,7 @@ mod tests {
         });
         let subs = reasoning_pair();
         let shared = SharedMind::new();
-        let (answers, failed) = eng.dispatch_parallel(&subs, &StubAsk::new(), None, &shared);
+        let (answers, failed) = eng.dispatch_parallel(&subs, &core(), &StubAsk::new(), None, &shared);
         assert_eq!(answers.len(), 1);
         assert_eq!(answers[0].subtask_id, "st-1");
         assert_eq!(
@@ -1612,7 +1688,7 @@ mod tests {
         let subs = eng.suggest("如何接入支付功能", &core);
         assert!(subs.iter().any(|s| s.route == NtSubtaskRoute::Deterministic));
         let llm = StubAsk::new();
-        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        let (answers, failed) = eng.dispatch(&subs, &core, &llm, None);
         assert!(failed.is_empty());
         // Deterministic 不耗 LLM：calls 只来自 Reasoning 子任务
         let reasoning_count = subs
@@ -1642,7 +1718,7 @@ mod tests {
         }];
         let eng = engine(); // 阈值默认 0.6，0.8 >= 0.6 → 直给
         let llm = StubAsk::new();
-        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        let (answers, failed) = eng.dispatch(&subs, &core(), &llm, None);
         assert!(failed.is_empty());
         assert_eq!(llm.calls.lock().unwrap().len(), 0, "置信达标时不应调第三方 LLM");
         assert!(
@@ -1674,7 +1750,7 @@ mod tests {
             ..NtTaskLoopConfig::default()
         }); // 0.8 < 1.0 → 不直给，走 LLM
         let llm = StubAsk::new();
-        let (_answers, failed) = eng.dispatch(&subs, &llm, None);
+        let (_answers, failed) = eng.dispatch(&subs, &core(), &llm, None);
         assert!(failed.is_empty());
         assert_ne!(
             llm.calls.lock().unwrap().len(),
@@ -1692,7 +1768,7 @@ mod tests {
         assert!(!subs.is_empty());
         assert!(subs.iter().all(|s| s.local_draft.is_none() && s.local_confidence == 0.0));
         let llm = StubAsk::new();
-        let (_answers, failed) = eng.dispatch(&subs, &llm, None);
+        let (_answers, failed) = eng.dispatch(&subs, &core, &llm, None);
         assert!(failed.is_empty());
         let reasoning_count = subs
             .iter()
@@ -1718,7 +1794,7 @@ mod tests {
         }];
         let mut llm = StubAsk::new();
         llm.fail_on.push("会炸".to_string());
-        let (answers, failed) = engine().dispatch(&subs, &llm, None);
+        let (answers, failed) = engine().dispatch(&subs, &core(), &llm, None);
         assert!(answers.is_empty());
         assert_eq!(failed.len(), 1);
         assert!(failed[0].1.contains("boom"));
@@ -1827,7 +1903,7 @@ mod tests {
     fn test_dispatch_default_verifier_is_zero_behavior() {
         let subs = vec![mk_reasoning("st-1", "写代码")];
         let llm = StubAsk::new();
-        let (answers, failed) = engine().dispatch(&subs, &llm, None);
+        let (answers, failed) = engine().dispatch(&subs, &core(), &llm, None);
         assert_eq!(answers.len(), 1);
         assert!(failed.is_empty());
     }
@@ -1839,7 +1915,7 @@ mod tests {
         let subs = vec![mk_reasoning("st-1", "一定会炸的问题")];
         // 答案必须真的含 rust 围栏且含被拦标记，否则不触发校验（默认跳过）。
         let llm = StubAsk::new().with_reply("一定会炸的问题", "```rust\nboom\n```");
-        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        let (answers, failed) = eng.dispatch(&subs, &core(), &llm, None);
         assert!(answers.is_empty());
         assert_eq!(failed.len(), 1);
         assert!(failed[0].1.contains("rust 校验失败"));
@@ -1853,7 +1929,7 @@ mod tests {
         let subs = vec![mk_reasoning("st-1", "写代码")];
         // 无语言标记的围栏：跳过校验（不证伪），答案照常入池。
         let llm = StubAsk::new().with_reply("写代码", "```\nboom\n```");
-        let (answers, _) = eng.dispatch(&subs, &llm, None);
+        let (answers, _) = eng.dispatch(&subs, &core(), &llm, None);
         assert_eq!(answers.len(), 1);
         assert_eq!(checks.checks.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
@@ -1865,7 +1941,7 @@ mod tests {
         let eng = engine().with_verifier(Some(verify));
         let subs = vec![mk_reasoning("st-1", "写代码")];
         let llm = StubAsk::new().with_reply("写代码", "```rust\nfn main(){}\n```");
-        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        let (answers, failed) = eng.dispatch(&subs, &core(), &llm, None);
         assert_eq!(answers.len(), 1);
         assert!(failed.is_empty());
         assert_eq!(checks.checks.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -1882,7 +1958,7 @@ mod tests {
             "纯文字答案".to_string(),
         ]);
         let shared = SharedMind::new();
-        let (answers, failed) = eng.dispatch_parallel(&subtasks, &llm, None, &shared);
+        let (answers, failed) = eng.dispatch_parallel(&subtasks, &core(), &llm, None, &shared);
         assert_eq!(answers.len(), 1);
         assert_eq!(failed.len(), 1);
         assert!(failed[0].1.contains("rust 校验失败"));
@@ -2005,7 +2081,7 @@ mod tests {
             "分布式一致性保证数据同步".into(),
         ]);
         let shared = SharedMind::new();
-        let (answers, failed) = eng.dispatch_parallel(&subtasks, &llm, None, &shared);
+        let (answers, failed) = eng.dispatch_parallel(&subtasks, &core(), &llm, None, &shared);
         assert_eq!(answers.len(), 2);
         assert!(failed.is_empty());
         // SharedMind 应有 2 条发现
@@ -2056,7 +2132,7 @@ mod tests {
         ]);
         let shared = SharedMind::new();
         // 阈值 0.05：中文 Jaccard 天然低，0.05 即可检测同领域重叠
-        let (answers, failed) = eng.dispatch_parallel(&subtasks, &llm, None, &shared);
+        let (answers, failed) = eng.dispatch_parallel(&subtasks, &core(), &llm, None, &shared);
         // 只有 st-1 被执行
         assert_eq!(answers.len(), 1);
         assert_eq!(answers[0].subtask_id, "st-1");
@@ -2098,7 +2174,7 @@ mod tests {
         ];
         let llm = ScriptParallelAsk::new(vec!["最佳方案是方案甲".into()]);
         let shared = SharedMind::new();
-        let (answers, failed) = eng.dispatch_parallel(&subtasks, &llm, None, &shared);
+        let (answers, failed) = eng.dispatch_parallel(&subtasks, &core(), &llm, None, &shared);
         assert_eq!(answers.len(), 2);
         assert!(failed.is_empty());
         // 确定性答案应来自 crystal-memory
@@ -2174,7 +2250,7 @@ mod tests {
             },
         ];
         let shared = SharedMind::new();
-        let (_answers, failed) = eng.dispatch_parallel(&subtasks, &PanicAsk, None, &shared);
+        let (_answers, failed) = eng.dispatch_parallel(&subtasks, &core(), &PanicAsk, None, &shared);
         // panic 的子任务进 failed，另一个也被 panic 炸了（scope 传播）
         // 但不会导致进程 abort
         assert!(failed.len() >= 1);
@@ -2225,10 +2301,139 @@ mod tests {
             mk_reasoning("s3", "问题三"),
         ];
         let shared = SharedMind::new();
-        let (answers, failed) = eng.dispatch_parallel(&subtasks, &llm, None, &shared);
+        let (answers, failed) = eng.dispatch_parallel(&subtasks, &core(), &llm, None, &shared);
         assert_eq!(answers.len(), 3);
         assert!(failed.is_empty());
         // max_concurrent=1 → 峰值并行度 ≤ 1
         assert!(peak.load(Ordering::SeqCst) <= 1);
+    }
+    // ── 内置推理内核接线（2026-10-25 缺陷补齐）──
+
+    /// 计数型 LLM：记录被问次数（用于断言「内核命中 ⇒ 不出网」）。
+    struct CountingAsk {
+        calls: Mutex<usize>,
+    }
+
+    impl CountingAsk {
+        fn new() -> Self {
+            Self {
+                calls: Mutex::new(0),
+            }
+        }
+        fn count(&self) -> usize {
+            self.calls.lock().map(|c| *c).unwrap_or(0)
+        }
+    }
+
+    impl NtLlmAsk for CountingAsk {
+        fn ask(&self, _prompt: &str) -> Result<NtLlmReply, NtTaskFusionError> {
+            if let Ok(mut c) = self.calls.lock() {
+                *c += 1;
+            }
+            Ok(NtLlmReply {
+                text: "外部 LLM 的回答内容足够长可以过长度门槛".to_string(),
+                confidence: 0.9,
+                model: "external".to_string(),
+            })
+        }
+    }
+
+    /// 装了内置推理内核的引擎（阈值压低以便内核容易命中）。
+    fn engine_with_kernel() -> NtCrystalTaskLoop {
+        NtCrystalTaskLoop::new(NtTaskLoopConfig {
+            local_draft_threshold: 0.3,
+            ..NtTaskLoopConfig::default()
+        })
+        .with_reasoning_kernel(Some(NtCrystalReasoningKernel::new()))
+    }
+
+    #[test]
+    fn reasoning_kernel_not_wired_by_default() {
+        // 零变更默认：未接线时 reasoning_kernel 必须是 None。
+        let eng = NtCrystalTaskLoop::new(NtTaskLoopConfig::default());
+        assert!(eng.reasoning_kernel.is_none());
+    }
+
+    #[test]
+    fn kernel_hit_suppresses_external_llm_call() {
+        // 内核能本地答（前向链 concluded + 置信达标）⇒ 外部 LLM 零调用。
+        let mut core = CrystalCore::new("test");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "kp1".into(),
+            if_conditions: vec!["磁盘写满".into()],
+            then_consequences: vec!["清理旧日志".into()],
+            so_implications: vec!["磁盘写满问题解决".into()],
+            theory_origin: "kt".into(),
+            confidence: 0.9,
+        });
+        let llm = CountingAsk::new();
+        let report = engine_with_kernel().run("磁盘写满问题解决", &core, &llm);
+        assert_eq!(
+            llm.count(),
+            0,
+            "内核命中后不应再调外部 LLM（R-P79 接线生效）"
+        );
+        assert!(
+            report.answers.iter().any(|a| a.model == "crystal-reasoning"),
+            "答案必须带 crystal-reasoning 模型标记（证明走了内核路径）"
+        );
+    }
+
+    #[test]
+    fn kernel_miss_falls_through_to_external_llm() {
+        // 内核答不了（无任何记忆）⇒ 必须回落外部 LLM，不能假装完成。
+        let core = CrystalCore::new("empty");
+        let llm = CountingAsk::new();
+        let report = engine_with_kernel().run("完全无关的陌生查询zzz", &core, &llm);
+        assert!(
+            llm.count() >= 1,
+            "内核未命中必须出网调 LLM（fail-closed，不许静默降级）"
+        );
+        assert!(!report.answers.is_empty());
+    }
+
+    #[test]
+    fn kernel_parallel_path_also_wired() {
+        // 并行路径同样接线（config.parallel 默认 true）。
+        let mut core = CrystalCore::new("test");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "kp2".into(),
+            if_conditions: vec!["内存泄漏".into()],
+            then_consequences: vec!["定位泄漏点".into()],
+            so_implications: vec!["内存泄漏问题解决".into()],
+            theory_origin: "kt".into(),
+            confidence: 0.85,
+        });
+        let llm = CountingAsk::new();
+        let report = engine_with_kernel().run("内存泄漏问题解决", &core, &llm);
+        assert_eq!(llm.count(), 0, "并行路径内核命中同样不应出网");
+        assert!(report
+            .answers
+            .iter()
+            .any(|a| a.model == "crystal-reasoning"));
+    }
+
+    #[test]
+    fn no_kernel_behaviour_unchanged_when_absent() {
+        // 未接线内核时，同一输入必须照旧走 LLM（证明零变更默认成立）。
+        let mut core = CrystalCore::new("test");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "kp3".into(),
+            if_conditions: vec!["磁盘写满".into()],
+            then_consequences: vec!["清理旧日志".into()],
+            so_implications: vec!["磁盘写满问题解决".into()],
+            theory_origin: "kt".into(),
+            confidence: 0.9,
+        });
+        let llm = CountingAsk::new();
+        let _ = NtCrystalTaskLoop::new(NtTaskLoopConfig {
+            local_draft_threshold: 0.3,
+            ..NtTaskLoopConfig::default()
+        })
+        .run("磁盘写满问题解决", &core, &llm);
+        assert!(
+            llm.count() >= 1,
+            "未接线内核 ⇒ 必须仍走 LLM（否则说明默认行为被改）"
+        );
     }
 }
