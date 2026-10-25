@@ -74,10 +74,36 @@ NtCrystalReasoningKernel: HEAD~1=0  HEAD=4
 
 **结论：两个 app 当前都可用**（本地 echo 引擎链路完整；接第三方模型只需配 env，不需改码）。
 
-## 6. 阻塞点
+## 5.2 代修 HEAD 既有破损（AGENTS.md 2026-10-21 代改条款）
 
-- 无（本窗接手时的唯一阻塞 `chunker.rs:64` 已解除）。
-- 注意 `neotrix-core/src/l1_action/nt_act/agent_loop/` 整区 + `neotrix-core/src/entry/desktop.rs` 仍是他窗 WIP（clippy warning 密集区）；本窗未碰。
+`cargo check -p neotrix-neobot --lib` 在**干净检出 @HEAD** 上即失败：
+
+```
+error[E0599]: method not found in `&NeobotStore`
+  --> nt_coordinator.rs:234
+     store.update_handoff_contract(...)
+```
+
+**归属**：`8686281d6`（他窗）在 `crates/neotrix-neobot/src/nt_coordinator.rs:234` 打了调用，但 `update_handoff_contract` 的实现（`crates/neotrix-neobot/src/nt_store/mod.rs`，66 行）**从未提交**，一直躺在工作树里 21 小时（mtime `1792854676`，近 30 分钟无人改动）⇒ HEAD 自身编译不过 neotrix-neobot。
+
+**代修判定**（满足 AGENTS.md 代改三条件）：
+1. 文件在共享工作树 `M`（非他窗活跃编辑：mtime 21 小时前，`find -mmin -30` 无命中）。
+2. 干净检出复现 + 拷入这两个文件即 `0 errors`（`/tmp/clean-ck-1025` 实测）⇒ 确证这就是闭合破损的最小补丁。
+3. 已在 commit message 与本节明确标注「HEAD 既有破损的代修，原提交属他窗，原记录不删」。
+
+**提交**：`9ed0e5c9b`（`nt_store/mod.rs` 66 行 + `nt_coordinator.rs` 1 行续做归属修正 `&parent.task_id` → `&parent.id`）。
+
+**遗留机制缺口**（治因不治果）：为什么「调用方」能单独提交而「实现方」可以不提交？`8686281d6` 的 pre-commit 只校验了命名/权限，没做「跨文件符号闭合」检查 ⇒ 需一条新门：commit 前对改动文件做 `cargo check`（或至少 `rg` 被调符号是否有定义）。这条要单立 TODO.yml 条目。
+
+## 6. 阻塞点 / 当前红项（接手时必读）
+
+- ⛔ **`cargo test -p neotrix --lib` = 15001 passed / 1 failed** —— 唯一失败：
+  `l5_cognition::nt_crystal_core::nt_crystal_reasoning::tests::adversarial_pass_admits_when_gaps_below_steps`
+  （`nt_crystal_reasoning.rs:1008`「采纳文本必须带自校验留痕」）。
+  **这不是本窗引入，也不归本窗修**：该文件是**他窗 untracked 活跃 WIP**（`??` 状态，mtime 在观察窗口内持续前移：`1792927121` → `1792927674`，panic 行号同步从 1003 → 1008 = 他窗正在改）。按 AGENTS.md「归属他人的破损默认不代改」，本窗不碰。
+  ⇒ 接手者若看到这条红，先 `git status` 看该文件是否已被他窗提交/修好；若仍在 WIP，等他窗。
+- ✅ 本窗接手时的两个阻塞（`chunker.rs:64` E0308、neotrix-neobot HEAD 编译破损）均已解除。
+- ⚠️ `neotrix-core/src/l1_action/nt_act/agent_loop/` 整区 + `neotrix-core/src/entry/desktop.rs` 仍是他窗 WIP（clippy 37 warning 密集区）；本窗未碰。
 
 ## 7. 给接手会话的话
 
@@ -111,7 +137,8 @@ NtCrystalReasoningKernel: HEAD~1=0  HEAD=4
 - `nt_molt.py --check`：**6 条在账，无违规**
 - `nt_absorption_evidence_gate.py --strict`：227 份 / 合规 37 / 存量豁免 190 / **新增违规 0**
 - 提交前跑过 `cargo test -p neotrix --lib`：是 —— **14997 passed; 0 failed; 42 ignored**（接手时为 14990 passed / **2 failed**，且 lib test 编译期 18 errors）
-- 若有门红：无本轮引入的门红。
+- 若有门红：**`cargo test -p neotrix --lib` 1 failed** —— 他窗 untracked WIP（`nt_crystal_reasoning.rs`），见 §6，非本窗引入。本窗声明的 4 个文件零测试失败。
+- 本窗三次提交：`9dbd2d9df`（chunker + task_fusion tests + 吸收门 + 交接件）／`c88265048`＋`7ecdbf336`＋`74db93e76`（交接件补写与重章）／`9ed0e5c9b`（代修 HEAD 既有破损）。归属门全部 rc=0。
 
 ### 8.4 记录硬核验
 
