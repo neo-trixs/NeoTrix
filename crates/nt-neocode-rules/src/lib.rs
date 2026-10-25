@@ -207,8 +207,9 @@ pub use nt_neocode_truncate::{
 };
 pub use nt_neocode_sessions::{enterable, filter_sessions, sort_newest_first, LiveState, SessionRow, UNKNOWN_DIR};
 pub use nt_neocode_session_core::{
-    admit_prompt, deliver_inbox, fold as fold_session_events, group_by_session, next_step,
-    redundant_reason, SessionEvent, SessionView,
+    admit_prompt, deliver_inbox, deliver_inbox_for, fold as fold_session_events, fold_session,
+    group_by_session, next_step, next_step_for, redundant_reason, try_admit_prompt, SessionEvent,
+    SessionView,
 };
 
 // ── 计量簇 ────────────────────────────────────────────────────────────────

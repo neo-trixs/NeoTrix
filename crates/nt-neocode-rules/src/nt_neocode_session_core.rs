@@ -36,7 +36,7 @@
 //!
 //! 纯数据 + 纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 会话事件（耐久记录的最小单元）。
 ///
@@ -106,21 +106,51 @@ pub struct SessionView {
     pub interrupted: bool,
 }
 
-/// 折叠事件序列 ⇒ 会话投影。
+/// 折叠**单个会话**的事件序列 ⇒ 会话投影。
 ///
 /// 语义与 opencode Session Core 对齐：
 /// - `PromptEnqueued` 只进 pending；`PromptDelivered` 从 pending 移除并进
 ///   delivered（同事务语义由调用方保证，本函数只按序折叠）。
 /// - `AssistantCompleted` 累加步数；`Interrupted` 置 sticky 位。
 /// - 未知/重复的 deliver（找不到 pending）**不 panic**，按幂等忽略。
+/// - 同一 `inbox_id` 的重复 enqueue 只保留第一次（耐久事件最小化；调用方
+///   仍应先用 [`redundant_reason`] 拒绝重复写入，本处是折叠侧的第二道保险）。
+///
+/// 若事件来自多个会话，请改用 [`fold_session`]；把多会话事件混在一起折叠
+/// 会把不同会话的 inbox 拼进同一个投影。
 pub fn fold(events: &[SessionEvent]) -> SessionView {
+    fold_events(events.iter())
+}
+
+/// 折叠指定会话的事件（跨会话事件自动忽略）。
+///
+/// 这是 `redundant_reason` / `deliver_inbox_for` / `next_step_for` 的共用
+/// 作用域入口：会话边界先于状态折叠，避免同名的 `inbox_id` 跨会话串扰。
+pub fn fold_session(events: &[SessionEvent], session_id: &str) -> SessionView {
+    fold_events(
+        events
+            .iter()
+            .filter(|event| event.session_id() == session_id),
+    )
+}
+
+fn fold_events<'a, I>(events: I) -> SessionView
+where
+    I: IntoIterator<Item = &'a SessionEvent>,
+{
     let mut view = SessionView::default();
+    let mut seen_inbox = BTreeSet::new();
     for event in events {
         match event {
             SessionEvent::Created { .. } => view.exists = true,
             SessionEvent::PromptEnqueued {
                 inbox_id, prompt, ..
-            } => view.pending.push((inbox_id.clone(), prompt.clone())),
+            } => {
+                // 同一会话内 inbox_id 是稳定键：重复准入不得在 pending 里出现两次。
+                if seen_inbox.insert(inbox_id.clone()) {
+                    view.pending.push((inbox_id.clone(), prompt.clone()));
+                }
+            }
             SessionEvent::PromptDelivered { inbox_id, .. } => {
                 if let Some(pos) = view.pending.iter().position(|(id, _)| id == inbox_id) {
                     let (_, prompt) = view.pending.remove(pos);
@@ -141,9 +171,15 @@ pub fn fold(events: &[SessionEvent]) -> SessionView {
 /// 返回 `Some(reason)` 表示应拒绝追加；`None` 表示可追加。
 /// 判据全部基于「折叠后的历史」，不引入第二套状态机。
 pub fn redundant_reason(history: &[SessionEvent], next: &SessionEvent) -> Option<&'static str> {
-    let view = fold(history);
+    let session_id = next.session_id();
+    let view = fold_session(history, session_id);
     match next {
         SessionEvent::Created { .. } if view.exists => Some("session already created"),
+        SessionEvent::PromptEnqueued { inbox_id, .. }
+            if inbox_seen(history, session_id, inbox_id) =>
+        {
+            Some("inbox item already recorded")
+        }
         SessionEvent::PromptDelivered { inbox_id, .. }
             if !view.pending.iter().any(|(id, _)| id == inbox_id) =>
         {
@@ -155,6 +191,22 @@ pub fn redundant_reason(history: &[SessionEvent], next: &SessionEvent) -> Option
         SessionEvent::Interrupted { .. } if view.interrupted => Some("already interrupted"),
         _ => None,
     }
+}
+
+/// 该会话里是否已经记录过这个 inbox 键（pending 或已投递都算）。
+fn inbox_seen(history: &[SessionEvent], session_id: &str, inbox_id: &str) -> bool {
+    history.iter().any(|event| {
+        event.session_id() == session_id
+            && match event {
+                SessionEvent::PromptEnqueued {
+                    inbox_id: id, ..
+                }
+                | SessionEvent::PromptDelivered {
+                    inbox_id: id, ..
+                } => id == inbox_id,
+                _ => false,
+            }
+    })
 }
 
 /// 准入一条 prompt（I2：只入 inbox，不产生可见消息）。
@@ -170,27 +222,56 @@ pub fn admit_prompt(session_id: &str, inbox_id: &str, prompt: &str) -> SessionEv
     }
 }
 
+/// 带历史校验的准入：重复的 `inbox_id` 直接拒绝，不产出第二个 Enqueued。
+///
+/// 这是生产调用方应优先使用的入口；[`admit_prompt`] 保留为纯构造器
+/// （无历史时只能生成事件，无法判断是否重复）。
+pub fn try_admit_prompt(
+    history: &[SessionEvent],
+    session_id: &str,
+    inbox_id: &str,
+    prompt: &str,
+) -> Result<SessionEvent, &'static str> {
+    let event = admit_prompt(session_id, inbox_id, prompt);
+    match redundant_reason(history, &event) {
+        Some(reason) => Err(reason),
+        None => Ok(event),
+    }
+}
+
 /// 投递一条 inbox 项（I2：inbox 行消费 + 可见消息同事务）。
 ///
 /// 返回 `None` 表示该项不在 pending（幂等重试：首投生效，重投忽略）。
+///
+/// 兼容入口：若同一个 `inbox_id` 在多个会话中都处于 pending，本函数
+/// **fail-closed 返回 `None`**（无法安全猜属于哪个会话）；调用方已知会话时
+/// 应使用 [`deliver_inbox_for`]。
 pub fn deliver_inbox(history: &[SessionEvent], inbox_id: &str) -> Option<SessionEvent> {
-    let view = fold(history);
+    let mut matches = group_by_session(history)
+        .into_iter()
+        .filter(|(_, view)| view.pending.iter().any(|(id, _)| id == inbox_id))
+        .map(|(session_id, _)| session_id);
+    let session_id = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    deliver_inbox_for(history, &session_id, inbox_id)
+}
+
+/// 投递指定会话的一条 inbox 项（推荐入口）。
+///
+/// 返回 `None` 表示该项不在该会话的 pending（幂等重试：首投生效，重投忽略）。
+pub fn deliver_inbox_for(
+    history: &[SessionEvent],
+    session_id: &str,
+    inbox_id: &str,
+) -> Option<SessionEvent> {
+    let view = fold_session(history, session_id);
     if !view.pending.iter().any(|(id, _)| id == inbox_id) {
         return None;
     }
-    // pending 项本身不带 session_id ⇒ 回到产生它的 Enqueued 事件取所属会话。
-    let session_id = history
-        .iter()
-        .rev()
-        .find(|event| {
-            matches!(
-                event,
-                SessionEvent::PromptEnqueued { inbox_id: id, .. } if id == inbox_id
-            )
-        })
-        .map(|event| event.session_id().to_owned())?;
     Some(SessionEvent::PromptDelivered {
-        session_id,
+        session_id: session_id.to_owned(),
         inbox_id: inbox_id.to_owned(),
     })
 }
@@ -200,7 +281,21 @@ pub fn deliver_inbox(history: &[SessionEvent], inbox_id: &str) -> Option<Session
 /// 返回 `Some(step)` 表示可以发起第 `step` 步；`None` 表示当前没有可执行
 /// 的 pending prompt（调用方不得空转）。
 pub fn next_step(history: &[SessionEvent]) -> Option<u32> {
-    let view = fold(history);
+    next_step_scoped(history, None)
+}
+
+/// 指定会话的下一步（多会话事件流必须用本入口）。
+///
+/// `None` 表示会话不存在/无 pending/已中断；否则返回下一步步号。
+pub fn next_step_for(history: &[SessionEvent], session_id: &str) -> Option<u32> {
+    next_step_scoped(history, Some(session_id))
+}
+
+fn next_step_scoped(history: &[SessionEvent], session_id: Option<&str>) -> Option<u32> {
+    let view = match session_id {
+        Some(id) => fold_session(history, id),
+        None => fold(history),
+    };
     if view.interrupted {
         return None;
     }
@@ -221,7 +316,10 @@ pub fn group_by_session(events: &[SessionEvent]) -> BTreeMap<String, SessionView
     }
     grouped
         .into_iter()
-        .map(|(id, evs)| (id, fold(&evs)))
+        .map(|(id, evs)| {
+            let view = fold_session(&evs, &id);
+            (id, view)
+        })
         .collect()
 }
 
@@ -357,5 +455,97 @@ mod tests {
         assert_eq!(grouped.len(), 2);
         assert_eq!(grouped["s1"].pending.len(), 1);
         assert_eq!(grouped["s2"].pending.len(), 1);
+    }
+
+    #[test]
+    fn fold_session_ignores_other_sessions() {
+        let events = vec![
+            created("s1"),
+            created("s2"),
+            admit_prompt("s1", "i1", "one"),
+            admit_prompt("s2", "i2", "two"),
+        ];
+        let s1 = fold_session(&events, "s1");
+        assert!(s1.exists);
+        assert_eq!(s1.pending, vec![("i1".to_owned(), "one".to_owned())]);
+        assert!(!fold_session(&events, "missing").exists);
+    }
+
+    #[test]
+    fn same_inbox_id_in_different_sessions_does_not_cross_talk() {
+        let history = vec![
+            created("s1"),
+            created("s2"),
+            admit_prompt("s1", "shared", "one"),
+            admit_prompt("s2", "shared", "two"),
+        ];
+        // 不指定会话的兼容入口：歧义 ⇒ fail-closed（不得猜）。
+        assert!(deliver_inbox(&history, "shared").is_none());
+        // 指定会话：各投各的，互不消费。
+        let d1 = deliver_inbox_for(&history, "s1", "shared").expect("s1 pending");
+        assert_eq!(d1.session_id(), "s1");
+        let mut after = history.clone();
+        after.push(d1);
+        let s2 = fold_session(&after, "s2");
+        assert_eq!(s2.pending.len(), 1, "s1 投递不得消费 s2 的同名 inbox");
+        assert!(deliver_inbox_for(&after, "s1", "shared").is_none(), "重投幂等");
+    }
+
+    #[test]
+    fn duplicate_inbox_admission_is_rejected_and_folded_once() {
+        let history = vec![created("s1"), admit_prompt("s1", "i1", "one")];
+        let dup = admit_prompt("s1", "i1", "one");
+        assert_eq!(
+            redundant_reason(&history, &dup),
+            Some("inbox item already recorded")
+        );
+        assert_eq!(
+            try_admit_prompt(&history, "s1", "i1", "one"),
+            Err("inbox item already recorded")
+        );
+        // 折叠侧第二道保险：即使坏数据里已有重复事件，pending 也只出现一次。
+        let dirty = vec![
+            created("s1"),
+            admit_prompt("s1", "i1", "one"),
+            admit_prompt("s1", "i1", "one"),
+        ];
+        assert_eq!(fold(&dirty).pending.len(), 1);
+    }
+
+    #[test]
+    fn delivered_inbox_key_cannot_be_reused() {
+        let history = vec![
+            created("s1"),
+            admit_prompt("s1", "i1", "one"),
+            deliver_inbox_for(&[created("s1"), admit_prompt("s1", "i1", "one")], "s1", "i1")
+                .expect("first delivery"),
+        ];
+        assert_eq!(
+            redundant_reason(&history, &admit_prompt("s1", "i1", "reused")),
+            Some("inbox item already recorded"),
+            "已投递的 inbox 键不得被复用（否则投递记录无法唯一寻址）"
+        );
+        assert!(next_step_for(&history, "s1").is_none(), "投递后无 pending");
+    }
+
+    #[test]
+    fn next_step_is_scoped_per_session() {
+        let history = vec![
+            created("s1"),
+            created("s2"),
+            admit_prompt("s1", "i1", "one"),
+            SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 1,
+                text: "done".into(),
+            },
+            SessionEvent::Interrupted {
+                session_id: "s2".into(),
+            },
+            admit_prompt("s2", "i2", "two"),
+        ];
+        assert_eq!(next_step_for(&history, "s1"), Some(2));
+        assert_eq!(next_step_for(&history, "s2"), None, "s2 中断不得影响 s1");
+        assert_eq!(next_step_for(&history, "missing"), None);
     }
 }
