@@ -436,7 +436,7 @@ pub fn parse_cmap(bytes: &[u8]) -> CMap {
                     break;
                 };
                 pending.push(Item::Arr(collect_hex(&bytes[i + 1..i + 1 + end])));
-                i = i + 1 + end + 1;  // 2026-09-29 审计：同上，累加→赋值
+                i = i + 1 + end + 1; // 2026-09-29 审计：同上，累加→赋值
             }
             b if b.is_ascii_alphabetic() || b == b'/' => {
                 let start = i;
@@ -510,9 +510,10 @@ fn flush_block(cmap: &mut CMap, pending: &mut Vec<Item>, block: &Block) {
                             // 「dstStart 的**末位**按 (code - lo) 递增」，
                             // 每项都从 base 出发，不是从前一项出发。
                             if let Some(b) = base_last {
-                                *chars.get_mut(last).expect("last 已在 len 校验内") =
-                                    char::from_u32((b as u32) + (code - lo))
+                                if let Some(slot) = chars.get_mut(last) {
+                                    *slot = char::from_u32((b as u32) + (code - lo))
                                         .unwrap_or(char::REPLACEMENT_CHARACTER);
+                                }
                             }
                             insert_cmap(cmap, code, chars.iter().collect());
                         }
@@ -556,7 +557,7 @@ fn collect_hex(bytes: &[u8]) -> Vec<Vec<u8>> {
                 break;
             };
             out.push(bytes[i + 1..i + 1 + end].to_vec());
-            i = i + 1 + end + 1;  // 2026-09-29 审计：同上，累加→赋值
+            i = i + 1 + end + 1; // 2026-09-29 审计：同上，累加→赋值
             continue;
         }
         i += 1;
@@ -1036,7 +1037,9 @@ fn group_lines(mut frags: Vec<Frag>) -> Vec<Vec<Frag>> {
     let mut lines: Vec<Vec<Frag>> = Vec::new();
     for frag in frags {
         let same = lines.last().is_some_and(|line: &Vec<Frag>| {
-            let head = line.last().expect("line is never pushed empty");
+            let Some(head) = line.last() else {
+                return false;
+            };
             head.page == frag.page
                 && (head.baseline - frag.baseline).abs()
                     <= 0.5 * head.dev_h.max(frag.dev_h).max(1.0)
@@ -1338,7 +1341,11 @@ mod tests {
         // 坐标必须是夹在 [0,1000] 的归一化值，且构成合法盒子
         assert!(hit.norm[0] <= hit.norm[2], "x0 应 <= x1: {:?}", hit.norm);
         assert!(hit.norm[1] <= hit.norm[3], "y0 应 <= y1: {:?}", hit.norm);
-        assert!(hit.norm.iter().all(|v| *v <= 1000), "归一化越界: {:?}", hit.norm);
+        assert!(
+            hit.norm.iter().all(|v| *v <= 1000),
+            "归一化越界: {:?}",
+            hit.norm
+        );
     }
 
     #[test]
@@ -1357,8 +1364,11 @@ mod tests {
         let texts: Vec<&str> = uv.hits.iter().map(|h| h.text.as_str()).collect();
         assert!(texts.contains(&"UVW"), "bfrange 应解出 UVW，实得 {texts:?}");
         let x = super::ground_text_bytes(&pdf, "X", 10).expect("ground");
-        assert!(x.hits.is_empty(), "UVW 递增不得溢出成 X，实得 {:?}",
-            x.hits.iter().map(|h| h.text.as_str()).collect::<Vec<_>>());
+        assert!(
+            x.hits.is_empty(),
+            "UVW 递增不得溢出成 X，实得 {:?}",
+            x.hits.iter().map(|h| h.text.as_str()).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -1383,8 +1393,10 @@ mod tests {
         let pdf = super::fixture_pdf();
         let r = super::ground_text_bytes(&pdf, "Confidential", 10).expect("ground");
         let md = r.render("Confidential");
-        assert!(md.contains("p.1") || md.contains("page 1") || md.contains("1"),
-            "渲染应含页码: {md}");
+        assert!(
+            md.contains("p.1") || md.contains("page 1") || md.contains("1"),
+            "渲染应含页码: {md}"
+        );
         assert!(md.contains("Confidential"), "渲染应含原文: {md}");
     }
 
