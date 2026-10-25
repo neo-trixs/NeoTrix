@@ -297,6 +297,14 @@ pub struct NtSmelterReport {
     pub dpo_same_goal: usize,
     /// DPO 回退对数（= dpo_pairs − dpo_same_goal）：回退占比飙升 ⇒ 词表漂了。
     pub dpo_fallback: usize,
+    /// 本轮实际处理的 goal 文本（2026-10-25 外网漫游缺口补齐）。
+    ///
+    /// 为什么加这个字段：外网漫游拉取器（bin 侧 `NtWebRoamFetch`）要从
+    /// **本轮 goal 文本**里提 URL，而 `NtExternalFetch::fetch(&self, budget)`
+    /// 的 trait 形状不传上下文 ⇒ 没有这个字段，bin 侧拿不到本轮 goal。
+    /// `#[serde(default)]` 不需要（report 不落盘，纯内存传递），但旧构造点
+    /// 仍须显式给值（Rust 无字段缺省）⇒ 同批改全部构造点。
+    pub goals: Vec<String>,
 }
 
 // ============================================================================
@@ -323,6 +331,10 @@ pub struct NtSmelter {
             dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify,
         >,
     >,
+    /// 内置推理内核（2026-10-25 R-P79 接线修复）：`None` = 不启用（默认零变更）；
+    /// `Some` 时透传给每轮 `NtInnerLoop` ⇒ Reasoning 子任务先试本地推理再出网。
+    reasoning_kernel:
+        Option<crate::l5_cognition::nt_crystal_core::nt_crystal_reasoning::NtCrystalReasoningKernel>,
     /// 运行模式（autopilot Phase 1）：透传给每轮 `NtInnerLoop` 做标记。
     /// 默认 `false` 行为零变更。
     autopilot: bool,
@@ -339,6 +351,7 @@ impl NtSmelter {
             healthy: true,
             seen_dpo: HashSet::new(),
             verifier: None,
+            reasoning_kernel: None,
             autopilot: false,
         }
     }
@@ -363,6 +376,15 @@ impl NtSmelter {
         >,
     ) -> Self {
         self.verifier = Some(verifier);
+        self
+    }
+
+    /// 注入内置推理内核（2026-10-25 R-P79 接线修复）。默认 `None` 行为零变更。
+    pub fn with_reasoning_kernel(
+        mut self,
+        kernel: Option<crate::l5_cognition::nt_crystal_core::nt_crystal_reasoning::NtCrystalReasoningKernel>,
+    ) -> Self {
+        self.reasoning_kernel = kernel;
         self
     }
 
@@ -499,6 +521,7 @@ impl NtSmelter {
                 hollow_converged: 0,
                 dpo_same_goal: 0,
                 dpo_fallback: 0,
+                goals: Vec::new(),
             };
         }
 
@@ -519,6 +542,7 @@ impl NtSmelter {
         for (goal, _ext_id, depth) in &batch_goals {
             let outcome = NtInnerLoop::new(self.config.task, self.config.rounds())
                 .with_verifier(self.verifier.clone())
+                .with_reasoning_kernel(self.reasoning_kernel.clone())
                 .with_autopilot(self.autopilot)
                 .drive(goal, core, llm, human);
             processed += 1;
@@ -665,6 +689,7 @@ impl NtSmelter {
             hollow_converged,
             dpo_same_goal,
             dpo_fallback: dpo_pairs - dpo_same_goal,
+            goals,
         }
     }
 
@@ -804,6 +829,50 @@ mod tests {
         assert_eq!(r.processed, 0);
         assert_eq!(core.experience.episodes.len(), ep_before);
         assert_eq!(smelter.cycle(), 1);
+    }
+
+    #[test]
+    fn test_smelter_with_reasoning_kernel_suppresses_external_llm() {
+        // 行为级接线（R-P79）：若 `NtSmelter` 丢 kernel，外部 LLM 会被调用；
+        // 透传成功且内核命中时，外部 LLM 必须零调用。
+        use crate::l5_cognition::nt_crystal_core::knowledge::CausalPattern;
+        use crate::l5_cognition::nt_crystal_core::nt_crystal_reasoning::NtCrystalReasoningKernel;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CountingLlm(AtomicUsize);
+        impl NtLlmAsk for CountingLlm {
+            fn ask(&self, _prompt: &str) -> Result<NtLlmReply, NtTaskFusionError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(NtLlmReply {
+                    text: "外部 LLM 回答内容足够长可以过长度门槛".to_string(),
+                    confidence: 0.9,
+                    model: "external".to_string(),
+                })
+            }
+        }
+
+        let mut core = CrystalCore::new("smelt-wire");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "kp1".into(),
+            if_conditions: vec!["磁盘写满".into()],
+            then_consequences: vec!["清理旧日志".into()],
+            so_implications: vec!["磁盘写满问题解决".into()],
+            theory_origin: "kt".into(),
+            confidence: 0.9,
+        });
+        let fetch = StubFetch::new(vec![item("x", "磁盘写满问题解决")]);
+        let llm = CountingLlm(AtomicUsize::new(0));
+        let r = NtSmelter::new(NtSmelterConfig {
+            task: NtTaskLoopConfig {
+                local_draft_threshold: 0.3,
+                ..NtTaskLoopConfig::default()
+            },
+            ..NtSmelterConfig::default()
+        })
+        .with_reasoning_kernel(Some(NtCrystalReasoningKernel::new()))
+        .run_once(&mut core, &fetch, &llm, &ApproveHuman);
+        assert_eq!(llm.0.load(Ordering::SeqCst), 0, "内核命中仍出网");
+        assert_eq!(r.processed, 1);
     }
 
     #[test]

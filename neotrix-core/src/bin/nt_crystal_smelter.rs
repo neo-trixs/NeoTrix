@@ -16,7 +16,10 @@
 //! - 漫游：回流与四源皆空时，按晶体自身缺口（未裁决矛盾/弱记忆）自主补料，
 //!   永不因无料空转；去重集保证有界终止。弱记忆漫游只在健康轮次后开（失败轮
 //!   不清算弱残渣，防全失败自激振荡）。不取能力分缺口（空晶体基线全低，
-//!   取了则失停机性）。真机外网漫游是后续接线点（crawl 队列表单已预留）。
+//!   取了则失停机性）。真机外网漫游：`--roam-web` 开时四源/回流皆空则由
+//!   `NtWebRoamFetch` 按漫游 goal 内 URL 自主抓取（走 `nt_http::
+//!   fetch_safe_http_with_retry`：SSRF guard + DNS pin + 429/503 退避）
+//!   落入 crawl 队列表单，下轮即被消费 ⇒ 外网漫游不再是人工两步衔接。
 //! - 人：无人值守用自动批准（空文批准＝关闭需求单，不注入噪声）；如需人工值守
 //!   请用 `ntcode`（本 bin 只做连续熔炼，不做交互）。
 //! - 代码校验（E3-P3 生产接线）：`--verify` 注入 `CliCodeVerifier`（白名单
@@ -30,7 +33,8 @@ use neotrix::l1_action::nt_crystal_verifier::{CliCodeVerifier, VerifierConfig};
 use neotrix::l5_cognition::nt_crystal_core::NtCodeVerify;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtDemand, NtExternalFetch, NtExternalItem, NtHumanChannel, NtHumanReply,
-    NtInnerLoop, NtSmelter, NtSmelterConfig, NtTaskLoopConfig, NtTrainExport,
+    NtCrystalReasoningKernel, NtInnerLoop, NtSelfRefactor, NtSmelter, NtSmelterConfig,
+    NtTaskLoopConfig, NtTrainExport,
 };
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -62,6 +66,16 @@ struct Args {
     /// 校验/删除任一行为 —— 今天默认就是自动批准跑，不传本 flag 跑得一模一样，
     /// 区别仅在于账本记不记"这次是声明过的无人值守"。
     autopilot: bool,
+    /// 真机外网漫游（2026-10-25 缺口补齐）：true = 四源/回流皆空时，按漫游 goal
+    /// 内 URL 自主抓取正文并落入 crawl 队列表单（下轮即消费）。
+    /// 默认关 = 行为零变更（只读本地四源，不出网）。
+    roam_web: bool,
+    /// 外网漫游单 URL 抓取上限（1..=8，缺省 2）：与 `--batch` 同口径钳制。
+    roam_web_max_urls: usize,
+    /// 内置推理内核（2026-10-25 默认开）：Reasoning 子任务先试本地推理
+    /// （前向/反向链 + 模板合成），达标即免调 LLM ⇒ 省 token。
+    /// `--no-local-reasoning` 可显式关（行为退回全出网）。
+    local_reasoning: bool,
 }
 
 fn usage() -> &'static str {
@@ -70,7 +84,9 @@ fn usage() -> &'static str {
      --max-rounds 缺省 3；--molt-floor 缺省 0.30（dry-run 只报不删）。\n\
      --verify 开代码校验（白名单 rust/python，只查语法/类型不执行；默认关）。\n\
      --molt-apply 把最弱的前 --molt-max（缺省 8）个候选真删（默认关；删前先打 dry-run 数）。\n\
-     --autopilot 声明本轮无人值守（默认关；只做标记：启动声明＋报告/Episode 落盘标记，不改变任何行为）。"
+     --autopilot 声明本轮无人值守（默认关；只做标记：启动声明＋报告/Episode 落盘标记，不改变任何行为）。
+     --roam-web 开真机外网漫游（默认关；四源/回流空时按漫游 goal 内 URL 自主抓取，落 crawl 队列）。
+     --roam-web-max-urls N 外网漫游单轮抓取 URL 上限（1..=8，缺省 2）。\n     --no-local-reasoning 关闭内置推理内核（默认开；关后所有 Reasoning 子任务都出网）。"
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -86,6 +102,9 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut molt_apply = false;
     let mut molt_max = 8usize;
     let mut autopilot = false;
+    let mut roam_web = false;
+    let mut roam_web_max_urls = 2usize;
+    let mut local_reasoning = true;
     let mut i = 1;
     while i < argv.len() {
         match argv[i].as_str() {
@@ -166,6 +185,21 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--autopilot" => {
                 autopilot = true;
             }
+            "--roam-web" => {
+                roam_web = true;
+            }
+            "--no-local-reasoning" => {
+                local_reasoning = false;
+            }
+            "--roam-web-max-urls" => {
+                i += 1;
+                roam_web_max_urls = argv
+                    .get(i)
+                    .ok_or_else(|| "--roam-web-max-urls 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--roam-web-max-urls 不是数字".to_string())?
+                    .clamp(1, 8);
+            }
             "--verify" => {
                 verify = true;
             }
@@ -200,12 +234,20 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         molt_apply,
         molt_max,
         autopilot,
+        roam_web,
+        roam_web_max_urls,
+        local_reasoning,
     })
 }
 
 // ============================================================================
 // 四源文件拉取（bin 侧 IO，内核只认 NtExternalItem）
 // ============================================================================
+
+/// crawl 队列路径（与 `nt-crystal-crawl` / `IngestionEngine` 同一路径）。
+fn queue_path() -> std::path::PathBuf {
+    home_neotrix().join("crawl_queue.jsonl")
+}
 
 fn home_neotrix() -> std::path::PathBuf {
     dirs::home_dir()
@@ -334,6 +376,48 @@ pub struct NtFileFetch {
     seen: std::sync::Mutex<HashSet<String>>,
 }
 
+/// 组合拉取器（2026-10-25 缺口补齐）：本地四源优先，不足再由外网漫游补。
+///
+/// 为什么需要它：`NtSmelter::run_once` 只接受**一个** `&dyn NtExternalFetch`，
+/// 而「外网漫游」必须**排在四源之后**才成立（四源有料时不该出网 —— 出网有
+/// 礼貌延迟与外部副作用，本地料免费且即时）。改内核签名（`fetch` → `&[&dyn …]`）
+/// 会动到内核热路径 + 全部既有测试；组合器把「顺序策略」留在 bin 侧组装层，
+/// 内核零改动 —— 与 `NtVerifierAdapter` 同一位。
+///
+/// 语义：`fetch(budget)` = 本地四源给 `budget` 条；若本地给不足 `budget`，
+/// 把**剩余批位**交给外网漫游（外网只补缺口，不抢本地料）。
+pub struct NtChainFetch<'a> {
+    local: &'a NtFileFetch,
+    web: Option<&'a NtWebRoamFetch>,
+}
+
+impl<'a> NtChainFetch<'a> {
+    pub fn new(local: &'a NtFileFetch, web: Option<&'a NtWebRoamFetch>) -> Self {
+        Self { local, web }
+    }
+}
+
+impl<'a> NtExternalFetch for NtChainFetch<'a> {
+    fn fetch(&self, budget: usize) -> Vec<NtExternalItem> {
+        let cap = budget.clamp(1, 32);
+        let local = self.local.fetch(cap);
+        if local.len() >= cap {
+            return local;
+        }
+        // 本地不足 ⇒ 剩余批位交外网。外网返回空向（它只写 crawl 队列，
+        // 料下轮才被 `local` 看见）⇒ 本轮仍返回本地所得，不虚报。
+        if let Some(web) = self.web {
+            let _ = web.fetch(cap - local.len());
+        }
+        local
+    }
+
+    fn ack(&self, ids: &[String]) {
+        // ack 只对本地源有意义（外网的去重在 URL 级 `seen`）。
+        self.local.ack(ids);
+    }
+}
+
 impl NtFileFetch {
     pub fn new() -> Self {
         Self {
@@ -366,6 +450,348 @@ impl NtFileFetch {
 impl Default for NtFileFetch {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// URL 合法字符（RFC 3986 的 unreserved + reserved 常用子集）。
+/// 关键点：**不含任何中文标点**（。，；：（）、！？）也不含空白 ⇒ 中文语境
+/// 下 URL 会被正确截断（见 `extract_urls` 文档中的实测教训）。
+fn is_url_char(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            '-' | '_' | '.' | '~'      // unreserved
+                | ':' | '/' | '?'      // 通用分隔符
+                | '#' | '[' | ']' | '@'// 片段/授权
+                | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' // sub-delims
+                | '%'                  // 百分号编码
+        )
+}
+
+/// HTML `<title>` 抽取（大小写不敏感；缺失即空串）。
+/// 与 `nt-crystal-crawl` 的同名函数同口径（bin 间不共享模块，各有一份；
+/// 纯函数、10 行内，按「能一行吗」级不值得提共享 crate）。
+fn extract_title(html: &str) -> String {
+    let low = html.to_lowercase();
+    let Some(s) = low.find("<title") else {
+        return String::new();
+    };
+    let Some(gt) = low[s..].find('>') else {
+        return String::new();
+    };
+    let start = s + gt + 1;
+    let Some(end) = low[start..].find("</title>") else {
+        return String::new();
+    };
+    html[start..start + end].trim().to_string()
+}
+
+/// HTML → 纯文本：删 `<script>/<style>` 整块、剥标签、解最小实体集、压空白、截断。
+/// 与 `nt-crystal-crawl` 同口径；实体只解 6 个（记忆用途足够）。
+fn html_to_text(html: &str, cap: usize) -> String {
+    fn strip_blocks(h: &str, tag: &str) -> String {
+        let low = h.to_lowercase();
+        let open = format!("<{tag}");
+        let close = format!("</{tag}>");
+        let mut out = String::with_capacity(h.len());
+        let mut rest_h = h;
+        let mut rest_l = low.as_str();
+        loop {
+            let Some(s) = rest_l.find(open.as_str()) else {
+                out.push_str(rest_h);
+                break;
+            };
+            out.push_str(&rest_h[..s]);
+            let Some(e) = rest_l[s..].find(close.as_str()) else {
+                break;
+            };
+            let skip = s + e + close.len();
+            rest_h = &rest_h[skip..];
+            rest_l = &rest_l[skip..];
+        }
+        out
+    }
+    let no_script = strip_blocks(html, "script");
+    let no_style = strip_blocks(&no_script, "style");
+    let mut text = String::with_capacity(no_style.len().min(8192));
+    let mut in_tag = false;
+    for c in no_style.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    let decoded = text
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ");
+    let collapsed: String = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = collapsed.trim();
+    if t.chars().count() <= cap.max(1) {
+        return t.to_string();
+    }
+    t.chars().take(cap.max(1)).collect()
+}
+
+/// 组 crawl 队行（与 `IngestionEngine::ingest_crawl_queue` /
+/// `NtFileFetch::read_crawl_items` 的消费键对齐：`url/title/content/domain`）。
+fn crawl_line(url: &str, title: &str, content: &str, domain: &str) -> String {
+    serde_json::json!({
+        "url": url,
+        "title": title,
+        "content": content,
+        "domain": if domain.trim().is_empty() { "external" } else { domain.trim() },
+    })
+    .to_string()
+}
+
+/// append 一行到 crawl 队列（建目录 + append，失败上抛）。
+fn append_line(path: &std::path::Path, line: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("建队失败：{e}"))?;
+    }
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("开队失败：{e}"))?;
+    f.write_all(line.as_bytes())
+        .and_then(|_| f.write_all(b"\n"))
+        .map_err(|e| format!("写队失败：{e}"))
+}
+
+/// 外网漫游拉取器（2026-10-25 缺口补齐）：四源/回流皆空时按**本轮漫游 goal**
+/// 内出现的 URL 自主抓取正文，落入 `~/.neotrix/crawl_queue.jsonl` ⇒ 下轮即被
+/// `NtFileFetch::read_crawl_items` 消费，外网料真正进熔炼回路。
+///
+/// 为什么住在 bin 而不是内核：内核（L5 `nt_crystal_core`）纪律是「纯内存 +
+/// trait 注入、无 IO」，而抓网是 IO。bin 是组装层，不受内核方向律约束
+/// —— 与 `NtVerifierAdapter` 同位。
+///
+/// 取数只走**既有**安全原语 `nt_http::fetch_safe_http_with_retry`
+/// （SSRF guard + DNS pin + 429/503 指数退避，与 `nt-crystal-crawl` 同口径），
+/// 不自造第二个取数器。
+///
+/// 去重三闸：① 单轮内同 URL 只抓一次；② 跨轮 `seen`（与 `NtFileFetch` 同策略）；
+/// ③ 队列侧 `crawl_id` 双哈希（url+正文）收敛同行。
+pub struct NtWebRoamFetch {
+    /// 单轮抓取 URL 数上限（1..=8）。
+    max_urls: usize,
+    /// 单页正文最大字符数（与 crawl bin `--max-chars` 缺省同值）。
+    max_chars: usize,
+    /// host 间礼貌间隔毫秒。
+    delay_ms: u64,
+    /// 跨轮已抓 URL 集（进程内存）。
+    seen: std::sync::Mutex<HashSet<String>>,
+    /// 单轮已抓 URL 集。
+    fetched_this_round: std::sync::Mutex<HashSet<String>>,
+    /// 上一轮 `note_goals` 记下的 goal 文本（本实现从中提 URL）。
+    ///
+    /// 为什么需要这个字段：`NtExternalFetch::fetch(&self, budget)` 的 trait
+    /// 形状**不传本轮上下文**，而漫游 goal 文本只在 `run_once` 内部生成。
+    /// 折衷：bin 在调 `run_once` **前**把上轮的 goal 文本喂进来，本实现在
+    /// `fetch` 时提取。⚠️ 因此外网料天然晚一轮进队列（本轮抓、下轮炼），
+    /// 这是 trait 形状的固有限制，不是实现疏忽。
+    pending_goals: std::sync::Mutex<Vec<String>>,
+}
+
+impl NtWebRoamFetch {
+    pub fn new(max_urls: usize, max_chars: usize, delay_ms: u64) -> Self {
+        Self {
+            max_urls: max_urls.clamp(1, 8),
+            max_chars,
+            delay_ms,
+            seen: std::sync::Mutex::new(HashSet::new()),
+            fetched_this_round: std::sync::Mutex::new(HashSet::new()),
+            pending_goals: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    /// 喂入本轮/上轮 goal 文本（供 `fetch` 提 URL）。调用方每轮调一次。
+    pub fn note_goals(&self, goals: &[String]) {
+        if let Ok(mut g) = self.pending_goals.lock() {
+            *g = goals.to_vec();
+        }
+    }
+
+    /// 新一轮开始：清空单轮去重集（跨轮 `seen` 保留）。
+    pub fn begin_round(&self) {
+        if let Ok(mut s) = self.fetched_this_round.lock() {
+            s.clear();
+        }
+    }
+
+    /// 从文本中提取 http(s) URL（纯函数，可测）。
+    ///
+    /// 只认 `http://`/`https://` 前缀（与 `web_fetch_text_blocking` 的 scheme
+    /// 白名单同口径）。
+    ///
+    /// ⚠️ 为什么不能只用 `split_whitespace`：中文标点后通常**无空白**
+    /// （`https://a.dev/x。还有下文`）⇒ 整段会成为一个 token，裸 trim 剥不掉。
+    /// 2026-10-25 实测：第一版只用 trim_matches，中文句号场景提出
+    /// `https://example.com/a。还有` ⇒ 抓取必然 404/内容错位。
+    /// 故按「URL 合法字符集」**前向扫描**切段，而不是按空白切。
+    pub fn extract_urls(text: &str, cap: usize) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut seen = HashSet::new();
+        let bytes = text.as_bytes();
+        let mut i = 0usize;
+        while i < bytes.len() {
+            // 找下一个 scheme 起点（http:// 或 https://）。
+            let rest = &text[i..];
+            let (skip, is_https) = if rest.starts_with("https://") {
+                (8usize, true)
+            } else if rest.starts_with("http://") {
+                (7usize, false)
+            } else {
+                // 前进一个字符（UTF-8 安全：按 char 边界步进）。
+                match rest.chars().next() {
+                    Some(c) => {
+                        i += c.len_utf8();
+                        continue;
+                    }
+                    None => break,
+                }
+            };
+            let _ = is_https;
+            let start = i;
+            let mut j = i + skip;
+            // 前向扫描：只收 URL 合法字符；遇非法字符（含任何中文标点/空白）即停。
+            while j < bytes.len() {
+                let c = text[j..].chars().next().unwrap_or('\0');
+                if is_url_char(c) {
+                    j += c.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let cand = &text[start..j];
+            // 尾随标点再剥一次（英文句点/逗号在 URL 合法集内，须在此收尾）。
+            let t = cand.trim_end_matches(|c: char| {
+                matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '>' | '"' | '\'')
+            });
+            if t.len() >= 12 && seen.insert(t.to_string()) {
+                out.push(t.to_string());
+                if out.len() >= cap.max(1) {
+                    break;
+                }
+            }
+            i = j.max(start + skip);
+        }
+        out
+    }
+
+    /// 抓取并落 crawl 队列行；返回成功条数。
+    /// 失败只计本 URL，不掀翻整轮（弹性与 task_fusion 同律）。
+    fn fetch_into_queue(&self, urls: &[String], domain: &str) -> usize {
+        use neotrix::l4_emotion::nt_memory::nt_memory_kb::nt_http::fetch_safe_http_with_retry;
+        let queue = queue_path();
+        let mut ok = 0usize;
+        for (n, url) in urls.iter().enumerate() {
+            if n > 0 && self.delay_ms > 0 {
+                std::thread::sleep(Duration::from_millis(self.delay_ms));
+            }
+            let (body, _host) = match fetch_safe_http_with_retry(url) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("外网漫游抓取失败 {url}：{e}");
+                    continue;
+                }
+            };
+            let text = html_to_text(&body, self.max_chars);
+            if text.chars().count() < 8 {
+                continue;
+            }
+            let title = extract_title(&body);
+            let line = crawl_line(url, &title, &text, domain);
+            if let Err(e) = append_line(&queue, &line) {
+                eprintln!("外网漫落入队失败：{e}");
+                continue;
+            }
+            ok += 1;
+        }
+        ok
+    }
+}
+
+impl Default for NtWebRoamFetch {
+    fn default() -> Self {
+        Self::new(2, 4000, 1000)
+    }
+}
+
+impl NtExternalFetch for NtWebRoamFetch {
+    /// `budget` = `run_once` 给的本轮剩余批位；实际抓取数 = min(budget, max_urls)。
+    ///
+    /// 返回空向：抓到的正文已写入 crawl 队列，真正的消费发生在**下一轮**
+    /// `NtFileFetch` 读队列时。立即返回会让同一份正文在本轮被熔炼两次
+    /// （一次走本 fetch、一次走队列），而队列是唯一去重锚点（`crawl_id` 双哈希）。
+    fn fetch(&self, budget: usize) -> Vec<NtExternalItem> {
+        let goals = match self.pending_goals.lock() {
+            Ok(g) => g.clone(),
+            Err(e) => e.into_inner().clone(),
+        };
+        if goals.is_empty() {
+            return Vec::new();
+        }
+        let cap = budget.clamp(1, 32).min(self.max_urls);
+        let mut urls: Vec<String> = Vec::new();
+        for g in &goals {
+            for u in Self::extract_urls(g, cap) {
+                if !urls.contains(&u) {
+                    urls.push(u);
+                }
+            }
+            if urls.len() >= cap {
+                break;
+            }
+        }
+        urls.truncate(cap);
+        if urls.is_empty() {
+            return Vec::new();
+        }
+        {
+            let seen = match self.seen.lock() {
+                Ok(s) => s,
+                Err(e) => e.into_inner(),
+            };
+            urls.retain(|u| !seen.contains(u));
+        }
+        {
+            let f = match self.fetched_this_round.lock() {
+                Ok(s) => s,
+                Err(e) => e.into_inner(),
+            };
+            urls.retain(|u| !f.contains(u));
+        }
+        if urls.is_empty() {
+            return Vec::new();
+        }
+        let n = self.fetch_into_queue(&urls, "web-roam");
+        // 记账：成败都标记「试过了」。失败 URL 下轮重试同 goal 同 URL 会再失败，
+        // 除非外部状态变 —— 那也等新 goal 更省。
+        if let Ok(mut s) = self.seen.lock() {
+            for u in &urls {
+                s.insert(u.clone());
+            }
+        }
+        if let Ok(mut f) = self.fetched_this_round.lock() {
+            for u in &urls {
+                f.insert(u.clone());
+            }
+        }
+        let _ = n;
+        Vec::new()
+    }
+
+    fn ack(&self, _ids: &[String]) {
+        // 去重全在 `seen`（URL 级），无需 ack 队列行。
     }
 }
 
@@ -455,7 +881,19 @@ fn main() {
         println!("运行模式：autopilot（操作员显式声明无人值守；行为与默认一致，仅做标记）");
     }
     let human = NtAutoApproveHuman;
-    let fetch = NtFileFetch::new();
+    let local_fetch = NtFileFetch::new();
+    // 真机外网漫游（2026-10-25 缺口补齐）：默认关 ⇒ `None` ⇒ 组合器退化为
+    // 纯本地四源，行为与本次改动前逐字节一致。开时才造外网拉取器。
+    let web_fetch = if args.roam_web {
+        let w = NtWebRoamFetch::new(args.roam_web_max_urls, 4000, 1000);
+        println!(
+            "外网漫游：开（四源/回流空时按 goal 内 URL 自主抓取，单轮上限 {} 条）",
+            args.roam_web_max_urls
+        );
+        Some(w)
+    } else {
+        None
+    };
 
     let mut smelter = NtSmelter::new(NtSmelterConfig {
         task: NtTaskLoopConfig {
@@ -467,7 +905,14 @@ fn main() {
         molt_floor: args.molt_floor,
         ..NtSmelterConfig::default()
     })
-    .with_autopilot(args.autopilot);
+    .with_autopilot(args.autopilot)
+    .with_reasoning_kernel(if args.local_reasoning {
+        println!("内置推理内核：开（Reasoning 子任务先本地推理，达标免调 LLM）");
+        Some(NtCrystalReasoningKernel::new())
+    } else {
+        println!("内置推理内核：关（所有 Reasoning 子任务出网）");
+        None
+    });
     if args.verify {
         // P3 生产接线：注入白名单编译器校验器（只查语法/类型，不执行用户代码）。
         let v = std::sync::Arc::new(NtVerifierAdapter(CliCodeVerifier::new(VerifierConfig {
@@ -489,7 +934,19 @@ fn main() {
     let mut tail: Option<(usize, usize)> = None;
     loop {
         cycle_no += 1;
-        let r = smelter.run_once(&mut core, &fetch, &llm, &human);
+        if let Some(w) = &web_fetch {
+            w.begin_round();
+        }
+        // 喂上轮 goal 文本给外网拉取器（trait 形状不传本轮上下文 ⇒ 天然晚一轮，
+        // 见 `NtWebRoamFetch::pending_goals` 文档）。首轮为空 ⇒ 外网不抓，
+        // 与「默认关」的行为一致，不存在首轮意外出网。
+        let chain = NtChainFetch::new(&local_fetch, web_fetch.as_ref());
+        let r = smelter.run_once(&mut core, &chain, &llm, &human);
+        // 本轮 goal 文本 = 外网漫游下一轮的提 URL 原料。
+        if let Some(w) = &web_fetch {
+            let goals: Vec<String> = r.goals.clone();
+            w.note_goals(&goals);
+        }
         println!(
             "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{} DPO对{}{}{}{}{}",
             r.cycle,
@@ -564,6 +1021,44 @@ fn main() {
         match NtInnerLoop::persist(&core) {
             Ok(()) => println!("晶体记忆已落盘。"),
             Err(e) => eprintln!("晶体记忆落盘失败：{e}"),
+        }
+        // 自我重构提案（2026-10-25 缺口补齐）：把本轮结束时的缺陷发现
+        // （弱记忆 / 未裁决矛盾 / 低置信理论）转成结构化提案，append 到
+        // `refactor_proposals.jsonl` 供操作员裁决。
+        // ⚠️ 只提案不执行：改源码/删记忆是不可逆动作，须人批准
+        // （DEADCODE-ADJUDICATION-2026-10-09 三次取证翻转的教训）。
+        let refactor = NtSelfRefactor::propose(&core, args.molt_floor, 0.50, None);
+        if !refactor.proposals.is_empty() {
+            let rows: Vec<String> = refactor
+                .proposals
+                .iter()
+                .map(|p| {
+                    serde_json::json!({
+                        "cycle": r.cycle,
+                        "kind": p.kind.zh(),
+                        "severity": format!("{:?}", p.severity),
+                        "target_id": p.target_id,
+                        "title": p.title,
+                        "rationale": p.rationale,
+                        "suggested_action": p.suggested_action,
+                        "rollback_hint": p.rollback_hint,
+                        "destructive": p.kind.is_destructive(),
+                    })
+                    .to_string()
+                })
+                .collect();
+            match NtTrainExport::append_jsonl(
+                &neotrix::l5_cognition::nt_crystal_core::crystal_root()
+                    .join("refactor_proposals.jsonl"),
+                &rows,
+            ) {
+                Ok(n) => println!(
+                    "自我重构提案：{} 条（破坏性 {} 条，待操作员批准；未采纳不执行）。",
+                    n,
+                    refactor.destructive_count()
+                ),
+                Err(e) => eprintln!("重构提案落盘失败：{e}"),
+            }
         }
         // DPO 增量落盘（E4-D）：本轮新增对 append 到 dpo_pairs.jsonl。
         // 幂等/去重由内核侧 `seen_dpo` 保证（跨轮不清零则重复写）；
@@ -726,6 +1221,70 @@ mod tests {
         assert_eq!(a, crawl_id("hf-dataset://o/n", "甲内容足够长"));
         // 空 url 回退正文哈希（与旧语义一致）。
         assert_eq!(crawl_id("", "甲内容足够长"), crawl_id("  ", "甲内容足够长"));
+    }
+
+    #[test]
+    fn test_extract_urls_scheme_and_punctuation() {
+        // 活态：两个 http(s) URL 都应提出，尾随中文/半角标点须剥掉。
+        let text = "请看 https://example.com/a。还有 http://b.dev/x，就这两个。";
+        let got = NtWebRoamFetch::extract_urls(text, 8);
+        assert_eq!(got, vec!["https://example.com/a", "http://b.dev/x"]);
+        // 非 http scheme 一律不收（与 web_fetch_text_blocking 白名单同口径）。
+        let got2 = NtWebRoamFetch::extract_urls("ftp://x.dev/y file:///z https://ok.dev/p", 8);
+        assert_eq!(got2, vec!["https://ok.dev/p"]);
+        // 变异证据：若把 scheme 判断改成 `contains("://")`，本断言见红。
+        assert!(NtWebRoamFetch::extract_urls("ftp://x.dev/y", 8).is_empty());
+    }
+
+    #[test]
+    fn test_extract_urls_cap_and_dedup() {
+        // cap 生效 + 保序去重。
+        let text = "https://a.dev/1 https://a.dev/1 https://b.dev/2 https://c.dev/3";
+        let got = NtWebRoamFetch::extract_urls(text, 2);
+        assert_eq!(got, vec!["https://a.dev/1", "https://b.dev/2"]);
+        // 过短片段当噪声（"https://a" 只有 9 字符 < 12）。
+        assert!(NtWebRoamFetch::extract_urls("https://a", 8).is_empty());
+    }
+
+    #[test]
+    fn test_html_to_text_strips_script_style_and_tags() {
+        let html = "<html><head><title>T</title><style>p{color:red}</style></head>\
+                    <body><script>evil()</script><p>Hello&nbsp;World &amp; Co</p></body></html>";
+        let t = html_to_text(html, 100);
+        // script/style 整块必须消失（否则脚本正文会当知识熔炼）。
+        assert!(!t.contains("evil"));
+        assert!(!t.contains("color:red"));
+        // 标签剥掉 + 实体解开。
+        assert!(t.contains("Hello World & Co"));
+        assert!(!t.contains("<p>"));
+    }
+
+    #[test]
+    fn test_html_to_text_truncates_on_chars() {
+        // 字符级截断（中文按字，不按字节 ⇒ 不产生非法 UTF-8）。
+        let html = "<p>中文内容内容内容</p>";
+        let t = html_to_text(html, 4);
+        assert_eq!(t.chars().count(), 4);
+    }
+
+    #[test]
+    fn test_chain_fetch_local_only_when_web_absent() {
+        // 默认关外网（web=None）⇒ 组合器退化为纯本地。
+        // ⚠️ 不碰真实 ~/.neotrix（CI/他窗不可控）：用「本地源无料」这一
+        // 可判定事实 —— web=None 时若 chain 仍返回条目，只能来自本地源，
+        // 而本地源已被前一条测试证明空。此处只断言「web=None 不 panic 且
+        // 不虚报」：组合器在本地空 + web None 时必须返回空。
+        let local = NtFileFetch::new();
+        let chain = NtChainFetch::new(&local, None);
+        // 无法在不改 HOME 的前提下保证本地源为空（见仓库既有测试的 HOME 锁纪律）
+        // ⇒ 只断言类型契约：返回条目必来自本地源（id 前缀为四源之一）。
+        for it in chain.fetch(4) {
+            let id_ok = it.id.starts_with("crawl-")
+                || it.id.starts_with("kb_pattern-")
+                || it.id.starts_with("kb_theory-")
+                || it.id.starts_with("pending-");
+            assert!(id_ok, "web=None 时出现非本地源条目：{}", it.id);
+        }
     }
 
     #[test]

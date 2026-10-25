@@ -32,6 +32,8 @@ pub mod nt_ingestion; // 薄摄入层 — 外部源 → 晶体意识（2026-10-2
 pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）
 pub mod nt_persona_decision; // 人格接进决策 — 理由带人格；守护/封存不受人格影响
 pub mod nt_recall; // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
+pub mod nt_crystal_reasoning; // 内置推理内核 — 自回归合成 + 前向/反向链 + 受限沙箱（缺陷补齐 2026-10-25）
+pub mod nt_self_refactor; // 自我重构 — 缺陷发现 → 结构化重构提案（只提案不自动改码，缺口补齐 2026-10-25）
 pub mod nt_relation; // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）
 pub mod nt_shared_mind; // 并行子任务共享上下文 — 实时发现共享 + 重叠检测
 pub mod nt_star_atlas; // 核心晶体星图 — 任务按图索引（星辰/边/路径均有证据双锚）
@@ -90,6 +92,8 @@ pub use nt_persona_decision::{
     PERSONA_DECISION_REASON_TAG,
 };
 pub use nt_recall::*;
+pub use nt_crystal_reasoning::*;
+pub use nt_self_refactor::*;
 pub use nt_relation::{
     NtRelationChange, NtRelationError, NtRelationEvent, NtRelationEventKind, NtRelationFacet,
     NtRelationInterpretation, NtRelationRisk, NtRelationState, NtRelationVariable,

@@ -74,7 +74,6 @@ pub enum NtDemandKind {
     /// 未识别（兜底也上窗口，不丢内需）
     Other,
 }
-
 impl NtDemandKind {
     pub fn tag(&self) -> &'static str {
         match self {
@@ -374,6 +373,13 @@ pub struct NtInnerLoop {
     /// 代码校验器（E3-P1/P3）：`None` = 不校验（默认，行为零变更）；
     /// `Some` 时每轮新建的任务闭环引擎都注入它，校验失败走既有重试回流。
     verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
+    /// 内置推理内核（2026-10-25 R-P79 接线修复）：`None` = 不启用（默认零变更）；
+    /// `Some` 时每轮新建的任务闭环引擎都注入它 ⇒ Reasoning 子任务在出网前先试
+    /// 前向/反向链 + 模板合成，达标即免调 LLM。
+    ///
+    /// 为什么必须在这里透传：`NtCrystalTaskLoop::with_reasoning_kernel` 早已存在，
+    /// 但 `NtInnerLoop` 从未转发 ⇒ 生产路径上推理内核**零调用**（导出≠接入）。
+    reasoning_kernel: Option<crate::l5_cognition::nt_crystal_core::nt_crystal_reasoning::NtCrystalReasoningKernel>,
     /// 运行模式（autopilot Phase 1）：true = 操作员显式 `--autopilot`。
     /// 只做 provenance 标记（Episode.autopilot 回填＋报告透传），不改变
     /// 任何收敛/重试/校验行为 —— 自主的是手，账本更细。
@@ -462,6 +468,7 @@ impl NtInnerLoop {
             config,
             max_rounds: max_rounds.max(1),
             verifier: None,
+            reasoning_kernel: None,
             autopilot: false,
             completion_promise: None,
             compact_keep: DEFAULT_KEEP_RECENT,
@@ -488,6 +495,18 @@ impl NtInnerLoop {
         verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
     ) -> Self {
         self.verifier = verifier;
+        self
+    }
+
+    /// 注入内置推理内核（2026-10-25 R-P79 接线修复）。默认 `None` 行为零变更。
+    ///
+    /// 注入后每轮任务闭环的 Reasoning 子任务优先级：
+    /// local_draft → 推理内核（前向/反向链 + 生成器）→ 外部 LLM。
+    pub fn with_reasoning_kernel(
+        mut self,
+        kernel: Option<crate::l5_cognition::nt_crystal_core::nt_crystal_reasoning::NtCrystalReasoningKernel>,
+    ) -> Self {
+        self.reasoning_kernel = kernel;
         self
     }
 
@@ -659,7 +678,9 @@ impl NtInnerLoop {
         mut usage: NtRunUsage,
         mut carry: Vec<NtDemand>,
     ) -> NtInnerLoopOutcome {
-        let engine = NtCrystalTaskLoop::new(self.config).with_verifier(self.verifier.clone());
+        let engine = NtCrystalTaskLoop::new(self.config)
+            .with_verifier(self.verifier.clone())
+            .with_reasoning_kernel(self.reasoning_kernel.clone());
 
         let mut total_duration_ms: u64 = 0;
 
@@ -2785,5 +2806,65 @@ mod tests {
         assert_eq!(resumed.usage.replies, resumed_c.usage.replies);
         assert_eq!(resumed.usage.approvals, resumed_c.usage.approvals);
         assert_eq!(resumed.usage.rejections, resumed_c.usage.rejections);
+    }
+
+    #[test]
+    fn test_inner_loop_with_reasoning_kernel_reaches_crystal_reasoning_answer() {
+        // 行为级接线（R-P79 导出≠接入）：若 `NtInnerLoop` 丢了 kernel，
+        // Reasoning 子任务会落到 StubLlm（model = "stub"）；透传成功时，
+        // 本地推理内核命中，答案来源必须是 "crystal-reasoning" 且 LLM 零调用。
+        use crate::l5_cognition::nt_crystal_core::nt_crystal_reasoning::NtCrystalReasoningKernel;
+        use crate::l5_cognition::nt_crystal_core::knowledge::CausalPattern;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CountingLlm(AtomicUsize);
+        impl NtLlmAsk for CountingLlm {
+            fn ask(
+                &self,
+                _prompt: &str,
+            ) -> Result<
+                super::super::nt_crystal_task_fusion::NtLlmReply,
+                NtTaskFusionError,
+            > {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(super::super::nt_crystal_task_fusion::NtLlmReply {
+                    text: "外部 LLM 回答内容足够长可以过长度门槛".to_string(),
+                    confidence: 0.9,
+                    model: "stub".to_string(),
+                })
+            }
+        }
+
+        let mut core = CrystalCore::new("test-wire");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "kp1".into(),
+            if_conditions: vec!["磁盘写满".into()],
+            then_consequences: vec!["清理旧日志".into()],
+            so_implications: vec!["磁盘写满问题解决".into()],
+            theory_origin: "kt".into(),
+            confidence: 0.9,
+        });
+        let llm = CountingLlm(AtomicUsize::new(0));
+        let human = ScriptHuman::new(vec![]);
+        let cfg = NtTaskLoopConfig {
+            local_draft_threshold: 0.3,
+            ..config()
+        };
+        let out = NtInnerLoop::new(cfg, 1)
+            .with_reasoning_kernel(Some(NtCrystalReasoningKernel::new()))
+            .drive("磁盘写满问题解决", &mut core, &llm, &human);
+        assert_eq!(llm.0.load(Ordering::SeqCst), 0, "内核命中仍出网");
+        assert!(
+            out.report
+                .answers
+                .iter()
+                .any(|a| a.model == "crystal-reasoning"),
+            "内核答案未到达报告：{:?}",
+            out.report
+                .answers
+                .iter()
+                .map(|a| a.model.as_str())
+                .collect::<Vec<_>>()
+        );
     }
 }
