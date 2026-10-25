@@ -5,6 +5,7 @@
 use rusqlite::{Connection, params};
 
 use crate::nt_error::NtBotError;
+use crate::nt_handoff::Handoff;
 
 /// 认领默认 TTL 秒（认领过期自动释放：5 分钟）。
 pub const CLAIM_TTL_SECS: i64 = 300;
@@ -893,4 +894,69 @@ impl NeobotStore {
         self.conn.execute_batch(sql)?;
         Ok(())
     }
+    /// 更新一条委托的 acceptance_criteria（契约续做/修订）。
+    ///
+    /// 此方法允许在不创建新委托的情况下，更新现有委托的
+    /// acceptance_criteria 字段。这主要用于编排者续做时追加指令。
+    ///
+    /// 参数：
+    /// - `handoff_id`: 要更新的委托 ID
+    /// - `expected_output`: 期望产出（保持不变或更新）
+    /// - `new_criteria`: 新的 acceptance_criteria
+    /// - `now_epoch`: 当前 epoch 秒
+    ///
+    /// 返回：更新后的 handoff
+    pub fn update_handoff_contract(
+        &self,
+        handoff_id: &str,
+        expected_output: &str,
+        new_criteria: &str,
+        now_epoch: i64,
+    ) -> Result<Handoff, NtBotError> {
+        // 先检查委托是否存在且非终态
+        let handoff = self.get_handoff(handoff_id)?
+            .ok_or_else(|| NtBotError::Store(format!("no such handoff '{handoff_id}'")))?;
+        if handoff.state.is_terminal() {
+            return Err(NtBotError::Store(format!(
+                "handoff '{handoff_id}' is terminal; refusing to update contract"
+            )));
+        }
+        // 更新 acceptance_criteria
+        let criteria = new_criteria.trim().to_owned();
+        if criteria.is_empty() {
+            return Err(NtBotError::Invalid(
+                "acceptance_criteria cannot be empty".to_owned(),
+            ));
+        }
+        // 更新 expected_output（如果提供了非空值）
+        let output = if expected_output.trim().is_empty() {
+            handoff.expected_output.clone()
+        } else {
+            expected_output.trim().to_owned()
+        };
+        // 验证长度限制
+        if output.chars().count() > crate::nt_handoff::MAX_CONTRACT_CHARS
+            || criteria.chars().count() > crate::nt_handoff::MAX_CONTRACT_CHARS
+        {
+            return Err(NtBotError::Invalid(format!(
+                "updated contract exceeds {}/{} chars",
+                crate::nt_handoff::MAX_CONTRACT_CHARS,
+                crate::nt_handoff::MAX_CONTRACT_CHARS
+            )));
+        }
+        // 写入数据库
+        let changed = self.conn.execute(
+            "UPDATE handoffs SET acceptance_criteria=?2, expected_output=?3, updated_at=?4
+             WHERE id=?1",
+            params![handoff_id, &criteria, &output, now_epoch],
+        )?;
+        if changed == 0 {
+            return Err(NtBotError::Store(format!("no such handoff '{handoff_id}'")));
+        }
+        // 返回更新后的 handoff
+        let updated = self.get_handoff(handoff_id)?
+            .ok_or_else(|| NtBotError::Store(format!("no such handoff '{handoff_id}' after update")))?;
+        Ok(updated)
+    }
+
 }

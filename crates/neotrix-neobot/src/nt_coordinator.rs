@@ -290,7 +290,7 @@ fn continue_finished_worker(
     let continued = create_handoff(
         store,
         &parent.id,
-        &parent.task_id,
+        &parent.id,
         &parent.requester,
         &parent.expected_output,
         &criteria,
