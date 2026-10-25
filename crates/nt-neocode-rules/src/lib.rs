@@ -102,6 +102,9 @@ pub mod nt_neocode_trace_query;
 pub mod nt_neocode_replay;
 pub mod nt_neocode_truncate;
 pub mod nt_neocode_sessions;
+/// 会话核心事件纯规则（opencode Session Core 吸收）：耐久事件最小化 +
+/// prompt 准入/执行分离 + 每步一次模型调用。
+pub mod nt_neocode_session_core;
 
 // ── 计量簇：只读投影 ──────────────────────────────────────────────────────
 pub mod nt_neocode_status;
@@ -203,6 +206,10 @@ pub use nt_neocode_truncate::{
     render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
 };
 pub use nt_neocode_sessions::{enterable, filter_sessions, sort_newest_first, LiveState, SessionRow, UNKNOWN_DIR};
+pub use nt_neocode_session_core::{
+    admit_prompt, deliver_inbox, fold as fold_session_events, group_by_session, next_step,
+    redundant_reason, SessionEvent, SessionView,
+};
 
 // ── 计量簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_status::{
