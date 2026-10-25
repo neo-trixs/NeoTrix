@@ -110,7 +110,7 @@ impl SpanTree {
     /// 从源码构建形状树（永不失败：括号不平衡也返回树，只是节点形状更粗）。
     pub fn parse(src: &str) -> Self {
         Self {
-            root: build_node(src, 0, src.len(), 1, 0),
+            root: build_tree(src),
             source_len: src.len(),
             dirty_from: 0,
             edits: 0,
@@ -202,7 +202,9 @@ impl SpanTree {
         self.root
             .children
             .iter()
-            .filter(|n| n.kind == NodeKind::Item)
+            // Item = 单行条目；Block = 开括号行（`fn f() {`）及其体 ⇒ 取其首行签名。
+            // 两者都保留、Leaf 丢弃（空行无信息）。
+            .filter(|n| n.kind == NodeKind::Item || n.kind == NodeKind::Block)
             .map(|n| first_line(&n.text))
             .collect()
     }
@@ -278,100 +280,146 @@ fn indent_of(line: &str) -> usize {
     line.chars().take_while(|c| *c == ' ' || *c == '\t').count()
 }
 
+/// 判断一行是否「开括号行」（trim 后以 `{` 收尾）。
+///
+/// 覆盖 `fn f() {` / `struct S {` / `impl T {` / `if x {` 等形状。
+/// 不覆盖以 `(` 或 `[` 收尾的行（那些不是块容器）。
+fn opens_block(line: &str) -> bool {
+    line.trim_end().ends_with('{')
+}
+
 /// 判断一行是否「空白」（只含空白字符）。
 fn is_blank(line: &str) -> bool {
     line.trim().is_empty()
 }
 
-/// 递归构建节点（深度 = 树高；源码树高有界 ⇒ 不会爆栈）。
+/// 迭代式缩进栈构建（**非递归** ⇒ 任意深度不爆栈）。
 ///
-/// 策略：
+/// ## 算法
+///
+/// 逐行扫，用一个「祖先栈」维护当前行的归属：
+/// - 栈元素 = `(缩进, 节点槽)`；`节点槽` 是当前层待填 children 的 Vec。
+/// - 遇到缩进 `li`：弹出栈顶所有 `缩进 >= li` 的层 ⇒ 当前行归属剩下的最深层。
+/// - 若 `li > 当前层缩进` ⇒ 压入新层 `(li, 新 Vec)`，当前行进这一层。
+///
+/// 这样每个节点**只出现一次**，父节点直接持有子节点 —— 不存在「块首行被
+/// 包两层」或「同一符号父子各识别一次」的问题（2026-10-25 实测：递归版
+/// 先栈溢出、后符号重复收集 2~3 次，都源于这个结构缺陷）。
+///
+/// 节点 kind：
+/// - 行以 `{` 收尾 ⇒ `Block`（其体是缩进更深的子层）
+/// - 其他非空行 ⇒ `Item`
 /// - 空行 ⇒ `Leaf`
-/// - 缩进 > 当前层：开一个 `Block`，吃下后续所有缩进 ≥ 当前层的行
-/// - 缩进 == 当前层：`Item`
-/// - 缩进 < 当前层：返回（上层收尾）
-fn build_node(src: &str, start: usize, end: usize, line_no: usize, indent: usize) -> SyntaxNode {
-    let mut children = Vec::new();
-    let mut cursor = start;
-    let mut cur_line = line_no;
-
-    while cursor < end {
-        let line_end = src[cursor..end]
+fn build_tree(src: &str) -> SyntaxNode {
+    // 每行只保留构造节点需要的三项：原文、字节起点、行号。
+    // （`end` 不存：节点 span 用 `start + stripped.len()` 现算，少一个字段就少一处漂移。）
+    struct Line<'a> {
+        text: &'a str,
+        start: usize,
+        no: usize,
+    }
+    let mut lines: Vec<Line<'_>> = Vec::new();
+    let mut cursor = 0usize;
+    let mut no = 1usize;
+    while cursor < src.len() {
+        let end = src[cursor..]
             .find('\n')
             .map(|i| cursor + i + 1)
-            .unwrap_or(end);
-        let line = &src[cursor..line_end];
-        let stripped = line.trim_end_matches(['\n', '\r']);
-        if is_blank(stripped) {
-            children.push(SyntaxNode {
-                kind: NodeKind::Leaf,
-                text: stripped.to_owned(),
-                span: (cursor, cursor + stripped.len()),
-                line: cur_line,
-                indent: indent_of(stripped),
-                children: Vec::new(),
-            });
-            cursor = line_end;
-            cur_line += 1;
-            continue;
+            .unwrap_or(src.len());
+        lines.push(Line {
+            text: &src[cursor..end],
+            start: cursor,
+            no,
+        });
+        cursor = end;
+        no += 1;
+    }
+
+    // 祖先栈：(该层缩进, 该层已收集的 children)。
+    // 根层缩进取 -1（用 usize::MAX 表示「比任何行都浅」）。
+    let mut stack: Vec<(usize, Vec<SyntaxNode>)> = vec![(usize::MAX, Vec::new())];
+
+    for ln in &lines {
+        let stripped = ln.text.trim_end_matches(['\n', '\r']);
+        let indent = indent_of(stripped);
+        let is_blank = is_blank(stripped);
+
+        // 弹出所有「缩进 >= 当前行缩进」的层（当前行不属于它们）。
+        // 空行不弹层：空行归属当前最深层（保持树形稳定）。
+        if !is_blank {
+            while stack.len() > 1 && indent <= stack[stack.len() - 1].0 {
+                if let Some((_, kids)) = stack.pop() {
+                    if let Some(parent) = stack.last_mut() {
+                        push_child(parent, kids);
+                    }
+                }
+            }
         }
-        let li = indent_of(stripped);
-        if li > indent {
-            // 吃掉这个更深层的块：块体从本行到「缩进回落」处。
-            //
-            // ⚠️ 递归基准必须是**这一行的缩进 `li`**，不是父层 `indent`：
-            // 传父层会让子块首行在新的调用里仍满足 `li > indent` ⇒ 无限递归
-            // （2026-10-25 实测栈溢出 SIGABRT）。传 `li` 后子块首行走 Item 分支，
-            // 递归必然推进。
-            let block_end = block_extent(src, line_end, end, indent);
-            children.push(build_node(src, cursor, block_end, cur_line, li));
-            let consumed_lines = src[cursor..block_end].matches('\n').count();
-            cur_line += consumed_lines.max(1);
-            cursor = block_end;
+
+        let kind = if is_blank {
+            NodeKind::Leaf
+        } else if opens_block(stripped) {
+            NodeKind::Block
         } else {
-            children.push(SyntaxNode {
-                kind: NodeKind::Item,
-                text: stripped.to_owned(),
-                span: (cursor, cursor + stripped.len()),
-                line: cur_line,
-                indent: li,
-                children: Vec::new(),
-            });
-            cursor = line_end;
-            cur_line += 1;
+            NodeKind::Item
+        };
+        let node = SyntaxNode {
+            kind,
+            text: stripped.to_owned(),
+            span: (ln.start, ln.start + stripped.len()),
+            line: ln.no,
+            indent,
+            children: Vec::new(),
+        };
+
+        if let Some(top) = stack.last_mut() {
+            top.1.push(node);
+        }
+
+        // 开括号行：为它的体开一个新层（缩进 = 本行缩进）。
+        // 后续更深缩进的行会进这一层；回落时本层被弹出并挂到本行节点下。
+        if kind == NodeKind::Block {
+            stack.push((indent, Vec::new()));
         }
     }
 
+    // 收尾：把剩余层依次弹出挂到父层。
+    while stack.len() > 1 {
+        if let Some((_, kids)) = stack.pop() {
+            if let Some(parent) = stack.last_mut() {
+                push_child(parent, kids);
+            }
+        }
+    }
+
+    let (_, root_kids) = stack.pop().unwrap_or_default();
+    let root_kind = if root_kids.is_empty() {
+        NodeKind::Leaf
+    } else {
+        NodeKind::Block
+    };
     SyntaxNode {
-        kind: if children.is_empty() {
-            NodeKind::Leaf
-        } else {
-            NodeKind::Block
-        },
-        text: src[start..end].trim_end_matches(['\n', '\r']).to_owned(),
-        span: (start, end),
-        line: line_no,
-        indent,
-        children,
+        kind: root_kind,
+        text: src.trim_end_matches(['\n', '\r']).to_owned(),
+        span: (0, src.len()),
+        line: 1,
+        indent: 0,
+        children: root_kids,
     }
 }
 
-/// 从 `from` 起，找到「缩进 ≤ base_indent」的第一行起点 = 块体结束。
-fn block_extent(src: &str, from: usize, end: usize, base_indent: usize) -> usize {
-    let mut cursor = from;
-    while cursor < end {
-        let line_end = src[cursor..end]
-            .find('\n')
-            .map(|i| cursor + i + 1)
-            .unwrap_or(end);
-        let line = &src[cursor..line_end];
-        let stripped = line.trim_end_matches(['\n', '\r']);
-        if !is_blank(stripped) && indent_of(stripped) <= base_indent {
-            return cursor;
-        }
-        cursor = line_end;
+/// 把一层 children 挂到父层最后一个节点下（空则不挂）。
+fn push_child(parent: &mut (usize, Vec<SyntaxNode>), kids: Vec<SyntaxNode>) {
+    if kids.is_empty() {
+        return;
     }
-    end
+    if let Some(last) = parent.1.last_mut() {
+        last.children = kids;
+        last.kind = NodeKind::Block;
+    } else {
+        // 父层还没有节点（异常形态）⇒ 平铺进父层，不丢内容。
+        parent.1.extend(kids);
+    }
 }
 
 #[cfg(test)]
@@ -513,19 +561,6 @@ mod tests {
         assert_eq!(first_line("abc\ndef"), "abc");
         assert_eq!(first_line("abc\r\ndef"), "abc");
         assert_eq!(first_line(""), "");
-    }
-
-    #[test]
-    fn block_extent_finds_dedent() {
-        let src = "a\n  b\nc\n";
-        // from = 2 (start of "  b\n")，base_indent = 0 ⇒ 块体结束在 "c\n" 起点(6)。
-        assert_eq!(block_extent(src, 2, src.len(), 0), 6);
-    }
-
-    #[test]
-    fn block_extent_returns_end_when_all_deeper() {
-        let src = "a\n  b\n  c\n";
-        assert_eq!(block_extent(src, 2, src.len(), 0), src.len());
     }
 
     #[test]

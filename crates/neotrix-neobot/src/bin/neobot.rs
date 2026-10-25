@@ -395,6 +395,10 @@ enum Cmd {
         /// 元数据 JSON 字符串（通过 serde::json 解析）.
         #[arg(long)]
         meta: Option<String>,
+        /// 超过 `MAX_CONCURRENT` 并行 worker 时的显式确认（与 `execute_workflow` 的
+        /// `concurrency_allowed`/`confirm_high_concurrency` 对齐，fail-closed）。
+        #[arg(long, default_value_t = false)]
+        confirm_high_concurrency: bool,
     },
     /// 信任标记：接受当前工作区信任（statusLine / hooks 的前置条件）.
     Trust {
@@ -1167,7 +1171,12 @@ fn real_main() -> Result<(), NtBotError> {
         },
         Cmd::Stuck { pid } => cmd_stuck(pid),
         Cmd::Statusline { command, padding } => cmd_statusline(command.as_deref(), padding),
-        Cmd::Workflow { script, budget, meta } => cmd_workflow(script, budget, meta),
+        Cmd::Workflow {
+            script,
+            budget,
+            meta,
+            confirm_high_concurrency,
+        } => cmd_workflow(script, budget, meta, confirm_high_concurrency),
         Cmd::Dream { force } => cmd_dream(force),
         Cmd::Trust { revoke } => cmd_trust(revoke),
         Cmd::Run { title, text, engine, provider, model, convo, stream, budget } => {
@@ -4046,7 +4055,12 @@ fn cmd_statusline(command: Option<&str>, padding: usize) -> Result<(), NtBotErro
     Ok(())
 }
 
-fn cmd_workflow(script: Option<String>, budget: Option<i64>, meta: Option<String>) -> Result<(), NtBotError> {
+fn cmd_workflow(
+    script: Option<String>,
+    budget: Option<i64>,
+    meta: Option<String>,
+    confirm_high_concurrency: bool,
+) -> Result<(), NtBotError> {
     let script_text = match script {
         Some(s) => s,
         None => {
@@ -4063,7 +4077,14 @@ fn cmd_workflow(script: Option<String>, budget: Option<i64>, meta: Option<String
         .map_err(|e| NtBotError::Invalid(format!("无效的 JSON: {}", e)))?;
     let plan = nt_wf::parse_workflow_script(&script_text)
         .ok_or_else(|| NtBotError::Invalid("无法解析工作流脚本（空输入或空 prompt）".to_owned()))?;
-    nt_wf::execute_workflow(&plan, budget, meta_val.as_ref())
+    let workers = 1_i64;
+    nt_wf::execute_workflow_with_options(
+        &plan,
+        budget,
+        meta_val.as_ref(),
+        workers,
+        confirm_high_concurrency,
+    )
 }
 
 /// `neobot dream` — auto-dream 三重门控 + 真实整理轮。

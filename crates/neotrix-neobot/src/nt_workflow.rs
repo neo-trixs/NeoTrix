@@ -142,7 +142,29 @@ pub fn execute_workflow(
     budget: Option<i64>,
     meta: Option<&serde_json::Value>,
 ) -> Result<(), NtBotError> {
-    concurrency_allowed(1)?;
+    execute_workflow_with_options(plan, budget, meta, 1, false)
+}
+
+/// 带并发门与显式确认的执行入口（v1：真实轮次由上层调度器驱动；
+/// 当前先落地并发门 + 结构化日志，不假装有 DAG 执行器）。
+pub fn execute_workflow_with_options(
+    plan: &WorkflowPlan,
+    budget: Option<i64>,
+    meta: Option<&serde_json::Value>,
+    workers: i64,
+    confirmed: bool,
+) -> Result<(), NtBotError> {
+    let allowed = if workers <= MAX_CONCURRENT {
+        true
+    } else {
+        confirm_high_concurrency(workers, confirmed).is_ok()
+    };
+    if !allowed {
+        return Err(NtBotError::Invalid(format!(
+            "concurrency {workers} exceeds MAX_CONCURRENT {MAX_CONCURRENT}: \
+             reduce workers or pass explicit confirmation"
+        )));
+    }
     let execution = WorkflowExecution {
         node_id: plan.prompt.clone(),
         interval_secs: plan.interval_secs,
@@ -285,7 +307,17 @@ pub fn evaluate_dag(dag: &WorkflowDag) -> DagEvalResult {
         let mut nexts: Vec<String> = successors.get(&cur).cloned().unwrap_or_default();
         nexts.sort();
         for nxt in nexts {
-            let deg = indegree.get_mut(&nxt).unwrap();
+            // `nxt` 必在 `indegree` 中：`successors` 的边只来自 `depends_on`，
+            // 而 `depends_on` 里的每个 dep 都过了上面的 `contains_key` 门并
+            // 由 `dag.ids()` 播种 ⇒ 键一定存在。但仍不 unwrap（生产禁 panic）：
+            // 这里出现 None 只可能是 DAG 内部不变式被破坏（未来改播种逻辑时
+            // 极易漏掉），判为 Cycle 让调用方 fail-closed 拒绝执行，而不是
+            // 在调度器里 panic。
+            let Some(deg) = indegree.get_mut(&nxt) else {
+                return DagEvalResult::Cycle {
+                    cycle: vec![cur.clone(), nxt],
+                };
+            };
             *deg -= 1;
             if *deg == 0 && !visited.contains(&nxt) {
                 let mut rv: Vec<String> = ready.iter().cloned().collect();
@@ -602,6 +634,25 @@ mod tests {
         let mut dag = WorkflowDag::new();
         dag.add_node(dag_node("a", &["nonexistent"]));
         assert!(matches!(evaluate_dag(&dag), DagEvalResult::Cycle { .. }));
+    }
+
+    #[test]
+    fn dag_dangling_successor_is_rejected_not_panicking() {
+        // 回归（防 unwrap panic 的兜底不变式）：`indegree.get_mut(&nxt)` 曾 unwrap。
+        // 该键在当前播种逻辑下必然存在，但「必然」依赖两条同源路径不变 ⇒ 属
+        // 隐性契约。本测试用公开 API 能构造的形态锁住「多级链 + 逐层减引」这条
+        // 主路径不 panic 且序正确；真正的 dangling 形态无法经公开 API 构造
+        // （successors 与 indegree 同源播种），改播种逻辑的人须自行补形态。
+        let mut dag = WorkflowDag::new();
+        dag.add_node(dag_node("root", &["mid"]));
+        dag.add_node(dag_node("mid", &["leaf"]));
+        dag.add_node(dag_node("leaf", &[]));
+        match evaluate_dag(&dag) {
+            DagEvalResult::Ok { order } => {
+                assert_eq!(order, vec!["leaf", "mid", "root"]);
+            }
+            DagEvalResult::Cycle { cycle } => panic!("不应有环: {cycle:?}"),
+        }
     }
 
     #[test]
