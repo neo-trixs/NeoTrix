@@ -170,6 +170,9 @@ pub mod nt_sidebar;
 /// 轻量语法树机制（吸收 tree-sitter/tree-sitter，MIT）：增量编辑游标 +
 /// 前序遍历 + 形状查询，服务上下文压缩面（repomix --compress 同款判据）。
 pub mod nt_syntax_tree;
+/// 符号级代码检索（吸收 oraios/serena 的 SolidLSP，MIT）：文档符号树 +
+/// 目录分组 + 名字匹配；模块头声明「不起真 LSP、不宣称语义引用」。
+pub mod nt_symbol_index;
 pub mod nt_skills;
 pub mod nt_skillify;
 pub mod nt_diag_stuck;
