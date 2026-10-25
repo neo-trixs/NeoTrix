@@ -261,6 +261,9 @@ pub fn load_candidates(root: &PathBuf, generations: usize) -> Vec<PathBuf> {
 
 /// 晶体核心根目录
 pub fn crystal_root() -> PathBuf {
+    if let Ok(root) = std::env::var("NEOTRIX_CRYSTAL_ROOT") {
+        return PathBuf::from(root);
+    }
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".neotrix")

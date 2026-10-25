@@ -3,6 +3,27 @@ mod tests {
     use crate::l5_cognition::nt_crystal_core::nt_cross_source::CrossSourceFusionEngine;
     use crate::l5_cognition::nt_crystal_core::*;
     use std::collections::HashMap;
+    use std::sync::{Mutex, MutexGuard};
+
+    /// 进程级环境变量锁：`NEOTRIX_CRYSTAL_ROOT` 是全局可变状态，
+    /// 并行测试同时 set/restore 会互相踩。所有改写该变量的测试必须拿这把锁。
+    static CRYSTAL_ROOT_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn crystal_root_env_guard() -> MutexGuard<'static, ()> {
+        CRYSTAL_ROOT_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 测试结束（含 panic）恢复 `NEOTRIX_CRYSTAL_ROOT`，防污染后续测试。
+    struct CrystalRootEnvRestore(Option<std::ffi::OsString>);
+
+    impl Drop for CrystalRootEnvRestore {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(root) => std::env::set_var("NEOTRIX_CRYSTAL_ROOT", root),
+                None => std::env::remove_var("NEOTRIX_CRYSTAL_ROOT"),
+            }
+        }
+    }
 
     #[test]
     fn test_crystal_core_new() {
@@ -1195,6 +1216,77 @@ mod tests {
             &AwakenBudget::default(),
         );
         assert!(r.is_err(), "missing db must Err, never panic");
+    }
+
+    /// 断链修复验证（2026-10-25 基础能力缺陷）。
+    ///
+    /// 旧链：`NtDbAwakening::awaken` 把 `causal_rules` 存成 consciousness 的
+    /// `MemoryType::Causal` 记忆文本，但 `fuse` 只从 `core.experience`
+    /// 提取模式，完全不读 consciousness ⇒ 真实库里的 170 条因果规则
+    /// 对推理内核永远不可见（A 类命中 100% 仅因单测里手造规则，不是生产链）。
+    ///
+    /// 本测试锁「知识库因果规则 → 知识层模式」可达：小型夹加 1 条规则
+    /// ⇒ full_refine 后 core.knowledge.patterns 非空。
+    #[test]
+    fn test_knowledge_db_causal_rules_reach_patterns() {
+        use crate::l5_cognition::nt_crystal_core::nt_db_awakening::AwakenBudget;
+        use crate::l5_cognition::nt_crystal_core::CrystalEngine;
+        use std::env;
+
+        let db = tempfile::NamedTempFile::new().expect("tmp db");
+        let path = db.path().to_path_buf();
+        let conn = rusqlite::Connection::open(&path).expect("open tmp db");
+        conn.execute_batch(
+            "CREATE TABLE experience (title TEXT, insight TEXT, evidence TEXT, action TEXT, category TEXT, priority TEXT);\n\
+             CREATE TABLE semantic_memory (concept TEXT, definition TEXT, domain TEXT, confidence REAL);\n\
+             CREATE TABLE episodic_memory (summary TEXT, outcome TEXT, lesson TEXT, domain TEXT, importance REAL);\n\
+             CREATE TABLE nodes (id TEXT, title TEXT, summary TEXT, domain TEXT, importance REAL, confidence REAL);\n\
+             CREATE TABLE edges (source_id TEXT, target_id TEXT, weight REAL);\n\
+             CREATE TABLE causal_rules (id TEXT PRIMARY KEY, condition TEXT NOT NULL, action TEXT NOT NULL, outcome TEXT NOT NULL, confidence REAL DEFAULT 0.6);\n\
+             INSERT INTO causal_rules VALUES ('r1','头痛','休息多喝水','症状缓解',0.8),\n\
+                  ('r2','失眠','睡前远离屏幕','入睡更快',0.7);",
+        )
+        .expect("setup causal_rules db");
+
+        // 测试隔离：不得写真实 ~/.neotrix/crystal_core。
+        let tmp_root = tempfile::TempDir::new().expect("tmp crystal root");
+        let _env_guard = crystal_root_env_guard();
+        let _env_restore =
+            CrystalRootEnvRestore(env::var_os("NEOTRIX_CRYSTAL_ROOT"));
+        env::set_var("NEOTRIX_CRYSTAL_ROOT", tmp_root.path());
+
+        let mut core = CrystalCore::new("causal-bridge");
+        let mut c = CrystalConsciousness::new("causal-bridge");
+        let rep = CrystalEngine::full_refine(&mut core, &mut c, &path, &AwakenBudget::full())
+            .expect("full_refine must succeed on small causal db");
+
+        assert!(
+            rep.causal_absorbed >= 2,
+            "应从库里解析进因果模式，实际 causal_absorbed={}",
+            rep.causal_absorbed
+        );
+        assert_eq!(rep.causal_malformed, 0, "合法因果规则不应被判为格式错误");
+        assert!(
+            core.knowledge.patterns.iter().any(|p| p.if_conditions[0] == "头痛"),
+            "头痛条件应保留，实际={:?}",
+            core.knowledge.patterns
+                .iter()
+                .map(|p| &p.if_conditions[0])
+                .collect::<Vec<_>>()
+        );
+
+        // 去重幂等：同一条因果规则不应重复入模式。
+        let rep2 = CrystalEngine::full_refine(&mut core, &mut c, &path, &AwakenBudget::full())
+            .expect("second full_refine must succeed");
+        let after1 = core.knowledge.patterns.len();
+        assert_eq!(rep2.causal_absorbed, 0, "再次灌注同一 DB 不应新增因果模式");
+        let after2 = core.knowledge.patterns.len();
+        assert!(
+            after2 == after1,
+            "因果模式应幂等去重：第一轮新增{}，第二轮新增{}，总数从{}到{}",
+            rep.causal_absorbed, rep2.causal_absorbed, after1, after2
+        );
+
     }
 
     /// 活库全炼（默认忽略）：`cargo test -p neotrix --lib live_full_train -- --ignored --nocapture`

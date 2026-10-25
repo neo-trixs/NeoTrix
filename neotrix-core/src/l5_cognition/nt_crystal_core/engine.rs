@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use std::collections::HashSet;
+
 use super::consciousness::{CrystalConsciousness, EvolutionPhase};
 use super::crystal_state::CrystalState;
 use super::nt_activation::DECAY_RATE_PER_DAY;
@@ -271,6 +273,13 @@ impl CrystalEngine {
         // 喂饱 fuse/evolve，否则核心层永远吃不到库里的 6694 条经验。
         let mirrored = Self::mirror_experience(core, db_path, budget.experience)?;
 
+        // 1c. 因果规则入模式：DB 觉醒只把 causal_rules 存成意识 Causal 记忆，
+        // 而 fuse/进化只读 experience、不读意识 ⇒ 库里的因果规则对推理内核
+        // 永远不可见。本轮把灌入意识的因果记忆解析为知识层模式，
+        // 解析失败留痕不阻断，按 (if[0], then[0]) 去重保证幂等。
+        let (causal_absorbed, causal_malformed) =
+            Self::absorb_causal_rules(consciousness, core)?;
+
         // 2+3. 熔炼 + 进化（进化内含熔炼 pass 与缓漏）
         let evolution = Self::evolve(core);
 
@@ -339,6 +348,8 @@ impl CrystalEngine {
             chains: awaken.chains,
             patterns: evolution.new_patterns,
             mirrored,
+            causal_absorbed,
+            causal_malformed,
             consolidated,
             cocoon_memories,
             score_before: evolution.score_before,
@@ -455,6 +466,67 @@ impl CrystalEngine {
         ctx
     }
 
+    /// 因果规则入模式：把意识里 `MemoryType::Causal` 记忆解析为知识层模式，
+    /// 按 (if[0], then[0]) 去重，返回 (本轮新增条数, 解析失败条数)。
+    fn absorb_causal_rules(
+        consciousness: &CrystalConsciousness,
+        core: &mut CrystalCore,
+    ) -> Result<(usize, usize), String> {
+        let mut seen: HashSet<(String, String)> = core
+            .knowledge
+            .patterns
+            .iter()
+            .map(|p| {
+                (
+                    p.if_conditions.first().cloned().unwrap_or_default(),
+                    p.then_consequences.first().cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+
+        let mut added = 0usize;
+        let mut malformed = 0usize;
+        for mem in consciousness.memories.values() {
+            if mem.memory_type != super::consciousness::MemoryType::Causal {
+                continue;
+            }
+            let parsed = mem
+                .content
+                .strip_prefix("IF ")
+                .and_then(|rest| rest.split_once(" THEN "))
+                .and_then(|(cond, rest2)| {
+                    rest2
+                        .split_once(" SO ")
+                        .map(|(action, outcome)| (cond, action, outcome))
+                });
+            let Some((cond, action, outcome)) = parsed else {
+                malformed += 1;
+                continue;
+            };
+            let cond = cond.trim();
+            let action = action.trim();
+            if cond.is_empty() || action.is_empty() {
+                malformed += 1;
+                continue;
+            }
+            let key = (cond.to_string(), action.to_string());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.insert(key.clone());
+            core.knowledge.add_pattern(super::knowledge::CausalPattern {
+                id: format!("KC-{:04}", core.knowledge.patterns.len() + 1),
+                if_conditions: vec![cond.to_string()],
+                then_consequences: vec![action.to_string()],
+                so_implications: vec![outcome.trim().to_string()],
+                theory_origin: "KnowledgeDB".into(),
+                confidence: mem.confidence,
+            });
+            added += 1;
+        }
+        Ok((added, malformed))
+    }
+
     /// 评估结果质量
     fn assess_quality(result: &str) -> f64 {
         let lower = result.to_lowercase();
@@ -497,6 +569,10 @@ pub struct FullRefineReport {
     pub connections: usize,
     pub chains: usize,
     pub patterns: usize,
+    /// 本轮从意识 Causal 记忆解析并进入知识层的因果模式条数（由库表 causal_rules 灌入）。
+    pub causal_absorbed: usize,
+    /// 本轮 `MemoryType::Causal` 记忆中格式不合法的条数（可审计，不静默吞）。
+    pub causal_malformed: usize,
     pub mirrored: usize,
     pub consolidated: usize,
     pub cocoon_memories: usize,
