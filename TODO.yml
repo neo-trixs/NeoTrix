@@ -53,37 +53,18 @@ items:
   status: in_progress
   title: 远端熔炼 coderamp-labs/gitingest（上下文打包，落到 nt_context_pack + CLI）
   updated: '2026-10-25'
-- definition: '梳理 opencode 协议面（本地 .opencode 与远端）；与现有 OpencodeEngine (EngineKind::Opencode) 对齐，补缺协议面；写吸收记录含
-
-
-
-
-
-
+- definition: '整理 opencode 协议面（本地 .opencode 与远端）；与现有 OpencodeEngine (EngineKind::Opencode) 对齐，补缺协议面；写吸收记录含
 
     ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
 
-
-
-
-
-
-
     可疑 0。
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+    已完成（2026-10-26 commit fbf13803a）：Session Core 纯规则层补齐会话作用域与 inbox 唯一键判据——
+    `fold_session(events, session_id)` / `try_admit_prompt` / `deliver_inbox_for` / `next_step_for`；
+    跳会话同名 inbox_id fail-closed（`deliver_inbox` 歧义返回 None，不猜会话）；
+    重复 PromptEnqueued 判据 "inbox item already recorded"，已投递 key 不可复用；
+    14 条单测（含 5 条变异）。剩余执行面（写前 claim / inbox 落表 / 步名每步一次引擎调用）在 neobot nt_daemon / nt_store / nt_neocode.rs，
+    待他窗提交后接续。
 
     '
   id: absorb-opencode
