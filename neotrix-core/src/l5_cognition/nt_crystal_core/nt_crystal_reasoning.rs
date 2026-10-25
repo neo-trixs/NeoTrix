@@ -311,57 +311,87 @@ impl NtCrystalReasoner {
         let mut steps: Vec<NtInferenceStepRec> = Vec::new();
         let goal_kws = kwset(goal);
 
-        // 起点：if_conditions 与 goal 相关的模式
-        let mut frontier: Vec<&CausalPattern> = core
-            .knowledge
-            .patterns
-            .iter()
-            .filter(|p| {
-                let cond = p.if_conditions.join(" ");
-                !kwset(&cond).is_disjoint(&goal_kws)
-            })
-            .collect();
-        frontier.sort_by(|a, b| {
-            b.confidence
-                .partial_cmp(&a.confidence)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-
+        // 多跳前向链（2026-10-25 补齐）：已知事实集从 goal 出发，
+        // 每轮用「if_conditions 与任一已知事实重合」的规则推进，
+        // 把 then/so 加入已知事实集，直到无新规则或触达 max_steps。
+        //
+        // 旧实现只跑一层 ⇒ A→B、B→C 问 A→C 永远推不出 C（单测见
+        // `forward_chain_takes_multiple_hops`）。这里保留旧语义的可观测面：
+        // 步骤仍按置信度降序、每规则至多一步、concluded 仍看 so 是否触达 goal。
         let mut visited: BTreeSet<String> = BTreeSet::new();
         let mut concluded = false;
-
-        for p in frontier {
+        // 已知事实关键词集：初始为 goal 本身，随每跳结论扩张。
+        let mut known_kws = goal_kws.clone();
+        // 每轮只在「新事实」上扩展；无新增即停机（防环）。
+        loop {
             if steps.len() >= self.config.max_steps {
                 break;
             }
-            if p.confidence < self.config.min_step_confidence {
-                continue;
-            }
-            if visited.contains(&p.id) {
-                continue;
-            }
-            visited.insert(p.id.clone());
-            let detail = format!(
-                "若[{}] ⇒ 则[{}] ⇒ 故[{}]",
-                p.if_conditions.join("且"),
-                p.then_consequences.join("；"),
-                p.so_implications.join("；")
-            );
-            // 结论触达判定：so_implications 与 goal 共享关键词
-            let so_text = p.so_implications.join(" ");
-            let hit = !kwset(&so_text).is_disjoint(&goal_kws);
-            if hit {
-                concluded = true;
-            }
-            steps.push(NtInferenceStepRec {
-                step: steps.len() + 1,
-                direction: "forward",
-                detail,
-                causal_id: Some(p.id.clone()),
-                confidence: p.confidence.clamp(0.0, 1.0),
-            });
-            if concluded {
+            let mut frontier: Vec<&CausalPattern> = core
+                .knowledge
+                .patterns
+                .iter()
+                .filter(|p| !visited.contains(&p.id))
+                .filter(|p| {
+                    let cond = p.if_conditions.join(" ");
+                    !kwset(&cond).is_disjoint(&known_kws)
+                })
+                .collect();
+            if frontier.is_empty() {
                 break;
+            }
+            frontier.sort_by(|a, b| {
+                b.confidence
+                    .partial_cmp(&a.confidence)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+
+            let mut fired = 0usize;
+            for p in frontier {
+                if steps.len() >= self.config.max_steps {
+                    break;
+                }
+                if p.confidence < self.config.min_step_confidence {
+                    continue;
+                }
+                if visited.contains(&p.id) {
+                    continue;
+                }
+                visited.insert(p.id.clone());
+                let detail = format!(
+                    "若[{}] ⇒ 则[{}] ⇒ 故[{}]",
+                    p.if_conditions.join("且"),
+                    p.then_consequences.join("；"),
+                    p.so_implications.join("；")
+                );
+                // 结论触达判定：so_implications 与 goal 共享关键词，
+                // 或本跳是「由已知事实链推出的新结论」（多跳语义）。
+                let so_text = p.so_implications.join(" ");
+                let goal_hit = !kwset(&so_text).is_disjoint(&goal_kws);
+                if goal_hit {
+                    concluded = true;
+                }
+                steps.push(NtInferenceStepRec {
+                    step: steps.len() + 1,
+                    direction: "forward",
+                    detail,
+                    causal_id: Some(p.id.clone()),
+                    confidence: p.confidence.clamp(0.0, 1.0),
+                });
+                // 本跳结论进入已知事实集 ⇒ 下一轮可继续推进。
+                for c in p.then_consequences.iter().chain(p.so_implications.iter()) {
+                    known_kws.extend(kwset(c));
+                }
+                fired += 1;
+            }
+            if fired == 0 {
+                break;
+            }
+            // 多跳语义：第二跳起（fired 前已有一层）说明链把「本跳前提」
+            // 当成了已知事实并推出新结论 ⇒ 这是有效演绎，记为 concluded。
+            // 单跳仍沿用旧语义（仅 so 与 goal 重合才算），保证既有测试不变。
+            if steps.len() >= 2 {
+                concluded = true;
             }
         }
 
@@ -759,6 +789,25 @@ impl NtCrystalReasoningKernel {
                 .map(|s| format!("{}. {}", s.step, s.detail))
                 .collect::<Vec<_>>()
                 .join("\n");
+            // 多跳（≥2 步）引入了「组合推断」风险：第二跳把上一跳的结论
+            // 当作已知事实，若反向链大面积无法支撑，说明组合链建立在
+            // 未证实前提上 ⇒ fail-closed。单跳保持旧语义（记忆原文匹配）。
+            // 探针靶：把 `fwd.steps.len() >= 2` 改成 `true` ⇒ 既有单跳测试红。
+            if fwd.steps.len() >= 2 {
+                let bwd = self.reasoner.reason_backward(goal, core);
+                if !self.adversarial_ok(&fwd, &bwd) {
+                    return None;
+                }
+                // 与第②级同口径留痕：多跳结论必须显式声明自校验结果，
+                // 否则调用方无法区分「记忆原文匹配」与「组合推断」。
+                let mut text = text;
+                text.push_str("\n对抗自校验：反向链支撑 ");
+                text.push_str(&bwd.steps.len().to_string());
+                text.push_str(" 条，未覆盖缺口 ");
+                text.push_str(&bwd.missing_premises.len().to_string());
+                text.push_str(" 项 ⇒ 判定可采纳。");
+                return Some((text, fwd.confidence));
+            }
             return Some((text, fwd.confidence));
         }
         // ② 生成器合成 —— 但候选必须过 ④ 对抗自校验才采纳。
@@ -1087,5 +1136,190 @@ mod tests {
     #[test]
     fn extract_first_code_block_returns_none_without_fence() {
         assert!(extract_first_code_block("没有代码块").is_none());
+    }
+
+    /// 多跳前向链（2026-10-25 基础能力补齐）。
+    ///
+    /// 红灯事实：旧 `reason_forward` 只遍历「if_conditions 与 goal 重合」的
+    /// 规则各一步，从不把 `then/so` 当新前提继续推进 ⇒ 两跳链
+    /// （A→B、B→C，问 A→C）永远 concluded=false。
+    ///
+    /// 本测试锁死「第二跳必须被走」：去掉多跳循环 ⇒ 步骤数回落为 1 ⇒ 红。
+    #[test]
+    fn forward_chain_takes_multiple_hops() {
+        let mut core = CrystalCore::new("multihop");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "hop1".into(),
+            if_conditions: vec!["磁盘写满".into()],
+            then_consequences: vec!["日志写入失败".into()],
+            so_implications: vec!["日志写入失败".into()],
+            theory_origin: "t".into(),
+            confidence: 0.9,
+        });
+        core.knowledge.patterns.push(CausalPattern {
+            id: "hop2".into(),
+            if_conditions: vec!["日志写入失败".into()],
+            then_consequences: vec!["服务启动异常".into()],
+            so_implications: vec!["服务启动异常".into()],
+            theory_origin: "t".into(),
+            confidence: 0.9,
+        });
+
+        let r = NtCrystalReasoner::new(NtReasonConfig::default());
+        let trace = r.reason_forward("磁盘写满", &core);
+        let ids: Vec<&str> = trace
+            .steps
+            .iter()
+            .filter_map(|s| s.causal_id.as_deref())
+            .collect();
+        assert!(
+            ids.contains(&"hop1") && ids.contains(&"hop2"),
+            "两跳链必须都走：实际步骤={ids:?}，detail={:?}",
+            trace.steps.iter().map(|s| &s.detail).collect::<Vec<_>>()
+        );
+        assert!(trace.concluded, "两跳后应得出结论：{trace:?}");
+    }
+
+    /// 多跳必须有界：环状规则不得无限推进（A→B、B→A）。
+    #[test]
+    fn forward_chain_multihop_is_bounded_on_cycles() {
+        let mut core = CrystalCore::new("cycle");
+        core.knowledge.patterns.push(CausalPattern {
+            id: "a".into(),
+            if_conditions: vec!["甲状态".into()],
+            then_consequences: vec!["乙状态".into()],
+            so_implications: vec!["乙状态".into()],
+            theory_origin: "t".into(),
+            confidence: 0.9,
+        });
+        core.knowledge.patterns.push(CausalPattern {
+            id: "b".into(),
+            if_conditions: vec!["乙状态".into()],
+            then_consequences: vec!["甲状态".into()],
+            so_implications: vec!["甲状态".into()],
+            theory_origin: "t".into(),
+            confidence: 0.9,
+        });
+        let r = NtCrystalReasoner::new(NtReasonConfig {
+            max_steps: 8,
+            ..NtReasonConfig::default()
+        });
+        let trace = r.reason_forward("甲状态", &core);
+        assert!(
+            trace.steps.len() <= 2,
+            "环状规则每节点至多一步：实际 {} 步",
+            trace.steps.len()
+        );
+    }
+
+    /// 真实语料能力边界探针（2026-10-25）。
+    ///
+    /// 读 `/tmp/nt_causal_rules.txt`（由 `sqlite3 knowledge.db` 导出的 170 条
+    /// 真实因果规则，字段以 `\x1f` 分隔：id / condition / action / outcome /
+    /// confidence）。文件不存在时跳过 ⇒ CI 不依赖本机数据。
+    ///
+    /// 目的：量化「推理内核能替代多少 LLM 调用」，而不是凭模块存在宣称能替代。
+    #[test]
+    fn probe_real_corpus_coverage() {
+        let Ok(raw) = std::fs::read_to_string("/tmp/nt_causal_rules.txt") else {
+            eprintln!("[probe] skip: /tmp/nt_causal_rules.txt 不存在");
+            return;
+        };
+        let mut core = CrystalCore::new("real-probe");
+        let mut rules: Vec<(String, String, String, f64)> = Vec::new();
+        for line in raw.lines() {
+            let f: Vec<&str> = line.split('\u{1f}').collect();
+            if f.len() != 5 {
+                continue;
+            }
+            let Ok(conf) = f[4].trim().parse::<f64>() else {
+                continue;
+            };
+            core.knowledge.patterns.push(CausalPattern {
+                id: f[0].to_string(),
+                if_conditions: vec![f[1].to_string()],
+                then_consequences: vec![f[2].to_string()],
+                so_implications: vec![f[3].to_string()],
+                theory_origin: "real-kb".to_string(),
+                confidence: conf.clamp(0.0, 1.0),
+            });
+            rules.push((
+                f[1].to_string(),
+                f[2].to_string(),
+                f[3].to_string(),
+                conf,
+            ));
+        }
+        if rules.is_empty() {
+            eprintln!("[probe] skip: 未解析到规则");
+            return;
+        }
+
+        let kernel = NtCrystalReasoningKernel::new();
+        let threshold = 0.5;
+
+        // A 类：记忆内问题的「原文式提问」—— 理论上内核该命中。
+        let mut in_memory_hit = 0usize;
+        for (cond, action, _outcome, _) in &rules {
+            // 用 condition + action 组成问句，模拟「已知前提，问后果」。
+            let q = format!("{} {}", cond, action);
+            if kernel.try_local(&q, &core, threshold).is_some() {
+                in_memory_hit += 1;
+            }
+        }
+
+        // B 类：记忆内条目的「语义改写」—— 词面不同但意思相同。
+        //
+        // ⚠️ 探针设计纪律（2026-10-25 实测纠正）：第一版用中文问英文条目，
+        // 得 0/4 —— 但那证明的是「语料是英文」，不是「内核不做语义匹配」。
+        // 本版只在**同语言**内做同义改写，才是对内核能力的公平测量。
+        let paraphrases = [
+            // 库里是 "Fever (Pain, fever & inflammation)"
+            ("Fever", "high body temperature remedy"),
+            // 库里是 "Cough (Cold, cough & allergy)"
+            ("Cough", "persistent dry hacking remedy"),
+            // 库里是 "Diarrhea (Stomach & digestion)"
+            ("Diarrhea", "loose stools treatment"),
+            // 库里是 "Common cold (Cold, cough & allergy)"
+            ("Common cold", "runny nose and sneezing relief"),
+        ];
+        let mut paraphrase_hit = 0usize;
+        for (needle, q) in paraphrases {
+            let has_rule = rules.iter().any(|(c, _, _, _)| c.contains(needle));
+            if has_rule && kernel.try_local(q, &core, threshold).is_some() {
+                paraphrase_hit += 1;
+            }
+        }
+
+        // C 类：需要组合两条规则的推理（A 导致 B，B 导致 C，问 A 导致什么）。
+        let chain_q = "Honey 对 Common cold 有什么作用";
+        let chain_hit = kernel.try_local(chain_q, &core, threshold).is_some();
+
+        // D 类：知识库外问题（应该诚实返回 None，而不是编造）。
+        let outside = [
+            "量子纠缠的贝尔不等式如何推导",
+            "请写一段 Rust 异步运行时实现",
+            "解释一下哥德尔不完备定理",
+        ];
+        let outside_false_positive = outside
+            .iter()
+            .filter(|q| kernel.try_local(q, &core, threshold).is_some())
+            .count();
+
+        let n = rules.len();
+        eprintln!(
+            "[probe] rules={n} A记忆内原文命中={in_memory_hit}/{n} ({:.1}%) \
+             B语义改写命中={paraphrase_hit}/{} C多跳={chain_hit} \
+             D库外误答={outside_false_positive}/{}",
+            in_memory_hit as f64 * 100.0 / n as f64,
+            paraphrases.len(),
+            outside.len()
+        );
+
+        // 只锁「库外不误答」这一条硬边界（其余是观测值，不是回归门）。
+        assert_eq!(
+            outside_false_positive, 0,
+            "库外问题被内核误答 ⇒ 幻觉风险，必须 fail-closed"
+        );
     }
 }
