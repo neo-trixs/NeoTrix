@@ -74,6 +74,28 @@ impl AwakenBudget {
     }
 }
 
+/// `track` 的结果三态（G1 记账需要区分「被去重拦下」与「单纯没连」）。
+///
+/// 为什么不用 `bool`：调用方必须能准确累加 `intake_rejected`。
+/// `bool` 把「重复摄入」和「非枢纽首条」压成同一个 `false` ⇒
+/// 判重发生时调用方看不见 ⇒ 统计字段恒 0（装饰性状态，比没有更糟）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackOutcome {
+    /// 已登记，且新建了一条同域连接。
+    Linked,
+    /// 已登记，未新建连接（已有一条同域记忆在前）。
+    Seeded,
+    /// 被 G1 摄入窗口判重拦下（未登记，未连接）。
+    RejectedDuplicate,
+}
+
+impl TrackOutcome {
+    /// 是否被去重拦下。
+    pub fn is_duplicate(self) -> bool {
+        matches!(self, TrackOutcome::RejectedDuplicate)
+    }
+}
+
 /// 觉醒报告
 #[derive(Debug, Default)]
 pub struct AwakenReport {
@@ -203,8 +225,17 @@ impl NtDbAwakening {
                 domain.clone(),
                 priority_conf(&priority),
             );
-            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id) {
-                report.connections += 1;
+            match Self::track(
+                consciousness,
+                intake_window,
+                domain_seed,
+                domain_hub,
+                domain,
+                id,
+            ) {
+                TrackOutcome::Linked => report.connections += 1,
+                TrackOutcome::RejectedDuplicate => report.intake_rejected += 1,
+                TrackOutcome::Seeded => {}
             }
             report.experiences += 1;
         }
@@ -248,8 +279,17 @@ impl NtDbAwakening {
                 domain.clone(),
                 conf.clamp(0.0, 1.0),
             );
-            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id) {
-                report.connections += 1;
+            match Self::track(
+                consciousness,
+                intake_window,
+                domain_seed,
+                domain_hub,
+                domain,
+                id,
+            ) {
+                TrackOutcome::Linked => report.connections += 1,
+                TrackOutcome::RejectedDuplicate => report.intake_rejected += 1,
+                TrackOutcome::Seeded => {}
             }
             report.facts += 1;
         }
@@ -299,8 +339,17 @@ impl NtDbAwakening {
                 domain.clone(),
                 importance.clamp(0.0, 1.0),
             );
-            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id) {
-                report.connections += 1;
+            match Self::track(
+                consciousness,
+                intake_window,
+                domain_seed,
+                domain_hub,
+                domain,
+                id,
+            ) {
+                TrackOutcome::Linked => report.connections += 1,
+                TrackOutcome::RejectedDuplicate => report.intake_rejected += 1,
+                TrackOutcome::Seeded => {}
             }
             if counter {
                 report.solutions += 1;
@@ -343,7 +392,7 @@ impl NtDbAwakening {
                 CAUSAL_RULE_DOMAIN.to_string(),
                 conf.clamp(0.0, 1.0),
             );
-            if Self::track(
+            match Self::track(
                 consciousness,
                 intake_window,
                 domain_seed,
@@ -351,7 +400,9 @@ impl NtDbAwakening {
                 CAUSAL_RULE_DOMAIN.to_string(),
                 id,
             ) {
-                report.connections += 1;
+                TrackOutcome::Linked => report.connections += 1,
+                TrackOutcome::RejectedDuplicate => report.intake_rejected += 1,
+                TrackOutcome::Seeded => {}
             }
             report.causals += 1;
         }
@@ -397,8 +448,17 @@ impl NtDbAwakening {
                 domain.clone(),
                 conf.clamp(0.0, 1.0),
             );
-            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id.clone()) {
-                report.connections += 1;
+            match Self::track(
+                consciousness,
+                intake_window,
+                domain_seed,
+                domain_hub,
+                domain,
+                id.clone(),
+            ) {
+                TrackOutcome::Linked => report.connections += 1,
+                TrackOutcome::RejectedDuplicate => report.intake_rejected += 1,
+                TrackOutcome::Seeded => {}
             }
             if !db_id.is_empty() {
                 node_mem.insert(db_id, id);
@@ -513,12 +573,12 @@ impl NtDbAwakening {
         domain_hub: &mut HashMap<String, String>,
         domain: String,
         id: String,
-    ) -> bool {
+    ) -> TrackOutcome {
         // G1 摄入去重：内容指纹 = 域 + 记忆 id 前缀。
         // 指纹只在**同一域内**判重 ⇒ 不同域的同名记忆不算重复（跨域即意义不同）。
         let fp = format!("{domain}|{}", id.chars().take(48).collect::<String>());
         if intake_window.observe(&fp).is_block() {
-            return false;
+            return TrackOutcome::RejectedDuplicate;
         }
         let linked = match domain_hub.get(&domain).cloned() {
             Some(hub) if hub != id => {
@@ -532,7 +592,11 @@ impl NtDbAwakening {
             }
         };
         domain_seed.entry(domain).or_default().push(id);
-        linked
+        if linked {
+            TrackOutcome::Linked
+        } else {
+            TrackOutcome::Seeded
+        }
     }
 }
 
@@ -597,5 +661,97 @@ mod tests {
         assert!(rep.total() > 1000, "live db must yield bulk memories");
         assert!(rep.chains >= 21, "must exceed Evolve gate (>20 chains)");
         assert_eq!(rep.phase_after, Some(EvolutionPhase::Evolve));
+    }
+
+    #[test]
+    fn g1_rejected_count_is_real_not_decorative() {
+        // 纪律：字段必须能被真实置位。构造「同域同指纹」连续两条，
+        // 第二条必被 G1 拦下 ⇒ is_duplicate() 必须为真。
+        // 若 track 退回 bool、或拦下分支漏判重，本测试见红。
+        let mut consciousness = CrystalConsciousness::new("g1-probe");
+        let mut window = IntakeWindow::new(64);
+        let mut seed: HashMap<String, Vec<String>> = HashMap::new();
+        let mut hub: HashMap<String, String> = HashMap::new();
+        let mut rejected = 0usize;
+
+        let a = consciousness.remember("same content", MemoryType::Experience, "d".to_string(), 0.5);
+        let b = consciousness.remember("same content", MemoryType::Experience, "d".to_string(), 0.5);
+
+        // 同一 id 连喂两次 ⇒ 指纹必然相同（G1 的本职工况）。
+        if NtDbAwakening::track(
+            &mut consciousness,
+            &mut window,
+            &mut seed,
+            &mut hub,
+            "d".to_string(),
+            a.clone(),
+        )
+        .is_duplicate()
+        {
+            rejected += 1;
+        }
+        let outcome = NtDbAwakening::track(
+            &mut consciousness,
+            &mut window,
+            &mut seed,
+            &mut hub,
+            "d".to_string(),
+            a.clone(),
+        );
+        assert_eq!(
+            outcome,
+            TrackOutcome::RejectedDuplicate,
+            "同域同 id 必被判重（这是 G1 的本职）"
+        );
+        if outcome.is_duplicate() {
+            rejected += 1;
+        }
+        // 换 id（b）⇒ 指纹不同 ⇒ 放行（证明不是「一律拦死」）。
+        let third = NtDbAwakening::track(
+            &mut consciousness,
+            &mut window,
+            &mut seed,
+            &mut hub,
+            "d".to_string(),
+            b,
+        );
+        assert!(
+            third != TrackOutcome::RejectedDuplicate,
+            "不同指纹必须放行，否则窗口退化成「什么都不让进」"
+        );
+        // 第一次喂 a ⇒ Seeded（建 hub，放行）；第二次喂 a ⇒ 指纹重复（拦）。
+        // 所以恰好 1 次被拦 —— 不是 2 次（第一次必须放行，否则窗口 semantically 错）。
+        assert_eq!(rejected, 1, "同 id 第二次才被拦 ⇒ 计数精确");
+    }
+
+    #[test]
+    fn g1_track_outcome_distinguishes_seeded_from_linked() {
+        let mut consciousness = CrystalConsciousness::new("g1-seed");
+        let mut window = IntakeWindow::new(64);
+        let mut seed: HashMap<String, Vec<String>> = HashMap::new();
+        let mut hub: HashMap<String, String> = HashMap::new();
+
+        let first = consciousness.remember("one", MemoryType::Experience, "d".to_string(), 0.5);
+        let second = consciousness.remember("two", MemoryType::Experience, "d".to_string(), 0.5);
+
+        let o1 = NtDbAwakening::track(
+            &mut consciousness,
+            &mut window,
+            &mut seed,
+            &mut hub,
+            "d".to_string(),
+            first,
+        );
+        assert_eq!(o1, TrackOutcome::Seeded, "域内首条建 hub，不产生连接");
+        let o2 = NtDbAwakening::track(
+            &mut consciousness,
+            &mut window,
+            &mut seed,
+            &mut hub,
+            "d".to_string(),
+            second,
+        );
+        assert_eq!(o2, TrackOutcome::Linked, "同域第二条必须连到 domain hub");
+        assert_ne!(o1, o2, "三态互斥");
     }
 }
