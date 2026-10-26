@@ -21,7 +21,13 @@ ADR：`docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-2
    - 编译期 `TRADE_MANIFEST` / `OFFICE_MANIFEST` 的每个 id 必须在
      `config/market-manifest.json` 有 JSON 孪生；
    - JSON 可含运行时新增条目（B5 的扩展点），但不得重复 id、不得空清单、
-     不得缺字段；报告 `runtime_only` 数量。
+     不得缺字段；
+   - `runtime_only` 必须为 0 并**判红**（2026-10-26 裁决）：只在 JSON 里
+     出现的 id 没有 Rust 侧 `register_dispatcher` / `pairs` 登记，事实上
+     不可执行；且 `runtime_manifest_entries()` 在 JSON 缺失/损坏时回退
+     编译期常量 ⇒ 这些 id 对应的能力会凭空消失且不告警。
+     B5 的收益不受影响：description / tags / input_schema / executability
+     仍可只在 JSON 改，只有 **id 增删**要求两侧同时动。
 
 ## 刻意不查什么
 
@@ -372,6 +378,13 @@ def _parse_market(root: Path, failures: list[str]) -> dict[str, Any]:
     if missing_twin:
         _fail(failures, f"编译期 market 条目缺 JSON 孪生: {missing_twin}")
     runtime_only = sorted(set(json_ids) - set(compiled_ids))
+    if runtime_only:
+        # 单向断言（编译期 ⊆ JSON）会放行这一侧 ⇒ 回退时凭空丢能力。
+        _fail(
+            failures,
+            "market JSON 有编译期清单没有的 id（JSON 缺失/损坏回退时这些能力凭空消失）: "
+            + ", ".join(runtime_only),
+        )
 
     return {
         "json": len(json_ids),
@@ -602,6 +615,14 @@ def run_selftest() -> int:
         doc.append(dict(doc[0]))
         path.write_text(json.dumps(doc), encoding="utf-8")
 
+    def market_runtime_only(root: Path) -> None:
+        path = root / MARKET_JSON_REL
+        doc = _load_json(path)
+        extra = dict(doc[0])
+        extra["id"] = "NT-MEMORY::trade::gamma"
+        doc.append(extra)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
     checks = [
         _selftest_case("unregistered-impl", "未登记", unregistered_impl),
         _selftest_case("registered-missing-impl", "没有 impl", registered_missing_impl),
@@ -612,6 +633,7 @@ def run_selftest() -> int:
         _selftest_case("skills-count-mismatch", "!= 磁盘 SKILL.md 数", skills_count_mismatch),
         _selftest_case("market-missing-twin", "缺 JSON 孪生", market_missing_twin),
         _selftest_case("market-duplicate", "market JSON id 重复", market_duplicate),
+        _selftest_case("market-runtime-only", "编译期清单没有", market_runtime_only),
     ]
     if all(checks):
         print(f"[selftest] PASS: {len(checks)} dead fixtures red, 1 alive green")

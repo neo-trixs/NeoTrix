@@ -785,7 +785,7 @@ nt-assembler       # 只链接「本次发布需要的」cell + host
 >
 > **2026-10-20 P1 实施（结构面，同一会话）**：其余三道门已落地并接入 CI：
 > - `plugins/scripts/ops/nt_square_audit.py`：16 格坐标/契约闭合/无环/唯一根/可达 sink/两条 ADR 对角线/8 跳预算/legacy 状态棘轮。`--selftest` = 13 类死夹具 + 1 活夹具；当前如实报告 `derived=0 legacy=16`（新增 legacy 会红）。
-> - `plugins/scripts/ops/nt_registry_audit.py`：71 个 `impl CrystalPlugin` ↔ `register_all_crystal_plugins()` 唯一登记数组逐项一致；71 个 `SKILL.md` ↔ `skill_index`（顶层导航页为显式例外）；编译期 market 7 条 ↔ JSON 孪生。`--selftest` = 9 类死夹具 + 1 活夹具。
+> - `plugins/scripts/ops/nt_registry_audit.py`：71 个 `impl CrystalPlugin` ↔ `register_all_crystal_plugins()` 唯一登记数组逐项一致；71 个 `SKILL.md` ↔ `skill_index`（顶层导航页为显式例外）；编译期 market 7 条 ↔ JSON 孪生。`--selftest` = 9 类死夹具 + 1 活夹具（2026-10-26 增至 10 类：新增 `market-runtime-only`；同日 `runtime_only` 由「报告数量」改为「非 0 判红」）。
 > - `plugins/scripts/ops/nt_kernel_surface_audit.py`：K1 九端口闭集、anchor 真实、声明 trait 存在、anchor 文件 `pub trait` 只减不增。`--selftest` = 11 类死夹具 + 1 活夹具；当前 `materialized=7 module-only=1 external=1`（tool 尚未抽 trait，clock 由宿主承接），缺口显式报告、不伪装成 9/9。
 >
 > ⛔ 尚未做：生产 cell 全量迁移、DataCell 多 op/缓存/完整 term 类型检查器（首个 `flow_match` 试点已落地）；`config/cell-manifests/` 缺失时门显式报 absent，不伪造 recipe。`check-square-closure` 的 `derived=0` 与 `check-kernel-surface` 的 `materialized<9` 是**已锁定的诚实缺口**，不是通过判据。

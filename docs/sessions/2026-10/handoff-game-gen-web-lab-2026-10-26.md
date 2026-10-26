@@ -102,6 +102,18 @@ plugins/scripts/ops/nt_trade_plugin_wiring.py
 
 归属门实测 `declared=5 commit_files=5 undeclared=0`。
 
+### 4.3 第三段（建议 1/2 落地）
+
+本条提交的声明清单（5 个路径）：
+
+```
+crates/nt-core-capability-tree/src/market.rs
+plugins/scripts/ops/nt_registry_audit.py
+docs/architecture/adrs/ADR-LIGHT-KERNEL-CAPABILITY-MAGIC-SQUARE-2026-10-20.md
+docs/sessions/2026-10/handoff-game-gen-web-lab-2026-10-26.md
+docs/sessions/2026-10/handoff-game-gen-web-lab-2026-10-26.md.attest
+```
+
 **唯一刻意未提交的文件**：
 
 | 文件 | 为什么没进 commit | 现状 |
@@ -254,3 +266,27 @@ plugins/scripts/ops/nt_trade_plugin_wiring.py
 
 `cargo check --all-targets -p neotrix` **仍未跑绿**，原因同 §8.3（他窗
 `bin/nt_neocode.rs` 语法错），本轮不代改。
+
+### 8.8 第三段（建议 1/2 落地，同日）
+
+两条核心建议落地，均先证明会失败，再判真：
+
+| 建议 | 落点 | 会失败的证据 |
+|---|---|---|
+| 1. 双向断言 | `market.rs` 新增 `运行期清单与编译期的id集合相等` | 变异 A（JSON 插 `NT-ACT::ghost::drift`）判红并打印「运行期清单有编译期没有」；变异 B（`TRADE_MANIFEST` 插 `NT-ACT::ghost::compiled`）判红并打印「编译期清单有运行期没有」。两次都是备份→插入→跑单测→立即还原，`shasum -a 256` 与探针前逐字节相同，`grep` 残留 0 |
+| 2. `runtime_only` 判红 | `nt_registry_audit.py::_parse_market` 非 0 即 `_fail`；selftest 新增 `market-runtime-only` | 在 `/tmp` 副本上把守卫改成 `if False and runtime_only` ⇒ 该夹具变 GREEN、`--selftest` rc=1；工作树零改动。原脚本 `--selftest` 为 10 dead red + 1 alive green |
+
+复跑的门（2026-10-26 17:3x 现取）：
+
+| 门 | 结果 |
+|---|---|
+| `cargo test -p nt_core_capability_tree --lib` | **242** passed（较上一段 241 多 1） |
+| `nt_registry_audit.py --strict` | `market: json=9 compiled=9 runtime_only=0`；FAIL 仍是既有 2 条（`NtIngestionPlugin` 重复 impl / 72≠71），本轮无新增 |
+| `nt_registry_audit.py --selftest` | **10 dead red + 1 alive green**，rc=0 |
+| `nt_lock_audit.py` | 可疑 **0** |
+| `python3 -m py_compile nt_registry_audit.py` | ok |
+
+口径说明：反方向断言选「相等」而不是「允许 JSON 领先」——只在 JSON 出现的
+id 没有 Rust 侧 `register_dispatcher` / `pairs` 登记，事实上不可执行；B5 的
+收益仍保留在 description / tags / input_schema / executability，只有 id
+增删要求两侧同时动。ADR 里「9 类死夹具」的旧快照已加括号更新为 10 类。

@@ -141,7 +141,7 @@ impl ManifestEntry {
 /// `trade_product_queue` / `trade_product_customers` 自始只存在于
 /// `config/market-manifest.json`（`git log -S` 无编译期历史），而
 /// [`runtime_manifest_entries`] 在 JSON 缺失/损坏时回退本常量 ⇒ 那两条
-/// 能力会**凭空消失**，且回退路径不报错（见 `json清单是编译期清单的超集`）。
+/// 能力会**凭空消失**，且回退路径不报错（见 `运行期清单与编译期的id集合相等`）。
 /// 两者走跨进程 HTTP（`nt_trade_product_client`），事实源在产品侧，
 /// 仓内只做传输与派发（`tree_dispatch.rs` 两个 `dispatch_trade_product_*`）。
 ///
@@ -788,8 +788,10 @@ mod two_manifest_tests {
 
     /// 外部化清单（B5）必须**至少覆盖**编译期回退清单，且共有条目逐字段一致。
     ///
-    /// 允许 JSON 只加不减：新增能力只改 JSON、不重编 Rust；但不得让 JSON
-    /// 漏掉编译期条目（否则文件缺失/损坏回退时能力凭空消失）。
+    /// 这是**单向**断言（JSON ⊇ 编译期）。反方向由
+    /// [`运行期清单与编译期的id集合相等`] 负责 —— 那条是 2026-10-26 补的，
+    /// 因为只断言单向会允许「JSON 有、编译期没有」的条目存在，
+    /// 而它们正好是回退时凭空消失的那批。
     #[test]
     fn json清单是编译期清单的超集() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -822,6 +824,54 @@ mod two_manifest_tests {
                 compiled.id
             );
         }
+    }
+
+    /// 双向对账（2026-10-26 补）：JSON 与编译期的 **id 集合必须相等**。
+    ///
+    /// # 为什么反方向必须断言
+    ///
+    /// 运行期清单是**服务面**（`all_manifest_entries` 读它），编译期常量是
+    /// **回退面**（JSON 缺失/损坏时用）。只断言一个方向（见上一条）就允许
+    /// 「JSON 有、编译期没有」的条目存在 ⇒ 回退时这些能力凭空消失且不告警。
+    /// 实测代价：`trade_product_queue` / `trade_product_customers` 这样活了
+    /// 5 天（2026-10-21 记录 → 2026-10-26 补齐，见 `ce9eaf03a`）。
+    ///
+    /// # 为什么是「相等」而不是「允许 JSON 领先」（本轮裁决）
+    ///
+    /// 一条能力要能被派发，必须有 Rust 侧 `register_dispatcher` / `pairs` 登记；
+    /// 一个只在 JSON 里出现的 id **事实上不可执行** ⇒ 它是「编译期落后」，
+    /// 不是「新能力」。B5 的收益不受影响：description / tags / input_schema /
+    /// executability 仍可只在 JSON 里改，只有 **id 增删**要求两侧同时动。
+    ///
+    /// 这里刻意**直接读文件并解析**，不走 [`runtime_manifest_entries`]：
+    /// 那条在文件缺失时会回退编译期清单 ⇒ 两侧恒等，断言变成空转。
+    #[test]
+    fn 运行期清单与编译期的id集合相等() {
+        use std::collections::BTreeSet;
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../config/market-manifest.json");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("缺少 {}（B5 外部化真源）: {e}", path.display()));
+        let runtime = parse_manifest_json(&text).expect("运行时清单必须可解析");
+
+        let compiled: BTreeSet<&str> = TRADE_MANIFEST
+            .iter()
+            .chain(OFFICE_MANIFEST.iter())
+            .map(|e| e.id)
+            .collect();
+        let served: BTreeSet<&str> = runtime.iter().map(|e| e.id).collect();
+
+        let only_runtime: Vec<&&str> = served.difference(&compiled).collect();
+        assert!(
+            only_runtime.is_empty(),
+            "运行期清单有编译期没有的 id（JSON 缺失走回退时这些能力凭空消失）: {only_runtime:?}"
+        );
+        let only_compiled: Vec<&&str> = compiled.difference(&served).collect();
+        assert!(
+            only_compiled.is_empty(),
+            "编译期清单有运行期没有的 id（JSON 漏项，服务面会少能力）: {only_compiled:?}"
+        );
     }
 
     /// 坏清单必须**整份拒绝**（返回 Err 让调用方回退），不得半解析。
