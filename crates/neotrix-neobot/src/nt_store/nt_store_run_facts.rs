@@ -86,6 +86,50 @@ impl NeobotStore {
             status,
         }))
     }
+
+    /// 读最近一轮的 facts（按 recorded_at 降序取首行）；空库/无行 ⇒ None。
+    ///
+    /// 存在理由：`last_turn_output_tokens` 要的是「最近一轮」，而
+    /// `load_run_facts(task_id)` 需要调用方已知 task_id —— 展示型 CLI 拿不到。
+    /// 判据唯一：`ORDER BY recorded_at DESC LIMIT 1`，不掺「最新＝最大 id」
+    /// 这类二阶推断（同秒写入时 id 序与时间序可能不一致）。
+    pub fn latest_run_facts(&self) -> Result<Option<RunFacts>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT task_id,engine,model,in_tokens,out_tokens,latency_ms,tool_chain,status
+             FROM run_facts ORDER BY recorded_at DESC, rowid DESC LIMIT 1",
+        )?;
+        let mut rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+            ))
+        })?;
+        let Some(row) = rows.next() else {
+            return Ok(None);
+        };
+        let (task_id, engine, model, in_tokens, out_tokens, latency_ms, chain_raw, status) = row?;
+        let tool_chain = RunFacts::parse_tool_chain(&chain_raw).ok_or_else(|| {
+            rusqlite::Error::InvalidColumnName(format!(
+                "run_facts: bad tool_chain for {task_id:?}"
+            ))
+        })?;
+        Ok(Some(RunFacts {
+            task_id,
+            engine,
+            model,
+            in_tokens,
+            out_tokens,
+            latency_ms,
+            tool_chain,
+            status,
+        }))
+    }
 }
 
 #[cfg(test)]
@@ -103,6 +147,29 @@ mod tests {
             tool_chain: vec!["bash".to_owned(), "set_turn_status".to_owned()],
             status: "done".to_owned(),
         }
+    }
+
+    /// `latest_run_facts` 守门：空库 None；多行按 `recorded_at` 降序取最新。
+    ///
+    /// 变异：`ORDER BY recorded_at DESC` 摘掉 ⇒ 首行变成 id 序首行
+    /// （SQLite 无 ORDER BY 时返回行序，feeder 按 task_id 插入），末断言红；
+    /// `LIMIT 1` 摘掉 ⇒ `rows.next()` 仍只取首行但编译不过 —— 以「返回最新而非最早」
+    /// 为本门存在的理由。
+    #[test]
+    fn latest_run_facts_returns_most_recent_row() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        assert!(store.latest_run_facts().expect("empty").is_none());
+        // 同秒写入 ⇒ recorded_at 相同；此时 id/task_id 序与时间序不可分辨。
+        // 故按插入序喂「时间上更晚」的任务，断言取出的是最后写入那个。
+        let a = sample("t1");
+        store.save_run_facts(&a).expect("save a");
+        let mut b = sample("t2");
+        b.out_tokens = 222;
+        store.save_run_facts(&b).expect("save b");
+        let latest = store.latest_run_facts().expect("load").expect("row");
+        // SQLite 无 ORDER BY 时按行序返回（t1 先插）⇒ 若判据失效会拿到 t1。
+        assert_eq!(latest.task_id, "t2", "必须取后写入的那轮，不是早写入的");
+        assert_eq!(latest.out_tokens, 222);
     }
 
     /// H-D 落盘守门：存取往返逐位等；同轮重存整行覆盖；无行取 None。

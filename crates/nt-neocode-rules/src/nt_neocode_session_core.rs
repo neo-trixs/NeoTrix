@@ -63,6 +63,15 @@ pub enum SessionEvent {
         step: u32,
         text: String,
     },
+    /// 一轮工具调用完成（agent 每步可能调用 0..n 个工具；用于 dup_call_limit）。
+    /// 只记工具名（不含参数），因为「连续相同工具名」是多样性判据的关注点。
+    ToolCalled {
+        session_id: String,
+        /// 第几步（与 `AssistantCompleted.step` 对齐）的工具调用。
+        step: u32,
+        /// 工具名（如 `search` / `read_file`）。
+        tool: String,
+    },
     /// 用户中断（sticky：之后到达的完成事件不得覆盖它）。
     Interrupted { session_id: String },
 }
@@ -75,6 +84,7 @@ impl SessionEvent {
             | SessionEvent::PromptEnqueued { session_id, .. }
             | SessionEvent::PromptDelivered { session_id, .. }
             | SessionEvent::AssistantCompleted { session_id, .. }
+            | SessionEvent::ToolCalled { session_id, .. }
             | SessionEvent::Interrupted { session_id } => session_id,
         }
     }
@@ -86,6 +96,7 @@ impl SessionEvent {
             SessionEvent::PromptEnqueued { .. } => "prompt_enqueued",
             SessionEvent::PromptDelivered { .. } => "prompt_delivered",
             SessionEvent::AssistantCompleted { .. } => "assistant_completed",
+            SessionEvent::ToolCalled { .. } => "tool_called",
             SessionEvent::Interrupted { .. } => "interrupted",
         }
     }
@@ -104,6 +115,8 @@ pub struct SessionView {
     pub steps: u32,
     /// 是否已被中断（sticky）。
     pub interrupted: bool,
+    /// 最近一次记录的工具调用（step, tool），供 `dup_call_limit` 判定连续重复工具。
+    pub last_tool: Option<(u32, String)>,
 }
 
 /// 折叠**单个会话**的事件序列 ⇒ 会话投影。
@@ -160,10 +173,48 @@ where
             SessionEvent::AssistantCompleted { step, .. } => {
                 view.steps = view.steps.max(*step);
             }
+            SessionEvent::ToolCalled { step, tool, .. } => {
+                // 只记「最近一次工具名」用于 dup_call_limit 的连续相同判定；
+                // 不参与其它投影态（结构化折叠保持最小）。
+                view.last_tool = Some(((*step, tool.clone())));
+            }
             SessionEvent::Interrupted { .. } => view.interrupted = true,
         }
     }
     view
+}
+
+/// 连续相同工具调用限制（I5：强制多样化，避免工具循环卡死）。
+///
+/// 连续调用同一个工具 `dup_limit` 次以上视为冗余，应拒绝追加或切换工具。
+/// 返回 `Some(reason)` 表示当前 `next_tool` 与上一次工具相同且已达上限；
+/// `None` 表示可继续调用（或第一次调用）。
+pub fn dup_call_limit(
+    history: &[SessionEvent],
+    session_id: &str,
+    next_tool: &str,
+    dup_limit: usize,
+) -> Option<&'static str> {
+    let view = fold_session(history, session_id);
+    if let Some((_, last)) = &view.last_tool {
+        if last == next_tool {
+            // 统计最近连续相同工具的次数
+            let mut consecutive = 1;
+            for event in history.iter().rev() {
+                if let SessionEvent::ToolCalled { tool, .. } = event {
+                    if tool == next_tool {
+                        consecutive += 1;
+                        if consecutive > dup_limit {
+                            return Some("dup_call_limit reached");
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 /// 事件是否**冗余**（I1 最小化判据）：已存在的事实不重复落。
@@ -307,6 +358,60 @@ fn next_step_scoped(history: &[SessionEvent], session_id: Option<&str>) -> Optio
         return None;
     }
     Some(view.steps.saturating_add(1))
+}
+
+/// 预算压力下的最终回答决策（I4：强制最终通知，防止叙事继续）。
+///
+/// agentloop 的核心机制：当预算（step 预算 / token 预算）即将耗尽时，插入
+/// 一次性 `FORCED_FINAL` 指令，强制模型**直接给出最终答案**，而不是继续
+/// 展开计划/循环工具调用（避免预算耗尽后还停在半成品叙事里）。
+///
+/// 判定逻辑：
+/// - `budget_steps` 为 `Some(n)` 且 `view.steps >= n` ⇒ 已达步数上限 ⇒ 注入最终通知
+///   （下一轮只许答、不许再起工具）；
+/// - `budget_tokens` 为 `Some(t)` 且 `tokens_used >= t` ⇒ 已达 token 上限 ⇒ 注入；
+/// - 两者都 `None` ⇒ 不注入（无预算约束）；
+/// - 已 `Interrupted` / 无 pending ⇒ 返回 `None`（与 [`next_step`] 一致，不重复发令）。
+///
+/// 返回 `Some(ForcedFinal)` 时，调用方应在下一轮把 `FORCED_FINAL` 提示词
+/// 拼到消息里，并禁止工具调用（执行面 `nt_agent` / `nt_neocode.rs` 负责封锁）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForcedFinalReason {
+    /// 步数预算耗尽：已完成步数达到上限。
+    StepBudgetExhausted,
+    /// token 预算耗尽：已用 token 达到上限。
+    TokenBudgetExhausted,
+}
+
+/// 预算压力下的强制最终通知判定。
+///
+/// `budget_steps` / `budget_tokens` 为 `None` 表示该项不限制。
+/// 返回 `Some(reason)` 表示**下一轮必须注入 `FORCED_FINAL`**；`None` 表示正常继续。
+pub fn forced_final_notice(
+    history: &[SessionEvent],
+    session_id: &str,
+    budget_steps: Option<u32>,
+    budget_tokens: Option<u64>,
+    tokens_used: u64,
+) -> Option<ForcedFinalReason> {
+    let view = fold_session(history, session_id);
+    if view.interrupted {
+        return None;
+    }
+    if view.pending.is_empty() {
+        return None;
+    }
+    if let Some(max_steps) = budget_steps {
+        if view.steps >= max_steps {
+            return Some(ForcedFinalReason::StepBudgetExhausted);
+        }
+    }
+    if let Some(max_tokens) = budget_tokens {
+        if tokens_used >= max_tokens {
+            return Some(ForcedFinalReason::TokenBudgetExhausted);
+        }
+    }
+    None
 }
 
 /// 多会话索引：把事件按 session_id 分组（只读投影）。
@@ -551,5 +656,89 @@ mod tests {
         assert_eq!(next_step_for(&history, "s1"), Some(2));
         assert_eq!(next_step_for(&history, "s2"), None, "s2 中断不得影响 s1");
         assert_eq!(next_step_for(&history, "missing"), None);
+    }
+
+    #[test]
+    fn forced_final_notice_on_step_budget() {
+        // 步数预算 = 3；已完成 3 步 ⇒ 下一轮必须注入 FORCED_FINAL
+        let history = vec![
+            created("s1"),
+            admit_prompt("s1", "i1", "go"),
+            SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 3,
+                text: "done".into(),
+            },
+        ];
+        assert_eq!(
+            forced_final_notice(&history, "s1", Some(3), None, 100),
+            Some(ForcedFinalReason::StepBudgetExhausted)
+        );
+        // 步数未到上限 ⇒ 不注入
+        assert_eq!(
+            forced_final_notice(&history, "s1", Some(5), None, 100),
+            None
+        );
+    }
+
+    #[test]
+    fn forced_final_notice_on_token_budget() {
+        let history = vec![created("s1"), admit_prompt("s1", "i1", "go")];
+        // token 已用尽 ⇒ 注入
+        assert_eq!(
+            forced_final_notice(&history, "s1", None, Some(1000), 1000),
+            Some(ForcedFinalReason::TokenBudgetExhausted)
+        );
+        // token 还有余量 ⇒ 不注入
+        assert_eq!(
+            forced_final_notice(&history, "s1", None, Some(1000), 500),
+            None
+        );
+    }
+
+    #[test]
+    fn forced_final_notice_respects_interrupted_and_empty() {
+        // 中断会话：即便预算耗尽也不注入（I4 与 I2/I3 一致，fail-closed）
+        let history = vec![
+            created("s1"),
+            admit_prompt("s1", "i1", "go"),
+            SessionEvent::Interrupted { session_id: "s1".into() },
+            SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 3,
+                text: "done".into(),
+            },
+        ];
+        assert_eq!(
+            forced_final_notice(&history, "s1", Some(3), None, 100),
+            None,
+            "中断会话不得注入任何指令"
+        );
+        // 无 pending ⇒ 不注入（与 next_step 一致）
+        let empty = vec![created("s2")];
+        assert_eq!(forced_final_notice(&empty, "s2", Some(1), None, 100), None);
+    }
+
+    #[test]
+    fn dup_call_limit_prevents_repeated_tool() {
+        let history = vec![
+            created("s1"),
+            admit_prompt("s1", "i1", "go"),
+            SessionEvent::ToolCalled {
+                session_id: "s1".into(),
+                step: 1,
+                tool: "search".to_string(),
+            },
+            SessionEvent::ToolCalled {
+                session_id: "s1".into(),
+                step: 2,
+                tool: "search".to_string(),
+            },
+        ];
+        assert_eq!(
+            dup_call_limit(&history, "s1", "search", 2),
+            Some("dup_call_limit reached")
+        );
+        assert_eq!(dup_call_limit(&history, "s1", "read_file", 2), None);
     }
 }
