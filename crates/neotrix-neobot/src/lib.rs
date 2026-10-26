@@ -115,6 +115,7 @@ pub mod nt_parity;
 pub mod nt_parity_file;
 pub mod nt_partial_json;
 pub mod nt_panel;
+pub use nt_panel::{AgentStatusPanel, PanelOption, Source};
 pub mod nt_pdf_ground;
 pub mod nt_pet;
 pub mod nt_policy;

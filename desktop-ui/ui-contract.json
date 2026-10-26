@@ -6,19 +6,19 @@
   "parts": [
     {
       "file": "01-head.html",
-      "bytes": 8562
+      "bytes": 8822
     },
     {
       "file": "02-main-css.html",
-      "bytes": 13886
+      "bytes": 14232
     },
     {
       "file": "03-panel-css.html",
-      "bytes": 13294
+      "bytes": 14734
     },
     {
       "file": "04-avatar-css-sidebar.html",
-      "bytes": 14269
+      "bytes": 14487
     },
     {
       "file": "05-main-panel.html",
@@ -34,7 +34,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 42111
+      "bytes": 43484
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -46,7 +46,7 @@
     },
     {
       "file": "11-script-genui.html",
-      "bytes": 28157
+      "bytes": 29403
     },
     {
       "file": "12-script-boot.html",
@@ -55,23 +55,24 @@
   ],
   "totals": {
     "parts": 12,
-    "bytes": 217227,
+    "bytes": 222110,
     "ids": 101,
     "interactive": 50,
     "actions": 16,
-    "invokes": 64,
+    "invokes": 65,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 74,
-    "outputs": 74,
-    "outputs_declared": 66,
+    "handlers": 75,
+    "outputs": 75,
+    "outputs_declared": 67,
     "findings_blocking": 0,
     "findings_info": 2
   },
   "rust": {
-    "handler_count": 74,
+    "handler_count": 75,
     "commands": [
+      "apply_change",
       "approvals_pending",
       "approve_finding",
       "attachment_add_path",
@@ -149,6 +150,16 @@
     ]
   },
   "outputs": {
+    "apply_change": {
+      "keys": [
+        "applied",
+        "bytes",
+        "path",
+        "task_id"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
     "approvals_pending": {
       "keys": [
         "actor",
@@ -561,6 +572,7 @@
         "note",
         "ok",
         "output",
+        "panel",
         "recording",
         "routines",
         "severity",
@@ -2416,9 +2428,22 @@
       "has_computed": false
     },
     {
+      "cmd": "apply_change",
+      "part": "08-script-loaders.html",
+      "line": 557,
+      "has_args": true,
+      "args_keys": [
+        "id",
+        "path"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "mcp_list",
       "part": "08-script-loaders.html",
-      "line": 539,
+      "line": 573,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -2428,7 +2453,7 @@
     {
       "cmd": "mcp_set_disabled",
       "part": "08-script-loaders.html",
-      "line": 563,
+      "line": 597,
       "has_args": true,
       "args_keys": [
         "name",
@@ -2441,7 +2466,7 @@
     {
       "cmd": "mcp_set_tool_disabled",
       "part": "08-script-loaders.html",
-      "line": 579,
+      "line": 613,
       "has_args": true,
       "args_keys": [
         "server",
@@ -2455,7 +2480,7 @@
     {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 599,
+      "line": 633,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -2465,7 +2490,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 649,
+      "line": 683,
       "has_args": true,
       "args_keys": [
         "name"
@@ -2477,7 +2502,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 670,
+      "line": 704,
       "has_args": true,
       "args_keys": [
         "name"
@@ -2489,7 +2514,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 680,
+      "line": 714,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -2501,7 +2526,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 740,
+      "line": 774,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2513,7 +2538,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 746,
+      "line": 780,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2525,7 +2550,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "08-script-loaders.html",
-      "line": 756,
+      "line": 790,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2537,7 +2562,7 @@
     {
       "cmd": "grants_list",
       "part": "08-script-loaders.html",
-      "line": 774,
+      "line": 808,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -2549,7 +2574,7 @@
     {
       "cmd": "grant_revoke",
       "part": "08-script-loaders.html",
-      "line": 791,
+      "line": 825,
       "has_args": true,
       "args_keys": [
         "grantId"
@@ -2917,7 +2942,7 @@
     {
       "cmd": "approve_finding",
       "part": "11-script-genui.html",
-      "line": 209,
+      "line": 210,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2929,7 +2954,7 @@
     {
       "cmd": "deny_finding",
       "part": "11-script-genui.html",
-      "line": 215,
+      "line": 216,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2941,7 +2966,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "11-script-genui.html",
-      "line": 225,
+      "line": 226,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2953,7 +2978,7 @@
     {
       "cmd": "open_local_terminal",
       "part": "11-script-genui.html",
-      "line": 580,
+      "line": 609,
       "has_args": true,
       "args_keys": [
         "cwd"
@@ -2965,7 +2990,7 @@
     {
       "cmd": "screen_snapshot",
       "part": "11-script-genui.html",
-      "line": 597,
+      "line": 626,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3045,5 +3070,132 @@
       "part": "05-main-panel.html",
       "line": 196
     }
-  ]
+  ],
+  "llms": {
+    "schema": 2,
+    "source_method": "nt_ui_contract.py 静态生成",
+    "llms_lines": [
+      "# neobot desktop UI — AI 供料面（llms.txt 形态）",
+      "# 生成于 nt_ui_contract 门；真源 = desktop-ui/parts/*.html + desktop-ui/src/main.rs",
+      "# 方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档」纪律",
+      "",
+      "## 单一真源",
+      "- UI 由 12 个 part 拼成并渲染。",
+      "- 合约生成：python3 plugins/scripts/ops/nt_ui_contract.py --update",
+      "- 漂移门：python3 plugins/scripts/ops/nt_ui_contract.py --check --strict",
+      "",
+      "## 动作表（说不出的动作不许上船）",
+      "- 面板：生成视图 → CLI：读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）（有 run=True）",
+      "- 电脑：接管控制 → CLI：UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）（有 run=True）",
+      "- 电脑：屏幕卡 → 对话流 → CLI：读口 screen_snapshot；卡入对话流（本地注记，不落库）（有 run=True）",
+      "- 例行：新建 routine → CLI：写口 routine_register（≥900s / ≤2000 字 / 同名拒）（有 run=True）",
+      "- 例行：刷新清单 → CLI：读口 routines_list（经 panel_view 组装进面板）（有 run=True）",
+      "- 任务与审批：刷新 → CLI：读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）（有 run=True）",
+      "- 会话：流式发送 → CLI：写口 chat_send_stream（事件 chat-delta/chat-done）（有 run=True）",
+      "- 会话：取消在飞 → CLI：写口 chat_cancel（有 run=True）",
+      "- 会话：搜消息 → CLI：读口 convo_search（有 run=True）",
+      "- 会话：刷新列表 → CLI：读口 convo_list（含 preview / last_at / task_count）（有 run=True）",
+      "- 电脑：开始录屏 → CLI：写口 screen_record_start（2026-10-19：效果落对话流，不占面板）（有 run=True）",
+      "- 电脑：停止录屏 → CLI：写口 screen_record_stop（2026-10-19：效果落对话流，不占面板）（有 run=True）",
+      "- 设置：通用 / 模型 / 插件 → CLI：只读投影（读口 settings_snapshot）（有 run=True）",
+      "- 面板：显示 / 隐藏 → CLI：UI 切换（无状态变更）（有 run=True）",
+      "- 连通性：目标预检 → CLI：读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）（有 run=True）",
+      "- 连通性：ping → CLI：invoke ping（无 CLI 等价，纯链路探针）（有 run=True）",
+      "",
+      "## Invoke 命令（前端 → Rust Tauri 命令）",
+      "- set_panel_width（keys: width) — 07-script-utils-panel.html:184",
+      "- tasks_recent（keys: limit) — 08-script-loaders.html:2",
+      "- convo_list（keys: 无) — 08-script-loaders.html:5",
+      "- task_steps（keys: taskId) — 08-script-loaders.html:27",
+      "- settings_snapshot（keys: 无) — 08-script-loaders.html:176",
+      "- set_chat_target（keys: kind, name) — 08-script-loaders.html:182",
+      "- set_theme（keys: theme) — 08-script-loaders.html:192",
+      "- backup_export（keys: outPath) — 08-script-loaders.html:251",
+      "- backup_restore（keys: bundlePath) — 08-script-loaders.html:301",
+      "- provider_set_enabled（keys: name, enabled) — 08-script-loaders.html:374",
+      "- provider_clear_key（keys: name) — 08-script-loaders.html:382",
+      "- provider_remove（keys: name) — 08-script-loaders.html:396",
+      "- settings_snapshot（keys: 无) — 08-script-loaders.html:439",
+      "- changes_recent（keys: taskLimit, limit) — 08-script-loaders.html:470",
+      "- change_detail（keys: id) — 08-script-loaders.html:500",
+      "- apply_change（keys: id, path) — 08-script-loaders.html:557",
+      "- mcp_list（keys: 无) — 08-script-loaders.html:573",
+      "- mcp_set_disabled（keys: name, disabled) — 08-script-loaders.html:597",
+      "- mcp_set_tool_disabled（keys: server, tool, disabled) — 08-script-loaders.html:613",
+      "- plugins_list（keys: 无) — 08-script-loaders.html:633",
+      "- plugin_disable（keys: name) — 08-script-loaders.html:683",
+      "- plugin_enable（keys: name) — 08-script-loaders.html:704",
+      "- approvals_pending（keys: limit) — 08-script-loaders.html:714",
+      "- approve_finding（keys: findingId) — 08-script-loaders.html:774",
+      "- deny_finding（keys: findingId) — 08-script-loaders.html:780",
+      "- grant_from_finding（keys: findingId) — 08-script-loaders.html:790",
+      "- grants_list（keys: convoId) — 08-script-loaders.html:808",
+      "- grant_revoke（keys: grantId) — 08-script-loaders.html:825",
+      "- screen_record_start（keys: 无) — 09-script-desktop-routines.html:6",
+      "- screen_record_stop（keys: 无) — 09-script-desktop-routines.html:6",
+      "- routine_remove（keys: name) — 09-script-desktop-routines.html:60",
+      "- routine_register（keys: name, intervalSecs, instruction) — 09-script-desktop-routines.html:102",
+      "- screen_snapshot（keys: maxWidth) — 09-script-desktop-routines.html:123",
+      "- convo_list（keys: limit, offset) — 10-script-chat.html:64",
+      "- attachment_list（keys: convoId) — 10-script-chat.html:104",
+      "- attachment_remove（keys: id) — 10-script-chat.html:118",
+      "- tasks_recent（keys: limit) — 10-script-chat.html:179",
+      "- task_steps（keys: taskId) — 10-script-chat.html:183",
+      "- convo_cost（keys: convoId) — 10-script-chat.html:253",
+      "- convo_messages（keys: convoId, limit) — 10-script-chat.html:260",
+      "- convo_messages（keys: convoId, limit, beforeSeq) — 10-script-chat.html:272",
+      "- chat_send_stream（keys: convoId, text, title) — 10-script-chat.html:430",
+      "- chat_regenerate_stream（keys: convoId) — 10-script-chat.html:457",
+      "- chat_edit_message（keys: convoId, seq, text) — 10-script-chat.html:498",
+      "- chat_cancel（keys: convoId) — 10-script-chat.html:518",
+      "- attachment_add_path（keys: convoId, path) — 10-script-chat.html:538",
+      "- convo_search（keys: query, convoId, limit) — 10-script-chat.html:573",
+      "- convo_pin（keys: id, pinned) — 10-script-chat.html:606",
+      "- convo_archive（keys: id, archived) — 10-script-chat.html:615",
+      "- probe_chat_target（keys: 无) — 10-script-chat.html:636",
+      "- pet_list（keys: 无) — 10-script-chat.html:681",
+      "- pet_asset（keys: id) — 10-script-chat.html:683",
+      "- pet_throw_path（keys: x, y, trail, w, h, size, allow) — 10-script-chat.html:716",
+      "- pet_pick（keys: weights, r) — 10-script-chat.html:789",
+      "- pet_wander（keys: cx, cy, w, h, dir, r) — 10-script-chat.html:791",
+      "- panel_view（keys: convoId, taskId) — 11-script-genui.html:23",
+      "- approve_finding（keys: findingId) — 11-script-genui.html:210",
+      "- deny_finding（keys: findingId) — 11-script-genui.html:216",
+      "- grant_from_finding（keys: findingId) — 11-script-genui.html:226",
+      "- open_local_terminal（keys: cwd) — 11-script-genui.html:609",
+      "- screen_snapshot（keys: 无) — 11-script-genui.html:626",
+      "- ping（keys: 无) — 12-script-boot.html:21",
+      "- plugin_install（keys: path) — 12-script-boot.html:83",
+      "- provider_save（keys: name, baseUrl, keyEnv, model, enabled) — 12-script-boot.html:168",
+      "- provider_set_key（keys: name, key) — 12-script-boot.html:174",
+      "",
+      "## 生成式 UI（openui 围栏）",
+      "- 模型回答末尾可输出 ```` ```openui ```` 围栏，内含单棵 tagged JSON 组件树。",
+      "- 可用 type（Rust enum ↔ 渲染器一致，J10 门校验）：",
+      "`card` `chart` `col` `form` `map` `row` `text` `tool`",
+      "- 执行/动作面是对话层（tool 只示意），面板只画不改。",
+      "",
+      "## 设计 token",
+      "- 色/字/间距 token 单一来源：desktop-ui/parts/01-head.html（CSS vars）。",
+      "- 字体 token：--font-xsmall/small/base/large/xl/mono（定义于 01-head.html）。",
+      "",
+      "## 不做的事",
+      "- 不做视觉质量判定（真窗门负责）。",
+      "- 不做运行时往返判定（真 app 门负责）。"
+    ],
+    "counts": {
+      "actions": 16,
+      "invokes": 65,
+      "openui_types": [
+        "card",
+        "chart",
+        "col",
+        "form",
+        "map",
+        "row",
+        "text",
+        "tool"
+      ]
+    }
+  }
 }

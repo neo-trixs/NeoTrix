@@ -68,6 +68,8 @@ REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 PARTS_DIR = "desktop-ui/parts"
 MAIN_RS = "desktop-ui/src/main.rs"
 CONTRACT_REL = "desktop-ui/ui-contract.json"
+# AI 供料面（nsh llms.txt 纪律）：随 --update 的伴随产物。
+LLMS_REL = "desktop-ui/ui-llms.txt"
 # J10：生成式面板白名单的两侧（serde 真源 ↔ 桌面渲染器）。
 OPENUI_RS = "neotrix-core/src/l1_action/nt_openui.rs"
 GENUI_PART = "desktop-ui/parts/11-script-genui.html"
@@ -1152,8 +1154,85 @@ def build_contract(root: str):
         "invokes": parsed["invokes"],
         "unparsed": parsed["unparsed"],
         "findings": findings,
+        # AI 供料面（nsh 纪律「模型可读文档」 → 本项目化为生成文本，2026-10-26）。
+        # 让模型/agent 在生成或修改 UI 前读一份**从单一真源生成**的 llms.txt，
+        # 而不是在 222KB 的 parts 拼接里猜 id / 动作 / invoke。与上游机制同源，
+        # 实现不同（本项目自成生成器），判定：化为已有 + 机器可读。
+        "llms": build_llms(parsed, rust),
     }
     return contract
+
+
+def build_llms(parsed, rust) -> dict:
+    """生成 AI 供料面（llms.txt 内容）。
+
+    内容 = 单一真源自述：UI 真源说明 / 真源分片 / 动作表 / invoke 命令清单 /
+    openui 围栏协议 / 设计 token 位置。模型读它，再据此生成 UI —— 这是
+    「生成 ≠ 手写」的机器入口，也是 nsh 三纪律落地到自有壳的关键缺口。
+    """
+    actions = parsed.get("actions") or []
+    invokes = parsed.get("invokes") or []
+    openui_js_line = 240
+    # openui 白名单（双向一致的 J10 通过即可引用，失败时给全名单兜底）。
+    try:
+        w = parse_openui_whitelist(REPO)
+        if not w["rust_error"] and not w["js_error"]:
+            openui_js_line = w["js_line"]
+        openui_types = sorted(set(w.get("rust_types") or []) | set(w.get("js_types") or []))
+    except Exception:
+        openui_types = ["card", "row", "col", "text", "chart", "form", "tool", "map"]
+
+    llms_lines = [
+        "# neobot desktop UI — AI 供料面（llms.txt 形态）",
+        "# 生成于 nt_ui_contract 门；真源 = desktop-ui/parts/*.html + desktop-ui/src/main.rs",
+        "# 方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档」纪律",
+        "",
+        "## 单一真源",
+        f"- UI 由 {len(parsed.get('parts') or [])} 个 part 拼成并渲染。",
+        f"- 合约生成：python3 plugins/scripts/ops/nt_ui_contract.py --update",
+        f"- 漂移门：python3 plugins/scripts/ops/nt_ui_contract.py --check --strict",
+        "",
+        "## 动作表（说不出的动作不许上船）",
+    ]
+    for a in actions:
+        llms_lines.append(
+            f"- {a.get('label', '')} → CLI：{a.get('cli', '')}（有 run={bool(a.get('has_run'))}）"
+        )
+    llms_lines.append("")
+    llms_lines.append("## Invoke 命令（前端 → Rust Tauri 命令）")
+    for inv in invokes:
+        keys = ", ".join(inv.get("args_keys") or [])
+        llms_lines.append(
+            f"- {inv.get('cmd')}（keys: {keys or '无'}) — {inv.get('part')}:{inv.get('line')}"
+        )
+    llms_lines += [
+        "",
+        "## 生成式 UI（openui 围栏）",
+        "- 模型回答末尾可输出 ```` ```openui ```` 围栏，内含单棵 tagged JSON 组件树。",
+        "- 可用 type（Rust enum ↔ 渲染器一致，J10 门校验）：",
+    ]
+    llms_lines.append(" ".join(f"`{t}`" for t in openui_types))
+    llms_lines += [
+        "- 执行/动作面是对话层（tool 只示意），面板只画不改。",
+        "",
+        "## 设计 token",
+        "- 色/字/间距 token 单一来源：desktop-ui/parts/01-head.html（CSS vars）。",
+        "- 字体 token：--font-xsmall/small/base/large/xl/mono（定义于 01-head.html）。",
+        "",
+        "## 不做的事",
+        "- 不做视觉质量判定（真窗门负责）。",
+        "- 不做运行时往返判定（真 app 门负责）。",
+    ]
+    return {
+        "schema": 2,
+        "source_method": "nt_ui_contract.py 静态生成",
+        "llms_lines": [ln for ln in llms_lines if ln is not None],
+        "counts": {
+            "actions": len(actions),
+            "invokes": len(invokes),
+            "openui_types": openui_types,
+        },
+    }
 
 
 def serialize(contract) -> str:
@@ -1516,7 +1595,10 @@ def main() -> int:
     if args.update:
         path = os.path.join(args.root, CONTRACT_REL)
         open(path, "w", encoding="utf-8").write(serialize(contract))
-        print(f"[契约] 已写入 {CONTRACT_REL}")
+        llms_text = "\n".join(contract.get("llms", {}).get("llms_lines") or []) + "\n"
+        llms_path = os.path.join(args.root, LLMS_REL)
+        open(llms_path, "w", encoding="utf-8").write(llms_text)
+        print(f"[契约] 已写入 {CONTRACT_REL} + {LLMS_REL}")
     blocking = [f for f in contract["findings"] if f["blocking"]]
     if args.strict and (blocking or drift):
         print(f"[契约] --strict：{len(blocking)} 条 blocking + {len(drift)} 条 J10 drift ⇒ FAIL")

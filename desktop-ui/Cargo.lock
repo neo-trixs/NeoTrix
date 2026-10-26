@@ -4227,6 +4227,7 @@ dependencies = [
  "neotrix-gateway",
  "neotrix-types",
  "nt-jailbreak-detect",
+ "nt-neobot-changes-surface",
  "nt_core_capability_tree",
  "rand 0.8.8",
  "regex",
@@ -4492,6 +4493,13 @@ version = "0.23.0"
 dependencies = [
  "base64 0.21.7",
  "regex",
+]
+
+[[package]]
+name = "nt-neobot-changes-surface"
+version = "0.23.0"
+dependencies = [
+ "rusqlite",
 ]
 
 [[package]]

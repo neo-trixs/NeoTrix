@@ -158,6 +158,19 @@ enum Commands {
         dry_run: bool,
     },
 
+    /// vim 模式交互（按键喂入 TUI，模式切换，撤销）
+    Vim {
+        /// 操作类型
+        #[arg(long)]
+        action: String,
+        /// 目标模式（normal/insert）
+        #[arg(long)]
+        mode: Option<String>,
+        /// 步数/计数
+        #[arg(long)]
+        count: Option<usize>,
+    },
+
     /// 显示上下文占用条
     Status {
         /// 已用 token
@@ -464,6 +477,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let kind = parse_agent(&agent)?;
             cmd_migrate(kind, from.as_deref(), dry_run)
         }
+        Commands::Vim { action, mode, count } => cmd_vim(action, mode, count),
         Commands::Status { used, limit } => cmd_status(used, limit),
         Commands::Live { tps, used, limit } => cmd_live(&tps, used, limit),
         Commands::Reassemble {
@@ -2081,6 +2095,50 @@ fn cmd_status(used: u64, limit: u64) -> Result<ExitCode> {
     println!("{}", ro.condensed());
     // E6：cost 行（复用 CostTracker::status_line，零新依赖）
     println!("cost {}", cost_line());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// vim 输入模式状态机（纯规则层 `nt_neocode_vim`）— CLI 落地腿。
+///
+/// `--action` 语义：
+/// - `demo`: 非交互自证 —— 把一段按键序列喂给 [`nt_neocode_rules::VimBuffer`]，
+///   输出每一步的模式/缓冲/光标/撤销深度，最后打印终态行。**非 TUI 或 TUI 未接**
+///   时这是唯一可用入口（不假装跑过了 TUI）。
+/// - 其他值 ⇒ 用法错误（退出码 2），不让静默成功（对齐 cli_errors 约定）。
+fn cmd_vim(action: String, mode: Option<String>, count: Option<usize>) -> Result<ExitCode> {
+    use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey};
+
+    let _ = (mode, count); // 当前 demo 用不到；未来加 `--mode normal --count 2` 解释时用
+    if action.trim() != "demo" {
+        return Err(anyhow!(
+            "未知 vim action {action:?}；当前仅支持 `demo`（非交互自证）。TUI 里的 `/vim` 属会话级开关，由 TUI 腿接线。"
+        ));
+    }
+
+    // 演示序列：拦截器字节 ≥ 语义层（`h` 左移 / `Esc` 回 NORMAL / `i` 进 INSERT）
+    let demo_keys: [VimKey; 5] = [
+        VimKey::Char('i'),
+        VimKey::Char('n'),
+        VimKey::Char('e'),
+        VimKey::Esc,
+        VimKey::Char('h'),
+    ];
+    let mut buf = VimBuffer::from_text("");
+    print!("vim demo:");
+    for k in demo_keys {
+        let out = buf.feed(k);
+        print!(" {k:?}->{out:?}");
+    }
+    println!();
+    let (row, col) = buf.cursor();
+    println!(
+        "mode={:?} buffer={:?} cursor=({}, {}) undo={}",
+        buf.mode(),
+        buf.lines(),
+        row,
+        col,
+        buf.undo_depth(),
+    );
     Ok(ExitCode::SUCCESS)
 }
 

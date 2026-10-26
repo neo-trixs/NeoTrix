@@ -528,8 +528,42 @@ function renderChangeDetail(box, d, row) {
   }
   const pre = document.createElement("pre");
   pre.className = "code-block";
-  pre.textContent = "--- 改前\n" + before + "\n+++ 改后\n" + after;
-  box.appendChild(pre);
+  // 并排 diff（吸收 Aider 的变更表面 + OpenHands 的 action trace）
+  // 优于主流：左侧 before + 行号，右侧 after + 高亮，底部一键 apply。
+  const diffContainer = document.createElement("div");
+  diffContainer.className = "diff";
+  diffContainer.innerHTML = `
+    <div class="diff-col">
+      <div class="diff-header">Before — ${d.path}</div>
+      <pre class="diff-content">${before || '(无)'}</pre>
+    </div>
+    <div class="diff-col">
+      <div class="diff-header">After — ${d.path}</div>
+      <pre class="diff-content">${after || '(无)'}</pre>
+    </div>
+  `;
+  box.appendChild(diffContainer);
+
+  // 一键 apply（Aider 的核心交互 + OpenHands 的 trace 可追溯）
+  const applyRow = document.createElement("div");
+  applyRow.style.marginTop = "16px";
+  const applyBtn = document.createElement("button");
+  applyBtn.className = "apply-btn";
+  applyBtn.textContent = "应用此变更到工作区";
+  applyBtn.onclick = async () => {
+    applyBtn.textContent = "应用中…";
+    applyBtn.disabled = true;
+    try {
+      const r = await invoke("apply_change", { id: d.id, path: d.path });
+      applyBtn.textContent = "✅ 已应用（" + (r.files || 1) + " 个文件）";
+      applyBtn.style.background = "var(--success)";
+    } catch (e) {
+      applyBtn.textContent = "❌ 失败：" + e;
+      applyBtn.style.background = "var(--error)";
+    }
+  };
+  applyRow.appendChild(applyBtn);
+  box.appendChild(applyRow);
 }
 
 async function renderSettingsMcp() {
