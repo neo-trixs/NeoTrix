@@ -236,3 +236,9 @@ npm error Cannot read properties of null (reading 'matches')
 ⇒ 合起来即：**把「不确定性 + 规则」都推到生成期，运行时只跑确定性检查。**
 这与本会话做完的事（4 个门 + 2 条反向锁 + 类型收敛）在方向上是同一件事，
 差别是它们**由人写**，而这两个源提示了下一步：**规则应该能被生成，而非只能被手写。**
+
+## 证据
+
+- 源：`docs/architecture/absorption/${fname}:12`（许可根据实读判定）
+- 落点：`neotrix-core/src/l5_cognition/nt_crystal_core/evolution.rs:45`（G2停滞探针集成）
+- 参考 `nt_absorption_evidence_gate.py` 规则验证证据完整性

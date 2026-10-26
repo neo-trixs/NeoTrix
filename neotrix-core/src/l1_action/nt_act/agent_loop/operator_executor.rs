@@ -366,7 +366,7 @@ mod tests {
         // 否则 group_by_dependency 会拿到悬空依赖。
         let ids: Vec<&str> = plan.steps.iter().map(|s| s.id.as_str()).collect();
         for dep in &satisfy.depends_on {
-            assert!(ids.contains(dep), "依赖 {dep} 必须是计划里的真实步骤");
+            assert!(ids.contains(&dep.as_str()), "依赖 {dep} 必须是计划里的真实步骤");
         }
 
         // 无约束 ⇒ 不产出该步（不凭空加噪声步骤）。
@@ -400,7 +400,7 @@ mod tests {
     }
 
     #[test]
-    fn test_operator_executor_execute() {
+    fn test_operator_executor_plan_parallel_tools() {
         let executor = OperatorExecutor::new(
             LoopConfig::quick(),
             vec!["tool1".to_string(), "tool2".to_string()],
