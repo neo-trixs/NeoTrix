@@ -90,10 +90,10 @@ neotrix-core/src/l5_cognition/nt_core_context_engine.rs	refresh_file	dead	0	desi
 neotrix-core/src/l5_cognition/nt_core_meaning.rs	detect_temporal_sequence	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l5_cognition/nt_core_quantum_fusion.rs	from_signals	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l5_cognition/nt_core_policy.rs	reset_previous	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l5_cognition/traits.rs	_QualitySignal	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
-neotrix-core/src/l5_cognition/traits.rs	_RndTask	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
-neotrix-core/src/l5_cognition/traits.rs	_RndResult	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
-neotrix-core/src/l5_cognition/traits.rs	_CognitionSnapshot	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
+neotrix-core/src/l5_cognition/traits.rs	_QualitySignal	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
+neotrix-core/src/l5_cognition/traits.rs	_RndTask	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
+neotrix-core/src/l5_cognition/traits.rs	_RndResult	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
+neotrix-core/src/l5_cognition/traits.rs	_CognitionSnapshot	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l5_cognition/nt_core_ttc.rs	with_steps	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l5_cognition/nt_core_ttc.rs	TtcReport	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l5_cognition/nt_core_ttc.rs	parallel_reason	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
@@ -1121,7 +1121,7 @@ neotrix-core/src/l2_perception/nt_core_hcube/octonion.rs	commutator	dead	0	desig
 neotrix-core/src/l2_perception/nt_core_hcube/octonion.rs	is_associative	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_core_hcube/vsa_quantized.rs	negate	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l2_perception/nt_core_hcube/cube.rs	entries_mut	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l2_perception/nt_world/nt_world_search.rs	_search_raw	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
+neotrix-core/src/l2_perception/nt_world/nt_world_search.rs	_search_raw	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l2_perception/nt_world/nt_nlp_capability.rs	create_nlp_capability	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/nt_world_github_absorber.rs	_download_archive	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/nt_world_github_absorber.rs	_list_absorbed	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
@@ -1151,9 +1151,9 @@ neotrix-core/src/l2_perception/nt_routing/mod.rs	RouteCandidate	dead	0	design-on
 neotrix-core/src/l2_perception/nt_world/rag_pipeline/vector_store.rs	add_batch_with_metadata	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/rag_pipeline/rag_engine.rs	with_params_and_persistence	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/rag_pipeline/rag_engine.rs	query_with_filter	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l2_perception/nt_world/data_source/nt_world_ofac.rs	_OfacSdnEntry	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
-neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs	_fetch_companyfacts	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
-neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs	_ingest_submissions	dead	0	pending-review	R6 公开 API（pub + 下划线命名）且零消费者 ⇒ 非删除候选；下线须走 API 变更裁决
+neotrix-core/src/l2_perception/nt_world/data_source/nt_world_ofac.rs	_OfacSdnEntry	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
+neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs	_fetch_companyfacts	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
+neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs	_ingest_submissions	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l2_perception/nt_world/nt_world_repomap/mod.rs	related_files	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）
 neotrix-core/src/l2_perception/nt_world/social_access/channel_adapter.rs	to_platform_registry	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l2_perception/nt_world/social_access/nt_login.rs	observe_and_verify	dead	0	design-only	R2 所在模块在仓外无消费者（模块级未接线，删=销毁规格）

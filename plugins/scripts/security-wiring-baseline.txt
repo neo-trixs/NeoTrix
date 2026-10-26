@@ -2162,3 +2162,16 @@ TEST_ONLY neotrix-core/src/l6_meta/nt_meta/nt_evolution_eval.rs::judge_case  # L
 TEST_ONLY neotrix-core/src/skill_registry.rs::filter_by_category  # L291 (name)
 # 2026-10-19 认领（hang/clippy 窗口）：T4 记账诚实化 9b974b4ec 新增 pub fn；唯一调用方 resolve_token_count 在同文件（跨文件消费者待接线；票据 token-accounting-truthfulness）。
 ZERO_CONSUMER neotrix-core/src/l1_action/nt_core_llm/mod.rs::count_tokens_precise  # L98 (name)
+
+# 2026-10-26 认领（crystal/batch9 窗口）：零消费者台账 pending-review 8 项 adjudication。
+# 性质 = pub 下划线命名 API（公开 API，非私有）；全仓零生产消费者；下线/改 API 属破坏性变更。
+# 裁决：保留为 design-only 规格（R6 → R1 入库），不删除、不硬接。证据：本窗 rg 全仓零外部引用。
+# 锁存介质：此基线（R1），使 nt_zero_consumer_audit.py 重算时归 design-only，且 nt_security_wiring.py --strict 视为已知。
+ZERO_CONSUMER neotrix-core/src/l5_cognition/traits.rs::_QualitySignal  # pub API 规格，全仓零消费者，保留
+ZERO_CONSUMER neotrix-core/src/l5_cognition/traits.rs::_RndTask  # pub API 规格，全仓零消费者，保留
+ZERO_CONSUMER neotrix-core/src/l5_cognition/traits.rs::_RndResult  # pub API 规格，全仓零消费者，保留
+ZERO_CONSUMER neotrix-core/src/l5_cognition/traits.rs::_CognitionSnapshot  # pub API 规格，全仓零消费者，保留
+ZERO_CONSUMER neotrix-core/src/l2_perception/nt_world/nt_world_search.rs::_search_raw  # L2 门面接线候选，保留 API
+ZERO_CONSUMER neotrix-core/src/l2_perception/nt_world/data_source/nt_world_ofac.rs::_OfacSdnEntry  # live parser 未消费 serde 规格，保留
+ZERO_CONSUMER neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs::_fetch_companyfacts  # XBRL 抓取规格，保留
+ZERO_CONSUMER neotrix-core/src/l2_perception/nt_world/data_source/nt_world_edgar.rs::_ingest_submissions  # submissions 网络入库规格，保留
