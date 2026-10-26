@@ -215,6 +215,9 @@ pub use nt_neocode_session_core::{
     admit_prompt, deliver_inbox, deliver_inbox_for, fold as fold_session_events, fold_session,
     group_by_session, next_step, next_step_for, redundant_reason, try_admit_prompt, SessionEvent,
     SessionView,
+    // 预算压力收束（2026-10-26 接进 neobot 执行面前先补再导出：此前只被
+    // `pub use` 到模块路径，crate 根不可达 ⇒ 生产面零消费者）。
+    forced_final_notice, ForcedFinalReason,
 };
 
 // ── 计量簇 ────────────────────────────────────────────────────────────────

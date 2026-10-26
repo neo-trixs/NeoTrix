@@ -900,6 +900,156 @@ impl Drop for HopDoneGuard {
     }
 }
 
+/// 把 agent loop 的**轮级执行量**折成 neocode 会话事件，再喂
+/// `forced_final_notice` 纯规则 ⇒ 预算压力下要求下一跳收敛输出。
+///
+/// ## 为什么要有这层投影
+///
+/// `nt_neocode_session_core::forced_final_notice` 是**已测纯规则**（上游 4 条用例），
+/// 但它只认 `&[SessionEvent]`；agent loop 手里是 `n`（跳号）、`fact_in+fact_out`
+/// （已用 token）与 `stop`（中断态）。没有这层，纯规则在生产面**零消费者** ——
+/// 「导出 ≠ 接入」（R-P79）。本函数就是那个接入点，且**不含任何判定**：
+/// 判定全在上游，这里只做「量的搬运」。
+///
+/// ## 事件映射（只搬事实，不解释）
+///
+/// | loop 量 | 事件 | 为什么 |
+/// |---|---|---|
+/// | 会话已建立 | `Created` | 让 `fold_session` 的 `exists=true` |
+/// | 用户 prompt 已在对模型可见 | `PromptEnqueued` + `PromptDelivered` | `pending` 非空是纯规则的前置条件 |
+/// | 本跳是第 `n+1` 步（1 基序号） | `AssistantCompleted{step:n+1}` | `view.steps` 即纯规则的步数分母 |
+/// | `stop` 已取消 | `Interrupted` | sticky 豁免：中断后不得再要求收束 |
+///
+/// ## 两处必须对齐的上游口径（踩过，勿「顺手修正」）
+///
+/// 1. **`view.steps` 是 `max(step)`，不是条数** —— `fold_events` 取
+///    `view.steps.max(*step)`，且有 `steps_fold_to_max_not_sum` 测试**锁定**该口径。
+///    实测（`fold_session` 直接打印）：`step:0 ⇒ steps=0`、`step:1 ⇒ steps=1`、
+///    `step:2 ⇒ steps=2` ⇒ `step` 是 0 基步号，`steps` 是**最大步号**。
+///    ⚠️ 上游判据写的是 `view.steps >= max_steps`（拿最大步号与「步数上限」比）——
+///    这是个既有的 off-by-one，**由 `steps_fold_to_max_not_sum` 锁定，不得改**。
+///    本层的对齐办法：发**本跳的 1 基序号** `step: n + 1`，同时把步数上限也按
+///    1 基序号传 `budget_steps = steps` ⇒ 触发条件
+///    `n + 1 >= steps` ⇔ `n == steps - 1`，**逐字等价**于被替换掉的旧判据
+///    `n + 1 == steps`（含 `steps == 1` 的首跳即末跳）。
+/// 2. **`pending` 非空必须先 `PromptEnqueued`** —— `PromptDelivered` 只在 pending
+///    里**找得到同一 inbox_id** 时才生效，否则按幂等忽略。只发 Delivered 不发自
+///    Enqueued ⇒ `pending` 恒空 ⇒ 前置条件不满足 ⇒ 永远 `None`。且
+///    `PromptDelivered` 会把该 inbox 从 pending **移除** ⇒ 要 `pending` 非空
+///    （prompt 尚在途）只能发 `PromptEnqueued` 而**不发**配套的 Delivered。
+///    （实测四态用例全红过，故这两个口径写进注释防回退。）
+///
+/// `interrupted` 由调用方显式传入而不从事件里推：`StopToken` 是本执行流的
+/// 共享句柄，投影层不该反向持有它（会让这个纯函数变出隐式依赖）。
+fn forced_final_notice_for_loop(
+    events: &[nt_neocode_rules::SessionEvent],
+    session_id: &str,
+    budget_steps: Option<u32>,
+    budget_tokens: Option<u64>,
+    tokens_used: u64,
+    interrupted: bool,
+) -> Option<nt_neocode_rules::ForcedFinalReason> {
+    if interrupted {
+        // 用户已叫停：再注入收束提示 = 多一次模型调用，与 C1「没有发生的事不记账」同向。
+        return None;
+    }
+    nt_neocode_rules::forced_final_notice(
+        events,
+        session_id,
+        budget_steps,
+        budget_tokens,
+        tokens_used,
+    )
+}
+
+/// 把 agent loop 第 `n` 跳（0 基）的**现场**折成会话事件序列。
+///
+/// ## 为什么抽成自由函数（而不是循环里的闭包）
+///
+/// 第一版把它写成 `run_loop` 里的闭包，结果单测只能打到外面的
+/// `forced_final_notice_for_loop`（喂手工造的事件）⇒ **把循环里的投影删掉，
+/// 单测照样全绿** —— 正是本仓反复记的「报 PASS 却结构上不可能失败」。
+/// 抽成自由函数后，单测可以直接锁住投影本身；变异探针见
+/// `forced_final_notice_loop_projection_*` 三条（删 step / 删 enqueue /
+/// 删 interrupted 各自见红）。
+fn loop_events_for_step(
+    session: &str,
+    hop: u32,
+    has_user_prompt: bool,
+    interrupted: bool,
+) -> Vec<nt_neocode_rules::SessionEvent> {
+    let mut ev = vec![nt_neocode_rules::SessionEvent::Created {
+        session_id: session.to_owned(),
+    }];
+    // prompt 在途：只发 `PromptEnqueued`（**不发**配套 `PromptDelivered`）——
+    // 上游 `PromptDelivered` 会把 inbox 从 pending 移除，而纯规则的前置条件正是
+    // `pending` 非空（「还有一件事没对模型交代完」）。首跳尚无 user 消息时不发
+    // ⇒ pending 为空 ⇒ 纯规则静默（不打扰首跳）。
+    if has_user_prompt {
+        ev.push(nt_neocode_rules::SessionEvent::PromptEnqueued {
+            session_id: session.to_owned(),
+            inbox_id: "loop".to_owned(),
+            prompt: String::new(),
+        });
+    }
+    // 本跳的 1 基序号：`hop` 是 0 基跳号 ⇒ 第 `hop+1` 步。**不能省 `hop == 0`**：
+    // 省了会让 `max_steps == 1`（单跳轮）永远不触发，而旧判据 `n + 1 == steps`
+    // 在 `steps == 1` 时首跳即触发（实测回归过）。
+    ev.push(nt_neocode_rules::SessionEvent::AssistantCompleted {
+        session_id: session.to_owned(),
+        step: hop.saturating_add(1),
+        text: String::new(),
+    });
+    if interrupted {
+        ev.push(nt_neocode_rules::SessionEvent::Interrupted {
+            session_id: session.to_owned(),
+        });
+    }
+    ev
+}
+
+/// 收束提示文案。`{steps}` 由调用方填（步数与 token 两路共用同一句）。
+///
+/// 抽成常量而非 `format!` 内联：单测要断言「注入了什么」，字面量散在循环里
+/// 只能靠 grep —— 而 grep 到的字符串无法证明它真的被注入过。
+const FORCED_FINAL_MESSAGE: &str = "提醒: 这是最后一步 (max_steps={steps})。请用已有信息直接回复, \
+         并调用 set_turn_status(done) 收尾, 不要再调工具。";
+
+/// 本跳是否该注入收束提示，以及为什么。
+///
+/// ## 为什么必须是「一个纯函数」而不是循环里的 `if`
+///
+/// 第一版判定写在 `run_loop` 循环体里，单测只能打到投影层 ⇒ 变异实验
+/// （把那个 `if` 改成 `if false`）后 **9/9 依旧全绿** —— 正是本仓反复记的
+/// 「报 PASS 却结构上不可能失败」。⇒ 判定抽成可被单测直接调用的纯函数，
+/// 循环里只留 `if let Some(reason) = forced_final_step(...)`。
+///
+/// 返回 `Some(reason)` = 该注入；`None` = 正常继续。
+fn forced_final_step(
+    session: &str,
+    hop: u32,
+    max_steps: u32,
+    budget_tokens: Option<u64>,
+    tokens_used: u64,
+    has_user_prompt: bool,
+    interrupted: bool,
+) -> Option<nt_neocode_rules::ForcedFinalReason> {
+    // 前置：本轮已有对模型可见的 user 消息。空历史 = 首跳还没开场，
+    // 此时注入收束只会白烧一次模型调用。
+    if !has_user_prompt {
+        return None;
+    }
+    let events = loop_events_for_step(session, hop, has_user_prompt, interrupted);
+    forced_final_notice_for_loop(
+        &events,
+        session,
+        Some(max_steps),
+        budget_tokens,
+        tokens_used,
+        interrupted,
+    )
+}
+
 /// 有界多跳循环。
 ///
 /// 返回 `(终态, 被叫停的跳序号)`：第二项 `Some(hop)` 表示这一轮是**被用户
@@ -1062,18 +1212,59 @@ fn run_loop(
         workspace: &config.workspace_dir,
     };
     for n in 0..steps {
-        // 最后一步且已有工具活动: 提醒收尾 (防跑满 max_steps 仍无终态).
-        if n + 1 == steps && !history.is_empty() {
+        // 预算压力下的强制收束（防跑满 max_steps 仍无终态）。
+        //
+        // 2026-10-26 升级为**纯规则驱动**：此前这里只有一句硬编码文案，判据是
+        // 「n+1 == steps」——只看步数、不看 token、不看中断。现接
+        // `nt_neocode_rules::forced_final_notice`（上游已测：步预算 / token 预算 /
+        // 中断豁免 / 空 pending 四态），本层只做量的搬运。
+        // 步预算分支与旧判据**逐字等价**（`n+1 >= steps` ⇔ 旧 `n+1 == steps`），
+        // 另补两条旧判据没有的：token 预算压力（此前 token 超限只会静默跑满
+        // max_steps），以及中断态豁免（`stop.is_cancelled()` 时不再打扰）。
+        //
+        // 判定全在 `forced_final_step`（纯函数，可单测）—— 不写在循环体里：
+        // 写在循环里 ⇒ 单测打不到 ⇒ 变异（把 `if let` 改成 `if false`）后
+        // 测试仍全绿 = 「报 PASS 却结构上不可能失败」（实测过一轮，见 tests）。
+        let tokens_used = u64::try_from(fact_in.saturating_add(fact_out).max(0)).unwrap_or(0);
+        // token 预算：`None` 表示不设 token 上限 ⇒ 纯规则只判步数（等价旧行为）。
+        let budget_tokens = if contract_budget > 0 {
+            Some(u64::try_from(contract_budget).unwrap_or(u64::MAX))
+        } else {
+            None
+        };
+        if let Some(reason) = forced_final_step(
+            session,
+            u32::try_from(n).unwrap_or(u32::MAX),
+            u32::from(steps),
+            budget_tokens,
+            tokens_used,
+            history.iter().any(|item| item.role == TranscriptRole::User),
+            stop.is_cancelled(),
+        ) {
             history.push(TranscriptItem {
                 role: TranscriptRole::User,
-                content: format!(
-                    "提醒: 这是最后一步 (max_steps={steps})。请用已有信息直接回复, \
-                     并调用 set_turn_status(done) 收尾, 不要再调工具。"
-                ),
+                content: FORCED_FINAL_MESSAGE.replace("{steps}", &steps.to_string()),
                 tool_calls: Vec::new(),
                 tool_call_id: None,
                 image: None,
             });
+            // 理由只进日志/审计/outbox，**不进 transcript**：模型不需要知道是步数
+            // 还是 token 触发的，但排障时必须能归因（否则「为什么突然叫我收尾」
+            // 无法查）。与 doom-loop 那条同范式（同文件 `doom-loop` 段）。
+            let note = format!(
+                "forced-final: {reason:?} (hop={n}/{steps}, tokens_used={tokens_used}, budget_tokens={budget_tokens:?})"
+            );
+            log::info!("{note}");
+            let _ = store.enqueue_outbox(&Uuid::new_v4().to_string(), "forced-final", &note);
+            let _ = store.record_audit(&AuditEvent::new(
+                actor_name,
+                // `tool` 列写**提醒者**而非被提醒对象：与 `doom-loop` /
+                // `cancelled:tool_calls` 同范式（按工具名写会污染执行计数）。
+                "forced-final",
+                AuditDecision::Allow,
+                Some("forced-final".to_owned()),
+                &note,
+            ));
         }
         // 检查点 C1：别再发起**新的一次模型调用**（省钱的主要来源）。
         // 命中即 `break`，**不写任何 steps 行**：没有发生的事不记账。
@@ -4135,6 +4326,316 @@ mod tests {
         assert_eq!(doom.streak(), nt_neocode_rules::DOOM_STRIKES);
         // 阈值常量与上游对齐（改 3→4 即红）。
         assert_eq!(nt_neocode_rules::DOOM_STRIKES, 3);
+    }
+
+    // ── forced_final_notice：预算压力下的强制收束（neocode 纯规则 → 执行面）──
+    //
+    // 靶点不是 `forced_final_notice` 自身（上游已测），而是**本窗新写的投影层**
+    // `forced_final_notice_for_loop`：把 agent loop 的轮级量（已完成步数 /
+    // 已用 token / 是否中断）折成 `SessionEvent` 序列再喂纯规则。
+    // 变异探针：删掉 `AssistantCompleted` 那一行 ⇒ 步数恒 0 ⇒ 步预算永不触发 ⇒ 本测红。
+    #[test]
+    fn forced_final_notice_for_loop_fires_on_step_budget() {
+        // 已完成 1 次调用 ⇒ 上游 `view.steps` 取 max(step) ⇒ 发 step:0 即 steps=1。
+        let events = vec![
+            nt_neocode_rules::SessionEvent::Created { session_id: "s1".into() },
+            // 只 enqueue 不 deliver：上游 `pending` 非空是纯规则前置条件，
+            // 而 `PromptDelivered` 会把它从 pending 移除（语义 = 已被模型消费）。
+            nt_neocode_rules::SessionEvent::PromptEnqueued {
+                session_id: "s1".into(),
+                inbox_id: "i1".into(),
+                prompt: "p".into(),
+            },
+            // `step` 是 0 基步号，上游 `view.steps` 取 max(step) ⇒ step:1 ⇒ steps=1。
+            nt_neocode_rules::SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 1,
+                text: "t".into(),
+            },
+        ];
+        // 已完成 1 步、上限 1 ⇒ 步预算耗尽 ⇒ 必须要求收束。
+        let got = super::forced_final_notice_for_loop(&events, "s1", Some(1), None, 0, false);
+        assert_eq!(
+            got,
+            Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
+            "步数达上限必须翻成强制收束"
+        );
+        // 上限放宽一步 ⇒ 不触发。
+        assert_eq!(super::forced_final_notice_for_loop(&events, "s1", Some(2), None, 0, false), None);
+    }
+
+    /// token 预算压力必须独立触发（步数未满也不能继续烧 token）。
+    /// 变异探针：把 token 分支去掉 ⇒ 已用 1000/上限 1000 仍放行 ⇒ 本测红。
+    #[test]
+    fn forced_final_notice_for_loop_fires_on_token_budget() {
+        // 与步数用例同形，但这里让步预算不设限（None）⇒ 只验证 token 一路独立生效。
+        let events = vec![
+            nt_neocode_rules::SessionEvent::Created { session_id: "s1".into() },
+            // 只 enqueue 不 deliver：上游 `pending` 非空是纯规则前置条件，
+            // 而 `PromptDelivered` 会把它从 pending 移除（语义 = 已被模型消费）。
+            nt_neocode_rules::SessionEvent::PromptEnqueued {
+                session_id: "s1".into(),
+                inbox_id: "i1".into(),
+                prompt: "p".into(),
+            },
+            // `step` 是 0 基步号，上游 `view.steps` 取 max(step) ⇒ step:1 ⇒ steps=1。
+            nt_neocode_rules::SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 1,
+                text: "t".into(),
+            },
+        ];
+        assert_eq!(
+            super::forced_final_notice_for_loop(&events, "s1", None, Some(1000), 1000, false),
+            Some(nt_neocode_rules::ForcedFinalReason::TokenBudgetExhausted),
+            "token 预算耗尽必须翻成强制收束"
+        );
+        // 未耗尽 ⇒ 放行。
+        assert_eq!(
+            super::forced_final_notice_for_loop(&events, "s1", None, Some(1000), 500, false),
+            None
+        );
+    }
+
+    /// 中断态必须豁免：用户已喊停，收束提示只会再烧一次模型调用。
+    /// 变异探针：删掉 `Interrupted` 分支 ⇒ 中断后仍要求收束 ⇒ 本测红。
+    #[test]
+    fn forced_final_notice_for_loop_respects_interrupted() {
+        let events = vec![
+            nt_neocode_rules::SessionEvent::Created { session_id: "s1".into() },
+            // 只 enqueue 不 deliver：上游 `pending` 非空是纯规则前置条件，
+            // 而 `PromptDelivered` 会把它从 pending 移除（语义 = 已被模型消费）。
+            nt_neocode_rules::SessionEvent::PromptEnqueued {
+                session_id: "s1".into(),
+                inbox_id: "i1".into(),
+                prompt: "p".into(),
+            },
+            // `step` 是 0 基步号，上游 `view.steps` 取 max(step) ⇒ step:1 ⇒ steps=1。
+            nt_neocode_rules::SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 1,
+                text: "t".into(),
+            },
+            nt_neocode_rules::SessionEvent::Interrupted { session_id: "s1".into() },
+        ];
+        assert_eq!(
+            super::forced_final_notice_for_loop(&events, "s1", Some(1), Some(1000), 1000, false),
+            None,
+            "中断后不得再要求收束（纯规则同源口径）"
+        );
+    }
+
+    /// 空历史（prompt 尚未投递）不得触发：`fold_session` 的 pending 为空即放行。
+    #[test]
+    fn forced_final_notice_for_loop_no_pending_is_quiet() {
+        let events = vec![nt_neocode_rules::SessionEvent::Created { session_id: "s1".into() }];
+        assert_eq!(
+            super::forced_final_notice_for_loop(&events, "s1", Some(1), Some(1), 99, false),
+            None,
+            "没有在途 prompt 时不得打扰"
+        );
+    }
+
+    /// 只发 `PromptDelivered` 不发自 `PromptEnqueued` 必须静默：上游 deliver 是
+    /// 幂等忽略 ⇒ pending 恒空 ⇒ 前置条件不满足。这条锁住上面注释里的口径 2。
+    #[test]
+    fn forced_final_notice_for_loop_deliver_without_enqueue_is_quiet() {
+        let events = vec![
+            nt_neocode_rules::SessionEvent::Created { session_id: "s1".into() },
+            nt_neocode_rules::SessionEvent::PromptDelivered {
+                session_id: "s1".into(),
+                inbox_id: "i1".into(),
+            },
+            // `step` 是 0 基步号，上游 `view.steps` 取 max(step) ⇒ step:1 ⇒ steps=1。
+            nt_neocode_rules::SessionEvent::AssistantCompleted {
+                session_id: "s1".into(),
+                step: 1,
+                text: "t".into(),
+            },
+        ];
+        assert_eq!(
+            super::forced_final_notice_for_loop(&events, "s1", Some(1), Some(1), 99, false),
+            None,
+            "deliver 找不到 pending ⇒ 幂等忽略 ⇒ 不得触发（上游口径）"
+        );
+    }
+
+    /// 步数口径：`view.steps` = max(step) 且 `step` 为 0 基步号 ⇒ step:2 ⇒ steps=2。
+    /// 这条锁住注释里的口径 1，防止有人改成「发 n 条 step:0」或顺手「修正」上游
+    /// 的 off-by-one（那会被 `steps_fold_to_max_not_sum` 挡下）。
+    #[test]
+    fn forced_final_notice_for_loop_steps_are_max_not_count() {
+        let mk = |step: u32| nt_neocode_rules::SessionEvent::AssistantCompleted {
+            session_id: "s1".into(),
+            step,
+            text: "t".into(),
+        };
+        let base = || {
+            vec![
+                nt_neocode_rules::SessionEvent::Created { session_id: "s1".into() },
+                // 只 enqueue 不 deliver ⇒ pending 非空（纯规则前置条件）。
+                nt_neocode_rules::SessionEvent::PromptEnqueued {
+                    session_id: "s1".into(),
+                    inbox_id: "i1".into(),
+                    prompt: "p".into(),
+                },
+            ]
+        };
+        // step:2 ⇒ view.steps=2；上限 3 ⇒ 2<3 不触发（off-by-one 口径见函数注释）。
+        let mut ev = base();
+        ev.push(mk(2));
+        // steps=2、上限 2 ⇒ 触发（2>=2）。
+        assert_eq!(
+            super::forced_final_notice_for_loop(&ev, "s1", Some(2), None, 0, false),
+            Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
+            "step=2 ⇒ steps=2 必须命中上限 2"
+        );
+        // 上限 3 ⇒ 不触发。
+        assert_eq!(super::forced_final_notice_for_loop(&ev, "s1", Some(3), None, 0, false), None);
+    }
+
+    // ── 投影层自身的三条变异探针 ────────────────────────────────────────────
+    //
+    // 上面几条打的是 `forced_final_notice_for_loop`（喂手工事件），**打不到**
+    // `run_loop` 里的投影。第一版投影是循环内闭包 ⇒ 删掉它单测仍全绿
+    // （实测：`if false && ...` 变异后 6/6 依旧 ok）⇒ 正是「报 PASS 却结构上
+    // 不可能失败」。抽成 `loop_events_for_step` 后，这三条各自锁住一路：
+    // 变异① 删 `AssistantCompleted` ⇒ 步预算永不触发 ⇒ 探针 1 红；
+    // 变异② 删 `PromptEnqueued` ⇒ pending 恒空 ⇒ 探针 2 红；
+    // 变异③ 删 `Interrupted` ⇒ 中断后仍要求收束 ⇒ 探针 3 红。
+
+    /// 探针 1：第 0 基 `hop` 跳必须产出 1 基序号 `hop+1`（删 step 即红）。
+    #[test]
+    fn forced_final_notice_loop_projection_step_is_one_based() {
+        let ev = super::loop_events_for_step("s1", 0, true, false);
+        let steps = ev
+            .iter()
+            .filter_map(|e| match e {
+                nt_neocode_rules::SessionEvent::AssistantCompleted { step, .. } => Some(*step),
+                _ => None,
+            })
+            .max();
+        assert_eq!(steps, Some(1), "hop=0 必须产出 step=1（1 基序号）");
+        // hop=4 ⇒ step=5。
+        let ev5 = super::loop_events_for_step("s1", 4, true, false);
+        let steps5 = ev5
+            .iter()
+            .filter_map(|e| match e {
+                nt_neocode_rules::SessionEvent::AssistantCompleted { step, .. } => Some(*step),
+                _ => None,
+            })
+            .max();
+        assert_eq!(steps5, Some(5), "hop=4 必须产出 step=5");
+    }
+
+    /// 探针 2：有 user prompt 时必须 enqueue 且**不得** deliver（删 enqueue 即红）。
+    #[test]
+    fn forced_final_notice_loop_projection_pending_stays_open() {
+        let ev = super::loop_events_for_step("s1", 0, true, false);
+        let view = nt_neocode_rules::fold_session(&ev, "s1");
+        assert!(!view.pending.is_empty(), "有 prompt 时 pending 必须非空（纯规则前置）");
+        assert!(view.delivered.is_empty(), "不得 deliver：那会清空 pending");
+        // 无 prompt ⇒ pending 空 ⇒ 纯规则静默。
+        let ev0 = super::loop_events_for_step("s1", 0, false, false);
+        assert!(
+            nt_neocode_rules::fold_session(&ev0, "s1").pending.is_empty(),
+            "首跳无 user 消息时 pending 必须为空"
+        );
+    }
+
+    /// 探针 3：中断态必须 sticky（删 Interrupted 即红）。
+    #[test]
+    fn forced_final_notice_loop_projection_interrupted_is_sticky() {
+        let ev = super::loop_events_for_step("s1", 3, true, true);
+        let view = nt_neocode_rules::fold_session(&ev, "s1");
+        assert!(view.interrupted, "interrupted=true 必须折出 sticky 位");
+        assert_eq!(
+            nt_neocode_rules::forced_final_notice(&ev, "s1", Some(1), Some(1), 99),
+            None,
+            "中断后纯规则必须豁免"
+        );
+        // 对照：不中断时同样输入必须触发（证明不是恒空）。
+        let ev_live = super::loop_events_for_step("s1", 3, true, false);
+        assert_eq!(
+            nt_neocode_rules::forced_final_notice(&ev_live, "s1", Some(1), Some(1), 99),
+            Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
+            "对照组：不中断且步数超限必须触发（证明探针不是恒真）"
+        );
+    }
+
+    // ── 判定层（`forced_final_step`）的变异探针 ─────────────────────────────
+    //
+    // 上面三条打的是**投影**；这里打的是**判定入口**。变异实证：把 `run_loop`
+    // 里那个 `if let Some(reason) = forced_final_step(...)` 改成 `if false`，
+    // 或把 `forced_final_step` 函数体改成 `None` ⇒ 下面任一条必须红。
+    // （第一版判定写在循环体里 ⇒ 该变异 9/9 全绿 ⇒ 才抽成这个纯函数。）
+
+    /// 步数超限必须触发；未超限必须放行（两侧都断言，防恒真/恒假）。
+    #[test]
+    fn forced_final_step_gate_step_budget() {
+        // hop=0 ⇒ step=1 ⇒ steps=1；max_steps=1 ⇒ 1>=1 触发（首跳即末跳）。
+        assert_eq!(
+            super::forced_final_step("s1", 0, 1, None, 0, true, false),
+            Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
+            "max_steps=1 时首跳即必须收束"
+        );
+        // max_steps=8、hop=0 ⇒ 1<8 放行。
+        assert_eq!(super::forced_final_step("s1", 0, 8, None, 0, true, false), None);
+        // hop=7 ⇒ step=8；max_steps=8 ⇒ 8>=8 触发（末跳）。
+        assert_eq!(
+            super::forced_final_step("s1", 7, 8, None, 0, true, false),
+            Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
+            "末跳必须收束"
+        );
+    }
+
+    /// token 预算压力必须**独立**触发：步数远未满也不能继续烧 token。
+    /// 这条是新判据（旧实现只看步数）⇒ 删掉 token 分支即红。
+    #[test]
+    fn forced_final_step_gate_token_budget_independent() {
+        // max_steps=100（远未满）、tokens_used=5000 >= budget=4096 ⇒ 触发。
+        assert_eq!(
+            super::forced_final_step("s1", 0, 100, Some(4096), 5000, true, false),
+            Some(nt_neocode_rules::ForcedFinalReason::TokenBudgetExhausted),
+            "token 超限必须收束（步数未满也要收）"
+        );
+        // 未超限 ⇒ 放行。
+        assert_eq!(super::forced_final_step("s1", 0, 100, Some(4096), 100, true, false), None);
+        // budget=None（不设 token 上限）⇒ 只判步数 ⇒ 放行。
+        assert_eq!(super::forced_final_step("s1", 0, 100, None, 999_999, true, false), None);
+    }
+
+    /// 两个前置门：无 user prompt、已中断 ⇒ 都不得触发。
+    /// 变异探针：删任一前置 ⇒ 对应 case 红。
+    #[test]
+    fn forced_final_step_gate_preconditions() {
+        // 无 user prompt（首跳未开场）⇒ 静默，即使步数/token 双超限。
+        assert_eq!(
+            super::forced_final_step("s1", 7, 1, Some(1), 9999, false, false),
+            None,
+            "首跳尚无 user 消息不得打扰"
+        );
+        // 已中断 ⇒ 豁免，即使步数/token 双超限。
+        assert_eq!(
+            super::forced_final_step("s1", 7, 1, Some(1), 9999, true, true),
+            None,
+            "中断后不得再要求收束（省一次模型调用）"
+        );
+        // 对照组：同样超限但不中断、有 prompt ⇒ 必须触发（证明上面不是恒空）。
+        assert_eq!(
+            super::forced_final_step("s1", 7, 1, Some(1), 9999, true, false),
+            Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
+            "对照组：双超限且未中断必须触发"
+        );
+    }
+
+    /// 文案必须含步数边界且不带占位符残留（模型要能看到 `max_steps`）。
+    #[test]
+    fn forced_final_message_renders_steps() {
+        let rendered = super::FORCED_FINAL_MESSAGE.replace("{steps}", "8");
+        assert!(rendered.contains("max_steps=8"), "文案必须带步数边界：{rendered}");
+        assert!(!rendered.contains("{steps}"), "不得残留占位符：{rendered}");
+        assert!(rendered.contains("set_turn_status(done)"), "必须给出收尾动作：{rendered}");
     }
 
     // ── M4：DSH 能力面的三条硬门 ────────────────────────────────────────────────
