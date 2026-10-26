@@ -50,12 +50,12 @@
     },
     {
       "file": "12-script-boot.html",
-      "bytes": 14026
+      "bytes": 14288
     }
   ],
   "totals": {
     "parts": 12,
-    "bytes": 216965,
+    "bytes": 217227,
     "ids": 101,
     "interactive": 50,
     "actions": 16,
@@ -63,14 +63,14 @@
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 71,
-    "outputs": 71,
-    "outputs_declared": 63,
+    "handlers": 74,
+    "outputs": 74,
+    "outputs_declared": 66,
     "findings_blocking": 0,
-    "findings_info": 3
+    "findings_info": 2
   },
   "rust": {
-    "handler_count": 71,
+    "handler_count": 74,
     "commands": [
       "approvals_pending",
       "approve_finding",
@@ -86,6 +86,9 @@
       "chat_regenerate_stream",
       "chat_send",
       "chat_send_stream",
+      "control_release",
+      "control_status",
+      "control_take",
       "convo_archive",
       "convo_cost",
       "convo_list",
@@ -321,6 +324,29 @@
         "error",
         "started",
         "status"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "control_release": {
+      "keys": [
+        "action",
+        "holder"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "control_status": {
+      "keys": [
+        "holder"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "control_take": {
+      "keys": [
+        "action",
+        "holder"
       ],
       "error": "String",
       "success": "serde_json::Value"
@@ -2191,7 +2217,7 @@
     {
       "combo": "mod+\\\\",
       "part": "12-script-boot.html",
-      "line": 195
+      "line": 198
     }
   ],
   "flow_tags": [
@@ -2971,7 +2997,7 @@
     {
       "cmd": "provider_save",
       "part": "12-script-boot.html",
-      "line": 165,
+      "line": 168,
       "has_args": true,
       "args_keys": [
         "name",
@@ -2987,7 +3013,7 @@
     {
       "cmd": "provider_set_key",
       "part": "12-script-boot.html",
-      "line": 171,
+      "line": 174,
       "has_args": true,
       "args_keys": [
         "name",
@@ -3011,13 +3037,6 @@
       "detail": "id `sb-user`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "04-avatar-css-sidebar.html",
       "line": 163
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `changes-refresh`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 120
     },
     {
       "code": "id_never_referenced",

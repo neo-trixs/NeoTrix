@@ -132,6 +132,9 @@ async function boot() {
     activateSettingsTab(tabs[n]);
   });
   for (const b of document.querySelectorAll(".panel-x")) b.onclick = () => togglePanel();
+  // 2026-10-26：「本轮文件」刷新钮此前零接线 ⇒ 点了没反应（死按钮）。
+  //   复用现成 renderChanges()（与切到 changes 面板同一路径，无第二份拉取逻辑）。
+  wire("changes-refresh", () => { renderChanges(); });
   wire("bots-toggle", () => toggleBots());
   wire("sb-close", () => toggleBots(false));
   if ($("sb-scrim")) $("sb-scrim").onclick = () => toggleBots(false);
