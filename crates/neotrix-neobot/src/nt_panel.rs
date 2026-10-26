@@ -39,6 +39,67 @@ pub struct PanelOption {
     pub sources: Vec<Source>,
 }
 
+/// 实时 Agent 状态面板（吸收 https://github.com/KunAgent/Kun 的
+/// 「工具链 + 当前步」视图）。
+///
+/// # 为什么字段是这样
+///
+/// 只放**本仓真有数据源**的字段。上游 Kun 面板还有「内存足迹」与「百分比
+/// 进度」，但本仓：
+///   - 没有逐任务 RSS 采样点（`memory_footprint_kb` 无从取证）；
+///   - 任务没有「总量」，只有第几跳（`progress` 的百分比必然是编的）。
+/// 写死这两个值就是虚标 —— 面板会显示一个没人测量过的数字。故本结构
+/// **不含**它们；`step_count` 是真实跳数，`current_tool` 取最后一跳的工具名。
+///
+/// 状态三态由 `task_status` 直接映射（`running`/`pending`/终态），
+/// 不另造第四种词汇。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentStatusPanel {
+    /// 任务 id（面板按它寻址，不用标题——标题可改）。
+    pub task_id: String,
+    /// 任务标题（人类可读）。
+    pub title: String,
+    /// 原样透传的任务状态（`pending`/`running`/`done`/`failed`/`cancelled`/`outcome_unknown`）。
+    pub task_status: String,
+    /// 最后一跳的工具名；无步骤 ⇒ `None`（不是空串）。
+    pub current_tool: Option<String>,
+    /// 已执行的跳数（`steps` 行数，真实计数）。
+    pub step_count: u32,
+    /// 工具链（按跳序，去重**不去**——同一工具多次调用是真实信息）。
+    pub tool_chain: Vec<String>,
+    /// 最后一跳是否成功；无步骤 ⇒ `None`（不知道，不说成失败）。
+    pub last_step_ok: Option<bool>,
+    /// 最近一次更新时间（来自任务的 `updated_at`，非采样时钟）。
+    pub updated_at: String,
+}
+
+/// 从任务 + 步骤行投影出状态面板（纯函数，零 I/O）。
+///
+/// `steps` 必须已按 `n` 升序（`NeobotStore::list_steps` 的返回序）。
+/// 只读真实字段：无步骤时 `current_tool`/`last_step_ok` 为 `None`，
+/// 绝不拿「thinking」之类的假状态填空。
+pub fn project_agent_status(
+    task_id: &str,
+    title: &str,
+    task_status: &str,
+    updated_at: &str,
+    steps: &[(i64, String, bool)],
+) -> AgentStatusPanel {
+    let tool_chain: Vec<String> = steps.iter().map(|(_, tool, _)| tool.clone()).collect();
+    let current_tool = tool_chain.last().cloned();
+    let last_step_ok = steps.last().map(|(_, _, ok)| *ok);
+    AgentStatusPanel {
+        task_id: task_id.to_owned(),
+        title: title.to_owned(),
+        task_status: task_status.to_owned(),
+        current_tool,
+        step_count: u32::try_from(steps.len()).unwrap_or(u32::MAX),
+        tool_chain,
+        last_step_ok,
+        updated_at: updated_at.to_owned(),
+    }
+}
+
 /// 决策面板。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Panel {
@@ -186,6 +247,42 @@ pub fn validate_panel(panel: &Panel) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── AgentStatusPanel 投影（KunAgent 面板吸收） ────────────────────
+
+    #[test]
+    fn 无步骤时当前工具与成功位都是未知而非编造() {
+        let p = project_agent_status("t1", "标题", "pending", "2026-10-26T00:00:00Z", &[]);
+        assert_eq!(p.step_count, 0);
+        assert!(p.tool_chain.is_empty());
+        // 「没有步骤」≠「没有当前工具」≠「失败」——必须是 None。
+        assert_eq!(p.current_tool, None);
+        assert_eq!(p.last_step_ok, None);
+        assert_eq!(p.task_status, "pending");
+    }
+
+    #[test]
+    fn 工具链保留重复调用且当前工具取最后一跳() {
+        let steps = vec![
+            (0, "read_file".to_owned(), true),
+            (1, "read_file".to_owned(), true),
+            (2, "edit_file".to_owned(), false),
+        ];
+        let p = project_agent_status("t2", "改码", "running", "2026-10-26T01:00:00Z", &steps);
+        assert_eq!(p.step_count, 3);
+        // 去重会抹掉「同一工具被调了两次」这个真实信息 ⇒ 必须保留。
+        assert_eq!(p.tool_chain, vec!["read_file", "read_file", "edit_file"]);
+        assert_eq!(p.current_tool.as_deref(), Some("edit_file"));
+        assert_eq!(p.last_step_ok, Some(false));
+    }
+
+    #[test]
+    fn 状态原样透传不新增第四种词汇() {
+        for raw in ["pending", "running", "done", "failed", "cancelled", "outcome_unknown"] {
+            let p = project_agent_status("t3", "x", raw, "", &[]);
+            assert_eq!(p.task_status, raw, "状态必须原样透传，不得改写");
+        }
+    }
 
     fn src(t: &str) -> Source {
         Source { title: t.to_owned(), url: format!("https://example.com/{t}") }

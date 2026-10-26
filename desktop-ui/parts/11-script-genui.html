@@ -152,6 +152,7 @@ function renderGenuiBlocks(root, blocks) {
     const sec =
       b.kind === "approvals" ? genuiApprovals(b) :
       b.kind === "openui" ? genuiOpenUi(b) :
+      b.kind === "agent_status" ? genuiAgentStatus(b) :
       b.kind === "steps" ? genuiSteps(b) :
       b.kind === "tasks" ? genuiTasks(b) :
       b.kind === "routines" ? genuiRoutines(b) :
@@ -501,6 +502,34 @@ function genuiCalc(src) {
   if (v === null) return null;
   skip();
   return i === s.length ? v : null;
+}
+
+// 实时 Agent 状态（吸收 KunAgent 工具链面板）。
+// 只显示后端真有的字段：step_count 是真跳数，current_tool 是最后一跳，
+// task_status 原样透传。⛔ 不画「进度百分比 / 内存占用」——后端没有采样点。
+function genuiAgentStatus(b) {
+  const p = b.panel || {};
+  const sec = genuiSection("Agent · " + (p.title || p.task_id || ""));
+  const meta = document.createElement("p");
+  meta.className = "genui-meta";
+  const bits = [p.task_status, "第 " + (p.step_count || 0) + " 跳"];
+  if (p.current_tool) bits.push("当前 " + p.current_tool);
+  if (p.last_step_ok === true) bits.push("末跳成功");
+  else if (p.last_step_ok === false) bits.push("末跳失败");
+  meta.textContent = bits.join(" · ");
+  sec.appendChild(meta);
+  if (Array.isArray(p.tool_chain) && p.tool_chain.length) {
+    const chain = document.createElement("div");
+    chain.className = "genui-row";
+    p.tool_chain.slice(-8).forEach((tool) => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = String(tool);
+      chain.appendChild(chip);
+    });
+    sec.appendChild(chain);
+  }
+  return sec;
 }
 
 function genuiSteps(b) {

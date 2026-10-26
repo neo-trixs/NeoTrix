@@ -122,8 +122,9 @@ fn main() {
             //    第一轮若握手未完成 ⇒ 那轮看不到 MCP 工具，诚实边界）。
             {
                 let data_dir = cfg.data_dir.clone();
+                let workspace = cfg.workspace_dir.clone();
                 std::thread::spawn(move || {
-                    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(&data_dir, 5_000) {
+                    match neotrix_neobot::nt_mcp_bridge::prime_tool_schemas(&data_dir, &workspace, 5_000) {
                         Ok(n) if n > 0 => {
                             eprintln!("neobot-desktop: mcp tool schemas primed: {n}")
                         }
@@ -1255,11 +1256,11 @@ fn apply_change(id: String, path: String) -> Result<serde_json::Value, String> {
         .map_err(|e| e.to_string())?;
     let change = store.get_change(&id).map_err(|e| e.to_string())?
         .ok_or("change not found".to_string())?;
-    if change.content_omitted {
+    if change.change.content_omitted {
         return Err("change content omitted (too large), cannot apply".to_string());
     }
     if let Some(after) = change.after {
-        std::fs::write(&path, after).map_err(|e| e.to_string())?;
+        std::fs::write(&path, &after).map_err(|e| e.to_string())?;
         // 补账（apply 视为覆盖，before = None）
         let sink = neotrix_neobot::nt_changes::ChangeSink {
             store: &store,
@@ -2801,6 +2802,40 @@ fn panel_view_at(
         if let Ok(v) = steps_from(db_path, &tid) {
             if let Some(steps) = v["steps"].as_array() {
                 if !steps.is_empty() {
+                    // AgentStatusPanel（吸收 KunAgent 工具链面板）：**从真实 steps 投影**，
+                    // 不是另开一条采样通道 —— 面板与步骤列表同源，不会互相矛盾。
+                    let rows: Vec<(i64, String, bool)> = steps
+                        .iter()
+                        .map(|s| {
+                            (
+                                s["n"].as_i64().unwrap_or(0),
+                                s["tool"].as_str().unwrap_or("").to_owned(),
+                                s["ok"].as_bool().unwrap_or(false),
+                            )
+                        })
+                        .collect();
+                    let title = task_rows
+                        .iter()
+                        .find(|t| t["id"].as_str() == Some(tid.as_str()))
+                        .and_then(|t| t["title"].as_str())
+                        .unwrap_or("");
+                    let status = task_rows
+                        .iter()
+                        .find(|t| t["id"].as_str() == Some(tid.as_str()))
+                        .and_then(|t| t["status"].as_str())
+                        .unwrap_or("");
+                    let updated_at = task_rows
+                        .iter()
+                        .find(|t| t["id"].as_str() == Some(tid.as_str()))
+                        .and_then(|t| t["updated_at"].as_str())
+                        .unwrap_or("");
+                    let panel = neotrix_neobot::nt_panel::project_agent_status(
+                        &tid, title, status, updated_at, &rows,
+                    );
+                    blocks.push(serde_json::json!({
+                        "kind": "agent_status",
+                        "panel": panel,
+                    }));
                     blocks.push(serde_json::json!({"kind": "steps", "task_id": tid, "items": steps}));
                 }
             }
