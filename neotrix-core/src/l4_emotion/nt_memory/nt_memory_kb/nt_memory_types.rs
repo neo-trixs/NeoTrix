@@ -210,25 +210,6 @@ pub struct ProceduralMemoryRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
-pub struct AdaptiveSearchResult {
-    pub query: String,
-    pub complexity: String,
-    pub confidence: f64,
-    pub action: String,
-    pub results: Vec<SearchResult>,
-    pub graded: Vec<GradedDocument>,
-}
-
-/// Serializable snapshot of a graded document for the AdaptiveSearchResult
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GradedDocument {
-    pub node_id: String,
-    pub relevance: String,
-    pub confidence: f64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrawlQueueItem {
     pub id: String,
     pub url: String,

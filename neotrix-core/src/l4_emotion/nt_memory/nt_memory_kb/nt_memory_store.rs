@@ -898,25 +898,6 @@ pub fn get_node_ancestors(
     ancestors.reverse();
     Ok(ancestors)
 }
-
-/// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
-pub fn get_cluster_stats(conn: &Connection) -> rusqlite::Result<HashMap<String, usize>> {
-    let mut stmt = conn.prepare(
-        "SELECT COALESCE(cluster_id, 'unclustered'), COUNT(*) FROM nodes GROUP BY cluster_id",
-    )?;
-    let rows = stmt.query_map([], |row| {
-        let k: String = row.get(0)?;
-        let v: usize = row.get(1)?;
-        Ok((k, v))
-    })?;
-    let mut map = HashMap::new();
-    for row in rows {
-        let (k, v) = row?;
-        map.insert(k, v);
-    }
-    Ok(map)
-}
-
 /// 未接线规格（2026-10-21 处置）：全仓零消费者 ⇒ 保留并登记，不删。
 pub fn get_stale_node_count(conn: &Connection, older_than_days: i64) -> rusqlite::Result<usize> {
     let cutoff = now() - older_than_days * 86400;
