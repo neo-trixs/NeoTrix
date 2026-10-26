@@ -150,7 +150,7 @@ impl crate::l0_substrate::nt_core_traits::NativeTool for McpSessionTool {
         if let Some(dir) = &self.artifacts_dir {
             session = session.with_artifacts_dir(dir.clone());
         }
-        match session.call_tool(&self.def_name, args) {
+        match session.call_tool(&self.def_name, args, None) {
             Ok(r) => {
                 log::info!(
                     "mcp dispatch ok: tool='{}' elapsed_ms={} error={}",

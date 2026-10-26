@@ -5,10 +5,9 @@
 /// and provides the execution interface.
 
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
-use crate::l1_action::traits::{CapabilityError, Plan, PlanResult};
-use super::trait_::{AgentLoop, AgentPlan, AgentLoopError, Adaptation, AdaptationStrategy, Objective, ExecutionResult, VerificationResult, PlanStep, StepOutput};
+use crate::l1_action::traits::CapabilityError;
+use super::trait_::{AgentLoop, AgentPlan, Adaptation, Objective, ExecutionResult, VerificationResult};
 use super::config::LoopConfig;
 use super::planner_executor::PlannerExecutor;
 use super::operator_executor::OperatorExecutor;
@@ -39,12 +38,11 @@ pub struct AgentExecutor {
 impl AgentExecutor {
     /// Create a new AgentExecutor with the default strategy.
     pub fn new(strategy: ExecutorStrategy) -> Self {
-        let config = LoopConfig::default();
         Self {
             strategy,
-            inner_planner: PlannerExecutor::new(config),
-            inner_operator: OperatorExecutor::new(config, vec![], 1),
-            inner_checker: CheckerExecutor::new(config, true),
+            inner_planner: PlannerExecutor::quick(),
+            inner_operator: OperatorExecutor::new(LoopConfig::quick(), vec![], 1),
+            inner_checker: CheckerExecutor::new(LoopConfig::quick(), true),
         }
     }
 

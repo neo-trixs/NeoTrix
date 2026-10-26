@@ -979,7 +979,7 @@ fn run_hook_mcp(
     }
     let session =
         McpStdioSession::new(spec.command.clone(), spec.args.clone()).with_timeout_ms(timeout_ms);
-    match session.call_tool(tool, &args) {
+    match session.call_tool(tool, &args, None) {
         Ok(r) if !r.is_error => decision_from_bytes(r.text.as_bytes()),
         Ok(r) => failed(format!(
             "neocode hook：mcp {server}:{tool} is_error：{}",

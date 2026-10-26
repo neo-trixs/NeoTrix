@@ -96,7 +96,7 @@ impl DocumentRagEngine {
             return Err("document content must not be empty".into());
         }
 
-        let mut chunked = chunk_document(&document, self.chunk_size, self.overlap);
+        let mut chunked = chunk_document(&document, self.chunk_size, self.overlap)?;
 
         // Compute hash-based embeddings for each chunk.
         for chunk in &mut chunked.chunks {

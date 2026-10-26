@@ -3,14 +3,10 @@
 //! Provides read-only validation capabilities with a safety net.
 //! Does not modify any state — only validates and reports.
 
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-
-use crate::l1_action::traits::{CapabilityError, Plan, PlanResult};
+use crate::l1_action::traits::CapabilityError;
 use super::trait_::{
-    AgentLoop, AgentPlan, AgentLoopError, Adaptation, AdaptationStrategy,
-    Objective, ExecutionResult, VerificationCheck, VerificationResult,
-    PlanStep, StepOutput,
+    AgentLoop, AgentPlan, Adaptation, AdaptationStrategy, Objective, ExecutionResult,
+    VerificationCheck, VerificationResult, PlanStep, StepOutput,
 };
 use super::config::LoopConfig;
 
@@ -187,6 +183,10 @@ impl AgentLoop for CheckerExecutor {
             strategy,
             confidence: feedback.score,
         })
+    }
+
+    fn verification_depth(&self) -> u8 {
+        self.config.verification_depth
     }
 }
 

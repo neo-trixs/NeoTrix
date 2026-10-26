@@ -4,14 +4,10 @@
 //! parallel tool operations. Uses the full tool set available to the
 //! agent for maximum throughput.
 
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-
-use crate::l1_action::traits::{CapabilityError, Plan, PlanResult};
+use crate::l1_action::traits::CapabilityError;
 use super::trait_::{
-    AgentLoop, AgentPlan, AgentLoopError, Adaptation, AdaptationStrategy,
-    Objective, ExecutionResult, VerificationCheck, VerificationResult,
-    PlanStep, StepOutput,
+    AgentLoop, AgentPlan, Adaptation, AdaptationStrategy, Objective, ExecutionResult,
+    VerificationCheck, VerificationResult, PlanStep, StepOutput,
 };
 use super::config::LoopConfig;
 
@@ -33,6 +29,11 @@ impl OperatorExecutor {
             available_tools,
             parallelism,
         }
+    }
+
+    /// Create a quick-mode operator executor with no pre-registered tools.
+    pub fn quick() -> Self {
+        Self::new(LoopConfig::quick(), Vec::new(), 1)
     }
 
     /// Get the number of available tools.
@@ -64,15 +65,15 @@ impl OperatorExecutor {
     }
 
     /// Group steps by dependency for parallel execution.
-    fn group_by_dependency(&self, steps: &[PlanStep]) -> Vec<Vec<&PlanStep>> {
-        let mut groups: Vec<Vec<&PlanStep>> = Vec::new();
-        let mut remaining: Vec<&PlanStep> = steps.iter().collect();
+    fn group_by_dependency<'a>(&self, steps: &'a [PlanStep]) -> Vec<Vec<&'a PlanStep>> {
+        let mut groups: Vec<Vec<&'a PlanStep>> = Vec::new();
+        let mut remaining: Vec<&'a PlanStep> = steps.iter().collect();
 
         while !remaining.is_empty() {
-            let mut group: Vec<&PlanStep> = Vec::new();
-            let mut next_remaining = Vec::new();
+            let mut group: Vec<&'a PlanStep> = Vec::new();
+            let mut next_remaining: Vec<&'a PlanStep> = Vec::new();
 
-            for step in remaining {
+            for step in remaining.iter().copied() {
                 let deps_satisfied = step.depends_on.iter().all(|d| {
                     group.iter().any(|g: &&PlanStep| g.id == *d)
                         || groups.iter().any(|g: &Vec<&PlanStep>| g.iter().any(|s| s.id == *d))
@@ -86,7 +87,7 @@ impl OperatorExecutor {
 
             if group.is_empty() {
                 // Circular dependency or missing dep, push all remaining
-                groups.push(remaining);
+                groups.push(remaining.to_vec());
                 break;
             }
 
@@ -112,27 +113,28 @@ impl AgentLoop for OperatorExecutor {
     fn plan(&self, objective: &Objective) -> Result<AgentPlan, CapabilityError> {
         let steps = self.decompose_objective(objective);
         let parallelizable = self.can_parallelize(&steps);
+        let estimated_iterations = if parallelizable {
+            (steps.len() / self.parallelism.max(1)).max(1)
+        } else {
+            steps.len()
+        };
 
         Ok(AgentPlan {
             steps,
             milestones: vec![],
-            estimated_iterations: if parallelizable {
-                (steps.len() / self.parallelism.max(1)).max(1)
-            } else {
-                steps.len()
-            },
+            estimated_iterations,
         })
     }
 
     fn execute(&self, plan: &AgentPlan) -> Result<ExecutionResult, CapabilityError> {
         let groups = self.group_by_dependency(&plan.steps);
         let mut outputs = Vec::new();
-        let mut errors = Vec::new();
+        let errors: Vec<String> = Vec::new();
         let mut iterations = 0;
 
         for group in &groups {
             iterations += 1;
-            for step in *group {
+            for step in group.iter().copied() {
                 let output = self.execute_with_tools(step);
                 let assertions_passed = step.verify_assertions.len();
                 let assertions_failed = 0;
@@ -225,6 +227,10 @@ impl AgentLoop for OperatorExecutor {
             strategy,
             confidence: feedback.score,
         })
+    }
+
+    fn verification_depth(&self) -> u8 {
+        self.config.verification_depth
     }
 }
 

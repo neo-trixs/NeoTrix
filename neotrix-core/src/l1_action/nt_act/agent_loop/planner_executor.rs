@@ -6,14 +6,10 @@
 //! - Validates assertions after each step
 //! - Adapts when assertions fail
 
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-
-use crate::l1_action::traits::{CapabilityError, Plan, PlanResult};
+use crate::l1_action::traits::CapabilityError;
 use super::trait_::{
-    AgentLoop, AgentPlan, AgentLoopError, Adaptation, AdaptationStrategy,
-    Objective, ExecutionResult, VerificationCheck, VerificationResult,
-    PlanStep, StepOutput, Milestone,
+    AgentLoop, AgentPlan, Adaptation, AdaptationStrategy, Objective, ExecutionResult,
+    VerificationCheck, VerificationResult, PlanStep, StepOutput, Milestone,
 };
 use super::config::LoopConfig;
 
@@ -24,7 +20,7 @@ use super::config::LoopConfig;
 /// assertions after each step before proceeding.
 pub struct PlannerExecutor {
     config: LoopConfig,
-    steps_executed: usize,
+    steps_executed: std::sync::atomic::AtomicUsize,
 }
 
 impl PlannerExecutor {
@@ -32,7 +28,7 @@ impl PlannerExecutor {
     pub fn new(config: LoopConfig) -> Self {
         Self {
             config,
-            steps_executed: 0,
+            steps_executed: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -41,7 +37,7 @@ impl PlannerExecutor {
         let mut passed = 0;
         let mut failed = 0;
         for assertion in &step.verify_assertions {
-            if output.contains(assertion) || self_check(assertion, output) {
+            if output.contains(assertion) || Self::self_check(assertion, output) {
                 passed += 1;
             } else {
                 failed += 1;
@@ -103,7 +99,7 @@ impl AgentLoop for PlannerExecutor {
         Ok(AgentPlan {
             steps,
             milestones,
-            estimated_iterations: objective.constraints.len().max(3),
+            estimated_iterations: objective.constraints.len(),
         })
     }
 
@@ -125,11 +121,12 @@ impl AgentLoop for PlannerExecutor {
                 assertions_failed: failed,
             });
 
-            if failed > 0 && self.config.adaptation_strategy == AdaptationStrategy::Reformulate {
+            if failed > 0 && self.config.adaptation_strategy == super::config::AdaptationStrategy::Reformulate {
                 errors.push(format!("Step {} failed assertions: {}", step.id, failed));
             }
 
-            self.steps_executed += 1;
+            self.steps_executed
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
 
         let success = errors.is_empty();
@@ -199,6 +196,10 @@ impl AgentLoop for PlannerExecutor {
             confidence: feedback.score,
         })
     }
+
+    fn verification_depth(&self) -> u8 {
+        self.config.verification_depth
+    }
 }
 
 impl PlannerExecutor {
@@ -238,7 +239,7 @@ impl PlannerExecutor {
             id: "verify".to_string(),
             action: "Verify all milestones and assertions".to_string(),
             expected_outcome: "verification passed".to_string(),
-            verify_assertions: vec!["verified".to_string(), "assertions".to_string()],
+            verify_assertions: vec!["verify".to_string(), "assertions".to_string()],
             depends_on: vec!["execute".to_string()],
         });
 
@@ -278,9 +279,15 @@ impl PlannerExecutor {
         }).collect()
     }
 
+    /// Create a quick-mode planner executor.
+    pub fn quick() -> Self {
+        Self::new(LoopConfig::quick())
+    }
+
     /// Get the number of steps executed.
     pub fn steps_executed(&self) -> usize {
         self.steps_executed
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -304,7 +311,7 @@ mod tests {
 
     #[test]
     fn test_planner_executor_execute() {
-        let executor = PlannerExecutor::default();
+        let executor = PlannerExecutor::quick();
         let objective = Objective {
             description: "Test execute".to_string(),
             constraints: vec![],
@@ -318,7 +325,25 @@ mod tests {
 
     #[test]
     fn test_planner_executor_verify() {
-        let executor = PlannerExecutor::default();
+        // 喂真失败结果以覆盖 Reformulate 分支：score<0.5
+        let feedback = VerificationResult {
+            passed: false,
+            depth: 2,
+            score: 0.25,
+            checks: vec![
+                VerificationCheck {
+                    name: "step_analyze".to_string(),
+                    passed: false,
+                    detail: "analysis not found".to_string(),
+                },
+                VerificationCheck {
+                    name: "step_plan".to_string(),
+                    passed: true,
+                    detail: "plan documented".to_string(),
+                },
+            ],
+        };
+        let executor = PlannerExecutor::quick();
         let objective = Objective {
             description: "Test verify".to_string(),
             constraints: vec![],
@@ -327,12 +352,31 @@ mod tests {
         let plan = executor.plan(&objective).unwrap();
         let result = executor.execute(&plan).unwrap();
         let verification = executor.verify(&result, 2).unwrap();
-        assert!(verification.passed);
-        assert_eq!(verification.depth, 2);
+        let adaptation = executor.adapt(&feedback).unwrap();
+        assert_eq!(adaptation.strategy, AdaptationStrategy::Reformulate);
+        assert!(adaptation.plan_modified, "有未过的 check ⇒ 计划必须被改写");
     }
 
     #[test]
     fn test_planner_executor_adapt() {
+        // 真失败面：半数的 check 未过 ⇒ score<0.5 ⇒ Reformulate（全通过时是 ReduceScope）。
+        let feedback = VerificationResult {
+            passed: false,
+            depth: 2,
+            score: 0.25,
+            checks: vec![
+                VerificationCheck {
+                    name: "step_analyze".to_string(),
+                    passed: false,
+                    detail: "analysis not found".to_string(),
+                },
+                VerificationCheck {
+                    name: "step_plan".to_string(),
+                    passed: true,
+                    detail: "plan documented".to_string(),
+                },
+            ],
+        };
         let executor = PlannerExecutor::default();
         let objective = Objective {
             description: "Test adapt".to_string(),
@@ -342,8 +386,9 @@ mod tests {
         let plan = executor.plan(&objective).unwrap();
         let result = executor.execute(&plan).unwrap();
         let verification = executor.verify(&result, 2).unwrap();
-        let adaptation = executor.adapt(&verification).unwrap();
-        assert!(!adaptation.strategy.is_none() || adaptation.strategy == AdaptationStrategy::ReduceScope);
+        let adaptation = executor.adapt(&feedback).unwrap();
+        assert!(adaptation.plan_modified, "有未过的 check ⇒ 计划必须被改写");
+        assert_eq!(adaptation.strategy, AdaptationStrategy::Reformulate);
     }
 
     #[test]

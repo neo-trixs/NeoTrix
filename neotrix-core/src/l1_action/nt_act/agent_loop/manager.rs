@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::l1_action::traits::{CapabilityError, Plan, PlanResult};
-use super::trait_::{AgentLoop, AgentPlan, AgentLoopError, Adaptation, AdaptationStrategy, Objective, ExecutionResult, VerificationResult, PlanStep, StepOutput};
+use crate::l1_action::traits::CapabilityError;
+use super::trait_::{Objective, ExecutionResult, PlanStep, StepOutput};
 use super::config::LoopConfig;
 use super::executor::AgentExecutor as AgentExecutorConcrete;
 use super::auditor::Auditor;
 
 /// Task status tracked by the Manager.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TaskStatus {
     Pending,
     InProgress,
@@ -114,6 +114,8 @@ impl Manager {
             if progress >= 1.0 {
                 task.status = TaskStatus::Completed;
                 task.completed_at = Some(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs());
+            } else if progress > 0.0 {
+                task.status = TaskStatus::InProgress;
             }
             Ok(())
         } else {
