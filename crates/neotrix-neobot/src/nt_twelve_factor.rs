@@ -48,12 +48,21 @@ pub struct TwelveFactorReport {
     pub factors: Vec<FactorVerdict>,
     /// 全部因子通过（缺口全为 `None`）。
     pub all_ok: bool,
+    /// 本次审计所依据的引擎标识（归因：⚠️ 缺口可能是引擎能力差异而非产品缺陷）。
+    pub engine: String,
 }
 
 impl TwelveFactorReport {
     pub fn new(factors: Vec<FactorVerdict>) -> Self {
         let all_ok = factors.iter().all(|f| f.ok && f.gap.is_none());
-        Self { factors, all_ok }
+        Self { factors, all_ok, engine: String::new() }
+    }
+
+    /// 带引擎归因的构造（生产路径：缺口必须先说清「哪个引擎」，否则用户
+    /// 会把 echo 的能力差异误判成产品不完整）。
+    pub fn with_engine(mut self, engine: &str) -> Self {
+        self.engine = engine.to_owned();
+        self
     }
 
     /// 未通过的因子名（用于 CLI 打印与 CI 断言）。
@@ -96,7 +105,9 @@ pub fn audit_twelve_factor(
                 honors_caller_tools,
                 "EngineAdapter 结构化 tool_calls + honors_caller_tools 能力声明",
                 (!honors_caller_tools).then_some(
-                    "当前引擎未声明可接收调用方 tools；自然语言→工具调用只能走内置 schema 或换引擎",
+                    "当前引擎未声明可接收调用方 tools；调用方携带 tools 时网关 fail-closed 当场 400 \
+                     （caller_tools_unsupported），不静默丢弃 —— 需换用 honors_caller_tools 的引擎 \
+                     （如已配模型端点的 HTTP 引擎）",
                 ),
             )
         },
@@ -192,6 +203,9 @@ pub fn audit_twelve_factor(
 
     // 附加机器核实：与实际配置/引擎能力交叉对账（零 I/O，只读）。
     let mut report = TwelveFactorReport::new(factors);
+    // 归因：审计先声明「这是哪个引擎的能力快照」——否则 factor-01 的 ⚠️
+    // 会被读成产品缺陷，而真实原因是引擎未配模型端点（echo 天生无 tools）。
+    report.engine = engine.engine_id().to_owned();
 
     // factor-08 再核实：控制流必须真的受上限约束（不是声称有界）。
     if (1..=64).contains(&MAX_ENABLED_ROUTINES) {
@@ -232,6 +246,13 @@ pub fn audit_twelve_factor(
 pub fn format_report(report: &TwelveFactorReport) -> String {
     let mut lines = Vec::new();
     lines.push("neobot 12-factor-agents 审计报告".to_owned());
+    // 归因先行：不先说清「审计的是哪个引擎」，⚠️ 会被读成「产品缺功能」
+    // （实际 echo 天生不支持 caller tools，配了模型端点即消）。
+    if report.engine.is_empty() {
+        lines.push("  审计引擎：(未标注)".to_owned());
+    } else {
+        lines.push(format!("  审计引擎：{}", report.engine));
+    }
     lines.push(format!("  全部通过：{}", report.all_ok));
     for f in &report.factors {
         let status = if f.ok && f.gap.is_none() { "✅" } else { "⚠️" };
@@ -336,6 +357,19 @@ mod tests {
 
     #[test]
     fn all_factor_ids_and_names_are_unique() {
+        // 归因守门：报告必须带 engine 身份，否则 factor-01 的 ⚠️ 会被误读成
+        // 产品缺陷（真实原因是当前引擎无模型端点）。变异：摘掉
+        // `report.engine = engine.engine_id()` ⇒ 本断言红。
+        let report = audit_twelve_factor(&echo_cfg(), &LocalEchoEngine);
+        assert_eq!(report.engine, LocalEchoEngine.engine_id());
+        let rendered = format_report(&report);
+        assert!(
+            rendered.contains(&report.engine),
+            "报告须先交代审计引擎归因，再列因子"
+        );
+        // 空 engine（手工构造）不得 panic，只标「未标注」——渲染面 fail-soft。
+        let bare = TwelveFactorReport::new(vec![]);
+        assert!(format_report(&bare).contains("未标注"));
         use std::collections::BTreeSet;
 
         let report = audit_twelve_factor(&echo_cfg(), &LocalEchoEngine);
