@@ -1,0 +1,184 @@
+# 交接 — game-gen-web-lab（生成式游戏的产物面 + 进化闭环）
+
+## 1. 会话标识
+
+- 窗口：`game-gen-web-lab`（会话主题名；本机 tty 名未记录）
+- 分支：`feat/multi-agent-absorb-2026-10-08`（本地分支，按 AGENTS.md 硬规**不推远端**）
+- 交接时间：2026-10-26 16:31（`date` 现取）
+- 本轮提交：`0750969dd`（`git cat-file -t 0750969dd` → `commit`，已硬验）
+
+## 2. 目标（一句话）
+
+把 NeoTrix 的「游戏生成能力」从「能 route 出规格」补到「产物可玩 + 版本可进化 +
+跨运行时可比对」，并把 penguin-harness 的 RSI 契约与 ohmygame 的「呈现/状态分家」
+按 NTS-B10 熔炼进 `nt_game/nt_generator`。
+
+## 3. 已完成
+
+- `nt_web.rs`（新，460 行）：`export_web(&spec, seed) -> WebArtifact { html, bytes, sha256 }`
+  纯函数（不写盘）；`parity_fingerprint` 定义跨运行时状态指纹协议；单遍占位符替换。
+  7 条单测，含 `</script>` 逃逸与「用户文本里的 `{{RULES}}` 不被当模板替换」。
+- `nt_web_engine.js`（新，541 行）：`nt_synth.rs` 的手工镜像；SplitMix64 用 BigInt 做
+  64 位环绕；`viewFor` 不透私有手牌；UI 面板用 `publicFingerprint`（不剧透）。
+- `nt_web_template.html`（新，303 行）：自包含 UI，`window.NT_GAME` 暴露
+  `state/legalActions/viewFor/step/reset/fingerprint/publicFingerprint/text/seed`。
+- `nt_lab.rs`（新，560 行）：`FROZEN_CASES`（9 例 = 3 策略 × 3 种子）+ 进化实验台
+  （Reference / 每轮一个有界候选 / 严格更高才接受 / 版本只增不回收 /
+  拒绝项不进记分板 / 达目标提前停）。8 条单测。
+- `fixtures/web_parity.json`（新）+ `plugins/scripts/ops/nt_game_web_parity.mjs`（新）：
+  跨运行时对账门，**自带 `--selftest` 与 3 个变异锚点**。实测
+  `PASS：3 个用例、33 个状态与 Rust 逐字节一致`，3 变异全判红。
+- `mcp.rs`：`game_generate` 接 `evolve`（0..=20，产物用 `lab.best_spec`）与
+  `export=web`（显式才回 HTML 本体；`runtime=web` 时只回 `bytes/sha256/engine_version`）。
+  新增 4 条工具级测试。
+- `entry/nt_mcp_server.rs` + `config/mcp-tools-snapshot.json`：schema 同步；
+  `cargo test -p neotrix --bin neotrix tools_list_matches_committed_snapshot` 绿。
+- 吸收记录 `docs/architecture/absorption/ABSORPTION-PENGUIN-RSI-2026-10-26.md`
+  （逐条上游 file:line + 许可 + 我方落点 + `togg53192-cmd/jailbreaks` 拒收记录）。
+- 域插件方案 `docs/architecture/game/GAME-DOMAIN-PLUGIN-PLAN-2026-10-26.md`
+  追加 §11 实施记录（本轮只做 P4，P1/P2/P3/P5 未动）。
+
+### 顺带修掉的 HEAD 既有破损（与本轮功能无关，但阻塞验证）
+
+| 现象 | 归属判定 | 修法 |
+|---|---|---|
+| `agent_loop/auditor.rs` 测试模块 4 处用 `StepOutput` 却无导入 ⇒ HEAD 的 `--lib` 编不过 | **HEAD 既有**（提交前 `git status` 对该文件为空；`git show HEAD:<file>` 同样只有 4 处使用、零导入） | 测试模块内局部 `use`（2 行） |
+| `render/save.rs::temp_save_dir` 只用纳秒时间戳会撞车 | **HEAD 既有 flaky**（本机 8 线程 4 万次取时钟实测 **31546 次重复**） | 加 `AtomicU64` 序号 |
+| `nt-model-download` 无 `--concurrency`，默认 16 路并发下大文件反复在第 12 块被 `network error` 打断 | 能力缺口（原实现在一个临时 worktree 里未合并） | 增 `--concurrency 1..=64`（缺省 16）+ 1 条边界测试 |
+
+## 4. 正在改的文件（逐个列）
+
+无。本轮声明清单 15 个路径全部已进 `0750969dd`，归属门实测
+`declared=15 commit_files=15 undeclared=0`。
+
+**唯一刻意未提交的文件**：
+
+| 文件 | 为什么没进 commit | 现状 |
+|---|---|---|
+| `neotrix-core/src/l6_meta/nt_auto_orchestrator.rs` | 含**他窗** 1 行 WIP（从顶层 `use` 里删掉 `PersonaProfile`），按 AGENTS.md「共享工作树」规矩不得随我提交 | 我另加了 2 行（测试模块局部导入）使共享工作树能编过。**这 2 行未提交**，他窗提交时会一并带走 |
+
+## 5. 下一步（按优先级排序）
+
+1. **P1 清真面**（0.5 天）：删 `mcp.rs` 里 7 个死工具（`game_list`/`game_create`/
+   `game_step`/`game_observe`/`game_legal_actions`/`game_train`/`game_metrics`）与
+   `McpTrainingMetrics`；`test_registry_tool_count` 9 → 2；改 `mcp.rs` 顶部模块文档。
+   验收：`cargo test -p neotrix --lib nt_game` 绿 且 `tool_count() == 2`
+   且 `config/mcp-tools-snapshot.json` **不变**（生产面本来只有 2 个）。
+   ⛔ 不要在 P2 之前把死工具登记成能力。
+2. **P2 域插件登记**（1 天）：`config/market-manifest.json` 加
+   `NT-MIND::game::generate` / `NT-MIND::game::play`（`domain: "mind"`），
+   `entry/domain_plugins.rs` 装载，五关（见方案 §3.1 D4/§4 P2）。
+3. **P3 单一启动点**（0.5 天）：迁移 5 处 `GameToolRegistry` 调用点到统一入口。
+4. **P5 neobot 工具面**（1 天，可后置）：时机待用户裁定。
+5. 产物落盘目录（`artifacts/games/` vs 调用方指定）**仍未裁定**；L5 目前零 I/O，
+   `export=web` 只把 HTML 放回执。要落盘就在入口层做「写文件 + 回 sha256」。
+
+## 6. 阻塞点
+
+- 无硬阻塞。
+- 待用户裁定 2 项（方案 §10）：产物落盘目录；`game_train` 是否要做成跨进程能力
+  （本轮结论：不建议，`Lab` 是纯函数，长任务语义与 MCP 无状态回执不匹配；
+  要做就做成 `evolve` 这种「一次调用跑完 N 轮」的形态）。
+
+## 7. 给接手会话的话
+
+- 恢复：先读本文件，再 `git show --stat 0750969dd`、`git status --short` 核对。
+- 夹具重生成（改了 `nt_synth.rs` 规则后**必做**）：
+  ```sh
+  cargo test -p neotrix --lib emit_web_parity_fixture -- --ignored --nocapture
+  ```
+  把 `---FIXTURE-BEGIN---` / `---FIXTURE-END---` 之间的内容写进
+  `nt_generator/fixtures/web_parity.json`，再跑 `node plugins/scripts/ops/nt_game_web_parity.mjs`。
+  指纹字段顺序**即协议**：改格式须同时递增 `nt_web.rs::ENGINE_VERSION`、重生成夹具、
+  让 JS 门绿（Rust 测试会先拦 `assert_eq!(file.engine_version, ENGINE_VERSION)`）。
+- 新增内核**必须同批加 fixture case**，否则 `parity_fixture_matches_rust_engine` 的
+  `assert_eq!(file.cases.len(), 3)` 会拦。
+- ⛔ 本机 `cargo check --all-targets -p neotrix` 当前**红**，4 个 error 全在
+  `neotrix-core/src/bin/nt_neocode.rs`（他窗 WIP，16:31 时该文件 mtime 15:44，
+  疑似把换行写成了字面 `\n`：`error: unknown start of token: \` 及
+  `expected ':', found '{'`）。**不是本轮引入**，别去「修」它，先 `git status`
+  确认归属再决定。验证本轮改动用 `cargo check -p neotrix --lib` +
+  `cargo test -p neotrix --bin neotrix tools_list_matches_committed_snapshot`。
+- 共享工作树：`desktop-ui/*`、`crates/neotrix-neobot/src/lib.rs`、`docs/architecture/absorption/`
+  下多份 `ABSORPTION-BATCH-2[78]-*.md` / `ABSORPTION-HASHCAT-*.md` 是他窗未提交改动，勿碰。
+- 外部吸收纪律：本轮只在**仓内** `docs/architecture/absorption/` 写引文，未留 `docs/notes/`
+  底稿（依据：2026-10-21 立规，`notes/` 被清理时引文不可复原）。
+
+## 8. 收工自查
+
+### 8.1 worktree 去向
+
+`bash plugins/scripts/ops/nt_worktree_gate.sh check` 输出（2026-10-26 16:31 现取）：
+
+```
+[worktree-gate] repo=/Users/neo/Downloads/neotrix mode=check
+------------------------------------------------------------
+路径 | HEAD | 分支 | 脏 | 体积 | target | 近3h活动
+--------------------------------------------------------------------------
+[worktree-gate] ℹ️  **主树**：74 处未提交 | target 12534M（只报告，不影响退出码）
+[worktree-gate] worktree=0 个 | 合计 0M | target 占 0M
+[worktree-gate] 带未提交改动: 0 个 | 近3h有改动: 0 个
+```
+
+本会话新建的 worktree：
+
+| worktree | 用途 | 去向 |
+|---|---|---|
+| `/Users/neo/Downloads/neotrix-dlbuild` | 构建 `nt-model-download` 下载 HF `scenario-labs/3d-collection` | 已 `prune --force` 移除（内建双闸通过 + 4K patch 兜底）；其 `--concurrency` WIP 已并入主树并提交 |
+
+### 8.2 未提交改动的去向
+
+| 文件 | 改动内容 | 去向 |
+|---|---|---|
+| `neotrix-core/src/l6_meta/nt_auto_orchestrator.rs` | 我在测试模块加的 2 行局部导入（修他窗 WIP 造成的编译断裂） | ☑ 留工作树（他窗提交时带走）— 因同文件含他窗代码改动，按规矩不进我的 commit |
+| `neotrix-core/src/bin/nt_neocode.rs` | 字面 `\n` 语法错误 | ☑ 他窗 WIP，明确不碰（已在本件 §7 记录） |
+| `desktop-ui/*`、`crates/neotrix-neobot/src/lib.rs`、多份他窗 absorption 文档 | 他窗未提交改动 | ☑ 不动 |
+
+### 8.3 门状态
+
+- `nt_worktree_gate.sh check` exit code：`0`
+- 提交前跑过：`cargo check -p neotrix --lib`（绿）、`cargo test -p neotrix --lib nt_game`
+  （**535 passed / 0 failed / 1 ignored**）、`cargo test -p neotrix --bin neotrix
+  tools_list_matches_committed_snapshot`（绿）、`cargo test -p neotrix --bin
+  nt-model-download`（6 passed）、`node plugins/scripts/ops/nt_game_web_parity.mjs`
+  （PASS，33 状态）、`--selftest`（3 变异全判红）、`nt_lock_audit.py`（**可疑 0**，
+  提交后重跑）、`check-commit-attribution.sh`（`undeclared=0`）。
+- 门红与归属：
+  - `cargo check --all-targets -p neotrix` → **红，4 error，全在
+    `bin/nt_neocode.rs`（他窗 WIP，非本轮）**。
+  - `nt_absorption_evidence_gate.py` → **rc=1，3 份新增违规，全是他窗 16:06/16:18
+    新建的文件**（`ABSORPTION-BATCH-27-*` / `ABSORPTION-BATCH-28-*` /
+    `ABSORPTION-HASHCAT-*`，均为 `??` 未跟踪）。我新增的
+    `ABSORPTION-PENGUIN-RSI-2026-10-26.md` **不在违规列表内**。
+
+### 8.4 记录硬核验
+
+- ☑ 关键动作当轮硬验：`git cat-file -t 0750969dd` → `commit`；
+  `git show --stat 0750969dd` → 15 文件 / 3389 insertions / 15 deletions；
+  `check-commit-attribution.sh` → `declared=15 commit_files=15 undeclared=0`；
+  数据集用 `find` 计数 7401 文件、`du -sh` 36G、校验器输出
+  `files expected: 3699 / ok: 3699 / missing: 0 / size mismatch: 0`，
+  字节数 `38680167995` 两侧**逐字节相等**。
+- ☑ 时间戳实测：全部时间由 `date` 现取，未凭印象写。
+- ☑ 三载体对账：本轮**未改** `TODO.yml`（既未增删条目，故 `nt_molt.py --check`
+  的「已完成滞留」不适用）；方案文档 §11 与 §5 下一步一致；
+  本件 §3/§4 与 `git show --stat 0750969dd` 一致。
+- ☑ 重章：本件已 `nt_handoff_attest.py stamp`。
+
+### 8.5 非作者读
+
+未做（本窗为唯一作者）。接手方开工前应按下表复核 ≥2 条硬断言，其中 ≥1 条否证式：
+
+| 读件人 | 日期 | 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
+|---|---|---|---|---|
+| （待填） | | `0750969dd` 可解析且文件数 15 | | `git cat-file -t 0750969dd` / `git show --stat` |
+| （待填） | | 否证式：`bin/nt_neocode.rs` 的 4 个 error **不在** `0750969dd` 的文件集里 | | `git show --name-only 0750969dd \| rg nt_neocode` → 0 行 |
+
+### 8.6 破损归属
+
+| 现象 | 判定方法 | 记账去处 |
+|---|---|---|
+| `auditor.rs` 缺 `StepOutput` 导入 ⇒ `--lib` 编不过 | 干净 HEAD（`git show HEAD:<file>`）已有 4 处使用、零导入；提交前 `git status` 该文件为空 ⇒ HEAD 既有 | 本轮**代修**，已在 §3 标注「HEAD 既有」，原记录未删 |
+| `render/save.rs` 临时目录撞车 | `SystemTime` 重复率探针（独立 `rustc -O` 小程序，8 线程 4 万次）实测 31546 重复 ⇒ HEAD 既有 flaky | 本轮代修，已标注 |
+| `cargo check --all-targets` 的 4 个 error | 全部指向 `bin/nt_neocode.rs`，该文件不在 `0750969dd` 文件集内且 mtime 15:44（他窗） | **他窗**，默认不代改（该文件含大量他窗 WIP，代改会夹带） |
+| absorption 证据门 3 份违规 | 三份均为 `??` 未跟踪、mtime 16:06/16:18（他窗），我那份不在列表 | **他窗**，不动 |
