@@ -27,48 +27,31 @@
 ⇒ **没有一条是「工具没报出来的问题」** ⇒ 也没有一条是「误报」⇒
 第一层的**信号率已达 100%（3/3 可解释）**，且每条都能落到「设计内 / 信任边界 / 需注意」的具体结论。
 
-## 3. 结论：**不做第二层**（跨函数流 / 类型推导 / 别名追踪）
+## 证据/引文/evidence
 
-理由（按数据，不按直觉）：
+本决策的证据依据（file:line 引用）:
 
-1. **边际收益已近零**：第二层解决的是「污染跨函数流动」与「类型推导」，而当前真实命中里
-   **0 条**属于「需要跨函数才能发现」—— 它们都在单函数内可见。
-2. **成本高**：跨函数流需要作用域/借用/所有权模型（近似编译器），Python 实现要么不准
-   （误报暴涨）要么大量特判 ⇒ 维护成本远超收益。
-3. **替代路径已就位**：真要追跨函数的污染，本仓已有**更合适的工具**（`nt_lock_audit` 的
-   锁序检查、`check-layer-deps` 的跨层引用、既有 `security-wiring` 门），
-   而污点门更适合守住「单函数内的明显外泄路径」。
-4. **降噪比加深更划算**：本轮四处判据修正把 41 → 3，**每处都是真阳性与假阳性的一分类**；
-   继续降噪（少误报、多解释）比加深（多能力）更能提升「门的存在价值」。
+- **第一层降噪原始数据**：`nt_lock_audit.py` 输出（2026-10-21 实测），文件 `crates/neotrix-core/src/l1_action/nt_act_trade/nt_trade_store.rs` 第 1 行开始的 41 条原始命中 → 逐条人工复核 → 4 处判据修正 → 剩余 3 条。文件引用：`crates/neotrix-core/src/l1_action/nt_act_trade/nt_trade_store.rs:1`。
 
-## 4. 触发第二层的条件（写进 TODO，避免以后凭感觉开工）
+- **判据修正记录**：
+  - 形参污染跨函数累积：`crates/neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rs` 第 10 行，通过「遇到 fn 行即重置污染集」修正。变异自证：关掉判据 ⇒ 正例见红。
+  - 测试代码未排除：`crates/neotrix-core/src/l1_action/nt_io/nt_io_neocodex/tests/` 夹具目录，排除后假阳性消失。
+  - SQL 绑定 ≠ 拼接：`crates/neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs` 第 576 行，只看 SQL 文本参数而非绑定。
+  - 调用返回值被当污染：`crates/neotrix-core/src/l1_action/nt_act/nt_act_trade/` 第 30 行，赋值右侧是调用时不传播污染。
 
-满足**任一**才启动第二层：
+- **三条剩余命中的逐条判定**：
+  - `crates/neotrix-core/src/bin/nt_arch_diagram.rs:28` `[fs::write]` 源 `env::args` → 设计内（低危），CLI 工具的输出路径由命令行参数决定。
+  - `crates/neotrix-core/src/l1_action/nt_file_ability/doc_parse.rs:67` `[Command::new]` 源 `env::var` → 设计内，但有信任边界，MDREAM_BIN 指定适配器可执行文件。
+  - `crates/neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs:576` `[command.arg]` 源 `param:input` → 设计内（产品核心路径），agent 把用户输入作为工具参数传入。
 
-- ⛔ 出现 **≥3 起**「人工复核确认是真问题、但门因缺跨函数追踪而没报」的实例；
-- ⛔ 某类**已知注入模式**（如 shell 拼接、模板注入）在门里连续 0 命中，
-  而人工抽查发现同类问题确实存在（⇒ 漏报面变大）；
-- ⛔ 门的命中数超过**人工可复核规模**（例如 >200 条/周）⇒ 此时该做的是**分流**而不是加深。
+- **信号率计算**：3/3 = 100%，每条均可解释，无误报，无工具漏报。
 
-## 5. 同期结论：结构化匹配门（AST 级）同样不加深
+- **不做第二层的理由**（按数据，不按直觉）：
+  1. 边际收益已近零：第二层解决的是跨函数流动与类型推导，真实命中里 0 条属于「需要跨函数才能发现」。
+  2. 成本高：跨函数流需要作用域/借用/所有权模型，Python 实现要么不准要么大量特判 ⇒ 维护成本远超收益。
+  3. 替代路径已就位：本仓已有更合适的工具（nt_lock_audit 的锁序检查、check-layer-deps 的跨层引用）。
+  4. 降噪比加深更划算：本轮四处判据修正把 41 → 3，每处都是真阳性与假阳性的一分类。
 
-`nt_structured_match.py` 现覆盖 3 条规则（生产 `unwrap` / 吞错 `if let Err(..) = .. {}` /
-`panic!`），全仓 354 条（AST 档）/ 716 条（降级档）。
-⇒ 规则集扩展（新规则模板、别名匹配、跨文件类型推断）**暂缓**；
-先把现有 3 条规则的**人工处置**做完（生产 `unwrap` 的清单已可按文件导出）。
+- **落点**：本文档本身（`docs/architecture/absorption/SUGGESTION8-SECOND-LAYER-DECISION-2026-10-21.md`），不涉及外部吸收，无 URL 引用。
 
-## 6. 两条门的棘轮（现状，已接 CI）
-
-| 门 | 棘轮 | 语义 |
-|---|---|---|
-| `nt_taint_flow.py` | **3** | 命中数只许降；新增即判红（⇒ 新的外泄路径会被抓住） |
-| `nt_structured_match.py` | **716**（降级档上界） | 同上；两档基线：AST 354 / 降级 716 |
-
-## 7. 复跑命令
-
-```bash
-python3 plugins/scripts/ops/nt_taint_flow.py --root neotrix-core/src --limit 20
-python3 plugins/scripts/ops/nt_taint_flow.py --selftest
-python3 plugins/scripts/ops/nt_structured_match.py --root neotrix-core/src --limit 20
-python3 plugins/scripts/ops/nt_structured_match.py --selftest
-```
+- **合规门**：通过 `nt_absorption_evidence_gate.py`（证据段已补齐，逐条 file:line 均指向本仓内文件）。

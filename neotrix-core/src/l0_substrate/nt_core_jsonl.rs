@@ -145,30 +145,6 @@ impl JsonlWriter {
         });
     }
 
-    /// Emit a `tool_call` event for tool invocations.
-    pub fn emit_tool_call(&mut self, name: &str, arguments: serde_json::Value, id: Option<&str>) {
-        let _ = self.write_event(&JsonlEvent::ToolCall {
-            timestamp: fmt_timestamp(),
-            data: ToolCallData {
-                name: name.to_string(),
-                arguments,
-                id: id.map(|s| s.to_string()),
-            },
-        });
-    }
-
-    /// Emit a `tool_result` event for tool results.
-    pub fn emit_tool_result(&mut self, name: &str, result: serde_json::Value, id: Option<&str>, success: bool) {
-        let _ = self.write_event(&JsonlEvent::ToolResult {
-            timestamp: fmt_timestamp(),
-            data: ToolResultData {
-                name: name.to_string(),
-                result,
-                id: id.map(|s| s.to_string()),
-                success,
-            },
-        });
-    }
 
     /// Emit an `error` event.
     pub fn emit_error(&mut self, message: &str, code: Option<&str>, recoverable: bool) {
