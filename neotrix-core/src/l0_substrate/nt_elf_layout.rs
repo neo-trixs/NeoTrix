@@ -2254,12 +2254,6 @@ fn infer_mitigations(
         relro,
     }
 }
-
-/// 便捷入口：使用默认解析预算。
-pub fn parse_default(data: &[u8]) -> Result<ElfLayout, ElfError> {
-    parse(data, &ElfParseLimits::default())
-}
-
 #[cfg(test)]
 #[path = "nt_elf_layout_tests.rs"]
 mod tests;

@@ -167,18 +167,6 @@ impl Layer {
         }
     }
 
-    /// 层级中文名称
-    pub fn name_cn(&self) -> &'static str {
-        match self {
-            Layer::L1Action => "行动层",
-            Layer::L2Perception => "感知层",
-            Layer::L3Embodiment => "具身层",
-            Layer::L4Emotion => "情感层",
-            Layer::L5Cognition => "认知层",
-            Layer::L6Meta => "元认知层",
-        }
-    }
-
 
     /// 简写别名（兼容旧的 `Layer::L1`…`Layer::L6` 写法）。
     ///

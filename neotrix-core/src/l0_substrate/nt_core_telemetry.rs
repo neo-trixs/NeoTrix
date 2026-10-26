@@ -1042,15 +1042,8 @@ impl ProviderUsageLedger {
 static GLOBAL_TELEMETRY_STORE: std::sync::LazyLock<TelemetryStore> =
     std::sync::LazyLock::new(|| TelemetryStore::new(10_000));
 
-static GLOBAL_AGENT_MAP: std::sync::LazyLock<AgentBehaviorMap> =
-    std::sync::LazyLock::new(AgentBehaviorMap::new);
-
 pub fn global_telemetry() -> &'static TelemetryStore {
     &GLOBAL_TELEMETRY_STORE
-}
-
-pub fn global_agent_map() -> &'static AgentBehaviorMap {
-    &GLOBAL_AGENT_MAP
 }
 
 static GLOBAL_PROVIDER_USAGE_LEDGER: std::sync::LazyLock<ProviderUsageLedger> =

@@ -392,11 +392,6 @@ impl QTestIndex {
         }
     }
 
-    /// 全量测试文件清单 (索引规模报告)。
-    pub fn test_file_count(&self) -> usize {
-        self.tests_by_file.len()
-    }
-
     /// 全量测试函数计数。
     pub fn test_fn_count(&self) -> usize {
         self.tests_by_file.values().map(|v| v.len()).sum()
