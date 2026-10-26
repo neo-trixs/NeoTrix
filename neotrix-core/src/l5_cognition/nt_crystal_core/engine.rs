@@ -4,12 +4,12 @@ use std::path::Path;
 
 use std::collections::HashSet;
 
-use super::consciousness::{CrystalConsciousness, EvolutionPhase};
+use super::consciousness::{CrystalConsciousness, EvolutionPhase, MemoryType};
 use super::crystal_state::CrystalState;
 use super::nt_activation::DECAY_RATE_PER_DAY;
 use super::nt_ingestion::IngestionEngine;
 use super::{CrystalCore, crystal_root};
-use super::nt_db_awakening::{AwakenBudget, NtDbAwakening};
+use super::nt_db_awakening::{AwakenBudget, CAUSAL_RULE_DOMAIN, NtDbAwakening};
 
 /// 待吸收的经验条目
 #[derive(Debug, Clone)]
@@ -468,6 +468,12 @@ impl CrystalEngine {
 
     /// 因果规则入模式：把意识里 `MemoryType::Causal` 记忆解析为知识层模式，
     /// 按 (if[0], then[0]) 去重，返回 (本轮新增条数, 解析失败条数)。
+    ///
+    /// **只认 `causal_rule` 域**（`NtDbAwakening::ingest_causal` 写入时打的域标）：
+    /// `MemoryType::Causal` 有第二个生产者 —— `consciousness.reason()` 把推理结论
+    /// 也存成 Causal（域 `reasoning`，content 形如「演绎(xxx)：由A可得，B成立」）。
+    /// 不按域收窄 ⇒ 每轮 200 条推理记忆全判 malformed 且跨轮累积，
+    /// `causal_malformed` 失去可审计意义。域标是本桥接真正拥有的语义。
     fn absorb_causal_rules(
         consciousness: &CrystalConsciousness,
         core: &mut CrystalCore,
@@ -487,7 +493,10 @@ impl CrystalEngine {
         let mut added = 0usize;
         let mut malformed = 0usize;
         for mem in consciousness.memories.values() {
-            if mem.memory_type != super::consciousness::MemoryType::Causal {
+            if mem.memory_type != MemoryType::Causal {
+                continue;
+            }
+            if mem.domain != CAUSAL_RULE_DOMAIN {
                 continue;
             }
             let parsed = mem

@@ -75,7 +75,9 @@ pub use nt_crystal_task_fusion::{
     NtFusedAnswer, NtLlmAsk, NtLlmReply, NtProgressSink, NtScoredAnswer, NtSubtaskRoute,
     NtTaskFusionError, NtTaskLoopConfig, NtTaskLoopReport,
 };
-pub use nt_db_awakening::{AwakenBudget, AwakenReport, NtDbAwakening};
+pub use nt_db_awakening::{
+    AwakenBudget, AwakenReport, CAUSAL_RULE_DOMAIN, NtDbAwakening,
+};
 pub use nt_essence::{
     content_fingerprint, NtEssence, NtEssenceEvidence, MAX_ESSENCE_CHARS, MAX_MECHANISM_CHARS,
     MAX_QUOTE_CHARS,

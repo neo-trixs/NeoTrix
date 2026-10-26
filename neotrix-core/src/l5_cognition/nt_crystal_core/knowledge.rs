@@ -230,7 +230,23 @@ impl CrystalKnowledge {
     }
 
     /// 添加新因果链
-    pub fn add_pattern(&mut self, pattern: CausalPattern) {
+    pub fn add_pattern(&mut self, mut pattern: CausalPattern) {
+        // id 唯一化：`patterns.len()+1` 式编号在四个前缀（KC-/FP-/KB-/FUSED-）间会撞
+        // id（各自都从 1 起算）⇒ `nt_crystal_reasoning.rs:127` 的
+        // `provenance: format!("Causal:{}", p.id)` 溯源会指向两个不同模式。
+        // 在唯一收口（本方法）内统一消歧：同 id 已存在则追加 `-2`/`-3` 后缀。
+        if self.patterns.iter().any(|p| p.id == pattern.id) {
+            let base = pattern.id.clone();
+            let mut n = 2usize;
+            loop {
+                let candidate = format!("{}-{}", base, n);
+                if !self.patterns.iter().any(|p| p.id == candidate) {
+                    pattern.id = candidate;
+                    break;
+                }
+                n += 1;
+            }
+        }
         self.patterns.push(pattern);
     }
 

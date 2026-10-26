@@ -16,6 +16,14 @@ use std::path::{Path, PathBuf};
 
 use super::consciousness::{CrystalConsciousness, EvolutionPhase, MemoryType, ReasoningType};
 
+/// `causal_rules` 表入意识时的记忆域标签（唯一语义锚点：本桥接只认这一域）。
+///
+/// 为什么需要显式常量：同一个 `MemoryType::Causal` 有**第二个生产者**
+/// （`consciousness.reason()` 推理结论，域 `reasoning`），消费方
+/// `CrystalEngine::absorb_causal_rules` 必须以**域**区分，而不是只按 type 过滤。
+/// 用 pub const + `pub use` 下行，保证两层消费方引用同一真源，杜绝「库写 causal_rule / 引擎读 reasoning」字符串漂移。
+pub const CAUSAL_RULE_DOMAIN: &str = "causal_rule";
+
 /// 觉醒预算（每表上限，防 46万节点灌爆内存）
 pub struct AwakenBudget {
     pub nodes: i64,
@@ -316,14 +324,14 @@ impl NtDbAwakening {
             let id = consciousness.remember(
                 format!("IF {condition} THEN {action} SO {outcome}"),
                 MemoryType::Causal,
-                "causal_rule".to_string(),
+                CAUSAL_RULE_DOMAIN.to_string(),
                 conf.clamp(0.0, 1.0),
             );
             if Self::track(
                 consciousness,
                 domain_seed,
                 domain_hub,
-                "causal_rule".to_string(),
+                CAUSAL_RULE_DOMAIN.to_string(),
                 id,
             ) {
                 report.connections += 1;

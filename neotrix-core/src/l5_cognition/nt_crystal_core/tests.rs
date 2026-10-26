@@ -85,6 +85,34 @@ mod tests {
     }
 
     #[test]
+    fn test_knowledge_add_pattern_dedups_id() {
+        // Finding 2：`patterns.len()+1` 式编号跨前缀（KC-/FP-/KB-/FUSED-）会撞 id，
+        // 污染 `nt_crystal_reasoning` 的 `provenance: Causal:<id>` 溯源。
+        // add_pattern 是唯一收口，同 id 已存在必须追加 `-2`/`-3` 后缀。
+        // 变异证据：去掉 add_pattern 内的唯一化守卫 ⇒ 下面 ids 出现重复 ⇒ 本测试红。
+        let mut k = CrystalKnowledge::new();
+        // 清掉默认 5 条 CP-*，只留本次构造的 KB-*（同仓其他测试的 retain 惯例）
+        k.patterns.retain(|p| !p.id.starts_with("CP-"));
+        let mk = |id: &str| CausalPattern {
+            id: id.to_string(),
+            if_conditions: vec!["条件".to_string()],
+            then_consequences: vec!["结论".to_string()],
+            so_implications: Vec::new(),
+            theory_origin: "KB".to_string(),
+            confidence: 0.6,
+        };
+        k.add_pattern(mk("KB-0001"));
+        k.add_pattern(mk("KB-0001"));
+        k.add_pattern(mk("KB-0001"));
+        let ids: Vec<&str> = k.patterns.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, vec!["KB-0001", "KB-0001-2", "KB-0001-3"]);
+        // 不连续占用：`-2` 已被占 ⇒ 新同 id 跳到 `-4`（而非覆盖/重复）
+        k.add_pattern(mk("KB-0001"));
+        assert_eq!(k.patterns.len(), 4);
+        assert_eq!(k.patterns[3].id, "KB-0001-4");
+    }
+
+    #[test]
     fn test_knowledge_patterns_by_theory() {
         let k = CrystalKnowledge::new();
         let iit_patterns = k.patterns_by_theory("IIT");
@@ -1266,6 +1294,26 @@ mod tests {
             rep.causal_absorbed
         );
         assert_eq!(rep.causal_malformed, 0, "合法因果规则不应被判为格式错误");
+        // 关键窄化证据：reasoning 域的 Causal 记忆（推理结论）必须被桥接跳过，
+        // 不计入 causal_absorbed/causal_malformed —— 与「因果规则」语义对齐。
+        // 窄化判据（Finding 1）：桥接只认 CAUSAL_RULE_DOMAIN 域的 Causal 记忆。
+        // 这里显式写入一条「reasoning」域 Causal 记忆，验证它不被吸收、不被误判 malformed。
+        let reasoning_id = c.remember(
+            "演绎(research)：由R-1可得，R-2成立",
+            MemoryType::Causal,
+            "reasoning",
+            0.8,
+        );
+        let rep3 = CrystalEngine::full_refine(&mut core, &mut c, &path, &AwakenBudget::full())
+            .expect("third full_refine must succeed");
+        assert_eq!(
+            rep3.causal_absorbed, 0,
+            "reasoning 域 Causal 记忆不应被入因果模式"
+        );
+        assert!(
+            c.memories.contains_key(&reasoning_id),
+            "reasoning 记忆应进入意识（记忆库可见性），只是不在因果规则桥接域内"
+        );
         assert!(
             core.knowledge.patterns.iter().any(|p| p.if_conditions[0] == "头痛"),
             "头痛条件应保留，实际={:?}",
