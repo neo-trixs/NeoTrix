@@ -176,7 +176,7 @@ where
             SessionEvent::ToolCalled { step, tool, .. } => {
                 // 只记「最近一次工具名」用于 dup_call_limit 的连续相同判定；
                 // 不参与其它投影态（结构化折叠保持最小）。
-                view.last_tool = Some(((*step, tool.clone())));
+                view.last_tool = Some((*step, tool.clone()));
             }
             SessionEvent::Interrupted { .. } => view.interrupted = true,
         }

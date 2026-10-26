@@ -33,6 +33,23 @@ Core 协议面**。本次补齐三件此前完全没有的判据：
 
 ---
 
+## §0.1 追加吸收（2026-10-26）：agentloop 的 forced_final_notice
+
+> 来源：<https://github.com/smhanov/agentloop>（MIT，2026-10-26 实取）第三条核心机制
+> 「budget pressure ⇒ forced final answer」：预算即将耗尽时插入一次性最终回答
+> 指令，防止模型继续叙事计划/循环工具调用。
+
+| # | 上游机制 | 本仓落点 | 状态 |
+|---|---|---|---|
+| S7 | 预算压力 ⇒ 强制最终回答（不再起工具） | `forced_final_notice` + `ForcedFinalReason` | EXTRACTED |
+
+落点：`crates/nt-neocode-rules/src/nt_neocode_session_core.rs`
+（`forced_final_notice` / `ForcedFinalReason`，纯规则，无 I/O；与 I1/I2/I3 同模块）。
+判定：步数预算或 token 预算任一耗尽 ⇒ 返回 `Some(ForcedFinalReason)`；
+已中断 / 无 pending ⇒ 返回 `None`（fail-closed，与 `next_step` 一致）。
+变异自证：`forced_final_notice_on_step_budget` / `forced_final_notice_on_token_budget`
+/ `forced_final_notice_respects_interrupted_and_empty`（关掉对应分支 ⇒ 见红）。
+
 ## §1 逐条吸收判据
 
 | # | 上游判据（AGENTS.md） | 本仓落点 | 状态 |

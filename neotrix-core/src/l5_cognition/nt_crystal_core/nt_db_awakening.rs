@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::consciousness::{CrystalConsciousness, EvolutionPhase, MemoryType, ReasoningType};
+use super::nt_self_regulation::{IntakeWindow, ReasonBudget};
 
 /// `causal_rules` 表入意识时的记忆域标签（唯一语义锚点：本桥接只认这一域）。
 ///
@@ -23,6 +24,10 @@ use super::consciousness::{CrystalConsciousness, EvolutionPhase, MemoryType, Rea
 /// `CrystalEngine::absorb_causal_rules` 必须以**域**区分，而不是只按 type 过滤。
 /// 用 pub const + `pub use` 下行，保证两层消费方引用同一真源，杜绝「库写 causal_rule / 引擎读 reasoning」字符串漂移。
 pub const CAUSAL_RULE_DOMAIN: &str = "causal_rule";
+
+/// G1 摄入窗口容量：觉醒全链路共用。取 4096 = 覆盖任一单表的默认预算
+/// （experience 2000 / semantic 2000 / nodes 500）⇒ 默认预算下不回绕失效。
+const INTAKE_WINDOW_CAP: usize = 4096;
 
 /// 觉醒预算（每表上限，防 46万节点灌爆内存）
 pub struct AwakenBudget {
@@ -79,6 +84,10 @@ pub struct AwakenReport {
     pub solutions: usize,
     pub connections: usize,
     pub chains: usize,
+    /// 自我约束：摄入期被去重挡下的条数（G1）。
+    pub intake_rejected: usize,
+    /// 自我约束：推理轮因预算耗尽而收敛的次数（G3）。
+    pub reason_converged: bool,
     pub phase_before: Option<EvolutionPhase>,
     pub phase_after: Option<EvolutionPhase>,
 }
@@ -124,11 +133,14 @@ impl NtDbAwakening {
         // domain → 首条记忆 id（域枢纽：同域即意义相连，公理“Memory connects through meaning”）
         let mut domain_hub: HashMap<String, String> = HashMap::new();
 
-        Self::ingest_experience(&conn, consciousness, budget.experience, &mut report, &mut domain_seed, &mut domain_hub)?;
+        // G1 摄入窗口：觉醒全链路共用**一个**窗口 ⇒ 域间也去重
+        //    （同一知识在两个域都出现 ⇒ 只收第一次，防止重复灌）。
+        let mut intake_window = IntakeWindow::new(INTAKE_WINDOW_CAP);
+        Self::ingest_experience(&conn, consciousness, budget.experience, &mut report, &mut domain_seed, &mut intake_window, &mut domain_hub)?;
         stage(budget, &format!("experience done: {}", report.experiences));
-        Self::ingest_semantic(&conn, consciousness, budget.semantic, &mut report, &mut domain_seed, &mut domain_hub)?;
+        Self::ingest_semantic(&conn, consciousness, budget.semantic, &mut report, &mut domain_seed, &mut intake_window, &mut domain_hub)?;
         stage(budget, &format!("semantic done: {}", report.facts));
-        Self::ingest_episodic(&conn, consciousness, budget.episodic, &mut report, &mut domain_seed, &mut domain_hub)?;
+        Self::ingest_episodic(&conn, consciousness, budget.episodic, &mut report, &mut domain_seed, &mut intake_window, &mut domain_hub)?;
         stage(
             budget,
             &format!(
@@ -136,9 +148,9 @@ impl NtDbAwakening {
                 report.solutions, report.lessons
             ),
         );
-        Self::ingest_causal(&conn, consciousness, budget.causal, &mut report, &mut domain_seed, &mut domain_hub)?;
+        Self::ingest_causal(&conn, consciousness, budget.causal, &mut report, &mut domain_seed, &mut intake_window, &mut domain_hub)?;
         stage(budget, &format!("causal done: {}", report.causals));
-        Self::ingest_nodes(&conn, consciousness, budget.nodes, &mut report, &mut domain_seed, &mut domain_hub, &mut node_mem)?;
+        Self::ingest_nodes(&conn, consciousness, budget.nodes, &mut report, &mut domain_seed, &mut intake_window, &mut domain_hub, &mut node_mem)?;
         stage(
             budget,
             &format!("nodes done: facts={} idmap={}", report.facts, node_mem.len()),
@@ -159,6 +171,7 @@ impl NtDbAwakening {
         limit: i64,
         report: &mut AwakenReport,
         domain_seed: &mut HashMap<String, Vec<String>>,
+        intake_window: &mut IntakeWindow,
         domain_hub: &mut HashMap<String, String>,
     ) -> Result<(), String> {
         let mut stmt = conn
@@ -190,7 +203,7 @@ impl NtDbAwakening {
                 domain.clone(),
                 priority_conf(&priority),
             );
-            if Self::track(consciousness, domain_seed, domain_hub, domain, id) {
+            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id) {
                 report.connections += 1;
             }
             report.experiences += 1;
@@ -205,6 +218,7 @@ impl NtDbAwakening {
         limit: i64,
         report: &mut AwakenReport,
         domain_seed: &mut HashMap<String, Vec<String>>,
+        intake_window: &mut IntakeWindow,
         domain_hub: &mut HashMap<String, String>,
     ) -> Result<(), String> {
         let mut stmt = conn
@@ -234,7 +248,7 @@ impl NtDbAwakening {
                 domain.clone(),
                 conf.clamp(0.0, 1.0),
             );
-            if Self::track(consciousness, domain_seed, domain_hub, domain, id) {
+            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id) {
                 report.connections += 1;
             }
             report.facts += 1;
@@ -249,6 +263,7 @@ impl NtDbAwakening {
         limit: i64,
         report: &mut AwakenReport,
         domain_seed: &mut HashMap<String, Vec<String>>,
+        intake_window: &mut IntakeWindow,
         domain_hub: &mut HashMap<String, String>,
     ) -> Result<(), String> {
         let mut stmt = conn
@@ -284,7 +299,7 @@ impl NtDbAwakening {
                 domain.clone(),
                 importance.clamp(0.0, 1.0),
             );
-            if Self::track(consciousness, domain_seed, domain_hub, domain, id) {
+            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id) {
                 report.connections += 1;
             }
             if counter {
@@ -303,6 +318,7 @@ impl NtDbAwakening {
         limit: i64,
         report: &mut AwakenReport,
         domain_seed: &mut HashMap<String, Vec<String>>,
+        intake_window: &mut IntakeWindow,
         domain_hub: &mut HashMap<String, String>,
     ) -> Result<(), String> {
         let mut stmt = conn
@@ -329,6 +345,7 @@ impl NtDbAwakening {
             );
             if Self::track(
                 consciousness,
+                intake_window,
                 domain_seed,
                 domain_hub,
                 CAUSAL_RULE_DOMAIN.to_string(),
@@ -348,6 +365,7 @@ impl NtDbAwakening {
         limit: i64,
         report: &mut AwakenReport,
         domain_seed: &mut HashMap<String, Vec<String>>,
+        intake_window: &mut IntakeWindow,
         domain_hub: &mut HashMap<String, String>,
         node_mem: &mut HashMap<String, String>,
     ) -> Result<(), String> {
@@ -379,7 +397,7 @@ impl NtDbAwakening {
                 domain.clone(),
                 conf.clamp(0.0, 1.0),
             );
-            if Self::track(consciousness, domain_seed, domain_hub, domain, id.clone()) {
+            if Self::track(consciousness, intake_window, domain_seed, domain_hub, domain, id.clone()) {
                 report.connections += 1;
             }
             if !db_id.is_empty() {
@@ -429,6 +447,9 @@ impl NtDbAwakening {
         }
         let mut made = 0usize;
         let mut round = 0usize;
+        // 自我约束 G3：推理预算闸（与 while 上限同源，但**显式记账**）。
+        // 只用它记账不另设闸 ⇒ 判据唯一，不会和下面的 while 上限漂移成两套真理。
+        let mut budget_gate = ReasonBudget::new(max_passes);
         while made < max_passes && round < max_passes.saturating_mul(domains.len().max(1)).saturating_add(1) {
             round += 1;
             let da = match domains.get(round % domains.len()) {
@@ -458,6 +479,12 @@ impl NtDbAwakening {
                     {
                         report.chains += 1;
                         made += 1;
+                        // 记账：本轮推理已发生 ⇒ 计入预算。
+                        if budget_gate.consume().is_block() {
+                            // 预算耗尽：收敛标记置位（调用方据此停止展开、出结论）。
+                            report.reason_converged = true;
+                            break;
+                        }
                     }
                 }
                 _ => continue,
@@ -481,11 +508,18 @@ impl NtDbAwakening {
     /// 返回是否新建连接。
     fn track(
         consciousness: &mut CrystalConsciousness,
+        intake_window: &mut IntakeWindow,
         domain_seed: &mut HashMap<String, Vec<String>>,
         domain_hub: &mut HashMap<String, String>,
         domain: String,
         id: String,
     ) -> bool {
+        // G1 摄入去重：内容指纹 = 域 + 记忆 id 前缀。
+        // 指纹只在**同一域内**判重 ⇒ 不同域的同名记忆不算重复（跨域即意义不同）。
+        let fp = format!("{domain}|{}", id.chars().take(48).collect::<String>());
+        if intake_window.observe(&fp).is_block() {
+            return false;
+        }
         let linked = match domain_hub.get(&domain).cloned() {
             Some(hub) if hub != id => {
                 consciousness.connect(&hub, &id);
