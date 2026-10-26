@@ -38,6 +38,41 @@
 - 域插件方案 `docs/architecture/game/GAME-DOMAIN-PLUGIN-PLAN-2026-10-26.md`
   追加 §11 实施记录（本轮只做 P4，P1/P2/P3/P5 未动）。
 
+### 追加（同日第二段）：9 条市场清单的熔炼与去重复
+
+起点事实（`nt_registry_audit.py` 原样输出）：`market: json=9 compiled=7 runtime_only=2`
+⇒ `trade_product_queue` / `trade_product_customers` **只存在于 JSON**（`git log -S` 无编译期历史），
+而 `runtime_manifest_entries()` 在找不到/读坏 JSON 时回退编译期常量 ⇒ 这两条能力
+**静默消失**，且回退路径不打日志。
+
+| 改动 | 文件 | 判据 |
+|---|---|---|
+| 编译期补 2 条（schema 与 JSON 逐字等价，含 `"required":[]`） | `crates/nt-core-capability-tree/src/market.rs` | `json清单是编译期清单的超集` 绿 |
+| 清单 doc「5 条」→ 实际 8 条 + 补 `trade_kb` / 两条产品能力的 id→实现表 | 同上 | 与 const 条数一致 |
+| `find_runtime_manifest()` 返回 `None` 时 `eprintln` 告警（与「读坏」分支对齐） | 同上 | 回退不再静默 |
+| 5 个贸易 id 从 **4 处手抄** 收敛成模块级 `ID_*` + `TRADE_CAPABILITY_IDS`（金丝雀登记 / bootstrap 条数判据 / 两个测试共用） | `neotrix-core/src/l5_cognition/nt_core_consciousness/consciousness_runtime.rs` | `capability_` 146 个测试绿 |
+| 两个复制粘贴派发器 → `dispatch_product_read(endpoint, canary_id, label)` + 两个薄包装（**保留原函数名**：`nt_trade_plugin_wiring.py` T6 按名断言） | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs` | `tree_dispatch` 11 个测试绿；wiring T6 绿 |
+| 门输出纠谎：原本**无条件**印「与编译期不同 = 兜底落后」，两侧补齐后仍在说「不同」 | `plugins/scripts/ops/nt_trade_plugin_wiring.py` | 现在真比较；`--selftest` 7/7 |
+| 台账证据串「TRADE_MANIFEST 5 条」→ 8 + OFFICE 1，注明 JSON 为运行期真源 | `config/capability_systems.toml` | — |
+
+门实测（本窗，2026-10-26）：
+
+- `check-executor-registry.sh`：`9 条 / 声称可执行 8 / 阻塞 1`，`PASS`，rc=0。
+- `nt_registry_audit.py`：`market: json=9 compiled=9 runtime_only=0`；其余 2 个 FAIL
+  （`NtIngestionPlugin` 重复 impl、72≠71）是他窗 crystal_plugins 领域，既有。
+- `nt_trade_plugin_wiring.py`：`PASS`；`--selftest` 7/7。
+- `cargo test -p nt_core_capability_tree --lib` 241 绿；`-p neotrix --lib` 的
+  `nt_trade` 247 / `capability_` 146 / `tree_dispatch` 11 绿。
+- `nt-registry-determinism.sh`：**首次 FAIL**（`target/debug/neotrix-capability` 是 15:26 的旧二进制），
+  `NT_REGISTRY_REBUILD=1` 重建后 `PASS：5 次逐字节一致、326 节点 / 43 边零丢失`
+  ⇒ 该红是陈旧产物，不是源码回归（结论按「重建后再判」记）。
+
+未动（刻意）：9 个 id **不合并** —— 它们对应不同数据源/操作（`trade_kb` 的
+`customers` 读本地 SQLite，`trade_product_customers` 读产品 HTTP `/v1/customers`），
+合并 id 就是谎报。`foreign_trade_full_cycle` 仍是唯一 `Scaffold`（阻塞记录 1 条）。
+`consciousness_runtime.rs` 里那段被历史编辑拆成两截的 `bootstrap` 文档（两处
+「按拓扑序…」摘要 + 两处 `# Errors`）**仍是重复的**，本轮只修代码面，未删散文。
+
 ### 顺带修掉的 HEAD 既有破损（与本轮功能无关，但阻塞验证）
 
 | 现象 | 归属判定 | 修法 |
@@ -48,8 +83,24 @@
 
 ## 4. 正在改的文件（逐个列）
 
+### 4.1 第一段（P4 产物面）
+
 无。本轮声明清单 15 个路径全部已进 `0750969dd`，归属门实测
 `declared=15 commit_files=15 undeclared=0`。
+
+### 4.2 第二段（清单熔炼）
+
+无未提交改动。声明清单 5 个路径全部已进 **`ce9eaf03a`**：
+
+```
+config/capability_systems.toml
+crates/nt-core-capability-tree/src/market.rs
+neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs
+neotrix-core/src/l5_cognition/nt_core_consciousness/consciousness_runtime.rs
+plugins/scripts/ops/nt_trade_plugin_wiring.py
+```
+
+归属门实测 `declared=5 commit_files=5 undeclared=0`。
 
 **唯一刻意未提交的文件**：
 
@@ -108,17 +159,16 @@
 
 ### 8.1 worktree 去向
 
-`bash plugins/scripts/ops/nt_worktree_gate.sh check` 输出（2026-10-26 16:31 现取）：
+`bash plugins/scripts/ops/nt_worktree_gate.sh check` 输出（2026-10-26 17:17 现取，第二段提交后）：
 
 ```
-[worktree-gate] repo=/Users/neo/Downloads/neotrix mode=check
-------------------------------------------------------------
-路径 | HEAD | 分支 | 脏 | 体积 | target | 近3h活动
---------------------------------------------------------------------------
-[worktree-gate] ℹ️  **主树**：74 处未提交 | target 12534M（只报告，不影响退出码）
+[worktree-gate] ℹ️  **主树**：63 处未提交 | target 12685M（**只报告，不影响退出码**）
 [worktree-gate] worktree=0 个 | 合计 0M | target 占 0M
 [worktree-gate] 带未提交改动: 0 个 | 近3h有改动: 0 个
+[worktree-gate] 💾 兜底 patch 存量：31 个 / 26M（超7天未认领 18 个，认领后自行删除）
 ```
+
+（16:31 首测为 74 处 / target 12534M；两段提交后降到 63 处。剩下的都不是本窗的。）
 
 本会话新建的 worktree：
 
@@ -156,6 +206,8 @@
 - ☑ 关键动作当轮硬验：`git cat-file -t 0750969dd` → `commit`；
   `git show --stat 0750969dd` → 15 文件 / 3389 insertions / 15 deletions；
   `check-commit-attribution.sh` → `declared=15 commit_files=15 undeclared=0`；
+  `git cat-file -t ce9eaf03a` → `commit`；`git show --stat ce9eaf03a` →
+  5 文件 / 144 insertions / 71 deletions；归属门 → `declared=5 commit_files=5 undeclared=0`；
   数据集用 `find` 计数 7401 文件、`du -sh` 36G、校验器输出
   `files expected: 3699 / ok: 3699 / missing: 0 / size mismatch: 0`，
   字节数 `38680167995` 两侧**逐字节相等**。
@@ -182,3 +234,23 @@
 | `render/save.rs` 临时目录撞车 | `SystemTime` 重复率探针（独立 `rustc -O` 小程序，8 线程 4 万次）实测 31546 重复 ⇒ HEAD 既有 flaky | 本轮代修，已标注 |
 | `cargo check --all-targets` 的 4 个 error | 全部指向 `bin/nt_neocode.rs`，该文件不在 `0750969dd` 文件集内且 mtime 15:44（他窗） | **他窗**，默认不代改（该文件含大量他窗 WIP，代改会夹带） |
 | absorption 证据门 3 份违规 | 三份均为 `??` 未跟踪、mtime 16:06/16:18（他窗），我那份不在列表 | **他窗**，不动 |
+
+### 8.7 第二段（清单熔炼）复跑的门
+
+改 `.rs` 后按「门记录纪律」全部重跑（2026-10-26 17:0x-17:1x 现取）：
+
+| 门 | 结果 |
+|---|---|
+| `cargo test -p nt_core_capability_tree --lib` | 241 passed（含 `json清单是编译期清单的超集`） |
+| `cargo test -p neotrix --lib nt_trade` / `capability_` / `tree_dispatch` | 247 / 146 / 11 passed |
+| `cargo check -p neotrix --lib` | Finished（0 error） |
+| `check-executor-registry.sh` | 9 条 / 声称可执行 8 / 阻塞 1，`PASS`，rc=0 |
+| `nt_registry_audit.py` | `market: json=9 compiled=9 runtime_only=0`；另 2 个 FAIL 属他窗 `crystal_plugins`（`NtIngestionPlugin` 重复 impl / 72≠71），**既有** |
+| `nt_registry_audit.py --selftest` | 9 dead red + 1 alive green |
+| `nt_trade_plugin_wiring.py` | `PASS`；`--selftest` 7/7 |
+| `nt_lock_audit.py` | 可疑 **0**（改 `.rs` 后重跑） |
+| `nt-no-star-noise.sh` | 仍有红，但**我改的 4 个文件都不在列表**（命中在他窗脚本） |
+| `nt-registry-determinism.sh` | 重建二进制后 `PASS`（5 次逐字节一致 / 326 节点 / 43 边）；首测 FAIL 系 15:26 陈旧二进制 |
+
+`cargo check --all-targets -p neotrix` **仍未跑绿**，原因同 §8.3（他窗
+`bin/nt_neocode.rs` 语法错），本轮不代改。
