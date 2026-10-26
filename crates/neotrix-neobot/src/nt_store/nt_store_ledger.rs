@@ -426,6 +426,79 @@ impl NeobotStore {
         Ok(row)
     }
 
+    /// 按**到达序**（旧→新）读最近的审批决议序列（finding_id + verdict）。
+    ///
+    /// 为什么需要它（而不是只用 `approval_decision_for`）：那个读口按
+    /// **finding_id** 取「最新一条」，回答的是「这条计划批了没有」；而
+    /// 评审熔断（`nt_neocode_rules::NtBreaker`）问的是**另一个问题**——
+    /// 「这个会话最近几次呈递，是不是全被拒」。后者要的是**序列**，
+    /// 且必须按时间序（连击计数对顺序敏感）。
+    ///
+    /// 为什么不做成 SQL 聚合：熔断判据是**状态机**（任一批准即清零），
+    /// 不是计数 —— 用 `COUNT(verdict='deny')` 会把「拒、批、拒」也数成 2，
+    /// 而那不是连击。序列交给纯函数裁决，SQL 只负责取数。
+    ///
+    /// `limit` 只取最近若干条（熔断窗口是「最近几次」，不是全历史）。
+    pub fn approval_decisions_recent(
+        &self,
+        limit: i64,
+    ) -> Result<Vec<(String, String)>, NtBotError> {
+        let limit = limit.clamp(0, i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT session_id,status FROM ledger
+             WHERE purpose='approval-decision'
+             ORDER BY rowid DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit], |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                r.get::<_, String>(1)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        // 取回来的是新→旧；翻成旧→新（连击计数要按发生序）。
+        out.reverse();
+        Ok(out)
+    }
+
+    /// 查一个 finding 属于哪个会话（`convo`；无 ⇒ 空串）。
+    ///
+    /// 为什么需要它：熔断的聚合键是**会话**而不是 finding —— 同一个会话里
+    /// 「计划 A 被拒、计划 B 被拒、计划 C 被拒」就是三连拒（人在反复否决
+    /// 同一个会话的呈递），而跨会话的两次拒不是连击（两个不同的人在批
+    /// 两件不同的事）。键选错会把无关拒绝累加成假熔断。
+    ///
+    /// 会话 id 存在 finding detail 的 JSON 里（`nt_agent` 的 Plan 收束写
+    /// `"convo": <session>`）。解析失败/无该字段 ⇒ 空串，调用方按「无归属」
+    /// 处理（不猜、不摊到别的会话上）。
+    pub fn approval_finding_convo(&self, finding_id: &str) -> Result<String, NtBotError> {
+        let detail: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT error FROM ledger
+                 WHERE purpose='approval-finding' AND session_id=?1
+                 ORDER BY rowid DESC LIMIT 1",
+                params![finding_id],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten();
+        let Some(detail) = detail else {
+            return Ok(String::new());
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&detail) else {
+            return Ok(String::new());
+        };
+        Ok(value
+            .get("convo")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned())
+    }
+
     /// **认领**一次「批一次只放行一次」的批准 —— 原子且持久。
     ///
     /// 返回 `true` = 本调用方赢得了这次认领（这次执行可以放行）；

@@ -30,6 +30,7 @@ use crate::nt_error::NtBotError;
 use crate::nt_store::NeobotStore;
 use crate::nt_store::nt_store_review::ReviewItem;
 use chrono::Utc;
+use nt_neocode_rules::NtBreaker;
 
 /// 每参与者的发言次数上限（对齐 DS Bot 的 `ROOM_TURNS_EACH=2`）。
 pub const TURNS_EACH: i64 = 2;
@@ -55,6 +56,14 @@ pub enum AttentionKind {
     HandoffInterrupted,
     /// 有到期例行。
     RoutineDue,
+    /// 审批熔断：某会话连续多次呈递全被拒（`NtBreaker` 连击达限）。
+    ///
+    /// 与 `NeedsReview` 的分工：那条说「有条计划在等人批」，这条说
+    /// **「这个会话的呈递正在被反复否决」** —— 后者不是等，是空转。
+    /// 人反复拒同一会话的计划，通常意味着方向不对或呈递方式有问题，
+    /// 继续每轮再呈一条只是烧 token。所以它单列，且排序在 `NeedsReview`
+    /// 之后、`HandoffPending` 之前（比「在排队」更该先看）。
+    ApprovalBreaker,
 }
 
 impl AttentionKind {
@@ -64,6 +73,7 @@ impl AttentionKind {
             Self::HandoffPending => "handoff_pending",
             Self::HandoffInterrupted => "handoff_interrupted",
             Self::RoutineDue => "routine_due",
+            Self::ApprovalBreaker => "approval_breaker",
         }
     }
 
@@ -74,6 +84,7 @@ impl AttentionKind {
             Self::HandoffPending => "委托在排队",
             Self::HandoffInterrupted => "委托被中断待确认",
             Self::RoutineDue => "例行到期",
+            Self::ApprovalBreaker => "审批连续被拒（疑似空转）",
         }
     }
 
@@ -84,6 +95,7 @@ impl AttentionKind {
             Self::NeedsReview => 1,
             Self::HandoffPending => 2,
             Self::RoutineDue => 3,
+            Self::ApprovalBreaker => 2,
         }
     }
 }
@@ -137,6 +149,15 @@ pub fn brief(store: &NeobotStore, now_epoch: i64) -> Result<Brief, NtBotError> {
         });
     }
 
+    // ②-b 审批熔断（`NtBreaker`：连 N 次全拒即举起）。
+    //
+    // 位置在 ② 之后：它读的是同一批 finding 的**决议历史**，与「还有哪条
+    // 待批」是两件事 —— 一条计划可能既在待批队列里、又是某会话连拒链的
+    // 一部分。查错（读不出）只降级成「没有熔断」，不放行也不炸。
+    for item in approval_breaker_items(store) {
+        items.push(item);
+    }
+
     // ③ 在途委托（非终态、且不在 ① 里）。
     for h in store.list_handoffs(None)? {
         if h.state.is_terminal() {
@@ -172,6 +193,87 @@ pub fn brief(store: &NeobotStore, now_epoch: i64) -> Result<Brief, NtBotError> {
         items,
         needs_attention,
     })
+}
+
+/// 审批熔断条目（`NtBreaker` 的 neobot 侧接线）。
+///
+/// # 判据（逐字对齐 `nt_neocode_rules::NtBreaker`）
+///
+/// - 计数单位是**会话**（不是 finding、不是全局）：同一会话连续 N 次呈递
+///   全被拒 ⇒ 连击 +1；该会话里出现**任一批准** ⇒ 连击清零。
+/// - 达 `TRIP_LIMIT`（3）⇒ 该会话出一条 `ApprovalBreaker` 条目。
+///
+/// # 为什么按会话而不是按 finding
+///
+/// 一个会话会反复产出计划（每轮一条）。人拒了计划 A 又拒了计划 B 又拒了
+/// 计划 C，这在**这个会话**里就是三连拒；但若这三条分属三个不同会话，
+/// 那是三个不同的人在批三件不同的事，不是连击。用 finding 当键则每次
+/// 都是 1（永不熔断）；用全局当键则会把无关拒绝累加成假熔断。
+///
+/// # 为什么只读最近 N 条
+///
+/// 熔断问的是「**最近**几次是不是全拒」，不是「历史上总共拒过几次」。
+/// 取全历史会让三个月前的一次拒绝永远卡住连击计数（再也不清零）——
+/// 那是把「有界窗口」退化成「永久记过」，与熔断的本意相反。
+///
+/// # 失败面（诚实降级）
+///
+/// 任何一步读不出来 ⇒ 返回空 vec（没有熔断条目），**不炸**：
+/// 简报是「该看谁」的提示面，它自己不该成为故障源。
+pub fn approval_breaker_items(store: &NeobotStore) -> Vec<AttentionItem> {
+    /// 决议回看窗口：只看最近这么多次呈递（含批与拒）。
+    ///
+    /// 取 `TRIP_LIMIT * 4`：够覆盖几次连拒 + 中途一次批准的场景，
+    /// 又不至于把窗口拉到全历史（见上文「有界窗口」）。
+    const WINDOW: i64 = nt_neocode_rules::TRIP_LIMIT as i64 * 4;
+    let Ok(decisions) = store.approval_decisions_recent(WINDOW) else {
+        return Vec::new();
+    };
+    if decisions.is_empty() {
+        return Vec::new();
+    }
+    // 按会话分桶（保序：同一会话内的决议仍按发生序）。
+    //
+    // 为什么不用 `HashMap` + `insert`：需要**保序**才能在桶内按发生序喂
+    // `NtBreaker`（连击计数对顺序敏感）⇒ 用 Vec<(convo, Vec<verdict>)> 线性找。
+    // 桶数上界 = 窗口大小（每次决议最多新建一个桶）⇒ 线性扫不会退化。
+    let mut buckets: Vec<(String, Vec<String>)> = Vec::new();
+    for (finding_id, verdict) in decisions {
+        let convo = store.approval_finding_convo(&finding_id).unwrap_or_default();
+        // 无归属的 finding 不入桶：不知道是谁的呈递，就不能算进任何人的连击
+        // （猜一个会话 = 把别人的拒绝算到这个人头上）。
+        if convo.is_empty() {
+            continue;
+        }
+        match buckets.iter_mut().find(|(c, _)| *c == convo) {
+            Some((_, verdicts)) => verdicts.push(verdict),
+            None => buckets.push((convo, vec![verdict])),
+        }
+    }
+    let mut out = Vec::new();
+    for (convo, verdicts) in buckets {
+        let mut breaker = NtBreaker::new();
+        let mut streak = 0u32;
+        for verdict in &verdicts {
+            // `observe(all_rejected)`：这一条是拒 ⇒ 喂 `true`；是批 ⇒ 喂 `false`
+            // （任一批准即清零，与 `NtBreaker` 的判据逐字一致）。
+            let all_rejected = verdict != "allow_once";
+            if breaker.observe(all_rejected) {
+                streak = breaker.streak();
+            }
+        }
+        if streak >= nt_neocode_rules::TRIP_LIMIT {
+            out.push(AttentionItem {
+                kind: AttentionKind::ApprovalBreaker,
+                subject: convo.clone(),
+                note: format!(
+                    "连续 {streak} 次呈递全被拒（NtBreaker 阈值 {}）；继续呈新计划前先确认方向或改呈递方式",
+                    nt_neocode_rules::TRIP_LIMIT
+                ),
+            });
+        }
+    }
+    out
 }
 
 /// 简报的中文渲染（全空时显式写 all-clear，不靠「没输出」表达「都好了」）。
@@ -387,5 +489,117 @@ mod tests {
         let text = render_brief(&b);
         assert!(text.contains("待你处理 2 项"));
         assert!(text.find("h1").expect("h1") < text.find("r1").expect("r1"));
+    }
+
+    // ── 审批熔断（NtBreaker 的 neobot 侧接线）────────────────────────────
+
+    /// 记一条属于 `convo` 的审批 finding（detail 里带 convo，与
+    /// `nt_agent` Plan 收束的形状一致）。
+    fn finding(store: &NeobotStore, id: &str, convo: &str) {
+        store
+            .record_approval_finding(
+                id,
+                "info",
+                &serde_json::json!({"plan_id": id, "convo": convo}).to_string(),
+            )
+            .expect("finding");
+    }
+
+    /// 三连拒同一会话 ⇒ 熔断条目出现。
+    ///
+    /// 探针靶：把 `approval_breaker_items` 的桶键从 convo 换成 finding_id
+    /// ⇒ 每桶只有 1 条 ⇒ 永不熔断 ⇒ 本测红。
+    #[test]
+    fn three_consecutive_denies_trip_breaker() {
+        let s = store();
+        for (i, id) in ["f1", "f2", "f3"].iter().enumerate() {
+            finding(&s, id, "convo-a");
+            s.record_approval_decision(id, "deny", "human", &format!("no {i}"))
+                .expect("deny");
+        }
+        let items = approval_breaker_items(&s);
+        assert_eq!(items.len(), 1, "只有一个会话熔断：{items:?}");
+        assert_eq!(items[0].kind, AttentionKind::ApprovalBreaker);
+        assert_eq!(items[0].subject, "convo-a");
+        assert!(items[0].note.contains('3'), "streak 须呈现在文案里");
+    }
+
+    /// 中途一次批准 ⇒ 连击清零 ⇒ 不熔断。
+    ///
+    /// 这是熔断与「历史总拒数」的**分界判据**：用 `COUNT(verdict='deny')`
+    /// 实现的版本会把 拒/批/拒/拒 数成 3 而误熔断。
+    #[test]
+    fn one_approval_resets_streak() {
+        let s = store();
+        finding(&s, "f1", "convo-a");
+        s.record_approval_decision("f1", "deny", "human", "").expect("d1");
+        finding(&s, "f2", "convo-a");
+        s.record_approval_decision("f2", "allow_once", "human", "").expect("a");
+        finding(&s, "f3", "convo-a");
+        s.record_approval_decision("f3", "deny", "human", "").expect("d2");
+        finding(&s, "f4", "convo-a");
+        s.record_approval_decision("f4", "deny", "human", "").expect("d3");
+        assert!(
+            approval_breaker_items(&s).is_empty(),
+            "批准清零后只剩 2 连拒 ⇒ 不该熔断"
+        );
+    }
+
+    /// 跨会话的拒绝**不是**连击（键选错 = 假熔断）。
+    #[test]
+    fn denies_across_convos_are_not_a_streak() {
+        let s = store();
+        for (i, (id, convo)) in [("f1", "convo-a"), ("f2", "convo-b"), ("f3", "convo-c")]
+            .iter()
+            .enumerate()
+        {
+            finding(&s, id, convo);
+            s.record_approval_decision(id, "deny", "human", &format!("no {i}"))
+                .expect("deny");
+        }
+        assert!(
+            approval_breaker_items(&s).is_empty(),
+            "三个不同会话各拒一次不是连击（假熔断比不熔断更糟）"
+        );
+    }
+
+    /// 无归属的 finding 不入桶（不知道是谁的呈递，就不能算进任何人的连击）。
+    #[test]
+    fn unattributed_findings_do_not_count() {
+        let s = store();
+        for i in 0..5 {
+            let id = format!("f{i}");
+            // detail 无 convo 字段。
+            s.record_approval_finding(&id, "info", r#"{"plan_id":"x"}"#)
+                .expect("finding");
+            s.record_approval_decision(&id, "deny", "human", "").expect("deny");
+        }
+        assert!(approval_breaker_items(&s).is_empty(), "无归属 ⇒ 不熔断");
+    }
+
+    /// 熔断条目进 `brief()`（接线自证：不是只写了个没人调的函数）。
+    #[test]
+    fn breaker_item_reaches_the_brief() {
+        let s = store();
+        for id in ["f1", "f2", "f3"] {
+            finding(&s, id, "convo-a");
+            s.record_approval_decision(id, "deny", "human", "").expect("deny");
+        }
+        let b = brief(&s, 1000).expect("brief");
+        assert!(b.needs_attention);
+        assert!(
+            b.items
+                .iter()
+                .any(|i| i.kind == AttentionKind::ApprovalBreaker && i.subject == "convo-a"),
+            "熔断须出现在简报里：{:?}",
+            b.items
+        );
+        // 渲染层也须说得出这句话（结构在 ≠ 用户看得见）。
+        // 生产面：`bin/neobot.rs` 的启动期简报与 Tauri 都走 `render_brief`。
+        let text = render_brief(&b);
+        assert!(
+            text.contains("approval_breaker") && text.contains("convo-a"),
+            "渲染后的简报须含熔断条目：{text}"
+        );
     }
 }
