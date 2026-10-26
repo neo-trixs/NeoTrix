@@ -1260,7 +1260,19 @@ fn apply_change(id: String, path: String) -> Result<serde_json::Value, String> {
     }
     if let Some(after) = change.after {
         std::fs::write(&path, after).map_err(|e| e.to_string())?;
-        Ok(serde_json::json!({ "applied": true, "path": path, "bytes": after.len() }))
+        // 补账（apply 视为覆盖，before = None）
+        let sink = neotrix_neobot::nt_changes::ChangeSink {
+            store: &store,
+            task_id: &change.change.task_id,
+            workspace: &cfg.data_dir,
+        };
+        sink.write(&path, None, &after).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({
+            "applied": true,
+            "path": path,
+            "bytes": after.len(),
+            "task_id": change.change.task_id,
+        }))
     } else {
         Err("no after content to apply".to_string())
     }
