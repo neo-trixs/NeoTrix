@@ -17,8 +17,8 @@ neotrix-core/src/nt_qwen_mm_manifests.rs	register_qwen_mm_all_global	dead	0	desi
 neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs	edges_as_of	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_di.rs	register_global	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_traits.rs	SkillRunner	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_core_qtest.rs	test_file_count	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_core_layer.rs	name_cn	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l0_substrate/nt_core_qtest.rs	test_file_count	dead	0	deleted	R5/R6 已删(commit 223c08afd): 全仓排除注释后零引用; cargo check 0 errors; 纯独立方法 tests_by_file.len()
+neotrix-core/src/l0_substrate/nt_core_layer.rs	name_cn	dead	0	deleted	R5/R6 已删(commit 223c08afd): 全仓零引用; 非 trait 方法; cargo check 0 errors
 neotrix-core/src/l0_substrate/nt_core_jsonl.rs	emit_tool_call	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_jsonl.rs	emit_tool_result	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_capability_types.rs	health_all	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
@@ -33,9 +33,9 @@ neotrix-core/src/l0_substrate/nt_cost_tracker.rs	AgentCostSummary	dead	0	pending
 neotrix-core/src/l0_substrate/nt_cost_tracker.rs	budget_status	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l0_substrate/nt_cost_tracker.rs	save_budget_config	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
 neotrix-core/src/l0_substrate/nt_cost_tracker.rs	reset_budget_period	dead	0	design-only	R1 已在 security-wiring 基线登记（含定性理由）
-neotrix-core/src/l0_substrate/nt_core_hex.rs	intention_from_string	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_core_telemetry.rs	global_agent_map	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
-neotrix-core/src/l0_substrate/nt_elf_layout.rs	parse_default	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
+neotrix-core/src/l0_substrate/nt_core_hex.rs	intention_from_string	dead	0	deleted	R5/R6 已删(commit 223c08afd): 全仓零引用; 非 trait 方法; cargo check 0 errors
+neotrix-core/src/l0_substrate/nt_core_telemetry.rs	global_agent_map	dead	0	deleted	R5/R6 已删(commit 223c08afd): 唯一消费者是自身; 连同 static GLOBAL_AGENT_MAP 一并删; cargo check 0 errors
+neotrix-core/src/l0_substrate/nt_elf_layout.rs	parse_default	dead	0	deleted	R5/R6 已删(commit 223c08afd): 全仓零调用(测试名含子串但体内不调); cargo check 0 errors
 neotrix-core/src/l0_substrate/nt_core_span.rs	set_gen_ai_operation_name	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_span.rs	set_gen_ai_provider_name	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
 neotrix-core/src/l0_substrate/nt_core_span.rs	set_gen_ai_request_stream	dead	0	pending-review	R6 活模块内的零引用条目，需下一批逐条开码
