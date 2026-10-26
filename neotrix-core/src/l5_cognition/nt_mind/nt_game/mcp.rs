@@ -26,7 +26,7 @@ use super::env::NtGameEnv;
 use super::framework::{Action, StepResult};
 use super::hex_crucible::{HexCrucible, HexCrucibleConfig};
 use super::nt_generator::{
-    generate_from_route, GameRouter, GameSpec, HostFingerprint, SpecGame,
+    generate_from_route, GameRouter, GameSpec, HostFingerprint, Lab, SpecGame, TargetRuntime,
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -466,28 +466,74 @@ impl GameTool for GameGenerateTool {
     }
 
     fn description(&self) -> &str {
-        "把一句自然语言 brief 变成可玩的游戏：返回 GameSpec（唯一真源）、PLAN.md 计划书与逻辑纯度门报告（确定性/无墙钟/可复现/非法动作不改状态/信息隐藏）"
+        "把一句自然语言 brief 变成可玩的游戏：返回 GameSpec（唯一真源）、PLAN.md 计划书与逻辑纯度门报告（确定性/无墙钟/可复现/非法动作不改状态/信息隐藏）；evolve=N 先在冻结评测集上单参数进化 N 轮，export=web 附加自包含可玩 HTML"
     }
 
     fn execute(&self, args: Value) -> Result<Value, String> {
-        let route = route_from_args(&args)?;
         let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+        // 实验台轮数：0 = 不跑（默认，保持原有单次路由行为）；上限 20 防止一次调用
+        // 把工具面拖成重计算。达到目标分或没有可改进邻居时会提前停。
+        let rounds = args
+            .get("evolve")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+            .min(20) as usize;
+
+        let mut route = route_from_args(&args)?;
+
+        // 冻结集上逐个单参数邻居比较：严格更高才替换参考，否则原参考继续。
+        // 拒绝的候选留在报告里作证据，不参与产物生成（生成只用 best_spec）。
+        let lab = if rounds > 0 {
+            let report = Lab::new(route.spec.clone(), 100.0)
+                .map_err(|e| e.to_string())?
+                .run(rounds);
+            route.spec = report.best_spec.clone();
+            Some(report)
+        } else {
+            None
+        };
+
         let game = generate_from_route(route.clone(), seed).map_err(|e| e.to_string())?;
+
+        // Web 产物：`runtime == "web"` 时至少回字节数与哈希（可对账）；
+        // 显式 `export: "web"` 才把 HTML 本体一起返回（调用方要落盘时用）。
+        let explicit_web = args.get("export").and_then(|v| v.as_str()) == Some("web");
+        let web = if explicit_web || route.spec.runtime == TargetRuntime::Web {
+            let artifact = game.web().map_err(|e| e.to_string())?;
+            let mut receipt = serde_json::json!({
+                "bytes": artifact.bytes,
+                "sha256": artifact.sha256,
+                "engine_version": super::nt_generator::nt_web::ENGINE_VERSION,
+            });
+            if explicit_web {
+                receipt["html"] = Value::String(artifact.html);
+            }
+            Some(receipt)
+        } else {
+            None
+        };
+
         let env = game.env();
         let legal: Vec<Value> = env
             .legal_actions()
             .iter()
             .map(|a| serde_json::json!({"kind": a.kind, "params": a.params}))
             .collect();
+        let initial_observation = env.get_text_state(env.current_player());
+        let rules = env.get_game_rules();
+
         Ok(serde_json::json!({
             "spec": game.spec,
+            "seed": seed,
             "plan_markdown": game.plan.to_markdown(),
             "purity": game.purity.to_json(),
             "evidence": route.evidence,
             "notes": route.notes,
             "legal_actions": legal,
-            "initial_observation": env.get_text_state(env.current_player()),
-            "rules": env.get_game_rules(),
+            "initial_observation": initial_observation,
+            "rules": rules,
+            "lab": lab.map(|report| report.to_json()),
+            "web": web,
         }))
     }
 }
@@ -954,5 +1000,81 @@ mod tests {
         assert_eq!(ids.len(), 2);
         assert!(ids.contains(&id1));
         assert!(ids.contains(&id2));
+    }
+
+    #[test]
+    fn game_generate_web_export_returns_self_contained_html() {
+        let reg = GameToolRegistry::new();
+        let out = reg
+            .execute(
+                "game_generate",
+                serde_json::json!({
+                    "brief": "网页版的 4x4 2048 合并游戏",
+                    "seed": 5,
+                    "export": "web",
+                }),
+            )
+            .unwrap();
+        assert_eq!(out["spec"]["runtime"], "Web", "brief 里的「网页」必须选 Web 运行时");
+        let web = &out["web"];
+        assert!(web["bytes"].as_u64().unwrap_or(0) > 1024);
+        assert_eq!(web["sha256"].as_str().unwrap_or_default().len(), 64);
+        let html = web["html"].as_str().expect("export=web 必须回 HTML 本体");
+        assert!(html.contains("NtGameEngine"));
+        assert!(html.contains("window.NT_GAME"));
+        assert!(html.contains("nt-spec"), "规格 JSON 必须内嵌，产物才能离线自洽");
+    }
+
+    #[test]
+    fn game_generate_web_runtime_without_export_returns_receipt_only() {
+        let reg = GameToolRegistry::new();
+        let out = reg
+            .execute(
+                "game_generate",
+                serde_json::json!({"brief": "网页版的 4x4 2048 合并游戏", "seed": 5}),
+            )
+            .unwrap();
+        assert_eq!(out["spec"]["runtime"], "Web");
+        assert!(out["web"]["bytes"].as_u64().unwrap_or(0) > 1024);
+        assert!(
+            out["web"]["html"].is_null(),
+            "未显式 export 时只回字节数与哈希，不把整份 HTML 塞进回执"
+        );
+    }
+
+    #[test]
+    fn game_generate_evolve_uses_lab_best_spec() {
+        let reg = GameToolRegistry::new();
+        let out = reg
+            .execute(
+                "game_generate",
+                serde_json::json!({
+                    "brief": "合并数字的 4x4 消除游戏",
+                    "seed": 9,
+                    "evolve": 2,
+                }),
+            )
+            .unwrap();
+        let lab = &out["lab"];
+        assert!(lab.is_object(), "evolve>0 必须附实验报告");
+        assert_eq!(lab["evaluated"].as_u64(), Some(2), "两轮各评测一个候选");
+        assert!(
+            lab["best_score"].as_f64().unwrap_or(0.0)
+                >= lab["initial_score"].as_f64().unwrap_or(0.0),
+            "接受规则只升不降"
+        );
+        assert_eq!(out["spec"], lab["best_spec"], "产物必须由实验台的最优规格生成");
+    }
+
+    #[test]
+    fn game_generate_without_evolve_has_no_lab_report() {
+        let reg = GameToolRegistry::new();
+        let out = reg
+            .execute(
+                "game_generate",
+                serde_json::json!({"brief": "合并数字的 4x4 消除游戏", "seed": 9}),
+            )
+            .unwrap();
+        assert!(out["lab"].is_null(), "未请求进化时不得白跑评测");
     }
 }

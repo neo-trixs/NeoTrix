@@ -237,14 +237,23 @@ impl From<io::Error> for SaveError {
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
+    /// 每个测试一个独占目录。
+    ///
+    /// 只用纳秒时间戳会撞车（本机实测 8 线程 4 万次取时钟有 31546 次重复：
+    /// macOS 的 `SystemTime` 分辨率在并发下明显粗于纳秒）⇒ 并行跑全模块时
+    /// 两个测试共用同一 `slot_0.sav`，`legacy_binary_save_is_rejected_without_panic`
+    /// 会读到别的用例写的合法 JSON 而假红。计数器补上唯一性。
     fn temp_save_dir() -> PathBuf {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
         let dir = PathBuf::from(format!(
-            "/tmp/neotrix_save_test_{}",
+            "/tmp/neotrix_save_test_{}_{}",
             std::time::SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .as_nanos(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir_all(&dir).unwrap();
         dir

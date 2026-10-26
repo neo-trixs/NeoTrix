@@ -185,6 +185,8 @@ impl Default for Auditor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // `StepOutput` 只在测试里构造（生产路径只读结果），故局部导入。
+    use crate::l1_action::nt_act::agent_loop::StepOutput;
 
     #[test]
     fn test_auditor_basic() {

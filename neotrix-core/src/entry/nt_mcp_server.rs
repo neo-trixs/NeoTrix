@@ -125,7 +125,9 @@ fn tool_catalog() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "brief": {"type": "string", "description": "游戏需求原文（如「做一个 4x4 的 2048 合并游戏」）"},
-                    "seed": {"type": "number", "description": "随机种子（默认 42；同种子必得同局）"}
+                    "seed": {"type": "number", "description": "随机种子（默认 42；同种子必得同局）"},
+                    "evolve": {"type": "number", "description": "在冻结评测集上单参数进化 N 轮（缺省 0 = 不跑，上限 20；只有严格更高分才接受）"},
+                    "export": {"type": "string", "description": "设为 web 时回执附带自包含可玩 HTML（runtime=web 时默认只回 bytes/sha256）"}
                 },
                 "required": ["brief"]
             }

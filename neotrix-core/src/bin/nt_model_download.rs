@@ -88,11 +88,15 @@ struct Args {
     out: PathBuf,
     jobs: Vec<FileJob>,
     force: bool,
+    /// 每文件分块并发。小文件用 1 可避开 HF resolver 限流
+    /// （2026-10-26 实测：默认 16 路并发下大文件多次在第 12 块被 `network error` 打断，
+    /// 降到 1 后再下即通过 sha256 校验）。
+    concurrency: usize,
 }
 
 fn usage() -> &'static str {
-    "用法: nt-model-download --preset qwen35-9b-q4km [--out DIR] [--force]\n\
-     或: nt-model-download --repo OWNER/NAME --file F.gguf [--sha256 OID] [--revision main] --out DIR [--force]"
+    "用法: nt-model-download --preset qwen35-9b-q4km [--out DIR] [--force] [--concurrency N]\n\
+     或: nt-model-download --repo OWNER/NAME --file F.gguf [--sha256 OID] [--revision main] --out DIR [--force] [--concurrency N]"
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -103,6 +107,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut files: Vec<String> = Vec::new();
     let mut shas: Vec<String> = Vec::new();
     let mut force = false;
+    let mut concurrency = 16usize;
     let mut i = 1;
     while i < argv.len() {
         match argv[i].as_str() {
@@ -132,6 +137,17 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 shas.push(argv.get(i).ok_or_else(|| "--sha256 缺参数".to_string())?.clone());
             }
             "--force" => force = true,
+            "--concurrency" => {
+                i += 1;
+                concurrency = argv
+                    .get(i)
+                    .ok_or_else(|| "--concurrency 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--concurrency 必须是正整数".to_string())?;
+                if concurrency == 0 || concurrency > 64 {
+                    return Err("--concurrency 取值 1..=64".to_string());
+                }
+            }
             other => return Err(format!("未知参数 {other}\n{usage}", usage = usage())),
         }
         i += 1;
@@ -141,7 +157,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             return Err(format!("未知预设 {preset}（仅支持 {PRESET_NAME}）"));
         }
         let (r, rev, o, jobs) = preset_9b_q4km(if out.is_empty() { PRESET_OUT_DIR } else { &out });
-        return Ok(Args { repo: r, revision: rev, out: o, jobs, force });
+        return Ok(Args { repo: r, revision: rev, out: o, jobs, force, concurrency });
     }
     if repo.trim().is_empty() || files.is_empty() || out.trim().is_empty() {
         return Err(usage().to_string());
@@ -158,7 +174,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             size: 0,
         })
         .collect();
-    Ok(Args { repo, revision, out: PathBuf::from(out), jobs, force })
+    Ok(Args { repo, revision, out: PathBuf::from(out), jobs, force, concurrency })
 }
 
 /// 落点：`--out` 是目录则 `join(文件名)`；是 `.gguf` 文件则直用（仅单文件模式）。
@@ -186,7 +202,9 @@ async fn main() {
     }
     // `--force` 语义：删权重本体 + `.done` 标记，下次必走完整下载（2026-10-15 修正：
     // 曾只删标记不删权重，但引擎对满长文件信任长度直接返回 ⇒ force 形同虚设）。
-    let engine = DownloadEngine::new(DownloadConfig::default());
+    let mut dl_config = DownloadConfig::default();
+    dl_config.max_concurrent = args.concurrency;
+    let engine = DownloadEngine::new(dl_config);
     let multi = args.jobs.len() > 1;
     let mut ok = 0usize;
     let mut fail = 0usize;
@@ -312,5 +330,21 @@ mod tests {
             dest_for(Path::new("models/x/a.gguf"), &job, false),
             PathBuf::from("models/x/a.gguf")
         );
+    }
+
+    #[test]
+    fn test_parse_concurrency_bounds_and_default() {
+        let base = ["--repo", "o/n", "--file", "a.gguf", "--out", "models/x"];
+        let default = parse_args(&argv_of(&base)).unwrap();
+        assert_eq!(default.concurrency, 16, "缺省沿用引擎默认并发");
+
+        let single = parse_args(&argv_of(&[&base[..], &["--concurrency", "1"]].concat())).unwrap();
+        assert_eq!(single.concurrency, 1);
+
+        // 0 与超上限是用法错误，不是「悄悄夹到边界」（否则限流规避会失效而不报）。
+        assert!(parse_args(&argv_of(&[&base[..], &["--concurrency", "0"]].concat())).is_err());
+        assert!(parse_args(&argv_of(&[&base[..], &["--concurrency", "65"]].concat())).is_err());
+        assert!(parse_args(&argv_of(&[&base[..], &["--concurrency", "x"]].concat())).is_err());
+        assert!(parse_args(&argv_of(&[&base[..], &["--concurrency"]].concat())).is_err());
     }
 }

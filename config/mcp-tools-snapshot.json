@@ -22,11 +22,19 @@
       "name": "consciousness_tick"
     },
     {
-      "description": "把一句自然语言 brief 变成可玩的游戏：返回 GameSpec（唯一真源）、PLAN.md 计划书与逻辑纯度门报告（确定性/无墙钟/可复现/非法动作不改状态/信息隐藏）",
+      "description": "把一句自然语言 brief 变成可玩的游戏：返回 GameSpec（唯一真源）、PLAN.md 计划书与逻辑纯度门报告（确定性/无墙钟/可复现/非法动作不改状态/信息隐藏）；evolve=N 先在冻结评测集上单参数进化 N 轮，export=web 附加自包含可玩 HTML",
       "input_schema": {
         "properties": {
           "brief": {
             "description": "游戏需求原文（如「做一个 4x4 的 2048 合并游戏」）",
+            "type": "string"
+          },
+          "evolve": {
+            "description": "在冻结评测集上单参数进化 N 轮（缺省 0 = 不跑，上限 20；只有严格更高分才接受）",
+            "type": "number"
+          },
+          "export": {
+            "description": "设为 web 时回执附带自包含可玩 HTML（runtime=web 时默认只回 bytes/sha256）",
             "type": "string"
           },
           "seed": {

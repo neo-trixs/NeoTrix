@@ -1,0 +1,294 @@
+{
+  "_note": "由 cargo test ... emit_web_parity_fixture -- --ignored --nocapture 生成；Rust 与 nt_web_engine.js 共读。改动规则后必须重生成，并让 node plugins/scripts/ops/nt_game_web_parity.mjs 绿。",
+  "engine_version": "1",
+  "cases": [
+    {
+      "name": "placement_3x3_line3",
+      "spec": {
+        "name": "Parity Board",
+        "archetype": "BoardDuel",
+        "kernel": "Placement",
+        "players": 2,
+        "board": {
+          "width": 3,
+          "height": 3
+        },
+        "win": {
+          "Line": {
+            "length": 3
+          }
+        },
+        "runtime": "Native",
+        "seed_salt": 0
+      },
+      "seed": 11,
+      "actions": [
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 0
+          }
+        },
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 4
+          }
+        },
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 1
+          }
+        },
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 4
+          }
+        },
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 9
+          }
+        },
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 5
+          }
+        },
+        {
+          "kind": "Claim",
+          "params": {
+            "cell": 2
+          }
+        }
+      ],
+      "fingerprints": [
+        "placement|turn=0|outcome=null|cells=0,0,0,0,0,0,0,0,0|moves=0",
+        "placement|turn=1|outcome=null|cells=1,0,0,0,0,0,0,0,0|moves=1",
+        "placement|turn=2|outcome=null|cells=1,0,0,0,2,0,0,0,0|moves=2",
+        "placement|turn=3|outcome=null|cells=1,1,0,0,2,0,0,0,0|moves=3",
+        "placement|turn=3|outcome=null|cells=1,1,0,0,2,0,0,0,0|moves=3",
+        "placement|turn=3|outcome=null|cells=1,1,0,0,2,0,0,0,0|moves=3",
+        "placement|turn=4|outcome=null|cells=1,1,0,0,2,2,0,0,0|moves=4",
+        "placement|turn=5|outcome=win:0|cells=1,1,1,0,2,2,0,0,0|moves=5"
+      ]
+    },
+    {
+      "name": "slide_merge_4x4",
+      "spec": {
+        "name": "Parity Merge",
+        "archetype": "MergePuzzle",
+        "kernel": "SlideMerge",
+        "players": 1,
+        "board": {
+          "width": 4,
+          "height": 4
+        },
+        "win": {
+          "Tile": {
+            "target": 2048
+          }
+        },
+        "runtime": "Native",
+        "seed_salt": 0
+      },
+      "seed": 7,
+      "actions": [
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "left"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "up"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "right"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "diagonal"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "down"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "left"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "up"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "right"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "down"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "left"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "up"
+          }
+        },
+        {
+          "kind": "Move",
+          "params": {
+            "dir": "right"
+          }
+        }
+      ],
+      "fingerprints": [
+        "slide_merge|turn=0|outcome=null|grid=0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0|score=0|best=0|moves=0|rng=8709371129873690715",
+        "slide_merge|turn=1|outcome=null|grid=0,0,0,0,4,2,0,0,0,0,0,0,0,0,0,0|score=4|best=4|moves=1|rng=13064056694810536069",
+        "slide_merge|turn=2|outcome=null|grid=4,2,0,0,0,0,0,0,0,0,0,0,0,0,2,0|score=4|best=4|moves=2|rng=17418742259747381423",
+        "slide_merge|turn=3|outcome=null|grid=0,0,4,2,0,0,0,0,0,2,0,0,0,0,0,2|score=4|best=4|moves=3|rng=3326683750974675161",
+        "slide_merge|turn=3|outcome=null|grid=0,0,4,2,0,0,0,0,0,2,0,0,0,0,0,2|score=4|best=4|moves=3|rng=3326683750974675161",
+        "slide_merge|turn=4|outcome=null|grid=0,0,0,0,0,0,0,0,0,0,0,0,2,2,4,4|score=8|best=4|moves=4|rng=7681369315911520515",
+        "slide_merge|turn=5|outcome=null|grid=0,0,0,0,0,0,2,0,0,0,0,0,4,8,0,0|score=20|best=8|moves=5|rng=12036054880848365869",
+        "slide_merge|turn=6|outcome=null|grid=4,8,2,0,0,0,0,0,0,0,4,0,0,0,0,0|score=20|best=8|moves=6|rng=16390740445785211223",
+        "slide_merge|turn=7|outcome=null|grid=0,4,8,2,0,0,0,0,0,0,2,4,0,0,0,0|score=20|best=8|moves=7|rng=2298681937012504961",
+        "slide_merge|turn=8|outcome=null|grid=0,0,0,0,0,0,0,0,0,4,8,2,0,4,2,4|score=20|best=8|moves=8|rng=6653367501949350315",
+        "slide_merge|turn=9|outcome=null|grid=0,0,0,2,0,0,0,0,4,8,2,0,4,2,4,0|score=20|best=8|moves=9|rng=11008053066886195669",
+        "slide_merge|turn=10|outcome=null|grid=8,8,2,2,0,2,4,0,0,2,0,0,0,0,0,0|score=28|best=8|moves=10|rng=15362738631823041023",
+        "slide_merge|turn=11|outcome=null|grid=0,0,16,4,0,0,2,4,2,0,0,2,0,0,0,0|score=48|best=16|moves=11|rng=1270680123050334761"
+      ]
+    },
+    {
+      "name": "draft_2p_rounds5",
+      "spec": {
+        "name": "Parity Draft",
+        "archetype": "CardDuel",
+        "kernel": "Draft",
+        "players": 2,
+        "board": {
+          "width": 0,
+          "height": 0
+        },
+        "win": {
+          "HighestScore": {
+            "rounds": 5
+          }
+        },
+        "runtime": "Native",
+        "seed_salt": 0
+      },
+      "seed": 3,
+      "actions": [
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 9
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 1
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "Pick",
+          "params": {
+            "index": 0
+          }
+        }
+      ],
+      "fingerprints": [
+        "draft|turn=0|outcome=null|hands=2:20,7:80,5:50,0:10,9:10;8:100,4:40,6:60,1:15,3:30|scores=0,0|round=0|moves=0",
+        "draft|turn=1|outcome=null|hands=7:80,5:50,0:10,9:10;8:100,4:40,6:60,1:15,3:30|scores=20,0|round=0|moves=1",
+        "draft|turn=1|outcome=null|hands=7:80,5:50,0:10,9:10;8:100,4:40,6:60,1:15,3:30|scores=20,0|round=0|moves=1",
+        "draft|turn=2|outcome=null|hands=7:80,5:50,0:10,9:10;4:40,6:60,1:15,3:30|scores=20,100|round=1|moves=2",
+        "draft|turn=3|outcome=null|hands=7:80,0:10,9:10;4:40,6:60,1:15,3:30|scores=70,100|round=1|moves=3",
+        "draft|turn=4|outcome=null|hands=7:80,0:10,9:10;6:60,1:15,3:30|scores=70,140|round=2|moves=4",
+        "draft|turn=5|outcome=null|hands=0:10,9:10;6:60,1:15,3:30|scores=150,140|round=2|moves=5",
+        "draft|turn=6|outcome=null|hands=0:10,9:10;1:15,3:30|scores=150,200|round=3|moves=6",
+        "draft|turn=7|outcome=null|hands=9:10;1:15,3:30|scores=160,200|round=3|moves=7",
+        "draft|turn=8|outcome=null|hands=9:10;3:30|scores=160,215|round=4|moves=8",
+        "draft|turn=9|outcome=null|hands=;3:30|scores=170,215|round=4|moves=9",
+        "draft|turn=10|outcome=win:1|hands=;|scores=170,245|round=5|moves=10"
+      ]
+    }
+  ]
+}

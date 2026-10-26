@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0d10;
+    --panel: #12161c;
+    --line: #242b35;
+    --text: #e6e9ef;
+    --muted: #97a1b2;
+    --gold: #d8b46a;
+    --gold-soft: #3a3020;
+    --win: #7fbf8f;
+    --bad: #d98b8b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    min-height: 100vh;
+    display: grid;
+    place-items: start center;
+    padding: 32px 16px 64px;
+  }
+  main { width: min(720px, 100%); }
+  h1 { font-size: 22px; line-height: 1.3; margin: 0 0 4px; letter-spacing: .01em; }
+  .meta { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  .status { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .status.win { border-color: #2f4a36; color: var(--win); }
+  .status.draw { border-color: #4a4530; color: var(--gold); }
+  .board { margin: 0 0 14px; }
+  .grid { display: grid; gap: 8px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+  .cell {
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cell:disabled { cursor: default; opacity: .72; }
+  .cell:not(:disabled):hover { border-color: var(--gold); background: var(--gold-soft); }
+  .tile { display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); aspect-ratio: 1; font-weight: 600; }
+  .tile.v2 { color: #c9d3e3; }
+  .tile.v4 { color: #a9c7e8; }
+  .tile.v8 { color: #8fb6e8; }
+  .tile.v16 { color: #7fc7c0; }
+  .tile.v32 { color: #86c99a; }
+  .tile.v64 { color: #d8c07f; }
+  .tile.v128 { color: var(--gold); }
+  .tile.v256, .tile.v512, .tile.v1024, .tile.v2048, .tile.v4096 { color: #f0d9a3; background: var(--gold-soft); }
+  .tile.v0 { color: transparent; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  button.action {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button.action:not(:disabled):hover { border-color: var(--gold); }
+  button.action:disabled { cursor: default; opacity: .45; }
+  .scores { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .scores strong { color: var(--text); font-weight: 600; }
+  .hand { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  .card {
+    min-width: 76px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .card small { display: block; color: var(--muted); font-size: 11px; }
+  .card:not(:disabled):hover { border-color: var(--gold); }
+  .card:disabled { cursor: default; opacity: .45; }
+  .log { min-height: 1.55em; margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .log.bad { color: var(--bad); }
+  .controls { display: flex; gap: 8px; margin: 0 0 18px; }
+  details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  pre { white-space: pre-wrap; word-break: break-word; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{TITLE}}</h1>
+  <p class="meta">{{ARCHETYPE}} · {{PLAYERS}} 人 · 种子 {{SEED}}</p>
+  <p id="nt-status" class="status"></p>
+  <div id="nt-board" class="board"></div>
+  <div id="nt-actions" class="actions"></div>
+  <div id="nt-hand" class="hand"></div>
+  <div id="nt-scores" class="scores"></div>
+  <p id="nt-log" class="log" aria-live="polite"></p>
+  <div class="controls">
+    <button id="nt-restart" class="action" type="button">重开（同种子）</button>
+    <button id="nt-next-seed" class="action" type="button">换种子</button>
+  </div>
+  <details>
+    <summary>规则</summary>
+    <pre>{{RULES}}</pre>
+  </details>
+  <details>
+    <summary>状态指纹（跨运行时对账）</summary>
+    <pre id="nt-fingerprint"></pre>
+  </details>
+  <details>
+    <summary>自动化接口</summary>
+    <pre>window.NT_GAME.state() / legalActions() / step(action) / reset(seed) / fingerprint()</pre>
+  </details>
+</main>
+<noscript>这个游戏需要 JavaScript。</noscript>
+<script id="nt-spec" type="application/json">{{SPEC_JSON}}</script>
+<script id="nt-config" type="application/json">{"seed":"{{SEED}}","seedSalt":"{{SEED_SALT}}","engineVersion":"{{ENGINE_VERSION}}"}</script>
+<script>{{ENGINE_JS}}</script>
+<script>
+(function () {
+  'use strict';
+  var spec = JSON.parse(document.getElementById('nt-spec').textContent);
+  var cfg = JSON.parse(document.getElementById('nt-config').textContent);
+  var game = NtGameEngine.createGame(spec, cfg.seed, cfg.seedSalt);
+  var message = '';
+
+  var el = {
+    status: document.getElementById('nt-status'),
+    board: document.getElementById('nt-board'),
+    actions: document.getElementById('nt-actions'),
+    hand: document.getElementById('nt-hand'),
+    scores: document.getElementById('nt-scores'),
+    log: document.getElementById('nt-log'),
+    fingerprint: document.getElementById('nt-fingerprint'),
+    restart: document.getElementById('nt-restart'),
+    nextSeed: document.getElementById('nt-next-seed')
+  };
+
+  function lucky(value) { return value <= 0 ? '?' : String.fromCharCode(96 + value); }
+
+  function fileName(action) {
+    if (!action) { return '?'; }
+    if (action.kind === 'Claim') { return 'Claim ' + action.params.cell; }
+    if (action.kind === 'Move') { return 'Move ' + action.params.dir; }
+    if (action.kind === 'Pick') { return 'Pick #' + action.params.index; }
+    return action.kind;
+  }
+
+  function play(action) {
+    var result = game.apply(action);
+    message = result.applied
+      ? fileName(action) + ' 已执行'
+      : (result.reason || '动作被拒绝');
+    el.log.className = result.applied ? 'log' : 'log bad';
+    render();
+    return result;
+  }
+
+  function actionButton(label, action, disabled) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'action';
+    b.textContent = label;
+    b.disabled = !!disabled;
+    b.addEventListener('click', function () { play(action); });
+    return b;
+  }
+
+  function renderBoard(state) {
+    el.board.textContent = '';
+    el.board.className = 'board';
+    if (state.kernel === 'Placement') {
+      el.board.classList.add('grid');
+      el.board.style.setProperty('--cols', String(spec.board.width));
+      var open = {};
+      state.legalActions.forEach(function (a) { open[a.params.cell] = true; });
+      state.cells.forEach(function (value, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cell';
+        b.textContent = value === 0 ? '' : lucky(value);
+        b.disabled = state.terminal || value !== 0 || !open[i];
+        b.setAttribute('aria-label', '格子 ' + i);
+        b.addEventListener('click', function () { play({ kind: 'Claim', params: { cell: i } }); });
+        el.board.appendChild(b);
+      });
+      return;
+    }
+    if (state.kernel === 'SlideMerge') {
+      el.board.classList.add('grid');
+      el.board.style.setProperty('--cols', String(spec.board.width));
+      state.grid.forEach(function (value) {
+        var cell = document.createElement('div');
+        cell.className = 'tile v' + value;
+        cell.textContent = value === 0 ? '' : String(value);
+        el.board.appendChild(cell);
+      });
+      state.legalActions.forEach(function (a) {
+        var label = { left: '左移', right: '右移', up: '上移', down: '下移' }[a.params.dir] || a.params.dir;
+        el.actions.appendChild(actionButton(label, a, false));
+      });
+      return;
+    }
+    el.board.classList.add('grid');
+    el.board.style.setProperty('--cols', '1');
+    var round = document.createElement('div');
+    round.className = 'tile';
+    round.textContent = state.board[0] || '';
+    el.board.appendChild(round);
+  }
+
+  function render() {
+    var state = game.state();
+    el.board.textContent = '';
+    el.actions.textContent = '';
+    el.hand.textContent = '';
+    el.scores.textContent = '';
+
+    if (state.terminal) {
+      el.status.className = 'status ' + (state.outcome && state.outcome.kind === 'win' ? 'win' : 'draw');
+      el.status.textContent = state.outcome && state.outcome.kind === 'win'
+        ? '玩家 ' + state.outcome.player + ' 获胜（共 ' + state.turn + ' 手）'
+        : '对局结束（共 ' + state.turn + ' 手）';
+    } else {
+      el.status.className = 'status';
+      el.status.textContent = '轮到玩家 ' + state.currentPlayer + '（第 ' + (state.turn + 1) + ' 手）';
+    }
+
+    renderBoard(state);
+
+    if (state.kernel === 'Draft') {
+      (state.privateHand || []).forEach(function (card, index) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'card';
+        b.innerHTML = '<strong>' + card.value + '</strong><small>#' + card.id + '</small>';
+        b.disabled = state.terminal;
+        b.addEventListener('click', function () { play({ kind: 'Pick', params: { index: index } }); });
+        el.hand.appendChild(b);
+      });
+    }
+
+    state.scores.forEach(function (score, i) {
+      var span = document.createElement('span');
+      span.innerHTML = 'P' + i + ' <strong>' + score + '</strong>';
+      el.scores.appendChild(span);
+    });
+
+    el.log.textContent = message;
+    el.fingerprint.textContent = game.publicFingerprint();
+  }
+
+  el.restart.addEventListener('click', function () {
+    game.reset(game.seed);
+    message = '同种子重开';
+    el.log.className = 'log';
+    render();
+  });
+  el.nextSeed.addEventListener('click', function () {
+    game.reset(game.seed + 1n);
+    message = '换种子重开';
+    el.log.className = 'log';
+    render();
+  });
+  document.addEventListener('keydown', function (event) {
+    var map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    if (map[event.key] && spec.kernel === 'SlideMerge') {
+      event.preventDefault();
+      play({ kind: 'Move', params: { dir: map[event.key] } });
+    }
+  });
+
+  window.NT_GAME = {
+    engineVersion: NtGameEngine.version,
+    spec: spec,
+    state: function () { return game.state(); },
+    legalActions: function () { return game.legalActions(); },
+    viewFor: function (player) { return game.viewFor(player); },
+    step: function (action) { return play(action); },
+    reset: function (seed) {
+      if (seed === undefined || seed === null) { game.reset(game.seed); }
+      else { game.reset(seed); }
+      render();
+      return game.state();
+    },
+    fingerprint: function () { return game.fingerprint(); },
+    publicFingerprint: function () { return game.publicFingerprint(); },
+    text: function () { return game.text(); },
+    seed: function () { return game.seedText(); }
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

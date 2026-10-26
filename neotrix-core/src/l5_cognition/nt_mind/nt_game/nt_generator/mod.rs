@@ -32,14 +32,17 @@
 //! 逐条对应见 `docs/architecture/absorption/ABSORPTION-GAMEDEV-SKILLS-2026-10-21.md`。
 
 pub mod nt_brief;
+pub mod nt_lab;
 pub mod nt_plan;
 pub mod nt_spec;
 pub mod nt_synth;
+pub mod nt_web;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub use nt_brief::{Capability, CapabilityBundle, GameRouter, HostFingerprint, RouteOutcome, Workflow};
+pub use nt_lab::{evaluate as evaluate_lab, Lab, LabReport, PolicyKind, FROZEN_CASES};
 pub use nt_plan::{AssetEntry, AssetKind, AssetManifest, AssetStatus, GamePlan, PlanSection, StyleFormula};
 pub use nt_spec::{
     Archetype, BoardSpec, GameSpec, GameSpecError, Kernel, TargetRuntime, WinCondition,
@@ -48,6 +51,7 @@ pub use nt_synth::{
     DeterministicRng, DraftCard, DraftState, GameCoreState, LogicPurityReport, PlacementState,
     PlayerView, PurityCheck, PurityStatus, SlideState, SpecGame, Synthesizer,
 };
+pub use nt_web::{export_web, parity_fingerprint, WebArtifact, WebExportError};
 
 /// 生成出来的游戏 —— 规格 + 环境 + 计划书 + 纯度报告的合体。
 ///
@@ -59,6 +63,8 @@ pub struct GeneratedGame {
     pub plan: GamePlan,
     /// 纯度门报告（自证）。
     pub purity: LogicPurityReport,
+    /// 生成时使用的种子（Web 产物与重放共用）。
+    pub seed: u64,
     /// 可玩环境（实现 `NtGameEnv`）。
     env: Box<dyn super::env::NtGameEnv>,
 }
@@ -72,6 +78,13 @@ impl GeneratedGame {
     /// 取出环境（转移所有权）。
     pub fn into_env(self) -> Box<dyn super::env::NtGameEnv> {
         self.env
+    }
+
+    /// 导出可玩网页（`TargetRuntime::Web` 的真实产物）。
+    ///
+    /// 纯函数；落盘由入口层决定。
+    pub fn web(&self) -> Result<WebArtifact, WebExportError> {
+        export_web(&self.spec, self.seed)
     }
 
     /// JSON 摘要（写进 MCP 回执）。
@@ -110,6 +123,7 @@ pub fn generate_from_route(
         spec: route.spec,
         plan,
         purity,
+        seed,
         env: Box::new(env),
     })
 }
