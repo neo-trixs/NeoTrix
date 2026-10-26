@@ -121,9 +121,9 @@ impl ManifestEntry {
     }
 }
 
-/// 贸易能力的市场清单（**5 条**）。
+/// 贸易能力的市场清单（**8 条**）。
 ///
-/// # 这 5 条是**既有契约**（`7187e0b9`，2026-10-03，早于本轮），不是编造
+/// # 前 6 条是**既有契约**（`7187e0b9`，2026-10-03，早于本轮），不是编造
 ///
 /// 每个 id 都能在对应实现模块里找到**字面同串 + 注册调用**：
 ///
@@ -134,6 +134,21 @@ impl ManifestEntry {
 /// | `NT-MIND::trade::trade_production_logistics` | `…/production_logistics.rs` |
 /// | `NT-MIND::trade::trade_finance_compliance` | `…/finance_compliance.rs` |
 /// | `NT-MIND::trade::foreign_trade_full_cycle` | `…/full_cycle.rs` |
+/// | `NT-ACT::nt_act_trade::trade_kb` | `…/nt_trade_kb/` + `…/tree_dispatch.rs::dispatch_trade_kb` |
+///
+/// # 后 2 条（2026-10-26 补齐）：JSON 有、编译期没有 ⇒ 回退会静默丢能力
+///
+/// `trade_product_queue` / `trade_product_customers` 自始只存在于
+/// `config/market-manifest.json`（`git log -S` 无编译期历史），而
+/// [`runtime_manifest_entries`] 在 JSON 缺失/损坏时回退本常量 ⇒ 那两条
+/// 能力会**凭空消失**，且回退路径不报错（见 `json清单是编译期清单的超集`）。
+/// 两者走跨进程 HTTP（`nt_trade_product_client`），事实源在产品侧，
+/// 仓内只做传输与派发（`tree_dispatch.rs` 两个 `dispatch_trade_product_*`）。
+///
+/// | id | 派发面 |
+/// |---|---|
+/// | `NT-ACT::nt_act_trade::trade_product_queue` | `…/tree_dispatch.rs::dispatch_trade_product_queue` |
+/// | `NT-ACT::nt_act_trade::trade_product_customers` | `…/tree_dispatch.rs::dispatch_trade_product_customers` |
 ///
 /// # 历史注记（2026-10-10）：曾有另一套点号 id 能力
 /// （`trade.price_calculator` 等 4 个，随旧 `TradeCapabilityRegistry`
@@ -235,6 +250,31 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         // 该 schema 是**跑得通的实现**的一部分，不是先写 schema 再凑实现。
         input_schema_json: Some(
             r#"{"type":"object","properties":{"action":{"type":"string","enum":["stats","price","quote","rules","assets","customers","contracts"]},"model":{"type":"string"},"dn":{"type":"string"},"pn":{"type":"string"},"kind":{"type":"string"},"supplier":{"type":"string"},"subcategory":{"type":"string"},"apply":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]},"keyword":{"type":"string"},"country":{"type":"string"},"customer":{"type":"string"},"grade":{"type":"string"},"salesman":{"type":"string"},"order_no":{"type":"string"},"contract_no":{"type":"string"},"kind_asset":{"type":"string"},"stage":{"type":"string"},"domain":{"type":"string"},"name":{"type":"string"},"include_suspect":{"type":"boolean"},"limit":{"type":"integer"}},"required":["action"]}"#,
+        ),
+    },
+    // 以下 2 条：2026-10-26 从 `config/market-manifest.json` 反向补齐。
+    //   schema 与 JSON 逐字等价（含 `"required":[]`）——对账测试按
+    //   `serde_json::Value` 语义比较，少写 `required` 会当场红。
+    ManifestEntry {
+        id: "NT-ACT::nt_act_trade::trade_product_queue",
+        domain: crate::node::Domain::Act,
+        category: "trade/product-queue",
+        description: "贸易产品（独立部署）的统一待办队列：信用证/出运/合同/询盘各下一步",
+        executability: Executability::Executable,
+        tags: &["trade", "product", "queue"],
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":200}},"required":[]}"#,
+        ),
+    },
+    ManifestEntry {
+        id: "NT-ACT::nt_act_trade::trade_product_customers",
+        domain: crate::node::Domain::Act,
+        category: "trade/product-customers",
+        description: "贸易产品（独立部署）的客户表",
+        executability: Executability::Executable,
+        tags: &["trade", "product", "customers"],
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":200}},"required":[]}"#,
         ),
     },
 ];
@@ -417,6 +457,15 @@ fn runtime_manifest_entries() -> &'static [ManifestEntry] {
     static RUNTIME: OnceLock<&'static [ManifestEntry]> = OnceLock::new();
     RUNTIME.get_or_init(|| {
         let Some(path) = find_runtime_manifest() else {
+            // 不静默（与下面的损坏分支对齐）：JSON 找不到时只跑了编译期清单，
+            // 只存在于 JSON 里的能力此刻不存在 ⇒ 必须说清楚，否则改 JSON 的人
+            // 会以为它在生效（2026-10-26 补齐：两个 trade_product_* 正因此
+            // 在回退路径上凭空消失）。
+            eprintln!(
+                "[market] 未找到运行时清单 {}（当前目录/可执行文件同级/仓根均无）⇒ 只用编译期 {} 条；JSON 独有条目不生效",
+                RUNTIME_MANIFEST_REL,
+                compiled_manifest_entries().len()
+            );
             return compiled_manifest_entries();
         };
         match std::fs::read_to_string(&path)

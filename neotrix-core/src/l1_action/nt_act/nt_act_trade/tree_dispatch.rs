@@ -224,6 +224,32 @@ fn product_limit(input: &Value) -> i64 {
         .clamp(1, 200)
 }
 
+/// 跨进程读产品端点的**共用体**（两条 `trade_product_*` 的唯一实现）。
+///
+/// `endpoint` = 产品侧路径；`canary_id` = 本次被派发能力的树 id（打点必须落在
+/// **真正被调度的那条** id 上，写死会把 customers 的调用记成 queue）；
+/// `label` = 错误文案前缀（沿用既有中文，日志里能直接看出是哪类读取失败）。
+fn dispatch_product_read(
+    endpoint: &'static str,
+    canary_id: &'static str,
+    label: &'static str,
+    input: Value,
+    session: &str,
+) -> BoxFuture<'static, Result<Value, String>> {
+    let session = session.to_owned();
+    Box::pin(async move {
+        let limit = product_limit(&input);
+        let api = super::nt_trade_product_client::ProductApi::from_env()
+            .map_err(|e| format!("产品派发不可用：{e}"))?;
+        let value = api
+            .get_json(endpoint, &[("limit".to_string(), limit.to_string())])
+            .await
+            .map_err(|e| format!("{label}读取失败：{e}"))?;
+        neotrix_neobot::nt_capability_canary::signal(&session, canary_id);
+        Ok(value)
+    })
+}
+
 /// 派发 `trade_product_queue`：读**产品**的统一待办队列（跨进程）。
 ///
 /// 失败一律是明确错误（未配置 / 不可达 / 非 2xx / 非 JSON）⇒
@@ -233,18 +259,13 @@ fn dispatch_trade_product_queue(
     input: Value,
     session: &str,
 ) -> BoxFuture<'static, Result<Value, String>> {
-    let session = session.to_owned();
-    Box::pin(async move {
-        let limit = product_limit(&input);
-        let api = super::nt_trade_product_client::ProductApi::from_env()
-            .map_err(|e| format!("产品派发不可用：{e}"))?;
-        let value = api
-            .get_json("/v1/queue", &[("limit".to_string(), limit.to_string())])
-            .await
-            .map_err(|e| format!("产品队列读取失败：{e}"))?;
-        neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_PRODUCT_QUEUE);
-        Ok(value)
-    })
+    dispatch_product_read(
+        "/v1/queue",
+        _TREE_ID_PRODUCT_QUEUE,
+        "产品队列",
+        input,
+        session,
+    )
 }
 
 /// 派发 `trade_product_customers`：读**产品**的客户表（跨进程）。
@@ -253,28 +274,20 @@ fn dispatch_trade_product_customers(
     input: Value,
     session: &str,
 ) -> BoxFuture<'static, Result<Value, String>> {
-    let session = session.to_owned();
-    Box::pin(async move {
-        let limit = product_limit(&input);
-        let api = super::nt_trade_product_client::ProductApi::from_env()
-            .map_err(|e| format!("产品派发不可用：{e}"))?;
-        let value = api
-            .get_json(
-                "/v1/customers",
-                &[("limit".to_string(), limit.to_string())],
-            )
-            .await
-            .map_err(|e| format!("产品客户读取失败：{e}"))?;
-        neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_PRODUCT_CUSTOMERS);
-        Ok(value)
-    })
+    dispatch_product_read(
+        "/v1/customers",
+        _TREE_ID_PRODUCT_CUSTOMERS,
+        "产品客户",
+        input,
+        session,
+    )
 }
 
 /// 贸易 MCP 工具清单项（SIM-64 框架）：名 + 描述 + 能力 id + 输入 schema。
 ///
 /// `input_schema` 诚实三态：`SelfDescribing`（Rust 类型即 schema，不发明 JSON）、
 /// `Passthrough`（原样透传给工具后端）、`Pending`（待补，缺口显式，不静默）。
-/// 清单与 `register_tree_dispatchers` **同源**（同文件 4 id），新增派发器须同 PR 加行。
+/// 清单与 `register_tree_dispatchers` **同源**（同文件 6 id），新增派发器须同 PR 加行。
 #[derive(Debug, Clone)]
 pub struct TradeToolManifest {
     pub name: &'static str,

@@ -254,10 +254,12 @@ def check(root: Path) -> tuple[list[str], list[str]]:
     # 诚实报告：声明但无执行器的贸易能力（不判红）
     market_text = _read(market_path)
     block = _trade_manifest_block(market_text)
+    compiled_triple: tuple[int, int, int] | None = None
     if block:
         declared = len(re.findall(r'executability:\s*Executability::DeclaredOnly', block))
         scaffold = len(re.findall(r'executability:\s*Executability::Scaffold', block))
         executable = len(re.findall(r'executability:\s*Executability::Executable', block))
+        compiled_triple = (executable + declared + scaffold, executable, declared + scaffold)
         notes.append(
             f"  note 贸易能力声明（编译期清单）：可执行 {executable} / 仅声明 {declared}"
             f" / 脚手架 {scaffold}（仅声明与脚手架是如实记录的缺口，不判红）"
@@ -266,6 +268,9 @@ def check(root: Path) -> tuple[list[str], list[str]]:
         notes.append("  note 未在能力市场清单里找到 TRADE_MANIFEST 块（该缺口如实记录）")
 
     # 运行期清单（**实际服务的那份**）也要报：两侧不同 = 编译期兜底落后的凭据。
+    #
+    # 2026-10-26：此前这句「与编译期不同」是**无条件**印的 ⇒ 两侧补齐成一致后
+    # 仍在说「不同」，属谎报。改为真比较后再措辞。
     runtime_text = _read(root / RUNTIME_MANIFEST_REL)
     if runtime_text:
         try:
@@ -283,10 +288,19 @@ def check(root: Path) -> tuple[list[str], list[str]]:
                     1 for e in trade_entries if e.get("executability") == "executable"
                 )
                 runtime_other = len(trade_entries) - runtime_exec
+                runtime_triple = (len(trade_entries), runtime_exec, runtime_other)
+                if compiled_triple is None:
+                    tail = "（编译期清单块没取到 ⇒ 无法比较）"
+                elif compiled_triple == runtime_triple:
+                    tail = "（与编译期一致，编译期兜底不再落后）"
+                else:
+                    tail = (
+                        f"（与编译期 {compiled_triple[0]} 条/可执行 {compiled_triple[1]} 不同"
+                        " = 编译期兜底落后，已记账）"
+                    )
                 notes.append(
                     f"  note 贸易能力声明（运行期清单，实际服务的那份）：{len(trade_entries)} 条"
-                    f"，可执行 {runtime_exec} / 其余 {runtime_other}"
-                    "（与编译期不同 = 编译期兜底落后，已记账）"
+                    f"，可执行 {runtime_exec} / 其余 {runtime_other}" + tail
                 )
 
     return findings, notes

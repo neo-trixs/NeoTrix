@@ -122,16 +122,10 @@ impl ConsciousnessRuntime {
         // **`fix` 字段是关键**（照 plur 的 `plur_doctor`
         // `remediation[]`）： 告警必须**可执行**，
         // 只说「它坏了」而不说「怎么修」， 这个门就会被关掉。
-        // **登记 5 个**（id 与 `bootstrap_trade_capabilities`
-        // 里的 `const ID_*` **逐字一致** —— 不一致会让
-        // 反向核对（`expected_but_unregistered`）永远红）。
-        for (id, desc) in [
-            ("NT-MEMORY::trade::trade_product_spec", "产品规格生成"),
-            ("NT-MIND::trade::trade_quote_negotiation", "报价谈判"),
-            ("NT-MIND::trade::trade_production_logistics", "生产物流"),
-            ("NT-MIND::trade::trade_finance_compliance", "金融合规"),
-            ("NT-MIND::trade::foreign_trade_full_cycle", "外贸全链"),
-        ] {
+        // **登记 5 个**（id 取自模块级 `TRADE_CAPABILITY_IDS` —— 与
+        // `bootstrap_trade_capabilities` 的 `ID_*` **同一来源** ——
+        // 不一致会让反向核对（`expected_but_unregistered`）永远红）。
+        for (id, desc) in TRADE_CAPABILITY_IDS {
             let _ = neotrix_neobot::nt_capability_canary::expect(
                 neotrix_neobot::nt_capability_canary::CanaryCapability {
                     id: id.to_owned(),
@@ -1117,6 +1111,30 @@ mod tests {
     }
 }
 
+// 5 个贸易能力节点的 id（**唯一真源**）。
+//
+// 为什么提到模块级：这些 id 此前在 4 处各抄一遍（`new()` 的金丝雀登记、
+// bootstrap 内的 5 个 `const ID_*`、两个测试的内联数组）⇒ 改一处漏三处，
+// 而 id 失配的表现是 `expected_but_unregistered` 永久红（或金丝雀永远
+// 等不到打点），不是编译错。⇒ 全部改为引用这里。
+const ID_PRODUCT_SPEC: &str = "NT-MEMORY::trade::trade_product_spec";
+const ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
+const ID_LOGISTICS: &str = "NT-MIND::trade::trade_production_logistics";
+const ID_FINANCE: &str = "NT-MIND::trade::trade_finance_compliance";
+const ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
+
+/// `(id, 人读描述)`，顺序 = 拓扑序（下游依赖上游）。
+///
+/// 消费者：`ConsciousnessRuntime::new()`（金丝雀登记）与
+/// `bootstrap_trade_capabilities`（条数判据）+ 两个测试（逐个查树）。
+const TRADE_CAPABILITY_IDS: [(&str, &str); 5] = [
+    (ID_PRODUCT_SPEC, "产品规格生成"),
+    (ID_QUOTE, "报价谈判"),
+    (ID_LOGISTICS, "生产物流"),
+    (ID_FINANCE, "金融合规"),
+    (ID_FULL_CYCLE, "外贸全链"),
+];
+
 /// 按**拓扑序**把 trade 域的真实能力灌进运行期能力树。
 ///
 /// ## 为什么住在 `neotrix-core` 而不是 `neotrix-neobot`
@@ -1208,14 +1226,6 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
     use neotrix_neobot::nt_capability_registry::with_registry;
     use nt_core_capability_tree::node::CapabilityNode;
     use nt_core_capability_tree::registry::CapabilityTreeRegistry;
-
-    /// 实测得到的节点 id（与各 registrar 内部硬编码的字符串一致）。
-    /// 若上游改了 id，这里会**静默跳过** ⇒ 故 `expected` 断言校验总数。
-    const ID_PRODUCT_SPEC: &str = "NT-MEMORY::trade::trade_product_spec";
-    const ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
-    const ID_LOGISTICS: &str = "NT-MIND::trade::trade_production_logistics";
-    const ID_FINANCE: &str = "NT-MIND::trade::trade_finance_compliance";
-    const ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
 
     /// 已注册则跳过。
     /// 2026-10-03 起这**不再是**唯一手段：5 个 registrar 已改用 `?` 传播
@@ -1336,11 +1346,12 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
     })??;
 
     // 用「本次新增数」而非「总数」当失败信号 —— 因为**锁投毒/回查失败**
-    // 都会让 newly 达不到 5，而重复调用则 newly=0（**合法**，不是失败）。
-    // 故只在「部分成功」时报警（0 < newly < 5 ⇒ 有 registrar 没生效）。
-    if newly > 0 && newly < 5 {
+    // 都会让 newly 达不到全部，而重复调用则 newly=0（**合法**，不是失败）。
+    // 故只在「部分成功」时报警（0 < newly < 全部 ⇒ 有 registrar 没生效）。
+    let expected = TRADE_CAPABILITY_IDS.len();
+    if newly > 0 && newly < expected {
         return Err(format!(
-            "bootstrap 部分成功：新增 {newly}/5 个节点 ⇒ 有 registrar 未生效（拓扑序或 id 不符）"
+            "bootstrap 部分成功：新增 {newly}/{expected} 个节点 ⇒ 有 registrar 未生效（拓扑序或 id 不符）"
         ));
     }
     Ok(total)
@@ -1349,14 +1360,6 @@ pub fn bootstrap_trade_capabilities() -> Result<usize, String> {
 #[cfg(test)]
 mod capability_bootstrap_tests {
     use super::*;
-
-    const IDS: [&str; 5] = [
-        "NT-MEMORY::trade::trade_product_spec",
-        "NT-MIND::trade::trade_quote_negotiation",
-        "NT-MIND::trade::trade_production_logistics",
-        "NT-MIND::trade::trade_finance_compliance",
-        "NT-MIND::trade::foreign_trade_full_cycle",
-    ];
 
     fn in_tree(id: &str) -> bool {
         neotrix_neobot::nt_capability_registry::with_registry(|reg| reg.nodes.contains_key(id))
@@ -1372,7 +1375,7 @@ mod capability_bootstrap_tests {
     #[test]
     fn 按拓扑序bootstrap后真实能力进入能力树() {
         bootstrap_trade_capabilities().expect("bootstrap 应成功");
-        for id in IDS {
+        for (id, _) in TRADE_CAPABILITY_IDS {
             assert!(in_tree(id), "真实能力节点未进树: {id}");
         }
     }
@@ -1388,7 +1391,7 @@ mod capability_bootstrap_tests {
         bootstrap_trade_capabilities().expect("首次");
         bootstrap_trade_capabilities().expect("二次必须幂等");
         bootstrap_trade_capabilities().expect("三次必须幂等");
-        for id in IDS {
+        for (id, _) in TRADE_CAPABILITY_IDS {
             assert!(in_tree(id), "幂等调用后节点丢失: {id}");
         }
     }
@@ -1413,7 +1416,7 @@ mod capability_seeding_tests {
         // 先直接确认这些节点此刻**不存在**（若存在 ⇒ 测试无区分力，
         // 因为别的测试可能已播种过 ⇒ 必须如实说明而不是硬绿）
         let already = neotrix_neobot::nt_capability_registry::with_registry(|reg| {
-            reg.nodes.contains_key("NT-MEMORY::trade::trade_product_spec")
+            reg.nodes.contains_key(TRADE_CAPABILITY_IDS[0].0)
         })
         .expect("注册表锁");
         if already {
@@ -1424,15 +1427,9 @@ mod capability_seeding_tests {
         let _rt = ConsciousnessRuntime::new();
 
         let present = neotrix_neobot::nt_capability_registry::with_registry(|reg| {
-            [
-                "NT-MEMORY::trade::trade_product_spec",
-                "NT-MIND::trade::trade_quote_negotiation",
-                "NT-MIND::trade::trade_production_logistics",
-                "NT-MIND::trade::trade_finance_compliance",
-                "NT-MIND::trade::foreign_trade_full_cycle",
-            ]
-            .iter()
-            .all(|id| reg.nodes.contains_key(*id))
+            TRADE_CAPABILITY_IDS
+                .iter()
+                .all(|(id, _)| reg.nodes.contains_key(*id))
         })
         .expect("注册表锁");
 

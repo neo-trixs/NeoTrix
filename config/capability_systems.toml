@@ -59,7 +59,7 @@ evidence = "既有生产派发面（唯一有活回路者）。已与脊柱桥�
 id = "market_manifest"
 disposition = "spine"
 anchor = "crates/nt-core-capability-tree/src/market.rs"
-evidence = "两侧共读的纯数据清单（TRADE_MANIFEST 5 条）。manifest_entry/all_manifest_entries 已覆盖清单。2026-10-12 移除 GENOFFICE_MANIFEST（office 能力收回单后端后删除）。⚠️ Executability 是**编译期声明**，真实可执行性由脊柱派生（spine::Spine::executability）。"
+evidence = "两侧共读的纯数据清单（编译期 TRADE_MANIFEST 8 条 + OFFICE_MANIFEST 1 条；`config/market-manifest.json` 9 条为运行期真源，2026-10-26 补齐 product_queue/product_customers 后两侧逐字段一致）。manifest_entry/all_manifest_entries 已覆盖清单。2026-10-12 移除 GENOFFICE_MANIFEST（office 能力收回单后端后删除）。⚠️ Executability 是**编译期声明**，真实可执行性由脊柱派生（spine::Spine::executability）。"
 
 [[system]]
 id = "capability_tree_registry"
