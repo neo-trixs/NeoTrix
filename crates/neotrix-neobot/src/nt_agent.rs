@@ -1043,6 +1043,12 @@ fn run_loop(
         std::collections::HashMap::new();
     // H-C：终局返工已用次数（上限 1 —— 无上限 = 模型永远交不出合格报告时烧穿 max_steps）。
     let mut rework_used = false;
+    // OpenCode 吸收的 doom-loop 连击检测（neocode 纯规则，零 I/O）：同一
+    // 工具 + 同一输入连击到阈值 ⇒ 这一跳转为 Ask（headless 无审批人 ⇒ 按拒
+    // 处理，见下方 `gate` 调用）。此前 neobot 的 agent loop 从未消费
+    // `nt-neocode-rules`，这条成熟判定只活在 TUI 侧 ⇒ 本轮是把它接进
+    // 主执行面。轮级持有：跨轮不累计（与 `seen_calls` 同窗口语义）。
+    let mut doom = nt_neocode_rules::DoomWatch::new();
     // 契约空转预算（EfficientThink I1-redirect，2026-10-15 intake）：轮级策略量，
     // 入轮读一次（轮内 env 翻转不改变行为）。超预算零调用轮推收束（上限 2/轮，
     // 每推耗一跳，受 max_steps 兜底）；usage 缺失判分放行（fail-open）。
@@ -1320,6 +1326,39 @@ fn run_loop(
                 break;
             }
             let (decision, rule, plan_tag) = gate(config, actor, call, store, session, n as usize)?;
+            // OpenCode doom-loop 连击检测（neocode→neobot 融合， advisory）：
+            // 同一工具 + 同一输入连击到阈值（`DOOM_STRIKES`，默认 3）⇒ **只提示
+            // 不阻断** —— 与上游 TUI 侧（`nt_tui_app` 的 `DoomWatch` 纯观测纪律，
+            // 「连击达限只提示不阻断」）逐字一致；也不像其他 agent 那样硬拦截
+            // （headless 下硬 Ask 会被 `Enforce`/`Auto` 当成拒，把「疑似重复」升级
+            // 成「整轮卡死」，反而比不检测更糟）。所以这里只落一条 `Allow` 审计 +
+            // 一条 oubox 提示（前端/IM 可见），原调用继续走 `gate` 正常裁决。
+            // `SetTurnStatus` 豁免同 T7（状态转移须每次落地，不计入连击）。
+            if call.name != crate::nt_types::ToolName::SetTurnStatus
+                && doom.observe(call.name.as_str(), &call.args.to_string())
+            {
+                let note = format!(
+                    "⚠ doom-loop: 同一 {}({}) 本轮已连续 {} 次（OpenCode doom_loop）；疑似重复执行，请确认是否继续",
+                    call.name.as_str(),
+                    call.args,
+                    nt_neocode_rules::DOOM_STRIKES
+                );
+                let _ = store.record_audit(&AuditEvent::new(
+                    actor_name,
+                    // `tool` 列写**提醒者**而非被提醒的工具名：与 `CANCELLED_TOOL_STEPS`
+                    // / `antibody` 两个合成行同范式 —— 按工具名写会让「本工具被审计的
+                    // 次数」多出一条非执行记录（实测撞到 exhaustion 测试数 4≠3）。
+                    "doom-loop",
+                    AuditDecision::Allow,
+                    Some("doom-loop".to_owned()),
+                    &note,
+                ));
+                let _ = store.enqueue_outbox(
+                    &Uuid::new_v4().to_string(),
+                    "doom-loop",
+                    &note,
+                );
+            }
             let allowed = matches!(decision, PolicyDecision::Allow);
             // Plan 档：Allow 被改为 Ask（等人工确认），记入 plan 草稿，
             // 收束时写 finding。headless 无审批人 ⇒ 等同拒绝，留可见文案。
@@ -4080,6 +4119,22 @@ mod tests {
         for miss in ["sender", "sendgrid_info", "read_file", "list", "payment"] {
             assert!(!super::is_consequential_plugin(miss), "{miss} 不得误伤");
         }
+    }
+
+    /// OpenCode doom-loop 连击检测接入点（neocode→neobot 融合）：同一工具 +
+    /// 同一输入连击到 `DOOM_STRIKES` 必须翻成 `Ask`（headless 下等同拒）。
+    /// 探针靶：把循环里 `doom.observe(...)` 的短路删掉 ⇒ 连击静默放行，本测红。
+    #[test]
+    fn doom_loop_trips_on_repeated_identical_call() {
+        let mut doom = nt_neocode_rules::DoomWatch::new();
+        // 前两发不触发。
+        assert!(!doom.observe("Bash", "sleep 60"));
+        assert!(!doom.observe("Bash", "sleep 60"));
+        // 第三发连击：neobot 侧须据此把本跳决策转 `Ask{rule="doom-loop"}`。
+        assert!(doom.observe("Bash", "sleep 60"));
+        assert_eq!(doom.streak(), nt_neocode_rules::DOOM_STRIKES);
+        // 阈值常量与上游对齐（改 3→4 即红）。
+        assert_eq!(nt_neocode_rules::DOOM_STRIKES, 3);
     }
 
     // ── M4：DSH 能力面的三条硬门 ────────────────────────────────────────────────

@@ -57,6 +57,12 @@ nt-jailbreak-detect = { workspace = true }
 # 「本轮文件」读取面（数据形状与判定）归独立叶子 crate：
 # 依赖方向 neobot → nt-neobot-changes-surface（叶子，不反向依赖 neobot ⇒ 不成环）。
 nt-neobot-changes-surface = { workspace = true }
+# 终端交互纯规则（neocode 吸收的 OpenCode/source/zer 判定）：doom-loop 连击
+# 检测、评审熔断、有界留存等。本仓既有的 neotrix-core/neocode bin 已消费它，
+# 但 neobot 的 agent loop 此前**零引用** ⇒ 这些成熟判定只活在 TUI 侧。
+# 依赖方向 neobot → nt-neocode-rules（叶子，不反向依赖 neobot ⇒ 不成环）；
+# 它只带 `nt-term-viz`（纯 Unicode 原语），不引任何 I/O 框架，加图边零新增下载。
+nt-neocode-rules = { workspace = true }
 # 能力树（2026-10-03 接线）。此前本 crate 与 `neotrix-core` 都不依赖它
 # ⇒ 那套「节点模型 + registry + 成熟度审计」只能被 CLI 读、运行时不消费
 # （实测：全仓仅自身 crate / Cargo.toml / 文档 / 门基线提到它）。
