@@ -4902,6 +4902,7 @@ dependencies = [
  "neotrix-types",
  "nt-jailbreak-detect",
  "nt-neobot-changes-surface",
+ "nt-neocode-rules",
  "nt_core_capability_tree",
  "rand 0.8.8",
  "regex",
