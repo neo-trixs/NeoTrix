@@ -37,9 +37,14 @@
 //! ## 消费者（R-P79：同 session 必须接到生产可用）
 //!
 //! `neotrix-core/src/bin/nt_neocode.rs` —— 新增 `neocode` 二进制，
-//! 四个子模块全部被其调用（`migrate` 子命令读档+解析+校验+规划 /
-//! `run` 状态行 / 输入重组常驻入口）。
+//! 其中 `migrate` 子命令读档+解析+校验+规划 / `run` 状态行 / 输入重组常驻入口。
 //! 见该文件头「消费点」表。
+//!
+//! ⚠️ **`nt_neocode_session_core` 当前零生产消费者**（2026-10-26 核实：
+//! `rg nt_neocode_session_core|admit_prompt|SessionEvent` 在
+//! `neotrix-core/src/bin/nt_neocode.rs` 与 `crates/neotrix-neobot/src/` 命中 0）。
+//! 它只被本 crate 的单测消费（14 条）——「导出 ≠ 调用」。
+//! 执行面接线见 `docs/architecture/absorption/ABSORPTION-OPENCODE-SESSION-CORE-2026-10-25.md` §5。
 //!
 //! ## Safety
 //!

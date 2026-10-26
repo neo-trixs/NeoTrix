@@ -247,15 +247,19 @@ pub fn try_admit_prompt(
 /// **fail-closed 返回 `None`**（无法安全猜属于哪个会话）；调用方已知会话时
 /// 应使用 [`deliver_inbox_for`]。
 pub fn deliver_inbox(history: &[SessionEvent], inbox_id: &str) -> Option<SessionEvent> {
-    let mut matches = group_by_session(history)
+    // 显式收集匹配会话并断言唯一，不靠迭代器 `next()` 取巧：
+    // 取巧写法隐式依赖「BTreeMap 的字典序 + 恰好取两个」这一容器语义，
+    // 一旦底层容器换成 HashMap（或过滤条件被后续改动扩充），
+    // 「只取两个」会悄悄退化成「有歧义也返回第一个」。
+    let matches: Vec<String> = group_by_session(history)
         .into_iter()
         .filter(|(_, view)| view.pending.iter().any(|(id, _)| id == inbox_id))
-        .map(|(session_id, _)| session_id);
-    let session_id = matches.next()?;
-    if matches.next().is_some() {
+        .map(|(session_id, _)| session_id)
+        .collect();
+    let [session_id] = matches.as_slice() else {
         return None;
-    }
-    deliver_inbox_for(history, &session_id, inbox_id)
+    };
+    deliver_inbox_for(history, session_id, inbox_id)
 }
 
 /// 投递指定会话的一条 inbox 项（推荐入口）。
