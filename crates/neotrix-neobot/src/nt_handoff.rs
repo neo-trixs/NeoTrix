@@ -306,7 +306,14 @@ pub fn fire_handoff(
         .ok_or_else(|| NtBotError::Store(format!("no such handoff '{id}'")))?;
     let framed = frame_handoff(&handoff);
     // 委托归属稳定会话（按 handoff id 归组，不刷屏）。
-    let convo_title = format!("handoff:{}", handoff.id);
+    // 续做（child）委托：origin_job_id 指向父委托，复用父的会话而非新建，
+    // 否则一次续做就会刷出一条孤立会话（见 nt_coordinator 的
+    // continuation_fire_reuses_parent_handoff_conversation 测试）。
+    let convo_title = if handoff.origin_job_id != handoff.id {
+        format!("handoff:{}", handoff.origin_job_id)
+    } else {
+        format!("handoff:{}", handoff.id)
+    };
     let convo_id = match store
         .list_conversations()?
         .into_iter()

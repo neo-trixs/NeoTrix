@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::trait_::{ExecutionResult, VerificationCheck, StepOutput};
+use super::trait_::{ExecutionResult, VerificationCheck};
 use super::config::LoopConfig;
 
 /// Audit level for verification.
