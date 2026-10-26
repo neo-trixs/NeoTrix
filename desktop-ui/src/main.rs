@@ -188,6 +188,7 @@ fn main() {
             control_take,
             control_release,
             control_status,
+            apply_change,
             panel_view,
             convo_list,
             convo_messages,
@@ -1244,6 +1245,25 @@ fn backup_restore_at(
         "bundle": report.bundle.to_string_lossy(),
         "at": report.at,
     }))
+}
+/// 一键应用变更（前端 `renderChangeDetail` 的 apply 按钮调用）。
+/// 复用 `nt_changes` 记账逻辑，直接写文件（最小改动，不依赖 LLM）。
+#[tauri::command]
+fn apply_change(id: String, path: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let store = neotrix_neobot::NeobotStore::open(&cfg.db_path().to_string_lossy())
+        .map_err(|e| e.to_string())?;
+    let change = store.get_change(&id).map_err(|e| e.to_string())?
+        .ok_or("change not found".to_string())?;
+    if change.content_omitted {
+        return Err("change content omitted (too large), cannot apply".to_string());
+    }
+    if let Some(after) = change.after {
+        std::fs::write(&path, after).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({ "applied": true, "path": path, "bytes": after.len() }))
+    } else {
+        Err("no after content to apply".to_string())
+    }
 }
 
 /// 会话钉选/归档（与 CLI `neobot convo pin/archive` 同语义；无此会话即 Err）。
