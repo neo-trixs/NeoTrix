@@ -111,3 +111,5 @@ pub use l1_action::nt_io::nt_io_standalone::ReasoningKernel;
 #[cfg(feature = "stealth-net")]
 pub use l3_embodiment::nt_shield::nt_shield_stealth_net;
 pub use l3_embodiment::nt_shield::nt_shield_traffic;
+pub use l3_embodiment::nt_agent_pool;
+pub mod l1_shell;
