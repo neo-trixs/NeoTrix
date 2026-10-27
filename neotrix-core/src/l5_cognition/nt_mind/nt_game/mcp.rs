@@ -1,23 +1,21 @@
 //! MCP Tools for NT-GAME — exposes game operations as JSON-RPC tools.
 //!
-//! Tools:
-//! - `game_list` — list available games with constellation/skill info
-//! - `game_create` — create game session with config (built-in name **or** a generated `spec`)
-//! - `game_step` — execute one game action
-//! - `game_observe` — get current game state (text)
-//! - `game_legal_actions` — get available actions
-//! - `game_train` — start training loop
-//! - `game_metrics` — get training metrics
+//! 生产面只有两个工具（冻结面见 `config/mcp-tools-snapshot.json`）：
 //! - `game_generate` — turn a natural-language brief into a playable game
 //!   (spec + PLAN.md + logic-purity report)
 //! - `game_play` — play a generated (or given) game headlessly from an action list
+//!
+//! 2026-10-26 删除 7 个死工具（`game_list` / `game_create` / `game_step` /
+//! `game_observe` / `game_legal_actions` / `game_train` / `game_metrics`）与
+//! `McpTrainingMetrics`：它们在 `nt_game/` 之外零消费者，却让
+//! `tool_count()` 长期报 9（生产面只有 2）⇒ 注册表与发布面两套真源。
+//! `GameSessionManager` **保留** —— `game_play` 通过它推进局面。
 //!
 //! `game_generate` / `game_play` 是 2026-10-21 接入的**生成式游戏**能力
 //! （熔炼 `gamedev-skills/awesome-gamedev-agent-skills`，Apache-2.0）。
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::builtin::game_2048::Game2048;
@@ -97,20 +95,6 @@ impl GameSession {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Training Metrics
-// ═══════════════════════════════════════════════════════════════════
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct McpTrainingMetrics {
-    pub episodes_completed: usize,
-    pub total_steps: usize,
-    pub avg_score: f64,
-    pub best_score: f64,
-    pub avg_reward: f64,
-    pub avg_turns: f64,
-}
-
-// ═══════════════════════════════════════════════════════════════════
 // GameTool — single tool trait
 // ═══════════════════════════════════════════════════════════════════
 
@@ -124,310 +108,6 @@ pub trait GameTool: Send + Sync {
 // ═══════════════════════════════════════════════════════════════════
 // Concrete Tools
 // ═══════════════════════════════════════════════════════════════════
-
-// ─── game_list ───
-
-struct GameListTool;
-
-impl GameTool for GameListTool {
-    fn name(&self) -> &str {
-        "game_list"
-    }
-
-    fn description(&self) -> &str {
-        "List available games with constellation and skill info"
-    }
-
-    fn execute(&self, _args: Value) -> Result<Value, String> {
-        let reg = super::default_registry();
-        let games: Vec<Value> = reg
-            .list()
-            .iter()
-            .map(|m| {
-                serde_json::json!({
-                    "name": m.name,
-                    "constellation": {
-                        "min": m.min_constellation,
-                        "max": m.max_constellation,
-                    },
-                    "skills": m.target_skills,
-                })
-            })
-            .collect();
-        Ok(Value::Array(games))
-    }
-}
-
-// ─── game_create ───
-
-struct GameCreateTool;
-
-impl GameTool for GameCreateTool {
-    fn name(&self) -> &str {
-        "game_create"
-    }
-
-    fn description(&self) -> &str {
-        "Create a new game session and return initial state"
-    }
-
-    fn execute(&self, args: Value) -> Result<Value, String> {
-        let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
-
-        // 生成式游戏：直接吃一份 GameSpec（`game_generate` 的产物）。
-        if args.get("spec").is_some() {
-            let (spec, _route) = spec_from_args(&args)?;
-            let env = SpecGame::new(spec.clone(), seed).map_err(|e| e.to_string())?;
-            let session = GameSession::new(spec.name.clone(), Box::new(env), seed);
-            let legal: Vec<Value> = session
-                .legal_actions()
-                .iter()
-                .map(|a| serde_json::json!({"kind": a.kind, "params": a.params}))
-                .collect();
-            return Ok(serde_json::json!({
-                "game_name": spec.name,
-                "generated": true,
-                "spec": spec,
-                "turn": session.turn,
-                "observation": session.observe(),
-                "legal_actions": legal,
-                "is_terminal": session.is_terminal(),
-                "state": session.state,
-                "hint": "MCP 工具无状态：这里回吐的是一次开局快照；连续走子用 game_play（无头推演），进程内多步会话用 GameSessionManager::create_generated_session",
-            }));
-        }
-
-        let game_name = args["game_name"]
-            .as_str()
-            .ok_or("missing game_name")?
-            .to_string();
-
-        let env: Box<dyn NtGameEnv> = match game_name.as_str() {
-            "HexCrucible" => {
-                let cfg = HexCrucibleConfig::for_constellation(0);
-                Box::new(HexCrucible::new(cfg, seed))
-            }
-            "HexTicTacToe" => Box::new(HexTicTacToe::new(seed)),
-            "2048" => Box::new(Game2048::new(seed)),
-            other => {
-                return Err(format!(
-                    "Unknown game: {}. Available: HexCrucible, HexTicTacToe, 2048 (或传 spec 玩生成的游戏)",
-                    other
-                ));
-            }
-        };
-
-        let session = GameSession::new(game_name.clone(), env, seed);
-        let obs_text = session.observe();
-        let legal: Vec<Value> = session
-            .legal_actions()
-            .iter()
-            .map(|a| serde_json::json!({"kind": a.kind, "params": a.params}))
-            .collect();
-
-        Ok(serde_json::json!({
-            "game_name": game_name,
-            "turn": session.turn,
-            "observation": obs_text,
-            "legal_actions": legal,
-            "is_terminal": session.is_terminal(),
-            "state": session.state,
-        }))
-    }
-}
-
-// ─── game_step ───
-
-struct GameStepTool;
-
-impl GameTool for GameStepTool {
-    fn name(&self) -> &str {
-        "game_step"
-    }
-
-    fn description(&self) -> &str {
-        "Execute one game action and return the result"
-    }
-
-    fn execute(&self, args: Value) -> Result<Value, String> {
-        let action_kind = args["action_kind"]
-            .as_str()
-            .ok_or("missing action_kind")?
-            .to_string();
-        let params = args.get("params").cloned().unwrap_or(serde_json::json!({}));
-
-        // The session is accessed via GameSessionManager; this tool
-        // receives the session reference externally. For standalone use,
-        // we reconstruct a minimal result.
-        let action = Action {
-            kind: action_kind,
-            params,
-            actor_id: 0,
-        };
-
-        Ok(serde_json::json!({
-            "action": {"kind": action.kind, "params": action.params},
-            "message": "action prepared — use GameSessionManager.step() to apply",
-        }))
-    }
-}
-
-// ─── game_observe ───
-
-struct GameObserveTool;
-
-impl GameTool for GameObserveTool {
-    fn name(&self) -> &str {
-        "game_observe"
-    }
-
-    fn description(&self) -> &str {
-        "Get the current game state as text"
-    }
-
-    fn execute(&self, _args: Value) -> Result<Value, String> {
-        Ok(serde_json::json!({
-            "message": "use GameSessionManager.observe(session_id) to get game state",
-        }))
-    }
-}
-
-// ─── game_legal_actions ───
-
-struct GameLegalActionsTool;
-
-impl GameTool for GameLegalActionsTool {
-    fn name(&self) -> &str {
-        "game_legal_actions"
-    }
-
-    fn description(&self) -> &str {
-        "Get all legal actions for the current game state"
-    }
-
-    fn execute(&self, _args: Value) -> Result<Value, String> {
-        Ok(serde_json::json!({
-            "message": "use GameSessionManager.legal_actions(session_id) to get legal actions",
-        }))
-    }
-}
-
-// ─── game_train ───
-
-struct GameTrainTool;
-
-impl GameTool for GameTrainTool {
-    fn name(&self) -> &str {
-        "game_train"
-    }
-
-    fn description(&self) -> &str {
-        "Run a training loop for a game (N episodes, greedy policy)"
-    }
-
-    fn execute(&self, args: Value) -> Result<Value, String> {
-        let game_name = args["game_name"]
-            .as_str()
-            .ok_or("missing game_name")?
-            .to_string();
-        let episodes = args["episodes"].as_u64().unwrap_or(10) as usize;
-        let max_turns = args["max_turns"].as_u64().unwrap_or(50) as usize;
-        let seed = args["seed"].as_u64().unwrap_or(42);
-
-        let mut total_steps = 0usize;
-        let mut total_reward = 0.0f64;
-        let mut best_score = f64::NEG_INFINITY;
-        let mut completed = 0usize;
-
-        for ep_idx in 0..episodes {
-            let ep_seed = seed.wrapping_add(ep_idx as u64);
-            let env: Box<dyn NtGameEnv> = match game_name.as_str() {
-                "HexCrucible" => {
-                    let cfg = HexCrucibleConfig::for_constellation(0);
-                    Box::new(HexCrucible::new(cfg, ep_seed))
-                }
-                "HexTicTacToe" => Box::new(HexTicTacToe::new(ep_seed)),
-                "2048" => Box::new(Game2048::new(ep_seed)),
-                other => return Err(format!("Unknown game: {}", other)),
-            };
-
-            let mut session = GameSession::new(game_name.clone(), env, ep_seed);
-            let mut turns = 0usize;
-
-            while !session.is_terminal() && turns < max_turns {
-                let legal = session.legal_actions();
-                if legal.is_empty() {
-                    break;
-                }
-                let action = &legal[0]; // greedy
-                let result = session.step(action);
-                total_reward += result.reward;
-                turns += 1;
-                if result.done {
-                    break;
-                }
-            }
-
-            let score = turns as f64;
-            if score > best_score {
-                best_score = score;
-            }
-            total_steps += turns;
-            completed += 1;
-        }
-
-        let avg_reward = if completed > 0 {
-            total_reward / completed as f64
-        } else {
-            0.0
-        };
-        let avg_turns = if completed > 0 {
-            total_steps as f64 / completed as f64
-        } else {
-            0.0
-        };
-
-        Ok(serde_json::json!({
-            "status": "training_complete",
-            "game_name": game_name,
-            "episodes_completed": completed,
-            "total_steps": total_steps,
-            "avg_reward": avg_reward,
-            "avg_turns": avg_turns,
-            "best_score": best_score,
-        }))
-    }
-}
-
-// ─── game_metrics ───
-
-struct GameMetricsTool {
-    metrics: std::sync::Mutex<McpTrainingMetrics>,
-}
-
-impl GameMetricsTool {
-    fn new(metrics: std::sync::Mutex<McpTrainingMetrics>) -> Self {
-        Self { metrics }
-    }
-}
-
-impl GameTool for GameMetricsTool {
-    fn name(&self) -> &str {
-        "game_metrics"
-    }
-
-    fn description(&self) -> &str {
-        "Get accumulated training metrics"
-    }
-
-    fn execute(&self, _args: Value) -> Result<Value, String> {
-        let metrics = self
-            .metrics
-            .lock()
-            .map_err(|e| format!("lock poisoned: {}", e))?;
-        serde_json::to_value(&*metrics).map_err(|e| e.to_string())
-    }
-}
 
 // ═══════════════════════════════════════════════════════════════════
 // 生成式游戏（2026-10-21 接入）
@@ -607,20 +287,13 @@ pub struct GameToolRegistry {
 
 impl GameToolRegistry {
     pub fn new() -> Self {
-        let metrics = std::sync::Mutex::new(McpTrainingMetrics::default());
         let mut tools: HashMap<String, Box<dyn GameTool>> = HashMap::new();
 
-        let entries: Vec<Box<dyn GameTool>> = vec![
-            Box::new(GameListTool),
-            Box::new(GameCreateTool),
-            Box::new(GameStepTool),
-            Box::new(GameObserveTool),
-            Box::new(GameLegalActionsTool),
-            Box::new(GameTrainTool),
-            Box::new(GameMetricsTool::new(metrics)),
-            Box::new(GameGenerateTool),
-            Box::new(GamePlayTool),
-        ];
+        // 只注册生产面那两个工具：目录（`config/mcp-tools-snapshot.json`）与
+        // 执行（`entry/nt_mcp_server.rs`）都只认这两条。加新工具时三处同改，
+        // 否则 `tool_count()` 又会与发布面分叉。
+        let entries: Vec<Box<dyn GameTool>> =
+            vec![Box::new(GameGenerateTool), Box::new(GamePlayTool)];
 
         for tool in entries {
             tools.insert(tool.name().to_string(), tool);
@@ -858,83 +531,10 @@ mod tests {
     #[test]
     fn test_registry_tool_count() {
         let reg = GameToolRegistry::new();
-        // 9 个 game 工具：list/create/step/observe/legal_actions/train/metrics/
-        // generate/play。加新工具时同步改这里（旧值 7 是 generate/play 落地前的）。
-        assert_eq!(reg.tool_count(), 9);
-    }
-
-    #[test]
-    fn test_game_list() {
-        let reg = GameToolRegistry::new();
-        let out = reg.execute("game_list", serde_json::json!({})).unwrap();
-        let games: Vec<Value> = serde_json::from_value(out).unwrap();
-        assert!(games.len() >= 3);
-        let names: Vec<&str> = games.iter().map(|g| g["name"].as_str().unwrap()).collect();
-        assert!(names.contains(&"HexCrucible"));
-        assert!(names.contains(&"HexTicTacToe"));
-        assert!(names.contains(&"2048"));
-    }
-
-    #[test]
-    fn test_game_list_structure() {
-        let reg = GameToolRegistry::new();
-        let out = reg.execute("game_list", serde_json::json!({})).unwrap();
-        let games: Vec<Value> = serde_json::from_value(out).unwrap();
-        for game in &games {
-            assert!(game["name"].is_string());
-            assert!(game["constellation"]["min"].is_number());
-            assert!(game["constellation"]["max"].is_number());
-            assert!(game["skills"].is_array());
-        }
-    }
-
-    #[test]
-    fn test_game_create() {
-        let reg = GameToolRegistry::new();
-        let out = reg
-            .execute(
-                "game_create",
-                serde_json::json!({"game_name": "HexTicTacToe", "seed": 42}),
-            )
-            .unwrap();
-        assert_eq!(out["game_name"], "HexTicTacToe");
-        assert!(out["observation"].is_string());
-        assert!(out["legal_actions"].is_array());
-        assert!(out["state"].is_object());
-    }
-
-    #[test]
-    fn test_game_create_unknown() {
-        let reg = GameToolRegistry::new();
-        let err = reg
-            .execute("game_create", serde_json::json!({"game_name": "Nope"}))
-            .unwrap_err();
-        assert!(err.contains("Unknown game"));
-    }
-
-    #[test]
-    fn test_game_train() {
-        let reg = GameToolRegistry::new();
-        let out = reg
-            .execute(
-                "game_train",
-                serde_json::json!({
-                    "game_name": "HexTicTacToe",
-                    "episodes": 3,
-                    "max_turns": 10,
-                    "seed": 42,
-                }),
-            )
-            .unwrap();
-        assert_eq!(out["status"], "training_complete");
-        assert_eq!(out["episodes_completed"], 3);
-    }
-
-    #[test]
-    fn test_game_metrics() {
-        let reg = GameToolRegistry::new();
-        let out = reg.execute("game_metrics", serde_json::json!({})).unwrap();
-        assert!(out["episodes_completed"].is_number());
+        // 生产面只有 2 个（目录与执行都只认 game_generate / game_play）。
+        // 2026-10-26 删掉 7 个零消费者的死工具后，这里才等于发布面；
+        // 此前 9 是死工具唯一的锚点。
+        assert_eq!(reg.tool_count(), 2);
     }
 
     #[test]

@@ -64,7 +64,7 @@ pub use framework::{
     Rubric, StepResult, Trajectory,
 };
 pub use hex_crucible::{HexCrucible, HexCrucibleConfig};
-pub use mcp::{GameSession, GameSessionManager, GameTool, GameToolRegistry, McpTrainingMetrics};
+pub use mcp::{GameSession, GameSessionManager, GameTool, GameToolRegistry};
 pub use nt_generator::{
     generate, generate_from_route, Archetype, Capability, CapabilityBundle, GamePlan, GameRouter,
     GameSpec, GameSpecError, GenerationReport, GeneratedGame, HostFingerprint, Kernel,
