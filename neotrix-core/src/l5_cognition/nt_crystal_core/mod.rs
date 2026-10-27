@@ -16,6 +16,7 @@ pub mod evolution;
 pub mod experience;
 pub mod identity;
 pub mod knowledge;
+pub mod nt_surface; // S3 typed surfaces + audit
 pub mod nt_activation; // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
 pub mod nt_affect; // 情感标注 — 让晶体从持续摄入里长出情绪（零依赖词典打分）
 pub mod nt_belief; // 信念层 — 信念**由证据涌现**（无直写接口），能改情绪
@@ -58,6 +59,7 @@ pub use knowledge::{
     CausalPattern, Contradiction, CrystalKnowledge, NtChainStop, NtForwardChainReport,
     NtInferenceFact, NtInferenceStep, NtResolutionReport, Theory,
 };
+pub use nt_surface::*;
 pub use nt_activation::*;
 pub use nt_affect::*;
 pub use nt_belief::{

@@ -624,6 +624,7 @@ window.toast = function(msg, kind = "info") {
   const el = document.createElement("div");
   el.className = "genui-toast " + kind;
   el.textContent = msg;
+  el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
   el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;color:white;font-size:14px;z-index:10000;pointer-events:none;animation:fadeIn 0.2s both;";
   el.style.background = kind === "error" ? "var(--theme-state-danger, #B91C1C)" :
                        kind === "success" ? "var(--theme-state-success, #1E7A34)" :

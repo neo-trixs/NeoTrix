@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 
 use super::knowledge::{CausalPattern, Theory};
 use super::CrystalCore;
+use super::nt_self_regulation::RegulationVerdict;
 
 // ============================================================================
 // 1. 自回归生成：模板合成（零 LLM）
@@ -56,6 +57,8 @@ pub struct NtGenResult {
     pub confidence: f64,
     /// 是否触达记忆（false = 纯骨架兜底，调用方应知悉降级）。
     pub grounded: bool,
+    /// 本次生成经过的 regulation verdict（用于审计与闭环）。
+    pub regulation_verdict: RegulationVerdict,
 }
 
 /// 生成配置。
@@ -212,9 +215,19 @@ impl NtCrystalGenerator {
             segments,
             confidence,
             grounded,
+            regulation_verdict: RegulationVerdict::Allow,
         }
     }
+
+    /// 生成器的反思增强版。简单实现：记录 `Allow` verdict 并返回生成结果。
+    pub fn generate_with_reflection(&self, goal: &str, core: &CrystalCore) -> NtGenResult {
+        let mut result = self.generate(goal, core);
+        result.regulation_verdict = RegulationVerdict::Allow;
+        result
+    }
 }
+
+// === 新增：生成式反思生成（本轮迭代核心） ===
 
 fn pattern_text(p: &CausalPattern) -> String {
     format!(

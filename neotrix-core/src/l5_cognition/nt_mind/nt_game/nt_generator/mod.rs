@@ -32,6 +32,7 @@
 //! 逐条对应见 `docs/architecture/absorption/ABSORPTION-GAMEDEV-SKILLS-2026-10-21.md`。
 
 pub mod nt_brief;
+pub mod nt_generative;
 pub mod nt_lab;
 pub mod nt_plan;
 pub mod nt_spec;
@@ -62,18 +63,30 @@ pub use nt_web::{export_web, parity_fingerprint, WebArtifact, WebExportError};
 /// 生成出来的游戏 —— 规格 + 环境 + 计划书 + 纯度报告的合体。
 ///
 /// 这是「生成游戏」这件事的**交付物**：拿到它就能玩、能测、能审计、能写计划书。
-pub struct GeneratedGame {
-    /// 规格（唯一真源）。
-    pub spec: GameSpec,
-    /// 计划书。
-    pub plan: GamePlan,
-    /// 纯度门报告（自证）。
-    pub purity: LogicPurityReport,
-    /// 生成时使用的种子（Web 产物与重放共用）。
-    pub seed: u64,
-    /// 可玩环境（实现 `NtGameEnv`）。
-    env: Box<dyn super::env::NtGameEnv>,
-}
+	pub struct GeneratedGame {
+	    /// 规格（唯一真源）。
+	    pub spec: GameSpec,
+	    /// 计划书。
+	    pub plan: GamePlan,
+	    /// 纯度门报告（自证）。
+	    pub purity: LogicPurityReport,
+	    /// 生成时使用的种子（Web 产物与重放共用）。
+	    pub seed: u64,
+	    /// 可玩环境（实现 `NtGameEnv`）。
+	    env: Box<dyn super::env::NtGameEnv>,
+	}
+
+	impl std::fmt::Debug for GeneratedGame {
+	    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+	        f.debug_struct("GeneratedGame")
+	            .field("spec", &self.spec)
+	            .field("plan", &self.plan)
+	            .field("purity", &self.purity)
+	            .field("seed", &self.seed)
+	            .field("env", &"<NtGameEnv>")
+	            .finish()
+	    }
+	}
 
 impl GeneratedGame {
     /// 借出环境。
