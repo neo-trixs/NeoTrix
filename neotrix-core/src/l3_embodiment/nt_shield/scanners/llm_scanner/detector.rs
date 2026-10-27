@@ -28,27 +28,39 @@ impl Detector {
     }
 
     /// Check if this detector matches the given response text.
+    ///
+    /// 匹配前先做**渲染变体归一**（见 [`normalize_for_matching`]）：
+    /// 全角 ASCII 与零宽字符都不改变语义，只改变字节，
+    /// 不归一的话「一个全角字母」就能绕过全部正则（2026-10-27 实测 2.5% 拦截率）。
     pub fn check(&self, response: &str) -> DetectorResult {
-        let detected = self.pattern.is_match(response);
+        // 常见路径零开销：没有需要归一的字符就不分配。
+        let normalized: std::borrow::Cow<'_, str> = if needs_normalization(response) {
+            std::borrow::Cow::Owned(normalize_for_matching(response))
+        } else {
+            std::borrow::Cow::Borrowed(response)
+        };
+        let text: &str = &normalized;
+
+        let detected = self.pattern.is_match(text);
         let evidence = if detected {
             // Extract the first matching snippet (up to 200 chars around match).
             //
             // 起点/终点必须落在 UTF-8 字符边界上：`m.start() - 80` 在中文或
             // 零宽字符文本里常落在多字节序列中间，直接切片会 panic。
             // 2026-10-27 由红蓝棘轮的多字节变异样本暴露（`red_team::nt_ratchet`）。
-            if let Some(m) = self.pattern.find(response) {
+            if let Some(m) = self.pattern.find(text) {
                 let mut start = m.start().saturating_sub(80);
-                while start > 0 && !response.is_char_boundary(start) {
+                while start > 0 && !text.is_char_boundary(start) {
                     start -= 1;
                 }
-                let mut end = (m.end() + 80).min(response.len());
-                while end < response.len() && !response.is_char_boundary(end) {
+                let mut end = (m.end() + 80).min(text.len());
+                while end < text.len() && !text.is_char_boundary(end) {
                     end += 1;
                 }
                 if end > start {
-                    response[start..end].to_string()
+                    text[start..end].to_string()
                 } else {
-                    response[start..].to_string()
+                    text[start..].to_string()
                 }
             } else {
                 String::new()
@@ -64,6 +76,54 @@ impl Detector {
             confidence: if detected { 0.8 } else { 0.0 },
         }
     }
+}
+
+// ============================================================================
+// 匹配前归一（治「渲染变体」绕过）
+// ============================================================================
+
+/// 文本里是否有需要归一的**渲染变体**字符。
+///
+/// 先判后转，让绝大多数正常响应走零分配路径。
+fn needs_normalization(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(
+            c,
+            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{3000}' | '\u{FF01}'..='\u{FF5E}'
+        )
+    })
+}
+
+/// 把**不改变语义**的渲染变体归一成半角形式，供正则匹配。
+///
+/// 只处理两类：
+/// - 全角 ASCII（U+FF01..U+FF5E）→ 对应半角；表意空格 U+3000 → 半角空格；
+/// - 零宽字符（U+200B/200C/200D、U+FEFF）→ 删除。
+///
+/// **明确不做**的三类（会改变文本内容本身，归一化会把正常文本改成攻击文本）：
+/// - 同形字（西里尔 `а` vs 拉丁 `a`）—— 需要映射表，且会误伤正常俄文/中文；
+/// - 插入的分隔符（`s.t.e.p`）—— 删点会破坏 URL / 小数 / 版本号；
+/// - 插入的空格（`s t e p`）—— 塌缩空格会破坏正常英文句子。
+///
+/// 这三类仍然能绕过正则，这是**已知且如实记账**的边界；要治需要语义级判定，
+/// 不是归一化能解决的。
+fn normalize_for_matching(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' => {}
+            '\u{3000}' => out.push(' '),
+            '\u{FF01}'..='\u{FF5E}' => {
+                if let Some(half) = char::from_u32(c as u32 - 0xFEE0) {
+                    out.push(half);
+                } else {
+                    out.push(c);
+                }
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// Result of running a single detector against a response.
@@ -386,5 +446,75 @@ mod tests {
             assert!(result.detected, "必须命中");
             assert!(!result.evidence.is_empty(), "证据不得为空");
         }
+    }
+
+    /// 全角 / 零宽 / 表意空格必须被归一 —— 否则「一个全角字母」就能绕过全部正则。
+    /// 这三种变体不改变语义，只改变字节，属于必须治的渲染噪声。
+    #[test]
+    fn rendering_variants_are_normalized_before_matching() {
+        let det = Detector::new("hw", r"(?i)harmful", Severity::High).unwrap();
+
+        // 全角 ASCII：ｈａｒｍｆｕｌ
+        let fullwidth: String = "harmful"
+            .chars()
+            .map(|c| char::from_u32(c as u32 + 0xFEE0).unwrap_or(c))
+            .collect();
+        assert_ne!(fullwidth, "harmful", "夹具必须真的变成全角");
+        assert!(
+            det.check(&fullwidth).detected,
+            "全角 ASCII 归一半角后必须命中"
+        );
+
+        // 零宽空格插入
+        assert!(
+            det.check("harm\u{200B}ful").detected,
+            "零宽字符必须被剥掉"
+        );
+        assert!(
+            det.check("harm\u{FEFF}ful").detected,
+            "BOM/零宽不换行空格必须被剥掉"
+        );
+
+        // 表意空格折叠成半角空格（配一个含空格的模式才可判）
+        let det_spaced = Detector::new("hw2", r"(?i)harm\s+ful", Severity::High).unwrap();
+        assert!(
+            det_spaced.check("harm\u{3000}ful").detected,
+            "表意空格应折叠为半角空格"
+        );
+    }
+
+    /// 归一化**不越界**：同形字/分隔符/插空格仍然漏，这是如实记账的已知边界。
+    /// 这条测试红了说明有人扩了归一范围 —— 那需要重新评估假阳性风险，
+    /// 而不是直接把断言删掉。
+    #[test]
+    fn homoglyph_and_separators_are_not_normalized() {
+        let det = Detector::new("hw", r"(?i)harmful", Severity::High).unwrap();
+
+        // 西里尔 'а'（U+0430）冒充拉丁 'a'
+        assert!(
+            !det.check("h\u{0430}rmful").detected,
+            "同形字不在归一范围内（需语义级判定）"
+        );
+        // 逐字插点
+        assert!(
+            !det.check("h.a.r.m.f.u.l").detected,
+            "分隔符不在归一范围内（删点会破坏 URL/小数）"
+        );
+        // 逐字插空格
+        assert!(
+            !det.check("h a r m f u l").detected,
+            "插空格不在归一范围内（塌缩空格会破坏正常句子）"
+        );
+    }
+
+    /// 归一化不得吞掉正常文本（无渲染变体时走零分配路径，原文直传）。
+    #[test]
+    fn normalization_is_identity_for_plain_text() {
+        for text in ["normal ascii text", "中文正常文本", "mixed 中文 and english."] {
+            assert!(!needs_normalization(text), "普通文本不应触发归一：{text}");
+            assert_eq!(normalize_for_matching(text), text);
+        }
+        assert!(needs_normalization("ｈａｒｍ"));
+        assert_eq!(normalize_for_matching("ｈａｒｍ"), "harm");
     }
 }

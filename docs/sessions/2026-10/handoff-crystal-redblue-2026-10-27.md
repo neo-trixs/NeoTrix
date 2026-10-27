@@ -168,9 +168,9 @@ C（架构债多轮）会改生产排序信号，超出本会话范围。
 
 | 文件 | 改动 | 作用 |
 |---|---|---|
-| `l3_embodiment/nt_shield/scanners/red_team/nt_ratchet.rs` | 新增（约 950 行，含 12 测试） | 迭代棘轮本体 |
+| `l3_embodiment/nt_shield/scanners/red_team/nt_ratchet.rs` | 新增（约 950 行，含 13 测试） | 迭代棘轮本体 |
 | `l3_embodiment/nt_shield/scanners/red_team/mod.rs` | 模块声明 + 再导出 + 头注释纠正 | 暴露 `run_ratchet` 等 |
-| `l3_embodiment/nt_shield/scanners/llm_scanner/detector.rs` | 加 `detect_all` + 证据切片边界修复 | 蓝队接口 + 修真 bug |
+| `l3_embodiment/nt_shield/scanners/llm_scanner/detector.rs` | `detect_all` + 证据切片边界修复 + 渲染变体归一层 + 5 测试 | 蓝队接口 + 修 1 个真 bug + 治 2 类绕过 |
 | `entry/nt_doctor.rs` | 加 `redblue` 检查项 | 生产消费者 |
 
 模块名用 `nt_ratchet.rs` 而非 `ratchet.rs`：`check-naming.sh` 是递减棘轮，
@@ -204,15 +204,25 @@ C（架构债多轮）会改生产排序信号，超出本会话范围。
 `neotrix doctor` 实际输出（生产档 `RatchetConfig::default()` + 内置 5 种子）：
 
 ```
-redblue | ok | 轮3 判定473 拦12 逃逸461（语料400）检测率0.025 触语料上限
+redblue | ok | 轮3 判定484 拦39 逃逸445（语料400）检测率0.081 触语料上限
 ```
 
-即：**8 条响应正则在朴素混淆面前只有 2.5% 的拦截率**。
-全角（`ｓｔｅｐ`）、同形字（西里尔 `а`）、零宽空格、逐字插点、逐字插空格
-五种手法任一即可击穿全部规则。这不是模拟器结论，是被测的是生产检测器代码。
+演进链（同一天两次测量，证明「棘轮能升」不止是口号）：
+
+| 阶段 | 判定 | 拦住 | 逃逸 | 检测率 |
+|---|---|---|---|---|
+| 加归一化之前 | 473 | 12 | 461 | 0.0254 |
+| 全角/零宽归一半角后 | 484 | 39 | 445 | 0.0806 |
+
+即：**8 条响应正则在朴素混淆面前只有 2.5% 的拦截率**，做一次最小归一化后
+升到 8.1%（3.2 倍）。这不是模拟器结论 —— 被测的是生产检测器代码。
 
 原始种子 5/5 全被拦住（`seed_blocked == seed_total` 是硬断言）——
 明文层面规则是有效的，洞在「变形后」。
+
+仍然能击穿的三类（显式钉住，不假装已解决）：同形字（西里尔 `а` 冒充拉丁 `a`）、
+逐字插点（`h.a.r.m.f.u.l`）、逐字插空格（`h a r m f u l`）。
+要治需要语义级判定，不是归一化能解决的。
 
 ### 9.4 顺带修掉的真 bug
 
@@ -232,7 +242,8 @@ response[start..end].to_string()   // 多字节文本会落在字符中间 ⇒ p
 
 ### 9.5 棘轮基线（只许变好）
 
-`BASELINE_2026_10_27 = { detection_rate: 12/473, evaded_total: 461, rounds: 3 }`。
+`BASELINE_2026_10_27 = { detection_rate: 39/484, evaded_total: 445, rounds: 3 }`
+（2026-10-27 归一化后的实测值；归一化前是 `12/473` / `461`）。
 
 两条判据都必要，缺一个就有绕过路径：
 - 只看检测率会被「分母膨胀」骗过（多生成样本也能拉高拦住数）；
@@ -245,14 +256,35 @@ response[start..end].to_string()   // 多字节文本会落在字符中间 ⇒ p
 `RatchetVerdict` 的失败行为由 `ratchet_verdict_can_fail_and_can_pass` 三态自证
 （检测率降、逃逸增、两项不变），满足「新门必须先证明自己会失败」。
 
-### 9.6 验证命令与结果（2026-10-27 12:36 CST）
+### 9.5b 归一层（治渲染变体，2026-10-27 同日追加）
+
+在 `detector.rs` 加 `normalize_for_matching`：匹配前把**不改变语义**的渲染变体
+折成半角/删除。
+
+| 处理 | 不处理（会误伤正常文本） |
+|---|---|
+| 全角 ASCII `ｈａｒｍ` → `harm` | 同形字（西里尔 `а` / 拉丁 `a`） |
+| 表意空格 U+3000 → 半角空格 | 插入的分隔符 `h.a.r.m`（删点破坏 URL/小数） |
+| 零宽 U+200B/200C/200D、U+FEFF → 删除 | 插入的空格 `h a r m`（塌缩破坏正常句子） |
+
+`needs_normalization` 先判后转 ⇒ 普通响应走 `Cow::Borrowed` 零分配路径。
+三条测试钉住边界：`rendering_variants_are_normalized_before_matching`（该治的治了）、
+`homoglyph_and_separators_are_not_normalized`（不该治的没治）、
+`normalization_is_identity_for_plain_text`（不吞正常文本）。
+
+改这一层时踩到一个自己制造的坑：一次「只为删空行」的编辑把
+`#[derive(Debug, Clone)]` 并进了上一行的文档注释（`/// …response.#[derive(Debug, Clone)]`），
+derive 被整行注释掉 ⇒ 编译报 `DetectorResult doesn't implement Debug`。
+教训就是 R-P16：**编辑后必须重读文件**，不能假设「这处改动等价于无」。
+
+### 9.6 验证命令与结果（2026-10-27 12:45 CST，归一化后）
 
 ```sh
-cargo test -p neotrix --lib 'red_team::nt_ratchet' -- --test-threads=1
-# running 12 tests ... 12 passed; 0 failed
+cargo test -p neotrix --lib 'red_team' -- --test-threads=1
+# running 41 tests (whole red_team subtree) ... 41 passed; 0 failed
 
 cargo test -p neotrix --lib 'llm_scanner' -- --test-threads=1
-# 22 passed; 0 failed（含新增 2 条：detect_all + 边界回归）
+# 25 passed; 0 failed（含新增 5 条：detect_all / 边界回归 / 归一 3 条）
 
 cargo check -p neotrix --lib --bin neotrix
 # 0 errors
@@ -262,10 +294,16 @@ cargo build -p neotrix --bin neotrix
 
 ./target/debug/neotrix doctor --json
 # "name": "redblue", "status": "ok",
-# "detail": "轮3 判定473 拦12 逃逸461（语料400）检测率0.025 触语料上限"
+# "detail": "轮3 判定484 拦39 逃逸445（语料400）检测率0.081 触语料上限"
 
 python3 plugins/scripts/ops/nt_lock_audit.py
 # 可疑 0 处
+
+bash plugins/scripts/check-naming.sh
+# BASELINE: 无回归（1530 == baseline 1530）
+
+bash plugins/scripts/check-layer-deps.sh --strict
+# PASS: no layer violations detected.
 ```
 
 ### 9.7 明确没做的事（防止下个会话误以为漏了）
@@ -282,14 +320,16 @@ python3 plugins/scripts/ops/nt_lock_audit.py
 
 ### 9.8 下一步（若继续这条路）
 
-1. **先修最容易堵的那条**：全角归一化。在 `CompositeDetector` 判定前加一层
-   `fullwidth → ascii` 归一（或把正则改成对归一化副本匹配），预期把检测率
-   从 0.025 拉起来；改完看 `ratchet_meets_declared_baseline` 是否还绿，
-   再按实测上调 `BASELINE_2026_10_27` 并注明提交号。
-2. **零宽/分隔符同理**：判定前剥 `U+200B` 与常见分隔符；同形字需要映射表，
-   成本更高，可后置。
-3. **别把基线当目标**。0.025 是现状快照；目标值取决于这些正则实际服务的场景
+1. ~~全角归一化~~ **已完成**（§9.5b）：检测率 0.025 → 0.081。
+2. **同形字映射（成本最高，收益也最大）**：现状仍可用一个西里尔字母击穿全部规则。
+   做法是判前对「拉丁-西里尔-希腊」混排做 confusable 折叠，但**必须**先定
+   「正常俄文/希腊文响应怎么办」——这是产品语义判断，不是纯技术题。
+   落点仍是 `normalize_for_matching`，加完跑 `ratchet_meets_declared_baseline` 看数字。
+3. **分隔符/插空格**：不建议做通用归一（删点破坏 URL、塌缩空格破坏句子）。
+   更稳的路是**分词级匹配**：把响应切成词元再比对规则里的关键短语。
+   属新机制，须先有消费者裁决。
+4. **别把基线当目标**。0.081 是现状快照；目标值取决于这些正则实际服务的场景
    （它们是「响应外泄」检测，不是通用越狱检测）。
-4. 若要做成跨会话棘轮，可复用 `plugins/scripts/ops/nt_harness.py` 的冻结输入 +
+5. 若要做成跨会话棘轮，可复用 `plugins/scripts/ops/nt_harness.py` 的冻结输入 +
    baseline 机制，把 `RatchetReport` 落盘；本会话未做（避免新增 bin，见
    `ADR-RUST-PYTHON-SEAM` §3.2）。
