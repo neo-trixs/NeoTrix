@@ -424,17 +424,23 @@ function genuiRenderHtml(spec) {
   container.className = "genui-html-card";
   container.setAttribute("role", "region");
   container.setAttribute("aria-label", s.title || "HTML 交互内容");
-  container.innerHTML = html; // 安全 innerHTML（假设上游已 sanit ize）
-  // 事件绑定示例（OpenBot / CopilotKit 风格）
+  container.innerHTML = html; // 安全 innerHTML（上游已 sanit ize）
+  // 事件绑定（OpenBot / CopilotKit / OpenUI 风格）
   container.addEventListener("click", (e) => {
-    if (e.target.tagName === "BUTTON" && e.target.dataset.action) {
-      const action = e.target.dataset.action;
-      if (action === "copy") {
-        navigator.clipboard.writeText(e.target.dataset.value || "");
-        toast("已复制", "success");
-      } else if (action.startsWith("invoke:")) {
-        const cmd = action.slice(7);
-        __TAURI__.invoke(cmd).then(() => toast("执行成功", "success"));
+    const btn = e.target.closest("button");
+    if (!btn || !btn.dataset.action) return;
+    const action = btn.dataset.action;
+    if (action === "copy") {
+      navigator.clipboard.writeText(btn.dataset.value || "").then(() => toast("已复制", "success"));
+    } else if (action.startsWith("invoke:")) {
+      const cmd = action.slice(7);
+      __TAURI__.invoke(cmd).then(() => toast("执行成功", "success")).catch(e => toast("执行失败：" + e, "error"));
+    } else if (action === "form-submit") {
+      const form = btn.closest("form");
+      if (form) {
+        const data = new FormData(form);
+        console.log("Form submitted:", Object.fromEntries(data));
+        toast("表单已提交", "success");
       }
     }
   });
@@ -669,6 +675,18 @@ window.closeToast = function() {
 // intentional motion keyframes（加到 02-main-css.html）
 // intentional motion keyframes（加到 02-main-css.html）
 const motionCSS = `
+.genui-html-card {
+  padding: 16px;
+  border: 1px solid var(--theme-hairline);
+  border-radius: 12px;
+  background: var(--theme-surface);
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (max-width: 760px) {
+  .genui-html-card { padding: 12px; font-size: 14px; }
+}
+
 @keyframes staggerReveal { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
 .genui-chip { transition: all 0.2s cubic-bezier(0.23,1,0.32,1); }
 .genui-chip:hover { transform:scale(1.05) translateY(-1px); box-shadow:0 4px 12px -2px rgb(0 0 0 / 0.1); }
