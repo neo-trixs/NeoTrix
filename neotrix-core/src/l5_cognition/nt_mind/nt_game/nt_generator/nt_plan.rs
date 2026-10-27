@@ -15,6 +15,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::super::nt_disciplines::{DesignContract, DisciplinePlan};
 use super::nt_brief::{CapabilityBundle, Workflow};
 use super::nt_spec::{Archetype, GameSpec};
 
@@ -213,6 +214,10 @@ pub struct GamePlan {
     pub style: StyleFormula,
     /// 资产清单。
     pub assets: AssetManifest,
+    /// 设计契约（玩法策划位的交付物）。
+    pub design: DesignContract,
+    /// 8 个职责位的本局分工。
+    pub disciplines: DisciplinePlan,
     /// 八个章节。
     pub sections: Vec<PlanSection>,
 }
@@ -222,13 +227,25 @@ impl GamePlan {
     pub fn build(spec: &GameSpec, workflow: Workflow, bundle: &CapabilityBundle) -> Self {
         let style = StyleFormula::for_archetype(spec.archetype);
         let assets = build_manifest(spec);
-        let sections = build_sections(spec, workflow, bundle, &style, &assets);
+        let design = DesignContract::for_spec(spec, workflow);
+        let disciplines = DisciplinePlan::for_spec(spec, workflow, &design);
+        let sections = build_sections(
+            spec,
+            workflow,
+            bundle,
+            &style,
+            &assets,
+            &design,
+            &disciplines,
+        );
         Self {
             spec: spec.clone(),
             workflow,
             bundle: bundle.clone(),
             style,
             assets,
+            design,
+            disciplines,
             sections,
         }
     }
@@ -259,73 +276,78 @@ fn build_manifest(spec: &GameSpec) -> AssetManifest {
     let license = "project-owned (NeoTrix generated)".to_string();
     let mut entries: Vec<AssetEntry> = Vec::new();
 
-    let (hero_id, hero_role, hero_kind, hero_size, extra): (&str, &str, AssetKind, (u32, u32), Vec<AssetEntry>) =
-        match spec.archetype {
-            Archetype::BoardDuel => (
-                "board_cell",
-                "主视觉目标：棋盘格（决定整体观感）",
-                AssetKind::Tileset,
-                (64, 64),
-                vec![
-                    AssetEntry {
-                        id: "piece_p0".to_string(),
-                        role: "玩家 0 棋子".to_string(),
-                        kind: AssetKind::Sprite,
-                        size: (48, 48),
-                        pivot: "center".to_string(),
-                        collision: Some("cell-occupied".to_string()),
-                        source: source.clone(),
-                        license: license.clone(),
-                        status: AssetStatus::Greybox,
-                    },
-                    AssetEntry {
-                        id: "piece_p1".to_string(),
-                        role: "玩家 1 棋子".to_string(),
-                        kind: AssetKind::Sprite,
-                        size: (48, 48),
-                        pivot: "center".to_string(),
-                        collision: Some("cell-occupied".to_string()),
-                        source: source.clone(),
-                        license: license.clone(),
-                        status: AssetStatus::Greybox,
-                    },
-                ],
-            ),
-            Archetype::MergePuzzle => (
-                "cell_tile",
-                "主视觉目标：数字块（决定整体观感）",
-                AssetKind::Tileset,
-                (64, 64),
-                vec![AssetEntry {
-                    id: "board_bg".to_string(),
-                    role: "棋盘背景".to_string(),
-                    kind: AssetKind::Background,
-                    size: (512, 512),
-                    pivot: "top-left".to_string(),
-                    collision: None,
-                    source: source.clone(),
-                    license: license.clone(),
-                    status: AssetStatus::Greybox,
-                }],
-            ),
-            Archetype::CardDuel => (
-                "card_frame",
-                "主视觉目标：卡面（决定整体观感）",
-                AssetKind::Sprite,
-                (128, 176),
-                vec![AssetEntry {
-                    id: "card_back".to_string(),
-                    role: "牌背（对手手牌只显示背面）".to_string(),
+    let (hero_id, hero_role, hero_kind, hero_size, extra): (
+        &str,
+        &str,
+        AssetKind,
+        (u32, u32),
+        Vec<AssetEntry>,
+    ) = match spec.archetype {
+        Archetype::BoardDuel => (
+            "board_cell",
+            "主视觉目标：棋盘格（决定整体观感）",
+            AssetKind::Tileset,
+            (64, 64),
+            vec![
+                AssetEntry {
+                    id: "piece_p0".to_string(),
+                    role: "玩家 0 棋子".to_string(),
                     kind: AssetKind::Sprite,
-                    size: (128, 176),
+                    size: (48, 48),
                     pivot: "center".to_string(),
-                    collision: None,
+                    collision: Some("cell-occupied".to_string()),
                     source: source.clone(),
                     license: license.clone(),
                     status: AssetStatus::Greybox,
-                }],
-            ),
-        };
+                },
+                AssetEntry {
+                    id: "piece_p1".to_string(),
+                    role: "玩家 1 棋子".to_string(),
+                    kind: AssetKind::Sprite,
+                    size: (48, 48),
+                    pivot: "center".to_string(),
+                    collision: Some("cell-occupied".to_string()),
+                    source: source.clone(),
+                    license: license.clone(),
+                    status: AssetStatus::Greybox,
+                },
+            ],
+        ),
+        Archetype::MergePuzzle => (
+            "cell_tile",
+            "主视觉目标：数字块（决定整体观感）",
+            AssetKind::Tileset,
+            (64, 64),
+            vec![AssetEntry {
+                id: "board_bg".to_string(),
+                role: "棋盘背景".to_string(),
+                kind: AssetKind::Background,
+                size: (512, 512),
+                pivot: "top-left".to_string(),
+                collision: None,
+                source: source.clone(),
+                license: license.clone(),
+                status: AssetStatus::Greybox,
+            }],
+        ),
+        Archetype::CardDuel => (
+            "card_frame",
+            "主视觉目标：卡面（决定整体观感）",
+            AssetKind::Sprite,
+            (128, 176),
+            vec![AssetEntry {
+                id: "card_back".to_string(),
+                role: "牌背（对手手牌只显示背面）".to_string(),
+                kind: AssetKind::Sprite,
+                size: (128, 176),
+                pivot: "center".to_string(),
+                collision: None,
+                source: source.clone(),
+                license: license.clone(),
+                status: AssetStatus::Greybox,
+            }],
+        ),
+    };
 
     entries.push(AssetEntry {
         id: hero_id.to_string(),
@@ -372,6 +394,8 @@ fn build_sections(
     bundle: &CapabilityBundle,
     style: &StyleFormula,
     assets: &AssetManifest,
+    design: &DesignContract,
+    disciplines: &DisciplinePlan,
 ) -> Vec<PlanSection> {
     let mut sections: Vec<PlanSection> = Vec::new();
 
@@ -428,9 +452,15 @@ fn build_sections(
 
     // ③ 输入
     let input_body = match spec.kernel {
-        super::nt_spec::Kernel::Placement => "动作：`Claim(cell=<下标>)`，合法范围 = 当前所有空格。",
-        super::nt_spec::Kernel::SlideMerge => "动作：`Move(dir=up|down|left|right)`，仅当该方向会改变棋盘时合法。",
-        super::nt_spec::Kernel::Draft => "动作：`Pick(index=<手牌下标>)`，合法范围 = 当前玩家手牌。",
+        super::nt_spec::Kernel::Placement => {
+            "动作：`Claim(cell=<下标>)`，合法范围 = 当前所有空格。"
+        }
+        super::nt_spec::Kernel::SlideMerge => {
+            "动作：`Move(dir=up|down|left|right)`，仅当该方向会改变棋盘时合法。"
+        }
+        super::nt_spec::Kernel::Draft => {
+            "动作：`Pick(index=<手牌下标>)`，合法范围 = 当前玩家手牌。"
+        }
     };
     sections.push(PlanSection {
         index: 3,
@@ -451,12 +481,16 @@ fn build_sections(
     });
 
     // ⑤ 成长
-    let growth = match workflow {
-        Workflow::Training => {
-            "成长轴 = 难度层级：同一规格下按 constellation 0..5 调整对手策略强度；\n生成器只保证规则层自洽，难度曲线由训练循环推进。".to_string()
-        }
-        _ => "成长轴 = 关卡 / 分数阶梯；本原型不引入成长系统（数值一次只调一个，先把核心动作做对）。".to_string(),
-    };
+    let growth = format!(
+        "{}\n\n设计契约（玩法策划位，由规格推导）：\n{}",
+        match workflow {
+            Workflow::Training => {
+                "成长轴 = 难度层级：同一规格下按 constellation 0..5 调整对手策略强度；\n生成器只保证规则层自洽，难度曲线由训练循环推进。"
+            }
+            _ => "成长轴 = 关卡 / 分数阶梯；本原型不引入成长系统（数值一次只调一个，先把核心动作做对）。",
+        },
+        design.to_markdown()
+    );
     sections.push(PlanSection {
         index: 5,
         title: "成长".to_string(),
@@ -464,7 +498,10 @@ fn build_sections(
     });
 
     // ⑥ 视觉
-    let mut visual = format!("风格公式（唯一真源，逐字节复用）：\n```text\n{}\n```\n", style.to_text());
+    let mut visual = format!(
+        "风格公式（唯一真源，逐字节复用）：\n```text\n{}\n```\n",
+        style.to_text()
+    );
     visual.push_str(&format!(
         "\n资产清单（{} 条，其中灰盒 {} 条）：\n",
         assets.entries.len(),
@@ -506,10 +543,11 @@ fn build_sections(
         index: 7,
         title: "技术栈".to_string(),
         body: format!(
-            "运行时：{}\n内核：`{}`（纯函数转移；状态 JSON 可序列化；同种子同局）\n\n要接入的既有能力（均为 `nt_game` 下真实模块）：\n{}\n",
+            "运行时：{}\n内核：`{}`（纯函数转移；状态 JSON 可序列化；同种子同局）\n\n要接入的既有能力（均为 `nt_game` 下真实模块）：\n{}\n\n职责分工（8 个职责位，逐条可审计）：\n{}",
             spec.runtime.describe(),
             spec.kernel.id(),
-            caps.join("\n")
+            caps.join("\n"),
+            disciplines.to_markdown()
         ),
     });
 
@@ -565,11 +603,53 @@ mod tests {
     }
 
     #[test]
+    fn plan_carries_eight_disciplines() {
+        for archetype in Archetype::ALL {
+            let plan = plan_of(archetype);
+            assert_eq!(
+                plan.disciplines.assignments.len(),
+                8,
+                "{:?} 的计划书必须带 8 个职责位",
+                archetype
+            );
+            assert_eq!(plan.design.difficulty.len(), 3);
+            assert!(plan.design.reward_hooks.len() >= 2);
+            assert!(!plan.design.one_more_run.is_empty());
+            assert!(!plan.design.tuning_knobs.is_empty());
+        }
+    }
+
+    #[test]
+    fn plan_markdown_shows_design_and_roster() {
+        let plan = plan_of(Archetype::MergePuzzle);
+        let md = plan.to_markdown();
+        assert!(md.contains("设计契约（玩法策划位"), "第 5 节缺设计契约");
+        assert!(md.contains("难度阶梯"), "缺难度阶梯");
+        assert!(md.contains("再来一局"), "缺再来一局理由");
+        assert!(md.contains("职责分工"), "第 7 节缺职责分工");
+        for title in [
+            "玩法策划",
+            "底层程序",
+            "主程",
+            "UI 美术",
+            "交互调优",
+            "Web 渲染位",
+            "手感",
+            "素材与部署",
+        ] {
+            assert!(md.contains(title), "计划书缺职责位：{title}");
+        }
+    }
+
+    #[test]
     fn prototype_workflow_embeds_kill_criteria() {
         let spec = Archetype::BoardDuel.default_spec();
         let plan = GamePlan::build(&spec, Workflow::Prototype, &CapabilityBundle::default());
         let goal = &plan.sections[0].body;
-        assert!(goal.contains("KILL IF"), "原型工作流必须写留 / 杀判据：{goal}");
+        assert!(
+            goal.contains("KILL IF"),
+            "原型工作流必须写留 / 杀判据：{goal}"
+        );
         assert!(goal.contains("TIMEBOX"));
     }
 
@@ -623,7 +703,10 @@ mod tests {
         let out = GameRouter::route(&HostFingerprint::new("a card duel with audio"));
         let plan = GamePlan::build(&out.spec, out.workflow, &out.bundle);
         let md = plan.to_markdown();
-        assert!(md.contains("nt_game/rpg/"), "能力路径必须出现在计划书：{md}");
+        assert!(
+            md.contains("nt_game/rpg/"),
+            "能力路径必须出现在计划书：{md}"
+        );
         assert!(md.contains("## 1. 目标"));
         assert!(md.contains("## 8. 里程碑"));
     }

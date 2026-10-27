@@ -41,9 +41,15 @@ pub mod nt_web;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-pub use nt_brief::{Capability, CapabilityBundle, GameRouter, HostFingerprint, RouteOutcome, Workflow};
+use super::nt_disciplines::{DesignContract, DisciplinePlan};
+
+pub use nt_brief::{
+    Capability, CapabilityBundle, GameRouter, HostFingerprint, RouteOutcome, Workflow,
+};
 pub use nt_lab::{evaluate as evaluate_lab, Lab, LabReport, PolicyKind, FROZEN_CASES};
-pub use nt_plan::{AssetEntry, AssetKind, AssetManifest, AssetStatus, GamePlan, PlanSection, StyleFormula};
+pub use nt_plan::{
+    AssetEntry, AssetKind, AssetManifest, AssetStatus, GamePlan, PlanSection, StyleFormula,
+};
 pub use nt_spec::{
     Archetype, BoardSpec, GameSpec, GameSpecError, Kernel, TargetRuntime, WinCondition,
 };
@@ -93,6 +99,8 @@ impl GeneratedGame {
             "spec": self.spec,
             "plan_markdown": self.plan.to_markdown(),
             "purity": self.purity.to_json(),
+            "design": &self.plan.design,
+            "disciplines": &self.plan.disciplines,
             "legal_actions": self.env.legal_actions().iter().map(|a| json!({
                 "kind": a.kind,
                 "params": a.params,
@@ -112,10 +120,7 @@ pub fn generate(brief: &str, seed: u64) -> Result<GeneratedGame, GameSpecError> 
 }
 
 /// 由路由结果生成（可复用已有路由，避免重复解析）。
-pub fn generate_from_route(
-    route: RouteOutcome,
-    seed: u64,
-) -> Result<GeneratedGame, GameSpecError> {
+pub fn generate_from_route(route: RouteOutcome, seed: u64) -> Result<GeneratedGame, GameSpecError> {
     route.spec.validate()?;
     let (env, purity) = Synthesizer::synthesize(&route.spec, seed)?;
     let plan = GamePlan::build(&route.spec, route.workflow, &route.bundle);
@@ -143,6 +148,10 @@ pub struct GenerationReport {
     pub purity: Value,
     /// 计划书（Markdown）。
     pub plan_markdown: String,
+    /// 设计契约（玩法策划位）。
+    pub design: DesignContract,
+    /// 8 个职责位的本局分工。
+    pub disciplines: DisciplinePlan,
 }
 
 impl GenerationReport {
@@ -155,6 +164,8 @@ impl GenerationReport {
             purity_passed: game.purity.passed(),
             purity: game.purity.to_json(),
             plan_markdown: game.plan.to_markdown(),
+            design: game.plan.design.clone(),
+            disciplines: game.plan.disciplines.clone(),
         }
     }
 }
@@ -172,7 +183,11 @@ mod tests {
         let game = generate("做一个 4x4 的 2048 合并游戏", 42).expect("生成");
         assert_eq!(game.spec.archetype, Archetype::MergePuzzle);
         assert_eq!(game.spec.board.width, 4);
-        assert!(game.purity.passed(), "纯度门必须全绿：{:?}", game.purity.failures());
+        assert!(
+            game.purity.passed(),
+            "纯度门必须全绿：{:?}",
+            game.purity.failures()
+        );
         assert!(game.plan.to_markdown().contains("## 1. 目标"));
         // 可玩：合法动作可枚举。
         assert!(!game.env().legal_actions().is_empty());

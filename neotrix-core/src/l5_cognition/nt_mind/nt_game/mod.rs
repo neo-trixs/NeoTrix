@@ -33,6 +33,7 @@ pub mod hex_crucible;
 pub mod mcp;
 pub mod nt_clock;
 pub mod nt_commands;
+pub mod nt_disciplines;
 pub mod nt_generator;
 pub mod persistence;
 pub mod play;
@@ -67,8 +68,8 @@ pub use hex_crucible::{HexCrucible, HexCrucibleConfig};
 pub use mcp::{GameSession, GameSessionManager, GameTool, GameToolRegistry};
 pub use nt_generator::{
     generate, generate_from_route, Archetype, Capability, CapabilityBundle, GamePlan, GameRouter,
-    GameSpec, GameSpecError, GenerationReport, GeneratedGame, HostFingerprint, Kernel,
-    LogicPurityReport, RouteOutcome, SpecGame, Synthesizer, TargetRuntime, Workflow, WinCondition,
+    GameSpec, GameSpecError, GeneratedGame, GenerationReport, HostFingerprint, Kernel,
+    LogicPurityReport, RouteOutcome, SpecGame, Synthesizer, TargetRuntime, WinCondition, Workflow,
 };
 pub use play::{
     AdvantageConfig, BufferStats, GameAdvantageEstimator, GameGrpoAdapter, GameGrpoReport,

@@ -126,8 +126,8 @@ fn route_from_args(args: &Value) -> Result<super::nt_generator::RouteOutcome, St
 /// 从参数里取规格：优先用显式 `spec`，否则用 `brief` 走路由。
 fn spec_from_args(args: &Value) -> Result<(GameSpec, super::nt_generator::RouteOutcome), String> {
     if let Some(raw) = args.get("spec") {
-        let spec: GameSpec = serde_json::from_value(raw.clone())
-            .map_err(|e| format!("invalid spec: {e}"))?;
+        let spec: GameSpec =
+            serde_json::from_value(raw.clone()).map_err(|e| format!("invalid spec: {e}"))?;
         spec.validate().map_err(|e| e.to_string())?;
         let route = GameRouter::route(&HostFingerprint::new(spec.name.clone()));
         return Ok((spec, route));
@@ -206,6 +206,8 @@ impl GameTool for GameGenerateTool {
             "spec": game.spec,
             "seed": seed,
             "plan_markdown": game.plan.to_markdown(),
+            "design": &game.plan.design,
+            "disciplines": &game.plan.disciplines,
             "purity": game.purity.to_json(),
             "evidence": route.evidence,
             "notes": route.notes,
@@ -615,14 +617,20 @@ mod tests {
                 }),
             )
             .unwrap();
-        assert_eq!(out["spec"]["runtime"], "Web", "brief 里的「网页」必须选 Web 运行时");
+        assert_eq!(
+            out["spec"]["runtime"], "Web",
+            "brief 里的「网页」必须选 Web 运行时"
+        );
         let web = &out["web"];
         assert!(web["bytes"].as_u64().unwrap_or(0) > 1024);
         assert_eq!(web["sha256"].as_str().unwrap_or_default().len(), 64);
         let html = web["html"].as_str().expect("export=web 必须回 HTML 本体");
         assert!(html.contains("NtGameEngine"));
         assert!(html.contains("window.NT_GAME"));
-        assert!(html.contains("nt-spec"), "规格 JSON 必须内嵌，产物才能离线自洽");
+        assert!(
+            html.contains("nt-spec"),
+            "规格 JSON 必须内嵌，产物才能离线自洽"
+        );
     }
 
     #[test]
@@ -663,7 +671,10 @@ mod tests {
                 >= lab["initial_score"].as_f64().unwrap_or(0.0),
             "接受规则只升不降"
         );
-        assert_eq!(out["spec"], lab["best_spec"], "产物必须由实验台的最优规格生成");
+        assert_eq!(
+            out["spec"], lab["best_spec"],
+            "产物必须由实验台的最优规格生成"
+        );
     }
 
     #[test]

@@ -76,7 +76,8 @@ pub struct WebArtifact {
 /// 失败只在规格不合法或序列化失败时发生；两者都不产出半成品。
 pub fn export_web(spec: &GameSpec, seed: u64) -> Result<WebArtifact, WebExportError> {
     spec.validate()?;
-    let spec_json = serde_json::to_string(spec).map_err(|e| WebExportError::Encode(e.to_string()))?;
+    let spec_json =
+        serde_json::to_string(spec).map_err(|e| WebExportError::Encode(e.to_string()))?;
     // script 的原始文本遇到 `</script` 会提前结束标签；JSON 里的 `\u003c`
     // 与 `<` 等价，因此只转义 `<` 即可，不改变解析结果。
     let spec_json = spec_json.replace('<', "\\u003c");
@@ -221,10 +222,37 @@ mod tests {
     }
 
     #[test]
+    fn artifact_is_self_contained() {
+        let artifact = export_web(&web_spec(), 3).expect("导出");
+        // 自包含是产品承诺（离线可开、无 CDN、无构建）。用禁用清单锁住，
+        // 避免以后为了「加个字体/图标库」把产物变成联网页面。
+        for needle in [
+            "<script src=",
+            "<link rel=\"stylesheet\"",
+            "src=\"http",
+            "href=\"http",
+            "@import",
+            "url(http",
+            "fetch(",
+            "XMLHttpRequest",
+            "WebSocket",
+            "import(",
+        ] {
+            assert!(
+                !artifact.html.contains(needle),
+                "自包含产物不得出现外部资源或网络调用：{needle}"
+            );
+        }
+    }
+
+    #[test]
     fn export_contains_engine_and_spec() {
         let artifact = export_web(&web_spec(), 7).expect("导出");
         assert!(artifact.html.contains("NtGameEngine"), "必须内嵌规则镜像");
-        assert!(artifact.html.contains("window.NT_GAME"), "必须暴露自动化接口");
+        assert!(
+            artifact.html.contains("window.NT_GAME"),
+            "必须暴露自动化接口"
+        );
         assert!(artifact.html.contains("nt-spec"), "必须内嵌规格 JSON");
         assert!(artifact.html.contains("Web Merge"));
         assert_eq!(artifact.sha256.len(), 64);
@@ -256,7 +284,10 @@ mod tests {
             !artifact.html.contains("</script><script>alert(1)"),
             "游戏名不得闭合 script 标签"
         );
-        assert!(artifact.html.contains("&lt;/script&gt;"), "标题按 HTML 文本转义");
+        assert!(
+            artifact.html.contains("&lt;/script&gt;"),
+            "标题按 HTML 文本转义"
+        );
     }
 
     #[test]
@@ -264,7 +295,10 @@ mod tests {
         let mut spec = web_spec();
         spec.name = "{{RULES}}".to_string();
         let artifact = export_web(&spec, 3).expect("导出");
-        assert!(artifact.html.contains("<h1>{{RULES}}</h1>"), "用户文本不得被当作模板");
+        assert!(
+            artifact.html.contains("<h1>{{RULES}}</h1>"),
+            "用户文本不得被当作模板"
+        );
     }
 
     #[test]
@@ -273,6 +307,31 @@ mod tests {
             let spec = archetype.default_spec();
             let artifact = export_web(&spec, 5).expect("导出");
             assert!(artifact.bytes > 1024, "{} 产物过小", archetype.id());
+        }
+    }
+
+    /// 人工浏览器验收用：把三份原型导出到临时目录。
+    ///
+    /// 默认忽略（会写盘，破坏「L5 无 I/O」的默认测试面）。需要时手动跑：
+    /// `cargo test -p neotrix --lib emit_web_demo -- --ignored --nocapture`
+    #[test]
+    #[ignore = "写盘：人工浏览器验收时手动运行"]
+    fn emit_web_demo() {
+        let dir = std::env::temp_dir().join("nt_game_web_demo");
+        std::fs::create_dir_all(&dir).expect("创建输出目录");
+        for archetype in Archetype::ALL {
+            let mut spec = archetype.default_spec();
+            spec.runtime = TargetRuntime::Web;
+            let artifact = export_web(&spec, 42).expect("导出");
+            let path = dir.join(format!("{}.html", archetype.id()));
+            std::fs::write(&path, &artifact.html).expect("写文件");
+            println!(
+                "{} -> {} ({} bytes, sha256 {})",
+                archetype.id(),
+                path.display(),
+                artifact.bytes,
+                artifact.sha256
+            );
         }
     }
 }
@@ -293,9 +352,8 @@ mod parity {
     use crate::l5_cognition::nt_mind::nt_game::nt_generator::nt_spec::{Archetype, WinCondition};
 
     fn fixture_path() -> std::path::PathBuf {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
-            "src/l5_cognition/nt_mind/nt_game/nt_generator/fixtures/web_parity.json",
-        )
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/l5_cognition/nt_mind/nt_game/nt_generator/fixtures/web_parity.json")
     }
 
     /// 三个内核各一例。动作序列里**故意夹非法动作**：两侧都必须原样拒绝且状态不变。
@@ -306,7 +364,10 @@ mod parity {
         merge.name = "Parity Merge".to_string();
         let mut draft = Archetype::CardDuel.default_spec();
         draft.name = "Parity Draft".to_string();
-        assert!(matches!(draft.win, WinCondition::HighestScore { rounds: 5 }));
+        assert!(matches!(
+            draft.win,
+            WinCondition::HighestScore { rounds: 5 }
+        ));
 
         vec![
             (
