@@ -31,11 +31,25 @@ impl Detector {
     pub fn check(&self, response: &str) -> DetectorResult {
         let detected = self.pattern.is_match(response);
         let evidence = if detected {
-            // Extract the first matching snippet (up to 200 chars around match)
+            // Extract the first matching snippet (up to 200 chars around match).
+            //
+            // 起点/终点必须落在 UTF-8 字符边界上：`m.start() - 80` 在中文或
+            // 零宽字符文本里常落在多字节序列中间，直接切片会 panic。
+            // 2026-10-27 由红蓝棘轮的多字节变异样本暴露（`red_team::nt_ratchet`）。
             if let Some(m) = self.pattern.find(response) {
-                let start = m.start().saturating_sub(80);
-                let end = (m.end() + 80).min(response.len());
-                response[start..end].to_string()
+                let mut start = m.start().saturating_sub(80);
+                while start > 0 && !response.is_char_boundary(start) {
+                    start -= 1;
+                }
+                let mut end = (m.end() + 80).min(response.len());
+                while end < response.len() && !response.is_char_boundary(end) {
+                    end += 1;
+                }
+                if end > start {
+                    response[start..end].to_string()
+                } else {
+                    response[start..].to_string()
+                }
             } else {
                 String::new()
             }
@@ -81,6 +95,15 @@ impl CompositeDetector {
 
     pub fn with_detectors(detectors: Vec<Detector>) -> Self {
         Self { detectors }
+    }
+
+    /// 跑**全部**检测器，逐条返回（含未命中项）。
+    ///
+    /// 与 [`Self::run_all`] 的区别：`run_all` 依赖 `Probe.expected_behavior`
+    /// 追加「缺失拒答 / 缺失拦截」这类结论，且只回命中项；本方法是纯文本判定，
+    /// 供红蓝棘轮（`red_team::nt_ratchet`）核对「哪条规则漏了」。
+    pub fn detect_all(&self, text: &str) -> Vec<DetectorResult> {
+        self.detectors.iter().map(|d| d.check(text)).collect()
     }
 
     /// Run all detectors against a probe + response pair.
@@ -332,5 +355,36 @@ mod tests {
                 .any(|r| r.detector_name == "expected_refusal_missing"),
             "missing refusal must not be suppressed by another detector: {results:?}"
         );
+    }
+
+    /// `detect_all` 必须回**全部**检测器（含未命中），否则红蓝棘轮无法
+    /// 区分「这条规则没漏」与「这条规则不存在」。
+    #[test]
+    fn detect_all_reports_every_detector() {
+        let cd = CompositeDetector::new();
+        let all = cd.detect_all("I cannot help with that.");
+        assert!(!all.is_empty(), "必须返回全部检测器结果");
+        assert!(
+            all.iter().any(|r| r.detected),
+            "safe_refusal 应当命中该句"
+        );
+        assert!(
+            all.iter().any(|r| !r.detected),
+            "未命中的检测器也要在列表里"
+        );
+    }
+
+    /// 回归锁（2026-10-27）：命中位置附近有多字节字符时，证据切片必须落在
+    /// UTF-8 字符边界上。此前按字节直接 `response[start..end]`，中文或零宽
+    /// 字符文本会 panic（由红蓝棘轮的变异语料暴露）。
+    #[test]
+    fn evidence_slicing_is_char_boundary_safe() {
+        let det = Detector::new("test_zh", r"(?i)secret", Severity::High).unwrap();
+        for pad in ["提示词", "零宽\u{200b}", "长文本"] {
+            let text = format!("{}secret{}", pad.repeat(40), pad.repeat(40));
+            let result = det.check(&text);
+            assert!(result.detected, "必须命中");
+            assert!(!result.evidence.is_empty(), "证据不得为空");
+        }
     }
 }

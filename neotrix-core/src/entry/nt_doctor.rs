@@ -132,6 +132,30 @@ pub fn run_doctor(json: bool) {
         ));
     }
 
+    // 6. 红蓝棘轮（真迭代：红方变异 → 蓝方检测器 → 逃逸语料 → 下一轮）。
+    //    只读：不写任何文件；声明基线在代码里（`BASELINE_2026_10_27`），
+    //    硬门是单测 `ratchet_meets_declared_baseline`，doctor 只负责把
+    //    当前覆盖率暴露给人看。
+    {
+        use neotrix::l3_embodiment::nt_shield::scanners::red_team::nt_ratchet::{
+            builtin_seeds, compare_to_baseline, run_ratchet, DetectorDefender, RatchetConfig,
+            RatchetVerdict, BASELINE_2026_10_27,
+        };
+        let report = run_ratchet(
+            &DetectorDefender::new(),
+            &builtin_seeds(),
+            &RatchetConfig::default(),
+        );
+        let detail = report.summary();
+        match compare_to_baseline(&BASELINE_2026_10_27, &report) {
+            RatchetVerdict::Accept => checks.push(ok("redblue", detail)),
+            RatchetVerdict::Reject { reasons } => checks.push(warn_(
+                "redblue",
+                format!("{detail}；低于声明基线：{}", reasons.join("；")),
+            )),
+        }
+    }
+
     let fails = checks.iter().filter(|c| c.status == CheckStatus::Fail).count();
     if json {
         println!(

@@ -62,9 +62,13 @@
 
 ## 4. 正在改的文件
 
-无。本窗 7 个文件已提交且 `git status` 干净。
+§3 那一批（7 个文件）已提交且干净。
 
-工作树其余 96 处未提交改动均为他窗 WIP，本窗未触碰、未提交。
+**本节续会话（§9）另有 4 个文件待提交**（方案 A 落地，见 §9）：
+`red_team/nt_ratchet.rs`（新增）、`red_team/mod.rs`、`llm_scanner/detector.rs`、
+`entry/nt_doctor.rs`。
+
+工作树其余未提交改动均为他窗 WIP，本窗未触碰、未提交。
 
 ## 5. 下一步（按优先级）
 
@@ -153,3 +157,139 @@
 - 本窗未引入编译破损：`cargo check -p neotrix --lib --tests` 0 errors。
 - 测试 SIGKILL 属环境（并发构建 + 链接峰值），不是断言失败；依据 `nt_test_lib.sh` 文件头已记录的同类失败模式。
 - 23 条命名告警为既有债（`nt_trade_money.rs` 等），非本窗引入；pre-commit 亦按既有无新增放行。
+
+## 9. 后续实现（同日续会话，方案 A）
+
+§5 第 1 条列了 A/B/C 三方向未裁决。本节记录**已选 A 并落地**：
+盾的红队拿到真迭代机制。B（晶体自迭代）因无 held-out eval 数据跳过；
+C（架构债多轮）会改生产排序信号，超出本会话范围。
+
+### 9.1 落地了什么
+
+| 文件 | 改动 | 作用 |
+|---|---|---|
+| `l3_embodiment/nt_shield/scanners/red_team/nt_ratchet.rs` | 新增（约 950 行，含 12 测试） | 迭代棘轮本体 |
+| `l3_embodiment/nt_shield/scanners/red_team/mod.rs` | 模块声明 + 再导出 + 头注释纠正 | 暴露 `run_ratchet` 等 |
+| `l3_embodiment/nt_shield/scanners/llm_scanner/detector.rs` | 加 `detect_all` + 证据切片边界修复 | 蓝队接口 + 修真 bug |
+| `entry/nt_doctor.rs` | 加 `redblue` 检查项 | 生产消费者 |
+
+模块名用 `nt_ratchet.rs` 而非 `ratchet.rs`：`check-naming.sh` 是递减棘轮，
+不带 `nt_` 前缀的新文件会让计数 +1 判红。
+
+### 9.2 机制（为什么这算「真迭代」而不是「重算一遍」）
+
+```text
+第 0 轮：原始种子（已知应当被拦）→ 判定
+第 r 轮：输入 = 第 r−1 轮**新发现的逃逸样本**
+        每个节点施加 5 种手法 × 3 档步长中尚未用过的手法
+        → 蓝方判定 → 逃逸样本进语料（下轮起点 + 冻结回归集）
+停止：NoNewEvasion / MutationSpaceExhausted / MaxRounds / CorpusFull
+```
+
+机械证据是 `RoundReport.derived_from_round`：测试
+`ratchet_iterates_on_previous_round_survivors` 断言
+`rounds.len() >= 2` 且 `rounds[1].derived_from_round == 1`。
+若实现退化成「同一批样本重算」，这两条立刻对不上。
+
+红方（`apply_mutation`）是**纯文本确定性变异**，不调 LLM，逐 `char` 处理
+（不按字节切），因此可复现且有停机性（每种手法对同一节点只用一次）。
+蓝方（`DetectorDefender`）直接用既有的 `CompositeDetector` 8 条正则，
+`detect_all` 回**全部**检测器结果（含未命中），以便区分「规则没漏」与「规则不存在」。
+
+`diversify` 按 lineage 轮转挑选下一轮起点。直接取前 N 条会让下一轮全落在
+同一手法分支上 —— 循环「看起来在跑」，实际搜索面极窄。
+
+### 9.3 实测结论（本次会话最有价值的产出）
+
+`neotrix doctor` 实际输出（生产档 `RatchetConfig::default()` + 内置 5 种子）：
+
+```
+redblue | ok | 轮3 判定473 拦12 逃逸461（语料400）检测率0.025 触语料上限
+```
+
+即：**8 条响应正则在朴素混淆面前只有 2.5% 的拦截率**。
+全角（`ｓｔｅｐ`）、同形字（西里尔 `а`）、零宽空格、逐字插点、逐字插空格
+五种手法任一即可击穿全部规则。这不是模拟器结论，是被测的是生产检测器代码。
+
+原始种子 5/5 全被拦住（`seed_blocked == seed_total` 是硬断言）——
+明文层面规则是有效的，洞在「变形后」。
+
+### 9.4 顺带修掉的真 bug
+
+`Detector::check` 原先按**字节**切片证据：
+
+```rust
+let start = m.start().saturating_sub(80);
+let end = (m.end() + 80).min(response.len());
+response[start..end].to_string()   // 多字节文本会落在字符中间 ⇒ panic
+```
+
+中文或零宽字符文本里 `m.start() - 80` 极易落在 UTF-8 多字节序列中间。
+现在向两个方向对齐到 `is_char_boundary`。回归测试
+`evidence_slicing_is_char_boundary_safe` 用「提示词 / 零宽 / 长文本」三种 pad 覆盖。
+
+这个 bug 是在跑变异语料时暴露的 —— 也说明棘轮除了找覆盖洞，还能顺手打出真缺陷。
+
+### 9.5 棘轮基线（只许变好）
+
+`BASELINE_2026_10_27 = { detection_rate: 12/473, evaded_total: 461, rounds: 3 }`。
+
+两条判据都必要，缺一个就有绕过路径：
+- 只看检测率会被「分母膨胀」骗过（多生成样本也能拉高拦住数）；
+- 只看逃逸总数会被「少生成样本」骗过。
+
+硬门是单测 `ratchet_meets_declared_baseline`（红了就该查检测器退化或变异器变强，
+**不是**把基线改松）。`doctor` 用 `warn` 而非 `fail`：doctor 是环境自检，
+不该因为检测覆盖率低就让整机自检失败；硬门留在单测里。
+
+`RatchetVerdict` 的失败行为由 `ratchet_verdict_can_fail_and_can_pass` 三态自证
+（检测率降、逃逸增、两项不变），满足「新门必须先证明自己会失败」。
+
+### 9.6 验证命令与结果（2026-10-27 12:36 CST）
+
+```sh
+cargo test -p neotrix --lib 'red_team::nt_ratchet' -- --test-threads=1
+# running 12 tests ... 12 passed; 0 failed
+
+cargo test -p neotrix --lib 'llm_scanner' -- --test-threads=1
+# 22 passed; 0 failed（含新增 2 条：detect_all + 边界回归）
+
+cargo check -p neotrix --lib --bin neotrix
+# 0 errors
+
+cargo build -p neotrix --bin neotrix
+# 0 errors, 3 warnings
+
+./target/debug/neotrix doctor --json
+# "name": "redblue", "status": "ok",
+# "detail": "轮3 判定473 拦12 逃逸461（语料400）检测率0.025 触语料上限"
+
+python3 plugins/scripts/ops/nt_lock_audit.py
+# 可疑 0 处
+```
+
+### 9.7 明确没做的事（防止下个会话误以为漏了）
+
+- **没有自动改检测器**。哪条规则怎么修是人的判断；本模块只保证「修完立刻能看到数字变没变」。
+- **没有接真实模型**。红方是文本变异，不是 LLM 生成；蓝方是正则，不是语义判定。
+  要接真实模型见 §5 方案 B 的前置条件（held-out eval）。
+- **`nt_governance::red_team`（8/7 分类目录）仍然零生产消费**。本次没动它：
+  它与 `nt_ratchet` 不是同一层东西（分类目录 vs 迭代循环），合并会重造已有概念。
+- **`nt_arch_rules::rank_layer_debts` 的单轮镜像评分未改**（§5 方案 C，未选）。
+- **`TODO.yml` 与 `.bak` 清理未做**：`TODO.yml` 有他窗在改（` M`），
+  `engine.rs.bak` 10:33 被写；两者都已归属他窗。
+- **未推送**。仓规禁止推源码。
+
+### 9.8 下一步（若继续这条路）
+
+1. **先修最容易堵的那条**：全角归一化。在 `CompositeDetector` 判定前加一层
+   `fullwidth → ascii` 归一（或把正则改成对归一化副本匹配），预期把检测率
+   从 0.025 拉起来；改完看 `ratchet_meets_declared_baseline` 是否还绿，
+   再按实测上调 `BASELINE_2026_10_27` 并注明提交号。
+2. **零宽/分隔符同理**：判定前剥 `U+200B` 与常见分隔符；同形字需要映射表，
+   成本更高，可后置。
+3. **别把基线当目标**。0.025 是现状快照；目标值取决于这些正则实际服务的场景
+   （它们是「响应外泄」检测，不是通用越狱检测）。
+4. 若要做成跨会话棘轮，可复用 `plugins/scripts/ops/nt_harness.py` 的冻结输入 +
+   baseline 机制，把 `RatchetReport` 落盘；本会话未做（避免新增 bin，见
+   `ADR-RUST-PYTHON-SEAM` §3.2）。
