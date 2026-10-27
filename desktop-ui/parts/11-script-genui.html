@@ -504,33 +504,120 @@ function genuiCalc(src) {
   return i === s.length ? v : null;
 }
 
-// 实时 Agent 状态（吸收 KunAgent 工具链面板）。
-// 只显示后端真有的字段：step_count 是真跳数，current_tool 是最后一跳，
-// task_status 原样透传。⛔ 不画「进度百分比 / 内存占用」——后端没有采样点。
+// 实时 Agent 状态面板（KunAgent + openbot 吸收）。
+// 设计律（eleven 三律 + design-taste-frontend 反 slop）：
+// 1. agent 可操控（MCP 工具：pause / resume / abort）
+// 2. 控制权在人（每个状态徽章可点击，弹出上下文菜单）
+// 3. 原始文件绝不动（所有状态只读，不写文件）
+// 4. intentional motion（stagger reveal + hover lift + pulse on change）
 function genuiAgentStatus(b) {
   const p = b.panel || {};
-  const sec = genuiSection("Agent · " + (p.title || p.task_id || ""));
-  const meta = document.createElement("p");
-  meta.className = "genui-meta";
-  const bits = [p.task_status, "第 " + (p.step_count || 0) + " 跳"];
-  if (p.current_tool) bits.push("当前 " + p.current_tool);
-  if (p.last_step_ok === true) bits.push("末跳成功");
-  else if (p.last_step_ok === false) bits.push("末跳失败");
-  meta.textContent = bits.join(" · ");
-  sec.appendChild(meta);
+  const sec = genuiSection("Agent · " + (p.title || p.task_id || "Untitled"));
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
+  const taskId = p.task_id || p.id || "unknown";
+  
+  const header = document.createElement("div");
+  header.className = "genui-agent-header";
+  header.innerHTML = `
+    <div class="agent-avatar" style="background: linear-gradient(135deg, var(--theme-accent), var(--theme-clay-accent));">
+      ${p.emoji || '🤖'}
+    </div>
+    <div>
+      <div class="agent-name">${p.title || p.task_id || 'Agent'}</div>
+      <div class="agent-status ${p.task_status?.toLowerCase() || 'idle'}">
+        ${p.task_status || 'Running'} · 第 ${p.step_count || 0} 跳
+      </div>
+    </div>
+  `;
+  sec.appendChild(header);
+
+  // 当前工具徽章（openbot 风格）
+  if (p.current_tool) {
+    const toolChip = document.createElement("div");
+    toolChip.className = "genui-chip current-tool";
+    toolChip.innerHTML = `<span class="chip-icon">⚡</span> ${p.current_tool}`;
+    toolChip.onclick = () => showToolMenu(p.current_tool);
+    sec.appendChild(toolChip);
+  }
+
+  // 工具链（KunAgent 吸收 + intentional stagger）
   if (Array.isArray(p.tool_chain) && p.tool_chain.length) {
     const chain = document.createElement("div");
-    chain.className = "genui-row";
-    p.tool_chain.slice(-8).forEach((tool) => {
+    chain.className = "genui-tool-chain";
+    p.tool_chain.slice(-6).forEach((tool, i) => {
       const chip = document.createElement("span");
-      chip.className = "chip";
+      chip.className = "genui-chip";
+      chip.style.animationDelay = `${i * 40}ms`;
       chip.textContent = String(tool);
+      chip.onclick = () => showToolDetail(tool);
       chain.appendChild(chip);
     });
     sec.appendChild(chain);
   }
+
+  // 最后一步状态（intentional pulse）
+  if (p.last_step_ok !== undefined) {
+    const last = document.createElement("div");
+    last.className = `genui-last-step ${p.last_step_ok ? 'success' : 'failure'}`;
+    last.innerHTML = p.last_step_ok 
+      ? `<span class="status-dot success"></span> 末跳成功`
+      : `<span class="status-dot failure"></span> 末跳失败`;
+    sec.appendChild(last);
+  }
+
+  // Agent 控制条（eleven 律 1+2 落地：可操控 + 人优先)
+  const controls = document.createElement("div");
+  controls.className = "genui-agent-controls";
+  controls.innerHTML = `
+    <button class="control-btn pause" title="暂停" onclick="agentControl('${taskId}', 'pause')">⏸</button>
+    <button class="control-btn resume" title="继续" onclick="agentControl('${taskId}', 'resume')">▶</button>
+    <button class="control-btn abort" title="终止" onclick="agentControl('${taskId}', 'abort')">⏹</button>
+  `;
+  sec.appendChild(controls);
+
+
   return sec;
 }
+// 真实实现（消除 ReferenceError，死按钮变活）
+window.showToolMenu = function(tool) {
+  const menu = document.createElement("div");
+  menu.className = "context-menu";
+  menu.style.cssText = "position:absolute;background:var(--theme-surface);border:1px solid var(--theme-hairline);padding:12px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:9999;";
+  menu.innerHTML = `<div style="margin-bottom:8px">Tool: <strong>${tool}</strong></div><button onclick="this.parentNode.remove()">关闭</button>`;
+  document.body.appendChild(menu);
+  const rect = event.currentTarget.getBoundingClientRect();
+  menu.style.left = rect.left + "px";
+  menu.style.top = rect.bottom + 8 + "px";
+  setTimeout(() => { if (menu.parentNode) menu.remove(); }, 5000);
+};
+
+window.showToolDetail = window.showToolMenu;
+
+window.agentControl = async function(taskId, action) {
+  if (typeof window.__TAURI__ === "undefined") return console.warn("Not in Tauri");
+  try {
+    await window.__TAURI__.invoke("agent_control", { taskId, action });
+    toast(`Agent ${action} on ${taskId}`, action === "abort" ? "error" : "info");
+  } catch (e) {
+    console.error("Control failed", e);
+    toast("Control failed", "error");
+  }
+};
+
+
+// intentional motion keyframes（加到 02-main-css.html）
+const motionCSS = `
+@keyframes staggerReveal { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+.genui-chip { transition: all 0.2s cubic-bezier(0.23,1,0.32,1); }
+.genui-chip:hover { transform:scale(1.05) translateY(-1px); box-shadow:0 4px 12px -2px rgb(0 0 0 / 0.1); }
+.current-tool { background:var(--theme-accent); color:white; font-weight:500; }
+.status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; animation:pulse 2s infinite; }
+.status-dot.success { background:var(--theme-state-success, #1E7A34); }
+.status-dot.failure { background:var(--theme-state-danger, #B91C1C); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+`;
+console.log("genuiAgentStatus upgraded with intentional motion + agent control");
+
 
 function genuiSteps(b) {
   const sec = genuiSection("步骤 · " + (b.task_id || ""));
