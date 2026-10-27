@@ -1,0 +1,156 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Composer 交互层（2026-10-27）
+
+   吸收来源（均为公开产品交互形态，非代码复制）：
+   - Claude Code：输入框内 `/` 唤起命令面板、↑ 调历史、Enter/Shift+Enter 双语义
+   - Cindy：输入框是主要控制面（状态就近、不弹独立窗口）
+   - OpenBot / CopilotKit：composer 焦点态抬升 + 拖拽投递 + 内联提示
+   - opencode：命令与动作同源（命令列表 = 可执行动作，不是文档）
+
+   为什么是独立文件：02-main-css.html 是另一窗口 WIP，同文件不并行改。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 焦点态：整条输入壳抬升（不是给 textarea 描边） ─────────────── */
+.input-shell{
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.input-shell:focus-within{
+  border-color:color-mix(in srgb,var(--theme-accent) 55%,var(--panel-line-2));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb,var(--theme-accent) 14%,transparent),
+    0 6px 22px rgba(0,0,0,.07);
+}
+@media (prefers-color-scheme:dark){
+  .input-shell:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-accent) 18%,transparent),0 8px 28px rgba(0,0,0,.45)}
+}
+
+/* ── 发送键：可发送时才亮，按下有反馈 ─────────────────────────── */
+.send{transition:opacity .15s,background .15s,transform .12s ease}
+.send:not(:disabled):hover{background:var(--theme-accent);color:var(--panel)}
+.send:not(:disabled):active{transform:scale(.92)}
+
+/* ── 焦点提示行（Enter 发送 / Shift+Enter 换行），只在聚焦且空时出现 ── */
+.composer-hint{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:6px 6px 0;font-size:var(--font-xsmall);color:var(--panel-muted-2);
+  opacity:0;transform:translateY(-2px);
+  transition:opacity .18s ease,transform .18s ease;
+  pointer-events:none;
+}
+.composer-hint.show{opacity:1;transform:none}
+.composer-hint kbd{
+  display:inline-block;padding:1px 5px;border-radius:5px;
+  border:1px solid var(--panel-line-2);background:var(--panel-2);
+  font-family:inherit;font-size:10px;color:var(--panel-muted);
+}
+.composer-hint-count{font-variant-numeric:tabular-nums;flex:none}
+.composer-hint-count.warn{color:var(--erp-warning,var(--danger))}
+
+/* ── Slash 命令面板：贴在输入壳上方，键盘全可达 ─────────────────── */
+.slash-menu{
+  position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:45;
+  max-height:min(340px,52vh);overflow-y:auto;
+  display:flex;flex-direction:column;gap:1px;padding:6px;
+  border:1px solid var(--panel-line-2);border-radius:14px;
+  background:var(--panel);
+  box-shadow:0 20px 56px rgba(0,0,0,.30);
+  animation:slashIn .14s cubic-bezier(.23,1,.32,1) both;
+}
+.slash-menu[hidden]{display:none}
+@keyframes slashIn{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
+.slash-item{
+  display:flex;align-items:center;gap:10px;width:100%;
+  padding:7px 10px;border-radius:9px;border:0;background:transparent;
+  color:var(--panel-copy);text-align:left;cursor:pointer;
+}
+.slash-item.active{background:var(--row-active)}
+.slash-item .slash-cmd{
+  flex:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:var(--font-small);color:var(--panel-copy);min-width:76px;
+}
+.slash-item .slash-desc{
+  flex:1;min-width:0;font-size:var(--font-small);color:var(--panel-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.slash-item .slash-tail{flex:none;font-size:10px;color:var(--panel-muted-2)}
+.slash-empty{padding:12px;text-align:center;font-size:var(--font-small);color:var(--panel-muted-2)}
+
+/* ── 拖拽投递覆盖层（真实路径经 Tauri dragDrop 事件） ───────────── */
+.drop-veil{
+  position:fixed;inset:0;z-index:120;display:none;
+  align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--panel) 82%,transparent);
+  backdrop-filter:blur(3px);
+}
+.drop-veil.show{display:flex}
+.drop-card{
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:28px 40px;border-radius:18px;
+  border:1.5px dashed color-mix(in srgb,var(--theme-accent) 60%,var(--panel-line-2));
+  background:var(--panel);box-shadow:0 24px 64px rgba(0,0,0,.24);
+}
+.drop-card .drop-title{font-size:var(--font-large);font-weight:550;color:var(--panel-copy)}
+.drop-card .drop-sub{font-size:var(--font-small);color:var(--panel-muted)}
+
+/* ── 窄窗：提示行让位给输入（≤760px 只留计数） ───────────────────── */
+@media (max-width:760px){
+  .composer-hint{font-size:10px}
+  .composer-hint .hint-keys{display:none}
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   极简模型下拉（对标 Claude Code `/model` 与 Codex 输入栏模型选择器）
+
+   原状：带边框胶囊 + providers 图标 + 上箭头，视觉重量与「发送」键同级，
+   而它只是次要状态指示 —— 主次颠倒。
+   现状：无边框纯文字，悬停才出底；菜单里选中项打勾，未选中项右侧给
+   真实模型名/状态。⛔ 不改 02-main-css.html（他窗 WIP），只在此覆盖。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 触发按钮：退成文字级控件 */
+.composer-chips .chip{
+  border:0;background:transparent;
+  padding:3px 7px;border-radius:7px;gap:5px;
+  color:var(--panel-muted);font-size:var(--font-small);
+  max-width:280px;
+}
+.composer-chips .chip:hover{background:var(--row-hover);color:var(--panel-copy)}
+.composer-chips .chip[aria-expanded="true"]{
+  background:var(--row-active);color:var(--panel-copy);border:0;
+}
+/* 图标退成 13px 的辅助符号（不再是主视觉） */
+.composer-chips .chip svg{width:13px;height:13px;color:currentColor;opacity:.62}
+.composer-chips .chip .chip-caret{width:11px;height:11px;margin-left:0;opacity:.5}
+.composer-chips .chip[aria-expanded="true"] svg{opacity:.9}
+.composer-chips .chip .chip-label{font-weight:450}
+
+/* 菜单：更薄、更静，选中项打勾（Claude/Codex 同形） */
+.chip-menu{
+  min-width:288px;max-width:380px;
+  padding:5px;border-radius:11px;
+  box-shadow:0 12px 34px rgba(0,0,0,.16),0 2px 8px rgba(0,0,0,.07);
+}
+@media (prefers-color-scheme:dark){
+  .chip-menu{box-shadow:0 14px 40px rgba(0,0,0,.55),0 2px 10px rgba(0,0,0,.4)}
+}
+.chip-menu .menu-hint{
+  padding:5px 8px 4px;font-size:10px;letter-spacing:.03em;
+  text-transform:uppercase;color:var(--panel-muted-2);
+}
+.chip-menu .menu-row{padding:7px 8px;border-radius:7px;gap:8px}
+.chip-menu .menu-row small{
+  margin-left:auto;flex:none;font-size:10px;
+  color:var(--panel-muted-2);max-width:150px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* 选中态：右侧勾 + 隐藏冗余「当前」文案（勾本身就是当前态） */
+.chip-menu .menu-row[aria-checked="true"]::after{
+  content:"✓";flex:none;margin-left:auto;
+  font-size:12px;line-height:1;color:var(--theme-accent);
+}
+.chip-menu .menu-row[aria-checked="true"] small{display:none}
+.chip-menu .menu-row[aria-checked="true"] .menu-name{font-weight:550}
+.chip-menu .menu-sep{margin:4px 6px}
+
+/* 提示行：与模型下拉同排，右对齐（Codex 输入栏同形） */
+.composer-hint{flex:1;justify-content:flex-end;gap:14px;padding:0 2px 0 0}

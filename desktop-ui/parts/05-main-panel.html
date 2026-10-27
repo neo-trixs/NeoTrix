@@ -14,6 +14,7 @@
         <button class="ghost-icon" id="chat-search-toggle" title="搜索消息" aria-label="搜索消息"><span data-ic="search"></span></button>
         <button class="ghost-icon" id="chat-pin" title="钉选/解钉" aria-label="钉选"><span data-ic="pin"></span></button>
         <button class="ghost-icon" id="chat-archive" title="归档/解归档" aria-label="归档"><span data-ic="archive"></span></button>
+        <button class="ghost-icon" id="erp-open" title="业务工作台（⌘E）" aria-label="打开业务工作台"><span data-ic="grid"></span></button>
         <button class="panel-toggle" id="panel-toggle" aria-pressed="true" title="显示/隐藏面板（⌘\）" aria-label="面板"><span data-ic="monitor"></span></button>
       </div>
     </header>
@@ -197,4 +198,115 @@
   <div class="p-search"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）" aria-label="输入命令"></div>
   <div id="palette-list" class="palette-list scroll"></div>
 </div></div>
+<!-- ══════════════════════════════════════════════════════════════════════
+     ERP/CRM 工作台（对标 Odoo/ERPNext/Salesforce/Fiori 的吸收落点）
+     数据全部来自本机真实后端读口（tasks_recent / approvals_pending /
+     convo_list / changes_recent / routines_list / settings_snapshot），
+     ⛔ 不造演示数据：空就是空，失败就报失败。
+     ══════════════════════════════════════════════════════════════════════ -->
+<div id="erp-workspace" class="erp-workspace" hidden>
+  <header class="erp-topbar">
+    <div class="erp-topbar-left">
+      <button class="erp-btn" id="erp-close" title="返回对话" aria-label="返回对话"><span data-ic="chevron-left"></span></button>
+      <span class="erp-brand">工作台</span>
+      <nav class="erp-breadcrumb" id="erp-breadcrumb" aria-label="当前位置"></nav>
+    </div>
+    <div class="erp-topbar-center">
+      <div class="erp-search-wrap">
+        <div class="erp-search-input-shell">
+          <span data-ic="search"></span>
+          <input id="erp-search-input" class="erp-search-input" type="search" placeholder="搜索任务、审批、会话…" autocomplete="off" aria-label="全局搜索" aria-expanded="false" aria-controls="erp-search-drop">
+          <kbd class="erp-search-kbd">⌘K</kbd>
+        </div>
+        <div class="erp-search-drop" id="erp-search-drop" role="listbox" aria-label="搜索结果"></div>
+      </div>
+    </div>
+    <div class="erp-topbar-right">
+      <div class="erp-notice-wrap">
+        <button class="erp-notice-btn" id="erp-notice-btn" aria-haspopup="true" aria-expanded="false" aria-controls="erp-notice-drop" title="通知" aria-label="通知">
+          <span data-ic="bell"></span>
+          <span class="erp-notice-badge" id="erp-notice-badge" hidden></span>
+        </button>
+        <div class="erp-notice-drop" id="erp-notice-drop" role="dialog" aria-label="通知中心">
+          <div class="erp-notice-head">
+            <span class="erp-notice-head-title">通知</span>
+            <button class="erp-notice-head-clear" id="erp-notice-clear">全部标记已读</button>
+          </div>
+          <div class="erp-notice-list" id="erp-notice-list"></div>
+        </div>
+      </div>
+      <div class="erp-user-wrap">
+        <button class="erp-user-btn" id="erp-user-btn" aria-haspopup="true" aria-expanded="false" aria-controls="erp-user-drop" title="账户">
+          <span class="erp-user-avatar" id="erp-user-avatar"></span>
+          <span class="erp-user-meta">
+            <span class="erp-user-name" id="erp-user-name">本地用户</span>
+            <span class="erp-user-role" id="erp-user-role">管理员</span>
+          </span>
+        </button>
+        <div class="erp-user-drop" id="erp-user-drop" role="menu" aria-label="账户菜单">
+          <div class="erp-user-drop-head">
+            <span class="erp-user-avatar" id="erp-user-avatar-2"></span>
+            <span class="erp-user-meta">
+              <span class="erp-user-name" id="erp-user-name-2">本地用户</span>
+              <span class="erp-user-role" id="erp-user-role-2">管理员</span>
+            </span>
+          </div>
+          <button class="erp-user-item" id="erp-user-theme"><span data-ic="moon"></span>外观主题<span class="erp-user-item-tail" id="erp-user-theme-tail">跟随系统</span></button>
+          <button class="erp-user-item" id="erp-user-settings"><span data-ic="gear"></span>设置</button>
+          <button class="erp-user-item" id="erp-user-diag"><span data-ic="diag"></span>诊断</button>
+          <div class="erp-user-divider"></div>
+          <button class="erp-user-item" id="erp-user-refresh"><span data-ic="refresh"></span>刷新数据</button>
+        </div>
+      </div>
+      <button class="erp-btn" id="erp-refresh" title="刷新（⌘R）" aria-label="刷新"><span data-ic="refresh"></span></button>
+    </div>
+  </header>
+
+  <div class="erp-body">
+    <aside class="erp-sidenav" aria-label="业务模块">
+      <div class="erp-module-nav" id="erp-module-nav"></div>
+    </aside>
+    <main class="erp-content" id="erp-content">
+      <div class="erp-kpi-grid" id="erp-kpi-grid"></div>
+      <div class="erp-list-toolbar">
+        <div class="erp-list-toolbar-left">
+          <label class="erp-list-filter">
+            <span data-ic="search"></span>
+            <input id="erp-list-search" type="search" placeholder="筛选当前视图" autocomplete="off" aria-label="筛选当前视图">
+            <select id="erp-list-status" aria-label="按状态筛选">
+              <option value="">全部状态</option>
+              <option value="draft">草稿</option>
+              <option value="confirmed">进行中</option>
+              <option value="warning">待处理</option>
+              <option value="done">已完成</option>
+              <option value="cancelled">已取消</option>
+            </select>
+          </label>
+          <span class="erp-list-meta" id="erp-list-meta"></span>
+        </div>
+        <div class="erp-list-toolbar-right">
+          <div class="erp-view-toggle" role="group" aria-label="视图切换">
+            <button id="erp-view-list" class="active" title="列表视图" aria-label="列表视图" aria-pressed="true"><span data-ic="list"></span></button>
+            <button id="erp-view-kanban" title="看板视图" aria-label="看板视图" aria-pressed="false"><span data-ic="kanban"></span></button>
+          </div>
+          <button class="erp-btn primary" id="erp-new"><span data-ic="plus"></span>新建</button>
+        </div>
+      </div>
+      <div class="erp-bulk-bar" id="erp-bulk-bar" hidden>
+        <span class="erp-bulk-count" id="erp-bulk-count"></span>
+        <button class="erp-btn" id="erp-bulk-approve">批量批准</button>
+        <button class="erp-btn danger" id="erp-bulk-deny">批量拒绝</button>
+        <button class="erp-btn" id="erp-bulk-clear">清除选择</button>
+      </div>
+      <div id="erp-view-host"></div>
+      <div class="erp-pagination" id="erp-pagination"></div>
+    </main>
+  </div>
+
+  <div class="erp-fab-wrap">
+    <div class="erp-fab-menu" id="erp-fab-menu"></div>
+    <button class="erp-fab" id="erp-fab" aria-expanded="false" aria-label="快速创建" title="快速创建"><span data-ic="plus"></span></button>
+  </div>
+</div>
+
 <div id="toast-container"></div>
