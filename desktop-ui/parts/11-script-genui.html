@@ -846,3 +846,35 @@ function appendScreenCard() {
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
   return row;
 }
+
+// ── Cindy 风格浮动卡片（2026-10-27 吸收 makecindy/cindy）──
+// 核心：全屏对话流优先，生成内容以浮动 contextual card 形式出现，减少面板噪音。
+function genuiCindyFloatingCard(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const card = document.createElement("div");
+  card.className = "genui-card floating-context-card cindy-flow";
+  card.style.animation = "staggerReveal 0.45s cubic-bezier(0.23,1,0.32,1) both";
+  card.setAttribute("role", "region");
+  card.setAttribute("aria-label", s.title || "Cindy 上下文卡片");
+
+  if (s.title) {
+    const h = document.createElement("div");
+    h.className = "cindy-card-header";
+    h.textContent = s.title;
+    card.appendChild(h);
+  }
+
+  const content = s.html 
+    ? el("div", s.html) 
+    : el("div", s.content || "Cindy reflection card");
+  card.appendChild(content);
+
+  // Cindy minimal ribbon
+  const ribbon = el("div", "🤖 Cindy · " + (s.confidence || "high"));
+  ribbon.className = "cindy-status-ribbon";
+  card.appendChild(ribbon);
+  return card;
+}
+
+// 全局 Cindy Flow 标志（启用后浮动卡片模式）
+window.useCindyFlow = true;

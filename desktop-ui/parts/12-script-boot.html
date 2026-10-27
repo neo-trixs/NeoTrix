@@ -270,4 +270,31 @@ if (typeof window.__TAURI__ !== 'undefined') {
 
 </script>
 </body>
-</html>
+
+  // Cindy 风格输入即 Agent + minimal status ribbon (2026-10-27)
+  // 输入框获焦时显示极简 Agent 状态条（吸收 Cindy 的「输入框是主要控制面」理念）
+  const inputField = $("chat-input");
+  if (inputField) {
+    inputField.addEventListener("focus", () => {
+      const existing = $("cindy-ribbon");
+      if (existing) existing.remove();
+      
+      const ribbon = document.createElement("div");
+      ribbon.id = "cindy-ribbon";
+      ribbon.className = "cindy-minimal-ribbon";
+      ribbon.style.cssText = `
+        position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+        padding: 6px 16px; background: var(--theme-accent); color: white;
+        border-radius: 20px; font-size: 12px; z-index: 1000;
+        animation: slideUp 0.3s ease-out;
+      `;
+      ribbon.innerHTML = `<span style="opacity:0.7">🤖 NeoBot active</span> · /help for shortcuts`;
+      document.body.appendChild(ribbon);
+      setTimeout(() => ribbon.remove(), 6000);
+    });
+  }
+
+  // 全局开启 Cindy Flow 模式（浮动卡片 + 对话流优先）
+  window.useCindyFlow = true;
+  console.log("%cCindy Flow 模式已激活 — 对话流 + 浮动卡片", "color:#0a84ff;font-weight:bold;font-size:14px");
+}
