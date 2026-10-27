@@ -402,6 +402,36 @@ function composerSyncHint() {
   hint.classList.toggle("show", focused || len > 0);
 }
 
+// ── 上下文用量指示器（Codex 式：贴近输入框显示成本 / 轮次）────────
+// 后端 convo_cost 已就绪（10-script-chat 顶部 #chat-cost 同源）。这里只在
+// composer 芯片行挂一个精简版，让用户在打字时就看到上下文水位。
+// ⛔ 不改 05-main-panel.html（他人 WIP）：DOM 动态创建，挂在 .composer-chips。
+function composerEnsureCost() {
+  let el = $("composer-cost");
+  if (el) return el;
+  const chips = document.querySelector(".composer-chips");
+  if (!chips) return null;
+  el = composerEl("span", "composer-cost");
+  el.id = "composer-cost";
+  el.hidden = true;
+  chips.appendChild(el);
+  return el;
+}
+
+async function composerRefreshCost() {
+  const el = composerEnsureCost();
+  if (!el) return;
+  if (typeof invoke !== "function" || !window.activeConvo) { el.hidden = true; return; }
+  try {
+    const c = await invoke("convo_cost", { convoId: window.activeConvo });
+    const usd = Number(c.total_usd || 0);
+    const turns = c.turns || 0;
+    const marks = ((c.trims ? " · 修剪" + c.trims : "") + (c.degraded ? " · 降级" + c.degraded : ""));
+    el.textContent = "$" + usd.toFixed(4) + " · " + turns + " 轮" + marks;
+    el.hidden = false;
+  } catch (e) { el.hidden = true; }
+}
+
 // ── 历史：↑ 取上一条，↓ 取下一条；不覆盖正在写的草稿 ───────────────
 function composerPushHistory(text) {
   const t = String(text || "").trim();
@@ -499,6 +529,8 @@ function initComposer() {
   if (!i) return;
   composerEnsureSlashMenu();
   composerEnsureHint();
+  composerEnsureCost();
+  composerRefreshCost();
   composerInitDrop();
 
   i.addEventListener("input", () => {
@@ -533,6 +565,13 @@ function initComposer() {
     }
   });
   i.addEventListener("focus", composerSyncHint);
+  // 上下文用量指示器：聚焦时刷新（用户在输入框就能看到水位）。
+  i.addEventListener("focus", composerRefreshCost);
+  // chat-done 多播：发送完成即更新用量（Tauri 事件允许多 listener，不与 10-script-chat 冲突）。
+  const costListen = window.__TAURI__?.event?.listen;
+  if (costListen) {
+    costListen("chat-done", () => composerRefreshCost()).catch(() => {});
+  }
   i.addEventListener("blur", () => {
     composerSyncHint();
     // 延迟关闭，让 mousedown 先执行（点选命令不能丢）。

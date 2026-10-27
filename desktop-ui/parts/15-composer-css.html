@@ -181,6 +181,14 @@
 /* 提示行：与模型下拉同排，右对齐（Codex 输入栏同形） */
 .composer-hint{flex:1;justify-content:flex-end;gap:14px;padding:0 2px 0 0}
 
+/* ── 上下文用量指示器：贴近输入框（Codex 式），弱于提示行 ──────── */
+.composer-cost{
+  margin-left:auto;flex:none;
+  font-size:10px;color:var(--panel-muted-2);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.composer-cost[hidden]{display:none}
+
 /* ── @ 面板：工作区文件导航条 + 分隔（Codex 式文件选择器） ──────── */
 /* 导航条：上级/刷新 + 当前路径 + 状态，弱于列表项，不与选择项抢视觉。 */
 .mention-nav{
