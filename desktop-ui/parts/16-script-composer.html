@@ -426,8 +426,27 @@ async function composerRefreshCost() {
     const c = await invoke("convo_cost", { convoId: window.activeConvo });
     const usd = Number(c.total_usd || 0);
     const turns = c.turns || 0;
-    const marks = ((c.trims ? " · 修剪" + c.trims : "") + (c.degraded ? " · 降级" + c.degraded : ""));
-    el.textContent = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + c.percentage + "% · " + marks;
+    const trims = c.trims || 0;
+    const degraded = c.degraded || 0;
+    const percentage = c.percentage !== undefined ? c.percentage : 0;
+    
+    // 模式：0=精简，1=详细，2=统计摘要
+    const mode = el.dataset.mode || "0";
+    
+    let displayText;
+    if (mode === "0") {
+      // 精简模式：$金额 · N轮 · M%
+      displayText = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + percentage + "%";
+    } else if (mode === "1") {
+      // 详细模式：包含修剪降级信息
+      displayText = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + percentage + "% · 修剪" + trims + " · 降级" + degraded;
+    } else {
+      // 统计摘要模式
+      displayText = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + percentage + "% · 修剪" + trims + "/降级" + degraded;
+    }
+    
+    el.textContent = displayText;
+    el.dataset.mode = mode;
     el.hidden = false;
   } catch (e) { el.hidden = true; }
 }
