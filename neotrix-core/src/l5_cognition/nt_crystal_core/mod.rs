@@ -34,6 +34,7 @@ pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格�
 pub mod nt_persona_decision; // 人格接进决策 — 理由带人格；守护/封存不受人格影响
 pub mod nt_recall; // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
 pub mod nt_crystal_reasoning; // 内置推理内核 — 自回归合成 + 前向/反向链 + 受限沙箱（缺陷补齐 2026-10-25）
+pub mod nt_crystal_router; // 晶体路由引擎 — neobot 默认对话核心，按复杂度选模型
 pub mod nt_self_refactor; // 自我重构 — 缺陷发现 → 结构化重构提案（只提案不自动改码，缺口补齐 2026-10-25）
 pub mod nt_self_regulation; // 自我约束 — 摄入去重 / 进化停滞 / 输出收敛（涌现的必要条件，缺口补齐 2026-10-26）
 pub mod nt_relation; // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）

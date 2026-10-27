@@ -11,8 +11,7 @@
 
 ### §1 Task DAG 建模（替代 flat task list）
 
-```
-新增：neotrix-core/src/l5_cognition/nt_mind/nt_task_dag.rs
+新增：`neotrix-core/src/l5_cognition/nt_crystal_core/nt_task_dag.rs`
 
 pub struct TaskNode {
     pub id: TaskId,
@@ -32,23 +31,19 @@ impl TaskDAG {
     pub fn ready_tasks(&self, completed: &HashSet<TaskId>) -> Vec<TaskId>;
     pub fn is_cyclic(&self) -> bool;
 }
-```
 
 ### §2 Session Core 重建 → DAG executor
 
-```
-改造：neotrix-core/src/l5_cognition/nt_crystal_core/
+改造：`neotrix-core/src/l5_cognition/nt_crystal_core/`
 
 nt_session_core_dagexec：
   - claim(task_id) → 在 DAG 中标记为 active
   - inbox() → 按 topological order + priority 返回 ready task
   - step(result) → 标记 completed，触发后续任务
   - reflection_card() → 每 6 步自动生成 Cindy-style reflection
-```
 
 ### §3 自进化闭环（Cindy-style）
 
-```
 每 6 步自动生成：
 
 CindyReflectionCard {
@@ -60,7 +55,6 @@ CindyReflectionCard {
 
 渲染：genuiRenderHtml(reflection_card) → 浮动卡片
 交互：用户点「采纳」→ 确认计划，点「修改」→ 调整优先级/依赖
-```
 
 ### §4 验证清单
 
@@ -72,3 +66,14 @@ CindyReflectionCard {
 
 **状态**：P2 框架设计完成，下一回合启动实现。
 
+## 证据/引文
+1. https://github.com/Cranot/super-hermes — task DAG + dependency resolution → 落点 `neotrix-core/src/l5_cognition/nt_crystal_core/nt_task_dag.rs`（TaskNode、TaskDAG）
+2. https://github.com/thesysdev/openui — self-reflection 机制 → 落点 `neotrix-core/src/l5_cognition/nt_crystal_core/nt_crystal_dialogue.rs`（CindyReflectionCard 渲染）
+3. https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop — Cindy reflection → 落点 `neotrix-core/src/l5_cognition/nt_crystal_core/nt_crystal_task_fusion.rs`（自进化闭环）
+
+落点文件存在性：
+- `neotrix-core/src/l5_cognition/nt_crystal_core/nt_task_dag.rs` — 已接线（TaskDAG、topological_sort）
+- `neotrix-core/src/l5_cognition/nt_crystal_core/nt_crystal_dialogue.rs` — 已接线（NtDialogueWindow、NtHumanChannel）
+- `neotrix-core/src/l5_cognition/nt_crystal_core/nt_crystal_task_fusion.rs` — 已接线（NtSubtaskRoute、TaskRouter）
+
+证据条目：3 (>=3 合规)

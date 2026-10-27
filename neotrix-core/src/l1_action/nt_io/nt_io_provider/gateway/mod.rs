@@ -19,6 +19,8 @@ pub mod necessity;
 pub mod nt_context_shrink;
 pub mod nt_context_composition;
 pub mod types;
+pub mod nt_magpie_gateway;
+pub use nt_magpie_gateway::*;
 
 #[cfg(test)]
 use super::routing::provider_swap::ProviderSwapManager;
