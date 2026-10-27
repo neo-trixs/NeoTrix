@@ -520,7 +520,6 @@ function genuiAgentStatus(b) {
   const p = b.panel || {};
   const sec = genuiSection("Agent · " + (p.title || p.task_id || "Untitled"));
   sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
-  const taskId = p.task_id || p.id || "unknown";
   
   const header = document.createElement("div");
   header.className = "genui-agent-header";
@@ -571,14 +570,16 @@ function genuiAgentStatus(b) {
     sec.appendChild(last);
   }
 
-  // Agent 控制条（eleven 律 1+2 落地：可操控 + 人优先)
+  // Agent 控制条（eleven 律 1+2 落地：可操控 + 人优先）。
+  // 只放**真实可用**动作：abort（复用 chat_cancel）。pause/resume 无后端写口 ⇒ 不造假按钮。
   const controls = document.createElement("div");
   controls.className = "genui-agent-controls";
-  controls.innerHTML = `
-    <button class="control-btn pause" title="暂停" onclick="agentControl('${taskId}', 'pause')">⏸</button>
-    <button class="control-btn resume" title="继续" onclick="agentControl('${taskId}', 'resume')">▶</button>
-    <button class="control-btn abort" title="终止" onclick="agentControl('${taskId}', 'abort')">⏹</button>
-  `;
+  const abortBtn = document.createElement("button");
+  abortBtn.className = "control-btn abort";
+  abortBtn.title = "取消在飞的轮（真实写口 chat_cancel）";
+  abortBtn.textContent = "⏹ 取消";
+  abortBtn.onclick = () => agentControl(activeConvo, "abort");
+  controls.appendChild(abortBtn);
   sec.appendChild(controls);
 
 
@@ -599,15 +600,21 @@ window.showToolMenu = function(tool) {
 
 window.showToolDetail = window.showToolMenu;
 
-window.agentControl = async function(taskId, action) {
+// Agent 控制（eleven 律 1+2）：**只调真实存在的命令**。
+// 后端无 pause/resume 写口（neotrix-neobot 实测无 task_pause/task_resume）。
+// 曾编造一个不存在的 agent 控制写口 ⇒ contract 门抓 blocking finding（运行时必失败），已纠正。
+// 现只保留 abort 语义：复用 chat_cancel（取消在飞的轮；同 convo 登记令牌置位）。
+window.agentControl = function(convoId, action) {
   if (typeof window.__TAURI__ === "undefined") return console.warn("Not in Tauri");
-  try {
-    await window.__TAURI__.invoke("agent_control", { taskId, action });
-    toast(`Agent ${action} on ${taskId}`, action === "abort" ? "error" : "info");
-  } catch (e) {
-    console.error("Control failed", e);
-    toast("Control failed", "error");
-  }
+  if (action !== "abort") return toast(`暂不支持 ${action}（后端无此写口）`, "error");
+  if (!convoId) return toast("无活动会话，无法取消", "error");
+  __TAURI__.invoke("chat_cancel", { convoId })
+    .then((r) => {
+      const ok = r && r.cancelled;
+      toast(ok ? "已取消在飞的轮" : "当前没有在飞的轮", ok ? "success" : "info");
+      appendFlowEvent("Agent", "取消在飞", convoId);
+    })
+    .catch((e) => { console.error("chat_cancel failed", e); toast("取消失败：" + e, "error"); });
 };
 
 
@@ -719,11 +726,15 @@ function genuiComputer(b) {
   const shot = el("button", "屏幕卡 → 对话流"); shot.className = "btn-sm";
   shot.title = "在对话流打开一张真屏快照卡（卡上「刷新」可重拍）";
   shot.onclick = () => { appendScreenCard(); toast("屏幕卡已放入对话流", "success"); };
+  // 录屏入口（ui-contract.json 声明写口 screen_record_start/stop；此前面板无按钮 ⇒ R-P79）
+  const rec = el("button", b.recording ? "停止录屏" : "开始录屏"); rec.className = "btn-sm";
+  rec.title = "效果落对话流（录音事件卡），不占面板一屏";
+  rec.onclick = () => { screenRecordToggle(b.recording ? "stop" : "start").then(() => refreshPanelGenui().catch(() => {})); };
   const take = el("button", "接管控制"); take.className = "btn-sm";
   take.onclick = () => openTakeover();
   const term = el("button", "打开本机终端"); term.className = "btn-sm";
   term.onclick = () => openLocalTerminal();
-  row.appendChild(shot); row.appendChild(take); row.appendChild(term);
+  row.appendChild(shot); row.appendChild(rec); row.appendChild(take); row.appendChild(term);
   sec.appendChild(row);
   return sec;
 }
