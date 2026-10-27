@@ -37,3 +37,20 @@
 - [x] cargo check 0 errors
 - [x] 经验沉淀落盘 + 本交接件
 - [x] `nt_handoff_attest.py stamp`（下一步执行）
+
+---
+
+## §6 提交后勘误（2026-10-28，不改历史只留痕）
+
+1. **提交 e6ee0e7c6 信息写「经验沉淀 9 条」，实际独立标题为 8 条**（第 9 条是追加在
+   L8 末尾的内联子块「命名门的正确用法」，不占 `## L` 标题）。以 `grep -c '^## L'` = 8 为准。
+   提交信息数字口径偏大，正文「8 条」是对的 —— 此处书面更正，不重写 commit message。
+2. **`magpie_gateway.rs` → `nt_magpie_gateway.rs`**：首提交被 `check-naming.sh` 拦（新增文件
+   须 `nt_` 前缀），改名 + 同步 `mod.rs` + 同步声明清单后过门。⛔ 未用 `--no-verify`。
+3. **归属自查**：`check-commit-attribution.sh --commit e6ee0e7c6 --declared <清单>`
+   ⇒ `SUMMARY rc=0 ... undeclared=0 missing_lines=0 extra_lines=0`。
+4. **台账生存检查**：`git show HEAD:<handoff>` / `git show HEAD:<lessons>` / `git show HEAD:<nt_magpie_gateway.rs>`
+   三处均命中 ⇒「提交成功」≠「内容还在」这条老坑本次未复现。
+5. ⚠️ **上一条 handoff（`handoff-crystal-core-absorption-fix-2026-10-28.md`）声称「已提交」但
+   `git ls-files` 显示其 22 个文件当时全部未跟踪** ⇒ 本批已一并补提交。教训：handoff 里的
+   「已提交」必须带 `git rev-parse HEAD` 佐证，否则下一位会以为活已干完。
