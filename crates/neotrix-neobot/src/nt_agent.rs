@@ -975,7 +975,7 @@ fn forced_final_notice_for_loop(
 fn loop_events_for_step(
     session: &str,
     hop: u32,
-    has_user_prompt: bool,
+    has_prior_hop: bool,
     interrupted: bool,
 ) -> Vec<nt_neocode_rules::SessionEvent> {
     let mut ev = vec![nt_neocode_rules::SessionEvent::Created {
@@ -983,9 +983,9 @@ fn loop_events_for_step(
     }];
     // prompt 在途：只发 `PromptEnqueued`（**不发**配套 `PromptDelivered`）——
     // 上游 `PromptDelivered` 会把 inbox 从 pending 移除，而纯规则的前置条件正是
-    // `pending` 非空（「还有一件事没对模型交代完」）。首跳尚无 user 消息时不发
-    // ⇒ pending 为空 ⇒ 纯规则静默（不打扰首跳）。
-    if has_user_prompt {
+    // `pending` 非空（「还有一件事没对模型交代完」）。**首跳不发**（`has_prior_hop`
+    // 为 false）⇒ pending 为空 ⇒ 纯规则静默，与旧判据 `!history.is_empty()` 同口径。
+    if has_prior_hop {
         ev.push(nt_neocode_rules::SessionEvent::PromptEnqueued {
             session_id: session.to_owned(),
             inbox_id: "loop".to_owned(),
@@ -1031,15 +1031,18 @@ fn forced_final_step(
     max_steps: u32,
     budget_tokens: Option<u64>,
     tokens_used: u64,
-    has_user_prompt: bool,
+    has_prior_hop: bool,
     interrupted: bool,
 ) -> Option<nt_neocode_rules::ForcedFinalReason> {
-    // 前置：本轮已有对模型可见的 user 消息。空历史 = 首跳还没开场，
-    // 此时注入收束只会白烧一次模型调用。
-    if !has_user_prompt {
+    // 前置：本轮已经发生过至少一跳（等价旧判据 `!history.is_empty()`）。
+    // ⚠️ 不能用「history 里有 User 角色」代替：`run_loop` 的**首条用户 prompt
+    // 从不进 history**（它作为 `prompt` 参数单独传给引擎）⇒ 按角色找 User 会让
+    // 本判据**恒为 false**，收束提示永不注入（2026-10-27 实测：
+    // `exhaustion_becomes_waiting_with_nudge` 红）。
+    if !has_prior_hop {
         return None;
     }
-    let events = loop_events_for_step(session, hop, has_user_prompt, interrupted);
+    let events = loop_events_for_step(session, hop, has_prior_hop, interrupted);
     forced_final_notice_for_loop(
         &events,
         session,
@@ -1238,7 +1241,9 @@ fn run_loop(
             u32::from(steps),
             budget_tokens,
             tokens_used,
-            history.iter().any(|item| item.role == TranscriptRole::User),
+            // 「本跳是不是首跳」的判据：history 非空 ⇒ 已有前序跳。
+            // 首跳 history 为空（seed_history 亦空）⇒ 不打扰，与旧行为逐位一致。
+            !history.is_empty(),
             stop.is_cancelled(),
         ) {
             history.push(TranscriptItem {
@@ -4627,6 +4632,49 @@ mod tests {
             Some(nt_neocode_rules::ForcedFinalReason::StepBudgetExhausted),
             "对照组：双超限且未中断必须触发"
         );
+    }
+
+    /// 接线点回归（2026-10-27）：`run_loop` 传给 `forced_final_step` 的
+    /// 「已有前序跳」标志**必须来自 `!history.is_empty()`**，不能是
+    /// 「history 里有 `TranscriptRole::User`」。
+    ///
+    /// 为什么这条必须存在：`run_loop` 的**首条用户 prompt 从不进 history**
+    /// （它作为 `prompt` 参数单独传给引擎），所以「按角色找 User」会让判据
+    /// **恒为 false** ⇒ 收束提示永不注入 ⇒ `exhaustion_becomes_waiting_with_nudge`
+    /// 红。上面的投影/判定探针**全都打不到**这个接线错误（它们直接传 `true`），
+    /// 这正是「报 PASS 却结构上不可能失败」的又一形态。
+    ///
+    /// 变异探针：把 `run_loop` 的实参改回 `history.iter().any(|i| i.role == User)`
+    /// ⇒ 本测红（用真实的 `run_loop` 跑 3 跳，断言 nudge 真的被看见）。
+    #[test]
+    fn forced_final_is_actually_wired_into_run_loop() {
+        let dir = crate::nt_testutil::temp_dir("forced-final-wiring");
+        let _ = std::fs::remove_dir_all(&dir);
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 3,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = LoopForever::new();
+        let _ = run_local_turn(&store, &config, &engine, "loop", "go").expect("run");
+        assert!(
+            engine.seen_nudge.lock().map(|seen| *seen).unwrap_or(false),
+            "收束提示必须真的到达引擎（首条 user prompt 不进 history 是既有事实，\
+             判据不能用 User 角色代替）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 文案必须含步数边界且不带占位符残留（模型要能看到 `max_steps`）。

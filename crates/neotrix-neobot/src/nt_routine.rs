@@ -261,6 +261,33 @@ fn run_routine_turn(
         Some(c) => c.id,
         None => store.create_conversation("group", &convo_title, &[])?,
     };
+    // ── Session Core 执行面接线（opencode 吸收）─────────────────────────
+    //
+    // 例行是**真正带 store 的生产路径**，也是「写前 claim」最需要的场合：
+    // 一次例行会写 conversation / task / steps / audit，崩溃时最难归因的正是
+    // 「它到底开始没开始」。
+    //
+    // ⚠️ **实际接了两项，不是三项**（R-GRAN：不许把「声明了」写成「接通了」）：
+    //   ① **claim**（本处接）—— 在任何业务写之前落 audit；
+    //   ② **inbox 准入**（本处接）—— 走规则侧唯一键，同槽位不重复入队；
+    //   ③ **每步一次引擎调用** —— 本路径**不**调 `SessionCore::next_engine_step`：
+    //      例行走 `run_local_turn_as` 的多跳 agent loop，步记账已由该循环
+    //      写进 `steps` 表（实测 `routine fire` 后 `steps` 有 `reply` 行，
+    //      `audit` 里 `session-step` 为 0）。再调 `next_engine_step` 会**多跑
+    //      一次引擎**（重复计费 + 双份回复），故刻意不接。
+    //      `next_engine_step` 服务于「neocode session core 直驱」入口，
+    //      不是本函数。⇒ 三项在不同入口各有落点，不是「全接在这里」。
+    //
+    // 失败语义：claim/inbox 是**前置门**，失败即整轮失败（不带着没落盘的
+    // claim 去写业务数据）；但**不吞错**——原样 `?` 传播，调用方按例行失败计数。
+    let core = crate::nt_neocode_session_core::SessionCore::new(store);
+    let session_key = format!("routine:{}", routine.name);
+    core.claim_before_write(&session_key)?;
+    // inbox 键 = 本轮排期槽位（与租约版 `fire_routine_leased` 用同一个
+    // `routine.next_run_at`，见本文件「let task = routine_slot_id(...)」处）。
+    // 用槽位而非裸时间戳：同一槽位重试被唯一键挡住，不同槽位才准新入队。
+    let inbox_id = routine_slot_id(&routine.name, routine.next_run_at);
+    core.inbox_put(&session_key, &inbox_id, &framed)?;
     crate::nt_agent::run_local_turn_as(
         store,
         config,
@@ -1353,6 +1380,48 @@ fn idle_tick_does_not_clear_failure_count() {
         assert!(
             lease_expired(entry.expires_at, 1000),
             "释放后的租约不再有效（不挡下一轮的新槽位）"
+        );
+        let _ = std::fs::remove_dir_all(&config.data_dir);
+    }
+
+    /// Session Core 三项在**例行生产路径**上真的落库（2026-10-27 接线）。
+    ///
+    /// 为什么这条必须存在：`nt_neocode_session_core` 自己的单测直接调
+    /// `SessionCore`，证明不了「例行会走它」。若有人把 `run_routine_turn`
+    /// 里那三行删掉，该文件的单测仍全绿 —— 正是「导出 ≠ 接入」的静默形态。
+    ///
+    /// 变异探针：删 `run_routine_turn` 里任一 `core.*` 调用 ⇒ 本测红。
+    #[test]
+    fn routine_firing_records_session_core_three_items() {
+        let (config, store) = lease_fixture("session-core-wiring");
+        store
+            .register_routine("daily", 900, "check inbox", "alice", 1000)
+            .expect("register");
+        let engine = CountingEngine::new();
+        let out = fire_routine_leased(&store, &config, &engine, "daily", 1000, "w1")
+            .expect("fire");
+        assert!(matches!(out, RoutineFireOutcome::Ran { .. }), "例行必须真的跑起来");
+
+        let audits = store.list_audit(200).expect("list audit");
+        let claims = audits
+            .iter()
+            .filter(|a| a.tool == crate::nt_neocode_session_core::TOOL_CLAIM)
+            .count();
+        let inbox = audits
+            .iter()
+            .filter(|a| a.tool == crate::nt_neocode_session_core::TOOL_INBOX)
+            .count();
+        assert_eq!(claims, 1, "① 写前 claim 必须落库（例行路径上恰好一次）");
+        assert_eq!(inbox, 1, "② inbox 准入必须落库（同槽位恰好一次）");
+        assert!(
+            audits.iter().any(|a| a.tool == crate::nt_neocode_session_core::TOOL_CLAIM
+                && a.detail.contains("routine:daily")),
+            "claim 的 detail 必须带会话键，否则事后无法归因"
+        );
+        assert!(
+            audits.iter().any(|a| a.tool == crate::nt_neocode_session_core::TOOL_INBOX
+                && a.detail.contains("routine:daily#1000")),
+            "inbox 键必须是排期槽位（routine:daily#1000），否则重试挡不住"
         );
         let _ = std::fs::remove_dir_all(&config.data_dir);
     }

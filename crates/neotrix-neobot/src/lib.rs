@@ -337,3 +337,4 @@ pub use nt_workspace::{
     jail_join, list_dir, read_text, rel_of, write_text, DirEntry, DirListing, FileText, FileWrite,
     SearchCap, SearchHit, SearchResults,
 };
+pub mod nt_neocode_session_core;
