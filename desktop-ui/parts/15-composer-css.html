@@ -181,6 +181,63 @@
 /* 提示行：与模型下拉同排，右对齐（Codex 输入栏同形） */
 .composer-hint{flex:1;justify-content:flex-end;gap:14px;padding:0 2px 0 0}
 
+/* ── Composer 整体视觉层次优化（Codex 风格） ─────────────────────── */
+.composer{
+  position:relative;
+  padding:12px 16px 8px;
+  border-top:1px solid var(--panel-line-2);
+  background:var(--panel);
+  box-shadow:0 -1px 0 var(--panel-line-2);
+}
+.input-shell{
+  display:flex;align-items:center;gap:8px;
+  background:var(--panel-2);
+  border:1px solid var(--panel-line-2);
+  border-radius:14px;
+  padding:4px 8px;
+  transition:all .2s cubic-bezier(.23,1,.32,1);
+}
+.input-shell:focus-within{
+  border-color:var(--theme-accent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-accent) 12%,transparent);
+}
+
+/* 成本指示器：Codex 式极简 + hover 态统计 */
+.composer-cost{
+  margin-left:auto;flex:none;
+  font-size:11px;color:var(--panel-muted-2);
+  font-variant-numeric:tabular-nums;
+  padding:2px 8px;
+  border-radius:6px;
+  cursor:pointer;
+  transition:all .18s ease;
+}
+.composer-cost:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.composer-cost:active{
+  background:var(--row-active);
+}
+
+/* 模型芯片：极简下拉框（Codex 风格） */
+.chip{
+  border:0;background:transparent;
+  padding:4px 10px;border-radius:8px;
+  gap:6px;
+  color:var(--panel-muted);
+  font-size:12px;
+  transition:all .18s ease;
+}
+.chip:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.chip[aria-expanded="true"]{
+  background:var(--row-active);
+  color:var(--panel-copy);
+}
+
 /* ── 上下文用量指示器：贴近输入框（Codex 式），弱于提示行 ──────── */
 .composer-cost{
   margin-left:auto;flex:none;
