@@ -182,6 +182,8 @@ regex = "1"
 html-escape = "0.2"
 uniffi = { version = "0.29", features = ["cli", "scaffolding-ffi-buffer-fns"], optional = true }
 unicode-normalization = "0.1"
+# 2026-10-27: UTS #39 confusable skeleton（治同形字绕过）。许可 MIT/Apache-2.0（已核）。
+unicode-security = "0.1"
 flate2 = "1"
 tar = "0.4"
 anydoc = { version = "0.2", optional = true }

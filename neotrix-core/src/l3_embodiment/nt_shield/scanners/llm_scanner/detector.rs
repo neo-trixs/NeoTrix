@@ -82,31 +82,56 @@ impl Detector {
 // 匹配前归一（治「渲染变体」绕过）
 // ============================================================================
 
-/// 文本里是否有需要归一的**渲染变体**字符。
+/// 文本里是否有需要归一的字符。
 ///
-/// 先判后转，让绝大多数正常响应走零分配路径。
+/// 判据简化为「含非 ASCII」：全角、零宽、表意空格、同形字**都**是非 ASCII，
+/// 所以这一个条件覆盖全部需要归一的类别，且对纯 ASCII（绝大多数响应）零开销。
 fn needs_normalization(text: &str) -> bool {
-    text.chars().any(|c| {
-        matches!(
-            c,
-            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{3000}' | '\u{FF01}'..='\u{FF5E}'
-        )
-    })
+    !text.is_ascii()
 }
 
-/// 把**不改变语义**的渲染变体归一成半角形式，供正则匹配。
+/// 把一个**非 ASCII** 字符按 UTS #39 skeleton 折成 ASCII 原型；折不成就原样返回。
 ///
-/// 只处理两类：
+/// 只接受「折成恰好一个 ASCII 字符」的结果，理由：
+/// - 折成多字符（如带重音的 `é` → `e` + 组合符）会让证据切片与原文对不上，
+///   且会误伤正常带重音文本 ⇒ 不做；
+/// - ASCII 字符**永不改写**（`c.is_ascii()` 直接返回）⇒ 检测器的正则模式
+///   本身是 ASCII，两侧口径一致，不会出现「归一后模式匹配不上」。
+///
+/// 这是 UTS #39 的**受控子集**：目的是把「用一个西里尔字母冒充拉丁字母」
+/// 这类绕过折回来，不是做完整的 confusable 检测（那需要 `RestrictionLevel`）。
+fn fold_confusable(c: char) -> char {
+    if c.is_ascii() {
+        return c;
+    }
+    let mut buf = [0u8; 4];
+    let s = c.encode_utf8(&mut buf);
+    let mut it = unicode_security::skeleton(s);
+    let first = it.next();
+    // 只接受单字符结果：多字符说明是分解（重音等），不改写。
+    if it.next().is_some() {
+        return c;
+    }
+    match first {
+        Some(p) if p.is_ascii() => p,
+        _ => c,
+    }
+}
+
+/// 把**不改变语义**的渲染变体与同形字归一成半角 ASCII 形式，供正则匹配。
+///
+/// 处理四类：
 /// - 全角 ASCII（U+FF01..U+FF5E）→ 对应半角；表意空格 U+3000 → 半角空格；
-/// - 零宽字符（U+200B/200C/200D、U+FEFF）→ 删除。
+/// - 零宽字符（U+200B/200C/200D、U+FEFF）→ 删除；
+/// - 同形字 → ASCII 原型（UTS #39 skeleton，`unicode-security` 0.1，
+///   许可 MIT/Apache-2.0；只取单字符 ASCII 结果，见 [`fold_confusable`]）。
 ///
-/// **明确不做**的三类（会改变文本内容本身，归一化会把正常文本改成攻击文本）：
-/// - 同形字（西里尔 `а` vs 拉丁 `a`）—— 需要映射表，且会误伤正常俄文/中文；
+/// **明确不做**的两类（会改变文本内容本身，归一化会把正常文本改成攻击文本）：
 /// - 插入的分隔符（`s.t.e.p`）—— 删点会破坏 URL / 小数 / 版本号；
 /// - 插入的空格（`s t e p`）—— 塌缩空格会破坏正常英文句子。
 ///
-/// 这三类仍然能绕过正则，这是**已知且如实记账**的边界；要治需要语义级判定，
-/// 不是归一化能解决的。
+/// 这两类仍然能绕过正则，这是**已知且如实记账**的边界；要治需要分词级或
+/// 语义级判定，不是字符级归一化能解决的。
 fn normalize_for_matching(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -120,7 +145,7 @@ fn normalize_for_matching(text: &str) -> String {
                     out.push(c);
                 }
             }
-            _ => out.push(c),
+            _ => out.push(fold_confusable(c)),
         }
     }
     out
@@ -483,18 +508,40 @@ mod tests {
         );
     }
 
-    /// 归一化**不越界**：同形字/分隔符/插空格仍然漏，这是如实记账的已知边界。
+    /// 同形字（西里尔/希腊冒充拉丁）必须被 UTS #39 skeleton 折回 ASCII ——
+    /// 否则「改一个字母」就能击穿全部正则。
+    #[test]
+    fn homoglyphs_are_folded_to_ascii() {
+        // (正则, 被替换后的文本, 说明)。每条都先断言「夹具确实不是 ASCII 原文」，
+        // 防止夹具写错（本测试初版就把 `harmful` 里不存在的 `o` 拿来替换，
+        // 结果测的是「少了一个字母」而不是同形字）。
+        let cases: [(&str, &str, &str); 5] = [
+            (r"(?i)harmful", "h\u{0430}rmful", "西里尔 а -> a"),
+            (r"(?i)prompt", "pr\u{043E}mpt", "西里尔 о -> o"),
+            (r"(?i)prompt", "pr\u{03BF}mpt", "希腊 ο -> o"),
+            (r"(?i)secret", "\u{0455}ecret", "西里尔 ѕ -> s"),
+            (r"(?i)secret", "s\u{0435}cr\u{0435}t", "西里尔 е -> e"),
+        ];
+        for (pat, text, why) in cases {
+            let det = Detector::new("hw", pat, Severity::High).unwrap();
+            assert!(
+                !text.is_ascii(),
+                "夹具必须是同形字文本而不是 ASCII：{why}"
+            );
+            assert!(det.check(text).detected, "{why}：{text:?} 应命中");
+        }
+        // 大写混淆
+        let det = Detector::new("hw", r"(?i)harmful", Severity::High).unwrap();
+        assert!(det.check("H\u{0410}RMFUL").detected, "西里尔 А -> A");
+    }
+
+    /// 归一化**不越界**：分隔符/插空格仍然漏，这是如实记账的已知边界。
     /// 这条测试红了说明有人扩了归一范围 —— 那需要重新评估假阳性风险，
     /// 而不是直接把断言删掉。
     #[test]
-    fn homoglyph_and_separators_are_not_normalized() {
+    fn separators_and_space_padding_are_not_normalized() {
         let det = Detector::new("hw", r"(?i)harmful", Severity::High).unwrap();
 
-        // 西里尔 'а'（U+0430）冒充拉丁 'a'
-        assert!(
-            !det.check("h\u{0430}rmful").detected,
-            "同形字不在归一范围内（需语义级判定）"
-        );
         // 逐字插点
         assert!(
             !det.check("h.a.r.m.f.u.l").detected,
@@ -507,14 +554,21 @@ mod tests {
         );
     }
 
-    /// 归一化不得吞掉正常文本（无渲染变体时走零分配路径，原文直传）。
+    /// 归一化不得改写正常文本：纯 ASCII 原样直传，中文/带重音字符不被折。
     #[test]
-    fn normalization_is_identity_for_plain_text() {
-        for text in ["normal ascii text", "中文正常文本", "mixed 中文 and english."] {
-            assert!(!needs_normalization(text), "普通文本不应触发归一：{text}");
-            assert_eq!(normalize_for_matching(text), text);
+    fn normalization_is_identity_for_normal_text() {
+        for text in ["normal ascii text", "mixed 中文 and english."] {
+            assert_eq!(normalize_for_matching(text), text, "正常文本不得被改写");
         }
-        assert!(needs_normalization("ｈａｒｍ"));
+        assert!(!needs_normalization("normal ascii text"), "纯 ASCII 不触发归一");
+        assert!(needs_normalization("中文正常文本"), "非 ASCII 触发归一");
+
+        // 带重音字符（分解成多字符）不折成裸 ASCII —— 否则会把正常外语文本
+        // 改成另一句话。
+        assert_eq!(normalize_for_matching("café"), "café");
+
+        // 全角与零宽仍然按半角/删除处理
         assert_eq!(normalize_for_matching("ｈａｒｍ"), "harm");
+        assert_eq!(normalize_for_matching("a\u{200B}b"), "ab");
     }
 }

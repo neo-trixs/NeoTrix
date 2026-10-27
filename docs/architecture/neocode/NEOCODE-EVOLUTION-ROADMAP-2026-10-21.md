@@ -47,7 +47,7 @@
 | A-3 | 基准文档 `NEOCODE-FIRST-TIER-BENCHMARK-2026-10-17.md` 的过期行（REFRESH §5 波次 1 要求「审计/计划/**基准**三文档」同时勘误，基准不在上轮范围） | 基准文档 | 同上 | 待做 |
 | A-4 | **`nt-neocode-rules` crate 的 20 条 clippy 欠账**（该 crate **整体从未**进过 CI lint 范围：清账腿带 `--no-deps` ⇒ 依赖 crate 不被 lint） | 15 个文件 | `cargo clippy --no-deps -p nt-neocode-rules --lib`（`-D warnings`）rc=0 ＋ 494 测试仍绿 | 待做（TODO `neocode-rules-clippy-debt`） |
 | A-4b | **CI 两条 clippy 腿口径不一致**（`lint.yml:11` 有 workflow 级 `-D warnings` ⇒ 判红；`ci.yml:859` 没有 ⇒ 不判红）＋ target 扩 `--all-targets` | `.github/workflows/lint.yml`、`ci.yml` ＋ 新门 `nt_clippy_baseline.py` | 两条腿口径一致 ＋ `nt-neocode-rules` 进腿 ＋ 棘轮门能判红 | 待做（TODO `ci-clippy-leg-not-gating`） |
-| A-5 | **死用例/假绿检测门**（把「`#[test]` 落在 fn 内」「端到端判据未走生产接线点」变成机器可查） | 新门 `nt-test-registration-check.py` ＋ advisory 清单 | `--selftest` 两态自证 ＋ 真仓变异探针 | 待做（TODO `dead-test-and-false-green-detectors`） |
+| A-5 | **死用例/假绿检测门**（把「`#[test]` 落在 fn 内」「端到端判据未走生产接线点」变成机器可查） | 新门 `nt_test_registration_check.py` ＋ advisory 清单 | `--selftest` 两态自证 ＋ 真仓变异探针 | 已完成（2026-10-27 订正：初版文件 `nt-test-registration-check.py` 在 `6f9134b98` 后已被下划线版取代并删除；真实现是 `nt_test_registration_check.py`，CI 经 `check-test-registration.sh --strict` 接线，10 夹具自证 + 真仓 3079 文件 0 findings） |
 
 ### 1.2 线 B：接线闭合（**表已有、缺消费** ⇒ 小改动）
 

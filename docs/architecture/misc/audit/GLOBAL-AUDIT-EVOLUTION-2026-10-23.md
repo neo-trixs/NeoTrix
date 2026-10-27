@@ -203,7 +203,7 @@ egress allowlist ⇒ §5 对标以仓内 2026-10-22 竞品代码面审计为基�
 | **P3-5** | 冗余/扁平/跨域错位 | `ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md` 逐条 P1/P2 裁决落账 | 3 条 P0 里 2 条是「报 PASS 却结构上不可能失败」⇒ 先修裁判再清理 |
 | **P3-6** | `neocode-rules-clippy-debt` | `cargo clippy --no-deps -p nt-neocode-rules --lib`（`-D warnings`）rc=0 ＋ 494 测试仍绿 | 该 crate 整体从未进 CI lint 范围 ⇒ 波次 1 |
 | **P3-7** | `ci-clippy-leg-not-gating` | `lint.yml:11` 与 `ci.yml:859` 口径一致 ＋ target 扩 `--all-targets` | 反向：跑了没登记；正向：登记了没人跑 —— 已由双向对账门覆盖 |
-| **P3-8** | `dead-test-and-false-green-detectors` | `nt-test-registration-check.py --selftest` 两态自证 ＋ 真仓变异 | 把「`#[test]` 落在 fn 内」「端到端判据未走生产接线点」变成机器可查 |
+| **P3-8** | `dead-test-and-false-green-detectors` | `nt_test_registration_check.py --selftest` 两态自证 ＋ 真仓变异 | 把「`#[test]` 落在 fn 内」「端到端判据未走生产接线点」变成机器可查。2026-10-27 订正文件名（旧行写的连字符版是劣化初版，已删） |
 | **P3-9** | neocode 真机格（D 波次，专用窗口） | 每格贴「命令+期望+实际」三段式输出 ⇒ 落 `NEOCODE-TTY-MATRIX.md` | D-1 NSOpenPanel（已登记该面崩溃，推荐序位 1）/ D-2 Kitty 真像素（序位 2）/ D-3 手感（序位 3）/ D-4 T1-3（序位 4，改用户配置 + 5.6GB 模型，禁与构建并发） |
 | **P3-10** | **外部检索补齐每个节点来源链接** | §5 对标表每行附来源（官方文档 + 版本） | ✅ 本轮已补全 20 行来源 URL（WebSearch 2026-10-23 检索；含官方文档/GitHub/社区三类）。待 allowlist 全生效后再做 WebFetch 校对。判据：不把竞品文档当本仓判据，只取「能力形状」 |
 

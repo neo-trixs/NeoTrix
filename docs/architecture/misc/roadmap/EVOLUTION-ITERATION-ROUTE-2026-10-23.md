@@ -99,7 +99,7 @@
 | C-A3 | 基准文档过期行 | `NEOCODE-FIRST-TIER-BENCHMARK-2026-10-17.md` | 同上 | 待做 |
 | C-A4 | `nt-neocode-rules` 20 条 clippy 欠账 | 15 文件 | `cargo clippy --no-deps -p nt-neocode-rules --lib` rc=0 + 494 测试绿 | 待做（TODO `neocode-rules-clippy-debt`） |
 | C-A4b | CI 两条 clippy 腿口径不一致 | `lint.yml:11` + `ci.yml:859` + `nt_clippy_baseline.py` | 两腿口径一致 + 规则 crate 进腿 | 待做（TODO `ci-clippy-leg-not-gating`） |
-| C-A5 | 死用例/假绿检测门 | `nt-test-registration-check.py` | `--selftest` 两态 + 真仓变异 | 待做（TODO `dead-test-and-false-green-detectors`） |
+| C-A5 | 死用例/假绿检测门 | `nt_test_registration_check.py` | `--selftest` 两态 + 真仓变异 | 已完成（2026-10-27 订正：旧行指向的连字符文件是劣化初版，已删除；真实现见 CI `check-test-registration.sh`） |
 | C-B3 | 两套 deny 源合并 | `nt_agent_exec.rs::visible_request_tools` + `nt_neocode_permission::evaluate_file` | config deny 工具不出现在请求 tools（正反两例） | 待做 |
 | C-B7 | B11 keymap 改键接线余项 | 余项表 | 逐项落码 + 键位回归钉 | 待做 |
 
