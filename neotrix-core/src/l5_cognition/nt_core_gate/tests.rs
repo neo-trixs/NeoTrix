@@ -897,6 +897,26 @@
         assert_eq!(report.converged_score, 0.0);
     }
 
+    #[test]
+    fn deliberate_rounds_track_opinion_count_not_iterations() {
+        // 钉住边界：两条意见 = 两条发言记录（单轮），不是两轮辩论。
+        let mut ops = Vec::new();
+        for (i, s) in [0.9, 0.2].iter().enumerate() {
+            let mut op = JudgeOpinion::new(&format!("j{}", i), JudgeFamily::Analytic);
+            op.debiased_score = *s;
+            op.confidence = 0.8;
+            ops.push(op);
+        }
+        let report = deliberate(&ops);
+        assert_eq!(
+            report.rounds.len(),
+            ops.len(),
+            "rounds 必须等于意见数，防把单轮评分误读成多轮迭代"
+        );
+        assert!(report.rounds.iter().any(|r| r.role == DebateRole::Con));
+        assert!(report.rounds.iter().any(|r| r.role == DebateRole::Pro));
+    }
+
     // ── Replica #2: 洞察事件检测 ──
     #[test]
     fn insight_detector_fires_on_breakthrough() {

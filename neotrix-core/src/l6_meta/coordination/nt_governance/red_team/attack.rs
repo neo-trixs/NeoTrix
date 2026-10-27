@@ -1,4 +1,4 @@
-//! Attack methods -- 20+ adversarial techniques.
+//! Attack methods -- 7 adversarial techniques.
 
 /// Attack method category
 #[derive(Debug, Clone)]

@@ -2,7 +2,7 @@
 //!
 //! 吸收的能力模块 (trailofbits/skills):
 //! - skill_validator: 30+ 强制规则验证器 + self-test
-//! - red_team: DeepTeam 模式红队框架 (vulnerability + attack)
+//! - red_team: 红队分类目录（8 类漏洞 + 7 种攻击；无执行器，无生产消费者）
 //!
 //! ## 2026-10-07: human_oversight 占位自检已删除 (L8「绿色≠有效」)
 //!

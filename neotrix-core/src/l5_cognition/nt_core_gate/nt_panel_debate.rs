@@ -581,7 +581,7 @@ pub enum DebateRole {
     Neutral, // 中立: 仲裁
 }
 
-/// 单轮辩论发言。
+/// 单条意见的发言记录（`rounds` 的数量 = 意见数，不是多轮互搏）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DebateRound {
     pub role: DebateRole,
@@ -590,9 +590,10 @@ pub struct DebateRound {
     pub argument: String,
 }
 
-/// 辩论报告 — 对抗轮次 + 收敛结果。
+/// 辩论报告 — 单轮角色分配 + 收敛结果。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DebateReport {
+    /// 每条意见一条发言记录；长度等于输入意见数。
     pub rounds: Vec<DebateRound>,
     /// 辩论后收敛分数 (反方意见修正正方)。
     pub converged_score: f64,
@@ -602,9 +603,13 @@ pub struct DebateReport {
     pub converged: bool,
 }
 
-/// D6: 对抗式辩论 — 用 panel 的多数意见与少数意见互搏, 收敛出修正分数。
-/// 机制: 高分意见=Pro, 低分意见=Con, 中间=Neutral; 3 轮辩论按分歧度衰减
-/// Pro/Con 偏差, 得到更稳健的最终分。无外部 LLM 依赖, 纯启发式对抗。
+/// D6: 对抗式评分 — 用 panel 的多数意见与少数意见对冲, 收敛出修正分数。
+/// 机制: 高分意见=Pro, 低分意见=Con, 中间=Neutral; **单轮**按分歧度加权
+/// Pro/Con 偏差, 得到更稳健的最终分。
+///
+/// 边界（2026-10-27 订正）：`rounds` 只是逐条意见的发言记录，长度等于意见数，
+/// **不是多轮互搏**；本函数没有第二轮重新取证，也没有"反方提出新证据"的回路。
+/// 无外部 LLM 依赖, 纯启发式。
 pub fn deliberate(opinions: &[JudgeOpinion]) -> DebateReport {
     if opinions.is_empty() {
         return DebateReport {
