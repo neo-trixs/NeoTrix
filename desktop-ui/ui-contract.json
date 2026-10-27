@@ -5,16 +5,24 @@
   "outputs_about": "outputs 段 = 每条 invoke 命令的**出参**契约（路线 2.1，2026-10-21）。keys = 出参顶层键集，**静态派生**口径：命令体与 ≤2 层同文件 helper 体内所有**非嵌套** `json!({...})` 对象字面量的顶层键并集（⇒ 是真出参的**超集**：局部构造对象的键也在内；静态派不出时记 null = 未声明）。error = 错误形状（统一 String）。success = 成功出参类型。改一条命令的出参 ⇒ 本段变化 ⇒ --check 判红（漂移门）。",
   "parts": [
     {
+      "file": "00-login-script.html",
+      "bytes": 6782
+    },
+    {
+      "file": "00-login.html",
+      "bytes": 7069
+    },
+    {
       "file": "01-head.html",
-      "bytes": 8822
+      "bytes": 9053
     },
     {
       "file": "02-main-css.html",
-      "bytes": 14232
+      "bytes": 45765
     },
     {
       "file": "03-panel-css.html",
-      "bytes": 14734
+      "bytes": 14733
     },
     {
       "file": "04-avatar-css-sidebar.html",
@@ -22,11 +30,11 @@
     },
     {
       "file": "05-main-panel.html",
-      "bytes": 15025
+      "bytes": 21768
     },
     {
       "file": "06-script-avatar.html",
-      "bytes": 11187
+      "bytes": 12306
     },
     {
       "file": "07-script-utils-panel.html",
@@ -46,31 +54,31 @@
     },
     {
       "file": "11-script-genui.html",
-      "bytes": 29403
+      "bytes": 36852
     },
     {
       "file": "12-script-boot.html",
-      "bytes": 14288
+      "bytes": 16500
     }
   ],
   "totals": {
-    "parts": 12,
-    "bytes": 222110,
-    "ids": 101,
-    "interactive": 50,
+    "parts": 14,
+    "bytes": 285247,
+    "ids": 155,
+    "interactive": 75,
     "actions": 16,
-    "invokes": 65,
+    "invokes": 66,
     "shortcuts": 2,
     "flow_tags": 3,
     "dynamic_ids": 1,
-    "handlers": 75,
-    "outputs": 75,
-    "outputs_declared": 67,
+    "handlers": 76,
+    "outputs": 76,
+    "outputs_declared": 68,
     "findings_blocking": 0,
-    "findings_info": 2
+    "findings_info": 48
   },
   "rust": {
-    "handler_count": 75,
+    "handler_count": 76,
     "commands": [
       "apply_change",
       "approvals_pending",
@@ -97,6 +105,7 @@
       "convo_pin",
       "convo_search",
       "deny_finding",
+      "design_tokens",
       "diagnostics",
       "get_surfaces",
       "grant_from_finding",
@@ -440,6 +449,24 @@
         "verdict"
       ],
       "error": "String",
+      "success": "serde_json::Value"
+    },
+    "design_tokens": {
+      "keys": [
+        "accent",
+        "accent_active",
+        "clay_accent",
+        "dark",
+        "hairline",
+        "hover",
+        "ink",
+        "light",
+        "nucleus_gradient",
+        "state_danger",
+        "state_success",
+        "surface"
+      ],
+      "error": null,
       "success": "serde_json::Value"
     },
     "diagnostics": {
@@ -923,6 +950,136 @@
   },
   "ids": [
     {
+      "id": "login-overlay",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 8,
+      "classes": [
+        "login-overlay"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-form",
+      "tag": "form",
+      "part": "00-login.html",
+      "line": 22,
+      "classes": [
+        "login-form"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-username",
+      "tag": "input",
+      "part": "00-login.html",
+      "line": 25,
+      "classes": [
+        "form-input"
+      ],
+      "interactive": true,
+      "named": false,
+      "name_source": "placeholder"
+    },
+    {
+      "id": "login-username-error",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 26,
+      "classes": [
+        "form-error"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-password",
+      "tag": "input",
+      "part": "00-login.html",
+      "line": 31,
+      "classes": [
+        "form-input"
+      ],
+      "interactive": true,
+      "named": false,
+      "name_source": "placeholder"
+    },
+    {
+      "id": "login-password-error",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 32,
+      "classes": [
+        "form-error"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-remember",
+      "tag": "input",
+      "part": "00-login.html",
+      "line": 37,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "login-forgot",
+      "tag": "a",
+      "part": "00-login.html",
+      "line": 39,
+      "classes": [
+        "form-forgot"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "login-btn",
+      "tag": "button",
+      "part": "00-login.html",
+      "line": 42,
+      "classes": [
+        "btn-login"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "login-demo",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 46,
+      "classes": [
+        "footer-demo"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-msg",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 50,
+      "classes": [
+        "login-msg"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
       "id": "app",
       "tag": "div",
       "part": "04-avatar-css-sidebar.html",
@@ -1134,10 +1291,22 @@
       "name_source": "aria-label"
     },
     {
-      "id": "panel-toggle",
+      "id": "erp-open",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 17,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "panel-toggle",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 18,
       "classes": [
         "panel-toggle"
       ],
@@ -1149,7 +1318,7 @@
       "id": "chat-search-row",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 20,
+      "line": 21,
       "classes": [
         "search-row"
       ],
@@ -1161,7 +1330,7 @@
       "id": "chat-search",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 23,
+      "line": 24,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1171,7 +1340,7 @@
       "id": "chat-search-go",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 25,
+      "line": 26,
       "classes": [
         "quiet-btn"
       ],
@@ -1183,7 +1352,7 @@
       "id": "chat-hits",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 27,
+      "line": 28,
       "classes": [
         "hits",
         "scroll"
@@ -1196,7 +1365,7 @@
       "id": "chat-log",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 29,
+      "line": 30,
       "classes": [
         "scroll"
       ],
@@ -1208,7 +1377,7 @@
       "id": "scroll-bottom",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 30,
+      "line": 31,
       "classes": [
         "scroll-bottom"
       ],
@@ -1220,7 +1389,7 @@
       "id": "target-hint",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 39,
+      "line": 40,
       "classes": [
         "target-hint"
       ],
@@ -1232,7 +1401,7 @@
       "id": "target-hint-text",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 40,
+      "line": 41,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1242,7 +1411,7 @@
       "id": "target-hint-retry",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 41,
+      "line": 42,
       "classes": [
         "target-hint-btn"
       ],
@@ -1254,7 +1423,7 @@
       "id": "target-hint-x",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 42,
+      "line": 43,
       "classes": [
         "target-hint-x"
       ],
@@ -1266,7 +1435,7 @@
       "id": "attach-tray",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 44,
+      "line": 45,
       "classes": [
         "attach-tray"
       ],
@@ -1278,7 +1447,7 @@
       "id": "attach-path",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 45,
+      "line": 46,
       "classes": [
         "attach-path"
       ],
@@ -1290,7 +1459,7 @@
       "id": "attach-path-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 46,
+      "line": 47,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1300,7 +1469,7 @@
       "id": "attach-path-add",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 47,
+      "line": 48,
       "classes": [
         "btn-sm"
       ],
@@ -1312,7 +1481,7 @@
       "id": "attach-path-x",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 48,
+      "line": 49,
       "classes": [
         "ghost-icon"
       ],
@@ -1324,7 +1493,7 @@
       "id": "attach-btn",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 51,
+      "line": 52,
       "classes": [
         "attach"
       ],
@@ -1336,7 +1505,7 @@
       "id": "chat-input",
       "tag": "textarea",
       "part": "05-main-panel.html",
-      "line": 52,
+      "line": 53,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1346,7 +1515,7 @@
       "id": "chat-send",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 53,
+      "line": 54,
       "classes": [
         "send"
       ],
@@ -1358,7 +1527,7 @@
       "id": "chat-cancel",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 54,
+      "line": 55,
       "classes": [
         "send",
         "stop-mode"
@@ -1371,7 +1540,7 @@
       "id": "chip-model",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 58,
+      "line": 59,
       "classes": [
         "chip"
       ],
@@ -1383,7 +1552,7 @@
       "id": "chip-model-label",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 58,
+      "line": 59,
       "classes": [
         "chip-label"
       ],
@@ -1395,7 +1564,7 @@
       "id": "chip-model-menu",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 59,
+      "line": 60,
       "classes": [
         "chip-menu"
       ],
@@ -1407,7 +1576,7 @@
       "id": "chat-status",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 64,
+      "line": 65,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1417,7 +1586,7 @@
       "id": "panel-resizer",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 69,
+      "line": 70,
       "classes": [
         "panel-resizer"
       ],
@@ -1429,7 +1598,7 @@
       "id": "panel",
       "tag": "aside",
       "part": "05-main-panel.html",
-      "line": 71,
+      "line": 72,
       "classes": [
         "panel"
       ],
@@ -1441,7 +1610,7 @@
       "id": "panel-title",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 76,
+      "line": 77,
       "classes": [
         "panel-title"
       ],
@@ -1453,7 +1622,7 @@
       "id": "panel-search",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 78,
+      "line": 79,
       "classes": [
         "ghost-icon"
       ],
@@ -1465,7 +1634,7 @@
       "id": "panel-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 79,
+      "line": 80,
       "classes": [
         "ghost-icon"
       ],
@@ -1477,7 +1646,7 @@
       "id": "panel-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 80,
+      "line": 81,
       "classes": [
         "ghost-icon",
         "panel-x"
@@ -1490,7 +1659,7 @@
       "id": "genui-root",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 83,
+      "line": 84,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1500,7 +1669,7 @@
       "id": "rt-back",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 87,
+      "line": 88,
       "classes": [
         "ghost-icon"
       ],
@@ -1512,7 +1681,7 @@
       "id": "rt-name",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 91,
+      "line": 92,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1522,7 +1691,7 @@
       "id": "rt-freq",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 92,
+      "line": 93,
       "classes": [
         "chips"
       ],
@@ -1534,7 +1703,7 @@
       "id": "rt-instruction",
       "tag": "textarea",
       "part": "05-main-panel.html",
-      "line": 93,
+      "line": 94,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1544,7 +1713,7 @@
       "id": "rt-status",
       "tag": "p",
       "part": "05-main-panel.html",
-      "line": 94,
+      "line": 95,
       "classes": [
         "muted"
       ],
@@ -1556,7 +1725,7 @@
       "id": "rt-save",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 95,
+      "line": 96,
       "classes": [
         "ghost-btn"
       ],
@@ -1568,7 +1737,7 @@
       "id": "tasks-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 100,
+      "line": 101,
       "classes": [
         "ghost-icon"
       ],
@@ -1580,7 +1749,7 @@
       "id": "approval-count",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 106,
+      "line": 107,
       "classes": [
         "badge-count"
       ],
@@ -1592,7 +1761,7 @@
       "id": "approvals-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 107,
+      "line": 108,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1602,7 +1771,7 @@
       "id": "tasks-note",
       "tag": "p",
       "part": "05-main-panel.html",
-      "line": 109,
+      "line": 110,
       "classes": [
         "muted"
       ],
@@ -1614,7 +1783,7 @@
       "id": "tasks",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 110,
+      "line": 111,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1624,7 +1793,7 @@
       "id": "steps",
       "tag": "ul",
       "part": "05-main-panel.html",
-      "line": 111,
+      "line": 112,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1634,7 +1803,7 @@
       "id": "changes-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 120,
+      "line": 121,
       "classes": [
         "ghost-icon"
       ],
@@ -1646,7 +1815,7 @@
       "id": "changes-note",
       "tag": "p",
       "part": "05-main-panel.html",
-      "line": 125,
+      "line": 126,
       "classes": [
         "muted"
       ],
@@ -1658,7 +1827,7 @@
       "id": "changes-files",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 126,
+      "line": 127,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1668,7 +1837,7 @@
       "id": "changes-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 128,
+      "line": 129,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1678,7 +1847,7 @@
       "id": "changes-detail",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 129,
+      "line": 130,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1688,7 +1857,7 @@
       "id": "settings-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 139,
+      "line": 140,
       "classes": [
         "ghost-icon"
       ],
@@ -1700,7 +1869,7 @@
       "id": "settings-tab-general",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 144,
+      "line": 145,
       "classes": [
         "settings-tab",
         "active"
@@ -1713,7 +1882,7 @@
       "id": "settings-tab-models",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 145,
+      "line": 146,
       "classes": [
         "settings-tab"
       ],
@@ -1725,7 +1894,7 @@
       "id": "settings-tab-plugins",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 146,
+      "line": 147,
       "classes": [
         "settings-tab"
       ],
@@ -1737,7 +1906,7 @@
       "id": "settings-sec-general",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 148,
+      "line": 149,
       "classes": [
         "settings-sec"
       ],
@@ -1749,7 +1918,7 @@
       "id": "settings-sec-models",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 149,
+      "line": 150,
       "classes": [
         "settings-sec"
       ],
@@ -1761,7 +1930,7 @@
       "id": "models-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 150,
+      "line": 151,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1771,7 +1940,7 @@
       "id": "providers-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 152,
+      "line": 153,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1781,7 +1950,7 @@
       "id": "pv-form",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 153,
+      "line": 154,
       "classes": [
         "set-card"
       ],
@@ -1793,7 +1962,7 @@
       "id": "pv-name",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 155,
+      "line": 156,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1803,7 +1972,7 @@
       "id": "pv-url",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 156,
+      "line": 157,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1813,7 +1982,7 @@
       "id": "pv-key",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 157,
+      "line": 158,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1823,7 +1992,7 @@
       "id": "pv-secret",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 158,
+      "line": 159,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1833,7 +2002,7 @@
       "id": "pv-model",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 159,
+      "line": 160,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1841,18 +2010,6 @@
     },
     {
       "id": "pv-save",
-      "tag": "button",
-      "part": "05-main-panel.html",
-      "line": 161,
-      "classes": [
-        "btn-sm"
-      ],
-      "interactive": true,
-      "named": true,
-      "name_source": "content"
-    },
-    {
-      "id": "pv-reset",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 162,
@@ -1864,10 +2021,22 @@
       "name_source": "content"
     },
     {
+      "id": "pv-reset",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 163,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
       "id": "settings-sec-plugins",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 167,
+      "line": 168,
       "classes": [
         "settings-sec"
       ],
@@ -1879,7 +2048,7 @@
       "id": "plugins-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 169,
+      "line": 170,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1889,7 +2058,7 @@
       "id": "plugin-install-path",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 171,
+      "line": 172,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1899,7 +2068,7 @@
       "id": "plugin-install",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 172,
+      "line": 173,
       "classes": [
         "btn-sm"
       ],
@@ -1911,7 +2080,7 @@
       "id": "mcp-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 177,
+      "line": 178,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1921,7 +2090,7 @@
       "id": "takeover",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 182,
+      "line": 183,
       "classes": [
         "stage"
       ],
@@ -1933,7 +2102,7 @@
       "id": "stage-avatar",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 184,
+      "line": 185,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1943,7 +2112,7 @@
       "id": "stage-name",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 184,
+      "line": 185,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1951,18 +2120,6 @@
     },
     {
       "id": "stage-refresh",
-      "tag": "button",
-      "part": "05-main-panel.html",
-      "line": 186,
-      "classes": [
-        "btn-sm"
-      ],
-      "interactive": true,
-      "named": true,
-      "name_source": "title"
-    },
-    {
-      "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 187,
@@ -1974,10 +2131,22 @@
       "name_source": "title"
     },
     {
-      "id": "stage-release",
+      "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 188,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "stage-release",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 189,
       "classes": [
         "btn-sm"
       ],
@@ -1989,7 +2158,7 @@
       "id": "stage-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 189,
+      "line": 190,
       "classes": [
         "stage-close"
       ],
@@ -2001,7 +2170,7 @@
       "id": "stage-shot",
       "tag": "img",
       "part": "05-main-panel.html",
-      "line": 194,
+      "line": 195,
       "classes": [
         "stage-shot"
       ],
@@ -2013,7 +2182,7 @@
       "id": "stage-hint",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 194,
+      "line": 195,
       "classes": [
         "stage-hint"
       ],
@@ -2025,7 +2194,7 @@
       "id": "palette-backdrop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 196,
+      "line": 197,
       "classes": [
         "palette-backdrop"
       ],
@@ -2037,7 +2206,7 @@
       "id": "palette",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 196,
+      "line": 197,
       "classes": [
         "palette"
       ],
@@ -2049,7 +2218,7 @@
       "id": "palette-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 197,
+      "line": 198,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2059,7 +2228,7 @@
       "id": "palette-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 198,
+      "line": 199,
       "classes": [
         "palette-list",
         "scroll"
@@ -2069,10 +2238,508 @@
       "name_source": "none"
     },
     {
+      "id": "erp-workspace",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 207,
+      "classes": [
+        "erp-workspace"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-close",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 210,
+      "classes": [
+        "erp-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-breadcrumb",
+      "tag": "nav",
+      "part": "05-main-panel.html",
+      "line": 212,
+      "classes": [
+        "erp-breadcrumb"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-search-input",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 218,
+      "classes": [
+        "erp-search-input"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-search-drop",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 221,
+      "classes": [
+        "erp-search-drop"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-notice-btn",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 226,
+      "classes": [
+        "erp-notice-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-notice-badge",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 228,
+      "classes": [
+        "erp-notice-badge"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-notice-drop",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 230,
+      "classes": [
+        "erp-notice-drop"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-notice-clear",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 233,
+      "classes": [
+        "erp-notice-head-clear"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-notice-list",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 235,
+      "classes": [
+        "erp-notice-list"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-btn",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 239,
+      "classes": [
+        "erp-user-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "erp-user-avatar",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 240,
+      "classes": [
+        "erp-user-avatar"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-name",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 242,
+      "classes": [
+        "erp-user-name"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-role",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 243,
+      "classes": [
+        "erp-user-role"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-drop",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 246,
+      "classes": [
+        "erp-user-drop"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-user-avatar-2",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 248,
+      "classes": [
+        "erp-user-avatar"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-name-2",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 250,
+      "classes": [
+        "erp-user-name"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-role-2",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 251,
+      "classes": [
+        "erp-user-role"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-theme",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 254,
+      "classes": [
+        "erp-user-item"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-user-theme-tail",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 254,
+      "classes": [
+        "erp-user-item-tail"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-user-settings",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 255,
+      "classes": [
+        "erp-user-item"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-user-diag",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 256,
+      "classes": [
+        "erp-user-item"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-user-refresh",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 258,
+      "classes": [
+        "erp-user-item"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-refresh",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 261,
+      "classes": [
+        "erp-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-module-nav",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 267,
+      "classes": [
+        "erp-module-nav"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-content",
+      "tag": "main",
+      "part": "05-main-panel.html",
+      "line": 269,
+      "classes": [
+        "erp-content"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-kpi-grid",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 270,
+      "classes": [
+        "erp-kpi-grid"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-list-search",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 275,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-list-status",
+      "tag": "select",
+      "part": "05-main-panel.html",
+      "line": 276,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-list-meta",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 285,
+      "classes": [
+        "erp-list-meta"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-view-list",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 289,
+      "classes": [
+        "active"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-view-kanban",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 290,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "erp-new",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 292,
+      "classes": [
+        "erp-btn",
+        "primary"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-bulk-bar",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 295,
+      "classes": [
+        "erp-bulk-bar"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-bulk-count",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 296,
+      "classes": [
+        "erp-bulk-count"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-bulk-approve",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 297,
+      "classes": [
+        "erp-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-bulk-deny",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 298,
+      "classes": [
+        "erp-btn",
+        "danger"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-bulk-clear",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 299,
+      "classes": [
+        "erp-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "erp-view-host",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 301,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-pagination",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 302,
+      "classes": [
+        "erp-pagination"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-fab-menu",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 307,
+      "classes": [
+        "erp-fab-menu"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "erp-fab",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 308,
+      "classes": [
+        "erp-fab"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
       "id": "toast-container",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 200,
+      "line": 312,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -2093,6 +2760,7 @@
     "empty-thread",
     "flow-screen-img",
     "flow-screen-meta",
+    "genui-toast",
     "msg-actions",
     "msg-body",
     "msg-row",
@@ -2942,7 +3610,7 @@
     {
       "cmd": "approve_finding",
       "part": "11-script-genui.html",
-      "line": 210,
+      "line": 212,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2954,7 +3622,7 @@
     {
       "cmd": "deny_finding",
       "part": "11-script-genui.html",
-      "line": 216,
+      "line": 218,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2966,7 +3634,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "11-script-genui.html",
-      "line": 226,
+      "line": 228,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -2976,9 +3644,21 @@
       "has_computed": false
     },
     {
+      "cmd": "chat_cancel",
+      "part": "11-script-genui.html",
+      "line": 611,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "open_local_terminal",
       "part": "11-script-genui.html",
-      "line": 609,
+      "line": 745,
       "has_args": true,
       "args_keys": [
         "cwd"
@@ -2990,7 +3670,7 @@
     {
       "cmd": "screen_snapshot",
       "part": "11-script-genui.html",
-      "line": 626,
+      "line": 762,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3057,6 +3737,27 @@
   },
   "findings": [
     {
+      "code": "unnamed_interactive",
+      "blocking": false,
+      "detail": "交互元素 `login-username`（<input>）仅 placeholder 可及 —— AX 多按描述暴露，不够稳。 修法：补 aria-label 或 title",
+      "part": "00-login.html",
+      "line": 25
+    },
+    {
+      "code": "unnamed_interactive",
+      "blocking": false,
+      "detail": "交互元素 `login-password`（<input>）仅 placeholder 可及 —— AX 多按描述暴露，不够稳。 修法：补 aria-label 或 title",
+      "part": "00-login.html",
+      "line": 31
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `login-remember`（<input>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "00-login.html",
+      "line": 37
+    },
+    {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `sb-user`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
@@ -3066,9 +3767,310 @@
     {
       "code": "id_never_referenced",
       "blocking": false,
+      "detail": "id `erp-open`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 17
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
       "detail": "id `palette`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 196
+      "line": 197
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-workspace`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 207
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-close`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 210
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-breadcrumb`（<nav>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 212
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-search-input`（<input>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 218
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-search-drop`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 221
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-notice-btn`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 226
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-notice-badge`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 228
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-notice-drop`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 230
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-notice-clear`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 233
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-notice-list`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 235
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-btn`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 239
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-avatar`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 240
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-name`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 242
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-role`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 243
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-drop`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 246
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-avatar-2`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 248
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-name-2`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 250
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-role-2`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 251
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-theme`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 254
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-theme-tail`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 254
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-settings`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 255
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-diag`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 256
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-user-refresh`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 258
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-refresh`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 261
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-module-nav`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 267
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-content`（<main>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 269
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-kpi-grid`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 270
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-list-search`（<input>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 275
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-list-status`（<select>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 276
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-list-meta`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 285
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-view-list`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 289
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-view-kanban`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 290
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-new`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 292
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-bulk-bar`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 295
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-bulk-count`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 296
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-bulk-approve`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 297
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-bulk-deny`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 298
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-bulk-clear`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 299
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-view-host`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 301
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-pagination`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 302
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-fab-menu`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 307
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `erp-fab`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 308
     }
   ],
   "llms": {
@@ -3080,7 +4082,7 @@
       "# 方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档」纪律",
       "",
       "## 单一真源",
-      "- UI 由 12 个 part 拼成并渲染。",
+      "- UI 由 14 个 part 拼成并渲染。",
       "- 合约生成：python3 plugins/scripts/ops/nt_ui_contract.py --update",
       "- 漂移门：python3 plugins/scripts/ops/nt_ui_contract.py --check --strict",
       "",
@@ -3159,11 +4161,12 @@
       "- pet_pick（keys: weights, r) — 10-script-chat.html:789",
       "- pet_wander（keys: cx, cy, w, h, dir, r) — 10-script-chat.html:791",
       "- panel_view（keys: convoId, taskId) — 11-script-genui.html:23",
-      "- approve_finding（keys: findingId) — 11-script-genui.html:210",
-      "- deny_finding（keys: findingId) — 11-script-genui.html:216",
-      "- grant_from_finding（keys: findingId) — 11-script-genui.html:226",
-      "- open_local_terminal（keys: cwd) — 11-script-genui.html:609",
-      "- screen_snapshot（keys: 无) — 11-script-genui.html:626",
+      "- approve_finding（keys: findingId) — 11-script-genui.html:212",
+      "- deny_finding（keys: findingId) — 11-script-genui.html:218",
+      "- grant_from_finding（keys: findingId) — 11-script-genui.html:228",
+      "- chat_cancel（keys: convoId) — 11-script-genui.html:611",
+      "- open_local_terminal（keys: cwd) — 11-script-genui.html:745",
+      "- screen_snapshot（keys: 无) — 11-script-genui.html:762",
       "- ping（keys: 无) — 12-script-boot.html:21",
       "- plugin_install（keys: path) — 12-script-boot.html:83",
       "- provider_save（keys: name, baseUrl, keyEnv, model, enabled) — 12-script-boot.html:168",
@@ -3185,7 +4188,7 @@
     ],
     "counts": {
       "actions": 16,
-      "invokes": 65,
+      "invokes": 66,
       "openui_types": [
         "card",
         "chart",
