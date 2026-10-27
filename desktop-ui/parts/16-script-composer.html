@@ -1,0 +1,612 @@
+// ════════════════════════════════════════════════════════════════════════════
+// Composer 交互层（2026-10-27）
+//
+// 吸收（形态级，非代码复制）：
+//   Claude Code —— `/` 唤起命令面板、↑/↓ 历史、Enter 发送 / Shift+Enter 换行
+//   Cindy       —— 输入框是控制面：状态、计数、提示都贴在输入附近
+//   OpenBot     —— 拖拽文件投递，覆盖层给出明确落点
+//   opencode    —— 命令 = 可执行动作（每一项都调用真实写口/读口）
+//
+// 纪律：
+//   ⛔ 命令表里每一项必须能指出真实 invoke 名或真实 UI 动作；说不出就不上船。
+//   ⛔ 不改 05-main-panel.html 结构（他窗 WIP）：只做 DOM 增强 + 事件绑定。
+// ════════════════════════════════════════════════════════════════════════════
+
+// 命令表：label + 真实动作。cli 字段写「机器等价物」，说不出的不登记。
+const COMPOSER_COMMANDS = [
+  { cmd: "/new", desc: "新建对话", cli: "convo_new", run: () => composerNewConvo() },
+  { cmd: "/clear", desc: "清空输入框", cli: "UI 本地", run: () => composerClear() },
+  { cmd: "/search", desc: "搜索全部消息", cli: "convo_search", run: () => { toggleSearch(true); $("chat-search")?.focus(); } },
+  { cmd: "/panel", desc: "显示 / 隐藏右栏", cli: "UI 切换", run: () => togglePanel() },
+  { cmd: "/tasks", desc: "打开任务与审批面板", cli: "tasks_recent + approvals_pending", run: () => setPanel("tasks", true) },
+  { cmd: "/settings", desc: "打开设置", cli: "settings_snapshot", run: () => setPanel("settings", true) },
+  { cmd: "/erp", desc: "打开业务工作台", cli: "tasks_recent / approvals_pending / convo_list", run: () => (typeof erpOpen === "function" ? erpOpen() : toast("工作台未装载", "error")) },
+  { cmd: "/model", desc: "切换聊天模型", cli: "models_list + chat_send_stream", run: () => toggleChipMenu() },
+  { cmd: "/attach", desc: "按路径添加附件", cli: "attachment_add_path", run: () => composerAttach() },
+  { cmd: "/cancel", desc: "取消在飞的回复", cli: "chat_cancel", run: () => window.cancelFlight?.() },
+  { cmd: "/help", desc: "查看命令与快捷键", cli: "UI 本地", run: () => composerShowHelp() },
+];
+
+const COMPOSER_STATE = {
+  slashOpen: false,
+  slashIndex: 0,
+  slashItems: [],
+  mentionOpen: false,
+  mentionIndex: 0,
+  mentionItems: [],
+  mentionQuery: "",
+  history: [],
+  historyIndex: -1,
+  draft: "",
+};
+
+function composerEl(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function composerInput() {
+  return $("chat-input");
+}
+
+function composerNewConvo() {
+  const b = $("btn-new-convo");
+  if (b) { b.click(); return; }
+  toast("新对话入口未接线", "error");
+}
+
+function composerClear() {
+  const i = composerInput();
+  if (!i) return;
+  i.value = "";
+  i.dispatchEvent(new Event("input"));
+  i.focus();
+}
+
+function composerAttach() {
+  const row = $("attach-path");
+  if (row) row.hidden = false;
+  const i = $("attach-path-input");
+  if (i) i.focus();
+}
+
+function composerShowHelp() {
+  toast("Enter 发送 · Shift+Enter 换行 · ↑/↓ 历史 · / 命令 · @ 引用附件 · ⌘K 面板 · ⌘E 工作台", "info");
+}
+
+// ── @-mention：从本会话已挂附件里选一个，把文件名写回输入框 ──────────
+// Codex 吸收形态：`@` 触发引用面板，Tab 完成；后端 attachment_list 是真源。
+// ⛔ 不伪造目录树（没有 list_dir 命令）：面板只列已有附件，不装 omniscient。
+function composerEnsureMentionMenu() {
+  let menu = $("composer-mention-menu");
+  if (menu) return menu;
+  const shell = document.querySelector(".input-shell");
+  if (!shell) return null;
+  const host = shell.closest(".composer") || shell.parentElement;
+  if (!host) return null;
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  menu = document.createElement("div");
+  menu.id = "composer-mention-menu";
+  menu.className = "mention-menu";
+  menu.hidden = true;
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "引用附件");
+  host.appendChild(menu);
+  return menu;
+}
+
+// ⛔ 三态必须分开报：附件(无桥/无会话/错误) 与 工作区(fs 区) 各自独立报，
+// 不能都退化成「无附件」——那是撒谎（AGENTS.md：报 PASS 比报东西更危险）。
+// 附件真源 attachment_list；工作区文件走 fs_list_dir（两道 jail，路径钉在工作区
+// 根，不造 omniscient）。两段合并进同一面板：目录导航 + 文件/附件选择。
+const COMPOSER_MENTION_FS = { rel: "", parent: null, state: "idle", items: [], truncated: false };
+
+async function composerLoadAttachments() {
+  try {
+    if (typeof invoke !== "function") return { state: "no-bridge", items: [] };
+    if (!window.activeConvo) return { state: "no-convo", items: [] };
+    const res = await invoke("attachment_list", { convoId: window.activeConvo });
+    return { state: "ok", items: (res && res.attachments) || [] };
+  } catch (e) {
+    return { state: "error", items: [], err: String(e && e.message || e) };
+  }
+}
+
+// fs 区在无桥时返回 null（附件区仍可用）；其余按 DirListing 回填导航状态。
+async function composerLoadFs(rel) {
+  try {
+    if (typeof invoke !== "function") return null;
+    const res = await invoke("fs_list_dir", { rel: rel || "" });
+    return { state: "ok", rel: res.rel, parent: res.parent, truncated: !!res.truncated, items: res.entries || [] };
+  } catch (e) {
+    return { state: "error", rel: rel || "", parent: null, truncated: false, items: [], err: String(e && e.message || e) };
+  }
+}
+
+async function composerLoadMentionItems() {
+  const att = await composerLoadAttachments();
+  const fs = await composerLoadFs(COMPOSER_MENTION_FS.rel);
+  if (fs) {
+    COMPOSER_MENTION_FS.state = fs.state;
+    COMPOSER_MENTION_FS.parent = fs.parent;
+    COMPOSER_MENTION_FS.rel = fs.rel;
+    COMPOSER_MENTION_FS.truncated = fs.truncated;
+    COMPOSER_MENTION_FS.items = fs.items;
+  }
+  return { att, fs: { ...COMPOSER_MENTION_FS } };
+}
+
+const COMPOSER_MENTION_EMPTY = {
+  "no-bridge": "静态预览无附件接口（发送走 Tauri 桥）",
+  "no-convo": "先开始一段对话，再 @ 引用附件 / 文件",
+  "error": "附件列表读取失败",
+  "ok-empty": "本会话暂无附件（+ 号添加后可用 @ 引用）",
+  "ok-nomatch": "无匹配项",
+  "fs-error": "工作区文件读取失败",
+};
+
+function composerRenderMention(query, load) {
+  const menu = composerEnsureMentionMenu();
+  if (!menu) return;
+  const q = String(query || "").toLowerCase();
+  const att = (load && load.att && load.att.items) || [];
+  const fs = (load && load.fs) || COMPOSER_MENTION_FS;
+  const fsItems = (fs.items || [])
+    .filter((e) => (e.name || "").toLowerCase().includes(q))
+    .map((e) => ({ kind: e.is_dir ? "fs-dir" : "fs-file", name: e.name, ref: e.rel }));
+  const attItems = att
+    .filter((a) => (a.name || "").toLowerCase().includes(q))
+    .map((a) => ({ kind: "attachment", name: a.name || a.id || "?", raw: a }));
+  const items = fsItems.concat(attItems);
+  COMPOSER_STATE.mentionItems = items;
+  COMPOSER_STATE.mentionIndex = Math.min(COMPOSER_STATE.mentionIndex, Math.max(items.length - 1, 0));
+
+  menu.replaceChildren();
+  // 导航条：上级/刷新 + 当前路径 + 状态（仅当 fs 区可用）。
+  if (fs.state && fs.state !== "no-bridge") {
+    const nav = composerEl("div", "mention-nav");
+    const up = composerEl("button", "mention-nav-btn", fs.parent !== null || fs.rel ? "↑ 上级" : "⟳ 刷新");
+    up.type = "button";
+    up.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      composerFsNavigate(fs.parent !== null ? (fs.parent || "") : (fs.rel || ""));
+    });
+    const path = composerEl("span", "mention-nav-path", fs.rel ? "工作区 / " + fs.rel : "工作区 /");
+    nav.appendChild(up);
+    nav.appendChild(path);
+    if (fs.state === "error") nav.appendChild(composerEl("span", "mention-nav-err", "读取失败"));
+    if (fs.truncated) nav.appendChild(composerEl("span", "mention-nav-err", "列表截断"));
+    menu.appendChild(nav);
+  }
+  if (!items.length) {
+    const key = q ? "ok-nomatch" : (fs.state === "error" ? "fs-error" : "ok-empty");
+    menu.appendChild(composerEl("div", "mention-empty", COMPOSER_MENTION_EMPTY[key] || COMPOSER_MENTION_EMPTY["ok-empty"]));
+    menu.hidden = false;
+    COMPOSER_STATE.mentionOpen = true;
+    return;
+  }
+  fsItems.forEach((it, i) => {
+    const b = composerEl("button", "mention-item" + (i === COMPOSER_STATE.mentionIndex ? " active" : ""));
+    b.type = "button"; b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(i === COMPOSER_STATE.mentionIndex));
+    b.appendChild(composerEl("span", "mention-kind", it.kind === "fs-dir" ? "📁" : "📄"));
+    b.appendChild(composerEl("span", "mention-name", it.name));
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      if (it.kind === "fs-dir") composerFsNavigate(it.ref); else composerCompleteMention(it);
+    });
+    b.addEventListener("mousemove", () => { if (COMPOSER_STATE.mentionIndex === i) return; COMPOSER_STATE.mentionIndex = i; composerHighlightMention(); });
+    menu.appendChild(b);
+  });
+  if (fsItems.length && attItems.length) {
+    menu.appendChild(composerEl("div", "mention-sep", "— 本会话附件 —"));
+  }
+  attItems.forEach((it, i) => {
+    const idx = fsItems.length + i;
+    const b = composerEl("button", "mention-item" + (idx === COMPOSER_STATE.mentionIndex ? " active" : ""));
+    b.type = "button"; b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(idx === COMPOSER_STATE.mentionIndex));
+    b.appendChild(composerEl("span", "mention-kind", "📎"));
+    b.appendChild(composerEl("span", "mention-name", it.name));
+    if (it.raw && it.raw.kind) b.appendChild(composerEl("span", "mention-kind", it.raw.kind));
+    b.addEventListener("mousedown", (e) => { e.preventDefault(); composerCompleteMention(it); });
+    b.addEventListener("mousemove", () => { if (COMPOSER_STATE.mentionIndex === idx) return; COMPOSER_STATE.mentionIndex = idx; composerHighlightMention(); });
+    menu.appendChild(b);
+  });
+  menu.hidden = false;
+  COMPOSER_STATE.mentionOpen = true;
+}
+
+function composerHighlightMention() {
+  const menu = $("composer-mention-menu");
+  if (!menu) return;
+  [...menu.querySelectorAll(".mention-item")].forEach((n, i) => {
+    const on = i === COMPOSER_STATE.mentionIndex;
+    n.classList.toggle("active", on);
+    n.setAttribute("aria-selected", String(on));
+  });
+  const item = menu.querySelectorAll(".mention-item")[COMPOSER_STATE.mentionIndex];
+  if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
+}
+
+function composerCloseMention() {
+  const menu = $("composer-mention-menu");
+  if (menu) menu.hidden = true;
+  COMPOSER_STATE.mentionOpen = false;
+  COMPOSER_STATE.mentionIndex = 0;
+  COMPOSER_STATE.mentionQuery = "";
+}
+
+// 下钻 / 返回：改 fs 当前目录后重渲染（@ token 仍开放，用户可继续输入路径）。
+function composerFsNavigate(rel) {
+  COMPOSER_STATE.mentionQuery = "";
+  COMPOSER_MENTION_FS.rel = (rel || "").replace(/^\/+/, "");
+  composerLoadMentionItems().then((load) => {
+    const i = composerInput();
+    if (!i) return;
+    const pos = i.selectionStart ?? i.value.length;
+    const before = i.value.slice(0, pos);
+    const at = before.lastIndexOf("@");
+    if (at >= 0 && !before.slice(at + 1).includes(" ") && !i.value.startsWith("/")) {
+      composerRenderMention("", load);
+    } else composerCloseMention();
+  });
+}
+
+function composerCompleteMention(item) {
+  composerCloseMention();
+  const i = composerInput();
+  if (!i || !item) return;
+  // attachment → @name；fs 文件 → @rel；fs 目录 → @rel/ 开放 token 继续输入。
+  let insert;
+  if (item.kind === "attachment") insert = "@" + item.name;
+  else if (item.kind === "fs-dir") insert = "@" + item.ref + "/";
+  else insert = "@" + item.ref;
+  const pos = i.selectionStart ?? i.value.length;
+  const before = i.value.slice(0, pos);
+  const at = before.lastIndexOf("@");
+  if (at >= 0 && !before.slice(at + 1).includes(" ")) {
+    i.value = before.slice(0, at) + insert + i.value.slice(pos);
+  } else {
+    i.value = before + insert + i.value.slice(pos);
+  }
+  const np = i.value.indexOf("@", at >= 0 ? at : 0);
+  const cursor = (np >= 0 ? np : 0) + insert.length;
+  i.focus();
+  i.setSelectionRange?.(cursor, cursor);
+  i.dispatchEvent(new Event("input"));
+}
+
+// ── Slash 面板：DOM 只建一次，之后只切 hidden ───────────────────────
+function composerEnsureSlashMenu() {
+  let menu = $("composer-slash-menu");
+  if (menu) return menu;
+  const shell = document.querySelector(".input-shell");
+  if (!shell) return null;
+  // 面板锚在 composer（input-shell 的父级）上，避免被胶囊 overflow 裁剪。
+  const host = shell.closest(".composer") || shell.parentElement;
+  if (!host) return null;
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  menu = document.createElement("div");
+  menu.id = "composer-slash-menu";
+  menu.className = "slash-menu";
+  menu.hidden = true;
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "命令");
+  host.appendChild(menu);
+  return menu;
+}
+
+function composerRenderSlash(query) {
+  const menu = composerEnsureSlashMenu();
+  if (!menu) return;
+  const q = String(query || "").toLowerCase();
+  const items = COMPOSER_COMMANDS.filter((c) =>
+    c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+  COMPOSER_STATE.slashItems = items;
+  if (!items.length) {
+    COMPOSER_STATE.slashIndex = 0;
+    menu.replaceChildren(composerEl("div", "slash-empty", "无匹配命令"));
+    menu.hidden = false;
+    COMPOSER_STATE.slashOpen = true;
+    return;
+  }
+  if (COMPOSER_STATE.slashIndex >= items.length) COMPOSER_STATE.slashIndex = 0;
+  menu.replaceChildren();
+  items.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "slash-item" + (i === COMPOSER_STATE.slashIndex ? " active" : "");
+    b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(i === COMPOSER_STATE.slashIndex));
+    b.appendChild(composerEl("span", "slash-cmd", c.cmd));
+    b.appendChild(composerEl("span", "slash-desc", c.desc));
+    b.appendChild(composerEl("span", "slash-tail", c.cli));
+    // mousedown 抢在 blur 之前，避免面板先关再点空。
+    b.addEventListener("mousedown", (e) => { e.preventDefault(); composerRunCommand(c); });
+    b.addEventListener("mousemove", () => {
+      if (COMPOSER_STATE.slashIndex === i) return;
+      COMPOSER_STATE.slashIndex = i;
+      composerHighlightSlash();
+    });
+    menu.appendChild(b);
+  });
+  menu.hidden = false;
+  COMPOSER_STATE.slashOpen = true;
+  composerScrollSlashIntoView();
+}
+
+function composerHighlightSlash() {
+  const menu = $("composer-slash-menu");
+  if (!menu) return;
+  [...menu.querySelectorAll(".slash-item")].forEach((n, i) => {
+    const on = i === COMPOSER_STATE.slashIndex;
+    n.classList.toggle("active", on);
+    n.setAttribute("aria-selected", String(on));
+  });
+  composerScrollSlashIntoView();
+}
+
+function composerScrollSlashIntoView() {
+  const menu = $("composer-slash-menu");
+  if (!menu) return;
+  const n = menu.querySelectorAll(".slash-item")[COMPOSER_STATE.slashIndex];
+  if (n && n.scrollIntoView) n.scrollIntoView({ block: "nearest" });
+}
+
+function composerCloseSlash() {
+  const menu = $("composer-slash-menu");
+  if (menu) menu.hidden = true;
+  COMPOSER_STATE.slashOpen = false;
+  COMPOSER_STATE.slashIndex = 0;
+}
+
+function composerRunCommand(c) {
+  composerCloseSlash();
+  const i = composerInput();
+  if (i) i.value = "";
+  try { c.run(); } catch (e) { toast("命令失败：" + e, "error"); }
+}
+
+// ── 提示行：焦点 + 空输入才显示；有内容时显示字数 ─────────────────
+function composerEnsureHint() {
+  let hint = $("composer-hint");
+  if (hint) return hint;
+  const chips = document.querySelector(".composer-chips");
+  if (!chips) return null;
+  hint = composerEl("div", "composer-hint");
+  hint.id = "composer-hint";
+  const keys = composerEl("span", "hint-keys");
+  keys.innerHTML = "<kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行 · <kbd>/</kbd> 命令 · <kbd>@</kbd> 引用";
+  hint.appendChild(keys);
+  const count = composerEl("span", "composer-hint-count", "");
+  count.id = "composer-hint-count";
+  hint.appendChild(count);
+  chips.appendChild(hint);
+  return hint;
+}
+
+function composerSyncHint() {
+  const hint = composerEnsureHint();
+  const i = composerInput();
+  if (!hint || !i) return;
+  const focused = document.activeElement === i;
+  const len = i.value.length;
+  const count = $("composer-hint-count");
+  if (count) {
+    count.textContent = len ? len + " 字符" : "";
+    count.classList.toggle("warn", len > 8000);
+  }
+  hint.classList.toggle("show", focused || len > 0);
+}
+
+// ── 历史：↑ 取上一条，↓ 取下一条；不覆盖正在写的草稿 ───────────────
+function composerPushHistory(text) {
+  const t = String(text || "").trim();
+  if (!t) return;
+  const h = COMPOSER_STATE.history;
+  if (h[h.length - 1] === t) return;
+  h.push(t);
+  if (h.length > 100) h.shift();
+  COMPOSER_STATE.historyIndex = -1;
+}
+
+function composerHistoryStep(dir) {
+  const i = composerInput();
+  if (!i) return false;
+  const h = COMPOSER_STATE.history;
+  if (!h.length) return false;
+  if (COMPOSER_STATE.historyIndex === -1) {
+    COMPOSER_STATE.draft = i.value;
+    COMPOSER_STATE.historyIndex = h.length - 1;
+  } else {
+    COMPOSER_STATE.historyIndex += dir;
+  }
+  if (COMPOSER_STATE.historyIndex < 0) {
+    COMPOSER_STATE.historyIndex = -1;
+    i.value = COMPOSER_STATE.draft;
+  } else if (COMPOSER_STATE.historyIndex >= h.length) {
+    COMPOSER_STATE.historyIndex = -1;
+    i.value = COMPOSER_STATE.draft;
+  } else {
+    i.value = h[COMPOSER_STATE.historyIndex];
+  }
+  i.dispatchEvent(new Event("input"));
+  // 光标落到末尾（历史替换后不该停在中间）。
+  i.setSelectionRange?.(i.value.length, i.value.length);
+  return true;
+}
+
+// ── 拖拽投递：真实路径 → attachment_add_path（Tauri dragDrop 事件） ──
+function composerInitDrop() {
+  const veil = document.createElement("div");
+  veil.id = "composer-drop-veil";
+  veil.className = "drop-veil";
+  const card = composerEl("div", "drop-card");
+  card.appendChild(composerEl("div", "drop-title", "松手添加到本会话"));
+  card.appendChild(composerEl("div", "drop-sub", "支持多文件；路径直接进附件托盘"));
+  veil.appendChild(card);
+  document.body.appendChild(veil);
+
+  const show = () => veil.classList.add("show");
+  const hide = () => veil.classList.remove("show");
+  window.addEventListener("dragenter", (e) => { e.preventDefault(); show(); });
+  window.addEventListener("dragover", (e) => { e.preventDefault(); });
+  window.addEventListener("dragleave", (e) => {
+    if (e.relatedTarget === null || e.clientX <= 0 || e.clientY <= 0) hide();
+  });
+  window.addEventListener("drop", (e) => { e.preventDefault(); hide(); });
+
+  const listen = window.__TAURI__?.event?.listen;
+  if (!listen) return;
+  // Tauri v2 原生 dragDrop：真实文件系统路径（浏览器 dataTransfer 拿不到）。
+  listen("tauri://drag-drop", (ev) => {
+    hide();
+    const paths = (ev && ev.payload && ev.payload.paths) || [];
+    if (!paths.length) return;
+    composerAttachPaths(paths);
+  }).catch(() => {});
+  listen("tauri://drag-enter", () => show()).catch(() => {});
+  listen("tauri://drag-leave", () => hide()).catch(() => {});
+}
+
+async function composerAttachPaths(paths) {
+  if (typeof invoke !== "function") {
+    toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
+    return;
+  }
+  let ok = 0;
+  for (const p of paths) {
+    try {
+      await invoke("attachment_add_path", { convoId: activeConvo || null, path: p });
+      ok += 1;
+    } catch (e) {
+      toast("添加失败 " + String(p).split("/").pop() + "：" + e, "error");
+    }
+  }
+  if (ok) toast("已添加 " + ok + " 个附件", "success");
+  const refresh = typeof refreshAttachTray === "function"
+    ? refreshAttachTray()
+    : (typeof refreshAttachments === "function" ? refreshAttachments() : null);
+  if (refresh && refresh.catch) refresh.catch(() => {});
+}
+
+// ── 初始化 ────────────────────────────────────────────────────────
+function initComposer() {
+  const i = composerInput();
+  if (!i) return;
+  composerEnsureSlashMenu();
+  composerEnsureHint();
+  composerInitDrop();
+
+  i.addEventListener("input", () => {
+    composerSyncHint();
+    const v = i.value;
+    // @-mention：光标前最后一个 @ 到光标之间无空格 ⇒ 引用模式。
+    // 每次都重新拉附件列表（数量小； freshness > 频率优化）。
+    const pos = i.selectionStart ?? v.length;
+    const before = v.slice(0, pos);
+    const at = before.lastIndexOf("@");
+    if (at >= 0 && !before.slice(at + 1).includes(" ") && !v.startsWith("/")) {
+      // 每次新开 @ 从工作区根开始浏览（Codex 式文件选择器的直观起点）。
+      if (!COMPOSER_STATE.mentionOpen) COMPOSER_MENTION_FS.rel = "";
+      COMPOSER_STATE.mentionQuery = before.slice(at + 1);
+      composerLoadMentionItems().then((load) => {
+        // 只在 @ 还贴着光标时渲染（快速输入时旧请求可能已过期）。
+        const posNow = i.selectionStart ?? i.value.length;
+        const beforeNow = i.value.slice(0, posNow);
+        const atNow = beforeNow.lastIndexOf("@");
+        if (atNow === at && !beforeNow.slice(atNow + 1).includes(" ")) {
+          composerRenderMention(COMPOSER_STATE.mentionQuery, load);
+        }
+      });
+    } else {
+      composerCloseMention();
+    }
+    // `/` 开头且尚未输入空格 ⇒ 命令模式（Claude Code 同语义）。
+    if (v.startsWith("/") && !v.includes(" ")) {
+      composerRenderSlash(v);
+    } else {
+      composerCloseSlash();
+    }
+  });
+  i.addEventListener("focus", composerSyncHint);
+  i.addEventListener("blur", () => {
+    composerSyncHint();
+    // 延迟关闭，让 mousedown 先执行（点选命令不能丢）。
+    setTimeout(composerCloseSlash, 120);
+    setTimeout(composerCloseMention, 120);
+  });
+
+  i.addEventListener("keydown", (e) => {
+    const composing = e.isComposing || e.keyCode === 229;
+    if (COMPOSER_STATE.mentionOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        COMPOSER_STATE.mentionIndex = Math.min(COMPOSER_STATE.mentionIndex + 1, COMPOSER_STATE.mentionItems.length - 1);
+        composerHighlightMention();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        COMPOSER_STATE.mentionIndex = Math.max(COMPOSER_STATE.mentionIndex - 1, 0);
+        composerHighlightMention();
+        return;
+      }
+      if (e.key === "Escape") { e.preventDefault(); composerCloseMention(); return; }
+      if (e.key === "Tab" || (e.key === "Enter" && !composing)) {
+        const a = COMPOSER_STATE.mentionItems[COMPOSER_STATE.mentionIndex];
+        if (a) { e.preventDefault(); e.stopPropagation(); composerCompleteMention(a); return; }
+      }
+    }
+    if (COMPOSER_STATE.slashOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        COMPOSER_STATE.slashIndex = Math.min(COMPOSER_STATE.slashIndex + 1, COMPOSER_STATE.slashItems.length - 1);
+        composerHighlightSlash();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        COMPOSER_STATE.slashIndex = Math.max(COMPOSER_STATE.slashIndex - 1, 0);
+        composerHighlightSlash();
+        return;
+      }
+      if (e.key === "Escape") { e.preventDefault(); composerCloseSlash(); return; }
+      if (e.key === "Tab" || (e.key === "Enter" && !composing)) {
+        const c = COMPOSER_STATE.slashItems[COMPOSER_STATE.slashIndex];
+        if (c) { e.preventDefault(); e.stopPropagation(); composerRunCommand(c); return; }
+      }
+    }
+    // ↑/↓ 历史：仅在单行且光标贴首/尾时接管（多行编辑不抢键）。
+    if (!composing && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const oneLine = !i.value.includes("\n");
+      if (oneLine) {
+        if (e.key === "ArrowUp" && composerHistoryStep(-1)) e.preventDefault();
+        if (e.key === "ArrowDown" && COMPOSER_STATE.historyIndex !== -1 && composerHistoryStep(1)) e.preventDefault();
+      }
+    }
+    if (e.key === "Escape" && i.value) {
+      e.preventDefault();
+      composerClear();
+    }
+  }, true); // capture：抢在 10-script-chat 的 Enter 发送之前处理命令
+
+  // 发送成功后入历史（capture 阶段先于 send() 清空输入，才拿得到原文）。
+  const sendBtn = $("chat-send");
+  if (sendBtn) {
+    sendBtn.addEventListener("click", () => {
+      const t = i.value;
+      if (t && t.trim()) composerPushHistory(t);
+    }, true);
+  }
+  i.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !(e.isComposing || e.keyCode === 229)) {
+      const t = i.value;
+      if (t && t.trim()) composerPushHistory(t);
+    }
+  }, true);
+  composerSyncHint();
+}

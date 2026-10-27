@@ -75,6 +75,32 @@
 .slash-item .slash-tail{flex:none;font-size:10px;color:var(--panel-muted-2)}
 .slash-empty{padding:12px;text-align:center;font-size:var(--font-small);color:var(--panel-muted-2)}
 
+/* ── @-mention 面板：与 slash 同形，但项色更轻（附件是引用不是动作） ── */
+.mention-menu{
+  position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:44;
+  max-height:min(260px,42vh);overflow-y:auto;
+  display:flex;flex-direction:column;gap:1px;padding:5px;
+  border:1px solid var(--panel-line-2);border-radius:12px;
+  background:var(--panel);
+  box-shadow:0 14px 40px rgba(0,0,0,.22);
+  animation:slashIn .12s cubic-bezier(.23,1,.32,1) both;
+}
+.mention-menu[hidden]{display:none}
+.mention-item{
+  display:flex;align-items:center;gap:8px;width:100%;
+  padding:6px 9px;border-radius:8px;border:0;background:transparent;
+  color:var(--panel-copy);text-align:left;cursor:pointer;
+}
+.mention-item.active{background:var(--row-active)}
+.mention-item .mention-name{
+  flex:1;min-width:0;font-size:var(--font-small);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mention-item .mention-kind{
+  flex:none;font-size:10px;color:var(--panel-muted-2);
+}
+.mention-empty{padding:10px;text-align:center;font-size:var(--font-small);color:var(--panel-muted-2)}
+
 /* ── 拖拽投递覆盖层（真实路径经 Tauri dragDrop 事件） ───────────── */
 .drop-veil{
   position:fixed;inset:0;z-index:120;display:none;
@@ -154,3 +180,34 @@
 
 /* 提示行：与模型下拉同排，右对齐（Codex 输入栏同形） */
 .composer-hint{flex:1;justify-content:flex-end;gap:14px;padding:0 2px 0 0}
+
+/* ── @ 面板：工作区文件导航条 + 分隔（Codex 式文件选择器） ──────── */
+/* 导航条：上级/刷新 + 当前路径 + 状态，弱于列表项，不与选择项抢视觉。 */
+.mention-nav{
+  display:flex;align-items:center;gap:8px;
+  padding:5px 7px;margin-bottom:3px;
+  border-bottom:1px solid var(--panel-line-2);
+  background:color-mix(in srgb,var(--panel-2) 60%,transparent);
+}
+.mention-nav-btn{
+  flex:none;border:0;background:transparent;cursor:pointer;
+  padding:3px 8px;border-radius:7px;
+  font-size:var(--font-small);color:var(--panel-muted);
+}
+.mention-nav-btn:hover{background:var(--row-hover);color:var(--panel-copy)}
+.mention-nav-path{
+  flex:1;min-width:0;font-size:11px;color:var(--panel-muted);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mention-nav-err{
+  flex:none;font-size:10px;color:var(--erp-warning,var(--danger));
+}
+/* 分隔：工作区文件区与附件区之间 */
+.mention-sep{
+  padding:5px 9px 3px;font-size:10px;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--panel-muted-2);
+}
+/* 文件项图标：目录 📁 / 文件 📄 / 附件 📎 已内联于 .mention-kind，
+   这里只给图标一点呼吸空间（emoji 天然不等宽）。 */
+.mention-item .mention-kind{width:16px;text-align:center;flex:none}
