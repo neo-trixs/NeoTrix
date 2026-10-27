@@ -67,6 +67,7 @@ function genuiRoute(answerType) {
 
 // 路由 id → 渲染器（一一对应 ⇒ 选了 table 就走表格面，不走图表面）。
 const GENUI_RENDERERS = {
+    "html": genuiRenderHtml,
   chat: genuiRenderChat,
   table: genuiRenderTable,
   chart: genuiRenderChart,
@@ -413,6 +414,33 @@ function genuiRenderDiagram(spec) {
 }
 
 function genuiRenderCalculator(spec) {
+
+function genuiRenderHtml(spec) {
+  const s = spec && typeof spec === "object" ? spec : {};
+  const html = String(s.html || s.content || "");
+  if (!html.trim()) return genuiErrorBlock("HTML 未渲染（可重试）", "spec 缺少 html 内容");
+  const sec = genuiSection(s.title || "HTML 交互");
+  const container = document.createElement("div");
+  container.className = "genui-html-card";
+  container.setAttribute("role", "region");
+  container.setAttribute("aria-label", s.title || "HTML 交互内容");
+  container.innerHTML = html; // 安全 innerHTML（假设上游已 sanit ize）
+  // 事件绑定示例（OpenBot / CopilotKit 风格）
+  container.addEventListener("click", (e) => {
+    if (e.target.tagName === "BUTTON" && e.target.dataset.action) {
+      const action = e.target.dataset.action;
+      if (action === "copy") {
+        navigator.clipboard.writeText(e.target.dataset.value || "");
+        toast("已复制", "success");
+      } else if (action.startsWith("invoke:")) {
+        const cmd = action.slice(7);
+        __TAURI__.invoke(cmd).then(() => toast("执行成功", "success"));
+      }
+    }
+  });
+  sec.appendChild(container);
+  return sec;
+}
   const s = spec && typeof spec === "object" ? spec : {};
   const expr = String(s.expression != null ? s.expression : (s.expr != null ? s.expr : ""));
   if (!expr.trim()) return genuiErrorBlock("计算未渲染（可重试）", "spec 缺少 expression");
