@@ -131,7 +131,18 @@ docs/sessions/2026-10/handoff-game-gen-web-lab-2026-10-26.md.attest
 2. **P2 域插件登记**（1 天）：`config/market-manifest.json` 加
    `NT-MIND::game::generate` / `NT-MIND::game::play`（`domain: "mind"`），
    `entry/domain_plugins.rs` 装载，五关（见方案 §3.1 D4/§4 P2）。
+   ⚠️ 2026-10-26 18:4x 现查纠正：`entry/domain_plugins.rs` 与
+   `nt_game/domain_dispatch.rs` **都还不存在** —— 方案 §4 明确写「新增」，
+   它们本身就是交付物，别当成「已有装载点，接上线即可」。同批**必须**改
+   `crates/nt-core-capability-tree/src/market.rs` 的 `TRADE_MANIFEST` 字面数组：
+   `runtime_only` 已改判红（`612b70da0`），只改 JSON 会当场红。
 3. **P3 单一启动点**（0.5 天）：迁移 5 处 `GameToolRegistry` 调用点到统一入口。
+   ⚠️ 2026-10-26 18:4x 现查纠正：`GameToolRegistry::new()` 生产侧只有 **2 处**
+   （`entry/nt_mcp_server.rs:53` 与 `:259`），另 12 处在 `nt_game/mcp.rs` 的
+   测试模块。方案里的「5 处」指 **`nt_game` 的 5 个跨 crate 消费者**，不是
+   注册表调用点；P3 真正要替换的是 `ensure_*` 调用点
+   （`entry/nt_capabilities.rs` 4 处 / `entry/dialog.rs` 1 处 /
+   `bin/nt_crystal_serve.rs` 12 处出现）。按实测数字做，别照抄「5 处」。
 4. **P5 neobot 工具面**（1 天，可后置）：时机待用户裁定。
 5. 产物落盘目录（`artifacts/games/` vs 调用方指定）**仍未裁定**；L5 目前零 I/O，
    `export=web` 只把 HTML 放回执。要落盘就在入口层做「写文件 + 回 sha256」。
@@ -290,3 +301,14 @@ docs/sessions/2026-10/handoff-game-gen-web-lab-2026-10-26.md.attest
 id 没有 Rust 侧 `register_dispatcher` / `pairs` 登记，事实上不可执行；B5 的
 收益仍保留在 description / tags / input_schema / executability，只有 id
 增删要求两侧同时动。ADR 里「9 类死夹具」的旧快照已加括号更新为 10 类。
+
+### 8.9 第三段之后的现查（2026-10-26 18:2x-18:4x）
+
+| 事实 | 取证 | 影响 |
+|---|---|---|
+| `cargo check --all-targets -p neotrix` **已转绿** | `cargo check: 0 errors, 20 warnings`（连跑两次） | §8.3/§8.7 记的 `bin/nt_neocode.rs` 红已被他窗修掉，不再是「他窗红」 |
+| `crates/neotrix-neobot/src/nt_attention.rs` 曾报 `E0425 approval_breaker_items` | 18:24 报错行 `:157` 调用、`:223` 已有定义；18:30 mtime 更新后同命令 0 error | **他窗写盘瞬间的瞬时态，不是缺陷**。禁止写进交接当既有红，否则下个窗口去代修不存在的 bug |
+| 7 个 game 死工具在 `nt_game/` 外**零消费者** | 逐个工具名 `rg` 排除 `nt_game/mcp.rs` 后 0 文件命中 | P1 可安全删除；`test_registry_tool_count` 的 `9` 是唯一锚点，删完改 2 |
+| 生产面 game 工具只有 2 个 | `config/mcp-tools-snapshot.json` `tools[2]`/`tools[3]`；`nt_mcp_server.rs:191` 只派发 `game_generate|game_play` | P4 的产物面已上生产，P2 的「能力面上架」仍缺位 |
+| game 在能力面**完全不可见** | `config/market-manifest.json` 9 条无 game；`capability_systems.toml` 无 game 行；`[family.game_domain]` 不存在；`check-game-plugin-wiring.sh` 不存在 | `spine::dispatch("NT-MIND::game::generate")` 现在返回 `Ok(None)`；MCP 面能跑是因为走 `nt_mcp_server.rs` 自己的 `game_dispatch`，与能力平面无关 |
+| `test_registry_tool_count` 断言 9 | `mcp.rs:863` | 死工具不删，方案 T8「工具数 == 派发数」永远是 9 vs 2 ⇒ 只能靠放宽判据收场 |
