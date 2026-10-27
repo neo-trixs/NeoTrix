@@ -10,6 +10,62 @@
    为什么是独立文件：02-main-css.html 是另一窗口 WIP，同文件不并行改。
    ══════════════════════════════════════════════════════════════════════════ */
 
+/* ── 全局液态玻璃风格（Liquid Glass） ─────────────────────────────── */
+:root{
+  --glass-bg: rgba(255,255,255,0.75);
+  --glass-border: rgba(255,255,255,0.45);
+  --glass-glow: rgba(100,180,255,0.25);
+  --glass-shadow: 0 8px 32px rgba(0,0,0,0.12);
+}
+
+@media (prefers-color-scheme:dark){
+  :root{
+    --glass-bg: rgba(15,15,20,0.85);
+    --glass-border: rgba(255,255,255,0.08);
+    --glass-glow: rgba(80,160,255,0.18);
+    --glass-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  }
+}
+
+.liquid-glass{
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:var(--glass-shadow);
+  transition:all .25s cubic-bezier(.23,1,.32,1);
+}
+.liquid-glass:hover{
+  border-color:var(--glass-glow);
+  box-shadow:0 12px 40px color-mix(in srgb,var(--glass-glow) 40%,transparent);
+}
+
+/* ── Composer 液态玻璃风格应用 ───────────────────────────────────── */
+.composer{
+  position:relative;
+  padding:16px 20px 12px;
+  border-radius:20px 20px 0 0;
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(24px) saturate(160%);
+  box-shadow:0 -2px 20px rgba(0,0,0,0.08);
+}
+
+.input-shell{
+  display:flex;align-items:center;gap:8px;
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(20px);
+  border-radius:16px;
+  padding:6px 10px;
+  box-shadow:0 4px 16px rgba(0,0,0,0.06);
+  transition:all .22s cubic-bezier(.23,1,.32,1);
+}
+.input-shell:focus-within{
+  border-color:var(--theme-accent);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--theme-accent) 18%,transparent),
+             0 8px 28px rgba(0,0,0,0.1);
+}
+
 /* ── 焦点态：整条输入壳抬升（不是给 textarea 描边） ─────────────── */
 .input-shell{
   transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
