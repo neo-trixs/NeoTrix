@@ -633,6 +633,20 @@ function initComposer() {
     }
   }, true); // capture：抢在 10-script-chat 的 Enter 发送之前处理命令
 
+  // 在飞时 Enter 不再静默丢消息（Codex steering/queue 对应缺口）：
+  // 10-script-chat 的 send() 在 flightId 存在时直接 return，输入框不清、无提示，
+  // 文本凭空消失。这里在 capture 阶段拦截——发送键在在飞时已被 syncSendBtn
+  // 置 disabled，是可靠的「在飞」信号——改为显式提示而非吞掉。
+  i.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || (e.isComposing || e.keyCode === 229)) return;
+    const sb = $("chat-send");
+    if (sb && sb.disabled) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof toast === "function") toast("上一轮还在跑，先等它结束或点停止", "info");
+    }
+  }, true);
+
   // 发送成功后入历史（capture 阶段先于 send() 清空输入，才拿得到原文）。
   const sendBtn = $("chat-send");
   if (sendBtn) {
