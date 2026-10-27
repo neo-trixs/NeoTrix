@@ -33,6 +33,16 @@ use super::evolution::{CapabilityScores, CrystalEvolution, GrowthPhase};
 use super::engine::CrystalEngine;
 use super::nt_db_awakening::AwakenBudget;
 
+// mantis 熔炼：分布式路由 + 状态同步（2026-10-27 Batch 34）
+/// Mantis-style 路由提案（分布式任务分发）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MantisRouteProposal {
+    pub task_id: String,
+    pub target_node: NodeId,
+    pub payload: serde_json::Value,
+    pub ttl: u32, // 跳数限制
+}
+
 // ============================================================================
 // 节点身份与状态
 // ============================================================================

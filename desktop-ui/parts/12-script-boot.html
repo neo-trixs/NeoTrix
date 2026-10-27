@@ -222,6 +222,52 @@ async function boot() {
   $("ping-out").textContent = "本地 shell 就绪";
 }
 boot();
+// S0 设计语义单源注入（nt-design-tokens crate 真实消费点）
+// 让 CSS var 真正来自 Rust 正典，避免硬编码 hex 漂移。
+async function injectDesignTokens() {
+  try {
+    const tokens = await window.__TAURI__.invoke('design_tokens');
+    const root = document.documentElement;
+    
+    // Light
+    root.style.setProperty('--theme-surface', tokens.light.surface);
+    root.style.setProperty('--theme-ink', tokens.light.ink);
+    root.style.setProperty('--theme-accent', tokens.light.accent);
+    root.style.setProperty('--theme-clay-accent', tokens.light.clay_accent);
+    root.style.setProperty('--theme-accent-active', tokens.light.accent_active);
+    root.style.setProperty('--theme-hairline', tokens.light.hairline);
+    root.style.setProperty('--theme-hover', tokens.light.hover);
+    root.style.setProperty('--theme-state-success', tokens.light.state_success);
+    root.style.setProperty('--theme-state-danger', tokens.light.state_danger);
+    
+    // Dark
+    root.style.setProperty('--theme-surface-dark', tokens.dark.surface);
+    root.style.setProperty('--theme-ink-dark', tokens.dark.ink);
+    root.style.setProperty('--theme-accent-dark', tokens.dark.accent);
+    root.style.setProperty('--theme-clay-accent-dark', tokens.dark.clay_accent);
+    root.style.setProperty('--theme-accent-active-dark', tokens.dark.accent_active);
+    root.style.setProperty('--theme-hairline-dark', tokens.dark.hairline);
+    root.style.setProperty('--theme-hover-dark', tokens.dark.hover);
+    root.style.setProperty('--theme-state-success-dark', tokens.dark.state_success);
+    root.style.setProperty('--theme-state-danger-dark', tokens.dark.state_danger);
+    
+    console.log('S0 design tokens injected from Rust single source');
+    return tokens;
+  } catch (e) {
+    console.warn('design_tokens command failed, falling back to CSS vars', e);
+    return null;
+  }
+}
+
+// 在 boot 时调用
+if (typeof window.__TAURI__ !== 'undefined') {
+  injectDesignTokens().then(() => {
+    // 触发一次重绘，让 CSS var 生效
+    document.documentElement.style.setProperty('--force-reflow', '1');
+    setTimeout(() => document.documentElement.style.removeProperty('--force-reflow'), 10);
+  });
+}
+
 </script>
 </body>
 </html>

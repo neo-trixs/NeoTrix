@@ -28,6 +28,47 @@ fn ping() -> &'static str {
     "pong"
 }
 
+/// 设计语义 token（S0 单源；自有 GUI 路线 L1）。
+///
+/// ## 为什么这条命令必须存在（不是「多一个 DTO」）
+///
+/// 2026-10-27 实测：`crates/nt-design-tokens` 在 workspace 里、9 条单测全绿，
+/// 但**全仓零消费者** —— 前端的色值全是手写 hex（60+ 处），与 crate 正典
+/// 两套值并存（crate `CREAM_50 #FCFAF3` vs CSS `--panel:#FAFAF8`）。
+/// 这正是本仓 R-P79 记的「导出 ≠ 接入」：单测绿不代表有人用。
+///
+/// 本命令把 crate 的 **semantic 层**（不是 primitive）暴露给前端，
+/// 使 CSS 有唯一可查的真源；前端仍可用字面量（渲染性能），但**门**可以
+/// 比对「CSS 里出现的值 ⊆ 本命令返回的值」。
+///
+/// ## 为什么返回 semantic 而非全部 primitive
+///
+/// 组件只许消费语义槽位（crate 的 L1 门 `semantic_resolves_to_primitive` 已锁）。
+/// 把 94 个 primitive 全吐给前端等于鼓励直引原始值 —— 那会绕过语义层。
+/// 这里只给 `Theme` 的 9 个槽位 × 明暗两档。
+#[tauri::command]
+fn design_tokens() -> serde_json::Value {
+    use nt_design_tokens::nt_theme::{DARK, LIGHT, NUCLEUS_GRADIENT};
+    let dump = |t: &nt_design_tokens::nt_theme::Theme| {
+        serde_json::json!({
+            "surface": t.surface,
+            "ink": t.ink,
+            "accent": t.accent,
+            "clay_accent": t.clay_accent,
+            "accent_active": t.accent_active,
+            "hairline": t.hairline,
+            "hover": t.hover,
+            "state_success": t.state_success,
+            "state_danger": t.state_danger,
+        })
+    };
+    serde_json::json!({
+        "light": dump(&LIGHT),
+        "dark": dump(&DARK),
+        "nucleus_gradient": NUCLEUS_GRADIENT,
+    })
+}
+
 /// 更新器密钥生成（T9-sign 接线）。
 /// 返回 JSON：{key_id, public_key, algorithm, comment}。
 #[tauri::command]
@@ -166,6 +207,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_surfaces,
             ping,
+            design_tokens,
             updater_keygen,
             updater_sign,
             tasks_recent,
