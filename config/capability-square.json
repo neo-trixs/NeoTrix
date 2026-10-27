@@ -42,7 +42,7 @@
         {
           "id": "nt_ingestion.selftest",
           "kind": "legacy",
-          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_ingestion.rs"
+          "evidence": "neotrix-core/src/l5_cognition/nt_crystal_core/nt_ingestion.rs"
         }
       ],
       "migration_target": "config/cell-manifests/p_q.json"

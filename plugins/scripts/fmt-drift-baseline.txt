@@ -1602,7 +1602,6 @@ neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_figure_verify.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_hf_bridge.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_hook_rules.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_huangji_atlas.rs
-neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_ingestion.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_jev_agentjev.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_jev_calibration.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_link_graph_active.rs
