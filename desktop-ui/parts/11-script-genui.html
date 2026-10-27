@@ -122,8 +122,8 @@ function genuiValidateTable(spec) {
 
 // 显式错误块：路由 / 校验失败时画这个（⛔ 不得画成正常内容）。
 function genuiErrorBlock(title, detail) {
-  // intentional reveal
   const sec = genuiSection(title);
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
   const box = document.createElement("div"); box.className = "genui-card";
   const p = el("p", String(detail || ""));
   p.className = "genui-text";
@@ -164,9 +164,9 @@ function renderGenuiBlocks(root, blocks) {
 
 // ── 待审批块（与任务页同语汇；动作 = 既有 approve_finding / deny_finding）──
 function genuiApprovals(b) {
-  // intentional stagger reveal
   const items = b.items || [];
   const sec = genuiSection("待审批 " + items.length);
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
   for (const f of items) {
     const d = document.createElement("div"); d.className = "card finding";
     const head = document.createElement("div"); head.className = "card-header";
@@ -611,6 +611,26 @@ window.agentControl = async function(taskId, action) {
 };
 
 
+
+// Toast 轻量反馈（agent 控制 / 操作结果 / 错误提示），自动消失，不遮挡核心内容。
+window.toast = function(msg, kind = "info") {
+  const el = document.createElement("div");
+  el.className = "genui-toast " + kind;
+  el.textContent = msg;
+  el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;color:white;font-size:14px;z-index:10000;pointer-events:none;animation:fadeIn 0.2s both;";
+  el.style.background = kind === "error" ? "var(--theme-state-danger, #B91C1C)" :
+                       kind === "success" ? "var(--theme-state-success, #1E7A34)" :
+                       "var(--theme-accent, #2563eb)";
+  document.body.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.3s"; setTimeout(() => el.remove(), 300); }, 2200);
+};
+
+// 关闭 toast 辅助
+window.closeToast = function() {
+  document.querySelectorAll(".genui-toast").forEach(t => t.remove());
+};
+
+// intentional motion keyframes（加到 02-main-css.html）
 // intentional motion keyframes（加到 02-main-css.html）
 const motionCSS = `
 @keyframes staggerReveal { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
