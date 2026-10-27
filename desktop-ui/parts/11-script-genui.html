@@ -122,6 +122,7 @@ function genuiValidateTable(spec) {
 
 // 显式错误块：路由 / 校验失败时画这个（⛔ 不得画成正常内容）。
 function genuiErrorBlock(title, detail) {
+  // intentional reveal
   const sec = genuiSection(title);
   const box = document.createElement("div"); box.className = "genui-card";
   const p = el("p", String(detail || ""));
@@ -163,6 +164,7 @@ function renderGenuiBlocks(root, blocks) {
 
 // ── 待审批块（与任务页同语汇；动作 = 既有 approve_finding / deny_finding）──
 function genuiApprovals(b) {
+  // intentional stagger reveal
   const items = b.items || [];
   const sec = genuiSection("待审批 " + items.length);
   for (const f of items) {
@@ -390,6 +392,10 @@ function genuiRenderDiagram(spec) {
   const ul = document.createElement("ul"); ul.className = "genui-steps";
   for (const n of nodes) {
     const li = document.createElement("li"); li.className = "step-item";
+    li.style.animationDelay = `${s.n * 60}ms`;
+    li.style.animation = "staggerReveal 0.35s cubic-bezier(0.23,1,0.32,1) both";
+    li.onmouseenter = () => li.style.transform = "scale(1.02)";
+    li.onmouseleave = () => li.style.transform = "";
     const head = document.createElement("div"); head.className = "row";
     head.appendChild(el("span", String((n && n.id) || "")));
     head.appendChild(el("span", String((n && n.label) || "")));
@@ -610,6 +616,10 @@ const motionCSS = `
 @keyframes staggerReveal { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
 .genui-chip { transition: all 0.2s cubic-bezier(0.23,1,0.32,1); }
 .genui-chip:hover { transform:scale(1.05) translateY(-1px); box-shadow:0 4px 12px -2px rgb(0 0 0 / 0.1); }
+.genui-task:hover { transform:scale(1.03) translateY(-2px); }
+.step-item:hover { transform:scale(1.02); box-shadow:0 2px 8px -1px rgba(0,0,0,0.08); }
+.genui-section { animation-fill-mode: both; }
+@keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
 .current-tool { background:var(--theme-accent); color:white; font-weight:500; }
 .status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; animation:pulse 2s infinite; }
 .status-dot.success { background:var(--theme-state-success, #1E7A34); }
@@ -621,6 +631,7 @@ console.log("genuiAgentStatus upgraded with intentional motion + agent control")
 
 function genuiSteps(b) {
   const sec = genuiSection("步骤 · " + (b.task_id || ""));
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
   const ul = document.createElement("ul"); ul.className = "genui-steps";
   for (const s of b.items || []) {
     const li = document.createElement("li"); li.className = "step-item";
@@ -646,9 +657,14 @@ function genuiSteps(b) {
 
 function genuiTasks(b) {
   const sec = genuiSection("任务");
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
   for (const t of b.items || []) {
     const btn = document.createElement("button");
     btn.className = "genui-task";
+    btn.style.animationDelay = `${t.n || t.items ? 0 : 60}ms`;
+    btn.style.animation = "staggerReveal 0.35s cubic-bezier(0.23,1,0.32,1) both";
+    btn.onmouseenter = () => btn.style.transform = "scale(1.03) translateY(-2px)";
+    btn.onmouseleave = () => btn.style.transform = "";
     btn.title = "打开任务页（步骤 / 审批全量）";
     btn.appendChild(el("span", String(t.status || "?")));
     btn.appendChild(el("span", String(t.title || t.id)));
@@ -660,6 +676,7 @@ function genuiTasks(b) {
 
 function genuiRoutines(b) {
   const sec = genuiSection("例行");
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
   const box = document.createElement("div");
   renderRoutineItems(box, b.items || [], () => refreshPanelGenui().catch(() => {}));
   sec.appendChild(box);
@@ -674,6 +691,7 @@ function genuiRoutines(b) {
 // ── 电脑入口块（屏幕卡本体在对话流；这里只留状态 + 入口）──
 function genuiComputer(b) {
   const sec = genuiSection("电脑");
+  sec.style.animation = "staggerReveal 0.4s cubic-bezier(0.23,1,0.32,1) both";
   const meta = el("div", (b.recording ? "● 录制中" : "空闲") + " · " + activeName() + " 的电脑");
   meta.className = "genui-meta";
   sec.appendChild(meta);
