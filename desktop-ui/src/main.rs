@@ -281,6 +281,7 @@ fn main() {
             pet_wander,
             pet_pick,
             open_local_terminal,
+            fs_list_dir,
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -2962,6 +2963,18 @@ fn attachment_add_path(
     }
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     attachment_add_file(&cfg.data_dir, &cfg.db_path(), convo_id.as_deref(), &src)
+}
+
+/// FS-1 工作区目录浏览（Codex 式 `@` 文件选择器后端）。
+///
+/// 复用 `nt_workspace::list_dir` 的两道 jail（词法段校验 + 真实路径核验），
+/// 路径永远被钉在工作区根下 —— 不造可任意读文件的 omnipotent 面板。
+/// 空串 / 纯 `.` 视为工作区根本身（列表页要的就是它）。
+#[tauri::command]
+fn fs_list_dir(rel: String) -> Result<neotrix_neobot::DirListing, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    neotrix_neobot::nt_workspace::list_dir(&cfg.workspace_dir, &rel)
+        .map_err(|e| e.to_string())
 }
 
 /// 展开 `~/...`；其余原样返回。纯 helper（可单测）。
