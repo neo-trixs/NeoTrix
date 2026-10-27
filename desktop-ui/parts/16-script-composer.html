@@ -427,7 +427,7 @@ async function composerRefreshCost() {
     const usd = Number(c.total_usd || 0);
     const turns = c.turns || 0;
     const marks = ((c.trims ? " · 修剪" + c.trims : "") + (c.degraded ? " · 降级" + c.degraded : ""));
-    el.textContent = "$" + usd.toFixed(4) + " · " + turns + " 轮" + marks;
+    el.textContent = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + c.percentage + "% · " + marks;
     el.hidden = false;
   } catch (e) { el.hidden = true; }
 }
