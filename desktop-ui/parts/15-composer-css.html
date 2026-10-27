@@ -178,6 +178,46 @@
 .chip-menu .menu-row[aria-checked="true"] .menu-name{font-weight:550}
 .chip-menu .menu-sep{margin:4px 6px}
 
+/* ── 成本指示器增强（Codex 式：hover态统计 + 点击切换模式） ─────── */
+.composer-cost{
+  margin-left:auto;flex:none;
+  font-size:11px;color:var(--panel-muted-2);
+  font-variant-numeric:tabular-nums;
+  padding:3px 9px;
+  border-radius:7px;
+  cursor:pointer;
+  transition:all .18s cubic-bezier(.23,1,.32,1);
+  user-select:none;
+}
+.composer-cost:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.composer-cost:active{
+  background:var(--row-active);
+  transform:scale(0.97);
+}
+.composer-cost::after{
+  content:attr(data-tooltip);
+  position:absolute;
+  bottom:100%;
+  left:50%;
+  transform:translateX(-50%);
+  background:var(--panel-2);
+  color:var(--panel-muted);
+  font-size:10px;
+  padding:4px 8px;
+  border-radius:6px;
+  white-space:nowrap;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .15s;
+  z-index:50;
+}
+.composer-cost:hover::after{
+  opacity:1;
+}
+
 /* 提示行：与模型下拉同排，右对齐（Codex 输入栏同形） */
 .composer-hint{flex:1;justify-content:flex-end;gap:14px;padding:0 2px 0 0}
 
