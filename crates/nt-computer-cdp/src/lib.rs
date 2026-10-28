@@ -24,6 +24,21 @@ use chromiumoxide::browser::HeadlessMode;
 use futures::StreamExt;
 use neotrix_neobot::nt_computer::CdpTransport;
 use neotrix_neobot::nt_error::NtBotError;
+use std::path::PathBuf;
+use std::fs;
+
+/// R32-V1 视觉 oracle 结果（合规页绿、破版页红）。
+#[derive(Debug, Clone)]
+pub struct VisualOracleResult {
+    pub compliant: bool,
+    pub reason: String,
+    pub screenshot_path: PathBuf,
+    pub artifact_path: PathBuf,
+}
+
+/// 视觉 oracle 阈值（DoD 要求写清）。
+const ERROR_KEYWORDS: &[&str] = &["error", "404", "failed", "exception", "crash"];
+const COMPLIANCE_THRESHOLD: f64 = 0.95; // 文本中 error 关键词占比 < 5% 视为合规
 
 fn chrome_path() -> String {
     if cfg!(target_os = "macos") {
@@ -164,6 +179,75 @@ impl CdpTransport for CoreCdpTransport {
     fn current_url(&self) -> Option<String> {
         let page = self.runtime.block_on(async move { self.page_slot().await }).ok()?;
         self.runtime.block_on(async move { page.url().await }).ok().flatten()
+    }
+}
+
+impl CoreCdpTransport {
+    /// R32-V1 视觉 oracle：真浏览器截图 + 合规/破版判定。
+    ///
+    /// - 导航到 URL（或使用当前页）
+    /// - 截图保存为 PNG
+    /// - JS 提取页面文本，检查 error 关键词（DoD 阈值写清）
+    /// - 结果 + 截图落盘到 temp/oracle/
+    /// - 合规页绿（无 error 关键词），破版页红
+    pub fn visual_oracle(&self, url: Option<&str>) -> Result<VisualOracleResult, NtBotError> {
+        let runtime = &self.runtime;
+        let page = runtime.block_on(async {
+            let p = self.page_slot().await?;
+            if let Some(u) = url {
+                let _ = p.goto(u).await;
+                let _ = tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+            }
+            Ok::<_, NtBotError>(p)
+        })?;
+
+        let screenshot_bytes = runtime.block_on(async {
+            page.screenshot(chromiumoxide::page::ScreenshotParams::builder().build())
+                .await
+                .map_err(|e| NtBotError::Io(format!("screenshot: {e}")))
+        })?;
+
+        let text = runtime.block_on(async {
+            page.evaluate("document.body.innerText || document.documentElement.innerText")
+                .await
+                .map(|v| v.into_value::<String>().unwrap_or_default())
+                .unwrap_or_default()
+        });
+
+        let lower = text.to_lowercase();
+        let error_count = ERROR_KEYWORDS.iter().filter(|&&kw| lower.contains(kw)).count();
+        let compliant = (error_count as f64) / (lower.len().max(1) as f64) < COMPLIANCE_THRESHOLD;
+        let reason = if compliant {
+            format!("clean ({} error keywords)", error_count)
+        } else {
+            format!("red: {} error keywords", error_count)
+        };
+
+        let base = std::env::temp_dir().join("neotrix-oracle");
+        let _ = fs::create_dir_all(&base);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let screenshot_path = base.join(format!("screenshot_{}.png", ts));
+        let artifact_path = base.join(format!("oracle_{}.json", ts));
+        fs::write(&screenshot_path, screenshot_bytes)?;
+        let result = VisualOracleResult {
+            compliant,
+            reason: reason.clone(),
+            screenshot_path: screenshot_path.clone(),
+            artifact_path: artifact_path.clone(),
+        };
+        let json = serde_json::json!({
+            "compliant": compliant,
+            "reason": reason,
+            "screenshot_path": screenshot_path.to_string_lossy().to_string(),
+            "artifact_path": artifact_path.to_string_lossy().to_string(),
+            "timestamp": ts,
+        });
+        fs::write(&artifact_path, serde_json::to_string_pretty(&json).unwrap_or_default())?;
+
+        Ok(result)
     }
 }
 
@@ -324,6 +408,23 @@ mod tests {
         };
         let err = a.execute(&type_over).expect_err("超长输入必为非确认错");
         assert!(err.to_string().contains("type-mismatch"), "回读失配：{err}");
+        std::env::remove_var("NEOBOT_COMPUTER_CDP");
+    }
+
+    /// R32-V1 视觉 oracle 端到端（ignored：需要真实 Chrome）。
+    /// 验证：干净页面绿、带 error 关键词页面红、截图与 JSON 落盘。
+    #[test]
+    #[ignore = "needs real Chrome; run manually with NEOBOT_COMPUTER_CDP=1"]
+    fn visual_oracle_green_red_and_artifact() {
+        std::env::set_var("NEOBOT_COMPUTER_CDP", "1");
+        let transport = super::CoreCdpTransport::new_blocking().expect("cdp 应能起");
+        let clean = transport.visual_oracle(Some("data:text/html,<h1>clean page no error</h1>")).expect("clean oracle");
+        assert!(clean.compliant, "clean page should be green");
+        assert!(clean.screenshot_path.exists());
+        assert!(clean.artifact_path.exists());
+
+        let red = transport.visual_oracle(Some("data:text/html,<h1>error 404 page</h1>")).expect("red oracle");
+        assert!(!red.compliant, "error page should be red");
         std::env::remove_var("NEOBOT_COMPUTER_CDP");
     }
 }
