@@ -547,7 +547,10 @@ impl AgentLoop {
         let pending = {
             let mut guard = engine.lock().map_err(|e| format!("approval lock: {}", e))?;
             // 提交的是一份副本：批准时要拿「即将执行的那一份」去复核内容指纹。
-            guard.submit(action.clone())
+            let pa = guard.submit(action.clone());
+            // r33-a1：每次状态变更后落盘，重启后 pending/id 不失配。
+            let _ = guard.persist_snapshot();
+            pa
         };
         let decision = match on_approval {
             Some(cb) => cb(&pending),
@@ -557,6 +560,7 @@ impl AgentLoop {
         if decision {
             let mut guard = engine.lock().map_err(|e| format!("approval lock: {}", e))?;
             approve_pending_by_fingerprint(&mut guard, &pending.id, &action)?;
+            let _ = guard.persist_snapshot();
             Ok(())
         } else {
             Err(format!("需要审批: {}", pending.description))

@@ -65,6 +65,7 @@ pub mod nt_auto_orchestrator;
 // ============================================================================
 /// Approval Engine — migrated from cli::approval
 pub mod nt_approval;
+pub mod nt_approval_durable;
 
 /// Permission Profiles — migrated from cli/permission_profiles.rs
 pub mod nt_permission_profiles;

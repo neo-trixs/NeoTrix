@@ -452,6 +452,7 @@ impl NtHumanChannel for NtChannelHuman {
                 let pa = engine.submit(demand_to_action(d));
                 submitted.push((d.id.clone(), pa.id));
             }
+            let _ = engine.persist_snapshot();
         } else {
             log::warn!("approval ledger locked-poisoned; demands not recorded");
         }
@@ -461,6 +462,7 @@ impl NtHumanChannel for NtChannelHuman {
         };
         if let Ok(mut engine) = nt_approval::global_approval().lock() {
             record_ledger_replies(&mut engine, &submitted, &replies);
+            let _ = engine.persist_snapshot();
         } else {
             log::warn!("approval ledger locked-poisoned; decisions not recorded");
         }

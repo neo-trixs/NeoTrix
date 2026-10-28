@@ -9,6 +9,10 @@ pub use neotrix_types::core::nt_core_approval::{ActionFingerprint,
     ActionType, ApprovalMode, ApproveGate, DisclosureSeverity, PendingAction,
 };
 
+use crate::l6_meta::nt_approval_durable::{
+    ApprovalSnapshot, PersistedPending, DURABLE_PENDING_TTL_MS,
+};
+
 /// W2.1 核心: 从动作推断其关闭的可能性 — 把 "agent 很少主动说出 fix 关闭了什么"
 /// 机械化到审批门本身。确定性模式匹配, 无 LLM。
 pub fn infer_foreclosures(action: &ActionType) -> Vec<String> {
@@ -59,7 +63,7 @@ pub fn infer_foreclosures(action: &ActionType) -> Vec<String> {
 /// 决策方向。approve 与 deny 在**返回值与账本**两个层面都可区分
 /// —— 此前两者函数体逐字节相同（都只 `pending.remove(idx)`），事后无法回答
 /// 「这个动作到底被放行了还是被拒绝了」。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ApprovalDecision {
     Approved,
     Denied,
@@ -152,7 +156,7 @@ impl From<ApprovalError> for String {
 /// `l6_meta/coordination/governance/enforcement/audit.rs::AuditEntry`（时间戳
 /// 严格递增 + 容量淘汰）与 `l3_embodiment/nt_shield/shield_core/permissions.rs::AuditEntry`
 /// （`resolution` + `reason`）。此处合成二者的最小子集。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ApprovalAuditEntry {
     /// 被决策的 pending action id（自带纪元前缀，见 [`new_epoch_tag`]）。
     pub action_id: String,
@@ -291,6 +295,70 @@ pub struct ApprovalEngine {
 impl ApprovalEngine {
     pub fn new(mode: ApprovalMode) -> Self {
         Self::with_epoch(mode, new_epoch_tag())
+    }
+
+    /// 从**持久快照**构造引擎：这是重启恢复路径的唯一入口。
+    ///
+    /// 与 [`ApprovalEngine::new`] 的分工：后者只发一个新纪元、把所有状态清零
+    /// （本进程内的新会话）；本方法把上一进程的 `pending` / 决策账本 / 审计轨迹
+    /// 一并接回来，于是「用户在上一进程已经点过批准的 id」不会因为重启而失配。
+    ///
+    /// **id 唯一性不靠本方法**：id 的纪元前缀来自 `new_epoch_tag()`（新进程必有
+    /// 新纪元），故恢复出来的旧 id 要么被本进程的 pending 命中、要么按
+    /// [`ApprovalError::UnknownId`] 被显式拒绝 —— 不会「恰好」批准本进程的另一个动作。
+    pub fn restore_from_snapshot(mode: ApprovalMode, snapshot: ApprovalSnapshot) -> Self {
+        let mut engine = Self::with_epoch(mode, snapshot.epoch);
+        engine.next_id = snapshot.next_id;
+        engine.actor = snapshot.actor.clone();
+        engine.decided = snapshot.decided.clone();
+        engine.audit = snapshot.audit.clone();
+        engine.audit_findings = snapshot.audit_findings.clone();
+
+        let now_ms = unix_millis_now();
+        for persisted in snapshot.pending {
+            let age_ms = now_ms.saturating_sub(persisted.created_at_ms);
+            if age_ms >= DURABLE_PENDING_TTL_MS {
+                let pa = persisted.clone().into_pending();
+                let reason = Some(format!(
+                    "durable pause expired after {age_ms}ms without decision (ttl {}ms)",
+                    DURABLE_PENDING_TTL_MS
+                ));
+                engine.record_decision(&pa, ApprovalDecision::Denied, &engine.actor.clone(), reason);
+                engine.decided.insert(pa.id.clone(), ApprovalDecision::Denied);
+                continue;
+            }
+            engine.pending.push(persisted.into_pending());
+        }
+        engine
+    }
+
+    /// 把本引擎的**可恢复状态**压成快照（给 `approval_durable` 落盘用）。
+    ///
+    /// 只含恢复所必需的字段：`mode` / `next_id` / `epoch` / `actor` / `pending`
+    /// / 决策账本 / 审计轨迹。`created_at` 用 `Instant` 无法跨进程稳定表示，
+    /// 故 `pending` 的 `created_at` 由 `PersistedPending` 转成**墙钟毫秒**
+    /// （见 `approval_durable`）；恢复时只用于 TTL 记账，不参与 id 生成。
+    pub fn to_snapshot(&self) -> ApprovalSnapshot {
+        ApprovalSnapshot {
+            mode: self.mode,
+            next_id: self.next_id,
+            epoch: self.epoch,
+            actor: self.actor.clone(),
+            pending: self.pending.iter().map(PersistedPending::from).collect(),
+            decided: self.decided.clone(),
+            audit: self.audit.clone(),
+            audit_findings: self.audit_findings.clone(),
+            saved_at_ms: unix_millis_now(),
+        }
+    }
+
+    /// 落盘当前状态（薄封装，供 CLI/agent loop 在状态变更后调用）。
+    ///
+    /// 失败只返回 `Err` 而不改变引擎：持久化是**附加能力**，
+    /// 落盘失败不应让审批流本身不可用（静默失败方向已由 R-P16 判为不可接受，
+    /// 故向上传播让调用方决定）。
+    pub fn persist_snapshot(&self) -> Result<(), String> {
+        crate::l6_meta::nt_approval_durable::save_snapshot(&self.to_snapshot())
     }
 
     /// 指定纪元构造（仅供本模块测试做可复现断言；生产走 [`ApprovalEngine::new`]）。
@@ -889,7 +957,13 @@ fn describe_action(action: &ActionType) -> String {
 /// **未接线规格**（nt-unwired-spec）：本项零读点 ——
 ///    已**声明**但消费者未实现。**不要删**（删掉即销毁规格）。
 pub static APPROVAL_ENGINE: LazyLock<Mutex<ApprovalEngine>> = LazyLock::new(|| {
-    Mutex::new(ApprovalEngine::new(ApprovalMode::Suggest))
+    // 启动时尝试从 ~/.neotrix/approval_state.json 恢复上一进程的 pending/账本/审计轨迹；
+    // 失败（文件不存在或损坏）回落到全新的引擎 —— 不阻断启动。
+    if let Ok(snapshot) = crate::l6_meta::nt_approval_durable::load_snapshot() {
+        Mutex::new(ApprovalEngine::restore_from_snapshot(snapshot.mode, snapshot))
+    } else {
+        Mutex::new(ApprovalEngine::new(ApprovalMode::Suggest))
+    }
 });
 
 pub fn global_approval() -> &'static Mutex<ApprovalEngine> {
@@ -1904,4 +1978,54 @@ mod approval_toctou_tests {
             );
         }
     }
+    #[test]
+    fn test_approval_durable_snapshot_roundtrip_preserves_pending_id() {
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let pa = engine.submit(ActionType::ShellCommand { command: "echo hi".into() });
+        let snapshot = engine.to_snapshot();
+        let mut restored = ApprovalEngine::restore_from_snapshot(ApprovalMode::Suggest, snapshot);
+        assert_eq!(restored.pending_actions().len(), 1);
+        assert_eq!(restored.pending_actions()[0].id, pa.id);
+        assert_eq!(restored.approve(&pa.id).unwrap(), ApprovalDecision::Approved);
+        assert_eq!(restored.pending_count(), 0);
+    }
+
+    #[test]
+    fn test_approval_durable_restore_expires_old_pending_with_reason() {
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let pa = engine.submit(ActionType::ShellCommand { command: "sleep 1".into() });
+        let mut snapshot = engine.to_snapshot();
+        snapshot.set_pending_age_ms_for_test(0, DURABLE_PENDING_TTL_MS + 1);
+        let mut restored = ApprovalEngine::restore_from_snapshot(ApprovalMode::Suggest, snapshot);
+        assert_eq!(restored.pending_count(), 0, "expired durable pause 必须出队");
+        assert_eq!(restored.decision_for(&pa.id), Some(ApprovalDecision::Denied));
+        assert!(
+            restored.decisions()[0]
+                .reason
+                .as_deref()
+                .unwrap_or_default()
+                .contains("durable pause expired"),
+            "{:?}",
+            restored.decisions()[0]
+        );
+        assert_eq!(restored.approve(&pa.id).unwrap_err().kind(), "already-decided");
+    }
+
+    #[test]
+    fn test_approval_durable_snapshot_disk_roundtrip_uses_isolated_path() {
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let pa = engine.submit(ActionType::FileWrite { path: "/tmp/x".into(), content_preview: "y".into() });
+        let path = std::env::temp_dir().join(format!(
+            "neotrix_approval_durable_{}_{}.json",
+            std::process::id(),
+            unix_millis_now()
+        ));
+        let snapshot = engine.to_snapshot();
+        crate::l6_meta::nt_approval_durable::save_snapshot_at(&snapshot, &path).unwrap();
+        let loaded = crate::l6_meta::nt_approval_durable::load_snapshot_at(&path).unwrap();
+        let mut restored = ApprovalEngine::restore_from_snapshot(loaded.mode, loaded);
+        assert_eq!(restored.pending_actions()[0].id, pa.id);
+        let _ = std::fs::remove_file(&path);
+    }
+
 }

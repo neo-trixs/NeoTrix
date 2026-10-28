@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use crate::l0_substrate::nt_core_platform::agent::AgentError;
 use crate::l6_meta::nt_agent_identity::{
     AgentIdentityRegistry, AgentPersona, AgentStatus as IdentityStatus,
-    AutonomyLevel, BudgetWaterLevel, PersonaProfile, SpendGate,
+    AutonomyLevel, BudgetWaterLevel, SpendGate,
 };
 use crate::l6_meta::nt_agent_gallery::AgentGallery;
 
@@ -1007,6 +1007,8 @@ mod tests {
     use super::*;
     // `AgentPreset` 只在测试里用（生产路径只读 persona），故局部导入。
     use crate::l6_meta::nt_agent_identity::AgentPreset;
+    // `PersonaProfile` 在后面测试里用到，需要同样在测试模块中导入。
+    use crate::l6_meta::nt_agent_identity::PersonaProfile;
 
     #[test]
     fn test_classify_code_generation() {

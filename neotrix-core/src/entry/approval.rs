@@ -24,6 +24,7 @@
 //! ```
 
 use super::approval_store;
+use neotrix::l6_meta::nt_approval::{ApprovalDecision, ApprovalEngine};
 use neotrix::l3_embodiment::nt_shield::nt_shield_approval::human_approval::{
     ApprovalDecision, ApprovalManager, ApprovalRequestBuilder, ApprovalStatus, RiskLevel,
 };
@@ -37,7 +38,11 @@ const USAGE: &str = "用法:
   neotrix approval policy
   neotrix approval policy set [--auto-approve-below low|medium|high|critical]
                               [--timeout <秒>] [--required-approvers <n>]
-                              [--approver <name>]...";
+                              [--approver <name>]...
+
+  neotrix approval engine pending [--json]
+  neotrix approval engine approve <id> [--reason <text>]
+  neotrix approval engine deny    <id> [--reason <text>]";
 
 fn open_kb() -> Result<KnowledgeBase, String> {
     KnowledgeBase::open(None).map_err(|e| format!("KB 打开失败: {e}"))
@@ -118,6 +123,7 @@ pub fn run_approval(args: &[String]) -> Result<(), String> {
         "approve" => cmd_decide(&args[1..], ApprovalStatus::Approved),
         "deny" => cmd_decide(&args[1..], ApprovalStatus::Rejected),
         "policy" => cmd_policy(&args[1..]),
+        "engine" => cmd_engine(&args[1..]),
         other => Err(format!("未知子命令 `{other}`\n{USAGE}")),
     }
 }
@@ -289,4 +295,54 @@ fn cmd_policy_set(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 pub(crate) fn mem_kb() -> KnowledgeBase {
     KnowledgeBase::open(Some(std::path::PathBuf::from(":memory:"))).expect("mem kb")
+}
+
+fn cmd_engine(args: &[String]) -> Result<(), String> {
+    match args.first().map(|s| s.as_str()).unwrap_or("") {
+        "pending" => cmd_engine_pending(&args[1..]),
+        "approve" => cmd_engine_decide(&args[1..], ApprovalDecision::Approved),
+        "deny" => cmd_engine_decide(&args[1..], ApprovalDecision::Denied),
+        other => Err(format!("未知 engine 子命令 `{other}`\n{USAGE}")),
+    }
+}
+
+fn cmd_engine_pending(args: &[String]) -> Result<(), String> {
+    let json = args.iter().any(|a| a == "--json");
+    let snapshot = neotrix::l6_meta::nt_approval_durable::load_snapshot()
+        .map_err(|e| format!("审批暂停快照读取失败: {e}"))?;
+    let engine = ApprovalEngine::restore_from_snapshot(snapshot.mode, snapshot);
+    let pending = engine.pending_actions();
+    if json {
+        let items: Vec<_> = pending.iter().map(|p| serde_json::json!({
+            "id": p.id,
+            "description": p.description,
+        })).collect();
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "pending": items,
+            "count": items.len(),
+        })).map_err(|e| format!("serialize: {e}"))?);
+        return Ok(());
+    }
+    if pending.is_empty() {
+        println!("无待审暂停动作");
+    } else {
+        println!("待审暂停动作 {} 条：", pending.len());
+        for p in pending {
+            println!("  {}  {}", p.id, p.description);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_engine_decide(args: &[String], verdict: ApprovalDecision) -> Result<(), String> {
+    let pos = positionals(args);
+    let id = pos.first().cloned().ok_or_else(|| format!("缺审批 id\n{USAGE}"))?;
+    let reason = flag(args, "reason");
+    let snapshot = neotrix::l6_meta::nt_approval_durable::load_snapshot()
+        .map_err(|e| format!("审批暂停快照读取失败: {e}"))?;
+    let mut engine = ApprovalEngine::restore_from_snapshot(snapshot.mode, snapshot);
+    let decision = engine.decide_as(&id, verdict, &flag(args, "actor").unwrap_or_else(|| "operator".to_string()), reason)?;
+    engine.persist_snapshot()?;
+    println!("已决策 {}: {}", id, decision.as_str());
+    Ok(())
 }
