@@ -318,7 +318,8 @@ W1 补进化闭环与供给链底线；W2 才是新增能力面。
 ## 6. TODO 种子（待共享台账蜕皮提交后并入）
 
 > `TODO.yml` 当前工作树版本含他窗未提交的蜕皮改动（`items: []`，与 HEAD 差 92 行），
-> 按 AGENTS 共享工作树纪律不叠加。以下为待并入条目，字段与 `nt_molt.py` 对齐。
+> 按 AGENTS 共享工作树纪律不叠加。以下为待并入条目（14 条），字段与 `nt_molt.py` 对齐；
+> 批次 33 的 3 条见 §9。合计 17 条，id 唯一。
 
 ```yaml
 - id: r32-w1-goal-wiring
@@ -381,6 +382,30 @@ W1 补进化闭环与供给链底线；W2 才是新增能力面。
   priority: medium
   updated: '2026-10-28'
   definition: '合规页绿、破版页红；截图与判定工件落盘；阈值写清；headless 可跑。'
+- id: r32-d1-browser-spaces
+  title: 浏览器 spaces（每 agent 独立 context，共享只读登录态）
+  status: pending
+  priority: medium
+  updated: '2026-10-28'
+  definition: '用户与 agent 并发导航互不影响；agent 只读共享登录 cookie；不抢焦点；两 agent 不串 cookie。'
+- id: r32-f1-clippy-hardening
+  title: clippy 规则强化（BeautifulRust 差异表）
+  status: pending
+  priority: medium
+  updated: '2026-10-28'
+  definition: '规则差异表（新增/保留/拒绝各附理由）；cargo clippy -p neotrix --lib 无新增 warning；至少 3 条新规则各修一处真实违规；不引入 unwrap/expect 例外。'
+- id: r32-k1-self-maintaining-wiki
+  title: 自维护 wiki（页面带证据 + 过期对账）
+  status: pending
+  priority: low
+  updated: '2026-10-28'
+  definition: '20 个页面带 file:line 或 URL 引用；30 天 drift 检查新增 0；过期页面标 stale 而非静默保留。'
+- id: r32-g1-absorption-budget-gate
+  title: 吸收预算门（深吸收必须绑定任务）
+  status: pending
+  priority: low
+  updated: '2026-10-28'
+  definition: '2026-10-28 后的吸收文档含「深吸收」但无 任务: R32-*/R33-* 行则红；有效任务 id 则绿；--selftest 两态；旧文档进 baseline。'
 ```
 
 ---
