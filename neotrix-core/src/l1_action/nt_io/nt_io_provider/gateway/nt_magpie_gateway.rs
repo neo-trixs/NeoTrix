@@ -297,7 +297,7 @@ mod tests {
         assert!(!MagpieGateway::is_valid_provider_name("-invalid")); // 前导连字符
         assert!(!MagpieGateway::is_valid_provider_name("invalid-")); // 尾随连字符
         assert!(!MagpieGateway::is_valid_provider_name("a")); // 太短
-        assert!(!MagpieGateway::is_valid_provider_name("x".repeat(65))); // 太长
+        assert!(!MagpieGateway::is_valid_provider_name(&"x".repeat(65))); // 太长
     }
 
     #[test]

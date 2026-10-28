@@ -20,6 +20,8 @@ pub mod nt_surface; // S3 typed surfaces + audit
 pub mod nt_activation; // 第六意识 — 激活竞争 + 意识工作空间（吸收小凌意识系统 2026-10-20）
 pub mod nt_affect; // 情感标注 — 让晶体从持续摄入里长出情绪（零依赖词典打分）
 pub mod nt_belief; // 信念层 — 信念**由证据涌现**（无直写接口），能改情绪
+pub mod nt_cron_gate; // 长期监控检闸 — 每 20 ticks 跑 lock-audit/clean/worktree-prune（吸收 skillspector/mantis/layerfs/storm）
+pub mod nt_ecc_integration; // ECC + 自我调节 + flywheel 闭环 — 20+ ticks 数学证明覆盖（吸收 ECC/sim-use/layerfs）
 pub mod nt_cross_node_evolution; // 跨节点统一进化层 — 单节点 evolve + 跨节点共识 + 状态同步
 pub mod nt_crystal_dialogue; // 对话窗口 + 内需循环 — 人机回灌多轮收敛
 pub mod nt_crystal_renew; // 晶体更新 — 蜕皮 / 新生 / 量子化漂移检测（仿生熔炼）
@@ -38,6 +40,7 @@ pub mod nt_crystal_router; // 晶体路由引擎 — neobot 默认对话核心�
 pub mod nt_self_refactor; // 自我重构 — 缺陷发现 → 结构化重构提案（只提案不自动改码，缺口补齐 2026-10-25）
 pub mod nt_self_regulation; // 自我约束 — 摄入去重 / 进化停滞 / 输出收敛（涌现的必要条件，缺口补齐 2026-10-26）
 pub mod nt_relation; // 关系解释器 — 底层关系状态 → 人类语言（分层披露，无 love 结论）
+pub mod nt_skill_registry; // 技能注册表 — 动态技能组合/模块化能力装配（熔炼 emilkowalski·huashu-design·tstack）
 pub mod nt_shared_mind; // 并行子任务共享上下文 — 实时发现共享 + 重叠检测
 pub mod nt_star_atlas; // 核心晶体星图 — 任务按图索引（星辰/边/路径均有证据双锚）
 pub mod nt_yunqi; // 五蕴欲望管线 — 处→受→爱→取→有（偏好**涌现**，不预置）
@@ -66,6 +69,8 @@ pub use nt_affect::*;
 pub use nt_belief::{
     NtBelief, NtBeliefChange, NtBeliefConfig, NtBeliefEvent, NtBeliefEventKind, NtBeliefState,
 };
+pub use nt_cron_gate::{monitoring_tick, run_20_tick_monitoring_cycle};
+pub use nt_ecc_integration::{integrate_ecc_to_loop, run_self_regulation_tick, EccCorrection};
 pub use nt_crystal_dialogue::{
     NtDemand, NtDemandKind, NtDialogueWindow, NtHumanChannel, NtHumanReply, NtInnerLoop,
     NtInnerLoopOutcome, NtLoopStatus,
@@ -106,6 +111,9 @@ pub use nt_self_regulation::{
 pub use nt_relation::{
     NtRelationChange, NtRelationError, NtRelationEvent, NtRelationEventKind, NtRelationFacet,
     NtRelationInterpretation, NtRelationRisk, NtRelationState, NtRelationVariable,
+};
+pub use nt_skill_registry::{
+    CompositionStep, NtSkillRegistry, SkillComposition, SkillDefinition, SkillRegistry,
 };
 pub use nt_shared_mind::{Discovery, SharedMind};
 pub use nt_yunqi::{

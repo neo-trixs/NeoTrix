@@ -365,7 +365,7 @@ pub type NtRefactorEpisode = Episode;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l5_cognition::nt_crystal_core::knowledge::{Contradiction, CausalPattern};
+    use crate::l5_cognition::nt_crystal_core::knowledge::Contradiction;
     use crate::l5_cognition::nt_crystal_core::CrystalCore;
 
     /// 造一个带缺陷的晶体：1 条弱经验 + 1 条未裁决矛盾 + 1 条低置信理论。
