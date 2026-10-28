@@ -174,7 +174,38 @@ impl MagpieGateway {
         Self {
             config: Arc::new(RwLock::new(config)),
             providers: Arc::new(RwLock::new(HashMap::new())),
-            complexity_router: Arc::new(RwLock::new(ComplexityRouter::default())),
+            complexity_router: Arc::new(RwLock::new(ComplexityRouter {
+                simple_task: ModelSelector {
+                    primary: "gpt-4o-mini".to_string(),
+                    backup: Some("deepseek-chat".to_string()),
+                    condition: None,
+                },
+                reasoning: ModelSelector {
+                    primary: "gpt-4o".to_string(),
+                    backup: Some("claude-3-5-sonnet".to_string()),
+                    condition: None,
+                },
+                code_generation: ModelSelector {
+                    primary: "gpt-4o".to_string(),
+                    backup: Some("deepseek-coder".to_string()),
+                    condition: None,
+                },
+                emotional_support: ModelSelector {
+                    primary: "claude-3-5-sonnet".to_string(),
+                    backup: Some("gpt-4o-mini".to_string()),
+                    condition: None,
+                },
+                educational: ModelSelector {
+                    primary: "gpt-4o-mini".to_string(),
+                    backup: Some("claude-3-5-sonnet".to_string()),
+                    condition: None,
+                },
+                fallback: ModelSelector {
+                    primary: "gpt-4o-mini".to_string(),
+                    backup: Some("deepseek-chat".to_string()),
+                    condition: None,
+                },
+            })),
             local_models: Arc::new(RwLock::new(Vec::new())),
         }
     }

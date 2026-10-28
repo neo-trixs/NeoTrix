@@ -101,9 +101,17 @@ impl TaskDAG {
             in_degree.insert(*node_id, 0);
         }
 
+        // 入度记账唯一真源是 `depends_on`：X 依赖 Y ⇒ Y 未就绪则 X 不能执行，
+        // 故入度计在 **X（依赖方）** 上。原先累加在 dep_id（被依赖方）、递减却走
+        // blocks（后继），两向相反 ⇒ 计数永不归零，排序退化成乱序（实测 [2,1]）。
         for node in self.nodes.values() {
-            for &dep_id in &node.depends_on {
-                *in_degree.get_mut(&dep_id).unwrap_or(&mut 0) += 1;
+            let live_deps = node
+                .depends_on
+                .iter()
+                .filter(|d| self.nodes.contains_key(d))
+                .count();
+            if let Some(deg) = in_degree.get_mut(&node.id) {
+                *deg = live_deps;
             }
         }
 
@@ -118,11 +126,20 @@ impl TaskDAG {
         while let Some(node_id) = queue.pop_front() {
             result.push(node_id);
             if let Some(node) = self.nodes.get(&node_id) {
-                for &block_id in &node.blocks {
-                    let degree = in_degree.get_mut(&block_id).unwrap();
-                    *degree -= 1;
-                    if *degree == 0 {
-                        queue.push_back(block_id);
+                // 释放依赖者：扫全部「依赖了 node_id」的节点，入度 -1。
+                let mut freed: Vec<TaskId> = self
+                    .nodes
+                    .iter()
+                    .filter(|(_, n)| n.depends_on.contains(&node_id))
+                    .map(|(id, _)| *id)
+                    .collect();
+                freed.sort_unstable_by_key(|id| id.0);
+                for dependent in freed {
+                    if let Some(degree) = in_degree.get_mut(&dependent) {
+                        *degree -= 1;
+                        if *degree == 0 {
+                            queue.push_back(dependent);
+                        }
                     }
                 }
             }
