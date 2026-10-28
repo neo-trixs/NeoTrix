@@ -4,6 +4,7 @@
 //! 每层独立可测；审查收敛（3 轮上限 + diff-only 重审）
 
 use serde::{Deserialize, Serialize};
+use regex::Regex;
 
 /// 审查层
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,8 +114,31 @@ impl ReviewPipeline {
 
     // ── 各层实现（简化骨架，生产接真实检查）──
 
-    fn pre_verify(&self, _diff: &str) -> Vec<ReviewFinding> {
-        vec![]
+    /// 确定性 PreVerify 层（R32-C3）：从 unified diff 提取 file:line 变更，
+    /// 每处变更产出一条 finding（deterministic vs LLM 分区）。
+    fn pre_verify(&self, diff: &str) -> Vec<ReviewFinding> {
+        let re = Regex::new(r"^(\+\+\+|---) b/(.+?)$").unwrap();
+        let mut findings = Vec::new();
+        let mut current_file = String::new();
+
+        for (i, line) in diff.lines().enumerate() {
+            if let Some(caps) = re.captures(line) {
+                if let Some(file) = caps.get(2) {
+                    current_file = file.as_str().to_string();
+                }
+            } else if line.starts_with('+') && !line.starts_with("+++") {
+                // 每一处新增行视为一次变更，产出 file:line finding。
+                findings.push(ReviewFinding {
+                    layer: ReviewLayer::PreVerify,
+                    severity: Severity::Important,
+                    message: "added line".to_string(),
+                    file: Some(current_file.clone()),
+                    line: Some((i + 1) as u32),
+                    evidence: format!("{}:{}", current_file, i + 1),
+                });
+            }
+        }
+        findings
     }
 
     fn ai_review(&self, _diff: &str) -> Vec<ReviewFinding> {
@@ -159,8 +183,11 @@ mod tests {
     #[test]
     fn low_risk_needs_zero_approvals() {
         let mut p = ReviewPipeline::new();
-        let result = p.review("+ // docs", RiskTier::Low);
+        let result = p.review("+++ b/src/main.rs\n+fn main() {}", RiskTier::Low);
         assert_eq!(result.required_approvals, 0);
+        // DoD: 真实 diff 产出 >=1 条 file:line finding（deterministic PreVerify 层）。
+        assert!(!result.findings.is_empty());
+        assert!(result.findings.iter().any(|f| f.file.is_some() && f.line.is_some()));
     }
 
     #[test]
