@@ -465,6 +465,60 @@ async fn handle_command_headless(
             Ok(_) => println!("Brain saved to ~/.neotrix/brain.json"),
             Err(e) => eprintln!("Save failed: {}", e),
         },
+        // 配额感知智能选模（magpie 网关生产接线，R-P79）：实时拉取本地
+        // magpie /v1/magpie/quotas，按任务复杂度 + 余额决定首选/降级/兜底模型。
+        // 用法：/route <task-type>  (task-type ∈ simple|reasoning|code|debug|
+        //       creative|data|design|emotion|edu|research)
+        cmd if cmd.starts_with("/route") => {
+            let gt = cmd.split_whitespace().nth(1).unwrap_or("simple").to_ascii_lowercase();
+            use neotrix::l1_action::nt_io::nt_io_provider::gateway::MagpieGateway;
+            use neotrix::l1_action::nt_io::nt_io_provider::gateway::TaskComplexity;
+            use neotrix::l1_action::nt_io::nt_io_provider::gateway::TaskType;
+            let task_type = match gt.as_str() {
+                "reasoning" => TaskType::Reasoning,
+                "code" => TaskType::CodeGeneration,
+                "debug" => TaskType::Debugging,
+                "creative" => TaskType::CreativeWriting,
+                "data" => TaskType::DataAnalysis,
+                "design" => TaskType::SystemDesign,
+                "emotion" => TaskType::EmotionalSupport,
+                "edu" => TaskType::Educational,
+                "research" => TaskType::Research,
+                _ => TaskType::SimpleQuestion,
+            };
+            let gw = MagpieGateway::new(neotrix::l1_action::nt_io::nt_io_provider::gateway::GatewayConfig {
+                bind_addr: "127.0.0.1:3000".to_string(),
+                auth_token: None,
+                log_level: "info".to_string(),
+                max_concurrent: 100,
+            });
+            let task = TaskComplexity {
+                task_type,
+                context_tokens: 512,
+                requires_tools: false,
+                requires_deterministic: false,
+                latency_budget_ms: 5000,
+                cost_budget_usd: 0.01,
+            };
+            match gw.route_by_complexity(&task) {
+                Ok((model, reason)) => {
+                    println!("task={} → model={} ({})", gt, model, reason);
+                    let snap = gw.quota_snapshot();
+                    if snap.is_empty() {
+                        println!("  (magpie 配额未拉取 — 默认路由，未做余额感知)");
+                    } else {
+                        for p in &snap {
+                            let avail = p
+                                .windows
+                                .iter()
+                                .any(|w| w.remaining > 0.0);
+                            println!("  provider {}: {}", p.provider, if avail { "有余额" } else { "已耗尽" });
+                        }
+                    }
+                }
+                Err(e) => println!("⚠️  路由失败: {e}"),
+            }
+        }
         "/absorb" => {
             let sources = vec![
                 V1KnowledgeSource::HeroUI,

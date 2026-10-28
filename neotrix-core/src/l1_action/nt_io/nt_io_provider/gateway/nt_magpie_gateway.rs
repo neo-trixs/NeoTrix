@@ -21,9 +21,10 @@
 
 #![forbid(unsafe_code)]
 
+use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
 use std::fmt;
+use std::sync::{Arc, RwLock};
 
 #[derive(Debug, Clone)]
 pub struct TaskComplexity {
@@ -43,16 +44,16 @@ pub struct TaskComplexity {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskType {
-    SimpleQuestion,         // 简单问答 (<100 tokens, 事实性)
-    Reasoning,              // 复杂推理 (>500 tokens, 多步骤)
-    CodeGeneration,         // 代码生成 (需要沙箱验证)
-    Debugging,              // 调试 (需要历史理解)
-    CreativeWriting,        // 创意写作 (高自由度)
-    DataAnalysis,           // 数据分析 (需要结构化输出)
-    SystemDesign,           // 系统设计 (跨领域知识)
-    EmotionalSupport,       // 情感支持 (需要同理心)
-    Educational,            // 教育辅导 (循序渐进)
-    Research,               // 研究综述 (多源整合)
+    SimpleQuestion,   // 简单问答 (<100 tokens, 事实性)
+    Reasoning,        // 复杂推理 (>500 tokens, 多步骤)
+    CodeGeneration,   // 代码生成 (需要沙箱验证)
+    Debugging,        // 调试 (需要历史理解)
+    CreativeWriting,  // 创意写作 (高自由度)
+    DataAnalysis,     // 数据分析 (需要结构化输出)
+    SystemDesign,     // 系统设计 (跨领域知识)
+    EmotionalSupport, // 情感支持 (需要同理心)
+    Educational,      // 教育辅导 (循序渐进)
+    Research,         // 研究综述 (多源整合)
 }
 
 /// Magpie 风格统一网关
@@ -66,6 +67,8 @@ pub struct MagpieGateway {
     complexity_router: Arc<RwLock<ComplexityRouter>>,
     /// 内置的本地模型池 (llama.cpp/Ollama)
     local_models: Arc<RwLock<Vec<ModelProfile>>>,
+    /// 实时配额（magpie /v1/magpie/quotas）— 决定智能选模时的余额感知
+    quota: Arc<RwLock<MagpieQuota>>,
 }
 
 #[derive(Debug, Clone)]
@@ -96,9 +99,9 @@ pub struct Provider {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ProtocolType {
-    OpenAIChat,           // /v1/chat/completions
-    OpenAIResponses,      // /v1/responses
-    AnthropicMessages,    // /v1/messages
+    OpenAIChat,            // /v1/chat/completions
+    OpenAIResponses,       // /v1/responses
+    AnthropicMessages,     // /v1/messages
     GeminiGenerateContent, // /v1beta/models/{m}:generateContent
 }
 
@@ -137,6 +140,97 @@ pub struct ModelProfile {
     pub is_local: bool,
 }
 
+/// 单一窗口的配额窗口（magpie /v1/magpie/quotas 返回结构的一个最小投影）。
+///
+/// 只保留路由需要的事实：剩余量、重置时间、是否耗尽、上次服务时间。
+/// 其余字段（used/display/amount/limit）按 R-P79（导出≠接入）原则不持有，
+/// 因为路由不消费它们。
+#[derive(Debug, Clone, Deserialize)]
+pub struct MagpieQuotaWindow {
+    pub name: String,
+    #[serde(default)]
+    pub remaining: f64,
+    #[serde(default)]
+    pub resets_at: Option<String>,
+    #[serde(default)]
+    pub last_served_at: Option<String>,
+    #[serde(default)]
+    pub runs_out: Option<f64>,
+}
+
+/// 单个 provider 的配额快照。
+#[derive(Debug, Clone, Deserialize)]
+pub struct MagpieQuotaProvider {
+    pub provider: String,
+    pub name: String,
+    #[serde(default)]
+    pub windows: Vec<MagpieQuotaWindow>,
+}
+
+/// 实时配额状态：镜像 magpie /v1/magpie/quotas 的 `data` 数组。
+#[derive(Debug, Clone, Default)]
+pub struct MagpieQuota {
+    /// magpie 网关地址（默认本地 3425，可在构造后改）。
+    pub base_url: String,
+    /// provider -> 该 provider 是否仍有任意窗口有余额。
+    available: Vec<MagpieQuotaProvider>,
+    /// 最近一次成功拉取时间戳（用于 stale 判定）。
+    last_ok_at: Option<std::time::SystemTime>,
+}
+
+impl MagpieQuota {
+    pub fn new(base_url: String) -> Self {
+        Self {
+            base_url,
+            available: Vec::new(),
+            last_ok_at: None,
+        }
+    }
+
+    /// 某个 provider 当前是否可用（任意配额窗口剩余 > 0）。
+    ///
+    /// 拉取失败或尚未拉取时返回 `true`（乐观：不让网络抖动饿死路由），
+    /// 但 `refresh` 应优先在请求前调用以拿到真实余额。
+    pub fn provider_has_budget(&self, provider: &str) -> bool {
+        let Some(entry) = self.available.iter().find(|p| p.provider == provider) else {
+            return true;
+        };
+        entry.windows.iter().any(|w| w.remaining > 0.0)
+    }
+
+    /// 从 magpie 实时端点拉取配额，更新内部快照。
+    ///
+    /// 网络/解析失败时保留旧快照（stale 仍可用），不 panic、不抛错。
+    pub fn refresh(&mut self) {
+        let url = format!("{}/v1/magpie/quotas", self.base_url.trim_end_matches('/'));
+        let resp = match reqwest::blocking::Client::new()
+            .get(&url)
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+        {
+            Ok(r) => r,
+            Err(_) => return,
+        };
+        let parsed: serde_json::Value = match resp.json() {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        let Some(data) = parsed.get("data").and_then(|d| d.as_array()) else {
+            return;
+        };
+        let mut providers = Vec::new();
+        for item in data {
+            if let Ok(p) = serde_json::from_value::<MagpieQuotaProvider>(item.clone()) {
+                providers.push(p);
+            }
+        }
+        if !providers.is_empty() {
+            self.available = providers;
+            self.last_ok_at = Some(std::time::SystemTime::now());
+        }
+    }
+}
+
 /// 脱敏句柄 (SecretHandle 复用 nt_provider.rs 逻辑)
 #[derive(Clone, Debug)]
 pub struct SecretHandle {
@@ -145,7 +239,9 @@ pub struct SecretHandle {
 
 impl SecretHandle {
     pub fn new(env_name: String) -> Self {
-        Self { secret_env: env_name }
+        Self {
+            secret_env: env_name,
+        }
     }
 
     pub fn with_secret<T>(&self, f: impl FnOnce(&str) -> T) -> T {
@@ -207,6 +303,9 @@ impl MagpieGateway {
                 },
             })),
             local_models: Arc::new(RwLock::new(Vec::new())),
+            quota: Arc::new(RwLock::new(MagpieQuota::new(
+                "http://127.0.0.1:3425".to_string(),
+            ))),
         }
     }
 
@@ -219,7 +318,7 @@ impl MagpieGateway {
         protocols: Vec<ProtocolType>,
     ) -> Result<(), String> {
         let mut providers = self.providers.write().map_err(|e| e.to_string())?;
-        
+
         if providers.contains_key(&name) {
             return Err(format!("Provider {} already registered", name));
         }
@@ -245,7 +344,8 @@ impl MagpieGateway {
 
     /// 检查 provider 名称是否有效 (小写字母、数字、连字符)
     fn is_valid_provider_name(name: &str) -> bool {
-        name.chars().all(|c| c.is_lowercase() || c.is_ascii_digit() || c == '-')
+        name.chars()
+            .all(|c| c.is_lowercase() || c.is_ascii_digit() || c == '-')
             && !name.starts_with('-')
             && !name.ends_with('-')
             && name.len() >= 2
@@ -255,7 +355,7 @@ impl MagpieGateway {
     /// 根据任务复杂度选择模型 (核心路由逻辑)
     pub fn route_by_complexity(&self, task: &TaskComplexity) -> Result<(String, String), String> {
         let router = self.complexity_router.read().map_err(|e| e.to_string())?;
-        
+
         // 获取对应的路由策略
         let selector = match task.task_type {
             TaskType::SimpleQuestion => &router.simple_task,
@@ -276,8 +376,51 @@ impl MagpieGateway {
             // 这里应该是一个可执行的表达式评估器
         }
 
-        // 返回首选模型
-        Ok((selector.primary.clone(), "primary".to_string()))
+        // 余额感知选模：先取实时配额（网络失败保留旧快照，乐观放行），
+        // 首选 provider 没余额就降级到 backup，backup 也没余额就走兜底。
+        {
+            let mut quota = self.quota.write().map_err(|e| e.to_string())?;
+            quota.refresh();
+        }
+        let quota = self.quota.read().map_err(|e| e.to_string())?;
+
+        let primary_provider = Self::provider_of(&selector.primary);
+        if quota.provider_has_budget(&primary_provider) {
+            return Ok((selector.primary.clone(), "primary".to_string()));
+        }
+        if let Some(backup) = selector.backup.as_ref() {
+            let backup_provider = Self::provider_of(backup);
+            if quota.provider_has_budget(&backup_provider) {
+                return Ok((backup.clone(), "backup:budget".to_string()));
+            }
+        }
+        return Ok((
+            router.fallback.primary.clone(),
+            "fallback:budget".to_string(),
+        ));
+    }
+
+    /// 从模型 id 推断其归属 provider（用于配额感知路由的预算判定）。
+    ///
+    /// 判据按模型名关键字前缀，命中即返回对应 provider 名；未命中回退 `unknown`。
+    /// 这是路由层的轻量投影，不依赖厂商 SDK 配置（配置在网关 provider 注册处）。
+    fn provider_of(model: &str) -> String {
+        let m = model.to_ascii_lowercase();
+        if m.contains("gpt") || m.contains("o1") || m.contains("o3") || m.contains("o4") {
+            "openai".to_string()
+        } else if m.contains("claude") {
+            "anthropic".to_string()
+        } else if m.contains("deepseek") {
+            "deepseek".to_string()
+        } else if m.contains("gemini") {
+            "google".to_string()
+        } else if m.contains("qwen") {
+            "qwen".to_string()
+        } else if m.contains("llama") {
+            "meta".to_string()
+        } else {
+            "unknown".to_string()
+        }
     }
 
     /// 获取所有已注册的 provider 名称
@@ -312,6 +455,22 @@ impl MagpieGateway {
             .map(|m| m.clone())
             .unwrap_or_default()
     }
+
+    /// 暴露实时配额快照（供 CLI / 调试查看余额感知状态）。
+    pub fn quota_snapshot(&self) -> Vec<MagpieQuotaProvider> {
+        self.quota
+            .read()
+            .ok()
+            .map(|q| q.available.clone())
+            .unwrap_or_default()
+    }
+
+    /// 设置 magpie 网关地址（默认 127.0.0.1:3425）。
+    pub fn set_quota_base_url(&self, base_url: String) {
+        if let Ok(mut q) = self.quota.write() {
+            q.base_url = base_url;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -323,7 +482,7 @@ mod tests {
         assert!(MagpieGateway::is_valid_provider_name("openai"));
         assert!(MagpieGateway::is_valid_provider_name("anthropic"));
         assert!(MagpieGateway::is_valid_provider_name("google-gemini"));
-        
+
         assert!(!MagpieGateway::is_valid_provider_name("OpenAI")); // 大写
         assert!(!MagpieGateway::is_valid_provider_name("-invalid")); // 前导连字符
         assert!(!MagpieGateway::is_valid_provider_name("invalid-")); // 尾随连字符
@@ -341,7 +500,7 @@ mod tests {
         });
 
         std::env::set_var("NT_OPENAI_KEY", "sk-test123");
-        
+
         let result = gateway.register_provider(
             "openai".to_string(),
             "https://api.openai.com/v1".to_string(),
@@ -374,5 +533,42 @@ mod tests {
         // 默认路由应该返回一个合理的轻量模型
         let (model, _reason) = gateway.route_by_complexity(&task).unwrap();
         assert!(!model.is_empty());
+    }
+
+    #[test]
+    fn test_provider_of_infers_provider_from_model_id() {
+        assert_eq!(MagpieGateway::provider_of("gpt-4o-mini"), "openai");
+        assert_eq!(MagpieGateway::provider_of("o3-mini"), "openai");
+        assert_eq!(MagpieGateway::provider_of("claude-3-5-sonnet"), "anthropic");
+        assert_eq!(MagpieGateway::provider_of("deepseek-chat"), "deepseek");
+        assert_eq!(MagpieGateway::provider_of("gemini-2.5-pro"), "google");
+        assert_eq!(MagpieGateway::provider_of("qwen-coder"), "qwen");
+        assert_eq!(MagpieGateway::provider_of("llama-3.1"), "meta");
+        assert_eq!(MagpieGateway::provider_of("some-unknown-model"), "unknown");
+    }
+
+    #[test]
+    fn test_quota_budget_gating() {
+        // 构造一个默认（空）配额：未拉取时乐观放行。
+        let mut quota = MagpieQuota::new("http://127.0.0.1:1".to_string());
+        assert!(quota.provider_has_budget("openai"));
+
+        // 注入一个有余额的 provider 快照。
+        quota.available = vec![MagpieQuotaProvider {
+            provider: "openai".to_string(),
+            name: "OpenAI".to_string(),
+            windows: vec![MagpieQuotaWindow {
+                name: "Chat requests".to_string(),
+                remaining: 99.5,
+                resets_at: Some("2026-11-01T00:00:00Z".to_string()),
+                last_served_at: None,
+                runs_out: None,
+            }],
+        }];
+        assert!(quota.provider_has_budget("openai"));
+
+        // 余额耗尽 -> 不可用。
+        quota.available[0].windows[0].remaining = 0.0;
+        assert!(!quota.provider_has_budget("openai"));
     }
 }
