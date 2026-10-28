@@ -65,3 +65,28 @@
    （判据：有无生产调用点；`cargo check` 绿不算证据，因为它们没进编译图）。
 2. 152 份豁免文档按 `--strict` 逐批补证据段（可选，非阻塞）。
 3. `nt_generative.rs:16` / `nt_auto_orchestrator.rs:24` 两处 unused import 清理。
+
+## ✅ 上线追记（同日，第二轮）
+
+以上 3 项「待接手」已全部完成，且有提交为证：
+
+- **9f84e3bc9** — 三文件**全部接线**（不是下线）：`nt_ecc_integration` / `nt_cron_gate`
+  / `nt_skill_registry` 进 `nt_crystal_core/mod.rs`（`pub mod` + `pub use`）。
+  `nt_cron_gate` 经 `run_20_tick_monitoring_cycle` 消费 `nt_ecc_integration`；
+  `nt_ecc_integration` 消费 `NtStarAtlas::guide` + `CrystalStatus` —— 都是真实落点。
+  归属门 `undeclared=0`。
+- **同时修掉 3 处 `--lib --tests` 编译缺陷**（此前只跑 `--lib` 所以看不见）：
+  `nt_magpie_gateway.rs:300` 的 `&"x".repeat(65)` 借用、`nt_agent_pool/mod.rs` 的
+  `AgentMeta` 少 `#[derive(PartialEq)]`、`nt_self_refactor.rs:368` 的无用 import。
+  ⇒ **教训固化**：`cargo check --lib` 绿 ≠ 代码健康；`--tests` 才是可见全貌。
+- **unused import 那 2 条被撤回**：`Archetype` / `PersonaProfile` 在函数体里被引用，
+  看着无人用的 import 一动就编译失败 ⇒ 「warning ≠ 可删」，删前必须 grep 全文件。
+
+## L9 opcode 蒸馏教训（opencode.db → 本文件）
+
+- 68 条对话蒸馏落 `opencode-distill-2026-10-28.md`；**最有价值的是用户反复质询的那两句**：
+  「当前下载模块为何新增一个目录来构建插件，而不是更新迭代到 neotrix 对应插件里」、
+  「生成一个游戏框架，应该是生成一个游戏吧」。两句的共同教训 = **用户反复挑战「是否在
+  正确的层里做正确的事」** ⇒ 落码前先回答「该在哪层」，别急造新目录/新概念。
+- 蒸馏后 opencode.db（22M）按用户指令清理；其结构（`session_v2`/`session_message`
+  的 `data` JSON 里取 `text`）记录在 `experiences/kv_store`，供下次蒸馏复用。
