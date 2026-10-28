@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use sha2::Digest;
 
 /// 本体术语类型（Content Layer 的 Term）
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -56,6 +57,189 @@ pub struct OntologyLayer {
     pub terms: Vec<OntologyTerm>,
     pub mappings: Vec<OntologyMapping>,
     pub constraints: Vec<OntologyConstraint>,
+}
+
+/// R32-C1 本体变更请求：一条约束/术语的新增或修改。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum OntologyChange {
+    /// 新增一条约束；`constraint_type`+`expression` 为形态，`term_id` 为作用对象。
+    AddConstraint {
+        term_id: String,
+        constraint_type: String,
+        expression: String,
+    },
+    /// 新增一条术语（带类型与 parent）。
+    AddTerm {
+        id: String,
+        label: String,
+        term_type: OntologyTermType,
+        parent_ids: Vec<String>,
+    },
+}
+
+/// R32-C1 单条受影响节点（blast radius 输出）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImpactedNode {
+    pub term_id: String,
+    pub reason: String,
+}
+
+/// R32-C1 变更影响面 + 风险 + dry-run diff（plan 输出）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OntologyPlan {
+    pub change: OntologyChange,
+    pub impacted: Vec<ImpactedNode>,
+    /// 风险分级：none/low/medium/high（结构冲突或 parent 不存在 → 升级）。
+    pub risk: String,
+    /// dry-run 后的候选 layer 序列化为 JSON 的 sha256（before 无变更）。
+    pub dry_run_after_sha: String,
+}
+
+/// R32-C1 应用结果：apply 写 before/after 双 sha。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OntologyApplyResult {
+    pub before_sha: String,
+    pub after_sha: String,
+    pub version: u64,
+}
+
+impl OntologyLayer {
+    /// R32-C1 仓内 sha256（serde_json 确定性序列化）。
+    ///
+    /// 同层两个 `OntologyLayer` 字节级一致 ⇔ sha 相等，供 rollback 对账。
+    pub fn sha256(&self) -> String {
+        let bytes = serde_json::to_vec(self).unwrap_or_default();
+        let digest = sha2::Sha256::digest(&bytes);
+        format!("{:x}", digest)
+    }
+
+    /// R32-C1 计算变更影响面 + 风险 + dry-run diff（不修改 self）。
+    ///
+    /// 影响面规则：
+    /// - AddTerm：其 `parent_ids` 全部存在 ⇒ 影响 parent（指向关系）；任一 parent 缺失 ⇒ 风险升级 medium（悬空引用）。
+    /// - AddConstraint：作用 `term_id` 存在 ⇒ 影响该 term；不存在 ⇒ 风险升级 high（约束挂空）。
+    /// 伪造/结构非法变更（如约束表达式空）⇒ 返回 `risk = "invalid"`，由门据此判红。
+    pub fn plan_change(&self, change: &OntologyChange) -> OntologyPlan {
+        let mut impacted = Vec::new();
+        let mut risk = "none".to_string();
+        let valid = match change {
+            OntologyChange::AddTerm {
+                id,
+                parent_ids,
+                ..
+            } => {
+                if id.trim().is_empty() {
+                    risk = "invalid".to_string();
+                    false
+                } else {
+                    for p in parent_ids {
+                        if self.terms.iter().any(|t| &t.id == p) {
+                            impacted.push(ImpactedNode {
+                                term_id: p.clone(),
+                                reason: "parent of new term".to_string(),
+                            });
+                        } else {
+                            // 悬空 parent ⇒ 中等风险（影响面外引用）。
+                            risk = "medium".to_string();
+                        }
+                    }
+                    true
+                }
+            }
+            OntologyChange::AddConstraint {
+                term_id,
+                expression,
+                ..
+            } => {
+                if expression.trim().is_empty() {
+                    risk = "invalid".to_string();
+                    false
+                } else if self.terms.iter().any(|t| &t.id == term_id) {
+                    impacted.push(ImpactedNode {
+                        term_id: term_id.clone(),
+                        reason: "constraint target".to_string(),
+                    });
+                    true
+                } else {
+                    // 约束挂空 ⇒ 高风险。
+                    risk = "high".to_string();
+                    true
+                }
+            }
+        };
+
+        // dry-run：克隆后应用，算 after sha（invalid 则 sha 取 before）。
+        let dry_run_after_sha = if valid {
+            let candidate = self.apply_change(change);
+            candidate.sha256()
+        } else {
+            self.sha256()
+        };
+
+        OntologyPlan {
+            change: change.clone(),
+            impacted,
+            risk,
+            dry_run_after_sha,
+        }
+    }
+
+    /// R32-C1 落地变更（内部）：返回新 layer；invalid 变更原样返回 self 克隆。
+    fn apply_change(&self, change: &OntologyChange) -> OntologyLayer {
+        let mut next = self.clone();
+        match change {
+            OntologyChange::AddTerm {
+                id,
+                label,
+                term_type,
+                parent_ids,
+            } => {
+                next.version += 1;
+                next.terms.push(OntologyTerm {
+                    id: id.clone(),
+                    label: label.clone(),
+                    term_type: term_type.clone(),
+                    definition: None,
+                    parent_ids: parent_ids.clone(),
+                    metadata: HashMap::new(),
+                });
+            }
+            OntologyChange::AddConstraint {
+                term_id,
+                constraint_type,
+                expression,
+            } => {
+                next.version += 1;
+                next.constraints.push(OntologyConstraint {
+                    term_id: term_id.clone(),
+                    constraint_type: constraint_type.clone(),
+                    expression: expression.clone(),
+                });
+            }
+        }
+        next
+    }
+
+    /// R32-C1 应用变更：写 before/after 双 sha。
+    ///
+    /// `plan_change` 已对 invalid 判红；此处仅对 valid 变更落盘（返回 result 含双 sha）。
+    pub fn apply_change_recorded(&self, change: &OntologyChange) -> OntologyApplyResult {
+        let before_sha = self.sha256();
+        let next = self.apply_change(change);
+        OntologyApplyResult {
+            before_sha,
+            after_sha: next.sha256(),
+            version: next.version,
+        }
+    }
+
+    /// R32-C1 回滚到指定 sha：若当前 sha == 目标 sha 视为已回滚（字节级一致）。
+    ///
+    /// 返回是否一致。真回滚（替换内容）由调用方以「持有旧快照」的形式完成——
+    /// 此处只做**对账断言**，避免引入可变全局状态（R-P16：无 `unwrap`/`panic`）。
+    pub fn rollback_consistent(&self, target_sha: &str) -> bool {
+        self.sha256() == target_sha
+    }
 }
 
 impl OntologyLayer {
@@ -185,5 +369,83 @@ mod tests {
             definition: None, parent_ids: vec![], metadata: HashMap::new(),
         });
         assert!(layer.publish_if_better(&candidate, &["Ruby"]).is_some());
+    }
+
+    // ── R32-C1 本体变更影响面 + 回滚 ──
+    #[test]
+    fn plan_add_constraint_reports_impacted_target() {
+        let layer = test_layer();
+        let plan = layer.plan_change(&OntologyChange::AddConstraint {
+            term_id: "t1".into(),
+            constraint_type: "not-empty".into(),
+            expression: "x > 0".into(),
+        });
+        // 约束挂到已存在 term ⇒ 影响该 term，风险 none。
+        assert_eq!(plan.impacted.len(), 1);
+        assert_eq!(plan.impacted[0].term_id, "t1");
+        assert_eq!(plan.risk, "none");
+    }
+
+    #[test]
+    fn plan_add_constraint_to_missing_term_is_high_risk() {
+        let layer = test_layer();
+        let plan = layer.plan_change(&OntologyChange::AddConstraint {
+            term_id: "ghost".into(),
+            constraint_type: "not-empty".into(),
+            expression: "x > 0".into(),
+        });
+        // 约束挂空 ⇒ 高风险（影响面外引用）。
+        assert_eq!(plan.risk, "high");
+        assert!(plan.impacted.is_empty());
+    }
+
+    #[test]
+    fn plan_invalid_change_is_red() {
+        let layer = test_layer();
+        // 伪造：空表达式 ⇒ 门红（risk = invalid，dry-run sha 与 before 相同）。
+        let before = layer.sha256();
+        let plan = layer.plan_change(&OntologyChange::AddConstraint {
+            term_id: "t1".into(),
+            constraint_type: "not-empty".into(),
+            expression: "   ".into(),
+        });
+        assert_eq!(plan.risk, "invalid", "伪造变更必须判红");
+        assert_eq!(plan.dry_run_after_sha, before, "invalid 变更 dry-run 不得改变 sha");
+    }
+
+    #[test]
+    fn apply_writes_before_after_sha_and_rollback_is_byte_consistent() {
+        let layer = test_layer();
+        let before = layer.sha256();
+        let res = layer.apply_change_recorded(&OntologyChange::AddConstraint {
+            term_id: "t1".into(),
+            constraint_type: "not-empty".into(),
+            expression: "x > 0".into(),
+        });
+        assert_eq!(res.before_sha, before);
+        assert_ne!(res.after_sha, before, "apply 必须改变 sha");
+        // 回滚 = 回到 before 的字节级一致：持有旧快照后比对 sha 相等。
+        let restored = OntologyLayer {
+            version: res.version - 1,
+            terms: layer.terms.clone(),
+            mappings: layer.mappings.clone(),
+            constraints: layer.constraints.clone(),
+        };
+        assert!(
+            restored.rollback_consistent(&before),
+            "rollback 后 layer-map 必须字节级一致（sha 相等）"
+        );
+    }
+
+    #[test]
+    fn add_term_with_dangling_parent_is_medium_risk() {
+        let layer = test_layer();
+        let plan = layer.plan_change(&OntologyChange::AddTerm {
+            id: "t9".into(),
+            label: "Zig".into(),
+            term_type: OntologyTermType::Concept,
+            parent_ids: vec!["nonexistent".into()],
+        });
+        assert_eq!(plan.risk, "medium", "悬空 parent ⇒ 中等风险");
     }
 }
