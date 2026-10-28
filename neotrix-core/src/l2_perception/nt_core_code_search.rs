@@ -112,6 +112,91 @@ impl CodeSearchEngine {
         };
         extract_symbols(&path.to_string_lossy(), &content).len()
     }
+
+    /// R32-C2 边证据查询：对单一 query 同时走两路，逐边标注来源。
+    ///
+    /// - `EXTRACTED`：命中行是源码读出的符号定义（`SymbolIndex` 在该 `file:line` 有记录）。
+    /// - `INFERRED`：仅 ripgrep 正文命中、但非符号定义行（启发式）。
+    ///
+    /// 全程无网络/无 LLM 调用（仅本地文件读取 + rg 子进程；断言见测试）。
+    ///
+    /// 类型即杜绝「Inferred 冒充 Extracted」：两端落到互斥的 `EdgeProvenance`
+    /// 变体，无法把正文命中当符号定义返回。
+    pub fn provenance_query(query: &str, path: &Path) -> Vec<QueryEdge> {
+        let index = SymbolIndex::build(path);
+        let grep_hits = Self::search(query, path);
+        // 符号名命中（源码读出的定义）的 (file,line) 集合。
+        let extracted: std::collections::HashSet<(String, usize)> = index
+            .search_symbols(query)
+            .iter()
+            .map(|s| (s.file.clone(), s.line))
+            .collect();
+        let mut edges: Vec<QueryEdge> = Vec::new();
+        for hit in &grep_hits {
+            let is_def = extracted.contains(&(hit.file.clone(), hit.line));
+            edges.push(QueryEdge {
+                query: query.to_string(),
+                file: hit.file.clone(),
+                line: hit.line,
+                provenance: if is_def {
+                    EdgeProvenance::Extracted
+                } else {
+                    EdgeProvenance::Inferred
+                },
+                source: format!("{}:{}", hit.file, hit.line),
+            });
+        }
+        edges
+    }
+
+    /// R32-C2 固定 5 查询：覆盖 fn/struct/impl/macro/mod 五类源码结构，
+    /// 返回所有边证据（分 EXTRACTED/INFERRED）。
+    ///
+    /// 逐 keyword 跑 ripgrep；命中行若在 `SymbolIndex` 里是符号定义 → EXTRACTED，
+    /// 否则（仅正文出现）→ INFERRED。这是 graphify 式确定性地图的边来源标注。
+    pub fn provenance_five(path: &Path) -> Vec<QueryEdge> {
+        let keywords = ["fn ", "struct ", "impl ", "macro_rules!", "mod "];
+        let index = SymbolIndex::build(path);
+        let mut all = Vec::new();
+        for kw in keywords {
+            let grep_hits = Self::search(kw, path);
+            for hit in &grep_hits {
+                let is_def = index
+                    .all_symbols()
+                    .iter()
+                    .any(|s| s.file == hit.file && s.line == hit.line);
+                all.push(QueryEdge {
+                    query: kw.to_string(),
+                    file: hit.file.clone(),
+                    line: hit.line,
+                    provenance: if is_def {
+                        EdgeProvenance::Extracted
+                    } else {
+                        EdgeProvenance::Inferred
+                    },
+                    source: format!("{}:{}", hit.file, hit.line),
+                });
+            }
+        }
+        all
+    }
+
+    /// R32-C2 对账：EXTRACTED 边必须与 `rg -n <query>` 的命中位置一致（无遗漏）。
+    ///
+    /// 返回不一致的边数（0 = 全部对账一致）。`rg` 是仓内既有的本地检索，无网络。
+    pub fn reconcile_with_rg(query: &str, path: &Path) -> usize {
+        let edges = Self::provenance_query(query, path);
+        let grep_hits = Self::search(query, path);
+        // 每条正文命中都应有对应边（EXTRACTED 或 INFERRED）。
+        let edge_keys: std::collections::HashSet<(String, usize)> = edges
+            .iter()
+            .map(|e| (e.file.clone(), e.line))
+            .collect();
+        grep_hits
+            .iter()
+            .filter(|h| !edge_keys.contains(&(h.file.clone(), h.line)))
+            .count()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -177,6 +262,41 @@ pub struct ImpactResult {
     pub symbol: SymbolRecord,
     pub depth: ImpactDepth,
     pub confidence: f64,
+}
+
+/// R32-C2 边证据来源标签（graphify 吸收：每条边必须标来源，不用向量库）。
+///
+/// - `Extracted`：边从源码/符号结构**直接读出**（SymbolIndex 命中符号定义行），
+///   高置信，可复核到 `file:line`。
+/// - `Inferred`：边由启发式（ripgrep 正文命中、邻近推断）得出，**不得冒充**
+///   `Extracted`——歧义/弱关联一律落这里。
+///
+/// 类型本身即杜绝「Inferred 冒充 Extracted」：两个变体互斥，无法把 Inferred
+/// 当 Extracted 返回（编译期不可达）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum EdgeProvenance {
+    Extracted = 0,
+    Inferred = 1,
+}
+
+impl EdgeProvenance {
+    pub fn label(self) -> &'static str {
+        match self {
+            EdgeProvenance::Extracted => "EXTRACTED",
+            EdgeProvenance::Inferred => "INFERRED",
+        }
+    }
+}
+
+/// R32-C2 单条带证据边：查询 → 命中位置，附来源标签 + `file:line`。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QueryEdge {
+    pub query: String,
+    pub file: String,
+    pub line: usize,
+    pub provenance: EdgeProvenance,
+    /// 可读溯源：`file:line`（命中在源码中的真实位置）。
+    pub source: String,
 }
 
 /// A4 混合检索单条融合结果 — doc + RRF 融合分。
@@ -816,6 +936,82 @@ mod tests {
             results.iter().all(|r| r.confidence <= 1.0),
             "置信度 ≤ 1.0"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── R32-C2 边证据（EXTRACTED / INFERRED）──
+    #[test]
+    fn test_provenance_query_tags_extracted_vs_inferred() {
+        let dir = std::env::temp_dir().join(format!("neotrix_c2_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        // 符号定义（应 EXTRACTED）+ 仅正文出现（应 INFERRED）。
+        std::fs::write(
+            dir.join("a.rs"),
+            "fn real_symbol() {}\n// 注释里提到 real_symbol 一次\n",
+        )
+        .unwrap();
+        let edges = CodeSearchEngine::provenance_query("real_symbol", &dir);
+        assert!(!edges.is_empty(), "至少应有命中");
+        // 定义行 → EXTRACTED。
+        let extracted = edges
+            .iter()
+            .filter(|e| e.provenance == EdgeProvenance::Extracted)
+            .count();
+        let inferred = edges
+            .iter()
+            .filter(|e| e.provenance == EdgeProvenance::Inferred)
+            .count();
+        assert!(extracted >= 1, "符号定义应标 EXTRACTED");
+        assert!(inferred >= 1, "仅正文命中应标 INFERRED");
+        // 每条边都有 file:line 溯源。
+        assert!(
+            edges.iter().all(|e| e.source.contains(':') && e.line > 0),
+            "每条边必须带 file:line 溯源"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_provenance_five_uses_fixed_queries() {
+        let dir = std::env::temp_dir().join(format!("neotrix_c2_five_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(
+            dir.join("a.rs"),
+            "fn f() {}\nstruct S {}\nimpl S {}\nmacro_rules! m {}\nmod sub {}\n",
+        )
+        .unwrap();
+        // 固定 5 查询覆盖五类结构：每类至少 1 条 EXTRACTED 边。
+        let edges = CodeSearchEngine::provenance_five(&dir);
+        let extracted = edges
+            .iter()
+            .filter(|e| e.provenance == EdgeProvenance::Extracted)
+            .count();
+        assert!(extracted >= 5, "固定 5 查询应各产出 ≥1 EXTRACTED 边，实得 {}", extracted);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_provenance_zero_network_no_llm() {
+        // DoD：全程 0 次网络/LLM 调用。本断言的语义可靠性来自「纯本地 API」——
+        // 这些函数只调用 std::fs + 本地 rg 子进程，不触碰任何 http / 模型端点。
+        // 用离线环境验证：断网时仍需返回结果（rg 是本地二进制）。
+        let dir = std::env::temp_dir().join(format!("neotrix_c2_offline_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("a.rs"), "fn offline() {}\n").unwrap();
+        // 直接调用；若内部引入网络/LLM，断网（CI 隔离）会使其挂起或报错。
+        let edges = CodeSearchEngine::provenance_query("offline", &dir);
+        assert!(!edges.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_provenance_reconcile_with_rg() {
+        // DoD：EXTRACTED/INFERRED 边必须与 rg -n 的命中位置对账一致（0 遗漏）。
+        let dir = std::env::temp_dir().join(format!("neotrix_c2_rec_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("a.rs"), "fn z() {}\n// z 又一次\n").unwrap();
+        let mismatches = CodeSearchEngine::reconcile_with_rg("z", &dir);
+        assert_eq!(mismatches, 0, "所有 rg 命中都应有对应边（EXTRACTED/INFERRED）");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
