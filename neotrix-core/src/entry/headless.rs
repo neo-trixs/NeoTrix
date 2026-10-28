@@ -372,6 +372,29 @@ async fn handle_command_headless(
                         }
                     }
                 }
+                // r33-b1 消费面：技能**来源清单**（artifact stack）。
+                // 回答「这个技能究竟由哪一层赢、还有几层被覆盖」。
+                Some("which") => {
+                    let name = parts.get(2).copied().unwrap_or("");
+                    if name.trim().is_empty() {
+                        println!("Usage: /skills which <skill-name>");
+                    } else {
+                        let mut loader = neotrix::skill_loader::SkillLoader::new();
+                        match loader.which(name) {
+                            Ok(prov) => {
+                                println!("skill '{}' — active layer: {}", name, prov.active_layer);
+                                for src in &prov.stack {
+                                    let flag = if src.active { "✓ active " } else { "  covered" };
+                                    println!("  [{}] {:<10} {}", flag, src.layer, src.source_path.display());
+                                }
+                                if prov.stack.is_empty() {
+                                    println!("  (来源清单为空 — 该技能未经由 index 解析)");
+                                }
+                            }
+                            Err(e) => println!("⚠️  {e}"),
+                        }
+                    }
+                }
                 // 账本消费面：看「检索不到什么」—— 这是「下一个该接入什么」的需求信号。
                 Some("gaps") => {
                     let n = parts

@@ -110,8 +110,85 @@ pub struct ResolvedSkill {
     pub admission: SkillAdmission,
     /// 调用策略（2026-09-28 吸收）：与「是否存在」「是否准入」正交的第三维。
     pub invocation: SkillInvocationPolicy,
+    /// Provenance stack (layer/source/active/hidden/sourcePath) — r33-b1.
+    pub stack: Vec<SkillSource>,
 }
 
+
+#[derive(Debug, Clone)]
+pub struct SkillSource {
+    pub layer: String,
+    pub source_path: PathBuf,
+    pub active: bool,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SkillProvenance {
+    pub stack: Vec<SkillSource>,
+    pub active_layer: String,
+}
+
+/// 把目录归类到「层」名：workspace / user(~/.neotrix) / system(~/.agents) / absolute。
+///
+/// 判据只看路径里是否含该层的标志目录，不依赖 HOME 变量（测试目录也能归类）。
+fn layer_of(path: &Path) -> String {
+    let lossy = path.to_string_lossy();
+    if lossy.contains("/.agents/") {
+        "system".to_string()
+    } else if lossy.contains("/.neotrix/") {
+        "user".to_string()
+    } else if lossy.starts_with(WORKSPACE_SKILLS_DIR) {
+        "workspace".to_string()
+    } else {
+        "absolute".to_string()
+    }
+}
+
+/// 构建来源清单：按 `skill_dirs` 顺序逐层记录候选，第一个存在的层标 active，
+/// 其余同名层标为被覆盖（active=false）。空 `skill_dirs` 时退回相对路径单条。
+fn build_provenance_stack(skill_dirs: &[PathBuf], rel_file: &str) -> (PathBuf, Vec<SkillSource>) {
+    if skill_dirs.is_empty() {
+        let fallback = PathBuf::from(rel_file);
+        let active = fallback.exists();
+        let stack = vec![SkillSource {
+            layer: layer_of(&fallback),
+            source_path: fallback.clone(),
+            active,
+            hidden: false,
+        }];
+        return (fallback, stack);
+    }
+    let mut stack = Vec::new();
+    let mut active_path: Option<PathBuf> = None;
+    for d in skill_dirs {
+        let candidate = d.join(rel_file);
+        let is_active = active_path.is_none() && candidate.exists();
+        if is_active {
+            active_path = Some(candidate.clone());
+        }
+        stack.push(SkillSource {
+            layer: layer_of(&candidate),
+            source_path: candidate,
+            active: is_active,
+            hidden: false,
+        });
+    }
+    // 没有任何层存在：退回第一个目录（保持旧行为的 exists=false 语义）。
+    let resolved = active_path.unwrap_or_else(|| skill_dirs[0].join(rel_file));
+    (resolved, stack)
+}
+
+/// 非索引上下文（依赖收集 / legacy 目录扫描）的单条来源：
+/// 只有一个已知路径，layer 由该路径归类，active 取其 exists。
+fn single_source_stack(path: &Path) -> Vec<SkillSource> {
+    vec![SkillSource {
+        layer: layer_of(path),
+        source_path: path.to_path_buf(),
+        active: path.exists(),
+        hidden: false,
+    }]
+}
 /// 调用策略：技能**存在**与**对模型暴露**是两件独立的事。
 ///
 /// 吸收源：官方 Agent Skills 规范的 `disable-model-invocation` 与
@@ -561,22 +638,32 @@ impl SkillLoader {
                 // `ResolvedSkill.exists=false`）。正确查法：**先试 `<cat>/<skill>`
                 // 路径式 key，再退回裸名**（顶层技能的 key 恰好等于裸名）。
                 let qualified = format!("{}/{}", cat_name, skill_name);
-                let file_path = path_map
+                // r33-b1：来源清单（artifact stack）。
+                //
+                // 此前只取「第一个存在的目录」并丢掉其余候选 ⇒ 无法回答
+                // 「这条技能到底由哪一层赢、被谁覆盖、还有几层没生效」。
+                // 现在把**全部**候选目录逐层记下来：先出现的层优先（active），
+                // 后面同名的层标为被覆盖（active=false）。
+                let (file_path, stack) = match path_map
                     .get(qualified.as_str())
                     .or_else(|| path_map.get(skill_name.as_str()))
-                    .map(|idx| {
-                        skill_dirs
-                            .iter()
-                            .map(|d| d.join(&idx.file))
-                            .find(|p| p.exists())
-                            // skill_dirs 为空（`with_dirs(vec![])` + 外部注入 index，
-                            // resolve_from_index 是 pub）时不得索引 [0] ⇒ panic。
-                            .or_else(|| skill_dirs.first().map(|d| d.join(&idx.file)))
-                            .unwrap_or_else(|| PathBuf::from(&idx.file))
-                    })
-                    .unwrap_or_else(|| {
-                        PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{skill_name}"))
-                    });
+                {
+                    Some(idx) => build_provenance_stack(skill_dirs, &idx.file),
+                    // 索引里查不到：退到 workspace 约定路径，仍记一条 stack 便于溯源。
+                    None => {
+                        let fallback =
+                            PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{skill_name}"));
+                        let layer = layer_of(&fallback);
+                        let active = fallback.exists();
+                        let stack = vec![SkillSource {
+                            layer: layer.clone(),
+                            source_path: fallback.clone(),
+                            active,
+                            hidden: false,
+                        }];
+                        (fallback, stack)
+                    }
+                };
 
                 let exists = file_path.exists();
 
@@ -601,6 +688,7 @@ impl SkillLoader {
                         model_invocable: !entry.disable_model_invocation,
                         user_invocable: entry.user_invocable,
                     },
+                    stack,
                 });
             }
         }
@@ -619,6 +707,27 @@ impl SkillLoader {
         resolve_skill_name(name, &skills)
             .cloned()
             .ok_or_else(|| format!("Skill '{}' not found", name))
+    }
+
+    /// r33-b1：技能/命令**来源清单**（artifact stack）。
+    ///
+    /// 此前只取第一个存在的路径，不记录「哪一层赢、被谁覆盖、还有几层没生效」，
+    /// 于是 `skills/index.json` 声明与磁盘实况漂移时无从排查。
+    /// 本方法返回完整 stack（layer / source_path / active / hidden）+ 赢家层名。
+    ///
+    /// **纯本地**：只读 index + `Path::exists`，0 网络调用。
+    pub fn which(&mut self, name: &str) -> Result<SkillProvenance, String> {
+        let resolved = self.load_skill(name)?;
+        let active_layer = resolved
+            .stack
+            .iter()
+            .find(|s| s.active)
+            .map(|s| s.layer.clone())
+            .unwrap_or_else(|| "none".to_string());
+        Ok(SkillProvenance {
+            stack: resolved.stack,
+            active_layer,
+        })
     }
 
     /// Search skills using a filter. Returns results sorted by relevance score.
@@ -887,6 +996,7 @@ impl SkillLoader {
                     .map(|idx| PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{}", idx.file)))
                     .unwrap_or_else(|| PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{name}")));
 
+                let stack = single_source_stack(&file_path);
                 result.push(ResolvedSkill {
                     name: name.to_string(),
                     description: entry.description.clone(),
@@ -908,6 +1018,7 @@ impl SkillLoader {
                         model_invocable: !entry.disable_model_invocation,
                         user_invocable: entry.user_invocable,
                     },
+                    stack,
                 });
 
                 // Recurse into dependencies
@@ -941,6 +1052,7 @@ impl SkillLoader {
                         let description = Self::extract_description_legacy(&content);
                         seen.insert(name.clone());
 
+                        let stack = single_source_stack(&skill_md);
                         skills.push(ResolvedSkill {
                             name,
                             description,
@@ -959,6 +1071,7 @@ impl SkillLoader {
                                 missing_contract: true,
                             },
                             invocation: SkillInvocationPolicy::default(),
+                            stack,
                         });
                     }
                 } else if let Some(ext) = path.extension() {
@@ -969,6 +1082,7 @@ impl SkillLoader {
                                 continue;
                             }
                             seen.insert(name_owned.clone());
+                            let stack = single_source_stack(&path);
                             skills.push(ResolvedSkill {
                                 name: name_owned,
                                 description: format!(".skill.json: {}", path.display()),
@@ -987,6 +1101,7 @@ impl SkillLoader {
                                     missing_contract: true,
                                 },
                                 invocation: SkillInvocationPolicy::default(),
+                                stack,
                             });
                         }
                     }
@@ -1449,6 +1564,7 @@ mod tests {
             admission: SkillAdmission::Admitted,
         
             invocation: SkillInvocationPolicy::default(),
+            stack: Vec::new(),
 };
         let needs_work = ResolvedSkill {
             admission: SkillAdmission::NeedsWork {
@@ -1457,6 +1573,7 @@ mod tests {
                 missing_contract: true,
             },
             invocation: SkillInvocationPolicy::default(),
+            stack: Vec::new(),
             ..admitted.clone()
         };
         let filter = SkillFilter::default();
@@ -1486,6 +1603,7 @@ mod tests {
                 missing_contract: true,
             },
             invocation: SkillInvocationPolicy::default(),
+            stack: Vec::new(),
         }
     }
 
