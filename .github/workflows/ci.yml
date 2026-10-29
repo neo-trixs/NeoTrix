@@ -215,6 +215,8 @@ jobs:
       #   **这是设计意图**（强制重审），不是故障。
       - name: "License/provenance gate (signed exception; re-review due 2026-12-01)"
         run: bash plugins/scripts/check-license.sh
+      - name: "Supply chain gate (hooks / npm scripts / plugins/scripts / MCP config pinned sha256; no dangerous patterns)"
+        run: bash plugins/scripts/check-supply-chain.sh
       # 2026-09-29 加（B1 元门）。它是**检查其他门的门**：
       #   ① 非空门   —— 注入已知违规，该门必须变红（否则是永远绿的假门）
       #   ② 可满足性 —— 存在已知合规输入，该门必须变绿（否则是恒红的门）
@@ -718,6 +720,19 @@ jobs:
         with:
           name: nt-cli-e2e-evidence
           path: ${{ runner.temp }}/nt-cli-e2e
+
+  # Phase 3: cockpit demo gate (G6)
+  #   跑 `nt_cockpit_demo.py --selftest`：合成快照夹具 ⇒ 证明「该判红的判红」。
+  #   ⛔ 不主张「浏览器端到端」：selftest 不起浏览器，渲染判据仍是 nt_ui_contract.py + 人眼。
+  #   证明 CLI 快照与面板第 0 块同源（nt_cockpit::snapshot）。
+  neobot-cockpit-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - name: "neobot cockpit demo gate (--selftest)"
+        run: python3 plugins/scripts/ops/nt_cockpit_demo.py --selftest
 
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
   # 为什么单开一个 job 而不是塞进 `test`：

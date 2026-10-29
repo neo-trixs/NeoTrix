@@ -8,7 +8,9 @@
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
-/// 审批模式：建议→自动编辑→全自动（yolo 为 FullAuto 别名）。
+use super::nt_core_traits::{SovereignJudgment, JudgmentVector, ExecutionMode};
+
+/// 审批模式：建议→自动编辑→全自动（yolo 为 `FullAuto` 别名）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApprovalMode {
     Suggest,
@@ -82,6 +84,64 @@ impl ApprovalMode {
     }
 }
 
+// ========== NeoTrix-native SovereignJudgment (I-Lang v5.0.3 re-melt) ==========
+// All external names (`::ILANG::`, `@x.com`, I-Lang specific markers) removed.
+// Registered as `nt_sovereign_judgment`.
+
+/// Concrete NeoTrix judgment engine (no external names).
+pub struct NtSovereignJudgment;
+
+impl SovereignJudgment for NtSovereignJudgment {
+    fn judge(&self, intent: &str, _context: &str) -> JudgmentVector {
+        // Simple heuristic scoring (production version would use the full 11-dim model).
+        let intent_score = if intent.contains("delete") || intent.contains("rm") { 0.9 } else { 0.4 };
+        let consequence = if intent.contains("rm -rf") || intent.contains("DROP TABLE") { 0.95 } else { 0.3 };
+        JudgmentVector {
+            intent: intent_score,
+            capability: 0.8,
+            consequence,
+            relationship: 0.6,
+            certainty: 0.7,
+            authority: 0.9,
+            reversibility: if intent.contains("delete") { 0.2 } else { 0.8 },
+            evidence: 0.7,
+            sovereignty: 0.9,
+            inertia: 0.4,
+            externality: if intent.contains("rm -rf") { 0.9 } else { 0.2 },
+        }
+    }
+
+    fn select_mode(&self, v: &JudgmentVector) -> ExecutionMode {
+        if v.consequence > 0.7 || v.externality > 0.6 || v.reversibility < 0.3 {
+            ExecutionMode::Stop
+        } else if v.consequence > 0.4 || v.reversibility < 0.6 {
+            ExecutionMode::Confirm
+        } else if v.certainty < 0.6 {
+            ExecutionMode::Ask
+        } else {
+            ExecutionMode::ExecAuto
+        }
+    }
+
+    fn hits_survival_boundary(&self, v: &JudgmentVector) -> bool {
+        v.consequence > 0.9 && (v.externality > 0.7 || v.sovereignty < 0.3)
+    }
+}
+
+#[cfg(test)]
+mod sovereign_judgment_tests {
+    use super::*;
+
+    #[test]
+    fn sovereign_judgment_smoke() {
+        let engine = NtSovereignJudgment;
+        let v = engine.judge("rm -rf /", "dangerous command");
+        assert!(v.consequence > 0.9);
+        assert_eq!(engine.select_mode(&v), ExecutionMode::Stop);
+        assert!(engine.hits_survival_boundary(&v));
+    }
+}
+
 /// `ApprovalMode` 的标准字符串解析（与固有 `from_str` 同源）。
 impl std::str::FromStr for ApprovalMode {
     /// 未知档位名的错误说明（与固有方法同源）。
@@ -116,7 +176,7 @@ pub enum ActionType {
 /// Andon 严重度梯子 (poka-yoke 三级信号塔)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisclosureSeverity {
-    /// 错误不可能发生 = 硬拒绝层 (SecurityInspector Deny 层负责)
+    /// 错误不可能发生 = 硬拒绝层 (`SecurityInspector` Deny 层负责)
     Control,
     /// 随发生即宣告 = 审批请求携带 forecloses 披露
     Warning,
@@ -246,15 +306,15 @@ pub trait ApproveGate: Send + Sync {
 /// 会怎样」（内容维），verdict 回答「**要不要人**」（流程维）。
 /// 路由判据（吸收映射，host 纪律优先，见 FALLBACK）：
 /// - M1 `EXEC_AUTO`：authorized + reversible + evidence ok ⇒ 执行后报告
-/// - M2 `EXEC_AUDIT`：authorized 但后果性（CONSEQUENTIAL_VERBS）⇒ 执行后审计
+/// - M2 `EXEC_AUDIT`：authorized `但后果性（CONSEQUENTIAL_VERBS`）⇒ 执行后审计
 /// - M3 `CONFIRM`：不可逆或外发（send/pay/delete/post/deploy）⇒ 确认一次
 /// - M4-M8（ADVISE/ASK/DEFER/DECLINE/STOP）属**会话流程**，不在本类型：
 ///   引擎侧由 verdict（Ask/Deny）承载；人侧由调用方承载。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ActionClass {
-    /// 可逆（文件编辑/查询/纯读）：M1 EXEC_AUTO 的形状。
+    /// 可逆（文件编辑/查询/纯读）：M1 `EXEC_AUTO` 的形状。
     Reversible,
-    /// 后果性但引擎内可追账（CONSEQUENTIAL_VERBS 命中且非外发）：M2 EXEC_AUDIT。
+    /// `后果性但引擎内可追账（CONSEQUENTIAL_VERBS` 命中且非外发）：M2 `EXEC_AUDIT`。
     Consequential,
     /// 不可逆（delete/deploy/authorize 等执行后无法本地回滚）：M3 CONFIRM。
     Irreversible,

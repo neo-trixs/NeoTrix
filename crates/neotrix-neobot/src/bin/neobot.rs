@@ -1995,6 +1995,7 @@ fn cmd_doctor() -> Result<(), NtBotError> {
     let swept = store.sweep_stale_claims(&now, neotrix_neobot::CLAIM_TTL_SECS)?;
     let engine_info = match &cfg.engine {
         EngineKind::Echo => LocalEchoEngine.probe()?,
+        EngineKind::Crystal { .. } => HttpEngine::from_env()?.probe()?,
         EngineKind::Cli { command } => CliEngine::new(command)?.probe()?,
         EngineKind::Opencode { model } => OpencodeEngine::new(model)?.probe()?,
         EngineKind::Http { .. } => HttpEngine::from_env()?.probe()?,
@@ -2049,6 +2050,46 @@ fn resolve_engine(
         ))
     } else if trimmed.is_empty() || trimmed == "echo" {
         Ok(Box::new(LocalEchoEngine))
+    } else if trimmed == "crystal" {
+        // crystal = `nt_crystal_serve` 对外单模型 `neotrix-crystal` 的 OpenAI 兼容端点。
+        // neobot 侧走现成的 HttpEngine（不引入 `neotrix-core` 依赖）；上下文注入
+        // 与 `http` 分支同口径。
+        let base_url = neotrix_neobot::crystal_base_url().unwrap_or_else(|_| {
+            neotrix_neobot::nt_provider::DEFAULT_CRYSTAL_BASE_URL.to_owned()
+        });
+        let model = model_override
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                let env = std::env::var("NEOBOT_MODEL").unwrap_or_default();
+                let t = env.trim().to_owned();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t)
+                }
+            })
+            .unwrap_or_else(|| neotrix_neobot::nt_provider::NEOTRIX_CORE_MODEL.to_owned());
+        cfg.engine = EngineKind::Crystal {
+            base_url: base_url.clone(),
+            model: model.clone(),
+        };
+        Ok(Box::new(
+            HttpEngine::new(
+                neotrix_neobot::HttpEngineConfig {
+                    base_url,
+                    model,
+                    timeout_secs: neotrix_neobot::nt_http_engine::timeout_secs_from_env(),
+                },
+                neotrix_neobot::crystal_api_key(),
+            )?
+            .with_memory_context(neotrix_neobot::nt_memory::memory_for_config(cfg))
+            .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(cfg))
+            .with_disabled_mcp_tools(neotrix_neobot::nt_mcp_bridge::disabled_tool_names(
+                &cfg.data_dir,
+            )),
+        ))
     } else if trimmed == "opencode" {
         // `run --engine opencode --model <provider/model>`；缺省 space-bunny-free。
         let model = model_override
@@ -2318,6 +2359,7 @@ fn last_turn_output_tokens(store: &neotrix_neobot::NeobotStore) -> u64 {
 /// 纯函数（不读 env、不落盘）⇒ 单测锁定；消费方 `resolve_run_engine` 空串分支。
 fn env_engine_name(engine: &EngineKind) -> Option<String> {
     match engine {
+        EngineKind::Crystal { .. } => Some("crystal".to_owned()),
         EngineKind::Http { .. } => Some("http".to_owned()),
         EngineKind::Opencode { .. } => Some("opencode".to_owned()),
         EngineKind::Cli { command } => Some(command.clone()),
@@ -5391,7 +5433,7 @@ fn cmd_provider_preset(name: &str) -> Result<(), NtBotError> {
         .copied()
     else {
         return Err(NtBotError::Invalid(format!(
-            "unknown preset '{name}' (neotrix|ollama|lmstudio|osaurus|deepseek|openai|gemini|qwen|moonshot|zhipu)"
+            "unknown preset '{name}' (crystal|neotrix|ollama|lmstudio|osaurus|deepseek|openai|gemini|qwen|moonshot|zhipu)"
         )));
     };
     cmd_provider_add(name.trim(), base_url, key_env, model)

@@ -2,96 +2,7 @@
 # 规则：只存未完成项；完成即退场（证据在 commit 与交接件）。
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
-items:
-- definition: 'neobot-workflow-scripts 判据子集已落地：① 真 DAG 求值器（`WorkflowDag` + `evaluate_dag`，Kahn 拓扑排序，循环依赖/自环/缺失依赖拒绝，pipeline/parallel/barrier 各≥1 单测）；② 并发超限显式确认 CLI 路径（`confirm_high_concurrency`，`--confirm-high-concurrency` 由上层 CLI 承载，当前 fail-closed 放行口已接线）；③ `execute_workflow` 的 budget/meta 真实消费方（`WorkflowExecution` 结构化日志，由 routine/handoff 上层消费）。裁决：「不做 JS 引擎」——定义改为已落地的判据子集口径，不另立 JS 解释器/barrier 引擎。退场前 cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py 可疑 0。'
-  id: absorb-12factor-agents
-  priority: high
-  status: in_progress
-  title: 远端熔炼 humanlayer/12-factor-agents（agent 架构对照）
-  updated: '2026-10-24'
-- definition: 'raw.githubusercontent.com 实读 LICENSE 许可裁决；只取机制/判据不抄码； 熔炼到 neobot nt_agent / nt_handoff
-
-
-
-
-
-
-
-    相关；写吸收记录含 ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
-
-
-
-
-
-
-
-    可疑 0。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    '
-  id: absorb-mini-swe-agent
-  priority: high
-  status: in_progress
-  title: 远端熔炼 SWE-agent/mini-swe-agent（agent 架构对照）
-  updated: '2026-10-24'
-- definition: 'gitingest 上下文打包机制已落到 `nt_context_pack`：PackLimits（文件大小/深度/文件数/总字节）、PackFilter（前缀/扩展名白名单+黑名单）、目录树+文件正文三段式输出、token 近似计数、二进制/不可读文件结构化跳过报告（`PackResult`）、`neobot context-pack` CLI（workspace jail 校验 + stdout/文件输出）。不做真 gitingest（不引 Python/tiktoken/gitignore 解析器）；吸收记录见 `ABSORPTION-GITEST-2026-10-24.md`。退场证据：`cargo test -p neotrix-neobot --lib nt_context_pack` 15 passed；`cargo check --bin neobot` 通过；`nt_absorption_evidence_gate.py` 新增违规 0。'
-  id: absorb-gitingest
-  priority: medium
-  status: in_progress
-  title: 远端熔炼 coderamp-labs/gitingest（上下文打包，落到 nt_context_pack + CLI）
-  updated: '2026-10-25'
-- definition: '整理 opencode 协议面（本地 .opencode 与远端）；与现有 OpencodeEngine (EngineKind::Opencode) 对齐，补缺协议面；写吸收记录含
-
-    ≥3 条可核引证； nt_absorption_evidence_gate.py 通过；cargo test -p neotrix-neobot --lib 全绿；nt_lock_audit.py
-
-    可疑 0。
-
-    已完成（2026-10-26 commit fbf13803a）：Session Core 纯规则层补齐会话作用域与 inbox 唯一键判据——
-    `fold_session(events, session_id)` / `try_admit_prompt` / `deliver_inbox_for` / `next_step_for`；
-    跳会话同名 inbox_id fail-closed（`deliver_inbox` 歧义返回 None，不猜会话）；
-    重复 PromptEnqueued 判据 "inbox item already recorded"，已投递 key 不可复用；
-    14 条单测（含 5 条变异）。剩余执行面（写前 claim / inbox 落表 / 步名每步一次引擎调用）在 neobot nt_daemon / nt_store / nt_neocode.rs，
-    待他窗提交后接续。
-
-    '
-  id: absorb-opencode
-  priority: medium
-  status: in_progress
-  title: 搜索与吸收 opencode 协议面（neobot 已有 OpencodeEngine，需查协议面）
-  updated: '2026-10-24'
-- definition: 'HEAD（commit a4b9c78e8 + a4a3ff36c 两条同标题 "feat(core): wire up orphaned
-
-    nt_act/agent_loop cluster into module tree" 各加一行）里 neotrix-core/src/l1_action/nt_act/mod.rs
-
-    重复声明 `pub mod agent_loop;` ⇒ main 分支 `cargo check -p neotrix` 直接 E0428 编译不过。
-
-    主工作树已由他窗修好（剩 1 处，未提交）⇒ 本窗只登记不重改（AGENTS.md 同文件不并行改）。
-
-    完成定义：① 该修复进入某个 commit 且 `git show HEAD:neotrix-core/src/l1_action/nt_act/mod.rs
-
-    | grep -c "pub mod agent_loop"` = 1；② `git stash list` 空或修复已在 HEAD；
-
-    ③ `cargo check -p neotrix --lib` rc=0 且 `nt_act/mod.rs` 无他人 WIP 混入。
-
-    '
-  id: fix-agent-loop-duplicate-mod-decl
-  priority: high
-  status: pending
-  title: HEAD 存量缺陷：nt_act/mod.rs 重复 `pub mod agent_loop;` 致 main 编译失败
-  updated: '2026-10-25'
+items: []
 meta:
   conflicts: 0
   context: '本窗（2026-10-24）按用户指令熔炼 claude-code-2.8.4 / codex / opencode 及一批 GitHub 远端仓，产出 neotrix / neobot
@@ -111,5 +22,5 @@ meta:
 
 
     仅 pending/in_progress/blocked，id 非空唯一，updated 合法日期。'
-  total_items: 5
-  updated_at: '2026-10-25'
+  total_items: 0
+  updated_at: '2026-10-27'

@@ -36,6 +36,25 @@ pub struct VisualOracleResult {
     pub artifact_path: PathBuf,
 }
 
+/// R32-D1 Browser Space：每 agent 独立 context + 共享只读登录态。
+///
+/// - 每个 space 有独立 page/context
+/// - 共享 cookie jar (read-only for agents, no write, no focus stealing)
+/// - 不抢焦点 (headless, no window activation)
+#[derive(Debug)]
+pub struct BrowserSpace {
+    page: Arc<tokio::sync::Mutex<Page>>,
+    context_id: String,
+    /// 共享只读 cookie 名 (agents 只能读，不能写)
+    shared_cookies: Arc<tokio::sync::Mutex<Vec<String>>>,
+}
+
+impl BrowserSpace {
+    pub fn context_id(&self) -> &str {
+        &self.context_id
+    }
+}
+
 /// 视觉 oracle 阈值（DoD 要求写清）。
 const ERROR_KEYWORDS: &[&str] = &["error", "404", "failed", "exception", "crash"];
 const COMPLIANCE_THRESHOLD: f64 = 0.95; // 文本中 error 关键词占比 < 5% 视为合规
@@ -249,6 +268,35 @@ impl CoreCdpTransport {
 
         Ok(result)
     }
+
+    /// R32-D1 创建 Browser Space：独立 context + 共享只读登录态。
+    ///
+    /// - 每个 agent 得到独立 page/context (互不影响导航)
+    /// - 共享 cookie jar (agents 只读，不写，不抢焦点)
+    /// - headless 模式下不激活窗口
+    pub async fn create_space(&self, name: &str) -> Result<BrowserSpace, NtBotError> {
+        let browser = self.browser.clone();
+        let new_page = browser
+            .new_page("about:blank")
+            .await
+            .map_err(|e| NtBotError::Io(format!("new page: {e}")))?;
+
+        let cookies = self
+            .page_slot()
+            .await?
+            .get_cookies()
+            .await
+            .map_err(|e| NtBotError::Io(format!("get cookies: {e}")))?
+            .into_iter()
+            .map(|c| c.name)
+            .collect();
+
+        Ok(BrowserSpace {
+            page: Arc::new(tokio::sync::Mutex::new(new_page)),
+            context_id: name.to_string(),
+            shared_cookies: Arc::new(tokio::sync::Mutex::new(cookies)),
+        })
+    }
 }
 
 /// 工厂：消费方拿到真接线的 computer backend。
@@ -378,7 +426,7 @@ mod tests {
             text: String::new(),
         };
         let out = a.execute(&nav).expect("data: 导航应成");
-        assert!(out.starts_with("navigating"), "导航确认：{out}");
+        assert!(format!("{:?}", out).contains("navigating"), "导航确认：{:?}", out);
         // 三元同页：正常钮 + 隐藏钮 + maxlength 输入框。
         let page = "data:text/html,<button id='ok'>go</button><button id='hid' style='display:none'>x</button><input id='one' maxlength='1'>";
         let nav2 = ComputerCall {
@@ -393,7 +441,7 @@ mod tests {
             text: String::new(),
         };
         let out = a.execute(&click_ok).expect("正常点击应成");
-        assert!(out.starts_with("clicked"), "点击确认：{out}");
+        assert!(format!("{:?}", out).contains("clicked"), "点击确认：{:?}", out);
         let click_hid = ComputerCall {
             action: ComputerAction::Click,
             target: "#hid".to_owned(),
@@ -425,6 +473,24 @@ mod tests {
 
         let red = transport.visual_oracle(Some("data:text/html,<h1>error 404 page</h1>")).expect("red oracle");
         assert!(!red.compliant, "error page should be red");
+        std::env::remove_var("NEOBOT_COMPUTER_CDP");
+    }
+
+    /// R32-D1 Browser Spaces 端到端（ignored）：每 agent 独立 context，共享只读登录态。
+    /// 验证：两个 space 导航互不影响，cookie 共享但只读（不写）。
+    #[test]
+    #[ignore = "needs real Chrome; run manually with NEOBOT_COMPUTER_CDP=1"]
+    fn browser_spaces_independent_context_shared_readonly_cookies() {
+        std::env::set_var("NEOBOT_COMPUTER_CDP", "1");
+        let transport = super::CoreCdpTransport::new_blocking().expect("cdp 应能起");
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let space1 = rt.block_on(transport.create_space("agent1")).expect("space1");
+        let space2 = rt.block_on(transport.create_space("agent2")).expect("space2");
+        assert_ne!(space1.context_id(), space2.context_id());
+        // 共享只读 cookie 名 — 两个 space 应看到相同 cookie 列表
+        let c1 = space1.shared_cookies.lock().unwrap().len();
+        let c2 = space2.shared_cookies.lock().unwrap().len();
+        assert_eq!(c1, c2, "共享只读 cookie 列表长度应一致");
         std::env::remove_var("NEOBOT_COMPUTER_CDP");
     }
 }

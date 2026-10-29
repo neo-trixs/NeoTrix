@@ -1770,6 +1770,8 @@ mod tests {
     #[test]
     fn tool_schemas_含_mcp_工具() {
         use super::tool_schemas;
+        // 清空缓存（防前序测试污染；测试是进程级全局）。
+        crate::nt_mcp_bridge::__set_cached_tool_schemas(Vec::new());
         crate::nt_mcp_bridge::__set_cached_tool_schemas(vec![crate::nt_mcp_bridge::McpToolSchema {
             server: "demo".to_owned(),
             tool: "echo".to_owned(),
@@ -1785,6 +1787,7 @@ mod tests {
             "MCP 工具必须进模型 schema：{names:?}"
         );
         // 形状规范化：缺 type/properties 的 schema 要补骨架（否则部分端点 400）。
+        crate::nt_mcp_bridge::__set_cached_tool_schemas(Vec::new());
         crate::nt_mcp_bridge::__set_cached_tool_schemas(vec![crate::nt_mcp_bridge::McpToolSchema {
             server: "demo".to_owned(),
             tool: "bare".to_owned(),

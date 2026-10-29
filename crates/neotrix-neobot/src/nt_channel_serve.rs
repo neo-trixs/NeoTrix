@@ -109,6 +109,11 @@ fn engine_for(config: &NeobotConfig) -> Result<Box<dyn crate::nt_engine::EngineA
     use crate::{EngineKind, HttpEngine};
     match &config.engine {
         EngineKind::Echo => Ok(Box::new(LocalEchoEngine)),
+        // crystal 是 OpenAI 兼容端点（内部自选池/编排）⇒ 与 Http 同路，
+        // 端点/key 由调用方（`from_env`）注入 `EngineKind::Crystal` 时解析。
+        EngineKind::Crystal { .. } => HttpEngine::from_env()
+            .map(|e| Box::new(e) as Box<dyn crate::nt_engine::EngineAdapter>)
+            .map_err(|err| err.to_string()),
         EngineKind::Cli { command } => CliEngine::new(command)
             .map(|e| Box::new(e) as Box<dyn crate::nt_engine::EngineAdapter>)
             .map_err(|err| err.to_string()),
