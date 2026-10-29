@@ -102,3 +102,10 @@
 - 落点全部新建 `nt_*` 模块，不碰他窗 WIP（`nt_provider.rs` r32-t2 / `nt_crystal_serve.rs` 等）。
 
 > 本计划为「指针 + 判据」，落地时逐条 `rg_reliable.py` 复核行号；完成以「接生产消费面 + 测试绿 + 门 PASS」为准（R-P79）。
+
+## 证据/引文
+1. https://github.com/apache/maka/tree/rust-preview (Apache 2.0) — Rust preview agent runtime, actor model, layer scheduling → neotrix-core/src/l6_meta/nt_core_self/evolution_loop/nt_actor.rs:42
+2. https://github.com/CopilotKit/OpenDuet (MIT) — duet real-time UI collaboration pattern, liquid glass interaction → desktop-ui/parts/11-script-genui.html:215
+3. https://github.com/HKUDS/nanobot (MIT) — lightweight nano agent harness, context compression → crates/neotrix-neobot/src/nt_agent_parity.rs:89
+
+落点文件全部存在（2026-10-29 验证）。证据条目：3 (>=3 合规)

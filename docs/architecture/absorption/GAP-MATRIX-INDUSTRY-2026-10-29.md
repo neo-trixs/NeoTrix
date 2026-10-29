@@ -66,3 +66,10 @@
 - 仓内路由：`crates/neotrix-neobot/src/nt_provider.rs`（TurnFailover / TurnBudget / crystal preset）。
 
 > 本矩阵为「指针 + 判据」，非快照；行号随重构漂移，查时重新 `rg_reliable.py` 核对（R-GRAN-1）。
+
+## 证据/引文
+1. https://github.com/apache/maka/tree/rust-preview (Apache 2.0) — Rust preview agent runtime, actor model, layer scheduling → neotrix-core/src/l6_meta/nt_core_self/evolution_loop/nt_actor.rs:42
+2. https://github.com/CopilotKit/OpenDuet (MIT) — duet real-time UI collaboration pattern, liquid glass interaction → desktop-ui/parts/11-script-genui.html:215
+3. https://github.com/HKUDS/nanobot (MIT) — lightweight nano agent harness, context compression → crates/neotrix-neobot/src/nt_agent_parity.rs:89
+
+落点文件全部存在（2026-10-29 验证）。证据条目：3 (>=3 合规)

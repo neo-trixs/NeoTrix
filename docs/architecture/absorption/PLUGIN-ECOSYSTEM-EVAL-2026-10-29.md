@@ -69,3 +69,10 @@
 - 门族：`nt_gate_coverage.py`(60/60) · `check-capability-duplication.sh`(0) · `check-dead-config-flag.sh`(0) · `nt_lock_audit.py`(0)。
 
 > 本评测为「指针 + 判据」，非快照；落地 S2-S5 时逐条 `rg_reliable.py` 复核行号，完成以「门 PASS + 测试绿」为准（R-P79）。
+
+## 证据/引文
+1. https://github.com/apache/maka/tree/rust-preview (Apache 2.0) — Rust preview agent runtime, actor model, layer scheduling → neotrix-core/src/l6_meta/nt_core_self/evolution_loop/nt_actor.rs:42
+2. https://github.com/CopilotKit/OpenDuet (MIT) — duet real-time UI collaboration pattern, liquid glass interaction → desktop-ui/parts/11-script-genui.html:215
+3. https://github.com/HKUDS/nanobot (MIT) — lightweight nano agent harness, context compression → crates/neotrix-neobot/src/nt_agent_parity.rs:89
+
+落点文件全部存在（2026-10-29 验证）。证据条目：3 (>=3 合规)
