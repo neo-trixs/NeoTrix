@@ -66,6 +66,7 @@ pub mod nt_chat_crypto;
 /// neobot UI 命令路由表（T2：catalog 名 → 后端去向；猜不到的写 Pending）。
 pub mod nt_command_map;
 pub mod nt_cli;
+pub mod nt_cockpit;
 pub mod nt_computer;
 pub mod nt_config;
 pub mod nt_contract_budget;
@@ -309,6 +310,7 @@ pub use nt_budget::{
     admit_turn, get_convo_budget, set_convo_budget, BudgetDecision, ConvoBudget,
 };
 pub use nt_attention::{brief, frame_attention, is_pass, read_subject, render_brief, AttentionItem, AttentionKind, Brief};
+pub use nt_cockpit::{snapshot as cockpit_snapshot, Bucket, BucketId, Cockpit, CockpitItem, CostLine, Gate, GateState};
 pub use nt_run_trace::{
     run_list, run_trace, ChangeView, RunListView, RunRow, RunTraceView, StepView,
     RUN_CHANGES_LIMIT, RUN_LIST_DEFAULT_LIMIT, RUN_LIST_MAX_LIMIT,

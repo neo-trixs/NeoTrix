@@ -84,6 +84,15 @@ enum Cmd {
     Init,
     /// 自检（含崩溃残留回收 + 过期认领释放计数）.
     Doctor,
+    /// 驾驶舱快照（只读）：分桶 / 交付门 / 空转迹象 / 成本.
+    Cockpit {
+        /// 归属会话（给出时附带该会话成本行；缺省不算成本）.
+        #[arg(long)]
+        convo: Option<String>,
+        /// 机器可读：JSON（供 UI / 脚本消费）.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
     /// 跑一轮本地任务.
     Run {
         /// 任务标题.
@@ -1120,6 +1129,7 @@ fn real_main() -> Result<(), NtBotError> {
     match cmd {
         Cmd::Init => cmd_init(),
         Cmd::Doctor => cmd_doctor(),
+        Cmd::Cockpit { convo, json } => cmd_cockpit(convo.as_deref(), json),
         Cmd::Channel { cmd } => match cmd {
             ChannelCmd::List => cmd_channel_list(),
             ChannelCmd::Probe { channel } => cmd_channel_probe(&channel),
@@ -1929,6 +1939,47 @@ fn atomic_write(path: &std::path::Path, data: &[u8]) -> Result<(), NtBotError> {
     file.sync_all()?;
     drop(file);
     std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// 驾驶舱快照（只读）：分桶 + 交付门 + 空转 + 成本。
+///
+/// 人读形态与 JSON 是同一份数据（同一 `snapshot` 调用），不另算一套。
+fn cmd_cockpit(convo: Option<&str>, json: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    let c = neotrix_neobot::nt_cockpit::snapshot(&store, convo, now)?;
+    if json {
+        let s = serde_json::to_string(&c)
+            .map_err(|e| NtBotError::Invalid(format!("cockpit json: {e}")))?;
+        println!("{s}");
+        return Ok(());
+    }
+    println!(
+        "neobot cockpit: gate={} all_clear={} at={}",
+        c.gate.state.as_str(),
+        c.all_clear,
+        c.generated_at
+    );
+    for reason in &c.gate.reasons {
+        println!("  gate: {reason}");
+    }
+    for b in &c.buckets {
+        println!("[{}] {} ({})", b.id, b.title, b.count);
+        for it in &b.items {
+            println!("  - {} | {}", it.title, it.reason);
+        }
+    }
+    for s in &c.stall {
+        println!("  stall: {s}");
+    }
+    if let Some(cost) = &c.cost {
+        println!(
+            "  cost: turns={} measured={} unknown={} usd={:.4}",
+            cost.turns, cost.measured_rows, cost.unmeasured_rows, cost.total_usd
+        );
+    }
     Ok(())
 }
 
