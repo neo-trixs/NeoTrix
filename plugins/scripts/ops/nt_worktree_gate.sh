@@ -33,6 +33,9 @@ CMD=${1:-check}
 # 目标磁盘告警阈值（MB），超过即视为可回收
 TARGET_WARN_MB=${NT_WT_TARGET_MB:-1024}
 SALVAGE_ROOT=${NT_WT_SALVAGE:-$REPO/.neotrix/worktree-salvage}
+# 主树 target「书面保留决定」文件（TODO main-tree-target-cap 判据的另一支）：
+# 存在且未过期且 cap_mb ≥ 实测 ⇒ 不再打超 cap 告警，改打一行 ℹ️（不静默）。
+MAIN_TARGET_KEEP=${NT_WT_MAIN_TARGET_KEEP:-$REPO/.neotrix/main-target-keep}
 
 say() { echo "$@"; }
 hr() { say "------------------------------------------------------------"; }
@@ -106,11 +109,25 @@ EOF
             say "[worktree-gate]    提交：git add <显式路径> && git commit --only <同一批>（⛔ 共享 index 下禁 -A）"
         fi
         # 主树 target 超 cap：只提示，不自动删（clean 不清主树）。
-        _adv=$(main_target_advice "$mtmb" "${NT_WT_TARGET_CAP_MB:-10240}")
-        if [ -n "$_adv" ]; then
-            say "[worktree-gate] ⚠️  $_adv"
-            say "[worktree-gate]    clean **不清主树**（保留 rebuild 成本判断）：需要时人工 cargo clean，先确认无 cargo/rustc 在跑"
+        # 2026-10-30：支持「书面保留决定」(.neotrix/main-target-keep)（TODO main-tree-target-cap
+        # 判据②）—— 生效内打 ℹ️；过期 / 低于实测 / 畸形 ⇒ 回到 ⚠️（fail-open，不给静默通过）。
+        _keep_txt=""
+        if [ -f "$MAIN_TARGET_KEEP" ]; then
+            _keep_txt=$(cat "$MAIN_TARGET_KEEP" 2>/dev/null)
         fi
+        _adv=$(main_target_advice "$mtmb" "${NT_WT_TARGET_CAP_MB:-10240}" "$_keep_txt" "${NT_WT_TODAY:-$(date +%Y-%m-%d)}")
+        case "$_adv" in
+            keep\|*)
+                say "[worktree-gate] ℹ️  ${_adv#keep|}"
+                say "[worktree-gate]    来源 $MAIN_TARGET_KEEP —— 到期后须重新决策或 cargo clean"
+                ;;
+            "") : ;;
+            *)
+                say "[worktree-gate] ⚠️  $_adv"
+                say "[worktree-gate]    clean **不清主树**（保留 rebuild 成本判断）：需要时人工 cargo clean，先确认无 cargo/rustc 在跑"
+                say "[worktree-gate]    或书面保留决定：写 $MAIN_TARGET_KEEP（cap_mb/decided/verify_by/reason；过期自动失效）"
+                ;;
+        esac
     fi
     hr
     say "[worktree-gate] worktree=$(( $(list_worktrees | wc -l) )) 个 | 合计 ${tot_mb}M | target 占 ${tot_tmb}M"
@@ -210,9 +227,33 @@ plan_clean() {
 # 主树 target 超 cap 时的提示行；空串表示不提示。纯函数，selftest 可证伪。
 # 为什么只提示不清理：主树 target 是当前窗口正在用的构建缓存，清掉即全量重建；
 # 该不该付这个代价只能由人判断（见 cmd_check 里「主树只报告」的理由）。
+#
+# 2026-10-30 加「书面保留决定」通道（TODO main-tree-target-cap 判据②）：
+#   $3 = 决定文件内容（KEY: value 文本），$4 = 今天（YYYY-MM-DD，selftest 注入用）。
+#   生效条件（三条全中才免告警，缺任一 ⇒ 照旧告警 = fail-open）：
+#     ① cap_mb 可解析为正整数 ② cap_mb ≥ 实测 MB ③ verify_by ≥ 今天（过期即失效）
+#   生效时返回 `keep|<说明>`（调用方打 ℹ️，不是静默通过）。
 main_target_advice() {
     _m=${1:-0}
     _c=${2:-10240}
+    _keep=${3:-}
+    _today=${4:-$(date +%Y-%m-%d)}
+    if [ -n "$_keep" ]; then
+        _kc=$(printf '%s\n' "$_keep" | sed -n 's/^cap_mb:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)
+        # 严格 YYYY-MM-DD：畸形日期不得换取免告警（防「空白支票」）
+        _kexp=$(printf '%s\n' "$_keep" | sed -n 's/^verify_by:[[:space:]]*\([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\)[[:space:]]*$/\1/p' | head -1)
+        _kc=${_kc:-0}
+        if [ "$_kc" -gt 0 ] && [ "$_kc" -ge "$_m" ] && [ -n "$_kexp" ]; then
+            # ISO 日期去连字符后按整数比较（2026-11-13 > 2026-10-30）
+            _exp_n=$(printf '%s' "$_kexp" | tr -d '-')
+            _today_n=$(printf '%s' "$_today" | tr -d '-')
+            if [ "$_exp_n" -ge "$_today_n" ]; then
+                printf 'keep|主树 target %sM ≤ 保留决定 cap %sM（verify_by %s，未到期）\n' \
+                    "$_m" "$_kc" "$_kexp"
+                return 0
+            fi
+        fi
+    fi
     [ "$_m" -ge "$_c" ] || return 0
     printf '主树 target %sM ≥ cap %sM（超 %sM）\n' "$_m" "$_c" "$((_m - _c))"
 }
@@ -449,6 +490,33 @@ cmd_selftest() {
     _adv_under=$(main_target_advice 100 10240)
     _assert "策略-主树超cap有提示" sh -c "printf '%s\n' '$_adv_over' | grep -q '超 284M'"
     _assert_not "策略-主树未超cap无提示" sh -c "printf '%s\n' '$_adv_under' | grep -q '超 '"
+    # 7b. 主树 target「书面保留决定」（2026-10-30，TODO main-tree-target-cap 判据②）：
+    #     生效内免告警；到期 / ceiling 不足 / 缺字段 / 畸形日期 ⇒ 必回告警（fail-open）。
+    _kp_ok='cap_mb: 12288
+verify_by: 2999-01-01
+reason: selftest'
+    _kp_exp='cap_mb: 12288
+verify_by: 2000-01-01
+reason: selftest'
+    _kp_low='cap_mb: 8000
+verify_by: 2999-01-01
+reason: selftest'
+    _kp_nocap='verify_by: 2999-01-01
+reason: selftest'
+    _kp_baddate='cap_mb: 12288
+verify_by: 2999-1-1
+reason: selftest'
+    _adv_keep_ok=$(main_target_advice 10652 10240 "$_kp_ok" 2026-10-30)
+    _assert "保留决定-生效内打keep行(不静默)" sh -c "printf '%s\n' '$_adv_keep_ok' | grep -q '^keep|'"
+    _assert_not "保留决定-生效内不打超cap告警" sh -c "printf '%s\n' '$_adv_keep_ok' | grep -q '超 '"
+    _adv_keep_exp=$(main_target_advice 10652 10240 "$_kp_exp" 2026-10-30)
+    _assert "保留决定-到期必回告警" sh -c "printf '%s\n' '$_adv_keep_exp' | grep -q '超 412M'"
+    _adv_keep_low=$(main_target_advice 10652 10240 "$_kp_low" 2026-10-30)
+    _assert "保留决定-ceiling低于实测必告警" sh -c "printf '%s\n' '$_adv_keep_low' | grep -q '超 412M'"
+    _adv_keep_nocap=$(main_target_advice 10652 10240 "$_kp_nocap" 2026-10-30)
+    _assert "保留决定-缺cap_mb必告警" sh -c "printf '%s\n' '$_adv_keep_nocap' | grep -q '超 412M'"
+    _adv_keep_baddate=$(main_target_advice 10652 10240 "$_kp_baddate" 2026-10-30)
+    _assert "保留决定-畸形日期不得免告警" sh -c "printf '%s\n' '$_adv_keep_baddate' | grep -q '超 412M'"
     trap - EXIT
     rm -rf "$_fx"
     say "[worktree-gate] selftest: $_pass 通过 / $_fail 失败"

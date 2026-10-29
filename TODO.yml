@@ -3,13 +3,6 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 items:
-- definition: 判据：先确认无 cargo/rustc 在跑，然后 cargo clean 或书面记录保留决定；使 nt_worktree_gate.sh check 不再输出主树 target
-    超 cap 提示。当前实测 10655M vs cap 10240M（超 415M，随时间漂移）。
-  id: main-tree-target-cap
-  priority: medium
-  status: pending
-  title: 主树 target 超 cap 的人工决策（~10.6G）
-  updated: '2026-10-29'
 - definition: 判据：nt_absorption_evidence_gate.py --strict 的存量豁免数从 190 下降，且新增违规仍为 0。按家族分批，先同族；引文须含外部 file:line
     或 URL + 我方落点 file:line。
   id: absorption-exempt-citations
@@ -21,5 +14,5 @@ meta:
   conflicts: 0
   context: 2026-10-29 收尾：pagesift-partial-scrape 已落地（commit c9522fd3d）。剩余未完成项：PdfParseMode 决策 / 主树 target
     决策 / 其余恒真判据清理 / 190 份豁免补引文。
-  total_items: 2
+  total_items: 1
   updated_at: '2026-10-30'

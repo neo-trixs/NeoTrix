@@ -1,0 +1,9 @@
+# 主树 target「书面保留决定」（消费方：plugins/scripts/ops/nt_worktree_gate.sh → main_target_advice）
+# 生效条件：cap_mb ≥ 实测 target MB 且 verify_by ≥ 今天；否则自动回到 ⚠️ 告警（fail-open）。
+# 回收动作：确认无 cargo/rustc 在跑 → cargo clean（本文件可由人删除或改写以重新决策）。
+cap_mb: 12288
+decided: 2026-10-30
+verify_by: 2026-11-13
+reason: 实测 target=10652M 且全部在 target/debug（Cargo.toml incremental=false ⇒ 无增量缓存可单清）；
+  cargo clean 的代价是全量重建（多 crate 工作区 30min+），而本阶段吸收/修复循环每轮都要增量构建。
+  取 12288M 上限（余量 1.6G）；到期或超上限即重新告警，届时须重新决策或执行 cargo clean。
