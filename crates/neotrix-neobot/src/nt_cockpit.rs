@@ -329,7 +329,7 @@ pub fn snapshot(
         }
     };
 
-    // ⑤ 空转迹象。
+    // ⑤ 空转迹象（只由已测量事实推出；没有测量的信号不进，避免把「不知道」画成「正常」）。
     let mut stall: Vec<String> = Vec::new();
     for item in &needs_you {
         if item.kind == "approval_breaker" {
@@ -339,6 +339,18 @@ pub fn snapshot(
     for t in &tasks {
         if t.status == TaskStatus::Running && t.attempts >= RETRY_STALL_AT {
             stall.push(format!("任务 {} 已尝试 {} 次仍在跑", t.id, t.attempts));
+        }
+    }
+    // 上下文溢出（已发生证据，不是预测）：转录修剪 / 工具输出降级都落账过 ⇒ 说明
+    // 上下文真的满过一次；没发生过的会话这里就是 0，不编「还剩百分之几」。
+    if let Some(cid) = convo_id {
+        if let Ok((trims, degraded)) = store.convo_context_marks(cid) {
+            if trims > 0 {
+                stall.push(format!("上下文溢出：转录已修剪 {trims} 次（已发生，非预测）"));
+            }
+            if degraded > 0 {
+                stall.push(format!("上下文溢出：工具输出已降级 {degraded} 次（已发生，非预测）"));
+            }
         }
     }
 
