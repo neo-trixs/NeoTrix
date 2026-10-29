@@ -551,6 +551,13 @@ def selftest_runtime(src: str, tmp: str) -> tuple[list[str], bool]:
         print(f"FAIL selftest-node-0 原件运行时断言未全绿（rc={rc}）")
     else:
         lines = [ln for ln in out.splitlines() if ln.startswith("PASS ")]
+        # markdown 面（M 组）必须真的被断言：没有 M00/M01 的 PASS 行 ⇒ 判据缺失，
+        # 而「断言数为 0」极易被读成「验过了」（本项目已犯过同类错，见 R-GRAN）。
+        for need in ("PASS M00 ", "PASS M01 ", "PASS M05 "):
+            if not any(ln.startswith(need) for ln in lines):
+                failures.append(
+                    f"原件运行时断言里缺少「{need.strip()}」⇒ markdown 渲染面未被断言（不是通过，是没测）"
+                )
         print(f"PASS selftest-node-0 原件运行时断言全绿（{len(lines)} 条 PASS；node {node_version(node)}）")
         for ln in lines:
             print(f"     {ln}")
@@ -585,6 +592,42 @@ def selftest_runtime(src: str, tmp: str) -> tuple[list[str], bool]:
         for ln in fail_lines:
             print(f"     {ln}")
     return failures, False
+
+
+def selftest_util_md(node: str | None) -> list[str]:
+    """M 组自证：拆掉 07 的 markdown 转义守卫 ⇒ 必须打红在**预期**断言上。
+
+    与 RUNTIME_MUTATIONS 的区别：那批变异打的是 11（genui）的源码，这批打的是
+    07 里 `escHtml/mdInline/renderMarkdown`（对话气泡 = 模型原文通道）。
+    变异在 node 侧内存里做（不写盘 ⇒ 不留探针在工作树）。
+    """
+    failures: list[str] = []
+    if node is None:
+        print("SKIP: 无 node，M 组变异自证未执行（未验成，勿当通过）")
+        return failures
+    try:
+        proc = subprocess.run(
+            [node, SMOKE, "--util-mutations"], capture_output=True, text=True, timeout=180
+        )
+    except subprocess.TimeoutExpired:
+        return [f"M 组变异自证超时（180s）：{SMOKE}"]
+    except Exception as exc:  # noqa: BLE001 —— 起不来必须显式报红
+        return [f"M 组变异自证起不来：{exc}"]
+    out = (proc.stdout or "") + (proc.stderr or "")
+    for ln in out.splitlines():
+        if ln.startswith(("PASS MUT", "FAIL MUT", "[genui-js-test] M 组变异")):
+            print(f"     {ln}")
+    if proc.returncode != 0:
+        failures.append(f"M 组变异自证未通过（rc={proc.returncode}）：\n{out}")
+        print("FAIL selftest-util-md M 组变异自证未通过")
+        return failures
+    if "变异自证：" not in out:
+        # 防「什么都没跑也算绿」：必须留下自证摘要行。
+        failures.append(f"M 组变异自证没留摘要（rc=0 但输出不像真跑过）：\n{out}")
+        print("FAIL selftest-util-md M 组变异自证缺摘要")
+        return failures
+    print("PASS selftest-util-md M 组变异自证（拆掉 07 转义守卫 ⇒ 打红在预期 M 断言）")
+    return failures
 
 
 def selftest() -> int:
@@ -628,6 +671,9 @@ def selftest() -> int:
         rt_failures, rt_skipped = selftest_runtime(src, tmp)
         failures.extend(rt_failures)
 
+    # M 组（对话气泡 markdown 面）变异自证：不依赖 11 的源码，独立一腿
+    failures.extend(selftest_util_md(find_node()))
+
     if failures:
         for f in failures:
             print(f"selftest FAIL: {f}")
@@ -635,10 +681,11 @@ def selftest() -> int:
     if rt_skipped:
         print("selftest: 结构级自证通过；运行时自证**未执行**（无 node，未验成）")
         return 2
-    total = 2 + len(MUTATIONS) + len(RUNTIME_MUTATIONS)
+    total = 3 + len(MUTATIONS) + len(RUNTIME_MUTATIONS)
     print(
         f"selftest: {total}/{total} 通过"
-        f"（结构：原件绿 + {len(MUTATIONS)} 条变异红；运行时：原件绿 + {len(RUNTIME_MUTATIONS)} 条变异红）"
+        f"（结构：原件绿 + {len(MUTATIONS)} 条变异红；运行时：原件绿 + {len(RUNTIME_MUTATIONS)} 条变异红；"
+        f"M 组：原件绿 + 3 条守卫变异红）"
     )
     return 0
 

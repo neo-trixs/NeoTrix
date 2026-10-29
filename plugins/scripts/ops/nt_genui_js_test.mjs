@@ -12,6 +12,7 @@
  * 怎么跑
  * ------
  *   node plugins/scripts/ops/nt_genui_js_test.mjs desktop-ui/parts/11-script-genui.html
+ *   node plugins/scripts/ops/nt_genui_js_test.mjs --util-mutations   # M 组变异自证（内存里拆守卫）
  *
  * 退出码
  * ------
@@ -36,6 +37,17 @@
  *              路由 id 决定渲染面
  *   C*  计算器：正常算术 / 负数 / 除零约定 / 注入串被拒 / 注入未执行 /
  *              渲染路径对注入串只给「无法安全求值」
+ *   M*  markdown 渲染面（对话气泡 = 模型原文通道，2026-10-30 立）：
+ *        M00 真源可装载（07 的 escHtml/mdInline/renderMarkdown 抠进沙箱）
+ *        M01 模型文本里的 HTML 只成活文本（不产生活节点）
+ *        M02 引号不能闭合 href 属性（URL 里塞 " 不得逃逸）
+ *        M03 非 http(s) 协议不生成锚点（javascript:/data:/vbscript:）
+ *        M04 代码块内容保持转义
+ *        M05 阳性对照：合法 markdown（strong/链接/列表）仍要渲染
+ *        M 组**与目标文件无关**：判的是桌面壳 07 的真实现，不依赖被测 HTML 里有没有它。
+ *           变异自证：`--util-mutations` 在内存里逐条拆掉 07 的转义守卫（不写盘），
+ *           要求每条都打红在**预期编号**上（拆 renderMarkdown 的 escHtml ⇒ M01 等）。
+ *           装载失败 / 判据被删空（< 5 条）都必须判红，不许静默跳过。
  */
 
 import { readFileSync } from 'node:fs'
@@ -294,6 +306,214 @@ function short(v, n = 180) {
   return s.length > n ? s.slice(0, n) + '…' : s
 }
 
+// ── M 组：Markdown 渲染面（对话气泡）─────────────────────────────────────────
+// 为什么单独立一组：`10-script-chat.html` 的 `bubble.innerHTML = renderMarkdown(m.text)`
+// 是桌面壳上**唯一展示模型原文**的通道（m.text 含模型输出）。renderMarkdown 的
+// 「先 escHtml 再套 markdown」不变量一旦破掉，模型回一段 HTML 就在 webview 里执行。
+// 该函数此前只被当**依赖**装载、没有任何断言（装载 ≠ 断言，R-P79 的老毛病）。
+//
+// 判据纪律同上：不能用平铺正则找 `onerror=` —— 转义后的**文本**里当然还留着它。
+// 必须先切出活标签壳，只对壳内下判断（本判据首版在 nt_web_frontend 侧就踩过这个坑）。
+const MD_ALLOWED_TAGS = new Set(['strong', 'em', 'code', 'pre', 'a', 'ul', 'ol', 'li']);
+
+/** 返回 renderMarkdown 输出里的活漏洞列表（空 = 干净）。 */
+function mdLiveHazards(out) {
+  const bad = [];
+  const re = /<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>\s]|\s)*)(\/?)>/g;
+  let m;
+  let last = 0;
+  while ((m = re.exec(out)) !== null) {
+    const textSeg = out.slice(last, m.index);
+    if (textSeg.indexOf('<') !== -1) bad.push('文本段出现裸 <（会被重排成节点）');
+    last = re.lastIndex;
+    const name = m[1].toLowerCase();
+    if (!MD_ALLOWED_TAGS.has(name)) bad.push('活标签不在 markdown 白名单：<' + name + '>');
+    const attrs = m[2];
+    if (/(?:^|[\s/])on[a-z-]+\s*=/i.test(attrs)) bad.push('<' + name + '> 带事件属性');
+    const um = /(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attrs);
+    if (um) {
+      const raw = um[1] != null ? um[1] : um[2] != null ? um[2] : um[3] || '';
+      const probe = raw.replace(/[\u0000-\u0020]/g, '');
+      if (/^(?:java|vb)script:/i.test(probe) || /^data:/i.test(probe)) {
+        bad.push('<' + name + '> 危险协议：' + short(raw));
+      }
+      if (name === 'a' && !/^https?:\/\//i.test(raw)) bad.push('<a> 非 http(s) 链接：' + short(raw));
+      if (name === 'a' && !/\brel\s*=/.test(attrs)) bad.push('<a> 缺 rel=noopener');
+    }
+    const other = attrs.replace(/(?:^|\s)(?:class|rel|href|src)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, ' ');
+    if (other.trim()) bad.push('<' + name + '> 出现白名单外属性：' + short(attrs));
+  }
+  const tail = out.slice(last);
+  if (tail.indexOf('<') !== -1) bad.push('尾部文本出现裸 <');
+  return bad;
+}
+
+/** M 组判据：[id, 描述, fn(renderMarkdown) ⇒ true|失败原因]。真判与变异自证共用。 */
+const MD_CHECKS = [
+  ['M01', '模型文本里的 HTML 被转义成文本（气泡不产生活节点）', (md) => {
+    const o = String(md('<img src=x onerror=globalThis.__PWN=1>'));
+    const bad = mdLiveHazards(o);
+    if (bad.length) return bad.join(' ; ') + ' ⇒ ' + short(o);
+    if (!o.includes('&lt;img')) return '未转义成实体：' + short(o);
+    return true;
+  }],
+  ['M02', '引号不能闭合 href 属性（URL 里塞 " 不得逃逸）', (md) => {
+    const o = String(md('[t](https://ok.dev/a" onmouseover="globalThis.__PWN=2)'));
+    const bad = mdLiveHazards(o);
+    if (bad.length) return bad.join(' ; ') + ' ⇒ ' + short(o);
+    if (/onmouseover/i.test(o) && !o.includes('&quot;')) return '引号未转义：' + short(o);
+    return true;
+  }],
+  ['M03', '非 http(s) 协议不生成锚点（javascript:/data:）', (md) => {
+    for (const c of ['[x](javascript:alert(1))', '[x](data:text/html,<script>alert(1)</script>)', '[x](vbscript:msgbox(1))']) {
+      const o = String(md(c));
+      const bad = mdLiveHazards(o);
+      if (bad.length) return c + ' ⇒ ' + bad.join(' ; ') + ' ⇒ ' + short(o);
+      if (/<a\b/i.test(o)) return c + ' ⇒ 仍生成了锚点：' + short(o);
+    }
+    return true;
+  }],
+  ['M04', '代码块内容保持转义（围栏内 HTML 不得成活节点）', (md) => {
+    const o = String(md('```\n<script>globalThis.__PWN=4</script>\n```'));
+    const bad = mdLiveHazards(o);
+    if (bad.length) return bad.join(' ; ') + ' ⇒ ' + short(o);
+    if (!o.includes('&lt;script')) return '代码块内容未转义：' + short(o);
+    return true;
+  }],
+  ['M05', '阳性对照：合法 markdown 仍要渲染（防「什么都不渲染」式假绿）', (md) => {
+    const b = String(md('**bold**'));
+    if (!/<strong>bold<\/strong>/.test(b)) return '** 未渲染成 strong：' + short(b);
+    const l = String(md('[t](https://ok.dev/p?x=1)'));
+    if (!/<a href="https:\/\/ok\.dev\/p\?x=1"/.test(l)) return '合法链接未渲染：' + short(l);
+    const li = String(md('- a\n- b'));
+    if (!/<ul>/.test(li) || !/<li>/.test(li)) return '列表未渲染：' + short(li);
+    return true;
+  }],
+];
+
+/**
+ * 从「依赖真源」文本里抠出 escHtml/mdInline/renderMarkdown 并装进**独立沙箱**。
+ * M 组与变异自证共用同一装载口径 ⇒ 变异打红与真判同一条通道（防止两条判据漂移）。
+ * 装载失败返回 { err }，调用方必须显式判「未装进」而非静默跳过。
+ */
+function loadUtilRenderMarkdown(source) {
+  const picked = extractNamedFunctions(source, ['escHtml', 'mdInline', 'renderMarkdown']);
+  if (picked.code === null) return { err: '抠不到函数 ' + picked.missing };
+  const c = vm.createContext({ console });
+  try {
+    vm.runInContext(picked.code, c, { filename: UTIL_REL + '#md' });
+    return { md: vm.runInContext('renderMarkdown', c) };
+  } catch (e) {
+    return { err: '装不进沙箱 ' + (e && e.message ? e.message : String(e)) };
+  }
+}
+
+/** 读 07 真源文本；读不到返回 null（调用方必须显式报，不许静默跳过）。 */
+function readUtilSource() {
+  try {
+    return readFileSync(UTIL_PART, 'utf8');
+  } catch (e) {
+    return null;
+  }
+}
+
+/** M 组装载面：读 07 的真源，不依赖被跑的 H/T/R 目标（气泡渲染与 genui 无关）。 */
+function markdownFailuresFromUtil() {
+  let src;
+  try {
+    src = readFileSync(UTIL_PART, 'utf8');
+  } catch (e) {
+    return [{ id: 'M00', desc: 'Markdown 依赖真源可读（' + UTIL_REL + '）', reason: '读不到：' + (e && e.message ? e.message : String(e)) }];
+  }
+  const loaded = loadUtilRenderMarkdown(src);
+  if (loaded.err) {
+    return [{ id: 'M00', desc: 'renderMarkdown 可从真源装载进沙箱', reason: loaded.err }];
+  }
+  return markdownFailures(loaded.md);
+}
+
+/** 跑 M 组，返回 [{id, desc, reason}]（空 = 全绿）。 */
+function markdownFailures(renderMarkdown) {
+  const fails = [];
+  for (const [id, desc, fn] of MD_CHECKS) {
+    if (typeof renderMarkdown !== 'function') {
+      fails.push({ id, desc, reason: 'renderMarkdown 未装进沙箱（依赖真源改名/删除 ⇒ 判据失效）' });
+      continue;
+    }
+    let r;
+    try {
+      r = fn(renderMarkdown);
+    } catch (e) {
+      r = '断言执行抛错：' + (e && e.message ? e.message : String(e));
+    }
+    if (r !== true) fails.push({ id, desc, reason: String(r) });
+  }
+  return fails;
+}
+
+/**
+ * 变异自证：把 07 的转义实现逐处拆掉，M 组必须打红（且打红在**预期那条**上）。
+ * 全部在内存里做（不写盘 ⇒ 不留变异探针）。
+ */
+function utilMutations() {
+  const mutations = [
+    ['renderMarkdown 去掉 escHtml（先转义不变量）',
+      'const lines = escHtml(text || "").split("\\n");',
+      'const lines = String(text || "").split("\\n");', 'M01'],
+    ['mdInline 放开链接协议（https?: → 任意）',
+      '(https?:[^)\\s]+)', '([^)\\s]+)', 'M03'],
+    ['escHtml 去掉双引号转义（href 属性可被闭合）',
+      '.replace(/>/g, "&gt;").replace(/"/g, "&quot;");',
+      '.replace(/>/g, "&gt;");', 'M02'],
+  ];
+  let utilSrc;
+  try {
+    utilSrc = readFileSync(UTIL_PART, 'utf8');
+  } catch (e) {
+    return notVerified('读不到依赖真源 ' + UTIL_REL + '（' + (e && e.message ? e.message : String(e)) + '）');
+  }
+  const clean = loadUtilRenderMarkdown(utilSrc);
+  if (clean.err) return notVerified(clean.err);
+  const cleanFails = markdownFailures(clean.md);
+  if (cleanFails.length) {
+    console.log('FAIL MUT util-clean 干净实现就判红：' + cleanFails.map((f) => f.id + ' ' + f.reason).join(' ; '))
+    return 1
+  }
+  console.log('PASS MUT util-clean 干净实现 M 组全绿（' + MD_CHECKS.length + ' 条，夹具可被满足）')
+  let bad = 0
+  for (const [name, from, to, expectId] of mutations) {
+    if (!utilSrc.includes(from)) {
+      console.log('FAIL MUT ' + name + '：变异锚点不存在（07 被改过？）⇒ 自证作废')
+      bad += 1
+      continue
+    }
+    const loaded = loadUtilRenderMarkdown(utilSrc.replace(from, to))
+    if (loaded.err) {
+      console.log('FAIL MUT ' + name + '：' + loaded.err)
+      bad += 1
+      continue
+    }
+    const fails = markdownFailures(loaded.md)
+    if (fails.length === 0) {
+      console.log('FAIL MUT ' + name + '：拆掉守卫后 M 组仍全绿 ⇒ 该守卫不可证伪')
+      bad += 1
+      continue
+    }
+    if (!fails.some((f) => f.id === expectId)) {
+      console.log('FAIL MUT ' + name + '：应打红于 ' + expectId + '，实际 ' + fails.map((f) => f.id).join(','))
+      bad += 1
+      continue
+    }
+    console.log('PASS MUT ' + name + ' ⇒ 打红于 ' + expectId + '（' + fails.find((f) => f.id === expectId).reason.slice(0, 80) + '）')
+  }
+  if (bad !== 0) {
+    console.log('[genui-js-test] M 组变异自证失败 ' + bad + ' 处')
+    return 1
+  }
+  console.log('[genui-js-test] M 组变异自证：' + mutations.length + ' 处守卫逐个拆掉后全部打红 ⇒ 判据有效')
+  return 0
+}
+
 /** 未验成（不是行为红）：单独用退出码 2 表示。 */
 function notVerified(why) {
   console.log('FAIL LOAD ' + why + ': 运行时断言未执行')
@@ -305,6 +525,7 @@ function notVerified(why) {
 }
 
 function main() {
+  if (process.argv.includes('--util-mutations')) return utilMutations()
   const target = resolve(process.argv[2] || DEFAULT_TARGET)
   let src
   try {
@@ -608,7 +829,7 @@ function main() {
   // ── H HTML 消毒（XSS 门，2026-10-30 立）────────────────────────────
   // 为什么单独立一组：genuiRenderHtml 把**模型产出**的 HTML 写进 innerHTML，
   // 而 CSP 含 'unsafe-inline' ⇒ 消毒器漏一条，注入就真执行。
-  // ⛔ 只断言「源码里有 sanitize 字样」不够（注释曾谎称「上游已 sanitize」，
+  // 只断言「源码里有 sanitize 字样」不够（注释曾谎称「上游已 sanitize」，
   // 全仓无实现）⇒ 逐条断言**输出串里没有任何可执行形态**。
   //
   // 判据实现纪律：不能用「整串正则找 on*= / javascript:」。消毒器把游离的
@@ -816,6 +1037,27 @@ function main() {
     if (!flat.some((h) => h.includes('x'))) return '正文丢失：' + short(flat.join('|'))
     return true
   })
+
+  // M 组：对话气泡的 markdown 渲染面（模型原文通道）。
+  // 独立于 H/T/R 的目标装载 —— 判的是桌面壳 07 的真实现，ctx 里有没有它都该跑。
+  // 逐条 run（不是「只报失败项」）：判据全绿时也必须留下 N 条 PASS 证据，
+  //    否则「断言数为 0」会被误读成「验过了」。
+  const mdSrc = readUtilSource()
+  const mdLoaded = mdSrc === null
+    ? { err: '读不到真源 ' + UTIL_REL }
+    : loadUtilRenderMarkdown(mdSrc)
+  run('M00', 'renderMarkdown 真源可装载（' + UTIL_REL + '，' + MD_CHECKS.length + ' 条判据）', () => {
+    if (mdLoaded.err) return mdLoaded.err
+    if (MD_CHECKS.length < 5) return '判据条数 ' + MD_CHECKS.length + ' < 5（判据被删空 = 结构上不可能失败）'
+    return true
+  })
+  for (const [id, desc, fn] of MD_CHECKS) {
+    run(id, desc, () => {
+      if (mdLoaded.err) return '未装进沙箱：' + mdLoaded.err
+      const r = fn(mdLoaded.md)
+      return r === true ? true : String(r)
+    })
+  }
 
   const red = results.filter((r) => !r.ok)
   console.log('[genui-js-test] ' + (results.length - red.length) + '/' + results.length

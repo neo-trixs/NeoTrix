@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "why": "continue-on-error 的门在 CI 里失败不红 = 等于删门。正当但一时清不掉的缺口走本表登记：必须写理由 + 证据 + 到期日 + 解锁条件。到期即判红（不许静默续期）；条目指向的步骤若已不是 COE 门、或已重挂失败出口，也判红（防豁免反向腐烂）。判据在 plugins/scripts/ops/nt_ci_wiring.py 的 (U) 段，双向自证见 --selftest。",
+  "deferrals": [
+    {
+      "workflow": "ci.yml",
+      "step": "Reflex-mechanism gate (8 reflection criteria; machine FAIL blocks once gaps close)",
+      "reason": "8 条反射机器判据 5 条未过，缺口落在**别窗在途文件**上（R5 交接件数字出处、R6 装饰符号在别窗 .rs、R4 nt_douyin_fetch/nt_feed_watch 的守卫缺变异证据、R1/R2 吸收文档分层表）⇒ 本窗无权代改，硬挂阻断会让 CI 因别窗在途内容恒红。",
+      "evidence": "2026-10-30 实测 `python3 plugins/scripts/ops/nt_reflex_gate.py` ⇒ rc=1，机器判据 8 条 PASS 3 / FAIL 5（R1 阻塞优先 / R2 机制逐层验 / R4 失败可区分 / R5 数字只信干净检出 / R6 标记用文字）；同次 `--selftest` 与逐条 ✗ 清单见该门输出。",
+      "expires": "2026-11-15",
+      "unblock": "R1–R6 缺口清零（或逐条转为带到期日的台账项）后，删掉 .github/workflows/ci.yml 中该步的 `continue-on-error: true`，再删本条登记。"
+    }
+  ]
+}

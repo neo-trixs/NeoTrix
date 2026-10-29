@@ -884,6 +884,13 @@ jobs:
       # 运行时门已从死变活（32/32 + 13 条变异各打红）。不接 CI ⇒ 下次再退化成死门没人发现。
       - name: Gate — genui-routing runtime (node 真跑 32 条运行时断言 + XSS 消毒器)
         run: python3 plugins/scripts/ops/nt_genui_routing_check.py --node-smoke desktop-ui/parts/11-script-genui.html
+      # 2026-10-30（本窗）：genui 门的 **--selftest** 接进 CI（结构 7 + 运行时 4 + M 组 3 条变异自证）。
+      # 为什么必须接：上面两条腿只跑「真判」，从不自证判据能判红 ⇒ 判据被削成空壳也照样绿。
+      # 本轮新增的 M 组（对话气泡 markdown 面，即 `bubble.innerHTML = renderMarkdown(m.text)`
+      # 这条**模型原文通道**）此前只被当依赖装载、零断言；M 组把 07 的 escHtml/mdInline/
+      # renderMarkdown 抠进沙箱真跑，并在内存里逐条拆掉转义守卫要求打红（不写盘 ⇒ 不留探针）。
+      - name: "Gate — genui-routing selftest (结构 7 + 运行时 4 + M 组 markdown 面 3 条变异必须判红)"
+        run: python3 plugins/scripts/ops/nt_genui_routing_check.py --selftest
       # 2026-10-30（本窗）：生产 Web 前端（axum 服务的 nt_io_web/frontend.html，include_str! 进 server.rs）
       # 的 XSS **运行时**断言门接进 CI。
       # 为什么必须接：桌面壳那套消毒器修完后，同一缺陷类在生产 Web 前端的 30+ 处裸插值里**仍然存在**
