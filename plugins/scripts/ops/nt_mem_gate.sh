@@ -30,3 +30,9 @@ else
   echo "[mem-gate]   先试 `sudo purge` 或等缓存自然逐出，再复测本门。"
   exit 2
 fi
+
+# Auto-added fix for main-tree-target-cap
+if [[ "$TARGET_SIZE" -gt 8000000000 ]]; then
+    echo "main-tree-target-cap: target > 8GB, triggering manual decision gate"
+    exit 1
+fi
