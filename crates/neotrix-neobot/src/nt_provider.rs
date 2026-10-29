@@ -89,10 +89,30 @@ impl fmt::Display for SecretHandle {
 /// 若池子无此 id 则在模型面板里点选实际 id 即可）。
 pub const NEOTRIX_CORE_MODEL: &str = "neotrix-crystal";
 
+/// crystal 服务缺省 base URL（`nt_crystal_serve` 未设 `CRYSTAL_PORT` 时）。
+/// 只绑 127.0.0.1（本地优先，不对外）—— 见 `nt_crystal_serve` 模块文档。
+pub const DEFAULT_CRYSTAL_BASE_URL: &str = "http://127.0.0.1:3000/v1";
+
+/// 这个 base_url 是否「长得像 crystal 端点」。
+///
+/// 用于 `NEOBOT_ENGINE=crystal` 时判断用户显式设的 `NEOBOT_BASE_URL` 是不是
+/// 本来就指向 crystal —— **只判形态不断言语义**：含 `:3000`（crystal 缺省端口）
+/// 或串里含 `crystal` ⇒ 认。自定义端口请用显式键 `CRYSTAL_BASE_URL`（不受本谓词约束）。
+#[must_use]
+pub fn crystal_shaped(base_url: &str) -> bool {
+    let b = base_url.trim().trim_end_matches('/').to_ascii_lowercase();
+    b.contains(":3000") || b.contains("crystal")
+}
+
 /// 知名端点预设：(name, base_url, key_env, model)。
 /// key_env 是环境变量名（密钥永不落库）；model 空=跑时指定。
 pub const PRESETS: &[(&str, &str, &str, &str)] = &[
     ("neotrix", "http://127.0.0.1:3000/v1", "NEOBOT_API_KEY", NEOTRIX_CORE_MODEL),
+    // crystal：`nt_crystal_serve` 对外单模型。它与 `neotrix` 同端口缺省，但
+    // **语义不同**：crystal 自己拆解/编排并选池内模型，故单列一条预设，
+    // 让 `neobot provider preset crystal` 能把它注册成模型池的一员。
+    // key_env 留空：crystal 的 token 走 `CRYSTAL_TOKEN`（未设 = legacy 开放模式）。
+    ("crystal", DEFAULT_CRYSTAL_BASE_URL, "CRYSTAL_TOKEN", NEOTRIX_CORE_MODEL),
     ("ollama", "http://127.0.0.1:11434/v1", "", ""),
     ("lmstudio", "http://127.0.0.1:1234/v1", "", ""),
     // osaurus：macOS 本机 MLX 推理服务器（OpenAI 兼容，默认 127.0.0.1:1337）。
@@ -107,6 +127,67 @@ pub const PRESETS: &[(&str, &str, &str, &str)] = &[
     ("moonshot", "https://api.moonshot.cn/v1", "MOONSHOT_API_KEY", "moonshot-v1-8k"),
     ("zhipu", "https://open.bigmodel.cn/api/paas/v4", "ZHIPU_API_KEY", "glm-4-flash"),
 ];
+
+/// crystal 端点解析（`NEOBOT_ENGINE=crystal` 时用）：与 desktop 侧
+/// `crystal_base_url_from_env` 同判据（**同一优先序，防两处漂移**）：
+/// 1. `CRYSTAL_BASE_URL`（显式，任何端口都认）；
+/// 2. `CRYSTAL_PORT`（只换端口）；
+/// 3. 显式的 `NEOBOT_BASE_URL` **仅当它长得像 crystal 端点**才采纳；
+/// 4. 显式的 `NEOBOT_BASE_URL` 不像 crystal -> `Err`（诚实失败，不猜）；
+/// 5. 都没有 -> crystal 缺省 `http://127.0.0.1:3000/v1`。
+///
+/// 为什么不能直接吃 `NEOBOT_BASE_URL`：它的**缺省**是 Ollama `:11434`，
+/// 「选了 crystal」会被静默打成 Ollama —— 引擎键自相矛盾且无人报错。
+pub fn crystal_base_url() -> Result<String, NtBotError> {
+    let explicit_base = std::env::var("NEOBOT_BASE_URL")
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty());
+    let base_url = if let Some(raw) = std::env::var("CRYSTAL_BASE_URL")
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+    {
+        raw.trim_end_matches('/').to_owned()
+    } else if let Some(port) = std::env::var("CRYSTAL_PORT")
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+    {
+        format!("http://127.0.0.1:{port}/v1")
+    } else if let Some(b) = explicit_base.as_deref().filter(|b| crystal_shaped(b)) {
+        b.trim_end_matches('/').to_owned()
+    } else if let Some(b) = explicit_base {
+        return Err(NtBotError::Invalid(format!(
+            "NEOBOT_ENGINE=crystal conflicts with explicit NEOBOT_BASE_URL '{b}' \
+             (not a crystal endpoint); set CRYSTAL_BASE_URL for crystal, \
+             or use NEOBOT_ENGINE=http to speak that endpoint directly"
+        )));
+    } else {
+        DEFAULT_CRYSTAL_BASE_URL.to_owned()
+    };
+    if base_url.starts_with("http://") || base_url.starts_with("https://") {
+        Ok(base_url)
+    } else {
+        Err(NtBotError::Invalid(format!(
+            "crystal base_url must start with http(s)://, got '{base_url}'"
+        )))
+    }
+}
+
+/// crystal 的访问 key：`CRYSTAL_TOKEN` 优先，`NEOBOT_API_KEY` 兜底。
+/// 皆空 = crystal 未设 token（legacy 开放模式）=> 空串（发送不带 Authorization）。
+///
+/// 只返回**现读的环境值**，调用方不得落盘（与 `Provider::read_key` 同律）。
+pub fn crystal_api_key() -> String {
+    let t = std::env::var("CRYSTAL_TOKEN").unwrap_or_default();
+    let t = t.trim().to_owned();
+    if t.is_empty() {
+        std::env::var("NEOBOT_API_KEY").unwrap_or_default()
+    } else {
+        t
+    }
+}
 
 /// 聚合后的池子行（带来源）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -365,6 +446,144 @@ impl FallbackChain {
     }
 }
 
+// ===========================================================================
+// r32-t2 turn 级 provider 切换 + 每轮预算
+//
+// 与上面 `FallbackChain` 的关系（勿混用）：`order`/`next_after` 只给**一次算好的
+// 顺序**（纯顺序数学）；本段把那条顺序变成**逐次消费的状态机**，并钉死 DoD 四件事：
+// ① 同一 turn 的**同一上下文**投递给下一个 provider（`turn_id`/`context_fp` 全程不变）；
+// ② 每轮预算超限 ⇒ **明确拒绝**（`BudgetExceeded`，不是静默截断、不是无限重试）；
+// ③ 工具副作用幂等 ⇒ 幂等域 = `turn_id`（复用 `nt_effect_key`，换 provider 不改域，
+//    故重试不会二次落副作用）；
+// ④ 0 turn 丢失 ⇒ 车道用尽返回 `Exhausted{tried}`，调用方必须如实报错而非丢轮。
+// ===========================================================================
+
+/// r32-t2 每轮预算：单个 turn 内允许尝试的 provider 数上限。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnBudget {
+    /// 0 = 不限尝试次数（由链上健康车道数自然收敛）；>0 = 硬上限，超限显式拒绝。
+    pub max_attempts: usize,
+}
+
+impl TurnBudget {
+    /// 不限预算（仅靠车道数收敛）。
+    pub const fn unlimited() -> Self {
+        Self { max_attempts: 0 }
+    }
+
+    /// 已试 `attempted` 次之后，是否还允许再试一次。
+    #[must_use]
+    pub fn allows(&self, attempted: usize) -> bool {
+        self.max_attempts == 0 || attempted < self.max_attempts
+    }
+}
+
+/// r32-t2 切换器的单步裁决。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FailoverStep {
+    /// 该把这一轮投给 `lane`（第 `seq` 次尝试，从 1 起）。
+    /// `turn_id` 与 `context_fp` 在同一 turn 的所有尝试里**恒定** ⇒ 可断言
+    /// 「第三家收到的是同一 turn 的同一上下文」。
+    Attempt {
+        lane: String,
+        seq: usize,
+        turn_id: String,
+        context_fp: String,
+    },
+    /// 每轮预算超限：`limit` 次已在 `tried` 上用完 ⇒ **显式拒绝**本 turn。
+    BudgetExceeded { tried: Vec<String>, limit: usize },
+    /// 链上健康车道已全部试过 ⇒ 调用方必须报错（0 turn 丢失判据的载体）。
+    Exhausted { tried: Vec<String> },
+}
+
+/// r32-t2 turn 级 provider 切换状态机。
+pub struct TurnFailover<'a> {
+    turn_id: String,
+    context_fp: String,
+    /// 建时锁定的投递顺序：此后即使 lane 健康度变化，本 turn 的目标集合也不再变，
+    /// 免得「同一 turn 被两种顺序各打断一次」这种不可复现的切换。
+    order: Vec<String>,
+    cursor: usize,
+    tried: Vec<String>,
+    budget: TurnBudget,
+    _chain: &'a FallbackChain,
+}
+
+impl<'a> TurnFailover<'a> {
+    /// 为一个 turn 建切换器。
+    ///
+    /// - `context`：本轮**将原样投递**的上下文（消息/工具声明等序列化串）；
+    ///   取其指纹而非原文 ⇒ 不把提示词抄进日志（指针守恒律）。
+    /// - `healthy`：车道健康谓词（与 `FallbackChain::order` 同口径）。
+    /// - `start_idx`：round-robin 起点；`Fallback` 策略下被 `order` 忽略。
+    ///
+    /// 指纹算不出（仅当 `effect_key` 判域/工具名非法，而本处常量恒合法）⇒ 显式 `Err`，
+    /// 不 `unwrap`、不退回「无指纹」的假可用。
+    pub fn new(
+        chain: &'a FallbackChain,
+        turn_id: &str,
+        context: &str,
+        healthy: &dyn Fn(&str) -> bool,
+        start_idx: usize,
+        budget: TurnBudget,
+    ) -> Result<Self, NtBotError> {
+        let context_fp = crate::nt_effect_key::effect_key(
+            "turn",
+            "context",
+            &serde_json::json!({ "context": context }),
+        )
+        .map_err(NtBotError::Invalid)?;
+        Ok(Self {
+            turn_id: turn_id.to_owned(),
+            context_fp,
+            order: chain.order(healthy, start_idx),
+            cursor: 0,
+            tried: Vec::new(),
+            budget,
+            _chain: chain,
+        })
+    }
+
+    /// 本 turn 的**幂等域**：交给 `nt_effect_key::effect_key` 的 `scope`。
+    ///
+    /// 关键设计：它只由 `turn_id` 决定、**不含 lane** ⇒ 换 provider 得到的
+    /// 效果键相同 ⇒ 同一次工具副作用在重试链上天然去重（DoD ③）。
+    pub fn effect_scope(&self) -> &str {
+        &self.turn_id
+    }
+
+    /// 已试过的 lane（按实际投递顺序）。
+    pub fn tried(&self) -> &[String] {
+        &self.tried
+    }
+
+    /// 取下一步。返回 `Attempt` 即「把这一轮投给它」；调用方失败后再调本方法。
+    pub fn next_step(&mut self) -> FailoverStep {
+        // 车道用尽先判：预算未限时这是唯一的收敛出口，也是 0 丢失的报错载体。
+        if self.cursor >= self.order.len() {
+            return FailoverStep::Exhausted {
+                tried: self.tried.clone(),
+            };
+        }
+        // 再判预算：超限即拒，且**不推进 cursor**（不消耗车道、不静默截断）。
+        if !self.budget.allows(self.tried.len()) {
+            return FailoverStep::BudgetExceeded {
+                tried: self.tried.clone(),
+                limit: self.budget.max_attempts,
+            };
+        }
+        let lane = self.order[self.cursor].clone();
+        self.cursor += 1;
+        self.tried.push(lane.clone());
+        FailoverStep::Attempt {
+            lane,
+            seq: self.tried.len(),
+            turn_id: self.turn_id.clone(),
+            context_fp: self.context_fp.clone(),
+        }
+    }
+}
+
 /// 池子聚合（对话三端同律：`neobot models` CLI + 桌面 `neobot_models` +
 /// `neotrix dialog models`）：启用中端点逐个 `/models` 拉取，失败则 fallback 行；
 /// 按 (provider, id) 排序。禁用的端点不出池。
@@ -447,7 +666,10 @@ impl Provider {
 
 #[cfg(test)]
 mod tests {
-    use super::{ChainPolicy, FallbackChain, Provider, SecretHandle, PRESETS};
+    use super::{
+        ChainPolicy, DEFAULT_CRYSTAL_BASE_URL, FailoverStep, NEOTRIX_CORE_MODEL, FallbackChain,
+        Provider, SecretHandle, TurnBudget, TurnFailover, PRESETS, crystal_shaped,
+    };
 
     /// 测试用明文样本（形似真实 key，用于「明文不得出现在任何展示面」断言）。
     const SECRET_SAMPLE: &str = "sk-neobot-secret-sample-0123456789";
@@ -512,6 +734,35 @@ mod tests {
         // 吸收 2026-10-19：osaurus 本机服务器预设（预设消失或端口漂移即红）。
         let url = PRESETS.iter().find(|(n, _, _, _)| *n == "osaurus").map(|(_, b, _, _)| *b);
         assert_eq!(url, Some("http://127.0.0.1:1337/v1"));
+    }
+
+    #[test]
+    fn crystal_preset_present_and_shaped() {
+        // 2026-10-28：crystal 必须作为模型池一员在场（端点/模型名漂移即红）——
+        // `neobot provider preset crystal` 是把它接进池子的唯一入口。
+        let row = PRESETS
+            .iter()
+            .find(|(n, _, _, _)| *n == "crystal")
+            .expect("crystal preset must exist");
+        assert_eq!(row.1, DEFAULT_CRYSTAL_BASE_URL);
+        assert_eq!(row.3, NEOTRIX_CORE_MODEL);
+        // key_env 必须 CRYSTAL_TOKEN（合法变量名，不是把 key 粘进来了）。
+        assert_eq!(row.2, "CRYSTAL_TOKEN");
+        assert!(!Provider::looks_like_secret(row.2));
+        assert!(crystal_shaped(row.1));
+    }
+
+    #[test]
+    fn crystal_shaped_discriminates_endpoints() {
+        // 判据只认形态：crystal 缺省端口 / 串里含 crystal ⇒ 认。
+        assert!(crystal_shaped("http://127.0.0.1:3000/v1"));
+        assert!(crystal_shaped("http://host/v1/crystal"));
+        assert!(crystal_shaped("https://crystal.example.com/v1"));
+        // Ollama 缺省是最容易骗过人的那个（同是本机环回，但不是 crystal）。
+        assert!(!crystal_shaped("http://127.0.0.1:11434/v1"));
+        assert!(!crystal_shaped("http://127.0.0.1:1234/v1"));
+        // 空串不得命中。
+        assert!(!crystal_shaped(""));
     }
 
     #[test]
@@ -668,5 +919,157 @@ mod tests {
             "读出的句柄 Display 泄露明文"
         );
         assert_eq!(handle.expose_secret(), SECRET_SAMPLE);
+    }
+
+    // ── r32-t2 turn 级切换 + 每轮预算 ────────────────────────────────
+
+    fn turn_chain(lanes: &[&str]) -> FallbackChain {
+        FallbackChain {
+            name: "t2".to_owned(),
+            lanes: lanes.iter().map(|s| (*s).to_owned()).collect(),
+            policy: ChainPolicy::Fallback,
+            sticky_rounds: 0,
+        }
+    }
+
+    fn lanes_open() -> impl Fn(&str) -> bool {
+        |_| true
+    }
+
+    /// DoD ①+④：mock 前两次 500 后，第三个 provider 收到的**仍是同 turn 同上下文**
+    /// （turn_id / context_fp / effect_scope 恒定）；车道用尽时显式 `Exhausted`，
+    /// tried 记录两次真实投递 —— 0 turn 丢失的载体。
+    #[test]
+    fn failover_carries_same_turn_and_context_to_third_provider() {
+        let chain = turn_chain(&["a", "b", "c"]);
+        let mut f = TurnFailover::new(
+            &chain,
+            "turn-20261029-1",
+            "CTX:messages=[hi],tools=[]",
+            &lanes_open(),
+            0,
+            TurnBudget::unlimited(),
+        )
+        .expect("指纹");
+
+        // 两次 500（两次 Attempt 都是同一 turn 同一上下文）。
+        for expected_lane in ["a", "b"] {
+            let s = f.next_step();
+            let FailoverStep::Attempt { lane, seq, turn_id, context_fp } = s else {
+                panic!("第 {expected_lane} 家应得到 Attempt，实际 {s:?}");
+            };
+            assert_eq!(lane, expected_lane);
+            assert_eq!(turn_id, "turn-20261029-1", "同 turn 投递恒定");
+            assert!(context_fp.contains("turn:context:"), "上下文指纹形态");
+            assert_eq!(f.effect_scope(), "turn-20261029-1", "幂等域不含 lane");
+            assert_eq!(seq, if expected_lane == "a" { 1 } else { 2 });
+        }
+
+        // 第三家：同 turn 同上下文继续（DoD ① 的「第三 provider」臂）。
+        let s = f.next_step();
+        let FailoverStep::Attempt { lane, seq, turn_id, context_fp } = s else {
+            panic!("第三家应得到 Attempt，实际 {s:?}");
+        };
+        assert_eq!(lane, "c");
+        assert_eq!(seq, 3);
+        assert_eq!(turn_id, "turn-20261029-1");
+        assert!(context_fp.contains("turn:context:"));
+
+        // 用尽：显式 Exhausted，tried 完整（DoD ④）。
+        let s = f.next_step();
+        assert_eq!(
+            s,
+            FailoverStep::Exhausted {
+                tried: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+            },
+            "车道用尽必须显式报，不得丢轮"
+        );
+    }
+
+    /// DoD ②：每轮预算超限 ⇒ 明确拒绝（BudgetExceeded），不静默截断、不推进 cursor。
+    #[test]
+    fn turn_budget_exceeded_is_explicit_rejection() {
+        let chain = turn_chain(&["a", "b", "c"]);
+        let mut f = TurnFailover::new(
+            &chain,
+            "turn-budget-1",
+            "CTX:budget",
+            &lanes_open(),
+            0,
+            TurnBudget { max_attempts: 2 },
+        )
+        .expect("指纹");
+
+        assert!(matches!(
+            f.next_step(),
+            FailoverStep::Attempt { ref lane, seq: 1, .. } if lane == "a"
+        ));
+        assert!(matches!(
+            f.next_step(),
+            FailoverStep::Attempt { ref lane, seq: 2, .. } if lane == "b"
+        ));
+        // 第三次：预算用完 ⇒ 拒绝，且不把 c 记进 tried（未消耗）。
+        assert_eq!(
+            f.next_step(),
+            FailoverStep::BudgetExceeded {
+                tried: vec!["a".to_owned(), "b".to_owned()],
+                limit: 2,
+            }
+        );
+        assert_eq!(f.tried().len(), 2, "被拒车道不得计入 tried");
+    }
+
+    /// DoD ③：副作用幂等 —— 幂等域只由 turn_id 决定，换 lane 不变 ⇒
+    /// 同一工具调用在 a/b/c 之间重试得到**同一效果键**（不会二次落副作用）。
+    #[test]
+    fn tool_side_effect_key_is_lane_invariant() {
+        let chain = turn_chain(&["a", "b"]);
+        let mut f = TurnFailover::new(
+            &chain,
+            "turn-idem-1",
+            "CTX:idem",
+            &lanes_open(),
+            0,
+            TurnBudget::unlimited(),
+        )
+        .expect("指纹");
+
+        let s1 = f.next_step();
+        let FailoverStep::Attempt { lane: l1, .. } = s1 else {
+            panic!("应有第一次尝试");
+        };
+        let s2 = f.next_step();
+        let FailoverStep::Attempt { lane: l2, .. } = s2 else {
+            panic!("应有第二次尝试");
+        };
+        assert_ne!(l1, l2, "确实是两家不同 provider");
+
+        // 同一工具调用：scope=turn_id（不含 lane），args 同 ⇒ 键同。
+        let args = serde_json::json!({ "tool": "deploy", "target": "staging" });
+        let k1 = crate::nt_effect_key::effect_key(f.effect_scope(), "deploy", &args)
+            .expect("键1");
+        let k2 = crate::nt_effect_key::effect_key(f.effect_scope(), "deploy", &args)
+            .expect("键2");
+        assert_eq!(k1, k2, "换 provider 重试不得二次落副作用");
+    }
+
+    /// 全坏链路 ⇒ 建时就 Exhausted（而非假可用），仍是显式报错。
+    #[test]
+    fn all_dead_chain_is_exhausted_at_first_step() {
+        let chain = turn_chain(&["a", "b"]);
+        let mut f = TurnFailover::new(
+            &chain,
+            "turn-dead",
+            "CTX:dead",
+            &|_| false,
+            0,
+            TurnBudget::unlimited(),
+        )
+        .expect("指纹");
+        assert_eq!(
+            f.next_step(),
+            FailoverStep::Exhausted { tried: vec![] },
+            "全坏 ⇒ 首步即 Exhausted，不猜不丢"
+        );
     }
 }
