@@ -1,7 +1,10 @@
 #![deny(clippy::unwrap_used)]
 
+use std::collections::BTreeSet;
+
 use crate::l0_substrate::nt_core_hex::FullReasoningState;
 use crate::l5_cognition::nt_core_policy::E8Policy;
+use neotrix_neobot::nt_production_kernel::{CostPair, ProductionPlan, Stage, StageKind};
 use serde::{Deserialize, Serialize};
 
 /// E8 Plan Mode — 将推理轨迹编码为结构化计划，每个步骤是对应 E8 卦象状态
@@ -12,6 +15,10 @@ pub struct E8Plan {
     pub steps: Vec<PlanStep>,
     pub e8_sequence: Vec<u8>,
     pub metrics: PlanMetrics,
+    /// 阶段依赖图 —— 生产核的 `ProductionPlan`，本计划的**唯一结构真源**。
+    /// `steps` 只承载执行状态（E8 卦象/PRM/完成情况），不再另存一份阶段顺序。
+    #[serde(default)]
+    pub production: ProductionPlan,
     pub created_at: u64,
     pub execution_count: u64,
     /// J-Space 账本 Verified 段 — 编号、append-only、每条必须携带 verifier + coverage。
@@ -80,10 +87,54 @@ pub struct PlanMetrics {
     pub total_steps: usize,
     pub completed_steps: usize,
     pub avg_prm_score: f64,
-    pub estimated_cost: f64,
+    /// 估算/实际费用对照。E8 计划只产生估算值 ⇒ `actual_usd=None, measured=false`，
+    /// 按生产核语义「未测量不得当 0 报」。
+    pub cost: CostPair,
     pub est_completion_ms: u64,
     pub e8_mode_stability: f64,
     pub goal_alignment: f64,
+}
+
+/// E8 阶段动作 → 生产核阶段种类。映射固定，保证同一动作每次投影出同一种类。
+fn stage_kind_for_action(action: &str) -> StageKind {
+    match action {
+        "analyze_goal" => StageKind::Intake,
+        "generate_strategy" => StageKind::Plan,
+        "execute" | "default_execute" => StageKind::Materialize,
+        "verify" => StageKind::Audit,
+        "reflect" => StageKind::Evaluate,
+        _ => StageKind::Canon,
+    }
+}
+
+/// E8 阶段动作 → 稳定产出物 id（供 `invalidated_by` 与报告引用）。
+fn artifact_for_action(action: &str) -> &'static str {
+    match action {
+        "analyze_goal" => "goal-contract",
+        "gather_context" => "context",
+        "generate_strategy" => "plan",
+        "execute" | "default_execute" => "draft",
+        "verify" => "verification",
+        "reflect" => "reflection",
+        _ => "artifact",
+    }
+}
+
+/// 把线性步骤投影成阶段 DAG：第 i 步依赖第 i-1 步。
+/// 这是本模块对「只有一套计划结构」的落地：结构交给生产核，执行状态留在 `steps`。
+fn production_from_steps(steps: &[PlanStep]) -> ProductionPlan {
+    let mut stages: Vec<Stage> = Vec::with_capacity(steps.len());
+    let mut prev: Option<String> = None;
+    for step in steps {
+        let mut stage = Stage::new(&step.action, stage_kind_for_action(&step.action))
+            .producing(&[artifact_for_action(&step.action)]);
+        if let Some(parent) = prev.as_deref() {
+            stage = stage.after(&[parent]);
+        }
+        stages.push(stage);
+        prev = Some(step.action.clone());
+    }
+    ProductionPlan::new(stages)
 }
 
 /// 计划生成器 — 利用 E8 状态机 + PRM 策略生成最优计划
@@ -131,12 +182,13 @@ impl PlanGenerator {
                 total_steps: steps.len(),
                 completed_steps: 0,
                 avg_prm_score: avg_prm,
-                estimated_cost: steps.len() as f64 * 0.005,
+                cost: CostPair::new(Some(steps.len() as f64 * 0.005), None, false),
                 est_completion_ms: steps.len() as u64 * 2000,
                 e8_mode_stability: self.compute_mode_stability(&steps),
                 goal_alignment: self.compute_goal_alignment(&steps, goal),
             },
             execution_count: 0,
+            production: production_from_steps(&steps),
             steps,
             created_at,
             verified: Vec::new(),
@@ -243,6 +295,17 @@ impl Default for PlanGenerator {
 }
 
 impl E8Plan {
+    /// 计划结构是否有效（无重复阶段、依赖都存在、无环）。
+    pub fn plan_is_valid(&self) -> bool {
+        self.production.topo_order().is_ok()
+    }
+
+    /// 某个阶段产出被改动后，需要重跑的全部阶段（含传递依赖）。
+    /// 直接消费生产核的闭包语义，不再由本模块另算一遍。
+    pub fn rerun_closure(&self, changed_stage: &str) -> BTreeSet<String> {
+        self.production.invalidated_by(changed_stage)
+    }
+
     pub fn next_pending(&self) -> Option<&PlanStep> {
         self.steps
             .iter()
@@ -536,6 +599,39 @@ mod tests {
         let gen = PlanGenerator::new();
         let plan = gen.generate_plan("High threshold plan", &[]);
         assert!(!plan.steps.is_empty());
+    }
+
+    #[test]
+    fn test_plan_projects_production_dag() {
+        let gen = PlanGenerator::new();
+        let plan = gen.generate_plan("Build a web search tool", &[]);
+        assert!(plan.plan_is_valid(), "projected plan must be a valid DAG");
+        assert_eq!(plan.production.stages.len(), plan.steps.len());
+        let order = plan.production.topo_order();
+        assert!(order.is_ok(), "topo order must exist");
+        assert_eq!(order.map(|o| o.len()).unwrap_or(0), plan.steps.len());
+    }
+
+    #[test]
+    fn test_rerun_closure_includes_downstream_steps() {
+        let gen = PlanGenerator::new();
+        let plan = gen.generate_plan("Rerun", &[]);
+        let second = plan.steps.get(1).map(|s| s.action.clone()).unwrap_or_default();
+        let closure = plan.rerun_closure(&second);
+        assert!(closure.contains(&second));
+        for step in plan.steps.iter().skip(1) {
+            assert!(closure.contains(&step.action), "downstream {} must rerun", step.action);
+        }
+    }
+
+    #[test]
+    fn test_metrics_cost_is_estimate_only() {
+        let gen = PlanGenerator::new();
+        let plan = gen.generate_plan("cost", &[]);
+        assert!(plan.metrics.cost.estimated_usd.is_some());
+        assert_eq!(plan.metrics.cost.actual_usd, None);
+        assert!(!plan.metrics.cost.measured);
+        assert_eq!(plan.metrics.cost.drift_ratio(), None, "no actual ⇒ no drift");
     }
 
     #[test]

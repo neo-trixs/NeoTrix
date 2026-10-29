@@ -117,13 +117,18 @@
 
 ## 未落地与后续
 
-- **huacnlee/cargo 的 target 目录 LRU 自清理**：判据可取（闲置 7 天先清 → LRU 收敛 → 最近一小时
-  使用的不动），但本仓已有 `nt_worktree_gate.sh`/R-DISK-1~7 的清理纪律，再写一套 GC 脚本会形成
-  两处真源；正确落点是**把它的阈值语义并入 worktree 门的下一次修订**，而不是新脚本。标记为
-  待办判据，不是本批漏项。
+- **huacnlee/cargo 的 target 目录 LRU 自清理**：2026-10-29 已落地 —— 判据并入
+  `plugins/scripts/ops/nt_worktree_gate.sh` 的 `clean`（`plan_clean`：闲置≥7天先清 → LRU 压到
+  10240M → 近 60 分钟动过不碰），未新写脚本；`selftest` 新增 6 条断言，变异探针（LRU 阈值提到
+  999999）实测见红。文档见 `plugins/scripts/ops/WORKTREE-GATE.md`「target 回收策略」。
 - **mcode-stack / marp 的其余规则**（tool-budget-audit、commit 归属 trailer 等）：与本仓已有机制
   重合度高（`.neotrix/task-index.json`、提交归属门），已按 NTS-B10.2「化为已有」处理，不新增模块。
 - **autoresearch 的许可**：README:92 写 MIT，但 `raw.githubusercontent.com/karpathy/autoresearch/master/LICENSE`
   为 404、仓库文件列表无 LICENSE ⇒ 按「无许可」处理，只取设计判据。若上游补上 LICENSE，可重评。
-- **生产核的下一批消费方**：`nt_core_plan`（阶段计划）与 `nt_core_simulate_engine`（模拟）可改为
-  消费 `ProductionPlan`/`Measurement`，避免两套计划类型；本批只接 CLI，库侧改动待单独窗口进行。
+- **生产核的下一批消费方**：2026-10-29 已落地 —— `nt_core_plan` 的 `E8Plan` 持有
+  `ProductionPlan`（结构真源）并经 `rerun_closure` 消费 `invalidated_by`，`PlanMetrics` 的费用
+  改用 `CostPair`（见 `neotrix-core/src/l5_cognition/nt_core_plan/mod.rs:21`、`:305`）；
+  `nt_core_simulate_engine` 的每个场景记录 `Measurement` 并提供 `verdict()`（见
+  `neotrix-core/src/l1_action/nt_core_simulate_engine.rs:108`、`:114`），
+  后台 loop Phase 7 的仿真结论已改为消费 `Verdict` 并进入 Phase 8 收敛门
+  （`neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs:748`）。

@@ -118,7 +118,7 @@ EOF
         say "[worktree-gate]    删它们必须先 patch 兜底（R-DISK-5）：sh $0 prune"
     fi
     if [ "$tot_tmb" -ge "$TARGET_WARN_MB" ]; then
-        say "[worktree-gate] ♻️  target 累计 ${tot_tmb}M ≥ ${TARGET_WARN_MB}M ⇒ 零风险可回收：sh $0 clean"
+        say "[worktree-gate] ♻️  target 累计 ${tot_tmb}M ≥ ${TARGET_WARN_MB}M ⇒ 零风险可回收：sh $0 clean（闲置≥${NT_WT_IDLE_DAYS:-7}天先清 → LRU 压到 ${NT_WT_TARGET_CAP_MB:-10240}M；近 ${NT_WT_HOT_MIN:-60} 分钟动过不碰）"
     fi
     # TTL-at-creation 熔炼（2026-10-16，supervisor idle-TTL 同源）：兜底 patch 带龄报告。
     # 只报告、不自动删——patch 是他窗安全网，自动删即制造 343a346d 类事故。
@@ -146,6 +146,61 @@ EOF
     exit 0
 }
 
+# ── target 回收策略（huacnlee/cargo 判据熔炼，2026-10-29）──────────────────
+# 输入（stdin）: 每行 "路径|mtime_epoch|MB"
+# 输出（stdout）: 每行 "clean|路径|MB|理由" 或 "keep|路径|MB|理由"
+# 规则顺序固定，不跳步：
+#   ① 最近 NT_WT_HOT_MIN 分钟（默认 60）动过 ⇒ 不碰（可能正有构建在写）
+#   ② 闲置 ≥ NT_WT_IDLE_DAYS 天（默认 7）⇒ 先清，不看容量
+#   ③ 其余按 mtime 升序（LRU）清理，直到保留总量 < NT_WT_TARGET_CAP_MB（默认 10240）
+#      保留总量 = 热的 + 未被清理的候选；闲置项本就要删，不计入。
+# 纯策略：不碰文件系统、不删东西，便于 selftest 用合成数据证伪。
+plan_clean() {
+    _now=${NT_WT_NOW:-$(date +%s)}
+    _idle_s=$(( ${NT_WT_IDLE_DAYS:-7} * 86400 ))
+    _hot_s=$(( ${NT_WT_HOT_MIN:-60} * 60 ))
+    _cap=${NT_WT_TARGET_CAP_MB:-10240}
+    _tmp=$(mktemp -d "${TMPDIR:-/tmp}/nt-wt-plan.XXXXXX") || return 2
+    while IFS='|' read -r _p _m _mb; do
+        [ -n "$_p" ] || continue
+        _age=$(( _now - _m ))
+        if [ "$_age" -lt "$_hot_s" ]; then
+            printf '%s|%s\n' "$_p" "$_mb" >> "$_tmp/hot"
+        elif [ "$_age" -ge "$_idle_s" ]; then
+            printf '%s|%s\n' "$_p" "$_mb" >> "$_tmp/idle"
+        else
+            printf '%s|%s|%s\n' "$_m" "$_p" "$_mb" >> "$_tmp/lru"
+        fi
+    done
+    _total=0
+    if [ -f "$_tmp/hot" ]; then
+        while IFS='|' read -r _p _mb; do
+            _total=$(( _total + _mb ))
+            printf 'keep|%s|%s|hot\n' "$_p" "$_mb"
+        done < "$_tmp/hot"
+    fi
+    if [ -f "$_tmp/idle" ]; then
+        while IFS='|' read -r _p _mb; do
+            printf 'clean|%s|%s|idle\n' "$_p" "$_mb"
+        done < "$_tmp/idle"
+    fi
+    if [ -f "$_tmp/lru" ]; then
+        while IFS='|' read -r _m _p _mb; do
+            _total=$(( _total + _mb ))
+        done < "$_tmp/lru"
+        sort -t'|' -k1,1n "$_tmp/lru" > "$_tmp/lru.sorted"
+        while IFS='|' read -r _m _p _mb; do
+            if [ "$_total" -ge "$_cap" ]; then
+                printf 'clean|%s|%s|lru\n' "$_p" "$_mb"
+                _total=$(( _total - _mb ))
+            else
+                printf 'keep|%s|%s|under-cap\n' "$_p" "$_mb"
+            fi
+        done < "$_tmp/lru.sorted"
+    fi
+    rm -rf "$_tmp"
+}
+
 cmd_clean() {
     # 派发器是 `cmd_clean "${2:-}"` —— flag 已被传成**函数内的 $1**（同 prune）。
     DRY=${1:-}   # set -u 下必须显式兜底
@@ -158,14 +213,31 @@ cmd_clean() {
     if pgrep -x cargo >/dev/null 2>&1 || pgrep -x rustc >/dev/null 2>&1; then
         say "[worktree-gate] ⛔ 检测到 cargo/rustc 在运行 ⇒ 让位（R-DISK-4）"; exit 2
     fi
-    freed=0
+    say "[worktree-gate] 策略: 闲置≥${NT_WT_IDLE_DAYS:-7}天先清 → LRU 压到 ${NT_WT_TARGET_CAP_MB:-10240}M; 近 ${NT_WT_HOT_MIN:-60} 分钟动过不碰"
+    _rows=$(mktemp "${TMPDIR:-/tmp}/nt-wt-rows.XXXXXX") || exit 2
+    _plan=$(mktemp "${TMPDIR:-/tmp}/nt-wt-planin.XXXXXX") || { rm -f "$_rows"; exit 2; }
     for d in $(list_worktrees); do
         # 体积先量（实删后路径即消失，事后 du 量不到；set -u 下空值会炸算术）。
         [ -e "$d/target" ] || [ -L "$d/target" ] || continue
         mb=$(du -sm "$d/target" 2>/dev/null | cut -f1); mb=${mb:-0}
-        clean_one "$d" "$d/target" "$DRY" || continue
-        freed=$((freed + mb))
+        mt=$(stat -f %m "$d/target" 2>/dev/null || stat -c %Y "$d/target" 2>/dev/null || echo 0)
+        printf '%s|%s|%s\n' "$d/target" "$mt" "$mb" >> "$_rows"
     done
+    plan_clean < "$_rows" > "$_plan"
+    freed=0
+    while IFS='|' read -r _act _t _mb _why; do
+        [ -n "$_act" ] || continue
+        if [ "$_act" != "clean" ]; then
+            say "  ➖ 保留 $_t (${_mb}M, ${_why})"
+            continue
+        fi
+        _root=${_t%/target}
+        if clean_one "$_root" "$_t" "$DRY"; then
+            say "     理由: $_why"
+            freed=$((freed + _mb))
+        fi
+    done < "$_plan"
+    rm -f "$_rows" "$_plan"
     if [ "$DRY" = "--dry-run" ]; then
         say "[worktree-gate] dry-run 计 ${freed}M 可回收（未动）"
     else
@@ -338,6 +410,24 @@ cmd_selftest() {
     _assert "点点别处不动" test -f "$_fx/other/target/f.o"
     # 5. 不存在静默跳过（返回非 0，调用方 continue）
     _assert_not "不存在跳过" clean_one "$_fx/nonexist" "$_fx/nonexist/target" ""
+    # 6. 回收策略（纯函数，合成数据）：热保留 / 闲置先清 / LRU 到上限
+    _now=1000000000
+    _day=86400
+    _plan_out=$(printf '%s\n' \
+        "$_fx/wt/hot|$((_now - 600))|100" \
+        "$_fx/wt/idle|$((_now - 10 * _day))|200" \
+        "$_fx/wt/old|$((_now - 2 * _day))|9000" \
+        "$_fx/wt/new|$((_now - 1 * _day))|5000" \
+        | NT_WT_NOW=$_now NT_WT_IDLE_DAYS=7 NT_WT_HOT_MIN=60 NT_WT_TARGET_CAP_MB=10000 plan_clean)
+    _assert "策略-热target保留" sh -c "printf '%s\n' '$_plan_out' | grep -q 'keep|$_fx/wt/hot|100|hot'"
+    _assert "策略-闲置先清" sh -c "printf '%s\n' '$_plan_out' | grep -q 'clean|$_fx/wt/idle|200|idle'"
+    _assert "策略-LRU清最旧" sh -c "printf '%s\n' '$_plan_out' | grep -q 'clean|$_fx/wt/old|9000|lru'"
+    _assert "策略-压到上限内保留新" sh -c "printf '%s\n' '$_plan_out' | grep -q 'keep|$_fx/wt/new|5000|under-cap'"
+    # 热目录即使独占超上限也不许清
+    _plan_hot=$(printf '%s\n' "$_fx/wt/hot|$((_now - 60))|20000" \
+        | NT_WT_NOW=$_now NT_WT_HOT_MIN=60 NT_WT_TARGET_CAP_MB=10000 plan_clean)
+    _assert "策略-热target不因超限被清" sh -c "printf '%s\n' '$_plan_hot' | grep -q 'keep|$_fx/wt/hot|20000|hot'"
+    _assert_not "策略-热target不出现在clean" sh -c "printf '%s\n' '$_plan_hot' | grep -q '^clean|'"
     trap - EXIT
     rm -rf "$_fx"
     say "[worktree-gate] selftest: $_pass 通过 / $_fail 失败"

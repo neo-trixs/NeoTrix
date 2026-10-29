@@ -110,6 +110,9 @@ patch 是他窗安全网，自动删即制造 343a346d 类事故；超期由人�
 - T3MP3ST（AGPL 只取设计）：every-script `--self-test` ⇒ 本门 `selftest`；
   `update --dry-run` ⇒ `clean --dry-run`。
 - supervisor idle-TTL ⇒ 兜底 patch 龄报告（只读，不自动删）。
+- `huacnlee/cargo`（MIT OR Apache-2.0，README:93-98）：闲置先清 → LRU 收敛 →
+  最近使用的按下不删 ⇒ `plan_clean`（2026-10-29 增，见上节）。两处阈值合并为
+  本脚本一处真源，未另写 GC 脚本。
 - 不熔：跨卷字节归因（prune 无字节投影面，硬加即注水）；cargo-sweep 式
   incremental 快删（本仓 `incremental=false`＋sccache，`target/debug/incremental`
   实测 0M，熔了无物可清）；`clean --dry-run` 有 cargo 在跑时同样让位（单一路
@@ -118,9 +121,28 @@ patch 是他窗安全网，自动删即制造 343a346d 类事故；超期由人�
   全角字符会被解析进变量名而 crash ⇒ 本脚本 `$var` 后凡紧跟非 ASCII 一律
   `${var}` 花括号式（全仓同型扫描仅此文件两处，已修）。
 
+## target 回收策略（2026-10-29 增，huacnlee/cargo 判据）
+
+`clean` 不再「见 target 就删」，先过 `plan_clean` 纯策略（可被 selftest 用合成数据证伪）：
+
+1. **热保护**：target 目录最近 `NT_WT_HOT_MIN` 分钟（默认 60）动过 ⇒ 不碰，可能正有构建在写。
+2. **闲置先清**：闲置 ≥ `NT_WT_IDLE_DAYS` 天（默认 7）⇒ 先清，不看容量。
+3. **LRU 收敛**：其余按 target 目录 mtime 升序清理，直到保留总量 < `NT_WT_TARGET_CAP_MB`
+   （默认 10240）。保留总量 = 热的 + 未被清理的候选；闲置项本就要删，不计入。
+
+- 只对**非主树** worktree 生效（主树 target 只报告，理由见上节「主树只报告」）。
+- `clean --dry-run` 打印每条 `clean/keep` 决策与理由（`hot`／`idle`／`lru`／`under-cap`）。
+- 删除动作仍走 `clean_one` 三守卫（根下/symlink/挂载），策略只决定**删哪些**，
+  不绕过任何守卫。
+- `selftest` 覆盖：热保留、闲置先清、LRU 清最旧、压到上限后保留较新、热目录超限也不清。
+  变异探针（把 LRU 阈值提到 999999）实测该组断言见红。
+
 ## 环境变量
 
 | 变量 | 默认 | 用途 |
 |---|---|---|
 | `NT_WT_TARGET_MB` | 1024 | target 累计超此值（MB）即提示可回收 |
+| `NT_WT_TARGET_CAP_MB` | 10240 | `clean` 的 LRU 保留上限（MB） |
+| `NT_WT_IDLE_DAYS` | 7 | 闲置多少天先清（不看容量） |
+| `NT_WT_HOT_MIN` | 60 | target 最近多少分钟动过就不碰 |
 | `NT_WT_SALVAGE` | `.neotrix/worktree-salvage` | 兜底 patch 输出目录 |

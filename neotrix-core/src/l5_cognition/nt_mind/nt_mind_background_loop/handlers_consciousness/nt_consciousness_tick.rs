@@ -1,5 +1,6 @@
 use super::super::*;
 use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeStats;
+use neotrix_neobot::nt_production_kernel::{CheckRule, GoalCheck, Verdict};
 use neotrix_types::knowledge_access::NodeType;
 
 /// GoldStandard 连续未达意识双阈值的升级门限 (tick 数; 默认 600s/tick ≈ 50min 持续无意识)。
@@ -743,9 +744,28 @@ impl BackgroundLoopHandle {
                 .unwrap_or(0.0)
         );
         let sim_id = self.simulate.create_scenario("consciousness_health", &ctx);
-        if self.simulate.simulate(sim_id.clone(), "stable").is_ok() {
-            log::debug!("[bg] simulate: scenario={} created", sim_id);
-        }
+        // 生产核判定：仿真成立与否由 Measurement+Verdict 给出，不再用 is_ok 冒充。
+        let sim_grounded = match self.simulate.simulate(sim_id.clone(), "stable") {
+            Ok(()) => {
+                let check = GoalCheck::hard(
+                    "consciousness_grounding",
+                    "grounding 仿真成立",
+                    "grounding",
+                    CheckRule::AtLeast(1.0),
+                );
+                let verdict = self.simulate.verdict(&sim_id, &check);
+                log::debug!(
+                    "[bg] simulate: scenario={} verdict={}",
+                    sim_id,
+                    verdict.as_str()
+                );
+                verdict == Verdict::Pass
+            }
+            Err(err) => {
+                log::debug!("[bg] simulate: scenario={} failed: {err}", sim_id);
+                false
+            }
+        };
 
         // ── Phase 8: ConvergencePulse — 分形收敛循环推进 (Cycle 115/155/160) ──
         // 用本 tick 的检测状态生成 gap, 外部验证通过后推进迭代/晋升层级。
@@ -771,6 +791,8 @@ impl BackgroundLoopHandle {
                     "gold_standard".to_string(),
                     self.gold_standard.as_ref().map(|_| true).unwrap_or(false),
                 ),
+                // 仿真 verdict 进收敛门：未达 Pass 即视为一个 gap，不是静默通过。
+                ("simulate_grounding".to_string(), sim_grounded),
             ];
             self.convergence_pulse.gaps_from_self_tests(&results);
             if self.convergence_pulse.gaps.is_empty() {
