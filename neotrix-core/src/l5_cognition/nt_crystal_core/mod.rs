@@ -583,4 +583,5 @@ mod facet_wiring_tests {
     }
 }
 pub mod nt_cindy_reflection;
+pub mod nt_browser_stealth;
 pub mod nt_visual_oracle;

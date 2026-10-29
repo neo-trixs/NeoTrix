@@ -98,10 +98,10 @@ impl FacetMemory {
     /// 与 `record(.., false)` 的区别：后者是「缺省才写」（惰性默认值），
     /// 本方法是「已存在才写」（不复活已删除的记忆）。
     pub fn update(&mut self, namespace: &str, path: &str, value: Value) -> Result<bool, String> {
-        if !self.has(namespace, path)? {
+        let segs = resolve(namespace, path)?;
+        if get_in(&self.root, &segs).is_none() {
             return Ok(false);
         }
-        let segs = resolve(namespace, path)?;
         set_in(&mut self.root, &segs, value)?;
         Ok(true)
     }
