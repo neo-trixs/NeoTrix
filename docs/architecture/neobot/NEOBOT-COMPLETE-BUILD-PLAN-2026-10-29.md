@@ -87,8 +87,8 @@
 - [x] Codex rollout 解析器
 
 ### Phase 2: 能力补齐（进行中）
-- [ ] Cockpit 成本行 UI 展示（`cost: Option<CostLine>` → 面板显示）
-- [ ] 空转迹象扩展（上下文溢出、配额熔断）
+- [x] Cockpit 成本行 UI 展示（`cost: Option<CostLine>` → 面板显示） — `desktop-ui/parts/11-script-genui.html` genuiCockpit 已渲染 `$X / N 轮`；ui-contract PASS
+- [x] 空转迹象扩展（上下文溢出、配额熔断） — commit 6f9cd6ab + e38f15610；store.convo_context_marks / convo_budgets 入 stall
 - [ ] Dream 记忆固化（nanobot 机制）
 - [ ] 按轮上下文与缓存可视化
 - [ ] 多会话并排（≤4）
