@@ -3,12 +3,13 @@
 # 方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档」纪律
 
 ## 单一真源
-- UI 由 12 个 part 拼成并渲染。
+- UI 由 17 个 part 拼成并渲染。
 - 合约生成：python3 plugins/scripts/ops/nt_ui_contract.py --update
 - 漂移门：python3 plugins/scripts/ops/nt_ui_contract.py --check --strict
 
 ## 动作表（说不出的动作不许上船）
 - 面板：生成视图 → CLI：读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）（有 run=True）
+- 驾驶舱：总览 → CLI：读口 cockpit_snapshot（分桶 / 交付门 / 空转 / 成本，与 neobot cockpit 同源）（有 run=True）
 - 电脑：接管控制 → CLI：UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）（有 run=True）
 - 电脑：屏幕卡 → 对话流 → CLI：读口 screen_snapshot；卡入对话流（本地注记，不落库）（有 run=True）
 - 例行：新建 routine → CLI：写口 routine_register（≥900s / ≤2000 字 / 同名拒）（有 run=True）
@@ -30,30 +31,30 @@
 - tasks_recent（keys: limit) — 08-script-loaders.html:2
 - convo_list（keys: 无) — 08-script-loaders.html:5
 - task_steps（keys: taskId) — 08-script-loaders.html:27
-- settings_snapshot（keys: 无) — 08-script-loaders.html:176
-- set_chat_target（keys: kind, name) — 08-script-loaders.html:182
-- set_theme（keys: theme) — 08-script-loaders.html:192
-- backup_export（keys: outPath) — 08-script-loaders.html:251
-- backup_restore（keys: bundlePath) — 08-script-loaders.html:301
-- provider_set_enabled（keys: name, enabled) — 08-script-loaders.html:374
-- provider_clear_key（keys: name) — 08-script-loaders.html:382
-- provider_remove（keys: name) — 08-script-loaders.html:396
-- settings_snapshot（keys: 无) — 08-script-loaders.html:439
-- changes_recent（keys: taskLimit, limit) — 08-script-loaders.html:470
-- change_detail（keys: id) — 08-script-loaders.html:500
-- apply_change（keys: id, path) — 08-script-loaders.html:557
-- mcp_list（keys: 无) — 08-script-loaders.html:573
-- mcp_set_disabled（keys: name, disabled) — 08-script-loaders.html:597
-- mcp_set_tool_disabled（keys: server, tool, disabled) — 08-script-loaders.html:613
-- plugins_list（keys: 无) — 08-script-loaders.html:633
-- plugin_disable（keys: name) — 08-script-loaders.html:683
-- plugin_enable（keys: name) — 08-script-loaders.html:704
-- approvals_pending（keys: limit) — 08-script-loaders.html:714
-- approve_finding（keys: findingId) — 08-script-loaders.html:774
-- deny_finding（keys: findingId) — 08-script-loaders.html:780
-- grant_from_finding（keys: findingId) — 08-script-loaders.html:790
-- grants_list（keys: convoId) — 08-script-loaders.html:808
-- grant_revoke（keys: grantId) — 08-script-loaders.html:825
+- settings_snapshot（keys: 无) — 08-script-loaders.html:184
+- set_chat_target（keys: kind, name) — 08-script-loaders.html:195
+- set_theme（keys: theme) — 08-script-loaders.html:205
+- backup_export（keys: outPath) — 08-script-loaders.html:264
+- backup_restore（keys: bundlePath) — 08-script-loaders.html:314
+- provider_set_enabled（keys: name, enabled) — 08-script-loaders.html:387
+- provider_clear_key（keys: name) — 08-script-loaders.html:395
+- provider_remove（keys: name) — 08-script-loaders.html:409
+- settings_snapshot（keys: 无) — 08-script-loaders.html:452
+- changes_recent（keys: taskLimit, limit) — 08-script-loaders.html:483
+- change_detail（keys: id) — 08-script-loaders.html:513
+- apply_change（keys: id, path) — 08-script-loaders.html:570
+- mcp_list（keys: 无) — 08-script-loaders.html:586
+- mcp_set_disabled（keys: name, disabled) — 08-script-loaders.html:610
+- mcp_set_tool_disabled（keys: server, tool, disabled) — 08-script-loaders.html:626
+- plugins_list（keys: 无) — 08-script-loaders.html:646
+- plugin_disable（keys: name) — 08-script-loaders.html:696
+- plugin_enable（keys: name) — 08-script-loaders.html:717
+- approvals_pending（keys: limit) — 08-script-loaders.html:727
+- approve_finding（keys: findingId) — 08-script-loaders.html:787
+- deny_finding（keys: findingId) — 08-script-loaders.html:793
+- grant_from_finding（keys: findingId) — 08-script-loaders.html:803
+- grants_list（keys: convoId) — 08-script-loaders.html:821
+- grant_revoke（keys: grantId) — 08-script-loaders.html:838
 - screen_record_start（keys: 无) — 09-script-desktop-routines.html:6
 - screen_record_stop（keys: 无) — 09-script-desktop-routines.html:6
 - routine_remove（keys: name) — 09-script-desktop-routines.html:60
@@ -67,30 +68,47 @@
 - convo_cost（keys: convoId) — 10-script-chat.html:253
 - convo_messages（keys: convoId, limit) — 10-script-chat.html:260
 - convo_messages（keys: convoId, limit, beforeSeq) — 10-script-chat.html:272
-- chat_send_stream（keys: convoId, text, title) — 10-script-chat.html:430
-- chat_regenerate_stream（keys: convoId) — 10-script-chat.html:457
-- chat_edit_message（keys: convoId, seq, text) — 10-script-chat.html:498
-- chat_cancel（keys: convoId) — 10-script-chat.html:518
-- attachment_add_path（keys: convoId, path) — 10-script-chat.html:538
-- convo_search（keys: query, convoId, limit) — 10-script-chat.html:573
-- convo_pin（keys: id, pinned) — 10-script-chat.html:606
-- convo_archive（keys: id, archived) — 10-script-chat.html:615
-- probe_chat_target（keys: 无) — 10-script-chat.html:636
-- pet_list（keys: 无) — 10-script-chat.html:681
-- pet_asset（keys: id) — 10-script-chat.html:683
-- pet_throw_path（keys: x, y, trail, w, h, size, allow) — 10-script-chat.html:716
-- pet_pick（keys: weights, r) — 10-script-chat.html:789
-- pet_wander（keys: cx, cy, w, h, dir, r) — 10-script-chat.html:791
+- chat_send_stream（keys: convoId, text, title) — 10-script-chat.html:437
+- chat_regenerate_stream（keys: convoId) — 10-script-chat.html:464
+- chat_edit_message（keys: convoId, seq, text) — 10-script-chat.html:505
+- chat_cancel（keys: convoId) — 10-script-chat.html:525
+- attachment_add_path（keys: convoId, path) — 10-script-chat.html:545
+- convo_search（keys: query, convoId, limit) — 10-script-chat.html:580
+- convo_pin（keys: id, pinned) — 10-script-chat.html:613
+- convo_archive（keys: id, archived) — 10-script-chat.html:622
+- probe_chat_target（keys: 无) — 10-script-chat.html:643
+- pet_list（keys: 无) — 10-script-chat.html:688
+- pet_asset（keys: id) — 10-script-chat.html:690
+- pet_throw_path（keys: x, y, trail, w, h, size, allow) — 10-script-chat.html:723
+- pet_pick（keys: weights, r) — 10-script-chat.html:796
+- pet_wander（keys: cx, cy, w, h, dir, r) — 10-script-chat.html:798
 - panel_view（keys: convoId, taskId) — 11-script-genui.html:23
-- approve_finding（keys: findingId) — 11-script-genui.html:210
-- deny_finding（keys: findingId) — 11-script-genui.html:216
-- grant_from_finding（keys: findingId) — 11-script-genui.html:226
-- open_local_terminal（keys: cwd) — 11-script-genui.html:609
-- screen_snapshot（keys: 无) — 11-script-genui.html:626
-- ping（keys: 无) — 12-script-boot.html:21
-- plugin_install（keys: path) — 12-script-boot.html:83
-- provider_save（keys: name, baseUrl, keyEnv, model, enabled) — 12-script-boot.html:168
-- provider_set_key（keys: name, key) — 12-script-boot.html:174
+- task_steps（keys: taskId) — 11-script-genui.html:238
+- approve_finding（keys: findingId) — 11-script-genui.html:306
+- deny_finding（keys: findingId) — 11-script-genui.html:312
+- grant_from_finding（keys: findingId) — 11-script-genui.html:322
+- chat_cancel（keys: convoId) — 11-script-genui.html:738
+- open_local_terminal（keys: cwd) — 11-script-genui.html:885
+- screen_snapshot（keys: 无) — 11-script-genui.html:902
+- tasks_recent（keys: limit) — 13-script-erp.html:22
+- approvals_pending（keys: limit) — 13-script-erp.html:39
+- convo_list（keys: 无) — 13-script-erp.html:55
+- routines_list（keys: 无) — 13-script-erp.html:71
+- settings_snapshot（keys: 无) — 13-script-erp.html:89
+- rfq_list（keys: limit) — 13-script-erp.html:116
+- p7_sync_status（keys: 无) — 13-script-erp.html:162
+- approvals_pending（keys: limit) — 13-script-erp.html:410
+- task_steps（keys: taskId) — 13-script-erp.html:669
+- approvals_pending（keys: limit) — 13-script-erp.html:701
+- p7_sync_status（keys: 无) — 13-script-erp.html:839
+- attachment_list（keys: convoId) — 16-script-composer.html:110
+- fs_list_dir（keys: rel) — 16-script-composer.html:121
+- convo_cost（keys: convoId) — 16-script-composer.html:426
+- attachment_add_path（keys: convoId, path) — 16-script-composer.html:532
+- ping（keys: 无) — 12-script-boot.html:22
+- plugin_install（keys: path) — 12-script-boot.html:84
+- provider_save（keys: name, baseUrl, keyEnv, model, enabled) — 12-script-boot.html:169
+- provider_set_key（keys: name, key) — 12-script-boot.html:175
 
 ## 生成式 UI（openui 围栏）
 - 模型回答末尾可输出 ```` ```openui ```` 围栏，内含单棵 tagged JSON 组件树。

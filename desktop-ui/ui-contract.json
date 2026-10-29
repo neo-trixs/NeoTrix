@@ -5,32 +5,32 @@
   "outputs_about": "outputs 段 = 每条 invoke 命令的**出参**契约（路线 2.1，2026-10-21）。keys = 出参顶层键集，**静态派生**口径：命令体与 ≤2 层同文件 helper 体内所有**非嵌套** `json!({...})` 对象字面量的顶层键并集（⇒ 是真出参的**超集**：局部构造对象的键也在内；静态派不出时记 null = 未声明）。error = 错误形状（统一 String）。success = 成功出参类型。改一条命令的出参 ⇒ 本段变化 ⇒ --check 判红（漂移门）。",
   "parts": [
     {
-      "file": "00-login-script.html",
-      "bytes": 6782
-    },
-    {
-      "file": "00-login.html",
-      "bytes": 7069
-    },
-    {
       "file": "01-head.html",
-      "bytes": 9053
+      "bytes": 9967
     },
     {
       "file": "02-main-css.html",
-      "bytes": 45765
+      "bytes": 57686
     },
     {
       "file": "03-panel-css.html",
       "bytes": 14733
     },
     {
+      "file": "15-composer-css.html",
+      "bytes": 15084
+    },
+    {
       "file": "04-avatar-css-sidebar.html",
-      "bytes": 14487
+      "bytes": 14836
     },
     {
       "file": "05-main-panel.html",
-      "bytes": 21768
+      "bytes": 24206
+    },
+    {
+      "file": "00-login.html",
+      "bytes": 7069
     },
     {
       "file": "06-script-avatar.html",
@@ -42,7 +42,7 @@
     },
     {
       "file": "08-script-loaders.html",
-      "bytes": 43484
+      "bytes": 44131
     },
     {
       "file": "09-script-desktop-routines.html",
@@ -50,35 +50,47 @@
     },
     {
       "file": "10-script-chat.html",
-      "bytes": 38149
+      "bytes": 38554
     },
     {
       "file": "11-script-genui.html",
-      "bytes": 36852
+      "bytes": 44009
+    },
+    {
+      "file": "13-script-erp.html",
+      "bytes": 35299
+    },
+    {
+      "file": "16-script-composer.html",
+      "bytes": 28995
+    },
+    {
+      "file": "00-login-script.html",
+      "bytes": 6160
     },
     {
       "file": "12-script-boot.html",
-      "bytes": 16500
+      "bytes": 17905
     }
   ],
   "totals": {
-    "parts": 14,
-    "bytes": 285247,
-    "ids": 155,
-    "interactive": 75,
-    "actions": 16,
-    "invokes": 66,
-    "shortcuts": 2,
+    "parts": 17,
+    "bytes": 389239,
+    "ids": 166,
+    "interactive": 84,
+    "actions": 17,
+    "invokes": 82,
+    "shortcuts": 3,
     "flow_tags": 3,
-    "dynamic_ids": 1,
-    "handlers": 76,
-    "outputs": 76,
-    "outputs_declared": 68,
+    "dynamic_ids": 7,
+    "handlers": 80,
+    "outputs": 80,
+    "outputs_declared": 70,
     "findings_blocking": 0,
-    "findings_info": 48
+    "findings_info": 12
   },
   "rust": {
-    "handler_count": 76,
+    "handler_count": 80,
     "commands": [
       "apply_change",
       "approvals_pending",
@@ -95,6 +107,7 @@
       "chat_regenerate_stream",
       "chat_send",
       "chat_send_stream",
+      "cockpit_snapshot",
       "control_release",
       "control_status",
       "control_take",
@@ -107,6 +120,7 @@
       "deny_finding",
       "design_tokens",
       "diagnostics",
+      "fs_list_dir",
       "get_surfaces",
       "grant_from_finding",
       "grant_revoke",
@@ -119,6 +133,7 @@
       "memory_set",
       "memory_undo",
       "open_local_terminal",
+      "p7_sync_status",
       "panel_view",
       "pet_asset",
       "pet_list",
@@ -136,6 +151,7 @@
       "provider_save",
       "provider_set_enabled",
       "provider_set_key",
+      "rfq_list",
       "routine_register",
       "routine_remove",
       "routines_list",
@@ -348,6 +364,11 @@
       "error": "String",
       "success": "serde_json::Value"
     },
+    "cockpit_snapshot": {
+      "keys": null,
+      "error": "String",
+      "success": "serde_json::Value"
+    },
     "control_release": {
       "keys": [
         "action",
@@ -480,6 +501,11 @@
       "error": "String",
       "success": "serde_json::Value"
     },
+    "fs_list_dir": {
+      "keys": null,
+      "error": "String",
+      "success": "neotrix_neobot::DirListing"
+    },
     "get_surfaces": {
       "keys": null,
       "error": "String",
@@ -583,6 +609,20 @@
       "error": "String",
       "success": "serde_json::Value"
     },
+    "p7_sync_status": {
+      "keys": [
+        "by_kind",
+        "ok",
+        "path",
+        "product_customers",
+        "product_queue",
+        "returned",
+        "total",
+        "total_unknown"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
     "panel_view": {
       "keys": [
         "actor",
@@ -603,6 +643,7 @@
         "recording",
         "routines",
         "severity",
+        "snapshot",
         "source",
         "spec",
         "steps",
@@ -748,6 +789,18 @@
         "key_source",
         "model",
         "name"
+      ],
+      "error": "String",
+      "success": "serde_json::Value"
+    },
+    "rfq_list": {
+      "keys": [
+        "items",
+        "method",
+        "path",
+        "returned",
+        "total",
+        "truncated"
       ],
       "error": "String",
       "success": "serde_json::Value"
@@ -950,140 +1003,10 @@
   },
   "ids": [
     {
-      "id": "login-overlay",
-      "tag": "div",
-      "part": "00-login.html",
-      "line": 8,
-      "classes": [
-        "login-overlay"
-      ],
-      "interactive": false,
-      "named": true,
-      "name_source": "none"
-    },
-    {
-      "id": "login-form",
-      "tag": "form",
-      "part": "00-login.html",
-      "line": 22,
-      "classes": [
-        "login-form"
-      ],
-      "interactive": false,
-      "named": true,
-      "name_source": "none"
-    },
-    {
-      "id": "login-username",
-      "tag": "input",
-      "part": "00-login.html",
-      "line": 25,
-      "classes": [
-        "form-input"
-      ],
-      "interactive": true,
-      "named": false,
-      "name_source": "placeholder"
-    },
-    {
-      "id": "login-username-error",
-      "tag": "div",
-      "part": "00-login.html",
-      "line": 26,
-      "classes": [
-        "form-error"
-      ],
-      "interactive": false,
-      "named": true,
-      "name_source": "none"
-    },
-    {
-      "id": "login-password",
-      "tag": "input",
-      "part": "00-login.html",
-      "line": 31,
-      "classes": [
-        "form-input"
-      ],
-      "interactive": true,
-      "named": false,
-      "name_source": "placeholder"
-    },
-    {
-      "id": "login-password-error",
-      "tag": "div",
-      "part": "00-login.html",
-      "line": 32,
-      "classes": [
-        "form-error"
-      ],
-      "interactive": false,
-      "named": true,
-      "name_source": "none"
-    },
-    {
-      "id": "login-remember",
-      "tag": "input",
-      "part": "00-login.html",
-      "line": 37,
-      "classes": [],
-      "interactive": true,
-      "named": true,
-      "name_source": "label"
-    },
-    {
-      "id": "login-forgot",
-      "tag": "a",
-      "part": "00-login.html",
-      "line": 39,
-      "classes": [
-        "form-forgot"
-      ],
-      "interactive": true,
-      "named": true,
-      "name_source": "content"
-    },
-    {
-      "id": "login-btn",
-      "tag": "button",
-      "part": "00-login.html",
-      "line": 42,
-      "classes": [
-        "btn-login"
-      ],
-      "interactive": true,
-      "named": true,
-      "name_source": "content"
-    },
-    {
-      "id": "login-demo",
-      "tag": "div",
-      "part": "00-login.html",
-      "line": 46,
-      "classes": [
-        "footer-demo"
-      ],
-      "interactive": false,
-      "named": true,
-      "name_source": "none"
-    },
-    {
-      "id": "login-msg",
-      "tag": "div",
-      "part": "00-login.html",
-      "line": 50,
-      "classes": [
-        "login-msg"
-      ],
-      "interactive": false,
-      "named": true,
-      "name_source": "none"
-    },
-    {
       "id": "app",
       "tag": "div",
       "part": "04-avatar-css-sidebar.html",
-      "line": 145,
+      "line": 156,
       "classes": [
         "frame"
       ],
@@ -1095,7 +1018,7 @@
       "id": "btn-new-convo",
       "tag": "button",
       "part": "04-avatar-css-sidebar.html",
-      "line": 150,
+      "line": 161,
       "classes": [
         "sb-icon"
       ],
@@ -1107,7 +1030,7 @@
       "id": "sb-close",
       "tag": "button",
       "part": "04-avatar-css-sidebar.html",
-      "line": 151,
+      "line": 162,
       "classes": [
         "sb-icon",
         "sb-close"
@@ -1120,7 +1043,7 @@
       "id": "sidebar-search",
       "tag": "input",
       "part": "04-avatar-css-sidebar.html",
-      "line": 156,
+      "line": 167,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1130,7 +1053,7 @@
       "id": "convo-list",
       "tag": "div",
       "part": "04-avatar-css-sidebar.html",
-      "line": 158,
+      "line": 169,
       "classes": [
         "bot-list",
         "scroll"
@@ -1143,7 +1066,7 @@
       "id": "sb-user",
       "tag": "div",
       "part": "04-avatar-css-sidebar.html",
-      "line": 163,
+      "line": 174,
       "classes": [
         "sb-user"
       ],
@@ -1155,7 +1078,7 @@
       "id": "ping-out",
       "tag": "span",
       "part": "04-avatar-css-sidebar.html",
-      "line": 167,
+      "line": 178,
       "classes": [
         "user-sub"
       ],
@@ -1167,7 +1090,7 @@
       "id": "sb-scrim",
       "tag": "button",
       "part": "04-avatar-css-sidebar.html",
-      "line": 172,
+      "line": 183,
       "classes": [
         "sb-scrim"
       ],
@@ -1891,7 +1814,7 @@
       "name_source": "content"
     },
     {
-      "id": "settings-tab-plugins",
+      "id": "settings-tab-p7",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 147,
@@ -1903,19 +1826,19 @@
       "name_source": "content"
     },
     {
-      "id": "settings-sec-general",
-      "tag": "div",
+      "id": "settings-tab-plugins",
+      "tag": "button",
       "part": "05-main-panel.html",
-      "line": 149,
+      "line": 148,
       "classes": [
-        "settings-sec"
+        "settings-tab"
       ],
-      "interactive": false,
+      "interactive": true,
       "named": true,
-      "name_source": "aria-labelledby"
+      "name_source": "content"
     },
     {
-      "id": "settings-sec-models",
+      "id": "settings-sec-general",
       "tag": "div",
       "part": "05-main-panel.html",
       "line": 150,
@@ -1927,10 +1850,22 @@
       "name_source": "aria-labelledby"
     },
     {
-      "id": "models-box",
+      "id": "settings-sec-models",
       "tag": "div",
       "part": "05-main-panel.html",
       "line": 151,
+      "classes": [
+        "settings-sec"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-labelledby"
+    },
+    {
+      "id": "models-box",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 152,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1940,7 +1875,7 @@
       "id": "providers-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 153,
+      "line": 154,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -1950,7 +1885,7 @@
       "id": "pv-form",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 154,
+      "line": 155,
       "classes": [
         "set-card"
       ],
@@ -1962,7 +1897,7 @@
       "id": "pv-name",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 156,
+      "line": 157,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1972,7 +1907,7 @@
       "id": "pv-url",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 157,
+      "line": 158,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1982,7 +1917,7 @@
       "id": "pv-key",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 158,
+      "line": 159,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -1992,7 +1927,7 @@
       "id": "pv-secret",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 159,
+      "line": 160,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2002,7 +1937,7 @@
       "id": "pv-model",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 160,
+      "line": 161,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2010,18 +1945,6 @@
     },
     {
       "id": "pv-save",
-      "tag": "button",
-      "part": "05-main-panel.html",
-      "line": 162,
-      "classes": [
-        "btn-sm"
-      ],
-      "interactive": true,
-      "named": true,
-      "name_source": "content"
-    },
-    {
-      "id": "pv-reset",
       "tag": "button",
       "part": "05-main-panel.html",
       "line": 163,
@@ -2033,10 +1956,22 @@
       "name_source": "content"
     },
     {
+      "id": "pv-reset",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 164,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
       "id": "settings-sec-plugins",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 168,
+      "line": 169,
       "classes": [
         "settings-sec"
       ],
@@ -2048,7 +1983,7 @@
       "id": "plugins-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 170,
+      "line": 171,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -2058,7 +1993,7 @@
       "id": "plugin-install-path",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 172,
+      "line": 173,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2068,7 +2003,7 @@
       "id": "plugin-install",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 173,
+      "line": 174,
       "classes": [
         "btn-sm"
       ],
@@ -2080,17 +2015,127 @@
       "id": "mcp-box",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 178,
+      "line": 179,
       "classes": [],
       "interactive": false,
       "named": true,
       "name_source": "none"
     },
     {
+      "id": "settings-sec-p7",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 181,
+      "classes": [
+        "settings-sec"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-labelledby"
+    },
+    {
+      "id": "approval-threshold",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 185,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "approval-role",
+      "tag": "select",
+      "part": "05-main-panel.html",
+      "line": 186,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "approval-timeout",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 191,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "save-approval-config",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 192,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "p7-sync-status",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 198,
+      "classes": [
+        "set-hint"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "run-platform-sync",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 199,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "inquiry-path",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 203,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "draft-path",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 204,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "test-client-transform",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 205,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
       "id": "takeover",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 183,
+      "line": 215,
       "classes": [
         "stage"
       ],
@@ -2102,7 +2147,7 @@
       "id": "stage-avatar",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 185,
+      "line": 217,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -2112,7 +2157,7 @@
       "id": "stage-name",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 185,
+      "line": 217,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -2122,7 +2167,7 @@
       "id": "stage-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 187,
+      "line": 219,
       "classes": [
         "btn-sm"
       ],
@@ -2134,7 +2179,7 @@
       "id": "stage-terminal",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 188,
+      "line": 220,
       "classes": [
         "btn-sm"
       ],
@@ -2146,7 +2191,7 @@
       "id": "stage-release",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 189,
+      "line": 221,
       "classes": [
         "btn-sm"
       ],
@@ -2158,7 +2203,7 @@
       "id": "stage-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 190,
+      "line": 222,
       "classes": [
         "stage-close"
       ],
@@ -2170,7 +2215,7 @@
       "id": "stage-shot",
       "tag": "img",
       "part": "05-main-panel.html",
-      "line": 195,
+      "line": 227,
       "classes": [
         "stage-shot"
       ],
@@ -2182,7 +2227,7 @@
       "id": "stage-hint",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 195,
+      "line": 227,
       "classes": [
         "stage-hint"
       ],
@@ -2194,7 +2239,7 @@
       "id": "palette-backdrop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 197,
+      "line": 229,
       "classes": [
         "palette-backdrop"
       ],
@@ -2206,7 +2251,7 @@
       "id": "palette",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 197,
+      "line": 229,
       "classes": [
         "palette"
       ],
@@ -2218,7 +2263,7 @@
       "id": "palette-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 198,
+      "line": 230,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2228,7 +2273,7 @@
       "id": "palette-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 199,
+      "line": 231,
       "classes": [
         "palette-list",
         "scroll"
@@ -2241,7 +2286,7 @@
       "id": "erp-workspace",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 207,
+      "line": 239,
       "classes": [
         "erp-workspace"
       ],
@@ -2253,7 +2298,7 @@
       "id": "erp-close",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 210,
+      "line": 242,
       "classes": [
         "erp-btn"
       ],
@@ -2265,7 +2310,7 @@
       "id": "erp-breadcrumb",
       "tag": "nav",
       "part": "05-main-panel.html",
-      "line": 212,
+      "line": 244,
       "classes": [
         "erp-breadcrumb"
       ],
@@ -2277,7 +2322,7 @@
       "id": "erp-search-input",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 218,
+      "line": 250,
       "classes": [
         "erp-search-input"
       ],
@@ -2289,7 +2334,7 @@
       "id": "erp-search-drop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 221,
+      "line": 253,
       "classes": [
         "erp-search-drop"
       ],
@@ -2301,7 +2346,7 @@
       "id": "erp-notice-btn",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 226,
+      "line": 258,
       "classes": [
         "erp-notice-btn"
       ],
@@ -2313,7 +2358,7 @@
       "id": "erp-notice-badge",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 228,
+      "line": 260,
       "classes": [
         "erp-notice-badge"
       ],
@@ -2325,7 +2370,7 @@
       "id": "erp-notice-drop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 230,
+      "line": 262,
       "classes": [
         "erp-notice-drop"
       ],
@@ -2337,7 +2382,7 @@
       "id": "erp-notice-clear",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 233,
+      "line": 265,
       "classes": [
         "erp-notice-head-clear"
       ],
@@ -2349,7 +2394,7 @@
       "id": "erp-notice-list",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 235,
+      "line": 267,
       "classes": [
         "erp-notice-list"
       ],
@@ -2361,7 +2406,7 @@
       "id": "erp-user-btn",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 239,
+      "line": 271,
       "classes": [
         "erp-user-btn"
       ],
@@ -2373,7 +2418,7 @@
       "id": "erp-user-avatar",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 240,
+      "line": 272,
       "classes": [
         "erp-user-avatar"
       ],
@@ -2385,7 +2430,7 @@
       "id": "erp-user-name",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 242,
+      "line": 274,
       "classes": [
         "erp-user-name"
       ],
@@ -2397,7 +2442,7 @@
       "id": "erp-user-role",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 243,
+      "line": 275,
       "classes": [
         "erp-user-role"
       ],
@@ -2409,7 +2454,7 @@
       "id": "erp-user-drop",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 246,
+      "line": 278,
       "classes": [
         "erp-user-drop"
       ],
@@ -2421,7 +2466,7 @@
       "id": "erp-user-avatar-2",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 248,
+      "line": 280,
       "classes": [
         "erp-user-avatar"
       ],
@@ -2433,7 +2478,7 @@
       "id": "erp-user-name-2",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 250,
+      "line": 282,
       "classes": [
         "erp-user-name"
       ],
@@ -2445,7 +2490,7 @@
       "id": "erp-user-role-2",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 251,
+      "line": 283,
       "classes": [
         "erp-user-role"
       ],
@@ -2457,7 +2502,7 @@
       "id": "erp-user-theme",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 254,
+      "line": 286,
       "classes": [
         "erp-user-item"
       ],
@@ -2469,7 +2514,7 @@
       "id": "erp-user-theme-tail",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 254,
+      "line": 286,
       "classes": [
         "erp-user-item-tail"
       ],
@@ -2481,7 +2526,7 @@
       "id": "erp-user-settings",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 255,
+      "line": 287,
       "classes": [
         "erp-user-item"
       ],
@@ -2493,7 +2538,7 @@
       "id": "erp-user-diag",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 256,
+      "line": 288,
       "classes": [
         "erp-user-item"
       ],
@@ -2505,7 +2550,7 @@
       "id": "erp-user-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 258,
+      "line": 290,
       "classes": [
         "erp-user-item"
       ],
@@ -2517,7 +2562,7 @@
       "id": "erp-refresh",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 261,
+      "line": 293,
       "classes": [
         "erp-btn"
       ],
@@ -2529,7 +2574,7 @@
       "id": "erp-module-nav",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 267,
+      "line": 299,
       "classes": [
         "erp-module-nav"
       ],
@@ -2541,7 +2586,7 @@
       "id": "erp-content",
       "tag": "main",
       "part": "05-main-panel.html",
-      "line": 269,
+      "line": 301,
       "classes": [
         "erp-content"
       ],
@@ -2553,7 +2598,7 @@
       "id": "erp-kpi-grid",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 270,
+      "line": 302,
       "classes": [
         "erp-kpi-grid"
       ],
@@ -2565,7 +2610,7 @@
       "id": "erp-list-search",
       "tag": "input",
       "part": "05-main-panel.html",
-      "line": 275,
+      "line": 307,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2575,7 +2620,7 @@
       "id": "erp-list-status",
       "tag": "select",
       "part": "05-main-panel.html",
-      "line": 276,
+      "line": 308,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2585,7 +2630,7 @@
       "id": "erp-list-meta",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 285,
+      "line": 317,
       "classes": [
         "erp-list-meta"
       ],
@@ -2597,7 +2642,7 @@
       "id": "erp-view-list",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 289,
+      "line": 321,
       "classes": [
         "active"
       ],
@@ -2609,7 +2654,7 @@
       "id": "erp-view-kanban",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 290,
+      "line": 322,
       "classes": [],
       "interactive": true,
       "named": true,
@@ -2619,7 +2664,7 @@
       "id": "erp-new",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 292,
+      "line": 324,
       "classes": [
         "erp-btn",
         "primary"
@@ -2632,7 +2677,7 @@
       "id": "erp-bulk-bar",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 295,
+      "line": 327,
       "classes": [
         "erp-bulk-bar"
       ],
@@ -2644,7 +2689,7 @@
       "id": "erp-bulk-count",
       "tag": "span",
       "part": "05-main-panel.html",
-      "line": 296,
+      "line": 328,
       "classes": [
         "erp-bulk-count"
       ],
@@ -2656,7 +2701,7 @@
       "id": "erp-bulk-approve",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 297,
+      "line": 329,
       "classes": [
         "erp-btn"
       ],
@@ -2668,7 +2713,7 @@
       "id": "erp-bulk-deny",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 298,
+      "line": 330,
       "classes": [
         "erp-btn",
         "danger"
@@ -2681,7 +2726,7 @@
       "id": "erp-bulk-clear",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 299,
+      "line": 331,
       "classes": [
         "erp-btn"
       ],
@@ -2693,7 +2738,7 @@
       "id": "erp-view-host",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 301,
+      "line": 333,
       "classes": [],
       "interactive": false,
       "named": true,
@@ -2703,7 +2748,7 @@
       "id": "erp-pagination",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 302,
+      "line": 334,
       "classes": [
         "erp-pagination"
       ],
@@ -2715,7 +2760,7 @@
       "id": "erp-fab-menu",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 307,
+      "line": 339,
       "classes": [
         "erp-fab-menu"
       ],
@@ -2727,7 +2772,7 @@
       "id": "erp-fab",
       "tag": "button",
       "part": "05-main-panel.html",
-      "line": 308,
+      "line": 340,
       "classes": [
         "erp-fab"
       ],
@@ -2739,8 +2784,138 @@
       "id": "toast-container",
       "tag": "div",
       "part": "05-main-panel.html",
-      "line": 312,
+      "line": 344,
       "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-overlay",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 8,
+      "classes": [
+        "login-overlay"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-form",
+      "tag": "form",
+      "part": "00-login.html",
+      "line": 22,
+      "classes": [
+        "login-form"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-username",
+      "tag": "input",
+      "part": "00-login.html",
+      "line": 25,
+      "classes": [
+        "form-input"
+      ],
+      "interactive": true,
+      "named": false,
+      "name_source": "placeholder"
+    },
+    {
+      "id": "login-username-error",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 26,
+      "classes": [
+        "form-error"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-password",
+      "tag": "input",
+      "part": "00-login.html",
+      "line": 31,
+      "classes": [
+        "form-input"
+      ],
+      "interactive": true,
+      "named": false,
+      "name_source": "placeholder"
+    },
+    {
+      "id": "login-password-error",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 32,
+      "classes": [
+        "form-error"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-remember",
+      "tag": "input",
+      "part": "00-login.html",
+      "line": 37,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "login-forgot",
+      "tag": "a",
+      "part": "00-login.html",
+      "line": 39,
+      "classes": [
+        "form-forgot"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "login-btn",
+      "tag": "button",
+      "part": "00-login.html",
+      "line": 42,
+      "classes": [
+        "btn-login"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "login-demo",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 46,
+      "classes": [
+        "footer-demo"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "login-msg",
+      "tag": "div",
+      "part": "00-login.html",
+      "line": 50,
+      "classes": [
+        "login-msg"
+      ],
       "interactive": false,
       "named": true,
       "name_source": "none"
@@ -2751,16 +2926,54 @@
       "id": "chat-stream",
       "part": "10-script-chat.html",
       "line": 403
+    },
+    {
+      "id": "composer-mention-menu",
+      "part": "16-script-composer.html",
+      "line": 91
+    },
+    {
+      "id": "composer-slash-menu",
+      "part": "16-script-composer.html",
+      "line": 293
+    },
+    {
+      "id": "composer-hint",
+      "part": "16-script-composer.html",
+      "line": 380
+    },
+    {
+      "id": "composer-hint-count",
+      "part": "16-script-composer.html",
+      "line": 385
+    },
+    {
+      "id": "composer-cost",
+      "part": "16-script-composer.html",
+      "line": 415
+    },
+    {
+      "id": "composer-drop-veil",
+      "part": "16-script-composer.html",
+      "line": 494
     }
   ],
   "class_refs": [
     "bot-avatar",
     "bubble",
+    "cockpit-steps",
+    "composer",
+    "composer-chips",
     "edit-box",
     "empty-thread",
+    "erp-module-badge",
+    "erp-notice-drop",
+    "erp-notice-wrap",
     "flow-screen-img",
     "flow-screen-meta",
     "genui-toast",
+    "input-shell",
+    "mention-item",
     "msg-actions",
     "msg-body",
     "msg-row",
@@ -2772,6 +2985,7 @@
     "settings-sec",
     "settings-tab",
     "sidebar",
+    "slash-item",
     "thread-wrap"
   ],
   "actions": [
@@ -2783,121 +2997,133 @@
       "line": 6
     },
     {
+      "label": "驾驶舱：总览",
+      "cli": "读口 cockpit_snapshot（分桶 / 交付门 / 空转 / 成本，与 neobot cockpit 同源）",
+      "has_run": true,
+      "part": "12-script-boot.html",
+      "line": 7
+    },
+    {
       "label": "电脑：接管控制",
       "cli": "UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 7
+      "line": 8
     },
     {
       "label": "电脑：屏幕卡 → 对话流",
       "cli": "读口 screen_snapshot；卡入对话流（本地注记，不落库）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 8
+      "line": 9
     },
     {
       "label": "例行：新建 routine",
       "cli": "写口 routine_register（≥900s / ≤2000 字 / 同名拒）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 9
+      "line": 10
     },
     {
       "label": "例行：刷新清单",
       "cli": "读口 routines_list（经 panel_view 组装进面板）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 10
+      "line": 11
     },
     {
       "label": "任务与审批：刷新",
       "cli": "读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 11
+      "line": 12
     },
     {
       "label": "会话：流式发送",
       "cli": "写口 chat_send_stream（事件 chat-delta/chat-done）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 12
+      "line": 13
     },
     {
       "label": "会话：取消在飞",
       "cli": "写口 chat_cancel",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 13
+      "line": 14
     },
     {
       "label": "会话：搜消息",
       "cli": "读口 convo_search",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 14
+      "line": 15
     },
     {
       "label": "会话：刷新列表",
       "cli": "读口 convo_list（含 preview / last_at / task_count）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 15
+      "line": 16
     },
     {
       "label": "电脑：开始录屏",
       "cli": "写口 screen_record_start（2026-10-19：效果落对话流，不占面板）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 16
+      "line": 17
     },
     {
       "label": "电脑：停止录屏",
       "cli": "写口 screen_record_stop（2026-10-19：效果落对话流，不占面板）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 17
+      "line": 18
     },
     {
       "label": "设置：通用 / 模型 / 插件",
       "cli": "只读投影（读口 settings_snapshot）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 18
+      "line": 19
     },
     {
       "label": "面板：显示 / 隐藏",
       "cli": "UI 切换（无状态变更）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 19
+      "line": 20
     },
     {
       "label": "连通性：目标预检",
       "cli": "读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 20
+      "line": 21
     },
     {
       "label": "连通性：ping",
       "cli": "invoke ping（无 CLI 等价，纯链路探针）",
       "has_run": true,
       "part": "12-script-boot.html",
-      "line": 21
+      "line": 22
     }
   ],
   "shortcuts": [
     {
+      "combo": "mod+e",
+      "part": "13-script-erp.html",
+      "line": 898
+    },
+    {
       "combo": "mod+k",
       "part": "12-script-boot.html",
-      "line": 29
+      "line": 30
     },
     {
       "combo": "mod+\\\\",
       "part": "12-script-boot.html",
-      "line": 198
+      "line": 199
     }
   ],
   "flow_tags": [
@@ -2967,7 +3193,7 @@
     {
       "cmd": "settings_snapshot",
       "part": "08-script-loaders.html",
-      "line": 176,
+      "line": 184,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -2977,7 +3203,7 @@
     {
       "cmd": "set_chat_target",
       "part": "08-script-loaders.html",
-      "line": 182,
+      "line": 195,
       "has_args": true,
       "args_keys": [
         "kind",
@@ -2990,7 +3216,7 @@
     {
       "cmd": "set_theme",
       "part": "08-script-loaders.html",
-      "line": 192,
+      "line": 205,
       "has_args": true,
       "args_keys": [
         "theme"
@@ -3002,7 +3228,7 @@
     {
       "cmd": "backup_export",
       "part": "08-script-loaders.html",
-      "line": 251,
+      "line": 264,
       "has_args": true,
       "args_keys": [
         "outPath"
@@ -3014,7 +3240,7 @@
     {
       "cmd": "backup_restore",
       "part": "08-script-loaders.html",
-      "line": 301,
+      "line": 314,
       "has_args": true,
       "args_keys": [
         "bundlePath"
@@ -3026,7 +3252,7 @@
     {
       "cmd": "provider_set_enabled",
       "part": "08-script-loaders.html",
-      "line": 374,
+      "line": 387,
       "has_args": true,
       "args_keys": [
         "name",
@@ -3039,7 +3265,7 @@
     {
       "cmd": "provider_clear_key",
       "part": "08-script-loaders.html",
-      "line": 382,
+      "line": 395,
       "has_args": true,
       "args_keys": [
         "name"
@@ -3051,7 +3277,7 @@
     {
       "cmd": "provider_remove",
       "part": "08-script-loaders.html",
-      "line": 396,
+      "line": 409,
       "has_args": true,
       "args_keys": [
         "name"
@@ -3063,7 +3289,7 @@
     {
       "cmd": "settings_snapshot",
       "part": "08-script-loaders.html",
-      "line": 439,
+      "line": 452,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3073,7 +3299,7 @@
     {
       "cmd": "changes_recent",
       "part": "08-script-loaders.html",
-      "line": 470,
+      "line": 483,
       "has_args": true,
       "args_keys": [
         "taskLimit",
@@ -3086,7 +3312,7 @@
     {
       "cmd": "change_detail",
       "part": "08-script-loaders.html",
-      "line": 500,
+      "line": 513,
       "has_args": true,
       "args_keys": [
         "id"
@@ -3098,7 +3324,7 @@
     {
       "cmd": "apply_change",
       "part": "08-script-loaders.html",
-      "line": 557,
+      "line": 570,
       "has_args": true,
       "args_keys": [
         "id",
@@ -3111,7 +3337,7 @@
     {
       "cmd": "mcp_list",
       "part": "08-script-loaders.html",
-      "line": 573,
+      "line": 586,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3121,7 +3347,7 @@
     {
       "cmd": "mcp_set_disabled",
       "part": "08-script-loaders.html",
-      "line": 597,
+      "line": 610,
       "has_args": true,
       "args_keys": [
         "name",
@@ -3134,7 +3360,7 @@
     {
       "cmd": "mcp_set_tool_disabled",
       "part": "08-script-loaders.html",
-      "line": 613,
+      "line": 626,
       "has_args": true,
       "args_keys": [
         "server",
@@ -3148,7 +3374,7 @@
     {
       "cmd": "plugins_list",
       "part": "08-script-loaders.html",
-      "line": 633,
+      "line": 646,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3158,7 +3384,7 @@
     {
       "cmd": "plugin_disable",
       "part": "08-script-loaders.html",
-      "line": 683,
+      "line": 696,
       "has_args": true,
       "args_keys": [
         "name"
@@ -3170,7 +3396,7 @@
     {
       "cmd": "plugin_enable",
       "part": "08-script-loaders.html",
-      "line": 704,
+      "line": 717,
       "has_args": true,
       "args_keys": [
         "name"
@@ -3182,7 +3408,7 @@
     {
       "cmd": "approvals_pending",
       "part": "08-script-loaders.html",
-      "line": 714,
+      "line": 727,
       "has_args": true,
       "args_keys": [
         "limit"
@@ -3194,7 +3420,7 @@
     {
       "cmd": "approve_finding",
       "part": "08-script-loaders.html",
-      "line": 774,
+      "line": 787,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -3206,7 +3432,7 @@
     {
       "cmd": "deny_finding",
       "part": "08-script-loaders.html",
-      "line": 780,
+      "line": 793,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -3218,7 +3444,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "08-script-loaders.html",
-      "line": 790,
+      "line": 803,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -3230,7 +3456,7 @@
     {
       "cmd": "grants_list",
       "part": "08-script-loaders.html",
-      "line": 808,
+      "line": 821,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -3242,7 +3468,7 @@
     {
       "cmd": "grant_revoke",
       "part": "08-script-loaders.html",
-      "line": 825,
+      "line": 838,
       "has_args": true,
       "args_keys": [
         "grantId"
@@ -3412,7 +3638,7 @@
     {
       "cmd": "chat_send_stream",
       "part": "10-script-chat.html",
-      "line": 430,
+      "line": 437,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -3426,7 +3652,7 @@
     {
       "cmd": "chat_regenerate_stream",
       "part": "10-script-chat.html",
-      "line": 457,
+      "line": 464,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -3438,7 +3664,7 @@
     {
       "cmd": "chat_edit_message",
       "part": "10-script-chat.html",
-      "line": 498,
+      "line": 505,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -3452,7 +3678,7 @@
     {
       "cmd": "chat_cancel",
       "part": "10-script-chat.html",
-      "line": 518,
+      "line": 525,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -3464,7 +3690,7 @@
     {
       "cmd": "attachment_add_path",
       "part": "10-script-chat.html",
-      "line": 538,
+      "line": 545,
       "has_args": true,
       "args_keys": [
         "convoId",
@@ -3477,7 +3703,7 @@
     {
       "cmd": "convo_search",
       "part": "10-script-chat.html",
-      "line": 573,
+      "line": 580,
       "has_args": true,
       "args_keys": [
         "query",
@@ -3491,7 +3717,7 @@
     {
       "cmd": "convo_pin",
       "part": "10-script-chat.html",
-      "line": 606,
+      "line": 613,
       "has_args": true,
       "args_keys": [
         "id",
@@ -3504,7 +3730,7 @@
     {
       "cmd": "convo_archive",
       "part": "10-script-chat.html",
-      "line": 615,
+      "line": 622,
       "has_args": true,
       "args_keys": [
         "id",
@@ -3517,7 +3743,7 @@
     {
       "cmd": "probe_chat_target",
       "part": "10-script-chat.html",
-      "line": 636,
+      "line": 643,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3527,7 +3753,7 @@
     {
       "cmd": "pet_list",
       "part": "10-script-chat.html",
-      "line": 681,
+      "line": 688,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3537,7 +3763,7 @@
     {
       "cmd": "pet_asset",
       "part": "10-script-chat.html",
-      "line": 683,
+      "line": 690,
       "has_args": true,
       "args_keys": [
         "id"
@@ -3549,7 +3775,7 @@
     {
       "cmd": "pet_throw_path",
       "part": "10-script-chat.html",
-      "line": 716,
+      "line": 723,
       "has_args": true,
       "args_keys": [
         "x",
@@ -3567,7 +3793,7 @@
     {
       "cmd": "pet_pick",
       "part": "10-script-chat.html",
-      "line": 789,
+      "line": 796,
       "has_args": true,
       "args_keys": [
         "weights",
@@ -3580,7 +3806,7 @@
     {
       "cmd": "pet_wander",
       "part": "10-script-chat.html",
-      "line": 791,
+      "line": 798,
       "has_args": true,
       "args_keys": [
         "cx",
@@ -3608,9 +3834,21 @@
       "has_computed": false
     },
     {
+      "cmd": "task_steps",
+      "part": "11-script-genui.html",
+      "line": 238,
+      "has_args": true,
+      "args_keys": [
+        "taskId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "approve_finding",
       "part": "11-script-genui.html",
-      "line": 212,
+      "line": 306,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -3622,7 +3860,7 @@
     {
       "cmd": "deny_finding",
       "part": "11-script-genui.html",
-      "line": 218,
+      "line": 312,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -3634,7 +3872,7 @@
     {
       "cmd": "grant_from_finding",
       "part": "11-script-genui.html",
-      "line": 228,
+      "line": 322,
       "has_args": true,
       "args_keys": [
         "findingId"
@@ -3646,7 +3884,7 @@
     {
       "cmd": "chat_cancel",
       "part": "11-script-genui.html",
-      "line": 611,
+      "line": 738,
       "has_args": true,
       "args_keys": [
         "convoId"
@@ -3658,7 +3896,7 @@
     {
       "cmd": "open_local_terminal",
       "part": "11-script-genui.html",
-      "line": 745,
+      "line": 885,
       "has_args": true,
       "args_keys": [
         "cwd"
@@ -3670,7 +3908,7 @@
     {
       "cmd": "screen_snapshot",
       "part": "11-script-genui.html",
-      "line": 762,
+      "line": 902,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3678,9 +3916,180 @@
       "has_computed": false
     },
     {
+      "cmd": "tasks_recent",
+      "part": "13-script-erp.html",
+      "line": 22,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "approvals_pending",
+      "part": "13-script-erp.html",
+      "line": 39,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_list",
+      "part": "13-script-erp.html",
+      "line": 55,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "routines_list",
+      "part": "13-script-erp.html",
+      "line": 71,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "settings_snapshot",
+      "part": "13-script-erp.html",
+      "line": 89,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "rfq_list",
+      "part": "13-script-erp.html",
+      "line": 116,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "p7_sync_status",
+      "part": "13-script-erp.html",
+      "line": 162,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "approvals_pending",
+      "part": "13-script-erp.html",
+      "line": 410,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "task_steps",
+      "part": "13-script-erp.html",
+      "line": 669,
+      "has_args": true,
+      "args_keys": [
+        "taskId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "approvals_pending",
+      "part": "13-script-erp.html",
+      "line": 701,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "p7_sync_status",
+      "part": "13-script-erp.html",
+      "line": 839,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "attachment_list",
+      "part": "16-script-composer.html",
+      "line": 110,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "fs_list_dir",
+      "part": "16-script-composer.html",
+      "line": 121,
+      "has_args": true,
+      "args_keys": [
+        "rel"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_cost",
+      "part": "16-script-composer.html",
+      "line": 426,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "attachment_add_path",
+      "part": "16-script-composer.html",
+      "line": 532,
+      "has_args": true,
+      "args_keys": [
+        "convoId",
+        "path"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
       "cmd": "ping",
       "part": "12-script-boot.html",
-      "line": 21,
+      "line": 22,
       "has_args": false,
       "args_keys": [],
       "args_parsed": true,
@@ -3690,7 +4099,7 @@
     {
       "cmd": "plugin_install",
       "part": "12-script-boot.html",
-      "line": 83,
+      "line": 84,
       "has_args": true,
       "args_keys": [
         "path"
@@ -3702,7 +4111,7 @@
     {
       "cmd": "provider_save",
       "part": "12-script-boot.html",
-      "line": 168,
+      "line": 169,
       "has_args": true,
       "args_keys": [
         "name",
@@ -3718,7 +4127,7 @@
     {
       "cmd": "provider_set_key",
       "part": "12-script-boot.html",
-      "line": 174,
+      "line": 175,
       "has_args": true,
       "args_keys": [
         "name",
@@ -3762,315 +4171,63 @@
       "blocking": false,
       "detail": "id `sb-user`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "04-avatar-css-sidebar.html",
-      "line": 163
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-open`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 17
+      "line": 174
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `palette`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 197
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-workspace`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 207
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-close`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 210
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-breadcrumb`（<nav>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 212
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-search-input`（<input>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 218
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-search-drop`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 221
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-notice-btn`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 226
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-notice-badge`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 228
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-notice-drop`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 230
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-notice-clear`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 233
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-notice-list`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 235
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-btn`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 239
+      "line": 229
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-user-avatar`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 240
+      "line": 272
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-user-name`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 242
+      "line": 274
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-user-role`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 243
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-drop`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 246
+      "line": 275
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-user-avatar-2`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 248
+      "line": 280
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-user-name-2`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 250
+      "line": 282
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-user-role-2`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 251
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-theme`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 254
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-theme-tail`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 254
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-settings`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 255
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-diag`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 256
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-user-refresh`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 258
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-refresh`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 261
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-module-nav`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 267
+      "line": 283
     },
     {
       "code": "id_never_referenced",
       "blocking": false,
       "detail": "id `erp-content`（<main>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
       "part": "05-main-panel.html",
-      "line": 269
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-kpi-grid`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 270
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-list-search`（<input>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 275
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-list-status`（<select>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 276
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-list-meta`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 285
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-view-list`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 289
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-view-kanban`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 290
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-new`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 292
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-bulk-bar`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 295
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-bulk-count`（<span>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 296
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-bulk-approve`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 297
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-bulk-deny`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 298
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-bulk-clear`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 299
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-view-host`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
       "line": 301
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-pagination`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 302
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-fab-menu`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 307
-    },
-    {
-      "code": "id_never_referenced",
-      "blocking": false,
-      "detail": "id `erp-fab`（<button>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
-      "part": "05-main-panel.html",
-      "line": 308
     }
   ],
   "llms": {
@@ -4082,12 +4239,13 @@
       "# 方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档」纪律",
       "",
       "## 单一真源",
-      "- UI 由 14 个 part 拼成并渲染。",
+      "- UI 由 17 个 part 拼成并渲染。",
       "- 合约生成：python3 plugins/scripts/ops/nt_ui_contract.py --update",
       "- 漂移门：python3 plugins/scripts/ops/nt_ui_contract.py --check --strict",
       "",
       "## 动作表（说不出的动作不许上船）",
       "- 面板：生成视图 → CLI：读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）（有 run=True）",
+      "- 驾驶舱：总览 → CLI：读口 cockpit_snapshot（分桶 / 交付门 / 空转 / 成本，与 neobot cockpit 同源）（有 run=True）",
       "- 电脑：接管控制 → CLI：UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）（有 run=True）",
       "- 电脑：屏幕卡 → 对话流 → CLI：读口 screen_snapshot；卡入对话流（本地注记，不落库）（有 run=True）",
       "- 例行：新建 routine → CLI：写口 routine_register（≥900s / ≤2000 字 / 同名拒）（有 run=True）",
@@ -4109,30 +4267,30 @@
       "- tasks_recent（keys: limit) — 08-script-loaders.html:2",
       "- convo_list（keys: 无) — 08-script-loaders.html:5",
       "- task_steps（keys: taskId) — 08-script-loaders.html:27",
-      "- settings_snapshot（keys: 无) — 08-script-loaders.html:176",
-      "- set_chat_target（keys: kind, name) — 08-script-loaders.html:182",
-      "- set_theme（keys: theme) — 08-script-loaders.html:192",
-      "- backup_export（keys: outPath) — 08-script-loaders.html:251",
-      "- backup_restore（keys: bundlePath) — 08-script-loaders.html:301",
-      "- provider_set_enabled（keys: name, enabled) — 08-script-loaders.html:374",
-      "- provider_clear_key（keys: name) — 08-script-loaders.html:382",
-      "- provider_remove（keys: name) — 08-script-loaders.html:396",
-      "- settings_snapshot（keys: 无) — 08-script-loaders.html:439",
-      "- changes_recent（keys: taskLimit, limit) — 08-script-loaders.html:470",
-      "- change_detail（keys: id) — 08-script-loaders.html:500",
-      "- apply_change（keys: id, path) — 08-script-loaders.html:557",
-      "- mcp_list（keys: 无) — 08-script-loaders.html:573",
-      "- mcp_set_disabled（keys: name, disabled) — 08-script-loaders.html:597",
-      "- mcp_set_tool_disabled（keys: server, tool, disabled) — 08-script-loaders.html:613",
-      "- plugins_list（keys: 无) — 08-script-loaders.html:633",
-      "- plugin_disable（keys: name) — 08-script-loaders.html:683",
-      "- plugin_enable（keys: name) — 08-script-loaders.html:704",
-      "- approvals_pending（keys: limit) — 08-script-loaders.html:714",
-      "- approve_finding（keys: findingId) — 08-script-loaders.html:774",
-      "- deny_finding（keys: findingId) — 08-script-loaders.html:780",
-      "- grant_from_finding（keys: findingId) — 08-script-loaders.html:790",
-      "- grants_list（keys: convoId) — 08-script-loaders.html:808",
-      "- grant_revoke（keys: grantId) — 08-script-loaders.html:825",
+      "- settings_snapshot（keys: 无) — 08-script-loaders.html:184",
+      "- set_chat_target（keys: kind, name) — 08-script-loaders.html:195",
+      "- set_theme（keys: theme) — 08-script-loaders.html:205",
+      "- backup_export（keys: outPath) — 08-script-loaders.html:264",
+      "- backup_restore（keys: bundlePath) — 08-script-loaders.html:314",
+      "- provider_set_enabled（keys: name, enabled) — 08-script-loaders.html:387",
+      "- provider_clear_key（keys: name) — 08-script-loaders.html:395",
+      "- provider_remove（keys: name) — 08-script-loaders.html:409",
+      "- settings_snapshot（keys: 无) — 08-script-loaders.html:452",
+      "- changes_recent（keys: taskLimit, limit) — 08-script-loaders.html:483",
+      "- change_detail（keys: id) — 08-script-loaders.html:513",
+      "- apply_change（keys: id, path) — 08-script-loaders.html:570",
+      "- mcp_list（keys: 无) — 08-script-loaders.html:586",
+      "- mcp_set_disabled（keys: name, disabled) — 08-script-loaders.html:610",
+      "- mcp_set_tool_disabled（keys: server, tool, disabled) — 08-script-loaders.html:626",
+      "- plugins_list（keys: 无) — 08-script-loaders.html:646",
+      "- plugin_disable（keys: name) — 08-script-loaders.html:696",
+      "- plugin_enable（keys: name) — 08-script-loaders.html:717",
+      "- approvals_pending（keys: limit) — 08-script-loaders.html:727",
+      "- approve_finding（keys: findingId) — 08-script-loaders.html:787",
+      "- deny_finding（keys: findingId) — 08-script-loaders.html:793",
+      "- grant_from_finding（keys: findingId) — 08-script-loaders.html:803",
+      "- grants_list（keys: convoId) — 08-script-loaders.html:821",
+      "- grant_revoke（keys: grantId) — 08-script-loaders.html:838",
       "- screen_record_start（keys: 无) — 09-script-desktop-routines.html:6",
       "- screen_record_stop（keys: 无) — 09-script-desktop-routines.html:6",
       "- routine_remove（keys: name) — 09-script-desktop-routines.html:60",
@@ -4146,31 +4304,47 @@
       "- convo_cost（keys: convoId) — 10-script-chat.html:253",
       "- convo_messages（keys: convoId, limit) — 10-script-chat.html:260",
       "- convo_messages（keys: convoId, limit, beforeSeq) — 10-script-chat.html:272",
-      "- chat_send_stream（keys: convoId, text, title) — 10-script-chat.html:430",
-      "- chat_regenerate_stream（keys: convoId) — 10-script-chat.html:457",
-      "- chat_edit_message（keys: convoId, seq, text) — 10-script-chat.html:498",
-      "- chat_cancel（keys: convoId) — 10-script-chat.html:518",
-      "- attachment_add_path（keys: convoId, path) — 10-script-chat.html:538",
-      "- convo_search（keys: query, convoId, limit) — 10-script-chat.html:573",
-      "- convo_pin（keys: id, pinned) — 10-script-chat.html:606",
-      "- convo_archive（keys: id, archived) — 10-script-chat.html:615",
-      "- probe_chat_target（keys: 无) — 10-script-chat.html:636",
-      "- pet_list（keys: 无) — 10-script-chat.html:681",
-      "- pet_asset（keys: id) — 10-script-chat.html:683",
-      "- pet_throw_path（keys: x, y, trail, w, h, size, allow) — 10-script-chat.html:716",
-      "- pet_pick（keys: weights, r) — 10-script-chat.html:789",
-      "- pet_wander（keys: cx, cy, w, h, dir, r) — 10-script-chat.html:791",
+      "- chat_send_stream（keys: convoId, text, title) — 10-script-chat.html:437",
+      "- chat_regenerate_stream（keys: convoId) — 10-script-chat.html:464",
+      "- chat_edit_message（keys: convoId, seq, text) — 10-script-chat.html:505",
+      "- chat_cancel（keys: convoId) — 10-script-chat.html:525",
+      "- attachment_add_path（keys: convoId, path) — 10-script-chat.html:545",
+      "- convo_search（keys: query, convoId, limit) — 10-script-chat.html:580",
+      "- convo_pin（keys: id, pinned) — 10-script-chat.html:613",
+      "- convo_archive（keys: id, archived) — 10-script-chat.html:622",
+      "- probe_chat_target（keys: 无) — 10-script-chat.html:643",
+      "- pet_list（keys: 无) — 10-script-chat.html:688",
+      "- pet_asset（keys: id) — 10-script-chat.html:690",
+      "- pet_throw_path（keys: x, y, trail, w, h, size, allow) — 10-script-chat.html:723",
+      "- pet_pick（keys: weights, r) — 10-script-chat.html:796",
+      "- pet_wander（keys: cx, cy, w, h, dir, r) — 10-script-chat.html:798",
       "- panel_view（keys: convoId, taskId) — 11-script-genui.html:23",
-      "- approve_finding（keys: findingId) — 11-script-genui.html:212",
-      "- deny_finding（keys: findingId) — 11-script-genui.html:218",
-      "- grant_from_finding（keys: findingId) — 11-script-genui.html:228",
-      "- chat_cancel（keys: convoId) — 11-script-genui.html:611",
-      "- open_local_terminal（keys: cwd) — 11-script-genui.html:745",
-      "- screen_snapshot（keys: 无) — 11-script-genui.html:762",
-      "- ping（keys: 无) — 12-script-boot.html:21",
-      "- plugin_install（keys: path) — 12-script-boot.html:83",
-      "- provider_save（keys: name, baseUrl, keyEnv, model, enabled) — 12-script-boot.html:168",
-      "- provider_set_key（keys: name, key) — 12-script-boot.html:174",
+      "- task_steps（keys: taskId) — 11-script-genui.html:238",
+      "- approve_finding（keys: findingId) — 11-script-genui.html:306",
+      "- deny_finding（keys: findingId) — 11-script-genui.html:312",
+      "- grant_from_finding（keys: findingId) — 11-script-genui.html:322",
+      "- chat_cancel（keys: convoId) — 11-script-genui.html:738",
+      "- open_local_terminal（keys: cwd) — 11-script-genui.html:885",
+      "- screen_snapshot（keys: 无) — 11-script-genui.html:902",
+      "- tasks_recent（keys: limit) — 13-script-erp.html:22",
+      "- approvals_pending（keys: limit) — 13-script-erp.html:39",
+      "- convo_list（keys: 无) — 13-script-erp.html:55",
+      "- routines_list（keys: 无) — 13-script-erp.html:71",
+      "- settings_snapshot（keys: 无) — 13-script-erp.html:89",
+      "- rfq_list（keys: limit) — 13-script-erp.html:116",
+      "- p7_sync_status（keys: 无) — 13-script-erp.html:162",
+      "- approvals_pending（keys: limit) — 13-script-erp.html:410",
+      "- task_steps（keys: taskId) — 13-script-erp.html:669",
+      "- approvals_pending（keys: limit) — 13-script-erp.html:701",
+      "- p7_sync_status（keys: 无) — 13-script-erp.html:839",
+      "- attachment_list（keys: convoId) — 16-script-composer.html:110",
+      "- fs_list_dir（keys: rel) — 16-script-composer.html:121",
+      "- convo_cost（keys: convoId) — 16-script-composer.html:426",
+      "- attachment_add_path（keys: convoId, path) — 16-script-composer.html:532",
+      "- ping（keys: 无) — 12-script-boot.html:22",
+      "- plugin_install（keys: path) — 12-script-boot.html:84",
+      "- provider_save（keys: name, baseUrl, keyEnv, model, enabled) — 12-script-boot.html:169",
+      "- provider_set_key（keys: name, key) — 12-script-boot.html:175",
       "",
       "## 生成式 UI（openui 围栏）",
       "- 模型回答末尾可输出 ```` ```openui ```` 围栏，内含单棵 tagged JSON 组件树。",
@@ -4187,8 +4361,8 @@
       "- 不做运行时往返判定（真 app 门负责）。"
     ],
     "counts": {
-      "actions": 16,
-      "invokes": 66,
+      "actions": 17,
+      "invokes": 82,
       "openui_types": [
         "card",
         "chart",

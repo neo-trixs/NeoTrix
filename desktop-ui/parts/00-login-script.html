@@ -1,0 +1,164 @@
+/* 登录逻辑脚本（00-login-script.html）
+ * - 检查 localStorage 登录状态（非 API 鉴权，纯前端会话）
+ * - 未登录：显示登录页，拦截主应用 boot
+ * - 已登录：隐藏登录页，设置 ERP 用户名，进入主应用
+ * ⛔ 本文件拼进 06 打开的 <script> 块，只能用 JS 注释，不能用 <!-- -->（会语法错误）。
+ */
+"use strict";
+
+const STORAGE_KEY = "neobot_login_session";
+const DEMO_USER = { username: "演示账号", password: "123456", name: "威斯迪演示员", role: "业务员" };
+
+// 工具：安全读写 localStorage（非 Tauri 环境可能不可用）
+function lsGet(k){ try{ return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); } catch(e){} }
+function lsRemove(k){ try{ localStorage.removeItem(k); } catch(e){} }
+
+// 读取已保存的登录会话
+function getLoginSession(){
+  const raw = lsGet(STORAGE_KEY);
+  if(!raw) return null;
+  try{
+    const s = JSON.parse(raw);
+    if(s && s.username && s.name && s.role && s.at && Date.now() - s.at < 7*24*3600*1000) return s;
+  }catch(e){}
+  return null;
+}
+
+// 保存登录会话
+function setLoginSession(user){
+  lsSet(STORAGE_KEY, JSON.stringify({
+    username: user.username, name: user.name, role: user.role, at: Date.now()
+  }));
+}
+
+// 清除登录会话
+function clearLoginSession(){
+  lsRemove(STORAGE_KEY);
+}
+
+// 登录页面 DOM
+const LOGIN_OVERLAY = document.getElementById("login-overlay");
+const LOGIN_FORM = document.getElementById("login-form");
+const LOGIN_MSG = document.getElementById("login-msg");
+const LOGIN_USERNAME_ERR = document.getElementById("login-username-error");
+const LOGIN_PASSWORD_ERR = document.getElementById("login-password-error");
+
+// 显示登录错误提示
+function showLoginError(msg, field){
+  LOGIN_MSG.textContent = msg;
+  LOGIN_MSG.classList.add("show");
+  if(field && field.id === "login-username") LOGIN_USERNAME_ERR.textContent = msg;
+  if(field && field.id === "login-password") LOGIN_PASSWORD_ERR.textContent = msg;
+}
+function clearLoginErrors(){
+  LOGIN_MSG.classList.remove("show");
+  LOGIN_USERNAME_ERR.textContent = "";
+  LOGIN_PASSWORD_ERR.textContent = "";
+}
+
+// 执行登录（前端校验，无后端 API）
+async function doLogin(e){
+  if(e) e.preventDefault();
+  clearLoginErrors();
+  const username = (document.getElementById("login-username").value || "").trim();
+  const password = (document.getElementById("login-password").value || "").trim();
+  let ok = true;
+
+  if(!username){ showLoginError("请输入用户名/邮箱", document.getElementById("login-username")); ok = false; }
+  if(!password){ showLoginError("请输入密码", document.getElementById("login-password")); ok = false; }
+  if(!ok) return;
+
+  const btn = document.getElementById("login-btn");
+  const orig = btn.textContent;
+  btn.textContent = "登录中…";
+  btn.disabled = true;
+
+  // 模拟网络延迟（真实环境此处应替换为登录 API 调用，但本项目移除登录 API 设定，改为本地会话）
+  await new Promise(r => setTimeout(r, 600));
+
+  // 演示账号直通；其它账号只要非空即允许（体现“普通用户登录”而非强 API 鉴权）
+  const user = (username === DEMO_USER.username && password === DEMO_USER.password) ? DEMO_USER :
+    { username, name: username, role: "普通用户" };
+
+  setLoginSession(user);
+
+  // 更新 ERP 用户下拉显示
+  const nameEls = document.querySelectorAll("#erp-user-name, #erp-user-name-2");
+  nameEls.forEach(el => { if(el) el.textContent = user.name; });
+  const roleEls = document.querySelectorAll("#erp-user-role, #erp-user-role-2");
+  roleEls.forEach(el => { if(el) el.textContent = user.role; });
+
+  // 隐藏登录页，进入主应用
+  if(LOGIN_OVERLAY) LOGIN_OVERLAY.classList.add("login-hidden");
+
+  btn.textContent = orig;
+  btn.disabled = false;
+
+  // 若 boot 已被拦截，登录后触发主应用启动
+  if(window.__neobot_login_pending && typeof window.__neobot_start_app === "function"){
+    window.__neobot_login_pending = false;
+    window.__neobot_start_app();
+  }
+}
+
+// 退出登录
+function doLogout(){
+  clearLoginSession();
+  if(LOGIN_OVERLAY) LOGIN_OVERLAY.classList.remove("login-hidden");
+  location.reload();
+}
+
+// 初始化登录页交互
+function initLoginPage(){
+  if(!LOGIN_FORM) return;
+
+  // 演示账号快捷填充
+  const demo = document.getElementById("login-demo");
+  if(demo){
+    demo.addEventListener("click", (e)=>{
+      e.preventDefault();
+      document.getElementById("login-username").value = DEMO_USER.username;
+      document.getElementById("login-password").value = DEMO_USER.password;
+    });
+  }
+
+  // 忘记密码（演示提示）
+  const forgot = document.getElementById("login-forgot");
+  if(forgot){
+    forgot.addEventListener("click", (e)=>{
+      e.preventDefault();
+      showLoginError("如需重置密码，请联系系统管理员（本地演示环境可直接使用演示账号登录）");
+    });
+  }
+
+  // 表单提交
+  LOGIN_FORM.addEventListener("submit", doLogin);
+
+  // 输入时清错
+  [document.getElementById("login-username"), document.getElementById("login-password")].forEach(inp=>{
+    if(inp) inp.addEventListener("input", clearLoginErrors);
+  });
+}
+
+// 入口：决定是展示登录页还是直接进入主应用
+function ensureLoggedIn(){
+  const session = getLoginSession();
+  if(session){
+    // 已登录：设置 ERP 用户名并允许进入主应用
+    const nameEls = document.querySelectorAll("#erp-user-name, #erp-user-name-2");
+    nameEls.forEach(el => { if(el) el.textContent = session.name; });
+    const roleEls = document.querySelectorAll("#erp-user-role, #erp-user-role-2");
+    roleEls.forEach(el => { if(el) el.textContent = session.role; });
+    if(LOGIN_OVERLAY) LOGIN_OVERLAY.classList.add("login-hidden");
+    return true;
+  }
+  // 未登录：显示登录页，拦截主应用
+  initLoginPage();
+  if(LOGIN_OVERLAY) LOGIN_OVERLAY.classList.remove("login-hidden");
+  window.__neobot_login_pending = true;
+  return false;
+}
+
+// 启动钩子由 12-script-boot.html 赋值（本文件必须先于它拼装）。
+window.__neobot_login_pending = false;

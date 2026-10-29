@@ -11,7 +11,6 @@
 #   00-login-script: 登录逻辑（并入同一 <script> 块）
 #   12-script-boot : boot() 检查登录状态并启动主应用；闭合 </script></body></html>
 # ⛔ 00-login.html 必须排在 06 之前：它是纯 HTML，落在 <script> 内会变成语法错误
-#   （2026-10-27 实测：整页启动脚本失效、分隔线/交互全无）。
 set -eu
 cd "$(dirname "$0")"
 cat 01-head.html \

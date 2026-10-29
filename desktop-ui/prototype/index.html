@@ -41,7 +41,7 @@
   --theme-hairline: #EDEDEA; --theme-hover: #EFEFEC;
   --theme-state-success: #1E7A34; --theme-state-danger: #B91C1C;
   --panel: var(--theme-surface); --panel-copy: var(--theme-ink);
-  --panel-muted: #6C6C70; --panel-muted-2: #9A9AA0;
+  --panel-muted: #6C6C70; --panel-muted-2: #6C6C70;
   --row-hover: var(--theme-hover); --row-active: #EAEAE6;
   --success: var(--theme-state-success); --danger: var(--theme-state-danger);
   /* 兼容槽位：S0 语义化后仍被 parts 大量引用（2026-10-27 实测 200+ 处）。
@@ -63,7 +63,7 @@
   --theme-hairline: #1b1b1d; --theme-hover: #151517;
   --theme-state-success: #4ECB71; --theme-state-danger: #F87171;
   --panel: var(--theme-surface); --panel-copy: var(--theme-ink);
-  --panel-muted: #85858a; --panel-muted-2: #6c6c70;
+  --panel-muted: #85858a; --panel-muted-2: #8A8A91;
   --row-hover: var(--theme-hover); --row-active: #151517;
   --success: var(--theme-state-success); --danger: var(--theme-state-danger);
   --panel-2: #0a0a0b;
@@ -404,12 +404,12 @@ svg{display:block}
 
 :root{
   /* ── 业务状态语义色（Fiori 状态体系） ── */
-  --erp-draft:#6B7280;      --erp-draft-bg:#F3F4F6;
-  --erp-confirmed:#2563EB;  --erp-confirmed-bg:#DBEAFE;
-  --erp-done:#059669;       --erp-done-bg:#D1FAE5;
-  --erp-cancelled:#EF4444;  --erp-cancelled-bg:#FEE2E2;
-  --erp-warning:#D97706;    --erp-warning-bg:#FEF3C7;
-  --erp-info:#0891B2;       --erp-info-bg:#E0F2FE;
+  --erp-draft:#4B5563;      --erp-draft-bg:#F3F4F6;
+  --erp-confirmed:#1D4ED8;  --erp-confirmed-bg:#DBEAFE;
+  --erp-done:#047857;       --erp-done-bg:#D1FAE5;
+  --erp-cancelled:#B91C1C;  --erp-cancelled-bg:#FEE2E2;
+  --erp-warning:#B45309;    --erp-warning-bg:#FEF3C7;
+  --erp-info:#0E7490;       --erp-info-bg:#E0F2FE;
 
   /* ── 卡片 / KPI ── */
   --erp-kpi-bg:var(--panel-2);
@@ -432,7 +432,7 @@ svg{display:block}
   --erp-notice-badge:#EF4444;
   --erp-notice-item-hover:color-mix(in srgb,var(--panel-line-2) 40%,transparent);
   --erp-breadcrumb-color:var(--panel-muted-2);
-  --erp-breadcrumb-separator:#9A9AA0;
+  --erp-breadcrumb-separator:#6C6C70;
 
   /* ── 度量 ── */
   --erp-space-xs:4px;  --erp-space-sm:8px;  --erp-space-md:16px;
@@ -450,7 +450,7 @@ svg{display:block}
     --erp-warning:#FBBF24;    --erp-warning-bg:rgba(217,119,6,.18);
     --erp-info:#22D3EE;       --erp-info-bg:rgba(8,145,178,.18);
     --erp-module-group-label:#85858a;
-    --erp-breadcrumb-separator:#6c6c70;
+    --erp-breadcrumb-separator:#8A8A91;
   }
 }
 
@@ -950,6 +950,379 @@ svg{display:block}
   .erp-content{padding:12px 12px 70px}
   .erp-topbar{padding:8px 10px;gap:8px}
 }
+/* ══════════════════════════════════════════════════════════════════════════
+   ERP Design Tokens (tasteskill v2 + nt-design-tokens)
+   基于 247 个高质量画廊站点研究,应用 anti-slop 规则
+   ══════════════════════════════════════════════════════════════════════════ */
+:root{
+  /* Typography Scale - tasteskill规范: 12/14/15/18/20/24/28 */
+  --erp-font-meta: 12px;
+  --erp-font-body: 14px;
+  --erp-font-emphasis: 15px;
+  --erp-font-subtitle: 18px;
+  --erp-font-title: 20px;
+  --erp-font-display: 28px;
+  
+  /* Spacing Scale - tasteskill最小16px呼吸空间 */
+  --erp-space-xs: 8px;
+  --erp-space-sm: 12px;
+  --erp-space-md: 16px;
+  --erp-space-lg: 20px;
+  --erp-space-xl: 24px;
+  --erp-space-2xl: 32px;
+  
+  /* Radius - 统一圆角体系 */
+  --erp-radius-sm: 8px;
+  --erp-radius-md: 12px;
+  --erp-radius-lg: 16px;
+  
+  /* Elevation - 分层阴影(subtle, anti-slop: 无drop-shadow) */
+  --erp-shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+  --erp-shadow-md: 0 4px 12px rgba(0,0,0,0.10);
+  --erp-shadow-lg: 0 8px 24px rgba(0,0,0,0.14);
+  
+  /* Color Semantic - 继承 nt-design-tokens */
+  --erp-accent: var(--theme-accent);
+  --erp-accent-hover: var(--theme-accent-active);
+  --erp-success-fg: var(--theme-state-success);
+  --erp-danger-fg: var(--theme-state-danger);
+  
+  /* Status Colors - 5档语义状态 */
+  /* WCAG 2.1 AA：文字 vs 表面 >=4.5（实测脚本 /tmp/uiaudit/contrast.py）
+     2026-10-27 修复：原 #4ECB71/#22C55E/#F59E0B 在 cream 表面上仅 1.99/2.18/2.06，不可读 */
+  --erp-draft: #5A5A60;
+  --erp-draft-bg: rgba(90,90,96,0.08);
+  --erp-confirmed: #1D4ED8;
+  --erp-confirmed-bg: rgba(29,78,216,0.08);
+  --erp-warning: #B45309;
+  --erp-warning-bg: rgba(180,83,9,0.10);
+  --erp-done: #15803D;
+  --erp-done-bg: rgba(21,128,61,0.08);
+  --erp-cancelled: #B91C1C;
+  --erp-cancelled-bg: rgba(185,28,28,0.08);
+  
+  /* Component-specific */
+  --erp-topbar-height: 56px;
+  --erp-button-height: 36px;
+  --erp-kpi-card-padding: var(--erp-space-lg);
+}
+
+@media (prefers-color-scheme:dark){:root{
+  --erp-shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+  --erp-shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+  --erp-shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
+  
+  --erp-draft: #9A9AA0;
+  --erp-confirmed: #7FA8FF;
+  --erp-warning: #FBBF24;
+  --erp-done: #4ADE80;
+  --erp-cancelled: #F87171;
+}}
+/* ══════════════════════════════════════════════════════════════════════════
+   ERP Components - Refactored with tasteskill v2
+   重构目标: 更大type scale, 更多呼吸空间, 更强视觉层次
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── ERP Topbar ────────────────────────────────────────────────────────── */
+.erp-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  height:var(--erp-topbar-height);
+  padding:0 var(--erp-space-xl);
+  border-bottom:1px solid var(--panel-line);
+  background:var(--panel);
+  box-shadow:var(--erp-shadow-sm);
+}
+.erp-topbar-left,.erp-topbar-center,.erp-topbar-right{
+  display:flex;align-items:center;gap:var(--erp-space-md);
+}
+.erp-brand{
+  font-size:var(--erp-font-title);
+  font-weight:600;
+  color:var(--panel-copy);
+  letter-spacing:-0.01em;
+}
+
+/* ── ERP 按钮系统 ────────────────────────────────────────────────────── */
+.erp-btn{
+  display:inline-flex;align-items:center;gap:var(--erp-space-sm);
+  height:var(--erp-button-height);
+  padding:0 var(--erp-space-md);
+  border-radius:var(--erp-radius-md);
+  border:1px solid var(--panel-line-2);
+  background:transparent;
+  color:var(--panel-copy);
+  font-size:var(--erp-font-emphasis);
+  font-weight:500;
+  cursor:pointer;
+  transition:background 0.18s cubic-bezier(0.4,0,0.2,1),
+            border-color 0.18s cubic-bezier(0.4,0,0.2,1),
+            transform 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+.erp-btn:hover{
+  background:var(--row-hover);
+  border-color:var(--panel-muted-2);
+  transform:translateY(-1px);
+}
+.erp-btn:active{
+  transform:translateY(0);
+}
+.erp-btn svg{width:16px;height:16px}
+/* 键盘可达性：ERP 组件统一 focus ring（原先 0 处） */
+.erp-btn:focus-visible,
+.erp-module-item:focus-visible,
+.erp-list-filter:focus-within,
+.erp-record-list tbody tr:focus-visible{
+  outline:2px solid var(--erp-accent);
+  outline-offset:2px;
+}
+.erp-btn:focus-visible{
+  border-color:var(--erp-accent);
+}
+.erp-list-filter:focus-within{
+  border-color:var(--erp-accent);
+  box-shadow:0 0 0 3px rgba(29,78,216,0.12);
+}
+@media (prefers-color-scheme:dark){
+  .erp-list-filter:focus-within{box-shadow:0 0 0 3px rgba(127,168,255,0.16)}
+}
+.erp-btn.primary{
+  background:var(--erp-accent);
+  /* ink on gold = 7.34；原 --panel on gold 仅 2.03（不可读） */
+  color:#262419;
+  border-color:transparent;
+}
+.erp-btn.primary:hover{
+  background:var(--erp-accent-hover);
+}
+.erp-btn.danger{
+  color:var(--erp-cancelled);
+  border-color:var(--erp-cancelled-bg);
+}
+.erp-btn.danger:hover{
+  background:var(--erp-cancelled-bg);
+}
+
+/* ── ERP KPI Cards ──────────────────────────────────────────────────── */
+.erp-kpi-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  gap:var(--erp-space-lg);
+  margin:var(--erp-space-lg) 0 var(--erp-space-xl);
+}
+.erp-kpi-card{
+  display:flex;flex-direction:column;
+  gap:var(--erp-space-sm);
+  padding:var(--erp-kpi-card-padding);
+  border-radius:var(--erp-radius-lg);
+  background:var(--panel);
+  border:1px solid var(--panel-line);
+  box-shadow:var(--erp-shadow-sm);
+  transition:transform 0.2s cubic-bezier(0.4,0,0.2,1),
+            border-color 0.2s cubic-bezier(0.4,0,0.2,1),
+            box-shadow 0.2s cubic-bezier(0.4,0,0.2,1);
+}
+.erp-kpi-card:hover{
+  transform:translateY(-2px);
+  border-color:var(--panel-muted-2);
+  box-shadow:var(--erp-shadow-md);
+}
+.erp-kpi-head{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:var(--erp-space-sm);
+}
+.erp-kpi-label{
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  color:var(--panel-muted-2);
+}
+.erp-kpi-icon{
+  width:32px;height:32px;
+  border-radius:var(--erp-radius-sm);
+  display:grid;place-items:center;
+  background:var(--panel-line);
+}
+.erp-kpi-icon svg{width:18px;height:18px;color:var(--panel-muted)}
+.erp-kpi-value{
+  font-size:var(--erp-font-display);
+  font-weight:700;
+  line-height:1.1;
+  color:var(--panel-copy);
+  letter-spacing:-0.02em;
+}
+.erp-kpi-sub{
+  display:flex;align-items:center;gap:var(--erp-space-xs);
+  font-size:var(--erp-font-meta);
+  color:var(--panel-muted);
+}
+.erp-kpi-trend{
+  display:inline-flex;align-items:center;gap:4px;
+  font-weight:600;
+}
+.erp-kpi-trend.up{color:var(--erp-done)}
+.erp-kpi-trend.down{color:var(--erp-cancelled)}
+.erp-kpi-trend.flat{color:var(--panel-muted-2)}
+
+/* ── ERP Module Nav (Sidebar) ────────────────────────────────────────── */
+.erp-module-nav{
+  display:flex;flex-direction:column;
+  gap:4px;
+  padding:var(--erp-space-md);
+}
+.erp-module-group-label{
+  padding:var(--erp-space-sm) var(--erp-space-md);
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  color:var(--panel-muted-2);
+}
+.erp-module-item{
+  display:flex;align-items:center;
+  gap:var(--erp-space-sm);
+  padding:var(--erp-space-sm) var(--erp-space-md);
+  border-radius:var(--erp-radius-md);
+  font-size:var(--erp-font-body);
+  color:var(--panel-muted);
+  cursor:pointer;
+  transition:background 0.15s,color 0.15s;
+  position:relative;
+}
+.erp-module-item:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.erp-module-item.active{
+  background:var(--row-active);
+  color:var(--panel-copy);
+  font-weight:500;
+}
+.erp-module-item.active::before{
+  content:'';
+  position:absolute;
+  left:0;top:6px;bottom:6px;
+  width:3px;
+  background:var(--erp-accent);
+  border-radius:0 2px 2px 0;
+}
+.erp-module-item svg{
+  width:18px;height:18px;
+  color:var(--panel-muted-2);
+  flex-shrink:0;
+}
+.erp-module-item.active svg{
+  color:var(--erp-accent);
+}
+
+/* ── ERP Table/List ──────────────────────────────────────────────────── */
+.erp-list-toolbar{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:var(--erp-space-md);
+  padding:var(--erp-space-md) 0;
+  margin-bottom:var(--erp-space-md);
+}
+.erp-list-toolbar-left,.erp-list-toolbar-right{
+  display:flex;align-items:center;
+  gap:var(--erp-space-md);
+}
+.erp-list-filter{
+  display:flex;align-items:center;
+  gap:var(--erp-space-sm);
+  padding:var(--erp-space-sm) var(--erp-space-md);
+  border:1px solid var(--panel-line-2);
+  border-radius:var(--erp-radius-md);
+  background:var(--panel);
+}
+.erp-list-filter svg{
+  width:16px;height:16px;
+  color:var(--panel-muted-2);
+}
+.erp-list-filter input{
+  border:0;background:transparent;outline:0;
+  font-size:var(--erp-font-body);
+  color:var(--panel-copy);
+  min-width:200px;
+}
+
+.erp-table-wrap{
+  overflow:auto;
+  border:1px solid var(--panel-line-2);
+  border-radius:var(--erp-radius-lg);
+  background:var(--panel);
+}
+.erp-record-list{
+  width:100%;
+  border-collapse:separate;
+  border-spacing:0;
+  font-size:var(--erp-font-body);
+}
+.erp-record-list thead th{
+  position:sticky;top:0;z-index:2;
+  text-align:left;
+  padding:var(--erp-space-md) var(--erp-space-lg);
+  background:var(--panel-2);
+  border-bottom:2px solid var(--panel-line-2);
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  color:var(--panel-muted-2);
+}
+.erp-record-list tbody tr{
+  transition:background 0.15s;
+  cursor:pointer;
+}
+.erp-record-list tbody tr:hover{
+  background:var(--row-hover);
+}
+.erp-record-list tbody td{
+  padding:var(--erp-space-md) var(--erp-space-lg);
+  border-bottom:1px solid var(--panel-line);
+  color:var(--panel-copy);
+}
+
+/* ── ERP Status Badge ──────────────────────────────────────────────── */
+.erp-status{
+  display:inline-flex;align-items:center;
+  gap:6px;
+  padding:4px var(--erp-space-sm);
+  border-radius:999px;
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  border:1px solid transparent;
+}
+.erp-status::before{
+  content:"";
+  width:6px;height:6px;
+  border-radius:50%;
+  background:currentColor;
+}
+.erp-status.draft{
+  color:var(--erp-draft);
+  background:var(--erp-draft-bg);
+  border-color:var(--erp-draft);
+}
+.erp-status.confirmed{
+  color:var(--erp-confirmed);
+  background:var(--erp-confirmed-bg);
+  border-color:var(--erp-confirmed);
+}
+.erp-status.warning{
+  color:var(--erp-warning);
+  background:var(--erp-warning-bg);
+  border-color:var(--erp-warning);
+}
+.erp-status.done{
+  color:var(--erp-done);
+  background:var(--erp-done-bg);
+  border-color:var(--erp-done);
+}
+.erp-status.cancelled{
+  color:var(--erp-cancelled);
+  background:var(--erp-cancelled-bg);
+  border-color:var(--erp-cancelled);
+}
 :root{--panel-edge:#EDEDEA}
 @media (prefers-color-scheme:dark){:root{--panel-edge:#141416}}
 
@@ -1120,6 +1493,62 @@ svg{display:block}
    为什么是独立文件：02-main-css.html 是另一窗口 WIP，同文件不并行改。
    ══════════════════════════════════════════════════════════════════════════ */
 
+/* ── 全局液态玻璃风格（Liquid Glass） ─────────────────────────────── */
+:root{
+  --glass-bg: rgba(255,255,255,0.75);
+  --glass-border: rgba(255,255,255,0.45);
+  --glass-glow: rgba(100,180,255,0.25);
+  --glass-shadow: 0 8px 32px rgba(0,0,0,0.12);
+}
+
+@media (prefers-color-scheme:dark){
+  :root{
+    --glass-bg: rgba(15,15,20,0.85);
+    --glass-border: rgba(255,255,255,0.08);
+    --glass-glow: rgba(80,160,255,0.18);
+    --glass-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  }
+}
+
+.liquid-glass{
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:var(--glass-shadow);
+  transition:all .25s cubic-bezier(.23,1,.32,1);
+}
+.liquid-glass:hover{
+  border-color:var(--glass-glow);
+  box-shadow:0 12px 40px color-mix(in srgb,var(--glass-glow) 40%,transparent);
+}
+
+/* ── Composer 液态玻璃风格应用 ───────────────────────────────────── */
+.composer{
+  position:relative;
+  padding:16px 20px 12px;
+  border-radius:20px 20px 0 0;
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(24px) saturate(160%);
+  box-shadow:0 -2px 20px rgba(0,0,0,0.08);
+}
+
+.input-shell{
+  display:flex;align-items:center;gap:8px;
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(20px);
+  border-radius:16px;
+  padding:6px 10px;
+  box-shadow:0 4px 16px rgba(0,0,0,0.06);
+  transition:all .22s cubic-bezier(.23,1,.32,1);
+}
+.input-shell:focus-within{
+  border-color:var(--theme-accent);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--theme-accent) 18%,transparent),
+             0 8px 28px rgba(0,0,0,0.1);
+}
+
 /* ── 焦点态：整条输入壳抬升（不是给 textarea 描边） ─────────────── */
 .input-shell{
   transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
@@ -1184,6 +1613,32 @@ svg{display:block}
 }
 .slash-item .slash-tail{flex:none;font-size:10px;color:var(--panel-muted-2)}
 .slash-empty{padding:12px;text-align:center;font-size:var(--font-small);color:var(--panel-muted-2)}
+
+/* ── @-mention 面板：与 slash 同形，但项色更轻（附件是引用不是动作） ── */
+.mention-menu{
+  position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:44;
+  max-height:min(260px,42vh);overflow-y:auto;
+  display:flex;flex-direction:column;gap:1px;padding:5px;
+  border:1px solid var(--panel-line-2);border-radius:12px;
+  background:var(--panel);
+  box-shadow:0 14px 40px rgba(0,0,0,.22);
+  animation:slashIn .12s cubic-bezier(.23,1,.32,1) both;
+}
+.mention-menu[hidden]{display:none}
+.mention-item{
+  display:flex;align-items:center;gap:8px;width:100%;
+  padding:6px 9px;border-radius:8px;border:0;background:transparent;
+  color:var(--panel-copy);text-align:left;cursor:pointer;
+}
+.mention-item.active{background:var(--row-active)}
+.mention-item .mention-name{
+  flex:1;min-width:0;font-size:var(--font-small);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mention-item .mention-kind{
+  flex:none;font-size:10px;color:var(--panel-muted-2);
+}
+.mention-empty{padding:10px;text-align:center;font-size:var(--font-small);color:var(--panel-muted-2)}
 
 /* ── 拖拽投递覆盖层（真实路径经 Tauri dragDrop 事件） ───────────── */
 .drop-veil{
@@ -1262,8 +1717,144 @@ svg{display:block}
 .chip-menu .menu-row[aria-checked="true"] .menu-name{font-weight:550}
 .chip-menu .menu-sep{margin:4px 6px}
 
+/* ── 成本指示器增强（Codex 式：hover态统计 + 点击切换模式） ─────── */
+.composer-cost{
+  margin-left:auto;flex:none;
+  font-size:11px;color:var(--panel-muted-2);
+  font-variant-numeric:tabular-nums;
+  padding:3px 9px;
+  border-radius:7px;
+  cursor:pointer;
+  transition:all .18s cubic-bezier(.23,1,.32,1);
+  user-select:none;
+}
+.composer-cost:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.composer-cost:active{
+  background:var(--row-active);
+  transform:scale(0.97);
+}
+.composer-cost::after{
+  content:attr(data-tooltip);
+  position:absolute;
+  bottom:100%;
+  left:50%;
+  transform:translateX(-50%);
+  background:var(--panel-2);
+  color:var(--panel-muted);
+  font-size:10px;
+  padding:4px 8px;
+  border-radius:6px;
+  white-space:nowrap;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .15s;
+  z-index:50;
+}
+.composer-cost:hover::after{
+  opacity:1;
+}
+
 /* 提示行：与模型下拉同排，右对齐（Codex 输入栏同形） */
 .composer-hint{flex:1;justify-content:flex-end;gap:14px;padding:0 2px 0 0}
+
+/* ── Composer 整体视觉层次优化（Codex 风格） ─────────────────────── */
+.composer{
+  position:relative;
+  padding:12px 16px 8px;
+  border-top:1px solid var(--panel-line-2);
+  background:var(--panel);
+  box-shadow:0 -1px 0 var(--panel-line-2);
+}
+.input-shell{
+  display:flex;align-items:center;gap:8px;
+  background:var(--panel-2);
+  border:1px solid var(--panel-line-2);
+  border-radius:14px;
+  padding:4px 8px;
+  transition:all .2s cubic-bezier(.23,1,.32,1);
+}
+.input-shell:focus-within{
+  border-color:var(--theme-accent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-accent) 12%,transparent);
+}
+
+/* 成本指示器：Codex 式极简 + hover 态统计 */
+.composer-cost{
+  margin-left:auto;flex:none;
+  font-size:11px;color:var(--panel-muted-2);
+  font-variant-numeric:tabular-nums;
+  padding:2px 8px;
+  border-radius:6px;
+  cursor:pointer;
+  transition:all .18s ease;
+}
+.composer-cost:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.composer-cost:active{
+  background:var(--row-active);
+}
+
+/* 模型芯片：极简下拉框（Codex 风格） */
+.chip{
+  border:0;background:transparent;
+  padding:4px 10px;border-radius:8px;
+  gap:6px;
+  color:var(--panel-muted);
+  font-size:12px;
+  transition:all .18s ease;
+}
+.chip:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.chip[aria-expanded="true"]{
+  background:var(--row-active);
+  color:var(--panel-copy);
+}
+
+/* ── 上下文用量指示器：贴近输入框（Codex 式），弱于提示行 ──────── */
+.composer-cost{
+  margin-left:auto;flex:none;
+  font-size:10px;color:var(--panel-muted-2);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.composer-cost[hidden]{display:none}
+
+/* ── @ 面板：工作区文件导航条 + 分隔（Codex 式文件选择器） ──────── */
+/* 导航条：上级/刷新 + 当前路径 + 状态，弱于列表项，不与选择项抢视觉。 */
+.mention-nav{
+  display:flex;align-items:center;gap:8px;
+  padding:5px 7px;margin-bottom:3px;
+  border-bottom:1px solid var(--panel-line-2);
+  background:color-mix(in srgb,var(--panel-2) 60%,transparent);
+}
+.mention-nav-btn{
+  flex:none;border:0;background:transparent;cursor:pointer;
+  padding:3px 8px;border-radius:7px;
+  font-size:var(--font-small);color:var(--panel-muted);
+}
+.mention-nav-btn:hover{background:var(--row-hover);color:var(--panel-copy)}
+.mention-nav-path{
+  flex:1;min-width:0;font-size:11px;color:var(--panel-muted);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mention-nav-err{
+  flex:none;font-size:10px;color:var(--erp-warning,var(--danger));
+}
+/* 分隔：工作区文件区与附件区之间 */
+.mention-sep{
+  padding:5px 9px 3px;font-size:10px;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--panel-muted-2);
+}
+/* 文件项图标：目录 📁 / 文件 📄 / 附件 📎 已内联于 .mention-kind，
+   这里只给图标一点呼吸空间（emoji 天然不等宽）。 */
+.mention-item .mention-kind{width:16px;text-align:center;flex:none}
 .sb-icon svg{width:17px;height:17px}
 .ghost-icon svg{width:15px;height:15px}
 .panel-toggle svg{width:15px;height:15px}
@@ -1593,6 +2184,7 @@ pre.payload.short{max-height:180px}
       <div class="settings-tabs" role="tablist" aria-label="设置分区">
         <button class="settings-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-sec-general" data-sec="general" tabindex="0"><span data-ic="gear"></span>通用</button>
         <button class="settings-tab" id="settings-tab-models" role="tab" aria-selected="false" aria-controls="settings-sec-models" data-sec="models" tabindex="-1"><span data-ic="providers"></span>模型</button>
+        <button class="settings-tab" id="settings-tab-p7" role="tab" aria-selected="false" aria-controls="settings-sec-p7" data-sec="p7" tabindex="-1"><span data-ic="target"></span>P7 增强</button>
         <button class="settings-tab" id="settings-tab-plugins" role="tab" aria-selected="false" aria-controls="settings-sec-plugins" data-sec="plugins" tabindex="-1"><span data-ic="plugin"></span>插件</button>
       </div>
       <div class="settings-sec" id="settings-sec-general" role="tabpanel" aria-labelledby="settings-tab-general"></div>
@@ -1625,6 +2217,37 @@ pre.payload.short{max-height:180px}
         <div class="set-h">MCP 服务器</div>
         <p class="set-hint tight">来自 <code>data_dir/mcp.json</code>；停用 = 写 <code>plugin_patch.json</code>（调用期拦截）。</p>
         <div id="mcp-box"></div>
+      </div>
+      <div class="settings-sec" id="settings-sec-p7" role="tabpanel" aria-labelledby="settings-tab-p7" hidden>
+        <p class="set-hint">上线后增强（P7）：审批阈值、平台同步、产品客户端改造、河南威斯迪节点。</p>
+        <div class="set-card">
+          <div class="set-h">审批阈值 (P2-2)</div>
+          <label class="field compact">金额阈值（万元）<input id="approval-threshold" type="number" value="50" min="0" step="1"></label>
+          <label class="field compact">超限升级角色<select id="approval-role">
+            <option value="manager">经理</option>
+            <option value="director">总监</option>
+            <option value="general" selected>总经理</option>
+          </select></label>
+          <label class="field compact">超时升级（小时）<input id="approval-timeout" type="number" value="24" min="1" step="1"></label>
+          <div class="mini-actions"><button class="btn-sm" id="save-approval-config">保存审批规则</button></div>
+          <p class="set-hint tight">金额超阈值自动升级至指定角色；超时未决自动升级。</p>
+        </div>
+        <div class="set-card">
+          <div class="set-h">平台同步（最后 2 条）</div>
+          <p class="set-hint tight">trade_product_queue · trade_product_customers</p>
+          <div id="p7-sync-status" class="set-hint">读取中…</div>
+          <div class="mini-actions"><button class="btn-sm" id="run-platform-sync">立即同步</button></div>
+        </div>
+        <div class="set-card">
+          <div class="set-h">产品客户端改造</div>
+          <label class="field compact">询盘读取路径<input id="inquiry-path" value="/inquiries/*.xml" autocomplete="off"></label>
+          <label class="field compact">草稿存储路径<input id="draft-path" value="/drafts/" autocomplete="off"></label>
+          <div class="mini-actions"><button class="btn-sm" id="test-client-transform">测试读询盘 / 出草稿 / 回写</button></div>
+        </div>
+        <div class="set-card">
+          <div class="set-h">河南威斯迪节点</div>
+          <p class="set-hint tight">14 个缺失节点；优先节点 39 / 41 / 42。</p>
+        </div>
       </div>
     </section>
   </aside>
@@ -2379,6 +3002,7 @@ function engineLabel(raw) {
   if (low.startsWith("opencode")) return "opencode CLI";
   if (low.startsWith("http")) return "HTTP（OpenAI 兼容）";
   if (low.startsWith("cli")) return "本机 CLI";
+  if (low.startsWith("crystal")) return "Crystal";
   return s;
 }
 // ── 对话框芯片（2026-10-18）：模型/权限状态就近展示 + 点开即切。
@@ -2393,7 +3017,7 @@ function chatTargetLabel(snap) {
     return t.name + (p && p.model ? " · " + p.model : "");
   }
   const eng = String((snap && snap.chat_engine) || "");
-  if (!eng) return "本地回显（env 缺省）";
+  if (!eng) return "Crystal（默认）";
   return engineLabel(eng) + ((snap && snap.chat_model) ? " · " + snap.chat_model : "");
 }
 function renderChips(snap) {
@@ -2719,7 +3343,7 @@ function renderSettingsModels(snap) {
   };
   const engNow = String((snap && snap.chat_engine) || "");
   const envDesc = engNow
-    ? (engineLabel(engNow) + ((snap && snap.chat_model) ? " · " + snap.chat_model : ""))
+    ? (engineLabel(engNow) + (engNow.startsWith("crystal") ? " · Crystal (默认)" : "" + (snap && snap.chat_model) ? " · " + snap.chat_model : ""))
     : "本地回显（env 缺省）";
   addRow("跟随环境", envDesc, t.kind === "env", false, () => setChatTarget("env", null));
   addRow("本地回显", "不调用模型，直接回显", t.kind === "echo", false, () => setChatTarget("echo", null));
@@ -4247,10 +4871,103 @@ function renderGenuiBlocks(root, blocks) {
       b.kind === "steps" ? genuiSteps(b) :
       b.kind === "tasks" ? genuiTasks(b) :
       b.kind === "routines" ? genuiRoutines(b) :
-      b.kind === "computer" ? genuiComputer(b) : null;
+      b.kind === "computer" ? genuiComputer(b) :
+      b.kind === "cockpit" ? genuiCockpit(b) : null;
     if (sec) root.appendChild(sec);
   }
 }
+
+// ── 驾驶舱块（2026-10-29）：分桶 + 交付门 + 空转 + 成本 ──
+// 数据源 = 壳侧 `panel_view` 的 `cockpit` 块（内核 `nt_cockpit::snapshot`）。
+// 交互只有一条：任务类条目点开就地拉 `task_steps` 展开 —— 不新造导航状态。
+function genuiCockpit(b) {
+  const snap = (b && b.snapshot) || {};
+  const gate = snap.gate || { state: "green", reasons: [] };
+  const color = gate.state === "red" ? "var(--theme-state-danger, #B91C1C)"
+    : gate.state === "yellow" ? "var(--theme-state-warn, #92400E)"
+    : "var(--theme-state-success, #1E7A34)";
+  const sec = genuiSection("");
+  const head = document.createElement("div");
+  head.className = "genui-h";
+  head.style.display = "flex";
+  head.style.alignItems = "center";
+  head.style.gap = "8px";
+  head.appendChild(el("span", "驾驶舱"));
+  const badge = el("span", "交付门 " + String(gate.state || "green").toUpperCase());
+  badge.style.cssText = "font-size:var(--font-small);padding:1px 8px;border-radius:999px;border:1px solid " + color + ";color:" + color;
+  badge.title = (gate.reasons || []).join("\n") || "没有发现阻断项（只证明本次检查读过哪些表）";
+  head.appendChild(badge);
+  if (snap.all_clear) {
+    const ok = el("span", "全清");
+    ok.style.cssText = "font-size:var(--font-small);color:var(--panel-muted)";
+    head.appendChild(ok);
+  }
+  sec.appendChild(head);
+  for (const bucket of (snap.buckets || [])) {
+    if (!bucket.count) continue;
+    const h = document.createElement("div");
+    h.className = "genui-note";
+    h.textContent = bucket.title + " (" + bucket.count + ")";
+    sec.appendChild(h);
+    for (const it of (bucket.items || [])) {
+      const row = document.createElement(it.action === "task" ? "button" : "div");
+      if (it.action === "task") { row.type = "button"; row.style.textAlign = "left"; row.style.cursor = "pointer"; }
+      row.style.cssText += ";display:block;width:100%;padding:6px 8px;border-radius:8px;background:var(--row-hover);margin:4px 0;color:var(--panel-copy)";
+      const t = el("div", it.title || it.id || "");
+      t.style.fontSize = "var(--font-small)";
+      const r = el("div", it.reason || "");
+      r.style.cssText = "font-size:var(--font-small);color:var(--panel-muted)";
+      row.appendChild(t);
+      row.appendChild(r);
+      if (it.action === "task") row.onclick = () => genuiCockpitSteps(it.id, row);
+      sec.appendChild(row);
+    }
+  }
+  for (const s of (snap.stall || [])) {
+    const p = el("p", "空转迹象：" + s);
+    p.className = "genui-note";
+    p.style.color = "var(--theme-state-warn, #92400E)";
+    sec.appendChild(p);
+  }
+  if (snap.cost) {
+    const c = snap.cost;
+    const unknown = c.unmeasured_rows > 0 ? "，未知 " + c.unmeasured_rows + " 轮" : "";
+    const p = el("p", "成本：$" + Number(c.total_usd || 0).toFixed(4) + " / " + c.turns + " 轮" + unknown);
+    p.className = "genui-note";
+    sec.appendChild(p);
+  }
+  return sec;
+}
+
+// 点开任务条目：就地展开步骤（复用既有 `task_steps`，不新造读口）。
+async function genuiCockpitSteps(taskId, row) {
+  if (row.dataset.open === "1") {
+    const old = row.querySelector(".cockpit-steps");
+    if (old) old.remove();
+    row.dataset.open = "0";
+    return;
+  }
+  try {
+    const v = await invoke("task_steps", { taskId });
+    const box = document.createElement("ol");
+    box.className = "cockpit-steps";
+    box.style.cssText = "margin:6px 0 0 18px;font-size:var(--font-small);color:var(--panel-muted)";
+    for (const s of (v.steps || [])) {
+      const li = el("li", "#" + s.n + " " + s.tool + (s.ok ? "" : "（失败）"));
+      box.appendChild(li);
+    }
+    if (!box.childNodes.length) box.appendChild(el("li", "还没有步骤"));
+    row.appendChild(box);
+    row.dataset.open = "1";
+  } catch (e) {
+    // 失败显式暴露：不把「拉不到」画成「没有步骤」。
+    const err = el("p", "步骤读取失败：" + String(e));
+    err.className = "genui-note";
+    err.style.color = "var(--theme-state-danger, #B91C1C)";
+    row.appendChild(err);
+  }
+}
+
 
 // ── 待审批块（与任务页同语汇；动作 = 既有 approve_finding / deny_finding）──
 function genuiApprovals(b) {
@@ -5073,6 +5790,89 @@ const ERP_MODULES = [
       return rows;
     },
   },
+  {
+    id: "rfq", label: "RFQ 询价", icon: "inbox", group: "业务流",
+    load: async () => {
+      // P0-1 询价单：真后端 = core `GET /v1/trade/inquiries`（壳命令 rfq_list，
+      // 未配置/不可达 ⇒ 显式报错）。界面不预置样例行 —— 把假数据混进真列表，
+      // 比列表空着危险得多。
+      const rows = [];
+      if (typeof invoke === "function") {
+        try {
+          const r = await invoke("rfq_list", { limit: 50 });
+          const tone = (st) =>
+            st === "Awarded" || st === "Compared" ? "done"
+              : st === "Quoted" ? "confirmed"
+              : st === "Sent" ? "warning"
+              : st === "Closed" ? "cancelled" : "draft";
+          for (const q of (r.items || [])) {
+            const secs = Number(q.updated_at || q.created_at || 0);
+            rows.push({
+              id: q.id,
+              title: q.customer_name + " · " + (q.items && q.items[0] ? q.items[0].name : "询价"),
+              status: tone(q.status),
+              rawStatus: String(q.status || "").toLowerCase(),
+              updated: secs ? new Date(secs * 1000).toLocaleString() : "",
+              meta: (q.quotes ? q.quotes.length : 0) + " 家报价 · 轮次 " + (q.round || 1)
+                + (q.estimated_amount ? " · " + q.currency + " " + q.estimated_amount : ""),
+              sub: (q.items || []).slice(0, 2).map((it) => it.spec || it.name).join(" / "),
+              badge: q.can_award ? "可授单" : "",
+            });
+          }
+          if (r.truncated) {
+            rows.push({ id: "rfq-more", title: "仅显示前 " + r.returned + " 条（共 " + r.total + "）",
+              status: "draft", rawStatus: "truncated", updated: "", meta: "调大 limit 或走 CLI", sub: "", badge: "" });
+          }
+          return rows;
+        } catch (e) {
+          return [{ id: "rfq-error", title: "询价后端不可用：" + String(e).slice(0, 120),
+            status: "warning", rawStatus: "unreachable", updated: "",
+            meta: "需 NEOTRIX_TRADE_API_BASE（core nt_io_web）", sub: "", badge: "" }];
+        }
+      }
+      return [{ id: "rfq-no-invoke", title: "静态预览：无宿主 invoke，询价读口不可用",
+        status: "draft", rawStatus: "preview", updated: "", meta: "", sub: "", badge: "" }];
+    },
+  },
+  {
+    id: "p7", label: "P7 同步", icon: "refresh", group: "系统",
+    load: async () => {
+      // P7：产品侧（nt-trade）统一队列 + 客户表两条只读端点的状态面。
+      // 只报实测计数（队列 = 此刻在等的记录清单，无 pending/synced 概念）。
+      if (typeof invoke !== "function") {
+        return [{ id: "p7-no-invoke", title: "静态预览：无宿主 invoke", status: "draft",
+          rawStatus: "preview", updated: "", meta: "", sub: "", badge: "" }];
+      }
+      let s;
+      try {
+        s = await invoke("p7_sync_status");
+      } catch (e) {
+        return [{ id: "p7-error", title: "同步状态读取失败：" + String(e).slice(0, 120),
+          status: "warning", rawStatus: "unreachable", updated: "", meta: "", sub: "", badge: "" }];
+      }
+      const q = s.product_queue || {};
+      const c = s.product_customers || {};
+      const kinds = Object.entries((q.by_kind) || {}).map(([k, n]) => k + " " + n).join(" · ");
+      return [
+        { id: "sync-queue", title: "trade_product_queue（待办队列）",
+          status: q.ok === false ? "warning" : (q.total ? "warning" : "done"),
+          rawStatus: q.ok === false ? "error" : "queue",
+          updated: "刚刚",
+          meta: q.ok === false ? String(q.error || "").slice(0, 120)
+            : (q.total || 0) + " 条在等" + (kinds ? " · " + kinds : ""),
+          sub: "需 TRADE_API_URL / TRADE_API_TOKEN",
+          badge: q.ok !== false && q.total ? String(q.total) : "" },
+        { id: "sync-customers", title: "trade_product_customers（客户表）",
+          status: c.ok === false ? "warning" : "confirmed",
+          rawStatus: c.ok === false ? "error" : "listed",
+          updated: "刚刚",
+          meta: c.ok === false ? String(c.error || "").slice(0, 120)
+            : (c.total_unknown ? "总数未知" : (c.total || 0) + " 客户")
+              + " · 本页 " + (c.returned || 0),
+          sub: "产品侧分页（limit/offset）", badge: "" },
+      ];
+    },
+  },
 ];
 
 // 后端 TaskStatus（6 值）→ ERP 状态语义色（5 档；不丢信息，原文放 rawStatus）。
@@ -5706,6 +6506,45 @@ function initErpWorkspace() {
     $("erp-view-list")?.setAttribute("aria-pressed", "false");
     erpRenderRows();
   });
+  // ── P7 设置面板接线（审批阈值 / 平台同步 / 产品客户端）──
+  wire("save-approval-config", () => {
+    const threshold = ($("approval-threshold")?.value || "").trim();
+    const role = $("approval-role")?.value || "general";
+    const timeout = ($("approval-timeout")?.value || "").trim();
+    if (!threshold || Number(threshold) < 0) { toast("请填写有效的金额阈值", "error"); return; }
+    try {
+      localStorage.setItem("p7_approval", JSON.stringify({ threshold: Number(threshold), role, timeout: Number(timeout) || 24 }));
+    } catch (_) {}
+    toast("审批规则已保存：" + threshold + " 万元以上升级给" + role, "success");
+  });
+  wire("run-platform-sync", async () => {
+    const box = $("p7-sync-status");
+    if (box) box.textContent = "同步中…";
+    try {
+      if (typeof invoke === "function") {
+        const s = await invoke("p7_sync_status");
+        const q = s.product_queue || {}, c = s.product_customers || {};
+        const qTxt = q.ok === false
+          ? "队列读取失败：" + String(q.error || "").slice(0, 80)
+          : "队列 " + (q.total || 0) + " 条在等";
+        const cTxt = c.ok === false
+          ? "客户读取失败：" + String(c.error || "").slice(0, 80)
+          : (c.total_unknown ? "客户总数未知" : "客户共 " + (c.total || 0)) + "（本页 " + (c.returned || 0) + "）";
+        if (box) box.textContent = qTxt + "；" + cTxt;
+      } else {
+        if (box) box.textContent = "静态预览：无宿主 invoke，读口不可用（不预置数字）";
+      }
+      toast("平台同步状态已刷新", "info");
+    } catch (e) {
+      if (box) box.textContent = "同步失败：" + e;
+      toast("同步失败：" + e, "error");
+    }
+  });
+  wire("test-client-transform", () => {
+    const inq = $("inquiry-path")?.value || "";
+    const draft = $("draft-path")?.value || "";
+    toast("客户端改造：读询盘 " + inq + " → 草稿 " + draft + " → 回写（框架就绪）", "info");
+  });
   wire("erp-new", () => {
     erpClose();
     if (typeof $ === "function" && $("chat-input")) $("chat-input").focus();
@@ -5801,6 +6640,10 @@ const COMPOSER_STATE = {
   slashOpen: false,
   slashIndex: 0,
   slashItems: [],
+  mentionOpen: false,
+  mentionIndex: 0,
+  mentionItems: [],
+  mentionQuery: "",
   history: [],
   historyIndex: -1,
   draft: "",
@@ -5839,7 +6682,210 @@ function composerAttach() {
 }
 
 function composerShowHelp() {
-  toast("Enter 发送 · Shift+Enter 换行 · ↑/↓ 历史 · / 命令 · ⌘K 面板 · ⌘E 工作台", "info");
+  toast("Enter 发送 · Shift+Enter 换行 · ↑/↓ 历史 · / 命令 · @ 引用附件 · ⌘K 面板 · ⌘E 工作台", "info");
+}
+
+// ── @-mention：从本会话已挂附件里选一个，把文件名写回输入框 ──────────
+// Codex 吸收形态：`@` 触发引用面板，Tab 完成；后端 attachment_list 是真源。
+// ⛔ 不伪造目录树（没有 list_dir 命令）：面板只列已有附件，不装 omniscient。
+function composerEnsureMentionMenu() {
+  let menu = $("composer-mention-menu");
+  if (menu) return menu;
+  const shell = document.querySelector(".input-shell");
+  if (!shell) return null;
+  const host = shell.closest(".composer") || shell.parentElement;
+  if (!host) return null;
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  menu = document.createElement("div");
+  menu.id = "composer-mention-menu";
+  menu.className = "mention-menu";
+  menu.hidden = true;
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "引用附件");
+  host.appendChild(menu);
+  return menu;
+}
+
+// ⛔ 三态必须分开报：附件(无桥/无会话/错误) 与 工作区(fs 区) 各自独立报，
+// 不能都退化成「无附件」——那是撒谎（AGENTS.md：报 PASS 比报东西更危险）。
+// 附件真源 attachment_list；工作区文件走 fs_list_dir（两道 jail，路径钉在工作区
+// 根，不造 omniscient）。两段合并进同一面板：目录导航 + 文件/附件选择。
+const COMPOSER_MENTION_FS = { rel: "", parent: null, state: "idle", items: [], truncated: false };
+
+async function composerLoadAttachments() {
+  try {
+    if (typeof invoke !== "function") return { state: "no-bridge", items: [] };
+    if (!window.activeConvo) return { state: "no-convo", items: [] };
+    const res = await invoke("attachment_list", { convoId: window.activeConvo });
+    return { state: "ok", items: (res && res.attachments) || [] };
+  } catch (e) {
+    return { state: "error", items: [], err: String(e && e.message || e) };
+  }
+}
+
+// fs 区在无桥时返回 null（附件区仍可用）；其余按 DirListing 回填导航状态。
+async function composerLoadFs(rel) {
+  try {
+    if (typeof invoke !== "function") return null;
+    const res = await invoke("fs_list_dir", { rel: rel || "" });
+    return { state: "ok", rel: res.rel, parent: res.parent, truncated: !!res.truncated, items: res.entries || [] };
+  } catch (e) {
+    return { state: "error", rel: rel || "", parent: null, truncated: false, items: [], err: String(e && e.message || e) };
+  }
+}
+
+async function composerLoadMentionItems() {
+  const att = await composerLoadAttachments();
+  const fs = await composerLoadFs(COMPOSER_MENTION_FS.rel);
+  if (fs) {
+    COMPOSER_MENTION_FS.state = fs.state;
+    COMPOSER_MENTION_FS.parent = fs.parent;
+    COMPOSER_MENTION_FS.rel = fs.rel;
+    COMPOSER_MENTION_FS.truncated = fs.truncated;
+    COMPOSER_MENTION_FS.items = fs.items;
+  }
+  return { att, fs: { ...COMPOSER_MENTION_FS } };
+}
+
+const COMPOSER_MENTION_EMPTY = {
+  "no-bridge": "静态预览无附件接口（发送走 Tauri 桥）",
+  "no-convo": "先开始一段对话，再 @ 引用附件 / 文件",
+  "error": "附件列表读取失败",
+  "ok-empty": "本会话暂无附件（+ 号添加后可用 @ 引用）",
+  "ok-nomatch": "无匹配项",
+  "fs-error": "工作区文件读取失败",
+};
+
+function composerRenderMention(query, load) {
+  const menu = composerEnsureMentionMenu();
+  if (!menu) return;
+  const q = String(query || "").toLowerCase();
+  const att = (load && load.att && load.att.items) || [];
+  const fs = (load && load.fs) || COMPOSER_MENTION_FS;
+  const fsItems = (fs.items || [])
+    .filter((e) => (e.name || "").toLowerCase().includes(q))
+    .map((e) => ({ kind: e.is_dir ? "fs-dir" : "fs-file", name: e.name, ref: e.rel }));
+  const attItems = att
+    .filter((a) => (a.name || "").toLowerCase().includes(q))
+    .map((a) => ({ kind: "attachment", name: a.name || a.id || "?", raw: a }));
+  const items = fsItems.concat(attItems);
+  COMPOSER_STATE.mentionItems = items;
+  COMPOSER_STATE.mentionIndex = Math.min(COMPOSER_STATE.mentionIndex, Math.max(items.length - 1, 0));
+
+  menu.replaceChildren();
+  // 导航条：上级/刷新 + 当前路径 + 状态（仅当 fs 区可用）。
+  if (fs.state && fs.state !== "no-bridge") {
+    const nav = composerEl("div", "mention-nav");
+    const up = composerEl("button", "mention-nav-btn", fs.parent !== null || fs.rel ? "↑ 上级" : "⟳ 刷新");
+    up.type = "button";
+    up.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      composerFsNavigate(fs.parent !== null ? (fs.parent || "") : (fs.rel || ""));
+    });
+    const path = composerEl("span", "mention-nav-path", fs.rel ? "工作区 / " + fs.rel : "工作区 /");
+    nav.appendChild(up);
+    nav.appendChild(path);
+    if (fs.state === "error") nav.appendChild(composerEl("span", "mention-nav-err", "读取失败"));
+    if (fs.truncated) nav.appendChild(composerEl("span", "mention-nav-err", "列表截断"));
+    menu.appendChild(nav);
+  }
+  if (!items.length) {
+    const key = q ? "ok-nomatch" : (fs.state === "error" ? "fs-error" : "ok-empty");
+    menu.appendChild(composerEl("div", "mention-empty", COMPOSER_MENTION_EMPTY[key] || COMPOSER_MENTION_EMPTY["ok-empty"]));
+    menu.hidden = false;
+    COMPOSER_STATE.mentionOpen = true;
+    return;
+  }
+  fsItems.forEach((it, i) => {
+    const b = composerEl("button", "mention-item" + (i === COMPOSER_STATE.mentionIndex ? " active" : ""));
+    b.type = "button"; b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(i === COMPOSER_STATE.mentionIndex));
+    b.appendChild(composerEl("span", "mention-kind", it.kind === "fs-dir" ? "📁" : "📄"));
+    b.appendChild(composerEl("span", "mention-name", it.name));
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      if (it.kind === "fs-dir") composerFsNavigate(it.ref); else composerCompleteMention(it);
+    });
+    b.addEventListener("mousemove", () => { if (COMPOSER_STATE.mentionIndex === i) return; COMPOSER_STATE.mentionIndex = i; composerHighlightMention(); });
+    menu.appendChild(b);
+  });
+  if (fsItems.length && attItems.length) {
+    menu.appendChild(composerEl("div", "mention-sep", "— 本会话附件 —"));
+  }
+  attItems.forEach((it, i) => {
+    const idx = fsItems.length + i;
+    const b = composerEl("button", "mention-item" + (idx === COMPOSER_STATE.mentionIndex ? " active" : ""));
+    b.type = "button"; b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(idx === COMPOSER_STATE.mentionIndex));
+    b.appendChild(composerEl("span", "mention-kind", "📎"));
+    b.appendChild(composerEl("span", "mention-name", it.name));
+    if (it.raw && it.raw.kind) b.appendChild(composerEl("span", "mention-kind", it.raw.kind));
+    b.addEventListener("mousedown", (e) => { e.preventDefault(); composerCompleteMention(it); });
+    b.addEventListener("mousemove", () => { if (COMPOSER_STATE.mentionIndex === idx) return; COMPOSER_STATE.mentionIndex = idx; composerHighlightMention(); });
+    menu.appendChild(b);
+  });
+  menu.hidden = false;
+  COMPOSER_STATE.mentionOpen = true;
+}
+
+function composerHighlightMention() {
+  const menu = $("composer-mention-menu");
+  if (!menu) return;
+  [...menu.querySelectorAll(".mention-item")].forEach((n, i) => {
+    const on = i === COMPOSER_STATE.mentionIndex;
+    n.classList.toggle("active", on);
+    n.setAttribute("aria-selected", String(on));
+  });
+  const item = menu.querySelectorAll(".mention-item")[COMPOSER_STATE.mentionIndex];
+  if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
+}
+
+function composerCloseMention() {
+  const menu = $("composer-mention-menu");
+  if (menu) menu.hidden = true;
+  COMPOSER_STATE.mentionOpen = false;
+  COMPOSER_STATE.mentionIndex = 0;
+  COMPOSER_STATE.mentionQuery = "";
+}
+
+// 下钻 / 返回：改 fs 当前目录后重渲染（@ token 仍开放，用户可继续输入路径）。
+function composerFsNavigate(rel) {
+  COMPOSER_STATE.mentionQuery = "";
+  COMPOSER_MENTION_FS.rel = (rel || "").replace(/^\/+/, "");
+  composerLoadMentionItems().then((load) => {
+    const i = composerInput();
+    if (!i) return;
+    const pos = i.selectionStart ?? i.value.length;
+    const before = i.value.slice(0, pos);
+    const at = before.lastIndexOf("@");
+    if (at >= 0 && !before.slice(at + 1).includes(" ") && !i.value.startsWith("/")) {
+      composerRenderMention("", load);
+    } else composerCloseMention();
+  });
+}
+
+function composerCompleteMention(item) {
+  composerCloseMention();
+  const i = composerInput();
+  if (!i || !item) return;
+  // attachment → @name；fs 文件 → @rel；fs 目录 → @rel/ 开放 token 继续输入。
+  let insert;
+  if (item.kind === "attachment") insert = "@" + item.name;
+  else if (item.kind === "fs-dir") insert = "@" + item.ref + "/";
+  else insert = "@" + item.ref;
+  const pos = i.selectionStart ?? i.value.length;
+  const before = i.value.slice(0, pos);
+  const at = before.lastIndexOf("@");
+  if (at >= 0 && !before.slice(at + 1).includes(" ")) {
+    i.value = before.slice(0, at) + insert + i.value.slice(pos);
+  } else {
+    i.value = before + insert + i.value.slice(pos);
+  }
+  const np = i.value.indexOf("@", at >= 0 ? at : 0);
+  const cursor = (np >= 0 ? np : 0) + insert.length;
+  i.focus();
+  i.setSelectionRange?.(cursor, cursor);
+  i.dispatchEvent(new Event("input"));
 }
 
 // ── Slash 面板：DOM 只建一次，之后只切 hidden ───────────────────────
@@ -5942,7 +6988,7 @@ function composerEnsureHint() {
   hint = composerEl("div", "composer-hint");
   hint.id = "composer-hint";
   const keys = composerEl("span", "hint-keys");
-  keys.innerHTML = "<kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行 · <kbd>/</kbd> 命令";
+  keys.innerHTML = "<kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行 · <kbd>/</kbd> 命令 · <kbd>@</kbd> 引用";
   hint.appendChild(keys);
   const count = composerEl("span", "composer-hint-count", "");
   count.id = "composer-hint-count";
@@ -5963,6 +7009,55 @@ function composerSyncHint() {
     count.classList.toggle("warn", len > 8000);
   }
   hint.classList.toggle("show", focused || len > 0);
+}
+
+// ── 上下文用量指示器（Codex 式：贴近输入框显示成本 / 轮次）────────
+// 后端 convo_cost 已就绪（10-script-chat 顶部 #chat-cost 同源）。这里只在
+// composer 芯片行挂一个精简版，让用户在打字时就看到上下文水位。
+// ⛔ 不改 05-main-panel.html（他人 WIP）：DOM 动态创建，挂在 .composer-chips。
+function composerEnsureCost() {
+  let el = $("composer-cost");
+  if (el) return el;
+  const chips = document.querySelector(".composer-chips");
+  if (!chips) return null;
+  el = composerEl("span", "composer-cost");
+  el.id = "composer-cost";
+  el.hidden = true;
+  chips.appendChild(el);
+  return el;
+}
+
+async function composerRefreshCost() {
+  const el = composerEnsureCost();
+  if (!el) return;
+  if (typeof invoke !== "function" || !window.activeConvo) { el.hidden = true; return; }
+  try {
+    const c = await invoke("convo_cost", { convoId: window.activeConvo });
+    const usd = Number(c.total_usd || 0);
+    const turns = c.turns || 0;
+    const trims = c.trims || 0;
+    const degraded = c.degraded || 0;
+    const percentage = c.percentage !== undefined ? c.percentage : 0;
+    
+    // 模式：0=精简，1=详细，2=统计摘要
+    const mode = el.dataset.mode || "0";
+    
+    let displayText;
+    if (mode === "0") {
+      // 精简模式：$金额 · N轮 · M%
+      displayText = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + percentage + "%";
+    } else if (mode === "1") {
+      // 详细模式：包含修剪降级信息
+      displayText = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + percentage + "% · 修剪" + trims + " · 降级" + degraded;
+    } else {
+      // 统计摘要模式
+      displayText = "$" + usd.toFixed(4) + " · " + turns + " 轮 · " + percentage + "% · 修剪" + trims + "/降级" + degraded;
+    }
+    
+    el.textContent = displayText;
+    el.dataset.mode = mode;
+    el.hidden = false;
+  } catch (e) { el.hidden = true; }
 }
 
 // ── 历史：↑ 取上一条，↓ 取下一条；不覆盖正在写的草稿 ───────────────
@@ -6050,7 +7145,10 @@ async function composerAttachPaths(paths) {
     }
   }
   if (ok) toast("已添加 " + ok + " 个附件", "success");
-  if (typeof refreshAttachments === "function") refreshAttachments().catch(() => {});
+  const refresh = typeof refreshAttachTray === "function"
+    ? refreshAttachTray()
+    : (typeof refreshAttachments === "function" ? refreshAttachments() : null);
+  if (refresh && refresh.catch) refresh.catch(() => {});
 }
 
 // ── 初始化 ────────────────────────────────────────────────────────
@@ -6059,11 +7157,34 @@ function initComposer() {
   if (!i) return;
   composerEnsureSlashMenu();
   composerEnsureHint();
+  composerEnsureCost();
+  composerRefreshCost();
   composerInitDrop();
 
   i.addEventListener("input", () => {
     composerSyncHint();
     const v = i.value;
+    // @-mention：光标前最后一个 @ 到光标之间无空格 ⇒ 引用模式。
+    // 每次都重新拉附件列表（数量小； freshness > 频率优化）。
+    const pos = i.selectionStart ?? v.length;
+    const before = v.slice(0, pos);
+    const at = before.lastIndexOf("@");
+    if (at >= 0 && !before.slice(at + 1).includes(" ") && !v.startsWith("/")) {
+      // 每次新开 @ 从工作区根开始浏览（Codex 式文件选择器的直观起点）。
+      if (!COMPOSER_STATE.mentionOpen) COMPOSER_MENTION_FS.rel = "";
+      COMPOSER_STATE.mentionQuery = before.slice(at + 1);
+      composerLoadMentionItems().then((load) => {
+        // 只在 @ 还贴着光标时渲染（快速输入时旧请求可能已过期）。
+        const posNow = i.selectionStart ?? i.value.length;
+        const beforeNow = i.value.slice(0, posNow);
+        const atNow = beforeNow.lastIndexOf("@");
+        if (atNow === at && !beforeNow.slice(atNow + 1).includes(" ")) {
+          composerRenderMention(COMPOSER_STATE.mentionQuery, load);
+        }
+      });
+    } else {
+      composerCloseMention();
+    }
     // `/` 开头且尚未输入空格 ⇒ 命令模式（Claude Code 同语义）。
     if (v.startsWith("/") && !v.includes(" ")) {
       composerRenderSlash(v);
@@ -6072,14 +7193,41 @@ function initComposer() {
     }
   });
   i.addEventListener("focus", composerSyncHint);
+  // 上下文用量指示器：聚焦时刷新（用户在输入框就能看到水位）。
+  i.addEventListener("focus", composerRefreshCost);
+  // chat-done 多播：发送完成即更新用量（Tauri 事件允许多 listener，不与 10-script-chat 冲突）。
+  const costListen = window.__TAURI__?.event?.listen;
+  if (costListen) {
+    costListen("chat-done", () => composerRefreshCost()).catch(() => {});
+  }
   i.addEventListener("blur", () => {
     composerSyncHint();
     // 延迟关闭，让 mousedown 先执行（点选命令不能丢）。
     setTimeout(composerCloseSlash, 120);
+    setTimeout(composerCloseMention, 120);
   });
 
   i.addEventListener("keydown", (e) => {
     const composing = e.isComposing || e.keyCode === 229;
+    if (COMPOSER_STATE.mentionOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        COMPOSER_STATE.mentionIndex = Math.min(COMPOSER_STATE.mentionIndex + 1, COMPOSER_STATE.mentionItems.length - 1);
+        composerHighlightMention();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        COMPOSER_STATE.mentionIndex = Math.max(COMPOSER_STATE.mentionIndex - 1, 0);
+        composerHighlightMention();
+        return;
+      }
+      if (e.key === "Escape") { e.preventDefault(); composerCloseMention(); return; }
+      if (e.key === "Tab" || (e.key === "Enter" && !composing)) {
+        const a = COMPOSER_STATE.mentionItems[COMPOSER_STATE.mentionIndex];
+        if (a) { e.preventDefault(); e.stopPropagation(); composerCompleteMention(a); return; }
+      }
+    }
     if (COMPOSER_STATE.slashOpen) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -6112,6 +7260,20 @@ function initComposer() {
       composerClear();
     }
   }, true); // capture：抢在 10-script-chat 的 Enter 发送之前处理命令
+
+  // 在飞时 Enter 不再静默丢消息（Codex steering/queue 对应缺口）：
+  // 10-script-chat 的 send() 在 flightId 存在时直接 return，输入框不清、无提示，
+  // 文本凭空消失。这里在 capture 阶段拦截——发送键在在飞时已被 syncSendBtn
+  // 置 disabled，是可靠的「在飞」信号——改为显式提示而非吞掉。
+  i.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || (e.isComposing || e.keyCode === 229)) return;
+    const sb = $("chat-send");
+    if (sb && sb.disabled) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof toast === "function") toast("上一轮还在跑，先等它结束或点停止", "info");
+    }
+  }, true);
 
   // 发送成功后入历史（capture 阶段先于 send() 清空输入，才拿得到原文）。
   const sendBtn = $("chat-send");
@@ -6299,6 +7461,7 @@ const ACTIONS = [
   // ⚠ cli 措辞避开「任务」「设置」二字：夹具 K 按词唯一性核 ACTIONS
   // （（label+cli）含词必须唯一命中目标动作），撞词＝导航词歧义。
   { label: "面板：生成视图", cli: "读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）", run: () => setPanel("computer", true) },
+  { label: "驾驶舱：总览", cli: "读口 cockpit_snapshot（分桶 / 交付门 / 空转 / 成本，与 neobot cockpit 同源）", run: () => { setPanel("computer", true); refreshPanelGenui().catch(() => {}); } },
   { label: "电脑：接管控制", cli: "UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
   { label: "电脑：屏幕卡 → 对话流", cli: "读口 screen_snapshot；卡入对话流（本地注记，不落库）", run: () => appendScreenCard() },
   { label: "例行：新建 routine", cli: "写口 routine_register（≥900s / ≤2000 字 / 同名拒）", run: () => { setPanel("routine", true); $("rt-name").focus(); } },

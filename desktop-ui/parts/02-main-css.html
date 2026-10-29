@@ -238,12 +238,12 @@
 
 :root{
   /* ── 业务状态语义色（Fiori 状态体系） ── */
-  --erp-draft:#6B7280;      --erp-draft-bg:#F3F4F6;
-  --erp-confirmed:#2563EB;  --erp-confirmed-bg:#DBEAFE;
-  --erp-done:#059669;       --erp-done-bg:#D1FAE5;
-  --erp-cancelled:#EF4444;  --erp-cancelled-bg:#FEE2E2;
-  --erp-warning:#D97706;    --erp-warning-bg:#FEF3C7;
-  --erp-info:#0891B2;       --erp-info-bg:#E0F2FE;
+  --erp-draft:#4B5563;      --erp-draft-bg:#F3F4F6;
+  --erp-confirmed:#1D4ED8;  --erp-confirmed-bg:#DBEAFE;
+  --erp-done:#047857;       --erp-done-bg:#D1FAE5;
+  --erp-cancelled:#B91C1C;  --erp-cancelled-bg:#FEE2E2;
+  --erp-warning:#B45309;    --erp-warning-bg:#FEF3C7;
+  --erp-info:#0E7490;       --erp-info-bg:#E0F2FE;
 
   /* ── 卡片 / KPI ── */
   --erp-kpi-bg:var(--panel-2);
@@ -266,7 +266,7 @@
   --erp-notice-badge:#EF4444;
   --erp-notice-item-hover:color-mix(in srgb,var(--panel-line-2) 40%,transparent);
   --erp-breadcrumb-color:var(--panel-muted-2);
-  --erp-breadcrumb-separator:#9A9AA0;
+  --erp-breadcrumb-separator:#6C6C70;
 
   /* ── 度量 ── */
   --erp-space-xs:4px;  --erp-space-sm:8px;  --erp-space-md:16px;
@@ -284,7 +284,7 @@
     --erp-warning:#FBBF24;    --erp-warning-bg:rgba(217,119,6,.18);
     --erp-info:#22D3EE;       --erp-info-bg:rgba(8,145,178,.18);
     --erp-module-group-label:#85858a;
-    --erp-breadcrumb-separator:#6c6c70;
+    --erp-breadcrumb-separator:#8A8A91;
   }
 }
 
@@ -783,4 +783,377 @@
   .erp-workspace.nav-open .erp-sidenav{transform:translateX(0)}
   .erp-content{padding:12px 12px 70px}
   .erp-topbar{padding:8px 10px;gap:8px}
+}
+/* ══════════════════════════════════════════════════════════════════════════
+   ERP Design Tokens (tasteskill v2 + nt-design-tokens)
+   基于 247 个高质量画廊站点研究,应用 anti-slop 规则
+   ══════════════════════════════════════════════════════════════════════════ */
+:root{
+  /* Typography Scale - tasteskill规范: 12/14/15/18/20/24/28 */
+  --erp-font-meta: 12px;
+  --erp-font-body: 14px;
+  --erp-font-emphasis: 15px;
+  --erp-font-subtitle: 18px;
+  --erp-font-title: 20px;
+  --erp-font-display: 28px;
+  
+  /* Spacing Scale - tasteskill最小16px呼吸空间 */
+  --erp-space-xs: 8px;
+  --erp-space-sm: 12px;
+  --erp-space-md: 16px;
+  --erp-space-lg: 20px;
+  --erp-space-xl: 24px;
+  --erp-space-2xl: 32px;
+  
+  /* Radius - 统一圆角体系 */
+  --erp-radius-sm: 8px;
+  --erp-radius-md: 12px;
+  --erp-radius-lg: 16px;
+  
+  /* Elevation - 分层阴影(subtle, anti-slop: 无drop-shadow) */
+  --erp-shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+  --erp-shadow-md: 0 4px 12px rgba(0,0,0,0.10);
+  --erp-shadow-lg: 0 8px 24px rgba(0,0,0,0.14);
+  
+  /* Color Semantic - 继承 nt-design-tokens */
+  --erp-accent: var(--theme-accent);
+  --erp-accent-hover: var(--theme-accent-active);
+  --erp-success-fg: var(--theme-state-success);
+  --erp-danger-fg: var(--theme-state-danger);
+  
+  /* Status Colors - 5档语义状态 */
+  /* WCAG 2.1 AA：文字 vs 表面 >=4.5（实测脚本 /tmp/uiaudit/contrast.py）
+     2026-10-27 修复：原 #4ECB71/#22C55E/#F59E0B 在 cream 表面上仅 1.99/2.18/2.06，不可读 */
+  --erp-draft: #5A5A60;
+  --erp-draft-bg: rgba(90,90,96,0.08);
+  --erp-confirmed: #1D4ED8;
+  --erp-confirmed-bg: rgba(29,78,216,0.08);
+  --erp-warning: #B45309;
+  --erp-warning-bg: rgba(180,83,9,0.10);
+  --erp-done: #15803D;
+  --erp-done-bg: rgba(21,128,61,0.08);
+  --erp-cancelled: #B91C1C;
+  --erp-cancelled-bg: rgba(185,28,28,0.08);
+  
+  /* Component-specific */
+  --erp-topbar-height: 56px;
+  --erp-button-height: 36px;
+  --erp-kpi-card-padding: var(--erp-space-lg);
+}
+
+@media (prefers-color-scheme:dark){:root{
+  --erp-shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+  --erp-shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+  --erp-shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
+  
+  --erp-draft: #9A9AA0;
+  --erp-confirmed: #7FA8FF;
+  --erp-warning: #FBBF24;
+  --erp-done: #4ADE80;
+  --erp-cancelled: #F87171;
+}}
+/* ══════════════════════════════════════════════════════════════════════════
+   ERP Components - Refactored with tasteskill v2
+   重构目标: 更大type scale, 更多呼吸空间, 更强视觉层次
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── ERP Topbar ────────────────────────────────────────────────────────── */
+.erp-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  height:var(--erp-topbar-height);
+  padding:0 var(--erp-space-xl);
+  border-bottom:1px solid var(--panel-line);
+  background:var(--panel);
+  box-shadow:var(--erp-shadow-sm);
+}
+.erp-topbar-left,.erp-topbar-center,.erp-topbar-right{
+  display:flex;align-items:center;gap:var(--erp-space-md);
+}
+.erp-brand{
+  font-size:var(--erp-font-title);
+  font-weight:600;
+  color:var(--panel-copy);
+  letter-spacing:-0.01em;
+}
+
+/* ── ERP 按钮系统 ────────────────────────────────────────────────────── */
+.erp-btn{
+  display:inline-flex;align-items:center;gap:var(--erp-space-sm);
+  height:var(--erp-button-height);
+  padding:0 var(--erp-space-md);
+  border-radius:var(--erp-radius-md);
+  border:1px solid var(--panel-line-2);
+  background:transparent;
+  color:var(--panel-copy);
+  font-size:var(--erp-font-emphasis);
+  font-weight:500;
+  cursor:pointer;
+  transition:background 0.18s cubic-bezier(0.4,0,0.2,1),
+            border-color 0.18s cubic-bezier(0.4,0,0.2,1),
+            transform 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+.erp-btn:hover{
+  background:var(--row-hover);
+  border-color:var(--panel-muted-2);
+  transform:translateY(-1px);
+}
+.erp-btn:active{
+  transform:translateY(0);
+}
+.erp-btn svg{width:16px;height:16px}
+/* 键盘可达性：ERP 组件统一 focus ring（原先 0 处） */
+.erp-btn:focus-visible,
+.erp-module-item:focus-visible,
+.erp-list-filter:focus-within,
+.erp-record-list tbody tr:focus-visible{
+  outline:2px solid var(--erp-accent);
+  outline-offset:2px;
+}
+.erp-btn:focus-visible{
+  border-color:var(--erp-accent);
+}
+.erp-list-filter:focus-within{
+  border-color:var(--erp-accent);
+  box-shadow:0 0 0 3px rgba(29,78,216,0.12);
+}
+@media (prefers-color-scheme:dark){
+  .erp-list-filter:focus-within{box-shadow:0 0 0 3px rgba(127,168,255,0.16)}
+}
+.erp-btn.primary{
+  background:var(--erp-accent);
+  /* ink on gold = 7.34；原 --panel on gold 仅 2.03（不可读） */
+  color:#262419;
+  border-color:transparent;
+}
+.erp-btn.primary:hover{
+  background:var(--erp-accent-hover);
+}
+.erp-btn.danger{
+  color:var(--erp-cancelled);
+  border-color:var(--erp-cancelled-bg);
+}
+.erp-btn.danger:hover{
+  background:var(--erp-cancelled-bg);
+}
+
+/* ── ERP KPI Cards ──────────────────────────────────────────────────── */
+.erp-kpi-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  gap:var(--erp-space-lg);
+  margin:var(--erp-space-lg) 0 var(--erp-space-xl);
+}
+.erp-kpi-card{
+  display:flex;flex-direction:column;
+  gap:var(--erp-space-sm);
+  padding:var(--erp-kpi-card-padding);
+  border-radius:var(--erp-radius-lg);
+  background:var(--panel);
+  border:1px solid var(--panel-line);
+  box-shadow:var(--erp-shadow-sm);
+  transition:transform 0.2s cubic-bezier(0.4,0,0.2,1),
+            border-color 0.2s cubic-bezier(0.4,0,0.2,1),
+            box-shadow 0.2s cubic-bezier(0.4,0,0.2,1);
+}
+.erp-kpi-card:hover{
+  transform:translateY(-2px);
+  border-color:var(--panel-muted-2);
+  box-shadow:var(--erp-shadow-md);
+}
+.erp-kpi-head{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:var(--erp-space-sm);
+}
+.erp-kpi-label{
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  color:var(--panel-muted-2);
+}
+.erp-kpi-icon{
+  width:32px;height:32px;
+  border-radius:var(--erp-radius-sm);
+  display:grid;place-items:center;
+  background:var(--panel-line);
+}
+.erp-kpi-icon svg{width:18px;height:18px;color:var(--panel-muted)}
+.erp-kpi-value{
+  font-size:var(--erp-font-display);
+  font-weight:700;
+  line-height:1.1;
+  color:var(--panel-copy);
+  letter-spacing:-0.02em;
+}
+.erp-kpi-sub{
+  display:flex;align-items:center;gap:var(--erp-space-xs);
+  font-size:var(--erp-font-meta);
+  color:var(--panel-muted);
+}
+.erp-kpi-trend{
+  display:inline-flex;align-items:center;gap:4px;
+  font-weight:600;
+}
+.erp-kpi-trend.up{color:var(--erp-done)}
+.erp-kpi-trend.down{color:var(--erp-cancelled)}
+.erp-kpi-trend.flat{color:var(--panel-muted-2)}
+
+/* ── ERP Module Nav (Sidebar) ────────────────────────────────────────── */
+.erp-module-nav{
+  display:flex;flex-direction:column;
+  gap:4px;
+  padding:var(--erp-space-md);
+}
+.erp-module-group-label{
+  padding:var(--erp-space-sm) var(--erp-space-md);
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  color:var(--panel-muted-2);
+}
+.erp-module-item{
+  display:flex;align-items:center;
+  gap:var(--erp-space-sm);
+  padding:var(--erp-space-sm) var(--erp-space-md);
+  border-radius:var(--erp-radius-md);
+  font-size:var(--erp-font-body);
+  color:var(--panel-muted);
+  cursor:pointer;
+  transition:background 0.15s,color 0.15s;
+  position:relative;
+}
+.erp-module-item:hover{
+  background:var(--row-hover);
+  color:var(--panel-copy);
+}
+.erp-module-item.active{
+  background:var(--row-active);
+  color:var(--panel-copy);
+  font-weight:500;
+}
+.erp-module-item.active::before{
+  content:'';
+  position:absolute;
+  left:0;top:6px;bottom:6px;
+  width:3px;
+  background:var(--erp-accent);
+  border-radius:0 2px 2px 0;
+}
+.erp-module-item svg{
+  width:18px;height:18px;
+  color:var(--panel-muted-2);
+  flex-shrink:0;
+}
+.erp-module-item.active svg{
+  color:var(--erp-accent);
+}
+
+/* ── ERP Table/List ──────────────────────────────────────────────────── */
+.erp-list-toolbar{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:var(--erp-space-md);
+  padding:var(--erp-space-md) 0;
+  margin-bottom:var(--erp-space-md);
+}
+.erp-list-toolbar-left,.erp-list-toolbar-right{
+  display:flex;align-items:center;
+  gap:var(--erp-space-md);
+}
+.erp-list-filter{
+  display:flex;align-items:center;
+  gap:var(--erp-space-sm);
+  padding:var(--erp-space-sm) var(--erp-space-md);
+  border:1px solid var(--panel-line-2);
+  border-radius:var(--erp-radius-md);
+  background:var(--panel);
+}
+.erp-list-filter svg{
+  width:16px;height:16px;
+  color:var(--panel-muted-2);
+}
+.erp-list-filter input{
+  border:0;background:transparent;outline:0;
+  font-size:var(--erp-font-body);
+  color:var(--panel-copy);
+  min-width:200px;
+}
+
+.erp-table-wrap{
+  overflow:auto;
+  border:1px solid var(--panel-line-2);
+  border-radius:var(--erp-radius-lg);
+  background:var(--panel);
+}
+.erp-record-list{
+  width:100%;
+  border-collapse:separate;
+  border-spacing:0;
+  font-size:var(--erp-font-body);
+}
+.erp-record-list thead th{
+  position:sticky;top:0;z-index:2;
+  text-align:left;
+  padding:var(--erp-space-md) var(--erp-space-lg);
+  background:var(--panel-2);
+  border-bottom:2px solid var(--panel-line-2);
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  color:var(--panel-muted-2);
+}
+.erp-record-list tbody tr{
+  transition:background 0.15s;
+  cursor:pointer;
+}
+.erp-record-list tbody tr:hover{
+  background:var(--row-hover);
+}
+.erp-record-list tbody td{
+  padding:var(--erp-space-md) var(--erp-space-lg);
+  border-bottom:1px solid var(--panel-line);
+  color:var(--panel-copy);
+}
+
+/* ── ERP Status Badge ──────────────────────────────────────────────── */
+.erp-status{
+  display:inline-flex;align-items:center;
+  gap:6px;
+  padding:4px var(--erp-space-sm);
+  border-radius:999px;
+  font-size:var(--erp-font-meta);
+  font-weight:600;
+  border:1px solid transparent;
+}
+.erp-status::before{
+  content:"";
+  width:6px;height:6px;
+  border-radius:50%;
+  background:currentColor;
+}
+.erp-status.draft{
+  color:var(--erp-draft);
+  background:var(--erp-draft-bg);
+  border-color:var(--erp-draft);
+}
+.erp-status.confirmed{
+  color:var(--erp-confirmed);
+  background:var(--erp-confirmed-bg);
+  border-color:var(--erp-confirmed);
+}
+.erp-status.warning{
+  color:var(--erp-warning);
+  background:var(--erp-warning-bg);
+  border-color:var(--erp-warning);
+}
+.erp-status.done{
+  color:var(--erp-done);
+  background:var(--erp-done-bg);
+  border-color:var(--erp-done);
+}
+.erp-status.cancelled{
+  color:var(--erp-cancelled);
+  background:var(--erp-cancelled-bg);
+  border-color:var(--erp-cancelled);
 }

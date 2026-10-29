@@ -122,6 +122,17 @@ pre.payload.short{max-height:180px}
 .sb-close{display:none}
 .sb-scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.42)}
 .sb-scrim[hidden]{display:none}
+/* 分隔线修复：左侧栏与对话流之间的视觉分隔（抽屉打开时右侧 1px 线） */
+.sidebar.open{
+  border-right:1px solid var(--panel-line);
+}
+/* 宽窗模式（sidebar 非抽屉，直接作为第一列时）也保证分隔 */
+@media (min-width:761px){
+  .frame{ }
+  .sidebar{
+    border-right:1px solid var(--panel-line);
+  }
+}
 @media (max-width:1180px){
   .frame{grid-template-columns:256px minmax(0,1fr) var(--panel-w,300px)}
   .frame.panel-collapsed{grid-template-columns:256px minmax(0,1fr)}

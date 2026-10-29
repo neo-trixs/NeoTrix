@@ -34,35 +34,51 @@
 }
 :root{
   color-scheme:light;
-  --panel:#FAFAF8; --panel-2:#F5F5F2;
-  --panel-line:#EDEDEA; --panel-line-2:#E3E3DE;
-  --panel-copy:#2A2A2E; --panel-muted:#6C6C70; --panel-muted-2:#9A9AA0;
-  /* 明色是暗色的反相推导：奶油槽位在浅底上落成「墨色」，保证用户/机器人气泡可辨 */
-  --panel-cream:#1A1A1A; --panel-cream-ink:#FAFAF8;
-  --row-hover:#EFEFEC; --row-active:#EAEAE6;
-  --shell-bg:#FFFFFF; --search-bg:#FFFFFF; --screen-bg:#F0F0ED;
-  --success:#228B3B; --danger:#DC2626;
-  --wallpaper:#EFE9F5;
-  --og-ink:#FAFAF8;
+  /* S0 语义单源：全部消费 nt-design-tokens 的 Theme 槽位（见 design_tokens 命令）。
+     硬编码 hex 仅用于 fallback（生产环境应走 CSS var 注入）。 */
+  --theme-surface: #FAFAF8; --theme-ink: #2A2A2E; --theme-accent: #D6AC58;
+  --theme-clay-accent: #D97757; --theme-accent-active: #C2933F;
+  --theme-hairline: #EDEDEA; --theme-hover: #EFEFEC;
+  --theme-state-success: #1E7A34; --theme-state-danger: #B91C1C;
+  --panel: var(--theme-surface); --panel-copy: var(--theme-ink);
+  --panel-muted: #6C6C70; --panel-muted-2: #6C6C70;
+  --row-hover: var(--theme-hover); --row-active: #EAEAE6;
+  --success: var(--theme-state-success); --danger: var(--theme-state-danger);
+  /* 兼容槽位：S0 语义化后仍被 parts 大量引用（2026-10-27 实测 200+ 处）。
+     删掉会让 var() 解析为空 ⇒ 整条 border/background 声明失效 ⇒ 分隔线消失。
+     值必须与上方 theme 槽位同档，改动请同步 nt-design-tokens。 */
+  --panel-2: #F5F5F2;
+  --panel-line: var(--theme-hairline);
+  --panel-line-2: #E3E3DE;
+  --panel-cream: var(--panel-copy); --panel-cream-ink: var(--panel);
+  --shell-bg: #FFFFFF; --search-bg: #FFFFFF; --screen-bg: #F0F0ED;
+  --wallpaper: #EFE9F5; --og-ink: var(--panel);
+  --error: var(--danger); --radius-m: 12px;
 --font-xsmall:11px; --font-small:12px; --font-base:14px; --font-large:15px; --font-xl:16px; --font-mono:14px;
 }
 @media (prefers-color-scheme:dark){:root{
   color-scheme:dark;
-  --panel:#0b0b0c; --panel-2:#0a0a0b;
-  --panel-line:#1b1b1d; --panel-line-2:#232326;
-  --panel-copy:#dfdfe2; --panel-muted:#85858a; --panel-muted-2:#6c6c70;
-  --panel-cream:#f1f1ef; --panel-cream-ink:#1a1a1a;
-  --row-hover:#151517; --row-active:#151517;
-  --shell-bg:#131315; --search-bg:#171719; --screen-bg:#0e0e10;
-  --success:#30a24b; --danger:#e5484d;
-  --wallpaper:#1a1420;
-  --og-ink:#0b0c0e;
+  --theme-surface: #0b0b0c; --theme-ink: #dfdfe2; --theme-accent: #E7D2A0;
+  --theme-clay-accent: #D97757; --theme-accent-active: #D6AC58;
+  --theme-hairline: #1b1b1d; --theme-hover: #151517;
+  --theme-state-success: #4ECB71; --theme-state-danger: #F87171;
+  --panel: var(--theme-surface); --panel-copy: var(--theme-ink);
+  --panel-muted: #85858a; --panel-muted-2: #8A8A91;
+  --row-hover: var(--theme-hover); --row-active: #151517;
+  --success: var(--theme-state-success); --danger: var(--theme-state-danger);
+  --panel-2: #0a0a0b;
+  --panel-line: var(--theme-hairline);
+  --panel-line-2: #232326;
+  --panel-cream: var(--panel-copy); --panel-cream-ink: var(--panel);
+  --shell-bg: #131315; --search-bg: #171719; --screen-bg: #0e0e10;
+  --wallpaper: #1a1420; --og-ink: var(--panel);
+  --error: var(--danger); --radius-m: 12px;
 }}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{
   margin:0;
-  font-family:Geist,"Inter","PingFang SC","Noto Sans CJK SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-family:Geist,system-ui,-apple-system,sans-serif;
   font-size:var(--font-base);
   color:var(--panel-copy);
   background:var(--panel);

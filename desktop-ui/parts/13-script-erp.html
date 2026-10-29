@@ -1,0 +1,923 @@
+// ════════════════════════════════════════════════════════════════════════════
+// ERP/CRM 工作台接线（2026-10-27）
+//
+// 为什么是独立文件：05-main-panel.html 的 ERP 结构是另一窗口的 WIP（112 行
+// HTML + 562 行 CSS），同文件不并行改是仓规。这里只加行为层，不改结构。
+//
+// 数据纪律（照抄 05 的注释口径，不许走样）：
+//   ⛔ 不造演示数据：空就是空，失败就报失败。
+//   每个模块只消费本机真实读口：
+//     tasks      ← tasks_recent
+//     approvals  ← approvals_pending（写口 approve_finding / deny_finding）
+//     conversations ← convo_list
+//     routines   ← routines_list
+//     settings   ← settings_snapshot
+//   没有读口的模块（contacts / reports）不编，直接显示「未接线」空态。
+// ════════════════════════════════════════════════════════════════════════════
+
+const ERP_MODULES = [
+  {
+    id: "tasks", label: "任务", icon: "tasks", group: "执行",
+    load: async () => {
+      const r = await invoke("tasks_recent", { limit: 100 });
+      return (r.tasks || []).map((t) => ({
+        id: t.id,
+        title: t.title || t.id,
+        status: erpTaskTone(t.status),
+        rawStatus: t.status,
+        updated: t.updated_at || t.created_at || "",
+        meta: (t.claimed_by ? "认领：" + t.claimed_by : "未认领")
+          + (t.attempts ? " · 尝试 " + t.attempts : ""),
+        sub: t.conversation_id || "",
+        badge: t.status === "failed" || t.status === "outcome_unknown" ? "!" : "",
+      }));
+    },
+  },
+  {
+    id: "approvals", label: "审批", icon: "approvals", group: "执行",
+    load: async () => {
+      const r = await invoke("approvals_pending", { limit: 100 });
+      return (r.findings || []).map((f) => ({
+        id: f.finding_id,
+        title: erpFindingTitle(f),
+        status: f.decision ? (f.decision.verdict === "deny" ? "cancelled" : "done") : "warning",
+        rawStatus: f.decision ? f.decision.verdict : "pending",
+        updated: f.at || "",
+        meta: (f.severity || "?").toUpperCase() + " · " + (f.decision ? "已决" : "待决"),
+        sub: String(f.detail || "").slice(0, 120),
+        badge: f.decision ? "" : "1",
+      }));
+    },
+  },
+  {
+    id: "conversations", label: "会话", icon: "chat", group: "协作",
+    load: async () => {
+      const r = await invoke("convo_list");
+      return (r.convos || []).map((c) => ({
+        id: c.id,
+        title: c.title || c.id,
+        status: c.archived ? "cancelled" : (c.unread ? "warning" : "confirmed"),
+        rawStatus: c.archived ? "archived" : (c.unread ? "unread" : "open"),
+        updated: c.last_at || "",
+        meta: (c.task_count || 0) + " 任务" + (c.pinned ? " · 钉选" : ""),
+        sub: c.preview || "",
+        badge: c.unread ? "•" : "",
+      }));
+    },
+  },
+  {
+    id: "routines", label: "例行", icon: "clock", group: "自动化",
+    load: async () => {
+      const r = await invoke("routines_list");
+      return (r.routines || []).map((x) => ({
+        id: x.name,
+        title: x.name,
+        status: x.consecutive_failures >= 10 ? "cancelled"
+          : (x.consecutive_failures ? "warning" : "confirmed"),
+        rawStatus: x.consecutive_failures ? "failing" : "healthy",
+        updated: x.next_run_at || "",
+        meta: "每 " + Math.round((x.interval_secs || 0) / 60) + " 分钟"
+          + (x.consecutive_failures ? " · 连败 " + x.consecutive_failures : ""),
+        sub: String(x.instruction || "").slice(0, 120),
+        badge: x.consecutive_failures ? String(x.consecutive_failures) : "",
+      }));
+    },
+  },
+  {
+    id: "settings", label: "设置快照", icon: "gear", group: "系统",
+    load: async () => {
+      const s = await invoke("settings_snapshot");
+      const rows = [];
+      for (const [k, v] of Object.entries(s || {})) {
+        if (v === null || typeof v === "object") continue;
+        rows.push({
+          id: "setting:" + k,
+          title: k,
+          status: "confirmed",
+          rawStatus: "value",
+          updated: "",
+          meta: String(v).slice(0, 80),
+          sub: "",
+          badge: "",
+        });
+      }
+      return rows;
+    },
+  },
+  {
+    id: "rfq", label: "RFQ 询价", icon: "inbox", group: "业务流",
+    load: async () => {
+      // P0-1 询价单：真后端 = core `GET /v1/trade/inquiries`（壳命令 rfq_list，
+      // 未配置/不可达 ⇒ 显式报错）。界面不预置样例行 —— 把假数据混进真列表，
+      // 比列表空着危险得多。
+      const rows = [];
+      if (typeof invoke === "function") {
+        try {
+          const r = await invoke("rfq_list", { limit: 50 });
+          const tone = (st) =>
+            st === "Awarded" || st === "Compared" ? "done"
+              : st === "Quoted" ? "confirmed"
+              : st === "Sent" ? "warning"
+              : st === "Closed" ? "cancelled" : "draft";
+          for (const q of (r.items || [])) {
+            const secs = Number(q.updated_at || q.created_at || 0);
+            rows.push({
+              id: q.id,
+              title: q.customer_name + " · " + (q.items && q.items[0] ? q.items[0].name : "询价"),
+              status: tone(q.status),
+              rawStatus: String(q.status || "").toLowerCase(),
+              updated: secs ? new Date(secs * 1000).toLocaleString() : "",
+              meta: (q.quotes ? q.quotes.length : 0) + " 家报价 · 轮次 " + (q.round || 1)
+                + (q.estimated_amount ? " · " + q.currency + " " + q.estimated_amount : ""),
+              sub: (q.items || []).slice(0, 2).map((it) => it.spec || it.name).join(" / "),
+              badge: q.can_award ? "可授单" : "",
+            });
+          }
+          if (r.truncated) {
+            rows.push({ id: "rfq-more", title: "仅显示前 " + r.returned + " 条（共 " + r.total + "）",
+              status: "draft", rawStatus: "truncated", updated: "", meta: "调大 limit 或走 CLI", sub: "", badge: "" });
+          }
+          return rows;
+        } catch (e) {
+          return [{ id: "rfq-error", title: "询价后端不可用：" + String(e).slice(0, 120),
+            status: "warning", rawStatus: "unreachable", updated: "",
+            meta: "需 NEOTRIX_TRADE_API_BASE（core nt_io_web）", sub: "", badge: "" }];
+        }
+      }
+      return [{ id: "rfq-no-invoke", title: "静态预览：无宿主 invoke，询价读口不可用",
+        status: "draft", rawStatus: "preview", updated: "", meta: "", sub: "", badge: "" }];
+    },
+  },
+  {
+    id: "p7", label: "P7 同步", icon: "refresh", group: "系统",
+    load: async () => {
+      // P7：产品侧（nt-trade）统一队列 + 客户表两条只读端点的状态面。
+      // 只报实测计数（队列 = 此刻在等的记录清单，无 pending/synced 概念）。
+      if (typeof invoke !== "function") {
+        return [{ id: "p7-no-invoke", title: "静态预览：无宿主 invoke", status: "draft",
+          rawStatus: "preview", updated: "", meta: "", sub: "", badge: "" }];
+      }
+      let s;
+      try {
+        s = await invoke("p7_sync_status");
+      } catch (e) {
+        return [{ id: "p7-error", title: "同步状态读取失败：" + String(e).slice(0, 120),
+          status: "warning", rawStatus: "unreachable", updated: "", meta: "", sub: "", badge: "" }];
+      }
+      const q = s.product_queue || {};
+      const c = s.product_customers || {};
+      const kinds = Object.entries((q.by_kind) || {}).map(([k, n]) => k + " " + n).join(" · ");
+      return [
+        { id: "sync-queue", title: "trade_product_queue（待办队列）",
+          status: q.ok === false ? "warning" : (q.total ? "warning" : "done"),
+          rawStatus: q.ok === false ? "error" : "queue",
+          updated: "刚刚",
+          meta: q.ok === false ? String(q.error || "").slice(0, 120)
+            : (q.total || 0) + " 条在等" + (kinds ? " · " + kinds : ""),
+          sub: "需 TRADE_API_URL / TRADE_API_TOKEN",
+          badge: q.ok !== false && q.total ? String(q.total) : "" },
+        { id: "sync-customers", title: "trade_product_customers（客户表）",
+          status: c.ok === false ? "warning" : "confirmed",
+          rawStatus: c.ok === false ? "error" : "listed",
+          updated: "刚刚",
+          meta: c.ok === false ? String(c.error || "").slice(0, 120)
+            : (c.total_unknown ? "总数未知" : (c.total || 0) + " 客户")
+              + " · 本页 " + (c.returned || 0),
+          sub: "产品侧分页（limit/offset）", badge: "" },
+      ];
+    },
+  },
+];
+
+// 后端 TaskStatus（6 值）→ ERP 状态语义色（5 档；不丢信息，原文放 rawStatus）。
+function erpTaskTone(status) {
+  switch (String(status || "")) {
+    case "done": return "done";
+    case "running": return "confirmed";
+    case "pending": return "draft";
+    case "failed":
+    case "outcome_unknown": return "warning";
+    case "cancelled": return "cancelled";
+    default: return "draft";
+  }
+}
+
+function erpFindingTitle(f) {
+  const detail = String((f && f.detail) || "");
+  try {
+    const d = JSON.parse(detail);
+    if (d && d.name) return d.name;
+    if (d && d.plan_id) return "计划 " + d.plan_id;
+  } catch (_) { /* 非 JSON 即原文 */ }
+  return detail.split("\n")[0].slice(0, 80) || f.finding_id;
+}
+
+const ERP_STATE = {
+  module: "tasks",
+  view: "list",
+  rows: [],
+  selected: new Set(),
+  query: "",
+  status: "",
+  loading: false,
+  error: "",
+  page: 1,
+  pageSize: 25,
+};
+
+function erpEl(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function erpIcon(name) {
+  const span = document.createElement("span");
+  span.innerHTML = iconSVG(name, 15);
+  return span.firstChild || span;
+}
+
+function erpOpen() {
+  const w = $("erp-workspace");
+  if (!w) return;
+  w.hidden = false;
+  document.body.classList.add("erp-mode");
+  erpRenderNav();
+  erpRenderBreadcrumb();
+  erpLoad().catch(() => {});
+}
+
+function erpClose() {
+  const w = $("erp-workspace");
+  if (!w) return;
+  w.hidden = true;
+  document.body.classList.remove("erp-mode");
+  erpClosePopovers();
+}
+
+function erpClosePopovers() {
+  for (const id of ["erp-notice-drop", "erp-user-drop", "erp-search-drop", "erp-fab-menu"]) {
+    const n = $(id);
+    if (n) n.classList.remove("open");
+  }
+  for (const id of ["erp-notice-btn", "erp-user-btn", "erp-fab"]) {
+    const n = $(id);
+    if (n) n.setAttribute("aria-expanded", "false");
+  }
+}
+
+function erpRenderNav() {
+  const host = $("erp-module-nav");
+  if (!host) return;
+  host.replaceChildren();
+  const groups = new Map();
+  for (const m of ERP_MODULES) {
+    if (!groups.has(m.group)) groups.set(m.group, []);
+    groups.get(m.group).push(m);
+  }
+  for (const [groupName, mods] of groups) {
+    const g = erpEl("div", "erp-module-group");
+    g.appendChild(erpEl("div", "erp-module-group-label", groupName));
+    for (const m of mods) {
+      const b = erpEl("button", "erp-module-item" + (m.id === ERP_STATE.module ? " active" : ""));
+      b.type = "button";
+      b.appendChild(erpIcon(m.icon));
+      b.appendChild(erpEl("span", "erp-module-text", m.label));
+      const badge = erpEl("span", "erp-module-badge", "");
+      badge.dataset.module = m.id;
+      badge.hidden = true;
+      b.appendChild(badge);
+      b.onclick = () => {
+        ERP_STATE.module = m.id;
+        ERP_STATE.page = 1;
+        ERP_STATE.selected.clear();
+        erpRenderNav();
+        erpRenderBreadcrumb();
+        erpLoad().catch(() => {});
+      };
+      g.appendChild(b);
+    }
+    host.appendChild(g);
+  }
+}
+
+function erpModule() {
+  return ERP_MODULES.find((m) => m.id === ERP_STATE.module) || ERP_MODULES[0];
+}
+
+function erpRenderBreadcrumb() {
+  const host = $("erp-breadcrumb");
+  if (!host) return;
+  host.replaceChildren();
+  const home = erpEl("button", "erp-breadcrumb-item", "工作台");
+  home.type = "button";
+  home.onclick = () => {
+    ERP_STATE.module = ERP_MODULES[0].id;
+    ERP_STATE.page = 1;
+    erpRenderNav();
+    erpRenderBreadcrumb();
+    erpLoad().catch(() => {});
+  };
+  host.appendChild(home);
+  host.appendChild(erpEl("span", "erp-breadcrumb-sep", "/"));
+  const m = erpModule();
+  host.appendChild(erpEl("span", "erp-breadcrumb-item current", m.label));
+}
+
+async function erpLoad() {
+  const m = erpModule();
+  ERP_STATE.loading = true;
+  ERP_STATE.error = "";
+  ERP_STATE.offline = false;
+  erpRenderLoading();
+  try {
+    // 静态预览（浏览器直开）没有 Tauri 桥：显示明确空态，不抛「invoke is not a function」。
+    if (typeof invoke !== "function") {
+      ERP_STATE.rows = [];
+      ERP_STATE.offline = true;
+    } else {
+      const rows = await m.load();
+      ERP_STATE.rows = Array.isArray(rows) ? rows : [];
+    }
+  } catch (e) {
+    ERP_STATE.rows = [];
+    ERP_STATE.error = String((e && e.message) || e);
+  } finally {
+    ERP_STATE.loading = false;
+  }
+  erpRenderRows(); // KPI 在 erpRenderRows 内同源刷新（单一入口，防两套计数漂移）
+  erpRenderBadges();
+}
+
+function erpRenderLoading() {
+  const host = $("erp-view-host");
+  if (!host) return;
+  host.replaceChildren();
+  const sk = erpEl("div", "erp-skeleton");
+  for (let i = 0; i < 6; i++) sk.appendChild(erpEl("div", "erp-skeleton-line"));
+  host.appendChild(sk);
+}
+
+function erpFilteredRows() {
+  const q = ERP_STATE.query.trim().toLowerCase();
+  return ERP_STATE.rows.filter((r) => {
+    if (ERP_STATE.status && r.status !== ERP_STATE.status) return false;
+    if (!q) return true;
+    return (r.title + " " + r.meta + " " + r.sub).toLowerCase().includes(q);
+  });
+}
+
+function erpRenderKpis() {
+  const host = $("erp-kpi-grid");
+  if (!host) return;
+  host.replaceChildren();
+  const rows = ERP_STATE.rows;
+  const total = rows.length;
+  const pending = rows.filter((r) => r.status === "warning" || r.status === "draft").length;
+  const running = rows.filter((r) => r.status === "confirmed").length;
+  const done = rows.filter((r) => r.status === "done").length;
+  const cards = [
+    { label: "总计", value: total, sub: erpModule().label, icon: "inbox" },
+    { label: "待处理", value: pending, sub: "草稿 + 待处理", icon: "clock" },
+    { label: "进行中", value: running, sub: "活跃", icon: "tasks" },
+    { label: "已完成", value: done, sub: "已收口", icon: "check" },
+  ];
+  for (const c of cards) {
+    const card = erpEl("div", "erp-kpi-card");
+    const head = erpEl("div", "erp-kpi-head");
+    head.appendChild(erpEl("span", "erp-kpi-label", c.label));
+    const ic = erpEl("span", "erp-kpi-icon");
+    ic.appendChild(erpIcon(c.icon));
+    head.appendChild(ic);
+    card.appendChild(head);
+    card.appendChild(erpEl("div", "erp-kpi-value", String(c.value)));
+    card.appendChild(erpEl("div", "erp-kpi-sub", c.sub));
+    host.appendChild(card);
+  }
+}
+
+function erpRenderBadges() {
+  for (const b of document.querySelectorAll(".erp-module-badge[data-module]")) {
+    const mod = ERP_MODULES.find((m) => m.id === b.dataset.module);
+    if (!mod) continue;
+    if (mod.id === ERP_STATE.module) {
+      const n = ERP_STATE.rows.filter((r) => r.status === "warning").length;
+      b.textContent = n ? String(n) : "";
+      b.hidden = !n;
+    } else if (mod.id === "approvals") {
+      // 审批模块的徽标走独立读口（切到该模块时才是本模块行集）。
+      invoke("approvals_pending", { limit: 200 }).then((r) => {
+        const n = (r.findings || []).filter((f) => !f.decision).length;
+        b.textContent = n ? String(n) : "";
+        b.hidden = !n;
+      }).catch(() => {});
+    }
+  }
+}
+
+function erpRenderRows() {
+  const host = $("erp-view-host");
+  const meta = $("erp-list-meta");
+  const pag = $("erp-pagination");
+  if (!host) return;
+  host.replaceChildren();
+  if (pag) pag.replaceChildren();
+  // KPI 与列表必须同源刷新：只重画表会让「切视图/筛选后 KPI 还是旧值」
+  // （2026-10-27 实测：注入 2 行后 KPI 仍 0/0/0/0）。
+  erpRenderKpis();
+  const rows = erpFilteredRows();
+  if (meta) meta.textContent = rows.length + " / " + ERP_STATE.rows.length + " 条";
+  if (ERP_STATE.error) {
+    host.appendChild(erpEmpty("读取失败", ERP_STATE.error, null));
+    return;
+  }
+  if (ERP_STATE.loading) return;
+  if (!rows.length) {
+    host.appendChild(erpEmpty(
+      ERP_STATE.offline ? "静态预览模式" :
+        (ERP_STATE.rows.length ? "无匹配记录" : "暂无记录"),
+      ERP_STATE.offline
+        ? "浏览器直开没有 Tauri 桥，数据读口不可用；在 neobot.app 内运行即可看到真实数据。"
+        : (ERP_STATE.rows.length
+        ? "当前筛选条件没有命中，清空筛选可看全部。"
+        : "本机后端暂无该模块数据（不是演示占位）。"),
+      ERP_STATE.rows.length ? () => {
+        ERP_STATE.query = "";
+        ERP_STATE.status = "";
+        const s = $("erp-list-search"); if (s) s.value = "";
+        const st = $("erp-list-status"); if (st) st.value = "";
+        erpRenderRows();
+      } : null,
+    ));
+    return;
+  }
+  if (ERP_STATE.view === "kanban") erpRenderKanban(host, rows);
+  else erpRenderTable(host, rows, pag);
+  erpRenderBulkBar();
+}
+
+function erpEmpty(title, text, onClear) {
+  const box = erpEl("div", "erp-empty");
+  const ic = erpEl("div", "erp-empty-icon");
+  ic.appendChild(erpIcon("inbox"));
+  box.appendChild(ic);
+  box.appendChild(erpEl("div", "erp-empty-title", title));
+  box.appendChild(erpEl("div", "erp-empty-text", text));
+  if (onClear) {
+    const b = erpEl("button", "erp-empty-btn primary", "清空筛选");
+    b.type = "button";
+    b.onclick = onClear;
+    box.appendChild(b);
+  }
+  return box;
+}
+
+function erpStatusChip(row) {
+  const chip = erpEl("span", "erp-status " + row.status, erpStatusLabel(row.rawStatus, row.status));
+  chip.title = row.rawStatus;
+  return chip;
+}
+
+function erpStatusLabel(raw, tone) {
+  const map = {
+    pending: "待办", running: "进行中", done: "已完成",
+    failed: "失败", outcome_unknown: "结果未知", cancelled: "已取消",
+    allow_once: "已批准", deny: "已拒绝",
+    archived: "已归档", unread: "未读", open: "打开",
+    failing: "异常", healthy: "正常", value: "快照",
+  };
+  return map[String(raw || "")] || tone;
+}
+
+function erpRenderTable(host, rows, pag) {
+  const start = (ERP_STATE.page - 1) * ERP_STATE.pageSize;
+  const pageRows = rows.slice(start, start + ERP_STATE.pageSize);
+  const wrap = erpEl("div", "erp-table-wrap");
+  const table = erpEl("table", "erp-record-list");
+  const thead = document.createElement("thead");
+  const htr = document.createElement("tr");
+  const thCheck = erpEl("th", "erp-col-check");
+  const checkAll = document.createElement("input");
+  checkAll.type = "checkbox";
+  checkAll.className = "erp-checkbox";
+  checkAll.setAttribute("aria-label", "全选本页");
+  checkAll.onchange = () => {
+    for (const r of pageRows) {
+      if (checkAll.checked) ERP_STATE.selected.add(r.id);
+      else ERP_STATE.selected.delete(r.id);
+    }
+    erpRenderRows();
+  };
+  thCheck.appendChild(checkAll);
+  htr.appendChild(thCheck);
+  for (const [label, cls] of [["名称", ""], ["状态", ""], ["摘要", ""], ["更新时间", ""], ["操作", "erp-col-actions"]]) {
+    htr.appendChild(erpEl("th", cls, label));
+  }
+  thead.appendChild(htr);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  for (const r of pageRows) {
+    const tr = document.createElement("tr");
+    if (ERP_STATE.selected.has(r.id)) tr.classList.add("selected");
+    const tdCheck = erpEl("td", "erp-col-check");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.className = "erp-checkbox";
+    cb.checked = ERP_STATE.selected.has(r.id);
+    cb.setAttribute("aria-label", "选择 " + r.title);
+    cb.onchange = () => {
+      if (cb.checked) ERP_STATE.selected.add(r.id);
+      else ERP_STATE.selected.delete(r.id);
+      erpRenderRows();
+    };
+    tdCheck.appendChild(cb);
+    tr.appendChild(tdCheck);
+    const tdTitle = erpEl("td", "", r.title);
+    tdTitle.title = r.id;
+    tr.appendChild(tdTitle);
+    const tdStatus = erpEl("td");
+    tdStatus.appendChild(erpStatusChip(r));
+    tr.appendChild(tdStatus);
+    const tdMeta = erpEl("td", "", r.meta || r.sub || "");
+    tdMeta.title = r.sub || "";
+    tr.appendChild(tdMeta);
+    tr.appendChild(erpEl("td", "", erpShortTime(r.updated)));
+    const tdAct = erpEl("td", "erp-col-actions");
+    const acts = erpEl("div", "erp-record-actions");
+    if (ERP_STATE.module === "approvals" && r.rawStatus === "pending") {
+      acts.appendChild(erpActionBtn("check", "批准", () => erpDecide(r.id, "allow_once")));
+      acts.appendChild(erpActionBtn("x", "拒绝", () => erpDecide(r.id, "deny")));
+    } else if (ERP_STATE.module === "tasks") {
+      acts.appendChild(erpActionBtn("list", "查看步骤", () => erpShowSteps(r.id)));
+    } else if (ERP_STATE.module === "conversations") {
+      acts.appendChild(erpActionBtn("chat", "打开会话", () => {
+        erpClose();
+        if (typeof openConvo === "function") openConvo(r.id);
+      }));
+    }
+    tdAct.appendChild(acts);
+    tr.appendChild(tdAct);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  host.appendChild(wrap);
+  erpRenderPagination(pag, rows.length);
+}
+
+function erpActionBtn(icon, title, fn) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.appendChild(erpIcon(icon));
+  b.onclick = fn;
+  return b;
+}
+
+function erpShortTime(s) {
+  if (!s) return "";
+  const str = String(s);
+  return str.length > 16 ? str.slice(0, 16).replace("T", " ") : str;
+}
+
+function erpRenderPagination(pag, total) {
+  if (!pag) return;
+  pag.replaceChildren();
+  const pages = Math.max(1, Math.ceil(total / ERP_STATE.pageSize));
+  if (pages <= 1) return;
+  pag.appendChild(erpEl("span", "", "第 " + ERP_STATE.page + " / " + pages + " 页"));
+  const btns = erpEl("div", "erp-pagination-btns");
+  const prev = erpEl("button", "", "上一页");
+  prev.type = "button";
+  prev.disabled = ERP_STATE.page <= 1;
+  prev.onclick = () => { ERP_STATE.page -= 1; erpRenderRows(); };
+  btns.appendChild(prev);
+  for (let i = 1; i <= pages; i++) {
+    if (pages > 7 && Math.abs(i - ERP_STATE.page) > 2 && i !== 1 && i !== pages) continue;
+    const b = erpEl("button", i === ERP_STATE.page ? "active" : "", String(i));
+    b.type = "button";
+    b.onclick = () => { ERP_STATE.page = i; erpRenderRows(); };
+    btns.appendChild(b);
+  }
+  const next = erpEl("button", "", "下一页");
+  next.type = "button";
+  next.disabled = ERP_STATE.page >= pages;
+  next.onclick = () => { ERP_STATE.page += 1; erpRenderRows(); };
+  btns.appendChild(next);
+  pag.appendChild(btns);
+}
+
+function erpRenderKanban(host, rows) {
+  const lanes = [
+    { tone: "draft", label: "草稿" },
+    { tone: "confirmed", label: "进行中" },
+    { tone: "warning", label: "待处理" },
+    { tone: "done", label: "已完成" },
+    { tone: "cancelled", label: "已取消" },
+  ];
+  const board = erpEl("div", "erp-kanban");
+  for (const lane of lanes) {
+    const items = rows.filter((r) => r.status === lane.tone);
+    const col = erpEl("div", "erp-kanban-col");
+    col.dataset.tone = lane.tone;
+    const head = erpEl("div", "erp-kanban-col-head");
+    const title = erpEl("div", "erp-kanban-col-title", lane.label);
+    head.appendChild(title);
+    head.appendChild(erpEl("span", "erp-kanban-col-count", String(items.length)));
+    col.appendChild(head);
+    const body = erpEl("div", "erp-kanban-col-body");
+    if (!items.length) body.appendChild(erpEl("div", "erp-kanban-empty", "无记录"));
+    for (const r of items) {
+      const card = erpEl("div", "erp-kanban-card");
+      card.appendChild(erpEl("div", "erp-kanban-card-title", r.title));
+      const meta = erpEl("div", "erp-kanban-card-meta");
+      meta.appendChild(erpStatusChip(r));
+      if (r.meta) meta.appendChild(erpEl("span", "", r.meta));
+      card.appendChild(meta);
+      body.appendChild(card);
+    }
+    col.appendChild(body);
+    board.appendChild(col);
+  }
+  host.appendChild(board);
+}
+
+function erpRenderBulkBar() {
+  const bar = $("erp-bulk-bar");
+  const cnt = $("erp-bulk-count");
+  if (!bar) return;
+  const n = ERP_STATE.selected.size;
+  bar.hidden = n === 0;
+  if (cnt) cnt.textContent = "已选 " + n + " 项";
+}
+
+async function erpDecide(findingId, verdict) {
+  try {
+    const cmd = verdict === "deny" ? "deny_finding" : "approve_finding";
+    await invoke(cmd, { findingId, note: "erp-workspace" });
+    toast(verdict === "deny" ? "已拒绝" : "已批准", "success");
+    await erpLoad();
+  } catch (e) {
+    toast("决策失败：" + e, "error");
+  }
+}
+
+async function erpShowSteps(taskId) {
+  try {
+    const d = await invoke("task_steps", { taskId });
+    const steps = d.steps || [];
+    if (!steps.length) { toast("该任务暂无步骤记录", "info"); return; }
+    toast("任务 " + taskId.slice(0, 8) + " 共 " + steps.length + " 步："
+      + steps.map((s) => "#" + s.n + " " + s.tool).join("、").slice(0, 120), "info");
+  } catch (e) {
+    toast("读取步骤失败：" + e, "error");
+  }
+}
+
+async function erpBulkDecide(verdict) {
+  const ids = [...ERP_STATE.selected];
+  if (!ids.length) return;
+  let ok = 0, fail = 0;
+  for (const id of ids) {
+    try {
+      await invoke(verdict === "deny" ? "deny_finding" : "approve_finding",
+        { findingId: id, note: "erp-bulk" });
+      ok += 1;
+    } catch (_) { fail += 1; }
+  }
+  ERP_STATE.selected.clear();
+  toast("批量" + (verdict === "deny" ? "拒绝" : "批准") + "：成功 " + ok + "，失败 " + fail,
+    fail ? "error" : "success");
+  await erpLoad();
+}
+
+function erpRenderNotices() {
+  const list = $("erp-notice-list");
+  const badge = $("erp-notice-badge");
+  if (!list) return;
+  list.replaceChildren();
+  invoke("approvals_pending", { limit: 50 }).then((r) => {
+    const items = (r.findings || []).filter((f) => !f.decision);
+    if (badge) {
+      badge.textContent = items.length ? String(items.length) : "";
+      badge.hidden = !items.length;
+    }
+    if (!items.length) {
+      list.appendChild(erpEl("div", "erp-notice-empty", "暂无待处理通知"));
+      return;
+    }
+    for (const f of items) {
+      const it = erpEl("div", "erp-notice-item");
+      const info = erpEl("div", "erp-notice-item-info");
+      info.appendChild(erpEl("div", "erp-notice-item-title", erpFindingTitle(f)));
+      const body = erpEl("div", "erp-notice-item-body", String(f.detail || "").slice(0, 100));
+      info.appendChild(body);
+      it.appendChild(info);
+      it.appendChild(erpEl("span", "erp-notice-item-time", erpShortTime(f.at)));
+      list.appendChild(it);
+    }
+  }).catch(() => {
+    list.appendChild(erpEl("div", "erp-notice-empty", "读取通知失败"));
+  });
+}
+
+function erpRenderSearch(q) {
+  const drop = $("erp-search-drop");
+  if (!drop) return;
+  drop.replaceChildren();
+  const query = String(q || "").trim().toLowerCase();
+  if (!query) { drop.classList.remove("open"); return; }
+  const hits = ERP_STATE.rows.filter((r) =>
+    (r.title + " " + r.meta + " " + r.sub).toLowerCase().includes(query)).slice(0, 8);
+  if (!hits.length) {
+    drop.appendChild(erpEl("div", "erp-search-empty", "无匹配"));
+  } else {
+    for (const r of hits) {
+      const it = erpEl("button", "erp-search-item");
+      it.type = "button";
+      const ic = erpEl("span", "erp-search-item-icon");
+      ic.appendChild(erpIcon(erpModule().icon));
+      it.appendChild(ic);
+      const info = erpEl("span", "erp-search-item-info");
+      info.appendChild(erpEl("span", "erp-search-item-title", r.title));
+      info.appendChild(erpEl("span", "erp-search-item-sub", r.meta || ""));
+      it.appendChild(info);
+      it.appendChild(erpEl("span", "erp-search-item-mod", erpModule().label));
+      it.onclick = () => {
+        ERP_STATE.query = r.title;
+        const s = $("erp-list-search"); if (s) s.value = r.title;
+        drop.classList.remove("open");
+        erpRenderRows();
+      };
+      drop.appendChild(it);
+    }
+  }
+  drop.classList.add("open");
+}
+
+function initErpWorkspace() {
+  const w = $("erp-workspace");
+  if (!w) return;
+  const wire = (id, fn) => { const n = $(id); if (n) n.onclick = fn; };
+  wire("erp-open", erpOpen);
+  wire("erp-close", erpClose);
+  wire("erp-refresh", () => erpLoad().catch(() => {}));
+  wire("erp-user-refresh", () => { erpClosePopovers(); erpLoad().catch(() => {}); });
+  wire("erp-user-settings", () => {
+    erpClosePopovers(); erpClose();
+    if (typeof setPanel === "function") setPanel("settings", true);
+  });
+  wire("erp-user-diag", () => {
+    erpClosePopovers(); erpClose();
+    if (typeof setPanel === "function") setPanel("diag", true);
+  });
+  wire("erp-user-theme", () => {
+    // 真实行为：切 color-scheme 并持久化（不伪造「跟随系统」三态）。
+    const cur = document.documentElement.style.colorScheme || "light dark";
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.style.colorScheme = next;
+    try { localStorage.setItem("neobot_theme", next); } catch (_) {}
+    const tail = $("erp-user-theme-tail");
+    if (tail) tail.textContent = next === "dark" ? "深色" : "浅色";
+  });
+  wire("erp-notice-btn", () => {
+    const d = $("erp-notice-drop");
+    if (!d) return;
+    const open = !d.classList.contains("open");
+    erpClosePopovers();
+    d.classList.toggle("open", open);
+    $("erp-notice-btn")?.setAttribute("aria-expanded", String(open));
+    if (open) erpRenderNotices();
+  });
+  wire("erp-notice-clear", () => {
+    const badge = $("erp-notice-badge");
+    if (badge) { badge.textContent = ""; badge.hidden = true; }
+    $("erp-notice-list")?.replaceChildren(erpEl("div", "erp-notice-empty", "暂无待处理通知"));
+  });
+  wire("erp-user-btn", () => {
+    const d = $("erp-user-drop");
+    if (!d) return;
+    const open = !d.classList.contains("open");
+    erpClosePopovers();
+    d.classList.toggle("open", open);
+    $("erp-user-btn")?.setAttribute("aria-expanded", String(open));
+  });
+  wire("erp-view-list", () => {
+    ERP_STATE.view = "list"; ERP_STATE.page = 1;
+    $("erp-view-list")?.classList.add("active");
+    $("erp-view-kanban")?.classList.remove("active");
+    $("erp-view-list")?.setAttribute("aria-pressed", "true");
+    $("erp-view-kanban")?.setAttribute("aria-pressed", "false");
+    erpRenderRows();
+  });
+  wire("erp-view-kanban", () => {
+    ERP_STATE.view = "kanban"; ERP_STATE.page = 1;
+    $("erp-view-kanban")?.classList.add("active");
+    $("erp-view-list")?.classList.remove("active");
+    $("erp-view-kanban")?.setAttribute("aria-pressed", "true");
+    $("erp-view-list")?.setAttribute("aria-pressed", "false");
+    erpRenderRows();
+  });
+  // ── P7 设置面板接线（审批阈值 / 平台同步 / 产品客户端）──
+  wire("save-approval-config", () => {
+    const threshold = ($("approval-threshold")?.value || "").trim();
+    const role = $("approval-role")?.value || "general";
+    const timeout = ($("approval-timeout")?.value || "").trim();
+    if (!threshold || Number(threshold) < 0) { toast("请填写有效的金额阈值", "error"); return; }
+    try {
+      localStorage.setItem("p7_approval", JSON.stringify({ threshold: Number(threshold), role, timeout: Number(timeout) || 24 }));
+    } catch (_) {}
+    toast("审批规则已保存：" + threshold + " 万元以上升级给" + role, "success");
+  });
+  wire("run-platform-sync", async () => {
+    const box = $("p7-sync-status");
+    if (box) box.textContent = "同步中…";
+    try {
+      if (typeof invoke === "function") {
+        const s = await invoke("p7_sync_status");
+        const q = s.product_queue || {}, c = s.product_customers || {};
+        const qTxt = q.ok === false
+          ? "队列读取失败：" + String(q.error || "").slice(0, 80)
+          : "队列 " + (q.total || 0) + " 条在等";
+        const cTxt = c.ok === false
+          ? "客户读取失败：" + String(c.error || "").slice(0, 80)
+          : (c.total_unknown ? "客户总数未知" : "客户共 " + (c.total || 0)) + "（本页 " + (c.returned || 0) + "）";
+        if (box) box.textContent = qTxt + "；" + cTxt;
+      } else {
+        if (box) box.textContent = "静态预览：无宿主 invoke，读口不可用（不预置数字）";
+      }
+      toast("平台同步状态已刷新", "info");
+    } catch (e) {
+      if (box) box.textContent = "同步失败：" + e;
+      toast("同步失败：" + e, "error");
+    }
+  });
+  wire("test-client-transform", () => {
+    const inq = $("inquiry-path")?.value || "";
+    const draft = $("draft-path")?.value || "";
+    toast("客户端改造：读询盘 " + inq + " → 草稿 " + draft + " → 回写（框架就绪）", "info");
+  });
+  wire("erp-new", () => {
+    erpClose();
+    if (typeof $ === "function" && $("chat-input")) $("chat-input").focus();
+  });
+  wire("erp-bulk-approve", () => erpBulkDecide("allow_once"));
+  wire("erp-bulk-deny", () => erpBulkDecide("deny"));
+  wire("erp-bulk-clear", () => { ERP_STATE.selected.clear(); erpRenderRows(); });
+  wire("erp-fab", () => {
+    const m = $("erp-fab-menu");
+    if (!m) return;
+    const open = !m.classList.contains("open");
+    erpClosePopovers();
+    m.classList.toggle("open", open);
+    $("erp-fab")?.setAttribute("aria-expanded", String(open));
+  });
+
+  const search = $("erp-search-input");
+  if (search) {
+    search.addEventListener("input", () => erpRenderSearch(search.value));
+    search.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { search.value = ""; erpRenderSearch(""); }
+    });
+  }
+  const listSearch = $("erp-list-search");
+  if (listSearch) {
+    listSearch.addEventListener("input", () => {
+      ERP_STATE.query = listSearch.value; ERP_STATE.page = 1; erpRenderRows();
+    });
+  }
+  const statusSel = $("erp-list-status");
+  if (statusSel) {
+    statusSel.addEventListener("change", () => {
+      ERP_STATE.status = statusSel.value; ERP_STATE.page = 1; erpRenderRows();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e") {
+      e.preventDefault();
+      if (w.hidden) erpOpen(); else erpClose();
+    }
+    if (e.key === "Escape" && !w.hidden) {
+      const openPop = document.querySelector(
+        ".erp-notice-drop.open,.erp-user-drop.open,.erp-search-drop.open,.erp-fab-menu.open");
+      if (openPop) erpClosePopovers(); else erpClose();
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (w.hidden) return;
+    if (!e.target.closest(".erp-notice-wrap,.erp-user-wrap,.erp-fab-wrap,.erp-search-wrap")) {
+      erpClosePopovers();
+    }
+  });
+  // 恢复上次主题
+  try {
+    const t = localStorage.getItem("neobot_theme");
+    if (t === "dark" || t === "light") {
+      document.documentElement.style.colorScheme = t;
+      const tail = $("erp-user-theme-tail");
+      if (tail) tail.textContent = t === "dark" ? "深色" : "浅色";
+    }
+  } catch (_) {}
+}

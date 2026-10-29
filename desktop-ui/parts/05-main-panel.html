@@ -144,6 +144,7 @@
       <div class="settings-tabs" role="tablist" aria-label="设置分区">
         <button class="settings-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-sec-general" data-sec="general" tabindex="0"><span data-ic="gear"></span>通用</button>
         <button class="settings-tab" id="settings-tab-models" role="tab" aria-selected="false" aria-controls="settings-sec-models" data-sec="models" tabindex="-1"><span data-ic="providers"></span>模型</button>
+        <button class="settings-tab" id="settings-tab-p7" role="tab" aria-selected="false" aria-controls="settings-sec-p7" data-sec="p7" tabindex="-1"><span data-ic="target"></span>P7 增强</button>
         <button class="settings-tab" id="settings-tab-plugins" role="tab" aria-selected="false" aria-controls="settings-sec-plugins" data-sec="plugins" tabindex="-1"><span data-ic="plugin"></span>插件</button>
       </div>
       <div class="settings-sec" id="settings-sec-general" role="tabpanel" aria-labelledby="settings-tab-general"></div>
@@ -176,6 +177,37 @@
         <div class="set-h">MCP 服务器</div>
         <p class="set-hint tight">来自 <code>data_dir/mcp.json</code>；停用 = 写 <code>plugin_patch.json</code>（调用期拦截）。</p>
         <div id="mcp-box"></div>
+      </div>
+      <div class="settings-sec" id="settings-sec-p7" role="tabpanel" aria-labelledby="settings-tab-p7" hidden>
+        <p class="set-hint">上线后增强（P7）：审批阈值、平台同步、产品客户端改造、河南威斯迪节点。</p>
+        <div class="set-card">
+          <div class="set-h">审批阈值 (P2-2)</div>
+          <label class="field compact">金额阈值（万元）<input id="approval-threshold" type="number" value="50" min="0" step="1"></label>
+          <label class="field compact">超限升级角色<select id="approval-role">
+            <option value="manager">经理</option>
+            <option value="director">总监</option>
+            <option value="general" selected>总经理</option>
+          </select></label>
+          <label class="field compact">超时升级（小时）<input id="approval-timeout" type="number" value="24" min="1" step="1"></label>
+          <div class="mini-actions"><button class="btn-sm" id="save-approval-config">保存审批规则</button></div>
+          <p class="set-hint tight">金额超阈值自动升级至指定角色；超时未决自动升级。</p>
+        </div>
+        <div class="set-card">
+          <div class="set-h">平台同步（最后 2 条）</div>
+          <p class="set-hint tight">trade_product_queue · trade_product_customers</p>
+          <div id="p7-sync-status" class="set-hint">读取中…</div>
+          <div class="mini-actions"><button class="btn-sm" id="run-platform-sync">立即同步</button></div>
+        </div>
+        <div class="set-card">
+          <div class="set-h">产品客户端改造</div>
+          <label class="field compact">询盘读取路径<input id="inquiry-path" value="/inquiries/*.xml" autocomplete="off"></label>
+          <label class="field compact">草稿存储路径<input id="draft-path" value="/drafts/" autocomplete="off"></label>
+          <div class="mini-actions"><button class="btn-sm" id="test-client-transform">测试读询盘 / 出草稿 / 回写</button></div>
+        </div>
+        <div class="set-card">
+          <div class="set-h">河南威斯迪节点</div>
+          <p class="set-hint tight">14 个缺失节点；优先节点 39 / 41 / 42。</p>
+        </div>
       </div>
     </section>
   </aside>

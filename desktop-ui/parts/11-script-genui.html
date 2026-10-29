@@ -158,10 +158,103 @@ function renderGenuiBlocks(root, blocks) {
       b.kind === "steps" ? genuiSteps(b) :
       b.kind === "tasks" ? genuiTasks(b) :
       b.kind === "routines" ? genuiRoutines(b) :
-      b.kind === "computer" ? genuiComputer(b) : null;
+      b.kind === "computer" ? genuiComputer(b) :
+      b.kind === "cockpit" ? genuiCockpit(b) : null;
     if (sec) root.appendChild(sec);
   }
 }
+
+// ── 驾驶舱块（2026-10-29）：分桶 + 交付门 + 空转 + 成本 ──
+// 数据源 = 壳侧 `panel_view` 的 `cockpit` 块（内核 `nt_cockpit::snapshot`）。
+// 交互只有一条：任务类条目点开就地拉 `task_steps` 展开 —— 不新造导航状态。
+function genuiCockpit(b) {
+  const snap = (b && b.snapshot) || {};
+  const gate = snap.gate || { state: "green", reasons: [] };
+  const color = gate.state === "red" ? "var(--theme-state-danger, #B91C1C)"
+    : gate.state === "yellow" ? "var(--theme-state-warn, #92400E)"
+    : "var(--theme-state-success, #1E7A34)";
+  const sec = genuiSection("");
+  const head = document.createElement("div");
+  head.className = "genui-h";
+  head.style.display = "flex";
+  head.style.alignItems = "center";
+  head.style.gap = "8px";
+  head.appendChild(el("span", "驾驶舱"));
+  const badge = el("span", "交付门 " + String(gate.state || "green").toUpperCase());
+  badge.style.cssText = "font-size:var(--font-small);padding:1px 8px;border-radius:999px;border:1px solid " + color + ";color:" + color;
+  badge.title = (gate.reasons || []).join("\n") || "没有发现阻断项（只证明本次检查读过哪些表）";
+  head.appendChild(badge);
+  if (snap.all_clear) {
+    const ok = el("span", "全清");
+    ok.style.cssText = "font-size:var(--font-small);color:var(--panel-muted)";
+    head.appendChild(ok);
+  }
+  sec.appendChild(head);
+  for (const bucket of (snap.buckets || [])) {
+    if (!bucket.count) continue;
+    const h = document.createElement("div");
+    h.className = "genui-note";
+    h.textContent = bucket.title + " (" + bucket.count + ")";
+    sec.appendChild(h);
+    for (const it of (bucket.items || [])) {
+      const row = document.createElement(it.action === "task" ? "button" : "div");
+      if (it.action === "task") { row.type = "button"; row.style.textAlign = "left"; row.style.cursor = "pointer"; }
+      row.style.cssText += ";display:block;width:100%;padding:6px 8px;border-radius:8px;background:var(--row-hover);margin:4px 0;color:var(--panel-copy)";
+      const t = el("div", it.title || it.id || "");
+      t.style.fontSize = "var(--font-small)";
+      const r = el("div", it.reason || "");
+      r.style.cssText = "font-size:var(--font-small);color:var(--panel-muted)";
+      row.appendChild(t);
+      row.appendChild(r);
+      if (it.action === "task") row.onclick = () => genuiCockpitSteps(it.id, row);
+      sec.appendChild(row);
+    }
+  }
+  for (const s of (snap.stall || [])) {
+    const p = el("p", "空转迹象：" + s);
+    p.className = "genui-note";
+    p.style.color = "var(--theme-state-warn, #92400E)";
+    sec.appendChild(p);
+  }
+  if (snap.cost) {
+    const c = snap.cost;
+    const unknown = c.unmeasured_rows > 0 ? "，未知 " + c.unmeasured_rows + " 轮" : "";
+    const p = el("p", "成本：$" + Number(c.total_usd || 0).toFixed(4) + " / " + c.turns + " 轮" + unknown);
+    p.className = "genui-note";
+    sec.appendChild(p);
+  }
+  return sec;
+}
+
+// 点开任务条目：就地展开步骤（复用既有 `task_steps`，不新造读口）。
+async function genuiCockpitSteps(taskId, row) {
+  if (row.dataset.open === "1") {
+    const old = row.querySelector(".cockpit-steps");
+    if (old) old.remove();
+    row.dataset.open = "0";
+    return;
+  }
+  try {
+    const v = await invoke("task_steps", { taskId });
+    const box = document.createElement("ol");
+    box.className = "cockpit-steps";
+    box.style.cssText = "margin:6px 0 0 18px;font-size:var(--font-small);color:var(--panel-muted)";
+    for (const s of (v.steps || [])) {
+      const li = el("li", "#" + s.n + " " + s.tool + (s.ok ? "" : "（失败）"));
+      box.appendChild(li);
+    }
+    if (!box.childNodes.length) box.appendChild(el("li", "还没有步骤"));
+    row.appendChild(box);
+    row.dataset.open = "1";
+  } catch (e) {
+    // 失败显式暴露：不把「拉不到」画成「没有步骤」。
+    const err = el("p", "步骤读取失败：" + String(e));
+    err.className = "genui-note";
+    err.style.color = "var(--theme-state-danger, #B91C1C)";
+    row.appendChild(err);
+  }
+}
+
 
 // ── 待审批块（与任务页同语汇；动作 = 既有 approve_finding / deny_finding）──
 function genuiApprovals(b) {
@@ -413,8 +506,6 @@ function genuiRenderDiagram(spec) {
   return sec;
 }
 
-function genuiRenderCalculator(spec) {
-
 function genuiRenderHtml(spec) {
   const s = spec && typeof spec === "object" ? spec : {};
   const html = String(s.html || s.content || "");
@@ -447,6 +538,8 @@ function genuiRenderHtml(spec) {
   sec.appendChild(container);
   return sec;
 }
+ 
+function genuiRenderCalculator(spec) {
   const s = spec && typeof spec === "object" ? spec : {};
   const expr = String(s.expression != null ? s.expression : (s.expr != null ? s.expr : ""));
   if (!expr.trim()) return genuiErrorBlock("计算未渲染（可重试）", "spec 缺少 expression");

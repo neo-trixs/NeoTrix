@@ -416,6 +416,13 @@ function initChat() {
   const send = async () => {
     const text = input.value;
     if (!text.trim() || flightId) return;
+    // 静态预览（浏览器直开）没有 Tauri 桥：给可行动的提示，不把
+    // "invoke is not a function" 这种内部错误丢到用户面前
+    // （2026-10-27 实测：输入后按 Enter 状态行出现该 TypeError）。
+    if (typeof invoke !== "function") {
+      $("chat-status").textContent = "静态预览模式：发送需要 neobot.app（Tauri 桥）";
+      return;
+    }
     // 事件通道注册失败不再静默：显式报错并保留输入（曾因 listen 被 ACL 拒而整条链路静默死）。
     try { await ensureStream(); }
     catch (e) { $("chat-status").textContent = "发送失败（事件通道注册）：" + (e?.message || e); return; }

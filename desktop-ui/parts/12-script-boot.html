@@ -4,6 +4,7 @@ const ACTIONS = [
   // ⚠ cli 措辞避开「任务」「设置」二字：夹具 K 按词唯一性核 ACTIONS
   // （（label+cli）含词必须唯一命中目标动作），撞词＝导航词歧义。
   { label: "面板：生成视图", cli: "读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）", run: () => setPanel("computer", true) },
+  { label: "驾驶舱：总览", cli: "读口 cockpit_snapshot（分桶 / 交付门 / 空转 / 成本，与 neobot cockpit 同源）", run: () => { setPanel("computer", true); refreshPanelGenui().catch(() => {}); } },
   { label: "电脑：接管控制", cli: "UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
   { label: "电脑：屏幕卡 → 对话流", cli: "读口 screen_snapshot；卡入对话流（本地注记，不落库）", run: () => appendScreenCard() },
   { label: "例行：新建 routine", cli: "写口 routine_register（≥900s / ≤2000 字 / 同名拒）", run: () => { setPanel("routine", true); $("rt-name").focus(); } },
@@ -198,6 +199,10 @@ async function boot() {
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); togglePanel(); }
   });
   initChat(); initPanelResizer(); initRoutines(); initPalette();
+  // ERP 工作台接线（2026-10-27）：结构在 05，行为在 13（同文件不并行改）。
+  if (typeof initErpWorkspace === "function") initErpWorkspace();
+  // Composer 交互层（2026-10-27）：/ 命令、历史、计数、拖拽投递。
+  if (typeof initComposer === "function") initComposer();
   syncTopbar();
   setPanel("computer", true);
   // 面板在 ≤1000px 是覆盖层（fixed 340）：默认展开会盖住发送键 ⇒ 窄窗首帧/变窄时自动收起。
@@ -221,7 +226,15 @@ async function boot() {
   await probeChatTarget(false).catch(() => {});
   $("ping-out").textContent = "本地 shell 就绪";
 }
-boot();
+
+// 登录门（2026-10-27）：未登录先展示覆盖层，登录成功回调里再 boot()。
+// 已登录（localStorage 7 天内会话）直接进主应用，不阻塞首帧。
+if (typeof ensureLoggedIn === "function" && !ensureLoggedIn()) {
+  // 未登录：boot 推迟到 doLogin 成功（00-login-script 里调用此钩子）。
+  window.__neobot_start_app = boot;
+} else {
+  boot();
+}
 // S0 设计语义单源注入（nt-design-tokens crate 真实消费点）
 // 让 CSS var 真正来自 Rust 正典，避免硬编码 hex 漂移。
 async function injectDesignTokens() {
@@ -268,33 +281,12 @@ if (typeof window.__TAURI__ !== 'undefined') {
   });
 }
 
-</script>
-</body>
-
-  // Cindy 风格输入即 Agent + minimal status ribbon (2026-10-27)
-  // 输入框获焦时显示极简 Agent 状态条（吸收 Cindy 的「输入框是主要控制面」理念）
-  const inputField = $("chat-input");
-  if (inputField) {
-    inputField.addEventListener("focus", () => {
-      const existing = $("cindy-ribbon");
-      if (existing) existing.remove();
-      
-      const ribbon = document.createElement("div");
-      ribbon.id = "cindy-ribbon";
-      ribbon.className = "cindy-minimal-ribbon";
-      ribbon.style.cssText = `
-        position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
-        padding: 6px 16px; background: var(--theme-accent); color: white;
-        border-radius: 20px; font-size: 12px; z-index: 1000;
-        animation: slideUp 0.3s ease-out;
-      `;
-      ribbon.innerHTML = `<span style="opacity:0.7">🤖 NeoBot active</span> · /help for shortcuts`;
-      document.body.appendChild(ribbon);
-      setTimeout(() => ribbon.remove(), 6000);
-    });
-  }
-
   // 全局开启 Cindy Flow 模式（浮动卡片 + 对话流优先）
+  // 2026-10-27 撤「输入即弹状态条」：实测它固定在 bottom:72px，
+  // 正好压在发送键上（遮挡真实交互）。Cindy 的「输入框是控制面」由
+  // 16-script-composer 的提示行/计数/命令面板承接，不再额外浮一层。
   window.useCindyFlow = true;
   console.log("%cCindy Flow 模式已激活 — 对话流 + 浮动卡片", "color:#0a84ff;font-weight:bold;font-size:14px");
-}
+
+</script>
+</body>

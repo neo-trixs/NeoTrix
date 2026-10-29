@@ -1,0 +1,120 @@
+<!--
+  ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+  用户登录页面（00-login.html）
+  对标主流 SaaS/ERP 登录界面（Odoo/Salesforce 风格）：中心居中登录卡 + 品牌标识 + 记住我/找回密码
+  ⛔ 无需登录 API：前端校验非空 → 将会话写入 localStorage → 隐藏登录页 → 进入主应用
+  彻底移除网关 bearer-token / --auth-file 鉴权，改为普通用户登录体验。
+  ════════════════════════════════════════════════════════════════════════════════════════════════════════════════ -->
+<div id="login-overlay" class="login-overlay">
+  <div class="login-card">
+    <div class="login-header">
+      <div class="login-brand">
+        <span class="brand-icon"><span data-ic="monitor"></span></span>
+        <div class="brand-text">
+          <div class="brand-name">neobot</div>
+          <div class="brand-desc">威斯迪业务部 — 外贸业务平台</div>
+        </div>
+      </div>
+      <div class="login-title">用户登录</div>
+      <div class="login-subtitle">请输入账号与密码登录业务平台</div>
+    </div>
+
+    <form id="login-form" class="login-form" novalidate>
+      <div class="form-group">
+        <label class="form-label">用户名 / 邮箱</label>
+        <input type="text" id="login-username" class="form-input" placeholder="例如：admin@wesdi.cn" autocomplete="username" required>
+        <div class="form-error" id="login-username-error" aria-live="polite"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">密码</label>
+        <input type="password" id="login-password" class="form-input" placeholder="至少 6 位字符" autocomplete="current-password" required>
+        <div class="form-error" id="login-password-error" aria-live="polite"></div>
+      </div>
+
+      <div class="form-options">
+        <label class="form-checkbox">
+          <input type="checkbox" id="login-remember"> 记住我
+        </label>
+        <a href="#" class="form-forgot" id="login-forgot">忘记密码？</a>
+      </div>
+
+      <button type="submit" class="btn-login" id="login-btn">登录</button>
+
+      <div class="login-footer">
+        <p class="footer-note">首次使用？请联系系统管理员获取初始账号。</p>
+        <div class="footer-demo" id="login-demo">快速体验：演示账号 / 123456</div>
+      </div>
+    </form>
+
+    <div class="login-msg" id="login-msg" role="alert"></div>
+  </div>
+</div>
+
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+   登录页面样式（对标主流 SaaS 登录卡：白卡 + 顶部品牌 + 表单 + 页脚，响应式）
+   ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+.login-overlay{
+  position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;
+  background:var(--panel);color:var(--panel-copy);
+}
+.login-card{
+  width:min(420px,92vw);max-height:min(640px,95vh);overflow-y:auto;
+  background:var(--panel-2);border:1px solid var(--panel-line);border-radius:16px;
+  padding:40px 32px 36px;box-shadow:0 24px 64px rgba(0,0,0,.35);
+}
+.login-header{text-align:center;margin-bottom:32px}
+.login-brand{display:flex;align-items:center;gap:10px;justify-content:center;margin-bottom:16px}
+.login-brand .brand-icon{
+  display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--panel-line-2);color:var(--panel-copy);font-size:18px
+}
+.login-brand .brand-name{font-size:var(--font-xl);font-weight:700;color:var(--panel-copy);letter-spacing:.3px}
+.login-brand .brand-desc{font-size:var(--font-xsmall);color:var(--panel-muted-2)}
+.login-title{font-size:var(--font-large);font-weight:600;color:var(--panel-copy);margin-bottom:6px}
+.login-subtitle{font-size:var(--font-small);color:var(--panel-muted)}
+
+.login-form{display:flex;flex-direction:column;gap:18px}
+.form-group{display:flex;flex-direction:column;gap:6px}
+.form-label{font-size:var(--font-small);color:var(--panel-copy);font-weight:500}
+.form-input{
+  width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--panel-line-2);border-radius:10px;
+  background:transparent;color:var(--panel-copy);font-size:var(--font-base);outline:none;
+  transition:border-color .15s,box-shadow .15s
+}
+.form-input::placeholder{color:var(--panel-muted-2)}
+.form-input:focus{border-color:var(--panel-copy);box-shadow:0 0 0 3px rgba(110,110,120,.18)}
+.form-error{font-size:var(--font-xsmall);color:var(--danger);min-height:14px}
+.form-options{display:flex;align-items:center;justify-content:space-between;font-size:var(--font-xsmall);color:var(--panel-muted)}
+.form-checkbox{display:flex;align-items:center;gap:6px;cursor:pointer}
+.form-checkbox input{accent-color:var(--panel-copy)}
+.form-forgot{color:var(--panel-copy);text-decoration:none}
+.form-forgot:hover{text-decoration:underline}
+
+.btn-login{
+  width:100%;box-sizing:border-box;padding:11px 16px;border:0;border-radius:10px;background:var(--panel-copy);color:#fff;
+  font-size:var(--font-base);font-weight:600;cursor:pointer;transition:background .15s,transform .1s;outline:none
+}
+.btn-login:hover{background:#c9cace}
+.btn-login:active{transform:scale(.985)}
+.btn-login:disabled{opacity:.55;cursor:not-allowed}
+
+.login-footer{margin-top:24px;text-align:center;font-size:var(--font-xsmall);color:var(--panel-muted-2)}
+.footer-note{margin-bottom:10px}
+.footer-demo{cursor:pointer;color:var(--panel-copy);text-decoration:underline}
+.footer-demo:hover{text-decoration:none}
+
+.login-msg{margin-top:16px;padding:10px 14px;border-radius:8px;background:rgba(220,38,38,.12);color:var(--danger);font-size:var(--font-small);display:none}
+.login-msg.show{display:block}
+
+/* 响应式：小屏收紧内边距 */
+@media (max-width:480px){
+  .login-card{padding:32px 20px 28px;width:min(320px,90vw)}
+}
+
+/* 缩放进入动画 */
+.login-card{animation:loginFade .4s ease both}
+@keyframes loginFade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+.login-hidden{display:none !important}
+</style>
