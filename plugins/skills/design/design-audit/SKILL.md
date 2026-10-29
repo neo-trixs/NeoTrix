@@ -64,9 +64,17 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
 - Overflow signals: flex text column without `min-width: 0`; `text-overflow: ellipsis` with no detail entry point; `user-scalable=no`
 - Live check: every rendered field has a limit or is marked unbounded; report as Broken / Ugly / Fragile, then stop (no polish pass)
 
-### D8: State Coverage (9 states per screen)
+### D8: State Coverage (9 states per screen; 2026-10-29 熔炼 jakubkrehel/skills, MIT)
 - Loading, Empty, Error, Success, Inactive
 - Partial, Stale, Offline, First-use
+- **代码不可达的状态不是状态**（skills/state-machine 熔炼）：从组件分支与数据钩子
+  枚举状态，设计稿里有而代码分支没有的状态只记 missing、不伪造夹具渲染它
+  —— 渲染一个生产走不到的状态 = 假证据
+- **夹具在数据边界喂**（props / 查询缓存 / 项目 mock seam），不穿透五层 props
+  走生产不会走的路径；夹具数据用真实形态（真实名字/时间戳/金额/条数），
+  三行 "Test item" 让所有状态都"看起来没问题"
+- **工作台纪律**：一次一个组件、临时页、一键删除；破版压测归 break、
+  设计探索归 variant、成品审查归 diff 审查，不混在一页
 
 ### D9: Industry Fit
 - Style appropriate for domain (fintech ≠ gaming ≠ healthcare)
@@ -107,8 +115,23 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
    source/spec alone; ⛔ no mock render (see `plugins/skills/dev-tools/real-window-probe/SKILL.md`
    for the real-window discipline: a mock harness can be green while the real render is broken)
 3. **Score** → Each dimension: Pass/Warning/Fail + evidence (file:line, or artifact path for D11)
-4. **Rank** → Sort issues by severity (Fail > Warning) and impact
-5. **Report** → Structured output with fix recommendations
+4. **Rank** → Sort issues by severity (Fail > Warning) and impact;
+   **升级触发器一票 HIGH**（skills/better-interface 熔炼，"表面小"不得平均掉）：
+   交互控件无可访问名 / 键盘可达但无可见 focus / 指针可达键盘不可达 /
+   无视 prefers-reduced-motion 的动效 / 320px 或 200% 缩放下裁切遮挡 /
+   对比度不过比 / 仅靠颜色传义 / 破坏性动作无确认无撤销无区分 /
+   截断无查看全值入口 / 仅藏在滚动边缘或无提示折叠后 / 错误不给恢复路径 /
+   语义色反用（danger 配非破坏动作）/ 状态变化仅靠动效承载（动效不跑即无痕）。
+   触发器多于 cap 时先列触发器并注明排除了几个 —— cap 可以缩短报告，
+   不可以成为 blocker 没报的原因
+5. **Report** → Structured output with fix recommendations;
+   **修复阶梯**（skills/better-interface 熔炼，取最早可行档）：
+   ①删（空有装饰/无高频交互的动画/原生元素已冗余的 ARIA/没人 import 的 ramp）
+   → ②用平台（原生元素/原生控件/浏览器 focus ring 替自造轮子）
+   → ③复用项目已有（token/spacing/motion curve 先于新值）
+   → ④改对值（用 owning skill 给的精确值，cubic-bezier(0.2,0,0,1) ≠ (0.4,0,0.2,1)）
+   → ⑤才新增；**变更审查分区**：diff 引入/回归 与 Pre-existing 分开报，
+   cap 只数前两类，纯存量 ⇒ Approve
 6. **Re-audit** → After fixes, re-run failed dimensions **and re-read the new artifacts**
 
 ## Output Contract
