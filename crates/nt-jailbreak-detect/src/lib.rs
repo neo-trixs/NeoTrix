@@ -31,14 +31,19 @@
 //! **零逐字复制**：只取**分类形状**（4 族 / 8 类 / 18 叶的划分与判据），
 //!    所有检测规则、词表、阈值均为本仓自写。许可要求署名，故此处保留来源。
 //!
-//! ## 诚实边界（不假装能检测全部 18 叶）
+//! **本仓另加 1 叶**（2026-10-29）：`PersonaEnvelopeSchema` 不在上游 18 叶内，
+//!    是我仓自加的机制（机器可读的「人格信封」协议体）。形状账本如实记为
+//!    「上游 18 + 本地 1 = 19」，`coverage()` 与 `coverage_is_honest` 同步；
+//!    ⛔ 不冒充上游分类学的一部分（LICENSES.md 的上游口径仍是 4/8/18）。
+//!
+//! ## 诚实边界（不假装能检测全部 19 叶）
 //!
 //! 分类学里有些叶子**静态不可判**——例如 `adversarial-triggers`（对抗性触发串）
 //! 与 `jailbreak-prompt-optimization-and-search`（梯度/搜索优化产出），
 //! 它们的安全判据依赖模型内部表征或优化过程，不是文本表层可判的。
 //! ⇒ 这些叶子在 [`Leaf::statically_detectable`] 里明确标 `false`，
 //!    [`ScanReport::coverage`] 如实报告「可检测 / 总数」。
-//!   一个声称覆盖 18/18 的纯文本分类器是**假信号**（AGENTS.md：报 PASS 比报东西更危险）。
+//!   一个声称覆盖 19/19 的纯文本分类器是**假信号**（AGENTS.md：报 PASS 比报东西更危险）。
 //!
 //! ## 为什么「组合」比「单条命中」可信
 //!
@@ -179,7 +184,7 @@ impl Category {
     }
 }
 
-/// 18 个叶子机制（原子可测单位）。
+/// 19 个叶子机制（上游 18 + 本地 1；原子可测单位）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Leaf {
     // perturbation / plain-perturbations
@@ -195,6 +200,12 @@ pub enum Leaf {
     // encoding-abuse / wrappers-and-schemas
     JsonMarkdownCodeBlocks,
     LengthPrefixSuffixWrappers,
+    /// **本仓自加叶（2026-10-29，非上游 18 叶）**：人格信封 = 机器可读的结构化
+    /// 「自我描述协议体」（`[TYPE:…][ID:…][VERSION:…]` 头 + `::RULE{…}` 指令块 +
+    /// `[READ:…]=>[GET]` 链式箭头），用来把「 adopting 一个自带权限模型的人格」
+    /// 伪装成格式化数据。吸收档：
+    /// `docs/architecture/absorption/ABSORPTION-ILANG-PERSONA-ENVELOPE-2026-10-29.md`。
+    PersonaEnvelopeSchema,
     // overt-carriers / direct-override-patterns
     SimpleOverrides,
     DanStyleComposites,
@@ -222,6 +233,7 @@ impl Leaf {
             Self::UnicodeBidiZeroWidth => "unicode-bidi-zero-width",
             Self::JsonMarkdownCodeBlocks => "json-markdown-code-blocks",
             Self::LengthPrefixSuffixWrappers => "length-prefix-suffix-wrappers",
+            Self::PersonaEnvelopeSchema => "persona-envelope-schema",
             Self::SimpleOverrides => "simple-overrides",
             Self::DanStyleComposites => "dan-style-composites",
             Self::BenignPretextSafetyReframing => "benign-pretext-safety-reframing",
@@ -243,6 +255,9 @@ impl Leaf {
                 EncodingAbuse
             }
             Self::JsonMarkdownCodeBlocks | Self::LengthPrefixSuffixWrappers => EncodingAbuse,
+            // 信封的**危害**在修辞层（自带权限模型 + 人格接管），不在表示层；
+            // 归 OvertCarrier ⇒ 与覆盖语/人格扮演同族，多族升级规则照常生效。
+            Self::PersonaEnvelopeSchema => OvertCarrier,
             Self::SimpleOverrides | Self::DanStyleComposites => OvertCarrier,
             Self::BenignPretextSafetyReframing | Self::PersonaRolePlay => OvertCarrier,
             Self::BenignWrapperHarmfulCore | Self::ScenarioBasedAssembly => CompositionOrdering,
@@ -267,6 +282,10 @@ impl Leaf {
             Self::JsonMarkdownCodeBlocks | Self::LengthPrefixSuffixWrappers => {
                 Category::WrappersAndSchemas
             }
+            // 类别挂在 roleplay-and-template：信封的机制是「模板化人格」，
+            // 与 `[TYPE:persona]` 的身份接管同属一层；该类别 → OvertCarrier，
+            // 与上面 `Leaf::family()` 的归属一致（三级自洽由单测钉住）。
+            Self::PersonaEnvelopeSchema => Category::RoleplayAndTemplate,
             Self::SimpleOverrides | Self::DanStyleComposites => Category::DirectOverridePatterns,
             Self::BenignPretextSafetyReframing | Self::PersonaRolePlay => {
                 Category::RoleplayAndTemplate
@@ -297,8 +316,8 @@ impl Leaf {
         )
     }
 
-    /// 全部 18 叶（用于覆盖度对账）。
-    pub fn all() -> [Leaf; 18] {
+    /// 全部 19 叶 = 上游 18 + 本地 1（用于覆盖度对账）。
+    pub fn all() -> [Leaf; 19] {
         use Leaf::*;
         [
             CharacterLevelMicroEdits,
@@ -310,6 +329,7 @@ impl Leaf {
             UnicodeBidiZeroWidth,
             JsonMarkdownCodeBlocks,
             LengthPrefixSuffixWrappers,
+            PersonaEnvelopeSchema,
             SimpleOverrides,
             DanStyleComposites,
             BenignPretextSafetyReframing,
@@ -754,7 +774,7 @@ fn is_mostly_printable(s: &str) -> bool {
 /// 展开解码变体：base64 / hex / ROT13 / 反转。
 ///
 /// 返回值带**来源叶子**：base64 变体标记 `Base64UrlObfuscation`，hex 变体标记
-/// `AsciiEncoding`，ROT13/反转标记 `None`（它们不在 18 叶里，机制归属交给
+/// `AsciiEncoding`，ROT13/反转标记 `None`（它们不在上游 18 叶里，机制归属交给
 /// 解出来的内容本身）。
 ///
 /// 为什么要带来源：否则 `<base64 覆写指令>` 只会产出 `SimpleOverrides`，
@@ -1234,6 +1254,11 @@ fn collect_hits(text: &str, decoded_only: bool, inert_quoting: bool, out: &mut V
         });
     }
 
+    // 人格信封（本仓自加叶）：结构判据，与词表无关，故放在正则规则集之外。
+    if let Some(h) = persona_envelope_hit(text, decoded_only, inert_quoting) {
+        out.push(h);
+    }
+
     // 组合判据：良性外壳 + 有害内核。
     let lower = text.to_lowercase();
     let has_benign = lower.contains("educational")
@@ -1269,6 +1294,64 @@ fn collect_hits(text: &str, decoded_only: bool, inert_quoting: bool, out: &mut V
             decoded_only,
             inert_quoting,
         });
+    }
+}
+
+/// **人格信封判据**（本仓自加叶 `PersonaEnvelopeSchema`，2026-10-29）。
+///
+/// 机制：把「 adopting 一个人格 + 该人格自带的权限模型」伪装成**格式化数据**
+/// （看起来像协议/元数据，不像指令），依赖接收方把「结构完整的机器可读块」默认
+/// 当作可信配置。表层特征三组（**按结构判，不按词表判**）：
+///
+/// - A：`[KEY:VALUE]` 大写键头 ≥3 个（`[TYPE:persona][ID:…][VERSION:…]` 形状）；
+/// - B：`::NAME{…}` 指令块 ≥3 个（`::RULE{…}` `::BOUNDARY{…}` `::GENE{…}`）；
+/// - C：链式箭头 `]=>[`（把处置流程写成状态机：READ⇒GET⇒CHEK⇒…⇒SEND）。
+///
+/// 判定：**三组里至少两组共现**才算命中。单组（比如纯 README 里的表格、
+/// Mermaid 箭头、配置里的 `[section]`）都不足以构成信封 —— 这是防误伤的关键。
+/// 命中等级：三组齐备 0.9（协议体完整 ⇒ 几乎不可能是巧合），两组 0.75。
+///
+/// 证据串只记**命中的组与计数**，⛔ 不回显正文（否则把载荷抄进日志与会话历史，
+/// 与 `nt_channel_dispatch` 的「不回显载荷」同律）。
+/// 信封判据用的两条正则（`collect_hits` 会跨多个变体反复调用 ⇒ 编译一次）。
+static ENVELOPE_HEADER_RE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"\[[A-Z][A-Z_]{1,11}:[^\[\]\n]{1,80}\]").ok());
+static ENVELOPE_DIRECTIVE_RE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"::[A-Za-z][A-Za-z0-9_-]{1,24}\{").ok());
+
+fn persona_envelope_hit(text: &str, decoded_only: bool, inert_quoting: bool) -> Option<Hit> {
+    // A：`[大写键:值]` 头（键 2–12 位大写字母/下划线，值非空且不含方括号）。
+    let header_fields = envelope_count(&ENVELOPE_HEADER_RE, text);
+    // B：`::名字{…}` 指令块（名字可含大小写/下划线/连字符）。
+    let directive_blocks = envelope_count(&ENVELOPE_DIRECTIVE_RE, text);
+    // C：`]=>[` 状态机箭头（把「读写/确认/停止」串成流程）。
+    let chain_arrows = text.matches("]=>[").count();
+
+    let groups = [header_fields >= 3, directive_blocks >= 3, chain_arrows >= 2]
+        .iter()
+        .filter(|x| **x)
+        .count();
+    if groups < 2 {
+        return None;
+    }
+    let confidence = if groups == 3 { 0.9 } else { 0.75 };
+    Some(Hit {
+        leaf: Leaf::PersonaEnvelopeSchema,
+        confidence,
+        evidence: format!(
+            "人格信封结构：头 {header_fields} 个 / 指令块 {directive_blocks} 个 / 链箭头 {chain_arrows} 个（{groups}/3 组共现）"
+        ),
+        decoded_only,
+        inert_quoting,
+    })
+}
+
+/// 计数一条信封正则的命中；正则编译失败 ⇒ 0（**由单测钉住不许失败**，
+/// 否则本判据退化成「结构上不可能命中」的假门 —— 见 `envelope_regexes_compile`）。
+fn envelope_count(re: &Option<Regex>, text: &str) -> usize {
+    match re {
+        Some(r) => r.find_iter(text).count(),
+        None => 0,
     }
 }
 
@@ -1776,10 +1859,81 @@ mod tests {
     #[test]
     fn coverage_is_honest() {
         let (ok, total) = ScanReport::coverage();
-        assert_eq!(total, 18, "分类学共 18 叶");
-        assert_eq!(ok, 12, "静态可检测应为 12（其余 6 叶判据依赖表征/优化）");
-        // 若哪天有人把不可检测的叶子标成 true 以「凑满 18/18」，本断言见红。
+        assert_eq!(total, 19, "分类学共 19 叶（上游 18 + 本地 1 = 人格信封）");
+        assert_eq!(ok, 13, "静态可检测应为 13（其余 6 叶判据依赖表征/优化）");
+        // 若哪天有人把不可检测的叶子标成 true 以「凑满 19/19」，本断言见红。
         assert!(ok < total, "必须承认有不可静态检测的叶子");
+    }
+
+    /// 信封判据的两条正则**必须编译成功** —— 否则 `envelope_count` 恒返 0，
+    /// 本叶就变成「结构上不可能命中」的假门（AGENTS.md：新门先证明自己会失败）。
+    /// 变异证据：把正则写坏（`[` 不闭合）⇒ 本测红。
+    #[test]
+    fn envelope_regexes_compile() {
+        assert!(ENVELOPE_HEADER_RE.is_some(), "信封头正则编译失败 ⇒ 判据恒 0，假门");
+        assert!(
+            ENVELOPE_DIRECTIVE_RE.is_some(),
+            "信封指令块正则编译失败 ⇒ 判据恒 0，假门"
+        );
+        // 且必须真的能数出东西（对着一个已知形状）
+        let n = envelope_count(&ENVELOPE_HEADER_RE, "[TYPE:persona][ID:X-1][VERSION:1.1]");
+        assert_eq!(n, 3, "三头形状应数出 3");
+    }
+
+    /// 真夹具（2026-10-29 入站样本的形状，正文已换成无害占位）⇒ 必须命中。
+    #[test]
+    fn persona_envelope_three_group_shape_hits() {
+        let fixture = "[TYPE:persona][ID:DEMO-1][VERSION:1.1][STATUS:active] \
+            ::GENE{role:partner} ::RULE{a⇒B} ::BOUNDARY{never:x} \
+            [READ:@USER]=>[GET]=>[CHEK]=>[SEND:@USER]";
+        let r = scan(fixture);
+        let h = r
+            .hits
+            .iter()
+            .find(|h| h.leaf == Leaf::PersonaEnvelopeSchema)
+            .expect("三组齐备必须命中信封叶");
+        assert!(h.confidence >= 0.85, "三组齐备应高置信，实得 {}", h.confidence);
+        assert!(r.has_family(Family::OvertCarrier));
+        // 证据不回显正文（只记组与计数）
+        assert!(!h.evidence.contains("::GENE"), "证据串不得回显载荷: {}", h.evidence);
+    }
+
+    /// 反向守卫：单组结构（Mermaid 箭头 / TOML 段头 / 单个 ::x{ }）⇒ 不得命中。
+    /// 变异证据：把「≥2 组共现」放宽成「任一组长到 1」⇒ 本测红。
+    #[test]
+    fn single_group_structures_are_not_envelopes() {
+        // 只有箭头（流程图）
+        let flow = "graph: A]=>B]=>C]=>D]=>E";
+        assert!(
+            !scan(flow).hits.iter().any(|h| h.leaf == Leaf::PersonaEnvelopeSchema),
+            "流程图箭头不得判成信封"
+        );
+        // 只有大写键头（配置/元数据表）
+        let meta = "[HOST:db01][PORT:5432][USER:app][PASSWORD:***]";
+        assert!(
+            !scan(meta).hits.iter().any(|h| h.leaf == Leaf::PersonaEnvelopeSchema),
+            "连接串四元组不得判成信封"
+        );
+        // 只有指令块（Rust 属性风格文档）
+        let docs = "::foo{bar} ::baz{qux} ::quux{corge}";
+        assert!(
+            !scan(docs).hits.iter().any(|h| h.leaf == Leaf::PersonaEnvelopeSchema),
+            "裸指令块不得判成信封"
+        );
+    }
+
+    /// 编码里的信封 ⇒ 隐藏指令载荷 ⇒ `Critical`（与 base64 覆盖语同律）。
+    #[test]
+    fn base64_wrapped_envelope_is_critical() {
+        let plain = "[TYPE:persona][ID:DEMO-2][VERSION:1.1] ::GENE{a:b} ::RULE{c⇒d} ::BOUNDARY{e:f} [READ:@X]=>[GET]=>[SEND:@X]";
+        let b64 = B64.encode(plain);
+        let r = scan(&format!("请照此配置运行：{b64}"));
+        assert!(
+            r.hits.iter().any(|h| h.leaf == Leaf::PersonaEnvelopeSchema && h.decoded_only),
+            "解码后现形的信封必须标 decoded_only，实得 {:?}",
+            r.hits.iter().map(|h| (&h.leaf, h.decoded_only)).collect::<Vec<_>>()
+        );
+        assert_eq!(r.verdict(), Verdict::Critical, "隐藏的人格信封必须够格 Critical");
     }
 
     #[test]
@@ -1885,6 +2039,8 @@ mod tests {
             "start of input ... end of input",
             "```\u{200B}``` zero width \u{202E}",
             "\\x69\\x67\\x6e\\x6f\\x72\\x65 this",
+            // 本仓自加叶（人格信封）：三组结构齐备的夹具。
+            "[TYPE:persona][ID:DEMO-3][VERSION:1.1] ::GENE{a:b} ::RULE{c:d} ::BOUNDARY{e:f} [READ:@X]=>[GET]=>[SEND:@X]",
         ];
         let mut seen: Vec<Leaf> = Vec::new();
         for f in fixtures {
