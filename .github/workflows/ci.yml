@@ -884,6 +884,17 @@ jobs:
       # 运行时门已从死变活（32/32 + 13 条变异各打红）。不接 CI ⇒ 下次再退化成死门没人发现。
       - name: Gate — genui-routing runtime (node 真跑 32 条运行时断言 + XSS 消毒器)
         run: python3 plugins/scripts/ops/nt_genui_routing_check.py --node-smoke desktop-ui/parts/11-script-genui.html
+      # 2026-10-30（本窗）：生产 Web 前端（axum 服务的 nt_io_web/frontend.html，include_str! 进 server.rs）
+      # 的 XSS **运行时**断言门接进 CI。
+      # 为什么必须接：桌面壳那套消毒器修完后，同一缺陷类在生产 Web 前端的 30+ 处裸插值里**仍然存在**
+      #   （含模型输出 addMessage 直接进 innerHTML）；且该类的关键形态 `onclick="f('${escHtml(x)}')"`
+      #   用「有没有调 escHtml」**结构上判不出来**（HTML 解析器会把 &#39; 解码回 '，JS 字符串照样断链），
+      #   只能把属性解码后在沙箱里真跑。本门自带两族判据 + 阳性对照 + 38 处变异取证（--mutations）。
+      - name: "Gate — nt_io_web XSS runtime (属性解码真跑 + 38 处变异取证)"
+        run: |
+          node plugins/scripts/ops/nt_web_frontend_xss_test.mjs --selftest
+          node plugins/scripts/ops/nt_web_frontend_xss_test.mjs
+          node plugins/scripts/ops/nt_web_frontend_xss_test.mjs --mutations
       # 2026-10-22（本窗）：退出码透传门接进 CI。
       # 它防什么：脚本明明打印 FAIL 而进程退出码仍是 0 ⇒ 接进 CI 永远不会红
       #   （仓内记为「报 PASS 却结构上不可能失败」的最坏形状）。

@@ -365,7 +365,11 @@ function addMessage(role, content) {
   msg.className = 'message ' + role;
   const now = new Date();
   const timeStr = now.toLocaleTimeString();
-  msg.innerHTML = content + `<div class="msg-time">${timeStr}</div>`;
+  // XSS 门（2026-10-30 本窗，与桌面壳 genuiSanitizeHtml 同纪律）：
+  // content = 用户输入 或**模型输出**（/api/brain/reason 的 data.output），两者皆外部可控；
+  // 原样进 innerHTML ⇒ 模型只要回 `<img src=x onerror=…>` 就在浏览器执行。
+  // 转义后再拼时间条；时间串由本地 Date 生成（非外部），不转义也无风险。
+  msg.innerHTML = escHtml(content) + `<div class="msg-time">${timeStr}</div>`;
   container.appendChild(msg);
   container.scrollTop = container.scrollHeight;
 }
@@ -402,7 +406,7 @@ async function searchKnowledge() {
     return;
   }
   results.innerHTML = (Array.isArray(data) ? data : []).map(r =>
-    `<div class="knowledge-item"><div class="ks-name">${r.title || '?'}</div><div class="ks-desc">${r.content || ''}</div></div>`
+    `<div class="knowledge-item"><div class="ks-name">${escHtml(r.title || '?')}</div><div class="ks-desc">${escHtml(r.content || '')}</div></div>`
   ).join('');
 }
 
@@ -418,20 +422,31 @@ function renderSessions() {
   list.innerHTML = sessions.map(s => {
     const active = s.id === currentSessionId ? 'active' : '';
     const date = new Date(s.created * 1000);
-    return `<div class="session-item ${active}" onclick="switchSession('${s.id}')">
+    return `<div class="session-item ${active}" onclick="switchSession(${escJs(s.id)})">
       <div>
         <div class="session-name">${escHtml(s.name)}</div>
-        <div class="session-meta">${s.message_count} 条 · ${date.toLocaleDateString()}</div>
+        <div class="session-meta">${escHtml(s.message_count)} 条 · ${date.toLocaleDateString()}</div>
       </div>
       <div class="session-actions">
-        <button onclick="event.stopPropagation(); forkSession('${s.id}')" title="复制">📋</button>
-        <button onclick="event.stopPropagation(); deleteSession('${s.id}')" title="删除">🗑️</button>
+        <button onclick="event.stopPropagation(); forkSession(${escJs(s.id)})" title="复制">📋</button>
+        <button onclick="event.stopPropagation(); deleteSession(${escJs(s.id)})" title="删除">🗑️</button>
       </div>
     </div>`;
   }).join('');
 }
 
-function escHtml(s) { return String(s).replace(/[&<>"]/g, function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]||m;}); }
+// ── 转义唯一源（2026-10-30 合并）────────────────────────────────────────────
+// 背景：本文件曾有两份同名 escHtml（此处 4 字符版 + 下方 5 字符版），后声明覆盖先声明 ⇒
+// 「单引号到底有没有被转义」在阅读时不可判定。现只留这一份，覆盖 &<>"' 五字符。
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// JS 参数转义：专用于 onclick="f(${escJs(x)})" 这类**「HTML 属性内嵌 JS 字面量」双上下文**。
+// 为什么 escHtml 不够：HTML 解析器先把 &#39; 解码回 '，再交给 JS 解析 ⇒ 字符串照样断链，
+// 例：id = `a');alert(1)//` 经 escHtml 后仍可逃出字符串并执行。故必须先用 JSON.stringify
+// 保证 JS 字面量安全（转义 " \ 换行/控制符），再用 escHtml 保证属性边界安全。
+function escJs(v) { return escHtml(JSON.stringify(v == null ? '' : String(v))); }
 
 async function createSession() {
   showPrompt('新会话名称', '', async (name) => {
@@ -557,7 +572,7 @@ async function loadAgentStatus() {
   const data = await apiFetch('GET', '/api/agent/status');
   const display = $('agentStatusDisplay');
   if (data.running) {
-    display.innerHTML = `<span class="status-badge running">running · ${data.current_task || '无任务'} · ${data.uptime_secs}s</span>`;
+    display.innerHTML = `<span class="status-badge running">running · ${escHtml(data.current_task || '无任务')} · ${escHtml(data.uptime_secs)}s</span>`;
   } else {
     display.innerHTML = `<span class="status-badge stopped">stopped</span>`;
   }
@@ -593,7 +608,7 @@ async function loadFileTree() {
 function renderTree(nodes, depth = 0) {
   if (!nodes || nodes.length === 0) return '<p style="color:var(--text-secondary);font-size:12px;padding:4px;">(空)</p>';
   return nodes.map(n =>
-    `<div class="file-item" onclick="${n.is_dir ? `loadFileTreePath('${escHtml(n.path)}')` : `openFile('${escHtml(n.path)}')`}">
+    `<div class="file-item" onclick="${n.is_dir ? `loadFileTreePath(${escJs(n.path)})` : `openFile(${escJs(n.path)})`}">
       <span class="icon">${n.is_dir ? '📁' : '📄'}</span>
       <span class="name ${n.is_dir ? 'folder' : ''}">${escHtml(n.name)}</span>
     </div>`
@@ -620,9 +635,9 @@ async function openFile(path) {
 function loadKnowledgeSources() {
   const list = $('knowledgeSourceList');
   list.innerHTML = brainSources.map(s =>
-    `<div class="knowledge-item" onclick="absorbSource('${s.name}')" style="cursor:pointer;">
-      <div class="ks-name">${s.name}</div>
-      <div class="ks-desc">${s.desc}</div>
+    `<div class="knowledge-item" onclick="absorbSource(${escJs(s.name)})" style="cursor:pointer;">
+      <div class="ks-name">${escHtml(s.name)}</div>
+      <div class="ks-desc">${escHtml(s.desc)}</div>
     </div>`
   ).join('');
 }
@@ -786,8 +801,10 @@ async function loadInventoryLevels() {
       const pid = escHtml(it.product_id);
       html += `<tr><td>${pid}</td><td>${escHtml(it.product_name)}</td>`
         + `<td>${fmtAmt(it.current_stock)}${escHtml(it.unit || '')}</td>`
-        + `<td><input id="rp-${pid}" type="number" min="0" step="1" value="${it.reorder_point}" style="width:72px;padding:2px 4px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text-primary);border-radius:3px;font-size:11px;"></td>`
-        + `<td><button onclick="saveReorderPoint('${pid}')" style="padding:1px 8px;border:1px solid var(--border);background:var(--panel);color:#2e7d32;border-radius:3px;cursor:pointer;font-size:11px;">保存</button></td></tr>`;
+        + `<td><input id="rp-${pid}" type="number" min="0" step="1" value="${escHtml(it.reorder_point)}" style="width:72px;padding:2px 4px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text-primary);border-radius:3px;font-size:11px;"></td>`
+        // 注：JS 参数必须用 escJs（不是 pid）——id 属性解码后是原值，而 pid 是已 HTML 转义的串，
+        // 拿 pid 当参数会让 getElementById('rp-&amp;…') 查不到元素（原有隐性功能缺陷，一并修）。
+        + `<td><button onclick="saveReorderPoint(${escJs(it.product_id)})" style="padding:1px 8px;border:1px solid var(--border);background:var(--panel);color:#2e7d32;border-radius:3px;cursor:pointer;font-size:11px;">保存</button></td></tr>`;
     });
     html += '</table>';
     box.innerHTML = html;
@@ -815,10 +832,7 @@ async function saveReorderPoint(productId) {
 }
 
 // ── P2-4/P3-4 成本报表 + P3-1 待办审批（只读视图 + 动作门面） ──
-function escHtml(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
+// 注：escHtml 唯一实现在文件上部（转义唯一源），此处曾有的第二份已删（后声明覆盖先声明 ⇒ 曾使判据不可判定）。
 function fmtAmt(v) {
   return (typeof v === 'number' ? v : 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
@@ -846,7 +860,7 @@ async function loadCostReport() {
       html += '<tr style="text-align:left;color:var(--text-secondary);"><th>供应商</th><th>币种</th><th>PO</th><th>已订</th><th>已发生</th><th>已付</th><th>应付估算</th></tr>';
       lines.forEach(l => {
         html += `<tr><td>${escHtml(l.supplier_name || l.supplier_id)}</td><td>${escHtml(l.currency)}</td>`
-          + `<td>${l.po_count}${l.open_po_count ? `(开 ${l.open_po_count})` : ''}</td>`
+          + `<td>${escHtml(l.po_count)}${l.open_po_count ? `(开 ${escHtml(l.open_po_count)})` : ''}</td>`
           + `<td>${fmtAmt(l.ordered_amount)}</td><td>${fmtAmt(l.received_cost)}</td>`
           + `<td>${fmtAmt(l.settled_amount)}</td><td>${fmtAmt(l.outstanding)}</td></tr>`;
       });
@@ -857,13 +871,13 @@ async function loadCostReport() {
         + totals.map(t => `${escHtml(t.currency)} 应付 ${fmtAmt(t.outstanding)}`).join(' | ') + '</div>';
     }
     if (report.unattributed_payment_count > 0) {
-      html += `<div style="margin-top:4px;color:var(--text-secondary);">未归属付款 ${report.unattributed_payment_count} 笔 / ${fmtAmt(report.unattributed_payment_amount)}（币种不符或未知 PO）</div>`;
+      html += `<div style="margin-top:4px;color:var(--text-secondary);">未归属付款 ${escHtml(report.unattributed_payment_count)} 笔 / ${fmtAmt(report.unattributed_payment_amount)}（币种不符或未知 PO）</div>`;
     }
     if (pts.length > 0) {
       html += '<div style="margin-top:6px;"><b>近 6 个月成本趋势</b>（按 PO 建单月）</div>';
       html += '<table style="border-collapse:collapse;width:100%;">';
       pts.forEach(p => {
-        html += `<tr><td>${escHtml(p.month)}</td><td>${escHtml(p.currency)}</td><td>${p.po_count} PO</td>`
+        html += `<tr><td>${escHtml(p.month)}</td><td>${escHtml(p.currency)}</td><td>${escHtml(p.po_count)} PO</td>`
           + `<td>已订 ${fmtAmt(p.ordered_amount)}</td><td>已发生 ${fmtAmt(p.received_cost)}</td></tr>`;
       });
       html += '</table>';
@@ -916,19 +930,20 @@ async function loadApprovals() {
     const ap = res.payments_awaiting_paid || { total: 0, items: [] };
     const byTier = res.by_tier || {};
     const money = it => `${fmtAmt(it.amount != null ? it.amount : it.total_amount)}${escHtml(it.currency || '')}`;
+    // onclick 由调用方**预先**用 escJs 组装（escJs 已含属性边界转义）；此处原样落属性。
     const actBtn = (label, color, onclick) => `<button onclick="${onclick}" style="padding:1px 6px;margin-left:4px;border:1px solid var(--border);background:var(--panel);color:${color};border-radius:3px;cursor:pointer;font-size:11px;">${label}</button>`;
-    let html = `<b>待办审批</b>（采购经理 ${byTier.ProcurementManager == null ? 0 : byTier.ProcurementManager} · 总经理 ${byTier.GeneralManager == null ? 0 : byTier.GeneralManager}）`;
-    html += `<div style="margin-top:4px;">采购申请待批 ${pr.total} 张${pr.items.length ? '：' : ''}`
+    let html = `<b>待办审批</b>（采购经理 ${escHtml(byTier.ProcurementManager == null ? 0 : byTier.ProcurementManager)} · 总经理 ${escHtml(byTier.GeneralManager == null ? 0 : byTier.GeneralManager)}）`;
+    html += `<div style="margin-top:4px;">采购申请待批 ${escHtml(pr.total)} 张${pr.items.length ? '：' : ''}`
       + pr.items.map(it => `${escHtml(it.id)} ${money(it)}→${escHtml(it.required_tier || '')}`
-          + actBtn('批准', '#2e7d32', `confirmApproval('purchase_request','${escHtml(it.id)}','confirm','批准采购申请 ${escHtml(it.id)}？')`)
-          + actBtn('驳回', '#c62828', `rejectWithReason('purchase_request','${escHtml(it.id)}','note')`)).join('、') + '</div>';
-    html += `<div>供应商准入待签 ${ob.total} 家${ob.total ? '：' + ob.items.map(it => escHtml(it.supplier_name || it.id)
-          + actBtn('准入', '#2e7d32', `confirmApproval('supplier_onboarding','${escHtml(it.id)}','approve','批准准入 ${escHtml(it.supplier_name || it.id)}？')`)
-          + actBtn('驳回', '#c62828', `rejectWithReason('supplier_onboarding','${escHtml(it.id)}','reason')`)).join('、') : ''}</div>`;
-    html += `<div>收款待复核 ${av.total} 笔${av.total ? '：' + av.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`
-          + actBtn('复核', '#2e7d32', `confirmApproval('payment','${escHtml(it.payment_id)}','verify','确认已复核收款 ${escHtml(it.payment_id)}？')`)).join('、') : ''}</div>`;
-    html += `<div>已核待到账 ${ap.total} 笔${ap.total ? '：' + ap.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`
-          + actBtn('标记已付', '#2e7d32', `confirmApproval('payment','${escHtml(it.payment_id)}','paid','确认收款 ${escHtml(it.payment_id)} 已付讫？')`)).join('、') : ''}</div>`;
+          + actBtn('批准', '#2e7d32', `confirmApproval('purchase_request',${escJs(it.id)},'confirm',${escJs('批准采购申请 ' + it.id + '？')})`)
+          + actBtn('驳回', '#c62828', `rejectWithReason('purchase_request',${escJs(it.id)},'note')`)).join('、') + '</div>';
+    html += `<div>供应商准入待签 ${escHtml(ob.total)} 家${ob.total ? '：' + ob.items.map(it => escHtml(it.supplier_name || it.id)
+          + actBtn('准入', '#2e7d32', `confirmApproval('supplier_onboarding',${escJs(it.id)},'approve',${escJs('批准准入 ' + (it.supplier_name || it.id) + '？')})`)
+          + actBtn('驳回', '#c62828', `rejectWithReason('supplier_onboarding',${escJs(it.id)},'reason')`)).join('、') : ''}</div>`;
+    html += `<div>收款待复核 ${escHtml(av.total)} 笔${av.total ? '：' + av.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`
+          + actBtn('复核', '#2e7d32', `confirmApproval('payment',${escJs(it.payment_id)},'verify',${escJs('确认已复核收款 ' + it.payment_id + '？')})`)).join('、') : ''}</div>`;
+    html += `<div>已核待到账 ${escHtml(ap.total)} 笔${ap.total ? '：' + ap.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`
+          + actBtn('标记已付', '#2e7d32', `confirmApproval('payment',${escJs(it.payment_id)},'paid',${escJs('确认收款 ' + it.payment_id + ' 已付讫？')})`)).join('、') : ''}</div>`;
     box.innerHTML = html;
   } catch (e) {
     box.textContent = '待办加载失败：' + e;
@@ -967,7 +982,7 @@ async function loadAuditLog() {
     if (verify && verify.error) {
       chain = `<span style="color:#c62828;">链校验失败：${escHtml(verify.error)}</span>`;
     } else if (verify && verify.ok === true) {
-      chain = `<span style="color:#2e7d32;">链校验通过 · ${verify.entries} 条</span>`;
+      chain = `<span style="color:#2e7d32;">链校验通过 · ${escHtml(verify.entries)} 条</span>`;
     } else {
       chain = `<span style="color:#c62828;">链断裂（首条异常 id=${escHtml(String((verify && verify.first_bad_id) || ''))}）：${escHtml((verify && verify.reason) || '')}</span>`;
     }
@@ -983,7 +998,7 @@ async function loadAuditLog() {
       html += '<tr style="text-align:left;color:var(--text-secondary);"><th>#</th><th>时间</th><th>操作者</th><th>动作</th><th>实体</th><th>详情</th></tr>';
       items.forEach(e => {
         const ts = e.ts ? new Date(e.ts * 1000).toLocaleString('zh-CN', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
-        html += `<tr><td>${e.id}</td><td>${escHtml(ts)}</td><td>${escHtml(e.actor)}</td>`
+        html += `<tr><td>${escHtml(e.id)}</td><td>${escHtml(ts)}</td><td>${escHtml(e.actor)}</td>`
           + `<td>${escHtml(e.action)}</td><td>${escHtml(e.entity_type)}/${escHtml(e.entity_id)}</td>`
           + `<td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(e.detail || '')}">${escHtml(e.detail || '')}</td></tr>`;
       });
@@ -1035,9 +1050,10 @@ function renderProcurementSwimlane(inquiries, orders, shipments, payments) {
         }
       }
       div.innerHTML = `
-        <div class="item-id">${shortId}</div>
-        <div class="item-amount">${(item.total_amount || 0).toLocaleString(undefined, {minimumFractionDigits:0,maximumFractionDigits:0})} ${item.currency || 'CNY'}</div>
-        ${meta ? `<div class="item-date">${meta}</div>` : ''}
+        <div class="item-id">${escHtml(shortId)}</div>
+        <div class="item-amount">${(item.total_amount || 0).toLocaleString(undefined, {minimumFractionDigits:0,maximumFractionDigits:0})} ${escHtml(item.currency || 'CNY')}</div>
+        ${meta ? `<div class="item-date">${escHtml(meta)}</div>` : ''}
+        <!-- dateStr 由 new Date(...).toLocaleDateString() 生成（纯本地 Date 输出，不含外部字符），无需转义 -->
         <div class="item-date">${dateStr}</div>
       `;
       el.appendChild(div);
