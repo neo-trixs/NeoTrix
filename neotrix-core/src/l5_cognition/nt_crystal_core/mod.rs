@@ -131,6 +131,12 @@ pub use plugins::nt_arbitrator::*;
 pub use plugins::nt_archive_train::{ArchiveTrainConfig, ArchiveTrainReport, NtArchiveTrain};
 pub use plugins::nt_awaken_loop::{AwakenCycleReport, NtAwakenLoop, VerifyScores};
 pub use plugins::nt_conversation_budget::{BudgetPressure, ConversationBudget};
+// 边界兼容层（G3）：`nt_envelope_gate` 是插件子树成员，旧模块路径
+// `nt_crystal_core::nt_envelope_gate` 必须保持可用。门 `check-crystal-plugins.sh --strict`
+// 要求每个 plugins/*.rs 在 mod.rs 有兼容路径。仅重导出，不搬文件。
+pub use plugins::nt_envelope_gate::{
+    delivery, rule, summarize_envelope, EnvelopeRuling, NtEnvelopeGate,
+};
 pub use plugins::nt_cross_source::CrossSourceFusionEngine;
 pub use plugins::nt_ctm::*;
 pub use plugins::nt_developmental_training::*;

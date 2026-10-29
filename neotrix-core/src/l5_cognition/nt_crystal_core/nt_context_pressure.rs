@@ -28,7 +28,10 @@ use neotrix_neobot::nt_ctx_gauge::{self, CtxGauge};
 use neotrix_neobot::nt_llama;
 
 use super::crystal_state::CrystalState;
-use super::plugins::nt_conversation_budget::ConversationBudget;
+// 边界修复（G1）：`ConversationBudget` 已在 `mod.rs:133` 经顶层重导出
+// （`pub use …nt_conversation_budget::{BudgetPressure, ConversationBudget}`）提到 L5 顶层，
+// 内核文件禁止回指插件子树（门强制）。改走顶层重导出路径，零 API 破坏。
+use super::ConversationBudget;
 
 /// 能力坐标系里的压力键名（写死单点，消费方按此读）。
 pub const CONTEXT_PRESSURE_KEY: &str = "context_pressure";
