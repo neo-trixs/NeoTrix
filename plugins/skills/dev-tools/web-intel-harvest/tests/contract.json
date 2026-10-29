@@ -1,0 +1,11 @@
+{
+ "prompt": "GitHub 检索 / 同域仓检索",
+ "expect": [
+  "docs/plans/2026-10-28-web-ai-autonomy.md",
+  "plugins/scripts/ops/nt_web_intel_harvest.py",
+  "plugins/scripts/ops/nt_feedline_liveness.py",
+  "Purpose",
+  "Trigger Words",
+  "Workflow"
+ ]
+}

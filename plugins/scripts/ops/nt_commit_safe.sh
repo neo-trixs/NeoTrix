@@ -162,9 +162,9 @@ fi
 # 治「别窗的 rm --cached / 目录级 git add 把**我的**文件在 index 里弄成删除或旧版」
 # ⇒ 别窗一提交就会把我的成果从 HEAD 带走（实测：我的新 crate 被暂存成删除）。
 if [ "$REPAIR" = "1" ]; then
-  BEFORE="$(git diff --cached --name-status -- $PATHS 2>/dev/null | sort)"
+  BEFORE="$(git -c core.quotepath=false diff --cached --name-status -- $PATHS 2>/dev/null | sort)"
   git restore --staged --source=HEAD -- $PATHS 2>/dev/null || true
-  AFTER="$(git diff --cached --name-status -- $PATHS 2>/dev/null | sort)"
+  AFTER="$(git -c core.quotepath=false diff --cached --name-status -- $PATHS 2>/dev/null | sort)"
   if [ -n "$BEFORE" ]; then
     echo "index 里你的文件曾被改动为："
     printf '%s\n' "$BEFORE" | sed 's/^/  /'
@@ -192,7 +192,11 @@ GIT_INDEX_FILE="$IDX" git read-tree HEAD || exit 2
 # shellcheck disable=SC2086
 GIT_INDEX_FILE="$IDX" git add -- $PATHS || exit 2
 
-STAGED="$(GIT_INDEX_FILE="$IDX" git diff --cached --name-only | sort -u)"
+# 2026-10-30 修：`core.quotepath` 默认 true ⇒ 非 ASCII 路径被输出成 `"…\347\232\204…"`
+#   转义形态，与声明清单里的**原始 UTF-8** 路径对不上 ⇒ 本工具对含中文名的文件
+#   恒报「暂存内容超出声明范围」并中止（实测：plugins/skills/design/previews/
+#   preview-ui-v2.html的替身）。⇒ 取路径一律关掉 quotepath（原始字节口径）。
+STAGED="$(GIT_INDEX_FILE="$IDX" git -c core.quotepath=false diff --cached --name-only | sort -u)"
 DECLSORT="$(printf '%s\n' $PATHS | tr ' ' '\n' | sed '/^$/d' | sort -u)"
 
 # 声明的若是目录，展开成文件后再比

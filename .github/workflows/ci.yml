@@ -1134,6 +1134,20 @@ jobs:
       - name: No decorative symbols in code comments
         run: bash plugins/scripts/ops/nt-no-star-noise.sh
 
+      # 资产树「副本垃圾」门（2026-10-30 立）：逐字节重复的活副本 / macOS Finder 别名 /
+      #   副本化石命名（副本、-fork、copy N、(1)）。
+      # 建门动因（实测）：plugins/skills/design/previews/ 下 3 份**同一** 157KB HTML
+      #   （md5 逐字节相同）+ 一份 `preview-ui-v2.html的替身`（Finder 别名，976B 二进制书签），
+      #   全仓引用 0 ⇒ 危害是「修一个漏两个」：改真身时副本静默漂移。
+      # 判据面：只扫**人手可编辑的文本资产**（二进制重复只作 advisory 报数）——
+      #   iconset 里 icon_128x128@2x.png 与 icon_256x256.png 逐字节相同是 Apple 规范**要求**的，
+      #   把它们判红就是「扫描器告警当缺陷」（本仓 R-SCAN 纪律）。
+      # 自证：--selftest 9 态（3 条判据各有死态夹具 + 真实形态复现；活态/阈值/反例/豁免/缺根不许误报）。
+      - name: "Gate — asset copies (byte-identical live copies / Finder aliases / copy-fossil names)"
+        run: |
+          python3 plugins/scripts/ops/nt_asset_copy_gate.py --selftest
+          python3 plugins/scripts/ops/nt_asset_copy_gate.py
+
       # 纪律标记（**文档层**）的字节级完整性门（2026-10-21 路线 2.4）
       #
       # 建门动机：编辑工具的**读路径会间歇性掩码非 ASCII** ⇒ 「读 → 改 → 回写」
