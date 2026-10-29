@@ -363,3 +363,81 @@ mod tests {
         assert!(!d.is_allow());
     }
 }
+// ═══════════════════════════════════════════════════════════
+// G4 — 上下文压力调节（动态窗口闭环的「执行端」，2026-10-29）
+// ═══════════════════════════════════════════════════════════
+
+/// 按窗口压力**下调**思考预算：`passes × (1 − ratio)`，下限 1。
+///
+/// 为什么下限 1：降到 0 等于关掉跨域推理，那是「停摆」而不是「收缩」；
+/// 目标是不中断对话，不是让觉醒链路静默失能。
+/// 探针：把 clamp 去掉 ⇒ `thinking_budget_never_collapses_to_zero` 变红。
+pub fn trim_reason_passes(passes: usize, pressure_ratio: f64) -> usize {
+    if !(pressure_ratio.is_finite()) || pressure_ratio <= 0.0 {
+        return passes;
+    }
+    if passes == 0 {
+        // 0 = 调用方**关掉**了推理预算 ⇒ 压力不许把它打开（与 compact_interval 同律）
+        return 0;
+    }
+    let r = pressure_ratio.clamp(0.0, 1.0);
+    (((passes as f64) * (1.0 - r)).ceil() as usize)
+        .max(1)
+        .min(passes)
+}
+
+/// 按窗口压力**提高**压缩频率（G3 ⇒ 每 N 轮压一次）：N 随压力减小，下限 1。
+///
+/// 命名：`MetaRules.compact_interval`（L4 记忆压实）是另一个概念，本函数是
+/// **轮间隔**（越小越勤），故取名 `compact_period` 不复用那个名（同名不同义
+/// 已被记过：AGENTS.md「同名 ≠ 同一符号」）。
+pub fn compact_period(rounds: usize, pressure_ratio: f64) -> usize {
+    if rounds == 0 {
+        return 0;
+    }
+    if !(pressure_ratio.is_finite()) || pressure_ratio <= 0.0 {
+        return rounds;
+    }
+    let r = pressure_ratio.clamp(0.0, 1.0);
+    (((rounds as f64) * (1.0 - r)).ceil() as usize)
+        .max(1)
+        .min(rounds)
+}
+
+#[cfg(test)]
+mod context_pressure_regulation_tests {
+    use super::*;
+
+    #[test]
+    fn zero_pressure_changes_nothing() {
+        assert_eq!(trim_reason_passes(8, 0.0), 8, "无压力 ⇒ 不动配");
+        assert_eq!(compact_period(4, 0.0), 4);
+    }
+
+    #[test]
+    fn thinking_budget_never_collapses_to_zero() {
+        // 探针：去掉 `.max(1)` ⇒ 本测试红（100% 压力把推理关掉 = 停摆，不是收缩）
+        assert_eq!(trim_reason_passes(8, 1.0), 1);
+        assert_eq!(compact_period(4, 1.0), 1);
+        // NaN / 负数 ⇒ 视为无证据，原样返回（不得据此降配）
+        assert_eq!(trim_reason_passes(8, f64::NAN), 8);
+        assert_eq!(compact_period(4, -0.5), 4);
+    }
+
+    #[test]
+    fn trimming_is_monotone_and_bounded() {
+        let mut last = 8;
+        for r in [0.1, 0.3, 0.5, 0.8] {
+            let t = trim_reason_passes(8, r);
+            assert!(t <= last && t >= 1, "ratio={r} => {t}");
+            last = t;
+        }
+        // 关闭态（0）在压力下仍为 0：不许被「调节」打开
+        assert_eq!(trim_reason_passes(0, 0.9), 0, "0 = 关闭，压力不得反向开启");
+    }
+
+    #[test]
+    fn compact_period_zero_means_disabled() {
+        assert_eq!(compact_period(0, 0.9), 0, "关闭态不得被压力打开");
+    }
+}

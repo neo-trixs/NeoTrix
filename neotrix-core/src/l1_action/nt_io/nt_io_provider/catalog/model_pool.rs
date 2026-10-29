@@ -38,6 +38,20 @@ pub struct UnifiedModelEntry {
     pub model_id: String,
     pub size_gb: f64,
     pub tier: String,
+    /// 该模型能服务的**最大**上下文（token）。
+    ///
+    /// 本地 GGUF 从权重 header 读（`neotrix_neobot::nt_llama::gguf_max_context_tokens`）〔2026-10-29〕；
+    /// 读不到 ⇒ 0 = **未知**（不假报某个默认窗口：把「没读到」写成 128000 会让路由
+    /// 把长任务派给一个根本装不下的模型，比缺失更危险）。
+    /// 云端条目用目录里已知的窗口；确实不知道就留 0。
+    /// 消费方：`UnifiedModelPool::select_with_context` / Gateway 溢出处理。
+    pub max_context_tokens: u32,
+    /// 当前**实际生效**窗口（动态 ctx 的实时读数；未起服务时 = 0/未知）。
+    ///
+    /// 与 `max_context_tokens` 的区别：那是能力天花板，这是此刻还能装多少 ——
+    /// OOM 阶梯或运行时收缩会把 effective 压到 max 之下。路由要按 effective 派活，
+    /// 按 max 派活会在第一个长请求就撞 `context_length_exceeded`。
+    pub effective_context_tokens: u32,
     pub is_free: bool,
     /// **未接线规格**（nt-unwired-spec）：本字段零读点 ——
     ///    功能已**声明**但读者未实现。**不要删**（删掉即销毁规格）。
@@ -59,6 +73,7 @@ impl UnifiedModelEntry {
             .and_then(|s| s.to_str())
             .unwrap_or("unknown")
             .to_string();
+        let native = neotrix_neobot::nt_llama::gguf_max_context_tokens(&path).unwrap_or(0);
         Self {
             id: format!("local/{}", name),
             display_name: name.clone(),
@@ -68,6 +83,9 @@ impl UnifiedModelEntry {
             model_id: name,
             size_gb,
             tier: classify_size_tier(size_gb),
+            max_context_tokens: native,
+            // 本地档的「此刻生效窗口」由运行中的 llama-server 决定；没在跑就是未知。
+            effective_context_tokens: 0,
             is_free: true,
             requires_api_key: false,
             api_key_env: None,
@@ -100,6 +118,9 @@ impl UnifiedModelEntry {
             model_id: model_id.to_string(),
             size_gb: 0.0,
             tier: tier.to_string(),
+            // 目录未给窗口 ⇒ 如实未知（0）。不许在这里填一个看起来合理的常数。
+            max_context_tokens: 0,
+            effective_context_tokens: 0,
             is_free: true,
             requires_api_key,
             api_key_env: api_key_env.map(|s| s.to_string()),
@@ -378,6 +399,10 @@ impl ModelSource for LocalEndpointSource {
                     model_id: "default".into(),
                     size_gb: 0.0,
                     tier: "t1-standard".into(),
+                    // 运行中的本地端点：窗口从进程管理器问，而不是猜。
+                    // max = 模型原生/配置天花板；effective = 此刻真正服务的窗口。
+                    max_context_tokens: neotrix_neobot::nt_llama::live_max_ctx(),
+                    effective_context_tokens: neotrix_neobot::nt_llama::live_ctx_tokens(),
                     is_free: true,
                     requires_api_key: false,
                     api_key_env: None,
@@ -488,6 +513,48 @@ impl UnifiedModelPool {
     /// 按 ID 查找模型
     pub fn find_by_id(&self, id: &str) -> Option<UnifiedModelEntry> {
         self.list().into_iter().find(|e| e.id == id)
+    }
+
+    /// 按「需要的窗口」筛模型（2026-10-29 动态上下文接线的池侧一环）。
+    ///
+    /// 判据用 **effective（此刻生效窗口）**，不是 max（能力天花板）：把长任务派给
+    /// 「理论上支持 262K 但此刻被 OOM 阶梯压到 8K」的模型，第一个请求就会撞
+    /// `context_length_exceeded`。`effective == 0`（未知/未起服务）时**回落**比较
+    /// `max_context_tokens`，并在返回后由调用方按需拉起/扩窗 —— 未知不等于不可用。
+    ///
+    /// 排序：窗口够用时优先本地（免费/隐私），同类按 tier 名升序保证确定性。
+    pub fn select_with_context(&self, required_tokens: u32) -> Option<UnifiedModelEntry> {
+        let mut fits: Vec<UnifiedModelEntry> = self
+            .list()
+            .into_iter()
+            .filter(|e| {
+                let avail = if e.effective_context_tokens > 0 {
+                    e.effective_context_tokens
+                } else {
+                    e.max_context_tokens
+                };
+                avail >= required_tokens
+            })
+            .collect();
+        if fits.is_empty() {
+            return None;
+        }
+        fits.sort_by(|a, b| {
+            let local_a = a.category == ProviderCategory::Local;
+            let local_b = b.category == ProviderCategory::Local;
+            local_b.cmp(&local_a).then_with(|| a.id.cmp(&b.id))
+        });
+        fits.into_iter().next()
+    }
+
+    /// 池里**最大**可用窗口（用于判断「本地是否根本装不下这个任务」）。
+    /// 无条目 ⇒ 0（如实未知，不编一个默认窗口）。
+    pub fn max_available_context(&self) -> u32 {
+        self.list()
+            .into_iter()
+            .map(|e| e.effective_context_tokens.max(e.max_context_tokens))
+            .max()
+            .unwrap_or(0)
     }
 
     /// 格式化显示所有模型
@@ -698,5 +765,88 @@ impl Default for UnifiedModelPool {
         assert_eq!(classify_size_tier(3.0), "t1-standard");
         assert_eq!(classify_size_tier(7.0), "t2-balanced");
         assert_eq!(classify_size_tier(12.0), "t3-powerful");
+    }
+
+    /// 夹具源：不碰文件系统/网络 ⇒ 窗口筛选的判据可确定性验证。
+    struct FixedSource {
+        entries: Vec<UnifiedModelEntry>,
+    }
+
+    impl ModelSource for FixedSource {
+        fn name(&self) -> &str { "fixed" }
+        fn category(&self) -> ProviderCategory { ProviderCategory::Local }
+        fn discover(&self) -> Vec<UnifiedModelEntry> { self.entries.clone() }
+    }
+
+    fn entry(id: &str, category: ProviderCategory, max_ctx: u32, eff_ctx: u32) -> UnifiedModelEntry {
+        let mut e = UnifiedModelEntry::cloud_free(
+            id,
+            id,
+            id,
+            "http://example.invalid/v1",
+            "t1-standard",
+            false,
+            None,
+            LlmProviderType::OpenAI,
+        );
+        e.category = category;
+        e.max_context_tokens = max_ctx;
+        e.effective_context_tokens = eff_ctx;
+        e
+    }
+
+    fn pool_with(entries: Vec<UnifiedModelEntry>) -> UnifiedModelPool {
+        let mut pool = UnifiedModelPool::new();
+        pool.add_source(Arc::new(FixedSource { entries }));
+        pool.refresh();
+        pool
+    }
+
+    #[test]
+    fn select_with_context_prefers_effective_over_ceiling() {
+        // 关键判据：天花板够但**此刻窗口不够**的模型不得被选中（否则第一个长请求即溢出）
+        let pool = pool_with(vec![
+            entry("big-but-shrunk", ProviderCategory::Local, 262_144, 8_192),
+            entry("solid-mid", ProviderCategory::Local, 65_536, 65_536),
+        ]);
+        let got = pool.select_with_context(32_768).expect("应命中 solid-mid");
+        assert!(got.id.contains("solid-mid"), "实得 {}", got.id);
+        // 探针：把 effective 判据换成 max_context_tokens ⇒ 本测试红（会选到 big-but-shrunk）
+    }
+
+    #[test]
+    fn unknown_effective_falls_back_to_ceiling_not_rejected() {
+        // effective=0（未起服务）⇒ 用天花板比较；不得因「读不到」就把模型判死
+        let pool = pool_with(vec![entry("idle-local", ProviderCategory::Local, 131_072, 0)]);
+        assert!(pool.select_with_context(100_000).is_some(), "未知生效窗口须回落天花板");
+        assert!(pool.select_with_context(200_000).is_none(), "天花板不够时如实无解");
+    }
+
+    #[test]
+    fn select_with_context_prefers_local_when_both_fit() {
+        let pool = pool_with(vec![
+            entry("cloud-a", ProviderCategory::Cloud, 200_000, 200_000),
+            entry("local-a", ProviderCategory::Local, 100_000, 100_000),
+        ]);
+        let got = pool.select_with_context(50_000).expect("应有候选");
+        assert_eq!(got.category, ProviderCategory::Local, "本地优先（免费/隐私）");
+    }
+
+    #[test]
+    fn max_available_context_is_honest_when_empty() {
+        assert_eq!(UnifiedModelPool::new().max_available_context(), 0, "空池 ⇒ 0，不编默认");
+        let pool = pool_with(vec![
+            entry("a", ProviderCategory::Local, 8_192, 4_096),
+            entry("b", ProviderCategory::Local, 65_536, 8_192),
+        ]);
+        assert_eq!(pool.max_available_context(), 65_536);
+    }
+
+    #[test]
+    fn local_gguf_entries_carry_parsed_window() {
+        // 从权重读窗口：不存在的路径 ⇒ 0（未知），不得写成某个「看起来合理」的默认
+        let e = UnifiedModelEntry::local_gguf(std::path::PathBuf::from("/nonexistent/x.gguf"), 1.0);
+        assert_eq!(e.max_context_tokens, 0, "读不到必须为 0（未知）");
+        assert_eq!(e.effective_context_tokens, 0, "未起服务 ⇒ 生效窗口未知");
     }
 }

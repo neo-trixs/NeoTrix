@@ -50,7 +50,7 @@ fn with_cache<F, R>(f: F) -> R
 where
     F: FnOnce(&mut lru::LruCache<u64, FileParseResult>) -> R,
 {
-        let mut guard = PARSE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = PARSE_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let cache = guard.get_or_insert_with(|| lru::LruCache::new(NonZeroUsize::new(128).expect("128 > 0")));
     f(cache)
 }
@@ -199,7 +199,7 @@ impl FileParser {
     pub fn parse(filename: &str, mime: &str, data: &[u8]) -> FileParseResult {
         let hash = cache_hash(filename, data);
         {
-            let guard = PARSE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            let guard = PARSE_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some(cache) = guard.as_ref() {
                 if let Some(cached) = cache.peek(&hash) {
                     return cached.clone();
@@ -284,7 +284,7 @@ impl FileParser {
 
     /// 清空解析缓存
     pub fn clear_cache() {
-    let mut guard = PARSE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = PARSE_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = None;
     }
 

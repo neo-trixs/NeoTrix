@@ -9,6 +9,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// `save()` 并发 tmp 序列号（与 `CrystalCore::SAVE_TMP_SEQ` 同构）：
+/// 多线程同时 save 不抢同一个 tmp 文件名。
+static COCOON_SAVE_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// 持久记忆茧 — 跨会话持久化
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistentCocoon {
@@ -143,6 +147,14 @@ impl CocoonStore {
 
     /// 保存到磁盘
     pub fn save(&self) -> Result<(), String> {
+        // 与 `CrystalCore::save` / `CrystalState::save` 对齐：**先建目录**。
+        // 原实现裸写 tmp ⇒ 目录不存在时直接
+        // 「Failed to write tmp: No such file or directory」，而调用方
+        // （`CrystalEngine::full_refine`）把整次 refine 判失败。
+        if let Some(parent) = self.store_path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create cocoon dir: {}", e))?;
+        }
         let data = StoreData {
             cocoons: self.cocoons.clone(),
             strategy: self.strategy.clone(),
@@ -155,7 +167,13 @@ impl CocoonStore {
         // R-P0-2 原子写：tmp + rename。原先是裸 `fs::write` —— 写到一半断电/
         // 满盘会留下**半截 51MB 盘**，而 `load()` 解析失败即静默返回空 store
         // （等于全库归零且无报错）。改成同目录 tmp + `rename`（同 fs 原子）。
-        let tmp = self.store_path.with_extension("json.tmp");
+        // 同目录、带 pid+自增序列的 tmp：多实例并发 save 不抢同一 tmp
+        // （抢了则第二个 rename 撞 ENOENT）。原 `with_extension("json.tmp")`
+        // 会把 `cocoons.json` 的最后一段后缀整体换掉，对含点路径有歧义，
+        // 且所有并发调用共用同一文件名。
+        let tmp = self
+            .store_path
+            .with_extension(format!("json.tmp.{}-{}", std::process::id(), COCOON_SAVE_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         std::fs::write(&tmp, json.as_bytes()).map_err(|e| format!("Failed to write tmp: {}", e))?;
         std::fs::rename(&tmp, &self.store_path).map_err(|e| format!("Failed to rename: {}", e))
     }
@@ -486,11 +504,12 @@ impl CocoonStore {
 
     /// 默认存储路径
     fn default_store_path() -> PathBuf {
-        dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".neotrix")
-            .join("crystal_core")
-            .join("cocoons.json")
+        // 必须走 `crystal_root()`：`NEOTRIX_CRYSTAL_ROOT` 是唯一真源
+        // （`CrystalCore` / `CrystalState` 都走它）。原实现硬编码 home ⇒
+        // ① 单测设了隔离根也照样写真实 ~/.neotrix（实测读 1.2G 盘、
+        //    拖到 87s，且把测试记忆灌进生产茧库）；
+        // ② 生产里用户设了覆盖根也被静默忽略。
+        super::crystal_root().join("cocoons.json")
     }
 }
 

@@ -141,6 +141,56 @@ impl GatewayV2 {
     /// - Staleness check: skip providers not called recently (EMA may be outdated)
     /// - Capability matching: filter by required capabilities before scoring
     /// - Load-awareness: factor in current concurrent request count
+    //
+    // ── 窗口维（2026-10-29 动态上下文）─────────────────────────
+    // 上面那条 “Consider adding: Capability matching” 里最贵的一维就是窗口：
+    // `provider_context_window` + `order_chain_by_context` 把它补进选路判据。
+    // 用**稳定重排**而不是剔除：目录里窗口未知（0）的条目该沉底，不该被判死
+    // —— 把「我们不知道」写成「它不行」会收窄回退面。
+
+    /// 某 provider 此刻能给的窗口（token）。0 = 未知。
+    ///
+    /// 本地 `llamacpp`/`local` 用**实时生效档**（`nt_llama::live_ctx_tokens`）而非
+    /// 目录常数：OOM 阶梯/运行时收缩会把生效档压到天花板之下，按天花板选会立刻
+    /// 再撞 `context_length_exceeded`。
+    pub fn provider_context_window(name: &str) -> u32 {
+        let base = name.split('/').next().unwrap_or(name);
+        if base.eq_ignore_ascii_case("llamacpp") || base.eq_ignore_ascii_case("local") {
+            let live = neotrix_neobot::nt_llama::live_ctx_tokens();
+            if live > 0 {
+                return live;
+            }
+        }
+        crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::lookup_provider(base)
+            .map(|p| p.capabilities.context_window)
+            .unwrap_or(0)
+    }
+
+    /// 把「装得下 `required_tokens`」的候选排到前面（稳定：同档保持原序）。
+    /// `required_tokens == 0` ⇒ 原序返回（与改动前逐字节一致）。
+    pub fn order_chain_by_context(chain: Vec<String>, required_tokens: u32) -> Vec<String> {
+        if required_tokens == 0 {
+            return chain;
+        }
+        let mut scored: Vec<(u8, usize, String)> = chain
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let win = Self::provider_context_window(&name);
+                let tier: u8 = if win >= required_tokens {
+                    2
+                } else if win > 0 {
+                    1
+                } else {
+                    0
+                };
+                (tier, i, name)
+            })
+            .collect();
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        scored.into_iter().map(|(_, _, name)| name).collect()
+    }
+
     pub async fn select_best(&self) -> Option<String> {
         let states = self.states.read().unwrap_or_else(|e| {
             log::warn!("[gateway] states RwLock poisoned: {}", e);
@@ -297,9 +347,18 @@ impl GatewayV2 {
         limit: usize,
     ) -> Vec<String> {
         let chain = self.build_candidate_chain(model, limit + exhausted.len());
-        chain
+        let filtered: Vec<String> = chain
             .into_iter()
             .filter(|name| !exhausted.iter().any(|e| e == name))
+            .collect();
+        // 窗口维（2026-10-29）：需求由晶体路由推下（`nt_ctx_gauge::required_ctx`）。
+        // 先按「装得下」重排再 take(limit) —— 顺序反了会把装得下的候选挤到 limit
+        // 之外，等于让长任务只会碰到短窗口 provider。
+        // 用 `take_`（读后归零）：提示只作用于**这一次**链构建。留着会让之后所有
+        // 短任务的选路都被一次长任务的需求带偏 —— 提示不是台账。
+        let ordered = Self::order_chain_by_context(filtered, neotrix_neobot::nt_ctx_gauge::take_required_ctx());
+        ordered
+            .into_iter()
             .take(limit)
             .collect()
     }
@@ -616,5 +675,65 @@ impl GatewayV2 {
                 tracing::warn!("No providers registered in pool — returning empty default model");
                 String::new()
             })
+    }
+}
+
+#[cfg(test)]
+mod context_ordering_tests {
+    use super::*;
+
+    // 夹具窗口（本窗从 `PROVIDER_CATALOG` 实读，非编造）：
+    //   openai 128_000 · anthropic 200_000 · lm-studio 32_000 · 未知名 0
+    // 刻意不用 llamacpp：它会被**实时生效档**覆盖（本机若有服务在跑就不是 32_000），
+    // 那属于「断言这台机器现在的状态」——换台机器即漂移（见 8 档 LESSONS 元教训）。
+
+    #[test]
+    fn catalog_windows_are_what_the_fixtures_claim() {
+        // 夹具前置自证：数字变了就让这里红，而不是让排序测试莫名其妙地红
+        assert_eq!(GatewayV2::provider_context_window("openai"), 128_000);
+        assert_eq!(GatewayV2::provider_context_window("anthropic"), 200_000);
+        assert_eq!(GatewayV2::provider_context_window("lm-studio"), 32_000);
+        assert_eq!(GatewayV2::provider_context_window("no-such-provider"), 0);
+    }
+
+    #[test]
+    fn zero_requirement_is_identity() {
+        // 回归锁：required=0 ⇒ 与改动前逐字节一致（不得重排）
+        let chain = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        assert_eq!(GatewayV2::order_chain_by_context(chain.clone(), 0), chain);
+    }
+
+    #[test]
+    fn providers_that_can_hold_the_window_go_first() {
+        // 要求 100K：lm-studio(32K) 装不下 ⇒ 必须排到 openai(128K) 之后
+        let chain = vec!["lm-studio".to_string(), "openai".to_string()];
+        let ordered = GatewayV2::order_chain_by_context(chain, 100_000);
+        assert_eq!(ordered.first().map(String::as_str), Some("openai"), "实得 {ordered:?}");
+        // 探针：把 tier 判据去掉（直接返回 chain）⇒ 本测试红。
+    }
+
+    #[test]
+    fn unknown_window_sinks_but_is_not_removed() {
+        // 「我们不知道」≠「它不行」：未知(0)排最后但仍留在链里（回退面不收窄）
+        let chain = vec!["no-such-provider".to_string(), "openai".to_string()];
+        let ordered = GatewayV2::order_chain_by_context(chain, 50_000);
+        assert_eq!(ordered.len(), 2, "不得剔除候选");
+        assert_eq!(ordered.last().map(String::as_str), Some("no-such-provider"), "实得 {ordered:?}");
+    }
+
+    #[test]
+    fn stable_within_tier() {
+        // openai(128K) 与 anthropic(200K) 都容得下 100K ⇒ 同档，须保持原相对次序
+        let chain = vec!["openai".to_string(), "anthropic".to_string(), "lm-studio".to_string()];
+        let ordered = GatewayV2::order_chain_by_context(chain, 100_000);
+        let pos = |n: &str| ordered.iter().position(|x| x == n).unwrap();
+        assert!(pos("openai") < pos("anthropic"), "同档必须稳定：{ordered:?}");
+        assert!(pos("lm-studio") > pos("anthropic"), "装不下的必须沉底：{ordered:?}");
+    }
+
+    #[test]
+    fn model_qualified_names_resolve_by_provider_base() {
+        // "openai/gpt-4o" 必须按 provider 基名取窗口（链里常见的是带模型后缀的名字）
+        assert_eq!(GatewayV2::provider_context_window("openai/gpt-4o"), 128_000);
     }
 }

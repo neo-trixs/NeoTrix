@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 
 use crate::l1_action::nt_core_llm::{
-    DataTrust, LlmError, LlmProvider, LlmRequest, LlmResponse, Role,
+    apply_context_budget, estimate_messages_tokens, estimate_tokens, DataTrust, LlmError, LlmProvider,
+    LlmRequest, LlmResponse, Role,
 };
 use crate::l1_action::nt_io::nt_io_provider::common::privacy_guard::{
     egress_privacy_guard, trust_from_name,
@@ -158,6 +159,152 @@ impl ShrinkStats {
             _ => ShrinkKind::Mixed,
         };
     }
+}
+
+/// 「装得下」判据的数字口径（由调用方送下来）。
+///
+/// 为什么不 import `ConversationBudget`：那属 L5（`nt_crystal_core::plugins`），
+/// 本文件在 L1 —— 分层门（`check-layer-deps.sh --strict`，棘轮）会判红。故这里收
+/// **裸数字**，由 L5 侧的 `ConversationBudget::fit_limits()` 把自己的档位送下来：
+/// 依赖方向合法，且数字仍只有一个真源（本结构不定义任何新阈值）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FitLimits {
+    /// 末段字节上限（= `ConversationBudget::last_section_bytes`）。
+    pub last_section_bytes: usize,
+    /// 单条消息字节上限（= `max_pair_bytes`）。
+    pub max_pair_bytes: usize,
+    /// 必须保留的最近消息条数（= `keep_qa_sections`）。底线保障：`shrink_request_to_fit`
+    /// 永不丢掉最近这么多条，也永不丢 system。
+    pub keep_recent: usize,
+}
+
+impl FitLimits {
+    /// 兜底档（数字与 `ConversationBudget::global()` 一致）。仅在调用方拿不到预算
+    /// 时使用 —— 口径真源仍是 L5 的预算，本函数只是把那份数字搬来兜底。
+    pub fn fallback() -> Self {
+        Self { last_section_bytes: 51_200, max_pair_bytes: 16_384, keep_recent: 1 }
+    }
+}
+
+/// 一次「装窗」动作的账。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FitReport {
+    /// 丢掉的旧消息条数。
+    pub dropped: u32,
+    /// 截断过的消息条数。
+    pub truncated: u32,
+    /// 触到保护线（最近 N 条 / system）后**没**继续丢的次数 = 已不可再压。
+    pub protected_hits: u32,
+    /// 压完后的估算 token（含生成余量）。
+    pub est_tokens: u32,
+    /// 目标窗口（token）。
+    pub target_tokens: u32,
+    /// 是否已装进目标窗口。
+    pub fits: bool,
+}
+
+/// 估算请求的 token 需求：prompt 估算 + `max_tokens` 生成余量。
+///
+/// 估算走**既有单一口径** `nt_core_llm::estimate_messages_tokens`（CJK 感知 +
+/// 每条 4 token 协议开销），不新造第二套计数（AGENTS.md：复制即漂移源）。
+pub fn estimate_request_tokens(request: &LlmRequest) -> u32 {
+    let prompt = estimate_messages_tokens(&request.messages);
+    u32::try_from(prompt).unwrap_or(u32::MAX).saturating_add(request.max_tokens)
+}
+
+/// 字节下切点：不切进 UTF-8 字符中间（`&s[..n]` 在非边界会 panic）。
+fn floor_char_boundary(s: &str, n: usize) -> usize {
+    if n >= s.len() {
+        return s.len();
+    }
+    let mut i = n;
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+/// 把请求压进 `target_tokens`：先截断超长单条，再丢最旧的非 system 消息。
+///
+/// 保护线（写在逻辑里，不只是注释）：
+/// - 永不丢 `Role::System`；
+/// - 永不丢最近 `limits.keep_recent` 条（最近几段问答＝上下文的承重墙）；
+/// - 单条超 `max_pair_bytes` 先截断（带 `…[fitted]` 标记）：截断优先于整条丢。
+///
+/// 驱逐与计数**复用** `apply_context_budget`（既有真源，只驱逐整轮、保 system 与
+/// 末条）：做法是把保护区切下来暂存，只对「可动前缀」跑既有预算，再拼回。
+/// 压不进就 `fits: false` 如实返回 —— 调用方据此扩窗/改路由，而不是假装压好了。
+pub fn shrink_request_to_fit(
+    request: &LlmRequest,
+    target_tokens: u32,
+    limits: FitLimits,
+) -> (LlmRequest, FitReport) {
+    let keep_recent = limits.keep_recent.max(1);
+    let mut owned = request.clone();
+    let mut report = FitReport { target_tokens, ..Default::default() };
+
+    // 1) 截断超长单条（不动 system，也不动最近保护区）。
+    let boundary = owned.messages.len().saturating_sub(keep_recent);
+    for i in 0..owned.messages.len().min(boundary) {
+        if matches!(owned.messages[i].role, Role::System) {
+            continue;
+        }
+        let body = owned.messages[i].content.clone();
+        if body.len() > limits.max_pair_bytes {
+            let cut = floor_char_boundary(&body, limits.max_pair_bytes.saturating_sub(12));
+            owned.messages[i].content = format!("{}…[fitted]", &body[..cut]);
+            report.truncated = report.truncated.saturating_add(1);
+        }
+    }
+
+    // 2) 驱逐：保护区暂存 ⇒ 只对前缀用既有 `apply_context_budget`。
+    //    预算要同时扣掉「生成余量」**和「保护区自身占用」**：不扣保护区 ⇒ 前缀
+    //    驱逐不足，拼回去照样超窗，被误判成「压不进」（本机实测 est 2333 > 2000）。
+    let gen = request.max_tokens;
+    let mut prefix: Vec<crate::l1_action::nt_core_llm::Message> =
+        owned.messages.drain(0..owned.messages.len().min(boundary)).collect();
+    let protected: Vec<crate::l1_action::nt_core_llm::Message> =
+        std::mem::take(&mut owned.messages);
+    let protected_est = estimate_messages_tokens(&protected) as u32;
+    let budget = target_tokens
+        .saturating_sub(gen)
+        .saturating_sub(protected_est)
+        .max(1) as usize;
+    let before = prefix.len();
+    let res = apply_context_budget(&mut prefix, budget);
+    if !res.within_budget {
+        report.protected_hits = report.protected_hits.saturating_add(1);
+    }
+    report.dropped = before.saturating_sub(prefix.len()) as u32;
+
+    owned.messages = prefix;
+    owned.messages.extend(protected);
+
+    // 3) 末段上限：最后 keep_recent 条（会话末尾那一段）的字节不得超过
+    //    last_section_bytes —— 它是会话的承重墙之一。这里从段里**最旧**的开始丢，
+    //    绝不丢最后一条（当前请求）；丢到只剩一条仍超限 ⇒ fits=false，如实报告，
+    //    不假装压进去了。
+    let section_start = owned
+        .messages
+        .len()
+        .saturating_sub(limits.keep_recent.max(1));
+    let last_idx = owned.messages.len().saturating_sub(1);
+    let mut section_est: usize = owned.messages[section_start..]
+        .iter()
+        .map(|m| estimate_tokens(&m.content) + 4)
+        .sum();
+    let mut idx = section_start;
+    while section_est > limits.last_section_bytes && idx < last_idx {
+        let removed = estimate_tokens(&owned.messages[idx].content) + 4;
+        owned.messages.remove(idx);
+        section_est = section_est.saturating_sub(removed);
+        report.protected_hits = report.protected_hits.saturating_add(1);
+        // remove 后同一索引处是下一条，idx 不增
+    }
+
+    report.est_tokens = estimate_request_tokens(&owned);
+    report.fits = report.est_tokens <= target_tokens;
+    (owned, report)
 }
 
 /// 对请求做出口压缩。无压缩时返回 `Cow::Borrowed`（零拷贝）。

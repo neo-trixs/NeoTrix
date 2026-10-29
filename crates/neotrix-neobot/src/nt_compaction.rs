@@ -150,6 +150,64 @@ pub struct CompactionReceipt {
 /// - **旧摘要清算失败** ⇒ **不**返回 `Err`（只往 stderr 留一行）⇒ 摘要已经
 ///   成功落库了，清算只是「把冗余视图删掉」⇒ 不该因此判本轮失败；
 ///   代价是库里暂时留两条摘要行（读侧仍只取最新那条 ⇒ 不重复注入）。
+/// 按**上下文压力**收紧压缩口径（动态窗口闭环的 compaction 侧，2026-10-29）。
+///
+/// 目标：窗口吃紧时**更早压、压得更狠**（保留更少条数、更早触发）。
+/// 三条硬边界（缺一即变成「为了不断线而丢历史」的借口）：
+/// 1. `keep_recent` 下限 1 —— 保留 0 条等于把整段历史变成摘要，不可逆；
+/// 2. 收紧幅度封顶（最多减一半），压力噪声不会让长会话突然只剩一条；
+/// 3. 压力比不可用（NaN/≤0）⇒ 原样返回 = 与改动前逐字节一致。
+///
+/// 探针：去掉 `.max(1)` ⇒ `pressure_never_zeroes_the_keep_window` 变红。
+pub fn pressure_compaction_limits(
+    keep_recent: usize,
+    max_chars: usize,
+    pressure_ratio: f64,
+) -> (usize, usize) {
+    if !pressure_ratio.is_finite() || pressure_ratio <= 0.0 {
+        return (keep_recent, max_chars);
+    }
+    let r = pressure_ratio.clamp(0.0, 1.0);
+    let keep = ((keep_recent as f64) * (1.0 - r)).ceil() as usize;
+    let keep = keep.clamp(1, keep_recent.max(1));
+    // 字符口径同样收紧（但不能收到 0：0 = 不压，反而更危险）
+    let chars = ((max_chars as f64) * (1.0 - r)).ceil() as usize;
+    let chars = chars.clamp(max_chars / 2, max_chars.max(1));
+    (keep, chars)
+}
+
+#[cfg(test)]
+mod pressure_compaction_tests {
+    use super::*;
+
+    #[test]
+    fn no_pressure_is_identity() {
+        assert_eq!(pressure_compaction_limits(8, 6000, 0.0), (8, 6000));
+        assert_eq!(pressure_compaction_limits(8, 6000, f64::NAN), (8, 6000));
+    }
+
+    #[test]
+    fn pressure_tightens_monotonically_within_bounds() {
+        let mut last_keep = usize::MAX;
+        let mut last_chars = usize::MAX;
+        for r in [0.1, 0.3, 0.6, 1.0] {
+            let (k, c) = pressure_compaction_limits(8, 8000, r);
+            assert!(k <= last_keep && c <= last_chars, "ratio={r} 未收紧: {k},{c}");
+            last_keep = k;
+            last_chars = c;
+        }
+    }
+
+    #[test]
+    fn pressure_never_zeroes_the_keep_window() {
+        // 100% 压力也只能压到 1 条（0 条 = 整段历史变摘要，不可逆）
+        assert_eq!(pressure_compaction_limits(8, 8000, 1.0).0, 1);
+        // 收紧幅度封顶一半
+        assert_eq!(pressure_compaction_limits(1, 8000, 1.0).1, 4000);
+        // 探针：删掉 clamp(1, ..) ⇒ 本测试第一条红。
+    }
+}
+
 pub fn maybe_persist_compaction(
     store: &NeobotStore,
     convo_id: &str,

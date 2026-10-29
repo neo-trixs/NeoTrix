@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::consciousness::{CrystalConsciousness, EvolutionPhase, MemoryType, ReasoningType};
-use super::nt_self_regulation::{IntakeWindow, ReasonBudget};
+use super::nt_self_regulation::{IntakeWindow, ReasonBudget, trim_reason_passes};
 
 /// `causal_rules` 表入意识时的记忆域标签（唯一语义锚点：本桥接只认这一域）。
 ///
@@ -179,7 +179,22 @@ impl NtDbAwakening {
         );
         Self::link_edges(&conn, consciousness, &node_mem, budget.edges, &mut report)?;
         stage(budget, &format!("edges done: {}", report.connections));
-        Self::reason_passes(consciousness, &domain_seed, budget.reason_passes, &mut report);
+        // 动态窗口闭环（2026-10-29）：窗口压力高 ⇒ **下调思考预算**（跨域推理最吃窗口）。
+        // 压力来自 `nt_ctx_gauge`（网关侧真实溢出/成功计数），不是猜测值。
+        // 边界：无压力 ⇒ 原样；压力满 ⇒ 下限 1（不许把推理关掉，见 `trim_reason_passes`）。
+        let gauge = neotrix_neobot::nt_ctx_gauge::CtxGauge::snapshot();
+        let pressure = gauge.pressure_ratio(gauge.successes);
+        let passes = trim_reason_passes(budget.reason_passes, pressure);
+        if passes != budget.reason_passes {
+            stage(
+                budget,
+                &format!(
+                    "reason budget trimmed {} -> {} (context pressure {:.2})",
+                    budget.reason_passes, passes, pressure
+                ),
+            );
+        }
+        Self::reason_passes(consciousness, &domain_seed, passes, &mut report);
         stage(budget, &format!("reason done: chains={}", report.chains));
 
         report.phase_after = Some(consciousness.phase.clone());

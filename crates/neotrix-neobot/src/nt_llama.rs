@@ -18,6 +18,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -67,6 +68,168 @@ pub fn llamacpp_port() -> u16 {
     port_from_url(&llamacpp_base_url()).unwrap_or(8080)
 }
 
+// ═══════════════════════════════════════════════════════════
+// 动态上下文窗口 — 口径与下限
+// ═══════════════════════════════════════════════════════════
+
+/// 运行时**收缩**下限：低于此值长对话必碎，且再缩无益 ⇒ 交给出口压缩
+/// (`nt_context_shrink::shrink_request_to_fit`) 而不是继续砍窗口。
+pub const CTX_FLOOR: u32 = 8_192;
+
+/// **启动**阶梯的绝对下限：低于此连系统提示都装不下，视为「这台机器起不来」。
+/// 比 `CTX_FLOOR` 低是因为纯 Transformer 大模型在 8192 上直接 OOM 时，
+/// 宁可起一个 2048 的残窗口也不能起不来（旧逻辑同样落到 2048/4096 档）。
+pub const CTX_BOOT_FLOOR: u32 = 2_048;
+
+/// 扩窗预留：`--ctx-size` 必须同时装下 prompt 与生成，故按「请求所需 token
+/// + 生成余量」向上取档。8192 = 既有 `max_tokens` 缺省档的量级。
+const CTX_GROW_RESERVE: u32 = 8_192;
+
+/// 架构天花板：Qwen3.5/3.6/3.8 混合架构（Gated DeltaNet，KV 不随层数线性增长）
+/// 的原生窗口；纯 Transformer 取 32768（旧档 4096 是**测速档**不是能力档，
+/// 正是对话被 `context_length_exceeded` 打断的第一现场）。
+const ARCH_CEILING_HYBRID: u32 = 262_144;
+const ARCH_CEILING_DENSE: u32 = 32_768;
+
+/// 每 token 的 KV 预算（本仓实测口径，见 `compute_optimal_config` 的预算注释块）：
+/// 混合架构 @q4_0 ≈ 5.6KB；纯 Transformer 取 32KB（8B 级 f16 64KB 的折半，
+/// 因为我方默认 `-ctk/-ctv q4_0..q8_0` 已把 KV 压到该量级）。
+const KV_BYTES_PER_TOKEN_HYBRID: u64 = 5_600;
+const KV_BYTES_PER_TOKEN_DENSE: u64 = 32_000;
+
+/// 当前**实际生效**的 ctx（0 = 本机从未成功起过 llama-server）。
+///
+/// 单点发布：只在 `spawn_and_wait` 成功后写，读侧（模型池 / UI / 路由）不必
+/// await `Mutex<LlamaServerConfig>`。不用 `config.ctx_size` 代替它：那个字段
+/// 在启动失败的回退过程中会先于真实服务状态变动。
+static LIVE_CTX_TOKENS: AtomicU32 = AtomicU32::new(0);
+
+pub fn live_ctx_tokens() -> u32 {
+    LIVE_CTX_TOKENS.load(Ordering::Relaxed)
+}
+
+fn publish_live_ctx(tokens: u32, max: u32) {
+    LIVE_CTX_TOKENS.store(tokens, Ordering::Relaxed);
+    LIVE_MAX_CTX.store(max, Ordering::Relaxed);
+}
+
+/// 当前窗口的**天花板**（能力上限，非此刻生效档）。0 = 本进程从未起过服务。
+pub fn live_max_ctx() -> u32 {
+    LIVE_MAX_CTX.load(Ordering::Relaxed)
+}
+
+static LIVE_MAX_CTX: AtomicU32 = AtomicU32::new(0);
+
+/// 从 `vm_stat` 首行取页大小。
+///
+/// 本机实测格式（不是猜的）：
+/// `Mach Virtual Memory Statistics: (page size of 16384 bytes)`
+/// ⇒ 页大小在**括号里的句子中间**，不是「KEY: value」行 —— 首版按 `Page size`
+/// 开头的键值行去取，实测恒取不到（会静默退化成 None ⇒ 扩窗闸永不开）。
+/// 判据：找到含 "page size" 的行，取其后第一段连续数字。
+fn parse_vm_stat_page_size(text: &str) -> Option<f64> {
+    let line = text.lines().find(|l| l.to_ascii_lowercase().contains("page size"))?;
+    let lower = line.to_ascii_lowercase();
+    let at = lower.find("page size")? + "page size".len();
+    let rest = &line[at..];
+    let digits: String = rest
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    let n = digits.parse::<f64>().ok()?;
+    if n > 0.0 && n <= 1_048_576.0 {
+        Some(n)
+    } else {
+        None
+    }
+}
+
+/// 扩窗可行性判据（纯函数）：新窗口的 KV 增量是否放得进可回收内存。
+///
+/// `reclaimable_gb = None` ⇒ 返回 `true`（**放行**）：没有证据时不该拒绝扩窗，
+/// 否则一台读不到 vm_stat 的机器就永远停在收缩档 —— 「不知道」不等于「不够」，
+/// 但也不许把它当成「够」写进日志（调用方负责如实记）。
+/// 判据用**增量**（新档 − 现档）而不是新档全量：KV 已分配的部分不会重新要。
+fn ctx_grow_fits_memory(target: u32, current: u32, hybrid: bool, model_size_gb: f64, reclaimable_gb: Option<f64>) -> bool {
+    let room = match reclaimable_gb {
+        Some(g) if g.is_finite() => g,
+        _ => return true,
+    };
+    let base = if hybrid { KV_BYTES_PER_TOKEN_HYBRID } else { KV_BYTES_PER_TOKEN_DENSE };
+    let scale = if model_size_gb.is_finite() { (model_size_gb / 4.0).clamp(1.0, 8.0) } else { 4.0 };
+    let per_tok = (base as f64 * scale).max(1.0) as u64;
+    let delta = target.saturating_sub(current) as u64;
+    (delta.saturating_mul(per_tok) as f64) <= room * 1024.0 * 1024.0 * 1024.0
+}
+
+/// 动态 ctx 总开关：`NEOTRIX_DYNAMIC_CTX=0`（或 `off`）退回纯静态分档。
+/// 默认开 —— 「对话不因窗口打断」是目标行为，关掉是逃生口。
+pub fn dynamic_ctx_enabled_from_env() -> bool {
+    dynamic_ctx_enabled_from_value(std::env::var("NEOTRIX_DYNAMIC_CTX").ok().as_deref())
+}
+
+/// 纯函数版（可对夹具做单测，不改进程 env —— 并行测试会串账）。
+/// 语义：未设置 = 开；`0` / `off` / 空串 = 关；其余（`1`/`on`/任意值）= 开。
+pub fn dynamic_ctx_enabled_from_value(raw: Option<&str>) -> bool {
+    match raw {
+        None => true,
+        Some(v) => !(v.trim() == "0" || v.trim().eq_ignore_ascii_case("off") || v.trim().is_empty()),
+    }
+}
+
+/// 运行时收缩的下一档：对半减，钳到 `CTX_FLOOR`。
+/// `None` = 已在（或已低于）下限，再缩无益 —— 不许**抬高**已在低档的窗口。
+pub fn next_ctx_down(current: u32) -> Option<u32> {
+    let floor = CTX_FLOOR.min(current);
+    let next = (current / 2).max(floor);
+    if next >= current {
+        None
+    } else {
+        Some(next)
+    }
+}
+
+/// 启动阶梯的下一档：对半减，钳到 `CTX_BOOT_FLOOR`。
+fn next_ctx_down_for_boot(current: u32) -> Option<u32> {
+    if current <= CTX_BOOT_FLOOR {
+        return None;
+    }
+    Some((current / 2).max(CTX_BOOT_FLOOR))
+}
+
+/// 不小于 `n` 的最小 2 的幂（夹在 u32 内）。窗口档位一律走 2 的幂，
+/// 与启动/收缩阶梯同基，避免出现「缩一档反而比需求大很多」的错档。
+pub fn ctx_pow2_at_least(n: u32) -> u32 {
+    let mut p: u64 = CTX_BOOT_FLOOR as u64;
+    while p < n as u64 && p < (u32::MAX as u64) / 2 {
+        p *= 2;
+    }
+    p.min(u32::MAX as u64) as u32
+}
+
+/// 把「请求需要的 token 数」折成窗口档位：向上取 2 的幂，并预留生成余量，
+/// 最后夹在 `[CTX_FLOOR, ceiling]` 内。纯函数（可对夹具测试，不碰进程）。
+pub fn ctx_target_for(required_tokens: u32, ceiling: u32) -> u32 {
+    let want = (required_tokens as u64 + CTX_GROW_RESERVE as u64).min(u32::MAX as u64) as u32;
+    ctx_pow2_at_least(want).min(ceiling.max(CTX_FLOOR))
+}
+
+/// 收缩/扩窗目标的合法区间：不得低于**运行下限**，也不得高于当前配置上限。
+/// 返回 `None` 表示请求本身不可满足（例如 target < CTX_FLOOR 而当前已在 floor）。
+pub fn clamp_ctx_target(target: u32, floor: u32, ceiling: u32) -> Option<u32> {
+    let floor = floor.min(ceiling);
+    if target < floor {
+        // 只要当前还高于 floor 就能继续缩；已到 floor 再要求更低 ⇒ 无解
+        return None;
+    }
+    Some(target.min(ceiling))
+}
+
+// ═══════════════════════════════════════════════════════════
+// GGUF header — 模型原生窗口真源
+// ═══════════════════════════════════════════════════════════
+
 /// 本地模型体积上限 (GiB，与扫描口径 `metadata.len()/1024³` 同单位）。
 /// 超过则不纳入模型池 UI（装不进本机内存）。
 ///
@@ -92,7 +255,209 @@ pub fn default_max_model_gb_for_ram(total_ram_gb: f64) -> f64 {
     (total_ram_gb - 9.0).max(3.0)
 }
 
+/// GGUF 元数据里表示「原生/训练上下文长度」的键名候选（按后缀匹配）。
+///
+/// 转换脚本跨版本改过命名（`<arch>.n_ctx` → `llm.context_length`），故按后缀
+/// 而不是全等匹配：任何以这些片段结尾的数值键都算原生窗口候选。
+const GGUF_CTX_KEY_SUFFIXES: [&str; 4] = ["context_length", "n_ctx_train", "n_ctx", "max_position_embeddings"];
 
+/// 只读 header 的前 16 MiB：真实 GGUF 元数据在 KB 量级，超限即视为畸形输入放弃。
+const GGUF_HEADER_READ_BYTES: u64 = 16 * 1024 * 1024;
+
+/// 原生窗口的可信区间：<1K 没意义，>32M 是脏数。
+const GGUF_CTX_MIN: u32 = 1_024;
+const GGUF_CTX_MAX: u32 = 33_554_432;
+
+/// KV 条数上限：超过即判脏头，不尝试遍历。
+const GGUF_KV_MAX: u64 = 100_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GgufType {
+    U8,
+    I8,
+    U16,
+    I16,
+    U32,
+    I32,
+    F32,
+    Bool,
+    Str,
+    Arr,
+    U64,
+    I64,
+    F64,
+}
+
+impl GgufType {
+    fn from_code(code: u32) -> Option<Self> {
+        Some(match code {
+            0 => Self::U8,
+            1 => Self::I8,
+            2 => Self::U16,
+            3 => Self::I16,
+            4 => Self::U32,
+            5 => Self::I32,
+            6 => Self::F32,
+            7 => Self::Bool,
+            8 => Self::Str,
+            9 => Self::Arr,
+            10 => Self::U64,
+            11 => Self::I64,
+            12 => Self::F64,
+            _ => return None,
+        })
+    }
+
+    /// 定长标量的字节数；字符串/数组是变长 ⇒ None（调用方单独处理）。
+    fn fixed_size(self) -> Option<usize> {
+        Some(match self {
+            Self::U8 | Self::I8 | Self::Bool => 1,
+            Self::U16 | Self::I16 => 2,
+            Self::U32 | Self::I32 | Self::F32 => 4,
+            Self::U64 | Self::I64 | Self::F64 => 8,
+            Self::Str | Self::Arr => return None,
+        })
+    }
+}
+
+/// 长度前缀字节流的游标读取器（全切片访问 ⇒ 越界一律 `None`，无 `unsafe`）。
+struct ByteCursor<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> ByteCursor<'a> {
+    fn new(buf: &'a [u8]) -> Self {
+        Self { buf, pos: 0 }
+    }
+
+    fn remaining(&self) -> usize {
+        self.buf.len().saturating_sub(self.pos)
+    }
+
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let end = self.pos.checked_add(n)?;
+        let slice = self.buf.get(self.pos..end)?;
+        self.pos = end;
+        Some(slice)
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        let b: [u8; 4] = self.take(4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(b))
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        let b: [u8; 8] = self.take(8)?.try_into().ok()?;
+        Some(u64::from_le_bytes(b))
+    }
+
+    /// GGUF 字符串 = u64 长度 + UTF-8 字节。非法 UTF-8 退化为替换串（只影响键名
+    /// 匹配；字节已按长度消耗 ⇒ 遍历位置不错位）。
+    fn string(&mut self) -> Option<String> {
+        let len = usize::try_from(self.u64()?).ok()?;
+        let bytes = self.take(len)?;
+        Some(String::from_utf8_lossy(bytes).into_owned())
+    }
+
+    /// 读一个标量并转成 i128（浮点向下取整；负数保留，由调用方判可信区间）。
+    fn scalar_number(&mut self, ty: GgufType) -> Option<i128> {
+        Some(match ty {
+            GgufType::U8 => self.take(1)?[0] as i128,
+            GgufType::I8 => self.take(1)?[0] as i8 as i128,
+            GgufType::Bool => self.take(1)?[0] as i128,
+            GgufType::U16 => u16::from_le_bytes(self.take(2)?.try_into().ok()?) as i128,
+            GgufType::I16 => i16::from_le_bytes(self.take(2)?.try_into().ok()?) as i128,
+            GgufType::U32 => self.u32()? as i128,
+            GgufType::I32 => (self.u32()? as i32) as i128,
+            GgufType::F32 => f32::from_le_bytes(self.take(4)?.try_into().ok()?) as i128,
+            GgufType::U64 => self.u64()? as i128,
+            GgufType::I64 => (self.u64()? as i64) as i128,
+            GgufType::F64 => f64::from_le_bytes(self.take(8)?.try_into().ok()?) as i128,
+            GgufType::Str | GgufType::Arr => return None,
+        })
+    }
+
+    /// 跳过数组载荷（定长元素整块跳；字符串数组逐个跳；嵌套数组判不可信）。
+    /// 必须跳对长度，否则后续 KV 全部错位 —— 错位的解析比失败更危险。
+    fn skip_array(&mut self, elem: GgufType, count: u64) -> Option<()> {
+        if let Some(size) = elem.fixed_size() {
+            let total = size.checked_mul(usize::try_from(count).ok()?)?;
+            if total > self.remaining() {
+                return None;
+            }
+            self.take(total)?;
+            return Some(());
+        }
+        if elem == GgufType::Str {
+            for _ in 0..count {
+                self.string()?;
+            }
+            return Some(());
+        }
+        None
+    }
+}
+
+/// 从 GGUF header 读模型**原生**最大窗口；拿不到返回 `None`（不猜）。
+///
+/// 为什么自己解析：`compute_optimal_config` 手里只有文件名，按文件名分档已经错过
+/// 两次（非混合架构误判成混合、原生 262144 当成 4096）。窗口是模型的**能力事实**，
+/// 应当从权重里读，而不是从文件名猜。
+pub fn gguf_max_context_tokens(path: &Path) -> Option<u32> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(path).ok()?;
+    let mut head: Vec<u8> = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::BufReader::new(file.take(GGUF_HEADER_READ_BYTES)), &mut head).ok()?;
+    parse_gguf_max_context(&head)
+}
+
+/// 纯函数版：可对字节夹具做单测，不碰文件系统（换机器/无权重时照样有证据）。
+pub fn parse_gguf_max_context(head: &[u8]) -> Option<u32> {
+    let mut cur = ByteCursor::new(head);
+    if cur.take(4)? != b"GGUF" {
+        return None;
+    }
+    let version = cur.u32()?;
+    // v1 布局（n_tensors/n_kv 为 u32）极罕见，各转换脚本均已产出 v2/v3 ⇒ 不支持。
+    if !(2..=3).contains(&version) {
+        return None;
+    }
+    cur.u64()?; // n_tensors —— 与窗口无关，但必须跳过
+    let n_kv = cur.u64()?;
+    if n_kv > GGUF_KV_MAX {
+        return None;
+    }
+
+    let mut best: Option<u32> = None;
+    for _ in 0..n_kv {
+        let key = cur.string()?;
+        let ty = GgufType::from_code(cur.u32()?)?;
+        let numeric: Option<i128> = match ty {
+            GgufType::Arr => {
+                let elem = GgufType::from_code(cur.u32()?)?;
+                let count = cur.u64()?;
+                cur.skip_array(elem, count)?;
+                // 数组长度对「窗口」无意义 ⇒ 不取
+                None
+            }
+            GgufType::Str => cur.string()?.trim().parse::<i64>().ok().map(i128::from),
+            scalar => Some(cur.scalar_number(scalar)?),
+        };
+        let wants_ctx = GGUF_CTX_KEY_SUFFIXES.iter().any(|s| key.ends_with(s));
+        if wants_ctx {
+            if let Some(n) = numeric {
+                if let Ok(v) = u32::try_from(n) {
+                    if (GGUF_CTX_MIN..=GGUF_CTX_MAX).contains(&v) {
+                        // 多个候选键并存时取最大（原生窗口 ≥ 训练窗口）
+                        best = Some(best.map_or(v, |c| c.max(v)));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
 
 /// 同步问 `http://127.0.0.1:{port}/v1/models` 当前服务的是哪个模型。
 fn current_model_via_http(port: u16) -> Option<String> {
@@ -155,7 +520,48 @@ impl HardwareProfile {
                 }
             }
         }
+        // 读不到就兜底 16GB 必须**留痕**（与 `cap_for_ram` 的 "unreadable … assuming"
+        // 同律）：否则下一个读日志的人会以为本机真有 16GB，而所有内存推导都建立在
+        // 这个猜测上。
+        log::warn!("[llama] hw.memsize unreadable; assuming 16 GB for budget math");
         16
+    }
+
+    /// **可回收**内存（GiB）：`vm_stat` 的 free + inactive + speculative 页。
+    ///
+    /// 为什么不是 `hw.memsize`（总量）：扩窗前必须知道「现在还有多少地方放 KV」。
+    /// 拿总量判会通过在构建/其他窗口吃满内存时仍然去扩，结果是一次注定 OOM 的
+    /// 重启 —— 而重启就是对话中断，正好违背本模块的目标。
+    /// Apple Silicon 统一内存下 inactive/speculative 页可回收（压缩层之上），
+    /// 与我仓门 `nt_mem_gate.sh` 的 avail 口径同源（同三档相加）。
+    ///
+    /// 读不到 / 解析失败 ⇒ `None`（**不兜底成某个数** —— 兜底会把「不知道」伪装成
+    /// 「够」；调用方须把 None 当作「无证据」处理）。
+    pub fn reclaimable_ram_gb() -> Option<f64> {
+        let out = Command::new("vm_stat").output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let page_size = parse_vm_stat_page_size(&text)?;
+        let mut sum_pages: f64 = 0.0;
+        for line in text.lines() {
+            let l = line.trim();
+            if l.starts_with("Pages free:")
+                || l.starts_with("Pages inactive:")
+                || l.starts_with("Pages speculative:")
+            {
+                if let Some(n) = l.split(':').nth(1).and_then(|v| v.trim().trim_end_matches('.').parse::<f64>().ok()) {
+                    sum_pages += n;
+                }
+            }
+        }
+        let gb = sum_pages * page_size / (1024.0 * 1024.0 * 1024.0);
+        if gb.is_finite() && gb >= 0.0 {
+            Some(gb)
+        } else {
+            None
+        }
     }
 
     fn detect_chip() -> (String, bool) {
@@ -612,6 +1018,30 @@ pub struct LlamaServerConfig {
     pub n_gpu_layers: i32,
     pub parallel: u32,
     pub extra_args: Vec<String>,
+    /// 动态上下文窗口开关（运行时可扩可缩）。
+    ///
+    /// true ⇒ `current_ctx` 是**唯一**下发给 `--ctx-size` 的值，`ctx_size` 退化为
+    /// 「启动目标」；false ⇒ 行为与开关出现前完全一致（`current_ctx` 恒等于
+    /// `ctx_size`）。逃生口：`NEOTRIX_DYNAMIC_CTX=0`。
+    pub dynamic_ctx: bool,
+    /// 窗口天花板（最大极限制）= 架构上限 ∩ GGUF 原生窗口 ∩ 硬件 KV 预算。
+    ///
+    /// `adjust_ctx` 的任何目标都夹在 `[min_ctx, max_ctx]` 内。与 `ctx_size` 分开
+    /// 是必要的：启动阶梯可能把生效档压到 `ctx_size` 之下，而**天花板不该跟着降**
+    /// —— 否则一次 OOM 就永久失去长窗口能力（对话再次被 `context_length_exceeded`
+    /// 打断，正是本模块要消除的现象）。
+    pub max_ctx: u32,
+    /// 运行时收缩底线：低于此窗口再缩无益，交给出口压缩而非砍窗口。
+    ///
+    /// 初值 = `CTX_FLOOR`；若启动阶梯被迫起在更低档，则钳到那一档（底线不能
+    /// 高于「本机实测起得来」的窗口）。
+    pub min_ctx: u32,
+    /// 当前**生效**窗口（真正进 `--ctx-size` 的那个数）。
+    ///
+    /// ⚠️ 与 `ctx_size` 的区分：`ctx_size` 是启动目标/上一次成功档，`current_ctx`
+    /// 是此刻服务的窗口。读「还能装多少」必须用后者（`live_ctx_tokens()` 是它的
+    /// 无锁镜像）。二者在 `dynamic_ctx = false` 时恒等。
+    pub current_ctx: u32,
     /// FlashAttention (-fa 1) — 实测 +7% throughput
     pub flash_attn: bool,
     /// KV cache quantization type (-ctk / -ctv)
@@ -673,6 +1103,12 @@ impl Default for LlamaServerConfig {
             n_gpu_layers: 99,
             parallel: 1,
             extra_args: vec![],
+            dynamic_ctx: dynamic_ctx_enabled_from_env(),
+            // 默认档（4096）没有 GGUF 可解析 ⇒ 天花板取架构保守上限，
+            // 但绝不低于启动目标本身，否则 clamp 会把窗口反向压小。
+            max_ctx: ARCH_CEILING_DENSE.max(4096),
+            min_ctx: CTX_FLOOR.min(4096),
+            current_ctx: 4096,
             flash_attn: true,     // 实测 +7%
             kv_cache_type: "q4_0".to_string(),  // 实测最优
             load_mode: "mlock".to_string(),     // llama.cpp 0.3.0
@@ -690,6 +1126,111 @@ impl Default for LlamaServerConfig {
 }
 
 impl LlamaServerConfig {
+    /// 此刻应下发的窗口（动态档优先，并保证不倒退回 0）。
+    pub fn effective_ctx(&self) -> u32 {
+        if self.dynamic_ctx {
+            self.current_ctx.max(1)
+        } else {
+            self.ctx_size
+        }
+    }
+
+    /// 把窗口档位写回配置（保持 `ctx_size` 与生效档在静态模式下不分叉）。
+    pub fn set_ctx(&mut self, ctx: u32) {
+        self.current_ctx = ctx;
+        if !self.dynamic_ctx {
+            self.ctx_size = ctx;
+        }
+    }
+
+    /// 收缩一档。返回 `None` = 已在底线（调用方应转交出口压缩，不是继续砍窗口）。
+    pub fn shrink_ctx_step(&mut self) -> Option<u32> {
+        let cur = self.effective_ctx();
+        let next = next_ctx_down(cur).or_else(|| if cur > self.min_ctx { Some(self.min_ctx) } else { None })?;
+        let next = next.max(self.min_ctx).min(cur);
+        if next >= cur {
+            return None;
+        }
+        self.set_ctx(next);
+        Some(next)
+    }
+
+    /// 扩窗到「容纳 `required_tokens` + 生成余量」的档位，夹在 `[min_ctx, max_ctx]`。
+    ///
+    /// 返回 `None` = 现窗已容得下（或天花板已到），**不扩** —— 扩窗要花一次重启，
+    /// 不该为「本来就装得下」的请求白付代价。
+    pub fn grow_ctx_for(&mut self, required_tokens: u32) -> Option<u32> {
+        if !self.dynamic_ctx {
+            return None;
+        }
+        let cur = self.effective_ctx();
+        let ceiling = self.max_ctx.max(self.min_ctx);
+        let need = (required_tokens as u64 + CTX_GROW_RESERVE as u64).min(u32::MAX as u64) as u32;
+        if need <= cur || ceiling <= cur {
+            return None;
+        }
+        // 需求超过天花板时给到天花板（尽力而为；剩下的交出口压缩）
+        let target = ctx_pow2_at_least(need).min(ceiling);
+        if target <= cur {
+            return None;
+        }
+        self.set_ctx(target);
+        Some(target)
+    }
+
+    /// KV 预算（字节）：当前窗口 × 每 token KV 成本。
+    ///
+    /// 混合架构（Gated DeltaNet，`full_attention_interval = 4`）只有 1/4 的层随
+    /// 上下文增长 ⇒ q4_0 下 ~5.6KB/token；纯 Transformer 取 32KB/token（f16 64KB
+    /// 折半，因我方默认已压 KV）。口径来自本文件 ctx 预算注释块，不是上游常数
+    /// ⇒ 只做**档够不够得着**的粗判，不做绝对承诺。
+    pub fn kv_budget_bytes(&self, hybrid: bool) -> u64 {
+        let per_tok = if hybrid { KV_BYTES_PER_TOKEN_HYBRID } else { KV_BYTES_PER_TOKEN_DENSE };
+        (self.effective_ctx() as u64).saturating_mul(per_tok)
+    }
+
+    /// 在 `[CTX_BOOT_FLOOR, ceiling]` 的 2 的幂阶梯上，找 KV 预算装得进
+    /// `available_gb` 的最大档。一档都不装得下 ⇒ `CTX_BOOT_FLOOR`
+    /// （宁可起残窗，不能起不来）。纯函数，可对夹具测试。
+    ///
+    /// `model_size_gb` 参与 KV 单价：KV/层随模型规模增长 ≈ 随权重增长，以
+    /// 4GB 为基准线性放大并钳在 [1x, 8x]。只用于「这档装得下吗」的粗判。
+    pub fn largest_affordable_ctx(ceiling: u32, hybrid: bool, available_gb: f64, model_size_gb: f64) -> u32 {
+        let avail = if available_gb.is_finite() {
+            (available_gb.max(0.0) as u64).saturating_mul(1 << 30)
+        } else {
+            0
+        };
+        // 读不到内存 ⇒ 必须**喊出来**（colibri `cap_for_ram` 的 "MemAvailable is
+        // unreadable or too low; assuming 8 GB" 同律）：静默兜底会让下一个读日志的人
+        // 以为「本机内存真的只够这一档」。
+        if !available_gb.is_finite() {
+            log::warn!(
+                "[llama] RAM budget unreadable (available_gb={available_gb}); booting at the {CTX_BOOT_FLOOR} floor"
+            );
+        }
+        let base = if hybrid { KV_BYTES_PER_TOKEN_HYBRID } else { KV_BYTES_PER_TOKEN_DENSE };
+        let scale = if model_size_gb.is_finite() {
+            (model_size_gb / 4.0).clamp(1.0, 8.0)
+        } else {
+            4.0
+        };
+        let per_tok = (base as f64 * scale).max(1.0) as u64;
+        let ceiling = ceiling.max(CTX_BOOT_FLOOR);
+        let mut ctx = CTX_BOOT_FLOOR;
+        loop {
+            let next = (ctx.saturating_mul(2)).min(ceiling);
+            if next <= ctx || u64::from(next).saturating_mul(per_tok) > avail {
+                break;
+            }
+            ctx = next;
+            if ctx >= ceiling {
+                break;
+            }
+        }
+        ctx
+    }
+
     pub fn to_args(&self) -> Vec<String> {
         let mut args = vec![
             "-m".to_string(), self.model_path.to_string_lossy().to_string(),
@@ -697,7 +1238,9 @@ impl LlamaServerConfig {
             "--port".to_string(), self.port.to_string(),
             // 必须显式给: 省略时 llama.cpp 按 GGUF metadata 尝试分配满
             //    原生窗口 (Qwen3.5 = 262144), 在 16GB 机器上直接 OOM。
-            "--ctx-size".to_string(), self.ctx_size.to_string(),
+            // 动态窗口开启时下发 `current_ctx`（此刻真正该服务的窗口），否则
+            // 沿用 `ctx_size` —— 与开关出现前逐字节一致。
+            "--ctx-size".to_string(), self.effective_ctx().to_string(),
             "--n-gpu-layers".to_string(), self.n_gpu_layers.to_string(),
             "--parallel".to_string(), self.parallel.to_string(),
             "--batch-size".to_string(), self.batch_size.to_string(),
@@ -793,7 +1336,6 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
         .unwrap_or(7.0);
     let n_gpu_layers = if hw.is_apple_silicon { 99 } else { 35 };
     let system_reserved_gb = 4.0;
-    let _available_gb = (hw.total_ram_gb as f64 - model_size_gb - system_reserved_gb).max(2.0);
     // threads：有 GPU 时取 P 核数（夹 2..=8），多于 P 核反慢
     // （上游 token_generation_performance_tips：-t 4 比 -t 7 快 9.1 vs 8.7；
     // Hannecke：N 不得大于 P 核数；M5=4P 取 4，M4 Max=12P 取 8）。
@@ -830,21 +1372,25 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
     //
     // 非混合架构走原来的保守分档 (纯 Transformer 的 KV 随层数线性增长)。
     let hybrid = is_qwen_hybrid(model_path);
-    let ctx_size: u32 = if hybrid {
-        if model_size_gb > 12.0 {
-            65536    // 27B+: 权重大, 但混合架构 KV 仍便宜
-        } else if model_size_gb > 5.0 {
-            131072   // 9B 级: 满足 thinking 的 128K 底线
-        } else {
-            262144   // ≤5GB (2B/4B): 原生窗口满配, KV 仅 ~1.5GB @q4_0
-        }
-    } else if model_size_gb > 12.0 {
-        2048   // 70B+ models: minimize context
-    } else if model_size_gb > 5.0 {
-        4096   // 7-14B models: 实测最优
-    } else {
-        8192   // Small models: can afford more context
+
+    // ── 动态窗口 (2026-10-29) ──
+    //
+    // 天花板 max_ctx = 架构上限 ∩ GGUF 原生窗口（读得到才钳）。
+    // 启动档 ctx_size = 装得进硬件 KV 预算的**最大档**（≈ 以前的分档，但不再
+    // 是其上限）；运行时向上扩到 ceiling、向下缩到 CTX_FLOOR（见
+    // `LlamaProcessManager::adjust_ctx`）。关键变化：**天花板不因一次 OOM 而沉久下降**。
+    //
+    // 每 token 的 KV 成本随层数增长 ≈ 随权重增长，故按体积线性放大（基准 4GB）。
+    // 口径：混合 q4_0 5.6KB（上方实测）、纯 Transformer 折半 f16 取 32KB；两者都只用于
+    // 「这一档装得下吗」的粗判，不是精确预算。
+    let arch_ceiling = if hybrid { ARCH_CEILING_HYBRID } else { ARCH_CEILING_DENSE };
+    let native_ctx = gguf_max_context_tokens(model_path);
+    let max_ctx = match native_ctx {
+        Some(n) => arch_ceiling.min(n),
+        None => arch_ceiling,
     };
+    let available_gb = (hw.total_ram_gb as f64 - model_size_gb - system_reserved_gb).max(2.0);
+    let ctx_size = LlamaServerConfig::largest_affordable_ctx(max_ctx, hybrid, available_gb, model_size_gb);
 
     // batch/ubatch：全档 b512/ub512（2026-10-15 本机实测，不再分档）。
     //
@@ -869,8 +1415,9 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
     let kv_cache_type = if model_size_gb <= 5.0 { "q8_0" } else { "q4_0" };
 
     log::info!(
-        "[llama] auto-config: {} | {}GB RAM | {} cores | model {:.1}GB | ctx {} ({}) | gpu {} | threads {}/{} | b {}/ub {} | fa=1 | kv={} | jinja=1",
-        hw.chip, hw.total_ram_gb, hw.cpu_cores, model_size_gb, ctx_size,
+        "[llama] auto-config: {} | {}GB RAM | {} cores | model {:.1}GB | ctx {} (max {}{}) ({}) | gpu {} | threads {}/{} | b {}/ub {} | fa=1 | kv={} | jinja=1",
+        hw.chip, hw.total_ram_gb, hw.cpu_cores, model_size_gb, ctx_size, max_ctx,
+        native_ctx.map(|n| format!("/gguf {n}")).unwrap_or_default(),
         if hybrid { "hybrid" } else { "dense" },
         n_gpu_layers, threads, threads_batch, batch_size, ubatch_size, kv_cache_type
     );
@@ -881,6 +1428,10 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
         host: "127.0.0.1".to_string(),
         port: llamacpp_port(),
         ctx_size,
+        dynamic_ctx: dynamic_ctx_enabled_from_env(),
+        max_ctx,
+        min_ctx: CTX_FLOOR.min(ctx_size),
+        current_ctx: ctx_size,
         n_gpu_layers,
         parallel: 1,
         extra_args: vec![],
@@ -915,13 +1466,24 @@ pub fn global_manager() -> &'static Arc<LlamaProcessManager> {
 }
 
 pub struct LlamaProcessManager {
-    config: Mutex<LlamaServerConfig>,
+    /// `Arc` 是必要的：看门狗与 `adjust_ctx` 都必须读到**当前**窗口档，而不是
+    /// 各自起线程时的快照。旧实现给看门狗一份 `Arc::new(config.clone())` 快照
+    /// ⇒ 运行时缩/扩窗后一旦服务掉线，看门狗会按**旧档**把它拉起来（动态窗口
+    /// 被无声撤销）。共享同一把锁才是「生效档 = 重启档」。
+    config: Arc<Mutex<LlamaServerConfig>>,
     child: Arc<Mutex<Option<Child>>>,
+    /// 串行化重启：并发 `adjust_ctx`（多个请求同时 overflow）会互相抢端口，
+    /// 第二个 llama-server 起来时 prefill 随机失败（见 `set_config` 文档）。
+    adjust_lock: Arc<Mutex<()>>,
 }
 
 impl LlamaProcessManager {
     pub fn new(config: LlamaServerConfig) -> Self {
-        Self { config: Mutex::new(config), child: Arc::new(Mutex::new(None)) }
+        Self {
+            config: Arc::new(Mutex::new(config)),
+            child: Arc::new(Mutex::new(None)),
+            adjust_lock: Arc::new(Mutex::new(())),
+        }
     }
 
     /// 全流程自适应启动: 硬件探测 → 选模型 → 计算参数 → 启动 → OOM回退 → 看门狗
@@ -948,14 +1510,20 @@ impl LlamaProcessManager {
         // 返回, 不会吃满 60s 超时。
         let mut ctx_fallbacks: Vec<u32> = Vec::new();
         let mut probe = base_config.ctx_size;
-        while probe >= 4096 {
+        while probe >= CTX_BOOT_FLOOR {
             ctx_fallbacks.push(probe);
-            probe /= 2;
+            probe = match next_ctx_down_for_boot(probe) {
+                Some(next) if next < probe => next,
+                _ => break,
+            };
         }
         let mut last_err = String::new();
         for &ctx in &ctx_fallbacks {
             let mut cfg = base_config.clone();
-            cfg.ctx_size = ctx;
+            cfg.set_ctx(ctx);
+            // 启动阶梯被迫起在低档 ⇒ 把收缩底线钳到该档（底线不能高于
+            // 「本机实测起得来」的窗口）；天花板 max_ctx 保持不变，后续仍可扩回去。
+            cfg.min_ctx = cfg.min_ctx.min(ctx);
             *self.config.lock().await = cfg.clone();
 
             log::info!("[llama] attempting ctx_size={}", ctx);
@@ -991,7 +1559,8 @@ impl LlamaProcessManager {
         for i in 0..60 {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             if Self::is_port_in_use(config.port).await {
-                log::info!("[llama] ready on port {} ({}s, ctx={})", config.port, i + 1, config.ctx_size);
+                publish_live_ctx(config.effective_ctx(), config.max_ctx);
+                log::info!("[llama] ready on port {} ({}s, ctx={})", config.port, i + 1, config.effective_ctx());
                 return Ok(());
             }
             // 检查进程是否提前退出 (try_wait 需要 &mut, MutexGuard 里是 &Child)
@@ -1012,11 +1581,13 @@ impl LlamaProcessManager {
 
     async fn spawn_watchdog(&self) {
         let child_arc = self.child.clone();
-        let config_arc = Arc::new(self.config.lock().await.clone());
+        let config_arc = self.config.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-                let port = config_arc.port;
+                // 每轮重新读共享配置：健康检查的是「此刻的生效档」，不是起监控时的快照
+                let cfg = config_arc.lock().await.clone();
+                let port = cfg.port;
                 if !Self::is_port_in_use(port).await {
                     log::warn!("[llama watchdog] server down, restarting...");
                     {
@@ -1024,8 +1595,8 @@ impl LlamaProcessManager {
                         if let Some(ref mut c) = *guard { let _ = c.kill(); }
                         *guard = None;
                     }
-                    let args = config_arc.to_args();
-                    if let Ok(new_child) = Command::new(&config_arc.executable)
+                    let args = cfg.to_args();
+                    if let Ok(new_child) = Command::new(&cfg.executable)
                         .args(&args)
                         .stdout(Stdio::piped())
                         .stderr(Stdio::piped())
@@ -1035,7 +1606,8 @@ impl LlamaProcessManager {
                         for _ in 0..30 {
                             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                             if Self::is_port_in_use(port).await {
-                                log::info!("[llama watchdog] restarted OK");
+                                publish_live_ctx(cfg.effective_ctx(), cfg.max_ctx);
+                                log::info!("[llama watchdog] restarted OK (ctx={})", cfg.effective_ctx());
                                 break;
                             }
                         }
@@ -1103,7 +1675,177 @@ impl LlamaProcessManager {
     pub async fn current_config(&self) -> LlamaServerConfig {
         self.config.lock().await.clone()
     }
+
+    /// 当前**生效**窗口（供模型池/路由/UI 读，不必 await 配置锁时用
+    /// [`live_ctx_tokens`]）。
+    pub async fn effective_ctx(&self) -> u32 {
+        self.config.lock().await.effective_ctx()
+    }
+
+    /// 运行时改窗口：只换 `--ctx-size`，其余参数与模型保持不动。
+    ///
+    /// 为什么用「重启进程」而不是热更新：上游 llama.cpp 的 `--ctx-size` 在
+    /// slot 分配时定死 KV 缓存尺寸，运行中无法改（无对应 control 端点）。
+    /// 故这里做的是**先停后起**的同序两步：
+    /// 1. 取 `adjust_lock`（串行化，防并发重启互相抢端口）；
+    /// 2. kill 旧进程；
+    /// 3. 写新档进共享 config；
+    /// 4. `spawn_and_wait` 起新进程；起不来则**回滚**到原档并重起，
+    ///    绝不把本机留在「配置已改但服务没起」的半死态。
+    ///
+    /// 返回实际生效的窗口。目标越界时夹到 `[min_ctx, max_ctx]`；
+    /// `dynamic_ctx = false` 时不改档，直接返回现值（开关语义 = 退回静态）。
+    ///
+    /// shortcut: 在途请求会在重启窗口里失败一次（llama-server 无优雅排水接口）。
+    /// 回访条件：上游提供 `/slots` 或 KV 重分配端点后改成热更。
+    pub async fn adjust_ctx(&self, new_ctx: u32) -> Result<u32, String> {
+        let _serial = self.adjust_lock.lock().await;
+        let (prev, mut cfg) = {
+            let guard = self.config.lock().await;
+            (guard.effective_ctx(), guard.clone())
+        };
+        if !cfg.dynamic_ctx {
+            log::debug!("[llama] dynamic_ctx off — ignore adjust_ctx({new_ctx})");
+            return Ok(prev);
+        }
+        let target = clamp_ctx_target(new_ctx, cfg.min_ctx, cfg.max_ctx)
+            .ok_or_else(|| format!("ctx target {new_ctx} unsatisfiable within [{}, {}]", cfg.min_ctx, cfg.max_ctx))?;
+        if target == prev {
+            return Ok(prev);
+        }
+        log::info!("[llama] adjust_ctx: {} → {}", prev, target);
+        cfg.set_ctx(target);
+        self.kill_child().await;
+        *self.config.lock().await = cfg.clone();
+        match self.spawn_and_wait(&cfg).await {
+            Ok(()) => {
+                publish_live_ctx(target, cfg.max_ctx);
+                Ok(target)
+            }
+            Err(e) => {
+                // 回滚：新档起不来（多半是 KV 装不下）⇒ 退回原档并收缩一档重试。
+                log::warn!("[llama] adjust_ctx({target}) failed: {e} — rolling back");
+                let mut back = cfg.clone();
+                back.set_ctx(prev);
+                self.kill_child().await;
+                if self.spawn_and_wait(&back).await.is_ok() {
+                    *self.config.lock().await = back.clone();
+                    publish_live_ctx(back.effective_ctx(), back.max_ctx);
+                } else {
+                    let mut shrunk = back.clone();
+                    if shrunk.shrink_ctx_step().is_none() {
+                        shrunk.set_ctx(CTX_BOOT_FLOOR.min(shrunk.max_ctx));
+                    }
+                    self.kill_child().await;
+                    self.spawn_and_wait(&shrunk).await?;
+                    *self.config.lock().await = shrunk.clone();
+                    publish_live_ctx(shrunk.effective_ctx(), shrunk.max_ctx);
+                    return Ok(shrunk.effective_ctx());
+                }
+                Err(format!("adjust_ctx to {target} failed: {e}"))
+            }
+        }
+    }
+
+    /// 观测到 `context_length_exceeded`：先把请求侧压下去（出口压缩由调用方做），
+    /// 这里负责**窗口侧**。策略：
+    /// - 若还能扩（`required_tokens` 大于现窗且天花板有余量）⇒ 扩窗，让这轮不中断；
+    /// - 若已在天花板 ⇒ 不缩窗（缩窗只会让后续更快溢出），交由出口压缩；
+    /// - 若是**内存**类失败（OOM / 进程退出）⇒ 用 [`shrink_ctx_once`]。
+    ///
+    /// 返回动作描述（供晶体状态/日志消费），`None` = 窗口侧无事可做。
+    pub async fn note_context_overflow(&self, required_tokens: u32) -> Option<&'static str> {
+        let cur = self.config.lock().await.effective_ctx();
+        if required_tokens > cur {
+            let mut cfg = self.config.lock().await.clone();
+            if cfg.grow_ctx_for(required_tokens).is_some() {
+                return match self.adjust_ctx(cfg.current_ctx).await {
+                    Ok(_) => Some("grown"),
+                    Err(e) => {
+                        log::warn!("[llama] grow skipped: {e}");
+                        Some("grow-failed")
+                    }
+                };
+            }
+            return Some("at-ceiling");
+        }
+        Some("request-too-long")
+    }
+
+    /// 内存压力类失败（OOM/进程被杀）⇒ 窗口收缩一档。
+    /// 已在底线返回 `None`：此时该做的是压缩，不是继续砍窗口。
+    pub async fn shrink_ctx_once(&self) -> Option<u32> {
+        let mut cfg = self.config.lock().await.clone();
+        let next = cfg.shrink_ctx_step()?;
+        match self.adjust_ctx(next).await {
+            Ok(effective) => Some(effective),
+            Err(e) => {
+                log::warn!("[llama] shrink_ctx_once({next}) failed: {e}");
+                None
+            }
+        }
+    }
+
+    /// 按需扩窗（ConversationBudget/路由压力反推）。已在目标档时是 no-op。
+    pub async fn grow_ctx_for_request(&self, required_tokens: u32) -> Option<u32> {
+        let mut cfg = self.config.lock().await.clone();
+        // 先记下**扩之前**的窗口：`grow_ctx_for` 会把 cfg 改成目标档，之后再取
+        // effective_ctx() 就成了「target 减 target」= 增量恒 0 ⇒ 闸门恒开（形同虚设）。
+        let from_ctx = cfg.effective_ctx();
+        let target = cfg.grow_ctx_for(required_tokens)?;
+        // ── 扩窗前先量**可回收内存**（colibri `cap_for_ram` 的同型纪律）──
+        //
+        // 为什么这一步不可省：扩窗 = 重启 llama-server。一次内存不足的扩窗会
+        // 「杀掉正在服务的进程 → 新进程 OOM → 回滚再重启」，用户看到的是**对话中断**
+        // —— 而本模块的立身目标恰是「对话不因窗口中断」。也就是说：一次误扩窗
+        // 比不扩窗更糟（原本还能在现窗 + 出口压缩下继续跑）。
+        // 判据用增量（新档 − 现档），已有 KV 不会重新要。
+        // 读不到内存 ⇒ 放行但如实记「无证据」：一台取不到 vm_stat 的机器不该
+        // 因此永久停在收缩档。
+        let hybrid = is_qwen_hybrid(&cfg.model_path);
+        let model_size_gb = std::fs::metadata(&cfg.model_path)
+            .map(|m| m.len() as f64 / 1024.0 / 1024.0 / 1024.0)
+            .unwrap_or(7.0);
+        let room = HardwareProfile::reclaimable_ram_gb();
+        if !ctx_grow_fits_memory(target, from_ctx, hybrid, model_size_gb, room) {
+            log::warn!(
+                "[llama] grow {} -> {} refused: KV delta does not fit reclaimable RAM ({:.1} GB avail) — staying put, let egress compaction handle it",
+                from_ctx, target, room.unwrap_or(0.0)
+            );
+            return None;
+        }
+        if room.is_none() {
+            log::info!(
+                "[llama] grow {} -> {} without memory evidence (vm_stat unreadable) — proceeding",
+                from_ctx, target
+            );
+        }
+        self.adjust_ctx(target).await.ok()
+    }
+
+    /// 动态窗口健康检查：生效档必须落在 `[min_ctx, max_ctx]` 且与 GGUF 原生
+    /// 窗口不矛盾。返回 `Err(描述)` 供 `nt_awaken_loop` 每 tick 消费。
+    pub async fn dynamic_ctx_health(&self) -> Result<&'static str, String> {
+        let cfg = self.config.lock().await.clone();
+        let live = cfg.effective_ctx();
+        if !cfg.dynamic_ctx {
+            return Ok("static");
+        }
+        if live < cfg.min_ctx || live > cfg.max_ctx {
+            return Err(format!("live ctx {live} outside [{}, {}]", cfg.min_ctx, cfg.max_ctx));
+        }
+        if let Some(native) = gguf_max_context_tokens(&cfg.model_path) {
+            if live > native {
+                return Err(format!("live ctx {live} exceeds model native window {native}"));
+            }
+        }
+        if live != cfg.current_ctx {
+            return Err(format!("config drift: current_ctx {} != effective {live}", cfg.current_ctx));
+        }
+        Ok("ok")
+    }
 }
+
 
 impl Drop for LlamaProcessManager {
     fn drop(&mut self) {
@@ -1496,13 +2238,28 @@ mod tests {
         assert!(cfg4.ctx_size >= 131072, "4B 混合架构 ctx 应 ≥131072, 实际 {}", cfg4.ctx_size);
     }
 
-    /// 非混合架构 (纯 Transformer) 保持保守分档, 不受混合架构放宽影响。
+    /// 非混合架构（纯 Transformer）的天花板是 dense 架构上限，不得被混合架构放宽。
+    ///
+    /// 判据改写（2026-10-29 动态窗口）：旧文本锁死 `ctx_size == 4096`，那个 4096
+    /// 是**测速档**不是能力档；它正是对话被 `context_length_exceeded` 打断的现场。
+    /// 现锁两件事：① 不超过 dense 架构上限（不得把 dense 当 hybrid 满血）；
+    /// ② 不低于旧档（不许退回测速档）。探针：技 dense 上限改成
+    /// ARCH_CEILING_HYBRID ⇒ 第一条变红；把装得下判据恒置 false ⇒ 第二条变红。
     #[test]
     fn test_dense_arch_keeps_conservative_ctx() {
         let hw = HardwareProfile { total_ram_gb: 16, cpu_cores: 10, chip: "Apple M5".into(), is_apple_silicon: true };
         let dense = PathBuf::from("/nonexistent/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf");
         let cfg = compute_optimal_config(&dense, &hw);
-        assert_eq!(cfg.ctx_size, 4096, "纯 Transformer 8B 应仍是 4096, 实际 {}", cfg.ctx_size);
+        assert!(
+            cfg.max_ctx <= ARCH_CEILING_DENSE,
+            "dense 架构天花板不得超过 {}，实际 {}",
+            ARCH_CEILING_DENSE, cfg.max_ctx
+        );
+        assert!(
+            cfg.ctx_size >= 4096,
+            "纯 Transformer 8B 启动档不得低于旧档 4096，实际 {}",
+            cfg.ctx_size
+        );
     }
 
     /// 混合架构识别: 只认 Qwen3.5+ 世代, 不得把 Qwen3 / Llama 误判进来。
@@ -1588,6 +2345,275 @@ mod tests {
     /// 2026-10-15 本机实测（llama-server + 新 flags）：同前缀第二轮
     /// prompt_n 812→51，KV 复用自动发生。parallel>1 会把同会话打散到多槽，
     /// 缓存命中率塌掉，多轮 agent 的 prefill 成本翻倍。单用户场景不许动。
+    // ── 动态上下文窗口（2026-10-29）──
+    //
+    // 新门先证明自己会失败：每条都留了探针说明（摘掉哪个守卫 ⇒ 见红）。
+
+    /// GGUF 夹具：v2 header + KV，填上原生窗口。
+    /// 把字符串值编成 GGUF 布局：u64 长度 + UTF-8 字节。
+    /// （直接塞裸字节会让遍历错位 —— 测试自身先得是对的）
+    fn gguf_str_val(s: &str) -> Vec<u8> {
+        let mut v = (s.len() as u64).to_le_bytes().to_vec();
+        v.extend_from_slice(s.as_bytes());
+        v
+    }
+
+    fn gguf_fixture(pairs: &[(&str, u32, &[u8])], n_kv: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"GGUF");
+        out.extend_from_slice(&2u32.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes()); // n_tensors
+        out.extend_from_slice(&n_kv.to_le_bytes());
+        for (key, code, raw) in pairs {
+            out.extend_from_slice(&(key.len() as u64).to_le_bytes());
+            out.extend_from_slice(key.as_bytes());
+            out.extend_from_slice(&code.to_le_bytes());
+            out.extend_from_slice(raw);
+        }
+        out
+    }
+
+    #[test]
+    fn gguf_parser_reads_native_window() {
+        // qwen35 系实际写法：qwen35.context_length = 262144 (u32)
+        let head = gguf_fixture(
+            &[
+                ("general.architecture", 8, &gguf_str_val("qwen35")),
+                ("qwen35.context_length", 4, &262144u32.to_le_bytes()),
+            ],
+            2,
+        );
+        assert_eq!(parse_gguf_max_context(&head), Some(262144));
+        // 探针：把后缀表去掉 "context_length" ⇒ 本测试必红（读不到事实）。
+    }
+
+    #[test]
+    fn gguf_parser_takes_n_ctx_train_and_max_candidates() {
+        // 多个候选键并存 ⇒ 取最大（原生窗口 ≥ 训练窗口）
+        let head = gguf_fixture(
+            &[
+                ("llama.n_ctx", 4, &512u32.to_le_bytes()),
+                ("llama.n_ctx_train", 4, &131072u32.to_le_bytes()),
+            ],
+            2,
+        );
+        assert_eq!(parse_gguf_max_context(&head), Some(131072));
+    }
+
+    #[test]
+    fn gguf_parser_rejects_garbage_not_guesses() {
+        // 非 GGUF magic ⇒ None（不免底成某个默认值：免底是调用方的事）
+        assert_eq!(parse_gguf_max_context(b"NOTGGUF??????"), None);
+        // 窗口取值不可信（< 1K）⇒ None
+        let tiny = gguf_fixture(&[("a.context_length", 4, &64u32.to_le_bytes())], 1);
+        assert_eq!(parse_gguf_max_context(&tiny), None);
+        // 超大 n_kv（脏头）⇒ None，不尝试遍历
+        let mut bad = Vec::new();
+        bad.extend_from_slice(b"GGUF");
+        bad.extend_from_slice(&3u32.to_le_bytes());
+        bad.extend_from_slice(&0u64.to_le_bytes());
+        bad.extend_from_slice(&(GGUF_KV_MAX + 1).to_le_bytes());
+        assert_eq!(parse_gguf_max_context(&bad), None);
+        // 截断的 header（声称 3 条 KV 只给 1 条）⇒ None，不是部分结果
+        let cut = gguf_fixture(&[("x.context_length", 4, &8192u32.to_le_bytes())], 3);
+        assert_eq!(parse_gguf_max_context(&cut), None);
+    }
+
+    #[test]
+    fn gguf_parser_skips_arrays_without_desync() {
+        // 数组 KV 必须跳对长度，否则后面的窗口键会被读成垃圾
+        let mut out = Vec::new();
+        out.extend_from_slice(b"GGUF");
+        out.extend_from_slice(&2u32.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
+        out.extend_from_slice(&2u64.to_le_bytes());
+        // KV1: u32 数绅 4 个元素
+        let key = "tokenets";
+        out.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        out.extend_from_slice(key.as_bytes());
+        out.extend_from_slice(&9u32.to_le_bytes()); // ARRAY
+        out.extend_from_slice(&4u32.to_le_bytes()); // elem = u32
+        out.extend_from_slice(&4u64.to_le_bytes()); // count
+        for i in 0..4u32 {
+            out.extend_from_slice(&i.to_le_bytes());
+        }
+        // KV2: 窗口
+        let k2 = "qwen35.context_length";
+        out.extend_from_slice(&(k2.len() as u64).to_le_bytes());
+        out.extend_from_slice(k2.as_bytes());
+        out.extend_from_slice(&4u32.to_le_bytes());
+        out.extend_from_slice(&262144u32.to_le_bytes());
+        assert_eq!(parse_gguf_max_context(&out), Some(262144));
+    }
+
+    #[test]
+    fn boot_ladder_goes_to_boot_floor_not_4096() {
+        // 旧阶梯停在 4096；新阶梯钳 CTX_BOOT_FLOOR，且全程 2 的幂
+        let mut probe = 262144u32;
+        let mut ladder = Vec::new();
+        while let Some(next) = next_ctx_down_for_boot(probe) {
+            ladder.push(probe);
+            if next >= probe {
+                break;
+            }
+            probe = next;
+        }
+        ladder.push(probe);
+        assert_eq!(ladder.last().copied(), Some(CTX_BOOT_FLOOR), "阶梯必须落在启动底线");
+        assert!(ladder.contains(&32768), "不许跳档（旧写法会跳过 32768）: {ladder:?}");
+        assert!(ladder.windows(2).all(|w| w[0] > w[1]), "单调递减: {ladder:?}");
+    }
+
+    #[test]
+    fn runtime_shrink_stops_at_floor() {
+        // 收缩直到 CTX_FLOOR 就停：再缩无益，该转出口压缩
+        let mut cur = 262144u32;
+        let mut steps = 0;
+        while let Some(next) = next_ctx_down(cur) {
+            cur = next;
+            steps += 1;
+            assert!(steps < 32, "收缩必须有限结");
+        }
+        assert_eq!(cur, CTX_FLOOR, "底线必须是 {CTX_FLOOR}，实际 {cur}");
+        assert_eq!(next_ctx_down(CTX_FLOOR), None, "已在底线 ⇒ None");
+        // 低于底线的窗口（启动阶梯起出来的）不得被抬高
+        assert_eq!(next_ctx_down(4096), None, "不许把 4096 抬到 8192");
+    }
+
+    #[test]
+    fn pow2_and_target_helpers() {
+        assert_eq!(ctx_pow2_at_least(1), CTX_BOOT_FLOOR, "不得给出低于启动底线的档");
+        assert_eq!(ctx_pow2_at_least(9000), 16384);
+        assert_eq!(ctx_pow2_at_least(16384), 16384, "恰好命中不再跳档");
+        assert_eq!(ctx_pow2_at_least(300000), 524288, "超大需求仍给 2 的幂");
+        // clamp：超天花板压到天花板；低于底线判不可满足
+        assert_eq!(clamp_ctx_target(1_000_000, CTX_FLOOR, 262144), Some(262144));
+        assert_eq!(clamp_ctx_target(1024, CTX_FLOOR, 262144), None);
+    }
+
+    #[test]
+    fn config_ctx_helpers_and_args_wire_current_ctx() {
+        let mut cfg = LlamaServerConfig::default();
+        cfg.dynamic_ctx = true;
+        cfg.ctx_size = 65536;
+        cfg.current_ctx = 65536;
+        cfg.max_ctx = 262144;
+        cfg.min_ctx = CTX_FLOOR;
+        // 生效档走 current_ctx，并真正进入 --ctx-size
+        assert_eq!(cfg.effective_ctx(), 65536);
+        let args = cfg.to_args();
+        let i = args.iter().position(|a| a == "--ctx-size").expect("缺 --ctx-size");
+        assert_eq!(args[i + 1], "65536");
+        // 收缩一档 ⇒ 下一档，且天花板不变（OOM 不得沉久削减能力）
+        assert_eq!(cfg.shrink_ctx_step(), Some(32768));
+        assert_eq!(cfg.max_ctx, 262144, "收缩不得动天花板");
+        assert_eq!(cfg.ctx_size, 65536, "动态模式下 ctx_size 保持启动目标不变");
+        // 扩窗：需求 + 生成预留已被现窗容得 ⇒ 不扩（省一次重启）
+        assert_eq!(cfg.grow_ctx_for(20_000), None, "20000+8192 <= 32768 ⇒ 不扩");
+        // 30000+8192 > 32768 ⇒ 必须扩（预留参与判据，不是只看 prompt）
+        assert_eq!(cfg.grow_ctx_for(30_000), Some(65536));
+        cfg.set_ctx(32768);
+        // 需求超现窗 ⇒ 扩到「需求 + 生成预留」的 2 的幂档
+        assert_eq!(cfg.grow_ctx_for(40_000), Some(65536), "40000+8192 → 65536 档");
+        assert_eq!(cfg.current_ctx, 65536);
+        assert_eq!(cfg.effective_ctx(), 65536, "扩窗后生效档必须跟上");
+        // 天花板已到 ⇒ 给到天花板后不再扩
+        cfg.current_ctx = cfg.max_ctx;
+        assert_eq!(cfg.grow_ctx_for(10_000_000), None, "已在天花板 ⇒ 不扩");
+    }
+
+    #[test]
+    fn static_mode_ignores_dynamic_adjustments() {
+        // 逃生口＝ynamic_ctx=false 时行为与开关出现前一致
+        let mut cfg = LlamaServerConfig::default();
+        cfg.dynamic_ctx = false;
+        cfg.ctx_size = 4096;
+        cfg.current_ctx = 999_999; // 应被无视
+        assert_eq!(cfg.effective_ctx(), 4096);
+        assert_eq!(cfg.grow_ctx_for(50_000), None, "静态模式不扩窗");
+        cfg.set_ctx(8192);
+        assert_eq!(cfg.ctx_size, 8192, "静态模式 set_ctx 写回 ctx_size");
+    }
+
+    #[test]
+    fn vm_stat_page_size_parses_the_measured_format() {
+        // 本机实测首行（不是编的形状）：
+        //   Mach Virtual Memory Statistics: (page size of 16384 bytes)
+        let real = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  123110.\n";
+        assert_eq!(parse_vm_stat_page_size(real), Some(16384.0));
+        // 探针：把解析改回「找 Page size 开头的键值行」⇒ 本测试红（真格式取不到）。
+        assert_eq!(parse_vm_stat_page_size("no page size here"), None);
+        assert_eq!(parse_vm_stat_page_size("(page size of 0 bytes)"), None, "0 页大小是脏数");
+    }
+
+    #[test]
+    fn grow_gate_uses_delta_not_absolute_and_never_refuses_without_evidence() {
+        // 无证据（读不到 vm_stat）⇒ 放行：一台取不到统计的机器不许永久停在收缩档
+        assert!(ctx_grow_fits_memory(262_144, 8_192, true, 4.0, None));
+        assert!(ctx_grow_fits_memory(262_144, 8_192, true, 4.0, Some(f64::NAN)), "NaN 同样视为无证据");
+
+        // 混合架构 @q4_0：262144-8192 = 253952 tok × 5.6KB ≈ 1.35 GiB
+        assert!(ctx_grow_fits_memory(262_144, 8_192, true, 4.0, Some(2.0)), "2GB 余量应放行");
+        assert!(!ctx_grow_fits_memory(262_144, 8_192, true, 4.0, Some(0.5)), "0.5GB 必须拒绝");
+
+        // 增量语义（算式：dense 基价 32KB × 体积系数 8/4=2 ⇒ 64KB/token）
+        //   0.5 GiB ≈ 536,870,912 B ÷ 64,000 ⇒ 最多约 8,388 tok 增量
+        // ⇒ 49152→57344（增量 8192）放行；49152→65536（增量 16384）拒绝。
+        // 若按**全量**判（57344 × 64KB ≈ 3.5 GiB），第一条例都会被误拒。
+        assert!(
+            ctx_grow_fits_memory(57_344, 49_152, false, 8.0, Some(0.5)),
+            "增量 8192 tok 应放得进 0.5GB（增量判据生效）"
+        );
+        assert!(
+            !ctx_grow_fits_memory(65_536, 49_152, false, 8.0, Some(0.5)),
+            "增量 16384 tok ≈ 1.0GB 必须被 0.5GB 余量拒绝"
+        );
+
+        // 同档 ⇒ 增量 0 ⇒ 恒放行（不会自己拦自己）
+        assert!(ctx_grow_fits_memory(32_768, 32_768, false, 8.0, Some(0.0)));
+
+        // 探针：把 `Some(g)` 分支改成恒 false ⇒ 第二条断言红（闸门永拒 ⇒ 动态扩窗失效）。
+    }
+
+    #[test]
+    fn reclaimable_ram_is_plausible_or_none_never_negative() {
+        // 不断言本机具体值（换机器即漂移，见 LESSONS 元教训）；只锁关系与合法性。
+        match HardwareProfile::reclaimable_ram_gb() {
+            Some(g) => {
+                assert!(g > 0.0 && g < 4_096.0, "可回收内存明显不合法: {g}");
+                let total = HardwareProfile::detect().total_ram_gb as f64;
+                assert!(g <= total + 1.0, "可回收({g}) 不得超过总量({total})");
+            }
+            // Linux CI 上没有 vm_stat ⇒ None 是合法结果（调用方走「无证据」分支）
+            None => {}
+        }
+    }
+
+    #[test]
+    fn boot_ctx_respects_ram_budget() {
+        // 纯 Transformer 在小内存上不得起满血窗口（否则 = 直接 OOM）
+        let dense_small = LlamaServerConfig::largest_affordable_ctx(ARCH_CEILING_DENSE, false, 1.0, 8.0);
+        assert!(dense_small <= 16384, "1GB 可用 + 8B dense 必须起低档，实际 {dense_small}");
+        // 混合架构在同样预算下装得下更高档（KV 便宜一个量级）
+        let hybrid_same = LlamaServerConfig::largest_affordable_ctx(ARCH_CEILING_HYBRID, true, 1.0, 8.0);
+        assert!(hybrid_same > dense_small, "混合架构优势必须可见: dense {dense_small} hybrid {hybrid_same}");
+        // 预算为 0 / NaN ⇒ 仍给启动底线（宁可残窗，不能起不来）
+        assert_eq!(LlamaServerConfig::largest_affordable_ctx(262144, true, f64::NAN, 4.0), CTX_BOOT_FLOOR);
+        assert_eq!(LlamaServerConfig::largest_affordable_ctx(262144, true, 0.0, 4.0), CTX_BOOT_FLOOR);
+    }
+
+    #[test]
+    fn dynamic_flag_is_on_by_default_and_optout_via_env() {
+        // 默认开（目标行为）；NEOTRIX_DYNAMIC_CTX=0 是逃生口
+        // 用纯函数入口验证（不改进程 env，避免并行测试串账）
+        assert!(dynamic_ctx_enabled_from_value(None));
+        assert!(dynamic_ctx_enabled_from_value(Some("1")));
+        assert!(!dynamic_ctx_enabled_from_value(Some("0")));
+        assert!(!dynamic_ctx_enabled_from_value(Some("OFF")));
+        assert!(!dynamic_ctx_enabled_from_value(Some("")));
+        assert!(dynamic_ctx_enabled_from_value(Some("on")));
+    }
+
     #[test]
     fn test_single_slot_for_prefix_cache() {
         let hw = HardwareProfile { total_ram_gb: 16, cpu_cores: 10, chip: "Apple M5".into(), is_apple_silicon: true };

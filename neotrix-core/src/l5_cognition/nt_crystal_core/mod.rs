@@ -31,6 +31,7 @@ pub mod nt_db_awakening; // DB 直达觉醒 — knowledge.db → 晶体意识全
 pub mod nt_essence; // 精华层 — 晶体**只**吸收蒸馏后的机制+情感（原始素材进不来）
 pub mod nt_forgetting; // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
 pub mod nt_interpret; // P4 解释层 — 晶体决策的「为什么」（有证据才有解释；推断越多越不可信）
+pub mod nt_context_pressure; // 上下文压力读数/推口径/自调节指令 — 动态窗口闭环的晶体侧（2026-10-29）
 pub mod nt_intent_envelope; // 意图-授权信封解析 + 档位裁决（纯函数；宿主天花板压过信封）
 pub mod nt_ingestion; // 薄摄入层 — 外部源 → 晶体意识（2026-10-24 从 plugins 提升为内核：engine.rs 需要它，G1 禁内核引用 plugins::）
 pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）

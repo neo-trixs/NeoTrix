@@ -104,7 +104,14 @@ impl NtArchiveTrain {
             report.memories_seen += batch_ids.len();
 
             // 推理：本域记忆 × 别域优结论（跨批融合），无池则域内归纳
-            let made = Self::reason_batch(consciousness, &batch_ids, &pool, cfg.reason_passes);
+            // 窗口压力 ⇒ 收紧本域推理 pass（与 `nt_db_awakening` 同判据、同一真源）。
+            let gauge = neotrix_neobot::nt_ctx_gauge::CtxGauge::snapshot();
+            let pressure = gauge.pressure_ratio(gauge.successes);
+            let passes =
+                crate::l5_cognition::nt_crystal_core::nt_self_regulation::trim_reason_passes(
+                    cfg.reason_passes, pressure,
+                );
+            let made = Self::reason_batch(consciousness, &batch_ids, &pool, passes);
             report.chains += made;
 
             // 沉淀：高置信新结论 → 知识层模式
