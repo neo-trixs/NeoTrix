@@ -27,6 +27,13 @@ pub struct Theme {
     pub hairline: &'static str,
     /// 悬停底。
     pub hover: &'static str,
+    /// 状态成功前景（diff `+` 行、成功标签**正文**；WCAG AA 合格）。
+    ///
+    /// 与 `accent` 并存不互替：accent 是品牌强调，本槽位是**语义状态**。
+    /// 不用装饰用的 `RAKAZO_*_SUCCESS`：那组对比度不达 AA（实测 4.17）。
+    pub state_success: &'static str,
+    /// 状态危险前景（diff `-` 行、错误标签**正文**；WCAG AA 合格）。
+    pub state_danger: &'static str,
 }
 
 /// Light 档（奶油底 + 墨 + 浅金）。
@@ -38,6 +45,8 @@ pub const LIGHT: Theme = Theme {
     accent_active: GOLD_700,
     hairline: CHAMPAGNE_300,
     hover: CHAMPAGNE_300,
+    state_success: STATE_SUCCESS_FG,
+    state_danger: STATE_DANGER_FG,
 };
 
 /// Dark 档（正典深色）。
@@ -49,6 +58,8 @@ pub const DARK: Theme = Theme {
     accent_active: GOLD_500,
     hairline: DARK_HAIRLINE,
     hover: DARK_SURFACE,
+    state_success: STATE_SUCCESS_FG_DARK,
+    state_danger: STATE_DANGER_FG_DARK,
 };
 
 /// 光核渐变三连（唯一合法渐变；顺序即渲染顺序）。
@@ -90,6 +101,8 @@ mod tests {
                 theme.accent_active,
                 theme.hairline,
                 theme.hover,
+                theme.state_success,
+                theme.state_danger,
             ] {
                 assert!(
                     ALL_PRIMITIVES.contains(&v),

@@ -14,3 +14,4 @@ pub mod nt_sandbox;
 pub mod nt_shield_enforcer;
 /// 跨层错误转换（E0.5/T05：L3 From 实现下沉于此，L0 只留枚举）
 pub mod error_conversions;
+pub mod nt_agent_pool;

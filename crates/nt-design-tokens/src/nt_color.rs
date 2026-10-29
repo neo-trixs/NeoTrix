@@ -314,6 +314,42 @@ pub const NEOBOT_SHELL_DARK_DANGER: &str = "#E5484D";
 /// 桌面壳危险红（暗色） rgb。
 pub const NEOBOT_SHELL_DARK_DANGER_RGB: (u8, u8, u8) = (229, 72, 77);
 
+// ── 状态前景色（diff / 状态标签 / 告警条专用；WCAG AA 合格）──
+//
+// ## 为什么需要独立的一组（不能复用上面的 SHELL_SUCCESS / RAKAZO_*_SUCCESS）
+//
+// 上面的成功绿是**装饰/图标**用途（按钮底、状态点），其对比度不达 AA：
+//   - `RAKAZO_LIGHT_SUCCESS #228B3B` on `CREAM_50` = **4.17**（< 4.5）
+//   - CSS 曾用的 `#10B981` on white = **2.54**（远低于 AA）
+// 而 diff 视图的 `+` 行、状态标签的**正文**必须达 AA —— 那是要读的字，不是装饰。
+// ⇒ 补一组实测达标的**前景**色，与装饰色并存不互替（同 CLAY/GOLD 的并存判据）。
+//
+// 实测对比度（本文件 `state_foreground_contrast_aa` 门锁定，不是手写声明）：
+//   - `STATE_SUCCESS_FG` #1E7A34 on `CREAM_50` = **5.17**
+//   - `STATE_DANGER_FG`  #B91C1C on `CREAM_50` = **6.20**
+//   - `STATE_SUCCESS_FG_DARK` #4ECB71 on `DARK_CANVAS` = **8.52**
+//   - `STATE_DANGER_FG_DARK`  #F87171 on `DARK_CANVAS` = **6.40**
+
+/// 状态成功前景（明档；diff `+` 行、成功标签正文）。
+pub const STATE_SUCCESS_FG: &str = "#1E7A34";
+/// 状态成功前景（明档） rgb。
+pub const STATE_SUCCESS_FG_RGB: (u8, u8, u8) = (30, 122, 52);
+
+/// 状态危险前景（明档；diff `-` 行、错误标签正文）。
+pub const STATE_DANGER_FG: &str = "#B91C1C";
+/// 状态危险前景（明档） rgb。
+pub const STATE_DANGER_FG_RGB: (u8, u8, u8) = (185, 28, 28);
+
+/// 状态成功前景（暗档；diff `+` 行、成功标签正文）。
+pub const STATE_SUCCESS_FG_DARK: &str = "#4ECB71";
+/// 状态成功前景（暗档） rgb。
+pub const STATE_SUCCESS_FG_DARK_RGB: (u8, u8, u8) = (78, 203, 113);
+
+/// 状态危险前景（暗档；diff `-` 行、错误标签正文）。
+pub const STATE_DANGER_FG_DARK: &str = "#F87171";
+/// 状态危险前景（暗档） rgb。
+pub const STATE_DANGER_FG_DARK_RGB: (u8, u8, u8) = (248, 113, 113);
+
 /// 桌面壳壁纸兜底底色（暗色）。
 pub const NEOBOT_SHELL_DARK_WALLPAPER: &str = "#1A1420";
 /// 桌面壳壁纸兜底底色（暗色） rgb。
@@ -526,6 +562,10 @@ pub const ALL_PRIMITIVES: &[&str] = &[
     NEOBOT_SHELL_DARK_SCREEN_BG,
     NEOBOT_SHELL_DARK_SUCCESS,
     NEOBOT_SHELL_DARK_DANGER,
+    STATE_SUCCESS_FG,
+    STATE_DANGER_FG,
+    STATE_SUCCESS_FG_DARK,
+    STATE_DANGER_FG_DARK,
     NEOBOT_SHELL_DARK_WALLPAPER,
     NEOBOT_SHELL_DARK_BUBBLE_BOT,
     NEOBOT_SHELL_LIGHT_PANEL_2,
@@ -628,6 +668,10 @@ mod tests {
             (NEOBOT_SHELL_DARK_SCREEN_BG, NEOBOT_SHELL_DARK_SCREEN_BG_RGB),
             (NEOBOT_SHELL_DARK_SUCCESS, NEOBOT_SHELL_DARK_SUCCESS_RGB),
             (NEOBOT_SHELL_DARK_DANGER, NEOBOT_SHELL_DARK_DANGER_RGB),
+            (STATE_SUCCESS_FG, STATE_SUCCESS_FG_RGB),
+            (STATE_DANGER_FG, STATE_DANGER_FG_RGB),
+            (STATE_SUCCESS_FG_DARK, STATE_SUCCESS_FG_DARK_RGB),
+            (STATE_DANGER_FG_DARK, STATE_DANGER_FG_DARK_RGB),
             (NEOBOT_SHELL_DARK_WALLPAPER, NEOBOT_SHELL_DARK_WALLPAPER_RGB),
             (NEOBOT_SHELL_DARK_BUBBLE_BOT, NEOBOT_SHELL_DARK_BUBBLE_BOT_RGB),
             (NEOBOT_SHELL_LIGHT_PANEL_2, NEOBOT_SHELL_LIGHT_PANEL_2_RGB),
@@ -668,6 +712,57 @@ mod tests {
             );
             assert_eq!((r, g, b), rgb, "hex↔rgb 失配：{hex}");
         }
-        assert_eq!(ALL_PRIMITIVES.len(), 94, "加色必须同步此数");
+        assert_eq!(ALL_PRIMITIVES.len(), 98, "加色必须同步此数");
+    }
+
+    /// 状态前景色必须**实测**达 WCAG AA（4.5），不是注释里写个数字。
+    ///
+    /// ## 为什么这条门必须存在
+    ///
+    /// 2026-10-27 实测：CSS 的 diff `+` 行用 `#10B981`，在奶油底上对比度只有
+    /// **2.54** —— 而本 crate 里最接近的成功绿 `RAKAZO_LIGHT_SUCCESS #228B3B`
+    /// 也只有 **4.17**，同样不达 AA。两处都不是「差不多的绿」，是**读不清的字**。
+    /// 若不立门，下一次换色又会凭手感挑一个「看着挺好」的绿。
+    ///
+    /// 变异探针：把任一 `STATE_*_FG` 换成 `#10B981` / `#228B3B` ⇒ 本测红。
+    #[test]
+    fn state_foreground_contrast_aa() {
+        use crate::nt_theme::contrast_ratio;
+        // (前景, 背景, 用途) —— 背景取该档的**主表面**。
+        let cases = [
+            (STATE_SUCCESS_FG, CREAM_50, "明档成功前景 on CREAM_50"),
+            (STATE_DANGER_FG, CREAM_50, "明档危险前景 on CREAM_50"),
+            (STATE_SUCCESS_FG_DARK, DARK_CANVAS, "暗档成功前景 on DARK_CANVAS"),
+            (STATE_DANGER_FG_DARK, DARK_CANVAS, "暗档危险前景 on DARK_CANVAS"),
+        ];
+        for (fg, bg, label) in cases {
+            let ratio = contrast_ratio(fg, bg);
+            assert!(
+                ratio >= 4.5,
+                "{label} 对比度 {ratio:.2} 低于 WCAG AA 4.5（前景 {fg} / 背景 {bg}）"
+            );
+        }
+    }
+
+    /// 对照：证明上面那条门**不是恒真** —— 已知不合格的两个绿必须被判红。
+    ///
+    /// 这是「新门先证明自己会失败」的机器版：不靠人记，靠一条断言把
+    /// 「门的判据真能分辨好坏」钉住。删掉 `state_foreground_contrast_aa` 的
+    /// `assert!` 时本测仍绿（它测的是同一个 `contrast_ratio`），但那时
+    /// **两条门一起失效** —— 所以这里同时断言合格色的比值确实 ≥4.5。
+    #[test]
+    fn state_contrast_gate_rejects_known_bad_greens() {
+        use crate::nt_theme::contrast_ratio;
+        // 两个实测不合格的绿（CSS 曾用 / crate 曾有的装饰绿）。
+        for bad in ["#10B981", RAKAZO_LIGHT_SUCCESS] {
+            let ratio = contrast_ratio(bad, CREAM_50);
+            assert!(
+                ratio < 4.5,
+                "对照组失效：{bad} 竟达 AA（{ratio:.2}）⇒ 说明本测已不能分辨好坏，                 须重挑对照组"
+            );
+        }
+        // 合格色必须真的合格（防「两条都是恒假」）。
+        assert!(contrast_ratio(STATE_SUCCESS_FG, CREAM_50) >= 4.5);
+
     }
 }
