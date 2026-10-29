@@ -113,14 +113,24 @@ nativePDF 落点改指 `doc_parse.rs:98`，**pagesift 改列本批首落地**（
 
 ## 5. 下一步（按优先级排序）
 
+> 已登记进 `TODO.yml`（5 条，`nt_molt.py --check` rc=0）：`pagesift-partial-scrape`
+> / `pdf-parse-mode-decide`（blocked）/ `main-tree-target-cap` /
+> `tautological-gates-cleanup` / `absorption-exempt-citations`。
+
 1. **pagesift 残缺声明**（本批首落地）：`ScrapeResult` 增显式残缺字段
    （如 `partial: bool` + `omitted: Vec<String>`），落点
    `neotrix-core/src/l2_perception/nt_world/nt_world_scrape.rs:113`。
    验收判据：构造一个被截断的抓取结果，断言字段为真且调用方能区分「完整」与「残缺」。
 2. `PdfParseMode` 二选一决策：删除整套死类型（更干净，但属 `pub` API 变更）或
    真接一条分支。**在决策前不要往它上面叠 provenance/IR。**
-3. 吸收存量 190 份「豁免」文档的补引文（按家族分批，先同族优先）。
-4. 若要真正的 grounding：Phase 7 记预测值、下一 tick 比对实际值，再谈 grounded。
+3. **其余恒真判据同批清理**：`gold_standard` 输入恒为 `vec![0.0; 23]`、
+   Phase 8 的 `bbrain` 条目 `health_score >= 0.0` —— 与已修的 `simulate_grounding`
+   同形状（见经验档 §7）。
+4. 吸收存量 190 份「豁免」文档的补引文（按家族分批，先同族优先）。
+5. 若要真正的 grounding：Phase 7 记预测值、下一 tick 比对实际值，再谈 grounded。
+
+经验去处：`docs/architecture/lessons/LESSONS-2026-10-29-verdict-falsifiability-and-literal-grep.md`
+（细则）＋ `RUST-STANDARDS.md §17.11` R-GRAN-12/13/14（收工必翻的规则行）。
 
 ## 6. 阻塞点
 
@@ -186,8 +196,9 @@ nativePDF 落点改指 `doc_parse.rs:98`，**pagesift 改列本批首落地**（
   三处唯一命中 `1290a683f`
 - ☑ `git show HEAD:<file> | grep -c` 复核落盘：`premise_ok` ×4、`main_target_advice` ×4
 - ☑ 时间戳 `date` 现取
-- ☐ 三载体对账：本轮未在 `TODO.yml` 新开条目 ⇒ 无「已完成滞留」；下批若登记
-  pagesift 落地，用 `nt_molt.py --check` 校验
+- ☑ 三载体对账：本轮经验已落 `docs/architecture/lessons/LESSONS-2026-10-29-verdict-falsifiability-and-literal-grep.md`
+  ＋ `RUST-STANDARDS.md §17.11` 新增 R-GRAN-12/13/14 ＋ `TODO.yml` 5 条未完成项
+  （`nt_molt.py --check` rc=0）；已完成项无滞留（`1290a683f` / `9beff6b76` 即证据）
 - ☑ 重章：本件写完即 `nt_handoff_attest.py stamp` + `verify` rc=0
 
 ### 8.5 非作者读
