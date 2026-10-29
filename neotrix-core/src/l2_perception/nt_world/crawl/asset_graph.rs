@@ -265,9 +265,9 @@ mod tests {
 
     #[test]
     fn test_asset_graph_writer_idempotent() {
-        let dir = std::env::temp_dir().join(format!("nt_artex_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_asset_graph_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
-        let db = dir.join("artex.db");
+        let db = dir.join("asset_graph.db");
         let _ = std::fs::remove_file(&db);
         let kb = KnowledgeBase::open(Some(db.clone())).expect("open kb");
         let edges1 = AssetGraphWriter::ingest_url(&kb, "https://docs.example.com/api/v1/users").expect("ingest");
