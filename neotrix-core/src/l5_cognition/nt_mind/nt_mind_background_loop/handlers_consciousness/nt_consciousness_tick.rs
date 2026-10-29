@@ -1,5 +1,6 @@
 use super::super::*;
 use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeStats;
+use crate::l5_cognition::nt_mind::nt_mind::consciousness::bbrain_monitor::AlertLevel;
 use neotrix_neobot::nt_production_kernel::{CheckRule, GoalCheck, Measurement, Verdict};
 use neotrix_types::knowledge_access::NodeType;
 
@@ -8,6 +9,29 @@ const GOLD_MISS_ESCALATE: usize = 5;
 /// 认知评估「退化」判据：stability 相对上一条下降这么多即视为退化。
 /// 用相对判据而非绝对阈值 —— 绝对阈值没有本仓实测基线可依。
 const COG_DEGRADED_EPS: f64 = 0.15;
+/// bbrain 低健康门限：`BMonitorReport.health_score` 量纲 = [0,100]（构造点 clamp 到该域），
+/// 50 = 半健康。2026-10-30 修复：Phase 9 旧实现按 [0,1] 量纲比较（`< 0.5`）⇒ 分支近乎不可触发。
+const BRAIN_LOW_HEALTH: f64 = 50.0;
+
+/// Phase 5 gold-standard 的输入向量：`Some` = brain 的真实 23 维能力向量；
+/// `None` = 锁不可用 ⇒ 本 tick 未测量（跳过、不记连击），**不得**退化成零向量。
+/// 恒真判据回归锚点（2026-10-30）：旧实现两分支都返回 `vec![0.0; 23]`，
+/// 全零输入使 `is_conscious_like` 恒 false、连击线性上升。
+fn gold_standard_input(caps: Option<&[f64]>) -> Option<Vec<f64>> {
+    caps.map(<[f64]>::to_vec)
+}
+
+/// Phase 8 收敛条目：bbrain 健康判据 —— 仅 Green 算通过；Yellow/Red/无报告都产生 gap。
+/// 2026-10-30 修复恒真判据：旧实现 `health_score >= 0.0`（量纲 [0,100]）恒真。
+fn bbrain_convergence_ok(alert: Option<AlertLevel>) -> bool {
+    matches!(alert, Some(AlertLevel::Green))
+}
+
+/// Phase 9 低健康判据（量纲 [0,100]）。
+/// 2026-10-30 修复：旧实现 `< 0.5` 且日志 ×100 ⇒ 分支不可触发、日志可打 8500%。
+fn bbrain_low_health(score: f64) -> bool {
+    score < BRAIN_LOW_HEALTH
+}
 
 /// KB 统计 → 意识树土壤字段投影（**纯函数**，便于单测断言「真的被接线」）。
 ///
@@ -695,43 +719,57 @@ impl BackgroundLoopHandle {
         }
 
         // ── Phase 5: ConsciousnessGoldStandard — dual-threshold detection ──
-        if let Some(ref mut gs) = self.gold_standard {
-            let state = match self.bbrain.as_ref().and_then(|b| b.try_read().ok()) {
-                Some(_b) => vec![0.0; 23], // BMonitor doesn't store capability data
-                None => vec![0.0; 23],
-            };
+        // 2026-10-30 修复恒真判据：旧实现 Some/None 两分支都返回 vec![0.0; 23]
+        // ⇒ compute_phi 全零早退 phi=0 ⇒ is_conscious_like 恒 false ⇒
+        // gold_miss_streak 每 tick 线性 +1，5 tick 后无条件降级 ThinkingMode::Deep。
+        // 现取 brain.capability.arr（真能力向量，phi 随能力结构变化、判据可判 true）；
+        // brain 锁不可用 ⇒ 未测量：跳过本 tick、不记连击（≠ 未达标，同 Phase 7 口径）。
+        let caps: Option<Vec<f64>> = self
+            .brain
+            .try_read()
+            .ok()
+            .map(|b| b.brain.capability.arr.clone());
+        let gold_state = gold_standard_input(caps.as_deref());
+        match (self.gold_standard.as_mut(), gold_state) {
+            (Some(gs), Some(state)) => {
+                // shortcut: WorldModelV2 stub 无 e8 字段 ⇒ hexagram_states 恒空，
+                // coherence 回退 state[1]（见 evaluate fallback）。回访：WorldModelV2
+                // 接入 e8 字段后改喂真 hexagram。
+                let hexagram_states: Vec<crate::l5_cognition::l1_facade::E8HexagramState> = Vec::new();
 
-            // Get E8 hexagram states from WorldModelV2 (stub doesn't have e8 field)
-            let hexagram_states: Vec<crate::l5_cognition::l1_facade::E8HexagramState> = Vec::new();
-
-            let gs_report = gs.evaluate(&state, &hexagram_states);
-            log::debug!(
-                "[bg] gold_standard: conscious={} phi={:.3} coherence={:.3} trend={:?}",
-                gs_report.is_conscious_like,
-                gs_report.phi,
-                gs_report.coherence,
-                gs_report.detection_streak
-            );
-            // ── F3 接线 (R-P79): 负连击(连续未达双阈值) → 行为升级, 不再只写日志。
-            // detection_streak 只计正检连击, 负连击从 history 尾部反推;
-            // 用幂等 set_mode 而非 enqueue_goal, 防止每 tick 刷目标队列。
-            let miss_streak = gs
-                .history
-                .iter()
-                .rev()
-                .take_while(|r| !r.is_conscious_like)
-                .count();
-            self.state.record_metric("gold_miss_streak", miss_streak as f64);
-            if miss_streak >= GOLD_MISS_ESCALATE {
-                log::warn!(
-                    "[bg] gold_standard: unconscious streak={} (phi={:.3} coh={:.3}) → ThinkingMode::Deep",
-                    miss_streak,
+                let gs_report = gs.evaluate(&state, &hexagram_states);
+                log::debug!(
+                    "[bg] gold_standard: conscious={} phi={:.3} coherence={:.3} trend={:?}",
+                    gs_report.is_conscious_like,
                     gs_report.phi,
-                    gs_report.coherence
+                    gs_report.coherence,
+                    gs_report.detection_streak
                 );
-                self.state
-                    .set_mode(crate::l5_cognition::nt_core::nt_state_substrate::ThinkingMode::Deep);
+                // ── F3 接线 (R-P79): 负连击(连续未达双阈值) → 行为升级, 不再只写日志。
+                // detection_streak 只计正检连击, 负连击从 history 尾部反推;
+                // 用幂等 set_mode 而非 enqueue_goal, 防止每 tick 刷目标队列。
+                let miss_streak = gs
+                    .history
+                    .iter()
+                    .rev()
+                    .take_while(|r| !r.is_conscious_like)
+                    .count();
+                self.state.record_metric("gold_miss_streak", miss_streak as f64);
+                if miss_streak >= GOLD_MISS_ESCALATE {
+                    log::warn!(
+                        "[bg] gold_standard: unconscious streak={} (phi={:.3} coh={:.3}) → ThinkingMode::Deep",
+                        miss_streak,
+                        gs_report.phi,
+                        gs_report.coherence
+                    );
+                    self.state
+                        .set_mode(crate::l5_cognition::nt_core::nt_state_substrate::ThinkingMode::Deep);
+                }
             }
+            (Some(_), None) => {
+                log::debug!("[bg] gold_standard: brain 锁不可用 → 未测量，跳过本 tick（不记连击）");
+            }
+            (None, _) => {}
         }
 
         // ── Phase 7: SimulateEngine — 前提检查 ──
@@ -778,6 +816,13 @@ impl BackgroundLoopHandle {
         // ── Phase 8: ConvergencePulse — 分形收敛循环推进 (Cycle 115/155/160) ──
         // 用本 tick 的检测状态生成 gap, 外部验证通过后推进迭代/晋升层级。
         {
+            // 2026-10-30 修复恒真判据：旧条目 `r.health_score >= 0.0`（量纲 [0,100]）恒真
+            // ⇒ 该条目永远不产生 gap。现按 alert_level 判定（仅 Green 通过）。
+            let bbrain_alert = self
+                .bbrain
+                .as_ref()
+                .and_then(|b| b.try_read().ok())
+                .and_then(|b| b.latest_report().map(|r| r.alert_level));
             let results = vec![
                 (
                     "state_substrate".to_string(),
@@ -785,11 +830,7 @@ impl BackgroundLoopHandle {
                 ),
                 (
                     "bbrain".to_string(),
-                    self.bbrain
-                        .as_ref()
-                        .and_then(|b| b.try_read().ok())
-                        .and_then(|b| b.latest_report().map(|r| r.health_score >= 0.0))
-                        .unwrap_or(false),
+                    bbrain_convergence_ok(bbrain_alert),
                 ),
                 (
                     "cog_eval".to_string(),
@@ -894,10 +935,10 @@ impl BackgroundLoopHandle {
             if let Some(b) = self.bbrain.as_ref() {
                 if let Ok(br_lock) = b.try_read() {
                     if let Some(br) = br_lock.latest_report() {
-                        if br.health_score < 0.5 {
+                        if bbrain_low_health(br.health_score) {
                             log::warn!(
                                 "[bg] auto-heal: cognitive health low ({:.0}%), adjusting mode to Deep",
-                                br.health_score * 100.0
+                                br.health_score
                             );
                             self.state
                                 .set_mode(crate::l5_cognition::nt_core::nt_state_substrate::ThinkingMode::Deep);
@@ -1040,5 +1081,69 @@ mod tests {
     fn fmt_metric_does_not_fake_zero() {
         assert_eq!(fmt_metric(None), "unmeasured");
         assert_eq!(fmt_metric(Some(0.0)), "0.000");
+    }
+
+    /// 恒真判据回归（2026-10-30）：Phase 5 输入不得恒为零向量。
+    /// 旧实现 `match ... { Some(_) => vec![0.0; 23], None => vec![0.0; 23] }`
+    /// ⇒ 全零输入 phi=0 ⇒ is_conscious_like 恒 false ⇒ 连击线性上升。
+    /// 本测试用真能力向量让双阈值判据**能判 true**（旧实现下必 Fail），
+    /// 并断言全零向量判 false（判据区分输入，不是恒真也不是恒假）。
+    #[test]
+    fn gold_standard_input_is_not_constant_zero() {
+        let n = neotrix_types::core::nt_core_cap::NUM_FIELDS;
+        // 结构化两簇能力向量（前 11 维 +1 / 其余 -1）：phi 与 coherence 应过双阈值。
+        let caps: Vec<f64> = (0..n).map(|i| if i < 11 { 1.0 } else { -1.0 }).collect();
+        let state = gold_standard_input(Some(&caps)).expect("有 caps 必须测量");
+        assert_eq!(state, caps, "必须原样使用真实能力向量");
+        assert!(state.iter().any(|&v| v != 0.0), "输入不得恒为零向量（恒真判据）");
+
+        let mut gs =
+            crate::l6_meta::healing::nt_mind_consciousness_gold_standard::ConsciousnessGoldStandard::new();
+        let report = gs.evaluate(&state, &[]);
+        assert!(
+            report.is_conscious_like,
+            "结构化能力向量必须能过双阈值，否则判据恒 false: phi={} coh={}",
+            report.phi,
+            report.coherence
+        );
+
+        // 反面：全零向量必须不通过（判据能 Fail）。
+        let zero = gold_standard_input(Some(&vec![0.0; n])).expect("测量");
+        let r0 = gs.evaluate(&zero, &[]);
+        assert!(!r0.is_conscious_like, "全零输入不得判 conscious-like");
+
+        // 锁不可用 ⇒ 未测量（None），不是零向量。
+        assert!(
+            gold_standard_input(None).is_none(),
+            "无数据必须是未测量，不是零向量"
+        );
+    }
+
+    /// Phase 8 收敛条目回归：bbrain 健康判据必须能产生 gap。
+    /// 旧实现 `health_score >= 0.0`（量纲 [0,100]）恒真 ⇒ 本测试的红/黄断言必 Fail。
+    #[test]
+    fn bbrain_convergence_gate_can_fail() {
+        assert!(bbrain_convergence_ok(Some(AlertLevel::Green)));
+        assert!(
+            !bbrain_convergence_ok(Some(AlertLevel::Yellow)),
+            "Yellow 必须算 gap"
+        );
+        assert!(
+            !bbrain_convergence_ok(Some(AlertLevel::Red)),
+            "Red 必须算 gap"
+        );
+        assert!(!bbrain_convergence_ok(None), "无报告必须算 gap");
+    }
+
+    /// Phase 9 量纲回归：health_score ∈ [0,100]，低健康门限是 50 而非 0.5。
+    /// 旧实现 `< 0.5` 下，49.9（低健康）不会触发 ⇒ 本测试必 Fail。
+    #[test]
+    fn bbrain_low_health_uses_100_scale() {
+        assert!(bbrain_low_health(49.9), "低于 50 必须触发 Deep");
+        assert!(!bbrain_low_health(50.0), "50 是边界（不含）");
+        assert!(
+            !bbrain_low_health(85.0),
+            "健康 85 不得误触发（旧 <0.5 量纲 bug）"
+        );
     }
 }

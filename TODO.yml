@@ -3,31 +3,23 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 items:
-- definition: '判据：构造一个被截断的抓取结果，断言 partial=true 且 omitted 非空；完整结果 partial=false 且 omitted 为空。落点 neotrix-core/src/l2_perception/nt_world/nt_world_scrape.rs（ScrapeResult 当前只有 error，无残缺表示）。只取设计（AGPL-3.0），不抄实现。'
-  id: pagesift-partial-scrape
-  priority: high
-  status: pending
-  title: ScrapeResult 增加残缺声明（pagesift 扩散首落地）
-  updated: '2026-10-29'
-- definition: '判据二选一：① 删除 PdfParseMode/PdfParseConfig/PdfParseResult 后全仓编译通过（属 pub API 变更，需用户明确授权）；② 或至少一条分支真的读 .mode 且有测试覆盖。现状：doc_parse.rs 里 grep -nE (self|config|_config|cfg)\.mode\b 为零命中，parse_pdf_*_enhanced 与 parse_batch 全仓零调用方且走 to_document(Pdf) 必错入口。决策前不得在其上叠 provenance/IR。'
+- definition: 判据二选一：① 删除 PdfParseMode/PdfParseConfig/PdfParseResult 后全仓编译通过（属 pub API 变更，需用户明确授权）；② 或至少一条分支真的读
+    .mode 且有测试覆盖。现状：doc_parse.rs 里 grep -nE (self|config|_config|cfg)\.mode\b 为零命中，parse_pdf_*_enhanced
+    与 parse_batch 全仓零调用方且走 to_document(Pdf) 必错入口。决策前不得在其上叠 provenance/IR。
   id: pdf-parse-mode-decide
   priority: medium
   status: blocked
   title: PdfParseMode 死开关二选一（删除或真接分支）
   updated: '2026-10-29'
-- definition: '判据：先确认无 cargo/rustc 在跑，然后 cargo clean 或书面记录保留决定；使 nt_worktree_gate.sh check 不再输出主树 target 超 cap 提示。当前实测 10655M vs cap 10240M（超 415M，随时间漂移）。'
+- definition: 判据：先确认无 cargo/rustc 在跑，然后 cargo clean 或书面记录保留决定；使 nt_worktree_gate.sh check 不再输出主树 target
+    超 cap 提示。当前实测 10655M vs cap 10240M（超 415M，随时间漂移）。
   id: main-tree-target-cap
   priority: medium
   status: pending
   title: 主树 target 超 cap 的人工决策（~10.6G）
   updated: '2026-10-29'
-- definition: '判据：每个恒真判据配一个能让它 Fail 的测试。① gold_standard 的输入是 vec![0.0; 23]（两分支都返回零）导致 is_conscious_like 恒 false、gold_miss_streak 线性上升；② Phase 8 的 bbrain 条目 health_score >= 0.0 恒真。与 1290a683f 修掉的 simulate_grounding 同形状。'
-  id: tautological-gates-cleanup
-  priority: medium
-  status: pending
-  title: 清理其余恒真判据（gold_standard 零输入 / bbrain 恒真）
-  updated: '2026-10-29'
-- definition: '判据：nt_absorption_evidence_gate.py --strict 的存量豁免数从 190 下降，且新增违规仍为 0。按家族分批，先同族；引文须含外部 file:line 或 URL + 我方落点 file:line。'
+- definition: 判据：nt_absorption_evidence_gate.py --strict 的存量豁免数从 190 下降，且新增违规仍为 0。按家族分批，先同族；引文须含外部 file:line
+    或 URL + 我方落点 file:line。
   id: absorption-exempt-citations
   priority: low
   status: pending
@@ -35,6 +27,7 @@ items:
   updated: '2026-10-29'
 meta:
   conflicts: 0
-  context: '2026-10-29 收尾：只保留未完成项。本轮完成证据见 1290a683f / 9beff6b76 与 docs/sessions/2026-10/handoff-2026-10-29-advice-exec.md；经验见 docs/architecture/lessons/LESSONS-2026-10-29-verdict-falsifiability-and-literal-grep.md。'
-  total_items: 5
-  updated_at: '2026-10-29'
+  context: 2026-10-29 收尾：pagesift-partial-scrape 已落地（commit c9522fd3d）。剩余未完成项：PdfParseMode 决策 / 主树 target
+    决策 / 其余恒真判据清理 / 190 份豁免补引文。
+  total_items: 3
+  updated_at: '2026-10-30'
