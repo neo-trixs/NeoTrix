@@ -99,6 +99,10 @@ pub mod nt_neocode_theme;
 
 // ── 会话簇：确定性 id＋边界 ────────────────────────────────────────────────
 pub mod nt_neocode_source;
+/// Codex **rollout**（`response_item` 形状）的纯解析 —— 与 Claude 形状分树，
+/// 且**格式漂移不静默**（未知形状留账给呈现层）。吸收源：Ryheff24/agentlog
+/// （Apache-2.0，URL-only 实读，机制搬运零代码复制）。
+pub mod nt_neocode_rollout;
 pub mod nt_neocode_migrate;
 pub mod nt_neocode_import_map;
 pub mod nt_neocode_compact;
@@ -188,6 +192,10 @@ pub use nt_neocode_theme::{
 
 // ── 会话簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
+pub use nt_neocode_rollout::{
+    guard_non_empty, pairing_health, parse_rollout_line, turns_from_rollout, Pairing,
+    RolloutError, RolloutOutcome, RolloutReport,
+};
 pub use nt_neocode_migrate::{
     agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
     AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,

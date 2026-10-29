@@ -55,6 +55,7 @@ use nt_neocode_rules::{
     ForeignRef, ImportMap, ImportPlan, InputReassembler, ReplyKind, Sandbox,
     TermCaps, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
+use nt_neocode_rules::{guard_non_empty, pairing_health, turns_from_rollout, RolloutReport};
 use nt_neocode_rules::{
     apply_keymap, apply_preset, can_act, is_fixed, is_valid_combo, load_config, normalize,
     preset_for, save_config, Action, ExecRefusal, Keymap, NeocodeConfigFile, Preset, Risk,
@@ -1402,10 +1403,103 @@ fn load_conversations(
         ));
     }
     let mut out: Vec<ConversationFile> = Vec::new();
-    let depth = store_depth(kind);
-    collect_files(&root, depth, kind, &mut out)?;
+    if matches!(kind, AgentKind::Codex) {
+        collect_rollouts(&root, ROLLOUT_SCAN_MAX_DEPTH, &mut out)?;
+    } else {
+        let depth = store_depth(kind);
+        collect_files(&root, depth, kind, &mut out)?;
+    }
     out.sort_by(|a, b| a.ref_row.source_id.cmp(&b.ref_row.source_id));
     Ok(out)
+}
+
+/// Codex 日期树的下钻上限（实测树深 4：`sessions/YYYY/MM/DD/`；留余量，
+/// 但**有限** ⇒ 不会跟着符号链接把整盘扫一遍：本函数只信 `file_type()`，
+/// `is_dir()` 对 symlink 为真时仍走 `read_dir`，故上限同时是止损线）。
+const ROLLOUT_SCAN_MAX_DEPTH: usize = 8;
+
+/// **Codex rollout 专用枚举**（2026-10-29，修两处实测缺陷 ⇒ 不复用通用收集器）。
+///
+/// 缺陷一（发现面，实测）：`store_depth(Codex)` 原为 **0** ⇒ 只扫根目录，而本机
+/// `~/.codex/sessions` 的布局是 `YYYY/MM/DD/rollout-*.jsonl`（文件全在第 4 层，
+/// 根下** 0 个文件**）⇒ `migrate --agent codex` 在任何装有 Codex 的机器上都会
+/// 报「未发现可导入对话」——不是没日志，是**看不见**。
+/// 修法取**递归下钻**而不是「把 0 改成 4」：写死层数等于赌上游不改目录，
+/// 改了又会静默漏回同一个 bug（R-GRAN：截断的证据不支撑关于整体的断言）。
+///
+/// 缺陷二（`cwd` 语义，实测）：通用收集器把 `cwd` 填成**文件所在目录**
+/// ——对 Claude 那是项目目录（有意义）；对 Codex 那是 `…/2026/10/29`（日期目录，
+/// 不是工作目录）⇒ 导入后「按原工作目录浏览」会指错。改从
+/// `session_meta.payload.cwd` 取真值，取不到 ⇒ `None`（⛔ 不拿日期目录冒充）。
+///
+/// 身份口径：`source_id` = **文件名去扩展**（与 Claude 侧同口径）。
+/// ⛔ 不用 thread UUID：本机实测存在
+/// `rollout-<日期>-<uuidA>_<uuidB>.jsonl`（母档续接成子档 ⇒ 同一文件两个 thread id）。
+/// 若取首个 UUID 当键，续接档与母档会撞**同一个幂等键** ⇒
+/// import-map 判「已导入」而把第二档**静默跳过**（少一档会话还不报错）。
+fn collect_rollouts(
+    dir: &std::path::Path,
+    depth_left: usize,
+    out: &mut Vec<ConversationFile>,
+) -> Result<()> {
+    let entries = std::fs::read_dir(dir)
+        .with_context(|| format!("读取外部存储目录失败：{}", dir.display()))?;
+    for e in entries {
+        let e = e.map_err(|err| anyhow!("遍历目录项失败：{err}"))?;
+        let ft = e
+            .file_type()
+            .map_err(|err| anyhow!("读取目录项类型失败：{err}"))?;
+        let name = e.file_name();
+        let name = name.to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        if ft.is_dir() {
+            if depth_left > 0 {
+                collect_rollouts(&e.path(), depth_left - 1, out)?;
+            } else {
+                // 深度上限必须**可见**：静默停在第 8 层 = 又一次「看不见日志」
+                eprintln!("  （下钻到上限仍未见 rollout 文件：{}）", e.path().display());
+            }
+            continue;
+        }
+        if !ft.is_file() || !name.starts_with("rollout-") || !name.ends_with(".jsonl") {
+            continue;
+        }
+        if is_index_like(&name) {
+            continue;
+        }
+        let path = e.path();
+        let mut ref_row = ForeignRef::new(AgentKind::Codex, strip_known_ext(&name));
+        ref_row.cwd = rollout_cwd(&path);
+        out.push(ConversationFile { ref_row, path });
+    }
+    Ok(())
+}
+
+/// 从 `session_meta` 行取真实工作目录（只读文件头，不整档载入）。
+///
+/// 失败一律 `None`（文件不可读/无 meta 行/无 cwd 字段）⇒ **不猜**；
+/// 呈现层会把 cwd 缺失显示为空，而不是显示一个日期目录。
+fn rollout_cwd(path: &std::path::Path) -> Option<String> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(path).ok()?;
+    let reader = std::io::BufReader::new(file);
+    for line in reader.lines().take(8) {
+        let Ok(line) = line else { return None };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else {
+            continue;
+        };
+        if v.get("type").and_then(serde_json::Value::as_str) != Some("session_meta") {
+            continue;
+        }
+        return v
+            .get("payload")
+            .and_then(|p| p.get("cwd"))
+            .and_then(serde_json::Value::as_str)
+            .map(|s| s.to_string());
+    }
+    None
 }
 
 /// 各 agent 的存储层级深度（相对 root 到 `.jsonl` 的目录层数）。
@@ -1463,13 +1557,82 @@ fn collect_files(
     Ok(())
 }
 
-/// 读档并归一化为 [`Transcript`]。
+/// 一次读档的完整结果：**对话轨 + 漂移账**。
+///
+/// `rollout` 只在 Codex 侧非 `None` —— 里面装的是「多少行读不懂 / 多少行是簿记」，
+/// 呈现层必须把它印出来（agentlog：「every view says when records couldn't be read」）。
+struct ReadDoc {
+    transcript: Transcript,
+    rollout: Option<RolloutReport>,
+}
+
+impl ReadDoc {
+    /// 漂移披露（无漂移 ⇒ `None`）。⛔ 不在这里编内容，只说「有多少读不懂」。
+    fn drift_note(&self) -> Option<String> {
+        self.rollout.as_ref().and_then(|r| r.drift_note())
+    }
+}
+
+/// 读档并归一化为 [`Transcript`]，**按 agent 分派解析器**。
+///
+/// 2026-10-29 补：Codex 走 rollout 解析器。此前 Codex 也喂 `turns_from_jsonl`
+/// （Claude 行形状）⇒ 实测整档 **0 轮 + 全行静默跳过** = 「绿色的空」
+/// （导入报成功、内容全丢；报错反而没人查，空列表会被读成「这会话没说过话」）。
 ///
 /// **读档失败即整档失败**（上游：迁移要么结构完整，要么明确报错）。
-fn read_transcript(path: &std::path::Path) -> Result<Transcript> {
+fn read_transcript(kind: AgentKind, path: &std::path::Path) -> Result<ReadDoc> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("读取会话文件失败：{}", path.display()))?;
-    turns_from_jsonl(&text).map_err(|e| anyhow!("解析 {} 失败：{e}", path.display()))
+    if matches!(kind, AgentKind::Codex) {
+        // 对话轨搬进 Transcript（下游导入面不改形状），漂移账留在 report。
+        // ⛔ 不用 clone：本机单档可达百 MB 级（244MB / 7 档实测）⇒ 搬走再清空源字段。
+        let mut rep = turns_from_rollout(&text);
+        let turns = std::mem::take(&mut rep.turns);
+        return Ok(ReadDoc {
+            transcript: Transcript {
+                turns,
+                skipped: rep.bookkeeping,
+                lines: rep.lines,
+            },
+            rollout: Some(rep),
+        });
+    }
+    let t = turns_from_jsonl(&text).map_err(|e| anyhow!("解析 {} 失败：{e}", path.display()))?;
+    Ok(ReadDoc { transcript: t, rollout: None })
+}
+
+/// 结构校验按 agent 分派（**Codex 不能沿用 Claude 的判据**，方向性不同）。
+///
+/// Claude 侧：`validate_turns` 原样 —— 它要求 call/result **双向闭合**。
+/// Codex 侧：实测**被中断的轮会留下「有 call 无 result」**（本机一份文件
+/// 10,186 call ↔ 10,184 result，同档另有 80 条 `turn_aborted`）⇒ 那种悬空是
+/// **上游的真实事实**，按 Claude 判据会把几乎每份被中断过的日志全判成
+/// 「结构异常」而拒之门外（= 又一次把好数据丢掉）。
+/// 所以 Codex 只拦**反向**缺口（有 result 无 call ⇒ 解析漏行或 call_id 读错，
+/// 本机实测 0 例），悬空 call 计入披露不算缺陷。
+/// 空对话轨另走 [`guard_non_empty`]：0 轮必须说得出原因。
+fn validate_doc(kind: AgentKind, doc: &ReadDoc) -> Vec<String> {
+    let mut problems = Vec::new();
+    match kind {
+        AgentKind::Codex => {
+            if let Some(rep) = &doc.rollout {
+                if let Err(e) = guard_non_empty(rep) {
+                    problems.push(e);
+                }
+                // 反向缺口 = 缺陷（有 result 无 call ⇒ 解析漏了 call 行或 call_id 读错）。
+                // 对话轨在 transcript 里（rollout 只留账本 ⇒ 这里取 transcript.turns）。
+                let p = pairing_health(&doc.transcript.turns);
+                if p.orphan_results > 0 {
+                    problems.push(format!(
+                        "{} 条工具结果没有对应调用（call {} / result {}）⇒ 解析或 call_id 有问题",
+                        p.orphan_results, p.calls, p.results
+                    ));
+                }
+            }
+        }
+        _ => problems = doc.transcript.validate(),
+    }
+    problems
 }
 
 /// 各 agent 的默认存储根。**未配置 ⇒ 报错要求 `--from`，绝不猜**。
@@ -1511,8 +1674,15 @@ fn cmd_migrate_list(kind: AgentKind, from: Option<&std::path::Path>) -> Result<E
     for c in files.iter().take(50) {
         let id = target_conversation_id(c.ref_row.agent, &c.ref_row.source_id);
         // 顺手读出轮数：list 就该让人知道「这条导进来是多少轮」。
-        let shape = match read_transcript(&c.path) {
-            Ok(t) => format!("{} 轮", t.turn_count()),
+        let shape = match read_transcript(kind, &c.path) {
+            Ok(doc) => {
+                let mut line = format!("{} 轮", doc.transcript.turn_count());
+                if let Some(note) = doc.drift_note() {
+                    line.push_str("；⚠ ");
+                    line.push_str(&note);
+                }
+                line
+            }
             Err(e) => format!("⚠ 读取失败：{e}"),
         };
         println!("  {} → {id}  [{}]", c.ref_row.source_id, shape);
@@ -1534,13 +1704,20 @@ fn cmd_migrate(kind: AgentKind, from: Option<&std::path::Path>, dry_run: bool) -
     let mut loaded: Vec<(ForeignRef, Transcript)> = Vec::new();
     let mut broken: Vec<(String, String)> = Vec::new();
     for c in &files {
-        match read_transcript(&c.path) {
-            Ok(t) => {
+        match read_transcript(kind, &c.path) {
+            Ok(mut doc) => {
                 // 结构校验：空 Vec = 通过。上游「tool result 按 callId 关联，
                 // 绝不按位置猜」只有在这里跑一遍才算真的在执行。
-                let problems = t.validate();
+                // Codex 走分方向的判据（见 `validate_doc` 文档）：悬空 call 是
+                // 上游真实事实（中断的轮），只披露；孤儿 result 才是缺陷。
+                let problems = validate_doc(kind, &doc);
                 if problems.is_empty() {
-                    loaded.push((c.ref_row.clone(), t));
+                    if let Some(note) = doc.drift_note() {
+                        // 漂移必须在结果里看得见（agentlog：every view says when
+                        // records couldn't be read）——不改变导入，只如实通告。
+                        println!("  （{} 有读不懂的记录：{note}）", c.ref_row.source_id);
+                    }
+                    loaded.push((c.ref_row.clone(), std::mem::take(&mut doc.transcript)));
                 } else {
                     broken.push((
                         c.ref_row.source_id.clone(),
