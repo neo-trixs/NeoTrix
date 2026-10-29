@@ -3,7 +3,6 @@
 //! From LongHorizon-Harness: the Executor component is responsible for
 /// performing the actual actions. It wraps an AgentLoop implementation
 /// and provides the execution interface.
-
 use serde::{Deserialize, Serialize};
 
 use crate::l1_action::traits::CapabilityError;

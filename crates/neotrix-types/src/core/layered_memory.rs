@@ -1,4 +1,4 @@
-/// LayeredMemory — stub for hierarchical memory
+/// `LayeredMemory` — stub for hierarchical memory
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

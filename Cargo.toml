@@ -63,6 +63,39 @@ nt-neobot-changes-surface = { version = "0.23.0", path = "crates/nt-neobot-chang
 # they produced 6812 denied-warning errors against Warning lib.rs deny(warnings).
 # New decision path: default-off restriction lints; enable per crate/module when needed.
 # rustc unsafe fences stay: #![forbid(unsafe_code)] / deny(unsafe_op_in_unsafe_fn).
+#
+# ── r32-f1 clippy 硬化差异表（2026-10-29，路线判据：新增/保留/拒绝各附理由）──
+# 【新增】3 条 pedantic 级（warn 不 deny —— 先见告警再棘轮，避免重蹈 N4 的 6812 灾）：
+#   clippy::doc_markdown        —— doc 注释里仓内专名（NeoTrix/TaskDAG 等）加反引号，
+#                                  防「文档说的是它自己」漂移；存量由各文件自然收敛。
+#   clippy::needless_pass_by_value —— 按值收只读引用=所有权白拿；签名即契约，
+#                                  引用面显式化（修点：nt_approval 等处随改随清）。
+#   clippy::redundant_closure_for_method_calls —— `|x| x.foo()` → `X::foo`，
+#                                  消去一层闭包噪音；与 map_err(NtBotError::Invalid)
+#                                  这类既有写法对齐。
+# 【保留】too-many-arguments-threshold = 10（clippy.toml）—— crystal 引擎编排面
+#   参数量实测过 8，压到默认 7 会逼出参数对象重构，收益低于扰动。
+# 【拒绝】clippy::unwrap_used / expect_used —— 已由 nt_lock_audit.py +
+#   check-unwrap.sh 双门在**禁词层**守（报错信息里也不许出现），
+#   再叠 lint 层 = 双重计数，且会打破 6812 教训的「default-off」裁决。
+#   理由成立前不得重议（变异证据：两道既有门的 --selftest 各自能红）。
+doc_markdown = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+#
+# 【doc_markdown 的 per-crate 例外（诚实差异表）】neotrix-types 是 deny(warnings)
+# crate：workspace warn 在它那里即刻 error，120 处存量专名非本窗可带走 ——
+# 首例已修（layered_memory.rs），全量收敛前该 crate 显式 allow（见其 Cargo.toml），
+# 收敛后摘除。变异：摘例外 ⇒ cargo clippy -p neotrix-types 即红。
+#
+# 【新增规则已修的真实违规（判据「≥3 条各修一处」落点）】
+#   needless_pass_by_value ×1：nt-core-capability-tree/node.rs deprecate(String→&str)
+#     （连带 evolution.rs 两调用点）；
+#   redundant_closure_for_method_calls ×2：spine.rs / nt_rollback.rs |v| v.len()→Vec::len；
+#   doc_markdown ×1：layered_memory.rs `LayeredMemory` 加反引号。
+# 【拒绝】unwrap_used/expect_used —— nt_lock_audit + check-unwrap 双门已在禁词层守，
+#   再叠 = 双重计数 + 打破 N4「default-off」裁决，理由成立前不重议。
+
 [profile.release]
 opt-level = "s"
 lto = true

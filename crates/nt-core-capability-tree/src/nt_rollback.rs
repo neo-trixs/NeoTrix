@@ -87,7 +87,7 @@ pub fn push_version(id: &str, exec: Arc<dyn CapabilityExecutor>) -> Result<(), S
 pub fn version_count(id: &str) -> usize {
     store()
         .lock()
-        .map(|g| g.get(id).map(|v| v.len()).unwrap_or(0))
+        .map(|g| g.get(id).map(Vec::len).unwrap_or(0))
         .unwrap_or(0)
 }
 

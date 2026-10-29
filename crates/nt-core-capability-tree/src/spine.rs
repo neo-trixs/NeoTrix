@@ -334,7 +334,7 @@ impl Spine {
 
     /// 在途调用数（用于观测/排空判据）。
     pub fn inflight_count(&self, id: &str) -> usize {
-        self.inflight.get(id).map(|v| v.len()).unwrap_or(0)
+        self.inflight.get(id).map(Vec::len).unwrap_or(0)
     }
 
     /// **`executability` 派生** —— 不再是清单里的手写声明。

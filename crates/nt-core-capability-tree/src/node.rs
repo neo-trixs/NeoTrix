@@ -790,9 +790,9 @@ impl CapabilityNode {
     }
 
     /// 标记废弃
-    pub fn deprecate(&mut self, reason: String) {
+    pub fn deprecate(&mut self, reason: &str) {
         self.deprecated = true;
-        self.deprecated_reason = Some(reason.clone());
+        self.deprecated_reason = Some(reason.to_owned());
         self.record_evolution(EvolutionLogEntry {
             cycle: "auto".into(),
             op: EvolutionOp::Pruning,

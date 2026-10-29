@@ -125,7 +125,7 @@ impl TaskDAG {
         let mut result = Vec::new();
         while let Some(node_id) = queue.pop_front() {
             result.push(node_id);
-            if let Some(node) = self.nodes.get(&node_id) {
+            if self.nodes.contains_key(&node_id) {
                 // 释放依赖者：扫全部「依赖了 node_id」的节点，入度 -1。
                 let mut freed: Vec<TaskId> = self
                     .nodes

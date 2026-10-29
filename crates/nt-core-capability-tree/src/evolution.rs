@@ -438,14 +438,14 @@ impl<'a> EvolutionEngine<'a> {
                         // 标记 folded 为废弃
                         for folded in &folded_nodes {
                             if let Some(n) = self.registry.get_mut(folded) {
-                                n.deprecate(format!("Folded into {}", target_node_id));
+                                n.deprecate(&format!("Folded into {}", target_node_id));
                             }
                         }
                     }
                 }
                 EvolutionAction::Prune { node_id, reason } => {
                     if let Some(node) = self.registry.get_mut(&node_id) {
-                        node.deprecate(reason.clone());
+                        node.deprecate(&reason);
                     }
                     // 如果无 dependents，可直接删除
                     if let Some(node) = self.registry.get(&node_id) {
