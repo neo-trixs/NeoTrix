@@ -116,6 +116,17 @@ EXEMPT = {
     # 裁决前状态：本元门 rc=1（P1 未接 CI 且未登记豁免 3 道）⇒ CI 在当时是**红的**。
     'harness-scan': '2026-10-22 实测 rc=1（always-on 内容 15271 字符 > 帽 14000）⇒ 当前**红**，接进 CI 必常红 ⇒ 登记豁免并把缺口落台账（`harness-always-on-cap-exceeded`）；复活条件：always-on 收到帽内（收窄或提帽，需裁决）',
     'nightly-status-gate': '2026-10-22 实测：无状态目录时 rc=2「没有状态文件（没跑过，不是「过」）」⇒ CI 上永远无 subject（夜间跑法在本机）⇒ 登记豁免；本门只作**本机**读数面，CI 侧由 nightly workflow 自身的失败出口负责',
+    # ── 2026-10-29（本窗）：feedline-liveness P1 缺口裁决 ──
+    # 现状：门脚本 `nt_feedline_liveness.py` 存在且 selftest 15 态全对（窗口边界·健康绿·
+    #   队尾饿死红·无消费者红·上游产残红·探针不可信禁判红·活库/缺库 sqlite 双验·生产者
+    #   冒充消费者被抓）。但它的**主判据是运行时只读巡检**（查真实 crawl_queue.jsonl /
+    #   已构建 smelter / cron·launchd 调度），CI 里无真实消费面 ⇒ 跑真实巡检必红（本仓门
+    #   纪律：门不能恒红）。与同批 `nt_security_wiring / nt_handoff_attest / check-base-url-
+    #   guard` 同律：**只接 --selftest 验证门本身两态**，真实巡检留作本机读数面。
+    # 复活条件：web-intel 摄入消费链（nt-crystal-smelter ack 删源 / cron·launchd 调度）
+    #   在仓内落地后，转接 `python3 plugins/scripts/ops/nt_feedline_liveness.py --selftest`
+    #   进 CI（与下方 seed 同款），并删除本条豁免。
+    'feedline-liveness': '2026-10-29 实测：门 selftest 15 态全对（两态可证伪），但主判据是运行时只读巡检（真实队列/KB/调度），CI 无消费面 ⇒ 真实巡检恒红；与 security-wiring/base-url-guard 同律只接 --selftest；复活条件：web-intel 消费链落地后转接 CI 并删豁免',
 }
 
 # 纯本地、**零浏览器/网络/编译依赖** ⇒ 应该接 CI 的门。
