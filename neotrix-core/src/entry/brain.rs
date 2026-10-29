@@ -112,6 +112,44 @@ mod tests {
         }
         assert!(w(&big) > w(&small), "内容更长时框应变宽（反之说明宽度没跟上）");
     }
+
+    /// 活夹具：本地 provider + 配置模型 + 环境未钉 ⇒ 必须产出钉住值。
+    /// 去掉 `llama_pin_from_parts` 的返回（改成 None）即变红。
+    #[test]
+    fn llama_pin_local_provider_pins_config_model() {
+        assert_eq!(
+            llama_pin_from_parts(Some("llamacpp"), Some("LFM2.5-2.6B-Q3.8-TBrilliance-BF16"), None),
+            Some("LFM2.5-2.6B-Q3.8-TBrilliance-BF16".to_string())
+        );
+        assert_eq!(
+            llama_pin_from_parts(Some("local"), Some("m1"), None),
+            Some("m1".to_string())
+        );
+        assert_eq!(
+            llama_pin_from_parts(Some("lm-studio"), Some("m1"), None),
+            Some("m1".to_string())
+        );
+    }
+
+    /// 边界锁：远程 provider 不写本地钉住；环境已显式设置时以环境为准；
+    /// 空/空白模型值不钉（否则会用一个空名字去覆盖自动选型）。
+    #[test]
+    fn llama_pin_respects_boundaries() {
+        assert_eq!(llama_pin_from_parts(Some("openai"), Some("gpt-4o"), None), None);
+        assert_eq!(llama_pin_from_parts(None, Some("m1"), None), None);
+        assert_eq!(
+            llama_pin_from_parts(Some("llamacpp"), Some("config-model"), Some("env-model")),
+            None,
+            "运维显式设置的环境变量优先于配置"
+        );
+        assert_eq!(
+            llama_pin_from_parts(Some("llamacpp"), Some("config-model"), Some("   ")),
+            Some("config-model".to_string()),
+            "空白环境值等于未设置"
+        );
+        assert_eq!(llama_pin_from_parts(Some("llamacpp"), Some("   "), None), None);
+        assert_eq!(llama_pin_from_parts(Some("llamacpp"), None, None), None);
+    }
 }
 
 pub(crate) fn brain_dir(profile: &str) -> PathBuf {
@@ -222,6 +260,7 @@ fn attach_eval_harness(agent: &mut SelfIteratingBrain) {
 /// 将 config.toml 中的 provider/api_key 提升为环境变量，使 GatewayV2 能发现
 pub(crate) fn ensure_provider_env_from_config() {
     let cfg = neotrix::config::NeoTrixConfig::load();
+    ensure_llama_pin_from_config(&cfg);
     if let (Some(provider), Some(api_key)) = (&cfg.provider, &cfg.api_key) {
         if !api_key.is_empty() {
             match provider.as_str() {
@@ -255,4 +294,48 @@ pub(crate) fn ensure_provider_env_from_config() {
             }
         }
     }
+}
+
+/// 本地 llama.cpp 模型钉住：`config.default_model` → `NEOTRIX_LLAMA_MODEL`。
+///
+/// 为什么需要（2026-10-28 实测）：`select_best_model()` 只按体积降序选权重，
+/// `default_model` 此前只影响请求参数、不参与本地选型 ⇒ 机器上只要有更大的 GGUF，
+/// 配置里写的默认模型就被静默压过（实测 7.1GB 旧模型压过 5.4GB 新模型）。
+/// 这里把配置翻译成钉住变量，使「配置写的默认」等于「真正被拉起的权重」。
+///
+/// 边界：环境变量已显式设置时以环境为准（运维可临时覆盖配置）；空串不钉；
+/// 仅本地 provider（llamacpp / local / lm-studio）生效，远程 provider 不写这个变量。
+pub(crate) fn ensure_llama_pin_from_config(cfg: &neotrix::config::NeoTrixConfig) {
+    let existing = std::env::var("NEOTRIX_LLAMA_MODEL").ok();
+    if let Some(pin) = llama_pin_from_parts(
+        cfg.provider.as_deref(),
+        cfg.default_model.as_deref(),
+        existing.as_deref(),
+    ) {
+        std::env::set_var("NEOTRIX_LLAMA_MODEL", pin);
+    }
+}
+
+/// 钉住判定（纯函数，可单测）：三个输入 → 是否要钉、钉什么。
+///
+/// 返回 `Some(模型名)` 当且仅当：provider 是本地档、配置模型非空、环境未显式钉住。
+/// `existing_env` 为空/纯空白视为「未钉住」（空串不是有效钉住值）。
+pub(crate) fn llama_pin_from_parts(
+    provider: Option<&str>,
+    model: Option<&str>,
+    existing_env: Option<&str>,
+) -> Option<String> {
+    let is_local = provider
+        .map(|p| matches!(p, "llamacpp" | "local" | "lm-studio"))
+        .unwrap_or(false);
+    if !is_local {
+        return None;
+    }
+    if existing_env.map(|v| !v.trim().is_empty()).unwrap_or(false) {
+        return None;
+    }
+    model
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
 }

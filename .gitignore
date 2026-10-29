@@ -382,3 +382,11 @@ neotrix-core/config/updater_private.pem
 # 提交历史 run 等于给未来留一道「必然变红」的门（且候选树会重复一遍 harness 文件）。
 # 实验记录只留本地，结论/证据写进 docs/architecture/absorption/ 与 experience.json。
 /.neotrix/harness/runs/
+
+# .neotrix/ 下的本机大件产物（2026-10-28 存储纪律：项目资料只进项目目录）
+# 判据：GGUF 权重、探针二进制、安全扫描器可执行文件都是不可再生的本机资产，
+# 但也不是源码，入库只往历史里塞大 blob ⇒ 放仓内、显式忽略。
+# 正典：docs/architecture/misc/misc/LOCAL-MODEL-STORAGE.md
+/.neotrix/archive/
+/.neotrix/provenance/
+/.neotrix/neobot-probe-bin-*/

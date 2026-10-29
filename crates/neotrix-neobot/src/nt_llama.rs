@@ -290,19 +290,23 @@ pub fn scan_models() -> Vec<GgufModel> {
 
 /// 自动选择最优模型
 ///
-/// 质量否决（DESIGN-selection-quality-veto v1）：登记表（`models/quality_gates.json`）
-/// 里最新 verdict 为 FAIL 的模型被跳过；**缺席记录＝放行**（fail-open，无评测史
-/// 的机器不变砖）；`NEOTRIX_ALLOW_UNVETTED=1` 绕过否决（打 WARN）。显式路径
-/// 指定的模型不走本函数，不受影响。
+/// 优先级：显式钉住 > 启发式（体积序 + 质量否决）。
+///
+/// 1. 钉住 `NEOTRIX_LLAMA_MODEL`：按模型名精确匹配（大小写不敏感），或按直接
+///    `.gguf` 路径加载。2026-10-28 新增 —— 此前只有体积序，配置里的
+///    `default_model` 不参与本地权重选型，本机实测 7.1GB 旧模型静默压过
+///    5.4GB 新下载模型，即「配置写的默认」不等于「真正被拉起的权重」。
+/// 2. `NEOTRIX_ALLOW_UNVETTED=1`：绕过质量否决（打 WARN）。
+/// 3. 体积降序 + 质量否决（DESIGN-selection-quality-veto v1）：登记表
+///    （`models/quality_gates.json`）里最新 verdict 为 FAIL 的模型被跳过；
+///    **缺席记录＝放行**（fail-open，无评测史的机器不变砖）。
+///
+/// 钉住命中 FAIL 模型时仍按显式意愿执行，但打 WARN 留痕（显式覆盖不是静默覆盖）。
+/// 钉住未命中（名字不在扫描结果、路径不存在）时回退体积序并打 WARN。
 pub fn select_best_model() -> Option<GgufModel> {
-    if unvetted_allowed_from(std::env::var("NEOTRIX_ALLOW_UNVETTED").ok().as_deref()) {
-        log::warn!("[llama] NEOTRIX_ALLOW_UNVETTED=1：质量否决已绕过，默认路由不受 verdict 约束");
-        let best = scan_models().into_iter().next();
-        log_selection(&best, &[], true);
-        return best;
-    }
-    let verdicts = load_quality_verdicts();
+    let pin = pinned_model_from(std::env::var("NEOTRIX_LLAMA_MODEL").ok().as_deref());
     let ranked = scan_models();
+    let verdicts = load_quality_verdicts();
     let vetoed: Vec<String> = {
         let failed: std::collections::HashSet<&str> = verdicts
             .iter()
@@ -315,8 +319,34 @@ pub fn select_best_model() -> Option<GgufModel> {
             .map(|m| m.name.clone())
             .collect()
     };
+
+    if let Some(target) = pin.as_deref() {
+        match resolve_pin(&ranked, Some(target)) {
+            PinResolution::Hit(m) => {
+                if vetoed.iter().any(|v| v.eq_ignore_ascii_case(&m.name)) {
+                    log::warn!(
+                        "[llama] 钉住模型 {} 在质量否决表内 (FAIL)，显式钉住仍生效",
+                        m.name
+                    );
+                }
+                log_selection_pinned(&Some(m.clone()), &vetoed, false, Some(target));
+                return Some(m);
+            }
+            PinResolution::Miss => log::warn!(
+                "[llama] NEOTRIX_LLAMA_MODEL={} 未命中（既不是已扫描的模型名，也不是存在的 .gguf 路径），回退体积序",
+                target
+            ),
+        }
+    }
+
+    if unvetted_allowed_from(std::env::var("NEOTRIX_ALLOW_UNVETTED").ok().as_deref()) {
+        log::warn!("[llama] NEOTRIX_ALLOW_UNVETTED=1：质量否决已绕过，默认路由不受 verdict 约束");
+        let best = ranked.into_iter().next();
+        log_selection_pinned(&best, &[], true, pin.as_deref());
+        return best;
+    }
     let best = apply_quality_veto(ranked, &verdicts).into_iter().next();
-    log_selection(&best, &vetoed, false);
+    log_selection_pinned(&best, &vetoed, false, pin.as_deref());
     best
 }
 
@@ -337,11 +367,22 @@ pub fn selection_log_path() -> std::path::PathBuf {
 }
 
 pub fn log_selection(best: &Option<GgufModel>, vetoed: &[String], bypass: bool) {
+    log_selection_pinned(best, vetoed, bypass, None);
+}
+
+/// 带钉住字段的选型日志。`pin` 为 `None` 时不写该字段（旧格式完全兼容）。
+pub fn log_selection_pinned(
+    best: &Option<GgufModel>,
+    vetoed: &[String],
+    bypass: bool,
+    pin: Option<&str>,
+) {
     let _ = log_selection_inner(
         &selection_log_path(),
         best,
         vetoed,
         bypass,
+        pin,
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -354,6 +395,7 @@ fn log_selection_inner(
     best: &Option<GgufModel>,
     vetoed: &[String],
     bypass: bool,
+    pin: Option<&str>,
     now_secs: u64,
 ) -> std::io::Result<()> {
     const MAX_BYTES: u64 = 1024 * 1024;
@@ -367,6 +409,12 @@ fn log_selection_inner(
     let mut line = format!(
         "{{\"ts\":{now_secs},\"bypass\":{bypass}",
     );
+    if let Some(p) = pin {
+        let _ = std::fmt::Write::write_fmt(
+            &mut line,
+            format_args!(",\"pin\":\"{}\"", p.replace('"', "'")),
+        );
+    }
     match best {
         Some(m) => {
             let _ = std::fmt::Write::write_fmt(
@@ -397,6 +445,47 @@ fn log_selection_inner(
 /// 逃生口纯判分（可单测，不碰进程 env）：恰为 "1" 才放行。
 pub fn unvetted_allowed_from(val: Option<&str>) -> bool {
     val.map(|s| s.trim() == "1").unwrap_or(false)
+}
+
+/// 钉住目标纯判定（可单测）：去首尾空白；`None`/空串/纯空白 ⇒ `None`（等于未钉住）。
+pub fn pinned_model_from(val: Option<&str>) -> Option<String> {
+    val.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// 钉住命中（纯函数，可单测）：按 `GgufModel.name` 精确匹配，ASCII 大小写不敏感。
+/// 未命中返回 `None`，回退策略由调用方决定（本模块按体积序回退并打 WARN）。
+pub fn pick_pinned(models: &[GgufModel], pin: Option<&str>) -> Option<GgufModel> {
+    let pin = pinned_model_from(pin)?;
+    models.iter().find(|m| m.name.eq_ignore_ascii_case(&pin)).cloned()
+}
+
+/// 钉住解析结果。区分「命中」与「未命中」，让调用方能记审计日志、单测能断言回退。
+#[derive(Debug, Clone)]
+pub enum PinResolution {
+    Hit(GgufModel),
+    Miss,
+}
+
+/// 钉住解析（除文件存在性检查外无副作用）：先按名字匹配扫描结果；不中则把钉住值
+/// 当 `.gguf` 路径直接加载（支持仓外或搜索目录外的显式权重）。不回退 —— 回退
+/// 策略留在调用方，避免"看起来钉住了、其实是随便选的"。
+pub fn resolve_pin(models: &[GgufModel], pin: Option<&str>) -> PinResolution {
+    let target = match pinned_model_from(pin) {
+        Some(t) => t,
+        None => return PinResolution::Miss,
+    };
+    if let Some(m) = pick_pinned(models, Some(&target)) {
+        return PinResolution::Hit(m);
+    }
+    let as_path = std::path::Path::new(&target);
+    let is_gguf = as_path
+        .extension()
+        .map(|e| e.eq_ignore_ascii_case("gguf"))
+        .unwrap_or(false);
+    if is_gguf && as_path.is_file() {
+        return PinResolution::Hit(GgufModel::from_path(as_path.to_path_buf()));
+    }
+    PinResolution::Miss
 }
 
 /// 显式登记表路径纯判定：非空即采用（存在性由调用方复核）。
@@ -1184,6 +1273,57 @@ mod tests {
     }
 
     #[test]
+    fn pin_wins_over_size_order() {
+        // 活夹具：体积序把 7.1GB 旧模型排第一，钉住 5.0GB 新模型必须返回新模型。
+        // 去掉 pick_pinned 的调用（或把钉住挪到体积序之后）即变红。
+        let ranked = vec![mk_model("qwen-9b-old", 7.1), mk_model("lfm-2.6b-new", 5.0)];
+        assert_eq!(ranked[0].name, "qwen-9b-old", "前提：体积序确实把旧模型排在前");
+        let picked = pick_pinned(&ranked, Some("lfm-2.6b-new")).expect("钉住应命中");
+        assert_eq!(picked.name, "lfm-2.6b-new");
+    }
+
+    #[test]
+    fn pin_normalizes_and_misses_are_none() {
+        // 空值归一：空白等同未钉住（否则配置里的空串会让选型静默失效）。
+        assert_eq!(pinned_model_from(Some("  m  ")), Some("m".to_string()));
+        assert_eq!(pinned_model_from(Some("   ")), None);
+        assert_eq!(pinned_model_from(Some("")), None);
+        assert_eq!(pinned_model_from(None), None);
+        let models = vec![mk_model("LFM2.5-2.6B-Q3.8-TBrilliance-BF16", 5.03)];
+        // 大小写不敏感：手写错大小写不应让钉住静默失效。
+        assert!(pick_pinned(&models, Some("lfm2.5-2.6b-q3.8-tbrilliance-bf16")).is_some());
+        // 未命中必须是 None（调用方据此回退并打 WARN），不得返回"随便一个"。
+        assert!(pick_pinned(&models, Some("absent-model")).is_none());
+        assert!(pick_pinned(&models, None).is_none());
+    }
+
+    #[test]
+    fn pin_resolves_path_form_and_misses() {
+        // 路径形式：名字不在扫描结果里，但文件存在 ⇒ 必须按路径加载（显式权重逃生口）。
+        let dir = std::env::temp_dir().join(format!("nt_pin_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let p = dir.join("weird.v2.gguf");
+        std::fs::write(&p, b"GGUF").expect("seed");
+        match resolve_pin(&[], Some(p.to_str().expect("utf8"))) {
+            PinResolution::Hit(m) => assert_eq!(m.name, "weird.v2"),
+            PinResolution::Miss => panic!("路径钉住必须命中"),
+        }
+        // 名字优先于路径：同名模型存在时按名字命中扫描结果。
+        let ranked = vec![mk_model("by-name", 1.0)];
+        match resolve_pin(&ranked, Some("BY-NAME")) {
+            PinResolution::Hit(m) => assert_eq!(m.name, "by-name"),
+            PinResolution::Miss => panic!("名字钉住必须命中"),
+        }
+        // 未命中：不存在的路径 / 非 gguf 路径 / 空白 / 未设置 ⇒ Miss（调用方回退）。
+        assert!(matches!(resolve_pin(&[], Some("/nonexistent/x.gguf")), PinResolution::Miss));
+        assert!(matches!(resolve_pin(&[], Some("/tmp")), PinResolution::Miss));
+        assert!(matches!(resolve_pin(&[], Some("   ")), PinResolution::Miss));
+        assert!(matches!(resolve_pin(&[], None), PinResolution::Miss));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn selection_log_roundtrip_and_rotation() {
         // 决策日志：两行可解析＋字段齐＋超 1MiB 轮转（单代 .old）。
         let dir = std::env::temp_dir().join(format!("nt_sellog_{}", std::process::id()));
@@ -1196,8 +1336,9 @@ mod tests {
             size_gb: 5.24,
             param_count: None,
         };
-        log_selection_inner(&p, &Some(m), &["bad-9b".to_string()], false, 1700000000).expect("写行");
-        log_selection_inner(&p, &None, &[], true, 1700000001).expect("写行");
+        log_selection_inner(&p, &Some(m), &["bad-9b".to_string()], false, Some("qwen-9b"), 1700000000)
+            .expect("写行");
+        log_selection_inner(&p, &None, &[], true, None, 1700000001).expect("写行");
         let text = std::fs::read_to_string(&p).expect("回读");
         eprintln!("SELLOG-TEXT[{text}]");
         assert_eq!(text.lines().count(), 2);
@@ -1207,6 +1348,11 @@ mod tests {
         }
         let first: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).expect("首行合法 JSON");
         assert_eq!(first.get("best").and_then(|b| b.get("name")).and_then(|n| n.as_str()), Some("qwen-9b"));
+        assert_eq!(
+            first.get("pin").and_then(|p| p.as_str()),
+            Some("qwen-9b"),
+            "钉住必须进审计日志"
+        );
         let size_gb: f64 = first
             .get("best")
             .and_then(|b| b.get("size_gb"))
@@ -1218,7 +1364,7 @@ mod tests {
         assert!(second.get("bypass").and_then(|b| b.as_bool()).unwrap_or(false));
         // 轮转：预填超限 → 下一次写轮转旧文件并重开。
         std::fs::write(&p, vec![b'x'; 1024 * 1024 + 8]).expect("seed");
-        log_selection_inner(&p, &None, &[], false, 1).expect("轮转写");
+        log_selection_inner(&p, &None, &[], false, None, 1).expect("轮转写");
         assert!(p.with_extension("jsonl.old").exists(), "超限必须轮转");
         assert!(std::fs::read_to_string(&p).expect("读新").lines().count() == 1);
         let _ = std::fs::remove_dir_all(&dir);

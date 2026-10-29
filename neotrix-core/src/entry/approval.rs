@@ -24,7 +24,7 @@
 //! ```
 
 use super::approval_store;
-use neotrix::l6_meta::nt_approval::{ApprovalDecision, ApprovalEngine};
+use neotrix::l6_meta::nt_approval::{ApprovalDecision as EngineDecision, ApprovalEngine};
 use neotrix::l3_embodiment::nt_shield::nt_shield_approval::human_approval::{
     ApprovalDecision, ApprovalManager, ApprovalRequestBuilder, ApprovalStatus, RiskLevel,
 };
@@ -300,8 +300,8 @@ pub(crate) fn mem_kb() -> KnowledgeBase {
 fn cmd_engine(args: &[String]) -> Result<(), String> {
     match args.first().map(|s| s.as_str()).unwrap_or("") {
         "pending" => cmd_engine_pending(&args[1..]),
-        "approve" => cmd_engine_decide(&args[1..], ApprovalDecision::Approved),
-        "deny" => cmd_engine_decide(&args[1..], ApprovalDecision::Denied),
+        "approve" => cmd_engine_decide(&args[1..], EngineDecision::Approved),
+        "deny" => cmd_engine_decide(&args[1..], EngineDecision::Denied),
         other => Err(format!("未知 engine 子命令 `{other}`\n{USAGE}")),
     }
 }
@@ -334,7 +334,7 @@ fn cmd_engine_pending(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_engine_decide(args: &[String], verdict: ApprovalDecision) -> Result<(), String> {
+fn cmd_engine_decide(args: &[String], verdict: EngineDecision) -> Result<(), String> {
     let pos = positionals(args);
     let id = pos.first().cloned().ok_or_else(|| format!("缺审批 id\n{USAGE}"))?;
     let reason = flag(args, "reason");

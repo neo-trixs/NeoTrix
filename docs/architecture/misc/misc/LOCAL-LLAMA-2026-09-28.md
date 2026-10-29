@@ -5,18 +5,26 @@
 
 ## 本地模型（llama.cpp）— 2026-09-28
 
-**权重位置**：`<repo>/models/`（12,224,467,808 B / 157 文件，已 SHA-256 抽验）
-＋ 归档区 `~/Downloads/Neo/neotrix-archive/models/`（字节完全相同，兜底副本）。
-两者都被 `.gitignore:27` 的 `models/*` 覆盖 ⇒ **git 保护不到，删了只能重下**。
+**权重位置**：`<repo>/models/`（当前在用权重；`.gitignore` 的 `models/*` 覆盖）
+＋ 归档区 `<repo>/.neotrix/archive/models/`（可逆保留，**不在搜索路径内**）。
+两者都**git 保护不到，删了只能重下**；存储归属与忽略规则见 `LOCAL-MODEL-STORAGE.md`
+（2026-10-28：项目数据只在仓内，工具缓存如 `~/.cache/huggingface` 不搬）。
 
-**搜索路径真源**：`neotrix-core/.../llama/llama_process.rs::model_search_dirs()`
-（2026-09-28 起取代此前散在两处的硬编码目录表 + `/Users/neo/...` 字面量）。
+**搜索路径真源**：`crates/neotrix-neobot/src/nt_llama.rs::model_search_dirs()`
+（2026-10-28 勘误：旧指针 `neotrix-core/.../llama/llama_process.rs` 已不存在）。
 优先级：`NEOTRIX_MODEL_DIRS`(`:` 分隔) → `CARGO_MANIFEST_DIR/../models` → `models`(cwd)
 → `$HOME/.cache/neotrix/models` → `$HOME/.ollama/models{,/blobs}`。
 ⚠️ **项目不读 `.env`**；且 `~/.zshrc` 只被**交互式** shell 读取（实测
 `zsh -lc` 拿不到、`zsh -ic` 才拿到），所以变量写在 **`~/.zshenv`**。
 再上一层：桌面 App 由 launchd 启动，连 `.zshenv` 也读不到 —— **那条路径不依赖本变量**，
 权重放在 `<repo>/models/` 就会被 `CARGO_MANIFEST_DIR` 推导到，零配置。
+
+**显式钉住（2026-10-28 新增）**：`NEOTRIX_LLAMA_MODEL` 可钉住具体权重，
+值为模型名（大小写不敏感）或直接 `.gguf` 路径。优先级：钉住 >
+`NEOTRIX_ALLOW_UNVETTED` > 体积序 + 质量否决。本地 provider 下
+`config.default_model` 会自动翻译成该变量（`entry/brain.rs`），环境已显式设置时
+不覆盖。钉住与未命中回退都写进 `models/selection_log.jsonl` 的 `pin` 字段。
+为什么需要：选型只按体积降序，配置里的默认模型原本会被更大的旧权重静默压过。
 
 **启动 flag 的三个坑**（漏任一条就会出现「装完开不了话」）：
 
