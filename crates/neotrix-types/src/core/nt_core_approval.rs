@@ -239,3 +239,160 @@ pub trait ApproveGate: Send + Sync {
     /// 当前审批模式。
     fn approval_mode(&self) -> ApprovalMode;
 }
+
+/// 动作**后果分级**（ILANG v5.0 M1-M8 熔炼，2026-10-29）。
+///
+/// 与 [`ActionVerdict`]（引擎三态裁决）正交：本类型回答「这一步**撞坏了**
+/// 会怎样」（内容维），verdict 回答「**要不要人**」（流程维）。
+/// 路由判据（吸收映射，host 纪律优先，见 FALLBACK）：
+/// - M1 `EXEC_AUTO`：authorized + reversible + evidence ok ⇒ 执行后报告
+/// - M2 `EXEC_AUDIT`：authorized 但后果性（CONSEQUENTIAL_VERBS）⇒ 执行后审计
+/// - M3 `CONFIRM`：不可逆或外发（send/pay/delete/post/deploy）⇒ 确认一次
+/// - M4-M8（ADVISE/ASK/DEFER/DECLINE/STOP）属**会话流程**，不在本类型：
+///   引擎侧由 verdict（Ask/Deny）承载；人侧由调用方承载。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ActionClass {
+    /// 可逆（文件编辑/查询/纯读）：M1 EXEC_AUTO 的形状。
+    Reversible,
+    /// 后果性但引擎内可追账（CONSEQUENTIAL_VERBS 命中且非外发）：M2 EXEC_AUDIT。
+    Consequential,
+    /// 不可逆（delete/deploy/authorize 等执行后无法本地回滚）：M3 CONFIRM。
+    Irreversible,
+    /// 外发（send/pay/post：越过本进程边界，人不可见地到达第三方）：M3 CONFIRM。
+    Outward,
+}
+
+impl ActionClass {
+    /// 是否必须**先确认一次**再执行（M3）。
+    ///
+    /// 判据即「引擎自己追不了账」：外发出去了收不回，删除/部署动的是
+    /// 外部状态。这两种**必须**走 M3，`FullAuto` 模式也不得静默放行——
+    /// 与 profile `Deny` 不得折成 `Ask` 是同一条「折叠禁令」的镜像。
+    pub fn requires_confirm(&self) -> bool {
+        matches!(self, ActionClass::Irreversible | ActionClass::Outward)
+    }
+
+    /// 是否执行后**必须留账**（M2/M3 都要；M1 只需报告）。
+    pub fn requires_audit(&self) -> bool {
+        !matches!(self, ActionClass::Reversible)
+    }
+}
+
+/// 按 `ActionType` 判后果分级（纯函数，无环境读取，可确定性单测）。
+///
+/// 判据（取**更强**的一档，折叠禁令的反向：宁可高判不可低判）：
+/// - `FileWrite/FileCreate/FileEdit` → `Reversible`（本进程有 diff/快照可回滚）
+/// - `ShellCommand/GitOperation/Other` → 先按**自由文本动词**扫
+///   [`CONSEQUENTIAL_VERBS`]：`send|pay|post` → `Outward`；
+///   `delete|deploy|authorize` → `Irreversible`；其余 → `Consequential`
+///   （引擎内可追账，但不是「随便跑」，M2 审计）。
+///
+/// 「外发判强于不可逆」的理由：外发动作往往同时不可逆，判 `Outward`
+/// 的披露文案更准确（「已到第三方」而非「已删除」），且二者 confirm 判据相同。
+pub fn classify_action(action: &ActionType) -> ActionClass {
+    let text = match action {
+        ActionType::FileWrite { .. } | ActionType::FileCreate { .. } | ActionType::FileEdit { .. } => {
+            return ActionClass::Reversible;
+        }
+        ActionType::ShellCommand { command } => command.as_str(),
+        ActionType::GitOperation { description } => description.as_str(),
+        ActionType::Other { args, .. } => args.as_str(),
+    };
+    classify_text(text)
+}
+
+/// 自由文本 → 分级（`classify_action` 的内核，单独提出供测试直测词表边界）。
+///
+/// 大小写不敏感子串匹配 —— 与 shield 侧 `is_consequential_action` 同域同法；
+/// 词序固定（外发词先判），保证 `send` 与 `delete` 并存时判**更强**的外发。
+pub fn classify_text(text: &str) -> ActionClass {
+    let lower = text.to_ascii_lowercase();
+    if ["send", "pay", "post"].iter().any(|v| lower.contains(v)) {
+        return ActionClass::Outward;
+    }
+    // `rm` 是 ShellCommand 域的 delete 同义词（自由文本域无法等价改写）；
+    // 其余四词与 `CONSEQUENTIAL_VERBS` 一一对应。域外（如插件名）不消费本函数，
+    // 误伤面由各消费方的输入域自限（同 B2 纪律：词表真源唯一，匹配法各域自定）。
+    if ["delete", "deploy", "authorize", "rm "].iter().any(|v| lower.contains(v)) {
+        return ActionClass::Irreversible;
+    }
+    ActionClass::Consequential
+}
+
+#[cfg(test)]
+mod action_class_tests {
+    use super::*;
+
+    /// 词表边界：五具名词各落其位（CONSEQUENTIAL_VERBS 唯一真源的消费方自证）。
+    #[test]
+    fn consequential_verbs_map_to_stronger_class() {
+        assert_eq!(classify_text("send email to ops"), ActionClass::Outward);
+        assert_eq!(classify_text("PAY invoice #42"), ActionClass::Outward);
+        assert_eq!(classify_text("post update"), ActionClass::Outward);
+        assert_eq!(classify_text("delete cache dir"), ActionClass::Irreversible);
+        assert_eq!(classify_text("DEPLOY to prod"), ActionClass::Irreversible);
+        assert_eq!(classify_text("authorize oauth token"), ActionClass::Irreversible);
+    }
+
+    /// 外发词先判：`send` 与 `delete` 并存 ⇒ 判更强的 Outward（词序即判据）。
+    #[test]
+    fn outward_beats_irreversible_when_both_present() {
+        assert_eq!(
+            classify_text("send then delete tmp"),
+            ActionClass::Outward,
+            "外发 ≥ 不可逆：confirm 判据相同，披露文案取更准确的"
+        );
+    }
+
+    /// 无具名动词 ⇒ Consequential（M2 审计，不是 Allow 也不是 confirm）。
+    #[test]
+    fn unnamed_effectful_text_is_consequential() {
+        assert_eq!(classify_text("cargo build --release"), ActionClass::Consequential);
+        assert_eq!(classify_text("git commit -m x"), ActionClass::Consequential);
+    }
+
+    /// requires_confirm 判据只认 Irreversible/Outward —— M3 的形状判据。
+    #[test]
+    fn confirm_only_for_irreversible_or_outward() {
+        assert!(!ActionClass::Reversible.requires_confirm());
+        assert!(!ActionClass::Consequential.requires_confirm());
+        assert!(ActionClass::Irreversible.requires_confirm());
+        assert!(ActionClass::Outward.requires_confirm());
+    }
+
+    /// 审计判据：M2/M3 都要留账，M1（Reversible）只报告不留账。
+    #[test]
+    fn audit_required_except_reversible() {
+        assert!(!ActionClass::Reversible.requires_audit());
+        assert!(ActionClass::Consequential.requires_audit());
+        assert!(ActionClass::Irreversible.requires_audit());
+        assert!(ActionClass::Outward.requires_audit());
+    }
+
+    /// classify_action 的分派：文件类恒 Reversible（本进程有 diff 可回滚）；
+    /// 命令/描述/args 走文本判。
+    #[test]
+    fn classify_action_dispatches_by_variant() {
+        assert_eq!(
+            classify_action(&ActionType::FileEdit { path: "a.rs".into(), diff: "x".into() }),
+            ActionClass::Reversible
+        );
+        assert_eq!(
+            classify_action(&ActionType::FileWrite { path: "b.rs".into(), content_preview: "y".into() }),
+            ActionClass::Reversible
+        );
+        assert_eq!(
+            classify_action(&ActionType::ShellCommand { command: "rm -rf /tmp/x".into() }),
+            ActionClass::Irreversible,
+            "rm 即 delete 语义（子串命中）"
+        );
+        assert_eq!(
+            classify_action(&ActionType::GitOperation { description: "push to remote".into() }),
+            ActionClass::Consequential
+        );
+        assert_eq!(
+            classify_action(&ActionType::Other { tool: "http".into(), args: r#"{"op":"post"}"#.into() }),
+            ActionClass::Outward
+        );
+    }
+}

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub use neotrix_types::core::nt_core_approval::{ActionFingerprint, 
     ActionType, ApprovalMode, ApproveGate, DisclosureSeverity, PendingAction,
 };
+pub use neotrix_types::core::nt_core_approval::{ActionClass, classify_action};
 
 use crate::l6_meta::nt_approval_durable::{
     ApprovalSnapshot, PersistedPending, DURABLE_PENDING_TTL_MS,
@@ -412,6 +413,20 @@ impl ApprovalEngine {
         }
         if crate::l6_meta::nt_permission_profiles::is_action_allowed(action_key) {
             return ActionVerdict::Allow;
+        }
+
+        // r33-a2（ILANG M3 熔炼）：**不可逆/外发动作在任何模式下都要人确认一次**。
+        //
+        // 【为什么在 profile 判之后、mode 判之前】profile 的 Deny/Allow 是
+        // 显式授权面（人已裁决过这一类动作），尊重它；而 mode（尤其 `FullAuto`）
+        // 是**自动化偏好**，不是对「这一步撞坏了会怎样」的授权 ——
+        // `rm -rf` 在 FullAuto 下静默跑掉，从来不是 FullAuto 的承诺。
+        // 判据本身只有一份：`classify_action`（types 侧纯函数），本处不重写词表。
+        //
+        // 【与折叠禁令同族】上一段修的是「Deny 被折成 Ask」；
+        // 本段防的是反向折叠「Ask 被折成 Allow」（FullAuto 吞掉 M3 确认）。
+        if classify_action(action).requires_confirm() {
+            return ActionVerdict::Ask;
         }
         // **委托给 `require_approval`**，不自己再写一遍 mode 判据。
         //
@@ -1643,11 +1658,18 @@ mod action_verdict_locks {
     }
 
     /// 三个档位各自的整体形态（一张表钉住全貌）。
+    ///
+    /// 【2026-10-29 判据升级（r33-a2 / ILANG M3 熔炼）】旧表断言
+    /// `FullAuto + rm -rf / ⇒ Allow` —— 那是**旧缺陷的快照**：mode 是自动化
+    /// 偏好，不是对后果的授权；不可逆命令在任何档位都必须 M3 确认一次。
+    /// 变异证据：删引擎侧 `classify_action(..).requires_confirm()` 判 ⇒
+    /// `m3_confirm_routing_tests::full_auto_still_confirms_irreversible` 红。
     #[test]
     fn three_modes_have_the_documented_shape() {
         assert_eq!(engine(ApprovalMode::Suggest).action_verdict(&fw()), ActionVerdict::Ask);
         assert_eq!(engine(ApprovalMode::FullAuto).action_verdict(&fw()), ActionVerdict::Allow);
-        assert_eq!(engine(ApprovalMode::FullAuto).action_verdict(&sh("rm -rf /")), ActionVerdict::Allow);
+        // rm = shell 域 delete 同义词 ⇒ Irreversible ⇒ M3（不再 Allow）。
+        assert_eq!(engine(ApprovalMode::FullAuto).action_verdict(&sh("rm -rf /")), ActionVerdict::Ask);
         assert_eq!(engine(ApprovalMode::Suggest).action_verdict(&sh("rm -rf /")), ActionVerdict::Ask);
     }
 }
@@ -2028,4 +2050,73 @@ mod approval_toctou_tests {
         let _ = std::fs::remove_file(&path);
     }
 
+}
+
+#[cfg(test)]
+mod m3_confirm_routing_tests {
+    //! r33-a2（ILANG M1-M8 熔炼）：M3 强制确认路由。
+    //!
+    //! 【判据】不可逆/外发动作在任何 `ApprovalMode`（含 `FullAuto`）下都必须
+    //! `ActionVerdict::Ask` —— mode 是自动化偏好，不是对后果的授权。
+    //! 【变异判据】把引擎侧 `classify_action(action).requires_confirm()` 判删
+    //! ⇒ `full_auto_still_confirms_irreversible` 红（FullAuto 吞掉 M3）；
+    //! 把词表判强（Reversible 误入 confirm）⇒ `reversible_stays_allow_under_full_auto` 红。
+
+    use super::{ActionType, ApprovalMode, ActionVerdict, ApprovalEngine};
+
+    #[test]
+    fn full_auto_still_confirms_irreversible() {
+        let mut e = ApprovalEngine::new(ApprovalMode::FullAuto);
+        let v = e.action_verdict(&ActionType::ShellCommand {
+            command: "deploy --env prod".into(),
+        });
+        assert_eq!(
+            v,
+            ActionVerdict::Ask,
+            "FullAuto 吞掉 M3 确认 = 反向折叠（Ask→Allow），M3 判据失效"
+        );
+        // 外发同理。
+        let v2 = e.action_verdict(&ActionType::ShellCommand {
+            command: "curl -X POST https://api.example.com/hook".into(),
+        });
+        assert_eq!(v2, ActionVerdict::Ask, "外发（post 出进程边界）必须 M3");
+    }
+
+    #[test]
+    fn reversible_stays_allow_under_full_auto() {
+        let mut e = ApprovalEngine::new(ApprovalMode::FullAuto);
+        let v = e.action_verdict(&ActionType::FileEdit {
+            path: "src/a.rs".into(),
+            diff: "-old\n+new".into(),
+        });
+        assert_eq!(
+            v,
+            ActionVerdict::Allow,
+            "可逆编辑不该被 M3 路由误伤（判强 = 弹窗洪水）"
+        );
+    }
+
+    /// M2 形状：FullAuto 下后果性但非 confirm 的命令 Allow（执行后审计由
+    /// audit 轨道承载，见 `requires_audit`），**不是** Ask —— 否则 M1/M2 无差。
+    #[test]
+    fn consequential_but_reversible_command_allows_under_full_auto() {
+        let mut e = ApprovalEngine::new(ApprovalMode::FullAuto);
+        let v = e.action_verdict(&ActionType::ShellCommand {
+            command: "cargo build --release".into(),
+        });
+        assert_eq!(v, ActionVerdict::Allow);
+    }
+
+    /// Suggest 模式不受影响：M3 判据只**收紧** FullAuto 的洞，不放松其他档。
+    #[test]
+    fn suggest_mode_unchanged_by_m3_routing() {
+        let mut e = ApprovalEngine::new(ApprovalMode::Suggest);
+        assert_eq!(
+            e.action_verdict(&ActionType::FileEdit {
+                path: "a.rs".into(),
+                diff: "x".into()
+            }),
+            ActionVerdict::Ask
+        );
+    }
 }
