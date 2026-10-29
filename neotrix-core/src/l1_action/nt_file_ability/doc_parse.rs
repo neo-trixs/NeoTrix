@@ -373,25 +373,40 @@ fn table_to_markdown(table: &Table) -> String {
 }
 
 /// ========================================================================
-/// PDF 增强解析模式 - 占位实现，回退到 anydoc 基础解析
+/// PDF 增强解析模式 —— 2026-10-30 起 `mode` 真接分支（见
+/// `parse_pdf_bytes_enhanced_with_config`：控制 OCR 许可并写入 metadata）
 /// ========================================================================
 use std::time::Instant;
 
 /// PDF 增强解析模式枚举。
 ///
-/// 现状（2026-10-29 实测）：**所有取值对解析行为没有影响**。live 路径只有
-/// `pdf_bytes_to_filemodel`，它走 anydoc 的文本抽取，全程不做 OCR，因此
-/// `NoOcr`/`Fast`/`Balanced`/`Auto` 都解析出同一个结果。保留本枚举只为兼容
-/// 旧配置的字符串解析。
-///
-/// 如果将来要做「文字层优先 / 跳过 OCR」，必须先让某个分支真的读 `.mode`，
-/// 再回来改这段注释；在那之前，别把它当成已生效的开关。
+/// 现状（2026-10-30）：`mode` 已被 `parse_pdf_*_enhanced_with_config` 真读 ——
+/// `NoOcr` 恒禁 OCR；其余模式在 `config.enable_ocr` 打开时允许 OCR（当前无引擎
+/// 接入 ⇒ metadata 记 `ocr_status: "unavailable"`，不静默谎报）。抽取本体仍走
+/// anydoc 文本层（`pdf_bytes_to_filemodel`），OCR 引擎接线后此枚举才影响抽取内容。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PdfParseMode {
     Balanced,
     Fast,
     NoOcr,
     Auto,
+}
+
+impl PdfParseMode {
+    /// 该模式是否允许 OCR 介入（`NoOcr` 恒 false）。
+    pub fn allows_ocr(self) -> bool {
+        !matches!(self, PdfParseMode::NoOcr)
+    }
+
+    /// 稳定字符串标识（写入 metadata，供调用方观测真实决策）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PdfParseMode::Balanced => "balanced",
+            PdfParseMode::Fast => "fast",
+            PdfParseMode::NoOcr => "no-ocr",
+            PdfParseMode::Auto => "auto",
+        }
+    }
 }
 
 impl Default for PdfParseMode {
@@ -422,9 +437,9 @@ impl PdfParseMode {
 
 /// PDF 增强解析配置。
 ///
-/// 注意：它描述的是一个尚未实现的增强管线，不代表当前能力 —— 所有构造点都传
-/// `default()`，而 `parse_pdf_*_with_config` 接到的 config 一律以 `_config`
-/// 丢弃；`mode` 没有被任何分支读取。
+/// 2026-10-30：`parse_pdf_*_with_config` 不再丢弃传入 config（此前形参写作
+/// `_config` 且内部回退 `default()`）；`mode`/`enable_ocr`/`output_format`/
+/// `max_pages` 的真实消费见 `parse_pdf_bytes_enhanced_with_config`。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfParseConfig {
     pub mode: PdfParseMode,
@@ -481,35 +496,68 @@ pub struct PdfParseMetadata {
 
 /// 增强 PDF 文件解析。
 ///
-/// 注意（2026-10-29 实测）：本函数与 `parse_pdf_bytes_enhanced`、`parse_batch`
-/// 全仓**零调用方**；它们走 `to_document(bytes, Format::Pdf)`，而 anydoc 对 PDF
-/// 只支持 `to_markdown_bytes`（见 `pdf_bytes_to_filemodel` 上方 2026-09-29 修正），
-/// 所以真实 PDF 会直接返回 `Err`，`"fallback_anydoc"` 那段 metadata 到不了。
-/// 真实入口是 `parse_any`。
+/// 2026-10-30 重写（TODO `pdf-parse-mode-decide` 判据②）：
+/// - 走真实可用入口 `pdf_bytes_to_filemodel`（anydoc→pdf-inspector 文本层），
+///   不再走 `to_document(bytes, Format::Pdf)` 那个**必错**入口；
+/// - `config.mode` 真读：OCR 许可 = `mode.allows_ocr() && config.enable_ocr`；
+/// - 决策结果（`mode_used`/`ocr_status`/`ocr_pages`/`processing_time_ms`/
+///   `output_format`/`max_pages_requested`）写入 metadata，调用方可观测。
+/// - 当前无 OCR 引擎接入 ⇒ `ocr_status` 只会是 `"disabled-by-mode"` /
+///   `"disabled-by-config"` / `"unavailable"` 三态之一（不谎报已 OCR）。
+///
+/// 注意：本函数与 `parse_batch` 仍全仓零生产调用方（`parse_any` 是 PDF 的
+/// 真实正门）；此处按 TODO 判据②保持「分支真读 `.mode` + 测试覆盖」的可用形态。
 pub fn parse_pdf_enhanced(path: &Path) -> ParseResult<FileModel> {
     parse_pdf_enhanced_with_config(path, PdfParseConfig::default())
 }
 
-pub fn parse_pdf_enhanced_with_config(path: &Path, _config: PdfParseConfig) -> ParseResult<FileModel> {
+pub fn parse_pdf_enhanced_with_config(path: &Path, config: PdfParseConfig) -> ParseResult<FileModel> {
     let bytes = std::fs::read(path).map_err(ParseError::Io)?;
-    parse_pdf_bytes_enhanced_with_config(&bytes, PdfParseConfig::default())
+    parse_pdf_bytes_enhanced_with_config(&bytes, config)
 }
 
 pub fn parse_pdf_bytes_enhanced(bytes: &[u8]) -> ParseResult<FileModel> {
     parse_pdf_bytes_enhanced_with_config(bytes, PdfParseConfig::default())
 }
 
-pub fn parse_pdf_bytes_enhanced_with_config(bytes: &[u8], _config: PdfParseConfig) -> ParseResult<FileModel> {
-    let _start = Instant::now();
-    
-    let format = Format::Pdf;
-    let doc = to_document(bytes, format)
-        .map_err(|e| ParseError::AnyDoc(e.to_string()))?;
-    let mut model = document_to_filemodel(doc);
-    model.metadata = Some(serde_json::json!({
-        "mode_used": "fallback_anydoc",
-        "fallback_reason": "marker crate not yet integrated",
-    }));
+pub fn parse_pdf_bytes_enhanced_with_config(bytes: &[u8], config: PdfParseConfig) -> ParseResult<FileModel> {
+    let start = Instant::now();
+    let mut model = pdf_bytes_to_filemodel(bytes, None)?;
+
+    // ── 真读 config.mode 的分支（2026-10-30 接线，判据②）──
+    // NoOcr 恒禁 OCR；否则由 enable_ocr 决定；无引擎接入 ⇒ unavailable。
+    let mode = config.mode;
+    let ocr_status = if !mode.allows_ocr() {
+        "disabled-by-mode"
+    } else if !config.enable_ocr {
+        "disabled-by-config"
+    } else {
+        // shortcut: OCR 引擎（oar-ocr 等）未接入 → 如实标 unavailable 而非谎报；
+        // 回访：接入 OCR 引擎后改这里并把 ocr_pages 写为真实页数。
+        "unavailable"
+    };
+
+    let mut meta = model
+        .metadata
+        .take()
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(obj) = meta.as_object_mut() {
+        obj.insert("mode_used".to_string(), serde_json::json!(mode.as_str()));
+        obj.insert("ocr_status".to_string(), serde_json::json!(ocr_status));
+        obj.insert("ocr_pages".to_string(), serde_json::json!(0));
+        obj.insert(
+            "processing_time_ms".to_string(),
+            serde_json::json!(start.elapsed().as_millis() as u64),
+        );
+        obj.insert(
+            "output_format".to_string(),
+            serde_json::json!(config.output_format),
+        );
+        if let Some(max) = config.max_pages {
+            obj.insert("max_pages_requested".to_string(), serde_json::json!(max));
+        }
+    }
+    model.metadata = Some(meta);
     Ok(model)
 }
 
@@ -639,5 +687,103 @@ trailer\n<< /Root 1 0 R >>\n%%EOF\n";
         std::env::set_var("NEOTRIX_PDF_MODE", "balanced");
         assert_eq!(PdfParseMode::from_env(), PdfParseMode::Balanced);
         std::env::remove_var("NEOTRIX_PDF_MODE");
+    }
+
+    /// 构造带真实 xref 偏移与可提取文字流的最小 PDF。
+    /// pdf-inspector 需要能抽到文本（无文本的合法 PDF 会报 "no extractable text"）。
+    fn minimal_text_pdf() -> Vec<u8> {
+        let objs = [
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_string(),
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n".to_string(),
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n".to_string(),
+            {
+                let stream = "BT /F1 24 Tf 72 720 Td (Hello PDF) Tj ET";
+                format!(
+                    "4 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+                    stream.len(),
+                    stream
+                )
+            },
+            "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n".to_string(),
+        ];
+        let mut out = String::from("%PDF-1.4\n");
+        let mut offsets = Vec::new();
+        for o in &objs {
+            offsets.push(out.len());
+            out.push_str(o);
+        }
+        let xref_pos = out.len();
+        out.push_str(&format!("xref\n0 {}\n", objs.len() + 1));
+        out.push_str("0000000000 65535 f \n");
+        for off in &offsets {
+            out.push_str(&format!("{off:010} 00000 n \n"));
+        }
+        out.push_str(&format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+            objs.len() + 1,
+            xref_pos
+        ));
+        out.into_bytes()
+    }
+
+    /// TODO pdf-parse-mode-decide 判据②：增强路径必须**真读** `config.mode`。
+    /// 旧实现形参写作 `_config` 且内部回退 `default()` ⇒ 不同 mode 无任何可观测差异。
+    #[test]
+    fn pdf_enhanced_mode_branch_is_read() {
+        let pdf = minimal_text_pdf();
+        let no_ocr = PdfParseConfig {
+            mode: PdfParseMode::NoOcr,
+            ..Default::default()
+        };
+        let balanced = PdfParseConfig {
+            mode: PdfParseMode::Balanced,
+            ..Default::default()
+        };
+        let disabled = PdfParseConfig {
+            mode: PdfParseMode::Fast,
+            enable_ocr: false,
+            ..Default::default()
+        };
+
+        let m1 = parse_pdf_bytes_enhanced_with_config(&pdf, no_ocr).expect("NoOcr 解析");
+        let m2 = parse_pdf_bytes_enhanced_with_config(&pdf, balanced).expect("Balanced 解析");
+        let m3 = parse_pdf_bytes_enhanced_with_config(&pdf, disabled).expect("Fast+禁OCR 解析");
+        let meta1 = m1.metadata.expect("metadata");
+        let meta2 = m2.metadata.expect("metadata");
+        let meta3 = m3.metadata.expect("metadata");
+
+        assert_eq!(meta1["mode_used"], "no-ocr");
+        assert_eq!(meta1["ocr_status"], "disabled-by-mode");
+        assert_eq!(meta2["mode_used"], "balanced");
+        assert_eq!(
+            meta2["ocr_status"], "unavailable",
+            "允许 OCR 但无引擎时必须如实标 unavailable（不得谎报已 OCR）"
+        );
+        assert_eq!(meta3["mode_used"], "fast");
+        assert_eq!(meta3["ocr_status"], "disabled-by-config");
+        assert_ne!(
+            meta1["mode_used"], meta2["mode_used"],
+            "不同 mode 必须产生可观测差异（旧实现恒 default ⇒ 此断言失败）"
+        );
+    }
+
+    /// config 不再被丢弃：`parse_pdf_enhanced_with_config` 必须透传调用方配置。
+    /// 用 NoOcr 作探针：若实现仍回退 `default()`（本机无 CUDA ⇒ Fast），
+    /// metadata 会是 "fast" 而非 "no-ocr" ⇒ 本测试失败。
+    #[test]
+    fn pdf_enhanced_respects_passed_config() {
+        let mut f = NamedTempFile::new().unwrap();
+        f.write_all(&minimal_text_pdf()).unwrap();
+        let cfg = PdfParseConfig {
+            mode: PdfParseMode::NoOcr,
+            output_format: "text".to_string(),
+            max_pages: Some(3),
+            ..Default::default()
+        };
+        let m = parse_pdf_enhanced_with_config(f.path(), cfg).expect("解析");
+        let meta = m.metadata.expect("metadata");
+        assert_eq!(meta["mode_used"], "no-ocr", "传入 config 不得被 default() 顶替");
+        assert_eq!(meta["output_format"], "text");
+        assert_eq!(meta["max_pages_requested"], 3);
     }
 }

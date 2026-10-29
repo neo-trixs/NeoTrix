@@ -3,14 +3,6 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 items:
-- definition: 判据二选一：① 删除 PdfParseMode/PdfParseConfig/PdfParseResult 后全仓编译通过（属 pub API 变更，需用户明确授权）；② 或至少一条分支真的读
-    .mode 且有测试覆盖。现状：doc_parse.rs 里 grep -nE (self|config|_config|cfg)\.mode\b 为零命中，parse_pdf_*_enhanced
-    与 parse_batch 全仓零调用方且走 to_document(Pdf) 必错入口。决策前不得在其上叠 provenance/IR。
-  id: pdf-parse-mode-decide
-  priority: medium
-  status: blocked
-  title: PdfParseMode 死开关二选一（删除或真接分支）
-  updated: '2026-10-29'
 - definition: 判据：先确认无 cargo/rustc 在跑，然后 cargo clean 或书面记录保留决定；使 nt_worktree_gate.sh check 不再输出主树 target
     超 cap 提示。当前实测 10655M vs cap 10240M（超 415M，随时间漂移）。
   id: main-tree-target-cap
@@ -29,5 +21,5 @@ meta:
   conflicts: 0
   context: 2026-10-29 收尾：pagesift-partial-scrape 已落地（commit c9522fd3d）。剩余未完成项：PdfParseMode 决策 / 主树 target
     决策 / 其余恒真判据清理 / 190 份豁免补引文。
-  total_items: 3
+  total_items: 2
   updated_at: '2026-10-30'
