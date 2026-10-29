@@ -166,10 +166,10 @@ impl CanvasProject {
         self.edges.len()
     }
 
-    pub fn nodes_by_type(&self, node_type: NodeType) -> Vec<&CanvasNode> {
+    pub fn nodes_by_type(&self, node_type: &NodeType) -> Vec<&CanvasNode> {
         self.nodes
             .iter()
-            .filter(|n| n.node_type == node_type)
+            .filter(|n| n.node_type == *node_type)
             .collect()
     }
 
@@ -323,7 +323,7 @@ mod tests {
             node_type: NodeType::Memory,
             ..make_node("m1", "Mem1", 100.0, 0.0)
         });
-        let agents = project.nodes_by_type(NodeType::Agent);
+        let agents = project.nodes_by_type(&NodeType::Agent);
         assert_eq!(agents.len(), 1);
         assert_eq!(agents[0].label, "Agent1");
     }

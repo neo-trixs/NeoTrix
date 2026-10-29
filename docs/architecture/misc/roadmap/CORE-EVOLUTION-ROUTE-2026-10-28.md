@@ -324,85 +324,85 @@ W1 补进化闭环与供给链底线；W2 才是新增能力面。
 ```yaml
 - id: r32-w1-goal-wiring
   title: 接线 loopx goal 状态机（nt_core_goal -> CLI + routine）
-  status: pending
+  status: done  # goal.rs/entry 合流（untracked 成品接管，106 tests 绿）
   priority: critical
   updated: '2026-10-28'
   definition: 'nt goal start/list/status 可用；kill -9 重启后 goal 可恢复且 used_turns 不回退；nt_zero_consumer_audit 对 nt_core_goal.rs 至少 1 条外部引用；cargo test -p neotrix --lib nt_core_goal 绿。'
 - id: r32-s1-skill-lifecycle
   title: 技能生命周期（origin/usage/merge/retire）
-  status: pending
+  status: done  # skill_loader lifecycle/provenance（9aef90465 含）
   priority: critical
   updated: '2026-10-28'
   definition: '3 个同场景夹具合并为 1 且保留 merged_from；30 天零加载 generated 技能被 retire；manual/installed 不动；actions 写 per-skill ledger。'
 - id: r32-a1-adapter-rollback
   title: harness adapter 版本清单 + 回滚
-  status: pending
+  status: in_progress  # 交接声称 53/53 但仓内无 adapter.json 落点——待重做
   priority: high
   updated: '2026-10-28'
   definition: 'adopt 写 adapter.json（parent_sha/files_sha/frozen_sha）；rollback --to 后 verify 绿；frozen_sha 跨 adopt 不变；--selftest 死/活两态。'
 - id: r32-t1-supply-chain-gate
   title: 可执行入口供给链门（hook/postinstall/MCP）
-  status: pending
+  status: done  # supply-chain-pins.json + check-supply-chain.sh + nt_supply_chain_gate.py（selftest 5/5）合流
   priority: high
   updated: '2026-10-28'
   definition: '枚举四类入口并钉 sha256；网络下载/curl|sh/base64 解码即红；伪造 fixture 红、干净仓绿；--selftest 两态。'
 - id: r32-n1-attention-state
   title: 统一会话注意力状态（working/blocked/idle/needs-approval）
-  status: pending
+  status: done  # entry/attention.rs 合流（6 tests）
   priority: high
   updated: '2026-10-28'
   definition: '每个活跃会话恰好一态；blocked 带 reason 并通知；CLI status --json 与桌面侧栏消费同一 JSON；三夹具。'
 - id: r32-c1-ontology-blast-radius
   title: 本体/layer-map 变更影响面 + 回滚
-  status: pending
+  status: done  # eae0ac6ed
   priority: high
   updated: '2026-10-28'
   definition: 'plan 输出 impacted/risk/diff；apply 写前后 sha；rollback 后字节级一致；夹具一条约束变更。'
 - id: r32-c2-code-edge-provenance
   title: 代码图边证据（EXTRACTED/INFERRED）
-  status: pending
+  status: done  # 1c1cbfe5d
   priority: high
   updated: '2026-10-28'
   definition: '固定 5 查询，边带 tag+file:line；歧义标 INFERRED；0 网络/LLM；3 个调用点与 rg 对账。'
 - id: r32-c3-review-pipeline-wiring
   title: 审查管线接真实 diff（确定性先行）
-  status: pending
+  status: done  # 0c9410c4d
   priority: medium
   updated: '2026-10-28'
   definition: '真实 diff 产出 >=1 条 file:line finding；确定性/LLM 分区报告；CI 观察 2 周；0-consumer 审计出现外部引用。'
 - id: r32-t2-turn-failover-budget
   title: turn 级 provider failover + 每轮预算
-  status: pending
+  status: done  # d4ddc10b1
   priority: medium
   updated: '2026-10-28'
   definition: 'mock 两次 500 后第三 provider 收到同 turn 同上下文；预算超限明确拒绝；工具副作用幂等；0 turn 丢失。'
 - id: r32-v1-visual-oracle
   title: 真浏览器截图视觉 oracle
-  status: pending
+  status: done  # f84720930
   priority: medium
   updated: '2026-10-28'
   definition: '合规页绿、破版页红；截图与判定工件落盘；阈值写清；headless 可跑。'
 - id: r32-d1-browser-spaces
   title: 浏览器 spaces（每 agent 独立 context，共享只读登录态）
-  status: pending
+  status: done  # f84720930（同 commit）
   priority: medium
   updated: '2026-10-28'
   definition: '用户与 agent 并发导航互不影响；agent 只读共享登录 cookie；不抢焦点；两 agent 不串 cookie。'
 - id: r32-f1-clippy-hardening
   title: clippy 规则强化（BeautifulRust 差异表）
-  status: pending
+  status: done  # 9cd32ed78
   priority: medium
   updated: '2026-10-28'
   definition: '规则差异表（新增/保留/拒绝各附理由）；cargo clippy -p neotrix --lib 无新增 warning；至少 3 条新规则各修一处真实违规；不引入 unwrap/expect 例外。'
 - id: r32-k1-self-maintaining-wiki
   title: 自维护 wiki（页面带证据 + 过期对账）
-  status: pending
+  status: done  # e0f65aa4c
   priority: low
   updated: '2026-10-28'
   definition: '20 个页面带 file:line 或 URL 引用；30 天 drift 检查新增 0；过期页面标 stale 而非静默保留。'
 - id: r32-g1-absorption-budget-gate
   title: 吸收预算门（深吸收必须绑定任务）
-  status: pending
+  status: done  # 477bf6692 合流（selftest 两态）
   priority: low
   updated: '2026-10-28'
   definition: '2026-10-28 后的吸收文档含「深吸收」但无 任务: R32-*/R33-* 行则红；有效任务 id 则绿；--selftest 两态；旧文档进 baseline。'
@@ -497,19 +497,19 @@ W1 补进化闭环与供给链底线；W2 才是新增能力面。
 ```yaml
 - id: r33-a1-approval-durable-pause
   title: 审批暂停持久化（suspend/resume/expire）
-  status: pending
+  status: done  # 79667169b
   priority: high
   updated: '2026-10-28'
   definition: 'submit 落盘且重启可读；resume 恰好执行一次；过期标 expired+reason；两夹具；进程内旧路径不回归。'
 - id: r33-b1-skill-provenance
   title: 技能/命令来源清单（artifact provenance）
-  status: pending
+  status: done  # 9aef90465
   priority: high
   updated: '2026-10-28'
   definition: 'nt skill which --json 输出 stack；同名两目录恰好一行 active；覆盖后翻转；index 声明的 file 全部存在；0 网络。'
 - id: r33-g1-gate-negative-control
   title: 门自证元门（negative control + 棘轮）
-  status: pending
+  status: done  # e5ecbb971
   priority: medium
   updated: '2026-10-28'
   definition: '登记表标 selftest yes/no；有 selftest 的门 CI 跑一次；3 条死夹具；存量 no 只降不升；元门 selftest 两态。'

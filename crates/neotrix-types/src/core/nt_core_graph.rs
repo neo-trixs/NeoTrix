@@ -140,14 +140,14 @@ impl HyperGraph {
     pub fn find_related(
         &self,
         node_id: &str,
-        relation: Option<EdgeRelation>,
+        relation: &Option<EdgeRelation>,
         limit: usize,
     ) -> Vec<&HyperNode> {
         let mut scored: Vec<(f64, &HyperNode)> = Vec::new();
         if let Some(edges) = self.adjacency.get(node_id) {
             let mut seen = HashSet::new();
             for edge in edges {
-                if let Some(ref rel) = relation {
+                if let Some(rel) = relation {
                     if edge.relation != *rel {
                         continue;
                     }
@@ -166,7 +166,7 @@ impl HyperGraph {
     }
 
     pub fn subgraph(&self, node_ids: &[String]) -> HyperGraph {
-        let id_set: HashSet<&str> = node_ids.iter().map(|s| s.as_str()).collect();
+        let id_set: HashSet<&str> = node_ids.iter().map(std::string::String::as_str).collect();
         let mut sub = HyperGraph::new();
         for id in node_ids {
             if let Some(node) = self.nodes.get(id) {
@@ -260,7 +260,7 @@ impl HyperGraph {
     }
 
     pub fn edge_count(&self) -> usize {
-        self.adjacency.values().map(|e| e.len()).sum()
+        self.adjacency.values().map(std::vec::Vec::len).sum()
     }
 }
 
@@ -324,14 +324,14 @@ mod tests {
     #[test]
     fn test_hypergraph_find_related() {
         let graph = create_test_graph();
-        let related = graph.find_related("n2", None, 10);
+        let related = graph.find_related("n2", &None, 10);
         assert_eq!(related.len(), 3);
         let ids: Vec<&str> = related.iter().map(|n| n.id.as_str()).collect();
         assert!(ids.contains(&"n1"));
         assert!(ids.contains(&"n3"));
         assert!(ids.contains(&"n4"));
 
-        let part_of = graph.find_related("n3", Some(EdgeRelation::PartOf), 10);
+        let part_of = graph.find_related("n3", &Some(EdgeRelation::PartOf), 10);
         assert_eq!(part_of.len(), 2);
     }
 

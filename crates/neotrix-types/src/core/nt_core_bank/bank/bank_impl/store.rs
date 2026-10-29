@@ -114,10 +114,10 @@ impl super::ReasoningBank {
         self.store(memory);
     }
 
-    pub fn recall_from_layer(&mut self, layer: MemoryLayer) -> Vec<&ReasoningMemory> {
+    pub fn recall_from_layer(&mut self, layer: &MemoryLayer) -> Vec<&ReasoningMemory> {
         let mem_ids: Vec<String> = match self.layered {
             Some(ref mut layered) => {
-                layered.query_layer(&layer).iter()
+                layered.query_layer(layer).iter()
                     .filter_map(|e| e.tags.iter().find(|t| t.starts_with("__key:")))
                     .map(|t| t["__key:".len()..].to_string())
                     .collect()

@@ -7,9 +7,6 @@
 // r32-f1 差异表例外（根 Cargo.toml 同日注释）：本 crate deny(warnings)，
 // 三条新规则的存量（doc_markdown ~120 + needless_pass_by_value / redundant_closure
 // ~18）收敛前显式放行；每收敛一类摘一行 allow（届时 cargo clippy 即成回归证据）。
-#![allow(clippy::doc_markdown)]
-#![allow(clippy::needless_pass_by_value)]
-#![allow(clippy::redundant_closure_for_method_calls)]
 
 pub mod core;
 pub mod nt_cost_policy;
