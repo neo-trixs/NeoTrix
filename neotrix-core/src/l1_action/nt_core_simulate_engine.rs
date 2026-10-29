@@ -53,14 +53,17 @@ impl SimulateEngine {
         id
     }
 
-    /// 运行 grounding 仿真 — 记录 mode 与确定性结果，返回 (ok, result)。
+    /// 运行仿真 — 记录 mode 与结果字符串，并**作废**该场景的旧测量。
+    ///
+    /// 这里刻意不写任何测量值：运行一次场景不等于拿到了证据（此前写死
+    /// `grounding = 1.0`，使任何 `AtLeast(1.0)` 恒为 Pass）。测量必须由调用方
+    /// 按当轮真实信号 `record_measurement`，否则判定为 `NotMeasured`。
     pub fn simulate(&mut self, id: String, mode: &str) -> Result<(), String> {
         if let Some(sc) = self.scenarios.get_mut(&id) {
             sc.mode = Some(mode.to_string());
-            // mode 无关的确定性结果：场景存在即 grounding 成立
-            sc.result = Some(format!("grounded:{}", sc.name));
-            // grounding 是精确判定，不是采样 ⇒ exact 测量。
-            sc.measurement = Some(Measurement::exact("grounding", 1.0));
+            sc.result = Some(format!("ran:{}", sc.name));
+            // 输入可能变了，旧测量随之失效。
+            sc.measurement = None;
             self.simulation_count += 1;
             Ok(())
         } else {
@@ -126,7 +129,7 @@ impl SimulateEngine {
         self.failure_count
     }
 
-    /// 已成功 grounding 的场景数量
+    /// 已成功运行过的场景数（注意：运行 ≠ 已 grounding，测量另由调用方记）。
     pub fn grounded_count(&self) -> u64 {
         self.simulation_count
     }
@@ -157,7 +160,7 @@ mod tests {
         let mut e = SimulateEngine::new();
         let id = e.create_scenario("health", "check");
         assert!(e.simulate(id.clone(), "stable").is_ok());
-        assert_eq!(e.last_result(&id), Some("grounded:health".to_string()));
+        assert_eq!(e.last_result(&id), Some("ran:health".to_string()));
         assert_eq!(e.last_mode(&id), Some("stable".to_string()));
         assert_eq!(e.simulation_count(), 1);
     }
@@ -188,20 +191,29 @@ mod tests {
     }
 
     #[test]
-    fn test_simulate_records_exact_measurement() {
+    fn test_simulate_does_not_fabricate_measurement() {
         let mut e = SimulateEngine::new();
         let id = e.create_scenario("health", "check");
-        assert_eq!(e.last_measurement(&id), None);
         assert!(e.simulate(id.clone(), "stable").is_ok());
-        match e.last_measurement(&id) {
-            Some(m) => {
-                assert_eq!(m.metric, "grounding");
-                assert_eq!(m.value, Some(1.0));
-                assert!(m.exact);
-                assert_eq!(m.runs, 0);
-            }
-            None => panic!("simulate must record a measurement"),
-        }
+        // 跑了一次场景 ≠ 有证据：测量必须由调用方给。
+        assert_eq!(e.last_measurement(&id), None);
+        assert_eq!(e.last_result(&id), Some("ran:health".to_string()));
+        let check = GoalCheck::hard(
+            "x",
+            "x 成立",
+            "x",
+            neotrix_neobot::nt_production_kernel::CheckRule::AtLeast(1.0),
+        );
+        assert_eq!(e.verdict(&id, &check), Verdict::NotMeasured);
+    }
+
+    #[test]
+    fn test_resimulate_invalidates_previous_measurement() {
+        let mut e = SimulateEngine::new();
+        let id = e.create_scenario("health", "check");
+        assert!(e.record_measurement(&id, Measurement::exact("x", 1.0)).is_ok());
+        assert!(e.simulate(id.clone(), "stable").is_ok());
+        assert_eq!(e.last_measurement(&id), None, "re-run must drop stale evidence");
     }
 
     #[test]
@@ -217,6 +229,12 @@ mod tests {
         assert_eq!(e.verdict(&id, &grounding), Verdict::NotMeasured, "no measurement yet");
 
         assert!(e.simulate(id.clone(), "stable").is_ok());
+        assert_eq!(
+            e.verdict(&id, &grounding),
+            Verdict::NotMeasured,
+            "running the scenario is not evidence"
+        );
+        assert!(e.record_measurement(&id, Measurement::exact("grounding", 1.0)).is_ok());
         assert_eq!(e.verdict(&id, &grounding), Verdict::Pass);
 
         // 采样值：观测 0.95，目标 <= 0.94，差距 0.01 落在 ci95=0.02 内 ⇒ borderline

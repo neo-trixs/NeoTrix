@@ -89,6 +89,9 @@ pub struct PlanMetrics {
     pub avg_prm_score: f64,
     /// 估算/实际费用对照。E8 计划只产生估算值 ⇒ `actual_usd=None, measured=false`，
     /// 按生产核语义「未测量不得当 0 报」。
+    /// `serde(default)`：旧记录只有 `estimated_cost`，缺 `cost` 键时按未测量读入，
+    /// 不因字段改名而整条反序列化失败。
+    #[serde(default)]
     pub cost: CostPair,
     pub est_completion_ms: u64,
     pub e8_mode_stability: f64,
@@ -632,6 +635,21 @@ mod tests {
         assert_eq!(plan.metrics.cost.actual_usd, None);
         assert!(!plan.metrics.cost.measured);
         assert_eq!(plan.metrics.cost.drift_ratio(), None, "no actual ⇒ no drift");
+    }
+
+    /// 旧结构（只有 estimated_cost、没有 cost 键）必须仍能读入，而不是整条失败。
+    #[test]
+    fn test_legacy_metrics_json_without_cost_still_parses() {
+        let legacy = r#"{"total_steps":2,"completed_steps":0,"avg_prm_score":0.5,
+            "est_completion_ms":10,"e8_mode_stability":1.0,"goal_alignment":0.5}"#;
+        match serde_json::from_str::<PlanMetrics>(legacy) {
+            Ok(m) => {
+                assert_eq!(m.cost, CostPair::default());
+                assert!(!m.cost.measured, "缺失的费用字段不得读成已测量");
+                assert_eq!(m.cost.drift_ratio(), None);
+            }
+            Err(err) => panic!("legacy metrics must still load: {err}"),
+        }
     }
 
     #[test]

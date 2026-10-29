@@ -161,6 +161,12 @@ impl Measurement {
         Self { metric: metric.to_owned(), value: Some(value), exact: true, runs: 0, ci95: None }
     }
 
+    /// 未测量：知道自己该测，但没有可信来源。判定恒为 [`Verdict::NotMeasured`]。
+    #[must_use]
+    pub fn unmeasured(metric: &str) -> Self {
+        Self { metric: metric.to_owned(), value: None, exact: true, runs: 0, ci95: None }
+    }
+
     #[must_use]
     pub fn sampled(metric: &str, value: f64, runs: u32, ci95: f64) -> Self {
         Self {
@@ -710,7 +716,8 @@ impl RunManifest {
 // ─────────────────────────── 费用对照 ───────────────────────────
 
 /// 估算与实际。`measured = false` 表示实际费用没有可信来源，不得当 0 报。
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// 派生 `Default` 是为了让持有它的结构能 `#[serde(default)]` 吸收旧记录。
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct CostPair {
     #[serde(default)]
     pub estimated_usd: Option<f64>,
@@ -1054,6 +1061,13 @@ mod tests {
         let mut other = base.clone();
         other.seed = 8;
         assert!(!base.is_replay_of(&other));
+    }
+
+    #[test]
+    fn unmeasured_is_not_measured_and_zero_is_measured() {
+        let check = GoalCheck::hard("x", "x 至少 0", "x", CheckRule::AtLeast(0.0));
+        assert_eq!(evaluate(&check, &Measurement::unmeasured("x")), Verdict::NotMeasured);
+        assert_eq!(evaluate(&check, &Measurement::exact("x", 0.0)), Verdict::Pass);
     }
 
     #[test]

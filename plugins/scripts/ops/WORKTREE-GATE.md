@@ -131,6 +131,10 @@ patch 是他窗安全网，自动删即制造 343a346d 类事故；超期由人�
    （默认 10240）。保留总量 = 热的 + 未被清理的候选；闲置项本就要删，不计入。
 
 - 只对**非主树** worktree 生效（主树 target 只报告，理由见上节「主树只报告」）。
+  主树 target 超 `NT_WT_TARGET_CAP_MB` 时 `check` 会多打一行
+  `主树 target NM ≥ cap CM（超 XM）` + 人工处理提示 —— **不自动删**，因为清主树
+  target 等于让当前窗口全量重建，这个代价只能由人判断。`main_target_advice` 是纯函数，
+  `selftest` 用「超/不超」两个夹具覆盖，变异探针（阈值改成永不触发）实测见红。
 - `clean --dry-run` 打印每条 `clean/keep` 决策与理由（`hot`／`idle`／`lru`／`under-cap`）。
 - 删除动作仍走 `clean_one` 三守卫（根下/symlink/挂载），策略只决定**删哪些**，
   不绕过任何守卫。

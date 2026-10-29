@@ -1,10 +1,13 @@
 use super::super::*;
 use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeStats;
-use neotrix_neobot::nt_production_kernel::{CheckRule, GoalCheck, Verdict};
+use neotrix_neobot::nt_production_kernel::{CheckRule, GoalCheck, Measurement, Verdict};
 use neotrix_types::knowledge_access::NodeType;
 
 /// GoldStandard 连续未达意识双阈值的升级门限 (tick 数; 默认 600s/tick ≈ 50min 持续无意识)。
 const GOLD_MISS_ESCALATE: usize = 5;
+/// 认知评估「退化」判据：stability 相对上一条下降这么多即视为退化。
+/// 用相对判据而非绝对阈值 —— 绝对阈值没有本仓实测基线可依。
+const COG_DEGRADED_EPS: f64 = 0.15;
 
 /// KB 统计 → 意识树土壤字段投影（**纯函数**，便于单测断言「真的被接线」）。
 ///
@@ -686,7 +689,7 @@ impl BackgroundLoopHandle {
                 report.evaluation_id, report.stability_score, report.attention_health,
                 report.strategy_diversity, report.trace_quality, report.context_pressure,
                 report.flags.len());
-            if self.cog_eval.has_degraded(0.15) {
+            if self.cog_eval.has_degraded(COG_DEGRADED_EPS) {
                 log::warn!("[bg] cognitive_evaluator: stability degraded >0.15");
             }
         }
@@ -731,33 +734,38 @@ impl BackgroundLoopHandle {
             }
         }
 
-        // ── Phase 7: SimulateEngine — run grounding scenario ──
-        let ctx = format!(
-            "Predict consciousness quality from phi={:.3} coherence={:.3}",
-            self.state
-                .metric("phi")
-                .and_then(|m| m.latest())
-                .unwrap_or(0.0),
-            self.state
-                .metric("coherence")
-                .and_then(|m| m.latest())
-                .unwrap_or(0.0)
+        // ── Phase 7: SimulateEngine — 前提检查 ──
+        // 边界：本仓没有「预测 → 后续观测」的闭环，所以这里不声称 grounded。
+        // 能测、且确实会失败的是**前提有效性**：本轮必须有认知评估报告，且相对
+        // 上一条未退化。没有报告 ⇒ 未测量（gap），不是静默通过。
+        let sim_ctx = format!(
+            "consciousness_health: phi={} coherence={} cog_stability={}",
+            fmt_metric(self.state.metric("phi").and_then(|m| m.latest())),
+            fmt_metric(self.state.metric("coherence").and_then(|m| m.latest())),
+            fmt_metric(self.cog_eval.latest_report().map(|r| r.stability_score)),
         );
-        let sim_id = self.simulate.create_scenario("consciousness_health", &ctx);
-        // 生产核判定：仿真成立与否由 Measurement+Verdict 给出，不再用 is_ok 冒充。
-        let sim_grounded = match self.simulate.simulate(sim_id.clone(), "stable") {
+        let sim_id = self.simulate.create_scenario("consciousness_health", &sim_ctx);
+        let report_present = self.cog_eval.latest_report().is_some();
+        let degraded = self.cog_eval.has_degraded(COG_DEGRADED_EPS);
+        let sim_premise = match self.simulate.simulate(sim_id.clone(), "stable") {
             Ok(()) => {
+                let premise = premise_measurement(report_present, degraded);
+                if let Err(err) = self.simulate.record_measurement(&sim_id, premise) {
+                    log::debug!("[bg] simulate: record measurement failed: {err}");
+                }
                 let check = GoalCheck::hard(
-                    "consciousness_grounding",
-                    "grounding 仿真成立",
-                    "grounding",
+                    "consciousness_premise",
+                    "仿真前提：有认知评估且未退化",
+                    "premise_ok",
                     CheckRule::AtLeast(1.0),
                 );
                 let verdict = self.simulate.verdict(&sim_id, &check);
                 log::debug!(
-                    "[bg] simulate: scenario={} verdict={}",
+                    "[bg] simulate: scenario={} verdict={} report={} degraded={}",
                     sim_id,
-                    verdict.as_str()
+                    verdict.as_str(),
+                    report_present,
+                    degraded
                 );
                 verdict == Verdict::Pass
             }
@@ -791,8 +799,8 @@ impl BackgroundLoopHandle {
                     "gold_standard".to_string(),
                     self.gold_standard.as_ref().map(|_| true).unwrap_or(false),
                 ),
-                // 仿真 verdict 进收敛门：未达 Pass 即视为一个 gap，不是静默通过。
-                ("simulate_grounding".to_string(), sim_grounded),
+                // 仿真前提 verdict 进收敛门：未达 Pass（含未测量）即视为一个 gap。
+                ("simulate_premise".to_string(), sim_premise),
             ];
             self.convergence_pulse.gaps_from_self_tests(&results);
             if self.convergence_pulse.gaps.is_empty() {
@@ -925,6 +933,20 @@ impl BackgroundLoopHandle {
     }
 }
 
+/// 指标缺失时打印 unmeasured，不打印 0.000 —— 两者含义不同。
+fn fmt_metric(value: Option<f64>) -> String {
+    value.map_or_else(|| "unmeasured".to_string(), |v| format!("{v:.3}"))
+}
+
+/// 仿真前提的测量：没有报告 ⇒ 未测量；有报告 ⇒ 1.0（未退化）/ 0.0（退化）。
+/// 0.0 是**测得**的 0，与「未测量」是两件事。
+fn premise_measurement(report_present: bool, degraded: bool) -> Measurement {
+    if !report_present {
+        return Measurement::unmeasured("premise_ok");
+    }
+    Measurement::exact("premise_ok", if degraded { 0.0 } else { 1.0 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -971,5 +993,52 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(soil_from_kb_stats(&s), (0, 0, 0, 0));
+    }
+
+    /// 走 tick 的同一条路径（simulate → record_measurement → verdict）判定前提。
+    fn premise_verdict(report_present: bool, degraded: bool) -> Verdict {
+        let mut engine = crate::l1_action::nt_core_simulate_engine::SimulateEngine::new();
+        let id = engine.create_scenario("consciousness_health", "t");
+        assert!(engine.simulate(id.clone(), "stable").is_ok());
+        assert!(engine
+            .record_measurement(&id, premise_measurement(report_present, degraded))
+            .is_ok());
+        let check = GoalCheck::hard("p", "前提有效", "premise_ok", CheckRule::AtLeast(1.0));
+        engine.verdict(&id, &check)
+    }
+
+    /// 前提判据必须能失败：退化 ⇒ Fail，缺报告 ⇒ NotMeasured，健康 ⇒ Pass。
+    #[test]
+    fn simulate_premise_verdict_can_fail() {
+        assert_eq!(
+            premise_verdict(true, false),
+            Verdict::Pass,
+            "健康前提应通过"
+        );
+        assert_eq!(
+            premise_verdict(true, true),
+            Verdict::Fail,
+            "退化必须判 Fail，否则该门不可能失败"
+        );
+        assert_eq!(
+            premise_verdict(false, false),
+            Verdict::NotMeasured,
+            "没有报告不得当通过"
+        );
+    }
+
+    /// 退化（0.0）与未测量必须是两种判定，不能都当 0 处理。
+    #[test]
+    fn degraded_zero_differs_from_unmeasured() {
+        assert_ne!(
+            premise_measurement(true, true).value,
+            premise_measurement(false, false).value
+        );
+    }
+
+    #[test]
+    fn fmt_metric_does_not_fake_zero() {
+        assert_eq!(fmt_metric(None), "unmeasured");
+        assert_eq!(fmt_metric(Some(0.0)), "0.000");
     }
 }

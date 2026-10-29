@@ -105,6 +105,12 @@ EOF
             say "[worktree-gate]    ⛔ 主树未提交改动**不在任何提交里**（AGENTS.md §1 收工义务）"
             say "[worktree-gate]    提交：git add <显式路径> && git commit --only <同一批>（⛔ 共享 index 下禁 -A）"
         fi
+        # 主树 target 超 cap：只提示，不自动删（clean 不清主树）。
+        _adv=$(main_target_advice "$mtmb" "${NT_WT_TARGET_CAP_MB:-10240}")
+        if [ -n "$_adv" ]; then
+            say "[worktree-gate] ⚠️  $_adv"
+            say "[worktree-gate]    clean **不清主树**（保留 rebuild 成本判断）：需要时人工 cargo clean，先确认无 cargo/rustc 在跑"
+        fi
     fi
     hr
     say "[worktree-gate] worktree=$(( $(list_worktrees | wc -l) )) 个 | 合计 ${tot_mb}M | target 占 ${tot_tmb}M"
@@ -199,6 +205,16 @@ plan_clean() {
         done < "$_tmp/lru.sorted"
     fi
     rm -rf "$_tmp"
+}
+
+# 主树 target 超 cap 时的提示行；空串表示不提示。纯函数，selftest 可证伪。
+# 为什么只提示不清理：主树 target 是当前窗口正在用的构建缓存，清掉即全量重建；
+# 该不该付这个代价只能由人判断（见 cmd_check 里「主树只报告」的理由）。
+main_target_advice() {
+    _m=${1:-0}
+    _c=${2:-10240}
+    [ "$_m" -ge "$_c" ] || return 0
+    printf '主树 target %sM ≥ cap %sM（超 %sM）\n' "$_m" "$_c" "$((_m - _c))"
 }
 
 cmd_clean() {
@@ -428,6 +444,11 @@ cmd_selftest() {
         | NT_WT_NOW=$_now NT_WT_HOT_MIN=60 NT_WT_TARGET_CAP_MB=10000 plan_clean)
     _assert "策略-热target不因超限被清" sh -c "printf '%s\n' '$_plan_hot' | grep -q 'keep|$_fx/wt/hot|20000|hot'"
     _assert_not "策略-热target不出现在clean" sh -c "printf '%s\n' '$_plan_hot' | grep -q '^clean|'"
+    # 7. 主树超 cap 提示：超了要说，没超不许刷噪声
+    _adv_over=$(main_target_advice 10524 10240)
+    _adv_under=$(main_target_advice 100 10240)
+    _assert "策略-主树超cap有提示" sh -c "printf '%s\n' '$_adv_over' | grep -q '超 284M'"
+    _assert_not "策略-主树未超cap无提示" sh -c "printf '%s\n' '$_adv_under' | grep -q '超 '"
     trap - EXIT
     rm -rf "$_fx"
     say "[worktree-gate] selftest: $_pass 通过 / $_fail 失败"

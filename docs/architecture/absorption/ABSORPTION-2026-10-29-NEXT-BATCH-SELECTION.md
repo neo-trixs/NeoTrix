@@ -33,8 +33,8 @@ doc-parse 33 · memory-kb 22 · eval-bench 22 · build-perf 17 · security 9 · 
 | 家族 | 来源 | 许可 | 它解决过的失败方式 | 本仓落点 | 优先级 |
 |---|---|---|---|---|---|
 | memory-kb | `fudan-generative-vision/Remory` | MIT | **压缩后丢状态**：compaction 摘要之外补一层残余记忆，在下一次 compaction 生效，并可选择 checkpoint | `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/context_budget.rs:7` | P1 |
-| doc-parse | `crunz-ai/nativePDF-structurer` | Apache-2.0 | **数字原生 PDF 被 OCR 猜坏**：不用 OCR，靠文字层/字体/坐标/矢量路径，产可审计的 Markdown+表格+IR | `neotrix-core/src/l1_action/nt_file_ability/doc_parse.rs:382` | P1 |
-| browser-web | `YOLOW92/pagesift` | AGPL-3.0（只取设计） | **抽取结果悄悄缺内容**：`partial_content` / `replies_omitted` 显式告警；另有私网 IP/DNS rebinding 守卫 | `neotrix-core/src/l2_perception/nt_world/nt_world_scrape.rs:113` | P1 |
+| doc-parse | `crunz-ai/nativePDF-structurer` | Apache-2.0 | **数字原生 PDF 被 OCR 猜坏**：不用 OCR，靠文字层/字体/坐标/矢量路径，产可审计的 Markdown+表格+IR | `neotrix-core/src/l1_action/nt_file_ability/doc_parse.rs:98`（`pdf_bytes_to_filemodel`，唯一 live PDF 路径） | P1（落点已修正，见下） |
+| browser-web | `YOLOW92/pagesift` | AGPL-3.0（只取设计） | **抽取结果悄悄缺内容**：`partial_content` / `replies_omitted` 显式告警；另有私网 IP/DNS rebinding 守卫 | `neotrix-core/src/l2_perception/nt_world/nt_world_scrape.rs:113`（`ScrapeResult` 只有 `error`，无残缺表示） | P1（本批首落地） |
 | security | `plimsollmark/plimsoll` | Apache-2.0 | **沙箱隔离声明无法核验**：每次请求要求最低 isolation tier，核对服务对输入/结果的记账，记录可分别签名 | `neotrix-core/src/l3_embodiment/nt_sandbox.rs:28` | P2 |
 | eval-bench | `Danielxu0208/rsi_eval` | Apache-2.0 | **自进化实验不可比/不可恢复**：`candidate -> evaluate() -> feedback` 统一边界，快照候选与任务身份，结果可显式恢复 | `plugins/scripts/ops/nt_harness.py:1794` | P2 |
 | agent-harness | `dominikmartn/harp` | AGPL-3.0（只取设计） | **多 agent 状态不可见**：每行显示 working/waiting/done 与未读标记；额度窗口独立显示 | `plugins/scripts/ops/nt_worktree_gate.sh`（`check` 输出） | P3 |
@@ -44,6 +44,13 @@ doc-parse 33 · memory-kb 22 · eval-bench 22 · build-perf 17 · security 9 · 
 - P1 三项都属于「**补判据/补字段**」，不是搬实现：Remory 的模型权重不取（我们是纯规则），
   只取「compaction 必须带 checkpoint 且可回载」；nativePDF 只取「文字层优先 + provenance + IR」；
   pagesift 只取「抽取结果必须显式声明残缺」。
+- **落点修正（2026-10-29 读码后）**：nativePDF 原定落点 `doc_parse.rs:382`（`PdfParseMode`）
+  实测是**死开关** —— `NoOcr` 只出现在定义与 `from_env` 解析，没有任何分支读 `.mode`；
+  `PdfParseResult`/`PdfParseMetadata` 全仓零构造点；live PDF 路径
+  `pdf_bytes_to_filemodel`（`doc_parse.rs:98`）走 anydoc 文本抽取，**全程不做 OCR**。
+  ⇒ 该落点第一步不是叠 provenance，而是**先决定这套 mode 是删掉还是真接分支**；
+  在它变成活开关之前，nativePDF 不排在本批首位。pagesift 的缺口是真的（`ScrapeResult`
+  只有 `error`），改列本批首落地。
 - AGPL 两项只取设计判据，不复制代码（NTS-B10）。
 - `harp` 的额度环与 `magpie-quota` 技能重叠，本批只取「哪个窗口需要我」的呈现判据。
 

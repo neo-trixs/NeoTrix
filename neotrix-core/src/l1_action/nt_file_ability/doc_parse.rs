@@ -377,7 +377,15 @@ fn table_to_markdown(table: &Table) -> String {
 /// ========================================================================
 use std::time::Instant;
 
-/// PDF 增强解析模式枚举
+/// PDF 增强解析模式枚举。
+///
+/// 现状（2026-10-29 实测）：**所有取值对解析行为没有影响**。live 路径只有
+/// `pdf_bytes_to_filemodel`，它走 anydoc 的文本抽取，全程不做 OCR，因此
+/// `NoOcr`/`Fast`/`Balanced`/`Auto` 都解析出同一个结果。保留本枚举只为兼容
+/// 旧配置的字符串解析。
+///
+/// 如果将来要做「文字层优先 / 跳过 OCR」，必须先让某个分支真的读 `.mode`，
+/// 再回来改这段注释；在那之前，别把它当成已生效的开关。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PdfParseMode {
     Balanced,
@@ -412,7 +420,10 @@ impl PdfParseMode {
     }
 }
 
-/// PDF 增强解析配置
+/// PDF 增强解析配置。
+///
+/// 注意：本结构**没有任何构造点**会进入解析路径（只有 `selftest.rs` 断言它的
+/// 默认值）。它描述的是一个尚未实现的增强管线，不代表当前能力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfParseConfig {
     pub mode: PdfParseMode,
@@ -442,7 +453,11 @@ impl Default for PdfParseConfig {
     }
 }
 
-/// PDF 解析结果扩展
+/// PDF 解析结果扩展。
+///
+/// 注意：本结构**从未被构造**（全仓零构造点）⇒ `mode_used` 等字段没有任何
+/// 产出。真实 PDF 解析返回的是 [`FileModel`]，其 metadata 里记的是
+/// `"mode_used": "anydoc_to_markdown"`。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfParseResult {
     pub file_model: FileModel,

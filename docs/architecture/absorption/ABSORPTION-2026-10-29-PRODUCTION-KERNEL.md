@@ -130,5 +130,9 @@
   改用 `CostPair`（见 `neotrix-core/src/l5_cognition/nt_core_plan/mod.rs:21`、`:305`）；
   `nt_core_simulate_engine` 的每个场景记录 `Measurement` 并提供 `verdict()`（见
   `neotrix-core/src/l1_action/nt_core_simulate_engine.rs:108`、`:114`），
-  后台 loop Phase 7 的仿真结论已改为消费 `Verdict` 并进入 Phase 8 收敛门
-  （`neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs:748`）。
+  后台 loop Phase 7 的仿真前提已改为消费 `Verdict` 并进入 Phase 8 收敛门
+  （`neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs:750`）。
+  **口径**：`E8Plan`/`PlanGenerator` 在本仓**没有外部消费者**（可靠计数 9 处命中
+  全部在模块内，含 7 处测试）⇒ 这条接线是**能力储备**，不是已产生运行收益；
+  不要据此认为计划侧已在跑。`SimulateEngine` 则有生产消费者（后台 loop / audit /
+  credit stages），其判定会真的进入收敛门。
