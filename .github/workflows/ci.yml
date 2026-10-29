@@ -876,6 +876,14 @@ jobs:
       #   nightly-status-gate 在 CI 上无 subject（rc=2「没跑过不是过」）⇒ 豁免。
       - name: Gate — genui-routing (选面路由/表格硬约束/接线 9 条判据)
         run: python3 plugins/scripts/ops/nt_genui_routing_check.py --check desktop-ui/parts/11-script-genui.html
+      # 2026-10-30（本窗）：genui **运行时**断言接进 CI。
+      # 为什么必须接：路由门只接了 `--check`（结构级 9 条），运行时 32 条断言
+      # （node 真跑真判，含 **XSS 消毒器 H01–H12**）从来没在 CI 里跑过 ⇒ 在干净检出上
+      # 恒「未验成」= 没有门。2026-10-30 修掉了装载期 `window is not defined` 的死穴
+      # （PRELUDE 补 window/document 桩）+ `extractJs` 把「提到 script 字样」误判成无脚本，
+      # 运行时门已从死变活（32/32 + 13 条变异各打红）。不接 CI ⇒ 下次再退化成死门没人发现。
+      - name: Gate — genui-routing runtime (node 真跑 32 条运行时断言 + XSS 消毒器)
+        run: python3 plugins/scripts/ops/nt_genui_routing_check.py --node-smoke desktop-ui/parts/11-script-genui.html
       # 2026-10-22（本窗）：退出码透传门接进 CI。
       # 它防什么：脚本明明打印 FAIL 而进程退出码仍是 0 ⇒ 接进 CI 永远不会红
       #   （仓内记为「报 PASS 却结构上不可能失败」的最坏形状）。

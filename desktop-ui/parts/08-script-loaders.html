@@ -543,18 +543,28 @@ function renderChangeDetail(box, d, row) {
   pre.className = "code-block";
   // 并排 diff（吸收 Aider 的变更表面 + OpenHands 的 action trace）
   // 优于主流：左侧 before + 行号，右侧 after + 高亮，底部一键 apply。
+  // XSS 门（2026-10-30）：before/after 是**文件原文**（来自改动账），path 是文件路径
+  // ⇒ 全是外部可控数据。原先用模板字符串直插 innerHTML：模型只要往被改的文件里
+  // 写 `<img src=x onerror=…>`，用户点「看改动」就在桌面 webview 里执行
+  // （CSP 含 'unsafe-inline'，挡不住）。改为 **textContent 建节点**：
+  // 内容永不进 HTML 解析器，diff 正文本来就是 <pre> 里的纯文本，不损失任何排版。
   const diffContainer = document.createElement("div");
   diffContainer.className = "diff";
-  diffContainer.innerHTML = `
-    <div class="diff-col">
-      <div class="diff-header">Before — ${d.path}</div>
-      <pre class="diff-content">${before || '(无)'}</pre>
-    </div>
-    <div class="diff-col">
-      <div class="diff-header">After — ${d.path}</div>
-      <pre class="diff-content">${after || '(无)'}</pre>
-    </div>
-  `;
+  const mkDiffCol = (label, content) => {
+    const col = document.createElement("div");
+    col.className = "diff-col";
+    const head = document.createElement("div");
+    head.className = "diff-header";
+    head.textContent = label + " — " + String(d.path == null ? "" : d.path);
+    const pre = document.createElement("pre");
+    pre.className = "diff-content";
+    pre.textContent = content === "" ? "(无)" : content;
+    col.appendChild(head);
+    col.appendChild(pre);
+    return col;
+  };
+  diffContainer.appendChild(mkDiffCol("Before", before));
+  diffContainer.appendChild(mkDiffCol("After", after));
   box.appendChild(diffContainer);
 
   // 一键 apply（Aider 的核心交互 + OpenHands 的 trace 可追溯）

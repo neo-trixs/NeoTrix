@@ -3447,18 +3447,28 @@ function renderChangeDetail(box, d, row) {
   pre.className = "code-block";
   // 并排 diff（吸收 Aider 的变更表面 + OpenHands 的 action trace）
   // 优于主流：左侧 before + 行号，右侧 after + 高亮，底部一键 apply。
+  // XSS 门（2026-10-30）：before/after 是**文件原文**（来自改动账），path 是文件路径
+  // ⇒ 全是外部可控数据。原先用模板字符串直插 innerHTML：模型只要往被改的文件里
+  // 写 `<img src=x onerror=…>`，用户点「看改动」就在桌面 webview 里执行
+  // （CSP 含 'unsafe-inline'，挡不住）。改为 **textContent 建节点**：
+  // 内容永不进 HTML 解析器，diff 正文本来就是 <pre> 里的纯文本，不损失任何排版。
   const diffContainer = document.createElement("div");
   diffContainer.className = "diff";
-  diffContainer.innerHTML = `
-    <div class="diff-col">
-      <div class="diff-header">Before — ${d.path}</div>
-      <pre class="diff-content">${before || '(无)'}</pre>
-    </div>
-    <div class="diff-col">
-      <div class="diff-header">After — ${d.path}</div>
-      <pre class="diff-content">${after || '(无)'}</pre>
-    </div>
-  `;
+  const mkDiffCol = (label, content) => {
+    const col = document.createElement("div");
+    col.className = "diff-col";
+    const head = document.createElement("div");
+    head.className = "diff-header";
+    head.textContent = label + " — " + String(d.path == null ? "" : d.path);
+    const pre = document.createElement("pre");
+    pre.className = "diff-content";
+    pre.textContent = content === "" ? "(无)" : content;
+    col.appendChild(head);
+    col.appendChild(pre);
+    return col;
+  };
+  diffContainer.appendChild(mkDiffCol("Before", before));
+  diffContainer.appendChild(mkDiffCol("After", after));
   box.appendChild(diffContainer);
 
   // 一键 apply（Aider 的核心交互 + OpenHands 的 trace 可追溯）
@@ -5219,6 +5229,115 @@ function genuiRenderDiagram(spec) {
   return sec;
 }
 
+// ── HTML 消毒器（XSS 门，2026-10-30 立）────────────────────────────────
+// 为什么必须存在：`genuiRenderHtml` 把**模型产出**的 HTML 写进 innerHTML，
+// 而 CSP 是 `script-src 'self' 'unsafe-inline'` ⇒ 注入的 `<script>` / `on*` /
+// `javascript:` 会直接执行。此前注释谎称「上游已 sanitize」，但全仓无任何
+// sanitize 实现（无截断枚举证实）⇒ 虚假安全声称 + 真实注入点。
+// 判据 = **白名单**（黑名单可被新奇语法绕过；不在清单上的标签/属性一律丢弃，
+// 不猜测）。纯字符串实现（不依赖 DOM 解析器 ⇒ 无解析器差异类绕过），
+// 可被 node:vm 运行时门断言（与 genuiCalc 同纪律，见 nt_genui_js_test.mjs H 组）。
+const GENUI_ALLOWED_TAGS = new Set([
+  "p", "br", "hr", "span", "div", "small", "strong", "b", "em", "i", "u", "s",
+  "mark", "del", "ins", "sub", "sup", "code", "pre", "blockquote", "ul", "ol",
+  "li", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead",
+  "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col", "figure",
+  "figcaption", "a", "img", "button", "label", "form", "input", "textarea",
+  "select", "option",
+]);
+const GENUI_ALLOWED_ATTRS = new Set([
+  "href", "src", "alt", "title", "class", "colspan", "rowspan", "start", "type",
+  "value", "name", "placeholder", "checked", "disabled", "readonly", "width",
+  "height", "rel", "lang", "dir", "aria-label", "data-action", "data-value",
+]);
+const GENUI_SELF_CLOSING = new Set(["br", "hr", "img", "input", "col"]);
+// 协议门：a/img 等 URL 属性只放行这些前缀（去控制符后比较，防 `java\tscript:`）。
+const GENUI_SAFE_PROTOCOLS = /^(?:https?:|mailto:|tel:|data:image\/)/i;
+// 是否存在协议前缀（`scheme:`）。判据 = 「**带协议就必须命中白名单**」，
+// 而不是「必须以白名单前缀开头」：后者会把 `report.html`、`my file.pdf` 这类
+// **合法相对路径**一并打掉（实测：href 属性被整条丢弃 ⇒ 面板里的链接/图片静默失效，
+// 是「安全门顺手做坏了功能」的典型）。相对路径没有协议，放行；有协议而不在白名单 ⇒ 丢。
+const GENUI_URL_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+function genuiDecodeNumericEntities(s) {
+  // 只解数字实体：浏览器在把属性值交给 URL 解析器**之前**会解一次实体，
+  // `&#106;avascript:` 到了浏览器手里就是 `javascript:` ⇒ 判据必须对解码后的串成立。
+  return s
+    .replace(/&#x([0-9a-fA-F]{1,6});?/g, (m, h) => {
+      const c = parseInt(h, 16);
+      return Number.isFinite(c) && c >= 0 && c <= 0x10FFFF ? String.fromCharCode(c) : m;
+    })
+    .replace(/&#(\d{1,7});?/g, (m, d) => {
+      const c = parseInt(d, 10);
+      return Number.isFinite(c) && c >= 0 && c <= 0x10FFFF ? String.fromCharCode(c) : m;
+    });
+}
+
+function genuiUrlAllowed(v) {
+  const probe = v.replace(/[\u0000-\u0020]/g, "");
+  // 原串与实体解码后的串**都要**过协议门（任一带危险协议即丢）。
+  for (const cand of [probe, probe.indexOf("&") === -1 ? probe : genuiDecodeNumericEntities(probe)]) {
+    if (GENUI_URL_SCHEME.test(cand) && !GENUI_SAFE_PROTOCOLS.test(cand)) return false;
+  }
+  return true;
+}
+
+function genuiSanitizeText(seg) {
+  // 游离的 < / > 转义：不成对标签若原样交给浏览器会被重排出新结构。
+  return seg.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function genuiSanitizeAttrs(raw) {
+  const out = [];
+  const re = /([a-zA-Z][a-zA-Z0-9_-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const name = m[1].toLowerCase();
+    if (!GENUI_ALLOWED_ATTRS.has(name)) continue;
+    // 事件属性第二层：白名单里本就没有 on*，此处显式再拦一次 ⇒ 只去掉任一层
+    // 行为不变（双层防御），两层都去掉才漏（H02 的变异夹具证的就是双层齐拆）。
+    if (name.startsWith("on")) continue;
+    const val = m[2] != null ? m[2] : (m[3] != null ? m[3] : (m[4] != null ? m[4] : null));
+    if (val === null) { out.push(name); continue; } // 布尔属性（checked/disabled…）
+    let v = val;
+    if (name === "href" || name === "src") {
+      if (!genuiUrlAllowed(v)) continue; // 危险/未知协议 ⇒ 整条属性丢弃
+      // 落笔值按浏览器口径归一：只剔 tab/LF/CR（WHATWG URL 会静默删除它们），
+      // 空格保留（浏览器 %-编码，不编码会打断 `href="my file.pdf"`）。
+      // 判据与落笔对同一个串成立；变异实证：删掉本行 ⇒ H10 红。
+      v = v.replace(/[\t\n\r]/g, "");
+    }
+    if (name === "data-action") {
+      // 命令面守恒（文件头契约「模型拿不到命令面」）：invoke:* 一律丢弃，
+      // 只留 copy / form-submit 这类本地动作。
+      if (/^invoke:/i.test(v.trim())) continue;
+    }
+    out.push(name + '="' + v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + '"');
+  }
+  return out.length ? " " + out.join(" ") : "";
+}
+
+function genuiSanitizeHtml(raw) {
+  const s = String(raw == null ? "" : raw).replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  const re = /<(\/)?([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>\s]|\s)*)(\s*\/?)>/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(s)) !== null) {
+    out += genuiSanitizeText(s.slice(last, m.index));
+    last = re.lastIndex;
+    const closing = m[1] === "/";
+    const name = m[2].toLowerCase();
+    if (!GENUI_ALLOWED_TAGS.has(name)) continue; // 非白名单：连内容一起丢结构
+    if (closing) { out += "</" + name + ">"; continue; }
+    out += "<" + name + genuiSanitizeAttrs(m[3]) +
+      // ⚠️ 自闭合必须写完整的 `" />"`：写成 `" /"`（漏掉收尾 `>`）会让浏览器把
+      // **后续正文吸进属性上下文**（`<img /<p>x</p>` ⇒ `<p>` 变成 img 的属性碎片），
+      // 既打碎排版又绕过「文本段已转义」这条前提。H10/H12 运行时断言抓到的正是它。
+      (GENUI_SELF_CLOSING.has(name) ? " />" : ">");
+  }
+  out += genuiSanitizeText(s.slice(last));
+  return out;
+}
+
 function genuiRenderHtml(spec) {
   const s = spec && typeof spec === "object" ? spec : {};
   const html = String(s.html || s.content || "");
@@ -5228,7 +5347,11 @@ function genuiRenderHtml(spec) {
   container.className = "genui-html-card";
   container.setAttribute("role", "region");
   container.setAttribute("aria-label", s.title || "HTML 交互内容");
-  container.innerHTML = html; // 安全 innerHTML（上游已 sanit ize）
+  // XSS 门：模型产出的 HTML 必须先过 genuiSanitizeHtml 才准进 innerHTML。
+  // 此前这里写着「上游已 sanitize」，但全仓无任何 sanitize 实现（无截断枚举证实）
+  // ⇒ 注释是**虚假安全声称**，本行是真实注入点。消毒器为纯字符串实现
+  //   （不碰 DOM API），故能被 node:vm 运行时门断言（与 genuiCalc 同纪律）。
+  container.innerHTML = genuiSanitizeHtml(html);
   // 事件绑定（OpenBot / CopilotKit / OpenUI 风格）
   container.addEventListener("click", (e) => {
     const btn = e.target.closest("button");
@@ -5363,14 +5486,22 @@ function genuiAgentStatus(b) {
   
   const header = document.createElement("div");
   header.className = "genui-agent-header";
+  // XSS 门（2026-10-30）：这些字段来自内核投影（title/status/tool 均可被任务标题
+  // 等外部输入影响），⛔ 不得原样插进 innerHTML —— 一个引号或 `<` 就能闭合出活节点。
+  // escHtml 来自 07（同一 <script> 块内先于此装载），是生产里唯一的一份转义实现；
+  // class 位也要转义（`agent-status ${…}` 落在属性上下文里）。
+  const agentTitle = escHtml(String(p.title || p.task_id || 'Agent'));
+  const agentStatus = escHtml(String(p.task_status || 'Running'));
+  const agentStatusClass = escHtml(String(p.task_status ? p.task_status.toLowerCase() : 'idle'));
+  const agentEmoji = escHtml(String(p.emoji || '🤖'));
   header.innerHTML = `
     <div class="agent-avatar" style="background: linear-gradient(135deg, var(--theme-accent), var(--theme-clay-accent));">
-      ${p.emoji || '🤖'}
+      ${agentEmoji}
     </div>
     <div>
-      <div class="agent-name">${p.title || p.task_id || 'Agent'}</div>
-      <div class="agent-status ${p.task_status?.toLowerCase() || 'idle'}">
-        ${p.task_status || 'Running'} · 第 ${p.step_count || 0} 跳
+      <div class="agent-name">${agentTitle}</div>
+      <div class="agent-status ${agentStatusClass}">
+        ${agentStatus} · 第 ${Number(p.step_count) || 0} 跳
       </div>
     </div>
   `;
@@ -5380,7 +5511,7 @@ function genuiAgentStatus(b) {
   if (p.current_tool) {
     const toolChip = document.createElement("div");
     toolChip.className = "genui-chip current-tool";
-    toolChip.innerHTML = `<span class="chip-icon">⚡</span> ${p.current_tool}`;
+    toolChip.innerHTML = `<span class="chip-icon">⚡</span> ${escHtml(String(p.current_tool))}`;
     toolChip.onclick = () => showToolMenu(p.current_tool);
     sec.appendChild(toolChip);
   }
@@ -5430,7 +5561,14 @@ window.showToolMenu = function(tool) {
   const menu = document.createElement("div");
   menu.className = "context-menu";
   menu.style.cssText = "position:absolute;background:var(--theme-surface);border:1px solid var(--theme-hairline);padding:12px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:9999;";
-  menu.innerHTML = `<div style="margin-bottom:8px">Tool: <strong>${tool}</strong></div><button onclick="this.parentNode.remove()">关闭</button>`;
+  // tool 名同样来自外部（任务步骤里的工具字段）⇒ 转义后再落 innerHTML。
+  // 关闭按钮改为真事件绑定：原先写 `onclick="…"` 内联处理器，等于在字符串里
+  // 铺一条「HTML 属性即代码」的路，与消毒器的白名单口径自相矛盾。
+  menu.innerHTML = `<div style="margin-bottom:8px">Tool: <strong>${escHtml(String(tool))}</strong></div>`;
+  const closeBtn = document.createElement("button");
+  closeBtn.textContent = "关闭";
+  closeBtn.onclick = () => menu.remove();
+  menu.appendChild(closeBtn);
   document.body.appendChild(menu);
   const rect = event.currentTarget.getBoundingClientRect();
   menu.style.left = rect.left + "px";

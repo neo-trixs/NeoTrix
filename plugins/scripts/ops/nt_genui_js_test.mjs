@@ -46,6 +46,10 @@ import vm from 'node:vm'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_TARGET = resolve(HERE, '../../../desktop-ui/parts/11-script-genui.html')
 
+/** 注入点的转义实现所在真源（07）；抠函数用，不整体载入（含 DOM 副作用）。 */
+const UTIL_REL = 'desktop-ui/parts/07-script-utils-panel.html'
+const UTIL_PART = resolve(HERE, '../../../desktop-ui/parts/07-script-utils-panel.html')
+
 /** 期望映射（答案类型 → 渲染器 id）。与结构级门同一份口径。 */
 const EXPECTED_ROUTES = {
   text: 'chat',
@@ -131,11 +135,44 @@ function renderRoutineItems() {}
 function appendFlowEvent() {}
 function openTakeover() {}
 function iconSVG() { return ""; }
+// escHtml / mdInline / renderMarkdown 是**真实现**（从 07 载入），不给桩：
+// 桩掉转义函数等于「把锁换成纸糊的」——安全判据必须用生产同一份代码。
 function invoke() { return Promise.resolve(null); }
 var panelMode = "computer";
 var activeConvo = null;
 var chatPinned = false;
 var scrollPinLockedUntil = 0;
+/*
+ * window / document 顶层桩（2026-10-30 修**运行时门结构性死掉**）。
+ *
+ * 为什么要加：11-script-genui.html 自 e90911350 起在顶层写 'window.showToolMenu = …'
+ * 等 7 处赋值，而本沙箱从来没定义过 'window' ⇒ vm 在装载期就抛
+ * 'ReferenceError: window is not defined'，main() 走 notVerified() 返回 **2**。
+ * 后果：'--node-smoke' 与 '--selftest' 的运行时分支在**干净检出上**恒为「未验成」，
+ * 20 条运行时断言一条都没跑过（CI 只接了 '--check' 结构级 ⇒ 一直没被发现）。
+ * 这正撞在 AGENTS.md「报 PASS 却结构上不可能失败」的反面形态上：
+ * **报「未验成」而永远不红，等价于没有门**。桩只补「宿主环境存在的东西」，
+ * 被测对象自己的逻辑一个字不改。
+ */
+globalThis.window = {
+  addEventListener() {}, removeEventListener() {},
+  matchMedia() { return { matches: false, addEventListener() {}, addListener() {} }; },
+  requestAnimationFrame() { return 0; },
+  cancelAnimationFrame() {},
+  setTimeout() { return 0; }, clearTimeout() {},
+  setInterval() { return 0; }, clearInterval() {},
+  location: { href: 'http://neotrix.local/', protocol: 'http:', hash: '' },
+  navigator: { userAgent: 'genui-runtime-gate', clipboard: { writeText() { return Promise.resolve(); } } },
+  __TAURI__: undefined,
+};
+globalThis.document.body = { appendChild(n) { return n; }, removeChild() {}, querySelector() { return null; } };
+globalThis.document.documentElement = { style: {}, classList: { add() {}, remove() {}, toggle() {} } };
+globalThis.document.addEventListener = function addEventListener() {};
+globalThis.getComputedStyle = function getComputedStyle() { return { getPropertyValue() { return ''; } }; };
+globalThis.navigator = globalThis.window.navigator;
+globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
+globalThis.CustomEvent = function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; };
+globalThis.Event = function Event(type) { this.type = type; };
 `
 
 /**
@@ -154,20 +191,73 @@ globalThis.__genuiExports__ = {
   genuiRenderRouted: typeof genuiRenderRouted === "function" ? genuiRenderRouted : null,
   genuiRenderTable: typeof genuiRenderTable === "function" ? genuiRenderTable : null,
   genuiRenderCalculator: typeof genuiRenderCalculator === "function" ? genuiRenderCalculator : null,
+  genuiSanitizeHtml: typeof genuiSanitizeHtml === "function" ? genuiSanitizeHtml : null,
+  genuiRenderHtml: typeof genuiRenderHtml === "function" ? genuiRenderHtml : null,
   GENUI_ROUTES: typeof GENUI_ROUTES === "object" && GENUI_ROUTES ? GENUI_ROUTES : null,
   GENUI_TABLE_MAX_COLS: typeof GENUI_TABLE_MAX_COLS === "number" ? GENUI_TABLE_MAX_COLS : null,
   GENUI_TABLE_MAX_ROWS: typeof GENUI_TABLE_MAX_ROWS === "number" ? GENUI_TABLE_MAX_ROWS : null,
+  GENUI_ALLOWED_TAGS: typeof GENUI_ALLOWED_TAGS === "object" && GENUI_ALLOWED_TAGS ? GENUI_ALLOWED_TAGS : null,
+  GENUI_ALLOWED_ATTRS: typeof GENUI_ALLOWED_ATTRS === "object" && GENUI_ALLOWED_ATTRS ? GENUI_ALLOWED_ATTRS : null,
 };
 `
 
 /** 从 HTML 里裁出脚本正文；纯 JS 文件则整体当脚本用。 */
 function extractJs(src) {
-  if (!/<script\b/i.test(src)) return src
-  const out = []
+  // 判据 = **真的成对**的 <script>…</script>，不是「文里出现过 <script 字样」。
+  // 原实现先 `if (!/<script\b/i.test(src)) return src`，再正则收集；一旦源码里
+  // 只是**提到**了 script 标签（注释/字符串，比如 XSS 消毒器的说明），就误判成
+  // HTML 而收集到 0 段 ⇒ 返回**空串**，装载「成功」但一个符号都没有，
+  // 最后报「被测符号缺失」——看着像被测对象坏了，实际是取题器瞎了。
   const re = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi
+  const out = []
   let m
   while ((m = re.exec(src)) !== null) out.push(m[1])
-  return out.join('\n')
+  return out.length ? out.join('\n') : src
+}
+
+
+/**
+ * 从**真源** parts 里按名字抠出纯函数（不做桩）。
+ *
+ * 为什么必须抠真的：escHtml / mdInline / renderMarkdown 是桌面唯一的转义实现，
+ * 被 10/11 的 innerHTML 注入点依赖。桩掉转义函数 = 把锁换成纸糊的，
+ * 门会永远绿。⇒ 判据用生产同一份代码；抠不到就报「未验成」（rc=2），不许兜桩。
+ */
+function extractNamedFunctions(src, names) {
+  // 扫描器必须认识**正则字面量**：renderMarkdown 里有 /^\s*```/ —— 反引号出现在
+  // 正则内部，只按引号配对会把后面整段代码吞成字符串（实测报 Unexpected end of input）。
+  const out = []
+  const isRegexAllowed = (prev) => prev === '' || '(,=:[!&|?{};+-*%~^<>'.indexOf(prev) !== -1 || prev === '\n'
+  for (const name of names) {
+    const m = new RegExp('function\\s+' + name + '\\s*\\(').exec(src)
+    if (!m) return { code: null, missing: name }
+    const brace = src.indexOf('{', m.index + m[0].length - 1)
+    if (brace < 0) return { code: null, missing: name }
+    let depth = 0, i = brace, inStr = null, inLine = false, inBlock = false, inRe = false, prevSig = ''
+    while (i < src.length) {
+      const c = src[i], nx = src[i + 1]
+      if (inLine) { if (c === '\n') { inLine = false; prevSig = c } i++; continue }
+      if (inBlock) { if (c === '*' && nx === '/') { inBlock = false; i += 2; continue } i++; continue }
+      if (inStr) { if (c === '\\') { i += 2; continue } if (c === inStr) inStr = null; i++; continue }
+      if (inRe) {
+        if (c === '\\') { i += 2; continue }
+        if (c === '[') { /* 字符类里的 / 不是结束 */ let j = i + 1; while (j < src.length && src[j] !== ']') { if (src[j] === '\\') j++; j++ } i = j + 1; continue }
+        if (c === '/') { inRe = false; i++; continue }
+        i++; continue
+      }
+      if (c === '/' && nx === '/') { inLine = true; i += 2; continue }
+      if (c === '/' && nx === '*') { inBlock = true; i += 2; continue }
+      if (c === '/' && isRegexAllowed(prevSig)) { inRe = true; i++; continue }
+      if (c === '"' || c === "'" || c === '`') { inStr = c; prevSig = c; i++; continue }
+      if (c === '{') { depth++; prevSig = c; i++; continue }
+      if (c === '}') { depth--; prevSig = c; i++; if (depth === 0) break; continue }
+      if (!/\s/.test(c)) prevSig = c
+      i++
+    }
+    if (depth !== 0) return { code: null, missing: name + '（括号未闭合：扫描器判据失效，勿兜桩）' }
+    out.push(src.slice(m.index, i))
+  }
+  return { code: out.join('\n'), missing: null }
 }
 
 const results = []
@@ -224,9 +314,21 @@ function main() {
   }
 
   const js = extractJs(src)
+  // 依赖真源：07 里的 escHtml / mdInline / renderMarkdown（注入点的唯一转义实现）
+  let utilSrc
+  try {
+    utilSrc = readFileSync(UTIL_PART, 'utf8')
+  } catch (e) {
+    return notVerified('读不到依赖真源 ' + UTIL_REL + '（' + (e && e.message ? e.message : String(e)) + '）')
+  }
+  const util = extractNamedFunctions(utilSrc, ['escHtml', 'mdInline', 'renderMarkdown'])
+  if (util.code === null) {
+    return notVerified('依赖真源里抠不到函数 ' + util.missing + '（注入点转义实现改名/删除 ⇒ 判据失效）')
+  }
   const ctx = vm.createContext({ console })
   try {
     vm.runInContext(PRELUDE, ctx, { filename: 'genui-prelude.js' })
+    vm.runInContext(util.code, ctx, { filename: UTIL_REL })
     vm.runInContext('(function () {\n' + js + '\n' + EPILOGUE + '\n})();', ctx, { filename: target })
   } catch (e) {
     return notVerified('源码装不进沙箱 ' + (e && e.message ? e.message : String(e)))
@@ -500,6 +602,218 @@ function main() {
     const ok = ex.genuiRenderCalculator({ expression: '(1+2)*3' })
     const okText = ok && typeof ok.textContent === 'string' ? ok.textContent : ''
     if (!okText.includes('= 9')) return '合法式未给出 = 9：' + short(okText)
+    return true
+  })
+
+  // ── H HTML 消毒（XSS 门，2026-10-30 立）────────────────────────────
+  // 为什么单独立一组：genuiRenderHtml 把**模型产出**的 HTML 写进 innerHTML，
+  // 而 CSP 含 'unsafe-inline' ⇒ 消毒器漏一条，注入就真执行。
+  // ⛔ 只断言「源码里有 sanitize 字样」不够（注释曾谎称「上游已 sanitize」，
+  // 全仓无实现）⇒ 逐条断言**输出串里没有任何可执行形态**。
+  //
+  // 判据实现纪律：不能用「整串正则找 on*= / javascript:」。消毒器把游离的
+  // `<` 转义成 &lt; 之后，被转义的**文本**里当然还留着 `onerror=` 字样 —— 它不是
+  // 活节点，用平铺正则会把它误判成漏洞（误报会让下一个 agent 去「修」正确代码，
+  // 比没有门更危险）。⇒ oracle 必须先切出**活标签壳**，只对壳内下判断。
+  const LIVE_SCHEME_BAD = /^(?:java|vb)script:|^data:(?!image\/)/i
+  const decodeNumeric = (v) => v
+    .replace(/&#x([0-9a-f]{1,6});?/gi, (m0, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d{1,7});?/g, (m0, d) => String.fromCharCode(parseInt(d, 10)))
+  function liveHazards(o) {
+    const bad = []
+    const re = /<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>\s]|\s)*)(\/?)>/g
+    let m, last = 0
+    while ((m = re.exec(o)) !== null) {
+      const textSeg = o.slice(last, m.index)
+      if (textSeg.indexOf('<') !== -1) bad.push('文本段出现裸 <（会被重排）：' + short(textSeg))
+      last = re.lastIndex
+      const name = m[1].toLowerCase()
+      const allowed = ex.GENUI_ALLOWED_TAGS
+      if (allowed && typeof allowed.has === 'function' && !allowed.has(name)) {
+        bad.push('活标签不在白名单：<' + name + '>')
+      }
+      if (/(?:^|[\s/])on[a-z-]+\s*=/i.test(m[2])) bad.push('<' + name + '> 带事件属性')
+      if (/\binvoke:/i.test(m[2])) bad.push('<' + name + '> 带 invoke 命令面')
+      const um = /(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(m[2])
+      if (um) {
+        const raw = (um[1] != null ? um[1] : um[2] != null ? um[2] : um[3] || '')
+        const probe = raw.replace(/[\u0000-\u0020]/g, '')
+        if (LIVE_SCHEME_BAD.test(probe) || LIVE_SCHEME_BAD.test(decodeNumeric(probe))) {
+          bad.push('<' + name + '> 危险协议：' + short(raw))
+        }
+        if (/[\t\n\r]/.test(raw)) bad.push('<' + name + '> 写回值未归一（判据串≠浏览器串）')
+      }
+    }
+    const tail = o.slice(last)
+    if (tail.indexOf('<') !== -1) bad.push('尾部文本出现裸 <：' + short(tail))
+    return bad
+  }
+  const sanitized = (input) => (typeof ex.genuiSanitizeHtml !== 'function' ? null : ex.genuiSanitizeHtml(input))
+  const cleanOf = (input) => {
+    const o = sanitized(input)
+    if (o === null) return 'genuiSanitizeHtml 不存在'
+    const bad = liveHazards(o)
+    return bad.length ? input + ' ⇒ ' + bad.join(' ; ') + ' ⇒ ' + short(o) : null
+  }
+
+  run('H01', '脚本标签被丢弃，正常内容保留', () => {
+    const r = cleanOf('<p>hi</p><script>alert(1)</script>')
+    if (r) return r
+    const o = sanitized('<p>hi</p><script>alert(1)</script>')
+    if (!o.includes('hi')) return '正常内容被误删：' + short(o)
+    if (/<script/i.test(o)) return 'script 外壳仍在：' + short(o)
+    return true
+  })
+
+  run('H02', '事件属性剥离但宿主标签保留（onclick/onerror/onload）', () => {
+    const r = cleanOf('<img src="https://ok/a.png" onerror="alert(1)"><p onclick="alert(2)">x</p><body onload=alert(3)>')
+    if (r) return r
+    const o = sanitized('<img src="https://ok/a.png" onerror="alert(1)"><p onclick="alert(2)">x</p>')
+    if (!/<img\b/.test(o) || !/<p\b/.test(o)) return '宿主标签被误删：' + short(o)
+    return true
+  })
+
+  run('H03', '危险协议丢弃（javascript:/vbscript:/data:text/html），安全 URL 保留', () => {
+    for (const c of [
+      '<a href="javascript:alert(1)">l</a>',
+      '<a href="vbscript:msgbox(1)">l</a>',
+      '<a href="data:text/html,<script>alert(1)</script>">l</a>',
+      '<img src="data:text/html;base64,PHNjcmlwdD4=">',
+      '<a href="VIEWSTATE&#x3a;javascript:x">l</a>',
+    ]) {
+      const r = cleanOf(c)
+      if (r) return r
+    }
+    const keep = sanitized('<a href="https://ok.dev/p?x=1#f">l</a><img src="data:image/png;base64,AA">'
+      + '<a href="mailto:a@b.c">m</a><a href="../rel/a.png">r</a>')
+    for (const [need, label] of [
+      ['https://ok.dev/p?x=1#f', 'https'], ['data:image/png;base64,AA', 'data:image'],
+      ['mailto:a@b.c', 'mailto'], ['../rel/a.png', '相对路径'],
+    ]) {
+      if (!keep.includes(need)) return label + ' 被误删：' + short(keep)
+    }
+    return true
+  })
+
+  run('H04', '协议混淆（tab/前导空格/大小写）拦下，归一后仍保留合法 URL', () => {
+    for (const c of [
+      '<a href="java\tscript:alert(1)">l</a>',
+      '<a href="   javascript:alert(2)">m</a>',
+      '<a href="JaVaScRiPt:alert(3)">n</a>',
+      '<img src=" data:text/html,evil ">',
+    ]) {
+      const r = cleanOf(c)
+      if (r) return r
+    }
+    const ok = sanitized('<a href=" https://ok.dev/a ">l</a>')
+    if (!/href=" https:\/\/ok\.dev\/a "/.test(ok)) return '合法 URL 被改写/误删：' + short(ok)
+    return true
+  })
+
+  run('H05', '禁用容器连壳带属性丢弃（svg/iframe/style/object/form 内联）', () => {
+    const r = cleanOf('<svg onload="alert(1)"><circle/></svg>'
+      + '<style>@import"//e"</style><iframe src="https://e"></iframe>'
+      + '<object data="https://e"></object><link rel=stylesheet href="//e">')
+    if (r) return r
+    const o = sanitized('<svg><circle/></svg><iframe src="https://e"></iframe>')
+    if (/<svg|<iframe/.test(o)) return '禁用标签外壳还在：' + short(o)
+    return true
+  })
+
+  run('H06', '命令面守恒：invoke:* 丢弃，本地动作保留', () => {
+    const r = cleanOf('<button data-action="invoke:dangerous_cmd">run</button>')
+    if (r) return r
+    const o = sanitized('<button data-action="invoke:x">r</button>'
+      + '<button data-action="copy" data-value="v">copy</button>')
+    if (/invoke:/.test(o)) return 'invoke 穿透：' + short(o)
+    if (!/data-action="copy"/.test(o)) return 'copy 动作被误删：' + short(o)
+    if (!/data-value="v"/.test(o)) return 'data-value 被误删：' + short(o)
+    return true
+  })
+
+  run('H07', '嵌套/分裂标签绕过形态不产生活节点（<scr<script>ipt> 一类）', () => {
+    for (const c of [
+      '<scr<script>ipt>alert(1)</script>',
+      '<<script>alert(1)//<</script>',
+      '<img src="x" <script>alert(1)</script>>',
+      '<p><a href="javascript:x" <b>l</b></p>',
+    ]) {
+      const r = cleanOf(c)
+      if (r) return r
+    }
+    return true
+  })
+
+  run('H08', '属性值内的尖括号转义成实体，不闭合出逃逸', () => {
+    const r = cleanOf('<p title="<img src=x>" class="a">t</p>')
+    if (r) return r
+    const o = sanitized('<p title="<img src=x>">t</p>')
+    if (!/title="&lt;img src=x&gt;"/.test(o)) return '属性值未转义：' + short(o)
+    return true
+  })
+
+  run('H09', '数字实体混淆的协议按浏览器解码口径拦下', () => {
+    for (const c of [
+      '<a href="&#106;avascript:alert(1)">l</a>',
+      '<a href="&#x6a;avascript:alert(1)">l</a>',
+      '<a href="&#0000106;avascript&#58;alert(1)">l</a>',
+    ]) {
+      const r = cleanOf(c)
+      if (r) return r
+      if (/href=/i.test(sanitized(c))) return c + ' ⇒ 仍写回了 href：' + short(sanitized(c))
+    }
+    const keep = sanitized('<p>&amp;&lt;ok&gt;</p>')
+    if (!keep.includes('&amp;')) return '正文实体被吞：' + short(keep)
+    return true
+  })
+
+  run('H10', '注释内标记不得变活标签；URL 写回值=浏览器用的值（tab 归一、空格不误伤）', () => {
+    const r = cleanOf('<!-- <img src="https://ok/a.png" alt="x"> --><p>body</p>')
+    if (r) return r
+    if (/<img/i.test(sanitized('<!-- <img src="https://ok/a.png"> -->'))) return '注释内 img 成活标签'
+    if (/<img/i.test(sanitized('<!-- <img src="https://ok/a.png">'))) return '未闭合注释漏出 img'
+    const t = sanitized('<a href="https://ok.dev/a\tb">l</a>')
+    if (/[\t\n\r]/.test(t)) return 'URL 写回值仍含 tab/换行：' + short(JSON.stringify(t))
+    if (!t.includes('ok.dev/ab')) return '归一后路径不对：' + short(t)
+    const sp = sanitized('<a href="my file.pdf">l</a>')
+    if (!/href="my file\.pdf"/.test(sp)) return '空格被误删（合法相对路径被打断）：' + short(sp)
+    return true
+  })
+
+  run('H11', '畸形/未闭合标签不产生可执行残留', () => {
+    for (const f of [
+      '<p onclick=alert(1>',
+      '<img src=x onerror=alert(1)',
+      '<a href = javascript:alert(1)>l</a>',
+      '< p onclick="alert(1)">x</p>',
+      '<a href="https://ok" data-action=invoke:x>l</a>',
+    ]) {
+      const r = cleanOf(f)
+      if (r) return r
+    }
+    return true
+  })
+
+  run('H12', '渲染路径真的过消毒器：注入串进不了 innerHTML', () => {
+    if (typeof ex.genuiRenderHtml !== 'function') return 'genuiRenderHtml 不存在'
+    resetCreated()
+    const sec = ex.genuiRenderHtml({
+      title: 'T',
+      html: '<p onclick="alert(1)">x</p><script>alert(2)</script><img src="y" onerror=alert(3)>',
+    })
+    const flat = []
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return
+      if (typeof n.innerHTML === 'string' && n.innerHTML) flat.push(n.innerHTML)
+      for (const c of n.children || []) walk(c)
+    }
+    walk(sec)
+    if (!flat.length) return '渲染路径没写任何 innerHTML（桩失效或消毒被绕过）'
+    for (const h of flat) {
+      const bad = liveHazards(h)
+      if (bad.length) return 'innerHTML 里存在活的漏洞：' + bad.join(' ; ') + ' ⇒ ' + short(h)
+    }
+    if (!flat.some((h) => h.includes('x'))) return '正文丢失：' + short(flat.join('|'))
     return true
   })
 
