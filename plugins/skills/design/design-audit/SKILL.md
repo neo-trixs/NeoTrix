@@ -125,6 +125,11 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
    触发器多于 cap 时先列触发器并注明排除了几个 —— cap 可以缩短报告，
    不可以成为 blocker 没报的原因
 5. **Report** → Structured output with fix recommendations;
+   **AI 平庸三因前置扫描**（Motionsites claude-skill 熔炼，MIT，2026-10-29）：
+   ①vague plan（mood/signature/output/scope 五项未定即开工）②no real media
+   （无真实素材而用假占位框）③nobody looking（无截图-修正循环）——三者任一
+   在即为 HIGH on sight；修正循环由 r32-v1 视觉 oracle（真浏览器截图绿/红 +
+   工件落盘）供机器证据。
    **修复阶梯**（skills/better-interface 熔炼，取最早可行档）：
    ①删（空有装饰/无高频交互的动画/原生元素已冗余的 ARIA/没人 import 的 ramp）
    → ②用平台（原生元素/原生控件/浏览器 focus ring 替自造轮子）
