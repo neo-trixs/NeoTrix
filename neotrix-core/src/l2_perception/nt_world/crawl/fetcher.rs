@@ -204,11 +204,9 @@ impl FetcherPool {
         // HTTP 后端失败 (网络错误/超时/5xx/封禁) 且 Browser 后端可用时,
         // 自动降级到 Browser (nt_world_browse) 重试一次 — 首选后端失败不放弃,
         // 有序尝试备选。对应 Agent-Reach "ordered backends with real probing"。
-        let http_failed = scrape.error.is_some()
-            || scrape.status_code >= 500
-            || scrape.status_code == 403
-            || scrape.status_code == 429
-            || scrape.status_code == 0;
+        // 降级判据与记账共用 ScrapeResult::is_unusable：正文残缺（partial）
+        // 也算失败，否则降级被静默跳过、空正文被计入成功并写缓存。
+        let http_failed = scrape.is_unusable();
         if http_failed && self.nt_world_browse_client.is_some() {
             let browser_body = self.try_browser_fallback(url);
             if let Some((body, text)) = browser_body {
@@ -229,7 +227,7 @@ impl FetcherPool {
             }
         }
 
-        let fetch_result = if let Some(err) = scrape.error {
+        let fetch_result = if let Some(err) = scrape.failure_reason() {
             let fetch_err = FetchError {
                 url: url.to_string(),
                 protocol: FetcherProtocol::Http,

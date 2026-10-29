@@ -117,6 +117,66 @@ pub struct ScrapeResult {
     pub text: Option<String>,
     pub headers: HashMap<String, String>,
     pub error: Option<String>,
+    /// 正文残缺：传输层没报错，但读到的内容不全（目前是读正文失败）。
+    /// 残缺必须显式声明，否则下游只能看到「抓到了但内容为空」。
+    /// 设计参考 pagesift 的 partial_content 判据（AGPL-3.0，只取机制不抄码）。
+    #[serde(default)]
+    pub partial: bool,
+    /// 残缺的部件名（如 "body"）。空 = 没有已知残缺。
+    #[serde(default)]
+    pub omitted: Vec<String>,
+}
+
+impl ScrapeResult {
+    /// 没拿到可用正文时的原因；None = 可用。
+    /// 降级判据和成功记账必须共用这一个口径：旧实现只看 error/status，
+    /// 读正文失败（partial）会被漏掉，于是浏览器降级被静默跳过、
+    /// 空正文被计入成功并写进缓存。
+    pub fn failure_reason(&self) -> Option<String> {
+        if let Some(e) = &self.error {
+            return Some(e.clone());
+        }
+        if self.partial {
+            return Some(if self.omitted.is_empty() {
+                "partial content".to_string()
+            } else {
+                format!("partial content, omitted: {}", self.omitted.join(","))
+            });
+        }
+        if self.status_code == 0
+            || self.status_code == 403
+            || self.status_code == 429
+            || self.status_code >= 500
+        {
+            return Some(format!("unusable status {}", self.status_code));
+        }
+        None
+    }
+
+    /// 这次抓取是否没有拿到可用正文（供降级判据使用）。
+    pub fn is_unusable(&self) -> bool {
+        self.failure_reason().is_some()
+    }
+}
+
+/// 正文读取结果 -> (正文, 失败原因, 残缺标志, 残缺部件)。
+/// 读正文失败只记 log 并返回 None/None 是历史缺陷：调用方分不出
+/// 「页面为空」和「没读到」，因此这里一律同时给出 partial 与 error。
+fn body_read_outcome<E: std::fmt::Display>(
+    read: Result<String, E>,
+) -> (Option<String>, Option<String>, bool, Vec<String>) {
+    match read {
+        Ok(t) => (Some(t), None, false, Vec::new()),
+        Err(e) => {
+            log::warn!("[nt_world_scrape] read body: {}", e);
+            (
+                None,
+                Some(format!("read body: {e}")),
+                true,
+                vec!["body".to_string()],
+            )
+        }
+    }
 }
 
 pub struct BrowserScraper {
@@ -172,6 +232,8 @@ impl BrowserScraper {
                     text: None,
                     headers: HashMap::new(),
                     error: Some(format!("failed to build client: {e}")),
+                    partial: false,
+                    omitted: Vec::new(),
                 }
             }
         };
@@ -184,7 +246,7 @@ impl BrowserScraper {
                     .iter()
                     .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
                     .collect();
-                let text = resp.text().ok();
+                let (text, read_err, partial, omitted) = body_read_outcome(resp.text());
                 let html = text.clone();
                 ScrapeResult {
                     url: url.to_string(),
@@ -192,7 +254,9 @@ impl BrowserScraper {
                     html,
                     text,
                     headers: resp_headers,
-                    error: None,
+                    error: read_err,
+                    partial,
+                    omitted,
                 }
             }
             Err(e) => ScrapeResult {
@@ -202,6 +266,8 @@ impl BrowserScraper {
                 text: None,
                 headers: HashMap::new(),
                 error: Some(e.to_string()),
+                partial: false,
+                omitted: Vec::new(),
             },
         }
     }
@@ -303,13 +369,7 @@ impl RequestScraper {
                     .iter()
                     .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
                     .collect();
-                let text = match resp.text() {
-                    Ok(t) => Some(t),
-                    Err(e) => {
-                        log::warn!("[nt_world_scrape] read body: {}", e);
-                        None
-                    }
-                };
+                let (text, read_err, partial, omitted) = body_read_outcome(resp.text());
                 let html = text.clone();
                 ScrapeResult {
                     url: url.to_string(),
@@ -317,7 +377,9 @@ impl RequestScraper {
                     html,
                     text,
                     headers,
-                    error: None,
+                    error: read_err,
+                    partial,
+                    omitted,
                 }
             }
             Err(e) => ScrapeResult {
@@ -327,6 +389,8 @@ impl RequestScraper {
                 text: None,
                 headers: HashMap::new(),
                 error: Some(e.to_string()),
+                partial: false,
+                omitted: Vec::new(),
             },
         }
     }
@@ -354,13 +418,7 @@ impl RequestScraper {
                     .iter()
                     .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
                     .collect();
-                let text = match resp.text() {
-                    Ok(t) => Some(t),
-                    Err(e) => {
-                        log::warn!("[nt_world_scrape] read body: {}", e);
-                        None
-                    }
-                };
+                let (text, read_err, partial, omitted) = body_read_outcome(resp.text());
                 let html = text.clone();
                 ScrapeResult {
                     url: url.to_string(),
@@ -368,7 +426,9 @@ impl RequestScraper {
                     html,
                     text,
                     headers,
-                    error: None,
+                    error: read_err,
+                    partial,
+                    omitted,
                 }
             }
             Err(e) => ScrapeResult {
@@ -378,6 +438,8 @@ impl RequestScraper {
                 text: None,
                 headers: HashMap::new(),
                 error: Some(e.to_string()),
+                partial: false,
+                omitted: Vec::new(),
             },
         }
     }
@@ -674,6 +736,78 @@ fn extract_px(line: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_body_read_outcome_declares_partial() {
+        // 读正文失败必须同时给出 partial 与 error，否则下游分不出
+        // 「页面为空」和「没读到」（变异：把 Err 分支改回 (None, None, false, vec![]) ⇒ 见红）。
+        let (text, err, partial, omitted) = body_read_outcome(Err::<String, _>("boom"));
+        assert!(text.is_none());
+        assert!(err.as_deref().is_some_and(|e| e.contains("read body")));
+        assert!(partial, "读正文失败必须标记 partial");
+        assert_eq!(omitted, vec!["body".to_string()]);
+    }
+
+    #[test]
+    fn test_body_read_outcome_complete_has_no_flags() {
+        // 反向夹具：完整读取不得被误标残缺。
+        let (text, err, partial, omitted) = body_read_outcome(Ok::<String, &str>("<html/>".into()));
+        assert_eq!(text.as_deref(), Some("<html/>"));
+        assert!(err.is_none());
+        assert!(!partial);
+        assert!(omitted.is_empty());
+    }
+
+    fn scrape_of(status: u16, error: Option<&str>, partial: bool, omitted: &[&str]) -> ScrapeResult {
+        ScrapeResult {
+            url: "https://example.test/".into(),
+            status_code: status,
+            html: None,
+            text: None,
+            headers: HashMap::new(),
+            error: error.map(str::to_string),
+            partial,
+            omitted: omitted.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn test_failure_reason_partial_counts_as_failure() {
+        // 残缺但无 error：必须给出可读原因，且 is_unusable 为真
+        // （变异：failure_reason 忽略 partial ⇒ 本测试见红）。
+        let r = scrape_of(200, None, true, &["body"]);
+        let why = r.failure_reason().unwrap_or_default();
+        assert!(why.contains("partial"), "原因须显式说明残缺: {why}");
+        assert!(why.contains("body"));
+        assert!(r.is_unusable());
+    }
+
+    #[test]
+    fn test_failure_reason_complete_is_usable() {
+        // 反向夹具：完整 200 不得判失败。
+        let r = scrape_of(200, None, false, &[]);
+        assert!(r.failure_reason().is_none());
+        assert!(!r.is_unusable());
+    }
+
+    #[test]
+    fn test_failure_reason_covers_unusable_status() {
+        for code in [0u16, 403, 429, 500, 503] {
+            let r = scrape_of(code, None, false, &[]);
+            assert!(r.is_unusable(), "status {code} 应判不可用");
+        }
+        // 404 不是传输失败（内容确实取到了），保持既有口径。
+        assert!(!scrape_of(404, None, false, &[]).is_unusable());
+    }
+
+    #[test]
+    fn test_scrape_result_serde_backward_compatible() {
+        // 旧 JSON 没有 partial/omitted 字段时必须能反序列化（默认 false/空）。
+        let old = r#"{"url":"u","status_code":200,"html":null,"text":"t","headers":{},"error":null}"#;
+        let r: ScrapeResult = serde_json::from_str(old).expect("旧 JSON 应可读");
+        assert!(!r.partial);
+        assert!(r.omitted.is_empty());
+    }
 
     #[test]
     fn test_nt_world_scrape_config_default() {
