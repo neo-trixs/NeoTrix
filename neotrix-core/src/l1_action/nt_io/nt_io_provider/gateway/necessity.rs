@@ -81,13 +81,48 @@ pub fn shadow_requested(val: Option<&str>) -> bool {
     )
 }
 
+#[cfg(test)]
+thread_local! {
+    /// 测试专用线程局部覆盖（`(enabled, path)`）。
+    ///
+    /// 为什么必须有它：`std::env::set_var` 与其它测试线程的并发 `env::var` 读
+    /// 是**数据竞争**（Rust 2024 已把 `set_var` 标 unsafe）。本套件实测抖动：
+    /// 单跑 8/8 绿、并行偶发假红（2026-10-29，`test_necessity_shadow_jsonl_roundtrip`）。
+    /// 线程局部 ⇒ 并行测试互不干扰，且生产路径零变化（`cfg(test)` 专属）。
+    static TEST_SHADOW: std::cell::RefCell<Option<(bool, Option<std::path::PathBuf>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub fn set_test_shadow(enabled: bool, path: Option<std::path::PathBuf>) {
+    TEST_SHADOW.with(|c| *c.borrow_mut() = Some((enabled, path)));
+}
+
+#[cfg(test)]
+pub fn clear_test_shadow() {
+    TEST_SHADOW.with(|c| *c.borrow_mut() = None);
+}
+
+#[cfg(test)]
+fn test_shadow_override() -> Option<(bool, Option<std::path::PathBuf>)> {
+    TEST_SHADOW.with(|c| c.borrow().clone())
+}
+
 pub fn necessity_shadow_enabled() -> bool {
+    #[cfg(test)]
+    if let Some((enabled, _)) = test_shadow_override() {
+        return enabled;
+    }
     shadow_requested(std::env::var("NEOTRIX_NECESSITY_SHADOW").ok().as_deref())
 }
 
 /// 影子账路径：`NEOTRIX_NECESSITY_LOG` 优先（`0`/`off` 关、路径改道）；
 /// 未设 ⇒ 与出口账同路径。
 pub fn necessity_log_path() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    if let Some((_, path)) = test_shadow_override() {
+        return path;
+    }
     match std::env::var("NEOTRIX_NECESSITY_LOG") {
         Ok(v) if v == "0" || v.eq_ignore_ascii_case("off") => None,
         Ok(v) if !v.trim().is_empty() => Some(std::path::PathBuf::from(v)),

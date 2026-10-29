@@ -289,15 +289,19 @@ pub fn shrink_request_to_fit(
         .len()
         .saturating_sub(limits.keep_recent.max(1));
     let last_idx = owned.messages.len().saturating_sub(1);
-    let mut section_est: usize = owned.messages[section_start..]
+    // 单位纪律：`last_section_bytes` 是**字节**上限（与 `max_pair_bytes`、
+    // L5 `ConversationBudget::last_section_bytes` 同口径），故此处必须按
+    // `content.len()` 字节计。早前误用 `estimate_tokens`（token）⇒ 阈值被
+    // 放宽约 4 倍（ASCII），末段保护形同虚设（2026-10-29 修）。
+    let mut section_bytes: usize = owned.messages[section_start..]
         .iter()
-        .map(|m| estimate_tokens(&m.content) + 4)
+        .map(|m| m.content.len())
         .sum();
     let mut idx = section_start;
-    while section_est > limits.last_section_bytes && idx < last_idx {
-        let removed = estimate_tokens(&owned.messages[idx].content) + 4;
+    while section_bytes > limits.last_section_bytes && idx < last_idx {
+        let removed = owned.messages[idx].content.len();
         owned.messages.remove(idx);
-        section_est = section_est.saturating_sub(removed);
+        section_bytes = section_bytes.saturating_sub(removed);
         report.protected_hits = report.protected_hits.saturating_add(1);
         // remove 后同一索引处是下一条，idx 不增
     }

@@ -365,18 +365,25 @@ mod ctx_overflow_tests {
                 keep_recent: 3,
             },
         );
-        let tail: Vec<String> = out
+        // 旧版本此处断言 `tail` 里含 "tail-kept" —— 但那个串在 `messages.clear()`
+        // 时已被清掉，永不可能出现（死断言，2026-10-29 修）。真实契约是：
+        //   ① 最后一条（当前请求 u5）绝不丢；
+        //   ② 原保护区（u3/u4/u5）**幸存部分**的字节数 ≤ last_section_bytes；
+        //   ③ 触到末段上限必须留痕。
+        let last = out.messages.last().map(|m| m.content.clone()).unwrap_or_default();
+        assert!(last.starts_with("u5"), "当前请求（末条）必须原样保留，实得 {:?}", &last[..last.len().min(8)]);
+        let surviving_tail_bytes: usize = out
             .messages
             .iter()
-            .rev()
-            .take(3)
-            .map(|m| m.content.clone())
-            .collect();
-        assert!(tail.iter().any(|c| c == "tail-kept"), "末条必须留：{tail:?}");
-        let section_chars: usize = tail.iter().map(|s| s.len()).sum();
+            .filter(|m| {
+                let c = m.content.as_str();
+                c.starts_with("u3") || c.starts_with("u4") || c.starts_with("u5")
+            })
+            .map(|m| m.content.len())
+            .sum();
         assert!(
-            section_chars <= 2_512,
-            "末段字节 ≤ last_section_bytes(+协议开销)，实得 {section_chars}；报告 {:?}",
+            surviving_tail_bytes <= 2_512,
+            "末段幸存字节 ≤ last_section_bytes(+协议开销)，实得 {surviving_tail_bytes}；报告 {:?}",
             rep.protected_hits
         );
         assert!(

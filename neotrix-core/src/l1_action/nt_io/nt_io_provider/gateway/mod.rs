@@ -340,18 +340,18 @@ mod tests {
         let path = std::env::temp_dir()
             .join(format!("nt_necessity_test_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        std::env::set_var("NEOTRIX_NECESSITY_LOG", path.as_os_str());
-        std::env::set_var("NEOTRIX_NECESSITY_SHADOW", "1");
+        // 线程局部覆盖，不碰进程级 env：`set_var` 与并行测试的 `env::var` 读
+        // 是数据竞争 ⇒ 本用例曾偶发假红（2026-10-29 修）。
+        super::necessity::set_test_shadow(true, Some(path.clone()));
 
         let gw = GatewayV2::new();
         gw.register_provider("mock-necessity", Arc::new(MockProvider::new("hello")), false);
         let req = LlmRequest::new("mock-model", "hi");
         let _ = gw.complete_with_selection(&req).await;
 
-        std::env::remove_var("NEOTRIX_NECESSITY_SHADOW");
-        std::env::remove_var("NEOTRIX_NECESSITY_LOG");
+        super::necessity::clear_test_shadow();
 
-        let body = std::fs::read_to_string(&path).unwrap();
+        let body = std::fs::read_to_string(&path).unwrap_or_default();
         let mine: Vec<serde_json::Value> = body
             .lines()
             .filter(|l| !l.trim().is_empty())
@@ -369,11 +369,11 @@ mod tests {
         let path2 = std::env::temp_dir()
             .join(format!("nt_necessity_off_test_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path2);
-        std::env::set_var("NEOTRIX_NECESSITY_LOG", path2.as_os_str());
+        super::necessity::set_test_shadow(false, Some(path2.clone()));
         let gw2 = GatewayV2::new();
         gw2.register_provider("mock-necessity-2", Arc::new(MockProvider::new("hello")), false);
         let _ = gw2.complete_with_selection(&req).await;
-        std::env::remove_var("NEOTRIX_NECESSITY_LOG");
+        super::necessity::clear_test_shadow();
         let off_body = std::fs::read_to_string(&path2).unwrap_or_default();
         assert!(off_body.trim().is_empty(), "关闭后不应落影子账: {}", off_body);
 
