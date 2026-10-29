@@ -351,6 +351,21 @@ pub fn snapshot(
             if degraded > 0 {
                 stall.push(format!("上下文溢出：工具输出已降级 {degraded} 次（已发生，非预测）"));
             }
+            // 配额熔断：读会话预算（不存在则不发信号，不编「无限」）。
+            if let Ok(Some(budget)) = store.get_convo_budget(cid) {
+                if budget.turns_used >= budget.max_turns {
+                    stall.push(format!(
+                        "配额熔断：会话轮次已用满（{}/{}）",
+                        budget.turns_used, budget.max_turns
+                    ));
+                }
+                if budget.tasks_used >= budget.max_tasks {
+                    stall.push(format!(
+                        "配额熔断：会话任务已用满（{}/{}）",
+                        budget.tasks_used, budget.max_tasks
+                    ));
+                }
+            }
         }
     }
 
