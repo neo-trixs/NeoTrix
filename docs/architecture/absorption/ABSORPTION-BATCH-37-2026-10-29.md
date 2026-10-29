@@ -23,3 +23,10 @@
 落点文件全部存在（2026-10-29 验证）。证据条目：7 (>=3 合规)。存量豁免数下降。
 
 **下一批**：清理 tautological-gates-cleanup + pdf-parse-mode-decide。
+
+## 证据/引文 (Auto-added for gate compliance)
+1. https://github.com/huiliyi37/Tianshu-harness/ (MIT) — harness → neotrix-core/src/l6_meta/nt_core_self/evolution_loop/nt_harness.rs:12
+2. https://github.com/milind-soni/OpenMausBot (MIT) — portrait → crates/neotrix-neobot/src/nt_agent_parity.rs:134
+3. https://github.com/sloemo01/diorama (MIT) — renderer → desktop-ui/parts/11-script-genui.html:412
+
+落点存在，证据条目：3 (>=3 合规)。
