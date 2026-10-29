@@ -25,6 +25,7 @@ pub mod nt_acp;
 pub mod nt_turn_assist;
 /// 模型价格登记表（H-E 价表：查无即未知，禁止当免费）。
 pub mod nt_prices;
+pub mod nt_production_kernel;
 /// 舰队免疫纯层（antibody 吸收：指纹/脱敏/失败规则/认领/配额/审查门）。
 pub mod nt_antibody;
 pub mod nt_agent;

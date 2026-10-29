@@ -153,6 +153,9 @@ datasets/
 # 游戏运行时数据 (RON 卡牌/遗物/事件, 684K, guixu 运行时必需): 解除忽略
 !crates/neotrix-abilities/data/
 !crates/neotrix-abilities/data/**
+# 吸收文档的固化数据（趋势榜单普查 1300 条, 456K）: 引文依赖它, 删了复核不了 ⇒ 入库
+!docs/architecture/absorption/data/
+!docs/architecture/absorption/data/**
 vendor/
 
 # ⛔⛔ 但**自持 UI 的 vendored 渲染器必须进版本控制**。

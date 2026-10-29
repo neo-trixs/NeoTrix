@@ -194,6 +194,18 @@ enum Commands {
         json: bool,
     },
 
+    // ── Production Kernel (生产核验收 — 目标契约/设定连续性/可重放) ──
+    #[command(
+        name = "produce",
+        about = "生产核验收: 读 spec (JSON) 做纯判定, 阻断时退出码 1 (可当发布门)"
+    )]
+    Produce {
+        #[arg(long, value_name = "FILE", help = "spec JSON 文件路径")]
+        spec: String,
+        #[arg(long, help = "JSON 输出 (machine-readable, CI 友好)")]
+        json: bool,
+    },
+
     // ── Knowledge & Memory ──
     #[command(name = "wiki", about = "Wiki KB: generate|status|sync|graph|query")]
     Wiki {
@@ -1161,6 +1173,17 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some(Commands::Produce { spec, json }) => match entry::run_produce(spec, *json) {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("error: release blocked (见上方 blocked 行)");
+                std::process::exit(1);
+            }
+            Err(e) => {
+                eprintln!("error: {}", e);
+                std::process::exit(1);
+            }
+        },
         Some(Commands::Features { command }) => match command {
             FeaturesCommands::Enable { name } => {
                 entry::run_features_enable(name);
