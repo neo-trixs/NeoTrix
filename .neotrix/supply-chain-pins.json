@@ -1,0 +1,563 @@
+{
+  "version": 1,
+  "generated_at": "2026-10-28T03:27:28.600136+00:00",
+  "entries": {
+    "git-hook:prepare-commit-msg": {
+      "sha256": "ea5f8591b4032012ba61fd7f1f35e61f4a70f9a6efacd3163c989f392f774ba0",
+      "note": "auto-pinned"
+    },
+    "git-hook:post-checkout": {
+      "sha256": "5dee60058f7af38374135195ef1dd100915509a944de5196d40a1c885d3c6d67",
+      "note": "auto-pinned"
+    },
+    "git-hook:pre-commit": {
+      "sha256": "b5dacd1a05cb20a321b566bdb3ec46ebef224e63cd102e459e7d503555a144ee",
+      "note": "auto-pinned"
+    },
+    "npm-script:msgpackr-extract:install": {
+      "sha256": "5cc88f0f15a0b54d9bb55b7aba652b792342199d77a8402727b76f0a53f9c2d1",
+      "note": "auto-pinned"
+    },
+    "npm-script:yaml:docs:install": {
+      "sha256": "1c6441703d8204a23ded0d37ddf57c3b69d821dc392f20852d1f605bb9b8861c",
+      "note": "auto-pinned"
+    },
+    "npm-script:msgpackr:prepare": {
+      "sha256": "4ecf898ac275fc13831d346bfbd041941b856cbcf2dd4800b4a2e217bd66f8ce",
+      "note": "auto-pinned"
+    },
+    "npm-script:uuid:prepare": {
+      "sha256": "f7478df6f4ddaffacba855e97974626c264a0d022c02e4bcc1cdbc8471cbc6ee",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-table-oracle.sh": {
+      "sha256": "e593f3a3f39b18f14b5da9e5200ded73d26810887d9b9d384dd8e429580f32da",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-trade-audit-wiring.sh": {
+      "sha256": "6fe80208a74bc2d43389cc3fd45b66227d04ac8e1ca0fe911774ac2d25b2e2ca",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-layer-deps.sh": {
+      "sha256": "b59d9fcda594c41b2a1370048203f90cda86dea9cd71c9cd366a9d777f46ef7a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-silent-failure.sh": {
+      "sha256": "56c08bd74a48cc6da2884b6855f1014638892f1620a67b07c059dc10579649a0",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/cargo-clean-locks.sh": {
+      "sha256": "207b744f9383c56d97d6e70bb86913831cda4b096f4d8b1cc095cb211ffc2235",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/map-check.sh": {
+      "sha256": "a6b2be2ec909cd7b0bde6802a4618161e85039788433a5076cbdead56317455a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-tool-entrypoints.sh": {
+      "sha256": "3372fc484e3b991e7ea1ad3e9c4536999f86c5665dde6821c9ef4ef169f3bea1",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-privilege.sh": {
+      "sha256": "9d462de1a08ca45150e7bd987ba9a28b3625a08a3c81ed3f5f5fae5da387e81a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-merge-ready.sh": {
+      "sha256": "8f14a29c61d580e3dc2980f2e4aea044c9b3a60dfb3b094f378c58db2133b862",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-build-surface.sh": {
+      "sha256": "ad1b66d65d573515547466debc114363b36e4979f50ab74c638eac077069fad7",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-supply-iocs.sh": {
+      "sha256": "39b061e2b40a5c89b0db1a182a285849895018b4aac01392d65d6e1c9beb7f90",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-api-surface.sh": {
+      "sha256": "e3b7b8b7bc7236ac69797edee9598b8f573046760971fd77b94f69869e340261",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-cli-plugin-descriptors.sh": {
+      "sha256": "a7c50efbd87d8c380729a86de2c759cc557cbeb0104a44fbe98fe78c8d528314",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-action-contract.sh": {
+      "sha256": "a6e1f05d852b1fedcb40b136e1d9e9f140058037846d08b3f6d3323d455712f3",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-test-baseline.sh": {
+      "sha256": "cc46f9444f4941688110ce99ad997fc89363de2c27ea7a2662b2e6769f870c1a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-fanout.sh": {
+      "sha256": "9013e1c430cbffddeb710de444d265ba00bdf0fd778c7ac5535c8c1613b76af6",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-crystal-plugins.sh": {
+      "sha256": "92e111bd6fc96aabec6cab8737379ba25263fe0ebb4dd0156d21fbe660e821a3",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-ontology.sh": {
+      "sha256": "d6710d39851a6f738f96ecd5110a87808a8f76ad183cdff267528adc44102bd8",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-arch-rules.sh": {
+      "sha256": "49ef41167e291618bc2d7f7f3b8f629260cf557f8f78b86d35dcd9390dbecf7e",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-forbid-coverage.sh": {
+      "sha256": "eca2fbd4902120932cda72f577bb4de8f0523ad15ea17e05bb4d05eb35738f1c",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-capability-scripts.sh": {
+      "sha256": "4de6c6c691044257dfb689aa8ee8573a885dad0e3b57ac1752f53bea65f5cc11",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-path-rewrite-safety.sh": {
+      "sha256": "a4a66bb22a8972852f0a3ee34d097b4b079bd9096bf652eaf022565ddb99c80d",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-truth-surface.sh": {
+      "sha256": "9a38320792bfe0d5fa2dc7f9df5cbaa54539e72561e44f44807b89850101e341",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-license-js.sh": {
+      "sha256": "8afe4398d715b16f4e6ea2ecc692dec77fec8e0cea3de102383a2747b387c8e4",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-commit-deletions.sh": {
+      "sha256": "f2d9832336e96164d318bc4b4c25f2ab7340a6323ce8667fe6ba4c9d8843a697",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-test-registration.sh": {
+      "sha256": "65c6be587e8739e0103ad5543ed041962a77b21e30f9fa62388cdb3b6234966d",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/git-safe-reset.sh": {
+      "sha256": "7d4187414abd1e8b1f04b25d1929706bb73974da5c039aa07f1e45b3ea4248bd",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-fuzz-ready.sh": {
+      "sha256": "3a927e63f8896d5665a25abba6b4518d2fb4b4a3cc7c8bef1bed5f8267c39c22",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-push-deletions.sh": {
+      "sha256": "f929d0e250910c7a1d0abf07249dd997e0911333ac9253b2b869fd5ec7e9fc37",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-executor-registry.sh": {
+      "sha256": "218a0b8f2db4f5ddd486b69425e25ad342ebfd5b3475a8837568dab714670568",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-trade-plugin-wiring.sh": {
+      "sha256": "dfb54cdb2d0067eac50153fee7b44191acf1f2e80d294db7527cab1b085aad44",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-isolated-verify.sh": {
+      "sha256": "612b89075051f290376c16408a9b1a771cc43b80cdbd24c79b27960c8a21b4c4",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-supply-chain.sh": {
+      "sha256": "79fde1c3dea0e3f8f8088f6a372fcc33ce9b05967c3acc2bb29acdf41d54161a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-untracked-assets.sh": {
+      "sha256": "b07cd539cf3e8aa4315c04edcca4c88e03231054f067361651c12aef12bc5d0d",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/pre-commit-naming-check.sh": {
+      "sha256": "b5dacd1a05cb20a321b566bdb3ec46ebef224e63cd102e459e7d503555a144ee",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-claims-numbers.sh": {
+      "sha256": "0ed637e8da2683739a10b70feeaef3edfae9baaf3ef8a0205fc72f93871a4ca9",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-codemap.sh": {
+      "sha256": "71e6eeede270234ffe94d912b7645700fbd370ae0d955c41b1899b92a1d62330",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-feature-gates.sh": {
+      "sha256": "ddd9af7c94adec9f864ebb2e50fd7fca8f2dbecad95e65cbcfa79c73e11c7dc8",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-goal.sh": {
+      "sha256": "f9eeb148d48c25b846cf19078bad842f0421b79ee6842a77c744942a1e009410",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-gitleaks-version.sh": {
+      "sha256": "f6eb47449337778dbb489c9cc9ea60578d484a24163d00b43d96400a6765507f",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-capability-proxy-gate.sh": {
+      "sha256": "03e03a4c2b48870c061b6d6e736e701f9119327613f0fe9ee8359a13878d4244",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-clippy-baseline.sh": {
+      "sha256": "b2d526a12ef967a65da16c9e43dbffc27452e36999d753c11352c6c2b86bce0f",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-naming.sh": {
+      "sha256": "da37639a90d3ee9560b87c7406fd9f7877216ad0e4ac107b1c4c0a96444717fa",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-hook-health.sh": {
+      "sha256": "494194e2b1b78c34cb0633daeb60190a8d5608735b824b885e574a8fcc54820e",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-cas-store.sh": {
+      "sha256": "24a685c0c348a011c3eccb024e7a3f855a8bfb1d2094971d03ccfabd0d125b19",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-capability-duplication.sh": {
+      "sha256": "72701869ae7554e7886c9760e705992951847a844221e7947c9d363913d42e0f",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-layout.sh": {
+      "sha256": "1ff2f9de7bd821b9beac0f9f05236092d58df886f9f7716ba99976f9d6b9038d",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-shfmt.sh": {
+      "sha256": "764c234d65a11cf27334122eac6455fce4c42096c4872d256720d5f6845d53a0",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-review-pipeline.sh": {
+      "sha256": "42785d50d4cae8d780d80dd6956590b6cfc6dbbec9499cd35a2662da430312f6",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-todo-molt.sh": {
+      "sha256": "1fed2d98b581985f6d9ee34aeba053e2c2e2f8403395d8826e20322abcbee4ef",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-doc-drift.sh": {
+      "sha256": "1706fc994eb695bbd22be01d8c7c7756a981569f2325896ff2c4da70f0e6b4ee",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-toolchain-pin.sh": {
+      "sha256": "6402692b3291bedfef87615b049c54df5bd87d1c8876664159c8a45fac067f74",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-gate-satisfiable.sh": {
+      "sha256": "e4eb2abf10e6629e550609b908e46cfdd2c5c5b2a2ceed018bea844686ff5c22",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-disk.sh": {
+      "sha256": "ed8ef42dc25f00d36cf89cac64f46a4db0eb5362d84589ab4ba7056efede7242",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-markdownlint.sh": {
+      "sha256": "8bc26acb5d0c20bd9194ec3eae4297dcf790c47c05fc97ed59986566e3843cc5",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-evolution-ledger.sh": {
+      "sha256": "53c771e432f2f4d26e161d517896c45105def015a1ca0d7c37f9e6c92e5f5f06",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-unwrap.sh": {
+      "sha256": "ab4272d523fd81c31afac6e8b44c93f55d07f88fbd1b9eefd04f6876d8652a2c",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-fmt-baseline.sh": {
+      "sha256": "b8cc3418686525cb269023aaa04c1a404275ff1ba6500ea2eaa2572e207662cc",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-license.sh": {
+      "sha256": "011e08e473309d766b765cb189d8d4a2f1802c130f2892b53ff6844b519dc6d4",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-ci-refs.sh": {
+      "sha256": "3fbe1c24c48f0e39823c7a5799c299a9f704e568d5d53c5facd0396cefc738c2",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-agent-config.sh": {
+      "sha256": "cc4b981adff656d6237764862ce4bc976204f109d0009cc160a147c59a993903",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-capability-manifests.sh": {
+      "sha256": "ade61558a33325da2137b79a4576bfcfc34288cfebad60f800105c5281fd8372",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/wait-for-cargo.sh": {
+      "sha256": "80943172af1f448dc2828a4bdd79ca0de05a089052da88bdd6663c13be74dc3a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-event-runtime.sh": {
+      "sha256": "9215e77aa3be7194831f55609777457956cd7a9bb17098b39b217acfc19e3e58",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-plugin-manifest.sh": {
+      "sha256": "56a483b64c328afec7bbdba7b91897f8767e567eb7f0858c17382430a50d34ec",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-commit-attribution.sh": {
+      "sha256": "3336bef3a4427690cc7a8579182fad5305c4b73cc0ebbf0e9c3d9487c1a894d2",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-fresh-build.sh": {
+      "sha256": "8ba8088a731073b7608c01488b6e9ec5a855be1674c3c7a2da8ed64ea8d77cc3",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-clippy-coverage.sh": {
+      "sha256": "2361c3a3109fc12e3c2a21b5dbb35997e74e64fff963527eeac510d5eb86c227",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-hooks-consistency.sh": {
+      "sha256": "c51eb438581bd8172f976d3f2649721603b2e8deeb8a2d31ba6e3e420fa9d87c",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-dead-config-flag.sh": {
+      "sha256": "fae2ee13caf82603d9c819c4f2cfe2a0fe9127e4eff69e100656a036d2cb3322",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-fake-signal.sh": {
+      "sha256": "b8d69b06779e5a67b996e046b8c89aa68177a05e9add08ddfc6aea4400353668",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-orphan-dirs.sh": {
+      "sha256": "529a001c40b041d9ca83fd09be67fd129501d7088276225dd142b770bb17aa2f",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-state-hygiene.sh": {
+      "sha256": "b194f259e95849efd69757a8e473c0067b45ebf963e417898bcbaf2df7e334ef",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/experience-smoke.sh": {
+      "sha256": "f71286f95c2cce1088eeb4c0673f9ad6acc4a4db809683f931b3caa7d5909298",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-mcp-schema.sh": {
+      "sha256": "b510cd895d45a9f609e30aa8981fadc565a3ac50e65699be2bf789259c07bd34",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-skill-gate.sh": {
+      "sha256": "c94bedd24995a32af9f46252bcd7a82ba4e280b748f9ce7cc5a5017fdcda5340",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-net-guard.sh": {
+      "sha256": "3737eeac7d409940cf5e4101f71e3029599878af3cdd84fffa15ccfde08e0184",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-drift-count.sh": {
+      "sha256": "40c13720295bb5c7f5f5b40581eabbe158e1f2274e76425a245e947856e2155c",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-neocode-readout.sh": {
+      "sha256": "c60d605081fc1fa3f1251a37dec6a1eef0f8f65518080208ebeba1634e84f40d",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/check-doc-claims.sh": {
+      "sha256": "87e972eab282b941070018252828dfa7d661e6bafc41a957f17ac11f97a3e167",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-silent-failure.sh": {
+      "sha256": "0b81902bab5eceb30f47b253c9d0d95e27331348c446d8046eba936360e0c774",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-cli-plugin-descriptors.sh": {
+      "sha256": "4213c4951a93a6c529bc510ddf4f54965340ca588c5ec3591007f89fb85ef822",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-action-contract.sh": {
+      "sha256": "f0e139537b49a95c7524b92058b0b5c896a52a1a65c8344decebc42ebcf2a895",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-arch-rules.sh": {
+      "sha256": "90be804ef3f33777f7399a24a942a9f8b8e38d5be048fb3f3064355c53ac9730",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-truth-surface.sh": {
+      "sha256": "d6c822241427fb511314ce8af04d2be1e5d2af65f9e081fabf90781cf7e56405",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-license-js.sh": {
+      "sha256": "8ac79b788a9a096effa299a3d2b6a6d6c7137b8159f2e8d2dbd413aa147aa22a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-commit-deletions.sh": {
+      "sha256": "e4769b9ca25a6c3f4ec75b005044ab34a0f0a34b81b8ed52e053d63cf114ff46",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_claims_numbers.sh": {
+      "sha256": "2d2f7d4d36d9fb2e6047b4988ddfb5ff7b4a2c602ec91d96af5c53423c52be25",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-executor-registry.sh": {
+      "sha256": "f4c48c3ee5469b6ca94483a23b47b4ad997ee07958c600959ecea49e3132864b",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/_lib.sh": {
+      "sha256": "f9014e97cd9a28ae600ab961a0a28e011e42d3c28577b2897daa34102a51faed",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-doc-drift.sh": {
+      "sha256": "71934603633829ef4b00e71f16053b0ef929ad0c8ae2f171ea4cd1fc88759dc7",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_gate_noeffect_audit.sh": {
+      "sha256": "6ccf8d690c469d57ae8ff40f9ccc883b1d404c5157777d20f2b16afc4a1b7b53",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_exempt_audit.sh": {
+      "sha256": "14bcf64e9025a1e45b92bcfe6e366e91557ef2b2d0f9db8bb8801124a05f9047",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-unwrap.sh": {
+      "sha256": "eccb7d858df42572a39a42a1398f01f62e33b01c23f6ff05b5ee5518d7782a99",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_capability_inventory.sh": {
+      "sha256": "6dd9f2a8ec13108378d908cb146186610e52018d2a7674bc6f752976d0285ff0",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-ci-refs.sh": {
+      "sha256": "621d40b8557e6015d7cde1f1d72552b8c53c4feb1fb61365ef89378788eea534",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-agent-config.sh": {
+      "sha256": "2667548c4ab4ab8238ae0e8fefb9626b27e54ff8f3b0bf6b824d6fcd2782c8b7",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-dead-config-flag.sh": {
+      "sha256": "d740517783560e4db64a327975150ebef969505511ec4c9dc33669acd0eef4bb",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-fake-signal.sh": {
+      "sha256": "27a46649366a9604aba2acb7d6f07ea7cc126205f3b353dacee4b4a29939c855",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-orphan-dirs.sh": {
+      "sha256": "640ec45c03c18b1fb923068dea397edfae6e375866779d9668e736381e2d5db9",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_adr_landing.sh": {
+      "sha256": "0e197d39881a9ea03be183f1756f4bea8302213700dabd1a5458d6729d1fa06e",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_domain_prefix.sh": {
+      "sha256": "96cc2e0a0c38606ee04070e84dbd6599a415ad80d25038f643a8eb0e1362a991",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/nt_capability_liveness.sh": {
+      "sha256": "ac5dd7f9c93edae1087a5f90e547053022cf9fa71ffa50067817d713224bdb23",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/probes/check-doc-claims.sh": {
+      "sha256": "90b405fe171d88048ee6ed6f97fd4078e4848a115df2949c66bbc6a0743c2046",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_sidecar.sh": {
+      "sha256": "53efc6f777d512cfd1cde7fc47d2820b504b01e64dca6eedaf75ffea56236f99",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_worktree_gate_selftest.sh": {
+      "sha256": "d9c031e2d4654f8efda3da712293164cb50c958c1746d22388bb8c3f455ceb1c",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_sign_app.sh": {
+      "sha256": "29daf9ea0bd837d74e00381e5e8e88e0f1ade1a881f95f7f869eb08a339eeced",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_build_lock_selftest.sh": {
+      "sha256": "38719ad26b7224e9fbc81256870993d9d0bb0a3d028696b7011a230e1bffd952",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt-handoff-hygiene.sh": {
+      "sha256": "098da439dc4e4de1e25177fba808b87c24ead8000462f7c644a046448e2ee646",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/neobot-check-market.sh": {
+      "sha256": "b63b64da962e76f7042cd83a62d6674627452e3352f3ab3811138e2750470c1a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/neobot_gui_e2e.sh": {
+      "sha256": "096a012a199e170ea81cb81629271d631b794ced0ef58bf14c1fea89d9eb9267",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_mem_gate.sh": {
+      "sha256": "06ffd6c68bd77a0f4a157eb5fd9cf0b88aeb7e88215896c2c676ccc92def484e",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_build_lock.sh": {
+      "sha256": "ba82820d881613b07dedf92a2f1adeaee43c85657d1bf026368cc8e969ca0bf6",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_sccache_shim.sh": {
+      "sha256": "82a2be71ded8c83740aac57ed356e0bb333eb10c29cbdacc852dd60031b02ba4",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_mcp_live_frames.sh": {
+      "sha256": "883b0e35d4c7201cbb09e61911bcff964159b33e24eb64a4174aa167de7e08d2",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt-registry-determinism.sh": {
+      "sha256": "45e6f6881f3ac7cb7a2dcd31d4ebf1f4db6cda12a697ab18ba8730265dbddbc2",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_audit_bootstrap.sh": {
+      "sha256": "aa53ee1b75f0eb2efe290e558494a2b9abb9f09c74334aeb94f83a50307c855d",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_weights_manifest.sh": {
+      "sha256": "1b40ba8666799ca131c75e2fe7f341215e3b9557d952bcc41d018166ede53a4a",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_test_lib.sh": {
+      "sha256": "d95b2e7e2380bcab4a31b55955ae344b86ceb3ffebbf72d07a4a73b5b4f49e73",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_neobot_nightly.sh": {
+      "sha256": "1d9e5b0514e172df6940a5946e098c2455ad8f2d41025cc9b59b1a07600b4c04",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_worktree_autoclean.sh": {
+      "sha256": "cf485ac5d62bb9b8c57fa45269d755d0de42942ce0a2c56b826725ebb97c4a10",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt-no-star-noise.sh": {
+      "sha256": "4f336c8352e3c8f28336b87f1ac43b13bf4cdea3065ca4612885b95475be1898",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_reporter.sh": {
+      "sha256": "b69d90681d3bc5e2b30c0817145be5e65c5e827b3bfc95fbdcb3ceef6435e4cc",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_smoke.sh": {
+      "sha256": "b46907612d2992ca21844cb5049eabcd662b71abac9e44042b56ce14dacc486b",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_trusted_gate.sh": {
+      "sha256": "eab1893c84085f9e363533b852d9227faa6c2249a3b4822872722dca1ff63dda",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_qwen_mm_setup.sh": {
+      "sha256": "36a9d53c06aee3749ba7de7e671c0480b9fdf1f5c7b54f2fff984b88d55b4bc0",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_bisect_gate.sh": {
+      "sha256": "fd2559b50c29897eadd62709379e6f51101acb5b78f6d269831d1f0260cf74b0",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_mutate_probe.sh": {
+      "sha256": "63b583ccea572cd0607f374aa4114ff88887fb91cbaeaed57f9a480e5f098d5b",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_worktree_prune_one.sh": {
+      "sha256": "a77a52fd5548f3601102f6236526178a9e55e92ead3308a62de3f9e66d2008de",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_commit_safe.sh": {
+      "sha256": "17795e79ed69a578515112e186c76bafe7ff4c046e65cfaf7f4e876cdbc0e828",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_worktree_gate.sh": {
+      "sha256": "5506bf2b4f6b599c2d2df5e922836c6536e26e93a50be9ba4f11205e02442b32",
+      "note": "auto-pinned"
+    },
+    "script-sh:plugins/scripts/ops/nt_watch.sh": {
+      "sha256": "147ff507bbd6ce8a449de3a01f9204191a7dc07f41df63af84392e7fdd22b67b",
+      "note": "auto-pinned"
+    }
+  },
+  "allowed": []
+}

@@ -7,6 +7,8 @@ use colored::Colorize;
 
 mod approval;
 mod approval_store;
+mod nt_attention;
+mod nt_goal;
 mod clean;
 mod desktop;
 mod nt_doctor;
@@ -55,6 +57,8 @@ pub(crate) use config_keys::*;
 pub(crate) use wallet::*;
 
 pub use approval::run_approval;
+pub use nt_attention::run_attention;
+pub use nt_goal::run_goal;
 pub use clean::run_clean;
 pub use nt_doctor::run_doctor;
 pub use nt_plugins::run_plugins_list;
