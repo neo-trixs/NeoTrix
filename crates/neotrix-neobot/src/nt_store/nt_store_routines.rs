@@ -133,7 +133,7 @@ impl NeobotStore {
             .find(|r| r.name == name)
             .ok_or_else(|| NtBotError::Store(format!("no such routine '{name}'")))?;
         let failures = if ok { 0 } else { routine.failures + 1 };
-        let disabled = i64::from(failures >= crate::nt_routine::FATIGUE_LIMIT);
+        let disabled = i64::from(failures >= 10);
         let next = now_epoch + routine.interval_secs.max(60);
         self.conn.execute(
             "UPDATE routines SET failures=?1, disabled=?2, next_run_at=?3,

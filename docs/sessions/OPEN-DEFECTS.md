@@ -4,7 +4,7 @@
 
 | 真源 | 条目 | 说明 |
 |---|---:|---|
-| **本文件** | **23 条（已关闭 21 / 仍开 2）**（2026-10-21 对账） | 逐条标`已核实`/`未核实`/`已修`/`已处置`；⚠️ `未核实`项是转述，**别当既成事实动手**。**计数口径**：只数明细表里的**缺陷行**（P0 3 + P1 5 + P2 5 + P1 补充的 #13/#14 2 + 编译与磁盘 C1~C6 6 + 本轮新发现的 N1/N3 2 ＝ 23）；说明行（N4 观察项、M-1 澄清项）与「本窗口已关闭」历史表**不计入**。本轮逐条复核过程见文末「2026-10-21 对账记录」 |
+| **本文件** | **24 条（已关闭 21 / 仍开 3）**（2026-10-21 对账 + 2026-10-29 新增 N5） | 逐条标`已核实`/`未核实`/`已修`/`已处置`；⚠️ `未核实`项是转述，**别当既成事实动手**。**计数口径**：只数明细表里的**缺陷行**（P0 3 + P1 5 + P2 5 + P1 补充的 #13/#14 2 + 编译与磁盘 C1~C6 6 + 本轮新发现的 N1/N3 2 ＝ 23；2026-10-29 新增 N5「喂料线窗口饿死」1 ＝ 24）；说明行（N4 观察项、M-1 澄清项）与「本窗口已关闭」历史表**不计入**。本轮逐条复核过程见文末「2026-10-21 对账记录」 |
 | `docs/architecture/misc/roadmap/FINAL-ROADMAP-2026-09-29.md` 批次 A~E | §5 批次表 **17 行 / 31 个 ⬜ 条目**（2026-10-21 逐行数） | **排期真源**（AGENTS.md §6 钦定）；与本文件**有重叠**，见下方去重说明。⚠️ 该表状态列**已陈旧**（A4/B5 实为完成、A5 的注记已失效）⇒ **别照抄 ⬜**，逐项真实状态以该表 + `FEATURE-MAP-TASKS-2026-09-29.md` 为准 |
 | 同上 §6 需裁决 | 本轮新增 3 项（文档自述累计 9 项） | ⛔ **需项目所有者/外部信息**，agent 不能自裁（mu 署名链 / Aegis 署名 / Aegis 22 skill） |
 | `docs/architecture/misc/roadmap/FEATURE-MAP-TASKS-2026-09-29.md` | 特性级 N-x 清单 | 批次 A/B/C/D/E 的完整条目在此（排期 §5 只列本轮新增） |
@@ -21,16 +21,17 @@
 - 排期 **B5**（M-4 只差记 `judged`）≈ 本文件 **P1-4**（`dispatch_by_capability` 计数语义）
 - 排期 **A6**（admission 改判）⇒ **已于本日执行并关闭**
 
-⇒ **真实待办量级是「本文件仍开 2 条 + 排期 ⬜ 31 项」的并集，去重后约 30~33 项**
+⇒ **真实待办量级是「本文件仍开 3 条 + 排期 ⬜ 31 项」的并集，去重后约 31~34 项**
 （2026-10-21 实测口径；此前写的「16 条缺陷 + 18 项排期」是 2026-10-08 快照，两数均已过时）。
 逐项映射见下表。
 
-### 待处理 2 条（2026-10-21 对账：原 7 条 ⇒ 已闭环 5 / 仍开 2）
+### 待处理 3 条（2026-10-21 对账：原 7 条 ⇒ 已闭环 5 / 仍开 2；2026-10-29 新增 N5）
 
 | 缺陷 | 归属 | 可否现在做 |
 |---|---|---|
 | P2-11 能力市场无 API/UI；KB namespace/sensitivity → `ring_inner` 结果层门未接 | 排期未列 ⇒ **建议新增台账条目** | 🟡 API 与 CLI 两面**齐备**（只剩 UI 一半）；`ring_inner` 那一半**未接线**（零消费者台账判 `design-only`） |
 | N1 集成测试被禁用（`.disabled`） | 排期未列；`integration-surface-burndown` **不覆盖**它（该票枚举的是**已编译**的测试面，本文件从不参与编译） | ✅ 可（禁用理由已写进文件头，剩 5 处 `E0432` import 修复 + 签名核对 + 去后缀） |
+| N5 喂料线「最后一公里」窗口饿死（队尾永久读不到） | 排期未列；`nt_feedline_liveness.py` **门已开**（verdict=RED rc=1，A+B 两条红可复跑） | 🟡 门可复跑，但**修法未做**：同目录 7 个 `.rs` 是他窗在途脏改 ⇒ 本窗不起 `cargo check`（会把别人的编译错算到本窗头上）；仓内原语已备（`remember_with_key` / `content_fingerprint`），缺的是**游标推进** |
 
 ### 已闭环 5 条（2026-10-21 逐条复核，证据见下方明细行）
 
@@ -96,6 +97,7 @@
 |---|---|---|---|
 | N1 | 集成测试被**禁用**（`.disabled` 后缀，文件有完整文档头 ⇒ 有意为之非垃圾） | `neotrix-core/tests/nt_meta_integration.rs.disabled` | **仍开**（复核于 2026-10-21）：文件**仍在** `.disabled`（`ls` 实测，mtime 2026-10-09）⇒ 47 个 nt_meta ⨯ nt_core 跨模块集成测试**不参与 `cargo test`**。✅ **「为什么禁用」已答**（原待办「启用前需确认为何禁用」已闭环）：2026-10-09 补记的文件头写明理由 = 目录改造前的老架构（改回 `.rs` ⇒ 5 个 `E0432 unresolved import`）＋ 重新启用的 3 条前置（改 import 到现行路径 / 逐个核对签名 / 全绿后再去后缀）。⛔ **缺口在台账**：该文件因从不编译，**不在** `integration-surface-burndown` 的枚举面里 ⇒ 「修 5 处 import + 核对签名 + 去后缀」这条工作**当前无人跟踪** |
 | N3 | `nt-core-capability-tree` 3 个文件仍有 48 个装饰性 `⭐`（另一处口径写「77 行」） | `registry.rs` 15 / `node.rs` 27 / `cli.rs` 6 | **已修（原口径）**（2026-10-21 复核）＋ **全仓存量已进台账**：实测 `python3 plugins/scripts/ops/nt_decor_noise.py --scan --root .` ⇒ `registry.rs` **0 处** / `node.rs` **0 处** / `cli.rs` **2 处**（⚠⛔，恰在棘轮清单 `plugins/scripts/decor-noise-baseline.txt` 登记的 2 处之内 ⇒ 未判红，**超过登记数即判红**）；本 crate 现只剩 `market.rs` 27 处（属他窗在途文件）。门已接 **CI + pre-commit**（`.github/workflows/ci.yml:980`、`.githooks/pre-commit:199`）。⚠️ **全仓存量仍开且当前是红的**：本次在工作树实测 **35 个文件**在 FAIL 名单（干净检出 HEAD 的口径见台账：116 个文件）⇒ 台账 `decor-noise-r6-stock-debt`；反射门那一步必须保持 `continue-on-error: true`（台账 `reflex-gate-full-green-then-block`） |
+| N5 | **喂料线「最后一公里」窗口饿死**：消费方每轮只读队首 100 行，且**不删不轮转**队列 ⇒ 第 101 行起**永久读不到** | `neotrix-core/src/l5_cognition/nt_crystal_core/nt_ingestion.rs:134`<br>`.../plugins/nt_cross_source.rs:238` | **仍开**（2026-10-29 登记，代码+实跑双证）：两处消费方各写一份 `content.lines().take(100) // 限制每次最多100条`，而**没有任何**把已读行推进/移除的代码 —— 同文件 `:67` 的 `remove_file` 属 `ingest_pending_absorb`（路径 `pending-absorb.json`，:41），**不服务 crawl 队列**（已逐行核对，非推断）。⇒ 实测 `~/.neotrix/crawl_queue.jsonl` 241 行中 **141 行饿死**。门已开：`python3 plugins/scripts/ops/nt_feedline_liveness.py` ⇒ verdict=RED rc=1（A 窗口饥饿 + B 消费者缺位两条红）；自证 15 态含死/活与假绿锁。<br>⚠️ **两处避免的过度声明**（写坏会让下一个 agent 去「修」正确代码）：<br>① **不是**「记忆无界膨胀」——重复读队首确实发生，但 `cocoons.rs:336-348 sync_from_consciousness_counted` 有**按内容的第二道去重闸**（明文「刻意不用 u64 指纹，HashSet<&str> 按 Eq 复核」），且进程内 `memories` 不落 `crystal_state.json`（其字段无 `memories`）⇒ 持久层不累积，**代价是每轮重复解析/重复情感聚合的浪费 + `count` 虚报摄入条数**，不是库爆炸；<br>② **不可**拿 `nodes.url` 覆盖率判「没消费」——首版我这么判过并被自己证伪：消费方 `remember("[url] title")` 写的是**记忆正文**，从不写 `nodes.url`；拿 2026-09-24 **已消费**批次（`crawl_queue.jsonl.consumed-hfpipe`，2031 URL）跑同一 SQL ⇒ **同样 0/2031** ⇒ 「0%」是观测量错。⇒ 门里 D 只作辅助且必须先过对照探针。<br>✅ **修法不在本文件里发明**：仓内已有幂等原语 `remember_with_key`（`consciousness.rs:507`，自述「摄入幂等的唯一入口」，同 key 直接返回既有 id 不覆盖）+ `content_fingerprint`（`nt_essence.rs:223`，纯 FNV-1a，注释明说不用 `DefaultHasher` 因跨进程不稳定）⇒ 缺的只是**游标推进**（记 offset/行数）+ **重复读不重复计 count**。⛔ 本窗未动该 Rust 文件：同目录 7 个 `.rs` 是他窗在途脏改（`git status` 实测），此时起 `cargo check` 会把别人的编译错算到本窗头上 ⇒ 移交时按「定点→最小改→带测」单开 |
 | N4 | **clippy 不可当门**：`make clippy`（Makefile:284 `--all-targets --all-features -- -D warnings`）与 CI 同口径 ⇒ neotrix lib **43161 error**（全为既有 pedantic denied 项：must_use ×9102、doc_markdown ×5969、uninlined_format_args ×4574……），结构成因 = `lib.rs` 的 `#![cfg_attr(not(test), deny(warnings))]` + `#![warn(clippy::all, clippy::pedantic)]`（2026-10-08 实测） | 全仓基线 | neobot 侧 `--no-deps --all-targets` **0 error**、本轮文件 0 命中；**neotrix bin 单元因 lib 先败而无法 lint 取证** ⇒「改动行 0 新增」只对 neobot 可证。修法方向：分 crate 收 pedantic deny，不要全仓一把梭。**2026-10-08 P1-4 小切已落**：`lib.rs:21` 支持去掉 `clippy::pedantic` ⇒ clippy error **43161 → 6812**（主余来源：`warn(clippy::all)` 与 workspace `[workspace.lints.clippy]` restriction 桶 `indexing_slicing/string_slice/unwrap_used/expect_used/allow_attributes_without_reason`，被 `lib.rs:22 deny(warnings)` 逐条升级）；**pedantic 只由白名单模块按 `#![warn(clippy::pedantic)]` 开回**，`deny(warnings)` 未放松、`cargo check -p neotrix --bin neotrix` 0 error |
 
 ### P1 补充（本轮新发现）

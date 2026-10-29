@@ -153,6 +153,13 @@ pub enum EngineKind {
     /// 零模型回显引擎（默认；不调任何外部模型，纯本地）.
     #[default]
     Echo,
+    /// Crystal 引擎（`nt_crystal_serve` 对外单模型 `neotrix-crystal`）.
+    ///
+    /// 与 [`EngineKind::Http`] 的区别是**语义**不是形态：crystal 内部自己拆解/
+    /// 规划/编排并调用第三方模型池，故 neobot 侧把它当普通 OpenAI 兼容端点用
+    /// （零新增依赖，见 `desktop-ui` 的 `resolve_chat_engine`）。存 `base_url`
+    /// 与 `model` 是为落盘可读（key 仍走 `CRYSTAL_TOKEN`/`NEOBOT_API_KEY`，不落盘）。
+    Crystal { base_url: String, model: String },
     /// 本机 CLI 引擎 (`claude`/`codex` 等, 经 PATH 启动).
     Cli { command: String },
     /// opencode CLI 引擎（Zen 免费档直驱；本机已登录，免 key；model 如 `opencode/space-bunny-free`）.
@@ -331,7 +338,52 @@ impl NeobotConfig {
         if use_engine_env {
             if let Ok(engine) = std::env::var("NEOBOT_ENGINE") {
                 let trimmed = engine.trim();
-                if trimmed == "http" {
+                if trimmed == "crystal" {
+                    // crystal：对外单模型 `neotrix-crystal` 的 OpenAI 兼容端点。
+                    // ⛔ 不吃 `NEOBOT_BASE_URL` 的缺省值（那是 Ollama :11434）——
+                    // 显式选了 crystal 却被静默打到 Ollama 是自相矛盾的引擎键。
+                    // 优先序：`CRYSTAL_BASE_URL` > `CRYSTAL_PORT` > crystal 缺省；
+                    // 显式的 `NEOBOT_BASE_URL` 仅当它确实是 crystal 端点时才采纳。
+                    let explicit_base = std::env::var("NEOBOT_BASE_URL")
+                        .ok()
+                        .map(|v| v.trim().to_owned())
+                        .filter(|v| !v.is_empty());
+                    let base_url = if let Some(raw) = std::env::var("CRYSTAL_BASE_URL")
+                        .ok()
+                        .map(|v| v.trim().to_owned())
+                        .filter(|v| !v.is_empty())
+                    {
+                        raw.trim_end_matches('/').to_owned()
+                    } else if let Some(port) = std::env::var("CRYSTAL_PORT")
+                        .ok()
+                        .map(|v| v.trim().to_owned())
+                        .filter(|v| !v.is_empty())
+                    {
+                        format!("http://127.0.0.1:{port}/v1")
+                    } else if let Some(b) = explicit_base
+                        .as_deref()
+                        .filter(|b| crate::nt_provider::crystal_shaped(b))
+                    {
+                        b.trim_end_matches('/').to_owned()
+                    } else if let Some(b) = explicit_base {
+                        return Err(NtBotError::Invalid(format!(
+                            "NEOBOT_ENGINE=crystal conflicts with explicit NEOBOT_BASE_URL \
+                             '{b}' (not a crystal endpoint); set CRYSTAL_BASE_URL for crystal, \
+                             or use NEOBOT_ENGINE=http to speak that endpoint directly"
+                        )));
+                    } else {
+                        crate::nt_provider::DEFAULT_CRYSTAL_BASE_URL.to_owned()
+                    };
+                    let model = std::env::var("NEOBOT_MODEL").unwrap_or_default().trim().to_owned();
+                    cfg.engine = EngineKind::Crystal {
+                        base_url,
+                        model: if model.is_empty() {
+                            crate::nt_provider::NEOTRIX_CORE_MODEL.to_owned()
+                        } else {
+                            model
+                        },
+                    };
+                } else if trimmed == "http" {
                     let (http, _) = crate::nt_http_engine::HttpEngineConfig::from_env()?;
                     cfg.engine = EngineKind::Http {
                         base_url: http.base_url,

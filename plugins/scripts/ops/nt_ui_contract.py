@@ -66,6 +66,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 
 PARTS_DIR = "desktop-ui/parts"
+# 拼装顺序的真源（2026-10-29）：parts 文件名的字典序**不是**拼装顺序
+# （`00-login-script.html` 会排到 `01-head.html` 之前 ⇒ `<script>` 落到
+#  `<html>` 前面 ⇒ 整棵树解析错位，报出一串假阳性）。顺序只认这个脚本。
+BUILD_SCRIPT = "desktop-ui/parts/build-prototype.sh"
 MAIN_RS = "desktop-ui/src/main.rs"
 CONTRACT_REL = "desktop-ui/ui-contract.json"
 # AI 供料面（nsh llms.txt 纪律）：随 --update 的伴随产物。
@@ -328,6 +332,28 @@ def object_keys(obj_text: str):
 
 # ─────────────────────────── 解析 ───────────────────────────
 
+def read_build_order(root: str):
+    """从 `build-prototype.sh` 取 parts 拼装顺序（返回 `(files, error)`）。
+
+    2026-10-29 实测：旧实现用 `sorted()`，而真树的字典序把
+    `00-login-script.html` 排到 `01-head.html` 之前 ⇒ 拼接体里 `<script>` 内容
+    落在 `<html>` 前面 ⇒ 解析器把整棵树读错位，一次性报出 101 条
+    `js_ref_missing_id`（全是假阳性，且都会把下一个 agent 引去「修」正确代码）。
+    顺序只能有一个真源；取不到就**判红**，不静默退回 `sorted()`。
+    """
+    path = os.path.join(root, BUILD_SCRIPT)
+    if not os.path.isfile(path):
+        return [], f"{BUILD_SCRIPT} 不存在"
+    raw = open(path, encoding="utf-8").read()
+    m = re.search(r"\bcat\s+([\s\S]*?)>\s*\.\./prototype/index\.html", raw)
+    if not m:
+        return [], f"{BUILD_SCRIPT} 里找不到 `cat … > ../prototype/index.html`"
+    names = re.findall(r"([0-9]{2}-[A-Za-z0-9._-]+\.html)", m.group(1))
+    if not names:
+        return [], f"{BUILD_SCRIPT} 的 cat 段没有文件名"
+    return names, None
+
+
 def parse_parts(root: str):
     """解析 parts —— 必须先按 build-prototype.sh 同款**拼接**再解析。
 
@@ -335,12 +361,23 @@ def parse_parts(root: str):
     开口/收口由**拼接后**的 index.html 给出）⇒ 逐文件解析时 js_view 全空、
     invoke/ACTIONS 全部扫不到（acc=0 而真树明明有）⇒ **真源是拼装体，不是单文件**。
     故此处 concat 后解析，用偏移把每个位置映射回 (part, 局部行号)。
+
+    顺序来源见 [`read_build_order`]：⛔ 不用 `sorted()`。
     """
     parts_dir = os.path.join(root, PARTS_DIR)
-    files = []
+    present = []
     if os.path.isdir(parts_dir):
-        files = sorted(f for f in os.listdir(parts_dir)
-                       if re.fullmatch(r"\d\d-.*\.html", f))
+        present = sorted(f for f in os.listdir(parts_dir)
+                         if re.fullmatch(r"\d\d-.*\.html", f))
+    files, order_error = read_build_order(root)
+    orphans, missing = [], []
+    if order_error:
+        # 顺序不可判定：仍按存在文件解析（让其余判据可跑），但 judge 会判红。
+        files = present
+    else:
+        orphans = [f for f in present if f not in files]
+        missing = [f for f in files if f not in present]
+        files = [f for f in files if f in present]
     part_list, chunks = [], []
     for fname in files:
         raw = open(os.path.join(parts_dir, fname), encoding="utf-8").read()
@@ -497,6 +534,7 @@ def parse_parts(root: str):
         "parts": part_list, "ids": ids, "actions": actions, "shortcuts": shortcuts,
         "invokes": invokes, "flow_tags": flow_tags, "refs": refs, "dyn_ids": dyn_ids,
         "class_refs": sorted(class_refs), "unparsed": unparsed,
+        "order_error": order_error, "orphans": orphans, "missing_parts": missing,
     }
 
 
@@ -990,6 +1028,28 @@ def judge(parsed, rust):
     def add(code, blocking, detail, part, line):
         findings.append({"code": code, "blocking": blocking, "detail": detail, "part": part, "line": line})
 
+    # J0a：拼装顺序不可判定 ⇒ 一切下游判据都不可信，直接判红。
+    # 实测依据：旧实现 sorted() 造成 101 条假阳性（见 read_build_order）。
+    if parsed.get("order_error"):
+        add("part_order_unknown", True,
+            f"parts 拼装顺序不可判定：{parsed['order_error']}。"
+            f" 顺序错了会让解析树错位，进而报出一串假的 js_ref_missing_id ⇒ 判据失去意义。"
+            f" 修法：在 {BUILD_SCRIPT} 里保留 `cat … > ../prototype/index.html` 段，或在此门内显式声明顺序。",
+            BUILD_SCRIPT, 0)
+    # J0b：文件在 parts/ 里但没被拼装 ⇒ 这段 UI 永不生效（写了等于没写）。
+    for f in parsed.get("orphans", []):
+        add("part_not_assembled", True,
+            f"{PARTS_DIR}/{f} 存在，但没有被 {BUILD_SCRIPT} 拼进 prototype ⇒ "
+            f"文件里的 DOM/JS 在真应用里一个像素都不生效（同文件里引用的 id 也会被误判为「缺失」）。"
+            f" 修法：把它加进 cat 段，或删除该文件。",
+            f"{PARTS_DIR}/{f}", 0)
+    # J0c：脚本列了但文件不在 ⇒ 拼装会中断（cat 报错，产物是半截）。
+    for f in parsed.get("missing_parts", []):
+        add("part_missing", True,
+            f"{BUILD_SCRIPT} 列了 {f}，但 {PARTS_DIR}/ 里没有这个文件 ⇒ `cat` 中断，产物是半截 HTML。"
+            f" 修法：补文件，或从 cat 段删除该行。",
+            BUILD_SCRIPT, 0)
+
     handlers = set(rust["handlers"])
     # J9：声明了命令但没注册
     for name in sorted(rust["commands"]):
@@ -1358,6 +1418,10 @@ def cmd_selftest() -> int:
     tmp = tempfile.mkdtemp(prefix="nt-ui-contract-selftest-")
     parts = os.path.join(tmp, PARTS_DIR)
     os.makedirs(parts)
+    # 拼装顺序真源（2026-10-29）：夹具也必须给 build-prototype.sh，
+    # 否则 J0a 判红 —— 那会让所有「干净夹具应全绿」的断言失去意义。
+    open(os.path.join(parts, "build-prototype.sh"), "w", encoding="utf-8").write(
+        "#!/bin/sh\ncat 01-x.html 11-script-genui.html > ../prototype/index.html\n")
     os.makedirs(os.path.join(tmp, "desktop-ui", "src"))
     # J10 两侧夹具：干净的渲染器 + 干净的 serde 枚举（8 ↔ 8 同步）。
     openui_js = """
@@ -1555,6 +1619,44 @@ fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![re
     # 还原：夹具跑完不留脏状态（夹具目录是 tmp，但契约文件要回到「与代码一致」）。
     open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write(clean_rs)
     open(path, "w", encoding="utf-8").write(serialize(build_contract(tmp)))
+
+    # ── 夹具H/I：拼装顺序以 build-prototype.sh 为准（不是 sorted）+ 孤儿 part 判红 ──
+    build = os.path.join(parts, "build-prototype.sh")
+    orphan_part = os.path.join(parts, "00-login-script.html")
+    open(orphan_part, "w", encoding="utf-8").write(
+        "<script>document.getElementById('later-el');</script>\n")
+    # 死态I：build 脚本没列它 ⇒ 孤儿判红，且点名文件（写了等于没写）。
+    open(build, "w", encoding="utf-8").write(
+        "#!/bin/sh\ncat 01-x.html 11-script-genui.html > ../prototype/index.html\n")
+    parsed_i = parse_parts(tmp)
+    ok_i = (
+        parsed_i["orphans"] == ["00-login-script.html"]
+        and any(f["code"] == "part_not_assembled" and "00-login-script.html" in f["detail"]
+                for f in judge(parsed_i, parse_rust(tmp)))
+    )
+    checks.append((ok_i, "夹具I part 未被拼装 ⇒ J0b 红并点名（写了等于没写）"))
+    # 活态H：把它加进 cat 段 ⇒ 顺序 = 脚本顺序，且**不等于** sorted()。
+    open(build, "w", encoding="utf-8").write(
+        "#!/bin/sh\ncat 01-x.html 00-login-script.html 11-script-genui.html > ../prototype/index.html\n")
+    parsed_h = parse_parts(tmp)
+    order = [p["file"] for p in parsed_h["parts"]]
+    ok_h = (
+        order == ["01-x.html", "00-login-script.html", "11-script-genui.html"]
+        and order != sorted(order)
+        and parsed_h["orphans"] == []
+        and not parsed_h["order_error"]
+    )
+    checks.append((ok_h, "夹具H 拼装顺序取 build 脚本（sorted 会把 00 排到 01 前 ⇒ 树错位）"))
+    # 死态J：脚本缺失 ⇒ 顺序不可判定，必红（⛔ 不静默退回 sorted）。
+    os.remove(build)
+    parsed_j = parse_parts(tmp)
+    ok_j = bool(parsed_j["order_error"]) and any(
+        f["code"] == "part_order_unknown" for f in judge(parsed_j, parse_rust(tmp)))
+    checks.append((ok_j, "夹具J build 脚本缺失 ⇒ J0a 红（不静默 sorted）"))
+    # 还原夹具状态。
+    open(build, "w", encoding="utf-8").write(
+        "#!/bin/sh\ncat 01-x.html 11-script-genui.html > ../prototype/index.html\n")
+    os.remove(orphan_part)
 
     fails = [name for ok, name in checks if not ok]
     for ok, name in checks:

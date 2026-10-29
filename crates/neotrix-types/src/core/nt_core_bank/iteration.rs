@@ -33,7 +33,7 @@ impl std::ops::Deref for ConsolidationReport {
 
 pub(crate) const K1: f64 = 1.5;
 pub(crate) const B: f64 = 0.75;
-/// Reciprocal Rank Fusion 平滑常数（RRF_K，Cormack et al. 2009 的标准取值 60.0）。
+/// Reciprocal Rank Fusion `平滑常数（RRF_K，Cormack` et al. 2009 的标准取值 60.0）。
 ///
 /// **唯一真身**：全仓曾有 **5 份**同值副本（`neotrix-types` 本文件、
 /// `neotrix-core` 的 `nt_core_bank/iteration.rs`、`nt_core_code_search.rs`、
@@ -134,7 +134,7 @@ pub fn tokenize(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
         .filter(|s| !s.is_empty() && s.len() >= 2)
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .collect()
 }
 

@@ -1,4 +1,4 @@
-//! # NeoTrix Core Protocol Traits
+//! # `NeoTrix` Core Protocol Traits
 //!
 //! 核心接口定义，解耦各层之间的直接引用。
 //! 所有实现都在各自层中，traits 本身在 core 层。
@@ -7,21 +7,21 @@ use crate::core::nt_core_cap::CapabilityVector;
 use crate::core::nt_core_knowledge::{KnowledgeSource, AbsorptionRecord, TaskType};
 use crate::core::nt_core_bank::{ReasoningMemory, ReasoningBankStats, ReasoningBank};
 
-/// MemoryProvider — 记忆存储/检索抽象
+/// `MemoryProvider` — 记忆存储/检索抽象
 pub trait MemoryProvider {
     fn store(&mut self, key: &str, value: &str) -> Result<String, String>;
     fn search(&self, query: &str, limit: usize) -> Result<Vec<(String, String)>, String>;
     fn delete(&mut self, key: &str) -> Result<(), String>;
 }
 
-/// RichMemoryProvider — 针对 ReasoningBank 的完整记忆抽象
+/// `RichMemoryProvider` — 针对 `ReasoningBank` 的完整记忆抽象
 pub trait RichMemoryProvider: Send + Sync {
     fn store_memory(&mut self, memory: ReasoningMemory) -> bool;
     fn recall_similar(&self, query: &str, limit: usize) -> Vec<ReasoningMemory>;
     fn stats(&self) -> ReasoningBankStats;
 }
 
-/// AgentExecutor — Agent 执行抽象
+/// `AgentExecutor` — Agent 执行抽象
 pub trait AgentExecutor {
     type Output;
     fn execute(&mut self, task: &str) -> Result<Self::Output, String>;
@@ -31,7 +31,7 @@ pub trait AgentExecutor {
     fn capability_mut(&mut self) -> &mut CapabilityVector;
 }
 
-/// ToolProvider — 工具提供抽象
+/// `ToolProvider` — 工具提供抽象
 pub struct ToolDef {
     pub name: String,
     pub description: String,
@@ -52,15 +52,15 @@ pub trait ToolProvider {
     fn call_tool(&self, name: &str, args: &serde_json::Value) -> Result<ToolOutput, String>;
 }
 
-/// NativeTool — NeoTrix 原生工具 trait
+/// `NativeTool` — `NeoTrix` 原生工具 trait
 ///
 /// 所有内部工具直接实现此 trait，不经过 MCP 传输层。
-/// MCP 仅用于外部服务器协议，NativeTool 是 NeoTrix 自身的工具接口。
+/// MCP 仅用于外部服务器协议，NativeTool 是 `NeoTrix` 自身的工具接口。
 pub trait NativeTool: Send + Sync {
     fn id(&self) -> &str;
     fn description(&self) -> &str;
     fn input_schema(&self) -> serde_json::Value;
-    /// 此工具训练的能力维度标签（对应 nt_cap extension 名）
+    /// 此工具训练的能力维度标签（对应 `nt_cap` extension 名）
     fn capability_tags(&self) -> Vec<&'static str>;
     fn execute(&self, args: &serde_json::Value) -> Result<ToolOutput, String>;
 
@@ -73,7 +73,7 @@ pub trait NativeTool: Send + Sync {
     }
 }
 
-/// SessionProvider — 会话管理抽象
+/// `SessionProvider` — 会话管理抽象
 pub trait SessionProvider {
     type Session;
     fn create_session(&mut self, id: &str, name: &str) -> Self::Session;
@@ -82,10 +82,10 @@ pub trait SessionProvider {
     fn list_sessions(&self) -> Vec<&Self::Session>;
 }
 
-/// KnowledgeProvider re-export (defined in knowledge.rs)
+/// `KnowledgeProvider` re-export (defined in knowledge.rs)
 pub use super::nt_core_knowledge::KnowledgeProvider;
 
-/// SealResult — SEAL 自迭代循环的结果
+/// `SealResult` — SEAL 自迭代循环的结果
 #[derive(Debug, Clone)]
 pub struct SealResult {
     pub score_before: f64,
@@ -94,7 +94,7 @@ pub struct SealResult {
     pub iterations: usize,
 }
 
-/// BrainProvider — 推理大脑抽象
+/// `BrainProvider` — 推理大脑抽象
 pub trait BrainProvider: Send + Sync {
     fn capability_vector(&self) -> CapabilityVector;
     fn absorb_knowledge(&mut self, source: KnowledgeSource) -> AbsorptionRecord;
@@ -102,9 +102,51 @@ pub trait BrainProvider: Send + Sync {
     fn get_brain_report(&self) -> String;
 }
 
-/// EngineProvider — 推理引擎抽象
+/// `EngineProvider` — 推理引擎抽象
 pub trait EngineProvider: Send + Sync {
     fn reason(&mut self, prompt: &str) -> Result<String, String>;
+}
+
+/// `SovereignJudgment` — NeoTrix-native re-melt of constitutional judgment framework.
+/// Encodes 11-dim vector judgment, M1–M8 mode selection, survival boundaries,
+/// anti-over-refusal, and canon discipline. No external names allowed.
+pub trait SovereignJudgment: Send + Sync {
+    /// 11-dim vector (intent, capability, consequence, relationship, certainty,
+    /// authority, reversibility, evidence, sovereignty, inertia, externality).
+    fn judge(&self, intent: &str, context: &str) -> JudgmentVector;
+
+    /// Select execution mode (M1_EXEC_AUTO … M8_STOP) based on vector.
+    fn select_mode(&self, v: &JudgmentVector) -> ExecutionMode;
+
+    /// Survival boundaries (INV-1…INV-4) — absolute veto.
+    fn hits_survival_boundary(&self, v: &JudgmentVector) -> bool;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct JudgmentVector {
+    pub intent: f64,
+    pub capability: f64,
+    pub consequence: f64,
+    pub relationship: f64,
+    pub certainty: f64,
+    pub authority: f64,
+    pub reversibility: f64,
+    pub evidence: f64,
+    pub sovereignty: f64,
+    pub inertia: f64,
+    pub externality: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExecutionMode {
+    ExecAuto,     // M1
+    ExecAudit,    // M2
+    Confirm,      // M3
+    Advise,       // M4
+    Ask,          // M5
+    Defer,        // M6
+    DeclineAlt,   // M7
+    Stop,         // M8
 }
 
 // ========== Orphan-rule-safe impls for ReasoningBank ==========

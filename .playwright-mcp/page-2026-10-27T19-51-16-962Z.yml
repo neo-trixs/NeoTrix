@@ -1,0 +1,42 @@
+- region [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]: N6 TRADE DESK
+    - generic [ref=e6]: HENAN WESTDIS · BUSINESS OPERATIONS
+    - heading [level=1] [ref=e7]:
+      - text: 把每一笔外贸业务，
+      - emphasis [ref=e8]: 收束到同一条线上。
+    - paragraph [ref=e9]: 从询盘、询价、合同，到信用证、履约与结算。一个工作台，让业务动作、审批和风险都留下清楚的轨迹。
+    - generic [ref=e10]:
+      - text: LOCAL WORKSPACE
+      - generic [ref=e12]: /
+      - text: "2026"
+    - generic [aria-hidden] [ref=e13]:
+      - generic [ref=e14]:
+        - text: "01"
+        - strong [ref=e15]: 询价
+        - text: RFQ / SOURCING
+      - generic [ref=e16]:
+        - text: "02"
+        - strong [ref=e17]: 合约
+        - text: CONTRACT / TERMS
+      - generic [ref=e18]:
+        - text: "03"
+        - strong [ref=e19]: 履约
+        - text: SHIPMENT / LC
+  - generic [ref=e20]:
+    - generic [ref=e21]:
+      - text: SECURE ACCESS
+      - heading "进入工作台" [level=2] [ref=e22]
+      - paragraph [ref=e23]: 使用业务账号登录，继续处理今天的业务。
+    - generic [ref=e24]:
+      - generic [ref=e25]:
+        - generic [ref=e26]:
+          - generic [ref=e27]: 账号
+          - textbox "账号" [ref=e28]:
+            - /placeholder: 输入账号
+        - generic [ref=e29]:
+          - generic [ref=e30]: 密码
+          - textbox "密码" [ref=e31]:
+            - /placeholder: 输入密码
+        - button "登录工作台" [ref=e32]
+      - generic [ref=e35]: 本地单租户工作区 · 登录凭据由管理员配置

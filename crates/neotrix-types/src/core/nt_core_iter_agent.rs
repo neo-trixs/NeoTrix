@@ -1,11 +1,11 @@
 //! Self-Iteration Agent — 项目自迭代编排引擎
 //!
 //! 蒸馏自本对话的问题解决工作流：
-//! - assess_queue(): 评估 TODO 队列，按依赖/影响力/Tier 排序
-//! - execute_batch(): 并行执行独立子任务组
-//! - verify_real_state(): 检查代码是否真的未实现
-//! - checkpoint(): 质量门控（0 errors 等）
-//! - evolve_agents(): 从任务结果学习并更新协议
+//! - `assess_queue()`: 评估 TODO 队列，按依赖/影响力/Tier 排序
+//! - `execute_batch()`: 并行执行独立子任务组
+//! - `verify_real_state()`: 检查代码是否真的未实现
+//! - `checkpoint()`: 质量门控（0 errors 等）
+//! - `evolve_agents()`: 从任务结果学习并更新协议
 
 use crate::core::CapabilityVector;
 

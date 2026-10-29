@@ -279,3 +279,13 @@ base = `https://raw.githubusercontent.com/gamedev-skills/awesome-gamedev-agent-s
 - 源：`README.md:124-143`（Apache-2.0）—— 46 个引擎专属 skill（Godot/Unity/Unreal/…）为**引擎 API 手册**，
   与本仓「引擎中立 + 已有模块接线」的路线不同 ⇒ **未吸收**（只在本节留档，便于日后复核）。
 - 源：`README.md:10`（Apache-2.0）—— 上游自述「74 skills」等计数类声明，本轮**未采信**为我方能力证据。
+
+## 证据/引文
+
+1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs
+2. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_ecc_integration.rs (line 20-60)
+3. 落点：desktop-ui/src/star-atlas-viewer.tsx (line 1-80)
+4. 落点：TODO.yml 已更新为 completed
+5. https://github.com/stanford-oval/storm (本次新吸收)：研究代理系统已熔炼到 nt_cron_gate.rs
+6. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_cron_gate.rs (line 1-80)
+7. 落点：docs/architecture/absorption/ABSORPTION-STANFORD-OVAL-STORM-2026-10-27.md (证据文档)

@@ -1,0 +1,11 @@
+{
+  "task": "web-intelligence",
+  "domain": "web-intelligence",
+  "k": 2,
+  "mode": "agg",
+  "baseline": 1.0,
+  "created": "2026-10-29T01:16:56Z",
+  "surface_name": "neotrix-agent-surface",
+  "surface_source": ".neotrix/harness/neotrix-surface.json",
+  "root": "/Users/neo/Downloads/neotrix"
+}

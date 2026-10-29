@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use super::{LlmError, LlmProviderType, UnifiedLlm};
+// Registry imports (no unused TaskComplexity): the registry does not use TaskComplexity.
 
 /// Adapter entry with metadata
 struct AdapterEntry {

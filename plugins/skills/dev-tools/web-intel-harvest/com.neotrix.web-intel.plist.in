@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- 模板：@NEOTRIX_HOME@ / @NEOTRIX_PY@ 由 `make install-web-intel-launchd` 替换
+     （launchd 不展开 $HOME，故不可直接装本模板）。
+     ⚠️ 脚本路径必须指向 **~/Downloads 之外**的副本：2026-10-29 实测 launchd 拉起的
+     python 读 ~/Downloads 下的脚本会拿到 TCC `Operation not permitted`（exit 2），
+     而同一命令从有 Downloads 权限的 shell 里跑却正常 ⇒「在我的环境里验过」不等于证据。
+     ⇒ 与 com.neotrix.todo-sync 同法：跑装在 ~/.local 下的副本。 -->
+<dict>
+    <key>Label</key>
+    <string>com.neotrix.web-intel</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@NEOTRIX_PY@</string>
+        <string>@NEOTRIX_HOME@/.local/share/neotrix/nt_web_intel_harvest.py</string>
+        <string>--all-topics</string>
+        <string>--queue</string>
+        <string>@NEOTRIX_HOME@/.neotrix/crawl_queue.jsonl</string>
+        <string>--out</string>
+        <string>@NEOTRIX_HOME@/.neotrix/web_intel.jsonl</string>
+        <string>--seen</string>
+        <string>@NEOTRIX_HOME@/.neotrix/web_intel_seen.json</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>@NEOTRIX_HOME@</string>
+    <key>StartInterval</key>
+    <integer>86400</integer>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>KeepAlive</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>@NEOTRIX_HOME@/.neotrix/web_intel.log</string>
+    <key>StandardErrorPath</key>
+    <string>@NEOTRIX_HOME@/.neotrix/web_intel.log</string>
+</dict>
+</plist>

@@ -32,6 +32,7 @@ pub mod nt_essence; // 精华层 — 晶体**只**吸收蒸馏后的机制+情�
 pub mod nt_forgetting; // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
 pub mod nt_interpret; // P4 解释层 — 晶体决策的「为什么」（有证据才有解释；推断越多越不可信）
 pub mod nt_context_pressure; // 上下文压力读数/推口径/自调节指令 — 动态窗口闭环的晶体侧（2026-10-29）
+pub mod nt_facet_memory; // 面片记忆 — 命名空间 + 点路径 + 惰性默认值（小状态按叶子读写，2026-10-29）
 pub mod nt_intent_envelope; // 意图-授权信封解析 + 档位裁决（纯函数；宿主天花板压过信封）
 pub mod nt_ingestion; // 薄摄入层 — 外部源 → 晶体意识（2026-10-24 从 plugins 提升为内核：engine.rs 需要它，G1 禁内核引用 plugins::）
 pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）
@@ -108,6 +109,7 @@ pub use nt_persona_decision::{
 pub use nt_recall::*;
 pub use nt_crystal_reasoning::*;
 pub use nt_chemical_pool::*;
+pub use nt_facet_memory::{FacetMemory, FacetScopeSummary};
 pub use nt_self_refactor::*;
 pub use nt_self_regulation::{
     DomainIntake, IntakeWindow, ReasonBudget, RegulationVerdict, StalledProbe, intake_domain_limit,
@@ -302,17 +304,55 @@ pub struct CrystalCore {
     pub experience: CrystalExperience,
     /// L4 进化层 — 实时变化
     pub evolution: CrystalEvolution,
+    /// 面片记忆 — 命名空间 + 点路径的小状态（旧文件缺这一项时按空树恢复）
+    #[serde(default)]
+    pub facets: FacetMemory,
 }
+
+/// 晶体面片命名空间（`CrystalCore` 自己的小状态都落这一支）。
+pub const CRYSTAL_FACET_NAMESPACE: &str = "crystal";
 
 impl CrystalCore {
     /// 创建新的晶体核心
     pub fn new(name: impl Into<String>) -> Self {
+        let mut facets = FacetMemory::new();
+        // 缺省值在第一次构造时落地：之后读写走同一份，口径不漂。
+        // 写入失败只可能是路径冲突（静态路径不会发生），记警告不阻断构造。
+        for (path, value) in [
+            ("schema.version", serde_json::json!(1)),
+            ("display.endocrine", serde_json::json!(true)),
+        ] {
+            if let Err(e) = facets.record(CRYSTAL_FACET_NAMESPACE, path, value, false) {
+                log::warn!("[crystal-core] 面片缺省值写入失败（{path}）：{e}");
+            }
+        }
         Self {
             identity: CrystalIdentity::new(name),
             knowledge: CrystalKnowledge::new(),
             experience: CrystalExperience::new(),
             evolution: CrystalEvolution::new(),
+            facets,
         }
+    }
+
+    /// 读一个面片：缺省时把默认值写回并返回（第一次读就固定口径）。
+    pub fn facet(
+        &mut self,
+        path: &str,
+        default: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.facets
+            .recall_one(CRYSTAL_FACET_NAMESPACE, path, default, true)
+    }
+
+    /// 写一个面片：只动该路径，兄弟字段保留。
+    pub fn set_facet(
+        &mut self,
+        path: &str,
+        value: serde_json::Value,
+    ) -> Result<bool, String> {
+        self.facets
+            .record(CRYSTAL_FACET_NAMESPACE, path, value, true)
     }
 
     /// 从磁盘加载（R-P0-2：主文件损坏时按代际快照逐级回退 .1 → .N → .bak）
@@ -374,6 +414,9 @@ impl CrystalCore {
 
     /// 获取当前状态摘要
     pub fn status(&self) -> CrystalStatus {
+        let show_endocrine =
+            self.facets
+                .get_bool(CRYSTAL_FACET_NAMESPACE, "display.endocrine", true);
         CrystalStatus {
             name: self.identity.name.clone(),
             axioms_count: self.identity.axioms.len(),
@@ -385,7 +428,12 @@ impl CrystalCore {
             growth_cycles: self.evolution.growth_cycles.len(),
             current_phase: self.evolution.current_phase.clone(),
             overall_score: self.evolution.capability_scores.overall(),
-            endocrine: ChemicalPool::default_pool().baseline_readings(),
+            endocrine: if show_endocrine {
+                ChemicalPool::default_pool().baseline_readings()
+            } else {
+                Vec::new()
+            },
+            facets: vec![self.facets.summary(CRYSTAL_FACET_NAMESPACE)],
         }
     }
 }
@@ -409,6 +457,9 @@ pub struct CrystalStatus {
     /// 不必再反查化学池。
     #[serde(default)]
     pub endocrine: Vec<ChemicalReading>,
+    /// 面片命名空间摘要（命名空间 + 叶子数）。
+    #[serde(default)]
+    pub facets: Vec<FacetScopeSummary>,
 }
 
 impl std::fmt::Display for CrystalStatus {
@@ -437,6 +488,14 @@ impl std::fmt::Display for CrystalStatus {
                 .map(|c| format!("{} {:.0}/{:.0}", c.label, c.value, c.max))
                 .collect();
             writeln!(f, "  Endocrine: {}", parts.join(" · "))?;
+        }
+        if !self.facets.is_empty() {
+            let parts: Vec<String> = self
+                .facets
+                .iter()
+                .map(|s| format!("{} {} leaves", s.namespace, s.leaves))
+                .collect();
+            writeln!(f, "  Facets: {}", parts.join(", "))?;
         }
         Ok(())
     }

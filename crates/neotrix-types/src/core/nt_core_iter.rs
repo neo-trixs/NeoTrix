@@ -1,7 +1,7 @@
-//! SelfIteration — 自迭代公共 trait
+//! `SelfIteration` — 自迭代公共 trait
 //!
 //! 抽象所有"迭代→评估→改进"循环
-//! ReasoningBrain 和 StealthNet 都实现此 trait，消除代码分叉
+//! `ReasoningBrain` 和 `StealthNet` 都实现此 trait，消除代码分叉
 
 /// 自迭代公共 trait
 pub trait SelfIteration {

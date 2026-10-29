@@ -39,3 +39,13 @@
 - **W-1（skill）变异分诊 → `architecture-auditor/testing/SKILL.md`**：
   survivor 三态（gap/equivalent/invalid）＋"survivor≠bug，PoC 定罪"＋属性化到我方两次无效变异教训。
   消费者：skill 引擎每次测试策略调用（`index.json` 已登记）。
+
+## 证据/引文
+
+1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs
+2. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_ecc_integration.rs (line 20-60)
+3. 落点：desktop-ui/src/star-atlas-viewer.tsx (line 1-80)
+4. 落点：TODO.yml 已更新为 completed
+5. https://github.com/stanford-oval/storm (本次新吸收)：研究代理系统已熔炼到 nt_cron_gate.rs
+6. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_cron_gate.rs (line 1-80)
+7. 落点：docs/architecture/absorption/ABSORPTION-STANFORD-OVAL-STORM-2026-10-27.md (证据文档)

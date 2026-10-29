@@ -191,7 +191,7 @@ impl PanoramicInventory {
             .to_lowercase()
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|s| s.len() > 2)
-            .map(|s| s.to_string())
+            .map(std::string::ToString::to_string)
             .collect();
 
         if keywords.is_empty() {

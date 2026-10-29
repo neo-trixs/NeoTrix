@@ -207,7 +207,7 @@ impl super::ReasoningBank {
         let query_tokens: HashSet<String> = task.to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
             .filter(|s| s.len() >= 3)
-            .map(|s| s.to_string()).collect();
+            .map(std::string::ToString::to_string).collect();
         if query_tokens.is_empty() { return Vec::new(); }
 
         let candidate_indices: Vec<usize> = if let Some(tt) = task_type {
@@ -223,7 +223,7 @@ impl super::ReasoningBank {
                 let mem_tokens: HashSet<String> = m.task_description.to_lowercase()
                     .split(|c: char| !c.is_alphanumeric())
                     .filter(|s| s.len() >= 3)
-                    .map(|s| s.to_string()).collect();
+                    .map(std::string::ToString::to_string).collect();
                 let intersection = query_tokens.intersection(&mem_tokens).count();
                 let union = query_tokens.union(&mem_tokens).count();
                 let jaccard = if union > 0 { intersection as f64 / union as f64 } else { 0.0 };

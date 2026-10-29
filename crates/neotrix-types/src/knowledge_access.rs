@@ -388,8 +388,8 @@ pub struct KnowledgeNode {
     pub parent_id: Option<String>,
     /// Depth in the knowledge hierarchy (0 = root, 1 = child of root, etc.).
     pub depth: i32,
-    /// Domain cluster grouping — nodes with the same cluster_id belong to the
-    /// same coherent knowledge domain (e.g. "rust_async", "ml_transformers").
+    /// Domain cluster grouping — nodes with the same `cluster_id` belong to the
+    /// same coherent knowledge domain (e.g. "`rust_async`", "`ml_transformers`").
     pub cluster_id: Option<String>,
 }
 
@@ -397,7 +397,7 @@ pub struct KnowledgeNode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KnowledgeCluster {
     pub id: String,
-    /// Human-readable domain name (e.g. "rust_async", "ml_transformers").
+    /// Human-readable domain name (e.g. "`rust_async`", "`ml_transformers`").
     pub name: String,
     /// Optional description of what this domain covers.
     pub description: Option<String>,

@@ -102,7 +102,7 @@ impl KnowledgeSource {
         }
     }
 
-    /// Returns a 23-dim CapabilityVector representing this source's knowledge profile.
+    /// Returns a 23-dim `CapabilityVector` representing this source's knowledge profile.
     pub fn capability_vector(&self) -> CapabilityVector {
         match vectors_group_a::capability_vector_group_a(self) {
             Some(cv) => cv,

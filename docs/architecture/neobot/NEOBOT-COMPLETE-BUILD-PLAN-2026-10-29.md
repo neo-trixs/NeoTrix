@@ -94,7 +94,7 @@
 - [ ] 多会话并排（≤4）
 
 ### Phase 3: 构建与交付
-- [ ] `nt_neobot_build.py` 一键构建脚本
+- [x] `nt_neobot_build.py` 一键构建脚本 — 已实现，集成 cargo check/test + 3 门 + --selftest
 - [ ] CI job for cockpit demo (`--selftest`)
 - [ ] README + 用户文档
 - [ ] 发布包（macOS universal / Linux amd64/arm64）

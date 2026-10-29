@@ -1,0 +1,45 @@
+- generic [ref=f4e2]:
+  - complementary "会话" [ref=f4e3]:
+    - generic [ref=f4e4]:
+      - generic [ref=f4e5]: neobot
+      - button "新对话" [ref=f4e7] [cursor=pointer]
+    - searchbox "搜索会话" [ref=f4e15]
+    - generic [ref=f4e18]:
+      - generic [ref=f4e19]: 你
+      - generic [ref=f4e20]:
+        - generic [ref=f4e21]: 本地用户
+        - generic [ref=f4e22]: 非 Tauri 环境：静态预览 only
+  - main [ref=f4e23]:
+    - generic [ref=f4e24]:
+      - button "打开设置" [ref=f4e26] [cursor=pointer]:
+        - img "neobot neobot" [ref=f4e28]
+        - generic [ref=f4e38]: neobot
+      - generic [ref=f4e39]:
+        - button "搜索消息" [ref=f4e40] [cursor=pointer]
+        - button "钉选" [ref=f4e45] [cursor=pointer]
+        - button "归档" [ref=f4e49] [cursor=pointer]
+        - button "打开业务工作台" [ref=f4e54] [cursor=pointer]
+        - button "面板" [pressed] [ref=f4e61] [cursor=pointer]
+    - generic [ref=f4e65]:
+      - generic [ref=f4e67]:
+        - strong [ref=f4e68]: 开始一段对话
+        - text: 给 neobot 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。
+      - button "回到底部"
+    - generic [ref=f4e69]:
+      - generic [ref=f4e70]:
+        - button "附件" [ref=f4e71] [cursor=pointer]
+        - textbox "消息输入" [ref=f4e74]:
+          - /placeholder: 给 neobot 发消息…
+        - button "发送" [disabled] [ref=f4e75]
+      - button "模型…" [ref=f4e81] [cursor=pointer]
+      - paragraph
+    - separator "拖动调整面板宽度（双击复位）" [ref=f4e90]
+  - complementary "面板" [ref=f4e91]:
+    - generic [ref=f4e92]:
+      - generic [ref=f4e93]:
+        - generic [ref=f4e94]: 面板
+        - generic [ref=f4e95]:
+          - button "搜索消息" [ref=f4e96] [cursor=pointer]
+          - button "刷新面板" [ref=f4e101] [cursor=pointer]
+          - button "收起面板" [ref=f4e106] [cursor=pointer]
+      - paragraph [ref=f4e112]: 非 Tauri 环境：静态预览 only

@@ -43,13 +43,28 @@
 
 - 只认 `uses:` 指向**已知工具链动作**的步（dtolnay/rust-toolchain ·
   actions-rust-lang/setup-rust-toolchain）；别的动作自装工具链 ⇒ 不在本门射程。
-- 只看 `.github/workflows/` 下的 `*.yml`/`*.yaml`；本地 `rustup` 的默认工具链不在射程
-  （本门管的是「CI 跑在什么工具链上」）。
-- 不检查各 workflow 的**其它**配置（timeout/cache/权限）。
+- 只看 `.github/workflows/` 下的 `*.yml`/`*.yaml`。
+
+## `--local`：本机 PATH 的 rustc 是否服从钉版（2026-10-27 补）
+
+上面那句「本地 rustup 的默认工具链不在射程」在 2026-10-27 被实测**推翻**：
+本机 `which cargo` = `/opt/homebrew/bin/cargo`（homebrew 裸装 **1.94.0**），
+而 rustup 代理（`~/.cargo/bin/cargo`，**读** `rust-toolchain.toml` ⇒ 1.95.0）
+排在 PATH 更后 ⇒ 默认 `cargo` 实际是 1.94.0，**钉版对它完全不生效**。
+两条实测后果：
+ ① `cargo check -p neotrix --lib --features sandbox` 直接失败
+    （wasmtime 48.0.6 的依赖 `wasmtime-internal-*` 全部 `requires rustc 1.95.0`）；
+ ② sccache 的缓存键含 rustc 版本 ⇒ 两个版本交替驱动 ⇒
+    同一份代码同样输入，1.94.0 命中而 1.95.0 全 miss ⇒ 命中率从 100% 塌到 ~80%。
+⇒ 本模式以钉版为真源，断言 **PATH 上解析到的 cargo/rustc 版本服从它**。
+默认 advisory（只报告）；`--strict` 判红。`--local` 是环境判据，无 selftest 合成
+夹具（不写 PATH），改判据须配变异证据（见仓内「新门先证伪」纪律）。
 """
 import argparse
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -185,6 +200,76 @@ def report(channel, violations, files, strict):
     return rc
 
 
+# ── 本机判据：PATH 上的 cargo/rustc 是否服从钉版 ──────────────────────────
+def _run_version(argv):
+    """跑 `<argv> --version` ⇒ 版本串；跑不起来/解析不出 ⇒ None。"""
+    try:
+        out = subprocess.run(
+            argv + ["--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=60,
+        ).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"(\d+\.\d+\.\d+)", out)
+    return m.group(1) if m else None
+
+
+def judge_local(channel):
+    """⇒ (violations, facts)。
+
+    判据：PATH 上解析到的 `cargo` / `rustc` 版本必须等于钉版，且两者同源。
+    用 `shutil.which` 取**同一套 PATH 解析** ⇒ 真正决定编译的是 cargo 自己
+    选的那个 rustc；两者版本不一致本身就是一条违例（sccache 缓存键分裂）。
+    """
+    cargo = shutil.which("cargo")
+    rustc = shutil.which("rustc")
+    cargo_v = _run_version([cargo]) if cargo else None
+    rustc_v = _run_version([rustc]) if rustc else None
+    facts = {
+        "cargo": cargo,
+        "cargo_version": cargo_v,
+        "rustc": rustc,
+        "rustc_version": rustc_v,
+    }
+    violations = []
+    if not cargo:
+        raise RuntimeError("PATH 上找不到 cargo ⇒ 判据无法判定（不得当绿）")
+    if not cargo_v:
+        raise RuntimeError("cargo --version 不可解析 ⇒ 判据无法判定（不得当绿）")
+    if cargo_v != channel:
+        violations.append(
+            "PATH cargo=%s（%s）≠ 仓库钉版 %s ⇒ 钉版对本机默认 cargo 不生效"
+            % (cargo_v, cargo, channel)
+        )
+    if rustc and rustc_v and rustc_v != cargo_v:
+        violations.append(
+            "PATH rustc=%s（%s）≠ PATH cargo=%s ⇒ 二者不同源，sccache 缓存键会分裂"
+            % (rustc_v, rustc, cargo_v)
+        )
+    return violations, facts
+
+
+def report_local(channel, violations, facts, strict):
+    rc = EXIT_VIOLATION if (strict and violations) else EXIT_OK
+    for v in violations:
+        print("VIOLATION %s" % v)
+    print(
+        "SUMMARY rc=%d cargo=%s@%s rustc=%s@%s channel=%s violations=%d"
+        % (
+            rc,
+            facts.get("cargo"),
+            facts.get("cargo_version"),
+            facts.get("rustc"),
+            facts.get("rustc_version"),
+            channel,
+            len(violations),
+        )
+    )
+    return rc
+
+
 # ── 自证：合成夹具（不写仓库）─────────────────────────────────────────────
 def selftest():
     print("=== toolchain pin gate SELFTEST ===")
@@ -288,6 +373,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="工具链钉版一致性门：CI 不得跟着最新 stable 跑")
     ap.add_argument("--root", default=None, help="仓库根（默认当前目录）")
     ap.add_argument("--workflow-dir", default=None, help="workflow 目录（默认 .github/workflows）")
+    ap.add_argument("--local", action="store_true", help="查本机 PATH 的 cargo/rustc 是否服从钉版")
     ap.add_argument("--strict", action="store_true", help="有违例即判红（退出码 1）")
     ap.add_argument("--selftest", action="store_true", help="跑合成夹具自证（不碰仓库）")
     args = ap.parse_args(argv)
@@ -296,6 +382,14 @@ def main(argv=None):
         return selftest()
 
     root = os.path.abspath(args.root or os.getcwd())
+    if args.local:
+        try:
+            channel = repo_channel(root)
+            violations, facts = judge_local(channel)
+        except RuntimeError as exc:
+            print("[toolchain-pin] 判据无法判定：%s" % exc, file=sys.stderr)
+            return EXIT_ERROR
+        return report_local(channel, violations, facts, args.strict)
     wf_dir = args.workflow_dir or os.path.join(root, WORKFLOW_DIR)
     if not os.path.isabs(wf_dir):
         wf_dir = os.path.join(root, wf_dir)

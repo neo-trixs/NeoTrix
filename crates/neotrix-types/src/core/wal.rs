@@ -16,7 +16,7 @@ pub struct WalEntry {
     pub seq: u64,
     /// Unix timestamp of when this entry was written
     pub timestamp: i64,
-    /// Component identifier (e.g., "brain", "bank", "goals", "world_model")
+    /// Component identifier (e.g., "brain", "bank", "goals", "`world_model`")
     pub component: String,
     /// Operation type
     pub operation: String,

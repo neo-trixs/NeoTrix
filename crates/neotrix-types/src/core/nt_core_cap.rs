@@ -348,7 +348,7 @@ impl CapabilityVector {
     }
 
     pub fn normalize(&mut self) {
-        let max_val = self.arr.iter().cloned().fold(0.0f64, |acc, x| acc.max(x));
+        let max_val = self.arr.iter().cloned().fold(0.0f64, f64::max);
         if max_val > 1.0 {
             let scale = 1.0 / max_val;
             self.arr.iter_mut().for_each(|x| *x *= scale);

@@ -16,7 +16,10 @@
 ## §3 证据/引文/evidence
 
 - eleven: `https://raw.githubusercontent.com/ZSeven-W/openpencil/main/README.md`
-- thin-orchestrator: 已读相关论文/实践。
+- thin-orchestrator: 已读相关论文/实践（无单一固定 URL ⇒ 不作可核条目计）。
+- 我方落点（可核，2026-10-27 复核）：`neotrix-core/src/l5_cognition/nt_crystal_core/nt_surface.rs:23`（`NtSurface`）、`:9`（`SurfaceAction`）、`:16`（`SurfaceReceipt`）
+- 接线落点：`neotrix-core/src/l5_cognition/nt_crystal_core/mod.rs:19`（`pub mod nt_surface;`）、`:62`（`pub use nt_surface::*;`）
+- 复核命令：`cargo check -p neotrix --lib`（2026-10-27 实测 0 errors）
 
 ## §4 状态
 

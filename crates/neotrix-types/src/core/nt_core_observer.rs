@@ -108,7 +108,7 @@ impl OneObserver {
         }
     }
 
-    /// Analyze a trajectory and produce an ObserverReport.
+    /// Analyze a trajectory and produce an `ObserverReport`.
     pub fn analyze(&mut self, trajectory: &[FullReasoningState], task_keywords: &[&str]) -> ObserverReport {
         let trajectory_len = trajectory.len();
         if trajectory_len == 0 {

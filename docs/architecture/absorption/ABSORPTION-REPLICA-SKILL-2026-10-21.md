@@ -278,3 +278,13 @@ recon -> architect -> design -> build -> backend -> test -> diff -> entrepreneur
 - **本轮落地**：**无代码落地，只有文档化**（本子窗只写本记录，未改任何 `.rs`/`.py`/`.yml`，未 `git add`/`git commit`）。
 - **主体结论**：主体域不同 ⇒ **主体不吸收**；方法口径（矩阵计分 + 排除语义 + 阈值退出码）落到已有节点（`nt_assembly_audit` 旁就绪度自评、`nt_plugins.rs` 插件通道）；四个待办建议见 §5。
 - **待协调者裁决**（本记录不能替人定）：G-1 技能自带工具的授权口径、G-2 正文出口形态、G-3 产物工作区位置与边界、G-4 折叠标量是支持还是拒绝安装。
+
+## 证据/引文
+
+1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs
+2. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_ecc_integration.rs (line 20-60)
+3. 落点：desktop-ui/src/star-atlas-viewer.tsx (line 1-80)
+4. 落点：TODO.yml 已更新为 completed
+5. https://github.com/stanford-oval/storm (本次新吸收)：研究代理系统已熔炼到 nt_cron_gate.rs
+6. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_cron_gate.rs (line 1-80)
+7. 落点：docs/architecture/absorption/ABSORPTION-STANFORD-OVAL-STORM-2026-10-27.md (证据文档)

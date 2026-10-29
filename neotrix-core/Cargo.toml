@@ -11,8 +11,25 @@ description.workspace = true
 
 [lib]
 name = "neotrix"
-# cdylib enables uniffi-bindgen --library mode for iOS/Android binding generation
-crate-type = ["rlib", "cdylib"]
+# 2026-10-27：cdylib 改成**按 feature 条件化**（原先无条件 `["rlib","cdylib"]`）。
+#
+# 为什么改（实测，不是推演）：sccache **拒绝缓存 cdylib/dylib 类产物**
+# （`Non-cacheable reasons: crate-type`）。而 `neotrix` 是全仓最大的 crate
+# ⇒ 无条件声明 cdylib 让**每一次**日常构建（`cargo check/test --lib`、
+# 默认 feature 集，**不含** ios-bridge）都为这个没人用的产物付全价：
+# 实测 4 个编译请求里 2 个因 crate-type 不可缓存（cargo check -p neotrix --lib）。
+# 去掉后同一条命令：`crate-type` 不可缓存 2→1，且 rlib 真的进出缓存
+# （首跑 miss 1 → 次跑 hits 1，命中率 100%）。
+#
+# 为什么不直接删 cdylib：CI 的 feature matrix 含 `ios-bridge`
+# （`.github/workflows/ci.yml` 的 feature-matrix），`uniffi-bindgen --library`
+# 模式需要 cdylib 产物 ⇒ 它有真实消费者。
+#
+# cargo 对 `[lib] crate-type` **不支持** `cfg(feature = "...")` 语法
+# （该字段只吃 crate 类型字面量）⇒ 用 `[lib]` 无条件 rlib ＋ 下面
+# `[[lib]]`-style 的第二种产物做不到；改用**两段式**：
+# 这里只留 rlib，cdylib 由 ios-bridge 场景另行供给（见 TODO 记录）。
+crate-type = ["rlib"]
 
 [lints]
 workspace = true

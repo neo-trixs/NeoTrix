@@ -19,9 +19,9 @@ const WH_DIM: usize = 64;
 pub struct WalshMemoryIndex {
     /// 64×64 Hadamard matrix as f64
     hadamard: Vec<Vec<f64>>,
-    /// Stored orthogonal embeddings: (memory_id, 64-dim vector)
+    /// Stored orthogonal embeddings: (`memory_id`, 64-dim vector)
     embeddings: Vec<(String, Vec<f64>)>,
-    /// memory_id → index in embeddings
+    /// `memory_id` → index in embeddings
     id_map: HashMap<String, usize>,
 }
 
@@ -71,7 +71,7 @@ impl WalshMemoryIndex {
         y
     }
 
-    /// Inverse WH-transform: x = (1/WH_DIM) × H @ y
+    /// Inverse WH-transform: x = (`1/WH_DIM`) × H @ y
     pub fn wh_inverse(&self, y: &[f64]) -> Vec<f64> {
         let mut x = vec![0.0; WH_DIM];
         for (i, item) in x.iter_mut().enumerate().take(WH_DIM) {
@@ -136,7 +136,7 @@ impl WalshMemoryIndex {
     }
 
     /// Denoise a WH-encoded vector using the WH self-inverse property.
-    /// y_noisy → x_recovered = (1/64) × H @ y_noisy → y_cleaned = H @ x_recovered
+    /// `y_noisy` → `x_recovered` = (1/64) × H @ `y_noisy` → `y_cleaned` = H @ `x_recovered`
     pub fn denoise(&self, noisy: &[f64]) -> Vec<f64> {
         let x_recovered = self.wh_inverse(noisy);
         // Threshold small values (below 1/64 of max signal) to zero

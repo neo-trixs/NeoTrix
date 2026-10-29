@@ -1551,6 +1551,115 @@ fn snip(s: &str, n: usize) -> String {
     neotrix_types::nt_text_util::truncate_chars(s, n)
 }
 
+/// 查询复杂度档（magpie 洞见熔炼：按任务复杂度选择模型层级）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QueryTier {
+    /// 简单问答/闲聊：轻量模型优先（快且省）。
+    Fast,
+    /// 日常编码/推理：均衡模型优先。
+    Balanced,
+    /// 复杂任务：强模型优先（质量压成本）。
+    Powerful,
+}
+
+/// 取最后一条 user 消息正文（无 user 消息 ⇒ 空串）。
+fn last_user_text(messages: &[Message]) -> String {
+    messages
+        .iter()
+        .rev()
+        .find(|m| m.role == Role::User)
+        .map(|m| m.content.clone())
+        .unwrap_or_default()
+}
+
+/// 复杂度分类（纯规则、无 I/O，可单测）：
+/// - 超长输入 / 复杂关键词 ⇒ Powerful；
+/// - 极短且无复杂度信号 ⇒ Fast；
+/// - 其余 ⇒ Balanced。
+fn classify_query_tier(text: &str) -> QueryTier {
+    let t = text.trim();
+    let chars = t.chars().count();
+    let low = t.to_lowercase();
+    // ① 硬关键词始终优先（长度不计）—— 满足任意一条硬词即升档。
+    const HARD: &[&str] = &[
+        "架构", "重构", "设计", "分析", "推理", "优化", "调试", "证明",
+        "architect", "refactor", "design", "analy", "reason", "optimi", "debug", "prove",
+    ];
+    if HARD.iter().any(|k| low.contains(k)) {
+        return QueryTier::Powerful;
+    }
+    // ② 尺寸标记按 token 精确解析（31b 不被 1b 吞）。
+    for tok in low.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
+        if let Some(n) = tok.strip_suffix('b').and_then(|s| s.parse::<f32>().ok()) {
+            return if n <= 10.0 {
+                QueryTier::Fast
+            } else if n >= 60.0 {
+                QueryTier::Powerful
+            } else {
+                QueryTier::Balanced
+            };
+        }
+    }
+    // ③ 超长输入（无硬词）⇒ Powerful（避免把长输出降到轻量模型）。
+    if chars >= 2000 {
+        return QueryTier::Powerful;
+    }
+    // ④ 极短且无信号 ⇒ Fast。
+    if chars <= 30 {
+        return QueryTier::Fast;
+    }
+    QueryTier::Balanced
+}
+
+/// 模型名 → 层级弱判据（只看公开命名约定；判不出 ⇒ Balanced）。
+///
+/// 两条纪律：① 尺寸标记按 **token 精确解析**（`31b` 不许被 `1b` 子串吞成
+/// Fast）；② 具体标记压家族名（`gpt-5-mini` 是 Fast，不是 Powerful）。
+fn model_tier_hint(id: &str) -> QueryTier {
+    let low = id.to_lowercase();
+    // ① 尺寸标记：`<数>b`（如 8b / 31b / 235b / 1.5b）按 token 解析。
+    for tok in low.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
+        if let Some(n) = tok.strip_suffix('b').and_then(|s| s.parse::<f32>().ok()) {
+            return if n <= 10.0 {
+                QueryTier::Fast
+            } else if n >= 60.0 {
+                QueryTier::Powerful
+            } else {
+                QueryTier::Balanced
+            };
+        }
+    }
+    // ② 命名标记（更具体者先判）。
+    const FAST: &[&str] = &["mini", "nano", "flash", "haiku", "small", "tiny", "lite", "luna"];
+    const POWER: &[&str] = &["opus", "sonnet", "large", "max", "pro", "sol"];
+    if FAST.iter().any(|k| low.contains(k)) {
+        return QueryTier::Fast;
+    }
+    if POWER.iter().any(|k| low.contains(k)) {
+        return QueryTier::Powerful;
+    }
+    QueryTier::Balanced
+}
+
+/// 按查询档重排候选：档位匹配的模型前置（组内保持健康序），其余按原序后置。
+/// 纯函数（可单测）；`order` = 健康序索引，`pool` = id+adapter 快照。
+fn order_by_tier(
+    order: Vec<usize>,
+    pool: &[(String, Arc<OpenAIUniversal>)],
+    tier: QueryTier,
+) -> Vec<usize> {
+    let mut matched: Vec<usize> = Vec::new();
+    let mut rest: Vec<usize> = Vec::new();
+    for idx in order {
+        match pool.get(idx) {
+            Some((id, _)) if model_tier_hint(id) == tier => matched.push(idx),
+            _ => rest.push(idx),
+        }
+    }
+    matched.extend(rest);
+    matched
+}
+
 #[derive(Debug, Clone)]
 enum AgentOp {
     Read(String),
@@ -2398,12 +2507,18 @@ async fn handle_chat(
         )
             .into_response();
     }
-    // 自主选择：按健康顺序逐个改写 request.model 后直调（保证外发模型名正确）。
-    // 读锁内只做快照，锁外 await，不阻塞 reload 写锁。
+
+    // 复杂度感知排序（magpie 洞见熔炼）：池内**按任务复杂度**重排候选，
+    // 不改 `model: id.clone()`（每个 adapter 只会说自己的模型名）⇒ 失败
+    // 转移语义与健康账本完全不变，只是「谁先试」变了。
+    let tier = classify_query_tier(last_user_text(&messages).as_str());
     let pool = state.snapshot_pool();
+    let order = order_by_tier(state.order(), &pool, tier);
     let mut last_error = String::from("pool empty");
     let mut answered = None;
-    for idx in state.order() {
+    // 自主选择：按健康顺序逐个改写 request.model 后直调（保证外发模型名正确）。
+    // 读锁内只做快照，锁外 await，不阻塞 reload 写锁。
+    for idx in order {
         let Some((id, adapter)) = pool.get(idx) else {
             continue;
         };
@@ -3705,5 +3820,74 @@ mod tests {
             state.sweep_view()["sweeps"].as_u64().unwrap_or(0) >= 1,
             "⛔ 后台巡检任务压根没跑（周期巡检必须是活的接线，不是死代码）"
         );
+    }
+
+    // ── 复杂度感知排序（2026-10-28 magpie 熔炼）────────────────────────────
+    //
+    // 判据四条（每条给「死/活」两态，禁止只测绿的那态）：
+    // ① 短闲聊 ⇒ Fast；
+    // ② 超长/硬关键词 ⇒ Powerful；
+    // ③ 尺寸标记 token 精确（`31b` 不被 `1b` 吞；`gpt-5-mini` 判 Fast）；
+    // ④ 组内保持健康序 + 无匹配 ⇒ 原序不动（不许静默丢掉任何候选）。
+    #[test]
+    fn classify_query_tier_boundaries() {
+        use super::{classify_query_tier, QueryTier};
+        // 活态：短且无信号 ⇒ Fast。
+        assert_eq!(classify_query_tier("你好"), QueryTier::Fast, "短闲聊应判 Fast");
+        // 活态：硬关键词 ⇒ Powerful（即使不算长）。
+        assert_eq!(classify_query_tier("帮我重构这个架构"), QueryTier::Powerful, "硬关键词须升档");
+        // 活态：长度单因命中（200 字符以上但无硬词）⇒ Powerful。
+        let long = "a".repeat(2100);
+        assert_eq!(classify_query_tier(&long), QueryTier::Powerful, "超长输入判 Powerful");
+        // 活态：中长且无硬词 ⇒ Balanced（既不省也不浪费）。
+        assert_eq!(classify_query_tier(&"a".repeat(600)), QueryTier::Balanced, "中长普通输入判 Balanced");
+        // 死态：空串不许误判 Powerful（长度优先的 bug）。
+        assert_eq!(classify_query_tier(""), QueryTier::Fast, "空输入判 Fast（平凡）");
+    }
+
+    #[test]
+    fn model_tier_hint_no_substring_trap() {
+        use super::{model_tier_hint, QueryTier};
+        // 活态：token 精确解析 —— `31b` 含子串 `1b`，却不许被吞成 Fast。
+        assert_eq!(model_tier_hint("qwen-31b"), QueryTier::Balanced, "31b = 中型");
+        assert_eq!(model_tier_hint("llama-8b"), QueryTier::Fast, "8b = 轻量");
+        assert_eq!(model_tier_hint("llama-235b"), QueryTier::Powerful, "235b = 强");
+        // 死态（子串陷阱）：`gpt-5-pro` 若先判「具体标记」会错判 Powerful。
+        assert_eq!(model_tier_hint("gpt-5-mini"), QueryTier::Fast, "具体标记压家族名");
+        assert_eq!(model_tier_hint("gpt-5-pro"), QueryTier::Powerful, "pro 压 family");
+        // 死态：无标记不许崩也不许误判。
+        assert_eq!(model_tier_hint("opencode/zen"), QueryTier::Balanced, "无标记 = Balanced");
+        assert_eq!(model_tier_hint(""), QueryTier::Balanced, "空串 Balanced");
+    }
+
+    #[test]
+    fn order_by_tier_promotes_matched_keeps_rest() {
+        use super::{order_by_tier, model_tier_hint, QueryTier};
+        use neotrix::l1_action::nt_io::universal_model::openai_adapter::OpenAIUniversal;
+        let mk = |id: &str| (id.to_owned(), Arc::new(OpenAIUniversal::new(String::new(), id)));
+        // 组内保持健康序；组间 tier 匹配者前置，其余后置。
+        let pool = vec![
+            mk("llama-8b"),          // 0 Fast
+            mk("llama-70b"),         // 1 Powerful
+            mk("zen"),               // 2 Balanced
+            mk("gpt-5-mini"),        // 3 Fast
+        ];
+        let health_order = vec![0usize, 1, 2, 3];
+        // Powerful 请求 ⇒ 1 前置，其余保持原序。
+        let out = order_by_tier(health_order.clone(), &pool, QueryTier::Powerful);
+        assert_eq!(out, vec![1, 0, 2, 3], "Powerful 请求须把 70b 前置且不动其余顺序");
+        // Fast 请求 ⇒ 0 与 3 按原序前置（组内保持健康序，不是反转）。
+        let out = order_by_tier(health_order.clone(), &pool, QueryTier::Fast);
+        assert_eq!(out, vec![0, 3, 1, 2], "Fast 请求：两个轻量模型按原序前置");
+        // 无匹配 ⇒ 原序完全不动（静默丢候选 = 丢可用上游）。
+        let only = vec![mk("weird-model-v1"), mk("weird-model-v2")];
+        let out = order_by_tier(vec![0, 1], &only, QueryTier::Powerful);
+        assert_eq!(out, vec![0, 1], "无匹配时不许重排（不许静默丢候选）");
+        // 巡 invariant：排序输出是输入的多重集（不许丢/复制/伪造索引）。
+        let mut a = out.clone();
+        a.sort_unstable();
+        assert_eq!(a, vec![0, 1], "排序须是输入集合的重排");
+        // 对照探针：hint 自己判得出（否则本测试的命题是空的）。
+        assert_ne!(model_tier_hint("llama-8b"), model_tier_hint("llama-70b"), "探针：两个模型须不同档");
     }
 }

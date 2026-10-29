@@ -74,6 +74,7 @@ mod tests {
             current_phase: GrowthPhase::Compile,
             overall_score: 0.65,
             endocrine: Vec::new(),
+            facets: Vec::new(),
         }
     }
 

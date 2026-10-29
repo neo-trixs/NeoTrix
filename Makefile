@@ -49,6 +49,25 @@ uninstall-launchd:
 	@rm ~/Library/LaunchAgents/com.neotrix.todo-sync.plist
 	@echo "[MAKEFILE] 服务已卸载"
 
+# 安装「每日外部情报」launchd 服务（macOS）
+# 脚本副本必须落在 ~/Downloads 之外：2026-10-29 实测 launchd 拉起的 python 读
+# ~/Downloads 下的脚本得到 TCC `Operation not permitted`（exit 2），而同命令从
+# 有 Downloads 权限的 shell 里跑却正常 ⇒「在我的环境里验过」不等于证据。
+install-web-intel-launchd:
+	@echo "[MAKEFILE] 安装每日外部情报服务..."
+	@mkdir -p $$HOME/.local/share/neotrix
+	@install -m 755 plugins/scripts/ops/nt_web_intel_harvest.py $$HOME/.local/share/neotrix/nt_web_intel_harvest.py
+	@sed -e "s|@NEOTRIX_HOME@|$$HOME|g" -e "s|@NEOTRIX_PY@|$$(command -v python3 || echo /usr/bin/python3)|g" plugins/skills/dev-tools/web-intel-harvest/com.neotrix.web-intel.plist.in > $$HOME/Library/LaunchAgents/com.neotrix.web-intel.plist
+	@launchctl bootstrap gui/$$(id -u) $$HOME/Library/LaunchAgents/com.neotrix.web-intel.plist 2>/dev/null || launchctl rebootstrap gui/$$(id -u)/com.neotrix.web-intel 2>/dev/null || launchctl load $$HOME/Library/LaunchAgents/com.neotrix.web-intel.plist
+	@echo "[MAKEFILE] 已安装（间隔 86400s）。立即试跑: launchctl kickstart -k gui/$$(id -u)/com.neotrix.web-intel"
+	@echo "[MAKEFILE] 日志: tail -f $$HOME/.neotrix/web_intel.log"
+
+uninstall-web-intel-launchd:
+	@echo "[MAKEFILE] 卸载每日外部情报服务..."
+	@launchctl bootout gui/$$(id -u)/com.neotrix.web-intel 2>/dev/null || launchctl unload $$HOME/Library/LaunchAgents/com.neotrix.web-intel.plist
+	@rm $$HOME/Library/LaunchAgents/com.neotrix.web-intel.plist
+	@echo "[MAKEFILE] 已卸载"
+
 # 检查 TODO 冲突（smart_analyze 冲突报告；冲突时退出码非0）
 check-conflicts:
 	@neotrix todo status
@@ -496,7 +515,7 @@ cli-plugin-descriptors-strict:
 cli-plugin-descriptors-self-test:
 	bash plugins/scripts/check-cli-plugin-descriptors.sh --self-test
 
-.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe basis-audit basis-audit-selftest square-audit square-audit-selftest registry-audit registry-audit-selftest kernel-surface-audit kernel-surface-audit-selftest memory-gates wt-clean wt-clean-dry
+.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd install-web-intel-launchd uninstall-web-intel-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe basis-audit basis-audit-selftest square-audit square-audit-selftest registry-audit registry-audit-selftest kernel-surface-audit kernel-surface-audit-selftest memory-gates wt-clean wt-clean-dry
 
 # 进化实验账本活性门（防「造了没人跑」）
 evolution-gate:

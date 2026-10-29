@@ -3,7 +3,7 @@
 //! # 为什么收在这里
 //! 三执行器（晶体任务环 / serve agent 环 / experience 概念向量）各手写了一套
 //! 中英分词 + 字符截断。截断三处语义**逐字相同**（`snip`/`truncate_chars`），
-//! 分词两处同源不同形（serve 有序 Vec 大小写敏感 / fusion 小写 HashSet）。
+//! 分词两处同源不同形（serve 有序 Vec 大小写敏感 / fusion 小写 `HashSet`）。
 //! 分叉的代价是同查询在不同环路打出不同召回 —— 故分词核心与截断收至
 //! 三方共同依赖的 `neotrix-types`，各环路只保留**适配形状**
 //! （大小写、Set/Vec —— 查询语义，不合）。

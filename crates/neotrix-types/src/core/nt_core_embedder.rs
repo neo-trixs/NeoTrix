@@ -13,7 +13,7 @@
 //!   · `neotrix-core` 保留原函数名做**薄委托**（老调用点零改动）；
 //!   · `neotrix-neobot` 直接用同一个核，无新依赖边（已有 `neotrix-types`）。
 //!
-//! # 机制（与 `scripts/kb-embed-local.py` / MiniLM 的能力对齐）
+//! # 机制（与 `scripts/kb-embed-local.py` / `MiniLM` 的能力对齐）
 //!
 //!   - 字符 n-gram（2/3/4-gram）特征哈希 → 累加到 `dim` 个桶；
 //!   - 双哈希 → `(bucket, sign)`，消掉单向偏置；

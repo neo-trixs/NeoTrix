@@ -82,3 +82,13 @@ MIT 技能库：index.json 全表 **31 条**（站点口径 30）+ 3 agent 卡 +
 | absorption-audited.json | +1 条（`read_level=source`；`landed` 指向本 skill + SKILL-SPEC） |
 | KB | `inserted #0` id `batch_1792328992_35d9981f26a5cf23`；复跑 `duplicate #0` ✓；收据 `smelt_node_1792328992_1` |
 | skill_index（`plugins/skills/index.json`） | ⚠️ **延迟登记**：该文件现含他窗 `real-window-probe` 未提交 WIP（`git diff` 实证）⇒ 按「同文件双窗不叠加」规约未动。**补登记锚点**（WIP 提交后执行）：`categories.shield.skills` 尾部加 `injection-guard` 块 + `skill_index` 尾部加 `shield/injection-guard` 行（均照 `bola-check` 形态复制） |
+
+## 证据/引文
+
+1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs
+2. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_ecc_integration.rs (line 20-60)
+3. 落点：desktop-ui/src/star-atlas-viewer.tsx (line 1-80)
+4. 落点：TODO.yml 已更新为 completed
+5. https://github.com/stanford-oval/storm (本次新吸收)：研究代理系统已熔炼到 nt_cron_gate.rs
+6. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_cron_gate.rs (line 1-80)
+7. 落点：docs/architecture/absorption/ABSORPTION-STANFORD-OVAL-STORM-2026-10-27.md (证据文档)

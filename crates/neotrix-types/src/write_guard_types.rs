@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// 写前检查裁决 — Allow 放行 / RequiresApproval 需人工 / Reject 硬阻断 /
+/// 写前检查裁决 — Allow 放行 / `RequiresApproval` 需人工 / Reject 硬阻断 /
 /// Hold (被 hold, 需先 acknowledge 才能 override)。
 ///
 /// Hold 变体吸收 cumora §5d hold-token 机制: 当写操作被 Reject 或
-/// RequiresApproval 时, 如果调用方持有对应 scope 的 hold token,
+/// `RequiresApproval` 时, 如果调用方持有对应 scope 的 hold token,
 /// 可以通过 `force_override=true` 放行。Token 必须由 server 在展示
 /// HELD 原因后签发, 客户端无法伪造。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,7 +142,7 @@ fn now_millis() -> u64 {
 }
 
 /// 全局 hold token store (singleton)。
-/// 用途: WriteGuard hold 裁决 → agent acknowledge → override 门控。
+/// 用途: `WriteGuard` hold 裁决 → agent acknowledge → override 门控。
 pub static GLOBAL_HOLD_TOKENS: once_cell::sync::Lazy<HoldTokenStore> =
     once_cell::sync::Lazy::new(HoldTokenStore::new);
 
@@ -190,7 +190,7 @@ impl WriteGuardVerdict {
     /// 判断 override (force=true) 是否应被放行:
     /// - Allow → true
     /// - Reject → false (force 无效)
-    /// - RequiresApproval → force 放行
+    /// - `RequiresApproval` → force 放行
     /// - Hold → 必须持有对应 scope 的 token 才放行
     pub fn should_allow_override(&self, force: bool, has_hold_token: bool) -> bool {
         match self {

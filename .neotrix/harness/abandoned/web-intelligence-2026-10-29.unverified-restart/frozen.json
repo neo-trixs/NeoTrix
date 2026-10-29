@@ -1,0 +1,9 @@
+{
+  "crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-20.tsv": "e637c2e21b464b592502fa293ee540232b08e5eb9d6f8d4c3d65fbfd40674363",
+  "crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-21.tsv": "80577013ab21de8abf3a52479c7d6f69a78d7c9fefc34ff07eb2411879db917e",
+  "crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-22.tsv": "3ad0e7289be515bd7c9561ba188aa1a84585a3aaa4d4b0f27f6531ba4a03dfd8",
+  "crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-22b.tsv": "22cab8a42d79585d4667043059f5935a18474ba44f5930358452c8938a36d723",
+  "crates/nt-jailbreak-detect/tests/heldout_eval.rs": "7577c4786128cfdc5bf99629743e9f4d337019ecc91bb0fdf66590e88a6d746a",
+  "plugins/scripts/ops/nt_harness.py": "ef3f144d041e5db69cca3cb4a06d8d515619fbf54c0466e09314c9c783a9d136",
+  "plugins/scripts/check-capability-scripts.sh": "4de6c6c691044257dfb689aa8ee8573a885dad0e3b57ac1752f53bea65f5cc11"
+}

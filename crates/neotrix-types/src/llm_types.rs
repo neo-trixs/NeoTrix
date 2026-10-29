@@ -102,7 +102,7 @@ pub struct LlmResponse {
 ///
 /// 2026-09-27 新增 `cache_read/cache_write`：`anthropic.rs:92` 在打
 /// `cache_control` 断点（P0-4 prefix caching），但此前 Usage 无任何 cache 字段 ——
-/// **项目在享受 prompt 缓存却对命中/写入零计量**。按 AIBrix 结论，工具集身份是
+/// **项目在享受 prompt 缓存却对命中/写入零计量**。按 `AIBrix` 结论，工具集身份是
 /// 缓存身份的一部分；本仓 120 skill + 28 plugin，skill 集变更即击穿前缀缓存。
 /// 两字段均为加性且 `#[serde(default)]`，旧数据照常解析。
 ///
@@ -112,7 +112,7 @@ pub struct LlmResponse {
 /// completion_tokens`（两者均含缓存）。provider 解析层负责归一化：Anthropic 原生
 /// `input_tokens` 不含缓存（官方 FAQ：`total = input_tokens + cache_read_input_tokens +
 /// cache_creation_input_tokens`），由 `anthropic.rs::parse_usage` 合并后落本结构；
-/// OpenAI/Gemini 原生即子集语义，直接透传。外部对照：LiteLLM 归一化（prompt_tokens
+/// OpenAI/Gemini 原生即子集语义，直接透传。外部对照：LiteLLM `归一化（prompt_tokens`
 /// 含命中+未命中）· langfuse#12306（cache 字段是 input 的明细而非加项）·
 /// opencode 会话账本（total 含 cache.read）。消费方按 `total_tokens` / `prompt_tokens`
 /// 记账即自动含缓存，不再漏计。
@@ -128,7 +128,7 @@ pub struct Usage {
     #[serde(default)]
     pub cache_write_tokens: u32,
     /// **provider 实报成本（USD）**，仅当端点自己在响应里给出成本时填充
-    /// （今日 = OpenRouter `usage.cost`）。`None` ⇒ 未实报，**≠ 免费**：
+    /// （今日 = `OpenRouter` `usage.cost`）。`None` ⇒ 未实报，**≠ 免费**：
     /// 0.0 才是免费/本地的显式信号（口径同出口账 `usage_reported`）。
     /// 出口账优先用实报值（`cost_source=provider_reported`），无则退回牌价估算。
     /// 加性 + `#[serde(default)]` + 缺省不序列化 ⇒ 旧数据/旧消费方零影响。
@@ -230,7 +230,7 @@ pub struct ToolCallInfo {
     pub call_type: Option<String>,
 }
 
-/// Backward-compatible: ToolCallFunction (nested in ToolCallInfo)
+/// Backward-compatible: `ToolCallFunction` (nested in `ToolCallInfo`)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ToolCallFunction {
     pub name: String,
@@ -290,7 +290,7 @@ impl LlmError {
     }
 }
 
-/// Gateway 门面 trait — L3 通过此 trait 抽象访问 L1 GatewayV2，
+/// Gateway 门面 trait — L3 通过此 trait 抽象访问 L1 `GatewayV2`，
 /// 避免 L3 直接依赖 L1 具体实现。
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]

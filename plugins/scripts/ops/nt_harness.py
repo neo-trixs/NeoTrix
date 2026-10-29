@@ -31,6 +31,7 @@ Harness² 的判据：模型的**权重不变**，变的是模型外面的 harne
   nt_harness.py verify  --run DIR [--strict]
   nt_harness.py select  --run DIR --candidates FILE [--baseline F]
   nt_harness.py adopt   --run DIR --task ID --domain NAME --tree DIR --cue S --lesson S --evidence S [--confidence S] [--experience-domain NT-*] [--cycle N]
+  nt_harness.py rollback --run DIR --task ID --domain NAME --to SHA|PREFIX
   nt_harness.py prune   --run DIR --domain NAME --keep TASK [--keep TASK ...]
   nt_harness.py audit   --root DIR [--surface FILE] [--runs-dir DIR] [--strict] [--require-run]
   nt_harness.py publish --run DIR [--domain NAME] [--experience-cli PATH] [--dry-run]
@@ -61,7 +62,7 @@ from pathlib import Path
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
 # 这些命令的语义要求显式指定 run 目录（`scan`/`status`/`audit` 有各自回落规则）。
-REQUIRE_RUN = ("init", "record", "verify", "select", "adopt", "prune", "publish")
+REQUIRE_RUN = ("init", "record", "verify", "select", "adopt", "rollback", "prune", "publish")
 
 DEFAULT_MARKERS = (
     "pass_rate",
@@ -159,6 +160,36 @@ def _sha256(path: Path) -> str:
     with Path(path).open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
+    return h.hexdigest()
+
+
+def _tree_files_sha(tree: Path) -> str:
+    """对整棵树做确定性哈希：按相对路径字典序，逐个喂 `rel + "\\0" + 内容 + "\\0"`。
+
+    内容相同就得到同一个值，与落盘顺序、时间戳无关；回滚存档靠它证明自己没被改过。
+    """
+    tree = Path(tree)
+    files = sorted(
+        (p for p in tree.rglob("*") if p.is_file()),
+        key=lambda p: p.relative_to(tree).as_posix(),
+    )
+    h = hashlib.sha256()
+    for p in files:
+        h.update(p.relative_to(tree).as_posix().encode("utf-8"))
+        h.update(b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _frozen_map_sha(frozen: dict) -> str:
+    """对 frozen.json 的 `rel -> sha256` 映射做确定性哈希（按键排序）。"""
+    h = hashlib.sha256()
+    for rel in sorted(frozen):
+        h.update(str(rel).encode("utf-8"))
+        h.update(b"\0")
+        h.update(str(frozen[rel]).encode("utf-8"))
+        h.update(b"\0")
     return h.hexdigest()
 
 
@@ -697,9 +728,25 @@ def cmd_adopt(args) -> int:
     domain_dir = re.sub(r"\s*[/\\]\s*", "__", args.domain).strip() or "unknown"
     slug = args.task.replace("/", "__")
     entry = run / "library" / domain_dir / "harnesses" / slug
+    adapter_path = entry / "adapter.json"
+    previous = _read_json(adapter_path) if adapter_path.is_file() else {}
+    if not isinstance(previous, dict):
+        raise HarnessError(f"{adapter_path} must be a JSON object")
+    parent_sha = previous.get("files_sha") or None
+    versions = [v for v in (previous.get("versions") or []) if isinstance(v, dict)]
+    # `.versions` 是回滚存档：重采纳要清掉 entry 里的旧内容，但存档必须留着，
+    # 否则上一版就再也回不去了。
+    stash = None
     if entry.exists():
+        if (entry / ".versions").is_dir():
+            stash = entry.parent / f".{slug}.versions.stash"
+            if stash.exists():
+                shutil.rmtree(stash)
+            shutil.move(str(entry / ".versions"), str(stash))
         shutil.rmtree(entry)
     (entry / "harness").parent.mkdir(parents=True, exist_ok=True)
+    if stash is not None:
+        shutil.move(str(stash), str(entry / ".versions"))
     shutil.copytree(tree, entry / "harness")
 
     exp = [
@@ -740,9 +787,94 @@ def cmd_adopt(args) -> int:
     validate_experience_payload(payload, surface)
     _write_json(entry / "experience.json", payload)
 
+    # 版本清单：只通过受支持的扩展点（harness 树）进化，每次采纳留一份可回滚的完整副本。
+    files_sha = _tree_files_sha(entry / "harness")
+    frozen_path = run / "frozen.json"
+    frozen_map = _read_json(frozen_path) if frozen_path.is_file() else {}
+    if not isinstance(frozen_map, dict):
+        raise HarnessError(f"{frozen_path} must be a JSON object")
+    at = _now()
+    archive = entry / ".versions" / files_sha
+    if archive.exists():
+        shutil.rmtree(archive)
+    shutil.copytree(entry / "harness", archive)
+    _write_json(adapter_path, {
+        "task": args.task,
+        "domain": args.domain,
+        "adopted_at": at,
+        "parent_sha": parent_sha,
+        "files_sha": files_sha,
+        "frozen_sha": _frozen_map_sha(frozen_map),
+        "versions": versions + [{"files_sha": files_sha, "at": at, "action": "adopt"}],
+    })
+
     _rebuild_index(run / "library" / domain_dir, args.domain)
-    print(f"[OK] adopted {args.task} -> {entry} "
+    print(f"[OK] adopted {args.task} -> {entry} files_sha={files_sha[:12]} "
           f"(experience bridge -> {payload['domain']} {payload['session_id']})")
+    return EXIT_OK
+
+
+def cmd_rollback(args) -> int:
+    """把某个任务回滚到 `.versions/<files_sha>/` 里的一份存档。
+
+    `--to` 至少要 8 位十六进制前缀，且必须唯一定位一个已记录版本：命中 0 个或
+    多个都报错，不猜。回滚前重算存档的实际哈希，与 adapter.json 里的记录不符
+    即判存档被篡改，直接失败且不动当前 harness 树。
+    """
+    run = Path(args.run)
+    _read_json(run / "run.json")
+    domain_dir = re.sub(r"\s*[/\\]\s*", "__", args.domain).strip() or "unknown"
+    slug = args.task.replace("/", "__")
+    entry = run / "library" / domain_dir / "harnesses" / slug
+    adapter_path = entry / "adapter.json"
+    if not adapter_path.is_file():
+        raise HarnessError(f"no adapter.json for {args.task}: {adapter_path} (run adopt first)")
+    adapter = _read_json(adapter_path)
+    if not isinstance(adapter, dict):
+        raise HarnessError(f"{adapter_path} must be a JSON object")
+
+    prefix = str(getattr(args, "to", "") or "").strip().lower()
+    if len(prefix) < 8:
+        raise HarnessError(f"--to needs at least 8 hex chars of a files_sha, got {prefix!r}")
+    matches = sorted({
+        str(v.get("files_sha") or "")
+        for v in (adapter.get("versions") or [])
+        if isinstance(v, dict) and str(v.get("files_sha") or "").startswith(prefix)
+    })
+    if not matches:
+        raise HarnessError(f"--to {prefix!r} matched no recorded version in {adapter_path}")
+    if len(matches) > 1:
+        raise HarnessError(
+            f"--to {prefix!r} is ambiguous: {len(matches)} versions match {matches}; "
+            f"pass more hex chars"
+        )
+    target = matches[0]
+
+    archive = entry / ".versions" / target
+    if not archive.is_dir():
+        raise HarnessError(f"archive missing for version {target[:12]}: {archive}")
+    actual = _tree_files_sha(archive)
+    if actual != target:
+        raise HarnessError(
+            f"archive for {target[:12]} is tampered (recomputed {actual[:12]} != recorded "
+            f"{target[:12]}); refusing rollback, current harness left untouched"
+        )
+
+    harness = entry / "harness"
+    if not harness.is_dir():
+        raise HarnessError(f"current harness tree missing: {harness}")
+    old_sha = _tree_files_sha(harness)
+    shutil.rmtree(harness)
+    shutil.copytree(archive, harness)
+
+    at = _now()
+    versions = [v for v in (adapter.get("versions") or []) if isinstance(v, dict)]
+    versions.append({"files_sha": target, "at": at, "action": "rollback", "from": old_sha})
+    adapter["parent_sha"] = old_sha
+    adapter["files_sha"] = target
+    adapter["versions"] = versions
+    _write_json(adapter_path, adapter)
+    print(f"[OK] rolled back {args.task} to {target[:12]} (was {old_sha[:12]})")
     return EXIT_OK
 
 
@@ -1467,6 +1599,125 @@ def _selftest() -> int:
             )),
         )
 
+        # 17) adapter.json 版本清单 + 回滚：活态 / 不变量 / 篡改死态
+        rb_run = root / "run-rb"
+        expect_live("rollback_init", lambda: cmd_init(types.SimpleNamespace(
+            run=str(rb_run), task="rb", domain="rb-dom", surface=str(root / "s.json"),
+            k=2, mode="agg", baseline=None, root=str(root),
+        )))
+        for e in good:
+            _append_jsonl(rb_run / "ledger.jsonl", e)
+        expect_live("rollback_verify_before", lambda: cmd_verify(types.SimpleNamespace(run=str(rb_run))))
+
+        rb_tree = root / "rb-tree"
+        (rb_tree / "skills" / "alpha").mkdir(parents=True, exist_ok=True)
+        (rb_tree / "AGENTS.md").write_text("Use skill `alpha`.\nv1\n", encoding="utf-8")
+        (rb_tree / "skills" / "alpha" / "SKILL.md").write_text(
+            "---\nname: alpha\ndescription: does a thing\n---\n", encoding="utf-8"
+        )
+
+        def rb_adopt_args():
+            return types.SimpleNamespace(
+                run=str(rb_run), task="rb", domain="rb-dom", tree=str(rb_tree),
+                cue="frozen corpus", lesson="pin inputs", evidence="sha256 verified",
+                confidence="", why="",
+            )
+
+        expect_live("adopt_v1", lambda: cmd_adopt(rb_adopt_args()))
+        rb_entry = rb_run / "library" / "rb-dom" / "harnesses" / "rb"
+        adapter_v1 = _read_json(rb_entry / "adapter.json") if (rb_entry / "adapter.json").is_file() else {}
+        v1_sha = str(adapter_v1.get("files_sha") or "")
+        checks.append((
+            "adapter_first_parent_null",
+            len(v1_sha) == 64 and adapter_v1.get("parent_sha") is None,
+            f"files_sha={v1_sha[:12]} parent_sha={adapter_v1.get('parent_sha')}",
+        ))
+        checks.append((
+            "adapter_archive_written",
+            bool(v1_sha) and (rb_entry / ".versions" / v1_sha / "AGENTS.md").is_file(),
+            f"archive={rb_entry / '.versions' / v1_sha}",
+        ))
+
+        (rb_tree / "AGENTS.md").write_text("Use skill `alpha`.\nv2\n", encoding="utf-8")
+        expect_live("adopt_v2", lambda: cmd_adopt(rb_adopt_args()))
+        adapter_v2 = _read_json(rb_entry / "adapter.json")
+        v2_sha = str(adapter_v2.get("files_sha") or "")
+        checks.append((
+            "adapter_parent_links_previous",
+            bool(v2_sha) and v2_sha != v1_sha and adapter_v2.get("parent_sha") == v1_sha,
+            f"parent={str(adapter_v2.get('parent_sha'))[:12]} v1={v1_sha[:12]} v2={v2_sha[:12]}",
+        ))
+        checks.append((
+            "adapter_frozen_sha_stable",
+            bool(adapter_v1.get("frozen_sha"))
+            and adapter_v1.get("frozen_sha") == adapter_v2.get("frozen_sha"),
+            f"v1={str(adapter_v1.get('frozen_sha'))[:12]} "
+            f"v2={str(adapter_v2.get('frozen_sha'))[:12]}",
+        ))
+
+        rb_prefix = v1_sha[:8]
+        if v2_sha.startswith(rb_prefix):
+            rb_prefix = v1_sha[:12]
+        expect_live("rollback_to_v1_prefix", lambda: cmd_rollback(types.SimpleNamespace(
+            run=str(rb_run), task="rb", domain="rb-dom", to=rb_prefix,
+        )))
+        restored = _tree_files_sha(rb_entry / "harness")
+        checks.append((
+            "rollback_restores_target_sha",
+            restored == v1_sha,
+            f"tree={restored[:12]} want={v1_sha[:12]}",
+        ))
+        adapter_rb = _read_json(rb_entry / "adapter.json")
+        rb_versions = adapter_rb.get("versions") or [{}]
+        last = rb_versions[-1]
+        checks.append((
+            "rollback_history_appended",
+            last.get("action") == "rollback" and last.get("files_sha") == v1_sha
+            and last.get("from") == v2_sha and adapter_rb.get("parent_sha") == v2_sha,
+            f"last={last} parent_sha={str(adapter_rb.get('parent_sha'))[:12]}",
+        ))
+        checks.append((
+            "rollback_verify_green",
+            cmd_verify(types.SimpleNamespace(run=str(rb_run))) == EXIT_OK,
+            "cmd_verify after rollback",
+        ))
+
+        expect_dead("rollback_unknown_prefix", lambda: cmd_rollback(types.SimpleNamespace(
+            run=str(rb_run), task="rb", domain="rb-dom", to="0" * 8,
+        )))
+        expect_dead("rollback_short_prefix", lambda: cmd_rollback(types.SimpleNamespace(
+            run=str(rb_run), task="rb", domain="rb-dom", to=v1_sha[:6],
+        )))
+
+        amb_adapter = _read_json(rb_entry / "adapter.json")
+        amb_adapter["versions"] = list(amb_adapter.get("versions") or []) + [
+            {"files_sha": "f" * 64, "at": _now(), "action": "adopt"},
+            {"files_sha": "f" * 8 + "e" * 56, "at": _now(), "action": "adopt"},
+        ]
+        _write_json(rb_entry / "adapter.json", amb_adapter)
+        expect_dead("rollback_ambiguous_prefix", lambda: cmd_rollback(types.SimpleNamespace(
+            run=str(rb_run), task="rb", domain="rb-dom", to="f" * 8,
+        )))
+        _write_json(rb_entry / "adapter.json", adapter_rb)
+
+        rb_archive_v2 = rb_entry / ".versions" / v2_sha
+        rb_tamper = sorted(
+            (p for p in rb_archive_v2.rglob("*") if p.is_file()),
+            key=lambda p: p.relative_to(rb_archive_v2).as_posix(),
+        )[0]
+        raw = rb_tamper.read_bytes()
+        rb_tamper.write_bytes(b"X" + raw[1:])
+        before_tamper = _tree_files_sha(rb_entry / "harness")
+        expect_dead("rollback_tampered_archive", lambda: cmd_rollback(types.SimpleNamespace(
+            run=str(rb_run), task="rb", domain="rb-dom", to=v2_sha,
+        )))
+        after_tamper = _tree_files_sha(rb_entry / "harness")
+        checks.append((
+            "rollback_tamper_leaves_tree_intact",
+            before_tamper == after_tamper == v1_sha,
+            f"before={before_tamper[:12]} after={after_tamper[:12]} want={v1_sha[:12]}",
+        ))
+
     dead = [c for c in checks if not c[1]]
     for name, ok, detail in checks:
         print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
@@ -1529,7 +1780,7 @@ def _ns(d: dict):
         "cached": False, "attempts": 1, "confidence": "", "why": "", "strict": False,
         "experience_domain": "", "cycle": "", "experience_cli": "", "dry_run": False,
         "require_run": False, "runs_dir": "", "surface": "", "domain": "",
-        "run": "", "tree": ".",
+        "run": "", "tree": ".", "to": "",
     }
     merged = dict(defaults)
     merged.update(d)
@@ -1564,6 +1815,7 @@ def main(argv: list[str]) -> int:
             "verify": cmd_verify,
             "select": cmd_select,
             "adopt": cmd_adopt,
+            "rollback": cmd_rollback,
             "prune": cmd_prune,
             "audit": cmd_audit,
             "publish": cmd_publish,

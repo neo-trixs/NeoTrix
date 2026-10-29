@@ -40,14 +40,14 @@ impl ResonanceMatrix {
     }
 
     /// Compute effective salience for each module given raw salience vector.
-    /// effective[i] = raw[i] + mean_j(resonance[i][j] × raw[j] × 0.1)
+    /// effective[i] = raw[i] + `mean_j(resonance`[i][j] × raw[j] × 0.1)
     ///
     /// 2026-10-03 **修正一个真实算法缺陷**（非测试期望错）。
     ///
     /// 【原式】`raw[i] + Σ(resonance[i][j] × raw[j] × 0.1)`，最后 `.min(1.0)`
     /// 【问题】Σ 对**全部 (N-1)=13 个邻居**求和，而阻尼系数 `0.1` 是**固定**的
     ///   ⇒ 增益随邻居**数量**线性放大，**与各邻居的实际关联强度无关**。
-    /// 【实测证据（MODULE_COUNT=14，探针实测）】
+    /// 【`实测证据（MODULE_COUNT=14，探针实测`）】
     ///   raw 全 0.3 基底 + raw[3]=0.5 / raw[6]=0.52
     ///     ⇒ 14/14 个模块 eff **全部撞上 1.0 上限**，「不同取值数 = 1」
     ///     ⇒ argmax 在 14 个同值中取最后一个 ⇒ **winner 恒为 13**，
@@ -111,7 +111,7 @@ fn ord_nan_last(a: &f64, b: &f64) -> core::cmp::Ordering {
 }
 
 /// Compute resonance-boosted winner-take-most competition.
-/// Returns (winner_index, effective_saliences, entropy).
+/// Returns (`winner_index`, `effective_saliences`, entropy).
 pub fn resonate_and_select(
     raw_salience: &[f64; MODULE_COUNT],
     matrix: &ResonanceMatrix,

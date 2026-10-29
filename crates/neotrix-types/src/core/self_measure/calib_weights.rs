@@ -13,7 +13,7 @@
 //! **契约层 `neotrix-types`**：core 依赖它，且它不受任何 feature 门控。
 //!
 //! ## 漂移风险是真实的，不是理论上的
-//! l5 侧的旧注释写着「(与 ffi/consciousness_tree.rs 一致)」—— 即**靠人盯住**两个
+//! l5 侧的旧注释写着「(与 `ffi/consciousness_tree.rs` 一致)」—— 即**靠人盯住**两个
 //! 魔数相等。任何一侧调参而另一侧漏改，就是一处静默的行为分叉。
 //!
 //! ## 权重同源，但**公式不同**，且这是有意的
@@ -22,7 +22,7 @@
 //! * L0 `apply_metacognitive_calibration`：
 //!   `penalty = w_ece*ece + w_hce*hce`，输入含 `ece` 与 `high_conf_error_rate`。
 //! * L5 `ops.rs`：`penalty = 只 w_ece*ece` —— 该路径的 ece 由
-//!   `metacalib::expected_calibration_error` 从 SelfTest 样本算出，
+//!   `metacalib::expected_calibration_error` 从 `SelfTest` 样本算出，
 //!   **没有 hce 指标可取**，故省略该项。
 //!
 //! ⇒ 旧注释里的「一致」是**错的**。权重取同一真身，公式差异**保留**并在

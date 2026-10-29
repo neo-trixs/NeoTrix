@@ -1,0 +1,64 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - complementary "会话" [ref=f1e3]:
+      - generic [ref=f1e4]:
+        - generic [ref=f1e5]: neobot
+        - button "新对话" [ref=f1e7] [cursor=pointer]
+      - searchbox "搜索会话" [ref=f1e9]
+      - generic [ref=f1e12]:
+        - generic [ref=f1e13]: 你
+        - generic [ref=f1e14]:
+          - generic [ref=f1e15]: 本地用户
+          - generic [ref=f1e16]: 连接中…
+    - main [ref=f1e17]:
+      - generic [ref=f1e18]:
+        - button "打开设置" [ref=f1e20] [cursor=pointer]:
+          - generic [ref=f1e21]: neobot
+        - generic [ref=f1e22]:
+          - button "搜索消息" [ref=f1e23] [cursor=pointer]
+          - button "钉选" [ref=f1e24] [cursor=pointer]
+          - button "归档" [ref=f1e25] [cursor=pointer]
+          - button "打开业务工作台" [ref=f1e26] [cursor=pointer]
+          - button "面板" [pressed] [ref=f1e27] [cursor=pointer]
+      - generic [ref=f1e28]:
+        - button "回到底部"
+      - generic [ref=f1e30]:
+        - generic [ref=f1e31]:
+          - button "附件" [ref=f1e32] [cursor=pointer]
+          - textbox "消息输入" [ref=f1e33]:
+            - /placeholder: 给 neobot 发消息…
+          - button "发送" [disabled] [ref=f1e34]
+        - button "模型…" [ref=f1e37] [cursor=pointer]
+        - paragraph
+      - separator "拖动调整面板宽度（双击复位）" [ref=f1e40]
+    - complementary "面板" [ref=f1e41]:
+      - generic [ref=f1e43]:
+        - generic [ref=f1e44]: 面板
+        - generic [ref=f1e45]:
+          - button "搜索消息" [ref=f1e46] [cursor=pointer]
+          - button "刷新面板" [ref=f1e47] [cursor=pointer]
+          - button "收起面板" [ref=f1e48] [cursor=pointer]
+  - generic [ref=f1e50]:
+    - generic [ref=f1e51]:
+      - generic [ref=f1e54]:
+        - generic [ref=f1e55]: neobot
+        - generic [ref=f1e56]: 威斯迪业务部 — 外贸业务平台
+      - generic [ref=f1e57]: 用户登录
+      - generic [ref=f1e58]: 请输入账号与密码登录业务平台
+    - generic [ref=f1e59]:
+      - generic [ref=f1e60]:
+        - generic [ref=f1e61]: 用户名 / 邮箱
+        - textbox "例如：admin@wesdi.cn" [ref=f1e62]
+      - generic [ref=f1e64]:
+        - generic [ref=f1e65]: 密码
+        - textbox "至少 6 位字符" [ref=f1e66]
+      - generic [ref=f1e68]:
+        - generic [ref=f1e69] [cursor=pointer]:
+          - checkbox "记住我" [ref=f1e70]
+          - text: 记住我
+        - link "忘记密码？" [ref=f1e71] [cursor=pointer]:
+          - /url: "#"
+      - button "登录" [ref=f1e72] [cursor=pointer]
+      - generic [ref=f1e73]:
+        - paragraph [ref=f1e74]: 首次使用？请联系系统管理员获取初始账号。
+        - generic [ref=f1e75] [cursor=pointer]: 快速体验：演示账号 / 123456

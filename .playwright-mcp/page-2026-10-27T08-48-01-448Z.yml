@@ -1,0 +1,56 @@
+- generic [ref=f14e2]:
+  - complementary "会话" [ref=f14e3]:
+    - generic [ref=f14e4]:
+      - generic [ref=f14e5]: neobot
+      - button "新对话" [ref=f14e7] [cursor=pointer]
+    - searchbox "搜索会话" [ref=f14e15]
+    - generic [ref=f14e18]:
+      - generic [ref=f14e19]: 你
+      - generic [ref=f14e20]:
+        - generic [ref=f14e21]: 本地用户
+        - generic [ref=f14e22]: 非 Tauri 环境：静态预览 only
+  - main [ref=f14e23]:
+    - generic [ref=f14e24]:
+      - button "打开设置" [ref=f14e26] [cursor=pointer]:
+        - img "neobot neobot" [ref=f14e28]
+        - generic [ref=f14e38]: neobot
+      - generic [ref=f14e39]:
+        - button "搜索消息" [ref=f14e40] [cursor=pointer]
+        - button "钉选" [ref=f14e45] [cursor=pointer]
+        - button "归档" [ref=f14e49] [cursor=pointer]
+        - button "打开业务工作台" [ref=f14e54] [cursor=pointer]
+        - button "面板" [pressed] [ref=f14e61] [cursor=pointer]
+    - generic [ref=f14e65]:
+      - generic [ref=f14e67]:
+        - strong [ref=f14e68]: 开始一段对话
+        - text: 给 neobot 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。
+      - button "回到底部"
+    - generic [ref=f14e69]:
+      - generic [ref=f14e70]:
+        - button "附件" [ref=f14e71] [cursor=pointer]
+        - textbox "消息输入" [ref=f14e74]:
+          - /placeholder: 给 neobot 发消息…
+        - button "发送" [disabled] [ref=f14e75]
+      - generic [ref=f14e79]:
+        - button "模型…" [ref=f14e81] [cursor=pointer]
+        - generic:
+          - generic:
+            - generic: Enter
+            - text: 发送 ·
+            - generic: Shift
+            - text: +
+            - generic: Enter
+            - text: 换行 ·
+            - generic: /
+            - text: 命令
+      - paragraph
+    - separator "拖动调整面板宽度（双击复位）" [ref=f14e90]
+  - complementary "面板" [ref=f14e91]:
+    - generic [ref=f14e92]:
+      - generic [ref=f14e93]:
+        - generic [ref=f14e94]: 面板
+        - generic [ref=f14e95]:
+          - button "搜索消息" [ref=f14e96] [cursor=pointer]
+          - button "刷新面板" [ref=f14e101] [cursor=pointer]
+          - button "收起面板" [ref=f14e106] [cursor=pointer]
+      - paragraph [ref=f14e112]: 非 Tauri 环境：静态预览 only

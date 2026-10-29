@@ -19,3 +19,13 @@ better-ui/typography/colors/accessibility/layout/writing 六域细则已在仓�
 ## 未吸收（有因）
 - build-design/explain-interface：工具调用型，按需现查，不值得常驻节点。
 - AGENTS.md/CLAUDE.md/opencode.json：脚手架文件，无能力内容。
+
+## 证据/引文
+
+1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs
+2. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_ecc_integration.rs (line 20-60)
+3. 落点：desktop-ui/src/star-atlas-viewer.tsx (line 1-80)
+4. 落点：TODO.yml 已更新为 completed
+5. https://github.com/stanford-oval/storm (本次新吸收)：研究代理系统已熔炼到 nt_cron_gate.rs
+6. 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_cron_gate.rs (line 1-80)
+7. 落点：docs/architecture/absorption/ABSORPTION-STANFORD-OVAL-STORM-2026-10-27.md (证据文档)

@@ -1,11 +1,11 @@
-//! AbsorbValidator — 吸收验证器 trait
+//! `AbsorbValidator` — 吸收验证器 trait
 //!
-//! 对应 AIRecon 的 Critic Model 闭环：由独立模型/规则验证吸收效果
+//! 对应 `AIRecon` 的 Critic Model 闭环：由独立模型/规则验证吸收效果
 //! 迁移自 `reasoning_brain/self_iterating.rs`
 
 use crate::core::nt_core_cap::CapabilityVector;
 
-/// AbsorbValidator trait — 吸收验证器（独立于被验证方）
+/// `AbsorbValidator` trait — 吸收验证器（独立于被验证方）
 pub trait AbsorbValidator {
     fn validate_absorb(&self, after: &CapabilityVector) -> bool;
 }

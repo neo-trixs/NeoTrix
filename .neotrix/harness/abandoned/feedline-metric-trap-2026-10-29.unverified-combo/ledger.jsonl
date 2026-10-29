@@ -1,0 +1,7 @@
+{"kind": "rollout", "label": "base0", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:05:57Z"}
+{"kind": "rollout", "label": "cand0", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:06:49Z"}
+{"kind": "rollout", "label": "cand1", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:06:49Z"}
+{"kind": "rollout", "label": "final0", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:06:49Z"}
+{"kind": "session", "label": "inv0", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:07:06Z"}
+{"kind": "session", "label": "dom0", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:07:06Z"}
+{"kind": "session", "label": "combo0", "usd": 0.0, "cached": false, "attempts": 1, "at": "2026-10-29T04:07:22Z"}

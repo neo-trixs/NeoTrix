@@ -3,7 +3,7 @@ use crate::core::CapabilityVector;
 
 /// Categorizes the nature of a task for capability routing and performance prediction.
 ///
-/// **Canonical definition** — single source of truth for all NeoTrix layers.
+/// **Canonical definition** — single source of truth for all `NeoTrix` layers.
 /// Strategy: keep all 12 original variant names + add new variants from other modules.
 /// No existing variant is deleted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -170,9 +170,9 @@ pub trait KnowledgeProvider {
     fn source_weight(&self) -> f64;
 }
 
-/// A known external knowledge source that can be absorbed into the ReasoningBrain.
+/// A known external knowledge source that can be absorbed into the `ReasoningBrain`.
 ///
-/// Each variant maps to a real project/tool and provides a CapabilityVector
+/// Each variant maps to a real project/tool and provides a `CapabilityVector`
 /// representing its strengths across 23 core dimensions plus extension axes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum KnowledgeSource {

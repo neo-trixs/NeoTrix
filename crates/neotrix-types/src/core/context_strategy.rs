@@ -62,7 +62,7 @@ impl ContextStrategy {
     /// (CJK ≈ 1 token/char, 其余 ≈ 1/4 token/char, 保守上界最小 1)。
     ///
     /// 注意: `neotrix-types` 不能依赖 `neotrix-core` (依赖方向相反, 引入会成环),
-    /// 故此处复制该算法而非委托; 语义与 context_budget 保持一致, 不做本地发散。
+    /// 故此处复制该算法而非委托; 语义与 `context_budget` 保持一致, 不做本地发散。
     pub fn estimate_tokens(text: &str) -> usize {
         let mut tokens: f64 = 0.0;
         for c in text.chars() {
@@ -173,7 +173,7 @@ impl ContextStrategy {
         content.push_str(&Self::generate_index(&sections));
 
         let section_count = sections.len();
-        let section_detail_lines: usize = sections.iter().map(|s| s.len()).sum();
+        let section_detail_lines: usize = sections.iter().map(std::string::String::len).sum();
         content.push_str(&format!(
             "\n--- 文件统计 ---\n 原始大小: {} bytes | 策略: Hybrid\n 段落数: {} | 索引长度: {} chars\n",
             text.len(),
@@ -210,7 +210,7 @@ impl ContextStrategy {
         }
     }
 
-    /// 从 FileParseResult 直接应用策略
+    /// 从 `FileParseResult` 直接应用策略
     pub fn from_parse_result(result: &FileParseResult) -> ContextStrategyResult {
         Self::apply(&result.text, &result.format)
     }

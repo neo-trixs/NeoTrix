@@ -1,11 +1,11 @@
 /// Layer 1: 动态自我表征 + 因果预测器 + 假设生成 (A-05 + A-06)
 ///
-/// 从 SelfMeasure trajectory 学习子系统间线性耦合矩阵，
-/// 支持干预模拟 (equilibrium_effect) 与假设生成 (generate_hypotheses)。
+/// 从 `SelfMeasure` trajectory 学习子系统间线性耦合矩阵，
+/// 支持干预模拟 (`equilibrium_effect`) 与假设生成 (`generate_hypotheses`)。
 use super::self_measure::{SystemSnapshot, SubsystemId, RingBuffer, AwakeningReport, NUM_SUBSYSTEMS};
 use serde::{Deserialize, Serialize};
 
-/// NeoTrix 自身的命格（基于 CONSCIOUSNESS-CHARTER D1-D4/G1-G4 宪章基座）。
+/// `NeoTrix` 自身的命格（基于 CONSCIOUSNESS-CHARTER D1-D4/G1-G4 宪章基座）。
 ///
 /// 命格不是「人设口号」，而是对 L1 公理与 G1-G4 目标的「人格化表达」，
 /// 影响自我表征的行为约束与情感共情偏好。不同命格对同一用户情绪可有不同
@@ -245,7 +245,7 @@ impl SelfRepresentation {
 
     /// 当前命格的模板（None 时返回空约束，行为按宪章默认）。
     pub fn destiny_template(&self) -> Option<FateTemplate> {
-        self.destiny.map(|d| d.template())
+        self.destiny.map(Destiny::template)
     }
 }
 

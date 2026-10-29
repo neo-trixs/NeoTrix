@@ -3,7 +3,7 @@ use lopdf::dictionary;
 
 
 
-/// 判断字符串是否为可读 PDF 文本 (而非 FlateDecode 压缩数据的伪匹配)。
+/// 判断字符串是否为可读 PDF 文本 (而非 `FlateDecode` 压缩数据的伪匹配)。
 /// 压缩流乱码特征: 高控制字符密度 / 低可打印比例 / 无词边界。
 fn is_readable_pdf_text(s: &str) -> bool {
     if s.is_empty() {
@@ -553,7 +553,7 @@ fn collect_text_runs(
 }
 
 impl FileParser {
-    /// PDF 文本提取 — 首选 lopdf 完整解析 (支持 FlateDecode 压缩流 / TJ 数组 / 字体映射),
+    /// PDF 文本提取 — 首选 lopdf 完整解析 (支持 `FlateDecode` 压缩流 / TJ 数组 / 字体映射),
     /// 失败或空结果时回退到朴素正则提取 (未压缩内容流)。
     pub(super) fn extract_pdf_text(data: &[u8]) -> String {
         if let Ok(text) = Self::extract_pdf_text_lopdf(data) {
@@ -885,7 +885,7 @@ impl FileParser {
     }
 
     /// 嵌入 TTF 为 Type0/CIDFontType2/Identity-H 子集字体, 返回 (字体对象引用, 资源键, GID 编码字节)。
-    /// 仅嵌入 `text` 实际使用的字形 (按 GID), 提供 /W 宽度与 /ToUnicode。
+    /// 仅嵌入 `text` 实际使用的字形 (按 GID), 提供 /W 宽度与 /`ToUnicode`。
     fn embed_ttf_font(
         doc: &mut lopdf::Document,
         ttf: &[u8],
@@ -1245,7 +1245,7 @@ fn pdf_heading_level(line: &str) -> Option<u8> {
         return Some(segments.min(3) as u8);
     }
     // 全大写短行 (英文手册风格)
-    let ascii_letters: String = t.chars().filter(|c| c.is_ascii_alphabetic()).collect();
+    let ascii_letters: String = t.chars().filter(char::is_ascii_alphabetic).collect();
     if ascii_letters.len() >= 4
         && ascii_letters.chars().all(|c| c.is_ascii_uppercase())
         && t.chars().all(|c| c.is_ascii_uppercase() || c.is_whitespace() || !c.is_alphabetic())
@@ -1405,7 +1405,7 @@ impl FileParser {
         doc.sections = sections;
         doc.tables_markdown = Self::extract_pdf_tables(data)
             .iter()
-            .map(|t| t.to_markdown())
+            .map(PdfTable::to_markdown)
             .collect();
         doc
     }

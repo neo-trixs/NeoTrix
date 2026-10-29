@@ -91,6 +91,7 @@ pub mod nt_screen_record;
 pub mod nt_gateway;
 pub mod nt_effect_key;
 pub mod nt_engine;
+pub mod nt_ctx_gauge;
 pub mod nt_error;
 pub mod nt_evidence;
 pub mod nt_export;
@@ -286,7 +287,10 @@ pub use nt_export::{export_bundle, ExportReport};
 pub use nt_git::{GitCommit, GitFile};
 pub use nt_http_engine::{HttpEngine, HttpEngineConfig};
 pub use nt_policy::{evaluate_policy, Actor, PolicyContext, PolicyDecision};
-pub use nt_provider::{pool_models, PoolModel, Provider, NEOTRIX_CORE_MODEL, PRESETS};
+pub use nt_provider::{
+    crystal_api_key, crystal_base_url, pool_models, PoolModel, Provider, NEOTRIX_CORE_MODEL,
+    PRESETS,
+};
 pub use nt_reply_tag::{
     labels_for_turn, normalize_tools, tools_from_trace, usage_for_turn, ReplyMode, TurnLabels,
     TurnUsage,

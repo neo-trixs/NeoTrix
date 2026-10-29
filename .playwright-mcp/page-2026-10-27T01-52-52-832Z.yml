@@ -1,0 +1,52 @@
+- main [ref=f5e2]:
+  - heading "Card Duel" [level=1] [ref=f5e3]
+  - paragraph [ref=f5e4]: 每回合从私有手牌里选一张计分：多回合后总分最高者胜 · 2 人 · 种子 42
+  - status [ref=f5e5]:
+    - generic [ref=f5e6]:
+      - generic [ref=f5e7]: 回合
+      - strong [ref=f5e8]: "1"
+    - generic [ref=f5e9]:
+      - generic [ref=f5e10]: 比分
+      - strong [ref=f5e11]: "0 : 0"
+    - generic [ref=f5e12]:
+      - generic [ref=f5e13]: 回合
+      - strong [ref=f5e14]: 1/5
+  - paragraph [ref=f5e17]: 轮到玩家 0（第 1 手）
+  - generic [ref=f5e18]: round 1/5
+  - generic [ref=f5e20]:
+    - 'button "10 #0" [ref=f5e21] [cursor=pointer]':
+      - strong [ref=f5e22]: "10"
+      - generic [ref=f5e23]: "#0"
+    - 'button "50 #5" [ref=f5e24] [cursor=pointer]':
+      - strong [ref=f5e25]: "50"
+      - generic [ref=f5e26]: "#5"
+    - 'button "60 #6" [ref=f5e27] [cursor=pointer]':
+      - strong [ref=f5e28]: "60"
+      - generic [ref=f5e29]: "#6"
+    - 'button "80 #7" [ref=f5e30] [cursor=pointer]':
+      - strong [ref=f5e31]: "80"
+      - generic [ref=f5e32]: "#7"
+    - 'button "15 #1" [ref=f5e33] [cursor=pointer]':
+      - strong [ref=f5e34]: "15"
+      - generic [ref=f5e35]: "#1"
+  - generic [ref=f5e36]:
+    - generic [ref=f5e37]:
+      - text: P0
+      - strong [ref=f5e38]: "0"
+    - generic [ref=f5e39]:
+      - text: P1
+      - strong [ref=f5e40]: "0"
+  - paragraph [ref=f5e41]
+  - generic [ref=f5e42]:
+    - button "暂停（Esc）" [ref=f5e43] [cursor=pointer]
+    - button "重开（同种子 R）" [ref=f5e44] [cursor=pointer]
+    - button "换种子" [ref=f5e45] [cursor=pointer]
+    - button "声音：开（M）" [ref=f5e46] [cursor=pointer]
+  - group [ref=f5e47]:
+    - generic "规则" [ref=f5e48] [cursor=pointer]
+  - group [ref=f5e49]:
+    - generic "状态指纹（跨运行时对账）" [ref=f5e50] [cursor=pointer]
+  - group [ref=f5e51]:
+    - generic "自动化接口" [ref=f5e52] [cursor=pointer]
+  - group [ref=f5e53]:
+    - generic "操作" [ref=f5e54] [cursor=pointer]

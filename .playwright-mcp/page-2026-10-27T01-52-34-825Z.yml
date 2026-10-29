@@ -1,0 +1,39 @@
+- main [ref=f1e2]:
+  - heading "Merge Puzzle" [level=1] [ref=f1e3]
+  - paragraph [ref=f1e4]: 滑动并合并同类数字：合成目标值即胜 · 1 人 · 种子 42
+  - status [ref=f1e5]:
+    - generic [ref=f1e6]:
+      - generic [ref=f1e7]: 回合
+      - strong [ref=f1e8]: "1"
+    - generic [ref=f1e9]:
+      - generic [ref=f1e10]: 得分
+      - strong [ref=f1e11]: "0"
+    - generic [ref=f1e12]:
+      - generic [ref=f1e13]: 最高块
+      - strong [ref=f1e14]: "0"
+  - paragraph [ref=f1e16]: 轮到玩家 0（第 1 手）
+  - generic [ref=f1e17]:
+    - generic [ref=f1e21]: "2"
+    - generic [ref=f1e23]: "2"
+  - generic [ref=f1e34]:
+    - button "左移" [ref=f1e35] [cursor=pointer]
+    - button "右移" [ref=f1e36] [cursor=pointer]
+    - button "上移" [ref=f1e37] [cursor=pointer]
+    - button "下移" [ref=f1e38] [cursor=pointer]
+  - generic [ref=f1e40]:
+    - text: P0
+    - strong [ref=f1e41]: "0"
+  - paragraph [ref=f1e42]
+  - generic [ref=f1e43]:
+    - button "暂停（Esc）" [ref=f1e44] [cursor=pointer]
+    - button "重开（同种子 R）" [ref=f1e45] [cursor=pointer]
+    - button "换种子" [ref=f1e46] [cursor=pointer]
+    - button "声音：开（M）" [ref=f1e47] [cursor=pointer]
+  - group [ref=f1e48]:
+    - generic "规则" [ref=f1e49] [cursor=pointer]
+  - group [ref=f1e50]:
+    - generic "状态指纹（跨运行时对账）" [ref=f1e51] [cursor=pointer]
+  - group [ref=f1e52]:
+    - generic "自动化接口" [ref=f1e53] [cursor=pointer]
+  - group [ref=f1e54]:
+    - generic "操作" [ref=f1e55] [cursor=pointer]

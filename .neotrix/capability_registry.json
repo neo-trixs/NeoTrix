@@ -549,6 +549,70 @@
       "rationale": "插件清单里的 count 快照是漂移点：别的窗口加插件或加门就会让快照过期，门红在别人的增量上 ⇒ 改清单时顺手按实测刷新快照，否则下一个 agent 会去「修」正确代码",
       "signal": 0.7,
       "promoted_at": 1792549962
+    },
+    {
+      "domain": "mind",
+      "capability": "failure_recovery",
+      "action": "strengthen_or_bud",
+      "rationale": "经验 '顺序很关键：先删 7 个死工具（tool_count 断言 9→2），再把 2 条 game 能力登记进市场清单。反过来做会让方案 T8 判据（GameToolRegistry 工具数 == 派发器数）变成 9 vs 2，只能靠放宽判据收场，等于把门改成不会失败的门。验收：cargo test -p neotrix --lib nt_game 绿、tool_count()==2、config/mcp-tools-snapshot.json 不变。' 命中能力标签 'failure_recovery' 于域 Mind, 应强化对应能力节点 | ⛔ 未命中已注册能力（路由标签 'failure_recovery' 无提供者）",
+      "signal": 0.78,
+      "promoted_at": 1793062832
+    },
+    {
+      "domain": "core",
+      "capability": "build_hygiene",
+      "action": "strengthen_or_bud",
+      "rationale": "经验 '约束链：① manifest_entry() 运行期优先读 JSON，JSON 缺失才回退编译期常量 ⇒ 只在 JSON 的 id 回退时凭空消失；② check-executor-registry.sh / nt_trade_plugin_wiring.py / nt_registry_audit.py 三道门都按源码文本正则解析 `pub const TRADE_MANIFEST: &[ManifestEntry] = &[ ... ];` ⇒ 不能改 include_str! 或任何非字面形式；③ 声称 Executable 的 id 必须有 register_dispatcher/pairs 登记，否则 check-executor-registry.sh 红。' 命中能力标签 'build_hygiene' 于域 Core, 应强化对应能力节点 | ⛔ 未命中已注册能力（路由标签 'build_hygiene' 无提供者）",
+      "signal": 0.76,
+      "promoted_at": 1793062832
+    },
+    {
+      "domain": "NT-META",
+      "capability": "consciousness::meta_cognition",
+      "action": "awakening_note",
+      "rationale": "判据：① 报错行与定义行在同一文件却互相看不见 ⇒ 先怀疑读到半份文件，不是真缺符号；② 必须记下文件 mtime 与复跑时间；③ 复跑转绿就按「瞬时态」记录，禁止写进交接件当既有红，否则下一个窗口会去代修一个不存在的 bug。对应本仓 R",
+      "signal": 0.74,
+      "promoted_at": 1793062832
+    },
+    {
+      "domain": "meta",
+      "capability": "schema_migration",
+      "action": "strengthen_or_bud",
+      "rationale": "经验 '照抄错误指引的代价：去创建一个不该存在的 domain_plugins.rs（多一棵树），或以为有 5 个迁移点而漏改。正确做法：动手前对交接件的每个路径做 ls/test -f、每个数字做 rg -c，不符就先在交接件原处书面纠正（不删原判），再按实测执行。' 命中能力标签 'schema_migration' 于域 Meta, 应强化对应能力节点 | ⛔ 未命中已注册能力（路由标签 'schema_migration' 无提供者）",
+      "signal": 0.74,
+      "promoted_at": 1793062832
+    },
+    {
+      "domain": "NT-META",
+      "capability": "consciousness::meta_cognition",
+      "action": "awakening_note",
+      "rationale": "教训分两层：① 判「路径写错」前必须读计划原文，计划说「新增」的文件不存在是正常态，不是 rot；② 数字 rot 才是真 rot —— 「5 处」在方案里有明确所指（5 个跨 crate 消费者 / 5 处手写 ensure 调用），交接",
+      "signal": 0.76,
+      "promoted_at": 1793062898
+    },
+    {
+      "domain": "world",
+      "capability": "security_governance",
+      "action": "strengthen_or_bud",
+      "rationale": "经验 'Adopted harness `web-intelligence-harvest-routing` (domain `web-intelligence`): 落地面不在可编辑面 ⇒ 能力对治理不可见：nt_find 命中 10/10 只证明机器索引能路由，而 skills index 7 个关键词 0 命中、AGENTS.md 0 命中 ⇒ 受治面（harness editable）仍发现不了该能力；补齐 SKILL.md 后 scan --mode bundle --strict 退出 0 且 skill-gate 63/63 三段式完整 0 findings. Trigger: 要在受治面上让下一个窗口发现外部情报能力，必须写成 plugins/skills/**/SKILL.md 并进 index.json；只加 .neotrix/task-index.json 条目不算——该路径不在 harness editable 面上.' 命中能力标签 'security_governance' 于域 World, 应强化对应能力节点 | ⛔ 未命中已注册能力（路由标签 'security_governance' 无提供者）",
+      "signal": 0.7,
+      "promoted_at": 1793243075
+    },
+    {
+      "domain": "NT-META",
+      "capability": "consciousness::meta_cognition",
+      "action": "awakening_note",
+      "rationale": "Adopted harness `agent-instructions` (domain `agent-instructions`): always-on 字符帽是可证伪的真门：AGENTS.md 灌到 14390 字符被 scan 拒，当",
+      "signal": 0.7,
+      "promoted_at": 1793243075
+    },
+    {
+      "domain": "world",
+      "capability": "tool_routing",
+      "action": "strengthen_or_bud",
+      "rationale": "经验 'Adopted harness `feedline-metric-trap` (domain `web-intelligence`): 路由实测 8/8 命中 feedline-liveness；其他 6 个域意图 top1 changed=0，无抢路由；四门退出码全 0. Trigger: 任务索引触发词映射到 feedline-liveness，SKILL.md 防坑判据 5/5.' 命中能力标签 'tool_routing' 于域 World, 应强化对应能力节点 | ⛔ 未命中已注册能力（路由标签 'tool_routing' 无提供者）",
+      "signal": 0.7,
+      "promoted_at": 1793248023
     }
   ],
   "nodes": [

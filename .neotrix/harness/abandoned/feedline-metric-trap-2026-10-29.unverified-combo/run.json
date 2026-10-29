@@ -1,0 +1,11 @@
+{
+  "task": "feedline-metric-trap",
+  "domain": "web-intelligence",
+  "k": 1,
+  "mode": "agg",
+  "baseline": 0.0,
+  "created": "2026-10-29T04:05:56Z",
+  "surface_name": "neotrix-agent-surface",
+  "surface_source": ".neotrix/harness/neotrix-surface.json",
+  "root": "/Users/neo/Downloads/neotrix"
+}

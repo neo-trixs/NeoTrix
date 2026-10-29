@@ -1,4 +1,4 @@
-//! Unified ConsciousnessState types — consolidates 7 scattered definitions.
+//! Unified `ConsciousnessState` types — consolidates 7 scattered definitions.
 //!
 //! Three distinct roles:
 //! - `ConsciousnessPhase` — GWT state machine phases (Idle/Processing/Broadcasting)
@@ -122,7 +122,7 @@ pub struct ConsciousnessSnapshot {
 // 4. Capability-layer ConsciousnessState (backward compat)
 // ════════════════════════════════════════════════════════════════
 
-/// LayerDescriptor identifier (capability layer).
+/// `LayerDescriptor` identifier (capability layer).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LayerDescriptor {
     pub id: u8,

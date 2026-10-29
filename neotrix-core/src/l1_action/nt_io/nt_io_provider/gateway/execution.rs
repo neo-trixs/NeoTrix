@@ -580,6 +580,10 @@ impl GatewayV2 {
         let mut used_names: Vec<String> = Vec::new();
         let chain = self.quota_aware_fallback_chain(&request.model, &used_names, 3);
         let mut fatal_error: Option<LlmError> = None;
+        // 溢出反应产物（窗口/请求侧）：一旦某 provider 报 context_length_exceeded，
+        // 本链后续一律改用「装得下」的版本 —— 目标是让对话不断，而不是让每个候选
+        // 各自撞一次墙。None = 未发生过溢出 ⇒ 与改动前逐字节一致。
+        let mut overflow_request: Option<LlmRequest> = None;
 
         for name in chain {
             if used_names.contains(&name) { continue; }
@@ -591,7 +595,9 @@ impl GatewayV2 {
                     if !state.rate_limiter.allow_request(20.0) { continue; }
                 }
             }
-            let (result, callctx) = self.call_provider_traced(&name, request).await;
+            let (result, callctx) = self
+                .call_provider_traced(&name, overflow_request.as_ref().unwrap_or(request))
+                .await;
             let elapsed = start.elapsed().as_millis() as f64;
             match result {
                 Ok(response) => {
@@ -657,6 +663,18 @@ impl GatewayV2 {
                         }
                     }
                     self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal, Usage::default(), callctx);
+                    // ── 溢出反应（窗口/请求侧，2026-10-29）──
+                    // 目标是「对话不因 context_length_exceeded 中断」：先压请求，压不进
+                    // 就动本地窗口（扩/缩一档），然后本链改用装得下的版本继续试。
+                    // 非溢出错误 ⇒ recover 直接返回 None，路径与改动前一致。
+                    if let Some(adjusted) = super::nt_ctx_overflow::recover(&name, request, &err).await {
+                        log::info!(
+                            "[gateway] overflow recovered on '{}' — chain continues with fitted request",
+                            name
+                        );
+                        overflow_request = Some(adjusted);
+                        continue;
+                    }
                     if matches!(err, LlmError::Authentication(_) | LlmError::InvalidRequest(_)) {
                         fatal_error = Some(err);
                         break;
@@ -690,7 +708,13 @@ impl GatewayV2 {
 
         let result = match fatal_error {
             Some(f) => Err(f),
-            None => self.attempt_aggressive_retry(request).await,
+            // 最后一搏也用「装得下」的版本：链上只有本地一个 provider 时（桌面单机
+            // 的常态），若不带上反应层的产物，原请求会在 aggressive retry 里**再撞
+            // 一次同一个墙** —— 那就等于没修。
+            None => {
+                self.attempt_aggressive_retry(overflow_request.as_ref().unwrap_or(request))
+                    .await
+            }
         };
         if let Ok(guard) = self.tracer.read() {
             if let Some(tracer) = guard.as_ref() {
@@ -1169,6 +1193,11 @@ impl GatewayV2 {
         usage: Usage,
         ctx: CallContext,
     ) {
+        // 窗口压力台账（与出口账同点收敛）：成功/失败都记一笔，供 `pressure_ratio`
+        // 的分母用。放在 observer 之外 —— 没装 observer 时账也得是真的。
+        if success {
+            neotrix_neobot::nt_ctx_gauge::record_success();
+        }
         if let Ok(guard) = self.observer.read() {
             if let Some(ref obs) = *guard {
                 let composition = CompositionReport::build(ctx.composition, usage.prompt_tokens);

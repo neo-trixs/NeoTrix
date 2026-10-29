@@ -7,7 +7,7 @@ use std::path::Path;
 /// Schema version — bump when breaking changes are made to persisted structures.
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 
-/// Latest NeoTrix store format version.
+/// Latest `NeoTrix` store format version.
 pub const STORE_FORMAT_VERSION: &str = "neotrix-store-v1";
 
 fn now_unix() -> i64 {
@@ -71,7 +71,7 @@ pub fn read_envelope<T: serde::de::DeserializeOwned>(
     }
 
     // Check schema version (allow reading older versions)
-    if let Some(ver) = value.get("schema_version").and_then(|v| v.as_u64()) {
+    if let Some(ver) = value.get("schema_version").and_then(serde_json::Value::as_u64) {
         if ver > CURRENT_SCHEMA_VERSION as u64 {
             return Err(format!(
                 "schema version {} > current {}, upgrade required",

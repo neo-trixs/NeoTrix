@@ -15,6 +15,19 @@ pub enum GoalState {
     Failed,
 }
 
+impl GoalState {
+    /// 稳定的文本名（CLI 输出与 JSON 共用，避免依赖 `Debug` 拼写）。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            GoalState::Active => "active",
+            GoalState::WaitingForHuman => "waiting-for-human",
+            GoalState::Blocked => "blocked",
+            GoalState::Completed => "completed",
+            GoalState::Failed => "failed",
+        }
+    }
+}
+
 /// 目标（loopx Goal 对位）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Goal {
@@ -27,6 +40,10 @@ pub struct Goal {
     pub evidence: Vec<Evidence>,
     pub quota: Quota,
     pub created_at_ms: i64,
+    /// 负责人/所属会话。`serde(default)` 让 2026-10-28 之前无此字段的
+    /// 持久化文件仍可读（当时无持久化，保留默认是防未来迁移断裂）。
+    #[serde(default)]
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,7 +93,13 @@ impl Goal {
                 used_cost_usd: 0.0,
             },
             created_at_ms: unix_ms(),
+            owner: None,
         }
+    }
+
+    /// 设置负责人（不校验内容，调用方负责语义）。
+    pub fn set_owner(&mut self, owner: &str) {
+        self.owner = Some(owner.to_string());
     }
 
     /// 是否应继续（quota should-run）
@@ -254,5 +277,66 @@ mod tests {
         g.consume_turn(0.5);
         assert_eq!(g.quota.used_turns, 1);
         assert_eq!(g.quota.used_cost_usd, 0.5);
+    }
+
+    /// 持久化的前提：状态机必须能字节级往返。
+    ///
+    /// 判据：`used_turns` 与 `state` 经 serde 往返后不丢；`owner` 缺省可读。
+    /// 这条是 CLI `goal start` 之后 kill -9 重启仍能读到同一 goal 的最小证据。
+    #[test]
+    fn serde_round_trip_preserves_progress() {
+        let mut g = Goal::new("g1", "objective", "scope");
+        g.add_todo("first");
+        g.add_gate("approve");
+        g.consume_turn(0.25);
+        g.set_owner("window-a");
+        g.block("waiting on approval");
+
+        let encoded = serde_json::to_string(&g);
+        assert!(encoded.is_ok(), "serialize must succeed: {encoded:?}");
+        let encoded = encoded.unwrap_or_default();
+        assert!(!encoded.is_empty());
+
+        let decoded: Option<Goal> = serde_json::from_str(&encoded).ok();
+        assert!(decoded.is_some(), "deserialize must succeed");
+        if let Some(back) = decoded {
+            assert_eq!(back.quota.used_turns, 1, "used_turns must survive");
+            assert_eq!(back.quota.used_cost_usd, 0.25);
+            assert_eq!(back.state, GoalState::Blocked);
+            assert_eq!(back.todos.len(), 1);
+            assert_eq!(back.gates.len(), 1);
+            assert_eq!(back.owner.as_deref(), Some("window-a"));
+        }
+    }
+
+    /// 旧文件兼容：没有 `owner` 字段的 JSON 仍然可读（`serde(default)`）。
+    #[test]
+    fn legacy_payload_without_owner_decodes() {
+        let payload = r#"{
+            "id": "g-old",
+            "objective": "o",
+            "scope": "s",
+            "state": "Active",
+            "todos": [],
+            "gates": [],
+            "evidence": [],
+            "quota": {"max_turns": 10, "used_turns": 3, "max_cost_usd": 1.0, "used_cost_usd": 0.0},
+            "created_at_ms": 0
+        }"#;
+        let decoded: Option<Goal> = serde_json::from_str(payload).ok();
+        assert!(decoded.is_some(), "payload without owner must decode");
+        if let Some(g) = decoded {
+            assert_eq!(g.quota.used_turns, 3);
+            assert!(g.owner.is_none());
+        }
+    }
+
+    #[test]
+    fn goal_state_text_names_are_stable() {
+        assert_eq!(GoalState::Active.as_str(), "active");
+        assert_eq!(GoalState::WaitingForHuman.as_str(), "waiting-for-human");
+        assert_eq!(GoalState::Blocked.as_str(), "blocked");
+        assert_eq!(GoalState::Completed.as_str(), "completed");
+        assert_eq!(GoalState::Failed.as_str(), "failed");
     }
 }

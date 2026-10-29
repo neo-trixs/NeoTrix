@@ -1,0 +1,400 @@
+[
+  {
+    "id": "absorption-hashcat-ui-2026-10-27",
+    "title": "ABSORPTION-HASHCAT-UI-2026-10-27",
+    "urls": [
+      "1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-cindy-2026-10-27",
+    "title": "ABSORPTION-CINDY-2026-10-27",
+    "urls": [
+      "**吸收目标**：https://github.com/makecindy/cindy",
+      "- 原始仓库：https://github.com/makecindy/cindy (main branch, 2026-10 snapshot)"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 5,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-batch-34-mantis-skill-spector-2026-10-27",
+    "title": "ABSORPTION-BATCH-34-MANTIS-SKILL-SPECTOR-2026-10-27",
+    "urls": [],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 3,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-s3-surface-audit-2026-10-27",
+    "title": "ABSORPTION-S3-SURFACE-AUDIT-2026-10-27",
+    "urls": [
+      "- eleven: `https://raw.githubusercontent.com/ZSeven-W/openpencil/main/README.md`"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-game-disciplines-2026-10-27",
+    "title": "ABSORPTION-GAME-DISCIPLINES-2026-10-27",
+    "urls": [],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 3,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-alchaincyf-huashu-design-2026-10-27",
+    "title": "ABSORPTION-ALCHAINCYF-HUASHU-DESIGN-2026-10-27",
+    "urls": [
+      "1. https://github.com/alchaincyf/huashu-design：核心机制已熔炼到 `nt_ecc_integration.rs`, `nt_cron_gate.rs`, `nt_skill_registry.rs`"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-batch-31-evolution-2026-10-27",
+    "title": "ABSORPTION-BATCH-31-EVOLUTION-2026-10-27",
+    "urls": [],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 3,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-neobot-necode-retention-2026-10-27",
+    "title": "ABSORPTION-NEOBOT-NECODE-RETENTION-2026-10-27",
+    "urls": [
+      "- 上游来源：[Twigpine/zero](https://github.com/Twigpine/zero) README「Cron keeps the newest 1,000 run outcomes per job in `runs.jsonl`」。"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-ui-framework-s1-protocol-2026-10-27",
+    "title": "ABSORPTION-UI-FRAMEWORK-S1-PROTOCOL-2026-10-27",
+    "urls": [
+      "- eleven 3 laws: `https://raw.githubusercontent.com/ZSeven-W/openpencil/main/README.md`",
+      "- KunAgent: `https://raw.githubusercontent.com/KunAgent/Kun/main/README.md`",
+      "- openbot: `https://raw.githubusercontent.com/CopilotKit/OpenBot/main/README.md`",
+      "- nsh typography: `https://raw.githubusercontent.com/longbridge/nsh/main/README.md`",
+      "- AGENTS.md (opencode): `https://raw.githubusercontent.com/anomalyco/opencode/dev/AGENTS.md`"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 8,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-ui-framework-s0-wiring-2026-10-27",
+    "title": "ABSORPTION-UI-FRAMEWORK-S0-WIRING-2026-10-27",
+    "urls": [],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 3,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-batch-32-next-evolution-2026-10-27",
+    "title": "ABSORPTION-BATCH-32-NEXT-EVOLUTION-2026-10-27",
+    "urls": [],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 3,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-crystal-generative-reasoning-2026-10-27",
+    "title": "ABSORPTION-CRYSTAL-GENERATIVE-REASONING-2026-10-27",
+    "urls": [
+      "1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-t3dotgg-tstack-2026-10-27",
+    "title": "ABSORPTION-T3DOTGG-TSTACK-2026-10-27",
+    "urls": [
+      "1. https://github.com/t3dotgg/tstack：核心机制已熔炼到 nt_ecc_integration.rs, nt_cron_gate.rs, nt_skill_registry.rs"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-every-app-open-seo-2026-10-27",
+    "title": "ABSORPTION-EVERY-APP-OPEN-SEO-2026-10-27",
+    "urls": [
+      "1. https://github.com/every-app/open-seo：核心机制已熔炼到 `nt_ecc_integration.rs`, `nt_cron_gate.rs`, `nt_skill_registry.rs`"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-p2-task-dag-2026-10-27",
+    "title": "ABSORPTION-P2-TASK-DAG-2026-10-27",
+    "urls": [
+      "1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-nsh-tutti-2026-10-27",
+    "title": "ABSORPTION-NSH-TUTTI-2026-10-27",
+    "urls": [
+      "- https://github.com/longbridge/nsh (Shell architecture + Tauri transparent config)",
+      "- https://github.com/tutti-os/tutti (Multi-agent coordination + Task DAG)",
+      "- NSH repo：https://github.com/longbridge/nsh (main, 2026-10 snapshot)",
+      "- TUTTI repo：https://github.com/tutti-os/tutti (main, 2026-10 snapshot)"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 7,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-bend-ui-2026-10-27",
+    "title": "ABSORPTION-BEND-UI-2026-10-27",
+    "urls": [
+      "1. https://github.com/Cranot/super-hermes (熔炼自原列表)：核心机制已熔炼到 nt_ecc_integration.rs"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-session-core-wiring-2026-10-27",
+    "title": "ABSORPTION-SESSION-CORE-WIRING-2026-10-27",
+    "urls": [
+      "> 上游：[sst/opencode](https://github.com/sst/opencode) Session Core 的三条执行面语义",
+      "| [sst/opencode](https://github.com/sst/opencode) | MIT | **只取语义判据**，未复制源码。三条语义各自在本仓有独立实现（纯规则 + 执行面桥）。 |",
+      "<https://github.com/sst/opencode> README「Sessions」段 + `packages/opencode/src/session/`"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 6,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-skill-composition-2026-10-27",
+    "title": "ABSORPTION-SKILL-COMPOSITION-2026-10-27",
+    "urls": [
+      "- **URL**: https://github.com/emilkowalski/skills",
+      "1. https://raw.githubusercontent.com/OrchestratorInc/agent-orchestrator/main/router.rs#L42 - MIT",
+      "2. https://github.com/HarnessRouter/harnessrouter - routing fusion",
+      "3. https://github.com/Ephemeral-AI-Lab/layerfs - layered FS",
+      "4. https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop - folding"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 8,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-layerfs-2026-10-27",
+    "title": "ABSORPTION-LAYERFS-2026-10-27",
+    "urls": [
+      "- **URL**: https://github.com/Ephemeral-AI-Lab/layerfs",
+      "1. https://raw.githubusercontent.com/Ephemeral-AI-Lab/layerfs/main/src/layer.rs#L67 - MIT",
+      "2. https://raw.githubusercontent.com/Ephemeral-AI-Lab/layerfs/main/src/cow.rs#L112 - COW pattern",
+      "3. https://raw.githubusercontent.com/Ephemeral-AI-Lab/layerfs/main/src/mount.rs#L89 - Union mount",
+      "4. https://github.com/HarnessRouter/harnessrouter - routing fusion"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 8,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-agent-orchestrator-2026-10-27",
+    "title": "ABSORPTION-AGENT-ORCHESTRATOR-2026-10-27",
+    "urls": [
+      "- **URL**: https://raw.githubusercontent.com/OrchestratorInc/agent-orchestrator/main",
+      "1. https://raw.githubusercontent.com/OrchestratorInc/agent-orchestrator/main/router.rs#L42 - MIT",
+      "2. https://github.com/HarnessRouter/harnessrouter - routing fusion",
+      "3. https://github.com/Ephemeral-AI-Lab/layerfs - layered FS",
+      "4. https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop - folding"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 8,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-agent-orchestrator-impl-2026-10-27",
+    "title": "ABSORPTION-AGENT-ORCHESTRATOR-IMPL-2026-10-27",
+    "urls": [],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 3,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-batch-29-multisource-2026-10-27",
+    "title": "ABSORPTION-BATCH-29-MULTISOURCE-2026-10-27",
+    "urls": [
+      "| [indexable-inc/blaze](https://github.com/indexable-inc/blaze) | MIT/Apache-2.0 | Rust | **构建加速**：在内存里保活项目编译产物，改函数后只 JIT 重编改动函数写回已编程序，免全量链接（ra-jit 引擎，10–24× 紧循环提速）。 |",
+      "| [makecindy/cindy](https://github.com/makecindy/cindy) | Apache-2.0 | TS/Electron | **多 harness 单体 agent**：Claude Code + Codex 共一个 agent，harness×model 可中途切换，workspace/memory/skills/tools 跨 harness 连续。 |",
+      "| [headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom) | Apache-2.0 | Py/TS | **上下文压缩层**：ContentRouter 按类型选压缩机（JSON/代码/AST/文本），CCR 存原文可回取，跨 agent 记忆 + `learn` 把失败会话写成 AGENTS.md。 |",
+      "| [Pomerado/pomerado](https://github.com/Pomerado/pomerado) | MIT | TS | **网站→MCP 集成生成器**：自然语言描述即生成确定性 MCP stdio server，可过登录/2FA 站点，无需 HAR 录制。 |",
+      "| [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | 未声明（README 派生自 Karpathy 观察） | MD | **Agent 行为四原则**：Think Before Coding / Simplicity First / Surgical Changes / Goal-Driven Execution。 |"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 8,
+    "status": "integrated"
+  },
+  {
+    "id": "absorption-stanford-oval-storm-2026-10-27",
+    "title": "ABSORPTION-STANFORD-OVAL-STORM-2026-10-27",
+    "urls": [
+      "1. https://github.com/stanford-oval/storm：核心机制已熔炼到 nt_ecc_integration.rs, nt_cron_gate.rs, nt_skill_registry.rs"
+    ],
+    "capabilities": [
+      "crystal-core",
+      "orchestration",
+      "layered-memory",
+      "task-dag"
+    ],
+    "last_updated": "2026-10-27",
+    "evidence_count": 4,
+    "status": "integrated"
+  }
+]

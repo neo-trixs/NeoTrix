@@ -1,0 +1,6 @@
+{"candidates": [
+  {"label": "cand0", "score": 0.5, "cost_usd": 0.0, "delivered": true,
+   "why": "只在 task-index 加条目 + 补 4 个触发词：路由实测 8/8 命中 feedline-liveness，但 SKILL.md 的防坑判据 0/5（不会变绿的指标这条教训仍然不在受治面上）"},
+  {"label": "cand1", "score": 1.0, "cost_usd": 0.0, "delivered": true,
+   "why": "task-index 条目 + SKILL.md 判据 0（别让永远不会变绿的指标当门）：路由 8/8 且防坑判据 5/5，且其他 6 个域意图 top1 改动 0（无抢路由）；INV 面 skill-gate/feedline/harvest/find-audit 四门退出码全 0"}
+]}

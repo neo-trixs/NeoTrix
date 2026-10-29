@@ -1,7 +1,7 @@
-//! Unified NtError hierarchy — consolidates NeoTrixError, L1Error, FFI errors.
+//! Unified `NtError` hierarchy — consolidates `NeoTrixError`, `L1Error`, FFI errors.
 //!
 //! Design:
-//! - `NtError` is the root enum for all NeoTrix errors
+//! - `NtError` is the root enum for all `NeoTrix` errors
 //! - `ErrorKind` groups errors by domain (io, config, network, brain, etc.)
 //! - `From` implementations enable `?` operator across the codebase
 //! - `Display` produces human-readable messages
@@ -14,7 +14,7 @@ use std::path::PathBuf;
 // NtError — unified root error type
 // ════════════════════════════════════════════════════════════════
 
-/// Unified NeoTrix error type.
+/// Unified `NeoTrix` error type.
 ///
 /// Every subsystem returns `Result<T, NtError>`. Domain-specific error types
 /// convert into `NtError` via `From` impls.
@@ -72,7 +72,7 @@ pub enum NtError {
     // ── Capability ──────────────────────────────────────────────
     /// Operation not yet implemented.
     NotImplemented(String),
-    /// Alias for NotImplemented (backward compat).
+    /// Alias for `NotImplemented` (backward compat).
     Unimplemented(String),
     /// Generic operation failure.
     OperationFailed(String),
@@ -242,7 +242,7 @@ impl NtError {
         Self::Steer(msg.into())
     }
 
-    /// Wrap an arbitrary error into NtError::Internal.
+    /// Wrap an arbitrary error into `NtError::Internal`.
     pub fn internal(err: impl std::error::Error + Send + Sync + 'static) -> Self {
         Self::Internal(Box::new(err))
     }

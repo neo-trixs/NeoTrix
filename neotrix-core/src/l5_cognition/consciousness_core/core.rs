@@ -260,6 +260,25 @@ impl ConsciousnessCoreHandle {
         // advance_tick 持有点：有晶体则每 tick 推进晶体时钟（E2-runtime）。
         if let Some(crystal) = self.crystal.as_mut() {
             crystal.advance_tick();
+            // 动态上下文窗口闭环（2026-10-29）：每 tick 把网关侧的窗口压力读进
+            // 晶体能力坐标系（`capabilities["context_pressure"]`），并把对话预算的
+            // 数字推给 L1 的「装窗」逻辑 ⇒ 出口压缩与预算共用同一份数字。
+            // 纯读数 + 一次 map 写入，无 IO、无重启、失败不影响 tick。
+            crate::l5_cognition::nt_crystal_core::nt_context_pressure::publish_default_limits();
+            let pressure = crate::l5_cognition::nt_crystal_core::nt_context_pressure::context_pressure();
+            crate::l5_cognition::nt_crystal_core::nt_context_pressure::record_in_state(crystal, &pressure);
+            let d = crate::l5_cognition::nt_crystal_core::nt_context_pressure::regulation_directive(&pressure);
+            if d != crate::l5_cognition::nt_crystal_core::nt_context_pressure::PressureDirective::None {
+                log::info!(
+                    "[consciousness-tick] context pressure {:.2} → directive={} (deficit={} tok)",
+                    pressure.ratio, d.as_str(), pressure.deficit_tokens
+                );
+            }
+            // 每 tick 的健康检查（目标 §4）：档位必须落在 [floor, ceiling] 内。
+            // 只报不改 —— 把一次读数抖动变成重启风暴是更糟的失败模式。
+            if let Err(e) = crate::l5_cognition::nt_crystal_core::nt_context_pressure::dynamic_ctx_health() {
+                log::warn!("[consciousness-tick] dynamic ctx unhealthy: {e}");
+            }
         }
         // E2-runtime 全量加载：agents（全局存活表）＋skills（索引一次解析/ tick）。
         // tools：无全局只读入口（需 agent.rs 加 mcp_global_tool_names，见注记），暂空；

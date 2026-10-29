@@ -700,6 +700,36 @@
           "output_contract": "窗口清单（id/owner/bounds pt）、自证命中元素名、截图文件路径、三面对账结论（文件系统 + 遥测 ledger + 截图）",
           "license": "MIT (repo license; 本仓方法沉淀，非上游移植)",
           "dependencies": []
+        },
+        "web-intel-harvest": {
+          "description": "抓外部情报（GitHub 同域 / crates.io 可安装性 / arXiv）并接入既有摄入管线",
+          "triggers": [
+            "GitHub 检索",
+            "crates.io 可安装性",
+            "yanked 普查",
+            "许可双证",
+            "arXiv 文献",
+            "自动化抓信息",
+            "情报采集",
+            "网页 AI 情报",
+            "web2api 同域实现"
+          ],
+          "exclusions": [
+            "抓需登录态/PoW 的页面（属采集面，人工+浏览器）",
+            "分页未走全时下「同域不存在」的否定结论",
+            "并发多开或调大 --max-pages（匿名 API 60 req/h）",
+            "代码吸收本身（走 external-absorption）"
+          ],
+          "output_contract": "逐条 [crate]/[github]/[papers] 结论 + [bridge] 入队条数 + [daily-intel] 落盘路径；台账每行带 license.quotability 与 verdict.installable 及穷举标记；退出码 0/1/2/3",
+          "tags": [
+            "github",
+            "crates.io",
+            "arxiv",
+            "intel",
+            "license"
+          ],
+          "dependencies": [],
+          "license": "MIT"
         }
       }
     },
@@ -1769,6 +1799,11 @@
       "category": "shield",
       "file": "shield/agent-threat-matrix/SKILL.md",
       "description": "\"类 Claw 智能体杀伤链威胁矩阵 — 6 阶段 36 威胁 × 仓内控制点对账、防御反推与缺口登记\"",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "dev-tools/web-intel-harvest": {
+      "category": "dev-tools",
+      "file": "dev-tools/web-intel-harvest/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     }
   },

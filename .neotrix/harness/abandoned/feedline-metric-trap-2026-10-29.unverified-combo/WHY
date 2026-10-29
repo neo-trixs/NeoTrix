@@ -1,0 +1,1 @@
+combo0 记录前探针实际崩溃（top1 helper 把 list 又包了一层 -> AttributeError），账本上却留下一条 session/combo0 = 账本条目没有对应的真实执行。与 web-intelligence-2026-10-29.unverified-restart 同型，宁可重开不补数字。

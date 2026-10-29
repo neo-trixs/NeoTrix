@@ -71,7 +71,7 @@ impl GlobalWorkspace {
     /// Full resonance-aware broadcast cycle.
     ///
     /// 1. Collects raw activations from all specialist modules
-    /// 2. Runs resonance competition (resonate_cycle)
+    /// 2. Runs resonance competition (`resonate_cycle`)
     /// 3. Broadcasts winner and resonance clusters
     /// 4. Updates module activations with effective salience
     /// 5. Stores resonance report for future queries

@@ -4,9 +4,9 @@ pub trait SearchBackend {
     fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchResult>, String>;
 }
 
-/// Unified search result type for NeoTrix.
+/// Unified search result type for `NeoTrix`.
 /// 
-/// This is the canonical SearchResult used across all search domains.
+/// This is the canonical `SearchResult` used across all search domains.
 /// Domain-specific search results should use this as the base type.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchResult {
@@ -29,7 +29,7 @@ pub struct SearchResult {
 }
 
 impl SearchResult {
-    /// Create a new SearchResult with minimal fields
+    /// Create a new `SearchResult` with minimal fields
     pub fn new(id: impl Into<String>, title: impl Into<String>, url: impl Into<String>) -> Self {
         Self {
             id: id.into(),

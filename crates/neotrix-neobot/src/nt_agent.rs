@@ -1104,11 +1104,27 @@ fn run_loop(
         };
         // 压缩原本**静默**（早退无痕迹）⇒ 排查「为什么没压」只能靠猜。
         //    ⇒ 这里留一行**可观测**（成功/无需/失败三态各一句）。
+        // 动态窗口闭环（2026-10-29）：窗口吃紧 ⇒ **更早压、压得略狠**（口径见
+        // `pressure_compaction_limits` 的三条硬边界）。压力来自 `nt_ctx_gauge`
+        // —— 与网关、晶体读的是同一份台账（同 crate，无分层问题）。
+        let gauge = crate::nt_ctx_gauge::CtxGauge::snapshot();
+        let pressure = gauge.pressure_ratio(gauge.successes);
+        let (keep, max_chars) = crate::nt_compaction::pressure_compaction_limits(
+            crate::nt_store::HISTORY_SEED_MAX_ITEMS,
+            crate::nt_store::HISTORY_SEED_MAX_CHARS,
+            pressure,
+        );
+        if keep != crate::nt_store::HISTORY_SEED_MAX_ITEMS {
+            eprintln!(
+                "neobot: 窗口压力 {pressure:.2} ⇒ 压缩口径收紧 {}→{keep} 条 / {}→{max_chars} 字",
+                crate::nt_store::HISTORY_SEED_MAX_ITEMS, crate::nt_store::HISTORY_SEED_MAX_CHARS
+            );
+        }
         match crate::nt_compaction::maybe_persist_compaction_with(
             store,
             cid,
-            crate::nt_store::HISTORY_SEED_MAX_ITEMS,
-            crate::nt_store::HISTORY_SEED_MAX_CHARS,
+            keep,
+            max_chars,
             Some(&summarize),
         ) {
             Ok(Some(r)) => eprintln!(

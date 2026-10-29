@@ -1,0 +1,52 @@
+- generic [active] [ref=f7e1]:
+  - generic [ref=f7e2]:
+    - complementary "会话" [ref=f7e3]:
+      - generic [ref=f7e4]:
+        - generic [ref=f7e5]: neobot
+        - button "新对话" [ref=f7e7] [cursor=pointer]
+      - searchbox "搜索会话" [ref=f7e15]
+      - generic [ref=f7e18]:
+        - generic [ref=f7e19]: 你
+        - generic [ref=f7e20]:
+          - generic [ref=f7e21]: 本地用户
+          - generic [ref=f7e22]: 非 Tauri 环境：静态预览 only
+    - text: "/* ══════════════════════════════════════════════════════════════════════════ Composer 交互层（2026-10-27） 吸收来源（均为公开产品交互形态，非代码复制）： - Claude Code：输入框内 `/` 唤起命令面板、↑ 调历史、Enter/Shift+Enter 双语义 - Cindy：输入框是主要控制面（状态就近、不弹独立窗口） - OpenBot / CopilotKit：composer 焦点态抬升 + 拖拽投递 + 内联提示 - opencode：命令与动作同源（命令列表 = 可执行动作，不是文档） 为什么是独立文件：02-main-css.html 是另一窗口 WIP，同文件不并行改。 ══════════════════════════════════════════════════════════════════════════ */ /* ── 焦点态：整条输入壳抬升（不是给 textarea 描边） ─────────────── */ .input-shell{ transition:border-color .18s ease,box-shadow .18s ease,background .18s ease; } .input-shell:focus-within{ border-color:color-mix(in srgb,var(--theme-accent) 55%,var(--panel-line-2)); box-shadow: 0 0 0 3px color-mix(in srgb,var(--theme-accent) 14%,transparent), 0 6px 22px rgba(0,0,0,.07); } @media (prefers-color-scheme:dark){ .input-shell:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-accent) 18%,transparent),0 8px 28px rgba(0,0,0,.45)} } /* ── 发送键：可发送时才亮，按下有反馈 ─────────────────────────── */ .send{transition:opacity .15s,background .15s,transform .12s ease} .send:not(:disabled):hover{background:var(--theme-accent);color:var(--panel)} .send:not(:disabled):active{transform:scale(.92)} /* ── 焦点提示行（Enter 发送 / Shift+Enter 换行），只在聚焦且空时出现 ── */ .composer-hint{ display:flex;align-items:center;justify-content:space-between;gap:10px; padding:6px 6px 0;font-size:var(--font-xsmall);color:var(--panel-muted-2); opacity:0;transform:translateY(-2px); transition:opacity .18s ease,transform .18s ease; pointer-events:none; } .composer-hint.show{opacity:1;transform:none} .composer-hint kbd{ display:inline-block;padding:1px 5px;border-radius:5px; border:1px solid var(--panel-line-2);background:var(--panel-2); font-family:inherit;font-size:10px;color:var(--panel-muted); } .composer-hint-count{font-variant-numeric:tabular-nums;flex:none} .composer-hint-count.warn{color:var(--erp-warning,var(--danger))} /* ── Slash 命令面板：贴在输入壳上方，键盘全可达 ─────────────────── */ .slash-menu{ position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:45; max-height:min(340px,52vh);overflow-y:auto; display:flex;flex-direction:column;gap:1px;padding:6px; border:1px solid var(--panel-line-2);border-radius:14px; background:var(--panel); box-shadow:0 20px 56px rgba(0,0,0,.30); animation:slashIn .14s cubic-bezier(.23,1,.32,1) both; } .slash-menu[hidden]{display:none} @keyframes slashIn{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}} .slash-item{ display:flex;align-items:center;gap:10px;width:100%; padding:7px 10px;border-radius:9px;border:0;background:transparent; color:var(--panel-copy);text-align:left;cursor:pointer; } .slash-item.active{background:var(--row-active)} .slash-item .slash-cmd{ flex:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:var(--font-small);color:var(--panel-copy);min-width:76px; } .slash-item .slash-desc{ flex:1;min-width:0;font-size:var(--font-small);color:var(--panel-muted); overflow:hidden;text-overflow:ellipsis;white-space:nowrap; } .slash-item .slash-tail{flex:none;font-size:10px;color:var(--panel-muted-2)} .slash-empty{padding:12px;text-align:center;font-size:var(--font-small);color:var(--panel-muted-2)} /* ── 拖拽投递覆盖层（真实路径经 Tauri dragDrop 事件） ───────────── */ .drop-veil{ position:fixed;inset:0;z-index:120;display:none; align-items:center;justify-content:center; background:color-mix(in srgb,var(--panel) 82%,transparent); backdrop-filter:blur(3px); } .drop-veil.show{display:flex} .drop-card{ display:flex;flex-direction:column;align-items:center;gap:10px; padding:28px 40px;border-radius:18px; border:1.5px dashed color-mix(in srgb,var(--theme-accent) 60%,var(--panel-line-2)); background:var(--panel);box-shadow:0 24px 64px rgba(0,0,0,.24); } .drop-card .drop-title{font-size:var(--font-large);font-weight:550;color:var(--panel-copy)} .drop-card .drop-sub{font-size:var(--font-small);color:var(--panel-muted)} /* ── 窄窗：提示行让位给输入（≤760px 只留计数） ───────────────────── */ @media (max-width:760px){ .composer-hint{font-size:10px} .composer-hint .hint-keys{display:none} }"
+    - main [ref=f7e23]:
+      - generic [ref=f7e24]:
+        - button "打开设置" [ref=f7e26] [cursor=pointer]:
+          - img "neobot neobot" [ref=f7e28]
+          - generic [ref=f7e38]: neobot
+        - generic [ref=f7e39]:
+          - button "搜索消息" [ref=f7e40] [cursor=pointer]
+          - button "钉选" [ref=f7e45] [cursor=pointer]
+          - button "归档" [ref=f7e49] [cursor=pointer]
+          - button "打开业务工作台" [ref=f7e54] [cursor=pointer]
+          - button "面板" [pressed] [ref=f7e61] [cursor=pointer]
+      - generic [ref=f7e65]:
+        - generic [ref=f7e67]:
+          - strong [ref=f7e68]: 开始一段对话
+          - text: 给 neobot 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。
+        - button "回到底部"
+      - generic [ref=f7e69]:
+        - generic [ref=f7e70]:
+          - button "附件" [ref=f7e71] [cursor=pointer]
+          - textbox "消息输入" [ref=f7e74]:
+            - /placeholder: 给 neobot 发消息…
+          - button "发送" [disabled] [ref=f7e75]
+        - generic [ref=f7e79]:
+          - button "模型…" [ref=f7e81] [cursor=pointer]
+          - generic [ref=f7e90]: Enter 发送 · Shift+Enter 换行 · / 命令
+        - paragraph
+      - separator "拖动调整面板宽度（双击复位）" [ref=f7e92]
+    - complementary "面板" [ref=f7e93]:
+      - generic [ref=f7e94]:
+        - generic [ref=f7e95]:
+          - generic [ref=f7e96]: 面板
+          - generic [ref=f7e97]:
+            - button "搜索消息" [ref=f7e98] [cursor=pointer]
+            - button "刷新面板" [ref=f7e103] [cursor=pointer]
+            - button "收起面板" [ref=f7e108] [cursor=pointer]
+        - paragraph [ref=f7e114]: 非 Tauri 环境：静态预览 only
+  - generic [ref=f7e116]:
+    - generic [ref=f7e117]: 松手添加到本会话
+    - generic [ref=f7e118]: 支持多文件；路径直接进附件托盘

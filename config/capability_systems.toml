@@ -184,3 +184,17 @@ disposition = "active"
 anchor = "neotrix-core/src/l1_action/nt_file_ability/nt_office.rs"
 symbol = "pub fn nt_office_run_chain"
 evidence = "NtOfficeBackend trait + NtNativeOfficeBackend（零新依赖）+ run_chain（不支持跳过不记因、全失败报首错、成功带 backend）。tree_dispatch dispatch_office 真实派发已注册（9 测全绿含 office 接线生效＋未知 op fail-closed），晶体 capability-call 同进程实执举证。单测覆 fail-closed。"
+
+[[system]]
+id = "web_intelligence_harvest"
+disposition = "active"
+anchor = "plugins/scripts/ops/nt_web_intel_harvest.py"
+symbol = "def main"
+evidence = "2026-10-29 落地：网页 AI 自主供给线的情报采集器（GitHub 检索 / crates.io yanked 普查 / arXiv 文献 / 许可双证）。8 态 selftest 全绿（--selftest）；rquest 型陷阱（152 版全 yanked 但 max_stable 显示正常）由 S2 夹具守住。幂等键 = 内容身份（repo 全名 / crate 名 / arXiv id），非时间戳。登记进 .neotrix/task-index.json（108 tasks，nt_find.py --audit 通过）。产出 ~/.neotrix/web_intel.jsonl，去重 ~/.neotrix/web_intel_seen.json。⛔ 只走公开元数据面（无登录、无 cookie、无 PoW），不碰需要登录态的页面 —— 那属采集面（人工+playwright）。"
+
+[[system]]
+id = "feedline_liveness"
+disposition = "active"
+anchor = "plugins/scripts/ops/nt_feedline_liveness.py"
+symbol = "def assess"
+evidence = "2026-10-29 落地：喂料线「最后一公里」只读巡检门。四查 A 窗口饥饿（消费方 neotrix-core/src/l5_cognition/nt_crystal_core/nt_ingestion.rs:134 每轮 take(100) 且不轮转 ⇒ 队尾永久饿死，实测 241 行饿死 141 行）/ B 消费者存在（纯函数 consumer_ok，生产者调度不得冒充消费者调度）/ C 上游 daily-intel usable / D 落库覆盖（辅助，探针不可信时禁判零消费）。自证 15 态 --selftest rc=0；死/活两态各有夹具，含假绿锁 S3c/S3e。check-capability-scripts.sh 单文件 PASS。实跑 verdict=RED rc=1（两条红均为代码可证的既存缺陷，已登记 OPEN-DEFECTS N5）。"

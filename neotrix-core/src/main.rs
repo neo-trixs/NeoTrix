@@ -216,6 +216,22 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    #[command(
+        name = "goal",
+        about = "Long-horizon goal state machine: start|list|status|turn|todo|gate|block|complete"
+    )]
+    Goal {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    #[command(
+        name = "attention",
+        about = "跨会话注意力状态（working / blocked / idle / needs-approval）：set|get|list|clear"
+    )]
+    Attention {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     #[command(about = "Search the web")]
     Search {
         query: String,
@@ -886,6 +902,8 @@ fn main() {
             | Some(Commands::Wiki { .. })
             | Some(Commands::Todo { .. })
             | Some(Commands::Approval { .. })
+            | Some(Commands::Goal { .. })
+            | Some(Commands::Attention { .. })
             | Some(Commands::Bench { .. })
             | Some(Commands::Proxy { .. })
             | Some(Commands::Sandbox { .. })
@@ -1213,6 +1231,21 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some(Commands::Goal { args }) => {
+            // 长任务状态机：纯本地读写 ~/.neotrix/goals，不依赖 provider。
+            if let Err(e) = entry::run_goal(&args) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some(Commands::Attention { args }) => {
+            // 注意力状态：跨会话统一读数，四态 working/blocked/idle/needs-approval
+            // 持久化 ~/.neotrix/attention/<session_id>.json，CLI/status --json 与桌面同源
+            if let Err(e) = entry::run_attention(&args) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
         Some(Commands::Sysops { args }) => {
             entry::run_sysops(args);
         }
@@ -1353,6 +1386,23 @@ mod cli_surface_tests {
             cli.command,
             Some(Commands::Config { command: super::ConfigCommands::List { json: true } })
         ));
+        // goal 面：尾随参数必须原样进 args，供 entry::run_goal 分派。
+        let cli = Cli::try_parse_from(["neotrix", "goal", "start", "ship", "it", "--json"]).unwrap();
+        match cli.command {
+            Some(Commands::Goal { args }) => {
+                assert_eq!(args, vec!["start", "ship", "it", "--json"]);
+            }
+            other => panic!("expected Goal command, got {other:?}"),
+        }
+        // attention 面：四态子命令 + 尾随参数。
+        let cli = Cli::try_parse_from(["neotrix", "attention", "set", "blocked", "--reason", "x"])
+            .unwrap();
+        match cli.command {
+            Some(Commands::Attention { args }) => {
+                assert_eq!(args, vec!["set", "blocked", "--reason", "x"]);
+            }
+            other => panic!("expected Attention command, got {other:?}"),
+        }
     }
 
     /// 删掉的遗留全局 flag 必须拒绝（--serve/--headless/--agent/--addr）。
