@@ -30,6 +30,11 @@ const FIXTURE = join(
   REPO,
   'neotrix-core/src/l5_cognition/nt_mind/nt_game/nt_generator/fixtures/web_parity.json'
 );
+// 生成页模板：引擎再对账，页面自己把外部值拼进 innerHTML 照样能 XSS ⇒ 模板也要有判据。
+const TEMPLATE = join(
+  REPO,
+  'neotrix-core/src/l5_cognition/nt_mind/nt_game/nt_generator/nt_web_template.html'
+);
 
 const require = createRequire(import.meta.url);
 
@@ -93,6 +98,55 @@ function check(engine, fixture) {
 }
 
 // 变异：把 JS 源码里某个**规则**判据改坏，重跑同一夹具，必须判红。
+// 模板判据：显示层只允许文本通道（textContent / createTextNode），不得出现 HTML 字符串 sink。
+// 为什么单独判：`nt_web_engine.js` 与 Rust 的**规则**对账再严，也管不到页面把值怎么放进 DOM ——
+// 2026-10-30 实测：同仓 nt_io_web/frontend.html 就是「规则没错、显示层拼 HTML」出的真实 XSS。
+const HTML_SINK_RE = /\b(innerHTML|outerHTML|insertAdjacentHTML)\b|document\.write\s*\(/;
+
+// 注释感知：裸 grep 会把注释里的 sink 名字当命中（本仓纪律「裸 grep 命中不构成证据」；
+// 本判据首版就在自己写的说明注释上误报过一次）⇒ 先按引号状态剥掉 // 与 /* */，再判代码。
+function stripComments(source) {
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < source.length; i += 1) {
+    const c = source[i];
+    const next = source[i + 1];
+    if (quote) {
+      out += c;
+      if (c === '\\') { out += next || ''; i += 1; continue; }
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') { quote = c; out += c; continue; }
+    if (c === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') i += 1;
+      out += '\n';
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) {
+        out += source[i] === '\n' ? '\n' : ' ';
+        i += 1;
+      }
+      i += 1;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+function checkTemplateSinks(source) {
+  const violations = [];
+  stripComments(source).split('\n').forEach((line, idx) => {
+    if (HTML_SINK_RE.test(line)) {
+      violations.push(`nt_web_template.html:${idx + 1} 出现 HTML 字符串 sink：${line.trim().slice(0, 80)}`);
+    }
+  });
+  return violations;
+}
+
 const MUTATIONS = [
   {
     name: '占据内核不再判连线',
@@ -151,8 +205,31 @@ function selftest(fixture) {
       console.log(`[selftest] ${mutation.name}: 判红（${drift.length} 处）`);
     }
   }
+  // 模板 sink 判据自证：干净模板必须绿；内存里塞回一个 innerHTML 必须红（不写盘，无探针残留）
+  const cleanTpl = readFileSync(TEMPLATE, 'utf8');
+  const cleanTplHits = checkTemplateSinks(cleanTpl);
+  if (cleanTplHits.length !== 0) {
+    console.error('[selftest] 干净模板就判红：');
+    for (const line of cleanTplHits) console.error(`  ${line}`);
+    failures += 1;
+  } else {
+    console.log('[selftest] 干净模板：无 HTML sink（判据可被满足）');
+  }
+  const deadTpl = cleanTpl.replace(
+    'el.scores.appendChild(span);',
+    "span.innerHTML = '<strong>' + score + '</strong>';\n      el.scores.appendChild(span);"
+  );
+  if (deadTpl === cleanTpl) {
+    console.error('[selftest] 模板变异锚点不存在（模板被改过？）⇒ 自证作废');
+    failures += 1;
+  } else if (checkTemplateSinks(deadTpl).length === 0) {
+    console.error('[selftest] 模板塞回 innerHTML 却仍判绿 ⇒ 判据结构上无法失败');
+    failures += 1;
+  } else {
+    console.log('[selftest] 模板塞回 innerHTML：判红（判据有效）');
+  }
   if (failures !== 0) return 1;
-  console.log(`[selftest] ${MUTATIONS.length} 个变异全部判红 ⇒ 门有效`);
+  console.log(`[selftest] ${MUTATIONS.length} 个变异 + 模板 sink 判据全部判红 ⇒ 门有效`);
   return 0;
 }
 
@@ -182,6 +259,12 @@ function main() {
     return 2;
   }
   const failures = check(engine, fixture);
+  try {
+    failures.push(...checkTemplateSinks(readFileSync(TEMPLATE, 'utf8')));
+  } catch (err) {
+    console.error(`模板不可读 ${TEMPLATE}：${err.message}`);
+    return 2;
+  }
   if (failures.length === 0) {
     console.log(
       `[web-parity] PASS：${fixture.cases.length} 个用例、` +

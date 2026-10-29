@@ -240,7 +240,15 @@
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'card';
-        b.innerHTML = '<strong>' + card.value + '</strong><small>#' + card.id + '</small>';
+        // 2026-10-30：改 textContent 建节点。原 innerHTML 拼接的 3 个值（card.value=常量 LADDER 数字、
+        // card.id=下标、i=下标）今天全不可注入，但那是「靠数据形状安全」的 sink —— 显示层只留文本通道，
+        // 结构上不给 HTML 解析入口（同类 sink 已在 nt_io_web/frontend.html 造成真实 XSS，见该处门）。
+        var strongValue = document.createElement('strong');
+        strongValue.textContent = String(card.value);
+        var smallId = document.createElement('small');
+        smallId.textContent = '#' + card.id;
+        b.appendChild(strongValue);
+        b.appendChild(smallId);
         b.disabled = state.terminal;
         b.addEventListener('click', function () { play({ kind: 'Pick', params: { index: index } }); });
         el.hand.appendChild(b);
@@ -249,7 +257,10 @@
 
     state.scores.forEach(function (score, i) {
       var span = document.createElement('span');
-      span.innerHTML = 'P' + i + ' <strong>' + score + '</strong>';
+      span.appendChild(document.createTextNode('P' + i + ' '));
+      var strongScore = document.createElement('strong');
+      strongScore.textContent = String(score);
+      span.appendChild(strongScore);
       el.scores.appendChild(span);
     });
 
