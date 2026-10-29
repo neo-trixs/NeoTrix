@@ -50,6 +50,7 @@ pub mod nt_huangji_atlas;
 pub mod nt_jev_agentjev;
 
 /// 本机 llama.cpp 模型池的能力登记（`neotrix capabilities` 可见）。
+pub mod nt_envelope_gate; // 意图-授权信封裁决接入点 — 档位 + 交付判据
 pub mod nt_local_model;
 pub mod nt_jev_calibration;
 pub mod nt_orchestrator;

@@ -75,6 +75,7 @@ mod tests {
             growth_cycles: 42,
             current_phase: GrowthPhase::SelfHealing,
             overall_score: 0.65,
+            endocrine: Vec::new(),
         };
         let initial_cycles = status.growth_cycles;
         let initial_score = status.overall_score;

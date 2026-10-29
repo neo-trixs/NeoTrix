@@ -31,11 +31,13 @@ pub mod nt_db_awakening; // DB 直达觉醒 — knowledge.db → 晶体意识全
 pub mod nt_essence; // 精华层 — 晶体**只**吸收蒸馏后的机制+情感（原始素材进不来）
 pub mod nt_forgetting; // 遗忘与重建 — 讲义的记忆衰减公式（S/D 分离 + 多因子 λ + 重建可信度）
 pub mod nt_interpret; // P4 解释层 — 晶体决策的「为什么」（有证据才有解释；推断越多越不可信）
+pub mod nt_intent_envelope; // 意图-授权信封解析 + 档位裁决（纯函数；宿主天花板压过信封）
 pub mod nt_ingestion; // 薄摄入层 — 外部源 → 晶体意识（2026-10-24 从 plugins 提升为内核：engine.rs 需要它，G1 禁内核引用 plugins::）
 pub mod nt_persona; // 人格层 — 由偏好+信念+关系**涌现**的人格画像（不是人设）
 pub mod nt_persona_decision; // 人格接进决策 — 理由带人格；守护/封存不受人格影响
 pub mod nt_recall; // 检索层 — 可插拔后端（BM25 / 本地 FTS5），不联网
 pub mod nt_crystal_reasoning; // 内置推理内核 — 自回归合成 + 前向/反向链 + 受限沙箱（缺陷补齐 2026-10-25）
+pub mod nt_chemical_pool; // 晶体内分泌化学池（声明式基因组 + 时间衰减 + 运行时造激素 + 气质 + 应激注意力倾斜）
 pub mod nt_crystal_router; // 晶体路由引擎 — neobot 默认对话核心，按复杂度选模型
 pub mod nt_self_refactor; // 自我重构 — 缺陷发现 → 结构化重构提案（只提案不自动改码，缺口补齐 2026-10-25）
 pub mod nt_self_regulation; // 自我约束 — 摄入去重 / 进化停滞 / 输出收敛（涌现的必要条件，缺口补齐 2026-10-26）
@@ -104,6 +106,7 @@ pub use nt_persona_decision::{
 };
 pub use nt_recall::*;
 pub use nt_crystal_reasoning::*;
+pub use nt_chemical_pool::*;
 pub use nt_self_refactor::*;
 pub use nt_self_regulation::{
     DomainIntake, IntakeWindow, ReasonBudget, RegulationVerdict, StalledProbe, intake_domain_limit,
@@ -381,6 +384,7 @@ impl CrystalCore {
             growth_cycles: self.evolution.growth_cycles.len(),
             current_phase: self.evolution.current_phase.clone(),
             overall_score: self.evolution.capability_scores.overall(),
+            endocrine: ChemicalPool::default_pool().baseline_readings(),
         }
     }
 }
@@ -398,6 +402,12 @@ pub struct CrystalStatus {
     pub growth_cycles: usize,
     pub current_phase: GrowthPhase,
     pub overall_score: f64,
+    /// 出厂内分泌快照（默认基因组 + 气质，值取基线）。
+    ///
+    /// 状态摘要里带全量读数而不是一个计数：调用方拿到就能画、能判阈值，
+    /// 不必再反查化学池。
+    #[serde(default)]
+    pub endocrine: Vec<ChemicalReading>,
 }
 
 impl std::fmt::Display for CrystalStatus {
@@ -417,6 +427,16 @@ impl std::fmt::Display for CrystalStatus {
             self.episodes_count, self.failures_count, self.successes_count
         )?;
         writeln!(f, "  L4 Evolution: {} growth cycles", self.growth_cycles)?;
+        if self.endocrine.is_empty() {
+            writeln!(f, "  Endocrine: (no snapshot)")?;
+        } else {
+            let parts: Vec<String> = self
+                .endocrine
+                .iter()
+                .map(|c| format!("{} {:.0}/{:.0}", c.label, c.value, c.max))
+                .collect();
+            writeln!(f, "  Endocrine: {}", parts.join(" · "))?;
+        }
         Ok(())
     }
 }

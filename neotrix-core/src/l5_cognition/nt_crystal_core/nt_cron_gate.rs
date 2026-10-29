@@ -1,11 +1,7 @@
 //!
-//! Phase 3: Long-Term 20+ Ticks Monitoring Gate (长期 20+ ticks 监控检闸)
+//! 长期 20+ ticks 监控检闸：每 20 ticks 跑一次锁审计 / 系统清理 / worktree 收口，
+//! 把 ECC 纠偏、自我约束与长期监控接成一条飞轮。
 //!
-//! 熔炼自：NVIDIA/skillspector, mantis, Ephemeral-AI-Lab/layerfs, timo9378/sora-to-ki,
-//! stanford-oval/storm（自然语言周期任务解析）。
-//! 目标：每 20 ticks 自动运行 nt_lock_audit.py、nt_clean.py --system、nt_worktree_gate.sh prune，
-//! 形成 ECC + self-regulation + long-term monitoring 的完整 flywheel。
-
 use super::nt_ecc_integration::{integrate_ecc_to_loop, run_self_regulation_tick, EccCorrection};
 use super::nt_star_atlas::NtStarAtlas;
 use super::CrystalStatus;
@@ -77,6 +73,7 @@ mod tests {
             growth_cycles: 0,
             current_phase: GrowthPhase::Compile,
             overall_score: 0.65,
+            endocrine: Vec::new(),
         }
     }
 

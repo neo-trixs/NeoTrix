@@ -607,7 +607,7 @@ pub fn global_plugin_registry() -> &'static Mutex<PluginRegistry> {
 /// fail-open：单个失败记入返回表，继续登其余（插件缺席 ≠ 服务不可用）；
 /// 返回空 Vec = 全部登记成功。
 pub fn register_all_crystal_plugins() -> Vec<String> {
-    let plugs: [&dyn CrystalPlugin; 71] = [
+    let plugs: [&dyn CrystalPlugin; 72] = [
         &super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
         &super::nt_arbitrator::NtArbitratorPlugin,
         &super::nt_archive_train::NtArchiveTrainPlugin,
@@ -621,6 +621,7 @@ pub fn register_all_crystal_plugins() -> Vec<String> {
         &super::nt_graph_index::NtGraphIndexPlugin,
         &super::nt_hf_bridge::NtHfBridge,
         &super::nt_huangji_atlas::NtHuangjiAtlasPlugin,
+        &super::nt_envelope_gate::NtEnvelopeGate,
         &super::nt_ingestion_plugin::NtIngestionPlugin,
         &super::nt_jev_agentjev::NtJevAgentJev,
         &super::nt_jev_calibration::NtJevCalibrationPlugin,
@@ -1269,7 +1270,7 @@ mod plugin_registry_tests {
     #[test]
     fn register_all_wires_every_plugin() {
         let mut reg = PluginRegistry::new();
-        let plugs: [&dyn CrystalPlugin; 71] = [
+        let plugs: [&dyn CrystalPlugin; 72] = [
             &super::super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
             &super::super::nt_arbitrator::NtArbitratorPlugin,
             &super::super::nt_archive_train::NtArchiveTrainPlugin,
@@ -1283,6 +1284,7 @@ mod plugin_registry_tests {
             &super::super::nt_graph_index::NtGraphIndexPlugin,
             &super::super::nt_hf_bridge::NtHfBridge,
             &super::super::nt_huangji_atlas::NtHuangjiAtlasPlugin,
+            &super::super::nt_envelope_gate::NtEnvelopeGate,
             &super::super::nt_ingestion_plugin::NtIngestionPlugin,
             &super::super::nt_jev_agentjev::NtJevAgentJev,
             &super::super::nt_jev_calibration::NtJevCalibrationPlugin,
@@ -1346,7 +1348,7 @@ mod plugin_registry_tests {
             reg.register(p)
                 .unwrap_or_else(|e| panic!("接线失败 {}: {e}", p.plugin_id()));
         }
-        assert_eq!(reg.len(), 71);
+        assert_eq!(reg.len(), 72);
         assert!(reg.composition_problems().is_empty(), "{:?}", reg.composition_problems());
         for id in [
             "nt_traffic_inspect",
