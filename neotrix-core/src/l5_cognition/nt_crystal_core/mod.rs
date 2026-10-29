@@ -500,4 +500,86 @@ impl std::fmt::Display for CrystalStatus {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod facet_wiring_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn new_core_seeds_defaults_and_status_reports_them() {
+        let core = CrystalCore::new("facet-wiring");
+        let status = core.status();
+        assert!(
+            !status.endocrine.is_empty(),
+            "缺省 display.endocrine=true ⇒ 状态里应有读数"
+        );
+        assert_eq!(status.facets.len(), 1);
+        assert_eq!(status.facets[0].namespace, CRYSTAL_FACET_NAMESPACE);
+        assert!(
+            status.facets[0].leaves >= 2,
+            "schema.version 与 display.endocrine 应在构造时落地"
+        );
+        assert!(format!("{status}").contains("Facets:"));
+    }
+
+    #[test]
+    fn set_facet_only_touches_the_leaf() {
+        let mut core = CrystalCore::new("facet-wiring");
+        core.set_facet("display.endocrine", json!(false)).unwrap();
+        assert!(core.status().endocrine.is_empty(), "开关关掉后不再带读数");
+        assert_eq!(
+            core.facets
+                .get(CRYSTAL_FACET_NAMESPACE, "schema.version")
+                .unwrap(),
+            Some(json!(1)),
+            "兄弟字段必须保住"
+        );
+    }
+
+    #[test]
+    fn facet_read_materializes_default() {
+        let mut core = CrystalCore::new("facet-wiring");
+        assert!(!core
+            .facets
+            .has(CRYSTAL_FACET_NAMESPACE, "display.missing")
+            .unwrap());
+        let value = core.facet("display.missing", json!("d")).unwrap();
+        assert_eq!(value, json!("d"));
+        assert_eq!(
+            core.facets
+                .get(CRYSTAL_FACET_NAMESPACE, "display.missing")
+                .unwrap(),
+            Some(json!("d")),
+            "第一次读就把默认值落下去"
+        );
+    }
+
+    #[test]
+    fn core_serde_roundtrip_keeps_facets() {
+        let mut core = CrystalCore::new("facet-wiring");
+        core.set_facet("session.tone", json!("terse")).unwrap();
+        let text = serde_json::to_string(&core).unwrap();
+        let back: CrystalCore = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            back.facets
+                .get(CRYSTAL_FACET_NAMESPACE, "session.tone")
+                .unwrap(),
+            Some(json!("terse"))
+        );
+        assert_eq!(back.status().facets, core.status().facets);
+    }
+
+    #[test]
+    fn legacy_core_json_without_facets_still_loads() {
+        let core = CrystalCore::new("legacy");
+        let mut value = serde_json::to_value(&core).unwrap();
+        if let Some(obj) = value.as_object_mut() {
+            obj.remove("facets");
+        }
+        let back: CrystalCore = serde_json::from_value(value).unwrap();
+        assert_eq!(back.facets.recall_all(CRYSTAL_FACET_NAMESPACE), json!({}));
+        assert!(!back.status().endocrine.is_empty(), "缺省开关仍为开");
+    }
+}
 pub mod nt_cindy_reflection;
