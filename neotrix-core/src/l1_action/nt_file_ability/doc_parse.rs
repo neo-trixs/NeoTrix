@@ -422,8 +422,9 @@ impl PdfParseMode {
 
 /// PDF 增强解析配置。
 ///
-/// 注意：本结构**没有任何构造点**会进入解析路径（只有 `selftest.rs` 断言它的
-/// 默认值）。它描述的是一个尚未实现的增强管线，不代表当前能力。
+/// 注意：它描述的是一个尚未实现的增强管线，不代表当前能力 —— 所有构造点都传
+/// `default()`，而 `parse_pdf_*_with_config` 接到的 config 一律以 `_config`
+/// 丢弃；`mode` 没有被任何分支读取。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfParseConfig {
     pub mode: PdfParseMode,
@@ -478,7 +479,13 @@ pub struct PdfParseMetadata {
     pub llm_model: Option<String>,
 }
 
-/// 增强 PDF 文件解析
+/// 增强 PDF 文件解析。
+///
+/// 注意（2026-10-29 实测）：本函数与 `parse_pdf_bytes_enhanced`、`parse_batch`
+/// 全仓**零调用方**；它们走 `to_document(bytes, Format::Pdf)`，而 anydoc 对 PDF
+/// 只支持 `to_markdown_bytes`（见 `pdf_bytes_to_filemodel` 上方 2026-09-29 修正），
+/// 所以真实 PDF 会直接返回 `Err`，`"fallback_anydoc"` 那段 metadata 到不了。
+/// 真实入口是 `parse_any`。
 pub fn parse_pdf_enhanced(path: &Path) -> ParseResult<FileModel> {
     parse_pdf_enhanced_with_config(path, PdfParseConfig::default())
 }

@@ -175,10 +175,14 @@ python3 plugins/scripts/ops/nt_lock_audit.py        → 扫描 neotrix-core/src 
 
 | 读件人（窗/子代理） | 日期 | 复核条目 | 裁决 | 证据（命令 + 输出摘录） |
 |---|---|---|---|---|
-| （待另一窗/子代理复核） | — | §3 的 19/8 测试计数（肯定式） | 未核 | 命令：`cargo test -p neotrix --lib nt_core_plan` |
-| （待另一窗/子代理复核） | — | `git grep E8Plan` 仅 4 处、无外部消费者（否证式） | 未核 | 命令：`git grep -c E8Plan -- '*.rs'` 应为单文件 |
+| review 子代理（`ses_e7916f93dffedcfLloc4mUzrF5`，独立上下文、只读） | 2026-10-29 | `70fa90f33` 可解析、只含 7 个声明文件（肯定式） | PASS | `git cat-file -t 70fa90f33` → `commit`；`git show --stat --oneline` → `7 files changed, 443 insertions(+), 15 deletions(-)` |
+| 同上 | 2026-10-29 | `E8Plan` 无外部消费者（否证式） | PASS | `git grep -c E8Plan 70fa90f33 -- '*.rs'` → 唯一命中 `neotrix-core/src/l5_cognition/nt_core_plan/mod.rs:4` |
+| 同上 | 2026-10-29 | `selftest` 18 断言（该 revision） | PASS | 该 revision 源文件里 `_assert`/`_assert_not` 记号 20 − 定义 2 = 18；HEAD 实跑 20/0（`1290a683f` 新增 2 条） |
+| 同上 | 2026-10-29 | §3 的 19/8 测试计数（肯定式） | PASS（按 revision 解读） | 该 revision 上为 19/8；HEAD 为 20/9，因为 `1290a683f` 增了 `test_legacy_metrics_json_without_cost_still_parses` |
 
-> 未核 ≠ 通过。接手方开工前抽 ≥2 条（其中 ≥1 条否证式）复核后填表。
+> 未核 ≠ 通过。本轮已由子代理复核，无造假；上表 4 条全 PASS。
+> 口径提醒：测试计数是 revision-bound 的，引用时必须带提交号，否则下一个窗口会拿
+> HEAD 的数字来"证伪"这里的 19/8。
 
 ### 8.6 破损归属
 
