@@ -1,0 +1,22 @@
+# r33-g1 棘轮基线：登记表里**无 --selftest** 的 injectable 门（只许收缩）。
+# 新增 no ⇒ 判红；从 no 恢复 yes ⇒ 请人工重记（--accept）。
+plugins/scripts/check-action-contract.sh
+plugins/scripts/check-agent-config.sh
+plugins/scripts/check-arch-rules.sh
+plugins/scripts/check-ci-refs.sh
+plugins/scripts/check-claims-numbers.sh
+plugins/scripts/check-cli-plugin-descriptors.sh
+plugins/scripts/check-dead-config-flag.sh
+plugins/scripts/check-doc-claims.sh
+plugins/scripts/check-doc-drift.sh
+plugins/scripts/check-executor-registry.sh
+plugins/scripts/check-forbid-coverage.sh
+plugins/scripts/check-gitleaks-version.sh
+plugins/scripts/check-layout.sh
+plugins/scripts/check-license-js.sh
+plugins/scripts/check-license.sh
+plugins/scripts/check-orphan-dirs.sh
+plugins/scripts/check-silent-failure.sh
+plugins/scripts/check-table-oracle.sh
+plugins/scripts/check-untracked-assets.sh
+plugins/scripts/ops/capability_inventory_gate.py
