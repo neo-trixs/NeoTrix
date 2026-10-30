@@ -117,3 +117,13 @@ hooks 材料可用度排序：官方文档页（主述）＞ `CHANGELOG.md`（�
 - **拒绝「C3a 先看得见」切分**：单独做①只会新增无人消费的通道——§D8.9 已钉「ledger 落盘存储」非目标（不发明文件）；占屏期打 stderr 会毁画面（§D8.10 呈现分割）⇒ 无非法沉淀面。**无消费不建**。
 - **回访判据（何时重开）**：会话型宿主立项「hook 结果 → 下一轮注入」通道时，C3 与之一并设计；config schema（③）随 ①② 就绪再动。
 - 证据（探针/绿数/提交号）见 `docs/sessions/2026-10/handoff-neocode-c1c2-osc-2026-10-19.md` 追加段。
+
+
+## 证据
+
+- 落点：docs/architecture/design/DESIGN-NEOCODE-HOOKS-ENGINE-2026-10-16.md:1
+- 落点：crates/nt-neocode-rules/src/nt_neocode_hook_run.rs:1
+- 落点：neotrix-core/src/l1_action/nt_hook_exec.rs:1
+- 落点：docs/sessions/2026-10/handoff-neocode-waveA-complete-2026-10-17.md:1
+- 落点：docs/sessions/2026-10/handoff-neocode-c1c2-osc-2026-10-19.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

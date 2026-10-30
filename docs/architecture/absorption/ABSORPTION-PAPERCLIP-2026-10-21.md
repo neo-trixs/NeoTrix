@@ -85,3 +85,13 @@
 他窗随后以 `047ec37b2` 落地其 WIP ⇒ 本窗 hunk 成为工作树里的**唯一**增量 ⇒ 提交零夹带。
 认领失败（已被认领）⇒ 走既有 `replay-held` 分支不再放行；**认领写不进去（不可判定）⇒ 按 Ask 处置不放行**
 （P-6「不确定必须可见」：宁可少放一次，不可多放一次）。
+
+
+## 证据
+
+- 落点：crates/neotrix-neobot/src/nt_agent.rs:1
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：crates/neotrix-neobot/src/nt_store/mod.rs:1
+- 落点：crates/neotrix-neobot/src/nt_store/nt_store_ledger.rs:1
+- 落点：neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_idempotency.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

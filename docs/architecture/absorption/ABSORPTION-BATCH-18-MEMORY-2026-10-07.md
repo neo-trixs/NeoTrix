@@ -168,3 +168,13 @@ add_only_writes/ decay_forgetting/ evidence_ledger/ coverage_ledger/`）比这�
 3. ⭐ **72:14 的比例，本身就是吸收成熟度的度量。**
    若某批「新增」占比畸高，先怀疑**检索不全**，再怀疑**外部真有新东西** ——
    本批就有 1 条 14 分之 1 的「新增」被读现场推翻（§1）。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：neotrix-core/src/l4_emotion/nt_memory/context_fs.rs:1
+- 落点：plugins/scripts/check-license.sh:1
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：docs/architecture/_superseded/absorption/ABSORPTION-PRECONDITION-GATE-2026-10-03.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

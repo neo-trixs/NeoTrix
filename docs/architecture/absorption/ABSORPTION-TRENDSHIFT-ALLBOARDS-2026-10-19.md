@@ -69,3 +69,13 @@
 - `plugins/scripts/ops/nt_trendshift_feed.py`（全榜扩展 + selftest）
 - KB：ns=trendshift 1536 条（观测级）
 - 本档：`docs/architecture/absorption/ABSORPTION-TRENDSHIFT-ALLBOARDS-2026-10-19.md`
+
+
+## 证据
+
+- 落点：plugins/scripts/ops/nt_trendshift_feed.py:1
+- 落点：docs/architecture/absorption-sources/trendshift-census-2026-10-19.json:1
+- 落点：docs/architecture/absorption-sources/repos.csv:1
+- 落点：docs/architecture/absorption-sources/trendshift-boards.csv:1
+- 落点：docs/architecture/absorption/ABSORPTION-TRENDSHIFT-ALLBOARDS-2026-10-19.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix
