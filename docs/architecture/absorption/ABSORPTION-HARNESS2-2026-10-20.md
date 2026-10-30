@@ -336,3 +336,13 @@ PASS（`always_on_chars=12077` / `editable_files=86`）；`audit --root . --stri
 > 教训（写进交接 §9.5）：**「门崩了」和「门红了」必须分得开**。崩溃不会让门变红，
 > 只会让人绕过门 —— 与 §10.2「报 PASS 却结构上不可能失败」是同一族病。
 
+
+## 证据
+
+- 落点：plugins/scripts/ops/nt_harness.py:1
+- 落点：.neotrix/harness/neotrix-surface.json:1
+- 落点：plugins/skills/index.json:1
+- 落点：.neotrix/task-index.json:1
+- 落点：plugins/scripts/check-capability-scripts.sh:1
+- 落点：plugins/scripts/ops/nt_find.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

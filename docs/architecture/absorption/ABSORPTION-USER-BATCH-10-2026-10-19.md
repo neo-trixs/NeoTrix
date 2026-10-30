@@ -209,3 +209,14 @@
 - **「已覆盖」实证②（break-ui→design-audit）**：`rg -n "State Coverage \(9 states per screen\)|Edge cases covered" plugins/skills/design` → design-audit:64 + design-core:87（+ agentic-design-system:51 / ui-reasoning:142）——状态/边界覆盖面在位。
 - **「已并入」实证**：`git show bfbe6c6e4`（+13/−1）落点实读 = design-core:58/:60/:64–:71（曲线 `cubic-bezier(0.23, 1, 0.32, 1)` :65、Instant-flag + Block/Approve :71 均 rg 命中）。
 - **源侧与纪律**：15/15 已逐件取源复核（较 batch-12 §8-1 所记「另 11 技能未逐件取源」已补全）；未采用/待回访均附回访条件（防「以后」变「永不」）；本段只增不改、零代码与 skill 正文改动。
+
+
+## 证据
+
+- 落点：plugins/scripts/ops/nt_appicon_android.py:1
+- 落点：docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md:1
+- 落点：docs/architecture/five-entity/FIVE-ENTITY-DIAGRAMS.md:1
+- 落点：crates/nt-neocode-rules/src/nt_neocode_markdown.rs:1
+- 落点：crates/nt-core-capability-tree/src/cli.rs:1
+- 落点：plugins/skills/design/design-core/SKILL.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

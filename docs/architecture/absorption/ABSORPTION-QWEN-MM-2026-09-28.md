@@ -273,3 +273,14 @@ UTF-16BE BOM。工具 `pdf_ground_text` **常挂载**（无外部依赖可探测
 **但静态审查替代不了编译器**。未提交是刻意的：`neotrix-core/Cargo.toml:100` **依赖**
 `neotrix-neobot`，提交未编译代码 = 替所有人造红灯。兜底 patch：
 `.neotrix/worktree-salvage/pdf-ground-20260929.patch`。
+
+
+## 证据
+
+- 落点：neotrix-core/src/nt_mcp_stdio_session.rs:1
+- 落点：neotrix-core/src/nt_qwen_mm_manifests.rs:1
+- 落点：plugins/skills/nt_multimodal/SKILL.md:1
+- 落点：plugins/scripts/check-capability-manifests.sh:1
+- 落点：plugins/scripts/ops/nt_mem_gate.sh:1
+- 落点：plugins/scripts/ops/nt_lock_audit.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

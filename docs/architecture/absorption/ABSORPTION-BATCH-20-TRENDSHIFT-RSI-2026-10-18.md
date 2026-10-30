@@ -589,3 +589,13 @@
 
 行数：本文件 ≤220 行（含空行），每仓 ≤20 行。
 
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：plugins/skills/SKILL-SPEC.md:1
+- 落点：plugins/scripts/ops/nt_worktree_gate.sh:1
+- 落点：docs/sessions/HANDOFF-TEMPLATE.md:1
+- 落点：plugins/scripts/check-skill-gate.sh:1
+- 落点：plugins/skills/index.json:1
+- 参考 https://github.com/neo-trixs/NeoTrix

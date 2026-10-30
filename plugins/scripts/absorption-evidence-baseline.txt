@@ -20,14 +20,12 @@ docs/architecture/absorption/ABSORPTION-BACKEND-GAP-2026-10-12.md
 docs/architecture/absorption/ABSORPTION-BATCH-16-2026-10-15.md
 docs/architecture/absorption/ABSORPTION-BATCH-18-MEMORY-2026-10-07.md
 docs/architecture/absorption/ABSORPTION-BATCH-19-2026-10-18.md
-docs/architecture/absorption/ABSORPTION-BATCH-20-TRENDSHIFT-RSI-2026-10-18.md
 docs/architecture/absorption/ABSORPTION-BATCH-2026-10-08-NEOBOT-34.md
 docs/architecture/absorption/ABSORPTION-BATCH-2026-10-09-AGENT-HARNESS.md
 docs/architecture/absorption/ABSORPTION-BATCH-2026-10-12-SIX-SOURCES.md
 docs/architecture/absorption/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md
 docs/architecture/absorption/ABSORPTION-BATCH-2026-10-15-EIGHT-SOURCES.md
 docs/architecture/absorption/ABSORPTION-BATCH-22-HARNESS-2026-10-21.md
-docs/architecture/absorption/ABSORPTION-BATCH-23-2026-10-21.md
 docs/architecture/absorption/ABSORPTION-BATCH-JEV7-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-BATCH-MEGA-DELTA-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-BATCH-MISC8-2026-10-16.md
@@ -75,7 +73,6 @@ docs/architecture/absorption/ABSORPTION-GROK-BUILD-2026-10-14.md
 docs/architecture/absorption/ABSORPTION-GROKBOT-2026-10-13.md
 docs/architecture/absorption/ABSORPTION-HANDWIRED-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-HARNESS2-2026-10-15.md
-docs/architecture/absorption/ABSORPTION-HARNESS2-2026-10-20.md
 docs/architecture/absorption/ABSORPTION-HERETIC-2026-10-10.md
 docs/architecture/absorption/ABSORPTION-HOST-FRAMEWORK-2026-10-09.md
 docs/architecture/absorption/ABSORPTION-HYPERRESEARCH-2026-10-16.md
@@ -113,7 +110,6 @@ docs/architecture/absorption/ABSORPTION-PI-AGENT-DESKTOP-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-PJ-SECURITY-RESEARCH-2026-10-20.md
 docs/architecture/absorption/ABSORPTION-POLYLANE-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-QQCLI-2026-10-16.md
-docs/architecture/absorption/ABSORPTION-QWEN-MM-2026-09-28.md
 docs/architecture/absorption/ABSORPTION-R10-TRIAGE.md
 docs/architecture/absorption/ABSORPTION-REA-2026-10-11.md
 docs/architecture/absorption/ABSORPTION-REA-FULL-2026-10-15.md
@@ -163,7 +159,6 @@ docs/architecture/absorption/ABSORPTION-TRIM1-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-TUTTI-2026-10-15.md
 docs/architecture/absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-UI-INTERACTION-2026-10-09.md
-docs/architecture/absorption/ABSORPTION-USER-BATCH-10-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-USER-BATCH-11-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-USER-BATCH-12-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-USER-BATCH-13-2026-10-19.md

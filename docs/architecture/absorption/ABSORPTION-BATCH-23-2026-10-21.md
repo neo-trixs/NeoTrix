@@ -307,3 +307,14 @@ sqlite3 ~/.neotrix/knowledge.db "SELECT url, json_extract(metadata,'\$.absorbed_
 | 这一轮**新增**了几个零读点？ | **0**（守卫有生产调用方；其余 7 条缺口一律只记不接） |
 | KB 账 | +13 节点（2 去重命中）· census +7 仓 · TODO +7 / 退役 1 |
 | 本轮最值钱的一句话 | **「凡本进程自己观测到的，都不该单独构成『已验证 / 已完成 / 可落地』」** —— 四个互不相干的上游仓独立收敛到同一条 |
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：plugins/scripts/ops/nt_locate.py:1
+- 落点：crates/neotrix-neobot/src/nt_base_url_guard.rs:1
+- 落点：plugins/scripts/ops/check-base-url-guard.py:1
+- 落点：docs/sessions/2026-10/handoff-batch23-r1-r7-execution-2026-10-21.md:1
+- 落点：.github/workflows/ci.yml:1
+- 参考 https://github.com/neo-trixs/NeoTrix
