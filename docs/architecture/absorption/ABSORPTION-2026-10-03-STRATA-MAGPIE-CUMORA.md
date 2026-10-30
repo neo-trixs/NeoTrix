@@ -195,3 +195,8 @@ Strata「首启会卡 1–3 分钟是正常的」）。
 「会话黏性」我只验证了**缺口存在**，就顺势给出了「可借鉴判据集」的**建议**。
 ⇒ **缺口 ≠ 危害 ≠ 方案**，三者是三件事。
 
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

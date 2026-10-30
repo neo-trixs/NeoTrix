@@ -42,3 +42,9 @@
 - R15（方法论）：self-conditioned（用自身输出再训一遍闭 gap）→ NTS-G10 自进化门论证佐证。
 
 *落账 2026-10-15 UTC。只改 .md，`nt_lock_audit` 沿用；`cargo` 未跑。*
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

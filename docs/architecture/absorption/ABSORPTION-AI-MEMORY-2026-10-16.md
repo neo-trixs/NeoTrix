@@ -40,3 +40,9 @@
 - 纠正记录：初版 §1 曾写“curves 无 access 项”——实为只读了 `curves.rs` 未读
   调用方 `pruner.rs`（R-GRAN-1 读函数体≠读调用点，再犯一次），特此书面纠正，
   不删原判。剩余 access 方向（全读路径加固/节流）仍为 intake，待生产者。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

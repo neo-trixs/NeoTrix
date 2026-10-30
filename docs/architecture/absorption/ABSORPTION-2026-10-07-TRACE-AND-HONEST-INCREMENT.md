@@ -254,3 +254,9 @@ stub-boot 跑**生产包**，逐条断言九件事（理由见该文件头）：
 | 4 | `steps` 没有时间戳/耗时 | 轨迹页因此**不能**显示「何时/多久」。补它要改 `steps` 建表 + `add_step` 签名 + 全部调用点 ⇒ 结构性改动，另立一轮 |
 | 5 | 主题 token 双档**结构性**对齐 | `theme.css` 的深浅两档是手写两块，`theme.css` 自己的注释记着「只补浅色会让深色回落到字面值 ⇒ 门也抓不到」。hermes-workspace 的 `theme.ts` 用**双向穷尽 `Record`** 让「只发一个变体的主题」编译不过。⇒ 本轮未做，需连门一起改 |
 | 6 | taste-skill §4.11「Page Theme Lock」与本仓「气泡固定内容色」的冲突 | 本仓**故意**让气泡在深浅两档都固定浅色（有注释说明可读性理由）。taste-skill 会说这是「深色页里夹一块浅色」。⇒ **这是设计分歧不是缺陷**，需要产品判断，不该由 agent 单方面改 |
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix
