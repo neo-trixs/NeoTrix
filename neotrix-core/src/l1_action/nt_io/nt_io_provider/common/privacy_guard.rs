@@ -19,6 +19,8 @@
 use crate::l1_action::nt_io::nt_io_provider::factory::{DataTrust, EgressPolicy, EgressRoute, LlmProviderType};
 use crate::l1_action::nt_io::nt_io_provider::types::LlmRequest;
 
+use super::nt_privacy_mask::{mask_text_if_enabled, privacy_mask_fail_closed};
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -107,6 +109,9 @@ fn ensure_configured() {
     }
     if let Some(false) = cfg.privacy_block_untrusted {
         PRIVACY_BLOCK_UNTRUSTED.store(false, Ordering::Relaxed);
+    }
+    if let Some(enabled) = cfg.privacy_mask {
+        super::nt_privacy_mask::configure_privacy_mask(enabled, true);
     }
     let _ = CONFIGURED.set(());
 }
@@ -332,22 +337,46 @@ fn scan_extended_payload(req: &LlmRequest) -> Vec<&'static str> {
 /// 返回 `Err(reason)` 表示被阻断 (Untrusted + 命中内部指纹 + block 开启)。
 /// 返回 `Ok(())` 表示请求已就地脱敏, 可安全出站。
 ///
-/// # Mask/Maskit 模式吸收
+/// 出站 PII 可逆掩码。开启时才生效；失败时按 fail-closed 决定是否阻断。
+fn mask_outbound_pii(req: &mut LlmRequest) -> Result<(), String> {
+    let fail_closed = privacy_mask_fail_closed();
+    let apply = |text: &str| -> Result<String, String> {
+        match mask_text_if_enabled(text) {
+            Ok(Some(outcome)) if outcome.blocked => Err(
+                "privacy mask: outbound message matched a Block rule".to_owned(),
+            ),
+            Ok(Some(outcome)) => Ok(outcome.text),
+            Ok(None) => Ok(text.to_owned()),
+            Err(err) if fail_closed => Err(format!("privacy mask: {err}")),
+            // 显式关闭 fail-closed 时退回原文，交给下面的单向密钥清洗兜底。
+            Err(_) => Ok(text.to_owned()),
+        }
+    };
+    for message in req.messages.iter_mut() {
+        message.content = apply(&message.content)?;
+    }
+    if let Some(ref mut image) = req.image_data {
+        *image = apply(image)?;
+    }
+    Ok(())
+}
+
+/// 入站还原：把回复里的占位符换回真值。未知占位符原样保留。
+pub fn ingress_privacy_guard(content: &str) -> String {
+    super::nt_privacy_mask::restore_text(content)
+}
+
+/// # 可逆 PII 掩码 (2026-10-30 落地)
 ///
-/// 吸收 Mask (maskaisolutions/mask) 的 Deterministic Tier 0 检测模式:
-/// - 结构化 PII (SSN/CC/Email/Phone) 用正则 + 校验和精确识别
-/// - 同一会话内同一 PII → 同一占位符 (session consistency)
-/// - 占位符格式 `[MASKED:P-{Type}-{Seq}]` 保留语义信息供调试
+/// `nt_privacy_mask` 模块吸收 magpie Privacy masking：
+/// - 结构化 PII（邮箱/银行卡/身份证/公网 IP/电话/密钥）用规则 + 校验和识别；
+/// - 同一值永远得到同一占位符（FNV-1a 派生），prompt cache 与 thinking 签名不失效；
+/// - 真值只存进程内 vault，`MaskFinding` 只留 kind/长度/前 4 字符；
+/// - vault 满或掩码失败时按 `fail_closed` 阻断（绝不发不可还原的占位符）；
+/// - 回复经 [`ingress_privacy_guard`] 还原，流式由 `StreamRestorer` 扣住半个占位符。
 ///
-/// # Streaming 支持
-///
-/// 流式响应 (SSE/WebSocket) 的脱敏策略:
-/// - **Request 侧**: 每条出站 chunk 经 `egress_privacy_guard` 脱敏
-/// - **Response 侧**: 每条入站 chunk 经 `ingress_privacy_guard` 兜底
-/// - **Session 一致性**: 整个 streaming session 共享同一 `SESSION_PLACEHOLDER_MAP`,
-///   确保相同 PII 在所有 chunk 中映射到同一占位符
-/// - **延迟风险**: 流式 chunk 可能截断 PII 模式 (如邮箱跨 chunk), 建议在 chunk
-///   边界处维护 256 字节重叠缓冲区, 或在完整响应后二次扫描
+/// 开关：`NEOTRIX_PRIVACY_MASK=1` / 配置 `privacy_mask = true`（默认关闭）。
+/// 本地 `Trusted` 端点不做 PII 掩码（数据不出设备），密钥清洗仍执行。
 pub fn egress_privacy_guard(
     req: &mut LlmRequest,
     trust: DataTrust,
@@ -365,6 +394,11 @@ pub fn egress_privacy_guard(
     };
     if !enabled {
         return Ok(());
+    }
+    // 0. 可逆 PII 掩码（opt-in）必须先于单向密钥清洗：
+    //    单向清洗会先毁掉真值，占位符就无从还原。
+    if trust != DataTrust::Trusted {
+        mask_outbound_pii(req)?;
     }
     // 自包含实现 (13dfd9a8 stub 回滚):
     // 曾委托的 `crate::core::nt_core_llm::egress_privacy_guard` 在分层重构后已不存在
@@ -471,6 +505,47 @@ mod tests {
         r.messages
             .push(Message::new(Role::User, content));
         r
+    }
+
+    #[test]
+    fn outbound_email_is_masked_and_restored_when_enabled() {
+        let _g = PRIVACY_TEST_LOCK.lock().unwrap();
+        let _env = EnvGuard::set("NEOTRIX_PRIVACY_MASK", "1");
+        configure_privacy_guard(true, true);
+        let mut r = req_with("email alice@corp.internal now");
+        let res = egress_privacy_guard(&mut r, LlmProviderType::OpenAI.data_trust(), "openai");
+        assert!(res.is_ok());
+        let text = &r.messages[0].content;
+        assert!(!text.contains("alice@corp.internal"), "{text}");
+        assert!(text.contains("{{EMAIL_"), "{text}");
+        assert_eq!(ingress_privacy_guard(text), "email alice@corp.internal now");
+    }
+
+    #[test]
+    fn trusted_local_does_not_mask_pii() {
+        let _g = PRIVACY_TEST_LOCK.lock().unwrap();
+        let _env = EnvGuard::set("NEOTRIX_PRIVACY_MASK", "1");
+        configure_privacy_guard(true, true);
+        let mut r = req_with("email alice@corp.internal now");
+        let res = egress_privacy_guard(&mut r, LlmProviderType::Ollama.data_trust(), "ollama");
+        assert!(res.is_ok());
+        assert!(r.messages[0].content.contains("alice@corp.internal"));
+    }
+
+    /// 测试期环境变量守卫：断言失败时也能还原，避免污染其他测试。
+    struct EnvGuard(&'static str);
+
+    impl EnvGuard {
+        fn set(key: &'static str, value: &str) -> Self {
+            std::env::set_var(key, value);
+            Self(key)
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            std::env::remove_var(self.0);
+        }
     }
 
     #[test]

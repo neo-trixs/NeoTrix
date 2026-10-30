@@ -209,6 +209,7 @@ pub fn run_config_list(json: bool) {
         put(&mut map, "prefer_free", show_bool(&cfg.prefer_free));
         put(&mut map, "privacy_guard", show_bool(&cfg.privacy_guard));
         put(&mut map, "privacy_block_untrusted", show_bool(&cfg.privacy_block_untrusted));
+        put(&mut map, "privacy_mask", show_bool(&cfg.privacy_mask));
         println!("{}", serde_json::to_string_pretty(&map).unwrap_or_default());
         return;
     }
@@ -224,6 +225,7 @@ pub fn run_config_list(json: bool) {
     row("prefer_free", show_bool(&cfg.prefer_free));
     row("privacy_guard", show_bool(&cfg.privacy_guard));
     row("privacy_block_untrusted", show_bool(&cfg.privacy_block_untrusted));
+    row("privacy_mask", show_bool(&cfg.privacy_mask));
 }
 
 #[cfg(test)]

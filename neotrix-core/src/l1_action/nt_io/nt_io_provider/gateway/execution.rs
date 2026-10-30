@@ -13,7 +13,8 @@ use crate::l1_action::nt_io::nt_io_provider::health::circuit_breaker::BreakerSta
 use crate::l1_action::nt_io::nt_io_provider::health::context_budget::estimate_tokens;
 use crate::l1_action::nt_io::nt_io_provider::pool::nt_free_pool::global_free_pool;
 use crate::l1_action::nt_io::nt_io_provider::health::rate_limiter::BrainTier;
-use crate::l1_action::nt_io::nt_io_provider::common::privacy_guard::{egress_privacy_guard, trust_from_name};
+use crate::l1_action::nt_io::nt_io_provider::common::privacy_guard::{egress_privacy_guard, ingress_privacy_guard, trust_from_name};
+use crate::l1_action::nt_io::nt_io_provider::common::nt_privacy_mask::StreamRestorer;
 use crate::l1_action::nt_io::nt_io_provider::gateway::types::{AttemptPhase, ProviderState};
 use crate::l1_action::nt_io::nt_io_provider::gateway::resilience::ResponseCache;
 use crate::l1_action::nt_io::nt_io_provider::gateway::CallEvent;
@@ -29,6 +30,69 @@ use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{
 use super::routing::agent_routing::AgentRoutingTable;
 use super::routing::pricing;
 use super::GatewayV2;
+
+// ═══════════════════════════════════════════════════════════════════
+// 流式还原泵 — 把回复里的占位符换回真值
+// ═══════════════════════════════════════════════════════════════════
+
+/// 包装流式响应：逐 chunk 还原占位符，跨 chunk 的半个占位符先扣住。
+///
+/// 延迟策略：只有 `StreamRestorer` 扣着半个占位符时才把当前 chunk 压后，
+/// 正常流（绝大多数 chunk）零额外延迟。流结束时把剩余字节附在最后一个 chunk。
+fn restore_stream(
+    mut rx: tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>,
+) -> tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>> {
+    let (tx, out) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move {
+        let mut restorer = StreamRestorer::new();
+        let mut held: Option<Result<LlmResponse, LlmError>> = None;
+        while let Some(mut item) = rx.recv().await {
+            if let Ok(response) = item.as_mut() {
+                response.content = restorer.push(&response.content);
+            }
+            if !restorer.has_pending() {
+                if let Some(previous) = held.take() {
+                    if tx.send(previous).await.is_err() {
+                        return;
+                    }
+                }
+                if tx.send(item).await.is_err() {
+                    return;
+                }
+                continue;
+            }
+            match held.take() {
+                Some(Ok(mut pending)) => match item {
+                    Ok(response) => {
+                        pending.content.push_str(&response.content);
+                        held = Some(Ok(pending));
+                    }
+                    Err(err) => {
+                        // 先放掉已扣住的正常内容，错误单独透传，不吞。
+                        held = Some(Ok(pending));
+                        if tx.send(Err(err)).await.is_err() {
+                            return;
+                        }
+                    }
+                },
+                Some(other) => {
+                    if tx.send(other).await.is_err() {
+                        return;
+                    }
+                    held = Some(item);
+                }
+                None => held = Some(item),
+            }
+        }
+        if let Some(mut last) = held {
+            if let Ok(response) = last.as_mut() {
+                response.content.push_str(&restorer.finish());
+            }
+            let _ = tx.send(last).await;
+        }
+    });
+    out
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // Capability Coordinator — 能力自主协调层
@@ -406,6 +470,11 @@ impl GatewayV2 {
         // 组成账按**实际发出**的请求统计（压缩之后），不是压缩前的原始请求。
         let composition = composition_of(shrunk.as_ref());
         let result = provider.complete(shrunk.as_ref()).await;
+        // 入站还原：出站时换成的占位符在这里换回真值（未开启掩码时是恒等变换）。
+        let result = result.map(|mut response| {
+            response.content = ingress_privacy_guard(&response.content);
+            response
+        });
         match &result {
             Ok(response) => {
                 if let Ok(plugins) = self.plugin_manager.read() {
@@ -1091,7 +1160,10 @@ impl GatewayV2 {
         // 组成账按实际发出的请求统计（压缩之后）。
         let composition = composition_of(shrunk.as_ref());
         (
-            provider.stream_complete(shrunk.as_ref()).await,
+            provider
+                .stream_complete(shrunk.as_ref())
+                .await
+                .map(restore_stream),
             CallContext::new(shrink, composition),
         )
     }

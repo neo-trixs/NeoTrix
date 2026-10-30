@@ -17,6 +17,9 @@ pub struct NeoTrixConfig {
     /// Untrusted provider 命中 NeoTrix 内部指纹时是否阻断 (默认 true, fail-closed)。
     /// 设为 false 退化为脱敏放行。
     pub privacy_block_untrusted: Option<bool>,
+    /// 出网可逆 PII 掩码开关 (默认 false)。开启后邮箱/银行卡/身份证/公网 IP/
+    /// 电话/密钥换成稳定占位符，回复时还原（见 `nt_privacy_mask`）。
+    pub privacy_mask: Option<bool>,
 }
 
 impl NeoTrixConfig {
@@ -43,6 +46,7 @@ impl NeoTrixConfig {
             "prefer_free",
             "privacy_guard",
             "privacy_block_untrusted",
+            "privacy_mask",
         ]
     }
 
@@ -84,6 +88,7 @@ impl NeoTrixConfig {
             "privacy_block_untrusted" => {
                 self.privacy_block_untrusted = value.parse::<bool>().ok()
             }
+            "privacy_mask" => self.privacy_mask = value.parse::<bool>().ok(),
             _ => return false,
         }
         true
@@ -194,6 +199,7 @@ mod tests {
             "prefer_free",
             "privacy_guard",
             "privacy_block_untrusted",
+            "privacy_mask",
         ] {
             assert!(
                 NeoTrixConfig::known_keys().contains(&key),
