@@ -21,3 +21,9 @@
 ## §2 接线
 
 无（2 确认；无 UI 运行时在我方，不引）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

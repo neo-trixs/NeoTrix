@@ -23,3 +23,9 @@
   `nt_e4_longctx.py --samples`（E4 harness 内）。
 - 纠正：4 档 tripwire 误引＋ai-memory decay 误判（书面纠正，不删原判）。
 - 未动：bus/角色/KB（verdict 已记，无消费者不动）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

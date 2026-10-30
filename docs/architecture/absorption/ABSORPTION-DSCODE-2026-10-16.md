@@ -44,3 +44,9 @@
 
 - 本文档即 intake 记录；四元组（branch=NT-SHIELD/verify＋NT-ACT/delegate，evidence=上表文件行，mapped_at=2026-10-16）随能力树下次 bud/strengthen 记入 KB。
 - R-P79：今会话零代码落地（4 项路线图皆无同会话消费者，强接违反"零读点"纪律）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix
