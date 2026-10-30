@@ -223,3 +223,14 @@ F9 接线证明的变异粒度：把 `fenced_block_lines` 的 `FenceKind::OpenUi
 - `LICENSES.md`：追加「2026-10-19 追加（第三批 + 第四批）」两段（第三批 = 第一批 10 源处置；第四批 = 补充 5 源）。
 - **KB（nodes）**：11 候选已写（payload `/tmp/nodes_ui_generative_2026-10-19.json`）。dry-run/实跑对照：旧态 dry-run「11 would_insert, 0 duplicated」vs 实跑 **10 inserted + 1 duplicated**（`browser-act/skills` 命中既有节点 `c2070cbe-96bf-428f-b52b-9318121bc8fa`——URL 去重裁决，属预期内含，非漏写）；批收据 `smelt_node_1792396620_10`（written=10, conf=0.54）；写后按 11 URL 计数 = 11（10 新 + 1 既有）。工具修复（§2.5d）后 dry-run 复跑 = **0 would_insert + 11 would_duplicate**（固定态 bin `d6a2364e…` 实测；11/11 命中既有节点）——复跑在**写后**进行：全部 11 URL 已在库。「期望忠实镜像 10+1」是**写前**时点口径；写前跑=10+1、写后跑=0+11，两相皆为忠实镜像，不矛盾。
 - 本文档：`docs/architecture/absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md`。
+
+
+## 证据
+
+- 落点：neotrix-core/src/l1_action/nt_openui.rs:1
+- 落点：neotrix-core/src/l1_action/nt_tui_app.rs:1
+- 落点：crates/nt-neocode-rules/src/nt_neocode_markdown.rs:1
+- 落点：.neotrix/layer-map.json:1
+- 落点：plugins/scripts/check-layer-deps.sh:1
+- 落点：plugins/skills/SKILL-SPEC.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

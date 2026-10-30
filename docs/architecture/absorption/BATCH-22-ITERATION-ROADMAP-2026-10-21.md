@@ -186,3 +186,14 @@
 | 4 零读点清理 | `multi-agent-zero-consumer-cleanup` + `b22-zero-consumer-audit` |
 | 5 许可台账自动化 | `b22-license-ledger-auto` |
 | 其它缺口 | `qm-scope-isolation` / `hermes-unknown-price-state` / `b22-blocked-sources-recheck` |
+
+
+## 证据
+
+- 落点：plugins/skills/SKILL-SPEC.md:1
+- 落点：plugins/scripts/ops/nt_skill_contract_audit.py:1
+- 落点：plugins/scripts/ops/nt_locate.py:1
+- 落点：plugins/scripts/ops/nt_zero_consumer_audit.py:1
+- 落点：docs/architecture/absorption-sources/LICENSES.md:1
+- 落点：plugins/scripts/ops/nt_absorption_enrich.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

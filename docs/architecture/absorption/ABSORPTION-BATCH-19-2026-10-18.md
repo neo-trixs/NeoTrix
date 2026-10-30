@@ -63,3 +63,14 @@
 | CDC/COW 工作区存储引擎 | layerfs | 引入工作区级快照需求 |
 | DNSSEC 链验证 / ODoH / DoT | numa | osint 出现真实性/反投毒需求 |
 | 本地服务命名+自动证书 | numa | io_web 出现多本地服务 |
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：crates/nt-core-capability-tree/src/cli.rs:1
+- 落点：plugins/scripts/ops/nt_worktree_gate.sh:1
+- 落点：.neotrix/task-index.json:1
+- 落点：neotrix-core/src/l6_meta/memory/evolution_harness.rs:1
+- 落点：neotrix-core/src/l0_substrate/nt_cas.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

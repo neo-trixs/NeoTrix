@@ -181,3 +181,14 @@ README 能力表里其余每一行都需要**本仓明令禁止的外部工具�
 ⛔ 本次刻意**新增并证明非空洞**的判据（见提交说明「复核」一节）：
 新写的测试先在**退化实现**上跑红、再在正确实现上跑绿，否则不予采信
 （AGENTS.md §6.2 R-GRAN-3：自研判据首版不得采信，报 PASS 比报东西更危险）。
+
+
+## 证据
+
+- 落点：neotrix-core/src/l0_substrate/nt_elf_layout.rs:1
+- 落点：neotrix-core/src/entry/nt_elf.rs:1
+- 落点：neotrix-core/src/l0_substrate/nt_elf_layout_tests.rs:1
+- 落点：plugins/scripts/check-layer-deps.sh:1
+- 落点：plugins/scripts/ops/nt_lock_audit.py:1
+- 落点：plugins/scripts/check-crystal-plugins.sh:1
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -165,3 +165,14 @@ cargo run -q -p nt_core_capability_tree --bin neotrix-capability -- \
    全量 `cargo test -p neotrix --lib` 与 `check-feature-gates.sh --quick` 待后续窗口补跑。
 5. **census 许可字段**：`repos.csv` 新增 379 行的 `stars`/`language` 为空（与既有
    79% 存量同况）；需要评估时用 `plugins/scripts/ops/nt_absorption_enrich.py` 补齐。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：plugins/scripts/ops/nt_trendshift_feed.py:1
+- 落点：plugins/scripts/ops/nt_egress_report.py:1
+- 落点：docs/architecture/absorption/absorption-sources/batch21-reconstructed-2026-10-21/subagent-A.md:1
+- 落点：.neotrix/capability_registry.json:1
+- 落点：.neotrix/capability_overrides.json:1
+- 参考 https://github.com/neo-trixs/NeoTrix
