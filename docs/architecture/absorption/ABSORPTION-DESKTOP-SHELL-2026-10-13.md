@@ -45,3 +45,9 @@
 2. 脚手架 src-tauri 真 `tauri build`（要网，另立项；`doctor` 探针已确认 CLI 在位）。
 3. 占位图标换品牌主稿时给 validate 加门（当前仅注释，无检查）。
 4. P1 neobot-shell 脚手架 → P2 T0–T1 → P3 市场安装器 → P4（见 ROADMAP-EMITTER）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

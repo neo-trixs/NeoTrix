@@ -49,3 +49,9 @@
 - 本仓 `nt_trade_routes.rs`（未入库新文件）测试挂（`/v1/trade/customers` 重径）——
   他窗 WIP，本窗未碰（见 handoff）。
 - `apps/neobot-desktop` 相关 T0-3 路径已不在 —— 桌面侧在他窗重构中。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

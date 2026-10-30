@@ -38,3 +38,9 @@
   `#7/#8` 的缺口均写明位置与复核路径，未谎报覆盖度。
 - 后续触发器：Room/display-name 若出现真实消费者（如 neobot 多成员 channel
   需求），以本台账 `#7/#8` 为立案依据，按 R-P79 同会话接线。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

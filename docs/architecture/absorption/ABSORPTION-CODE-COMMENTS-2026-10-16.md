@@ -26,3 +26,9 @@
 
 无（3 确认 + 1 观察）。英文最低字数表不可迁移（中文注释无对应度量；
 硬造计数器即“为按钮发明后端”同类错误）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix
