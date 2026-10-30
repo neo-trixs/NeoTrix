@@ -33,3 +33,9 @@
 ## §2 接线
 
 无（12 确认＋1 ledger-intake；交接宣誓待多 agent 生产者）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

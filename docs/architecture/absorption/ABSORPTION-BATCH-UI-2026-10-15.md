@@ -99,3 +99,9 @@
 - 本档即批次结论（docs/）；逐源证据即上文 README raw 引用行。
 - 代码落点（本批，R-P79 闭环）：审批决议生命周期（commit 88c52224b：record/latest + approve/deny + 3 门）。
 - 跟进项（另立票，不在本批演戏）：export 含秘密核查 / 全梯度 PolicyMode / Safe Mode / registry 免责文案。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

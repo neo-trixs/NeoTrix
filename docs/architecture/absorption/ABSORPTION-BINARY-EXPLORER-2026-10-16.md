@@ -25,3 +25,9 @@
 ## §2 接线
 
 无（4 确认；单 commit 无许可源，不引任何形态）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

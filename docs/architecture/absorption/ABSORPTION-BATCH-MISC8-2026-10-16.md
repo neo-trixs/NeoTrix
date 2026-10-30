@@ -40,3 +40,9 @@
 ## §2 接线
 
 无（14 确认；endo/aster 早期源记信号，待其成熟复访不立项）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

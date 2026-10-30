@@ -34,3 +34,9 @@
 ## §2 接线
 
 无（本批 13 确认＋1 分歧＋2 intake，无 Tier1 活落点；强行接线即制造零读点）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix
