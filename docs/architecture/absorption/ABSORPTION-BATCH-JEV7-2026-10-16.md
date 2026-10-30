@@ -41,3 +41,9 @@
 - t01 落地（本窗）：`skill_registry.rs` D1 弃权门 `route_d1_admit`（40/60/20，
   外部三源 grounding 见函数文档）＋单测 8 断言；弃权只跳过本层绑定，下层继续。
 - 其余 13 确认零动作。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

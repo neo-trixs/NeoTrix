@@ -374,3 +374,9 @@ T6 全文（粘贴即用）：
 ```
 
 [Verify: `grep -c "Annotate-Diff 打回回路\|目录约束 (Catalog)" docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 3]
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

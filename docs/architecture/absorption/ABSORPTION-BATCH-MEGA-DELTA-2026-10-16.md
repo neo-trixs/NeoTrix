@@ -73,3 +73,9 @@
 - MIT：deer-flow、disktree（可取设计）。
 - Apache-2.0：nanobrowser、AI-Infra-Guard、aider、anthropics/skills 主体（可取设计；其 docx/pdf/pptx/xlsx 四技能 source-available 只取思想不取逐字）。
 - AGPL-3.0：T3MP3ST、khoj（⛔ 只取设计，不取码）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

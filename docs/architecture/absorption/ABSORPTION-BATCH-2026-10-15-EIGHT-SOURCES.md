@@ -86,3 +86,9 @@ grep -n -i "skillnet\|rakazo\|howtolivebetter" docs/architecture/ABSORPTION-ROUN
 ```
 
 *落账：2026-10-15（UTC）。门：只改非 `.rs`（本档 .md），`nt_lock_audit` 沿用旧值；`cargo` 未跑（无 .rs 改动）。*
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

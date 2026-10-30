@@ -56,3 +56,9 @@ token。现有编排工具（herdr/vibe-kanban/claude-squad…）没有一个把
 - 纯层 8 单测 + 双变异（指纹不稳定源 / 信任门失守）均见红还原。
 - 接线（WIRE-1..4）未做：`nt_antibody` 当前**零生产调用方**，登记为
   WRITTEN-READY（可验未接），R2 与 H-A 合并时一并接，禁止提前接一半。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix
