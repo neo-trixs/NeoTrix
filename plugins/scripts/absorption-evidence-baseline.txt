@@ -1,18 +1,13 @@
 # 2026-10-21 建门时的存量豁免（吸收文档引文门）：这些文档在门建成前写就，
 # 缺引文段或证据不足。棘轮语义：只许变少（新增文档必须达标）。
-docs/architecture/absorption/ABSORPTION-2026-10-01-CHUNUI-GROWTH-PI.md
 docs/architecture/absorption/ABSORPTION-2026-10-03-STRATA-MAGPIE-CUMORA.md
 docs/architecture/absorption/ABSORPTION-2026-10-04-OLMOCORE-MODDER.md
 docs/architecture/absorption/ABSORPTION-2026-10-07-TRACE-AND-HONEST-INCREMENT.md
-docs/architecture/absorption/ABSORPTION-2026-10-15-DEEPSEEK-BOT.md
 docs/architecture/absorption/ABSORPTION-2026-10-15-NCM-HYBRIDAGENT.md
-docs/architecture/absorption/ABSORPTION-2026-10-15-SQUEEZE-DRY.md
-docs/architecture/absorption/ABSORPTION-2026-10-15-humanize-RLCR.md
 docs/architecture/absorption/ABSORPTION-ADJUDICATION-2026-10-20.md
 docs/architecture/absorption/ABSORPTION-AGENT-ARCH-2026-09-28.md
 docs/architecture/absorption/ABSORPTION-AGENT-ARCH2-2026-09-29.md
 docs/architecture/absorption/ABSORPTION-AGENT-RULES-BOOKS-2026-10-19.md
-docs/architecture/absorption/ABSORPTION-AGENTIC-LOOP-2026-10-14.md
 docs/architecture/absorption/ABSORPTION-AI-AGENT-SKILLS-2026-10-18.md
 docs/architecture/absorption/ABSORPTION-AI-COMPANION-MECHANISMS-2026-10-20.md
 docs/architecture/absorption/ABSORPTION-AI-MEMORY-2026-10-16.md

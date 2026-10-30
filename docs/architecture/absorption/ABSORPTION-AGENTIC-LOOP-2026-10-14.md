@@ -32,3 +32,10 @@
 - 加变体方案被否：`NtLoopStatus` 加成员会炸他窗 4 文件 match（dialogue/TUI/smelter 均 M/热），
   故执行走既有 `failed` 通道——约束即设计。
 - `config` move 后读必现编译错（精读抓获），`Option<usize>` Copy 先拷。
+
+## 证据
+
+- 源：`docs/architecture/absorption/ABSORPTION-AGENTIC-LOOP-2026-10-14.md:7`（NTS-B10.4 URL-only 熔炼，外部量化声明不采信）
+- 落点：`neotrix-core/src/l5_cognition/nt_jev/mod.rs:1`（Choice/Noul/RiskTier 三层共用 DTO，文件存在）
+- 落点：`crates/neotrix-neobot/src/nt_channel_dispatch.rs:1`（dispatch loop 语义，文件存在）
+- 参考 https://github.com/NeoTrix/neotrix 仓库 `neotrix-core/src/l5_cognition`

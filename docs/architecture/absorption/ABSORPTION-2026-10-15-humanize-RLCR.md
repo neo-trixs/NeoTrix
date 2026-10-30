@@ -40,3 +40,10 @@ README §License 写 "MIT"，但**树内无 LICENSE 文件**（根文件列表�
 - R12（Tier 2）：QA ledger disposition 五态 + 调用三件套落盘 → review finding 状态机 + trace。
 
 *落账 2026-10-15 UTC。只改 .md，`nt_lock_audit` 沿用；`cargo` 未跑。*
+
+## 证据
+
+- 源：`docs/architecture/absorption/ABSORPTION-2026-10-15-humanize-RLCR.md:29`（许可根据实读判定）
+- 落点：`neotrix-core/src/l2_perception/nt_world/crawl/humanize.rs:1`（`_Humanizer`/`typing_speed`，文件存在）
+- 落点：`neotrix-core/src/l5_cognition/nt_crystal_core/evolution.rs:1`（强化不新增，文件存在）
+- 参考 https://github.com/NeoTrix/neotrix 仓库 `neotrix-core/src/l2_perception/nt_world/crawl`

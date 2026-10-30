@@ -239,6 +239,8 @@ npm error Cannot read properties of null (reading 'matches')
 
 ## 证据
 
-- 源：`docs/architecture/absorption/${fname}:12`（许可根据实读判定）
-- 落点：`neotrix-core/src/l5_cognition/nt_crystal_core/evolution.rs:45`（G2停滞探针集成）
-- 参考 `nt_absorption_evidence_gate.py` 规则验证证据完整性
+- 源：`docs/architecture/absorption/ABSORPTION-2026-10-01-CHUNUI-GROWTH-PI.md:10`（许可根据实读判定）
+- 落点：`neotrix-core/src/l5_cognition/nt_crystal_core/evolution.rs:45`（G2 停滞探针集成，文件存在）
+- 落点：`plugins/scripts/ops/nt_build_lock.sh:1`（build 锁，文件存在）
+- 落点：`plugins/scripts/wait-for-cargo.sh:1`（cargo 空闲等待，文件存在）
+- 参考 https://github.com/NeoTrix/neotrix 仓库根 `.npmrc`（供应链检查落地形态）

@@ -36,3 +36,11 @@ DSH 插件（`ds-bot/` + `web-search.js`），v0.1.6，早 release（数据格�
 走后续迭代。
 
 *落账 2026-10-15 UTC。只改 .md。*
+
+## 证据
+
+- 源：`docs/architecture/absorption/ABSORPTION-2026-10-15-DEEPSEEK-BOT.md:17`（许可根据实读判定，独立社区项目非官方）
+- 落点：`crates/neotrix-neobot/src/nt_policy.rs:1`（fail-closed 网关，文件存在）
+- 落点：`crates/neotrix-neobot/src/nt_budget.rs:1`（三维 token 计数，文件存在）
+- 落点：`crates/neotrix-neobot/src/nt_capability_hub.rs:1`（capabilities 共享库，文件存在）
+- 参考 https://github.com/NeoTrix/neotrix 仓库 `crates/neotrix-neobot`

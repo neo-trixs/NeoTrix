@@ -54,3 +54,10 @@
 - Tier 判定：本会话落地的两处皆 Tier 1（同类型加字段/加方法，+10–30 行）；Tier 4/5（新模块/架构调整）一律走 SIM，不在本熔炼会话写码。
 
 *落账 2026-10-15 UTC。改 `.rs` 5 文件（policy.rs / nt_shield_enforcer.rs / skill_doc.rs / skill_activate.rs / tests.rs），门记录已重跑。*
+
+## 证据
+
+- 源：`docs/architecture/absorption/ABSORPTION-2026-10-15-SQUEEZE-DRY.md:1`（许可根据实读判定）
+- 落点：`crates/neotrix-neobot/src/nt_policy.rs:1`（Tier 1 字段/方法落地，文件存在）
+- 落点：`neotrix-core/src/l5_cognition/nt_crystal_core/evolution.rs:1`（skill 晋升/退役，文件存在）
+- 参考 https://github.com/NeoTrix/neotrix 仓库 `crates/neotrix-neobot/src`
