@@ -55,3 +55,9 @@ abstention 信号 —— 无需改热结构。
 - `cargo test -p neotrix --lib` 全量绿（见本轮报告）
 - `EvalReport` 结构体**零改动**（serde 历史包袱 preserved）；`run`/`triage` 调用方除内部外零
 - `nt_lock_audit` 0（改 `.rs` 已重跑）
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

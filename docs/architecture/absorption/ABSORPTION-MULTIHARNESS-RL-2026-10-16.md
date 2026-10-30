@@ -31,3 +31,9 @@
 ## §2 接线
 
 无（6 确认＋1 intake）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

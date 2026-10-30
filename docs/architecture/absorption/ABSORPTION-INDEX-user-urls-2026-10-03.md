@@ -142,3 +142,8 @@ cumora「skipped 长得像 pass」· magpie「不按今天配置回填」· x_gi
 ⇒ ⭐ 而这 3 条「相反」全部出现在**涉及我方是否存在某机制**的判定上
 ⇒ **规律**：**判「源说什么」很准；判「我方缺什么」最容易错。**
 
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -177,3 +177,9 @@ repository commit `015d48c`」⇒ **三处版本号互不相同**。本窗取机
    字符串常量，「已统一」这句话本身就是假的。本仓用 `nt_neobot_ui_wiring` 门兜。
 5. ⭐ **同仓自研 ≠ fork 上游**（Herald-OS）：它跑标准 Hermes 安装、把系统能力做成
    正规插件，与本仓路径 B 裁决同构 —— 这是**外部佐证**，可用来对冲内部质疑。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

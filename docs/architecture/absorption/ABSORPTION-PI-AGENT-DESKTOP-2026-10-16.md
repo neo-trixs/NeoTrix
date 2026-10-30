@@ -28,3 +28,9 @@
 ## §2 接线
 
 无（5 确认＋1 intake；intake＝归属 manifest，需 DESIGN 先行）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

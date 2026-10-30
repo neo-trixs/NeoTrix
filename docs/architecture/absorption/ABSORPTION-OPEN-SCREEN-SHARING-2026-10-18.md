@@ -63,3 +63,9 @@ sing-box 作者的「Apple 系统更好的屏幕共享」：**RFB（Apple VNC �
 | LICENSES.md | 追加「2026-10-18 追加：user-submitted 两源」节（含名称条款原文摘录）；当前 diff `+77/0`（含 batch-20 的 +68） |
 | absorption-audited.json | +1 条（`read_level=source`，`landed='-'` + `not_adopted_reason`） |
 | KB | `absorb-node --url` → `inserted #0`，id `batch_1792328991_da966bf6b6fe7979`；复跑 `duplicate #0` ✓（持久性）；养料收据 `smelt_node_1792328991_1`（conf=1.00） |
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

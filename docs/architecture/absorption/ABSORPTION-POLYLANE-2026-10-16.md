@@ -30,3 +30,9 @@
 ## §2 接线
 
 无（7 确认；生产数支撑既有判定，不新增）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

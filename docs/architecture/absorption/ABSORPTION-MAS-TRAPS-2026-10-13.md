@@ -145,3 +145,9 @@
 | 06 权限穿透 | Guardrails/守卫链 | PoLP/沙盒/人机协同 | P0 |
 
 P0 安全相关最急，P1 正确性相关次之，P2 性能相关可排后。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -124,3 +124,9 @@
 | 05 事件网格 | 事件总线 | Partial JSON/SSE/乐观 UI | P1 |
 
 P1 正确性/可观测性相关最急，P2 性能优化可排后。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -50,3 +50,9 @@
 - 新 5 单测绿（划分覆盖/确定性/能量语义/未配置 Err/有配置计算值）
 - `nt_world_model_v2` 4 旧测绿 · 全量 lib 绿 · lock 0
 - sense/ JEPA 孵化栈一律未碰（记入 `_unrooted` 台账"孵化中勿删"）
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

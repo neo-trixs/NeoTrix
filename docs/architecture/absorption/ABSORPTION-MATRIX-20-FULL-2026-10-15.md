@@ -278,3 +278,9 @@
 ### D类：方法论已记/纯参考（4 条，零动作即正确）
 
 thin-domain-first（小域优先方法论）、BOF 工具链模式（非 Rust 技术栈）、repair-loop 哲学（`NtEvalLoop` 同构确认）、awesome 索引选型（用时取用）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

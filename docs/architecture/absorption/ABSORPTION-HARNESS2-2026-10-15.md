@@ -36,3 +36,9 @@
 - **W-1（skill）对比求精 → `self-iteration-agent/SKILL.md`**：
   双候选（不变式＋领域）→ 同条件探查 → 选择性合成＋证据链记录；无对比不入库。
   消费者：skill 引擎每次迭代调用（已索引）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

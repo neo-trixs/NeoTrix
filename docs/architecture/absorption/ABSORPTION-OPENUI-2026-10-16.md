@@ -71,3 +71,9 @@
 - Query 默认值先行 / Mutation-Action：读面请求-响应现状无缺口，记演化账本。
 - A2UI 协议：不采纳（自有协议路线）；对接生态时现成候选，注记出处。
 - 渐进渲染（spike-ui）：需 Tauri 事件传输层，P2 议题（`on_delta` 引擎层已有）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

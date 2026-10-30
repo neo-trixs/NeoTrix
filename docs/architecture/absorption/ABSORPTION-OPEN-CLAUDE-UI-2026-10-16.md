@@ -42,3 +42,9 @@
 
 - 不逐字复制 React/TS 组件（spike-ui 是原生 JS 壳，框架不同，逐字复制违背“化为已有”零新建平行模块原则）。
 - 不接 REA 逆向框架（分析工具，非产品技术）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

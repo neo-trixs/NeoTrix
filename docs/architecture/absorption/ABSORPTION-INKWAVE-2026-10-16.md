@@ -25,3 +25,9 @@
 ## §2 接线
 
 无（5 确认；游戏域无活落点）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

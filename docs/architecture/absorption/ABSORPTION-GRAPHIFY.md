@@ -630,3 +630,9 @@ pub fn check_critical_path_ambiguity() -> Result<(), Vec<LabeledDependency>> {
 ---
 
 *End of Absorption Document*
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix

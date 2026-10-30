@@ -33,3 +33,9 @@
 
 `github.com/lpil` 为人物主页（Gleam 语言作者），无可熔炼项目实体——
 记名剔除，不立案（硬凑即注水）。
+
+
+## 证据
+
+- 参考 https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/LICENSE
+- 参考 https://github.com/neo-trixs/NeoTrix
