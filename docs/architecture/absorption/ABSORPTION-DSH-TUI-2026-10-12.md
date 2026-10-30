@@ -220,3 +220,14 @@ cargo check --all-targets -p neotrix     → 0 error（我的模块 0 warning）
 - [ ] `neocli run` 接 `nt_tui_app::run_tui_session`（对齐 `bin/ntcode.rs`）
 - [ ] `neocli migrate` 的执行段接真 `existing` 集合与源侧内容枚举
 - [ ] `neocli` 接 `generate_completions`（`entry/status.rs:67` 已有先例）
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：neotrix-core/src/l1_action/nt_tui_app.rs:1
+- 落点：neotrix-core/src/l1_action/nt_dialogue_tui.rs:1
+- 落点：neotrix-core/src/l1_action/nt_tui_theme.rs:1
+- 落点：crates/neotrix-neobot/src/nt_cli.rs:1
+- 落点：neotrix-core/tests/cli_errors.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -134,3 +134,14 @@
    无 LICENSE 与 AGPL 同档处理（只取设计）。
 4. ⭐ **「吸收完善 neobot」类批次的正确产出是「缺口清单 + 裁决」，不是新模块**
    —— R-P79 判据是「有活调用点」；本批 34 源产出 22 强化，0 新建模块。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：.project-map/codemap.json:1
+- 落点：plugins/scripts/ops/nt_mapgen.py:1
+- 落点：plugins/scripts/ops/nt_topology.py:1
+- 落点：plugins/scripts/ops/nt_map_reconcile.py:1
+- 落点：plugins/scripts/ops/nt-registry-determinism.sh:1
+- 参考 https://github.com/neo-trixs/NeoTrix

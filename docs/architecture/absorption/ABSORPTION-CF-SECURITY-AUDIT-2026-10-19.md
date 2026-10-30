@@ -53,3 +53,14 @@
 | 哈希一致性 | `shasum -a 256` 复核 PROVENANCE 表 | 9/9 一致 |
 
 *落账 2026-10-19 UTC。本批只新增 `plugins/skills/security-audit/**` + 改 `plugins/skills/index.json` + 本档。*
+
+
+## 证据
+
+- 落点：plugins/skills/security-audit/SKILL.md:1
+- 落点：plugins/skills/index.json:1
+- 落点：plugins/skills/security-audit/validate-findings.test.cjs:1
+- 落点：plugins/skills/security-audit/validate-coverage-ledger.test.cjs:1
+- 落点：plugins/skills/security-audit/scripts/audit_gate.py:1
+- 落点：plugins/scripts/check-skill-gate.sh:1
+- 参考 https://github.com/neo-trixs/NeoTrix

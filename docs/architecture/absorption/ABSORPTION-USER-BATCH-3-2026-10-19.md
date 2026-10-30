@@ -102,3 +102,13 @@ GitHub API 语言字段报 HTML（静态站素材主导——**勿照抄为技�
   批次 REA→RSI 养料收据：`smelt_node_1792376899_12`（该批 12 写入 = 9 源 + xerj + trim-1 + cinematic-shot）。
 - **mubeng**：不建节点（10-09 已吸收）；本次以本档为增强复核记录。
 - **本文档**：`docs/architecture/absorption/ABSORPTION-USER-BATCH-3-2026-10-19.md`（原 3 源，现 4 源）。
+
+
+## 证据
+
+- 落点：plugins/skills/SKILL-SPEC.md:1
+- 落点：plugins/scripts/ops/nt_worktree_gate.sh:1
+- 落点：plugins/skills/dev-tools/real-window-probe/SKILL.md:1
+- 落点：neotrix-core/src/bin/nt_crystal_serve.rs:1
+- 落点：docs/architecture/absorption/ABSORPTION-USER-BATCH-3-2026-10-19.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

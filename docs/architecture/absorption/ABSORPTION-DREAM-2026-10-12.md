@@ -251,3 +251,14 @@ PASS 2（selfcontained / payload-shape）· 真实债 1（typography 22/40 处�
 
 ⇒ **最优解是留着**：等分支静止（他窗收工、推送前）再 `rebase -i a46256e6a~1` 拆分。
 **在分支静止前强行拆，才是遗留问题。**
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：plugins/scripts/ops/check_capability_liveness.py:1
+- 落点：plugins/scripts/ops/check_tool_entrypoints.py:1
+- 落点：docs/adr/README.md:1
+- 落点：docs/adr/0000-template.md:1
+- 落点：plugins/scripts/ops/check_adr_landing.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix
