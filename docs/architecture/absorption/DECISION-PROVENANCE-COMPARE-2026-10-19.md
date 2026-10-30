@@ -194,3 +194,11 @@ rg -n 'query_provenance|to_audit_json|audit_verified' -g '*.rs' .
 ```
 
 **局限/不确定点**：① `find_precedents_by_scenario` 的相似度内部实现（embedding 生成 / `use_semantic_search` 降级路径）未逐行展开，仅核到合成公式（0.7/0.3）与阈值（0.5/0.3）；② 本仓行号基于 2026-10-19 工作树实读，共享树他窗改动相关文件后需重跑附录命令；③ TODO.yml 状态更新由主窗执行，本档未动。
+
+
+## 证据
+
+- 落点：neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_provenance.rs:1
+- 落点：crates/neotrix-types/src/knowledge_access.rs:1
+- 落点：crates/neotrix-types/src/core/nt_core_graph.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

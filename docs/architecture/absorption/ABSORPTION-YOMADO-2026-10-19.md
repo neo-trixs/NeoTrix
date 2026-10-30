@@ -59,3 +59,11 @@
 - **否定断言口径**（R-GRAN）：§3「无消费者 / 未发现现存实现」均附检索词 —— `CGVirtualDisplay|virtual_display|虚拟显示|虚拟屏` 在 `crates/ desktop-ui neotrix-core` 零命中；`diagnose` 在 neobot/desktop-ui 零命中；`updater|Updater` 命中仅 `desktop-ui/src/main.rs` 的 `updater_keygen`/`updater_sign` 命令面与 `nt_io_desktop/updater_signing.rs`。不据此作「机制必然缺失」的总体断言，只作「本轮检索未发现」。
 - 强确认项（零动作）的对照点：`nt_computer::verify_after` 三态（`Match` / `Drift⇒Stop 不重试` / `Unavailable⇒AskHuman 不重试`）+ `NoopBackend` 诚实失败，与 yomado 的「失败即无准入」「不支持恢复是错误」同构；`updater_signing.rs` 自注「实际生产应加密存储」与 yomado 的 Keychain 纪律互印证。
 - 许可真伪：仅 raw `LICENSE` 实测；本记录不复制其代码，只吸收纪律/设计（并注明出处）。
+
+
+## 证据
+
+- 落点：plugins/skills/dev-tools/real-window-probe/SKILL.md:1
+- 落点：desktop-ui/src/main.rs:1
+- 落点：neotrix-core/src/l1_action/nt_io/nt_io_desktop/updater_signing.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

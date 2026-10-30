@@ -69,3 +69,11 @@
   触发条件：下一次以「已吸收 X」为前提做决策。
 - `rg_reliable.py` 接进 CI/门：可作为**审计类脚本的公共底座**（零消费者审计、
   技能契约审计等都在用 rg 做否定断言）⇒ 建议下一窗接入。
+
+
+## 证据
+
+- 落点：docs/notes/absorption-ts-2026-10-21/subagent-A.md:1
+- 落点：crates/neotrix-neobot/src/nt_llama.rs:1
+- 落点：plugins/scripts/ops/rg_reliable.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

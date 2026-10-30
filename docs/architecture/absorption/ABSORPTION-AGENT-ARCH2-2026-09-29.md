@@ -192,3 +192,12 @@ slow, it makes it **wrong**"* ⇒ 失效键缺失时返回 `"no-skills-dir"` 让
 | 允许抄代码 | 仅可抄设计 |
 |---|---|
 | MIT：`hindsight` `browser-harness` `anydoc` `PanelUI` `Infographic` `dsh-market` `qc-skills` `K-Dense` `i-have-adhd` `agent-scripts` `avibe`<br>Apache-2.0：`harness-sdk` `InsForge` `cocoindex` `OpenShell` `rrsi` `cline` `kev` `Soup` `BugTraceAI` `fw-ai/cookbook`<br>CC0：`awesome-dsh-plugin`<br>CC-BY-4.0（文档/prompt 段）+ Apache-2.0（源码段）：`NVlabs/kda` | **无 LICENSE**：`jev-dsh-decision` `dshfind` `Hands-On-AI-Engineering`<br>闭源不可核：`supermemory`（引擎）`cue.im` `weco` `glean/waldo` `primeintellect/ramp` |
+
+
+## 证据
+
+- 落点：plugins/scripts/check-test-baseline.sh:1
+- 落点：.neotrix/layer-map.json:1
+- 落点：.github/workflows/ci.yml:1
+- 落点：.neotrix/context-manifest.json:1
+- 参考 https://github.com/neo-trixs/NeoTrix

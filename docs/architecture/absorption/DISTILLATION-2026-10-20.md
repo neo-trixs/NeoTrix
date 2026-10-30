@@ -139,3 +139,11 @@ cargo test -p neotrix --lib            （干净检出，隔离 target 目录）
 - `ABSORPTION-AI-COMPANION-MECHANISMS-2026-10-20.md`（同类项目机制）
 - `BLOCKERS-2026-10-20.md`（阻塞点解剖 + §9 解决复盘）
 - 作品清单数据：`docs/architecture/absorption/xiaoling-videos-2026-10-20.json`
+
+
+## 证据
+
+- 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_forgetting.rs:1
+- 落点：docs/architecture/absorption/xiaoling-essence-2026-10-21.jsonl:1
+- 落点：docs/architecture/absorption/xiaoling-videos-2026-10-20.json:1
+- 参考 https://github.com/neo-trixs/NeoTrix
