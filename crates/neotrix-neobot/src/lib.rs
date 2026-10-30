@@ -189,6 +189,8 @@ pub mod nt_workflow;
 /// auto-dream 三重门控编排（锁/租约/fork/记忆写入全部复用既有件，不自带实现）。
 pub mod nt_memory_dream;
 pub mod nt_stale_guard;
+/// 会话级空转检测（吸收 OpenHands StuckDetector 的四条可用模式）。
+pub mod nt_stuck_detect;
 pub mod nt_store;
 /// 宿主装配点 —— 组件声明的**唯一注册处**（见模块段头的三处「有能力没接线」实测）。
 pub mod nt_surface;

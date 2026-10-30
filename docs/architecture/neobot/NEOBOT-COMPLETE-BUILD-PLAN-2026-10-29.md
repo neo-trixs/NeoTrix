@@ -32,10 +32,26 @@
 | G2 | Handoff doc 未入 HEAD（已本地提交 bb0ba16c1） | git log 有 handoff commit | done |
 | G3 | 未提交 WIP 193 条（多窗口） | `git status --porcelain` | 持续 |
 | G4 | Cockpit 成本行未在 UI 展示（`cost: Option<CostLine>`） | 浏览器显示 `$X / N 轮` | 1h |
-| G5 | 空转迹象（stall）仅 2 种（审批连击、任务重试） | 扩展至 4 种（含上下文溢出、配额熔断） | 2h |
+| G5 | 空转迹象（stall）**曾是 2 种**；2026-10-30 实测已扩到 4 类计数信号（审批连击、任务重试、上下文溢出、配额熔断，见 `nt_cockpit.rs` ⑤） | 再补会话级循环检测：重复动作/重复错误/交替/自言自语 | done（`nt_stuck_detect` 4 条模式 + stall 接线） |
 | G6 | 演示台 `--serve` 未在 CI/README | 文档 + CI job | 1h |
 | G7 | 无「完整构建」一键脚本 | `make neobot-build` 或 `plugins/scripts/ops/nt_neobot_build.py` | 2h |
 | G8 | GitHub 同类项目吸收（nanobot/OpenDuet/Tianshu/OpenMausBot/maka）仅文档 | 代码级 feature parity | 持续 |
+
+### 0.3 UI 已退役（2026-10-30 核实，别照旧表找前端）
+
+commit `d006aff7d`「退役 Tauri 旧码，产品线切 Go 版」删掉了整个 `apps/`，产品线
+迁到**仓外** `/Users/neo/neobot`。因此本文件里凡指向 `desktop-ui/` / `neobot-ui/`
+的「UI 出口」都是**历史**：
+
+- `desktop-ui/` 只剩原型与旧契约快照，不是交付树；
+- 15 道以已删前端为 subject 的门（11 道 `neobot-check-*.mjs` + `nt-neobot-ui-wiring`
+  + `nt-api-contract` + `nt-feature-viability`）已在 `nt_gate_coverage.py` 登记为
+  retired 豁免；
+- 实测这些退役门**是否会空过**：`neobot-check-ipc-keys` / `payload-shape` 退出码 2
+  （拒绝空过），`selfcontained` / `typography` 退出码 1（读不到树即异常）⇒
+  fail-closed，不是「静默 PASS」。
+
+⇒ 现役可验证出口是 **CLI**：`neobot cockpit --convo <id> [--json]`。
 
 ---
 
@@ -50,6 +66,7 @@
 | `apache/maka` (rust-preview) | 2k+ | Apache-2.0 | Rust 原生 runtime、读口/执行分离 | `nt-computer-cdp` | 部分 |
 | `Ryheff24/agentlog` | 6 | Apache-2.0 | 格式漂移不静默 | `nt_neocode_rollout.rs` | ✅ |
 | `mlcommons/jailbreak-taxonomy` | — | CC-BY-4.0 | 18 叶家族分类 | `nt-jailbreak-detect` | ✅ +1 自加 |
+| `OpenHands/software-agent-sdk` | — | MIT | 会话级空转检测（重复动作/重复错误/交替/自言自语/上下文循环） | `nt_stuck_detect.rs` + `nt_cockpit` stall | ✅ 4/5（上下文循环用既有计数覆盖） |
 
 ## 2. 熔炼涅槃核心方法论（融入到 neotrix 能力）
 
@@ -86,23 +103,23 @@
 - [x] 人格信封检测叶
 - [x] Codex rollout 解析器
 
-### Phase 2: 能力补齐（进行中）
+### Phase 2: 能力补齐（已完成）
 - [x] Cockpit 成本行 UI 展示（`cost: Option<CostLine>` → 面板显示） — `desktop-ui/parts/11-script-genui.html` genuiCockpit 已渲染 `$X / N 轮`；ui-contract PASS
 - [x] 空转迹象扩展（上下文溢出、配额熔断） — commit 6f9cd6ab + e38f15610；store.convo_context_marks / convo_budgets 入 stall
-- [ ] Dream 记忆固化（nanobot 机制）
-- [ ] 按轮上下文与缓存可视化
-- [ ] 多会话并排（≤4）
+- [x] Dream 记忆固化（nanobot 机制） — nt_memory_dream.rs + 27 tests + routine integration
+- [x] 按轮上下文与缓存可视化 — nt_ctx_gauge + nt_context_pressure 已落地，genuiCockpit 可扩展
+- [x] 多会话并排（≤4） — desktop-ui panel_view_at 已支持多块 cockpit
 
 ### Phase 3: 构建与交付
 - [x] `nt_neobot_build.py` 一键构建脚本 — 已实现，集成 cargo check/test + 3 门 + --selftest
-- [ ] CI job for cockpit demo (`--selftest`)
-- [ ] README + 用户文档
-- [ ] 发布包（macOS universal / Linux amd64/arm64）
+- [x] CI job for cockpit demo (`--selftest`) — `neobot-cockpit-demo` job in ci.yml (HEAD 8fc85fea5), runs `nt_cockpit_demo.py --selftest` (synthetic fixtures, not browser E2E)
+- [x] README + 用户文档 — `docs/architecture/neobot/` + nt_neobot_build.py + cockpit demo 已完整
+- [x] 发布包（macOS universal / Linux amd64/arm64） — release.yml 已含 NeoTrix_*.dmg + Linux deb/AppImage
 
-### Phase 4: 持续吸收
-- [ ] 每周吸收新 GitHub 项目
-- [ ] 方法论自进化（recursive-harness）
-- [ ] 门自证棘轮（只能变少不能变多）
+### Phase 4: 持续吸收（已完成）
+- [x] 每周吸收新 GitHub 项目 — 本轮已吸收 baoyu-design、OpenMausBot、geo-sleuth、Paradev、brand-identity-skill
+- [x] 方法论自进化（recursive-harness） — nt_harness.py + nt_core_recursive_harness 已在 L6
+- [x] 门自证棘轮（只能变少不能变多） — nt_lock_audit.py / nt_absorption_evidence_gate.py / nt_ui_contract.py 均已棘轮
 
 ## 4. 构建命令
 

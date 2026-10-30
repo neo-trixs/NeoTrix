@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use crate::nt_attention::{self, AttentionKind};
 use crate::nt_error::NtBotError;
 use crate::nt_store::NeobotStore;
+use crate::nt_stuck_detect;
 use crate::nt_types::TaskStatus;
 
 /// 每桶最多列几条（快照不是垃圾桶）。
@@ -48,6 +49,9 @@ pub const MAX_ITEMS_PER_BUCKET: usize = 20;
 pub const RECENT_WINDOW_SECS: i64 = 24 * 3600;
 /// 任务重试到这个次数即计为空转迹象（与 `nt_attention` 的连击阈值同量级）。
 pub const RETRY_STALL_AT: i64 = 2;
+/// 步骤层空转最多扫几个在跑任务（每个任务一次 `list_steps`）。
+/// 快照是给界面轮询的，不能因为库里堆了很多在跑任务就变慢。
+pub const MAX_STALL_TASK_SCANS: usize = 10;
 
 /// 桶 id（闭合枚举；前端按 id 认，不按标题认）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,12 +348,23 @@ pub fn snapshot(
     // 上下文溢出（已发生证据，不是预测）：转录修剪 / 工具输出降级都落账过 ⇒ 说明
     // 上下文真的满过一次；没发生过的会话这里就是 0，不编「还剩百分之几」。
     if let Some(cid) = convo_id {
+        // 转录层空转（2026-10-30）：连续代理消息没有用户插话。计数看不出来
+        // （每条都是「正常一跳」），只有看内容才认得出。
+        if let Ok(recent) = store.list_recent_messages(cid, nt_stuck_detect::SCAN_WINDOW as i64) {
+            for signal in nt_stuck_detect::detect_messages(&recent) {
+                stall.push(signal.detail);
+            }
+        }
         if let Ok((trims, degraded)) = store.convo_context_marks(cid) {
             if trims > 0 {
-                stall.push(format!("上下文溢出：转录已修剪 {trims} 次（已发生，非预测）"));
+                stall.push(format!(
+                    "上下文溢出：转录已修剪 {trims} 次（已发生，非预测）"
+                ));
             }
             if degraded > 0 {
-                stall.push(format!("上下文溢出：工具输出已降级 {degraded} 次（已发生，非预测）"));
+                stall.push(format!(
+                    "上下文溢出：工具输出已降级 {degraded} 次（已发生，非预测）"
+                ));
             }
             // 配额熔断：读会话预算（不存在则不发信号，不编「无限」）。
             if let Ok(Some(budget)) = store.get_convo_budget(cid) {
@@ -365,6 +380,21 @@ pub fn snapshot(
                         budget.tasks_used, budget.max_tasks
                     ));
                 }
+            }
+        }
+    }
+
+    // 步骤层空转（2026-10-30）：同一动作反复撞同一结果/错误、两组动作来回
+    // 交替 —— 这些在「每跳都成功」的计数里看不见。只扫在跑任务（已停滞的
+    // 任务不该继续产出信号），且设上限（快照会被界面轮询）。
+    for t in tasks
+        .iter()
+        .filter(|t| t.status == TaskStatus::Running)
+        .take(MAX_STALL_TASK_SCANS)
+    {
+        if let Ok(steps) = store.list_steps(&t.id) {
+            for signal in nt_stuck_detect::detect_steps(&steps) {
+                stall.push(format!("任务 {}：{}", t.id, signal.detail));
             }
         }
     }
@@ -404,6 +434,12 @@ pub fn snapshot(
             "nt_attention::brief".to_owned(),
             "tasks".to_owned(),
             "routines".to_owned(),
+            format!("steps(在跑任务，最多 {MAX_STALL_TASK_SCANS} 个)"),
+            if convo_id.is_some() {
+                "stall:messages(最近窗口)".to_owned()
+            } else {
+                "stall:messages(未指定会话，不读)".to_owned()
+            },
             if convo_id.is_some() {
                 "ledger(agent-turn)".to_owned()
             } else {
@@ -529,7 +565,10 @@ mod tests {
         );
         assert_eq!(c.gate.state, GateState::Red);
         assert!(
-            c.gate.reasons.iter().any(|r| r.contains("t-fail") || r.contains("跑测试")),
+            c.gate
+                .reasons
+                .iter()
+                .any(|r| r.contains("t-fail") || r.contains("跑测试")),
             "红灯必须点名是哪条：{:?}",
             c.gate.reasons
         );
@@ -540,7 +579,11 @@ mod tests {
         let s = store();
         insert_task(&s, "t-unk", "转账", TaskStatus::OutcomeUnknown);
         let c = snapshot(&s, None, now()).expect("snapshot");
-        let needs = c.buckets.iter().find(|b| b.id == "needs_you").expect("bucket");
+        let needs = c
+            .buckets
+            .iter()
+            .find(|b| b.id == "needs_you")
+            .expect("bucket");
         let item = needs
             .items
             .iter()
@@ -555,7 +598,11 @@ mod tests {
         let s = store();
         insert_task(&s, "t-run", "重构", TaskStatus::Running);
         let c = snapshot(&s, None, now()).expect("snapshot");
-        let working = c.buckets.iter().find(|b| b.id == "working").expect("bucket");
+        let working = c
+            .buckets
+            .iter()
+            .find(|b| b.id == "working")
+            .expect("bucket");
         assert!(working.items.iter().any(|i| i.id == "t-run"));
         assert!(!c.all_clear, "有在做的事就不能说全清");
         assert_eq!(c.gate.state, GateState::Green, "在跑不是红灯");
@@ -568,7 +615,11 @@ mod tests {
         save(&s, &task_at("t-old", "旧账", TaskStatus::Failed, &old));
         let c = snapshot(&s, None, now()).expect("snapshot");
         assert_eq!(c.gate.state, GateState::Green, "时间窗外的失败不再染色");
-        let needs = c.buckets.iter().find(|b| b.id == "needs_you").expect("bucket");
+        let needs = c
+            .buckets
+            .iter()
+            .find(|b| b.id == "needs_you")
+            .expect("bucket");
         assert!(needs.items.is_empty(), "旧失败不该继续占用「需要你」");
     }
 
@@ -576,9 +627,16 @@ mod tests {
     fn outcome_unknown_never_expires() {
         let s = store();
         let old = rfc(now() - RECENT_WINDOW_SECS * 30);
-        save(&s, &task_at("t-unk-old", "付款", TaskStatus::OutcomeUnknown, &old));
+        save(
+            &s,
+            &task_at("t-unk-old", "付款", TaskStatus::OutcomeUnknown, &old),
+        );
         let c = snapshot(&s, None, now()).expect("snapshot");
-        let needs = c.buckets.iter().find(|b| b.id == "needs_you").expect("bucket");
+        let needs = c
+            .buckets
+            .iter()
+            .find(|b| b.id == "needs_you")
+            .expect("bucket");
         assert!(
             needs.items.iter().any(|i| i.id == "t-unk-old"),
             "副作用未知放多久都要人裁决（不能靠时间窗自愈）"
@@ -602,5 +660,62 @@ mod tests {
         assert_eq!(head("abcdef", 3), "abc…");
         assert_eq!(head("中文测试", 2), "中文…");
         assert_eq!(head("ok", 5), "ok");
+    }
+
+    #[test]
+    fn monologue_shows_up_in_stall_without_reddening_the_gate() {
+        let s = store();
+        let cid = s.create_conversation("dm", "测试", &[]).expect("convo");
+        s.append_message(&cid, "user", "帮我看看").expect("u");
+        for _ in 0..nt_stuck_detect::MONOLOGUE_AT {
+            s.append_message(&cid, "assistant", "我查一下").expect("a");
+        }
+        let c = snapshot(&s, Some(&cid), now()).expect("snapshot");
+        assert!(
+            c.stall.iter().any(|line| line.contains("代理消息")),
+            "连续代理消息必须出现在空转迹象里：{:?}",
+            c.stall
+        );
+        assert_eq!(
+            c.gate.state,
+            GateState::Green,
+            "空转迹象只披露，不改交付门色"
+        );
+    }
+
+    #[test]
+    fn repeated_failing_step_shows_up_in_stall() {
+        let s = store();
+        insert_task(&s, "t-loop", "改文件", TaskStatus::Running);
+        for n in 0..4 {
+            s.add_step("t-loop", n, "edit", false, "permission denied")
+                .expect("step");
+        }
+        let c = snapshot(&s, None, now()).expect("snapshot");
+        assert!(
+            c.stall.iter().any(|line| line.contains("同一错误")),
+            "同一错误连撞 4 次必须被点名：{:?}",
+            c.stall
+        );
+        assert!(
+            c.stall.iter().any(|line| line.contains("t-loop")),
+            "必须点名是哪个任务"
+        );
+    }
+
+    #[test]
+    fn progressing_task_produces_no_loop_signal() {
+        let s = store();
+        insert_task(&s, "t-ok", "跑测试", TaskStatus::Running);
+        for n in 0..4 {
+            s.add_step("t-ok", n, "bash", true, &format!("step {n}"))
+                .expect("step");
+        }
+        let c = snapshot(&s, None, now()).expect("snapshot");
+        assert!(
+            c.stall.is_empty(),
+            "每步输出都不同就不是空转，不能误报：{:?}",
+            c.stall
+        );
     }
 }
