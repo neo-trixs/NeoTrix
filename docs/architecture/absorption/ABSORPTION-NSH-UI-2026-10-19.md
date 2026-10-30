@@ -73,3 +73,14 @@
   ⇒ 教训：**判据首版不得采信**（R-GRAN-3）；每条修正都要求「修前能复现假阳性、修后有夹具钉住」。
 - **与 `nt_surface.rs` row-bot 裁决的关系**：nsh 的「插件自带 UI 面板」与既有裁决（插件不得加任意面板/自绘 UI，宿主唯一原生入口）冲突 ⇒ §1#6/#7 归拒绝（附改判条件）。
 - **证据粒度**：本文件所有「无/仅/全」类断言均来自 **无截断** 枚举或门的机器判定（`nt_ui_contract.py` 输出 + `grep -c` 计数），非 `head` 截断视图。
+
+
+## 证据
+
+- 落点：plugins/scripts/ops/nt_ui_contract.py:1
+- 落点：desktop-ui/ui-contract.json:1
+- 落点：.github/workflows/ci.yml:1
+- 落点：.neotrix/task-index.json:1
+- 落点：desktop-ui/README.md:1
+- 落点：crates/neotrix-neobot/src/nt_surface.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

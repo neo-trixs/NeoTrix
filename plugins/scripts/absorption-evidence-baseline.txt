@@ -4,14 +4,12 @@ docs/architecture/absorption/ABSORPTION-2026-10-03-STRATA-MAGPIE-CUMORA.md
 docs/architecture/absorption/ABSORPTION-2026-10-04-OLMOCORE-MODDER.md
 docs/architecture/absorption/ABSORPTION-2026-10-07-TRACE-AND-HONEST-INCREMENT.md
 docs/architecture/absorption/ABSORPTION-2026-10-15-NCM-HYBRIDAGENT.md
-docs/architecture/absorption/ABSORPTION-ADJUDICATION-2026-10-20.md
 docs/architecture/absorption/ABSORPTION-AGENT-ARCH-2026-09-28.md
 docs/architecture/absorption/ABSORPTION-AGENT-ARCH2-2026-09-29.md
 docs/architecture/absorption/ABSORPTION-AGENT-RULES-BOOKS-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-AI-AGENT-SKILLS-2026-10-18.md
 docs/architecture/absorption/ABSORPTION-AI-COMPANION-MECHANISMS-2026-10-20.md
 docs/architecture/absorption/ABSORPTION-AI-MEMORY-2026-10-16.md
-docs/architecture/absorption/ABSORPTION-AI-NATIVE-SDLC-2026-10-06.md
 docs/architecture/absorption/ABSORPTION-AI-SCIENTIST-V3-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-ANTIBODY-2026-10-13.md
 docs/architecture/absorption/ABSORPTION-AUTOREPLY-2026-10-16.md
@@ -79,7 +77,6 @@ docs/architecture/absorption/ABSORPTION-HYPERRESEARCH-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-INDEX-user-urls-2026-10-03.md
 docs/architecture/absorption/ABSORPTION-INKWAVE-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-INTERFACE-SKILLS-2026-10-10.md
-docs/architecture/absorption/ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-JEPA-ANYTHING-2026-10-10.md
 docs/architecture/absorption/ABSORPTION-LANGGRAPH-SUPERVISOR-2026-10-14.md
 docs/architecture/absorption/ABSORPTION-LAYERFS-2026-10-21.md
@@ -95,7 +92,6 @@ docs/architecture/absorption/ABSORPTION-MOTION-PROMPT-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-MULTIHARNESS-RL-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-MYGO-2026-10-13.md
 docs/architecture/absorption/ABSORPTION-NEOBOT-ECOSYSTEM-2026-10-08.md
-docs/architecture/absorption/ABSORPTION-NSH-UI-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-OPEN-CLAUDE-UI-2026-10-16.md
 docs/architecture/absorption/ABSORPTION-OPEN-INTELLIGENT-UI-2026-10-19.md
 docs/architecture/absorption/ABSORPTION-OPEN-SCREEN-SHARING-2026-10-18.md
@@ -142,7 +138,6 @@ docs/architecture/absorption/ABSORPTION-SCALEMAS-2026-10-15.md
 docs/architecture/absorption/ABSORPTION-SCION-2026-10-13.md
 docs/architecture/absorption/ABSORPTION-SHUTTLE-2026-10-21.md
 docs/architecture/absorption/ABSORPTION-SUPERPOWERS-2026-10-16.md
-docs/architecture/absorption/ABSORPTION-TASKLIST-2026-10-08.md
 docs/architecture/absorption/ABSORPTION-TASTE-SKILL-2026-10-14.md
 docs/architecture/absorption/ABSORPTION-TAURI-UPDATER-2026-10-13.md
 docs/architecture/absorption/ABSORPTION-TINYJSAPP-2026-10-13.md

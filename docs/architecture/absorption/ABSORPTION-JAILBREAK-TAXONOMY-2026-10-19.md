@@ -612,3 +612,14 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
      `quoted_blob_with_applicator_is_still_critical` 保证引号不是免死金牌。
 - ⚠️ 迭代纪律：post-fix 数字来自同一语料的 2 轮迭代 ⇒ 该语料降级为回归棘轮；
   下次校准须新建语料（§11.13 末）。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：plugins/scripts/ops/nt_absorb_denylist.py:1
+- 落点：crates/nt-jailbreak-detect/src/lib.rs:1
+- 落点：neotrix-core/src/l3_embodiment/nt_shield/guard/nt_jailbreak_taxonomy.rs:1
+- 落点：plugins/scripts/ops/nt_lock_audit.py:1
+- 落点：crates/neotrix-neobot/src/nt_channel_dispatch.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

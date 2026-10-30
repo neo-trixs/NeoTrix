@@ -89,3 +89,14 @@
 - `repos.csv` 1940 行为**聚合计数**（`#absorbed` 计数含 `#absorbed-partial` 子串重叠，纯值 2）⇒ 未逐行审计。
 - `capability_registry.json`（+216 行）为**他窗 WIP**，未审计。
 - `.worktrees/ui-rel2`（detached `8921176fc`）本轮未查（探针载体）。
+
+
+## 证据
+
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：.neotrix/absorption-audited.json:1
+- 落点：.neotrix/task-index.json:1
+- 落点：plugins/skills/index.json:1
+- 落点：plugins/scripts/check-skill-gate.sh:1
+- 落点：.github/workflows/ci.yml:1
+- 参考 https://github.com/neo-trixs/NeoTrix

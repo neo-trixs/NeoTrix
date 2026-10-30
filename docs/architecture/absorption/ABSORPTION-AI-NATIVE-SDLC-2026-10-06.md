@@ -182,3 +182,14 @@
 而非逐技能写 hook——理由见 `gate-registry.tsv` 头部「为什么 probe 用 eval」：
 规则一多就没人维护（`Agentero` 与本仓 dependency 门都只有 3 条规则，
 **正是因为规则一多就没人维护**）。
+
+
+## 证据
+
+- 落点：.opencode/agent/review.md:1
+- 落点：crates/neotrix-types/src/core/shared_types.rs:1
+- 落点：plugins/scripts/gate-registry.tsv:1
+- 落点：docs/plans/_TEMPLATE.md:1
+- 落点：plugins/scripts/check-agent-config.sh:1
+- 落点：.github/workflows/ci.yml:1
+- 参考 https://github.com/neo-trixs/NeoTrix

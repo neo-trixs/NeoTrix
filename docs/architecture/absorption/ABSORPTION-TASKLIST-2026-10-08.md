@@ -164,3 +164,14 @@ cargo test -p neotrix --lib <触及模块>            # 改动模块单测
 python3 plugins/scripts/ops/nt_map_reconcile.py           # 文档断言不死
 bash plugins/scripts/check-feature-gates.sh --quick       # feature 门控
 ```
+
+
+## 证据
+
+- 落点：crates/neotrix-neobot/src/nt_store/nt_store_quota.rs:1
+- 落点：crates/neotrix-neobot/src/nt_llama.rs:1
+- 落点：neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs:1
+- 落点：neotrix-core/src/l6_meta/nt_nexus/checkpoint.rs:1
+- 落点：.neotrix/capability_registry.json:1
+- 落点：plugins/scripts/ops/nt_mem_gate.sh:1
+- 参考 https://github.com/neo-trixs/NeoTrix
