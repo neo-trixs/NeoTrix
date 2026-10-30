@@ -392,3 +392,11 @@ D-16 最短描述公理：任何「压缩/蒸馏/遗忘/裁剪」改动，若**�
 **外部源多因子评分信号接入层** —— 仍缺。评分**形状**在第一批已落进 `CommitPolicy`/`decide`；
 缺「把候选仓信号喂进去」那一层，需先定输入来源（GitHub API / 抓取 / 人工标注）。
 无消费方指定输入时实现即投机，故继续不做。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：plugins/scripts/ops/nt_affected_gates.py:1
+- 落点：neotrix-core/src/l5_cognition/nt_core_search_miss.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -72,3 +72,11 @@
 里不可发现」。**实测证伪**：`find skills -name SKILL.md` = 67 个，
 `index.json` 的 59 条路径**零缺失**。真实的问题是 **frontmatter 只有 24/67**
 ——那才是自动发现的判据，已接进门。
+
+
+## 证据
+
+- 落点：.neotrix/layer-map.json:1
+- 落点：.neotrix/context-manifest.json:1
+- 落点：plugins/skills/SKILL-SPEC.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

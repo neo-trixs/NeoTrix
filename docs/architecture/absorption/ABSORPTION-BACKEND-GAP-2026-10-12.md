@@ -217,3 +217,11 @@ DS Bot 在 **handoff / routines / review / budgets** 四项上**没有比我方�
 **五缺口收官状态**：handoff `e0bfd132a` · routines 守护 `83517d280` · review queue
 `cf22edb01f` · budgets `43e129672` · attention（本批）。⛔ 两处 CLI 子命令
 （budget/attention 的命令面）仍暂缓，原因见 §5.3（与他窗未完成 hunk 同文件）。
+
+
+## 证据
+
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：docs/notes/rea-dogfood-neobot-recon-2026-10-11.md:1
+- 落点：crates/neotrix-neobot/src/nt_handoff.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

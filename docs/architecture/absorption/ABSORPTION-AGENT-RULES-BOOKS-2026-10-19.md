@@ -76,3 +76,11 @@
 2. **POEAA / DDIA**：若未来引入服务边界或分布式数据面（多节点 KB / 事件流），按 §0 钉版重评映射。
 3. **dry-run 去重口径**：下次批量吸收前复现即核 `absorb-node` 两库路径逻辑（bin 侧）；本批节点数已实证无重复。
 4. **nano 层**：仅当极紧上下文预算场景需要时取（本批未取）。
+
+
+## 证据
+
+- 落点：plugins/skills/architecture-auditor/improve-architecture/SKILL.md:1
+- 落点：plugins/scripts/check-layer-deps.sh:1
+- 落点：plugins/skills/docs/domain-language/SKILL.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix
