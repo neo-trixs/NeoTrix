@@ -53,3 +53,12 @@
 - **残余向量（如实列，不粉饰）**：认证加的是「CLI 写口」这一向量；**仍存**：① 同账号进程直接 sqlite 写 `findings` 表；② bash `osascript` 点桌面窗按钮（合成输入）。identity/OS 沙箱 = 未来工作。**LCU 与我们都不是安全边界**（其 README 原话与本档口径一致）。
 - 有意**不吸收** `--unattended` 式逃生门：本仓口径是「认证不可用 ⇒ fail-closed」，宁可功能不可用也不放行（与 LCU 的沙箱机用途不同）。
 - 与 #1 的差异点：LCU 由 `lcu apps` 子命令组织认证；本仓把认证接到审批决议路径（`approvals approve/deny`），并把「不可用」与「拒绝」分成两类错误（`Unavailable` vs `Denied`），便于上层文案区分「换个路子」与「你刚拒绝了」。
+
+
+## 证据
+
+- 落点：crates/neotrix-neobot/native/nt_owner_auth.swift:1
+- 落点：crates/neotrix-neobot/src/nt_owner_auth.rs:1
+- 落点：crates/neotrix-neobot/src/lib.rs:1
+- 落点：crates/neotrix-neobot/src/bin/neobot.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

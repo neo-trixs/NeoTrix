@@ -99,3 +99,12 @@ ls -la models/training/eval_full.py  # I3 宿主存在
 
 ⚠️ 行号与计数仅本次取证用；长期引用请按符号名
 （`FactoredPredictor::predict` / `stream_with_body` / `eval_full.py`）。
+
+
+## 证据
+
+- 落点：models/training/eval_full.py:1
+- 落点：neotrix-core/src/l2_perception/nt_world/nt_world_jepa.rs:1
+- 落点：crates/neotrix-neobot/src/nt_llama.rs:1
+- 落点：crates/neotrix-neobot/src/nt_http_engine.rs:1
+- 参考 https://github.com/neo-trixs/NeoTrix

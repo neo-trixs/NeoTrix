@@ -263,3 +263,12 @@ trigram VSA + bloom）**零生产消费者**，且 `EntityIndex` / `FusionEngine
 | `bash plugins/scripts/check-feature-gates.sh --quick` | **rc=0 PASS** |
 | `cargo check -p neotrix-audit --all-targets` | 0 error |
 | `nt_mem_gate.sh` | OPEN（起构建前） |
+
+
+## 证据
+
+- 落点：neotrix-core/src/l6_meta/nt_meta/nt_evolution_eval.rs:1
+- 落点：crates/neotrix-audit/src/nt_identity.rs:1
+- 落点：plugins/scripts/ops/nt_lock_audit.py:1
+- 落点：plugins/scripts/check-feature-gates.sh:1
+- 参考 https://github.com/neo-trixs/NeoTrix

@@ -135,3 +135,12 @@ rea 的 authority 是**另一根轴**（证明权威 vs 证据取得边界）⇒
 3. **canonical digest 不能依赖 `serde_json::to_string`**：本仓 `Cargo.toml:31` 开了
    `preserve_order` ⇒ `Map` 是插入序而非字母序。digest 必须显式 `BTreeMap` + 向量 sorted-unique
    构造，否则「与构造顺序无关」这条性质 silently 不成立（且测试会假装通过）。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：crates/neotrix-types/src/nt_error.rs:1
+- 落点：crates/nt-core-capability-tree/src/epistemic.rs:1
+- 落点：plugins/scripts/ops/nt_lock_audit.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

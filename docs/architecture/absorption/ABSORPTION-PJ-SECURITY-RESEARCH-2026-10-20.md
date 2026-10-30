@@ -156,3 +156,12 @@ diff -rq "/Users/neo/Downloads/pj/clown-src-6k-skill" "/Users/neo/Downloads/pj/c
 bash plugins/scripts/check-skill-gate.sh
 bash plugins/scripts/check-capability-manifests.sh
 ```
+
+
+## 证据
+
+- 落点：plugins/skills/index.json:1
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：plugins/scripts/check-skill-gate.sh:1
+- 落点：plugins/scripts/check-capability-manifests.sh:1
+- 参考 https://github.com/neo-trixs/NeoTrix
