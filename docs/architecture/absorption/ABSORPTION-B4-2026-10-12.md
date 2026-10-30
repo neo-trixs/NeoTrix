@@ -397,3 +397,14 @@ dry-run 不写 / 真写产出且字段合规 / **RSI 读取端真的能把它变
 
 
 5. 本文件与 `SKILL.md` 改动是否现在提交（防 §4 那类事故重演）。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：neotrix-core/src/l1_action/nt_io/nt_io_inference/kv_cache_optimizer.rs:1
+- 落点：plugins/scripts/security-wiring-baseline.txt:1
+- 落点：plugins/skills/design/ui-direction/SKILL.md:1
+- 落点：plugins/skills/design/ui-direction/scripts/build_explorer.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

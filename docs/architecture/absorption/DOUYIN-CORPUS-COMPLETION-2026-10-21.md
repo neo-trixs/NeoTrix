@@ -279,6 +279,12 @@ python3 plugins/scripts/ops/nt_douyin_fetch.py \
 - `docs/architecture/lessons/LESSONS-2026-10-21-parallel-round.md`（本轮同题窗的「不登录」边界）
 
 
+## 证据
 
-
-
+- 落点：plugins/scripts/ops/nt_douyin_capture.py:1
+- 落点：plugins/scripts/ops/nt_cdp_exec.py:1
+- 落点：docs/architecture/absorption/xiaoling-videos-2026-10-20.json:1
+- 落点：docs/architecture/absorption/xiaoling-workpages-2026-10-21-report.md:1
+- 落点：plugins/scripts/ops/nt_douyin_fetch.py:1
+- 落点：docs/architecture/absorption/xiaoling-audio-2026-10-21-report.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

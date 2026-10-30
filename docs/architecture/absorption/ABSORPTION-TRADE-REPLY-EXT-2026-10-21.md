@@ -154,3 +154,14 @@
 （提示词膨胀，A-5）· `background.js:816`（硬编码产品标识，A-6）。
 
 **文件指纹**（sha256 前 16 位，2026-10-21 实测，源目录只读校验）：见 §0。
+
+
+## 证据
+
+- 落点：neotrix-core/src/l4_emotion/nt_memory/nt_memory_lead.rs:1
+- 落点：neotrix-core/src/l1_action/nt_action_facade.rs:1
+- 落点：neotrix-core/src/l1_action/nt_io/nt_io_web/nt_api_leads.rs:1
+- 落点：docs/architecture/sim/SIM-PROTOCOL.md:1
+- 落点：docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md:1
+- 落点：plugins/scripts/ops/nt_absorption_evidence_gate.py:1
+- 参考 https://github.com/neo-trixs/NeoTrix

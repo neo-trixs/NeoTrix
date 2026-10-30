@@ -171,3 +171,14 @@
   随本次 `openui` 过滤一并复跑通过 ⇒ **零新增**，避免平行测试（NTS-B10.2「化为已有」）。
 
 **未做（照 §5 不做清单）**：O3 交互状态 / Gateway / Autofix / gallery 页。
+
+
+## 证据
+
+- 落点：desktop-ui/src/main.rs:1
+- 落点：desktop-ui/parts/11-script-genui.html:1
+- 落点：neotrix-core/src/l1_action/nt_openui.rs:1
+- 落点：crates/nt-neocode-rules/src/nt_neocode_markdown.rs:1
+- 落点：plugins/scripts/ops/nt_ui_contract.py:1
+- 落点：desktop-ui/ui-contract.json:1
+- 参考 https://github.com/neo-trixs/NeoTrix

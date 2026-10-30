@@ -177,3 +177,14 @@ build RC=0（2026-10-19 21:16 实测；cargo build -p neotrix --bin neocode → 
 4. **tmux passthrough**：运维注记（`set -g allow-passthrough on`），本仓不代设。
 5. **blender 篇全部为对照/记录**（无代码落点）；job 层语义等上游 hooks 超时定义出台再评估。
 6. **zcode 篇宿主面不搬**；其「状态快照替换 + 载入不写」语义已在 §4.1 记录备用。
+
+
+## 证据
+
+- 落点：plugins/skills/external-absorption/SKILL.md:1
+- 落点：docs/architecture/absorption/ABSORPTION-DSH-TUI-2026-10-12.md:1
+- 落点：crates/nt-neocode-rules/src/nt_neocode_input.rs:1
+- 落点：crates/nt-neocode-rules/src/nt_neocode_notify.rs:1
+- 落点：plugins/scripts/ops/nt_build_lock.sh:1
+- 落点：plugins/skills/design/design-core/SKILL.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix
