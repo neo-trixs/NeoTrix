@@ -1,5 +1,10 @@
 [alias]
 xt = "test --lib"
+# 2026-10-30：nextest 替代 `xt` 跑 neotrix lib 测试（research：warm sccache 下 ~35% 更快）。
+# 每条测试独立进程并行，长测试循环（cargo xl = 12,209 测试）收益最大。
+# 范围对齐 AGENTS 的 `cargo xl = cargo test -p neotrix --lib`，避免触发其它 crate 的未提交 WIP 编译错误。
+# 仍是专为本仓优化，非依赖；cargo-nextest 未装时回退到 `cargo xt`。
+xtn = "nextest run -p neotrix --lib"
 xc = "clippy --all-targets -- -D warnings -W clippy::unwrap_used -W clippy::expect_used -W clippy::panic -W clippy::manual_let_else"
 xf = "fmt -- --check"
 
