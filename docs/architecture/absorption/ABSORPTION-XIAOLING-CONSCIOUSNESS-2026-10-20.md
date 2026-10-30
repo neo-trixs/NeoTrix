@@ -174,3 +174,11 @@ grep -rn "attention_focus *=" --include='*.rs' neotrix-core/src | grep -v "pub a
 - 抖音解析机制与 GitHub 项目对照：`docs/architecture/absorption/DOUYIN-VIDEO-PARSING-MECHANISM-2026-10-20.md`
 - 讲义原文转写（605 段 ASR + 关键帧）：本窗临时目录，未入库（用户素材不入仓）
 - 缺口普查的原始枚举命令见 §1 代码块
+
+
+## 证据
+
+- 落点：neotrix-core/src/l5_cognition/nt_crystal_core/nt_activation.rs:1
+- 落点：plugins/scripts/ops/nt_video_digest.py:1
+- 落点：docs/architecture/absorption/DOUYIN-VIDEO-PARSING-MECHANISM-2026-10-20.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

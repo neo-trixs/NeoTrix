@@ -165,3 +165,11 @@
 - 束 C 的概念里，**最可能在将来落地**的两条是
   「扁平布尔 → 相位投影 → 字面量联合文案」与「子浮层向上申报 ⇒ 父浮层挂起关闭能力」——
   两者都等**出现对应需求**（多浮层 / 多相位按钮）再落地，现在落地就是为不存在的问题建机制。
+
+
+## 证据
+
+- 落点：docs/standards/NEOTRIX-STD-1.0.md:1
+- 落点：plugins/scripts/ops/nt_token_themes.mjs:1
+- 落点：.neotrix/task-index.json:1
+- 参考 https://github.com/neo-trixs/NeoTrix

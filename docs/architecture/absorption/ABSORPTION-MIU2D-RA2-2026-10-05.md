@@ -201,3 +201,11 @@ SipHash 的**相对序强相关**，不是均匀随机置换。⇒ 文档里写�
 ---
 
 *本轮全部改动未提交。文件清单见 `docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md`。*
+
+
+## 证据
+
+- 落点：crates/neotrix-neobot/src/nt_determinism.rs:1
+- 落点：plugins/scripts/ops/nt_build_lock.sh:1
+- 落点：docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

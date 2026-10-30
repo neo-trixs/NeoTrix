@@ -104,3 +104,11 @@ efferent-coupling guard (P2); weekly fitness report artifact (P2 with coverage g
 ---
 
 *End of Absorption Round 2*
+
+
+## 证据
+
+- 落点：plugins/scripts/check-build-surface.sh:1
+- 落点：docs/adr/0000-template.md:1
+- 落点：docs/adr/README.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix

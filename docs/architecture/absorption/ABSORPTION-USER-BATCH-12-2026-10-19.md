@@ -131,3 +131,11 @@
 2. **2610.19264 四模式**（能力画像带证据 / 声明—事实对账 / 无偏引爆 / 组合门）——重评条件：吸收管线引入 skill 安全扫描或 `skill_validator` 迭代。
 3. **vercel 三参考**（skill=公共 API 纪律 / 双速阅读 / 反 slop 交叉校验清单）——重评条件：SKILL-SPEC 或 ppt-design 迭代。
 4. **Octop 四对照**（团队=特殊 agent / 主持人最小权能 / 单进程重建 / ACP 双向）——重评条件：neobot 团队或 ACP 外派迭代时逐条对账。
+
+
+## 证据
+
+- 落点：plugins/skills/design/design-core/SKILL.md:1
+- 落点：plugins/skills/design/ui-skill/SKILL.md:1
+- 落点：plugins/skills/SKILL-SPEC.md:1
+- 参考 https://github.com/neo-trixs/NeoTrix
