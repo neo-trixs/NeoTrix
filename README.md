@@ -61,7 +61,7 @@ installer. Until the release lands, treat those commands as roadmap, not instruc
 | Unsafe code | **0 in `neo-core`**; confined to thin platform-boundary crates (mmap, sysctl, FFI, bare-metal allocator) |
 | Capability modules | **373** registered · 931 capability tags · 87 dependency links |
 | Knowledge base | 881k nodes, SQLite + FTS5 + BM25 + embeddings |
-| Architecture gates | **12** machine-checked gates (`nt_arch_audit`) |
+| Architecture gates | **13** machine-checked gates (`nt_arch_audit`) |
 | CLI binaries | 32 `nt-*` binaries, 50+ command modules |
 | Desktop | Tauri v2, 59 command modules |
 | License | MIT |
@@ -82,7 +82,7 @@ own reasoning is a tool, not an agent.**
 |---|---|---|
 | Reasoning | E8 64-state deterministic router + Observer | Static prompt → response |
 | Self-improvement | SEAL loop + evolution daemon + autofixer | Manual prompt tweaks |
-| Self-verification | 12 architecture gates, each with a live probe | Test suite only |
+| Self-verification | 13 architecture gates, each with a live probe | Test suite only |
 | Knowledge | 4096-dim VSA hypercube + 881k-node KB | Nothing persistent |
 | Attention | GWT routing across specialists | No routing |
 | Bare metal | ntOS `no_std` microkernel, capability tokens, QEMU boot gate | Needs a host OS |
@@ -152,10 +152,11 @@ python3 tools/build_galaxy.py . galaxy.js                       # rebuild the ma
 
 ## 🔒 Verification as a feature
 
-NeoTrix audits its own architecture, not just its tests. `nt_arch_audit.py` runs 12 gates:
+NeoTrix audits its own architecture, not just its tests. `nt_arch_audit.py` runs 13 gates:
 layer-dependency direction, naming, truth-surface (claimed-but-uncompiled code), task-ledger
 molt, gate-no-effect audit, decorative-symbol noise, unwired-spec ratchet, capability
-liveness, CI wiring, tool entrypoints, documentation drift and crate-count adjudication.
+liveness, CI wiring, tool entrypoints, site parity (capability registry vs the published
+star map), documentation drift and crate-count adjudication.
 A gate that cannot fail is treated as a bug, and every gate carries a probe proving it can.
 
 ```bash
