@@ -1,5 +1,9 @@
 # Getting Started
 
+> Publishing a change to **this documentation site**? The two-repo split and the
+> manual publish steps are in [Publishing the docs site](./site-publishing).
+> If you only want to run NeoTrix, keep reading.
+
 ## Installation
 
 ### macOS / Linux (supported by `install.sh`)
