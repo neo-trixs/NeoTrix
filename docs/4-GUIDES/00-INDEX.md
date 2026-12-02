@@ -4,7 +4,7 @@
 |------|-------------|
 | `what-is-neotrix.md` | Introduction to NeoTrix |
 | `getting-started.md` | Quick start guide |
-| `cli.md` | CLI reference (planned) |
+| `cli.md` | CLI reference — `neo` subcommands, TUI slash commands, `nt-*` binaries |
 | `desktop.md` | Desktop app guide (planned) |
 | `configuration.md` | Configuration reference (planned) |
 | `development.md` | Development guide (planned) |
