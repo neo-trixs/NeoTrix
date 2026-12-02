@@ -61,6 +61,7 @@ export default defineConfig({
             { text: 'Configuration', link: '/guide/configuration' },
             { text: 'Upgrading', link: '/guide/upgrading' },
             { text: 'Development', link: '/guide/development' },
+            { text: 'Publishing the docs', link: '/guide/site-publishing' },
           ],
         },
       ],
