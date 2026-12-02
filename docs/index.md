@@ -4,7 +4,7 @@ layout: home
 hero:
   name: NeoTrix
   text: The agent that learns to think
-  tagline: An open-source AI-native developer toolkit with self-evolving reasoning, VSA knowledge representation, and attention routing.
+  tagline: A self-evolving cognitive OS in Rust — from a no_std ntOS microkernel to a Tauri desktop app, with E8 reasoning, VSA memory, and 12 architecture gates.
   image:
     src: /hero.svg
     alt: NeoTrix E8 reasoning engine
@@ -28,8 +28,14 @@ features:
   - title: ConsciousnessTree
     details: 11-branch meta-cognition loop (Soil → Roots → Trunk → Branches → Fruits → Core) tracking cross-domain health, module maturity, and evolution velocity across 7 domains.
   - title: Zero Unsafe. Zero Lock-In.
-    details: 0 unsafe code in core. 8,771 test functions. SQLite KB with FTS5 + BM25 + quality-ranked retrieval. Any LLM provider. CLI + Tauri desktop app.
+    details: 0 unsafe code in core. 33 crates, 23,329 test functions, 12 machine-checked architecture gates. SQLite KB with FTS5 + BM25 + quality-ranked retrieval. Any LLM provider. CLI + Tauri desktop app.
 
+  - title: ntOS Microkernel
+    details: A no_std x86_64 NeoKernel with an agent task table, a capability-checked syscall surface and unforgeable capability tokens (attenuation, revocation, expiry). Bare-metal boot is a CI gate running under QEMU, and NFI v1 is the single versioned ABI between the personality kernel and the host.
+  - title: Reflex Layer
+    details: A 21,280-byte INT8 recurrent decision model under the LLM — zero floats, atomic hot-swap, and an offline .jpack parity gate so the shipped weights and the source of truth cannot drift.
+  - title: Verification as a feature
+    details: Twelve architecture gates audit layer direction, truth surface, gate-no-effect, capability liveness, doc drift and crate budget. A gate that cannot fail is treated as a bug, and every gate carries a probe proving it can.
   - title: NT-SHIELD
     details: Security domain with sandboxing, credential vault, proxy pool, fingerprint management, and reasoning-trace protection (PII / injection / divergence scans).
   - title: Model-Agnostic Gateway

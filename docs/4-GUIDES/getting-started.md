@@ -13,7 +13,7 @@ curl -fsSL https://neotrix.ai/install | bash
 Raw mirror, with options (`--version`, `--no-modify-path`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/install.sh | bash -s -- --version 0.18.0
+curl -fsSL https://raw.githubusercontent.com/neo-trixs/NeoTrix/main/install.sh | bash -s
 ```
 
 `install.sh` auto-detects OS (macOS/Linux) and architecture (x86_64 / aarch64),

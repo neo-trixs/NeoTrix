@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   title: 'NeoTrix',
-  description: 'Open-source AI-native developer toolkit with self-evolving reasoning, VSA knowledge representation, and attention routing.',
+  description: 'A self-evolving cognitive OS in Rust: E8 reasoning, VSA memory, an ntOS no_std microkernel, a 21,280-byte INT8 reflex model, SEAL self-evolution and 12 architecture gates. 373 capability modules, zero unsafe.',
   base: '/',
   lang: 'en-US',
   lastUpdated: true,

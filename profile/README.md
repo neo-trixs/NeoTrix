@@ -9,9 +9,9 @@
 
 <p align="center">
   <a href="https://img.shields.io/badge/Rust-0_unsafe-orange"><img src="https://img.shields.io/badge/Rust-0_unsafe-orange" alt="Rust"></a>
-  <a href="https://img.shields.io/badge/LOC-474K-8b5cf6"><img src="https://img.shields.io/badge/LOC-474K-8b5cf6" alt="LOC"></a>
-  <a href="https://img.shields.io/badge/tests-8%2C771-blue"><img src="https://img.shields.io/badge/tests-8%2C771-blue" alt="Tests"></a>
-  <a href="https://img.shields.io/badge/license-MIT%2BProprietary-green"><img src="https://img.shields.io/badge/license-MIT%2BProprietary-green" alt="License"></a>
+  <a href="https://img.shields.io/badge/LOC-1.4M-8b5cf6"><img src="https://img.shields.io/badge/LOC-1.4M-8b5cf6" alt="LOC"></a>
+  <a href="https://img.shields.io/badge/tests-23%2C329-blue"><img src="https://img.shields.io/badge/tests-23%2C329-blue" alt="Tests"></a>
+  <a href="https://img.shields.io/badge/license-MIT-green"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
 </p>
 
 ---
@@ -31,7 +31,7 @@ knowledge in a **4096-dim VSA HyperCube**, and improves its own reasoning via th
 |---|---|
 | Language | Rust — **0 unsafe** |
 | Architecture | 7 domains · 10 layers · 47+ subsystems |
-| Test functions | 8,771 |
+| Test functions | 23,329 |
 | CLI commands | 50+ modules |
 | Desktop app | Tauri (59 command modules) |
 | License | MIT + proprietary exceptions |
@@ -64,8 +64,8 @@ knowledge in a **4096-dim VSA HyperCube**, and improves its own reasoning via th
 <summary>Click to expand</summary>
 
 ```text
-🔨 Writing Rust — 474K LOC and growing
-🧪 Running tests — 8,771 and counting
+🔨 Writing Rust — 1.4M LOC across 33 crates
+🧪 Running 23,329 tests across 12 architecture gates
 🧠 Evolving — one SEAL loop at a time
 ```
 
